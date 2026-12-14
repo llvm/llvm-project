@@ -28,7 +28,6 @@
 namespace llvm {
 class AssumptionCache;
 class BasicBlock;
-class ConstantInt;
 class DataLayout;
 class DominatorTree;
 class FixedVectorType;
@@ -38,16 +37,14 @@ class ScalarEvolution;
 class TargetLibraryInfo;
 class Type;
 class Value;
-class VectorType;
 } // namespace llvm
 
 namespace llvm::slpvectorizer {
 
 /// Caches the results of the expensive analyses that are queried repeatedly
 /// for the same values while the vectorization trees are built and their costs
-/// are estimated. The results may change once the vectorized code is emitted
-/// and the scalars are erased, so the cache is cleared after each successful
-/// vectorizeTree().
+/// are estimated. The results may change once new code replaces the scalars,
+/// so the cache is cleared each time the replaced scalars are erased.
 class SLPAnalysisCache {
 public:
   /// Cached llvm::getPointersDiff(), a miss may require SCEV analysis. The
@@ -57,6 +54,11 @@ public:
   getPointersDiff(Type *ElemTyA, Value *PtrA, Type *ElemTyB, Value *PtrB,
                   const DataLayout &DL, ScalarEvolution &SE,
                   bool StrictCheck = false, bool CheckType = true);
+
+  /// llvm::sortPtrAccesses() with the cached pointer distances.
+  bool sortPtrAccesses(ArrayRef<Value *> VL, Type *ElemTy, const DataLayout &DL,
+                       ScalarEvolution &SE,
+                       SmallVectorImpl<unsigned> &SortedIndices);
 
   /// Cached llvm::isGuaranteedNotToBePoison().
   bool isGuaranteedNotToBePoison(const Value *V, AssumptionCache *AC);
@@ -102,15 +104,23 @@ const SCEV *calculateRtStride(ArrayRef<Value *> PointerOps, Type *ElemTy,
 
 /// Checks if the \p VL can be transformed to a (masked)load + compress or
 /// (masked) interleaved load.
-std::optional<CompressedLoadInfo>
-isMaskedLoadCompress(ArrayRef<Value *> VL, ArrayRef<Value *> PointerOps,
-                     ArrayRef<unsigned> Order, const TargetTransformInfo &TTI,
-                     const DataLayout &DL, ScalarEvolution &SE,
-                     AssumptionCache &AC, const DominatorTree &DT,
-                     const TargetLibraryInfo &TLI,
-                     const TargetTransformInfo::TargetCostKind CostKind,
-                     const function_ref<bool(Value *)> AreAllUsersVectorized,
-                     bool ReVec, SLPAnalysisCache &Cache);
+bool isMaskedLoadCompress(
+    ArrayRef<Value *> VL, ArrayRef<Value *> PointerOps,
+    ArrayRef<unsigned> Order, const TargetTransformInfo &TTI,
+    const DataLayout &DL, ScalarEvolution &SE, AssumptionCache &AC,
+    const DominatorTree &DT, const TargetLibraryInfo &TLI,
+    const TargetTransformInfo::TargetCostKind CostKind,
+    const function_ref<bool(Value *)> AreAllUsersVectorized, bool ReVec,
+    CompressedLoadInfo &Info, SLPAnalysisCache &Cache);
+
+bool isMaskedLoadCompress(
+    ArrayRef<Value *> VL, ArrayRef<Value *> PointerOps,
+    ArrayRef<unsigned> Order, const TargetTransformInfo &TTI,
+    const DataLayout &DL, ScalarEvolution &SE, AssumptionCache &AC,
+    const DominatorTree &DT, const TargetLibraryInfo &TLI,
+    const TargetTransformInfo::TargetCostKind CostKind,
+    const function_ref<bool(Value *)> AreAllUsersVectorized, bool ReVec,
+    SLPAnalysisCache &Cache);
 
 /// Checks if the simple loads of \p VL, mixed with the undef and poison lanes,
 /// can be replaced by a single load of the whole \p VL width. The loads must be

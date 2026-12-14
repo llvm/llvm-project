@@ -18,6 +18,11 @@
 
     Enables building the Python bindings. Defaults to `OFF`.
 
+*   **`MLIR_PYTHON_SOURCE_INSTALL_DIR`**:`STRING`
+
+    Directory for Python and C++ binding sources used by downstream CMake
+    projects, relative to `CMAKE_INSTALL_PREFIX`. Defaults to `src/python`.
+
 *   **`Python3_EXECUTABLE`**:`STRING`
 
     Specifies the `python` executable used for the LLVM build, including for
@@ -594,7 +599,7 @@ The former provides all the generic functionality such as comparison, type
 access and printing. The latter provide access to the defining block or
 operation and the position of the value within it. By default, the generic
 `Value` objects are returned from IR traversals. Downcasting is implemented
-through concrete subclass constructors, similarly to attribtues and types:
+through concrete subclass constructors, similarly to attributes and types:
 
 ```python
 from mlir.ir import BlockArgument, OpResult, Value

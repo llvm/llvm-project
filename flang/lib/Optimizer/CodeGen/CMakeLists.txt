@@ -13,10 +13,7 @@ add_flang_library(FIRCodeGen
   TypeConverter.cpp
 
   DEPENDS
-  CUFAttrs
-  FIRDialect
   FIROptCodeGenPassIncGen
-  CGOpsIncGen
 
   LINK_LIBS
   CUFAttrs
@@ -44,7 +41,8 @@ add_flang_library(FIRCodeGen
   MLIRMathToLibm
   MLIRMathToNVVM
   MLIRMathToROCDL
-  MLIROpenMPToLLVM
+  MLIRMemRefToLLVM
+  MLIROpenMPToLLVMConversion
   MLIROpenACCDialect
   MLIRBuiltinToLLVMIRTranslation
   MLIRLLVMToLLVMIRTranslation

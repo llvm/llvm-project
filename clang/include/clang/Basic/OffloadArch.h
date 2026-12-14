@@ -24,6 +24,7 @@ enum GPUKind : uint8_t;
 }
 namespace IntelGPU {
 enum GPUKind : uint8_t;
+class IGCATarget;
 }
 } // namespace llvm
 
@@ -42,6 +43,7 @@ public:
     AMDGCNSPIRV, // The 'amdgcnspirv' pseudo target.
     IntelCPU,    // The 'graniterapids' processor; Kind is unused.
     IntelGPU,    // Kind is an llvm::IntelGPU::GPUKind.
+    IntelIGCA,   // Kind is an llvm::IntelGPU::IGCATarget.
     Generic,     // The 'generic' processor model.
   };
 
@@ -65,6 +67,8 @@ public:
   static OffloadArch getIntelGPU(llvm::IntelGPU::GPUKind K) {
     return {TargetArch::IntelGPU, static_cast<uint32_t>(K)};
   }
+  /// An Intel IGCA target, e.g. igca_20ca; \p T must be valid.
+  static OffloadArch getIntelIGCA(llvm::IntelGPU::IGCATarget T);
   /// Intel CPU offload, which has a single target, so no kind is needed.
   static constexpr OffloadArch getIntelCPU() {
     return {TargetArch::IntelCPU, 0};
@@ -86,8 +90,15 @@ public:
   bool isAMDGPU() const { return V == TargetArch::AMDGPU; }
   bool isAMDGCNSPIRV() const { return V == TargetArch::AMDGCNSPIRV; }
   bool isIntelCPU() const { return V == TargetArch::IntelCPU; }
-  bool isIntelGPU() const { return V == TargetArch::IntelGPU; }
-  bool isIntel() const { return isIntelCPU() || isIntelGPU(); }
+  /// True for a physical Intel GPU, e.g. xe-mtl-u.
+  bool isIntelGPUPhysicalDevice() const { return V == TargetArch::IntelGPU; }
+  /// True for an Intel GPU virtual architecture (an IGCA target), e.g.
+  /// igca_30r, which several physical Intel GPUs share.
+  bool isIntelGPUVirtualArch() const { return V == TargetArch::IntelIGCA; }
+  bool isIntel() const {
+    return isIntelCPU() || isIntelGPUPhysicalDevice() ||
+           isIntelGPUVirtualArch();
+  }
   bool isGeneric() const { return V == TargetArch::Generic; }
   bool isUnused() const { return V == TargetArch::Unused; }
   bool isUnknown() const { return V == TargetArch::Unknown; }
@@ -99,10 +110,12 @@ public:
   llvm::AMDGPU::GPUKind amdgpuKind() const {
     return static_cast<llvm::AMDGPU::GPUKind>(Kind);
   }
-  /// Which Intel GPU this is; only meaningful when isIntelGPU().
+  /// Which Intel GPU this is; only meaningful when isIntelGPUPhysicalDevice().
   llvm::IntelGPU::GPUKind intelGPUKind() const {
     return static_cast<llvm::IntelGPU::GPUKind>(Kind);
   }
+  /// Which IGCA target this is; only valid when isIntelGPUVirtualArch().
+  llvm::IntelGPU::IGCATarget igcaTarget() const;
 
   bool operator==(const OffloadArch &Other) const {
     return V == Other.V && Kind == Other.Kind;
@@ -114,8 +127,8 @@ public:
   }
 };
 
-const char *OffloadArchToString(OffloadArch A);
-const char *OffloadArchToVirtualArchString(OffloadArch A);
+llvm::StringRef OffloadArchToString(OffloadArch A);
+llvm::StringRef OffloadArchToVirtualArchString(OffloadArch A);
 
 // Convert a string to an OffloadArch. Returns an Unknown OffloadArch if the
 // string is not recognized.

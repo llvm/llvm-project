@@ -76,6 +76,82 @@ gpu.module @test_kernel {
 
 // -----
 
+// A non-extension consumer cannot hoist widening above an i4 shuffle.
+
+gpu.module @test_kernel {
+  gpu.func @lane_shuffle_i4_non_extension(%a: vector<4xi4>) -> vector<4xi4> {
+    // expected-error@+1 {{failed to legalize operation 'xegpu.lane_shuffle' that was explicitly marked illegal}}
+    %0 = xegpu.lane_shuffle %a unpack : vector<4xi4>
+    gpu.return %0 : vector<4xi4>
+  }
+}
+
+// -----
+
+// Mixed signed and unsigned extensions cannot share one widened shuffle.
+
+gpu.module @test_kernel {
+  gpu.func @lane_shuffle_i4_mixed_uses(%a: vector<2xi8>) -> (vector<4xi32>, vector<4xi32>) {
+    %nibbles = vector.bitcast %a : vector<2xi8> to vector<4xi4>
+    // expected-error@+1 {{failed to legalize operation 'xegpu.lane_shuffle' that was explicitly marked illegal}}
+    %0 = xegpu.lane_shuffle %nibbles pack : vector<4xi4>
+    %unsigned = arith.extui %0 : vector<4xi4> to vector<4xi32>
+    %signed = arith.extsi %0 : vector<4xi4> to vector<4xi32>
+    gpu.return %unsigned, %signed : vector<4xi32>, vector<4xi32>
+  }
+}
+
+// -----
+
+// An escaping narrow use of an intermediate mover prevents shared widening.
+
+gpu.module @test_kernel {
+  gpu.func @lane_shuffle_i4_shape_cast_multiple_uses(%a: vector<2xi8>) -> (vector<1x4xi32>, vector<1x4xi4>) {
+    %nibbles = vector.bitcast %a : vector<2xi8> to vector<4xi4>
+    // expected-error@+1 {{failed to legalize operation 'xegpu.lane_shuffle' that was explicitly marked illegal}}
+    %0 = xegpu.lane_shuffle %nibbles unpack : vector<4xi4>
+    %shaped = vector.shape_cast %0 : vector<4xi4> to vector<1x4xi4>
+    %extended = arith.extui %shaped : vector<1x4xi4> to vector<1x4xi32>
+    gpu.return %extended, %shaped : vector<1x4xi32>, vector<1x4xi4>
+  }
+}
+
+// -----
+
+// Mixed signedness is also rejected across scalar-extract/broadcast fan-out.
+
+gpu.module @test_kernel {
+  gpu.func @lane_shuffle_i4_mixed_broadcasts(%a: vector<2xi8>) -> (vector<4xi32>, vector<4xi32>) {
+    %nibbles = vector.bitcast %a : vector<2xi8> to vector<4xi4>
+    // expected-error@+1 {{failed to legalize operation 'xegpu.lane_shuffle' that was explicitly marked illegal}}
+    %shuffled = xegpu.lane_shuffle %nibbles unpack : vector<4xi4>
+    %e0 = vector.extract %shuffled[0] : i4 from vector<4xi4>
+    %e1 = vector.extract %shuffled[1] : i4 from vector<4xi4>
+    %b0 = vector.broadcast %e0 : i4 to vector<4xi4>
+    %b1 = vector.broadcast %e1 : i4 to vector<4xi4>
+    %unsigned = arith.extui %b0 : vector<4xi4> to vector<4xi32>
+    %signed = arith.extsi %b1 : vector<4xi4> to vector<4xi32>
+    gpu.return %unsigned, %signed : vector<4xi32>, vector<4xi32>
+  }
+}
+
+// -----
+
+// Even with a single extension consumer, widening sixteen i4 elements to i8
+// would exceed the byte shuffle's 64-bit fragment limit.
+
+gpu.module @test_kernel {
+  gpu.func @lane_shuffle_i4_ext_too_wide(%a: vector<8xi8>) -> vector<16xi32> {
+    %nibbles = vector.bitcast %a : vector<8xi8> to vector<16xi4>
+    // expected-error@+1 {{failed to legalize operation 'xegpu.lane_shuffle' that was explicitly marked illegal}}
+    %0 = xegpu.lane_shuffle %nibbles pack : vector<16xi4>
+    %extended = arith.extui %0 : vector<16xi4> to vector<16xi32>
+    gpu.return %extended : vector<16xi32>
+  }
+}
+
+// -----
+
 // Verify that a xegpu.lane_shuffle fragment wider than 64 bits is rejected.
 
 gpu.module @test_kernel {
@@ -83,6 +159,47 @@ gpu.module @test_kernel {
     // expected-error@+1 {{failed to legalize operation 'xegpu.lane_shuffle' that was explicitly marked illegal}}
     %0 = xegpu.lane_shuffle %a pack : vector<4xi32>
     gpu.return
+  }
+}
+
+// -----
+
+// A one-row i4 tile with one byte per lane is lowered to a 1D block read. The
+// read has no boundary check, so a tile that asks for one is rejected.
+
+gpu.module @test_kernel {
+  gpu.func @load_nd_row_one_byte_per_lane_boundary_check(%src: memref<32x512xi4>, %row: index) -> vector<2xi4> {
+    %t = xegpu.create_nd_tdesc %src : memref<32x512xi4> -> !xegpu.tensor_desc<1x32xi4>
+    // expected-error@+1 {{failed to legalize operation 'xegpu.load_nd' that was explicitly marked illegal}}
+    %v = xegpu.load_nd %t[%row, 0] : !xegpu.tensor_desc<1x32xi4> -> vector<2xi4>
+    gpu.return %v : vector<2xi4>
+  }
+}
+
+// -----
+
+// The same row with more than one byte per lane is rejected.
+
+gpu.module @test_kernel {
+  gpu.func @load_nd_row_two_bytes_per_lane(%src: memref<32x512xi4>, %row: index) -> vector<4xi4> {
+    %t = xegpu.create_nd_tdesc %src : memref<32x512xi4> -> !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>>
+    // expected-error@+1 {{failed to legalize operation 'xegpu.load_nd' that was explicitly marked illegal}}
+    %v = xegpu.load_nd %t[%row, 0] : !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<4xi4>
+    gpu.return %v : vector<4xi4>
+  }
+}
+
+// -----
+
+// The 1D block read needs a 4 byte aligned address. A column offset of two i4
+// is one byte in, so it is rejected. An odd offset fails the same check.
+
+gpu.module @test_kernel {
+  gpu.func @load_nd_row_unaligned_column(%src: memref<32x512xi4>, %row: index) -> vector<2xi4> {
+    %t = xegpu.create_nd_tdesc %src : memref<32x512xi4> -> !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>>
+    // expected-error@+1 {{failed to legalize operation 'xegpu.load_nd' that was explicitly marked illegal}}
+    %v = xegpu.load_nd %t[%row, 2] : !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<2xi4>
+    gpu.return %v : vector<2xi4>
   }
 }
 

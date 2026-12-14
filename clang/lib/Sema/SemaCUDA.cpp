@@ -236,11 +236,16 @@ CUDAFunctionTarget SemaCUDA::IdentifyTarget(const FunctionDecl *D,
     return CUDAFunctionTarget::Device;
   } else if (hasAttr<CUDAHostAttr>(D, IgnoreImplicitHDAttr)) {
     return CUDAFunctionTarget::Host;
-  } else if ((D->isImplicit() || !D->isUserProvided()) &&
-             !IgnoreImplicitHDAttr) {
+  } else if (!IgnoreImplicitHDAttr) {
     // Some implicit declarations (like intrinsic functions) are not marked.
     // Set the most lenient target on them for maximal flexibility.
-    return CUDAFunctionTarget::HostDevice;
+    if (D->isImplicit())
+      return CUDAFunctionTarget::HostDevice;
+
+    // A defaulted function can reach target lookup before target inference.
+    const FunctionDecl *Pattern = D->getTemplateInstantiationPattern();
+    if ((Pattern ? Pattern : D)->getCanonicalDecl()->isDefaulted())
+      return CUDAFunctionTarget::HostDevice;
   }
 
   return CUDAFunctionTarget::Host;
@@ -266,7 +271,7 @@ SemaCUDA::CUDAVariableTarget SemaCUDA::IdentifyTarget(const VarDecl *Var) {
   // attribute are emitted
   //  - on both sides in host device functions
   //  - on device side in device or global functions
-  if (auto *FD = dyn_cast<FunctionDecl>(Var->getDeclContext())) {
+  if (const FunctionDecl *FD = Var->getDeclContext()->getEnclosingFunction()) {
     switch (IdentifyTarget(FD)) {
     case CUDAFunctionTarget::HostDevice:
       return CVT_Both;
@@ -745,8 +750,7 @@ bool HasAllowedCUDADeviceStaticInitializer(SemaCUDA &S, VarDecl *VD,
 void SemaCUDA::checkAllowedInitializer(VarDecl *VD) {
   // Return early if VD is inside a non-instantiated template function since
   // the implicit constructor is not defined yet.
-  if (const FunctionDecl *FD =
-          dyn_cast_or_null<FunctionDecl>(VD->getDeclContext());
+  if (const FunctionDecl *FD = VD->getDeclContext()->getEnclosingFunction();
       FD && FD->isDependentContext())
     return;
 

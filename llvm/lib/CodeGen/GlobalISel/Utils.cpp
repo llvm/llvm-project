@@ -12,6 +12,7 @@
 #include "llvm/CodeGen/GlobalISel/Utils.h"
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/APInt.h"
+#include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/CodeGenCommonISel.h"
 #include "llvm/CodeGen/GlobalISel/GISelChangeObserver.h"
@@ -34,9 +35,13 @@
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/IR/Constants.h"
+#include "llvm/IR/Function.h"
+#include "llvm/IR/Type.h"
+#include "llvm/Support/FPFold.h"
 #include "llvm/Support/UndefPoison.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Transforms/Utils/SizeOpts.h"
+#include <cmath>
 #include <limits>
 #include <numeric>
 #include <optional>
@@ -455,9 +460,28 @@ std::optional<FPValueAndVReg> llvm::getFConstantVRegValWithLookThrough(
   if (!Reg)
     return std::nullopt;
 
-  APFloat FloatVal(getFltSemanticForLLT(LLT::scalar(Reg->Value.getBitWidth())),
-                   Reg->Value);
-  return FPValueAndVReg{FloatVal, Reg->VReg};
+  unsigned Width = Reg->Value.getBitWidth();
+  LLT Ty = MRI.getType(VReg);
+  if (Ty.isValid())
+    Ty = Ty.getScalarType();
+  // An FP-typed VReg is the format its users read, which a looked-through
+  // G_ZEXT/G_TRUNC round trip can make differ from the G_FCONSTANT's.
+  if (Ty.isFloat() && Ty.getSizeInBits() == Width)
+    return FPValueAndVReg{APFloat(getFltSemanticForLLT(Ty), Reg->Value),
+                          Reg->VReg};
+
+  // Width alone can't tell half from bfloat, or identify x87/PPC formats.
+  const fltSemantics &CstSem =
+      getConstantFPVRegVal(Reg->VReg, MRI)->getValueAPF().getSemantics();
+  if (APFloat::getSizeInBits(CstSem) == Width)
+    return FPValueAndVReg{APFloat(CstSem, Reg->Value), Reg->VReg};
+
+  // Resized by a looked-through G_TRUNC/G_SEXT/G_ZEXT: only the width is left,
+  // and it only identifies IEEE formats.
+  if (Width != 16 && Width != 32 && Width != 64 && Width != 128)
+    return std::nullopt;
+  return FPValueAndVReg{
+      APFloat(getFltSemanticForLLT(LLT::scalar(Width)), Reg->Value), Reg->VReg};
 }
 
 const ConstantFP *
@@ -740,37 +764,33 @@ llvm::ConstantFoldFPBinOp(unsigned Opcode, const Register Op1,
 
   APFloat C1 = Op1Cst->getValueAPF();
   const APFloat &C2 = Op2Cst->getValueAPF();
+  DenormalMode DM = MRI.getMF().getDenormalMode(C1.getSemantics());
   switch (Opcode) {
   case TargetOpcode::G_FADD:
-    C1.add(C2, APFloat::rmNearestTiesToEven);
-    return C1;
+    return getFPValue(tryFoldFP(FPOp::Add, {C1, C2}, DM));
   case TargetOpcode::G_FSUB:
-    C1.subtract(C2, APFloat::rmNearestTiesToEven);
-    return C1;
+    return getFPValue(tryFoldFP(FPOp::Sub, {C1, C2}, DM));
   case TargetOpcode::G_FMUL:
-    C1.multiply(C2, APFloat::rmNearestTiesToEven);
-    return C1;
+    return getFPValue(tryFoldFP(FPOp::Mul, {C1, C2}, DM));
   case TargetOpcode::G_FDIV:
-    C1.divide(C2, APFloat::rmNearestTiesToEven);
-    return C1;
+    return getFPValue(tryFoldFP(FPOp::Div, {C1, C2}, DM));
   case TargetOpcode::G_FREM:
-    C1.mod(C2);
-    return C1;
+    return getFPValue(tryFoldFP(FPOp::FRem, {C1, C2}, DM));
   case TargetOpcode::G_FCOPYSIGN:
     C1.copySign(C2);
     return C1;
   case TargetOpcode::G_FMINNUM:
-    return minnum(C1, C2);
+    return getFPValue(tryFoldFP(FPOp::MinNum, {C1, C2}, DM));
   case TargetOpcode::G_FMAXNUM:
-    return maxnum(C1, C2);
+    return getFPValue(tryFoldFP(FPOp::MaxNum, {C1, C2}, DM));
   case TargetOpcode::G_FMINIMUM:
-    return minimum(C1, C2);
+    return getFPValue(tryFoldFP(FPOp::Minimum, {C1, C2}, DM));
   case TargetOpcode::G_FMAXIMUM:
-    return maximum(C1, C2);
+    return getFPValue(tryFoldFP(FPOp::Maximum, {C1, C2}, DM));
   case TargetOpcode::G_FMINIMUMNUM:
-    return minimumnum(C1, C2);
+    return getFPValue(tryFoldFP(FPOp::MinimumNum, {C1, C2}, DM));
   case TargetOpcode::G_FMAXIMUMNUM:
-    return maximumnum(C1, C2);
+    return getFPValue(tryFoldFP(FPOp::MaximumNum, {C1, C2}, DM));
   case TargetOpcode::G_FMINNUM_IEEE:
   case TargetOpcode::G_FMAXNUM_IEEE:
     // FIXME: These operations were unfortunately named. fminnum/fmaxnum do not
@@ -823,6 +843,31 @@ llvm::ConstantFoldVectorBinop(unsigned Opcode, const Register Op1,
                                       SrcVec2->getSourceReg(Idx), MRI);
     if (!MaybeCst)
       return SmallVector<APInt>();
+    FoldedElements.push_back(*MaybeCst);
+  }
+  return FoldedElements;
+}
+
+SmallVector<APFloat>
+llvm::ConstantFoldVectorFPBinop(unsigned Opcode, const Register Op1,
+                                const Register Op2,
+                                const MachineRegisterInfo &MRI) {
+  // Unlike the integer fold, don't look through G_BITCAST: it may reinterpret
+  // the element bits in a different FP semantics format (e.g. bf16 to f16).
+  auto *SrcVec2 = getOpcodeDef<GBuildVector>(Op2, MRI);
+  if (!SrcVec2)
+    return {};
+
+  auto *SrcVec1 = getOpcodeDef<GBuildVector>(Op1, MRI);
+  if (!SrcVec1)
+    return {};
+
+  SmallVector<APFloat> FoldedElements;
+  for (unsigned Idx = 0, E = SrcVec1->getNumSources(); Idx < E; ++Idx) {
+    auto MaybeCst = ConstantFoldFPBinOp(Opcode, SrcVec1->getSourceReg(Idx),
+                                        SrcVec2->getSourceReg(Idx), MRI);
+    if (!MaybeCst)
+      return {};
     FoldedElements.push_back(*MaybeCst);
   }
   return FoldedElements;
@@ -979,6 +1024,116 @@ llvm::ConstantFoldUnaryIntOp(unsigned Opcode, LLT DstTy, Register Src,
   return {};
 }
 
+SmallVector<APFloat>
+llvm::ConstantFoldUnaryFPOp(unsigned Opcode, LLT DstTy, Register Src,
+                            const MachineRegisterInfo &MRI) {
+  LLT DstEltTy = DstTy.getScalarType();
+  auto Fold = [Opcode, DstEltTy,
+               &MRI](const APFloat &V, DenormalMode &SrcDM,
+                     DenormalMode &DstDM) -> std::optional<APFloat> {
+    // Sign-bit operations do not use the denormal mode.
+    if (Opcode == TargetOpcode::G_FNEG)
+      return neg(V);
+    if (Opcode == TargetOpcode::G_FABS)
+      return abs(V);
+
+    const fltSemantics &SrcSem = V.getSemantics();
+    if (!SrcDM.isValid())
+      SrcDM = MRI.getMF().getDenormalMode(SrcSem);
+    switch (Opcode) {
+    case TargetOpcode::G_FCEIL:
+      return getFPValue(tryFoldFP(FPOp::Ceil, {V}, SrcDM));
+    case TargetOpcode::G_FFLOOR:
+      return getFPValue(tryFoldFP(FPOp::Floor, {V}, SrcDM));
+    case TargetOpcode::G_INTRINSIC_TRUNC:
+      return getFPValue(tryFoldFP(FPOp::Trunc, {V}, SrcDM));
+    case TargetOpcode::G_INTRINSIC_ROUND:
+      return getFPValue(tryFoldFP(FPOp::Round, {V}, SrcDM));
+    case TargetOpcode::G_INTRINSIC_ROUNDEVEN:
+    case TargetOpcode::G_FRINT:
+    case TargetOpcode::G_FNEARBYINT:
+      return getFPValue(tryFoldFP(FPOp::RoundEven, {V}, SrcDM));
+    case TargetOpcode::G_FPEXT:
+    case TargetOpcode::G_FPTRUNC: {
+      const fltSemantics &DstSem = getFltSemanticForLLT(DstEltTy);
+      if (!DstDM.isValid())
+        DstDM = MRI.getMF().getDenormalMode(DstSem);
+
+      // Conversion flushing can depend on either type and varies by target.
+      bool MayFlush =
+          SrcDM != DenormalMode::getIEEE() || DstDM != DenormalMode::getIEEE();
+      if (MayFlush && V.isDenormal())
+        return std::nullopt;
+
+      APFloat Result = V;
+      bool LosesInfo;
+      auto Status =
+          Result.convert(DstSem, APFloat::rmNearestTiesToEven, &LosesInfo);
+      // Flushing can also affect a tiny result rounded to -0 or min-normal.
+      if (MayFlush &&
+          (Result.isDenormal() ||
+           ((Status & APFloat::opUnderflow) && Result.isNegZero()) ||
+           ((Status & APFloat::opInexact) && Result.isSmallestNormalized())))
+        return std::nullopt;
+      return Result;
+    }
+    case TargetOpcode::G_FSQRT:
+    case TargetOpcode::G_FLOG2: {
+      // Flushing these operations varies between targets. In non-IEEE modes,
+      // only fold values unaffected by input or output flushing.
+      if (SrcDM != DenormalMode::getIEEE() && V.isDenormal())
+        return std::nullopt;
+      // ConstantFoldFP only accepts IEEE-like formats up to double. fp128,
+      // x86_fp80, and ppc_fp128 are not supported.
+      if (!APFloat::isIEEELikeFP(SrcSem) || APFloat::getSizeInBits(SrcSem) > 64)
+        return std::nullopt;
+      Type *Ty = Type::getFloatingPointTy(
+          MRI.getMF().getFunction().getContext(), SrcSem);
+      Constant *C = Opcode == TargetOpcode::G_FSQRT
+                        ? ConstantFoldFP(sqrt, V, Ty)
+                        : ConstantFoldFP(log2, V, Ty);
+      if (!C)
+        return std::nullopt;
+      const APFloat &Value = cast<ConstantFP>(C)->getValueAPF();
+      if (SrcDM != DenormalMode::getIEEE() && Value.isDenormal())
+        return std::nullopt;
+      return Value;
+    }
+    default:
+      llvm_unreachable("unexpected opcode in ConstantFoldUnaryFPOp");
+    }
+  };
+
+  auto tryFoldScalar = [&](Register R, DenormalMode &SrcDM,
+                           DenormalMode &DstDM) -> std::optional<APFloat> {
+    if (const ConstantFP *Cst = getConstantFPVRegVal(R, MRI))
+      return Fold(Cst->getValueAPF(), SrcDM, DstDM);
+    return std::nullopt;
+  };
+  // Lazily check for the DenormalMode, caching it across all vector lanes.
+  // This skips the function attr lookup for non-const inputs and sign-only ops.
+  DenormalMode SrcDM = DenormalMode::getInvalid();
+  DenormalMode DstDM = DenormalMode::getInvalid();
+  if (MRI.getType(Src).isVector()) {
+    auto *BV = getOpcodeDef<GBuildVector>(Src, MRI);
+    if (!BV)
+      return {};
+    SmallVector<APFloat> Folded;
+    for (unsigned SrcIdx = 0; SrcIdx < BV->getNumSources(); ++SrcIdx) {
+      if (auto MaybeFold =
+              tryFoldScalar(BV->getSourceReg(SrcIdx), SrcDM, DstDM)) {
+        Folded.emplace_back(std::move(*MaybeFold));
+        continue;
+      }
+      return {};
+    }
+    return Folded;
+  }
+  if (auto MaybeCst = tryFoldScalar(Src, SrcDM, DstDM))
+    return {std::move(*MaybeCst)};
+  return {};
+}
+
 std::optional<SmallVector<APInt>>
 llvm::ConstantFoldICmp(unsigned Pred, const Register Op1, const Register Op2,
                        unsigned DstScalarSizeInBits, unsigned ExtOp,
@@ -1059,7 +1214,8 @@ llvm::ConstantFoldICmp(unsigned Pred, const Register Op1, const Register Op2,
 }
 
 bool llvm::isKnownToBeAPowerOfTwo(Register Reg, const MachineRegisterInfo &MRI,
-                                  GISelValueTracking *VT, bool OrNegative) {
+                                  GISelValueTracking *VT, bool OrNegative,
+                                  bool OrZero) {
   std::optional<DefinitionAndSourceRegister> DefSrcReg =
       getDefSrcRegIgnoringCopies(Reg, MRI);
   if (!DefSrcReg)
@@ -1068,8 +1224,9 @@ bool llvm::isKnownToBeAPowerOfTwo(Register Reg, const MachineRegisterInfo &MRI,
   const MachineInstr &MI = *DefSrcReg->MI;
   const LLT Ty = MRI.getType(Reg);
 
-  auto IsPow2 = [OrNegative](const APInt &V) {
-    return V.isPowerOf2() || (OrNegative && V.isNegatedPowerOf2());
+  auto IsPow2 = [OrNegative, OrZero](const APInt &V) {
+    return V.isPowerOf2() || (OrNegative && V.isNegatedPowerOf2()) ||
+           (OrZero && V.isZero());
   };
 
   switch (MI.getOpcode()) {
@@ -1080,19 +1237,47 @@ bool llvm::isKnownToBeAPowerOfTwo(Register Reg, const MachineRegisterInfo &MRI,
   }
   case TargetOpcode::G_SHL: {
     // A left-shift of a constant one will have exactly one bit set because
-    // shifting the bit off the end is undefined.
+    // shifting the bit off the end is undefined. Otherwise, shifting a power
+    // of two (or zero) yields a power of two, or zero, since the bit moves or
+    // is shifted off the end. That is sufficient with OrZero set, otherwise
+    // the result must also be known never to be zero.
 
-    // TODO: Constant splat
-    if (auto ConstLHS = getIConstantVRegVal(MI.getOperand(1).getReg(), MRI)) {
+    if (auto ConstLHS =
+            isConstantOrConstantSplatVector(MI.getOperand(1).getReg(), MRI)) {
       if (*ConstLHS == 1)
+        return true;
+    }
+    if (OrZero || (VT && VT->isKnownNeverZero(Reg))) {
+      if (isKnownToBeAPowerOfTwo(MI.getOperand(1).getReg(), MRI, VT, OrNegative,
+                                 OrZero))
         return true;
     }
 
     break;
   }
   case TargetOpcode::G_LSHR: {
-    if (auto ConstLHS = getIConstantVRegVal(MI.getOperand(1).getReg(), MRI)) {
+    if (auto ConstLHS =
+            isConstantOrConstantSplatVector(MI.getOperand(1).getReg(), MRI)) {
       if (ConstLHS->isSignMask())
+        return true;
+    }
+    // As with G_SHL, the set bit is either moved or shifted off the end.
+    // OrNegative is not propagated because a logical right shift fills with
+    // zeros and thus does not preserve negated powers of two.
+    if (OrZero || (VT && VT->isKnownNeverZero(Reg))) {
+      if (isKnownToBeAPowerOfTwo(MI.getOperand(1).getReg(), MRI, VT,
+                                 /*OrNegative=*/false, OrZero))
+        return true;
+    }
+
+    break;
+  }
+  case TargetOpcode::G_TRUNC: {
+    // Truncation preserves the lower bits of the operand, so the set bit either
+    // survives or is cut off, yielding zero.
+    if (OrZero || (VT && VT->isKnownNeverZero(Reg))) {
+      if (isKnownToBeAPowerOfTwo(MI.getOperand(1).getReg(), MRI, VT,
+                                 /*OrNegative=*/false, OrZero))
         return true;
     }
 
@@ -1102,7 +1287,7 @@ bool llvm::isKnownToBeAPowerOfTwo(Register Reg, const MachineRegisterInfo &MRI,
     // TODO: Probably should have a recursion depth guard since you could have
     // bitcasted vector elements.
     for (const MachineOperand &MO : llvm::drop_begin(MI.operands()))
-      if (!isKnownToBeAPowerOfTwo(MO.getReg(), MRI, VT, OrNegative))
+      if (!isKnownToBeAPowerOfTwo(MO.getReg(), MRI, VT, OrNegative, OrZero))
         return false;
 
     return true;
@@ -1549,9 +1734,7 @@ bool llvm::isNullOrNullSplat(const MachineInstr &MI,
     return FPImm->isZero() && !FPImm->isNegative();
   }
   default:
-    if (!AllowUndefs) // TODO: isBuildVectorAllZeros assumes undef is OK already
-      return false;
-    return isBuildVectorAllZeros(MI, MRI);
+    return isBuildVectorAllZeros(MI, MRI, AllowUndefs);
   }
 }
 
@@ -1564,9 +1747,7 @@ bool llvm::isAllOnesOrAllOnesSplat(const MachineInstr &MI,
   case TargetOpcode::G_CONSTANT:
     return MI.getOperand(1).getCImm()->isAllOnesValue();
   default:
-    if (!AllowUndefs) // TODO: isBuildVectorAllOnes assumes undef is OK already
-      return false;
-    return isBuildVectorAllOnes(MI, MRI);
+    return isBuildVectorAllOnes(MI, MRI, AllowUndefs);
   }
 }
 
@@ -1603,9 +1784,9 @@ bool llvm::matchUnaryPredicate(
   return true;
 }
 
-bool llvm::isConstTrueVal(const TargetLowering &TLI, int64_t Val, bool IsVector,
-                          bool IsFP) {
-  switch (TLI.getBooleanContents(IsVector, IsFP)) {
+bool llvm::isConstTrueVal(const TargetLowering &TLI, int64_t Val,
+                          bool IsVector) {
+  switch (TLI.getBooleanContents(IsVector)) {
   case TargetLowering::UndefinedBooleanContent:
     return Val & 0x1;
   case TargetLowering::ZeroOrOneBooleanContent:
@@ -1617,8 +1798,8 @@ bool llvm::isConstTrueVal(const TargetLowering &TLI, int64_t Val, bool IsVector,
 }
 
 bool llvm::isConstFalseVal(const TargetLowering &TLI, int64_t Val,
-                           bool IsVector, bool IsFP) {
-  switch (TLI.getBooleanContents(IsVector, IsFP)) {
+                           bool IsVector) {
+  switch (TLI.getBooleanContents(IsVector)) {
   case TargetLowering::UndefinedBooleanContent:
     return ~Val & 0x1;
   case TargetLowering::ZeroOrOneBooleanContent:
@@ -1628,9 +1809,8 @@ bool llvm::isConstFalseVal(const TargetLowering &TLI, int64_t Val,
   llvm_unreachable("Invalid boolean contents");
 }
 
-int64_t llvm::getICmpTrueVal(const TargetLowering &TLI, bool IsVector,
-                             bool IsFP) {
-  switch (TLI.getBooleanContents(IsVector, IsFP)) {
+int64_t llvm::getICmpTrueVal(const TargetLowering &TLI, bool IsVector) {
+  switch (TLI.getBooleanContents(IsVector)) {
   case TargetLowering::UndefinedBooleanContent:
   case TargetLowering::ZeroOrOneBooleanContent:
     return 1;
@@ -1682,10 +1862,12 @@ void llvm::salvageDebugInfo(const MachineRegisterInfo &MRI, MachineInstr &MI) {
     SmallVector<MachineOperand *, 16> DbgUsers;
     for (auto &MOUse : MRI.use_operands(Def.getReg())) {
       MachineInstr *DbgValue = MOUse.getParent();
-      // Ignore partially formed DBG_VALUEs.
-      if (DbgValue->isNonListDebugValue() && DbgValue->getNumOperands() == 4) {
-        DbgUsers.push_back(&MOUse);
-      }
+      // Ignore partially formed DBG_VALUEs (a complete one has 4 operands:
+      // location, offset, variable and expression).
+      if (!DbgValue->isDebugValueList() &&
+          !(DbgValue->isNonListDebugValue() && DbgValue->getNumOperands() == 4))
+        continue;
+      DbgUsers.push_back(&MOUse);
     }
 
     if (!DbgUsers.empty()) {
@@ -1811,6 +1993,8 @@ static bool canCreateUndefOrPoison(Register Reg, const MachineRegisterInfo &MRI,
   case TargetOpcode::G_FPTOUI:
     // fptosi/ui yields poison if the resulting value does not fit in the
     // destination type.
+    return true;
+  case TargetOpcode::G_ADDRSPACE_CAST:
     return true;
   case TargetOpcode::G_CTLZ:
   case TargetOpcode::G_CTTZ:
@@ -2095,7 +2279,7 @@ static bool findGISelOptimalMemOpLowering(std::vector<LLT> &MemOps,
     if (Op.isFixedDstAlign())
       while (Op.getDstAlign() < Ty.getSizeInBytes() &&
              !TLI.allowsMisalignedMemoryAccesses(Ty, DstAS, Op.getDstAlign()))
-        Ty = LLT::integer(Ty.getSizeInBytes());
+        Ty = LLT::integer(Ty.getSizeInBits() / 2);
     assert(Ty.getSizeInBits() > 0 && "Could not find valid type");
     // FIXME: check for the largest legal type we can load/store to.
   }

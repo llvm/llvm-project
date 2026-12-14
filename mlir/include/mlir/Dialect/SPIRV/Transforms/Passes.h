@@ -23,6 +23,8 @@ class ModuleOp;
 namespace spirv {
 
 class ModuleOp;
+} // namespace spirv
+} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Passes
@@ -31,11 +33,15 @@ class ModuleOp;
 #define GEN_PASS_DECL
 #include "mlir/Dialect/SPIRV/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace spirv {
 /// Creates an operation pass that unifies access of multiple aliased resources
 /// into access of one single resource.
 using GetTargetEnvFn = std::function<spirv::TargetEnvAttr(spirv::ModuleOp)>;
 std::unique_ptr<OperationPass<spirv::ModuleOp>>
 createUnifyAliasedResourcePass(GetTargetEnvFn getTargetEnv = nullptr);
+} // namespace spirv
+} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Registration
@@ -44,8 +50,5 @@ createUnifyAliasedResourcePass(GetTargetEnvFn getTargetEnv = nullptr);
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/SPIRV/Transforms/Passes.h.inc"
-
-} // namespace spirv
-} // namespace mlir
 
 #endif // MLIR_DIALECT_SPIRV_TRANSFORMS_PASSES_H_

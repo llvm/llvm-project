@@ -307,6 +307,38 @@ define float @caller_transitive_nonan(float %arg, ptr %ptr) {
   %ret = call nofpclass(nan) float @transitive_nonan_callee1(float nofpclass(nan) %arg, ptr %ptr)
   ret float %ret
 }
+
+; The only direct call also passes the function's own address, through which
+; the function is called with a NaN argument and its NaN result is used, so
+; nofpclass must be inferred neither for %arg nor for the return value.
+define internal float @address_passed_to_itself(float %arg, ptr %fptr, i1 %c) {
+; CHECK-LABEL: define internal float @address_passed_to_itself(
+; CHECK-SAME: float [[ARG:%.*]], ptr [[FPTR:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:    br i1 [[C]], label %[[INDIRECT:.*]], label %[[EXIT:.*]]
+; CHECK:       [[INDIRECT]]:
+; CHECK-NEXT:    [[R:%.*]] = call float [[FPTR]](float +qnan, ptr [[FPTR]], i1 false)
+; CHECK-NEXT:    ret float [[R]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret float [[ARG]]
+;
+  br i1 %c, label %indirect, label %exit
+
+indirect:
+  %r = call float %fptr(float 0x7FF8000000000000, ptr %fptr, i1 false)
+  ret float %r
+
+exit:
+  ret float %arg
+}
+
+define float @call_address_passed_to_itself() {
+; CHECK-LABEL: define float @call_address_passed_to_itself() {
+; CHECK-NEXT:    [[R:%.*]] = call nofpclass(nan) float @address_passed_to_itself(float 1.000000e+00, ptr @address_passed_to_itself, i1 true)
+; CHECK-NEXT:    ret float [[R]]
+;
+  %r = call nofpclass(nan) float @address_passed_to_itself(float 1.0, ptr @address_passed_to_itself, i1 true)
+  ret float %r
+}
 ;.
 ; CHECK: attributes #[[ATTR0]] = { nofree norecurse nosync nounwind memory(argmem: readwrite, inaccessiblemem: readwrite) }
 ; CHECK: attributes #[[ATTR1]] = { nofree nosync nounwind memory(argmem: readwrite, inaccessiblemem: readwrite) }
