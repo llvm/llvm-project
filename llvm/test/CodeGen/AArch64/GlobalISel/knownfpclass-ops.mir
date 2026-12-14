@@ -1861,53 +1861,59 @@ body:             |
 name:            FMulNegSquare
 body:             |
   bb.0:
-    liveins: $s0
   ; CHECK-LABEL: name: @FMulNegSquare
-  ; CHECK-NEXT: %0:_ FPClasses:(all) SignBitKnown:?
-  ; CHECK-NEXT: %x:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %load:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %val:_ FPClasses:(all) SignBitKnown:?
   ; CHECK-NEXT: %neg:_ FPClasses:(all) SignBitKnown:?
-  ; CHECK-NEXT: %res:_ FPClasses:(nan ninf nzero nsub nnorm) SignBitKnown:?
-    %0:_(f32) = COPY $s0
-    %x:_(f32) = G_FREEZE %0
-    %neg:_(f32) = G_FNEG %x
-    %res:_(f32) = G_FMUL %neg, %x
-    $s0 = COPY %res(f32)
+  ; CHECK-NEXT: %fmul:_ FPClasses:(nan ninf nzero nsub nnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(nan ninf nzero nsub nnorm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %load:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %val:_(f32) = G_FREEZE %load
+    %neg:_(f32) = G_FNEG %val
+    %fmul:_(f32) = G_FMUL %neg, %val
+    %copy:_(f32) = COPY %fmul
 ...
 ---
 name:            FMANegSquare
 body:             |
   bb.0:
-    liveins: $s0
   ; CHECK-LABEL: name: @FMANegSquare
-  ; CHECK-NEXT: %0:_ FPClasses:(all) SignBitKnown:?
-  ; CHECK-NEXT: %x:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %load:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %val:_ FPClasses:(all) SignBitKnown:?
   ; CHECK-NEXT: %neg:_ FPClasses:(all) SignBitKnown:?
   ; CHECK-NEXT: %addend:_ FPClasses:(nnorm) SignBitKnown:1
-  ; CHECK-NEXT: %res:_ FPClasses:(nan ninf nnorm) SignBitKnown:?
-    %0:_(f32) = COPY $s0
-    %x:_(f32) = G_FREEZE %0
-    %neg:_(f32) = G_FNEG %x
+  ; CHECK-NEXT: %fma:_ FPClasses:(nan ninf nnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(nan ninf nnorm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %load:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %val:_(f32) = G_FREEZE %load
+    %neg:_(f32) = G_FNEG %val
     %addend:_(f32) = G_FCONSTANT float -1.0
-    %res:_(f32) = G_FMA %neg, %x, %addend
-    $s0 = COPY %res(f32)
+    %fma:_(f32) = G_FMA %neg, %val, %addend
+    %copy:_(f32) = COPY %fma
 ...
 ---
 name:            FMADNegSquare
 body:             |
   bb.0:
-    liveins: $s0
   ; CHECK-LABEL: name: @FMADNegSquare
-  ; CHECK-NEXT: %0:_ FPClasses:(all) SignBitKnown:?
-  ; CHECK-NEXT: %x:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %load:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %val:_ FPClasses:(all) SignBitKnown:?
   ; CHECK-NEXT: %neg:_ FPClasses:(all) SignBitKnown:?
   ; CHECK-NEXT: %addend:_ FPClasses:(nnorm) SignBitKnown:1
-  ; CHECK-NEXT: %res:_ FPClasses:(nan ninf nnorm) SignBitKnown:?
-    %0:_(f32) = COPY $s0
-    %x:_(f32) = G_FREEZE %0
-    %neg:_(f32) = G_FNEG %x
+  ; CHECK-NEXT: %fmad:_ FPClasses:(nan ninf nnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(nan ninf nnorm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %load:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %val:_(f32) = G_FREEZE %load
+    %neg:_(f32) = G_FNEG %val
     %addend:_(f32) = G_FCONSTANT float -1.0
-    %res:_(f32) = G_FMAD %neg, %x, %addend
-    $s0 = COPY %res(f32)
+    %fmad:_(f32) = G_FMAD %neg, %val, %addend
+    %copy:_(f32) = COPY %fmad
 ...
 ---
 name:            FMA_NSZ
