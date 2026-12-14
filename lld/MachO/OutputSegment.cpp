@@ -825,6 +825,8 @@ BranchExtensionPlanner::BranchExtensionPlanner(
   calleeAllocators.resize(numShards);
   struct PendingCallee {
     Callee *callee = nullptr;
+    // The first call to the callee.
+    const Relocation *firstReloc = nullptr;
     size_t numCallsites = 0;
     // Where the next callsite goes, so that filling them in needs no trip to
     // the callee.
@@ -836,21 +838,25 @@ BranchExtensionPlanner::BranchExtensionPlanner(
     // shard first saw them, and planning is faster with them handed over, and
     // their callsites laid out, in that order.
     MapVector<CalleeKey, PendingCallee> pendingCallees;
-    SpecificBumpPtrAllocator<Callee> localAllocator;
     // Find the shard's callees, and count each callee's callsites.
     for (const auto *callChunk : make_first_range(callChunks)) {
       for (const auto &[calleeKey, callsite] : callChunk->shardCalls[shard]) {
         auto &pending = pendingCallees[calleeKey];
-        if (!pending.callee)
-          pending.callee = new (localAllocator.Allocate())
-              Callee(callsite.reloc, locateCallee(callsite.reloc));
+        // Creating the callee takes several cache misses in a row. They are
+        // created together below, where the misses of different callees
+        // overlap.
+        if (!pending.firstReloc)
+          pending.firstReloc = &callsite.reloc;
         ++pending.numCallsites;
       }
     }
-    // Give each callee its part of the callsite storage, now that its size is
-    // known.
+    // Create the callees, and give each its part of the callsite storage, now
+    // that its size is known.
+    SpecificBumpPtrAllocator<Callee> localAllocator;
     CallSite *next = storage + shardBase[shard];
     for (auto &pending : make_second_range(pendingCallees)) {
+      pending.callee = new (localAllocator.Allocate())
+          Callee(*pending.firstReloc, locateCallee(*pending.firstReloc));
       pending.callee->callsites = {next, pending.numCallsites};
       pending.nextCallsite = next;
       next += pending.numCallsites;
