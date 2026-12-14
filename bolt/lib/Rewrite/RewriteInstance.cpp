@@ -5771,6 +5771,24 @@ void RewriteInstance::updateELFSymbolTable(
     return SymbolName;
   };
 
+  // Return true if \p Symbol is one of the names \p Function was discovered
+  // under in discoverFileObjects() (its own symbol or an alias), as opposed to
+  // another symbol that merely shares the function's entry address, e.g. an
+  // AArch64/RISC-V mapping symbol ($x) or a local label marking the end of the
+  // preceding code.
+  auto isFunctionSymbol = [&](const BinaryFunction &Function,
+                              const ELFSymTy &Symbol, StringRef SymbolName) {
+    if (Symbol.getType() == ELF::STT_FUNC)
+      return true;
+    // Match the naming used in discoverFileObjects().
+    std::string Name = SymbolName.str();
+    if (SymbolName.starts_with(BC->AsmInfo->getInternalSymbolPrefix()))
+      Name = "PG" + Name;
+    return llvm::any_of(Function.getNames(), [&](StringRef FunctionName) {
+      return FunctionName == Name || NR.restore(FunctionName) == Name;
+    });
+  };
+
   // Add extra symbols for the function.
   //
   // Note that addExtraSymbols() could be called multiple times for the same
@@ -5893,6 +5911,8 @@ void RewriteInstance::updateELFSymbolTable(
 
     const BinaryFunction *Function =
         BC->getBinaryFunctionAtAddress(Symbol.st_value);
+    // Function whose names the symbol is matched against.
+    const BinaryFunction *SymbolFunction = Function;
     // In relocation mode, if this is a folded function, use the parent function
     // instead so that the symbol gets updated to the parent's output address.
     // In non-relocation mode, folded functions are emitted at their original
@@ -5953,18 +5973,19 @@ void RewriteInstance::updateELFSymbolTable(
     }
 
     if (Function) {
-      // AArch64/RISC-V mapping symbols ($x) at the function entry share its
-      // address but are not function symbols: keep them zero-sized and don't
-      // derive fragment symbols ($x.cold.0) from them.
-      const bool IsMarker =
-          BC->getMarkerType(Symbol.getType(), Symbol.st_size, *SymbolName) !=
-          MarkerSymType::NONE;
+      // Symbols that share the function entry address but are not function
+      // symbols (mapping symbols, local labels) move with the function, but
+      // keep a zero size and don't get derived fragment/ICF symbols (e.g.
+      // $x.cold.0 or .Lfunc_end0.cold.0), which would have no matching parent
+      // function symbol and break reading the output back.
+      const bool IsFunctionSymbol =
+          isFunctionSymbol(*SymbolFunction, Symbol, *SymbolName);
 
       // If the symbol matched a function that was not emitted, update the
       // corresponding section index but otherwise leave it unchanged.
       if (Function->isEmitted()) {
         NewSymbol.st_value = Function->getOutputAddress();
-        if (!IsMarker)
+        if (IsFunctionSymbol || Symbol.st_size)
           NewSymbol.st_size = Function->getOutputSize();
         NewSymbol.st_shndx = Function->getCodeSection()->getIndex();
       } else if (Symbol.st_shndx < ELF::SHN_LORESERVE) {
@@ -5972,7 +5993,7 @@ void RewriteInstance::updateELFSymbolTable(
       }
 
       // Add new symbols to the symbol table if necessary.
-      if (!IsDynSym && !IsMarker)
+      if (!IsDynSym && IsFunctionSymbol)
         addExtraSymbols(*Function, NewSymbol);
     } else {
       // Check if the function symbol matches address inside a function, i.e.
