@@ -690,6 +690,7 @@ def ConvertGpuOpsToNVVMOps : ConversionPass<"convert-gpu-to-nvvm", "gpu::GPUModu
 def ConvertGpuOpsToROCDLOps : ConversionPass<"convert-gpu-to-rocdl", "gpu::GPUModuleOp"> {
   let summary = "Generate ROCDL operations for gpu operations";
   let dependentDialects = [
+    "DLTIDialect",
     "ROCDL::ROCDLDialect",
     "amdgpu::AMDGPUDialect",
     "cf::ControlFlowDialect",

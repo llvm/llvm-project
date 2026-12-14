@@ -48,8 +48,11 @@
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/Matchers.h"
+#include "mlir/Target/LLVMIR/DataLayoutTranslator.h"
+#include "mlir/Target/LLVMIR/Import.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
+#include "llvm/Support/Error.h"
 
 #include "../GPUCommon/GPUOpsLowering.h"
 #include "../GPUCommon/IndexIntrinsicsOpLowering.h"
@@ -185,7 +188,6 @@ static constexpr StringLiteral amdgcnDataLayout =
     "64-S32-A5-G1-ni:7:8:9";
 
 namespace {
-
 /// Lowers gpu.block_dim / gpu.grid_dim to direct __ockl_get_local_size /
 /// __ockl_get_num_groups function calls.
 template <typename OpTy>
@@ -747,13 +749,36 @@ struct LowerGpuOpsToROCDLOpsPass final
     gpu::GPUModuleOp m = getOperation();
     MLIRContext *ctx = m.getContext();
 
-    auto llvmDataLayout = m->getDiscardableAttrOfType<StringAttr>(
-        LLVM::LLVMDialect::getDataLayoutAttrName());
-    if (!llvmDataLayout) {
-      llvmDataLayout = StringAttr::get(ctx, amdgcnDataLayout);
-      m->setDiscardableAttr(LLVM::LLVMDialect::getDataLayoutAttrName(),
-                            llvmDataLayout);
+    auto spec = m.getDataLayoutSpec();
+    // Outlining can attach an index width without specifying a device ABI.
+    if (!spec ||
+        llvm::all_of(spec.getEntries(), [](DataLayoutEntryInterface e) {
+          return isa_and_nonnull<IndexType>(
+              dyn_cast_if_present<Type>(e.getKey()));
+        })) {
+      StringRef layoutString = amdgcnDataLayout;
+      if (auto legacy = m->getDiscardableAttrOfType<StringAttr>(
+              LLVM::LLVMDialect::getDataLayoutAttrName()))
+        layoutString = legacy.getValue();
+      auto llvmLayout = llvm::DataLayout::parse(layoutString);
+      if (!llvmLayout) {
+        m.emitError() << llvm::toString(llvmLayout.takeError());
+        return signalPassFailure();
+      }
+      auto targetSpec = importDataLayout(*llvmLayout, ctx);
+      if (!targetSpec) {
+        m.emitError("could not translate AMDGPU data layout to DLTI");
+        return signalPassFailure();
+      }
+      if (spec) {
+        SmallVector<DataLayoutEntryInterface> entries(targetSpec.getEntries());
+        llvm::append_range(entries, spec.getEntries());
+        targetSpec = DataLayoutSpecAttr::get(ctx, entries);
+      }
+      m->setDiscardableAttr(DLTIDialect::kDataLayoutAttrName, targetSpec);
     }
+    m->removeDiscardableAttr(LLVM::LLVMDialect::getDataLayoutAttrName());
+
     // Request C wrapper emission for externally visible functions only. A
     // private function cannot be called from outside its module, so its C
     // interface wrapper is unreachable and would only anchor the wrapped
@@ -772,9 +797,12 @@ struct LowerGpuOpsToROCDLOpsPass final
       return signalPassFailure();
 
     /// Customize the bitwidth used for the device side index computations.
-    LowerToLLVMOptions options(
-        ctx, DataLayout(cast<DataLayoutOpInterface>(m.getOperation())));
-    options.dataLayout = llvm::DataLayout(llvmDataLayout.getValue());
+    DataLayout layout(cast<DataLayoutOpInterface>(m.getOperation()));
+    auto llvmLayout = translateDataLayout(layout, m.getLoc());
+    if (failed(llvmLayout))
+      return signalPassFailure();
+    LowerToLLVMOptions options(ctx, layout);
+    options.dataLayout = *llvmLayout;
     if (indexBitwidth != kDeriveIndexBitwidthFromDataLayout)
       options.overrideIndexBitwidth(indexBitwidth);
 
@@ -865,7 +893,6 @@ struct LowerGpuOpsToROCDLOpsPass final
     });
   }
 };
-
 } // namespace
 
 void mlir::configureGpuToROCDLConversionLegality(ConversionTarget &target) {

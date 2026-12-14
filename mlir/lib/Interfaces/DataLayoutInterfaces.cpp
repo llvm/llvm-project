@@ -384,6 +384,12 @@ collectParentLayouts(Operation *leaf,
   if (!leaf)
     return;
 
+  auto isIsolated = [](Operation *op) {
+    auto scope = dyn_cast<DataLayoutOpInterface>(op);
+    return scope && scope.isDataLayoutIsolated();
+  };
+  if (isIsolated(leaf))
+    return;
   for (Operation *parent = leaf->getParentOp(); parent != nullptr;
        parent = parent->getParentOp()) {
     llvm::TypeSwitch<Operation *>(parent)
@@ -404,6 +410,8 @@ collectParentLayouts(Operation *leaf,
           if (opLocations)
             opLocations->push_back(op.getLoc());
         });
+    if (isIsolated(parent))
+      break;
   }
 }
 
