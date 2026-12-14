@@ -5792,6 +5792,7 @@ void InstCombinerImpl::tryToSinkInstructionDbgVariableRecords(
 }
 
 bool InstCombinerImpl::run() {
+  DebugCounters &DC = F.getContext().getDebugCounters();
   while (!Worklist.isEmpty()) {
     // Walk deferred instructions in reverse order, and push them to the
     // worklist, which means they'll end up popped from the worklist in-order.
@@ -5819,7 +5820,7 @@ bool InstCombinerImpl::run() {
       continue;
     }
 
-    if (!DebugCounter::shouldExecute(VisitCounter))
+    if (!DC.shouldExecute(VisitCounter))
       continue;
 
     // See if we can trivially sink this instruction to its user if we can

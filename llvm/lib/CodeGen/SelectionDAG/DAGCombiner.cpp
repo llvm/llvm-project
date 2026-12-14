@@ -116,6 +116,7 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
 
   class DAGCombiner {
     SelectionDAG &DAG;
+    DebugCounters &DebugCounterInstance;
     const TargetLowering &TLI;
     const SelectionDAGTargetInfo *STI;
     CombineLevel Level = BeforeLegalizeTypes;
@@ -207,7 +208,8 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
 
   public:
     DAGCombiner(SelectionDAG &D, BatchAAResults *BatchAA, CodeGenOptLevel OL)
-        : DAG(D), TLI(D.getTargetLoweringInfo()),
+        : DAG(D), DebugCounterInstance(D.getContext()->getDebugCounters()),
+          TLI(D.getTargetLoweringInfo()),
           STI(D.getSubtarget().getSelectionDAGInfo()), OptLevel(OL),
           BatchAA(BatchAA) {
       ForCodeSize = DAG.shouldOptForSize();
@@ -2123,7 +2125,7 @@ SDValue DAGCombiner::visit(SDNode *N) {
 }
 
 SDValue DAGCombiner::combine(SDNode *N) {
-  if (!DebugCounter::shouldExecute(DAGCombineCounter))
+  if (!DebugCounterInstance.shouldExecute(DAGCombineCounter))
     return SDValue();
 
   SDValue RV;

@@ -40,6 +40,7 @@
 #include "llvm/IR/Value.h"
 #include "llvm/Support/Allocator.h"
 #include "llvm/Support/Casting.h"
+#include "llvm/Support/DebugCounter.h"
 #include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/StringSaver.h"
 #include "llvm/Support/VirtualFileSystem.h"
@@ -1633,6 +1634,9 @@ public:
   /// The virtual file system used for inputs.
   IntrusiveRefCntPtr<vfs::FileSystem> FS;
 
+  /// Debug counters for this context.
+  DebugCounters DebugCounterInstance;
+
   std::unique_ptr<DiagnosticHandler> DiagHandler;
   bool RespectDiagnosticFilters = false;
   bool DiagnosticsHotnessRequested = false;
@@ -1921,6 +1925,10 @@ public:
   std::string DefaultTargetFeatures;
 
   cl::LibraryOptionsContext LibraryOptions;
+
+  /// Update library options. This must be the only place where LibraryOptions
+  /// is modified.
+  void setLibraryOptions(const cl::LibraryOptionsContext &);
 
   /// The next available source atom group number. The front end is responsible
   /// for assigning source atom numbers, but certain optimisations need to
