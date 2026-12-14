@@ -1870,6 +1870,33 @@ Align TargetLoweringBase::getByValTypeAlignment(Type *Ty,
   return DL.getABITypeAlign(Ty);
 }
 
+Type *TargetLoweringBase::getAsmOperandType(const DataLayout &DL,
+                                            Type *Ty) const {
+  // Look for vector wrapped in a struct. e.g. { <16 x i8> }.
+  if (StructType *STy = dyn_cast<StructType>(Ty))
+    if (STy->getNumElements() == 1)
+      Ty = STy->getElementType(0);
+
+  // If Ty is not a single value, it may be a struct/union that we can tile
+  // with integers.
+  if (!Ty->isSingleValueType() && Ty->isSized()) {
+    unsigned BitSize = DL.getTypeSizeInBits(Ty);
+    switch (BitSize) {
+    default:
+      break;
+    case 1:
+    case 8:
+    case 16:
+    case 32:
+    case 64:
+    case 128:
+      return IntegerType::get(Ty->getContext(), BitSize);
+    }
+  }
+
+  return Ty;
+}
+
 bool TargetLoweringBase::allowsMemoryAccessForAlignment(
     LLVMContext &Context, const DataLayout &DL, EVT VT, unsigned AddrSpace,
     Align Alignment, MachineMemOperand::Flags Flags, unsigned *Fast) const {
