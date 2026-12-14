@@ -2142,6 +2142,24 @@ static_assert(C<1>);
 // expected-note@-6 {{because}} expected-note@-7 {{because}}
 }
 
+namespace GH238773 {
+
+template <auto N> constexpr bool CC = true;
+template <auto V, auto U = V>
+concept C = CC<U>;
+
+template <auto V> requires C<V> && C<V + 1>
+class S {};
+
+template <template <auto V> requires C<V> && C<V + 1> typename T>
+struct Wrapper {};
+
+void g() {
+  Wrapper<S> s;
+}
+
+}
+
 namespace GH226663 {
 namespace N1 {
 template <typename T>
