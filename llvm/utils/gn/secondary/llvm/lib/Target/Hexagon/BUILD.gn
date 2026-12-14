@@ -141,5 +141,6 @@ group("Hexagon") {
     "Disassembler",
     "MCTargetDesc",
     "TargetInfo",
+    "Utils",
   ]
 }

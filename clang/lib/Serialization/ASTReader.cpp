@@ -1284,8 +1284,20 @@ IdentifierInfo *ASTIdentifierLookupTrait::ReadData(const internal_key_type& k,
   // Token IDs are read-only.
   if (HasRevertedTokenIDToIdentifier && II->getTokenID() != tok::identifier)
     II->revertTokenIDToIdentifier();
-  if (!F.isModule())
+  if (!F.isModule()) {
+    // Restore the Objective-C keyword or notable identifier ID, but not the
+    // builtin ID: the identifier table assigns builtin IDs based on this
+    // compilation's target and language options, which may disable builtins
+    // differently from the AST file's (-fno-builtin-foo isn't validated).
+    // TODO: Simplify this to: if the identifier has no builtin ID, restore
+    // ObjCOrBuiltinID, then clear it if it's a builtin ID.
+    unsigned BuiltinID = II->getBuiltinID();
     II->setObjCOrBuiltinID(ObjCOrBuiltinID);
+    if (BuiltinID != Builtin::NotBuiltin)
+      II->setBuiltinID(BuiltinID);
+    else if (II->getBuiltinID() != Builtin::NotBuiltin)
+      II->clearBuiltinID();
+  }
   assert(II->isExtensionToken() == ExtensionToken &&
          "Incorrect extension token flag");
   (void)ExtensionToken;
@@ -5256,8 +5268,8 @@ ASTReader::ASTReadResult ASTReader::ReadAST(ModuleFileName FileName,
     }
   }
 
-  // Builtins and library builtins have already been initialized. Mark all
-  // identifiers as out-of-date, so that they are deserialized on first use.
+  // Mark all identifiers as out-of-date, so that they are deserialized on
+  // first use.
   if (Type == MK_PCH || Type == MK_Preamble || Type == MK_MainFile)
     for (auto &Id : PP.getIdentifierTable())
       Id.second->setOutOfDate(true);
@@ -5443,7 +5455,7 @@ ASTReader::ASTReadResult ASTReader::ReadASTCore(
   });
   ModuleFile &F = *M;
   BitstreamCursor &Stream = F.Stream;
-  Stream = BitstreamCursor(PCHContainerRdr.ExtractPCH(*F.Buffer));
+  Stream = BitstreamCursor(F.Buffer->getBuffer());
   F.SizeInBits = F.Buffer->getBufferSize() * 8;
 
   // Sniff for the signature.
@@ -5977,7 +5989,9 @@ std::string ASTReader::getOriginalSourceFile(
   }
 
   // Initialize the stream
-  BitstreamCursor Stream(PCHContainerRdr.ExtractPCH(**Buffer));
+  std::unique_ptr<llvm::MemoryBuffer> ASTBuffer =
+      PCHContainerRdr.ExtractPCH(std::move(*Buffer));
+  BitstreamCursor Stream(ASTBuffer->getBuffer());
 
   // Sniff for the signature.
   if (llvm::Error Err = doesntStartWithASTFileMagic(Stream)) {
@@ -6128,12 +6142,12 @@ bool ASTReader::readASTFileControlBlock(
                                  /*IsText=*/false);
     if (!BufferOrErr)
       return true;
-    OwnedBuffer = std::move(*BufferOrErr);
+    OwnedBuffer = PCHContainerRdr.ExtractPCH(std::move(*BufferOrErr));
     Buffer = OwnedBuffer.get();
   }
 
   // Initialize the stream
-  StringRef Bytes = PCHContainerRdr.ExtractPCH(*Buffer);
+  StringRef Bytes = Buffer->getBuffer();
   BitstreamCursor Stream(Bytes);
 
   // Sniff for the signature.
@@ -11592,9 +11606,8 @@ ASTReader::ASTReader(Preprocessor &PP, ModuleCache &ModCache,
                    ? cast<ASTReaderListener>(new SimpleASTReaderListener(PP))
                    : cast<ASTReaderListener>(new PCHValidator(PP, *this))),
       SourceMgr(PP.getSourceManager()), FileMgr(PP.getFileManager()),
-      PCHContainerRdr(PCHContainerRdr), Diags(PP.getDiagnostics()),
-      StackHandler(Diags), PP(PP), ContextObj(Context),
-      CodeGenOpts(CodeGenOpts),
+      Diags(PP.getDiagnostics()), StackHandler(Diags), PP(PP),
+      ContextObj(Context), CodeGenOpts(CodeGenOpts),
       ModuleMgr(PP.getFileManager(), ModCache, PCHContainerRdr,
                 PP.getHeaderSearchInfo()),
       DummyIdResolver(PP), ReadTimer(std::move(ReadTimer)), isysroot(isysroot),
@@ -11840,6 +11853,9 @@ OMPClause *OMPClauseReader::readClause() {
     break;
   case llvm::omp::OMPC_severity:
     C = new (Context) OMPSeverityClause();
+    break;
+  case llvm::omp::OMPC_memscope:
+    C = new (Context) OMPMemscopeClause();
     break;
   case llvm::omp::OMPC_message:
     C = new (Context) OMPMessageClause();
@@ -12406,6 +12422,12 @@ void OMPClauseReader::VisitOMPSeverityClause(OMPSeverityClause *C) {
   C->setSeverityKind(static_cast<OpenMPSeverityClauseKind>(Record.readInt()));
   C->setLParenLoc(Record.readSourceLocation());
   C->setSeverityKindKwLoc(Record.readSourceLocation());
+}
+
+void OMPClauseReader::VisitOMPMemscopeClause(OMPMemscopeClause *C) {
+  C->setMemscopeKind(static_cast<OpenMPMemscopeClauseKind>(Record.readInt()));
+  C->setLParenLoc(Record.readSourceLocation());
+  C->setMemscopeKindKwLoc(Record.readSourceLocation());
 }
 
 void OMPClauseReader::VisitOMPMessageClause(OMPMessageClause *C) {

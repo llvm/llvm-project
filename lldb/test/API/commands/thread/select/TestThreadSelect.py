@@ -50,6 +50,8 @@ class TestCase(TestBase):
         lldbutil.run_to_source_breakpoint(
             self, "// break here", lldb.SBFileSpec("main.cpp")
         )
-        self.runCmd(
+        # The command result holds the status of the selected thread.
+        self.expect(
             "thread select -t %d" % self.thread().GetThreadID(),
+            substrs=["stop reason = breakpoint", "frame #0:"],
         )

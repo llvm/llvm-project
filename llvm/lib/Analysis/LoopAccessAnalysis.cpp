@@ -261,32 +261,34 @@ static bool evaluatePtrAddRecAtMaxBTCWillNotWrap(
       return false;
   }
 
-  // Compute MaxOffset per direction: for a non-negative step, the exclusive
-  // upper offset of the accessed range; for a negative step, the offset of the
-  // start of the highest access.
+  const SCEV *EltSizeW = SE.getNoopOrZeroExtend(EltSize, WiderTy);
+
+  // Exclusive upper offset of the accessed range.
   const SCEV *MaxOffset;
   if (IsKnownNonNegative) {
     // Total length in bytes of the accessed range (from the first accessed
     // byte through the end of the last access).
-    const SCEV *AccessedBytes = addSCEVNoOverflow(
-        DistToLastIter, SE.getNoopOrZeroExtend(EltSize, WiderTy), SE);
+    const SCEV *AccessedBytes = addSCEVNoOverflow(DistToLastIter, EltSizeW, SE);
     if (!AccessedBytes)
       return false;
     MaxOffset = addSCEVNoOverflow(StartOffset, AccessedBytes, SE);
-    if (!MaxOffset)
-      return false;
   } else {
-    // For a negative step StartOffset is the highest offset and AR at MaxBTC
-    // is DistToLastIter below it, so it must not fall below StartPtr. The end
-    // of the first access, Start + EltSize, does not depend on MaxBTC and is
-    // not checked here.
+    // Offsets from StartPtr, Start = StartOffset, Dist = DistToLastIter:
+    //   0    Start-Dist    Start   Start+EltSize  DerefBytes
+    //   |    [last]  ...   [first ]               |
+    // The lowest access must not start below StartPtr.
     assert(SE.isKnownNegative(Step) && "must be known negative");
     if (!SE.isKnownPredicate(CmpInst::ICMP_UGE, StartOffset, DistToLastIter))
       return false;
-    MaxOffset = StartOffset;
+    // The first access only has to start in bounds; if that can't be proven,
+    // check its end below.
+    if (SE.isKnownPredicate(CmpInst::ICMP_ULE, StartOffset, DerefBytesSCEV))
+      return true;
+    MaxOffset = addSCEVNoOverflow(StartOffset, EltSizeW, SE);
   }
   // MaxOffset must not exceed the deref-region end.
-  return SE.isKnownPredicate(CmpInst::ICMP_ULE, MaxOffset, DerefBytesSCEV);
+  return MaxOffset &&
+         SE.isKnownPredicate(CmpInst::ICMP_ULE, MaxOffset, DerefBytesSCEV);
 }
 
 /// Return true if \p S is known to be monotonically non-decreasing
@@ -546,8 +548,9 @@ bool RuntimePointerChecking::tryToCreateDiffCheck(
     return false;
 
   const DataLayout &DL = InnerLoop->getHeader()->getDataLayout();
-  unsigned AllocSize =
-      std::max(DL.getTypeAllocSize(SrcTy), DL.getTypeAllocSize(DstTy));
+  unsigned SrcSize = DL.getTypeAllocSize(SrcTy);
+  unsigned SinkSize = DL.getTypeAllocSize(DstTy);
+  unsigned AllocSize = std::max(SrcSize, SinkSize);
 
   // Only matching constant steps matching the AllocSize are supported at the
   // moment. This simplifies the difference computation. Can be extended in the
@@ -555,8 +558,21 @@ bool RuntimePointerChecking::tryToCreateDiffCheck(
   if (Step->getAPInt().abs() != AllocSize)
     return false;
 
-  // When counting down, the dependence distance needs to be swapped.
-  if (Step->getValue()->isNegative())
+  // An access narrower than the step leaves gaps other accesses can fill as an
+  // interleave group, which may reorder it w.r.t. the other access. Rule out
+  // conflicts in both directions.
+  // For example:
+  //   %l.1 = load i32, ptr %A + 8 * i + 4
+  //   store i64 %v, ptr %C + 8 * i
+  //   %l.0 = load i32, ptr %A + 8 * i
+  // %l.0 and %l.1 form an interleave group inserted at %l.1, so %l.0 is moved
+  // before the store. If %A == %C, the store and %l.0 overlap at distance 0,
+  // which is safe in the original order and not caught by a single-direction
+  // diff check.
+  bool NeedsBidirectionalCheck = SrcSize != SinkSize;
+  // When counting down, the dependence distance needs to be swapped. Not needed
+  // for bidirectional checks, which are independent of the step direction.
+  if (!NeedsBidirectionalCheck && Step->getValue()->isNegative())
     std::swap(SinkStart, SrcStart);
 
   const SCEV *SinkStartInt = SE->getPtrToAddrExpr(SinkStart);
@@ -590,8 +606,26 @@ bool RuntimePointerChecking::tryToCreateDiffCheck(
   LLVM_DEBUG(dbgs() << "LAA: Creating diff runtime check for:\n"
                     << "SrcStart: " << *SrcStartInt << '\n'
                     << "SinkStartInt: " << *SinkStartInt << '\n');
-  DiffChecks.emplace_back(SrcStartInt, SinkStartInt, AllocSize,
-                          Src->NeedsFreeze || Sink->NeedsFreeze);
+  bool NeedsFreeze = Src->NeedsFreeze || Sink->NeedsFreeze;
+  if (!NeedsBidirectionalCheck) {
+    DiffChecks.emplace_back(SrcStartInt, SinkStartInt, AllocSize, NeedsFreeze);
+    return true;
+  }
+
+  // If needed, check for overlap in both directions. Let D = SinkStart -
+  // SrcStart. The accesses in either direction overlap only if -Lo < D < Hi,
+  // with Lo/Hi = (VF * IC - 1) * AllocSize + SinkSize/SrcSize. To directly
+  // re-use the existing codegen, we shift the size adjustment to the
+  // SinkStart/SrcStart value and generate this as D - SinkSize/SrcSize < (VF *
+  // IC) * AllocSize.
+  auto Shift = [&](const SCEV *Start, unsigned Size) {
+    return SE->getMinusSCEV(
+        Start, SE->getConstant(Start->getType(), AllocSize - Size));
+  };
+  DiffChecks.emplace_back(Shift(SrcStartInt, SrcSize), SinkStartInt, AllocSize,
+                          NeedsFreeze);
+  DiffChecks.emplace_back(Shift(SinkStartInt, SinkSize), SrcStartInt, AllocSize,
+                          NeedsFreeze);
   return true;
 }
 
