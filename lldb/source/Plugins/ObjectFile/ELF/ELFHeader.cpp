@@ -214,6 +214,10 @@ unsigned ELFHeader::GetRelocationJumpSlotType() const {
   case EM_LOONGARCH:
     slot = R_LARCH_JUMP_SLOT;
     break;
+  case EM_SPARC:
+  case EM_SPARCV9:
+    slot = R_SPARC_JMP_SLOT;
+    break;
   }
 
   return slot;
