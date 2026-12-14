@@ -2550,6 +2550,7 @@ def FeatureISAVersion12_50_Common : FeatureSet<
   [FeatureGFX12,
    FeatureAsyncBarrierArriveReplayBug,
    FeatureGFX1250Insts,
+   FeatureWMMAN16Insts,
    FeatureBackOffBarrier,
    FeatureRequiresAlignedVGPRs,
    FeatureCuMode,
@@ -2652,7 +2653,6 @@ def FeatureISAVersion12_50_STRICT : FeatureSet<
    FeatureLDSAllocGranularity2048,
    FeatureLDSEncodingGranularity2048,
    FeatureLDSBankCount64,
-   FeatureWMMAN16Insts,
    FeatureVOP3PX2IncrementsVaVdstTwice,
    FeatureSetregVGPRMSBFixup,
    FeatureCubeInsts,
@@ -2692,7 +2692,6 @@ def FeatureISAVersion12_50 : FeatureSet<
    FeatureLDSAllocGranularity2048,
    FeatureLDSEncodingGranularity2048,
    FeatureLDSBankCount64,
-   FeatureWMMAN16Insts,
    FeatureWMMAF4Insts,
    FeatureWMMA16x16x128FP8Insts,
    FeatureVOP3PX2IncrementsVaVdstTwice,
@@ -2736,7 +2735,6 @@ def FeatureISAVersion12_51 : FeatureSet<
    FeatureLDSAllocGranularity2048,
    FeatureLDSEncodingGranularity2048,
    FeatureLDSBankCount64,
-   FeatureWMMAN16Insts,
    FeatureWMMAF4Insts,
    FeatureWMMA16x16x128FP8Insts,
    FeatureFullRate64Ops,
@@ -2800,6 +2798,8 @@ def FeatureISAVersion12_5_Generic: FeatureSet<
    FeatureUnusableSAddPCI64,
    FeatureMcastFullMaskBug,
    FeatureTransF16ToPartialVGPRWriteHazard,
+   FeatureWMMAF4Insts,
+   FeatureWMMA16x16x128FP8Insts,
    ])>;
 
 def FeatureISAVersion13 : FeatureSet<
