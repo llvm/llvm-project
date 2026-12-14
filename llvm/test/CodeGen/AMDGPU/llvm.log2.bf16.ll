@@ -10,6 +10,8 @@ define bfloat @v_log2_bf16(bfloat %in) {
 ; GFX-TRUE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX-TRUE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX-TRUE16-NEXT:    v_log_bf16_e32 v0.l, v0.l
+; GFX-TRUE16-NEXT:    v_nop
+; GFX-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-TRUE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX-FAKE16-LABEL: v_log2_bf16:
@@ -17,6 +19,8 @@ define bfloat @v_log2_bf16(bfloat %in) {
 ; GFX-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX-FAKE16-NEXT:    v_log_bf16_e32 v0, v0
+; GFX-FAKE16-NEXT:    v_nop
+; GFX-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
   %result = call bfloat @llvm.log2.bf16(bfloat %in)
   ret bfloat %result
@@ -28,6 +32,8 @@ define bfloat @v_log2_fabs_bf16(bfloat %in) {
 ; GFX-TRUE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX-TRUE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX-TRUE16-NEXT:    v_log_bf16_e64 v0.l, |v0.l|
+; GFX-TRUE16-NEXT:    v_nop
+; GFX-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-TRUE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX-FAKE16-LABEL: v_log2_fabs_bf16:
@@ -35,6 +41,8 @@ define bfloat @v_log2_fabs_bf16(bfloat %in) {
 ; GFX-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX-FAKE16-NEXT:    v_log_bf16_e64 v0, |v0|
+; GFX-FAKE16-NEXT:    v_nop
+; GFX-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
   %fabs = call bfloat @llvm.fabs.bf16(bfloat %in)
   %result = call bfloat @llvm.log2.bf16(bfloat %fabs)
@@ -47,6 +55,8 @@ define bfloat @v_log2_fneg_fabs_bf16(bfloat %in) {
 ; GFX-TRUE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX-TRUE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX-TRUE16-NEXT:    v_log_bf16_e64 v0.l, -|v0.l|
+; GFX-TRUE16-NEXT:    v_nop
+; GFX-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-TRUE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX-FAKE16-LABEL: v_log2_fneg_fabs_bf16:
@@ -54,6 +64,8 @@ define bfloat @v_log2_fneg_fabs_bf16(bfloat %in) {
 ; GFX-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX-FAKE16-NEXT:    v_log_bf16_e64 v0, -|v0|
+; GFX-FAKE16-NEXT:    v_nop
+; GFX-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
   %fabs = call bfloat @llvm.fabs.bf16(bfloat %in)
   %fneg.fabs = fneg bfloat %fabs
@@ -67,6 +79,8 @@ define bfloat @v_log2_fneg_bf16(bfloat %in) {
 ; GFX-TRUE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX-TRUE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX-TRUE16-NEXT:    v_log_bf16_e64 v0.l, -v0.l
+; GFX-TRUE16-NEXT:    v_nop
+; GFX-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-TRUE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX-FAKE16-LABEL: v_log2_fneg_bf16:
@@ -74,6 +88,8 @@ define bfloat @v_log2_fneg_bf16(bfloat %in) {
 ; GFX-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX-FAKE16-NEXT:    v_log_bf16_e64 v0, -v0
+; GFX-FAKE16-NEXT:    v_nop
+; GFX-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
   %fneg = fneg bfloat %in
   %result = call bfloat @llvm.log2.bf16(bfloat %fneg)
@@ -86,6 +102,8 @@ define bfloat @v_log2_bf16_fast(bfloat %in) {
 ; GFX-TRUE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX-TRUE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX-TRUE16-NEXT:    v_log_bf16_e32 v0.l, v0.l
+; GFX-TRUE16-NEXT:    v_nop
+; GFX-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-TRUE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX-FAKE16-LABEL: v_log2_bf16_fast:
@@ -93,6 +111,8 @@ define bfloat @v_log2_bf16_fast(bfloat %in) {
 ; GFX-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX-FAKE16-NEXT:    v_log_bf16_e32 v0, v0
+; GFX-FAKE16-NEXT:    v_nop
+; GFX-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
   %result = call fast bfloat @llvm.log2.bf16(bfloat %in)
   ret bfloat %result
@@ -106,6 +126,8 @@ define <2 x bfloat> @v_log2_v2bf16(<2 x bfloat> %in) {
 ; GFX-TRUE16-NEXT:    v_log_bf16_e32 v0.l, v0.l
 ; GFX-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-TRUE16-NEXT:    v_log_bf16_e32 v0.h, v0.h
+; GFX-TRUE16-NEXT:    v_nop
+; GFX-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-TRUE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX-SDAG-FAKE16-LABEL: v_log2_v2bf16:
@@ -141,6 +163,8 @@ define <2 x bfloat> @v_log2_fabs_v2bf16(<2 x bfloat> %in) {
 ; GFX-SDAG-TRUE16-NEXT:    v_log_bf16_e64 v0.l, |v0.l|
 ; GFX-SDAG-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-SDAG-TRUE16-NEXT:    v_log_bf16_e64 v0.h, |v0.h|
+; GFX-SDAG-TRUE16-NEXT:    v_nop
+; GFX-SDAG-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-SDAG-TRUE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX-SDAG-FAKE16-LABEL: v_log2_fabs_v2bf16:
@@ -163,6 +187,8 @@ define <2 x bfloat> @v_log2_fabs_v2bf16(<2 x bfloat> %in) {
 ; GFX-GISEL-TRUE16-NEXT:    v_log_bf16_e32 v0.l, v0.l
 ; GFX-GISEL-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-GISEL-TRUE16-NEXT:    v_log_bf16_e32 v0.h, v0.h
+; GFX-GISEL-TRUE16-NEXT:    v_nop
+; GFX-GISEL-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-GISEL-TRUE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX-GISEL-FAKE16-LABEL: v_log2_fabs_v2bf16:
@@ -190,6 +216,8 @@ define <2 x bfloat> @v_log2_fneg_fabs_v2bf16(<2 x bfloat> %in) {
 ; GFX-SDAG-TRUE16-NEXT:    v_log_bf16_e64 v0.l, -|v0.l|
 ; GFX-SDAG-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-SDAG-TRUE16-NEXT:    v_log_bf16_e64 v0.h, -|v0.h|
+; GFX-SDAG-TRUE16-NEXT:    v_nop
+; GFX-SDAG-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-SDAG-TRUE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX-SDAG-FAKE16-LABEL: v_log2_fneg_fabs_v2bf16:
@@ -212,6 +240,8 @@ define <2 x bfloat> @v_log2_fneg_fabs_v2bf16(<2 x bfloat> %in) {
 ; GFX-GISEL-TRUE16-NEXT:    v_log_bf16_e32 v0.l, v0.l
 ; GFX-GISEL-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-GISEL-TRUE16-NEXT:    v_log_bf16_e32 v0.h, v0.h
+; GFX-GISEL-TRUE16-NEXT:    v_nop
+; GFX-GISEL-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-GISEL-TRUE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX-GISEL-FAKE16-LABEL: v_log2_fneg_fabs_v2bf16:
@@ -240,6 +270,8 @@ define <2 x bfloat> @v_log2_fneg_v2bf16(<2 x bfloat> %in) {
 ; GFX-SDAG-TRUE16-NEXT:    v_log_bf16_e64 v0.l, -v0.l
 ; GFX-SDAG-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-SDAG-TRUE16-NEXT:    v_log_bf16_e64 v0.h, -v0.h
+; GFX-SDAG-TRUE16-NEXT:    v_nop
+; GFX-SDAG-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-SDAG-TRUE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX-SDAG-FAKE16-LABEL: v_log2_fneg_v2bf16:
@@ -262,6 +294,8 @@ define <2 x bfloat> @v_log2_fneg_v2bf16(<2 x bfloat> %in) {
 ; GFX-GISEL-TRUE16-NEXT:    v_log_bf16_e32 v0.l, v0.l
 ; GFX-GISEL-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-GISEL-TRUE16-NEXT:    v_log_bf16_e32 v0.h, v0.h
+; GFX-GISEL-TRUE16-NEXT:    v_nop
+; GFX-GISEL-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-GISEL-TRUE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX-GISEL-FAKE16-LABEL: v_log2_fneg_v2bf16:
@@ -289,6 +323,8 @@ define <2 x bfloat> @v_log2_v2bf16_fast(<2 x bfloat> %in) {
 ; GFX-TRUE16-NEXT:    v_log_bf16_e32 v0.l, v0.l
 ; GFX-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-TRUE16-NEXT:    v_log_bf16_e32 v0.h, v0.h
+; GFX-TRUE16-NEXT:    v_nop
+; GFX-TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX-TRUE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX-SDAG-FAKE16-LABEL: v_log2_v2bf16_fast:

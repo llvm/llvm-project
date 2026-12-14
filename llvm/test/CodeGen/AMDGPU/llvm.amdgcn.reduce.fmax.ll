@@ -2825,6 +2825,7 @@ define void @divergent_cfg_float(ptr addrspace(1) %out, float %in, float %in2) #
 ; GFX1164DAGISEL-NEXT:  .LBB6_8: ; %endif
 ; GFX1164DAGISEL-NEXT:    s_or_b64 exec, exec, s[0:1]
 ; GFX1164DAGISEL-NEXT:    global_store_b32 v[0:1], v4, off
+; GFX1164DAGISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1164DAGISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1164GISEL-LABEL: divergent_cfg_float:
@@ -2874,6 +2875,7 @@ define void @divergent_cfg_float(ptr addrspace(1) %out, float %in, float %in2) #
 ; GFX1164GISEL-NEXT:  .LBB6_8: ; %endif
 ; GFX1164GISEL-NEXT:    s_or_b64 exec, exec, s[0:1]
 ; GFX1164GISEL-NEXT:    global_store_b32 v[0:1], v4, off
+; GFX1164GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1164GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1132DAGISEL-LABEL: divergent_cfg_float:
@@ -3994,6 +3996,7 @@ define void @divergent_cfg_double(ptr addrspace(1) %out, double %in, double %in2
 ; GFX1164DAGISEL-NEXT:  .LBB9_8: ; %endif
 ; GFX1164DAGISEL-NEXT:    s_or_b64 exec, exec, s[0:1]
 ; GFX1164DAGISEL-NEXT:    global_store_b64 v[0:1], v[6:7], off
+; GFX1164DAGISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1164DAGISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1164GISEL-LABEL: divergent_cfg_double:
@@ -4054,6 +4057,7 @@ define void @divergent_cfg_double(ptr addrspace(1) %out, double %in, double %in2
 ; GFX1164GISEL-NEXT:  .LBB9_8: ; %endif
 ; GFX1164GISEL-NEXT:    s_or_b64 exec, exec, s[0:1]
 ; GFX1164GISEL-NEXT:    global_store_b64 v[0:1], v[6:7], off
+; GFX1164GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1164GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1132DAGISEL-LABEL: divergent_cfg_double:

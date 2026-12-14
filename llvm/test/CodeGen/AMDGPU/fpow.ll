@@ -4208,6 +4208,7 @@ define float @v_pow_f32_afn(float %x, float %y) {
 ; GFX11-NEXT:    v_mul_dx9_zero_f32_e32 v0, v1, v0
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-NEXT:    v_exp_f32_e32 v0, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
   %pow = call afn float @llvm.pow.f32(float %x, float %y)
   ret float %pow

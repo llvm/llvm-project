@@ -253,9 +253,10 @@ define amdgpu_cs_chain void @set_inactive_chain_arg_dpp(ptr addrspace(1) %out, i
 ; GFX11_W64-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instid1(SALU_CYCLE_1)
 ; GFX11_W64-NEXT:    v_cndmask_b32_e64 v0, v0, v11, s[0:1]
 ; GFX11_W64-NEXT:    v_mov_b32_e32 v1, 0
-; GFX11_W64-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GFX11_W64-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11_W64-NEXT:    v_mov_b32_dpp v1, v0 row_xmask:1 row_mask:0xf bank_mask:0xf
 ; GFX11_W64-NEXT:    s_mov_b64 exec, s[0:1]
+; GFX11_W64-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11_W64-NEXT:    v_mov_b32_e32 v2, v1
 ; GFX11_W64-NEXT:    global_store_b32 v[8:9], v2, off
 ; GFX11_W64-NEXT:    s_endpgm
@@ -438,6 +439,7 @@ define amdgpu_cs_chain void @set_inactive_chain_arg_call(ptr addrspace(1) %out, 
 ; GISEL11_W64-NEXT:    v_mov_b32_e32 v10, 0
 ; GISEL11_W64-NEXT:    v_mov_b32_e32 v11, 0
 ; GISEL11_W64-NEXT:    s_waitcnt lgkmcnt(0)
+; GISEL11_W64-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GISEL11_W64-NEXT:    s_swappc_b64 s[30:31], s[0:1]
 ; GISEL11_W64-NEXT:    s_or_saveexec_b64 s[0:1], -1
 ; GISEL11_W64-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
@@ -473,6 +475,7 @@ define amdgpu_cs_chain void @set_inactive_chain_arg_call(ptr addrspace(1) %out, 
 ; DAGISEL11_W64-NEXT:    v_mov_b32_e32 v10, 0
 ; DAGISEL11_W64-NEXT:    v_mov_b32_e32 v11, 0
 ; DAGISEL11_W64-NEXT:    s_waitcnt lgkmcnt(0)
+; DAGISEL11_W64-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; DAGISEL11_W64-NEXT:    s_swappc_b64 s[30:31], s[0:1]
 ; DAGISEL11_W64-NEXT:    s_or_saveexec_b64 s[0:1], -1
 ; DAGISEL11_W64-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
@@ -719,6 +722,7 @@ define amdgpu_cs_chain void @set_inactive_chain_arg_last_vgpr(ptr addrspace(1) %
 ; GISEL11_W64-NEXT:    v_mov_b32_e32 v10, 0
 ; GISEL11_W64-NEXT:    v_mov_b32_e32 v11, 0
 ; GISEL11_W64-NEXT:    s_waitcnt lgkmcnt(0)
+; GISEL11_W64-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GISEL11_W64-NEXT:    s_swappc_b64 s[30:31], s[0:1]
 ; GISEL11_W64-NEXT:    s_or_saveexec_b64 s[0:1], -1
 ; GISEL11_W64-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
@@ -754,6 +758,7 @@ define amdgpu_cs_chain void @set_inactive_chain_arg_last_vgpr(ptr addrspace(1) %
 ; DAGISEL11_W64-NEXT:    v_mov_b32_e32 v10, 0
 ; DAGISEL11_W64-NEXT:    v_mov_b32_e32 v11, 0
 ; DAGISEL11_W64-NEXT:    s_waitcnt lgkmcnt(0)
+; DAGISEL11_W64-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; DAGISEL11_W64-NEXT:    s_swappc_b64 s[30:31], s[0:1]
 ; DAGISEL11_W64-NEXT:    s_or_saveexec_b64 s[0:1], -1
 ; DAGISEL11_W64-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)

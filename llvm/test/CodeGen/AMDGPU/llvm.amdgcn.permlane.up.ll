@@ -35,6 +35,8 @@ define i32 @v_permlane_up_b32_vii(i32 %src0) {
 ; GFX1250:       ; %bb.0:
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_mov_b32_e32 v0, v0
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1250-NEXT:    v_permlane_up_b32 v0, v0, 1, 2
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
@@ -44,6 +46,8 @@ define i32 @v_permlane_up_b32_vii(i32 %src0) {
 ; GFX13-NEXT:    s_wait_expcnt 0x0
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    v_mov_b32_e32 v0, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-NEXT:    v_permlane_up_b32 v0, v0, 1, 2
 ; GFX13-NEXT:    s_set_pc_i64 s[30:31]
   %v = call i32 @llvm.amdgcn.permlane.up(i32 %src0, i32 1, i32 2)
@@ -56,7 +60,8 @@ define i32 @v_permlane_up_b32_vll(i32 %src0) {
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    s_movk_i32 s0, 0x64
-; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-NEXT:    v_mov_b32_e32 v0, v0
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1250-NEXT:    v_permlane_up_b32 v0, v0, s0, 0x66
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
@@ -67,7 +72,8 @@ define i32 @v_permlane_up_b32_vll(i32 %src0) {
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    s_movk_i32 s0, 0x64
-; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-NEXT:    v_mov_b32_e32 v0, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-NEXT:    v_permlane_up_b32 v0, v0, s0, 0x66
 ; GFX13-NEXT:    s_set_pc_i64 s[30:31]
   %v = call i32 @llvm.amdgcn.permlane.up(i32 %src0, i32 100, i32 102)
@@ -139,6 +145,8 @@ define float @v_permlane_up_f32_vii(float %src0) {
 ; GFX1250:       ; %bb.0:
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_mov_b32_e32 v0, v0
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1250-NEXT:    v_permlane_up_b32 v0, v0, 1, 2
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
@@ -148,6 +156,8 @@ define float @v_permlane_up_f32_vii(float %src0) {
 ; GFX13-NEXT:    s_wait_expcnt 0x0
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    v_mov_b32_e32 v0, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-NEXT:    v_permlane_up_b32 v0, v0, 1, 2
 ; GFX13-NEXT:    s_set_pc_i64 s[30:31]
   %v = call float @llvm.amdgcn.permlane.up(float %src0, i32 1, i32 2)
@@ -160,7 +170,8 @@ define float @v_permlane_up_f32_vll(float %src0) {
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    s_movk_i32 s0, 0x64
-; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-NEXT:    v_mov_b32_e32 v0, v0
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1250-NEXT:    v_permlane_up_b32 v0, v0, s0, 0x66
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
@@ -171,7 +182,8 @@ define float @v_permlane_up_f32_vll(float %src0) {
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    s_movk_i32 s0, 0x64
-; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-NEXT:    v_mov_b32_e32 v0, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-NEXT:    v_permlane_up_b32 v0, v0, s0, 0x66
 ; GFX13-NEXT:    s_set_pc_i64 s[30:31]
   %v = call float @llvm.amdgcn.permlane.up(float %src0, i32 100, i32 102)
@@ -245,6 +257,8 @@ define i64 @v_permlane_up_i64_vii(i64 %src0) {
 ; GFX1250:       ; %bb.0:
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_mov_b32_e32 v0, v0
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1250-NEXT:    v_permlane_up_b32 v0, v0, 1, 2
 ; GFX1250-NEXT:    v_permlane_up_b32 v1, v1, 1, 2
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
@@ -255,6 +269,8 @@ define i64 @v_permlane_up_i64_vii(i64 %src0) {
 ; GFX13-NEXT:    s_wait_expcnt 0x0
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    v_mov_b32_e32 v0, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-NEXT:    v_permlane_up_b32 v0, v0, 1, 2
 ; GFX13-NEXT:    v_permlane_up_b32 v1, v1, 1, 2
 ; GFX13-NEXT:    s_set_pc_i64 s[30:31]
@@ -268,7 +284,8 @@ define i64 @v_permlane_up_i64_vll(i64 %src0) {
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    s_movk_i32 s0, 0x64
-; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-NEXT:    v_mov_b32_e32 v0, v0
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1250-NEXT:    v_permlane_up_b32 v0, v0, s0, 0x66
 ; GFX1250-NEXT:    v_permlane_up_b32 v1, v1, s0, 0x66
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
@@ -280,7 +297,8 @@ define i64 @v_permlane_up_i64_vll(i64 %src0) {
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    s_movk_i32 s0, 0x64
-; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-NEXT:    v_mov_b32_e32 v0, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-NEXT:    v_permlane_up_b32 v0, v0, s0, 0x66
 ; GFX13-NEXT:    v_permlane_up_b32 v1, v1, s0, 0x66
 ; GFX13-NEXT:    s_set_pc_i64 s[30:31]
@@ -357,6 +375,8 @@ define double @v_permlane_up_f64_vii(double %src0) {
 ; GFX1250:       ; %bb.0:
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_mov_b32_e32 v0, v0
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1250-NEXT:    v_permlane_up_b32 v0, v0, 1, 2
 ; GFX1250-NEXT:    v_permlane_up_b32 v1, v1, 1, 2
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
@@ -367,6 +387,8 @@ define double @v_permlane_up_f64_vii(double %src0) {
 ; GFX13-NEXT:    s_wait_expcnt 0x0
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    v_mov_b32_e32 v0, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-NEXT:    v_permlane_up_b32 v0, v0, 1, 2
 ; GFX13-NEXT:    v_permlane_up_b32 v1, v1, 1, 2
 ; GFX13-NEXT:    s_set_pc_i64 s[30:31]
@@ -380,7 +402,8 @@ define double @v_permlane_up_f64_vll(double %src0) {
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    s_movk_i32 s0, 0x64
-; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-NEXT:    v_mov_b32_e32 v0, v0
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1250-NEXT:    v_permlane_up_b32 v0, v0, s0, 0x66
 ; GFX1250-NEXT:    v_permlane_up_b32 v1, v1, s0, 0x66
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
@@ -392,7 +415,8 @@ define double @v_permlane_up_f64_vll(double %src0) {
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    s_movk_i32 s0, 0x64
-; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-NEXT:    v_mov_b32_e32 v0, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-NEXT:    v_permlane_up_b32 v0, v0, s0, 0x66
 ; GFX13-NEXT:    v_permlane_up_b32 v1, v1, s0, 0x66
 ; GFX13-NEXT:    s_set_pc_i64 s[30:31]

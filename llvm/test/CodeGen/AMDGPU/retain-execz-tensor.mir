@@ -1,0 +1,67 @@
+# RUN: llc -mtriple=amdgpu12.50 -verify-machineinstrs -run-pass=si-pre-emit-peephole %s -o - | FileCheck %s
+# RUN: llc -mtriple=amdgpu12.51 -verify-machineinstrs -run-pass=si-pre-emit-peephole %s -o - | FileCheck %s
+
+# Tensor DMA must be skipped even when the region is short and hot.
+
+# CHECK-LABEL: name: store
+# CHECK: S_CBRANCH_EXECZ
+# CHECK: TENSOR_STORE_FROM_LDS
+---
+name: store
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1(0x7ffff000), %bb.2(0x00001000)
+    $sgpr0 = S_AND_SAVEEXEC_B32 $vcc_lo, implicit-def $exec, implicit-def $scc, implicit $exec
+    S_CBRANCH_EXECZ %bb.2, implicit $exec
+
+  bb.1:
+    successors: %bb.2
+    TENSOR_STORE_FROM_LDS_d2 $sgpr4_sgpr5_sgpr6_sgpr7, $sgpr8_sgpr9_sgpr10_sgpr11_sgpr12_sgpr13_sgpr14_sgpr15, 0, 0, implicit-def $tensorcnt, implicit $exec, implicit $tensorcnt
+
+  bb.2:
+    $exec_lo = S_OR_B32 $exec_lo, $sgpr0, implicit-def $scc
+    S_ENDPGM 0
+...
+
+# CHECK-LABEL: name: load
+# CHECK: S_CBRANCH_EXECZ
+# CHECK: TENSOR_LOAD_TO_LDS
+---
+name: load
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1(0x7ffff000), %bb.2(0x00001000)
+    $sgpr0 = S_AND_SAVEEXEC_B32 $vcc_lo, implicit-def $exec, implicit-def $scc, implicit $exec
+    S_CBRANCH_EXECZ %bb.2, implicit $exec
+
+  bb.1:
+    successors: %bb.2
+    TENSOR_LOAD_TO_LDS_d4 $sgpr4_sgpr5_sgpr6_sgpr7, $sgpr8_sgpr9_sgpr10_sgpr11_sgpr12_sgpr13_sgpr14_sgpr15, $sgpr16_sgpr17_sgpr18_sgpr19, $sgpr20_sgpr21_sgpr22_sgpr23, 0, 0, implicit-def $tensorcnt, implicit $exec, implicit $tensorcnt
+
+  bb.2:
+    $exec_lo = S_OR_B32 $exec_lo, $sgpr0, implicit-def $scc
+    S_ENDPGM 0
+...
+
+# CHECK-LABEL: name: global
+# CHECK-NOT: S_CBRANCH_EXECZ
+# CHECK: GLOBAL_LOAD_ASYNC_TO_LDS
+---
+name: global
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1(0x7ffff000), %bb.2(0x00001000)
+    $sgpr0 = S_AND_SAVEEXEC_B32 $vcc_lo, implicit-def $exec, implicit-def $scc, implicit $exec
+    S_CBRANCH_EXECZ %bb.2, implicit $exec
+
+  bb.1:
+    successors: %bb.2
+    GLOBAL_LOAD_ASYNC_TO_LDS_B32 $vgpr24, $vgpr30_vgpr31, 0, 0, implicit-def $asynccnt, implicit $exec, implicit $asynccnt :: (load (s32), addrspace 1), (store (s32), addrspace 3)
+
+  bb.2:
+    $exec_lo = S_OR_B32 $exec_lo, $sgpr0, implicit-def $scc
+    S_ENDPGM 0
+...
