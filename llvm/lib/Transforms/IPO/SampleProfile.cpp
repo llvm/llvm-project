@@ -668,7 +668,7 @@ SampleProfileLoader::findOrphanedRoot(const FunctionSamples &CallerFS,
   if (FunctionSamples::ProfileIsProbeBased) {
     const PseudoProbeDescriptor *Desc = ProbeManager->getDesc(Root->getGUID());
     if (Desc && ProbeManager->profileIsHashMismatched(*Desc, *Root) &&
-        !Root->hasIRToProfileLocationMap())
+        !Root->hasRemappedLocations())
       return nullptr;
   }
   return Root;

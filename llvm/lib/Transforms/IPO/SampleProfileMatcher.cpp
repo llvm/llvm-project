@@ -34,13 +34,14 @@ namespace llvm {
 } // end namespace llvm
 
 void SampleProfileMatcher::findIRAnchors(
-    const Function &F, AnchorMap &IRAnchors,
-    StringMap<AnchorMap> *InlineAnchors) const {
+    const Function &F, AnchorMap *OuterAnchors,
+    function_ref<void(StringRef, LineLocation, FunctionId)> AddInlineAnchor)
+    const {
   DenseSet<std::pair<const DILocation *, const DISubprogram *>> Seen;
   for (const BasicBlock &BB : F) {
     for (const Instruction &I : BB) {
       const DILocation *DIL = I.getDebugLoc();
-      if (!DIL)
+      if (!DIL || (!OuterAnchors && !DIL->getInlinedAt()))
         continue;
       std::optional<PseudoProbe> Probe;
       if (FunctionSamples::ProfileIsProbeBased) {
@@ -66,8 +67,8 @@ void SampleProfileMatcher::findIRAnchors(
         const DISubprogram *SP = DIL->getScope()->getSubprogram();
         StringRef Name = FunctionSamples::getCanonicalFnName(
             DIL->getSubprogramLinkageName());
-        if (InlineAnchors)
-          (*InlineAnchors)[Name].emplace(Loc, FunctionId(Callee));
+        if (AddInlineAnchor)
+          AddInlineAnchor(Name, Loc, FunctionId(Callee));
         if (!Seen.insert({Callsite, SP}).second)
           break;
         Callee = Name;
@@ -75,8 +76,8 @@ void SampleProfileMatcher::findIRAnchors(
         Loc = FunctionSamples::getCallSiteIdentifier(
             DIL, FunctionSamples::ProfileIsFS);
       }
-      if (!DIL->getInlinedAt())
-        IRAnchors.emplace(Loc, FunctionId(Callee));
+      if (OuterAnchors && !DIL->getInlinedAt())
+        OuterAnchors->emplace(Loc, FunctionId(Callee));
     }
   }
 }
@@ -405,8 +406,7 @@ void SampleProfileMatcher::runStaleProfileMatching(
     matchNonCallsiteLocs(MatchedAnchors, IRAnchors, IRToProfileLocationMap);
 }
 
-void SampleProfileMatcher::runOnFunction(Function &F,
-                                         StringMap<AnchorMap> &InlineAnchors) {
+void SampleProfileMatcher::runOnFunction(Function &F) {
   // We need to use flattened function samples for matching.
   // Unlike IR, which includes all callsites from the source code, the callsites
   // in profile only show up when they are hit by samples, i,e. the profile
@@ -426,15 +426,11 @@ void SampleProfileMatcher::runOnFunction(Function &F,
         FSForMatching = Reader.getSamplesFor(R->second.stringRef());
     }
   }
-  if (!FSForMatching && !SalvageStaleProfile)
-    return;
-
-  // Collect inline anchors in the same scan as the function's own anchors.
-  // Even a function without a root profile can contain a profiled inlinee.
-  AnchorMap IRAnchors;
-  findIRAnchors(F, IRAnchors, SalvageStaleProfile ? &InlineAnchors : nullptr);
   if (!FSForMatching)
     return;
+
+  AnchorMap IRAnchors;
+  findIRAnchors(F, &IRAnchors);
   // Anchors for profile. It's a map from callsite location to a set of callee
   // name.
   AnchorMap ProfileAnchors;
@@ -964,7 +960,7 @@ bool SampleProfileMatcher::functionMatchesProfileHelper(
   }
 
   AnchorMap IRAnchors;
-  findIRAnchors(IRFunc, IRAnchors);
+  findIRAnchors(IRFunc, &IRAnchors);
   AnchorMap ProfileAnchors;
   findProfileAnchors(*FSForMatching, ProfileAnchors);
 
@@ -1050,26 +1046,50 @@ void SampleProfileMatcher::UpdateWithSalvagedProfiles() {
 }
 
 void SampleProfileMatcher::matchInlinedFunctions(
-    const StringMap<AnchorMap> &InlineAnchors) {
-  for (const auto &Entry : InlineAnchors) {
-    StringRef Name = Entry.getKey();
-    const AnchorMap &IRAnchors = Entry.getValue();
-    const auto *FS = getFlattenedSamplesFor(FunctionId(Name));
-    if (!FS || FuncMappings.contains(FS->getFuncName()))
-      continue;
-    // Prefer a surviving body's anchors. Here there is no Function whose
-    // definition can supply them, so use the collected inline copies instead.
-    if (const Function *F = M.getFunction(Name); F && !F->isDeclaration())
+    ArrayRef<Function *> Functions) {
+  // Call-graph matching may load additional profiles. Select candidates after
+  // it finishes, before allocating any per-location maps or scanning IR.
+  DenseSet<uint64_t> CandidateGUIDs;
+  for (const auto &[GUID, FS] : FlattenedProfiles) {
+    if (FuncMappings.contains(GUID))
       continue;
     if (FunctionSamples::ProfileIsProbeBased) {
-      const auto *Desc = ProbeManager->getDesc(FS->getGUID());
-      if (!Desc || !ProbeManager->profileIsHashMismatched(*Desc, *FS))
+      const auto *Desc = ProbeManager->getDesc(GUID);
+      if (!Desc || !ProbeManager->profileIsHashMismatched(*Desc, FS))
         continue;
     }
+    CandidateGUIDs.insert(GUID);
+  }
+  if (CandidateGUIDs.empty())
+    return;
+  // Prefer the standalone definition, even if it was skipped by the matcher.
+  for (const Function &F : M)
+    if (!F.isDeclaration())
+      CandidateGUIDs.erase(FunctionId(F.getName()).getHashCode());
+  if (CandidateGUIDs.empty())
+    return;
+
+  StringMap<AnchorMap> InlineAnchors;
+  auto AddAnchor = [&](StringRef Name, LineLocation Loc, FunctionId Callee) {
+    if (CandidateGUIDs.contains(FunctionId(Name).getHashCode()))
+      InlineAnchors[Name].emplace(Loc, Callee);
+  };
+  // An unprofiled caller can contain a candidate. Collect only inline anchors,
+  // not an outer map that the caller cannot use.
+  for (const Function *F : Functions)
+    if (!skipProfileForFunction(*F))
+      findIRAnchors(*F, /*OuterAnchors=*/nullptr, AddAnchor);
+
+  for (const auto &Entry : InlineAnchors) {
+    StringRef Name = Entry.getKey();
+    const auto &IRAnchors = Entry.getValue();
+    const auto *FS = getFlattenedSamplesFor(FunctionId(Name));
+    assert(FS && "an inline candidate must have a flattened profile");
     AnchorMap ProfileAnchors;
     findProfileAnchors(*FS, ProfileAnchors);
     if (FunctionSamples::UseMD5) {
-      // Resolve known hashes once, not inside the LCS comparison loop.
+      // FunctionId compares a hash and a string as unequal, even for the same
+      // callee. Resolve known profile hashes to IR names before matching.
       DenseMap<uint64_t, FunctionId> Names;
       for (const auto &[Loc, Callee] : IRAnchors)
         if (!Callee.empty())
@@ -1102,18 +1122,17 @@ void SampleProfileMatcher::runOnModule() {
   std::vector<Function *> TopDownFunctionList;
   TopDownFunctionList.reserve(M.size());
   buildTopDownFuncOrder(CG, TopDownFunctionList);
-  StringMap<AnchorMap> InlineAnchors;
   for (auto *F : TopDownFunctionList) {
     if (skipProfileForFunction(*F))
       continue;
-    runOnFunction(*F, InlineAnchors);
+    runOnFunction(*F);
   }
 
   if (SalvageUnusedProfile)
     UpdateWithSalvagedProfiles();
 
   if (SalvageStaleProfile) {
-    matchInlinedFunctions(InlineAnchors);
+    matchInlinedFunctions(TopDownFunctionList);
     distributeIRToProfileLocationMap();
   }
 
@@ -1122,7 +1141,7 @@ void SampleProfileMatcher::runOnModule() {
 
 void SampleProfileMatcher::distributeIRToProfileLocationMap(
     FunctionSamples &FS) {
-  const auto ProfileMappings = FuncMappings.find(FS.getFuncName());
+  const auto ProfileMappings = FuncMappings.find(FS.getGUID());
   if (ProfileMappings != FuncMappings.end()) {
     FS.setIRToProfileLocationMap(&(ProfileMappings->second));
   }

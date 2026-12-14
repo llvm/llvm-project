@@ -42,7 +42,9 @@ class SampleProfileMatcher {
   // For each function, the matcher generates a map, of which each entry is a
   // mapping from the source location of current build to the source location
   // in the profile.
-  StringMap<LocToLocMap> FuncMappings;
+  // Key by GUID: an eliminated function in an MD5 profile need not have an
+  // IR symbol from which the loader can recover its name.
+  DenseMap<uint64_t, LocToLocMap> FuncMappings;
   // Hash mapping cache for matched anchor pairs in stale profile matching
   DenseMap<FunctionId, const Function *> MatchedAnchorCache;
 
@@ -162,10 +164,11 @@ private:
                              const AnchorMap &ProfileAnchors,
                              AnchorList &FilteredIRAnchorsList,
                              AnchorList &FilteredProfileAnchorList);
-  void runOnFunction(Function &F, StringMap<AnchorMap> &InlineAnchors);
-  void findIRAnchors(const Function &F, AnchorMap &IRAnchors,
-                     StringMap<AnchorMap> *InlineAnchors = nullptr) const;
-  void matchInlinedFunctions(const StringMap<AnchorMap> &InlineAnchors);
+  void runOnFunction(Function &F);
+  void findIRAnchors(const Function &F, AnchorMap *OuterAnchors,
+                     function_ref<void(StringRef, LineLocation, FunctionId)>
+                         AddInlineAnchor = nullptr) const;
+  void matchInlinedFunctions(ArrayRef<Function *> Functions);
   void findProfileAnchors(const FunctionSamples &FS,
                           AnchorMap &ProfileAnchors) const;
   bool anchorsMatch(const FunctionId &IRAnchor,
@@ -209,7 +212,7 @@ private:
   void UpdateWithSalvagedProfiles();
 
   LocToLocMap &getIRToProfileLocationMap(const FunctionSamples &FS) {
-    return FuncMappings[FS.getFuncName()];
+    return FuncMappings[FS.getGUID()];
   }
   void distributeIRToProfileLocationMap();
   void distributeIRToProfileLocationMap(FunctionSamples &FS);

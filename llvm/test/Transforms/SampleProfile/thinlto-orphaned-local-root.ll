@@ -6,6 +6,9 @@
 ; RUN: cat %t/common.ll >> %t/post.ll
 ; RUN: cat %t/common.ll >> %t/post-chain.ll
 ; RUN: cat %t/common.ll >> %t/post-shared.ll
+; RUN: cat %t/stale-r.ll %t/common.ll >> %t/post-stale.ll
+; RUN: cat %t/post-stale-chain.ll %t/stale-r.ll %t/fresh-s.ll %t/common.ll > %t/stale-chain.ll
+; RUN: cat %t/post-stale-chain.ll %t/stale-r.ll %t/stale-s.ll %t/common.ll > %t/two-stale.ll
 ; DEFINE: %{post} = opt -passes='thinlto<O2>' -pgo-kind=pgo-sample-use-pipeline \
 ; DEFINE:   -pass-remarks=sample-profile-inline -o /dev/null
 ; DEFINE: %{enable} = -sample-profile-preserve-orphaned-inlines
@@ -110,9 +113,19 @@
 ; RUN: %if asserts %{ %{post} %t/post.ll -sample-profile-file=%t/prof-notarget.extbinary %{enable} -salvage-stale-profile=false -stats 2>&1 \
 ; RUN:   | FileCheck %s --check-prefix=LOADED0 %}
 
-;; Reuse this fixture for a stale inline frame: R's ext call moves from
-;; probe 2 to probe 3 and R's checksum changes. Matching must recover it.
-; RUN: sed -e 's/i64 2, !"R"/i64 9, !"R"/' -e 's/!12 = !DILexicalBlockFile(scope: !9, file: !1, discriminator: 186646551)/!12 = !DILexicalBlockFile(scope: !9, file: !1, discriminator: 186646559)/' %t/post.ll > %t/post-stale.ll
+;; With matching on, load R but do not reuse it: G did not record R as a target.
+; RUN: %{post} %t/post-stale.ll -sample-profile-file=%t/prof-notarget.extbinary -salvage-stale-profile \
+; RUN:   %if asserts %{ -stats %} > %t/notarget.log 2>&1
+; RUN: FileCheck %s --check-prefix=POST-OFF --allow-empty < %t/notarget.log
+; RUN: %if asserts %{ FileCheck %s --check-prefix=LOADED1 < %t/notarget.log %}
+;; Matching alone does not enable orphan recovery or move it into pre-link.
+; RUN: %if asserts %{ %{post} %t/post-stale.ll -sample-profile-file=%t/prof.extbinary -salvage-stale-profile \
+; RUN:   -sample-profile-preserve-orphaned-inlines=false -stats 2>&1 | FileCheck %s --check-prefix=LOADED0 %}
+; RUN: %if asserts %{ opt -passes='thinlto-pre-link<O2>' -pgo-kind=pgo-sample-use-pipeline -disable-output \
+; RUN:   %t/post-stale.ll -sample-profile-file=%t/prof.extbinary %{enable} -salvage-stale-profile -stats 2>&1 \
+; RUN:   | FileCheck %s --check-prefix=LOADED0 %}
+
+;; R's ext call moves from profile probe 2 to IR probe 3.
 ; RUN: %{post} %t/post-stale.ll -sample-profile-file=%t/prof.txt -salvage-stale-profile=false 2>&1 | FileCheck %s --check-prefix=POST-OFF --allow-empty
 ; RUN: %{post} %t/post-stale.ll -sample-profile-file=%t/prof.txt -salvage-stale-profile 2>&1 | FileCheck %s --check-prefix=POST-ON
 ; RUN: %{post} %t/post-stale.ll -sample-profile-file=%t/prof.extbinary -salvage-stale-profile 2>&1 | FileCheck %s --check-prefix=POST-ON
@@ -122,6 +135,26 @@
 ; RUN: %if asserts %{ %{post} %t/post-stale.ll -sample-profile-file=%t/inner-only.extbinary -salvage-stale-profile -debug-only=sample-profile-matcher 2>&1 | FileCheck %s --check-prefix=INNER %}
 ; INNER: Run stale profile matching for R
 ; INNER: Callsite with callee:ext is matched from 3 to 2
+
+;; In G -> R -> S -> ext, only R's call to S moves. Match that middle frame
+;; before using S's root to inline ext.
+; RUN: %{post} %t/stale-chain.ll -sample-profile-file=%t/prof-chain.extbinary -salvage-stale-profile=false 2>&1 \
+; RUN:   | FileCheck %s --check-prefix=POST-OFF --allow-empty
+; RUN: %{post} %t/stale-chain.ll -sample-profile-file=%t/prof-chain.extbinary -salvage-stale-profile \
+; RUN:   %if asserts %{ -debug-only=sample-profile-matcher %} 2>&1 \
+; RUN:   | FileCheck %s --check-prefix=CHAIN %if asserts %{ --check-prefix=MIDDLE %}
+; MIDDLE: Run stale profile matching for R
+; MIDDLE-NOT: Run stale profile matching for
+; MIDDLE: Callsite with callee:S is matched from 3 to 2
+
+;; In an MD5 profile, R and S have no surviving IR symbols. Each needs its own
+;; map: IR probe 3 in R and IR probe 4 in S both refer to profile probe 2.
+; RUN: %{merge} --use-md5 %t/prof-chain.txt -o %t/prof-chain.md5
+; RUN: %{post} %t/two-stale.ll -sample-profile-file=%t/prof-chain.md5 -salvage-stale-profile \
+; RUN:   %if asserts %{ -debug-only=sample-profile-matcher %} 2>&1 \
+; RUN:   | FileCheck %s --check-prefix=CHAIN %if asserts %{ --check-prefix=TWO %}
+; TWO-DAG: Callsite with callee:S is matched from 3 to 2
+; TWO-DAG: Callsite with callee:ext is matched from 4 to 2
 
 ; POST-OFF-NOT: 'ext' inlined into 'G'
 ; POST-ON: remark: a.c:2:0: 'ext' inlined into 'G' to match profiling context with (cost=always): preinliner
@@ -304,3 +337,47 @@ define available_externally i64 @R(i64 %n) #0 !dbg !9 {
   %r = call i64 @ext(i64 %n), !dbg !11
   ret i64 %r
 }
+
+;--- post-stale.ll
+source_filename = "a.c"
+target triple = "x86_64-unknown-linux-gnu"
+
+define i64 @G(i64 %n) #0 !dbg !5 !guid !14 {
+  call void @llvm.pseudoprobe(i64 -6455552227143004193, i64 1, i32 0, i64 -1), !dbg !6
+  call void @llvm.pseudoprobe(i64 9084449867242398177, i64 1, i32 0, i64 -1), !dbg !15
+  %r = call i64 @ext(i64 %n), !dbg !37
+  ret i64 %r
+}
+
+!llvm.pseudo_probe_desc = !{!3, !35, !17}
+
+;--- stale-r.ll
+;; R's checksum changes and its direct call (ext or S) moves from probe 2 to 3.
+!35 = !{i64 9084449867242398177, i64 9, !"R"}
+!36 = !DILexicalBlockFile(scope: !9, file: !1, discriminator: 186646559)
+!37 = distinct !DILocation(line: 2, scope: !36, inlinedAt: !7)
+
+;--- post-stale-chain.ll
+source_filename = "a.c"
+target triple = "x86_64-unknown-linux-gnu"
+
+define i64 @G(i64 %n) #0 !dbg !5 !guid !14 {
+  call void @llvm.pseudoprobe(i64 -6455552227143004193, i64 1, i32 0, i64 -1), !dbg !6
+  call void @llvm.pseudoprobe(i64 9084449867242398177, i64 1, i32 0, i64 -1), !dbg !15
+  call void @llvm.pseudoprobe(i64 551554382388837469, i64 1, i32 0, i64 -1), !dbg !38
+  %r = call i64 @ext(i64 %n), !dbg !39
+  ret i64 %r
+}
+
+!38 = !DILocation(line: 4, scope: !21, inlinedAt: !37)
+
+;--- fresh-s.ll
+!llvm.pseudo_probe_desc = !{!3, !35, !17, !24}
+!39 = !DILocation(line: 4, scope: !25, inlinedAt: !37)
+
+;--- stale-s.ll
+;; S's ext call also moves, from probe 2 to 4.
+!llvm.pseudo_probe_desc = !{!3, !35, !17, !40}
+!39 = !DILocation(line: 4, scope: !41, inlinedAt: !37)
+!40 = !{i64 551554382388837469, i64 10, !"S"}
+!41 = !DILexicalBlockFile(scope: !21, file: !1, discriminator: 186646567)
