@@ -336,6 +336,20 @@ static void addCoveragePrefixMapArg(const Driver &D, const ArgList &Args,
   }
 }
 
+/// Add a CC1 option to specify the file path prefix map for paths serialized
+/// into C++20 named module BMIs.
+static void addModuleSerializationPrefixMapArg(const ArgList &Args,
+                                               ArgStringList &CmdArgs) {
+  // Invalid values are diagnosed by the other prefix map helpers.
+  for (const Arg *A : Args.filtered(options::OPT_ffile_prefix_map_EQ)) {
+    StringRef Map = A->getValue();
+    if (Map.contains('='))
+      CmdArgs.push_back(
+          Args.MakeArgString("-fmodule-serialization-prefix-map=" + Map));
+    A->claim();
+  }
+}
+
 /// Add -x lang to \p CmdArgs for \p Input.
 static void addDashXForInput(const ArgList &Args, const InputInfo &Input,
                              ArgStringList &CmdArgs) {
@@ -1209,6 +1223,7 @@ void Clang::AddPreprocessingOptions(Compilation &C, const JobAction &JA,
 
   addMacroPrefixMapArg(D, Args, CmdArgs);
   addCoveragePrefixMapArg(D, Args, CmdArgs);
+  addModuleSerializationPrefixMapArg(Args, CmdArgs);
 
   Args.AddLastArg(CmdArgs, options::OPT_ffile_reproducible,
                   options::OPT_fno_file_reproducible);

@@ -257,6 +257,8 @@ makeCommonInvocationForModuleBuild(CompilerInvocation CI) {
   CI.getFrontendOpts().ModuleOutputPath.clear();
   CI.getHeaderSearchOpts().ModulesSkipHeaderSearchPaths = false;
   CI.getHeaderSearchOpts().ModulesSkipDiagnosticOptions = false;
+  // Only applies to C++20 named modules, never to Clang modules.
+  CI.getHeaderSearchOpts().ModuleSerializationPrefixMap.clear();
   // LLVM options are not going to affect the AST
   CI.getFrontendOpts().LLVMArgs.clear();
 
