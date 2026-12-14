@@ -7386,7 +7386,6 @@ static SDValue combineSelectAsExtAnd(SDValue Cond, SDValue T, SDValue F,
   return DAG.getNode(ISD::AND, DL, OpVT, CondMask, T.getOperand(0));
 }
 
-
 /// Find a legal integer vector type vPiQ that \p VT (denote vXiY) can be
 /// bitcast to so that:
 /// 1. vXiY is not legal type
@@ -14133,7 +14132,6 @@ SDValue DAGCombiner::visitSELECT(SDNode *N) {
 
   if (SDValue R = foldSelectOfTruncatedBitTest(N0, N1, N2, DL, DAG))
     return R;
-
 
   if (SDValue R = combineSelectToPseudoMinMax(DAG, N))
     return R;
