@@ -243,8 +243,8 @@ TEST_F(ValueObjectMockProcessTest, UninitializedReference) {
   auto make_pointer = [&](uint32_t value) {
     DataExtractor data(&value, sizeof(value), endian::InlHostByteOrder(),
                        sizeof(value));
-    return ValueObjectConstResult::Create(exe_scope, int_ptr_type,
-                                          ConstString("test_var"), data);
+    return ValueObjectConstResult::Create(exe_scope, int_ptr_type, "test_var",
+                                          data);
   };
 
   // A null pointer is uninitialized according to the language. The value
