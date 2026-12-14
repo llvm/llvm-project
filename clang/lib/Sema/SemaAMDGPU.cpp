@@ -1037,12 +1037,19 @@ bool DiagnoseUnguardedBuiltins::VisitCallExpr(CallExpr *CE) {
 
   StringRef FL(BInfo.getRequiredFeatures(ID));
   llvm::StringMap<bool> FeatureMap;
+  bool HasSameFeaturesAsGuard = false;
   if (CurrentGFXIP.empty()) {
     for (auto &&F : TargetFeatures)
       FeatureMap[F] = true;
-    for (auto &&GID : GuardedBuiltins)
-      for (auto &&F : llvm::split(BInfo.getRequiredFeatures(GID), ','))
+    for (unsigned GID : GuardedBuiltins) {
+      StringRef GuardFL = BInfo.getRequiredFeatures(GID);
+      // Alternatives such as "dot1-insts|dot8-insts" do not name features that
+      // are known to be present, but a builtin with the same requirements is as
+      // available as the guarded one.
+      HasSameFeaturesAsGuard |= GuardFL == FL;
+      for (StringRef F : llvm::split(GuardFL, ','))
         FeatureMap[F] = true;
+    }
   } else {
     static const llvm::Triple AMDGCN(llvm::Triple::amdgpu,
                                      llvm::Triple::NoSubArch, llvm::Triple::AMD,
@@ -1053,7 +1060,8 @@ bool DiagnoseUnguardedBuiltins::VisitCallExpr(CallExpr *CE) {
 
   FunctionDecl *BI = CE->getDirectCallee();
   SourceLocation BICallLoc = CE->getExprLoc();
-  if (Builtin::evaluateRequiredTargetFeatures(FL, FeatureMap)) {
+  if (HasSameFeaturesAsGuard ||
+      Builtin::evaluateRequiredTargetFeatures(FL, FeatureMap)) {
     SemaRef.Diag(BICallLoc, diag::warn_amdgcn_unguarded_builtin) << BI;
     SemaRef.Diag(BICallLoc, diag::note_amdgcn_unguarded_builtin_silence) << BI;
   } else {
