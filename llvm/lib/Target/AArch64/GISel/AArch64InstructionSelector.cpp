@@ -5412,6 +5412,9 @@ bool AArch64InstructionSelector::selectShuffleVector(
   return true;
 }
 
+// This selection is used for O0. Sadly this couldn't be implemented in td,
+// since the patterns would require register widths (8 and 16 bits) that don't
+// correspond to any GPR register class (gpr32 and gpr64).
 bool AArch64InstructionSelector::selectSplatVector(MachineInstr &I,
                                                    MachineRegisterInfo &MRI) {
   const LLT DstTy = MRI.getType(I.getOperand(0).getReg());
