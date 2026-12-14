@@ -1,12 +1,11 @@
 ; A call that was inlined in the profiled binary (the profile has an inlined
-; instance for it) but is not inlined by the sample loader gets weight 0 by
-; default.
+; instance for it) but is not inlined by the sample loader used to get weight 0.
 ; When the call is the only weighted instruction of its block, the block and the
 ; edge into it become 0. -sample-profile-noninlined-call-weight selects:
-;   zero   (default) 0;
+;   zero   0;
 ;   none   no weight, so propagation infers the block;
 ;   head   the head samples estimate of the inlined instance;
-;   hybrid the minimum non-zero count of the callee's entry block in the
+;   hybrid (default) the minimum non-zero count of the callee's entry block in the
 ;          inlined instance, falling back to head samples when the callee is
 ;          only declared or no entry-block line has a non-zero count.
 ; The modes only differ when no other instruction of the caller block has a
@@ -76,6 +75,9 @@
 ; RUN: opt -S -passes=sample-profile \
 ; RUN:   -sample-profile-file=%S/Inputs/noninlined-call-weight.prof \
 ; RUN:   -sample-profile-noninlined-call-weight=hybrid \
+; RUN:   < %s | FileCheck %s --check-prefix=HYBRID
+; RUN: opt -S -passes=sample-profile \
+; RUN:   -sample-profile-file=%S/Inputs/noninlined-call-weight.prof \
 ; RUN:   < %s | FileCheck %s --check-prefix=HYBRID
 ; CS and probe-based profiles are not changed by the option: head gives the
 ; same output as the default. The checks show that the profile is applied.

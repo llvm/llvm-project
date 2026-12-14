@@ -31,10 +31,10 @@ enum class WPDCheckMode { None, Trap, Fallback };
 /// Weight that the sample profile loader gives to a direct call that is
 /// inlined in a (non-CS) profile but not inlined by the loader.
 enum class NonInlinedCallWeightKind {
-  Zero,  // 0 (default).
+  Zero,  // 0, the previous default.
   None,  // No weight; propagation infers the block.
   Head,  // Head samples estimate of the inlined instance.
-  Hybrid // Callee entry block count in the inlined instance.
+  Hybrid // Callee entry block count in the inlined instance (default).
 };
 
 /// How much of the MemProf context graph to export to dot.
