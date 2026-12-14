@@ -2,11 +2,13 @@
 # RUN: llc -mtriple=aarch64 -run-pass=legalizer -global-isel-abort=1  %s -o - | FileCheck %s
 ---
 name:            test_scalar_mul_small
-tracksRegLiveness: false
 body:             |
   bb.0.entry:
+    liveins: $x0, $x1
     ; CHECK-LABEL: name: test_scalar_mul_small
-    ; CHECK: [[COPY:%[0-9]+]]:_(i64) = COPY $x0
+    ; CHECK: liveins: $x0, $x1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(i64) = COPY $x0
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i64) = COPY $x1
     ; CHECK-NEXT: [[TRUNC:%[0-9]+]]:_(i32) = G_TRUNC [[COPY]](i64)
     ; CHECK-NEXT: [[TRUNC1:%[0-9]+]]:_(i32) = G_TRUNC [[COPY1]](i64)
@@ -24,11 +26,13 @@ body:             |
 ...
 ---
 name:            test_smul_overflow
-tracksRegLiveness: false
 body:             |
   bb.0:
+    liveins: $x0, $x1
     ; CHECK-LABEL: name: test_smul_overflow
-    ; CHECK: [[COPY:%[0-9]+]]:_(i64) = COPY $x0
+    ; CHECK: liveins: $x0, $x1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(i64) = COPY $x0
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i64) = COPY $x1
     ; CHECK-NEXT: [[SMULH:%[0-9]+]]:_(i64) = G_SMULH [[COPY]], [[COPY1]]
     ; CHECK-NEXT: [[MUL:%[0-9]+]]:_(i64) = G_MUL [[COPY]], [[COPY1]]
@@ -47,11 +51,13 @@ body:             |
 ...
 ---
 name:            test_umul_overflow
-tracksRegLiveness: false
 body:             |
   bb.0:
+    liveins: $x0, $x1
     ; CHECK-LABEL: name: test_umul_overflow
-    ; CHECK: [[COPY:%[0-9]+]]:_(i64) = COPY $x0
+    ; CHECK: liveins: $x0, $x1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(i64) = COPY $x0
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i64) = COPY $x1
     ; CHECK-NEXT: [[UMULH:%[0-9]+]]:_(i64) = G_UMULH [[COPY]], [[COPY1]]
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 0
@@ -69,17 +75,17 @@ body:             |
 ...
 ---
 name:            test_smul_overflow_s32
-tracksRegLiveness: false
 body:             |
   bb.0:
+    liveins: $w0, $w1
     ; CHECK-LABEL: name: test_smul_overflow_s32
-    ; CHECK: %lhs:_(i32) = COPY $w0
+    ; CHECK: liveins: $w0, $w1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: %lhs:_(i32) = COPY $w0
     ; CHECK-NEXT: %rhs:_(i32) = COPY $w1
-    ; CHECK-NEXT: [[SEXT:%[0-9]+]]:_(i64) = G_SEXT %lhs(i32)
-    ; CHECK-NEXT: [[SEXT1:%[0-9]+]]:_(i64) = G_SEXT %rhs(i32)
-    ; CHECK-NEXT: [[MUL:%[0-9]+]]:_(i64) = G_MUL [[SEXT]], [[SEXT1]]
+    ; CHECK-NEXT: [[SMULL:%[0-9]+]]:_(i64) = G_SMULL %lhs(i32), %rhs
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 32
-    ; CHECK-NEXT: [[ASHR:%[0-9]+]]:_(i64) = G_ASHR [[MUL]], [[C]](i64)
+    ; CHECK-NEXT: [[ASHR:%[0-9]+]]:_(i64) = G_ASHR [[SMULL]], [[C]](i64)
     ; CHECK-NEXT: [[TRUNC:%[0-9]+]]:_(i32) = G_TRUNC [[ASHR]](i64)
     ; CHECK-NEXT: %mul:_(i32) = G_MUL %lhs, %rhs
     ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i64) = G_CONSTANT i64 31
@@ -99,17 +105,17 @@ body:             |
 ...
 ---
 name:            test_umul_overflow_s32
-tracksRegLiveness: false
 body:             |
   bb.0:
+    liveins: $w0, $w1
     ; CHECK-LABEL: name: test_umul_overflow_s32
-    ; CHECK: %lhs:_(i32) = COPY $w0
+    ; CHECK: liveins: $w0, $w1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: %lhs:_(i32) = COPY $w0
     ; CHECK-NEXT: %rhs:_(i32) = COPY $w1
-    ; CHECK-NEXT: [[ZEXT:%[0-9]+]]:_(i64) = G_ZEXT %lhs(i32)
-    ; CHECK-NEXT: [[ZEXT1:%[0-9]+]]:_(i64) = G_ZEXT %rhs(i32)
-    ; CHECK-NEXT: [[MUL:%[0-9]+]]:_(i64) = G_MUL [[ZEXT]], [[ZEXT1]]
+    ; CHECK-NEXT: [[UMULL:%[0-9]+]]:_(i64) = G_UMULL %lhs(i32), %rhs
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 32
-    ; CHECK-NEXT: [[LSHR:%[0-9]+]]:_(i64) = G_LSHR [[MUL]], [[C]](i64)
+    ; CHECK-NEXT: [[LSHR:%[0-9]+]]:_(i64) = G_LSHR [[UMULL]], [[C]](i64)
     ; CHECK-NEXT: [[TRUNC:%[0-9]+]]:_(i32) = G_TRUNC [[LSHR]](i64)
     ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
     ; CHECK-NEXT: %mul:_(i32) = G_MUL %lhs, %rhs
@@ -128,31 +134,28 @@ body:             |
 ...
 ---
 name:            test_umul_overflow_s24
-tracksRegLiveness: false
 body:             |
   bb.0:
+    liveins: $w0, $w1
     ; CHECK-LABEL: name: test_umul_overflow_s24
-    ; CHECK: %lhs_wide:_(i32) = COPY $w0
+    ; CHECK: liveins: $w0, $w1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: %lhs_wide:_(i32) = COPY $w0
     ; CHECK-NEXT: %rhs_wide:_(i32) = COPY $w1
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 16777215
     ; CHECK-NEXT: [[AND:%[0-9]+]]:_(i32) = G_AND %lhs_wide, [[C]]
     ; CHECK-NEXT: [[AND1:%[0-9]+]]:_(i32) = G_AND %rhs_wide, [[C]]
-    ; CHECK-NEXT: [[ANYEXT:%[0-9]+]]:_(i64) = G_ANYEXT %lhs_wide(i32)
-    ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i64) = G_CONSTANT i64 16777215
-    ; CHECK-NEXT: [[AND2:%[0-9]+]]:_(i64) = G_AND [[ANYEXT]], [[C1]]
-    ; CHECK-NEXT: [[ANYEXT1:%[0-9]+]]:_(i64) = G_ANYEXT %rhs_wide(i32)
-    ; CHECK-NEXT: [[AND3:%[0-9]+]]:_(i64) = G_AND [[ANYEXT1]], [[C1]]
-    ; CHECK-NEXT: [[MUL:%[0-9]+]]:_(i64) = G_MUL [[AND2]], [[AND3]]
-    ; CHECK-NEXT: [[C2:%[0-9]+]]:_(i64) = G_CONSTANT i64 32
-    ; CHECK-NEXT: [[LSHR:%[0-9]+]]:_(i64) = G_LSHR [[MUL]], [[C2]](i64)
+    ; CHECK-NEXT: [[UMULL:%[0-9]+]]:_(i64) = G_UMULL [[AND]](i32), [[AND1]]
+    ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i64) = G_CONSTANT i64 32
+    ; CHECK-NEXT: [[LSHR:%[0-9]+]]:_(i64) = G_LSHR [[UMULL]], [[C1]](i64)
     ; CHECK-NEXT: [[TRUNC:%[0-9]+]]:_(i32) = G_TRUNC [[LSHR]](i64)
-    ; CHECK-NEXT: [[C3:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[MUL1:%[0-9]+]]:_(i32) = G_MUL [[AND]], [[AND1]]
-    ; CHECK-NEXT: [[ICMP:%[0-9]+]]:_(i32) = G_ICMP intpred(ne), [[TRUNC]](i32), [[C3]]
-    ; CHECK-NEXT: [[AND4:%[0-9]+]]:_(i32) = G_AND [[MUL1]], [[C]]
-    ; CHECK-NEXT: [[ICMP1:%[0-9]+]]:_(i32) = G_ICMP intpred(ne), [[MUL1]](i32), [[AND4]]
+    ; CHECK-NEXT: [[C2:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[MUL:%[0-9]+]]:_(i32) = G_MUL [[AND]], [[AND1]]
+    ; CHECK-NEXT: [[ICMP:%[0-9]+]]:_(i32) = G_ICMP intpred(ne), [[TRUNC]](i32), [[C2]]
+    ; CHECK-NEXT: [[AND2:%[0-9]+]]:_(i32) = G_AND [[MUL]], [[C]]
+    ; CHECK-NEXT: [[ICMP1:%[0-9]+]]:_(i32) = G_ICMP intpred(ne), [[MUL]](i32), [[AND2]]
     ; CHECK-NEXT: [[OR:%[0-9]+]]:_(i32) = G_OR [[ICMP]], [[ICMP1]]
-    ; CHECK-NEXT: $w0 = COPY [[MUL1]](i32)
+    ; CHECK-NEXT: $w0 = COPY [[MUL]](i32)
     ; CHECK-NEXT: $w0 = COPY [[OR]](i32)
     ; CHECK-NEXT: RET_ReallyLR implicit $w0
     %lhs_wide:_(i32) = COPY $w0
@@ -169,7 +172,6 @@ body:             |
 ...
 ---
 name:            vector_mul_scalarize
-tracksRegLiveness: false
 liveins:
   - { reg: '$q0' }
   - { reg: '$q1' }
@@ -182,8 +184,12 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(<2 x i64>) = COPY $q0
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(<2 x i64>) = COPY $q1
-    ; CHECK-NEXT: [[MUL:%[0-9]+]]:_(<2 x i64>) = G_MUL [[COPY]], [[COPY1]]
-    ; CHECK-NEXT: $q0 = COPY [[MUL]](<2 x i64>)
+    ; CHECK-NEXT: [[UV:%[0-9]+]]:_(i64), [[UV1:%[0-9]+]]:_(i64) = G_UNMERGE_VALUES [[COPY]](<2 x i64>)
+    ; CHECK-NEXT: [[UV2:%[0-9]+]]:_(i64), [[UV3:%[0-9]+]]:_(i64) = G_UNMERGE_VALUES [[COPY1]](<2 x i64>)
+    ; CHECK-NEXT: [[MUL:%[0-9]+]]:_(i64) = G_MUL [[UV]], [[UV2]]
+    ; CHECK-NEXT: [[MUL1:%[0-9]+]]:_(i64) = G_MUL [[UV1]], [[UV3]]
+    ; CHECK-NEXT: [[BUILD_VECTOR:%[0-9]+]]:_(<2 x i64>) = G_BUILD_VECTOR [[MUL]](i64), [[MUL1]](i64)
+    ; CHECK-NEXT: $q0 = COPY [[BUILD_VECTOR]](<2 x i64>)
     ; CHECK-NEXT: RET_ReallyLR implicit $q0
     %0:_(<2 x i64>) = COPY $q0
     %1:_(<2 x i64>) = COPY $q1
@@ -194,7 +200,6 @@ body:             |
 ---
 name:            test_umulo_overflow_no_invalid_mir
 alignment:       4
-tracksRegLiveness: true
 liveins:
   - { reg: '$x0' }
   - { reg: '$x1' }
@@ -259,7 +264,6 @@ body:             |
 ---
 name:            umulh_s32
 exposesReturnsTwice: false
-tracksRegLiveness: true
 body:             |
   bb.1:
     liveins: $w0, $w1
@@ -269,11 +273,9 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $w0
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i32) = COPY $w1
-    ; CHECK-NEXT: [[ZEXT:%[0-9]+]]:_(i64) = G_ZEXT [[COPY]](i32)
-    ; CHECK-NEXT: [[ZEXT1:%[0-9]+]]:_(i64) = G_ZEXT [[COPY1]](i32)
-    ; CHECK-NEXT: [[MUL:%[0-9]+]]:_(i64) = G_MUL [[ZEXT]], [[ZEXT1]]
+    ; CHECK-NEXT: [[UMULL:%[0-9]+]]:_(i64) = G_UMULL [[COPY]](i32), [[COPY1]]
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 32
-    ; CHECK-NEXT: [[LSHR:%[0-9]+]]:_(i64) = G_LSHR [[MUL]], [[C]](i64)
+    ; CHECK-NEXT: [[LSHR:%[0-9]+]]:_(i64) = G_LSHR [[UMULL]], [[C]](i64)
     ; CHECK-NEXT: %mul:_(i32) = G_TRUNC [[LSHR]](i64)
     ; CHECK-NEXT: $w0 = COPY %mul(i32)
     ; CHECK-NEXT: RET_ReallyLR implicit $w0
@@ -287,7 +289,6 @@ body:             |
 ---
 name:            smulh_s32
 exposesReturnsTwice: false
-tracksRegLiveness: true
 body:             |
   bb.1:
     liveins: $w0, $w1
@@ -297,11 +298,9 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $w0
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i32) = COPY $w1
-    ; CHECK-NEXT: [[SEXT:%[0-9]+]]:_(i64) = G_SEXT [[COPY]](i32)
-    ; CHECK-NEXT: [[SEXT1:%[0-9]+]]:_(i64) = G_SEXT [[COPY1]](i32)
-    ; CHECK-NEXT: [[MUL:%[0-9]+]]:_(i64) = G_MUL [[SEXT]], [[SEXT1]]
+    ; CHECK-NEXT: [[SMULL:%[0-9]+]]:_(i64) = G_SMULL [[COPY]](i32), [[COPY1]]
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 32
-    ; CHECK-NEXT: [[ASHR:%[0-9]+]]:_(i64) = G_ASHR [[MUL]], [[C]](i64)
+    ; CHECK-NEXT: [[ASHR:%[0-9]+]]:_(i64) = G_ASHR [[SMULL]], [[C]](i64)
     ; CHECK-NEXT: %mul:_(i32) = G_TRUNC [[ASHR]](i64)
     ; CHECK-NEXT: $w0 = COPY %mul(i32)
     ; CHECK-NEXT: RET_ReallyLR implicit $w0
@@ -315,7 +314,6 @@ body:             |
 ---
 name:            umulh_v8s16
 exposesReturnsTwice: false
-tracksRegLiveness: true
 liveins:
   - { reg: '$q0', virtual-reg: '' }
 body:             |
@@ -340,7 +338,6 @@ body:             |
 ---
 name:            umulh_v16s8
 exposesReturnsTwice: false
-tracksRegLiveness: true
 liveins:
   - { reg: '$q0', virtual-reg: '' }
 body:             |
@@ -365,7 +362,6 @@ body:             |
 ---
 name:            umulh_v4s32
 exposesReturnsTwice: false
-tracksRegLiveness: true
 liveins:
   - { reg: '$q0', virtual-reg: '' }
 body:             |
@@ -390,7 +386,6 @@ body:             |
 ---
 name:            smulh_v8s16
 exposesReturnsTwice: false
-tracksRegLiveness: true
 liveins:
   - { reg: '$q0', virtual-reg: '' }
 body:             |
@@ -415,7 +410,6 @@ body:             |
 ---
 name:            smulh_v16s8
 exposesReturnsTwice: false
-tracksRegLiveness: true
 liveins:
   - { reg: '$q0', virtual-reg: '' }
 body:             |
@@ -440,7 +434,6 @@ body:             |
 ---
 name:            smulh_v4s32
 exposesReturnsTwice: false
-tracksRegLiveness: true
 liveins:
   - { reg: '$q0', virtual-reg: '' }
 body:             |
@@ -464,11 +457,13 @@ body:             |
 ...
 ---
 name:            test_vector_mul_v16s16
-tracksRegLiveness: false
 body:             |
   bb.0.entry:
+    liveins: $q0, $q1
     ; CHECK-LABEL: name: test_vector_mul_v16s16
-    ; CHECK: [[COPY:%[0-9]+]]:_(<8 x i16>) = COPY $q0
+    ; CHECK: liveins: $q0, $q1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(<8 x i16>) = COPY $q0
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(<8 x i16>) = COPY $q1
     ; CHECK-NEXT: [[MUL:%[0-9]+]]:_(<8 x i16>) = G_MUL [[COPY]], [[COPY]]
     ; CHECK-NEXT: [[MUL1:%[0-9]+]]:_(<8 x i16>) = G_MUL [[COPY1]], [[COPY1]]
@@ -485,11 +480,13 @@ body:             |
 ...
 ---
 name:            test_vector_mul_v32s8
-tracksRegLiveness: false
 body:             |
   bb.0.entry:
+    liveins: $q0, $q1
     ; CHECK-LABEL: name: test_vector_mul_v32s8
-    ; CHECK: [[COPY:%[0-9]+]]:_(<16 x i8>) = COPY $q0
+    ; CHECK: liveins: $q0, $q1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(<16 x i8>) = COPY $q0
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(<16 x i8>) = COPY $q1
     ; CHECK-NEXT: [[MUL:%[0-9]+]]:_(<16 x i8>) = G_MUL [[COPY]], [[COPY]]
     ; CHECK-NEXT: [[MUL1:%[0-9]+]]:_(<16 x i8>) = G_MUL [[COPY1]], [[COPY1]]
@@ -506,7 +503,6 @@ body:             |
 ...
 ---
 name:            mul_v2s1
-tracksRegLiveness: true
 body:             |
   bb.1:
     liveins: $d0, $d1, $d2, $d3
@@ -536,7 +532,6 @@ body:             |
 ...
 ---
 name:            mul_v3s1
-tracksRegLiveness: true
 body:             |
   bb.1:
     liveins: $b0, $b1, $b2
@@ -570,7 +565,6 @@ body:             |
 ...
 ---
 name:            mul_v4s1
-tracksRegLiveness: true
 body:             |
   bb.1:
     liveins: $d0, $d1, $d2, $d3
@@ -600,7 +594,6 @@ body:             |
 ...
 ---
 name:            mul_v8s1
-tracksRegLiveness: true
 body:             |
   bb.1:
     liveins: $d0, $d1, $d2, $d3
@@ -630,7 +623,6 @@ body:             |
 ...
 ---
 name:            mul_v16s1
-tracksRegLiveness: true
 body:             |
   bb.1:
     liveins: $q0, $q1, $q2, $q3
@@ -660,7 +652,6 @@ body:             |
 ...
 ---
 name:            umulh_v8s32
-tracksRegLiveness: true
 body:             |
   bb.1:
     liveins: $q0, $q1, $q2, $q3
@@ -692,7 +683,6 @@ body:             |
 ...
 ---
 name:            smulh_v8s32
-tracksRegLiveness: true
 body:             |
   bb.1:
     liveins: $q0, $q1, $q2, $q3
@@ -724,7 +714,6 @@ body:             |
 ...
 ---
 name:            umulh_v16s16
-tracksRegLiveness: true
 body:             |
   bb.1:
     liveins: $q0, $q1, $q2, $q3
@@ -756,7 +745,6 @@ body:             |
 ...
 ---
 name:            smulh_v32s8
-tracksRegLiveness: true
 body:             |
   bb.1:
     liveins: $q0, $q1, $q2, $q3
@@ -784,3 +772,4 @@ body:             |
     $q0 = COPY %lo(<16 x i8>)
     $q1 = COPY %hi(<16 x i8>)
     RET_ReallyLR implicit $q0, implicit $q1
+...

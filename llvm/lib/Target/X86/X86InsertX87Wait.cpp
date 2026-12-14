@@ -112,9 +112,8 @@ static bool insertWaitInstruction(MachineFunction &MF) {
       // carry implicit ST uses but performs no exception sync, so it never
       // makes the wait redundant.
       MachineBasicBlock::iterator AfterMI = std::next(MI);
-      MachineBasicBlock::iterator NextMI = AfterMI;
-      while (NextMI != MBB.end() && NextMI->isMetaInstruction())
-        ++NextMI;
+      MachineBasicBlock::iterator NextMI =
+          skipMetaInstructionsForward(AfterMI, MBB.end());
       if (NextMI != MBB.end() && !NextMI->isReturn() &&
           X86::isX87Instruction(*NextMI) &&
           classifyX87ControlInstruction(NextMI->getOpcode()) !=

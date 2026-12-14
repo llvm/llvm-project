@@ -1,4 +1,5 @@
 llvm_canonicalize_cmake_booleans(
+  CMAKE_CROSSCOMPILING
   BUILD_SHARED_LIBS
   HAVE_OCAMLOPT
   ENABLE_BACKTRACES
@@ -35,6 +36,12 @@ llvm_canonicalize_cmake_booleans(
   LLVM_ENABLE_ONDISK_CAS
   LLVM_HAVE_OPENCSD
   )
+
+# Keep the toolchain flags from the cache and encode them for the Python
+# template so that quotes and backslashes survive substitution.
+foreach(flag CMAKE_C_FLAGS CMAKE_CXX_FLAGS CMAKE_EXE_LINKER_FLAGS)
+  string(HEX "$CACHE{${flag}}" ${flag}_HEX)
+endforeach()
 
 configure_lit_site_cfg(
   ${CMAKE_CURRENT_SOURCE_DIR}/lit.site.cfg.py.in
@@ -193,8 +200,8 @@ if (TARGET llvm-calc-occupancy)
   list(APPEND LLVM_TEST_DEPENDS llvm-calc-occupancy)
 endif ()
 
-if (TARGET CGTestPlugin)
-  list(APPEND LLVM_TEST_DEPENDS CGTestPlugin)
+if (TARGET Ciao)
+  list(APPEND LLVM_TEST_DEPENDS Ciao)
 endif()
 
 if (LLVM_ENABLE_ONDISK_CAS AND LLVM_ENABLE_PIC)

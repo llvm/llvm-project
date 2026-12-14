@@ -27,7 +27,9 @@
 #include "llvm/Support/ErrorExtras.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/raw_ostream.h"
+#include <atomic>
 #include <cassert>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -144,16 +146,24 @@ template <typename FPtrTy> static FPtrTy CastToFPtr(void *VPtr) {
 
 static constexpr llvm::StringLiteral g_plugin_prefix = "liblldbPlugin";
 struct PluginDir {
-  enum LoadPolicy {
+  enum NamePolicy {
     /// Try to load anything that looks like a shared library.
-    LoadAnyDylib,
+    AnyDylib,
 
     /// Only load shared libraries who's filename start with g_plugin_prefix.
-    LoadOnlyWithLLDBPrefix,
+    OnlyWithLLDBPrefix,
   };
 
-  PluginDir(FileSpec path, LoadPolicy policy)
-      : path(std::move(path)), policy(policy) {}
+  enum WalkPolicy {
+    /// Only search in `path`.
+    WalkFlat,
+    /// Recursively search all directories under `path`.
+    WalkRecursive,
+  };
+
+  PluginDir(FileSpec path, NamePolicy name_policy, WalkPolicy walk_policy)
+      : path(std::move(path)), name_policy(name_policy),
+        walk_policy(walk_policy) {}
 
   explicit operator bool() const { return FileSystem::Instance().Exists(path); }
 
@@ -161,7 +171,10 @@ struct PluginDir {
   const FileSpec path;
 
   /// Filter when looking for plugins.
-  const LoadPolicy policy;
+  const NamePolicy name_policy;
+
+  /// Behaviour when encountering directories.
+  const WalkPolicy walk_policy;
 };
 
 llvm::Expected<PluginInfo> PluginInfo::Create(const FileSpec &path) {
@@ -218,6 +231,8 @@ LoadPluginCallback(void *baton, llvm::sys::fs::file_type ft,
   static constexpr std::array<llvm::StringLiteral, 3>
       g_shared_library_extension = {".dylib", ".so", ".dll"};
 
+  PluginDir *plugin_dir = (PluginDir *)baton;
+
   // If we have a regular file, a symbolic link or unknown file type, try and
   // process the file. We must handle unknown as sometimes the directory
   // enumeration might be enumerating a file system that doesn't have correct
@@ -225,19 +240,19 @@ LoadPluginCallback(void *baton, llvm::sys::fs::file_type ft,
   if (ft == fs::file_type::regular_file || ft == fs::file_type::symlink_file ||
       ft == fs::file_type::type_unknown) {
     FileSpec plugin_file_spec(path);
-    FileSystem::Instance().Resolve(plugin_file_spec);
+
+    // Don't try to load libraries that don't start with g_plugin_prefix if so
+    // requested.
+    if (plugin_dir->name_policy == PluginDir::OnlyWithLLDBPrefix &&
+        !plugin_file_spec.GetFilename().starts_with(g_plugin_prefix))
+      return FileSystem::eEnumerateDirectoryResultNext;
 
     // Don't try to load unknown extensions.
     if (!llvm::is_contained(g_shared_library_extension,
                             plugin_file_spec.GetFileNameExtension()))
       return FileSystem::eEnumerateDirectoryResultNext;
 
-    // Don't try to load libraries that don't start with g_plugin_prefix if so
-    // requested.
-    PluginDir::LoadPolicy *policy = (PluginDir::LoadPolicy *)baton;
-    if (*policy == PluginDir::LoadOnlyWithLLDBPrefix &&
-        !plugin_file_spec.GetFilename().starts_with(g_plugin_prefix))
-      return FileSystem::eEnumerateDirectoryResultNext;
+    FileSystem::Instance().Resolve(plugin_file_spec);
 
     // Don't try to load an already loaded plugin again.
     if (PluginIsLoaded(plugin_file_spec))
@@ -258,8 +273,10 @@ LoadPluginCallback(void *baton, llvm::sys::fs::file_type ft,
     return FileSystem::eEnumerateDirectoryResultNext;
   }
 
-  if (ft == fs::file_type::directory_file ||
-      ft == fs::file_type::symlink_file || ft == fs::file_type::type_unknown) {
+  if (plugin_dir->walk_policy == PluginDir::WalkRecursive &&
+      (ft == fs::file_type::directory_file ||
+       ft == fs::file_type::symlink_file ||
+       ft == fs::file_type::type_unknown)) {
     // Try and recurse into anything that a directory or symbolic link. We must
     // also do this for unknown as sometimes the directory enumeration might be
     // enumerating a file system that doesn't have correct file type
@@ -282,15 +299,18 @@ void PluginManager::Initialize() {
   // contain unrelated shared libraries that we do not want to load. Therefore,
   // limit the scan to libraries that start with g_plugin_prefix.
   const std::array<PluginDir, 3> plugin_dirs = {
-      PluginDir(HostInfo::GetShlibDir(), PluginDir::LoadOnlyWithLLDBPrefix),
-      PluginDir(HostInfo::GetSystemPluginDir(), PluginDir::LoadAnyDylib),
-      PluginDir(HostInfo::GetUserPluginDir(), PluginDir::LoadAnyDylib)};
+      PluginDir(HostInfo::GetShlibDir(), PluginDir::OnlyWithLLDBPrefix,
+                PluginDir::WalkFlat),
+      PluginDir(HostInfo::GetSystemPluginDir(), PluginDir::AnyDylib,
+                PluginDir::WalkRecursive),
+      PluginDir(HostInfo::GetUserPluginDir(), PluginDir::AnyDylib,
+                PluginDir::WalkRecursive)};
 
   for (const PluginDir &plugin_dir : plugin_dirs) {
     if (plugin_dir) {
       FileSystem::Instance().EnumerateDirectory(
           plugin_dir.path.GetPath().c_str(), find_directories, find_files,
-          find_other, LoadPluginCallback, (void *)&plugin_dir.policy);
+          find_other, LoadPluginCallback, (void *)&plugin_dir);
     }
   }
 }
@@ -954,21 +974,107 @@ static LanguageInstances &GetLanguageInstances() {
   return g_instances;
 }
 
+namespace {
+/// The Language instances that the language plugins create. Callers cache
+/// these instances, so they are never destroyed.
+class LanguageInstanceCache {
+public:
+  Language *Get(lldb::LanguageType language) {
+    std::lock_guard<std::mutex> guard(m_mutex);
+    return Lookup(language);
+  }
+
+  std::vector<Language *> GetAll() {
+    std::lock_guard<std::mutex> guard(m_mutex);
+    std::vector<Language *> instances;
+    for (unsigned lang = eLanguageTypeUnknown; lang < eNumLanguageTypes;
+         ++lang) {
+      if (Language *instance = Lookup(static_cast<lldb::LanguageType>(lang)))
+        instances.push_back(instance);
+    }
+    return instances;
+  }
+
+  /// Call this whenever a language plugin is registered, unregistered,
+  /// enabled, or disabled.
+  void Invalidate() {
+    std::lock_guard<std::mutex> guard(m_mutex);
+    m_active.clear();
+    m_generation.fetch_add(1, std::memory_order_release);
+  }
+
+  uint64_t GetGeneration() const {
+    return m_generation.load(std::memory_order_acquire);
+  }
+
+private:
+  /// Returns the instance of the first enabled plugin that supports
+  /// \p language, or nullptr. The caller must hold m_mutex.
+  Language *Lookup(lldb::LanguageType language) {
+    auto [active, inserted] = m_active.try_emplace(language, nullptr);
+    if (!inserted)
+      return active->second;
+    for (LanguageCreateInstance create_callback :
+         GetLanguageInstances().GetCreateCallbacks()) {
+      auto [created, is_new] =
+          m_created.try_emplace({create_callback, language}, nullptr);
+      if (is_new)
+        created->second = create_callback(language);
+      if (created->second)
+        return active->second = created->second;
+    }
+    return nullptr;
+  }
+
+  std::mutex m_mutex;
+  /// Incremented whenever the list of language plugins changes.
+  std::atomic<uint64_t> m_generation{0};
+  /// The instance of the first enabled plugin that supports each language,
+  /// or nullptr if none does.
+  std::map<lldb::LanguageType, Language *> m_active;
+  /// The result of every create callback for every language, so that each
+  /// callback is called once per language and a plugin that is registered or
+  /// enabled again gets the same instances. This assumes that a create
+  /// callback's result only depends on the language.
+  std::map<std::pair<LanguageCreateInstance, lldb::LanguageType>, Language *>
+      m_created;
+};
+} // namespace
+
+// Language instances are never destroyed, so neither is this cache.
+static LanguageInstanceCache &GetLanguageInstanceCache() {
+  static LanguageInstanceCache *g_cache = new LanguageInstanceCache();
+  return *g_cache;
+}
+
 bool PluginManager::RegisterPlugin(
     llvm::StringRef name, llvm::StringRef description,
     LanguageCreateInstance create_callback,
     DebuggerInitializeCallback debugger_init_callback) {
-  return GetLanguageInstances().RegisterPlugin(
+  bool registered = GetLanguageInstances().RegisterPlugin(
       name, description, create_callback, debugger_init_callback);
+  if (registered)
+    GetLanguageInstanceCache().Invalidate();
+  return registered;
 }
 
 bool PluginManager::UnregisterPlugin(LanguageCreateInstance create_callback) {
-  return GetLanguageInstances().UnregisterPlugin(create_callback);
+  bool unregistered = GetLanguageInstances().UnregisterPlugin(create_callback);
+  if (unregistered)
+    GetLanguageInstanceCache().Invalidate();
+  return unregistered;
 }
 
-llvm::SmallVector<LanguageCreateInstance>
-PluginManager::GetLanguageCreateCallbacks() {
-  return GetLanguageInstances().GetCreateCallbacks();
+Language *PluginManager::GetLanguageInstance(lldb::LanguageType language) {
+  return GetLanguageInstanceCache().Get(language);
+}
+
+std::vector<Language *> PluginManager::GetAllLanguageInstances() {
+  return GetLanguageInstanceCache().GetAll();
+}
+
+uint64_t PluginManager::GetLanguagePluginsGeneration() {
+  return GetLanguageInstanceCache().GetGeneration();
 }
 
 #pragma mark LanguageRuntime
@@ -997,19 +1103,35 @@ static LanguageRuntimeInstances &GetLanguageRuntimeInstances() {
   return g_instances;
 }
 
+/// Changes whenever a language runtime plugin is registered, unregistered,
+/// enabled or disabled, so that a process that cached a missing language
+/// runtime knows to search again.
+static std::atomic<uint32_t> g_language_runtime_plugin_generation = 0;
+
 bool PluginManager::RegisterPlugin(
     llvm::StringRef name, llvm::StringRef description,
     LanguageRuntimeCreateInstance create_callback,
     LanguageRuntimeGetCommandObject command_callback,
     LanguageRuntimeGetExceptionPrecondition precondition_callback) {
-  return GetLanguageRuntimeInstances().RegisterPlugin(
+  bool registered = GetLanguageRuntimeInstances().RegisterPlugin(
       name, description, create_callback, nullptr, command_callback,
       precondition_callback);
+  if (registered)
+    ++g_language_runtime_plugin_generation;
+  return registered;
 }
 
 bool PluginManager::UnregisterPlugin(
     LanguageRuntimeCreateInstance create_callback) {
-  return GetLanguageRuntimeInstances().UnregisterPlugin(create_callback);
+  bool unregistered =
+      GetLanguageRuntimeInstances().UnregisterPlugin(create_callback);
+  if (unregistered)
+    ++g_language_runtime_plugin_generation;
+  return unregistered;
+}
+
+uint32_t PluginManager::GetLanguageRuntimePluginGeneration() {
+  return g_language_runtime_plugin_generation;
 }
 
 llvm::SmallVector<LanguageRuntimeCallbacks>
@@ -2667,7 +2789,10 @@ llvm::SmallVector<RegisteredPluginInfo> PluginManager::GetLanguagePluginInfo() {
 }
 bool PluginManager::SetLanguagePluginEnabled(llvm::StringRef name,
                                              bool enable) {
-  return GetLanguageInstances().SetInstanceEnabled(name, enable);
+  bool found = GetLanguageInstances().SetInstanceEnabled(name, enable);
+  if (found)
+    GetLanguageInstanceCache().Invalidate();
+  return found;
 }
 
 llvm::SmallVector<RegisteredPluginInfo>
@@ -2676,7 +2801,10 @@ PluginManager::GetLanguageRuntimePluginInfo() {
 }
 bool PluginManager::SetLanguageRuntimePluginEnabled(llvm::StringRef name,
                                                     bool enable) {
-  return GetLanguageRuntimeInstances().SetInstanceEnabled(name, enable);
+  bool found = GetLanguageRuntimeInstances().SetInstanceEnabled(name, enable);
+  if (found)
+    ++g_language_runtime_plugin_generation;
+  return found;
 }
 
 llvm::SmallVector<RegisteredPluginInfo>

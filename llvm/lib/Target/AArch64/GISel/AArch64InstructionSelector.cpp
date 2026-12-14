@@ -378,6 +378,8 @@ private:
   ComplexRendererFns selectShiftMask(MachineOperand &Root) const;
   ComplexRendererFns select12BitValueWithLeftShift(uint64_t Immed) const;
   ComplexRendererFns selectArithImmed(MachineOperand &Root) const;
+  template <unsigned EltBits, bool Invert>
+  ComplexRendererFns selectNEONBitwiseImm(MachineOperand &Root) const;
   ComplexRendererFns selectNegArithImmed(MachineOperand &Root) const;
 
   ComplexRendererFns selectAddrModeUnscaled(MachineOperand &Root,
@@ -509,9 +511,6 @@ private:
                      int OpIdx = -1) const;
   void renderFPImm64(MachineInstrBuilder &MIB, const MachineInstr &MI,
                      int OpIdx = -1) const;
-  void renderFPImm32SIMDModImmType4(MachineInstrBuilder &MIB,
-                                    const MachineInstr &MI,
-                                    int OpIdx = -1) const;
 
   // Materialize a GlobalValue or BlockAddress using a movz+movk sequence.
   void materializeLargeCMVal(MachineInstr &I, const Value *V, unsigned OpFlags);
@@ -885,8 +884,8 @@ static bool selectCopy(MachineInstr &I, const TargetInstrInfo &TII,
   const RegisterBank &DstRegBank = *RBI.getRegBank(DstReg, MRI, TRI);
   const RegisterBank &SrcRegBank = *RBI.getRegBank(SrcReg, MRI, TRI);
 
-  TypeSize DstRegSize = RBI.getSizeInBits(DstReg, MRI, TRI);
-  TypeSize SrcRegSize = RBI.getSizeInBits(SrcReg, MRI, TRI);
+  TypeSize DstRegSize = TRI.getRegSizeInBits(DstReg, MRI);
+  TypeSize SrcRegSize = TRI.getRegSizeInBits(SrcReg, MRI);
 
   // Special casing for cross-bank copies of s1s. We can technically represent
   // a 1-bit value with any size of register. The minimum size for a GPR is 32
@@ -908,12 +907,12 @@ static bool selectCopy(MachineInstr &I, const TargetInstrInfo &TII,
 
   if (!DstRC) {
     LLVM_DEBUG(dbgs() << "Unexpected dest size "
-                      << RBI.getSizeInBits(DstReg, MRI, TRI) << '\n');
+                      << TRI.getRegSizeInBits(DstReg, MRI) << '\n');
     return false;
   }
 
   if (I.getOpcode() == TargetOpcode::G_BITCAST &&
-      RBI.getSizeInBits(DstReg, MRI, TRI) == TypeSize::getFixed(16)) {
+      TRI.getRegSizeInBits(DstReg, MRI) == TypeSize::getFixed(16)) {
     if (DstRegBank.getID() == AArch64::FPRRegBankID &&
         SrcRegBank.getID() == AArch64::GPRRegBankID) {
       if (!SrcReg.isPhysical() &&
@@ -2423,8 +2422,7 @@ bool AArch64InstructionSelector::earlySelect(MachineInstr &I) {
       // We model scalar compares using 32-bit destinations right now.
       // If it's a 64-bit compare, it'll have 64-bit sources.
       Register ZExt;
-      if (!mi_match(Reg, MRI,
-                    m_OneNonDBGUse(m_GZExt(m_OneNonDBGUse(m_Reg(ZExt))))))
+      if (!mi_match(Reg, MRI, m_OneUse(m_GZExt(m_OneUse(m_Reg(ZExt))))))
         return nullptr;
       auto *Cmp = getOpcodeDef(TargetOpcode::G_ICMP, ZExt, MRI);
       if (!Cmp ||
@@ -2471,10 +2469,9 @@ bool AArch64InstructionSelector::earlySelect(MachineInstr &I) {
     int64_t ShiftImm;
     Register MaskSrc;
     int64_t MaskImm;
-    if (!mi_match(
-            Dst, MRI,
-            m_GOr(m_OneNonDBGUse(m_GShl(m_Reg(ShiftSrc), m_ICst(ShiftImm))),
-                  m_OneNonDBGUse(m_GAnd(m_Reg(MaskSrc), m_ICst(MaskImm))))))
+    if (!mi_match(Dst, MRI,
+                  m_GOr(m_OneUse(m_GShl(m_Reg(ShiftSrc), m_ICst(ShiftImm))),
+                        m_OneUse(m_GAnd(m_Reg(MaskSrc), m_ICst(MaskImm))))))
       return false;
 
     if (ShiftImm > Size || ((1ULL << ShiftImm) - 1ULL) != uint64_t(MaskImm))
@@ -3174,6 +3171,35 @@ bool AArch64InstructionSelector::select(MachineInstr &I) {
     const RegisterBank &DstRB = *RBI.getRegBank(DstReg, MRI, TRI);
     const RegisterBank &SrcRB = *RBI.getRegBank(SrcReg, MRI, TRI);
 
+    // Different banks case.
+    if (Opcode == TargetOpcode::G_TRUNC &&
+        DstRB.getID() == AArch64::GPRRegBankID &&
+        SrcRB.getID() == AArch64::FPRRegBankID) {
+      if (SrcTy.isVector() || SrcTy.getSizeInBits() != 128)
+        return false;
+      unsigned Opcode;
+      switch (DstTy.getScalarSizeInBits()) {
+      case 8:
+        Opcode = AArch64::UMOVvi8_idx0;
+        break;
+      case 16:
+        Opcode = AArch64::UMOVvi16_idx0;
+        break;
+      case 32:
+        Opcode = AArch64::UMOVvi32_idx0;
+        break;
+      case 64:
+        Opcode = AArch64::UMOVvi64_idx0;
+        break;
+      default:
+        return false;
+      }
+      I.setDesc(TII.get(Opcode));
+      I.addOperand(MachineOperand::CreateImm(0));
+      constrainSelectedInstRegOperands(I, TII, TRI, RBI);
+      return true;
+    }
+
     if (DstRB.getID() != SrcRB.getID()) {
       LLVM_DEBUG(
           dbgs() << "G_TRUNC/G_PTRTOINT input/output on different banks\n");
@@ -3406,10 +3432,8 @@ bool AArch64InstructionSelector::select(MachineInstr &I) {
 
   case TargetOpcode::G_BITCAST:
     // Imported SelectionDAG rules can handle every bitcast except those that
-    // bitcast from a type to the same type. Ideally, these shouldn't occur
-    // but we might not run an optimizer that deletes them. The other exception
-    // is bitcasts involving pointer types, as SelectionDAG has no knowledge
-    // of them.
+    // bitcast from a type to the same regbank. The other exception is bitcasts
+    // involving pointer types, as SelectionDAG has no knowledge of them.
     return selectCopy(I, TII, MRI, TRI, RBI);
 
   case TargetOpcode::G_SELECT: {
@@ -4122,6 +4146,9 @@ bool AArch64InstructionSelector::selectExtractElt(
       break;
     case 32:
       Opcode = AArch64::UMOVvi32;
+      break;
+    case 64:
+      Opcode = AArch64::UMOVvi64;
       break;
     default:
       return false;
@@ -7130,7 +7157,7 @@ AArch64InstructionSelector::selectShiftMask(MachineOperand &Root) const {
   // to generate a NEG instead of a SUB from a constant.
   Register SubSrcReg;
   int64_t SubImm;
-  if (MRI.hasOneUse(ShAmtReg) &&
+  if (MRI.hasOneNonDBGUse(ShAmtReg) &&
       mi_match(ShAmtReg, MRI, m_GSub(m_ICst(SubImm), m_Reg(SubSrcReg))) &&
       SubImm != 0 && (SubImm % ShiftWidth == 0)) {
     return {{[=](MachineInstrBuilder &MIB) {
@@ -7154,7 +7181,7 @@ AArch64InstructionSelector::selectShiftMask(MachineOperand &Root) const {
   // to generate a NOT (MVN) instead of a SUB from a constant.
   Register NotSrcReg;
   int64_t NotImm;
-  if (MRI.hasOneUse(ShAmtReg) &&
+  if (MRI.hasOneNonDBGUse(ShAmtReg) &&
       mi_match(ShAmtReg, MRI, m_GSub(m_ICst(NotImm), m_Reg(NotSrcReg))) &&
       (NotImm % ShiftWidth == ShiftWidth - 1)) {
     return {{[=](MachineInstrBuilder &MIB) {
@@ -7203,6 +7230,62 @@ AArch64InstructionSelector::select12BitValueWithLeftShift(
   return {{
       [=](MachineInstrBuilder &MIB) { MIB.addImm(Immed); },
       [=](MachineInstrBuilder &MIB) { MIB.addImm(ShVal); },
+  }};
+}
+
+/// \returns the bits of the constant vector \p Reg, with lane 0 in the low
+/// bits, or std::nullopt if it isn't a constant vector.
+static std::optional<APInt>
+getConstantVectorBits(Register Reg, const MachineRegisterInfo &MRI) {
+  LLT Ty = MRI.getType(Reg);
+  unsigned EltBits = Ty.getScalarSizeInBits();
+  MachineInstr *Def = getDefIgnoringCopies(Reg, MRI);
+  if (Def->getOpcode() == TargetOpcode::G_SPLAT_VECTOR) {
+    auto C =
+        getIConstantVRegValWithLookThrough(Def->getOperand(1).getReg(), MRI);
+    if (!C)
+      return std::nullopt;
+    return APInt::getSplat(Ty.getSizeInBits(), C->Value.zextOrTrunc(EltBits));
+  }
+  auto *BV = dyn_cast<GBuildVector>(Def);
+  if (!BV)
+    return std::nullopt;
+  APInt Bits(Ty.getSizeInBits(), 0);
+  for (unsigned I = 0, E = BV->getNumSources(); I != E; ++I) {
+    auto C = getIConstantVRegValWithLookThrough(BV->getSourceReg(I), MRI);
+    if (!C)
+      return std::nullopt;
+    Bits.insertBits(C->Value.zextOrTrunc(EltBits), I * EltBits);
+  }
+  return Bits;
+}
+
+/// Select a constant vector that a single BIC (Invert) or ORR with an immediate
+/// on EltBits lanes can apply, rendering the 8-bit immediate and the shift.
+template <unsigned EltBits, bool Invert>
+InstructionSelector::ComplexRendererFns
+AArch64InstructionSelector::selectNEONBitwiseImm(MachineOperand &Root) const {
+  if (!Root.isReg())
+    return std::nullopt;
+  MachineRegisterInfo &MRI = Root.getParent()->getMF()->getRegInfo();
+  std::optional<APInt> Bits = getConstantVectorBits(Root.getReg(), MRI);
+  if (!Bits)
+    return std::nullopt;
+  // The immediate forms repeat every 64 bits.
+  if (Bits->getBitWidth() == 128 &&
+      Bits->extractBits(64, 64) != Bits->trunc(64))
+    return std::nullopt;
+  uint64_t Value = Bits->trunc(64).getZExtValue();
+  // BIC clears the bits that are set in its immediate.
+  if (Invert)
+    Value = ~Value;
+  uint8_t Imm8;
+  unsigned ShiftAmt;
+  if (!AArch64_AM::isAdvSIMDModImmShifted(Value, EltBits, Imm8, ShiftAmt))
+    return std::nullopt;
+  return {{
+      [=](MachineInstrBuilder &MIB) { MIB.addImm(Imm8); },
+      [=](MachineInstrBuilder &MIB) { MIB.addImm(ShiftAmt); },
   }};
 }
 
@@ -7713,7 +7796,6 @@ AArch64InstructionSelector::tryFoldAddLowIntoImm(MachineInstr &RootDef,
     return std::nullopt;
 
   unsigned OpFlags = STI.ClassifyGlobalReference(GV, MF.getTarget());
-  MachineIRBuilder MIRBuilder(RootDef);
   Register AdrpReg = Adrp.getOperand(0).getReg();
   return {{[=](MachineInstrBuilder &MIB) { MIB.addUse(AdrpReg); },
            [=](MachineInstrBuilder &MIB) {
@@ -8210,17 +8292,6 @@ void AArch64InstructionSelector::renderFPImm64(MachineInstrBuilder &MIB,
          "Expected G_FCONSTANT");
   MIB.addImm(
       AArch64_AM::getFP64Imm(MI.getOperand(1).getFPImm()->getValueAPF()));
-}
-
-void AArch64InstructionSelector::renderFPImm32SIMDModImmType4(
-    MachineInstrBuilder &MIB, const MachineInstr &MI, int OpIdx) const {
-  assert(MI.getOpcode() == TargetOpcode::G_FCONSTANT && OpIdx == -1 &&
-         "Expected G_FCONSTANT");
-  MIB.addImm(AArch64_AM::encodeAdvSIMDModImmType4(MI.getOperand(1)
-                                                      .getFPImm()
-                                                      ->getValueAPF()
-                                                      .bitcastToAPInt()
-                                                      .getZExtValue()));
 }
 
 bool AArch64InstructionSelector::isLoadStoreOfNumBytes(

@@ -284,7 +284,7 @@ void AppleDWARFIndex::GetFunctions(
   if (!m_apple_names_up)
     return;
 
-  ConstString name = lookup_info.GetLookupName();
+  ConstString name(lookup_info.GetLookupName());
   for (const auto &entry : m_apple_names_up->equal_range(name)) {
     DIERef die_ref(std::nullopt, DIERef::Section::DebugInfo,
                    *entry.getDIESectionOffset());

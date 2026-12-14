@@ -19,6 +19,7 @@
 namespace llvm {
 
 class BasicBlock;
+struct CodeGenOptions;
 class MachineBranchProbabilityInfo;
 class MachineFunction;
 class MachineLoopInfo;
@@ -80,6 +81,7 @@ class TargetRegisterInfo;
     std::vector<MergePotentialsElt> MergePotentials;
     SmallPtrSet<const MachineBasicBlock*, 2> TriedMerging;
     DenseMap<const MachineBasicBlock *, int> EHScopeMembership;
+    DenseMap<const MachineBasicBlock *, unsigned> TailMergeBlockGroups;
 
     class SameTailElt {
       MPIterator MPIter;
@@ -123,6 +125,7 @@ class TargetRegisterInfo;
     };
     std::vector<SameTailElt> SameTails;
 
+    const CodeGenOptions *Opts = nullptr;
     bool AfterBlockPlacement = false;
     bool EnableTailMerge = false;
     bool EnableHoistCommonCode = false;

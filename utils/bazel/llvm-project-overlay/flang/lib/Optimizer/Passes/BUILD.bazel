@@ -24,6 +24,7 @@ cc_library(
     ),
     deps = [
         "//flang:CommonHeaders",
+        "//flang:LowerHeaders",
         "//flang:SupportHeaders",
         "//flang/include/flang/Optimizer/Builder:BuilderHeaders",
         "//flang/include/flang/Optimizer/CodeGen:CodeGenHeaders",

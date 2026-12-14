@@ -28,6 +28,7 @@
 #include "llvm/Support/JSON.h"
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 #define LLDB_DAP_INVALID_SRC_REF int32_t(0)
 #define LLDB_DAP_INVALID_VALUE_LOC 0
@@ -713,6 +714,15 @@ struct FunctionBreakpoint {
   /// The attribute is only honored by a debug adapter if the corresponding
   /// capability `supportsHitConditionalBreakpoints` is true.
   String hitCondition;
+
+  /// lldb-dap Extensions
+  /// @{
+
+  /// The names (file names or paths) of the modules to restrict the function
+  /// lookup to. Empty means the lookup is not restricted.
+  std::vector<String> modules;
+
+  /// @}
 };
 bool fromJSON(const llvm::json::Value &, FunctionBreakpoint &,
               llvm::json::Path);
@@ -1053,6 +1063,10 @@ struct CompileUnit {
   /// The language of the compile unit, with its version where known, for
   /// example `c11` or `c++17`.
   std::optional<String> language;
+
+  /// True if the compile unit was compiled with optimization, false if it was
+  /// unoptimized or unknown. Optional so a debugger can omit it when unknown.
+  std::optional<bool> isOptimized;
 };
 llvm::json::Value toJSON(const CompileUnit &);
 
@@ -1126,6 +1140,9 @@ struct StackFrame {
   /// is true. If a debug adapter has this capability, then `canRestart`
   /// defaults to `true` if the property is absent.
   bool canRestart = false;
+
+  /// True if the frame is optimized.
+  bool isOptimized = false;
 
   /// A memory reference for the current instruction pointer in this frame.
   lldb::addr_t instructionPointerReference = LLDB_INVALID_ADDRESS;

@@ -1976,6 +1976,39 @@ void Target::NotifyModulesRemoved(lldb_private::ModuleList &module_list) {
   ModulesDidUnload(module_list, false);
 }
 
+bool Target::RecordScriptingResources(Module &module) {
+  Log *log = GetLog(LLDBLog::Modules | LLDBLog::Script);
+
+  if (GetReloadModuleScripts()) {
+    LLDB_LOG(log,
+             "Loading the scripts of '{0}' every time: "
+             "target.experimental.reload-module-scripts is set",
+             module.GetFileSpec());
+    return true;
+  }
+
+  // We key the record by UUID rather than by Module, because LLDB can create a
+  // new Module for the same binary, for example after the file moved. Running
+  // its scripts again would duplicate what they already added to this target,
+  // like stop hooks.
+  const UUID &uuid = module.GetUUID();
+  if (!uuid.IsValid()) {
+    LLDB_LOG(log, "Loading the scripts of '{0}' every time: it has no UUID",
+             module.GetFileSpec());
+    return true;
+  }
+
+  std::lock_guard<std::mutex> guard(m_loaded_scripts_mutex);
+  if (!m_loaded_scripts.insert(uuid).second) {
+    LLDB_LOG(log,
+             "Skipping the scripts of '{0}': this target already loaded them",
+             module.GetFileSpec());
+    return false;
+  }
+  LLDB_LOG(log, "Loading the scripts of '{0}'", module.GetFileSpec());
+  return true;
+}
+
 void Target::ModulesDidLoad(ModuleList &module_list) {
   if (GetPreloadSymbols())
     module_list.PreloadSymbols(GetParallelModuleLoad());
@@ -1992,11 +2025,18 @@ void Target::ModulesDidLoad(ModuleList &module_list) {
       LoadTypeSummariesForModule(module_sp);
       LoadFormattersForModule(module_sp);
     }
-    m_breakpoint_list.UpdateBreakpoints(module_list, true, false);
-    m_internal_breakpoint_list.UpdateBreakpoints(module_list, true, false);
+    // Process::ModulesDidLoad clears the list of missing language runtimes.
+    // Call it before updating breakpoints, because exception breakpoints ask
+    // for the language runtime while they update.
     if (m_process_sp) {
       m_process_sp->ModulesDidLoad(module_list);
     }
+    m_breakpoint_list.UpdateBreakpoints(module_list, true, false);
+    m_internal_breakpoint_list.UpdateBreakpoints(module_list, true, false);
+    m_scratch_type_system_map.ForEach([&](lldb::TypeSystemSP type_system) {
+      type_system->ModulesDidLoad(module_list);
+      return true;
+    });
     RunModuleHooks(/*is_load=*/true);
     auto data_sp =
         std::make_shared<TargetEventData>(shared_from_this(), module_list);
@@ -2006,11 +2046,8 @@ void Target::ModulesDidLoad(ModuleList &module_list) {
 
 void Target::SymbolsDidLoad(ModuleList &module_list) {
   if (m_valid && module_list.GetSize()) {
-    if (m_process_sp) {
-      for (LanguageRuntime *runtime : m_process_sp->GetLanguageRuntimes()) {
-        runtime->SymbolsDidLoad(module_list);
-      }
-    }
+    if (m_process_sp)
+      m_process_sp->SymbolsDidLoad(module_list);
 
     m_breakpoint_list.UpdateBreakpoints(module_list, true, false);
     m_internal_breakpoint_list.UpdateBreakpoints(module_list, true, false);
@@ -2136,10 +2173,15 @@ size_t Target::ReadMemory(const Address &addr, void *dst, size_t dst_len,
     *did_read_live_memory = false;
 
   Address fixed_addr = addr;
-  if (ProcessIsValid())
-    if (const ABISP &abi = m_process_sp->GetABI())
-      fixed_addr.SetLoadAddress(abi->FixAnyAddress(addr.GetLoadAddress(this)),
-                                this);
+  if (ProcessIsValid()) {
+    // As in Process::ReadMemory, we only know how to remove non-address bits
+    // from an address in the default address space.
+    const ProcessAddress process_addr = addr.GetProcessAddress(this);
+    if (process_addr.IsInDefaultAddressSpace())
+      if (const ABISP &abi = m_process_sp->GetABI())
+        fixed_addr.SetLoadAddress(abi->FixAnyAddress(process_addr.GetValue()),
+                                  this);
+  }
 
   // if we end up reading this from process memory, we will fill this with the
   // actual load address
@@ -2148,7 +2190,7 @@ size_t Target::ReadMemory(const Address &addr, void *dst, size_t dst_len,
 
   size_t bytes_read = 0;
 
-  addr_t load_addr = LLDB_INVALID_ADDRESS;
+  ProcessAddress load_addr;
   addr_t file_addr = LLDB_INVALID_ADDRESS;
   Address resolved_addr;
   if (!fixed_addr.IsSectionOffset()) {
@@ -2202,10 +2244,10 @@ size_t Target::ReadMemory(const Address &addr, void *dst, size_t dst_len,
   }
 
   if (ProcessIsValid()) {
-    if (load_addr == LLDB_INVALID_ADDRESS)
-      load_addr = resolved_addr.GetLoadAddress(this);
+    if (load_addr.GetValue() == LLDB_INVALID_ADDRESS)
+      load_addr = resolved_addr.GetProcessAddress(this);
 
-    if (load_addr == LLDB_INVALID_ADDRESS) {
+    if (load_addr.GetValue() == LLDB_INVALID_ADDRESS) {
       ModuleSP addr_module_sp(resolved_addr.GetModule());
       if (addr_module_sp && addr_module_sp->GetFileSpec())
         error = Status::FromErrorStringWithFormatv(
@@ -2220,17 +2262,17 @@ size_t Target::ReadMemory(const Address &addr, void *dst, size_t dst_len,
         if (error.Success()) {
           if (bytes_read == 0)
             error = Status::FromErrorStringWithFormat(
-                "read memory from 0x%" PRIx64 " failed", load_addr);
+                "read memory from 0x%" PRIx64 " failed", load_addr.GetValue());
           else
             error = Status::FromErrorStringWithFormat(
                 "only %" PRIu64 " of %" PRIu64
                 " bytes were read from memory at 0x%" PRIx64,
-                (uint64_t)bytes_read, (uint64_t)dst_len, load_addr);
+                (uint64_t)bytes_read, (uint64_t)dst_len, load_addr.GetValue());
         }
       }
       if (bytes_read) {
         if (load_addr_ptr)
-          *load_addr_ptr = load_addr;
+          *load_addr_ptr = load_addr.GetValue();
         if (did_read_live_memory)
           *did_read_live_memory = true;
         return bytes_read;
@@ -2241,6 +2283,7 @@ size_t Target::ReadMemory(const Address &addr, void *dst, size_t dst_len,
   if (file_cache_read_buffer && file_cache_bytes_read > 0) {
     // Reading from the process failed. If we've previously succeeded in reading
     // something from the file cache, then copy that over and return that.
+    error.Clear();
     std::memcpy(dst, file_cache_read_buffer.get(), file_cache_bytes_read);
     return file_cache_bytes_read;
   }
@@ -2267,7 +2310,6 @@ size_t Target::ReadCStringFromMemory(const Address &addr, std::string &out_str,
                                      Status &error, bool force_live_memory) {
   char buf[256];
   out_str.clear();
-  addr_t curr_addr = addr.GetLoadAddress(this);
   Address address(addr);
   while (true) {
     size_t length = ReadCStringFromMemory(address, buf, sizeof(buf), error,
@@ -2277,11 +2319,9 @@ size_t Target::ReadCStringFromMemory(const Address &addr, std::string &out_str,
     out_str.append(buf, length);
     // If we got "length - 1" bytes, we didn't get the whole C string, we need
     // to read some more characters
-    if (length == sizeof(buf) - 1)
-      curr_addr += length;
-    else
+    if (length != sizeof(buf) - 1)
       break;
-    address = Address(curr_addr);
+    address.Slide(length);
   }
   return out_str.size();
 }
@@ -2294,7 +2334,7 @@ size_t Target::ReadCStringFromMemory(const Address &addr, char *dst,
     result_error.Clear();
     // NULL out everything just to be safe
     memset(dst, 0, dst_max_len);
-    addr_t curr_addr = addr.GetLoadAddress(this);
+    addr_t curr_addr = addr.GetProcessAddress(this).GetValue();
     Address address(addr);
 
     // We could call m_process_sp->GetMemoryCacheLineSize() but I don't think
@@ -2329,7 +2369,7 @@ size_t Target::ReadCStringFromMemory(const Address &addr, char *dst,
       curr_dst += bytes_read;
       curr_addr += bytes_read;
       bytes_left -= bytes_read;
-      address = Address(curr_addr);
+      address.Slide(bytes_read);
     }
   } else {
     if (dst == nullptr)
@@ -3056,7 +3096,7 @@ ExpressionResults Target::EvaluateExpression(
   return execution_results;
 }
 
-lldb::ExpressionVariableSP Target::GetPersistentVariable(ConstString name) {
+lldb::ExpressionVariableSP Target::GetPersistentVariable(llvm::StringRef name) {
   lldb::ExpressionVariableSP variable_sp;
   m_scratch_type_system_map.ForEach(
       [name, &variable_sp](TypeSystemSP type_system) -> bool {
@@ -3075,7 +3115,7 @@ lldb::ExpressionVariableSP Target::GetPersistentVariable(ConstString name) {
   return variable_sp;
 }
 
-lldb::addr_t Target::GetPersistentSymbol(ConstString name) {
+lldb::addr_t Target::GetPersistentSymbol(llvm::StringRef name) {
   lldb::addr_t address = LLDB_INVALID_ADDRESS;
 
   m_scratch_type_system_map.ForEach(
@@ -3209,6 +3249,12 @@ Target::StopHookSP Target::CreateStopHook(StopHook::StopHookKind kind,
     m_internal_stop_hooks.push_back(stop_hook_sp);
   else
     m_stop_hooks[new_uid] = stop_hook_sp;
+
+  if (!internal) {
+    std::lock_guard<std::mutex> guard(m_module_added_hooks.mutex);
+    if (m_module_added_hooks.collecting)
+      m_module_added_hooks.stop_hooks.push_back(stop_hook_sp);
+  }
   return stop_hook_sp;
 }
 
@@ -3271,6 +3317,51 @@ Target::GetStopHooks(bool internal) const {
   return stop_hooks;
 }
 
+void Target::RunCollectedInitialStopHooks() {
+  std::vector<StopHookSP> stop_hooks;
+  std::vector<HookSP> hooks;
+  {
+    std::lock_guard<std::mutex> guard(m_module_added_hooks.mutex);
+    stop_hooks = std::exchange(m_module_added_hooks.stop_hooks, {});
+    hooks = std::exchange(m_module_added_hooks.hooks, {});
+  }
+
+  // Without a stopped process that this thread can read, these run with the
+  // others at the initial stop or the next stop. While we gain control of a
+  // process, its state may already say stopped, but its run lock doesn't let
+  // us read it until the initial stop, which runs these hooks. An expression
+  // or a utility function, such as the one that loads a library for "process
+  // load", runs the process without a new natural stop.
+  if (m_suppress_stop_hooks || !m_process_sp ||
+      m_process_sp->GetState() != eStateStopped ||
+      m_process_sp->GetModIDRef().IsRunningExpression())
+    return;
+  {
+    // Only check the run lock: a hook may resume the process, which takes the
+    // run lock as a writer.
+    Process::StopLocker stop_locker;
+    if (!stop_locker.TryLock(&m_process_sp->GetRunLock()))
+      return;
+  }
+
+  // Only run the ones added with --at-initial-stop, that weren't deleted or
+  // disabled since.
+  llvm::erase_if(stop_hooks, [this](const StopHookSP &hook) {
+    return !hook->IsActive() || !hook->GetRunAtInitialStop() ||
+           !m_stop_hooks.count(hook->GetID());
+  });
+  llvm::erase_if(hooks, [this](const HookSP &hook) {
+    return !hook->IsEnabled() || !hook->FiresOn(Hook::kProcessStop) ||
+           !hook->GetRunAtInitialStop() || !m_hooks.count(hook->GetID());
+  });
+  if (stop_hooks.empty() && hooks.empty())
+    return;
+
+  // This is the first stop these hooks see, so like at the initial stop, they
+  // run on the first thread if no thread stopped for a reason.
+  RunStopHooksAtCurrentStop(stop_hooks, hooks, /*at_initial_stop=*/true);
+}
+
 bool Target::RunStopHooks(bool at_initial_stop) {
   if (m_suppress_stop_hooks)
     return false;
@@ -3319,6 +3410,32 @@ bool Target::RunStopHooks(bool at_initial_stop) {
   if (last_natural_stop != 0 && m_latest_stop_hook_id == last_natural_stop)
     return false;
 
+  StopHooksVote vote = RunStopHooksAtCurrentStop(
+      active_hooks, active_unified_hooks, at_initial_stop);
+  if (vote == StopHooksVote::AlreadyContinued)
+    return true;
+
+  // Resume if at least one hook asked to continue and none asked to stay
+  // stopped.
+  if (vote == StopHooksVote::Continue) {
+    Log *log = GetLog(LLDBLog::Process);
+    Status error = m_process_sp->PrivateResume();
+    if (error.Success()) {
+      LLDB_LOG(log, "Resuming from RunStopHooks");
+      return true;
+    } else {
+      LLDB_LOG(log, "Resuming from RunStopHooks failed: {0}", error);
+      return false;
+    }
+  }
+
+  return false;
+}
+
+Target::StopHooksVote
+Target::RunStopHooksAtCurrentStop(llvm::ArrayRef<StopHookSP> active_hooks,
+                                  llvm::ArrayRef<HookSP> active_unified_hooks,
+                                  bool at_initial_stop) {
   std::vector<ExecutionContext> exc_ctx_with_reasons;
 
   ThreadList &cur_threadlist = m_process_sp->GetThreadList();
@@ -3346,11 +3463,11 @@ bool Target::RunStopHooks(bool at_initial_stop) {
           thread_to_use_sp->GetStackFrameAtIndex(0).get());
       num_exe_ctx = 1;
     } else {
-      return false;
+      return StopHooksVote::Stop;
     }
   }
 
-  m_latest_stop_hook_id = last_natural_stop;
+  m_latest_stop_hook_id = m_process_sp->GetModIDRef().GetLastNaturalStopID();
 
   StreamSP output_sp = m_debugger.GetAsyncOutputStream();
   llvm::scope_exit on_exit([output_sp] { output_sp->Flush(); });
@@ -3371,9 +3488,19 @@ bool Target::RunStopHooks(bool at_initial_stop) {
   // active_hooks list before iterating over the hooks has this effect.
   for (auto cur_hook_sp : active_hooks) {
     bool any_thread_matched = false;
+    bool deleted_one_shot = false;
     for (auto exc_ctx : exc_ctx_with_reasons) {
       if (!cur_hook_sp->ExecutionContextPasses(exc_ctx))
         continue;
+
+      // A one-shot hook runs for every thread it applies to at this stop, and
+      // votes on continuing like any other hook. We delete it before it first
+      // runs, so it can't run again at a stop it causes by resuming the
+      // process. active_hooks still holds it for the other threads.
+      if (cur_hook_sp->IsOneShot() && !deleted_one_shot) {
+        RemoveStopHookByID(cur_hook_sp->GetID());
+        deleted_one_shot = true;
+      }
 
       bool suppress_output = cur_hook_sp->GetSuppressOutput();
       if (print_hook_header && !any_thread_matched && !suppress_output) {
@@ -3417,7 +3544,7 @@ bool Target::RunStopHooks(bool at_initial_stop) {
         // FIXME: if we are doing non-stop mode for real, we would have to
         // check that OUR thread was restarted, otherwise we should keep
         // processing stop hooks.
-        return true;
+        return StopHooksVote::AlreadyContinued;
       }
     }
   }
@@ -3464,26 +3591,14 @@ bool Target::RunStopHooks(bool at_initial_stop) {
                           "  Consider using '-G true' to make "
                           "stop hooks auto-continue.\n",
                           cur_hook_sp->GetID());
-        return true;
+        return StopHooksVote::AlreadyContinued;
       }
     }
   }
 
-  // Resume iff at least one hook requested to continue and no hook asked to
-  // stop.
-  if (requested_continue && !should_stop) {
-    Log *log = GetLog(LLDBLog::Process);
-    Status error = m_process_sp->PrivateResume();
-    if (error.Success()) {
-      LLDB_LOG(log, "Resuming from RunStopHooks");
-      return true;
-    } else {
-      LLDB_LOG(log, "Resuming from RunStopHooks failed: {0}", error);
-      return false;
-    }
-  }
-
-  return false;
+  if (requested_continue && !should_stop)
+    return StopHooksVote::Continue;
+  return StopHooksVote::Stop;
 }
 
 TargetProperties &Target::GetGlobalProperties() {
@@ -3522,8 +3637,9 @@ Status Target::Install(ProcessLaunchInfo *launch_info) {
   return error;
 }
 
-bool Target::ResolveLoadAddress(addr_t load_addr, Address &so_addr,
-                                uint32_t stop_id, bool allow_section_end) {
+bool Target::ResolveLoadAddress(const ProcessAddress &load_addr,
+                                Address &so_addr, uint32_t stop_id,
+                                bool allow_section_end) {
   return m_section_load_history.ResolveLoadAddress(stop_id, load_addr, so_addr,
                                                    allow_section_end);
 }
@@ -3534,12 +3650,13 @@ bool Target::ResolveFileAddress(lldb::addr_t file_addr,
 }
 
 bool Target::SetSectionLoadAddress(const SectionSP &section_sp,
-                                   addr_t new_section_load_addr,
+                                   const ProcessAddress &new_section_load_addr,
                                    bool warn_multiple) {
-  const addr_t old_section_load_addr =
+  const ProcessAddress old_section_load_addr =
       m_section_load_history.GetSectionLoadAddress(
           SectionLoadHistory::eStopIDNow, section_sp);
-  if (old_section_load_addr != new_section_load_addr) {
+  if (old_section_load_addr.GetSpaceAndValue() !=
+      new_section_load_addr.GetSpaceAndValue()) {
     uint32_t stop_id = 0;
     ProcessSP process_sp(GetProcessSP());
     if (process_sp)
@@ -3593,7 +3710,7 @@ bool Target::SetSectionUnloaded(const lldb::SectionSP &section_sp) {
 }
 
 bool Target::SetSectionUnloaded(const lldb::SectionSP &section_sp,
-                                addr_t load_addr) {
+                                const ProcessAddress &load_addr) {
   uint32_t stop_id = 0;
   ProcessSP process_sp(GetProcessSP());
   if (process_sp)
@@ -4227,7 +4344,8 @@ Target::StopHook::StopHook(lldb::TargetSP target_sp, lldb::user_id_t uid)
 Target::StopHook::StopHook(const StopHook &rhs)
     : UserID(rhs.GetID()), m_target_sp(rhs.m_target_sp),
       m_specifier_sp(rhs.m_specifier_sp), m_thread_spec_up(),
-      m_active(rhs.m_active), m_auto_continue(rhs.m_auto_continue) {
+      m_active(rhs.m_active), m_auto_continue(rhs.m_auto_continue),
+      m_one_shot(rhs.m_one_shot) {
   if (rhs.m_thread_spec_up)
     m_thread_spec_up = std::make_unique<ThreadSpec>(*rhs.m_thread_spec_up);
 }
@@ -4275,6 +4393,9 @@ void Target::StopHook::GetDescription(Stream &s,
 
   if (m_auto_continue)
     s.Indent("AutoContinue on\n");
+
+  if (m_one_shot)
+    s.Indent("One-shot\n");
 
   if (m_specifier_sp) {
     s.Indent();
@@ -4842,6 +4963,11 @@ Target::HookSP Target::CreateHook(Hook::HookKind kind) {
     break;
   }
   m_hooks[new_uid] = hook_sp;
+  {
+    std::lock_guard<std::mutex> guard(m_module_added_hooks.mutex);
+    if (m_module_added_hooks.collecting)
+      m_module_added_hooks.hooks.push_back(hook_sp);
+  }
   return hook_sp;
 }
 
@@ -5264,27 +5390,6 @@ bool TargetProperties::GetInjectLocalVariables(
       .value_or(true);
 }
 
-bool TargetProperties::GetUseDIL(ExecutionContext *exe_ctx) const {
-  const Property *exp_property =
-      m_collection_sp->GetPropertyAtIndex(ePropertyExperimental, exe_ctx);
-  OptionValueProperties *exp_values =
-      exp_property->GetValue()->GetAsProperties();
-  if (exp_values)
-    return exp_values->GetPropertyAtIndexAs<bool>(ePropertyUseDIL, exe_ctx)
-        .value_or(false);
-  else
-    return true;
-}
-
-void TargetProperties::SetUseDIL(ExecutionContext *exe_ctx, bool b) {
-  const Property *exp_property =
-      m_collection_sp->GetPropertyAtIndex(ePropertyExperimental, exe_ctx);
-  OptionValueProperties *exp_values =
-      exp_property->GetValue()->GetAsProperties();
-  if (exp_values)
-    exp_values->SetPropertyAtIndex(ePropertyUseDIL, true, exe_ctx);
-}
-
 bool TargetProperties::GetUseDILForCreatingValues() const {
   const Property *exp_property =
       m_collection_sp->GetPropertyAtIndex(ePropertyExperimental);
@@ -5296,6 +5401,11 @@ bool TargetProperties::GetUseDILForCreatingValues() const {
         .value_or(false);
   else
     return true;
+}
+
+bool TargetProperties::GetReloadModuleScripts() const {
+  return GetExperimentalPropertyValue(ePropertyReloadModuleScripts)
+      .value_or(false);
 }
 
 void TargetProperties::SetUseDILForCreatingValues(bool b) {
@@ -6136,7 +6246,8 @@ void Target::ResetStatistics() { m_stats.Reset(*this); }
 
 bool Target::HasLoadedSections() { return !GetSectionLoadList().IsEmpty(); }
 
-lldb::addr_t Target::GetSectionLoadAddress(const lldb::SectionSP &section_sp) {
+ProcessAddress
+Target::GetSectionLoadAddress(const lldb::SectionSP &section_sp) {
   return GetSectionLoadList().GetSectionLoadAddress(section_sp);
 }
 
