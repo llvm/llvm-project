@@ -374,9 +374,12 @@ protected:
   /// Whether to collect and emit .BTF.ext (FuncInfo, LineInfo, FieldReloc).
   virtual bool shouldEmitBTFExt() const { return false; }
 
+  /// Default BTF pruning policy when the "BTF Prune" module flag is absent.
+  virtual bool defaultPruneBTF() const { return false; }
+
   /// Whether to prune unreferenced CU/local types and pointer-only struct
   /// pointees into forward declarations (matching GCC -gprune-btf).
-  virtual bool shouldPruneBTF() const { return false; }
+  bool shouldPruneBTF() const;
 
   /// Whether unrepresentable array dimensions/elements should emit a backend
   /// diagnostic rather than omitting the unrepresentable type.
