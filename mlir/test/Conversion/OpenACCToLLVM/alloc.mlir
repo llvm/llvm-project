@@ -30,6 +30,20 @@ module {
 
 // -----
 
+// Each vector<3xf32> element has a 12-byte store size and 16-byte alignment,
+// so its allocation stride is 16 bytes (4 * 16 = 64 bytes, not 4 * 12 = 48).
+// CHECK-LABEL: llvm.func @test_alloc_padded_elem_memref
+// CHECK: %[[SIZE:.*]] = llvm.mlir.constant(64 : i64) : i64
+// CHECK: llvm.call @__tgt_acc_alloc(%{{[^,]+}}, %{{[^,]+}}, %[[SIZE]], %{{[^)]+}})
+module {
+  func.func @test_alloc_padded_elem_memref() -> !llvm.ptr {
+    %p = acc.alloc memref<4xvector<3xf32>> async() -> !llvm.ptr
+    return %p : !llvm.ptr
+  }
+}
+
+// -----
+
 // Dynamic memref allocation with count (4 * %n bytes).
 // CHECK-LABEL: llvm.func @test_alloc_dynamic_memref
 // CHECK-SAME: (%[[N:.*]]: i64)

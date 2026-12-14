@@ -107,3 +107,19 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<>} {
     return %p : !llvm.ptr
   }
 }
+
+// -----
+
+// Array of a derived type with trailing padding: f64 (8) + i8 (1) aligned to 8
+// gives a 16-byte stride, so 3 elements = 48 bytes.
+// CHECK-LABEL: llvm.func @padded_record_array
+// CHECK: %[[C3:.*]] = llvm.mlir.constant(3 : i64) : i64
+// CHECK: %[[C16:.*]] = llvm.mlir.constant(16 : i64) : i64
+// CHECK: %[[SIZE:.*]] = llvm.mul %[[C16]], %[[C3]] : i64
+// CHECK: llvm.call @__tgt_acc_alloc(%{{[^,]+}}, %{{[^,]+}}, %[[SIZE]],
+module attributes {dlti.dl_spec = #dlti.dl_spec<>} {
+  func.func @padded_record_array() -> !llvm.ptr {
+    %p = acc.alloc !fir.array<3x!fir.type<paddedty{a:f64, b:i8}>> async() -> !llvm.ptr
+    return %p : !llvm.ptr
+  }
+}
