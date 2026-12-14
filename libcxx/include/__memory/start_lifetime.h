@@ -21,9 +21,9 @@
 #  pragma GCC system_header
 #endif
 
-_LIBCPP_BEGIN_NAMESPACE_STD
-
 #if _LIBCPP_STD_VER >= 26 && __has_builtin(__builtin_start_lifetime)
+
+_LIBCPP_BEGIN_NAMESPACE_STD
 
 // [obj.lifetime] (P3726R2): begins the lifetime of the object r refers to, if
 // it is not already within its lifetime, without initializing it or starting
@@ -37,8 +37,8 @@ _LIBCPP_HIDE_FROM_ABI constexpr void start_lifetime(_Tp& __r) noexcept {
   __builtin_start_lifetime(std::addressof(__r));
 }
 
-#endif // _LIBCPP_STD_VER >= 26 && __has_builtin(__builtin_start_lifetime)
-
 _LIBCPP_END_NAMESPACE_STD
+
+#endif // _LIBCPP_STD_VER >= 26 && __has_builtin(__builtin_start_lifetime)
 
 #endif // _LIBCPP___MEMORY_START_LIFETIME_H
