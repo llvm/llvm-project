@@ -2878,12 +2878,14 @@ void CodeGenModule::AddGlobalDtor(llvm::Function *Dtor, int Priority,
 void CodeGenModule::EmitCtorList(CtorList &Fns, const char *GlobalName) {
   if (Fns.empty()) return;
 
-  // Ctor function type is ptr.
+  // Ctor function type is 'ptr addrspace(PM)'.
   llvm::PointerType *PtrTy = llvm::PointerType::get(
       getLLVMContext(), TheModule.getDataLayout().getProgramAddressSpace());
 
-  // Get the type of a ctor entry, { i32, ptr, ptr }.
-  llvm::StructType *CtorStructTy = llvm::StructType::get(Int32Ty, PtrTy, PtrTy);
+  // Get the type of a ctor entry, { i32, ptr addrspace(PM), ptr }.
+  llvm::PointerType *DataPtrTy = llvm::PointerType::getUnqual(getLLVMContext());
+  llvm::StructType *CtorStructTy =
+      llvm::StructType::get(Int32Ty, PtrTy, DataPtrTy);
 
   // Construct the constructor and destructor arrays.
   ConstantInitBuilder Builder(*this);
@@ -2893,9 +2895,10 @@ void CodeGenModule::EmitCtorList(CtorList &Fns, const char *GlobalName) {
     Ctor.addInt(Int32Ty, I.Priority);
     Ctor.add(I.Initializer);
     if (I.AssociatedData)
-      Ctor.add(I.AssociatedData);
+      Ctor.add(llvm::ConstantExpr::getPointerBitCastOrAddrSpaceCast(
+          I.AssociatedData, DataPtrTy));
     else
-      Ctor.addNullPointer(PtrTy);
+      Ctor.addNullPointer(DataPtrTy);
     Ctor.finishAndAddTo(Ctors);
   }
 
