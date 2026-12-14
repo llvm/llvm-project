@@ -38,7 +38,7 @@ constexpr bool test() {
   // Test `chunk_view(_View, range_difference_t<_View>)` when V models `forward_range`
   {
     std::vector<int> vector = {1, 2, 3, 4, 5, 6, 7, 8};
-    std::ranges::chunk_view<std::ranges::ref_view<std::vector<int>>> chunked(std::ranges::ref_view(vector), 3);
+    std::ranges::chunk_view<std::ranges::ref_view<std::vector<int>>> chunked(std::ranges::ref_view<std::vector<int>>(vector), 3);
     assert(
         std::ranges::equal(chunked, std::vector<std::vector<int>>{{1, 2, 3}, {4, 5, 6}, {7, 8}}, std::ranges::equal));
   }
