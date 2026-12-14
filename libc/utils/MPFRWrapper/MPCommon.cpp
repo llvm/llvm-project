@@ -634,13 +634,11 @@ template <> long double MPFRNumber::as<long double>() const {
   return mpfr_get_ld(value, mpfr_rounding);
 }
 
-namespace {
-
 // Convert an MPFR value directly to IEEE 754 binary16
 // (https://ieeexplore.ieee.org/document/8766229) without intermediate rounding
 // through float/double and without mutating MPFR global exponent state.
 template <typename T>
-T mpfr_to_binary16(const mpfr_t value, mpfr_rnd_t mpfr_rounding) {
+static T mpfr_to_binary16(const mpfr_t value, mpfr_rnd_t mpfr_rounding) {
   using Bits = FPBits<T>;
 
   if (mpfr_nan_p(value))
@@ -691,10 +689,9 @@ T mpfr_to_binary16(const mpfr_t value, mpfr_rnd_t mpfr_rounding) {
     // min_normal at 2^-14): scale by 2^24 exactly and round directly to an
     // integer in [-1024, 1024].
     mpfr_t scaled;
-    mpfr_init2(scaled, cpp::max<mpfr_prec_t>(mpfr_get_prec(value), 12));
+    mpfr_init2(scaled, mpfr_get_prec(value));
     mpfr_mul_2si(scaled, value, 24, MPFR_RNDN);
-    mpfr_rint(scaled, scaled, mpfr_rounding);
-    long k = mpfr_get_si(scaled, MPFR_RNDN);
+    long k = mpfr_get_si(scaled, mpfr_rounding);
     mpfr_clear(scaled);
     uint16_t abs_k = static_cast<uint16_t>(k < 0 ? -k : k);
     return Bits(static_cast<uint16_t>(sign_bits | abs_k)).get_val();
@@ -720,8 +717,6 @@ T mpfr_to_binary16(const mpfr_t value, mpfr_rnd_t mpfr_rounding) {
       sign_bits | static_cast<uint16_t>(biased_exp << 10) | (abs_m & 0x03ffU));
   return Bits(result_bits).get_val();
 }
-
-} // namespace
 
 #ifdef LIBC_TYPES_HAS_FLOAT16
 template <> float16 MPFRNumber::as<float16>() const {
