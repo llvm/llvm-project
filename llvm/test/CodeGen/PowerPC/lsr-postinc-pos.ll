@@ -22,6 +22,7 @@ bb11:
 
 bb:
   %t = load ptr, ptr %inp, align 16                ; <ptr> [#uses=1]
+  call void asm sideeffect "", ""()
   %p = getelementptr i8, ptr %t, i32 %ii ; <ptr> [#uses=1]
   %c1 = icmp ult ptr %p,  %inp2          ; <i1> [#uses=1]
   %i.next = add i32 %i, 1                        ; <i32> [#uses=1]

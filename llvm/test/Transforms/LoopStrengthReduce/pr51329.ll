@@ -14,6 +14,7 @@ target triple = "x86_64-unknown-linux-gnu"
 
 ; Function Attrs: nofree nosync nounwind readnone speculatable willreturn
 declare void @llvm.dbg.value(metadata, metadata, metadata)
+declare void @sideeffect()
 
 ; Function Attrs: nounwind
 define hidden void @reproducer() local_unnamed_addr !dbg !5 {
@@ -28,6 +29,7 @@ Label_d0:                                         ; preds = %Label_d0, %init
   %var3 = phi i64 [ %var2, %init ], [ %var4, %Label_d0 ]
   call void @llvm.dbg.value(metadata i64 undef, metadata !11, metadata !DIExpression(DW_OP_plus_uconst, 228, DW_OP_stack_value)), !dbg !12
   call void @llvm.dbg.value(metadata i64 %var2, metadata !11, metadata !DIExpression(DW_OP_plus_uconst, 228, DW_OP_stack_value)), !dbg !12
+  call void @sideeffect()
   %var4 = add i64 %var3, -1
   %var5 = icmp eq i64 %var4, 0
   br i1 %var5, label %Label_1bc, label %Label_d0

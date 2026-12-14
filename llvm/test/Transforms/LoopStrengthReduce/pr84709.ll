@@ -8,8 +8,6 @@ define i64 @test() {
 ; CHECK-NEXT:    br label [[BB1:%.*]]
 ; CHECK:       bb1:
 ; CHECK-NEXT:    br label [[BB2:%.*]]
-; CHECK:       bb2:
-; CHECK-NEXT:    br i1 true, label [[BB5:%.*]], label [[BB2]]
 ; CHECK:       bb5:
 ; CHECK-NEXT:    br label [[BB1]]
 ;

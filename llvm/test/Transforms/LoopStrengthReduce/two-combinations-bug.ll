@@ -40,7 +40,7 @@ for.body:                                         ; preds = %for.cond.loopexit, 
 for.body3:                                        ; preds = %for.body3, %for.body
   %indvars.iv98 = phi i64 [ %indvars.iv, %for.body ], [ %indvars.iv.next99, %for.body3 ]
   %z9 = getelementptr inbounds %struct.planet.0.3.6.11.12.15.16.17.24.25.26.33.44, ptr %bodies, i64 %indvars.iv98, i32 2
-  %tmp = load double, ptr %z9, align 8, !tbaa !0
+  %tmp = load volatile double, ptr %z9, align 8, !tbaa !0
   %indvars.iv.next99 = add nuw nsw i64 %indvars.iv98, 1
   %exitcond = icmp eq i64 %indvars.iv.next99, %wide.trip.count
   br i1 %exitcond, label %for.cond.loopexit, label %for.body3

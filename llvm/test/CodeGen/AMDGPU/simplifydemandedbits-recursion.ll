@@ -34,7 +34,7 @@ define amdgpu_kernel void @foo(ptr addrspace(1) noalias nocapture readonly %arg,
 ; CHECK-NEXT:    s_bitcmp1_b32 s7, 8
 ; CHECK-NEXT:    s_cselect_b64 s[6:7], exec, 0
 ; CHECK-NEXT:    s_mov_b32 m0, -1
-; CHECK-NEXT:  .LBB0_1: ; %.loopexit145
+; CHECK-NEXT:  .LBB0_1: ; %bb12
 ; CHECK-NEXT:    ; =>This Loop Header: Depth=1
 ; CHECK-NEXT:    ; Child Loop BB0_3 Depth 2
 ; CHECK-NEXT:    ; Child Loop BB0_4 Depth 3

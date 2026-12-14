@@ -4,7 +4,7 @@
 ; Verifies such a loop software-pipelines.
 ; CHECK: Schedule found with Initiation Interval
 
-define amdgpu_kernel void @swp_amdgpu_pipeline_vector_accumulate(i32 %arg, ptr addrspace(8) %arg1, i1 %arg2, i1 %arg3) {
+define amdgpu_kernel void @swp_amdgpu_pipeline_vector_accumulate(i32 %arg, ptr addrspace(8) %arg1, i1 %arg2, i1 %arg3, ptr addrspace(1) %out) {
 bb:
   %call = tail call i32 @llvm.amdgcn.workitem.id.x()
   br label %bb4
@@ -18,7 +18,7 @@ bb4:                                              ; preds = %bb4, %bb
   %shl = shl i32 %phi5, 1
   %call9 = tail call i32 @llvm.amdgcn.raw.ptr.buffer.load.i32(ptr addrspace(8) %arg1, i32 %shl, i32 0, i32 0)
   %insertelement = insertelement <2 x i32> zeroinitializer, i32 %call9, i64 0
-  %icmp = icmp slt i32 %phi, 0
+  %icmp = icmp sgt i32 %phi, 0
   %call10 = tail call i32 @llvm.amdgcn.raw.ptr.buffer.load.i32(ptr addrspace(8) null, i32 %shl, i32 0, i32 0)
   %and = and i1 %arg2, %icmp
   %insertelement11 = insertelement <2 x i1> zeroinitializer, i1 %and, i64 0
@@ -39,5 +39,7 @@ bb4:                                              ; preds = %bb4, %bb
   br i1 %icmp20, label %bb21, label %bb4
 
 bb21:                                             ; preds = %bb4
+  %sum = fadd <2 x float> %fadd, %fadd19
+  store <2 x float> %sum, ptr addrspace(1) %out
   ret void
 }
