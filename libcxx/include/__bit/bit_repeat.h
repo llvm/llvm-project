@@ -11,7 +11,6 @@
 
 #include <__config>
 #include <__type_traits/integer_traits.h>
-#include <array>
 #include <limits>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
@@ -38,16 +37,19 @@ template <__unsigned_integer _Tp>
   // Repeating any bit-pattern is then a single multiplication with the
   // "repetition constant" from this table.
   static constexpr auto __lookup = [] {
-    array<_Tp, numeric_limits<_Tp>::digits> __result{};
-    for (size_t __i = 1; __i < __result.size(); ++__i)
-      __result[__i] = std::__bit_repeat_naive(_Tp(1), static_cast<int>(__i));
+    struct __lookup_table {
+      _Tp __elem_[numeric_limits<_Tp>::digits];
+    };
+    __lookup_table __result{};
+    for (size_t __i = 1; __i < numeric_limits<_Tp>::digits; ++__i)
+      __result.__elem_[__i] = std::__bit_repeat_naive(_Tp(1), static_cast<int>(__i));
     return __result;
   }();
   if (__l >= numeric_limits<_Tp>::digits)
     return __t;
   _LIBCPP_ASSERT_ARGUMENT_WITHIN_DOMAIN(__l > 0, "Length of bit pattern must be > 0.");
   _Tp __mask = (_Tp(1) << __l) - _Tp(1);
-  return __lookup[__l] * (__mask & __t);
+  return __lookup.__elem_[__l] * (__mask & __t);
 }
 
 _LIBCPP_END_NAMESPACE_STD
