@@ -8928,14 +8928,15 @@ static bool DumpEnumValue(const clang::QualType &qual_type, Stream &s,
   const clang::EnumDecl *enum_decl = enutype->getDecl()->getDefinitionOrSelf();
   lldb::offset_t offset = byte_offset;
   bool qual_type_is_signed = qual_type->isSignedIntegerOrEnumerationType();
-  const uint64_t enum_svalue =
-      qual_type_is_signed
-          ? data.GetMaxS64Bitfield(&offset, byte_size, bitfield_bit_size,
-                                   bitfield_bit_offset)
-          : data.GetMaxU64Bitfield(&offset, byte_size, bitfield_bit_size,
-                                   bitfield_bit_offset);
+  const std::optional<llvm::APSInt> enum_svalue =
+      data.GetAPSIntBitfield(&offset, byte_size, bitfield_bit_size,
+                             bitfield_bit_offset, qual_type_is_signed);
+  if (!enum_svalue)
+    return false;
+
+  const unsigned bit_width = enum_svalue->getBitWidth();
   bool can_be_bitfield = true;
-  uint64_t covered_bits = 0;
+  llvm::APInt covered_bits = llvm::APInt::getZero(bit_width);
   int num_enumerators = 0;
 
   // Try to find an exact match for the value.
@@ -8950,15 +8951,13 @@ static bool DumpEnumValue(const clang::QualType &qual_type, Stream &s,
   else {
     for (auto *enumerator : enumerators) {
       llvm::APSInt init_val = enumerator->getInitVal();
-      uint64_t val = qual_type_is_signed ? init_val.getSExtValue()
-                                         : init_val.getZExtValue();
-      if (qual_type_is_signed)
-        val = llvm::SignExtend64(val, 8 * byte_size);
-      if (llvm::popcount(val) != 1 && (val & ~covered_bits) != 0)
+      if (init_val.getBitWidth() != bit_width)
+        init_val = init_val.extOrTrunc(bit_width);
+      if (init_val.popcount() != 1 && !init_val.isSubsetOf(covered_bits))
         can_be_bitfield = false;
-      covered_bits |= val;
+      covered_bits |= init_val;
       ++num_enumerators;
-      if (val == enum_svalue) {
+      if (static_cast<const llvm::APInt &>(init_val) == *enum_svalue) {
         // Found an exact match, that's all we need to do.
         s.PutCString(enumerator->getNameAsString());
         return true;
@@ -8966,55 +8965,62 @@ static bool DumpEnumValue(const clang::QualType &qual_type, Stream &s,
     }
   }
 
-  // Unsigned values make more sense for flags.
-  offset = byte_offset;
-  const uint64_t enum_uvalue = data.GetMaxU64Bitfield(
-      &offset, byte_size, bitfield_bit_size, bitfield_bit_offset);
-
   // No exact match, but we don't think this is a bitfield. Print the value as
   // decimal.
   if (!can_be_bitfield) {
-    if (qual_type_is_signed)
-      s.Printf("%" PRIi64, enum_svalue);
-    else
-      s.Printf("%" PRIu64, enum_uvalue);
+    s.AsRawOstream() << *enum_svalue;
     return true;
   }
 
-  if (!enum_uvalue) {
+  // Unsigned values make more sense for flags.
+  offset = byte_offset;
+  std::optional<llvm::APInt> enum_uvalue = data.GetAPIntBitfield(
+      &offset, byte_size, bitfield_bit_size, bitfield_bit_offset);
+  if (!enum_uvalue)
+    return false;
+
+  if (enum_uvalue->isZero()) {
     // This is a bitfield enum, but the value is 0 so we know it won't match
     // with any of the enumerators.
-    s.Printf("0x%" PRIx64, enum_uvalue);
+    s << "0x0";
     return true;
   }
 
-  uint64_t remaining_value = enum_uvalue;
-  std::vector<std::pair<uint64_t, llvm::StringRef>> values;
+  llvm::APInt remaining_value = std::move(*enum_uvalue);
+  std::vector<std::pair<llvm::APInt, llvm::StringRef>> values;
   values.reserve(num_enumerators);
-  for (auto *enumerator : enum_decl->enumerators())
-    if (auto val = enumerator->getInitVal().getZExtValue())
-      values.emplace_back(val, enumerator->getName());
+  for (auto *enumerator : enum_decl->enumerators()) {
+    llvm::APSInt val = enumerator->getInitVal();
+    if (val.getBitWidth() != bit_width)
+      val = val.extOrTrunc(bit_width);
+    if (!val.isZero())
+      values.emplace_back(std::move(val), enumerator->getName());
+  }
 
   // Sort in reverse order of the number of the population count,  so that in
   // `enum {A, B, ALL = A|B }` we visit ALL first. Use a stable sort so that
   // A | C where A is declared before C is displayed in this order.
   llvm::stable_sort(values, [](const auto &a, const auto &b) {
-    return llvm::popcount(a.first) > llvm::popcount(b.first);
+    return a.first.popcount() > b.first.popcount();
   });
 
   for (const auto &val : values) {
-    if ((remaining_value & val.first) != val.first)
+    if (!val.first.isSubsetOf(remaining_value))
       continue;
     remaining_value &= ~val.first;
     s.PutCString(val.second);
-    if (remaining_value)
+    if (!remaining_value.isZero())
       s.PutCString(" | ");
   }
 
   // If there is a remainder that is not covered by the value, print it as
   // hex.
-  if (remaining_value)
-    s.Printf("0x%" PRIx64, remaining_value);
+  if (!remaining_value.isZero()) {
+    llvm::SmallString<40> S;
+    remaining_value.toString(S, /*Radix=*/16, /*Signed=*/false,
+                             /*formatAsCLiteral=*/true, /*UpperCase=*/false);
+    s.PutCString(S);
+  }
 
   return true;
 }
