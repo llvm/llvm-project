@@ -36,6 +36,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeSparcTarget() {
   initializeSparcAsmPrinterPass(PR);
   initializeSparcDAGToDAGISelLegacyPass(PR);
   initializeSparcErrataWorkaroundLegacyPass(PR);
+  initializeSparcLeon5LoopAlignLegacyPass(PR);
 }
 
 static Reloc::Model getEffectiveRelocModel(std::optional<Reloc::Model> RM) {
@@ -186,6 +187,9 @@ void SparcPassConfig::addPreEmitPass(){
 
   addPass(createSparcDelaySlotFillerLegacyPass());
   addPass(new SparcErrataWorkaroundLegacy());
+  // Last, when instruction sizes are final.
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addPass(createSparcLeon5LoopAlignLegacyPass());
 }
 
 void SparcV8TargetMachine::anchor() { }
