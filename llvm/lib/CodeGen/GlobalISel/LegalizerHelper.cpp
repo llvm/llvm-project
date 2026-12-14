@@ -4080,6 +4080,45 @@ LegalizerHelper::bitcastInsertVectorElt(MachineInstr &MI, unsigned TypeIdx,
   unsigned OldNumElts = VecTy.getNumElements();
 
   Register CastVec = MIRBuilder.buildBitcast(CastTy, SrcVec).getReg(0);
+  if (NewNumElts > OldNumElts) {
+    // Decreasing the element size, so each old element spans a run of
+    // NewNumElts / OldNumElts new ones: bitcast the inserted value the same
+    // way and write it across that run, starting at idx * NewNumElts /
+    // OldNumElts. Mirrors the same case in bitcastExtractVectorElt.
+    if (NewNumElts % OldNumElts != 0)
+      return UnableToLegalize;
+
+    // Type holding one old element's worth of new elements.
+    const unsigned NewEltsPerOldElt = NewNumElts / OldNumElts;
+    LLT MidTy =
+        CastTy.changeElementCount(ElementCount::getFixed(NewEltsPerOldElt));
+
+    // Val is bitcast to MidTy below. Bail out rather than build a G_BITCAST
+    // the verifier would reject.
+    if (ValTy.getSizeInBits() != MidTy.getSizeInBits() ||
+        ValTy.isPointerOrPointerVector() || MidTy.isPointerOrPointerVector())
+      return UnableToLegalize;
+
+    auto NewEltsPerOldEltK = MIRBuilder.buildConstant(IdxTy, NewEltsPerOldElt);
+    auto NewBaseIdx = MIRBuilder.buildMul(IdxTy, Idx, NewEltsPerOldEltK);
+    auto CastVal = MIRBuilder.buildBitcast(MidTy, Val);
+    auto ValElts = MIRBuilder.buildUnmerge(NewEltTy, CastVal);
+
+    Register CurVec = CastVec;
+    for (unsigned I = 0; I < NewEltsPerOldElt; ++I) {
+      auto IdxOffset = MIRBuilder.buildConstant(IdxTy, I);
+      auto TmpIdx = MIRBuilder.buildAdd(IdxTy, NewBaseIdx, IdxOffset);
+      CurVec = MIRBuilder
+                   .buildInsertVectorElement(CastTy, CurVec, ValElts.getReg(I),
+                                             TmpIdx)
+                   .getReg(0);
+    }
+
+    MIRBuilder.buildBitcast(Dst, CurVec);
+    MI.eraseFromParent();
+    return Legalized;
+  }
+
   if (NewNumElts < OldNumElts) {
     if (NewEltSize % OldEltSize != 0)
       return UnableToLegalize;
