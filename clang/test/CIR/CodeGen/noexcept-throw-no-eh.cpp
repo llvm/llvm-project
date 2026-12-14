@@ -1,9 +1,10 @@
 // RUN: %clang_cc1 -std=c++14 -triple x86_64-unknown-linux-gnu -fcxx-exceptions -Wno-exceptions -fclangir -emit-cir %s -o %t.cir
-// RUN: FileCheck --input-file=%t.cir %s -check-prefix=CIR
+// RUN: FileCheck --input-file=%t.cir %s -check-prefix=CIR --implicit-check-not=personality
 // RUN: %clang_cc1 -std=c++14 -triple x86_64-unknown-linux-gnu -fcxx-exceptions -Wno-exceptions -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --input-file=%t-cir.ll %s -check-prefix=LLVM
+// RUN: FileCheck --input-file=%t-cir.ll %s -check-prefix=LLVM --implicit-check-not=personality
 // RUN: %clang_cc1 -std=c++14 -triple x86_64-unknown-linux-gnu -fcxx-exceptions -Wno-exceptions -emit-llvm %s -o %t.ll
-// RUN: FileCheck --input-file=%t.ll %s -check-prefix=LLVM
+// RUN: FileCheck --input-file=%t.ll %s -check-prefix=LLVM --implicit-check-not=personality
+
 
 // With -fcxx-exceptions but without -fexceptions (no EH tables), calls are
 // never invokes and no personality function is attached. That includes the
@@ -52,6 +53,3 @@ void dtor_user() { S s; }
 // LLVM-LABEL: define linkonce_odr void @_ZN1SD2Ev(ptr noundef nonnull align 1 dereferenceable(1) %{{.*}}) unnamed_addr #{{[0-9]+}} comdat align 2 {
 // LLVM:         call void @__cxa_throw(ptr %{{.*}}, ptr @_ZTIi, ptr null)
 // LLVM-NEXT:    unreachable
-
-// No personality function anywhere in the module.
-// LLVM-NOT:   personality
