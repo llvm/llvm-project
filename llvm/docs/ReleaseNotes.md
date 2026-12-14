@@ -320,7 +320,8 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the AArch64 Backend
 
-* Added support for C2-Pro and C2-Ultra CPUs.
+* Added support for C2-Pro, C2-Ultra and Neoverse N4 CPUs.
+
 * Added support for hardening return address signing against PACMAN attacks.
   Functions with the `"sign-return-address-harden"="load-return-address"`
   attribute perform a load from the return address before returning, reducing the
@@ -341,8 +342,6 @@ Makes programs 10x faster by doing Special New Thing.
 
 * Added support for the Apple M6, A20 Pro, and S11 CPUs (exposed as,
   respectively, `apple-m6`, `apple-a20`, and `apple-s11`)
-
-* Added support for the Neoverse N4 CPU (`neoverse-n4`).
 
 ### Changes to the AMDGPU Backend
 

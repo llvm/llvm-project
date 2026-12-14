@@ -579,11 +579,9 @@ def TuneNeoverseN4 : SubtargetFeature<"neoversen4", "ARMProcFamily", "NeoverseN4
                                       FeatureFuseAES,
                                       FeaturePostRAScheduler,
                                       FeatureALULSLFast,
-                                      FeatureCmpBccFusion,
                                       FeatureFuseAdrpAdd,
                                       FeatureFuseCmpCSel,
                                       FeatureFuseCmpCSet,
-                                      FeatureFuseLiterals,
                                       FeatureEnableSelectOptimize,
                                       FeaturePredictableSelectIsExpensive]>;
 
