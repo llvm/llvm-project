@@ -309,6 +309,60 @@ define void @foo(ptr %ptr) {
   }
 }
 
+TEST_F(LegalityTest, LegalityNotSimple) {
+  parseIR(C, R"IR(
+define void @foo(ptr %ptr, i64 %v) {
+  %gep0 = getelementptr i64, ptr %ptr, i32 0
+  %gep1 = getelementptr i64, ptr %ptr, i32 1
+  %ld0 = load i64, ptr %gep0, align 8
+  %ld1 = load i64, ptr %gep1, align 8
+  %ldAtomic1 = load atomic i64, ptr %gep1 unordered, align 8
+  %ldVolatile1 = load volatile i64, ptr %gep1, align 8
+  store i64 %v, ptr %gep0, align 8
+  store atomic i64 %v, ptr %gep1 unordered, align 8
+  ret void
+}
+)IR");
+  llvm::Function *LLVMF = &*M->getFunction("foo");
+  getAnalyses(*LLVMF);
+  const auto &DL = M->getDataLayout();
+
+  sandboxir::Context Ctx(C);
+  auto *F = Ctx.createFunction(LLVMF);
+  auto *BB = &*F->begin();
+  auto It = BB->begin();
+  [[maybe_unused]] auto *Gep0 = cast<sandboxir::GetElementPtrInst>(&*It++);
+  [[maybe_unused]] auto *Gep1 = cast<sandboxir::GetElementPtrInst>(&*It++);
+  auto *Ld0 = cast<sandboxir::LoadInst>(&*It++);
+  auto *Ld1 = cast<sandboxir::LoadInst>(&*It++);
+  auto *LdAtomic1 = cast<sandboxir::LoadInst>(&*It++);
+  auto *LdVolatile1 = cast<sandboxir::LoadInst>(&*It++);
+  auto *St0 = cast<sandboxir::StoreInst>(&*It++);
+  auto *StAtomic1 = cast<sandboxir::StoreInst>(&*It++);
+
+  llvm::sandboxir::InstrMaps IMaps;
+  sandboxir::LegalityAnalysis Legality(*AA, *SE, DL, *TTI, Ctx, IMaps,
+                                       sandboxir::SchedDirection::BottomUp);
+  auto ExpectNotSimple = [](const sandboxir::LegalityResult &Result) {
+    EXPECT_TRUE(isa<sandboxir::Pack>(Result));
+    EXPECT_EQ(cast<sandboxir::Pack>(Result).getReason(),
+              sandboxir::ResultReason::NotSimple);
+  };
+  // Sanity check: simple consecutive loads can be widened.
+  EXPECT_TRUE(isa<sandboxir::Widen>(
+      Legality.canVectorize({Ld0, Ld1}, /*SkipScheduling=*/true)));
+  // Atomic or volatile loads and stores can't be widened.
+  ExpectNotSimple(
+      Legality.canVectorize({Ld0, LdAtomic1}, /*SkipScheduling=*/true));
+  ExpectNotSimple(
+      Legality.canVectorize({Ld0, LdVolatile1}, /*SkipScheduling=*/true));
+  ExpectNotSimple(
+      Legality.canVectorize({St0, StAtomic1}, /*SkipScheduling=*/true));
+  ExpectNotSimple(Legality.canVectorizeLSV({Ld0, LdAtomic1}));
+  ExpectNotSimple(Legality.canVectorizeLSV({Ld0, LdVolatile1}));
+  ExpectNotSimple(Legality.canVectorizeLSV({St0, StAtomic1}));
+}
+
 #ifndef NDEBUG
 TEST_F(LegalityTest, LegalityResultDump) {
   parseIR(C, R"IR(
@@ -349,6 +403,9 @@ define void @foo() {
   EXPECT_TRUE(Matches(Legality.createLegalityResult<sandboxir::Pack>(
                           sandboxir::ResultReason::DiffWrapFlags),
                       "Pack Reason: DiffWrapFlags"));
+  EXPECT_TRUE(Matches(Legality.createLegalityResult<sandboxir::Pack>(
+                          sandboxir::ResultReason::NotSimple),
+                      "Pack Reason: NotSimple"));
 }
 #endif // NDEBUG
 

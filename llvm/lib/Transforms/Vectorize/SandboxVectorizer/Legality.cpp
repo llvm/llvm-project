@@ -30,6 +30,17 @@ void LegalityResult::dump() const {
 }
 #endif // NDEBUG
 
+/// \returns true if all loads or stores in \p Bndl are simple, i.e., neither
+/// atomic nor volatile. Replacing these with a single wide access would drop
+/// their atomicity or volatility.
+template <typename ValueT> static bool areSimple(BndlRef<ValueT *> Bndl) {
+  return all_of(Bndl, [](ValueT *V) {
+    if (auto *LI = dyn_cast<LoadInst>(V))
+      return LI->isSimple();
+    return cast<StoreInst>(V)->isSimple();
+  });
+}
+
 std::optional<ResultReason>
 LegalityAnalysis::notVectorizableBasedOnOpcodesAndTypes(BndlRef<Value *> Bndl) {
   auto *I0 = cast<Instruction>(Bndl[0]);
@@ -148,10 +159,14 @@ LegalityAnalysis::notVectorizableBasedOnOpcodesAndTypes(BndlRef<Value *> Bndl) {
   case Instruction::Opcode::Xor:
     return std::nullopt;
   case Instruction::Opcode::Load:
+    if (!areSimple(Bndl))
+      return ResultReason::NotSimple;
     if (VecUtils::areConsecutive<LoadInst>(Bndl, SE, DL))
       return std::nullopt;
     return ResultReason::NotConsecutive;
   case Instruction::Opcode::Store:
+    if (!areSimple(Bndl))
+      return ResultReason::NotSimple;
     if (VecUtils::areConsecutive<StoreInst>(Bndl, SE, DL))
       return std::nullopt;
     return ResultReason::NotConsecutive;
@@ -290,6 +305,10 @@ const LegalityResult &LegalityAnalysis::canVectorizeLSV(BndlRef<Value *> Bndl) {
   // Check if instructions repeat.
   if (!LegalityAnalysis::areUnique(Bndl))
     return createLegalityResult<Pack>(ResultReason::RepeatedInstrs);
+
+  // Atomic or volatile accesses can't be combined into a single wide access.
+  if (!areSimple(Bndl))
+    return createLegalityResult<Pack>(ResultReason::NotSimple);
 
   // Check if the target supports the alignment of the generated vector.
   if (!isAlignmentSupported(Bndl))
