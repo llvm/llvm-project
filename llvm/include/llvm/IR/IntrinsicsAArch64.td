@@ -10,6 +10,41 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Legal overloads and non-streaming and streaming feature guards.
+// Non-streaming guards explicitly require SVE when needed; streaming mode
+// supplies SME. An empty guard makes that mode unavailable.
+// NonStreamingVariant and StreamingVariant take one guard for intrinsics
+// available in only one mode.
+// Both predicates are active for streaming-compatible functions, so the
+// intrinsic must satisfy both mode guards.
+// Each inner type list is an independent overload in intrinsic overload-index
+// order. Dependent and fixed result and operand types are inferred by TableGen.
+defvar Invalid = "";
+
+class NonStreamingGuard<string features>
+    : FeatureGuard<features, "non-streaming"> {
+  let Predicate = [{!ST.isStreaming() || ST.isStreamingCompatible()}];
+}
+
+class StreamingGuard<string features>
+    : FeatureGuard<features, "streaming"> {
+  let Predicate = [{ST.isStreaming() || ST.isStreamingCompatible()}];
+  let ImpliedFeatures = "bf16,fp-armv8,fullfp16,neon,sme";
+}
+
+class Variant<string nonStreamingGuard, string streamingGuard,
+              list<list<LLVMType>> overloads>
+    : GuardedVariant<[NonStreamingGuard<nonStreamingGuard>,
+                      StreamingGuard<streamingGuard>], overloads>;
+
+class NonStreamingVariant<string nonStreamingGuard,
+                          list<list<LLVMType>> overloads>
+    : Variant<nonStreamingGuard, Invalid, overloads>;
+
+class StreamingVariant<string streamingGuard,
+                       list<list<LLVMType>> overloads>
+    : Variant<Invalid, streamingGuard, overloads>;
+
 let TargetPrefix = "aarch64" in {
 
 def int_aarch64_ldxr : Intrinsic<[llvm_i64_ty], [llvm_anyptr_ty],
@@ -1579,8 +1614,8 @@ class AdvSIMD_SVE_SADDV_Reduce_Intrinsic<list<IntrinsicProperty> Attrs = []>
                llvm_anyvector_ty],
               !listconcat(Attrs, [IntrNoMem])>;
 
-class AdvSIMD_SVE_WHILE_Intrinsic<list<IntrinsicProperty> Attrs = []>
-    : DefaultAttrsIntrinsic<[llvm_anyvector_ty],
+class Guarded_AdvSIMD_SVE_WHILE_Intrinsic<list<IntrinsicProperty> Attrs = []>
+    : GuardedDefaultIntrinsic<[llvm_anyvector_ty],
                 [llvm_anyint_ty, LLVMMatchType<1>],
                 !listconcat(Attrs, [IntrNoMem])>;
 
@@ -2133,14 +2168,29 @@ def int_aarch64_sve_uxtw : AdvSIMD_Merged1VectorArg_Intrinsic<[IntrSpeculatable]
 // While comparisons
 //
 
-def int_aarch64_sve_whilele : AdvSIMD_SVE_WHILE_Intrinsic<[IntrSpeculatable]>;
-def int_aarch64_sve_whilelo : AdvSIMD_SVE_WHILE_Intrinsic<[IntrSpeculatable]>;
-def int_aarch64_sve_whilels : AdvSIMD_SVE_WHILE_Intrinsic<[IntrSpeculatable]>;
-def int_aarch64_sve_whilelt : AdvSIMD_SVE_WHILE_Intrinsic<[IntrSpeculatable]>;
-def int_aarch64_sve_whilege : AdvSIMD_SVE_WHILE_Intrinsic<[IntrSpeculatable]>;
-def int_aarch64_sve_whilegt : AdvSIMD_SVE_WHILE_Intrinsic<[IntrSpeculatable]>;
-def int_aarch64_sve_whilehs : AdvSIMD_SVE_WHILE_Intrinsic<[IntrSpeculatable]>;
-def int_aarch64_sve_whilehi : AdvSIMD_SVE_WHILE_Intrinsic<[IntrSpeculatable]>;
+defvar PredicateAndIntegerScalarTypes = [
+  [llvm_nxv2i1_ty, llvm_i32_ty],
+  [llvm_nxv4i1_ty, llvm_i32_ty],
+  [llvm_nxv8i1_ty, llvm_i32_ty],
+  [llvm_nxv16i1_ty, llvm_i32_ty],
+  [llvm_nxv2i1_ty, llvm_i64_ty],
+  [llvm_nxv4i1_ty, llvm_i64_ty],
+  [llvm_nxv8i1_ty, llvm_i64_ty],
+  [llvm_nxv16i1_ty, llvm_i64_ty]
+];
+
+let GuardedVariants = [Variant<"sve", "sme", PredicateAndIntegerScalarTypes>] in {
+  def int_aarch64_sve_whilele : Guarded_AdvSIMD_SVE_WHILE_Intrinsic<[IntrSpeculatable]>;
+  def int_aarch64_sve_whilelo : Guarded_AdvSIMD_SVE_WHILE_Intrinsic<[IntrSpeculatable]>;
+  def int_aarch64_sve_whilels : Guarded_AdvSIMD_SVE_WHILE_Intrinsic<[IntrSpeculatable]>;
+  def int_aarch64_sve_whilelt : Guarded_AdvSIMD_SVE_WHILE_Intrinsic<[IntrSpeculatable]>;
+}
+let GuardedVariants = [Variant<"sve,(sve2|sme)", "sme", PredicateAndIntegerScalarTypes>] in {
+  def int_aarch64_sve_whilege : Guarded_AdvSIMD_SVE_WHILE_Intrinsic<[IntrSpeculatable]>;
+  def int_aarch64_sve_whilegt : Guarded_AdvSIMD_SVE_WHILE_Intrinsic<[IntrSpeculatable]>;
+  def int_aarch64_sve_whilehs : Guarded_AdvSIMD_SVE_WHILE_Intrinsic<[IntrSpeculatable]>;
+  def int_aarch64_sve_whilehi : Guarded_AdvSIMD_SVE_WHILE_Intrinsic<[IntrSpeculatable]>;
+}
 
 //
 // Floating-point arithmetic
