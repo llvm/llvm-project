@@ -19,68 +19,33 @@
 
 #include "test_comparisons.h"
 
+enum class Tag {};
+
+#define DEFINE_HARD_ERROR_OPS(OP)                                                                                      \
+  template <class T, std::enable_if_t<std::is_class_v<T> && !std::is_same_v<T, HardErrorOnClassCompare>, int> = 0>     \
+  friend constexpr auto operator OP(const HardErrorOnClassCompare&, const T&) {                                        \
+    static_assert(sizeof(T) == 0, "must not instantiate");                                                             \
+    return false;                                                                                                      \
+  }                                                                                                                    \
+  template <class T, std::enable_if_t<std::is_class_v<T> && !std::is_same_v<T, HardErrorOnClassCompare>, int> = 0>     \
+  friend constexpr auto operator OP(const T&, const HardErrorOnClassCompare&) {                                        \
+    static_assert(sizeof(T) == 0, "must not instantiate");                                                             \
+    return false;                                                                                                      \
+  }                                                                                                                    \
+  friend constexpr bool operator OP(const HardErrorOnClassCompare&, const HardErrorOnClassCompare&) { return true; }   \
+  friend constexpr bool operator OP(const HardErrorOnClassCompare&, Tag) { return true; }                              \
+  friend constexpr bool operator OP(Tag, const HardErrorOnClassCompare&) { return true; }
+
 struct HardErrorOnClassCompare {
-  template <class T, std::enable_if_t<std::is_class_v<T> && !std::is_same_v<T, HardErrorOnClassCompare>, int> = 0>
-  friend constexpr auto operator==(const HardErrorOnClassCompare&, const T&) {
-    static_assert(sizeof(T) == 0, "must not instantiate");
-    return false;
-  }
-  template <class T, std::enable_if_t<std::is_class_v<T> && !std::is_same_v<T, HardErrorOnClassCompare>, int> = 0>
-  friend constexpr auto operator==(const T&, const HardErrorOnClassCompare&) {
-    static_assert(sizeof(T) == 0, "must not instantiate");
-    return false;
-  }
-  template <class T, std::enable_if_t<std::is_class_v<T> && !std::is_same_v<T, HardErrorOnClassCompare>, int> = 0>
-  friend constexpr auto operator!=(const HardErrorOnClassCompare&, const T&) {
-    static_assert(sizeof(T) == 0, "must not instantiate");
-    return false;
-  }
-  template <class T, std::enable_if_t<std::is_class_v<T> && !std::is_same_v<T, HardErrorOnClassCompare>, int> = 0>
-  friend constexpr auto operator!=(const T&, const HardErrorOnClassCompare&) {
-    static_assert(sizeof(T) == 0, "must not instantiate");
-    return false;
-  }
-  template <class T, std::enable_if_t<std::is_class_v<T> && !std::is_same_v<T, HardErrorOnClassCompare>, int> = 0>
-  friend constexpr auto operator<(const HardErrorOnClassCompare&, const T&) {
-    static_assert(sizeof(T) == 0, "must not instantiate");
-    return false;
-  }
-  template <class T, std::enable_if_t<std::is_class_v<T> && !std::is_same_v<T, HardErrorOnClassCompare>, int> = 0>
-  friend constexpr auto operator<(const T&, const HardErrorOnClassCompare&) {
-    static_assert(sizeof(T) == 0, "must not instantiate");
-    return false;
-  }
-  template <class T, std::enable_if_t<std::is_class_v<T> && !std::is_same_v<T, HardErrorOnClassCompare>, int> = 0>
-  friend constexpr auto operator<=(const HardErrorOnClassCompare&, const T&) {
-    static_assert(sizeof(T) == 0, "must not instantiate");
-    return false;
-  }
-  template <class T, std::enable_if_t<std::is_class_v<T> && !std::is_same_v<T, HardErrorOnClassCompare>, int> = 0>
-  friend constexpr auto operator<=(const T&, const HardErrorOnClassCompare&) {
-    static_assert(sizeof(T) == 0, "must not instantiate");
-    return false;
-  }
-  template <class T, std::enable_if_t<std::is_class_v<T> && !std::is_same_v<T, HardErrorOnClassCompare>, int> = 0>
-  friend constexpr auto operator>(const HardErrorOnClassCompare&, const T&) {
-    static_assert(sizeof(T) == 0, "must not instantiate");
-    return false;
-  }
-  template <class T, std::enable_if_t<std::is_class_v<T> && !std::is_same_v<T, HardErrorOnClassCompare>, int> = 0>
-  friend constexpr auto operator>(const T&, const HardErrorOnClassCompare&) {
-    static_assert(sizeof(T) == 0, "must not instantiate");
-    return false;
-  }
-  template <class T, std::enable_if_t<std::is_class_v<T> && !std::is_same_v<T, HardErrorOnClassCompare>, int> = 0>
-  friend constexpr auto operator>=(const HardErrorOnClassCompare&, const T&) {
-    static_assert(sizeof(T) == 0, "must not instantiate");
-    return false;
-  }
-  template <class T, std::enable_if_t<std::is_class_v<T> && !std::is_same_v<T, HardErrorOnClassCompare>, int> = 0>
-  friend constexpr auto operator>=(const T&, const HardErrorOnClassCompare&) {
-    static_assert(sizeof(T) == 0, "must not instantiate");
-    return false;
-  }
+  DEFINE_HARD_ERROR_OPS(==)
+  DEFINE_HARD_ERROR_OPS(!=)
+  DEFINE_HARD_ERROR_OPS(<)
+  DEFINE_HARD_ERROR_OPS(<=)
+  DEFINE_HARD_ERROR_OPS(>)
+  DEFINE_HARD_ERROR_OPS(>=)
 };
+
+#undef DEFINE_HARD_ERROR_OPS
 
 using OptS   = std::optional<HardErrorOnClassCompare>;
 using OptInt = std::optional<int>;
@@ -97,3 +62,23 @@ static_assert(!HasOperatorGreaterThan<OptS, OptInt>);
 static_assert(!HasOperatorGreaterThan<OptInt, OptS>);
 static_assert(!HasOperatorGreaterThanEqual<OptS, OptInt>);
 static_assert(!HasOperatorGreaterThanEqual<OptInt, OptS>);
+
+static_assert(HasOperatorEqual<OptS, OptS>);
+static_assert(HasOperatorNotEqual<OptS, OptS>);
+static_assert(HasOperatorLessThan<OptS, OptS>);
+static_assert(HasOperatorLessThanEqual<OptS, OptS>);
+static_assert(HasOperatorGreaterThan<OptS, OptS>);
+static_assert(HasOperatorGreaterThanEqual<OptS, OptS>);
+
+static_assert(HasOperatorEqual<OptS, Tag>);
+static_assert(HasOperatorEqual<Tag, OptS>);
+static_assert(HasOperatorNotEqual<OptS, Tag>);
+static_assert(HasOperatorNotEqual<Tag, OptS>);
+static_assert(HasOperatorLessThan<OptS, Tag>);
+static_assert(HasOperatorLessThan<Tag, OptS>);
+static_assert(HasOperatorLessThanEqual<OptS, Tag>);
+static_assert(HasOperatorLessThanEqual<Tag, OptS>);
+static_assert(HasOperatorGreaterThan<OptS, Tag>);
+static_assert(HasOperatorGreaterThan<Tag, OptS>);
+static_assert(HasOperatorGreaterThanEqual<OptS, Tag>);
+static_assert(HasOperatorGreaterThanEqual<Tag, OptS>);
