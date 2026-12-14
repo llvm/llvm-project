@@ -448,32 +448,24 @@ define i32 @select_sge_int16min(i32 signext %x, i32 signext %y, i32 signext %z) 
 define i64 @select_sge_int32min(i64 %x, i64 %y, i64 %z) {
 ; RV32I-LABEL: select_sge_int32min:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    li a6, -1
-; RV32I-NEXT:    bne a1, a6, .LBB3_2
-; RV32I-NEXT:  # %bb.1:
-; RV32I-NEXT:    srli a0, a0, 31
-; RV32I-NEXT:    j .LBB3_3
-; RV32I-NEXT:  .LBB3_2:
-; RV32I-NEXT:    srli a1, a1, 31
-; RV32I-NEXT:    xori a0, a1, 1
-; RV32I-NEXT:  .LBB3_3:
-; RV32I-NEXT:    bnez a0, .LBB3_5
-; RV32I-NEXT:  # %bb.4:
-; RV32I-NEXT:    mv a2, a4
-; RV32I-NEXT:    mv a3, a5
-; RV32I-NEXT:  .LBB3_5:
-; RV32I-NEXT:    mv a0, a2
+; RV32I-NEXT:    mv a6, a1
 ; RV32I-NEXT:    mv a1, a3
+; RV32I-NEXT:    srli a0, a0, 31
+; RV32I-NEXT:    not a3, a0
+; RV32I-NEXT:    mv a0, a2
+; RV32I-NEXT:    blt a3, a6, .LBB3_2
+; RV32I-NEXT:  # %bb.1:
+; RV32I-NEXT:    mv a0, a4
+; RV32I-NEXT:    mv a1, a5
+; RV32I-NEXT:  .LBB3_2:
 ; RV32I-NEXT:    ret
 ;
 ; RV32IXQCI-LABEL: select_sge_int32min:
 ; RV32IXQCI:       # %bb.0:
-; RV32IXQCI-NEXT:    srli a6, a1, 31
 ; RV32IXQCI-NEXT:    srli a0, a0, 31
-; RV32IXQCI-NEXT:    xori a6, a6, 1
-; RV32IXQCI-NEXT:    qc.mveqi a6, a1, -1, a0
-; RV32IXQCI-NEXT:    qc.mveqi a2, a6, 0, a4
-; RV32IXQCI-NEXT:    qc.mveqi a3, a6, 0, a5
+; RV32IXQCI-NEXT:    not a0, a0
+; RV32IXQCI-NEXT:    qc.mvge a2, a0, a1, a4
+; RV32IXQCI-NEXT:    qc.mvge a3, a0, a1, a5
 ; RV32IXQCI-NEXT:    mv a0, a2
 ; RV32IXQCI-NEXT:    mv a1, a3
 ; RV32IXQCI-NEXT:    ret

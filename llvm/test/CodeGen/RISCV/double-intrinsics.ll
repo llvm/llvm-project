@@ -1492,15 +1492,12 @@ define i1 @isnan_d_fpclass(double %x) {
 ;
 ; RV32I-LABEL: isnan_d_fpclass:
 ; RV32I:       # %bb.0:
+; RV32I-NEXT:    snez a0, a0
 ; RV32I-NEXT:    lui a2, 524032
 ; RV32I-NEXT:    slli a1, a1, 1
+; RV32I-NEXT:    sub a2, a2, a0
 ; RV32I-NEXT:    srli a1, a1, 1
-; RV32I-NEXT:    beq a1, a2, .LBB30_2
-; RV32I-NEXT:  # %bb.1:
 ; RV32I-NEXT:    slt a0, a2, a1
-; RV32I-NEXT:    ret
-; RV32I-NEXT:  .LBB30_2:
-; RV32I-NEXT:    snez a0, a0
 ; RV32I-NEXT:    ret
 ;
 ; RV64I-LABEL: isnan_d_fpclass:

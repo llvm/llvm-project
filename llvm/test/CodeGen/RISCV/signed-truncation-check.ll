@@ -415,13 +415,14 @@ define i1 @add_ugecmp_i64_i16(i64 %x) nounwind {
 ; RV32I:       # %bb.0:
 ; RV32I-NEXT:    lui a2, 1048568
 ; RV32I-NEXT:    add a2, a0, a2
-; RV32I-NEXT:    sltu a0, a2, a0
 ; RV32I-NEXT:    lui a3, 1048560
-; RV32I-NEXT:    add a0, a1, a0
+; RV32I-NEXT:    sltu a0, a2, a0
 ; RV32I-NEXT:    addi a3, a3, -1
+; RV32I-NEXT:    add a0, a1, a0
 ; RV32I-NEXT:    sltu a1, a3, a2
-; RV32I-NEXT:    seqz a0, a0
-; RV32I-NEXT:    and a0, a0, a1
+; RV32I-NEXT:    addi a0, a0, -1
+; RV32I-NEXT:    not a1, a1
+; RV32I-NEXT:    sltu a0, a1, a0
 ; RV32I-NEXT:    ret
 ;
 ; RV64I-LABEL: add_ugecmp_i64_i16:
@@ -461,9 +462,9 @@ define i1 @add_ugecmp_i64_i8(i64 %x) nounwind {
 ; RV32I-NEXT:    sltu a0, a2, a0
 ; RV32I-NEXT:    add a0, a1, a0
 ; RV32I-NEXT:    sltiu a1, a2, -256
-; RV32I-NEXT:    seqz a0, a0
-; RV32I-NEXT:    not a1, a1
-; RV32I-NEXT:    and a0, a0, a1
+; RV32I-NEXT:    addi a0, a0, -1
+; RV32I-NEXT:    addi a1, a1, -2
+; RV32I-NEXT:    sltu a0, a1, a0
 ; RV32I-NEXT:    ret
 ;
 ; RV64-LABEL: add_ugecmp_i64_i8:
@@ -689,9 +690,8 @@ define i1 @add_ultcmp_i64_i8(i64 %x) nounwind {
 ; RV32I-NEXT:    addi a2, a0, 128
 ; RV32I-NEXT:    sltu a0, a2, a0
 ; RV32I-NEXT:    add a0, a1, a0
-; RV32I-NEXT:    seqz a0, a0
 ; RV32I-NEXT:    sltiu a1, a2, 256
-; RV32I-NEXT:    and a0, a0, a1
+; RV32I-NEXT:    sltu a0, a0, a1
 ; RV32I-NEXT:    ret
 ;
 ; RV64-LABEL: add_ultcmp_i64_i8:

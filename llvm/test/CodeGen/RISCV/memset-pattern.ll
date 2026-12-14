@@ -214,17 +214,15 @@ define void @memset_4(ptr %a, i128 %value) nounwind {
 ; RV32-BOTH-NEXT:    # =>This Inner Loop Header: Depth=1
 ; RV32-BOTH-NEXT:    slli a7, a2, 4
 ; RV32-BOTH-NEXT:    addi a2, a2, 1
+; RV32-BOTH-NEXT:    add a7, a0, a7
 ; RV32-BOTH-NEXT:    seqz t0, a2
 ; RV32-BOTH-NEXT:    add a6, a6, t0
 ; RV32-BOTH-NEXT:    sltiu t0, a2, 4
-; RV32-BOTH-NEXT:    seqz t1, a6
-; RV32-BOTH-NEXT:    and t0, t1, t0
-; RV32-BOTH-NEXT:    add a7, a0, a7
 ; RV32-BOTH-NEXT:    sw a3, 0(a7)
 ; RV32-BOTH-NEXT:    sw a4, 4(a7)
 ; RV32-BOTH-NEXT:    sw a5, 8(a7)
 ; RV32-BOTH-NEXT:    sw a1, 12(a7)
-; RV32-BOTH-NEXT:    bnez t0, .LBB2_1
+; RV32-BOTH-NEXT:    bltu a6, t0, .LBB2_1
 ; RV32-BOTH-NEXT:  # %bb.2: # %memset.pattern-post-expansion
 ; RV32-BOTH-NEXT:    ret
 ;
