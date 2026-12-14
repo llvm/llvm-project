@@ -18,7 +18,7 @@ add_flang_library(FIRSupport
   MLIRLLVMToLLVMIRTranslation
   MLIROpenMPToLLVMIRTranslation
   MLIRTargetLLVMIRExport
-  MLIRTargetLLVMIRImport
+  MLIRLLVMIRDataLayout
 )
 
 # InitFIR.h provides inline dialect and pass registration helpers.

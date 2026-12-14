@@ -1,7 +1,7 @@
 ! Test the `-emit-mlir` option
 
-! RUN: %flang_fc1 -emit-mlir %s -o - | FileCheck %s
-! RUN: %flang_fc1 -emit-fir %s -o - | FileCheck %s
+! RUN: %flang_fc1 -emit-mlir %s -o - | FileCheck %s --implicit-check-not=llvm.data_layout
+! RUN: %flang_fc1 -emit-fir %s -o - | FileCheck %s --implicit-check-not=llvm.data_layout
 
 ! Verify that an `.mlir` file is created when `-emit-mlir` is used. Do it in a temporary directory, which will be cleaned up by the
 ! LIT runner.
@@ -11,7 +11,6 @@
 
 ! CHECK: module attributes {
 ! CHECK-SAME: dlti.dl_spec =
-! CHECK-SAME: llvm.data_layout =
 ! CHECK-LABEL: func @_QQmain() {
 ! CHECK-NEXT:  fir.dummy_scope
 ! CHECK-NEXT:  return

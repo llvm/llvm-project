@@ -23,7 +23,6 @@ class MLIRContext;
 /// cannot be represented in LLVM IR.
 FailureOr<llvm::DataLayout> translateDataLayout(const DataLayout &dataLayout,
                                                 Location loc);
-
 /// Translate an LLVM data layout into a structured MLIR layout specification.
 DataLayoutSpecInterface translateDataLayout(const llvm::DataLayout &dataLayout,
                                             MLIRContext *context);

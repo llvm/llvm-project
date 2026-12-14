@@ -14,18 +14,19 @@
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "mlir/Support/LLVM.h"
-#include "mlir/Target/LLVMIR/Import.h"
+#include "mlir/Target/LLVMIR/DataLayoutTranslator.h"
 #include "llvm/IR/DataLayout.h"
 
 namespace {
 template <typename ModOpTy>
 static void setDataLayout(ModOpTy mlirModule, const llvm::DataLayout &dl) {
   mlir::MLIRContext *context = mlirModule.getContext();
-  mlirModule->setAttr(
-      mlir::LLVM::LLVMDialect::getDataLayoutAttrName(),
-      mlir::StringAttr::get(context, dl.getStringRepresentation()));
   mlir::DataLayoutSpecInterface dlSpec = mlir::translateDataLayout(dl, context);
-  mlirModule->setAttr(mlir::DLTIDialect::kDataLayoutAttrName, dlSpec);
+  assert(dlSpec && "could not translate LLVM data layout");
+  mlirModule->setDiscardableAttr(mlir::DLTIDialect::kDataLayoutAttrName,
+                                 dlSpec);
+  mlirModule->removeDiscardableAttr(
+      mlir::LLVM::LLVMDialect::getDataLayoutAttrName());
 }
 
 template <typename ModOpTy>
@@ -34,7 +35,7 @@ static void setDataLayoutFromAttributes(ModOpTy mlirModule,
   if (mlirModule.getDataLayoutSpec())
     return; // Already set.
   if (auto dataLayoutString =
-          mlirModule->template getAttrOfType<mlir::StringAttr>(
+          mlirModule->template getDiscardableAttrOfType<mlir::StringAttr>(
               mlir::LLVM::LLVMDialect::getDataLayoutAttrName())) {
     llvm::DataLayout llvmDataLayout(dataLayoutString);
     fir::support::setMLIRDataLayout(mlirModule, llvmDataLayout);

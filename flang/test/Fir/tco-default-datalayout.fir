@@ -1,6 +1,6 @@
 // Test that tco tool sets a target independent data layout when none is
 // provided. LLVM default data layout aligns i64 with 32 bits.
-// RUN: tco -emit-fir %s | FileCheck %s
+// RUN: tco -emit-fir %s | FileCheck %s --implicit-check-not=llvm.data_layout
 
 module {
 }
@@ -9,4 +9,3 @@ module {
 // ...
 // CHECK-SAME:    i64 = dense<[32, 64]> : vector<2xi64>,
 // ...
-// CHECK-SAME:    llvm.data_layout = ""

@@ -46,6 +46,7 @@ add_flang_library(FIRCodeGen
   MLIROpenACCDialect
   MLIRBuiltinToLLVMIRTranslation
   MLIRLLVMToLLVMIRTranslation
+  MLIRLLVMIRDataLayout
   MLIRTargetLLVMIRExport
   MLIRUBDialect
   MLIRUBToLLVM
