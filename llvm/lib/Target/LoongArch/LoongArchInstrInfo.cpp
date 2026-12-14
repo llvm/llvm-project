@@ -1719,7 +1719,15 @@ LoongArchInstrInfo::isCopyInstrImpl(const MachineInstr &MI) const {
       return std::nullopt;
     return DestSourcePair{Rd, Rj};
   }
-  case LoongArch::ADD_D:
+  case LoongArch::ADD_D: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    const MachineOperand &Rk = MI.getOperand(2);
+    if (!Is64)
+      return std::nullopt;
+    if (!isR0(1) && !isR0(2))
+      return std::nullopt;
+    return DestSourcePair{Rd, isR0(1) ? Rk : Rj};
+  }
   case LoongArch::SUB_D:
   case LoongArch::SLL_D:
   case LoongArch::SRL_D:
@@ -1734,7 +1742,15 @@ LoongArchInstrInfo::isCopyInstrImpl(const MachineInstr &MI) const {
       return std::nullopt;
     return DestSourcePair{Rd, Rj};
   }
-  case LoongArch::ADD_W:
+  case LoongArch::ADD_W: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    const MachineOperand &Rk = MI.getOperand(2);
+    if (Is64)
+      return std::nullopt;
+    if (!isR0(1) && !isR0(2))
+      return std::nullopt;
+    return DestSourcePair{Rd, isR0(1) ? Rk : Rj};
+  }
   case LoongArch::SUB_W:
   case LoongArch::SLL_W:
   case LoongArch::SRL_W:
