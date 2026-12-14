@@ -15,10 +15,10 @@ S2<int> f;
 // The explicit instantiation changes the specialization kind from implicit
 // to explicit and updates the DeclContext to the current TU's DeclContext.
 // These changes should be restored when the PTU fails.
-template struct S2<int>; err;
+int i = 0; template struct S2<int>; struct Foo {}; err;
 // expected-error@input_line_18:1 {{use of undeclared identifier 'err'}}
 
-template struct S2<int>; (void)printf("Okay!\n");
+template struct S2<int>; struct Foo { int x; }; (void)printf("Okay!\n");
 // expected-no-error
 // CHECK: Okay!
 
@@ -29,17 +29,15 @@ template int fsTriple<int>(int); err;
 // expected-error@input_line_28:1 {{use of undeclared identifier 'err'}}
 
 template int fsTriple<int>(int); (void)printf("Okay\n");
-// expected-no-error
 // CHECK: Okay
 
 // 3. Var
 template<typename T> T veLimit = T(10);
 veLimit<int>;
 template int veLimit<int>; err;
-// expected-error@input_line_38:1 {{use of undeclared identifier 'err'}}
+// expected-error@input_line_37:1 {{use of undeclared identifier 'err'}}
 
 template int veLimit<int>; (void)printf("Okay!!\n");
-// expected-no-error
 // CHECK: Okay!!
 
 %quit
