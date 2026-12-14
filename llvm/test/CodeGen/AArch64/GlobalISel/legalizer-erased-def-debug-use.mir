@@ -76,14 +76,15 @@ body:             |
 ...
 
 # The unmerge of a merge folds away. The debug use of %wide is salvaged as one
-# fragment per source, except on big-endian targets, where the sources are not
-# in memory order, so it becomes undef. %lo is replaced with %a, so its debug
-# use stays valid.
+# fragment per source; on big-endian targets the offsets are mirrored, as the
+# sources are low bits first. %lo is replaced with %a, so its debug use stays
+# valid.
 # CHECK-LABEL: name: forwarded_merge
 # CHECK-NOT:   G_MERGE_VALUES
 # LE:          DBG_VALUE %a(i64), $noreg, !{{[0-9]+}}, !DIExpression(DW_OP_LLVM_fragment, 0, 64)
 # LE-NEXT:     DBG_VALUE $x1, $noreg, !{{[0-9]+}}, !DIExpression(DW_OP_LLVM_fragment, 64, 64)
-# BE:          DBG_VALUE $noreg, $noreg
+# BE:          DBG_VALUE %a(i64), $noreg, !{{[0-9]+}}, !DIExpression(DW_OP_LLVM_fragment, 64, 64)
+# BE-NEXT:     DBG_VALUE $x1, $noreg, !{{[0-9]+}}, !DIExpression(DW_OP_LLVM_fragment, 0, 64)
 # CHECK-NEXT:  DBG_VALUE %a(i64), $noreg, !{{[0-9]+}}, !DIExpression()
 # CHECK:       $x0 = COPY %a(i64)
 ---
