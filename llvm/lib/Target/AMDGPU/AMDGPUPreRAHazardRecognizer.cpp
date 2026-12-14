@@ -32,7 +32,7 @@ class AMDGPUPreRAHazardRecognizer {
   LiveIntervals *LIS;
   MachineDominatorTree *MDT;
 
-  bool handleAsyncLDSLoadStore(MachineInstr &MI) const;
+  bool handleAsyncLDSLoadStore(MachineInstr &MI, Register &SavedExec) const;
 
 public:
   AMDGPUPreRAHazardRecognizer() = default;
@@ -127,20 +127,26 @@ static void updateMDT(MachineBasicBlock *MBB, MachineBasicBlock *SplitBB,
 }
 
 bool AMDGPUPreRAHazardRecognizer::handleAsyncLDSLoadStore(
-    MachineInstr &MI) const {
+    MachineInstr &MI, Register &SavedExec) const {
   if (!ST->hasNeedsLDSFlushForAsyncLDSAccess() || !isAsyncLDSLoadStore(MI))
     return false;
 
   assert(ST->isWave32());
 
   MachineBasicBlock *MBB = MI.getParent();
+  MachineBasicBlock *OrB = MBB;
   MachineFunction *MF = MBB->getParent();
-  Register SavedExec = MRI->createVirtualRegister(&AMDGPU::SReg_32RegClass);
-  MachineInstr &SaveExecInst =
-      *BuildMI(*MBB, &MI, {}, TII->get(AMDGPU::S_MOV_B32), SavedExec)
-           .addReg(AMDGPU::EXEC_LO);
-  MachineBasicBlock *OrB = MBB->splitAt(SaveExecInst, true, LIS);
-  updateMDT(MBB, OrB, MDT);
+  if (!SavedExec) {
+    SavedExec = MRI->createVirtualRegister(&AMDGPU::SReg_32RegClass);
+    MachineInstr &SaveExecInst =
+        *BuildMI(*MBB, &MI, {}, TII->get(AMDGPU::S_MOV_B32), SavedExec)
+             .addReg(AMDGPU::EXEC_LO);
+    OrB = MBB->splitAt(SaveExecInst, true, LIS);
+    updateMDT(MBB, OrB, MDT);
+    if (LIS)
+      LIS->InsertMachineInstrInMaps(SaveExecInst);
+  } else if (LIS)
+    LIS->removeInterval(SavedExec);
 
   MachineInstr &InitExec =
       *BuildMI(*OrB, &MI, {}, TII->get(AMDGPU::S_MOV_B32), AMDGPU::EXEC_LO)
@@ -172,8 +178,8 @@ bool AMDGPUPreRAHazardRecognizer::handleAsyncLDSLoadStore(
   updateMDT(OrB, After, MDT);
 
   if (LIS) {
-    LIS->InsertMachineInstrInMaps(SaveExecInst);
-    LIS->InsertMachineInstrRangeInMaps(OrB->begin(), OrB->end());
+    LIS->InsertMachineInstrRangeInMaps(getBundleStart(InitExec.getIterator()),
+                                       OrB->end());
     LIS->createAndComputeVirtRegInterval(SavedExec);
     LIS->createAndComputeVirtRegInterval(Zero);
     LIS->removeAllRegUnitsForPhysReg(AMDGPU::EXEC);
@@ -202,10 +208,11 @@ bool AMDGPUPreRAHazardRecognizer::run(MachineFunction &MF, LiveIntervals *LIS,
   for (MachineFunction::iterator BI = MF.begin(), BE = MF.end(); BI != BE;
        ++BI) {
     MachineBasicBlock *MBB = &*BI;
+    Register SavedExec;
     bool DirtyLDS = true; // It is dirty if we had DS store or do not know.
     for (MachineBasicBlock::iterator I = MBB->begin(), E = MBB->end(); I != E;
          ++I) {
-      if (DirtyLDS && handleAsyncLDSLoadStore(*I)) {
+      if (DirtyLDS && handleAsyncLDSLoadStore(*I, SavedExec)) {
         Changed = true;
         DirtyLDS = false;
         // We have split the current block, I points to the old instruction in
