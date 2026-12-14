@@ -96,6 +96,11 @@ private:
   /// Remove D from its DeclContext lookup map and restore the previous
   /// declaration if it was replaced.
   void removeFromDCLookup(NamedDecl *ND) {
+    // No need to repair the lexical chain if LexicalDC is discarded.
+    DeclContext *LexicalDC = ND->getLexicalDeclContext();
+    if (!isDiscarded(LexicalDC) && LexicalDC->containsDecl(ND))
+      repairLexicalChain(LexicalDC, ND);
+
     // Find any declaration from the previous PTU in the redecl chain that may
     // have been replaced by this declaration.
     if (!ND->getDeclName())
@@ -146,43 +151,29 @@ private:
       cast<CXXRecordDecl>(I)->DefinitionData = nullptr;
   }
 
-  void repairLexicalChain(DeclContext *DC) {
-    Decl *Prev = nullptr;
-    Decl *ToRemove = nullptr;
-
-    for (Decl *Cur = DC->FirstDecl; Cur;) {
-      Decl *Next = Cur->getNextDeclInContext();
-
-      if (isFromThisPTU(Cur)) {
-        if (!ToRemove)
-          ToRemove = Cur;
-      } else {
-        if (ToRemove) {
-          if (Prev)
-            Prev->NextInContextAndBits.setPointer(Cur);
-          else
-            DC->FirstDecl = Cur;
-
-          ToRemove->NextInContextAndBits.setPointer(nullptr);
-
-          ToRemove = nullptr;
-        }
-
-        Prev = Cur;
-      }
-
-      Cur = Next;
-    }
-
-    if (ToRemove) {
-      if (Prev)
-        Prev->NextInContextAndBits.setPointer(nullptr);
+  void repairLexicalChain(DeclContext *DC, Decl *D) {
+    Decl *Next = D->getNextDeclInContext();
+    if (D == DC->FirstDecl) {
+      if (D == DC->LastDecl)
+        DC->FirstDecl = DC->LastDecl = nullptr;
       else
-        DC->FirstDecl = nullptr;
+        DC->FirstDecl = Next;
+    } else {
+      Decl *Prev = DC->FirstDecl;
 
-      ToRemove->NextInContextAndBits.setPointer(nullptr);
-      DC->LastDecl = Prev;
+      while (Prev && Prev->getNextDeclInContext() != D)
+        Prev = Prev->getNextDeclInContext();
+
+      if (!Prev)
+        return;
+
+      Prev->NextInContextAndBits.setPointer(Next);
+
+      if (D == DC->LastDecl)
+        DC->LastDecl = Prev;
     }
+
+    D->NextInContextAndBits.setPointer(nullptr);
   }
 
   class ScopedMutationRecord {
@@ -205,7 +196,6 @@ private:
     ScopedMutationRecord Guard(Rec, nullptr);
     for (Decl *D : llvm::SmallVector<Decl *, 8>(DC->decls()))
       Visit(D);
-    repairLexicalChain(DC);
   }
 
   template <typename T, typename Predicate>
@@ -829,6 +819,7 @@ void ASTDeclUnmerger::VisitCXXRecordDecl(CXXRecordDecl *RD) {
     if (const ClassSpecializationFootprint *Restored =
             Tracker.getFootprints().mostRecent<ClassSpecializationFootprint>(
                 Spec, MutationKind::SpecInfo)) {
+      repairLexicalChain(Spec->getLexicalDeclContext(), Spec);
       restoreFootprint<ClassSpecializationFootprint>(*Restored, *Spec);
     }
     Actions.trackForSweep(Spec, uint32_t(MutationKind::SpecInfo));
@@ -853,8 +844,10 @@ void ASTDeclUnmerger::VisitFunctionDecl(FunctionDecl *FD) {
            "SpecInfoChanged on a function with no specialization info");
     if (const auto *Restored =
             Tracker.getFootprints().mostRecent<FunctionSpecializationFootprint>(
-                FD, MutationKind::SpecInfo))
+                FD, MutationKind::SpecInfo)) {
+      repairLexicalChain(FD->getLexicalDeclContext(), FD);
       restoreFootprint<FunctionSpecializationFootprint>(*Restored, *FD);
+    }
     FD->setInstantiationIsPending(false);
     Actions.trackForSweep(FD, uint32_t(MutationKind::SpecInfo));
   }
