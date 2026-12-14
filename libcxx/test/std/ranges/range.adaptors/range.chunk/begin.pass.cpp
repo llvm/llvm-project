@@ -55,8 +55,8 @@ constexpr bool test() {
                     cpp17_input_iterator<std::vector<int>::const_iterator>(std::as_const(vector).end()))) |
             std::views::chunk(3);
 
-    /*std::ranges::chunk_view::__outer_iterator*/ std::input_iterator auto it       = chunked.begin();
-    /*std::ranges::chunk_view::__outer_iterator*/ std::input_iterator auto const_it = const_chunked.begin();
+    /*std::ranges::chunk_view::__outer_iterator*/ std::input_iterator auto it       [[maybe_unused]] = chunked.begin();
+    /*std::ranges::chunk_view::__outer_iterator*/ std::input_iterator auto const_it [[maybe_unused]] = const_chunked.begin();
   }
 
   // Test `chunk_view.begin()` when V models forward_range
@@ -65,8 +65,8 @@ constexpr bool test() {
     std::ranges::chunk_view<std::ranges::ref_view<const std::vector<int>>> const_chunked =
         std::as_const(vector) | std::views::chunk(3);
 
-    /*std::ranges::chunk_view::__iterator<false>*/ std::forward_iterator auto it      = chunked.begin();
-    /*std::ranges::chunk_view::__iterator<true>*/ std::forward_iterator auto const_it = const_chunked.begin();
+    /*std::ranges::chunk_view::__iterator<false>*/ std::forward_iterator auto it      [[maybe_unused]] = chunked.begin();
+    /*std::ranges::chunk_view::__iterator<true>*/ std::forward_iterator auto const_it [[maybe_unused]] = const_chunked.begin();
   }
 
   return true;
