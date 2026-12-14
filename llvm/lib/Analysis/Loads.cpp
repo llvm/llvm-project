@@ -1076,11 +1076,22 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
 
   // `decomposeLinearExpression` can be expensive, check the underlying object
   // before `decomposeLinearExpression` to bail out quickly in the common cases.
-  Value *Ptr = LI->getPointerOperand();
-  auto *GV = dyn_cast<GlobalVariable>(getUnderlyingObject(Ptr));
+  auto *GV =
+      dyn_cast<GlobalVariable>(getUnderlyingObject(LI->getPointerOperand()));
   if (!GV || !GV->isConstant() || !GV->hasDefinitiveInitializer())
     return std::nullopt;
 
+  return fromLoadInst(LI, GV);
+}
+
+std::optional<ConstGlobalLoad>
+ConstGlobalLoad::fromLoadInst(LoadInst *LI, GlobalVariable *GV) {
+  assert(GV->isConstant() && GV->hasDefinitiveInitializer() &&
+         "Expected a constant global with a definitive initializer");
+  if (LI->isVolatile())
+    return std::nullopt;
+
+  Value *Ptr = LI->getPointerOperand();
   const DataLayout &DL = LI->getDataLayout();
 
   Type *EltTy = LI->getType();

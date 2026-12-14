@@ -46,6 +46,7 @@ class DominatorTree;
 class Function;
 class Instruction;
 class CmpPredicate;
+class GlobalVariable;
 class LoadInst;
 struct LoopStandardAnalysisResults;
 class Pass;
@@ -270,6 +271,14 @@ LLVM_ABI Value *simplifyFreezeInst(Value *Op, const SimplifyQuery &Q);
 /// Given a load instruction and its pointer operand, fold the result or return
 /// null.
 LLVM_ABI Value *simplifyLoadInst(LoadInst *LI, Value *PtrOp,
+                                 const SimplifyQuery &Q);
+
+/// Like `simplifyLoadInst(LI, PtrOp, Q)`, but \p ConstGV is the constant global
+/// with a definitive initializer that \p PtrOp is based on, as found by
+/// `getUnderlyingObject`, or null if there is none. \p ConstGV is not used when
+/// \p PtrOp is a constant.
+LLVM_ABI Value *simplifyLoadInst(LoadInst *LI, Value *PtrOp,
+                                 GlobalVariable *ConstGV,
                                  const SimplifyQuery &Q);
 
 /// See if we can compute a simplified version of this instruction. If not,

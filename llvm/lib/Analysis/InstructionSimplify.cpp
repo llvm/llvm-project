@@ -7902,17 +7902,29 @@ Value *llvm::simplifyFreezeInst(Value *Op0, const SimplifyQuery &Q) {
 
 Value *llvm::simplifyLoadInst(LoadInst *LI, Value *PtrOp,
                               const SimplifyQuery &Q) {
-  if (LI->isVolatile())
-    return nullptr;
-
-  if (auto *PtrOpC = dyn_cast<Constant>(PtrOp))
-    return ConstantFoldLoadFromConstPtr(PtrOpC, LI->getType(), Q.DL);
+  if (LI->isVolatile() || isa<Constant>(PtrOp))
+    return simplifyLoadInst(LI, PtrOp, /*ConstGV=*/nullptr, Q);
 
   // We can only fold the load if it is from a constant global with definitive
   // initializer. Skip expensive logic if this is not the case.
   auto *GV = dyn_cast<GlobalVariable>(getUnderlyingObject(PtrOp));
   if (!GV || !GV->isConstant() || !GV->hasDefinitiveInitializer())
     return nullptr;
+  return simplifyLoadInst(LI, PtrOp, GV, Q);
+}
+
+Value *llvm::simplifyLoadInst(LoadInst *LI, Value *PtrOp, GlobalVariable *GV,
+                              const SimplifyQuery &Q) {
+  if (LI->isVolatile())
+    return nullptr;
+
+  if (auto *PtrOpC = dyn_cast<Constant>(PtrOp))
+    return ConstantFoldLoadFromConstPtr(PtrOpC, LI->getType(), Q.DL);
+
+  if (!GV)
+    return nullptr;
+  assert(GV->isConstant() && GV->hasDefinitiveInitializer() &&
+         "Expected a constant global with a definitive initializer");
 
   // If GlobalVariable's initializer is uniform, then return the constant
   // regardless of its offset.
