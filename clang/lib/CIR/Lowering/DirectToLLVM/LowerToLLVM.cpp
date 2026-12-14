@@ -6410,50 +6410,22 @@ getAddressOfRTTISymbol(mlir::Operation *op, mlir::FlatSymbolRefAttr symbol,
                        mlir::SymbolTableCollection &symbolTables) {
   mlir::Operation *symbolOp = symbolTables.lookupNearestSymbolFrom(op, symbol);
 
-  unsigned addrSpace = 0;
-  if (auto global = mlir::dyn_cast_or_null<cir::GlobalOp>(symbolOp)) {
-    if (auto targetAS = mlir::dyn_cast_if_present<cir::TargetAddressSpaceAttr>(
-            global.getAddrSpaceAttr()))
-      addrSpace = targetAS.getValue();
-  } else if (auto global =
-                 mlir::dyn_cast_or_null<mlir::LLVM::GlobalOp>(symbolOp)) {
-    addrSpace = global.getAddrSpace();
-  } else if (auto alias =
-                 mlir::dyn_cast_or_null<mlir::LLVM::AliasOp>(symbolOp)) {
-    addrSpace = alias.getAddrSpace();
-  } else {
+  bool valid = mlir::isa_and_nonnull<cir::GlobalOp, mlir::LLVM::GlobalOp,
+                                     mlir::LLVM::AliasOp>(symbolOp);
+  if (!valid) {
     op->emitError() << "expected RTTI symbol '" << symbol.getValue()
                     << "' to reference a global or alias";
     return mlir::failure();
   }
 
+  cir::CIRDataLayout layout(op->getParentOfType<mlir::ModuleOp>());
+
+  unsigned addrSpace = getSymbolAddrSpace(layout, symbolOp);
   auto symbolPtrType =
       mlir::LLVM::LLVMPointerType::get(rewriter.getContext(), addrSpace);
   return mlir::LLVM::AddressOfOp::create(rewriter, op->getLoc(), symbolPtrType,
                                          symbol)
       .getResult();
-}
-
-static mlir::LLVM::LLVMPointerType
-getLLVMDefaultPointerType(mlir::Operation *op,
-                          mlir::ConversionPatternRewriter &rewriter) {
-  cir::CIRDataLayout dataLayout(op->getParentOfType<mlir::ModuleOp>());
-  unsigned addrSpace = 0;
-  if (auto defaultAS = mlir::dyn_cast_if_present<mlir::IntegerAttr>(
-          dataLayout.layout.getDefaultMemorySpace()))
-    addrSpace = defaultAS.getUInt();
-  return mlir::LLVM::LLVMPointerType::get(rewriter.getContext(), addrSpace);
-}
-
-static mlir::LLVM::LLVMPointerType
-getLLVMGlobalsPointerType(mlir::Operation *op,
-                          mlir::ConversionPatternRewriter &rewriter) {
-  cir::CIRDataLayout dataLayout(op->getParentOfType<mlir::ModuleOp>());
-  unsigned addrSpace = 0;
-  if (auto targetAS = mlir::dyn_cast_if_present<cir::TargetAddressSpaceAttr>(
-          dataLayout.getDefaultGlobalsAddrSpace(rewriter.getContext())))
-    addrSpace = targetAS.getValue();
-  return mlir::LLVM::LLVMPointerType::get(rewriter.getContext(), addrSpace);
 }
 
 static mlir::Value castLLVMPointer(mlir::ConversionPatternRewriter &rewriter,
@@ -6487,22 +6459,23 @@ mlir::LogicalResult CIRToLLVMThrowOpLowering::matchAndRewrite(
     rewriter.replaceOp(op, cxaRethrow);
     return mlir::success();
   }
+  auto getPointerType = [&](mlir::Attribute attr) {
+    auto intAttr = mlir::dyn_cast_if_present<mlir::IntegerAttr>(attr);
+    unsigned addrSpace = intAttr ? intAttr.getUInt() : 0;
+    return mlir::LLVM::LLVMPointerType::get(rewriter.getContext(), addrSpace);
+  };
 
-  auto exceptionPtrTy = getLLVMDefaultPointerType(op, rewriter);
-  auto typeInfoPtrTy = getLLVMGlobalsPointerType(op, rewriter);
-  cir::CIRDataLayout cirDataLayout(op->getParentOfType<mlir::ModuleOp>());
-  auto dtorPtrTy = mlir::LLVM::LLVMPointerType::get(
-      rewriter.getContext(), cirDataLayout.getProgramAddressSpace());
+  auto typeInfoPtrTy = getPointerType(dataLayout.getGlobalMemorySpace());
+  auto dtorPtrTy = getPointerType(dataLayout.getProgramMemorySpace());
   mlir::FailureOr<mlir::Value> typeInfo = getAddressOfRTTISymbol(
       op, adaptor.getTypeInfoAttr(), rewriter, symbolTables);
   if (mlir::failed(typeInfo))
     return mlir::failure();
-  mlir::Value exceptionPtr =
-      castLLVMPointer(rewriter, loc, adaptor.getExceptionPtr(), exceptionPtrTy);
+  mlir::Value exceptionPtr = adaptor.getExceptionPtr();
   mlir::Value typeInfoPtr =
       castLLVMPointer(rewriter, loc, *typeInfo, typeInfoPtrTy);
   auto fnTy = mlir::LLVM::LLVMFunctionType::get(
-      voidTy, {exceptionPtrTy, typeInfoPtrTy, dtorPtrTy});
+      voidTy, {exceptionPtr.getType(), typeInfoPtrTy, dtorPtrTy});
 
   // Get or create `declare void @__cxa_throw(ptr, ptr, ptr)`
   const llvm::StringRef fnName = "__cxa_throw";
