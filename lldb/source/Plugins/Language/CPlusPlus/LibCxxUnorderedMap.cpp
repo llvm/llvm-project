@@ -90,7 +90,7 @@ llvm::Expected<uint32_t> lldb_private::formatters::
   return m_num_elements;
 }
 
-static bool isUnorderedMap(ConstString type_name) {
+static bool isUnorderedMap(llvm::StringRef type_name) {
   return isStdTemplate(type_name, "unordered_map") ||
          isStdTemplate(type_name, "unordered_multimap");
 }

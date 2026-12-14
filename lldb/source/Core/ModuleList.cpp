@@ -245,6 +245,17 @@ bool ModuleListProperties::SetEnableTypeSystemClike(bool new_value) {
       ePropertyEnableTypeSystemClike, new_value);
 }
 
+bool ModuleListProperties::GetTypeSystemClangThreadSafety() const {
+  const uint32_t idx = ePropertyTypeSystemClangThreadSafety;
+  return m_experimental_properties_sp->GetPropertyAtIndexAs<bool>(idx).value_or(
+      g_modulelist_experimental_properties[idx].default_uint_value != 0);
+}
+
+bool ModuleListProperties::SetTypeSystemClangThreadSafety(bool new_value) {
+  return m_experimental_properties_sp->SetPropertyAtIndex(
+      ePropertyTypeSystemClangThreadSafety, new_value);
+}
+
 SymbolDownload ModuleListProperties::GetSymbolAutoDownload() const {
   // Backward compatibility alias.
   if (GetPropertyAtIndexAs<bool>(ePropertyEnableBackgroundLookup, false))
@@ -623,7 +634,7 @@ void ModuleList::FindFunctions(llvm::StringRef name,
                                SymbolContextList &sc_list) const {
   if (name_type_mask & eFunctionNameTypeAuto) {
     std::vector<Module::LookupInfo> lookup_infos =
-        Module::LookupInfo::MakeLookupInfos(ConstString(name), name_type_mask,
+        Module::LookupInfo::MakeLookupInfos(name, name_type_mask,
                                             eLanguageTypeUnknown);
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
     for (const auto &lookup_info : lookup_infos) {
@@ -651,7 +662,7 @@ void ModuleList::FindFunctionSymbols(llvm::StringRef name,
                                      SymbolContextList &sc_list) {
   if (name_type_mask & eFunctionNameTypeAuto) {
     std::vector<Module::LookupInfo> lookup_infos =
-        Module::LookupInfo::MakeLookupInfos(ConstString(name), name_type_mask,
+        Module::LookupInfo::MakeLookupInfos(name, name_type_mask,
                                             eLanguageTypeUnknown);
 
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
