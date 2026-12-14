@@ -21,7 +21,6 @@
 #include "llvm/Support/Compiler.h"
 #include <cassert>
 #include <cstddef>
-#include <optional>
 #include <string>
 
 namespace llvm {
@@ -224,8 +223,6 @@ private:
   AsmToken LexQuote();
   AsmToken LexFloatLiteral();
   AsmToken LexHexFloatLiteral(bool NoIntDigits);
-  std::optional<AsmToken> LexHLASMContinuedLine();
-  const char *getHLASMContinuedLineLimit() const;
 
   StringRef LexUntilEndOfLine();
 };

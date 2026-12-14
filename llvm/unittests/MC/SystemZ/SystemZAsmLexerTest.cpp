@@ -615,179 +615,57 @@ TEST_F(SystemZAsmLexerLinux, CheckLabelCasePreserved2) {
   EXPECT_EQ((&SymbolExpr->getSymbol())->getName(), StringRef("label"));
 }
 
-// Returns the first line of a continued HLASM statement: Text padded with
-// blanks up to column 71, then Col72 in column 72, then the sequence field
-// (columns 73-80).
+// Return Text padded to column 71, Col72 in column 72, then Seq.
 static std::string makeHLASMLine(StringRef Text, char Col72,
                                  StringRef Seq = "") {
   std::string Line = Text.str();
   Line.resize(71, ' ');
-  Line += Col72;
-  Line += Seq.str();
-  return Line;
+  return Line + Col72 + Seq.str();
 }
 
-// Returns a continuation line: blanks in columns 1-15, followed by Text which
-// starts in column 16.
-static std::string makeHLASMContinuation(StringRef Text) {
-  return std::string(15, ' ') + Text.str();
-}
-
-// Lex everything and return the non-blank tokens as "<kind>:<text>" strings.
-static std::string lexNonSpaceTokens(AsmLexer &Lexer) {
-  std::string Result;
-  while (true) {
-    const AsmToken &Tok = Lexer.getTok();
-    if (Tok.is(AsmToken::Eof))
-      break;
-    if (Tok.isNot(AsmToken::Space)) {
-      if (!Result.empty())
-        Result += ' ';
-      switch (Tok.getKind()) {
-      case AsmToken::Identifier:
-        Result += "id:" + Tok.getString().str();
-        break;
-      case AsmToken::Integer:
-        Result += "int:" + std::to_string(Tok.getIntVal());
-        break;
-      case AsmToken::String:
-        Result += "str:" + Tok.getString().str();
-        break;
-      case AsmToken::Comma:
-        Result += ",";
-        break;
-      case AsmToken::EndOfStatement:
-        Result += "EOS";
-        break;
-      default:
-        Result += "other";
-        break;
-      }
-    }
-    Lexer.Lex();
+TEST_F(SystemZAsmLexerZOS, CheckHLASMContinuation) {
+  std::string Cont(15, ' ');
+  std::string Col71 = "LHI " + std::string(64, ' ') + "ABC";
+  std::pair<std::string, StringRef> Cases[] = {
+      {makeHLASMLine("LHI 1,", 'X', "SEQ00001") + "\n" + Cont + "2\n",
+       "LHI 1 , 2 EOS "},
+      {makeHLASMLine("LHI 1,", 'X') + "\r\n" + Cont + "2\r\n",
+       "LHI 1 , 2 EOS "},
+      // A name or number ending in column 71 stops before column 72.
+      {makeHLASMLine(Col71, 'X') + "\n" + Cont + "DEF\n", "LHI ABC DEF EOS "},
+      {makeHLASMLine("LHI " + std::string(65, ' ') + "12", '9') + "\n" + Cont +
+           "34\n",
+       "LHI 12 34 EOS "},
+      // Not continued: blank column 72, or a line shorter than 72 columns.
+      {makeHLASMLine(Col71, ' ') + "\n" + Cont + "DEF\n",
+       "LHI ABC EOS DEF EOS "},
+      {Col71 + "\n" + Cont + "DEF\n", "LHI ABC EOS DEF EOS "},
+      {makeHLASMLine("LHI 1,", 'X') + "\nABC" + std::string(12, ' ') + "2\n",
+       "LHI 1 , error 2 EOS "},
+      // A blank column 16 starts a comment, which may itself be continued.
+      {makeHLASMLine("LHI 1,", 'X') + "\n" + Cont + " COMMENT 2\nABC\n",
+       "LHI 1 , EOS ABC EOS "},
+      {makeHLASMLine("LHI 1,", 'X') + "\n" +
+           makeHLASMLine(Cont + " COMMENT", 'X') + "\n" + Cont + "2\n",
+       "LHI 1 , 2 EOS "},
+  };
+  std::string AsmStr, Expected;
+  for (auto &[Asm, Toks] : Cases) {
+    AsmStr += Asm;
+    Expected += Toks;
   }
-  return Result;
-}
-
-// A non-blank character in column 72 continues the statement on the next
-// line, which resumes in column 16. Column 72 and the sequence field are not
-// part of the statement.
-TEST_F(SystemZAsmLexerZOS, CheckHLASMContinuedLine) {
-  std::string AsmStr = makeHLASMLine("LHI 1,", 'X', "SEQ00001") + "\n" +
-                       makeHLASMContinuation("2\n");
-  setupCallToAsmParser(AsmStr);
-  Parser->getLexer().Lex();
-  EXPECT_EQ(lexNonSpaceTokens(Parser->getLexer()), "id:LHI int:1 , int:2 EOS");
-}
-
-// Same, with CRLF line endings.
-TEST_F(SystemZAsmLexerZOS, CheckHLASMContinuedLineCRLF) {
-  std::string AsmStr = makeHLASMLine("LHI 1,", 'X', "SEQ00001") + "\r\n" +
-                       makeHLASMContinuation("2\r\n");
-  setupCallToAsmParser(AsmStr);
-  Parser->getLexer().Lex();
-  EXPECT_EQ(lexNonSpaceTokens(Parser->getLexer()), "id:LHI int:1 , int:2 EOS");
-}
-
-// A name that ends in column 71 does not swallow the continuation indicator.
-TEST_F(SystemZAsmLexerZOS, CheckHLASMContinuedLineIdentifier) {
-  std::string AsmStr =
-      makeHLASMLine("LHI " + std::string(64, ' ') + "ABC", 'X') + "\n" +
-      makeHLASMContinuation("DEF\n");
-  setupCallToAsmParser(AsmStr);
-  Parser->getLexer().Lex();
-  EXPECT_EQ(lexNonSpaceTokens(Parser->getLexer()), "id:LHI id:ABC id:DEF EOS");
-}
-
-// Likewise for a number that ends in column 71.
-TEST_F(SystemZAsmLexerZOS, CheckHLASMContinuedLineNumber) {
-  std::string AsmStr =
-      makeHLASMLine("LHI " + std::string(65, ' ') + "12", '9') + "\n" +
-      makeHLASMContinuation("34\n");
-  setupCallToAsmParser(AsmStr);
-  Parser->getLexer().Lex();
-  EXPECT_EQ(lexNonSpaceTokens(Parser->getLexer()), "id:LHI int:12 int:34 EOS");
-}
-
-// A blank in column 72 means the statement is not continued.
-TEST_F(SystemZAsmLexerZOS, CheckHLASMNotContinuedBlankColumn72) {
-  std::string AsmStr =
-      makeHLASMLine("LHI 1,", ' ') + "\n" + makeHLASMContinuation("ABC\n");
-  setupCallToAsmParser(AsmStr);
-  Parser->getLexer().Lex();
-  EXPECT_EQ(lexNonSpaceTokens(Parser->getLexer()),
-            "id:LHI int:1 , EOS id:ABC EOS");
-}
-
-// A line shorter than 72 columns is never continued.
-TEST_F(SystemZAsmLexerZOS, CheckHLASMNotContinuedShortLine) {
-  std::string AsmStr = "LHI 1,X\n" + makeHLASMContinuation("ABC\n");
-  setupCallToAsmParser(AsmStr);
-  Parser->getLexer().Lex();
-  EXPECT_EQ(lexNonSpaceTokens(Parser->getLexer()),
-            "id:LHI int:1 , id:X EOS id:ABC EOS");
-}
-
-// A non-blank column 72 always continues the statement. Non-blank characters
-// in columns 1-15 of the continuation line are an error, not a reason to end
-// the statement; lexing resumes in column 16.
-TEST_F(SystemZAsmLexerZOS, CheckHLASMContinuationNonBlankColumns1To15) {
-  std::string AsmStr = makeHLASMLine("LHI 1,", 'X') + "\n" + "ABC" +
-                       std::string(12, ' ') + "2\n";
-  setupCallToAsmParser(AsmStr);
-  Parser->getLexer().Lex();
-  EXPECT_EQ(lexNonSpaceTokens(Parser->getLexer()),
-            "id:LHI int:1 , other int:2 EOS");
-}
-
-// A blank in column 16 of a continuation line ends the operand field; the
-// rest of that line is a comment.
-TEST_F(SystemZAsmLexerZOS, CheckHLASMContinuationBlankColumn16IsComment) {
-  std::string AsmStr = makeHLASMLine("LHI 1,", 'X') + "\n" +
-                       makeHLASMContinuation(" COMMENT 2\n") + "ABC\n";
-  setupCallToAsmParser(AsmStr);
-  Parser->getLexer().Lex();
-  EXPECT_EQ(lexNonSpaceTokens(Parser->getLexer()),
-            "id:LHI int:1 , EOS id:ABC EOS");
-}
-
-// The comment may itself be continued; the next line still continues.
-TEST_F(SystemZAsmLexerZOS, CheckHLASMContinuationCommentIsContinued) {
-  std::string AsmStr = makeHLASMLine("LHI 1,", 'X') + "\n" +
-                       makeHLASMLine(std::string(15, ' ') + " COMMENT", 'X') +
-                       "\n" + makeHLASMContinuation("2\n");
-  setupCallToAsmParser(AsmStr);
-  Parser->getLexer().Lex();
-  EXPECT_EQ(lexNonSpaceTokens(Parser->getLexer()), "id:LHI int:1 , int:2 EOS");
-}
-
-// A quoted string can continue across lines. The HLASM parser currently
-// rejects quote characters, so enable MASM-style strings on the lexer to
-// exercise the string continuation handling.
-TEST_F(SystemZAsmLexerZOS, CheckHLASMContinuedString) {
-  std::string AsmStr = makeHLASMLine("DC C'ABC", 'X', "SEQ00001") + "\n" +
-                       makeHLASMContinuation("DEF'\n");
   setupCallToAsmParser(AsmStr);
   AsmLexer &Lexer = Parser->getLexer();
-  Lexer.setLexHLASMStrings(false);
-  Lexer.setLexMasmStrings(true);
-  Lexer.Lex();
-  // The string token spans the continuation and the statement ends after it.
-  std::string Tokens = lexNonSpaceTokens(Lexer);
-  EXPECT_TRUE(StringRef(Tokens).starts_with("id:DC id:C str:'ABC"));
-  EXPECT_TRUE(StringRef(Tokens).ends_with("DEF' EOS"));
-}
-
-TEST_F(SystemZAsmLexerZOS, CheckHLASMContinuedStringNonBlankColumns1To15) {
-  std::string AsmStr = makeHLASMLine("DC C'ABC", 'X') + "\n" + "Z" +
-                       std::string(14, ' ') + "DEF'\n";
-  setupCallToAsmParser(AsmStr);
-  AsmLexer &Lexer = Parser->getLexer();
-  Lexer.setLexHLASMStrings(false);
-  Lexer.setLexMasmStrings(true);
-  Lexer.Lex();
-  // The string is diagnosed; lexing then resumes in column 16.
-  EXPECT_TRUE(
-      StringRef(lexNonSpaceTokens(Lexer)).starts_with("id:DC id:C other"));
+  std::string Toks;
+  for (Lexer.Lex(); Lexer.isNot(AsmToken::Eof); Lexer.Lex()) {
+    if (Lexer.is(AsmToken::Space))
+      continue;
+    Toks += Lexer.is(AsmToken::EndOfStatement) ? "EOS"
+            : Lexer.is(AsmToken::Error)        ? "error"
+                                               : Lexer.getTok().getString();
+    Toks += ' ';
+  }
+  EXPECT_EQ(Toks, Expected);
+  EXPECT_EQ(Lexer.getErr(), "continuation line must be blank in columns 1-15");
 }
 } // end anonymous namespace

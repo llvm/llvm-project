@@ -228,85 +228,19 @@ AsmToken AsmLexer::LexHexFloatLiteral(bool NoIntDigits) {
   return AsmToken(AsmToken::Real, StringRef(TokStart, CurPtr - TokStart));
 }
 
-/// HLASM continuation rules: a statement line continues on the next line when
-/// column 72 (the continuation-indicator field) is non-blank, regardless of
-/// what the next line contains.  The next line must have blanks in columns
-/// 1-15, and the statement resumes in column 16.
-/// Returns true if the line starting at \p LineStart is continued; \p Resume
-/// then points at column 16 of the following line (or at its end if it is
-/// shorter).  \p Invalid is set to the first non-blank character in columns
-/// 1-15 of the following line, or to nullptr if there is none; the former is
-/// an error.
-static bool isHLASMContinuedLine(const char *LineStart, const char *BufEnd,
-                                 const char *&Resume, const char *&Invalid) {
-  const char *EOL = LineStart;
-  while (EOL < BufEnd && *EOL != '\n' && *EOL != '\r')
-    ++EOL;
-  if (EOL - LineStart < 72 || LineStart[71] == ' ' || LineStart[71] == '\t')
-    return false;
-  const char *Next = EOL;
-  if (Next < BufEnd && *Next == '\r')
-    ++Next;
-  if (Next < BufEnd && *Next == '\n')
-    ++Next;
-  if (Next >= BufEnd)
-    return false;
-  Invalid = nullptr;
-  const char *P = Next;
-  while (P < BufEnd && P - Next < 15 && *P != '\n' && *P != '\r') {
-    if (!Invalid && *P != ' ' && *P != '\t')
-      Invalid = P;
-    ++P;
-  }
-  Resume = P;
-  return true;
+static bool isEOL(char C) { return C == '\n' || C == '\r'; }
+
+static StringRef restOfLine(const char *Ptr, StringRef Buf) {
+  return StringRef(Ptr, Buf.end() - Ptr).take_until(isEOL);
 }
 
-/// If column 16 of a continuation line (\p Resume) is blank, the operand field
-/// has ended and the rest of the line is a comment.  Returns the end of that
-/// line in this case, otherwise \p Resume.
-static const char *skipHLASMContinuationComment(const char *Resume,
-                                                const char *BufEnd) {
-  if (Resume == BufEnd || (*Resume != ' ' && *Resume != '\t'))
-    return Resume;
-  while (Resume != BufEnd && *Resume != '\n' && *Resume != '\r')
-    ++Resume;
-  return Resume;
-}
-
-static const char *findLineStart(const char *Pos, const char *BufStart) {
-  while (Pos > BufStart && Pos[-1] != '\n' && Pos[-1] != '\r')
-    --Pos;
-  return Pos;
-}
-
-std::optional<AsmToken> AsmLexer::LexHLASMContinuedLine() {
-  if (!MAI.isHLASM())
-    return std::nullopt;
-  const char *Resume, *Invalid;
-  if (!isHLASMContinuedLine(findLineStart(TokStart, CurBuf.data()),
-                            CurBuf.end(), Resume, Invalid))
-    return std::nullopt;
-
-  CurPtr = Resume;
-  IsAtStartOfLine = false;
-  IsAtStartOfStatement = false;
-  CurPtr = skipHLASMContinuationComment(CurPtr, CurBuf.end());
-  if (Invalid)
-    return ReturnError(Invalid,
-                       "continuation line must be blank in columns 1-15");
-  return LexToken();
-}
-
-const char *AsmLexer::getHLASMContinuedLineLimit() const {
-  if (!MAI.isHLASM())
-    return nullptr;
-  const char *LineStart = findLineStart(TokStart, CurBuf.data());
-  const char *Resume, *Invalid;
-  if (TokStart - LineStart < 71 &&
-      isHLASMContinuedLine(LineStart, CurBuf.end(), Resume, Invalid))
-    return LineStart + 71;
-  return nullptr;
+// In HLASM, a non-blank column 72 continues the statement in column 16 of the
+// next line. Return column 72 of the line containing Ptr if it is continued.
+static const char *getHLASMContinuationColumn(const char *Ptr, StringRef Buf) {
+  while (Ptr != Buf.begin() && !isEOL(Ptr[-1]))
+    --Ptr;
+  StringRef Line = restOfLine(Ptr, Buf);
+  return Line.size() >= 72 && !isSpace(Line[71]) ? Ptr + 71 : nullptr;
 }
 
 AsmToken AsmLexer::LexIdentifier() {
@@ -322,10 +256,9 @@ AsmToken AsmLexer::LexIdentifier() {
       return LexFloatLiteral();
   }
 
-  // In HLASM column 72 is the continuation-indicator field of a continued
-  // line and is not part of the statement, so a name never extends into it.
-  const char *Limit = getHLASMContinuedLineLimit();
-  while (CurPtr != Limit &&
+  const char *Col72 =
+      MAI.isHLASM() ? getHLASMContinuationColumn(TokStart, CurBuf) : nullptr;
+  while (CurPtr != Col72 &&
          isIdentifierChar(*CurPtr, AllowAtInIdentifier, AllowHashInIdentifier))
     ++CurPtr;
 
@@ -626,12 +559,9 @@ AsmToken AsmLexer::LexDigit() {
   if (LexHLASMIntegers || CurPtr[-1] != '0' || CurPtr[0] == '.') {
     unsigned Radix = doHexLookAhead(CurPtr, 10, LexMasmIntegers);
 
-    // In HLASM column 72 of a continued line is the continuation indicator and
-    // is not part of the statement, so a number never extends into it.
-    if (const char *Limit = getHLASMContinuedLineLimit()) {
-      if (CurPtr > Limit)
-        CurPtr = Limit;
-    }
+    if (MAI.isHLASM())
+      if (const char *Col72 = getHLASMContinuationColumn(TokStart, CurBuf))
+        CurPtr = std::min(CurPtr, Col72);
 
     if (!LexHLASMIntegers) {
       bool IsHex = Radix == 16;
@@ -743,28 +673,6 @@ AsmToken AsmLexer::LexSingleQuote() {
 
   if (LexMasmStrings) {
     while (CurChar != EOF) {
-      if (MAI.isHLASM()) {
-        // A quoted HLASM string may run across a continued line.  Everything
-        // from column 72 up to the end of a continued line is not part of the
-        // statement, and the statement resumes in column 16 of the next line.
-        const char *Cur = CurPtr - 1;
-        const char *LineStart = findLineStart(Cur, CurBuf.data());
-        const char *Resume, *Invalid;
-        if (isHLASMContinuedLine(LineStart, CurBuf.end(), Resume, Invalid)) {
-          if (CurChar == '\n' || CurChar == '\r') {
-            CurPtr = Resume;
-            if (Invalid)
-              return ReturnError(
-                  Invalid, "continuation line must be blank in columns 1-15");
-            CurChar = getNextChar();
-            continue;
-          }
-          if (Cur - LineStart >= 71) {
-            CurChar = getNextChar();
-            continue;
-          }
-        }
-      }
       if (CurChar != '\'') {
         CurChar = getNextChar();
       } else if (peekNextChar() == '\'') {
@@ -856,7 +764,10 @@ AsmToken AsmLexer::LexQuote() {
 StringRef AsmLexer::LexUntilEndOfStatement() {
   TokStart = CurPtr;
 
-  while (!isAtStartOfComment(CurPtr) &&     // Start of line comment.
+  const char *Col72 =
+      MAI.isHLASM() ? getHLASMContinuationColumn(TokStart, CurBuf) : nullptr;
+  while (CurPtr != Col72 &&
+         !isAtStartOfComment(CurPtr) &&     // Start of line comment.
          !isAtStatementSeparator(CurPtr) && // End of statement marker.
          *CurPtr != '\n' && *CurPtr != '\r' && CurPtr != CurBuf.end()) {
     ++CurPtr;
@@ -926,19 +837,25 @@ AsmToken AsmLexer::LexToken() {
   // This always consumes at least one character.
   int CurChar = getNextChar();
 
-  // In HLASM, column 72 of a continued line holds the continuation indicator.
-  // It is not part of the statement, and neither are columns 73-80, so skip
-  // everything up to the end of the line.
-  if (MAI.isHLASM() && CurChar != EOF && CurChar != ' ' && CurChar != '\t' &&
-      CurChar != '\n' && CurChar != '\r' && CurChar != 0) {
-    const char *LineStart = findLineStart(TokStart, CurBuf.data());
-    const char *Resume, *Invalid;
-    if (TokStart - LineStart == 71 &&
-        isHLASMContinuedLine(LineStart, CurBuf.end(), Resume, Invalid)) {
-      while (CurPtr != CurBuf.end() && *CurPtr != '\n' && *CurPtr != '\r')
-        ++CurPtr;
-      return LexToken();
+  // Skip from column 72 of a continued HLASM line to column 16 of the next.
+  if (MAI.isHLASM() &&
+      TokStart == getHLASMContinuationColumn(TokStart, CurBuf)) {
+    StringRef Rest = StringRef(CurPtr, CurBuf.end() - CurPtr).drop_until(isEOL);
+    Rest.consume_front("\r");
+    Rest.consume_front("\n");
+    StringRef Indent = Rest.take_until(isEOL).take_front(15);
+    CurPtr = Indent.end();
+    // A blank column 16 ends the operand field; the rest of the line is a
+    // comment, which may itself be continued.
+    if (*CurPtr == ' ' || *CurPtr == '\t') {
+      const char *Col72 = getHLASMContinuationColumn(CurPtr, CurBuf);
+      CurPtr = Col72 ? Col72 : restOfLine(CurPtr, CurBuf).end();
     }
+    size_t I = Indent.find_first_not_of(" \t");
+    if (I != StringRef::npos)
+      return ReturnError(Indent.data() + I,
+                         "continuation line must be blank in columns 1-15");
+    return LexToken();
   }
 
   if (!IsPeeking && CurChar == '#' && IsAtStartOfStatement) {
@@ -1019,8 +936,6 @@ AsmToken AsmLexer::LexToken() {
     else
       return AsmToken(AsmToken::Space, StringRef(TokStart, CurPtr - TokStart));
   case '\r': {
-    if (std::optional<AsmToken> Tok = LexHLASMContinuedLine())
-      return *Tok;
     IsAtStartOfLine = true;
     IsAtStartOfStatement = true;
     // If this is a CR followed by LF, treat that as one token.
@@ -1030,8 +945,6 @@ AsmToken AsmLexer::LexToken() {
                     StringRef(TokStart, CurPtr - TokStart));
   }
   case '\n':
-    if (std::optional<AsmToken> Tok = LexHLASMContinuedLine())
-      return *Tok;
     IsAtStartOfLine = true;
     IsAtStartOfStatement = true;
     return AsmToken(AsmToken::EndOfStatement, StringRef(TokStart, 1));
