@@ -182,16 +182,19 @@ static bool splitsScalableDim(VectorType vectorType,
 /// `vectorType`.
 /// TODO: Splitting a scalable dim could be supported with
 /// `vector.scalable.extract` and `vector.scalable.insert`.
-static LogicalResult
-checkSupportedScalableUnrolling(Operation *op, VectorType vectorType,
-                                ArrayRef<int64_t> targetShape,
-                                PatternRewriter &rewriter) {
+static LogicalResult checkSupportedScalableUnrolling(
+    Operation *op, VectorType vectorType, ArrayRef<int64_t> targetShape,
+    PatternRewriter &rewriter, bool allowNonTrailingScalable = false) {
   if (!vectorType.isScalable())
     return success();
-  if (llvm::is_contained(vectorType.getScalableDims().drop_back(), true) ||
-      splitsScalableDim(vectorType, targetShape))
+
+  bool unsupportedScalableDim =
+      !allowNonTrailingScalable &&
+      llvm::is_contained(vectorType.getScalableDims().drop_back(), true);
+  if (unsupportedScalableDim || splitsScalableDim(vectorType, targetShape))
     return rewriter.notifyMatchFailure(
         op, "only an unsplit scalable trailing vector dim is supported");
+
   return success();
 }
 
@@ -465,15 +468,10 @@ struct UnrollContractionPattern
     SmallVector<int64_t> lhsNewShape =
         applyPermutationMap(lhsPermutationMap, ArrayRef<int64_t>(*targetShape));
 
-    auto oldLhsShape = lhs.getType().getShape();
-    auto oldLhsScalableFlags = lhs.getType().getScalableDims();
-
-    // Verify that no scalable dim is split.
-    for (size_t idx = 0; idx < lhsNewShape.size(); idx++) {
-      if (oldLhsScalableFlags[idx] && oldLhsShape[idx] != lhsNewShape[idx])
-        return rewriter.notifyMatchFailure(
-            contractOp, "Unrolling a scalable dim is not supported");
-    }
+    if (failed(checkSupportedScalableUnrolling(
+            contractOp, lhs.getType(), lhsNewShape, rewriter,
+            /*allowNonTrailingScalablea=*/true)))
+      return failure();
 
     // 2. Extract info for RHS
     auto rhs = contractOp.getRhs();
@@ -481,15 +479,10 @@ struct UnrollContractionPattern
     SmallVector<int64_t> rhsNewShape =
         applyPermutationMap(rhsPermutationMap, ArrayRef<int64_t>(*targetShape));
 
-    auto oldRhsShape = rhs.getType().getShape();
-    auto oldRhsScalableFlags = rhs.getType().getScalableDims();
-
-    // Verify that no scalable dim is split.
-    for (size_t idx = 0; idx < rhsNewShape.size(); idx++) {
-      if (oldRhsScalableFlags[idx] && oldRhsShape[idx] != rhsNewShape[idx])
-        return rewriter.notifyMatchFailure(
-            contractOp, "Unrolling a scalable dim is not supported");
-    }
+    if (failed(checkSupportedScalableUnrolling(
+            contractOp, rhs.getType(), rhsNewShape, rewriter,
+            /*allowNonTrailingScalablea=*/true)))
+      return failure();
 
     // 3. Extract info for ACC
     auto acc = contractOp.getAcc();
