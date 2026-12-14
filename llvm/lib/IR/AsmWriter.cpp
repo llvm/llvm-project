@@ -3678,7 +3678,7 @@ void AssemblyWriter::printGlobalVarSummary(const GlobalVarSummary *GS) {
   }
 }
 
-static std::string getLinkageName(GlobalValue::LinkageTypes LT) {
+StringRef GlobalValue::getLinkageName(LinkageTypes LT) {
   switch (LT) {
   case GlobalValue::ExternalLinkage:
     return "external";
@@ -3712,7 +3712,7 @@ static std::string getLinkageName(GlobalValue::LinkageTypes LT) {
 static std::string getLinkageNameWithSpace(GlobalValue::LinkageTypes LT) {
   if (LT == GlobalValue::ExternalLinkage)
     return "";
-  return getLinkageName(LT) + " ";
+  return (GlobalValue::getLinkageName(LT) + " ").str();
 }
 
 static const char *getVisibilityName(GlobalValue::VisibilityTypes Vis) {
@@ -3971,7 +3971,7 @@ void AssemblyWriter::printSummary(const GlobalValueSummary &Summary) {
   Out << getSummaryKindName(Summary.getSummaryKind()) << ": ";
   Out << "(module: ^" << Machine.getModulePathSlot(Summary.modulePath())
       << ", flags: (";
-  Out << "linkage: " << getLinkageName(LT);
+  Out << "linkage: " << GlobalValue::getLinkageName(LT);
   Out << ", visibility: "
       << getVisibilityName((GlobalValue::VisibilityTypes)GVFlags.Visibility);
   Out << ", notEligibleToImport: " << GVFlags.NotEligibleToImport;

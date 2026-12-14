@@ -589,7 +589,11 @@ static void forEachUser(const Value *User,
 
 void Verifier::visitGlobalValue(const GlobalValue &GV) {
   Check(!GV.isDeclaration() || GV.hasValidDeclarationLinkage(),
-        "Global is external, but doesn't have external or weak linkage!", &GV);
+        "Global declaration has '" +
+            GlobalValue::getLinkageName(GV.getLinkage()) +
+            "' linkage. A declaration must have 'external' or 'extern_weak' "
+            "linkage.",
+        &GV);
 
   if (const auto *GO = dyn_cast<GlobalObject>(&GV)) {
     if (const MDNode *Associated =
