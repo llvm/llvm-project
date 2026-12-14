@@ -1879,16 +1879,21 @@ std::optional<RewriteableMemOps>
 SROA::isSafeSelectToSpeculateOrPredicate(SelectInst &SI, bool PreserveCFG) {
   RewriteableMemOps Ops;
 
-  SmallVector<User *> Users;
-  for (User *U : SI.users()) {
-    if (isa<AddrSpaceCastInst>(U))
-      append_range(Users, U->users());
-    else
-      Users.push_back(U);
+  SmallVector<const Use *> Uses;
+  for (const Use &U : SI.uses()) {
+    if (auto *ASC = dyn_cast<AddrSpaceCastInst>(U.getUser())) {
+      for (const Use &CastUse : ASC->uses())
+        Uses.push_back(&CastUse);
+    } else {
+      Uses.push_back(&U);
+    }
   }
 
-  for (User *U : Users) {
-    if (auto *Store = dyn_cast<StoreInst>(U)) {
+  for (const Use *U : Uses) {
+    if (auto *Store = dyn_cast<StoreInst>(U->getUser())) {
+      if (U->getOperandNo() != StoreInst::getPointerOperandIndex())
+        return {}; // Give up if this use isn't the store address.
+
       // We don't care about atomicity of stores as they're always predicated.
       if (Store->isVolatile() || PreserveCFG)
         return {}; // Give up on this `select`.
@@ -1896,7 +1901,7 @@ SROA::isSafeSelectToSpeculateOrPredicate(SelectInst &SI, bool PreserveCFG) {
       continue;
     }
 
-    auto *LI = dyn_cast<LoadInst>(U);
+    auto *LI = dyn_cast<LoadInst>(U->getUser());
 
     if (!LI || LI->isVolatile())
       return {}; // Give up on this `select`.
