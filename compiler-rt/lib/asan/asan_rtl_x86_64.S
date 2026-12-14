@@ -10,7 +10,6 @@
 #define NAME(n, reg, op, s, i) n##_##op##_##i##_##s##_##reg
 
 #define FNAME(reg, op, s, i) NAME(__asan_check, reg, op, s, i)
-#define RLABEL(reg, op, s, i) NAME(.return, reg, op, s, i)
 #define CLABEL(reg, op, s, i) NAME(.check, reg, op, s, i)
 #define FLABEL(reg, op, s, i) NAME(.fail, reg, op, s, i)
 
@@ -39,7 +38,6 @@ ASM_SIZE(FNAME(reg, op, s, i)) ;\
         .endif                                      ;\
         test   %r10d,%r10d ;\
         jne    CLABEL(reg, op, s, add) ;\
-RLABEL(reg, op, s, add): ;\
         retq  ;\
 
 #define ASAN_MEMORY_ACCESS_EXTRA_CHECK_1(reg, op, i) \
@@ -47,7 +45,9 @@ CLABEL(reg, op, 1, i): ;\
         mov    %##reg,%r11 ;\
         and    $0x7,%r11d ;\
         cmp    %r10d,%r11d ;\
-        jl     RLABEL(reg, op, 1, i);\
+        jge    FLABEL(reg, op, 1, i) ;\
+        retq  ;\
+FLABEL(reg, op, 1, i): ;\
         mov    %##reg,%rdi ;\
         jmp    __asan_report_##op##1_asm ;\
 
@@ -57,7 +57,9 @@ CLABEL(reg, op, 2, i): ;\
         and    $0x7,%r11d ;\
         add    $0x1,%r11d ;\
         cmp    %r10d,%r11d ;\
-        jl     RLABEL(reg, op, 2, i);\
+        jge    FLABEL(reg, op, 2, i) ;\
+        retq  ;\
+FLABEL(reg, op, 2, i): ;\
         mov    %##reg,%rdi ;\
         jmp    __asan_report_##op##2_asm ;\
 
@@ -67,7 +69,9 @@ CLABEL(reg, op, 4, i): ;\
         and    $0x7,%r11d ;\
         add    $0x3,%r11d ;\
         cmp    %r10d,%r11d ;\
-        jl     RLABEL(reg, op, 4, i);\
+        jge    FLABEL(reg, op, 4, i) ;\
+        retq  ;\
+FLABEL(reg, op, 4, i): ;\
         mov    %##reg,%rdi ;\
         jmp    __asan_report_##op##4_asm ;\
 

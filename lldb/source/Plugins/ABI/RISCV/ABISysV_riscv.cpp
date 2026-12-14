@@ -553,9 +553,8 @@ static bool SetSizedFloat(Scalar &scalar, uint64_t raw_value,
 static ValueObjectSP GetValObjFromIntRegs(Thread &thread,
                                           const RegisterContextSP &reg_ctx,
                                           llvm::Triple::ArchType machine,
-                                          uint32_t type_flags,
+                                          Value &value, uint32_t type_flags,
                                           uint32_t byte_size) {
-  Value value;
   ValueObjectSP return_valobj_sp;
   auto reg_info_a0 =
       reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1);
@@ -627,7 +626,7 @@ static ValueObjectSP GetValObjFromIntRegs(Thread &thread,
 static ValueObjectSP
 GetValObjFromFPRegs(Thread &thread, const RegisterContextSP &reg_ctx,
                     llvm::Triple::ArchType machine, uint32_t arch_fp_flags,
-                    uint32_t type_flags, uint32_t byte_size) {
+                    Value &value, uint32_t type_flags, uint32_t byte_size) {
   auto reg_info_fa0 = reg_ctx->GetRegisterInfoByName("fa0");
   bool use_fp_regs = false;
   ValueObjectSP return_valobj_sp;
@@ -635,8 +634,8 @@ GetValObjFromFPRegs(Thread &thread, const RegisterContextSP &reg_ctx,
   switch (arch_fp_flags) {
   // fp return value in integer registers a0 and possibly a1
   case ArchSpec::eRISCV_float_abi_soft:
-    return_valobj_sp =
-        GetValObjFromIntRegs(thread, reg_ctx, machine, type_flags, byte_size);
+    return_valobj_sp = GetValObjFromIntRegs(thread, reg_ctx, machine, value,
+                                            type_flags, byte_size);
     return return_valobj_sp;
   // fp return value in fp register fa0 (only float)
   case ArchSpec::eRISCV_float_abi_single:
@@ -656,7 +655,6 @@ GetValObjFromFPRegs(Thread &thread, const RegisterContextSP &reg_ctx,
 
   if (use_fp_regs) {
     uint64_t raw_value;
-    Value value;
     raw_value = reg_ctx->ReadRegisterAsUnsigned(reg_info_fa0, 0);
     if (!SetSizedFloat(value.GetScalar(), raw_value, byte_size))
       return return_valobj_sp;
@@ -665,7 +663,8 @@ GetValObjFromFPRegs(Thread &thread, const RegisterContextSP &reg_ctx,
                                           value, "");
   }
   // we should never reach this, but if we do, use the integer registers
-  return GetValObjFromIntRegs(thread, reg_ctx, machine, type_flags, byte_size);
+  return GetValObjFromIntRegs(thread, reg_ctx, machine, value, type_flags,
+                              byte_size);
 }
 
 ValueObjectSP
@@ -691,8 +690,8 @@ ABISysV_riscv::GetReturnValueObjectSimple(Thread &thread,
 
   // Integer return type.
   if (type_flags & eTypeIsInteger) {
-    return_valobj_sp =
-        GetValObjFromIntRegs(thread, reg_ctx, machine, type_flags, byte_size);
+    return_valobj_sp = GetValObjFromIntRegs(thread, reg_ctx, machine, value,
+                                            type_flags, byte_size);
     return return_valobj_sp;
   }
   // Pointer return type.
@@ -709,7 +708,7 @@ ABISysV_riscv::GetReturnValueObjectSimple(Thread &thread,
     const uint32_t arch_fp_flags =
         arch.GetFlags() & ArchSpec::eRISCV_float_abi_mask;
     return_valobj_sp = GetValObjFromFPRegs(
-        thread, reg_ctx, machine, arch_fp_flags, type_flags, byte_size);
+        thread, reg_ctx, machine, arch_fp_flags, value, type_flags, byte_size);
     return return_valobj_sp;
   }
 
@@ -741,8 +740,8 @@ ABISysV_riscv::GetReturnValueObjectImpl(lldb_private::Thread &thread,
 
   // Integer return type.
   if (type_flags & eTypeIsInteger) {
-    return_valobj_sp =
-        GetValObjFromIntRegs(thread, reg_ctx, machine, type_flags, byte_size);
+    return_valobj_sp = GetValObjFromIntRegs(thread, reg_ctx, machine, value,
+                                            type_flags, byte_size);
     return return_valobj_sp;
   }
   // Pointer return type.
@@ -759,7 +758,7 @@ ABISysV_riscv::GetReturnValueObjectImpl(lldb_private::Thread &thread,
     const uint32_t arch_fp_flags =
         arch.GetFlags() & ArchSpec::eRISCV_float_abi_mask;
     return_valobj_sp = GetValObjFromFPRegs(
-        thread, reg_ctx, machine, arch_fp_flags, type_flags, byte_size);
+        thread, reg_ctx, machine, arch_fp_flags, value, type_flags, byte_size);
     return return_valobj_sp;
   }
   // Unsupported return type.

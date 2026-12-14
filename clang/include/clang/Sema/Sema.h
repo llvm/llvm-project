@@ -1802,21 +1802,14 @@ public:
                                           DeclAccessPair FoundDecl);
 
   /// Checks access for a hierarchy conversion.
-  ///
-  /// \param ForceCheck true if this check should be performed even if access
-  ///     control is disabled;  some things rely on this for semantics
-  /// \param ForceUnprivileged true if this check should proceed as if the
-  ///     context had no special privileges
   AccessResult CheckBaseClassAccess(SourceLocation AccessLoc, QualType Base,
                                     QualType Derived, const CXXBasePath &Path,
-                                    unsigned DiagID, bool ForceCheck = false,
-                                    bool ForceUnprivileged = false);
+                                    unsigned DiagID);
 
   AccessResult CheckBaseClassAccess(
       SourceLocation AccessLoc, CXXRecordDecl *Base, CXXRecordDecl *Derived,
       const CXXBasePath &Path, unsigned DiagID,
-      llvm::function_ref<void(PartialDiagnostic &PD)> SetupPDiag,
-      bool ForceCheck = false, bool ForceUnprivileged = false);
+      llvm::function_ref<void(PartialDiagnostic &PD)> SetupPDiag);
 
   /// Checks access to all the declarations in the given result set.
   void CheckLookupAccess(const LookupResult &R);
