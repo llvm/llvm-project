@@ -46,8 +46,8 @@ module attributes {
   }
 
   // CHECK-LABEL: llvm.func @matching_catch_and_filter()
-  // CHECK: %[[FILTER_UNDEF:.*]] = llvm.mlir.undef : !llvm.array<1 x ptr<1>>
   // CHECK: %[[FILTER_ADDR:.*]] = llvm.mlir.addressof @_ZTI1 : !llvm.ptr<1>
+  // CHECK: %[[FILTER_UNDEF:.*]] = llvm.mlir.undef : !llvm.array<1 x ptr<1>>
   // CHECK-NOT: llvm.addrspacecast
   // CHECK: %[[FILTER:.*]] = llvm.insertvalue %[[FILTER_ADDR]], %[[FILTER_UNDEF]][0] : !llvm.array<1 x ptr<1>>
   // CHECK: %[[CATCH_ADDR:.*]] = llvm.mlir.addressof @_ZTI1 : !llvm.ptr<1>
@@ -71,9 +71,9 @@ module attributes {
   }
 
   // CHECK-LABEL: llvm.func @mixed_filter()
-  // CHECK: %[[FILTER_UNDEF:.*]] = llvm.mlir.undef : !llvm.array<2 x ptr<2>>
   // CHECK: %[[ADDR2:.*]] = llvm.mlir.addressof @_ZTI2 : !llvm.ptr<2>
   // CHECK: %[[ADDR3:.*]] = llvm.mlir.addressof @_ZTI3 : !llvm.ptr<3>
+  // CHECK: %[[FILTER_UNDEF:.*]] = llvm.mlir.undef : !llvm.array<2 x ptr<2>>
   // CHECK: %[[FILTER0:.*]] = llvm.insertvalue %[[ADDR2]], %[[FILTER_UNDEF]][0] : !llvm.array<2 x ptr<2>>
   // CHECK: %[[CAST3:.*]] = llvm.addrspacecast %[[ADDR3]] : !llvm.ptr<3> to !llvm.ptr<2>
   // CHECK: %[[FILTER1:.*]] = llvm.insertvalue %[[CAST3]], %[[FILTER0]][1] : !llvm.array<2 x ptr<2>>

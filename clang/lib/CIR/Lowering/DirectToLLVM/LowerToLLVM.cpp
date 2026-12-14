@@ -1122,11 +1122,11 @@ static std::string getVTableRefName(mlir::ModuleOp module,
   return name.str();
 }
 
-/// The address space of the pointer to \p symbol, which is the one of a global
-/// or an alias, and the program address space for a function. Classic codegen
-/// gets it from the type of the symbol.
-static unsigned getSymbolAddrSpace(const cir::CIRDataLayout &cirDataLayout,
-                                   mlir::Operation *symbol) {
+/// Return the address space of a global or alias, if present.
+static std::optional<unsigned>
+getGlobalOrAliasAddrSpace(mlir::Operation *symbol) {
+  if (!symbol)
+    return std::nullopt;
   if (auto global = mlir::dyn_cast<cir::GlobalOp>(symbol)) {
     if (auto targetAS = mlir::dyn_cast_if_present<cir::TargetAddressSpaceAttr>(
             global.getAddrSpaceAttr()))
@@ -1137,6 +1137,16 @@ static unsigned getSymbolAddrSpace(const cir::CIRDataLayout &cirDataLayout,
     return global.getAddrSpace();
   if (auto alias = mlir::dyn_cast<mlir::LLVM::AliasOp>(symbol))
     return alias.getAddrSpace();
+  return std::nullopt;
+}
+
+/// The address space of the pointer to \p symbol, which is the one of a global
+/// or an alias, and the program address space for a function. Classic codegen
+/// gets it from the type of the symbol.
+static unsigned getSymbolAddrSpace(const cir::CIRDataLayout &cirDataLayout,
+                                   mlir::Operation *symbol) {
+  if (auto addrSpace = getGlobalOrAliasAddrSpace(symbol))
+    return *addrSpace;
   assert((mlir::isa<cir::FuncOp, mlir::LLVM::LLVMFuncOp>(symbol)) &&
          "expected a function, a global, or an alias");
   return cirDataLayout.getProgramAddressSpace();
@@ -6410,19 +6420,15 @@ getAddressOfRTTISymbol(mlir::Operation *op, mlir::FlatSymbolRefAttr symbol,
                        mlir::SymbolTableCollection &symbolTables) {
   mlir::Operation *symbolOp = symbolTables.lookupNearestSymbolFrom(op, symbol);
 
-  bool valid = mlir::isa_and_nonnull<cir::GlobalOp, mlir::LLVM::GlobalOp,
-                                     mlir::LLVM::AliasOp>(symbolOp);
-  if (!valid) {
+  auto addrSpace = getGlobalOrAliasAddrSpace(symbolOp);
+  if (!addrSpace) {
     op->emitError() << "expected RTTI symbol '" << symbol.getValue()
                     << "' to reference a global or alias";
     return mlir::failure();
   }
 
-  cir::CIRDataLayout layout(op->getParentOfType<mlir::ModuleOp>());
-
-  unsigned addrSpace = getSymbolAddrSpace(layout, symbolOp);
   auto symbolPtrType =
-      mlir::LLVM::LLVMPointerType::get(rewriter.getContext(), addrSpace);
+      mlir::LLVM::LLVMPointerType::get(rewriter.getContext(), *addrSpace);
   return mlir::LLVM::AddressOfOp::create(rewriter, op->getLoc(), symbolPtrType,
                                          symbol)
       .getResult();
@@ -6598,13 +6604,9 @@ mlir::LogicalResult CIRToLLVMEhInflightOpLowering::matchAndRewrite(
           filterAddresses.front().getType());
       auto filterArrayTy = mlir::LLVM::LLVMArrayType::get(
           filterElementTy, filterAddresses.size());
-      rewriter.setInsertionPoint(filterAddresses.front().getDefiningOp());
       filterVal = mlir::LLVM::UndefOp::create(rewriter, loc, filterArrayTy);
-      rewriter.setInsertionPointAfter(filterAddresses.back().getDefiningOp());
       for (auto [i, address] : llvm::enumerate(filterAddresses)) {
-        if (address.getType() != filterElementTy)
-          address = mlir::LLVM::AddrSpaceCastOp::create(
-              rewriter, loc, filterElementTy, address);
+        address = castLLVMPointer(rewriter, loc, address, filterElementTy);
         filterVal = mlir::LLVM::InsertValueOp::create(
             rewriter, loc, filterVal, address,
             llvm::ArrayRef<int64_t>{static_cast<int64_t>(i)});
@@ -6665,10 +6667,8 @@ mlir::LogicalResult CIRToLLVMEhTypeIdOpLowering::matchAndRewrite(
       getAddressOfRTTISymbol(op, op.getTypeSymAttr(), rewriter, symbolTables);
   if (mlir::failed(addrOp))
     return mlir::failure();
-  mlir::Value address = *addrOp;
-  if (address.getType() != llvmPtrTy)
-    address = mlir::LLVM::AddrSpaceCastOp::create(rewriter, op.getLoc(),
-                                                  llvmPtrTy, address);
+  mlir::Value address =
+      castLLVMPointer(rewriter, op.getLoc(), *addrOp, llvmPtrTy);
   rewriter.replaceOpWithNewOp<mlir::LLVM::EhTypeidForOp>(
       op, rewriter.getI32Type(), address);
   return mlir::success();
