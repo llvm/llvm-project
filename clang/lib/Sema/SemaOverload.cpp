@@ -16302,7 +16302,7 @@ ExprResult Sema::CreateOverloadedBinOp(SourceLocation OpLoc,
             Diag(Args[1]->getExprLoc(), diag::err_safecxx_implicit_copy)
                 << Args[1]->getType().getUnqualifiedType()
                 << Args[1]->getSourceRange()
-                << FixItHint::CreateInsertion(Args[1]->getBeginLoc(), "cpy ");
+                << safeCxxPrefixFixIts(Args[1], "cpy");
           Arg1 = PerformCopyInitialization(
               InitializedEntity::InitializeParameter(
                   Context, FnDecl->getParamDecl(ParamIdx)),
@@ -17093,7 +17093,7 @@ ExprResult Sema::BuildCallToMemberFunction(Scope *S, Expr *MemExprE,
           *this, OCD_AllCandidates, Args);
       if (SafeCxxConstObject)
         Diag(UnresExpr->getMemberLoc(), diag::note_safecxx_mutable_object)
-            << FixItHint::CreateInsertion(MemExprE->getBeginLoc(), "mut ");
+            << safeCxxPrefixFixIts(MemExprE, "mut");
       break;
     case OR_Ambiguous:
       CandidateSet.NoteCandidates(
@@ -17138,7 +17138,7 @@ ExprResult Sema::BuildCallToMemberFunction(Scope *S, Expr *MemExprE,
           MemExpr->isArrow(), MemExprE, MemExpr->getMemberLoc())) {
     Diag(MemExpr->getMemberLoc(), diag::err_safecxx_mutable_object)
         << Method << MemExprE->getSourceRange()
-        << FixItHint::CreateInsertion(MemExprE->getBeginLoc(), "mut ");
+        << safeCxxPrefixFixIts(MemExprE, "mut");
     return ExprError();
   }
 

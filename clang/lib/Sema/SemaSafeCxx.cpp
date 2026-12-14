@@ -3489,6 +3489,29 @@ ExprResult Sema::BuildSafeCxxCopy(SourceLocation OpLoc, Expr *E) {
   return PE;
 }
 
+SmallVector<FixItHint, 2> Sema::safeCxxPrefixFixIts(const Expr *E,
+                                                     StringRef Keyword) {
+  SmallVector<FixItHint, 2> Fixes;
+  SourceLocation Begin = E->getBeginLoc();
+  if (Begin.isInvalid() || !SafeCxxPrefixFixItLocs.insert(Begin).second)
+    return Fixes;
+  const Expr *Inner = E->IgnoreImplicit()->IgnoreParens();
+  bool Infix = isa<BinaryOperator, AbstractConditionalOperator>(Inner);
+  if (const auto *Op = dyn_cast<CXXOperatorCallExpr>(Inner))
+    Infix = Op->isInfixBinaryOp();
+  if (!Infix) {
+    Fixes.push_back(FixItHint::CreateInsertion(Begin, (Keyword + " ").str()));
+    return Fixes;
+  }
+  SourceLocation End = Lexer::getLocForEndOfToken(
+      E->getEndLoc(), 0, getSourceManager(), getLangOpts());
+  if (End.isInvalid())
+    return Fixes;
+  Fixes.push_back(FixItHint::CreateInsertion(Begin, (Keyword + " (").str()));
+  Fixes.push_back(FixItHint::CreateInsertion(End, ")"));
+  return Fixes;
+}
+
 bool Sema::isSafeCxxImplicitCopyRestricted(const CXXMethodDecl *Fn,
                                            const Expr *Arg,
                                            SourceLocation Loc) {

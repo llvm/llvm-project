@@ -7834,7 +7834,7 @@ PerformConstructorInitialization(Sema &S,
     S.Diag(Args.front()->getExprLoc(), diag::err_safecxx_implicit_copy)
         << Args.front()->getType().getUnqualifiedType()
         << Args.front()->getSourceRange()
-        << FixItHint::CreateInsertion(Args.front()->getBeginLoc(), "cpy ");
+        << S.safeCxxPrefixFixIts(Args.front(), "cpy");
 
   // Determine the arguments required to actually perform the constructor
   // call.
@@ -9761,7 +9761,7 @@ bool InitializationSequence::Diagnose(Sema &S,
   case FK_SafeCxxMutableBinding:
     S.Diag(Args[0]->getBeginLoc(), diag::err_safecxx_mutable_binding)
         << DestType << Args[0]->getSourceRange()
-        << FixItHint::CreateInsertion(Args[0]->getBeginLoc(), "mut ");
+        << S.safeCxxPrefixFixIts(Args[0], "mut");
     break;
 
   case FK_Incomplete:

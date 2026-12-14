@@ -9479,6 +9479,14 @@ public:
   /// Safe C++: set while building the copy that `cpy` requests.
   bool SafeCxxAllowImplicitCopy = false;
 
+  /// Safe C++: fix-its that put the prefix \p Keyword (`cpy`, `mut`) before
+  /// \p E, parenthesizing an infix or conditional expression, which the
+  /// prefix would otherwise bind only the first operand of. A location gets
+  /// them once: each instantiation of a template reports the same error.
+  SmallVector<FixItHint, 2> safeCxxPrefixFixIts(const Expr *E,
+                                                StringRef Keyword);
+  llvm::DenseSet<SourceLocation> SafeCxxPrefixFixItLocs;
+
   /// Safe C++: under `#feature on safety`, a mutable lvalue reference
   /// binds to an lvalue only through an explicit request for mutation.
   /// Returns true when binding a reference to non-const to the lvalue \p E
