@@ -6364,10 +6364,14 @@ static bool forwardSwitchConditionToPHI(SwitchInst *SI) {
 
 /// Return true if the backend will be able to handle
 /// initializing an array of constants like C.
-static bool validLookupTableConstant(Constant *C, const TargetTransformInfo &TTI) {
+static bool validLookupTableConstant(Constant *C, const DataLayout &DL,
+                                     const TargetTransformInfo &TTI) {
   if (C->isThreadDependent())
     return false;
   if (C->isDLLImportDependent())
+    return false;
+  // Unstable pointers do not form a relocatable expression.
+  if (DL.hasUnstableRepresentation(C->getType()))
     return false;
 
   if (!isa<ConstantDataVector, ConstantExpr, ConstantFP, ConstantInt,
@@ -6382,7 +6386,7 @@ static bool validLookupTableConstant(Constant *C, const TargetTransformInfo &TTI
     // Pointer casts and in-bounds GEPs will not prohibit the backend from
     // materializing the array of constants.
     Constant *StrippedC = cast<Constant>(CE->stripInBoundsConstantOffsets());
-    if (StrippedC == C || !validLookupTableConstant(StrippedC, TTI))
+    if (StrippedC == C || !validLookupTableConstant(StrippedC, DL, TTI))
       return false;
   }
 
@@ -7009,16 +7013,10 @@ SwitchReplacement::SwitchReplacement(
     return;
   }
 
-  // Pointers with restricted memory locations must not be stored in a new
-  // table.
-  if (DL.hasRestrictedMemoryLocations(TableContents[0]->getType())) {
-    Kind = InvalidKind;
-    return;
-  }
-
   // The remaining representation needs a global initializer.
-  if (!all_of(TableContents,
-              [&](Constant *C) { return validLookupTableConstant(C, TTI); })) {
+  if (!all_of(TableContents, [&](Constant *C) {
+        return validLookupTableConstant(C, DL, TTI);
+      })) {
     Kind = InvalidKind;
     return;
   }
