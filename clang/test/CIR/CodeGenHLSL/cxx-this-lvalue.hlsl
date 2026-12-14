@@ -35,7 +35,7 @@ export int testGet() {
 // LLVM:   %[[THIS_ADDR:.*]] = alloca ptr
 // LLVM:   store ptr %[[ARG0]], ptr %[[THIS_ADDR]]
 // LLVM:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// LLVM:   %[[GEP:.*]] = getelementptr inbounds nuw %struct.S, ptr %[[THIS]], i32 0, i32 0
+// LLVM:   %[[GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i32 0
 // LLVM:   %[[VAL:.*]] = load i32, ptr %[[GEP]]
 // LLVM:   ret i32 %{{.*}}
 
@@ -56,6 +56,6 @@ export void testSet(int v) {
 // LLVM:   %[[THIS_ADDR:.*]] = alloca ptr
 // LLVM:   store ptr %[[ARG0]], ptr %[[THIS_ADDR]]
 // LLVM:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// LLVM:   %[[GEP:.*]] = getelementptr inbounds nuw %struct.S, ptr %[[THIS]], i32 0, i32 0
+// LLVM:   %[[GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i32 0
 // LLVM:   store i32 {{.*}}, ptr %[[GEP]]
 // LLVM:   ret void

@@ -4527,6 +4527,19 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
         OpenMPRequiresDecls.push_back(ReadDeclID(F, Record, I));
       break;
 
+    case OMP_DEFERRED_OFFLOAD_VTABLES:
+      if (Record.size() % 2 != 0)
+        return llvm::createStringError(
+            std::errc::illegal_byte_sequence,
+            "Invalid OMP_DEFERRED_OFFLOAD_VTABLES record");
+      for (unsigned I = 0, N = Record.size(); I != N; /*in loop*/) {
+        GlobalDeclID ID = ReadDeclID(F, Record, I);
+        SourceLocation::UIntTy RawLoc =
+            ReadSourceLocation(F, Record, I).getRawEncoding();
+        OpenMPDeferredOffloadVTables.emplace_back(ID, RawLoc);
+      }
+      break;
+
     case OPENCL_EXTENSIONS:
       for (unsigned I = 0, E = Record.size(); I != E; ) {
         auto Name = ReadString(Record, I);
@@ -9440,6 +9453,12 @@ void ASTReader::UpdateSema() {
     SemaObj->OpenMP().addRequiresDecl(cast<OMPRequiresDecl>(GetDecl(ID)));
   OpenMPRequiresDecls.clear();
 
+  for (auto [ID, RawLoc] : OpenMPDeferredOffloadVTables)
+    if (auto *RD = dyn_cast_or_null<CXXRecordDecl>(GetDecl(ID)))
+      SemaObj->OpenMP().addDeferredOffloadVTable(
+          RD, SourceLocation::getFromRawEncoding(RawLoc));
+  OpenMPDeferredOffloadVTables.clear();
+
   // Load the offsets of the declarations that Sema references.
   // They will be lazily deserialized when needed.
   if (!SemaDeclRefs.empty()) {
@@ -11854,6 +11873,9 @@ OMPClause *OMPClauseReader::readClause() {
   case llvm::omp::OMPC_severity:
     C = new (Context) OMPSeverityClause();
     break;
+  case llvm::omp::OMPC_memscope:
+    C = new (Context) OMPMemscopeClause();
+    break;
   case llvm::omp::OMPC_message:
     C = new (Context) OMPMessageClause();
     break;
@@ -12419,6 +12441,12 @@ void OMPClauseReader::VisitOMPSeverityClause(OMPSeverityClause *C) {
   C->setSeverityKind(static_cast<OpenMPSeverityClauseKind>(Record.readInt()));
   C->setLParenLoc(Record.readSourceLocation());
   C->setSeverityKindKwLoc(Record.readSourceLocation());
+}
+
+void OMPClauseReader::VisitOMPMemscopeClause(OMPMemscopeClause *C) {
+  C->setMemscopeKind(static_cast<OpenMPMemscopeClauseKind>(Record.readInt()));
+  C->setLParenLoc(Record.readSourceLocation());
+  C->setMemscopeKindKwLoc(Record.readSourceLocation());
 }
 
 void OMPClauseReader::VisitOMPMessageClause(OMPMessageClause *C) {

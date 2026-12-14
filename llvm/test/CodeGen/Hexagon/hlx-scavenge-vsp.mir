@@ -1,0 +1,48 @@
+# RUN: llc -mtriple=hexagon -mcpu=hexagonv85 -mattr=+hlx -run-pass=prolog-epilog \
+# RUN:   %s -o - | FileCheck %s
+
+# HLX spill slots, including those of HLX callee-saved registers, are on the
+# VTCM stack. Frame index elimination copies VSP to a scalar register for each
+# access, which is scavenged after PEI. With every allocatable IntRegs register
+# live, PEI must reserve an emergency spill slot for the scavenger.
+
+# CHECK-LABEL: name: f
+# CHECK: S2_storeri_io $r29, [[OFF:[0-9]+]], killed $[[R:r[0-9]+]] :: (store (s32) into %stack.[[SLOT:[0-9]+]])
+# CHECK-NEXT: $[[R]] = A2_tfrcrr $vsp
+# CHECK-NEXT: PS_storerl killed $[[R]], 0, killed $l0
+# CHECK-NEXT: $[[R]] = A2_tfrcrr $vsp
+# CHECK-NEXT: $l0 = PS_loadrl killed $[[R]], 0
+# CHECK-NEXT: $[[R]] = L2_loadri_io $r29, [[OFF]] :: (load (s32) from %stack.[[SLOT]])
+
+# CHECK-LABEL: name: csr
+# CHECK: S2_storeri_io $r29, [[OFF:[0-9]+]], killed $[[R:r[0-9]+]] :: (store (s32) into %stack.[[SLOT:[0-9]+]])
+# CHECK-NEXT: $[[R]] = A2_tfrcrr $vsp
+# CHECK-NEXT: PS_storerl killed $[[R]], 0, killed $l12
+# CHECK:      $[[R]] = A2_tfrcrr $vsp
+# CHECK-NEXT: $l12 = PS_loadrl killed $[[R]], 0
+# CHECK-NEXT: $[[R]] = L2_loadri_io $r29, [[OFF]] :: (load (s32) from %stack.[[SLOT]])
+
+--- |
+  define void @f() { ret void }
+  define <1024 x i16> @csr(<1024 x i16> %v) { ret <1024 x i16> %v }
+...
+---
+name: f
+stack:
+  - { id: 0, type: spill-slot, size: 2048, alignment: 2048 }
+body: |
+  bb.0:
+    liveins: $r0, $r1, $r2, $r3, $r4, $r5, $r6, $r7, $r8, $r9, $r10, $r11, $r12, $r13, $r14, $r15, $r16, $r17, $r18, $r19, $r20, $r21, $r22, $r23, $r24, $r25, $r26, $r27, $r28, $l0
+    PS_storerl %stack.0, 0, killed $l0
+    $l0 = PS_loadrl %stack.0, 0
+    PS_jmpret $r31, implicit-def dead $pc, implicit $r0, implicit $r1, implicit $r2, implicit $r3, implicit $r4, implicit $r5, implicit $r6, implicit $r7, implicit $r8, implicit $r9, implicit $r10, implicit $r11, implicit $r12, implicit $r13, implicit $r14, implicit $r15, implicit $r16, implicit $r17, implicit $r18, implicit $r19, implicit $r20, implicit $r21, implicit $r22, implicit $r23, implicit $r24, implicit $r25, implicit $r26, implicit $r27, implicit $r28, implicit $l0
+...
+---
+name: csr
+body: |
+  bb.0:
+    liveins: $r0, $r1, $r2, $r3, $r4, $r5, $r6, $r7, $r8, $r9, $r10, $r11, $r12, $r13, $r14, $r15, $r16, $r17, $r18, $r19, $r20, $r21, $r22, $r23, $r24, $r25, $r26, $r27, $r28, $l0
+    $l12 = COPY $l0
+    $l0 = COPY $l12
+    PS_jmpret $r31, implicit-def dead $pc, implicit $r0, implicit $r1, implicit $r2, implicit $r3, implicit $r4, implicit $r5, implicit $r6, implicit $r7, implicit $r8, implicit $r9, implicit $r10, implicit $r11, implicit $r12, implicit $r13, implicit $r14, implicit $r15, implicit $r16, implicit $r17, implicit $r18, implicit $r19, implicit $r20, implicit $r21, implicit $r22, implicit $r23, implicit $r24, implicit $r25, implicit $r26, implicit $r27, implicit $r28, implicit $l0
+...

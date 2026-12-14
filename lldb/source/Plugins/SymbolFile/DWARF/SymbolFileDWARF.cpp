@@ -223,7 +223,7 @@ GetFileByIndex(const llvm::DWARFDebugLine::Prologue &prologue, size_t idx,
 }
 
 static void ParseSupportFilesFromPrologue(
-    SupportFileList &support_files, const lldb::ModuleSP &module,
+    SupportFileList &support_files, SymbolFileDWARF &symfile,
     const llvm::DWARFDebugLine::Prologue &prologue, FileSpec::Style style,
     llvm::StringRef compile_dir = {}) {
   // Handle the case where there are no files first to avoid having to special
@@ -292,7 +292,7 @@ static void ParseSupportFilesFromPrologue(
           continue;
         }
       }
-      if (auto remapped = module->RemapSourceFile(llvm::StringRef(*file_path)))
+      if (auto remapped = symfile.RemapSourceFile(llvm::StringRef(*file_path)))
         remapped_file = *remapped;
       else
         remapped_file = std::move(*file_path);
@@ -479,7 +479,7 @@ StandaloneDWARFLineTableInfo::ParseCompileUnitAtIndex(uint32_t cu_idx) {
 
   SupportFileList support_files;
   ParseSupportFilesFromPrologue(
-      support_files, m_symfile.m_objfile_sp->GetModule(), *prologue,
+      support_files, m_symfile, *prologue,
       m_symfile.m_objfile_sp->GetFileSpec().GetPathStyle());
 
   // DWARF v5 guarantees that file index zero names the primary source file.
@@ -1020,10 +1020,10 @@ DWARFCompileUnit *SymbolFileDWARF::GetDWARFCompileUnit(CompileUnit *comp_unit) {
   return llvm::cast_or_null<DWARFCompileUnit>(dwarf_cu);
 }
 
-/// Make an absolute path out of \p file_spec and remap it using the
-/// module's source remapping dictionary.
+/// Make an absolute path out of \p file_spec and remap it with the source
+/// mappings of \p symfile.
 static void MakeAbsoluteAndRemap(FileSpec &file_spec, DWARFUnit &dwarf_cu,
-                                 const ModuleSP &module_sp) {
+                                 SymbolFileDWARF &symfile) {
   if (!file_spec)
     return;
   // If we have a full path to the compile unit, we don't need to
@@ -1031,7 +1031,7 @@ static void MakeAbsoluteAndRemap(FileSpec &file_spec, DWARFUnit &dwarf_cu,
   // files are NFS mounted.
   file_spec.MakeAbsolute(dwarf_cu.GetCompilationDirectory());
 
-  if (auto remapped_file = module_sp->RemapSourceFile(file_spec.GetPath()))
+  if (auto remapped_file = symfile.RemapSourceFile(file_spec.GetPath()))
     file_spec.SetFile(*remapped_file, FileSpec::Style::native);
 }
 
@@ -1094,7 +1094,7 @@ lldb::CompUnitSP SymbolFileDWARF::ParseCompileUnit(DWARFCompileUnit &dwarf_cu) {
           // allows us to avoid loading the non-skeleton unit,
           // which may be in a separate DWO file.
           SupportFileList support_files;
-          if (!ParseSupportFiles(dwarf_cu, module_sp, support_files))
+          if (!ParseSupportFiles(dwarf_cu, support_files))
             return false;
           if (support_files.GetSize() == 0)
             return false;
@@ -1115,7 +1115,7 @@ lldb::CompUnitSP SymbolFileDWARF::ParseCompileUnit(DWARFCompileUnit &dwarf_cu) {
 
             // Path needs to be remapped in this case. In the support files
             // case ParseSupportFiles takes care of the remapping.
-            MakeAbsoluteAndRemap(cu_file_spec, dwarf_cu, module_sp);
+            MakeAbsoluteAndRemap(cu_file_spec, dwarf_cu, *this);
 
             initialize_cu(std::make_shared<SupportFile>(cu_file_spec),
                           cu_language);
@@ -1360,14 +1360,13 @@ bool SymbolFileDWARF::ParseSupportFiles(CompileUnit &comp_unit,
   if (!dwarf_cu)
     return false;
 
-  if (!ParseSupportFiles(*dwarf_cu, comp_unit.GetModule(), support_files))
+  if (!ParseSupportFiles(*dwarf_cu, support_files))
     return false;
 
   return true;
 }
 
 bool SymbolFileDWARF::ParseSupportFiles(DWARFUnit &dwarf_cu,
-                                        const ModuleSP &module,
                                         SupportFileList &support_files) {
 
   dw_offset_t offset = dwarf_cu.GetLineTableOffset();
@@ -1381,9 +1380,19 @@ bool SymbolFileDWARF::ParseSupportFiles(DWARFUnit &dwarf_cu,
     return false;
 
   std::string comp_dir = dwarf_cu.GetCompilationDirectory().GetPath();
-  ParseSupportFilesFromPrologue(support_files, module, prologue,
+  ParseSupportFilesFromPrologue(support_files, *this, prologue,
                                 dwarf_cu.GetPathStyle(), comp_dir);
   return true;
+}
+
+std::optional<std::string>
+SymbolFileDWARF::RemapSourceFile(llvm::StringRef path) {
+  if (ModuleSP module_sp = m_objfile_sp->GetModule())
+    if (auto remapped = module_sp->RemapSourceFile(path))
+      return remapped;
+  if (ModuleSP debug_map_module_sp = m_debug_map_module_wp.lock())
+    return debug_map_module_sp->RemapSourceFile(path);
+  return std::nullopt;
 }
 
 FileSpec SymbolFileDWARF::GetFile(DWARFUnit &unit, size_t file_idx) {
@@ -1429,8 +1438,7 @@ SymbolFileDWARF::GetTypeUnitSupportFiles(DWARFTypeUnit &tu) {
     if (error)
       report(std::move(error));
     else
-      ParseSupportFilesFromPrologue(*list, GetObjectFile()->GetModule(),
-                                    prologue, tu.GetPathStyle());
+      ParseSupportFilesFromPrologue(*list, *this, prologue, tu.GetPathStyle());
   }
   return list.get();
 }
@@ -1493,8 +1501,7 @@ bool SymbolFileDWARF::ParseImportedModules(
       std::reverse(module.path.begin(), module.path.end());
       if (include_path) {
         FileSpec include_spec(include_path, dwarf_cu->GetPathStyle());
-        MakeAbsoluteAndRemap(include_spec, *dwarf_cu,
-                             m_objfile_sp->GetModule());
+        MakeAbsoluteAndRemap(include_spec, *dwarf_cu, *this);
         module.search_path = ConstString(include_spec.GetPath());
       }
       if (const char *sysroot = dwarf_cu->DIE().GetAttributeValueAsString(
@@ -1925,6 +1932,7 @@ SymbolFileDWARF::GetCompUnitForDWARFCompUnit(DWARFCompileUnit &dwarf_cu) {
 void SymbolFileDWARF::GetObjCMethods(
     ConstString class_name,
     llvm::function_ref<IterationAction(DWARFDIE die)> callback) {
+  std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
   m_index->GetObjCMethods(class_name, callback);
 }
 
@@ -2817,8 +2825,7 @@ SymbolFileDWARF::FindFunctionDefinition(const FunctionCallLabel &label,
   auto do_lookup = [this](llvm::StringRef lookup_name) -> DWARFDIE {
     DWARFDIE found;
     auto lookup_infos = Module::LookupInfo::MakeLookupInfos(
-        ConstString(lookup_name), lldb::eFunctionNameTypeFull,
-        lldb::eLanguageTypeUnknown);
+        lookup_name, lldb::eFunctionNameTypeFull, lldb::eLanguageTypeUnknown);
 
     m_index->GetFunctions(lookup_infos, *this, {}, [&](DWARFDIE entry) {
       if (entry.GetAttributeValueAsUnsigned(llvm::dwarf::DW_AT_declaration, 0))
@@ -2957,7 +2964,7 @@ void SymbolFileDWARF::FindFunctions(const Module::LookupInfo &lookup_info,
                                     bool include_inlines,
                                     SymbolContextList &sc_list) {
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
-  ConstString name = lookup_info.GetLookupName();
+  llvm::StringRef name = lookup_info.GetLookupName();
   FunctionNameType name_type_mask = lookup_info.GetNameTypeMask();
 
   // eFunctionNameTypeAuto should be pre-resolved by a call to
@@ -2971,14 +2978,14 @@ void SymbolFileDWARF::FindFunctions(const Module::LookupInfo &lookup_info,
         log,
         "SymbolFileDWARF::FindFunctions (name=\"{0}\", name_type_mask={1:x}, "
         "sc_list)",
-        name.GetCString(), name_type_mask);
+        name, name_type_mask);
   }
 
   if (!DeclContextMatchesThisSymbolFile(parent_decl_ctx))
     return;
 
   // If name is empty then we won't find anything.
-  if (name.IsEmpty())
+  if (name.empty())
     return;
 
   // Remember how many sc_list are in the list before we search in case we are
@@ -2997,13 +3004,13 @@ void SymbolFileDWARF::FindFunctions(const Module::LookupInfo &lookup_info,
   // contain the template parameters. Try again stripping '<' and anything
   // after, filtering out entries with template parameters that don't match.
   {
-    const llvm::StringRef name_ref = name.GetStringRef();
+    const llvm::StringRef name_ref = name;
     auto it = name_ref.find('<');
     if (it != llvm::StringRef::npos) {
       const llvm::StringRef name_no_template_params = name_ref.slice(0, it);
 
-      Module::LookupInfo no_tp_lookup_info(
-          lookup_info, ConstString(name_no_template_params));
+      Module::LookupInfo no_tp_lookup_info(lookup_info,
+                                           name_no_template_params.str());
       m_index->GetFunctions(no_tp_lookup_info, *this, parent_decl_ctx,
                             [&](DWARFDIE die) {
                               if (resolved_dies.insert(die.GetDIE()).second)
@@ -3021,7 +3028,7 @@ void SymbolFileDWARF::FindFunctions(const Module::LookupInfo &lookup_info,
         log,
         "SymbolFileDWARF::FindFunctions (name=\"{0}\", "
         "name_type_mask={1:x}, include_inlines={2:d}, sc_list) => {3}",
-        name.GetCString(), name_type_mask, include_inlines, num_matches);
+        name, name_type_mask, include_inlines, num_matches);
   }
 }
 
@@ -3154,7 +3161,7 @@ void SymbolFileDWARF::FindTypes(const TypeQuery &query, TypeResults &results) {
         // inserting the type in the results.
         auto CompilerTypeBasename =
             matching_type->GetForwardCompilerType().GetTypeName(true);
-        if (CompilerTypeBasename != query.GetTypeBasename())
+        if (CompilerTypeBasename != query.GetTypeBasename().GetStringRef())
           return IterationAction::Continue;
       }
       have_index_match = true;
@@ -3269,6 +3276,7 @@ SymbolFileDWARF::FindNamespace(ConstString name,
   });
 
   if (log && namespace_decl_ctx) {
+    std::string decl_ctx_name = namespace_decl_ctx.GetName();
     GetObjectFile()->GetModule()->LogMessage(
         log,
         "SymbolFileDWARF::FindNamespace (sc, name=\"{0}\") => "
@@ -3276,7 +3284,7 @@ SymbolFileDWARF::FindNamespace(ConstString name,
         name.GetCString(),
         static_cast<const void *>(namespace_decl_ctx.GetTypeSystem()),
         static_cast<const void *>(namespace_decl_ctx.GetOpaqueDeclContext()),
-        namespace_decl_ctx.GetName().AsCString("<NULL>"));
+        decl_ctx_name.empty() ? "<NULL>" : decl_ctx_name);
   }
 
   return namespace_decl_ctx;
@@ -3380,6 +3388,7 @@ Symbol *SymbolFileDWARF::GetObjCClassSymbol(ConstString objc_class_name) {
 // DIE and we want to try and find a type that has the complete definition.
 TypeSP SymbolFileDWARF::FindCompleteObjCDefinitionTypeForDIE(
     const DWARFDIE &die, ConstString type_name, bool must_be_implementation) {
+  std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
 
   TypeSP type_sp;
 
@@ -3557,9 +3566,8 @@ TypeSP SymbolFileDWARF::ParseType(const SymbolContext &sc, const DWARFDIE &die,
   TypeSP type_sp = dwarf_ast->ParseTypeFromDWARF(sc, die, type_is_new_ptr);
   if (type_sp) {
     if (die.Tag() == DW_TAG_subprogram) {
-      std::string scope_qualified_name(GetDeclContextForUID(die.GetID())
-                                           .GetScopeQualifiedName()
-                                           .AsCString(""));
+      std::string scope_qualified_name =
+          GetDeclContextForUID(die.GetID()).GetScopeQualifiedName();
       if (scope_qualified_name.size()) {
         m_function_scope_qualified_name_map[scope_qualified_name].insert(
             *die.GetDIERef());

@@ -43,80 +43,80 @@ define void @load_factor3(ptr %ptr) #0 {
 ; CHECK-IADISABLED-LABEL: load_factor3:
 ; CHECK-IADISABLED:       // %bb.0:
 ; CHECK-IADISABLED-NEXT:    ldr z0, [x0]
-; CHECK-IADISABLED-NEXT:    ldr z4, [x0, #1, mul vl]
+; CHECK-IADISABLED-NEXT:    ldr z2, [x0, #1, mul vl]
 ; CHECK-IADISABLED-NEXT:    ptrue p0.s, vl4
 ; CHECK-IADISABLED-NEXT:    mov w8, v0.s[1]
-; CHECK-IADISABLED-NEXT:    mov z3.s, z0.s[4]
-; CHECK-IADISABLED-NEXT:    mov w9, v0.s[2]
-; CHECK-IADISABLED-NEXT:    mov v1.16b, v0.16b
-; CHECK-IADISABLED-NEXT:    mov z5.s, z0.s[5]
-; CHECK-IADISABLED-NEXT:    mov z6.s, z0.s[6]
-; CHECK-IADISABLED-NEXT:    mov z7.s, z0.s[7]
-; CHECK-IADISABLED-NEXT:    fmov s2, w8
-; CHECK-IADISABLED-NEXT:    fmov w8, s3
-; CHECK-IADISABLED-NEXT:    mov v1.s[1], v0.s[3]
-; CHECK-IADISABLED-NEXT:    fmov s0, w9
-; CHECK-IADISABLED-NEXT:    fmov w9, s5
-; CHECK-IADISABLED-NEXT:    mov z3.s, z4.s[7]
-; CHECK-IADISABLED-NEXT:    mov z5.s, z4.s[4]
-; CHECK-IADISABLED-NEXT:    mov v2.s[1], w8
-; CHECK-IADISABLED-NEXT:    fmov w8, s6
-; CHECK-IADISABLED-NEXT:    mov v0.s[1], w9
-; CHECK-IADISABLED-NEXT:    fmov w9, s7
-; CHECK-IADISABLED-NEXT:    mov v1.s[2], w8
-; CHECK-IADISABLED-NEXT:    fmov w8, s3
-; CHECK-IADISABLED-NEXT:    mov z3.s, z4.s[5]
-; CHECK-IADISABLED-NEXT:    mov v2.s[2], w9
-; CHECK-IADISABLED-NEXT:    mov v0.s[2], v4.s[0]
-; CHECK-IADISABLED-NEXT:    mov v5.s[1], w8
-; CHECK-IADISABLED-NEXT:    mov v1.s[3], v4.s[1]
-; CHECK-IADISABLED-NEXT:    mov v2.s[3], v4.s[2]
-; CHECK-IADISABLED-NEXT:    mov v0.s[3], v4.s[3]
-; CHECK-IADISABLED-NEXT:    mov z4.s, z4.s[6]
-; CHECK-IADISABLED-NEXT:    splice z1.s, p0, z1.s, z5.s
-; CHECK-IADISABLED-NEXT:    splice z2.s, p0, z2.s, z3.s
-; CHECK-IADISABLED-NEXT:    ldr z3, [x0, #2, mul vl]
-; CHECK-IADISABLED-NEXT:    splice z0.s, p0, z0.s, z4.s
-; CHECK-IADISABLED-NEXT:    mov z4.s, z1.s[5]
-; CHECK-IADISABLED-NEXT:    mov z6.s, z1.s[4]
-; CHECK-IADISABLED-NEXT:    mov v16.16b, v1.16b
-; CHECK-IADISABLED-NEXT:    mov z5.s, z3.s[4]
-; CHECK-IADISABLED-NEXT:    mov z7.s, z2.s[4]
-; CHECK-IADISABLED-NEXT:    mov v17.16b, v2.16b
-; CHECK-IADISABLED-NEXT:    mov z18.s, z0.s[4]
-; CHECK-IADISABLED-NEXT:    mov z19.s, z3.s[5]
-; CHECK-IADISABLED-NEXT:    fmov w8, s4
-; CHECK-IADISABLED-NEXT:    mov v16.s[1], v1.s[1]
+; CHECK-IADISABLED-NEXT:    mov z1.s, z0.s[4]
 ; CHECK-IADISABLED-NEXT:    mov v4.16b, v0.16b
+; CHECK-IADISABLED-NEXT:    mov w9, v0.s[2]
+; CHECK-IADISABLED-NEXT:    mov z3.s, z0.s[5]
+; CHECK-IADISABLED-NEXT:    mov z5.s, z0.s[6]
+; CHECK-IADISABLED-NEXT:    mov z6.s, z0.s[7]
+; CHECK-IADISABLED-NEXT:    mov v4.s[1], v0.s[3]
+; CHECK-IADISABLED-NEXT:    fmov s0, w8
+; CHECK-IADISABLED-NEXT:    fmov w8, s1
+; CHECK-IADISABLED-NEXT:    fmov s1, w9
+; CHECK-IADISABLED-NEXT:    fmov w9, s3
+; CHECK-IADISABLED-NEXT:    mov z3.s, z2.s[7]
+; CHECK-IADISABLED-NEXT:    mov v0.s[1], w8
+; CHECK-IADISABLED-NEXT:    fmov w8, s5
+; CHECK-IADISABLED-NEXT:    mov z5.s, z2.s[4]
+; CHECK-IADISABLED-NEXT:    mov v1.s[1], w9
+; CHECK-IADISABLED-NEXT:    fmov w9, s6
+; CHECK-IADISABLED-NEXT:    mov v4.s[2], w8
+; CHECK-IADISABLED-NEXT:    fmov w8, s3
+; CHECK-IADISABLED-NEXT:    mov z3.s, z2.s[5]
+; CHECK-IADISABLED-NEXT:    mov v0.s[2], w9
+; CHECK-IADISABLED-NEXT:    mov v1.s[2], v2.s[0]
+; CHECK-IADISABLED-NEXT:    mov v5.s[1], w8
+; CHECK-IADISABLED-NEXT:    mov v4.s[3], v2.s[1]
+; CHECK-IADISABLED-NEXT:    mov v0.s[3], v2.s[2]
+; CHECK-IADISABLED-NEXT:    mov v1.s[3], v2.s[3]
+; CHECK-IADISABLED-NEXT:    mov z2.s, z2.s[6]
+; CHECK-IADISABLED-NEXT:    splice z4.s, p0, z4.s, z5.s
+; CHECK-IADISABLED-NEXT:    splice z0.s, p0, z0.s, z3.s
+; CHECK-IADISABLED-NEXT:    ldr z3, [x0, #2, mul vl]
+; CHECK-IADISABLED-NEXT:    splice z1.s, p0, z1.s, z2.s
+; CHECK-IADISABLED-NEXT:    mov z2.s, z4.s[5]
+; CHECK-IADISABLED-NEXT:    mov z6.s, z4.s[4]
+; CHECK-IADISABLED-NEXT:    mov v16.16b, v4.16b
+; CHECK-IADISABLED-NEXT:    mov z5.s, z3.s[4]
+; CHECK-IADISABLED-NEXT:    mov z7.s, z0.s[4]
+; CHECK-IADISABLED-NEXT:    mov v17.16b, v0.16b
+; CHECK-IADISABLED-NEXT:    mov z18.s, z1.s[4]
+; CHECK-IADISABLED-NEXT:    mov z19.s, z3.s[5]
+; CHECK-IADISABLED-NEXT:    fmov w8, s2
+; CHECK-IADISABLED-NEXT:    mov v16.s[1], v4.s[1]
+; CHECK-IADISABLED-NEXT:    mov v2.16b, v1.16b
 ; CHECK-IADISABLED-NEXT:    mov v7.s[1], v3.s[0]
-; CHECK-IADISABLED-NEXT:    mov v17.s[1], v2.s[1]
+; CHECK-IADISABLED-NEXT:    mov v17.s[1], v0.s[1]
 ; CHECK-IADISABLED-NEXT:    mov v18.s[1], v3.s[1]
 ; CHECK-IADISABLED-NEXT:    mov v6.s[1], w8
 ; CHECK-IADISABLED-NEXT:    fmov w8, s5
-; CHECK-IADISABLED-NEXT:    mov v4.s[1], v0.s[1]
-; CHECK-IADISABLED-NEXT:    mov v16.s[2], v1.s[2]
+; CHECK-IADISABLED-NEXT:    mov v2.s[1], v1.s[1]
+; CHECK-IADISABLED-NEXT:    mov v16.s[2], v4.s[2]
 ; CHECK-IADISABLED-NEXT:    mov z5.s, z3.s[6]
 ; CHECK-IADISABLED-NEXT:    mov v7.s[2], v3.s[3]
-; CHECK-IADISABLED-NEXT:    mov v17.s[2], v2.s[2]
+; CHECK-IADISABLED-NEXT:    mov v17.s[2], v0.s[2]
 ; CHECK-IADISABLED-NEXT:    mov v18.s[2], w8
 ; CHECK-IADISABLED-NEXT:    fmov w8, s19
 ; CHECK-IADISABLED-NEXT:    mov v6.s[2], v3.s[2]
 ; CHECK-IADISABLED-NEXT:    mov z3.s, z3.s[7]
-; CHECK-IADISABLED-NEXT:    mov v4.s[2], v0.s[2]
-; CHECK-IADISABLED-NEXT:    mov v16.s[3], v1.s[3]
+; CHECK-IADISABLED-NEXT:    mov v2.s[2], v1.s[2]
+; CHECK-IADISABLED-NEXT:    mov v16.s[3], v4.s[3]
 ; CHECK-IADISABLED-NEXT:    fmov w9, s5
-; CHECK-IADISABLED-NEXT:    mov v17.s[3], v2.s[3]
+; CHECK-IADISABLED-NEXT:    mov v17.s[3], v0.s[3]
 ; CHECK-IADISABLED-NEXT:    fmov w10, s3
 ; CHECK-IADISABLED-NEXT:    mov v6.s[3], w8
 ; CHECK-IADISABLED-NEXT:    mov v7.s[3], w9
-; CHECK-IADISABLED-NEXT:    mov v4.s[3], v0.s[3]
+; CHECK-IADISABLED-NEXT:    mov v2.s[3], v1.s[3]
 ; CHECK-IADISABLED-NEXT:    mov v18.s[3], w10
 ; CHECK-IADISABLED-NEXT:    splice z16.s, p0, z16.s, z6.s
 ; CHECK-IADISABLED-NEXT:    splice z17.s, p0, z17.s, z7.s
-; CHECK-IADISABLED-NEXT:    splice z4.s, p0, z4.s, z18.s
+; CHECK-IADISABLED-NEXT:    splice z2.s, p0, z2.s, z18.s
 ; CHECK-IADISABLED-NEXT:    // fake_use: $z16
 ; CHECK-IADISABLED-NEXT:    // fake_use: $z17
-; CHECK-IADISABLED-NEXT:    // fake_use: $z4
+; CHECK-IADISABLED-NEXT:    // fake_use: $z2
 ; CHECK-IADISABLED-NEXT:    ret
   %interleaved.vec = load <24 x i32>, ptr %ptr, align 4
   %v0 = shufflevector <24 x i32> %interleaved.vec, <24 x i32> poison, <8 x i32> <i32 0, i32 3, i32 6, i32 9, i32 12, i32 15, i32 18, i32 21>
@@ -256,43 +256,43 @@ define void @store_factor3(ptr %ptr, <8 x i32> %v0, <8 x i32> %v1, <8 x i32> %v2
 ;
 ; CHECK-IADISABLED-LABEL: store_factor3:
 ; CHECK-IADISABLED:       // %bb.0:
-; CHECK-IADISABLED-NEXT:    mov v7.16b, v1.16b
-; CHECK-IADISABLED-NEXT:    mov v6.s[1], v0.s[3]
+; CHECK-IADISABLED-NEXT:    mov v6.16b, v1.16b
+; CHECK-IADISABLED-NEXT:    mov v7.s[1], v0.s[3]
 ; CHECK-IADISABLED-NEXT:    ptrue p0.s, vl4
 ; CHECK-IADISABLED-NEXT:    dup v16.4s, v3.s[1]
 ; CHECK-IADISABLED-NEXT:    dup v18.4s, v2.s[1]
 ; CHECK-IADISABLED-NEXT:    dup v19.4s, v4.s[2]
 ; CHECK-IADISABLED-NEXT:    mov v21.16b, v0.16b
-; CHECK-IADISABLED-NEXT:    mov v7.s[1], v3.s[0]
-; CHECK-IADISABLED-NEXT:    mov v6.s[2], v2.s[3]
+; CHECK-IADISABLED-NEXT:    mov v6.s[1], v3.s[0]
+; CHECK-IADISABLED-NEXT:    mov v7.s[2], v2.s[3]
 ; CHECK-IADISABLED-NEXT:    mov v16.s[1], v5.s[1]
 ; CHECK-IADISABLED-NEXT:    mov v18.s[1], v4.s[1]
 ; CHECK-IADISABLED-NEXT:    mov v21.s[1], v2.s[0]
-; CHECK-IADISABLED-NEXT:    mov v7.s[3], v1.s[1]
+; CHECK-IADISABLED-NEXT:    mov v6.s[3], v1.s[1]
 ; CHECK-IADISABLED-NEXT:    mov v16.s[2], v1.s[2]
 ; CHECK-IADISABLED-NEXT:    mov v18.s[2], v0.s[2]
 ; CHECK-IADISABLED-NEXT:    mov v21.s[2], v4.s[0]
-; CHECK-IADISABLED-NEXT:    splice z6.s, p0, z6.s, z7.s
-; CHECK-IADISABLED-NEXT:    dup v7.4s, v5.s[2]
+; CHECK-IADISABLED-NEXT:    splice z7.s, p0, z7.s, z6.s
+; CHECK-IADISABLED-NEXT:    dup v6.4s, v5.s[2]
 ; CHECK-IADISABLED-NEXT:    mov v16.s[3], v3.s[2]
 ; CHECK-IADISABLED-NEXT:    mov v18.s[3], v2.s[2]
 ; CHECK-IADISABLED-NEXT:    mov v21.s[3], v0.s[1]
-; CHECK-IADISABLED-NEXT:    mov v7.s[1], v1.s[3]
-; CHECK-IADISABLED-NEXT:    mov z17.s, z6.s[5]
-; CHECK-IADISABLED-NEXT:    mov z20.s, z6.s[4]
-; CHECK-IADISABLED-NEXT:    mov v19.s[1], v6.s[1]
-; CHECK-IADISABLED-NEXT:    mov z1.s, z6.s[7]
+; CHECK-IADISABLED-NEXT:    mov v6.s[1], v1.s[3]
+; CHECK-IADISABLED-NEXT:    mov z17.s, z7.s[5]
+; CHECK-IADISABLED-NEXT:    mov z20.s, z7.s[4]
+; CHECK-IADISABLED-NEXT:    mov v19.s[1], v7.s[1]
+; CHECK-IADISABLED-NEXT:    mov z1.s, z7.s[7]
 ; CHECK-IADISABLED-NEXT:    splice z21.s, p0, z21.s, z18.s
 ; CHECK-IADISABLED-NEXT:    fmov w8, s17
-; CHECK-IADISABLED-NEXT:    mov v7.s[2], v3.s[3]
-; CHECK-IADISABLED-NEXT:    mov v19.s[2], v6.s[2]
+; CHECK-IADISABLED-NEXT:    mov v6.s[2], v3.s[3]
+; CHECK-IADISABLED-NEXT:    mov v19.s[2], v7.s[2]
 ; CHECK-IADISABLED-NEXT:    mov v20.s[1], w8
 ; CHECK-IADISABLED-NEXT:    fmov w8, s1
 ; CHECK-IADISABLED-NEXT:    str z21, [x0]
-; CHECK-IADISABLED-NEXT:    mov v7.s[3], v5.s[3]
+; CHECK-IADISABLED-NEXT:    mov v6.s[3], v5.s[3]
 ; CHECK-IADISABLED-NEXT:    mov v19.s[3], v4.s[3]
 ; CHECK-IADISABLED-NEXT:    mov v20.s[2], v5.s[0]
-; CHECK-IADISABLED-NEXT:    splice z16.s, p0, z16.s, z7.s
+; CHECK-IADISABLED-NEXT:    splice z16.s, p0, z16.s, z6.s
 ; CHECK-IADISABLED-NEXT:    mov v20.s[3], w8
 ; CHECK-IADISABLED-NEXT:    str z16, [x0, #2, mul vl]
 ; CHECK-IADISABLED-NEXT:    splice z19.s, p0, z19.s, z20.s
@@ -965,43 +965,43 @@ define void @load_double_factor4(ptr %ptr) #0 {
 ; CHECK-IADISABLED-NEXT:    ldr z0, [x0, #2, mul vl]
 ; CHECK-IADISABLED-NEXT:    ldr z1, [x0, #3, mul vl]
 ; CHECK-IADISABLED-NEXT:    ptrue p0.d, vl2
-; CHECK-IADISABLED-NEXT:    ldr z2, [x0, #1, mul vl]
-; CHECK-IADISABLED-NEXT:    ldr z3, [x0]
-; CHECK-IADISABLED-NEXT:    mov v4.16b, v0.16b
+; CHECK-IADISABLED-NEXT:    ldr z3, [x0, #1, mul vl]
+; CHECK-IADISABLED-NEXT:    ldr z4, [x0]
+; CHECK-IADISABLED-NEXT:    mov v2.16b, v0.16b
 ; CHECK-IADISABLED-NEXT:    zip1 z5.d, z0.d, z1.d
 ; CHECK-IADISABLED-NEXT:    trn1 z6.d, z0.d, z1.d
 ; CHECK-IADISABLED-NEXT:    trn2 z0.d, z0.d, z1.d
-; CHECK-IADISABLED-NEXT:    mov z7.d, z3.d[3]
-; CHECK-IADISABLED-NEXT:    zip1 z16.d, z3.d, z2.d
-; CHECK-IADISABLED-NEXT:    trn2 z17.d, z3.d, z2.d
-; CHECK-IADISABLED-NEXT:    mov v4.d[1], v1.d[0]
-; CHECK-IADISABLED-NEXT:    mov z1.d, z2.d[3]
+; CHECK-IADISABLED-NEXT:    mov z7.d, z4.d[3]
+; CHECK-IADISABLED-NEXT:    zip1 z16.d, z4.d, z3.d
+; CHECK-IADISABLED-NEXT:    trn2 z17.d, z4.d, z3.d
+; CHECK-IADISABLED-NEXT:    mov v2.d[1], v1.d[0]
+; CHECK-IADISABLED-NEXT:    mov z1.d, z3.d[3]
 ; CHECK-IADISABLED-NEXT:    mov z18.d, z5.d[3]
 ; CHECK-IADISABLED-NEXT:    mov v16.d[1], v16.d[1]
 ; CHECK-IADISABLED-NEXT:    mov z5.d, z5.d[2]
-; CHECK-IADISABLED-NEXT:    zip2 z2.d, z3.d, z2.d
-; CHECK-IADISABLED-NEXT:    mov z3.d, z0.d[3]
+; CHECK-IADISABLED-NEXT:    zip2 z3.d, z4.d, z3.d
+; CHECK-IADISABLED-NEXT:    mov z4.d, z0.d[3]
 ; CHECK-IADISABLED-NEXT:    mov z0.d, z0.d[2]
 ; CHECK-IADISABLED-NEXT:    mov v17.d[1], v17.d[1]
 ; CHECK-IADISABLED-NEXT:    mov v7.d[1], v1.d[0]
 ; CHECK-IADISABLED-NEXT:    mov z1.d, z6.d[3]
 ; CHECK-IADISABLED-NEXT:    mov z6.d, z6.d[2]
-; CHECK-IADISABLED-NEXT:    splice z4.d, p0, z4.d, z4.d
+; CHECK-IADISABLED-NEXT:    splice z2.d, p0, z2.d, z2.d
 ; CHECK-IADISABLED-NEXT:    mov v5.d[1], v18.d[0]
-; CHECK-IADISABLED-NEXT:    mov v2.d[1], v2.d[1]
-; CHECK-IADISABLED-NEXT:    mov v0.d[1], v3.d[0]
+; CHECK-IADISABLED-NEXT:    mov v3.d[1], v3.d[1]
+; CHECK-IADISABLED-NEXT:    mov v0.d[1], v4.d[0]
 ; CHECK-IADISABLED-NEXT:    mov v6.d[1], v1.d[0]
 ; CHECK-IADISABLED-NEXT:    mov v7.d[1], v7.d[1]
-; CHECK-IADISABLED-NEXT:    mov z19.d, z4.d[3]
-; CHECK-IADISABLED-NEXT:    mov z4.d, z4.d[2]
+; CHECK-IADISABLED-NEXT:    mov z19.d, z2.d[3]
+; CHECK-IADISABLED-NEXT:    mov z2.d, z2.d[2]
 ; CHECK-IADISABLED-NEXT:    splice z17.d, p0, z17.d, z5.d
-; CHECK-IADISABLED-NEXT:    splice z2.d, p0, z2.d, z6.d
-; CHECK-IADISABLED-NEXT:    mov v4.d[1], v19.d[0]
+; CHECK-IADISABLED-NEXT:    splice z3.d, p0, z3.d, z6.d
+; CHECK-IADISABLED-NEXT:    mov v2.d[1], v19.d[0]
 ; CHECK-IADISABLED-NEXT:    splice z7.d, p0, z7.d, z0.d
-; CHECK-IADISABLED-NEXT:    splice z16.d, p0, z16.d, z4.d
+; CHECK-IADISABLED-NEXT:    splice z16.d, p0, z16.d, z2.d
 ; CHECK-IADISABLED-NEXT:    // fake_use: $z16
 ; CHECK-IADISABLED-NEXT:    // fake_use: $z17
-; CHECK-IADISABLED-NEXT:    // fake_use: $z2
+; CHECK-IADISABLED-NEXT:    // fake_use: $z3
 ; CHECK-IADISABLED-NEXT:    // fake_use: $z7
 ; CHECK-IADISABLED-NEXT:    ret
   %interleaved.vec = load <16 x double>, ptr %ptr, align 4
@@ -1028,69 +1028,69 @@ define void @load_float_factor3(ptr %ptr) #0 {
 ;
 ; CHECK-IADISABLED-LABEL: load_float_factor3:
 ; CHECK-IADISABLED:       // %bb.0:
-; CHECK-IADISABLED-NEXT:    ldr z1, [x0]
+; CHECK-IADISABLED-NEXT:    ldr z0, [x0]
 ; CHECK-IADISABLED-NEXT:    ldr z6, [x0, #1, mul vl]
 ; CHECK-IADISABLED-NEXT:    ptrue p0.s, vl4
-; CHECK-IADISABLED-NEXT:    mov v3.16b, v1.16b
-; CHECK-IADISABLED-NEXT:    mov z4.s, z1.s[4]
-; CHECK-IADISABLED-NEXT:    mov z0.s, z1.s[1]
-; CHECK-IADISABLED-NEXT:    mov z5.s, z1.s[5]
-; CHECK-IADISABLED-NEXT:    mov z2.s, z1.s[2]
-; CHECK-IADISABLED-NEXT:    mov z7.s, z1.s[6]
-; CHECK-IADISABLED-NEXT:    mov v3.s[1], v1.s[3]
-; CHECK-IADISABLED-NEXT:    mov v0.s[1], v4.s[0]
-; CHECK-IADISABLED-NEXT:    mov z1.s, z1.s[7]
-; CHECK-IADISABLED-NEXT:    mov v2.s[1], v5.s[0]
-; CHECK-IADISABLED-NEXT:    mov z4.s, z6.s[7]
-; CHECK-IADISABLED-NEXT:    mov z5.s, z6.s[4]
-; CHECK-IADISABLED-NEXT:    mov v3.s[2], v7.s[0]
-; CHECK-IADISABLED-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-IADISABLED-NEXT:    mov v5.s[1], v4.s[0]
-; CHECK-IADISABLED-NEXT:    mov v2.s[2], v6.s[0]
-; CHECK-IADISABLED-NEXT:    mov z1.s, z6.s[5]
-; CHECK-IADISABLED-NEXT:    mov z4.s, z6.s[6]
-; CHECK-IADISABLED-NEXT:    mov v3.s[3], v6.s[1]
-; CHECK-IADISABLED-NEXT:    mov v0.s[3], v6.s[2]
-; CHECK-IADISABLED-NEXT:    mov v2.s[3], v6.s[3]
-; CHECK-IADISABLED-NEXT:    splice z3.s, p0, z3.s, z5.s
-; CHECK-IADISABLED-NEXT:    splice z0.s, p0, z0.s, z1.s
-; CHECK-IADISABLED-NEXT:    ldr z1, [x0, #2, mul vl]
-; CHECK-IADISABLED-NEXT:    splice z2.s, p0, z2.s, z4.s
-; CHECK-IADISABLED-NEXT:    mov z18.s, z1.s[4]
-; CHECK-IADISABLED-NEXT:    mov z19.s, z1.s[5]
-; CHECK-IADISABLED-NEXT:    mov z4.s, z3.s[5]
-; CHECK-IADISABLED-NEXT:    mov z5.s, z3.s[4]
-; CHECK-IADISABLED-NEXT:    mov v6.16b, v3.16b
-; CHECK-IADISABLED-NEXT:    mov z7.s, z0.s[4]
-; CHECK-IADISABLED-NEXT:    mov z16.s, z2.s[4]
-; CHECK-IADISABLED-NEXT:    mov v17.16b, v0.16b
-; CHECK-IADISABLED-NEXT:    mov v6.s[1], v3.s[1]
-; CHECK-IADISABLED-NEXT:    mov v5.s[1], v4.s[0]
-; CHECK-IADISABLED-NEXT:    mov v4.16b, v2.16b
-; CHECK-IADISABLED-NEXT:    mov v17.s[1], v0.s[1]
-; CHECK-IADISABLED-NEXT:    mov v7.s[1], v1.s[0]
-; CHECK-IADISABLED-NEXT:    mov v16.s[1], v1.s[1]
-; CHECK-IADISABLED-NEXT:    mov v4.s[1], v2.s[1]
-; CHECK-IADISABLED-NEXT:    mov v6.s[2], v3.s[2]
-; CHECK-IADISABLED-NEXT:    mov v5.s[2], v1.s[2]
-; CHECK-IADISABLED-NEXT:    mov v17.s[2], v0.s[2]
-; CHECK-IADISABLED-NEXT:    mov v7.s[2], v1.s[3]
+; CHECK-IADISABLED-NEXT:    mov v5.16b, v0.16b
+; CHECK-IADISABLED-NEXT:    mov z1.s, z0.s[4]
+; CHECK-IADISABLED-NEXT:    mov z2.s, z0.s[1]
+; CHECK-IADISABLED-NEXT:    mov z3.s, z0.s[5]
+; CHECK-IADISABLED-NEXT:    mov z4.s, z0.s[2]
+; CHECK-IADISABLED-NEXT:    mov z7.s, z0.s[6]
+; CHECK-IADISABLED-NEXT:    mov v5.s[1], v0.s[3]
+; CHECK-IADISABLED-NEXT:    mov v2.s[1], v1.s[0]
+; CHECK-IADISABLED-NEXT:    mov z0.s, z0.s[7]
+; CHECK-IADISABLED-NEXT:    mov v4.s[1], v3.s[0]
+; CHECK-IADISABLED-NEXT:    mov z1.s, z6.s[7]
+; CHECK-IADISABLED-NEXT:    mov z3.s, z6.s[4]
+; CHECK-IADISABLED-NEXT:    mov v5.s[2], v7.s[0]
+; CHECK-IADISABLED-NEXT:    mov v2.s[2], v0.s[0]
+; CHECK-IADISABLED-NEXT:    mov v3.s[1], v1.s[0]
+; CHECK-IADISABLED-NEXT:    mov v4.s[2], v6.s[0]
+; CHECK-IADISABLED-NEXT:    mov z0.s, z6.s[5]
+; CHECK-IADISABLED-NEXT:    mov z1.s, z6.s[6]
+; CHECK-IADISABLED-NEXT:    mov v5.s[3], v6.s[1]
+; CHECK-IADISABLED-NEXT:    mov v2.s[3], v6.s[2]
+; CHECK-IADISABLED-NEXT:    mov v4.s[3], v6.s[3]
+; CHECK-IADISABLED-NEXT:    splice z5.s, p0, z5.s, z3.s
+; CHECK-IADISABLED-NEXT:    splice z2.s, p0, z2.s, z0.s
+; CHECK-IADISABLED-NEXT:    ldr z0, [x0, #2, mul vl]
+; CHECK-IADISABLED-NEXT:    splice z4.s, p0, z4.s, z1.s
+; CHECK-IADISABLED-NEXT:    mov z18.s, z0.s[4]
+; CHECK-IADISABLED-NEXT:    mov z19.s, z0.s[5]
+; CHECK-IADISABLED-NEXT:    mov z1.s, z5.s[5]
+; CHECK-IADISABLED-NEXT:    mov z3.s, z5.s[4]
+; CHECK-IADISABLED-NEXT:    mov v6.16b, v5.16b
+; CHECK-IADISABLED-NEXT:    mov z7.s, z2.s[4]
+; CHECK-IADISABLED-NEXT:    mov z16.s, z4.s[4]
+; CHECK-IADISABLED-NEXT:    mov v17.16b, v2.16b
+; CHECK-IADISABLED-NEXT:    mov v6.s[1], v5.s[1]
+; CHECK-IADISABLED-NEXT:    mov v3.s[1], v1.s[0]
+; CHECK-IADISABLED-NEXT:    mov v1.16b, v4.16b
+; CHECK-IADISABLED-NEXT:    mov v17.s[1], v2.s[1]
+; CHECK-IADISABLED-NEXT:    mov v7.s[1], v0.s[0]
+; CHECK-IADISABLED-NEXT:    mov v16.s[1], v0.s[1]
+; CHECK-IADISABLED-NEXT:    mov v1.s[1], v4.s[1]
+; CHECK-IADISABLED-NEXT:    mov v6.s[2], v5.s[2]
+; CHECK-IADISABLED-NEXT:    mov v3.s[2], v0.s[2]
+; CHECK-IADISABLED-NEXT:    mov v17.s[2], v2.s[2]
+; CHECK-IADISABLED-NEXT:    mov v7.s[2], v0.s[3]
 ; CHECK-IADISABLED-NEXT:    mov v16.s[2], v18.s[0]
-; CHECK-IADISABLED-NEXT:    mov z18.s, z1.s[6]
-; CHECK-IADISABLED-NEXT:    mov z1.s, z1.s[7]
-; CHECK-IADISABLED-NEXT:    mov v4.s[2], v2.s[2]
-; CHECK-IADISABLED-NEXT:    mov v6.s[3], v3.s[3]
-; CHECK-IADISABLED-NEXT:    mov v5.s[3], v19.s[0]
-; CHECK-IADISABLED-NEXT:    mov v17.s[3], v0.s[3]
+; CHECK-IADISABLED-NEXT:    mov z18.s, z0.s[6]
+; CHECK-IADISABLED-NEXT:    mov z0.s, z0.s[7]
+; CHECK-IADISABLED-NEXT:    mov v1.s[2], v4.s[2]
+; CHECK-IADISABLED-NEXT:    mov v6.s[3], v5.s[3]
+; CHECK-IADISABLED-NEXT:    mov v3.s[3], v19.s[0]
+; CHECK-IADISABLED-NEXT:    mov v17.s[3], v2.s[3]
 ; CHECK-IADISABLED-NEXT:    mov v7.s[3], v18.s[0]
-; CHECK-IADISABLED-NEXT:    mov v16.s[3], v1.s[0]
-; CHECK-IADISABLED-NEXT:    mov v4.s[3], v2.s[3]
-; CHECK-IADISABLED-NEXT:    splice z6.s, p0, z6.s, z5.s
+; CHECK-IADISABLED-NEXT:    mov v16.s[3], v0.s[0]
+; CHECK-IADISABLED-NEXT:    mov v1.s[3], v4.s[3]
+; CHECK-IADISABLED-NEXT:    splice z6.s, p0, z6.s, z3.s
 ; CHECK-IADISABLED-NEXT:    splice z17.s, p0, z17.s, z7.s
-; CHECK-IADISABLED-NEXT:    splice z4.s, p0, z4.s, z16.s
+; CHECK-IADISABLED-NEXT:    splice z1.s, p0, z1.s, z16.s
 ; CHECK-IADISABLED-NEXT:    // fake_use: $z6
 ; CHECK-IADISABLED-NEXT:    // fake_use: $z17
-; CHECK-IADISABLED-NEXT:    // fake_use: $z4
+; CHECK-IADISABLED-NEXT:    // fake_use: $z1
 ; CHECK-IADISABLED-NEXT:    ret
   %interleaved.vec = load <24 x float>, ptr %ptr, align 4
   %v0 = shufflevector <24 x float> %interleaved.vec, <24 x float> poison, <8 x i32> <i32 0, i32 3, i32 6, i32 9, i32 12, i32 15, i32 18, i32 21>
@@ -1234,42 +1234,42 @@ define void @store_float_factor3(ptr %ptr, <8 x float> %v0, <8 x float> %v1, <8 
 ;
 ; CHECK-IADISABLED-LABEL: store_float_factor3:
 ; CHECK-IADISABLED:       // %bb.0:
-; CHECK-IADISABLED-NEXT:    mov v7.16b, v1.16b
-; CHECK-IADISABLED-NEXT:    mov v6.s[1], v0.s[3]
+; CHECK-IADISABLED-NEXT:    mov v6.16b, v1.16b
+; CHECK-IADISABLED-NEXT:    mov v7.s[1], v0.s[3]
 ; CHECK-IADISABLED-NEXT:    ptrue p0.s, vl4
 ; CHECK-IADISABLED-NEXT:    dup v16.4s, v3.s[1]
 ; CHECK-IADISABLED-NEXT:    dup v17.4s, v2.s[1]
 ; CHECK-IADISABLED-NEXT:    dup v18.4s, v4.s[2]
 ; CHECK-IADISABLED-NEXT:    mov v21.16b, v0.16b
-; CHECK-IADISABLED-NEXT:    mov v7.s[1], v3.s[0]
-; CHECK-IADISABLED-NEXT:    mov v6.s[2], v2.s[3]
+; CHECK-IADISABLED-NEXT:    mov v6.s[1], v3.s[0]
+; CHECK-IADISABLED-NEXT:    mov v7.s[2], v2.s[3]
 ; CHECK-IADISABLED-NEXT:    mov v16.s[1], v5.s[1]
 ; CHECK-IADISABLED-NEXT:    mov v17.s[1], v4.s[1]
 ; CHECK-IADISABLED-NEXT:    mov v21.s[1], v2.s[0]
-; CHECK-IADISABLED-NEXT:    mov v7.s[3], v1.s[1]
+; CHECK-IADISABLED-NEXT:    mov v6.s[3], v1.s[1]
 ; CHECK-IADISABLED-NEXT:    mov v16.s[2], v1.s[2]
 ; CHECK-IADISABLED-NEXT:    mov v17.s[2], v0.s[2]
 ; CHECK-IADISABLED-NEXT:    mov v21.s[2], v4.s[0]
-; CHECK-IADISABLED-NEXT:    splice z6.s, p0, z6.s, z7.s
-; CHECK-IADISABLED-NEXT:    dup v7.4s, v5.s[2]
+; CHECK-IADISABLED-NEXT:    splice z7.s, p0, z7.s, z6.s
+; CHECK-IADISABLED-NEXT:    dup v6.4s, v5.s[2]
 ; CHECK-IADISABLED-NEXT:    mov v16.s[3], v3.s[2]
 ; CHECK-IADISABLED-NEXT:    mov v17.s[3], v2.s[2]
 ; CHECK-IADISABLED-NEXT:    mov v21.s[3], v0.s[1]
-; CHECK-IADISABLED-NEXT:    mov v7.s[1], v1.s[3]
-; CHECK-IADISABLED-NEXT:    mov z19.s, z6.s[5]
-; CHECK-IADISABLED-NEXT:    mov z20.s, z6.s[4]
-; CHECK-IADISABLED-NEXT:    mov v18.s[1], v6.s[1]
-; CHECK-IADISABLED-NEXT:    mov z1.s, z6.s[7]
+; CHECK-IADISABLED-NEXT:    mov v6.s[1], v1.s[3]
+; CHECK-IADISABLED-NEXT:    mov z19.s, z7.s[5]
+; CHECK-IADISABLED-NEXT:    mov z20.s, z7.s[4]
+; CHECK-IADISABLED-NEXT:    mov v18.s[1], v7.s[1]
+; CHECK-IADISABLED-NEXT:    mov z1.s, z7.s[7]
 ; CHECK-IADISABLED-NEXT:    splice z21.s, p0, z21.s, z17.s
 ; CHECK-IADISABLED-NEXT:    mov v20.s[1], v19.s[0]
-; CHECK-IADISABLED-NEXT:    mov v7.s[2], v3.s[3]
-; CHECK-IADISABLED-NEXT:    mov v18.s[2], v6.s[2]
+; CHECK-IADISABLED-NEXT:    mov v6.s[2], v3.s[3]
+; CHECK-IADISABLED-NEXT:    mov v18.s[2], v7.s[2]
 ; CHECK-IADISABLED-NEXT:    str z21, [x0]
 ; CHECK-IADISABLED-NEXT:    mov v20.s[2], v5.s[0]
-; CHECK-IADISABLED-NEXT:    mov v7.s[3], v5.s[3]
+; CHECK-IADISABLED-NEXT:    mov v6.s[3], v5.s[3]
 ; CHECK-IADISABLED-NEXT:    mov v18.s[3], v4.s[3]
 ; CHECK-IADISABLED-NEXT:    mov v20.s[3], v1.s[0]
-; CHECK-IADISABLED-NEXT:    splice z16.s, p0, z16.s, z7.s
+; CHECK-IADISABLED-NEXT:    splice z16.s, p0, z16.s, z6.s
 ; CHECK-IADISABLED-NEXT:    splice z18.s, p0, z18.s, z20.s
 ; CHECK-IADISABLED-NEXT:    str z16, [x0, #2, mul vl]
 ; CHECK-IADISABLED-NEXT:    str z18, [x0, #1, mul vl]
