@@ -9296,6 +9296,8 @@ bool InitializationSequence::Diagnose(Sema &S,
     if (OnlyArg && (Failure == FK_ConversionFailed ||
                     Failure == FK_ReferenceInitDropsQualifiers))
       S.noteSafeCxxConstOverload(OnlyArg);
+    if (OnlyArg && Failure == FK_ConversionFailed)
+      S.noteSafeCxxAddressForBorrow(OnlyArg, DestType);
   });
 
   switch (Failure) {

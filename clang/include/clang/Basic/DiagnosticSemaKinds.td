@@ -4274,7 +4274,7 @@ def err_safecxx_uninitialized_use : Error<
   "cannot use %select{uninitialized|potentially uninitialized|"
   "partially initialized}0 object '%1' of type %2">;
 def note_safecxx_uninitialized_declared : Note<
-  "'%0' declared here">;
+  "'%0' declared here%select{|; initialize it in its declaration}1">;
 def err_safecxx_borrow_conflict : Error<
   "cannot %select{read|write to|relocate|borrow|mutably borrow|"
   "take a mutable address of|drop}0 %select{'%2'|a temporary}1 while it is "
@@ -4494,6 +4494,9 @@ def err_safecxx_trivial_spec : Error<
   "only a destructor or a relocation constructor can be '= trivial'">;
 def err_safecxx_rel_array : Error<
   "relocation of an object of array type %0 is not supported">;
+def note_safecxx_address_for_borrow : Note<
+  "%select{pass the object, which is borrowed implicitly|"
+  "write '^' to borrow the object mutably}0">;
 def note_safecxx_const_overload : Note<
   "the const overload of %0 is called because its object is not in the "
   "mutable context; write 'mut' to call the non-const overload">;

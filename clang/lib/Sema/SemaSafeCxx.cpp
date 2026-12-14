@@ -958,13 +958,27 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
   if (getLangOpts().SafeCxxDumpMIR)
     MIR->print(llvm::outs(), Context);
 
+  // A local variable declared without an initializer can be given one; the
+  // fix is offered once per variable.
+  llvm::SmallPtrSet<const VarDecl *, 4> InitFixOffered;
   safecxx::mir::checkInitialization(
       *MIR, [&](const safecxx::mir::UninitializedUse &U) {
         ++NumSafeCxxCheckErrors;
         Diag(U.Loc, diag::err_safecxx_uninitialized_use)
             << static_cast<unsigned>(U.K) << U.Name << U.Type;
+        FixItHint InitFix;
+        const auto *VD = dyn_cast<VarDecl>(U.Decl);
+        if (VD && VD->isLocalVarDecl() && !VD->hasInit() &&
+            !VD->getEndLoc().isMacroID() && InitFixOffered.insert(VD).second) {
+          SourceLocation End = getLocForEndOfToken(VD->getEndLoc());
+          std::string Init = getFixItZeroInitializerForType(VD->getType(), End);
+          if (Init.empty() && VD->getType()->isConstantArrayType())
+            Init = " = {}";
+          if (End.isValid() && !Init.empty())
+            InitFix = FixItHint::CreateInsertion(End, Init);
+        }
         Diag(U.Decl->getLocation(), diag::note_safecxx_uninitialized_declared)
-            << U.Decl->getName();
+            << U.Decl->getName() << !InitFix.isNull() << InitFix;
       });
 
   safecxx::mir::RegionInference Regions(Context, *MIR);
@@ -3487,6 +3501,30 @@ ExprResult Sema::BuildSafeCxxCopy(SourceLocation OpLoc, Expr *E) {
   auto *PE = new (Context) ParenExpr(OpLoc, E->getEndLoc(), Copy);
   PE->setSafeCxxCpy();
   return PE;
+}
+
+void Sema::noteSafeCxxAddressForBorrow(const Expr *E, QualType ToType) {
+  if (!E || ToType.isNull())
+    return;
+  const auto *BT = ToType.getNonReferenceType()->getAs<BorrowType>();
+  const auto *UO = dyn_cast<UnaryOperator>(E->IgnoreParenImpCasts());
+  if (!BT || !UO || UO->getOpcode() != UO_AddrOf ||
+      UO->getOperatorLoc().isMacroID())
+    return;
+  QualType From = UO->getSubExpr()->getType();
+  QualType To = BT->getPointeeType();
+  if (!Context.hasSameUnqualifiedType(From, To))
+    return;
+  // A shared borrow is formed from an lvalue implicitly; a mutable one is
+  // written '^x' and needs a mutable object.
+  bool Mutable = !To.isConstQualified();
+  if (Mutable && From.isConstQualified())
+    return;
+  SourceLocation Op = UO->getOperatorLoc();
+  Diag(Op, diag::note_safecxx_address_for_borrow)
+      << Mutable
+      << (Mutable ? FixItHint::CreateReplacement(Op, "^")
+                  : FixItHint::CreateRemoval(Op));
 }
 
 void Sema::noteSafeCxxConstOverload(const Expr *E) {

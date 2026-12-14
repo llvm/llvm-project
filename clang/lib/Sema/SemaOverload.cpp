@@ -12801,6 +12801,8 @@ static void DiagnoseBadConversion(Sema &S, OverloadCandidate *Cand,
   }
 
   S.Diag(Fn->getLocation(), FDiag);
+  if (Cand->Fix.Hints.empty())
+    S.noteSafeCxxAddressForBorrow(FromExpr, ToTy);
 
   MaybeEmitInheritedConstructorNote(S, Cand->FoundDecl);
 }

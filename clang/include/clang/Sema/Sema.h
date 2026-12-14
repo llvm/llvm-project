@@ -9485,6 +9485,10 @@ public:
   /// because its object is outside the mutable context, with a 'mut' fix-it.
   void noteSafeCxxConstOverload(const Expr *E);
 
+  /// Safe C++: after a failed conversion of '&x' to a borrow of x's type,
+  /// suggest borrowing x instead.
+  void noteSafeCxxAddressForBorrow(const Expr *E, QualType ToType);
+
   /// Safe C++: fix-its that put the prefix \p Keyword (`cpy`, `mut`) before
   /// \p E, parenthesizing an infix or conditional expression, which the
   /// prefix would otherwise bind only the first operand of. A location gets
