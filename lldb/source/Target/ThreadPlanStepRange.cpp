@@ -255,7 +255,10 @@ bool ThreadPlanStepRange::IsCurrentFrameEquivalentToStartFrame() {
 
   // Let the Language decide if these contexts are equivalent.
   SymbolContext sc = frame->GetSymbolContext(eSymbolContextEverything);
-  Language *language = Language::FindPlugin(sc.GetLanguage());
+  lldb::LanguageType language_type = sc.GetLanguage();
+  if (language_type != m_addr_context.GetLanguage())
+    return false;
+  Language *language = Language::FindPlugin(language_type);
   return language && language->AreEqualForFrameComparison(sc, m_addr_context)
                          .value_or(false);
 }
