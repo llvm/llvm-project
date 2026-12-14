@@ -348,12 +348,13 @@ cleanup:
 #endif
 
 // CHDIR(DIR)
-int RTNAME(Chdir)(const char *name, std::int64_t nameLength) {
+int RTNAME(Chdir)(const char *name, std::int64_t nameLength,
+    const char *sourceFile, int line) {
   if (!name || nameLength < 0) {
     return EINVAL;
   }
 
-  Terminator terminator{__FILE__, __LINE__};
+  Terminator terminator{sourceFile, line};
   auto pathLength{TrimTrailingSpaces(name, nameLength)};
   auto path{SaveDefaultCharacter(name, pathLength, terminator)};
 
