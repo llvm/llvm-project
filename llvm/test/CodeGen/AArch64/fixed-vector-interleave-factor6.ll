@@ -4,31 +4,404 @@
 
 ; Interleave tests
 
+define void @interleave_f6_v64_i8_intrinsic(ptr noalias align 8 %packed, ptr noalias align 8 %plane0, ptr noalias align 8 %plane1, ptr noalias align 8 %plane2, ptr noalias align 8 %plane3, ptr noalias align 8 %plane4, ptr noalias align 8 %plane5, i64 %n) #0 {
+; NEON-LABEL: interleave_f6_v64_i8_intrinsic:
+; NEON:       // %bb.0: // %vector.ph
+; NEON-NEXT:    adrp x8, .LCPI0_0
+; NEON-NEXT:    adrp x9, .LCPI0_1
+; NEON-NEXT:    adrp x10, .LCPI0_2
+; NEON-NEXT:    ldr q0, [x8, :lo12:.LCPI0_0]
+; NEON-NEXT:    ldr q1, [x9, :lo12:.LCPI0_1]
+; NEON-NEXT:    ldr q2, [x10, :lo12:.LCPI0_2]
+; NEON-NEXT:    and x8, x7, #0xfffffffffffffff8
+; NEON-NEXT:  .LBB0_1: // %vector.body
+; NEON-NEXT:    // =>This Inner Loop Header: Depth=1
+; NEON-NEXT:    ldr d3, [x1], #8
+; NEON-NEXT:    subs x8, x8, #8
+; NEON-NEXT:    ldr d4, [x3], #8
+; NEON-NEXT:    ldr d6, [x6], #8
+; NEON-NEXT:    ldr d5, [x5], #8
+; NEON-NEXT:    mov v5.d[1], v6.d[0]
+; NEON-NEXT:    ldr d6, [x4], #8
+; NEON-NEXT:    mov v4.d[1], v6.d[0]
+; NEON-NEXT:    ldr d6, [x2], #8
+; NEON-NEXT:    mov v3.d[1], v6.d[0]
+; NEON-NEXT:    tbl v6.16b, { v3.16b, v4.16b, v5.16b }, v2.16b
+; NEON-NEXT:    tbl v7.16b, { v3.16b, v4.16b, v5.16b }, v1.16b
+; NEON-NEXT:    tbl v3.16b, { v3.16b, v4.16b, v5.16b }, v0.16b
+; NEON-NEXT:    stp q7, q6, [x0, #16]
+; NEON-NEXT:    str q3, [x0], #48
+; NEON-NEXT:    b.ne .LBB0_1
+; NEON-NEXT:  // %bb.2: // %exit
+; NEON-NEXT:    ret
+;
+; SVE-LABEL: interleave_f6_v64_i8_intrinsic:
+; SVE:       // %bb.0: // %vector.ph
+; SVE-NEXT:    stp d13, d12, [sp, #-48]! // 16-byte Folded Spill
+; SVE-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
+; SVE-NEXT:    stp d9, d8, [sp, #32] // 16-byte Folded Spill
+; SVE-NEXT:    .cfi_def_cfa_offset 48
+; SVE-NEXT:    .cfi_offset b8, -8
+; SVE-NEXT:    .cfi_offset b9, -16
+; SVE-NEXT:    .cfi_offset b10, -24
+; SVE-NEXT:    .cfi_offset b11, -32
+; SVE-NEXT:    .cfi_offset b12, -40
+; SVE-NEXT:    .cfi_offset b13, -48
+; SVE-NEXT:    and x8, x7, #0xfffffffffffffff8
+; SVE-NEXT:  .LBB0_1: // %vector.body
+; SVE-NEXT:    // =>This Inner Loop Header: Depth=1
+; SVE-NEXT:    ldr d0, [x6]
+; SVE-NEXT:    ldr d1, [x3]
+; SVE-NEXT:    subs x8, x8, #8
+; SVE-NEXT:    ldr d3, [x5]
+; SVE-NEXT:    ldr d2, [x1]
+; SVE-NEXT:    add x6, x6, #8
+; SVE-NEXT:    mov z4.b, z0.b[7]
+; SVE-NEXT:    mov z5.b, z1.b[7]
+; SVE-NEXT:    mov z6.b, z0.b[6]
+; SVE-NEXT:    mov z7.b, z1.b[6]
+; SVE-NEXT:    mov z16.b, z0.b[5]
+; SVE-NEXT:    mov z17.b, z1.b[5]
+; SVE-NEXT:    ldr d21, [x2]
+; SVE-NEXT:    mov z18.b, z0.b[4]
+; SVE-NEXT:    mov z19.b, z1.b[4]
+; SVE-NEXT:    zip1 z5.b, z5.b, z4.b
+; SVE-NEXT:    ldr d4, [x4]
+; SVE-NEXT:    mov z20.b, z3.b[7]
+; SVE-NEXT:    zip1 z6.b, z7.b, z6.b
+; SVE-NEXT:    zip1 z7.b, z17.b, z16.b
+; SVE-NEXT:    mov z16.b, z21.b[7]
+; SVE-NEXT:    mov z17.b, z3.b[6]
+; SVE-NEXT:    mov z22.b, z21.b[6]
+; SVE-NEXT:    mov z23.b, z3.b[5]
+; SVE-NEXT:    mov z24.b, z21.b[5]
+; SVE-NEXT:    mov z25.b, z3.b[4]
+; SVE-NEXT:    add x5, x5, #8
+; SVE-NEXT:    mov z26.b, z21.b[4]
+; SVE-NEXT:    mov z27.b, z4.b[7]
+; SVE-NEXT:    add x4, x4, #8
+; SVE-NEXT:    mov z28.b, z2.b[7]
+; SVE-NEXT:    mov z29.b, z4.b[6]
+; SVE-NEXT:    add x3, x3, #8
+; SVE-NEXT:    mov z30.b, z2.b[6]
+; SVE-NEXT:    mov z31.b, z4.b[5]
+; SVE-NEXT:    add x2, x2, #8
+; SVE-NEXT:    mov z8.b, z2.b[5]
+; SVE-NEXT:    mov z9.b, z4.b[4]
+; SVE-NEXT:    add x1, x1, #8
+; SVE-NEXT:    mov z10.b, z2.b[4]
+; SVE-NEXT:    zip1 z18.b, z19.b, z18.b
+; SVE-NEXT:    zip1 z16.b, z16.b, z20.b
+; SVE-NEXT:    zip1 z17.b, z22.b, z17.b
+; SVE-NEXT:    zip1 z19.b, z24.b, z23.b
+; SVE-NEXT:    zip1 z20.b, z26.b, z25.b
+; SVE-NEXT:    zip1 z22.b, z28.b, z27.b
+; SVE-NEXT:    zip1 z23.b, z30.b, z29.b
+; SVE-NEXT:    zip1 z24.b, z8.b, z31.b
+; SVE-NEXT:    zip1 z25.b, z10.b, z9.b
+; SVE-NEXT:    zip1 z5.h, z6.h, z5.h
+; SVE-NEXT:    zip1 z6.h, z18.h, z7.h
+; SVE-NEXT:    zip1 z7.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z16.h, z20.h, z19.h
+; SVE-NEXT:    zip1 z0.b, z1.b, z0.b
+; SVE-NEXT:    zip1 z17.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z2.b, z2.b, z4.b
+; SVE-NEXT:    zip1 z1.b, z21.b, z3.b
+; SVE-NEXT:    zip1 z18.h, z25.h, z24.h
+; SVE-NEXT:    zip1 z6.s, z6.s, z5.s
+; SVE-NEXT:    zip1 z7.s, z16.s, z7.s
+; SVE-NEXT:    mov z28.b, z0.b[3]
+; SVE-NEXT:    mov z31.b, z0.b[2]
+; SVE-NEXT:    mov z27.b, z2.b[4]
+; SVE-NEXT:    mov z29.b, z1.b[3]
+; SVE-NEXT:    mov z30.b, z2.b[3]
+; SVE-NEXT:    zip1 z16.s, z18.s, z17.s
+; SVE-NEXT:    mov z5.b, z6.b[7]
+; SVE-NEXT:    mov z19.b, z6.b[6]
+; SVE-NEXT:    mov z17.b, z7.b[7]
+; SVE-NEXT:    mov z20.b, z7.b[6]
+; SVE-NEXT:    mov z23.b, z6.b[5]
+; SVE-NEXT:    mov z24.b, z7.b[5]
+; SVE-NEXT:    mov z25.b, z7.b[2]
+; SVE-NEXT:    mov z26.b, z7.b[1]
+; SVE-NEXT:    mov z18.b, z16.b[7]
+; SVE-NEXT:    mov z22.b, z16.b[6]
+; SVE-NEXT:    mov z3.b, z16.b[2]
+; SVE-NEXT:    zip1 z5.b, z17.b, z5.b
+; SVE-NEXT:    mov z4.b, z16.b[1]
+; SVE-NEXT:    mov z21.b, z6.b[1]
+; SVE-NEXT:    mov z8.b, z1.b[2]
+; SVE-NEXT:    mov z9.b, z2.b[2]
+; SVE-NEXT:    mov z10.b, z0.b[1]
+; SVE-NEXT:    zip1 z17.b, z19.b, z18.b
+; SVE-NEXT:    zip1 z18.b, z22.b, z20.b
+; SVE-NEXT:    zip1 z19.b, z24.b, z23.b
+; SVE-NEXT:    mov z23.b, z7.b[4]
+; SVE-NEXT:    mov z24.b, z16.b[4]
+; SVE-NEXT:    mov z20.b, z16.b[5]
+; SVE-NEXT:    mov z22.b, z6.b[4]
+; SVE-NEXT:    zip1 z3.b, z3.b, z25.b
+; SVE-NEXT:    zip1 z21.b, z26.b, z21.b
+; SVE-NEXT:    zip1 z5.h, z17.h, z5.h
+; SVE-NEXT:    zip1 z17.h, z19.h, z18.h
+; SVE-NEXT:    zip1 z4.b, z6.b, z4.b
+; SVE-NEXT:    zip1 z19.b, z24.b, z23.b
+; SVE-NEXT:    mov z23.b, z16.b[3]
+; SVE-NEXT:    mov z24.b, z6.b[2]
+; SVE-NEXT:    zip1 z18.b, z22.b, z20.b
+; SVE-NEXT:    mov z20.b, z6.b[3]
+; SVE-NEXT:    mov z22.b, z7.b[3]
+; SVE-NEXT:    zip1 z7.b, z16.b, z7.b
+; SVE-NEXT:    mov z16.b, z2.b[5]
+; SVE-NEXT:    mov z25.b, z1.b[6]
+; SVE-NEXT:    zip1 z23.b, z24.b, z23.b
+; SVE-NEXT:    mov z24.b, z0.b[4]
+; SVE-NEXT:    mov z26.b, z2.b[6]
+; SVE-NEXT:    zip1 z18.h, z19.h, z18.h
+; SVE-NEXT:    zip1 z19.b, z22.b, z20.b
+; SVE-NEXT:    mov z20.b, z0.b[7]
+; SVE-NEXT:    mov z22.b, z1.b[7]
+; SVE-NEXT:    mov z11.b, z1.b[1]
+; SVE-NEXT:    mov z12.b, z2.b[1]
+; SVE-NEXT:    zip1 z16.b, z24.b, z16.b
+; SVE-NEXT:    mov z24.b, z1.b[4]
+; SVE-NEXT:    mov z13.b, z0.b[5]
+; SVE-NEXT:    zip1 z28.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z29.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z30.b, z9.b, z8.b
+; SVE-NEXT:    zip1 z6.b, z22.b, z20.b
+; SVE-NEXT:    mov z20.b, z2.b[7]
+; SVE-NEXT:    mov z22.b, z0.b[6]
+; SVE-NEXT:    zip1 z24.b, z27.b, z24.b
+; SVE-NEXT:    mov z27.b, z1.b[5]
+; SVE-NEXT:    zip1 z31.b, z11.b, z10.b
+; SVE-NEXT:    zip1 z1.b, z2.b, z1.b
+; SVE-NEXT:    zip1 z0.b, z0.b, z12.b
+; SVE-NEXT:    zip1 z19.h, z23.h, z19.h
+; SVE-NEXT:    zip1 z2.b, z22.b, z20.b
+; SVE-NEXT:    zip1 z20.b, z26.b, z25.b
+; SVE-NEXT:    zip1 z3.h, z21.h, z3.h
+; SVE-NEXT:    zip1 z22.b, z27.b, z13.b
+; SVE-NEXT:    zip1 z16.h, z24.h, z16.h
+; SVE-NEXT:    zip1 z21.h, z29.h, z28.h
+; SVE-NEXT:    zip1 z23.h, z31.h, z30.h
+; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
+; SVE-NEXT:    zip1 z1.h, z7.h, z4.h
+; SVE-NEXT:    zip1 z2.h, z2.h, z6.h
+; SVE-NEXT:    zip1 z5.s, z17.s, z5.s
+; SVE-NEXT:    zip1 z6.s, z19.s, z18.s
+; SVE-NEXT:    zip1 z4.h, z22.h, z20.h
+; SVE-NEXT:    zip1 z7.s, z21.s, z16.s
+; SVE-NEXT:    zip1 z0.s, z0.s, z23.s
+; SVE-NEXT:    zip1 z1.s, z1.s, z3.s
+; SVE-NEXT:    zip1 z3.d, z6.d, z5.d
+; SVE-NEXT:    zip1 z2.s, z4.s, z2.s
+; SVE-NEXT:    zip1 z0.d, z0.d, z7.d
+; SVE-NEXT:    zip1 z1.d, z2.d, z1.d
+; SVE-NEXT:    stp q1, q3, [x0, #16]
+; SVE-NEXT:    str q0, [x0], #48
+; SVE-NEXT:    b.ne .LBB0_1
+; SVE-NEXT:  // %bb.2: // %exit
+; SVE-NEXT:    ldp d9, d8, [sp, #32] // 16-byte Folded Reload
+; SVE-NEXT:    ldp d11, d10, [sp, #16] // 16-byte Folded Reload
+; SVE-NEXT:    ldp d13, d12, [sp], #48 // 16-byte Folded Reload
+; SVE-NEXT:    ret
+vector.ph:
+  %0 = and i64 %n, 7
+  %n.vec = sub i64 %n, %0
+  br label %vector.body
+
+vector.body:                                      ; preds = %vector.body, %vector.ph
+  %index = phi i64 [ 0, %vector.ph ], [ %index.next, %vector.body ]
+  %1 = mul nuw i64 %index, 6
+  %2 = getelementptr inbounds i8, ptr %packed, i64 %1
+  %3 = getelementptr inbounds i8, ptr %plane0, i64 %index
+  %wide.load = load <8 x i8>, ptr %3, align 8
+  %4 = getelementptr inbounds i8, ptr %plane1, i64 %index
+  %wide.load1 = load <8 x i8>, ptr %4, align 8
+  %5 = getelementptr inbounds i8, ptr %plane2, i64 %index
+  %wide.load2 = load <8 x i8>, ptr %5, align 8
+  %6 = getelementptr inbounds i8, ptr %plane3, i64 %index
+  %wide.load3 = load <8 x i8>, ptr %6, align 8
+  %7 = getelementptr inbounds i8, ptr %plane4, i64 %index
+  %wide.load4 = load <8 x i8>, ptr %7, align 8
+  %8 = getelementptr inbounds i8, ptr %plane5, i64 %index
+  %wide.load5 = load <8 x i8>, ptr %8, align 8
+  %interleaved.vec = call <48 x i8> @llvm.vector.interleave6.v48i8(<8 x i8> %wide.load, <8 x i8> %wide.load1, <8 x i8> %wide.load2, <8 x i8> %wide.load3, <8 x i8> %wide.load4, <8 x i8> %wide.load5)
+  store <48 x i8> %interleaved.vec, ptr %2, align 8
+  %index.next = add nuw i64 %index, 8
+  %9 = icmp eq i64 %index.next, %n.vec
+  br i1 %9, label %exit, label %vector.body
+
+exit:
+  ret void
+}
+
+define void @interleave_f6_v64_i16_intrinsic(ptr noalias align 8 %packed, ptr noalias align 8 %plane0, ptr noalias align 8 %plane1, ptr noalias align 8 %plane2, ptr noalias align 8 %plane3, ptr noalias align 8 %plane4, ptr noalias align 8 %plane5, i64 %n) #0 {
+; NEON-LABEL: interleave_f6_v64_i16_intrinsic:
+; NEON:       // %bb.0: // %vector.ph
+; NEON-NEXT:    adrp x8, .LCPI1_0
+; NEON-NEXT:    adrp x9, .LCPI1_1
+; NEON-NEXT:    adrp x10, .LCPI1_2
+; NEON-NEXT:    ldr q0, [x8, :lo12:.LCPI1_0]
+; NEON-NEXT:    ldr q1, [x9, :lo12:.LCPI1_1]
+; NEON-NEXT:    ldr q2, [x10, :lo12:.LCPI1_2]
+; NEON-NEXT:    and x8, x7, #0xfffffffffffffffc
+; NEON-NEXT:  .LBB1_1: // %vector.body
+; NEON-NEXT:    // =>This Inner Loop Header: Depth=1
+; NEON-NEXT:    ldr d3, [x1], #8
+; NEON-NEXT:    subs x8, x8, #4
+; NEON-NEXT:    ldr d4, [x3], #8
+; NEON-NEXT:    ldr d6, [x6], #8
+; NEON-NEXT:    ldr d5, [x5], #8
+; NEON-NEXT:    mov v5.d[1], v6.d[0]
+; NEON-NEXT:    ldr d6, [x4], #8
+; NEON-NEXT:    mov v4.d[1], v6.d[0]
+; NEON-NEXT:    ldr d6, [x2], #8
+; NEON-NEXT:    mov v3.d[1], v6.d[0]
+; NEON-NEXT:    tbl v6.16b, { v3.16b, v4.16b, v5.16b }, v2.16b
+; NEON-NEXT:    tbl v7.16b, { v3.16b, v4.16b, v5.16b }, v1.16b
+; NEON-NEXT:    tbl v3.16b, { v3.16b, v4.16b, v5.16b }, v0.16b
+; NEON-NEXT:    stp q7, q6, [x0, #16]
+; NEON-NEXT:    str q3, [x0], #48
+; NEON-NEXT:    b.ne .LBB1_1
+; NEON-NEXT:  // %bb.2: // %exit
+; NEON-NEXT:    ret
+;
+; SVE-LABEL: interleave_f6_v64_i16_intrinsic:
+; SVE:       // %bb.0: // %vector.ph
+; SVE-NEXT:    and x8, x7, #0xfffffffffffffffc
+; SVE-NEXT:  .LBB1_1: // %vector.body
+; SVE-NEXT:    // =>This Inner Loop Header: Depth=1
+; SVE-NEXT:    ldr d0, [x1], #8
+; SVE-NEXT:    subs x8, x8, #4
+; SVE-NEXT:    ldr d1, [x3], #8
+; SVE-NEXT:    ldr d2, [x6], #8
+; SVE-NEXT:    mov z23.h, z0.h[3]
+; SVE-NEXT:    ldr d3, [x2], #8
+; SVE-NEXT:    mov z7.h, z1.h[3]
+; SVE-NEXT:    ldr d4, [x4], #8
+; SVE-NEXT:    mov z6.h, z2.h[3]
+; SVE-NEXT:    ldr d5, [x5], #8
+; SVE-NEXT:    mov z16.h, z2.h[2]
+; SVE-NEXT:    mov z17.h, z1.h[2]
+; SVE-NEXT:    mov z19.h, z3.h[3]
+; SVE-NEXT:    mov z21.h, z3.h[2]
+; SVE-NEXT:    mov z18.h, z5.h[3]
+; SVE-NEXT:    mov z20.h, z5.h[2]
+; SVE-NEXT:    mov z22.h, z4.h[3]
+; SVE-NEXT:    mov z24.h, z4.h[2]
+; SVE-NEXT:    mov z25.h, z0.h[2]
+; SVE-NEXT:    zip1 z6.h, z7.h, z6.h
+; SVE-NEXT:    zip1 z7.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z1.h, z1.h, z2.h
+; SVE-NEXT:    zip1 z2.h, z3.h, z5.h
+; SVE-NEXT:    zip1 z16.h, z19.h, z18.h
+; SVE-NEXT:    zip1 z17.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z18.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z19.h, z25.h, z24.h
+; SVE-NEXT:    zip1 z0.h, z0.h, z4.h
+; SVE-NEXT:    zip1 z6.s, z7.s, z6.s
+; SVE-NEXT:    mov z23.h, z1.h[1]
+; SVE-NEXT:    mov z24.h, z2.h[1]
+; SVE-NEXT:    zip1 z7.s, z17.s, z16.s
+; SVE-NEXT:    mov z26.h, z2.h[3]
+; SVE-NEXT:    mov z28.h, z1.h[2]
+; SVE-NEXT:    zip1 z16.s, z19.s, z18.s
+; SVE-NEXT:    mov z25.h, z0.h[1]
+; SVE-NEXT:    mov z27.h, z0.h[3]
+; SVE-NEXT:    mov z17.h, z6.h[3]
+; SVE-NEXT:    mov z20.h, z6.h[2]
+; SVE-NEXT:    mov z18.h, z7.h[3]
+; SVE-NEXT:    mov z21.h, z7.h[2]
+; SVE-NEXT:    mov z19.h, z16.h[3]
+; SVE-NEXT:    mov z22.h, z16.h[2]
+; SVE-NEXT:    zip1 z3.h, z18.h, z17.h
+; SVE-NEXT:    mov z17.h, z6.h[1]
+; SVE-NEXT:    mov z18.h, z7.h[1]
+; SVE-NEXT:    zip1 z4.h, z20.h, z19.h
+; SVE-NEXT:    zip1 z5.h, z22.h, z21.h
+; SVE-NEXT:    mov z19.h, z16.h[1]
+; SVE-NEXT:    mov z20.h, z1.h[3]
+; SVE-NEXT:    mov z21.h, z2.h[2]
+; SVE-NEXT:    mov z22.h, z0.h[2]
+; SVE-NEXT:    zip1 z17.h, z18.h, z17.h
+; SVE-NEXT:    zip1 z7.h, z16.h, z7.h
+; SVE-NEXT:    zip1 z18.h, z24.h, z23.h
+; SVE-NEXT:    zip1 z0.h, z0.h, z2.h
+; SVE-NEXT:    zip1 z1.h, z1.h, z25.h
+; SVE-NEXT:    zip1 z2.h, z6.h, z19.h
+; SVE-NEXT:    zip1 z16.h, z22.h, z21.h
+; SVE-NEXT:    zip1 z6.h, z26.h, z20.h
+; SVE-NEXT:    zip1 z19.h, z28.h, z27.h
+; SVE-NEXT:    zip1 z3.s, z4.s, z3.s
+; SVE-NEXT:    zip1 z4.s, z17.s, z5.s
+; SVE-NEXT:    zip1 z0.s, z0.s, z1.s
+; SVE-NEXT:    zip1 z1.s, z7.s, z2.s
+; SVE-NEXT:    zip1 z5.s, z18.s, z16.s
+; SVE-NEXT:    zip1 z2.s, z19.s, z6.s
+; SVE-NEXT:    zip1 z3.d, z4.d, z3.d
+; SVE-NEXT:    zip1 z0.d, z0.d, z5.d
+; SVE-NEXT:    zip1 z1.d, z2.d, z1.d
+; SVE-NEXT:    stp q1, q3, [x0, #16]
+; SVE-NEXT:    str q0, [x0], #48
+; SVE-NEXT:    b.ne .LBB1_1
+; SVE-NEXT:  // %bb.2: // %exit
+; SVE-NEXT:    ret
+vector.ph:
+  %0 = and i64 %n, 3
+  %n.vec = sub i64 %n, %0
+  br label %vector.body
+
+vector.body:
+  %index = phi i64 [ 0, %vector.ph ], [ %index.next, %vector.body ]
+  %1 = mul nuw i64 %index, 6
+  %2 = getelementptr inbounds i16, ptr %packed, i64 %1
+  %3 = getelementptr inbounds i16, ptr %plane0, i64 %index
+  %wide.load = load <4 x i16>, ptr %3, align 8
+  %4 = getelementptr inbounds i16, ptr %plane1, i64 %index
+  %wide.load1 = load <4 x i16>, ptr %4, align 8
+  %5 = getelementptr inbounds i16, ptr %plane2, i64 %index
+  %wide.load2 = load <4 x i16>, ptr %5, align 8
+  %6 = getelementptr inbounds i16, ptr %plane3, i64 %index
+  %wide.load3 = load <4 x i16>, ptr %6, align 8
+  %7 = getelementptr inbounds i16, ptr %plane4, i64 %index
+  %wide.load4 = load <4 x i16>, ptr %7, align 8
+  %8 = getelementptr inbounds i16, ptr %plane5, i64 %index
+  %wide.load5 = load <4 x i16>, ptr %8, align 8
+  %interleaved.vec = call <24 x i16> @llvm.vector.interleave6.v24i16(<4 x i16> %wide.load, <4 x i16> %wide.load1, <4 x i16> %wide.load2, <4 x i16> %wide.load3, <4 x i16> %wide.load4, <4 x i16> %wide.load5)
+  store <24 x i16> %interleaved.vec, ptr %2, align 8
+  %index.next = add nuw i64 %index, 4
+  %9 = icmp eq i64 %index.next, %n.vec
+  br i1 %9, label %exit, label %vector.body
+
+exit:
+  ret void
+}
+
 define void @interleave_intrinsic_64_i8(<8 x i8> %v0, <8 x i8> %v1, <8 x i8> %v2, <8 x i8> %v3, <8 x i8> %v4, <8 x i8> %v5, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_64_i8:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    sub sp, sp, #48
-; NEON-NEXT:    .cfi_def_cfa_offset 48
-; NEON-NEXT:    zip1 v18.8b, v2.8b, v5.8b
-; NEON-NEXT:    zip2 v7.8b, v2.8b, v5.8b
-; NEON-NEXT:    add x8, sp, #24
-; NEON-NEXT:    zip1 v17.8b, v1.8b, v4.8b
-; NEON-NEXT:    zip2 v6.8b, v1.8b, v4.8b
-; NEON-NEXT:    zip1 v16.8b, v0.8b, v3.8b
-; NEON-NEXT:    zip2 v5.8b, v0.8b, v3.8b
-; NEON-NEXT:    st3 { v16.8b, v17.8b, v18.8b }, [x8]
-; NEON-NEXT:    mov x8, sp
-; NEON-NEXT:    st3 { v5.8b, v6.8b, v7.8b }, [x8]
-; NEON-NEXT:    ldp d1, d0, [sp, #8]
-; NEON-NEXT:    ldr d2, [sp]
-; NEON-NEXT:    ldp d4, d3, [sp, #32]
-; NEON-NEXT:    ldr d5, [sp, #24]
-; NEON-NEXT:    mov v1.d[1], v0.d[0]
-; NEON-NEXT:    mov v3.d[1], v2.d[0]
-; NEON-NEXT:    mov v5.d[1], v4.d[0]
-; NEON-NEXT:    stp q3, q1, [x0, #16]
-; NEON-NEXT:    str q5, [x0]
-; NEON-NEXT:    add sp, sp, #48
+; NEON-NEXT:    fmov d18, d4
+; NEON-NEXT:    // kill: def $d5 killed $d5 def $q5
+; NEON-NEXT:    // kill: def $d3 killed $d3 def $q3
+; NEON-NEXT:    adrp x8, .LCPI2_2
+; NEON-NEXT:    // kill: def $d1 killed $d1 def $q1
+; NEON-NEXT:    fmov d17, d2
+; NEON-NEXT:    fmov d16, d0
+; NEON-NEXT:    ldr q0, [x8, :lo12:.LCPI2_2]
+; NEON-NEXT:    adrp x8, .LCPI2_1
+; NEON-NEXT:    mov v18.d[1], v5.d[0]
+; NEON-NEXT:    mov v17.d[1], v3.d[0]
+; NEON-NEXT:    mov v16.d[1], v1.d[0]
+; NEON-NEXT:    ldr q1, [x8, :lo12:.LCPI2_1]
+; NEON-NEXT:    adrp x8, .LCPI2_0
+; NEON-NEXT:    ldr q2, [x8, :lo12:.LCPI2_0]
+; NEON-NEXT:    tbl v0.16b, { v16.16b, v17.16b, v18.16b }, v0.16b
+; NEON-NEXT:    tbl v1.16b, { v16.16b, v17.16b, v18.16b }, v1.16b
+; NEON-NEXT:    tbl v2.16b, { v16.16b, v17.16b, v18.16b }, v2.16b
+; NEON-NEXT:    stp q1, q0, [x0, #16]
+; NEON-NEXT:    str q2, [x0]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: interleave_intrinsic_64_i8:
@@ -1250,28 +1623,26 @@ define void @interleave_intrinsic_256_i8(<32 x i8> %v0, <32 x i8> %v1, <32 x i8>
 define void @interleave_intrinsic_64_i16(<4 x i16> %v0, <4 x i16> %v1, <4 x i16> %v2, <4 x i16> %v3, <4 x i16> %v4, <4 x i16> %v5, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_64_i16:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    sub sp, sp, #48
-; NEON-NEXT:    .cfi_def_cfa_offset 48
-; NEON-NEXT:    zip1 v18.4h, v2.4h, v5.4h
-; NEON-NEXT:    zip2 v7.4h, v2.4h, v5.4h
-; NEON-NEXT:    add x8, sp, #24
-; NEON-NEXT:    zip1 v17.4h, v1.4h, v4.4h
-; NEON-NEXT:    zip2 v6.4h, v1.4h, v4.4h
-; NEON-NEXT:    zip1 v16.4h, v0.4h, v3.4h
-; NEON-NEXT:    zip2 v5.4h, v0.4h, v3.4h
-; NEON-NEXT:    st3 { v16.4h, v17.4h, v18.4h }, [x8]
-; NEON-NEXT:    mov x8, sp
-; NEON-NEXT:    st3 { v5.4h, v6.4h, v7.4h }, [x8]
-; NEON-NEXT:    ldp d1, d0, [sp, #8]
-; NEON-NEXT:    ldr d2, [sp]
-; NEON-NEXT:    ldp d4, d3, [sp, #32]
-; NEON-NEXT:    ldr d5, [sp, #24]
-; NEON-NEXT:    mov v1.d[1], v0.d[0]
-; NEON-NEXT:    mov v3.d[1], v2.d[0]
-; NEON-NEXT:    mov v5.d[1], v4.d[0]
-; NEON-NEXT:    stp q3, q1, [x0, #16]
-; NEON-NEXT:    str q5, [x0]
-; NEON-NEXT:    add sp, sp, #48
+; NEON-NEXT:    fmov d18, d4
+; NEON-NEXT:    // kill: def $d5 killed $d5 def $q5
+; NEON-NEXT:    // kill: def $d3 killed $d3 def $q3
+; NEON-NEXT:    adrp x8, .LCPI5_2
+; NEON-NEXT:    // kill: def $d1 killed $d1 def $q1
+; NEON-NEXT:    fmov d17, d2
+; NEON-NEXT:    fmov d16, d0
+; NEON-NEXT:    ldr q0, [x8, :lo12:.LCPI5_2]
+; NEON-NEXT:    adrp x8, .LCPI5_1
+; NEON-NEXT:    mov v18.d[1], v5.d[0]
+; NEON-NEXT:    mov v17.d[1], v3.d[0]
+; NEON-NEXT:    mov v16.d[1], v1.d[0]
+; NEON-NEXT:    ldr q1, [x8, :lo12:.LCPI5_1]
+; NEON-NEXT:    adrp x8, .LCPI5_0
+; NEON-NEXT:    ldr q2, [x8, :lo12:.LCPI5_0]
+; NEON-NEXT:    tbl v0.16b, { v16.16b, v17.16b, v18.16b }, v0.16b
+; NEON-NEXT:    tbl v1.16b, { v16.16b, v17.16b, v18.16b }, v1.16b
+; NEON-NEXT:    tbl v2.16b, { v16.16b, v17.16b, v18.16b }, v2.16b
+; NEON-NEXT:    stp q1, q0, [x0, #16]
+; NEON-NEXT:    str q2, [x0]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: interleave_intrinsic_64_i16:
@@ -1920,28 +2291,26 @@ define void @interleave_intrinsic_256_i16(<16 x i16> %v0, <16 x i16> %v1, <16 x 
 define void @interleave_intrinsic_64_f16(<4 x half> %v0, <4 x half> %v1, <4 x half> %v2, <4 x half> %v3, <4 x half> %v4, <4 x half> %v5, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_64_f16:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    sub sp, sp, #48
-; NEON-NEXT:    .cfi_def_cfa_offset 48
-; NEON-NEXT:    zip1 v18.4h, v2.4h, v5.4h
-; NEON-NEXT:    zip2 v7.4h, v2.4h, v5.4h
-; NEON-NEXT:    add x8, sp, #24
-; NEON-NEXT:    zip1 v17.4h, v1.4h, v4.4h
-; NEON-NEXT:    zip2 v6.4h, v1.4h, v4.4h
-; NEON-NEXT:    zip1 v16.4h, v0.4h, v3.4h
-; NEON-NEXT:    zip2 v5.4h, v0.4h, v3.4h
-; NEON-NEXT:    st3 { v16.4h, v17.4h, v18.4h }, [x8]
-; NEON-NEXT:    mov x8, sp
-; NEON-NEXT:    st3 { v5.4h, v6.4h, v7.4h }, [x8]
-; NEON-NEXT:    ldp d1, d0, [sp, #8]
-; NEON-NEXT:    ldr d2, [sp]
-; NEON-NEXT:    ldp d4, d3, [sp, #32]
-; NEON-NEXT:    ldr d5, [sp, #24]
-; NEON-NEXT:    mov v1.d[1], v0.d[0]
-; NEON-NEXT:    mov v3.d[1], v2.d[0]
-; NEON-NEXT:    mov v5.d[1], v4.d[0]
-; NEON-NEXT:    stp q3, q1, [x0, #16]
-; NEON-NEXT:    str q5, [x0]
-; NEON-NEXT:    add sp, sp, #48
+; NEON-NEXT:    fmov d18, d4
+; NEON-NEXT:    // kill: def $d5 killed $d5 def $q5
+; NEON-NEXT:    // kill: def $d3 killed $d3 def $q3
+; NEON-NEXT:    adrp x8, .LCPI8_2
+; NEON-NEXT:    // kill: def $d1 killed $d1 def $q1
+; NEON-NEXT:    fmov d17, d2
+; NEON-NEXT:    fmov d16, d0
+; NEON-NEXT:    ldr q0, [x8, :lo12:.LCPI8_2]
+; NEON-NEXT:    adrp x8, .LCPI8_1
+; NEON-NEXT:    mov v18.d[1], v5.d[0]
+; NEON-NEXT:    mov v17.d[1], v3.d[0]
+; NEON-NEXT:    mov v16.d[1], v1.d[0]
+; NEON-NEXT:    ldr q1, [x8, :lo12:.LCPI8_1]
+; NEON-NEXT:    adrp x8, .LCPI8_0
+; NEON-NEXT:    ldr q2, [x8, :lo12:.LCPI8_0]
+; NEON-NEXT:    tbl v0.16b, { v16.16b, v17.16b, v18.16b }, v0.16b
+; NEON-NEXT:    tbl v1.16b, { v16.16b, v17.16b, v18.16b }, v1.16b
+; NEON-NEXT:    tbl v2.16b, { v16.16b, v17.16b, v18.16b }, v2.16b
+; NEON-NEXT:    stp q1, q0, [x0, #16]
+; NEON-NEXT:    str q2, [x0]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: interleave_intrinsic_64_f16:
@@ -2026,28 +2395,26 @@ define void @interleave_intrinsic_64_f16(<4 x half> %v0, <4 x half> %v1, <4 x ha
 define void @interleave_intrinsic_64_bf16(<4 x bfloat> %v0, <4 x bfloat> %v1, <4 x bfloat> %v2, <4 x bfloat> %v3, <4 x bfloat> %v4, <4 x bfloat> %v5, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_64_bf16:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    sub sp, sp, #48
-; NEON-NEXT:    .cfi_def_cfa_offset 48
-; NEON-NEXT:    zip1 v18.4h, v2.4h, v5.4h
-; NEON-NEXT:    zip2 v7.4h, v2.4h, v5.4h
-; NEON-NEXT:    add x8, sp, #24
-; NEON-NEXT:    zip1 v17.4h, v1.4h, v4.4h
-; NEON-NEXT:    zip2 v6.4h, v1.4h, v4.4h
-; NEON-NEXT:    zip1 v16.4h, v0.4h, v3.4h
-; NEON-NEXT:    zip2 v5.4h, v0.4h, v3.4h
-; NEON-NEXT:    st3 { v16.4h, v17.4h, v18.4h }, [x8]
-; NEON-NEXT:    mov x8, sp
-; NEON-NEXT:    st3 { v5.4h, v6.4h, v7.4h }, [x8]
-; NEON-NEXT:    ldp d1, d0, [sp, #8]
-; NEON-NEXT:    ldr d2, [sp]
-; NEON-NEXT:    ldp d4, d3, [sp, #32]
-; NEON-NEXT:    ldr d5, [sp, #24]
-; NEON-NEXT:    mov v1.d[1], v0.d[0]
-; NEON-NEXT:    mov v3.d[1], v2.d[0]
-; NEON-NEXT:    mov v5.d[1], v4.d[0]
-; NEON-NEXT:    stp q3, q1, [x0, #16]
-; NEON-NEXT:    str q5, [x0]
-; NEON-NEXT:    add sp, sp, #48
+; NEON-NEXT:    fmov d18, d4
+; NEON-NEXT:    // kill: def $d5 killed $d5 def $q5
+; NEON-NEXT:    // kill: def $d3 killed $d3 def $q3
+; NEON-NEXT:    adrp x8, .LCPI9_2
+; NEON-NEXT:    // kill: def $d1 killed $d1 def $q1
+; NEON-NEXT:    fmov d17, d2
+; NEON-NEXT:    fmov d16, d0
+; NEON-NEXT:    ldr q0, [x8, :lo12:.LCPI9_2]
+; NEON-NEXT:    adrp x8, .LCPI9_1
+; NEON-NEXT:    mov v18.d[1], v5.d[0]
+; NEON-NEXT:    mov v17.d[1], v3.d[0]
+; NEON-NEXT:    mov v16.d[1], v1.d[0]
+; NEON-NEXT:    ldr q1, [x8, :lo12:.LCPI9_1]
+; NEON-NEXT:    adrp x8, .LCPI9_0
+; NEON-NEXT:    ldr q2, [x8, :lo12:.LCPI9_0]
+; NEON-NEXT:    tbl v0.16b, { v16.16b, v17.16b, v18.16b }, v0.16b
+; NEON-NEXT:    tbl v1.16b, { v16.16b, v17.16b, v18.16b }, v1.16b
+; NEON-NEXT:    tbl v2.16b, { v16.16b, v17.16b, v18.16b }, v2.16b
+; NEON-NEXT:    stp q1, q0, [x0, #16]
+; NEON-NEXT:    str q2, [x0]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: interleave_intrinsic_64_bf16:
@@ -3928,34 +4295,334 @@ define void @interleave_intrinsic_256_f64(<4 x double> %v0, <4 x double> %v1, <4
 
 ; Deinterleave tests
 
+define void @deinterleave_f6_v64_i8_intrinsic(ptr noalias align 8 %packed, ptr noalias align 8 %plane0, ptr noalias align 8 %plane1, ptr noalias align 8 %plane2, ptr noalias align 8 %plane3, ptr noalias align 8 %plane4, ptr noalias align 8 %plane5, i64 %n) #0 {
+; NEON-LABEL: deinterleave_f6_v64_i8_intrinsic:
+; NEON:       // %bb.0: // %vector.ph
+; NEON-NEXT:    adrp x8, .LCPI24_0
+; NEON-NEXT:    adrp x9, .LCPI24_1
+; NEON-NEXT:    adrp x10, .LCPI24_2
+; NEON-NEXT:    ldr q0, [x8, :lo12:.LCPI24_0]
+; NEON-NEXT:    ldr q1, [x9, :lo12:.LCPI24_1]
+; NEON-NEXT:    ldr q2, [x10, :lo12:.LCPI24_2]
+; NEON-NEXT:    and x8, x7, #0xfffffffffffffff8
+; NEON-NEXT:  .LBB24_1: // %vector.body
+; NEON-NEXT:    // =>This Inner Loop Header: Depth=1
+; NEON-NEXT:    ldp q4, q5, [x0, #16]
+; NEON-NEXT:    subs x8, x8, #8
+; NEON-NEXT:    ldr q3, [x0], #48
+; NEON-NEXT:    tbl v6.16b, { v3.16b, v4.16b, v5.16b }, v2.16b
+; NEON-NEXT:    tbl v7.16b, { v3.16b, v4.16b, v5.16b }, v1.16b
+; NEON-NEXT:    tbl v3.16b, { v3.16b, v4.16b, v5.16b }, v0.16b
+; NEON-NEXT:    mov d4, v6.d[1]
+; NEON-NEXT:    mov d5, v7.d[1]
+; NEON-NEXT:    str d6, [x1], #8
+; NEON-NEXT:    mov d6, v3.d[1]
+; NEON-NEXT:    str d7, [x3], #8
+; NEON-NEXT:    str d3, [x5], #8
+; NEON-NEXT:    str d4, [x2], #8
+; NEON-NEXT:    str d5, [x4], #8
+; NEON-NEXT:    str d6, [x6], #8
+; NEON-NEXT:    b.ne .LBB24_1
+; NEON-NEXT:  // %bb.2: // %exit
+; NEON-NEXT:    ret
+;
+; SVE-LABEL: deinterleave_f6_v64_i8_intrinsic:
+; SVE:       // %bb.0: // %vector.ph
+; SVE-NEXT:    str d10, [sp, #-32]! // 8-byte Folded Spill
+; SVE-NEXT:    stp d9, d8, [sp, #16] // 16-byte Folded Spill
+; SVE-NEXT:    .cfi_def_cfa_offset 32
+; SVE-NEXT:    .cfi_offset b8, -8
+; SVE-NEXT:    .cfi_offset b9, -16
+; SVE-NEXT:    .cfi_offset b10, -32
+; SVE-NEXT:    and x8, x7, #0xfffffffffffffff8
+; SVE-NEXT:  .LBB24_1: // %vector.body
+; SVE-NEXT:    // =>This Inner Loop Header: Depth=1
+; SVE-NEXT:    ldp q2, q3, [x0, #16]
+; SVE-NEXT:    subs x8, x8, #8
+; SVE-NEXT:    ldr q6, [x0], #48
+; SVE-NEXT:    movprfx z4, z3
+; SVE-NEXT:    ext z4.b, z4.b, z3.b, #8
+; SVE-NEXT:    movprfx z5, z2
+; SVE-NEXT:    ext z5.b, z5.b, z2.b, #8
+; SVE-NEXT:    mov z7.b, z3.b[3]
+; SVE-NEXT:    mov z0.b, z2.b[7]
+; SVE-NEXT:    mov z1.b, z2.b[1]
+; SVE-NEXT:    mov z20.b, z2.b[6]
+; SVE-NEXT:    movprfx z23, z6
+; SVE-NEXT:    ext z23.b, z23.b, z6.b, #8
+; SVE-NEXT:    mov z24.b, z3.b[7]
+; SVE-NEXT:    mov z28.b, z2.b[4]
+; SVE-NEXT:    mov z17.b, z4.b[7]
+; SVE-NEXT:    mov z18.b, z4.b[1]
+; SVE-NEXT:    mov z19.b, z5.b[5]
+; SVE-NEXT:    mov z21.b, z4.b[6]
+; SVE-NEXT:    mov z25.b, z4.b[5]
+; SVE-NEXT:    zip1 z0.b, z1.b, z0.b
+; SVE-NEXT:    mov z26.b, z4.b[4]
+; SVE-NEXT:    mov z27.b, z5.b[2]
+; SVE-NEXT:    mov z29.b, z23.b[6]
+; SVE-NEXT:    zip1 z1.b, z18.b, z17.b
+; SVE-NEXT:    zip1 z7.b, z19.b, z7.b
+; SVE-NEXT:    zip1 z18.b, z2.b, z20.b
+; SVE-NEXT:    zip1 z17.b, z4.b, z21.b
+; SVE-NEXT:    zip1 z19.b, z24.b, z25.b
+; SVE-NEXT:    mov z20.b, z3.b[1]
+; SVE-NEXT:    mov z21.b, z5.b[3]
+; SVE-NEXT:    mov z25.b, z3.b[6]
+; SVE-NEXT:    mov z30.b, z3.b[5]
+; SVE-NEXT:    mov z31.b, z4.b[3]
+; SVE-NEXT:    mov z16.b, z3.b[2]
+; SVE-NEXT:    mov z22.b, z5.b[4]
+; SVE-NEXT:    mov z8.b, z5.b[1]
+; SVE-NEXT:    mov z4.b, z4.b[2]
+; SVE-NEXT:    mov z24.b, z23.b[7]
+; SVE-NEXT:    zip1 z20.b, z21.b, z20.b
+; SVE-NEXT:    mov z21.b, z5.b[7]
+; SVE-NEXT:    zip1 z25.b, z25.b, z26.b
+; SVE-NEXT:    zip1 z26.b, z27.b, z3.b
+; SVE-NEXT:    zip1 z27.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z28.b, z30.b, z31.b
+; SVE-NEXT:    mov z29.b, z6.b[7]
+; SVE-NEXT:    mov z30.b, z6.b[1]
+; SVE-NEXT:    mov z3.b, z3.b[4]
+; SVE-NEXT:    zip1 z16.b, z22.b, z16.b
+; SVE-NEXT:    mov z22.b, z2.b[5]
+; SVE-NEXT:    zip1 z21.b, z8.b, z21.b
+; SVE-NEXT:    mov z31.b, z5.b[6]
+; SVE-NEXT:    mov z8.b, z6.b[6]
+; SVE-NEXT:    mov z9.b, z2.b[2]
+; SVE-NEXT:    mov z10.b, z23.b[4]
+; SVE-NEXT:    zip1 z29.b, z30.b, z29.b
+; SVE-NEXT:    mov z2.b, z2.b[3]
+; SVE-NEXT:    mov z30.b, z23.b[5]
+; SVE-NEXT:    zip1 z3.b, z3.b, z4.b
+; SVE-NEXT:    mov z4.b, z6.b[2]
+; SVE-NEXT:    zip1 z22.b, z24.b, z22.b
+; SVE-NEXT:    mov z24.b, z6.b[3]
+; SVE-NEXT:    zip1 z5.b, z5.b, z31.b
+; SVE-NEXT:    mov z31.b, z23.b[1]
+; SVE-NEXT:    zip1 z8.b, z6.b, z8.b
+; SVE-NEXT:    zip1 z9.b, z10.b, z9.b
+; SVE-NEXT:    mov z10.b, z6.b[4]
+; SVE-NEXT:    zip1 z2.b, z30.b, z2.b
+; SVE-NEXT:    mov z30.b, z23.b[2]
+; SVE-NEXT:    mov z6.b, z6.b[5]
+; SVE-NEXT:    zip1 z4.b, z4.b, z23.b
+; SVE-NEXT:    mov z23.b, z23.b[3]
+; SVE-NEXT:    zip1 z24.b, z24.b, z31.b
+; SVE-NEXT:    zip1 z3.h, z5.h, z3.h
+; SVE-NEXT:    zip1 z5.h, z8.h, z9.h
+; SVE-NEXT:    zip1 z30.b, z10.b, z30.b
+; SVE-NEXT:    zip1 z21.h, z21.h, z28.h
+; SVE-NEXT:    zip1 z2.h, z29.h, z2.h
+; SVE-NEXT:    zip1 z6.b, z6.b, z23.b
+; SVE-NEXT:    zip1 z23.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z4.h, z4.h, z27.h
+; SVE-NEXT:    zip1 z19.h, z20.h, z19.h
+; SVE-NEXT:    zip1 z20.h, z24.h, z22.h
+; SVE-NEXT:    zip1 z3.s, z5.s, z3.s
+; SVE-NEXT:    zip1 z5.h, z16.h, z17.h
+; SVE-NEXT:    zip1 z16.h, z30.h, z18.h
+; SVE-NEXT:    zip1 z2.s, z2.s, z21.s
+; SVE-NEXT:    zip1 z1.h, z7.h, z1.h
+; SVE-NEXT:    zip1 z0.h, z6.h, z0.h
+; SVE-NEXT:    zip1 z4.s, z4.s, z23.s
+; SVE-NEXT:    str d3, [x1], #8
+; SVE-NEXT:    zip1 z3.s, z20.s, z19.s
+; SVE-NEXT:    str d2, [x2], #8
+; SVE-NEXT:    zip1 z2.s, z16.s, z5.s
+; SVE-NEXT:    str d4, [x3], #8
+; SVE-NEXT:    zip1 z0.s, z0.s, z1.s
+; SVE-NEXT:    str d3, [x4], #8
+; SVE-NEXT:    str d2, [x5], #8
+; SVE-NEXT:    str d0, [x6], #8
+; SVE-NEXT:    b.ne .LBB24_1
+; SVE-NEXT:  // %bb.2: // %exit
+; SVE-NEXT:    ldp d9, d8, [sp, #16] // 16-byte Folded Reload
+; SVE-NEXT:    ldr d10, [sp], #32 // 8-byte Folded Reload
+; SVE-NEXT:    ret
+vector.ph:
+  %0 = and i64 %n, 7
+  %n.vec = sub i64 %n, %0
+  br label %vector.body
+
+vector.body:
+  %index = phi i64 [ 0, %vector.ph ], [ %index.next, %vector.body ]
+  %1 = mul nuw i64 %index, 6
+  %2 = getelementptr inbounds i8, ptr %packed, i64 %1
+  %3 = getelementptr inbounds i8, ptr %plane0, i64 %index
+  %wide.vec = load <48 x i8>, ptr %2, align 8
+  %parts.lv = call { <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8> } @llvm.vector.deinterleave6.v48i8(<48 x i8> %wide.vec)
+  %strided.vec = extractvalue { <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8> } %parts.lv, 0
+  %strided.vec1 = extractvalue { <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8> } %parts.lv, 1
+  %strided.vec2 = extractvalue { <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8> } %parts.lv, 2
+  %strided.vec3 = extractvalue { <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8> } %parts.lv, 3
+  %strided.vec4 = extractvalue { <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8> } %parts.lv, 4
+  %strided.vec5 = extractvalue { <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8> } %parts.lv, 5
+  store <8 x i8> %strided.vec, ptr %3, align 8
+  %4 = getelementptr inbounds i8, ptr %plane1, i64 %index
+  store <8 x i8> %strided.vec1, ptr %4, align 8
+  %5 = getelementptr inbounds i8, ptr %plane2, i64 %index
+  store <8 x i8> %strided.vec2, ptr %5, align 8
+  %6 = getelementptr inbounds i8, ptr %plane3, i64 %index
+  store <8 x i8> %strided.vec3, ptr %6, align 8
+  %7 = getelementptr inbounds i8, ptr %plane4, i64 %index
+  store <8 x i8> %strided.vec4, ptr %7, align 8
+  %8 = getelementptr inbounds i8, ptr %plane5, i64 %index
+  store <8 x i8> %strided.vec5, ptr %8, align 8
+  %index.next = add nuw i64 %index, 8
+  %9 = icmp eq i64 %index.next, %n.vec
+  br i1 %9, label %exit, label %vector.body
+
+exit:
+  ret void
+}
+
+define void @deinterleave_f6_v64_i16_intrinsic(ptr noalias align 8 %packed, ptr noalias align 8 %plane0, ptr noalias align 8 %plane1, ptr noalias align 8 %plane2, ptr noalias align 8 %plane3, ptr noalias align 8 %plane4, ptr noalias align 8 %plane5, i64 %n) #0 {
+; NEON-LABEL: deinterleave_f6_v64_i16_intrinsic:
+; NEON:       // %bb.0: // %vector.ph
+; NEON-NEXT:    adrp x8, .LCPI25_0
+; NEON-NEXT:    adrp x9, .LCPI25_1
+; NEON-NEXT:    adrp x10, .LCPI25_2
+; NEON-NEXT:    ldr q0, [x8, :lo12:.LCPI25_0]
+; NEON-NEXT:    ldr q1, [x9, :lo12:.LCPI25_1]
+; NEON-NEXT:    ldr q2, [x10, :lo12:.LCPI25_2]
+; NEON-NEXT:    and x8, x7, #0xfffffffffffffffc
+; NEON-NEXT:  .LBB25_1: // %vector.body
+; NEON-NEXT:    // =>This Inner Loop Header: Depth=1
+; NEON-NEXT:    ldp q4, q5, [x0, #16]
+; NEON-NEXT:    subs x8, x8, #4
+; NEON-NEXT:    ldr q3, [x0], #48
+; NEON-NEXT:    tbl v6.16b, { v3.16b, v4.16b, v5.16b }, v2.16b
+; NEON-NEXT:    tbl v7.16b, { v3.16b, v4.16b, v5.16b }, v1.16b
+; NEON-NEXT:    tbl v3.16b, { v3.16b, v4.16b, v5.16b }, v0.16b
+; NEON-NEXT:    mov d4, v6.d[1]
+; NEON-NEXT:    mov d5, v7.d[1]
+; NEON-NEXT:    str d6, [x1], #8
+; NEON-NEXT:    mov d6, v3.d[1]
+; NEON-NEXT:    str d7, [x3], #8
+; NEON-NEXT:    str d3, [x5], #8
+; NEON-NEXT:    str d4, [x2], #8
+; NEON-NEXT:    str d5, [x4], #8
+; NEON-NEXT:    str d6, [x6], #8
+; NEON-NEXT:    b.ne .LBB25_1
+; NEON-NEXT:  // %bb.2: // %exit
+; NEON-NEXT:    ret
+;
+; SVE-LABEL: deinterleave_f6_v64_i16_intrinsic:
+; SVE:       // %bb.0: // %vector.ph
+; SVE-NEXT:    and x8, x7, #0xfffffffffffffffc
+; SVE-NEXT:  .LBB25_1: // %vector.body
+; SVE-NEXT:    // =>This Inner Loop Header: Depth=1
+; SVE-NEXT:    ldp q0, q1, [x0]
+; SVE-NEXT:    subs x8, x8, #4
+; SVE-NEXT:    ldr q2, [x0, #32]
+; SVE-NEXT:    add x0, x0, #48
+; SVE-NEXT:    movprfx z4, z1
+; SVE-NEXT:    ext z4.b, z4.b, z1.b, #8
+; SVE-NEXT:    movprfx z3, z0
+; SVE-NEXT:    ext z3.b, z3.b, z0.b, #8
+; SVE-NEXT:    mov z17.h, z2.h[3]
+; SVE-NEXT:    movprfx z6, z2
+; SVE-NEXT:    ext z6.b, z6.b, z2.b, #8
+; SVE-NEXT:    mov z21.h, z0.h[2]
+; SVE-NEXT:    mov z22.h, z2.h[2]
+; SVE-NEXT:    mov z23.h, z0.h[1]
+; SVE-NEXT:    mov z5.h, z2.h[1]
+; SVE-NEXT:    mov z7.h, z1.h[2]
+; SVE-NEXT:    mov z18.h, z4.h[1]
+; SVE-NEXT:    mov z19.h, z3.h[2]
+; SVE-NEXT:    mov z25.h, z3.h[3]
+; SVE-NEXT:    mov z16.h, z1.h[1]
+; SVE-NEXT:    mov z20.h, z0.h[3]
+; SVE-NEXT:    mov z24.h, z6.h[3]
+; SVE-NEXT:    zip1 z22.h, z4.h, z22.h
+; SVE-NEXT:    zip1 z21.h, z21.h, z1.h
+; SVE-NEXT:    mov z1.h, z1.h[3]
+; SVE-NEXT:    zip1 z17.h, z18.h, z17.h
+; SVE-NEXT:    mov z18.h, z4.h[2]
+; SVE-NEXT:    zip1 z0.h, z0.h, z19.h
+; SVE-NEXT:    mov z19.h, z6.h[1]
+; SVE-NEXT:    mov z4.h, z4.h[3]
+; SVE-NEXT:    zip1 z23.h, z23.h, z25.h
+; SVE-NEXT:    mov z25.h, z6.h[2]
+; SVE-NEXT:    zip1 z16.h, z20.h, z16.h
+; SVE-NEXT:    zip1 z5.h, z5.h, z24.h
+; SVE-NEXT:    zip1 z6.h, z18.h, z6.h
+; SVE-NEXT:    mov z18.h, z3.h[1]
+; SVE-NEXT:    zip1 z0.s, z0.s, z22.s
+; SVE-NEXT:    zip1 z4.h, z4.h, z19.h
+; SVE-NEXT:    zip1 z3.h, z3.h, z7.h
+; SVE-NEXT:    zip1 z7.s, z23.s, z17.s
+; SVE-NEXT:    zip1 z2.h, z2.h, z25.h
+; SVE-NEXT:    zip1 z1.h, z18.h, z1.h
+; SVE-NEXT:    str d0, [x1], #8
+; SVE-NEXT:    zip1 z6.s, z21.s, z6.s
+; SVE-NEXT:    zip1 z0.s, z16.s, z4.s
+; SVE-NEXT:    zip1 z2.s, z3.s, z2.s
+; SVE-NEXT:    str d7, [x2], #8
+; SVE-NEXT:    zip1 z1.s, z1.s, z5.s
+; SVE-NEXT:    str d6, [x3], #8
+; SVE-NEXT:    str d0, [x4], #8
+; SVE-NEXT:    str d2, [x5], #8
+; SVE-NEXT:    str d1, [x6], #8
+; SVE-NEXT:    b.ne .LBB25_1
+; SVE-NEXT:  // %bb.2: // %exit
+; SVE-NEXT:    ret
+vector.ph:
+  %0 = and i64 %n, 3
+  %n.vec = sub i64 %n, %0
+  br label %vector.body
+
+vector.body:
+  %index = phi i64 [ 0, %vector.ph ], [ %index.next, %vector.body ]
+  %1 = mul nuw i64 %index, 6
+  %2 = getelementptr inbounds i16, ptr %packed, i64 %1
+  %3 = getelementptr inbounds i16, ptr %plane0, i64 %index
+  %wide.vec = load <24 x i16>, ptr %2, align 8
+  %parts.lv = call { <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16> } @llvm.vector.deinterleave6.v24i16(<24 x i16> %wide.vec)
+  %strided.vec = extractvalue { <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16> } %parts.lv, 0
+  %strided.vec1 = extractvalue { <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16> } %parts.lv, 1
+  %strided.vec2 = extractvalue { <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16> } %parts.lv, 2
+  %strided.vec3 = extractvalue { <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16> } %parts.lv, 3
+  %strided.vec4 = extractvalue { <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16> } %parts.lv, 4
+  %strided.vec5 = extractvalue { <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16> } %parts.lv, 5
+  store <4 x i16> %strided.vec, ptr %3, align 8
+  %4 = getelementptr inbounds i16, ptr %plane1, i64 %index
+  store <4 x i16> %strided.vec1, ptr %4, align 8
+  %5 = getelementptr inbounds i16, ptr %plane2, i64 %index
+  store <4 x i16> %strided.vec2, ptr %5, align 8
+  %6 = getelementptr inbounds i16, ptr %plane3, i64 %index
+  store <4 x i16> %strided.vec3, ptr %6, align 8
+  %7 = getelementptr inbounds i16, ptr %plane4, i64 %index
+  store <4 x i16> %strided.vec4, ptr %7, align 8
+  %8 = getelementptr inbounds i16, ptr %plane5, i64 %index
+  store <4 x i16> %strided.vec5, ptr %8, align 8
+  %index.next = add nuw i64 %index, 4
+  %9 = icmp eq i64 %index.next, %n.vec
+  br i1 %9, label %exit, label %vector.body
+
+exit:
+  ret void
+}
+
+
 define void @deinterleave_intrinsic_64_i8(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_64_i8:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    sub sp, sp, #48
-; NEON-NEXT:    .cfi_def_cfa_offset 48
-; NEON-NEXT:    ldp q1, q0, [x0]
-; NEON-NEXT:    mov x8, sp
-; NEON-NEXT:    ldr q3, [x0, #32]
-; NEON-NEXT:    add x9, x8, #16
-; NEON-NEXT:    mov d2, v0.d[1]
-; NEON-NEXT:    st1 { v3.d }[1], [x9]
-; NEON-NEXT:    add x9, sp, #24
-; NEON-NEXT:    stur q1, [sp, #24]
-; NEON-NEXT:    str d0, [sp, #40]
-; NEON-NEXT:    mov v2.d[1], v3.d[0]
-; NEON-NEXT:    str q2, [sp]
-; NEON-NEXT:    ld3 { v0.8b, v1.8b, v2.8b }, [x9]
-; NEON-NEXT:    ld3 { v3.8b, v4.8b, v5.8b }, [x8]
-; NEON-NEXT:    uzp1 v6.8b, v0.8b, v3.8b
-; NEON-NEXT:    uzp1 v7.8b, v1.8b, v4.8b
-; NEON-NEXT:    uzp1 v16.8b, v2.8b, v5.8b
-; NEON-NEXT:    uzp2 v17.8b, v0.8b, v3.8b
-; NEON-NEXT:    uzp2 v18.8b, v1.8b, v4.8b
-; NEON-NEXT:    uzp2 v0.8b, v2.8b, v5.8b
-; NEON-NEXT:    stp d6, d7, [x1]
-; NEON-NEXT:    stp d16, d17, [x1, #16]
-; NEON-NEXT:    stp d18, d0, [x1, #32]
-; NEON-NEXT:    add sp, sp, #48
+; NEON-NEXT:    adrp x8, .LCPI26_2
+; NEON-NEXT:    ldp q1, q2, [x0, #16]
+; NEON-NEXT:    ldr q3, [x8, :lo12:.LCPI26_2]
+; NEON-NEXT:    adrp x8, .LCPI26_1
+; NEON-NEXT:    ldr q0, [x0]
+; NEON-NEXT:    ldr q4, [x8, :lo12:.LCPI26_1]
+; NEON-NEXT:    adrp x8, .LCPI26_0
+; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI26_0]
+; NEON-NEXT:    tbl v3.16b, { v0.16b, v1.16b, v2.16b }, v3.16b
+; NEON-NEXT:    tbl v4.16b, { v0.16b, v1.16b, v2.16b }, v4.16b
+; NEON-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b }, v5.16b
+; NEON-NEXT:    stp q3, q4, [x1]
+; NEON-NEXT:    str q0, [x1, #32]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: deinterleave_intrinsic_64_i8:
@@ -4909,31 +5576,19 @@ define void @deinterleave_intrinsic_256_i8(ptr %src, ptr %dst) {
 define void @deinterleave_intrinsic_64_i16(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_64_i16:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    sub sp, sp, #48
-; NEON-NEXT:    .cfi_def_cfa_offset 48
-; NEON-NEXT:    ldp q1, q0, [x0]
-; NEON-NEXT:    mov x8, sp
-; NEON-NEXT:    ldr q3, [x0, #32]
-; NEON-NEXT:    add x9, x8, #16
-; NEON-NEXT:    mov d2, v0.d[1]
-; NEON-NEXT:    st1 { v3.d }[1], [x9]
-; NEON-NEXT:    add x9, sp, #24
-; NEON-NEXT:    stur q1, [sp, #24]
-; NEON-NEXT:    str d0, [sp, #40]
-; NEON-NEXT:    mov v2.d[1], v3.d[0]
-; NEON-NEXT:    str q2, [sp]
-; NEON-NEXT:    ld3 { v0.4h, v1.4h, v2.4h }, [x9]
-; NEON-NEXT:    ld3 { v3.4h, v4.4h, v5.4h }, [x8]
-; NEON-NEXT:    uzp1 v6.4h, v0.4h, v3.4h
-; NEON-NEXT:    uzp1 v7.4h, v1.4h, v4.4h
-; NEON-NEXT:    uzp1 v16.4h, v2.4h, v5.4h
-; NEON-NEXT:    uzp2 v17.4h, v0.4h, v3.4h
-; NEON-NEXT:    uzp2 v18.4h, v1.4h, v4.4h
-; NEON-NEXT:    uzp2 v0.4h, v2.4h, v5.4h
-; NEON-NEXT:    stp d6, d7, [x1]
-; NEON-NEXT:    stp d16, d17, [x1, #16]
-; NEON-NEXT:    stp d18, d0, [x1, #32]
-; NEON-NEXT:    add sp, sp, #48
+; NEON-NEXT:    adrp x8, .LCPI29_2
+; NEON-NEXT:    ldp q1, q2, [x0, #16]
+; NEON-NEXT:    ldr q3, [x8, :lo12:.LCPI29_2]
+; NEON-NEXT:    adrp x8, .LCPI29_1
+; NEON-NEXT:    ldr q0, [x0]
+; NEON-NEXT:    ldr q4, [x8, :lo12:.LCPI29_1]
+; NEON-NEXT:    adrp x8, .LCPI29_0
+; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI29_0]
+; NEON-NEXT:    tbl v3.16b, { v0.16b, v1.16b, v2.16b }, v3.16b
+; NEON-NEXT:    tbl v4.16b, { v0.16b, v1.16b, v2.16b }, v4.16b
+; NEON-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b }, v5.16b
+; NEON-NEXT:    stp q3, q4, [x1]
+; NEON-NEXT:    str q0, [x1, #32]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: deinterleave_intrinsic_64_i16:
@@ -5446,31 +6101,19 @@ define void @deinterleave_intrinsic_256_i16(ptr %src, ptr %dst) {
 define void @deinterleave_intrinsic_64_f16(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_64_f16:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    sub sp, sp, #48
-; NEON-NEXT:    .cfi_def_cfa_offset 48
-; NEON-NEXT:    ldp q1, q0, [x0]
-; NEON-NEXT:    mov x8, sp
-; NEON-NEXT:    ldr q3, [x0, #32]
-; NEON-NEXT:    add x9, x8, #16
-; NEON-NEXT:    mov d2, v0.d[1]
-; NEON-NEXT:    st1 { v3.d }[1], [x9]
-; NEON-NEXT:    add x9, sp, #24
-; NEON-NEXT:    stur q1, [sp, #24]
-; NEON-NEXT:    str d0, [sp, #40]
-; NEON-NEXT:    mov v2.d[1], v3.d[0]
-; NEON-NEXT:    str q2, [sp]
-; NEON-NEXT:    ld3 { v0.4h, v1.4h, v2.4h }, [x9]
-; NEON-NEXT:    ld3 { v3.4h, v4.4h, v5.4h }, [x8]
-; NEON-NEXT:    uzp1 v6.4h, v0.4h, v3.4h
-; NEON-NEXT:    uzp1 v7.4h, v1.4h, v4.4h
-; NEON-NEXT:    uzp1 v16.4h, v2.4h, v5.4h
-; NEON-NEXT:    uzp2 v17.4h, v0.4h, v3.4h
-; NEON-NEXT:    uzp2 v18.4h, v1.4h, v4.4h
-; NEON-NEXT:    uzp2 v0.4h, v2.4h, v5.4h
-; NEON-NEXT:    stp d6, d7, [x1]
-; NEON-NEXT:    stp d16, d17, [x1, #16]
-; NEON-NEXT:    stp d18, d0, [x1, #32]
-; NEON-NEXT:    add sp, sp, #48
+; NEON-NEXT:    adrp x8, .LCPI32_2
+; NEON-NEXT:    ldp q1, q2, [x0, #16]
+; NEON-NEXT:    ldr q3, [x8, :lo12:.LCPI32_2]
+; NEON-NEXT:    adrp x8, .LCPI32_1
+; NEON-NEXT:    ldr q0, [x0]
+; NEON-NEXT:    ldr q4, [x8, :lo12:.LCPI32_1]
+; NEON-NEXT:    adrp x8, .LCPI32_0
+; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI32_0]
+; NEON-NEXT:    tbl v3.16b, { v0.16b, v1.16b, v2.16b }, v3.16b
+; NEON-NEXT:    tbl v4.16b, { v0.16b, v1.16b, v2.16b }, v4.16b
+; NEON-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b }, v5.16b
+; NEON-NEXT:    stp q3, q4, [x1]
+; NEON-NEXT:    str q0, [x1, #32]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: deinterleave_intrinsic_64_f16:
@@ -5548,31 +6191,19 @@ define void @deinterleave_intrinsic_64_f16(ptr %src, ptr %dst) {
 define void @deinterleave_intrinsic_64_bf16(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_64_bf16:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    sub sp, sp, #48
-; NEON-NEXT:    .cfi_def_cfa_offset 48
-; NEON-NEXT:    ldp q1, q0, [x0]
-; NEON-NEXT:    mov x8, sp
-; NEON-NEXT:    ldr q3, [x0, #32]
-; NEON-NEXT:    add x9, x8, #16
-; NEON-NEXT:    mov d2, v0.d[1]
-; NEON-NEXT:    st1 { v3.d }[1], [x9]
-; NEON-NEXT:    add x9, sp, #24
-; NEON-NEXT:    stur q1, [sp, #24]
-; NEON-NEXT:    str d0, [sp, #40]
-; NEON-NEXT:    mov v2.d[1], v3.d[0]
-; NEON-NEXT:    str q2, [sp]
-; NEON-NEXT:    ld3 { v0.4h, v1.4h, v2.4h }, [x9]
-; NEON-NEXT:    ld3 { v3.4h, v4.4h, v5.4h }, [x8]
-; NEON-NEXT:    uzp1 v6.4h, v0.4h, v3.4h
-; NEON-NEXT:    uzp1 v7.4h, v1.4h, v4.4h
-; NEON-NEXT:    uzp1 v16.4h, v2.4h, v5.4h
-; NEON-NEXT:    uzp2 v17.4h, v0.4h, v3.4h
-; NEON-NEXT:    uzp2 v18.4h, v1.4h, v4.4h
-; NEON-NEXT:    uzp2 v0.4h, v2.4h, v5.4h
-; NEON-NEXT:    stp d6, d7, [x1]
-; NEON-NEXT:    stp d16, d17, [x1, #16]
-; NEON-NEXT:    stp d18, d0, [x1, #32]
-; NEON-NEXT:    add sp, sp, #48
+; NEON-NEXT:    adrp x8, .LCPI33_2
+; NEON-NEXT:    ldp q1, q2, [x0, #16]
+; NEON-NEXT:    ldr q3, [x8, :lo12:.LCPI33_2]
+; NEON-NEXT:    adrp x8, .LCPI33_1
+; NEON-NEXT:    ldr q0, [x0]
+; NEON-NEXT:    ldr q4, [x8, :lo12:.LCPI33_1]
+; NEON-NEXT:    adrp x8, .LCPI33_0
+; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI33_0]
+; NEON-NEXT:    tbl v3.16b, { v0.16b, v1.16b, v2.16b }, v3.16b
+; NEON-NEXT:    tbl v4.16b, { v0.16b, v1.16b, v2.16b }, v4.16b
+; NEON-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b }, v5.16b
+; NEON-NEXT:    stp q3, q4, [x1]
+; NEON-NEXT:    str q0, [x1, #32]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: deinterleave_intrinsic_64_bf16:

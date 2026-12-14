@@ -79,11 +79,9 @@ void zero_size_section_and_private_maps (int ii){
 
 // CK27-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK27-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK27-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK27-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
 // CK27-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK27-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK27-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK27-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK27-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
 // CK27-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
 // CK27-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
@@ -103,11 +101,9 @@ void zero_size_section_and_private_maps (int ii){
 
 // CK27-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK27-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK27-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK27-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
 // CK27-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK27-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK27-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK27-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK27-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
 // CK27-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
 // CK27-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
@@ -137,11 +133,9 @@ void zero_size_section_and_private_maps (int ii){
 
 // CK27-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK27-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK27-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK27-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
 // CK27-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK27-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK27-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK27-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK27-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
 // CK27-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
 // CK27-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
@@ -171,11 +165,9 @@ void zero_size_section_and_private_maps (int ii){
 
 // CK27-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK27-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK27-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK27-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
 // CK27-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK27-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK27-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK27-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK27-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
 // CK27-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
 // CK27-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
@@ -213,11 +205,9 @@ void zero_size_section_and_private_maps (int ii){
 // Region 05
 // CK27-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK27-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK27-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK27-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
 // CK27-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK27-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK27-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK27-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK27-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
 // CK27-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
 // CK27-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
@@ -241,11 +231,9 @@ void zero_size_section_and_private_maps (int ii){
 // Region 07
 // CK27-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK27-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK27-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK27-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
 // CK27-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK27-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK27-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK27-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
+// CK27-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
 // CK27-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
 // CK27-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
 // CK27-DAG: store i[[Z:64|32]] [[VAL:%.+]], ptr [[BP1]]
@@ -270,11 +258,9 @@ void zero_size_section_and_private_maps (int ii){
 // Region 09
 // CK27-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK27-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK27-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK27-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
 // CK27-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK27-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK27-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK27-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK27-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
 // CK27-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
 // CK27-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0

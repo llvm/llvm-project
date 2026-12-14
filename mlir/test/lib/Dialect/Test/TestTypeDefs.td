@@ -482,7 +482,9 @@ def TestTensorType : Test_Type<"TestTensor",
 }
 
 def TestMemrefType : Test_Type<"TestMemref",
-    [Bufferization_BufferLikeTypeInterface, ShapedTypeInterface]> {
+    [DeclareTypeInterfaceMethods<Bufferization_BufferLikeTypeInterface,
+        ["getAllocationIdentity"]>,
+     ShapedTypeInterface]> {
   let mnemonic = "test_memref";
   let parameters = (ins
     ArrayRefParameter<"int64_t">:$shape,

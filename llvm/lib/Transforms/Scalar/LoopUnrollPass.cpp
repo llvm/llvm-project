@@ -1566,8 +1566,9 @@ PreservedAnalyses LoopFullUnrollPass::run(Loop &L, LoopAnalysisManager &AM,
   bool Changed =
       tryToUnrollLoop(&L, AR.DT, &AR.LI, AR.SE, AR.TTI, AR.AC, ORE,
                       /*BFI*/ nullptr, /*PSI*/ nullptr,
-                      /*PreserveLCSSA*/ true, OptLevel, /*OnlyFullUnroll*/ true,
-                      OnlyWhenForced, ForgetSCEV, PrepareForLTO,
+                      /*PreserveLCSSA*/ true, UnrollOpts.OptLevel,
+                      /*OnlyFullUnroll*/ true, UnrollOpts.OnlyWhenForced,
+                      UnrollOpts.ForgetSCEV, UnrollOpts.PrepareForLTO,
                       /*Threshold*/ std::nullopt, /*AllowPartial*/ false,
                       /*Runtime*/ false, /*UpperBound*/ false,
                       /*AllowPeeling*/ true,
@@ -1628,6 +1629,21 @@ PreservedAnalyses LoopFullUnrollPass::run(Loop &L, LoopAnalysisManager &AM,
   }
 
   return getLoopPassPreservedAnalyses();
+}
+
+void LoopFullUnrollPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<LoopFullUnrollPass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  OS << '<';
+  if (UnrollOpts.PrepareForLTO)
+    OS << "prepare-for-lto;";
+  if (UnrollOpts.OnlyWhenForced)
+    OS << "only-when-forced;";
+  if (UnrollOpts.ForgetSCEV)
+    OS << "forget-scev;";
+  OS << 'O' << UnrollOpts.OptLevel;
+  OS << '>';
 }
 
 PreservedAnalyses LoopUnrollPass::run(Function &F,

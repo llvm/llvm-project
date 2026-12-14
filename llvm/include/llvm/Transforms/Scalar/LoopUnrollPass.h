@@ -27,34 +27,63 @@ class Function;
 class Loop;
 class LPMUpdater;
 
-/// Loop unroll pass that only does full loop unrolling and peeling.
-class LoopFullUnrollPass : public OptionalPassInfoMixin<LoopFullUnrollPass> {
-  const int OptLevel;
+struct LoopFullUnrollOptions {
+  int OptLevel;
 
   /// If false, use a cost model to determine whether unrolling of a loop is
   /// profitable. If true, only loops that explicitly request unrolling via
   /// metadata are considered. All other loops are skipped.
-  const bool OnlyWhenForced;
+  bool OnlyWhenForced;
 
   /// If true, forget all loops when unrolling. If false, forget top-most loop
   /// of the currently processed loops, which removes one entry at a time from
   /// the internal SCEV records. For large loops, the former is faster.
-  const bool ForgetSCEV;
+  bool ForgetSCEV;
 
   /// If true, consider calls as inline candidates and defer unrolling so that
   /// LTO post-link inlining can consider them first.
-  const bool PrepareForLTO;
+  bool PrepareForLTO = false;
+
+  LoopFullUnrollOptions(int OptLevel = 2, bool OnlyWhenForced = false,
+                        bool ForgetSCEV = false)
+      : OptLevel(OptLevel), OnlyWhenForced(OnlyWhenForced),
+        ForgetSCEV(ForgetSCEV) {}
+
+  LoopFullUnrollOptions &setOptLevel(int O) {
+    OptLevel = O;
+    return *this;
+  }
+
+  LoopFullUnrollOptions &setPrepareForLTO(bool V) {
+    PrepareForLTO = V;
+    return *this;
+  }
+
+  LoopFullUnrollOptions &setOnlyWhenForced(bool V) {
+    OnlyWhenForced = V;
+    return *this;
+  }
+
+  LoopFullUnrollOptions &setForgetSCEV(bool V) {
+    ForgetSCEV = V;
+    return *this;
+  }
+};
+
+/// Loop unroll pass that only does full loop unrolling and peeling.
+class LoopFullUnrollPass : public OptionalPassInfoMixin<LoopFullUnrollPass> {
+  LoopFullUnrollOptions UnrollOpts;
 
 public:
-  explicit LoopFullUnrollPass(int OptLevel = 2, bool OnlyWhenForced = false,
-                              bool ForgetSCEV = false,
-                              bool PrepareForLTO = false)
-      : OptLevel(OptLevel), OnlyWhenForced(OnlyWhenForced),
-        ForgetSCEV(ForgetSCEV), PrepareForLTO(PrepareForLTO) {}
+  explicit LoopFullUnrollPass(LoopFullUnrollOptions UnrollOpts = {})
+      : UnrollOpts(UnrollOpts) {}
 
   LLVM_ABI PreservedAnalyses run(Loop &L, LoopAnalysisManager &AM,
                                  LoopStandardAnalysisResults &AR,
                                  LPMUpdater &U);
+  LLVM_ABI void
+  printPipeline(raw_ostream &OS,
+                function_ref<StringRef(StringRef)> MapClassName2PassName);
 };
 
 /// A set of parameters used to control various transforms performed by the
