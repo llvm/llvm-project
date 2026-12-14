@@ -86,8 +86,9 @@ struct ExecutionEngineOptions {
   ArrayRef<StringRef> sharedLibPaths = {};
 
   /// Specifies an existing `sectionMemoryMapper` to be associated with the
-  /// compiled code. If none is provided, a default memory mapper that directly
-  /// calls into the operating system is used.
+  /// compiled code when using RuntimeDyld. Targets that require JITLink return
+  /// an error if a custom mapper is supplied. If none is provided, the default
+  /// memory manager is used.
   llvm::SectionMemoryManager::MemoryMapper *sectionMemoryMapper = nullptr;
 
   /// If `enableObjectCache` is set, the JIT compiler will create one to store
@@ -95,12 +96,14 @@ struct ExecutionEngineOptions {
   /// be dumped to a file via the `dumpToObjectFile` method.
   bool enableObjectDump = false;
 
-  /// If enable `enableGDBNotificationListener` is set, the JIT compiler will
-  /// notify the llvm's global GDB notification listener.
+  /// If `enableGDBNotificationListener` is set, the JIT compiler will notify
+  /// LLVM's global GDB notification listener when using RuntimeDyld. Ignored
+  /// when using JITLink.
   bool enableGDBNotificationListener = true;
 
   /// If `enablePerfNotificationListener` is set, the JIT compiler will notify
-  /// the llvm's global Perf notification listener.
+  /// LLVM's global Perf notification listener when using RuntimeDyld. Ignored
+  /// when using JITLink.
   bool enablePerfNotificationListener = true;
 };
 

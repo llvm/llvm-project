@@ -17,8 +17,11 @@
 #include "llvm-c/Target.h"
 #include "llvm-c/TargetMachine.h"
 #include "llvm/Config/llvm-config.h"
+#include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/TargetSelect.h"
 #include "llvm/Target/TargetMachine.h"
+#include "llvm/TargetParser/Triple.h"
 #include "gtest/gtest.h"
 
 namespace llvm {
@@ -80,3 +83,48 @@ TEST(TargetMachineCTest, TargetMachineCreation) {
 }
 
 } // namespace llvm
+
+namespace {
+
+class JITAddressingTest : public testing::TestWithParam<const char *> {};
+
+// Exercise target defaults through the same JIT flag used by ORC, without
+// requiring a host of either architecture.
+TEST_P(JITAddressingTest, DefaultsAndOverrides) {
+  LLVMInitializeAllTargets();
+  LLVMInitializeAllTargetInfos();
+  LLVMInitializeAllTargetMCs();
+  llvm::Triple TT(GetParam());
+  std::string Error;
+  const auto *Target = llvm::TargetRegistry::lookupTarget(TT, Error);
+  if (!Target)
+    GTEST_SKIP() << Error;
+  for (bool JIT : {false, true}) {
+    SCOPED_TRACE(JIT ? "JIT" : "AOT");
+    std::unique_ptr<llvm::TargetMachine> TM(Target->createTargetMachine(
+        TT, "", "", llvm::TargetOptions(), std::nullopt, std::nullopt,
+        llvm::CodeGenOptLevel::None, JIT));
+    ASSERT_NE(TM, nullptr);
+    EXPECT_EQ(TM->getRelocationModel(), JIT && TT.isArch64Bit()
+                                            ? llvm::Reloc::PIC_
+                                            : llvm::Reloc::Static);
+    EXPECT_EQ(TM->getCodeModel(),
+              TT.isLoongArch64() || (JIT && TT.isArch64Bit())
+                  ? llvm::CodeModel::Medium
+                  : llvm::CodeModel::Small);
+    // Explicit client settings must win over the JIT defaults.
+    TM.reset(Target->createTargetMachine(
+        TT, "", "", llvm::TargetOptions(), llvm::Reloc::Static,
+        llvm::CodeModel::Small, llvm::CodeGenOptLevel::None, JIT));
+    ASSERT_NE(TM, nullptr);
+    EXPECT_EQ(TM->getRelocationModel(), llvm::Reloc::Static);
+    EXPECT_EQ(TM->getCodeModel(), llvm::CodeModel::Small);
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(Targets, JITAddressingTest,
+                         testing::Values("riscv64-unknown-linux-gnu",
+                                         "loongarch64-unknown-linux-gnu",
+                                         "riscv32-unknown-linux-gnu"));
+
+} // namespace

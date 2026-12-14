@@ -96,6 +96,55 @@ TEST(MLIRExecutionEngine, SKIP_WITHOUT_JIT(AddInteger)) {
   ASSERT_EQ(result, 42 + 42);
 }
 
+// Exercise the default TargetMachine with both JIT-allocated data and data in
+// the host process. On RISC-V, this requires PC-relative and GOT relocations.
+TEST(MLIRExecutionEngine, SKIP_WITHOUT_JIT(AccessGlobalData)) {
+  // Verify global-data access with notifications enabled and disabled.
+  for (bool enableListeners : {true, false}) {
+    SCOPED_TRACE(enableListeners ? "listeners enabled" : "listeners disabled");
+    StringRef moduleStr = R"mlir(
+    llvm.mlir.global internal @local(7 : i64) : i64
+    llvm.mlir.global external @host() : i64
+    llvm.func @read_globals() -> i64 {
+      %local = llvm.mlir.addressof @local : !llvm.ptr
+      %host = llvm.mlir.addressof @host : !llvm.ptr
+      %a = llvm.load %local : !llvm.ptr -> i64
+      %b = llvm.load %host : !llvm.ptr -> i64
+      %sum = llvm.add %a, %b : i64
+      llvm.return %sum : i64
+    }
+  )mlir";
+    DialectRegistry registry;
+    registerAllDialects(registry);
+    registerBuiltinDialectTranslation(registry);
+    registerLLVMDialectTranslation(registry);
+    MLIRContext context(registry);
+    auto module = parseSourceString<ModuleOp>(moduleStr, &context);
+    ASSERT_TRUE(module);
+    ExecutionEngineOptions options;
+    options.enableGDBNotificationListener = enableListeners;
+    options.enablePerfNotificationListener = enableListeners;
+    auto jitOrError = ExecutionEngine::create(*module, options);
+    ASSERT_TRUE(!!jitOrError) << llvm::toString(jitOrError.takeError());
+    auto jit = std::move(*jitOrError);
+    int64_t host = 42;
+    jit->registerSymbols([&](llvm::orc::MangleAndInterner interner) {
+      return llvm::orc::SymbolMap{{interner("host"),
+                                   {llvm::orc::ExecutorAddr::fromPtr(&host),
+                                    llvm::JITSymbolFlags::Exported}}};
+    });
+    int64_t result = 0;
+    void *args[] = {&result};
+    auto error = jit->invokePacked("read_globals", args);
+    ASSERT_FALSE(!!error) << llvm::toString(std::move(error));
+    EXPECT_EQ(result, 49);
+    host = 100;
+    error = jit->invokePacked("read_globals", args);
+    ASSERT_FALSE(!!error) << llvm::toString(std::move(error));
+    EXPECT_EQ(result, 107);
+  }
+}
+
 TEST(MLIRExecutionEngine, SKIP_WITHOUT_JIT(SubtractFloat)) {
   std::string moduleStr = R"mlir(
   func.func @foo(%arg0 : f32, %arg1 : f32) -> f32 attributes { llvm.emit_c_interface } {

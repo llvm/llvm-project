@@ -86,8 +86,9 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeRISCVTarget() {
 }
 
 static Reloc::Model getEffectiveRelocModel(const Triple &TT,
-                                           std::optional<Reloc::Model> RM) {
-  if (TT.isOSBinFormatMachO())
+                                           std::optional<Reloc::Model> RM,
+                                           bool JIT) {
+  if (TT.isOSBinFormatMachO() || (JIT && TT.isArch64Bit()))
     return RM.value_or(Reloc::PIC_);
 
   return RM.value_or(Reloc::Static);
@@ -105,9 +106,11 @@ RISCVTargetMachine::RISCVTargetMachine(const Target &T, const Triple &TT,
                                        std::optional<Reloc::Model> RM,
                                        std::optional<CodeModel::Model> CM,
                                        CodeGenOptLevel OL, bool JIT)
-    : CodeGenTargetMachineImpl(T, TT, CPU, FS, Options,
-                               getEffectiveRelocModel(TT, RM),
-                               getEffectiveCodeModel(CM, CodeModel::Small), OL),
+    : CodeGenTargetMachineImpl(
+          T, TT, CPU, FS, Options, getEffectiveRelocModel(TT, RM, JIT),
+          getEffectiveCodeModel(CM, JIT && TT.isArch64Bit() ? CodeModel::Medium
+                                                            : CodeModel::Small),
+          OL),
       CLOpts(cl::LibraryOptionsContext::get<RISCVOptions>(
           Options.MCOptions.LibraryOptions)),
       TLOF(createTLOF(TT)) {
