@@ -50,7 +50,7 @@ body:             |
     liveins: $rdi
 
     ; CHECK-LABEL: name: ptrtoint_s32
-    ; CHECK: [[COPY1:%[0-9]+]]:gr32 = COPY [[COPY]].sub_32bit
+    ; CHECK: [[COPY1:%[0-9]+]]:gr32 = COPY [[COPY:%[0-9]+]].sub_32bit
     %0:gpr(p0) = COPY $rdi
     %1:gpr(s32) = G_PTRTOINT %0(p0)
     $eax = COPY %1(s32)
