@@ -126,7 +126,7 @@ public:
                                   CIRBaseBuilderTy &builder) const override;
 };
 
-/// The (32-bit) ARM ABI differs from the Itanium one in its array cookie, which
+/// The ARM ABI differs from the Itanium one in its array cookie, which
 /// is always two size_t's at the start of the allocation (the element size,
 /// then the element count). It always uses the ARM member pointer ABI.
 class LowerARMCXXABI : public LowerItaniumCXXABI {
