@@ -129,6 +129,10 @@
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-pvc,xe-bmg-g21 --no-offload-arch=xe-pvc -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-ARCH-NORDC %s
+/// xe-arl-u is an alias of xe-mtl-u; removing it keeps xe-mtl-u.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=xe-mtl-u,xe-arl-u --no-offload-arch=xe-arl-u -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-ARCH-NORDC %s
 
 /// -Xarch_device -fno-gpu-rdc and -Xarch_device -fgpu-rdc decide for the
 /// device compilation.
