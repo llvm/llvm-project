@@ -27,6 +27,8 @@
 ; RUN: diff %t/coopnull.ref.s %t/coopnull.s
 ; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_KHR_untyped_pointers -stop-after=spirv-postlegalizer %t/untyped.ll -o %t/untyped.mir
 ; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_KHR_untyped_pointers -start-after=spirv-postlegalizer -stop-after=instruction-select %t/untyped.mir -o - | FileCheck %t/untyped.ll
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown -stop-after=spirv-postlegalizer %t/pipe.ll -o %t/pipe.mir
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown -start-after=spirv-postlegalizer -stop-after=instruction-select %t/pipe.mir -o - | FileCheck %t/pipe.ll
 
 ;--- kernel.ll
 %S = type { ptr addrspace(1), i32 }
@@ -227,3 +229,20 @@ define spir_kernel void @k() !spirv.Decorations !0 {
 
 !0 = !{!1}
 !1 = !{i32 47, i32 0}
+
+;--- pipe.ll
+; Module analysis would merge a duplicate pipe pointer type, so check the MIR.
+
+; CHECK: %[[#WO:]]:type = OpTypePipe 1
+; CHECK: OpTypePointer 5, %[[#WO]]
+; CHECK-NOT: OpTypePipe 1
+; CHECK-NOT: OpTypePointer 5, %[[#WO]]
+
+@ro = addrspace(1) global target("spirv.Pipe", 0) poison
+@wo = addrspace(1) global target("spirv.Pipe", 1) poison
+
+define spir_kernel void @k(ptr addrspace(1) %o) {
+  %p = load target("spirv.Pipe", 1), ptr addrspace(1) @wo
+  store target("spirv.Pipe", 1) %p, ptr addrspace(1) %o
+  ret void
+}
