@@ -9,6 +9,7 @@
 #ifndef _LIBCPP___BIT_BIT_REPEAT_H
 #define _LIBCPP___BIT_BIT_REPEAT_H
 
+#include <__assert>
 #include <__config>
 #include <__type_traits/integer_traits.h>
 #include <limits>
