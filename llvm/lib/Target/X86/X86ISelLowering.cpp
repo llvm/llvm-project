@@ -32077,7 +32077,7 @@ static SDValue LowerShift(SDValue Op, const X86Subtarget &Subtarget,
   }
 
   // GFNI - we can perform SHL/SRL/SRA with a GF multiplication
-  if (Subtarget.hasGFNI() && !(ConstantAmt && Opc == ISD::SRA) &&
+  if (Subtarget.hasGFNI() &&
       ((VT == MVT::v16i8 && Subtarget.hasSSSE3()) ||
        (VT == MVT::v32i8 && Subtarget.hasInt256()) ||
        (VT == MVT::v64i8 && Subtarget.useBWIRegs() && Opc != ISD::SRA))) {
