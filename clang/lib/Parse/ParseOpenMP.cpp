@@ -3580,10 +3580,20 @@ OMPClause *Parser::ParseOpenMPClause(OpenMPDirectiveKind DKind,
     }
 
     if (CKind == OMPC_nowait && PP.LookAhead(/*N=*/0).is(tok::l_paren) &&
-        getLangOpts().OpenMP >= 60)
+        getLangOpts().OpenMP >= 60) {
       Clause = ParseOpenMPSingleExprClause(CKind, WrongDirective);
-    else
+    } else if (CKind == OMPC_nogroup &&
+               PP.LookAhead(/*N=*/0).is(tok::l_paren) &&
+               getLangOpts().OpenMP >= 60) {
+      // The argument is not supported yet. Ignoring it would make
+      // 'nogroup(false)' act as 'nogroup' and drop every clause after it.
+      Diag(Tok, diag::err_omp_clause_argument_not_supported_yet)
+          << getOpenMPClauseName(CKind);
+      ErrorFound = true;
+      Clause = ParseOpenMPSingleExprClause(CKind, /*ParseOnly=*/true);
+    } else {
       Clause = ParseOpenMPClause(CKind, WrongDirective);
+    }
     break;
   case OMPC_self_maps:
     // OpenMP [6.0, self_maps clause]
