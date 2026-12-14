@@ -9270,9 +9270,7 @@ static unsigned getIntrinsicID(const SDNode *N) {
 // reassociation.
 static bool shouldPreserveIndexedGlobalBase(SelectionDAG &DAG, SDValue N0,
                                             SDValue N1,
-                                            const AArch64Subtarget &ST,
                                             const AArch64TargetLowering &TLI) {
-  const TargetMachine &TM = DAG.getTarget();
   const DataLayout &DL = DAG.getDataLayout();
   if (N0.getValueType() != MVT::i64 || N0.getOpcode() != ISD::ADD ||
       !N0.hasOneUse() || N1.getOpcode() != ISD::SHL)
@@ -9318,17 +9316,10 @@ static bool shouldPreserveIndexedGlobalBase(SelectionDAG &DAG, SDValue N0,
   auto LoadExtensionType = Load->getExtensionType();
   if (LoadExtensionType == ISD::NON_EXTLOAD && ResultVT != MemVT)
     return false;
-  if (LoadExtensionType == ISD::EXTLOAD &&
-      !(MemVT == MVT::i32 && ResultVT == MVT::i64))
-    return false;
 
   auto *Shift = dyn_cast<ConstantSDNode>(N1.getOperand(1));
   unsigned Bytes = MemVT.getFixedSizeInBits() / 8;
   if (!Shift || Shift->getZExtValue() != Log2_32(Bytes))
-    return false;
-
-  SDValue Index = N1.getOperand(0);
-  if (Index.getValueType() != MVT::i64 || Index.getOpcode() == ISD::ANY_EXTEND)
     return false;
 
   TargetLowering::AddrMode AM;
@@ -9343,7 +9334,7 @@ bool AArch64TargetLowering::isReassocProfitable(SelectionDAG &DAG, SDValue N0,
   if (!N0.hasOneUse())
     return false;
 
-  if (shouldPreserveIndexedGlobalBase(DAG, N0, N1, *Subtarget, *this))
+  if (shouldPreserveIndexedGlobalBase(DAG, N0, N1, *this))
     return false;
 
   unsigned IID = getIntrinsicID(N1.getNode());
