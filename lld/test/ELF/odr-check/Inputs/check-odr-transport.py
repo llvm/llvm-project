@@ -62,9 +62,10 @@ def compress(raw, bits, endian, size=None, method=1, reserved=0, alignment=1):
     return header + zlib.compress(raw)
 
 
-def link(label, inputs, extra=(), success=True, warning=None):
+def link(label, inputs, extra=(), success=True, warning=None, relocatable=True):
     report, output = root / (label + ".json"), root / (label + ".o")
-    command = [linker, "-r", "--odr-report=" + str(report),
+    command = [linker, "-r" if relocatable else "--entry=0",
+               "--odr-report=" + str(report),
                *map(str, inputs), "-o", str(output), *extra]
     result = subprocess.run(command, capture_output=True, text=True)
     (root / (label + ".log")).write_text(result.stdout + result.stderr)
@@ -143,6 +144,49 @@ for bits in (32, 64):
             _, report, _ = link(tag + "-" + case, [good, bad],
                                 warning=diagnostic)
             assert report["symbols_checked"] == 1 and not report["violations"]
+
+# Source filenames must survive compressed-buffer destruction and filename-map
+# growth. Empty groups do not contribute definitions; repeated names keep their
+# own lines. Check all locations and object names in both ordinary and -r links.
+sources = [(f"source-{index:03d}-with-a-long-filename.cc", index + 1)
+           for index in range(256)]
+sources.append((sources[0][0], 0xFFFFFFFF))
+
+
+def grouped_body(value):
+    raw = bytearray(be32(2 * len(sources)))
+    identity = b"pooled_symbol"
+    for filename, line in sources:
+        empty = b"empty-group.cc"
+        raw += be32(len(empty)) + empty + be32(0)
+        encoded = filename.encode()
+        raw += be32(len(encoded)) + encoded + be32(1)
+        raw += (be32(line) + be32(value) + be32(len(identity)) + identity +
+                be32(0))
+    return bytes(raw)
+
+
+grouped = [elf(root / f"grouped-{value}.o",
+               compress(grouped_body(value), 64, "<"),
+               CHECK | MODE | COMPRESSED) for value in (17, 34)]
+locations = [f"{filename}:{line}" for filename, line in sources]
+for relocatable in (False, True):
+    label = "grouped-partial" if relocatable else "grouped-ordinary"
+    partial, report, diagnostic = link(label, grouped,
+                                      relocatable=relocatable)
+    assert report["symbols_checked"] == 1 and len(report["violations"]) == 1
+    hashes = report["violations"][0]["hashes"]
+    assert [entry["hash"] for entry in hashes] == ["11", "22"]
+    for entry, path in zip(hashes, grouped):
+        assert entry["definitions"] == [
+            {"location": location, "file": str(path)} for location in locations]
+        assert f">>> defined in {locations[0]}\n               {path}" in diagnostic
+    if relocatable:
+        _, again, _ = link(label + "-again", [partial])
+        for entry in again["violations"][0]["hashes"]:
+            assert sorted(item["location"] for item in entry["definitions"]) == sorted(locations)
+            assert all(item["file"] == str(partial)
+                       for item in entry["definitions"])
 
 # The actual ELF symbol must survive -r separately from checking identity.
 functions = [elf(root / ("function-" + str(value) + ".o"),

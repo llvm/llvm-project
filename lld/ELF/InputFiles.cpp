@@ -729,18 +729,30 @@ void ObjFile<ELFT>::readOdrTable(const Elf_Shdr &sec, StringRef name) {
     return true;
   };
   auto tryReadString = [](const uint8_t *&it, const uint8_t *end,
-                          unsigned length, std::string &val) -> bool {
+                          unsigned length, StringRef &val) -> bool {
     if (static_cast<size_t>(end - it) < length)
       return false;
-    val = std::string(reinterpret_cast<const char *>(it), length);
+    val = StringRef(reinterpret_cast<const char *>(it), length);
     it += length;
     return true;
   };
 
   // Parsing is transactional at section granularity. Do not publish a
   // valid prefix if a later record or the final exact-size check fails.
-  SmallVector<ODRTabEntry, 0> sectionODRTabEntries;
-  size_t materializedBytes = 0;
+  // String references are used only while contents (possibly decompressed)
+  // is alive. Publishing copies identities and interns source filenames.
+  struct ParsedOdrEntry {
+    StringRef symName;
+    StringRef symbolName;
+    uint32_t sourceFileId;
+    uint32_t line;
+    unsigned odrHash;
+  };
+  SmallVector<ParsedOdrEntry, 0> sectionODRTabEntries;
+  SmallVector<StringRef, 0> sectionSourceFiles;
+  // Preserve the existing expanded-string budget even though ordinary links
+  // no longer allocate these strings for each entry.
+  size_t expandedStringBytes = 0;
   unsigned numfiles = 0;
   const uint8_t *it = contents.begin();
   const uint8_t *end = contents.end();
@@ -759,7 +771,7 @@ void ObjFile<ELFT>::readOdrTable(const Elf_Shdr &sec, StringRef name) {
   for (unsigned fileIndex = 0; fileIndex < numfiles; ++fileIndex) {
     size_t fileOffset = it - contents.begin();
     unsigned filenamelen = 0, numitems = 0;
-    std::string filename;
+    StringRef filename;
     if (!tryReadU32(it, end, filenamelen) ||
         !tryReadString(it, end, filenamelen, filename) ||
         !tryReadU32(it, end, numitems)) {
@@ -784,10 +796,13 @@ void ObjFile<ELFT>::readOdrTable(const Elf_Shdr &sec, StringRef name) {
       parseFailed = true;
       break;
     }
+    // Empty file groups need no source ID or retained filename.
+    if (numitems)
+      sectionSourceFiles.push_back(filename);
     for (unsigned itemIndex = 0; itemIndex < numitems; ++itemIndex) {
       size_t itemOffset = it - contents.begin();
       unsigned line = 0, odrhash = 0, symlen = 0, symbolLen = 0;
-      std::string symname, symbolName;
+      StringRef symname, symbolName;
       if (!tryReadU32(it, end, line) || !tryReadU32(it, end, odrhash) ||
           !tryReadU32(it, end, symlen) ||
           !tryReadString(it, end, symlen, symname) ||
@@ -801,17 +816,17 @@ void ObjFile<ELFT>::readOdrTable(const Elf_Shdr &sec, StringRef name) {
       }
       size_t entryBytes =
           symname.size() + symbolName.size() + filename.size() + 1 + 10;
-      if (entryBytes > MaxODRTableMaterializedBytes - materializedBytes) {
+      if (entryBytes > MaxODRTableMaterializedBytes - expandedStringBytes) {
         Warn(ctx) << this << ": invalid " << name
                   << " section: materialized strings exceed the "
                   << MaxODRTableMaterializedBytes << "-byte limit; skipping";
         parseFailed = true;
         break;
       }
-      materializedBytes += entryBytes;
+      expandedStringBytes += entryBytes;
       sectionODRTabEntries.push_back(
-          {std::move(symname), odrhash, filename, line, modeIndex,
-           std::move(symbolName)});
+          {symname, symbolName,
+           static_cast<uint32_t>(sectionSourceFiles.size() - 1), line, odrhash});
     }
     if (parseFailed)
       break;
@@ -827,11 +842,17 @@ void ObjFile<ELFT>::readOdrTable(const Elf_Shdr &sec, StringRef name) {
 
   // ObjFile::parse is serial, so publish validated records directly to the
   // shared comparison map. Retain records only when -r needs to rebuild them.
-  for (ODRTabEntry &entry : sectionODRTabEntries) {
-    ctx.symtab->odrTab[entry.symName][entry.mode][entry.odrHash].emplace_back(
-        entry.sourceFile + ':' + std::to_string(entry.line), getName().str());
+  SmallVector<uint32_t, 0> sourceFileIds;
+  for (StringRef filename : sectionSourceFiles)
+    sourceFileIds.push_back(ctx.symtab->internOdrSourceFile(filename));
+  for (const ParsedOdrEntry &entry : sectionODRTabEntries) {
+    ctx.symtab->odrTab[entry.symName][modeIndex][entry.odrHash].push_back(
+        {sourceFileIds[entry.sourceFileId], entry.line, this});
     if (ctx.arg.relocatable)
-      odrTabEntries.push_back(std::move(entry));
+      odrTabEntries.push_back(
+          {entry.symName.str(), entry.odrHash,
+           sectionSourceFiles[entry.sourceFileId].str(), entry.line, modeIndex,
+           entry.symbolName.str()});
   }
 }
 
