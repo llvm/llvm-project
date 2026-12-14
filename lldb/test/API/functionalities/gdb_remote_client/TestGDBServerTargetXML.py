@@ -1051,7 +1051,6 @@ class TestGDBServerTargetXML(GDBRemoteTestBase):
             error=True,
         )
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     @skipIfLLVMTargetMissing("AArch64")
     def test_skipped_register_keeps_number(self):
@@ -1095,7 +1094,6 @@ class TestGDBServerTargetXML(GDBRemoteTestBase):
         self.match("register read x1", ["x1 = 0x0202020202020202"])
         self.match("register read pc", ["pc = 0x0303030303030303"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     @skipIfLLVMTargetMissing("AArch64")
     def test_oversized_register(self):

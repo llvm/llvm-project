@@ -234,13 +234,13 @@ class AArch64LinuxMTEMemoryTagCoreFileTestCase(TestBase):
         # * Bit 19 set to 0, which means that store only checking is disabled.
         # * Bit 1 set to enable synchronous tag faults.
         # * Bit 0 set to enable the tagged address ABI.
-        expected = ["mte_ctrl = 0x000000000007fffb"]
-
-        expected.append(
-            "(STORE_ONLY = 0, TAGS = 65535, TCF = TCF_SYNC, TAGGED_ADDR_ENABLE = 1)"
+        self.expect(
+            "register read mte_ctrl",
+            substrs=[
+                "mte_ctrl = 0x000000000007fffb",
+                "(STORE_ONLY = 0, TAGS = 65535, TCF = TCF_SYNC, TAGGED_ADDR_ENABLE = 1)",
+            ],
         )
-
-        self.expect("register read mte_ctrl", substrs=expected)
 
         # Should get enumerator descriptions for TCF
         self.expect(

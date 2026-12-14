@@ -57,10 +57,13 @@ class AArch64LinuxSMECoreFileTestCase(TestBase):
         if za == ZA.Enabled:
             svcr |= 2
 
-        expected_svcr = ["0x{:016x}".format(svcr)]
-        expected_svcr.append("(ZA = {:d}, SM = {})".format(za, sve_mode))
-
-        self.expect("register read svcr", substrs=expected_svcr)
+        self.expect(
+            "register read svcr",
+            substrs=[
+                "0x{:016x}".format(svcr),
+                "(ZA = {:d}, SM = {})".format(za, sve_mode),
+            ],
+        )
 
         repeat_bytes = lambda v, n: " ".join(["0x{:02x}".format(v)] * n)
 
