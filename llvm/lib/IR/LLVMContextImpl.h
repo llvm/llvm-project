@@ -1703,9 +1703,6 @@ public:
   DenseSet<CLASS *, CLASS##Info> CLASS##s;
 #include "llvm/IR/Metadata.def"
 
-  // Optional map for looking up composite types by identifier.
-  std::optional<DebugInfoODRUniquer> ODRUniquer;
-
   // MDNodes may be uniqued or not uniqued.  When they're not uniqued, they
   // aren't in the MDNodeSet, but they're still shared between objects, so no
   // one object can destroy them.  Keep track of them here so we can delete
@@ -1715,6 +1712,9 @@ public:
   // Temporary nodes are caller-owned, but track live ones for persistent
   // metadata print IDs.
   DenseSet<MDNode *> TemporaryMDNodes;
+
+  // Optional map for looking up composite types by identifier.
+  std::optional<DebugInfoODRUniquer> ODRUniquer;
 
   // ConstantRangeListAttributeImpl is a TrailingObjects/ArrayRef of
   // ConstantRange. Since this is a dynamically sized class, it's not
