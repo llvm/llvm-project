@@ -572,6 +572,10 @@ def SDT_SPRet     : SDTypeProfile<0, 1, [SDTCisVT<0, i32>]>;
 def retglue       : SDNode<"SPISD::RET_GLUE", SDT_SPRet,
                            [SDNPHasChain, SDNPOptInGlue, SDNPVariadic]>;
 
+def SDT_SPEHRet   : SDTypeProfile<0, 1, [SDTCisPtrTy<0>]>;
+def SPehret       : SDNode<"SPISD::EH_RETURN", SDT_SPEHRet,
+                           [SDNPHasChain, SDNPInGlue]>;
+
 def global_base_reg : SDNode<"SPISD::GLOBAL_BASE_REG",
                              SDTypeProfile<1, 0, [SDTCisVT<0, iPTR>]>>;
 
@@ -1864,6 +1868,11 @@ let Uses = [O6], isCall = 1, hasDelaySlot = 1 in
   let Inst{29-0} = disp;
 }
 }
+
+// Return for llvm.eh.return. The epilogue moves the handler to %i7.
+let isReturn = 1, isTerminator = 1, isBarrier = 1, Size = 8, Uses = [G1] in
+def EH_RETURN : Pseudo<(outs), (ins sparc_ptr_rc:$handler), "",
+                       [(SPehret iPTR:$handler)]>;
 
 //===----------------------------------------------------------------------===//
 // Instructions for tail calls.
