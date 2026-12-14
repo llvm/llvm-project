@@ -111,7 +111,7 @@ public:
               (ol_device_handle_t Device, const void *ProgData,
                size_t ProgDataSize, bool *Valid));
   MOCK_METHOD(ol_result_t, olWaitEvents,
-              (ol_queue_handle_t Queue, ol_event_handle_t *Events,
+              (ol_queue_handle_t Queue, const ol_event_handle_t *Events,
                size_t NumEvents));
   MOCK_METHOD(ol_result_t, olSyncEvent, (ol_event_handle_t Event));
   MOCK_METHOD(ol_result_t, olCreateEvent,

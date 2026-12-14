@@ -11,9 +11,6 @@
 
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-namespace emitc {
-
 #define GEN_PASS_DECL_FORMEXPRESSIONSPASS
 #define GEN_PASS_DECL_WRAPFUNCINCLASSPASS
 #define GEN_PASS_DECL_MLGOADDREFLECTIONMAPPASS
@@ -27,8 +24,5 @@ namespace emitc {
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/EmitC/Transforms/Passes.h.inc"
-
-} // namespace emitc
-} // namespace mlir
 
 #endif // MLIR_DIALECT_EMITC_TRANSFORMS_PASSES_H_

@@ -621,28 +621,26 @@ define <12 x i32> @interleave6_v12i32(<2 x i32> %vec0, <2 x i32> %vec1, <2 x i32
 define <24 x i16> @interleave6_v24i16(<4 x i16> %vec0, <4 x i16> %vec1, <4 x i16> %vec2, <4 x i16> %vec3, <4 x i16> %vec4, <4 x i16> %vec5) {
 ; CHECK-LABEL: interleave6_v24i16:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    sub sp, sp, #48
-; CHECK-NEXT:    .cfi_def_cfa_offset 48
-; CHECK-NEXT:    zip1 v18.4h, v2.4h, v5.4h
-; CHECK-NEXT:    zip2 v7.4h, v2.4h, v5.4h
-; CHECK-NEXT:    add x9, sp, #24
-; CHECK-NEXT:    zip1 v17.4h, v1.4h, v4.4h
-; CHECK-NEXT:    zip2 v6.4h, v1.4h, v4.4h
-; CHECK-NEXT:    zip1 v16.4h, v0.4h, v3.4h
-; CHECK-NEXT:    zip2 v5.4h, v0.4h, v3.4h
-; CHECK-NEXT:    st3 { v16.4h, v17.4h, v18.4h }, [x9]
-; CHECK-NEXT:    mov x9, sp
-; CHECK-NEXT:    st3 { v5.4h, v6.4h, v7.4h }, [x9]
-; CHECK-NEXT:    ldp d1, d0, [sp, #8]
-; CHECK-NEXT:    ldr d2, [sp]
-; CHECK-NEXT:    ldp d4, d3, [sp, #32]
-; CHECK-NEXT:    ldr d5, [sp, #24]
-; CHECK-NEXT:    mov v1.d[1], v0.d[0]
-; CHECK-NEXT:    mov v3.d[1], v2.d[0]
-; CHECK-NEXT:    mov v5.d[1], v4.d[0]
-; CHECK-NEXT:    stp q3, q1, [x8, #16]
-; CHECK-NEXT:    str q5, [x8]
-; CHECK-NEXT:    add sp, sp, #48
+; CHECK-NEXT:    fmov d18, d4
+; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
+; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
+; CHECK-NEXT:    adrp x9, .LCPI41_2
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECK-NEXT:    fmov d17, d2
+; CHECK-NEXT:    fmov d16, d0
+; CHECK-NEXT:    ldr q0, [x9, :lo12:.LCPI41_2]
+; CHECK-NEXT:    adrp x9, .LCPI41_1
+; CHECK-NEXT:    mov v18.d[1], v5.d[0]
+; CHECK-NEXT:    mov v17.d[1], v3.d[0]
+; CHECK-NEXT:    mov v16.d[1], v1.d[0]
+; CHECK-NEXT:    ldr q1, [x9, :lo12:.LCPI41_1]
+; CHECK-NEXT:    adrp x9, .LCPI41_0
+; CHECK-NEXT:    ldr q2, [x9, :lo12:.LCPI41_0]
+; CHECK-NEXT:    tbl v0.16b, { v16.16b, v17.16b, v18.16b }, v0.16b
+; CHECK-NEXT:    tbl v1.16b, { v16.16b, v17.16b, v18.16b }, v1.16b
+; CHECK-NEXT:    tbl v2.16b, { v16.16b, v17.16b, v18.16b }, v2.16b
+; CHECK-NEXT:    stp q1, q0, [x8, #16]
+; CHECK-NEXT:    str q2, [x8]
 ; CHECK-NEXT:    ret
   %retval = call <24 x i16> @llvm.vector.interleave6.v24i16(<4 x i16> %vec0, <4 x i16> %vec1, <4 x i16> %vec2, <4 x i16> %vec3, <4 x i16> %vec4, <4 x i16> %vec5)
   ret <24 x i16> %retval
@@ -696,26 +694,30 @@ define <16 x i32> @interleave8_v16i32(<2 x i32> %vec0, <2 x i32> %vec1, <2 x i32
 define <32 x i16> @interleave8_v32i16(<4 x i16> %vec0, <4 x i16> %vec1, <4 x i16> %vec2, <4 x i16> %vec3, <4 x i16> %vec4, <4 x i16> %vec5, <4 x i16> %vec6, <4 x i16> %vec7) {
 ; CHECK-LABEL: interleave8_v32i16:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    zip2 v16.4h, v2.4h, v6.4h
-; CHECK-NEXT:    zip2 v17.4h, v0.4h, v4.4h
-; CHECK-NEXT:    zip2 v18.4h, v3.4h, v7.4h
-; CHECK-NEXT:    zip2 v19.4h, v1.4h, v5.4h
-; CHECK-NEXT:    zip1 v2.4h, v2.4h, v6.4h
-; CHECK-NEXT:    zip1 v0.4h, v0.4h, v4.4h
-; CHECK-NEXT:    zip1 v3.4h, v3.4h, v7.4h
-; CHECK-NEXT:    zip1 v1.4h, v1.4h, v5.4h
-; CHECK-NEXT:    zip2 v4.4h, v17.4h, v16.4h
-; CHECK-NEXT:    zip1 v6.4h, v17.4h, v16.4h
-; CHECK-NEXT:    zip2 v5.4h, v19.4h, v18.4h
-; CHECK-NEXT:    zip1 v7.4h, v0.4h, v2.4h
-; CHECK-NEXT:    zip1 v17.4h, v19.4h, v18.4h
-; CHECK-NEXT:    zip1 v16.4h, v1.4h, v3.4h
-; CHECK-NEXT:    zip2 v2.4h, v0.4h, v2.4h
-; CHECK-NEXT:    zip2 v1.4h, v1.4h, v3.4h
-; CHECK-NEXT:    zip1 v3.8h, v4.8h, v5.8h
-; CHECK-NEXT:    zip1 v0.8h, v7.8h, v16.8h
-; CHECK-NEXT:    zip1 v1.8h, v2.8h, v1.8h
-; CHECK-NEXT:    zip1 v2.8h, v6.8h, v17.8h
+; CHECK-NEXT:    fmov d19, d6
+; CHECK-NEXT:    // kill: def $d7 killed $d7 def $q7
+; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
+; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECK-NEXT:    adrp x8, .LCPI44_0
+; CHECK-NEXT:    adrp x9, .LCPI44_1
+; CHECK-NEXT:    fmov d18, d4
+; CHECK-NEXT:    adrp x10, .LCPI44_2
+; CHECK-NEXT:    fmov d17, d2
+; CHECK-NEXT:    ldr q2, [x10, :lo12:.LCPI44_2]
+; CHECK-NEXT:    fmov d16, d0
+; CHECK-NEXT:    ldr q0, [x8, :lo12:.LCPI44_0]
+; CHECK-NEXT:    adrp x8, .LCPI44_3
+; CHECK-NEXT:    mov v19.d[1], v7.d[0]
+; CHECK-NEXT:    mov v18.d[1], v5.d[0]
+; CHECK-NEXT:    mov v17.d[1], v3.d[0]
+; CHECK-NEXT:    ldr q3, [x8, :lo12:.LCPI44_3]
+; CHECK-NEXT:    mov v16.d[1], v1.d[0]
+; CHECK-NEXT:    ldr q1, [x9, :lo12:.LCPI44_1]
+; CHECK-NEXT:    tbl v0.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v0.16b
+; CHECK-NEXT:    tbl v1.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v1.16b
+; CHECK-NEXT:    tbl v2.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v2.16b
+; CHECK-NEXT:    tbl v3.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v3.16b
 ; CHECK-NEXT:    ret
   %retval = call <32 x i16> @llvm.vector.interleave8.v32i16(<4 x i16> %vec0, <4 x i16> %vec1, <4 x i16> %vec2, <4 x i16> %vec3, <4 x i16> %vec4, <4 x i16> %vec5, <4 x i16> %vec6, <4 x i16> %vec7)
   ret <32 x i16> %retval

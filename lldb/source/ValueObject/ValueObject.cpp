@@ -2031,9 +2031,12 @@ ValueObjectSP ValueObject::GetSyntheticBase(uint32_t offset,
                                             bool can_create, std::string name) {
   ValueObjectSP synthetic_child_sp;
 
-  if (name.empty())
-    name = std::string("base") + type.GetTypeName().AsCString("<unknown>") +
-           "@" + std::to_string(offset);
+  if (name.empty()) {
+    std::string type_name = type.GetTypeName();
+    if (type_name.empty())
+      type_name = "<unknown>";
+    name = "base" + type_name + "@" + std::to_string(offset);
+  }
 
   // Check if we have already created a synthetic array member in this valid
   // object. If we have we will re-use it.

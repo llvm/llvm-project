@@ -4,20 +4,20 @@
 ; Exercise NonSemantic DebugFunctionDeclaration for a DISubprogram that is not
 ; a definition.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[PATH:%[0-9]+]] = OpString "{{[/\\]}}AAAAAAAAAA{{[/\\]}}BBBBBBBB{{[/\\]}}CCCCCCCCC{{[/\\]}}debug-function-declaration.c"
-; CHECK-DAG: [[NAME:%[0-9]+]] = OpString "fwd_decl"
-; CHECK-DAG: [[C100:%[0-9]+]] = OpConstant [[I32]] 100
-; CHECK-DAG: [[C5:%[0-9]+]] = OpConstant [[I32]] 5
-; CHECK-DAG: [[C0:%[0-9]+]] = OpConstant [[I32]] 0
-; CHECK-DAG: [[C10:%[0-9]+]] = OpConstant [[I32]] 10
-; CHECK-DAG: [[C128:%[0-9]+]] = OpConstant [[I32]] 128
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH]]
-; CHECK-DAG: [[CU:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugCompilationUnit [[C100]] [[C5]] [[DS]] [[C0]]
-; CHECK-DAG: [[TF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeFunction [[C0]] [[VOID]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugFunctionDeclaration [[NAME]] [[TF]] [[DS]] [[C10]] [[C0]] [[CU]] [[NAME]] [[C128]]
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PATH:]] = OpString "{{[/\\]}}AAAAAAAAAA{{[/\\]}}BBBBBBBB{{[/\\]}}CCCCCCCCC{{[/\\]}}debug-function-declaration.c"
+; CHECK-DAG: %[[#NAME:]] = OpString "fwd_decl"
+; CHECK-DAG: %[[#C100:]] = OpConstant %[[#I32]] 100
+; CHECK-DAG: %[[#C5:]] = OpConstant %[[#I32]] 5
+; CHECK-DAG: %[[#C0:]] = OpConstant %[[#I32]] 0
+; CHECK-DAG: %[[#C10:]] = OpConstant %[[#I32]] 10
+; CHECK-DAG: %[[#C128:]] = OpConstant %[[#I32]] 128
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH]]
+; CHECK-DAG: %[[#CU:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugCompilationUnit %[[#C100]] %[[#C5]] %[[#DS]] %[[#C0]]
+; CHECK-DAG: %[[#TF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeFunction %[[#C0]] %[[#VOID]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDeclaration %[[#NAME]] %[[#TF]] %[[#DS]] %[[#C10]] %[[#C0]] %[[#CU]] %[[#NAME]] %[[#C128]]
 
 target triple = "spirv64-unknown-unknown"
 
