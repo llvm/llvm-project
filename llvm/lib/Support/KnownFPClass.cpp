@@ -1086,6 +1086,12 @@ static KnownFPClass fma_impl(const KnownFPClass &KnownLHS,
       Known.knownNot(fcZero | fcNegSubnormal);
   }
 
+  if (KnownLHS.isKnownNever(fcNegative) && KnownRHS.isKnownNever(fcNegative))
+    Known.knownNot(fcNegZero);
+
+  if (KnownLHS.isKnownNever(fcPositive) && KnownRHS.isKnownNever(fcPositive))
+    Known.knownNot(fcPosZero);
+
   return Known;
 }
 
