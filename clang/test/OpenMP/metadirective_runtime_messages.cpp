@@ -76,3 +76,18 @@ void future_spelling(int flag) {
 #pragma omp metadirective when(user={condition(flag)}: cancellation_point parallel) otherwise(nothing) // expected-warning {{directive spelling 'cancellation_point' is introduced in a later OpenMP version}}
   }
 }
+
+// An unknown clause makes the rest of 'ordered' ignored, so 'depend' or
+// 'doacross' no longer makes it standalone. This is an error, not a crash.
+void ordered_unknown_clause(int n) {
+#pragma omp parallel for ordered
+  for (int i = 0; i < n; ++i) {
+#pragma omp metadirective when(user={condition(n)}: ordered foo depend(source)) otherwise() // expected-warning {{extra tokens at the end of '#pragma omp ordered' are ignored}} expected-error {{a 'metadirective' variant has ignored clauses that change whether it takes the following statement}}
+    ;
+  }
+#pragma omp parallel for ordered
+  for (int i = 0; i < n; ++i) {
+#pragma omp metadirective when(user={condition(n)}: ordered foo doacross(source:)) otherwise() // expected-warning {{extra tokens at the end of '#pragma omp ordered' are ignored}} expected-error {{a 'metadirective' variant has ignored clauses that change whether it takes the following statement}}
+    ;
+  }
+}

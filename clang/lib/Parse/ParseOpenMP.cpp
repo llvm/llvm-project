@@ -2623,8 +2623,8 @@ StmtResult Parser::ParseOpenMPDeclarativeOrExecutableDirective(
     ConsumeToken();
     SmallVector<VariantMatchInfo, 4> VMIs;
     SmallVector<OMPTraitInfo *, 4> TraitInfos;
-    bool AnyVariantTakesStmt = false;
-    bool AnyVariantSharesStmt = false;
+    // Whether each clause's variant takes the statement after the pragma.
+    SmallVector<bool, 4> VariantTakesStmt;
 
     // First iteration of parsing all clauses of metadirective.
     // This iteration only parses and collects all context selectors ignoring
@@ -2717,8 +2717,7 @@ StmtResult Parser::ParseOpenMPDeclarativeOrExecutableDirective(
         }
         ConsumeAnyToken();
       }
-      AnyVariantTakesStmt |= TakesStmt;
-      AnyVariantSharesStmt |= !TakesStmt;
+      VariantTakesStmt.push_back(TakesStmt);
       // Parse ')'
       if (Tok.is(tok::r_paren))
         T.consumeClose();
@@ -2779,6 +2778,8 @@ StmtResult Parser::ParseOpenMPDeclarativeOrExecutableDirective(
       bool AllowsStandalone =
           (StmtCtx & ParsedStmtContext::AllowStandaloneOpenMPDirectives) !=
           ParsedStmtContext();
+      bool AnyVariantTakesStmt = llvm::is_contained(VariantTakesStmt, true);
+      bool AnyVariantSharesStmt = llvm::is_contained(VariantTakesStmt, false);
       bool HasSharedStmt = AnyVariantTakesStmt
                                ? AnyVariantSharesStmt || !HasOtherwise
                                : !AllowsStandalone;
@@ -2807,6 +2808,7 @@ StmtResult Parser::ParseOpenMPDeclarativeOrExecutableDirective(
           VariantTPA.emplace(*this, /*Unannotated=*/true);
 
         StmtResult Variant;
+        SourceLocation VariantLoc = Tok.getLocation();
         if (HasDirective) {
           Variant = ParseOpenMPDeclarativeOrExecutableDirective(
               StmtCtx, /*ReadDirectiveWithinMetadirective=*/true);
@@ -2825,10 +2827,23 @@ StmtResult Parser::ParseOpenMPDeclarativeOrExecutableDirective(
           SkipUntil(tok::r_paren, StopBeforeMatch);
           T.consumeClose();
         }
-        if (Variant.isInvalid())
+        if (Variant.isInvalid()) {
           HasError = true;
-        else
+        } else {
+          // Ignored clauses (for example after an unknown one) can change
+          // whether the variant takes the statement, so check the guess made
+          // when the clauses were first read.
+          if (I < NumClauses) {
+            const auto *D = dyn_cast<OMPExecutableDirective>(Variant.get());
+            bool ActualTakesStmt = D && !D->isStandaloneDirective();
+            if (ActualTakesStmt != VariantTakesStmt[I]) {
+              Diag(VariantLoc,
+                   diag::err_omp_metadirective_variant_ignored_clauses);
+              HasError = true;
+            }
+          }
           Variants.push_back(Variant.get());
+        }
       }
       StmtResult SharedStmt;
       if (HasSharedStmt) {
