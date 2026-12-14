@@ -1707,5 +1707,7 @@ PreservedAnalyses MachineLICMBasePass<DerivedT, PreRegAlloc>::run(
   return PA;
 }
 
-template class llvm::MachineLICMBasePass<EarlyMachineLICMPass, true>;
-template class llvm::MachineLICMBasePass<MachineLICMPass, false>;
+template class LLVM_EXPORT_TEMPLATE
+    llvm::MachineLICMBasePass<EarlyMachineLICMPass, true>;
+template class LLVM_EXPORT_TEMPLATE
+    llvm::MachineLICMBasePass<MachineLICMPass, false>;
