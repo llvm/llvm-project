@@ -1842,16 +1842,16 @@ let AddedComplexity = 1, Predicates=[OptForSize] in {
             (BTS32ri8 GR32:$src1, (BTCBTSXForm imm:$mask))>;
   def : Pat<(or GR64:$src1, BTCBTSMask64:$mask),
             (BTS64ri8 GR64:$src1, (BTCBTSXForm imm:$mask))>;
-  def : Pat<(xor GR32:$src1, BTCBTSMask32:$mask),
-            (BTC32ri8 GR32:$src1, (BTCBTSXForm imm:$mask))>;
+  // xor with GR32 is handled below.
   def : Pat<(xor GR64:$src1, BTCBTSMask64:$mask),
             (BTC64ri8 GR64:$src1, (BTCBTSXForm imm:$mask))>;
 }
 
-// Adding the sign bit <-> toggling it
+// Adding/XORing the sign bit <-> toggling it.
 let AddedComplexity = 10, Predicates = [OptForSize] in {
   def : Pat<(add GR32:$src1, -2147483648), (BTC32ri8 GR32:$src1, 31)>;
-  def : Pat<(xor GR32:$src1, -2147483648), (BTC32ri8 GR32:$src1, 31)>;
+  def : Pat<(xor GR32:$src1, BTCBTSMask32:$mask),
+            (BTC32ri8 GR32:$src1, (BTCBTSXForm imm:$mask))>;
 }
 
 
