@@ -87,6 +87,7 @@ public:
   bool isTargetCanonicalConstantNode(SDValue Op) const override;
 
   bool isShuffleMaskLegal(ArrayRef<int> Mask, EVT VT) const override;
+  bool isTypeDesirableForOp(unsigned Opc, EVT VT) const override;
   LegalizeTypeAction getPreferredVectorAction(MVT VT) const override;
   LegalizeAction getCustomOperationAction(SDNode &Op) const override;
 
@@ -579,6 +580,9 @@ private:
   /// Match VECREDUCE_ADD of an unsigned byte absolute difference and select
   /// the reduce sum-of-absolute-differences instruction (vrsadub).
   SDValue matchScalarVReduceSAD(SDNode *N, SelectionDAG &DAG) const;
+  /// Match VECREDUCE_ADD of a widening multiply and select the scalar
+  /// reduce-multiply (vrmpyh / vrmpybu / vrmpybsu) instructions.
+  SDValue matchScalarVReduceDotProduct(SDNode *N, SelectionDAG &DAG) const;
   SDValue createExtendingPartialReduceMLA(
       unsigned Opcode, EVT AccEltType, unsigned AccNumElements, EVT InputType,
       const SDValue &A, const SDValue &B, unsigned &RemainingReductionRatio,

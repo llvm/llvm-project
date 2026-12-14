@@ -426,6 +426,15 @@ static SDValue getCopyFromPartsVector(SelectionDAG &DAG, const SDLoc &DL,
   if (PartEVT == ValueVT)
     return Val;
 
+  // An integer vector smaller than a floating-point part is held in the low
+  // bits of that part (e.g. <2 x i8> in an f32 register).
+  if (!PartEVT.isVector() && PartEVT.isFloatingPoint() &&
+      ValueVT.isFixedLengthVector() && ValueVT.isInteger() &&
+      ValueVT.bitsLT(PartEVT)) {
+    PartEVT = PartEVT.changeTypeToInteger();
+    Val = DAG.getBitcast(PartEVT, Val);
+  }
+
   if (PartEVT.isVector()) {
     // Vector/Vector bitcast.
     if (ValueVT.getSizeInBits() == PartEVT.getSizeInBits())
@@ -737,6 +746,16 @@ static void getCopyToPartsVector(SelectionDAG &DAG, const SDLoc &DL,
                            PartVT.getVectorElementCount());
       SDValue Widened = widenVectorToPartType(DAG, Val, DL, WidenVT);
       Val = DAG.getAnyExtOrTrunc(Widened, DL, PartVT);
+    } else if (!PartVT.isVector() && PartVT.isFloatingPoint() &&
+               ValueVT.isFixedLengthVector() && ValueVT.isInteger() &&
+               ValueVT.bitsLT(PartVT)) {
+      // Pass an integer vector smaller than a floating-point part in the low
+      // bits of that part (e.g. <2 x i8> in an f32 register).
+      EVT IntVT =
+          EVT::getIntegerVT(*DAG.getContext(), ValueVT.getFixedSizeInBits());
+      Val = DAG.getBitcast(IntVT, Val);
+      Val = DAG.getNode(ISD::ANY_EXTEND, DL, PartVT.changeTypeToInteger(), Val);
+      Val = DAG.getBitcast(PartVT, Val);
     } else {
       // Don't extract an integer from a float vector. This can happen if the
       // FP type gets softened to integer and then promoted. The promotion

@@ -22,6 +22,8 @@
 
 namespace llvm {
 
+extern template class LLVM_TEMPLATE_ABI GenericCycleInfo<MachineSSAContext>;
+
 class MachineCycleInfo : public GenericCycleInfo<MachineSSAContext> {
 public:
   /// Handle invalidation explicitly.
