@@ -669,6 +669,30 @@ func.func @_QPpresent(%arg0: !fir.ref<i32> {fir.bindc_name = "x"}) {
 
 // -----
 
+// acc.copyin gives the region the device copy of the new buffer or, without a
+// device, the buffer itself. An access to the copy follows the rules for the
+// buffer, so the walk follows the address into the copy. The declaration of
+// the copy does not declare the buffer, and the address of the copy escapes.
+
+// CHECK-LABEL: Testing : "_QPacc_copyin"
+// CHECK-DAG: x#0 <-> new#0: MayAlias
+
+func.func @_QPacc_copyin(%arg0: !fir.ref<i32> {fir.bindc_name = "x"}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFacc_copyinEx") {test.ptr = "x"} : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.allocmem i32 {test.ptr = "new"}
+  %3 = acc.copyin varPtr(%2 : !fir.heap<i32>) -> !fir.heap<i32>
+  acc.parallel dataOperands(%3 : !fir.heap<i32>) {
+    %4 = fir.declare %3 uniq_name("_QFacc_copyinEy") : (!fir.heap<i32>) -> !fir.heap<i32>
+    "test.unknown"(%4) : (!fir.heap<i32>) -> ()
+    acc.yield
+  }
+  acc.copyout accPtr(%3 : !fir.heap<i32>) to varPtr(%2 : !fir.heap<i32>)
+  return
+}
+
+// -----
+
 // A private clause gives the region a copy of the new buffer. An access to the
 // copy follows the rules for the buffer, so the walk follows the address into
 // the copy, which escapes.

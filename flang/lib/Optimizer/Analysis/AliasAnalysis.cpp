@@ -1966,6 +1966,12 @@ AliasAnalysis::getAllocationPublication(mlir::OpResult allocation) {
       described = true;
       carry(arg);
     }
+    // A data clause gives the region the device copy of the variable, a
+    // private copy, or the variable itself.
+    if (mlir::isa<ACC_DATA_ENTRY_OPS>(user)) {
+      described = true;
+      llvm::for_each(user->getResults(), carryCopy);
+    }
     if (auto clauses =
             mlir::dyn_cast<mlir::omp::BlockArgOpenMPOpInterface>(user)) {
       // A clause of an OpenMP construct gives the region the variable itself
