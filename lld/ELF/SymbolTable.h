@@ -96,7 +96,7 @@ public:
   llvm::StringMap<bool> inCMSEOutImpLib;
 
   using OdrHashBuckets = llvm::SmallDenseMap<
-      unsigned, llvm::SmallVector<std::pair<std::string, std::string>, 1>, 1>;
+      unsigned, llvm::SmallVector<std::pair<std::string, std::string>, 1>, 2>;
   llvm::StringMap<std::array<OdrHashBuckets, 2>> odrTab;
 
 private:
