@@ -41,8 +41,8 @@ template <__unsigned_integer _Tp>
       _Tp __elem_[numeric_limits<_Tp>::digits];
     };
     __lookup_table __result{};
-    for (size_t __i = 1; __i < numeric_limits<_Tp>::digits; ++__i)
-      __result.__elem_[__i] = std::__bit_repeat_naive(_Tp(1), static_cast<int>(__i));
+    for (int __i = 1; __i < numeric_limits<_Tp>::digits; ++__i)
+      __result.__elem_[__i] = std::__bit_repeat_naive(_Tp(1), __i);
     return __result;
   }();
   if (__l >= numeric_limits<_Tp>::digits)
