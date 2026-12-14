@@ -193,48 +193,20 @@ static Error diagnoseSemanticIndex(const SemanticSignatureElement &E) {
           "pixel targets require one row and an index within 0-7");
     break;
   case dxbc::PSV::SemanticKind::VertexID:
-    if (E.SemanticIndices.front() != 0)
-      return signatureError("SV_VertexID requires semantic index 0");
-    break;
   case dxbc::PSV::SemanticKind::Barycentrics:
-    if (E.SemanticIndices.front() != 0)
-      return signatureError("SV_Barycentrics requires semantic index 0");
-    break;
   case dxbc::PSV::SemanticKind::SampleIndex:
-    if (E.SemanticIndices.front() != 0)
-      return signatureError("SV_SampleIndex requires semantic index 0");
-    break;
   case dxbc::PSV::SemanticKind::PrimitiveID:
-    if (E.SemanticIndices.front() != 0)
-      return signatureError("SV_PrimitiveID requires semantic index 0");
-    break;
   case dxbc::PSV::SemanticKind::IsFrontFace:
-    if (E.SemanticIndices.front() != 0)
-      return signatureError("SV_IsFrontFace requires semantic index 0");
-    break;
   case dxbc::PSV::SemanticKind::Coverage:
-    if (E.SemanticIndices.front() != 0)
-      return signatureError("SV_Coverage requires semantic index 0");
-    break;
   case dxbc::PSV::SemanticKind::StencilRef:
-    if (E.SemanticIndices.front() != 0)
-      return signatureError("SV_StencilRef requires semantic index 0");
-    break;
   case dxbc::PSV::SemanticKind::Depth:
   case dxbc::PSV::SemanticKind::DepthLessEqual:
   case dxbc::PSV::SemanticKind::DepthGreaterEqual:
+  case dxbc::PSV::SemanticKind::ViewPortArrayIndex:
+  case dxbc::PSV::SemanticKind::RenderTargetArrayIndex:
     if (E.SemanticIndices.front() != 0)
       return signatureError(getContainerSemanticName(E) +
                             " requires semantic index 0");
-    break;
-  case dxbc::PSV::SemanticKind::ViewPortArrayIndex:
-    if (E.SemanticIndices.front() != 0)
-      return signatureError("SV_ViewportArrayIndex requires semantic index 0");
-    break;
-  case dxbc::PSV::SemanticKind::RenderTargetArrayIndex:
-    if (E.SemanticIndices.front() != 0)
-      return signatureError(
-          "SV_RenderTargetArrayIndex requires semantic index 0");
     break;
   default:
     break;
