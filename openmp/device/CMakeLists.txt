@@ -49,6 +49,7 @@ if("${LLVM_DEFAULT_TARGET_TRIPLE}" MATCHES "^amdgpu|^amdgcn" OR
    "${CMAKE_CXX_COMPILER_TARGET}" MATCHES "^amdgpu|^amdgcn")
   set(target_name "amdgpu")
   list(APPEND compile_options "SHELL:-Xclang -mcode-object-version=none")
+  list(APPEND compile_options -foffload-uniform-block)
 elseif("${LLVM_DEFAULT_TARGET_TRIPLE}" MATCHES "^nvptx" OR
        "${CMAKE_CXX_COMPILER_TARGET}" MATCHES "^nvptx")
   set(target_name "nvptx")

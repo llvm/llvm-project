@@ -4456,6 +4456,9 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
     Opts.Exceptions = 0;
     Opts.CXXExceptions = 0;
   }
+  if (Opts.OpenMPIsTargetDevice && T.isAMDGCN())
+    Opts.OffloadUniformBlock = Args.hasFlag(
+        OPT_foffload_uniform_block, OPT_fno_offload_uniform_block, true);
   if (Opts.OpenMPIsTargetDevice && T.isNVPTX()) {
     Opts.OpenMPCUDANumSMs =
         getLastArgIntValue(Args, options::OPT_fopenmp_cuda_number_of_sm_EQ,

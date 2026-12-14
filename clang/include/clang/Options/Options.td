@@ -1150,10 +1150,16 @@ def b : JoinedOrSeparate<["-"], "b">, Flags<[LinkerInput]>,
   Group<Link_Group>;
 
 defm offload_uniform_block : BoolFOption<"offload-uniform-block",
-  LangOpts<"OffloadUniformBlock">, Default<"LangOpts->CUDA || (LangOpts->OpenCL && LangOpts->OpenCLVersion <= 120)">,
+  LangOpts<"OffloadUniformBlock">,
+  Default<!strconcat(
+    "LangOpts->CUDA || (LangOpts->OpenCL && LangOpts->OpenCLVersion <= 120)",
+    " || (LangOpts->OpenMPIsTargetDevice && T.isAMDGCN())")>,
   PosFlag<SetTrue, [], [ClangOption, CC1Option], "Assume">,
   NegFlag<SetFalse, [], [ClangOption, CC1Option], "Don't assume">,
-  BothFlags<[], [ClangOption], " that kernels are launched with uniform block sizes (default true for CUDA/HIP and false otherwise)">>;
+  BothFlags<[], [ClangOption],
+    !strconcat(" that kernels are launched with uniform block sizes (default ",
+               "true for CUDA/HIP and OpenMP offloading to AMDGPU, false ",
+               "otherwise)")>>;
 
 def fcomplex_arithmetic_EQ : Joined<["-"], "fcomplex-arithmetic=">, Group<f_Group>,
   Visibility<[ClangOption, CC1Option, FlangOption, FC1Option]>,
