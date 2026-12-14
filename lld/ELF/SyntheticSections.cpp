@@ -3090,7 +3090,7 @@ template <class ELFT>
 DebugNamesSection<ELFT>::DebugNamesSection(Ctx &ctx)
     : DebugNamesBaseSection(ctx) {
   init([&](InputFile *f, InputChunk &inputChunk, OutputChunk &chunk) {
-    auto *file = cast<ObjFile<ELFT>>(f);
+    auto *file = cast<ObjFile>(f);
     DWARFContext dwarf(std::make_unique<LLDDwarfObj<ELFT>>(file));
     auto &dobj = static_cast<const LLDDwarfObj<ELFT> &>(dwarf.getDWARFObj());
     chunk.infoSec = dobj.getInfoSection();
@@ -3447,7 +3447,7 @@ std::unique_ptr<GdbIndexSection> GdbIndexSection::create(Ctx &ctx) {
   parallelForFineGrained(files.size(), [&](size_t i) {
     // To keep memory usage low, we don't want to keep cached DWARFContext, so
     // avoid getDwarf() here.
-    ObjFile<ELFT> *file = cast<ObjFile<ELFT>>(files[i]);
+    ObjFile *file = cast<ObjFile>(files[i]);
     DWARFContext dwarf(std::make_unique<LLDDwarfObj<ELFT>>(file));
     auto &dobj = static_cast<const LLDDwarfObj<ELFT> &>(dwarf.getDWARFObj());
 

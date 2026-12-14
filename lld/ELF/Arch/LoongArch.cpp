@@ -1008,7 +1008,7 @@ bool LoongArch::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
 // after processing all input sections.
 template <class ELFT> void LoongArch::finalizeSynthesizeAligns() {
   // rels is read from the file, so rewrite the relocation section in place.
-  auto *f = cast<ObjFile<ELFT>>(baseSec->file);
+  auto *f = cast<ObjFile>(baseSec->file);
   auto *relSec = cast<InputSection>(f->getSections()[baseSec->relSecIdx]);
   SmallVector<ELF64LE::Rela, 0> storage;
   ArrayRef<ELF64LE::Rela> rels = baseSec->relas(storage);

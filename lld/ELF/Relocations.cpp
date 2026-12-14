@@ -383,18 +383,18 @@ private:
 } // namespace
 
 // Custom error message if Sym is defined in a discarded section.
-template <class ELFT>
 static void maybeReportDiscarded(Ctx &ctx, ELFSyncStream &msg, Undefined &sym) {
-  auto *file = dyn_cast<ObjFile<ELFT>>(sym.file);
+  auto *file = dyn_cast<ObjFile>(sym.file);
   if (!file || !sym.discardedSecIdx)
     return;
   ArrayRef<ELF64LE::Shdr> objSections = file->getELFShdrs();
 
   if (sym.type == ELF::STT_SECTION) {
     msg << "relocation refers to a discarded section: ";
-    msg << CHECK2(file->getObj().getSectionName(
-                      file->template getRawShdrs<ELFT>()[sym.discardedSecIdx]),
-                  file);
+    msg << CHECK2(
+        file->getSectionName(objSections[sym.discardedSecIdx],
+                             CHECK2(file->getSectionStringTable(), file)),
+        file);
   } else {
     msg << "relocation refers to a symbol in a discarded section: " << &sym;
   }
@@ -569,22 +569,7 @@ static void reportUndefinedSymbol(Ctx &ctx, const UndefinedDiag &undef,
     }
   };
 
-  switch (ctx.arg.ekind) {
-  case ELF32LEKind:
-    maybeReportDiscarded<ELF32LE>(ctx, msg, sym);
-    break;
-  case ELF32BEKind:
-    maybeReportDiscarded<ELF32BE>(ctx, msg, sym);
-    break;
-  case ELF64LEKind:
-    maybeReportDiscarded<ELF64LE>(ctx, msg, sym);
-    break;
-  case ELF64BEKind:
-    maybeReportDiscarded<ELF64BE>(ctx, msg, sym);
-    break;
-  default:
-    llvm_unreachable("");
-  }
+  maybeReportDiscarded(ctx, msg, sym);
   if (msg.str().empty())
     msg << "undefined " << visibility() << "symbol: " << &sym;
 

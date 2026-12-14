@@ -30,7 +30,7 @@ struct LLDDWARFSection final : public llvm::DWARFSection {
 
 template <class ELFT> class LLDDwarfObj final : public llvm::DWARFObject {
 public:
-  explicit LLDDwarfObj(ObjFile<ELFT> *obj);
+  explicit LLDDwarfObj(ObjFile *obj);
 
   void forEachInfoSections(
       llvm::function_ref<void(const llvm::DWARFSection &)> f) const override {
