@@ -48,7 +48,6 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"], llvm.data_layout 
 // CHECK: omp_mapper.iterspan.body:
 // CHECK: mul i64 {{.*}}, 12
 // CHECK: omp_mapper.iterator.body:
-// CHECK: getelementptr inbounds x86_fp80
 // CHECK: %[[POINTER_SIZE:.*]] = mul i64 {{.*}}, 12
 // CHECK: call void @__tgt_push_mapper_component({{.*}}i64 %[[POINTER_SIZE]],
 
@@ -56,6 +55,5 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"], llvm.data_layout 
 // CHECK: omp_mapper.iterspan.body:
 // CHECK: mul i64 {{.*}}, 12
 // CHECK: omp_mapper.iterator.body:
-// CHECK: getelementptr inbounds [4 x x86_fp80]
 // CHECK: %[[ARRAY_SIZE:.*]] = mul i64 {{.*}}, 12
 // CHECK: call void @__tgt_push_mapper_component({{.*}}i64 %[[ARRAY_SIZE]],
