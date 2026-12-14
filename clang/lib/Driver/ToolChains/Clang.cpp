@@ -1155,10 +1155,10 @@ void Clang::AddPreprocessingOptions(Compilation &C, const JobAction &JA,
   if (types::isCXX(Inputs[0].getType())) {
 
     // We provide our own <meta> header since its contents are very
-    // compiler-specific: libstdc++'s version relies heavily on how 
+    // compiler-specific: libstdc++'s version relies heavily on how
     // GCC has chosen to implement most meta functions, i.e. GCC simply
     // treats them as builtins, which we don't want to do.
-    // 
+    //
     // To make sure we always use our <meta> header irrespective of what
     // STL we're using, we place it in a separate directory that is added
     // first to the header search paths.
