@@ -283,37 +283,15 @@ foreach(entry ${runtimes})
   list(APPEND RUNTIME_NAMES ${name})
 endforeach()
 
-function(runtime_get_real16_cmake_args target result)
+function(runtime_forward_real16_cmake_args result)
   set(${result} "" PARENT_SCOPE)
-  set(math_lib "${FLANG_RUNTIME_F128_MATH_LIB}")
   foreach(arg IN LISTS ARGN)
     if(arg MATCHES "^-DFORTRAN_SUPPORTS_REAL16(:[^=]+)?=")
       return()
-    elseif(arg MATCHES "^-DFLANG_RUNTIME_F128_MATH_LIB(:[^=]+)?=(.*)$")
-      set(math_lib "${CMAKE_MATCH_2}")
     endif()
   endforeach()
   if(DEFINED FORTRAN_SUPPORTS_REAL16)
     set(${result} "-DFORTRAN_SUPPORTS_REAL16=${FORTRAN_SUPPORTS_REAL16}" PARENT_SCOPE)
-    return()
-  endif()
-
-  # fakeflang cannot probe REAL(16) before the bootstrap compiler exists.
-  if(math_lib OR target MATCHES "^(aarch64|x86_64)(-|$)")
-    set(${result} -DFORTRAN_SUPPORTS_REAL16=ON PARENT_SCOPE)
-  elseif(target STREQUAL LLVM_HOST_TRIPLE)
-    include(CheckCSourceCompiles)
-    check_c_source_compiles(
-      "#include <float.h>
-       #if LDBL_MANT_DIG != 113
-       #error LDBL_MANT_DIG != 113
-       #endif
-       int main() { return 0; }
-      "
-      HAVE_LDBL_MANT_DIG_113)
-    if(HAVE_LDBL_MANT_DIG_113)
-      set(${result} -DFORTRAN_SUPPORTS_REAL16=ON PARENT_SCOPE)
-    endif()
   endif()
 endfunction()
 
@@ -376,7 +354,7 @@ function(runtime_default_target)
 
   if("flang-rt" IN_LIST LLVM_ENABLE_RUNTIMES AND
      "ENABLE_FORTRAN" IN_LIST ARG_EXTRA_ARGS AND TARGET flang-lazy)
-    runtime_get_real16_cmake_args("${LLVM_TARGET_TRIPLE}" real16_cmake_args
+    runtime_forward_real16_cmake_args(real16_cmake_args
       ${COMMON_CMAKE_ARGS} ${RUNTIMES_CMAKE_ARGS} ${ARG_CMAKE_ARGS})
     list(APPEND ARG_CMAKE_ARGS ${real16_cmake_args})
   endif()
@@ -510,14 +488,9 @@ function(runtime_register_target name)
   list(APPEND ${name}_extra_args -DLLVM_USE_LINKER=${LLVM_USE_LINKER})
   append_passthrough_options(${name}_extra_args RUNTIMES "${ARG_BASE_NAME};${name}")
 
-  if(ARG_BASE_NAME)
-    set(runtime_target_triple "${ARG_BASE_NAME}")
-  else()
-    set(runtime_target_triple "${name}")
-  endif()
   if("flang-rt" IN_LIST runtime_names AND
      "ENABLE_FORTRAN" IN_LIST ARG_EXTRA_ARGS AND TARGET flang-lazy)
-    runtime_get_real16_cmake_args("${runtime_target_triple}" real16_cmake_args
+    runtime_forward_real16_cmake_args(real16_cmake_args
       ${COMMON_CMAKE_ARGS} ${${name}_extra_args})
     list(APPEND ${name}_extra_args ${real16_cmake_args})
   endif()

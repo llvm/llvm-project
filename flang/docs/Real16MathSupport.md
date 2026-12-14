@@ -48,15 +48,16 @@ addition, subtraction, multiplication, and division. This check is independent
 of the availability of libraries implementing `REAL(16)` math intrinsics.
 Libcall names do not guarantee that the corresponding implementations exist.
 
-When bootstrapping with Flang, the LLVM runtimes build assumes that the
-Fortran compiler supports `REAL(16)` when a math provider is explicitly
-selected, for AArch64 and x86-64 targets, or for native targets whose C
-`long double` has 113 significand bits. In other cases, no setting is added.
-An explicit `FORTRAN_SUPPORTS_REAL16` setting takes precedence.
-This avoids probing an unfinished compiler for the cases above.
-A standalone Flang-RT build instead checks the Fortran compiler unless
-`FORTRAN_SUPPORTS_REAL16` is explicitly supplied. The bootstrap assumption
-does not ensure that a math provider is available.
+Flang-RT assumes `REAL(16)` support for AArch64 and x86-64 targets, using the
+Fortran compiler target, the cross-compilation system processor, or the runtimes
+target triple in that order. When cross-compiling without a compiler target or
+system processor, it does not assume the host triple is the target. For
+`fakeflang`, it also assumes support if a math provider is selected or the
+native target's C `long double` has 113 significand bits. Otherwise, it checks
+the Fortran compiler. An explicit `FORTRAN_SUPPORTS_REAL16` setting takes
+precedence. These assumptions do not guarantee math library support.
+When using an existing build, remove any obsolete `FORTRAN_SUPPORTS_REAL16`
+setting from the runtimes CMake cache before reconfiguring.
 
 As a result, `REAL(16)` variables and arithmetic operations may be accepted
 even when no library support for `REAL(16)` math intrinsics is available.
@@ -88,6 +89,3 @@ produce `16` if `REAL(16)` type support is available, even when the
 corresponding math intrinsic library support is unavailable. In such cases
 the program may compile successfully but fail to link because the required
 `REAL(16)` math intrinsic implementations cannot be found.
-
-Users who want to prevent any use of `REAL(16)` regardless of backend
-support can use the `-fdisable-real-16` option.
