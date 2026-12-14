@@ -15,7 +15,6 @@
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
-#include "llvm/IR/AttributeMask.h"
 #include "llvm/IR/GetElementPtrTypeIterator.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/PatternMatch.h"
@@ -149,14 +148,13 @@ bool InstCombinerImpl::SimplifyDemandedBits(Instruction *I, unsigned OpNo,
   Value *V = U.get();
 
   // The new value of a call argument only matches the old one in the demanded
-  // bits and may be undef in the others, so poison-generating and UB-implying
-  // attributes on the argument may no longer hold.
-  auto DropArgAttrs = [&] {
-    if (auto *CB = dyn_cast<CallBase>(I); CB && CB->isArgOperand(&U)) {
-      unsigned ArgNo = CB->getArgOperandNo(&U);
-      CB->removeParamAttrs(ArgNo,
-                           AttributeFuncs::getPoisonGeneratingAttributes());
-      CB->removeParamAttrs(ArgNo, AttributeFuncs::getUBImplyingAttributes());
+  // bits and may be undef in the others. The bits of the call result that are
+  // not demanded may change too. So poison-generating and UB-implying
+  // annotations on the call may no longer hold.
+  auto DropCallAnnotations = [&] {
+    if (auto *CB = dyn_cast<CallBase>(I)) {
+      CB->dropPoisonGeneratingAnnotations();
+      CB->dropUBImplyingAttrsAndMetadata();
     }
   };
 
@@ -171,7 +169,7 @@ bool InstCombinerImpl::SimplifyDemandedBits(Instruction *I, unsigned OpNo,
     if (!SimplifyDemandedBits(cast<Instruction>(V), 0, DemandedMask, Known, Q,
                               Depth + 1))
       return false;
-    DropArgAttrs();
+    DropCallAnnotations();
     return true;
   }
 
@@ -191,7 +189,7 @@ bool InstCombinerImpl::SimplifyDemandedBits(Instruction *I, unsigned OpNo,
   if (DemandedMask.isZero()) {
     // Not demanding any bits from V.
     replaceUse(U, UndefValue::get(V->getType()));
-    DropArgAttrs();
+    DropCallAnnotations();
     return true;
   }
 
@@ -219,7 +217,7 @@ bool InstCombinerImpl::SimplifyDemandedBits(Instruction *I, unsigned OpNo,
     salvageDebugInfo(*OpInst);
 
   replaceUse(U, NewVal);
-  DropArgAttrs();
+  DropCallAnnotations();
   return true;
 }
 
@@ -1143,11 +1141,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
           if (SimplifyDemandedBits(I, 0, DemandedMaskLHS, LHSKnown, Q,
                                    Depth + 1) ||
               SimplifyDemandedBits(I, 1, DemandedMaskRHS, RHSKnown, Q,
-                                   Depth + 1)) {
-            // Range attribute or metadata may no longer hold.
-            I->dropPoisonGeneratingAnnotations();
+                                   Depth + 1))
             return I;
-          }
         } else { // fshl is a rotate
           // Avoid converting rotate into funnel shift.
           // Only simplify if one operand is constant.

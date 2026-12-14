@@ -1259,6 +1259,20 @@ define i32 @fshl_amount_range_attr_unchanged(i32 %x, i16 %n) {
   ret i32 %r
 }
 
+; Only the low 16 bits of the result are demanded, so the or is removed and bit
+; 24 of the result may change. The return attributes may no longer hold.
+define i32 @fshl_ret_noundef_range_attr(i32 %x, i32 %y) {
+; CHECK-LABEL: @fshl_ret_noundef_range_attr(
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.fshl.i32(i32 [[X:%.*]], i32 [[Y:%.*]], i32 8)
+; CHECK-NEXT:    [[M:%.*]] = and i32 [[R]], 65535
+; CHECK-NEXT:    ret i32 [[M]]
+;
+  %xo = or i32 %x, 65536
+  %r = call noundef range(i32 16777216, 0) i32 @llvm.fshl.i32(i32 %xo, i32 %y, i32 8)
+  %m = and i32 %r, 65535
+  ret i32 %m
+}
+
 ;; Issue #138334 negative rotate amounts can be folded into the opposite direction
 define i32 @fshl_neg_amount(i32 %x, i32 %y) {
 ; CHECK-LABEL: @fshl_neg_amount(
