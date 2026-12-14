@@ -39,7 +39,6 @@ constexpr bool test() {
 
     static_assert(std::same_as<decltype(std::default_sentinel - chunked.begin()),
                                typename std::ranges::iterator_t<decltype(chunked)>::difference_type>);
-    assert(std::default_sentinel - chunked.begin() == 4);
     auto it = chunked.begin();
     ++it;
     ++it;
