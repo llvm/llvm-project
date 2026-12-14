@@ -2370,9 +2370,7 @@ void CGHLSLRuntime::emitSystemSemanticStore(
           llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
           static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::FragDepth),
           InterpMode);
-      // Writing FragDepth requires the DepthReplacing execution mode. The
-      // modes are declared for every depth output, even one that is not
-      // written on every path.
+      // Writing FragDepth requires the DepthReplacing execution mode.
       llvm::Function *EntryFn = B.GetInsertBlock()->getParent();
       addSPIRVExecutionMode(EntryFn, SPIRVExecutionMode::DepthReplacing);
       if (SemanticKind == llvm::dxbc::PSV::SemanticKind::DepthGreaterEqual)
