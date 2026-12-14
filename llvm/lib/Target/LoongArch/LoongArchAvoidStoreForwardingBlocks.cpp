@@ -51,16 +51,6 @@ STATISTIC(NumBrokenScalarCopies,
 STATISTIC(NumLoopCarriedBlocks,
           "Number of copies broken because of loop-carried blocking stores");
 
-static cl::opt<bool> DisableAvoidSFB("loongarch-disable-avoid-sfb", cl::Hidden,
-                                     cl::desc("LoongArch: Disable Store "
-                                              "Forwarding Blocks fixup."),
-                                     cl::init(false));
-
-static cl::opt<unsigned> SFBInspectionLimit(
-    "loongarch-sfb-inspection-limit", cl::Hidden, cl::init(20),
-    cl::desc("LoongArch: Number of instructions backward to inspect for store "
-             "forwarding blocks."));
-
 namespace {
 
 using DisplacementSizeMap = std::map<int64_t, unsigned>;
@@ -75,6 +65,7 @@ public:
 private:
   MachineRegisterInfo *MRI = nullptr;
   const LoongArchInstrInfo *TII = nullptr;
+  const LoongArchOptions *CLOpts = nullptr;
   AliasAnalysis *AA = nullptr;
   MachineLoopInfo *MLI = nullptr;
   SmallVector<std::pair<MachineInstr *, MachineInstr *>, 2>
@@ -218,14 +209,15 @@ static bool hasEncodableDisps(MachineInstr *MI, unsigned Size) {
 
 // Collect instructions executed shortly before LoadInst: those before it in
 // its block and in its predecessors and, if it is in a loop, those after it in
-// its block (previous iteration). Stop at calls and after SFBInspectionLimit
-// instructions, beyond which a blocked store has likely completed.
+// its block (previous iteration). Stop at calls and after
+// -loongarch-sfb-inspection-limit instructions, beyond which a blocked store
+// has likely completed.
 SmallVector<LoongArchAvoidSFBImpl::PotentialBlocker, 4>
 LoongArchAvoidSFBImpl::findPotentialBlockers(MachineInstr *LoadInst) {
   SmallVector<PotentialBlocker, 4> PotentialBlockers;
   MachineBasicBlock *MBB = LoadInst->getParent();
   MachineLoop *L = MLI->getLoopFor(MBB);
-  unsigned InspectionLimit = SFBInspectionLimit;
+  unsigned InspectionLimit = CLOpts->sfb_inspection_limit;
 
   // Scan a range of instructions backwards; return false on a call.
   auto ScanBackwards = [&](auto Begin, auto End, unsigned Limit,
@@ -479,7 +471,8 @@ bool LoongArchAvoidSFBImpl::run(MachineFunction &MF) {
     return false;
 
   const auto &ST = MF.getSubtarget<LoongArchSubtarget>();
-  if (DisableAvoidSFB || !ST.is64Bit())
+  CLOpts = &ST.getCLOpts();
+  if (!CLOpts->avoid_sfb || !ST.is64Bit())
     return false;
 
   MRI = &MF.getRegInfo();
