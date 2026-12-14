@@ -118,4 +118,24 @@ TEST(CompilerInstance,
               clang::options::OPT_fno_openacc_default_none_scalars_strict)
           .str());
 }
+
+TEST(CompilerInvocation, MainProgramGlobalsRespectLateDeviceMapping) {
+  CompilerInstance compInst;
+  compInst.createDiagnostics();
+  auto &invocation = compInst.getInvocation();
+  const char *args[] = {"-fopenmp"};
+  ASSERT_TRUE(CompilerInvocation::createFromArgs(
+      invocation, args, compInst.getDiagnostics()));
+
+  using Mapping = CodeGenOptions::DoConcurrentMappingKind;
+  const auto &options = invocation.getLoweringOpts();
+
+  invocation.getCodeGenOpts().setDoConcurrentMapping(Mapping::DCMK_Device);
+  invocation.setLoweringOptions();
+  EXPECT_FALSE(options.shouldPromoteOpenMPMainProgramScalars());
+
+  invocation.getCodeGenOpts().setDoConcurrentMapping(Mapping::DCMK_Host);
+  invocation.setLoweringOptions();
+  EXPECT_TRUE(options.shouldPromoteOpenMPMainProgramScalars());
+}
 } // namespace
