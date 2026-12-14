@@ -30,9 +30,8 @@ class DataLayout;
 namespace fir::support {
 /// Create an mlir::DataLayoutSpecInterface attribute from an llvm::DataLayout
 /// and set it on the provided mlir::ModuleOp.
-/// Also set the llvm.data_layout attribute with the string representation of
-/// the llvm::DataLayout on the module.
-/// These attributes are replaced if they were already set.
+/// Replace an existing DLTI specification and remove any legacy
+/// llvm.data_layout attribute.
 void setMLIRDataLayout(mlir::ModuleOp mlirModule, const llvm::DataLayout &dl);
 void setMLIRDataLayout(mlir::gpu::GPUModuleOp mlirModule,
                        const llvm::DataLayout &dl);

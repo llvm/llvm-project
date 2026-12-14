@@ -23,25 +23,22 @@
 #include "flang/Optimizer/Support/InternalNames.h"
 #include "flang/Support/Fortran.h"
 #include "mlir/Conversion/LLVMCommon/TypeConverter.h"
+#include "mlir/Target/LLVMIR/DataLayoutTranslator.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/ErrorHandling.h"
 
 namespace fir {
 
-static mlir::LowerToLLVMOptions MakeLowerOptions(mlir::ModuleOp module) {
-  llvm::StringRef dataLayoutString;
-  auto dataLayoutAttr = module->template getAttrOfType<mlir::StringAttr>(
-      mlir::LLVM::LLVMDialect::getDataLayoutAttrName());
-  if (dataLayoutAttr)
-    dataLayoutString = dataLayoutAttr.getValue();
-
-  auto options = mlir::LowerToLLVMOptions(module.getContext());
-  auto llvmDL = llvm::DataLayout(dataLayoutString);
-  if (llvmDL.getPointerSizeInBits(0) == 32) {
-    // FIXME: Should importDataLayout in the MLIR layer be doing this?
+static mlir::LowerToLLVMOptions makeLowerOptions(mlir::ModuleOp module,
+                                                 const mlir::DataLayout &dl) {
+  mlir::LowerToLLVMOptions options(module.getContext());
+  auto llvmDL = mlir::translateDataLayout(dl, module.getLoc());
+  if (mlir::failed(llvmDL))
+    llvm::report_fatal_error("could not translate FIR data layout");
+  if (llvmDL->getPointerSizeInBits(0) == 32)
     options.overrideIndexBitwidth(32);
-  }
-  options.dataLayout = llvmDL;
+  options.dataLayout = *llvmDL;
   return options;
 }
 
@@ -66,7 +63,8 @@ appendConvertedMemberType(mlir::Type mem,
 LLVMTypeConverter::LLVMTypeConverter(mlir::ModuleOp module, bool applyTBAA,
                                      bool forceUnifiedTBAATree,
                                      const mlir::DataLayout &dl)
-    : mlir::LLVMTypeConverter(module.getContext(), MakeLowerOptions(module)),
+    : mlir::LLVMTypeConverter(module.getContext(),
+                              makeLowerOptions(module, dl)),
       kindMapping(getKindMapping(module)),
       specifics(CodeGenSpecifics::get(
           module.getContext(), getTargetTriple(module), getKindMapping(module),
