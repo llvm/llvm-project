@@ -136,10 +136,11 @@ cir.func @copy_clause(%arg0: !cir.ptr<!cir.float>) {
   cir.return
 }
 
-// A construct nested in another one that lists the same map: the assignment
-// is in the inner region, which gets the only slot.
+// A compute construct nested in a data construct that lists the same map: the
+// assignment is in the compute region, which gets the only slot. The code in
+// the data region runs on the host, so it keeps reading the pointer variable.
 // CHECK-LABEL: cir.func @nested_constructs
-cir.func @nested_constructs(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) {
+cir.func @nested_constructs(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>, %sink: !cir.ptr<!cir.ptr<!cir.float>>) {
   %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
   cir.store %arg0, %p : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
   %lb = arith.constant 0 : i64
@@ -151,6 +152,10 @@ cir.func @nested_constructs(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.fl
   // CHECK: acc.data dataOperands(%[[MAP]] : !cir.ptr<!cir.float>) {
   acc.data dataOperands(%e : !cir.ptr<!cir.ptr<!cir.float>>) {
     // CHECK-NOT: cir.alloca
+    // CHECK: %[[HOST:.*]] = cir.load %[[PVAR:.*]] : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    // CHECK: cir.store %[[HOST]], %{{.*}}
+    %h = cir.load %p : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    cir.store %h, %sink : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
     // CHECK: acc.serial dataOperands(%[[MAP]] : !cir.ptr<!cir.float>) {
     acc.serial dataOperands(%e : !cir.ptr<!cir.ptr<!cir.float>>) {
       // CHECK-NEXT: %[[SLOT:.*]] = cir.alloca "p[0:4]"

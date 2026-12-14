@@ -67,20 +67,13 @@ bool isPointerSection(Operation *op) {
   return varType && isa<cir::PointerType>(varType);
 }
 
-/// The region of a construct that lists a data operand, if it has one.
-Region *getConstructRegion(Operation *user) {
-  if (isa<acc::ParallelOp, acc::KernelsOp, acc::SerialOp, acc::DataOp>(user))
+/// The region of a compute construct that lists a data operand, if it is one.
+/// The code in the region of a data construct runs on the host, so it keeps
+/// using the pointer variable.
+Region *getComputeRegion(Operation *user) {
+  if (isa<ACC_COMPUTE_CONSTRUCT_OPS>(user))
     return &user->getRegion(0);
   return nullptr;
-}
-
-/// The number of operations that enclose \p op.
-unsigned getNestingDepth(Operation *op) {
-  unsigned depth = 0;
-  for (Operation *parent = op->getParentOp(); parent;
-       parent = parent->getParentOp())
-    ++depth;
-  return depth;
 }
 
 /// Make \p entry, and the exit operations paired with it, operate on \p
@@ -165,14 +158,9 @@ void rewritePointerSection(Operation *entry) {
   Value deviceAddr = retargetToPointee(entry, pointee);
 
   // Use the device address of the pointee in the regions of the constructs.
-  // The innermost constructs come first, so that a nested construct that
-  // assigns to the pointer variable gets the device-side slot.
   SmallVector<Operation *> users(deviceAddr.getUsers());
-  llvm::stable_sort(users, [](Operation *lhs, Operation *rhs) {
-    return getNestingDepth(lhs) > getNestingDepth(rhs);
-  });
   for (Operation *user : users) {
-    Region *region = getConstructRegion(user);
+    Region *region = getComputeRegion(user);
     if (region && !region->empty())
       useDeviceAddress(hostSlot, deviceAddr, *region, name.value_or(""));
   }
