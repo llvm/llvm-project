@@ -2224,7 +2224,9 @@ bool GCNHazardRecognizer::fixLdsBranchVmemWARHazard(MachineInstr *MI) {
     return false;
 
   assert(ST.hasLdsBranchVmemWARHazard());
-  assert(!ST.hasExtendedWaitCounts());
+
+  if (ST.hasExtendedWaitCounts())
+    return fixLdsBranchVmemWARHazardGFX12(MI);
 
   auto IsHazardInst = [](const MachineInstr &MI) {
     if (SIInstrInfo::isDS(MI) || SIInstrInfo::isLDSDMA(MI))
@@ -2273,6 +2275,45 @@ bool GCNHazardRecognizer::fixLdsBranchVmemWARHazard(MachineInstr *MI) {
     .addReg(AMDGPU::SGPR_NULL, RegState::Undef)
     .addImm(0);
 
+  return true;
+}
+
+static bool isDsCountWaitZero(const MachineInstr &I) {
+  return I.getOpcode() == AMDGPU::S_WAIT_DSCNT && !I.getOperand(0).getImm();
+}
+
+// On GFX12 an LDS instruction can still read its VGPRs after a later VMEM load
+// has overwritten them, if a branch separates the two and no wait for the LDS
+// instruction lies between. Wait for DScnt before such a VMEM instruction.
+bool GCNHazardRecognizer::fixLdsBranchVmemWARHazardGFX12(MachineInstr *MI) {
+  if (!SIInstrInfo::isVMEM(*MI))
+    return false;
+
+  auto IsHazardFn = [](const MachineInstr &I) {
+    if (!I.isBranch())
+      return false;
+
+    auto IsHazardFn = [](const MachineInstr &I) {
+      return SIInstrInfo::isDS(I) || SIInstrInfo::isLDSDMA(I);
+    };
+    auto IsExpiredFn = [](const MachineInstr &I, int) {
+      return isDsCountWaitZero(I);
+    };
+
+    return ::getWaitStatesSince(IsHazardFn, &I, IsExpiredFn) !=
+           std::numeric_limits<int>::max();
+  };
+  auto IsExpiredFn = [](const MachineInstr &I, int) {
+    return isDsCountWaitZero(I);
+  };
+
+  if (::getWaitStatesSince(IsHazardFn, MI, IsExpiredFn) ==
+      std::numeric_limits<int>::max())
+    return false;
+
+  BuildMI(*MI->getParent(), MI, MI->getDebugLoc(),
+          TII.get(AMDGPU::S_WAIT_DSCNT))
+      .addImm(0);
   return true;
 }
 

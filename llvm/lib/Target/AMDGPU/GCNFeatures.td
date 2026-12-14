@@ -2484,6 +2484,7 @@ def FeatureISAVersion11_7_Generic: FeatureSet<
 def FeatureISAVersion12 : FeatureSet<
   [FeatureGFX12,
    Feature32BitNumRecordsBufferResource,
+   FeatureLdsBranchVmemWARHazard,
    FeatureSupportsWave64, FeatureSupportsWGP,
    FeatureBackOffBarrier,
    FeatureAddressableLocalMemorySize65536,
