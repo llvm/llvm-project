@@ -89,6 +89,10 @@ using namespace llvm::PatternMatch;
 static cl::opt<unsigned> DomConditionsMaxUses("dom-conditions-max-uses",
                                               cl::Hidden, cl::init(20));
 
+/// Maximum number of instructions to check between assume and context
+/// instruction.
+static constexpr unsigned MaxInstrsToCheckForFree = 32;
+
 template <typename InstTy>
 static bool matchTwoInputRecurrence(const PHINode *PN, InstTy *&Inst,
                                     Value *&Init, Value *&OtherOp);
@@ -756,9 +760,9 @@ bool llvm::isValidAssumeForContext(const Instruction *Inv,
 
 static bool hasNoFreeInRange(BasicBlock::const_iterator Begin,
                              BasicBlock::const_iterator End,
-                             unsigned &NumChecked, unsigned MaxInstrsToCheck) {
+                             unsigned &NumChecked) {
   for (const Instruction &I : make_range(Begin, End)) {
-    if (++NumChecked > MaxInstrsToCheck)
+    if (++NumChecked > MaxInstrsToCheckForFree)
       return false;
     if (auto *CB = dyn_cast<CallBase>(&I)) {
       if (!CB->hasFnAttr(Attribute::NoFree))
@@ -771,8 +775,8 @@ static bool hasNoFreeInRange(BasicBlock::const_iterator Begin,
 }
 
 bool llvm::willNotFreeBetween(const Instruction *Assume,
-                              const Instruction *CtxI, const DominatorTree *DT,
-                              unsigned MaxInstrsToCheck) {
+                              const Instruction *CtxI,
+                              const DominatorTree *DT) {
   const BasicBlock *CtxBB = CtxI->getParent();
   const BasicBlock *AssumeBB = Assume->getParent();
   unsigned NumChecked = 0;
@@ -780,12 +784,11 @@ bool llvm::willNotFreeBetween(const Instruction *Assume,
   if (CtxBB == AssumeBB) {
     if (Assume != CtxI && !Assume->comesBefore(CtxI))
       return false;
-    return hasNoFreeInRange(Assume->getIterator(), CtxIter, NumChecked,
-                            MaxInstrsToCheck);
+    return hasNoFreeInRange(Assume->getIterator(), CtxIter, NumChecked);
   }
   if (DT && !DT->dominates(Assume, CtxI))
     return false;
-  if (!hasNoFreeInRange(CtxBB->begin(), CtxIter, NumChecked, MaxInstrsToCheck))
+  if (!hasNoFreeInRange(CtxBB->begin(), CtxIter, NumChecked))
     return false;
   if (pred_empty(CtxBB))
     return false;
@@ -800,8 +803,7 @@ bool llvm::willNotFreeBetween(const Instruction *Assume,
       continue;
 
     if (CurBB == AssumeBB) {
-      if (!hasNoFreeInRange(Assume->getIterator(), AssumeBB->end(), NumChecked,
-                            MaxInstrsToCheck))
+      if (!hasNoFreeInRange(Assume->getIterator(), AssumeBB->end(), NumChecked))
         return false;
       continue;
     }
@@ -823,7 +825,7 @@ bool llvm::willNotFreeBetween(const Instruction *Assume,
     // instructions from CtxIter to the end of CtxBB (instructions before
     // CtxIter were checked above). Otherwise, check the entire block.
     auto StartIt = (CurBB == CtxBB) ? CtxIter : CurBB->begin();
-    if (!hasNoFreeInRange(StartIt, CurBB->end(), NumChecked, MaxInstrsToCheck))
+    if (!hasNoFreeInRange(StartIt, CurBB->end(), NumChecked))
       return false;
     append_range(Worklist, predecessors(CurBB));
   }
