@@ -264,7 +264,7 @@ bool CUFFreeOrKeepForCapturedGraphs(void *ptr, void (*freeFn)(void *)) {
   return true;
 }
 
-int CUFDestroyStreamAndCapture(cudaStream_t stream) {
+int CUFStreamDestroyAndEndCapture(cudaStream_t stream) {
   // Held across the call: the stream cannot be asked for its capture anymore.
   CaptureCriticalSection critical;
   cudaError_t err{cudaStreamDestroy(stream)};

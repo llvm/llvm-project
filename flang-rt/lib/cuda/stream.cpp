@@ -42,7 +42,7 @@ int RTDEF(CUFStreamSynchronizeNull)() {
 
 int RTDEF(CUFStreamDestroy)(cudaStream_t stream) {
   CUFResetStream(stream);
-  return CUFDestroyStreamAndCapture(stream);
+  return CUFStreamDestroyAndEndCapture(stream);
 }
 }
 

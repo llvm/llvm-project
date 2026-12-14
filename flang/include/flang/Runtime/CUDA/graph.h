@@ -28,9 +28,10 @@ int RTDECL(CUFGraphExecDestroy)(cudaGraphExec_t);
 int RTDECL(CUFGraphDestroy)(cudaGraph_t);
 }
 
-/// Destroys \p stream and returns the CUDA status. A capture of the stream that
-/// is in progress ends without a graph.
-int CUFDestroyStreamAndCapture(cudaStream_t stream);
+/// Destroys \p stream and returns the CUDA status. If the stream is being
+/// captured, CUDA ends the capture without a graph: the runtime stops tracking
+/// it and frees the descriptors kept for it.
+int CUFStreamDestroyAndEndCapture(cudaStream_t stream);
 
 /// Releases \p ptr with \p freeFn, and returns true if that is postponed. A
 /// launch captured into a graph reads its arguments each time the graph runs,
