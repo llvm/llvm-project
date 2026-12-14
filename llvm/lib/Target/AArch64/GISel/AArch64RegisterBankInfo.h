@@ -167,6 +167,10 @@ public:
 
   const RegisterBank *getRegBankForType(LLT Ty) const override;
 
+  /// Whether every register operand of the intrinsic requires the SIMD/FP bank.
+  static bool isFPIntrinsic(const MachineRegisterInfo &MRI,
+                            const MachineInstr &MI);
+
   InstructionMappings
   getInstrAlternativeMappings(const MachineInstr &MI) const override;
 
