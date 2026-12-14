@@ -100,14 +100,13 @@ static void lazyRAUWIf(Value *V, function_ref<bool(const Use &)> ShouldReplace,
   }
 }
 
-void LoadStoreVec::unpackIfNeeded(LoadInst *VecLoad,
-                                  BndlRef<Instruction *> OrigLoads,
-                                  BndlRef<Instruction *> SkipUsers) {
+void LoadStoreVec::unpackIfNeeded(LoadInst *VecLoad, BndlRef<Value *> OrigLoads,
+                                  BndlRef<Value *> SkipUsers) {
   Type *VecElemTy = cast<FixedVectorType>(VecLoad->getType())->getElementType();
   BasicBlock::iterator WhereIt = std::next(VecLoad->getIterator());
   unsigned Lane = 0;
-  for (Instruction *I : OrigLoads) {
-    auto *Orig = cast<LoadInst>(I);
+  for (Value *V : OrigLoads) {
+    auto *Orig = cast<LoadInst>(V);
     unsigned NumElems = Utils::getNumBits(Orig->getType(), *DL) /
                         Utils::getNumBits(VecElemTy, *DL);
     Type *LanesTy = getWidenedType(VecElemTy, NumElems);
@@ -135,7 +134,7 @@ void LoadStoreVec::unpackIfNeeded(LoadInst *VecLoad,
   }
 }
 
-LoadInst *LoadStoreVec::createVectorLoad(BndlRef<Instruction *> Loads) {
+LoadInst *LoadStoreVec::createVectorLoad(BndlRef<Value *> Loads) {
   Type *Ty = VecUtils::getCombinedVectorTypeFor(Loads, *DL);
   Value *LdPtr = cast<LoadInst>(Loads[0])->getPointerOperand();
   Align LdAlign = VecUtils::getVecAlignment(Loads);
@@ -332,10 +331,8 @@ Constant *LoadStoreVec::createConstantVector(BndlRef<Constant *> Constants) {
   return ConstantVector::get(LaneTyConstants);
 }
 
-bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
-  // TODO: Remove this copy.
-  SmallVector<Value *> StoresVals(Stores.begin(), Stores.end());
-  if (!canVectorize(StoresVals))
+bool LoadStoreVec::vectorizeStores(BndlRef<Value *> Stores, Region &Rgn) {
+  if (!canVectorize(Stores))
     return false;
   SmallVector<Value *, 4> Operands;
   Operands.reserve(Stores.size());
@@ -343,7 +340,7 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
     auto *Op = cast<StoreInst>(I)->getValueOperand();
     Operands.push_back(Op);
   }
-  BasicBlock *BB = Stores[0]->getParent();
+  BasicBlock *BB = cast<StoreInst>(Stores[0])->getParent();
   // TODO: For now we only support load operands.
   // TODO: For now we don't cross BBs.
   bool AllLoadsInSameBB = all_of(Operands, [BB](Value *V) {
@@ -375,7 +372,7 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
         Ctx->accept();
         return false;
       }
-      VecOp = createVectorLoad(Loads);
+      VecOp = createVectorLoad(Operands);
       assert(VecOp != nullptr && "Expected vector value!");
     } else {
       VecOp = VecUtils::createPack(Operands, BB, *IMaps);
@@ -409,7 +406,7 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
     // their other users. If the loads are packed then VecOp won't be a
     // LoadInst, in which case we don't need to unpack.
     if (isa<LoadInst>(VecOp))
-      unpackIfNeeded(cast<LoadInst>(VecOp), Loads, Stores);
+      unpackIfNeeded(cast<LoadInst>(VecOp), Operands, Stores);
     DeadInstrMorgue.collectPotentiallyDeadInstrs<Instruction>(Loads);
   }
   DeadInstrMorgue.collectPotentiallyDeadInstrs(Stores);
@@ -418,18 +415,15 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
   return acceptOrRevert();
 }
 
-LoadInst *LoadStoreVec::vectorizeLoads(BndlRef<Instruction *> Loads,
-                                       Region &Rgn) {
-  // TODO: Remove this copy.
-  SmallVector<Value *> LoadsVals(Loads.begin(), Loads.end());
-  auto VecTy = canVectorize(LoadsVals);
+LoadInst *LoadStoreVec::vectorizeLoads(BndlRef<Value *> Loads, Region &Rgn) {
+  auto VecTy = canVectorize(Loads);
   if (!VecTy)
     return nullptr;
 
   // Each load is unpacked from the lanes it occupies in the vector and, for a
   // chain of mixed types, reinterpreted back as the type of the load.
   if (!canUnpack(cast<FixedVectorType>(*VecTy),
-                 map_range(Loads, [](Instruction *I) { return I->getType(); })))
+                 map_range(Loads, [](Value *I) { return I->getType(); })))
     return nullptr;
 
   saveIR(Rgn);
@@ -447,19 +441,21 @@ LoadInst *LoadStoreVec::vectorizeLoads(BndlRef<Instruction *> Loads,
 }
 
 bool LoadStoreVec::runOnRegion(Region &Rgn, const Analyses &RegionAnalyses) {
-  SmallVector<Instruction *, 8> Bndl(Rgn.getAux().begin(), Rgn.getAux().end());
+  SmallVector<Value *, 8> Bndl(Rgn.getAux().begin(), Rgn.getAux().end());
   if (Bndl.size() < 2)
     return false;
-  Function &F = *Bndl[0]->getParent()->getParent();
+  Function &F = *cast<Instruction>(Bndl[0])->getParent()->getParent();
   DL = &F.getParent()->getDataLayout();
   Ctx = &F.getContext();
   A = &RegionAnalyses;
   InstrMaps InstrMaps;
   IMaps = &InstrMaps;
-  auto Opc = Bndl[0]->getOpcode();
-  assert(
-      all_of(Bndl, [Opc](Instruction *I) { return I->getOpcode() == Opc; }) &&
-      "Expected a homogeneous seed slice!");
+  auto Opc = cast<Instruction>(Bndl[0])->getOpcode();
+  assert(all_of(Bndl,
+                [Opc](Value *V) {
+                  return cast<Instruction>(V)->getOpcode() == Opc;
+                }) &&
+         "Expected a homogeneous seed slice!");
 
   SchedDirection Dir;
   switch (Opc) {

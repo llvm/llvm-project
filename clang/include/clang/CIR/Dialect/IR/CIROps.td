@@ -876,7 +876,7 @@ def CIR_AllocaOp : CIR_Op<"alloca", [
     UnitAttr:$constant,
     UnitAttr:$cleanup_dest_slot,
     UnitAttr:$return_slot,
-    ConfinedAttr<I64Attr, [IntMinValue<1>]>:$alignment
+    CIR_AlignmentAttr:$alignment
   );
 
   let results = (outs Res<CIR_PointerType, "",
@@ -975,7 +975,7 @@ def CIR_LoadOp : CIR_Op<"load", [
                        UnitAttr:$isDeref,
                        UnitAttr:$is_volatile,
                        UnitAttr:$is_nontemporal,
-                       OptionalAttr<I64Attr>:$alignment,
+                       OptionalAttr<CIR_AlignmentAttr>:$alignment,
                        OptionalAttr<CIR_SyncScopeKindAttr>:$sync_scope,
                        OptionalAttr<CIR_MemOrderAttr>:$mem_order,
                        UnitAttr:$invariant,
@@ -1044,7 +1044,7 @@ def CIR_VecMaskedLoadOp : CIR_Op<"vec.masked_load"> {
     Arg<CIR_PointerType, "base address (points to element type)", [MemRead]>:$addr,
     CIR_VectorType:$mask,
     CIR_VectorType:$pass_thru,
-    OptionalAttr<IntValidAlignment<I64Attr>>:$alignment
+    OptionalAttr<CIR_AlignmentAttr>:$alignment
   );
 
   let results = (outs CIR_AnyType:$result);
@@ -1101,7 +1101,7 @@ def CIR_StoreOp : CIR_Op<"store", [
                            [MemWrite]>:$addr,
                        UnitAttr:$is_volatile,
                        UnitAttr:$is_nontemporal,
-                       OptionalAttr<I64Attr>:$alignment,
+                       OptionalAttr<CIR_AlignmentAttr>:$alignment,
                        OptionalAttr<CIR_SyncScopeKindAttr>:$sync_scope,
                        OptionalAttr<CIR_MemOrderAttr>:$mem_order,
                        OptionalAttr<CIR_TBAATagAttr>:$tbaa);
@@ -3757,6 +3757,10 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
 
     The `sanitizer_metadata` attribute controls sanitizer instrumentation of
     the global, see `SanitizerMetadataAttr`.
+
+    The `partition` attribute contains the ELF linking partition that can be
+    used later byt he linker to split some global variables into separate
+    outputs.
   }];
 
   // Note that both sym_name and sym_visibility are tied to Symbol trait.
@@ -3778,7 +3782,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
                        UnitProp:$dso_local,
                        UnitAttr:$unnamed_addr,
                        OptionalAttr<CIR_DynamicInitGuardAttr>:$dynamic_init_guard,
-                       OptionalAttr<I64Attr>:$alignment,
+                       OptionalAttr<CIR_AlignmentAttr>:$alignment,
                        OptionalAttr<ASTVarDeclInterface>:$ast,
                        OptionalAttr<CIR_DynamicInitInfoAttr>:$dynamic_init_info,
                        OptionalAttr<StrAttr>:$section,
@@ -3787,7 +3791,8 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
                        OptionalAttr<FlatSymbolRefAttr>:$aliasee,
                        UnitAttr:$strictfp,
                        OptionalAttr<I32Attr>:$init_priority,
-                       OptionalAttr<CIR_SanitizerMetadataAttr>:$sanitizer_metadata
+                       OptionalAttr<CIR_SanitizerMetadataAttr>:$sanitizer_metadata,
+                       OptionalAttr<StrAttr>:$partition
                        );
 
   let regions = (region MaxSizedRegion<1>:$ctorRegion,
@@ -3818,6 +3823,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     (`init_priority` `(` $init_priority^ `)`)?
     (`type_metadata` `(` $type_metadata^ `)`)?
     (`sanitizer_metadata` `` $sanitizer_metadata^)?
+    (`partition` `(` $partition^ `)`)?
     attr-dict
   }];
 
@@ -4342,7 +4348,7 @@ def CIR_SetBitfieldOp : CIR_Op<"set_bitfield"> {
     Arg<CIR_PointerType, "the address to store the value", [MemWrite]>:$addr,
     CIR_AnyType:$src,
     CIR_BitfieldInfoAttr:$bitfield_info,
-    DefaultValuedOptionalAttr<I64Attr, "0">:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     UnitAttr:$is_volatile
   );
 
@@ -4371,7 +4377,10 @@ def CIR_SetBitfieldOp : CIR_Op<"set_bitfield"> {
         BitfieldInfoAttr::get($_builder.getContext(),
                               name, storage_type,
                               size, offset, is_signed);
-      build($_builder, $_state, type, addr, src, info, alignment, is_volatile);
+      mlir::IntegerAttr alignAttr =
+          alignment ? $_builder.getI64IntegerAttr(alignment)
+                    : mlir::IntegerAttr{};
+      build($_builder, $_state, type, addr, src, info, alignAttr, is_volatile);
     }]>
   ];
 }
@@ -4433,7 +4442,7 @@ def CIR_GetBitfieldOp : CIR_Op<"get_bitfield", [
   let arguments = (ins
     Arg<CIR_PointerType, "the address to load from">:$addr,
     CIR_BitfieldInfoAttr:$bitfield_info,
-    DefaultValuedOptionalAttr<I64Attr, "0">:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     UnitAttr:$is_volatile
     );
 
@@ -4461,7 +4470,10 @@ def CIR_GetBitfieldOp : CIR_Op<"get_bitfield", [
         BitfieldInfoAttr::get($_builder.getContext(),
                               name, storage_type,
                               size, offset, is_signed);
-      build($_builder, $_state, type, addr, info, alignment, is_volatile);
+      mlir::IntegerAttr alignAttr =
+          alignment ? $_builder.getI64IntegerAttr(alignment)
+                    : mlir::IntegerAttr{};
+      build($_builder, $_state, type, addr, info, alignAttr, is_volatile);
     }]>
   ];
 }
@@ -4802,6 +4814,10 @@ def CIR_FuncOp : CIR_Op<"func", [
     This attribute includes an optional 'group' name, which if not provided,
     results in the function's symbol name being used.
 
+    The `partition` attribute contains the ELF linking partition that can be
+    used later byt he linker to split some global variables into separate
+    outputs.
+
     Example:
 
     ```
@@ -4859,8 +4875,8 @@ def CIR_FuncOp : CIR_Op<"func", [
     >:$calling_conv,
     OptionalAttr<StrAttr>:$sym_visibility,
     OptionalAttr<StrAttr>:$comdat,
-    OptionalAttr<I64Attr>:$alignment,
-    OptionalAttr<I64Attr>:$preferred_alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$preferred_alignment,
     OptionalAttr<DictArrayAttr>:$arg_attrs,
     OptionalAttr<DictArrayAttr>:$res_attrs,
     OptionalAttr<FlatSymbolRefAttr>:$aliasee,
@@ -4872,7 +4888,8 @@ def CIR_FuncOp : CIR_Op<"func", [
     OptionalAttr<CIR_AnnotationArrayAttr>:$annotations,
     OptionalAttr<CIR_UnwindTableKindAttr>:$uwtable,
     OptionalAttr<CIR_FramePointerKindAttr>:$frame_pointer,
-    OptionalAttr<CIR_VScaleRangeAttr>:$vscale_range
+    OptionalAttr<CIR_VScaleRangeAttr>:$vscale_range,
+    OptionalAttr<StrAttr>:$partition
   );
 
   let regions = (region AnyRegion:$body);
@@ -5143,7 +5160,7 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     OptionalAttr<CIR_UsualDeleteParamsAttr>:$delete_params,
     OptionalAttr<FlatSymbolRefAttr>:$element_dtor,
     UnitProp:$dtor_may_throw,
-    OptionalAttr<I64Attr>:$element_align
+    OptionalAttr<CIR_AlignmentAttr>:$element_align
   );
 
   let extraClassDeclaration = [{
@@ -5214,7 +5231,7 @@ class CIR_CallOpBase<string mnemonic, list<Trait> extra_traits = []>
     bool $cppClass::isIndirect() { return !getCallee(); }
 
     bool $cppClass::isNoReturn() {
-      return (*this)->hasAttr(cir::CIRDialect::getNoReturnAttrName());
+      return cir::hasUnitAttr(getOperation(), cir::UnitAttrKind::NoReturn);
     }
 
     void $cppClass::setCalleeFromCallable(
@@ -6008,8 +6025,8 @@ def CIR_CopyOp : CIR_Op<"copy",[
   let arguments = (ins
       Arg<CIR_PointerType, "", [MemWrite]>:$dst,
       Arg<CIR_PointerType, "", [MemRead]>:$src,
-      OptionalAttr<I64Attr>:$dst_alignment,
-      OptionalAttr<I64Attr>:$src_alignment,
+      OptionalAttr<CIR_AlignmentAttr>:$dst_alignment,
+      OptionalAttr<CIR_AlignmentAttr>:$src_alignment,
       UnitAttr:$is_volatile,
       UnitAttr:$skip_tail_padding,
       OptionalAttr<CIR_TBAAStructFieldArrayAttr>:$tbaa_struct
@@ -6094,8 +6111,8 @@ def CIR_MemCpyOp : CIR_MemOp<"libc.memcpy"> {
 
   let arguments = !con(commonArgs, (ins
     CIR_AnyFundamentalUIntType:$len,
-    OptionalAttr<I64Attr>:$dst_alignment,
-    OptionalAttr<I64Attr>:$src_alignment
+    OptionalAttr<CIR_AlignmentAttr>:$dst_alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$src_alignment
   ));
 
   let assemblyFormat = [{
@@ -6129,8 +6146,8 @@ def CIR_MemMoveOp : CIR_MemOp<"libc.memmove"> {
 
   let arguments = !con(commonArgs, (ins
     CIR_AnyFundamentalUIntType:$len,
-    OptionalAttr<I64Attr>:$dst_alignment,
-    OptionalAttr<I64Attr>:$src_alignment
+    OptionalAttr<CIR_AlignmentAttr>:$dst_alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$src_alignment
   ));
 
   let assemblyFormat = [{
@@ -6168,7 +6185,7 @@ def CIR_MemSetOp : CIR_Op<"libc.memset"> {
 
   let arguments = (ins
     Arg<CIR_VoidPtrType, "", [MemWrite]>:$dst,
-    OptionalAttr<I64Attr>:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     CIR_UInt8:$val,
     CIR_AnyFundamentalUIntType:$len
   );
@@ -10827,7 +10844,7 @@ def CIR_AtomicFetchOp : CIR_Op<"atomic.fetch", [
     CIR_AtomicFetchKindAttr:$binop,
     Arg<CIR_MemOrderAttr, "memory order">:$mem_order,
     Arg<CIR_SyncScopeKindAttr, "synchronization scope">:$sync_scope,
-    OptionalAttr<I64Attr>:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     UnitAttr:$is_volatile,
     UnitAttr:$fetch_first
   );
@@ -10885,7 +10902,7 @@ def CIR_AtomicXchgOp : CIR_Op<"atomic.xchg", [
     CIR_AnyType:$val,
     Arg<CIR_MemOrderAttr, "memory order">:$mem_order,
     CIR_SyncScopeKindAttr:$sync_scope,
-    OptionalAttr<I64Attr>:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     UnitAttr:$is_volatile
   );
 
@@ -10952,7 +10969,7 @@ def CIR_AtomicCmpXchgOp : CIR_Op<"atomic.cmpxchg", [
                        Arg<CIR_MemOrderAttr, "success memory order">:$succ_order,
                        Arg<CIR_MemOrderAttr, "failure memory order">:$fail_order,
                        CIR_SyncScopeKindAttr:$sync_scope,
-                       OptionalAttr<I64Attr>:$alignment,
+                       OptionalAttr<CIR_AlignmentAttr>:$alignment,
                        UnitAttr:$weak,
                        UnitAttr:$is_volatile);
 
@@ -10987,7 +11004,7 @@ def CIR_AtomicTestAndSetOp : CIR_Op<"atomic.test_and_set"> {
   let arguments = (ins
     Arg<CIR_PtrToType<CIR_SInt8>, "", [MemRead, MemWrite]>:$ptr,
     Arg<CIR_MemOrderAttr, "memory order">:$mem_order,
-    OptionalAttr<I64Attr>:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     UnitAttr:$is_volatile
   );
 
@@ -11019,7 +11036,7 @@ def CIR_AtomicClearOp : CIR_Op<"atomic.clear"> {
   let arguments = (ins
     Arg<CIR_PtrToType<CIR_SInt8>, "", [MemRead, MemWrite]>:$ptr,
     Arg<CIR_MemOrderAttr, "memory order">:$mem_order,
-    OptionalAttr<I64Attr>:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     UnitAttr:$is_volatile
   );
 
@@ -11283,7 +11300,7 @@ def CIR_ClearPaddingOp : CIR_Op<"clear_padding", []> {
 
   let arguments = (ins
       Arg<CIR_PointerType, "", [MemWrite]> : $arg,
-      ConfinedAttr<I64Attr, [IntMinValue<1>]>:$alignment,
+      CIR_AlignmentAttr:$alignment,
       CIR_TypedArrayAttrBase<CIR_OffsetPairAttr,
                              "array of padding locations">:$padding
       );
