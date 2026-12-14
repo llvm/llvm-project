@@ -24,6 +24,7 @@ program acc_loop_do_label_branch
   implicit none
   integer :: a(4), c(4, 4), i, j, k, n, nfail
   integer :: tl10, tl11, tl12, tl13, tl14, tl15, tl16
+  integer :: tl17, tl18, tl19, tl20
   nfail = 0
 
   ! 1. External branch, taken, to the DO of a `loop seq`: the assignment before
@@ -377,6 +378,84 @@ program acc_loop_do_label_branch
   end do
   !$acc end serial
   call check('assigned goto, outer and inner', all(a == [2, 4, 6, 4]) .and. n == 1)
+
+  ! 17-20. More assigned GOTO forms.
+
+  ! 17. Outer GOTO written with a label list, ASSIGN inside the region.
+  ! CHECK:       acc.serial
+  ! CHECK:         fir.select %{{.*}} : i32 [170, ^[[LOOP17:bb[0-9]+]], unit, ^[[ERR17:bb[0-9]+]]]
+  ! CHECK:       ^[[ERR17]]:
+  ! CHECK:         fir.call @_FortranAReportFatalUserError
+  ! CHECK:       ^[[LOOP17]]:
+  ! CHECK:         acc.loop
+  a = 0
+  !$acc serial copy(a)
+  assign 170 to tl17
+  goto tl17, (170)
+  a(1) = 5
+  !$acc loop seq
+170 do i = 1, 4
+    a(i) = a(i) + i
+  end do
+  !$acc end serial
+  call check('assigned goto with list, outer', all(a == [1, 2, 3, 4]))
+
+  ! 18. Inner GOTO written with a label list, ASSIGN inside the region.
+  ! CHECK:       acc.serial
+  ! CHECK:         acc.loop
+  ! CHECK:           fir.select %{{.*}} : i32 [180, ^[[HEAD18:bb[0-9]+]], unit, ^[[ERR18:bb[0-9]+]]]
+  ! CHECK:           ^[[ERR18]]:
+  ! CHECK:             fir.call @_FortranAReportFatalUserError
+  a = 0
+  n = 0
+  !$acc serial copy(a, n)
+  assign 180 to tl18
+  !$acc loop seq
+180 do i = 1, 4
+    a(i) = a(i) + i
+    if (i == 3 .and. n == 0) then
+      n = 1
+      goto tl18, (180)
+    end if
+  end do
+  !$acc end serial
+  call check('assigned goto with list, inner', all(a == [2, 4, 6, 4]) .and. n == 1)
+
+  ! 19. Control: the label of an assigned GOTO is not a DO statement.
+  ! CHECK:       acc.serial
+  ! CHECK:         fir.select %{{.*}} : i32 [190, ^[[TARGET19:bb[0-9]+]], unit, ^[[ERR19:bb[0-9]+]]]
+  ! CHECK:       ^[[ERR19]]:
+  ! CHECK:         fir.call @_FortranAReportFatalUserError
+  a = 0
+  !$acc serial copy(a)
+  assign 190 to tl19
+  goto tl19
+  a(1) = 5
+190 a(2) = 2
+  !$acc end serial
+  call check('assigned goto, plain label', all(a == [0, 2, 0, 0]))
+
+  ! 20. Combined construct: an inner assigned GOTO restarts the loop.
+  ! CHECK:       acc.serial combined(loop)
+  ! CHECK:         acc.loop combined(serial)
+  ! CHECK:           fir.select %{{.*}} : i32 [200, ^[[HEAD20:bb[0-9]+]], unit, ^[[ERR20:bb[0-9]+]]]
+  a = 0
+  n = 0
+  assign 200 to tl20
+  !$acc serial loop seq copy(a, n) copyin(tl20)
+200 do i = 1, 4
+    a(i) = a(i) + i
+    if (i == 3 .and. n == 0) then
+      n = 1
+      goto tl20
+    end if
+  end do
+  call check('assigned goto, combined construct', all(a == [2, 4, 6, 4]) .and. n == 1)
+
+  ! Not covered here: an assigned GOTO whose variable is ASSIGNed labels in more
+  ! than one compute construct. An assigned GOTO may reach every label ASSIGNed
+  ! to its variable in the program unit, and that currently makes the compiler
+  ! abort when those labels are in other compute constructs.
 
   if (nfail == 0) then
     print *, 'PASS'
