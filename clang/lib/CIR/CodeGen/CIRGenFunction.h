@@ -687,7 +687,7 @@ public:
     return clang::CodeGenUtils::checkIfLoopMustProgress(
         getLangOpts(), cgm.getCodeGenOpts(), getContext(),
         controllingExpression, hasEmptyBody, [this] {
-          curFn->removeAttr(cir::CIRDialect::getMustProgressAttrName());
+          cir::removeUnitAttr(curFn, cir::UnitAttrKind::MustProgress);
         });
   }
 
@@ -2885,12 +2885,10 @@ public:
     {
       mlir::OpBuilder::InsertionGuard guard(builder);
       builder.restoreInsertionPoint(outermostConditional->getInsertPoint());
-      cir::StoreOp store = builder.createStore(
-          value.getLoc(), value, addr, /*isVolatile=*/false,
-          /*isNontemporal=*/false,
-          mlir::IntegerAttr::get(
-              mlir::IntegerType::get(value.getContext(), 64),
-              (uint64_t)addr.getAlignment().getAsAlign().value()));
+      cir::StoreOp store =
+          builder.createStore(value.getLoc(), value, addr, /*isVolatile=*/false,
+                              /*isNontemporal=*/false,
+                              builder.getAlignmentAttr(addr.getAlignment()));
       outermostConditional->advanceInsertPoint(store);
     }
   }
@@ -3285,6 +3283,11 @@ public:
   // constants in OpenACC constructs/clauses.
   mlir::Value createOpenACCConstantInt(mlir::Location loc, unsigned width,
                                        int64_t value);
+
+  /// The number of scalar elements in `elementTy`, as a 64-bit signless
+  /// integer. It is the stride of an `acc.bounds` for a dimension whose
+  /// elements have this type.
+  mlir::Value emitOpenACCElementCount(mlir::Location loc, QualType elementTy);
 
   mlir::LogicalResult
   emitOpenACCComputeConstruct(const OpenACCComputeConstruct &s);

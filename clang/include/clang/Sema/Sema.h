@@ -1118,9 +1118,6 @@ public:
   sema::LambdaScopeInfo *
   getCurLambda(bool IgnoreNonLambdaCapturingScope = false);
 
-  /// Retrieve the current generic lambda info, if any.
-  sema::LambdaScopeInfo *getCurGenericLambda();
-
   /// Retrieve the current captured region, if any.
   sema::CapturedRegionScopeInfo *getCurCapturedRegion();
 
@@ -1805,21 +1802,14 @@ public:
                                           DeclAccessPair FoundDecl);
 
   /// Checks access for a hierarchy conversion.
-  ///
-  /// \param ForceCheck true if this check should be performed even if access
-  ///     control is disabled;  some things rely on this for semantics
-  /// \param ForceUnprivileged true if this check should proceed as if the
-  ///     context had no special privileges
   AccessResult CheckBaseClassAccess(SourceLocation AccessLoc, QualType Base,
                                     QualType Derived, const CXXBasePath &Path,
-                                    unsigned DiagID, bool ForceCheck = false,
-                                    bool ForceUnprivileged = false);
+                                    unsigned DiagID);
 
   AccessResult CheckBaseClassAccess(
       SourceLocation AccessLoc, CXXRecordDecl *Base, CXXRecordDecl *Derived,
       const CXXBasePath &Path, unsigned DiagID,
-      llvm::function_ref<void(PartialDiagnostic &PD)> SetupPDiag,
-      bool ForceCheck = false, bool ForceUnprivileged = false);
+      llvm::function_ref<void(PartialDiagnostic &PD)> SetupPDiag);
 
   /// Checks access to all the declarations in the given result set.
   void CheckLookupAccess(const LookupResult &R);
@@ -3676,10 +3666,6 @@ public:
 public:
   IdentifierResolver IdResolver;
 
-  /// The index of the first InventedParameterInfo that refers to the current
-  /// context.
-  unsigned InventedParameterInfosStart = 0;
-
   /// A RAII object to temporarily push a declaration context.
   class ContextRAII {
   private:
@@ -3688,22 +3674,19 @@ public:
     ProcessingContextState SavedContextState;
     QualType SavedCXXThisTypeOverride;
     unsigned SavedFunctionScopesStart;
-    unsigned SavedInventedParameterInfosStart;
 
   public:
     ContextRAII(Sema &S, DeclContext *ContextToPush, bool NewThisContext = true)
         : S(S), SavedContext(S.CurContext),
           SavedContextState(S.DelayedDiagnostics.pushUndelayed()),
           SavedCXXThisTypeOverride(S.CXXThisTypeOverride),
-          SavedFunctionScopesStart(S.FunctionScopesStart),
-          SavedInventedParameterInfosStart(S.InventedParameterInfosStart) {
+          SavedFunctionScopesStart(S.FunctionScopesStart) {
       assert(ContextToPush && "pushing null context");
       S.CurContext = ContextToPush;
       if (NewThisContext)
         S.CXXThisTypeOverride = QualType();
       // Any saved FunctionScopes do not refer to this context.
       S.FunctionScopesStart = S.FunctionScopes.size();
-      S.InventedParameterInfosStart = S.InventedParameterInfos.size();
     }
 
     void pop() {
@@ -3713,7 +3696,6 @@ public:
       S.DelayedDiagnostics.popUndelayed(SavedContextState);
       S.CXXThisTypeOverride = SavedCXXThisTypeOverride;
       S.FunctionScopesStart = SavedFunctionScopesStart;
-      S.InventedParameterInfosStart = SavedInventedParameterInfosStart;
       SavedContext = nullptr;
     }
 
@@ -6142,8 +6124,10 @@ public:
 
   /// Note that the vtable for the given class was used at the
   /// given location.
+  /// \p ForOpenMPOffload marks it even outside a device target region.
   void MarkVTableUsed(SourceLocation Loc, CXXRecordDecl *Class,
-                      bool DefinitionRequired = false);
+                      bool DefinitionRequired = false,
+                      bool ForOpenMPOffload = false);
 
   /// Mark the exception specifications of all virtual member functions
   /// in the given class as needed.
@@ -11686,12 +11670,6 @@ public:
   void setFPOptionsFromOverrides(FPOptionsOverride FPO) {
     CurFPFeatures = FPO.applyOverrides(DefaultFPFeatures);
     FpPragmaStack.CurrentValue = FPO;
-  }
-
-  ArrayRef<InventedTemplateParameterInfo> getInventedParameterInfos() const {
-    return llvm::ArrayRef(InventedParameterInfos.begin() +
-                              InventedParameterInfosStart,
-                          InventedParameterInfos.end());
   }
 
   ArrayRef<sema::FunctionScopeInfo *> getFunctionScopes() const {

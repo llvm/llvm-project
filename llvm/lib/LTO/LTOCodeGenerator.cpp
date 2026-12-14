@@ -683,8 +683,10 @@ void LTOCodeGenerator::parseCodeGenDebugOptions() {
     std::vector<const char *> CodegenArgv(1, "libLLVMLTO");
     for (std::string &Arg : CodegenOptions)
       CodegenArgv.push_back(Arg.c_str());
-    cl::parseCommandLineOptions(Context.getLibraryOptions(),
-                                codegen::getToolOptions(), CodegenArgv);
+    cl::LibraryOptionsContext Options;
+    cl::parseCommandLineOptions(Options, codegen::getToolOptions(),
+                                CodegenArgv);
+    Context.setLibraryOptions(Options);
   }
 }
 

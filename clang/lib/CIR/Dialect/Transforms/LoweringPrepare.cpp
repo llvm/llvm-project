@@ -664,8 +664,7 @@ cir::FuncOp LoweringPreparePass::buildRuntimeFunction(
     mlir::SymbolTable::setSymbolVisibility(
         f, mlir::SymbolTable::Visibility::Private);
     if (!hasDefaultFuncAttrs) {
-      f->setAttr(cir::CIRDialect::getRuntimeFuncAttrName(),
-                 builder.getUnitAttr());
+      cir::setUnitAttr(f, cir::UnitAttrKind::RuntimeFunc);
     } else {
       // Give the function the TU-wide target-cpu/target-features that CIRGen
       // recorded on the module, as classic codegen does for every function.
@@ -1437,8 +1436,7 @@ LoweringPreparePass::buildCXXGlobalVarDeclInitFunc(cir::GlobalOp op) {
   // CodeGen onto the generated initializer function. The marker on the global
   // is no longer meaningful once its regions have been moved out, so clear it.
   if (op.getStrictfp()) {
-    f->setAttr(cir::CIRDialect::getStrictFPAttrName(),
-               mlir::UnitAttr::get(&getContext()));
+    cir::setUnitAttr(f, cir::UnitAttrKind::StrictFP);
     op.setStrictfp(false);
   }
 

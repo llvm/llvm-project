@@ -51,14 +51,18 @@ ReductionOperator translateAtomicRMWKind(arith::AtomicRMWKind kind) {
     return ReductionOperator::AccMul;
   case arith::AtomicRMWKind::maxs:
   case arith::AtomicRMWKind::maxu:
-  case arith::AtomicRMWKind::maximumf:
-  case arith::AtomicRMWKind::maxnumf:
     return ReductionOperator::AccMax;
+  case arith::AtomicRMWKind::maximumf:
+    return ReductionOperator::AccMaximumf;
+  case arith::AtomicRMWKind::maxnumf:
+    return ReductionOperator::AccMaxnumf;
   case arith::AtomicRMWKind::minu:
   case arith::AtomicRMWKind::mins:
-  case arith::AtomicRMWKind::minimumf:
-  case arith::AtomicRMWKind::minnumf:
     return ReductionOperator::AccMin;
+  case arith::AtomicRMWKind::minimumf:
+    return ReductionOperator::AccMinimumf;
+  case arith::AtomicRMWKind::minnumf:
+    return ReductionOperator::AccMinnumf;
   case arith::AtomicRMWKind::andi:
     return ReductionOperator::AccIand;
   case arith::AtomicRMWKind::ori:

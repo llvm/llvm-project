@@ -47,7 +47,7 @@ entry:
 }
 
 define spir_kernel void @test_v3f64_conversion(ptr %G_vec) {
-; CHECK: %[[#test_v3f64_conversion:]] = OpFunction
+; CHECK: %[[#test_v3f64_conversion]] = OpFunction
 ; CHECK: %[[#param_v3f64:]] = OpFunctionParameter %[[#ptr_func_v3f64]]
 entry:
   ; CHECK: %[[#LOAD:]] = OpLoad %[[#v3f64]] %[[#param_v3f64]]

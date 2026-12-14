@@ -8,7 +8,8 @@
 
 // Check that the register infos used by NativeProcessOpenBSD match the layout
 // of the structures that OpenBSD's ptrace(2) returns, since the register
-// contexts access registers by their byte_offset into those structures.
+// contexts access registers by their byte_offset into those structures, or
+// on powerpc64, by their number and name.
 
 // clang-format off
 #include <sys/types.h>
@@ -18,20 +19,26 @@
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
+#include "Register/Arch/lldb-arm-register-enums.h"
 #include "Register/Arch/lldb-arm64-register-enums.h"
+#include "Register/Arch/lldb-ppc64-register-enums.h"
 #include "Register/Arch/lldb-x86-register-enums.h"
+#include "Register/Common/RegisterInfo_arm.h"
 #include "Register/Common/RegisterInfo_arm64.h"
+#include "Register/Common/RegisterInfo_ppc64.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_i386.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_x86_64.h"
 
 #include <cstddef>
+#include <iterator>
 #include <optional>
+#include <string>
 
 using namespace lldb;
 using namespace lldb_private;
 
-static std::pair<size_t, size_t> GetRegParams(RegisterInfoInterface &ctx,
-                                              uint32_t reg) {
+[[maybe_unused]] static std::pair<size_t, size_t>
+GetRegParams(RegisterInfoInterface &ctx, uint32_t reg) {
   const RegisterInfo &info = ctx.GetRegisterInfo()[reg];
   return {info.byte_offset, info.byte_size};
 }
@@ -244,3 +251,103 @@ TEST(RegisterInfoOpenBSDTest, arm64) {
 }
 
 #endif // defined(__aarch64__)
+
+#if defined(__arm__)
+
+TEST(RegisterInfoOpenBSDTest, arm) {
+  ArchSpec arch{"armv7-unknown-openbsd"};
+  RegisterInfo_arm reg_ctx{arch};
+
+  // struct reg has the same layout as RegisterInfo_arm::GPR.
+  EXPECT_EQ(sizeof(reg), sizeof(RegisterInfo_arm::GPR));
+  for (uint32_t i = 0; i <= 12; ++i)
+    EXPECT_REG(gpr_r0_arm + i, offsetof(reg, r) + i * sizeof(reg::r[0]),
+               sizeof(reg::r[0]))
+        << "r" << i;
+  EXPECT_REG(gpr_sp_arm, offsetof(reg, r_sp), sizeof(reg::r_sp));
+  EXPECT_REG(gpr_lr_arm, offsetof(reg, r_lr), sizeof(reg::r_lr));
+  EXPECT_REG(gpr_pc_arm, offsetof(reg, r_pc), sizeof(reg::r_pc));
+  EXPECT_REG(gpr_cpsr_arm, offsetof(reg, r_cpsr), sizeof(reg::r_cpsr));
+
+  // struct fpreg follows struct reg and has the same layout as
+  // RegisterInfo_arm::FPU.
+  EXPECT_EQ(sizeof(fpreg), sizeof(RegisterInfo_arm::FPU));
+  size_t base_offset = sizeof(reg);
+
+  for (uint32_t i = 0; i < 32; ++i) {
+    EXPECT_REG(fpu_s0_arm + i, base_offset + offsetof(fpreg, fp_reg) + i * 4,
+               4u)
+        << "s" << i;
+    EXPECT_REG(fpu_d0_arm + i,
+               base_offset + offsetof(fpreg, fp_reg) +
+                   i * sizeof(fpreg::fp_reg[0]),
+               sizeof(fpreg::fp_reg[0]))
+        << "d" << i;
+  }
+
+  for (uint32_t i = 0; i < 16; ++i)
+    EXPECT_REG(fpu_q0_arm + i,
+               base_offset + offsetof(fpreg, fp_reg) +
+                   i * 2 * sizeof(fpreg::fp_reg[0]),
+               2 * sizeof(fpreg::fp_reg[0]))
+        << "q" << i;
+  EXPECT_REG(fpu_fpscr_arm, base_offset + offsetof(fpreg, fp_scr),
+             sizeof(fpreg::fp_scr));
+}
+
+#endif // defined(__arm__)
+
+#if defined(__powerpc64__)
+
+TEST(RegisterInfoOpenBSDTest, powerpc64) {
+  ArchSpec arch{"powerpc64-unknown-openbsd"};
+  RegisterInfo_ppc64 reg_ctx{arch};
+  const RegisterInfo *infos = reg_ctx.GetRegisterInfo();
+  auto name = [&](uint32_t r) { return llvm::StringRef(infos[r].name); };
+
+  // struct reg has r0 to r31 in r_reg, then lr, cr, xer, ctr, the pc and the
+  // msr, in r_ps.
+  EXPECT_EQ(std::size(reg{}.r_reg), 32u);
+  for (uint32_t i = 0; i < 32; ++i)
+    EXPECT_EQ(name(gpr_r0_ppc64 + i), "r" + std::to_string(i));
+
+  EXPECT_EQ(name(gpr_cr_ppc64), "cr");
+  EXPECT_EQ(name(gpr_msr_ppc64), "msr");
+  EXPECT_EQ(name(gpr_xer_ppc64), "xer");
+  EXPECT_EQ(name(gpr_lr_ppc64), "lr");
+  EXPECT_EQ(name(gpr_ctr_ppc64), "ctr");
+  EXPECT_EQ(name(gpr_pc_ppc64), "pc");
+  for (uint32_t r = k_first_gpr_ppc64; r <= k_last_gpr_ppc64; ++r)
+    EXPECT_EQ(infos[r].byte_size, sizeof(reg::r_reg[0])) << name(r).str();
+
+  // struct fpreg holds the 64 VSX registers. f0 to f31 are the first
+  // doubleword of vs0 to vs31, and vr0 to vr31 are vs32 to vs63.
+  EXPECT_EQ(std::size(fpreg{}.fp_vsx), 64u);
+  EXPECT_EQ(sizeof(fpreg::fp_vsx[0]), 16u);
+  for (uint32_t i = 0; i < 32; ++i) {
+    EXPECT_EQ(name(fpr_f0_ppc64 + i), "f" + std::to_string(i));
+    EXPECT_EQ(infos[fpr_f0_ppc64 + i].byte_size, 8u);
+    EXPECT_EQ(name(vmx_vr0_ppc64 + i), "vr" + std::to_string(i));
+    EXPECT_EQ(infos[vmx_vr0_ppc64 + i].byte_size, sizeof(fpreg::fp_vsx[0]));
+  }
+
+  for (uint32_t i = 0; i < 64; ++i) {
+    EXPECT_EQ(name(vsx_vs0_ppc64 + i), "vs" + std::to_string(i));
+    EXPECT_EQ(infos[vsx_vs0_ppc64 + i].byte_size, sizeof(fpreg::fp_vsx[0]));
+  }
+
+  // fpscr is fp_fpscr. vscr and vrsave are 32 bits, the low half of fp_vscr
+  // and fp_vrsave.
+  EXPECT_EQ(name(fpr_fpscr_ppc64), "fpscr");
+  EXPECT_EQ(infos[fpr_fpscr_ppc64].byte_size, sizeof(fpreg::fp_fpscr));
+  EXPECT_EQ(name(vmx_vscr_ppc64), "vscr");
+  EXPECT_EQ(infos[vmx_vscr_ppc64].byte_size, 4u);
+  EXPECT_EQ(sizeof(fpreg::fp_vscr), 8u);
+  EXPECT_EQ(name(vmx_vrsave_ppc64), "vrsave");
+  EXPECT_EQ(infos[vmx_vrsave_ppc64].byte_size, 4u);
+  EXPECT_EQ(sizeof(fpreg::fp_vrsave), 8u);
+
+  EXPECT_EQ(reg_ctx.GetRegisterCount(), uint32_t(k_num_registers_ppc64));
+}
+
+#endif // defined(__powerpc64__)

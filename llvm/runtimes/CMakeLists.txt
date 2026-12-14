@@ -644,7 +644,7 @@ if(build_runtimes)
   if("compiler-rt" IN_LIST LLVM_ENABLE_RUNTIMES)
     # Tools needed by build_symbolizer.sh.
     if (COMPILER_RT_ENABLE_INTERNAL_SYMBOLIZER)
-      foreach(dep clang llvm-tblgen opt llvm-ar llvm-link)
+      foreach(dep clang llvm-tblgen opt llvm-ar llvm-link llvm-objcopy)
         if(TARGET ${dep})
           list(APPEND extra_deps ${dep})
         endif()
