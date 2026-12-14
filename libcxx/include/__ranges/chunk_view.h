@@ -325,7 +325,10 @@ class chunk_view<_View>::__iterator {
   range_difference_t<_Base> __missing_ = 0;
 
   constexpr __iterator(_Parent* __parent, iterator_t<_Base> __current, range_difference_t<_Base> __missing = 0)
-      : __current_(__current), __end_(ranges::end(__parent->__base_)), __n_(__parent->__n_), __missing_(__missing) {}
+      : __current_(std::move(__current)),
+        __end_(ranges::end(__parent->__base_)),
+        __n_(__parent->__n_),
+        __missing_(__missing) {}
 
   static consteval auto __get_iterator_concept() {
     if constexpr (random_access_range<_Base>)
