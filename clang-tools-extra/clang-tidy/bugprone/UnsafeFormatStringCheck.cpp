@@ -233,12 +233,10 @@ void UnsafeFormatStringCheck::check(const MatchFinder::MatchResult &Result) {
     const auto *Callee = cast<FunctionDecl>(Call->getCalleeDecl());
     IsScanfFamily = Callee->getName().contains("scanf");
   } else if ((Call = Result.Nodes.getNodeAs<CallExpr>(PrintfCallBind))) {
-    Format =
-        getFormatLiteral(Call, CustomPrintfFunctions);
+    Format = getFormatLiteral(Call, CustomPrintfFunctions);
     IsScanfFamily = false;
   } else if ((Call = Result.Nodes.getNodeAs<CallExpr>(ScanfCallBind))) {
-    Format =
-        getFormatLiteral(Call, CustomScanfFunctions);
+    Format = getFormatLiteral(Call, CustomScanfFunctions);
     IsScanfFamily = true;
   } else {
     llvm_unreachable("No valid matched node in check()");
