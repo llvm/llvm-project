@@ -16,6 +16,7 @@
 #define LLVM_CODEGEN_SCHEDULEDAG_H
 
 #include "llvm/ADT/BitVector.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
@@ -293,6 +294,9 @@ class TargetRegisterInfo;
   private:
     unsigned Depth = 0;  ///< Node depth.
     unsigned Height = 0; ///< Node height.
+
+    /// The sunits Preds has an edge from, or empty while Preds is short.
+    DenseSet<const SUnit *> PredSUs;
 
   public:
     bool isVRegCycle      : 1;         ///< May use and def the same vreg.
