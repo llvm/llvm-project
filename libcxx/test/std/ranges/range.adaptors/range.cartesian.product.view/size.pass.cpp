@@ -96,6 +96,7 @@ constexpr bool test() {
   { // size() returns an unsigned integral type
     std::array<int, 3> a;
     auto v = std::ranges::cartesian_product_view(a);
+    LIBCPP_STATIC_ASSERT(std::unsigned_integral<decltype(v.size())>);
   }
 
   { // size() folds mixed-width range_size_t values through their common type.
@@ -105,6 +106,7 @@ constexpr bool test() {
     SizeTypeView<unsigned long long> wide{buf7};
 
     auto v = std::ranges::cartesian_product_view(narrow, wide);
+    LIBCPP_STATIC_ASSERT(std::unsigned_integral<decltype(v.size())>);
     LIBCPP_STATIC_ASSERT(
         std::same_as<decltype(v.size()), std::common_type_t<std::size_t, unsigned short, unsigned long long>>);
     LIBCPP_STATIC_ASSERT(std::same_as<decltype(v.size()), unsigned long long>);
@@ -120,6 +122,7 @@ constexpr bool test() {
     SizeTypeView<unsigned long long> c{buf5};
 
     auto v = std::ranges::cartesian_product_view(a, b, c);
+    LIBCPP_STATIC_ASSERT(std::unsigned_integral<decltype(v.size())>);
     LIBCPP_STATIC_ASSERT(
         std::same_as<decltype(v.size()),
                      std::common_type_t<std::size_t, unsigned short, unsigned int, unsigned long long>>);
@@ -134,6 +137,7 @@ constexpr bool test() {
     SizeTypeView<unsigned short> b{buf7};
 
     auto v = std::ranges::cartesian_product_view(a, b);
+    LIBCPP_STATIC_ASSERT(std::unsigned_integral<decltype(v.size())>);
     LIBCPP_STATIC_ASSERT(std::same_as<decltype(v.size()), std::size_t>);
     assert(v.size() == 28);
   }
