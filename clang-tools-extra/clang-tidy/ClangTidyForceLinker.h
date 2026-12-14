@@ -132,6 +132,11 @@ extern volatile int ReadabilityModuleAnchorSource;
 [[maybe_unused]] static int ReadabilityModuleAnchorDestination =
     ReadabilityModuleAnchorSource;
 
+// This anchor is used to force the linker to link the SafeCxxModule.
+extern volatile int SafeCxxModuleAnchorSource;
+[[maybe_unused]] static int SafeCxxModuleAnchorDestination =
+    SafeCxxModuleAnchorSource;
+
 } // namespace clang::tidy
 
 #endif
