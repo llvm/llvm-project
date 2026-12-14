@@ -148,7 +148,6 @@ class LifetimeIterator {
       assert(!rhs.moved_from_);
 
       *v_ = *rhs.v_;
-      moved_from_ = false;
 
       return *this;
     }
@@ -160,7 +159,6 @@ class LifetimeIterator {
       rhs.moved_from_ = true;
 
       *v_ = *rhs.v_;
-      moved_from_ = false;
 
       return *this;
     }
@@ -177,7 +175,6 @@ class LifetimeIterator {
       assert(!moved_from_);
 
       *v_ = v;
-      moved_from_ = false;
 
       return *this;
     }
@@ -395,7 +392,6 @@ class ConstexprIterator {
 
     constexpr Reference& operator=(int v) {
       *v_ = v;
-      moved_from_ = false;
 
       return *this;
     }
