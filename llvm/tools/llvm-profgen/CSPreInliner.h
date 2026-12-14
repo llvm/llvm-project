@@ -10,6 +10,7 @@
 #define LLVM_TOOLS_LLVM_PROFGEN_PGOINLINEADVISOR_H
 
 #include "ProfiledBinary.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/PriorityQueue.h"
 #include "llvm/ProfileData/ProfileCommon.h"
@@ -17,6 +18,7 @@
 #include "llvm/Transforms/IPO/ProfiledCallGraph.h"
 #include "llvm/Transforms/IPO/SampleContextTracker.h"
 #include "llvm/Transforms/IPO/SampleProfile.h"
+#include <set>
 
 namespace llvm {
 namespace sampleprof {
@@ -77,19 +79,14 @@ public:
   void run();
 
 private:
-  // Where a context profile stands in the base profile merge.
-  enum class MergeStatus {
-    Done,    // A base profile, or already inlined or merged.
-    Pending, // Nested, and its parent context has not decided yet.
-    Ready,   // Nested, and its parent decided not to inline it.
-  };
+  bool isMergeEligible(const ContextTrieNode &Node, bool IsRevisit) const;
   bool getInlineCandidates(ProfiledCandidateQueue &CQueue,
                            const FunctionSamples *FCallerContextSamples,
                            unsigned &InlinedSize);
   std::vector<FunctionId> buildTopDownOrder();
-  void processFunction(FunctionId Name);
-  MergeStatus getMergeStatus(FunctionSamples *CSamples, FunctionId Name);
-  FunctionSamples *getBaseSamplesForProcessing(FunctionId Name);
+  void processFunction(FunctionId Name, unsigned OrderIndex);
+  FunctionSamples *getBaseSamplesForProcessing(FunctionId Name,
+                                               unsigned OrderIndex);
   void mergeRemainingContexts(ArrayRef<FunctionId> Order);
   bool shouldInline(ProfiledInlineCandidate &Candidate);
   uint32_t getFuncSize(const ContextTrieNode *ContextNode);
@@ -105,8 +102,10 @@ private:
   SampleProfileInlineOptions InlineOpts;
   // Profiles whose children have been queued as inline candidates.
   DenseSet<const FunctionSamples *> ExpandedProfiles;
-  // Functions that kept a context out of their base profile at least once.
-  DenseSet<FunctionId> FuncsWithDeferredContexts;
+  // Only functions that have deferred a context can need a late merge. Keep
+  // stable positions in the top-down order, not pointers into a promoted trie.
+  DenseMap<FunctionId, unsigned> DeferredFunctionOrder;
+  std::set<unsigned> Worklist;
 };
 
 } // end namespace sampleprof

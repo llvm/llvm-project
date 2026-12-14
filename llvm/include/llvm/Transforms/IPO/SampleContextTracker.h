@@ -15,6 +15,7 @@
 #ifndef LLVM_TRANSFORMS_IPO_SAMPLECONTEXTTRACKER_H
 #define LLVM_TRANSFORMS_IPO_SAMPLECONTEXTTRACKER_H
 
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/iterator.h"
 #include "llvm/ProfileData/SampleProf.h"
@@ -123,6 +124,10 @@ public:
   // Query base profile for a given function by name.
   LLVM_ABI FunctionSamples *getBaseSamplesFor(FunctionId Name,
                                               bool MergeContext = true);
+  // As above, but only promote nested profiles accepted by ShouldMerge.
+  LLVM_ABI FunctionSamples *
+  getBaseSamplesFor(FunctionId Name, bool MergeContext,
+                    function_ref<bool(const FunctionSamples &)> ShouldMerge);
   // Retrieve the context trie node for given profile context
   LLVM_ABI ContextTrieNode *getContextFor(const SampleContext &Context);
   // Get real function name for a given trie node.

@@ -1,0 +1,22 @@
+; A late merge carries Leaf into a copy of F that R already inlined. Charging
+; that old inline consumes R's remaining budget. Even though the queue never
+; pops Leaf, the worklist must still revisit Leaf and merge its samples.
+;
+; REQUIRES: asserts
+; RUN: split-file %s %t
+; RUN: cat %S/Inputs/cs-preinline-scc-revisit.prof %t/leaf.prof > %t/input.prof
+; RUN: llvm-profgen --format=text --llvm-sample-profile=%t/input.prof --binary=%S/Inputs/cs-preinline-scc-late.perfbin --use-context-cost-for-preinliner=0 --sample-profile-inline-limit-min=3 --sample-profile-inline-limit-max=3 --output=%t/out -debug-only=cs-preinliner 2>&1 | FileCheck %s --check-prefix=VISIT
+; RUN: FileCheck %s --input-file %t/out
+;
+; VISIT:      Process _Z1Gm for context-sensitive pre-inlining
+; VISIT:      Process _Z1Rm for context-sensitive pre-inlining
+; VISIT:      Inline candidates ignored due to size limit
+; VISIT-NEXT: _Z1Rm:2 @ _Z1Fm:4 @ zzLeaf
+; VISIT-NEXT: Process zzLeaf for context-sensitive pre-inlining
+; CHECK:      {{^}}zzLeaf:1:1
+; CHECK-NEXT:  1: 1
+;
+;--- leaf.prof
+[_Z1Gm:2 @ _Z1Rm:2 @ _Z1Fm:4 @ zzLeaf]:1:1
+ 1: 1
+ !CFGChecksum: 1

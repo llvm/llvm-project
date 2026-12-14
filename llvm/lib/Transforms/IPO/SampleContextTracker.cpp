@@ -319,6 +319,12 @@ FunctionSamples *SampleContextTracker::getBaseSamplesFor(const Function &Func,
 
 FunctionSamples *SampleContextTracker::getBaseSamplesFor(FunctionId Name,
                                                          bool MergeContext) {
+  return getBaseSamplesFor(Name, MergeContext, {});
+}
+
+FunctionSamples *SampleContextTracker::getBaseSamplesFor(
+    FunctionId Name, bool MergeContext,
+    function_ref<bool(const FunctionSamples &)> ShouldMerge) {
   LLVM_DEBUG(dbgs() << "Getting base profile for function: " << Name << "\n");
 
   // Base profile is top-level node (child of root node), so try to retrieve
@@ -340,7 +346,7 @@ FunctionSamples *SampleContextTracker::getBaseSamplesFor(FunctionId Name,
         continue;
 
       ContextTrieNode *FromNode = getContextNodeForProfile(CSamples);
-      if (FromNode == Node)
+      if (FromNode == Node || (ShouldMerge && !ShouldMerge(*CSamples)))
         continue;
 
       ContextTrieNode &ToNode = promoteMergeContextSamplesTree(*FromNode);
