@@ -167,20 +167,20 @@ define <3 x float> @safe_math_fract_v3f32(<3 x float> %x, ptr addrspace(1) write
 ; GFX7:       ; %bb.0:
 ; GFX7-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX7-NEXT:    v_mov_b32_e32 v10, 0x204
-; GFX7-NEXT:    v_fract_f32_e32 v8, v0
-; GFX7-NEXT:    v_cmp_class_f32_e32 vcc, v0, v10
-; GFX7-NEXT:    s_mov_b32 s6, 0
-; GFX7-NEXT:    v_floor_f32_e32 v5, v0
 ; GFX7-NEXT:    v_fract_f32_e32 v9, v2
-; GFX7-NEXT:    v_cndmask_b32_e64 v0, v8, 0, vcc
 ; GFX7-NEXT:    v_cmp_class_f32_e32 vcc, v2, v10
+; GFX7-NEXT:    s_mov_b32 s6, 0
+; GFX7-NEXT:    v_floor_f32_e32 v7, v2
+; GFX7-NEXT:    v_fract_f32_e32 v8, v0
+; GFX7-NEXT:    v_cndmask_b32_e64 v2, v9, 0, vcc
+; GFX7-NEXT:    v_cmp_class_f32_e32 vcc, v0, v10
 ; GFX7-NEXT:    s_mov_b32 s7, 0xf000
 ; GFX7-NEXT:    s_mov_b32 s4, s6
 ; GFX7-NEXT:    s_mov_b32 s5, s6
-; GFX7-NEXT:    v_floor_f32_e32 v7, v2
 ; GFX7-NEXT:    v_floor_f32_e32 v6, v1
+; GFX7-NEXT:    v_floor_f32_e32 v5, v0
 ; GFX7-NEXT:    v_fract_f32_e32 v1, v1
-; GFX7-NEXT:    v_cndmask_b32_e64 v2, v9, 0, vcc
+; GFX7-NEXT:    v_cndmask_b32_e64 v0, v8, 0, vcc
 ; GFX7-NEXT:    buffer_store_dwordx3 v[5:7], v[3:4], s[4:7], 0 addr64
 ; GFX7-NEXT:    s_waitcnt vmcnt(0)
 ; GFX7-NEXT:    s_setpc_b64 s[30:31]
@@ -189,16 +189,16 @@ define <3 x float> @safe_math_fract_v3f32(<3 x float> %x, ptr addrspace(1) write
 ; GFX8:       ; %bb.0:
 ; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX8-NEXT:    v_mov_b32_e32 v10, 0x204
-; GFX8-NEXT:    v_fract_f32_e32 v8, v0
-; GFX8-NEXT:    v_cmp_class_f32_e32 vcc, v0, v10
-; GFX8-NEXT:    v_floor_f32_e32 v5, v0
 ; GFX8-NEXT:    v_fract_f32_e32 v9, v2
-; GFX8-NEXT:    v_cndmask_b32_e64 v0, v8, 0, vcc
 ; GFX8-NEXT:    v_cmp_class_f32_e32 vcc, v2, v10
 ; GFX8-NEXT:    v_floor_f32_e32 v7, v2
-; GFX8-NEXT:    v_floor_f32_e32 v6, v1
-; GFX8-NEXT:    v_fract_f32_e32 v1, v1
+; GFX8-NEXT:    v_fract_f32_e32 v8, v0
 ; GFX8-NEXT:    v_cndmask_b32_e64 v2, v9, 0, vcc
+; GFX8-NEXT:    v_cmp_class_f32_e32 vcc, v0, v10
+; GFX8-NEXT:    v_floor_f32_e32 v6, v1
+; GFX8-NEXT:    v_floor_f32_e32 v5, v0
+; GFX8-NEXT:    v_fract_f32_e32 v1, v1
+; GFX8-NEXT:    v_cndmask_b32_e64 v0, v8, 0, vcc
 ; GFX8-NEXT:    global_store_dwordx3 v[3:4], v[5:7], off
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    s_setpc_b64 s[30:31]
@@ -5477,26 +5477,26 @@ define <3 x float> @safe_math_fract_f32_swapped_edge_case_vector(<3 x float> %x)
 ; GFX7:       ; %bb.0: ; %entry
 ; GFX7-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX7-NEXT:    v_mov_b32_e32 v5, 0x1fb
-; GFX7-NEXT:    v_fract_f32_e32 v3, v0
-; GFX7-NEXT:    v_cmp_class_f32_e32 vcc, v0, v5
 ; GFX7-NEXT:    v_fract_f32_e32 v4, v2
-; GFX7-NEXT:    v_cndmask_b32_e32 v0, 0, v3, vcc
 ; GFX7-NEXT:    v_cmp_class_f32_e32 vcc, v2, v5
-; GFX7-NEXT:    v_fract_f32_e32 v1, v1
+; GFX7-NEXT:    v_fract_f32_e32 v3, v0
 ; GFX7-NEXT:    v_cndmask_b32_e32 v2, 0, v4, vcc
+; GFX7-NEXT:    v_cmp_class_f32_e32 vcc, v0, v5
+; GFX7-NEXT:    v_fract_f32_e32 v1, v1
+; GFX7-NEXT:    v_cndmask_b32_e32 v0, 0, v3, vcc
 ; GFX7-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX8-LABEL: safe_math_fract_f32_swapped_edge_case_vector:
 ; GFX8:       ; %bb.0: ; %entry
 ; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX8-NEXT:    v_mov_b32_e32 v5, 0x1fb
-; GFX8-NEXT:    v_fract_f32_e32 v3, v0
-; GFX8-NEXT:    v_cmp_class_f32_e32 vcc, v0, v5
 ; GFX8-NEXT:    v_fract_f32_e32 v4, v2
-; GFX8-NEXT:    v_cndmask_b32_e32 v0, 0, v3, vcc
 ; GFX8-NEXT:    v_cmp_class_f32_e32 vcc, v2, v5
-; GFX8-NEXT:    v_fract_f32_e32 v1, v1
+; GFX8-NEXT:    v_fract_f32_e32 v3, v0
 ; GFX8-NEXT:    v_cndmask_b32_e32 v2, 0, v4, vcc
+; GFX8-NEXT:    v_cmp_class_f32_e32 vcc, v0, v5
+; GFX8-NEXT:    v_fract_f32_e32 v1, v1
+; GFX8-NEXT:    v_cndmask_b32_e32 v0, 0, v3, vcc
 ; GFX8-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-LABEL: safe_math_fract_f32_swapped_edge_case_vector:

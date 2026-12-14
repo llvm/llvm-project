@@ -3016,6 +3016,38 @@ define amdgpu_kernel void @test_clmulr_i32_uniform(ptr addrspace(1) %out, i32 %a
 ; SI-NEXT:    s_and_b32 s6, s6, s8
 ; SI-NEXT:    s_xor_b64 s[6:7], s[10:11], s[6:7]
 ; SI-NEXT:    s_xor_b64 s[4:5], s[6:7], s[4:5]
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
 ; SI-NEXT:    s_lshr_b64 s[4:5], s[4:5], 31
 ; SI-NEXT:    v_mov_b32_e32 v0, s4
 ; SI-NEXT:    buffer_store_dword v0, off, s[0:3], 0
@@ -3189,6 +3221,38 @@ define amdgpu_kernel void @test_clmulr_i32_uniform(ptr addrspace(1) %out, i32 %a
 ; VI-NEXT:    s_and_b32 s6, s6, s8
 ; VI-NEXT:    s_xor_b64 s[6:7], s[10:11], s[6:7]
 ; VI-NEXT:    s_xor_b64 s[4:5], s[6:7], s[4:5]
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
 ; VI-NEXT:    s_lshr_b64 s[4:5], s[4:5], 31
 ; VI-NEXT:    v_mov_b32_e32 v0, s4
 ; VI-NEXT:    buffer_store_dword v0, off, s[0:3], 0
@@ -3362,6 +3426,38 @@ define amdgpu_kernel void @test_clmulr_i32_uniform(ptr addrspace(1) %out, i32 %a
 ; GFX9-NEXT:    s_and_b32 s6, s10, s6
 ; GFX9-NEXT:    s_xor_b64 s[6:7], s[8:9], s[6:7]
 ; GFX9-NEXT:    s_xor_b64 s[4:5], s[6:7], s[4:5]
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
 ; GFX9-NEXT:    s_lshr_b64 s[4:5], s[4:5], 31
 ; GFX9-NEXT:    v_mov_b32_e32 v0, s4
 ; GFX9-NEXT:    buffer_store_dword v0, off, s[0:3], 0
@@ -3531,6 +3627,38 @@ define amdgpu_kernel void @test_clmulr_i32_uniform(ptr addrspace(1) %out, i32 %a
 ; GFX10-NEXT:    s_and_b32 s6, s22, s6
 ; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], s[4:5]
 ; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], s[6:7]
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
 ; GFX10-NEXT:    s_lshr_b64 s[2:3], s[2:3], 31
 ; GFX10-NEXT:    s_mov_b32 s3, 0x31016000
 ; GFX10-NEXT:    v_mov_b32_e32 v0, s2
@@ -3704,6 +3832,54 @@ define amdgpu_kernel void @test_clmulr_i32_uniform(ptr addrspace(1) %out, i32 %a
 ; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], s[4:5]
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
 ; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], s[6:7]
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
 ; GFX11-NEXT:    s_lshr_b64 s[2:3], s[2:3], 31
 ; GFX11-NEXT:    s_mov_b32 s3, 0x31016000
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s2
@@ -4022,6 +4198,38 @@ define amdgpu_kernel void @test_clmulh_i32_uniform(ptr addrspace(1) %out, i32 %a
 ; SI-NEXT:    s_and_b32 s6, s6, s8
 ; SI-NEXT:    s_xor_b64 s[6:7], s[10:11], s[6:7]
 ; SI-NEXT:    s_xor_b64 s[4:5], s[6:7], s[4:5]
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; SI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
 ; SI-NEXT:    v_mov_b32_e32 v0, s5
 ; SI-NEXT:    buffer_store_dword v0, off, s[0:3], 0
 ; SI-NEXT:    s_endpgm
@@ -4194,6 +4402,38 @@ define amdgpu_kernel void @test_clmulh_i32_uniform(ptr addrspace(1) %out, i32 %a
 ; VI-NEXT:    s_and_b32 s6, s6, s8
 ; VI-NEXT:    s_xor_b64 s[6:7], s[10:11], s[6:7]
 ; VI-NEXT:    s_xor_b64 s[4:5], s[6:7], s[4:5]
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; VI-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
 ; VI-NEXT:    v_mov_b32_e32 v0, s5
 ; VI-NEXT:    buffer_store_dword v0, off, s[0:3], 0
 ; VI-NEXT:    s_endpgm
@@ -4366,6 +4606,38 @@ define amdgpu_kernel void @test_clmulh_i32_uniform(ptr addrspace(1) %out, i32 %a
 ; GFX9-NEXT:    s_and_b32 s6, s10, s6
 ; GFX9-NEXT:    s_xor_b64 s[6:7], s[8:9], s[6:7]
 ; GFX9-NEXT:    s_xor_b64 s[4:5], s[6:7], s[4:5]
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
+; GFX9-NEXT:    s_xor_b64 s[4:5], s[4:5], 0
 ; GFX9-NEXT:    v_mov_b32_e32 v0, s5
 ; GFX9-NEXT:    buffer_store_dword v0, off, s[0:3], 0
 ; GFX9-NEXT:    s_endpgm
@@ -4533,7 +4805,39 @@ define amdgpu_kernel void @test_clmulh_i32_uniform(ptr addrspace(1) %out, i32 %a
 ; GFX10-NEXT:    s_and_b32 s7, s22, s7
 ; GFX10-NEXT:    s_and_b32 s6, s22, s6
 ; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], s[4:5]
-; GFX10-NEXT:    s_xor_b64 s[4:5], s[2:3], s[6:7]
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], s[6:7]
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX10-NEXT:    s_xor_b64 s[4:5], s[2:3], 0
 ; GFX10-NEXT:    s_mov_b32 s3, 0x31016000
 ; GFX10-NEXT:    v_mov_b32_e32 v0, s5
 ; GFX10-NEXT:    s_mov_b32 s2, -1
@@ -4704,8 +5008,56 @@ define amdgpu_kernel void @test_clmulh_i32_uniform(ptr addrspace(1) %out, i32 %a
 ; GFX11-NEXT:    s_and_b32 s7, s22, s7
 ; GFX11-NEXT:    s_and_b32 s6, s22, s6
 ; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], s[4:5]
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], s[6:7]
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
+; GFX11-NEXT:    s_xor_b64 s[2:3], s[2:3], 0
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX11-NEXT:    s_xor_b64 s[4:5], s[2:3], s[6:7]
+; GFX11-NEXT:    s_xor_b64 s[4:5], s[2:3], 0
 ; GFX11-NEXT:    s_mov_b32 s3, 0x31016000
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s5
 ; GFX11-NEXT:    s_mov_b32 s2, -1

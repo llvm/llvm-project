@@ -210,12 +210,10 @@ define <8 x i32> @test_compress_v8i32(<8 x i32> %vec, <8 x i1> %mask, <8 x i32> 
 ; AVX2-NEXT:    vextractps $1, %xmm0, (%rsp,%rax,4)
 ; AVX2-NEXT:    vpextrd $1, %xmm1, %ecx
 ; AVX2-NEXT:    subl %ecx, %eax
-; AVX2-NEXT:    leal (,%rax,4), %ecx
-; AVX2-NEXT:    vextractps $2, %xmm0, (%rsp,%rcx)
+; AVX2-NEXT:    vextractps $2, %xmm0, (%rsp,%rax,4)
 ; AVX2-NEXT:    vpextrd $2, %xmm1, %ecx
 ; AVX2-NEXT:    subl %ecx, %eax
-; AVX2-NEXT:    leal (,%rax,4), %ecx
-; AVX2-NEXT:    vextractps $3, %xmm0, (%rsp,%rcx)
+; AVX2-NEXT:    vextractps $3, %xmm0, (%rsp,%rax,4)
 ; AVX2-NEXT:    vpextrd $3, %xmm1, %ecx
 ; AVX2-NEXT:    subl %ecx, %eax
 ; AVX2-NEXT:    movl %eax, %ecx
@@ -299,12 +297,10 @@ define <8 x float> @test_compress_v8f32(<8 x float> %vec, <8 x i1> %mask, <8 x f
 ; AVX2-NEXT:    vextractps $1, %xmm0, (%rsp,%rax,4)
 ; AVX2-NEXT:    vpextrd $1, %xmm1, %ecx
 ; AVX2-NEXT:    subl %ecx, %eax
-; AVX2-NEXT:    leal (,%rax,4), %ecx
-; AVX2-NEXT:    vextractps $2, %xmm0, (%rsp,%rcx)
+; AVX2-NEXT:    vextractps $2, %xmm0, (%rsp,%rax,4)
 ; AVX2-NEXT:    vpextrd $2, %xmm1, %ecx
 ; AVX2-NEXT:    subl %ecx, %eax
-; AVX2-NEXT:    leal (,%rax,4), %ecx
-; AVX2-NEXT:    vextractps $3, %xmm0, (%rsp,%rcx)
+; AVX2-NEXT:    vextractps $3, %xmm0, (%rsp,%rax,4)
 ; AVX2-NEXT:    vpextrd $3, %xmm1, %ecx
 ; AVX2-NEXT:    subl %ecx, %eax
 ; AVX2-NEXT:    movl %eax, %ecx

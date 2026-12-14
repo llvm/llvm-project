@@ -132,10 +132,12 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     /// back and when processing we pop off of the back.
     ///
     /// The worklist will not contain duplicates but may contain null entries
-    /// due to nodes being deleted from the underlying DAG. For fast lookup and
-    /// deduplication, the index of the node in this vector is stored in the
-    /// node in SDNode::CombinerWorklistIndex.
+    /// due to nodes being deleted or deferred. A node can be in only one of
+    /// the two lists. Its CombinerWorklistIndex is its slot in that list.
     SmallVector<SDNode *, 64> Worklist;
+
+    /// Shared freezes encountered while pushing freeze through a node.
+    SmallVector<SDNode *, 8> DeferredFreezes;
 
     /// This records all nodes attempted to be added to the worklist since we
     /// considered a new worklist entry. As we keep do not add duplicate nodes
@@ -183,6 +185,37 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
       }
     }
 
+    /// Append N to List and update its worklist index.
+    static void pushToWorklist(SmallVectorImpl<SDNode *> &List, SDNode *N) {
+      N->setCombinerWorklistIndex(List.size());
+      List.push_back(N);
+    }
+
+    /// Return true if N is in DeferredFreezes. Both lists use the same index
+    /// field, so check that the entry at that index is N.
+    bool isDeferredFreeze(const SDNode *N) const {
+      unsigned I = N->getCombinerWorklistIndex();
+      return I < DeferredFreezes.size() && DeferredFreezes[I] == N;
+    }
+
+    /// Defer a shared freeze until the regular worklist is empty. This gives
+    /// other paths a chance to reuse it before we push it further down.
+    void deferSharedFreeze(SDNode *F) {
+      if (F->use_empty() || F->hasOneUse())
+        return;
+
+      // getFreeze can return an existing node. Move it if it is already
+      // queued, but don't requeue a freeze we have already combined.
+      int I = F->getCombinerWorklistIndex();
+      if (I == -2 || isDeferredFreeze(F))
+        return;
+      if (I >= 0) {
+        assert(Worklist[I] == F && "Invalid worklist index");
+        Worklist[I] = nullptr;
+      }
+      pushToWorklist(DeferredFreezes, F);
+    }
+
     SDNode *getNextWorklistEntry() {
       // Before we do any work, remove nodes that are not in use.
       clearAddedDanglingWorklistEntries();
@@ -191,6 +224,17 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
       // entries.
       while (!N && !Worklist.empty()) {
         N = Worklist.pop_back_val();
+      }
+
+      if (!N && !DeferredFreezes.empty()) {
+        // Process this batch in insertion order. Any freezes deferred while
+        // processing it will wait for the next batch.
+        for (SDNode *F : reverse(DeferredFreezes))
+          if (F)
+            pushToWorklist(Worklist, F);
+        DeferredFreezes.clear();
+        if (!Worklist.empty())
+          N = Worklist.pop_back_val();
       }
 
       if (N) {
@@ -238,10 +282,8 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
       if (IsCandidateForPruning)
         ConsiderForPruning(N);
 
-      if (N->getCombinerWorklistIndex() < 0) {
-        N->setCombinerWorklistIndex(Worklist.size());
-        Worklist.push_back(N);
-      }
+      if (N->getCombinerWorklistIndex() < 0)
+        pushToWorklist(Worklist, N);
     }
 
     /// Remove all instances of N from the worklist.
@@ -257,7 +299,10 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
         return; // Not in the worklist.
 
       // Null out the entry rather than erasing it to avoid a linear operation.
-      Worklist[WorklistIndex] = nullptr;
+      if (isDeferredFreeze(N))
+        DeferredFreezes[WorklistIndex] = nullptr;
+      else
+        Worklist[WorklistIndex] = nullptr;
       N->setCombinerWorklistIndex(-1);
     }
 
@@ -19119,10 +19164,10 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
     DAG.ReplaceAllUsesOfValueWith(MaybePoisonOperand, FrozenMaybePoisonOperand);
     if (FrozenMaybePoisonOperand.getOpcode() == ISD::FREEZE &&
         FrozenMaybePoisonOperand.getOperand(0) == FrozenMaybePoisonOperand) {
-      // But, that also updated the use in the freeze we just created, thus
-      // creating a cycle in a DAG. Let's undo that by mutating the freeze.
-      DAG.UpdateNodeOperands(FrozenMaybePoisonOperand.getNode(),
-                             MaybePoisonOperand);
+      // Restore the original operand to break the self-reference.
+      SDNode *F = FrozenMaybePoisonOperand.getNode();
+      DAG.UpdateNodeOperands(F, MaybePoisonOperand);
+      deferSharedFreeze(F);
     }
 
     // This node has been merged with another.
