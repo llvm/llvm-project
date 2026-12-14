@@ -282,6 +282,8 @@ private:
 template <typename PtrTy>
 class LLVM_DEBUGEPOCHBASE_HANDLEBASE_EMPTYBASE SmallPtrSetIterator
     : public DebugEpochBase::HandleBase {
+  template <typename T> friend class SmallPtrSetImpl;
+
   using PtrTraits = PointerLikeTypeTraits<PtrTy>;
   using BucketItTy =
       std::conditional_t<shouldReverseIterate(),
@@ -290,6 +292,13 @@ class LLVM_DEBUGEPOCHBASE_HANDLEBASE_EMPTYBASE SmallPtrSetIterator
 
   BucketItTy Bucket = {};
   BucketItTy End = {};
+
+  /// Create an iterator at \p BP, without skipping empty buckets; only
+  /// SmallPtrSetImpl::begin() needs to do that.
+  SmallPtrSetIterator(const void *const *BP, const void *const *E,
+                      const DebugEpochBase &Epoch)
+      : DebugEpochBase::HandleBase(&Epoch), Bucket(BucketItTy(BP)),
+        End(BucketItTy(E)) {}
 
   /// AdvanceIfNotValid - If the current bucket isn't valid, advance to a bucket
   /// that is.   This is guaranteed to stop because the end() bucket is marked
@@ -308,13 +317,6 @@ public:
   using iterator_category = std::forward_iterator_tag;
 
   SmallPtrSetIterator() = default;
-
-  SmallPtrSetIterator(const void *const *BP, const void *const *E,
-                      const DebugEpochBase &Epoch)
-      : DebugEpochBase::HandleBase(&Epoch), Bucket(BucketItTy(BP)),
-        End(BucketItTy(E)) {
-    AdvanceIfNotValid();
-  }
 
   [[nodiscard]] const PtrTy operator*() const {
     assert(isHandleInSync() && "invalid iterator access!");
@@ -468,10 +470,10 @@ public:
   }
 
   [[nodiscard]] iterator begin() const {
-    if constexpr (shouldReverseIterate())
-      return makeIterator(EndPointer() - 1);
-    else
-      return makeIterator(CurArray);
+    iterator I = shouldReverseIterate() ? makeIterator(EndPointer() - 1)
+                                        : makeIterator(CurArray);
+    I.AdvanceIfNotValid();
+    return I;
   }
   [[nodiscard]] iterator end() const { return makeIterator(EndPointer()); }
 
