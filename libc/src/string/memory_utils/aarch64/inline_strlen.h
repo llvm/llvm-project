@@ -52,45 +52,72 @@ string_length(const char *src) {
 #include <arm_sve.h>
 namespace LIBC_NAMESPACE_DECL {
 namespace internal::sve {
-[[maybe_unused]] LIBC_INLINE static size_t string_length(const char *src) {
-  const uint8_t *ptr = reinterpret_cast<const uint8_t *>(src);
-  // Initialize the first-fault register to all true
-  svsetffr();
-  const svbool_t all_true = svptrue_b8(); // all true predicate
-  svbool_t cmp_zero;
-  size_t len = 0;
+// The index of the first true lane of `lanes`.
+LIBC_INLINE size_t first_lane(svbool_t lanes) {
+  svbool_t all = svptrue_b8();
+  return svcntp_b8(all, svbrkb_b_z(all, lanes));
+}
 
-  for (;;) {
-    // Read a vector's worth of bytes, stopping on first fault.
-    svuint8_t data = svldff1_u8(all_true, &ptr[len]);
-    svbool_t fault_mask = svrdffr_z(all_true);
-    bool has_no_fault = svptest_last(all_true, fault_mask);
-    if (LIBC_LIKELY(has_no_fault)) {
-      // First fault did not fail: the whole vector is valid.
-      // Avoid depending on the contents of FFR beyond the branch.
-      len += svcntb(); // speculative increment
-      cmp_zero = svcmpeq_n_u8(all_true, data, 0);
-      bool has_no_zero = !svptest_any(all_true, cmp_zero);
-      if (LIBC_LIKELY(has_no_zero))
-        continue;
-      len -= svcntb(); // undo speculative increment
-      break;
-    } else {
-      // First fault failed: only some of the vector is valid.
-      // Perform the comparison only on the valid bytes.
-      cmp_zero = svcmpeq_n_u8(fault_mask, data, 0);
-      bool has_zero = svptest_any(fault_mask, cmp_zero);
-      if (LIBC_LIKELY(has_zero))
-        break;
-      svsetffr();
-      len += svcntp_b8(all_true, fault_mask);
-      continue;
+// The first step reads FIRST_VECTORS vectors at `src` when they are in one
+// page. The loop reads two vectors at a multiple of two vector sizes. Such
+// loads cannot touch a page that the string does not touch, because a page is
+// not smaller than 4096 bytes and a vector is not larger than 256 bytes.
+[[maybe_unused]] LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE static size_t
+string_length(const char *src) {
+  constexpr size_t MIN_PAGE_SIZE = 4096;
+  constexpr size_t FIRST_VECTORS = 4;
+  const uint8_t *begin = reinterpret_cast<const uint8_t *>(src);
+  uintptr_t address = reinterpret_cast<uintptr_t>(src);
+  svbool_t all = svptrue_b8();
+  size_t vector_size = svcntb();
+  // The bytes before `checked` are not null.
+  const uint8_t *checked;
+  if (LIBC_LIKELY(address % MIN_PAGE_SIZE + FIRST_VECTORS * vector_size <=
+                  MIN_PAGE_SIZE)) {
+    for (size_t i = 0; i < FIRST_VECTORS; ++i) {
+      svbool_t nul = svcmpeq_n_u8(all, svld1_vnum_u8(all, begin, i), 0);
+      if (svptest_any(all, nul))
+        return i * vector_size + first_lane(nul);
     }
+    checked = begin + FIRST_VECTORS * vector_size;
+  } else {
+    // The aligned vector that contains `src`, without the lanes before `src`,
+    // then the next aligned vector.
+    size_t before = address % vector_size;
+    const uint8_t *block = begin - before;
+    svbool_t valid = svnot_b_z(all, svwhilelt_b8_u64(0, before));
+    svbool_t nul0 = svcmpeq_n_u8(valid, svld1_u8(all, block), 0);
+    if (svptest_any(all, nul0))
+      return first_lane(nul0) - before;
+    svbool_t nul1 = svcmpeq_n_u8(all, svld1_vnum_u8(all, block, 1), 0);
+    if (svptest_any(all, nul1))
+      return vector_size + first_lane(nul1) - before;
+    checked = block + 2 * vector_size;
   }
-  // Select the bytes before the first and count them.
-  svbool_t before_zero = svbrkb_z(all_true, cmp_zero);
-  len += svcntp_b8(all_true, before_zero);
-  return len;
+  const uint8_t *block =
+      checked - reinterpret_cast<uintptr_t>(checked) % (2 * vector_size);
+  // The first vector of the two that the last step read, and the lanes where
+  // one of the two has a null byte.
+  svuint8_t first;
+  svbool_t nul;
+  // This form maintains less counter than a do-while loop.
+  for (;; block += 2 * vector_size) {
+    first = svld1_u8(all, block);
+    svuint8_t second = svld1_vnum_u8(all, block, 1);
+    // A byte of the minimum is null when one of the vectors has a null byte.
+    nul = svcmpeq_n_u8(all, svmin_u8_x(all, first, second), 0);
+    if (svptest_any(all, nul))
+      break;
+  }
+  // When the first vector has no null byte, `nul` has the lanes of the null
+  // bytes of the second vector. The vector that has the first null byte
+  // changes with the length and the alignment of the string, thus a branch on
+  // it is hard to predict. The result is selected without a branch.
+  svbool_t first_nul = svcmpeq_n_u8(all, first, 0);
+  size_t lane_in_first = first_lane(first_nul);
+  size_t lane_in_second = vector_size + first_lane(nul);
+  return static_cast<size_t>(block - begin) +
+         (svptest_any(all, first_nul) ? lane_in_first : lane_in_second);
 }
 } // namespace internal::sve
 } // namespace LIBC_NAMESPACE_DECL

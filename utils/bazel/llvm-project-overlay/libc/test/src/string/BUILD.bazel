@@ -14,8 +14,14 @@ libc_test(
     name = "strlen_test",
     srcs = ["strlen_test.cpp"],
     deps = [
+        "//libc:__support_macros_properties_os",
         "//libc:strlen",
-    ],
+    ] + select({
+        "//libc:full_build": [],
+        "//conditions:default": [
+            ":protected_pages",
+        ],
+    }),
 )
 
 libc_test(
