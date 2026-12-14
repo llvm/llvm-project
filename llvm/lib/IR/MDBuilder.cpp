@@ -72,7 +72,8 @@ MDNode *MDBuilder::createUnpredictable() { return MDNode::get(Context, {}); }
 MDNode *MDBuilder::createFunctionEntryCount(
     uint64_t Count, const DenseSet<GlobalValue::GUID> *Imports,
     ArrayRef<std::pair<GlobalValue::GUID, GlobalValue::GUID>>
-        InlineContextRoots) {
+        InlineContextRoots,
+    std::optional<GlobalValue::GUID> SampleProfileGUID) {
   Type *Int64Ty = Type::getInt64Ty(Context);
   SmallVector<Metadata *, 8> Ops;
   Ops.push_back(createString(MDProfLabels::FunctionEntryCount));
@@ -82,6 +83,11 @@ MDNode *MDBuilder::createFunctionEntryCount(
     llvm::sort(OrderID);
     for (auto ID : OrderID)
       Ops.push_back(createConstant(ConstantInt::get(Int64Ty, ID)));
+  }
+  if (SampleProfileGUID) {
+    Ops.push_back(createString(MDProfLabels::SampleProfileGUID));
+    Ops.push_back(
+        createConstant(ConstantInt::get(Int64Ty, *SampleProfileGUID)));
   }
   if (!InlineContextRoots.empty()) {
     Ops.push_back(createString(MDProfLabels::InlineContextRoots));

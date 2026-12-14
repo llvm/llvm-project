@@ -101,12 +101,15 @@ public:
   /// Return metadata containing the entry \p Count for a function and the
   /// GUIDs stored in \p Imports that need to be imported for sample PGO, to
   /// enable the same inlines as the profiled optimized binary. If
-  /// \p InlineContextRoots is not empty, its (inlinee GUID, top-level root
-  /// GUID) pairs follow the imports, after an "inline_context_roots" string.
+  /// \p SampleProfileGUID is given, it follows the imports after a
+  /// "sample_profile_guid" string. If \p InlineContextRoots is not empty, its
+  /// (inlinee GUID, top-level root GUID) pairs follow, after an
+  /// "inline_context_roots" string.
   LLVM_ABI MDNode *createFunctionEntryCount(
       uint64_t Count, const DenseSet<GlobalValue::GUID> *Imports,
       ArrayRef<std::pair<GlobalValue::GUID, GlobalValue::GUID>>
-          InlineContextRoots = {});
+          InlineContextRoots = {},
+      std::optional<GlobalValue::GUID> SampleProfileGUID = std::nullopt);
 
   /// Return metadata containing the section prefix for a global object.
   LLVM_ABI MDNode *createGlobalObjectSectionPrefix(StringRef Prefix);

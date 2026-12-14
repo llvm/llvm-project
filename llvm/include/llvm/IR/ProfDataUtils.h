@@ -29,6 +29,7 @@ struct MDProfLabels {
   LLVM_ABI static const char *ValueProfile;
   LLVM_ABI static const char *FunctionEntryCount;
   LLVM_ABI static const char *InlineContextRoots;
+  LLVM_ABI static const char *SampleProfileGUID;
   LLVM_ABI static const char *ExpectedBranchWeights;
   LLVM_ABI static const char *UnknownBranchWeightsMarker;
 };

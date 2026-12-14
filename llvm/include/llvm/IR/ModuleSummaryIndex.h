@@ -1059,6 +1059,22 @@ private:
   std::unique_ptr<AllocsTy> Allocs;
 
 public:
+  /// The sample profile context of a function, recorded in ThinLTO pre-link
+  /// for the thin link to find its profiles. The GUIDs are those of the names
+  /// in the sample profile.
+  struct SampleProfileContext {
+    /// The GUID of the name of the profiles of the function.
+    GlobalValue::GUID ProfileGUID = 0;
+    /// The top-level functions whose profiles have the function inlined.
+    std::vector<GlobalValue::GUID> InlineContextRoots;
+  };
+
+private:
+  /// Optional sample profile context, only recorded when the profile has an
+  /// inline context roots section.
+  std::unique_ptr<SampleProfileContext> SPContext;
+
+public:
   FunctionSummary(GVFlags Flags, unsigned NumInsts, FFlags FunFlags,
                   SmallVectorImpl<ValueInfo> &&Refs,
                   SmallVectorImpl<EdgeTy> &&CGEdges,
@@ -1182,6 +1198,14 @@ public:
   }
 
   const TypeIdInfo *getTypeIdInfo() const { return TIdInfo.get(); };
+
+  const SampleProfileContext *getSampleProfileContext() const {
+    return SPContext.get();
+  }
+
+  void setSampleProfileContext(SampleProfileContext Context) {
+    SPContext = std::make_unique<SampleProfileContext>(std::move(Context));
+  }
 
   ArrayRef<CallsiteInfo> callsites() const {
     if (Callsites)

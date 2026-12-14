@@ -8030,6 +8030,8 @@ Error ModuleSummaryIndexBitcodeReader::parseEntireSummary(unsigned ID) {
   std::vector<CallsiteInfo> PendingCallsites;
   std::vector<AllocInfo> PendingAllocs;
   std::vector<uint64_t> PendingContextIds;
+  std::optional<FunctionSummary::SampleProfileContext>
+      PendingSampleProfileContext;
 
   while (true) {
     Expected<BitstreamEntry> MaybeEntry = Stream.advanceSkippingSubblocks();
@@ -8162,6 +8164,10 @@ Error ModuleSummaryIndexBitcodeReader::parseEntireSummary(unsigned ID) {
           std::move(PendingTypeCheckedLoadConstVCalls),
           std::move(PendingParamAccesses), std::move(PendingCallsites),
           std::move(PendingAllocs));
+      if (PendingSampleProfileContext) {
+        FS->setSampleProfileContext(std::move(*PendingSampleProfileContext));
+        PendingSampleProfileContext.reset();
+      }
       FS->setModulePath(getThisModule()->first());
       FS->setOriginalName(GUID);
       // Set CurrentPrevailingFS only if prevailing, so subsequent MemProf
@@ -8388,6 +8394,16 @@ Error ModuleSummaryIndexBitcodeReader::parseEntireSummary(unsigned ID) {
       assert(PendingTypeTests.empty());
       llvm::append_range(PendingTypeTests, Record);
       break;
+
+    case bitc::FS_SAMPLE_PROFILE_CONTEXT: { // [profileguid, n x rootguid]
+      if (Record.empty())
+        return error("Invalid sample profile context record");
+      FunctionSummary::SampleProfileContext Context;
+      Context.ProfileGUID = Record[0];
+      Context.InlineContextRoots.assign(Record.begin() + 1, Record.end());
+      PendingSampleProfileContext = std::move(Context);
+      break;
+    }
 
     case bitc::FS_TYPE_TEST_ASSUME_VCALLS:
       assert(PendingTypeTestAssumeVCalls.empty());

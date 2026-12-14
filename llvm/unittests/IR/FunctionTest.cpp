@@ -694,9 +694,24 @@ TEST(FunctionTest, InlineContextRoots) {
   EXPECT_EQ(F->getImportGUIDs(), NewImports);
   EXPECT_EQ(F->getInlineContextRoots(), ArrayRef(Roots));
 
-  // Clearing the pairs removes the marker.
+  // The profile GUID is kept apart from the pairs, and both survive updates
+  // of each other and of the entry count.
+  EXPECT_FALSE(F->getSampleProfileGUID());
+  F->setSampleProfileGUID(7);
+  EXPECT_EQ(F->getSampleProfileGUID(), 7u);
+  EXPECT_EQ(F->getInlineContextRoots(), ArrayRef(Roots));
+  EXPECT_EQ(F->getImportGUIDs(), NewImports);
+  EXPECT_FALSE(verifyFunction(*F, &errs()));
+  F->setEntryCount(300);
+  EXPECT_EQ(F->getSampleProfileGUID(), 7u);
+  EXPECT_EQ(F->getInlineContextRoots(), ArrayRef(Roots));
+
+  // Clearing the pairs and the profile GUID removes their markers.
   F->setInlineContextRoots({});
   EXPECT_TRUE(F->getInlineContextRoots().empty());
+  EXPECT_EQ(F->getSampleProfileGUID(), 7u);
+  F->setSampleProfileGUID(std::nullopt);
+  EXPECT_FALSE(F->getSampleProfileGUID());
   EXPECT_EQ(F->getMetadata(LLVMContext::MD_prof)->getNumOperands(), 3u);
 }
 

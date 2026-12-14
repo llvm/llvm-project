@@ -348,6 +348,11 @@ enum GlobalValueSummarySymtabCodes {
   //  nummib x alloc type,
   //  numver x version]
   FS_COMBINED_ALLOC_INFO_NO_CONTEXT = 33,
+  // The sample profile context of the function summary that follows, in a
+  // per-module summary: the GUID of its profile name, and the top-level
+  // functions whose profiles have it inlined.
+  // [profileguid, n x rootguid]
+  FS_SAMPLE_PROFILE_CONTEXT = 34,
 };
 
 enum MetadataCodes {

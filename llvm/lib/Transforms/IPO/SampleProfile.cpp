@@ -325,7 +325,7 @@ protected:
   bool SalvageUnusedProfile;
 
   bool runOnFunction(Function &F, ModuleAnalysisManager &AM);
-  void recordInlineContextRoots(Function &F);
+  void recordSampleProfileContext(Function &F);
   bool emitAnnotations(Function &F);
   ErrorOr<uint64_t> getInstWeight(const Instruction &I) override;
   const FunctionSamples *findCalleeFunctionSamples(const CallBase &I) const;
@@ -1812,7 +1812,7 @@ bool SampleProfileLoader::doInitialization(Module &M,
   // In ThinLTO pre-link, make the profiles of the top-level functions that a
   // function in this module was inlined into available as well, even when
   // those top-level functions are defined in other modules. They are also
-  // recorded in the entry count metadata, see recordInlineContextRoots().
+  // recorded in the entry count metadata, see recordSampleProfileContext().
   Reader->setLoadInlineeTopLevelFuncs(LoadInlineContextRoots);
   // set module before reading the profile so reader may be able to only
   // read the function profiles which are used by the current module.
@@ -2071,19 +2071,36 @@ bool SampleProfileLoader::runOnModule(Module &M, ModuleAnalysisManager &AM,
   return retval;
 }
 
-/// Record in the entry count metadata of \p F an (inlinee GUID, top-level root
-/// GUID) pair for each top-level function whose profile has \p F inlined, as
-/// recorded in the inline context roots section of the profile. The GUIDs are
-/// those of the names in the profile, as used in that section.
-void SampleProfileLoader::recordInlineContextRoots(Function &F) {
+/// Record in the entry count metadata of \p F what the thin link needs to find
+/// its profiles, all with the GUIDs of the names in the profile:
+/// - The GUID of the name of its top-level profile, if it differs from the GUID
+///   of \p F, e.g. when stale profile matching matched \p F to the profile of
+///   another name, or when \p F is local.
+/// - An (inlinee GUID, top-level root GUID) pair for each top-level function
+///   whose profile has \p F inlined, as recorded in the inline context roots
+///   section of the profile.
+/// Nothing is recorded if the profile has no inline context roots section.
+void SampleProfileLoader::recordSampleProfileContext(Function &F) {
   const InlineContextRoots *Roots = Reader->getInlineContextRoots();
   if (!Roots)
     return;
-  FunctionId Inlinee(FunctionSamples::getCanonicalFnName(F));
+  // The name of the profiles of F, as matched by stale profile matching or
+  // the remapper.
+  StringRef CanonName = FunctionSamples::getCanonicalFnName(F);
+  FunctionId Inlinee(CanonName);
+  if (auto It = FuncNameToProfNameMap.find(Inlinee);
+      It != FuncNameToProfNameMap.end())
+    Inlinee = It->second;
+  else if (auto *Remapper = Reader->getRemapper())
+    if (auto NameInProfile = Remapper->lookUpNameInProfile(CanonName))
+      Inlinee = FunctionId(*NameInProfile);
+  uint64_t InlineeGUID = Inlinee.getHashCode();
+  if (Reader->getSamplesFor(F) && InlineeGUID != F.getGUIDOrFallback())
+    F.setSampleProfileGUID(InlineeGUID);
+
   auto It = Roots->find(Inlinee);
   if (It == Roots->end())
     return;
-  uint64_t InlineeGUID = Inlinee.getHashCode();
   SmallVector<std::pair<GlobalValue::GUID, GlobalValue::GUID>> Pairs;
   for (FunctionId Root : It->second)
     if (Root.getHashCode() != InlineeGUID)
@@ -2147,7 +2164,7 @@ bool SampleProfileLoader::runOnFunction(Function &F,
   if (!F.getEntryCount())
     F.setEntryCount(initialEntryCount);
   if (LoadInlineContextRoots)
-    recordInlineContextRoots(F);
+    recordSampleProfileContext(F);
   auto &FAM = AM.getResult<FunctionAnalysisManagerModuleProxy>(*F.getParent())
                   .getManager();
   ORE = &FAM.getResult<OptimizationRemarkEmitterAnalysis>(F);

@@ -329,6 +329,17 @@ public:
   void setInlineContextRoots(
       ArrayRef<std::pair<GlobalValue::GUID, GlobalValue::GUID>> Roots);
 
+  /// Returns the GUID of the name of the function's top-level profile in the
+  /// sample profile, if recorded in the entry count metadata. It is recorded
+  /// when it differs from the GUID of the function, e.g. when stale profile
+  /// matching matched the function to a profile of another name.
+  std::optional<GlobalValue::GUID> getSampleProfileGUID() const;
+
+  /// Record \p GUID as the GUID of the function's profile name, or remove it
+  /// if \p GUID is std::nullopt, keeping the rest of the entry count metadata.
+  /// Has no effect if the function has no entry count metadata.
+  void setSampleProfileGUID(std::optional<GlobalValue::GUID> GUID);
+
   /// hasGC/getGC/setGC/clearGC - The name of the garbage collection algorithm
   ///                             to use during code generation.
   bool hasGC() const {

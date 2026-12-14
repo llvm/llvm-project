@@ -60,6 +60,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/IR/Argument.h"
@@ -3000,30 +3001,44 @@ void Verifier::verifyFunctionMetadata(
       Check(isa<ConstantAsMetadata>(MD->getOperand(1)),
             "expected integer argument to function_entry_count", MD);
 
-      // The import GUIDs may be followed by "inline_context_roots" and
-      // (inlinee GUID, top-level root GUID) pairs.
-      unsigned RootsIdx = MD->getNumOperands();
+      // The import GUIDs may be followed by sections, each starting with a
+      // string: "sample_profile_guid" and one GUID, and
+      // "inline_context_roots" and (inlinee GUID, top-level root GUID) pairs.
+      StringSet<> Sections;
+      StringRef Section;
+      unsigned NumGUIDs = 0;
+      auto CheckSection = [&]() {
+        if (Section == MDProfLabels::SampleProfileGUID)
+          Check(NumGUIDs == 1, "expected one GUID after 'sample_profile_guid'",
+                MD);
+        else if (Section == MDProfLabels::InlineContextRoots)
+          Check(NumGUIDs % 2 == 0,
+                "expected (inlinee, root) GUID pairs after "
+                "'inline_context_roots'",
+                MD);
+      };
       for (unsigned I = 2, E = MD->getNumOperands(); I < E; ++I) {
         const Metadata *Op = MD->getOperand(I);
         if (const auto *S = dyn_cast_or_null<MDString>(Op)) {
-          Check(S->getString() == MDProfLabels::InlineContextRoots,
-                "expected 'inline_context_roots' string in "
-                "function_entry_count",
+          CheckSection();
+          Section = S->getString();
+          NumGUIDs = 0;
+          Check(Section == MDProfLabels::SampleProfileGUID ||
+                    Section == MDProfLabels::InlineContextRoots,
+                "expected 'sample_profile_guid' or 'inline_context_roots' "
+                "string in function_entry_count",
                 MD);
-          Check(RootsIdx == E,
-                "expected at most one 'inline_context_roots' string in "
-                "function_entry_count",
+          Check(Sections.insert(Section).second,
+                "expected at most one '" + Section +
+                    "' string in function_entry_count",
                 MD);
-          RootsIdx = I;
           continue;
         }
         Check(isa_and_nonnull<ConstantAsMetadata>(Op),
               "expected integer GUID in function_entry_count", MD);
+        ++NumGUIDs;
       }
-      Check(RootsIdx == MD->getNumOperands() ||
-                (MD->getNumOperands() - RootsIdx - 1) % 2 == 0,
-            "expected (inlinee, root) GUID pairs after 'inline_context_roots'",
-            MD);
+      CheckSection();
     } else if (Pair.first == LLVMContext::MD_kcfi_type) {
       MDNode *MD = Pair.second;
       Check(MD->getNumOperands() == 1,

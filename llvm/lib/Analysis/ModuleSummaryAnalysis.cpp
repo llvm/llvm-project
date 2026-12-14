@@ -731,6 +731,17 @@ static void computeFunctionSummary(
       TypeTestAssumeConstVCalls.takeVector(),
       TypeCheckedLoadConstVCalls.takeVector(), std::move(ParamAccesses),
       std::move(Callsites), std::move(Allocs));
+  // Record the sample profile context of the function, for the thin link to
+  // find its profiles. The inlinee of the pairs is the profile of F.
+  auto Roots = F.getInlineContextRoots();
+  std::optional<GlobalValue::GUID> ProfileGUID = F.getSampleProfileGUID();
+  if (ProfileGUID || !Roots.empty()) {
+    FunctionSummary::SampleProfileContext Context;
+    Context.ProfileGUID = ProfileGUID ? *ProfileGUID : Roots.front().first;
+    for (auto [Inlinee, Root] : Roots)
+      Context.InlineContextRoots.push_back(Root);
+    FuncSummary->setSampleProfileContext(std::move(Context));
+  }
   if (NonRenamableLocal)
     CantBePromoted.insert(F.getGUID());
   Index.addGlobalValueSummary(F, std::move(FuncSummary));

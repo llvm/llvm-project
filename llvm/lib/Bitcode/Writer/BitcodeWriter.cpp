@@ -4780,6 +4780,13 @@ void ModuleBitcodeWriterBase::writePerModuleFunctionSummaryRecord(
         return {VE.getValueID(VI.getValue())};
       });
 
+  if (const auto *Context = FS->getSampleProfileContext()) {
+    SmallVector<uint64_t, 4> Record;
+    Record.push_back(Context->ProfileGUID);
+    llvm::append_range(Record, Context->InlineContextRoots);
+    Stream.EmitRecord(bitc::FS_SAMPLE_PROFILE_CONTEXT, Record);
+  }
+
   auto SpecialRefCnts = FS->specialRefCounts();
   NameVals.push_back(getEncodedGVSummaryFlags(FS->flags()));
   NameVals.push_back(FS->instCount());

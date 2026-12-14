@@ -9,6 +9,15 @@
 ;; distributeIRToProfileLocationMap can find the mapping.
 ; RUN: opt < %s -passes=sample-profile -sample-profile-file=%S/Inputs/pseudo-probe-stale-profile-renaming-lineshift.prof --salvage-stale-profile --salvage-unused-profile -S --debug-only=sample-profile,sample-profile-matcher,sample-profile-impl -pass-remarks=inline --min-call-count-for-cg-matching=0 --min-func-count-for-cg-matching=0 --func-profile-similarity-threshold=70 2>&1 | FileCheck %s --check-prefix=LINESHIFT
 
+;; In ThinLTO pre-link with an inline context roots section, the roots of a
+;; renamed function are recorded under the name of the profile it matches:
+;; new_foo matches foo, which is inlined into main and test_noninline.
+; RUN: llvm-profdata merge --sample --extbinary --gen-inline-context-roots %S/Inputs/pseudo-probe-stale-profile-renaming.prof -o %t.roots.afdo
+; RUN: opt < %s -passes='thinlto-pre-link<O2>' -pgo-kind=pgo-sample-use-pipeline -profile-file=%t.roots.afdo --salvage-stale-profile --salvage-unused-profile --min-call-count-for-cg-matching=0 --min-func-count-for-cg-matching=0 --func-profile-similarity-threshold=70 -S | FileCheck %s --check-prefix=PRELINK-ROOTS
+; PRELINK-ROOTS: define dso_local void @new_foo() {{.*}}!prof ![[#NEWFOO:]]
+; The GUIDs of foo, test_noninline and main.
+; PRELINK-ROOTS: ![[#NEWFOO]] = !{!"function_entry_count", i64 -1, !"inline_context_roots", i64 6699318081062747564, i64 -5610330892148506720, i64 6699318081062747564, i64 -2624081020897602054}
+
 ; Verify find new IR functions.
 ; SKIP-SALVAGE: define dso_local i32 @main()
 ; SKIP-SALVAGE-NOT: Function new_block_only is not in profile or profile symbol list.
