@@ -90,6 +90,7 @@ set(TSAN_HEADERS
   tsan_ignoreset.h
   tsan_ilist.h
   tsan_interceptors.h
+  tsan_interceptors_libdispatch.h
   tsan_interface.h
   tsan_interface.inc
   tsan_interface_ann.h
