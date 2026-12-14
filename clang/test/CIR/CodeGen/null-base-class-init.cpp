@@ -8,6 +8,11 @@
 struct S { int a; };
 struct Z { int a; int b; };
 
+// Global constants for the OGCG version.
+// OGCG: @[[B1_BASE:.*]] = private constant %struct.B1.base <{ i64 -1, i32 0 }>, align 8
+// OGCG: @[[B2:.*]] = private constant %struct.B2 { [3 x i64] [i64 -1, i64 -1, i64 -1] }, align 8
+// OGCG: @[[VB:.*]] = private constant %struct.VB { i64 -1 }, align 8
+
 // A base with a data member pointer. B1 is not POD, so its tail padding is
 // reusable: it has size 16 but non-virtual size 12, and D1::c lives at offset
 // 12. The store is of the base-subobject type, so it doesn't overwrite D1::c.
@@ -30,7 +35,7 @@ D1::D1() : B1() {}
 // LLVM-LABEL: define {{.*}}void @_ZN2D1C2Ev(
 // LLVM:         store %struct.B1.base <{ i64 -1, i32 0 }>, ptr %{{.*}}, align 8
 // OGCG-LABEL: define {{.*}}void @_ZN2D1C2Ev(
-// OGCG:         call void @llvm.memcpy.p0.p0.i64(ptr align 8 %{{.*}}, ptr align 8 @{{[0-9]+}}, i64 12, i1 false)
+// OGCG:         call void @llvm.memcpy.p0.p0.i64(ptr align 8 %{{.*}}, ptr align 8 @[[B1_BASE]], i64 12, i1 false)
 
 // A base with an array of data member pointers.
 struct B2 {
@@ -49,7 +54,7 @@ D2::D2() : B2() {}
 // LLVM-LABEL: define {{.*}}void @_ZN2D2C2Ev(
 // LLVM:         store %struct.B2 { [3 x i64] [i64 -1, i64 -1, i64 -1] }, ptr %{{.*}}, align 8
 // OGCG-LABEL: define {{.*}}void @_ZN2D2C2Ev(
-// OGCG:         call void @llvm.memcpy.p0.p0.i64(ptr align 8 %{{.*}}, ptr align 8 @{{[0-9]+}}, i64 24, i1 false)
+// OGCG:         call void @llvm.memcpy.p0.p0.i64(ptr align 8 %{{.*}}, ptr align 8 @[[B2]], i64 24, i1 false)
 
 // An all-zero base is stored the same way.
 struct B3 {
@@ -87,7 +92,7 @@ D4::D4() : VB() {}
 // LLVM-LABEL: define {{.*}}void @_ZN2D4C2Ev(
 // LLVM:         store %struct.VB { i64 -1 }, ptr %{{.*}}, align 8
 // OGCG-LABEL: define {{.*}}void @_ZN2D4C2Ev(
-// OGCG:         call void @llvm.memcpy.p0.p0.i64(ptr align 8 %{{.*}}, ptr align 8 @{{[0-9]+}}, i64 8, i1 false)
+// OGCG:         call void @llvm.memcpy.p0.p0.i64(ptr align 8 %{{.*}}, ptr align 8 @[[VB]], i64 8, i1 false)
 
 // A zero-initializable base with a virtual base: only the non-virtual size
 // (12, not the complete size) is stored, as the virtual base A5 is initialized
