@@ -103,10 +103,10 @@ bool CheckDynamicMemoryAllocation(InterpState &S, CodePtr OpPC);
 bool CheckDeleteSource(InterpState &S, CodePtr OpPC, const Pointer &Ptr);
 
 /// Before an assignment that may begin union members' lifetimes
-/// ([class.union]p5): in C++26, an element of an array that is a union
-/// elemental subobject is implicitly created if it is outside its lifetime,
-/// and an array created by the assignment has no other elements within
-/// their lifetimes (P3726R2).
+/// ([class.union.general]p5): in C++26, an element of an array that is a union
+/// elemental subobject ([intro.object]p11) is implicitly created if it is
+/// outside its lifetime, and an array created by the assignment has no other
+/// elements within their lifetimes.
 void prepareUnionElementalStore(InterpState &S, const Pointer &Ptr);
 
 /// Sets the given integral value to the pointer, which is of

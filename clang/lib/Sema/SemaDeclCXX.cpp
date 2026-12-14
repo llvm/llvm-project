@@ -10267,7 +10267,8 @@ bool SpecialMemberDeletionInfo::shouldDeleteForSubobjectCall(
   FieldDecl *Field = dyn_cast<FieldDecl *>(Subobj);
 
   // In C++26, a variant member's default constructor and destructor delete
-  // the class's only in narrower cases (P3074R7, CWG3189).
+  // the class's only in narrower cases (see C++26 [class.default.ctor]p2.4
+  // and [class.dtor]p7, as modified by CWG3189).
   if (S.getLangOpts().CPlusPlus26 && Field && Field->getParent()->isUnion() &&
       (CSM == CXXSpecialMemberKind::DefaultConstructor ||
        CSM == CXXSpecialMemberKind::Destructor))
@@ -10349,7 +10350,7 @@ bool SpecialMemberDeletionInfo::shouldDeleteForSubobjectCall(
 
 /// C++26: whether the default constructor or destructor of X (the class of
 /// MD) is deleted because of a call to a special member of variant member
-/// \p Field. (See C++26 [class.default.ctor]p2 and [class.dtor]p4, as
+/// \p Field. (See C++26 [class.default.ctor]p2.4 and [class.dtor]p7, as
 /// modified by CWG3189.)
 ///
 /// - Default construction never calls a variant member's default
@@ -10667,7 +10668,8 @@ bool SpecialMemberDeletionInfo::shouldDeleteForField(FieldDecl *FD) {
 /// X is a union and all of its variant members are of const-qualified type.
 bool SpecialMemberDeletionInfo::shouldDeleteForAllConstMembers() {
   // This is a silly definition, because it gives an empty union a deleted
-  // default constructor. Don't do that. (C++26 removed it; see P3074R7.)
+  // default constructor. Don't do that. (C++26 removed it; see
+  // [class.default.ctor]p2.)
   if (CSM == CXXSpecialMemberKind::DefaultConstructor && inUnion() &&
       AllFieldsAreConst && !S.getLangOpts().CPlusPlus26) {
     bool AnyFields = false;
@@ -11102,8 +11104,8 @@ static bool checkTrivialClassMembers(Sema &S, CXXRecordDecl *RD,
     }
 
     // In C++26, a variant member's own default constructor and destructor
-    // don't affect triviality (see P3074R7, [class.default.ctor]p3 and
-    // [class.dtor]p8).
+    // don't affect triviality (see C++26 [class.default.ctor]p3.4 and
+    // [class.dtor]p8.3).
     if (S.getLangOpts().CPlusPlus26 && FI->getParent()->isUnion() &&
         (CSM == CXXSpecialMemberKind::DefaultConstructor ||
          CSM == CXXSpecialMemberKind::Destructor))

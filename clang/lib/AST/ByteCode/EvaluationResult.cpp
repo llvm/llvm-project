@@ -52,7 +52,7 @@ static bool CheckFieldsInitialized(InterpState &S, SourceLocation Loc,
 /// \p InUnionElemental: the array is a union elemental subobject (a union
 /// member, or an element of such an array). In C++26, those of its elements
 /// that are not within their lifetimes are not among its constituent values
-/// (P3726R2, [expr.const]p2).
+/// (see C++26 [intro.object]p11 and p12).
 static bool CheckArrayInitialized(InterpState &S, SourceLocation Loc,
                                   PtrView BasePtr,
                                   bool InUnionElemental = false) {

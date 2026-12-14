@@ -2510,10 +2510,11 @@ static bool CheckEvaluationResult(CheckEvaluationResultKind CERK,
                                   const FieldDecl *SubobjectDecl,
                                   CheckedTemporaries &CheckedTemps,
                                   bool IsCompleteClass, bool InUnionElemental) {
-  // C++26 [expr.const]p2: the constituent values and references of an object
-  // exclude its inactive union elemental subobjects -- the members of a union,
-  // and (recursively) the elements of such an array member, that are not
-  // within their lifetimes. (An indeterminate value is within its lifetime.)
+  // In C++26, the constituent values and references of an object exclude its
+  // inactive union elemental subobjects -- the members of a union, and
+  // (recursively) the elements of such an array member, that are not within
+  // their lifetimes (see C++26 [intro.object]p11 and p12). (An indeterminate
+  // value is within its lifetime.)
   if (InUnionElemental && Value.isAbsent() && Info.getLangOpts().CPlusPlus26)
     return true;
 
@@ -7013,11 +7014,12 @@ static bool HandleDynamicCast(EvalInfo &Info, const ExplicitCastExpr *E,
   return RuntimeCheckFailed(&Paths);
 }
 
-/// The value of an object implicitly created by an assignment ([class.union]),
-/// with no initialization performed: the lifetimes of its subobjects begin,
-/// with indeterminate scalars, as default initialization would leave them --
-/// except that in C++26 an array's elements, which are union elemental
-/// subobjects like the array, don't begin theirs (P3726R2).
+/// The value of an object implicitly created by an assignment
+/// ([class.union.general]p5), with no initialization performed: the lifetimes
+/// of its subobjects begin, with indeterminate scalars, as default
+/// initialization would leave them -- except that in C++26 an array's
+/// elements, which are union elemental subobjects like the array, don't begin
+/// theirs (see C++26 [intro.object]p11).
 static bool implicitlyCreatedUnionElementalValue(EvalInfo &Info, QualType T,
                                                  APValue &Result) {
   if (Info.getLangOpts().CPlusPlus26)
@@ -7187,12 +7189,13 @@ static bool MaybeHandleUnionActiveMemberChange(EvalInfo &Info,
   }
 
   // C++26: an element of an array that is a union elemental subobject (a
-  // union member, or an element of such an array) may be outside its
-  // lifetime even though the array is within its lifetime (P3726R2). An
-  // assignment to such an element of a type as above implicitly creates it
-  // too, as for a union member. Decide innermost first, whether each step
-  // reaches a union elemental subobject.
-  // FIXME: [class.union]p5 doesn't say this yet; it's P3726R2's intent.
+  // union member, or an element of such an array) may be outside its lifetime
+  // even though the array is within its lifetime. An assignment to such an
+  // element of a type as above implicitly creates it too, as for a union
+  // member. Decide innermost first, whether each step reaches a union
+  // elemental subobject.
+  // FIXME: C++26 [class.union.general]p5 doesn't say this, but the example in
+  // [intro.object]p12 relies on it ('a.arr[2] = 2;').
   llvm::SmallVector<unsigned, 4> ElementPathLengths;
   if (Info.getLangOpts().CPlusPlus26) {
     bool UnionElemental = false;
@@ -7951,9 +7954,10 @@ static bool HandleDestruction(EvalInfo &Info, const Expr *E,
   if (!Obj || !findSubobject(Info, E, Obj, This.Designator, Handler))
     return false;
 
-  // C++26 [class.union]p2: a union whose active member's lifetime has ended
-  // has no active member. Represent it so, so that every consumer (constant
-  // values, template argument equivalence, mangling) sees one form. Ending
+  // A union whose active member's lifetime has ended has no active member (see
+  // C++26 [class.union.general]p2). Represent it so, so that every consumer
+  // (constant values, template argument equivalence, mangling) sees one form.
+  // Ending
   // the lifetime of an element of the active member leaves it active.
   // (The last entry of the path is an array index -- not a member -- when
   // the destroyed object is an array element.)
@@ -22138,7 +22142,7 @@ static bool EvaluateAtomic(const Expr *E, const LValue *This, APValue &Result,
 
 namespace {
 /// Begins the lifetime of an implicit-lifetime aggregate without initializing
-/// it or starting the lifetime of any subobject (P3726R2, [obj.lifetime]).
+/// it or starting the lifetime of any subobject (see C++26 [obj.lifetime]p2).
 struct StartLifetimeHandler {
   EvalInfo &Info;
   static const AccessKinds AccessKind = AK_Construct;

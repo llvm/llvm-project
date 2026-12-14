@@ -669,7 +669,7 @@ static ComparisonCategoryResult EvaluateTypeOrder(Sema &S, QualType LHS,
 }
 
 bool Sema::isImplicitLifetimeType(QualType T) {
-  // [basic.types.general] p9
+  // C++26 [basic.types.general]p8:
   // Scalar types, implicit-lifetime class types ([class.prop]),
   // array types, and cv-qualified versions of these types
   // are collectively called implicit-lifetime types.
@@ -682,7 +682,7 @@ bool Sema::isImplicitLifetimeType(QualType T) {
   if (!RD)
     return false;
 
-  // [class.prop] p9
+  // C++26 [class.prop]p8:
   // A class S is an implicit-lifetime class if
   //   - it is an aggregate whose destructor is not user-provided or
   //   - it has at least one trivial eligible constructor and a trivial,

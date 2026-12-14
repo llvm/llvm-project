@@ -3,9 +3,10 @@
 // RUN: %clang_cc1 -std=c++23 -fsyntax-only -verify=cxx23 -DCXX23 %s
 // RUN: %clang_cc1 -std=c++23 -fsyntax-only -verify=cxx23 -DCXX23 %s -fexperimental-new-constant-interpreter
 
-// P3726R2: std::start_lifetime (__builtin_start_lifetime), inactive union
-// elemental subobjects in constituent values, and (C++26 [class.union]p2) a
-// union whose active member's lifetime has ended has no active member.
+// P3726R2: std::start_lifetime (__builtin_start_lifetime, C++26
+// [obj.lifetime]), inactive union elemental subobjects in constituent values
+// ([intro.object]p11 and p12), and a union whose active member's lifetime has
+// ended has no active member ([class.union.general]p2).
 
 #ifdef CXX23
 static_assert(!__has_builtin(__builtin_start_lifetime));
@@ -73,7 +74,7 @@ template void g(S (*)[2]);
 template void g(NotAggregate *); // expected-note {{in instantiation of}}
 } // namespace mandates
 
-// P3726R2's wording example.
+// The example in C++26 [intro.object]p12.
 namespace wording {
 struct A {
   struct X {
@@ -90,9 +91,9 @@ struct A {
     Y y;
   };
 };
-// One departure from the paper's example: 'constexpr A v1;' is ill-formed,
-// since A is not const-default-constructible ([dcl.init.general]p7: no member
-// of its anonymous union has a default member initializer).
+// One departure from that example: 'constexpr A v1;' is ill-formed, since A
+// is not const-default-constructible ([dcl.init.general]p7.4.2 and p7.4.3: no
+// member of its anonymous union has a default member initializer).
 constexpr A v1 = [] { A a; return a; }(); // ok, no constituent values
 constexpr A v2{.i=1}; // ok, the constituent values are {v2.i}
 constexpr A v3 = []{
@@ -201,9 +202,10 @@ static_assert(again() == 1);
 } // namespace fixed_vector
 
 // Assignment implicitly creates an out-of-lifetime element of an array that
-// is a union elemental subobject, as for a union member (P3726R2's intent;
-// [class.union]p5 doesn't say so yet). An array created this way, element or
-// union member, has no elements within their lifetimes but the one assigned.
+// is a union elemental subobject, as for a union member. (The example in
+// [intro.object]p12 relies on this, but [class.union.general]p5 doesn't say
+// so.) An array created this way, element or union member, has no elements
+// within their lifetimes but the one assigned.
 namespace assignment {
 struct V {
   union { int s[4]; };

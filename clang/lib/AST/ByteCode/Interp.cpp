@@ -2802,9 +2802,9 @@ void prepareUnionElementalStore(InterpState &S, const Pointer &Ptr) {
     Elem.startLifetime();
 }
 
-/// C++26 [class.union]p2: a union whose active member's lifetime has ended has
-/// no active member. (Ending the lifetime of an element of the active member
-/// leaves it active.)
+/// A union whose active member's lifetime has ended has no active member (see
+/// C++26 [class.union.general]p2). (Ending the lifetime of an element of the
+/// active member leaves it active.)
 static void deactivateEndedUnionMember(InterpState &S, PtrView P) {
   if (!S.getLangOpts().CPlusPlus26 || P.isRoot() || P.isArrayElement() ||
       (P.inArray() && !P.isArrayRoot()))

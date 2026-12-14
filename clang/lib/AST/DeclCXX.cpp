@@ -1246,8 +1246,8 @@ void CXXRecordDecl::addedMember(Decl *D) {
             // In C++26, whether a variant member with a non-trivial
             // destructor deletes the union's destructor depends on the
             // member's initializer and on the union's constructors (see
-            // CWG3189, [class.dtor]p4), so Sema decides once the class is
-            // complete.
+            // C++26 [class.dtor]p7, as modified by CWG3189), so Sema decides
+            // once the class is complete.
             if (getASTContext().getLangOpts().CPlusPlus26)
               data().NeedOverloadResolutionForDestructor = true;
             else
@@ -1280,8 +1280,8 @@ void CXXRecordDecl::addedMember(Decl *D) {
         //       class type (or array thereof), each such class has a trivial
         //       default constructor.
         // In C++26, variant members don't count, so a union's members never
-        // make its default constructor non-trivial (see P3074R7,
-        // [class.default.ctor]p3).
+        // make its default constructor non-trivial (see C++26
+        // [class.default.ctor]p3.4).
         bool VariantMemberOfUnion =
             isUnion() && getASTContext().getLangOpts().CPlusPlus26;
         if (!FieldRec->hasTrivialDefaultConstructor() && !VariantMemberOfUnion)
@@ -1322,7 +1322,7 @@ void CXXRecordDecl::addedMember(Decl *D) {
         if (!FieldRec->hasTrivialMoveAssignment())
           data().HasTrivialSpecialMembers &= ~SMF_MoveAssignment;
 
-        // Likewise for the destructor (see P3074R7, [class.dtor]p8).
+        // Likewise for the destructor (see C++26 [class.dtor]p8.3).
         if (!FieldRec->hasTrivialDestructor() && !VariantMemberOfUnion)
           data().HasTrivialSpecialMembers &= ~SMF_Destructor;
         if (!FieldRec->hasTrivialDestructorForCall() && !VariantMemberOfUnion)
