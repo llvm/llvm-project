@@ -44,14 +44,15 @@ define void @f(i64 %a, i64 %b) nounwind {
 ; X64-NEXT:    callq ext2@PLT
 ; X64-NEXT:    andq %r14, %rbx
 ; X64-NEXT:    movabsq $-2533274790395904, %rax # imm = 0xFFF7000000000000
-; X64-NEXT:    addq $8, %rsp
 ; X64-NEXT:    cmpq %rax, %rbx
 ; X64-NEXT:    jne .LBB0_3
 ; X64-NEXT:  # %bb.4: # %if.then2
+; X64-NEXT:    popq %rax
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    popq %r14
 ; X64-NEXT:    jmp ext1@PLT # TAILCALL
 ; X64-NEXT:  .LBB0_3: # %if.end3
+; X64-NEXT:    popq %rax
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    popq %r14
 ; X64-NEXT:    retq

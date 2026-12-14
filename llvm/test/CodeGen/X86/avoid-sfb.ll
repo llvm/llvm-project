@@ -765,7 +765,7 @@ define void @test_limit_one_pred(ptr noalias %s1, ptr nocapture %s2, i32 %x, ptr
 ; CHECK-NEXT:    movl %eax, 8(%rbx)
 ; CHECK-NEXT:    movl 12(%r14), %eax
 ; CHECK-NEXT:    movl %eax, 12(%rbx)
-; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:    popq %rax
 ; CHECK-NEXT:    .cfi_def_cfa_offset 40
 ; CHECK-NEXT:    popq %rbx
 ; CHECK-NEXT:    .cfi_def_cfa_offset 32
@@ -809,7 +809,7 @@ define void @test_limit_one_pred(ptr noalias %s1, ptr nocapture %s2, i32 %x, ptr
 ; DISABLED-NEXT:    movups %xmm0, (%r14)
 ; DISABLED-NEXT:    movups (%r12), %xmm0
 ; DISABLED-NEXT:    movups %xmm0, (%rbx)
-; DISABLED-NEXT:    addq $8, %rsp
+; DISABLED-NEXT:    popq %rax
 ; DISABLED-NEXT:    .cfi_def_cfa_offset 40
 ; DISABLED-NEXT:    popq %rbx
 ; DISABLED-NEXT:    .cfi_def_cfa_offset 32
@@ -857,7 +857,7 @@ define void @test_limit_one_pred(ptr noalias %s1, ptr nocapture %s2, i32 %x, ptr
 ; AVX-NEXT:    movl %eax, 8(%rbx)
 ; AVX-NEXT:    movl 12(%r14), %eax
 ; AVX-NEXT:    movl %eax, 12(%rbx)
-; AVX-NEXT:    addq $8, %rsp
+; AVX-NEXT:    popq %rax
 ; AVX-NEXT:    .cfi_def_cfa_offset 40
 ; AVX-NEXT:    popq %rbx
 ; AVX-NEXT:    .cfi_def_cfa_offset 32

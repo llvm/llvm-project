@@ -114,7 +114,7 @@ define void @local_load_v3i1(ptr addrspace(1) %out, ptr addrspace(1) %in, ptr %p
 ; CHECK-NEXT:    movl %r15d, %edx
 ; CHECK-NEXT:    movl %r14d, %ecx
 ; CHECK-NEXT:    callq masked_store4_v3@PLT
-; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:    popq %rax
 ; CHECK-NEXT:    popq %rbx
 ; CHECK-NEXT:    popq %r14
 ; CHECK-NEXT:    popq %r15

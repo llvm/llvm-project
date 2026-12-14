@@ -26,7 +26,7 @@ define i32 @func_local_tls(i32 %arg0, i64 %arg1) nounwind {
 ; NOPIC-NEXT:    movl %fs:foo_local@TPOFF+168(,%rbx,4), %eax
 ; NOPIC-NEXT:  .LBB0_2: # %if.end
 ; NOPIC-NEXT:    addl %ebp, %eax
-; NOPIC-NEXT:    addq $8, %rsp
+; NOPIC-NEXT:    popq %rcx
 ; NOPIC-NEXT:    popq %rbx
 ; NOPIC-NEXT:    popq %rbp
 ; NOPIC-NEXT:    retq
@@ -142,7 +142,7 @@ define i32 @func_nonlocal_tls(i32 %arg0, i64 %arg1) nounwind {
 ; PIC-NEXT:    movl 168(%r14,%rbx,4), %eax
 ; PIC-NEXT:  .LBB1_2: # %if.end
 ; PIC-NEXT:    addl %r15d, %eax
-; PIC-NEXT:    addq $8, %rsp
+; PIC-NEXT:    popq %rcx
 ; PIC-NEXT:    popq %rbx
 ; PIC-NEXT:    popq %r14
 ; PIC-NEXT:    popq %r15

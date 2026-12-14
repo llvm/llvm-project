@@ -123,7 +123,7 @@ define i32 @adc_merge_sub(i32 %a0) nounwind {
 ; X64-NEXT:    callq use@PLT
 ; X64-NEXT:    xorl %ebx, %ebp
 ; X64-NEXT:    movl %ebp, %eax
-; X64-NEXT:    addq $8, %rsp
+; X64-NEXT:    popq %rcx
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    popq %rbp
 ; X64-NEXT:    retq

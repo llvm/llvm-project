@@ -1225,7 +1225,7 @@ define <16 x float> @PR218379(ptr %p0, ptr %p1) nounwind {
 ; X64-NEXT:    vmovaps %zmm0, (%r14)
 ; X64-NEXT:    vmovaps %zmm0, (%rbx)
 ; X64-NEXT:    vxorps %xmm0, %xmm0, %xmm0
-; X64-NEXT:    addq $8, %rsp
+; X64-NEXT:    popq %rax
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    popq %r14
 ; X64-NEXT:    retq

@@ -130,7 +130,7 @@ define dso_local void @tail_duplicate_me() nounwind {
 ; CHECK-NEXT:    movl $1001, %edi # imm = 0x3E9
 ; CHECK-NEXT:    callq far
 ; CHECK-NEXT:  .LBB1_5: # %return
-; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:    popq %rax
 ; CHECK-NEXT:    popq %rbx
 ; CHECK-NEXT:    popq %rbp
 ; CHECK-NEXT:    retq

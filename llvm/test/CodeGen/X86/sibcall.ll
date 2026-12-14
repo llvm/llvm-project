@@ -808,7 +808,7 @@ define fastcc void @t21_sret_to_sret_structs_mismatch(ptr noalias sret(%struct.f
 ; X86-NEXT:    movl %eax, %edx
 ; X86-NEXT:    calll t21_f_sret2
 ; X86-NEXT:    movl %edi, %eax
-; X86-NEXT:    addl $4, %esp
+; X86-NEXT:    popl %ecx
 ; X86-NEXT:    popl %esi
 ; X86-NEXT:    popl %edi
 ; X86-NEXT:    retl
@@ -825,7 +825,7 @@ define fastcc void @t21_sret_to_sret_structs_mismatch(ptr noalias sret(%struct.f
 ; X64-NEXT:    movq %rax, %rsi
 ; X64-NEXT:    callq t21_f_sret2
 ; X64-NEXT:    movq %r14, %rax
-; X64-NEXT:    addq $8, %rsp
+; X64-NEXT:    popq %rcx
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    popq %r14
 ; X64-NEXT:    retq
@@ -842,7 +842,7 @@ define fastcc void @t21_sret_to_sret_structs_mismatch(ptr noalias sret(%struct.f
 ; X32-NEXT:    movq %rbx, %rdi
 ; X32-NEXT:    callq t21_f_sret2
 ; X32-NEXT:    movl %r14d, %eax
-; X32-NEXT:    addl $8, %esp
+; X32-NEXT:    popq %rcx
 ; X32-NEXT:    popq %rbx
 ; X32-NEXT:    popq %r14
 ; X32-NEXT:    retq

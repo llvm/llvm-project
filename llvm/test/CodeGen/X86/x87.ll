@@ -399,7 +399,7 @@ define void @int2fp128(i32 %a0, i64 %a1, ptr %p) nounwind readnone {
 ; X64-X87-NEXT:    callq __addtf3@PLT
 ; X64-X87-NEXT:    movq %rdx, 8(%rbx)
 ; X64-X87-NEXT:    movq %rax, (%rbx)
-; X64-X87-NEXT:    addq $8, %rsp
+; X64-X87-NEXT:    popq %rax
 ; X64-X87-NEXT:    popq %rbx
 ; X64-X87-NEXT:    popq %r12
 ; X64-X87-NEXT:    popq %r14
@@ -492,7 +492,7 @@ define void @int2fp128(i32 %a0, i64 %a1, ptr %p) nounwind readnone {
 ; X64-NOX87-NEXT:    callq __addtf3@PLT
 ; X64-NOX87-NEXT:    movq %rdx, 8(%rbx)
 ; X64-NOX87-NEXT:    movq %rax, (%rbx)
-; X64-NOX87-NEXT:    addq $8, %rsp
+; X64-NOX87-NEXT:    popq %rax
 ; X64-NOX87-NEXT:    popq %rbx
 ; X64-NOX87-NEXT:    popq %r12
 ; X64-NOX87-NEXT:    popq %r14

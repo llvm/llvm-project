@@ -225,7 +225,7 @@ define i32 @test_feed_cmov(ptr %addr, i32 %desired, i32 %new) nounwind {
 ; X86-GOOD-RA-NEXT:    movl %eax, %esi
 ; X86-GOOD-RA-NEXT:  .LBB2_2: # %entry
 ; X86-GOOD-RA-NEXT:    movl %esi, %eax
-; X86-GOOD-RA-NEXT:    addl $4, %esp
+; X86-GOOD-RA-NEXT:    popl %ecx
 ; X86-GOOD-RA-NEXT:    popl %esi
 ; X86-GOOD-RA-NEXT:    popl %ebx
 ; X86-GOOD-RA-NEXT:    retl
@@ -247,7 +247,7 @@ define i32 @test_feed_cmov(ptr %addr, i32 %desired, i32 %new) nounwind {
 ; X86-FAST-RA-NEXT:    movl %eax, %esi
 ; X86-FAST-RA-NEXT:  .LBB2_2: # %entry
 ; X86-FAST-RA-NEXT:    movl %esi, %eax
-; X86-FAST-RA-NEXT:    addl $4, %esp
+; X86-FAST-RA-NEXT:    popl %ecx
 ; X86-FAST-RA-NEXT:    popl %esi
 ; X86-FAST-RA-NEXT:    popl %ebx
 ; X86-FAST-RA-NEXT:    retl
@@ -264,7 +264,7 @@ define i32 @test_feed_cmov(ptr %addr, i32 %desired, i32 %new) nounwind {
 ; X64-ALL-NEXT:    callq foo@PLT
 ; X64-ALL-NEXT:    testb %bpl, %bpl
 ; X64-ALL-NEXT:    cmovnel %ebx, %eax
-; X64-ALL-NEXT:    addq $8, %rsp
+; X64-ALL-NEXT:    popq %rcx
 ; X64-ALL-NEXT:    popq %rbx
 ; X64-ALL-NEXT:    popq %rbp
 ; X64-ALL-NEXT:    retq

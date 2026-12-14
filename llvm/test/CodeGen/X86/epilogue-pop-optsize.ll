@@ -108,7 +108,7 @@ define i32 @csr_align_slot_minsize(i32 inreg %x, i32 inreg %y) minsize nounwind 
   ret i32 %sum
 }
 
-; Default (-O2) keeps ADD on RSP/ESP when callee-saved POPs follow.
+; Default (-O2) also emits POP when the frame has only alignment padding.
 define i32 @csr_align_slot_default(i32 inreg %x, i32 inreg %y) nounwind {
 ; X64-LABEL: csr_align_slot_default:
 ; X64:       # %bb.0:
@@ -120,7 +120,7 @@ define i32 @csr_align_slot_default(i32 inreg %x, i32 inreg %y) nounwind {
 ; X64-NEXT:    callq ext0@PLT
 ; X64-NEXT:    addl %ebx, %ebp
 ; X64-NEXT:    movl %ebp, %eax
-; X64-NEXT:    addq $8, %rsp
+; X64-NEXT:    popq %rcx
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    popq %rbp
 ; X64-NEXT:    retq
@@ -135,7 +135,7 @@ define i32 @csr_align_slot_default(i32 inreg %x, i32 inreg %y) nounwind {
 ; X86-NEXT:    calll ext0@PLT
 ; X86-NEXT:    addl %esi, %edi
 ; X86-NEXT:    movl %edi, %eax
-; X86-NEXT:    addl $4, %esp
+; X86-NEXT:    popl %ecx
 ; X86-NEXT:    popl %esi
 ; X86-NEXT:    popl %edi
 ; X86-NEXT:    retl
@@ -370,4 +370,165 @@ define void @csr_nonzero_adjcallstackup_optsize(i64 %x, i64 %y) optsize nounwind
   call void @ext0()
   call void @ext8(i64 %x, i64 %y, i64 3, i64 4, i64 5, i64 6, i64 7, i64 8)
   ret void
+}
+
+declare i32 @ext7_i32(i64, i64, i64, i64, i64, i64, i32)
+
+; Default (-O2) keeps ADD when outgoing stack arguments exist (STLF guard).
+define i32 @csr_outgoing_arg_default(i64 %x, i64 %y) nounwind {
+; X64-LABEL: csr_outgoing_arg_default:
+; X64:       # %bb.0:
+; X64-NEXT:    pushq %r14
+; X64-NEXT:    pushq %rbx
+; X64-NEXT:    pushq %rax
+; X64-NEXT:    movq %rsi, %rbx
+; X64-NEXT:    movq %rdi, %r14
+; X64-NEXT:    movl $7, (%rsp)
+; X64-NEXT:    movl $1, %edi
+; X64-NEXT:    movl $2, %esi
+; X64-NEXT:    movl $3, %edx
+; X64-NEXT:    movl $4, %ecx
+; X64-NEXT:    movl $5, %r8d
+; X64-NEXT:    movl $6, %r9d
+; X64-NEXT:    callq ext7_i32@PLT
+; X64-NEXT:    addl %ebx, %r14d
+; X64-NEXT:    addl %r14d, %eax
+; X64-NEXT:    addq $8, %rsp
+; X64-NEXT:    popq %rbx
+; X64-NEXT:    popq %r14
+; X64-NEXT:    retq
+;
+; X86-LABEL: csr_outgoing_arg_default:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %esi
+; X86-NEXT:    subl $8, %esp
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %esi
+; X86-NEXT:    subl $12, %esp
+; X86-NEXT:    pushl $7
+; X86-NEXT:    pushl $0
+; X86-NEXT:    pushl $6
+; X86-NEXT:    pushl $0
+; X86-NEXT:    pushl $5
+; X86-NEXT:    pushl $0
+; X86-NEXT:    pushl $4
+; X86-NEXT:    pushl $0
+; X86-NEXT:    pushl $3
+; X86-NEXT:    pushl $0
+; X86-NEXT:    pushl $2
+; X86-NEXT:    pushl $0
+; X86-NEXT:    pushl $1
+; X86-NEXT:    calll ext7_i32@PLT
+; X86-NEXT:    addl $64, %esp
+; X86-NEXT:    addl {{[0-9]+}}(%esp), %esi
+; X86-NEXT:    addl %esi, %eax
+; X86-NEXT:    addl $8, %esp
+; X86-NEXT:    popl %esi
+; X86-NEXT:    retl
+;
+; WIN64-LABEL: csr_outgoing_arg_default:
+; WIN64:       # %bb.0:
+; WIN64-NEXT:    pushq %rsi
+; WIN64-NEXT:    pushq %rdi
+; WIN64-NEXT:    subq $56, %rsp
+; WIN64-NEXT:    movq %rdx, %rsi
+; WIN64-NEXT:    movq %rcx, %rdi
+; WIN64-NEXT:    movl $7, {{[0-9]+}}(%rsp)
+; WIN64-NEXT:    movq $6, {{[0-9]+}}(%rsp)
+; WIN64-NEXT:    movq $5, {{[0-9]+}}(%rsp)
+; WIN64-NEXT:    movl $1, %ecx
+; WIN64-NEXT:    movl $2, %edx
+; WIN64-NEXT:    movl $3, %r8d
+; WIN64-NEXT:    movl $4, %r9d
+; WIN64-NEXT:    callq ext7_i32
+; WIN64-NEXT:    addl %esi, %edi
+; WIN64-NEXT:    addl %edi, %eax
+; WIN64-NEXT:    addq $56, %rsp
+; WIN64-NEXT:    popq %rdi
+; WIN64-NEXT:    popq %rsi
+; WIN64-NEXT:    retq
+  %r = call i32 @ext7_i32(i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i32 7)
+  %s = add i64 %x, %y
+  %t = trunc i64 %s to i32
+  %res = add i32 %r, %t
+  ret i32 %res
+}
+
+; -Os emits POP even with outgoing stack arguments.
+define i32 @csr_outgoing_arg_optsize(i64 %x, i64 %y) optsize nounwind {
+; X64-LABEL: csr_outgoing_arg_optsize:
+; X64:       # %bb.0:
+; X64-NEXT:    pushq %r14
+; X64-NEXT:    pushq %rbx
+; X64-NEXT:    pushq %rax
+; X64-NEXT:    movq %rsi, %rbx
+; X64-NEXT:    movq %rdi, %r14
+; X64-NEXT:    movl $7, (%rsp)
+; X64-NEXT:    movl $1, %edi
+; X64-NEXT:    movl $2, %esi
+; X64-NEXT:    movl $3, %edx
+; X64-NEXT:    movl $4, %ecx
+; X64-NEXT:    movl $5, %r8d
+; X64-NEXT:    movl $6, %r9d
+; X64-NEXT:    callq ext7_i32@PLT
+; X64-NEXT:    addl %ebx, %r14d
+; X64-NEXT:    addl %r14d, %eax
+; X64-NEXT:    popq %rcx
+; X64-NEXT:    popq %rbx
+; X64-NEXT:    popq %r14
+; X64-NEXT:    retq
+;
+; X86-LABEL: csr_outgoing_arg_optsize:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %esi
+; X86-NEXT:    subl $8, %esp
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %esi
+; X86-NEXT:    subl $12, %esp
+; X86-NEXT:    xorl %eax, %eax
+; X86-NEXT:    pushl $7
+; X86-NEXT:    pushl %eax
+; X86-NEXT:    pushl $6
+; X86-NEXT:    pushl %eax
+; X86-NEXT:    pushl $5
+; X86-NEXT:    pushl %eax
+; X86-NEXT:    pushl $4
+; X86-NEXT:    pushl %eax
+; X86-NEXT:    pushl $3
+; X86-NEXT:    pushl %eax
+; X86-NEXT:    pushl $2
+; X86-NEXT:    pushl %eax
+; X86-NEXT:    pushl $1
+; X86-NEXT:    calll ext7_i32@PLT
+; X86-NEXT:    addl $64, %esp
+; X86-NEXT:    addl {{[0-9]+}}(%esp), %esi
+; X86-NEXT:    addl %esi, %eax
+; X86-NEXT:    addl $8, %esp
+; X86-NEXT:    popl %esi
+; X86-NEXT:    retl
+;
+; WIN64-LABEL: csr_outgoing_arg_optsize:
+; WIN64:       # %bb.0:
+; WIN64-NEXT:    pushq %rsi
+; WIN64-NEXT:    pushq %rdi
+; WIN64-NEXT:    subq $56, %rsp
+; WIN64-NEXT:    movq %rdx, %rsi
+; WIN64-NEXT:    movq %rcx, %rdi
+; WIN64-NEXT:    movl $7, {{[0-9]+}}(%rsp)
+; WIN64-NEXT:    movq $6, {{[0-9]+}}(%rsp)
+; WIN64-NEXT:    movq $5, {{[0-9]+}}(%rsp)
+; WIN64-NEXT:    movl $1, %ecx
+; WIN64-NEXT:    movl $2, %edx
+; WIN64-NEXT:    movl $3, %r8d
+; WIN64-NEXT:    movl $4, %r9d
+; WIN64-NEXT:    callq ext7_i32
+; WIN64-NEXT:    addl %esi, %edi
+; WIN64-NEXT:    addl %edi, %eax
+; WIN64-NEXT:    addq $56, %rsp
+; WIN64-NEXT:    popq %rdi
+; WIN64-NEXT:    popq %rsi
+; WIN64-NEXT:    retq
+  %r = call i32 @ext7_i32(i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i32 7)
+  %s = add i64 %x, %y
+  %t = trunc i64 %s to i32
+  %res = add i32 %r, %t
+  ret i32 %res
 }

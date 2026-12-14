@@ -51,7 +51,7 @@ define i32 @main(<4 x i8> %j.0, i32 %conv81) nounwind {
 ; X64-NEXT:    movb %bl, 0
 ; X64-NEXT:  .LBB0_2: # %h.exit
 ; X64-NEXT:    movsbl %bpl, %eax
-; X64-NEXT:    addq $8, %rsp
+; X64-NEXT:    popq %rcx
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    popq %rbp
 ; X64-NEXT:    retq
