@@ -477,14 +477,22 @@ const AMDGPUMCExpr *createOccupancy(unsigned InitOcc, const MCExpr *NumSGPRs,
 
 // Diagnoses an "amdgpu-waves-per-eu" request that the final occupancy does not
 // meet. Returns true if a diagnostic was emitted.
-static bool diagnoseUnmetWavesPerEU(const Function &F,
+static bool diagnoseUnmetWavesPerEU(const Function &F, const GCNSubtarget &STM,
                                     const SIMachineFunctionInfo &MFI,
                                     uint64_t Occupancy) {
   const auto [MinWEU, MaxWEU] =
       AMDGPU::getIntegerPairAttribute(F, "amdgpu-waves-per-eu", {0, 0}, true);
   std::string Desired;
+  std::string Reason;
   if (Occupancy < MinWEU) {
     Desired = std::to_string(MinWEU);
+    // Explain a request that no function could meet on this subtarget, so the
+    // register usage of the function is not blamed for it. Only do so if that
+    // is what limited the occupancy, and not, for example, LDS usage.
+    unsigned MaxAchievable = STM.getMaxAchievableWavesPerEU();
+    if (MinWEU > MaxAchievable && Occupancy == MaxAchievable)
+      Reason = "; the target cannot exceed " + std::to_string(MaxAchievable) +
+               " waves per EU";
   } else if (MaxWEU != 0 && Occupancy > MaxWEU &&
              MFI.getMaxWavesPerEU() > MaxWEU) {
     // The requested maximum was not applied: a request whose minimum is below
@@ -500,7 +508,7 @@ static bool diagnoseUnmetWavesPerEU(const Function &F,
       F, F.getSubprogram(),
       "failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '" +
           F.getName() + "': desired occupancy was " + Desired +
-          ", final occupancy is " + Twine(Occupancy));
+          ", final occupancy is " + Twine(Occupancy) + Reason);
   F.getContext().diagnose(Diag);
   return true;
 }
@@ -610,7 +618,7 @@ void AMDGPUAsmPrinter::validateMCResourceInfo(Function &F) {
           MFI.getDynamicVGPRBlockSize(), STM, OutContext);
       uint64_t Occupancy;
       if (TryGetMCExprValue(OccupancyExpr, Occupancy) &&
-          diagnoseUnmetWavesPerEU(F, MFI, Occupancy))
+          diagnoseUnmetWavesPerEU(F, STM, MFI, Occupancy))
         return;
     }
   }
@@ -1584,7 +1592,7 @@ void AMDGPUAsmPrinter::getSIProgramInfo(SIProgramInfo &ProgInfo,
 
   uint64_t Occupancy;
   if (TryGetMCExprValue(ProgInfo.Occupancy, Occupancy))
-    diagnoseUnmetWavesPerEU(F, *MFI, Occupancy);
+    diagnoseUnmetWavesPerEU(F, STM, *MFI, Occupancy);
 }
 
 static unsigned getRsrcReg(CallingConv::ID CallConv) {
