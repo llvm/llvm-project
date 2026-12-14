@@ -4421,8 +4421,25 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerLoad(GAnyLoad &LoadMI) {
     // Assume we're being asked to decompose an unaligned load.
     // TODO: If this requires multiple splits, handle them all at once.
     auto &Ctx = MF.getFunction().getContext();
-    if (TLI.allowsMemoryAccess(Ctx, MIRBuilder.getDataLayout(), MemTy, MMO))
+    if (TLI.allowsMemoryAccess(Ctx, MIRBuilder.getDataLayout(), MemTy, MMO)) {
+      // If the load is unsupported (too larger) split it into a separate load +
+      // extend and let the load legalize.
+      if (!DstTy.isVector() && MemSizeInBits < DstTy.getSizeInBits()) {
+        auto NewLoad = MIRBuilder.buildLoad(MemTy, PtrReg, MMO);
+        if (LoadMI.getOpcode() == TargetOpcode::G_LOAD)
+          MIRBuilder.buildAnyExt(DstReg, NewLoad);
+        else if (LoadMI.getOpcode() == TargetOpcode::G_ZEXTLOAD)
+          MIRBuilder.buildZExt(DstReg, NewLoad);
+        else if (LoadMI.getOpcode() == TargetOpcode::G_SEXTLOAD)
+          MIRBuilder.buildSExt(DstReg, NewLoad);
+        else
+          llvm_unreachable("Unexpected load op");
+        LoadMI.eraseFromParent();
+        return Legalized;
+      }
+
       return UnableToLegalize;
+    }
 
     SmallSplitSize = LargeSplitSize = MemSizeInBits / 2;
   }
