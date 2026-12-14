@@ -32,21 +32,17 @@ int main() {
   };
   const vec_t *vec_ptr = vecs;
 
-  asm volatile(
-    "ldrd     r0,  r1,  [%1]\n\t"
-    "ldrd     r2,  r3,  [%1, #8]\n\t"
-    "ldrd     r4,  r5,  [%1, #16]\n\t"
-    "ldrd     r6,  r7,  [%1, #24]\n\t"
-    "\n\t"
-    "vld1.64  {q0, q1}, [%0]!\n\t"
-    "vld1.64  {q2, q3}, [%0]!\n\t"
-    "\n\t"
-    BREAKPOINT
-    : "+r"(vec_ptr)
-    : "r"(gprs)
-    : "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7",
-      "q0", "q1", "q2", "q3"
-  );
+  asm volatile("ldrd     r0,  r1,  [%1]\n\t"
+               "ldrd     r2,  r3,  [%1, #8]\n\t"
+               "ldrd     r4,  r5,  [%1, #16]\n\t"
+               "ldrd     r6,  r7,  [%1, #24]\n\t"
+               "\n\t"
+               "vld1.64  {q0, q1}, [%0]!\n\t"
+               "vld1.64  {q2, q3}, [%0]!\n\t"
+               "\n\t" BREAKPOINT
+               : "+r"(vec_ptr)
+               : "r"(gprs)
+               : "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "q0", "q1", "q2", "q3");
 
   return 0;
 }
