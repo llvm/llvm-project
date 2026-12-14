@@ -27,6 +27,7 @@
 #include "mlir/Pass/Pass.h"
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Transforms/Passes.h"
+#include "llvm/IR/DataLayout.h"
 #include "llvm/Passes/OptimizationLevel.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/ErrorOr.h"
@@ -179,8 +180,8 @@ compileFIR(const mlir::PassPipelineCLParser &passPipeline) {
   fir::setTargetFeatures(*owningRef, targetFeatures);
   // tco is a testing tool, so it will happily use the target independent
   // data layout if none is on the module.
-  fir::support::setMLIRDataLayoutFromAttributes(*owningRef,
-                                                /*allowDefaultLayout=*/true);
+  if (!owningRef->getDataLayoutSpec())
+    fir::support::setMLIRDataLayout(*owningRef, llvm::DataLayout());
   mlir::PassManager pm((*owningRef)->getName(),
                        mlir::OpPassManager::Nesting::Implicit);
   pm.enableVerifier(/*verifyPasses=*/true);

@@ -52,7 +52,6 @@
 #include "mlir/Target/LLVMIR/Import.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
-#include "llvm/Support/Error.h"
 
 #include "../GPUCommon/GPUOpsLowering.h"
 #include "../GPUCommon/IndexIntrinsicsOpLowering.h"
@@ -756,16 +755,7 @@ struct LowerGpuOpsToROCDLOpsPass final
           return isa_and_nonnull<IndexType>(
               dyn_cast_if_present<Type>(e.getKey()));
         })) {
-      StringRef layoutString = amdgcnDataLayout;
-      if (auto legacy = m->getDiscardableAttrOfType<StringAttr>(
-              LLVM::LLVMDialect::getDataLayoutAttrName()))
-        layoutString = legacy.getValue();
-      auto llvmLayout = llvm::DataLayout::parse(layoutString);
-      if (!llvmLayout) {
-        m.emitError() << llvm::toString(llvmLayout.takeError());
-        return signalPassFailure();
-      }
-      auto targetSpec = importDataLayout(*llvmLayout, ctx);
+      auto targetSpec = importDataLayout(llvm::DataLayout(amdgcnDataLayout), ctx);
       if (!targetSpec) {
         m.emitError("could not translate AMDGPU data layout to DLTI");
         return signalPassFailure();
@@ -777,7 +767,6 @@ struct LowerGpuOpsToROCDLOpsPass final
       }
       m->setDiscardableAttr(DLTIDialect::kDataLayoutAttrName, targetSpec);
     }
-    m->removeDiscardableAttr(LLVM::LLVMDialect::getDataLayoutAttrName());
 
     // Request C wrapper emission for externally visible functions only. A
     // private function cannot be called from outside its module, so its C

@@ -2560,15 +2560,10 @@ prepareLLVMModule(Operation *m, llvm::LLVMContext &llvmContext,
           .Case([](ModuleOp op) { return DataLayout(op); })
           .Default([](Operation *) { return DataLayout(); });
 
-  if (layout.getCombinedSpec()) {
-    auto llvmLayout = translateDataLayout(layout, m->getLoc());
-    if (failed(llvmLayout))
-      return nullptr;
-    llvmModule->setDataLayout(*llvmLayout);
-  } else if (auto legacyLayout = m->getDiscardableAttrOfType<StringAttr>(
-                 LLVM::LLVMDialect::getDataLayoutAttrName())) {
-    llvmModule->setDataLayout(legacyLayout.getValue());
-  }
+  auto llvmLayout = translateDataLayout(layout, m->getLoc());
+  if (failed(llvmLayout))
+    return nullptr;
+  llvmModule->setDataLayout(*llvmLayout);
   if (auto targetTripleAttr =
           m->getDiscardableAttr(LLVM::LLVMDialect::getTargetTripleAttrName()))
     llvmModule->setTargetTriple(

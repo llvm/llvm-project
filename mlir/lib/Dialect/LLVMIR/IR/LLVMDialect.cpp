@@ -21,8 +21,6 @@
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 #include "mlir/Transforms/InliningUtils.h"
-#include "llvm/IR/DataLayout.h"
-#include "llvm/Support/Error.h"
 
 using namespace mlir;
 using namespace mlir::LLVM;
@@ -113,37 +111,12 @@ void LLVMDialect::initialize() {
   detail::addBytecodeInterface(this);
 }
 
-LogicalResult LLVMDialect::verifyDataLayoutString(
-    StringRef descr, llvm::function_ref<void(const Twine &)> reportError) {
-  llvm::Expected<llvm::DataLayout> maybeDataLayout =
-      llvm::DataLayout::parse(descr);
-  if (maybeDataLayout)
-    return success();
-
-  std::string message;
-  llvm::raw_string_ostream messageStream(message);
-  llvm::logAllUnhandledErrors(maybeDataLayout.takeError(), messageStream);
-  reportError("invalid data layout descriptor: " + message);
-  return failure();
-}
-
-/// Verify LLVM dialect attributes.
 LogicalResult LLVMDialect::verifyOperationAttribute(Operation *op,
                                                     NamedAttribute attr) {
-  // If the data layout attribute is present, it must use the LLVM data layout
-  // syntax. Try parsing it and report errors in case of failure. Users of this
-  // attribute may assume it is well-formed and can pass it to the (asserting)
-  // llvm::DataLayout constructor.
-  if (attr.getName() != LLVM::LLVMDialect::getDataLayoutAttrName())
-    return success();
-  if (auto stringAttr = llvm::dyn_cast<StringAttr>(attr.getValue()))
-    return verifyDataLayoutString(
-        stringAttr.getValue(),
-        [op](const Twine &message) { op->emitOpError() << message.str(); });
-
-  return op->emitOpError() << "expected '"
-                           << LLVM::LLVMDialect::getDataLayoutAttrName()
-                           << "' to be a string attributes";
+  if (attr.getName() == "llvm.data_layout")
+    return op->emitOpError("the 'llvm.data_layout' attribute was removed; "
+                           "use 'dlti.dl_spec' instead");
+  return success();
 }
 
 LogicalResult LLVMDialect::verifyParameterAttribute(Operation *op,

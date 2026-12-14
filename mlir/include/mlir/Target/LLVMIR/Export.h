@@ -31,9 +31,9 @@ class Operation;
 /// An optional \p fs can be provided to avoid direct filesystem access (e.g.,
 /// to comply with the IO sandbox in clang -cc1). When null, the real filesystem
 /// is used.
-/// When non-null, \p dataLayout and \p targetTriple are set on the LLVM IR
-/// module before any operation is translated, by default these are loaded from
-/// the `llvm.data_layout` attribute looked up on `module`.
+/// When non-null, \p dataLayout and \p targetTriple override the translated
+/// `dlti.dl_spec` and `llvm.target_triple` attributes, respectively. The LLVM
+/// IR module uses these values before translating any operations.
 std::unique_ptr<llvm::Module>
 translateModuleToLLVMIR(Operation *module, llvm::LLVMContext &llvmContext,
                         llvm::StringRef name = "LLVMDialectModule",

@@ -864,21 +864,10 @@ struct ConvertFuncToLLVMPass
     if (indexBitwidth != kDeriveIndexBitwidthFromDataLayout)
       options.overrideIndexBitwidth(indexBitwidth);
 
-    if (layout.getCombinedSpec()) {
-      auto llvmLayout = translateDataLayout(layout, m.getLoc());
-      if (failed(llvmLayout))
-        return signalPassFailure();
-      options.dataLayout = *llvmLayout;
-    } else if (auto attr = m->getDiscardableAttrOfType<StringAttr>(
-                   LLVM::LLVMDialect::getDataLayoutAttrName())) {
-      // Accept modules written before this pass used DLTI.
-      auto llvmLayout = llvm::DataLayout::parse(attr.getValue());
-      if (!llvmLayout) {
-        m.emitError() << llvm::toString(llvmLayout.takeError());
-        return signalPassFailure();
-      }
-      options.dataLayout = *llvmLayout;
-    }
+    auto llvmLayout = translateDataLayout(layout, m.getLoc());
+    if (failed(llvmLayout))
+      return signalPassFailure();
+    options.dataLayout = *llvmLayout;
 
     LLVMTypeConverter typeConverter(&getContext(), options,
                                     &dataLayoutAnalysis);
@@ -922,7 +911,6 @@ struct SetLLVMModuleDataLayoutPass
         }
     }
     m->setDiscardableAttr(DLTIDialect::kDataLayoutAttrName, spec);
-    m->removeDiscardableAttr(LLVM::LLVMDialect::getDataLayoutAttrName());
   }
 };
 } // namespace

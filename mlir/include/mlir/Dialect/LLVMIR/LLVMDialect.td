@@ -33,8 +33,6 @@ def LLVM_Dialect : Dialect {
 
   let extraClassDeclaration = [{
     static StringRef getTargetAttrName() { return "llvm.target"; }
-    /// Name of the data layout attributes.
-    static StringRef getDataLayoutAttrName() { return "llvm.data_layout"; }
     // Identifiers used in DLTI data layout specifications.
     static constexpr StringLiteral kPointerPropertiesPrefix = "llvm.pointer_properties.";
     static constexpr StringLiteral kVectorAlignmentPrefix = "llvm.vector_alignment.";
@@ -91,11 +89,6 @@ def LLVM_Dialect : Dialect {
     /// Name of the attribute that will cause the creation of a readnone memory
     /// effect when lowering to the LLVMDialect.
     static StringRef getReadnoneAttrName() { return "llvm.readnone"; }
-
-    /// Verifies if the given string is a well-formed data layout descriptor.
-    /// Uses `reportError` to report errors.
-    static LogicalResult verifyDataLayoutString(
-        StringRef descr, llvm::function_ref<void (const Twine &)> reportError);
 
     /// Name of the target triple attribute.
     static StringRef getTargetTripleAttrName() { return "llvm.target_triple"; }

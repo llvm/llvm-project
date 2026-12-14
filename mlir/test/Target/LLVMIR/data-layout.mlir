@@ -97,15 +97,3 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<
 module attributes {dlti.dl_spec = #dlti.dl_spec<
   !llvm.struct<()> = dense<12> : vector<1xi64>
 >} {}
-
-// -----
-
-// DLTI is authoritative when reading older modules carrying both layouts.
-// CHECK: target datalayout = "E-p0:32:32:32:32"
-module attributes {
-  dlti.dl_spec = #dlti.dl_spec<
-    "dlti.endianness" = "big",
-    !llvm.ptr = dense<32> : vector<4xi64>
-  >,
-  llvm.data_layout = "e-p:64:64"
-} {}
