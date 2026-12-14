@@ -14,17 +14,15 @@
 #define MLIR_TARGET_LLVMIR_IMPORT_H
 
 #include "mlir/IR/OwningOpRef.h"
+#include "mlir/Target/LLVMIR/DataLayoutTranslator.h"
 #include <memory>
 
 // Forward-declare LLVM classes.
 namespace llvm {
-class DataLayout;
 class Module;
 } // namespace llvm
 
 namespace mlir {
-
-class DataLayoutSpecInterface;
 class MLIRContext;
 class ModuleOp;
 
@@ -54,16 +52,6 @@ OwningOpRef<ModuleOp> translateLLVMIRToModule(
     bool emitExpensiveWarnings = true, bool dropDICompositeTypeElements = false,
     bool loadAllDialects = true, bool preferUnregisteredIntrinsics = false,
     bool importStructsAsLiterals = false);
-
-/// Translate the LLVM data layout to a DLTI specification without emitting
-/// diagnostics. Omit vector alignment rules (including element alignment) and
-/// floating-point alignments for widths other than 16, 32, 64, 80 and 128 bits.
-/// Pointer entries retain the address space number, size, ABI and preferred
-/// alignments and index width, but omit address space names, nonzero null
-/// pointer values, external state and unstable representations.
-DataLayoutSpecInterface translateDataLayout(const llvm::DataLayout &dataLayout,
-                                            MLIRContext *context);
-
 } // namespace mlir
 
 #endif // MLIR_TARGET_LLVMIR_IMPORT_H

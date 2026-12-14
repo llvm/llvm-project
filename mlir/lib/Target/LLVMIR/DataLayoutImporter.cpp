@@ -13,7 +13,7 @@
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
-#include "mlir/Target/LLVMIR/Import.h"
+#include "mlir/Target/LLVMIR/DataLayoutTranslator.h"
 #include "llvm/IR/DataLayout.h"
 
 using namespace mlir;
