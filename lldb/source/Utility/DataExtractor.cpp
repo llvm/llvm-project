@@ -21,6 +21,8 @@
 #include "lldb/Utility/StreamString.h"
 #include "lldb/Utility/UUID.h"
 
+#include "llvm/ADT/APInt.h"
+#include "llvm/ADT/APSInt.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
@@ -32,6 +34,7 @@
 #include <array>
 #include <cassert>
 #include <cstdint>
+#include <limits>
 #include <string>
 
 #include <cctype>
@@ -541,6 +544,88 @@ int64_t DataExtractor::GetMaxS64Bitfield(offset_t *offset_ptr, size_t size,
   if (sval64 & ((static_cast<uint64_t>(1)) << (bitfield_bit_size - 1)))
     sval64 |= ~bitfield_mask;
   return sval64;
+}
+
+std::optional<llvm::APInt> DataExtractor::GetAPInt(offset_t *offset_ptr,
+                                                   size_t byte_size) const {
+  if (byte_size == 0 || byte_size > std::numeric_limits<unsigned>::max() / 8)
+    return std::nullopt;
+  if (m_byte_order != eByteOrderLittle && m_byte_order != eByteOrderBig)
+    return std::nullopt;
+
+  const uint8_t *data =
+      static_cast<const uint8_t *>(GetData(offset_ptr, byte_size));
+  if (!data)
+    return std::nullopt;
+
+  const unsigned bit_width = static_cast<unsigned>(byte_size * 8);
+  if (byte_size <= 8)
+    return llvm::APInt(bit_width, ReadMaxInt64(data, byte_size, m_byte_order));
+
+  llvm::SmallVector<uint64_t, 2> words;
+  words.reserve(llvm::divideCeil(byte_size, 8));
+  if (m_byte_order == eByteOrderLittle) {
+    for (size_t i = 0; i < byte_size; i += 8) {
+      size_t chunk = std::min<size_t>(8, byte_size - i);
+      words.push_back(ReadMaxInt64(data + i, chunk, eByteOrderLittle));
+    }
+  } else {
+    size_t remaining = byte_size;
+    while (remaining > 0) {
+      size_t chunk = std::min<size_t>(8, remaining);
+      remaining -= chunk;
+      words.push_back(ReadMaxInt64(data + remaining, chunk, eByteOrderBig));
+    }
+  }
+  return llvm::APInt(bit_width, words);
+}
+
+std::optional<llvm::APInt>
+DataExtractor::GetAPIntBitfield(offset_t *offset_ptr, size_t byte_size,
+                                uint32_t bitfield_bit_size,
+                                uint32_t bitfield_bit_offset) const {
+  std::optional<llvm::APSInt> val = GetAPSIntBitfield(
+      offset_ptr, byte_size, bitfield_bit_size, bitfield_bit_offset,
+      /*is_signed=*/false);
+  if (!val)
+    return std::nullopt;
+  return llvm::APInt(std::move(*val));
+}
+
+std::optional<llvm::APSInt> DataExtractor::GetAPSInt(offset_t *offset_ptr,
+                                                     size_t byte_size,
+                                                     bool is_signed) const {
+  std::optional<llvm::APInt> val = GetAPInt(offset_ptr, byte_size);
+  if (!val)
+    return std::nullopt;
+  return llvm::APSInt(std::move(*val), /*isUnsigned=*/!is_signed);
+}
+
+std::optional<llvm::APSInt> DataExtractor::GetAPSIntBitfield(
+    offset_t *offset_ptr, size_t byte_size, uint32_t bitfield_bit_size,
+    uint32_t bitfield_bit_offset, bool is_signed) const {
+  if (byte_size == 0 || byte_size > std::numeric_limits<unsigned>::max() / 8)
+    return std::nullopt;
+
+  const unsigned total_bits = static_cast<unsigned>(byte_size * 8);
+  if (bitfield_bit_size != 0 &&
+      static_cast<uint64_t>(bitfield_bit_offset) + bitfield_bit_size >
+          total_bits)
+    return std::nullopt;
+
+  std::optional<llvm::APInt> val = GetAPInt(offset_ptr, byte_size);
+  if (!val)
+    return std::nullopt;
+
+  if (bitfield_bit_size != 0) {
+    unsigned lsb_offset = bitfield_bit_offset;
+    if (m_byte_order == eByteOrderBig)
+      lsb_offset = total_bits - bitfield_bit_offset - bitfield_bit_size;
+    llvm::APInt extracted = val->extractBits(bitfield_bit_size, lsb_offset);
+    val = is_signed ? extracted.sext(total_bits) : extracted.zext(total_bits);
+  }
+
+  return llvm::APSInt(std::move(*val), /*isUnsigned=*/!is_signed);
 }
 
 float DataExtractor::GetFloat(offset_t *offset_ptr) const {

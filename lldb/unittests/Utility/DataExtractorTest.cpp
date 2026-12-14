@@ -9,6 +9,9 @@
 #include "gtest/gtest.h"
 
 #include "lldb/Utility/DataExtractor.h"
+#include "llvm/ADT/APInt.h"
+#include "llvm/ADT/APSInt.h"
+#include "llvm/ADT/SmallString.h"
 
 #include <cstdint>
 #include <cstring>
@@ -605,4 +608,365 @@ TEST(DataExtractorTest, CopyByteOrderedDataOutOfRange) {
   EXPECT_EQ(0U, E.CopyByteOrderedData(0, sizeof dst, &dst, sizeof dst,
                                       lldb::eByteOrderLittle));
   EXPECT_EQ(0xffff, dst);
+}
+
+TEST(DataExtractorTest, GetAPInt) {
+  uint8_t buffer[] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+                      0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10,
+                      0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18};
+  DataExtractor LE(buffer, sizeof(buffer), lldb::eByteOrderLittle,
+                   sizeof(void *));
+  DataExtractor BE(buffer, sizeof(buffer), lldb::eByteOrderBig, sizeof(void *));
+
+  lldb::offset_t offset;
+
+  // 1-byte read.
+  offset = 0;
+  auto val = LE.GetAPInt(&offset, 1);
+  ASSERT_TRUE(val.has_value());
+  EXPECT_EQ(8U, val->getBitWidth());
+  EXPECT_EQ(llvm::APInt(8, 0x01), *val);
+  EXPECT_EQ(1U, offset);
+
+  offset = 0;
+  val = BE.GetAPInt(&offset, 1);
+  ASSERT_TRUE(val.has_value());
+  EXPECT_EQ(8U, val->getBitWidth());
+  EXPECT_EQ(llvm::APInt(8, 0x01), *val);
+  EXPECT_EQ(1U, offset);
+
+  // 7-byte read (non-power-of-two <= 8).
+  offset = 0;
+  val = LE.GetAPInt(&offset, 7);
+  ASSERT_TRUE(val.has_value());
+  EXPECT_EQ(56U, val->getBitWidth());
+  EXPECT_EQ(llvm::APInt(56, 0x07060504030201ULL), *val);
+  EXPECT_EQ(7U, offset);
+
+  offset = 0;
+  val = BE.GetAPInt(&offset, 7);
+  ASSERT_TRUE(val.has_value());
+  EXPECT_EQ(56U, val->getBitWidth());
+  EXPECT_EQ(llvm::APInt(56, 0x01020304050607ULL), *val);
+  EXPECT_EQ(7U, offset);
+
+  // 8-byte read.
+  offset = 0;
+  val = LE.GetAPInt(&offset, 8);
+  ASSERT_TRUE(val.has_value());
+  EXPECT_EQ(64U, val->getBitWidth());
+  EXPECT_EQ(llvm::APInt(64, 0x0807060504030201ULL), *val);
+  EXPECT_EQ(8U, offset);
+
+  offset = 0;
+  val = BE.GetAPInt(&offset, 8);
+  ASSERT_TRUE(val.has_value());
+  EXPECT_EQ(64U, val->getBitWidth());
+  EXPECT_EQ(llvm::APInt(64, 0x0102030405060708ULL), *val);
+  EXPECT_EQ(8U, offset);
+
+  // 10-byte read (non-multiple of 8 > 8).
+  offset = 0;
+  val = LE.GetAPInt(&offset, 10);
+  ASSERT_TRUE(val.has_value());
+  EXPECT_EQ(80U, val->getBitWidth());
+  EXPECT_EQ(llvm::APInt(80, "0a090807060504030201", 16), *val);
+  EXPECT_EQ(10U, offset);
+
+  offset = 0;
+  val = BE.GetAPInt(&offset, 10);
+  ASSERT_TRUE(val.has_value());
+  EXPECT_EQ(80U, val->getBitWidth());
+  EXPECT_EQ(llvm::APInt(80, "0102030405060708090a", 16), *val);
+  EXPECT_EQ(10U, offset);
+
+  // 16-byte (128-bit) read.
+  offset = 0;
+  val = LE.GetAPInt(&offset, 16);
+  ASSERT_TRUE(val.has_value());
+  EXPECT_EQ(128U, val->getBitWidth());
+  EXPECT_EQ(llvm::APInt(128, "100f0e0d0c0b0a090807060504030201", 16), *val);
+  EXPECT_EQ(16U, offset);
+
+  offset = 0;
+  val = BE.GetAPInt(&offset, 16);
+  ASSERT_TRUE(val.has_value());
+  EXPECT_EQ(128U, val->getBitWidth());
+  EXPECT_EQ(llvm::APInt(128, "0102030405060708090a0b0c0d0e0f10", 16), *val);
+  EXPECT_EQ(16U, offset);
+
+  // 16-byte (128-bit) read from an unaligned non-zero offset.
+  offset = 1;
+  val = LE.GetAPInt(&offset, 16);
+  ASSERT_TRUE(val.has_value());
+  EXPECT_EQ(128U, val->getBitWidth());
+  EXPECT_EQ(llvm::APInt(128, "11100f0e0d0c0b0a0908070605040302", 16), *val);
+  EXPECT_EQ(17U, offset);
+
+  offset = 1;
+  val = BE.GetAPInt(&offset, 16);
+  ASSERT_TRUE(val.has_value());
+  EXPECT_EQ(128U, val->getBitWidth());
+  EXPECT_EQ(llvm::APInt(128, "02030405060708090a0b0c0d0e0f1011", 16), *val);
+  EXPECT_EQ(17U, offset);
+
+  // 24-byte (192-bit) read (> 2 words).
+  offset = 0;
+  val = LE.GetAPInt(&offset, 24);
+  ASSERT_TRUE(val.has_value());
+  EXPECT_EQ(192U, val->getBitWidth());
+  EXPECT_EQ(
+      llvm::APInt(192, "1817161514131211100f0e0d0c0b0a090807060504030201", 16),
+      *val);
+  EXPECT_EQ(24U, offset);
+
+  offset = 0;
+  val = BE.GetAPInt(&offset, 24);
+  ASSERT_TRUE(val.has_value());
+  EXPECT_EQ(192U, val->getBitWidth());
+  EXPECT_EQ(
+      llvm::APInt(192, "0102030405060708090a0b0c0d0e0f101112131415161718", 16),
+      *val);
+  EXPECT_EQ(24U, offset);
+}
+
+TEST(DataExtractorTest, GetAPIntErrors) {
+  uint8_t buffer[] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06,
+                      0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c};
+  DataExtractor LE(buffer, sizeof(buffer), lldb::eByteOrderLittle,
+                   sizeof(void *));
+  DataExtractor BE(buffer, sizeof(buffer), lldb::eByteOrderBig, sizeof(void *));
+  DataExtractor Invalid(buffer, sizeof(buffer), lldb::eByteOrderInvalid,
+                        sizeof(void *));
+
+  // Zero byte size.
+  lldb::offset_t offset = 2;
+  EXPECT_EQ(std::nullopt, LE.GetAPInt(&offset, 0));
+  EXPECT_EQ(2U, offset);
+
+  // Out-of-bounds 128-bit read leaves offset untouched for both LE and BE.
+  offset = 0;
+  EXPECT_EQ(std::nullopt, LE.GetAPInt(&offset, 16));
+  EXPECT_EQ(0U, offset);
+
+  offset = 0;
+  EXPECT_EQ(std::nullopt, BE.GetAPInt(&offset, 16));
+  EXPECT_EQ(0U, offset);
+
+  offset = 4;
+  EXPECT_EQ(std::nullopt, LE.GetAPInt(&offset, 9));
+  EXPECT_EQ(4U, offset);
+
+  offset = 4;
+  EXPECT_EQ(std::nullopt, BE.GetAPInt(&offset, 9));
+  EXPECT_EQ(4U, offset);
+
+  // Invalid byte order leaves offset untouched.
+  offset = 0;
+  EXPECT_EQ(std::nullopt, Invalid.GetAPInt(&offset, 8));
+  EXPECT_EQ(0U, offset);
+}
+
+TEST(DataExtractorTest, GetAPSInt128) {
+  // INT128_MIN in little-endian (MSB at index 15) and big-endian (MSB at 0).
+  uint8_t min_le[16] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80};
+  uint8_t min_be[16] = {0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+  DataExtractor LE(min_le, sizeof(min_le), lldb::eByteOrderLittle,
+                   sizeof(void *));
+  DataExtractor BE(min_be, sizeof(min_be), lldb::eByteOrderBig, sizeof(void *));
+
+  auto to_decimal = [](const llvm::APSInt &v) {
+    llvm::SmallString<48> str;
+    v.toString(str, 10);
+    return std::string(str);
+  };
+
+  for (const DataExtractor *DE : {&LE, &BE}) {
+    lldb::offset_t offset = 0;
+    auto sval = DE->GetAPSInt(&offset, 16, /*is_signed=*/true);
+    ASSERT_TRUE(sval.has_value());
+    EXPECT_EQ(16U, offset);
+    EXPECT_TRUE(sval->isSigned());
+    EXPECT_TRUE(sval->isNegative());
+    EXPECT_EQ(128U, sval->getBitWidth());
+    EXPECT_EQ("-170141183460469231731687303715884105728", to_decimal(*sval));
+
+    offset = 0;
+    auto uval = DE->GetAPSInt(&offset, 16, /*is_signed=*/false);
+    ASSERT_TRUE(uval.has_value());
+    EXPECT_EQ(16U, offset);
+    EXPECT_TRUE(uval->isUnsigned());
+    EXPECT_FALSE(uval->isNegative());
+    EXPECT_EQ(128U, uval->getBitWidth());
+    EXPECT_EQ("170141183460469231731687303715884105728", to_decimal(*uval));
+  }
+
+  // All ones: -1 signed, UINT128_MAX unsigned.
+  uint8_t all_ones[16];
+  memset(all_ones, 0xff, sizeof(all_ones));
+  DataExtractor OnesLE(all_ones, sizeof(all_ones), lldb::eByteOrderLittle,
+                       sizeof(void *));
+  DataExtractor OnesBE(all_ones, sizeof(all_ones), lldb::eByteOrderBig,
+                       sizeof(void *));
+
+  for (const DataExtractor *DE : {&OnesLE, &OnesBE}) {
+    lldb::offset_t offset = 0;
+    auto sval = DE->GetAPSInt(&offset, 16, /*is_signed=*/true);
+    ASSERT_TRUE(sval.has_value());
+    EXPECT_EQ("-1", to_decimal(*sval));
+
+    offset = 0;
+    auto uval = DE->GetAPSInt(&offset, 16, /*is_signed=*/false);
+    ASSERT_TRUE(uval.has_value());
+    EXPECT_EQ("340282366920938463463374607431768211455", to_decimal(*uval));
+  }
+}
+
+TEST(DataExtractorTest, GetAPIntAndAPSIntBitfield128) {
+  uint8_t buffer[16] = {0x01, 0x82, 0x03, 0x04, 0x05, 0x06, 0x07, 0x88,
+                        0x09, 0x9a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0xf0};
+  DataExtractor LE(buffer, sizeof(buffer), lldb::eByteOrderLittle,
+                   sizeof(void *));
+  DataExtractor BE(buffer, sizeof(buffer), lldb::eByteOrderBig, sizeof(void *));
+
+  const llvm::APInt full_le(128, "f00f0e0d0c0b9a098807060504038201", 16);
+  const llvm::APInt full_be(128, "0182030405060788099a0b0c0d0e0ff0", 16);
+
+  lldb::offset_t offset;
+
+  // bitfield_bit_size == 0 extracts the full 128-bit value.
+  offset = 0;
+  auto uval = LE.GetAPIntBitfield(&offset, 16, 0, 5);
+  ASSERT_TRUE(uval.has_value());
+  EXPECT_EQ(full_le, *uval);
+  EXPECT_EQ(16U, offset);
+
+  offset = 0;
+  uval = BE.GetAPIntBitfield(&offset, 16, 0, 5);
+  ASSERT_TRUE(uval.has_value());
+  EXPECT_EQ(full_be, *uval);
+  EXPECT_EQ(16U, offset);
+
+  // Full 128-bit bitfield.
+  offset = 0;
+  auto sval = LE.GetAPSIntBitfield(&offset, 16, 128, 0, /*is_signed=*/true);
+  ASSERT_TRUE(sval.has_value());
+  EXPECT_EQ(full_le, *sval);
+  EXPECT_TRUE(sval->isSigned());
+  EXPECT_EQ(16U, offset);
+
+  offset = 0;
+  sval = BE.GetAPSIntBitfield(&offset, 16, 128, 0, /*is_signed=*/true);
+  ASSERT_TRUE(sval.has_value());
+  EXPECT_EQ(full_be, *sval);
+  EXPECT_TRUE(sval->isSigned());
+  EXPECT_EQ(16U, offset);
+
+  // 8-bit bitfield at offset 8 (value 0x82 in both LE and BE).
+  offset = 0;
+  uval = LE.GetAPIntBitfield(&offset, 16, 8, 8);
+  ASSERT_TRUE(uval.has_value());
+  EXPECT_EQ(llvm::APInt(128, 0x82), *uval);
+  EXPECT_EQ(16U, offset);
+
+  offset = 0;
+  uval = BE.GetAPIntBitfield(&offset, 16, 8, 8);
+  ASSERT_TRUE(uval.has_value());
+  EXPECT_EQ(llvm::APInt(128, 0x82), *uval);
+  EXPECT_EQ(16U, offset);
+
+  offset = 0;
+  sval = LE.GetAPSIntBitfield(&offset, 16, 8, 8, /*is_signed=*/true);
+  ASSERT_TRUE(sval.has_value());
+  EXPECT_EQ(llvm::APInt(128, "ffffffffffffffffffffffffffffff82", 16), *sval);
+  EXPECT_EQ(16U, offset);
+
+  offset = 0;
+  sval = BE.GetAPSIntBitfield(&offset, 16, 8, 8, /*is_signed=*/true);
+  ASSERT_TRUE(sval.has_value());
+  EXPECT_EQ(llvm::APInt(128, "ffffffffffffffffffffffffffffff82", 16), *sval);
+  EXPECT_EQ(16U, offset);
+
+  // 16-bit bitfield crossing the 64-bit word boundary (offset 60).
+  offset = 0;
+  uval = LE.GetAPIntBitfield(&offset, 16, 16, 60);
+  ASSERT_TRUE(uval.has_value());
+  EXPECT_EQ(llvm::APInt(128, 0xa098), *uval);
+
+  offset = 0;
+  sval = LE.GetAPSIntBitfield(&offset, 16, 16, 60, /*is_signed=*/true);
+  ASSERT_TRUE(sval.has_value());
+  EXPECT_EQ(llvm::APInt(128, "ffffffffffffffffffffffffffffa098", 16), *sval);
+
+  offset = 0;
+  uval = BE.GetAPIntBitfield(&offset, 16, 16, 60);
+  ASSERT_TRUE(uval.has_value());
+  EXPECT_EQ(llvm::APInt(128, 0x8099), *uval);
+
+  offset = 0;
+  sval = BE.GetAPSIntBitfield(&offset, 16, 16, 60, /*is_signed=*/true);
+  ASSERT_TRUE(sval.has_value());
+  EXPECT_EQ(llvm::APInt(128, "ffffffffffffffffffffffffffff8099", 16), *sval);
+
+  // 72-bit bitfield (> 64 bits) at offset 4.
+  offset = 0;
+  uval = LE.GetAPIntBitfield(&offset, 16, 72, 4);
+  ASSERT_TRUE(uval.has_value());
+  EXPECT_EQ(llvm::APInt(128, "00000000000000a09880706050403820", 16), *uval);
+
+  offset = 0;
+  sval = LE.GetAPSIntBitfield(&offset, 16, 72, 4, /*is_signed=*/true);
+  ASSERT_TRUE(sval.has_value());
+  EXPECT_EQ(llvm::APInt(128, "ffffffffffffffa09880706050403820", 16), *sval);
+
+  offset = 0;
+  uval = BE.GetAPIntBitfield(&offset, 16, 72, 4);
+  ASSERT_TRUE(uval.has_value());
+  EXPECT_EQ(llvm::APInt(128, "00000000000000182030405060788099", 16), *uval);
+
+  offset = 0;
+  sval = BE.GetAPSIntBitfield(&offset, 16, 72, 4, /*is_signed=*/true);
+  ASSERT_TRUE(sval.has_value());
+  EXPECT_EQ(llvm::APInt(128, "00000000000000182030405060788099", 16), *sval);
+
+  // 1-bit bitfield with bit set (1 unsigned, -1 signed).
+  offset = 0;
+  uval = LE.GetAPIntBitfield(&offset, 16, 1, 0);
+  ASSERT_TRUE(uval.has_value());
+  EXPECT_EQ(llvm::APInt(128, 1), *uval);
+
+  offset = 0;
+  sval = LE.GetAPSIntBitfield(&offset, 16, 1, 0, /*is_signed=*/true);
+  ASSERT_TRUE(sval.has_value());
+  EXPECT_EQ(llvm::APInt::getAllOnes(128), *sval);
+
+  offset = 0;
+  uval = BE.GetAPIntBitfield(&offset, 16, 1, 7);
+  ASSERT_TRUE(uval.has_value());
+  EXPECT_EQ(llvm::APInt(128, 1), *uval);
+
+  offset = 0;
+  sval = BE.GetAPSIntBitfield(&offset, 16, 1, 7, /*is_signed=*/true);
+  ASSERT_TRUE(sval.has_value());
+  EXPECT_EQ(llvm::APInt::getAllOnes(128), *sval);
+
+  // Out-of-range bitfield parameters leave offset unmodified.
+  offset = 0;
+  EXPECT_EQ(std::nullopt, LE.GetAPIntBitfield(&offset, 16, 129, 0));
+  EXPECT_EQ(0U, offset);
+
+  offset = 0;
+  EXPECT_EQ(std::nullopt, LE.GetAPIntBitfield(&offset, 16, 16, 120));
+  EXPECT_EQ(0U, offset);
+
+  offset = 0;
+  EXPECT_EQ(std::nullopt,
+            LE.GetAPSIntBitfield(&offset, 16, 1, UINT32_MAX, true));
+  EXPECT_EQ(0U, offset);
+
+  offset = 0;
+  EXPECT_EQ(std::nullopt, BE.GetAPSIntBitfield(&offset, 16, 16, 120, false));
+  EXPECT_EQ(0U, offset);
 }

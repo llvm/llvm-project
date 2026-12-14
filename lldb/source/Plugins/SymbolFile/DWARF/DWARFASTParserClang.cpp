@@ -2412,6 +2412,8 @@ size_t DWARFASTParserClang::ParseChildEnumerators(
 
   size_t enumerators_added = 0;
 
+  Log *log = GetLog(DWARFLog::TypeCompletion | DWARFLog::Lookups);
+
   for (DWARFDIE die : parent_die.children()) {
     const dw_tag_t tag = die.Tag();
     if (tag != DW_TAG_enumerator)
@@ -2422,7 +2424,7 @@ size_t DWARFASTParserClang::ParseChildEnumerators(
       continue;
 
     const char *name = nullptr;
-    std::optional<uint64_t> enum_value;
+    std::optional<DWARFFormValue> enum_value;
     Declaration decl;
 
     for (size_t i = 0; i < attributes.Size(); ++i) {
@@ -2431,10 +2433,7 @@ size_t DWARFASTParserClang::ParseChildEnumerators(
       if (attributes.ExtractFormValueAtIndex(i, form_value)) {
         switch (attr) {
         case DW_AT_const_value:
-          if (is_signed)
-            enum_value = form_value.Signed();
-          else
-            enum_value = form_value.Unsigned();
+          enum_value = form_value;
           break;
 
         case DW_AT_name:
@@ -2460,9 +2459,17 @@ size_t DWARFASTParserClang::ParseChildEnumerators(
     }
 
     if (name && name[0] && enum_value) {
-      m_ast.AddEnumerationValueToEnumerationType(
-          clang_type, decl, name, *enum_value, enumerator_byte_size * 8);
-      ++enumerators_added;
+      llvm::Expected<llvm::APSInt> value = ExtractIntFromFormValue(
+          enumerator_byte_size * 8, !is_signed, *enum_value);
+      if (value) {
+        m_ast.AddEnumerationValueToEnumerationType(clang_type, decl, name,
+                                                   *value);
+        ++enumerators_added;
+      } else {
+        LLDB_LOG_ERROR(log, value.takeError(),
+                       "{1:x8}: failed to get enumerator value of '{2}': {0}",
+                       die.GetID(), name);
+      }
     }
   }
   return enumerators_added;
@@ -2926,48 +2933,68 @@ llvm::Expected<llvm::APInt> DWARFASTParserClang::ExtractIntFromFormValue(
   clang::ASTContext &ast = ts.getASTContext();
 
   const unsigned type_bits = ast.getIntWidth(qt);
-  const bool is_unsigned = qt->isUnsignedIntegerType();
+  const bool is_unsigned = qt->isUnsignedIntegerOrEnumerationType();
+  return ExtractIntFromFormValue(type_bits, is_unsigned, form_value);
+}
 
-  // The maximum int size supported at the moment by this function. Limited
-  // by the uint64_t return type of DWARFFormValue::Signed/Unsigned.
-  constexpr std::size_t max_bit_size = 64;
+llvm::Expected<llvm::APSInt> DWARFASTParserClang::ExtractIntFromFormValue(
+    size_t bit_width, bool is_unsigned,
+    const DWARFFormValue &form_value) const {
+  if (bit_width == 0)
+    return llvm::createStringErrorV("Cannot extract integer with 0 bit width");
 
-  // For values bigger than 64 bit (e.g. __int128_t values),
-  // DWARFFormValue's Signed/Unsigned functions will return wrong results so
-  // emit an error for now.
-  if (type_bits > max_bit_size) {
-    auto msg = llvm::formatv("Can only parse integers with up to {0} bits, but "
-                             "given integer has {1} bits.",
-                             max_bit_size, type_bits);
-    return llvm::createStringError(llvm::inconvertibleErrorCode(), msg.str());
+  std::optional<llvm::APInt> result = form_value.AsAPInt();
+  if (!result)
+    return llvm::createStringErrorV("Unsupported form: {0}", form_value.Form());
+
+  switch (form_value.Form()) {
+  case llvm::dwarf::DW_FORM_udata:
+    if (!is_unsigned)
+      *result = result->zext(result->getBitWidth() + 1);
+    break;
+
+  case llvm::dwarf::DW_FORM_sdata:
+  case llvm::dwarf::DW_FORM_implicit_const:
+    if (is_unsigned && result->isNegative()) {
+      llvm::APSInt signed_val(std::move(*result), /*isUnsigned=*/false);
+      return llvm::createStringErrorV(
+          "Can't store negative value {0} in unsigned integer with {1} bits",
+          signed_val, bit_width);
+    }
+    break;
+
+  // The DW_FORM_dataN forms have unspecified signedness. Assume they are
+  // truncated. This matches what GCC generates. For a bit width of 32, it would
+  // encode 0xff as DW_FORM_data1 for both signed and unsigned types.
+  case llvm::dwarf::DW_FORM_data1:
+  case llvm::dwarf::DW_FORM_data2:
+  case llvm::dwarf::DW_FORM_data4:
+  case llvm::dwarf::DW_FORM_data8:
+  case llvm::dwarf::DW_FORM_data16:
+    if (result->getBitWidth() < bit_width)
+      *result = result->zext(bit_width);
+    break;
+
+  default:
+    break;
   }
 
-  // Construct an APInt with the maximum bit size and the given integer.
-  llvm::APInt result(max_bit_size, form_value.Unsigned(), !is_unsigned);
+  llvm::APSInt value(std::move(*result), is_unsigned);
 
   // Calculate how many bits are required to represent the input value.
-  // For unsigned types, take the number of active bits in the APInt.
-  // For signed types, ask APInt how many bits are required to represent the
-  // signed integer.
+  // The bit width of the APSInt may be larger than what is required.
   const unsigned required_bits =
-      is_unsigned ? result.getActiveBits() : result.getSignificantBits();
+      is_unsigned ? value.getActiveBits() : value.getSignificantBits();
 
   // If the input value doesn't fit into the integer type, return an error.
-  if (required_bits > type_bits) {
-    std::string value_as_str = is_unsigned
-                                   ? std::to_string(form_value.Unsigned())
-                                   : std::to_string(form_value.Signed());
-    auto msg = llvm::formatv("Can't store {0} value {1} in integer with {2} "
-                             "bits.",
-                             (is_unsigned ? "unsigned" : "signed"),
-                             value_as_str, type_bits);
-    return llvm::createStringError(llvm::inconvertibleErrorCode(), msg.str());
+  if (required_bits > bit_width) {
+    return llvm::createStringErrorV("Can't store {0} value {1} in integer with "
+                                    "{2} bits, at least {3} bits are required",
+                                    (is_unsigned ? "unsigned" : "signed"),
+                                    value, bit_width, required_bits);
   }
 
-  // Trim the result to the bit width our the int type.
-  if (result.getBitWidth() > type_bits)
-    result = result.trunc(type_bits);
-  return result;
+  return value.extOrTrunc(bit_width);
 }
 
 void DWARFASTParserClang::CreateStaticMemberVariable(
