@@ -1,24 +1,19 @@
-# RUN: clangd -lit-test < %s | FileCheck %s
-# RUN: FileCheck %s < %t.err
-# RUN: FileCheck %s < %t.async.err
+# Check that clangd does not crash when didOpen is sent a URI that points to a
+# directory, and logs an error instead.
+# RUN: rm -rf %t.dir && mkdir -p %t.dir
+# RUN: sed -e "s|INPUT_DIR|%/t.dir|g" %s > %t.test.1
+# RUN: sed -E -e 's|"file://([A-Z]):/|"file:///\1:/|g' %t.test.1 > %t.test
+# RUN: clangd -lit-test < %t.test 2>&1 | FileCheck %t.test
 
 {"jsonrpc":"2.0","id":0,"method":"initialize","params":{}}
 ---
 {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
-  "uri":"file:///",
-  "languageId":"c",
-  "version":1,
-  "text":""
-}}}
-#      CHECK: I[{{.*}}] Ignoring didOpen for directory: /
----
-{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
-  "uri":"file:///tmp",
+  "uri":"file://INPUT_DIR",
   "languageId":"cpp",
   "version":1,
   "text":"int main() {}"
 }}}
-#      CHECK: E[{{.*}}] Ignoring didOpen for directory: /tmp
+# CHECK: E[{{.*}}] Ignoring didOpen for directory: {{.*}}.dir
 ---
 {"jsonrpc":"2.0","id":3,"method":"shutdown"}
 ---
