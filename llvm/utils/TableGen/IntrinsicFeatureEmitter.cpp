@@ -89,13 +89,13 @@ parseImpliedFeatures(StringRef FeatureString,
 
 struct GuardEntry {
   FeatureGuardAlternatives Clauses;
-  unsigned CheckIndex;
+  RequiredFeatureSet ImpliedFeatures;
+  unsigned PredicateIndex;
   unsigned ExpressionOffset;
   unsigned NameOffset;
 };
 
 using GuardKey = std::tuple<StringRef, StringRef, StringRef, StringRef>;
-using GuardCheck = std::pair<StringRef, RequiredFeatureSet>;
 
 // One TargetGuard variant of an intrinsic.
 struct VariantEntry {
@@ -160,11 +160,12 @@ static void emitIntrinsicFeatureChecks(const RecordKeeper &Records,
       PrintFatalError(R, "duplicate subtarget feature: " + Name);
   }
 
-  SequenceToOffsetTable<FeatureGuardAlternatives> ClauseTable(std::nullopt);
+  SequenceToOffsetTable<FeatureGuardAlternatives> FeatureBitsTable(
+      std::nullopt);
   SequenceToOffsetTable<std::vector<unsigned char>> TypeTable(std::nullopt);
   SequenceToOffsetTable<std::vector<unsigned>> GuardIndexTable(std::nullopt);
   StringToOffsetTable GuardStrings;
-  UniqueVector<GuardCheck> Checks;
+  UniqueVector<StringRef> Predicates;
   std::map<GuardKey, unsigned> GuardIndices;
   std::vector<GuardEntry> Guards;
   auto GetGuardIndex = [&](const Record *Guard) {
@@ -176,13 +177,13 @@ static void emitIntrinsicFeatureChecks(const RecordKeeper &Records,
         GuardKey(Name, Expression, Predicate, Implied), Guards.size());
     if (Inserted) {
       auto Clauses = parseGuard(Expression, Features, Guard, Prefix);
-      ClauseTable.add(Clauses);
+      FeatureBitsTable.add(Clauses);
       auto ImpliedFeatures =
           parseImpliedFeatures(Implied, Features, Guard, Prefix);
-      // The predicate switch and the implied-feature table share this index.
-      unsigned CheckIndex =
-          Checks.insert({Predicate, std::move(ImpliedFeatures)}) - 1;
-      Guards.push_back({std::move(Clauses), CheckIndex,
+      FeatureBitsTable.add({ImpliedFeatures});
+      unsigned PredicateIndex = Predicates.insert(Predicate) - 1;
+      Guards.push_back({std::move(Clauses), std::move(ImpliedFeatures),
+                        PredicateIndex,
                         GuardStrings.GetOrAddStringOffset(Expression),
                         GuardStrings.GetOrAddStringOffset(Name)});
     }
@@ -233,33 +234,23 @@ static void emitIntrinsicFeatureChecks(const RecordKeeper &Records,
   };
   auto PrintUnsigned = [](raw_ostream &OS, unsigned Value) { OS << Value; };
 
-  emitSequenceTable(OS, "FeatureBitset", Namespace + "IntrinsicFeatureClauses",
-                    ClauseTable, PrintFeatureSet);
+  emitSequenceTable(OS, "FeatureBitset", Namespace + "IntrinsicFeatureBits",
+                    FeatureBitsTable, PrintFeatureSet);
   emitSequenceTable(OS, "unsigned char",
                     Namespace + "IntrinsicOverloadTypeEncodings", TypeTable,
                     PrintUnsigned);
-  emitSequenceTable(OS, "unsigned", Namespace + "IntrinsicGuardIndices",
+  emitSequenceTable(OS, "uint16_t", Namespace + "IntrinsicGuardIndices",
                     GuardIndexTable, PrintUnsigned);
-
-  OS << "static constexpr FeatureBitset " << Namespace
-     << "IntrinsicImpliedFeatureBits[] = {\n";
-  for (const GuardCheck &Check : Checks) {
-    OS << "  ";
-    PrintFeatureSet(OS, Check.second);
-    OS << ",\n";
-  }
-  if (Checks.empty())
-    OS << "  {},\n";
-  OS << "};\n";
 
   GuardStrings.EmitStringTableDef(OS, Namespace + "IntrinsicGuardStrings");
 
   OS << "\nstatic constexpr IntrinsicFeatureGuard " << Namespace
      << "IntrinsicFeatureGuards[] = {\n";
   for (const GuardEntry &Guard : Guards)
-    OS << "  {" << ClauseTable.get(Guard.Clauses) << ", "
-       << Guard.Clauses.size() << ", " << Guard.ExpressionOffset << ", "
-       << Guard.CheckIndex << ", " << Guard.NameOffset << "},\n";
+    OS << "  {" << Guard.ExpressionOffset << ", " << Guard.NameOffset << ", "
+       << FeatureBitsTable.get(Guard.Clauses) << ", "
+       << FeatureBitsTable.get({Guard.ImpliedFeatures}) << ", "
+       << Guard.Clauses.size() << ", " << Guard.PredicateIndex << "},\n";
   OS << "};\n\n";
 
   SequenceToOffsetTable<std::vector<VariantRow>> VariantTable(std::nullopt);
@@ -274,7 +265,7 @@ static void emitIntrinsicFeatureChecks(const RecordKeeper &Records,
       OS, "IntrinsicFeatureVariant", Namespace + "IntrinsicVariants",
       VariantTable, [](raw_ostream &OS, const VariantRow &Entry) {
         auto [FirstTypeByte, NumTypeBytes, FirstGuard, NumGuards] = Entry;
-        OS << '{' << FirstTypeByte << ", " << NumTypeBytes << ", " << FirstGuard
+        OS << '{' << FirstTypeByte << ", " << FirstGuard << ", " << NumTypeBytes
            << ", " << NumGuards << '}';
       });
 
@@ -288,27 +279,26 @@ static void emitIntrinsicFeatureChecks(const RecordKeeper &Records,
   }
   OS << formatv(R"(};
 
-class {0}GuardedIntrinsicInfo : public GuardedIntrinsicInfo {{
+class {0}GuardedIntrinsicInfo final : public GuardedIntrinsicInfo {{
 protected:
   bool checkGuardPredicate(
       const IntrinsicFeatureGuard &Guard,
       const TargetSubtargetInfo &STI) const override {{
     const {0}Subtarget &ST =
         static_cast<const {0}Subtarget &>(STI);
-    switch (Guard.Index) {{
+    switch (Guard.PredicateIndex) {{
 )",
                 Namespace);
-  for (auto [I, Check] : enumerate(Checks))
+  for (auto [I, Predicate] : enumerate(Predicates))
     OS << "    case " << I << ":\n"
-       << "      return (" << Check.first << ");\n";
+       << "      return (" << Predicate << ");\n";
   OS << formatv(R"(    default: return false;
     }
   }
 public:
   {0}GuardedIntrinsicInfo()
       : GuardedIntrinsicInfo(
-            {0}IntrinsicFeatureClauses,
-            {0}IntrinsicImpliedFeatureBits,
+            {0}IntrinsicFeatureBits,
             {0}IntrinsicOverloadTypeEncodings,
             {0}IntrinsicGuardIndices,
             {0}IntrinsicFeatureGuards,

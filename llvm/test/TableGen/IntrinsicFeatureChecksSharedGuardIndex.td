@@ -2,33 +2,30 @@
 // RUN:   -intrinsic-feature-prefix=test -intrinsic-feature-namespace=TestTarget \
 // RUN:   -I %p/../../include %s | FileCheck %s
 
-// Index selects both a predicate case and an implied-feature bitset.
-// Guards with the same predicate and implied features share the index,
-// even when they have different diagnostic names.
-// CHECK: static constexpr unsigned TestTargetIntrinsicGuardIndices[] = {
+// Guards with the same predicate share a case even when their implied features
+// differ. Guards with the same implied features share a bitset offset.
+// CHECK: static constexpr FeatureBitset TestTargetIntrinsicFeatureBits[] = {
+// CHECK-NEXT:   /* 0 */ {},
+// CHECK-NEXT:   /* 1 */ {TestTarget::FeatureExample},
+// CHECK-NEXT:   /* 2 */ {TestTarget::FeatureOther},
+// CHECK-NEXT: };
+// CHECK: static constexpr uint16_t TestTargetIntrinsicGuardIndices[] = {
 // CHECK-NEXT:   /* 0 */ 0,
 // CHECK-NEXT:   /* 1 */ 1,
 // CHECK-NEXT:   /* 2 */ 2,
 // CHECK-NEXT:   /* 3 */ 3,
 // CHECK-NEXT: };
-// CHECK: static constexpr FeatureBitset TestTargetIntrinsicImpliedFeatureBits[] = {
-// CHECK-NEXT:   {TestTarget::FeatureOther},
-// CHECK-NEXT:   {},
-// CHECK-NEXT:   {TestTarget::FeatureOther},
-// CHECK-NEXT: };
 // CHECK: static constexpr IntrinsicFeatureGuard TestTargetIntrinsicFeatureGuards[] = {
-// CHECK-NEXT:   {0, 1, 1, 0, 0},
-// CHECK-NEXT:   {0, 1, 1, 0, 9},
-// CHECK-NEXT:   {0, 1, 1, 1, 0},
-// CHECK-NEXT:   {0, 1, 1, 2, 0},
+// CHECK-NEXT:   {1, 0, 1, 2, 1, 0},
+// CHECK-NEXT:   {1, 9, 1, 2, 1, 0},
+// CHECK-NEXT:   {1, 0, 1, 0, 1, 0},
+// CHECK-NEXT:   {1, 0, 1, 2, 1, 1},
 // CHECK-NEXT: };
 // CHECK: bool checkGuardPredicate(
-// CHECK: switch (Guard.Index) {
+// CHECK: switch (Guard.PredicateIndex) {
 // CHECK-NEXT:     case 0:
 // CHECK-NEXT:       return (true);
 // CHECK-NEXT:     case 1:
-// CHECK-NEXT:       return (true);
-// CHECK-NEXT:     case 2:
 // CHECK-NEXT:       return (ST.Enabled);
 // CHECK-NEXT:     default: return false;
 

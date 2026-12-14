@@ -418,8 +418,6 @@ class IITTypeSig<list<IIT_Base> vector, bit scalable, list<int> element> {
 class LLVMType<ValueType vt> {
   ValueType VT = vt;
 
-  // IIT_all_FixedTypes contains IIT_VT and IIT_Int records with known VTs.
-  // IIT_ANY and IIT_MATCH use overload indices and are outside this lookup.
   list<IIT_Base> IITs = !filter(iit, IIT_all_FixedTypes,
     !not(!empty(!filter(iit_vt, iit.VTs,
       !eq(iit_vt, !if(vt.isVector, vt.ElementType, vt))))));
@@ -486,7 +484,6 @@ class LLVMVectorOfPointers<IIT_Vec lanes, bit scalable,
 //    assigned an overload index and are a part of the overloaded types for an
 //    intrinsics.
 class LLVMDependentType<int oidx> : LLVMType<OtherVT> {
-
   // Overload index of the overload type that this dependent type is dependent
   // on.
   int OverloadIndex = oidx;

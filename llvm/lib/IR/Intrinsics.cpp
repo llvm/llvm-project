@@ -634,9 +634,9 @@ static Type *DecodeFixedType(ArrayRef<Intrinsic::IITDescriptor> &Infos,
   llvm_unreachable("unhandled");
 }
 
-void Intrinsic::decodeConcreteTypes(LLVMContext &Context,
-                                    ArrayRef<unsigned char> Encoding,
-                                    SmallVectorImpl<Type *> &Types) {
+void Intrinsic::IITDecoder::decodeConcreteTypes(
+    LLVMContext &Context, ArrayRef<unsigned char> Encoding,
+    SmallVectorImpl<Type *> &Types) {
   SmallVector<IITDescriptor, 8> Descriptors;
   unsigned Offset = 0;
   while (Offset < Encoding.size())

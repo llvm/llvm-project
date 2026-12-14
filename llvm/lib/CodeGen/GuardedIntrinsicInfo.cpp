@@ -48,9 +48,8 @@ bool GuardedIntrinsicInfo::checkVariant(
   return HasAvailableGuard;
 }
 
-GuardedIntrinsicInfo::CheckResult
-GuardedIntrinsicInfo::checkIntrinsic(const IntrinsicInst &II,
-                                     const TargetSubtargetInfo &STI) const {
+GuardedIntrinsicInfo::CheckResult GuardedIntrinsicInfo::verifyIntrinsicInst(
+    const IntrinsicInst &II, const TargetSubtargetInfo &STI) const {
   CheckResult Result;
   Intrinsic::ID ID = II.getIntrinsicID();
   ArrayRef<IntrinsicFeatureVariant> Variants = getVariants(ID);
@@ -65,8 +64,8 @@ GuardedIntrinsicInfo::checkIntrinsic(const IntrinsicInst &II,
   for (const IntrinsicFeatureVariant &V : Variants) {
     if (V.NumTypeBytes) {
       SmallVector<Type *, 4> Expected;
-      Intrinsic::decodeConcreteTypes(II.getContext(),
-                                     getOverloadTypeEncoding(V), Expected);
+      Intrinsic::IITDecoder::decodeConcreteTypes(
+          II.getContext(), getOverloadTypeEncoding(V), Expected);
       if (OverloadTys != Expected)
         continue;
     }

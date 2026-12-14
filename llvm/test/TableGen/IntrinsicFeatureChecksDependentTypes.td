@@ -9,11 +9,11 @@
 // CHECK-NEXT:   /* 6 */ 10, 35, 7,
 // CHECK-NEXT: };
 // CHECK: static constexpr IntrinsicFeatureVariant TestTargetIntrinsicVariants[] = {
-// CHECK-NEXT:   /* 0 */ {0, 4, 0, 1},
-// CHECK-NEXT:   /* 1 */ {2, 2, 0, 1},
-// CHECK-NEXT:   /* 2 */ {3, 1, 0, 1},
-// CHECK-NEXT:   /* 3 */ {4, 2, 0, 1},
-// CHECK-NEXT:   /* 4 */ {6, 3, 0, 1},
+// CHECK-NEXT:   /* 0 */ {0, 0, 4, 1},
+// CHECK-NEXT:   /* 1 */ {2, 0, 2, 1},
+// CHECK-NEXT:   /* 2 */ {3, 0, 1, 1},
+// CHECK-NEXT:   /* 3 */ {4, 0, 2, 1},
+// CHECK-NEXT:   /* 4 */ {6, 0, 3, 1},
 // CHECK-NEXT: };
 // CHECK: static constexpr GuardedIntrinsicEntry TestTargetIntrinsicEntries[] = {
 // CHECK-NEXT:   {Intrinsic::test_dependent_float, 3, 1},
