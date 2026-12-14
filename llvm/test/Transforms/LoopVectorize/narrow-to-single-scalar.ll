@@ -582,10 +582,9 @@ define void @single_scalar_freeze_with_vector_user(ptr noalias %dst, ptr noalias
 ; VF4IC1-NEXT:    br label %[[VECTOR_PH:.*]]
 ; VF4IC1:       [[VECTOR_PH]]:
 ; VF4IC1-NEXT:    [[TMP0:%.*]] = add i64 [[X]], [[Y]]
-; VF4IC1-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i64> poison, i64 [[TMP0]], i64 0
+; VF4IC1-NEXT:    [[TMP2:%.*]] = freeze i64 [[TMP0]]
+; VF4IC1-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i64> poison, i64 [[TMP2]], i64 0
 ; VF4IC1-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT]], <4 x i64> poison, <4 x i32> zeroinitializer
-; VF4IC1-NEXT:    [[TMP1:%.*]] = freeze <4 x i64> [[BROADCAST_SPLAT]]
-; VF4IC1-NEXT:    [[TMP2:%.*]] = extractelement <4 x i64> [[TMP1]], i64 0
 ; VF4IC1-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[P]], i64 [[TMP2]]
 ; VF4IC1-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; VF4IC1:       [[VECTOR_BODY]]:
@@ -594,7 +593,7 @@ define void @single_scalar_freeze_with_vector_user(ptr noalias %dst, ptr noalias
 ; VF4IC1-NEXT:    [[BROADCAST_SPLATINSERT1:%.*]] = insertelement <4 x i8> poison, i8 [[TMP4]], i64 0
 ; VF4IC1-NEXT:    [[BROADCAST_SPLAT2:%.*]] = shufflevector <4 x i8> [[BROADCAST_SPLATINSERT1]], <4 x i8> poison, <4 x i32> zeroinitializer
 ; VF4IC1-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 [[INDEX]]
-; VF4IC1-NEXT:    store <4 x i64> [[TMP1]], ptr [[TMP5]], align 8
+; VF4IC1-NEXT:    store <4 x i64> [[BROADCAST_SPLAT]], ptr [[TMP5]], align 8
 ; VF4IC1-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[DST2]], i64 [[INDEX]]
 ; VF4IC1-NEXT:    store <4 x i8> [[BROADCAST_SPLAT2]], ptr [[TMP6]], align 1
 ; VF4IC1-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
@@ -611,10 +610,9 @@ define void @single_scalar_freeze_with_vector_user(ptr noalias %dst, ptr noalias
 ; VF2IC2-NEXT:    br label %[[VECTOR_PH:.*]]
 ; VF2IC2:       [[VECTOR_PH]]:
 ; VF2IC2-NEXT:    [[TMP0:%.*]] = add i64 [[X]], [[Y]]
-; VF2IC2-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i64> poison, i64 [[TMP0]], i64 0
+; VF2IC2-NEXT:    [[TMP2:%.*]] = freeze i64 [[TMP0]]
+; VF2IC2-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i64> poison, i64 [[TMP2]], i64 0
 ; VF2IC2-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x i64> [[BROADCAST_SPLATINSERT]], <2 x i64> poison, <2 x i32> zeroinitializer
-; VF2IC2-NEXT:    [[TMP1:%.*]] = freeze <2 x i64> [[BROADCAST_SPLAT]]
-; VF2IC2-NEXT:    [[TMP2:%.*]] = extractelement <2 x i64> [[TMP1]], i64 0
 ; VF2IC2-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[P]], i64 [[TMP2]]
 ; VF2IC2-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; VF2IC2:       [[VECTOR_BODY]]:
@@ -624,8 +622,8 @@ define void @single_scalar_freeze_with_vector_user(ptr noalias %dst, ptr noalias
 ; VF2IC2-NEXT:    [[BROADCAST_SPLAT2:%.*]] = shufflevector <2 x i8> [[BROADCAST_SPLATINSERT1]], <2 x i8> poison, <2 x i32> zeroinitializer
 ; VF2IC2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 [[INDEX]]
 ; VF2IC2-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[TMP5]], i64 16
-; VF2IC2-NEXT:    store <2 x i64> [[TMP1]], ptr [[TMP5]], align 8
-; VF2IC2-NEXT:    store <2 x i64> [[TMP1]], ptr [[TMP6]], align 8
+; VF2IC2-NEXT:    store <2 x i64> [[BROADCAST_SPLAT]], ptr [[TMP5]], align 8
+; VF2IC2-NEXT:    store <2 x i64> [[BROADCAST_SPLAT]], ptr [[TMP6]], align 8
 ; VF2IC2-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i8, ptr [[DST2]], i64 [[INDEX]]
 ; VF2IC2-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[TMP7]], i64 2
 ; VF2IC2-NEXT:    store <2 x i8> [[BROADCAST_SPLAT2]], ptr [[TMP7]], align 1
