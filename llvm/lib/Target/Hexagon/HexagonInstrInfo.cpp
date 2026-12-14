@@ -1384,51 +1384,6 @@ bool HexagonInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
       MBB.erase(MI);
       return true;
     }
-    case Hexagon::PS_vmulw: {
-      // Expand a 64-bit vector multiply into 2 32-bit scalar multiplies.
-      Register DstReg = MI.getOperand(0).getReg();
-      Register Src1Reg = MI.getOperand(1).getReg();
-      Register Src2Reg = MI.getOperand(2).getReg();
-      Register Src1SubHi = HRI.getSubReg(Src1Reg, Hexagon::isub_hi);
-      Register Src1SubLo = HRI.getSubReg(Src1Reg, Hexagon::isub_lo);
-      Register Src2SubHi = HRI.getSubReg(Src2Reg, Hexagon::isub_hi);
-      Register Src2SubLo = HRI.getSubReg(Src2Reg, Hexagon::isub_lo);
-      BuildMI(MBB, MI, MI.getDebugLoc(), get(Hexagon::M2_mpyi),
-              HRI.getSubReg(DstReg, Hexagon::isub_hi))
-          .addReg(Src1SubHi)
-          .addReg(Src2SubHi);
-      BuildMI(MBB, MI, MI.getDebugLoc(), get(Hexagon::M2_mpyi),
-              HRI.getSubReg(DstReg, Hexagon::isub_lo))
-          .addReg(Src1SubLo)
-          .addReg(Src2SubLo);
-      MBB.erase(MI);
-      return true;
-    }
-    case Hexagon::PS_vmulw_acc: {
-      // Expand 64-bit vector multiply with addition into 2 scalar multiplies.
-      Register DstReg = MI.getOperand(0).getReg();
-      Register Src1Reg = MI.getOperand(1).getReg();
-      Register Src2Reg = MI.getOperand(2).getReg();
-      Register Src3Reg = MI.getOperand(3).getReg();
-      Register Src1SubHi = HRI.getSubReg(Src1Reg, Hexagon::isub_hi);
-      Register Src1SubLo = HRI.getSubReg(Src1Reg, Hexagon::isub_lo);
-      Register Src2SubHi = HRI.getSubReg(Src2Reg, Hexagon::isub_hi);
-      Register Src2SubLo = HRI.getSubReg(Src2Reg, Hexagon::isub_lo);
-      Register Src3SubHi = HRI.getSubReg(Src3Reg, Hexagon::isub_hi);
-      Register Src3SubLo = HRI.getSubReg(Src3Reg, Hexagon::isub_lo);
-      BuildMI(MBB, MI, MI.getDebugLoc(), get(Hexagon::M2_maci),
-              HRI.getSubReg(DstReg, Hexagon::isub_hi))
-          .addReg(Src1SubHi)
-          .addReg(Src2SubHi)
-          .addReg(Src3SubHi);
-      BuildMI(MBB, MI, MI.getDebugLoc(), get(Hexagon::M2_maci),
-              HRI.getSubReg(DstReg, Hexagon::isub_lo))
-          .addReg(Src1SubLo)
-          .addReg(Src2SubLo)
-          .addReg(Src3SubLo);
-      MBB.erase(MI);
-      return true;
-    }
     case Hexagon::PS_pselect: {
       const MachineOperand &Op0 = MI.getOperand(0);
       const MachineOperand &Op1 = MI.getOperand(1);
@@ -5427,7 +5382,7 @@ int HexagonInstrInfo::srcDependence(MachineBasicBlock::instr_iterator SrcBeg,
                                     MachineBasicBlock::instr_iterator SrcEnd,
                                     MachineBasicBlock::instr_iterator RMII,
                                     const MIUseDefMap &MIUseDefs,
-                                    SmallPtrSetImpl<MachineInstr *> *DepSet,
+                                    SmallSetVector<MachineInstr *, 4> *DepSet,
                                     bool PreventDuplexSep,
                                     bool IsPullDown) const {
   const HexagonRegisterInfo *TRI = Subtarget.getRegisterInfo();
@@ -5509,19 +5464,19 @@ int HexagonInstrInfo::srcDependence(MachineBasicBlock::instr_iterator SrcBeg,
       int DefIdx = SrcDef.getOperandNo();
       int UseIdx = RMII->findRegisterUseOperandIdx(SrcDef.getReg(), TRI);
       if (UseIdx >= 0 && isDotNewOperand(*RMII, UseIdx)) {
-        if (DepSet && DepSet->insert(MI).second)
+        if (DepSet && DepSet->insert(MI))
           Dep |= srcDependence(SrcBeg, SrcEnd, MII, MIUseDefs, DepSet,
                                PreventDuplexSep, IsPullDown);
         Dep |= Dependency::SamePacketRAW;
       } else if (DefIdx >= 0 && (isDotTmpOperand(*MI, DefIdx) ||
                                  isDotCurOperand(*MI, DefIdx))) {
-        if (DepSet && DepSet->insert(MI).second)
+        if (DepSet && DepSet->insert(MI))
           Dep |= srcDependence(SrcBeg, SrcEnd, MII, MIUseDefs, DepSet,
                                PreventDuplexSep, IsPullDown);
         Dep |= Dependency::SamePacketRAW;
       } else if (DepSet && IsPullDown) {
         // Pull-down: RMII's regular read of MI's def must move with MI.
-        if (DepSet->insert(MI).second)
+        if (DepSet->insert(MI))
           Dep |= srcDependence(SrcBeg, SrcEnd, MII, MIUseDefs, DepSet,
                                PreventDuplexSep, IsPullDown);
         Dep |= Dependency::SamePacketWAR;
@@ -5536,20 +5491,20 @@ int HexagonInstrInfo::srcDependence(MachineBasicBlock::instr_iterator SrcBeg,
         continue;
       int DefIdx = RMII->findRegisterDefOperandIdx(SrcUse.getReg(), TRI);
       if (isDotNewOperand(*MI, SrcUse.getOperandNo())) {
-        if (DepSet && DepSet->insert(MI).second)
+        if (DepSet && DepSet->insert(MI))
           Dep |= srcDependence(SrcBeg, SrcEnd, MII, MIUseDefs, DepSet,
                                PreventDuplexSep, IsPullDown);
         Dep |= Dependency::SamePacketRAW;
       } else if (DefIdx >= 0 && (isDotTmpOperand(*RMII, DefIdx) ||
                                  isDotCurOperand(*RMII, DefIdx))) {
-        if (DepSet && DepSet->insert(MI).second)
+        if (DepSet && DepSet->insert(MI))
           Dep |= srcDependence(SrcBeg, SrcEnd, MII, MIUseDefs, DepSet,
                                PreventDuplexSep, IsPullDown);
         Dep |= Dependency::SamePacketRAW;
       } else if (DepSet) {
         // Regular def of RMII aliases with regular use of MI.
         // Pullup for RMII is legal only if MI is pulled up along with RMII.
-        if (DepSet->insert(MI).second)
+        if (DepSet->insert(MI))
           Dep |= srcDependence(SrcBeg, SrcEnd, MII, MIUseDefs, DepSet,
                                PreventDuplexSep, IsPullDown);
         Dep |= Dependency::SamePacketWAR;

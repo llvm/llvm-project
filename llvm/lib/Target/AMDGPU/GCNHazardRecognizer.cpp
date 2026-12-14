@@ -210,7 +210,7 @@ bool GCNHazardRecognizer::hasCoExecWindowModel() const {
       AMDGPU::isGFX1250(ST))
     return true;
 
-  if (ST.hasGFX950Insts() &&
+  if (ST.hasGFX940Insts() &&
       AMDGPU::getSchedStrategy(ST.getCLOpts(), MF.getFunction()) == "coexec")
     return true;
 
@@ -269,7 +269,8 @@ void GCNHazardRecognizer::updateTRANSState(const MachineInstr &MI) {
 void GCNHazardRecognizer::updateMultiCycleVALUState(const MachineInstr &MI) {
   if (!hasCoExecWindowModel())
     return;
-  // Multi-cycle VALU (CVT, etc.) blocks subsequent VALU for repeat rate cycles.
+  // Multi-cycle VALU (CVT, etc.) blocks subsequent VALU for BlockingCycles
+  // cycles.
   if (!SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true))
     return;
 
@@ -278,13 +279,14 @@ void GCNHazardRecognizer::updateMultiCycleVALUState(const MachineInstr &MI) {
       SIInstrInfo::isMFMA(MI) || SIInstrInfo::isTRANS(MI))
     return;
 
-  unsigned RepeatRate = TII.getRepeatRate(MI);
-  if (RepeatRate > 1) {
+  unsigned BlockingCycles = TII.getBlockingCycles(MI);
+  if (BlockingCycles > 1) {
     // bumpCycle's AdvanceCycle decrements once before the next pick's
     // hazard check (same convention as CyclesUntilTRANS), so to expose
-    // RepeatRate-1 cycles of shadow we must seed with RepeatRate.
-    CyclesUntilVALU = RepeatRate;
-    LLVM_DEBUG(dbgs() << "    Multi-cycle VALU: repeat=" << RepeatRate
+    // BlockingCycles-1 cycles of shadow we must seed with BlockingCycles.
+    CyclesUntilVALU = BlockingCycles;
+    LLVM_DEBUG(dbgs() << "    Multi-cycle VALU: BlockingCycles="
+                      << BlockingCycles
                       << ", CyclesUntilVALU=" << CyclesUntilVALU << "\n");
   }
 }
@@ -305,7 +307,7 @@ unsigned GCNHazardRecognizer::checkTRANSHazard(const MachineInstr &MI) const {
 
   if (SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true) &&
       !SIInstrInfo::isWMMA(MI) && !SIInstrInfo::isSWMMAC(MI) &&
-      TII.getRepeatRate(MI) > 1)
+      TII.getBlockingCycles(MI) > 1)
     return CyclesUntilTRANS;
 
   return 0;
@@ -317,7 +319,7 @@ GCNHazardRecognizer::checkMultiCycleVALUHazard(const MachineInstr &MI) const {
     return 0;
 
   // Multi-cycle VALU blocks anything on the VALU pipe - VALU, WMMA, SWMMAC,
-  // and TRANS - for RepeatRate-1 cycles. Only off-pipe instructions (MEM,
+  // and TRANS - for BlockingCycles-1 cycles. Only off-pipe instructions (MEM,
   // SALU, control) can fill the shadow.
   if (!SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true) &&
       !SIInstrInfo::isWMMA(MI) && !SIInstrInfo::isSWMMAC(MI) &&
@@ -440,17 +442,6 @@ static bool isDivFMas(unsigned Opcode) {
 
 static bool isSGetReg(unsigned Opcode) {
   return Opcode == AMDGPU::S_GETREG_B32 || Opcode == AMDGPU::S_GETREG_B32_const;
-}
-
-static bool isSSetReg(unsigned Opcode) {
-  switch (Opcode) {
-  case AMDGPU::S_SETREG_B32:
-  case AMDGPU::S_SETREG_B32_mode:
-  case AMDGPU::S_SETREG_IMM32_B32:
-  case AMDGPU::S_SETREG_IMM32_B32_mode:
-    return true;
-  }
-  return false;
 }
 
 static bool isRWLane(unsigned Opcode) {
@@ -597,7 +588,7 @@ GCNHazardRecognizer::getHazardType(SUnit *SU, int Stalls) {
   if (isSGetReg(MI->getOpcode()) && checkGetRegHazards(MI) > 0)
     return HazardType;
 
-  if (isSSetReg(MI->getOpcode()) && checkSetRegHazards(MI) > 0)
+  if (SIInstrInfo::isSSetReg(MI->getOpcode()) && checkSetRegHazards(MI) > 0)
     return HazardType;
 
   if (isRFE(MI->getOpcode()) && checkRFEHazards(MI) > 0)
@@ -758,7 +749,7 @@ unsigned GCNHazardRecognizer::PreEmitNoopsCommon(MachineInstr *MI) const {
   if (isSGetReg(MI->getOpcode()))
     return std::max(WaitStates, checkGetRegHazards(MI));
 
-  if (isSSetReg(MI->getOpcode()))
+  if (SIInstrInfo::isSSetReg(MI->getOpcode()))
     return std::max(WaitStates, checkSetRegHazards(MI));
 
   if (isRFE(MI->getOpcode()))
@@ -1261,7 +1252,7 @@ int GCNHazardRecognizer::getWaitStatesSinceDef(unsigned Reg,
 int GCNHazardRecognizer::getWaitStatesSinceSetReg(IsHazardFn IsHazard,
                                                   int Limit) const {
   auto IsHazardFn = [IsHazard](const MachineInstr &MI) {
-    return isSSetReg(MI.getOpcode()) && IsHazard(MI);
+    return SIInstrInfo::isSSetReg(MI.getOpcode()) && IsHazard(MI);
   };
 
   return getWaitStatesSince(IsHazardFn, Limit);
@@ -1974,6 +1965,8 @@ void GCNHazardRecognizer::fixHazards(MachineInstr *MI) {
     fixTDM(MI);
   if (ST.hasTransF16ToPartialVGPRWriteHazard())
     fixTransF16ToPartialVGPRWriteHazard(MI);
+  if (ST.hasTDMContextSaveHazard())
+    fixTDMContextSaveHazard(MI);
 }
 
 static bool isVCmpXWritesExec(const SIInstrInfo &TII, const SIRegisterInfo &TRI,
@@ -2788,6 +2781,11 @@ static unsigned getWMMAHazardInstInCategory(const MachineInstr &MI,
   return Category;
 }
 
+unsigned
+GCNHazardRecognizer::getMaxWMMACoexecutionWaitStates(const GCNSubtarget &ST) {
+  return ST.hasGFX125xLowestRateWMMA() ? 17 : 9;
+}
+
 int GCNHazardRecognizer::checkWMMACoexecutionHazards(MachineInstr *MI) const {
   if (!ST.hasWMMACoexecutionHazards())
     return 0;
@@ -2807,8 +2805,8 @@ int GCNHazardRecognizer::checkWMMACoexecutionHazards(MachineInstr *MI) const {
   const bool IsLowestRateWMMA = ST.hasGFX125xLowestRateWMMA();
   ArrayRef<int> RequiredWaitStates =
       IsWMMA ? ArrayRef<int>(WMMAWaitStates) : ArrayRef<int>(VALUWaitStates);
-  const int MaxWaitStates =
-      IsWMMA ? (IsLowestRateWMMA ? 17 : 9) : (IsLowestRateWMMA ? 16 : 8);
+  const int MaxWaitStates = IsWMMA ? getMaxWMMACoexecutionWaitStates(ST)
+                                   : (IsLowestRateWMMA ? 16 : 8);
 
   auto WindowFor = [=](const MachineInstr &I) -> std::optional<int> {
     if (!TII->isXDLWMMA(I))
@@ -4534,7 +4532,7 @@ bool GCNHazardRecognizer::fixScratchBaseForwardingHazard(MachineInstr *MI) {
 }
 
 bool GCNHazardRecognizer::fixSetRegMode(MachineInstr *MI) {
-  if (!isSSetReg(MI->getOpcode()) ||
+  if (!SIInstrInfo::isSSetReg(MI->getOpcode()) ||
       MI->getOperand(1).getImm() != AMDGPU::Hwreg::ID_MODE)
     return false;
 
@@ -4664,5 +4662,21 @@ bool GCNHazardRecognizer::fixTransF16ToPartialVGPRWriteHazard(
           TII.get(AMDGPU::S_WAITCNT_DEPCTR))
       .addImm(AMDGPU::DepCtr::encodeFieldVaVdst(0, ST));
 
+  return true;
+}
+
+bool GCNHazardRecognizer::fixTDMContextSaveHazard(MachineInstr *MI) {
+  if (!SIInstrInfo::usesTENSOR_CNT(*MI))
+    return false;
+
+  // The V_NOP has to be the very next instruction that issues, also when
+  // that would be another tensor instruction, a branch or s_endpgm.
+  MachineBasicBlock *MBB = MI->getParent();
+  auto NextI = skipMetaInstructionsForward(
+      std::next(MachineBasicBlock::iterator(MI)), MBB->end());
+  if (NextI != MBB->end() && NextI->getOpcode() == AMDGPU::V_NOP_e32)
+    return false;
+
+  BuildMI(*MBB, NextI, MI->getDebugLoc(), TII.get(AMDGPU::V_NOP_e32));
   return true;
 }

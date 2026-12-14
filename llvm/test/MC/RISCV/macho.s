@@ -1,5 +1,5 @@
-; RUN: llvm-mc -triple riscv32-apple-macho %s -o - | FileCheck %s
-; RUN: llvm-mc -triple riscv32-apple-macho -filetype=obj %s -o %t.o
+; RUN: llvm-mc -triple riscv32-apple-firmware %s -o - | FileCheck %s
+; RUN: llvm-mc -triple riscv32-apple-firmware -filetype=obj %s -o %t.o
 ; RUN: llvm-objdump -d %t.o | FileCheck %s --check-prefix=CHECK-DIS
 ; RUN: llvm-nm %t.o | FileCheck %s --check-prefix=CHECK-SYMS
 

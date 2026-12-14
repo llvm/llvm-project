@@ -1,4 +1,4 @@
-# RUN: llc -march=hexagon -run-pass global-schedV2 %s -o - | FileCheck %s
+# RUN: llc -enable-global-sched=true -march=hexagon -run-pass global-schedV2 %s -o - | FileCheck %s
 
 # Check that this doesn't crash.
 # CHECK: f0

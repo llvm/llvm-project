@@ -407,13 +407,13 @@ static void checkAttrArgsAreCapabilityObjs(Sema &S, Decl *D,
 
     QualType ArgTy = ArgExp->getType();
 
-    // A pointer to member expression of the form  &MyClass::mu is treated
-    // specially -- we need to look at the type of the member.
+    // A pointer to member expression of the form &MyClass::mu is treated
+    // specially -- we need to look at the type of the member. The analysis
+    // reads it as that member of any object.
     if (const auto *UOp = dyn_cast<UnaryOperator>(ArgExp))
       if (UOp->getOpcode() == UO_AddrOf)
-        if (const auto *DRE = dyn_cast<DeclRefExpr>(UOp->getSubExpr()))
-          if (DRE->getDecl()->isCXXInstanceMember())
-            ArgTy = DRE->getDecl()->getType();
+        if (const auto *MPT = ArgTy->getAs<MemberPointerType>())
+          ArgTy = MPT->getPointeeType();
 
     // First see if we can just cast to record type, or pointer to record type.
     const auto *RD = getRecordDecl(ArgTy);
@@ -528,11 +528,15 @@ bool Sema::checkInstantiatedThreadSafetyAttrs(const Decl *D, const Attr *A) {
   return checkThreadSafetyValueDeclIsFunPtr(*this, VD, *A);
 }
 
+template <typename AttrType> static bool isAttrWithoutArgsImpl(const Attr *A) {
+  const auto *TA = dyn_cast<AttrType>(A);
+  return TA && TA->args_size() == 0;
+}
+
+// Note: avoid folding over a lambda that names the pack; GCC 7 rejects it
+// ("parameter packs not expanded with '...'").
 template <typename... AttrTypes> static bool isAttrWithoutArgs(const Attr *A) {
-  return (... || [A] {
-    const auto *TA = dyn_cast<AttrTypes>(A);
-    return TA && TA->args_size() == 0;
-  }());
+  return (... || isAttrWithoutArgsImpl<AttrTypes>(A));
 }
 
 void Sema::CheckFieldCapabilityAttrs(const RecordDecl *Record) {
@@ -8869,6 +8873,7 @@ NamedDecl *Sema::DeclClonePragmaWeak(NamedDecl *ND, const IdentifierInfo *II,
   NamedDecl *NewD = nullptr;
   if (auto *FD = dyn_cast<FunctionDecl>(ND)) {
     FunctionDecl *NewFD;
+    // FIXME: Missing call to CheckFunctionDeclaration().
     // FIXME: Mangling?
     // FIXME: Is the qualifier info correct?
     // FIXME: Is the DeclContext correct?
@@ -8909,43 +8914,19 @@ NamedDecl *Sema::DeclClonePragmaWeak(NamedDecl *ND, const IdentifierInfo *II,
 void Sema::DeclApplyPragmaWeak(Scope *S, NamedDecl *ND, const WeakInfo &W) {
   if (W.getAlias()) { // clone decl, impersonate __attribute(weak,alias(...))
     IdentifierInfo *NDId = ND->getIdentifier();
-    // FIXME: "hideous" code from Sema::LazilyCreateBuiltin
-    // to insert Decl at TU scope, sorry.
-    DeclContext *SavedContext = CurContext;
-    CurContext = Context.getTranslationUnitDecl();
-
-    LookupResult Previous(*this, W.getAlias(), W.getLocation(),
-                          LookupOrdinaryName, forRedeclarationInCurContext());
-    LookupName(Previous, TUScope);
-    FilterLookupForScope(Previous, CurContext, TUScope,
-                         /*ConsiderLinkage=*/true,
-                         /*AllowInlineNamespace=*/false);
-
-    // An alias is a definition, so cloning another alias of a name that is
-    // already an alias of this target, e.g. from a repeated #pragma weak or
-    // __attribute__((alias)), would be diagnosed as a redefinition.
-    if (llvm::any_of(Previous, [&](NamedDecl *Prev) {
-          return llvm::any_of(Prev->getUnderlyingDecl()->redecls(),
-                              [&](const Decl *D) {
-                                const auto *A = D->getAttr<AliasAttr>();
-                                return A && A->getAliasee() == NDId->getName();
-                              });
-        })) {
-      CurContext = SavedContext;
-      return;
-    }
-
     NamedDecl *NewD = DeclClonePragmaWeak(ND, W.getAlias(), W.getLocation());
     NewD->addAttr(
         AliasAttr::CreateImplicit(Context, NDId->getName(), W.getLocation()));
     NewD->addAttr(WeakAttr::CreateImplicit(Context, W.getLocation()));
+    addSynthesizedTopLevelDecl(NewD);
+    // FIXME: "hideous" code from Sema::LazilyCreateBuiltin
+    // to insert Decl at TU scope, sorry.
+    DeclContext *SavedContext = CurContext;
+    CurContext = Context.getTranslationUnitDecl();
     NewD->setDeclContext(CurContext);
     NewD->setLexicalDeclContext(CurContext);
-    CheckPragmaWeakAliasRedeclaration(NewD, Previous);
     PushOnScopeChains(NewD, S);
     CurContext = SavedContext;
-    if (!NewD->isInvalidDecl())
-      addSynthesizedTopLevelDecl(NewD);
   } else { // just add weak to existing
     ND->addAttr(WeakAttr::CreateImplicit(Context, W.getLocation()));
   }

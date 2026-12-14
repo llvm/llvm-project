@@ -1570,7 +1570,7 @@ bool HexagonPacketizerList::isLegalToPacketizeTogether(SUnit *SUI, SUnit *SUJ) {
     // 1. Volatile loads/stores can be packetized together, unless other
     //    rules prevent is.
     // 2. Store followed by a load is not allowed.
-    // 3. Store followed by a store is valid.
+    // 3. Store followed by a store is valid, unless the first is slot-0 only.
     // 4. Load followed by any memory operation is allowed.
     if (DepType == SDep::Order) {
       if (!PacketizeVolatiles) {
@@ -1601,6 +1601,15 @@ bool HexagonPacketizerList::isLegalToPacketizeTogether(SUnit *SUI, SUnit *SUJ) {
       // Don't reorder the loads if there is an order dependence. This would
       // occur if the first instruction must go in slot0.
       if (LoadJ && LoadI && HII->isPureSlot0(J)) {
+        FoundSequentialDependence = true;
+        break;
+      }
+
+      // A slot-0 store commits after the other store in its packet, so a
+      // slot-0-only store (e.g. HVX vmem) can't share one with a later
+      // aliasing store. ALLOCFRAME is glued with its store on purpose.
+      if (StoreJ && StoreI && HII->isPureSlot0(J) &&
+          J.getOpcode() != Hexagon::S2_allocframe) {
         FoundSequentialDependence = true;
         break;
       }
@@ -1823,6 +1832,16 @@ HexagonPacketizerList::addToPacket(MachineInstr &MI) {
   bool ExtMI = HII->isExtended(MI) || HII->isConstExtended(MI);
   bool Good = true;
 
+  // If MI's offset was changed to packetize it with a post-increment, restore
+  // it when MI starts a new packet. The original offset may not need an
+  // extender.
+  auto UndoChangedOffset = [&]() {
+    if (ChangedOffset == INT64_MAX)
+      return;
+    undoChangedOffset(MI);
+    ExtMI = HII->isExtended(MI) || HII->isConstExtended(MI);
+  };
+
   if (GlueToNewValueJump) {
     MachineInstr &NvjMI = *++MII;
     // We need to put both instructions in the same packet: MI and NvjMI.
@@ -1845,6 +1864,7 @@ HexagonPacketizerList::addToPacket(MachineInstr &MI) {
 
     if (!Good) {
       endPacket(MBB, MI);
+      UndoChangedOffset();
       assert(ResourceTracker->canReserveResources(MI));
       ResourceTracker->reserveResources(MI);
       if (ExtMI) {
@@ -1872,8 +1892,10 @@ HexagonPacketizerList::addToPacket(MachineInstr &MI) {
       useCalleesSP(MI);
       GlueAllocframeStore = false;
     }
+    UndoChangedOffset();
     ResourceTracker->reserveResources(MI);
-    reserveResourcesForConstExt();
+    if (ExtMI)
+      reserveResourcesForConstExt();
   }
 
   CurrentPacketMIs.push_back(&MI);

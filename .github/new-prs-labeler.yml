@@ -1041,6 +1041,12 @@ backend:DirectX:
       - clang/test/CodeGenDirectX/**
       - clang/test/SemaDirectX/**
 
+backend:PISA:
+  - changed-files:
+    - any-glob-to-any-file:
+      - llvm/lib/Target/PISA/**
+      - llvm/test/CodeGen/PISA/**
+
 backend:SPIR-V:
   - changed-files:
     - any-glob-to-any-file:
@@ -1569,5 +1575,7 @@ infrastructure:
 tools:llubi:
   - changed-files:
     - any-glob-to-any-file:
+      - llvm/include/llvm/UBAwareInterpreter/**
+      - llvm/lib/UBAwareInterpreter/**
       - llvm/tools/llubi/**
       - llvm/test/tools/llubi/**

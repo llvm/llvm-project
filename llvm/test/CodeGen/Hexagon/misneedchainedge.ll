@@ -1,4 +1,4 @@
-; RUN: llc -march=hexagon -prevent-duplex-separation=false < %s | FileCheck %s
+; RUN: llc -enable-global-sched=true -march=hexagon -prevent-duplex-separation=false < %s | FileCheck %s
 ; CHECK: [[ADDR:r[0-9]+]] = addasl([[BASE:r[0-9]+]],[[INDEX:r[0-9]+]],#3)
 ; CHECK: [[REG:r[0-9]+]] = ##57005
 ; CHECK: memw([[BASE]]+[[INDEX]]<<#3) = [[REG]]

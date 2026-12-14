@@ -20,6 +20,23 @@
 ; SPARC32-NEXT: declare double @__adddf3(double, double) [[NOMEM_ATTRS]]
 ; SPARC32-NEXT: declare float @__addsf3(float, float) [[NOMEM_ATTRS]]
 ; SPARC32-NEXT: declare fp128 @__addtf3(fp128, fp128) [[NOMEM_ATTRS]]
+; SPARC32-NEXT: declare void @__asan_after_dynamic_init() [[NOUNWIND_ATTRS:#[0-9]+]]
+; SPARC32-NEXT: declare void @__asan_alloca_poison(i32, i32) [[NOUNWIND_ATTRS]]
+; SPARC32-NEXT: declare void @__asan_allocas_unpoison(i32, i32) [[NOUNWIND_ATTRS]]
+; SPARC32-NEXT: declare void @__asan_before_dynamic_init(i32) [[NOUNWIND_ATTRS]]
+; SPARC32-NEXT: declare void @__asan_handle_no_return() [[NOUNWIND_ATTRS]]
+; SPARC32-NEXT: declare void @__asan_init() [[NOUNWIND_ATTRS]]
+; SPARC32-NEXT: declare void @__asan_poison_stack_memory(i32, i32) [[NOUNWIND_ATTRS]]
+; SPARC32-NEXT: declare void @__asan_register_elf_globals(i32, i32, i32) [[NOUNWIND_ATTRS]]
+; SPARC32-NEXT: declare void @__asan_report_exp_load_n(i32, i32, i32) [[NOUNWIND_ATTRS]]
+; SPARC32-NEXT: declare void @__asan_report_exp_store_n(i32, i32, i32) [[NOUNWIND_ATTRS]]
+; SPARC32-NEXT: declare void @__asan_report_load_n(i32, i32) [[NOUNWIND_ATTRS]]
+; SPARC32-NEXT: declare void @__asan_report_load_n_noabort(i32, i32) [[NOUNWIND_ATTRS]]
+; SPARC32-NEXT: declare void @__asan_report_store_n(i32, i32) [[NOUNWIND_ATTRS]]
+; SPARC32-NEXT: declare void @__asan_report_store_n_noabort(i32, i32) [[NOUNWIND_ATTRS]]
+; SPARC32-NEXT: declare void @__asan_unpoison_stack_memory(i32, i32) [[NOUNWIND_ATTRS]]
+; SPARC32-NEXT: declare void @__asan_unregister_elf_globals(i32, i32, i32) [[NOUNWIND_ATTRS]]
+; SPARC32-NEXT: declare void @__asan_version_mismatch_check_v8() [[NOUNWIND_ATTRS]]
 ; SPARC32-NEXT: declare i64 @__ashldi3(i64, i32) [[NOMEM_ATTRS]]
 ; SPARC32-NEXT: declare signext i16 @__ashlhi3(i16 signext, i32) [[NOMEM_ATTRS]]
 ; SPARC32-NEXT: declare i32 @__ashlsi3(i32, i32) [[NOMEM_ATTRS]]
@@ -229,6 +246,8 @@
 ; SPARC32-NEXT: declare float @__powisf2(float, i32) [[NOMEM_ATTRS]]
 ; SPARC32-NEXT: declare fp128 @__powitf2(fp128, i32) [[NOMEM_ATTRS]]
 ; SPARC32-NEXT: declare fp128 @__powl_finite(fp128, fp128) [[ERRNO_ATTRS]]
+; SPARC32-NEXT: declare void @__sanitizer_ptr_cmp(i32, i32) [[NOUNWIND_ATTRS]]
+; SPARC32-NEXT: declare void @__sanitizer_ptr_sub(i32, i32) [[NOUNWIND_ATTRS]]
 ; SPARC32-NEXT: declare void @__stack_chk_fail() [[NORETURN_ATTRS:#[0-9]+]]
 ; SPARC32-NEXT: declare double @__subdf3(double, double) [[NOMEM_ATTRS]]
 ; SPARC32-NEXT: declare float @__subsf3(float, float) [[NOMEM_ATTRS]]
@@ -482,6 +501,7 @@
 ; SPARC32-NEXT: declare fp128 @truncl(fp128) [[NOMEM_ATTRS]]
 ; SPARC32-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; SPARC32-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
+; SPARC32-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
 ; SPARC32-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
 ; SPARC32-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }
 ; SPARC32-NEXT: attributes [[ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
@@ -507,6 +527,23 @@
 ; SPARC64-NEXT: declare double @__adddf3(double, double) [[NOMEM_ATTRS]]
 ; SPARC64-NEXT: declare float @__addsf3(float, float) [[NOMEM_ATTRS]]
 ; SPARC64-NEXT: declare fp128 @__addtf3(fp128, fp128) [[NOMEM_ATTRS]]
+; SPARC64-NEXT: declare void @__asan_after_dynamic_init() [[NOUNWIND_ATTRS:#[0-9]+]]
+; SPARC64-NEXT: declare void @__asan_alloca_poison(i64, i64) [[NOUNWIND_ATTRS]]
+; SPARC64-NEXT: declare void @__asan_allocas_unpoison(i64, i64) [[NOUNWIND_ATTRS]]
+; SPARC64-NEXT: declare void @__asan_before_dynamic_init(i64) [[NOUNWIND_ATTRS]]
+; SPARC64-NEXT: declare void @__asan_handle_no_return() [[NOUNWIND_ATTRS]]
+; SPARC64-NEXT: declare void @__asan_init() [[NOUNWIND_ATTRS]]
+; SPARC64-NEXT: declare void @__asan_poison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; SPARC64-NEXT: declare void @__asan_register_elf_globals(i64, i64, i64) [[NOUNWIND_ATTRS]]
+; SPARC64-NEXT: declare void @__asan_report_exp_load_n(i64, i64, i32 zeroext) [[NOUNWIND_ATTRS]]
+; SPARC64-NEXT: declare void @__asan_report_exp_store_n(i64, i64, i32 zeroext) [[NOUNWIND_ATTRS]]
+; SPARC64-NEXT: declare void @__asan_report_load_n(i64, i64) [[NOUNWIND_ATTRS]]
+; SPARC64-NEXT: declare void @__asan_report_load_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; SPARC64-NEXT: declare void @__asan_report_store_n(i64, i64) [[NOUNWIND_ATTRS]]
+; SPARC64-NEXT: declare void @__asan_report_store_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; SPARC64-NEXT: declare void @__asan_unpoison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; SPARC64-NEXT: declare void @__asan_unregister_elf_globals(i64, i64, i64) [[NOUNWIND_ATTRS]]
+; SPARC64-NEXT: declare void @__asan_version_mismatch_check_v8() [[NOUNWIND_ATTRS]]
 ; SPARC64-NEXT: declare i64 @__ashldi3(i64, i32 signext) [[NOMEM_ATTRS]]
 ; SPARC64-NEXT: declare signext i16 @__ashlhi3(i16 signext, i32 signext) [[NOMEM_ATTRS]]
 ; SPARC64-NEXT: declare signext i32 @__ashlsi3(i32 signext, i32 signext) [[NOMEM_ATTRS]]
@@ -723,6 +760,8 @@
 ; SPARC64-NEXT: declare float @__powisf2(float, i32 signext) [[NOMEM_ATTRS]]
 ; SPARC64-NEXT: declare fp128 @__powitf2(fp128, i32 signext) [[NOMEM_ATTRS]]
 ; SPARC64-NEXT: declare fp128 @__powl_finite(fp128, fp128) [[ERRNO_ATTRS]]
+; SPARC64-NEXT: declare void @__sanitizer_ptr_cmp(i64, i64) [[NOUNWIND_ATTRS]]
+; SPARC64-NEXT: declare void @__sanitizer_ptr_sub(i64, i64) [[NOUNWIND_ATTRS]]
 ; SPARC64-NEXT: declare void @__stack_chk_fail() [[NORETURN_ATTRS:#[0-9]+]]
 ; SPARC64-NEXT: declare double @__subdf3(double, double) [[NOMEM_ATTRS]]
 ; SPARC64-NEXT: declare float @__subsf3(float, float) [[NOMEM_ATTRS]]
@@ -978,6 +1017,7 @@
 ; SPARC64-NEXT: declare fp128 @truncl(fp128) [[NOMEM_ATTRS]]
 ; SPARC64-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; SPARC64-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
+; SPARC64-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
 ; SPARC64-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
 ; SPARC64-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }
 ; SPARC64-NEXT: attributes [[ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }

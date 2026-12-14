@@ -255,7 +255,9 @@ uint32_t TypeUnit::addFileNameIntoLinetable(StringEntry *Dir,
                                             StringEntry *FileName) {
   uint32_t DirIdx = 0;
 
-  if (Dir->first() == "") {
+  // Before DWARF 5, index 0 is the compilation directory, which the table does
+  // not list. DWARF 5 lists every directory, the empty one included.
+  if (Dir->first() == "" && getVersion() < 5) {
     DirIdx = 0;
   } else {
     DirectoriesMapTy::iterator DirEntry = DirectoriesMap.find(Dir);

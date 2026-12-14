@@ -1865,69 +1865,33 @@ void CGOpenMPRuntime::registerVTableOffloadEntry(llvm::GlobalVariable *VTable,
 void CGOpenMPRuntime::emitAndRegisterVTable(CodeGenModule &CGM,
                                             CXXRecordDecl *CXXRecord,
                                             const VarDecl *VD) {
+  assert(CXXRecord && CXXRecord->isCompleteDefinition() &&
+         CXXRecord->isDynamicClass() && "expected a dynamic class");
   // Register C++ VTable to OpenMP Offload Entry if it's a new
   // CXXRecordDecl.
-  if (CXXRecord && CXXRecord->hasDefinition() && CXXRecord->isDynamicClass() &&
-      !CGM.getOpenMPRuntime().VTableDeclMap.contains(CXXRecord)) {
-    auto Res = CGM.getOpenMPRuntime().VTableDeclMap.try_emplace(CXXRecord, VD);
-    if (Res.second) {
-      CGM.EmitVTable(CXXRecord);
-      CodeGenVTables VTables = CGM.getVTables();
-      llvm::GlobalVariable *VTablesAddr = VTables.GetAddrOfVTable(CXXRecord);
-      assert(VTablesAddr && "Expected non-null VTable address");
-      // Must set VTables to weak since we're emitting them in multiple TUs now
-      if (VTablesAddr->hasExternalLinkage())
-        VTablesAddr->setLinkage(llvm::GlobalValue::WeakODRLinkage);
-      CGM.getOpenMPRuntime().registerVTableOffloadEntry(VTablesAddr, VD);
-      // Emit VTable for all the fields containing dynamic CXXRecord
-      for (const FieldDecl *Field : CXXRecord->fields()) {
-        if (CXXRecordDecl *RecordDecl = Field->getType()->getAsCXXRecordDecl())
-          emitAndRegisterVTable(CGM, RecordDecl, VD);
-      }
-      // Emit VTable for all dynamic parent class
-      for (CXXBaseSpecifier &Base : CXXRecord->bases()) {
-        if (CXXRecordDecl *BaseDecl = Base.getType()->getAsCXXRecordDecl())
-          emitAndRegisterVTable(CGM, BaseDecl, VD);
-      }
-    }
-  }
+  if (!CGM.getOpenMPRuntime().VTableDeclMap.try_emplace(CXXRecord, VD).second)
+    return;
+  CGM.EmitVTable(CXXRecord);
+  CodeGenVTables VTables = CGM.getVTables();
+  llvm::GlobalVariable *VTablesAddr = VTables.GetAddrOfVTable(CXXRecord);
+  assert(VTablesAddr && "Expected non-null VTable address");
+  // Must set VTables to weak since we're emitting them in multiple TUs now
+  if (VTablesAddr->hasExternalLinkage())
+    VTablesAddr->setLinkage(llvm::GlobalValue::WeakODRLinkage);
+  CGM.getOpenMPRuntime().registerVTableOffloadEntry(VTablesAddr, VD);
 }
 
 void CGOpenMPRuntime::registerVTable(const OMPExecutableDirective &D) {
   // Register VTable by scanning through the map clause of OpenMP target region.
-  // Get CXXRecordDecl and VarDecl from Expr.
-  auto GetVTableDecl = [](const Expr *E) {
-    QualType VDTy = E->getType();
-    CXXRecordDecl *CXXRecord = nullptr;
-    if (const auto *RefType = VDTy->getAs<LValueReferenceType>())
-      VDTy = RefType->getPointeeType();
-    if (VDTy->isPointerType())
-      CXXRecord = VDTy->getPointeeType()->getAsCXXRecordDecl();
-    else
-      CXXRecord = VDTy->getAsCXXRecordDecl();
-
-    const VarDecl *VD = nullptr;
-    if (auto *DRE = dyn_cast<DeclRefExpr>(E)) {
-      // Handle BindingDecls by redirecting to their DecompositionDecl.
-      if (auto *BD = dyn_cast<BindingDecl>(DRE->getDecl()))
-        VD = cast<VarDecl>(BD->getDecomposedDecl());
-      else
-        VD = cast<VarDecl>(DRE->getDecl());
-    } else if (auto *MRE = dyn_cast<MemberExpr>(E)) {
-      if (auto *BaseDRE = dyn_cast<DeclRefExpr>(MRE->getBase())) {
-        if (auto *BaseVD = dyn_cast<VarDecl>(BaseDRE->getDecl()))
-          VD = BaseVD;
-      }
-    }
-    return std::pair<CXXRecordDecl *, const VarDecl *>(CXXRecord, VD);
-  };
-  // Collect VTable from OpenMP map clause.
   for (const auto *C : D.getClausesOfKind<OMPMapClause>()) {
     for (const auto *E : C->varlist()) {
-      auto DeclPair = GetVTableDecl(E);
-      // Ensure VD is not null
-      if (DeclPair.second)
-        emitAndRegisterVTable(CGM, DeclPair.first, DeclPair.second);
+      const auto Decls = OMPMapClause::getVTableDecl(E);
+      const VarDecl *VD = Decls.second;
+      if (!VD)
+        continue;
+      OMPMapClause::forEachOffloadVTable(Decls.first, [&](CXXRecordDecl *RD) {
+        emitAndRegisterVTable(CGM, RD, VD);
+      });
     }
   }
 }
@@ -2952,10 +2916,11 @@ void CGOpenMPRuntime::emitProcBindClause(CodeGenFunction &CGF,
 }
 
 void CGOpenMPRuntime::emitFlush(CodeGenFunction &CGF, ArrayRef<const Expr *>,
-                                SourceLocation Loc, llvm::AtomicOrdering AO) {
+                                SourceLocation Loc, llvm::AtomicOrdering AO,
+                                llvm::AtomicScope Scope) {
   // The OpenMPIRBuilder emits a fence on a GPU, so GPUs always use it.
   if (CGF.CGM.getLangOpts().OpenMPIRBuilder || isGPU()) {
-    OMPBuilder.createFlush(CGF.Builder, AO);
+    OMPBuilder.createFlush(CGF.Builder, AO, Scope);
     return;
   }
   if (!CGF.HaveInsertPoint())
@@ -2966,31 +2931,33 @@ void CGOpenMPRuntime::emitFlush(CodeGenFunction &CGF, ArrayRef<const Expr *>,
   // A flush with a list is a strong flush, which is treated as seq_cst.
   switch (AO) {
   case llvm::AtomicOrdering::NotAtomic:
-  case llvm::AtomicOrdering::SequentiallyConsistent: {
-    // Build call void __kmpc_flush(ident_t *loc)
-    CGF.EmitRuntimeCall(OMPBuilder.getOrCreateRuntimeFunction(
-                            CGM.getModule(), OMPRTL___kmpc_flush),
-                        emitUpdateLocation(CGF, Loc));
+  case llvm::AtomicOrdering::SequentiallyConsistent:
+    AO = llvm::AtomicOrdering::SequentiallyConsistent;
+    if (Scope == llvm::AtomicScope::Device) {
+      // Build call void __kmpc_flush(ident_t *loc)
+      CGF.EmitRuntimeCall(OMPBuilder.getOrCreateRuntimeFunction(
+                              CGM.getModule(), OMPRTL___kmpc_flush),
+                          emitUpdateLocation(CGF, Loc));
+      return;
+    }
     break;
-  }
   case llvm::AtomicOrdering::Acquire:
   case llvm::AtomicOrdering::Release:
-  case llvm::AtomicOrdering::AcquireRelease: {
-    // Build call void __kmpc_flush_explicit(ident_t *loc, kmp_int32 order,
-    // kmp_int32 scope), where order is an __ATOMIC_* value and scope is the
-    // __MEMORY_SCOPE_* value for device scope.
-    llvm::Value *Args[] = {
-        emitUpdateLocation(CGF, Loc),
-        CGF.Builder.getInt32(static_cast<unsigned>(llvm::toCABI(AO))),
-        CGF.Builder.getInt32(static_cast<unsigned>(llvm::AtomicScope::Device))};
-    CGF.EmitRuntimeCall(OMPBuilder.getOrCreateRuntimeFunction(
-                            CGM.getModule(), OMPRTL___kmpc_flush_explicit),
-                        Args);
+  case llvm::AtomicOrdering::AcquireRelease:
     break;
-  }
   default:
     llvm_unreachable("Unexpected atomic ordering");
   }
+  // Build call void __kmpc_flush_explicit(ident_t *loc, kmp_int32 order,
+  // kmp_int32 scope), where order is an __ATOMIC_* value and scope is a
+  // __MEMORY_SCOPE_* value.
+  llvm::Value *Args[] = {
+      emitUpdateLocation(CGF, Loc),
+      CGF.Builder.getInt32(static_cast<unsigned>(llvm::toCABI(AO))),
+      CGF.Builder.getInt32(static_cast<unsigned>(Scope))};
+  CGF.EmitRuntimeCall(OMPBuilder.getOrCreateRuntimeFunction(
+                          CGM.getModule(), OMPRTL___kmpc_flush_explicit),
+                      Args);
 }
 
 namespace {
@@ -4075,7 +4042,7 @@ CGOpenMPRuntime::emitTaskInit(CodeGenFunction &CGF, SourceLocation Loc,
       C.getCanonicalTagType(KmpTaskTWithPrivatesQTyRD);
   QualType KmpTaskTWithPrivatesPtrQTy =
       C.getPointerType(KmpTaskTWithPrivatesQTy);
-  llvm::Type *KmpTaskTWithPrivatesPtrTy = CGF.Builder.getPtrTy(0);
+  llvm::Type *KmpTaskTWithPrivatesPtrTy = CGF.DefaultPtrTy;
   llvm::Value *KmpTaskTWithPrivatesTySize =
       CGF.getTypeSize(KmpTaskTWithPrivatesQTy);
   QualType SharedsPtrTy = C.getPointerType(SharedsTy);
@@ -12888,6 +12855,23 @@ void CGOpenMPRuntime::emitOutlinedFunctionCall(
   emitCall(CGF, Loc, OutlinedFn, Args);
 }
 
+void CGOpenMPRuntime::emitOutlinedFunctionCall(CodeGenFunction &CGF,
+                                               SourceLocation Loc,
+                                               llvm::Function *OutlinedFn,
+                                               const CGFunctionInfo &FnInfo,
+                                               const CallArgList &Args) const {
+  assert(Loc.isValid() && "Outlined function call location must be valid.");
+  assert(Args.size() == FnInfo.arg_size() &&
+         "Outlined function argument count mismatch.");
+  auto DL = ApplyDebugLocation::CreateDefaultArtificial(CGF, Loc);
+  llvm::CallBase *Call = nullptr;
+  CGF.EmitCall(FnInfo, CGCallee::forDirect(OutlinedFn), ReturnValueSlot(), Args,
+               &Call);
+  // As in emitCall(): the call does not unwind if the callee does not.
+  if (OutlinedFn->doesNotThrow())
+    Call->setDoesNotThrow();
+}
+
 void CGOpenMPRuntime::emitFunctionProlog(CodeGenFunction &CGF, const Decl *D) {
   if (const auto *FD = dyn_cast<FunctionDecl>(D))
     if (OMPDeclareTargetDeclAttr::isDeclareTargetDeclaration(FD))
@@ -13294,7 +13278,6 @@ class LastprivateConditionalRefChecker final
   StringRef UniqueDeclName;
   LValue IVLVal;
   llvm::Function *FoundFn = nullptr;
-  SourceLocation Loc;
 
 public:
   bool VisitDeclRefExpr(const DeclRefExpr *E) {
@@ -13719,8 +13702,8 @@ Address CGOpenMPSIMDRuntime::getAddrOfArtificialThreadPrivate(
 
 void CGOpenMPSIMDRuntime::emitFlush(CodeGenFunction &CGF,
                                     ArrayRef<const Expr *> Vars,
-                                    SourceLocation Loc,
-                                    llvm::AtomicOrdering AO) {
+                                    SourceLocation Loc, llvm::AtomicOrdering AO,
+                                    llvm::AtomicScope Scope) {
   llvm_unreachable("Not supported in SIMD-only mode");
 }
 
