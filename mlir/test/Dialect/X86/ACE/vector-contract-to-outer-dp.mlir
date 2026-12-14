@@ -3793,3 +3793,205 @@ module attributes {transform.with_named_sequence} {
     transform.yield
   }
 }
+
+// -----
+
+// Memory written before the contractions blocks the rewrite.
+
+
+!memrefA = memref<32x128x128xbf16>
+!memrefB = memref<32x128x128xbf16>
+!memrefC = memref<32x128x128xf32>
+!subA = memref<1x8x32xbf16, strided<[16384, 128, 1], offset: ?>>
+!subB = memref<1x32x8xbf16, strided<[16384, 128, 1], offset: ?>>
+!subC = memref<1x32x32xf32, strided<[16384, 128, 1], offset: ?>>
+!vecA = vector<1x8x16xbf16>
+!vecB = vector<1x16x8xbf16>
+!vecC = vector<1x16x16xf32>
+
+#map = affine_map<(d0, d1, d2, d3) -> (d0, d3, d1)>
+#map1 = affine_map<(d0, d1, d2, d3) -> (d0, d2, d3)>
+#map2 = affine_map<(d0, d1, d2, d3) -> (d0, d1, d2)>
+#trait = {
+  indexing_maps = [#map, #map1, #map2],
+  iterator_types = ["parallel", "parallel", "parallel", "reduction"],
+  kind = #vector.kind<add>
+}
+
+func.func @negative_batch_matmul_bf16_A_flat_trans_B_flat_trans_write_before_contract(
+    %arg0: !memrefA, %arg1: !memrefB, %arg2: !memrefC) {
+  %c16 = arith.constant 16 : index
+  %0 = ub.poison : f32
+  %1 = ub.poison : bf16
+  %c0 = arith.constant 0 : index
+  %c128 = arith.constant 128 : index
+  %c32 = arith.constant 32 : index
+  %c1 = arith.constant 1 : index
+  %c8 = arith.constant 8 : index
+  scf.for %arg5 = %c0 to %c32 step %c1 {
+    %subview = memref.subview %arg2[%arg5, %c0, %c0]
+        [1, 32, 32] [1, 1, 1] : !memrefC to !subC
+    %2 = vector.transfer_read %subview[%c0, %c0, %c0], %0
+        {in_bounds = [true, true, true]} : !subC, !vecC
+    %3 = vector.transfer_read %subview[%c0, %c0, %c16], %0
+        {in_bounds = [true, true, true]} : !subC, !vecC
+    %4 = vector.transfer_read %subview[%c0, %c16, %c0], %0
+        {in_bounds = [true, true, true]} : !subC, !vecC
+    %5 = vector.transfer_read %subview[%c0, %c16, %c16], %0
+        {in_bounds = [true, true, true]} : !subC, !vecC
+    %6:4 = scf.for %arg6 = %c0 to %c128 step %c8
+        iter_args(%arg7 = %2, %arg8 = %3, %arg9 = %4, %arg10 = %5)
+        -> (!vecC, !vecC, !vecC, !vecC) {
+      %subview_0 = memref.subview %arg0[%arg5, %arg6, %c0]
+          [1, 8, 32] [1, 1, 1] : !memrefA to !subA
+      %subview_1 = memref.subview %arg1[%arg5, %c0, %arg6]
+          [1, 32, 8] [1, 1, 1] : !memrefB to !subB
+      memref.store %1, %arg0[%arg5, %c0, %c0] : !memrefA
+      %7 = vector.transfer_read %subview_0[%c0, %c0, %c0], %1
+          {in_bounds = [true, true, true]} : !subA, !vecA
+      %8 = vector.transfer_read %subview_0[%c0, %c0, %c16], %1
+          {in_bounds = [true, true, true]} : !subA, !vecA
+      %9 = vector.transfer_read %subview_1[%c0, %c0, %c0], %1
+          {in_bounds = [true, true, true]} : !subB, !vecB
+      %10 = vector.transfer_read %subview_1[%c0, %c16, %c0], %1
+          {in_bounds = [true, true, true]} : !subB, !vecB
+      %11 = vector.contract #trait %7, %9, %arg7 : !vecA, !vecB into !vecC
+      %12 = vector.contract #trait %7, %10, %arg8 : !vecA, !vecB into !vecC
+      %13 = vector.contract #trait %8, %9, %arg9 : !vecA, !vecB into !vecC
+      %14 = vector.contract #trait %8, %10, %arg10 : !vecA, !vecB into !vecC
+      scf.yield %11, %12, %13, %14 : !vecC, !vecC, !vecC, !vecC
+    }
+    vector.transfer_write %6#3, %subview[%c0, %c16, %c16]
+        {in_bounds = [true, true, true]} : !vecC, !subC
+    vector.transfer_write %6#2, %subview[%c0, %c16, %c0]
+        {in_bounds = [true, true, true]} : !vecC, !subC
+    vector.transfer_write %6#1, %subview[%c0, %c0, %c16]
+        {in_bounds = [true, true, true]} : !vecC, !subC
+    vector.transfer_write %6#0, %subview[%c0, %c0, %c0]
+        {in_bounds = [true, true, true]} : !vecC, !subC
+  }
+  return
+}
+
+// CHECK-LABEL:     func.func @negative_batch_matmul_bf16_A_flat_trans_B_flat_trans_write_before_contract
+// CHECK-NOT:       x86.ace
+// CHECK-COUNT-4:   vector.contract
+// CHECK-NOT:       x86.ace
+
+// SHUFFLE-LABEL:    func.func @negative_batch_matmul_bf16_A_flat_trans_B_flat_trans_write_before_contract
+// SHUFFLE-NOT:      vector.shuffle
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(
+      %arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1
+        : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_ace_outer_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+// Memory written after the contractions stays after the outer products.
+
+
+!memrefA = memref<32x128x128xbf16>
+!memrefB = memref<32x128x128xbf16>
+!memrefC = memref<32x128x128xf32>
+!subA = memref<1x8x32xbf16, strided<[16384, 128, 1], offset: ?>>
+!subB = memref<1x32x8xbf16, strided<[16384, 128, 1], offset: ?>>
+!subC = memref<1x32x32xf32, strided<[16384, 128, 1], offset: ?>>
+!vecA = vector<1x8x16xbf16>
+!vecB = vector<1x16x8xbf16>
+!vecC = vector<1x16x16xf32>
+
+#map = affine_map<(d0, d1, d2, d3) -> (d0, d3, d1)>
+#map1 = affine_map<(d0, d1, d2, d3) -> (d0, d2, d3)>
+#map2 = affine_map<(d0, d1, d2, d3) -> (d0, d1, d2)>
+#trait = {
+  indexing_maps = [#map, #map1, #map2],
+  iterator_types = ["parallel", "parallel", "parallel", "reduction"],
+  kind = #vector.kind<add>
+}
+
+func.func @batch_matmul_bf16_A_flat_trans_B_flat_trans_write_after_contract(
+    %arg0: !memrefA, %arg1: !memrefB, %arg2: !memrefC) {
+  %c16 = arith.constant 16 : index
+  %0 = ub.poison : f32
+  %1 = ub.poison : bf16
+  %c0 = arith.constant 0 : index
+  %c128 = arith.constant 128 : index
+  %c32 = arith.constant 32 : index
+  %c1 = arith.constant 1 : index
+  %c8 = arith.constant 8 : index
+  scf.for %arg5 = %c0 to %c32 step %c1 {
+    %subview = memref.subview %arg2[%arg5, %c0, %c0]
+        [1, 32, 32] [1, 1, 1] : !memrefC to !subC
+    %2 = vector.transfer_read %subview[%c0, %c0, %c0], %0
+        {in_bounds = [true, true, true]} : !subC, !vecC
+    %3 = vector.transfer_read %subview[%c0, %c0, %c16], %0
+        {in_bounds = [true, true, true]} : !subC, !vecC
+    %4 = vector.transfer_read %subview[%c0, %c16, %c0], %0
+        {in_bounds = [true, true, true]} : !subC, !vecC
+    %5 = vector.transfer_read %subview[%c0, %c16, %c16], %0
+        {in_bounds = [true, true, true]} : !subC, !vecC
+    %6:4 = scf.for %arg6 = %c0 to %c128 step %c8
+        iter_args(%arg7 = %2, %arg8 = %3, %arg9 = %4, %arg10 = %5)
+        -> (!vecC, !vecC, !vecC, !vecC) {
+      %subview_0 = memref.subview %arg0[%arg5, %arg6, %c0]
+          [1, 8, 32] [1, 1, 1] : !memrefA to !subA
+      %subview_1 = memref.subview %arg1[%arg5, %c0, %arg6]
+          [1, 32, 8] [1, 1, 1] : !memrefB to !subB
+      %7 = vector.transfer_read %subview_0[%c0, %c0, %c0], %1
+          {in_bounds = [true, true, true]} : !subA, !vecA
+      %8 = vector.transfer_read %subview_0[%c0, %c0, %c16], %1
+          {in_bounds = [true, true, true]} : !subA, !vecA
+      %9 = vector.transfer_read %subview_1[%c0, %c0, %c0], %1
+          {in_bounds = [true, true, true]} : !subB, !vecB
+      %10 = vector.transfer_read %subview_1[%c0, %c16, %c0], %1
+          {in_bounds = [true, true, true]} : !subB, !vecB
+      %11 = vector.contract #trait %7, %9, %arg7 : !vecA, !vecB into !vecC
+      %12 = vector.contract #trait %7, %10, %arg8 : !vecA, !vecB into !vecC
+      %13 = vector.contract #trait %8, %9, %arg9 : !vecA, !vecB into !vecC
+      %14 = vector.contract #trait %8, %10, %arg10 : !vecA, !vecB into !vecC
+      memref.store %1, %arg0[%arg5, %c0, %c0] : !memrefA
+      scf.yield %11, %12, %13, %14 : !vecC, !vecC, !vecC, !vecC
+    }
+    vector.transfer_write %6#3, %subview[%c0, %c16, %c16]
+        {in_bounds = [true, true, true]} : !vecC, !subC
+    vector.transfer_write %6#2, %subview[%c0, %c16, %c0]
+        {in_bounds = [true, true, true]} : !vecC, !subC
+    vector.transfer_write %6#1, %subview[%c0, %c0, %c16]
+        {in_bounds = [true, true, true]} : !vecC, !subC
+    vector.transfer_write %6#0, %subview[%c0, %c0, %c0]
+        {in_bounds = [true, true, true]} : !vecC, !subC
+  }
+  return
+}
+
+// CHECK-LABEL:     func.func @batch_matmul_bf16_A_flat_trans_B_flat_trans_write_after_contract
+// CHECK:           scf.for
+// CHECK:             scf.for
+// CHECK-COUNT-16:      x86.ace.tile_mulf
+// CHECK:               memref.store
+// CHECK-NEXT:          scf.yield
+// CHECK-NOT:       vector.contract
+
+// SHUFFLE-LABEL:    func.func @batch_matmul_bf16_A_flat_trans_B_flat_trans_write_after_contract
+// SHUFFLE-COUNT-48: vector.shuffle
+// SHUFFLE-NOT:      vector.shuffle
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(
+      %arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1
+        : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_ace_outer_product
+    } : !transform.any_op
+    transform.yield
+  }
+}

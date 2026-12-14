@@ -18,6 +18,7 @@
 #include "mlir/Dialect/X86/X86Dialect.h"
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/PatternMatch.h"
+#include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "llvm/ADT/TypeSwitch.h"
 
 using namespace mlir;
@@ -139,7 +140,6 @@ static SmallVector<StringAttr> getOrCreateMaskGlobals(RewriterBase &rewriter,
 }
 
 // Loads the lane-group masks from the `names` globals as vector<16xi32>.
-// transposeShuffle uses them to place rows into lane groups.
 static SmallVector<Value> loadMasks(OpBuilder &rewriter, Location loc,
                                     MemRefType memrefTy,
                                     ArrayRef<StringAttr> names) {
@@ -1199,6 +1199,24 @@ struct VectorContractToACEOuterProduct : public AddContractionOpRewritePattern {
           contractOp, "The reduction loops should only carry the "
                       "accumulators of the contractions.");
 
+    // The outer products reload A and B from memory at the first contraction,
+    // so nothing in the loop body may write memory before the last one.
+    auto mayWriteMemory = [](Operation *op) {
+      if (isMemoryEffectFree(op))
+        return false;
+      auto effects = dyn_cast<MemoryEffectOpInterface>(op);
+      return !effects || effects.hasEffect<MemoryEffects::Write>() ||
+             effects.hasEffect<MemoryEffects::Free>();
+    };
+    for (Operation &op : innerLoop.getBody()->without_terminator()) {
+      if (&op == ops.back().getOperation())
+        break;
+      if (mayWriteMemory(&op))
+        return rewriter.notifyMatchFailure(
+            contractOp, "The reduction loop body should not write memory "
+                        "before the contractions.");
+    }
+
     // AFlat_BFlat and bf16 AFlatTrans_BFlat produce B columns permuted within
     // each 32 (bf16, tile pairs) or 64 (i8/f8, tile quads) column chunk; undo
     // it per row.
@@ -1281,13 +1299,15 @@ struct VectorContractToACEOuterProduct : public AddContractionOpRewritePattern {
       rewriter.eraseOp(innerLoop);
     }
 
-    // Replace the contractions by the outer products at the end of the body.
-    Operation *innerYield = newInnerLoop.getBody()->getTerminator();
-    rewriter.setInsertionPoint(innerYield);
+    // Replace the contractions by the outer products, emitted where the first
+    // contraction was.
+    rewriter.setInsertionPoint(ops.front());
     SmallVector<Value> tiles =
         emitOuterProducts(rewriter, innerLoc, srcBuffLhs, srcBuffRhs,
                           newInnerLoop.getRegionIterArgs(), ipType, mask[0],
                           mask[1], mask[2], layout, blockingFactor, M, N);
+    Operation *innerYield = newInnerLoop.getBody()->getTerminator();
+    rewriter.setInsertionPoint(innerYield);
     rewriter.replaceOpWithNewOp<scf::YieldOp>(innerYield, tiles);
     for (vector::ContractionOp op : ops)
       rewriter.eraseOp(op);
