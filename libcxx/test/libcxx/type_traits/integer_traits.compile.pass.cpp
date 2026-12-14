@@ -63,5 +63,3 @@ static_assert(std::__is_bit_precise_signed_integer_v<signed _BitInt(7)>, "");
 static_assert(std::__is_bit_precise_signed_integer_v<signed _BitInt(65)>, "");
 static_assert(!std::__is_bit_precise_signed_integer_v<unsigned _BitInt(7)>, "");
 #endif
-
-int main(int, char**) { return 0; }
