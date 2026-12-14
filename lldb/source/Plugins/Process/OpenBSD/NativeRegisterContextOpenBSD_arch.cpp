@@ -14,7 +14,7 @@
 // not have a backend.
 
 #if !defined(__aarch64__) && !defined(__arm__) && !defined(__i386__) &&        \
-    !defined(__x86_64__)
+    !defined(__powerpc64__) && !defined(__x86_64__)
 
 #include "Plugins/Process/OpenBSD/NativeRegisterContextOpenBSD.h"
 
