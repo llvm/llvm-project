@@ -102,8 +102,6 @@ struct DesignateOpConversion
       rewriter.replaceOp(designate, dest);
       return mlir::success();
     }
-    if (designate->hasAttr(mifNoImplicitGetAttrName))
-      designate->removeAttr(mifNoImplicitGetAttrName);
     return rewriter.notifyMatchFailure(designate,
                                        "hlfir.designate with no cosubscripts.");
   }
