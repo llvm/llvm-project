@@ -174,6 +174,7 @@ Error DataAccessProfData::deserialize(const unsigned char *&Ptr) {
 
   uint64_t Num =
       support::endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
+  KnownColdHashes.reserve(KnownColdHashes.size() + Num);
   for (uint64_t I = 0; I < Num; ++I)
     KnownColdHashes.insert(
         support::endian::readNext<uint64_t, llvm::endianness::little>(Ptr));
@@ -295,19 +296,28 @@ Error DataAccessProfData::deserializeSymbolsAndFilenames(
   uint64_t Len =
       support::endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
 
+  // Profiles routinely carry hundreds of thousands of symbol names, so avoid
+  // per-name work: size the tables up front (both are insertion-ordered, so
+  // their iteration order does not depend on the reserved capacity) and keep
+  // the decoded string data in `Allocator` instead of copying every name
+  // through the string saver, which would hash and copy each one a second
+  // time.
+  StrToIndexMap.reserve(StrToIndexMap.size() + NumSampledSymbols);
+  KnownColdSymbols.reserve(KnownColdSymbols.size() + NumColdKnownSymbols);
+
   // The first NumSampledSymbols strings are symbols with samples, and next
   // NumColdKnownSymbols strings are known cold symbols.
   uint64_t StringCnt = 0;
   std::function<Error(StringRef)> addName = [&](StringRef Name) {
     if (StringCnt < NumSampledSymbols)
-      saveStringToMap(StrToIndexMap, Saver, Name);
+      StrToIndexMap.try_emplace(Name, StrToIndexMap.size());
     else
-      KnownColdSymbols.insert(Saver.save(Name));
+      KnownColdSymbols.insert(Name);
     ++StringCnt;
     return Error::success();
   };
-  if (Error E =
-          readAndDecodeStrings(StringRef((const char *)Ptr, Len), addName))
+  if (Error E = readAndDecodeStrings(StringRef((const char *)Ptr, Len),
+                                     addName, &Allocator))
     return E;
 
   Ptr += alignTo(Len, 8);
