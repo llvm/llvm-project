@@ -7904,8 +7904,12 @@ LValue CodeGenFunction::MakeSafeCxxSliceLValue(llvm::Value *Fat,
   QualType ElemTy = getContext().getSafeCxxSliceElementType(SliceTy);
   llvm::Value *Ptr = Builder.CreateExtractValue(Fat, 0, "slice.ptr");
   llvm::Value *Length = Builder.CreateExtractValue(Fat, 1, "slice.len");
-  Address Addr(Ptr, ConvertTypeForMem(SliceTy),
-               getContext().getTypeAlignInChars(ElemTy));
+  // The element type may be incomplete when only the length or the data
+  // pointer is used; an element access requires it complete.
+  CharUnits Align = ElemTy->isIncompleteType()
+                        ? CharUnits::One()
+                        : getContext().getTypeAlignInChars(ElemTy);
+  Address Addr(Ptr, ConvertTypeForMem(SliceTy), Align);
   return MakeAddrLValue(Addr, SliceTy, AlignmentSource::Type)
       .setSafeCxxSliceLength(Length);
 }

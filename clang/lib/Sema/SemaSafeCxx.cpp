@@ -4471,13 +4471,17 @@ QualType Sema::BuildSafeCxxSliceType(QualType Element, SourceRange Brackets) {
                      /*Quals=*/0, Brackets, DeclarationName())
           .isNull())
     return QualType();
-  // An array of unknown bound may name an incomplete class, but a slice is
-  // indexed by element size, so its elements must be complete, as in an
-  // array with a bound. This also rejects a slice of slices.
-  if (!Element->isDependentType() &&
-      RequireCompleteSizedType(Brackets.getBegin(), Element,
-                               diag::err_array_incomplete_or_sizeless_type))
+  // The element type may be incomplete where the slice is named, as in a
+  // pointer: a class can declare functions taking or returning slices of a
+  // type that is still being defined, such as vector<Json> inside Json
+  // (Rust's `enum Json { Array(Vec<Json>) }`). An element access requires it
+  // complete (CreateSafeCxxSliceSubscript). Elements must be sized, so a
+  // slice of slices is rejected.
+  if (Element->isSafeCxxSliceType() || Element->isSizelessType()) {
+    Diag(Brackets.getBegin(), diag::err_array_incomplete_or_sizeless_type)
+        << Element->isSizelessType() << Element;
     return QualType();
+  }
   return Context.getSafeCxxSliceType(Element);
 }
 
@@ -4624,6 +4628,13 @@ ExprResult Sema::CreateSafeCxxSliceSubscript(Expr *Base, SourceLocation LLoc,
                      << Idx->getSourceRange());
 
   QualType Element = Context.getSafeCxxSliceElementType(Base->getType());
+  // The element type may be incomplete where the slice type is named; an
+  // element access needs its size.
+  if (!Element->isDependentType() &&
+      RequireCompleteSizedType(LLoc, Element,
+                               diag::err_subscript_incomplete_or_sizeless_type,
+                               Base->getSourceRange()))
+    return ExprError();
   return new (Context) ArraySubscriptExpr(Base, Idx, Element, VK_LValue,
                                           OK_Ordinary, RLoc);
 }
