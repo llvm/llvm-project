@@ -789,7 +789,7 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
   // Check if the instruction is SelectLike or might be part of SelectLike
   // expression, put information into SelectInfo and return the iterator to the
   // inserted position.
-  auto ProcessSelectInfo = [this, &SelectInfo, &SeenCmp](Instruction *I) {
+  auto ProcessSelectInfo = [&SelectInfo, &SeenCmp](Instruction *I) {
     if (auto *Cmp = dyn_cast<CmpInst>(I)) {
       SeenCmp.insert(Cmp);
       return SelectInfo.end();
