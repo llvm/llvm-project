@@ -106,24 +106,16 @@ inline_memcpy_aarch64(Ptr __restrict dst, CPtr __restrict src, size_t count) {
   // `dst` to an 8-byte boundary so 64-bit word stores can be safely used.
   return inline_memcpy_aligned_access_64bit(dst, src, count);
 #else
-  // When hardware unaligned access is supported, aligning `src` maximizes
-  // streaming read throughput on smaller copies while hardware handles
-  // unaligned vector stores to `dst`. Above 4 KiB, aligning `dst` avoids
-  // cache-line-split 64-byte stores on large streaming copies.
+  // When hardware unaligned access is supported, aligning only `src` maximizes
+  // streaming read throughput while hardware handles unaligned vector stores to
+  // `dst` at full speed.
   builtin::Memcpy<16>::block(dst, src);
+  align_to_next_boundary<16, Arg::Src>(dst, src, count);
 #if defined(LIBC_TARGET_CPU_HAS_ARM_NEON)
-  const CPtr align_ptr = count > 4096 ? dst : src;
-  constexpr bool USE_PIPELINED_LOOP = true;
+  return loop_and_tail_pipelined_forward_aarch64(dst, src, count);
 #else
-  const CPtr align_ptr = dst;
-  constexpr bool USE_PIPELINED_LOOP = false;
+  return builtin::Memcpy<64>::loop_and_tail(dst, src, count);
 #endif
-  adjust(static_cast<ptrdiff_t>(distance_to_next_aligned<16>(align_ptr)), dst,
-         src, count);
-  if constexpr (USE_PIPELINED_LOOP)
-    return loop_and_tail_pipelined_forward_aarch64(dst, src, count);
-  else
-    return builtin::Memcpy<64>::loop_and_tail(dst, src, count);
 #endif
 }
 

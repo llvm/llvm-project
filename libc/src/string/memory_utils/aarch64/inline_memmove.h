@@ -103,32 +103,6 @@ LIBC_INLINE void loop_and_tail_pipelined_backward_aarch64(Ptr dst, CPtr src,
   generic::store<generic_v256>(dst + 32, head_b);
 }
 
-// Encoding static vs. dynamic alignment in the type avoids a runtime
-// check when the aligned pointer is fixed at compile time.
-template <typename T, Arg ALIGN_ARG> struct StaticAlign {
-  static LIBC_INLINE void forward(Ptr &dst, CPtr &src, size_t &count) {
-    generic::Memmove<T>::template align_forward<ALIGN_ARG>(dst, src, count);
-  }
-  static LIBC_INLINE void backward(Ptr &dst, CPtr &src, size_t &count) {
-    generic::Memmove<T>::template align_backward<ALIGN_ARG>(dst, src, count);
-  }
-};
-
-template <typename T, size_t DST_THRESHOLD> struct DynamicAlign {
-  static LIBC_INLINE void forward(Ptr &dst, CPtr &src, size_t &count) {
-    if (count > DST_THRESHOLD)
-      generic::Memmove<T>::template align_forward<Arg::Dst>(dst, src, count);
-    else
-      generic::Memmove<T>::template align_forward<Arg::Src>(dst, src, count);
-  }
-  static LIBC_INLINE void backward(Ptr &dst, CPtr &src, size_t &count) {
-    if (count > DST_THRESHOLD)
-      generic::Memmove<T>::template align_backward<Arg::Dst>(dst, src, count);
-    else
-      generic::Memmove<T>::template align_backward<Arg::Src>(dst, src, count);
-  }
-};
-
 struct PipelinedLoop {
   static LIBC_INLINE void loop_and_tail_forward(Ptr dst, CPtr src,
                                                 size_t count) {
@@ -143,13 +117,13 @@ struct PipelinedLoop {
 LIBC_INLINE void inline_memmove_follow_up_aarch64(Ptr dst, CPtr src,
                                                   size_t count) {
 #if !defined(LIBC_TARGET_CPU_HAS_ARM_UNALIGNED)
-  using Align = StaticAlign<uint32_t, Arg::Src>;
+  using AlignType = uint32_t;
   using Loop = generic::Memmove<uint32_t>;
 #elif defined(LIBC_TARGET_CPU_HAS_ARM_NEON)
-  using Align = DynamicAlign<generic_v256, 4096>;
+  using AlignType = generic_v256;
   using Loop = PipelinedLoop;
 #else
-  using Align = StaticAlign<cpp::array<uint64_t, 2>, Arg::Dst>;
+  using AlignType = cpp::array<uint64_t, 2>;
   using Loop = generic::Memmove<cpp::array<uint64_t, 4>>;
 #endif
 
@@ -160,10 +134,10 @@ LIBC_INLINE void inline_memmove_follow_up_aarch64(Ptr dst, CPtr src,
 #endif
 
   if (dst < src) {
-    Align::forward(dst, src, count);
+    generic::Memmove<AlignType>::align_forward<Arg::Src>(dst, src, count);
     return Loop::loop_and_tail_forward(dst, src, count);
   } else {
-    Align::backward(dst, src, count);
+    generic::Memmove<AlignType>::align_backward<Arg::Src>(dst, src, count);
     return Loop::loop_and_tail_backward(dst, src, count);
   }
 }
