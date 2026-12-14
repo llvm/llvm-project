@@ -1940,29 +1940,6 @@ static unsigned getLDSArgInliningBonus(const CallBase *CB,
   return Bonus;
 }
 
-// The compatibility hook sees a caller/callee pair, not a particular call.
-// Require every direct call in this caller to benefit before relaxing the
-// pair's block limit. Each call still has to pass the normal cost model.
-static bool hasOnlyLDSArgCalls(const Function *Caller, const Function *Callee,
-                               unsigned ArgLDSCost) {
-  unsigned Budget = 64;
-  bool FoundCall = false;
-  for (const User *U : Callee->users()) {
-    if (Budget == 0)
-      return false;
-    --Budget;
-    auto *CB = dyn_cast<CallBase>(U);
-    if (!CB || CB->getCalledFunction() != Callee ||
-        CB->getFunction() != Caller) {
-      continue;
-    }
-    if (!getLDSArgInliningBonus(CB, ArgLDSCost))
-      return false;
-    FoundCall = true;
-  }
-  return FoundCall;
-}
-
 bool GCNTTIImpl::areInlineCompatible(const Function *Caller,
                                      const Function *Callee) const {
   const TargetMachine &TM = getTLI()->getTargetMachine();
@@ -1991,13 +1968,7 @@ bool GCNTTIImpl::areInlineCompatible(const Function *Caller,
     if (Callee->size() == 1)
       return true;
     size_t BBSize = Caller->size() + Callee->size() - 1;
-    size_t MaxBB = CLOpts.inline_max_bb;
-    if (CLOpts.inline_arg_lds_cost && BBSize > MaxBB &&
-        BBSize - MaxBB <= MaxBB &&
-        hasOnlyLDSArgCalls(Caller, Callee, CLOpts.inline_arg_lds_cost)) {
-      MaxBB += MaxBB;
-    }
-    if (BBSize > MaxBB) {
+    if (BBSize > CLOpts.inline_max_bb) {
       LLVM_DEBUG(dbgs() << "AMDGPU inline max-BB rejected inlining "
                         << Callee->getName() << " into " << Caller->getName()
                         << ": caller BBs=" << Caller->size() << ", callee BBs="
