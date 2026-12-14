@@ -512,6 +512,12 @@ mlir::affine::getAccessRelation(const AffineValueMap &accessValueMap,
     }
   }
 
+  // Ensure `rel`'s domain dimensions align with `domain`. Bail out if the
+  // access map still references dimensions outside `domain` (e.g., an
+  // uncomposed `affine.linearize_index` or `affine.delinearize_index` result).
+  if (accessValueMap.getNumDims() + inserts != domain.getNumDimVars())
+    return failure();
+
   // Append domain constraints to `rel`.
   IntegerRelation domainRel = domain;
   // For 0-d spaces, there will be no IDs. Enable if that's the case.
