@@ -5757,7 +5757,7 @@ ARMBaseInstrInfo::getOutliningCandidateInfo(
   // correct.  Because of this, we can't outline any sequence of instructions
   // where one of these registers is live into/across it. Thus, we need to
   // delete those candidates.
-  auto CantGuaranteeValueAcrossCall = [&TRI](outliner::Candidate &C) {
+  auto CantGuaranteeValueAcrossCall = [&TRI](const outliner::Candidate &C) {
     // If the unsafe registers in this block are all dead, then we don't need
     // to compute liveness here.
     if (C.Flags & UnsafeRegsDead)
