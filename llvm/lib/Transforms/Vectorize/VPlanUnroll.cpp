@@ -336,6 +336,16 @@ void UnrollState::unrollRecipeByUF(VPRecipeBase &R) {
       Copy->setOperand(1, getValueForPart(Op, Part));
       continue;
     }
+    if (match(&R,
+              m_WidenIntrinsic<Intrinsic::mask_beforefirst>(m_VPValue(Op)))) {
+      VPBuilder Builder(Copy);
+      VPValue *Chain = Builder.createNaryOp(
+          VPInstruction::AnyOf,
+          Builder.createNot(getValueForPart(R.getVPSingleValue(), Part - 1)));
+      assert(!Plan.hasScalarVFOnly() && "expected VF > 1");
+      Copy->setOperand(0, Builder.createOr(getValueForPart(Op, Part), Chain));
+      continue;
+    }
     if (match(&R, m_VPInstruction<VPInstruction::ExtractVectorForPart>(
                       m_VPValue(Op), m_VPValue()))) {
       Copy->setOperand(0, Op);
@@ -486,7 +496,8 @@ void UnrollState::unrollBlock(VPBlockBase *VPB) {
     if (match(&R,
               m_WideActiveLaneMask(m_VPValue(), m_VPValue(), m_VPValue()))) {
       auto *ALM = cast<VPInstruction>(&R);
-      ALM->setOperand(2, getConstantInt(UF));
+      ALM->setOperand(
+          2, Plan.getConstantInt(ALM->getOperand(2)->getScalarType(), UF));
       continue;
     }
 
@@ -785,9 +796,10 @@ static void processLaneForReplicateRegion(VPlan &Plan, Type *IdxTy,
                                           VPBasicBlock *NewEntry) {
   DenseMap<VPValue *, VPValue *> Old2NewVPValues;
   VPValue *IdxLane = Plan.getConstantInt(IdxTy, Lane);
+  // Collect the blocks, as zip_equal's size check would consume traversals.
   for (const auto &[OldBB, NewBB] :
-       zip_equal(vp_depth_first_shallow(OldEntry),
-                 vp_depth_first_shallow(NewEntry))) {
+       zip_equal(to_vector(vp_depth_first_shallow(OldEntry)),
+                 to_vector(vp_depth_first_shallow(NewEntry)))) {
     for (auto &&[OldR, NewR] :
          zip_equal(*cast<VPBasicBlock>(OldBB), *cast<VPBasicBlock>(NewBB))) {
       for (const auto &[OldV, NewV] :
@@ -841,6 +853,33 @@ static void dissolveReplicateRegion(VPRegionBlock *Region, ElementCount VF,
   for (VPBlockBase *VPB : vp_depth_first_shallow(FirstLaneEntry))
     VPB->setParent(ParentRegion);
 
+  // Create a BuildVector in the successor for each predicated phi used beyond
+  // lane 0. Check before converting the phis to single scalars, as users may
+  // report that they only use the first lane of a single-scalar operand.
+  // Set lane 0 here and fill the remaining poison operands when cloning.
+  // BuildVectors of values with vector users are recorded to be replaced later
+  // by chains of insert-element and widen phis. Their scalar users keep
+  // extracting lanes, to avoid keeping the per-lane phis live as well. For
+  // values only used as scalars, combineRecipes folds the lane extracts to the
+  // per-lane phis.
+  unsigned NumLanes = VF.getFixedValue();
+  SmallVector<VPInstruction *> BuildVectors;
+  for (VPPredInstPHIRecipe &Phi :
+       map_range(FirstLaneExiting->phis(), CastTo<VPPredInstPHIRecipe>)) {
+    if (VF.isScalar() || vputils::onlyFirstLaneUsed(&Phi))
+      continue;
+
+    Type *ScalarTy = Phi.getScalarType();
+    VPValue *Poison = Plan.getPoison(ScalarTy);
+    SmallVector<VPValue *> BVOps(NumLanes, Poison);
+    auto *BV = new VPInstruction(VPInstruction::BuildVector, BVOps);
+    if (!vputils::onlyScalarValuesOrLanesUsed(&Phi))
+      BuildVectors.push_back(BV);
+    Phi.replaceAllUsesWith(BV);
+    BV->setOperand(0, &Phi);
+    BV->insertBefore(Successor->getFirstNonPhi());
+  }
+
   // Process the original blocks for lane 0: converting their recipes to
   // single-scalar.
   convertRecipesInRegionBlocksToSingleScalar(Plan, IdxTy, FirstLaneEntry, VF);
@@ -851,33 +890,6 @@ static void dissolveReplicateRegion(VPRegionBlock *Region, ElementCount VF,
     VPBlockUtils::connectBlocks(Predecessor, FirstLaneEntry);
     VPBlockUtils::connectBlocks(FirstLaneExiting, Successor);
     return;
-  }
-
-  // Create a BuildVector in successor block for every VPPhi in (first lane's)
-  // exiting block not only used by its first lane. All their operands are
-  // initialized to poison and will be replaced when processing each clone,
-  // except for the operand of the first lane which set here.
-  // BuildVectors of values with vector users are recorded to be replaced later
-  // by chains of insert-element and widen phis. Their scalar users keep
-  // extracting lanes, to avoid keeping the per-lane phis live as well. For
-  // values only used as scalars, combineRecipes folds the lane extracts to the
-  // per-lane phis.
-  unsigned NumLanes = VF.getFixedValue();
-  SmallVector<VPInstruction *> BuildVectors;
-  for (auto &R : FirstLaneExiting->phis()) {
-    auto *Phi = cast<VPPhi>(&R);
-    if (vputils::onlyFirstLaneUsed(Phi))
-      continue;
-
-    Type *ScalarTy = Phi->getScalarType();
-    VPValue *Poison = Plan.getPoison(ScalarTy);
-    SmallVector<VPValue *> BVOps(NumLanes, Poison);
-    auto *BV = new VPInstruction(VPInstruction::BuildVector, BVOps);
-    if (!vputils::onlyScalarValuesOrLanesUsed(Phi))
-      BuildVectors.push_back(BV);
-    Phi->replaceAllUsesWith(BV);
-    BV->setOperand(0, Phi);
-    BV->insertBefore(Successor->getFirstNonPhi());
   }
 
   // Clone converted blocks for remaining lanes and process each in reverse
@@ -953,8 +965,7 @@ static void replicateReplicateRegionsByVF(VPlan &Plan, ElementCount VF,
 }
 
 void VPlanTransforms::replicateByVF(VPlan &Plan, ElementCount VF) {
-  Type *IdxTy = IntegerType::get(
-      Plan.getScalarHeader()->getIRBasicBlock()->getContext(), 32);
+  Type *IdxTy = Type::getInt64Ty(Plan.getContext());
 
   if (Plan.hasScalarVFOnly()) {
     // When Plan is only unrolled by UF, replicating by VF amounts to dissolving
@@ -980,10 +991,10 @@ void VPlanTransforms::replicateByVF(VPlan &Plan, ElementCount VF) {
   SmallVector<VPSingleDefRecipe *> ToRemove;
   for (VPBasicBlock *VPBB : VPBBsToUnroll) {
     for (VPRecipeBase &R : make_early_inc_range(*VPBB)) {
-      if (!vputils::doesGeneratePerAllLanes(&R))
+      auto *DefR = dyn_cast<VPSingleDefRecipe>(&R);
+      if (!DefR || !vputils::doesGeneratePerAllLanes(DefR))
         continue;
 
-      auto *DefR = cast<VPSingleDefRecipe>(&R);
       VPBuilder Builder(DefR);
       if (DefR->user_empty()) {
         // Create single-scalar version of DefR for all lanes.
@@ -1010,11 +1021,8 @@ void VPlanTransforms::replicateByVF(VPlan &Plan, ElementCount VF) {
       /// users can use lane 0.
       bool IsSingleScalar = vputils::isSingleScalar(DefR);
       DefR->replaceUsesWithIf(LaneDefs[0], [DefR, IsSingleScalar](VPUser *U) {
-        if (U->usesFirstLaneOnly(DefR) ||
-            (IsSingleScalar && U->usesScalars(DefR)))
-          return true;
-        auto *VPI = dyn_cast<VPInstruction>(U);
-        return VPI && Instruction::isCast(VPI->getOpcode());
+        return U->usesFirstLaneOnly(DefR) ||
+               (IsSingleScalar && U->usesScalars(DefR));
       });
       ToRemove.push_back(DefR);
     }

@@ -32,12 +32,8 @@
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/FormatVariadic.h"
 
-namespace mlir {
-namespace tosa {
 #define GEN_PASS_DEF_TOSAVALIDATION
 #include "mlir/Dialect/Tosa/Transforms/Passes.h.inc"
-} // namespace tosa
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::tosa;
@@ -1436,19 +1432,11 @@ LogicalResult checkErrorIfReshape(Operation *op) {
     }
   }
 
-  // ERROR_IF(the number of elements is not preserved). Every dimension is now
-  // known to be positive, so the product is exact.
+  // ERROR_IF(tensor_size(shape1) != tensor_size(shape));
   if (auto inputType =
           dyn_cast<RankedTensorType>(reshapeOp.getInput1().getType());
       inputType && inputType.hasStaticShape()) {
     int64_t inputElementsNum = inputType.getNumElements();
-    if (outputType && outputType.hasStaticShape()) {
-      int64_t outputElementsNum = outputType.getNumElements();
-      if (inputElementsNum != outputElementsNum)
-        return op->emitOpError() << "cannot reshape " << inputElementsNum
-                                 << " elements into " << outputElementsNum;
-    }
-
     int64_t newShapeElementsNum =
         llvm::accumulate(shapeValues, int64_t(1),
                          [](int64_t acc, int64_t dim) { return acc * dim; });
@@ -1813,11 +1801,7 @@ void TosaValidation::runOnOperation() {
       return signalPassFailure();
 
     if (strictOpSpecAlignment &&
-        failed(profileComp.checkProfile(op, targetEnv)))
-      return signalPassFailure();
-
-    if (strictOpSpecAlignment &&
-        failed(profileComp.checkExtension(op, targetEnv)))
+        failed(profileComp.checkCompliance(op, targetEnv)))
       return signalPassFailure();
 
     if (strictOpSpecAlignment &&

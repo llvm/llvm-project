@@ -199,10 +199,12 @@ add_entrypoint_object(
   HDRS
     strtof128.h
   DEPENDS
-    libc.include.llvm-libc-types.float128
+    libc.src.__support.CPP.bit
+    libc.src.__support.FPUtil.float128
     libc.src.__support.common
     libc.src.__support.libc_errno
     libc.src.__support.macros.config
+    libc.src.__support.macros.properties.types
     libc.src.__support.str_to_float
     libc.src.errno.errno
 )
@@ -490,14 +492,14 @@ add_entrypoint_object(
   HDRS
     mbstowcs.h
   DEPENDS
+    libc.hdr.stdint_proxy
     libc.hdr.types.size_t
     libc.hdr.types.wchar_t
-    libc.src.__support.common
-    libc.src.__support.macros.config
-    libc.src.__support.macros.null_check
     libc.src.__support.libc_errno
+    libc.src.__support.macros.null_check
     libc.src.__support.wchar.mbstate
     libc.src.__support.wchar.mbsnrtowcs
+    libc.src.errno.errno
 )
 
 add_entrypoint_object(
@@ -520,10 +522,14 @@ add_entrypoint_object(
   HDRS
     wcstombs.h
   DEPENDS
+    libc.hdr.stdint_proxy
+    libc.hdr.types.size_t
     libc.hdr.types.wchar_t
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.null_check
     libc.src.__support.wchar.mbstate
     libc.src.__support.wchar.wcsnrtombs
-    libc.src.__support.libc_errno
+    libc.src.errno.errno
 )
 
 if(NOT LIBC_TARGET_OS_IS_BAREMETAL AND NOT LIBC_TARGET_OS_IS_GPU)

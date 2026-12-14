@@ -1445,6 +1445,23 @@ bool AArch64InstrInfo::isAsCheapAsAMove(const MachineInstr &MI) const {
   case TargetOpcode::COPY:
     return isCheapCopy(MI, RI);
 
+  case AArch64::ADDSWri:
+  case AArch64::ADDSXri:
+  case AArch64::ADDSWrr:
+  case AArch64::ADDSXrr:
+  case AArch64::SUBSWri:
+  case AArch64::SUBSXri:
+  case AArch64::SUBSWrr:
+  case AArch64::SUBSXrr:
+    return MI.registerDefIsDead(AArch64::NZCV, /*TRI=*/nullptr);
+
+  case AArch64::ADDSWrs:
+  case AArch64::ADDSXrs:
+  case AArch64::SUBSWrs:
+  case AArch64::SUBSXrs:
+    if (!MI.registerDefIsDead(AArch64::NZCV, /*TRI=*/nullptr))
+      return false;
+    [[fallthrough]];
   case AArch64::ADDWrs:
   case AArch64::ADDXrs:
   case AArch64::SUBWrs:
@@ -1588,6 +1605,8 @@ bool AArch64InstrInfo::isSEHInstruction(const MachineInstr &MI) {
   switch (Opc) {
     default:
       return false;
+    case AArch64::SEH_StartProc:
+    case AArch64::SEH_EndProc:
     case AArch64::SEH_EndC:
     case AArch64::SEH_StackAlloc:
     case AArch64::SEH_SaveFPLR:
@@ -2599,7 +2618,6 @@ bool AArch64InstrInfo::removeCmpToZeroOrOne(
 
 bool AArch64InstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
   if (MI.getOpcode() != TargetOpcode::LOAD_STACK_GUARD &&
-      MI.getOpcode() != AArch64::CATCHRET &&
       MI.getOpcode() != AArch64::STACK_GUARD_UNMIX)
     return false;
 
@@ -2619,30 +2637,6 @@ bool AArch64InstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
         .addReg(SrcReg);
 
     MBB.erase(MI);
-    return true;
-  }
-
-  if (MI.getOpcode() == AArch64::CATCHRET) {
-    // Skip to the first instruction before the epilog.
-    const TargetInstrInfo *TII =
-      MBB.getParent()->getSubtarget().getInstrInfo();
-    MachineBasicBlock *TargetMBB = MI.getOperand(0).getMBB();
-    auto MBBI = MachineBasicBlock::iterator(MI);
-    MachineBasicBlock::iterator FirstEpilogSEH = std::prev(MBBI);
-    while (FirstEpilogSEH->getFlag(MachineInstr::FrameDestroy) &&
-           FirstEpilogSEH != MBB.begin())
-      FirstEpilogSEH = std::prev(FirstEpilogSEH);
-    if (FirstEpilogSEH != MBB.begin())
-      FirstEpilogSEH = std::next(FirstEpilogSEH);
-    BuildMI(MBB, FirstEpilogSEH, DL, TII->get(AArch64::ADRP))
-        .addReg(AArch64::X0, RegState::Define)
-        .addMBB(TargetMBB, AArch64II::MO_PAGE);
-    BuildMI(MBB, FirstEpilogSEH, DL, TII->get(AArch64::ADDXri))
-        .addReg(AArch64::X0, RegState::Define)
-        .addReg(AArch64::X0)
-        .addMBB(TargetMBB, AArch64II::MO_PAGEOFF | AArch64II::MO_NC)
-        .addImm(0);
-    TargetMBB->setMachineBlockAddressTaken();
     return true;
   }
 
@@ -8000,6 +7994,42 @@ static bool getMaddPatterns(MachineInstr &Root,
   return Found;
 }
 
+std::optional<TargetInstrInfo::FMAChainLinkInfo>
+AArch64InstrInfo::getFMAChainLinkInfo(const MachineInstr &MI) const {
+  switch (MI.getOpcode()) {
+  default:
+    return std::nullopt;
+  // Rd = Rn * Rm + Ra.
+  case AArch64::FMADDSrrr:
+    return FMAChainLinkInfo{AArch64::FADDSrr, AArch64::FMULSrr, 3};
+  case AArch64::FMADDDrrr:
+    return FMAChainLinkInfo{AArch64::FADDDrr, AArch64::FMULDrr, 3};
+  // Vd += Vn * Vm.
+  case AArch64::FMLAv1i32_indexed:
+    return FMAChainLinkInfo{AArch64::FADDSrr, AArch64::FMULv1i32_indexed, 1};
+  case AArch64::FMLAv1i64_indexed:
+    return FMAChainLinkInfo{AArch64::FADDDrr, AArch64::FMULv1i64_indexed, 1};
+  case AArch64::FMLAv2f32:
+    return FMAChainLinkInfo{AArch64::FADDv2f32, AArch64::FMULv2f32, 1};
+  case AArch64::FMLAv4f32:
+    return FMAChainLinkInfo{AArch64::FADDv4f32, AArch64::FMULv4f32, 1};
+  case AArch64::FMLAv2f64:
+    return FMAChainLinkInfo{AArch64::FADDv2f64, AArch64::FMULv2f64, 1};
+  case AArch64::FMLAv2i32_indexed:
+    return FMAChainLinkInfo{AArch64::FADDv2f32, AArch64::FMULv2i32_indexed, 1};
+  case AArch64::FMLAv4i32_indexed:
+    return FMAChainLinkInfo{AArch64::FADDv4f32, AArch64::FMULv4i32_indexed, 1};
+  case AArch64::FMLAv2i64_indexed:
+    return FMAChainLinkInfo{AArch64::FADDv2f64, AArch64::FMULv2i64_indexed, 1};
+  case AArch64::FADDSrr:
+  case AArch64::FADDDrr:
+  case AArch64::FADDv2f32:
+  case AArch64::FADDv4f32:
+  case AArch64::FADDv2f64:
+    return FMAChainLinkInfo{MI.getOpcode(), 0, -1};
+  }
+}
+
 bool AArch64InstrInfo::isAccumulationOpcode(unsigned Opcode) const {
   switch (Opcode) {
   default:
@@ -10728,7 +10758,6 @@ adjustSPAddSubImm(const MachineInstr &MI, int64_t Delta) {
 
 std::optional<std::unique_ptr<outliner::OutlinedFunction>>
 AArch64InstrInfo::getOutliningCandidateInfo(
-    const MachineModuleInfo &MMI,
     std::vector<outliner::Candidate> &RepeatedSequenceLocs,
     unsigned MinRepeats) const {
   unsigned SequenceSize = 0;
@@ -10876,7 +10905,9 @@ AArch64InstrInfo::getOutliningCandidateInfo(
 
   // Returns true if an instructions is safe to fix up, false otherwise.
   auto IsSafeToFixup = [this, &TRI](MachineInstr &MI) {
-    if (MI.isCall())
+    // Debug instructions are not copied into the outlined function, so a
+    // debug use of SP never needs fixing up.
+    if (MI.isCall() || MI.isDebugInstr())
       return true;
 
     if (!MI.modifiesRegister(AArch64::SP, &TRI) &&
@@ -11356,10 +11387,9 @@ AArch64InstrInfo::getOutlinableRanges(MachineBasicBlock &MBB,
   return Ranges;
 }
 
-outliner::InstrType
-AArch64InstrInfo::getOutliningTypeImpl(const MachineModuleInfo &MMI,
-                                       MachineBasicBlock::iterator &MIT,
-                                       unsigned Flags) const {
+outliner::InstrType AArch64InstrInfo::getOutliningTypeImpl(
+    function_ref<MachineFunction *(const Function &)> GetMF,
+    MachineBasicBlock::iterator &MIT, unsigned Flags) const {
   MachineInstr &MI = *MIT;
 
   // Don't outline anything used for return address signing. The outlined
@@ -11467,7 +11497,7 @@ AArch64InstrInfo::getOutliningTypeImpl(const MachineModuleInfo &MMI,
 
     // We have a function we have information about. Check it if it's something
     // can safely outline.
-    MachineFunction *CalleeMF = MMI.getMachineFunction(*Callee);
+    MachineFunction *CalleeMF = GetMF(*Callee);
 
     // We don't know what's going on with the callee at all. Don't touch it.
     if (!CalleeMF)
@@ -12203,7 +12233,6 @@ namespace {
 class AArch64PipelinerLoopInfo : public TargetInstrInfo::PipelinerLoopInfo {
   MachineFunction *MF;
   const TargetInstrInfo *TII;
-  const TargetRegisterInfo *TRI;
   MachineRegisterInfo &MRI;
 
   /// The block of the loop
@@ -12233,8 +12262,7 @@ public:
                            Register Init, bool IsUpdatePriorComp,
                            const SmallVectorImpl<MachineOperand> &Cond)
       : MF(Comp->getParent()->getParent()),
-        TII(MF->getSubtarget().getInstrInfo()),
-        TRI(MF->getSubtarget().getRegisterInfo()), MRI(MF->getRegInfo()),
+        TII(MF->getSubtarget().getInstrInfo()), MRI(MF->getRegInfo()),
         LoopBB(LoopBB), CondBranch(CondBranch), Comp(Comp),
         CompCounterOprNum(CompCounterOprNum), Update(Update),
         UpdateCounterOprNum(UpdateCounterOprNum), Init(Init),

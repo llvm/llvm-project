@@ -13,11 +13,11 @@
 #include "mlir/Dialect/Vector/Transforms/VectorTransforms.h"
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-namespace vector {
 #define GEN_PASS_DECL
 #include "mlir/Dialect/Vector/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace vector {
 /// Creates an instance of the `vector.mask` lowering pass.
 std::unique_ptr<Pass> createLowerVectorMaskPass();
 
@@ -25,6 +25,8 @@ std::unique_ptr<Pass> createLowerVectorMaskPass();
 std::unique_ptr<Pass> createLowerVectorMultiReductionPass(
     VectorMultiReductionLowering option =
         VectorMultiReductionLowering::InnerParallel);
+} // namespace vector
+} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Registration
@@ -33,7 +35,5 @@ std::unique_ptr<Pass> createLowerVectorMultiReductionPass(
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/Vector/Transforms/Passes.h.inc"
-} // namespace vector
-} // namespace mlir
 
 #endif // MLIR_DIALECT_VECTOR_TRANSFORMS_PASSES_H_

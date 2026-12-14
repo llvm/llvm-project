@@ -99,6 +99,20 @@ int main() {
   TEST(character1 == anotherCharacter1);
   TEST(!(character1 == character2));
 
+  // The real and imaginary parts of the same value are different.
+  const auto &complexType{
+      scope.MakeNumericType(TypeCategory::Complex, MakeDefaultIntegerExpr(4))};
+  auto &z{scope.MakeSymbol(Fortran::parser::CharBlock{"z", 1}, {},
+      Fortran::semantics::ObjectEntityDetails{})};
+  z.get<Fortran::semantics::ObjectEntityDetails>().set_type(complexType);
+  Expr<Type<TypeCategory::Complex>> zExpr{
+      Designator<Type<TypeCategory::Complex>>{4, DataRef{z}}};
+  ComplexComponent realPart{false, zExpr};
+  ComplexComponent anotherRealPart{false, zExpr};
+  ComplexComponent imaginaryPart{true, zExpr};
+  TEST(realPart == anotherRealPart);
+  TEST(!(realPart == imaginaryPart));
+
   auto asExpr{[](const CoarrayRef &ref) {
     return DefaultIntegerExpr{Designator<DefaultIntegerExpr::Result>{
         defaultIntegerKind, DataRef{ref}}};

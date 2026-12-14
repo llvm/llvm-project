@@ -37,7 +37,6 @@
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
-#include "llvm/CodeGen/TargetLowering.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/CodeGen/TargetSchedule.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
@@ -177,7 +176,6 @@ class IfConverterImpl {
   std::vector<BBInfo> BBAnalysis;
   TargetSchedModel SchedModel;
 
-  const TargetLoweringBase *TLI = nullptr;
   const TargetInstrInfo *TII = nullptr;
   const TargetRegisterInfo *TRI = nullptr;
   const MachineBranchProbabilityInfo *MBPI = nullptr;
@@ -452,7 +450,6 @@ bool IfConverterImpl::runOnMachineFunction(
 
   const CodeGenOptions &Opts = getCodeGenOptions(MF);
   const TargetSubtargetInfo &ST = MF.getSubtarget();
-  TLI = ST.getTargetLowering();
   TII = ST.getInstrInfo();
   TRI = ST.getRegisterInfo();
   MBFIWrapper MBFI(GetMBFI());
@@ -2152,6 +2149,12 @@ void IfConverterImpl::PredicateBlock(BBInfo &BBI, MachineBasicBlock::iterator E,
       llvm_unreachable(nullptr);
     }
 
+    // A predicated use doesn't end the live range of a register, as the value
+    // survives if the predicate is false. Clear kill flags, so that
+    // UpdatePredRedefs keeps such a register live and adds an implicit use to
+    // its later predicated redefinition. They are recomputed after conversion.
+    I.clearKillInfo();
+
     // If the predicated instruction now redefines a register as the result of
     // if-conversion, add an implicit kill.
     UpdatePredRedefs(I, Redefs);
@@ -2201,6 +2204,9 @@ void IfConverterImpl::CopyAndPredicateBlock(
         llvm_unreachable(nullptr);
       }
     }
+
+    // See PredicateBlock.
+    MI->clearKillInfo();
 
     // If the predicated instruction now redefines a register as the result of
     // if-conversion, add an implicit kill.
