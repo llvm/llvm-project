@@ -32098,58 +32098,49 @@ static SDValue LowerShift(SDValue Op, const X86Subtarget &Subtarget,
                        DAG.getNode(Opc, dl, ExtVT, R, Amt));
   }
 
-  // GFNI - we can perform SHL with a GF multiplication, and can convert
-  // SRL/SRA to a SHL.
-  if (Subtarget.hasGFNI() && !(ConstantAmt && Opc == ISD::SRA) &&
+  // GFNI - we can perform SHL/SRL/SRA with a GF multiplication
+  if (Subtarget.hasGFNI() &&
       ((VT == MVT::v16i8 && Subtarget.hasSSSE3()) ||
        (VT == MVT::v32i8 && Subtarget.hasInt256()) ||
        (VT == MVT::v64i8 && Subtarget.useBWIRegs() && Opc != ISD::SRA))) {
-    auto GFShiftLeft = [&](SDValue Val) {
-      // Use PSHUFB as a LUT from the shift amount to create a per-element
-      // byte mask for the shift value and an index. For shift amounts greater
-      // than 7, the result will be zero.
-      SmallVector<APInt, 8> MaskBits, IdxBits;
-      for (unsigned I = 0, E = VT.getSizeInBits() / 128; I != E; ++I) {
-        MaskBits.emplace_back(64, 0x0103070F1F3F7FFFULL);
-        IdxBits.emplace_back(64, 0x8040201008040201ULL);
-        MaskBits.emplace_back(64, 0);
-        IdxBits.emplace_back(64, 0);
-      }
-
+    // LUT indexed by shift amount
+    auto ShiftLUT = [&](uint64_t Table) {
       MVT CVT = MVT::getVectorVT(MVT::i64, VT.getSizeInBits() / 64);
-      SDValue Mask = DAG.getBitcast(VT, getConstVector(MaskBits, CVT, DAG, dl));
-      SDValue Idx = DAG.getBitcast(VT, getConstVector(IdxBits, CVT, DAG, dl));
-      Mask = DAG.getNode(X86ISD::PSHUFB, dl, VT, Mask, Amt);
-      Idx = DAG.getNode(X86ISD::PSHUFB, dl, VT, Idx, Amt);
-      Mask = DAG.getNode(ISD::AND, dl, VT, Val, Mask);
-      return DAG.getNode(X86ISD::GF2P8MULB, dl, VT, Mask, Idx);
+      SDValue LUT = DAG.getBitcast(VT, DAG.getConstant(Table, dl, CVT));
+      return DAG.getNode(X86ISD::PSHUFB, dl, VT, LUT, Amt);
     };
 
-    if (Opc == ISD::SHL)
-      return GFShiftLeft(R);
+    bool ShiftLeft = Opc == ISD::SHL;
+    // Skip masking for SHL/SRL if we won't shift out any bits
+    bool NoBitsDestroyed = ShiftLeft ? Op->getFlags().hasNoUnsignedWrap()
+                                     : Op->getFlags().hasExact();
+    // Multiply by 2^y for SHL and 2^-y (mod the GFNI polynomial) for SRA/SRL
+    SDValue Mul =
+        ShiftLUT(ShiftLeft ? 0x8040201008040201ULL : 0x831D3A74E8CB8D01ULL);
 
-    // srl(x,y)
-    // --> bitreverse(shl(bitreverse(x),y))
-    if (Opc == ISD::SRL) {
-      R = DAG.getNode(ISD::BITREVERSE, dl, VT, R);
-      R = GFShiftLeft(R);
-      return DAG.getNode(ISD::BITREVERSE, dl, VT, R);
+    if (Opc == ISD::SHL || Opc == ISD::SRL) {
+      SDValue Val = R;
+      if (!NoBitsDestroyed) {
+        // Clear the top y bits for shl and bottom y bits for srl
+        SDValue Mask =
+            ShiftLUT(ShiftLeft ? 0x0103070F1F3F7FFFULL : 0x80C0E0F0F8FCFEFFULL);
+        Val = DAG.getNode(ISD::AND, dl, VT, Val, Mask);
+      }
+      return DAG.getNode(X86ISD::GF2P8MULB, dl, VT, Val, Mul);
     }
 
-    // sra(x,y)
-    // --> sub(xor(srl(x,y), m),m)
-    // --> sub(xor(bitreverse(shl(bitreverse(x),y)), m),m)
-    // where m = srl(signbit, amt) --> bitreverse(shl(lsb, amt))
-    if (Opc == ISD::SRA) {
-      SDValue LSB = DAG.getConstant(APInt::getOneBitSet(8, 0), dl, VT);
-      SDValue M = DAG.getNode(ISD::BITREVERSE, dl, VT, GFShiftLeft(LSB));
-      R = DAG.getNode(ISD::BITREVERSE, dl, VT, R);
-      R = GFShiftLeft(R);
-      R = DAG.getNode(ISD::BITREVERSE, dl, VT, R);
-      R = DAG.getNode(ISD::XOR, dl, VT, R, M);
-      R = DAG.getNode(ISD::SUB, dl, VT, R, M);
-      return R;
-    }
+    // sra(x,y) --> srl(x & 0x7f, y) - srl(x & 0x80, y)
+    // Clear the sign bit, and the bottom y bits if they may be set
+    SDValue Mask = NoBitsDestroyed ? DAG.getConstant(0x7F, dl, VT)
+                                   : ShiftLUT(0x00406070787C7E7FULL);
+    SDValue Val = DAG.getNode(ISD::AND, dl, VT, R, Mask);
+    Val = DAG.getNode(X86ISD::GF2P8MULB, dl, VT, Val, Mul);
+
+    SDValue Sign =
+        DAG.getNode(ISD::AND, dl, VT, R, DAG.getConstant(0x80, dl, VT));
+    Sign = DAG.getNode(X86ISD::GF2P8MULB, dl, VT, Sign, Mul);
+
+    return DAG.getNode(ISD::SUB, dl, VT, Val, Sign);
   }
 
   // Constant ISD::SRA/SRL can be performed efficiently on vXi8 vectors as we
