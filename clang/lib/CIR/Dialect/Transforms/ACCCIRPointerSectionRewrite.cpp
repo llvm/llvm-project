@@ -16,16 +16,17 @@
 // The bounds describe the data the pointer points to, not the pointer
 // variable. This pass maps that data:
 //
-// - the entry operation is replaced by an acc.map_info of the value loaded from
-//   the pointer variable, so the map is of the pointee and its result is the
-//   device address of the data.
+// - the entry operation, and the exit operation paired with it, map the value
+//   loaded from the pointer variable instead of the variable, so the map is of
+//   the pointee and the result of the entry operation is the device address of
+//   the data.
 // - in the region of the construct that lists the entry, the loads of the
-//   pointer variable are replaced by the result of the map, the device address
-//   of the data. When the region does more than read the pointer variable, it
-//   is replaced by a device-side slot that holds that device address.
+//   pointer variable are replaced by that device address. When the region does
+//   more than read the pointer variable, it is replaced by a device-side slot
+//   that holds that device address.
 //
 //   %p = load %slot
-//   %e = acc.map_info %p : !ptr<f32> bounds(%b) ... -> !ptr<f32>
+//   %e = acc.copyin varPtr(%p : !ptr<f32>) bounds(%b) ... -> !ptr<f32>
 //   acc.parallel dataOperands(%e) {
 //     ... uses of %e in place of loads of %slot ...
 //   }
@@ -73,33 +74,33 @@ Region *getConstructRegion(Operation *user) {
   return nullptr;
 }
 
-/// Replace \p entry with an acc.map_info of \p pointee, the data that the
-/// pointer variable points to. The exit effects are folded into the map flags,
-/// so the paired exit operations are dropped, and the location of the first one
-/// becomes the location of the exit effects.
-acc::MapInfoOp replaceWithMapInfo(Operation *entry, Value pointee,
-                                  OpBuilder &builder) {
-  Location loc = entry->getLoc();
-  Value entryResult = acc::getAccVar(entry);
+/// The number of operations that enclose \p op.
+unsigned getNestingDepth(Operation *op) {
+  unsigned depth = 0;
+  for (Operation *parent = op->getParentOp(); parent;
+       parent = parent->getParentOp())
+    ++depth;
+  return depth;
+}
+
+/// Make \p entry, and the exit operations paired with it, operate on \p
+/// pointee, the data that the pointer variable points to, instead of on the
+/// variable. Return the result of \p entry, which is now the device address of
+/// the data.
+Value retargetToPointee(Operation *entry, Value pointee) {
+  Value hostSlot = acc::getVar(entry);
   Type pointeeType = cast<cir::PointerType>(pointee.getType()).getPointee();
-  acc::MapFlags flags =
-      acc::computeDataClauseMapFlags(entry, /*ptrAndObj=*/false);
+  Value entryResult = acc::getAccVar(entry);
 
-  auto mapInfo = acc::MapInfoOp::create(
-      builder, loc, pointee.getType(), pointee, pointeeType, flags,
-      /*varPtrPtr=*/Value(), /*desc=*/Value(), acc::DataDescKind::none,
-      acc::getBounds(entry), acc::getVarName(entry));
-
-  SmallVector<Operation *> exitOps = acc::getPairedDataExitOps(entryResult);
-  // Set the location of the exit if different from the entry.
-  if (!exitOps.empty() && exitOps.front()->getLoc() != loc)
-    mapInfo.setExitLoc(exitOps.front()->getLoc());
-  for (Operation *exitOp : exitOps)
-    exitOp->erase();
-
-  entryResult.replaceAllUsesWith(mapInfo.getAccVar());
-  entry->erase();
-  return mapInfo;
+  SmallVector<Operation *> ops = acc::getPairedDataExitOps(entryResult);
+  ops.push_back(entry);
+  for (Operation *op : ops) {
+    op->replaceUsesOfWith(hostSlot, pointee);
+    if (op->hasAttr("varType"))
+      op->setAttr("varType", TypeAttr::get(pointeeType));
+  }
+  entryResult.setType(pointee.getType());
+  return entryResult;
 }
 
 /// Returns the plain loads of \p slot inside \p region, or std::nullopt if the
@@ -161,15 +162,19 @@ void rewritePointerSection(Operation *entry) {
   OpBuilder builder(entry);
   Value pointee = cir::LoadOp::create(builder, entry->getLoc(), hostSlot);
 
-  acc::MapInfoOp mapInfo = replaceWithMapInfo(entry, pointee, builder);
+  Value deviceAddr = retargetToPointee(entry, pointee);
 
-  // Use the device address of the pointee in the regions of the construct.
-  SmallVector<Operation *> users(mapInfo.getAccVar().getUsers());
+  // Use the device address of the pointee in the regions of the constructs.
+  // The innermost constructs come first, so that a nested construct that
+  // assigns to the pointer variable gets the device-side slot.
+  SmallVector<Operation *> users(deviceAddr.getUsers());
+  llvm::stable_sort(users, [](Operation *lhs, Operation *rhs) {
+    return getNestingDepth(lhs) > getNestingDepth(rhs);
+  });
   for (Operation *user : users) {
     Region *region = getConstructRegion(user);
     if (region && !region->empty())
-      useDeviceAddress(hostSlot, mapInfo.getAccVar(), *region,
-                       name.value_or(""));
+      useDeviceAddress(hostSlot, deviceAddr, *region, name.value_or(""));
   }
 }
 
