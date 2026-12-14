@@ -60,3 +60,16 @@ pointers to characters, `void` and functions are left alone. Virtual
 functions, overriding functions, overloaded operators, copy and move
 constructors, `extern "C"` functions, `main`, and parameters with default
 arguments are left alone.
+
+## Options
+
+```{option} RewriteExternalFunctions
+```
+
+When `true`, a function with external linkage is changed as well, with
+its declarations and call sites in the translation unit being checked.
+Calls in other translation units then fail to compile, and the compiler's
+fix-it on each one (`^x` for `&x`, or `x` for a shared borrow) completes
+the change: apply them with `clang -Xclang -fixit` or with clang-tidy's
+`--fix-notes`. Use it for functions whose callers are all in the code being
+migrated. Default is `false`.

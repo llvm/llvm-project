@@ -224,10 +224,11 @@ void ParamToBorrowCheck::checkFunction(const FunctionDecl *FD) {
       return;
 
   // Call sites can be rewritten only if they are all here: the function has
-  // internal linkage, every reference to it is a call, and no dependent call
+  // internal linkage (or the option says the other call sites will be fixed
+  // where they are), every reference to it is a call, and no dependent call
   // could resolve to it.
   SmallVector<const CallExpr *, 4> Calls;
-  bool CallersKnown = !FD->isExternallyVisible() &&
+  bool CallersKnown = (!FD->isExternallyVisible() || RewriteExternalFunctions) &&
                       !UnresolvedNames.contains(FD->getDeclName());
   if (CallersKnown) {
     auto It = References.find(FD->getCanonicalDecl());

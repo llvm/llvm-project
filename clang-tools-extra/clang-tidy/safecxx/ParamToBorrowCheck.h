@@ -31,7 +31,10 @@ namespace clang::tidy::safecxx {
 /// A change that rewrites call sites is made only when all of them are in
 /// this translation unit: the function has internal linkage, its address
 /// isn't taken, and no dependent call could name it. Otherwise the parameter
-/// is reported without a fix. In the body, member access works on a borrow
+/// is reported without a fix. With the option RewriteExternalFunctions, a
+/// function with external linkage is changed too, with its call sites in
+/// this translation unit; calls elsewhere then fail to compile, and the
+/// compiler's fix-it on each ('^x' for '&x') completes the change. In the body, member access works on a borrow
 /// as on a reference or pointer; other uses of a reference parameter become
 /// '*p'. Every declaration of the function in the translation unit is
 /// rewritten.
@@ -41,7 +44,12 @@ namespace clang::tidy::safecxx {
 class ParamToBorrowCheck : public ClangTidyCheck {
 public:
   ParamToBorrowCheck(StringRef Name, ClangTidyContext *Context)
-      : ClangTidyCheck(Name, Context) {}
+      : ClangTidyCheck(Name, Context),
+        RewriteExternalFunctions(
+            Options.get("RewriteExternalFunctions", false)) {}
+  void storeOptions(ClangTidyOptions::OptionMap &Opts) override {
+    Options.store(Opts, "RewriteExternalFunctions", RewriteExternalFunctions);
+  }
   bool isLanguageVersionSupported(const LangOptions &LangOpts) const override {
     return LangOpts.CPlusPlus;
   }
@@ -54,6 +62,7 @@ public:
 private:
   void checkFunction(const FunctionDecl *FD);
 
+  const bool RewriteExternalFunctions;
   /// The '#feature' state is the preprocessor's, which lives as long as the
   /// translation unit's AST.
   const Preprocessor *PP = nullptr;
