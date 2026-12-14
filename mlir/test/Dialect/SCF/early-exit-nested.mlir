@@ -1,4 +1,5 @@
 // RUN: mlir-opt %s | mlir-opt | FileCheck %s
+// RUN: mlir-opt %s -convert-scf-to-cf | FileCheck %s --check-prefix=CF
 
 // Exits propagate through three nested ifs and an inner loop, targeting both
 // loops, with different payload types per loop.

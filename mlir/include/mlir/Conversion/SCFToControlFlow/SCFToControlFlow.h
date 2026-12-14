@@ -21,7 +21,11 @@ class RewritePatternSet;
 
 namespace mlir {
 /// Collect a set of patterns to convert SCF operations to CFG branch-based
-/// operations within the ControlFlow dialect.
+/// operations. `scf.loop` and `scf.if` operations whose branches exit an
+/// enclosing `scf.loop` (`scf.break`/`scf.continue`) must be converted
+/// together: the `scf.if` lowering leaves the exits in place and the `scf.loop`
+/// lowering rewrites them, so both must be marked illegal by the conversion
+/// target.
 void populateSCFToControlFlowConversionPatterns(RewritePatternSet &patterns);
 } // namespace mlir
 
