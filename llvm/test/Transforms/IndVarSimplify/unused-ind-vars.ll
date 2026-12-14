@@ -20,9 +20,8 @@ define i32 @used_indvar_binop_exit(ptr %p, i32 %start, i32 %step, i32 %n) {
 ; CHECK-NEXT:    [[COND:%.*]] = icmp ne i32 [[C_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[TMP1:%.*]] = phi i32 [ [[IV_NEXT]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[EXIT_SUM:%.*]] = phi i32 [ [[SUM_NEXT]], %[[LOOP]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = mul i32 [[N]], [[STEP]]
-; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[START]], [[TMP0]]
 ; CHECK-NEXT:    [[RES:%.*]] = add i32 [[TMP1]], [[EXIT_SUM]]
 ; CHECK-NEXT:    ret i32 [[RES]]
 ;
@@ -160,10 +159,8 @@ define i32 @used_unrolled_indvar_binop_exit(ptr %p, i32 %start, i32 %step, i32 %
 ; CHECK-NEXT:    [[COND:%.*]] = icmp ne i32 [[C_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[TMP2:%.*]] = phi i32 [ [[IV_NEXT_2]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[EXIT_SUM:%.*]] = phi i32 [ [[SUM_NEXT]], %[[LOOP]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = mul i32 [[N]], [[STEP]]
-; CHECK-NEXT:    [[TMP1:%.*]] = shl i32 [[TMP0]], 1
-; CHECK-NEXT:    [[TMP2:%.*]] = add i32 [[START]], [[TMP1]]
 ; CHECK-NEXT:    [[RES:%.*]] = add i32 [[TMP2]], [[EXIT_SUM]]
 ; CHECK-NEXT:    ret i32 [[RES]]
 ;
