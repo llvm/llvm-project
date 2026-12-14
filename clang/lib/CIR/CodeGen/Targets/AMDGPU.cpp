@@ -273,17 +273,16 @@ void clang::CIRGen::setAMDGPUAtomicOptionAttributes(mlir::Operation *op,
                  cir::AtomicTestAndSetOp>(op))
     return;
 
-  mlir::UnitAttr unit = cgm.getBuilder().getUnitAttr();
   clang::AtomicOptions atomicOpts = cgm.getAtomicOpts();
   if (!atomicOpts.getOption(clang::AtomicOptionKind::FineGrainedMemory))
-    op->setAttr(cir::CIRDialect::getAMDGPUNoFineGrainedMemoryAttrName(), unit);
+    cir::setUnitAttr(op, cir::UnitAttrKind::AMDGPUNoFineGrainedMemory);
   if (!atomicOpts.getOption(clang::AtomicOptionKind::RemoteMemory))
-    op->setAttr(cir::CIRDialect::getAMDGPUNoRemoteMemoryAttrName(), unit);
+    cir::setUnitAttr(op, cir::UnitAttrKind::AMDGPUNoRemoteMemory);
   // Denormal flushing only matters for a float add.
   auto fetchOp = mlir::dyn_cast<cir::AtomicFetchOp>(op);
   if (fetchOp &&
       atomicOpts.getOption(clang::AtomicOptionKind::IgnoreDenormalMode) &&
       fetchOp.getBinop() == cir::AtomicFetchKind::Add &&
       mlir::isa<cir::SingleType>(fetchOp.getVal().getType()))
-    op->setAttr(cir::CIRDialect::getAMDGPUIgnoreDenormalModeAttrName(), unit);
+    cir::setUnitAttr(op, cir::UnitAttrKind::AMDGPUIgnoreDenormalMode);
 }

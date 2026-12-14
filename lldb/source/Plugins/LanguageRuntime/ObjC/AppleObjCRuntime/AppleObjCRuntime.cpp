@@ -455,7 +455,7 @@ bool AppleObjCRuntime::CalculateHasNewLiteralsAndIndexing() {
   if (!m_process)
     return false;
 
-  static ConstString s_method_signature(
+  static constexpr llvm::StringLiteral s_method_signature(
       "-[NSDictionary objectForKeyedSubscript:]");
   // NSDictionary is toll-free bridged with CFDictionary, so the
   // implementation lives in CoreFoundation, not Foundation.

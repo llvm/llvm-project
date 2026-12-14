@@ -172,8 +172,7 @@ public:
 
     // Lowering keeps this only on a flat pointer.
     if (expr && expr->threadPrivateMemoryAtomicsAreUndefined())
-      op->setAttr(cir::CIRDialect::getAMDGPUNoPrivateAddrSpaceAttrName(),
-                  cgf.getBuilder().getUnitAttr());
+      cir::setUnitAttr(op, cir::UnitAttrKind::AMDGPUNoPrivateAddrSpace);
 
     setAMDGPUAtomicOptionAttributes(op, cgf.cgm);
   }

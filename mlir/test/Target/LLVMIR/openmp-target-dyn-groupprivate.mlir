@@ -29,16 +29,16 @@ module attributes {omp.is_target_device = false, omp.target_triples = ["amdgcn-a
 
 // CHECK-LABEL: define void @target_dyn_groupprivate_i64
 // CHECK: %[[TRUNC:.*]] = trunc i64 %{{.*}} to i32
-// CHECK: %[[GEP:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %{{.*}}, i32 0, i32 12
+// CHECK: %[[GEP:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 96
 // CHECK: store i32 %[[TRUNC]], ptr %[[GEP]], align 4
 
 // CHECK-LABEL: define void @target_dyn_groupprivate_i16
 // CHECK: %[[ZEXT:.*]] = zext i16 %{{.*}} to i32
-// CHECK: %[[GEP2:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %{{.*}}, i32 0, i32 12
+// CHECK: %[[GEP2:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 96
 // CHECK: store i32 %[[ZEXT]], ptr %[[GEP2]], align 4
 
 // CHECK-LABEL: define void @target_dyn_groupprivate_i32
 // CHECK-NOT: trunc
 // CHECK-NOT: zext
-// CHECK: %[[GEP3:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %{{.*}}, i32 0, i32 12
+// CHECK: %[[GEP3:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 96
 // CHECK: store i32 %{{.*}}, ptr %[[GEP3]], align 4

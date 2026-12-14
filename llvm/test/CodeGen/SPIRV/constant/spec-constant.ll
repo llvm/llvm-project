@@ -18,8 +18,8 @@
 ; CHECK-DAG: [[float_const]] = OpSpecConstant {{%[0-9]+}} 1112014848
 ; CHECK-DAG: [[double_const]] = OpSpecConstant {{%[0-9]+}} 0 1079574528
 ; CHECK-DAG: [[enum_const]] = OpSpecConstant {{%[0-9]+}} 30
-; CHECK-DAG: [[named_bool_const_true:%[0-9]+]] = OpSpecConstantTrue {{%[0-9]+}}
-; CHECK-DAG: [[named_bool_const_false:%[0-9]+]] = OpSpecConstantFalse {{%[0-9]+}}
+; CHECK-DAG: [[named_bool_const_true]] = OpSpecConstantTrue {{%[0-9]+}}
+; CHECK-DAG: [[named_bool_const_false]] = OpSpecConstantFalse {{%[0-9]+}}
 
 @_ZL10bool_const = internal addrspace(10) global i32 0, align 4
 @_ZL11short_const = internal addrspace(10) global i16 0, align 2

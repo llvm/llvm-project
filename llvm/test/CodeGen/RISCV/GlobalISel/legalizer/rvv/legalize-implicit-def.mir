@@ -379,3 +379,29 @@ body:             |
     $v8m8 = COPY %0(<vscale x 8 x i64>)
     PseudoRET implicit $v8m8
 ...
+---
+name:            implicitdef_nxv2p0
+legalized:       false
+body:             |
+  bb.0.entry:
+    ; CHECK-LABEL: name: implicitdef_nxv2p0
+    ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 2 x p0>) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: $v8m2 = COPY [[DEF]](<vscale x 2 x p0>)
+    ; CHECK-NEXT: PseudoRET implicit $v8m2
+    %0:_(<vscale x 2 x p0>) = G_IMPLICIT_DEF
+    $v8m2 = COPY %0(<vscale x 2 x p0>)
+    PseudoRET implicit $v8m2
+...
+---
+name:            implicitdef_nxv8p0
+legalized:       false
+body:             |
+  bb.0.entry:
+    ; CHECK-LABEL: name: implicitdef_nxv8p0
+    ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 8 x p0>) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: $v8m8 = COPY [[DEF]](<vscale x 8 x p0>)
+    ; CHECK-NEXT: PseudoRET implicit $v8m8
+    %0:_(<vscale x 8 x p0>) = G_IMPLICIT_DEF
+    $v8m8 = COPY %0(<vscale x 8 x p0>)
+    PseudoRET implicit $v8m8
+...

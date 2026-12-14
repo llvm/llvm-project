@@ -1478,6 +1478,24 @@ bool AArch64InstrInfo::isAsCheapAsAMove(const MachineInstr &MI) const {
   }
 }
 
+bool AArch64InstrInfo::canOccurInTerminatorSequence(
+    const MachineInstr &MI) const {
+  switch (MI.getOpcode()) {
+  case AArch64::MSRpstatesvcrImm1:
+  case AArch64::MSRpstatePseudo: {
+    // `smstop sm` occurs as part of the terminator sequence in locally
+    // streaming functions.
+    const MachineFunction &MF = *MI.getParent()->getParent();
+    SMEAttrs FuncAttrs = MF.getInfo<AArch64FunctionInfo>()->getSMEFnAttrs();
+    return FuncAttrs.hasStreamingBody() &&
+           MI.getOperand(0).getImm() == AArch64SVCR::SVCRSM &&
+           MI.getOperand(1).getImm() == 0;
+  }
+  default:
+    return false;
+  }
+}
+
 bool AArch64InstrInfo::isFalkorShiftExtFast(const MachineInstr &MI) {
   switch (MI.getOpcode()) {
   default:
@@ -10758,7 +10776,6 @@ adjustSPAddSubImm(const MachineInstr &MI, int64_t Delta) {
 
 std::optional<std::unique_ptr<outliner::OutlinedFunction>>
 AArch64InstrInfo::getOutliningCandidateInfo(
-    const MachineModuleInfo &MMI,
     std::vector<outliner::Candidate> &RepeatedSequenceLocs,
     unsigned MinRepeats) const {
   unsigned SequenceSize = 0;
@@ -11388,10 +11405,9 @@ AArch64InstrInfo::getOutlinableRanges(MachineBasicBlock &MBB,
   return Ranges;
 }
 
-outliner::InstrType
-AArch64InstrInfo::getOutliningTypeImpl(const MachineModuleInfo &MMI,
-                                       MachineBasicBlock::iterator &MIT,
-                                       unsigned Flags) const {
+outliner::InstrType AArch64InstrInfo::getOutliningTypeImpl(
+    function_ref<MachineFunction *(const Function &)> GetMF,
+    MachineBasicBlock::iterator &MIT, unsigned Flags) const {
   MachineInstr &MI = *MIT;
 
   // Don't outline anything used for return address signing. The outlined
@@ -11499,7 +11515,7 @@ AArch64InstrInfo::getOutliningTypeImpl(const MachineModuleInfo &MMI,
 
     // We have a function we have information about. Check it if it's something
     // can safely outline.
-    MachineFunction *CalleeMF = MMI.getMachineFunction(*Callee);
+    MachineFunction *CalleeMF = GetMF(*Callee);
 
     // We don't know what's going on with the callee at all. Don't touch it.
     if (!CalleeMF)
