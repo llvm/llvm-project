@@ -345,18 +345,28 @@ public:
   lldb::TypeSP GetCachedType(ConstString mangled);
   lldb::TypeSP GetCachedType(lldb::opaque_compiler_type_t type);
   void SetCachedType(ConstString mangled, const lldb::TypeSP &type_sp);
-  bool IsMarkerProtocol(ConstString mangled_name);
+  /// \return the payload of the type \p mangled_name has in the debug info,
+  /// whether or not its DWARF has been parsed yet.
+  TypePayloadSwift GetDebugInfoPayload(ConstString mangled_name);
   /// \return whether the debug info marks the Clang-imported type
   /// \p mangled_name as having reference semantics.
   bool IsForeignReferenceType(ConstString mangled_name);
   bool IsForeignReferenceType(lldb::opaque_compiler_type_t type) override;
-  /// Remove marker protocols from a protocol list in a demangle tree.
+  /// Remove the marker protocols from every existential in \p node.
   /// Marker protocols are compile-time concepts only and the reflection
-  /// context does not expect them as input. Note: this mutates \p node
-  /// in place.
-  llvm::Expected<swift::Demangle::NodePointer> RemoveMarkerProtocols(
-      swift::Demangle::Demangler &dem, swift::Demangle::NodePointer node,
-      swift::Mangle::ManglingFlavor flavor, ExecutionContext &exe_ctx);
+  /// context does not expect them as input. An existential that loses a
+  /// class-bound marker protocol stays class-bound.
+  ///
+  /// \param collapse_superclass_existentials Whether an existential left with
+  /// only a superclass becomes that class. Projecting an existential value
+  /// needs an existential type, so only field types can be collapsed.
+  ///
+  /// \return a rewritten copy of \p node, which is left unchanged.
+  swift::Demangle::NodePointer
+  RemoveMarkerProtocols(swift::Demangle::Demangler &dem,
+                        swift::Demangle::NodePointer node,
+                        swift::Mangle::ManglingFlavor flavor,
+                        bool collapse_superclass_existentials = false);
   bool IsImportedType(lldb::opaque_compiler_type_t type,
                       CompilerType *original_type) override;
   /// Determine whether this is a builtin SIMD type.
@@ -551,7 +561,7 @@ public:
 
   /// Desugar \p type and resolve its type aliases into the form the
   /// swift::reflection TypeRefBuilder expects, that is, with
-  /// Clang-imported type aliases unresolved.
+  /// Clang-imported type aliases unresolved and without marker protocols.
   CompilerType CanonicalizeForTypeRefBuilder(CompilerType type);
 
   /// Determine if this type contains a type from a module that looks
@@ -748,6 +758,10 @@ protected:
 
   /// Results of IsForeignReferenceType(), including negative ones.
   ThreadSafeDenseMap<const char *, bool> m_foreign_reference_type_map;
+
+  /// Results of GetDebugInfoPayload() for types that weren't in the DWARF
+  /// type cache, including types it didn't find.
+  ThreadSafeDenseMap<const char *, Type::Payload> m_debug_info_payload_map;
 
   /// The cached result of IsSwiftCxxInteropEnabled().
   LazyBool m_is_swift_cxx_interop_enabled = eLazyBoolCalculate;

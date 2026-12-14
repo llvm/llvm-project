@@ -896,15 +896,8 @@ ReflectionContextInterface::GetCanonicalTypeRef(CompilerType type) {
 
   auto flavor =
       SwiftLanguageRuntime::GetManglingFlavor(mangled_name.GetStringRef());
-  ExecutionContext exe_ctx;
-  if (auto *expr_ts =
-          llvm::dyn_cast<TypeSystemSwiftTypeRefForExpressions>(tr_ts.get()))
-    exe_ctx =
-        expr_ts->GetExecutionContextForType(type.GetOpaqueQualType()).Lock(false);
-  auto node_or_err = tr_ts->RemoveMarkerProtocols(dem, node, flavor, exe_ctx);
-  if (!node_or_err)
-    return node_or_err.takeError();
-  return GetTypeRef(dem, *node_or_err, flavor);
+  return GetTypeRef(dem, tr_ts->RemoveMarkerProtocols(dem, node, flavor),
+                    flavor);
 }
 
 } // namespace lldb_private

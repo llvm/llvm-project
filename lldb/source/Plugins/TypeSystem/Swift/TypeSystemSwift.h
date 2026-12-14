@@ -48,7 +48,8 @@ public:
   enum class Options : uint32_t {
     FixedValueBuffer = 1,
     IsMarkerProtocol = 1 << 1,
-    IsForeignReferenceType = 1 << 2
+    IsForeignReferenceType = 1 << 2,
+    IsClassConstrainedProtocol = 1 << 3
   };
   TypePayloadSwift() = default;
 
@@ -62,6 +63,8 @@ public:
 
   operator Type::Payload() { return m_flags.Get(); }
 
+  void SetOption(Options option) { m_flags.Set(llvm::to_underlying(option)); }
+
   /// \return whether this is a Swift fixed-size buffer. Resilient variables in
   /// fixed-size buffers may be indirect depending on the runtime size of the
   /// type. This is more a property of the value than of its type.
@@ -74,6 +77,11 @@ public:
   /// \return whether this is a Clang-imported type with reference semantics.
   bool IsForeignReferenceType() {
     return m_flags.Test(llvm::to_underlying(Options::IsForeignReferenceType));
+  }
+  /// \return whether this is a protocol that only classes can conform to.
+  bool IsClassConstrainedProtocol() {
+    return m_flags.Test(
+        llvm::to_underlying(Options::IsClassConstrainedProtocol));
   }
 
 private:

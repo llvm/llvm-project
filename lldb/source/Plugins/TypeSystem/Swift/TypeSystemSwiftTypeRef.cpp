@@ -1833,7 +1833,25 @@ TypeSystemSwiftTypeRef::Canonicalize(CompilerType type,
 
 CompilerType
 TypeSystemSwiftTypeRef::CanonicalizeForTypeRefBuilder(CompilerType type) {
-  return Canonicalize(type, /*preserve_clang_type_aliases=*/true);
+  using namespace swift::Demangle;
+  auto mangled_name = type.GetMangledTypeName();
+  if (!mangled_name)
+    return {};
+  Demangler dem;
+  NodePointer node = GetDemangledType(dem, mangled_name.GetStringRef());
+  if (!node)
+    return {};
+  auto flavor = SwiftLanguageRuntime::GetManglingFlavor(mangled_name);
+  NodePointer canonical =
+      GetCanonicalNode(dem, node, flavor, /*preserve_clang_type_aliases=*/true);
+  // Marker protocols have no runtime representation, so a field is laid out
+  // as if its type didn't name them.
+  NodePointer type_node = dem.createNode(Node::Kind::Type);
+  type_node->addChild(
+      RemoveMarkerProtocols(dem, canonical, flavor,
+                            /*collapse_superclass_existentials=*/true),
+      dem);
+  return RemangleAsType(dem, type_node, flavor);
 }
 
 swift::Demangle::NodePointer TypeSystemSwiftTypeRef::GetCanonicalNode(
@@ -2633,6 +2651,7 @@ void TypeSystemSwiftTypeRefForExpressions::ModulesDidLoad(
   ++m_generation;
   m_clang_type_cache.Clear();
   m_foreign_reference_type_map.Clear();
+  m_debug_info_payload_map.Clear();
   NotifyAllTypeSystems([&](TypeSystemSP ts_sp) {
     if (auto swift_ast_ctx =
             llvm::dyn_cast_or_null<SwiftASTContextForExpressions>(ts_sp.get()))
@@ -3000,7 +3019,7 @@ TypeSystemSwiftTypeRefForExpressions::ImportType(CompilerType type,
     return {};
 
   // Copy the DWARF type cache entry from the source typesystem so
-  // that queries like IsMarkerProtocol work on the scratch typesystem.
+  // that queries like GetDebugInfoPayload work on the scratch typesystem.
   if (auto src_ts =
           type.GetTypeSystem().dyn_cast_or_null<TypeSystemSwiftTypeRef>())
     if (auto type_sp = src_ts->GetCachedType(mangled_name))
@@ -3146,74 +3165,118 @@ void TypeSystemSwiftTypeRef::SetCachedType(ConstString mangled,
   m_swift_type_map.Insert(mangled.GetCString(), type_sp);
 }
 
-bool TypeSystemSwiftTypeRef::IsMarkerProtocol(ConstString mangled_name) {
-  if (auto lldb_type = GetCachedType(mangled_name)) {
-    TypePayloadSwift payload(lldb_type->GetPayload());
-    return payload.IsMarkerProtocol();
-  }
-  return false;
+TypePayloadSwift
+TypeSystemSwiftTypeRef::GetDebugInfoPayload(ConstString mangled_name) {
+  if (TypeSP type_sp = GetCachedType(mangled_name))
+    return TypePayloadSwift(type_sp->GetPayload());
+  Type::Payload payload = 0;
+  if (m_debug_info_payload_map.Lookup(mangled_name.GetCString(), payload))
+    return TypePayloadSwift(payload);
+  if (TypeSP type_sp = LookupSwiftType(mangled_name))
+    payload = type_sp->GetPayload();
+  m_debug_info_payload_map.Insert(mangled_name.GetCString(), payload);
+  return TypePayloadSwift(payload);
 }
 
-llvm::Expected<swift::Demangle::NodePointer>
-TypeSystemSwiftTypeRef::RemoveMarkerProtocols(
-    swift::Demangle::Demangler &dem, swift::Demangle::NodePointer node,
-    swift::Mangle::ManglingFlavor flavor, ExecutionContext &exe_ctx) {
+/// \return whether \p type, the Type node of a protocol, names a protocol
+/// imported from Clang.
+static bool IsClangImportedProtocol(swift::Demangle::NodePointer type) {
   using namespace swift::Demangle;
-  if (!node)
-    return node;
+  if (!type || type->getKind() != Node::Kind::Type ||
+      type->getNumChildren() != 1)
+    return false;
+  NodePointer protocol = type->getFirstChild();
+  if (protocol->getKind() != Node::Kind::Protocol ||
+      protocol->getNumChildren() != 2)
+    return false;
+  NodePointer module = protocol->getFirstChild();
+  return module->getKind() == Node::Kind::Module &&
+         module->getText() == swift::MANGLING_MODULE_OBJC;
+}
 
-  // Find the per-module typesystem for marker protocol lookups, since
-  // the scratch typesystem has no DWARF type cache.
-  TypeSystemSwiftTypeRef *lookup_ts = this;
-  if (!GetModule()) {
-    if (auto *frame = exe_ctx.GetFramePtr()) {
-      SymbolContext sc = frame->GetSymbolContext(eSymbolContextModule);
-      if (sc.module_sp) {
-        auto ts_or_err =
-            sc.module_sp->GetTypeSystemForLanguage(eLanguageTypeSwift);
-        if (ts_or_err) {
-          if (auto *module_ts = llvm::dyn_cast_or_null<TypeSystemSwiftTypeRef>(
-                  ts_or_err->get()))
-            lookup_ts = module_ts;
-        } else
-          LLDB_LOG_ERRORV(
-              GetLog(LLDBLog::Types), ts_or_err.takeError(),
-              "Could not get Swift typesystem for marker protocol lookup: {0}");
-      }
-    }
-  }
-
-  // Strip marker protocols from every ProtocolList > TypeList in the tree.
+swift::Demangle::NodePointer TypeSystemSwiftTypeRef::RemoveMarkerProtocols(
+    swift::Demangle::Demangler &dem, swift::Demangle::NodePointer node,
+    swift::Mangle::ManglingFlavor flavor,
+    bool collapse_superclass_existentials) {
+  using namespace swift::Demangle;
   swift_demangle::NodeBuilder b(dem);
-  if (auto err = PreOrderTraversal(
-          node, [&](NodePointer current) -> llvm::Expected<bool> {
-            if (current->getKind() != Node::Kind::ProtocolList ||
-                current->getNumChildren() != 1 ||
-                current->getFirstChild()->getKind() != Node::Kind::TypeList)
-              return true;
+  auto get_payload = [&](NodePointer protocol) -> TypePayloadSwift {
+    auto mangling =
+        mangleNode(b.GlobalType(b.Node(Node::Kind::ProtocolList,
+                                       b.Node(Node::Kind::TypeList, protocol))),
+                   flavor);
+    if (!mangling.isSuccess()) {
+      LLDB_LOG(GetLog(LLDBLog::Types), "Could not mangle protocol {0}",
+               nodeToString(protocol));
+      return {};
+    }
+    return GetDebugInfoPayload(ConstString(mangling.result()));
+  };
+  auto is_empty_protocol_list = [](NodePointer node) {
+    return node->getKind() == Node::Kind::ProtocolList &&
+           node->getNumChildren() == 1 &&
+           node->getFirstChild()->getKind() == Node::Kind::TypeList &&
+           node->getFirstChild()->getNumChildren() == 0;
+  };
 
-            NodePointer type_list_node = current->getFirstChild();
-            llvm::SmallVector<size_t> to_remove;
-            for (size_t i = 0; i < type_list_node->getNumChildren(); ++i) {
-              // Mangle a single-protocol type for this child so we can look it
-              // up in the type cache.
-              auto *protocol_list = b.Node(
-                  Node::Kind::ProtocolList,
-                  b.Node(Node::Kind::TypeList, type_list_node->getChild(i)));
-              auto mangling = mangleNode(b.GlobalType(protocol_list), flavor);
-              if (!mangling.isSuccess())
-                return llvm::createStringError(
-                    "failed to mangle protocol in type: " +
-                    nodeToString(current));
-              if (lookup_ts->IsMarkerProtocol(ConstString(mangling.result())))
-                to_remove.push_back(i);
-            }
-            for (size_t i : llvm::reverse(to_remove))
-              type_list_node->removeChildAt(i);
-            return true;
-          }))
-    return std::move(err);
-  return node;
+  return Transform(dem, node, [&](NodePointer node) -> NodePointer {
+    switch (node->getKind()) {
+    case Node::Kind::ProtocolList: {
+      if (node->getNumChildren() != 1 ||
+          node->getFirstChild()->getKind() != Node::Kind::TypeList)
+        return node;
+      NodePointer protocols = node->getFirstChild();
+      NodePointer kept = dem.createNode(Node::Kind::TypeList);
+      bool dropped_requires_class = false;
+      bool kept_requires_class = false;
+      for (NodePointer protocol : *protocols) {
+        if (IsClangImportedProtocol(protocol)) {
+          kept->addChild(protocol, dem);
+          kept_requires_class = true;
+          continue;
+        }
+        TypePayloadSwift payload = get_payload(protocol);
+        if (payload.IsMarkerProtocol()) {
+          dropped_requires_class |= payload.IsClassConstrainedProtocol();
+        } else {
+          kept->addChild(protocol, dem);
+          kept_requires_class |= payload.IsClassConstrainedProtocol();
+        }
+      }
+      if (kept->getNumChildren() == protocols->getNumChildren())
+        return node;
+      NodePointer list = b.Node(Node::Kind::ProtocolList, kept);
+      if (dropped_requires_class && !kept_requires_class)
+        return b.Node(Node::Kind::ProtocolListWithAnyObject, list);
+      return list;
+    }
+    case Node::Kind::ProtocolListWithAnyObject:
+      if (node->getNumChildren() == 1 &&
+          node->getFirstChild()->getKind() ==
+              Node::Kind::ProtocolListWithAnyObject)
+        return node->getFirstChild();
+      return node;
+    case Node::Kind::ProtocolListWithClass: {
+      if (node->getNumChildren() != 2)
+        return node;
+      NodePointer list = node->getChild(0);
+      NodePointer superclass = node->getChild(1);
+      // A superclass already constrains the existential to classes.
+      if (list->getKind() == Node::Kind::ProtocolListWithAnyObject &&
+          list->getNumChildren() == 1)
+        list = list->getFirstChild();
+      if (collapse_superclass_existentials && is_empty_protocol_list(list) &&
+          superclass->getKind() == Node::Kind::Type &&
+          superclass->getNumChildren() == 1)
+        return superclass->getFirstChild();
+      if (list == node->getChild(0))
+        return node;
+      return b.Node(Node::Kind::ProtocolListWithClass, list, superclass);
+    }
+    default:
+      return node;
+    }
+  });
 }
 
 bool TypeSystemSwiftTypeRef::SupportsLanguage(lldb::LanguageType language) {

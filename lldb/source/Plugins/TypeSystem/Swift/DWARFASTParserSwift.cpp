@@ -83,6 +83,17 @@ static bool IsMarkerProtocol(const DWARFDIE &die) {
                                                      "swift.MarkerProtocol");
 }
 
+/// Returns true if the DIE represents a protocol that only classes can conform
+/// to.
+static bool IsClassConstrainedProtocol(const DWARFDIE &die) {
+  if (die.Tag() != llvm::dwarf::DW_TAG_structure_type)
+    return false;
+  return DWARFASTParserSwift::HasSwiftFlagAnnotation(die,
+                                                     "swift.ObjCProtocol") ||
+         DWARFASTParserSwift::HasSwiftFlagAnnotation(
+             die, "swift.ClassConstrainedProtocol");
+}
+
 /// Returns true if the DIE represents a Clang-imported type with reference
 /// semantics.
 static bool IsForeignReferenceType(const DWARFDIE &die) {
@@ -325,12 +336,14 @@ lldb::TypeSP DWARFASTParserSwift::ParseTypeFromDWARF(const SymbolContext &sc,
         dwarf_byte_size, nullptr, LLDB_INVALID_UID, Type::eEncodingIsUID, &decl,
         compiler_type, Type::ResolveState::Full);
 
+    TypePayloadSwift payload;
     if (IsMarkerProtocol(die))
-      type_sp->SetPayload(
-          TypePayloadSwift(TypePayloadSwift::Options::IsMarkerProtocol));
-    else if (IsForeignReferenceType(die))
-      type_sp->SetPayload(
-          TypePayloadSwift(TypePayloadSwift::Options::IsForeignReferenceType));
+      payload.SetOption(TypePayloadSwift::Options::IsMarkerProtocol);
+    if (IsClassConstrainedProtocol(die))
+      payload.SetOption(TypePayloadSwift::Options::IsClassConstrainedProtocol);
+    if (IsForeignReferenceType(die))
+      payload.SetOption(TypePayloadSwift::Options::IsForeignReferenceType);
+    type_sp->SetPayload(payload);
 
     // If this is a protocol composition, force parsing the protocols which this
     // type is composed  of. We want to make sure we parse every marker protocol
