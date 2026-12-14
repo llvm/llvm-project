@@ -140,8 +140,9 @@ private:
   // Current live interval.
   const LiveInterval *CurLI = nullptr;
 
-  /// Insert Point Analysis.
-  InsertPointAnalysis IPA;
+  /// Insert Point Analysis. Its last insert points are a cache, filled on
+  /// demand, so const queries may fill it too.
+  mutable InsertPointAnalysis IPA;
 
   // Sorted slot indexes of using instructions.
   SmallVector<SlotIndex, 8> UseSlots;
@@ -232,21 +233,26 @@ public:
   /// @param SingleInstrs True when single instructions should be isolated.
   bool shouldSplitSingleBlock(const BlockInfo &BI, bool SingleInstrs) const;
 
-  SlotIndex getLastSplitPoint(unsigned Num) {
+  SlotIndex getLastSplitPoint(unsigned Num) const {
     return IPA.getLastInsertPoint(*CurLI, *MF.getBlockNumbered(Num));
   }
 
-  SlotIndex getLastSplitPoint(MachineBasicBlock *BB) {
+  SlotIndex getLastSplitPoint(MachineBasicBlock *BB) const {
     return IPA.getLastInsertPoint(*CurLI, *BB);
   }
 
-  MachineBasicBlock::iterator getLastSplitPointIter(MachineBasicBlock *BB) {
+  MachineBasicBlock::iterator
+  getLastSplitPointIter(MachineBasicBlock *BB) const {
     return IPA.getLastInsertPointIter(*CurLI, *BB);
   }
 
-  SlotIndex getFirstSplitPoint(unsigned Num) {
+  SlotIndex getFirstSplitPoint(unsigned Num) const {
     return IPA.getFirstInsertPoint(*MF.getBlockNumbered(Num));
   }
+
+  /// \return true if a copy at the last split point of block \p Num can carry
+  /// the value of CurLI that leaves the block.
+  bool canCopyLiveOutAtLastSplitPoint(unsigned Num) const;
 };
 
 /// SplitEditor - Edit machine code and LiveIntervals for live range

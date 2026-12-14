@@ -344,6 +344,36 @@ bool SplitAnalysis::isOriginalEndpoint(SlotIndex Idx) const {
   return I != Orig.begin() && (--I)->end == Idx;
 }
 
+/// Return true if \p MI has a def of \p Reg that reads \p Reg too: one tied to
+/// a use, or one of a subregister, which reads the rest of the register. Look
+/// at all defs, not just the leading explicit ones: an inline asm's outputs
+/// come after its asm string, and an INLINEASM_BR's output is defined after
+/// its block's last split point.
+static bool hasDefReadingReg(const MachineInstr &MI, Register Reg) {
+  return any_of(MI.all_defs(), [Reg](const MachineOperand &MO) {
+    return MO.getReg() == Reg && (MO.isTied() || MO.readsReg());
+  });
+}
+
+/// Splitting a block's live-out value to the stack interval copies it there at
+/// the block's last split point, and the uses after that point keep reading
+/// the interval that they had (see SplitEditor::overlapIntv()). A value that
+/// the block defines after the last split point, such as an INLINEASM_BR's
+/// output, would overwrite that copy before anything read it. A def that reads
+/// the register itself, a tied one or one of a subregister, is the exception:
+/// it reads the copy, and joins the copy's interval. Slot indexes follow the
+/// block layout, so a value that lives into the block may have a later def.
+bool SplitAnalysis::canCopyLiveOutAtLastSplitPoint(unsigned Num) const {
+  const MachineBasicBlock &MBB = *MF.getBlockNumbered(Num);
+  SlotIndex End = LIS.getMBBEndIdx(&MBB);
+  const VNInfo *VNI = CurLI->getVNInfoBefore(End);
+  if (!VNI || VNI->def < getLastSplitPoint(Num) || End <= VNI->def)
+    return true;
+
+  const MachineInstr *DefMI = LIS.getInstructionFromIndex(VNI->def);
+  return DefMI && hasDefReadingReg(*DefMI, CurLI->reg());
+}
+
 void SplitAnalysis::analyze(const LiveInterval *li) {
   clear();
   CurLI = li;
@@ -754,11 +784,13 @@ SlotIndex SplitEditor::enterIntvAtEnd(MachineBasicBlock &MBB) {
   SlotIndex LSP = SA.getLastSplitPoint(&MBB);
   if (LSP < Last) {
     // It could be that the use after LSP is a def, and thus the ParentVNI
-    // just selected starts at that def.  For this case to exist, the def
-    // must be part of a tied def/use pair (as otherwise we'd have split
-    // distinct live ranges into individual live intervals), and thus we
-    // can insert the def into the VNI of the use and the tied def/use
-    // pair can live in the resulting interval.
+    // just selected starts at that def. The instruction then reads the value
+    // that the def replaces, through a use tied to the def, as a def of a
+    // subregister, or, for an INLINEASM_BR's output, as one of the asm's
+    // inputs: a value that isn't read up to the def leaves a gap in the range,
+    // and SplitAnalysis gives each side of a gap its own block info. So copy
+    // the value at LSP, and the instruction reads it from, and defines, the
+    // resulting interval.
     Last = LSP;
     ParentVNI = Edit->getParent().getVNInfoAt(Last);
     if (!ParentVNI) {
@@ -859,12 +891,6 @@ SlotIndex SplitEditor::leaveIntvAtTop(MachineBasicBlock &MBB) {
   return VNI->def;
 }
 
-static bool hasTiedUseOf(MachineInstr &MI, Register Reg) {
-  return any_of(MI.defs(), [Reg](const MachineOperand &MO) {
-    return MO.isReg() && MO.isTied() && MO.getReg() == Reg;
-  });
-}
-
 void SplitEditor::overlapIntv(SlotIndex Start, SlotIndex End) {
   assert(OpenIdx && "openIntv not called before overlapIntv");
   const VNInfo *ParentVNI = Edit->getParent().getVNInfoAt(Start);
@@ -877,12 +903,13 @@ void SplitEditor::overlapIntv(SlotIndex Start, SlotIndex End) {
   if (ParentVNI)
     forceRecompute(0, *ParentVNI);
 
-  // If the last use is tied to a def, we can't mark it as live for the
-  // interval which includes only the use.  That would cause the tied pair
-  // to end up in two different intervals.
+  // If the last use is a def that reads the register too, tied to a use or of
+  // a subregister, we can't mark it as live for the interval which includes
+  // only the use. That would put the def and the value it reads in two
+  // different intervals.
   if (auto *MI = LIS.getInstructionFromIndex(End))
-    if (hasTiedUseOf(*MI, Edit->getReg())) {
-      LLVM_DEBUG(dbgs() << "skip overlap due to tied def at end\n");
+    if (hasDefReadingReg(*MI, Edit->getReg())) {
+      LLVM_DEBUG(dbgs() << "skip overlap due to a def that reads at end\n");
       return;
     }
 
@@ -1628,6 +1655,11 @@ void SplitEditor::finish(SmallVectorImpl<unsigned> *LRMap) {
 
 bool SplitAnalysis::shouldSplitSingleBlock(const BlockInfo &BI,
                                            bool SingleInstrs) const {
+  // Isolating the block would copy its live-out value to the stack interval
+  // at the last split point, which can't carry a value defined after it.
+  if (BI.LiveOut && !canCopyLiveOutAtLastSplitPoint(BI.MBB->getNumber()))
+    return false;
+
   // Always split for multiple instructions.
   if (!BI.isOneInstr())
     return true;
@@ -1654,7 +1686,10 @@ void SplitEditor::splitSingleBlock(const SplitAnalysis::BlockInfo &BI) {
   if (!BI.LiveOut || BI.LastInstr < LastSplitPoint) {
     useIntv(SegStart, leaveIntvAfter(BI.LastInstr));
   } else {
-      // The last use is after the last valid split point.
+    assert(SA.canCopyLiveOutAtLastSplitPoint(BI.MBB->getNumber()) &&
+           "cannot place code at the exit of a terminator def");
+
+    // The last use is after the last valid split point.
     SlotIndex SegStop = leaveIntvBefore(LastSplitPoint);
     useIntv(SegStart, SegStop);
     overlapIntv(SegStop, BI.LastInstr);
@@ -1803,6 +1838,14 @@ void SplitEditor::splitRegInBlock(const SplitAnalysis::BlockInfo &BI,
 
   SlotIndex LSP = SA.getLastSplitPoint(BI.MBB);
 
+  // No copy at the last split point can carry a value that the block defines
+  // after it, such as an INLINEASM_BR's output. That def starts the stack
+  // interval instead, so the instruction reads the interval that the block has
+  // before it, and defines the stack interval.
+  SlotIndex LateDef;
+  if (BI.LiveOut && !SA.canCopyLiveOutAtLastSplitPoint(BI.MBB->getNumber()))
+    LateDef = Edit->getParent().getVNInfoBefore(Stop)->def;
+
   if (!LeaveBefore || LeaveBefore > BI.LastInstr.getBoundaryIndex()) {
     //
     //               <<<    Possible interference after last use.
@@ -1814,12 +1857,20 @@ void SplitEditor::splitRegInBlock(const SplitAnalysis::BlockInfo &BI,
     //     ============     Copy to stack after LSP, overlap IntvIn.
     //            \_____    Stack interval is live-out.
     //
+    //     |---o---o--d|    Live-out on stack, defined after LSP.
+    //     ===========      Use IntvIn until the def,
+    //                \_    which starts the stack interval.
+    //
     if (BI.LastInstr < LSP) {
       LLVM_DEBUG(dbgs() << ", spill after last use before interference.\n");
       selectIntv(IntvIn);
       SlotIndex Idx = leaveIntvAfter(BI.LastInstr);
       useIntv(Start, Idx);
       assert((!LeaveBefore || Idx <= LeaveBefore) && "Interference");
+    } else if (LateDef) {
+      LLVM_DEBUG(dbgs() << ", late def at " << LateDef << " starts stack.\n");
+      selectIntv(IntvIn);
+      useIntv(Start, LateDef);
     } else {
       LLVM_DEBUG(dbgs() << ", spill before last split point.\n");
       selectIntv(IntvIn);
@@ -1858,8 +1909,16 @@ void SplitEditor::splitRegInBlock(const SplitAnalysis::BlockInfo &BI,
   //     =====-------     Copy to stack before LSP, overlap LocalIntv.
   //            \_____    Stack interval is live-out.
   //
-  SlotIndex To = leaveIntvBefore(LSP);
-  overlapIntv(To, BI.LastInstr);
+  //           <<<<<<<    Interference overlapping uses.
+  //     |---o---o--d|    Live-out on stack, defined after LSP.
+  //     =====------      Use LocalIntv until the def,
+  //                \_    which starts the stack interval.
+  //
+  SlotIndex To = LateDef;
+  if (!To) {
+    To = leaveIntvBefore(LSP);
+    overlapIntv(To, BI.LastInstr);
+  }
   SlotIndex From = enterIntvBefore(std::min(To, LeaveBefore));
   useIntv(From, To);
   selectIntv(IntvIn);
