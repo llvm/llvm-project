@@ -244,6 +244,9 @@ private:
                          MachineInstr *LoadMI = nullptr);
   void insertReload(Register VReg, SlotIndex, MachineBasicBlock::iterator MI);
   void insertSpill(Register VReg, MachineBasicBlock::iterator MI);
+  void insertSpillBefore(Register NewVReg, const MachineInstr &Def,
+                         MachineBasicBlock &MBB,
+                         MachineBasicBlock::iterator SpillBefore);
 
   void spillAroundUses(Register Reg);
   void spillAll();
@@ -1513,11 +1516,19 @@ void InlineSpiller::insertSpill(Register NewVReg,
   // Spill are not terminators, so inserting spills after terminators will
   // violate invariants in MachineVerifier.
   assert(!MI->isTerminator() && "Inserting a spill after a terminator");
-  MachineBasicBlock &MBB = *MI->getParent();
+  insertSpillBefore(NewVReg, *MI, *MI->getParent(), std::next(MI));
+}
 
-  MachineInstrSpan MIS(MI, &MBB);
-  MachineBasicBlock::iterator SpillBefore = std::next(MI);
-  bool IsRealSpill = isRealSpill(*MI, NewVReg);
+/// Insert a spill of \p NewVReg, which \p Def defines, before \p SpillBefore
+/// in \p MBB, which need not be Def's block.
+void InlineSpiller::insertSpillBefore(Register NewVReg, const MachineInstr &Def,
+                                      MachineBasicBlock &MBB,
+                                      MachineBasicBlock::iterator SpillBefore) {
+  // Remember what precedes the insert point to find the new instructions.
+  // MachineInstrSpan would include SpillBefore itself, which can be end().
+  MachineBasicBlock::iterator Prev =
+      SpillBefore == MBB.begin() ? MBB.end() : std::prev(SpillBefore);
+  bool IsRealSpill = isRealSpill(Def, NewVReg);
 
   if (IsRealSpill)
     TII.storeRegToStackSlot(MBB, SpillBefore, NewVReg, false, StackSlot,
@@ -1527,21 +1538,22 @@ void InlineSpiller::insertSpill(Register NewVReg,
     // Anything works for undef, in particular keeping the memory
     // uninitialized is a viable option and it saves code size and
     // run time.
-    BuildMI(MBB, SpillBefore, MI->getDebugLoc(), TII.get(TargetOpcode::KILL))
+    BuildMI(MBB, SpillBefore, Def.getDebugLoc(), TII.get(TargetOpcode::KILL))
         .addReg(NewVReg);
 
-  MachineBasicBlock::iterator Spill = std::next(MI);
-  LIS.InsertMachineInstrRangeInMaps(Spill, MIS.end());
-  for (const MachineInstr &MI : make_range(Spill, MIS.end()))
+  MachineBasicBlock::iterator Spill =
+      Prev == MBB.end() ? MBB.begin() : std::next(Prev);
+  LIS.InsertMachineInstrRangeInMaps(Spill, SpillBefore);
+  for (const MachineInstr &MI : make_range(Spill, SpillBefore))
     getVDefInterval(MI, LIS);
 
   LLVM_DEBUG(
-      dumpMachineInstrRangeWithSlotIndex(Spill, MIS.end(), LIS, "spill"));
+      dumpMachineInstrRangeWithSlotIndex(Spill, SpillBefore, LIS, "spill"));
   ++NumSpills;
   // If there is only 1 store instruction is required for spill, add it
   // to mergeable list. In X86 AMX, 2 instructions are required to store.
   // We disable the merge for this case.
-  if (IsRealSpill && std::distance(Spill, MIS.end()) <= 1)
+  if (IsRealSpill && std::distance(Spill, SpillBefore) <= 1)
     HSpiller.addToMergeableSpills(*Spill, StackSlot, Original);
 }
 
