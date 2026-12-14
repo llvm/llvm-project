@@ -4020,11 +4020,8 @@ bool AArch64AsmParser::parseSyspAlias(StringRef Name, SMLoc NameLoc,
   Operands.push_back(
       AArch64Operand::CreateToken("sysp", NameLoc, getContext()));
 
-  const AsmToken &Tok = getTok();
-  StringRef Op = Tok.getString();
-  SMLoc S = Tok.getLoc();
-
-  const AArch64TLBIP::TLBIP *TLBIP = AArch64TLBIP::lookupTLBIPByName(Op);
+  const AArch64TLBIP::TLBIP *TLBIP =
+      AArch64TLBIP::lookupTLBIPByName(getTok().getString());
   if (!TLBIP)
     return TokError("invalid operand for TLBIP instruction");
 
@@ -4032,22 +4029,20 @@ bool AArch64AsmParser::parseSyspAlias(StringRef Name, SMLoc NameLoc,
     return TokError(TLBIP->AllowWithTLBID
                         ? "instruction requires: tlbid or d128"
                         : "instruction requires: d128");
-  createSysAlias(TLBIP->Encoding, Operands, S);
+  createSysAlias(TLBIP->Encoding, Operands, getLoc());
 
   Lex(); // Eat operand.
 
   if (parseComma())
     return true;
 
-  if (Tok.isNot(AsmToken::Identifier))
+  if (getTok().isNot(AsmToken::Identifier))
     return TokError("expected register identifier");
   if (!tryParseSyspPair(Operands).isSuccess())
     return true;
 
-  if (parseToken(AsmToken::EndOfStatement, "unexpected token in argument list"))
-    return true;
-
-  return false;
+  return parseToken(AsmToken::EndOfStatement,
+                    "unexpected token in argument list");
 }
 
 ParseStatus AArch64AsmParser::tryParseBarrierOperand(OperandVector &Operands) {
