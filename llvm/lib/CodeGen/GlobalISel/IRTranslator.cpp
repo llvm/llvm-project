@@ -3088,17 +3088,21 @@ bool IRTranslatorImpl::translateKnownIntrinsic(const CallInst &CI,
     break;
   case Intrinsic::lifetime_start:
   case Intrinsic::lifetime_end: {
-    // No stack colouring in O0, discard region information.
-    if (MF->getTarget().getOptLevel() == CodeGenOptLevel::None ||
-        MF->getFunction().hasOptNone())
-      return true;
-
-    unsigned Op = ID == Intrinsic::lifetime_start ? TargetOpcode::LIFETIME_START
-                                                  : TargetOpcode::LIFETIME_END;
-
     const AllocaInst *AI = dyn_cast<AllocaInst>(CI.getArgOperand(0));
     if (!AI || !AI->isStaticAlloca())
       return true;
+
+    // No stack colouring in O0, discard region information. An alloca outside
+    // the alloca address space need not be on the stack, so its region is kept
+    // for the target.
+    if ((MF->getTarget().getOptLevel() == CodeGenOptLevel::None ||
+         MF->getFunction().hasOptNone()) &&
+        AI->getAddressSpace() == DL->getAllocaAddrSpace()) {
+      return true;
+    }
+
+    unsigned Op = ID == Intrinsic::lifetime_start ? TargetOpcode::LIFETIME_START
+                                                  : TargetOpcode::LIFETIME_END;
 
     MIRBuilder.buildInstr(Op).addFrameIndex(getOrCreateFrameIndex(*AI));
     return true;

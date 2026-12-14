@@ -1,5 +1,6 @@
 ; RUN: not llc -global-isel=0 -mtriple=amdgpu12.00-- -filetype=null < %s 2>&1 | FileCheck %s --implicit-check-not=error:
 ; RUN: not llc -global-isel=1 -mtriple=amdgpu12.00-- -filetype=null < %s 2>&1 | FileCheck %s --implicit-check-not=error:
+; RUN: not llc -global-isel=0 -mtriple=amdgpu9.42-- -filetype=null < %s 2>&1 | FileCheck -check-prefix=GFX942 %s
 
 ; Unimplemented accesses get a clean diagnostic on both selectors, not a
 ; selection or legalization failure, or wrong code.
@@ -72,11 +73,38 @@ define void @store_i32_align1(ptr addrspace(13) inreg %p, i32 %v) {
 }
 
 ; An object that does not fit the registers the function can have is an
-; error, like too much LDS. It would start at v1, above the argument in v0.
-; CHECK: error: {{.*}}vector registers for address space 13 objects (2049) exceeds limit (192) in function 'too_big'
+; error, like too much LDS.
+; CHECK: error: {{.*}}vector registers for address space 13 objects (2048) exceeds limit (192) in function 'too_big'
 define void @too_big(i32 inreg %i, i32 %v) {
   %obj = alloca [2048 x i32], align 4, addrspace(13)
   %p = getelementptr i32, ptr addrspace(13) %obj, i32 %i
   store i32 %v, ptr addrspace(13) %p
+  ret void
+}
+
+; Sizes and offsets past 32 bits do not wrap around.
+; CHECK: error: {{.*}}vector registers for address space 13 objects (1073741824) exceeds limit (192) in function 'huge_size'
+define i32 @huge_size(i32 inreg %i, i32 %v) {
+  %obj = alloca [1073741824 x i32], align 4, addrspace(13)
+  %p = getelementptr i32, ptr addrspace(13) %obj, i32 %i
+  store i32 7, ptr addrspace(13) %p
+  %r = add i32 %v, 1
+  ret i32 %r
+}
+
+; The only offset with this alignment that fits, 0, holds the argument.
+; CHECK: error: {{.*}}vector registers for address space 13 objects (1073741825) exceeds limit (192) in function 'huge_align'
+define void @huge_align(i32 %v) {
+  %obj = alloca i32, align 4294967296, addrspace(13)
+  store i32 %v, ptr addrspace(13) %obj
+  ret void
+}
+
+; Where the register file is shared with AGPRs, half of it is for VGPRs unless
+; the function asks otherwise.
+; GFX942: error: {{.*}}vector registers for address space 13 objects (65) exceeds limit (64) in function 'too_big_for_vgpr_half'
+define amdgpu_kernel void @too_big_for_vgpr_half(i32 %v) {
+  %obj = alloca [65 x i32], align 4, addrspace(13)
+  store i32 %v, ptr addrspace(13) %obj
   ret void
 }

@@ -13,8 +13,7 @@
 /// markers become VGPR_LIFETIME_START and VGPR_LIFETIME_END, from which
 /// AMDGPUPrivateObjectVGPRs builds the liveness that keeps register allocation
 /// off those registers. Objects whose lifetimes do not overlap may share
-/// registers. An object without a start marker, as every object is at -O0,
-/// where instruction selection drops the markers, is live from function entry.
+/// registers. An object without a start marker is live from function entry.
 //
 //===----------------------------------------------------------------------===//
 
@@ -36,12 +35,15 @@ using namespace llvm;
 namespace {
 
 struct VGPRObject {
+  VGPRObject(int FrameIndex, uint64_t Size, Align Alignment)
+      : FrameIndex(FrameIndex), Size(Size), Alignment(Alignment) {}
+
   int FrameIndex;
   // In bytes, rounded up to whole registers, since two objects cannot share
   // one.
-  unsigned Size;
+  uint64_t Size;
   Align Alignment;
-  unsigned Offset = 0;
+  uint64_t Offset = 0;
 };
 
 class AMDGPUAllocateVGPRObjectsImpl {
@@ -53,13 +55,14 @@ public:
   bool run();
 
 private:
-  MachineInstr *buildMarker(MachineBasicBlock &MBB,
-                            MachineBasicBlock::iterator I, const DebugLoc &DL,
-                            bool IsStart, unsigned Object);
+  unsigned getObject(const MachineInstr &Marker) const;
+  void buildMarker(MachineBasicBlock &MBB, MachineBasicBlock::iterator I,
+                   const DebugLoc &DL, bool IsStart, unsigned Object);
+  void markUnavailable(MCRegister Reg);
+  void findUnavailableVGPRs();
   void convertMarkers();
   void computeInterference();
-  void markVGPRs(BitVector &VGPRs, MCRegister Reg) const;
-  BitVector getUnavailableVGPRs(unsigned NumVGPRs) const;
+  uint64_t findOffset(unsigned Object, ArrayRef<unsigned> Placed) const;
   bool place();
   Register buildAccess(MachineBasicBlock &MBB, MachineBasicBlock::iterator I,
                        const DebugLoc &DL, const VGPRObject &Obj, unsigned Idx,
@@ -73,9 +76,12 @@ private:
   const SIInstrInfo &TII;
   const SIRegisterInfo &TRI;
 
+  // The VGPRs objects may take, and those of them they must not.
+  unsigned NumVGPRs = 0;
+  BitVector Unavailable;
+
   SmallVector<VGPRObject> Objects;
   DenseMap<int, unsigned> ObjectOfFrameIndex;
-  DenseMap<const MachineInstr *, unsigned> ObjectOfMarker;
   DenseMap<const MachineBasicBlock *, BitVector> LiveIn;
   // For each object, the objects that are live at some point where it is.
   SmallVector<BitVector> Interference;
@@ -83,47 +89,86 @@ private:
 
 } // end anonymous namespace
 
-MachineInstr *AMDGPUAllocateVGPRObjectsImpl::buildMarker(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator I, const DebugLoc &DL,
-    bool IsStart, unsigned Object) {
-  unsigned Opc =
-      IsStart ? AMDGPU::VGPR_LIFETIME_START : AMDGPU::VGPR_LIFETIME_END;
-  // The address is filled in once the object is placed.
-  MachineInstr *Marker =
-      BuildMI(MBB, I, DL, TII.get(Opc)).addImm(0).addImm(Objects[Object].Size);
-  ObjectOfMarker[Marker] = Object;
-  return Marker;
+// Until the objects are placed, their markers name them by frame index.
+unsigned
+AMDGPUAllocateVGPRObjectsImpl::getObject(const MachineInstr &Marker) const {
+  return ObjectOfFrameIndex.at(Marker.getOperand(0).getIndex());
 }
 
+void AMDGPUAllocateVGPRObjectsImpl::buildMarker(MachineBasicBlock &MBB,
+                                                MachineBasicBlock::iterator I,
+                                                const DebugLoc &DL,
+                                                bool IsStart, unsigned Object) {
+  const VGPRObject &Obj = Objects[Object];
+  unsigned Opc =
+      IsStart ? AMDGPU::VGPR_LIFETIME_START : AMDGPU::VGPR_LIFETIME_END;
+  BuildMI(MBB, I, DL, TII.get(Opc))
+      .addFrameIndex(Obj.FrameIndex)
+      .addImm(Obj.Size);
+}
+
+void AMDGPUAllocateVGPRObjectsImpl::markUnavailable(MCRegister Reg) {
+  for (MCRegister SubReg : TRI.subregs_inclusive(Reg)) {
+    if (!AMDGPU::VGPR_32RegClass.contains(SubReg))
+      continue;
+    unsigned Idx = TRI.getHWRegIndex(SubReg);
+    if (Idx < NumVGPRs)
+      Unavailable.set(Idx);
+  }
+}
+
+// Reserved registers are not for objects. And LiveIntervals cannot recompute
+// the live range of a register live into the function once
+// AMDGPUPrivateObjectVGPRs adds the object's defs and uses: it would lose the
+// incoming value.
+void AMDGPUAllocateVGPRObjectsImpl::findUnavailableVGPRs() {
+  NumVGPRs = std::min(ST.getMaxNumVectorRegs(MF.getFunction()).first,
+                      AMDGPUMI::VLoadStoreIdxInst::getNumIndexableVGPRs(MF));
+  Unavailable.resize(NumVGPRs);
+  BitVector Reserved = TRI.getReservedRegs(MF);
+  for (unsigned Idx : seq(NumVGPRs)) {
+    if (Reserved.test(AMDGPU::VGPR_32RegClass.getRegister(Idx)))
+      Unavailable.set(Idx);
+  }
+  for (const MachineBasicBlock::RegisterMaskPair &LiveIn : MF.front().liveins())
+    markUnavailable(LiveIn.PhysReg);
+}
+
+// Also keeps objects off the registers inline asm names: it names them
+// directly, so liveness cannot keep it off an object's.
 void AMDGPUAllocateVGPRObjectsImpl::convertMarkers() {
   BitVector HasStart(Objects.size());
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : make_early_inc_range(MBB)) {
+      if (MI.isInlineAsm()) {
+        for (const MachineOperand &MO : MI.operands()) {
+          if (MO.isReg() && MO.getReg().isPhysical())
+            markUnavailable(MO.getReg());
+        }
+        continue;
+      }
+
       if (!MI.isLifetimeMarker())
         continue;
       auto It = ObjectOfFrameIndex.find(MI.getOperand(0).getIndex());
       if (It == ObjectOfFrameIndex.end())
         continue;
 
-      bool IsStart = MI.getOpcode() == TargetOpcode::LIFETIME_START;
-      if (IsStart)
-        HasStart.set(It->second);
-      buildMarker(MBB, MI, MI.getDebugLoc(), IsStart, It->second);
+      // An object with no registers needs no live range.
+      if (Objects[It->second].Size != 0) {
+        bool IsStart = MI.getOpcode() == TargetOpcode::LIFETIME_START;
+        if (IsStart)
+          HasStart.set(It->second);
+        buildMarker(MBB, MI, MI.getDebugLoc(), IsStart, It->second);
+      }
       MI.eraseFromParent();
     }
   }
 
-  // Start after the copies out of the argument registers, which an object may
-  // occupy.
   MachineBasicBlock &Entry = MF.front();
   MachineBasicBlock::iterator I = Entry.begin();
-  while (I != Entry.end() &&
-         (I->isDebugInstr() ||
-          (I->isCopy() && I->getOperand(1).getReg().isPhysical()))) {
-    ++I;
-  }
   for (unsigned Object : seq<unsigned>(Objects.size())) {
-    if (!HasStart.test(Object))
+    if (!HasStart.test(Object) && Objects[Object].Size != 0)
       buildMarker(Entry, I, DebugLoc(), /*IsStart=*/true, Object);
   }
 }
@@ -149,13 +194,8 @@ void AMDGPUAllocateVGPRObjectsImpl::computeInterference() {
       LiveIn[MBB] = Live;
 
       for (const MachineInstr &MI : *MBB) {
-        auto It = ObjectOfMarker.find(&MI);
-        if (It == ObjectOfMarker.end())
-          continue;
-        if (MI.getOpcode() == AMDGPU::VGPR_LIFETIME_START)
-          Live.set(It->second);
-        else
-          Live.reset(It->second);
+        if (isa<AMDGPUMI::VGPRLifetimeInst>(MI))
+          Live[getObject(MI)] = MI.getOpcode() == AMDGPU::VGPR_LIFETIME_START;
       }
 
       BitVector &Out = LiveOut[MBB];
@@ -175,10 +215,9 @@ void AMDGPUAllocateVGPRObjectsImpl::computeInterference() {
       Interference[Object] |= Live;
 
     for (const MachineInstr &MI : *MBB) {
-      auto It = ObjectOfMarker.find(&MI);
-      if (It == ObjectOfMarker.end())
+      if (!isa<AMDGPUMI::VGPRLifetimeInst>(MI))
         continue;
-      unsigned Object = It->second;
+      unsigned Object = getObject(MI);
       if (MI.getOpcode() != AMDGPU::VGPR_LIFETIME_START) {
         Live.reset(Object);
         continue;
@@ -191,89 +230,57 @@ void AMDGPUAllocateVGPRObjectsImpl::computeInterference() {
   }
 }
 
-void AMDGPUAllocateVGPRObjectsImpl::markVGPRs(BitVector &VGPRs,
-                                              MCRegister Reg) const {
-  for (MCRegister SubReg : TRI.subregs_inclusive(Reg)) {
-    if (!AMDGPU::VGPR_32RegClass.contains(SubReg))
-      continue;
-    unsigned Idx = TRI.getHWRegIndex(SubReg);
-    if (Idx < VGPRs.size())
-      VGPRs.set(Idx);
-  }
-}
-
-// Inline asm names its registers directly, so liveness cannot keep it off an
-// object's registers. And LiveIntervals cannot recompute the live range of a
-// register live into the function once AMDGPUPrivateObjectVGPRs adds the
-// object's defs and uses: it would lose the incoming value.
-BitVector
-AMDGPUAllocateVGPRObjectsImpl::getUnavailableVGPRs(unsigned NumVGPRs) const {
-  BitVector Unavailable(NumVGPRs);
-  for (const MachineBasicBlock::RegisterMaskPair &LiveIn : MF.front().liveins())
-    markVGPRs(Unavailable, LiveIn.PhysReg);
-
-  for (const MachineBasicBlock &MBB : MF) {
-    for (const MachineInstr &MI : MBB) {
-      if (!MI.isInlineAsm())
-        continue;
-      for (const MachineOperand &MO : MI.operands()) {
-        if (MO.isReg() && MO.getReg().isPhysical())
-          markVGPRs(Unavailable, MO.getReg());
+// The lowest suitably aligned offset at which the object takes no unavailable
+// register and overlaps no placed object it interferes with. If there is none,
+// the object does not fit below the returned offset plus its size.
+uint64_t
+AMDGPUAllocateVGPRObjectsImpl::findOffset(unsigned Object,
+                                          ArrayRef<unsigned> Placed) const {
+  const VGPRObject &Obj = Objects[Object];
+  uint64_t Offset = 0;
+  while (Offset + Obj.Size <= 4 * uint64_t(NumVGPRs)) {
+    uint64_t Next = Offset;
+    int Reg = Unavailable.find_first_in(Offset / 4, (Offset + Obj.Size) / 4);
+    if (Reg != -1) {
+      Next = alignTo(4 * uint64_t(Reg + 1), Obj.Alignment);
+    } else {
+      for (unsigned Other : Placed) {
+        const VGPRObject &OtherObj = Objects[Other];
+        if (Interference[Object].test(Other) &&
+            Offset < OtherObj.Offset + OtherObj.Size &&
+            OtherObj.Offset < Offset + Obj.Size) {
+          Next = alignTo(OtherObj.Offset + OtherObj.Size, Obj.Alignment);
+          break;
+        }
       }
     }
+    if (Next == Offset)
+      break;
+    Offset = Next;
   }
-  return Unavailable;
+  return Offset;
 }
 
 // First fit, largest first. The wave owns every register up to the last one
 // it uses, so objects are packed from v0 upward.
 bool AMDGPUAllocateVGPRObjectsImpl::place() {
-  unsigned NumVGPRs =
-      std::min(ST.getMaxNumVGPRs(MF),
-               AMDGPUMI::VLoadStoreIdxInst::getNumIndexableVGPRs(MF));
-  BitVector Unavailable = getUnavailableVGPRs(NumVGPRs);
-
   SmallVector<unsigned> Order = to_vector(seq<unsigned>(Objects.size()));
   stable_sort(Order, [&](unsigned A, unsigned B) {
     return Objects[A].Size > Objects[B].Size;
   });
 
   SmallVector<unsigned> Placed;
-  unsigned End = 0;
+  uint64_t End = 0;
   for (unsigned Object : Order) {
     VGPRObject &Obj = Objects[Object];
-    unsigned Offset = 0;
-    for (bool Conflict = Obj.Size != 0; Conflict;) {
-      Conflict = false;
-      for (unsigned Reg = Offset / 4, E = (Offset + Obj.Size) / 4; Reg != E;
-           ++Reg) {
-        if (Reg < NumVGPRs && Unavailable.test(Reg)) {
-          Offset = alignTo((Reg + 1) * 4, Obj.Alignment);
-          Conflict = true;
-          break;
-        }
-      }
-      if (Conflict)
-        continue;
-
-      for (unsigned Other : Placed) {
-        const VGPRObject &OtherObj = Objects[Other];
-        if (!Interference[Object].test(Other) ||
-            Offset >= OtherObj.Offset + OtherObj.Size ||
-            OtherObj.Offset >= Offset + Obj.Size) {
-          continue;
-        }
-        Offset = alignTo(OtherObj.Offset + OtherObj.Size, Obj.Alignment);
-        Conflict = true;
-        break;
-      }
-    }
-    Obj.Offset = Offset;
-    End = std::max(End, Offset + Obj.Size);
+    if (Obj.Size == 0)
+      continue;
+    Obj.Offset = findOffset(Object, Placed);
+    End = std::max(End, Obj.Offset + Obj.Size);
     Placed.push_back(Object);
   }
 
-  if (End <= NumVGPRs * 4)
+  if (End <= 4 * uint64_t(NumVGPRs))
     return true;
 
   const Function &F = MF.getFunction();
@@ -320,6 +327,13 @@ Register AMDGPUAllocateVGPRObjectsImpl::buildAccess(
   return Value;
 }
 
+static bool clobbersObject(const uint32_t *Mask, const VGPRObject &Obj) {
+  return any_of(seq(Obj.Size / 4), [&](uint64_t Idx) {
+    return MachineOperand::clobbersPhysReg(
+        Mask, AMDGPU::VGPR_32RegClass.getRegister(Obj.Offset / 4 + Idx));
+  });
+}
+
 // The call may clobber the object's registers, so the object is copied into
 // virtual registers before the call and back after it, and is not live in
 // between. The copies are accesses of the object, which keeps them in order
@@ -333,19 +347,15 @@ void AMDGPUAllocateVGPRObjectsImpl::copyAroundCall(MachineInstr &Call,
     if (MO.isRegMask())
       Mask = MO.getRegMask();
   }
-  if (Mask && none_of(seq(Obj.Size / 4), [&](unsigned Idx) {
-        return MachineOperand::clobbersPhysReg(
-            Mask, AMDGPU::VGPR_32RegClass.getRegister(Obj.Offset / 4 + Idx));
-      })) {
+  if (Mask && !clobbersObject(Mask, Obj))
     return;
-  }
 
   // The arguments are copied into their registers after the call frame setup,
   // and the results out of theirs after the call.
   MachineBasicBlock &MBB = *Call.getParent();
   MachineBasicBlock::iterator CopyOutBefore = Call.getIterator();
-  while (CopyOutBefore != MBB.begin() &&
-         CopyOutBefore->getOpcode() != TII.getCallFrameSetupOpcode()) {
+  while (CopyOutBefore->getOpcode() != TII.getCallFrameSetupOpcode()) {
+    assert(CopyOutBefore != MBB.begin() && "call without a call frame setup");
     --CopyOutBefore;
   }
   MachineBasicBlock::iterator CopyInBefore = std::next(Call.getIterator());
@@ -373,12 +383,8 @@ void AMDGPUAllocateVGPRObjectsImpl::copyAroundCalls() {
       continue;
     BitVector Live = LiveInIt->second;
     for (MachineInstr &MI : make_early_inc_range(MBB)) {
-      auto MarkerIt = ObjectOfMarker.find(&MI);
-      if (MarkerIt != ObjectOfMarker.end()) {
-        if (MI.getOpcode() == AMDGPU::VGPR_LIFETIME_START)
-          Live.set(MarkerIt->second);
-        else
-          Live.reset(MarkerIt->second);
+      if (isa<AMDGPUMI::VGPRLifetimeInst>(MI)) {
+        Live[getObject(MI)] = MI.getOpcode() == AMDGPU::VGPR_LIFETIME_START;
         continue;
       }
       // A tail call leaves the function, where every object is dead.
@@ -393,12 +399,6 @@ void AMDGPUAllocateVGPRObjectsImpl::copyAroundCalls() {
 void AMDGPUAllocateVGPRObjectsImpl::rewrite() {
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : MBB) {
-      auto MarkerIt = ObjectOfMarker.find(&MI);
-      if (MarkerIt != ObjectOfMarker.end()) {
-        MI.getOperand(0).setImm(Objects[MarkerIt->second].Offset);
-        continue;
-      }
-
       for (MachineOperand &MO : MI.operands()) {
         if (!MO.isFI())
           continue;
@@ -410,6 +410,11 @@ void AMDGPUAllocateVGPRObjectsImpl::rewrite() {
           MO.ChangeToRegister(Register(), /*isDef=*/false);
         else
           MO.ChangeToImmediate(Objects[It->second].Offset);
+      }
+
+      if (const auto *Marker = dyn_cast<AMDGPUMI::VGPRLifetimeInst>(&MI)) {
+        MI.addMemOperand(MF, AMDGPUMI::VGPRLifetimeInst::getMemOperand(
+                                 MF, Marker->getOffset(), Marker->getSize()));
       }
     }
   }
@@ -436,13 +441,13 @@ bool AMDGPUAllocateVGPRObjectsImpl::run() {
       continue;
     }
     ObjectOfFrameIndex[FI] = Objects.size();
-    Objects.push_back({FI,
-                       static_cast<unsigned>(alignTo(MFI.getObjectSize(FI), 4)),
-                       std::max(MFI.getObjectAlign(FI), Align(4))});
+    Objects.emplace_back(FI, alignTo(MFI.getObjectSize(FI), 4),
+                         std::max(MFI.getObjectAlign(FI), Align(4)));
   }
   if (Objects.empty())
     return false;
 
+  findUnavailableVGPRs();
   convertMarkers();
   computeInterference();
   if (place()) {
@@ -451,7 +456,7 @@ bool AMDGPUAllocateVGPRObjectsImpl::run() {
     // Name no registers after the error.
     for (MachineBasicBlock &MBB : MF) {
       for (MachineInstr &MI : make_early_inc_range(MBB)) {
-        if (ObjectOfMarker.erase(&MI))
+        if (isa<AMDGPUMI::VGPRLifetimeInst>(MI))
           MI.eraseFromParent();
       }
     }
@@ -490,7 +495,7 @@ AMDGPUAllocateVGPRObjectsPass::run(MachineFunction &MF,
   if (!AMDGPUAllocateVGPRObjectsImpl(MF).run())
     return PreservedAnalyses::all();
 
-  auto PA = getMachineFunctionPassPreservedAnalyses();
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
   PA.preserveSet<CFGAnalyses>();
   return PA;
 }

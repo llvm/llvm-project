@@ -2072,8 +2072,8 @@ supported for the `amdgcn` target.
   lifetime markers, or for the whole function if it has none. Objects that are
   never live at the same time may share registers. An object keeps its contents
   across a call. If the objects do not fit in the registers the function can
-  use, compilation fails. Accessing an address outside every object is
-  undefined behavior.
+  use, compilation fails. Only the registers of live objects are kept from
+  register allocation, so accessing any other address is undefined behavior.
 
   Pointers can be cast to and from the generic address space, which uses a
   {ref}`synthetic aperture<amdgpu-synthetic-apertures>`; a generic pointer

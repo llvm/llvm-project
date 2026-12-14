@@ -10,7 +10,7 @@
 /// Keep register allocation off the registers of each object in the VGPR
 /// ("as memory") address space while the object is live. Each
 /// VGPR_LIFETIME_START gets an implicit def of the object's registers and each
-/// VGPR_LIFETIME_END a killed implicit use, blocks the object is live into
+/// VGPR_LIFETIME_END an implicit use, blocks the object is live into
 /// list them as live-ins, and an object still live where the function ends
 /// gets an end there. A register cannot be live across blocks while the
 /// function has PHIs, so this runs after PHI elimination.
@@ -49,9 +49,15 @@ public:
 
 private:
   unsigned getObject(const AMDGPUMI::VGPRLifetimeInst &Marker);
+  MachineInstr *buildMarker(MachineBasicBlock &MBB,
+                            MachineBasicBlock::iterator I, bool IsStart,
+                            unsigned Object);
   void addLiveness(MachineInstr &Marker, unsigned Object);
   BitVector applyMarkers(const MachineBasicBlock &MBB, BitVector Live) const;
-  void computeLiveIns();
+  void computeLiveness();
+  bool startOnEveryPath();
+  void addLiveness();
+  void addLiveIns();
   void endAtExits();
 
   MachineFunction &MF;
@@ -62,7 +68,8 @@ private:
   // are never live at once, so they can be treated as one.
   SmallVector<PrivateObject> Objects;
   DenseMap<std::pair<unsigned, unsigned>, unsigned> ObjectOfPlace;
-  DenseMap<const MachineBasicBlock *, BitVector> LiveIn;
+  DenseMap<MachineBasicBlock *, BitVector> LiveIn;
+  DenseMap<MachineBasicBlock *, BitVector> LiveOut;
 };
 
 } // end anonymous namespace
@@ -84,12 +91,30 @@ unsigned AMDGPUPrivateObjectVGPRsImpl::getObject(
   return It->second;
 }
 
+MachineInstr *
+AMDGPUPrivateObjectVGPRsImpl::buildMarker(MachineBasicBlock &MBB,
+                                          MachineBasicBlock::iterator I,
+                                          bool IsStart, unsigned Object) {
+  const PrivateObject &Obj = Objects[Object];
+  unsigned Opc =
+      IsStart ? AMDGPU::VGPR_LIFETIME_START : AMDGPU::VGPR_LIFETIME_END;
+  MachineInstr *Marker =
+      BuildMI(MBB, I, DebugLoc(), TII.get(Opc))
+          .addImm(Obj.Offset)
+          .addImm(Obj.Size)
+          .addMemOperand(AMDGPUMI::VGPRLifetimeInst::getMemOperand(
+              MF, Obj.Offset, Obj.Size));
+  if (LIS)
+    LIS->InsertMachineInstrInMaps(*Marker);
+  return Marker;
+}
+
 void AMDGPUPrivateObjectVGPRsImpl::addLiveness(MachineInstr &Marker,
                                                unsigned Object) {
   bool IsStart = Marker.getOpcode() == AMDGPU::VGPR_LIFETIME_START;
   for (MCPhysReg Reg : Objects[Object].Regs) {
-    Marker.addOperand(MachineOperand::CreateReg(
-        Reg, /*isDef=*/IsStart, /*isImp=*/true, /*isKill=*/!IsStart));
+    Marker.addOperand(
+        MachineOperand::CreateReg(Reg, /*isDef=*/IsStart, /*isImp=*/true));
   }
 }
 
@@ -111,19 +136,20 @@ AMDGPUPrivateObjectVGPRsImpl::applyMarkers(const MachineBasicBlock &MBB,
 }
 
 // An object is live into a block if it is live out of a predecessor.
-void AMDGPUPrivateObjectVGPRsImpl::computeLiveIns() {
+void AMDGPUPrivateObjectVGPRsImpl::computeLiveness() {
   ReversePostOrderTraversal<MachineFunction *> RPOT(&MF);
-  DenseMap<const MachineBasicBlock *, BitVector> LiveOut;
-  for (const MachineBasicBlock *MBB : RPOT) {
+  LiveIn.clear();
+  LiveOut.clear();
+  for (MachineBasicBlock *MBB : RPOT) {
     LiveIn[MBB].resize(Objects.size());
     LiveOut[MBB].resize(Objects.size());
   }
 
   for (bool Changed = true; Changed;) {
     Changed = false;
-    for (const MachineBasicBlock *MBB : RPOT) {
+    for (MachineBasicBlock *MBB : RPOT) {
       BitVector &In = LiveIn[MBB];
-      for (const MachineBasicBlock *Pred : MBB->predecessors()) {
+      for (MachineBasicBlock *Pred : MBB->predecessors()) {
         auto It = LiveOut.find(Pred);
         if (It != LiveOut.end())
           In |= It->second;
@@ -136,14 +162,73 @@ void AMDGPUPrivateObjectVGPRsImpl::computeLiveIns() {
       }
     }
   }
+}
 
-  for (MachineBasicBlock *MBB : RPOT) {
-    for (unsigned Object : LiveIn[MBB].set_bits()) {
-      for (MCPhysReg Reg : Objects[Object].Regs) {
-        if (!MBB->isLiveIn(Reg))
-          MBB->addLiveIn(Reg);
+// An object live into a block must have a def of its registers on every path
+// into it, or LiveIntervals rejects the uses. Start it at the end of each
+// predecessor it is not live out of; its contents are undefined there anyway.
+// Returns whether it added a start.
+bool AMDGPUPrivateObjectVGPRsImpl::startOnEveryPath() {
+  bool Added = false;
+  for (MachineBasicBlock &MBB : MF) {
+    auto InIt = LiveIn.find(&MBB);
+    if (InIt == LiveIn.end())
+      continue;
+    for (MachineBasicBlock *Pred : MBB.predecessors()) {
+      auto OutIt = LiveOut.find(Pred);
+      if (OutIt == LiveOut.end())
+        continue;
+      BitVector Missing = InIt->second;
+      Missing.reset(OutIt->second);
+      for (unsigned Object : Missing.set_bits()) {
+        buildMarker(*Pred, Pred->getFirstTerminator(), /*IsStart=*/true,
+                    Object);
+        OutIt->second.set(Object);
+        Added = true;
       }
     }
+  }
+  return Added;
+}
+
+// A start where the object is already live would let register allocation reuse
+// its registers before the start, and the object's contents may stay as they
+// are there anyway. An end where the object is not live ends nothing and would
+// read registers nothing defined. Both are dropped.
+void AMDGPUPrivateObjectVGPRsImpl::addLiveness() {
+  for (MachineBasicBlock &MBB : MF) {
+    auto LiveInIt = LiveIn.find(&MBB);
+    if (LiveInIt == LiveIn.end())
+      continue;
+    BitVector Live = LiveInIt->second;
+    for (MachineInstr &MI : make_early_inc_range(MBB)) {
+      const auto *Marker = dyn_cast<AMDGPUMI::VGPRLifetimeInst>(&MI);
+      if (!Marker)
+        continue;
+      unsigned Object =
+          ObjectOfPlace.at({Marker->getOffset(), Marker->getSize()});
+      if (Live.test(Object) == Marker->isStart()) {
+        if (LIS)
+          LIS->RemoveMachineInstrFromMaps(MI);
+        MI.eraseFromParent();
+        continue;
+      }
+      Live.flip(Object);
+      addLiveness(MI, Object);
+    }
+  }
+}
+
+void AMDGPUPrivateObjectVGPRsImpl::addLiveIns() {
+  for (MachineBasicBlock &MBB : MF) {
+    auto LiveInIt = LiveIn.find(&MBB);
+    if (LiveInIt == LiveIn.end() || LiveInIt->second.none())
+      continue;
+    for (unsigned Object : LiveInIt->second.set_bits()) {
+      for (MCPhysReg Reg : Objects[Object].Regs)
+        MBB.addLiveIn(Reg);
+    }
+    MBB.sortUniqueLiveIns();
   }
 }
 
@@ -170,16 +255,8 @@ void AMDGPUPrivateObjectVGPRsImpl::endAtExits() {
       I = Prev;
     }
 
-    for (unsigned Object : Live.set_bits()) {
-      const PrivateObject &Obj = Objects[Object];
-      MachineInstr *End =
-          BuildMI(MBB, I, DebugLoc(), TII.get(AMDGPU::VGPR_LIFETIME_END))
-              .addImm(Obj.Offset)
-              .addImm(Obj.Size);
-      addLiveness(*End, Object);
-      if (LIS)
-        LIS->InsertMachineInstrInMaps(*End);
-    }
+    for (unsigned Object : Live.set_bits())
+      addLiveness(*buildMarker(MBB, I, /*IsStart=*/false, Object), Object);
   }
 }
 
@@ -187,13 +264,17 @@ bool AMDGPUPrivateObjectVGPRsImpl::run() {
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : MBB) {
       if (const auto *Marker = dyn_cast<AMDGPUMI::VGPRLifetimeInst>(&MI))
-        addLiveness(MI, getObject(*Marker));
+        getObject(*Marker);
     }
   }
   if (Objects.empty())
     return false;
 
-  computeLiveIns();
+  do {
+    computeLiveness();
+  } while (startOnEveryPath());
+  addLiveness();
+  addLiveIns();
   endAtExits();
 
   // Recomputed from the new defs and uses when next needed. That would lose
@@ -230,6 +311,10 @@ public:
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoPHIs();
+  }
+
   StringRef getPassName() const override {
     return "AMDGPU Private Object VGPRs";
   }
@@ -244,7 +329,7 @@ AMDGPUPrivateObjectVGPRsPass::run(MachineFunction &MF,
   if (!AMDGPUPrivateObjectVGPRsImpl(MF, LIS).run())
     return PreservedAnalyses::all();
 
-  auto PA = getMachineFunctionPassPreservedAnalyses();
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
   PA.preserveSet<CFGAnalyses>();
   PA.preserve<SlotIndexesAnalysis>();
   PA.preserve<LiveIntervalsAnalysis>();

@@ -65,3 +65,58 @@ body:             |
       << "M0 is redefined between these accesses, so their dword indices are "
          "unrelated and they must not be reported disjoint";
 }
+
+// A lifetime marker stands for a store of its whole object, so it stays in
+// order with the accesses of the address space, and only with those.
+TEST_F(VGPRAsMemoryTest, LifetimeMarkersAliasOnlyVGPRAccesses) {
+  StringRef MIRString = R"MIR(
+name: markers
+body:             |
+  bb.0:
+    liveins: $sgpr0, $vgpr0, $vgpr6_vgpr7
+
+    VGPR_LIFETIME_START 4, 8, implicit-def $vgpr1, implicit-def $vgpr2 :: (store (s64) into unknown-address + 4, align 4, addrspace 13)
+    $m0 = COPY $sgpr0
+    V_STORE_IDX_B32 $vgpr0, 1, implicit $m0, implicit $exec :: (store (s32), addrspace 13)
+    $vgpr3 = GLOBAL_LOAD_DWORD $vgpr6_vgpr7, 0, 0, implicit $exec :: (load (s32), addrspace 1)
+    VGPR_LIFETIME_END 4, 8, implicit $vgpr1, implicit $vgpr2 :: (store (s64) into unknown-address + 4, align 4, addrspace 13)
+    S_ENDPGM 0
+...
+)MIR";
+
+  ASSERT_TRUE(parseMIR(MIRString));
+  MachineFunction &MF = getMF("markers");
+  const SIInstrInfo *TII = MF.getSubtarget<GCNSubtarget>().getInstrInfo();
+  MachineBasicBlock *MBB = MF.getBlockNumbered(0);
+
+  const MachineInstr *Start = nullptr;
+  const MachineInstr *End = nullptr;
+  const MachineInstr *Store = nullptr;
+  const MachineInstr *Load = nullptr;
+  for (MachineInstr &MI : *MBB) {
+    switch (MI.getOpcode()) {
+    case AMDGPU::VGPR_LIFETIME_START:
+      Start = &MI;
+      break;
+    case AMDGPU::VGPR_LIFETIME_END:
+      End = &MI;
+      break;
+    case AMDGPU::V_STORE_IDX_B32:
+      Store = &MI;
+      break;
+    case AMDGPU::GLOBAL_LOAD_DWORD:
+      Load = &MI;
+      break;
+    }
+  }
+  ASSERT_NE(Start, nullptr);
+  ASSERT_NE(End, nullptr);
+  ASSERT_NE(Store, nullptr);
+  ASSERT_NE(Load, nullptr);
+
+  EXPECT_FALSE(TII->areMemAccessesTriviallyDisjoint(*Start, *Store));
+  EXPECT_FALSE(TII->areMemAccessesTriviallyDisjoint(*Store, *End));
+  EXPECT_FALSE(TII->areMemAccessesTriviallyDisjoint(*Start, *End));
+  EXPECT_TRUE(TII->areMemAccessesTriviallyDisjoint(*Start, *Load));
+  EXPECT_TRUE(TII->areMemAccessesTriviallyDisjoint(*Load, *End));
+}

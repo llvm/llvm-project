@@ -513,6 +513,10 @@ class AMDGPUPrivateObjectVGPRsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoPHIs();
+  }
 };
 
 class SIInsertAsyncBarrierArriveWorkaroundPass

@@ -74,6 +74,11 @@ public:
   unsigned getFirstVGPR() const { return getOffset() / 4; }
   unsigned getNumVGPRs() const { return divideCeil(getSize(), 4); }
 
+  // A store of the whole object, which orders a marker with the accesses of
+  // the address space and with nothing else.
+  static MachineMemOperand *getMemOperand(MachineFunction &MF, unsigned Offset,
+                                          unsigned Size);
+
   static bool classof(const MachineInstr *MI) {
     unsigned Opc = MI->getOpcode();
     return Opc == AMDGPU::VGPR_LIFETIME_START ||

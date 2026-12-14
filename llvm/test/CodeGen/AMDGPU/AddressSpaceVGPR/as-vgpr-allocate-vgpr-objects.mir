@@ -53,13 +53,13 @@ body: |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:sgpr_32 = COPY $sgpr0
-    ; CHECK-NEXT: VGPR_LIFETIME_START 4, 16
+    ; CHECK-NEXT: VGPR_LIFETIME_START 4, 16 :: (store (s128) into unknown-address + 4, align 4, addrspace 13)
     ; CHECK-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 4
     ; CHECK-NEXT: [[S_LSHL2_ADD_U32_:%[0-9]+]]:sreg_32 = S_LSHL2_ADD_U32 [[COPY1]], [[S_MOV_B32_]], implicit-def dead $scc
     ; CHECK-NEXT: [[S_LSHR_B32_:%[0-9]+]]:sreg_32 = S_LSHR_B32 [[S_LSHL2_ADD_U32_]], 2, implicit-def dead $scc
     ; CHECK-NEXT: $m0 = COPY [[S_LSHR_B32_]]
     ; CHECK-NEXT: V_STORE_IDX_B32 [[COPY]], 0, implicit $m0, implicit $exec :: (volatile store (s32), addrspace 13)
-    ; CHECK-NEXT: VGPR_LIFETIME_END 4, 16
+    ; CHECK-NEXT: VGPR_LIFETIME_END 4, 16 :: (store (s128) into unknown-address + 4, align 4, addrspace 13)
     ; CHECK-NEXT: SI_RETURN
     %0:vgpr_32 = COPY $vgpr0
     %1:sgpr_32 = COPY $sgpr0
@@ -86,9 +86,9 @@ body: |
     ; CHECK-LABEL: name: no_markers
     ; CHECK: liveins: $sgpr0, $vgpr0
     ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: VGPR_LIFETIME_START 4, 16 :: (store (s128) into unknown-address + 4, align 4, addrspace 13)
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:sgpr_32 = COPY $sgpr0
-    ; CHECK-NEXT: VGPR_LIFETIME_START 4, 16
     ; CHECK-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 4
     ; CHECK-NEXT: [[S_LSHL2_ADD_U32_:%[0-9]+]]:sreg_32 = S_LSHL2_ADD_U32 [[COPY1]], [[S_MOV_B32_]], implicit-def dead $scc
     ; CHECK-NEXT: [[S_LSHR_B32_:%[0-9]+]]:sreg_32 = S_LSHR_B32 [[S_LSHL2_ADD_U32_]], 2, implicit-def dead $scc
@@ -120,8 +120,8 @@ body: |
     ; CHECK: liveins: $vgpr0
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
-    ; CHECK-NEXT: VGPR_LIFETIME_START 4, 16
-    ; CHECK-NEXT: VGPR_LIFETIME_START 20, 8
+    ; CHECK-NEXT: VGPR_LIFETIME_START 4, 16 :: (store (s128) into unknown-address + 4, align 4, addrspace 13)
+    ; CHECK-NEXT: VGPR_LIFETIME_START 20, 8 :: (store (s64) into unknown-address + 20, align 4, addrspace 13)
     ; CHECK-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 4
     ; CHECK-NEXT: [[S_LSHR_B32_:%[0-9]+]]:sreg_32 = S_LSHR_B32 [[S_MOV_B32_]], 2, implicit-def dead $scc
     ; CHECK-NEXT: $m0 = COPY [[S_LSHR_B32_]]
@@ -130,14 +130,14 @@ body: |
     ; CHECK-NEXT: [[S_LSHR_B32_1:%[0-9]+]]:sreg_32 = S_LSHR_B32 [[S_MOV_B32_1]], 2, implicit-def dead $scc
     ; CHECK-NEXT: $m0 = COPY [[S_LSHR_B32_1]]
     ; CHECK-NEXT: V_STORE_IDX_B32 [[COPY]], 0, implicit $m0, implicit $exec :: (volatile store (s32), addrspace 13)
-    ; CHECK-NEXT: VGPR_LIFETIME_END 4, 16
-    ; CHECK-NEXT: VGPR_LIFETIME_END 20, 8
-    ; CHECK-NEXT: VGPR_LIFETIME_START 4, 8
+    ; CHECK-NEXT: VGPR_LIFETIME_END 4, 16 :: (store (s128) into unknown-address + 4, align 4, addrspace 13)
+    ; CHECK-NEXT: VGPR_LIFETIME_END 20, 8 :: (store (s64) into unknown-address + 20, align 4, addrspace 13)
+    ; CHECK-NEXT: VGPR_LIFETIME_START 4, 8 :: (store (s64) into unknown-address + 4, align 4, addrspace 13)
     ; CHECK-NEXT: [[S_MOV_B32_2:%[0-9]+]]:sreg_32 = S_MOV_B32 4
     ; CHECK-NEXT: [[S_LSHR_B32_2:%[0-9]+]]:sreg_32 = S_LSHR_B32 [[S_MOV_B32_2]], 2, implicit-def dead $scc
     ; CHECK-NEXT: $m0 = COPY [[S_LSHR_B32_2]]
     ; CHECK-NEXT: V_STORE_IDX_B32 [[COPY]], 0, implicit $m0, implicit $exec :: (volatile store (s32), addrspace 13)
-    ; CHECK-NEXT: VGPR_LIFETIME_END 4, 8
+    ; CHECK-NEXT: VGPR_LIFETIME_END 4, 8 :: (store (s64) into unknown-address + 4, align 4, addrspace 13)
     ; CHECK-NEXT: SI_RETURN
     %0:vgpr_32 = COPY $vgpr0
     LIFETIME_START %stack.0.a
@@ -173,8 +173,8 @@ body: |
     ; CHECK-LABEL: name: unavailable
     ; CHECK: liveins: $vgpr0
     ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: VGPR_LIFETIME_START 12, 16 :: (store (s128) into unknown-address + 12, align 4, addrspace 13)
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
-    ; CHECK-NEXT: VGPR_LIFETIME_START 12, 16
     ; CHECK-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 12
     ; CHECK-NEXT: [[S_LSHR_B32_:%[0-9]+]]:sreg_32 = S_LSHR_B32 [[S_MOV_B32_]], 2, implicit-def dead $scc
     ; CHECK-NEXT: $m0 = COPY [[S_LSHR_B32_]]
@@ -199,8 +199,8 @@ stack:
 body: |
   bb.0:
     ; CHECK-LABEL: name: aligned
-    ; CHECK: VGPR_LIFETIME_START 16, 4
-    ; CHECK-NEXT: VGPR_LIFETIME_START 0, 16
+    ; CHECK: VGPR_LIFETIME_START 16, 4 :: (store (s32) into unknown-address + 16, addrspace 13)
+    ; CHECK-NEXT: VGPR_LIFETIME_START 0, 16 :: (store (s128), align 4, addrspace 13)
     ; CHECK-NEXT: [[V_MOV_B32_e32_:%[0-9]+]]:vgpr_32 = V_MOV_B32_e32 0, implicit $exec
     ; CHECK-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 16
     ; CHECK-NEXT: [[S_LSHR_B32_:%[0-9]+]]:sreg_32 = S_LSHR_B32 [[S_MOV_B32_]], 2, implicit-def dead $scc
@@ -238,7 +238,7 @@ body: |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:sgpr_64 = COPY $sgpr4_sgpr5
-    ; CHECK-NEXT: VGPR_LIFETIME_START 4, 8
+    ; CHECK-NEXT: VGPR_LIFETIME_START 4, 8 :: (store (s64) into unknown-address + 4, align 4, addrspace 13)
     ; CHECK-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 4
     ; CHECK-NEXT: [[S_LSHR_B32_:%[0-9]+]]:sreg_32 = S_LSHR_B32 [[S_MOV_B32_]], 2, implicit-def dead $scc
     ; CHECK-NEXT: $m0 = COPY [[S_LSHR_B32_]]
@@ -247,19 +247,19 @@ body: |
     ; CHECK-NEXT: [[V_LOAD_IDX_B32_:%[0-9]+]]:vgpr_32 = V_LOAD_IDX_B32 1, implicit $m0, implicit $exec :: (load (s32) from unknown-address + 4, addrspace 13)
     ; CHECK-NEXT: $m0 = S_MOV_B32 0
     ; CHECK-NEXT: [[V_LOAD_IDX_B32_1:%[0-9]+]]:vgpr_32 = V_LOAD_IDX_B32 2, implicit $m0, implicit $exec :: (load (s32) from unknown-address + 8, addrspace 13)
-    ; CHECK-NEXT: VGPR_LIFETIME_END 4, 8
+    ; CHECK-NEXT: VGPR_LIFETIME_END 4, 8 :: (store (s64) into unknown-address + 4, align 4, addrspace 13)
     ; CHECK-NEXT: ADJCALLSTACKUP 0, 0, implicit-def dead $scc
     ; CHECK-NEXT: $sgpr4_sgpr5 = COPY [[COPY1]]
     ; CHECK-NEXT: $sgpr30_sgpr31 = SI_CALL [[COPY1]], @ext, csr_amdgpu, implicit $sgpr4_sgpr5
     ; CHECK-NEXT: ADJCALLSTACKDOWN 0, 0, implicit-def dead $scc
-    ; CHECK-NEXT: VGPR_LIFETIME_START 4, 8
+    ; CHECK-NEXT: VGPR_LIFETIME_START 4, 8 :: (store (s64) into unknown-address + 4, align 4, addrspace 13)
     ; CHECK-NEXT: $m0 = S_MOV_B32 0
     ; CHECK-NEXT: V_STORE_IDX_B32 [[V_LOAD_IDX_B32_]], 1, implicit $m0, implicit $exec :: (store (s32) into unknown-address + 4, addrspace 13)
     ; CHECK-NEXT: $m0 = S_MOV_B32 0
     ; CHECK-NEXT: V_STORE_IDX_B32 [[V_LOAD_IDX_B32_1]], 2, implicit $m0, implicit $exec :: (store (s32) into unknown-address + 8, addrspace 13)
     ; CHECK-NEXT: $m0 = COPY [[S_LSHR_B32_]]
     ; CHECK-NEXT: V_STORE_IDX_B32 [[COPY]], 0, implicit $m0, implicit $exec :: (volatile store (s32), addrspace 13)
-    ; CHECK-NEXT: VGPR_LIFETIME_END 4, 8
+    ; CHECK-NEXT: VGPR_LIFETIME_END 4, 8 :: (store (s64) into unknown-address + 4, align 4, addrspace 13)
     ; CHECK-NEXT: SI_RETURN
     %0:vgpr_32 = COPY $vgpr0
     %1:sgpr_64 = COPY $sgpr4_sgpr5

@@ -200,7 +200,19 @@ static unsigned getMaxVGPRs(unsigned LDSBytes, const TargetMachine &TM,
   if (!F.hasFnAttribute(Attribute::AlwaysInline) &&
       !AMDGPU::isEntryFunctionCC(F.getCallingConv()))
     MaxVGPRs = std::min(MaxVGPRs, 32u);
-  return MaxVGPRs;
+
+  // Leave the objects in the VGPR address space their registers, counted as if
+  // none shared any.
+  const DataLayout &DL = F.getDataLayout();
+  uint64_t ObjectBytes = 0;
+  for (const Instruction &I : F.getEntryBlock()) {
+    const auto *AI = dyn_cast<AllocaInst>(&I);
+    if (!AI || AI->getAddressSpace() != AMDGPUAS::VGPR)
+      continue;
+    if (std::optional<TypeSize> Size = AI->getAllocationSize(DL))
+      ObjectBytes += alignTo(Size->getFixedValue(), 4);
+  }
+  return MaxVGPRs - std::min<uint64_t>(MaxVGPRs, ObjectBytes / 4);
 }
 
 } // end anonymous namespace
@@ -353,12 +365,14 @@ bool AMDGPUPromoteAllocaImpl::run(Function &F, bool PromoteToLDS) {
   for (Instruction &I : F.getEntryBlock()) {
     if (AllocaInst *AI = dyn_cast<AllocaInst>(&I)) {
       // Array allocations are probably not worth handling, since an allocation
-      // of the array type is the canonical form. An alloca in the VGPR address
-      // space gets the registers it asks for, at every optimization level.
-      if (!AI->isStaticAlloca() || AI->isArrayAllocation() ||
-          AI->getAddressSpace() != AMDGPUAS::PRIVATE_ADDRESS) {
+      // of the array type is the canonical form.
+      if (!AI->isStaticAlloca() || AI->isArrayAllocation())
         continue;
-      }
+
+      // An alloca in another address space, such as an object in the VGPR
+      // one, is not in scratch to begin with.
+      if (AI->getAddressSpace() != AMDGPUAS::PRIVATE_ADDRESS)
+        continue;
 
       LLVM_DEBUG(dbgs() << "Analyzing: " << *AI << '\n');
 
