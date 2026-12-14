@@ -53,7 +53,7 @@ void ScriptedFrame::CheckInterpreterAndScriptObject() const {
 }
 
 llvm::Expected<std::shared_ptr<ScriptedFrame>>
-ScriptedFrame::Create(ThreadSP thread_sp,
+ScriptedFrame::Create(ThreadSP thread_sp, uint32_t frame_list_idx,
                       ScriptedThreadInterfaceSP scripted_thread_interface_sp,
                       StructuredData::DictionarySP args_sp,
                       StructuredData::Generic *script_object) {
@@ -108,6 +108,10 @@ ScriptedFrame::Create(ThreadSP thread_sp,
 
   lldb::addr_t pc = scripted_frame_interface->GetPC();
   lldb::addr_t cfa = scripted_frame_interface->GetCFA();
+  // With neither a PC nor a CFA, the StackID would be invalid and nothing could
+  // refer to the frame. The index is unique only within the frame list.
+  if (pc == LLDB_INVALID_ADDRESS && cfa == LLDB_INVALID_ADDRESS)
+    cfa = frame_list_idx;
 
   SymbolContext sc;
   Address symbol_addr;
@@ -269,13 +273,14 @@ ScriptedFrame::GetInScopeVariableList(bool get_file_globals,
 
 void ScriptedFrame::PopulateVariableListFromInterface(
     bool include_synthetic_vars) {
+  m_variable_list_sp = std::make_shared<VariableList>();
+
   // Fetch values from the interface.
   ValueObjectListSP value_list_sp = GetInterface()->GetVariables();
   if (!value_list_sp)
     return;
 
   // Convert what we can into a variable.
-  m_variable_list_sp = std::make_shared<VariableList>();
 
   for (uint32_t i = 0, e = value_list_sp->GetSize(); i < e; ++i) {
     ValueObjectSP v = value_list_sp->GetValueObjectAtIndex(i);
@@ -294,9 +299,10 @@ void ScriptedFrame::PopulateVariableListFromInterface(
     // back in to GetValueObjectForFrameVariable, so we really just need to
     // make sure the name and type are correct. We create IDs based on
     // value_list_sp in order to make sure they're unique.
+    const std::string name = v->GetName().str();
     m_variable_list_sp->AddVariable(std::make_shared<lldb_private::Variable>(
-        (lldb::user_id_t)value_list_sp->GetSize() + i,
-        v->GetName().GetCString(), v->GetName().GetCString(), nullptr, vt,
+        (lldb::user_id_t)value_list_sp->GetSize() + i, name.c_str(),
+        name.c_str(), nullptr, vt,
         /*owner_scope=*/nullptr,
         /*scope_range=*/Variable::RangeList{},
         /*decl=*/nullptr, DWARFExpressionList{}, /*external=*/false,
@@ -353,10 +359,33 @@ lldb::ValueObjectSP ScriptedFrame::GetValueForVariableExpressionPath(
   // can't do that!
   // FIXME: We should make it possible for the frame implementation to create
   //        Variable objects.
-  (void)var_sp;
   // Otherwise, delegate to the scripted frame interface pointer.
-  return m_scripted_frame_interface_sp->GetValueObjectForVariableExpression(
-      var_expr, options, error);
+  error.Clear();
+  ValueObjectSP value_sp =
+      m_scripted_frame_interface_sp->GetValueObjectForVariableExpression(
+          var_expr, options, error);
+  if (value_sp || !var_expr.starts_with("$"))
+    return value_sp;
+
+  VariableSP fallback_var_sp;
+  Status fallback_error;
+  ValueObjectSP fallback_value_sp =
+      StackFrame::GetValueForVariableExpressionPath(var_expr, use_dynamic,
+                                                    options, fallback_var_sp,
+                                                    fallback_error, mode);
+
+  // If the provider declined without an error, use the standard result. If it
+  // reported an error, only a real register from this frame takes precedence.
+  ValueObject *fallback_root =
+      fallback_value_sp ? fallback_value_sp->GetRoot() : nullptr;
+  if (error.Success() ||
+      (fallback_error.Success() && fallback_root &&
+       fallback_root->GetValueType() == eValueTypeRegister)) {
+    var_sp = std::move(fallback_var_sp);
+    error = std::move(fallback_error);
+    return fallback_value_sp;
+  }
+  return {};
 }
 
 llvm::Expected<lldb::ThreadPlanSP>

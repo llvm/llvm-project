@@ -83,7 +83,7 @@ public:
     return SarifArtifactLocation{URI.str()};
   }
 
-  SarifArtifactLocation setIndex(uint32_t Idx) {
+  SarifArtifactLocation &setIndex(uint32_t Idx) {
     Index = Idx;
     return *this;
   }
@@ -120,22 +120,23 @@ public:
     return SarifArtifact{Loc};
   }
 
-  SarifArtifact setOffset(uint32_t ArtifactOffset) {
+  SarifArtifact &setOffset(uint32_t ArtifactOffset) {
     Offset = ArtifactOffset;
     return *this;
   }
 
-  SarifArtifact setLength(size_t NumBytes) {
+  SarifArtifact &setLength(size_t NumBytes) {
     Length = NumBytes;
     return *this;
   }
 
-  SarifArtifact setRoles(std::initializer_list<llvm::StringRef> ArtifactRoles) {
+  SarifArtifact &
+  setRoles(std::initializer_list<llvm::StringRef> ArtifactRoles) {
     Roles.assign(ArtifactRoles.begin(), ArtifactRoles.end());
     return *this;
   }
 
-  SarifArtifact setMimeType(llvm::StringRef ArtifactMimeType) {
+  SarifArtifact &setMimeType(llvm::StringRef ArtifactMimeType) {
     MimeType = ArtifactMimeType.str();
     return *this;
   }
@@ -184,19 +185,19 @@ class ThreadFlow {
 public:
   static ThreadFlow create() { return {}; }
 
-  ThreadFlow setRange(const CharSourceRange &ItemRange) {
+  ThreadFlow &setRange(const CharSourceRange &ItemRange) {
     assert(ItemRange.isCharRange() &&
            "ThreadFlows require a character granular source range!");
     Range = ItemRange;
     return *this;
   }
 
-  ThreadFlow setImportance(const ThreadFlowImportance &ItemImportance) {
+  ThreadFlow &setImportance(const ThreadFlowImportance &ItemImportance) {
     Importance = ItemImportance;
     return *this;
   }
 
-  ThreadFlow setMessage(llvm::StringRef ItemMessage) {
+  ThreadFlow &setMessage(llvm::StringRef ItemMessage) {
     Message = ItemMessage.str();
     return *this;
   }
@@ -220,22 +221,22 @@ class SarifReportingConfiguration {
 public:
   static SarifReportingConfiguration create() { return {}; };
 
-  SarifReportingConfiguration disable() {
+  SarifReportingConfiguration &disable() {
     Enabled = false;
     return *this;
   }
 
-  SarifReportingConfiguration enable() {
+  SarifReportingConfiguration &enable() {
     Enabled = true;
     return *this;
   }
 
-  SarifReportingConfiguration setLevel(SarifResultLevel TheLevel) {
+  SarifReportingConfiguration &setLevel(SarifResultLevel TheLevel) {
     Level = TheLevel;
     return *this;
   }
 
-  SarifReportingConfiguration setRank(float TheRank) {
+  SarifReportingConfiguration &setRank(float TheRank) {
     assert(TheRank >= 0.0f && "Rule rank cannot be smaller than 0.0");
     assert(TheRank <= 100.0f && "Rule rank cannot be larger than 100.0");
     Rank = TheRank;
@@ -269,33 +270,33 @@ class SarifRule {
 public:
   static SarifRule create() { return {}; }
 
-  SarifRule setName(llvm::StringRef RuleName) {
+  SarifRule &setName(llvm::StringRef RuleName) {
     Name = RuleName.str();
     return *this;
   }
 
-  SarifRule setRuleId(llvm::StringRef RuleId) {
+  SarifRule &setRuleId(llvm::StringRef RuleId) {
     Id = RuleId.str();
     return *this;
   }
 
-  SarifRule setDescription(llvm::StringRef RuleDesc) {
+  SarifRule &setDescription(llvm::StringRef RuleDesc) {
     Description = RuleDesc.str();
     return *this;
   }
 
-  SarifRule setHelpURI(llvm::StringRef RuleHelpURI) {
+  SarifRule &setHelpURI(llvm::StringRef RuleHelpURI) {
     HelpURI = RuleHelpURI.str();
     return *this;
   }
 
-  SarifRule
+  SarifRule &
   setDeprecatedIds(llvm::ArrayRef<llvm::StringRef> RuleDeprecatedIds) {
     DeprecatedIds.assign(RuleDeprecatedIds.begin(), RuleDeprecatedIds.end());
     return *this;
   }
 
-  SarifRule
+  SarifRule &
   setDefaultConfiguration(const SarifReportingConfiguration &Configuration) {
     DefaultConfiguration = Configuration;
     return *this;
@@ -332,9 +333,10 @@ class SarifResult {
   std::string HostedViewerURI;
   llvm::SmallDenseMap<StringRef, std::string, 4> PartialFingerprints;
   llvm::SmallVector<CharSourceRange, 8> Locations;
-  llvm::SmallVector<CharSourceRange, 8> RelatedLocations;
+  llvm::SmallVector<std::pair<CharSourceRange, std::string>> RelatedLocations;
   llvm::SmallVector<ThreadFlow, 8> ThreadFlows;
   std::optional<SarifResultLevel> LevelOverride;
+  llvm::StringMap<std::string> Properties;
 
   SarifResult() = delete;
   explicit SarifResult(uint32_t RuleIdx) : RuleIdx(RuleIdx) {}
@@ -342,27 +344,27 @@ class SarifResult {
 public:
   static SarifResult create(uint32_t RuleIdx) { return SarifResult{RuleIdx}; }
 
-  SarifResult setIndex(uint32_t Idx) {
+  SarifResult &setIndex(uint32_t Idx) {
     RuleIdx = Idx;
     return *this;
   }
 
-  SarifResult setRuleId(llvm::StringRef Id) {
+  SarifResult &setRuleId(llvm::StringRef Id) {
     RuleId = Id.str();
     return *this;
   }
 
-  SarifResult setDiagnosticMessage(llvm::StringRef Message) {
+  SarifResult &setDiagnosticMessage(llvm::StringRef Message) {
     DiagnosticMessage = Message.str();
     return *this;
   }
 
-  SarifResult setHostedViewerURI(llvm::StringRef URI) {
+  SarifResult &setHostedViewerURI(llvm::StringRef URI) {
     HostedViewerURI = URI.str();
     return *this;
   }
 
-  SarifResult addLocations(llvm::ArrayRef<CharSourceRange> DiagLocs) {
+  SarifResult &addLocations(llvm::ArrayRef<CharSourceRange> DiagLocs) {
 #ifndef NDEBUG
     for (const auto &Loc : DiagLocs) {
       assert(Loc.isCharRange() &&
@@ -373,7 +375,8 @@ public:
     return *this;
   }
 
-  SarifResult addRelatedLocations(llvm::ArrayRef<CharSourceRange> DiagLocs) {
+  SarifResult &addRelatedLocations(llvm::ArrayRef<CharSourceRange> DiagLocs,
+                                   llvm::StringRef Message = "") {
 #ifndef NDEBUG
     for (const auto &Loc : DiagLocs) {
       assert(
@@ -381,22 +384,28 @@ public:
           "SARIF RelatedLocations require character granular source ranges!");
     }
 #endif
-    RelatedLocations.append(DiagLocs.begin(), DiagLocs.end());
+    for (const CharSourceRange &Loc : DiagLocs)
+      RelatedLocations.emplace_back(Loc, Message.str());
     return *this;
   }
 
-  SarifResult setThreadFlows(llvm::ArrayRef<ThreadFlow> ThreadFlowResults) {
+  SarifResult &setThreadFlows(llvm::ArrayRef<ThreadFlow> ThreadFlowResults) {
     ThreadFlows.assign(ThreadFlowResults.begin(), ThreadFlowResults.end());
     return *this;
   }
 
-  SarifResult setDiagnosticLevel(const SarifResultLevel &TheLevel) {
+  SarifResult &setDiagnosticLevel(const SarifResultLevel &TheLevel) {
     LevelOverride = TheLevel;
     return *this;
   }
 
-  SarifResult addPartialFingerprint(llvm::StringRef key,
-                                    llvm::StringRef value) {
+  SarifResult &addProperty(llvm::StringRef Key, llvm::StringRef Value) {
+    Properties[Key] = Value.str();
+    return *this;
+  }
+
+  SarifResult &addPartialFingerprint(llvm::StringRef key,
+                                     llvm::StringRef value) {
     PartialFingerprints[key] = value;
     return *this;
   }
@@ -423,12 +432,6 @@ private:
   llvm::json::Object &getCurrentTool();
 
   /// \internal
-  /// Checks if there is a run associated with this document.
-  ///
-  /// \return true on success
-  bool hasRun() const;
-
-  /// \internal
   /// Reset portions of the internal state so that the document is ready to
   /// receive data for a new run.
   void reset();
@@ -453,8 +456,10 @@ private:
   createThreadFlows(const llvm::ArrayRef<ThreadFlow> ThreadFlows);
 
   /// Add the given \ref CharSourceRange to the SARIF document as a physical
-  /// location, with its corresponding artifact.
-  llvm::json::Object createPhysicalLocation(const CharSourceRange &R);
+  /// location, with its corresponding artifact. Returns std::nullopt if \p R
+  /// is invalid or does not map to a file.
+  std::optional<llvm::json::Object>
+  createPhysicalLocation(const CharSourceRange &R);
 
 public:
   SarifDocumentWriter() = delete;
@@ -469,7 +474,9 @@ public:
   /// Each run requires specifying the tool that is generating reporting items.
   void createRun(const llvm::StringRef ShortToolName,
                  const llvm::StringRef LongToolName,
-                 const llvm::StringRef ToolVersion = CLANG_VERSION_STRING);
+                 const llvm::StringRef ToolVersion = CLANG_VERSION_STRING,
+                 const llvm::StringRef InformationUri =
+                     "https://clang.llvm.org/docs/UsersManual.html");
 
   /// If there is a current run, end it.
   ///

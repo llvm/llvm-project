@@ -13,10 +13,9 @@
 
 namespace mlir {
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTMATHTOFUNCS
 #include "mlir/Conversion/Passes.h.inc"
-
-} // namespace mlir
 
 #endif // MLIR_CONVERSION_MATHTOFUNCS_MATHTOFUNCS_H

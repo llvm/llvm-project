@@ -13,19 +13,13 @@
 
 #include "mlir/Dialect/OpenMP/Transforms/Passes.h"
 
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "mlir/IR/Operation.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 
-namespace mlir {
-namespace omp {
-
 #define GEN_PASS_DEF_FUNCTIONFILTERINGPASS
 #include "mlir/Dialect/OpenMP/Transforms/Passes.h.inc"
-
-} // namespace omp
-} // namespace mlir
 
 using namespace mlir;
 

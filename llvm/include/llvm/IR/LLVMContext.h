@@ -15,6 +15,7 @@
 #define LLVM_IR_LLVMCONTEXT_H
 
 #include "llvm-c/Types.h"
+#include "llvm/ADT/IntrusiveRefCntPtr.h"
 #include "llvm/IR/DiagnosticHandler.h"
 #include "llvm/Support/CBindingWrapping.h"
 #include "llvm/Support/Compiler.h"
@@ -45,6 +46,10 @@ namespace remarks {
 class RemarkStreamer;
 }
 
+namespace vfs {
+class FileSystem;
+}
+
 namespace SyncScope {
 
 typedef uint8_t ID;
@@ -71,7 +76,7 @@ enum {
 class LLVMContext {
 public:
   LLVMContextImpl *const pImpl;
-  LLVM_ABI LLVMContext();
+  LLVM_ABI LLVMContext(const cl::LibraryOptionsContext *Options = nullptr);
   LLVMContext(const LLVMContext &) = delete;
   LLVMContext &operator=(const LLVMContext &) = delete;
   LLVM_ABI ~LLVMContext();
@@ -270,6 +275,12 @@ public:
   LLVM_ABI void
   setLLVMRemarkStreamer(std::unique_ptr<LLVMRemarkStreamer> RemarkStreamer);
 
+  /// The virtual filesystem used for inputs.
+  /// Clients that enable the IO sandbox must set one to prevent violations.
+  LLVM_ABI vfs::FileSystem &getVirtualFileSystem() const;
+  LLVM_ABI IntrusiveRefCntPtr<vfs::FileSystem> getVirtualFileSystemPtr() const;
+  LLVM_ABI void setVirtualFileSystem(IntrusiveRefCntPtr<vfs::FileSystem> FS);
+
   /// Get the prefix that should be printed in front of a diagnostic of
   ///        the given \p Severity
   LLVM_ABI static const char *
@@ -332,9 +343,14 @@ public:
   /// LLVMContext is used by compilation.
   LLVM_ABI void setOptPassGate(OptPassGate &);
 
+  /// Update the library options used by this context. Deprecated, only for
+  /// migration purposes where it is still necessary to update options during
+  /// the lifetime of the context.
+  LLVM_ABI void setLibraryOptions(const cl::LibraryOptionsContext &);
+
   /// The library options this context reads in place of their process-wide
   /// values.
-  LLVM_ABI cl::LibraryOptionsContext &getLibraryOptions() const;
+  LLVM_ABI const cl::LibraryOptionsContext &getLibraryOptions() const;
 
   /// Get or set the current "default" target CPU (target-cpu function
   /// attribute). The intent is that compiler frontends will set this to a value

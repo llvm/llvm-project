@@ -129,15 +129,14 @@ bool cuf::isTypeDescriptorGlobal(fir::GlobalOp op) {
          name.starts_with(renamedSeparator);
 }
 
-void cuf::genPointerSync(const mlir::Value box, fir::FirOpBuilder &builder) {
+void cuf::genPointerSync(mlir::Location loc, const mlir::Value box,
+                         fir::FirOpBuilder &builder) {
   if (auto declareOp = box.getDefiningOp<hlfir::DeclareOp>()) {
     if (auto addrOfOp = declareOp.getMemref().getDefiningOp<fir::AddrOfOp>()) {
-      auto mod = addrOfOp->getParentOfType<mlir::ModuleOp>();
-      if (auto globalOp =
-              mod.lookupSymbol<fir::GlobalOp>(addrOfOp.getSymbol())) {
+      if (auto globalOp = builder.getNamedGlobal(
+              addrOfOp.getSymbol().getLeafReference().getValue())) {
         if (cuf::isRegisteredDeviceGlobal(globalOp)) {
-          cuf::SyncDescriptorOp::create(builder, box.getLoc(),
-                                        addrOfOp.getSymbol());
+          cuf::SyncDescriptorOp::create(builder, loc, addrOfOp.getSymbol());
         }
       }
     }
@@ -159,8 +158,10 @@ int cuf::computeElementByteSize(mlir::Location loc, mlir::Type type,
         mlir::cast<mlir::FloatType>(t.getElementType()).getWidth() / 8;
     return 2 * elemSize;
   }
-  if (auto t{mlir::dyn_cast<fir::CharacterType>(eleTy)})
-    return kindMap.getCharacterBitsize(t.getFKind()) / 8;
+  // The size of a CHARACTER with a runtime length is not known here.
+  if (auto t{mlir::dyn_cast<fir::CharacterType>(eleTy)};
+      t && t.hasConstantLen())
+    return t.getLen() * kindMap.getCharacterBitsize(t.getFKind()) / 8;
   if (emitErrorOnFailure)
     mlir::emitError(loc, "unsupported type");
   return 0;
