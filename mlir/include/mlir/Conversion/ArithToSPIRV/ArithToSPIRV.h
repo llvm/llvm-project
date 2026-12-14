@@ -26,8 +26,6 @@ namespace mlir {
 namespace arith {
 void populateArithToSPIRVPatterns(const SPIRVTypeConverter &typeConverter,
                                   RewritePatternSet &patterns);
-
-std::unique_ptr<OperationPass<>> createConvertArithToSPIRVPass();
 } // namespace arith
 } // namespace mlir
 
