@@ -1153,14 +1153,14 @@ static LogicalResult verifyOutputShape(
         });
     auto expectedScalableDims = llvm::map_to_vector<4>(
         expectedMapScalable.getResults(), [](AffineExpr e) {
-          return static_cast<bool>(cast<AffineConstantExpr>(e).getValue());
+          return cast<AffineConstantExpr>(e).getValue() != 0;
         });
-    auto expected = VectorType::get(
+    auto expectedType = VectorType::get(
         expectedShape, resVectorType.getElementType(), expectedScalableDims);
-    if (resVectorType != expected || accVectorType != expected)
+    if (resVectorType != expectedType || accVectorType != expectedType)
       return op.emitOpError(
                  "invalid accumulator/result vector shape, expected: ")
-             << expected;
+             << expectedType;
   }
   return success();
 }
