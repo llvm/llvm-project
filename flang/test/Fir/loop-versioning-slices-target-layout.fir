@@ -12,8 +12,7 @@ module attributes {
   dlti.dl_spec = #dlti.dl_spec<
     #dlti.dl_entry<index, 64>
   >,
-  fir.defaultkind = "a1c4d8i4l4r4",
-  llvm.data_layout = "e-p:64:64"
+  fir.defaultkind = "a1c4d8i4l4r4"
 } {
   func.func private @use_f64(!fir.ref<f64>)
   func.func private @use_i32(!fir.ref<i32>)

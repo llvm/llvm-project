@@ -11,7 +11,7 @@
 // CHECK-DAG: #[[PRIVATE:.*]] = #llvm.tbaa_tag<base_type = #[[PRIVATE_NODE]], access_type = #[[PRIVATE_NODE]], offset = 0>
 // CHECK-DAG: #[[SHARED_NODE:.*]] = #llvm.tbaa_type_desc<id = "dummy arg data/_QFscalarEx", members
 // CHECK-DAG: #[[SHARED:.*]] = #llvm.tbaa_tag<base_type = #[[SHARED_NODE]], access_type = #[[SHARED_NODE]], offset = 0>
-module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4xi64>, i32 = dense<32> : vector<2xi64>, i64 = dense<64> : vector<2xi64>, f64 = dense<64> : vector<2xi64>>, llvm.data_layout = ""} {
+module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4xi64>, i32 = dense<32> : vector<2xi64>, i64 = dense<64> : vector<2xi64>, f64 = dense<64> : vector<2xi64>>} {
 omp.private {type = private} @scalar : i32
 
 // CHECK-LABEL: func.func @scalar_private(
@@ -46,7 +46,7 @@ func.func @scalar_private(%arg: !fir.ref<i32>) {
 // CHECK-DAG: #[[DUMMY:.*]] = #llvm.tbaa_tag<base_type = #[[DUMMY_NODE]], access_type = #[[DUMMY_NODE]], offset = 0>
 // CHECK-DAG: #[[PRIVATE_NODE:.*]] = #llvm.tbaa_type_desc<id = "allocated data/_QFvalueEx", members
 // CHECK-DAG: #[[PRIVATE:.*]] = #llvm.tbaa_tag<base_type = #[[PRIVATE_NODE]], access_type = #[[PRIVATE_NODE]], offset = 0>
-module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4xi64>, i32 = dense<32> : vector<2xi64>, i64 = dense<64> : vector<2xi64>, f64 = dense<64> : vector<2xi64>>, llvm.data_layout = ""} {
+module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4xi64>, i32 = dense<32> : vector<2xi64>, i64 = dense<64> : vector<2xi64>, f64 = dense<64> : vector<2xi64>>} {
 omp.private {type = firstprivate} @first : i32 copy {
 ^bb0(%mold: !fir.ref<i32>, %copy: !fir.ref<i32>):
   %v = fir.load %mold : !fir.ref<i32>
@@ -81,7 +81,7 @@ func.func @value_firstprivate(%arg: i32) {
 // but do not attach data-only tags to descriptor accesses.
 // CHECK-DAG: #[[DATA_NODE:.*]] = #llvm.tbaa_type_desc<id = "allocated data/_QFautomaticEa", members
 // CHECK-DAG: #[[DATA:.*]] = #llvm.tbaa_tag<base_type = #[[DATA_NODE]], access_type = #[[DATA_NODE]], offset = 0>
-module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4xi64>, i32 = dense<32> : vector<2xi64>, i64 = dense<64> : vector<2xi64>, f64 = dense<64> : vector<2xi64>>, llvm.data_layout = ""} {
+module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4xi64>, i32 = dense<32> : vector<2xi64>, i64 = dense<64> : vector<2xi64>, f64 = dense<64> : vector<2xi64>>} {
 omp.private {type = private} @array_private : !fir.box<!fir.array<5x?xf64>>
 // CHECK-LABEL: func.func @automatic_private(
 func.func @automatic_private(%host: !fir.ref<!fir.box<!fir.array<5x?xf64>>>) {
@@ -108,7 +108,7 @@ func.func @automatic_private(%host: !fir.ref<!fir.box<!fir.array<5x?xf64>>>) {
 // but do not attach data-only tags to descriptor accesses.
 // CHECK-DAG: #[[DATA_NODE:.*]] = #llvm.tbaa_type_desc<id = "allocated data/_QFallocatableEa", members
 // CHECK-DAG: #[[DATA:.*]] = #llvm.tbaa_tag<base_type = #[[DATA_NODE]], access_type = #[[DATA_NODE]], offset = 0>
-module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4xi64>, i32 = dense<32> : vector<2xi64>, i64 = dense<64> : vector<2xi64>, f64 = dense<64> : vector<2xi64>>, llvm.data_layout = ""} {
+module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4xi64>, i32 = dense<32> : vector<2xi64>, i64 = dense<64> : vector<2xi64>, f64 = dense<64> : vector<2xi64>>} {
 omp.private {type = private} @array_private : !fir.box<!fir.heap<!fir.array<5x?xf64>>>
 // CHECK-LABEL: func.func @allocatable_private(
 func.func @allocatable_private(%host: !fir.ref<!fir.box<!fir.heap<!fir.array<5x?xf64>>>>) {
@@ -138,7 +138,7 @@ func.func @allocatable_private(%host: !fir.ref<!fir.box<!fir.heap<!fir.array<5x?
 // CHECK-DAG: #[[TARGET:.*]] = #llvm.tbaa_tag<base_type = #[[TARGET_NODE]], access_type = #[[TARGET_NODE]], offset = 0>
 // CHECK-DAG: #[[NAMED_NODE:.*]] = #llvm.tbaa_type_desc<id = "target data/_QFpointerEt", members = {<#[[TARGET_NODE]], 0>}>
 // CHECK-DAG: #[[NAMED:.*]] = #llvm.tbaa_tag<base_type = #[[NAMED_NODE]], access_type = #[[NAMED_NODE]], offset = 0>
-module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4xi64>, i32 = dense<32> : vector<2xi64>, i64 = dense<64> : vector<2xi64>, f64 = dense<64> : vector<2xi64>>, llvm.data_layout = ""} {
+module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4xi64>, i32 = dense<32> : vector<2xi64>, i64 = dense<64> : vector<2xi64>, f64 = dense<64> : vector<2xi64>>} {
 omp.private {type = private} @target_private : f64
 omp.private {type = firstprivate} @pointer_recipe : !fir.box<!fir.ptr<f64>> copy {
 ^bb0(%mold: !fir.ref<!fir.box<!fir.ptr<f64>>>, %copy: !fir.ref<!fir.box<!fir.ptr<f64>>>):
@@ -175,7 +175,7 @@ func.func @pointer_firstprivate(%hostp: !fir.ref<!fir.box<!fir.ptr<f64>>>, %host
 // The declaration can be nested under the clause-carrying operation.
 // CHECK-DAG: #[[ARRAY_NODE:.*]] = #llvm.tbaa_type_desc<id = "allocated data/_QFloopEa", members
 // CHECK-DAG: #[[ARRAY:.*]] = #llvm.tbaa_tag<base_type = #[[ARRAY_NODE]], access_type = #[[ARRAY_NODE]], offset = 0>
-module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4xi64>, i32 = dense<32> : vector<2xi64>, i64 = dense<64> : vector<2xi64>, f64 = dense<64> : vector<2xi64>>, llvm.data_layout = ""} {
+module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4xi64>, i32 = dense<32> : vector<2xi64>, i64 = dense<64> : vector<2xi64>, f64 = dense<64> : vector<2xi64>>} {
 omp.private {type = private} @loop_array : !fir.array<3xf64>
 // CHECK-LABEL: func.func @nested_loop_private(
 func.func @nested_loop_private(%host: !fir.ref<!fir.array<3xf64>>) {

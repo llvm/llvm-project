@@ -193,7 +193,7 @@ llvm.func @allocator_cancellation_point(%x: !llvm.ptr) {
 //--- i386.mlir
 
 module attributes {
-  llvm.data_layout = "e-m:e-p:32:32-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:32-n8:16:32-S128",
+  dlti.dl_spec = #dlti.dl_spec<f80 = dense<32> : vector<2xi64>, i64 = dense<64> : vector<2xi64>, !llvm.ptr<272> = dense<64> : vector<4xi64>, !llvm.ptr<271> = dense<32> : vector<4xi64>, !llvm.ptr<270> = dense<32> : vector<4xi64>, !llvm.ptr = dense<32> : vector<4xi64>, !llvm.struct<()> = dense<[8, 64]> : vector<2xi64>, f128 = dense<128> : vector<2xi64>, f64 = dense<64> : vector<2xi64>, f16 = dense<16> : vector<2xi64>, i32 = dense<32> : vector<2xi64>, i16 = dense<16> : vector<2xi64>, i8 = dense<8> : vector<2xi64>, "dlti.stack_alignment" = 128 : i64, "dlti.legal_int_widths" = array<i32: 8, 16, 32>, "dlti.mangling_mode" = "e", "dlti.endianness" = "little">,
   llvm.target_triple = "i386-unknown-linux-gnu"
 } {
   omp.private {type = private} @x.private : i32
@@ -208,7 +208,7 @@ module attributes {
   }
 }
 
-// I386: target datalayout = "e-m:e-p:32:32-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:32-n8:16:32-S128"
+// I386: target datalayout = "{{.*}}-p0:32:32:32:32-{{.*}}"
 // I386-LABEL: define internal void @allocator_i386..omp_par
 // I386: %[[ALLOC:.*]] = call ptr @__kmpc_alloc(i32 %{{.*}}, i32 4, ptr null)
 // I386: call void @__kmpc_free(i32 %{{.*}}, ptr %[[ALLOC]], ptr null)
@@ -218,7 +218,7 @@ module attributes {
 //--- i386-aligned.mlir
 
 module attributes {
-  llvm.data_layout = "e-m:e-p:32:32-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:32-n8:16:32-S128",
+  dlti.dl_spec = #dlti.dl_spec<f80 = dense<32> : vector<2xi64>, i64 = dense<64> : vector<2xi64>, !llvm.ptr<272> = dense<64> : vector<4xi64>, !llvm.ptr<271> = dense<32> : vector<4xi64>, !llvm.ptr<270> = dense<32> : vector<4xi64>, !llvm.ptr = dense<32> : vector<4xi64>, !llvm.struct<()> = dense<[8, 64]> : vector<2xi64>, f128 = dense<128> : vector<2xi64>, f64 = dense<64> : vector<2xi64>, f16 = dense<16> : vector<2xi64>, i32 = dense<32> : vector<2xi64>, i16 = dense<16> : vector<2xi64>, i8 = dense<8> : vector<2xi64>, "dlti.stack_alignment" = 128 : i64, "dlti.legal_int_widths" = array<i32: 8, 16, 32>, "dlti.mangling_mode" = "e", "dlti.endianness" = "little">,
   llvm.target_triple = "i386-unknown-linux-gnu"
 } {
   omp.private {type = private} @x.private : i32
@@ -235,7 +235,7 @@ module attributes {
   }
 }
 
-// I386-ALIGNED: target datalayout = "e-m:e-p:32:32-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:32-n8:16:32-S128"
+// I386-ALIGNED: target datalayout = "{{.*}}-p0:32:32:32:32-{{.*}}"
 // I386-ALIGNED-LABEL: define internal void @allocator_i386_aligned..omp_par
 // I386-ALIGNED: %[[ALLOC:.*]] = call ptr @__kmpc_aligned_alloc(i32 %{{.*}}, i32 64, i32 4, ptr null)
 // I386-ALIGNED: store i32 1, ptr %[[ALLOC]], align 4
@@ -246,7 +246,7 @@ module attributes {
 //--- natural-alignment.mlir
 
 module attributes {
-  llvm.data_layout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+  dlti.dl_spec = #dlti.dl_spec<f80 = dense<128> : vector<2xi64>, i128 = dense<128> : vector<2xi64>, i64 = dense<64> : vector<2xi64>, !llvm.ptr<272> = dense<64> : vector<4xi64>, !llvm.ptr<271> = dense<32> : vector<4xi64>, !llvm.ptr<270> = dense<32> : vector<4xi64>, !llvm.struct<()> = dense<[8, 64]> : vector<2xi64>, f128 = dense<128> : vector<2xi64>, f64 = dense<64> : vector<2xi64>, f16 = dense<16> : vector<2xi64>, i32 = dense<32> : vector<2xi64>, i16 = dense<16> : vector<2xi64>, i8 = dense<8> : vector<2xi64>, !llvm.ptr = dense<64> : vector<4xi64>, "dlti.stack_alignment" = 128 : i64, "dlti.legal_int_widths" = array<i32: 8, 16, 32, 64>, "dlti.mangling_mode" = "e", "dlti.endianness" = "little">,
   llvm.target_triple = "x86_64-unknown-linux-gnu"
 } {
   omp.private {type = private} @i64.private : i64
@@ -278,7 +278,7 @@ module attributes {
 //--- i386-overflow.mlir
 
 module attributes {
-  llvm.data_layout = "e-m:e-p:32:32-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:32-n8:16:32-S128",
+  dlti.dl_spec = #dlti.dl_spec<f80 = dense<32> : vector<2xi64>, i64 = dense<64> : vector<2xi64>, !llvm.ptr<272> = dense<64> : vector<4xi64>, !llvm.ptr<271> = dense<32> : vector<4xi64>, !llvm.ptr<270> = dense<32> : vector<4xi64>, !llvm.ptr = dense<32> : vector<4xi64>, !llvm.struct<()> = dense<[8, 64]> : vector<2xi64>, f128 = dense<128> : vector<2xi64>, f64 = dense<64> : vector<2xi64>, f16 = dense<16> : vector<2xi64>, i32 = dense<32> : vector<2xi64>, i16 = dense<16> : vector<2xi64>, i8 = dense<8> : vector<2xi64>, "dlti.stack_alignment" = 128 : i64, "dlti.legal_int_widths" = array<i32: 8, 16, 32>, "dlti.mangling_mode" = "e", "dlti.endianness" = "little">,
   llvm.target_triple = "i386-unknown-linux-gnu"
 } {
   omp.private {type = private} @x.private : !llvm.array<4294967296 x i8>
@@ -302,7 +302,7 @@ module attributes {
 //--- i386-alignment-overflow.mlir
 
 module attributes {
-  llvm.data_layout = "e-m:e-p:32:32-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:32-n8:16:32-S128",
+  dlti.dl_spec = #dlti.dl_spec<f80 = dense<32> : vector<2xi64>, i64 = dense<64> : vector<2xi64>, !llvm.ptr<272> = dense<64> : vector<4xi64>, !llvm.ptr<271> = dense<32> : vector<4xi64>, !llvm.ptr<270> = dense<32> : vector<4xi64>, !llvm.ptr = dense<32> : vector<4xi64>, !llvm.struct<()> = dense<[8, 64]> : vector<2xi64>, f128 = dense<128> : vector<2xi64>, f64 = dense<64> : vector<2xi64>, f16 = dense<16> : vector<2xi64>, i32 = dense<32> : vector<2xi64>, i16 = dense<16> : vector<2xi64>, i8 = dense<8> : vector<2xi64>, "dlti.stack_alignment" = 128 : i64, "dlti.legal_int_widths" = array<i32: 8, 16, 32>, "dlti.mangling_mode" = "e", "dlti.endianness" = "little">,
   llvm.target_triple = "i386-unknown-linux-gnu"
 } {
   omp.private {type = private} @x.private : i32

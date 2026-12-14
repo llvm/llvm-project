@@ -1847,7 +1847,7 @@ llvm.func @invoke_phis() -> i32 attributes { personality = @__gxx_personality_v0
 
 // -----
 
-module attributes {llvm.data_layout = "P4"} {
+module attributes {dlti.dl_spec = #dlti.dl_spec<"dlti.program_memory_space" = 4 : ui64>} {
   llvm.func @__gxx_personality_v0(...) -> i32
 
   // CHECK-LABEL: @personality_program_as
@@ -2232,7 +2232,7 @@ module {
 // -----
 
 // CHECK: target datalayout = "E"
-module attributes {llvm.data_layout = "E"} {
+module attributes {dlti.dl_spec = #dlti.dl_spec<"dlti.endianness" = "big">} {
   llvm.func @module_big_endian()
 }
 
