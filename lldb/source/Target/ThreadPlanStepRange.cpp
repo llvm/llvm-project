@@ -37,16 +37,12 @@ ThreadPlanStepRange::ThreadPlanStepRange(ThreadPlanKind kind, const char *name,
                                          lldb::RunMode stop_others,
                                          bool given_ranges_only)
     : ThreadPlan(kind, name, thread, eVoteNoOpinion, eVoteNoOpinion),
-      m_addr_context(addr_context), m_address_ranges(),
-      m_stop_others(stop_others), m_stack_id(), m_parent_stack_id(),
-      m_no_more_plans(false), m_first_run_event(true), m_use_fast_step(false),
-      m_given_ranges_only(given_ranges_only) {
+      m_address_ranges(), m_stop_others(stop_others), m_stack_id(),
+      m_parent_stack_id(), m_no_more_plans(false), m_first_run_event(true),
+      m_use_fast_step(false), m_given_ranges_only(given_ranges_only) {
   m_use_fast_step = GetTarget().GetUseFastStepping();
   AddRange(range);
-  m_stack_id = thread.GetStackFrameAtIndex(0)->GetStackID();
-  StackFrameSP parent_stack = thread.GetStackFrameAtIndex(1);
-  if (parent_stack)
-    m_parent_stack_id = parent_stack->GetStackID();
+  SetStartFrame(addr_context);
 }
 
 ThreadPlanStepRange::~ThreadPlanStepRange() { ClearNextBranchBreakpoint(); }
@@ -262,12 +258,19 @@ bool ThreadPlanStepRange::IsCurrentFrameEquivalentToStartFrame() {
                          .value_or(false);
 }
 
+void ThreadPlanStepRange::SetStartFrame(const SymbolContext &addr_context) {
+  Thread &thread = GetThread();
+  m_stack_id = thread.GetStackFrameAtIndex(0)->GetStackID();
+  StackFrameSP parent_frame = thread.GetStackFrameAtIndex(1);
+  m_parent_stack_id = parent_frame ? parent_frame->GetStackID() : StackID();
+  m_addr_context = addr_context;
+}
+
 void ThreadPlanStepRange::SetCurrentFrameAsStartFrame() {
-  StackFrameSP frame = GetThread().GetStackFrameAtIndex(0);
-  m_stack_id = frame->GetStackID();
-  LineEntry line_entry = m_addr_context.line_entry;
-  m_addr_context = frame->GetSymbolContext(eSymbolContextEverything);
-  m_addr_context.line_entry = line_entry;
+  SymbolContext sc = GetThread().GetStackFrameAtIndex(0)->GetSymbolContext(
+      eSymbolContextEverything);
+  sc.line_entry = m_addr_context.line_entry;
+  SetStartFrame(sc);
 }
 
 bool ThreadPlanStepRange::StopOthers() {

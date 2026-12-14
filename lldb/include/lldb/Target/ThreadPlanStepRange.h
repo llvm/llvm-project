@@ -53,7 +53,13 @@ protected:
   /// contexts to be the same function (Language::AreEqualForFrameComparison).
   /// Returns false for the start frame itself.
   bool IsCurrentFrameEquivalentToStartFrame();
+
+  /// Makes frame 0 the start frame, with \a addr_context as its symbol context.
+  void SetStartFrame(const SymbolContext &addr_context);
+
+  /// Makes frame 0 the start frame, and keeps the line entry of the step.
   void SetCurrentFrameAsStartFrame();
+
   bool InSymbol();
   void DumpRanges(Stream *s);
 
