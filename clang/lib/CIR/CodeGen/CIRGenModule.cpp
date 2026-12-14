@@ -68,6 +68,9 @@ static CIRGenCXXABI *createCXXABI(CIRGenModule &cgm) {
   case TargetCXXABI::iOS:
   case TargetCXXABI::WatchOS:
   case TargetCXXABI::Fuchsia:
+    // CreateCIRGenItaniumCXXABI switches also based on the CXXABIKind to get
+    // the correct ABI type, which will be a sub-class of CIRGenCXXABI (or more
+    // correctly, CIRGenItaniuMCXXABI).
     return CreateCIRGenItaniumCXXABI(cgm);
   case TargetCXXABI::Microsoft:
     return CreateCIRGenMicrosoftCXXABI(cgm);
