@@ -176,8 +176,7 @@ MinidumpFile::getMemory64List(Error &Err) const {
   Expected<ArrayRef<uint8_t>> FirstRange = getDataSlice(
       getData(), ListHeader->BaseRVA, Descriptors->front().DataSize);
   if (!FirstRange) {
-    consumeError(FirstRange.takeError());
-    Err = createError("Memory64List header RVA out of range");
+    Err = FirstRange.takeError();
     return make_range(end, end);
   }
 
