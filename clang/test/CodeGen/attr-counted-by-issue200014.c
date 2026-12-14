@@ -72,18 +72,18 @@ extern size_t sink;
 // FRONTEND-SAME: i64 noundef [[N:%.*]]) #[[ATTR0:[0-9]+]] {
 // FRONTEND-NEXT:  [[ENTRY:.*:]]
 // FRONTEND-NEXT:    [[AF:%.*]] = alloca [[STRUCT_ANNOTATED_FLEX:%.*]], align 8
-// FRONTEND-NEXT:    [[COUNT:%.*]] = getelementptr inbounds nuw [[STRUCT_ANNOTATED_FLEX]], ptr [[AF]], i32 0, i32 0
+// FRONTEND-NEXT:    [[COUNT:%.*]] = getelementptr inbounds nuw i8, ptr [[AF]], i64 0
 // FRONTEND-NEXT:    store i64 [[N]], ptr [[COUNT]], align 8
-// FRONTEND-NEXT:    [[INDUCE_PADDING:%.*]] = getelementptr inbounds nuw [[STRUCT_ANNOTATED_FLEX]], ptr [[AF]], i32 0, i32 1
+// FRONTEND-NEXT:    [[INDUCE_PADDING:%.*]] = getelementptr inbounds nuw i8, ptr [[AF]], i64 8
 // FRONTEND-NEXT:    store i8 0, ptr [[INDUCE_PADDING]], align 8
 // FRONTEND-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[AF]], i64 9
 // FRONTEND-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP0]], i8 0, i64 7, i1 false)
-// FRONTEND-NEXT:    [[FAM:%.*]] = getelementptr inbounds nuw [[STRUCT_ANNOTATED_FLEX]], ptr [[AF]], i32 0, i32 2
-// FRONTEND-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [0 x i8], ptr [[FAM]], i64 0, i64 0
+// FRONTEND-NEXT:    [[FAM:%.*]] = getelementptr inbounds nuw i8, ptr [[AF]], i64 9
+// FRONTEND-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[FAM]], i64 0
 // FRONTEND-NEXT:    [[TMP1:%.*]] = ptrtoint ptr [[ARRAYDECAY]] to i64
 // FRONTEND-NEXT:    store i64 [[TMP1]], ptr @sink, align 8
-// FRONTEND-NEXT:    [[FAM1:%.*]] = getelementptr inbounds nuw [[STRUCT_ANNOTATED_FLEX]], ptr [[AF]], i32 0, i32 2
-// FRONTEND-NEXT:    [[ARRAYDECAY2:%.*]] = getelementptr inbounds [0 x i8], ptr [[FAM1]], i64 0, i64 0
+// FRONTEND-NEXT:    [[FAM1:%.*]] = getelementptr inbounds nuw i8, ptr [[AF]], i64 9
+// FRONTEND-NEXT:    [[ARRAYDECAY2:%.*]] = getelementptr inbounds i8, ptr [[FAM1]], i64 0
 // FRONTEND-NEXT:    [[COUNTED_BY_GEP:%.*]] = getelementptr inbounds i8, ptr [[AF]], i64 0
 // FRONTEND-NEXT:    [[COUNTED_BY_LOAD:%.*]] = load i64, ptr [[COUNTED_BY_GEP]], align 4
 // FRONTEND-NEXT:    [[FLEXIBLE_ARRAY_MEMBER_SIZE:%.*]] = mul nuw i64 [[COUNTED_BY_LOAD]], 1
@@ -117,18 +117,18 @@ size_t local_fam(size_t n) {
 // FRONTEND-SAME: i64 noundef [[N:%.*]]) #[[ATTR0]] {
 // FRONTEND-NEXT:  [[ENTRY:.*:]]
 // FRONTEND-NEXT:    [[AF:%.*]] = alloca [[STRUCT_ANNOTATED_FLEX:%.*]], align 8
-// FRONTEND-NEXT:    [[COUNT:%.*]] = getelementptr inbounds nuw [[STRUCT_ANNOTATED_FLEX]], ptr [[AF]], i32 0, i32 0
+// FRONTEND-NEXT:    [[COUNT:%.*]] = getelementptr inbounds nuw i8, ptr [[AF]], i64 0
 // FRONTEND-NEXT:    store i64 [[N]], ptr [[COUNT]], align 8
-// FRONTEND-NEXT:    [[INDUCE_PADDING:%.*]] = getelementptr inbounds nuw [[STRUCT_ANNOTATED_FLEX]], ptr [[AF]], i32 0, i32 1
+// FRONTEND-NEXT:    [[INDUCE_PADDING:%.*]] = getelementptr inbounds nuw i8, ptr [[AF]], i64 8
 // FRONTEND-NEXT:    store i8 0, ptr [[INDUCE_PADDING]], align 8
 // FRONTEND-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[AF]], i64 9
 // FRONTEND-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP0]], i8 0, i64 7, i1 false)
-// FRONTEND-NEXT:    [[FAM:%.*]] = getelementptr inbounds nuw [[STRUCT_ANNOTATED_FLEX]], ptr [[AF]], i32 0, i32 2
-// FRONTEND-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [0 x i8], ptr [[FAM]], i64 0, i64 2
+// FRONTEND-NEXT:    [[FAM:%.*]] = getelementptr inbounds nuw i8, ptr [[AF]], i64 9
+// FRONTEND-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[FAM]], i64 2
 // FRONTEND-NEXT:    [[TMP1:%.*]] = ptrtoint ptr [[ARRAYIDX]] to i64
 // FRONTEND-NEXT:    store i64 [[TMP1]], ptr @sink, align 8
-// FRONTEND-NEXT:    [[FAM1:%.*]] = getelementptr inbounds nuw [[STRUCT_ANNOTATED_FLEX]], ptr [[AF]], i32 0, i32 2
-// FRONTEND-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds [0 x i8], ptr [[FAM1]], i64 0, i64 2
+// FRONTEND-NEXT:    [[FAM1:%.*]] = getelementptr inbounds nuw i8, ptr [[AF]], i64 9
+// FRONTEND-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i8, ptr [[FAM1]], i64 2
 // FRONTEND-NEXT:    [[COUNTED_BY_GEP:%.*]] = getelementptr inbounds i8, ptr [[AF]], i64 0
 // FRONTEND-NEXT:    [[COUNTED_BY_LOAD:%.*]] = load i64, ptr [[COUNTED_BY_GEP]], align 4
 // FRONTEND-NEXT:    [[FLEXIBLE_ARRAY_MEMBER_SIZE:%.*]] = mul nuw i64 [[COUNTED_BY_LOAD]], 1
@@ -165,16 +165,16 @@ size_t local_subscript(size_t n) {
 // FRONTEND-SAME: i64 noundef [[N:%.*]]) #[[ATTR0]] {
 // FRONTEND-NEXT:  [[ENTRY:.*:]]
 // FRONTEND-NEXT:    [[AF:%.*]] = alloca [[STRUCT_ANNOTATED_FLEX:%.*]], align 8
-// FRONTEND-NEXT:    [[COUNT:%.*]] = getelementptr inbounds nuw [[STRUCT_ANNOTATED_FLEX]], ptr [[AF]], i32 0, i32 0
+// FRONTEND-NEXT:    [[COUNT:%.*]] = getelementptr inbounds nuw i8, ptr [[AF]], i64 0
 // FRONTEND-NEXT:    store i64 [[N]], ptr [[COUNT]], align 8
-// FRONTEND-NEXT:    [[INDUCE_PADDING:%.*]] = getelementptr inbounds nuw [[STRUCT_ANNOTATED_FLEX]], ptr [[AF]], i32 0, i32 1
+// FRONTEND-NEXT:    [[INDUCE_PADDING:%.*]] = getelementptr inbounds nuw i8, ptr [[AF]], i64 8
 // FRONTEND-NEXT:    store i8 0, ptr [[INDUCE_PADDING]], align 8
 // FRONTEND-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[AF]], i64 9
 // FRONTEND-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP0]], i8 0, i64 7, i1 false)
-// FRONTEND-NEXT:    [[FAM:%.*]] = getelementptr inbounds nuw [[STRUCT_ANNOTATED_FLEX]], ptr [[AF]], i32 0, i32 2
+// FRONTEND-NEXT:    [[FAM:%.*]] = getelementptr inbounds nuw i8, ptr [[AF]], i64 9
 // FRONTEND-NEXT:    [[TMP1:%.*]] = ptrtoint ptr [[FAM]] to i64
 // FRONTEND-NEXT:    store i64 [[TMP1]], ptr @sink, align 8
-// FRONTEND-NEXT:    [[FAM1:%.*]] = getelementptr inbounds nuw [[STRUCT_ANNOTATED_FLEX]], ptr [[AF]], i32 0, i32 2
+// FRONTEND-NEXT:    [[FAM1:%.*]] = getelementptr inbounds nuw i8, ptr [[AF]], i64 9
 // FRONTEND-NEXT:    [[TMP2:%.*]] = call i64 @llvm.objectsize.i64.p0(ptr [[FAM1]], i1 false, i1 true, i1 true)
 // FRONTEND-NEXT:    ret i64 [[TMP2]]
 //
@@ -272,8 +272,8 @@ size_t global_addrof(void) {
 // FRONTEND-LABEL: define dso_local i64 @ptr_fam(
 // FRONTEND-SAME: ptr noundef [[P:%.*]]) #[[ATTR0]] {
 // FRONTEND-NEXT:  [[ENTRY:.*:]]
-// FRONTEND-NEXT:    [[FAM:%.*]] = getelementptr inbounds nuw [[STRUCT_ANNOTATED_FLEX:%.*]], ptr [[P]], i32 0, i32 2
-// FRONTEND-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [0 x i8], ptr [[FAM]], i64 0, i64 0
+// FRONTEND-NEXT:    [[FAM:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 9
+// FRONTEND-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[FAM]], i64 0
 // FRONTEND-NEXT:    [[COUNTED_BY_GEP:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 0
 // FRONTEND-NEXT:    [[COUNTED_BY_LOAD:%.*]] = load i64, ptr [[COUNTED_BY_GEP]], align 4
 // FRONTEND-NEXT:    [[FLEXIBLE_ARRAY_MEMBER_SIZE:%.*]] = mul nuw i64 [[COUNTED_BY_LOAD]], 1
@@ -298,8 +298,8 @@ size_t ptr_fam(struct annotated_flex *p) {
 // FRONTEND-LABEL: define dso_local i64 @ptr_subscript(
 // FRONTEND-SAME: ptr noundef [[P:%.*]]) #[[ATTR0]] {
 // FRONTEND-NEXT:  [[ENTRY:.*:]]
-// FRONTEND-NEXT:    [[FAM:%.*]] = getelementptr inbounds nuw [[STRUCT_ANNOTATED_FLEX:%.*]], ptr [[P]], i32 0, i32 2
-// FRONTEND-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [0 x i8], ptr [[FAM]], i64 0, i64 3
+// FRONTEND-NEXT:    [[FAM:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 9
+// FRONTEND-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[FAM]], i64 3
 // FRONTEND-NEXT:    [[COUNTED_BY_GEP:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 0
 // FRONTEND-NEXT:    [[COUNTED_BY_LOAD:%.*]] = load i64, ptr [[COUNTED_BY_GEP]], align 4
 // FRONTEND-NEXT:    [[FLEXIBLE_ARRAY_MEMBER_SIZE:%.*]] = mul nuw i64 [[COUNTED_BY_LOAD]], 1
@@ -327,7 +327,7 @@ size_t ptr_subscript(struct annotated_flex *p) {
 // FRONTEND-LABEL: define dso_local i64 @ptr_addrof(
 // FRONTEND-SAME: ptr noundef [[P:%.*]]) #[[ATTR0]] {
 // FRONTEND-NEXT:  [[ENTRY:.*:]]
-// FRONTEND-NEXT:    [[FAM:%.*]] = getelementptr inbounds nuw [[STRUCT_ANNOTATED_FLEX:%.*]], ptr [[P]], i32 0, i32 2
+// FRONTEND-NEXT:    [[FAM:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 9
 // FRONTEND-NEXT:    [[TMP0:%.*]] = call i64 @llvm.objectsize.i64.p0(ptr [[FAM]], i1 false, i1 true, i1 true)
 // FRONTEND-NEXT:    ret i64 [[TMP0]]
 //

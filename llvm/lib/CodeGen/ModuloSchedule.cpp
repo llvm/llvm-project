@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/ModuloSchedule.h"
+#include "CodeGenOptions.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/CodeGen/LiveIntervals.h"
@@ -22,10 +23,6 @@
 
 #define DEBUG_TYPE "pipeliner"
 using namespace llvm;
-
-static cl::opt<bool> SwapBranchTargetsMVE(
-    "pipeliner-swap-branch-targets-mve", cl::Hidden, cl::init(false),
-    cl::desc("Swap target blocks of a conditional branch for MVE expander"));
 
 static void eraseBlock(MachineBasicBlock *MBB, LiveIntervals &LIS,
                        MachineDomTreeUpdater &MDTU) {
@@ -1299,7 +1296,7 @@ void EliminateDeadPhis(MachineBasicBlock *MBB, MachineRegisterInfo &MRI,
 class KernelRewriter {
   ModuloSchedule &S;
   MachineBasicBlock *BB;
-  MachineBasicBlock *PreheaderBB, *ExitBB;
+  MachineBasicBlock *PreheaderBB;
   MachineRegisterInfo &MRI;
   const TargetInstrInfo *TII;
   LiveIntervals *LIS;
@@ -1333,7 +1330,7 @@ public:
 KernelRewriter::KernelRewriter(MachineLoop &L, ModuloSchedule &S,
                                MachineBasicBlock *LoopBB, LiveIntervals *LIS)
     : S(S), BB(LoopBB), PreheaderBB(L.getLoopPreheader()),
-      ExitBB(L.getExitBlock()), MRI(BB->getParent()->getRegInfo()),
+      MRI(BB->getParent()->getRegInfo()),
       TII(BB->getParent()->getSubtarget().getInstrInfo()), LIS(LIS) {
   PreheaderBB = *BB->pred_begin();
   if (PreheaderBB == BB)
@@ -1406,13 +1403,14 @@ Register KernelRewriter::remapUse(Register Reg, MachineInstr &MI) {
   if (!Producer)
     return Reg;
 
+  if (Producer->getParent() != BB)
+    // Producer was not inside the loop. Use the register as-is.
+    return Reg;
+
   int ConsumerStage = S.getStage(&MI);
   if (!Producer->isPHI()) {
     // Non-phi producers are simple to remap. Insert as many phis as the
     // difference between the consumer and producer stages.
-    if (Producer->getParent() != BB)
-      // Producer was not inside the loop. Use the register as-is.
-      return Reg;
     int ProducerStage = S.getStage(Producer);
     assert(ConsumerStage != -1 &&
            "In-loop consumer should always be scheduled!");
@@ -1436,12 +1434,17 @@ Register KernelRewriter::remapUse(Register Reg, MachineInstr &MI) {
     assert(LoopProducer);
   }
   int LoopProducerStage = S.getStage(LoopProducer);
+  if (LoopProducerStage == -1) {
+    assert(LoopProducer->getParent() != BB &&
+           "In-loop producer should always be scheduled!");
+    // The loop-carried value of the in-loop phi chain is defined outside the
+    // loop, so it is available at stage 0 of every iteration.
+    LoopProducerStage = 0;
+  }
 
   std::optional<Register> IllegalPhiDefault;
 
-  if (LoopProducerStage == -1) {
-    // Do nothing.
-  } else if (LoopProducerStage > ConsumerStage) {
+  if (LoopProducerStage > ConsumerStage) {
     // This schedule is only representable if ProducerStage == ConsumerStage+1.
     // In addition, Consumer's cycle must be scheduled after Producer in the
     // rescheduled loop. This is enforced by the pipeliner's ASAP and ALAP
@@ -1583,7 +1586,6 @@ class KernelOperandInfo {
   MachineRegisterInfo &MRI;
   SmallVector<Register, 4> PhiDefaults;
   MachineOperand *Source;
-  MachineOperand *Target;
 
 public:
   KernelOperandInfo(MachineOperand *MO, MachineRegisterInfo &MRI,
@@ -1610,7 +1612,6 @@ public:
                                             : &MI->getOperand(3);
       PhiDefaults.push_back(Default);
     }
-    Target = MO;
   }
 
   bool operator==(const KernelOperandInfo &Other) const {
@@ -2206,9 +2207,9 @@ void ModuloScheduleExpanderMVE::insertCondBranch(MachineBasicBlock &MBB,
   LoopInfo->createRemainingIterationsGreaterCondition(RequiredTC, MBB, Cond,
                                                       LastStage0Insts);
 
-  if (SwapBranchTargetsMVE) {
-    // Set SwapBranchTargetsMVE to true if a target prefers to replace TBB and
-    // FBB for optimal performance.
+  if (getCodeGenOptions(MF).pipeliner_swap_branch_targets_mve) {
+    // Set -pipeliner-swap-branch-targets-mve to true if a target prefers to
+    // replace TBB and FBB for optimal performance.
     if (TII->reverseBranchCondition(Cond))
       llvm_unreachable("can not reverse branch condition");
     TII->insertBranch(MBB, &Otherwise, &GreaterThan, Cond, DebugLoc());

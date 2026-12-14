@@ -22,6 +22,14 @@ def OptSMEMOffsetMod : NamedIntOperand<"offset"> {
 }
 }
 
+// PC-relative byte offset from the next instruction. A label is resolved by
+// fixup_si_smem_pcrel; a numeric operand is the encoded 24-bit offset.
+def SMEMOffsetPCRel : CustomOperand<type=i32> {
+  let PrintMethod = "printSMEMOffsetPCRel";
+  let EncoderMethod = "getSMEMOffsetPCRelEncoding";
+  let DecoderMethod = "decodeSMEMOffsetPCRel";
+}
+
 //===----------------------------------------------------------------------===//
 // Scalar Memory classes
 //===----------------------------------------------------------------------===//
@@ -237,9 +245,12 @@ class SM_WaveId_Pseudo<string opName, SDPatternOperator node> : SM_Pseudo<
   let has_sbase = 0;
 }
 
-class SM_Prefetch_Pseudo <string opName, RegisterClass baseClass, bit hasSBase>
-  : SM_Pseudo<opName, (outs), !con(!if(hasSBase, (ins baseClass:$sbase), (ins)),
-                                   (ins SMEMOffset:$offset, SReg_32:$soffset, i8imm:$sdata, CPol_0:$cpol)),
+class SM_Prefetch_Pseudo <string opName, RegisterClass baseClass, bit hasSBase,
+                          Operand offsetClass = SMEMOffset>
+  : SM_Pseudo<opName, (outs),
+              !con(!if(hasSBase, (ins baseClass:$sbase), (ins)),
+                   (ins offsetClass:$offset, SReg_32:$soffset, i8imm:$sdata,
+                        CPol_0:$cpol)),
               !if(hasSBase, " $sbase,", "") # " $offset, $soffset, $sdata$cpol"> {
   // Mark prefetches as both load and store to prevent reordering with loads
   // and stores. This is also needed for pattern to match prefetch intrinsic.
@@ -467,7 +478,7 @@ defm S_DCACHE_DISCARD_X2 : SM_Pseudo_Discards;
 
 let SubtargetPredicate = HasSmemPrefetchInsts in {
 def S_PREFETCH_INST        : SM_Prefetch_Pseudo <"s_prefetch_inst", SReg_64, 1>;
-def S_PREFETCH_INST_PC_REL : SM_Prefetch_Pseudo <"s_prefetch_inst_pc_rel", SReg_64, 0>;
+def S_PREFETCH_INST_PC_REL : SM_Prefetch_Pseudo <"s_prefetch_inst_pc_rel", SReg_64, 0, SMEMOffsetPCRel>;
 def S_PREFETCH_DATA        : SM_Prefetch_Pseudo <"s_prefetch_data", SReg_64, 1>;
 def S_PREFETCH_DATA_PC_REL : SM_Prefetch_Pseudo <"s_prefetch_data_pc_rel", SReg_64, 0>;
 def S_BUFFER_PREFETCH_DATA : SM_Prefetch_Pseudo <"s_buffer_prefetch_data", SReg_128_XNULL, 1> {
@@ -1218,6 +1229,13 @@ let SubtargetPredicate = HasSmemPrefetchInsts in {
 class SMEM_Real_10Plus_common<bits<8> op, SM_Pseudo ps, string opName,
                               int subtarget, RegisterWithSubRegs sgpr_null> :
     SM_Real<ps, opName>, SIMCInstr<ps.PseudoInstr, subtarget>, Enc64 {
+  // An SGPR offset is encoded in the same way as an SGPR offset plus a zero
+  // immediate offset, so there are no real instructions for the SGPR-only
+  // pseudos. Instead the assembler accepts the SGPR+IMM form with the
+  // immediate offset omitted.
+  let InOperandList = !foreach(arg, ps.InOperandList,
+                               !subst(SMEMOffsetMod, OptSMEMOffsetMod, arg));
+
   let Inst{5-0}   = !if(ps.has_sbase, sbase{6-1}, ?);
   let Inst{12-6}  = !if(ps.has_sdst, sdst{6-0}, ?);
   let Inst{25-18} = op;
@@ -1244,7 +1262,6 @@ class SMEM_Real_Load_gfx10<bits<8> op, string ps>
 multiclass SM_Real_Loads_gfx10<bits<8> op> {
   defvar ps = NAME;
   def _IMM_gfx10 : SMEM_Real_Load_gfx10<op, ps#"_IMM">;
-  def _SGPR_gfx10 : SMEM_Real_Load_gfx10<op, ps#"_SGPR">;
   def _SGPR_IMM_gfx10 : SMEM_Real_Load_gfx10<op, ps#"_SGPR_IMM">;
 }
 
@@ -1259,9 +1276,6 @@ multiclass SM_Real_Stores_gfx10<bits<8> op> {
   defvar ps = NAME;
   defvar immPs = !cast<SM_Store_Pseudo>(ps#_IMM);
   def _IMM_gfx10 : SMEM_Real_Store_gfx10 <op, immPs>;
-
-  defvar sgprPs = !cast<SM_Store_Pseudo>(ps#_SGPR);
-  def _SGPR_gfx10 : SMEM_Real_Store_gfx10 <op, sgprPs>;
 
   defvar sgprImmPs = !cast<SM_Store_Pseudo>(ps#_SGPR_IMM);
   def _SGPR_IMM_gfx10 : SMEM_Real_Store_gfx10 <op, sgprImmPs>;
@@ -1304,7 +1318,6 @@ def S_DCACHE_WB_gfx10                : SMEM_Real_gfx10<0x021, S_DCACHE_WB>;
 multiclass SM_Real_Probe_gfx10<bits<8> op> {
   defvar ps = NAME;
   def _IMM_gfx10  : SMEM_Real_Store_gfx10 <op, !cast<SM_Pseudo>(ps#_IMM)>;
-  def _SGPR_gfx10 : SMEM_Real_Store_gfx10 <op, !cast<SM_Pseudo>(ps#_SGPR)>;
   def _SGPR_IMM_gfx10
     : SMEM_Real_Store_gfx10 <op, !cast<SM_Pseudo>(ps#_SGPR_IMM)>;
 }
@@ -1328,10 +1341,8 @@ class SMEM_Atomic_Real_gfx10 <bits<8> op, SM_Atomic_Pseudo ps>
 multiclass SM_Real_Atomics_gfx10<bits<8> op> {
   defvar ps = NAME;
   def _IMM_gfx10       : SMEM_Atomic_Real_gfx10 <op, !cast<SM_Atomic_Pseudo>(ps#_IMM)>;
-  def _SGPR_gfx10      : SMEM_Atomic_Real_gfx10 <op, !cast<SM_Atomic_Pseudo>(ps#_SGPR)>;
   def _SGPR_IMM_gfx10  : SMEM_Atomic_Real_gfx10 <op, !cast<SM_Atomic_Pseudo>(ps#_SGPR_IMM)>;
   def _IMM_RTN_gfx10   : SMEM_Atomic_Real_gfx10 <op, !cast<SM_Atomic_Pseudo>(ps#_IMM_RTN)>;
-  def _SGPR_RTN_gfx10  : SMEM_Atomic_Real_gfx10 <op, !cast<SM_Atomic_Pseudo>(ps#_SGPR_RTN)>;
   def _SGPR_IMM_RTN_gfx10 : SMEM_Atomic_Real_gfx10 <op, !cast<SM_Atomic_Pseudo>(ps#_SGPR_IMM_RTN)>;
 }
 
@@ -1394,7 +1405,6 @@ defm S_ATOMIC_DEC_X2              : SM_Real_Atomics_gfx10 <0xac>;
 multiclass SM_Real_Discard_gfx10<bits<8> op> {
   defvar ps = NAME;
   def _IMM_gfx10  : SMEM_Real_gfx10 <op, !cast<SM_Pseudo>(ps#_IMM)>;
-  def _SGPR_gfx10 : SMEM_Real_gfx10 <op, !cast<SM_Pseudo>(ps#_SGPR)>;
   def _SGPR_IMM_gfx10 : SMEM_Real_gfx10 <op, !cast<SM_Pseudo>(ps#_SGPR_IMM)>;
 }
 
@@ -1430,7 +1440,6 @@ class SMEM_Real_Load_gfx11<bits<8> op, string ps, string opName> :
 multiclass SM_Real_Loads_gfx11<bits<8> op, string ps> {
   defvar opName = !tolower(NAME);
   def _IMM_gfx11 : SMEM_Real_Load_gfx11<op, ps#"_IMM", opName>;
-  def _SGPR_gfx11 : SMEM_Real_Load_gfx11<op, ps#"_SGPR", opName>;
   def _SGPR_IMM_gfx11 : SMEM_Real_Load_gfx11<op, ps#"_SGPR_IMM", opName>;
   def : AMDGPUMnemonicAlias<!cast<SM_Pseudo>(ps#"_IMM").Mnemonic, opName> {
     let AssemblerPredicate = isGFX11Plus;
@@ -1463,7 +1472,6 @@ class SMEM_Real_Store_gfx11 <bits<8> op, SM_Pseudo ps> : SMEM_Real_gfx11<op, ps>
 multiclass SM_Real_Probe_gfx11<bits<8> op> {
   defvar ps = NAME;
   def _IMM_gfx11  : SMEM_Real_Store_gfx11 <op, !cast<SM_Probe_Pseudo>(ps#_IMM)>;
-  def _SGPR_gfx11 : SMEM_Real_Store_gfx11 <op, !cast<SM_Probe_Pseudo>(ps#_SGPR)>;
   def _SGPR_IMM_gfx11
     : SMEM_Real_Store_gfx11 <op, !cast<SM_Probe_Pseudo>(ps#_SGPR_IMM)>;
 }
