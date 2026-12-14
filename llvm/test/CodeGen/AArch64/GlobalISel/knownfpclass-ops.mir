@@ -1858,6 +1858,146 @@ body:             |
     %copy:_(f32) = COPY %fmad
 ...
 ---
+name:            FMA_NSZ
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @FMA_NSZ
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %load0:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %load1:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %lhs:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %rhs:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %load2:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %abs2:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %addend:_ FPClasses:(nzero nsub nnorm) SignBitKnown:1
+  ; CHECK-NEXT: %fma:_ FPClasses:(inf zero sub norm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(inf zero sub norm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %load0:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %load1:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %lhs:_(f32) = nnan ninf G_FABS %load0
+    %rhs:_(f32) = nnan ninf G_FABS %load1
+    %load2:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %abs2:_(f32) = nnan ninf G_FABS %load2
+    %addend:_(f32) = G_FNEG %abs2
+    %fma:_(f32) = nsz G_FMA %lhs, %rhs, %addend
+    %copy:_(f32) = COPY %fma
+...
+---
+name:            FMASquare_NSZ
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @FMASquare_NSZ
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %load:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %val:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %load2:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %addend:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %fma:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %load:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %val:_(f32) = G_FREEZE %load
+    %load2:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %addend:_(f32) = nnan ninf G_FABS %load2
+    %fma:_(f32) = nsz G_FMA %val, %val, %addend
+    %copy:_(f32) = COPY %fma
+...
+---
+name:            FMANegSquare_NSZ
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @FMANegSquare_NSZ
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %load:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %val:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %neg:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %load2:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %abs2:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %addend:_ FPClasses:(nzero nsub nnorm) SignBitKnown:1
+  ; CHECK-NEXT: %fma:_ FPClasses:(nan ninf nzero nsub nnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(nan ninf nzero nsub nnorm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %load:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %val:_(f32) = G_FREEZE %load
+    %neg:_(f32) = G_FNEG %val
+    %load2:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %abs2:_(f32) = nnan ninf G_FABS %load2
+    %addend:_(f32) = G_FNEG %abs2
+    %fma:_(f32) = nsz G_FMA %neg, %val, %addend
+    %copy:_(f32) = COPY %fma
+...
+---
+name:            FMAD_NSZ
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @FMAD_NSZ
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %load0:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %load1:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %lhs:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %rhs:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %load2:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %abs2:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %addend:_ FPClasses:(nzero nsub nnorm) SignBitKnown:1
+  ; CHECK-NEXT: %fmad:_ FPClasses:(inf zero sub norm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(inf zero sub norm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %load0:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %load1:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %lhs:_(f32) = nnan ninf G_FABS %load0
+    %rhs:_(f32) = nnan ninf G_FABS %load1
+    %load2:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %abs2:_(f32) = nnan ninf G_FABS %load2
+    %addend:_(f32) = G_FNEG %abs2
+    %fmad:_(f32) = nsz G_FMAD %lhs, %rhs, %addend
+    %copy:_(f32) = COPY %fmad
+...
+---
+name:            FMADSquare_NSZ
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @FMADSquare_NSZ
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %load:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %val:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %load2:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %addend:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %fmad:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %load:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %val:_(f32) = G_FREEZE %load
+    %load2:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %addend:_(f32) = nnan ninf G_FABS %load2
+    %fmad:_(f32) = nsz G_FMAD %val, %val, %addend
+    %copy:_(f32) = COPY %fmad
+...
+---
+name:            FMADNegSquare_NSZ
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @FMADNegSquare_NSZ
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %load:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %val:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %neg:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %load2:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %abs2:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %addend:_ FPClasses:(nzero nsub nnorm) SignBitKnown:1
+  ; CHECK-NEXT: %fmad:_ FPClasses:(nan ninf nzero nsub nnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(nan ninf nzero nsub nnorm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %load:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %val:_(f32) = G_FREEZE %load
+    %neg:_(f32) = G_FNEG %val
+    %load2:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %abs2:_(f32) = nnan ninf G_FABS %load2
+    %addend:_(f32) = G_FNEG %abs2
+    %fmad:_(f32) = nsz G_FMAD %neg, %val, %addend
+    %copy:_(f32) = COPY %fmad
+...
+---
 name:            VecReduceFMax
 body:             |
   bb.0:

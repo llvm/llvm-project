@@ -1989,6 +1989,212 @@ define float @ret_fmuladd_neg_square_f32__mode_preservesign_preservesign(float n
   ret float %fma
 }
 
+;-------------------------------------------------------------------------------
+; Handle NSZ fma/fmuladd.
+;-------------------------------------------------------------------------------
+
+define float @fma_nsz__qnan_pzero__pnorm__qnan_nzero(float nofpclass(snan inf nzero sub norm) %lhs, float nofpclass(nan inf zero sub nnorm) %rhs, float nofpclass(snan inf pzero sub norm) %addend) {
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @fma_nsz__qnan_pzero__pnorm__qnan_nzero(
+; CHECK-SAME: float nofpclass(snan inf nzero sub norm) [[LHS:%.*]], float nofpclass(nan inf zero sub nnorm) [[RHS:%.*]], float nofpclass(snan inf pzero sub norm) [[ADDEND:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan inf sub norm) float @llvm.fma.f32(float nofpclass(snan inf nzero sub norm) [[LHS]], float nofpclass(nan inf zero sub nnorm) [[RHS]], float nofpclass(snan inf pzero sub norm) [[ADDEND]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call nsz float @llvm.fma.f32(float %lhs, float %rhs, float %addend)
+  ret float %result
+}
+
+define float @fma_nsz__pnorm__qnan_nzero__qnan_pzero(float nofpclass(nan inf zero sub nnorm) %lhs, float nofpclass(snan inf pzero sub norm) %rhs, float nofpclass(snan inf nzero sub norm) %addend) {
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @fma_nsz__pnorm__qnan_nzero__qnan_pzero(
+; CHECK-SAME: float nofpclass(nan inf zero sub nnorm) [[LHS:%.*]], float nofpclass(snan inf pzero sub norm) [[RHS:%.*]], float nofpclass(snan inf nzero sub norm) [[ADDEND:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan inf sub norm) float @llvm.fma.f32(float nofpclass(nan inf zero sub nnorm) [[LHS]], float nofpclass(snan inf pzero sub norm) [[RHS]], float nofpclass(snan inf nzero sub norm) [[ADDEND]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call nsz float @llvm.fma.f32(float %lhs, float %rhs, float %addend)
+  ret float %result
+}
+
+define float @fma_nsz__qnan_psub__pnorm__qnan_nzero__ieee_daz(float nofpclass(snan inf zero nsub norm) %lhs, float nofpclass(nan inf zero sub nnorm) %rhs, float nofpclass(snan inf pzero sub norm) %addend) denormal_fpenv(ieee|preservesign) {
+; CHECK-LABEL: define nofpclass(snan ninf nsub nnorm) float @fma_nsz__qnan_psub__pnorm__qnan_nzero__ieee_daz(
+; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[LHS:%.*]], float nofpclass(nan inf zero sub nnorm) [[RHS:%.*]], float nofpclass(snan inf pzero sub norm) [[ADDEND:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan ninf nsub nnorm) float @llvm.fma.f32(float nofpclass(snan inf zero nsub norm) [[LHS]], float nofpclass(nan inf zero sub nnorm) [[RHS]], float nofpclass(snan inf pzero sub norm) [[ADDEND]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call nsz float @llvm.fma.f32(float %lhs, float %rhs, float %addend)
+  ret float %result
+}
+
+define float @fma_nsz__qnan_nzero__pnorm__qnan_nsub__ieee_daz(float nofpclass(snan inf pzero sub norm) %lhs, float nofpclass(nan inf zero sub nnorm) %rhs, float nofpclass(snan inf zero psub norm) %addend) denormal_fpenv(ieee|preservesign) {
+; CHECK-LABEL: define nofpclass(snan pinf pzero psub pnorm) float @fma_nsz__qnan_nzero__pnorm__qnan_nsub__ieee_daz(
+; CHECK-SAME: float nofpclass(snan inf pzero sub norm) [[LHS:%.*]], float nofpclass(nan inf zero sub nnorm) [[RHS:%.*]], float nofpclass(snan inf zero psub norm) [[ADDEND:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan pinf pzero psub pnorm) float @llvm.fma.f32(float nofpclass(snan inf pzero sub norm) [[LHS]], float nofpclass(nan inf zero sub nnorm) [[RHS]], float nofpclass(snan inf zero psub norm) [[ADDEND]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call nsz float @llvm.fma.f32(float %lhs, float %rhs, float %addend)
+  ret float %result
+}
+
+define float @fmuladd_nsz__qnan_pzero__pnorm__qnan_nzero(float nofpclass(snan inf nzero sub norm) %lhs, float nofpclass(nan inf zero sub nnorm) %rhs, float nofpclass(snan inf pzero sub norm) %addend) {
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @fmuladd_nsz__qnan_pzero__pnorm__qnan_nzero(
+; CHECK-SAME: float nofpclass(snan inf nzero sub norm) [[LHS:%.*]], float nofpclass(nan inf zero sub nnorm) [[RHS:%.*]], float nofpclass(snan inf pzero sub norm) [[ADDEND:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan inf sub norm) float @llvm.fmuladd.f32(float nofpclass(snan inf nzero sub norm) [[LHS]], float nofpclass(nan inf zero sub nnorm) [[RHS]], float nofpclass(snan inf pzero sub norm) [[ADDEND]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call nsz float @llvm.fmuladd.f32(float %lhs, float %rhs, float %addend)
+  ret float %result
+}
+
+define float @fmuladd_nsz__pnorm__qnan_nzero__qnan_pzero(float nofpclass(nan inf zero sub nnorm) %lhs, float nofpclass(snan inf pzero sub norm) %rhs, float nofpclass(snan inf nzero sub norm) %addend) {
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @fmuladd_nsz__pnorm__qnan_nzero__qnan_pzero(
+; CHECK-SAME: float nofpclass(nan inf zero sub nnorm) [[LHS:%.*]], float nofpclass(snan inf pzero sub norm) [[RHS:%.*]], float nofpclass(snan inf nzero sub norm) [[ADDEND:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan inf sub norm) float @llvm.fmuladd.f32(float nofpclass(nan inf zero sub nnorm) [[LHS]], float nofpclass(snan inf pzero sub norm) [[RHS]], float nofpclass(snan inf nzero sub norm) [[ADDEND]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call nsz float @llvm.fmuladd.f32(float %lhs, float %rhs, float %addend)
+  ret float %result
+}
+
+define float @fmuladd_nsz__qnan_psub__pnorm__qnan_nzero__ieee_daz(float nofpclass(snan inf zero nsub norm) %lhs, float nofpclass(nan inf zero sub nnorm) %rhs, float nofpclass(snan inf pzero sub norm) %addend) denormal_fpenv(ieee|preservesign) {
+; CHECK-LABEL: define nofpclass(snan ninf nsub nnorm) float @fmuladd_nsz__qnan_psub__pnorm__qnan_nzero__ieee_daz(
+; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[LHS:%.*]], float nofpclass(nan inf zero sub nnorm) [[RHS:%.*]], float nofpclass(snan inf pzero sub norm) [[ADDEND:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan ninf nsub nnorm) float @llvm.fmuladd.f32(float nofpclass(snan inf zero nsub norm) [[LHS]], float nofpclass(nan inf zero sub nnorm) [[RHS]], float nofpclass(snan inf pzero sub norm) [[ADDEND]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call nsz float @llvm.fmuladd.f32(float %lhs, float %rhs, float %addend)
+  ret float %result
+}
+
+define float @fmuladd_nsz__qnan_nzero__pnorm__qnan_nsub__ieee_daz(float nofpclass(snan inf pzero sub norm) %lhs, float nofpclass(nan inf zero sub nnorm) %rhs, float nofpclass(snan inf zero psub norm) %addend) denormal_fpenv(ieee|preservesign) {
+; CHECK-LABEL: define nofpclass(snan pinf pzero psub pnorm) float @fmuladd_nsz__qnan_nzero__pnorm__qnan_nsub__ieee_daz(
+; CHECK-SAME: float nofpclass(snan inf pzero sub norm) [[LHS:%.*]], float nofpclass(nan inf zero sub nnorm) [[RHS:%.*]], float nofpclass(snan inf zero psub norm) [[ADDEND:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan pinf pzero psub pnorm) float @llvm.fmuladd.f32(float nofpclass(snan inf pzero sub norm) [[LHS]], float nofpclass(nan inf zero sub nnorm) [[RHS]], float nofpclass(snan inf zero psub norm) [[ADDEND]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call nsz float @llvm.fmuladd.f32(float %lhs, float %rhs, float %addend)
+  ret float %result
+}
+
+;-------------------------------------------------------------------------------
+; Handle NSZ fma_square/fmuladd_square.
+;-------------------------------------------------------------------------------
+
+define float @fma_square_nsz__qnan_pzero__qnan_pzero(float noundef nofpclass(snan inf nzero sub norm) %arg, float nofpclass(snan inf nzero sub norm) %addend) {
+; CHECK-LABEL: define nofpclass(snan inf nzero sub norm) float @fma_square_nsz__qnan_pzero__qnan_pzero(
+; CHECK-SAME: float noundef nofpclass(snan inf nzero sub norm) [[ARG:%.*]], float nofpclass(snan inf nzero sub norm) [[ADDEND:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan inf nzero sub norm) float @llvm.fma.f32(float noundef nofpclass(snan inf nzero sub norm) [[ARG]], float noundef nofpclass(snan inf nzero sub norm) [[ARG]], float nofpclass(snan inf nzero sub norm) [[ADDEND]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call nsz float @llvm.fma.f32(float %arg, float %arg, float %addend)
+  ret float %result
+}
+
+define float @fma_square_nsz__qnan_psub__qnan_pzero__ieee_daz(float noundef nofpclass(snan inf zero nsub norm) %arg, float nofpclass(snan inf nzero sub norm) %addend) denormal_fpenv(ieee|preservesign) {
+; CHECK-LABEL: define nofpclass(snan ninf nzero nsub nnorm) float @fma_square_nsz__qnan_psub__qnan_pzero__ieee_daz(
+; CHECK-SAME: float noundef nofpclass(snan inf zero nsub norm) [[ARG:%.*]], float nofpclass(snan inf nzero sub norm) [[ADDEND:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan ninf nzero nsub nnorm) float @llvm.fma.f32(float noundef nofpclass(snan inf zero nsub norm) [[ARG]], float noundef nofpclass(snan inf zero nsub norm) [[ARG]], float nofpclass(snan inf nzero sub norm) [[ADDEND]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call nsz float @llvm.fma.f32(float %arg, float %arg, float %addend)
+  ret float %result
+}
+
+define float @fmuladd_square_nsz__qnan_pzero__qnan_pzero(float noundef nofpclass(snan inf nzero sub norm) %arg, float nofpclass(snan inf nzero sub norm) %addend) {
+; CHECK-LABEL: define nofpclass(snan inf nzero sub norm) float @fmuladd_square_nsz__qnan_pzero__qnan_pzero(
+; CHECK-SAME: float noundef nofpclass(snan inf nzero sub norm) [[ARG:%.*]], float nofpclass(snan inf nzero sub norm) [[ADDEND:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan inf nzero sub norm) float @llvm.fmuladd.f32(float noundef nofpclass(snan inf nzero sub norm) [[ARG]], float noundef nofpclass(snan inf nzero sub norm) [[ARG]], float nofpclass(snan inf nzero sub norm) [[ADDEND]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call nsz float @llvm.fmuladd.f32(float %arg, float %arg, float %addend)
+  ret float %result
+}
+
+define float @fmuladd_square_nsz__qnan_psub__qnan_pzero__ieee_daz(float noundef nofpclass(snan inf zero nsub norm) %arg, float nofpclass(snan inf nzero sub norm) %addend) denormal_fpenv(ieee|preservesign) {
+; CHECK-LABEL: define nofpclass(snan ninf nzero nsub nnorm) float @fmuladd_square_nsz__qnan_psub__qnan_pzero__ieee_daz(
+; CHECK-SAME: float noundef nofpclass(snan inf zero nsub norm) [[ARG:%.*]], float nofpclass(snan inf nzero sub norm) [[ADDEND:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan ninf nzero nsub nnorm) float @llvm.fmuladd.f32(float noundef nofpclass(snan inf zero nsub norm) [[ARG]], float noundef nofpclass(snan inf zero nsub norm) [[ARG]], float nofpclass(snan inf nzero sub norm) [[ADDEND]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %result = call nsz float @llvm.fmuladd.f32(float %arg, float %arg, float %addend)
+  ret float %result
+}
+
+;-------------------------------------------------------------------------------
+; Handle NSZ fma_neg_square/fmuladd_neg_square.
+;-------------------------------------------------------------------------------
+
+define float @fma_neg_square_nsz__qnan_pzero__qnan_nzero(float noundef nofpclass(snan inf nzero sub norm) %arg, float nofpclass(snan inf pzero sub norm) %addend) {
+; CHECK-LABEL: define nofpclass(snan inf pzero sub norm) float @fma_neg_square_nsz__qnan_pzero__qnan_nzero(
+; CHECK-SAME: float noundef nofpclass(snan inf nzero sub norm) [[ARG:%.*]], float nofpclass(snan inf pzero sub norm) [[ADDEND:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan inf pzero sub norm) float @llvm.fma.f32(float noundef [[NEG]], float noundef nofpclass(snan inf nzero sub norm) [[ARG]], float nofpclass(snan inf pzero sub norm) [[ADDEND]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %neg = fneg float %arg
+  %result = call nsz float @llvm.fma.f32(float %neg, float %arg, float %addend)
+  ret float %result
+}
+
+define float @fma_neg_square_nsz__qnan_pzero__qnan_pzero(float noundef nofpclass(snan inf nzero sub norm) %arg, float nofpclass(snan inf nzero sub norm) %addend) {
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @fma_neg_square_nsz__qnan_pzero__qnan_pzero(
+; CHECK-SAME: float noundef nofpclass(snan inf nzero sub norm) [[ARG:%.*]], float nofpclass(snan inf nzero sub norm) [[ADDEND:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan inf sub norm) float @llvm.fma.f32(float noundef [[NEG]], float noundef nofpclass(snan inf nzero sub norm) [[ARG]], float nofpclass(snan inf nzero sub norm) [[ADDEND]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %neg = fneg float %arg
+  %result = call nsz float @llvm.fma.f32(float %neg, float %arg, float %addend)
+  ret float %result
+}
+
+define float @fma_neg_square_nsz__qnan_psub__qnan_nzero__ieee_daz(float noundef nofpclass(snan inf zero nsub norm) %arg, float nofpclass(snan inf pzero sub norm) %addend) denormal_fpenv(ieee|preservesign) {
+; CHECK-LABEL: define nofpclass(snan pinf pzero psub pnorm) float @fma_neg_square_nsz__qnan_psub__qnan_nzero__ieee_daz(
+; CHECK-SAME: float noundef nofpclass(snan inf zero nsub norm) [[ARG:%.*]], float nofpclass(snan inf pzero sub norm) [[ADDEND:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan pinf pzero psub pnorm) float @llvm.fma.f32(float noundef [[NEG]], float noundef nofpclass(snan inf zero nsub norm) [[ARG]], float nofpclass(snan inf pzero sub norm) [[ADDEND]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %neg = fneg float %arg
+  %result = call nsz float @llvm.fma.f32(float %neg, float %arg, float %addend)
+  ret float %result
+}
+
+define float @fmuladd_neg_square_nsz__qnan_pzero__qnan_nzero(float noundef nofpclass(snan inf nzero sub norm) %arg, float nofpclass(snan inf pzero sub norm) %addend) {
+; CHECK-LABEL: define nofpclass(snan inf pzero sub norm) float @fmuladd_neg_square_nsz__qnan_pzero__qnan_nzero(
+; CHECK-SAME: float noundef nofpclass(snan inf nzero sub norm) [[ARG:%.*]], float nofpclass(snan inf pzero sub norm) [[ADDEND:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan inf pzero sub norm) float @llvm.fmuladd.f32(float noundef [[NEG]], float noundef nofpclass(snan inf nzero sub norm) [[ARG]], float nofpclass(snan inf pzero sub norm) [[ADDEND]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %neg = fneg float %arg
+  %result = call nsz float @llvm.fmuladd.f32(float %neg, float %arg, float %addend)
+  ret float %result
+}
+
+define float @fmuladd_neg_square_nsz__qnan_pzero__qnan_pzero(float noundef nofpclass(snan inf nzero sub norm) %arg, float nofpclass(snan inf nzero sub norm) %addend) {
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @fmuladd_neg_square_nsz__qnan_pzero__qnan_pzero(
+; CHECK-SAME: float noundef nofpclass(snan inf nzero sub norm) [[ARG:%.*]], float nofpclass(snan inf nzero sub norm) [[ADDEND:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan inf sub norm) float @llvm.fmuladd.f32(float noundef [[NEG]], float noundef nofpclass(snan inf nzero sub norm) [[ARG]], float nofpclass(snan inf nzero sub norm) [[ADDEND]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %neg = fneg float %arg
+  %result = call nsz float @llvm.fmuladd.f32(float %neg, float %arg, float %addend)
+  ret float %result
+}
+
+define float @fmuladd_neg_square_nsz__qnan_psub__qnan_nzero__ieee_daz(float noundef nofpclass(snan inf zero nsub norm) %arg, float nofpclass(snan inf pzero sub norm) %addend) denormal_fpenv(ieee|preservesign) {
+; CHECK-LABEL: define nofpclass(snan pinf pzero psub pnorm) float @fmuladd_neg_square_nsz__qnan_psub__qnan_nzero__ieee_daz(
+; CHECK-SAME: float noundef nofpclass(snan inf zero nsub norm) [[ARG:%.*]], float nofpclass(snan inf pzero sub norm) [[ADDEND:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan pinf pzero psub pnorm) float @llvm.fmuladd.f32(float noundef [[NEG]], float noundef nofpclass(snan inf zero nsub norm) [[ARG]], float nofpclass(snan inf pzero sub norm) [[ADDEND]]) #[[ATTR11]]
+; CHECK-NEXT:    ret float [[RESULT]]
+;
+  %neg = fneg float %arg
+  %result = call nsz float @llvm.fmuladd.f32(float %neg, float %arg, float %addend)
+  ret float %result
+}
+
+;-------------------------------------------------------------------------------
+
 attributes #0 = { denormal_fpenv(dynamic) }
 attributes #1 = { denormal_fpenv(preservesign) }
 attributes #2 = { denormal_fpenv(ieee|preservesign) }
