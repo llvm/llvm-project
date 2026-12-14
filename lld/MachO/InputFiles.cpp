@@ -1135,18 +1135,6 @@ void ObjFile::parseSymbolsPrepare(ArrayRef<typename LP::section> sectionHeaders,
     }
   }
 
-  for (size_t i = 0; i < sections.size(); ++i) {
-    if (sections[i]->subsections.empty() || sections[i]->doneSplitting)
-      continue;
-    llvm::stable_sort(symbolsBySection[i], [&](uint32_t lhs, uint32_t rhs) {
-      if (nList[lhs].n_value == nList[rhs].n_value &&
-          nList[lhs].n_type & N_EXT && nList[rhs].n_type & N_EXT)
-        return !(nList[lhs].n_desc & N_WEAK_DEF) &&
-               (nList[rhs].n_desc & N_WEAK_DEF);
-      return nList[lhs].n_value < nList[rhs].n_value;
-    });
-  }
-
   auto addDefined = [&](uint32_t symIndex, InputSection *isec, uint64_t value,
                         uint64_t size) {
     const NList &sym = nList[symIndex];
@@ -1189,10 +1177,20 @@ void ObjFile::parseSymbolsPrepare(ArrayRef<typename LP::section> sectionHeaders,
     }
     sections[i]->doneSplitting = true;
 
-    // Create subsections by splitting the section along symbol boundaries.
-    // symbolIndices was sorted by address in parseSymbolsPrepare(). We
-    // populate subsections by repeatedly splitting the last (highest address)
-    // subsection.
+    // Calculate symbol sizes and create subsections by splitting the sections
+    // along symbol boundaries.
+    // We populate subsections by repeatedly splitting the last (highest
+    // address) subsection.
+    llvm::stable_sort(symbolIndices, [&](uint32_t lhs, uint32_t rhs) {
+      // Put extern weak symbols after other symbols at the same address so
+      // that weak symbol coalescing works correctly. See
+      // SymbolTable::addDefined() for details.
+      if (nList[lhs].n_value == nList[rhs].n_value &&
+          nList[lhs].n_type & N_EXT && nList[rhs].n_type & N_EXT)
+        return !(nList[lhs].n_desc & N_WEAK_DEF) &&
+               (nList[rhs].n_desc & N_WEAK_DEF);
+      return nList[lhs].n_value < nList[rhs].n_value;
+    });
     size_t sameAddrGroupIdx = 0;
     bool sameAddrHasRegularSymbol = false;
     for (size_t j = 0; j < symbolIndices.size(); ++j) {
@@ -1292,7 +1290,7 @@ OpaqueFile::OpaqueFile(MemoryBufferRef mb, StringRef segName,
                                    sectName.take_front(16),
                                    /*flags=*/0, /*addr=*/0));
   Section &section = *sections.back();
-  ConcatInputSection *isec = makeThreadLocal<ConcatInputSection>(section, data);
+  ConcatInputSection *isec = make<ConcatInputSection>(section, data);
   isec->live = true;
   section.subsections.push_back({0, isec});
 }
@@ -1343,7 +1341,8 @@ template <class LP> void ObjFile::parse() {
 }
 
 // The per-file half of parsing: header checks, sections, and grouping this
-// file's symbols by section. Touches no global state, so it can be run for many
+// file's symbols by section. Avoids mutating shared linker state (aside from
+// thread-safe diagnostics such as error()/fatal()), so it can be run for many
 // files at once.
 template <class LP> void ObjFile::parsePrepare() {
   using Header = typename LP::mach_header;
@@ -3203,12 +3202,11 @@ void macho::loadInputs() {
     std::vector<InputFile *> loaded =
         markLiveArchiveMembers(files, notLazy, roots, hits);
 
+    // Parse non-lazy files first, then newly loaded lazy files, in input order.
+    TimeTraceScope timeScope("Add symbols");
     llvm::sort(loaded, [](const InputFile *a, const InputFile *b) {
       return a->position < b->position;
     });
-
-    // Parse non-lazy files first, then newly loaded lazy files, in input order.
-    TimeTraceScope timeScope("Add symbols");
     for (InputFile *file : notLazy)
       parseInput(file);
     for (InputFile *file : loaded)
