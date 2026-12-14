@@ -3060,6 +3060,8 @@ class CIR_BinaryOpWithOverflowFlags<string mnemonic, string llvmOpName,
     DefaultValuedEnumProp<CIR_OverflowFlags, CIR_OFNone>:$overflow_flags
   );
 
+  let hasFolder = 1;
+
   let assemblyFormat = [{
     ($overflow_flags^)? $lhs `,` $rhs `:` type($lhs) attr-dict
   }];
@@ -3208,6 +3210,9 @@ def CIR_DivOp : CIR_BinaryOp<"div", CIR_AnyIntOrVecOrMatrixOfIntType> {
     operands and the result must have the same integer or vector-of-integer
     or matrix-of-integer type.
 
+    When constant folded, division by zero, and `INT_MIN / -1` results in a
+    `cir.poison` value.
+
     Example:
 
     ```
@@ -3217,6 +3222,8 @@ def CIR_DivOp : CIR_BinaryOp<"div", CIR_AnyIntOrVecOrMatrixOfIntType> {
     %3 = cir.div %ma, %mb : !cir.matrix<3 x 3 x !s32i>
     ```
   }];
+
+  let hasFolder = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -3230,6 +3237,9 @@ def CIR_RemOp : CIR_BinaryOp<"rem", CIR_AnyIntOrVecOfIntType> {
     operands. Both operands and the result must have the same integer or
     vector-of-integer type.
 
+    When constant folded, division by zero, and `INT_MIN % -1` results in a
+    `cir.poison` value.
+
     Example:
 
     ```
@@ -3238,6 +3248,8 @@ def CIR_RemOp : CIR_BinaryOp<"rem", CIR_AnyIntOrVecOfIntType> {
     %2 = cir.rem %va, %vb : !cir.vector<4 x !s32i>
     ```
   }];
+
+  let hasFolder = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -3415,6 +3427,7 @@ def CIR_AndOp : CIR_BinaryOp<"and", CIR_AnyBitwiseType, [
   }];
 
   let llvmOp = "AndOp";
+  let hasFolder = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -3438,6 +3451,7 @@ def CIR_OrOp : CIR_BinaryOp<"or", CIR_AnyBitwiseType, [
   }];
 
   let llvmOp = "OrOp";
+  let hasFolder = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -3459,6 +3473,7 @@ def CIR_XorOp : CIR_BinaryOp<"xor", CIR_AnyBitwiseType, [Commutative]> {
   }];
 
   let llvmOp = "XOrOp";
+  let hasFolder = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -3522,6 +3537,9 @@ def CIR_ShiftOp : CIR_Op<"shift", [Pure]> {
     the shift target is shifted by the corresponding shift amount in
     the shift amount vector.
 
+    When constant folded, negative shift amounts, or amounts greater than the bit
+    width of `lhs` result in a `cir.poison` value.
+
     ```
     %res = cir.shift(left, %lhs : !u64i, %amount : !s32i) -> !u64i
     %new_vec = cir.shift(left, %lhs : !cir.vector<2 x !s32i>, %rhs :
@@ -3545,6 +3563,7 @@ def CIR_ShiftOp : CIR_Op<"shift", [Pure]> {
     `)` `->` type($result) attr-dict
   }];
 
+  let hasFolder = 1;
   let hasVerifier = 1;
 }
 

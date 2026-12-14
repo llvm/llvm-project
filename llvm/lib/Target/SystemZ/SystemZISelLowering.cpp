@@ -8641,17 +8641,22 @@ SDValue SystemZTargetLowering::combineEXTRACT_VECTOR_ELT(
 
   // Pull BSWAP out of a vector extraction.
   if (Op.getOpcode() == ISD::BSWAP && Op.hasOneUse()) {
-    EVT VecVT = Op.getValueType();
-    EVT EltVT = VecVT.getVectorElementType();
-    Op = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, SDLoc(N), EltVT,
-                     Op.getOperand(0), N->getOperand(1));
-    DCI.AddToWorklist(Op.getNode());
-    Op = DAG.getNode(ISD::BSWAP, SDLoc(N), EltVT, Op);
-    if (EltVT != N->getValueType(0)) {
+    // Only handle the case where the element is not extended to
+    // avoid potentially re-introducing illegal type operations.
+    if (N->getValueType(0) ==
+        N->getOperand(0).getValueType().getVectorElementType()) {
+      EVT VecVT = Op.getValueType();
+      EVT EltVT = VecVT.getVectorElementType();
+      Op = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, SDLoc(N), EltVT,
+                       Op.getOperand(0), N->getOperand(1));
       DCI.AddToWorklist(Op.getNode());
-      Op = DAG.getNode(ISD::BITCAST, SDLoc(N), N->getValueType(0), Op);
+      Op = DAG.getNode(ISD::BSWAP, SDLoc(N), EltVT, Op);
+      if (EltVT != N->getValueType(0)) {
+        DCI.AddToWorklist(Op.getNode());
+        Op = DAG.getNode(ISD::BITCAST, SDLoc(N), N->getValueType(0), Op);
+      }
+      return Op;
     }
-    return Op;
   }
 
   // Try to simplify a vector extraction.
@@ -8923,22 +8928,26 @@ SDValue SystemZTargetLowering::combineBSWAP(
         Elt.getOpcode() == ISD::BSWAP || Elt.isUndef() ||
         (canLoadStoreByteSwapped(N->getValueType(0)) &&
          ISD::isNON_EXTLoad(Elt.getNode()) && Elt.hasOneUse())) {
-      EVT VecVT = N->getValueType(0);
-      EVT EltVT = N->getValueType(0).getVectorElementType();
-      if (VecVT != Vec.getValueType()) {
-        Vec = DAG.getNode(ISD::BITCAST, SDLoc(N), VecVT, Vec);
+      // Only handle the case where the element is not truncated to
+      // avoid potentially re-introducing illegal type operations.
+      if (Vec.getValueType().getVectorElementType() == Elt.getValueType()) {
+        EVT VecVT = N->getValueType(0);
+        EVT EltVT = N->getValueType(0).getVectorElementType();
+        if (VecVT != Vec.getValueType()) {
+          Vec = DAG.getNode(ISD::BITCAST, SDLoc(N), VecVT, Vec);
+          DCI.AddToWorklist(Vec.getNode());
+        }
+        if (EltVT != Elt.getValueType()) {
+          Elt = DAG.getNode(ISD::BITCAST, SDLoc(N), EltVT, Elt);
+          DCI.AddToWorklist(Elt.getNode());
+        }
+        Vec = DAG.getNode(ISD::BSWAP, SDLoc(N), VecVT, Vec);
         DCI.AddToWorklist(Vec.getNode());
-      }
-      if (EltVT != Elt.getValueType()) {
-        Elt = DAG.getNode(ISD::BITCAST, SDLoc(N), EltVT, Elt);
+        Elt = DAG.getNode(ISD::BSWAP, SDLoc(N), EltVT, Elt);
         DCI.AddToWorklist(Elt.getNode());
+        return DAG.getNode(ISD::INSERT_VECTOR_ELT, SDLoc(N), VecVT, Vec, Elt,
+                           Idx);
       }
-      Vec = DAG.getNode(ISD::BSWAP, SDLoc(N), VecVT, Vec);
-      DCI.AddToWorklist(Vec.getNode());
-      Elt = DAG.getNode(ISD::BSWAP, SDLoc(N), EltVT, Elt);
-      DCI.AddToWorklist(Elt.getNode());
-      return DAG.getNode(ISD::INSERT_VECTOR_ELT, SDLoc(N), VecVT,
-                         Vec, Elt, Idx);
     }
   }
 
