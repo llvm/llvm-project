@@ -33,8 +33,7 @@
 // see files `libcxx/test/std/ranges/range.adaptors/range.chunk/range.chunk.(iter|inner.iter|outer.iter)/compare.*`.
 
 constexpr bool test() {
-  std::vector<int> vector       = {1, 2, 3, 4, 5, 6, 7, 8};
-  std::vector<int> empty_vector = {};
+  std::vector<int> vector = {1, 2, 3, 4, 5, 6, 7, 8};
 
   // Test `chunk_view.end()` when V models only input_range
   {
@@ -67,8 +66,9 @@ constexpr bool test() {
     std::ranges::chunk_view<std::ranges::ref_view<const std::vector<int>>> const_chunked =
         std::as_const(vector) | std::views::chunk(3);
 
-    /*std::ranges::chunk_view::__iterator<false>*/ std::forward_iterator auto it      = chunked.end();
-    /*std::ranges::chunk_view::__iterator<true>*/ std::forward_iterator auto const_it = const_chunked.end();
+    /*std::ranges::chunk_view::__iterator<false>*/ std::forward_iterator auto it [[maybe_unused]] = chunked.end();
+    /*std::ranges::chunk_view::__iterator<true>*/ std::forward_iterator auto const_it [[maybe_unused]] =
+        const_chunked.end();
   }
 
   return true;
