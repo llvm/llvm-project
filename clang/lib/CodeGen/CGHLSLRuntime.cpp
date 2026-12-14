@@ -185,6 +185,7 @@ static const VarDecl *findStructResourceParentDeclAndBuildName(
   const VarDecl *VD = nullptr;
 
   for (;;) {
+    E = E->IgnoreParens();
     if (const auto *DRE = dyn_cast<DeclRefExpr>(E)) {
       assert(isa<VarDecl>(DRE->getDecl()) &&
              "member expr base is not a var decl");

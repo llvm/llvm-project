@@ -3771,21 +3771,19 @@ void SemaHLSL::ActOnEndOfTranslationUnit(TranslationUnitDecl *TU) {
   diagnoseAvailabilityViolations(TU);
 }
 
-// For resource member access through a global struct array, verify that the
-// array index selecting the struct element is a constant integer expression.
-// Returns false if the member expression is invalid.
-bool SemaHLSL::ActOnResourceMemberAccessExpr(MemberExpr *ME) {
-  assert((ME->getType()->isHLSLResourceRecord() ||
-          ME->getType()->isHLSLResourceRecordArray()) &&
-         "expected member expr to have resource record type or array of them");
+// Walk the AST to the VarDecl of the parent struct instance and take
+// note of any non-constant array indexing along the way. If the VarDecl we find
+// is a global variable, report error if there was any non-constant array index
+// in the resource member access along the way.
+bool SemaHLSL::CheckResourceArrayAccess(const Expr *E) {
+  assert((hlsl::isStructOrArrayOfWithResources(E->getType()) ||
+          E->getType()->isHLSLResourceRecord()) &&
+         "expected intangible struct in hlsl_constant address space,"
+         "HLSL resource, or struct with resources");
 
-  // Walk the AST from MemberExpr to the VarDecl of the parent struct instance
-  // and take note of any non-constant array indexing along the way. If the
-  // VarDecl we find is a global variable, report error if there was any
-  // non-constant array index in the resource member access along the way.
   const Expr *NonConstIndexExpr = nullptr;
-  const Expr *E = ME->getBase();
   while (E) {
+    E = E->IgnoreParens();
     if (const DeclRefExpr *DRE = dyn_cast<DeclRefExpr>(E)) {
       if (!NonConstIndexExpr)
         return true;
@@ -3811,7 +3809,8 @@ bool SemaHLSL::ActOnResourceMemberAccessExpr(MemberExpr *ME) {
     } else if (isa<CXXThisExpr>(E)) {
       return true;
     } else {
-      llvm_unreachable("unexpected expr type in resource member access");
+      llvm_unreachable(
+          "unexpected expr type in resource array dynamic index check");
     }
   }
   return true;
