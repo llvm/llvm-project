@@ -1948,15 +1948,22 @@ void SPIRVEmitIntrinsicsImpl::insertCompositeAggregateArms(Instruction *I,
   }
 }
 
+// Return null of the target type if V is `addrspacecast(null)`.
+static ConstantPointerNull *foldNullAddrSpaceCast(Value *V) {
+  if (auto *CE = dyn_cast<ConstantExpr>(V);
+      CE && CE->getOpcode() == Instruction::AddrSpaceCast &&
+      isa<ConstantPointerNull>(CE->getOperand(0)))
+    return ConstantPointerNull::get(cast<PointerType>(CE->getType()));
+  return nullptr;
+}
+
 // Lower a constant aggregate member to null in the target address space
 // if it's `addrspacecast(null)`, and nested `undef/poison` because they're
 // missed in `preprocessUndefsAndPoisons()`.
 Value *SPIRVEmitIntrinsicsImpl::lowerCompositeMember(Value *Op, IRBuilder<> &B,
                                                      bool HasPoisonExt) {
-  if (auto *CE = dyn_cast<ConstantExpr>(Op);
-      CE && CE->getOpcode() == Instruction::AddrSpaceCast &&
-      isa<ConstantPointerNull>(CE->getOperand(0)))
-    return ConstantPointerNull::get(cast<PointerType>(CE->getType()));
+  if (ConstantPointerNull *Null = foldNullAddrSpaceCast(Op))
+    return Null;
   if (isa<UndefValue>(Op))
     if (Value *Repl = lowerUndefOrPoison(Op, B, HasPoisonExt))
       return Repl;
@@ -3203,6 +3210,8 @@ void SPIRVEmitIntrinsicsImpl::processGlobalValue(GlobalVariable &GV,
   Constant *Init = nullptr;
   if (hasInitializer(&GV, *STI)) {
     Init = GV.getInitializer();
+    if (ConstantPointerNull *Null = foldNullAddrSpaceCast(Init))
+      Init = Null;
     Value *InitOp = Init;
     if (isa<UndefValue>(Init) && Init->getType()->isAggregateType()) {
       bool UsePoison =
