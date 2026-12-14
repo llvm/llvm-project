@@ -15,6 +15,7 @@
 #include "MCTargetDesc/RISCVMatInt.h"
 #include "RISCV.h"
 #include "RISCVMachineFunctionInfo.h"
+#include "RISCVStateAttributes.h"
 #include "RISCVSubtarget.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
@@ -3992,7 +3993,6 @@ bool RISCVInstrInfo::analyzeCandidate(outliner::Candidate &C) const {
 
 std::optional<std::unique_ptr<outliner::OutlinedFunction>>
 RISCVInstrInfo::getOutliningCandidateInfo(
-    const MachineModuleInfo &MMI,
     std::vector<outliner::Candidate> &RepeatedSequenceLocs,
     unsigned MinRepeats) const {
 
@@ -4080,10 +4080,9 @@ RISCVInstrInfo::getOutliningCandidateInfo(
       RepeatedSequenceLocs, SequenceSize, FrameOverhead, MOCI);
 }
 
-outliner::InstrType
-RISCVInstrInfo::getOutliningTypeImpl(const MachineModuleInfo &MMI,
-                                     MachineBasicBlock::iterator &MBBI,
-                                     unsigned Flags) const {
+outliner::InstrType RISCVInstrInfo::getOutliningTypeImpl(
+    function_ref<MachineFunction *(const Function &)> GetMF,
+    MachineBasicBlock::iterator &MBBI, unsigned Flags) const {
   MachineInstr &MI = *MBBI;
   MachineBasicBlock *MBB = MI.getParent();
   const TargetRegisterInfo *TRI =

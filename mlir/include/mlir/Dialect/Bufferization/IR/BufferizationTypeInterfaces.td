@@ -62,10 +62,24 @@ def Bufferization_BufferLikeTypeInterface
   let description = [{
     Indicates that this type is a buffer type (similarly to a MLIR builtin
     memref) for bufferization purposes.
-
-    The interface currently has no methods as it is used by types to opt into
-    being supported by the bufferization procedures.
   }];
+
+  let methods = [
+    InterfaceMethod<[{
+        Builds an `index` identifying the allocation that `buffer`, a value of
+        this type, belongs to. For two buffers that are both alive (not yet
+        deallocated), of this type or of any other buffer type, the values
+        built are equal if and only if both belong to the same allocation.
+        Fails if this type builds no such value, which is the default.
+      }],
+      /*retTy=*/"::mlir::FailureOr<::mlir::Value>",
+      /*methodName=*/"getAllocationIdentity",
+      /*args=*/(ins "::mlir::OpBuilder &":$builder, "::mlir::Location":$loc,
+                    "::mlir::Value":$buffer),
+      /*methodBody=*/"",
+      /*defaultImplementation=*/"return ::mlir::failure();"
+    >
+  ];
 }
 
 #endif // BUFFERIZATION_TYPE_INTERFACES

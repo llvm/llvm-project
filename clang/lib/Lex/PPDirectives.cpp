@@ -1535,7 +1535,7 @@ void Preprocessor::HandleDirective(Token &Result) {
     // Enter this token stream so that we re-lex the tokens.  Make sure to
     // enable macro expansion, in case the token after the # is an identifier
     // that is expanded.
-    EnterTokenStream(std::move(Toks), 2, false, /*IsReinject*/false);
+    EnterTokenStream(std::move(Toks), 2, TokenStreamMode::AllowMacroExpansion);
     return;
   }
 
@@ -2007,7 +2007,7 @@ void Preprocessor::EnterAnnotationToken(SourceRange Range,
   // allocating a new token for it.
   auto Tok = std::make_unique<Token[]>(1);
   Tok[0] = Token::createAnnotation(Kind, Range, AnnotationVal);
-  EnterTokenStream(std::move(Tok), 1, true, /*IsReinject*/ false);
+  EnterTokenStream(std::move(Tok), 1, TokenStreamMode::DisableMacroExpansion);
 }
 
 /// Produce a diagnostic informing the user that a #include or similar
@@ -3016,8 +3016,9 @@ bool Preprocessor::ReadMacroParameterList(MacroInfo *MI, Token &Tok) {
 
 static bool isConfigurationPattern(Token &MacroName, MacroInfo *MI,
                                    const LangOptions &LOptions) {
-  if (MI->getNumTokens() == 1) {
-    const Token &Value = MI->getReplacementToken(0);
+  ArrayRef<Token> Replacement = MI->tokens();
+  if (Replacement.size() == 1) {
+    const Token &Value = Replacement.front();
 
     // Macro that is identity, like '#define inline inline' is a valid pattern.
     if (MacroName.getKind() == Value.getKind())
@@ -3053,7 +3054,7 @@ static bool isConfigurationPattern(Token &MacroName, MacroInfo *MI,
   // #define inline
   return MacroName.isOneOf(tok::kw_extern, tok::kw_inline, tok::kw_static,
                            tok::kw_const) &&
-         MI->getNumTokens() == 0;
+         Replacement.empty();
 }
 
 // ReadOptionalMacroParameterListAndBody - This consumes all (i.e. the
@@ -3335,14 +3336,14 @@ void Preprocessor::HandleDefineDirective(
   }
   // Check that there is no paste (##) operator at the beginning or end of the
   // replacement list.
-  unsigned NumTokens = MI->getNumTokens();
-  if (NumTokens != 0) {
-    if (MI->getReplacementToken(0).is(tok::hashhash)) {
-      Diag(MI->getReplacementToken(0), diag::err_paste_at_start);
+  ArrayRef<Token> Replacement = MI->tokens();
+  if (!Replacement.empty()) {
+    if (Replacement.front().is(tok::hashhash)) {
+      Diag(Replacement.front(), diag::err_paste_at_start);
       return;
     }
-    if (MI->getReplacementToken(NumTokens-1).is(tok::hashhash)) {
-      Diag(MI->getReplacementToken(NumTokens-1), diag::err_paste_at_end);
+    if (Replacement.back().is(tok::hashhash)) {
+      Diag(Replacement.back(), diag::err_paste_at_end);
       return;
     }
   }
@@ -3541,35 +3542,9 @@ void Preprocessor::HandleIfdefDirective(Token &Result,
       Callbacks->Ifdef(DirectiveTok.getLocation(), MacroNameTok, MD);
   }
 
-  bool RetainExcludedCB = PPOpts.RetainExcludedConditionalBlocks &&
-    getSourceManager().isInMainFile(DirectiveTok.getLocation());
-
-  // Should we include the stuff contained by this directive?
-  if (PPOpts.SingleFileParseMode && !MI) {
-    // In 'single-file-parse mode' undefined identifiers trigger parsing of all
-    // the directive blocks.
-    CurLexer->pushConditionalLevel(DirectiveTok.getLocation(),
-                                   /*wasskip*/ false, /*foundnonskip*/ false,
-                                   /*foundelse*/ false);
-  } else if (PPOpts.SingleModuleParseMode && !MI) {
-    // In 'single-module-parse mode' undefined identifiers trigger skipping of
-    // all the directive blocks. We lie here and set FoundNonSkipPortion so that
-    // even any \#else blocks get skipped.
-    SkipExcludedConditionalBlock(
-        HashToken.getLocation(), DirectiveTok.getLocation(),
-        /*FoundNonSkipPortion=*/true, /*FoundElse=*/false);
-  } else if (!MI == isIfndef || RetainExcludedCB) {
-    // Yes, remember that we are inside a conditional, then lex the next token.
-    CurLexer->pushConditionalLevel(DirectiveTok.getLocation(),
-                                   /*wasskip*/ false, /*foundnonskip*/ true,
-                                   /*foundelse*/ false);
-  } else {
-    // No, skip the contents of this block.
-    SkipExcludedConditionalBlock(HashToken.getLocation(),
-                                 DirectiveTok.getLocation(),
-                                 /*Foundnonskip*/ false,
-                                 /*FoundElse*/ false);
-  }
+  const bool IsMacroUndefined = !MI;
+  EnterConditionalBlock(HashToken.getLocation(), DirectiveTok.getLocation(),
+                        IsMacroUndefined == isIfndef, IsMacroUndefined);
 }
 
 /// HandleIfDirective - Implements the \#if directive.
@@ -3604,31 +3579,41 @@ void Preprocessor::HandleIfDirective(Token &IfToken,
         IfToken.getLocation(), DER.ExprRange,
         (ConditionalTrue ? PPCallbacks::CVK_True : PPCallbacks::CVK_False));
 
+  EnterConditionalBlock(HashToken.getLocation(), IfToken.getLocation(),
+                        ConditionalTrue, DER.IncludedUndefinedIds);
+}
+
+/// Decide whether to enter or skip the first branch of a conditional.
+void Preprocessor::EnterConditionalBlock(SourceLocation HashLoc,
+                                         SourceLocation IfLoc,
+                                         bool ConditionalTrue,
+                                         bool HasUndefinedIds) {
   bool RetainExcludedCB = PPOpts.RetainExcludedConditionalBlocks &&
-    getSourceManager().isInMainFile(IfToken.getLocation());
+                          getSourceManager().isInMainFile(IfLoc);
 
   // Should we include the stuff contained by this directive?
-  if (PPOpts.SingleFileParseMode && DER.IncludedUndefinedIds) {
+  if (PPOpts.SingleFileParseMode && HasUndefinedIds) {
     // In 'single-file-parse mode' undefined identifiers trigger parsing of all
-    // the directive blocks.
-    CurLexer->pushConditionalLevel(IfToken.getLocation(), /*wasskip*/ false,
-                                   /*foundnonskip*/ false, /*foundelse*/ false);
-  } else if (PPOpts.SingleModuleParseMode && DER.IncludedUndefinedIds) {
+    // the directive blocks. Leave FoundNonSkip clear so later branches are
+    // parsed too.
+    CurLexer->pushConditionalLevel(IfLoc, /*WasSkipping=*/false,
+                                   /*FoundNonSkip=*/false, /*FoundElse=*/false);
+  } else if (PPOpts.SingleModuleParseMode && HasUndefinedIds) {
     // In 'single-module-parse mode' undefined identifiers trigger skipping of
     // all the directive blocks. We lie here and set FoundNonSkipPortion so that
-    // even any \#else blocks get skipped.
-    SkipExcludedConditionalBlock(HashToken.getLocation(), IfToken.getLocation(),
+    // even any #else blocks get skipped.
+    SkipExcludedConditionalBlock(HashLoc, IfLoc,
                                  /*FoundNonSkipPortion=*/true,
                                  /*FoundElse=*/false);
   } else if (ConditionalTrue || RetainExcludedCB) {
     // Yes, remember that we are inside a conditional, then lex the next token.
-    CurLexer->pushConditionalLevel(IfToken.getLocation(), /*wasskip*/ false,
-                                   /*foundnonskip*/ true, /*foundelse*/ false);
+    CurLexer->pushConditionalLevel(IfLoc, /*WasSkipping=*/false,
+                                   /*FoundNonSkip=*/true, /*FoundElse=*/false);
   } else {
     // No, skip the contents of this block.
-    SkipExcludedConditionalBlock(HashToken.getLocation(), IfToken.getLocation(),
-                                 /*Foundnonskip*/ false,
-                                 /*FoundElse*/ false);
+    SkipExcludedConditionalBlock(HashLoc, IfLoc,
+                                 /*FoundNonSkipPortion=*/false,
+                                 /*FoundElse=*/false);
   }
 }
 
@@ -4050,7 +4035,7 @@ void Preprocessor::HandleEmbedDirectiveImpl(
       size_t TokCount = Toks.size();
       auto NewToks = std::make_unique<Token[]>(TokCount);
       llvm::copy(Toks, NewToks.get());
-      EnterTokenStream(std::move(NewToks), TokCount, true, true);
+      EnterTokenStream(std::move(NewToks), TokCount, TokenStreamMode::Reinject);
     }
     return;
   }
@@ -4080,7 +4065,7 @@ void Preprocessor::HandleEmbedDirectiveImpl(
   }
 
   assert(CurIdx == TotalNumToks && "Calculated the incorrect number of tokens");
-  EnterTokenStream(std::move(Toks), TotalNumToks, true, true);
+  EnterTokenStream(std::move(Toks), TotalNumToks, TokenStreamMode::Reinject);
 }
 
 void Preprocessor::HandleEmbedDirective(SourceLocation HashLoc,
@@ -4392,7 +4377,7 @@ void Preprocessor::HandleCXXModuleDirective(Token ModuleTok) {
       std::unique_ptr<Token[]> TokCopy = std::make_unique<Token[]>(1);
       TokCopy[0] = Tok;
       EnterTokenStream(std::move(TokCopy), /*NumToks=*/1,
-                       /*DisableMacroExpansion=*/false, /*IsReinject=*/false);
+                       TokenStreamMode::AllowMacroExpansion);
       Lex(Tok);
       DirToks.back() = Tok;
     }

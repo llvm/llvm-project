@@ -29,5 +29,5 @@ void capture_const_float(float *out) {
 // CIR:         cir.store {{.*}}%[[K]]
 
 // LLVM-OGCG-LABEL: define internal spir_func void @_ZZ19capture_const_floatPfENKUlvE_clEv(
-// LLVM-OGCG-NOT:     getelementptr {{.*}}, i32 0, i32 1
+// LLVM-OGCG-NOT:     getelementptr {{.*}}, i64 8
 // LLVM-OGCG:         store float f0x3F666666

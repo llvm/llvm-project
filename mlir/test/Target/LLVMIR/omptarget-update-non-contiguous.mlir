@@ -231,7 +231,7 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK-LABEL: define void @contiguous_update(
 // CHECK-SAME: ptr %[[ARRAY:.*]])
 // CHECK-NOT: %struct.descriptor_dim
-// CHECK: %[[START:.*]] = getelementptr inbounds [5 x [3 x i32]], ptr %[[ARRAY]], i64 0, i64 1, i64 0
+// CHECK: %[[START:.*]] = getelementptr inbounds i8, ptr %[[ARRAY]], i64 12
 // CHECK: store ptr %[[START]],
 // CHECK: call void @__tgt_target_data_update_mapper({{.*}}ptr @.offload_sizes, ptr @.offload_maptypes,
 // CHECK: ret void
