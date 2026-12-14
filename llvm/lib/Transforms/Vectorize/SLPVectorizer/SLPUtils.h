@@ -496,24 +496,6 @@ void collectNarrowedLeaves(Value *V, unsigned RdxOpcode, unsigned WideBW,
                            SmallVectorImpl<NarrowedLeafInfo> &Leaves,
                            SmallVectorImpl<Instruction *> &ChainInsts);
 
-/// \returns A conservative range for \p Op that is useful inside the function
-/// computeMinimumValueSizes to possibly handle unsafe scalar users.
-/// \param Op the operand to calculate that range.
-/// \param I Value that is being narrowed.
-/// \param Range the predicted range of \p I.
-ConstantRange getOperandRange(const Value *I, Value *Op, ConstantRange &Range);
-
-/// \returns The safe no-wrap flags mask for \p UI that remain
-/// valid after narrowing \p NarrowedValue to \p MaxBitWidth.
-/// This is used inside computeMinimumValueSizes to possibly handle unsafe
-/// scalar users.
-/// \param UI The User instruction that we are checking the no-wrap flags.
-/// \param NarrowedValue The Value that is being narrowed.
-/// \param MaxBitWidth The proposed narrower bitwidth.
-/// \param IsSigned Whether to sign or zero extend the narrow value.
-unsigned getSafeMask(const Instruction *UI, const Value *NarrowedValue,
-                     unsigned MaxBitWidth, bool IsSigned);
-
 TargetTransformInfo::TargetCostKind getSLPCostKind(const Function *F);
 
 /// Returns a saturating unsigned upper bound of the scalar V. The numeric
