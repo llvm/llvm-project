@@ -537,16 +537,10 @@ bool Compiler<Emitter>::VisitCastExpr(const CastExpr *E) {
     if (!this->delegate(SubExpr))
       return false;
 
-    const CXXRecordDecl *CurDecl = SubExpr->getType()
-                                       ->castAs<MemberPointerType>()
-                                       ->getMostRecentCXXRecordDecl();
     for (const CXXBaseSpecifier *B : E->path()) {
       const CXXRecordDecl *ToDecl = B->getType()->castAsCXXRecordDecl();
-      unsigned DerivedOffset = Ctx.collectBaseOffset(ToDecl, CurDecl);
-
-      if (!this->emitCastMemberPtrBasePop(DerivedOffset, ToDecl, E))
+      if (!this->emitCastMemberPtrBasePop(ToDecl, E))
         return false;
-      CurDecl = ToDecl;
     }
 
     return true;
@@ -561,9 +555,6 @@ bool Compiler<Emitter>::VisitCastExpr(const CastExpr *E) {
     if (!this->delegate(SubExpr))
       return false;
 
-    const CXXRecordDecl *CurDecl = SubExpr->getType()
-                                       ->castAs<MemberPointerType>()
-                                       ->getMostRecentCXXRecordDecl();
     // Base-to-derived member pointer casts store the path in derived-to-base
     // order, so iterate backwards. The CXXBaseSpecifier also provides us with
     // the wrong end of the derived->base arc, so stagger the path by one class.
@@ -571,19 +562,14 @@ bool Compiler<Emitter>::VisitCastExpr(const CastExpr *E) {
     for (ReverseIter PathI(E->path_end() - 1), PathE(E->path_begin());
          PathI != PathE; ++PathI) {
       const CXXRecordDecl *ToDecl = (*PathI)->getType()->castAsCXXRecordDecl();
-      unsigned DerivedOffset = Ctx.collectBaseOffset(CurDecl, ToDecl);
-
-      if (!this->emitCastMemberPtrDerivedPop(-DerivedOffset, ToDecl, E))
+      if (!this->emitCastMemberPtrDerivedPop(ToDecl, E))
         return false;
-      CurDecl = ToDecl;
     }
 
     const CXXRecordDecl *ToDecl =
         E->getType()->castAs<MemberPointerType>()->getMostRecentCXXRecordDecl();
-    assert(ToDecl != CurDecl);
-    unsigned DerivedOffset = Ctx.collectBaseOffset(CurDecl, ToDecl);
 
-    if (!this->emitCastMemberPtrDerivedPop(-DerivedOffset, ToDecl, E))
+    if (!this->emitCastMemberPtrDerivedPop(ToDecl, E))
       return false;
 
     return true;
@@ -3766,7 +3752,7 @@ bool Compiler<Emitter>::VisitTypeTraitExpr(const TypeTraitExpr *E) {
       return this->emitConstBool(E->getBoolValue(), E);
     return this->emitConst(E->getBoolValue(), E);
   }
-  if (E->isStoredAsComparisonResult()) {
+  if (E->isStoredAsStrongOrdering()) {
     const ComparisonCategoryInfo &CmpInfo =
         Ctx.getASTContext().CompCategories.getInfoForType(E->getType());
     const auto Result =
@@ -8708,7 +8694,7 @@ bool Compiler<Emitter>::visitDeclRef(const ValueDecl *D, const Expr *E) {
     }
   }
 
-  if (const auto *DRE = dyn_cast<DeclRefExpr>(E);
+  if (const auto *DRE = dyn_cast_if_present<DeclRefExpr>(E);
       DRE && DRE->refersToEnclosingVariableOrCapture()) {
     if (const auto *VD = dyn_cast<VarDecl>(D); VD && VD->isInitCapture())
       return revisit(VD);
