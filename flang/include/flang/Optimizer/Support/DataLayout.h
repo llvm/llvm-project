@@ -30,26 +30,13 @@ class DataLayout;
 namespace fir::support {
 /// Create an mlir::DataLayoutSpecInterface attribute from an llvm::DataLayout
 /// and set it on the provided mlir::ModuleOp.
-/// Replace an existing DLTI specification and remove any legacy
-/// llvm.data_layout attribute.
+/// Replace an existing DLTI specification.
 void setMLIRDataLayout(mlir::ModuleOp mlirModule, const llvm::DataLayout &dl);
 void setMLIRDataLayout(mlir::gpu::GPUModuleOp mlirModule,
                        const llvm::DataLayout &dl);
 
-/// Create an mlir::DataLayoutSpecInterface from the llvm.data_layout attribute
-/// if one is provided. If such attribute is not available, create a default
-/// target independent layout when allowDefaultLayout is true. Otherwise do
-/// nothing.
-void setMLIRDataLayoutFromAttributes(mlir::ModuleOp mlirModule,
-                                     bool allowDefaultLayout);
-void setMLIRDataLayoutFromAttributes(mlir::gpu::GPUModuleOp mlirModule,
-                                     bool allowDefaultLayout);
-
-/// Create mlir::DataLayout from the data layout information on the
-/// mlir::Module. Creates the data layout information attributes with
-/// setMLIRDataLayoutFromAttributes if the DLTI attribute is not yet set. If no
-/// information is present at all and \p allowDefaultLayout is false, returns
-/// std::nullopt.
+/// Create a scoped layout for the module. Install the default layout when
+/// there is no specification and \p allowDefaultLayout is true.
 std::optional<mlir::DataLayout>
 getOrSetMLIRDataLayout(mlir::ModuleOp mlirModule,
                        bool allowDefaultLayout = false);

@@ -1197,8 +1197,8 @@ func.func @invalid_ordering_in_fence() {
 
 // -----
 
-// expected-error @+1 {{invalid data layout descriptor}}
-module attributes {llvm.data_layout = "#vjkr32"} {
+// expected-error @+1 {{the 'llvm.data_layout' attribute was removed; use 'dlti.dl_spec' instead}}
+module attributes {llvm.data_layout = "e"} {
   func.func @invalid_data_layout()
 }
 

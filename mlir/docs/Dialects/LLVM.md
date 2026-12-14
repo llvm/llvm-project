@@ -49,9 +49,10 @@ module attributes {
 }
 ```
 
-LLVM IR export accepts the legacy `llvm.data_layout` string only when there is
-no DLTI specification. Use `-set-llvm-module-datalayout` to install a DLTI
-specification from a layout string in LLVM syntax.
+Use `-set-llvm-module-datalayout` to install a DLTI specification from a layout
+string in LLVM syntax. To migrate IR that carries the obsolete
+`llvm.data_layout` attribute, remove the attribute and pass its string to
+`-set-llvm-module-datalayout='data-layout=…'`.
 
 ### Functions
 
