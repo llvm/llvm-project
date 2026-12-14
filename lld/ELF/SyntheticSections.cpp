@@ -2211,7 +2211,7 @@ template <class ELFT> void SymbolTableSection::writeToImpl(uint8_t *buf) {
       }
       if (ctx.arg.relocatable)
         if (auto *d = dyn_cast<Defined>(sym))
-          if (isMipsPIC<ELFT>(d))
+          if (isMipsPIC(d))
             eSym->st_other |= STO_MIPS_PIC;
       ++eSym;
     }
