@@ -12668,7 +12668,9 @@ static void DiagnoseBadConversion(Sema &S, OverloadCandidate *Cand,
     S.Diag(Fn->getLocation(),
            diag::note_ovl_candidate_safecxx_mutable_binding)
         << (unsigned)FnKindPair.first << (unsigned)FnKindPair.second << FnDesc
-        << I + 1 << ToParamRange;
+        << I + 1 << ToParamRange
+        << (FromExpr ? S.safeCxxPrefixFixIts(FromExpr, "mut")
+                     : SmallVector<FixItHint, 2>());
     MaybeEmitInheritedConstructorNote(S, Cand->FoundDecl);
     return;
   }

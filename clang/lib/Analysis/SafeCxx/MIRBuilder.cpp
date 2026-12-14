@@ -195,6 +195,7 @@ private:
   void lowerDecl(const DeclStmt *DS);
   void lowerMatchOperand(const VarDecl *VD, const DeclStmt *DS);
   void lowerReturn(const ReturnStmt *RS);
+  void lowerAsm(const GCCAsmStmt *AS);
   void lowerInitializer(const CXXCtorInitializer *I);
   /// Stores the value of an initializer into \p Dest unless it was written
   /// there already.
@@ -1385,6 +1386,29 @@ void Builder::lowerInitializer(const CXXCtorInitializer *I) {
              nullptr);
 }
 
+/// An asm statement reads its inputs and its read-write ('+') outputs, then
+/// writes every output, so an output initializes the object it names.
+void Builder::lowerAsm(const GCCAsmStmt *AS) {
+  SmallVector<Operand, 4> Reads;
+  for (const Expr *In : AS->inputs())
+    Reads.push_back(toOperand(lower(In), In));
+  SmallVector<std::pair<Place, const Expr *>, 4> Outputs;
+  for (unsigned I = 0, N = AS->getNumOutputs(); I != N; ++I) {
+    const Expr *Out = AS->getOutputExpr(I);
+    Place P = toPlace(lower(Out), Out);
+    if (AS->isOutputPlusConstraint(I))
+      Reads.push_back(Operand::copy(P));
+    Outputs.emplace_back(std::move(P), Out);
+  }
+  for (auto &[P, Out] : Outputs) {
+    Rvalue RV;
+    RV.K = Rvalue::Opaque;
+    RV.Operands.assign(Reads.begin(), Reads.end());
+    RV.Origin = Out;
+    emitAssign(std::move(P), std::move(RV), Out->getExprLoc(), AS);
+  }
+}
+
 void Builder::lowerElement(const CFGElement &Elt) {
   switch (Elt.getKind()) {
   case CFGElement::Statement:
@@ -1397,6 +1421,8 @@ void Builder::lowerElement(const CFGElement &Elt) {
       lowerDecl(DS);
     else if (const auto *RS = dyn_cast<ReturnStmt>(S))
       lowerReturn(RS);
+    else if (const auto *AS = dyn_cast<GCCAsmStmt>(S))
+      lowerAsm(AS);
     return;
   }
   case CFGElement::Initializer:

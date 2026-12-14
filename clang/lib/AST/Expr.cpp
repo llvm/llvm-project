@@ -4373,7 +4373,12 @@ bool Expr::isInSafeCxxMutContext() const {
         return false;
       E = OCE->getArg(0);
     } else if (const auto *MCE = dyn_cast<CXXMemberCallExpr>(E)) {
-      E = MCE->getImplicitObjectArgument();
+      // `mut f()` with an implicit `this` marks the callee, which is the
+      // operand's primary expression; the object was never written.
+      const Expr *Obj = MCE->getImplicitObjectArgument();
+      const auto *This =
+          Obj ? dyn_cast<CXXThisExpr>(Obj->IgnoreParenImpCasts()) : nullptr;
+      E = This && This->isImplicit() ? MCE->getCallee() : Obj;
     } else if (const auto *Call = dyn_cast<CallExpr>(E)) {
       // A call to an explicit object member function passes the object as its
       // first argument; any other call continues through its callee.
