@@ -55,8 +55,6 @@ void foo(int arg) {
   // CK1: store ptr @gc, ptr [[BP0]],
   // CK1: [[P0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[P:%.+]], i32 0, i32 0
   // CK1: store ptr @gc, ptr [[P0]],
-  // CK1: [[GEPBP0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[BP]], i32 0, i32 0
-  // CK1: [[GEPP0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[P]], i32 0, i32 0
   // CK1: [[CAP_DEVICE:%.+]] = getelementptr inbounds nuw i8, ptr [[CAPTURES:%.+]], {{i32|i64}} 0
   // CK1: [[DEVICE:%.+]] = load i32, ptr %{{.+}}
   // CK1: store i32 [[DEVICE]], ptr [[CAP_DEVICE]],
@@ -70,17 +68,17 @@ void foo(int arg) {
   // CK1-64: [[PRIVS:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], i64 40
   // CK1-32: [[PRIVS:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], i32 20
   // CK1-64: [[PRIVS_BASEPTRS:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i64 0
-  // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_BASEPTRS]], ptr align {{8|4}} [[GEPBP0]], i[[sz]] {{8|4}}, i1 false)
+  // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_BASEPTRS]], ptr align {{8|4}} [[BP]], i[[sz]] {{8|4}}, i1 false)
   // CK1-64: [[PRIVS_PTRS:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i64 8
-  // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_PTRS]], ptr align {{8|4}} [[GEPP0]], i[[sz]] {{8|4}}, i1 false)
+  // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_PTRS]], ptr align {{8|4}} [[P]], i[[sz]] {{8|4}}, i1 false)
   // CK1-64: [[PRIVS_SIZES:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i64 16
   // CK1-64: call void @llvm.memcpy.p0.p0.i64(ptr align {{8|4}} [[PRIVS_SIZES]], ptr align {{8|4}} [[SIZE00]], i64 {{8|4}}, i1 false)
   // CK1-32: [[PRIVS_SIZES:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i32 0
   // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_SIZES]], ptr align {{8|4}} [[SIZE00]], i[[sz]] {{8|4}}, i1 false)
   // CK1-32: [[PRIVS_BASEPTRS:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i32 8
-  // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_BASEPTRS]], ptr align {{8|4}} [[GEPBP0]], i[[sz]] {{8|4}}, i1 false)
+  // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_BASEPTRS]], ptr align {{8|4}} [[BP]], i[[sz]] {{8|4}}, i1 false)
   // CK1-32: [[PRIVS_PTRS:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i32 12
-  // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_PTRS]], ptr align {{8|4}} [[GEPP0]], i[[sz]] {{8|4}}, i1 false)
+  // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_PTRS]], ptr align {{8|4}} [[P]], i[[sz]] {{8|4}}, i1 false)
   // CK1: [[BC_ADR:%.+]] = ptrtoint ptr %{{.+}} to i[[sz]]
   // CK1: [[DEP:%.+]] = getelementptr i8, ptr [[MAIN_DEP:%.+]], i[[sz]] 0
   // CK1: [[DEP_ADR:%.+]] = getelementptr inbounds nuw i8, ptr [[DEP]], {{i32|i64}} 0
@@ -109,8 +107,6 @@ void foo(int arg) {
   // CK1: store ptr [[ARG:%.+]], ptr [[BP0]],
   // CK1: [[P0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[P:%.+]], i32 0, i32 0
   // CK1: store ptr [[ARG]], ptr [[P0]],
-  // CK1: [[GEPBP0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[BP]], i32 0, i32 0
-  // CK1: [[GEPP0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[P]], i32 0, i32 0
   // CK1: [[IF_DEVICE:%.+]] = getelementptr inbounds nuw i8, ptr [[CAPTURES:%.+]], {{i32|i64}} 0
   // CK1: [[IF:%.+]] = load i8, ptr %{{.+}}
   // CK1: [[IF_BOOL:%.+]] = icmp ne i8 [[IF]], 0
@@ -124,17 +120,17 @@ void foo(int arg) {
   // CK1-64: [[PRIVS:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], i64 40
   // CK1-32: [[PRIVS:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], i32 20
   // CK1-64: [[PRIVS_BASEPTRS:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i64 0
-  // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_BASEPTRS]], ptr align {{8|4}} [[GEPBP0]], i[[sz]] {{8|4}}, i1 false)
+  // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_BASEPTRS]], ptr align {{8|4}} [[BP]], i[[sz]] {{8|4}}, i1 false)
   // CK1-64: [[PRIVS_PTRS:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i64 8
-  // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_PTRS]], ptr align {{8|4}} [[GEPP0]], i[[sz]] {{8|4}}, i1 false)
+  // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_PTRS]], ptr align {{8|4}} [[P]], i[[sz]] {{8|4}}, i1 false)
   // CK1-64: [[PRIVS_SIZES:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i64 16
   // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_SIZES]], ptr align {{8|4}} [[SIZE02]], i[[sz]] {{8|4}}, i1 false)
   // CK1-32: [[PRIVS_SIZES:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i32 0
   // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_SIZES]], ptr align {{8|4}} [[SIZE02]], i[[sz]] {{8|4}}, i1 false)
   // CK1-32: [[PRIVS_BASEPTRS:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i32 8
-  // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_BASEPTRS]], ptr align {{8|4}} [[GEPBP0]], i[[sz]] {{8|4}}, i1 false)
+  // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_BASEPTRS]], ptr align {{8|4}} [[BP]], i[[sz]] {{8|4}}, i1 false)
   // CK1-32: [[PRIVS_PTRS:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i32 12
-  // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_PTRS]], ptr align {{8|4}} [[GEPP0]], i[[sz]] {{8|4}}, i1 false)
+  // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_PTRS]], ptr align {{8|4}} [[P]], i[[sz]] {{8|4}}, i1 false)
   // CK1: [[BC_ADR:%.+]] = ptrtoint ptr %{{.+}} to i[[sz]]
   // CK1: [[DEP:%.+]] = getelementptr i8, ptr [[MAIN_DEP:%.+]], i[[sz]] 0
   // CK1: [[DEP_ADR:%.+]] = getelementptr inbounds nuw i8, ptr [[DEP]], {{i32|i64}} 0
@@ -188,25 +184,22 @@ void foo(int arg) {
   // CK1: store ptr [[VLA]], ptr [[P0]],
   // CK1: [[S0:%.+]] = getelementptr inbounds [1 x i64], ptr [[S:%.+]], i32 0, i32 0
   // CK1: store i64 {{.+}}, ptr [[S0]],
-  // CK1: [[GEPBP0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[BP]], i32 0, i32 0
-  // CK1: [[GEPP0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[P]], i32 0, i32 0
-  // CK1: [[GEPS0:%.+]] = getelementptr inbounds [1 x i64], ptr [[S]], i32 0, i32 0
   // CK1: [[RES:%.+]] = call ptr @__kmpc_omp_task_alloc(ptr {{.+}}, i32 {{.+}}, i32 1, i[[sz]] {{64|36}}, i[[sz]] 1, ptr [[TASK_ENTRY3:@.+]])
   // CK1: [[TASK_T:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], {{i32|i64}} 0
   // CK1-64: [[PRIVS:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], i64 40
   // CK1-32: [[PRIVS:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], i32 20
   // CK1-64: [[PRIVS_BASEPTRS:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i64 0
-  // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_BASEPTRS]], ptr align {{8|4}} [[GEPBP0]], i[[sz]] {{8|4}}, i1 false)
+  // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_BASEPTRS]], ptr align {{8|4}} [[BP]], i[[sz]] {{8|4}}, i1 false)
   // CK1-64: [[PRIVS_PTRS:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i64 8
-  // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_PTRS]], ptr align {{8|4}} [[GEPP0]], i[[sz]] {{8|4}}, i1 false)
+  // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_PTRS]], ptr align {{8|4}} [[P]], i[[sz]] {{8|4}}, i1 false)
   // CK1-64: [[PRIVS_SIZES:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i64 16
-  // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_SIZES]], ptr align {{8|4}} [[GEPS0]], i[[sz]] {{8|4}}, i1 false)
+  // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_SIZES]], ptr align {{8|4}} [[S]], i[[sz]] {{8|4}}, i1 false)
   // CK1-32: [[PRIVS_SIZES:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i32 0
-  // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_SIZES]], ptr align {{8|4}} [[GEPS0]], i[[sz]] {{8|4}}, i1 false)
+  // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_SIZES]], ptr align {{8|4}} [[S]], i[[sz]] {{8|4}}, i1 false)
   // CK1-32: [[PRIVS_BASEPTRS:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i32 8
-  // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_BASEPTRS]], ptr align {{8|4}} [[GEPBP0]], i[[sz]] {{8|4}}, i1 false)
+  // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_BASEPTRS]], ptr align {{8|4}} [[BP]], i[[sz]] {{8|4}}, i1 false)
   // CK1-32: [[PRIVS_PTRS:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i32 12
-  // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_PTRS]], ptr align {{8|4}} [[GEPP0]], i[[sz]] {{8|4}}, i1 false)
+  // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_PTRS]], ptr align {{8|4}} [[P]], i[[sz]] {{8|4}}, i1 false)
   // CK1: [[BC_ADR:%.+]] = ptrtoint ptr %{{.+}} to i[[sz]]
   // CK1: [[DEP:%.+]] = getelementptr i8, ptr [[MAIN_DEP:%.+]], i[[sz]] 0
   // CK1: [[DEP_ADR:%.+]] = getelementptr inbounds nuw i8, ptr [[DEP]], {{i32|i64}} 0
@@ -272,24 +265,22 @@ void foo(int arg) {
   // CK1: store ptr getelementptr inbounds nuw (i8, ptr @gb, i{{64|32}} {{8|4}}), ptr [[BP1]],
   // CK1: [[P1:%.+]] = getelementptr inbounds [2 x ptr], ptr [[P]], i32 0, i32 1
   // CK1: store ptr [[BGEP0]], ptr [[P1]],
-  // CK1: [[GEPBP0:%.+]] = getelementptr inbounds [2 x ptr], ptr [[BP]], i32 0, i32 0
-  // CK1: [[GEPP0:%.+]] = getelementptr inbounds [2 x ptr], ptr [[P]], i32 0, i32 0
   // CK1: [[RES:%.+]] = call ptr @__kmpc_omp_task_alloc(ptr {{.+}}, i32 {{.+}}, i32 1, i[[sz]] {{88|52}}, i[[sz]] 1, ptr [[TASK_ENTRY4:@.+]])
   // CK1: [[TASK_T:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], {{i32|i64}} 0
   // CK1-64: [[PRIVS:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], i64 40
   // CK1-32: [[PRIVS:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], i32 20
   // CK1-64: [[PRIVS_BASEPTRS:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i64 0
-  // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_BASEPTRS]], ptr align {{8|4}} [[GEPBP0]], i[[sz]] {{16|8}}, i1 false)
+  // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_BASEPTRS]], ptr align {{8|4}} [[BP]], i[[sz]] {{16|8}}, i1 false)
   // CK1-64: [[PRIVS_PTRS:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i64 16
-  // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_PTRS]], ptr align {{8|4}} [[GEPP0]], i[[sz]] {{16|8}}, i1 false)
+  // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_PTRS]], ptr align {{8|4}} [[P]], i[[sz]] {{16|8}}, i1 false)
   // CK1-64: [[PRIVS_SIZES:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i64 32
   // CK1-64: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_SIZES]], ptr align {{8|4}} [[SIZE04]], i[[sz]] {{16|8}}, i1 false)
   // CK1-32: [[PRIVS_SIZES:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i32 0
   // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_SIZES]], ptr align {{8|4}} [[SIZE04]], i[[sz]] {{16|8}}, i1 false)
   // CK1-32: [[PRIVS_BASEPTRS:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i32 16
-  // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_BASEPTRS]], ptr align {{8|4}} [[GEPBP0]], i[[sz]] {{16|8}}, i1 false)
+  // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_BASEPTRS]], ptr align {{8|4}} [[BP]], i[[sz]] {{16|8}}, i1 false)
   // CK1-32: [[PRIVS_PTRS:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVS]], i32 24
-  // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_PTRS]], ptr align {{8|4}} [[GEPP0]], i[[sz]] {{16|8}}, i1 false)
+  // CK1-32: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{8|4}} [[PRIVS_PTRS]], ptr align {{8|4}} [[P]], i[[sz]] {{16|8}}, i1 false)
   // CK1: %{{.+}} = sub nuw
   // CK1: [[BC_ADR:%.+]] = ptrtoint ptr %{{.+}} to i[[sz]]
   // CK1: [[DEP:%.+]] = getelementptr i8, ptr [[MAIN_DEP:%.+]], i[[sz]] 0

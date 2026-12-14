@@ -45,7 +45,7 @@ void del(S *p) { delete[] p; }
 
 // LLVM: define dso_local spir_func void @_Z3delP1S(
 // LLVM:   call spir_func void @_ZN1SD1Ev(ptr {{.*}}%{{.*}})
-// LLVM:   call spir_func void @_ZdaPvm(ptr {{.*}}%{{.*}}, i64 {{.*}}%{{.*}})
+// LLVM:   call spir_func void @_ZdaPvm(ptr allocptr noundef %{{.*}}, i64 noundef %{{.*}})
 
 // This-adjusting thunk.
 struct A { virtual void f(); int a; };
