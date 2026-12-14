@@ -31616,8 +31616,11 @@ void BoUpSLP::computeMinimumValueSizes() {
             if (auto *OBO = dyn_cast<OverflowingBinaryOperator>(UI);
                 OBO && MaxBitWidth != 0) {
               unsigned WrapMask = OBO->getNoWrapKind();
-              unsigned Mask =
-                  WrapMask & getSafeMask(UI, I, MaxBitWidth, IsSigned);
+              unsigned UWidth = UI->getType()->getScalarSizeInBits();
+              ConstantRange Range = ConstantRange::getFull(MaxBitWidth);
+              Range = IsSigned ? Range.sextOrTrunc(UWidth)
+                               : Range.zextOrTrunc(UWidth);
+              unsigned Mask = WrapMask & getSafeWrapFlags(UI, I, Range);
               HandleFlags = Mask == WrapMask;
             }
             if (UI->hasPoisonGeneratingAnnotations() && !HandleFlags &&

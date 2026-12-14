@@ -687,6 +687,10 @@ LLVM_ABI OverflowResult computeOverflowForUnsignedSub(const Value *LHS,
 LLVM_ABI OverflowResult computeOverflowForSignedSub(const Value *LHS,
                                                     const Value *RHS,
                                                     const SimplifyQuery &SQ);
+/// \returns the safe wrap flags for \p User after \p I is being replaced
+/// by a value in a narrowed range of \p Range.
+LLVM_ABI unsigned getSafeWrapFlags(const Instruction *User, const Value *I,
+                                   const ConstantRange &Range);
 
 /// Returns true if the arithmetic part of the \p WO 's result is
 /// used only along the paths control dependent on the computation
