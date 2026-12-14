@@ -27,7 +27,10 @@ define <vscale x 4 x i32> @asrlsr(<vscale x 4 x i64> %va) {
 define <vscale x 16 x i8> @asr_replicate_sign_bit(<vscale x 16 x i8> %a, <vscale x 16 x i8> %b) {
 ; CHECK-LABEL: asr_replicate_sign_bit:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    movi v0.2d, #0000000000000000
+; CHECK-NEXT:    orr z1.b, z1.b, #0x20
+; CHECK-NEXT:    ptrue p0.b
+; CHECK-NEXT:    asr z0.b, p0/m, z0.b, z1.b
+; CHECK-NEXT:    and z0.b, z0.b, #0x1
 ; CHECK-NEXT:    ret
   %shift.amt = or <vscale x 16 x i8> %b, splat (i8 32)
   %sign.replicate = call <vscale x 16 x i8> @llvm.aarch64.sve.asr.u.nxv16i8(<vscale x 16 x i1> splat (i1 true), <vscale x 16 x i8> %a, <vscale x 16 x i8> %shift.amt)
@@ -35,10 +38,15 @@ define <vscale x 16 x i8> @asr_replicate_sign_bit(<vscale x 16 x i8> %a, <vscale
   ret <vscale x 16 x i8> %sign
 }
 
+; TODO: This should emit something akin to "mov z0.d, #1".
 define <vscale x 16 x i8> @asr_replicate_sign_bit_known_negative(<vscale x 16 x i8> %a, <vscale x 16 x i8> %b) {
 ; CHECK-LABEL: asr_replicate_sign_bit_known_negative:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    movi v0.2d, #0000000000000000
+; CHECK-NEXT:    orr z1.b, z1.b, #0x20
+; CHECK-NEXT:    orr z0.b, z0.b, #0x80
+; CHECK-NEXT:    ptrue p0.b
+; CHECK-NEXT:    asr z0.b, p0/m, z0.b, z1.b
+; CHECK-NEXT:    and z0.b, z0.b, #0x1
 ; CHECK-NEXT:    ret
   %shift.amt = or <vscale x 16 x i8> %b, splat (i8 32)
   %shift.val = or <vscale x 16 x i8> %a, splat (i8 128)
@@ -92,7 +100,11 @@ define <vscale x 8 x i16> @lsr_in_range(<vscale x 8 x i16> %b) {
 define <vscale x 8 x i16> @lsl_mixed_shift_low_bit(<vscale x 8 x i16> %b) {
 ; CHECK-LABEL: lsl_mixed_shift_low_bit:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    movi v0.2d, #0000000000000000
+; CHECK-NEXT:    mov z1.h, #1 // =0x1
+; CHECK-NEXT:    and z0.h, z0.h, #0x10
+; CHECK-NEXT:    ptrue p0.h
+; CHECK-NEXT:    lslr z0.h, p0/m, z0.h, z1.h
+; CHECK-NEXT:    eor z0.h, z0.h, #0x1
 ; CHECK-NEXT:    ret
   %amt = and <vscale x 8 x i16> %b, splat (i16 16)
   %shift = call <vscale x 8 x i16> @llvm.aarch64.sve.lsl.u.nxv8i16(<vscale x 8 x i1> splat (i1 true), <vscale x 8 x i16> splat (i16 1), <vscale x 8 x i16> %amt)
@@ -106,7 +118,11 @@ define <vscale x 8 x i16> @lsl_mixed_shift_low_bit(<vscale x 8 x i16> %b) {
 define <vscale x 8 x i16> @lsr_mixed_shift_low_bit(<vscale x 8 x i16> %b) {
 ; CHECK-LABEL: lsr_mixed_shift_low_bit:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    movi v0.2d, #0000000000000000
+; CHECK-NEXT:    mov z1.h, #1 // =0x1
+; CHECK-NEXT:    and z0.h, z0.h, #0x10
+; CHECK-NEXT:    ptrue p0.h
+; CHECK-NEXT:    lsrr z0.h, p0/m, z0.h, z1.h
+; CHECK-NEXT:    eor z0.h, z0.h, #0x1
 ; CHECK-NEXT:    ret
   %amt = and <vscale x 8 x i16> %b, splat (i16 16)
   %shift = call <vscale x 8 x i16> @llvm.aarch64.sve.lsr.u.nxv8i16(<vscale x 8 x i1> splat (i1 true), <vscale x 8 x i16> splat (i16 1), <vscale x 8 x i16> %amt)
@@ -141,6 +157,7 @@ define <vscale x 8 x i16> @lsr_overshift(<vscale x 8 x i16> %a, <vscale x 8 x i1
 
 ; Repeat the oversized LSL with a runtime predicate to exercise the all-active
 ; predicate check.
+; TODO: The result of inactive lanes is poison so the predicate should not matter.
 define <vscale x 8 x i16> @lsl_overshift_predicated(<vscale x 8 x i1> %pg, <vscale x 8 x i16> %a, <vscale x 8 x i16> %b) {
 ; CHECK-LABEL: lsl_overshift_predicated:
 ; CHECK:       // %bb.0:
