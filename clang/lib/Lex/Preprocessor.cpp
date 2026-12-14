@@ -1482,8 +1482,7 @@ bool Preprocessor::HandleModuleContextualKeyword(Token &Result) {
 /// Collect the tokens of a C++20 pp-import-suffix.
 void Preprocessor::CollectPPImportSuffix(SmallVectorImpl<Token> &Toks) {
   do {
-    Toks.emplace_back();
-    Lex(Toks.back());
+    Lex(Toks.emplace_back());
   } while (Toks.back().isNoneOf(tok::semi, tok::eod, tok::eof));
 }
 
