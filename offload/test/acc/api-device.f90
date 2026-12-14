@@ -1,4 +1,4 @@
-! RUN: %libacctarget-compile-fortran-generic
+! RUN: %libacctarget-compile-fortran-module-generic
 ! RUN: %libacctarget-run-generic | %fcheck-generic
 ! REQUIRES: flang, libacctarget, host
 

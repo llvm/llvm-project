@@ -1,4 +1,4 @@
-! RUN: %libacctarget-compile-fortran-generic
+! RUN: %libacctarget-compile-fortran-module-generic
 ! RUN: env CUDA_VISIBLE_DEVICES= ROCR_VISIBLE_DEVICES= \
 ! RUN:   %libacctarget-run-generic | %fcheck-generic
 ! REQUIRES: flang, libacctarget, host

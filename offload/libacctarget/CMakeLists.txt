@@ -7,9 +7,12 @@ add_subdirectory(API)
 add_library(acctarget SHARED
   AccAPI.cpp
   AccAPIImpl.cpp
-  DeviceManager.cpp
+  DataMapping.cpp
   Interface.cpp
   RuntimeState.cpp
+
+  DeviceManager.cpp
+  QueueManager.cpp
 
   ${LIBOMPACCSUPPORT_SOURCES}
 )
@@ -41,6 +44,16 @@ target_compile_definitions(acctarget PRIVATE
 
 
 target_link_libraries(acctarget PRIVATE LLVMOffloadStatic)
+
+# Link against flang_rt.runtime for Fortran descriptor support.
+# flang_rt.runtime is a sibling runtime; link against the shared library target.
+if(TARGET flang_rt.runtime.dynamic)
+  target_link_libraries(acctarget PRIVATE flang_rt.runtime.dynamic)
+elseif(TARGET flang_rt.runtime.static)
+  target_link_libraries(acctarget PRIVATE flang_rt.runtime.static)
+else()
+  message(FATAL_ERROR "flang_rt.runtime target not found")
+endif()
 
 target_compile_options(acctarget PRIVATE ${offload_compile_flags})
 target_link_options(acctarget PRIVATE ${offload_link_flags})

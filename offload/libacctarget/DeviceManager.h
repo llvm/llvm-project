@@ -122,6 +122,16 @@ public:
   acc_device_t getDeviceType();
   /// acc_set_device_type.
   void setDeviceType(acc_device_t DeviceType);
+
+  /// acc_init and the init directive.
+  void initDevices(acc_device_t DeviceType, int DeviceNum);
+  /// acc_shutdown and the shutdown directive.
+  void shutdownDevices(acc_device_t DeviceType, int DeviceNum);
+
+  size_t getDeviceProperty(int DeviceId, acc_device_t DeviceType,
+                           acc_device_property_t DeviceProperty);
+  const char *getDevicePropertyString(int DeviceId, acc_device_t DeviceType,
+                                      acc_device_property_t DeviceProperty);
   /// }
 
   /// Get the PluginManager device ID for the current device of type \p
@@ -141,6 +151,7 @@ public:
   /// Like getDevice, but report a fatal error if there is no such device.
   DeviceTy &getDeviceOrAbort(acc_device_t DeviceType, int DeviceNum);
   DeviceTy &getDeviceOrAbort(acc_device_t DeviceType = acc_device_current);
+  DeviceTy &getDeviceOrAbort(int DeviceNum);
 };
 
 extern DeviceManagerTy *DM;
