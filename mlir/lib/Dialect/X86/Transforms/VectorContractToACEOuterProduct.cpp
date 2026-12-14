@@ -174,34 +174,6 @@ static Value loadShuffleSelect(OpBuilder &rewriter, Location loc,
   return arith::SelectOp::create(rewriter, loc, cmp, shuffled, currentVec);
 }
 
-// Transposes a flat row-major [rows, K] operand into per-tile VNNI vectors.
-// Each 16-row block yields 4 vectors, one per K step (index = tile * 4 + k).
-//
-// For example, one 16-row block of a bf16 A (K = 8 per contraction):
-// ```
-//   %ptr = builtin.unrealized_conversion_cast %A
-//       : memref<32x128x128xbf16> to !llvm.ptr
-//   %A32 = builtin.unrealized_conversion_cast %ptr
-//       : !llvm.ptr to memref<32x128x64xi32>
-//   // Rows 0..3: 16 x i32 (8 x 2 bf16 K values) each.
-//   %r0 = vector.load %A32[%b, %m, %k] : memref<32x128x64xi32>, vector<16xi32>
-//   ...
-//   // Rows 4..15: 4 x i32, broadcast to all lanes and selected into lanes
-//   // [4j, 4j+3] of vector r for row 4j + r, using mask_1..mask_3.
-//   %cmp = arith.cmpi eq, %mask_1, %ones : vector<16xi32>
-//   %r4 = vector.load %A32[%b, %m4, %k] : memref<32x128x64xi32>, vector<4xi32>
-//   %b4 = vector.shuffle %r4, %r4 [0, 1, 2, 3, 0, 1, 2, 3, ...]
-//   %v0 = arith.select %cmp, %b4, %r0 : vector<16xi1>, vector<16xi32>
-//   ...
-//   %w0 = vector.bitcast %v0 : vector<16xi32> to vector<32xbf16>
-//   ...
-//   // Two shuffle stages produce one VNNI vector per K step.
-//   %s0 = vector.shuffle %w0, %w1 [0, 1, 32, 33, 2, 3, 34, 35, ...]
-//   ...
-//   %k0 = vector.shuffle %s0, %s2 [0, 1, 2, 3, 32, 33, 34, 35, ...]
-//       : vector<32xbf16>, vector<32xbf16>
-//   ... (%k1, %k2, %k3)
-// ```
 // Returns the type of an i32 view of `type` whose elements each pack
 // `blockingFactor` elements of the innermost dim, keeping its static layout.
 // The view is built from the aligned pointer, so the layout must be static.
@@ -232,6 +204,34 @@ static FailureOr<MemRefType> getI32ViewType(MemRefType type,
                                                 strides));
 }
 
+// Transposes a flat row-major [rows, K] operand into per-tile VNNI vectors.
+// Each 16-row block yields 4 vectors, one per K step (index = tile * 4 + k).
+//
+// For example, one 16-row block of a bf16 A (K = 8 per contraction):
+// ```
+//   %ptr = builtin.unrealized_conversion_cast %A
+//       : memref<32x128x128xbf16> to !llvm.ptr
+//   %A32 = builtin.unrealized_conversion_cast %ptr
+//       : !llvm.ptr to memref<32x128x64xi32>
+//   // Rows 0..3: 16 x i32 (8 x 2 bf16 K values) each.
+//   %r0 = vector.load %A32[%b, %m, %k] : memref<32x128x64xi32>, vector<16xi32>
+//   ...
+//   // Rows 4..15: 4 x i32, broadcast to all lanes and selected into lanes
+//   // [4j, 4j+3] of vector r for row 4j + r, using mask_1..mask_3.
+//   %cmp = arith.cmpi eq, %mask_1, %ones : vector<16xi32>
+//   %r4 = vector.load %A32[%b, %m4, %k] : memref<32x128x64xi32>, vector<4xi32>
+//   %b4 = vector.shuffle %r4, %r4 [0, 1, 2, 3, 0, 1, 2, 3, ...]
+//   %v0 = arith.select %cmp, %b4, %r0 : vector<16xi1>, vector<16xi32>
+//   ...
+//   %w0 = vector.bitcast %v0 : vector<16xi32> to vector<32xbf16>
+//   ...
+//   // Two shuffle stages produce one VNNI vector per K step.
+//   %s0 = vector.shuffle %w0, %w1 [0, 1, 32, 33, 2, 3, 34, 35, ...]
+//   ...
+//   %k0 = vector.shuffle %s0, %s2 [0, 1, 2, 3, 32, 33, 34, 35, ...]
+//       : vector<32xbf16>, vector<32xbf16>
+//   ... (%k1, %k2, %k3)
+// ```
 static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
                                            Value matrix, Type ipType,
                                            Value mask1, Value mask2,
@@ -824,16 +824,16 @@ static OperandLayout getOperandLayout(vector::ContractionOp contractOp) {
 // bf16 and 4 for i8/f8.
 //
 // Supported operand layouts:
-// --------------------------------------------------------------
+// ------------------------------------------------------------------
 // Layout                 |  A                    |  B
-// -----------------------|-----------------------|--------------
+// -----------------------|-----------------------|------------------
 // AVnniTrans_BVnni       |  VNNI, transposed     |  VNNI
 // AFlat_BVnni (TODO)     |  flat                 |  VNNI
 // AFlat_BFlat            |  flat                 |  flat
 // AFlatTrans_BFlat       |  flat, transposed     |  flat
 // AFlat_BFlatTrans       |  flat                 |  flat, transposed
 // AFlatTrans_BFlatTrans  |  flat, transposed     |  flat, transposed
-// --------------------------------------------------------------
+// ------------------------------------------------------------------
 //
 // For example, AFlat_BFlat (bf16, M = N = 32, K = 8):
 // ```
