@@ -1296,8 +1296,8 @@ public:
     if (extractVecType)
       finalRank = extractVecType.getRank();
 
-    // The new load is created at the position of the original load (see
-    // below), so any dynamic position must already be available there.
+    // The new load is inserted in place of the original one, so the dynamic
+    // positions must dominate it.
     ValueRange dynamicPos = op.getDynamicPosition();
     if (!dynamicPos.empty()) {
       DominanceInfo dom;
