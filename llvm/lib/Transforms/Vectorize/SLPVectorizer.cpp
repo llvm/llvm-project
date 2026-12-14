@@ -20230,8 +20230,13 @@ InstructionCost BoUpSLP::getSpillCost() {
   // Memoize the relationship between blocks, i.e. the spill scale if every
   // path between the blocks crosses a non-vectorized call, 0 if there is (at
   // least one) call-free path. This allows to skip the analysis of the same
-  // block paths multiple times.
-  SmallDenseMap<std::pair<const BasicBlock *, const BasicBlock *>, uint64_t>
+  // block paths multiple times. The key is (user block, PHI incoming block
+  // or nullptr for a non-PHI user, operand block). The incoming block is part
+  // of the key, so that different incoming edges of a PHI do not share a
+  // result.
+  SmallDenseMap<
+      std::tuple<const BasicBlock *, const BasicBlock *, const BasicBlock *>,
+      uint64_t>
       ParentOpParentToPreds;
   // Memoize whether a basic block contains a non-terminator no-return call.
   // Such blocks are dead-end paths in normal control flow (execution does not
@@ -20294,9 +20299,11 @@ InstructionCost BoUpSLP::getSpillCost() {
     }
     return (Outermost && LoopBodyHasCall(Outermost)) ? Outermost : nullptr;
   };
-  auto CheckPredecessors = [&](BasicBlock *Root, BasicBlock *Pred,
+  auto CheckPredecessors = [&](BasicBlock *Root,
+                               BasicBlock *IncomingBBToPhiUser,
                                BasicBlock *OpParent) {
-    auto Key = std::make_pair(Root, OpParent);
+    std::tuple<const BasicBlock *, const BasicBlock *, const BasicBlock *> Key(
+        Root, IncomingBBToPhiUser, OpParent);
     if (auto It = ParentOpParentToPreds.find(Key);
         It != ParentOpParentToPreds.end())
       return It->second;
@@ -20306,71 +20313,93 @@ InstructionCost BoUpSLP::getSpillCost() {
       Res = getLoopNestScale(L);
       return Res;
     }
+
+    // A PHI uses its operand at the end of the incoming block, so the walk
+    // starts at that block. For other users it starts at the predecessors of
+    // Root.
+    const bool IsNonPHIUser = (IncomingBBToPhiUser == nullptr);
     SmallVector<BasicBlock *> Worklist;
-    if (Pred)
-      Worklist.push_back(Pred);
+    if (IncomingBBToPhiUser)
+      Worklist.push_back(IncomingBBToPhiUser);
     else
       Worklist.append(pred_begin(Root), pred_end(Root));
+
     SmallPtrSet<const BasicBlock *, 16> Visited;
-    // With "at least one call-free path" semantics we can only reliably
-    // memoize the exact (Root, OpParent) query. Pairs for intermediate
-    // blocks that were visited during the BFS are not necessarily
-    // call-free-reachable to OpParent themselves - we may have reached
-    // OpParent through a *sibling* path that bypassed them.
-    // We return 0 (no spill cost) if at least one backward path from
-    // some predecessor of Root back to OpParent is call-free. Only when
-    // *every* such path goes through a non-vec call do we charge the spill
-    // cost: only then is it actually necessary to keep the vectorized value
-    // live across a call and therefore spill/reload it.
-    //
-    // A BB is only explored further (its predecessors added to the worklist)
-    // when it is itself call-free and not strictly dominated by Root (blocks
-    // dominated by Root are only reachable via loop back-edges - they sit
-    // *after* Root in forward execution and must not be counted).
-    //
-    // If we ever pop OpParent from the worklist, we have reached it through
-    // a chain of call-free, non-dominated blocks: a call-free path exists
-    // and we return 0. If the worklist is exhausted or the scan budget
-    // overflows without reaching OpParent, no call-free path was found and
-    // we return the scale of the loop containing Root, so the caller charges
-    // the spill cost.
+
+    // Walk backward through call-free blocks until OpParent is reached.
+    // - OpParent is reached: a call-free path exists, return 0.
+    // - The worklist is empty or the scan budget is used up: no call-free
+    //   path was found, return the spill scale of Root.
+    // Only the result for Key is memoized. A visited block gets no result of
+    // its own, because the call-free path may bypass it.
     while (!Worklist.empty()) {
       BasicBlock *BB = Worklist.pop_back_val();
       if (BB == OpParent)
         return Res;
       if (!Visited.insert(BB).second)
         continue;
-      // Blocks strictly dominated by Root are reached only *after* Root in
-      // forward execution (via loop back-edges); skip them and their
-      // dominated predecessors.
-      if (DT->properlyDominates(Root, BB))
+
+      // In case of a non-PHI user we can skip Root and the blocks it
+      // dominates. Because OpParent dominates Root, any path through such
+      // a block BB looks like this:
+      //   OpParent -> ... -> Root -> ... -> BB -> ... -> Root
+      // It contains the shorter path OpParent -> ... -> Root, which does not
+      // go through BB. If the shorter path has a call, so does the longer one.
+      // If it does not, we find it from another predecessor of Root.
+      //
+      // For a PHI user, Root can dominate the incoming block. Example:
+      //   header -> body -> latch -> header
+      // The PHI is in header (Root) and the operand is in body (OpParent).
+      // The only path for the value is body -> latch -> header. Root dominates
+      // latch, so skipping latch would never add body to the worklist.
+      // The same argument holds with the incoming block in place of Root.
+      // The difference is that the operand is used at the end of the incoming
+      // block, so we must check the incoming block itself and skip only blocks
+      // it strictly dominates.
+      if (IsNonPHIUser ? DT->dominates(Root, BB)
+                       : DT->properlyDominates(IncomingBBToPhiUser, BB))
         continue;
+
       // A block containing a no-return call cannot reach Root via the
       // forward edge being analyzed: execution does not continue past the
       // no-return call, so the BB -> ... -> Root path is dead. Drop the
       // block from the analysis without following its predecessors.
       if (BlockHasNoReturnCall(BB))
         continue;
-      auto Pair = std::make_pair(BB, OpParent);
-      if (auto It = ParentOpParentToPreds.find(Pair);
+      unsigned BlockSize = BB->size();
+      if (BlockSize > static_cast<unsigned>(Opts.slp_schedule_budget))
+        continue;
+      // Scanning BB costs BlockSize of the scan budget.
+      const unsigned BudgetAfterBBScanned = Budget + BlockSize;
+      if (BudgetAfterBBScanned > BudgetLimit)
+        break;
+      const bool HasNonVecCall =
+          !isa<CatchSwitchInst>(BB->getTerminator()) &&
+          !CheckForNonVecCallsInSameBlock(&*BB->getFirstNonPHIOrAlloca(),
+                                          BB->getTerminator());
+      // CheckForNonVecCallsInSameBlock increments Budget for every instruction
+      // it visits. Overwrite Budget so that BB is not counted twice.
+      Budget = BudgetAfterBBScanned;
+      if (HasNonVecCall)
+        continue;
+
+      // An earlier query with a non-PHI user in BB may have cached a result for
+      // BB. That result covers only the paths from OpParent to the start of BB.
+      // BB itself was checked by the caller, and only up to that user:
+      //   BB:
+      //     ...     <- checked by the caller
+      //     user of the earlier query
+      //     call    <- not checked
+      // So the result can be used only now, after the whole BB was scanned.
+      if (auto It = ParentOpParentToPreds.find({BB, nullptr, OpParent});
           It != ParentOpParentToPreds.end()) {
-        // BB is known to reach OpParent via a call-free path.
+        // There is a call-free path from OpParent to BB.
         if (It->second == 0)
           return Res;
         // BB is known to be blocked from OpParent by calls; keep checking
         // other paths.
         continue;
       }
-      unsigned BlockSize = BB->size();
-      if (BlockSize > static_cast<unsigned>(Opts.slp_schedule_budget))
-        continue;
-      Budget += BlockSize;
-      if (Budget > BudgetLimit)
-        break;
-      if (!isa<CatchSwitchInst>(BB->getTerminator()) &&
-          !CheckForNonVecCallsInSameBlock(&*BB->getFirstNonPHIOrAlloca(),
-                                          BB->getTerminator()))
-        continue;
       Worklist.append(pred_begin(BB), pred_end(BB));
     }
     Res = GetSpillScale(Root);
@@ -20526,9 +20555,6 @@ InstructionCost BoUpSLP::getSpillCost() {
         }
         continue;
       }
-      BasicBlock *Pred = nullptr;
-      if (auto *Phi = dyn_cast<PHINode>(Entry->getMainOp()))
-        Pred = Phi->getIncomingBlock(Op->UserTreeIndex.EdgeIdx);
       BasicBlock *OpParent;
       Instruction *OpLastInst;
       if (Op->isGather()) {
@@ -20575,7 +20601,11 @@ InstructionCost BoUpSLP::getSpillCost() {
         continue;
       }
       // 3. Check the predecessors of entry's block till op's block.
-      if (uint64_t Scale = CheckPredecessors(Parent, Pred, OpParent))
+      BasicBlock *OpPhiIncomingBlock = nullptr;
+      if (auto *Phi = dyn_cast<PHINode>(Entry->getMainOp()))
+        OpPhiIncomingBlock = Phi->getIncomingBlock(Op->UserTreeIndex.EdgeIdx);
+      if (uint64_t Scale =
+              CheckPredecessors(Parent, OpPhiIncomingBlock, OpParent))
         AddCosts(Op, Scale);
     }
   }
