@@ -70,7 +70,9 @@ MDNode *MDBuilder::createBranchWeights(ArrayRef<uint32_t> Weights,
 MDNode *MDBuilder::createUnpredictable() { return MDNode::get(Context, {}); }
 
 MDNode *MDBuilder::createFunctionEntryCount(
-    uint64_t Count, const DenseSet<GlobalValue::GUID> *Imports) {
+    uint64_t Count, const DenseSet<GlobalValue::GUID> *Imports,
+    ArrayRef<std::pair<GlobalValue::GUID, GlobalValue::GUID>>
+        InlineContextRoots) {
   Type *Int64Ty = Type::getInt64Ty(Context);
   SmallVector<Metadata *, 8> Ops;
   Ops.push_back(createString(MDProfLabels::FunctionEntryCount));
@@ -80,6 +82,13 @@ MDNode *MDBuilder::createFunctionEntryCount(
     llvm::sort(OrderID);
     for (auto ID : OrderID)
       Ops.push_back(createConstant(ConstantInt::get(Int64Ty, ID)));
+  }
+  if (!InlineContextRoots.empty()) {
+    Ops.push_back(createString(MDProfLabels::InlineContextRoots));
+    for (auto [Inlinee, Root] : InlineContextRoots) {
+      Ops.push_back(createConstant(ConstantInt::get(Int64Ty, Inlinee)));
+      Ops.push_back(createConstant(ConstantInt::get(Int64Ty, Root)));
+    }
   }
   return MDNode::get(Context, Ops);
 }

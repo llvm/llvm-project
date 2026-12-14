@@ -1086,6 +1086,24 @@ void Function::setValueSubclassDataBit(unsigned Bit, bool On) {
     setValueSubclassData(getSubclassDataFromValue() & ~(1 << Bit));
 }
 
+/// Return the function_entry_count metadata of \p F, or nullptr.
+static MDNode *getFunctionEntryCountMD(const Function &F) {
+  if (MDNode *MD = F.getMetadata(LLVMContext::MD_prof))
+    if (MDString *MDS = dyn_cast_or_null<MDString>(MD->getOperand(0)))
+      if (MDS->getString() == MDProfLabels::FunctionEntryCount)
+        return MD;
+  return nullptr;
+}
+
+/// Return the index of the "inline_context_roots" string in the
+/// function_entry_count metadata \p MD, or its number of operands if absent.
+static unsigned getInlineContextRootsIndex(const MDNode &MD) {
+  for (unsigned I = 2, E = MD.getNumOperands(); I < E; ++I)
+    if (isa<MDString>(MD.getOperand(I)))
+      return I;
+  return MD.getNumOperands();
+}
+
 void Function::setEntryCount(uint64_t Count,
                              const DenseSet<GlobalValue::GUID> *S) {
   auto ImportGUIDs = getImportGUIDs();
@@ -1093,7 +1111,22 @@ void Function::setEntryCount(uint64_t Count,
     S = &ImportGUIDs;
 
   MDBuilder MDB(getContext());
-  setMetadata(LLVMContext::MD_prof, MDB.createFunctionEntryCount(Count, S));
+  setMetadata(LLVMContext::MD_prof,
+              MDB.createFunctionEntryCount(Count, S, getInlineContextRoots()));
+}
+
+void Function::setInlineContextRoots(
+    ArrayRef<std::pair<GlobalValue::GUID, GlobalValue::GUID>> Roots) {
+  MDNode *MD = getFunctionEntryCountMD(*this);
+  if (!MD)
+    return;
+  // Keep the count as is, as it may be -1 for no samples.
+  uint64_t Count =
+      mdconst::extract<ConstantInt>(MD->getOperand(1))->getZExtValue();
+  DenseSet<GlobalValue::GUID> ImportGUIDs = getImportGUIDs();
+  MDBuilder MDB(getContext());
+  setMetadata(LLVMContext::MD_prof,
+              MDB.createFunctionEntryCount(Count, &ImportGUIDs, Roots));
 }
 
 std::optional<uint64_t> Function::getEntryCount() const {
@@ -1115,13 +1148,26 @@ std::optional<uint64_t> Function::getEntryCount() const {
 
 DenseSet<GlobalValue::GUID> Function::getImportGUIDs() const {
   DenseSet<GlobalValue::GUID> R;
-  if (MDNode *MD = getMetadata(LLVMContext::MD_prof))
-    if (MDString *MDS = dyn_cast<MDString>(MD->getOperand(0)))
-      if (MDS->getString() == MDProfLabels::FunctionEntryCount)
-        for (unsigned i = 2; i < MD->getNumOperands(); i++)
-          R.insert(mdconst::extract<ConstantInt>(MD->getOperand(i))
-                       ->getValue()
-                       .getZExtValue());
+  if (MDNode *MD = getFunctionEntryCountMD(*this))
+    for (unsigned I = 2, E = getInlineContextRootsIndex(*MD); I < E; ++I)
+      R.insert(mdconst::extract<ConstantInt>(MD->getOperand(I))
+                   ->getValue()
+                   .getZExtValue());
+  return R;
+}
+
+SmallVector<std::pair<GlobalValue::GUID, GlobalValue::GUID>>
+Function::getInlineContextRoots() const {
+  SmallVector<std::pair<GlobalValue::GUID, GlobalValue::GUID>> R;
+  MDNode *MD = getFunctionEntryCountMD(*this);
+  if (!MD)
+    return R;
+  auto GetGUID = [&](unsigned I) {
+    return mdconst::extract<ConstantInt>(MD->getOperand(I))->getZExtValue();
+  };
+  for (unsigned I = getInlineContextRootsIndex(*MD) + 1;
+       I + 1 < MD->getNumOperands(); I += 2)
+    R.emplace_back(GetGUID(I), GetGUID(I + 1));
   return R;
 }
 

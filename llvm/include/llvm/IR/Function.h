@@ -316,6 +316,19 @@ public:
   /// sample PGO, to enable the same inlines as the profiled optimized binary.
   DenseSet<GlobalValue::GUID> getImportGUIDs() const;
 
+  /// Returns the (inlinee GUID, top-level root GUID) pairs recorded in the
+  /// entry count metadata for sample PGO: each pair says that the inlinee is
+  /// inlined into the root in the profile.
+  SmallVector<std::pair<GlobalValue::GUID, GlobalValue::GUID>>
+  getInlineContextRoots() const;
+
+  /// Record \p Roots, (inlinee GUID, top-level root GUID) pairs, in the entry
+  /// count metadata, keeping the entry count and the import GUIDs. Has no
+  /// effect if the function has no entry count metadata. The pairs are kept
+  /// when the entry count is updated with setEntryCount().
+  void setInlineContextRoots(
+      ArrayRef<std::pair<GlobalValue::GUID, GlobalValue::GUID>> Roots);
+
   /// hasGC/getGC/setGC/clearGC - The name of the garbage collection algorithm
   ///                             to use during code generation.
   bool hasGC() const {

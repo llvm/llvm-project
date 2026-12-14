@@ -2999,6 +2999,31 @@ void Verifier::verifyFunctionMetadata(
             MD);
       Check(isa<ConstantAsMetadata>(MD->getOperand(1)),
             "expected integer argument to function_entry_count", MD);
+
+      // The import GUIDs may be followed by "inline_context_roots" and
+      // (inlinee GUID, top-level root GUID) pairs.
+      unsigned RootsIdx = MD->getNumOperands();
+      for (unsigned I = 2, E = MD->getNumOperands(); I < E; ++I) {
+        const Metadata *Op = MD->getOperand(I);
+        if (const auto *S = dyn_cast_or_null<MDString>(Op)) {
+          Check(S->getString() == MDProfLabels::InlineContextRoots,
+                "expected 'inline_context_roots' string in "
+                "function_entry_count",
+                MD);
+          Check(RootsIdx == E,
+                "expected at most one 'inline_context_roots' string in "
+                "function_entry_count",
+                MD);
+          RootsIdx = I;
+          continue;
+        }
+        Check(isa_and_nonnull<ConstantAsMetadata>(Op),
+              "expected integer GUID in function_entry_count", MD);
+      }
+      Check(RootsIdx == MD->getNumOperands() ||
+                (MD->getNumOperands() - RootsIdx - 1) % 2 == 0,
+            "expected (inlinee, root) GUID pairs after 'inline_context_roots'",
+            MD);
     } else if (Pair.first == LLVMContext::MD_kcfi_type) {
       MDNode *MD = Pair.second;
       Check(MD->getNumOperands() == 1,

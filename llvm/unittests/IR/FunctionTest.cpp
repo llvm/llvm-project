@@ -9,7 +9,9 @@
 #include "llvm/IR/Function.h"
 #include "llvm-c/Core.h"
 #include "llvm/AsmParser/Parser.h"
+#include "llvm/IR/Instructions.h"
 #include "llvm/IR/Module.h"
+#include "llvm/IR/Verifier.h"
 #include "llvm/Support/SourceMgr.h"
 #include "gtest/gtest.h"
 using namespace llvm;
@@ -655,6 +657,47 @@ TEST(FunctionTest, NoIPAInterposable) {
   EXPECT_TRUE(M->getFunction("foo")->isDefinitionExact());
   EXPECT_TRUE(M->getFunction("bar")->isInterposable());
   EXPECT_FALSE(M->getFunction("bar")->isDefinitionExact());
+}
+
+// The (inlinee, root) GUID pairs are kept apart from the import GUIDs in the
+// entry count metadata, and survive updates of the entry count.
+TEST(FunctionTest, InlineContextRoots) {
+  LLVMContext C;
+  Module M("test", C);
+  Function *F = Function::Create(FunctionType::get(Type::getVoidTy(C), false),
+                                 GlobalValue::ExternalLinkage, "f", M);
+  ReturnInst::Create(C, BasicBlock::Create(C, "entry", F));
+  using GUIDPair = std::pair<GlobalValue::GUID, GlobalValue::GUID>;
+
+  // No entry count metadata to record the pairs in.
+  F->setInlineContextRoots({{1, 2}});
+  EXPECT_FALSE(F->getMetadata(LLVMContext::MD_prof));
+
+  DenseSet<GlobalValue::GUID> Imports = {10, 20};
+  F->setEntryCount(-1, &Imports);
+  EXPECT_TRUE(F->getInlineContextRoots().empty());
+
+  const GUIDPair Roots[] = {{1, 2}, {1, 3}};
+  F->setInlineContextRoots(Roots);
+  EXPECT_EQ(F->getImportGUIDs(), Imports);
+  EXPECT_EQ(F->getInlineContextRoots(), ArrayRef(Roots));
+  EXPECT_FALSE(F->getEntryCount());
+  EXPECT_FALSE(verifyFunction(*F, &errs()));
+
+  // Updating the entry count, with or without new imports, keeps the pairs.
+  F->setEntryCount(100);
+  EXPECT_EQ(F->getEntryCount(), 100u);
+  EXPECT_EQ(F->getImportGUIDs(), Imports);
+  EXPECT_EQ(F->getInlineContextRoots(), ArrayRef(Roots));
+  DenseSet<GlobalValue::GUID> NewImports = {30};
+  F->setEntryCount(200, &NewImports);
+  EXPECT_EQ(F->getImportGUIDs(), NewImports);
+  EXPECT_EQ(F->getInlineContextRoots(), ArrayRef(Roots));
+
+  // Clearing the pairs removes the marker.
+  F->setInlineContextRoots({});
+  EXPECT_TRUE(F->getInlineContextRoots().empty());
+  EXPECT_EQ(F->getMetadata(LLVMContext::MD_prof)->getNumOperands(), 3u);
 }
 
 } // end namespace
