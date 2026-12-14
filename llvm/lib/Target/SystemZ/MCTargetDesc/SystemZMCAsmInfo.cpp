@@ -14,14 +14,20 @@
 
 using namespace llvm;
 
-constexpr EnumStringDef<MCAsmInfo::AtSpecifierKind> AtSpecifierDefs[] = {
+constexpr EnumStringDef<MCAsmInfo::AtSpecifierKind> AtSpecifierDefsELF[] = {
     {{"DTPOFF"}, SystemZ::S_DTPOFF}, {{"GOT"}, SystemZ::S_GOT},
     {{"GOTENT"}, SystemZ::S_GOTENT}, {{"INDNTPOFF"}, SystemZ::S_INDNTPOFF},
     {{"NTPOFF"}, SystemZ::S_NTPOFF}, {{"PLT"}, SystemZ::S_PLT},
     {{"TLSGD"}, SystemZ::S_TLSGD},   {{"TLSLD"}, SystemZ::S_TLSLD},
     {{"TLSLDM"}, SystemZ::S_TLSLDM},
 };
-constexpr auto atSpecifiers = BUILD_ENUM_STRINGS(AtSpecifierDefs);
+constexpr EnumStringDef<MCAsmInfo::AtSpecifierKind> AtSpecifierDefsGOFF[] = {
+    {{"AD"}, SystemZ::S_None}, {{"QD"}, SystemZ::S_QCon},
+    {{"RD"}, SystemZ::S_RCon}, {{"VD"}, SystemZ::S_VCon},
+    {{"JD"}, SystemZ::S_JCon},
+};
+constexpr auto atSpecifiersELF = BUILD_ENUM_STRINGS(AtSpecifierDefsELF);
+constexpr auto atSpecifiersGOFF = BUILD_ENUM_STRINGS(AtSpecifierDefsGOFF);
 
 SystemZMCAsmInfoELF::SystemZMCAsmInfoELF(const Triple &TT,
                                          const MCTargetOptions &Options)
@@ -35,7 +41,7 @@ SystemZMCAsmInfoELF::SystemZMCAsmInfoELF(const Triple &TT,
   SupportsDebugInformation = true;
   ZeroDirective = "\t.space\t";
 
-  initializeAtSpecifiers(atSpecifiers);
+  initializeAtSpecifiers(atSpecifiersELF);
 }
 
 SystemZMCAsmInfoGOFF::SystemZMCAsmInfoGOFF(const Triple &TT,
@@ -56,26 +62,11 @@ SystemZMCAsmInfoGOFF::SystemZMCAsmInfoGOFF(const Triple &TT,
   SupportsDebugInformation = true;
   DwarfSectionOffSpecifierExpr = SystemZ::S_QCon;
 
-  initializeAtSpecifiers(atSpecifiers);
+  initializeAtSpecifiers(atSpecifiersGOFF);
 
   SpecifierExprPrintFn = [](const MCAsmInfo &MAI, raw_ostream &OS,
                             const MCSpecifierExpr &Expr) {
-    switch (Expr.getSpecifier()) {
-    case SystemZ::S_None:
-      OS << "AD";
-      break;
-    case SystemZ::S_QCon:
-      OS << "QD";
-      break;
-    case SystemZ::S_RCon:
-      OS << "RD";
-      break;
-    case SystemZ::S_VCon:
-      OS << "VD";
-      break;
-    default:
-      llvm_unreachable("Invalid kind");
-    }
+    OS << MAI.getSpecifierName(Expr.getSpecifier());
     OS << '(';
     MAI.printExpr(OS, *Expr.getSubExpr());
     OS << ')';

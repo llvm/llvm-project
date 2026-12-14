@@ -178,9 +178,8 @@ static void setAMDGPUAtomicMetadata(CIRGenFunction &cgf, mlir::Operation *op,
     return;
 
   // Lowering keeps this only on a flat pointer.
-  mlir::UnitAttr unit = cgf.getBuilder().getUnitAttr();
   if (isAMDGCN && expr->threadPrivateMemoryAtomicsAreUndefined())
-    op->setAttr(cir::CIRDialect::getAMDGPUNoPrivateAddrSpaceAttrName(), unit);
+    cir::setUnitAttr(op, cir::UnitAttrKind::AMDGPUNoPrivateAddrSpace);
 
   // Only a read-modify-write instruction carries these; a plain load, store or
   // cmpxchg does not.
@@ -189,16 +188,16 @@ static void setAMDGPUAtomicMetadata(CIRGenFunction &cgf, mlir::Operation *op,
 
   clang::AtomicOptions atomicOpts = cgf.cgm.getAtomicOpts();
   if (!atomicOpts.getOption(clang::AtomicOptionKind::FineGrainedMemory))
-    op->setAttr(cir::CIRDialect::getAMDGPUNoFineGrainedMemoryAttrName(), unit);
+    cir::setUnitAttr(op, cir::UnitAttrKind::AMDGPUNoFineGrainedMemory);
   if (!atomicOpts.getOption(clang::AtomicOptionKind::RemoteMemory))
-    op->setAttr(cir::CIRDialect::getAMDGPUNoRemoteMemoryAttrName(), unit);
+    cir::setUnitAttr(op, cir::UnitAttrKind::AMDGPUNoRemoteMemory);
   // Denormal flushing only matters for a float add.
   auto fetchOp = mlir::dyn_cast<cir::AtomicFetchOp>(op);
   if (fetchOp &&
       atomicOpts.getOption(clang::AtomicOptionKind::IgnoreDenormalMode) &&
       fetchOp.getBinop() == cir::AtomicFetchKind::Add &&
       mlir::isa<cir::SingleType>(fetchOp.getVal().getType()))
-    op->setAttr(cir::CIRDialect::getAMDGPUIgnoreDenormalModeAttrName(), unit);
+    cir::setUnitAttr(op, cir::UnitAttrKind::AMDGPUIgnoreDenormalMode);
 }
 
 // This function emits any expression (scalar, complex, or aggregate)
@@ -383,8 +382,7 @@ mlir::Value AtomicInfo::emitAtomicLoadOp(cir::MemOrder order, bool isVolatile,
   cir::LoadOp op =
       cgf.getBuilder().createLoad(loc, addr, /*isVolatile=*/isVolatile);
   op.setMemOrder(order);
-
-  assert(!cir::MissingFeatures::opTBAA());
+  cgf.decorateOperationWithTBAA(op, lvalue.getTBAAInfo());
   return op;
 }
 
@@ -543,7 +541,7 @@ static void emitAtomicCmpXchg(CIRGenFunction &cgf, AtomicExpr *e, bool isWeak,
       cir::MemOrderAttr::get(&cgf.getMLIRContext(), successOrder),
       cir::MemOrderAttr::get(&cgf.getMLIRContext(), failureOrder),
       cir::SyncScopeKindAttr::get(&cgf.getMLIRContext(), scope),
-      builder.getI64IntegerAttr(ptr.getAlignment().getAsAlign().value()));
+      builder.getAlignmentAttr(ptr.getAlignment()));
 
   cmpxchg.setIsVolatile(e->isVolatile());
   cmpxchg.setWeak(isWeak);
@@ -930,17 +928,15 @@ static void emitAtomicOp(CIRGenFunction &cgf, AtomicExpr *expr, Address dest,
   case AtomicExpr::AO__atomic_test_and_set: {
     auto op = cir::AtomicTestAndSetOp::create(
         builder, loc, ptr.getPointer(), order,
-        builder.getI64IntegerAttr(ptr.getAlignment().getQuantity()),
-        expr->isVolatile());
+        builder.getAlignmentAttr(ptr.getAlignment()), expr->isVolatile());
     builder.createStore(loc, op, dest);
     return;
   }
 
   case AtomicExpr::AO__atomic_clear: {
-    cir::AtomicClearOp::create(
-        builder, loc, ptr.getPointer(), order,
-        builder.getI64IntegerAttr(ptr.getAlignment().getQuantity()),
-        expr->isVolatile());
+    cir::AtomicClearOp::create(builder, loc, ptr.getPointer(), order,
+                               builder.getAlignmentAttr(ptr.getAlignment()),
+                               expr->isVolatile());
     return;
   }
 
@@ -1794,8 +1790,7 @@ void CIRGenFunction::emitAtomicStore(RValue rvalue, LValue dest,
     // Other decoration.
     if (isVolatile)
       store.setIsVolatile(true);
-
-    assert(!cir::MissingFeatures::opLoadStoreTbaa());
+    decorateOperationWithTBAA(store, dest.getTBAAInfo());
     return;
   }
 

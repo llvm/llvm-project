@@ -1896,7 +1896,8 @@ SDValue SystemZTargetLowering::LowerAsmOutputForConstraint(
     Chain = Glue.getValue(1);
   } else
     Glue = DAG.getCopyFromReg(Chain, DL, SystemZ::CC, MVT::i32);
-  return getCCResult(DAG, Glue);
+  // The CC value is computed as i32, so convert it to the output type.
+  return DAG.getZExtOrTrunc(getCCResult(DAG, Glue), DL, OpInfo.ConstraintVT);
 }
 
 void SystemZTargetLowering::LowerAsmOperandForConstraint(
@@ -2206,6 +2207,9 @@ SDValue SystemZTargetLowering::LowerFormalArguments(
       case MVT::f128:
         NumFixedFPRs += 2;
         RC = &SystemZ::FP128BitRegClass;
+        break;
+      case MVT::i128:
+        RC = &SystemZ::VR128BitRegClass;
         break;
       case MVT::v16i8:
       case MVT::v8i16:
@@ -2548,10 +2552,11 @@ SystemZTargetLowering::LowerCall(CallLoweringInfo &CLI,
       ArgValue = convertValVTToLocVT(DAG, DL, VA, ArgValue);
 
     if (VA.isRegLoc()) {
-      // In XPLINK64, for the 128-bit vararg case, ArgValue is bitcasted to a
-      // MVT::i128 type. We decompose the 128-bit type to a pair of its high
-      // and low values.
-      if (VA.getLocVT() == MVT::i128)
+      // i128 in a GR128 register pair (e.g. R2Q) must be decomposed into
+      // hi/lo GPR halves. i128 assigned to a VR128 vector register (V24-V31)
+      // is passed directly — do not decompose in that case.
+      if (VA.getLocVT() == MVT::i128 &&
+          !SystemZ::VR128BitRegClass.contains(VA.getLocReg()))
         ArgValue = lowerI128ToGR128(DAG, ArgValue);
       // Queue up the argument copies and emit them at the end.
       RegsToPass.push_back(std::make_pair(VA.getLocReg(), ArgValue));
@@ -2725,9 +2730,10 @@ bool SystemZTargetLowering::CanLowerReturn(
     const Type *RetTy) const {
   // Special case that we cannot easily detect in RetCC_SystemZ since
   // i128 may not be a legal type.
-  for (auto &Out : Outs)
-    if (Out.ArgVT.isScalarInteger() && Out.ArgVT.getSizeInBits() > 64)
-      return false;
+  if (!Subtarget.isTargetzOS())
+    for (auto &Out : Outs)
+      if (Out.ArgVT.isScalarInteger() && Out.ArgVT.getSizeInBits() > 64)
+        return false;
 
   SmallVector<CCValAssign, 16> RetLocs;
   CCState RetCCInfo(CallConv, IsVarArg, MF, RetLocs, Context);
@@ -6901,7 +6907,7 @@ static SDValue convertToF16(SDValue Op, SelectionDAG &DAG) {
                              DAG.getConstant(48, DL, MVT::i64));
   SDValue BCast = DAG.getNode(ISD::BITCAST, DL, MVT::f64, Shft);
   SDValue F16Val =
-      DAG.getTargetExtractSubreg(SystemZ::subreg_h16, DL, MVT::f16, BCast);
+      DAG.getTargetExtractSubreg(SystemZ::subreg_hh16, DL, MVT::f16, BCast);
   return F16Val;
 }
 
@@ -6910,7 +6916,7 @@ static SDValue convertFromF16(SDValue Op, SDLoc DL, SelectionDAG &DAG) {
   assert(Op.getSimpleValueType() == MVT::f16 &&
          "Expected to convert f16 to i64.");
   SDNode *U32 = DAG.getMachineNode(TargetOpcode::IMPLICIT_DEF, DL, MVT::f64);
-  SDValue In64 = DAG.getTargetInsertSubreg(SystemZ::subreg_h16, DL, MVT::f64,
+  SDValue In64 = DAG.getTargetInsertSubreg(SystemZ::subreg_hh16, DL, MVT::f64,
                                            SDValue(U32, 0), Op);
   SDValue BCast = DAG.getNode(ISD::BITCAST, DL, MVT::i64, In64);
   SDValue Shft = DAG.getNode(ISD::SRL, DL, MVT::i64, BCast,
@@ -8635,17 +8641,22 @@ SDValue SystemZTargetLowering::combineEXTRACT_VECTOR_ELT(
 
   // Pull BSWAP out of a vector extraction.
   if (Op.getOpcode() == ISD::BSWAP && Op.hasOneUse()) {
-    EVT VecVT = Op.getValueType();
-    EVT EltVT = VecVT.getVectorElementType();
-    Op = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, SDLoc(N), EltVT,
-                     Op.getOperand(0), N->getOperand(1));
-    DCI.AddToWorklist(Op.getNode());
-    Op = DAG.getNode(ISD::BSWAP, SDLoc(N), EltVT, Op);
-    if (EltVT != N->getValueType(0)) {
+    // Only handle the case where the element is not extended to
+    // avoid potentially re-introducing illegal type operations.
+    if (N->getValueType(0) ==
+        N->getOperand(0).getValueType().getVectorElementType()) {
+      EVT VecVT = Op.getValueType();
+      EVT EltVT = VecVT.getVectorElementType();
+      Op = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, SDLoc(N), EltVT,
+                       Op.getOperand(0), N->getOperand(1));
       DCI.AddToWorklist(Op.getNode());
-      Op = DAG.getNode(ISD::BITCAST, SDLoc(N), N->getValueType(0), Op);
+      Op = DAG.getNode(ISD::BSWAP, SDLoc(N), EltVT, Op);
+      if (EltVT != N->getValueType(0)) {
+        DCI.AddToWorklist(Op.getNode());
+        Op = DAG.getNode(ISD::BITCAST, SDLoc(N), N->getValueType(0), Op);
+      }
+      return Op;
     }
-    return Op;
   }
 
   // Try to simplify a vector extraction.
@@ -8917,22 +8928,26 @@ SDValue SystemZTargetLowering::combineBSWAP(
         Elt.getOpcode() == ISD::BSWAP || Elt.isUndef() ||
         (canLoadStoreByteSwapped(N->getValueType(0)) &&
          ISD::isNON_EXTLoad(Elt.getNode()) && Elt.hasOneUse())) {
-      EVT VecVT = N->getValueType(0);
-      EVT EltVT = N->getValueType(0).getVectorElementType();
-      if (VecVT != Vec.getValueType()) {
-        Vec = DAG.getNode(ISD::BITCAST, SDLoc(N), VecVT, Vec);
+      // Only handle the case where the element is not truncated to
+      // avoid potentially re-introducing illegal type operations.
+      if (Vec.getValueType().getVectorElementType() == Elt.getValueType()) {
+        EVT VecVT = N->getValueType(0);
+        EVT EltVT = N->getValueType(0).getVectorElementType();
+        if (VecVT != Vec.getValueType()) {
+          Vec = DAG.getNode(ISD::BITCAST, SDLoc(N), VecVT, Vec);
+          DCI.AddToWorklist(Vec.getNode());
+        }
+        if (EltVT != Elt.getValueType()) {
+          Elt = DAG.getNode(ISD::BITCAST, SDLoc(N), EltVT, Elt);
+          DCI.AddToWorklist(Elt.getNode());
+        }
+        Vec = DAG.getNode(ISD::BSWAP, SDLoc(N), VecVT, Vec);
         DCI.AddToWorklist(Vec.getNode());
-      }
-      if (EltVT != Elt.getValueType()) {
-        Elt = DAG.getNode(ISD::BITCAST, SDLoc(N), EltVT, Elt);
+        Elt = DAG.getNode(ISD::BSWAP, SDLoc(N), EltVT, Elt);
         DCI.AddToWorklist(Elt.getNode());
+        return DAG.getNode(ISD::INSERT_VECTOR_ELT, SDLoc(N), VecVT, Vec, Elt,
+                           Idx);
       }
-      Vec = DAG.getNode(ISD::BSWAP, SDLoc(N), VecVT, Vec);
-      DCI.AddToWorklist(Vec.getNode());
-      Elt = DAG.getNode(ISD::BSWAP, SDLoc(N), EltVT, Elt);
-      DCI.AddToWorklist(Elt.getNode());
-      return DAG.getNode(ISD::INSERT_VECTOR_ELT, SDLoc(N), VecVT,
-                         Vec, Elt, Idx);
     }
   }
 
