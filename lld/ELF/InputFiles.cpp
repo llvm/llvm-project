@@ -1104,13 +1104,19 @@ static void parseGnuPropertyNote(Ctx &ctx, ELFFileBase &f,
     if (desc.size() < alignTo<(ELFT::Is64Bits ? 8 : 4)>(size))
       return void(err(place) << "program property is too short");
 
-    if (type == featureAndType) {
+    if (featureAndType && type == featureAndType) {
       // We found a FEATURE_1_AND field. There may be more than one of these
       // in a .note.gnu.property section, for a relocatable object we
       // accumulate the bits set.
       if (size < 4)
         return void(err(place) << "FEATURE_1_AND entry is too short");
       f.andFeatures |= read32<ELFT::Endianness>(desc.data());
+    } else if (type == GNU_PROPERTY_1_AND) {
+      // Accumulate processor-independent GNU_PROPERTY_1_AND bits across all
+      // property notes in this relocatable object.
+      if (size < 4)
+        return void(err(place) << "GNU_PROPERTY_1_AND entry is too short");
+      f.genericAndFeatures |= read32<ELFT::Endianness>(desc.data());
     } else if (ctx.arg.emachine == EM_AARCH64 &&
                type == GNU_PROPERTY_AARCH64_FEATURE_PAUTH) {
       ArrayRef<uint8_t> contents = data ? *data : desc;
@@ -1144,7 +1150,7 @@ static void readGnuProperty(Ctx &ctx, const InputSection &sec, ObjFile &f) {
   using Elf_Nhdr = typename ELFT::Nhdr;
   using Elf_Note = typename ELFT::Note;
 
-  uint32_t featureAndType;
+  uint32_t featureAndType = 0;
   switch (ctx.arg.emachine) {
   case EM_386:
   case EM_X86_64:
@@ -1157,7 +1163,9 @@ static void readGnuProperty(Ctx &ctx, const InputSection &sec, ObjFile &f) {
     featureAndType = GNU_PROPERTY_RISCV_FEATURE_1_AND;
     break;
   default:
-    return;
+    // Still parse generic properties (e.g. GNU_PROPERTY_1_AND) on targets
+    // without an architecture-specific FEATURE_1_AND property.
+    break;
   }
 
   ArrayRef<uint8_t> data = sec.content();

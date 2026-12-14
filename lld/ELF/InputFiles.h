@@ -267,6 +267,8 @@ public:
   // Name of source file obtained from STT_FILE, if present.
   StringRef sourceFile;
   uint32_t andFeatures = 0;
+  // Accumulated GNU_PROPERTY_1_AND feature bits from this object file.
+  uint32_t genericAndFeatures = 0;
   bool hasCommonSyms = false;
   std::optional<AArch64PauthAbiCoreInfo> aarch64PauthAbiCoreInfo;
 };
