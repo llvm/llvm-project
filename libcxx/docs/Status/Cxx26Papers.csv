@@ -178,7 +178,7 @@
 "[P3391R2](https://wg21.link/P3391R2)","`constexpr` `std::format`","2025-11 (Kona)","","","[#171292](https://github.com/llvm/llvm-project/issues/171292)",""
 "[P3913R1](https://wg21.link/P3913R1)","Optimize `for std::optional` in range adaptors","2025-11 (Kona)","","","[#171294](https://github.com/llvm/llvm-project/issues/171294)",""
 "","","","","","",""
-"[P3726R2](https://wg21.link/P3726R2)","Adjustments to Union Lifetime Rules","2026-03 (Croydon)","{{Complete}}","24","[#189560](https://github.com/llvm/llvm-project/issues/189560)",""
+"[P3726R2](https://wg21.link/P3726R2)","Adjustments to Union Lifetime Rules","2026-03 (Croydon)","","","[#189560](https://github.com/llvm/llvm-project/issues/189560)",""
 "[P3690R1](https://wg21.link/P3690R1)","Consistency fix: Make `simd` reductions SIMD-generic","2026-03 (Croydon)","","","[#189562](https://github.com/llvm/llvm-project/issues/189562)",""
 "[P3844R4](https://wg21.link/P3844R4)","Reword [simd.math] for consteval conversions","2026-03 (Croydon)","","","[#189579](https://github.com/llvm/llvm-project/issues/189579)",""
 "[P3932R0](https://wg21.link/P3932R0)","Fix LWG4470: Fix integer-from in [simd]","2026-03 (Croydon)","","","[#189591](https://github.com/llvm/llvm-project/issues/189591)",""

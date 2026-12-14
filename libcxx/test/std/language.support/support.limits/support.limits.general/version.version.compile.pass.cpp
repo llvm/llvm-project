@@ -10212,7 +10212,7 @@
 #    endif
 #  endif
 
-#  if __has_builtin(__builtin_start_lifetime)
+#  if !defined(_LIBCPP_VERSION)
 #    ifndef __cpp_lib_start_lifetime
 #      error "__cpp_lib_start_lifetime should be defined in c++26"
 #    endif
@@ -10221,7 +10221,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_start_lifetime
-#      error "__cpp_lib_start_lifetime should not be defined when the requirement '__has_builtin(__builtin_start_lifetime)' is not met!"
+#      error "__cpp_lib_start_lifetime should not be defined because it is unimplemented in libc++!"
 #    endif
 #  endif
 
@@ -13072,7 +13072,7 @@
 #    endif
 #  endif
 
-#  if __has_builtin(__builtin_start_lifetime)
+#  if !defined(_LIBCPP_VERSION)
 #    ifndef __cpp_lib_start_lifetime
 #      error "__cpp_lib_start_lifetime should be defined in c++29"
 #    endif
@@ -13081,7 +13081,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_start_lifetime
-#      error "__cpp_lib_start_lifetime should not be defined when the requirement '__has_builtin(__builtin_start_lifetime)' is not met!"
+#      error "__cpp_lib_start_lifetime should not be defined because it is unimplemented in libc++!"
 #    endif
 #  endif
 

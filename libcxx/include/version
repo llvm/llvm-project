@@ -771,9 +771,7 @@ __cpp_lib_void_t                                        201411L <type_traits>
 # define __cpp_lib_smart_ptr_owner_equality             202306L
 # define __cpp_lib_span_at                              202311L
 # define __cpp_lib_sstream_from_string_view             202306L
-# if __has_builtin(__builtin_start_lifetime)
-#   define __cpp_lib_start_lifetime                     202603L
-# endif
+// # define __cpp_lib_start_lifetime                       202603L
 # define __cpp_lib_string_subview                       202506L
 # undef  __cpp_lib_string_view
 # define __cpp_lib_string_view                          202403L
