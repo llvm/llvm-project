@@ -7877,23 +7877,24 @@ SDValue SystemZTargetLowering::combineExtract(const SDLoc &DL, EVT ResVT,
       if (End % OpBytesPerElement != 0)
         break;
       // We're extracting the low part of one operand of the BUILD_VECTOR.
-      Op = Op.getOperand(End / OpBytesPerElement - 1);
-      EVT ResIntVT = MVT::getIntegerVT(ResVT.getSizeInBits());
-      if (!isTypeLegal(ResIntVT))
-        break;
-      if (!Op.getValueType().isInteger()) {
-        EVT OpIntVT = MVT::getIntegerVT(Op.getValueSizeInBits());
-        if (!isTypeLegal(OpIntVT))
+      SDValue Res = Op.getOperand(End / OpBytesPerElement - 1);
+      if (Res.getValueSizeInBits() != ResVT.getSizeInBits()) {
+        EVT ResIntVT = MVT::getIntegerVT(ResVT.getSizeInBits());
+        if (!isTypeLegal(ResIntVT))
           break;
-        Op = DAG.getNode(ISD::BITCAST, DL, OpIntVT, Op);
-        DCI.AddToWorklist(Op.getNode());
+        if (!Res.getValueType().isInteger()) {
+          EVT OpIntVT = MVT::getIntegerVT(Res.getValueSizeInBits());
+          if (!isTypeLegal(OpIntVT))
+            break;
+          Res = DAG.getNode(ISD::BITCAST, DL, OpIntVT, Res);
+          DCI.AddToWorklist(Res.getNode());
+        }
+        Res = DAG.getNode(ISD::TRUNCATE, DL, ResIntVT, Res);
+        DCI.AddToWorklist(Res.getNode());
       }
-      Op = DAG.getNode(ISD::TRUNCATE, DL, ResIntVT, Op);
-      if (ResIntVT != ResVT) {
-        DCI.AddToWorklist(Op.getNode());
-        Op = DAG.getNode(ISD::BITCAST, DL, ResVT, Op);
-      }
-      return Op;
+      if (Res.getValueType() != ResVT)
+        Res = DAG.getNode(ISD::BITCAST, DL, ResVT, Res);
+      return Res;
     } else if ((Opcode == ISD::SIGN_EXTEND_VECTOR_INREG ||
                 Opcode == ISD::ZERO_EXTEND_VECTOR_INREG ||
                 Opcode == ISD::ANY_EXTEND_VECTOR_INREG) &&
