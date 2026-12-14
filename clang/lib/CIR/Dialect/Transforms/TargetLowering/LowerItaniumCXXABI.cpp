@@ -148,12 +148,12 @@ std::unique_ptr<CIRCXXABI> createItaniumCXXABI(LowerModule &lm) {
         /*use32BitVTableOffsetABI=*/true);
 
   case clang::TargetCXXABI::GenericItanium:
+  case clang::TargetCXXABI::Fuchsia:
     return std::make_unique<LowerItaniumCXXABI>(lm);
 
   case clang::TargetCXXABI::GenericARM:
   case clang::TargetCXXABI::iOS:
   case clang::TargetCXXABI::WatchOS:
-  case clang::TargetCXXABI::Fuchsia:
   case clang::TargetCXXABI::GenericMIPS:
   case clang::TargetCXXABI::WebAssembly:
   case clang::TargetCXXABI::XL:
@@ -694,8 +694,7 @@ static void buildBadCastCall(mlir::OpBuilder &builder, mlir::Location loc,
   auto callOp = cir::CallOp::create(builder, loc, badCastFuncRef,
                                     /*resType=*/cir::VoidType(),
                                     /*operands=*/mlir::ValueRange{});
-  callOp->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                  builder.getUnitAttr());
+  cir::setUnitAttr(callOp, cir::UnitAttrKind::NoReturn);
 
   cir::UnreachableOp::create(builder, loc);
   builder.clearInsertionPoint();
@@ -898,8 +897,7 @@ mlir::Value LowerItaniumCXXABI::readArrayCookieImpl(
       builder, loc, countPtrTy, cir::CastKind::bitcast, countBytePtr);
   return cir::LoadOp::create(
       builder, loc, countPtr, /*isDeref=*/false, /*isVolatile=*/false,
-      /*isNontemporal=*/false,
-      builder.getI64IntegerAttr(countAlignment.getQuantity()),
+      /*isNontemporal=*/false, builder.getAlignmentAttr(countAlignment),
       cir::SyncScopeKindAttr(), cir::MemOrderAttr(),
       /*invariant=*/false, /*tbaa=*/{});
 }
