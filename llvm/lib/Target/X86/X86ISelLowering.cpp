@@ -55787,10 +55787,58 @@ combineMaskedLoadConstantMask(MaskedLoadSDNode *ML, SelectionDAG &DAG,
   return DCI.CombineTo(ML, Blend, NewML.getValue(1), true);
 }
 
+/// Widening a narrow masked load/store can leave its mask as the low elements
+/// of a wider compare, padded with zeros. Clearing the upper elements of a mask
+/// register takes a pair of KSHIFTs, so AND the compare with a constant
+/// instead, which can then be folded into it as a write-mask.
+/// This needs VLX, otherwise the compare is widened to 512 bits and its upper
+/// elements still have to be shifted out.
+static SDValue
+combineZeroPaddedCompareMask(SDValue Mask, const SDLoc &DL, SelectionDAG &DAG,
+                             TargetLowering::DAGCombinerInfo &DCI,
+                             const X86Subtarget &Subtarget) {
+  EVT VT = Mask.getValueType();
+  if (!Subtarget.hasVLX() || !DCI.isBeforeLegalizeOps() ||
+      Mask.getOpcode() != ISD::CONCAT_VECTORS ||
+      VT.getVectorElementType() != MVT::i1 ||
+      !DAG.getTargetLoweringInfo().isTypeLegal(VT))
+    return SDValue();
+
+  if (!all_of(drop_begin(Mask->ops()),
+              [](SDValue Op) { return ISD::isBuildVectorAllZeros(Op); }))
+    return SDValue();
+
+  SDValue Lo = Mask.getOperand(0);
+  if (Lo.getOpcode() != ISD::EXTRACT_SUBVECTOR || Lo.getConstantOperandVal(1))
+    return SDValue();
+
+  SDValue Cmp = Lo.getOperand(0);
+  if (Cmp.getOpcode() != ISD::SETCC || Cmp.getValueType() != VT)
+    return SDValue();
+
+  // With 8 or more elements, a single KMOV can clear the upper elements.
+  unsigned NumLoElts = Lo.getValueType().getVectorNumElements();
+  if (NumLoElts >= 8)
+    return SDValue();
+
+  SmallVector<SDValue, 16> Elts(VT.getVectorNumElements(),
+                                DAG.getConstant(0, DL, MVT::i8));
+  std::fill_n(Elts.begin(), NumLoElts, DAG.getConstant(1, DL, MVT::i8));
+  return DAG.getNode(ISD::AND, DL, VT, Cmp, DAG.getBuildVector(VT, DL, Elts));
+}
+
 static SDValue combineMaskedLoad(SDNode *N, SelectionDAG &DAG,
                                  TargetLowering::DAGCombinerInfo &DCI,
                                  const X86Subtarget &Subtarget) {
   auto *Mld = cast<MaskedLoadSDNode>(N);
+
+  if (SDValue NewMask = combineZeroPaddedCompareMask(Mld->getMask(), SDLoc(N),
+                                                     DAG, DCI, Subtarget))
+    return DAG.getMaskedLoad(Mld->getValueType(0), SDLoc(N), Mld->getChain(),
+                             Mld->getBasePtr(), Mld->getOffset(), NewMask,
+                             Mld->getPassThru(), Mld->getMemoryVT(),
+                             Mld->getMemOperand(), Mld->getAddressingMode(),
+                             Mld->getExtensionType(), Mld->isExpandingLoad());
 
   // TODO: Expanding load with constant mask may be optimized as well.
   if (Mld->isExpandingLoad())
@@ -55889,6 +55937,15 @@ static SDValue combineMaskedStore(SDNode *N, SelectionDAG &DAG,
                                   TargetLowering::DAGCombinerInfo &DCI,
                                   const X86Subtarget &Subtarget) {
   MaskedStoreSDNode *Mst = cast<MaskedStoreSDNode>(N);
+
+  if (SDValue NewMask = combineZeroPaddedCompareMask(Mst->getMask(), SDLoc(N),
+                                                     DAG, DCI, Subtarget))
+    return DAG.getMaskedStore(
+        Mst->getChain(), SDLoc(N), Mst->getValue(), Mst->getBasePtr(),
+        Mst->getOffset(), NewMask, Mst->getMemoryVT(), Mst->getMemOperand(),
+        Mst->getAddressingMode(), Mst->isTruncatingStore(),
+        Mst->isCompressingStore());
+
   if (Mst->isCompressingStore())
     return SDValue();
 

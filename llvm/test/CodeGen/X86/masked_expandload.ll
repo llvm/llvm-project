@@ -1223,25 +1223,25 @@ define <2 x float> @expandload_v2f32_v2i1(ptr %base, <2 x float> %src0, <2 x i32
 ;
 ; AVX512VLDQ-LABEL: expandload_v2f32_v2i1:
 ; AVX512VLDQ:       ## %bb.0:
-; AVX512VLDQ-NEXT:    vptestnmd %xmm1, %xmm1, %k0
-; AVX512VLDQ-NEXT:    kshiftlb $6, %k0, %k0
-; AVX512VLDQ-NEXT:    kshiftrb $6, %k0, %k1
+; AVX512VLDQ-NEXT:    movb $3, %al
+; AVX512VLDQ-NEXT:    kmovw %eax, %k1
+; AVX512VLDQ-NEXT:    vptestnmd %xmm1, %xmm1, %k1 {%k1}
 ; AVX512VLDQ-NEXT:    vexpandps (%rdi), %xmm0 {%k1}
 ; AVX512VLDQ-NEXT:    retq
 ;
 ; AVX512VLBW-LABEL: expandload_v2f32_v2i1:
 ; AVX512VLBW:       ## %bb.0:
-; AVX512VLBW-NEXT:    vptestnmd %xmm1, %xmm1, %k0
-; AVX512VLBW-NEXT:    kshiftlw $14, %k0, %k0
-; AVX512VLBW-NEXT:    kshiftrw $14, %k0, %k1
+; AVX512VLBW-NEXT:    movb $3, %al
+; AVX512VLBW-NEXT:    kmovd %eax, %k1
+; AVX512VLBW-NEXT:    vptestnmd %xmm1, %xmm1, %k1 {%k1}
 ; AVX512VLBW-NEXT:    vexpandps (%rdi), %xmm0 {%k1}
 ; AVX512VLBW-NEXT:    retq
 ;
 ; AVX512VLVBMI2-LABEL: expandload_v2f32_v2i1:
 ; AVX512VLVBMI2:       ## %bb.0:
-; AVX512VLVBMI2-NEXT:    vptestnmd %xmm1, %xmm1, %k0
-; AVX512VLVBMI2-NEXT:    kshiftlb $6, %k0, %k0
-; AVX512VLVBMI2-NEXT:    kshiftrb $6, %k0, %k1
+; AVX512VLVBMI2-NEXT:    movb $3, %al
+; AVX512VLVBMI2-NEXT:    kmovd %eax, %k1
+; AVX512VLVBMI2-NEXT:    vptestnmd %xmm1, %xmm1, %k1 {%k1}
 ; AVX512VLVBMI2-NEXT:    vexpandps (%rdi), %xmm0 {%k1}
 ; AVX512VLVBMI2-NEXT:    retq
   %mask = icmp eq <2 x i32> %trigger, zeroinitializer
