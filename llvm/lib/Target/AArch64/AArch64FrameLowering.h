@@ -197,6 +197,9 @@ public:
   // We could consider rearranging the spills for simpler cases.
   bool hasSVECalleeSavesAboveFrameRecord(const MachineFunction &MF) const;
 
+  bool supportsFrameChainProperty() const override { return true; }
+  bool preservesFrameChain(const MachineFunction &MF) const override;
+
 protected:
   bool hasFPImpl(const MachineFunction &MF) const override;
 

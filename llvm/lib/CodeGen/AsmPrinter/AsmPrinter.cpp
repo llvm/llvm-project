@@ -530,6 +530,10 @@ bool AsmPrinter::doInitialization(Module &M) {
   HasSplitStack = false;
   HasNoSplitStack = false;
   DbgInfoAvailable = !M.debug_compile_units().empty();
+  // Optimistically assume the module preserves the frame chain so empty and
+  // data-only TUs emit GNU_PROPERTY_1_FRAME_CHAIN, unless module-level inline
+  // assembly is present (which cannot be verified per function).
+  PreservesFrameChain = !M.hasModuleInlineAsm();
   ModuleExceptionModel = M.getExceptionModel();
   const Triple &Target = M.getTargetTriple();
 
@@ -3325,6 +3329,16 @@ void AsmPrinter::SetupMachineFunction(MachineFunction &MF) {
       HasNoSplitStack = true;
   } else
     HasNoSplitStack = true;
+
+  // Clear PreservesFrameChain if any emitted function violates the target's
+  // activation-record chain invariant (checked per emitted function so LTO
+  // inlining and dead-code elimination are reflected accurately).
+  if (PreservesFrameChain) {
+    const TargetFrameLowering *TFI = MF.getSubtarget().getFrameLowering();
+    if (!TFI || !TFI->supportsFrameChainProperty() ||
+        !TFI->preservesFrameChain(MF))
+      PreservesFrameChain = false;
+  }
 
   // Get the function symbol.
   if (!MAI.isAIX()) {

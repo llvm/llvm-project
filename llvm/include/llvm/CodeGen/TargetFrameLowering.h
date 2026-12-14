@@ -524,6 +524,17 @@ public:
   virtual void emitRemarks(const MachineFunction &MF,
                            MachineOptimizationRemarkEmitter *ORE) const {};
 
+  /// Return true if the target supports emitting the ELF
+  /// GNU_PROPERTY_1_FRAME_CHAIN property in .note.gnu.property.
+  virtual bool supportsFrameChainProperty() const { return false; }
+
+  /// Return true if \p MF preserves the target psABI activation-record chain
+  /// invariant (i.e., every instruction either leaves the chain register
+  /// unchanged or points it to a valid psABI frame record).
+  virtual bool preservesFrameChain(const MachineFunction &MF) const {
+    return false;
+  }
+
 protected:
   virtual bool hasFPImpl(const MachineFunction &MF) const = 0;
 };

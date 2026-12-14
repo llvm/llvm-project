@@ -293,6 +293,10 @@ private:
   bool DbgInfoAvailable = false;
 
 protected:
+  /// True if every emitted function in the module preserves the target's
+  /// activation-record chain invariant (used for GNU_PROPERTY_1_FRAME_CHAIN).
+  bool PreservesFrameChain = false;
+
   /// The attribute used for a pointer type's DWARF address space. Targets that
   /// describe address spaces with a target-specific attribute set this in their
   /// constructor.
