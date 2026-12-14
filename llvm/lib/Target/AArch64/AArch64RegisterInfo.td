@@ -848,14 +848,14 @@ def MrrsMssrPairClassOperand :
     RegisterOperand<XSeqPairsClass, "printGPRSeqPairsClassOperand<64>"> {
   let ParserMatchClass = XSeqPairsAsmOperandClass;
 }
-def SyspPairOperandMatcherClass : AsmOperandClass {
+def SyspPairsAsmOperandClass : AsmOperandClass {
   let Name = "SyspPair";
   let RenderMethod = "addRegOperands";
   let ParserMethod = "tryParseSyspPair";
 }
 def SyspPairOperand :
     RegisterOperand<SyspPairsClass, "printGPRSeqPairsClassOperand<64>"> {
-  let ParserMatchClass = SyspPairOperandMatcherClass;
+  let ParserMatchClass = SyspPairsAsmOperandClass;
 }
 
 
