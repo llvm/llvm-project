@@ -195,6 +195,7 @@ struct SLPGraphView;
 
 /// Bottom Up SLP Vectorizer.
 class slpvectorizer::BoUpSLP {
+  class CandidateState;
   class TreeEntry;
   class ScheduleEntity;
   class ScheduleData;
@@ -2341,6 +2342,12 @@ public:
   TargetTransformInfo::CastContextHint
   getCastContextHint(const TreeEntry &TE) const;
 
+  CandidateState &getCurrentCandidate() { return Candidate; }
+  const CandidateState &getCurrentCandidate() const { return Candidate; }
+
+  bool vectorizePackedAggregate(InsertValueInst *IVI,
+                                CandidateState &Candidate);
+
   ~BoUpSLP();
 
 private:
@@ -4053,9 +4060,6 @@ private:
   CandidateState Candidate;
   SharedGraphState Shared;
 
-  bool vectorizePackedAggregate(InsertValueInst *IVI,
-                                CandidateState &Candidate);
-
   /// Returns the external uses for graph visualization.
   ArrayRef<ExternalUser> getExternalUses() const { return Shared.ExternalUses; }
   /// When true, scheduling drops may-alias memory dependencies between
@@ -4677,7 +4681,6 @@ private:
   friend struct GraphTraits<SLPGraphView>;
   friend struct DOTGraphTraits<SLPGraphView>;
   friend class ::HorizontalReduction;
-  friend class llvm::SLPVectorizerPass;
 
   /// Contains all scheduling data for a basic block.
   /// It does not schedules instructions, which are not memory read/write
@@ -35598,8 +35601,8 @@ public:
           SmallVector<Value *> RootTrackedToOrig(
               getNumElements(VectorizedRoot->getType()));
           for (auto [Idx, Val] : enumerate(CandSlice))
-            RootTrackedToOrig[V.Candidate.findRootLaneForValue(Val)] =
-                TrackedToOrig[Pos + Idx];
+            RootTrackedToOrig[V.getCurrentCandidate().findRootLaneForValue(
+                Val)] = TrackedToOrig[Pos + Idx];
           VectorizedRoot = emitReusedOps(VectorizedRoot, Builder, V,
                                          SameValuesCounter, RootTrackedToOrig);
         }
@@ -35628,7 +35631,7 @@ public:
           for (auto [Idx, Val] : enumerate(VL)) {
             const NarrowedLeafInfo &L =
                 NarrowedLeafShifts.at(TrackedToOrig[Pos + Idx]);
-            unsigned Lane = V.Candidate.findRootLaneForValue(Val);
+            unsigned Lane = V.getCurrentCandidate().findRootLaneForValue(Val);
             ShiftConsts[Lane] = ConstantInt::get(WideTy, L.Shift);
             AnyShift |= L.Shift != 0;
             if (!L.Mask.isAllOnes()) {
@@ -36289,7 +36292,7 @@ private:
     SmallVector<int> PermMask(VL.size(), PoisonMaskElem);
     for (auto [Idx, Val] : enumerate(VL))
       PermMask[NarrowedLeafShifts.at(TrackedToOrig[Pos + Idx]).Shift] =
-          R.Candidate.findRootLaneForValue(Val);
+          R.getCurrentCandidate().findRootLaneForValue(Val);
     return PermMask;
   }
 
@@ -38364,7 +38367,7 @@ bool SLPVectorizerPass::vectorizeInserts(
        })) {
     // The packs of the aggregate are vectorized together, not each alone.
     if (auto *IVI = dyn_cast<InsertValueInst>(I);
-        IVI && R.vectorizePackedAggregate(IVI, R.Candidate)) {
+        IVI && R.vectorizePackedAggregate(IVI, R.getCurrentCandidate())) {
       OpsChanged = true;
       continue;
     }
