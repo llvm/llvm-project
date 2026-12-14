@@ -10,9 +10,9 @@ module attributes {llvm.target_triple = "x86_64-unknown-linux-gnu", omp.is_gpu =
     llvm.return %0 : !llvm.array<11 x f32>
   }
 
-  // CHECK-DAG: %[[BASEPTR:.*]] = getelementptr inbounds [2 x ptr], ptr %.offload_baseptrs, i32 0, i32 0
+  // CHECK-DAG: %[[BASEPTR:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 0
   // CHECK-DAG: store ptr @_QMtest_0Ezii, ptr %[[BASEPTR]], align 8
-  // CHECK-DAG: %[[OFFLOADPTR:.*]] = getelementptr inbounds [2 x ptr], ptr %.offload_ptrs, i32 0, i32 0
+  // CHECK-DAG: %[[OFFLOADPTR:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 0
   // CHECK-DAG: store ptr @_QMtest_0Ezii, ptr %[[OFFLOADPTR]], align 8
   llvm.func @_QQmain() {
     %0 = llvm.mlir.constant(1 : i64) : i64

@@ -37,6 +37,7 @@
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/Type.h"
+#include "llvm/Support/FPFold.h"
 #include "llvm/Support/UndefPoison.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Transforms/Utils/SizeOpts.h"
@@ -763,37 +764,33 @@ llvm::ConstantFoldFPBinOp(unsigned Opcode, const Register Op1,
 
   APFloat C1 = Op1Cst->getValueAPF();
   const APFloat &C2 = Op2Cst->getValueAPF();
+  DenormalMode DM = MRI.getMF().getDenormalMode(C1.getSemantics());
   switch (Opcode) {
   case TargetOpcode::G_FADD:
-    C1.add(C2, APFloat::rmNearestTiesToEven);
-    return C1;
+    return getFPValue(tryFoldFP(FPOp::Add, {C1, C2}, DM));
   case TargetOpcode::G_FSUB:
-    C1.subtract(C2, APFloat::rmNearestTiesToEven);
-    return C1;
+    return getFPValue(tryFoldFP(FPOp::Sub, {C1, C2}, DM));
   case TargetOpcode::G_FMUL:
-    C1.multiply(C2, APFloat::rmNearestTiesToEven);
-    return C1;
+    return getFPValue(tryFoldFP(FPOp::Mul, {C1, C2}, DM));
   case TargetOpcode::G_FDIV:
-    C1.divide(C2, APFloat::rmNearestTiesToEven);
-    return C1;
+    return getFPValue(tryFoldFP(FPOp::Div, {C1, C2}, DM));
   case TargetOpcode::G_FREM:
-    C1.mod(C2);
-    return C1;
+    return getFPValue(tryFoldFP(FPOp::FRem, {C1, C2}, DM));
   case TargetOpcode::G_FCOPYSIGN:
     C1.copySign(C2);
     return C1;
   case TargetOpcode::G_FMINNUM:
-    return minnum(C1, C2);
+    return getFPValue(tryFoldFP(FPOp::MinNum, {C1, C2}, DM));
   case TargetOpcode::G_FMAXNUM:
-    return maxnum(C1, C2);
+    return getFPValue(tryFoldFP(FPOp::MaxNum, {C1, C2}, DM));
   case TargetOpcode::G_FMINIMUM:
-    return minimum(C1, C2);
+    return getFPValue(tryFoldFP(FPOp::Minimum, {C1, C2}, DM));
   case TargetOpcode::G_FMAXIMUM:
-    return maximum(C1, C2);
+    return getFPValue(tryFoldFP(FPOp::Maximum, {C1, C2}, DM));
   case TargetOpcode::G_FMINIMUMNUM:
-    return minimumnum(C1, C2);
+    return getFPValue(tryFoldFP(FPOp::MinimumNum, {C1, C2}, DM));
   case TargetOpcode::G_FMAXIMUMNUM:
-    return maximumnum(C1, C2);
+    return getFPValue(tryFoldFP(FPOp::MaximumNum, {C1, C2}, DM));
   case TargetOpcode::G_FMINNUM_IEEE:
   case TargetOpcode::G_FMAXNUM_IEEE:
     // FIXME: These operations were unfortunately named. fminnum/fmaxnum do not
@@ -1032,71 +1029,99 @@ llvm::ConstantFoldUnaryFPOp(unsigned Opcode, LLT DstTy, Register Src,
                             const MachineRegisterInfo &MRI) {
   LLT DstEltTy = DstTy.getScalarType();
   auto Fold = [Opcode, DstEltTy,
-               &MRI](const APFloat &V) -> std::optional<APFloat> {
-    APFloat Result(V);
-    bool Unused;
+               &MRI](const APFloat &V, DenormalMode &SrcDM,
+                     DenormalMode &DstDM) -> std::optional<APFloat> {
+    // Sign-bit operations do not use the denormal mode.
+    if (Opcode == TargetOpcode::G_FNEG)
+      return neg(V);
+    if (Opcode == TargetOpcode::G_FABS)
+      return abs(V);
+
+    const fltSemantics &SrcSem = V.getSemantics();
+    if (!SrcDM.isValid())
+      SrcDM = MRI.getMF().getDenormalMode(SrcSem);
     switch (Opcode) {
-    case TargetOpcode::G_FNEG:
-      Result.changeSign();
-      return Result;
-    case TargetOpcode::G_FABS:
-      Result.clearSign();
-      return Result;
     case TargetOpcode::G_FCEIL:
-      Result.roundToIntegral(APFloat::rmTowardPositive);
-      return Result;
+      return getFPValue(tryFoldFP(FPOp::Ceil, {V}, SrcDM));
     case TargetOpcode::G_FFLOOR:
-      Result.roundToIntegral(APFloat::rmTowardNegative);
-      return Result;
+      return getFPValue(tryFoldFP(FPOp::Floor, {V}, SrcDM));
     case TargetOpcode::G_INTRINSIC_TRUNC:
-      Result.roundToIntegral(APFloat::rmTowardZero);
-      return Result;
+      return getFPValue(tryFoldFP(FPOp::Trunc, {V}, SrcDM));
     case TargetOpcode::G_INTRINSIC_ROUND:
-      Result.roundToIntegral(APFloat::rmNearestTiesToAway);
-      return Result;
+      return getFPValue(tryFoldFP(FPOp::Round, {V}, SrcDM));
     case TargetOpcode::G_INTRINSIC_ROUNDEVEN:
     case TargetOpcode::G_FRINT:
     case TargetOpcode::G_FNEARBYINT:
-      Result.roundToIntegral(APFloat::rmNearestTiesToEven);
-      return Result;
+      return getFPValue(tryFoldFP(FPOp::RoundEven, {V}, SrcDM));
     case TargetOpcode::G_FPEXT:
-    case TargetOpcode::G_FPTRUNC:
-      Result.convert(getFltSemanticForLLT(DstEltTy),
-                     APFloat::rmNearestTiesToEven, &Unused);
+    case TargetOpcode::G_FPTRUNC: {
+      const fltSemantics &DstSem = getFltSemanticForLLT(DstEltTy);
+      if (!DstDM.isValid())
+        DstDM = MRI.getMF().getDenormalMode(DstSem);
+
+      // Conversion flushing can depend on either type and varies by target.
+      bool MayFlush =
+          SrcDM != DenormalMode::getIEEE() || DstDM != DenormalMode::getIEEE();
+      if (MayFlush && V.isDenormal())
+        return std::nullopt;
+
+      APFloat Result = V;
+      bool LosesInfo;
+      auto Status =
+          Result.convert(DstSem, APFloat::rmNearestTiesToEven, &LosesInfo);
+      // Flushing can also affect a tiny result rounded to -0 or min-normal.
+      if (MayFlush &&
+          (Result.isDenormal() ||
+           ((Status & APFloat::opUnderflow) && Result.isNegZero()) ||
+           ((Status & APFloat::opInexact) && Result.isSmallestNormalized())))
+        return std::nullopt;
       return Result;
+    }
     case TargetOpcode::G_FSQRT:
     case TargetOpcode::G_FLOG2: {
+      // Flushing these operations varies between targets. In non-IEEE modes,
+      // only fold values unaffected by input or output flushing.
+      if (SrcDM != DenormalMode::getIEEE() && V.isDenormal())
+        return std::nullopt;
       // ConstantFoldFP only accepts IEEE-like formats up to double. fp128,
       // x86_fp80, and ppc_fp128 are not supported.
-      const fltSemantics &FltSem = getFltSemanticForLLT(DstEltTy);
-      if (!APFloat::isIEEELikeFP(FltSem) || APFloat::getSizeInBits(FltSem) > 64)
+      if (!APFloat::isIEEELikeFP(SrcSem) || APFloat::getSizeInBits(SrcSem) > 64)
         return std::nullopt;
       Type *Ty = Type::getFloatingPointTy(
-          MRI.getMF().getFunction().getContext(), FltSem);
+          MRI.getMF().getFunction().getContext(), SrcSem);
       Constant *C = Opcode == TargetOpcode::G_FSQRT
                         ? ConstantFoldFP(sqrt, V, Ty)
                         : ConstantFoldFP(log2, V, Ty);
       if (!C)
         return std::nullopt;
-      return cast<ConstantFP>(C)->getValueAPF();
+      const APFloat &Value = cast<ConstantFP>(C)->getValueAPF();
+      if (SrcDM != DenormalMode::getIEEE() && Value.isDenormal())
+        return std::nullopt;
+      return Value;
     }
     default:
       llvm_unreachable("unexpected opcode in ConstantFoldUnaryFPOp");
     }
   };
 
-  auto tryFoldScalar = [&](Register R) -> std::optional<APFloat> {
+  auto tryFoldScalar = [&](Register R, DenormalMode &SrcDM,
+                           DenormalMode &DstDM) -> std::optional<APFloat> {
     if (const ConstantFP *Cst = getConstantFPVRegVal(R, MRI))
-      return Fold(Cst->getValueAPF());
+      return Fold(Cst->getValueAPF(), SrcDM, DstDM);
     return std::nullopt;
   };
+  // Lazily check for the DenormalMode, caching it across all vector lanes.
+  // This skips the function attr lookup for non-const inputs and sign-only ops.
+  DenormalMode SrcDM = DenormalMode::getInvalid();
+  DenormalMode DstDM = DenormalMode::getInvalid();
   if (MRI.getType(Src).isVector()) {
     auto *BV = getOpcodeDef<GBuildVector>(Src, MRI);
     if (!BV)
       return {};
     SmallVector<APFloat> Folded;
     for (unsigned SrcIdx = 0; SrcIdx < BV->getNumSources(); ++SrcIdx) {
-      if (auto MaybeFold = tryFoldScalar(BV->getSourceReg(SrcIdx))) {
+      if (auto MaybeFold =
+              tryFoldScalar(BV->getSourceReg(SrcIdx), SrcDM, DstDM)) {
         Folded.emplace_back(std::move(*MaybeFold));
         continue;
       }
@@ -1104,7 +1129,7 @@ llvm::ConstantFoldUnaryFPOp(unsigned Opcode, LLT DstTy, Register Src,
     }
     return Folded;
   }
-  if (auto MaybeCst = tryFoldScalar(Src))
+  if (auto MaybeCst = tryFoldScalar(Src, SrcDM, DstDM))
     return {std::move(*MaybeCst)};
   return {};
 }

@@ -15,7 +15,7 @@ struct alignas(128) OverAlignedTy {
 };
 void test_global_aligned(OverAlignedTy *p) { delete[] p; }
 // CIR-LABEL: cir.func no_inline dso_local @_Z19test_global_alignedP13OverAlignedTy(
-// CIR-BEFORE: cir.delete_array %{{.*}} : !cir.ptr<!rec_OverAlignedTy> delete_fn(@_ZdaPvSt11align_val_t) delete_params<alignment = 128> element_align(128)
+// CIR-BEFORE: cir.delete_array %{{.*}} : !cir.ptr<!rec_OverAlignedTy> delete_fn(@_ZdaPvSt11align_val_t) delete_params<alignment = 128>{{$}}
 
 // CIR-AFTER:      %[[PTR:.*]] = cir.cast bitcast %{{.*}} : !cir.ptr<!rec_OverAlignedTy> -> !cir.ptr<!void>
 // CIR-AFTER-NEXT: cir.cleanup.scope {
@@ -36,7 +36,7 @@ struct alignas(128) OverAlignedTyClassDelete {
 };
 void test_class_align_only(OverAlignedTyClassDelete *p) { delete[] p; }
 // CIR-LABEL: cir.func no_inline dso_local @_Z21test_class_align_onlyP24OverAlignedTyClassDelete(
-// CIR-BEFORE: cir.delete_array %{{.*}} : !cir.ptr<!rec_OverAlignedTyClassDelete> delete_fn(@_ZN24OverAlignedTyClassDeletedaEPvSt11align_val_t) delete_params<alignment = 128> element_align(128)
+// CIR-BEFORE: cir.delete_array %{{.*}} : !cir.ptr<!rec_OverAlignedTyClassDelete> delete_fn(@_ZN24OverAlignedTyClassDeletedaEPvSt11align_val_t) delete_params<alignment = 128>{{$}}
 // CIR-AFTER: %[[PTR:.*]] = cir.cast bitcast %{{.*}} : !cir.ptr<!rec_OverAlignedTyClassDelete> -> !cir.ptr<!void>
 // CIR-AFTER-NEXT: cir.cleanup.scope {
 // CIR-AFTER-NEXT:   cir.yield

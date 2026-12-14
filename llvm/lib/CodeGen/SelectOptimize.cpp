@@ -820,13 +820,13 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
         if (Val != CmpI->getOperand(0))
           continue;
         if ((Pred == CmpInst::ICMP_SGT &&
-             match(CmpI->getOperand(1), m_ConstantInt<-1>())) ||
+             match(CmpI->getOperand(1), m_AllOnes())) ||
             (Pred == CmpInst::ICMP_SGE &&
              match(CmpI->getOperand(1), m_Zero())) ||
             (Pred == CmpInst::ICMP_SLT &&
              match(CmpI->getOperand(1), m_Zero())) ||
             (Pred == CmpInst::ICMP_SLE &&
-             match(CmpI->getOperand(1), m_ConstantInt<-1>()))) {
+             match(CmpI->getOperand(1), m_AllOnes()))) {
           bool Inverted =
               Pred == CmpInst::ICMP_SGT || Pred == CmpInst::ICMP_SGE;
           return SelectInfo.insert({I, {CmpI, true, Inverted, 0}}).first;

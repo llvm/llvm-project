@@ -33,6 +33,7 @@
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/InstIterator.h"
+#include <optional>
 
 using namespace llvm;
 
@@ -149,10 +150,14 @@ void SPIRVModuleAnalysisImpl::setBaseInfo(const Module &M) {
   MAI.Reqs.initAvailableCapabilities(*ST);
 
   // TODO: determine memory model and source language from the configuratoin.
-  if (auto MemModel = getSPIRVMemoryModel(M)) {
-    MAI.Addr =
-        static_cast<SPIRV::AddressingModel::AddressingModel>(MemModel->first);
-    MAI.Mem = static_cast<SPIRV::MemoryModel::MemoryModel>(MemModel->second);
+  // Invalid metadata is already diagnosed in resolveEnvFromModule() during IR
+  // compilation, so fall back to defaults here without emitting another error.
+  std::optional<SPIRVMemoryModel> MemModel;
+  if (const NamedMDNode *MD = M.getNamedMetadata("spirv.MemoryModel"))
+    MemModel = expectedToOptional(getSPIRVMemoryModel(*MD));
+  if (MemModel) {
+    MAI.Addr = MemModel->AddressingModel;
+    MAI.Mem = MemModel->MemoryModel;
   } else {
     // TODO: Add support for VulkanMemoryModel.
     MAI.Mem = ST->isShader() ? SPIRV::MemoryModel::GLSL450
@@ -464,7 +469,9 @@ void SPIRVModuleAnalysisImpl::visitDecl(
 
   MCRegister GReg;
   bool IsFunDef = false;
-  if (TII->isSpecConstantInstr(MI)) {
+  // Spec constants with a SpecId are distinct even when identical, so never
+  // merge them. OpSpecConstantOp has no SpecId, so dedup it like a constant.
+  if (TII->isSpecConstantInstr(MI) && Opcode != SPIRV::OpSpecConstantOp) {
     GReg = MAI.getNextIDRegister();
     MAI.MS[SPIRV::MB_TypeConstVars].push_back(&MI);
   } else if (Opcode == SPIRV::OpFunction ||
