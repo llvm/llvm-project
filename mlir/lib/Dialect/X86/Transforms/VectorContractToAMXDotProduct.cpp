@@ -103,13 +103,14 @@ static SmallVector<Value> getReadIndices(Operation *read) {
       .Default({});
 }
 
-// Check if a vector.contract operand has a memref read source.
+// Check if a vector.contract operand reads from a memref of at least rank 2.
 static bool isReadSrcMemref(Value operand) {
   Operation *defOp = operand.getDefiningOp();
   if (!defOp)
     return false;
 
-  return static_cast<bool>(getReadBase(defOp));
+  Value base = getReadBase(defOp);
+  return base && cast<MemRefType>(base.getType()).getRank() >= 2;
 }
 
 // Return true if any of the values is a masked, out-of-bounds, or
@@ -133,9 +134,9 @@ static bool isVnniOperandRead(Value operand, int64_t vnni) {
   if (!srcBuff)
     return false;
   Value vnniIndex = getReadIndices(defOp).back();
-  auto srcType = cast<MemRefType>(srcBuff.getType()); // checked by getReadBase.
-  return srcType.getRank() > 1 && srcType.getShape().back() == vnni &&
-         isZeroInteger(vnniIndex) && srcType.areTrailingDimsContiguous(2);
+  auto srcType = cast<MemRefType>(srcBuff.getType());
+  return srcType.getShape().back() == vnni && isZeroInteger(vnniIndex) &&
+         srcType.areTrailingDimsContiguous(2);
 }
 
 // Replaces the indices of the two innermost dims of a VNNI operand by the
@@ -897,15 +898,16 @@ static bool needsClonedLoopBodies(ArrayRef<scf::ForOp> loops,
     }
   }
 
-  for (size_t level = 0; level < loops.size(); ++level) {
-    scf::ForOp loop = loops[level];
-    for (Operation &op : loop.getBody()->without_terminator()) {
-      bool isInnerLoop = level > 0 && &op == loops[level - 1];
-      if (!isInnerLoop && !expected.contains(&op))
-        return true;
-    }
-  }
-  return false;
+  auto nestedLoopIsOnlyOpInBody = [](scf::ForOp nested, scf::ForOp loop) {
+    auto ops = loop.getBody()->without_terminator();
+    return std::distance(ops.begin(), ops.end()) == 1 &&
+           &*ops.begin() == nested.getOperation();
+  };
+
+  return llvm::any_of(innermost.getBody()->without_terminator(),
+                      [&](Operation &op) { return !expected.contains(&op); }) ||
+         !llvm::all_of_zip(loops.drop_back(), loops.drop_front(),
+                           nestedLoopIsOnlyOpInBody);
 }
 
 // Implements tiled dot-product operation for a vector.contract operation or a
@@ -1418,7 +1420,7 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
       return createTileZeros(rewriter, loop.getLoc(), opType, loop, ops.size());
     };
 
-    // If direct tile stores aren't possible but there is an inital value in
+    // If direct tile stores aren't possible but there is an initial value in
     // memory, it is added up row-wise from the whole buffer, so it must hold
     // exactly the register block, two tiles wide.
     // NB: Carried-in accumulators are added to the results instead.

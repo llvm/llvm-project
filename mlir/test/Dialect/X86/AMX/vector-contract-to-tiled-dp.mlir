@@ -2732,6 +2732,65 @@ module attributes {transform.with_named_sequence} {
   }
 }
 
+// -----
+
+// The accumulator buffer is added up row-wise as a whole, so it must hold
+// exactly the 16x32 register block.
+
+!vecA = vector<16x32xbf16>
+!vecB = vector<32x16xbf16>
+!vecC = vector<16x16xf32>
+!memrefA = memref<16x32xbf16, strided<[96, 1], offset: ?>>
+!memrefB = memref<32x32xbf16, strided<[128, 1], offset: ?>>
+
+#map = affine_map<(d1, d2, d3) -> (d1, d3)>
+#map1 = affine_map<(d1, d2, d3) -> (d3, d2)>
+#map2 = affine_map<(d1, d2, d3) -> (d1, d2)>
+
+func.func @negative_online_packing_bf16_loop_wide_acc_buffer(%arg0: memref<16x96xbf16>, %arg1: memref<96x128xbf16>, %arg2: memref<16x64xf32>) {
+  %0 = ub.poison : f32
+  %1 = ub.poison : bf16
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %c32 = arith.constant 32 : index
+  %c96 = arith.constant 96 : index
+  %2 = vector.transfer_read %arg2[%c0, %c0], %0 {in_bounds = [true, true]} : memref<16x64xf32>, !vecC
+  %3 = vector.transfer_read %arg2[%c0, %c16], %0 {in_bounds = [true, true]} : memref<16x64xf32>, !vecC
+  %4:2 = scf.for %arg3 = %c0 to %c96 step %c32 iter_args(%arg4 = %2, %arg5 = %3) -> (!vecC, !vecC) {
+    %subview_0 = memref.subview %arg0[%c0, %arg3] [16, 32] [1, 1] :
+          memref<16x96xbf16> to !memrefA
+    %subview_1 = memref.subview %arg1[%arg3, %c0] [32, 32] [1, 1] :
+          memref<96x128xbf16> to !memrefB
+    %5 = vector.transfer_read %subview_0[%c0, %c0], %1 {in_bounds = [true, true]} : !memrefA, !vecA
+    %6 = vector.transfer_read %subview_1[%c0, %c0], %1 {in_bounds = [true, true]} : !memrefB, !vecB
+    %7 = vector.transfer_read %subview_1[%c0, %c16], %1 {in_bounds = [true, true]} : !memrefB, !vecB
+    %8 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types =
+          ["parallel", "parallel", "reduction"], kind = #vector.kind<add>}
+          %5, %6, %arg4 : !vecA, !vecB into !vecC
+    %9 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types =
+          ["parallel", "parallel", "reduction"], kind = #vector.kind<add>}
+          %5, %7, %arg5 : !vecA, !vecB into !vecC
+    scf.yield %8, %9 : !vecC, !vecC
+  }
+  vector.transfer_write %4#1, %arg2[%c0, %c16] {in_bounds = [true, true]} : !vecC, memref<16x64xf32>
+  vector.transfer_write %4#0, %arg2[%c0, %c0] {in_bounds = [true, true]} : !vecC, memref<16x64xf32>
+  return
+}
+
+// CHECK-LABEL: @negative_online_packing_bf16_loop_wide_acc_buffer
+// CHECK-NOT: x86.amx
+// CHECK: vector.contract
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_amx_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
 
 // -----
 
@@ -3792,9 +3851,14 @@ module attributes {transform.with_named_sequence} {
 
 // -----
 
+// The LHS is read straight from a function argument, so there is no subview
+// to re-create for other iterations.
+
 !vecA = vector<1x16x32xbf16>
 !vecB = vector<1x32x16xbf16>
 !vecC = vector<16x16xf32>
+!memrefB = memref<1x32x32xbf16, strided<[4096, 128, 1], offset: ?>>
+!memrefC = memref<32x32xf32, strided<[32, 1], offset: ?>>
 
 #map = affine_map<(d0, d1, d2, d3) -> (d0, d1, d3)>
 #map1 = affine_map<(d0, d1, d2, d3) -> (d0, d3, d2)>
@@ -3809,20 +3873,23 @@ func.func @negative_no_read_op_source(%arg0: memref<16x64x32xbf16>, %arg1: memre
   %c32 = arith.constant 32 : index
   %c1 = arith.constant 1 : index
   scf.for %arg3 = %c0 to %c64 step %c32 {
-    %2 = vector.transfer_read %arg2[%arg3, %c0], %0 {in_bounds = [true, true]} : memref<64x32xf32>, !vecC
-    %3 = vector.transfer_read %arg2[%arg3, %c16], %0 {in_bounds = [true, true]} : memref<64x32xf32>, !vecC
+    %acc = memref.subview %arg2[%arg3, 0] [32, 32] [1, 1] : memref<64x32xf32> to !memrefC
+    %2 = vector.transfer_read %acc[%c0, %c0], %0 {in_bounds = [true, true]} : !memrefC, !vecC
+    %3 = vector.transfer_read %acc[%c0, %c16], %0 {in_bounds = [true, true]} : !memrefC, !vecC
     %4 = arith.addi %arg3, %c16 : index
-    %5 = vector.transfer_read %arg2[%4, %c0], %0 {in_bounds = [true, true]} : memref<64x32xf32>, !vecC
-    %6 = vector.transfer_read %arg2[%4, %c16], %0 {in_bounds = [true, true]} : memref<64x32xf32>, !vecC
+    %5 = vector.transfer_read %acc[%c16, %c0], %0 {in_bounds = [true, true]} : !memrefC, !vecC
+    %6 = vector.transfer_read %acc[%c16, %c16], %0 {in_bounds = [true, true]} : !memrefC, !vecC
     %7:4 = scf.for %arg4 = %c0 to %c16 step %c1 iter_args(%arg5 = %2, %arg6 = %3, %arg7 = %5, %arg8 = %6) -> (!vecC, !vecC, !vecC, !vecC) {
+      %rhs = memref.subview %arg1[%arg4, 0, 0] [1, 32, 32] [1, 1, 1]
+        : memref<16x32x128xbf16> to !memrefB
       %8 = vector.transfer_read %arg0[%arg4, %arg3, %c0], %1 {in_bounds = [true, true, true]}
         : memref<16x64x32xbf16>, !vecA
       %9 = vector.transfer_read %arg0[%arg4, %4, %c0], %1 {in_bounds = [true, true, true]}
         : memref<16x64x32xbf16>, !vecA
-      %10 = vector.transfer_read %arg1[%arg4, %c0, %c0], %1 {in_bounds = [true, true, true]}
-        : memref<16x32x128xbf16>, !vecB
-      %11 = vector.transfer_read %arg1[%arg4, %c0, %c16], %1 {in_bounds = [true, true, true]}
-        : memref<16x32x128xbf16>, !vecB
+      %10 = vector.transfer_read %rhs[%c0, %c0, %c0], %1 {in_bounds = [true, true, true]}
+        : !memrefB, !vecB
+      %11 = vector.transfer_read %rhs[%c0, %c0, %c16], %1 {in_bounds = [true, true, true]}
+        : !memrefB, !vecB
       %12 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types =
               ["reduction", "parallel", "parallel", "reduction"], kind = #vector.kind<add>}
               %8, %10, %arg5 : !vecA, !vecB into !vecC
@@ -3837,10 +3904,10 @@ func.func @negative_no_read_op_source(%arg0: memref<16x64x32xbf16>, %arg1: memre
               %9, %11, %arg8 : !vecA, !vecB into !vecC
       scf.yield %12, %13, %14, %15 : !vecC, !vecC, !vecC, !vecC
     }
-    vector.transfer_write %7#3, %arg2[%4, %c16] {in_bounds = [true, true]} : !vecC, memref<64x32xf32>
-    vector.transfer_write %7#2, %arg2[%4, %c0] {in_bounds = [true, true]} : !vecC, memref<64x32xf32>
-    vector.transfer_write %7#1, %arg2[%arg3, %c16] {in_bounds = [true, true]} : !vecC, memref<64x32xf32>
-    vector.transfer_write %7#0, %arg2[%arg3, %c0] {in_bounds = [true, true]} : !vecC, memref<64x32xf32>
+    vector.transfer_write %7#3, %acc[%c16, %c16] {in_bounds = [true, true]} : !vecC, !memrefC
+    vector.transfer_write %7#2, %acc[%c16, %c0] {in_bounds = [true, true]} : !vecC, !memrefC
+    vector.transfer_write %7#1, %acc[%c0, %c16] {in_bounds = [true, true]} : !vecC, !memrefC
+    vector.transfer_write %7#0, %acc[%c0, %c0] {in_bounds = [true, true]} : !vecC, !memrefC
   }
   return
 }
