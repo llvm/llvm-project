@@ -7376,6 +7376,28 @@ static bool getTargetShuffleInputs(SDValue Op, SmallVectorImpl<SDValue> &Inputs,
                                 ResolveKnownElts);
 }
 
+// Attempt to fold shuffle(x) -> x iff every element is referenced.
+//
+// Since we peek through a bitcast, we need to be careful if the base vector
+// type has smaller elements than the original type. To address this, we check
+// that we can scale the shuffle mask to original element count. Its slightly
+// overly conservative, but we can relax this later if needed.
+static SDValue peekThroughCompletePermute(const SDLoc &DL, SDValue Op,
+                                          const SelectionDAG &DAG) {
+  EVT VecVT = Op.getValueType();
+  SmallVector<int, 32> ShuffleMask;
+  SmallVector<SDValue, 2> ShuffleInputs;
+  if (VecVT.isVector() &&
+      getTargetShuffleInputs(peekThroughBitcasts(Op), ShuffleInputs,
+                             ShuffleMask, DAG) &&
+      ShuffleInputs.size() == 1 && isCompletePermute(ShuffleMask) &&
+      ShuffleInputs[0].getValueSizeInBits() == VecVT.getSizeInBits() &&
+      canScaleShuffleElements(ShuffleMask, VecVT.getVectorNumElements())) {
+    return ShuffleInputs[0];
+  }
+  return SDValue();
+}
+
 // Attempt to create a scalar/subvector broadcast from the base MemSDNode.
 static SDValue getBROADCAST_LOAD(unsigned Opcode, const SDLoc &DL, EVT VT,
                                  EVT MemVT, MemSDNode *Mem, unsigned Offset,
@@ -51071,34 +51093,16 @@ static SDValue combineSetCCMOVMSK(SDValue EFLAGS, X86::CondCode &CC,
   }
 
   // MOVMSK(SHUFFLE(X,u)) -> MOVMSK(X) iff every element is referenced.
-  // Since we peek through a bitcast, we need to be careful if the base vector
-  // type has smaller elements than the MOVMSK type.  In that case, even if
-  // all the elements are demanded by the shuffle mask, only the "high"
-  // elements which have highbits that align with highbits in the MOVMSK vec
-  // elements are actually demanded. A simplification of spurious operations
-  // on the "low" elements take place during other simplifications.
-  //
-  // For example:
-  // MOVMSK64(BITCAST(SHUF32 X, (1,0,3,2))) even though all the elements are
-  // demanded, because we are swapping around the result can change.
-  //
-  // To address this, we check that we can scale the shuffle mask to MOVMSK
-  // element width (this will ensure "high" elements match). Its slightly overly
-  // conservative, but fine for an edge case fold.
-  SmallVector<int, 32> ShuffleMask;
-  SmallVector<SDValue, 2> ShuffleInputs;
-  if (NumElts <= CmpBits &&
-      getTargetShuffleInputs(peekThroughBitcasts(Vec), ShuffleInputs,
-                             ShuffleMask, DAG) &&
-      ShuffleInputs.size() == 1 && isCompletePermute(ShuffleMask) &&
-      ShuffleInputs[0].getValueSizeInBits() == VecVT.getSizeInBits() &&
-      canScaleShuffleElements(ShuffleMask, NumElts)) {
+  if (NumElts <= CmpBits) {
     SDLoc DL(EFLAGS);
-    SDValue Result = DAG.getBitcast(VecVT, ShuffleInputs[0]);
-    Result = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, Result);
-    Result =
-        DAG.getZExtOrTrunc(Result, DL, EFLAGS.getOperand(0).getValueType());
-    return DAG.getNode(X86ISD::CMP, DL, MVT::i32, Result, EFLAGS.getOperand(1));
+    if (SDValue VecSrc = peekThroughCompletePermute(DL, Vec, DAG)) {
+      SDValue Result = DAG.getBitcast(VecVT, VecSrc);
+      Result = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, Result);
+      Result =
+          DAG.getZExtOrTrunc(Result, DL, EFLAGS.getOperand(0).getValueType());
+      return DAG.getNode(X86ISD::CMP, DL, MVT::i32, Result,
+                         EFLAGS.getOperand(1));
+    }
   }
 
   // MOVMSKPS(V) !=/== 0 -> TESTPS(V,V)
@@ -51882,8 +51886,10 @@ static SDValue combineInt64DivRemViaFPReciprocal(SDNode *N, bool IsSigned,
 
   bool Widen = VT != MVT::v8i64;
   // The chain multiplies twice on its critical path, so v2i64 only pays
-  // off where vpmullq is fast.
-  if (VT == MVT::v2i64 && Subtarget.isPMULLQSlow())
+  // off where vpmullq is fast. A uniform divisor takes its reciprocal from a
+  // scalar divide, which wins on throughput even where vpmullq is slow.
+  if (VT == MVT::v2i64 && Subtarget.isPMULLQSlow() &&
+      !DAG.getSplatValue(Divisor))
     return SDValue();
 
   MVT FPVT = MVT::v8f64;
@@ -51911,9 +51917,19 @@ static SDValue combineInt64DivRemViaFPReciprocal(SDNode *N, bool IsSigned,
   SDValue B = IsSigned ? DAG.getNode(ISD::ABS, DL, VT, Divisor) : Divisor;
 
   // b_rcp = round_down(1.0 / round_up(double(b)))
-  SDValue Recip =
-      DAG.getNode(X86ISD::FDIV_RND, DL, FPVT, DAG.getConstantFP(1.0, DL, FPVT),
-                  UToF(B, RU), RD);
+  SDValue Recip;
+  if (DAG.getSplatValue(B)) {
+    // Every lane of a uniform b is the same, so divide lane 0 with a scalar
+    // divide and broadcast the result.
+    SDValue SclB = extractSubVector(UToF(B, RU), 0, DAG, DL, 128);
+    SDValue SclOne = DAG.getConstantFP(1.0, DL, MVT::v2f64);
+    SDValue SclRecip = DAG.getNode(X86ISD::FDIVS_RND, DL, MVT::v2f64, SclOne,
+                                   SclB, RD); // vdivsd {rd-sae}
+    Recip = DAG.getNode(X86ISD::VBROADCAST, DL, FPVT, SclRecip); // vbroadcastsd
+  } else {
+    Recip = DAG.getNode(X86ISD::FDIV_RND, DL, FPVT,
+                        DAG.getConstantFP(1.0, DL, FPVT), UToF(B, RU), RD);
+  }
   // first = round_down(uint64(round_down(double(a)) * b_rcp))
   SDValue First = FToU(FMul(UToF(A, RD), Recip));
   // rem = a - first * b
@@ -52039,9 +52055,12 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
     if (NextPowerOf2(NumElts) * FPSclVT.getSizeInBits() > 512)
       return SDValue();
     Dividend = DAG.WidenVector(Dividend, DL);
-    Divisor = DAG.WidenVector(Divisor, DL);
-    N = DAG.getNode(Opc, DL, Dividend.getValueType(), Dividend, Divisor)
-            .getNode();
+    EVT WideVT = Dividend.getValueType();
+    // Widening hides a splat, so splat a uniform divisor wider instead.
+    SDValue SplatD = DAG.getSplatValue(Divisor);
+    Divisor = SplatD ? DAG.getSplatBuildVector(WideVT, DL, SplatD)
+                     : DAG.WidenVector(Divisor, DL);
+    N = DAG.getNode(Opc, DL, WideVT, Dividend, Divisor).getNode();
   }
 
   SDValue Res =

@@ -2010,8 +2010,7 @@ void RegisterInfoEmitter::runTargetDesc(raw_ostream &OS, raw_ostream &MainOS,
 
     CSRNames.EmitStringTableDef(OS, TargetName + "RegMaskNames");
   } else {
-    OS << "constexpr const uint32_t *" << TargetName
-       << "RegMaskData = nullptr;\n";
+    OS << "constexpr ArrayRef<uint32_t> " << TargetName << "RegMaskData;\n";
     OS << "constexpr StringTable " << TargetName << "RegMaskNames = \"\";\n";
     OS << "constexpr const StringTable::Offset *" << TargetName
        << "RegMaskNameOffs = nullptr;\n";
@@ -2030,8 +2029,8 @@ void RegisterInfoEmitter::runTargetDesc(raw_ostream &OS, raw_ostream &MainOS,
                 ClassName, TargetName);
   printMask(OS, RegBank.CoveringLanes);
   OS << formatv(
-      R"(, {0}RegClassInfos, {0}VTLists, {1}, {0}RegMaskData,
-      {0}RegMaskNames, {0}RegMaskNameOffs, HwMode) {{
+      R"(, {0}RegClassInfos, {0}VTLists, {0}RegMaskData,
+      {0}RegMaskNames, ArrayRef({0}RegMaskNameOffs, size_t({1})), HwMode) {{
   InitMCRegisterInfo({0}RegDesc, {2}, RA, PC,
     &get{0}MCRegisterClass(0), {3}, {0}RegUnitRoots, {4}, {0}RegDiffLists,
     {0}LaneMaskLists, {0}RegStrings, {0}RegClassStrings, {0}SubRegIdxLists, {5},

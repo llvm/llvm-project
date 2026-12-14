@@ -101,23 +101,24 @@ private:
   const RegClassInfo *const RCInfos;
   const MVT::SimpleValueType *const RCVTLists;
 
-  unsigned NumRegMasks;
-  const uint32_t *RegMaskData; ///< Concatenated bitmasks for all regmasks.
+  ArrayRef<uint32_t> RegMaskData; ///< Concatenated bitmasks for all regmasks.
   StringTable RegMaskNames;
-  const StringTable::Offset *RegMaskNameOffs;
+  ArrayRef<StringTable::Offset> RegMaskNameOffs;
 
   unsigned HwMode;
 
 protected:
-  TargetRegisterInfo(
-      const TargetRegisterInfoDesc *ID, const char *SubRegIndexStrings,
-      ArrayRef<uint32_t> SubRegIndexNameOffsets,
-      const SubRegCoveredBits *SubRegIdxRanges,
-      const LaneBitmask *SubRegIndexLaneMasks, LaneBitmask CoveringLanes,
-      const RegClassInfo *const RCInfos,
-      const MVT::SimpleValueType *const RCVTLists, unsigned NumRegMasks,
-      const uint32_t *RegMaskData, StringTable RegMaskNames,
-      const StringTable::Offset *RegMaskNameOffs, unsigned Mode = 0);
+  TargetRegisterInfo(const TargetRegisterInfoDesc *ID,
+                     const char *SubRegIndexStrings,
+                     ArrayRef<uint32_t> SubRegIndexNameOffsets,
+                     const SubRegCoveredBits *SubRegIdxRanges,
+                     const LaneBitmask *SubRegIndexLaneMasks,
+                     LaneBitmask CoveringLanes,
+                     const RegClassInfo *const RCInfos,
+                     const MVT::SimpleValueType *const RCVTLists,
+                     ArrayRef<uint32_t> RegMaskData, StringTable RegMaskNames,
+                     ArrayRef<StringTable::Offset> RegMaskNameOffs,
+                     unsigned Mode = 0);
 
 public:
   ~TargetRegisterInfo() override;
@@ -397,14 +398,17 @@ public:
   bool regmaskSubsetEqual(const uint32_t *mask0, const uint32_t *mask1) const;
 
   /// Number of call-preserved register masks defined for this target.
-  unsigned getNumRegMasks() const { return NumRegMasks; }
+  unsigned getNumRegMasks() const {
+    // RegMaskData is the concatenation of all data, so we use the name array to
+    // get the number of reg masks.
+    return RegMaskNameOffs.size();
+  }
   const uint32_t *getRegMask(unsigned Idx) const {
-    assert(Idx < NumRegMasks);
     unsigned Stride = alignTo(getNumRegs(), 32) / 32;
-    return RegMaskData + Idx * Stride;
+    // Use slice() for bounds checking in assert builds.
+    return RegMaskData.slice(Idx * Stride, Stride).data();
   }
   StringRef getRegMaskName(unsigned Idx) const {
-    assert(Idx < NumRegMasks);
     return RegMaskNames[RegMaskNameOffs[Idx]];
   }
 

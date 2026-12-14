@@ -359,6 +359,8 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .legalFor({{sXLen, sXLen}, {sXLen, p0}})
       .legalIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
                    typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST)))
+      .legalIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
+                   typeIsLegalPtrVec(1, PtrVecTys, ST)))
       .widenScalarOrEltToNextPow2OrMinSize(1, 8)
       .clampScalar(1, sXLen, sXLen)
       .clampScalar(0, sXLen, sXLen);
@@ -1616,11 +1618,24 @@ bool RISCVLegalizerInfo::legalizeExtractVectorElt(MachineInstr &MI,
   Register Idx = EVE.getIndexReg();
   LLT VecTy = MRI.getType(Vec);
   const LLT XLenTy = LLT::integer(STI.getXLen());
+  std::optional<int64_t> IdxC = getIConstantVRegSExtVal(Idx, MRI);
 
   // A mask vector holds one bit per element, so its elements can't be slid
-  // down or moved to a scalar register directly. Zero extend it to an i8
-  // vector and extract from that instead, as SelectionDAG does.
+  // down or moved to a scalar register directly. For index 0 use vfirst.m,
+  // otherwise zero extend the mask to an i8 vector and extract from that, as
+  // SelectionDAG does.
   if (VecTy.getScalarSizeInBits() == 1) {
+    // vfirst.m returns the index of the first set bit, or -1 if there is none,
+    // so element 0 is set exactly when it returns 0.
+    if (IdxC && *IdxC == 0) {
+      auto VL = MIB.buildConstant(XLenTy, -1);
+      auto Mask = buildAllOnesMask(VecTy, VL, MIB, MRI);
+      auto First =
+          MIB.buildInstr(RISCV::G_VFIRST_VL, {XLenTy}, {Vec, Mask, VL});
+      MIB.buildICmp(CmpInst::ICMP_EQ, Dst, First, MIB.buildConstant(XLenTy, 0));
+      MI.eraseFromParent();
+      return true;
+    }
     LLT WideTy = VecTy.changeElementType(LLT::integer(8));
     auto WideVec = MIB.buildZExt(WideTy, Vec);
     auto Elt = MIB.buildExtractVectorElement(LLT::integer(8), WideVec, Idx);
@@ -1628,8 +1643,6 @@ bool RISCVLegalizerInfo::legalizeExtractVectorElt(MachineInstr &MI,
     MI.eraseFromParent();
     return true;
   }
-
-  std::optional<int64_t> IdxC = getIConstantVRegSExtVal(Idx, MRI);
 
   // vfmv.f.s is selected from an FP extract of element 0 of a single vector
   // register, so that is already legal.
