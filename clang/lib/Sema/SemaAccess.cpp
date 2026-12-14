@@ -2167,8 +2167,9 @@ Sema::AccessResult Sema::CheckUnresolvedMemberAccess(UnresolvedMemberExpr *E,
     return AR_accessible;
 
   QualType BaseType = E->getBaseType();
+  // An arrow base is a pointer, or a Safe C++ borrow accessed with '.'.
   if (E->isArrow())
-    BaseType = BaseType->castAs<PointerType>()->getPointeeType();
+    BaseType = BaseType->getPointeeType();
 
   AccessTarget Entity(Context, AccessTarget::Member, E->getNamingClass(),
                       Found, BaseType);
