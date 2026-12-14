@@ -90,26 +90,6 @@ private:
 };
 } // namespace
 
-template <class ELFT>
-static uint64_t getAddend(Ctx &ctx, InputSectionBase &sec,
-                          const typename ELFT::Rel &rel) {
-  return ctx.target->getImplicitAddend(sec.content().begin() + rel.r_offset,
-                                       rel.getType(ctx.arg.isMips64EL));
-}
-
-template <class ELFT>
-static uint64_t getAddend(Ctx &, InputSectionBase &sec,
-                          const typename ELFT::Rela &rel) {
-  return rel.r_addend;
-}
-
-// Currently, we assume all input CREL relocations have an explicit addend.
-template <class ELFT>
-static uint64_t getAddend(Ctx &, InputSectionBase &sec,
-                          const typename ELFT::Crel &rel) {
-  return rel.r_addend;
-}
-
 template <class ELFT, bool TrackWhyLive>
 template <class RelTy>
 void MarkLive<ELFT, TrackWhyLive>::resolveReloc(InputSectionBase &sec,
@@ -143,7 +123,7 @@ void MarkLive<ELFT, TrackWhyLive>::resolveReloc(InputSectionBase &sec,
       if constexpr (std::is_same_v<RelTy, Relocation>)
         offset += rel.addend;
       else
-        offset += getAddend<ELFT>(ctx, sec, rel);
+        offset += getAddend(ctx, sec, rel);
       // Skip out-of-bounds offsets to avoid an assertion failure in
       // getSectionPiece.
       if (auto *ms = dyn_cast<MergeInputSection>(relSec);
@@ -517,7 +497,7 @@ static void processSectionEdges(
       if (auto *relSec = dyn_cast_or_null<InputSectionBase>(d->section)) {
         uint64_t offset = d->value;
         if (d->isSection()) {
-          offset += getAddend<ELFT>(ctx, sec, rel);
+          offset += getAddend(ctx, sec, rel);
           if (auto *ms = dyn_cast<MergeInputSection>(relSec);
               ms && offset >= ms->content().size())
             return;
