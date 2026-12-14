@@ -54,6 +54,8 @@
 ; LAXX-NEXT:       Basic Alias Analysis (stateless AA impl)
 ; LAXX-NEXT:       Natural Loop Information
 ; LAXX-NEXT:       Canonicalize natural loops
+; LAXX-NEXT:       LCSSA Verifier
+; LAXX-NEXT:       Loop-Closed SSA Form Pass
 ; LAXX-NEXT:       Scalar Evolution Analysis
 ; LAXX-NEXT:       Loop Pass Manager
 ; LAXX-NEXT:         Canonicalize Freeze Instructions in Loops

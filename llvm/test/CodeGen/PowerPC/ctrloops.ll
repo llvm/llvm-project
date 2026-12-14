@@ -82,9 +82,9 @@ entry:
 
 for.body:                                         ; preds = %for.body, %entry
   %phi = phi i32 [ %dec, %for.body ], [ %inp, %entry ]
-  call void asm sideeffect "", ""()
   %load = ptrtoint ptr @tls_var to i32
   %val = add i32 %load, %phi
+  call void asm sideeffect "", "r"(i32 %val)
   %dec = add i32 %phi, -1
   %cmp = icmp sgt i32 %phi, 1
   br i1 %cmp, label %for.body, label %return

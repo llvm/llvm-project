@@ -2156,7 +2156,6 @@ class LSRInstance {
   mutable SCEVExpander Rewriter;
   bool Changed = false;
   bool HardwareLoopProfitable = false;
-  bool ShouldPreserveLCSSA = false;
 
   /// This is the insert position that the current loop's induction variable
   /// increment should be placed. In simple loops, this is the latch block's
@@ -2306,15 +2305,10 @@ class LSRInstance {
   void ImplementSolution(const SmallVectorImpl<const Formula *> &Solution);
 
 public:
-  // TODO(boomanaiden154): The PreserveLCSSA flag is a hack to allow
-  // experimentation with the NewPM which requires LCSSA preservation while
-  // some of the details are worked out in LSR. Eventually it should be set
-  // to true and removed.
   LSRInstance(const ScalarOptions &Opts, Loop *L, IVUsers &IU,
               ScalarEvolution &SE, DominatorTree &DT, LoopInfo &LI,
               const TargetTransformInfo &TTI, AssumptionCache &AC,
-              TargetLibraryInfo &TLI, MemorySSAUpdater *MSSAU,
-              bool PreserveLCSSA);
+              TargetLibraryInfo &TLI, MemorySSAUpdater *MSSAU);
 
   bool getChanged() const { return Changed; }
   const SmallVectorImpl<WeakVH> &getScalarEvolutionIVs() const {
@@ -6071,16 +6065,15 @@ void LSRInstance::RewriteForPHI(PHINode *PN, const LSRUse &LU,
           BasicBlock *NewBB = nullptr;
           if (!Parent->isLandingPad()) {
             CriticalEdgeSplittingOptions SplitOptions(&DT, &LI, MSSAU);
-            SplitOptions =
-                SplitOptions.setMergeIdenticalEdges().setKeepOneInputPHIs();
-            if (ShouldPreserveLCSSA)
-              SplitOptions = SplitOptions.setPreserveLCSSA();
+            SplitOptions = SplitOptions.setMergeIdenticalEdges()
+                               .setKeepOneInputPHIs()
+                               .setPreserveLCSSA();
             NewBB = SplitCriticalEdge(BB, Parent, SplitOptions);
           } else {
             SmallVector<BasicBlock *, 2> NewBBs;
             DomTreeUpdater DTU(DT, DomTreeUpdater::UpdateStrategy::Eager);
             SplitLandingPadPredecessors(Parent, BB, "", "", NewBBs, &DTU, &LI,
-                                        MSSAU, ShouldPreserveLCSSA);
+                                        MSSAU, /*PreserveLCSSA=*/true);
             NewBB = NewBBs[0];
           }
           // If NewBB==NULL, then SplitCriticalEdge refused to split because all
@@ -6335,13 +6328,11 @@ void LSRInstance::ImplementSolution(
 LSRInstance::LSRInstance(const ScalarOptions &Opts, Loop *L, IVUsers &IU,
                          ScalarEvolution &SE, DominatorTree &DT, LoopInfo &LI,
                          const TargetTransformInfo &TTI, AssumptionCache &AC,
-                         TargetLibraryInfo &TLI, MemorySSAUpdater *MSSAU,
-                         bool PreserveLCSSA)
+                         TargetLibraryInfo &TLI, MemorySSAUpdater *MSSAU)
     : Opts(Opts), IU(IU), SE(SE), DT(DT), LI(LI), AC(AC), TLI(TLI), TTI(TTI),
       L(L), MSSAU(MSSAU), AMK(Opts.lsr_preferred_addressing_mode.value_or(
                               TTI.getPreferredAddressingMode(L, &SE))),
-      Rewriter(SE, "lsr", PreserveLCSSA), ShouldPreserveLCSSA(PreserveLCSSA),
-      BaselineCost(Opts, L, SE, TTI, AMK) {
+      Rewriter(SE, "lsr", true), BaselineCost(Opts, L, SE, TTI, AMK) {
   // If LoopSimplify form is not available, stay out of trouble.
   if (!L->isLoopSimplifyForm())
     return;
@@ -6526,20 +6517,21 @@ LoopStrengthReduce::LoopStrengthReduce() : LoopPass(ID) {
 void LoopStrengthReduce::getAnalysisUsage(AnalysisUsage &AU) const {
   // We split critical edges, so we change the CFG.  However, we do update
   // many analyses if they are around.
-  AU.addPreservedID(LoopSimplifyID);
-
+  AU.addRequired<DominatorTreeWrapperPass>();
+  AU.addPreserved<DominatorTreeWrapperPass>();
   AU.addRequired<LoopInfoWrapperPass>();
   AU.addPreserved<LoopInfoWrapperPass>();
   AU.addRequiredID(LoopSimplifyID);
-  AU.addRequired<DominatorTreeWrapperPass>();
-  AU.addPreserved<DominatorTreeWrapperPass>();
+  AU.addPreservedID(LoopSimplifyID);
+  AU.addRequiredID(LCSSAID);
+  AU.addPreservedID(LCSSAID);
+  AU.addRequired<LCSSAVerificationPass>();
+  AU.addPreserved<LCSSAVerificationPass>();
   AU.addRequired<ScalarEvolutionWrapperPass>();
   AU.addPreserved<ScalarEvolutionWrapperPass>();
+
   AU.addRequired<AssumptionCacheTracker>();
   AU.addRequired<TargetLibraryInfoWrapperPass>();
-  // Requiring LoopSimplify a second time here prevents IVUsers from running
-  // twice, since LoopSimplify was invalidated by running ScalarEvolution.
-  AU.addRequiredID(LoopSimplifyID);
   AU.addRequired<IVUsersWrapperPass>();
   AU.addPreserved<IVUsersWrapperPass>();
   AU.addRequired<TargetTransformInfoWrapperPass>();
@@ -7220,8 +7212,7 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
                                DominatorTree &DT, LoopInfo &LI,
                                const TargetTransformInfo &TTI,
                                AssumptionCache &AC, TargetLibraryInfo &TLI,
-                               MemorySSA *MSSA, bool PreserveLCSSA,
-                               bool &ShouldDelete) {
+                               MemorySSA *MSSA, bool &ShouldDelete) {
   const ScalarOptions &Opts = getScalarOptions(*L);
 
   // Debug preservation - before we start removing anything identify which DVI
@@ -7235,8 +7226,8 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
     MSSAU = std::make_unique<MemorySSAUpdater>(MSSA);
 
   // Run the main LSR transformation.
-  const LSRInstance &Reducer = LSRInstance(Opts, L, IU, SE, DT, LI, TTI, AC,
-                                           TLI, MSSAU.get(), PreserveLCSSA);
+  const LSRInstance &Reducer =
+      LSRInstance(Opts, L, IU, SE, DT, LI, TTI, AC, TLI, MSSAU.get());
   Changed |= Reducer.getChanged();
 
   // Remove any extra phis created by processing inner loops.
@@ -7270,8 +7261,7 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
   // When this is the case, if the exit value of the IV can be calculated using
   // SCEV, we can replace the exit block PHI with the final value of the IV and
   // skip the updates in each loop iteration.
-  bool IsLCSSA = L->isRecursivelyLCSSAForm(DT, LI);
-  if (IsLCSSA && L->getExitBlock()) {
+  if (L->getExitBlock()) {
     SmallVector<WeakTrackingVH, 16> DeadInsts;
     SCEVExpander Rewriter(SE, "lsr", true);
     int Rewrites = rewriteLoopExitValues(L, &LI, &TLI, &SE, &TTI, Rewriter, &DT,
@@ -7286,7 +7276,7 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
   }
 
   ShouldDelete = false;
-  if (Changed && IsLCSSA && hasDeletableLoopExits(L, LI)) {
+  if (Changed && hasDeletableLoopExits(L, LI)) {
     SmallVector<BasicBlock *, 4> ExitingBlocks;
     L->getExitingBlocks(ExitingBlocks);
     BasicBlock *Preheader = L->getLoopPreheader();
@@ -7340,8 +7330,7 @@ bool LoopStrengthReduce::runOnLoop(Loop *L, LPPassManager &LPM) {
   if (MSSAAnalysis)
     MSSA = &MSSAAnalysis->getMSSA();
   bool ShouldDelete = false;
-  if (!ReduceLoopStrength(L, IU, SE, DT, LI, TTI, AC, TLI, MSSA,
-                          /*PreserveLCSSA=*/false, ShouldDelete))
+  if (!ReduceLoopStrength(L, IU, SE, DT, LI, TTI, AC, TLI, MSSA, ShouldDelete))
     return false;
 
   if (ShouldDelete) {
@@ -7357,7 +7346,7 @@ PreservedAnalyses LoopStrengthReducePass::run(Loop &L, LoopAnalysisManager &AM,
   bool ShouldDelete = false;
   if (!ReduceLoopStrength(&L, AM.getResult<IVUsersAnalysis>(L, AR), AR.SE,
                           AR.DT, AR.LI, AR.TTI, AR.AC, AR.TLI, AR.MSSA,
-                          /*PreserveLCSSA=*/true, ShouldDelete))
+                          ShouldDelete))
     return PreservedAnalyses::all();
 
   if (ShouldDelete) {
@@ -7376,12 +7365,11 @@ char LoopStrengthReduce::ID = 0;
 
 INITIALIZE_PASS_BEGIN(LoopStrengthReduce, "loop-reduce",
                       "Loop Strength Reduction", false, false)
-INITIALIZE_PASS_DEPENDENCY(TargetTransformInfoWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(DominatorTreeWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(ScalarEvolutionWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(AssumptionCacheTracker)
+INITIALIZE_PASS_DEPENDENCY(LoopPass)
 INITIALIZE_PASS_DEPENDENCY(IVUsersWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(LoopInfoWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(LoopSimplify)
+INITIALIZE_PASS_DEPENDENCY(TargetLibraryInfoWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(TargetTransformInfoWrapperPass)
 INITIALIZE_PASS_END(LoopStrengthReduce, "loop-reduce",
                     "Loop Strength Reduction", false, false)
 

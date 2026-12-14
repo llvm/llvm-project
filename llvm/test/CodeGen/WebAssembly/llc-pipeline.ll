@@ -42,6 +42,8 @@
 ; O2-NEXT:      Basic Alias Analysis (stateless AA impl)
 ; O2-NEXT:      Natural Loop Information
 ; O2-NEXT:      Canonicalize natural loops
+; O2-NEXT:      LCSSA Verifier
+; O2-NEXT:      Loop-Closed SSA Form Pass
 ; O2-NEXT:      Scalar Evolution Analysis
 ; O2-NEXT:      Loop Pass Manager
 ; O2-NEXT:        Canonicalize Freeze Instructions in Loops
