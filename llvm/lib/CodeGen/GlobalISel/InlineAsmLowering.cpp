@@ -250,55 +250,20 @@ bool InlineAsmLowering::lowerInlineAsm(
       TLI->ParseConstraints(DL, TRI, Call);
 
   ExtraFlags ExtraInfo(Call);
-  unsigned ArgNo = 0; // ArgNo - The argument of the CallInst.
-  unsigned ResNo = 0; // ResNo - The result number of the next output.
   for (auto &T : TargetConstraints) {
     ConstraintOperands.push_back(GISelAsmOperandInfo(T));
     GISelAsmOperandInfo &OpInfo = ConstraintOperands.back();
 
-    // Compute the value type for each operand.
-    if (OpInfo.hasArg()) {
-      OpInfo.CallOperandVal = Call.getArgOperand(ArgNo);
-
-      if (isa<BasicBlock>(OpInfo.CallOperandVal)) {
-        LLVM_DEBUG(dbgs() << "Basic block input operands not supported yet\n");
-        return false;
-      }
-
-      Type *OpTy = OpInfo.CallOperandVal->getType();
-
-      // If this is an indirect operand, the operand is a pointer to the
-      // accessed type.
-      if (OpInfo.isIndirect) {
-        OpTy = Call.getParamElementType(ArgNo);
-        assert(OpTy && "Indirect operand must have elementtype attribute");
-      }
-
-      // FIXME: Support aggregate input operands
-      if (!OpTy->isSingleValueType()) {
-        LLVM_DEBUG(
-            dbgs() << "Aggregate input operands are not supported yet\n");
-        return false;
-      }
-
-      OpInfo.ConstraintVT =
-          TLI->getAsmOperandValueType(DL, OpTy, true).getSimpleVT();
-      ++ArgNo;
-    } else if (OpInfo.Type == InlineAsm::isOutput && !OpInfo.isIndirect) {
-      assert(!Call.getType()->isVoidTy() && "Bad inline asm!");
-      if (StructType *STy = dyn_cast<StructType>(Call.getType())) {
-        OpInfo.ConstraintVT =
-            TLI->getSimpleValueType(DL, STy->getElementType(ResNo));
-      } else {
-        assert(ResNo == 0 && "Asm only has one result!");
-        OpInfo.ConstraintVT =
-            TLI->getAsmOperandValueType(DL, Call.getType()).getSimpleVT();
-      }
-      ++ResNo;
-    } else {
-      assert(OpInfo.Type != InlineAsm::isLabel &&
-             "GlobalISel currently doesn't support callbr");
-      OpInfo.ConstraintVT = MVT::Other;
+    // ParseConstraints gave each operand its value and the type that
+    // SelectionDAG uses for it, which for an aggregate is the integer that
+    // holds it, or MVT::Other if no integer does. Use them as they are: an
+    // operand that can't be lowered here, such as an aggregate in registers,
+    // is rejected where its value is lowered.
+    assert(OpInfo.Type != InlineAsm::isLabel &&
+           "GlobalISel currently doesn't support callbr");
+    if (OpInfo.hasArg() && isa<BasicBlock>(OpInfo.CallOperandVal)) {
+      LLVM_DEBUG(dbgs() << "Basic block input operands not supported yet\n");
+      return false;
     }
 
     if (OpInfo.ConstraintVT == MVT::i64x8)

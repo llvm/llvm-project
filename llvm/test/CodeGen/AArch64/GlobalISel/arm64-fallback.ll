@@ -101,6 +101,16 @@ entry:
   ret void
 }
 
+; A struct in a register has the type of the integer that holds it, but its
+; value is in one virtual register per element, which isn't lowered yet.
+; FALLBACK-WITH-REPORT-ERR: remark: <unknown>:0:0: unable to translate instruction:{{.*}}(in function: test_asm_struct_register_input)
+; FALLBACK-WITH-REPORT-ERR: warning: Instruction selection used fallback path for test_asm_struct_register_input
+; FALLBACK-WITH-REPORT-OUT-LABEL: test_asm_struct_register_input
+define void @test_asm_struct_register_input({ i32, i32 } %s) {
+  call void asm sideeffect "", "r"({ i32, i32 } %s)
+  ret void
+}
+
 ; FALLBACK-WITH-REPORT-ERR: remark: <unknown>:0:0: unable to legalize instruction: %4:_(i128), %5:_(i1) = G_UMULO %0:_, %6:_ (in function: umul_s128)
 ; FALLBACK-WITH-REPORT-ERR: warning: Instruction selection used fallback path for umul_s128
 ; FALLBACK-WITH-REPORT-OUT-LABEL: umul_s128

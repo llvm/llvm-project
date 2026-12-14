@@ -234,6 +234,75 @@ define i32 @test_memory_constraint(ptr %a) nounwind {
   ret i32 %1
 }
 
+; A struct in memory, which Clang emits for an "m" or "=m" operand of struct
+; type, gets the type of the integer that holds it, as it does in
+; SelectionDAG.
+define i32 @test_memory_constraint_struct(ptr %a) nounwind {
+  ; CHECK-LABEL: name: test_memory_constraint_struct
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   liveins: $x0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:_(p0) = COPY $x0
+  ; CHECK-NEXT:   INLINEASM &"ldr $0, $1", mayload attdialect, regdef:GPR32common, def %1, mem:m, [[COPY]](p0)
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:_(i32) = COPY %1
+  ; CHECK-NEXT:   $w0 = COPY [[COPY1]](i32)
+  ; CHECK-NEXT:   RET_ReallyLR implicit $w0
+  %1 = tail call i32 asm "ldr $0, $1", "=r,*m"(ptr elementtype({ i32, i32 }) %a)
+  ret i32 %1
+}
+
+define void @test_memory_constraint_struct_output(ptr %a) nounwind {
+  ; CHECK-LABEL: name: test_memory_constraint_struct_output
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   liveins: $x0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:_(p0) = COPY $x0
+  ; CHECK-NEXT:   INLINEASM &"str xzr, $0", maystore attdialect, mem:m, [[COPY]](p0)
+  ; CHECK-NEXT:   RET_ReallyLR
+  tail call void asm "str xzr, $0", "=*m"(ptr elementtype({ i32, i32 }) %a)
+  ret void
+}
+
+; A vector wrapped in a struct gets the vector's type.
+define void @test_memory_constraint_wrapped_vector(ptr %a) nounwind {
+  ; CHECK-LABEL: name: test_memory_constraint_wrapped_vector
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   liveins: $x0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:_(p0) = COPY $x0
+  ; CHECK-NEXT:   INLINEASM &"ldr q0, $0", sideeffect mayload attdialect, mem:m, [[COPY]](p0), clobber, implicit-def dead early-clobber $q0
+  ; CHECK-NEXT:   RET_ReallyLR
+  tail call void asm sideeffect "ldr q0, $0", "*m,~{q0}"(ptr elementtype({ <16 x i8> }) %a)
+  ret void
+}
+
+; A struct that no integer holds gets no type at all, which a memory operand
+; doesn't need: only its address goes to the asm.
+define void @test_memory_constraint_struct_no_integer(ptr %a) nounwind {
+  ; CHECK-LABEL: name: test_memory_constraint_struct_no_integer
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   liveins: $x0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:_(p0) = COPY $x0
+  ; CHECK-NEXT:   INLINEASM &"ldr w0, $0", sideeffect mayload attdialect, mem:m, [[COPY]](p0), clobber, implicit-def dead early-clobber $w0
+  ; CHECK-NEXT:   RET_ReallyLR
+  tail call void asm sideeffect "ldr w0, $0", "*m,~{w0}"(ptr elementtype({ i32, i32, i32 }) %a)
+  ret void
+}
+
+; An integer that has no machine value type, such as i33, gets no type either.
+define void @test_memory_constraint_no_simple_type(ptr %a) nounwind {
+  ; CHECK-LABEL: name: test_memory_constraint_no_simple_type
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   liveins: $x0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:_(p0) = COPY $x0
+  ; CHECK-NEXT:   INLINEASM &"ldr w0, $0", sideeffect mayload attdialect, mem:m, [[COPY]](p0), clobber, implicit-def dead early-clobber $w0
+  ; CHECK-NEXT:   RET_ReallyLR
+  tail call void asm sideeffect "ldr w0, $0", "*m,~{w0}"(ptr elementtype(i33) %a)
+  ret void
+}
+
 define i16 @test_anyext_input() {
   ; CHECK-LABEL: name: test_anyext_input
   ; CHECK: bb.1 (%ir-block.0):
