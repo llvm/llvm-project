@@ -853,11 +853,11 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   auto &SplatActions =
       getActionDefinitionsBuilder(G_SPLAT_VECTOR)
           // The scalar has the element type as the vector.
-          .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
-                       LegalityPredicates::any(
-                           all(scalarNarrowerThan(1, XLen + 1),
-                               SplatScalarIsEltTy),
-                           typeIs(1, sXLen))));
+          .legalIf(
+              all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                  LegalityPredicates::any(
+                      all(scalarNarrowerThan(1, XLen + 1), SplatScalarIsEltTy),
+                      typeIs(1, sXLen))));
   // Handle case of 64-bit element vectors on RV32. f64 element splats are
   // legal if the subtarget has f64 vectors. i64 element splats are custom
   // lowered, since the scalar does not fit in a single GPR.
