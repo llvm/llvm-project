@@ -813,7 +813,7 @@ foreach vti = I64IntegerVectors in {
     def : VPatBinaryVL_XI<!cast<SDPatternOperator>(p[0]), p[1], "VX",
                           vti.Vector, vti.Vector, vti.Vector, vti.Mask,
                           vti.Log2SEW, vti.LMul, vti.RegClass, vti.RegClass,
-                          SplatPat, GPR, 0>;
+                          SplatPat, GPR>;
   }
 }
 
