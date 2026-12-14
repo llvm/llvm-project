@@ -100,6 +100,7 @@ private:
   // A lowering phase that runs before any selection attempts.
   // Returns true if the instruction was modified.
   bool preISelLower(MachineInstr &I);
+  bool constrainToFPRBank(MachineInstr &I);
 
   // An early selection function that runs before the selectImpl() call.
   bool earlySelect(MachineInstr &I);
@@ -2049,6 +2050,34 @@ void AArch64InstructionSelector::materializeLargeCMVal(
   BuildMovK(DstReg, AArch64II::MO_G3, 48, I.getOperand(0).getReg());
 }
 
+bool AArch64InstructionSelector::constrainToFPRBank(MachineInstr &I) {
+  MachineRegisterInfo &MRI = I.getMF()->getRegInfo();
+  const RegisterBank &FPR = RBI.getRegBank(AArch64::FPRRegBankID);
+  for (MachineOperand &Op : I.explicit_operands()) {
+    if (!Op.isReg())
+      continue;
+    Register Reg = Op.getReg();
+    if (RBI.getRegBank(Reg, MRI, TRI) == &FPR)
+      continue;
+
+    Register Tmp = MRI.createGenericVirtualRegister(MRI.getType(Reg));
+    MRI.setRegBank(Tmp, FPR);
+    Op.setReg(Tmp);
+    if (Op.isUse()) {
+      MIB.buildCopy(Tmp, Reg);
+      continue;
+    }
+
+    // Selection walks backwards, so select a copy after the root now.
+    auto Copy = BuildMI(*I.getParent(), std::next(I.getIterator()),
+                        MIMetadata(I), TII.get(TargetOpcode::COPY), Reg)
+                    .addReg(Tmp);
+    if (!selectCopy(*Copy, TII, MRI, TRI, RBI))
+      return false;
+  }
+  return true;
+}
+
 bool AArch64InstructionSelector::preISelLower(MachineInstr &I) {
   MachineBasicBlock &MBB = *I.getParent();
   MachineFunction &MF = *MBB.getParent();
@@ -2603,6 +2632,21 @@ bool AArch64InstructionSelector::select(MachineInstr &I) {
     LLVM_DEBUG(
         dbgs() << "Generic instruction has unexpected implicit operands\n");
     return false;
+  }
+
+  switch (Opcode) {
+  case TargetOpcode::G_INTRINSIC:
+    if (!RBI.isFPIntrinsic(MRI, I))
+      break;
+    [[fallthrough]];
+  case AArch64::G_SLI:
+  case AArch64::G_SRI:
+  case AArch64::G_SQSHLU_I:
+  case AArch64::G_SADDLP:
+  case AArch64::G_UADDLP:
+    if (!constrainToFPRBank(I))
+      return false;
+    break;
   }
 
   // Try to do some lowering before we start instruction selecting. These

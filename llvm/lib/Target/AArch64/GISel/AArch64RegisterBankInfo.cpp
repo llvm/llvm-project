@@ -621,8 +621,8 @@ AArch64RegisterBankInfo::getSameKindOfOperandsMapping(
 }
 
 /// \returns true if a given intrinsic only uses and defines FPRs.
-static bool isFPIntrinsic(const MachineRegisterInfo &MRI,
-                          const MachineInstr &MI) {
+bool AArch64RegisterBankInfo::isFPIntrinsic(const MachineRegisterInfo &MRI,
+                                            const MachineInstr &MI) {
   // TODO: Add more intrinsics.
   switch (cast<GIntrinsic>(MI).getIntrinsicID()) {
   default:
