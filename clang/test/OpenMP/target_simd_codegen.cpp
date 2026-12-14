@@ -143,11 +143,9 @@ int foo(int n) {
 
   // CHECK-DAG:   [[RET:%.+]] = call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 [[DEVICE:.+]], i32 1, i32 1, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
   // CHECK-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-  // CHECK-DAG:   store ptr [[BP:%.+]], ptr [[BPARG]]
+  // CHECK-DAG:   store ptr [[BPR:%[^,]+]], ptr [[BPARG]]
   // CHECK-DAG:   [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-  // CHECK-DAG:   store ptr [[P:%.+]], ptr [[PARG]]
-  // CHECK-DAG:   [[BP]] = getelementptr inbounds [4 x ptr], ptr [[BPR:%[^,]+]], i32 0, i32 0
-  // CHECK-DAG:   [[P]] = getelementptr inbounds [4 x ptr], ptr [[PR:%[^,]+]], i32 0, i32 0
+  // CHECK-DAG:   store ptr [[PR:%[^,]+]], ptr [[PARG]]
   // CHECK-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds [4 x ptr], ptr [[BPR]], i32 0, i32 0
   // CHECK-DAG:   [[PADDR0:%.+]] = getelementptr inbounds [4 x ptr], ptr [[PR]], i32 0, i32 0
   // CHECK-DAG:   store i[[SZ]] [[VAL0:%.+]], ptr [[BPADDR0]],
@@ -178,11 +176,9 @@ int foo(int n) {
   // CHECK:       [[IFTHEN]]
   // CHECK-DAG:   [[RET:%.+]] = call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 [[DEVICE:.+]], i32 1, i32 1, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
   // CHECK-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-  // CHECK-DAG:   store ptr [[BPR:%.+]], ptr [[BPARG]]
+  // CHECK-DAG:   store ptr [[BP:%[^,]+]], ptr [[BPARG]]
   // CHECK-DAG:   [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-  // CHECK-DAG:   store ptr [[PR:%.+]], ptr [[PARG]]
-  // CHECK-DAG:   [[BPR]] = getelementptr inbounds [3 x ptr], ptr [[BP:%[^,]+]], i32 0, i32 0
-  // CHECK-DAG:   [[PR]] = getelementptr inbounds [3 x ptr], ptr [[P:%[^,]+]], i32 0, i32 0
+  // CHECK-DAG:   store ptr [[P:%[^,]+]], ptr [[PARG]]
 
   // CHECK-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds [3 x ptr], ptr [[BP]], i32 0, i32 0
   // CHECK-DAG:   [[PADDR0:%.+]] = getelementptr inbounds [3 x ptr], ptr [[P]], i32 0, i32 0
@@ -233,14 +229,11 @@ int foo(int n) {
 
 // CHECK-DAG:   [[RET:%.+]] = call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 [[DEVICE:.+]], i32 1, i32 1, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CHECK-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CHECK-DAG:   store ptr [[BPR:%.+]], ptr [[BPARG]]
+// CHECK-DAG:   store ptr [[BP:%[^,]+]], ptr [[BPARG]]
 // CHECK-DAG:   [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CHECK-DAG:   store ptr [[PR:%.+]], ptr [[PARG]]
+// CHECK-DAG:   store ptr [[P:%[^,]+]], ptr [[PARG]]
 // CHECK-DAG:   [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 4
-// CHECK-DAG:   store ptr [[SR:%.+]], ptr [[SARG]]
-// CHECK-DAG:   [[BPR]] = getelementptr inbounds [10 x ptr], ptr [[BP:%[^,]+]], i32 0, i32 0
-// CHECK-DAG:   [[PR]] = getelementptr inbounds [10 x ptr], ptr [[P:%[^,]+]], i32 0, i32 0
-// CHECK-DAG:   [[SR]] = getelementptr inbounds [10 x i64], ptr [[S:%[^,]+]], i32 0, i32 0
+// CHECK-DAG:   store ptr [[S:%[^,]+]], ptr [[SARG]]
 
 // CHECK-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds [10 x ptr], ptr [[BP]], i32 0, i32 [[IDX0:[0-9]+]]
 // CHECK-DAG:   [[PADDR0:%.+]] = getelementptr inbounds [10 x ptr], ptr [[P]], i32 0, i32 [[IDX0]]
@@ -494,11 +487,9 @@ int bar(int n){
 
 // OMP45-DAG:   [[RET:%.+]] = call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 [[DEVICE:.+]], i32 1, i32 1, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // OMP45-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// OMP45-DAG:   store ptr [[BPR:%.+]], ptr [[BPARG]]
+// OMP45-DAG:   store ptr [[BP:%.+]], ptr [[BPARG]]
 // OMP45-DAG:   [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// OMP45-DAG:   store ptr [[PR:%.+]], ptr [[PARG]]
-// OMP45-DAG:   [[BPR]] = getelementptr inbounds [6 x ptr], ptr [[BP:%.+]], i32 0, i32 0
-// OMP45-DAG:   [[PR]] = getelementptr inbounds [6 x ptr], ptr [[P:%.+]], i32 0, i32 0
+// OMP45-DAG:   store ptr [[P:%.+]], ptr [[PARG]]
 // OMP45-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds [6 x ptr], ptr [[BP]], i32 [[IDX0:[0-9]+]]
 // OMP45-DAG:   [[PADDR0:%.+]] = getelementptr inbounds [6 x ptr], ptr [[P]], i32 [[IDX0]]
 // OMP45-DAG:   [[BPADDR1:%.+]] = getelementptr inbounds [6 x ptr], ptr [[BP]], i32 [[IDX1:[0-9]+]]
@@ -512,11 +503,9 @@ int bar(int n){
 // OMP45-DAG:   [[PADDR4:%.+]] = getelementptr inbounds [6 x ptr], ptr [[P]], i32 [[IDX4]]
 // OMP51-DAG:   [[RET:%.+]] = call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 [[DEVICE:.+]], i32 1, i32 1, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // OMP51-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// OMP51-DAG:   store ptr [[BPR:%.+]], ptr [[BPARG]]
+// OMP51-DAG:   store ptr [[BP:%.+]], ptr [[BPARG]]
 // OMP51-DAG:   [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// OMP51-DAG:   store ptr [[PR:%.+]], ptr [[PARG]]
-// OMP51-DAG:   [[BPR]] = getelementptr inbounds [7 x  ptr], ptr [[BP:%.+]], i32 0, i32 0
-// OMP51-DAG:   [[PR]] = getelementptr inbounds [7 x  ptr], ptr [[P:%.+]], i32 0, i32 0
+// OMP51-DAG:   store ptr [[P:%.+]], ptr [[PARG]]
 // OMP51-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds [7 x  ptr], ptr [[BP]], i32 [[IDX0:[0-9]+]]
 // OMP51-DAG:   [[PADDR0:%.+]] = getelementptr inbounds [7 x  ptr], ptr [[P]], i32 [[IDX0]]
 // OMP51-DAG:   [[BPADDR1:%.+]] = getelementptr inbounds [7 x  ptr], ptr [[BP]], i32 [[IDX1:[0-9]+]]
@@ -569,11 +558,9 @@ int bar(int n){
 // CHECK:       [[IFTHEN]]
 // CHECK-DAG:   [[RET:%.+]] = call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 [[DEVICE:.+]], i32 1, i32 1, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CHECK-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CHECK-DAG:   store ptr [[BPR:%.+]], ptr [[BPARG]]
+// CHECK-DAG:   store ptr [[BP:%.+]], ptr [[BPARG]]
 // CHECK-DAG:   [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CHECK-DAG:   store ptr [[PR:%.+]], ptr [[PARG]]
-// CHECK-DAG:   [[BPR]] = getelementptr inbounds [5 x ptr], ptr [[BP:%.+]], i32 0, i32 0
-// CHECK-DAG:   [[PR]] = getelementptr inbounds [5 x ptr], ptr [[P:%.+]], i32 0, i32 0
+// CHECK-DAG:   store ptr [[P:%.+]], ptr [[PARG]]
 
 // CHECK-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds [5 x ptr], ptr [[BP]], i32 0, i32 0
 // CHECK-DAG:   [[PADDR0:%.+]] = getelementptr inbounds [5 x ptr], ptr [[P]], i32 0, i32 0
@@ -615,11 +602,9 @@ int bar(int n){
 // CHECK:       [[IFTHEN]]
 // CHECK-DAG:   [[RET:%.+]] = call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 [[DEVICE:.+]], i32 1, i32 1, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CHECK-DAG:   [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CHECK-DAG:   store ptr [[BPR:%.+]], ptr [[BPARG]]
+// CHECK-DAG:   store ptr [[BP:%.+]], ptr [[BPARG]]
 // CHECK-DAG:   [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CHECK-DAG:   store ptr [[PR:%.+]], ptr [[PARG]]
-// CHECK-DAG:   [[BPR]] = getelementptr inbounds [4 x ptr], ptr [[BP:%.+]], i32 0, i32 0
-// CHECK-DAG:   [[PR]] = getelementptr inbounds [4 x ptr], ptr [[P:%.+]], i32 0, i32 0
+// CHECK-DAG:   store ptr [[P:%.+]], ptr [[PARG]]
 
 // CHECK-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds [4 x ptr], ptr [[BP]], i32 0, i32 0
 // CHECK-DAG:   [[PADDR0:%.+]] = getelementptr inbounds [4 x ptr], ptr [[P]], i32 0, i32 0

@@ -409,56 +409,15 @@ define <4 x i64> @test_sdivv_4i64(<4 x i64> %a, <4 x i64> %b) #0 {
 }
 
 define <4 x i64> @test_sdivv_4i64_narrow(<4 x i64> %a, <4 x i64> %b) #0 {
-; FASTMULLQ-LABEL: test_sdivv_4i64_narrow:
-; FASTMULLQ:       # %bb.0:
-; FASTMULLQ-NEXT:    vpsraq $11, %ymm0, %ymm0
-; FASTMULLQ-NEXT:    vpsraq $11, %ymm1, %ymm1
-; FASTMULLQ-NEXT:    vcvtqq2pd %ymm1, %ymm1
-; FASTMULLQ-NEXT:    vcvtqq2pd %ymm0, %ymm0
-; FASTMULLQ-NEXT:    vdivpd %ymm1, %ymm0, %ymm0
-; FASTMULLQ-NEXT:    vcvttpd2qq %ymm0, %ymm0
-; FASTMULLQ-NEXT:    retq
-;
-; SLOWMULLQ-LABEL: test_sdivv_4i64_narrow:
-; SLOWMULLQ:       # %bb.0:
-; SLOWMULLQ-NEXT:    vpsraq $11, %ymm0, %ymm0
-; SLOWMULLQ-NEXT:    vpsraq $11, %ymm1, %ymm1
-; SLOWMULLQ-NEXT:    vcvtqq2pd %ymm1, %ymm1
-; SLOWMULLQ-NEXT:    vcvtqq2pd %ymm0, %ymm0
-; SLOWMULLQ-NEXT:    vdivpd %ymm1, %ymm0, %ymm0
-; SLOWMULLQ-NEXT:    vcvttpd2qq %ymm0, %ymm0
-; SLOWMULLQ-NEXT:    retq
-;
-; FASTMULLQ-256-LABEL: test_sdivv_4i64_narrow:
-; FASTMULLQ-256:       # %bb.0:
-; FASTMULLQ-256-NEXT:    vpsraq $11, %ymm0, %ymm0
-; FASTMULLQ-256-NEXT:    vpsraq $11, %ymm1, %ymm1
-; FASTMULLQ-256-NEXT:    vextracti128 $1, %ymm0, %xmm2
-; FASTMULLQ-256-NEXT:    vpextrq $1, %xmm2, %rax
-; FASTMULLQ-256-NEXT:    vextracti128 $1, %ymm1, %xmm3
-; FASTMULLQ-256-NEXT:    vpextrq $1, %xmm3, %rcx
-; FASTMULLQ-256-NEXT:    cqto
-; FASTMULLQ-256-NEXT:    idivq %rcx
-; FASTMULLQ-256-NEXT:    vmovq %rax, %xmm4
-; FASTMULLQ-256-NEXT:    vmovq %xmm2, %rax
-; FASTMULLQ-256-NEXT:    vmovq %xmm3, %rcx
-; FASTMULLQ-256-NEXT:    cqto
-; FASTMULLQ-256-NEXT:    idivq %rcx
-; FASTMULLQ-256-NEXT:    vmovq %rax, %xmm2
-; FASTMULLQ-256-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm4[0]
-; FASTMULLQ-256-NEXT:    vpextrq $1, %xmm0, %rax
-; FASTMULLQ-256-NEXT:    vpextrq $1, %xmm1, %rcx
-; FASTMULLQ-256-NEXT:    cqto
-; FASTMULLQ-256-NEXT:    idivq %rcx
-; FASTMULLQ-256-NEXT:    vmovq %rax, %xmm3
-; FASTMULLQ-256-NEXT:    vmovq %xmm0, %rax
-; FASTMULLQ-256-NEXT:    vmovq %xmm1, %rcx
-; FASTMULLQ-256-NEXT:    cqto
-; FASTMULLQ-256-NEXT:    idivq %rcx
-; FASTMULLQ-256-NEXT:    vmovq %rax, %xmm0
-; FASTMULLQ-256-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm3[0]
-; FASTMULLQ-256-NEXT:    vinserti128 $1, %xmm2, %ymm0, %ymm0
-; FASTMULLQ-256-NEXT:    retq
+; CHECK-LABEL: test_sdivv_4i64_narrow:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpsraq $11, %ymm0, %ymm0
+; CHECK-NEXT:    vpsraq $11, %ymm1, %ymm1
+; CHECK-NEXT:    vcvtqq2pd %ymm1, %ymm1
+; CHECK-NEXT:    vcvtqq2pd %ymm0, %ymm0
+; CHECK-NEXT:    vdivpd %ymm1, %ymm0, %ymm0
+; CHECK-NEXT:    vcvttpd2qq %ymm0, %ymm0
+; CHECK-NEXT:    retq
   %aa = ashr <4 x i64> %a, splat (i64 11)
   %bb = ashr <4 x i64> %b, splat (i64 11)
   %res = sdiv <4 x i64> %aa, %bb
@@ -561,56 +520,15 @@ define <4 x i64> @test_sdivv_4i64_notnarrow(<4 x i64> %a, <4 x i64> %b) #0 {
 }
 
 define <4 x i64> @test_divv_4i64_narrow(<4 x i64> %a, <4 x i64> %b) #0 {
-; FASTMULLQ-LABEL: test_divv_4i64_narrow:
-; FASTMULLQ:       # %bb.0:
-; FASTMULLQ-NEXT:    vpsrlq $11, %ymm0, %ymm0
-; FASTMULLQ-NEXT:    vpsrlq $11, %ymm1, %ymm1
-; FASTMULLQ-NEXT:    vcvtqq2pd %ymm1, %ymm1
-; FASTMULLQ-NEXT:    vcvtqq2pd %ymm0, %ymm0
-; FASTMULLQ-NEXT:    vdivpd %ymm1, %ymm0, %ymm0
-; FASTMULLQ-NEXT:    vcvttpd2uqq %ymm0, %ymm0
-; FASTMULLQ-NEXT:    retq
-;
-; SLOWMULLQ-LABEL: test_divv_4i64_narrow:
-; SLOWMULLQ:       # %bb.0:
-; SLOWMULLQ-NEXT:    vpsrlq $11, %ymm0, %ymm0
-; SLOWMULLQ-NEXT:    vpsrlq $11, %ymm1, %ymm1
-; SLOWMULLQ-NEXT:    vcvtqq2pd %ymm1, %ymm1
-; SLOWMULLQ-NEXT:    vcvtqq2pd %ymm0, %ymm0
-; SLOWMULLQ-NEXT:    vdivpd %ymm1, %ymm0, %ymm0
-; SLOWMULLQ-NEXT:    vcvttpd2uqq %ymm0, %ymm0
-; SLOWMULLQ-NEXT:    retq
-;
-; FASTMULLQ-256-LABEL: test_divv_4i64_narrow:
-; FASTMULLQ-256:       # %bb.0:
-; FASTMULLQ-256-NEXT:    vpsrlq $11, %ymm0, %ymm0
-; FASTMULLQ-256-NEXT:    vpsrlq $11, %ymm1, %ymm1
-; FASTMULLQ-256-NEXT:    vextracti128 $1, %ymm0, %xmm2
-; FASTMULLQ-256-NEXT:    vpextrq $1, %xmm2, %rax
-; FASTMULLQ-256-NEXT:    vextracti128 $1, %ymm1, %xmm3
-; FASTMULLQ-256-NEXT:    vpextrq $1, %xmm3, %rcx
-; FASTMULLQ-256-NEXT:    xorl %edx, %edx
-; FASTMULLQ-256-NEXT:    divq %rcx
-; FASTMULLQ-256-NEXT:    vmovq %rax, %xmm4
-; FASTMULLQ-256-NEXT:    vmovq %xmm2, %rax
-; FASTMULLQ-256-NEXT:    vmovq %xmm3, %rcx
-; FASTMULLQ-256-NEXT:    xorl %edx, %edx
-; FASTMULLQ-256-NEXT:    divq %rcx
-; FASTMULLQ-256-NEXT:    vmovq %rax, %xmm2
-; FASTMULLQ-256-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm4[0]
-; FASTMULLQ-256-NEXT:    vpextrq $1, %xmm0, %rax
-; FASTMULLQ-256-NEXT:    vpextrq $1, %xmm1, %rcx
-; FASTMULLQ-256-NEXT:    xorl %edx, %edx
-; FASTMULLQ-256-NEXT:    divq %rcx
-; FASTMULLQ-256-NEXT:    vmovq %rax, %xmm3
-; FASTMULLQ-256-NEXT:    vmovq %xmm0, %rax
-; FASTMULLQ-256-NEXT:    vmovq %xmm1, %rcx
-; FASTMULLQ-256-NEXT:    xorl %edx, %edx
-; FASTMULLQ-256-NEXT:    divq %rcx
-; FASTMULLQ-256-NEXT:    vmovq %rax, %xmm0
-; FASTMULLQ-256-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm3[0]
-; FASTMULLQ-256-NEXT:    vinserti128 $1, %xmm2, %ymm0, %ymm0
-; FASTMULLQ-256-NEXT:    retq
+; CHECK-LABEL: test_divv_4i64_narrow:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpsrlq $11, %ymm0, %ymm0
+; CHECK-NEXT:    vpsrlq $11, %ymm1, %ymm1
+; CHECK-NEXT:    vcvtqq2pd %ymm1, %ymm1
+; CHECK-NEXT:    vcvtqq2pd %ymm0, %ymm0
+; CHECK-NEXT:    vdivpd %ymm1, %ymm0, %ymm0
+; CHECK-NEXT:    vcvttpd2uqq %ymm0, %ymm0
+; CHECK-NEXT:    retq
   %aa = lshr <4 x i64> %a, splat (i64 11)
   %bb = lshr <4 x i64> %b, splat (i64 11)
   %res = udiv <4 x i64> %aa, %bb
@@ -618,42 +536,15 @@ define <4 x i64> @test_divv_4i64_narrow(<4 x i64> %a, <4 x i64> %b) #0 {
 }
 
 define <2 x i64> @test_divv_2i64_narrow24(<2 x i64> %a, <2 x i64> %b) #0 {
-; FASTMULLQ-LABEL: test_divv_2i64_narrow24:
-; FASTMULLQ:       # %bb.0:
-; FASTMULLQ-NEXT:    vpsrlq $40, %xmm0, %xmm0
-; FASTMULLQ-NEXT:    vpsrlq $40, %xmm1, %xmm1
-; FASTMULLQ-NEXT:    vcvtqq2ps %xmm1, %xmm1
-; FASTMULLQ-NEXT:    vcvtqq2ps %xmm0, %xmm0
-; FASTMULLQ-NEXT:    vdivps %xmm1, %xmm0, %xmm0
-; FASTMULLQ-NEXT:    vcvttps2uqq %xmm0, %xmm0
-; FASTMULLQ-NEXT:    retq
-;
-; SLOWMULLQ-LABEL: test_divv_2i64_narrow24:
-; SLOWMULLQ:       # %bb.0:
-; SLOWMULLQ-NEXT:    vpsrlq $40, %xmm0, %xmm0
-; SLOWMULLQ-NEXT:    vpsrlq $40, %xmm1, %xmm1
-; SLOWMULLQ-NEXT:    vcvtqq2ps %xmm1, %xmm1
-; SLOWMULLQ-NEXT:    vcvtqq2ps %xmm0, %xmm0
-; SLOWMULLQ-NEXT:    vdivps %xmm1, %xmm0, %xmm0
-; SLOWMULLQ-NEXT:    vcvttps2uqq %xmm0, %xmm0
-; SLOWMULLQ-NEXT:    retq
-;
-; FASTMULLQ-256-LABEL: test_divv_2i64_narrow24:
-; FASTMULLQ-256:       # %bb.0:
-; FASTMULLQ-256-NEXT:    vpsrlq $40, %xmm0, %xmm0
-; FASTMULLQ-256-NEXT:    vpsrlq $40, %xmm1, %xmm1
-; FASTMULLQ-256-NEXT:    vpextrq $1, %xmm0, %rax
-; FASTMULLQ-256-NEXT:    vpextrq $1, %xmm1, %rcx
-; FASTMULLQ-256-NEXT:    xorl %edx, %edx
-; FASTMULLQ-256-NEXT:    divq %rcx
-; FASTMULLQ-256-NEXT:    vmovq %rax, %xmm2
-; FASTMULLQ-256-NEXT:    vmovd %xmm0, %eax
-; FASTMULLQ-256-NEXT:    vmovd %xmm1, %ecx
-; FASTMULLQ-256-NEXT:    xorl %edx, %edx
-; FASTMULLQ-256-NEXT:    divq %rcx
-; FASTMULLQ-256-NEXT:    vmovq %rax, %xmm0
-; FASTMULLQ-256-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm2[0]
-; FASTMULLQ-256-NEXT:    retq
+; CHECK-LABEL: test_divv_2i64_narrow24:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpsrlq $40, %xmm0, %xmm0
+; CHECK-NEXT:    vpsrlq $40, %xmm1, %xmm1
+; CHECK-NEXT:    vcvtqq2ps %xmm1, %xmm1
+; CHECK-NEXT:    vcvtqq2ps %xmm0, %xmm0
+; CHECK-NEXT:    vdivps %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    vcvttps2uqq %xmm0, %xmm0
+; CHECK-NEXT:    retq
   %aa = lshr <2 x i64> %a, splat (i64 40)
   %bb = lshr <2 x i64> %b, splat (i64 40)
   %res = udiv <2 x i64> %aa, %bb
@@ -1499,61 +1390,123 @@ define <8 x i64> @test_divv_8i64_narrow(<8 x i64> %a, <8 x i64> %b) #0 {
 ; FASTMULLQ-256-NEXT:    vpsrlq $11, %ymm0, %ymm0
 ; FASTMULLQ-256-NEXT:    vpsrlq $11, %ymm3, %ymm3
 ; FASTMULLQ-256-NEXT:    vpsrlq $11, %ymm2, %ymm2
-; FASTMULLQ-256-NEXT:    vextracti128 $1, %ymm0, %xmm4
-; FASTMULLQ-256-NEXT:    vpextrq $1, %xmm4, %rax
-; FASTMULLQ-256-NEXT:    vextracti128 $1, %ymm2, %xmm5
-; FASTMULLQ-256-NEXT:    vpextrq $1, %xmm5, %rcx
-; FASTMULLQ-256-NEXT:    xorl %edx, %edx
-; FASTMULLQ-256-NEXT:    divq %rcx
-; FASTMULLQ-256-NEXT:    vmovq %rax, %xmm6
-; FASTMULLQ-256-NEXT:    vmovq %xmm4, %rax
-; FASTMULLQ-256-NEXT:    vmovq %xmm5, %rcx
-; FASTMULLQ-256-NEXT:    xorl %edx, %edx
-; FASTMULLQ-256-NEXT:    divq %rcx
-; FASTMULLQ-256-NEXT:    vmovq %rax, %xmm4
-; FASTMULLQ-256-NEXT:    vpunpcklqdq {{.*#+}} xmm4 = xmm4[0],xmm6[0]
-; FASTMULLQ-256-NEXT:    vpextrq $1, %xmm0, %rax
-; FASTMULLQ-256-NEXT:    vpextrq $1, %xmm2, %rcx
-; FASTMULLQ-256-NEXT:    xorl %edx, %edx
-; FASTMULLQ-256-NEXT:    divq %rcx
-; FASTMULLQ-256-NEXT:    vmovq %rax, %xmm5
-; FASTMULLQ-256-NEXT:    vmovq %xmm0, %rax
-; FASTMULLQ-256-NEXT:    vmovq %xmm2, %rcx
-; FASTMULLQ-256-NEXT:    xorl %edx, %edx
-; FASTMULLQ-256-NEXT:    divq %rcx
-; FASTMULLQ-256-NEXT:    vmovq %rax, %xmm0
-; FASTMULLQ-256-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm5[0]
-; FASTMULLQ-256-NEXT:    vinserti128 $1, %xmm4, %ymm0, %ymm0
-; FASTMULLQ-256-NEXT:    vextracti128 $1, %ymm1, %xmm2
-; FASTMULLQ-256-NEXT:    vpextrq $1, %xmm2, %rax
-; FASTMULLQ-256-NEXT:    vextracti128 $1, %ymm3, %xmm4
-; FASTMULLQ-256-NEXT:    vpextrq $1, %xmm4, %rcx
-; FASTMULLQ-256-NEXT:    xorl %edx, %edx
-; FASTMULLQ-256-NEXT:    divq %rcx
-; FASTMULLQ-256-NEXT:    vmovq %rax, %xmm5
-; FASTMULLQ-256-NEXT:    vmovq %xmm2, %rax
-; FASTMULLQ-256-NEXT:    vmovq %xmm4, %rcx
-; FASTMULLQ-256-NEXT:    xorl %edx, %edx
-; FASTMULLQ-256-NEXT:    divq %rcx
-; FASTMULLQ-256-NEXT:    vmovq %rax, %xmm2
-; FASTMULLQ-256-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm5[0]
-; FASTMULLQ-256-NEXT:    vpextrq $1, %xmm1, %rax
-; FASTMULLQ-256-NEXT:    vpextrq $1, %xmm3, %rcx
-; FASTMULLQ-256-NEXT:    xorl %edx, %edx
-; FASTMULLQ-256-NEXT:    divq %rcx
-; FASTMULLQ-256-NEXT:    vmovq %rax, %xmm4
-; FASTMULLQ-256-NEXT:    vmovq %xmm1, %rax
-; FASTMULLQ-256-NEXT:    vmovq %xmm3, %rcx
-; FASTMULLQ-256-NEXT:    xorl %edx, %edx
-; FASTMULLQ-256-NEXT:    divq %rcx
-; FASTMULLQ-256-NEXT:    vmovq %rax, %xmm1
-; FASTMULLQ-256-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm4[0]
-; FASTMULLQ-256-NEXT:    vinserti128 $1, %xmm2, %ymm1, %ymm1
+; FASTMULLQ-256-NEXT:    vcvtqq2pd %ymm2, %ymm2
+; FASTMULLQ-256-NEXT:    vcvtqq2pd %ymm0, %ymm0
+; FASTMULLQ-256-NEXT:    vdivpd %ymm2, %ymm0, %ymm0
+; FASTMULLQ-256-NEXT:    vcvttpd2uqq %ymm0, %ymm0
+; FASTMULLQ-256-NEXT:    vcvtqq2pd %ymm3, %ymm2
+; FASTMULLQ-256-NEXT:    vcvtqq2pd %ymm1, %ymm1
+; FASTMULLQ-256-NEXT:    vdivpd %ymm2, %ymm1, %ymm1
+; FASTMULLQ-256-NEXT:    vcvttpd2uqq %ymm1, %ymm1
 ; FASTMULLQ-256-NEXT:    retq
   %aa = lshr <8 x i64> %a, splat (i64 11)
   %bb = lshr <8 x i64> %b, splat (i64 11)
   %res = udiv <8 x i64> %aa, %bb
   ret <8 x i64> %res
+}
+
+define <4 x i64> @test_remv_4i64_narrow(<4 x i64> %a, <4 x i64> %b) #0 {
+; CHECK-LABEL: test_remv_4i64_narrow:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpsrlq $11, %ymm0, %ymm0
+; CHECK-NEXT:    vpsrlq $11, %ymm1, %ymm1
+; CHECK-NEXT:    vcvtqq2pd %ymm1, %ymm2
+; CHECK-NEXT:    vcvtqq2pd %ymm0, %ymm3
+; CHECK-NEXT:    vdivpd %ymm2, %ymm3, %ymm2
+; CHECK-NEXT:    vcvttpd2uqq %ymm2, %ymm2
+; CHECK-NEXT:    vpmullq %ymm1, %ymm2, %ymm1
+; CHECK-NEXT:    vpsubq %ymm1, %ymm0, %ymm0
+; CHECK-NEXT:    retq
+  %aa = lshr <4 x i64> %a, splat (i64 11)
+  %bb = lshr <4 x i64> %b, splat (i64 11)
+  %res = urem <4 x i64> %aa, %bb
+  ret <4 x i64> %res
+}
+
+define <4 x i64> @test_sremv_4i64_narrow(<4 x i64> %a, <4 x i64> %b) #0 {
+; CHECK-LABEL: test_sremv_4i64_narrow:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpsraq $11, %ymm0, %ymm0
+; CHECK-NEXT:    vpsraq $11, %ymm1, %ymm1
+; CHECK-NEXT:    vcvtqq2pd %ymm1, %ymm2
+; CHECK-NEXT:    vcvtqq2pd %ymm0, %ymm3
+; CHECK-NEXT:    vdivpd %ymm2, %ymm3, %ymm2
+; CHECK-NEXT:    vcvttpd2qq %ymm2, %ymm2
+; CHECK-NEXT:    vpmullq %ymm1, %ymm2, %ymm1
+; CHECK-NEXT:    vpsubq %ymm1, %ymm0, %ymm0
+; CHECK-NEXT:    retq
+  %aa = ashr <4 x i64> %a, splat (i64 11)
+  %bb = ashr <4 x i64> %b, splat (i64 11)
+  %res = srem <4 x i64> %aa, %bb
+  ret <4 x i64> %res
+}
+
+define <8 x i64> @test_sremv_8i64_narrow(<8 x i64> %a, <8 x i64> %b) #0 {
+; FASTMULLQ-LABEL: test_sremv_8i64_narrow:
+; FASTMULLQ:       # %bb.0:
+; FASTMULLQ-NEXT:    vpsraq $11, %zmm0, %zmm0
+; FASTMULLQ-NEXT:    vpsraq $11, %zmm1, %zmm1
+; FASTMULLQ-NEXT:    vcvtqq2pd %zmm1, %zmm2
+; FASTMULLQ-NEXT:    vcvtqq2pd %zmm0, %zmm3
+; FASTMULLQ-NEXT:    vdivpd %zmm2, %zmm3, %zmm2
+; FASTMULLQ-NEXT:    vcvttpd2qq %zmm2, %zmm2
+; FASTMULLQ-NEXT:    vpmullq %zmm1, %zmm2, %zmm1
+; FASTMULLQ-NEXT:    vpsubq %zmm1, %zmm0, %zmm0
+; FASTMULLQ-NEXT:    retq
+;
+; SLOWMULLQ-LABEL: test_sremv_8i64_narrow:
+; SLOWMULLQ:       # %bb.0:
+; SLOWMULLQ-NEXT:    vpsraq $11, %zmm0, %zmm0
+; SLOWMULLQ-NEXT:    vpsraq $11, %zmm1, %zmm1
+; SLOWMULLQ-NEXT:    vcvtqq2pd %zmm1, %zmm2
+; SLOWMULLQ-NEXT:    vcvtqq2pd %zmm0, %zmm3
+; SLOWMULLQ-NEXT:    vdivpd %zmm2, %zmm3, %zmm2
+; SLOWMULLQ-NEXT:    vcvttpd2qq %zmm2, %zmm2
+; SLOWMULLQ-NEXT:    vpmullq %zmm1, %zmm2, %zmm1
+; SLOWMULLQ-NEXT:    vpsubq %zmm1, %zmm0, %zmm0
+; SLOWMULLQ-NEXT:    retq
+;
+; FASTMULLQ-256-LABEL: test_sremv_8i64_narrow:
+; FASTMULLQ-256:       # %bb.0:
+; FASTMULLQ-256-NEXT:    vpsraq $11, %ymm1, %ymm1
+; FASTMULLQ-256-NEXT:    vpsraq $11, %ymm0, %ymm0
+; FASTMULLQ-256-NEXT:    vpsraq $11, %ymm3, %ymm3
+; FASTMULLQ-256-NEXT:    vpsraq $11, %ymm2, %ymm2
+; FASTMULLQ-256-NEXT:    vcvtqq2pd %ymm2, %ymm4
+; FASTMULLQ-256-NEXT:    vcvtqq2pd %ymm0, %ymm5
+; FASTMULLQ-256-NEXT:    vdivpd %ymm4, %ymm5, %ymm4
+; FASTMULLQ-256-NEXT:    vcvttpd2qq %ymm4, %ymm4
+; FASTMULLQ-256-NEXT:    vpmullq %ymm2, %ymm4, %ymm2
+; FASTMULLQ-256-NEXT:    vpsubq %ymm2, %ymm0, %ymm0
+; FASTMULLQ-256-NEXT:    vcvtqq2pd %ymm3, %ymm2
+; FASTMULLQ-256-NEXT:    vcvtqq2pd %ymm1, %ymm4
+; FASTMULLQ-256-NEXT:    vdivpd %ymm2, %ymm4, %ymm2
+; FASTMULLQ-256-NEXT:    vcvttpd2qq %ymm2, %ymm2
+; FASTMULLQ-256-NEXT:    vpmullq %ymm3, %ymm2, %ymm2
+; FASTMULLQ-256-NEXT:    vpsubq %ymm2, %ymm1, %ymm1
+; FASTMULLQ-256-NEXT:    retq
+  %aa = ashr <8 x i64> %a, splat (i64 11)
+  %bb = ashr <8 x i64> %b, splat (i64 11)
+  %res = srem <8 x i64> %aa, %bb
+  ret <8 x i64> %res
+}
+
+define <2 x i64> @test_remv_2i64_narrow24(<2 x i64> %a, <2 x i64> %b) #0 {
+; CHECK-LABEL: test_remv_2i64_narrow24:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpsrlq $40, %xmm0, %xmm0
+; CHECK-NEXT:    vpsrlq $40, %xmm1, %xmm1
+; CHECK-NEXT:    vcvtqq2ps %xmm1, %xmm2
+; CHECK-NEXT:    vcvtqq2ps %xmm0, %xmm3
+; CHECK-NEXT:    vdivps %xmm2, %xmm3, %xmm2
+; CHECK-NEXT:    vcvttps2uqq %xmm2, %xmm2
+; CHECK-NEXT:    vpmullq %xmm1, %xmm2, %xmm1
+; CHECK-NEXT:    vpsubq %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    retq
+  %aa = lshr <2 x i64> %a, splat (i64 40)
+  %bb = lshr <2 x i64> %b, splat (i64 40)
+  %res = urem <2 x i64> %aa, %bb
+  ret <2 x i64> %res
 }
 
 define <2 x i64> @test_divv_2i64_uniform(<2 x i64> %a, i64 %b) nounwind {
@@ -1959,7 +1912,7 @@ define void @test_divv_8i64_uniform_loop(ptr noalias %a, i64 %b, i64 %n) nounwin
 ; CHECK-NEXT:    vdivsd {rd-sae}, %xmm1, %xmm2, %xmm1
 ; CHECK-NEXT:    vbroadcastsd %xmm1, %zmm1
 ; CHECK-NEXT:    .p2align 4
-; CHECK-NEXT:  .LBB31_1: # %loop
+; CHECK-NEXT:  .LBB35_1: # %loop
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    vmovdqu64 (%rdi), %zmm2
 ; CHECK-NEXT:    vcvtuqq2pd {rd-sae}, %zmm2, %zmm3
@@ -1979,7 +1932,7 @@ define void @test_divv_8i64_uniform_loop(ptr noalias %a, i64 %b, i64 %n) nounwin
 ; CHECK-NEXT:    vmovdqu64 %zmm2, (%rdi)
 ; CHECK-NEXT:    addq $64, %rdi
 ; CHECK-NEXT:    addq $-8, %rdx
-; CHECK-NEXT:    jne .LBB31_1
+; CHECK-NEXT:    jne .LBB35_1
 ; CHECK-NEXT:  # %bb.2: # %exit
 ; CHECK-NEXT:    vzeroupper
 ; CHECK-NEXT:    retq
@@ -2010,7 +1963,7 @@ define void @test_masked_divv_8i64_uniform_loop(ptr noalias %a, i64 %b, i64 %n, 
 ; CHECK-NEXT:    vdivsd {rd-sae}, %xmm1, %xmm2, %xmm1
 ; CHECK-NEXT:    vbroadcastsd %xmm1, %zmm1
 ; CHECK-NEXT:    .p2align 4
-; CHECK-NEXT:  .LBB32_1: # %loop
+; CHECK-NEXT:  .LBB36_1: # %loop
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    vmovdqu64 (%rdi), %zmm2
 ; CHECK-NEXT:    vcvtuqq2pd {rd-sae}, %zmm2, %zmm3
@@ -2030,7 +1983,7 @@ define void @test_masked_divv_8i64_uniform_loop(ptr noalias %a, i64 %b, i64 %n, 
 ; CHECK-NEXT:    vmovdqu64 %zmm2, (%rdi)
 ; CHECK-NEXT:    addq $64, %rdi
 ; CHECK-NEXT:    addq $-8, %rdx
-; CHECK-NEXT:    jne .LBB32_1
+; CHECK-NEXT:    jne .LBB36_1
 ; CHECK-NEXT:  # %bb.2: # %exit
 ; CHECK-NEXT:    vzeroupper
 ; CHECK-NEXT:    retq

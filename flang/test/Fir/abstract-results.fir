@@ -141,20 +141,20 @@ func.func @call_arrayfunc() {
   %c100 = arith.constant 100 : index
   %buffer = fir.alloca !fir.array<?xf32>, %c100
   %shape = fir.shape %c100 : (index) -> !fir.shape<1>
-  %res = fir.call @arrayfunc_callee(%c100) : (index) -> !fir.array<?xf32>
+  %res = fir.call @arrayfunc_callee(%c100) {default_func_attrs = {llvm.assume = "omp_no_openmp"}} : (index) -> !fir.array<?xf32>
   fir.save_result %res to %buffer(%shape) : !fir.array<?xf32>, !fir.ref<!fir.array<?xf32>>, !fir.shape<1>
   return
 
   // FUNC-REF: %[[c100:.*]] = arith.constant 100 : index
   // FUNC-REF: %[[buffer:.*]] = fir.alloca !fir.array<?xf32>, %[[c100]]
-  // FUNC-REF: fir.call @arrayfunc_callee(%[[buffer]], %[[c100]]) : (!fir.ref<!fir.array<?xf32>>, index) -> ()
+  // FUNC-REF: fir.call @arrayfunc_callee(%[[buffer]], %[[c100]]) {default_func_attrs = {llvm.assume = "omp_no_openmp"}} : (!fir.ref<!fir.array<?xf32>>, index) -> ()
   // FUNC-REF-NOT: fir.save_result
 
   // FUNC-BOX: %[[c100:.*]] = arith.constant 100 : index
   // FUNC-BOX: %[[buffer:.*]] = fir.alloca !fir.array<?xf32>, %[[c100]]
   // FUNC-BOX: %[[shape:.*]] = fir.shape %[[c100]] : (index) -> !fir.shape<1>
   // FUNC-BOX: %[[box:.*]] = fir.embox %[[buffer]](%[[shape]]) : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>) -> !fir.box<!fir.array<?xf32>>
-  // FUNC-BOX: fir.call @arrayfunc_callee(%[[box]], %[[c100]]) : (!fir.box<!fir.array<?xf32>>, index) -> ()
+  // FUNC-BOX: fir.call @arrayfunc_callee(%[[box]], %[[c100]]) {default_func_attrs = {llvm.assume = "omp_no_openmp"}} : (!fir.box<!fir.array<?xf32>>, index) -> ()
   // FUNC-BOX-NOT: fir.save_result
 }
 

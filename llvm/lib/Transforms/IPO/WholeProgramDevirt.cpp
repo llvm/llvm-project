@@ -715,8 +715,14 @@ PreservedAnalyses WholeProgramDevirtPass::run(Module &M,
     return ChangedPA;
   }
 
-  if (!DevirtModule(M, MAM, ExportSummary, ImportSummary,
-                    DevirtualizeSpeculatively)
+  ModuleSummaryIndex *Export = ExportSummary;
+  if (Export && !Export->hasThinLTOModules()) {
+    if (Export->partiallySplitLTOUnits())
+      return PreservedAnalyses::all();
+    Export = nullptr;
+  }
+
+  if (!DevirtModule(M, MAM, Export, ImportSummary, DevirtualizeSpeculatively)
            .run())
     return PreservedAnalyses::all();
   return ChangedPA;
