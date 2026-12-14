@@ -3209,7 +3209,7 @@ static bool handleMIFlagDecoration(
     MachineInstr &I, const SPIRVSubtarget &ST, const SPIRVInstrInfo &TII,
     const SPIRV::PrepareModuleAnalysisCache &Cache,
     const SPIRVGlobalRegistry *GR,
-    SPIRV::FPFastMathDefaultInfoVector &FPFastMathDefaultInfoVec) {
+    const SPIRV::FPFastMathDefaultInfoVector &FPFastMathDefaultInfoVec) {
   bool Changed = false;
   // Insert after I so that the decorated register is defined before its use.
   MachineBasicBlock::iterator InsertPt = std::next(I.getIterator());
@@ -3260,7 +3260,7 @@ static bool handleMIFlagDecoration(
 
     // Match instruction type with the FPFastMathDefaultInfoVec.
     bool Emit = false;
-    for (SPIRV::FPFastMathDefaultInfo &Elem : FPFastMathDefaultInfoVec) {
+    for (const SPIRV::FPFastMathDefaultInfo &Elem : FPFastMathDefaultInfoVec) {
       if (Ty == Elem.Ty) {
         FMFlags = Elem.FastMathFlags;
         Emit = Elem.ContractionOff || Elem.SignedZeroInfNanPreserve ||
