@@ -27,6 +27,7 @@ parser.add_argument(
 )
 # LEGACY-HEADER-TO-REMOVE
 parser.add_argument("--legacy-profile-headers", action="store_true")
+parser.add_argument("--no-brstack", action="store_true")
 parser.add_argument("--no-lbr", action="store_true")
 parser.add_argument("--no-redefine", action="store_true")
 
@@ -147,7 +148,7 @@ def replace_symbol(matchobj):
 
 
 with open(args.output, "w", newline="\n") as f:
-    if args.no_lbr:
+    if args.no_brstack or args.no_lbr:
         # LEGACY-HEADER-TO-REMOVE
         header = "no_lbr" if args.legacy_profile_headers else "no_brstack"
         print(header, file=f)
