@@ -158,22 +158,22 @@ define {<4 x i64>, <4 x i64>} @vector_deinterleave_v4i64_v8i64(<8 x i64> %vec) {
 ; V-NEXT:    vsetivli zero, 4, e64, m2, ta, mu
 ; V-NEXT:    vslideup.vi v12, v16, 1, v0.t
 ; V-NEXT:    vmv2r.v v14, v8
-; V-NEXT:    vmv1r.v v0, v10
+; V-NEXT:    vmmv.m v0, v10
 ; V-NEXT:    vslidedown.vi v14, v8, 1, v0.t
 ; V-NEXT:    vsetivli zero, 1, e8, mf8, ta, ma
 ; V-NEXT:    vmv.v.i v11, 12
 ; V-NEXT:    vsetivli zero, 4, e64, m2, ta, mu
 ; V-NEXT:    vslidedown.vi v18, v8, 1
-; V-NEXT:    vmv1r.v v0, v11
+; V-NEXT:    vmmv.m v0, v11
 ; V-NEXT:    vmerge.vvm v12, v14, v12, v0
-; V-NEXT:    vmv1r.v v0, v10
+; V-NEXT:    vmmv.m v0, v10
 ; V-NEXT:    vslidedown.vi v18, v8, 2, v0.t
 ; V-NEXT:    vsetivli zero, 1, e8, mf8, ta, ma
 ; V-NEXT:    vmv.v.i v0, 4
 ; V-NEXT:    vmv2r.v v8, v16
 ; V-NEXT:    vsetivli zero, 4, e64, m2, ta, mu
 ; V-NEXT:    vslideup.vi v8, v16, 1, v0.t
-; V-NEXT:    vmv1r.v v0, v11
+; V-NEXT:    vmmv.m v0, v11
 ; V-NEXT:    vmerge.vvm v10, v18, v8, v0
 ; V-NEXT:    vmv2r.v v8, v12
 ; V-NEXT:    ret
@@ -951,22 +951,22 @@ define {<4 x double>, <4 x double>} @vector_deinterleave_v4f64_v8f64(<8 x double
 ; V-NEXT:    vsetivli zero, 4, e64, m2, ta, mu
 ; V-NEXT:    vslideup.vi v12, v16, 1, v0.t
 ; V-NEXT:    vmv2r.v v14, v8
-; V-NEXT:    vmv1r.v v0, v10
+; V-NEXT:    vmmv.m v0, v10
 ; V-NEXT:    vslidedown.vi v14, v8, 1, v0.t
 ; V-NEXT:    vsetivli zero, 1, e8, mf8, ta, ma
 ; V-NEXT:    vmv.v.i v11, 12
 ; V-NEXT:    vsetivli zero, 4, e64, m2, ta, mu
 ; V-NEXT:    vslidedown.vi v18, v8, 1
-; V-NEXT:    vmv1r.v v0, v11
+; V-NEXT:    vmmv.m v0, v11
 ; V-NEXT:    vmerge.vvm v12, v14, v12, v0
-; V-NEXT:    vmv1r.v v0, v10
+; V-NEXT:    vmmv.m v0, v10
 ; V-NEXT:    vslidedown.vi v18, v8, 2, v0.t
 ; V-NEXT:    vsetivli zero, 1, e8, mf8, ta, ma
 ; V-NEXT:    vmv.v.i v0, 4
 ; V-NEXT:    vmv2r.v v8, v16
 ; V-NEXT:    vsetivli zero, 4, e64, m2, ta, mu
 ; V-NEXT:    vslideup.vi v8, v16, 1, v0.t
-; V-NEXT:    vmv1r.v v0, v11
+; V-NEXT:    vmmv.m v0, v11
 ; V-NEXT:    vmerge.vvm v10, v18, v8, v0
 ; V-NEXT:    vmv2r.v v8, v12
 ; V-NEXT:    ret

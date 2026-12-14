@@ -975,7 +975,7 @@ define <512 x i8> @buildvec_not_vid_v512i8_indices_overflow_2() vscale_range(16,
 ; RV32-NEXT:    vmerge.vim v13, v12, -1, v0
 ; RV32-NEXT:    vsetvli zero, a0, e8, m4, ta, ma
 ; RV32-NEXT:    vmv.v.i v8, 3
-; RV32-NEXT:    vmv1r.v v0, v13
+; RV32-NEXT:    vmmv.m v0, v13
 ; RV32-NEXT:    vmerge.vim v8, v8, 0, v0
 ; RV32-NEXT:    li a1, 240
 ; RV32-NEXT:    vsetvli zero, zero, e16, m8, ta, ma
@@ -1005,7 +1005,7 @@ define <512 x i8> @buildvec_not_vid_v512i8_indices_overflow_2() vscale_range(16,
 ; RV64V-NEXT:    li a0, 512
 ; RV64V-NEXT:    vsetvli zero, a0, e8, m4, ta, ma
 ; RV64V-NEXT:    vmv.v.i v8, 3
-; RV64V-NEXT:    vmv1r.v v0, v13
+; RV64V-NEXT:    vmmv.m v0, v13
 ; RV64V-NEXT:    vmerge.vim v8, v8, 0, v0
 ; RV64V-NEXT:    vsetivli zero, 8, e64, m1, ta, ma
 ; RV64V-NEXT:    vmv.v.i v0, 12
@@ -1031,7 +1031,7 @@ define <512 x i8> @buildvec_not_vid_v512i8_indices_overflow_2() vscale_range(16,
 ; RV64ZVE32-NEXT:    li a0, 512
 ; RV64ZVE32-NEXT:    vsetvli zero, a0, e8, m4, ta, ma
 ; RV64ZVE32-NEXT:    vmv.v.i v8, 3
-; RV64ZVE32-NEXT:    vmv1r.v v0, v13
+; RV64ZVE32-NEXT:    vmmv.m v0, v13
 ; RV64ZVE32-NEXT:    vmerge.vim v8, v8, 0, v0
 ; RV64ZVE32-NEXT:    li a1, 240
 ; RV64ZVE32-NEXT:    vsetvli zero, zero, e16, m8, ta, ma

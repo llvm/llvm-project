@@ -199,7 +199,7 @@ define <vscale x 1 x i8> @vadd_vv_mask_negative(<vscale x 1 x i8> %0, <vscale x 
 ; CHECK-NEXT:    vadd.vv v11, v8, v9, v0.t
 ; CHECK-NEXT:    vmv1r.v v9, v8
 ; CHECK-NEXT:    vadd.vv v9, v8, v11, v0.t
-; CHECK-NEXT:    vmv1r.v v0, v10
+; CHECK-NEXT:    vmmv.m v0, v10
 ; CHECK-NEXT:    vadd.vv v8, v8, v9, v0.t
 ; CHECK-NEXT:    ret
 entry:
@@ -297,13 +297,13 @@ define <vscale x 4 x i32> @vadd_vv_mask_chain_different_mask_args(<vscale x 4 x 
 ; CHECK-NEXT:    vsetvli zero, a0, e32, m2, tu, mu
 ; CHECK-NEXT:    vmv2r.v v22, v8
 ; CHECK-NEXT:    vadd.vv v22, v10, v8, v0.t
-; CHECK-NEXT:    vmv1r.v v0, v18
+; CHECK-NEXT:    vmmv.m v0, v18
 ; CHECK-NEXT:    vmv2r.v v10, v8
 ; CHECK-NEXT:    vadd.vv v10, v12, v22, v0.t
 ; CHECK-NEXT:    vmv2r.v v12, v8
-; CHECK-NEXT:    vmv1r.v v0, v19
+; CHECK-NEXT:    vmmv.m v0, v19
 ; CHECK-NEXT:    vadd.vv v12, v14, v10, v0.t
-; CHECK-NEXT:    vmv1r.v v0, v20
+; CHECK-NEXT:    vmmv.m v0, v20
 ; CHECK-NEXT:    vadd.vv v8, v16, v12, v0.t
 ; CHECK-NEXT:    ret
   %s0 = add <vscale x 4 x i32> %a, %init

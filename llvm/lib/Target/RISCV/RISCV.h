@@ -122,6 +122,16 @@ public:
 FunctionPass *createRISCVVectorPeepholeLegacyPass();
 void initializeRISCVVectorPeepholeLegacyPass(PassRegistry &);
 
+class RISCVVectorMaskCopyPass
+    : public OptionalPassInfoMixin<RISCVVectorMaskCopyPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createRISCVVectorMaskCopyLegacyPass();
+void initializeRISCVVectorMaskCopyLegacyPass(PassRegistry &);
+
 class RISCVOptWInstrsPass : public OptionalPassInfoMixin<RISCVOptWInstrsPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,

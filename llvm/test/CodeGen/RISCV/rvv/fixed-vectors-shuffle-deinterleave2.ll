@@ -1865,33 +1865,33 @@ define <16 x i64> @unzip2a_dual_v16i64_exact(<16 x i64> %a, <16 x i64> %b) vscal
 ; V-NEXT:    vmv.v.i v16, 8
 ; V-NEXT:    vmv.v.i v17, 2
 ; V-NEXT:    vslideup.vi v19, v15, 2
-; V-NEXT:    vmv.v.v v0, v16
+; V-NEXT:    vmmv.m v0, v16
 ; V-NEXT:    vmv.v.i v18, 12
 ; V-NEXT:    vslideup.vi v19, v15, 1, v0.t
-; V-NEXT:    vmv.v.v v0, v17
+; V-NEXT:    vmmv.m v0, v17
 ; V-NEXT:    vslidedown.vi v14, v14, 1, v0.t
-; V-NEXT:    vmv.v.v v0, v18
+; V-NEXT:    vmmv.m v0, v18
 ; V-NEXT:    vmerge.vvm v15, v14, v19, v0
 ; V-NEXT:    vslideup.vi v14, v13, 2
-; V-NEXT:    vmv.v.v v0, v16
+; V-NEXT:    vmmv.m v0, v16
 ; V-NEXT:    vslideup.vi v14, v13, 1, v0.t
-; V-NEXT:    vmv.v.v v0, v17
+; V-NEXT:    vmmv.m v0, v17
 ; V-NEXT:    vslidedown.vi v12, v12, 1, v0.t
-; V-NEXT:    vmv.v.v v0, v18
+; V-NEXT:    vmmv.m v0, v18
 ; V-NEXT:    vmerge.vvm v14, v12, v14, v0
 ; V-NEXT:    vslideup.vi v12, v11, 2
-; V-NEXT:    vmv.v.v v0, v16
+; V-NEXT:    vmmv.m v0, v16
 ; V-NEXT:    vslideup.vi v12, v11, 1, v0.t
-; V-NEXT:    vmv.v.v v0, v17
+; V-NEXT:    vmmv.m v0, v17
 ; V-NEXT:    vslidedown.vi v10, v10, 1, v0.t
-; V-NEXT:    vmv.v.v v0, v18
+; V-NEXT:    vmmv.m v0, v18
 ; V-NEXT:    vmerge.vvm v13, v10, v12, v0
 ; V-NEXT:    vslideup.vi v10, v9, 2
-; V-NEXT:    vmv.v.v v0, v16
+; V-NEXT:    vmmv.m v0, v16
 ; V-NEXT:    vslideup.vi v10, v9, 1, v0.t
-; V-NEXT:    vmv.v.v v0, v17
+; V-NEXT:    vmmv.m v0, v17
 ; V-NEXT:    vslidedown.vi v8, v8, 1, v0.t
-; V-NEXT:    vmv.v.v v0, v18
+; V-NEXT:    vmmv.m v0, v18
 ; V-NEXT:    vmerge.vvm v12, v8, v10, v0
 ; V-NEXT:    li a0, -256
 ; V-NEXT:    vmv.s.x v0, a0

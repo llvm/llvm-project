@@ -15,9 +15,9 @@ define <vscale x 32 x i1> @vector_interleave_nxv32i1_nxv16i1(<vscale x 16 x i1> 
 ; V-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; V-NEXT:    vmv1r.v v9, v0
 ; V-NEXT:    vmv.v.i v10, 0
-; V-NEXT:    vmv1r.v v0, v8
+; V-NEXT:    vmmv.m v0, v8
 ; V-NEXT:    vmerge.vim v12, v10, 1, v0
-; V-NEXT:    vmv1r.v v0, v9
+; V-NEXT:    vmmv.m v0, v9
 ; V-NEXT:    vmerge.vim v14, v10, 1, v0
 ; V-NEXT:    vwaddu.vv v8, v14, v12
 ; V-NEXT:    li a0, -1
@@ -35,9 +35,9 @@ define <vscale x 32 x i1> @vector_interleave_nxv32i1_nxv16i1(<vscale x 16 x i1> 
 ; ZVBB-NEXT:    vsetvli a0, zero, e8, m2, ta, mu
 ; ZVBB-NEXT:    vmv1r.v v9, v0
 ; ZVBB-NEXT:    vmv.v.i v10, 0
-; ZVBB-NEXT:    vmv1r.v v0, v8
+; ZVBB-NEXT:    vmmv.m v0, v8
 ; ZVBB-NEXT:    vmerge.vim v12, v10, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v9
+; ZVBB-NEXT:    vmmv.m v0, v9
 ; ZVBB-NEXT:    li a0, 1
 ; ZVBB-NEXT:    vwsll.vi v8, v12, 8
 ; ZVBB-NEXT:    vwaddu.wx v8, v8, a0, v0.t
@@ -54,9 +54,9 @@ define <vscale x 32 x i1> @vector_interleave_nxv32i1_nxv16i1(<vscale x 16 x i1> 
 ; ZVZIP-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; ZVZIP-NEXT:    vmv1r.v v9, v0
 ; ZVZIP-NEXT:    vmv.v.i v10, 0
-; ZVZIP-NEXT:    vmv1r.v v0, v8
+; ZVZIP-NEXT:    vmmv.m v0, v8
 ; ZVZIP-NEXT:    vmerge.vim v12, v10, 1, v0
-; ZVZIP-NEXT:    vmv1r.v v0, v9
+; ZVZIP-NEXT:    vmmv.m v0, v9
 ; ZVZIP-NEXT:    vmerge.vim v14, v10, 1, v0
 ; ZVZIP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v8, v14, v12
@@ -215,9 +215,9 @@ define <vscale x 128 x i1> @vector_interleave_nxv128i1_nxv64i1(<vscale x 64 x i1
 ; V-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
 ; V-NEXT:    vmv1r.v v9, v0
 ; V-NEXT:    vmv.v.i v24, 0
-; V-NEXT:    vmv1r.v v0, v8
+; V-NEXT:    vmmv.m v0, v8
 ; V-NEXT:    vmerge.vim v16, v24, 1, v0
-; V-NEXT:    vmv1r.v v0, v9
+; V-NEXT:    vmmv.m v0, v9
 ; V-NEXT:    vmerge.vim v8, v24, 1, v0
 ; V-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
 ; V-NEXT:    vwaddu.vv v24, v8, v16
@@ -237,7 +237,7 @@ define <vscale x 128 x i1> @vector_interleave_nxv128i1_nxv64i1(<vscale x 64 x i1
 ; ZVBB-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
 ; ZVBB-NEXT:    vmv.v.i v24, 0
 ; ZVBB-NEXT:    vmerge.vim v16, v24, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v8
+; ZVBB-NEXT:    vmmv.m v0, v8
 ; ZVBB-NEXT:    vmerge.vim v8, v24, 1, v0
 ; ZVBB-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
 ; ZVBB-NEXT:    vwsll.vi v24, v8, 8
@@ -256,9 +256,9 @@ define <vscale x 128 x i1> @vector_interleave_nxv128i1_nxv64i1(<vscale x 64 x i1
 ; ZVZIP-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
 ; ZVZIP-NEXT:    vmv1r.v v9, v0
 ; ZVZIP-NEXT:    vmv.v.i v16, 0
-; ZVZIP-NEXT:    vmv1r.v v0, v8
+; ZVZIP-NEXT:    vmmv.m v0, v8
 ; ZVZIP-NEXT:    vmerge.vim v24, v16, 1, v0
-; ZVZIP-NEXT:    vmv1r.v v0, v9
+; ZVZIP-NEXT:    vmmv.m v0, v9
 ; ZVZIP-NEXT:    vmerge.vim v8, v16, 1, v0
 ; ZVZIP-NEXT:    vzip.vv v16, v8, v24
 ; ZVZIP-NEXT:    vmsne.vi v0, v16, 0
@@ -482,11 +482,11 @@ define <vscale x 48 x i1> @vector_interleave_nxv48i1_nxv16i1(<vscale x 16 x i1> 
 ; CHECK-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; CHECK-NEXT:    vmv1r.v v10, v0
 ; CHECK-NEXT:    vmv.v.i v12, 0
-; CHECK-NEXT:    vmv1r.v v0, v8
+; CHECK-NEXT:    vmmv.m v0, v8
 ; CHECK-NEXT:    vmerge.vim v16, v12, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v10
+; CHECK-NEXT:    vmmv.m v0, v10
 ; CHECK-NEXT:    vmerge.vim v14, v12, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v9
+; CHECK-NEXT:    vmmv.m v0, v9
 ; CHECK-NEXT:    vmerge.vim v18, v12, 1, v0
 ; CHECK-NEXT:    addi a0, sp, 16
 ; CHECK-NEXT:    vsseg3e8.v v14, (a0)
@@ -523,11 +523,11 @@ define <vscale x 48 x i1> @vector_interleave_nxv48i1_nxv16i1(<vscale x 16 x i1> 
 ; ZVBB-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; ZVBB-NEXT:    vmv1r.v v10, v0
 ; ZVBB-NEXT:    vmv.v.i v12, 0
-; ZVBB-NEXT:    vmv1r.v v0, v8
+; ZVBB-NEXT:    vmmv.m v0, v8
 ; ZVBB-NEXT:    vmerge.vim v16, v12, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v10
+; ZVBB-NEXT:    vmmv.m v0, v10
 ; ZVBB-NEXT:    vmerge.vim v14, v12, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v9
+; ZVBB-NEXT:    vmmv.m v0, v9
 ; ZVBB-NEXT:    vmerge.vim v18, v12, 1, v0
 ; ZVBB-NEXT:    addi a0, sp, 16
 ; ZVBB-NEXT:    vsseg3e8.v v14, (a0)
@@ -779,13 +779,13 @@ define <vscale x 64 x i1> @vector_interleave_nxv64i1_nxv16i1(<vscale x 16 x i1> 
 ; V-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; V-NEXT:    vmv1r.v v11, v0
 ; V-NEXT:    vmv.v.i v12, 0
-; V-NEXT:    vmv1r.v v0, v8
+; V-NEXT:    vmmv.m v0, v8
 ; V-NEXT:    vmerge.vim v16, v12, 1, v0
-; V-NEXT:    vmv1r.v v0, v11
+; V-NEXT:    vmmv.m v0, v11
 ; V-NEXT:    vmerge.vim v14, v12, 1, v0
-; V-NEXT:    vmv1r.v v0, v9
+; V-NEXT:    vmmv.m v0, v9
 ; V-NEXT:    vmerge.vim v18, v12, 1, v0
-; V-NEXT:    vmv1r.v v0, v10
+; V-NEXT:    vmmv.m v0, v10
 ; V-NEXT:    vmerge.vim v20, v12, 1, v0
 ; V-NEXT:    addi a0, sp, 16
 ; V-NEXT:    vsseg4e8.v v14, (a0)
@@ -824,13 +824,13 @@ define <vscale x 64 x i1> @vector_interleave_nxv64i1_nxv16i1(<vscale x 16 x i1> 
 ; ZVBB-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; ZVBB-NEXT:    vmv1r.v v11, v0
 ; ZVBB-NEXT:    vmv.v.i v12, 0
-; ZVBB-NEXT:    vmv1r.v v0, v8
+; ZVBB-NEXT:    vmmv.m v0, v8
 ; ZVBB-NEXT:    vmerge.vim v16, v12, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v11
+; ZVBB-NEXT:    vmmv.m v0, v11
 ; ZVBB-NEXT:    vmerge.vim v14, v12, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v9
+; ZVBB-NEXT:    vmmv.m v0, v9
 ; ZVBB-NEXT:    vmerge.vim v18, v12, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v10
+; ZVBB-NEXT:    vmmv.m v0, v10
 ; ZVBB-NEXT:    vmerge.vim v20, v12, 1, v0
 ; ZVBB-NEXT:    addi a0, sp, 16
 ; ZVBB-NEXT:    vsseg4e8.v v14, (a0)
@@ -865,9 +865,9 @@ define <vscale x 64 x i1> @vector_interleave_nxv64i1_nxv16i1(<vscale x 16 x i1> 
 ; ZVZIP-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; ZVZIP-NEXT:    vmv1r.v v11, v0
 ; ZVZIP-NEXT:    vmv.v.i v20, 0
-; ZVZIP-NEXT:    vmv1r.v v0, v10
+; ZVZIP-NEXT:    vmmv.m v0, v10
 ; ZVZIP-NEXT:    vmerge.vim v16, v20, 1, v0
-; ZVZIP-NEXT:    vmv1r.v v0, v8
+; ZVZIP-NEXT:    vmmv.m v0, v8
 ; ZVZIP-NEXT:    vmerge.vim v18, v20, 1, v0
 ; ZVZIP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v12, v18, v16
@@ -884,7 +884,7 @@ define <vscale x 64 x i1> @vector_interleave_nxv64i1_nxv16i1(<vscale x 16 x i1> 
 ; ZVZIP-NEXT:    vmv1r.v v0, v9
 ; ZVZIP-NEXT:    vsetvli a2, zero, e8, m2, ta, ma
 ; ZVZIP-NEXT:    vmerge.vim v22, v20, 1, v0
-; ZVZIP-NEXT:    vmv1r.v v0, v11
+; ZVZIP-NEXT:    vmmv.m v0, v11
 ; ZVZIP-NEXT:    vmerge.vim v20, v20, 1, v0
 ; ZVZIP-NEXT:    vsetvli a2, zero, e8, m4, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v8, v20, v22
@@ -1164,14 +1164,14 @@ define <vscale x 80 x i1> @vector_interleave_nxv80i1_nxv16i1(<vscale x 16 x i1> 
 ; CHECK-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; CHECK-NEXT:    vmv.v.i v12, 0
 ; CHECK-NEXT:    vmerge.vim v14, v12, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v8
+; CHECK-NEXT:    vmmv.m v0, v8
 ; CHECK-NEXT:    vmerge.vim v18, v12, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v9
+; CHECK-NEXT:    vmmv.m v0, v9
 ; CHECK-NEXT:    vmv2r.v v20, v14
 ; CHECK-NEXT:    vmerge.vim v16, v12, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v10
+; CHECK-NEXT:    vmmv.m v0, v10
 ; CHECK-NEXT:    vmerge.vim v8, v12, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v11
+; CHECK-NEXT:    vmmv.m v0, v11
 ; CHECK-NEXT:    vmv1r.v v21, v18
 ; CHECK-NEXT:    vmv1r.v v22, v16
 ; CHECK-NEXT:    vmv1r.v v23, v8
@@ -1238,14 +1238,14 @@ define <vscale x 80 x i1> @vector_interleave_nxv80i1_nxv16i1(<vscale x 16 x i1> 
 ; ZVBB-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; ZVBB-NEXT:    vmv.v.i v12, 0
 ; ZVBB-NEXT:    vmerge.vim v14, v12, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v8
+; ZVBB-NEXT:    vmmv.m v0, v8
 ; ZVBB-NEXT:    vmerge.vim v18, v12, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v9
+; ZVBB-NEXT:    vmmv.m v0, v9
 ; ZVBB-NEXT:    vmv2r.v v20, v14
 ; ZVBB-NEXT:    vmerge.vim v16, v12, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v10
+; ZVBB-NEXT:    vmmv.m v0, v10
 ; ZVBB-NEXT:    vmerge.vim v8, v12, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v11
+; ZVBB-NEXT:    vmmv.m v0, v11
 ; ZVBB-NEXT:    vmv1r.v v21, v18
 ; ZVBB-NEXT:    vmv1r.v v22, v16
 ; ZVBB-NEXT:    vmv1r.v v23, v8
@@ -2368,16 +2368,16 @@ define <vscale x 96 x i1> @vector_interleave_nxv96i1_nxv16i1(<vscale x 16 x i1> 
 ; CHECK-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; CHECK-NEXT:    vmv.v.i v18, 0
 ; CHECK-NEXT:    vmerge.vim v14, v18, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v8
+; CHECK-NEXT:    vmmv.m v0, v8
 ; CHECK-NEXT:    vmerge.vim v22, v18, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v9
+; CHECK-NEXT:    vmmv.m v0, v9
 ; CHECK-NEXT:    vmv1r.v v16, v23
 ; CHECK-NEXT:    vmerge.vim v8, v18, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v10
+; CHECK-NEXT:    vmmv.m v0, v10
 ; CHECK-NEXT:    vmerge.vim v24, v18, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v11
+; CHECK-NEXT:    vmmv.m v0, v11
 ; CHECK-NEXT:    vmerge.vim v10, v18, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v12
+; CHECK-NEXT:    vmmv.m v0, v12
 ; CHECK-NEXT:    vmerge.vim v12, v18, 1, v0
 ; CHECK-NEXT:    vmv1r.v v17, v9
 ; CHECK-NEXT:    vmv1r.v v18, v25
@@ -2454,16 +2454,16 @@ define <vscale x 96 x i1> @vector_interleave_nxv96i1_nxv16i1(<vscale x 16 x i1> 
 ; ZVBB-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; ZVBB-NEXT:    vmv.v.i v18, 0
 ; ZVBB-NEXT:    vmerge.vim v14, v18, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v8
+; ZVBB-NEXT:    vmmv.m v0, v8
 ; ZVBB-NEXT:    vmerge.vim v22, v18, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v9
+; ZVBB-NEXT:    vmmv.m v0, v9
 ; ZVBB-NEXT:    vmv1r.v v16, v23
 ; ZVBB-NEXT:    vmerge.vim v8, v18, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v10
+; ZVBB-NEXT:    vmmv.m v0, v10
 ; ZVBB-NEXT:    vmerge.vim v24, v18, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v11
+; ZVBB-NEXT:    vmmv.m v0, v11
 ; ZVBB-NEXT:    vmerge.vim v10, v18, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v12
+; ZVBB-NEXT:    vmmv.m v0, v12
 ; ZVBB-NEXT:    vmerge.vim v12, v18, 1, v0
 ; ZVBB-NEXT:    vmv1r.v v17, v9
 ; ZVBB-NEXT:    vmv1r.v v18, v25
@@ -3671,20 +3671,20 @@ define <vscale x 112 x i1> @vector_interleave_nxv112i1_nxv16i1(<vscale x 16 x i1
 ; CHECK-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; CHECK-NEXT:    vmv.v.i v20, 0
 ; CHECK-NEXT:    vmerge.vim v14, v20, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v8
+; CHECK-NEXT:    vmmv.m v0, v8
 ; CHECK-NEXT:    vmv2r.v v22, v14
 ; CHECK-NEXT:    vmerge.vim v30, v20, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v9
+; CHECK-NEXT:    vmmv.m v0, v9
 ; CHECK-NEXT:    vmerge.vim v16, v20, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v10
+; CHECK-NEXT:    vmmv.m v0, v10
 ; CHECK-NEXT:    vmerge.vim v8, v20, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v11
+; CHECK-NEXT:    vmmv.m v0, v11
 ; CHECK-NEXT:    vmv1r.v v23, v30
 ; CHECK-NEXT:    vmv1r.v v24, v16
 ; CHECK-NEXT:    vmerge.vim v18, v20, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v12
+; CHECK-NEXT:    vmmv.m v0, v12
 ; CHECK-NEXT:    vmerge.vim v10, v20, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v13
+; CHECK-NEXT:    vmmv.m v0, v13
 ; CHECK-NEXT:    vmv1r.v v25, v8
 ; CHECK-NEXT:    vmv1r.v v26, v18
 ; CHECK-NEXT:    vmv1r.v v27, v10
@@ -3763,20 +3763,20 @@ define <vscale x 112 x i1> @vector_interleave_nxv112i1_nxv16i1(<vscale x 16 x i1
 ; ZVBB-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; ZVBB-NEXT:    vmv.v.i v20, 0
 ; ZVBB-NEXT:    vmerge.vim v14, v20, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v8
+; ZVBB-NEXT:    vmmv.m v0, v8
 ; ZVBB-NEXT:    vmv2r.v v22, v14
 ; ZVBB-NEXT:    vmerge.vim v30, v20, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v9
+; ZVBB-NEXT:    vmmv.m v0, v9
 ; ZVBB-NEXT:    vmerge.vim v16, v20, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v10
+; ZVBB-NEXT:    vmmv.m v0, v10
 ; ZVBB-NEXT:    vmerge.vim v8, v20, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v11
+; ZVBB-NEXT:    vmmv.m v0, v11
 ; ZVBB-NEXT:    vmv1r.v v23, v30
 ; ZVBB-NEXT:    vmv1r.v v24, v16
 ; ZVBB-NEXT:    vmerge.vim v18, v20, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v12
+; ZVBB-NEXT:    vmmv.m v0, v12
 ; ZVBB-NEXT:    vmerge.vim v10, v20, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v13
+; ZVBB-NEXT:    vmmv.m v0, v13
 ; ZVBB-NEXT:    vmv1r.v v25, v8
 ; ZVBB-NEXT:    vmv1r.v v26, v18
 ; ZVBB-NEXT:    vmv1r.v v27, v10
@@ -5461,24 +5461,24 @@ define <vscale x 128 x i1> @vector_interleave_nxv128i1_nxv16i1(<vscale x 16 x i1
 ; V-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; V-NEXT:    vmv.v.i v24, 0
 ; V-NEXT:    vmerge.vim v16, v24, 1, v0
-; V-NEXT:    vmv1r.v v0, v8
+; V-NEXT:    vmmv.m v0, v8
 ; V-NEXT:    vmv1r.v v1, v17
 ; V-NEXT:    vmerge.vim v26, v24, 1, v0
-; V-NEXT:    vmv1r.v v0, v9
+; V-NEXT:    vmmv.m v0, v9
 ; V-NEXT:    vmerge.vim v18, v24, 1, v0
-; V-NEXT:    vmv1r.v v0, v10
+; V-NEXT:    vmmv.m v0, v10
 ; V-NEXT:    vmerge.vim v28, v24, 1, v0
-; V-NEXT:    vmv1r.v v0, v11
+; V-NEXT:    vmmv.m v0, v11
 ; V-NEXT:    vmv1r.v v2, v27
 ; V-NEXT:    vmv1r.v v3, v19
 ; V-NEXT:    vmerge.vim v20, v24, 1, v0
-; V-NEXT:    vmv1r.v v0, v12
+; V-NEXT:    vmmv.m v0, v12
 ; V-NEXT:    vmerge.vim v10, v24, 1, v0
-; V-NEXT:    vmv1r.v v0, v13
+; V-NEXT:    vmmv.m v0, v13
 ; V-NEXT:    vmv1r.v v4, v29
 ; V-NEXT:    vmv1r.v v5, v21
 ; V-NEXT:    vmerge.vim v22, v24, 1, v0
-; V-NEXT:    vmv1r.v v0, v14
+; V-NEXT:    vmmv.m v0, v14
 ; V-NEXT:    vmerge.vim v12, v24, 1, v0
 ; V-NEXT:    vmv1r.v v6, v11
 ; V-NEXT:    vmv1r.v v7, v23
@@ -5560,24 +5560,24 @@ define <vscale x 128 x i1> @vector_interleave_nxv128i1_nxv16i1(<vscale x 16 x i1
 ; ZVBB-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; ZVBB-NEXT:    vmv.v.i v24, 0
 ; ZVBB-NEXT:    vmerge.vim v16, v24, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v8
+; ZVBB-NEXT:    vmmv.m v0, v8
 ; ZVBB-NEXT:    vmv1r.v v1, v17
 ; ZVBB-NEXT:    vmerge.vim v26, v24, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v9
+; ZVBB-NEXT:    vmmv.m v0, v9
 ; ZVBB-NEXT:    vmerge.vim v18, v24, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v10
+; ZVBB-NEXT:    vmmv.m v0, v10
 ; ZVBB-NEXT:    vmerge.vim v28, v24, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v11
+; ZVBB-NEXT:    vmmv.m v0, v11
 ; ZVBB-NEXT:    vmv1r.v v2, v27
 ; ZVBB-NEXT:    vmv1r.v v3, v19
 ; ZVBB-NEXT:    vmerge.vim v20, v24, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v12
+; ZVBB-NEXT:    vmmv.m v0, v12
 ; ZVBB-NEXT:    vmerge.vim v10, v24, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v13
+; ZVBB-NEXT:    vmmv.m v0, v13
 ; ZVBB-NEXT:    vmv1r.v v4, v29
 ; ZVBB-NEXT:    vmv1r.v v5, v21
 ; ZVBB-NEXT:    vmerge.vim v22, v24, 1, v0
-; ZVBB-NEXT:    vmv1r.v v0, v14
+; ZVBB-NEXT:    vmmv.m v0, v14
 ; ZVBB-NEXT:    vmerge.vim v12, v24, 1, v0
 ; ZVBB-NEXT:    vmv1r.v v6, v11
 ; ZVBB-NEXT:    vmv1r.v v7, v23
@@ -5655,9 +5655,9 @@ define <vscale x 128 x i1> @vector_interleave_nxv128i1_nxv16i1(<vscale x 16 x i1
 ; ZVZIP-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; ZVZIP-NEXT:    vmv1r.v v15, v0
 ; ZVZIP-NEXT:    vmv.v.i v2, 0
-; ZVZIP-NEXT:    vmv1r.v v0, v14
+; ZVZIP-NEXT:    vmmv.m v0, v14
 ; ZVZIP-NEXT:    vmerge.vim v16, v2, 1, v0
-; ZVZIP-NEXT:    vmv1r.v v0, v10
+; ZVZIP-NEXT:    vmmv.m v0, v10
 ; ZVZIP-NEXT:    vmerge.vim v18, v2, 1, v0
 ; ZVZIP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v24, v18, v16
@@ -5674,7 +5674,7 @@ define <vscale x 128 x i1> @vector_interleave_nxv128i1_nxv16i1(<vscale x 16 x i1
 ; ZVZIP-NEXT:    vmv1r.v v0, v12
 ; ZVZIP-NEXT:    vsetvli a2, zero, e8, m2, ta, ma
 ; ZVZIP-NEXT:    vmerge.vim v24, v2, 1, v0
-; ZVZIP-NEXT:    vmv1r.v v0, v8
+; ZVZIP-NEXT:    vmmv.m v0, v8
 ; ZVZIP-NEXT:    vmerge.vim v26, v2, 1, v0
 ; ZVZIP-NEXT:    vsetvli a2, zero, e8, m4, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v20, v26, v24
@@ -5699,7 +5699,7 @@ define <vscale x 128 x i1> @vector_interleave_nxv128i1_nxv16i1(<vscale x 16 x i1
 ; ZVZIP-NEXT:    vmv1r.v v0, v13
 ; ZVZIP-NEXT:    vsetvli a2, zero, e8, m2, ta, ma
 ; ZVZIP-NEXT:    vmerge.vim v12, v2, 1, v0
-; ZVZIP-NEXT:    vmv1r.v v0, v9
+; ZVZIP-NEXT:    vmmv.m v0, v9
 ; ZVZIP-NEXT:    vmerge.vim v8, v2, 1, v0
 ; ZVZIP-NEXT:    vsetvli a2, zero, e8, m4, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v16, v8, v12
@@ -5713,7 +5713,7 @@ define <vscale x 128 x i1> @vector_interleave_nxv128i1_nxv16i1(<vscale x 16 x i1
 ; ZVZIP-NEXT:    vmv1r.v v0, v11
 ; ZVZIP-NEXT:    vsetvli a2, zero, e8, m2, ta, ma
 ; ZVZIP-NEXT:    vmerge.vim v12, v2, 1, v0
-; ZVZIP-NEXT:    vmv1r.v v0, v15
+; ZVZIP-NEXT:    vmmv.m v0, v15
 ; ZVZIP-NEXT:    vmerge.vim v14, v2, 1, v0
 ; ZVZIP-NEXT:    vsetvli a2, zero, e8, m4, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v8, v14, v12

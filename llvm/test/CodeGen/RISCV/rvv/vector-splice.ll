@@ -16,9 +16,9 @@ define <vscale x 1 x i1> @splice_nxv1i1_offset_negone(<vscale x 1 x i1> %a, <vsc
 ; NOVLDEP-NEXT:    vsetvli a0, zero, e8, mf8, ta, ma
 ; NOVLDEP-NEXT:    vmv1r.v v9, v0
 ; NOVLDEP-NEXT:    vmv.v.i v10, 0
-; NOVLDEP-NEXT:    vmv1r.v v0, v8
+; NOVLDEP-NEXT:    vmmv.m v0, v8
 ; NOVLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
-; NOVLDEP-NEXT:    vmv1r.v v0, v9
+; NOVLDEP-NEXT:    vmmv.m v0, v9
 ; NOVLDEP-NEXT:    vmerge.vim v9, v10, 1, v0
 ; NOVLDEP-NEXT:    csrr a0, vlenb
 ; NOVLDEP-NEXT:    srli a0, a0, 3
@@ -34,9 +34,9 @@ define <vscale x 1 x i1> @splice_nxv1i1_offset_negone(<vscale x 1 x i1> %a, <vsc
 ; VLDEP-NEXT:    vsetvli a0, zero, e8, mf8, ta, ma
 ; VLDEP-NEXT:    vmv1r.v v9, v0
 ; VLDEP-NEXT:    vmv.v.i v10, 0
-; VLDEP-NEXT:    vmv1r.v v0, v8
+; VLDEP-NEXT:    vmmv.m v0, v8
 ; VLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
-; VLDEP-NEXT:    vmv1r.v v0, v9
+; VLDEP-NEXT:    vmmv.m v0, v9
 ; VLDEP-NEXT:    vmerge.vim v9, v10, 1, v0
 ; VLDEP-NEXT:    csrr a0, vlenb
 ; VLDEP-NEXT:    srli a0, a0, 3
@@ -58,9 +58,9 @@ define <vscale x 1 x i1> @splice_nxv1i1_offset_max(<vscale x 1 x i1> %a, <vscale
 ; NOVLDEP-NEXT:    vsetvli a0, zero, e8, mf8, ta, ma
 ; NOVLDEP-NEXT:    vmv1r.v v9, v0
 ; NOVLDEP-NEXT:    vmv.v.i v10, 0
-; NOVLDEP-NEXT:    vmv1r.v v0, v8
+; NOVLDEP-NEXT:    vmmv.m v0, v8
 ; NOVLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
-; NOVLDEP-NEXT:    vmv1r.v v0, v9
+; NOVLDEP-NEXT:    vmmv.m v0, v9
 ; NOVLDEP-NEXT:    vmerge.vim v9, v10, 1, v0
 ; NOVLDEP-NEXT:    vslidedown.vi v9, v9, 1
 ; NOVLDEP-NEXT:    csrr a0, vlenb
@@ -76,9 +76,9 @@ define <vscale x 1 x i1> @splice_nxv1i1_offset_max(<vscale x 1 x i1> %a, <vscale
 ; VLDEP-NEXT:    vsetvli a0, zero, e8, mf8, ta, ma
 ; VLDEP-NEXT:    vmv1r.v v9, v0
 ; VLDEP-NEXT:    vmv.v.i v10, 0
-; VLDEP-NEXT:    vmv1r.v v0, v8
+; VLDEP-NEXT:    vmmv.m v0, v8
 ; VLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
-; VLDEP-NEXT:    vmv1r.v v0, v9
+; VLDEP-NEXT:    vmmv.m v0, v9
 ; VLDEP-NEXT:    vmerge.vim v9, v10, 1, v0
 ; VLDEP-NEXT:    csrr a0, vlenb
 ; VLDEP-NEXT:    srli a0, a0, 3
@@ -100,9 +100,9 @@ define <vscale x 2 x i1> @splice_nxv2i1_offset_negone(<vscale x 2 x i1> %a, <vsc
 ; NOVLDEP-NEXT:    vsetvli a0, zero, e8, mf4, ta, ma
 ; NOVLDEP-NEXT:    vmv1r.v v9, v0
 ; NOVLDEP-NEXT:    vmv.v.i v10, 0
-; NOVLDEP-NEXT:    vmv1r.v v0, v8
+; NOVLDEP-NEXT:    vmmv.m v0, v8
 ; NOVLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
-; NOVLDEP-NEXT:    vmv1r.v v0, v9
+; NOVLDEP-NEXT:    vmmv.m v0, v9
 ; NOVLDEP-NEXT:    vmerge.vim v9, v10, 1, v0
 ; NOVLDEP-NEXT:    csrr a0, vlenb
 ; NOVLDEP-NEXT:    srli a0, a0, 2
@@ -118,9 +118,9 @@ define <vscale x 2 x i1> @splice_nxv2i1_offset_negone(<vscale x 2 x i1> %a, <vsc
 ; VLDEP-NEXT:    vsetvli a0, zero, e8, mf4, ta, ma
 ; VLDEP-NEXT:    vmv1r.v v9, v0
 ; VLDEP-NEXT:    vmv.v.i v10, 0
-; VLDEP-NEXT:    vmv1r.v v0, v8
+; VLDEP-NEXT:    vmmv.m v0, v8
 ; VLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
-; VLDEP-NEXT:    vmv1r.v v0, v9
+; VLDEP-NEXT:    vmmv.m v0, v9
 ; VLDEP-NEXT:    vmerge.vim v9, v10, 1, v0
 ; VLDEP-NEXT:    csrr a0, vlenb
 ; VLDEP-NEXT:    srli a0, a0, 2
@@ -142,9 +142,9 @@ define <vscale x 2 x i1> @splice_nxv2i1_offset_max(<vscale x 2 x i1> %a, <vscale
 ; NOVLDEP-NEXT:    vsetvli a0, zero, e8, mf4, ta, ma
 ; NOVLDEP-NEXT:    vmv1r.v v9, v0
 ; NOVLDEP-NEXT:    vmv.v.i v10, 0
-; NOVLDEP-NEXT:    vmv1r.v v0, v8
+; NOVLDEP-NEXT:    vmmv.m v0, v8
 ; NOVLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
-; NOVLDEP-NEXT:    vmv1r.v v0, v9
+; NOVLDEP-NEXT:    vmmv.m v0, v9
 ; NOVLDEP-NEXT:    vmerge.vim v9, v10, 1, v0
 ; NOVLDEP-NEXT:    vslidedown.vi v9, v9, 3
 ; NOVLDEP-NEXT:    csrr a0, vlenb
@@ -160,9 +160,9 @@ define <vscale x 2 x i1> @splice_nxv2i1_offset_max(<vscale x 2 x i1> %a, <vscale
 ; VLDEP-NEXT:    vsetvli a0, zero, e8, mf4, ta, ma
 ; VLDEP-NEXT:    vmv1r.v v9, v0
 ; VLDEP-NEXT:    vmv.v.i v10, 0
-; VLDEP-NEXT:    vmv1r.v v0, v8
+; VLDEP-NEXT:    vmmv.m v0, v8
 ; VLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
-; VLDEP-NEXT:    vmv1r.v v0, v9
+; VLDEP-NEXT:    vmmv.m v0, v9
 ; VLDEP-NEXT:    vmerge.vim v9, v10, 1, v0
 ; VLDEP-NEXT:    csrr a0, vlenb
 ; VLDEP-NEXT:    srli a0, a0, 2
@@ -184,9 +184,9 @@ define <vscale x 4 x i1> @splice_nxv4i1_offset_negone(<vscale x 4 x i1> %a, <vsc
 ; NOVLDEP-NEXT:    vsetvli a0, zero, e8, mf2, ta, ma
 ; NOVLDEP-NEXT:    vmv1r.v v9, v0
 ; NOVLDEP-NEXT:    vmv.v.i v10, 0
-; NOVLDEP-NEXT:    vmv1r.v v0, v8
+; NOVLDEP-NEXT:    vmmv.m v0, v8
 ; NOVLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
-; NOVLDEP-NEXT:    vmv1r.v v0, v9
+; NOVLDEP-NEXT:    vmmv.m v0, v9
 ; NOVLDEP-NEXT:    vmerge.vim v9, v10, 1, v0
 ; NOVLDEP-NEXT:    csrr a0, vlenb
 ; NOVLDEP-NEXT:    srli a0, a0, 1
@@ -202,9 +202,9 @@ define <vscale x 4 x i1> @splice_nxv4i1_offset_negone(<vscale x 4 x i1> %a, <vsc
 ; VLDEP-NEXT:    vsetvli a0, zero, e8, mf2, ta, ma
 ; VLDEP-NEXT:    vmv1r.v v9, v0
 ; VLDEP-NEXT:    vmv.v.i v10, 0
-; VLDEP-NEXT:    vmv1r.v v0, v8
+; VLDEP-NEXT:    vmmv.m v0, v8
 ; VLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
-; VLDEP-NEXT:    vmv1r.v v0, v9
+; VLDEP-NEXT:    vmmv.m v0, v9
 ; VLDEP-NEXT:    vmerge.vim v9, v10, 1, v0
 ; VLDEP-NEXT:    csrr a0, vlenb
 ; VLDEP-NEXT:    srli a0, a0, 1
@@ -226,9 +226,9 @@ define <vscale x 4 x i1> @splice_nxv4i1_offset_max(<vscale x 4 x i1> %a, <vscale
 ; NOVLDEP-NEXT:    vsetvli a0, zero, e8, mf2, ta, ma
 ; NOVLDEP-NEXT:    vmv1r.v v9, v0
 ; NOVLDEP-NEXT:    vmv.v.i v10, 0
-; NOVLDEP-NEXT:    vmv1r.v v0, v8
+; NOVLDEP-NEXT:    vmmv.m v0, v8
 ; NOVLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
-; NOVLDEP-NEXT:    vmv1r.v v0, v9
+; NOVLDEP-NEXT:    vmmv.m v0, v9
 ; NOVLDEP-NEXT:    vmerge.vim v9, v10, 1, v0
 ; NOVLDEP-NEXT:    vslidedown.vi v9, v9, 7
 ; NOVLDEP-NEXT:    csrr a0, vlenb
@@ -244,9 +244,9 @@ define <vscale x 4 x i1> @splice_nxv4i1_offset_max(<vscale x 4 x i1> %a, <vscale
 ; VLDEP-NEXT:    vsetvli a0, zero, e8, mf2, ta, ma
 ; VLDEP-NEXT:    vmv1r.v v9, v0
 ; VLDEP-NEXT:    vmv.v.i v10, 0
-; VLDEP-NEXT:    vmv1r.v v0, v8
+; VLDEP-NEXT:    vmmv.m v0, v8
 ; VLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
-; VLDEP-NEXT:    vmv1r.v v0, v9
+; VLDEP-NEXT:    vmmv.m v0, v9
 ; VLDEP-NEXT:    vmerge.vim v9, v10, 1, v0
 ; VLDEP-NEXT:    csrr a0, vlenb
 ; VLDEP-NEXT:    srli a0, a0, 1
@@ -268,9 +268,9 @@ define <vscale x 8 x i1> @splice_nxv8i1_offset_negone(<vscale x 8 x i1> %a, <vsc
 ; NOVLDEP-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
 ; NOVLDEP-NEXT:    vmv1r.v v9, v0
 ; NOVLDEP-NEXT:    vmv.v.i v10, 0
-; NOVLDEP-NEXT:    vmv1r.v v0, v8
+; NOVLDEP-NEXT:    vmmv.m v0, v8
 ; NOVLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
-; NOVLDEP-NEXT:    vmv1r.v v0, v9
+; NOVLDEP-NEXT:    vmmv.m v0, v9
 ; NOVLDEP-NEXT:    vmerge.vim v9, v10, 1, v0
 ; NOVLDEP-NEXT:    csrr a0, vlenb
 ; NOVLDEP-NEXT:    addi a0, a0, -1
@@ -285,9 +285,9 @@ define <vscale x 8 x i1> @splice_nxv8i1_offset_negone(<vscale x 8 x i1> %a, <vsc
 ; VLDEP-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
 ; VLDEP-NEXT:    vmv1r.v v9, v0
 ; VLDEP-NEXT:    vmv.v.i v10, 0
-; VLDEP-NEXT:    vmv1r.v v0, v8
+; VLDEP-NEXT:    vmmv.m v0, v8
 ; VLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
-; VLDEP-NEXT:    vmv1r.v v0, v9
+; VLDEP-NEXT:    vmmv.m v0, v9
 ; VLDEP-NEXT:    vmerge.vim v9, v10, 1, v0
 ; VLDEP-NEXT:    csrr a0, vlenb
 ; VLDEP-NEXT:    addi a0, a0, -1
@@ -308,9 +308,9 @@ define <vscale x 8 x i1> @splice_nxv8i1_offset_max(<vscale x 8 x i1> %a, <vscale
 ; NOVLDEP-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
 ; NOVLDEP-NEXT:    vmv1r.v v9, v0
 ; NOVLDEP-NEXT:    vmv.v.i v10, 0
-; NOVLDEP-NEXT:    vmv1r.v v0, v8
+; NOVLDEP-NEXT:    vmmv.m v0, v8
 ; NOVLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
-; NOVLDEP-NEXT:    vmv1r.v v0, v9
+; NOVLDEP-NEXT:    vmmv.m v0, v9
 ; NOVLDEP-NEXT:    vmerge.vim v9, v10, 1, v0
 ; NOVLDEP-NEXT:    vslidedown.vi v9, v9, 15
 ; NOVLDEP-NEXT:    csrr a0, vlenb
@@ -325,9 +325,9 @@ define <vscale x 8 x i1> @splice_nxv8i1_offset_max(<vscale x 8 x i1> %a, <vscale
 ; VLDEP-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
 ; VLDEP-NEXT:    vmv1r.v v9, v0
 ; VLDEP-NEXT:    vmv.v.i v10, 0
-; VLDEP-NEXT:    vmv1r.v v0, v8
+; VLDEP-NEXT:    vmmv.m v0, v8
 ; VLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
-; VLDEP-NEXT:    vmv1r.v v0, v9
+; VLDEP-NEXT:    vmmv.m v0, v9
 ; VLDEP-NEXT:    vmerge.vim v9, v10, 1, v0
 ; VLDEP-NEXT:    csrr a0, vlenb
 ; VLDEP-NEXT:    addi a0, a0, -15
@@ -348,9 +348,9 @@ define <vscale x 16 x i1> @splice_nxv16i1_offset_negone(<vscale x 16 x i1> %a, <
 ; NOVLDEP-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; NOVLDEP-NEXT:    vmv1r.v v9, v0
 ; NOVLDEP-NEXT:    vmv.v.i v10, 0
-; NOVLDEP-NEXT:    vmv1r.v v0, v8
+; NOVLDEP-NEXT:    vmmv.m v0, v8
 ; NOVLDEP-NEXT:    vmerge.vim v12, v10, 1, v0
-; NOVLDEP-NEXT:    vmv1r.v v0, v9
+; NOVLDEP-NEXT:    vmmv.m v0, v9
 ; NOVLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
 ; NOVLDEP-NEXT:    csrr a0, vlenb
 ; NOVLDEP-NEXT:    slli a0, a0, 1
@@ -366,9 +366,9 @@ define <vscale x 16 x i1> @splice_nxv16i1_offset_negone(<vscale x 16 x i1> %a, <
 ; VLDEP-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; VLDEP-NEXT:    vmv1r.v v9, v0
 ; VLDEP-NEXT:    vmv.v.i v10, 0
-; VLDEP-NEXT:    vmv1r.v v0, v8
+; VLDEP-NEXT:    vmmv.m v0, v8
 ; VLDEP-NEXT:    vmerge.vim v12, v10, 1, v0
-; VLDEP-NEXT:    vmv1r.v v0, v9
+; VLDEP-NEXT:    vmmv.m v0, v9
 ; VLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
 ; VLDEP-NEXT:    csrr a0, vlenb
 ; VLDEP-NEXT:    slli a0, a0, 1
@@ -390,9 +390,9 @@ define <vscale x 16 x i1> @splice_nxv16i1_offset_max(<vscale x 16 x i1> %a, <vsc
 ; NOVLDEP-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; NOVLDEP-NEXT:    vmv1r.v v9, v0
 ; NOVLDEP-NEXT:    vmv.v.i v10, 0
-; NOVLDEP-NEXT:    vmv1r.v v0, v8
+; NOVLDEP-NEXT:    vmmv.m v0, v8
 ; NOVLDEP-NEXT:    vmerge.vim v12, v10, 1, v0
-; NOVLDEP-NEXT:    vmv1r.v v0, v9
+; NOVLDEP-NEXT:    vmmv.m v0, v9
 ; NOVLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
 ; NOVLDEP-NEXT:    vslidedown.vi v8, v8, 31
 ; NOVLDEP-NEXT:    csrr a0, vlenb
@@ -408,9 +408,9 @@ define <vscale x 16 x i1> @splice_nxv16i1_offset_max(<vscale x 16 x i1> %a, <vsc
 ; VLDEP-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; VLDEP-NEXT:    vmv1r.v v9, v0
 ; VLDEP-NEXT:    vmv.v.i v10, 0
-; VLDEP-NEXT:    vmv1r.v v0, v8
+; VLDEP-NEXT:    vmmv.m v0, v8
 ; VLDEP-NEXT:    vmerge.vim v12, v10, 1, v0
-; VLDEP-NEXT:    vmv1r.v v0, v9
+; VLDEP-NEXT:    vmmv.m v0, v9
 ; VLDEP-NEXT:    vmerge.vim v8, v10, 1, v0
 ; VLDEP-NEXT:    csrr a0, vlenb
 ; VLDEP-NEXT:    slli a0, a0, 1
@@ -432,9 +432,9 @@ define <vscale x 32 x i1> @splice_nxv32i1_offset_negone(<vscale x 32 x i1> %a, <
 ; NOVLDEP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
 ; NOVLDEP-NEXT:    vmv.v.i v12, 0
 ; NOVLDEP-NEXT:    vmv1r.v v9, v0
-; NOVLDEP-NEXT:    vmv1r.v v0, v8
+; NOVLDEP-NEXT:    vmmv.m v0, v8
 ; NOVLDEP-NEXT:    vmerge.vim v16, v12, 1, v0
-; NOVLDEP-NEXT:    vmv1r.v v0, v9
+; NOVLDEP-NEXT:    vmmv.m v0, v9
 ; NOVLDEP-NEXT:    vmerge.vim v8, v12, 1, v0
 ; NOVLDEP-NEXT:    csrr a0, vlenb
 ; NOVLDEP-NEXT:    slli a0, a0, 2
@@ -450,9 +450,9 @@ define <vscale x 32 x i1> @splice_nxv32i1_offset_negone(<vscale x 32 x i1> %a, <
 ; VLDEP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
 ; VLDEP-NEXT:    vmv.v.i v12, 0
 ; VLDEP-NEXT:    vmv1r.v v9, v0
-; VLDEP-NEXT:    vmv1r.v v0, v8
+; VLDEP-NEXT:    vmmv.m v0, v8
 ; VLDEP-NEXT:    vmerge.vim v16, v12, 1, v0
-; VLDEP-NEXT:    vmv1r.v v0, v9
+; VLDEP-NEXT:    vmmv.m v0, v9
 ; VLDEP-NEXT:    vmerge.vim v8, v12, 1, v0
 ; VLDEP-NEXT:    csrr a0, vlenb
 ; VLDEP-NEXT:    slli a0, a0, 2
@@ -474,9 +474,9 @@ define <vscale x 32 x i1> @splice_nxv32i1_offset_max(<vscale x 32 x i1> %a, <vsc
 ; NOVLDEP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
 ; NOVLDEP-NEXT:    vmv.v.i v12, 0
 ; NOVLDEP-NEXT:    vmv1r.v v9, v0
-; NOVLDEP-NEXT:    vmv1r.v v0, v8
+; NOVLDEP-NEXT:    vmmv.m v0, v8
 ; NOVLDEP-NEXT:    vmerge.vim v16, v12, 1, v0
-; NOVLDEP-NEXT:    vmv1r.v v0, v9
+; NOVLDEP-NEXT:    vmmv.m v0, v9
 ; NOVLDEP-NEXT:    vmerge.vim v8, v12, 1, v0
 ; NOVLDEP-NEXT:    li a0, 63
 ; NOVLDEP-NEXT:    vslidedown.vx v8, v8, a0
@@ -516,9 +516,9 @@ define <vscale x 64 x i1> @splice_nxv64i1_offset_negone(<vscale x 64 x i1> %a, <
 ; NOVLDEP-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
 ; NOVLDEP-NEXT:    vmv.v.i v24, 0
 ; NOVLDEP-NEXT:    vmv1r.v v9, v0
-; NOVLDEP-NEXT:    vmv1r.v v0, v8
+; NOVLDEP-NEXT:    vmmv.m v0, v8
 ; NOVLDEP-NEXT:    vmerge.vim v16, v24, 1, v0
-; NOVLDEP-NEXT:    vmv1r.v v0, v9
+; NOVLDEP-NEXT:    vmmv.m v0, v9
 ; NOVLDEP-NEXT:    vmerge.vim v8, v24, 1, v0
 ; NOVLDEP-NEXT:    csrr a0, vlenb
 ; NOVLDEP-NEXT:    slli a0, a0, 3
@@ -534,9 +534,9 @@ define <vscale x 64 x i1> @splice_nxv64i1_offset_negone(<vscale x 64 x i1> %a, <
 ; VLDEP-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
 ; VLDEP-NEXT:    vmv.v.i v24, 0
 ; VLDEP-NEXT:    vmv1r.v v9, v0
-; VLDEP-NEXT:    vmv1r.v v0, v8
+; VLDEP-NEXT:    vmmv.m v0, v8
 ; VLDEP-NEXT:    vmerge.vim v16, v24, 1, v0
-; VLDEP-NEXT:    vmv1r.v v0, v9
+; VLDEP-NEXT:    vmmv.m v0, v9
 ; VLDEP-NEXT:    vmerge.vim v8, v24, 1, v0
 ; VLDEP-NEXT:    csrr a0, vlenb
 ; VLDEP-NEXT:    slli a0, a0, 3
@@ -558,9 +558,9 @@ define <vscale x 64 x i1> @splice_nxv64i1_offset_max(<vscale x 64 x i1> %a, <vsc
 ; NOVLDEP-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
 ; NOVLDEP-NEXT:    vmv.v.i v24, 0
 ; NOVLDEP-NEXT:    vmv1r.v v9, v0
-; NOVLDEP-NEXT:    vmv1r.v v0, v8
+; NOVLDEP-NEXT:    vmmv.m v0, v8
 ; NOVLDEP-NEXT:    vmerge.vim v16, v24, 1, v0
-; NOVLDEP-NEXT:    vmv1r.v v0, v9
+; NOVLDEP-NEXT:    vmmv.m v0, v9
 ; NOVLDEP-NEXT:    vmerge.vim v8, v24, 1, v0
 ; NOVLDEP-NEXT:    li a0, 127
 ; NOVLDEP-NEXT:    vslidedown.vx v8, v8, a0

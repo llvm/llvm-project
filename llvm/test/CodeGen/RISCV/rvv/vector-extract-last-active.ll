@@ -200,7 +200,7 @@ define i8 @extract_last_i8_scalable(<vscale x 16 x i8> %data, <vscale x 16 x i1>
 ; RV64-NEXT:    vcpop.m a2, v0
 ; RV64-NEXT:    bnez a2, .LBB6_2
 ; RV64-NEXT:  # %bb.1:
-; RV64-NEXT:    vmv1r.v v0, v10
+; RV64-NEXT:    vmmv.m v0, v10
 ; RV64-NEXT:    vsetvli zero, zero, e64, m8, ta, ma
 ; RV64-NEXT:    vmerge.vvm v16, v24, v16, v0
 ; RV64-NEXT:    vredmaxu.vs v11, v16, v16
@@ -484,7 +484,7 @@ define i8 @pr187458(<vscale x 64 x i8> %0, <vscale x 64 x i1> %mask) {
 ; RV32-NEXT:    slli a2, a0, 1
 ; RV32-NEXT:    bnez a1, .LBB13_2
 ; RV32-NEXT:  # %bb.1: # %entry
-; RV32-NEXT:    vmv1r.v v0, v7
+; RV32-NEXT:    vmmv.m v0, v7
 ; RV32-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
 ; RV32-NEXT:    vmv.v.i v8, 0
 ; RV32-NEXT:    vmerge.vvm v24, v8, v24, v0
@@ -509,7 +509,7 @@ define i8 @pr187458(<vscale x 64 x i8> %0, <vscale x 64 x i1> %mask) {
 ; RV32-NEXT:    vcpop.m a3, v0
 ; RV32-NEXT:    bnez a3, .LBB13_5
 ; RV32-NEXT:  # %bb.4: # %entry
-; RV32-NEXT:    vmv1r.v v0, v6
+; RV32-NEXT:    vmmv.m v0, v6
 ; RV32-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
 ; RV32-NEXT:    vid.v v16
 ; RV32-NEXT:    vmerge.vvm v16, v8, v16, v0
@@ -572,7 +572,7 @@ define i8 @pr187458(<vscale x 64 x i8> %0, <vscale x 64 x i1> %mask) {
 ; RV64-NEXT:    vmv8r.v v8, v24
 ; RV64-NEXT:    bnez a1, .LBB13_2
 ; RV64-NEXT:  # %bb.1: # %entry
-; RV64-NEXT:    vmv1r.v v0, v7
+; RV64-NEXT:    vmmv.m v0, v7
 ; RV64-NEXT:    vsetvli zero, zero, e64, m8, ta, ma
 ; RV64-NEXT:    vmerge.vvm v24, v16, v24, v0
 ; RV64-NEXT:    vredmaxu.vs v24, v24, v24
@@ -594,7 +594,7 @@ define i8 @pr187458(<vscale x 64 x i8> %0, <vscale x 64 x i1> %mask) {
 ; RV64-NEXT:    vcpop.m a4, v0
 ; RV64-NEXT:    bnez a4, .LBB13_5
 ; RV64-NEXT:  # %bb.4: # %entry
-; RV64-NEXT:    vmv1r.v v0, v6
+; RV64-NEXT:    vmmv.m v0, v6
 ; RV64-NEXT:    vsetvli zero, zero, e64, m8, ta, ma
 ; RV64-NEXT:    vmerge.vvm v24, v16, v8, v0
 ; RV64-NEXT:    vredmaxu.vs v24, v24, v24
@@ -624,7 +624,7 @@ define i8 @pr187458(<vscale x 64 x i8> %0, <vscale x 64 x i1> %mask) {
 ; RV64-NEXT:    vcpop.m a5, v0
 ; RV64-NEXT:    bnez a5, .LBB13_10
 ; RV64-NEXT:  # %bb.9: # %entry
-; RV64-NEXT:    vmv1r.v v0, v6
+; RV64-NEXT:    vmmv.m v0, v6
 ; RV64-NEXT:    vsetvli zero, zero, e64, m8, ta, ma
 ; RV64-NEXT:    vmerge.vvm v24, v16, v24, v0
 ; RV64-NEXT:    vredmaxu.vs v24, v24, v24
@@ -645,7 +645,7 @@ define i8 @pr187458(<vscale x 64 x i8> %0, <vscale x 64 x i1> %mask) {
 ; RV64-NEXT:    vcpop.m a2, v0
 ; RV64-NEXT:    bnez a2, .LBB13_13
 ; RV64-NEXT:  # %bb.12: # %entry
-; RV64-NEXT:    vmv1r.v v0, v5
+; RV64-NEXT:    vmmv.m v0, v5
 ; RV64-NEXT:    vsetvli zero, zero, e64, m8, ta, ma
 ; RV64-NEXT:    vmerge.vvm v16, v16, v8, v0
 ; RV64-NEXT:    vredmaxu.vs v16, v16, v16

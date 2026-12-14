@@ -1255,7 +1255,7 @@ define <vscale x 16 x i64> @vp_cttz_nxv16i64(<vscale x 16 x i64> %va, <vscale x 
 ; CHECK-NEXT:    vfcvt.f.xu.v v16, v16
 ; CHECK-NEXT:    vsrl.vx v16, v16, a1
 ; CHECK-NEXT:    vsub.vx v16, v16, a2
-; CHECK-NEXT:    vmv1r.v v0, v7
+; CHECK-NEXT:    vmmv.m v0, v7
 ; CHECK-NEXT:    vmerge.vxm v16, v16, a3, v0
 ; CHECK-NEXT:    fsrm a0
 ; CHECK-NEXT:    ret
@@ -1291,7 +1291,7 @@ define <vscale x 16 x i64> @vp_cttz_nxv16i64_unmasked(<vscale x 16 x i64> %va, i
 ; CHECK-NEXT:    vfcvt.f.xu.v v16, v16
 ; CHECK-NEXT:    vsrl.vx v16, v16, a1
 ; CHECK-NEXT:    vsub.vx v16, v16, a2
-; CHECK-NEXT:    vmv1r.v v0, v7
+; CHECK-NEXT:    vmmv.m v0, v7
 ; CHECK-NEXT:    vmerge.vxm v16, v16, a3, v0
 ; CHECK-NEXT:    fsrm a0
 ; CHECK-NEXT:    ret

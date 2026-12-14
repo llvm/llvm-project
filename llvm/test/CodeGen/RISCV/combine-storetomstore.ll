@@ -62,14 +62,14 @@ define void @test_masked_store_success_v4f16(<4 x half> %x, ptr %ptr, <4 x i1> %
 ; RISCV-NEXT:  .LBB4_2:
 ; RISCV-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
 ; RISCV-NEXT:    vmv.v.i v9, 0
-; RISCV-NEXT:    vmv1r.v v0, v8
+; RISCV-NEXT:    vmmv.m v0, v8
 ; RISCV-NEXT:    vmerge.vim v9, v9, 1, v0
 ; RISCV-NEXT:    vsetivli zero, 2, e8, mf4, ta, ma
 ; RISCV-NEXT:    vslidedown.vi v9, v9, 2
 ; RISCV-NEXT:    vsetivli zero, 2, e8, mf8, ta, ma
 ; RISCV-NEXT:    vmsne.vi v9, v9, 0
 ; RISCV-NEXT:    vmv.v.i v10, 0
-; RISCV-NEXT:    vmv1r.v v0, v9
+; RISCV-NEXT:    vmmv.m v0, v9
 ; RISCV-NEXT:    vmerge.vim v11, v10, 1, v0
 ; RISCV-NEXT:    vslidedown.vi v11, v11, 1
 ; RISCV-NEXT:    vmv.x.s a3, v11
@@ -81,7 +81,7 @@ define void @test_masked_store_success_v4f16(<4 x half> %x, ptr %ptr, <4 x i1> %
 ; RISCV-NEXT:  .LBB4_4:
 ; RISCV-NEXT:    addi a3, a0, 24
 ; RISCV-NEXT:  .LBB4_5:
-; RISCV-NEXT:    vmv1r.v v0, v8
+; RISCV-NEXT:    vmmv.m v0, v8
 ; RISCV-NEXT:    vmerge.vim v8, v10, 1, v0
 ; RISCV-NEXT:    vslidedown.vi v8, v8, 1
 ; RISCV-NEXT:    vmv.x.s a4, v8
@@ -201,21 +201,21 @@ define void @test_masked_store_success_v8f16(<8 x half> %x, ptr %ptr, <8 x i1> %
 ; RISCV-NEXT:  .LBB11_2:
 ; RISCV-NEXT:    vsetivli zero, 8, e8, mf2, ta, ma
 ; RISCV-NEXT:    vmv.v.i v9, 0
-; RISCV-NEXT:    vmv1r.v v0, v8
+; RISCV-NEXT:    vmmv.m v0, v8
 ; RISCV-NEXT:    vmerge.vim v9, v9, 1, v0
 ; RISCV-NEXT:    vsetivli zero, 4, e8, mf2, ta, ma
 ; RISCV-NEXT:    vslidedown.vi v9, v9, 4
 ; RISCV-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
 ; RISCV-NEXT:    vmsne.vi v10, v9, 0
 ; RISCV-NEXT:    vmv.v.i v11, 0
-; RISCV-NEXT:    vmv1r.v v0, v10
+; RISCV-NEXT:    vmmv.m v0, v10
 ; RISCV-NEXT:    vmerge.vim v9, v11, 1, v0
 ; RISCV-NEXT:    vsetivli zero, 2, e8, mf4, ta, ma
 ; RISCV-NEXT:    vslidedown.vi v9, v9, 2
 ; RISCV-NEXT:    vsetivli zero, 2, e8, mf8, ta, ma
 ; RISCV-NEXT:    vmsne.vi v9, v9, 0
 ; RISCV-NEXT:    vmv.v.i v12, 0
-; RISCV-NEXT:    vmv1r.v v0, v9
+; RISCV-NEXT:    vmmv.m v0, v9
 ; RISCV-NEXT:    vmerge.vim v13, v12, 1, v0
 ; RISCV-NEXT:    vslidedown.vi v13, v13, 1
 ; RISCV-NEXT:    vmv.x.s a3, v13
@@ -234,7 +234,7 @@ define void @test_masked_store_success_v8f16(<8 x half> %x, ptr %ptr, <8 x i1> %
 ; RISCV-NEXT:    vslidedown.vi v11, v11, 2
 ; RISCV-NEXT:    vsetivli zero, 2, e8, mf8, ta, ma
 ; RISCV-NEXT:    vmsne.vi v11, v11, 0
-; RISCV-NEXT:    vmv1r.v v0, v11
+; RISCV-NEXT:    vmmv.m v0, v11
 ; RISCV-NEXT:    vmerge.vim v13, v12, 1, v0
 ; RISCV-NEXT:    vslidedown.vi v13, v13, 1
 ; RISCV-NEXT:    vmv.x.s a4, v13
@@ -254,7 +254,7 @@ define void @test_masked_store_success_v8f16(<8 x half> %x, ptr %ptr, <8 x i1> %
 ; RISCV-NEXT:  .LBB11_9:
 ; RISCV-NEXT:    addi a5, a1, 8
 ; RISCV-NEXT:  .LBB11_10:
-; RISCV-NEXT:    vmv1r.v v0, v10
+; RISCV-NEXT:    vmmv.m v0, v10
 ; RISCV-NEXT:    vmerge.vim v10, v12, 1, v0
 ; RISCV-NEXT:    vslidedown.vi v10, v10, 1
 ; RISCV-NEXT:    vmv.x.s a6, v10
@@ -282,7 +282,7 @@ define void @test_masked_store_success_v8f16(<8 x half> %x, ptr %ptr, <8 x i1> %
 ; RISCV-NEXT:  .LBB11_16:
 ; RISCV-NEXT:    addi t1, a1, 4
 ; RISCV-NEXT:  .LBB11_17:
-; RISCV-NEXT:    vmv1r.v v0, v8
+; RISCV-NEXT:    vmmv.m v0, v8
 ; RISCV-NEXT:    vmerge.vim v8, v12, 1, v0
 ; RISCV-NEXT:    vslidedown.vi v8, v8, 1
 ; RISCV-NEXT:    vmv.x.s t2, v8
@@ -569,9 +569,9 @@ define void @test_masked_store_multiple_v8i32(<8 x i32> %x, <8 x i32> %y, ptr %p
 ; RISCV-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
 ; RISCV-NEXT:    vmv1r.v v13, v0
 ; RISCV-NEXT:    vle32.v v14, (a1)
-; RISCV-NEXT:    vmv1r.v v0, v12
+; RISCV-NEXT:    vmmv.m v0, v12
 ; RISCV-NEXT:    vmerge.vvm v10, v14, v10, v0
-; RISCV-NEXT:    vmv1r.v v0, v13
+; RISCV-NEXT:    vmmv.m v0, v13
 ; RISCV-NEXT:    vse32.v v8, (a0), v0.t
 ; RISCV-NEXT:    vse32.v v10, (a1)
 ; RISCV-NEXT:    ret
@@ -590,9 +590,9 @@ define void @test_masked_store_multiple_v8i64(<8 x i64> %x, <8 x i64> %y, ptr %p
 ; RISCV-NEXT:    vsetivli zero, 8, e64, m4, ta, ma
 ; RISCV-NEXT:    vmv1r.v v17, v0
 ; RISCV-NEXT:    vle64.v v20, (a1)
-; RISCV-NEXT:    vmv1r.v v0, v16
+; RISCV-NEXT:    vmmv.m v0, v16
 ; RISCV-NEXT:    vmerge.vvm v12, v20, v12, v0
-; RISCV-NEXT:    vmv1r.v v0, v17
+; RISCV-NEXT:    vmmv.m v0, v17
 ; RISCV-NEXT:    vse64.v v8, (a0), v0.t
 ; RISCV-NEXT:    vse64.v v12, (a1)
 ; RISCV-NEXT:    ret

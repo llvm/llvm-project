@@ -388,7 +388,7 @@ define i32 @masked_load_store_factor2_v2_shared_mask_extract(<vscale x 2 x i1> %
 ; RV32-NEXT:    li a1, 32
 ; RV32-NEXT:    vnsrl.wx v13, v10, a1
 ; RV32-NEXT:    vnsrl.wi v12, v10, 0
-; RV32-NEXT:    vmv1r.v v0, v8
+; RV32-NEXT:    vmmv.m v0, v8
 ; RV32-NEXT:    vsseg2e32.v v12, (a2), v0.t
 ; RV32-NEXT:    ret
 ;
@@ -424,7 +424,7 @@ define i32 @masked_load_store_factor2_v2_shared_mask_extract(<vscale x 2 x i1> %
 ; RV64-NEXT:    li a1, 32
 ; RV64-NEXT:    vnsrl.wx v13, v10, a1
 ; RV64-NEXT:    vnsrl.wi v12, v10, 0
-; RV64-NEXT:    vmv1r.v v0, v8
+; RV64-NEXT:    vmmv.m v0, v8
 ; RV64-NEXT:    vsseg2e32.v v12, (a2), v0.t
 ; RV64-NEXT:    ret
   %rvl = mul nuw i32 %evl, 2
@@ -580,9 +580,9 @@ define {<vscale x 2 x i32>, <vscale x 2 x i32>} @not_same_mask(<vscale x 2 x i1>
 ; RV32-NEXT:    vsetvli a2, zero, e8, mf4, ta, ma
 ; RV32-NEXT:    vmv1r.v v9, v0
 ; RV32-NEXT:    vmv.v.i v10, 0
-; RV32-NEXT:    vmv1r.v v0, v8
+; RV32-NEXT:    vmmv.m v0, v8
 ; RV32-NEXT:    vmerge.vim v8, v10, 1, v0
-; RV32-NEXT:    vmv1r.v v0, v9
+; RV32-NEXT:    vmmv.m v0, v9
 ; RV32-NEXT:    vmerge.vim v9, v10, 1, v0
 ; RV32-NEXT:    vwaddu.vv v11, v9, v8
 ; RV32-NEXT:    li a2, -1
@@ -614,9 +614,9 @@ define {<vscale x 2 x i32>, <vscale x 2 x i32>} @not_same_mask(<vscale x 2 x i1>
 ; RV64-NEXT:    vsetvli a2, zero, e8, mf4, ta, ma
 ; RV64-NEXT:    vmv1r.v v9, v0
 ; RV64-NEXT:    vmv.v.i v10, 0
-; RV64-NEXT:    vmv1r.v v0, v8
+; RV64-NEXT:    vmmv.m v0, v8
 ; RV64-NEXT:    vmerge.vim v8, v10, 1, v0
-; RV64-NEXT:    vmv1r.v v0, v9
+; RV64-NEXT:    vmmv.m v0, v9
 ; RV64-NEXT:    vmerge.vim v9, v10, 1, v0
 ; RV64-NEXT:    vwaddu.vv v11, v9, v8
 ; RV64-NEXT:    li a2, -1
