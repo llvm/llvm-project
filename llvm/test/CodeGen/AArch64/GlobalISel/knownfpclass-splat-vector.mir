@@ -22,6 +22,20 @@ body:             |
     %splat:_(<vscale x 4 x f32>) = G_SPLAT_VECTOR %c(f32)
 ...
 ---
+# GFConstant looks through copies, so a copy of a splat of a constant has to
+# reach the G_SPLAT_VECTOR case too.
+name:            splat_fconstant_copy
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @splat_fconstant_copy
+  ; CHECK-NEXT: %c:_ FPClasses:(pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %splat:_ FPClasses:(pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %copy:_ FPClasses:(pnorm) SignBitKnown:0
+    %c:_(f32) = G_FCONSTANT float 1.0
+    %splat:_(<vscale x 4 x f32>) = G_SPLAT_VECTOR %c(f32)
+    %copy:_(<vscale x 4 x f32>) = COPY %splat(<vscale x 4 x f32>)
+...
+---
 name:            splat_fabs
 tracksRegLiveness: true
 body:             |

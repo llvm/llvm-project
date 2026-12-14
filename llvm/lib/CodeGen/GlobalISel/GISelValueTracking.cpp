@@ -1363,7 +1363,7 @@ void GISelValueTracking::computeKnownFPClass(Register R,
   // GFConstant does not expose the value of a splat, so splats of constants
   // are handled by the G_SPLAT_VECTOR case below.
   if (auto Cst = GFConstant::getConstant(R, MRI);
-      Cst && Opcode != TargetOpcode::G_SPLAT_VECTOR) {
+      Cst && Cst->getKind() != GFConstant::GFConstantKind::ScalableVector) {
     switch (Cst->getKind()) {
     case GFConstant::GFConstantKind::Scalar: {
       auto APF = Cst->getScalarValue();
@@ -1389,10 +1389,8 @@ void GISelValueTracking::computeKnownFPClass(Register R,
 
       break;
     }
-    case GFConstant::GFConstantKind::ScalableVector: {
-      Known.resetAll();
-      break;
-    }
+    case GFConstant::GFConstantKind::ScalableVector:
+      llvm_unreachable("Splats are handled by the G_SPLAT_VECTOR case");
     }
 
     return;
