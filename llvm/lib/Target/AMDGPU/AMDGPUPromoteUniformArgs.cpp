@@ -19,6 +19,7 @@
 #include "Utils/AMDGPUBaseInfo.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/Uniformity.h"
@@ -129,6 +130,7 @@ static bool isTriviallyUniform(
 static bool promoteUniformArgsToInReg(
     Module &M, function_ref<const TargetTransformInfo &(Function &)> GetTTI) {
   bool Changed = false;
+  SmallPtrSet<Function *, 8> PromotedFuncs;
 
   // Marking an argument inreg can make a call-site operand that forwards it
   // trivially uniform, so a function visited earlier may qualify on a later
@@ -141,7 +143,6 @@ static bool promoteUniformArgsToInReg(
       if (!collectDirectCallSites(F, Calls))
         continue;
 
-      bool FuncChanged = false;
       for (Argument &A : F.args()) {
         if (!canPromoteArgToInReg(A))
           continue;
@@ -162,15 +163,15 @@ static bool promoteUniformArgsToInReg(
         for (CallBase *CB : Calls)
           CB->addParamAttr(ArgNo, Attribute::InReg);
         ++NumPromotedInRegArgs;
-        FuncChanged = PassChanged = true;
+        PromotedFuncs.insert(&F);
+        PassChanged = true;
       }
-
-      if (FuncChanged)
-        ++NumPromotedInRegFuncs;
     }
     Changed |= PassChanged;
   } while (PassChanged);
 
+  // Count each function once, even if it was promoted on several passes.
+  NumPromotedInRegFuncs += PromotedFuncs.size();
   return Changed;
 }
 
