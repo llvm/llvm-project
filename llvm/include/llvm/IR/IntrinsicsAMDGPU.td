@@ -72,13 +72,8 @@ let TargetPrefix = "r600" in {
 
 defm int_r600_read_ngroups : AMDGPUReadPreloadRegisterIntrinsic_xyz_named
                              <"__builtin_r600_read_ngroups">;
-defm int_r600_read_tgid : AMDGPUReadPreloadRegisterIntrinsic_xyz_named
-                          <"__builtin_r600_read_tgid">;
 
 defm int_r600_read_local_size : AMDGPUReadPreloadRegisterIntrinsic_xyz;
-defm int_r600_read_tidig
-    : AMDGPUReadPreloadRegisterIntrinsic_xyz_named<
-          "__builtin_r600_read_tidig", [Range<RetIndex, 0, 1024>]>;
 } // End TargetPrefix = "r600"
 
 let TargetPrefix = "amdgcn" in {

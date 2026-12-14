@@ -25,14 +25,10 @@
 #include "mlir/Interfaces/LoopLikeInterface.h"
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-namespace bufferization {
 #define GEN_PASS_DEF_BUFFERHOISTINGPASS
 #define GEN_PASS_DEF_BUFFERLOOPHOISTINGPASS
 #define GEN_PASS_DEF_PROMOTEBUFFERSTOSTACKPASS
 #include "mlir/Dialect/Bufferization/Transforms/Passes.h.inc"
-} // namespace bufferization
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::bufferization;
