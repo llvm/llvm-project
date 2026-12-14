@@ -127,6 +127,16 @@ public:
                         BugReporter &BR) const;
 };
 
+// If the given variable does not have an `UnusedAttr` or
+// `ObjCPreciseLifetimeAttr` attribute and is not a placeholder variable the
+// function returns true.
+bool isUnusedOnPurpose(const VarDecl *VD, const ASTContext &Ctx) {
+  if (!(VD->hasAttr<UnusedAttr>() || VD->hasAttr<ObjCPreciseLifetimeAttr>() ||
+        VD->isPlaceholderVar(Ctx.getLangOpts())))
+    return true;
+  return false;
+}
+
 class DeadStoreObs : public LiveVariables::Observer {
   const CFG &cfg;
   ASTContext &Ctx;
@@ -262,13 +272,6 @@ public:
                        os.str(), L, R, Fixits);
   }
 
-  bool isUnusedOnPurpose(const VarDecl *VD) {
-    if (!(VD->hasAttr<UnusedAttr>() || VD->hasAttr<ObjCPreciseLifetimeAttr>() ||
-          VD->isPlaceholderVar(Ctx.getLangOpts())))
-      return true;
-    return false;
-  }
-
   void CheckVarDecl(const VarDecl *VD, const Expr *Ex, const Expr *Val,
                     DeadStoreKind dsk,
                     const LiveVariables::LivenessValues &Live) {
@@ -281,7 +284,7 @@ public:
       return;
 
     if (!(isLive(Live, VD) || VD->hasAttr<BlocksAttr>()) &&
-        isUnusedOnPurpose(VD)) {
+        isUnusedOnPurpose(VD, Ctx)) {
       PathDiagnosticLocation ExLoc =
         PathDiagnosticLocation::createBegin(Ex, BR.getSourceManager(), AC);
       Report(VD, dsk, ExLoc, Val->getSourceRange());
@@ -405,7 +408,7 @@ public:
             // is initialized.  We don't flag warnings for those variables
             // marked 'unused' or 'objc_precise_lifetime', or for
             // placeholder variables.
-            if (!isLive(Live, V) && isUnusedOnPurpose(V)) {
+            if (!isLive(Live, V) && isUnusedOnPurpose(V, Ctx)) {
               // Special case: check for initializations with constants.
               //
               //  e.g. : int x = 0;
