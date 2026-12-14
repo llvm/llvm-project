@@ -1510,7 +1510,8 @@ public:
   /// \return The per-occurrence penalty for a store-to-load forwarding (STLF)
   /// hazard in a loop, from the subtarget scheduling model. 0 disables the
   /// hazard check.
-  LLVM_ABI InstructionCost getStoreLoadForwardingConflictCost() const;
+  LLVM_ABI InstructionCost
+  getStoreLoadForwardingConflictCost(TargetCostKind CostKind) const;
 
   /// The possible cache levels
   enum class CacheLevel {

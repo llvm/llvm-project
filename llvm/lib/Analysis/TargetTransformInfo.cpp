@@ -949,12 +949,13 @@ unsigned TargetTransformInfo::getCacheLineSize() const {
                                                : TTIImpl->getCacheLineSize();
 }
 
-InstructionCost
-TargetTransformInfo::getStoreLoadForwardingConflictCost() const {
+InstructionCost TargetTransformInfo::getStoreLoadForwardingConflictCost(
+    TargetCostKind CostKind) const {
   // A negative override means "unset"; fall back to the target's value.
-  if (StoreLoadForwardingConflictCost >= 0)
+  if (StoreLoadForwardingConflictCost >= 0 &&
+      (CostKind == TCK_RecipThroughput || CostKind == TCK_Latency))
     return InstructionCost(StoreLoadForwardingConflictCost);
-  return TTIImpl->getStoreLoadForwardingConflictCost();
+  return TTIImpl->getStoreLoadForwardingConflictCost(CostKind);
 }
 
 std::optional<unsigned>

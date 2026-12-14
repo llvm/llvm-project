@@ -885,7 +885,10 @@ public:
     return getST()->getCacheLineSize();
   }
 
-  InstructionCost getStoreLoadForwardingConflictCost() const override {
+  InstructionCost getStoreLoadForwardingConflictCost(
+      TTI::TargetCostKind CostKind) const override {
+    if (CostKind != TTI::TCK_RecipThroughput && CostKind != TTI::TCK_Latency)
+      return TTI::TCC_Free;
     // The per-occurrence STLF stall penalty is a microarchitectural cycle
     // count sourced from the subtarget's scheduling model (0 = not modeled).
     return InstructionCost(getST()->getSchedModel().StoreLoadForwardingPenalty);

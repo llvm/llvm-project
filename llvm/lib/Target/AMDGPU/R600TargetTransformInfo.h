@@ -39,7 +39,8 @@ public:
 
   // A failed store-to-load forward is a CPU store-buffer stall. Do not inherit
   // the scheduling-model default for R600 memory.
-  InstructionCost getStoreLoadForwardingConflictCost() const override {
+  InstructionCost
+  getStoreLoadForwardingConflictCost(TTI::TargetCostKind) const override {
     return 0;
   }
 

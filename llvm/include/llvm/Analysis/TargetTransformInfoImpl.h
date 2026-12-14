@@ -697,7 +697,8 @@ public:
 
   /// \return The per-occurrence store-to-load forwarding stall penalty in
   /// cycles, or 0 if not modeled.
-  virtual InstructionCost getStoreLoadForwardingConflictCost() const {
+  virtual InstructionCost
+  getStoreLoadForwardingConflictCost(TTI::TargetCostKind) const {
     return TTI::TCC_Free;
   }
   virtual std::optional<unsigned>

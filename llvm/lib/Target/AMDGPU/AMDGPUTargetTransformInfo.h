@@ -119,7 +119,8 @@ public:
 
   // A failed store-to-load forward is a CPU store-buffer stall. GPU memory,
   // including LDS, does not use that model, so do not inherit the default.
-  InstructionCost getStoreLoadForwardingConflictCost() const override {
+  InstructionCost
+  getStoreLoadForwardingConflictCost(TTI::TargetCostKind) const override {
     return 0;
   }
 

@@ -297,10 +297,6 @@ public:
   std::optional<int64_t> getConstantLoopStrideInBytes(Value *Ptr,
                                                       const Loop *L) const;
 
-  /// Penalty for one store-to-load forwarding failure, or 0 when the target
-  /// cost is 0 or the cost kind is not throughput or latency.
-  InstructionCost getSTLFCost() const;
-
   TargetTransformInfo::TargetCostKind getCostKind() const { return CostKind; }
 
   /// Calculates the cost of the subtrees, trims non-profitable ones and returns
@@ -18835,7 +18831,8 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
       // hazard check.
       if (E->State == TreeEntry::Vectorize ||
           E->State == TreeEntry::CompressVectorize) {
-        if (InstructionCost STLFCost = getSTLFCost();
+        if (InstructionCost STLFCost =
+                TTI->getStoreLoadForwardingConflictCost(CostKind);
             STLFCost != 0 && findStoreLoadForwardingHazardForLoad(*E))
           VecLdCost += STLFCost;
       }
@@ -31378,13 +31375,6 @@ BoUpSLP::getConstantLoopStrideInBytes(Value *Ptr, const Loop *L) const {
     return std::nullopt;
   return Step->getSExtValue();
 }
-
-InstructionCost BoUpSLP::getSTLFCost() const {
-  if (CostKind != TTI::TCK_RecipThroughput && CostKind != TTI::TCK_Latency)
-    return 0;
-  return TTI->getStoreLoadForwardingConflictCost();
-}
-
 bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
                                      const TreeEntry *StoreE,
                                      const TreeEntry &LoadTE, const Loop *L) {
@@ -31468,8 +31458,7 @@ bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
       if (!StoreE)
         return BaseStore;
       uint64_t Idx = static_cast<uint64_t>(ByteOff) / StoreEltBytes;
-      if (Idx >= StoreE->Scalars.size())
-        return nullptr;
+      assert(Idx < StoreE->Scalars.size() && "Store lane out of range");
       auto *SI = dyn_cast<StoreInst>(StoreE->Scalars[Idx]);
       if (!SI || SI->getParent() != StoreBB)
         return nullptr;
