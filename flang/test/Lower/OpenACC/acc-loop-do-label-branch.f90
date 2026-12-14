@@ -237,3 +237,22 @@ subroutine assigned_goto(a)
   end do
   !$acc end serial
 end subroutine
+
+! An arithmetic IF whose zero branch is the label of an `!$acc loop` DO
+! statement enters the loop construct for a zero value.
+! CHECK-LABEL: func.func @_QParithmetic_if(
+! CHECK:         acc.serial
+! CHECK:           cf.cond_br
+! CHECK:           cf.cond_br
+! CHECK:         acc.loop
+subroutine arithmetic_if(a, k)
+  integer :: a(4), i, k
+  !$acc serial copy(a) copyin(k)
+  if (k) 20, 10, 20
+20 a(1) = 5
+  !$acc loop seq
+10 do i = 1, 4
+    a(i) = a(i) + i
+  end do
+  !$acc end serial
+end subroutine

@@ -2467,11 +2467,8 @@ private:
     llvm::SmallVector<Fortran::parser::Label> labelList;
     labelList.push_back(std::get<1>(stmt.t));
     labelList.push_back(std::get<3>(stmt.t));
-    const Fortran::lower::pft::LabelEvalMap &labelEvaluationMap =
-        getEval().getOwningProcedure()->labelEvaluationMap;
-    const auto iter = labelEvaluationMap.find(std::get<2>(stmt.t));
-    assert(iter != labelEvaluationMap.end() && "label missing from map");
-    genMultiwayBranch(expr, valueList, labelList, *iter->second);
+    genMultiwayBranch(expr, valueList, labelList,
+                      evalOfLabel(std::get<2>(stmt.t)));
   }
 
   void genFIR(const Fortran::parser::AssignedGotoStmt &stmt) {

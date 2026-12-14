@@ -452,6 +452,73 @@ program acc_loop_do_label_branch
   end do
   call check('assigned goto, combined construct', all(a == [2, 4, 6, 4]) .and. n == 1)
 
+  ! 21-24. Arithmetic IF with the label of the DO statement as the negative,
+  ! zero or positive branch.
+
+  ! 21. Zero branch, k == 0: enters the loop construct.
+  ! CHECK:       acc.serial
+  ! CHECK:         cf.cond_br
+  ! CHECK:         acc.loop
+  a = 0
+  k = 0
+  !$acc serial copy(a) copyin(k)
+  if (k) 211, 210, 211
+211 a(1) = 5
+  !$acc loop seq
+210 do i = 1, 4
+    a(i) = a(i) + i
+  end do
+  !$acc end serial
+  call check('arithmetic if, zero branch taken', all(a == [1, 2, 3, 4]))
+
+  ! 22. Zero branch, k /= 0: executes the assignment first.
+  ! CHECK:       acc.serial
+  ! CHECK:         cf.cond_br
+  ! CHECK:         acc.loop
+  a = 0
+  k = 1
+  !$acc serial copy(a) copyin(k)
+  if (k) 221, 220, 221
+221 a(1) = 5
+  !$acc loop seq
+220 do i = 1, 4
+    a(i) = a(i) + i
+  end do
+  !$acc end serial
+  call check('arithmetic if, zero branch not taken', all(a == [6, 2, 3, 4]))
+
+  ! 23. Negative branch, k < 0.
+  ! CHECK:       acc.serial
+  ! CHECK:         cf.cond_br
+  ! CHECK:         acc.loop
+  a = 0
+  k = -1
+  !$acc serial copy(a) copyin(k)
+  if (k) 230, 231, 231
+231 a(1) = 5
+  !$acc loop seq
+230 do i = 1, 4
+    a(i) = a(i) + i
+  end do
+  !$acc end serial
+  call check('arithmetic if, negative branch', all(a == [1, 2, 3, 4]))
+
+  ! 24. Positive branch, k > 0.
+  ! CHECK:       acc.serial
+  ! CHECK:         cf.cond_br
+  ! CHECK:         acc.loop
+  a = 0
+  k = 1
+  !$acc serial copy(a) copyin(k)
+  if (k) 241, 241, 240
+241 a(1) = 5
+  !$acc loop seq
+240 do i = 1, 4
+    a(i) = a(i) + i
+  end do
+  !$acc end serial
+  call check('arithmetic if, positive branch', all(a == [1, 2, 3, 4]))
+
   ! Not covered here: an assigned GOTO whose variable is ASSIGNed labels in more
   ! than one compute construct. An assigned GOTO may reach every label ASSIGNed
   ! to its variable in the program unit, and that currently makes the compiler
