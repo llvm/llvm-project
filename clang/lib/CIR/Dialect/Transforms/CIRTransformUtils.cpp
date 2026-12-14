@@ -45,6 +45,53 @@ void cir::collectUnreachable(mlir::Operation *parent,
   });
 }
 
+bool cir::isLifetimeMarkerOnly(mlir::Region &region) {
+  return llvm::hasSingleElement(region) &&
+         llvm::any_of(
+             region.front(),
+             [](mlir::Operation &op) { return isa<cir::LifetimeEndOp>(op); }) &&
+         llvm::all_of(region.front(), [](mlir::Operation &op) {
+           return isa<cir::LifetimeEndOp, cir::YieldOp>(op);
+         });
+}
+
+mlir::Operation *cir::getEnclosingEHScope(mlir::Operation *op) {
+  for (mlir::Region *region = op->getParentRegion(); region;
+       region = region->getParentRegion()) {
+    mlir::Operation *parent = region->getParentOp();
+    if (!parent || isa<cir::FuncOp>(parent))
+      break;
+    if (auto tryOp = dyn_cast<cir::TryOp>(parent)) {
+      mlir::ArrayAttr handlers = tryOp.getHandlerTypesAttr();
+      if (region == &tryOp.getTryRegion() && handlers &&
+          llvm::any_of(handlers, [](mlir::Attribute handler) {
+            return !isa<cir::UnwindAttr>(handler);
+          }))
+        return tryOp;
+    } else if (auto cleanupOp = dyn_cast<cir::CleanupScopeOp>(parent)) {
+      if (region == &cleanupOp.getBodyRegion() &&
+          cleanupOp.getCleanupKindAttr().isEH() &&
+          !isLifetimeMarkerOnly(cleanupOp.getCleanupRegion()))
+        return cleanupOp;
+    } else if (auto loopOp = dyn_cast<cir::LoopOpInterface>(parent)) {
+      mlir::Region *cleanup = loopOp.maybeGetCleanup();
+      if (cleanup && region != cleanup && loopOp.maybeGetCleanupKind().isEH() &&
+          !isLifetimeMarkerOnly(*cleanup))
+        return loopOp;
+    }
+  }
+  return nullptr;
+}
+
+bool cir::isTerminateScope(cir::TryOp tryOp) {
+  mlir::ArrayAttr handlers = tryOp.getHandlerTypesAttr();
+  if (!handlers || handlers.size() != 1 || !isa<cir::CatchAllAttr>(handlers[0]))
+    return false;
+  mlir::Region &handler = tryOp.getHandlerRegions().front();
+  return !handler.empty() && !handler.front().empty() &&
+         isa<cir::EhTerminateOp>(handler.front().front());
+}
+
 mlir::Block *cir::replaceCallWithTryCall(cir::CallOp callOp,
                                          mlir::Block *unwindDest,
                                          mlir::Location loc,

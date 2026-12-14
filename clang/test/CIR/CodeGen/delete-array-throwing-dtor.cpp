@@ -291,7 +291,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // operator delete[] is called only on the normal path.
 // NOEH-CIR-BEFORE-CXXABI: IR Dump Before CXXABILowering: cir-cxxabi-lowering
 // NOEH-CIR-BEFORE-CXXABI: cir.func {{.*}} @_Z31test_delete_array_throwing_dtorP12ThrowingDtor
-// NOEH-CIR-BEFORE-CXXABI:   cir.delete_array %{{.*}} : !cir.ptr<!rec_ThrowingDtor> delete_fn(@_ZdaPvm) delete_params<size = true> element_dtor(@_ZN12ThrowingDtorD1Ev) dtor_may_throw no_eh_cleanup element_align(4)
+// NOEH-CIR-BEFORE-CXXABI:   cir.delete_array %{{.*}} : !cir.ptr<!rec_ThrowingDtor> delete_fn(@_ZdaPvm) delete_params<size = true> element_dtor(@_ZN12ThrowingDtorD1Ev) dtor_may_throw element_align(4)
 
 // NOEH-CIR-AFTER-CXXABI: IR Dump After CXXABILowering: cir-cxxabi-lowering
 // NOEH-CIR-AFTER-CXXABI: cir.func {{.*}} @_Z31test_delete_array_throwing_dtorP12ThrowingDtor
@@ -319,7 +319,7 @@ void test_delete_array_throwing_dtor_noexcept(ThrowingDtor *ptr) noexcept {
 }
 
 // CIR-BEFORE-CXXABI: cir.func {{.*}} @_Z40test_delete_array_throwing_dtor_noexceptP12ThrowingDtor
-// CIR-BEFORE-CXXABI:   cir.delete_array %{{.*}} : !cir.ptr<!rec_ThrowingDtor> delete_fn(@_ZdaPvm) delete_params<size = true> element_dtor(@_ZN12ThrowingDtorD1Ev) dtor_may_throw no_eh_cleanup element_align(4)
+// CIR-BEFORE-CXXABI:   cir.delete_array %{{.*}} : !cir.ptr<!rec_ThrowingDtor> delete_fn(@_ZdaPvm) delete_params<size = true> element_dtor(@_ZN12ThrowingDtorD1Ev) dtor_may_throw element_align(4)
 
 // CIR-AFTER-CXXABI: cir.func {{.*}} @_Z40test_delete_array_throwing_dtor_noexceptP12ThrowingDtor
 // CIR-AFTER-CXXABI:   cir.cleanup.scope {
