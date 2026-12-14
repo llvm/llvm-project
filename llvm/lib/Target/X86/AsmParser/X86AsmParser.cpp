@@ -1360,6 +1360,9 @@ private:
                                     uint64_t &ErrorInfo,
                                     bool MatchingInlineAsm);
 
+  bool getIntelSizedMnemonic(const OperandVector &Operands,
+                             SmallVectorImpl<char> &ATTMnemonic);
+
   bool omitRegisterFromClobberLists(MCRegister Reg) override;
 
   /// Parses AVX512 specific operand primitives: masked registers ({%k<NUM>}, {z})
@@ -2905,6 +2908,9 @@ bool X86AsmParser::parseIntelOperand(OperandVector &Operands, StringRef Name) {
     }
 
     Operands.push_back(X86Operand::CreateImm(Disp, Start, End));
+    // Keep the size of an immediate such as "word ptr 8".
+    if (PtrInOperand)
+      static_cast<X86Operand &>(*Operands.back()).Imm.Size = Size;
     return false;
   }
 
@@ -4807,35 +4813,23 @@ bool X86AsmParser::matchAndEmitIntelInstruction(
   FeatureBitset MissingFeatures;
   StringRef Base = (static_cast<X86Operand &>(*Operands[0])).getToken();
 
-  // If unsized push has immediate operand we should default the default pointer
-  // size for the size.
-  if (Mnemonic == "push" && Operands.size() == 2) {
-    auto *X86Op = static_cast<X86Operand *>(Operands[1].get());
-    if (X86Op->isImm()) {
-      // If it's not a constant fall through and let remainder take care of it.
-      const auto *CE = dyn_cast<MCConstantExpr>(X86Op->getImm());
-      unsigned Size = getPointerWidth();
-      if (CE &&
-          (isIntN(Size, CE->getValue()) || isUIntN(Size, CE->getValue()))) {
-        SmallString<16> Tmp;
-        Tmp += Base;
-        Tmp += (is64BitMode())
-                   ? "q"
-                   : (is32BitMode()) ? "l" : (is16BitMode()) ? "w" : " ";
-        Op.setTokenValue(Tmp);
-        // Do match in ATT mode to allow explicit suffix usage.
-        Match.push_back(MatchInstruction(Operands, Inst, ErrorInfo,
-                                         MissingFeatures, MatchingInlineAsm,
-                                         false /*isParsingIntelSyntax()*/));
-        Op.setTokenValue(Base);
-      }
-    }
+  // Match an instruction whose operand size does not come from its operands
+  // with the AT&T mnemonic that has the operand size as its suffix.
+  SmallString<16> ATTMnemonic;
+  if (getIntelSizedMnemonic(Operands, ATTMnemonic)) {
+    Op.setTokenValue(ATTMnemonic);
+    Match.push_back(MatchInstruction(Operands, Inst, ErrorInfo, MissingFeatures,
+                                     MatchingInlineAsm,
+                                     /*isParsingIntelSyntax=*/false));
+    if (Match.back() == Match_MissingFeature)
+      ErrorInfoMissingFeatures = MissingFeatures;
+    Op.setTokenValue(Base);
   }
 
   // If an unsized memory operand is present, try to match with each memory
   // operand size.  In Intel assembly, the size is not part of the instruction
   // mnemonic.
-  if (UnsizedMemOp && UnsizedMemOp->isMemUnsized()) {
+  if (Match.empty() && UnsizedMemOp && UnsizedMemOp->isMemUnsized()) {
     static const unsigned MopSizes[] = {8, 16, 32, 64, 80, 128, 256, 512};
     for (unsigned Size : MopSizes) {
       UnsizedMemOp->Mem.Size = Size;
@@ -4967,6 +4961,119 @@ bool X86AsmParser::matchAndEmitIntelInstruction(
   // If all of these were an outright failure, report it in a useless way.
   return Error(IDLoc, "unknown instruction mnemonic", EmptyRange,
                MatchingInlineAsm);
+}
+
+/// In Intel syntax, the operand size of some instructions does not come from
+/// their operands. It is the default operand size of the mode, or, as in GNU
+/// as, a w, d or q suffix on the mnemonic gives it. If Operands holds one of
+/// these instructions, set ATTMnemonic to its AT&T mnemonic, which has the
+/// operand size as its suffix, and return true.
+bool X86AsmParser::getIntelSizedMnemonic(const OperandVector &Operands,
+                                         SmallVectorImpl<char> &ATTMnemonic) {
+  enum OperandKind {
+    NoOperands,   // No operands.
+    RetOperands,  // No operands or an immediate.
+    PushOperands, // A segment register or an immediate.
+    PopOperands,  // A segment register.
+    CallOperands, // A direct branch target.
+  };
+  struct SizedMnemonic {
+    StringLiteral Intel;
+    StringLiteral ATT;
+    // The operand size suffix, or 0 for the default operand size.
+    char Suffix;
+    OperandKind Kind;
+  };
+  static constexpr SizedMnemonic Mnemonics[] = {
+      {"ret", "ret", 0, RetOperands},
+      {"retn", "ret", 0, RetOperands},
+      {"retw", "ret", 'w', RetOperands},
+      {"retd", "ret", 'l', RetOperands},
+      {"retq", "ret", 'q', RetOperands},
+      {"retf", "lret", 0, RetOperands},
+      {"lret", "lret", 0, RetOperands},
+      {"retfw", "lret", 'w', RetOperands},
+      {"retfd", "lret", 'l', RetOperands},
+      {"retfq", "lret", 'q', RetOperands},
+      {"iret", "iret", 0, NoOperands},
+      {"iretw", "iret", 'w', NoOperands},
+      {"iretd", "iret", 'l', NoOperands},
+      {"iretq", "iret", 'q', NoOperands},
+      {"pushf", "pushf", 0, NoOperands},
+      {"pushfw", "pushf", 'w', NoOperands},
+      {"pushfd", "pushf", 'l', NoOperands},
+      {"pushfq", "pushf", 'q', NoOperands},
+      {"popf", "popf", 0, NoOperands},
+      {"popfw", "popf", 'w', NoOperands},
+      {"popfd", "popf", 'l', NoOperands},
+      {"popfq", "popf", 'q', NoOperands},
+      {"push", "push", 0, PushOperands},
+      {"pushw", "push", 'w', PushOperands},
+      {"pushd", "push", 'l', PushOperands},
+      {"pushq", "push", 'q', PushOperands},
+      {"pop", "pop", 0, PopOperands},
+      {"popw", "pop", 'w', PopOperands},
+      {"popd", "pop", 'l', PopOperands},
+      {"popq", "pop", 'q', PopOperands},
+      {"call", "call", 0, CallOperands},
+      {"callw", "call", 'w', CallOperands},
+      {"calld", "call", 'l', CallOperands},
+      {"callq", "call", 'q', CallOperands},
+  };
+
+  StringRef Mnemonic = static_cast<X86Operand &>(*Operands[0]).getToken();
+  const SizedMnemonic *M = llvm::find_if(
+      Mnemonics, [&](const SizedMnemonic &M) { return M.Intel == Mnemonic; });
+  if (M == std::end(Mnemonics) || Operands.size() > 2)
+    return false;
+  auto *Op = Operands.size() == 2 ? static_cast<X86Operand *>(Operands[1].get())
+                                  : nullptr;
+  char Suffix = M->Suffix;
+  switch (M->Kind) {
+  case NoOperands:
+    if (Op)
+      return false;
+    break;
+  case RetOperands:
+    if (Op && !Op->isImm())
+      return false;
+    break;
+  case PushOperands:
+  case PopOperands:
+    if (!Op)
+      return false;
+    if (Op->isReg() && getX86MCRegisterClass(X86::SEGMENT_REGRegClassID)
+                           .contains(Op->getReg()))
+      break;
+    if (M->Kind == PopOperands || !Op->isImm())
+      return false;
+    // The size of an immediate such as "word ptr 8". As in GNU as, a size
+    // that cannot be pushed leaves the default operand size.
+    if (!Suffix) {
+      if (Op->getImmSize() == 16)
+        Suffix = 'w';
+      else if (Op->getImmSize() == 32 && !is64BitMode())
+        Suffix = 'l';
+    }
+    break;
+  case CallOperands:
+    if (!Op || !Op->isAbsMem())
+      return false;
+    break;
+  }
+
+  if (!Suffix) {
+    if (is16BitMode())
+      Suffix = 'w';
+    else if (is32BitMode())
+      Suffix = 'l';
+    else
+      // A far return and iret are 32-bit by default in 64-bit mode.
+      Suffix = M->ATT == "lret" || M->ATT == "iret" ? 'l' : 'q';
+  }
+  ATTMnemonic.assign(M->ATT.begin(), M->ATT.end());
+  ATTMnemonic.push_back(Suffix);
+  return true;
 }
 
 bool X86AsmParser::omitRegisterFromClobberLists(MCRegister Reg) {
