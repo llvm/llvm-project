@@ -1373,19 +1373,19 @@ public:
   }
 
   bool isWSeqPair() const {
-    return Kind == k_Register && Reg.Kind == RegKind::Scalar &&
+    return isScalarReg() &&
            getAArch64MCRegisterClass(AArch64::WSeqPairsClassRegClassID)
                .contains(Reg.Reg);
   }
 
   bool isXSeqPair() const {
-    return Kind == k_Register && Reg.Kind == RegKind::Scalar &&
+    return isScalarReg() &&
            getAArch64MCRegisterClass(AArch64::XSeqPairsClassRegClassID)
                .contains(Reg.Reg);
   }
 
   bool isSyspPair() const {
-    return Kind == k_Register && Reg.Kind == RegKind::Scalar &&
+    return isScalarReg() &&
            getAArch64MCRegisterClass(AArch64::SyspPairsClassRegClassID)
                .contains(Reg.Reg);
   }
@@ -8581,7 +8581,8 @@ ParseStatus AArch64AsmParser::tryParseGPRSeqPair(OperandVector &Operands,
       getAArch64MCRegisterClass(AArch64::GPR64RegClassID);
 
   bool IsXReg = XRegClass.contains(FirstReg);
-  if (!IsXReg && (IsSysp || !WRegClass.contains(FirstReg)))
+  bool IsWReg = !IsSysp && WRegClass.contains(FirstReg);
+  if (!IsXReg && !IsWReg)
     return Error(S, FirstRegExpected);
 
   bool IsXZRPair = IsSysp && FirstReg == AArch64::XZR;
@@ -8589,6 +8590,7 @@ ParseStatus AArch64AsmParser::tryParseGPRSeqPair(OperandVector &Operands,
   const MCRegisterInfo *RI = getContext().getRegisterInfo();
   unsigned FirstEncoding = RI->getEncodingValue(FirstReg);
 
+  // SYSP permits Rt == 31 for XZR/XZR, otherwise Rt must be even.
   if (!IsXZRPair && (FirstEncoding & 0x1))
     return Error(S, FirstRegExpected);
 
@@ -8600,8 +8602,7 @@ ParseStatus AArch64AsmParser::tryParseGPRSeqPair(OperandVector &Operands,
   bool ParsedSecondReg = tryParseScalarRegister(SecondReg).isSuccess();
 
   MCRegister Pair;
-  // For SYSP, Rt == 31 denotes the optional-pair default. If the explicit
-  // pair starts with xzr, the derived second register must be xzr too.
+  // If the pair starts with xzr, the derived second register must be xzr too.
   if (IsXZRPair) {
     if (!ParsedSecondReg || SecondReg != AArch64::XZR)
       return Error(E, "expected second xzr in xzr/xzr register pair");
