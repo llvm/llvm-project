@@ -25,6 +25,7 @@ define i32 @freeze_i8_load_multi_bb(ptr %p, i64 %len) {
 ; CHECK-NEXT:    cmpd 1, 6, 5
 ; CHECK-NEXT:    cmplwi 7, 31
 ; CHECK-NEXT:    cmplwi 5, 7, 34
+; CHECK-NEXT:    cmplwi 6, 7, 92
 ; CHECK-NEXT:    .p2align 5
 ; CHECK-NEXT:  .LBB0_4: # %for.body
 ; CHECK-NEXT:    # Parent Loop BB0_2 Depth=1
@@ -35,7 +36,6 @@ define i32 @freeze_i8_load_multi_bb(ptr %p, i64 %len) {
 ; CHECK-NEXT:    beq 5, .LBB0_1
 ; CHECK-NEXT:  # %bb.6: # %switch.test
 ; CHECK-NEXT:    #
-; CHECK-NEXT:    cmplwi 6, 7, 92
 ; CHECK-NEXT:    beq 6, .LBB0_1
 ; CHECK-NEXT:  # %bb.7: # %for.inc
 ; CHECK-NEXT:    #

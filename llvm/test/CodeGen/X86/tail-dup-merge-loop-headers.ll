@@ -113,42 +113,30 @@ define i32 @loop_shared_header(ptr %exe, i32 %exesz, i32 %headsize, i32 %min, i3
 ; CHECK-NEXT:    movq %r14, %rdx
 ; CHECK-NEXT:    callq memcpy@PLT
 ; CHECK-NEXT:    cmpl $4, %ebp
-; CHECK-NEXT:    jb .LBB1_16
+; CHECK-NEXT:    jb .LBB1_14
 ; CHECK-NEXT:  # %bb.3: # %shared_preheader
 ; CHECK-NEXT:    xorl %eax, %eax
 ; CHECK-NEXT:    movq (%rsp), %rcx # 8-byte Reload
-; CHECK-NEXT:    .p2align 4
-; CHECK-NEXT:  .LBB1_4: # %outer_loop_header
-; CHECK-NEXT:    # =>This Loop Header: Depth=1
-; CHECK-NEXT:    # Child Loop BB1_7 Depth 2
 ; CHECK-NEXT:    testl %r15d, %r15d
 ; CHECK-NEXT:    je .LBB1_5
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  .LBB1_7: # %shared_loop_header
-; CHECK-NEXT:    # Parent Loop BB1_4 Depth=1
-; CHECK-NEXT:    # => This Inner Loop Header: Depth=2
+; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    testq %rcx, %rcx
-; CHECK-NEXT:    jne .LBB1_15
+; CHECK-NEXT:    jne .LBB1_13
 ; CHECK-NEXT:  # %bb.8: # %inner_loop_body
-; CHECK-NEXT:    # in Loop: Header=BB1_7 Depth=2
+; CHECK-NEXT:    # in Loop: Header=BB1_7 Depth=1
 ; CHECK-NEXT:    testb %al, %al
 ; CHECK-NEXT:    je .LBB1_7
 ; CHECK-NEXT:  # %bb.9: # %if.end96.i
-; CHECK-NEXT:    # in Loop: Header=BB1_4 Depth=1
+; CHECK-NEXT:    # in Loop: Header=BB1_7 Depth=1
 ; CHECK-NEXT:    cmpl $3, %r15d
 ; CHECK-NEXT:    jae .LBB1_10
 ; CHECK-NEXT:  # %bb.12: # %if.end287.i
-; CHECK-NEXT:    # in Loop: Header=BB1_4 Depth=1
+; CHECK-NEXT:    # in Loop: Header=BB1_7 Depth=1
 ; CHECK-NEXT:    testb %al, %al
-; CHECK-NEXT:    jne .LBB1_4
-; CHECK-NEXT:  # %bb.13: # %if.end308.i
-; CHECK-NEXT:    # in Loop: Header=BB1_4 Depth=1
-; CHECK-NEXT:    testb %al, %al
-; CHECK-NEXT:    je .LBB1_4
-; CHECK-NEXT:  # %bb.14: # %if.end335.i
-; CHECK-NEXT:    # in Loop: Header=BB1_4 Depth=1
-; CHECK-NEXT:    testb %al, %al
-; CHECK-NEXT:    jmp .LBB1_4
+; CHECK-NEXT:    testl %r15d, %r15d
+; CHECK-NEXT:    jne .LBB1_7
 ; CHECK-NEXT:  .LBB1_5: # %while.cond.us1412.i
 ; CHECK-NEXT:    xorl %eax, %eax
 ; CHECK-NEXT:    testb %al, %al
@@ -167,8 +155,8 @@ define i32 @loop_shared_header(ptr %exe, i32 %exesz, i32 %headsize, i32 %min, i3
 ; CHECK-NEXT:    popq %r15
 ; CHECK-NEXT:    popq %rbp
 ; CHECK-NEXT:    retq
-; CHECK-NEXT:  .LBB1_15: # %wunpsect.exit.thread.loopexit389
-; CHECK-NEXT:  .LBB1_16: # %wunpsect.exit.thread.loopexit391
+; CHECK-NEXT:  .LBB1_13: # %wunpsect.exit.thread.loopexit389
+; CHECK-NEXT:  .LBB1_14: # %wunpsect.exit.thread.loopexit391
 entry:
   %0 = load i32, ptr undef, align 4
   %mul = shl nsw i32 %0, 2

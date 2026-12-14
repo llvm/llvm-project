@@ -90,8 +90,8 @@ define amdgpu_kernel void @uniform_loop_live_side(ptr addrspace(1) %buf) {
 ; GFX12-GISEL-NEXT:    s_load_b64 s[0:1], s[4:5], 0x0
 ; GFX12-GISEL-NEXT:    s_mov_b32 s3, 0
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-GISEL-NEXT:    v_dual_mov_b32 v1, s3 :: v_dual_and_b32 v0, 0x3ff, v0
-; GFX12-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; GFX12-GISEL-NEXT:    v_dual_mov_b32 v3, s3 :: v_dual_and_b32 v0, 0x3ff, v0
+; GFX12-GISEL-NEXT:    v_lshlrev_b32_e32 v2, 2, v0
 ; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-GISEL-NEXT:    s_load_b32 s2, s[0:1], 0x0
 ; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
@@ -100,10 +100,11 @@ define amdgpu_kernel void @uniform_loop_live_side(ptr addrspace(1) %buf) {
 ; GFX12-GISEL-NEXT:    s_cmp_eq_u32 s2, 0
 ; GFX12-GISEL-NEXT:    s_cbranch_scc1 .LBB0_7
 ; GFX12-GISEL-NEXT:  ; %bb.1: ; %loop.preheader
-; GFX12-GISEL-NEXT:    global_load_b32 v2, v0, s[0:1]
+; GFX12-GISEL-NEXT:    global_load_b32 v4, v2, s[0:1]
 ; GFX12-GISEL-NEXT:    s_mov_b32 s4, 0
+; GFX12-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v3, s4
 ; GFX12-GISEL-NEXT:    s_mov_b32 s5, exec_lo
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v1, s4
 ; GFX12-GISEL-NEXT:    s_branch .LBB0_4
 ; GFX12-GISEL-NEXT:  .LBB0_2: ; %Flow
 ; GFX12-GISEL-NEXT:    ; in Loop: Header=BB0_4 Depth=1
@@ -125,43 +126,42 @@ define amdgpu_kernel void @uniform_loop_live_side(ptr addrspace(1) %buf) {
 ; GFX12-GISEL-NEXT:    s_cbranch_scc0 .LBB0_7
 ; GFX12-GISEL-NEXT:  .LBB0_4: ; %loop
 ; GFX12-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-NEXT:    s_and_saveexec_b32 s6, s5
 ; GFX12-GISEL-NEXT:    s_cbranch_execz .LBB0_3
 ; GFX12-GISEL-NEXT:  ; %bb.5: ; %if.live
 ; GFX12-GISEL-NEXT:    ; in Loop: Header=BB0_4 Depth=1
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX12-GISEL-NEXT:    v_dual_mov_b32 v6, s1 :: v_dual_add_nc_u32 v3, s4, v2
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v5, s0
+; GFX12-GISEL-NEXT:    v_add_nc_u32_e32 v5, s4, v4
 ; GFX12-GISEL-NEXT:    s_mov_b32 s9, 0
 ; GFX12-GISEL-NEXT:    s_mov_b32 s7, s3
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_1)
-; GFX12-GISEL-NEXT:    v_ashrrev_i32_e32 v4, 31, v3
 ; GFX12-GISEL-NEXT:    s_mov_b32 s8, exec_lo
-; GFX12-GISEL-NEXT:    v_lshlrev_b64_e32 v[3:4], 2, v[3:4]
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX12-GISEL-NEXT:    v_ashrrev_i32_e32 v6, 31, v5
+; GFX12-GISEL-NEXT:    v_lshlrev_b64_e32 v[5:6], 2, v[5:6]
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX12-GISEL-NEXT:    v_add_co_u32 v3, vcc_lo, v5, v3
+; GFX12-GISEL-NEXT:    v_add_co_u32 v5, vcc_lo, v0, v5
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_va_vcc(0)
-; GFX12-GISEL-NEXT:    v_add_co_ci_u32_e64 v4, null, v6, v4, vcc_lo
-; GFX12-GISEL-NEXT:    global_load_b32 v3, v[3:4], off
+; GFX12-GISEL-NEXT:    v_add_co_ci_u32_e64 v6, null, v1, v6, vcc_lo
+; GFX12-GISEL-NEXT:    global_load_b32 v5, v[5:6], off
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX12-GISEL-NEXT:    v_and_b32_e32 v4, 1, v3
+; GFX12-GISEL-NEXT:    v_and_b32_e32 v6, 1, v5
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX12-GISEL-NEXT:    v_cmpx_ne_u32_e32 0, v4
+; GFX12-GISEL-NEXT:    v_cmpx_ne_u32_e32 0, v6
 ; GFX12-GISEL-NEXT:    s_cbranch_execz .LBB0_2
 ; GFX12-GISEL-NEXT:  ; %bb.6: ; %then.hit
 ; GFX12-GISEL-NEXT:    ; in Loop: Header=BB0_4 Depth=1
-; GFX12-GISEL-NEXT:    v_add_nc_u32_e32 v1, v1, v3
+; GFX12-GISEL-NEXT:    v_add_nc_u32_e32 v3, v3, v5
 ; GFX12-GISEL-NEXT:    s_and_not1_b32 s7, s3, exec_lo
 ; GFX12-GISEL-NEXT:    s_and_not1_b32 s9, 0, exec_lo
 ; GFX12-GISEL-NEXT:    s_or_b32 s7, s7, exec_lo
 ; GFX12-GISEL-NEXT:    s_or_b32 s9, s9, exec_lo
 ; GFX12-GISEL-NEXT:    s_branch .LBB0_2
 ; GFX12-GISEL-NEXT:  .LBB0_7: ; %exit
-; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX12-GISEL-NEXT:    v_cndmask_b32_e64 v2, 0, 1, s3
+; GFX12-GISEL-NEXT:    v_cndmask_b32_e64 v0, 0, 1, s3
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX12-GISEL-NEXT:    v_add_nc_u32_e32 v1, v1, v2
-; GFX12-GISEL-NEXT:    global_store_b32 v0, v1, s[0:1]
+; GFX12-GISEL-NEXT:    v_add_nc_u32_e32 v0, v3, v0
+; GFX12-GISEL-NEXT:    global_store_b32 v2, v0, s[0:1]
 ; GFX12-GISEL-NEXT:    s_endpgm
 entry:
   %tid = call i32 @llvm.amdgcn.workitem.id.x()

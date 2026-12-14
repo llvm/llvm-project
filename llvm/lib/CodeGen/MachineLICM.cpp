@@ -1314,8 +1314,10 @@ bool MachineLICMImpl::IsProfitableToHoist(MachineInstr &MI,
 
   // Do not "speculate" in high register pressure situation. If an
   // instruction is not guaranteed to be executed in the loop, it's best to be
-  // conservative.
+  // conservative. A cheap instruction gets here as soon as it increases
+  // register pressure, so check whether the pressure is actually high.
   if (Opts.machine_licm_avoid_speculation &&
+      CanCauseHighRegPressure(Cost, /*CheapInstr=*/false) &&
       (!IsGuaranteedToExecute(MI.getParent(), CurLoop) && !MayCSE(&MI))) {
     LLVM_DEBUG(dbgs() << "Won't speculate: " << MI);
     return false;
