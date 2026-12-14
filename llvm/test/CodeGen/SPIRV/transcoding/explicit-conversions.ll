@@ -218,7 +218,7 @@ entry:
 
 declare spir_func i8 @_Z17convert_uchar_satc(i8 noundef) local_unnamed_addr
 
-;; Decorations on a conversion outside the entry block must follow its def.
+;; Decorations on a conversion outside the entry block must pass the machine verifier.
 ; CHECK-SPIRV: OpFunction {{.*}} ; -- Begin function testNonEntryBlock
 ; CHECK-SPIRV: OpBranchConditional
 ; CHECK-SPIRV: %[[#Rte]] = OpConvertFToS
