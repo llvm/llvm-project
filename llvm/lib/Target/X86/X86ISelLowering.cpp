@@ -7382,8 +7382,7 @@ static bool getTargetShuffleInputs(SDValue Op, SmallVectorImpl<SDValue> &Inputs,
 // type has smaller elements than the original type. To address this, we check
 // that we can scale the shuffle mask to original element count. Its slightly
 // overly conservative, but we can relax this later if needed.
-static SDValue peekThroughCompletePermute(const SDLoc &DL, SDValue Op,
-                                          const SelectionDAG &DAG) {
+static SDValue peekThroughCompletePermute(SDValue Op, const SelectionDAG &DAG) {
   EVT VecVT = Op.getValueType();
   SmallVector<int, 32> ShuffleMask;
   SmallVector<SDValue, 2> ShuffleInputs;
@@ -51097,8 +51096,8 @@ static SDValue combineSetCCMOVMSK(SDValue EFLAGS, X86::CondCode &CC,
 
   // MOVMSK(SHUFFLE(X,u)) -> MOVMSK(X) iff every element is referenced.
   if (NumElts <= CmpBits) {
-    SDLoc DL(EFLAGS);
-    if (SDValue VecSrc = peekThroughCompletePermute(DL, Vec, DAG)) {
+    if (SDValue VecSrc = peekThroughCompletePermute(Vec, DAG)) {
+      SDLoc DL(EFLAGS);
       SDValue Result = DAG.getBitcast(VecVT, VecSrc);
       Result = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, Result);
       Result =
