@@ -221,9 +221,8 @@ void PPCCodeGenPassBuilder::addPreRegAlloc(PassManagerWrapper &PMW) {
   if (getTM().isPositionIndependent()) {
     // TODO(XFabian): Add PPCTLSDynamicCallPass
   }
-  if (getTM().getCLOpts().extra_toc_reg_deps) {
-    // TODO(XFabian): Add PPCTOCRegDepsPass
-  }
+  if (getTM().getCLOpts().extra_toc_reg_deps)
+    addMachineFunctionPass(PPCTOCRegDepsPass(), PMW);
 }
 
 void PPCCodeGenPassBuilder::addPreSched2(PassManagerWrapper &PMW) {
@@ -245,7 +244,7 @@ void PPCCodeGenPassBuilder::addPreEmitPass2(PassManagerWrapper &PMW) {
   // progress in the LL/SC block.
   addMachineFunctionPass(PPCExpandAtomicPseudoPass(), PMW);
   // Must run branch selection immediately preceding the asm printer.
-  // TODO(XFabian): Add PPCBranchSelectionPass
+  addMachineFunctionPass(PPCBranchSelectorPass(), PMW);
 }
 
 void PPCCodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {

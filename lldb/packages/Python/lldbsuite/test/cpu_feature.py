@@ -6,9 +6,17 @@ import re
 
 
 class CPUFeature:
-    def __init__(self, linux_cpu_info_flag: str = None, darwin_sysctl_key: str = None):
+    def __init__(
+        self,
+        linux_cpu_info_flag: str = None,
+        darwin_sysctl_key: str = None,
+        openbsd_id_fields: list = None,
+    ):
         self.cpu_info_flag = linux_cpu_info_flag
         self.sysctl_key = darwin_sysctl_key
+        # (machdep sysctl, shift) of the 4-bit ID register fields that report
+        # the feature.
+        self.openbsd_id_fields = openbsd_id_fields
 
     def __str__(self):
         for arch_class in ALL_ARCHS:
@@ -22,6 +30,8 @@ class CPUFeature:
             err_msg, res = self._is_supported_linux(cmd_runner)
         elif re.match(".*-apple-.*", triple):
             err_msg, res = self._is_supported_darwin(cmd_runner)
+        elif re.match(".*-.*-openbsd", triple):
+            err_msg, res = self._is_supported_openbsd(cmd_runner)
         else:
             err_msg, res = None, False
 
@@ -58,6 +68,22 @@ class CPUFeature:
 
         return None, (output.strip() == "1")
 
+    def _is_supported_openbsd(self, cmd_runner):
+        if not self.openbsd_id_fields:
+            return None, False
+
+        # OpenBSD reports the ID registers with sysctl. The feature is present
+        # if any of its fields is non-zero.
+        for sysctl, shift in self.openbsd_id_fields:
+            cmd = f"sysctl -n machdep.{sysctl}"
+            err, retcode, output = cmd_runner(cmd)
+            if err.Fail() or retcode != 0:
+                return output, False
+            if (int(output.strip()) >> shift) & 0xF:
+                return None, True
+
+        return None, False
+
 
 class AArch64:
     FPMR = CPUFeature("fpmr")
@@ -65,7 +91,12 @@ class AArch64:
     GCS = CPUFeature("gcs")
     MTE = CPUFeature("mte", "hw.optional.arm.FEAT_MTE4")
     MTE_STORE_ONLY = CPUFeature("mtestoreonly")
-    PTR_AUTH = CPUFeature("paca", "hw.optional.arm.FEAT_PAuth2")
+    # ID_AA64ISAR1_EL1.APA, ID_AA64ISAR1_EL1.API and ID_AA64ISAR2_EL1.APA3.
+    PTR_AUTH = CPUFeature(
+        "paca",
+        "hw.optional.arm.FEAT_PAuth2",
+        [("id_aa64isar1", 4), ("id_aa64isar1", 8), ("id_aa64isar2", 12)],
+    )
     SME = CPUFeature("sme", "hw.optional.arm.FEAT_SME")
     SME_FA64 = CPUFeature("smefa64")
     SME2 = CPUFeature("sme2", "hw.optional.arm.FEAT_SME2")

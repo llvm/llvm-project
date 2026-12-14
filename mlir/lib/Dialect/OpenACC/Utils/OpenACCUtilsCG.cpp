@@ -22,6 +22,7 @@
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/IRMapping.h"
+#include "mlir/IR/SymbolTable.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 #include "mlir/Interfaces/ValueBoundsOpInterface.h"
 #include "llvm/ADT/STLExtras.h"
@@ -409,9 +410,86 @@ static FailureOr<std::optional<int64_t>> getWorkerPrivateSharedMemoryNumCopies(
   return std::optional<int64_t>();
 }
 
-static bool isInsideACCSpecializedRoutine(Operation *op) {
-  auto funcOp = op->getParentOfType<FunctionOpInterface>();
-  return funcOp && isSpecializedAccRoutine(funcOp);
+/// True when \p op is inside a specialized acc routine function.
+bool isInsideACCSpecializedRoutine(Operation *op) {
+  FunctionOpInterface funcOp = op->getParentOfType<FunctionOpInterface>();
+  return funcOp && acc::isSpecializedAccRoutine(funcOp);
+}
+
+/// Maps an acc.routine's parallelism clauses to a GPU parallel dimension.
+GPUParallelDimAttr getAccRoutineParDim(RoutineOp routineOp, MLIRContext *ctx,
+                                       const ACCToGPUMappingPolicy &policy) {
+  if (routineOp.getGangDimValue() ||
+      routineOp.getGangDimValue(DeviceType::Nvidia)) {
+    int64_t gangDimValue = routineOp.getGangDimValue(DeviceType::Nvidia)
+                               ? *routineOp.getGangDimValue(DeviceType::Nvidia)
+                               : *routineOp.getGangDimValue();
+    ParLevel gangLevel = getGangParLevel(gangDimValue);
+    return policy.gangDim(ctx, gangLevel);
+  }
+  if (routineOp.hasGang() || routineOp.hasGang(DeviceType::Nvidia))
+    return policy.gangDim(ctx, ParLevel::gang_dim1);
+  if (routineOp.hasWorker() || routineOp.hasWorker(DeviceType::Nvidia))
+    return policy.workerDim(ctx);
+  if (routineOp.hasVector() || routineOp.hasVector(DeviceType::Nvidia))
+    return policy.vectorDim(ctx);
+  return policy.seqDim(ctx);
+}
+
+/// Looks up the acc.routine symbol associated with \p funcOp.
+static RoutineOp getRoutineOpForAccRoutineFunction(FunctionOpInterface funcOp,
+                                                   const SymbolTable &symTab) {
+  if (isSpecializedAccRoutine(funcOp)) {
+    SpecializedRoutineAttr attr =
+        funcOp->getDiscardableAttrOfType<SpecializedRoutineAttr>(
+            getSpecializedRoutineAttrName());
+    return symTab.lookup<RoutineOp>(attr.getRoutine().getLeafReference());
+  }
+  RoutineInfoAttr routineInfo =
+      funcOp->getDiscardableAttrOfType<RoutineInfoAttr>(
+          getRoutineInfoAttrName());
+  if (!routineInfo || routineInfo.getAccRoutines().empty())
+    return nullptr;
+  return symTab.lookup<RoutineOp>(
+      routineInfo.getAccRoutines().front().getLeafReference());
+}
+
+/// Returns the parallelism level of a specialized acc routine function.
+GPUParallelDimAttr
+getSpecializedRoutineDim(FunctionOpInterface funcOp,
+                         const ACCToGPUMappingPolicy &policy) {
+  SpecializedRoutineAttr specAttr =
+      funcOp->getDiscardableAttrOfType<SpecializedRoutineAttr>(
+          getSpecializedRoutineAttrName());
+  assert(specAttr && "expected specialized routine attribute");
+  return policy.map(funcOp->getContext(), specAttr.getLevel().getValue());
+}
+
+/// Returns the parallelism dimension of a callee acc routine, if any.
+GPUParallelDimAttr
+getAccRoutineCallParDim(CallOpInterface callOp,
+                        const ACCToGPUMappingPolicy &policy) {
+  std::optional<CallInterfaceCallable> callee = callOp.getCallableForCallee();
+  if (!callee)
+    return nullptr;
+  SymbolRefAttr calleeSymbolRef = dyn_cast<SymbolRefAttr>(*callee);
+  if (!calleeSymbolRef)
+    return nullptr;
+  ModuleOp moduleOp = callOp->getParentOfType<ModuleOp>();
+  if (!moduleOp)
+    return nullptr;
+
+  SymbolTable symTab(moduleOp);
+  FunctionOpInterface funcOp =
+      symTab.lookup<FunctionOpInterface>(calleeSymbolRef.getLeafReference());
+  if (!funcOp)
+    return nullptr;
+
+  if (isSpecializedAccRoutine(funcOp))
+    return getSpecializedRoutineDim(funcOp, policy);
+  if (RoutineOp routineOp = getRoutineOpForAccRoutineFunction(funcOp, symTab))
+    return getAccRoutineParDim(routineOp, funcOp.getContext(), policy);
+  return nullptr;
 }
 
 FailureOr<bool> isPrivateLocalSharedMemoryCandidate(
