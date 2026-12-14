@@ -34,7 +34,7 @@ TEST(DataLayoutRoundTrip, PreservesLLVMLayout) {
     ASSERT_TRUE(spec);
     (*module)->setDiscardableAttr(DLTIDialect::kDataLayoutAttrName, spec);
     ASSERT_TRUE(succeeded(verify(*module)));
-    auto reconstructed = translateDataLayout(spec, DataLayout(*module), loc);
+    auto reconstructed = translateDataLayout(DataLayout(*module), loc);
     ASSERT_TRUE(succeeded(reconstructed));
     EXPECT_EQ(original, *reconstructed)
         << reconstructed->getStringRepresentation();

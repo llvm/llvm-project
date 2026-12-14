@@ -21,6 +21,7 @@
 #include "mlir/Conversion/LLVMCommon/ConversionTarget.h"
 #include "mlir/Conversion/LLVMCommon/LowerFunctionDiscardablesToLLVM.h"
 #include "mlir/Conversion/LLVMCommon/Pattern.h"
+#include "mlir/Dialect/DLTI/DLTI.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/LLVMIR/FunctionCallUtils.h"
 #include "mlir/Dialect/LLVMIR/LLVMAggregateOps.h"
@@ -37,11 +38,14 @@
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/IR/SymbolTable.h"
 #include "mlir/IR/TypeUtilities.h"
+#include "mlir/Target/LLVMIR/DataLayoutTranslator.h"
+#include "mlir/Target/LLVMIR/Import.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "mlir/Transforms/Passes.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/IR/Type.h"
 #include "llvm/Support/DebugLog.h"
+#include "llvm/Support/Error.h"
 #include "llvm/Support/FormatVariadic.h"
 #include <optional>
 
@@ -516,7 +520,6 @@ FailureOr<LLVM::LLVMFuncOp> mlir::convertFuncOpToLLVMFuncOp(
 }
 
 namespace {
-
 /// FuncOp legalization pattern that converts MemRef arguments to pointers to
 /// MemRef descriptors (LLVM struct data types) containing all the MemRef type
 /// information.
@@ -854,28 +857,28 @@ struct ConvertFuncToLLVMPass
   /// Run the dialect converter on the module.
   void runOnOperation() override {
     ModuleOp m = getOperation();
-    StringRef dataLayout;
-    auto dataLayoutAttr = dyn_cast_or_null<StringAttr>(
-        m->getDiscardableAttr(LLVM::LLVMDialect::getDataLayoutAttrName()));
-    if (dataLayoutAttr)
-      dataLayout = dataLayoutAttr.getValue();
-
-    if (failed(LLVM::LLVMDialect::verifyDataLayoutString(
-            dataLayout, [this](const Twine &message) {
-              getOperation().emitError() << message.str();
-            }))) {
-      signalPassFailure();
-      return;
-    }
-
     const auto &dataLayoutAnalysis = getAnalysis<DataLayoutAnalysis>();
-
-    LowerToLLVMOptions options(&getContext(),
-                               dataLayoutAnalysis.getAtOrAbove(m));
+    const DataLayout &layout = dataLayoutAnalysis.getAtOrAbove(m);
+    LowerToLLVMOptions options(&getContext(), layout);
     options.useBarePtrCallConv = useBarePtrCallConv;
     if (indexBitwidth != kDeriveIndexBitwidthFromDataLayout)
       options.overrideIndexBitwidth(indexBitwidth);
-    options.dataLayout = llvm::DataLayout(dataLayout);
+
+    if (layout.getCombinedSpec()) {
+      auto llvmLayout = translateDataLayout(layout, m.getLoc());
+      if (failed(llvmLayout))
+        return signalPassFailure();
+      options.dataLayout = *llvmLayout;
+    } else if (auto attr = m->getDiscardableAttrOfType<StringAttr>(
+                   LLVM::LLVMDialect::getDataLayoutAttrName())) {
+      // Accept modules written before this pass used DLTI.
+      auto llvmLayout = llvm::DataLayout::parse(attr.getValue());
+      if (!llvmLayout) {
+        m.emitError() << llvm::toString(llvmLayout.takeError());
+        return signalPassFailure();
+      }
+      options.dataLayout = *llvmLayout;
+    }
 
     LLVMTypeConverter typeConverter(&getContext(), options,
                                     &dataLayoutAnalysis);
@@ -897,18 +900,29 @@ struct SetLLVMModuleDataLayoutPass
           SetLLVMModuleDataLayoutPass> {
   using Base::Base;
 
-  /// Run the dialect converter on the module.
   void runOnOperation() override {
-    if (failed(LLVM::LLVMDialect::verifyDataLayoutString(
-            this->dataLayout, [this](const Twine &message) {
-              getOperation().emitError() << message.str();
-            }))) {
-      signalPassFailure();
-      return;
-    }
     ModuleOp m = getOperation();
-    m->setDiscardableAttr(LLVM::LLVMDialect::getDataLayoutAttrName(),
-                          StringAttr::get(m.getContext(), this->dataLayout));
+    auto llvmLayout = llvm::DataLayout::parse(dataLayout);
+    if (!llvmLayout) {
+      m.emitError() << llvm::toString(llvmLayout.takeError());
+      return signalPassFailure();
+    }
+    auto spec = importDataLayout(*llvmLayout, &getContext());
+    if (!spec) {
+      m.emitError("could not translate LLVM data layout to DLTI");
+      return signalPassFailure();
+    }
+    if (auto oldSpec = m.getDataLayoutSpec()) {
+      // ModuleOp accepts any discardable attribute implementing the layout
+      // spec interface. Replace that attribute even if it uses another name.
+      for (NamedAttribute attr : m->getDiscardableAttrs())
+        if (attr.getValue() == oldSpec) {
+          m->removeDiscardableAttr(attr.getName());
+          break;
+        }
+    }
+    m->setDiscardableAttr(DLTIDialect::kDataLayoutAttrName, spec);
+    m->removeDiscardableAttr(LLVM::LLVMDialect::getDataLayoutAttrName());
   }
 };
 } // namespace

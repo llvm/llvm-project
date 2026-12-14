@@ -2558,18 +2558,11 @@ prepareLLVMModule(Operation *m, llvm::LLVMContext &llvmContext,
           m->getDiscardableAttr(LLVM::LLVMDialect::getDataLayoutAttrName())) {
     llvmModule->setDataLayout(cast<StringAttr>(dataLayoutAttr).getValue());
   } else {
-    FailureOr<llvm::DataLayout> llvmDataLayout(llvm::DataLayout(""));
-    if (auto iface = dyn_cast<DataLayoutOpInterface>(m)) {
-      if (DataLayoutSpecInterface spec = iface.getDataLayoutSpec()) {
-        llvmDataLayout =
-            translateDataLayout(spec, DataLayout(iface), m->getLoc());
-      }
-    } else if (auto mod = dyn_cast<ModuleOp>(m)) {
-      if (DataLayoutSpecInterface spec = mod.getDataLayoutSpec()) {
-        llvmDataLayout =
-            translateDataLayout(spec, DataLayout(mod), m->getLoc());
-      }
-    }
+    FailureOr<llvm::DataLayout> llvmDataLayout = llvm::DataLayout();
+    if (auto iface = dyn_cast<DataLayoutOpInterface>(m))
+      llvmDataLayout = translateDataLayout(DataLayout(iface), m->getLoc());
+    else if (auto mod = dyn_cast<ModuleOp>(m))
+      llvmDataLayout = translateDataLayout(DataLayout(mod), m->getLoc());
     if (failed(llvmDataLayout))
       return nullptr;
     llvmModule->setDataLayout(*llvmDataLayout);

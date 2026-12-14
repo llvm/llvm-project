@@ -552,6 +552,11 @@ static T cachedLookup(Type t, DenseMap<Type, T> &cache,
   return result.first->second;
 }
 
+DataLayoutSpecInterface mlir::DataLayout::getCombinedSpec() const {
+  checkValid();
+  return originalLayout;
+}
+
 bool mlir::DataLayout::hasExactTypeEntry(Type type) const {
   checkValid();
   if (!originalLayout)
