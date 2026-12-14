@@ -59,6 +59,7 @@
 #include "llvm/Target/TargetOptions.h"
 #include "llvm/Transforms/IPO.h"
 #include "llvm/Transforms/IPO/MemProfContextDisambiguation.h"
+#include "llvm/Transforms/IPO/SampleProfileThinLink.h"
 #include "llvm/Transforms/IPO/WholeProgramDevirt.h"
 #include "llvm/Transforms/Utils/FunctionImportUtils.h"
 #include "llvm/Transforms/Utils/SplitModule.h"
@@ -1379,6 +1380,11 @@ Error LTO::run(AddStreamFn AddStream, FileCache Cache) {
       return PrevailingType::Unknown;
     return It->second;
   };
+  // Mark the critical call edges from the inline contexts of the sample
+  // profile before liveness is computed from the edges.
+  if (Error Err = applySampleProfileInlineContexts(
+          ThinLTO.CombinedIndex, Conf.SampleProfile, Conf.ProfileRemapping))
+    return Err;
   computeDeadSymbolsWithConstProp(ThinLTO.CombinedIndex, GUIDPreservedSymbols,
                                   isPrevailing, Conf.OptLevel > 0);
 

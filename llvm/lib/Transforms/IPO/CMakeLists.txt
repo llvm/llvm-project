@@ -47,6 +47,7 @@ add_llvm_component_library(LLVMipo
   SampleProfile.cpp
   SampleProfileMatcher.cpp
   SampleProfileProbe.cpp
+  SampleProfileThinLink.cpp
   SCCP.cpp
   StripDeadPrototypes.cpp
   StripSymbols.cpp

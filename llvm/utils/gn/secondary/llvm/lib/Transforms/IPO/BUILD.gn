@@ -85,6 +85,7 @@ static_library("IPO") {
     "SampleProfile.cpp",
     "SampleProfileMatcher.cpp",
     "SampleProfileProbe.cpp",
+    "SampleProfileThinLink.cpp",
     "StripDeadPrototypes.cpp",
     "StripSymbols.cpp",
     "ThinLTOBitcodeWriter.cpp",

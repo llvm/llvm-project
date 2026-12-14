@@ -1,7 +1,7 @@
 ;; Check that ThinLTO pre-link records the sample profile contexts of the
-;; functions, to find their profiles in the thin link: the GUID of the profile
-;; name when it differs from the GUID of the function, and the top-level
-;; functions (roots) whose profiles have the function inlined.
+;; functions, and that the thin link marks the critical call edges of a
+;; function from its inline context in a top-level function (root) of the
+;; sample profile.
 ;;
 ;; caller (internal, in b) calls foo (in a), which calls bar and goo (in c).
 ;; goo calls helper (internal with a unique name, in c). In the profile, caller
@@ -41,6 +41,41 @@
 ; SUMMARY-C: <SAMPLE_PROFILE_CONTEXT op0=-2012135647395072713 op1=6699318081062747564/>
 ; SUMMARY-C: <SAMPLE_PROFILE_CONTEXT op0=-8615427774636958612 op1=-1768971689307247648/>
 ; SUMMARY-C: <SAMPLE_PROFILE_CONTEXT op0=2346148624478191903 op1=-1768971689307247648/>
+
+;; The thin link walks caller's profile down the call graph, finds foo inlined
+;; into caller, and applies caller's context of foo: foo -> goo and foo ->
+;; helper become critical, and foo -> bar is demoted to hot.
+; RUN: llvm-lto2 run a.bc b.bc c.bc -o out -thinlto-distributed-indexes \
+; RUN:   -lto-sample-profile-file=prof.afdo \
+; RUN:   -r=a.bc,foo,plx -r=a.bc,bar, -r=a.bc,goo, \
+; RUN:   -r=b.bc,main,plx -r=b.bc,foo, \
+; RUN:   -r=c.bc,bar,plx -r=c.bc,goo,plx -r=c.bc,ext, -r=c.bc,helper_ptr,plx
+; RUN: llvm-dis a.bc.thinlto.bc -o - | FileCheck %s --check-prefix=APPLY
+
+;; Without the profile, or disabled, the pre-link edges are kept.
+; RUN: llvm-lto2 run a.bc b.bc c.bc -o out -thinlto-distributed-indexes \
+; RUN:   -r=a.bc,foo,plx -r=a.bc,bar, -r=a.bc,goo, \
+; RUN:   -r=b.bc,main,plx -r=b.bc,foo, \
+; RUN:   -r=c.bc,bar,plx -r=c.bc,goo,plx -r=c.bc,ext, -r=c.bc,helper_ptr,plx
+; RUN: llvm-dis a.bc.thinlto.bc -o - | FileCheck %s --check-prefix=KEEP
+; RUN: llvm-lto2 run a.bc b.bc c.bc -o out -thinlto-distributed-indexes \
+; RUN:   -lto-sample-profile-file=prof.afdo -thinlto-apply-sample-profile-inline-contexts=false \
+; RUN:   -r=a.bc,foo,plx -r=a.bc,bar, -r=a.bc,goo, \
+; RUN:   -r=b.bc,main,plx -r=b.bc,foo, \
+; RUN:   -r=c.bc,bar,plx -r=c.bc,goo,plx -r=c.bc,ext, -r=c.bc,helper_ptr,plx
+; RUN: llvm-dis a.bc.thinlto.bc -o - | FileCheck %s --check-prefix=KEEP
+
+;; The distributed index of a has the functions by GUID: before the thin link
+;; foo -> bar is critical and foo -> goo is hot (from its block count). helper
+;; is found by its profile name GUID and imported by its own GUID.
+; APPLY: gv: (guid: 6699318081062747564, {{.*}}calls: ((callee: ^[[BAR:[0-9]+]], hotness: hot, tail: 1), (callee: ^[[GOO:[0-9]+]], hotness: critical, tail: 1), (callee: ^[[HELPER:[0-9]+]], hotness: critical))
+; APPLY-DAG: ^[[GOO]] = gv: (guid: 9831316299072593004,
+; APPLY-DAG: ^[[BAR]] = gv: (guid: 16434608426314478903,
+; APPLY-DAG: ^[[HELPER]] = gv: (guid: 10635805481214910432,
+
+; KEEP: gv: (guid: 6699318081062747564, {{.*}}calls: ((callee: ^[[BAR:[0-9]+]], hotness: critical, tail: 1), (callee: ^[[GOO:[0-9]+]], hotness: hot, tail: 1))
+; KEEP-DAG: ^[[GOO]] = gv: (guid: 9831316299072593004,
+; KEEP-DAG: ^[[BAR]] = gv: (guid: 16434608426314478903,
 
 ;--- prof.txt
 caller:22200:100
