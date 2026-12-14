@@ -528,6 +528,13 @@ libc_math_function(
 )
 
 libc_math_function(
+    name = "isnanbf16",
+    additional_deps = [
+        "//libc/src/__support/math:isnanbf16",
+    ],
+)
+
+libc_math_function(
     name = "issignaling",
     additional_deps = [
         "//libc/src/__support/math:issignaling",
