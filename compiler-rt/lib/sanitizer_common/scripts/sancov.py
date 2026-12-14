@@ -44,6 +44,10 @@ def TypeCodeForStruct(bits):
 kMagic32SecondHalf = 0xFFFFFF32
 kMagic64SecondHalf = 0xFFFFFF64
 kMagicFirstHalf = 0xC0BFFFFF
+kBitsForMagic = {
+    kMagicFirstHalf << 32 | kMagic32SecondHalf: 32,
+    kMagicFirstHalf << 32 | kMagic64SecondHalf: 64,
+}
 
 
 def MagicForBits(bits):
@@ -60,19 +64,14 @@ def MagicForBits(bits):
         ]
 
 
-def ReadMagicAndReturnBitness(f, path):
+def ReadMagic(f, path):
+    # The file is in the target's byte order.
     magic_bytes = f.read(8)
-    magic_words = struct.unpack("II", magic_bytes)
-    bits = 0
-    idx = 1 if sys.byteorder == "little" else 0
-    if magic_words[idx] == kMagicFirstHalf:
-        if magic_words[1 - idx] == kMagic64SecondHalf:
-            bits = 64
-        elif magic_words[1 - idx] == kMagic32SecondHalf:
-            bits = 32
-    if bits == 0:
-        raise Exception("Bad magic word in %s" % path)
-    return bits
+    for order in "<>":
+        (magic,) = struct.unpack(order + "Q", magic_bytes)
+        if magic in kBitsForMagic:
+            return kBitsForMagic[magic], order
+    raise Exception("Bad magic word in %s" % path)
 
 
 def ReadOneFile(path):
@@ -82,10 +81,10 @@ def ReadOneFile(path):
         f.seek(0, 0)
         if size < 8:
             raise Exception("File %s is short (< 8 bytes)" % path)
-        bits = ReadMagicAndReturnBitness(f, path)
+        bits, order = ReadMagic(f, path)
         size -= 8
         w = size * 8 // bits
-        s = struct.unpack_from(TypeCodeForStruct(bits) * (w), f.read(size))
+        s = struct.unpack_from(order + TypeCodeForStruct(bits) * (w), f.read(size))
     sys.stderr.write("%s: read %d %d-bit PCs from %s\n" % (prog_name, w, bits, path))
     return s
 

@@ -20,6 +20,7 @@
 #include "llvm/IRReader/IRReader.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/InitLLVM.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Support/WithColor.h"
@@ -200,9 +201,10 @@ public:
 int main(int argc, char **argv) {
   InitLLVM X(argc, argv);
 
-  LLVMContext Context;
-  cl::parseCommandLineOptions(Context.getLibraryOptions(), ArrayRef(argv, argc),
+  cl::LibraryOptionsContext Options;
+  cl::parseCommandLineOptions(Options, ArrayRef(argv, argc),
                               "llvm ub-aware interpreter\n");
+  LLVMContext Context(&Options);
 
   if (EntryFunc.empty()) {
     WithColor::error() << "--entry-function name cannot be empty\n";

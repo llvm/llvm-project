@@ -7036,6 +7036,30 @@ int bar2(bool coin_flip) {
 }
 ```
 
+When written as `[[clang::suppress]]`, the attribute accepts optional string
+arguments. In the Clang Static Analyzer, each argument names a checker or a
+checker package, and only reports from the named checkers are suppressed.
+A report is suppressed if it comes from a checker named by an argument, or from
+any checker in a package named by an argument. For example, `core` matches
+`core.NullDereference`, but `core.Null` does not.
+Arguments that match no analyzer checker have no effect.
+
+```c++
+int foo(int *p) {
+  [[clang::suppress("core.NullDereference")]]
+  return *p;  // only core.NullDereference reports are suppressed here
+}
+
+void bar() {
+  [[clang::suppress("core")]] {  // every checker in the "core" package
+    ...
+  }
+}
+
+[[clang::suppress("core.DivideZero", "unix.Malloc")]]  // any listed name
+void baz();
+```
+
 When written as `[[gsl::suppress]]`, this attribute suppresses specific
 clang-tidy diagnostics for rules of the [C++ Core Guidelines][c++ core guidelines] in a portable
 way. The attribute can be attached to declarations, statements, and at
@@ -7113,6 +7137,73 @@ declared with this attribute will utilize the standard fixed-length vector
 calling convention variant instead of the default calling convention defined by
 the ABI. This variant aims to pass fixed-length vectors via vector registers,
 if possible, rather than through general-purpose registers.}];
+}
+
+def RISCVInDocs : Documentation {
+  let Category = DocCatFunction;
+  let Heading = "__riscv_in";
+  let Content = [{
+The ``__riscv_in(S)`` attribute indicates that a function reads from state S.
+This attribute is usually used in RISC-V matrix extensions to specify that the
+function will read from a matrix state passed as arguments.
+This helps compiler checks to prevent common programming errors that could lead
+to undefined behavior, data corruption, or incorrect computation results when
+working with matrix operations.
+  }];
+}
+
+def RISCVOutDocs : Documentation {
+  let Category = DocCatFunction;
+  let Heading = "__riscv_out";
+  let Content = [{
+The ``__riscv_out(S)`` attribute indicates that a function writes to state S.
+This attribute is usually used in RISC-V matrix extensions to specify that the
+function will write to a matrix state passed as arguments.
+This helps compiler checks to prevent common programming errors that could lead
+to undefined behavior, data corruption, or incorrect computation results when
+working with matrix operations.
+  }];
+}
+
+def RISCVInOutDocs : Documentation {
+  let Category = DocCatFunction;
+  let Heading = "__riscv_inout";
+  let Content = [{
+The ``__riscv_inout(S)`` attribute indicates that a function reads from and
+writes to state S.
+This attribute is usually used in RISC-V matrix extensions to specify that the
+function will read from and write to a matrix state passed as arguments.
+This helps compiler checks to prevent common programming errors that could lead
+to undefined behavior, data corruption, or incorrect computation results when
+working with matrix operations.
+  }];
+}
+
+def RISCVPreservesDocs : Documentation {
+  let Category = DocCatFunction;
+  let Heading = "__riscv_preserves";
+  let Content = [{
+The ``__riscv_preserves(S)`` attribute indicates that a function neither reads
+from nor writes to state S.
+This attribute is usually used in RISC-V matrix extensions to specify that the
+function will not read from or write to a matrix state passed as arguments.
+This helps compiler checks to prevent common programming errors that could lead
+to undefined behavior, data corruption, or incorrect computation results when
+working with matrix operations.
+  }];
+}
+
+def RISCVNewDocs : Documentation {
+  let Category = DocCatFunction;
+  let Heading = "__riscv_new";
+  let Content = [{
+The ``__riscv_new(S)`` attribute indicates that a function initiates a new state.
+This attribute is usually used in RISC-V matrix extensions to specify that the
+function will initiate a new matrix state passed as arguments.
+This helps compiler checks to prevent common programming errors that could lead
+to undefined behavior, data corruption, or incorrect computation results when
+working with matrix operations.
+  }];
 }
 
 def HexagonHLXVectorStackLimitDocs : Documentation {
