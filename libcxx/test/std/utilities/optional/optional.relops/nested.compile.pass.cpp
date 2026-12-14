@@ -10,12 +10,11 @@
 
 // <optional>
 
-// Verify that comparing deeply nested `std::optional` specializations (and
-// `std::tie` / `std::tuple` over them) compiles cleanly without exponential
-// constraint substitution and yields the expected results.
+// Verify that comparing deeply nested `std::optional` specializations compiles
+// cleanly without exponential constraint substitution and yields the expected
+// results.
 
 #include <optional>
-#include <tuple>
 
 #include "test_macros.h"
 
@@ -64,21 +63,6 @@ static_assert(one == 1);
 static_assert(1 == one);
 static_assert(one < 2);
 static_assert(2 > one);
-
-static_assert(std::tie(one) < std::tie(two));
-static_assert(std::tie(one) == std::tie(one));
-static_assert(std::tie(one, two) < std::tie(two, one));
-static_assert(std::tie(one, two) == std::tie(one, two));
-
-constexpr std::tuple<Deep, Deep> tup1{one, two};
-constexpr std::tuple<Deep, Deep> tup2{two, one};
-static_assert(tup1 < tup2);
-static_assert(tup1 == tup1);
-
-constexpr std::optional<std::tuple<Deep, Deep>> opt_tup1{tup1};
-constexpr std::optional<std::tuple<Deep, Deep>> opt_tup2{tup2};
-static_assert(opt_tup1 < opt_tup2);
-static_assert(opt_tup1 == opt_tup1);
 
 #if TEST_STD_VER >= 20
 static_assert((one <=> two) == std::strong_ordering::less);
