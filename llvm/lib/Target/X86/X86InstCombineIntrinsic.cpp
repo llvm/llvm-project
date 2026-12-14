@@ -2271,13 +2271,12 @@ X86TTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
         !II.isStrictFP()) {
       Value *Scalar =
           IC.Builder.CreateExtractElement(II.getArgOperand(0), uint64_t(0));
-      Intrinsic::ID CanonicalID =
-          ID == Intrinsic::x86_sse_cvtss2si
-              ? Intrinsic::x86_cvtss2si
-              : Intrinsic::x86_cvttss2si;
+      Intrinsic::ID CanonicalID = ID == Intrinsic::x86_sse_cvtss2si
+                                      ? Intrinsic::x86_cvtss2si
+                                      : Intrinsic::x86_cvttss2si;
       return IC.replaceInstUsesWith(
-          II, IC.Builder.CreateIntrinsic(CanonicalID, {II.getType()},
-                                         {Scalar}));
+          II,
+          IC.Builder.CreateIntrinsic(CanonicalID, {II.getType()}, {Scalar}));
     }
 
     // These intrinsics only demand the 0th element of their input vectors. If
