@@ -3582,7 +3582,8 @@ convertSetRegImmToVgprMSBs(uint64_t Imm, uint64_t Simm16,
 
 std::optional<unsigned> convertSetRegImmToVgprMSBs(const MachineInstr &MI,
                                                    bool HasSetregVGPRMSBFixup) {
-  assert(MI.getOpcode() == AMDGPU::S_SETREG_IMM32_B32);
+  assert(MI.getOpcode() == AMDGPU::S_SETREG_IMM32_B32 ||
+         MI.getOpcode() == AMDGPU::S_SETREG_IMM32_B32_mode);
   return convertSetRegImmToVgprMSBs(MI.getOperand(0).getImm(),
                                     MI.getOperand(1).getImm(),
                                     HasSetregVGPRMSBFixup);

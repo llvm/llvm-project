@@ -48,7 +48,9 @@ public:
     return *num_or_err;
   }
 
-  ConstString GetTypeName() override { return m_type.GetTypeName(); }
+  ConstString GetTypeName() override {
+    return ConstString(m_type.GetTypeName());
+  }
 
   ConstString GetDisplayTypeName() override { return GetTypeName(); }
 

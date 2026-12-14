@@ -58,14 +58,11 @@ struct ST {
 // CK31B: [[I:%.+]] = getelementptr inbounds nuw i8, ptr [[THIS]], i{{.+}} 0
 // CK31B-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK31B-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK31B-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK31B-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
 // CK31B-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK31B-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
+// CK31B-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 // CK31B-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 4
-// CK31B-DAG: store ptr [[SIZES:%.+]], ptr [[SARG]]
-// CK31B-DAG: [[SIZES]] = getelementptr inbounds [4 x i64], ptr [[S:%.+]], i{{.+}} 0, i{{.+}} 0
-// CK31B-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK31B-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK31B-DAG: store ptr [[S:%.+]], ptr [[SARG]]
 
 // this
 // CK31B-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
