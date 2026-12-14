@@ -61,21 +61,20 @@ private:
   // Second index is 32 different dword offsets.
   static std::array<std::array<uint16_t, 32>, 9> SubRegFromChannelTable;
 
-  // The part of getReservedRegs that only depends on the subtarget and on the
-  // register limits. It is cached here rather than per function, so that it
-  // is shared by all functions using this subtarget.
-  struct BaseReservedRegsEntry {
-    unsigned MaxNumSGPRs;
-    unsigned MaxNumVGPRs;
-    unsigned MaxNumAGPRs;
-    BitVector Regs;
+  // The registers of the SGPR, VGPR and AGPR base classes that getReservedRegs
+  // reserves when they extend past the register limit, precomputed so that
+  // getReservedRegs does not have to walk all the register classes. All holds
+  // every such register; ByEnd lists them sorted by one past their last 32-bit
+  // register index.
+  struct LimitedRegs {
+    BitVector All;
+    SmallVector<std::pair<unsigned, MCPhysReg>, 0> ByEnd;
   };
-  mutable SmallVector<BaseReservedRegsEntry, 2> BaseReservedRegsCache;
+  LimitedRegs LimitedSGPRs, LimitedVGPRs, LimitedAGPRs;
 
   void reserveRegisterTuples(BitVector &, MCRegister Reg) const;
-  const BitVector &getBaseReservedRegs(unsigned MaxNumSGPRs,
-                                       unsigned MaxNumVGPRs,
-                                       unsigned MaxNumAGPRs) const;
+  void reserveRegsPastLimit(BitVector &Reserved, const LimitedRegs &Regs,
+                            unsigned Limit) const;
   BitVector computeBaseReservedRegs(unsigned MaxNumSGPRs, unsigned MaxNumVGPRs,
                                     unsigned MaxNumAGPRs) const;
 

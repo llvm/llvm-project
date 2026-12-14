@@ -626,7 +626,20 @@ private:
   // load/store is enabled.
   IndexedMap<uint32_t, VGPRBlock2IndexFunctor> MaskForVGPRBlockOps;
 
+public:
+  // The part of SIRegisterInfo::getReservedRegs that only depends on the
+  // register limits, computed once per function. getReservedRegs is called by
+  // every freezeReservedRegs, which happens several times per function.
+  struct BaseReservedRegsCache {
+    BitVector Regs;
+    unsigned MaxNumSGPRs = ~0u;
+    unsigned MaxNumVGPRs = ~0u;
+    unsigned MaxNumAGPRs = ~0u;
+  };
+
 private:
+  mutable BaseReservedRegsCache BaseReservedRegs;
+
   Register VGPRForAGPRCopy;
 
   bool allocateVirtualVGPRForSGPRSpills(MachineFunction &MF, int FI,
@@ -682,6 +695,10 @@ public:
   void updatePerLaneVGPRMask(BitVector &RegMask) { PerLaneVGPRMask = RegMask; }
   BitVector getPerLaneVGPRMask() const { return PerLaneVGPRMask; }
   void clearPerLaneVGPRAllocMask() { PerLaneVGPRMask.clear(); }
+
+  BaseReservedRegsCache &getBaseReservedRegsCache() const {
+    return BaseReservedRegs;
+  }
 
   SIModeRegisterDefaults getMode() const { return Mode; }
 

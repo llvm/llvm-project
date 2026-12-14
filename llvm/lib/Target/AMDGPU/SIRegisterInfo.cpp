@@ -345,6 +345,56 @@ SIRegisterInfo::SIRegisterInfo(const GCNSubtarget &ST)
           static_cast<unsigned>(*regunits(Reg).begin()));
   }
 
+  // Collect the registers that getReservedRegs reserves past the SGPR, VGPR
+  // and AGPR limits, ordered by one past their last 32-bit register index.
+  // That index is small, so order them with a counting sort: one pass to count
+  // the registers per end index, and one to place them.
+  unsigned TotalNumSGPRs = AMDGPU::SGPR_32RegClass.getNumRegs();
+  auto ForEachLimitedReg = [&](auto Fn) {
+    for (const TargetRegisterClass &RC : regclasses()) {
+      if (!RC.isBaseClass())
+        continue;
+      LimitedRegs *L = isSGPRClass(&RC)   ? &LimitedSGPRs
+                       : isVGPRClass(&RC) ? &LimitedVGPRs
+                       : isAGPRClass(&RC) ? &LimitedAGPRs
+                                          : nullptr;
+      if (!L)
+        continue;
+      unsigned NumRegs = divideCeil(getRegSizeInBits(RC), 32);
+      for (MCPhysReg Reg : RC) {
+        unsigned Index = getHWRegIndex(Reg);
+        if (L == &LimitedSGPRs &&
+            (Index >= TotalNumSGPRs || Reg == AMDGPU::VCC_LO ||
+             Reg == AMDGPU::VCC_HI || Reg == AMDGPU::VCC))
+          continue;
+        Fn(*L, Index + NumRegs, Reg);
+      }
+    }
+  };
+  SmallVector<unsigned, 0> Counts[3];
+  auto CountsFor = [&](LimitedRegs &L) -> SmallVector<unsigned, 0> & {
+    return Counts[&L == &LimitedSGPRs ? 0 : &L == &LimitedVGPRs ? 1 : 2];
+  };
+  ForEachLimitedReg([&](LimitedRegs &L, unsigned End, MCPhysReg) {
+    SmallVector<unsigned, 0> &C = CountsFor(L);
+    if (C.size() <= End)
+      C.resize(End + 1);
+    ++C[End];
+  });
+  for (LimitedRegs *L : {&LimitedSGPRs, &LimitedVGPRs, &LimitedAGPRs}) {
+    L->All.resize(getNumRegs());
+    // Turn the counts into the position of the first register of each end
+    // index.
+    unsigned Pos = 0;
+    for (unsigned &C : CountsFor(*L))
+      Pos += std::exchange(C, Pos);
+    L->ByEnd.resize(Pos);
+  }
+  ForEachLimitedReg([&](LimitedRegs &L, unsigned End, MCPhysReg Reg) {
+    L.All.set(Reg);
+    L.ByEnd[CountsFor(L)[End]++] = {End, Reg};
+  });
+
   // HACK: Until this is fully tablegen'd.
   static llvm::once_flag InitializeRegSplitPartsFlag;
 
@@ -394,6 +444,21 @@ void SIRegisterInfo::reserveRegisterTuples(BitVector &Reserved,
                                            MCRegister Reg) const {
   for (MCRegAliasIterator R(Reg, this, true); R.isValid(); ++R)
     Reserved.set(*R);
+}
+
+// Reserve the registers of \p Regs that extend past \p Limit 32-bit registers.
+void SIRegisterInfo::reserveRegsPastLimit(BitVector &Reserved,
+                                          const LimitedRegs &Regs,
+                                          unsigned Limit) const {
+  // Start from all of them and remove the ones that fit, which are a prefix of
+  // ByEnd.
+  BitVector PastLimit = Regs.All;
+  for (auto [End, Reg] : Regs.ByEnd) {
+    if (End > Limit)
+      break;
+    PastLimit.reset(Reg);
+  }
+  Reserved |= PastLimit;
 }
 
 // Forced to be here by one .inc
@@ -588,8 +653,18 @@ BitVector SIRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   if (!ST.hasMAIInsts())
     MaxNumAGPRs = 0;
 
-  BitVector Reserved =
-      getBaseReservedRegs(MaxNumSGPRs, MaxNumVGPRs, MaxNumAGPRs);
+  // The part that only depends on the register limits is computed once per
+  // function.
+  SIMachineFunctionInfo::BaseReservedRegsCache &Cache =
+      MFI->getBaseReservedRegsCache();
+  if (Cache.Regs.empty() || Cache.MaxNumSGPRs != MaxNumSGPRs ||
+      Cache.MaxNumVGPRs != MaxNumVGPRs || Cache.MaxNumAGPRs != MaxNumAGPRs) {
+    Cache.Regs = computeBaseReservedRegs(MaxNumSGPRs, MaxNumVGPRs, MaxNumAGPRs);
+    Cache.MaxNumSGPRs = MaxNumSGPRs;
+    Cache.MaxNumVGPRs = MaxNumVGPRs;
+    Cache.MaxNumAGPRs = MaxNumAGPRs;
+  }
+  BitVector Reserved = Cache.Regs;
 
   Register ScratchRSrcReg = MFI->getScratchRSrcReg();
   if (ScratchRSrcReg != AMDGPU::NoRegister) {
@@ -661,24 +736,6 @@ BitVector SIRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   return Reserved;
 }
 
-// Get the reserved registers that do not depend on per-function state, from
-// the cache shared by all functions using this subtarget. getReservedRegs is
-// called several times per function (by each freezeReservedRegs), and the
-// functions of a module usually share the same register limits.
-const BitVector &
-SIRegisterInfo::getBaseReservedRegs(unsigned MaxNumSGPRs, unsigned MaxNumVGPRs,
-                                    unsigned MaxNumAGPRs) const {
-  for (const BaseReservedRegsEntry &Entry : BaseReservedRegsCache) {
-    if (Entry.MaxNumSGPRs == MaxNumSGPRs && Entry.MaxNumVGPRs == MaxNumVGPRs &&
-        Entry.MaxNumAGPRs == MaxNumAGPRs)
-      return Entry.Regs;
-  }
-  BaseReservedRegsCache.push_back(
-      {MaxNumSGPRs, MaxNumVGPRs, MaxNumAGPRs,
-       computeBaseReservedRegs(MaxNumSGPRs, MaxNumVGPRs, MaxNumAGPRs)});
-  return BaseReservedRegsCache.back().Regs;
-}
-
 // Compute the reserved registers that do not depend on per-function state:
 // special purpose registers, and registers beyond the SGPR/VGPR/AGPR limits.
 BitVector SIRegisterInfo::computeBaseReservedRegs(unsigned MaxNumSGPRs,
@@ -740,43 +797,13 @@ BitVector SIRegisterInfo::computeBaseReservedRegs(unsigned MaxNumSGPRs,
 
   // Reserve SGPRs.
   //
-  unsigned TotalNumSGPRs = AMDGPU::SGPR_32RegClass.getNumRegs();
-  for (const TargetRegisterClass &RC : regclasses()) {
-    if (RC.isBaseClass() && isSGPRClass(&RC)) {
-      unsigned NumRegs = divideCeil(getRegSizeInBits(RC), 32);
-      for (MCPhysReg Reg : RC) {
-        unsigned Index = getHWRegIndex(Reg);
-        if (Index + NumRegs > MaxNumSGPRs && Index < TotalNumSGPRs &&
-            Reg != AMDGPU::VCC_LO && Reg != AMDGPU::VCC_HI &&
-            Reg != AMDGPU::VCC)
-          Reserved.set(Reg);
-      }
-    }
-  }
+  reserveRegsPastLimit(Reserved, LimitedSGPRs, MaxNumSGPRs);
 
   // Reserve VGPRs/AGPRs.
   //
-  for (const TargetRegisterClass &RC : regclasses()) {
-    if (RC.isBaseClass() && isVGPRClass(&RC)) {
-      unsigned NumRegs = divideCeil(getRegSizeInBits(RC), 32);
-      for (MCPhysReg Reg : RC) {
-        unsigned Index = getHWRegIndex(Reg);
-        if (Index + NumRegs > MaxNumVGPRs)
-          Reserved.set(Reg);
-      }
-    }
-  }
+  reserveRegsPastLimit(Reserved, LimitedVGPRs, MaxNumVGPRs);
 
-  for (const TargetRegisterClass &RC : regclasses()) {
-    if (RC.isBaseClass() && isAGPRClass(&RC)) {
-      unsigned NumRegs = divideCeil(getRegSizeInBits(RC), 32);
-      for (MCPhysReg Reg : RC) {
-        unsigned Index = getHWRegIndex(Reg);
-        if (Index + NumRegs > MaxNumAGPRs)
-          Reserved.set(Reg);
-      }
-    }
-  }
+  reserveRegsPastLimit(Reserved, LimitedAGPRs, MaxNumAGPRs);
 
   return Reserved;
 }
