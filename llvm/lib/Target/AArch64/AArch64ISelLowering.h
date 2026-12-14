@@ -46,6 +46,9 @@ const uint64_t ReservedFPControlBits = 0xfffffffff80040f8;
 ArrayRef<MCPhysReg> getGPRArgRegs();
 ArrayRef<MCPhysReg> getFPRArgRegs();
 
+bool isPackedVectorType(EVT VT, SelectionDAG &DAG);
+SDValue getPTrueAsCounter(SelectionDAG &DAG, SDLoc DL, EVT VT);
+
 /// Maximum allowed number of unprobed bytes above SP at an ABI
 /// boundary.
 const unsigned StackProbeMaxUnprobedStack = 1024;
@@ -162,9 +165,6 @@ public:
   /// Similar to isShuffleMaskLegal. Return true is the given 'select with zero'
   /// shuffle mask can be codegen'd directly.
   bool isVectorClearMaskLegal(ArrayRef<int> M, EVT VT) const override;
-
-  static bool isPackedVectorType(EVT VT, SelectionDAG &DAG);
-  static SDValue getPTrueAsCounter(SelectionDAG &DAG, SDLoc DL, EVT VT);
 
   /// Return the ISD::SETCC ValueType.
   EVT getSetCCResultType(const DataLayout &DL, LLVMContext &Context,

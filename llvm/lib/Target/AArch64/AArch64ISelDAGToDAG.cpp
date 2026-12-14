@@ -8308,9 +8308,13 @@ bool AArch64DAGToDAGISel::tryFoldCselToFMaxMin(SDNode *N) {
 }
 
 static bool isSimpleScalableLoadOrStore(const LSBaseSDNode *LSNode, EVT VT) {
+  auto Ld = dyn_cast<LoadSDNode>(LSNode);
+  if (Ld && Ld->getExtensionType() != ISD::NON_EXTLOAD)
+    return false;
+
   return LSNode->isSimple() && LSNode->isUnindexed() &&
-         LSNode->getOffset().isUndef() && VT.isScalableVector() &&
-         VT.isSimple() && VT == LSNode->getMemoryVT();
+         !LSNode->isNonTemporal() && LSNode->getOffset().isUndef() &&
+         VT.isScalableVector() && VT.isSimple() && VT == LSNode->getMemoryVT();
 }
 
 bool AArch64DAGToDAGISel::tryCombineConsecutiveLoads(LoadSDNode *N) {
@@ -8334,57 +8338,50 @@ bool AArch64DAGToDAGISel::tryCombineConsecutiveLoads(LoadSDNode *N) {
   }
 
   bool GroupRewritten = false;
+
   for (const auto &LoadGroup : LoadGroups) {
     const auto &LoadInsts = LoadGroup.second;
     EVT MemVT = LoadInsts[0]->getMemoryVT();
-    if (!MemVT.isScalableVector() ||
-        !AArch64TargetLowering::isPackedVectorType(
-            LoadInsts[0]->getValueType(0), *CurDAG))
+    if (LoadInsts.size() < 2 || !MemVT.isScalableVector() ||
+        !AArch64::isPackedVectorType(LoadInsts[0]->getValueType(0), *CurDAG))
       continue;
 
-    // Skip group unless it contains at least two loads, all of the same type.
-    if (LoadInsts.size() < 2 || !llvm::all_of(LoadInsts, [&](LoadSDNode *Ld) {
-          return isSimpleScalableLoadOrStore(Ld, MemVT) &&
-                 !Ld->isNonTemporal() &&
-                 Ld->getExtensionType() == ISD::NON_EXTLOAD;
+    // Skip group if loads are not all of the same type.
+    if (!llvm::all_of(LoadInsts, [&](LoadSDNode *Ld) {
+          return isSimpleScalableLoadOrStore(Ld, MemVT);
         }))
       continue;
 
+    // Calculate the distance of each load in the group from the first and
+    // sort based on distance.
     auto Size = MemVT.getStoreSize();
-    SmallVector<LoadSDNode *, 4> OrderedLoads;
-    // Test each load instruction in the chain to find the base for a group of
-    // consecutive, non-volatile loads.
-    for (LoadSDNode *Base : LoadInsts) {
-      OrderedLoads.clear();
+    SmallMapVector<LoadSDNode *, int64_t, 8> LoadsWithDistance;
+    for (LoadSDNode *Ld : LoadInsts) {
+      if (std::optional<int64_t> Offset =
+              CurDAG->getNonVolatileLoadOrStoreDistance(Ld, LoadInsts[0], Size))
+        LoadsWithDistance[Ld] = *Offset;
+    }
+    auto SortedLoads = LoadsWithDistance.takeVector();
+    stable_sort(SortedLoads, llvm::less_second());
 
-      // Skip this load if it is not the first in a consecutive group.
-      if (llvm::any_of(LoadInsts, [&](LoadSDNode *Ld) {
-            return CurDAG->areNonVolatileConsecutiveLoads(Ld, Base, Size, -1);
-          }))
-        continue;
+    // The sorted load instructions may contain gaps. Split into individual
+    // groups of consecutive loads, e.g.
+    //   [-3, -1, 0, 1, 3, 4]  -> [-3], [-1, 0, 1] & [3, 4]
+    SmallVector<SmallVector<LoadSDNode *, 4>, 4> ConsecutiveGroups;
+    int64_t PreviousDistance;
+    for (const auto &[Ld, Distance] : SortedLoads) {
+      if (ConsecutiveGroups.empty() || Distance != PreviousDistance + 1)
+        ConsecutiveGroups.emplace_back();
 
-      for (unsigned Dist = 0; Dist < LoadInsts.size(); ++Dist) {
-        // Search the list for the next consecutive load, rejecting any that
-        // have already been replaced.
-        auto NextLd = find_if(LoadInsts, [&](LoadSDNode *Ld) {
-          return !Ld->use_empty() &&
-                 CurDAG->areNonVolatileConsecutiveLoads(Ld, Base, Size, Dist);
-        });
+      PreviousDistance = Distance;
+      ConsecutiveGroups.back().push_back(Ld);
+    }
 
-        // Next consecutive load was not found.
-        if (NextLd == LoadInsts.end())
-          break;
-
-        OrderedLoads.push_back(*NextLd);
-      }
-
-      if (OrderedLoads.size() < 2)
-        continue;
-
-      // Rewrite consecutive loads into multi-vector load intrinsics.
-      unsigned Remaining = OrderedLoads.size();
+    // Rewrite consecutive loads into multi-vector load intrinsics.
+    for (const auto &Group : ConsecutiveGroups) {
+      unsigned Remaining = Group.size();
       while (Remaining > 1) {
-        auto *FirstLd = OrderedLoads[OrderedLoads.size() - Remaining];
+        auto *FirstLd = Group[Group.size() - Remaining];
         // Try to form groups of 4 while there are enough instructions left in
         // the group, then form groups of 2.
         unsigned NumVecs = Remaining > 3 ? 4 : 2;
@@ -8393,8 +8390,7 @@ bool AArch64DAGToDAGISel::tryCombineConsecutiveLoads(LoadSDNode *N) {
         SmallVector<EVT, 5> ResultVTs(NumVecs, MemVT);
         ResultVTs.push_back(MVT::Other);
 
-        SDValue PNg =
-            AArch64TargetLowering::getPTrueAsCounter(*CurDAG, DL, MemVT);
+        SDValue PNg = AArch64::getPTrueAsCounter(*CurDAG, DL, MemVT);
         SDValue MultiVecLoad =
             CurDAG->getNode(ISD::INTRINSIC_W_CHAIN, DL, ResultVTs,
                             {Chain, CurDAG->getConstant(IID, DL, MVT::i64), PNg,
@@ -8404,16 +8400,15 @@ bool AArch64DAGToDAGISel::tryCombineConsecutiveLoads(LoadSDNode *N) {
         // Replace the original loads and chain with the multi-vector load
         // results & chain.
         for (unsigned I = 0; I < NumVecs; ++I) {
-          auto *OrigLd = OrderedLoads[(OrderedLoads.size() - Remaining) + I];
+          auto *OrigLd = Group[(Group.size() - Remaining) + I];
           CurDAG->ReplaceAllUsesOfValueWith(SDValue(OrigLd, 0),
                                             MultiVecLoad.getValue(I));
           CurDAG->ReplaceAllUsesOfValueWith(SDValue(OrigLd, 1), NewChain);
         }
 
         Remaining -= NumVecs;
+        GroupRewritten = true;
       }
-
-      GroupRewritten = true;
     }
   }
 

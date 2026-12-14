@@ -192,7 +192,7 @@ static inline EVT getPromotedVTForPredicate(EVT VT) {
 ///
 /// For example, nxv2f16, nxv4f16 and nxv8f16 are legal types that belong to the
 /// same register class, but only nxv8f16 can be treated as a packed vector.
-bool AArch64TargetLowering::isPackedVectorType(EVT VT, SelectionDAG &DAG) {
+bool AArch64::isPackedVectorType(EVT VT, SelectionDAG &DAG) {
   assert(VT.isVector() && DAG.getTargetLoweringInfo().isTypeLegal(VT) &&
          "Expected legal vector type!");
   return VT.isFixedLengthVector() ||
@@ -213,8 +213,8 @@ static inline bool isPackedPredicateType(EVT VT, SelectionDAG &DAG) {
 ///
 ///\pre VT is a legal type.
 static inline bool isUnpackedType(EVT VT, SelectionDAG &DAG) {
-  bool Res = !AArch64TargetLowering::isPackedVectorType(VT, DAG) &&
-             !isPackedPredicateType(VT, DAG);
+  bool Res =
+      !AArch64::isPackedVectorType(VT, DAG) && !isPackedPredicateType(VT, DAG);
   assert((!Res || VT.isScalableVector()) &&
          "Unexpected fixed-size unpacked type.");
   return Res;
@@ -5884,7 +5884,7 @@ SDValue AArch64TargetLowering::LowerBITCAST(SDValue Op,
       return Op;
 
     // getSVESafeBitCast does not support casting between unpacked types.
-    if (!isPackedVectorType(OpVT, DAG))
+    if (!AArch64::isPackedVectorType(OpVT, DAG))
       return SDValue();
 
     return getSVESafeBitCast(OpVT, Op.getOperand(0), DAG);
@@ -6365,8 +6365,7 @@ static inline SDValue getPTrue(SelectionDAG &DAG, SDLoc DL, EVT VT,
                      DAG.getTargetConstant(Pattern, DL, MVT::i32));
 }
 
-SDValue AArch64TargetLowering::getPTrueAsCounter(SelectionDAG &DAG, SDLoc DL,
-                                                 EVT VT) {
+SDValue AArch64::getPTrueAsCounter(SelectionDAG &DAG, SDLoc DL, EVT VT) {
   Intrinsic::ID IID;
 
   switch (VT.getScalarSizeInBits()) {
@@ -8053,7 +8052,7 @@ static SDValue tryLowerMultiVectorStore(StoreSDNode *StoreNode,
   SVEMultiVectorInfo MultiVecInfo = getSVEMultiVectorInfo(StoreVT);
 
   SDLoc DL(StoreNode);
-  SDValue PNg = AArch64TargetLowering::getPTrueAsCounter(DAG, DL, VT);
+  SDValue PNg = AArch64::getPTrueAsCounter(DAG, DL, VT);
 
   SmallVector<SDValue, 8> Ops;
   Ops.push_back(StoreNode->getChain());
@@ -18116,7 +18115,7 @@ SDValue AArch64TargetLowering::LowerINSERT_SUBVECTOR(SDValue Op,
     return getSVESafeBitCast(VT, Narrow, DAG);
   }
 
-  if (Idx == 0 && isPackedVectorType(VT, DAG)) {
+  if (Idx == 0 && AArch64::isPackedVectorType(VT, DAG)) {
     // This will be matched by custom code during ISelDAGToDAG.
     if (Vec0.isUndef())
       return Op;
@@ -28944,7 +28943,7 @@ static SDValue performLegalizedInterleavedStoreCombine(
   bool IsScalable = SubVecTy.isScalableVector();
   bool UseSVE = IsScalable || Subtarget.useSVEForFixedLengthVectors(SubVecTy);
   if (UseSVE) {
-    if (!AArch64TargetLowering::isPackedVectorType(SubVecTy, DAG))
+    if (!AArch64::isPackedVectorType(SubVecTy, DAG))
       return SDValue();
   } else if (!SubVecTy.is64BitVector() && !SubVecTy.is128BitVector()) {
     return SDValue();
@@ -32253,7 +32252,7 @@ static SDValue tryPartialSVEDeinterleave(SDNode *N,
   EVT VT = N->getValueType(0);
   EVT FullVecType = VT.getDoubleNumVectorElementsVT(*DAG.getContext());
   if (FullVecType.isFixedLengthVector() || !TLI.isTypeLegal(FullVecType) ||
-      !isPackedVectorType(FullVecType, DAG))
+      !AArch64::isPackedVectorType(FullVecType, DAG))
     return SDValue();
 
   // Ensure each extract is consecutive and from the same widevec
@@ -32314,7 +32313,7 @@ static SDValue performLegalizedVectorDeinterleaveCombine(
   bool IsScalable = SubVecTy.isScalableVector();
   bool UseSVE = IsScalable || Subtarget.useSVEForFixedLengthVectors(SubVecTy);
   if (UseSVE) {
-    if (!AArch64TargetLowering::isPackedVectorType(SubVecTy, DAG))
+    if (!AArch64::isPackedVectorType(SubVecTy, DAG))
       return SDValue();
   } else if (!SubVecTy.is64BitVector() && !SubVecTy.is128BitVector()) {
     return SDValue();
@@ -36511,7 +36510,7 @@ SDValue AArch64TargetLowering::LowerVECTOR_INTERLEAVE(SDValue Op,
   // If so, use them for packed types. Interleaves of unpacked types can be
   // selected using trn1.
   if (Subtarget->hasSME2() && Subtarget->isStreaming() &&
-      OpVT.isScalableVector() && isPackedVectorType(OpVT, DAG)) {
+      OpVT.isScalableVector() && AArch64::isPackedVectorType(OpVT, DAG)) {
     Intrinsic::ID IntID;
     switch (Op->getNumOperands()) {
     default:
