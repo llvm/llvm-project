@@ -4605,15 +4605,15 @@ entry:
 define i64 @test_i8_s_1_volatile_op(ptr %base, i1 zeroext %x, i64 %b, ptr %base1) nounwind {
 ; RV32I-LABEL: test_i8_s_1_volatile_op:
 ; RV32I:       # %bb.0: # %entry
-; RV32I-NEXT:    lb a6, 4(a0)
+; RV32I-NEXT:    lb a0, 4(a0)
 ; RV32I-NEXT:    lw a5, 4(a4)
-; RV32I-NEXT:    lw a0, 0(a4)
+; RV32I-NEXT:    lw a4, 0(a4)
 ; RV32I-NEXT:    bnez a1, .LBB60_2
 ; RV32I-NEXT:  # %bb.1: # %entry
-; RV32I-NEXT:    srai a3, a6, 31
-; RV32I-NEXT:    mv a2, a6
+; RV32I-NEXT:    srai a3, a0, 31
+; RV32I-NEXT:    mv a2, a0
 ; RV32I-NEXT:  .LBB60_2: # %entry
-; RV32I-NEXT:    add a0, a2, a0
+; RV32I-NEXT:    add a0, a2, a4
 ; RV32I-NEXT:    sltu a1, a0, a2
 ; RV32I-NEXT:    add a3, a3, a5
 ; RV32I-NEXT:    add a1, a3, a1
@@ -4795,15 +4795,15 @@ entry:
 define i64 @test_i16_s_1_volatile_op(ptr %base, i1 zeroext %x, i64 %b, ptr %base1) nounwind {
 ; RV32I-LABEL: test_i16_s_1_volatile_op:
 ; RV32I:       # %bb.0: # %entry
-; RV32I-NEXT:    lh a6, 8(a0)
+; RV32I-NEXT:    lh a0, 8(a0)
 ; RV32I-NEXT:    lw a5, 4(a4)
-; RV32I-NEXT:    lw a0, 0(a4)
+; RV32I-NEXT:    lw a4, 0(a4)
 ; RV32I-NEXT:    bnez a1, .LBB62_2
 ; RV32I-NEXT:  # %bb.1: # %entry
-; RV32I-NEXT:    srai a3, a6, 31
-; RV32I-NEXT:    mv a2, a6
+; RV32I-NEXT:    srai a3, a0, 31
+; RV32I-NEXT:    mv a2, a0
 ; RV32I-NEXT:  .LBB62_2: # %entry
-; RV32I-NEXT:    add a0, a2, a0
+; RV32I-NEXT:    add a0, a2, a4
 ; RV32I-NEXT:    sltu a1, a0, a2
 ; RV32I-NEXT:    add a3, a3, a5
 ; RV32I-NEXT:    add a1, a3, a1

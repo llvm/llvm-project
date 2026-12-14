@@ -3468,7 +3468,11 @@ bool TargetLowering::SimplifyDemandedBits(
       return false;
     if (VT.isInteger())
       return TLO.CombineTo(Op, TLO.DAG.getConstant(Known.One, dl, VT));
-    if (VT.isFloatingPoint())
+    // The operands of a floating-point vector constant have the element type
+    // of the vector, which can be illegal even when the vector type is legal.
+    // Do not create such a constant once types have been legalized.
+    if (VT.isFloatingPoint() &&
+        (!TLO.LegalTypes() || isTypeLegal(VT.getScalarType())))
       return TLO.CombineTo(
           Op, TLO.DAG.getConstantFP(APFloat(VT.getFltSemantics(), Known.One),
                                     dl, VT));
@@ -3584,7 +3588,7 @@ bool TargetLowering::SimplifyDemandedVectorElts(
   // Not demanding any elements from Op.
   if (DemandedElts == 0) {
     KnownUndef.setAllBits();
-    return TLO.CombineTo(Op, TLO.DAG.getUNDEF(VT));
+    return TLO.CombineTo(Op, TLO.DAG.getPOISON(VT));
   }
 
   // Limit search depth.
@@ -3610,12 +3614,14 @@ bool TargetLowering::SimplifyDemandedVectorElts(
     EVT ShrunkVT = VT.changeVectorElementCount(
         *TLO.DAG.getContext(),
         ElementCount::getFixed(ShrunkSize / EltSizeInBits));
+    if (!isOperationLegalOrCustom(Opcode, ShrunkVT))
+      return false;
     Op0 = TLO.DAG.getExtractSubvector(DL, ShrunkVT, Op0, 0);
     Op1 = TLO.DAG.getExtractSubvector(DL, ShrunkVT, Op1, 0);
     SDValue NewOp =
         TLO.DAG.getNode(Opcode, DL, ShrunkVT, Op0, Op1, Op->getFlags());
     return TLO.CombineTo(
-        Op, TLO.DAG.getInsertSubvector(DL, TLO.DAG.getUNDEF(VT), NewOp, 0));
+        Op, TLO.DAG.getInsertSubvector(DL, TLO.DAG.getPOISON(VT), NewOp, 0));
   };
 
   // Helper for demanding the specified elements and all the bits of both binary
@@ -3780,16 +3786,17 @@ bool TargetLowering::SimplifyDemandedVectorElts(
     break;
   }
   case ISD::BUILD_VECTOR: {
-    // Check all elements and simplify any unused elements with UNDEF.
+    // Check all elements and simplify any unused elements with POISON.
     if (!DemandedElts.isAllOnes()) {
       // Don't simplify BROADCASTS.
       if (llvm::any_of(Op->op_values(),
                        [&](SDValue Elt) { return Op.getOperand(0) != Elt; })) {
         SmallVector<SDValue, 32> Ops(Op->ops());
         bool Updated = false;
+        // TODO: Check isPoison instead to also replace UNDEF with POISON.
         for (unsigned i = 0; i != NumElts; ++i) {
           if (!DemandedElts[i] && !Ops[i].isUndef()) {
-            Ops[i] = TLO.DAG.getUNDEF(Ops[0].getValueType());
+            Ops[i] = TLO.DAG.getPOISON(Ops[0].getValueType());
             KnownUndef.setBit(i);
             Updated = true;
           }
@@ -3864,10 +3871,11 @@ bool TargetLowering::SimplifyDemandedVectorElts(
                                    Depth + 1))
       return true;
 
-    // If none of the src operand elements are demanded, replace it with undef.
+    // If none of the src operand elements are demanded, replace it with POISON.
+    // TODO: Check isPoison instead to also replace UNDEF with POISON.
     if (!DemandedSrcElts && !Src.isUndef())
       return TLO.CombineTo(Op, TLO.DAG.getNode(ISD::INSERT_SUBVECTOR, DL, VT,
-                                               TLO.DAG.getUNDEF(VT), Sub,
+                                               TLO.DAG.getPOISON(VT), Sub,
                                                Op.getOperand(2)));
 
     if (SimplifyDemandedVectorElts(Src, DemandedSrcElts, KnownUndef, KnownZero,
@@ -4001,14 +4009,15 @@ bool TargetLowering::SimplifyDemandedVectorElts(
         DemandedRHS.setBit(M - NumElts);
     }
 
-    // If either side isn't demanded, replace it by UNDEF. We handle this
+    // If either side isn't demanded, replace it by POISON. We handle this
     // explicitly here to also simplify in case of multiple uses (on the
     // contrary to the SimplifyDemandedVectorElts calls below).
+    // TODO: Check isPoison instead to also replace UNDEF with POISON.
     bool FoldLHS = !DemandedLHS && !LHS.isUndef();
     bool FoldRHS = !DemandedRHS && !RHS.isUndef();
     if (FoldLHS || FoldRHS) {
-      LHS = FoldLHS ? TLO.DAG.getUNDEF(LHS.getValueType()) : LHS;
-      RHS = FoldRHS ? TLO.DAG.getUNDEF(RHS.getValueType()) : RHS;
+      LHS = FoldLHS ? TLO.DAG.getPOISON(LHS.getValueType()) : LHS;
+      RHS = FoldRHS ? TLO.DAG.getPOISON(RHS.getValueType()) : RHS;
       SDValue NewOp =
           TLO.DAG.getVectorShuffle(VT, SDLoc(Op), LHS, RHS, ShuffleMask);
       return TLO.CombineTo(Op, NewOp);
@@ -7383,8 +7392,8 @@ SDValue TargetLowering::BuildUDIV(SDNode *N, SelectionDAG &DAG,
     // Magic algorithm doesn't work for division by 1. We need to emit a select
     // at the end.
     if (Divisor.isOne()) {
-      PreShift = PostShift = DAG.getUNDEF(ShSVT);
-      MagicFactor = NPQFactor = DAG.getUNDEF(SVT);
+      PreShift = PostShift = DAG.getPOISON(ShSVT);
+      MagicFactor = NPQFactor = DAG.getPOISON(SVT);
     } else {
       UnsignedDivisionByConstantInfo magics =
           UnsignedDivisionByConstantInfo::get(
@@ -14366,7 +14375,8 @@ SDValue TargetLowering::expandVECTOR_COMPRESS(SDNode *Node,
     SDValue OutPtr = getVectorElementPointer(DAG, StackPtr, VecVT, OutPos);
     Chain = DAG.getStore(
         Chain, DL, ValI, OutPtr,
-        MachinePointerInfo::getUnknownStack(DAG.getMachineFunction()));
+        MachinePointerInfo::getUnknownStack(DAG.getMachineFunction()),
+        commonAlignment(Alignment, ScalarVT.getStoreSize()));
 
     // Get the mask value and add it to the current output position. This
     // either increments by 1 if MaskI is true or adds 0 otherwise.

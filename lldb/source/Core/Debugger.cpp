@@ -870,11 +870,20 @@ void Debugger::Terminate() {
     delete g_thread_pool;
   }
 
+  // Clearing a debugger can run scripts, and those can look up a debugger, so
+  // the list is not locked around it.
+  DebuggerList debuggers;
+  {
+    std::lock_guard<std::mutex> guard(GetDebuggerListMutex());
+    if (g_debugger_list_ptr)
+      debuggers = *g_debugger_list_ptr;
+  }
+  for (const DebuggerSP &debugger : debuggers)
+    debugger->Clear();
+
   {
     std::lock_guard<std::mutex> guard(GetDebuggerListMutex());
     if (g_debugger_list_ptr) {
-      for (const DebuggerSP &debugger : *g_debugger_list_ptr)
-        debugger->Clear();
       g_debugger_list_ptr->clear();
 
       delete g_debugger_list_ptr;
@@ -1212,6 +1221,20 @@ void Debugger::Clear() {
 
     m_command_interpreter_up->Clear();
   });
+
+  // A script interpreter can run scripts while it clears, and those can clear
+  // this debugger again or ask it for a script interpreter. So this runs
+  // outside of the once flag and the mutex.
+  if (m_cleared_script_interpreters.exchange(true))
+    return;
+  decltype(m_script_interpreters) script_interpreters;
+  {
+    std::lock_guard<std::recursive_mutex> guard(m_script_interpreter_mutex);
+    script_interpreters = m_script_interpreters;
+  }
+  for (const ScriptInterpreterSP &script_interpreter_sp : script_interpreters)
+    if (script_interpreter_sp)
+      script_interpreter_sp->Clear();
 }
 
 bool Debugger::GetAsyncExecution() {

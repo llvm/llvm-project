@@ -24,10 +24,17 @@ _LIBCPP_DIAGNOSTIC_POP
 #include "include/rcu/rcu_list.h"
 #include "include/rcu/thread_local_container.h"
 
+#if _LIBCPP_HAS_RCU
+
 _LIBCPP_BEGIN_NAMESPACE_STD
 _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 
+// TODO: This is needed to work around #239927.
+#if defined(_WIN32) && defined(_LIBCPP_COMPILER_CLANG_BASED) && _LIBCPP_CLANG_VER >= 2400
+namespace __rcu_impl {
+#else
 namespace {
+#endif
 
 // Adopted the 2-phase implementation in the section
 // "3) General-Purpose RCU" of the paper
@@ -219,7 +226,12 @@ public:
 };
 } // namespace
 
+// TODO: This is needed to work around #239927.
+#if defined(_WIN32) && defined(_LIBCPP_COMPILER_CLANG_BASED) && _LIBCPP_CLANG_VER >= 2400
+class rcu_domain::__impl : public __rcu_impl::rcu_domain_impl {};
+#else
 class rcu_domain::__impl : public rcu_domain_impl {};
+#endif
 
 // exported symbols
 
@@ -256,3 +268,5 @@ _LIBCPP_EXPORTED_FROM_ABI _LIBCPP_AVAILABILITY_RCU void __rcu_domain_export::__b
 
 _LIBCPP_END_EXPLICIT_ABI_ANNOTATIONS
 _LIBCPP_END_NAMESPACE_STD
+
+#endif // _LIBCPP_HAS_RCU

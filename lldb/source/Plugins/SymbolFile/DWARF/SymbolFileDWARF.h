@@ -300,6 +300,13 @@ public:
 
   FileSpec GetFile(DWARFUnit &unit, size_t file_idx);
 
+  /// Remap \p path from this symbol file's debug info with the source
+  /// mappings of its object file's module. For an object file in a debug map,
+  /// that module has the compilation-prefix-map.json closest to the object
+  /// file, and the mappings of the debug map's module apply to the paths it
+  /// doesn't remap.
+  std::optional<std::string> RemapSourceFile(llvm::StringRef path);
+
   static llvm::Expected<lldb::TypeSystemSP> GetTypeSystem(DWARFUnit &unit);
 
   static DWARFASTParser *GetDWARFParser(DWARFUnit &unit);
@@ -427,8 +434,7 @@ protected:
   lldb::TypeSP ParseType(const SymbolContext &sc, const DWARFDIE &die,
                          bool *type_is_new);
 
-  bool ParseSupportFiles(DWARFUnit &dwarf_cu, const lldb::ModuleSP &module,
-                         SupportFileList &support_files);
+  bool ParseSupportFiles(DWARFUnit &dwarf_cu, SupportFileList &support_files);
 
   lldb::VariableSP ParseVariableDIE(const SymbolContext &sc,
                                     const DWARFDIE &die,

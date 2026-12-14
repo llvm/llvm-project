@@ -21,11 +21,13 @@ using namespace clang::CIRGen;
 namespace {
 mlir::Value createBound(CIRGenFunction &cgf, CIRGen::CIRGenBuilderTy &builder,
                         mlir::Location boundLoc, mlir::Value lowerBound,
-                        mlir::Value upperBound, mlir::Value extent) {
+                        mlir::Value upperBound, mlir::Value extent,
+                        QualType elementTy) {
   // Arrays always have a start-idx of 0.
   mlir::Value startIdx = cgf.createOpenACCConstantInt(boundLoc, 64, 0);
-  // Stride is always 1 in C/C++.
-  mlir::Value stride = cgf.createOpenACCConstantInt(boundLoc, 64, 1);
+  // Consecutive elements of a dimension are separated by all the elements of
+  // the dimensions inside it, which is what an element of this one holds.
+  mlir::Value stride = cgf.emitOpenACCElementCount(boundLoc, elementTy);
 
   auto bound = mlir::acc::DataBoundsOp::create(builder, boundLoc, lowerBound,
                                                upperBound);
@@ -74,6 +76,30 @@ mlir::Value CIRGenFunction::createOpenACCConstantInt(mlir::Location loc,
   return constOp;
 }
 
+mlir::Value CIRGenFunction::emitOpenACCElementCount(mlir::Location loc,
+                                                    QualType elementTy) {
+  int64_t constantElements = 1;
+  mlir::Value dynamicElements;
+
+  if (getContext().getAsVariableArrayType(elementTy)) {
+    VlaSizePair vla = getVLASize(elementTy);
+    dynamicElements = vla.numElts;
+    elementTy = vla.type;
+  }
+  if (const auto *arrayTy = getContext().getAsConstantArrayType(elementTy))
+    constantElements = ASTContext::getConstantArrayElementCount(arrayTy);
+
+  if (!dynamicElements)
+    return createOpenACCConstantInt(loc, 64, constantElements);
+
+  if (constantElements != 1)
+    dynamicElements = builder.createMul(
+        loc, dynamicElements, builder.getUInt64(constantElements, loc),
+        cir::OverflowFlags::NoUnsignedWrap);
+  return builder.createBuiltinIntCast(
+      loc, dynamicElements, mlir::IntegerType::get(&getMLIRContext(), 64));
+}
+
 CIRGenFunction::OpenACCDataOperandInfo
 CIRGenFunction::getOpenACCDataOperandInfo(const Expr *e) {
   const Expr *curVarExpr = e->IgnoreParenImpCasts();
@@ -106,8 +132,10 @@ CIRGenFunction::getOpenACCDataOperandInfo(const Expr *e) {
     mlir::Value lowerBound;
     mlir::Value upperBound;
     mlir::Value extent;
+    QualType elementTy;
 
     if (const auto *section = dyn_cast<ArraySectionExpr>(curVarExpr)) {
+      elementTy = section->getElementType();
       if (const Expr *lb = section->getLowerBound())
         lowerBound = emitOpenACCIntExpr(lb);
       else
@@ -130,6 +158,7 @@ CIRGenFunction::getOpenACCDataOperandInfo(const Expr *e) {
       curVarExpr = section->getBase()->IgnoreParenImpCasts();
     } else {
       const auto *subscript = cast<ArraySubscriptExpr>(curVarExpr);
+      elementTy = subscript->getType();
 
       lowerBound = emitOpenACCIntExpr(subscript->getIdx());
       // Length of an array index is always 1.
@@ -138,7 +167,7 @@ CIRGenFunction::getOpenACCDataOperandInfo(const Expr *e) {
     }
 
     bounds.push_back(createBound(*this, this->builder, boundLoc, lowerBound,
-                                 upperBound, extent));
+                                 upperBound, extent, elementTy));
     addBoundType(curVarExpr);
   }
 

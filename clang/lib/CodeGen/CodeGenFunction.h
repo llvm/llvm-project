@@ -2123,6 +2123,7 @@ public:
     class OutlinedRegionBodyRAII {
 
       llvm::AssertingVH<llvm::Instruction> OldAllocaIP;
+      llvm::AssertingVH<llvm::Instruction> OldPostAllocaIP;
       CodeGenFunction::JumpDest OldReturnBlock;
       CodeGenFunction &CGF;
 
@@ -2133,14 +2134,26 @@ public:
         assert(AllocaIP.isValid() &&
                "Must specify Insertion point for allocas of outlined function");
         OldAllocaIP = CGF.AllocaInsertPt;
-        CGF.AllocaInsertPt = &*AllocaIP;
+        OldPostAllocaIP = CGF.PostAllocaInsertPt;
+
+        // Keep allocas and their address-space casts inside the outlined
+        // region. Use a separate marker for allocas so that subsequent allocas
+        // still precede the casts inserted at AllocaIP. The supplied insertion
+        // point may be a terminator, so it cannot itself be cloned as a marker.
+        llvm::Value *Poison = llvm::PoisonValue::get(CGF.Int32Ty);
+        CGF.AllocaInsertPt =
+            new llvm::BitCastInst(Poison, CGF.Int32Ty, "allocapt", AllocaIP);
+        CGF.PostAllocaInsertPt = &*AllocaIP;
 
         OldReturnBlock = CGF.ReturnBlock;
         CGF.ReturnBlock = CGF.getJumpDestInCurrentScope(&RetBB);
       }
 
       ~OutlinedRegionBodyRAII() {
+        llvm::Instruction *AllocaMarker = CGF.AllocaInsertPt;
         CGF.AllocaInsertPt = OldAllocaIP;
+        CGF.PostAllocaInsertPt = OldPostAllocaIP;
+        AllocaMarker->eraseFromParent();
         CGF.ReturnBlock = OldReturnBlock;
       }
     };
@@ -2831,6 +2844,9 @@ public:
     PtrPhi->addIncoming(RHS.getBasePointer(), RHSBlock);
     LHS.replaceBasePointer(PtrPhi);
     LHS.setAlignment(std::min(LHS.getAlignment(), RHS.getAlignment()));
+    LHS.setInvariant(LHS.isInvariant() && RHS.isInvariant()
+                         ? KnownInvariant
+                         : NotKnownInvariant);
     return LHS;
   }
 
@@ -2859,6 +2875,8 @@ public:
 
   LValue MakeAddrLValue(Address Addr, QualType T, LValueBaseInfo BaseInfo,
                         TBAAAccessInfo TBAAInfo) {
+    if (CGM.isInvariantAddressSpace(T.getAddressSpace()))
+      Addr.setInvariant(KnownInvariant);
     return LValue::MakeAddr(Addr, T, getContext(), BaseInfo, TBAAInfo);
   }
 
@@ -2873,15 +2891,14 @@ public:
   LValue MakeRawAddrLValue(llvm::Value *V, QualType T, CharUnits Alignment,
                            AlignmentSource Source = AlignmentSource::Type) {
     Address Addr(V, ConvertTypeForMem(T), Alignment);
-    return LValue::MakeAddr(Addr, T, getContext(), LValueBaseInfo(Source),
-                            CGM.getTBAAAccessInfo(T));
+    return MakeAddrLValue(Addr, T, LValueBaseInfo(Source),
+                          CGM.getTBAAAccessInfo(T));
   }
 
   LValue
   MakeAddrLValueWithoutTBAA(Address Addr, QualType T,
                             AlignmentSource Source = AlignmentSource::Type) {
-    return LValue::MakeAddr(Addr, T, getContext(), LValueBaseInfo(Source),
-                            TBAAAccessInfo());
+    return MakeAddrLValue(Addr, T, LValueBaseInfo(Source), TBAAAccessInfo());
   }
 
   /// Given a value of type T* that may not be to a complete object, construct
@@ -3927,7 +3944,8 @@ public:
   std::pair<bool, RValue> EmitOMPAtomicSimpleUpdateExpr(
       LValue X, RValue E, BinaryOperatorKind BO, bool IsXLHSInRHSPart,
       llvm::AtomicOrdering AO, SourceLocation Loc,
-      const llvm::function_ref<RValue(RValue)> CommonGen);
+      const llvm::function_ref<RValue(RValue)> CommonGen,
+      llvm::AtomicScope Scope = llvm::AtomicScope::Device);
   bool EmitOMPFirstprivateClause(const OMPExecutableDirective &D,
                                  OMPPrivateScope &PrivateScope);
   void EmitOMPPrivateClause(const OMPExecutableDirective &D,

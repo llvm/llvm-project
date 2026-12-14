@@ -187,7 +187,6 @@ include_directories(BEFORE
   ${CMAKE_CURRENT_SOURCE_DIR}/include
   )
 
-add_subdirectory(Common)
 add_subdirectory(tools/lld)
 
 if (LLVM_INCLUDE_TESTS)
@@ -200,11 +199,41 @@ if (LLVM_INCLUDE_TESTS)
 endif()
 
 add_subdirectory(docs)
+
+# HAS_WERROR_GLOBAL_CTORS and LLVM_HAS_NOGLOBAL_CTOR_MUTEX are cached by
+# llvm/lib/Support/CMakeLists.txt. They are unset in a standalone build, which
+# skips the check.
+if (HAS_WERROR_GLOBAL_CTORS AND LLVM_HAS_NOGLOBAL_CTOR_MUTEX)
+  set(LLD_LIB_WERROR_GLOBAL_CTORS ON)
+  string(APPEND CMAKE_CXX_FLAGS " -Werror=global-constructors")
+endif()
+
+add_subdirectory(Common)
 add_subdirectory(COFF)
 add_subdirectory(ELF)
 add_subdirectory(MachO)
 add_subdirectory(MinGW)
 add_subdirectory(wasm)
+
+# Files that still have static initializers or destructors. Remove a file once
+# it has none, so that it cannot regain them.
+if (LLD_LIB_WERROR_GLOBAL_CTORS)
+  set_source_files_properties(
+      MachO/ConcatOutputSection.cpp
+      MachO/Driver.cpp
+      MachO/DriverUtils.cpp
+      MachO/InputFiles.cpp
+      MachO/InputSection.cpp
+      MachO/ObjC.cpp
+      MachO/OutputSegment.cpp
+      MachO/SectionPriorities.cpp
+      MachO/SymbolTable.cpp
+      MachO/SyntheticSections.cpp
+      wasm/Driver.cpp
+      wasm/InputFiles.cpp
+      TARGET_DIRECTORY lldMachO lldWasm
+      PROPERTIES COMPILE_OPTIONS -Wno-global-constructors)
+endif()
 
 add_custom_target(lld-headers)
 set_target_properties(lld-headers PROPERTIES FOLDER "Misc")
