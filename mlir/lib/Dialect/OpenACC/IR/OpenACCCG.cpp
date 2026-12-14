@@ -490,12 +490,16 @@ KernelEnvironmentOp::createAndPopulate<SerialOp>(SerialOp, DeviceType,
 LogicalResult AllocOp::verify() {
   if (getAsyncOnly() && getAsyncOperand())
     return emitError("async-only cannot appear with async operand");
+  if ((*this)->getParentOfType<ComputeRegionOp>())
+    return emitError("must not be nested within an acc.compute_region");
   return success();
 }
 
 LogicalResult FreeOp::verify() {
   if (getAsyncOnly() && getAsyncOperand())
     return emitError("async-only cannot appear with async operand");
+  if ((*this)->getParentOfType<ComputeRegionOp>())
+    return emitError("must not be nested within an acc.compute_region");
   return success();
 }
 

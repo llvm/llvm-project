@@ -902,7 +902,8 @@ def OpenACC_AllocOp : OpenACC_Op<"alloc",
   let description = [{
     Allocates device memory on the current OpenACC device and produces a
     pointer to it. The op takes no device operand, so the device is the one
-    the runtime has selected. The memory is released by a matching `acc.free`.
+    the runtime has selected. This op is not valid inside device regions. The
+    memory is released by a matching `acc.free`.
 
     The allocation size is specified by an allocated type `allocType` with
     optional variadic `counts` multipliers (total size is
@@ -955,9 +956,9 @@ def OpenACC_FreeOp : OpenACC_Op<"free",
   let summary = "Free device memory allocated by acc.alloc";
 
   let description = [{
-    Releases device memory that `acc.alloc` allocated. The `async` clause
-    operand selects the queue the release is ordered on, with the same meaning
-    as for `acc.alloc`.
+    Releases device memory that `acc.alloc` allocated. This op is not valid
+    inside device regions. The `async` clause operand selects the queue the
+    release is ordered on, with the same meaning as for `acc.alloc`.
   }];
 
   let arguments = (ins Arg<OpenACC_PointerLikeType, "", [MemFree]>:$ptr,
