@@ -18,6 +18,7 @@
 #include "mlir/Dialect/UB/IR/UBOps.h"
 #include "mlir/Dialect/Utils/StructuredOpsUtils.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
+#include "mlir/Dialect/Vector/Utils/VectorUtils.h"
 #include "mlir/Dialect/XeGPU/IR/XeGPU.h"
 #include "mlir/Dialect/XeGPU/Utils/XeGPUUtils.h"
 #include "mlir/Dialect/XeGPU/uArch/uArchBase.h"
@@ -31,15 +32,12 @@
 #include <algorithm>
 #include <optional>
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTVECTORTOXEGPU
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 
 namespace {
-
 // Return true if value represents a zero constant.
 static bool isZeroConstant(Value val) {
   auto constant = val.getDefiningOp<arith::ConstantOp>();
@@ -137,7 +135,8 @@ static bool isSupportedBlockShape(const xegpu::uArch::uArch *uArch,
 
 static LogicalResult transferPreconditions(PatternRewriter &rewriter,
                                            VectorTransferOpInterface xferOp) {
-  if (xferOp.getMask())
+  if (xferOp.getMask() ||
+      cast<vector::MaskableOpInterface>(xferOp.getOperation()).isMasked())
     return rewriter.notifyMatchFailure(xferOp,
                                        "Masked transfer is not supported");
 
@@ -1371,16 +1370,13 @@ getRowMajorMatmulBatchRank(ArrayAttr indexingMaps) {
   return batchRank;
 }
 
-struct ContractionLowering : public OpRewritePattern<vector::ContractionOp> {
+struct ContractionLowering : public vector::AddContractionOpRewritePattern {
   using Base::Base;
 
-  LogicalResult matchAndRewrite(vector::ContractionOp contractOp,
-                                PatternRewriter &rewriter) const override {
+  LogicalResult
+  matchAndRewriteAddContractOp(vector::ContractionOp contractOp,
+                               PatternRewriter &rewriter) const override {
     Location loc = contractOp.getLoc();
-
-    if (contractOp.getKind() != vector::CombiningKind::ADD)
-      return rewriter.notifyMatchFailure(contractOp,
-                                         "Expects add combining kind");
 
     TypedValue<VectorType> lhs = contractOp.getLhs();
     TypedValue<VectorType> rhs = contractOp.getRhs();
@@ -1635,7 +1631,6 @@ struct ConvertVectorToXeGPUPass
       return signalPassFailure();
   }
 };
-
 } // namespace
 
 void mlir::populateVectorToXeGPUConversionPatterns(

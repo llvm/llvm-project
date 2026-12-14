@@ -16,7 +16,7 @@
 
 ; The abort block must end with OpAbortKHR (no OpReturn / OpBranch / OpUnreachable
 ; in between).
-; CHECK:     OpAbortKHR %[[#I32]] %{{[0-9]+}}
+; CHECK:     OpAbortKHR %[[#I32]] %[[#]]
 ; CHECK-NOT: OpUnreachable
 
 declare spir_func void @_Z16__spirv_AbortKHRj(i32) #0

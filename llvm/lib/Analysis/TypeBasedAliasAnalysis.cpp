@@ -101,7 +101,8 @@
 
 #include "llvm/Analysis/TypeBasedAliasAnalysis.h"
 #include "AnalysisOptions.h"
-#include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/IR/Constants.h"
@@ -116,6 +117,7 @@
 #include "llvm/Support/Casting.h"
 #include <cassert>
 #include <cstdint>
+#include <limits>
 
 using namespace llvm;
 
@@ -447,19 +449,21 @@ static const MDNode *getLeastCommonType(const MDNode *A, const MDNode *B) {
   if (A == B)
     return A;
 
-  SmallSetVector<const MDNode *, 4> PathA;
+  SmallVector<const MDNode *> PathA;
   TBAANode TA(A);
   while (TA.getNode()) {
-    [[maybe_unused]] bool Inserted = PathA.insert(TA.getNode());
-    assert(Inserted && "Cycle found in TBAA metadata.");
+    assert(!is_contained(PathA, TA.getNode()) &&
+           "Cycle found in TBAA metadata.");
+    PathA.push_back(TA.getNode());
     TA = TA.getParent();
   }
 
-  SmallSetVector<const MDNode *, 4> PathB;
+  SmallVector<const MDNode *> PathB;
   TBAANode TB(B);
   while (TB.getNode()) {
-    [[maybe_unused]] bool Inserted = PathB.insert(TB.getNode());
-    assert(Inserted && "Cycle found in TBAA metadata.");
+    assert(!is_contained(PathB, TB.getNode()) &&
+           "Cycle found in TBAA metadata.");
+    PathB.push_back(TB.getNode());
     TB = TB.getParent();
   }
 
@@ -482,7 +486,7 @@ static const MDNode *getLeastCommonType(const MDNode *A, const MDNode *B) {
 AAMDNodes AAMDNodes::merge(const AAMDNodes &Other) const {
   AAMDNodes Result;
   Result.TBAA = MDNode::getMostGenericTBAA(TBAA, Other.TBAA);
-  Result.TBAAStruct = nullptr;
+  Result.TBAAStruct = TBAAStruct == Other.TBAAStruct ? TBAAStruct : nullptr;
   Result.Scope = MDNode::getMostGenericAliasScope(Scope, Other.Scope);
   Result.NoAlias = MDNode::intersect(NoAlias, Other.NoAlias);
   Result.NoAliasAddrSpace = MDNode::getMostGenericNoaliasAddrspace(
@@ -715,19 +719,29 @@ void TypeBasedAAWrapperPass::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.setPreservesAll();
 }
 
-MDNode *AAMDNodes::shiftTBAA(MDNode *MD, size_t Offset) {
+MDNode *AAMDNodes::shiftTBAA(MDNode *MD, std::optional<uint64_t> Offset) {
   // Fast path if there's no offset
   if (Offset == 0)
     return MD;
 
-  // The correct behavior here is to add the offset into the TBAA
-  // struct node offset. The base type, however may not have defined
-  // a type at this additional offset, resulting in errors. Since
-  // this method is only used within a given load/store access
-  // the offset provided is only used to subdivide the previous load
-  // maintaining the validity of the previous TBAA.
-  //
-  // This, however, should be revisited in the future.
+  TBAAStructTagNode Tag(MD);
+
+  // A struct-path tag names the field found at a given offset of the base
+  // type. Once the access has been shifted the tag would name the wrong
+  // field, so drop it.
+  // TODO: Walk the base type to find the field at the shifted offset.
+  if (Tag.getBaseType() != Tag.getAccessType())
+    return nullptr;
+
+  // A new-format tag may have an aggregate access type. The shifted access
+  // only covers some of its members, which the tag cannot express.
+  // TODO: Use the member's type when the shifted access is a single member.
+  if (Tag.isNewFormat() &&
+      TBAAStructTypeNode(Tag.getAccessType()).getNumFields() != 0)
+    return nullptr;
+
+  // Otherwise this is a scalar tag, which describes any part of the original
+  // access.
   return MD;
 }
 
@@ -742,9 +756,12 @@ static bool isScalarAccessTag(const MDNode *Tag) {
   return T.getAccessType() == T.getBaseType();
 }
 
-MDNode *AAMDNodes::shiftTBAAStruct(MDNode *MD, size_t Offset) {
+MDNode *AAMDNodes::shiftTBAAStruct(MDNode *MD, std::optional<uint64_t> Offset) {
+  // The triples cannot be rebased onto an unknown offset.
+  if (!Offset)
+    return nullptr;
   // Fast path if there's no offset
-  if (Offset == 0)
+  if (*Offset == 0)
     return MD;
   SmallVector<Metadata *, 3> Sub;
   for (size_t i = 0, size = MD->getNumOperands(); i < size; i += 3) {
@@ -752,14 +769,14 @@ MDNode *AAMDNodes::shiftTBAAStruct(MDNode *MD, size_t Offset) {
     ConstantInt *InnerSize =
         mdconst::extract<ConstantInt>(MD->getOperand(i + 1));
     // Don't include any triples that aren't in bounds
-    if (InnerOffset->getZExtValue() + InnerSize->getZExtValue() <= Offset)
+    if (InnerOffset->getZExtValue() + InnerSize->getZExtValue() <= *Offset)
       continue;
 
     uint64_t NewSize = InnerSize->getZExtValue();
-    uint64_t NewOffset = InnerOffset->getZExtValue() - Offset;
-    if (InnerOffset->getZExtValue() < Offset) {
+    uint64_t NewOffset = InnerOffset->getZExtValue() - *Offset;
+    if (InnerOffset->getZExtValue() < *Offset) {
       NewOffset = 0;
-      NewSize -= Offset - InnerOffset->getZExtValue();
+      NewSize -= *Offset - InnerOffset->getZExtValue();
     }
 
     // Shift the offset of the triple
@@ -772,7 +789,7 @@ MDNode *AAMDNodes::shiftTBAAStruct(MDNode *MD, size_t Offset) {
   return MDNode::get(MD->getContext(), Sub);
 }
 
-MDNode *AAMDNodes::extendToTBAA(MDNode *MD, ssize_t Len) {
+MDNode *AAMDNodes::extendToTBAA(MDNode *MD, std::optional<uint64_t> Len) {
   // Fast path if 0-length
   if (Len == 0)
     return nullptr;
@@ -784,7 +801,7 @@ MDNode *AAMDNodes::extendToTBAA(MDNode *MD, ssize_t Len) {
     return MD;
 
   // If unknown size, drop the TBAA.
-  if (Len == -1)
+  if (!Len)
     return nullptr;
 
   // Otherwise, create TBAA with the new Len
@@ -793,12 +810,82 @@ MDNode *AAMDNodes::extendToTBAA(MDNode *MD, ssize_t Len) {
   ConstantInt *PreviousSize = mdconst::extract<ConstantInt>(NextNodes[3]);
 
   // Don't create a new MDNode if it is the same length.
-  if (PreviousSize->equalsInt(Len))
+  if (PreviousSize->equalsInt(*Len))
     return MD;
 
   NextNodes[3] =
-      ConstantAsMetadata::get(ConstantInt::get(PreviousSize->getType(), Len));
+      ConstantAsMetadata::get(ConstantInt::get(PreviousSize->getType(), *Len));
   return MDNode::get(MD->getContext(), NextNodes);
+}
+
+MDNode *AAMDNodes::extendToTBAAStruct(MDNode *MD, std::optional<uint64_t> Len,
+                                      std::optional<uint64_t> PrevLen) {
+  // Bytes not covered by any (offset, size, type) triple of a tbaa.struct
+  // node are padding, so the node cannot describe bytes added by growing the
+  // access.
+  if (!Len || *Len == 0 || (PrevLen && *Len > *PrevLen))
+    return nullptr;
+
+  uint64_t End = 0;
+  for (size_t I = 0, E = MD->getNumOperands(); I + 2 < E; I += 3) {
+    std::optional<uint64_t> FieldOffset =
+        getTBAAStructFieldAsInt64(MD->getOperand(I));
+    std::optional<uint64_t> FieldSize =
+        getTBAAStructFieldAsInt64(MD->getOperand(I + 1));
+    if (!FieldOffset || !FieldSize ||
+        *FieldSize > std::numeric_limits<uint64_t>::max() - *FieldOffset)
+      return nullptr;
+    End = std::max(End, *FieldOffset + *FieldSize);
+  }
+  // Without knowing the original access size we cannot tell whether bytes
+  // past the last triple were padding or are newly covered by the resized
+  // access, so drop the node if the access may extend past the last triple.
+  if (!PrevLen && *Len > End)
+    return nullptr;
+  if (*Len >= End)
+    return MD;
+
+  // The access was shrunk: drop the triples past the end of the access and
+  // truncate any triple that straddles it.
+  SmallVector<Metadata *, 6> Sub;
+  for (size_t I = 0, E = MD->getNumOperands(); I + 2 < E; I += 3) {
+    ConstantInt *InnerOffset = mdconst::extract<ConstantInt>(MD->getOperand(I));
+    ConstantInt *InnerSize =
+        mdconst::extract<ConstantInt>(MD->getOperand(I + 1));
+    uint64_t FieldOffset = InnerOffset->getZExtValue();
+    uint64_t FieldSize = InnerSize->getZExtValue();
+    if (FieldOffset >= *Len)
+      continue;
+    Sub.push_back(MD->getOperand(I));
+    if (FieldSize > *Len - FieldOffset)
+      Sub.push_back(ConstantAsMetadata::get(
+          ConstantInt::get(InnerSize->getType(), *Len - FieldOffset)));
+    else
+      Sub.push_back(MD->getOperand(I + 1));
+    Sub.push_back(MD->getOperand(I + 2));
+  }
+  return MDNode::get(MD->getContext(), Sub);
+}
+
+/// Return the zero-extended value of \p V if it is a constant integer that
+/// fits in 64 bits, and std::nullopt otherwise (including if \p V is null).
+static std::optional<uint64_t> getZExtConstant(Value *V) {
+  if (auto *CI = dyn_cast_or_null<ConstantInt>(V))
+    return CI->getValue().tryZExtValue();
+  return std::nullopt;
+}
+
+AAMDNodes AAMDNodes::shift(Value *Offset) const {
+  return shift(getZExtConstant(Offset));
+}
+
+AAMDNodes AAMDNodes::extendTo(Value *Size, Value *PrevSize) const {
+  AAMDNodes Result = extendTo(getZExtConstant(Size), getZExtConstant(PrevSize));
+  // If the size is unchanged, the tbaa.struct still describes the access, even
+  // if that size is not a constant.
+  if (Size == PrevSize && !getZExtConstant(Size))
+    Result.TBAAStruct = TBAAStruct;
+  return Result;
 }
 
 AAMDNodes AAMDNodes::adjustForAccess(unsigned AccessSize) {
@@ -806,7 +893,7 @@ AAMDNodes AAMDNodes::adjustForAccess(unsigned AccessSize) {
   MDNode *M = New.TBAAStruct;
 
   // The access may cover several !tbaa.struct fields (e.g. a {int, int} copy
-  // widened to an i64 load/store). If those fields share a single tag and tile
+  // widened to an i64 load/store). If those fields share a single tag and cover
   // [0, AccessSize) with no gaps, that tag still describes the whole access.
   New.TBAAStruct = nullptr;
   if (New.TBAA || !M)
@@ -825,7 +912,8 @@ AAMDNodes AAMDNodes::adjustForAccess(unsigned AccessSize) {
         (CommonTag && FieldTag != CommonTag))
       break;
     CommonTag = FieldTag;
-    Offset += *FieldSize;
+    // The final field may extend beyond the access.
+    Offset += std::min(*FieldSize, uint64_t(AccessSize) - Offset);
   }
   if (Offset == AccessSize)
     New.TBAA = CommonTag;

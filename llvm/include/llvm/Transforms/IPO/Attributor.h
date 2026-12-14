@@ -139,6 +139,7 @@
 #include "llvm/TargetParser/Triple.h"
 #include "llvm/Transforms/Utils/CallGraphUpdater.h"
 
+#include <array>
 #include <limits>
 #include <map>
 #include <optional>
@@ -149,6 +150,7 @@ class DataLayout;
 class LLVMContext;
 class Pass;
 template <typename Fn> class function_ref;
+struct IPOOptions;
 struct AADepGraphNode;
 struct AADepGraph;
 struct Attributor;
@@ -335,10 +337,11 @@ inline bool operator==(const RangeTy &A, const RangeTy &B) {
 inline bool operator!=(const RangeTy &A, const RangeTy &B) { return !(A == B); }
 
 /// Return the initial value of \p Obj with type \p Ty if that is a constant.
-LLVM_ABI Constant *
-getInitialValueForObj(Attributor &A, const AbstractAttribute &QueryingAA,
-                      Value &Obj, Type &Ty, const TargetLibraryInfo *TLI,
-                      const DataLayout &DL, RangeTy *RangePtr = nullptr);
+LLVM_ABI Constant *getInitialValueForObj(Attributor &A,
+                                         const AbstractAttribute &QueryingAA,
+                                         Value &Obj, Type &Ty,
+                                         const DataLayout &DL,
+                                         RangeTy *RangePtr = nullptr);
 
 /// Collect all potential values \p LI could read into \p PotentialValues. That
 /// is, the only values read by \p LI are assumed to be known and all are in
@@ -468,10 +471,6 @@ struct DenseMapInfo<const AA::InstExclusionSetTy *>
   }
 };
 
-/// The value passed to the line option that defines the maximal initialization
-/// chain length.
-LLVM_ABI extern unsigned MaxInitializationChainLength;
-
 ///{
 enum class ChangeStatus {
   CHANGED,
@@ -554,7 +553,7 @@ struct AADepGraph {
   LLVM_ABI void viewGraph();
 
   /// Dump graph to file
-  LLVM_ABI void dumpGraph();
+  LLVM_ABI void dumpGraph(StringRef DotFileNamePrefix);
 
   /// Print dependency graph
   LLVM_ABI void print();
@@ -768,11 +767,10 @@ struct IRPosition {
 
   /// Return the value this abstract attribute is associated with.
   Value &getAssociatedValue() const {
-    if (getCallSiteArgNo() < 0 || isa<Argument>(&getAnchorValue()))
-      return getAnchorValue();
-    assert(isa<CallBase>(&getAnchorValue()) && "Expected a call base!");
-    return *cast<CallBase>(&getAnchorValue())
-                ->getArgOperand(getCallSiteArgNo());
+    // A call site argument position is encoded by the argument operand use.
+    if (getEncodingBits() == ENC_CALL_SITE_ARGUMENT_USE)
+      return *getAsUsePtr()->get();
+    return getAnchorValue();
   }
 
   /// Return the type this abstract attribute is associated with.
@@ -830,9 +828,15 @@ struct IRPosition {
 
   /// Return the attributes associated with this function or call site scope.
   AttributeList getAttrList() const {
-    if (auto *CB = dyn_cast<CallBase>(&getAnchorValue()))
+    return getAttrList(*getAttrListAnchor());
+  }
+
+  /// Return the attributes of \p AttrListAnchor, a function or call site as
+  /// returned by getAttrListAnchor().
+  static AttributeList getAttrList(const Value &AttrListAnchor) {
+    if (auto *CB = dyn_cast<CallBase>(&AttrListAnchor))
       return CB->getAttributes();
-    return getAssociatedFunction()->getAttributes();
+    return cast<Function>(AttrListAnchor).getAttributes();
   }
 
   /// Update the attributes associated with this function or call site scope.
@@ -946,13 +950,16 @@ private:
   /// argument or call site argument. See also `getCalleeArgNo` and
   /// `getCallSiteArgNo`.
   int getArgNo(bool CallbackCalleeArgIfApplicable) const {
-    if (CallbackCalleeArgIfApplicable)
-      if (Argument *Arg = getAssociatedArgument())
-        return Arg->getArgNo();
     switch (getPositionKind()) {
     case IRPosition::IRP_ARGUMENT:
       return cast<Argument>(getAsValuePtr())->getArgNo();
     case IRPosition::IRP_CALL_SITE_ARGUMENT: {
+      // Only call site arguments can be associated with a callback callee
+      // argument.
+      if (CallbackCalleeArgIfApplicable) {
+        if (Argument *Arg = getAssociatedArgument())
+          return Arg->getArgNo();
+      }
       Use &U = *getAsUsePtr();
       return cast<CallBase>(U.getUser())->getArgOperandNo(&U);
     }
@@ -972,7 +979,11 @@ private:
   }
 
   /// Verify internal invariants.
+#ifdef EXPENSIVE_CHECKS
   LLVM_ABI void verify();
+#else
+  void verify() {}
+#endif
 
   /// Return the underlying pointer as Value *, valid for all positions but
   /// IRP_CALL_SITE_ARGUMENT.
@@ -1112,10 +1123,12 @@ struct AnalysisGetter {
     return nullptr;
   }
 
-  /// Invalidates the analyses. Valid only when using the new pass manager.
-  void invalidateAnalyses() {
+  /// Invalidates the analyses of each function in \p M individually, which
+  /// allows preserving invariant function analyses like TargetLibraryInfo.
+  void invalidateAnalyses(Module &M) {
     assert(FAM && "Can only be used from the new PM!");
-    FAM->clear();
+    for (Function &F : M)
+      FAM->invalidate(F, PreservedAnalyses::none());
   }
 
   AnalysisGetter(FunctionAnalysisManager &FAM, bool CachedOnly = false)
@@ -1213,7 +1226,8 @@ struct InformationCache {
   using InstructionVectorTy = SmallVector<Instruction *, 8>;
 
   /// A map type from opcodes to instructions with this opcode.
-  using OpcodeInstMapTy = DenseMap<unsigned, InstructionVectorTy *>;
+  using OpcodeInstMapTy =
+      std::array<InstructionVectorTy *, Instruction::OtherOpsEnd>;
 
   /// Return the map that relates "interesting" opcodes with all instructions
   /// with that opcode in \p F.
@@ -1249,13 +1263,16 @@ struct InformationCache {
     return FI.CalledViaMustTail || FI.ContainsMustTailCall;
   }
 
-  bool isOnlyUsedByAssume(const Instruction &I) const {
+  bool isOnlyUsedByAssume(const Instruction &I) {
+    const Function &F = *I.getFunction();
+    FunctionInfo &FI = getFunctionInfo(F);
+    if (!FI.AssumeOnlyValuesCollected)
+      collectAssumeOnlyValues(FI);
     return AssumeOnlyValues.contains(&I);
   }
 
-  /// Invalidates the cached analyses. Valid only when using the new pass
-  /// manager.
-  void invalidateAnalyses() { AG.invalidateAnalyses(); }
+  /// Invalidates the cached analyses of \p M.
+  void invalidateAnalyses(Module &M) { AG.invalidateAnalyses(M); }
 
   /// Return the analysis result from a pass \p AP for function \p F.
   template <typename AP>
@@ -1296,6 +1313,17 @@ struct InformationCache {
   LLVM_ABI ArrayRef<Function *>
   getIndirectlyCallableFunctions(Attributor &A) const;
 
+  /// Return true if \p F has an exact definition or is inlineable.
+  ///
+  /// This is computed once when the information of \p F is initialized. For
+  /// functions that are not initialized yet, only the definition is checked,
+  /// as InlineableFunctions is also only filled on initialization.
+  bool isExactOrInlineable(const Function &F) const {
+    if (const FunctionInfo *FI = FuncInfoMap.lookup(&F))
+      return FI->IsExactOrInlineable;
+    return F.hasExactDefinition();
+  }
+
   /// Return the flat address space if the associated target has.
   LLVM_ABI std::optional<unsigned> getFlatAddressSpace() const;
 
@@ -1305,9 +1333,12 @@ private:
   struct FunctionInfo {
     LLVM_ABI ~FunctionInfo();
 
+    /// Whether the function has an exact definition or is inlineable.
+    bool IsExactOrInlineable = false;
+
     /// A nested map that remembers all instructions in a function with a
     /// certain instruction opcode (Instruction::getOpcode()).
-    OpcodeInstMapTy OpcodeInstMap;
+    OpcodeInstMapTy OpcodeInstMap = {};
 
     /// A map from functions to their instructions that may read or write
     /// memory.
@@ -1321,6 +1352,10 @@ private:
 
     /// Function has the `"kernel"` attribute
     bool IsKernel;
+
+    /// The values only used by `llvm.assume`s in the function have been added
+    /// to AssumeOnlyValues.
+    bool AssumeOnlyValuesCollected = false;
   };
 
   /// A map type from functions to informatio about it.
@@ -1328,17 +1363,24 @@ private:
 
   /// Return information about the function \p F, potentially by creating it.
   FunctionInfo &getFunctionInfo(const Function &F) {
-    FunctionInfo *&FI = FuncInfoMap[&F];
-    if (!FI) {
-      FI = new (Allocator) FunctionInfo();
-      initializeInformationCache(F, *FI);
-    }
+    auto [It, Inserted] = FuncInfoMap.try_emplace(&F);
+    if (!Inserted)
+      return *It->second;
+
+    // Initialization can grow the map, so don't keep a reference into it.
+    FunctionInfo *FI = new (Allocator) FunctionInfo();
+    It->second = FI;
+    initializeInformationCache(F, *FI);
     return *FI;
   }
 
   /// Vector of functions that might be callable indirectly, i.a., via a
   /// function pointer.
   SmallVector<Function *> IndirectlyCallableFunctions;
+
+  /// Add the values only used by `llvm.assume`s in the function of \p FI to
+  /// AssumeOnlyValues. This is done on demand, as few users need them.
+  LLVM_ABI void collectAssumeOnlyValues(FunctionInfo &FI);
 
   /// Initialize the function information cache \p FI for the function \p F.
   ///
@@ -1373,6 +1415,24 @@ private:
   /// Give the Attributor access to the members so
   /// Attributor::identifyDefaultAbstractAttributes(...) can initialize them.
   friend struct Attributor;
+};
+
+/// A set of kinds of abstract attributes. The kinds declared here are tested
+/// with a bit mask, others with a list of IDs.
+class AAKindSet {
+public:
+  /// Return the set of the kinds of abstract attributes of types \p AATypes.
+  template <typename... AATypes> static constexpr AAKindSet get();
+
+  /// Return true if abstract attributes of type \p AAType are in the set.
+  template <typename AAType> bool contains() const;
+
+private:
+  constexpr AAKindSet(uint64_t Mask, ArrayRef<const char *> IDs)
+      : Mask(Mask), IDs(IDs) {}
+
+  uint64_t Mask;
+  ArrayRef<const char *> IDs;
 };
 
 /// Configuration for the Attributor.
@@ -1419,8 +1479,8 @@ struct AttributorConfig {
   /// Helper to update an underlying call graph and to delete functions.
   CallGraphUpdater &CGUpdater;
 
-  /// If not null, a set limiting the attribute opportunities.
-  DenseSet<const char *> *Allowed = nullptr;
+  /// If set, the only kinds of abstract attributes to create.
+  std::optional<AAKindSet> Allowed;
 
   /// Maximum number of iterations to run until fixpoint.
   std::optional<unsigned> MaxFixpointIterations;
@@ -1485,6 +1545,8 @@ struct Attributor {
 
   LLVM_ABI ~Attributor();
 
+  const IPOOptions &Opts;
+
   /// Run the analyses until a fixpoint is reached or enforced (timeout).
   ///
   /// The attributes registered with this Attributor can be used after as long
@@ -1530,6 +1592,9 @@ struct Attributor {
                                  const AbstractAttribute *QueryingAA,
                                  DepClassTy DepClass, bool ForceUpdate = false,
                                  bool UpdateAfterInit = true) {
+    if (!isAllowed<AAType>())
+      return nullptr;
+
     if (!shouldPropagateCallBaseContext(IRP))
       IRP = IRP.stripCallBaseContext();
 
@@ -1564,10 +1629,14 @@ struct Attributor {
     // Bootstrap the new attribute with an initial update to propagate
     // information, e.g., function -> call site.
     {
-      TimeTraceScope TimeScope("initialize", [&]() {
-        return AA.getName().str() +
-               std::to_string(AA.getIRPosition().getPositionKind());
-      });
+      std::optional<TimeTraceScope> TimeScope;
+      if (TimeTraceEnabled) {
+        TimeScope.emplace("initialize", [&]() {
+          return AA.getName().str() +
+                 std::to_string(AA.getIRPosition().getPositionKind());
+        });
+      }
+
       ++InitializationChainLength;
       AA.initialize(*this);
       --InitializationChainLength;
@@ -1611,6 +1680,10 @@ struct Attributor {
     static_assert(std::is_base_of<AbstractAttribute, AAType>::value,
                   "Cannot query an attribute with a type not derived from "
                   "'AbstractAttribute'!");
+    // Attributes of a kind that is not allowed are never created.
+    if (!isAllowed<AAType>())
+      return nullptr;
+
     // Lookup the abstract attribute of type AAType. If found, return it after
     // registering a dependence of QueryingAA on the one returned attribute.
     AbstractAttribute *AAPtr = AAMap.lookup({&AAType::ID, IRP});
@@ -1629,6 +1702,11 @@ struct Attributor {
     if (!AllowInvalidState && !AA->getState().isValidState())
       return nullptr;
     return AA;
+  }
+
+  /// Return true if abstract attributes of type \p AAType may be created.
+  template <typename AAType> bool isAllowed() const {
+    return !Configuration.Allowed || Configuration.Allowed->contains<AAType>();
   }
 
   /// Allows a query AA to request an update if a new query was received.
@@ -1746,9 +1824,6 @@ struct Attributor {
     if (!AAType::isValidIRPositionForInit(*this, IRP))
       return false;
 
-    if (Configuration.Allowed && !Configuration.Allowed->count(&AAType::ID))
-      return false;
-
     // For now we skip anything in naked and optnone functions.
     const Function *AnchorFn = IRP.getAnchorScope();
     if (AnchorFn && (AnchorFn->hasFnAttribute(Attribute::Naked) ||
@@ -1781,8 +1856,19 @@ struct Attributor {
   /// If a function is exactly defined or it has alwaysinline attribute
   /// and is viable to be inlined, we say it is IPO amendable
   bool isFunctionIPOAmendable(const Function &F) {
-    return F.hasExactDefinition() || InfoCache.InlineableFunctions.count(&F) ||
+    return InfoCache.isExactOrInlineable(F) ||
            (Configuration.IPOAmendableCB && Configuration.IPOAmendableCB(F));
+  }
+
+  /// Return true if the body of the associated function can be used to derive
+  /// information for \p IRP.
+  ///
+  /// That is not the case for the interface (function, argument and return
+  /// positions) of a function that might be replaced by another definition,
+  /// e.g. a linkonce_odr function.
+  bool canUseBodyFor(const IRPosition &IRP) {
+    return !IRP.isFnInterfaceKind() ||
+           isFunctionIPOAmendable(*IRP.getAssociatedFunction());
   }
 
   /// Return whether attributes can participate in fixed-point deduction.
@@ -1927,11 +2013,11 @@ private:
                            bool SkipHasAttrCheck = false);
 
   /// Helper to apply \p CB on all attributes of type \p AttrDescs of \p IRP.
-  template <typename DescTy>
+  /// \p CB is called as `bool(const DescTy &, AttributeSet, AttributeMask &)`
+  /// and returns true if it added attributes to remove to the mask.
+  template <typename DescTy, typename CBTy>
   ChangeStatus updateAttrMap(const IRPosition &IRP, ArrayRef<DescTy> AttrDescs,
-                             function_ref<bool(const DescTy &, AttributeSet,
-                                               AttributeMask &, AttrBuilder &)>
-                                 CB);
+                             CBTy CB);
 
   /// Mapping from functions/call sites to their attributes.
   DenseMap<Value *, AttributeList> AttrsMap;
@@ -1986,7 +2072,7 @@ public:
 
   /// Register \p CB as a simplification callback.
   /// `Attributor::getAssumedSimplified` will use these callbacks before
-  /// we it will ask `AAValueSimplify`. It is important to ensure this
+  /// it asks `AAPotentialValues`. It is important to ensure this
   /// is called before `identifyDefaultAbstractAttributes`, assuming the
   /// latter is called at all.
   using SimplifictionCallbackTy = std::function<std::optional<Value *>(
@@ -2306,12 +2392,14 @@ public:
   /// all call sites are known, hence the function has internal linkage.
   /// If true is returned, \p UsedAssumedInformation is set if assumed
   /// information was used to skip or simplify potential call sites.
+  /// If \p IncludeAssumedDead is set, \p Pred is also invoked on call sites
+  /// that are assumed dead.
   LLVM_ABI bool checkForAllCallSites(function_ref<bool(AbstractCallSite)> Pred,
                                      const Function &Fn,
                                      bool RequireAllCallSites,
                                      const AbstractAttribute *QueryingAA,
                                      bool &UsedAssumedInformation,
-                                     bool CheckPotentiallyDead = false);
+                                     bool IncludeAssumedDead = false);
 
   /// Check \p Pred on all values potentially returned by the function
   /// associated with \p QueryingAA.
@@ -2328,24 +2416,28 @@ public:
   ///
   /// This method will evaluate \p Pred on all instructions with an opcode
   /// present in \p Opcode and return true if \p Pred holds on all of them.
+  /// If \p IncludeAssumedDead is set, \p Pred is also invoked on instructions
+  /// that are assumed dead.
   LLVM_ABI bool checkForAllInstructions(function_ref<bool(Instruction &)> Pred,
                                         const Function *Fn,
                                         const AbstractAttribute *QueryingAA,
                                         ArrayRef<unsigned> Opcodes,
                                         bool &UsedAssumedInformation,
                                         bool CheckBBLivenessOnly = false,
-                                        bool CheckPotentiallyDead = false);
+                                        bool IncludeAssumedDead = false);
 
   /// Check \p Pred on all instructions with an opcode present in \p Opcodes.
   ///
   /// This method will evaluate \p Pred on all instructions with an opcode
   /// present in \p Opcode and return true if \p Pred holds on all of them.
+  /// If \p IncludeAssumedDead is set, \p Pred is also invoked on instructions
+  /// that are assumed dead.
   LLVM_ABI bool checkForAllInstructions(function_ref<bool(Instruction &)> Pred,
                                         const AbstractAttribute &QueryingAA,
                                         ArrayRef<unsigned> Opcodes,
                                         bool &UsedAssumedInformation,
                                         bool CheckBBLivenessOnly = false,
-                                        bool CheckPotentiallyDead = false);
+                                        bool IncludeAssumedDead = false);
 
   /// Check \p Pred on all call-like instructions (=CallBased derived).
   ///
@@ -2354,12 +2446,12 @@ public:
                                        const AbstractAttribute &QueryingAA,
                                        bool &UsedAssumedInformation,
                                        bool CheckBBLivenessOnly = false,
-                                       bool CheckPotentiallyDead = false) {
+                                       bool IncludeAssumedDead = false) {
     return checkForAllInstructions(
         Pred, QueryingAA,
         {(unsigned)Instruction::Invoke, (unsigned)Instruction::CallBr,
          (unsigned)Instruction::Call},
-        UsedAssumedInformation, CheckBBLivenessOnly, CheckPotentiallyDead);
+        UsedAssumedInformation, CheckBBLivenessOnly, IncludeAssumedDead);
   }
 
   /// Check \p Pred on all Read/Write instructions.
@@ -2488,7 +2580,18 @@ private:
   /// the inner level.
   ///{
   using AAMapKeyTy = std::pair<const char *, IRPosition>;
-  DenseMap<AAMapKeyTy, AbstractAttribute *> AAMap;
+  /// The IDs are adjacent bytes and the positions of a value differ only in
+  /// the low bits, both of which the default hash functions mostly ignore.
+  struct AAMapKeyInfo : DenseMapInfo<AAMapKeyTy> {
+    static unsigned getHashValue(const AAMapKeyTy &Key) {
+      const IRPosition &IRP = Key.second;
+      auto ID = reinterpret_cast<uintptr_t>(Key.first);
+      auto Pos = reinterpret_cast<uintptr_t>(static_cast<void *>(IRP));
+      auto Ctx = reinterpret_cast<uintptr_t>(IRP.getCallBaseContext());
+      return detail::combineHashValue(unsigned(ID), unsigned(Pos ^ Ctx));
+    }
+  };
+  DenseMap<AAMapKeyTy, AbstractAttribute *, AAMapKeyInfo> AAMap;
   ///}
 
   /// Map to remember all requested signature changes (= argument replacements).
@@ -2561,6 +2664,11 @@ private:
 
   /// The current initialization chain length. Tracked to avoid stack overflows.
   unsigned InitializationChainLength = 0;
+  const unsigned MaxInitializationChainLength;
+
+  /// Whether time trace scopes are recorded for every initialization and
+  /// update.
+  const bool TimeTraceEnabled = timeTraceProfilerEnabled();
 
   /// Functions, blocks, and instructions we delete after manifest is done.
   ///
@@ -3163,6 +3271,10 @@ struct StateWrapper : public BaseType, public StateTy {
   StateType &getState() override { return *this; }
 
   const StateType &getState() const override { return *this; }
+
+  bool isAtFixpoint() const final { return StateTy::isAtFixpoint(); }
+
+  bool isStateAtFixpoint() const final { return StateTy::isAtFixpoint(); }
 };
 
 /// Helper class that provides common functionality to manifest IR attributes.
@@ -3302,10 +3414,10 @@ struct LLVM_ABI AbstractAttribute : public IRPosition, public AADepGraphNode {
 
   /// Return false if an AA should not be updated for \p IRP.
   static bool isValidIRPositionForUpdate(Attributor &A, const IRPosition &IRP) {
+    if (!IRP.isFnInterfaceKind())
+      return true;
     Function *AssociatedFn = IRP.getAssociatedFunction();
-    bool IsFnInterface = IRP.isFnInterfaceKind();
-    assert((!IsFnInterface || AssociatedFn) &&
-           "Function interface without a function?");
+    assert(AssociatedFn && "Function interface without a function?");
 
     // TODO: Not all attributes require an exact definition. Find a way to
     //       enable deduction for some but not all attributes in case the
@@ -3314,7 +3426,7 @@ struct LLVM_ABI AbstractAttribute : public IRPosition, public AADepGraphNode {
     // TODO: We could always determine abstract attributes and if sufficient
     //       information was found we could duplicate the functions that do not
     //       have an exact definition.
-    return !IsFnInterface || A.isFunctionIPOAmendable(*AssociatedFn);
+    return A.isFunctionIPOAmendable(*AssociatedFn);
   }
 
   /// Initialize the state with the information in the Attributor \p A.
@@ -3338,6 +3450,10 @@ struct LLVM_ABI AbstractAttribute : public IRPosition, public AADepGraphNode {
   /// Return the internal abstract state for inspection.
   virtual StateType &getState() = 0;
   virtual const StateType &getState() const = 0;
+
+  /// Return true if the state is at a fixpoint, like
+  /// getState().isAtFixpoint() but with a single virtual call.
+  virtual bool isStateAtFixpoint() const { return getState().isAtFixpoint(); }
 
   /// Return an IR position, see struct IRPosition.
   const IRPosition &getIRPosition() const { return *this; };
@@ -4201,7 +4317,7 @@ struct AAAlign
   AAAlign(const IRPosition &IRP, Attributor &A) : IRAttribute(IRP) {}
 
   static bool isValidIRPositionForInit(Attributor &A, const IRPosition &IRP) {
-    if (!IRP.getAssociatedType()->isPtrOrPtrVectorTy())
+    if (!IRP.getAssociatedType()->isPointerTy())
       return false;
     return IRAttribute::isValidIRPositionForInit(A, IRP);
   }
@@ -4337,112 +4453,6 @@ struct AANoCapture
 
   /// Unique ID (due to the unique address)
   LLVM_ABI static const char ID;
-};
-
-struct ValueSimplifyStateType : public AbstractState {
-
-  ValueSimplifyStateType(Type *Ty) : Ty(Ty) {}
-
-  static ValueSimplifyStateType getBestState(Type *Ty) {
-    return ValueSimplifyStateType(Ty);
-  }
-  static ValueSimplifyStateType getBestState(const ValueSimplifyStateType &VS) {
-    return getBestState(VS.Ty);
-  }
-
-  /// Return the worst possible representable state.
-  static ValueSimplifyStateType getWorstState(Type *Ty) {
-    ValueSimplifyStateType DS(Ty);
-    DS.indicatePessimisticFixpoint();
-    return DS;
-  }
-  static ValueSimplifyStateType
-  getWorstState(const ValueSimplifyStateType &VS) {
-    return getWorstState(VS.Ty);
-  }
-
-  bool isValidState() const override { return BS.isValidState(); }
-
-  bool isAtFixpoint() const override { return BS.isAtFixpoint(); }
-
-  /// Return the assumed state encoding.
-  ValueSimplifyStateType getAssumed() { return *this; }
-  const ValueSimplifyStateType &getAssumed() const { return *this; }
-
-  ChangeStatus indicatePessimisticFixpoint() override {
-    return BS.indicatePessimisticFixpoint();
-  }
-
-  ChangeStatus indicateOptimisticFixpoint() override {
-    return BS.indicateOptimisticFixpoint();
-  }
-
-  /// "Clamp" this state with \p PVS.
-  ValueSimplifyStateType operator^=(const ValueSimplifyStateType &VS) {
-    BS ^= VS.BS;
-    unionAssumed(VS.SimplifiedAssociatedValue);
-    return *this;
-  }
-
-  bool operator==(const ValueSimplifyStateType &RHS) const {
-    if (isValidState() != RHS.isValidState())
-      return false;
-    if (!isValidState() && !RHS.isValidState())
-      return true;
-    return SimplifiedAssociatedValue == RHS.SimplifiedAssociatedValue;
-  }
-
-protected:
-  /// The type of the original value.
-  Type *Ty;
-
-  /// Merge \p Other into the currently assumed simplified value
-  LLVM_ABI bool unionAssumed(std::optional<Value *> Other);
-
-  /// Helper to track validity and fixpoint
-  BooleanState BS;
-
-  /// An assumed simplified value. Initially, it is set to std::nullopt, which
-  /// means that the value is not clear under current assumption. If in the
-  /// pessimistic state, getAssumedSimplifiedValue doesn't return this value but
-  /// returns orignal associated value.
-  std::optional<Value *> SimplifiedAssociatedValue;
-};
-
-/// An abstract interface for value simplify abstract attribute.
-struct AAValueSimplify
-    : public StateWrapper<ValueSimplifyStateType, AbstractAttribute, Type *> {
-  using Base = StateWrapper<ValueSimplifyStateType, AbstractAttribute, Type *>;
-  AAValueSimplify(const IRPosition &IRP, Attributor &A)
-      : Base(IRP, IRP.getAssociatedType()) {}
-
-  /// Create an abstract attribute view for the position \p IRP.
-  LLVM_ABI static AAValueSimplify &createForPosition(const IRPosition &IRP,
-                                                     Attributor &A);
-
-  StringRef getName() const override { return "AAValueSimplify"; }
-
-  const char *getIdAddr() const override { return &ID; }
-
-  /// This function should return true if the type of the \p AA is
-  /// AAValueSimplify
-  static bool classof(const AbstractAttribute *AA) {
-    return (AA->getIdAddr() == &ID);
-  }
-
-  /// Unique ID (due to the unique address)
-  LLVM_ABI static const char ID;
-
-private:
-  /// Return an assumed simplified value if a single candidate is found. If
-  /// there cannot be one, return original value. If it is not clear yet, return
-  /// std::nullopt.
-  ///
-  /// Use `Attributor::getAssumedSimplified` for value simplification.
-  virtual std::optional<Value *>
-  getAssumedSimplifiedValue(Attributor &A) const = 0;
-
-  friend struct Attributor;
 };
 
 struct AAHeapToStack : public StateWrapper<BooleanState, AbstractAttribute> {
@@ -4844,6 +4854,10 @@ template <typename MemberTy> struct PotentialValuesState : AbstractState {
   PotentialValuesState(bool IsValid)
       : IsValidState(IsValid), UndefIsContained(false) {}
 
+  PotentialValuesState(bool IsValid, unsigned MaxPotentialValues)
+      : IsValidState(IsValid), UndefIsContained(false),
+        MaxPotentialValues(MaxPotentialValues) {}
+
   bool isValidState() const override { return IsValidState.isValidState(); }
 
   bool isAtFixpoint() const override { return IsValidState.isAtFixpoint(); }
@@ -4883,17 +4897,9 @@ template <typename MemberTy> struct PotentialValuesState : AbstractState {
     return Set == RHS.getAssumedSet();
   }
 
-  /// Maximum number of potential values to be tracked.
-  /// This is set by -attributor-max-potential-values command line option
-  static unsigned MaxPotentialValues;
-
   /// Return empty set as the best state of potential values.
-  static PotentialValuesState getBestState() {
-    return PotentialValuesState(true);
-  }
-
   static PotentialValuesState getBestState(const PotentialValuesState &PVS) {
-    return getBestState();
+    return PotentialValuesState(true, PVS.MaxPotentialValues);
   }
 
   /// Return full set as the worst state of potential values.
@@ -4980,6 +4986,9 @@ private:
 
   /// Flag for undef value
   bool UndefIsContained;
+
+  /// Maximum number of potential values to be tracked.
+  unsigned MaxPotentialValues = std::numeric_limits<unsigned>::max();
 };
 
 struct DenormalFPMathState : public AbstractState {
@@ -5093,9 +5102,11 @@ LLVM_ABI raw_ostream &operator<<(raw_ostream &OS,
 ///
 /// For non constant integers see AAPotentialValues.
 struct AAPotentialConstantValues
-    : public StateWrapper<PotentialConstantIntValuesState, AbstractAttribute> {
-  using Base = StateWrapper<PotentialConstantIntValuesState, AbstractAttribute>;
-  AAPotentialConstantValues(const IRPosition &IRP, Attributor &A) : Base(IRP) {}
+    : public StateWrapper<PotentialConstantIntValuesState, AbstractAttribute,
+                          bool, unsigned> {
+  using Base = StateWrapper<PotentialConstantIntValuesState, AbstractAttribute,
+                            bool, unsigned>;
+  LLVM_ABI AAPotentialConstantValues(const IRPosition &IRP, Attributor &A);
 
   static bool isValidIRPositionForInit(Attributor &A, const IRPosition &IRP) {
     if (!IRP.getAssociatedType()->isIntegerTy())
@@ -5113,26 +5124,6 @@ struct AAPotentialConstantValues
   /// Create an abstract attribute view for the position \p IRP.
   LLVM_ABI static AAPotentialConstantValues &
   createForPosition(const IRPosition &IRP, Attributor &A);
-
-  /// Return assumed constant for the associated value
-  std::optional<Constant *>
-  getAssumedConstant(Attributor &A, const Instruction *CtxI = nullptr) const {
-    if (!isValidState())
-      return nullptr;
-    if (getAssumedSet().size() == 1) {
-      Type *Ty = getAssociatedValue().getType();
-      return cast_or_null<Constant>(AA::getWithType(
-          *ConstantInt::get(Ty->getContext(), *(getAssumedSet().begin())),
-          *Ty));
-    }
-    if (getAssumedSet().size() == 0) {
-      if (undefIsContained())
-        return UndefValue::get(getAssociatedValue().getType());
-      return std::nullopt;
-    }
-
-    return nullptr;
-  }
 
   /// Return the minimum trailing zeros of potential constants
   unsigned getAssumedMinTrailingZeros() const {
@@ -6373,6 +6364,83 @@ bool hasAssumedIRAttr(Attributor &A, const AbstractAttribute *QueryingAA,
   };
 }
 } // namespace AA
+
+namespace detail {
+template <typename... AATypes> struct AAKindList {};
+
+/// The abstract attributes declared here, by their bit in AAKindSet.
+using AAKinds = AAKindList<
+    AANoUnwind, AANoSync, AAMustProgress, AANonNull, AANoRecurse, AAWillReturn,
+    AAUndefinedBehavior, AAIntraFnReachability, AANoAlias, AANoFree, AANoReturn,
+    AAIsDead, AADereferenceable, AAAlign, AAInstanceInfo, AANoCapture,
+    AAHeapToStack, AAPrivatizablePtr, AAMemoryBehavior, AAMemoryLocation,
+    AAValueConstantRange, AAPotentialConstantValues, AAPotentialValues,
+    AANoUndef, AANoFPClass, AACallEdges, AAExecutionDomain,
+    AAInterFnReachability, AANonConvergent, AAPointerInfo, AAAssumptionInfo,
+    AAUnderlyingObjects, AAInvariantLoadPointer, AAAddressSpace,
+    AANoAliasAddrSpace, AAAllocationInfo, AAGlobalValueInfo, AAIndirectCallInfo,
+    AADenormalFPMath>;
+
+template <typename... AATypes>
+constexpr size_t getNumAAKinds(AAKindList<AATypes...>) {
+  return sizeof...(AATypes);
+}
+
+constexpr size_t NumAAKinds = getNumAAKinds(AAKinds());
+static_assert(NumAAKinds <= 64, "Too many kinds for the mask");
+
+/// Return the bit of \p AAType in AAKindSet, or the number of kinds if it has
+/// none. The kinds are compared by type since older compilers cannot compare
+/// the addresses of IDs in constant expressions, and MSVC rejects the
+/// addresses of internal IDs as template arguments.
+template <typename AAType, typename... AATypes>
+constexpr size_t getAAKindBit(AAKindList<AATypes...>) {
+  constexpr bool Matches[] = {std::is_same_v<AAType, AATypes>...};
+  for (size_t I = 0; I != sizeof...(AATypes); ++I) {
+    if (Matches[I])
+      return I;
+  }
+  return sizeof...(AATypes);
+}
+
+/// Return the bit of \p AAType in the mask of AAKindSet, or 0 if it has none.
+template <typename AAType> constexpr uint64_t getAAKindMask() {
+  constexpr size_t Bit = getAAKindBit<AAType>(AAKinds());
+  return Bit < NumAAKinds ? uint64_t(1) << Bit : 0;
+}
+
+/// Return the number of \p AATypes without a bit in the mask of AAKindSet.
+template <typename... AATypes> constexpr size_t getNumAAKindsWithoutBit() {
+  return (0 + ... + (getAAKindMask<AATypes>() == 0));
+}
+
+/// The storage of the IDs of the kinds of an AAKindSet without a bit in the
+/// mask.
+template <typename... AATypes>
+constexpr auto AAKindSetIDs = [] {
+  constexpr bool HasBit[] = {(getAAKindMask<AATypes>() != 0)...};
+  const char *const AllIDs[] = {&AATypes::ID...};
+  std::array<const char *, getNumAAKindsWithoutBit<AATypes...>()> IDs{};
+  for (size_t I = 0, N = 0; I != sizeof...(AATypes); ++I) {
+    if (!HasBit[I])
+      IDs[N++] = AllIDs[I];
+  }
+  return IDs;
+}();
+} // namespace detail
+
+template <typename... AATypes> constexpr AAKindSet AAKindSet::get() {
+  return AAKindSet((detail::getAAKindMask<AATypes>() | ...),
+                   detail::AAKindSetIDs<AATypes...>);
+}
+
+template <typename AAType> bool AAKindSet::contains() const {
+  constexpr uint64_t KindMask = detail::getAAKindMask<AAType>();
+  if constexpr (KindMask != 0)
+    return Mask & KindMask;
+  else
+    return is_contained(IDs, &AAType::ID);
+}
 
 } // end namespace llvm
 

@@ -129,6 +129,9 @@ enum : uint64_t {
   VOP3_OPSEL = UINT64_C(1) << 42,
   maybeAtomic = UINT64_C(1) << 43,
 
+  // A load or store pseudo of the VGPR "as memory" address space (13).
+  VGPRAsMem = UINT64_C(1) << 44,
+
   // Is a clamp on FP type.
   FPClamp = UINT64_C(1) << 45,
 
@@ -321,6 +324,9 @@ template <typename... T> constexpr bool hasVOP3OpSel(const T &...O) {
 }
 template <typename... T> constexpr bool isMaybeAtomic(const T &...O) {
   return getTSFlags(O...) & DontUseRawTSFlags::maybeAtomic;
+}
+template <typename... T> constexpr bool isVGPRAsMem(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::VGPRAsMem;
 }
 template <typename... T> constexpr bool hasFPClamp(const T &...O) {
   return getTSFlags(O...) & DontUseRawTSFlags::FPClamp;
@@ -559,7 +565,8 @@ namespace EncValues { // Encoding values of enum9/8/7 operands
 
 enum : unsigned {
   SGPR_MIN = 0,
-  SGPR_MAX_SI = 101,
+  SGPR_MAX_SI = 103,
+  SGPR_MAX_VI = 101,
   SGPR_MAX_GFX10 = 105,
   TTMP_VI_MIN = 112,
   TTMP_VI_MAX = 123,
@@ -569,6 +576,7 @@ enum : unsigned {
   INLINE_INTEGER_C_POSITIVE_MAX = 192, // 64
   INLINE_INTEGER_C_MAX = 208,
   INLINE_FLOATING_C_MIN = 240,
+  INLINE_FLOATING_C_MAX_GFX6_GFX7 = 247,
   INLINE_FLOATING_C_MAX = 248,
   LITERAL64_CONST = 254,
   LITERAL_CONST = 255,
@@ -1377,6 +1385,7 @@ enum SyntheticAperture {
   None = 0x00000000,
 
   BARRIER = 0x00000001,
+  VGPR = 0x00000003,
 };
 } // namespace SyntheticAperture
 

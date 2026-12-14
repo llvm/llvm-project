@@ -134,6 +134,20 @@ struct LinkOptions {
   LinkOptions() = default;
 };
 
+/// Check both buffered writes and the final close while the caller can still
+/// return the error. The "-" output shares the process's stdout.
+inline Error finishOutput(raw_fd_ostream &OS, StringRef Path) {
+  if (Path == "-")
+    OS.flush();
+  else
+    OS.close();
+  if (std::error_code EC = OS.error()) {
+    OS.clear_error();
+    return createFileError(Path, EC);
+  }
+  return Error::success();
+}
+
 inline void warn(Twine Warning, Twine Context = {}) {
   WithColor::warning() << Warning + "\n";
   if (!Context.isTriviallyEmpty())
