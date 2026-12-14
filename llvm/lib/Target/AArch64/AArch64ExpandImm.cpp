@@ -592,13 +592,14 @@ static bool tryShiftedCopy(uint64_t Imm, SmallVectorImpl<ImmInsnModel> &Insn) {
   if (!Base || Base == Imm)
     return false;
 
-  for (unsigned Shift = 17; Shift < 48; ++Shift)
+  for (unsigned Shift = 17; Shift < 48; ++Shift) {
     if ((Base | (Base << Shift)) == Imm) {
       expandMOVImmSimple(Base, 64, /*OneChunks=*/0, /*ZeroChunks=*/2, Insn);
       Insn.push_back({AArch64::ORRXrs, 0,
                       AArch64_AM::getShifterImm(AArch64_AM::LSL, Shift)});
       return true;
     }
+  }
 
   return false;
 }
