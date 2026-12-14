@@ -2613,6 +2613,28 @@ void AccessAnalysis::buildDependenceSets(const MemoryDepChecker &DepChecker) {
   }
 }
 
+/// True if \p V is and/urem/srem, possibly through integer casts.
+static bool isPeriodicIndex(Value *V) {
+  SmallPtrSet<Value *, 4> Visited;
+  while (V && Visited.insert(V).second) {
+    if (auto *BO = dyn_cast<BinaryOperator>(V)) {
+      unsigned Op = BO->getOpcode();
+      return Op == Instruction::And || Op == Instruction::URem ||
+             Op == Instruction::SRem;
+    }
+    auto *CI = dyn_cast<CastInst>(V);
+    if (!CI || !CI->isIntegerCast())
+      return false;
+    V = CI->getOperand(0);
+  }
+  return false;
+}
+
+bool llvm::hasPeriodicGEPIndex(Value *Ptr) {
+  auto *GEP = dyn_cast<GEPOperator>(Ptr);
+  return GEP && any_of(GEP->indices(), isPeriodicIndex);
+}
+
 /// Check whether the access through \p Ptr has a constant stride.
 std::optional<int64_t>
 llvm::getPtrStride(PredicatedScalarEvolution &PSE, Type *AccessTy, Value *Ptr,

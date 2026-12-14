@@ -349,6 +349,11 @@ void LoopVectorizationLegality::collectUnitStridePredicates() const {
 
 int LoopVectorizationLegality::isConsecutivePtr(Type *AccessTy,
                                                 Value *Ptr) const {
+  // Masked/periodic GEP indices are not consecutive even if Predicated SCEV
+  // rewrites them to affine AddRecs under invented NUSW (e.g. m[i & 3]).
+  if (hasPeriodicGEPIndex(Ptr))
+    return 0;
+
   // FIXME: Currently, the set of symbolic strides is sometimes queried before
   // it's collected.  This happens from canVectorizeWithIfConvert, when the
   // pointer is checked to reference consecutive elements suitable for a

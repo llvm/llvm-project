@@ -1269,7 +1269,7 @@ void InterleavedAccessInfo::collectConstStrideAccesses(
       // cannot be part of a group, but their dependences with group members
       // are still checked.
       int64_t Stride = 0;
-      if (!hasIrregularType(ElementTy, DL))
+      if (!hasIrregularType(ElementTy, DL) && !hasPeriodicGEPIndex(Ptr))
         Stride = getPtrStride(PSE, ElementTy, Ptr, TheLoop, *DT, Strides,
                               /*ShouldCheckWrap=*/false, Predicates)
                      .value_or(0);

@@ -952,6 +952,12 @@ LLVM_ABI std::optional<int64_t>
 getStrideFromAddRec(const SCEVAddRecExpr *AR, const Loop *Lp, Type *AccessTy,
                     Value *Ptr, PredicatedScalarEvolution &PSE);
 
+/// True if \p Ptr is a GEP whose index is and/urem/srem (through integer
+/// casts). Such addresses are periodic, not constant-stride, even when
+/// Predicated SCEV rewrites them to affine AddRecs under invented wrap
+/// predicates.
+LLVM_ABI bool hasPeriodicGEPIndex(Value *Ptr);
+
 /// If the pointer has a constant stride return it in units of the access type
 /// size. If the pointer is loop-invariant, return 0. Otherwise return
 /// std::nullopt.

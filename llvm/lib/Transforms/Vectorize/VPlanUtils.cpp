@@ -412,6 +412,10 @@ vputils::getConstantStride(VPValue *Addr, Type *AccessTy,
                            PredicatedScalarEvolution &PSE, const Loop *L) {
   if (hasIrregularType(AccessTy, L->getHeader()->getDataLayout()))
     return {};
+  // Match getPtrStride: Predicated SCEV may rewrite masked indices to affine
+  // AddRecs, but those must not be treated as consecutive for widening.
+  if (Value *IRPtr = Addr->getUnderlyingValue(); hasPeriodicGEPIndex(IRPtr))
+    return {};
   const SCEV *AddrSCEV = getSCEVExprForVPValue(Addr, PSE, L);
   auto *AddRec = dyn_cast<SCEVAddRecExpr>(AddrSCEV);
   if (!AddRec)
