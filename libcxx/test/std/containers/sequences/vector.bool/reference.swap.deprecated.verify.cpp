@@ -10,12 +10,12 @@
 
 // <vector>
 
-// vector<bool>;
+// template<class Allocator>
+// class vector<bool, Allocator>;
 // static void swap(reference x, reference y) noexcept; // deprecated in C++26
 
 #include <vector>
 
-#include "test_macros.h"
 #include "min_allocator.h"
 
 void test() {

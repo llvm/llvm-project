@@ -27,7 +27,7 @@ TEST_CONSTEXPR_CXX23 void test_index() {
   static_assert(!std::is_assignable<const BRef, bool>::value, "");
 #endif
 
-  std::vector<std::bitset<N> > const cases = get_test_cases<N>();
+  const std::vector<std::bitset<N> > cases = get_test_cases<N>();
   for (std::size_t c = 0; c != cases.size(); ++c) {
     std::bitset<N> v1 = cases[c];
     if (v1.size() > 0) {

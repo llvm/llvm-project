@@ -70,17 +70,20 @@ TEST_CONSTEXPR_CXX23 void test() {
   r1      = true;
   r2      = false;
 
+  ASSERT_SAME_TYPE(void, decltype(swap(r1, r2)));
   ASSERT_NOEXCEPT(swap(r1, r2));
   swap(r1, r2);
   assert(v[0] == false);
   assert(v[1] == true);
 
   bool b1 = true;
+  ASSERT_SAME_TYPE(void, decltype(swap(r1, b1)));
   ASSERT_NOEXCEPT(swap(r1, b1));
   swap(r1, b1);
   assert(v[0] == true);
   assert(b1 == false);
 
+  ASSERT_SAME_TYPE(void, decltype(swap(b1, r1)));
   ASSERT_NOEXCEPT(swap(b1, r1));
   swap(b1, r1);
   assert(v[0] == false);
