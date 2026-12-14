@@ -24,8 +24,10 @@
 // CHECK-SAME: "-internal-isystem" "{{.*}}include"
 
 /// Check use of explicit sysroot.
-// RUN: rm -rf %S/Inputs/nintendo_nn_tree/lib && mkdir -p %S/Inputs/nintendo_nn_tree/lib
-// RUN: %clang -### --target=aarch64-nintendo-nn --sysroot=%S/Inputs/nintendo_nn_tree %s 2>&1 \
+// RUN: rm -rf %t.dir
+// RUN: mkdir -p %t.dir/_nn_sysroot/include
+// RUN: mkdir -p %t.dir/_nn_sysroot/lib
+// RUN: %clang -### --target=aarch64-nintendo-nn --sysroot=%t.dir/_nn_sysroot %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=SYSROOT %s
 // SYSROOT: "-isysroot" "[[SYSROOT:[^"]+]]"
 // SYSROOT-SAME: "-internal-isystem" "[[SYSROOT]]{{/|\\\\}}include{{/|\\\\}}aarch64-nintendo-nn"
@@ -37,10 +39,8 @@
 // NOSTD: "-resource-dir"
 // NOSTD-NOT: "-internal-isystem" "{{.*}}include{{/|\\\\}}aarch64-nintendo-nn"
 
-// RUN: ln -sf %clang %S/Inputs/nintendo_nn_tree/bin/clang
-// RUN: rm -rf %S/Inputs/nintendo_nn_tree/lib
-
 /// Check warning of incomplete layout (missing lib).
+// RUN: ln -sf %clang %S/Inputs/nintendo_nn_tree/bin/clang
 // RUN: %S/Inputs/nintendo_nn_tree/bin/clang -### --target=aarch64-nintendo-nn -no-canonical-prefixes %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=WARN %s
 // WARN: warning: invalid Nintendo toolchain layout
