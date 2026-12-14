@@ -67,11 +67,11 @@ void check_array_value_init() {
   new (int S::*[3][4][5]) ();
 
   // CHECK: call noalias noundef nonnull ptr @_Zna{{.}}(i{{32 noundef 240|64 noundef 480}})
-  // CHECK: getelementptr inbounds i{{32|64}}, ptr {{.*}}, i{{32|64}} 60
+  // CHECK: getelementptr inbounds i8, ptr {{.*}}, i{{32|64}} 240
 
   // CHECK: phi
   // CHECK: store i{{32|64}} -1,
-  // CHECK: getelementptr inbounds i{{32|64}}, ptr {{.*}}, i{{32|64}} 1
+  // CHECK: getelementptr inbounds i8, ptr {{.*}}, i{{32|64}} 4
   // CHECK: icmp eq
   // CHECK: br i1
 }
@@ -172,14 +172,14 @@ void string_sufficient_paren() {
 void aggr_exact() {
   // CHECK-NOT: icmp
   // CHECK: %[[MEM:.*]] = call noalias noundef nonnull ptr @_Zna{{.}}(i{{32|64}} noundef 16)
-  // CHECK: %[[FIELD:.*]] = getelementptr inbounds nuw %[[AGGR:.*]], ptr %[[MEM]], i32 0, i32 0{{$}}
+  // CHECK: %[[FIELD:.*]] = getelementptr inbounds nuw i8, ptr %[[MEM]], i32 0
   // CHECK: store i32 1, ptr %[[FIELD]]
-  // CHECK: %[[FIELD:.*]] = getelementptr inbounds nuw %[[AGGR]], ptr %[[MEM]], i32 0, i32 1{{$}}
+  // CHECK: %[[FIELD:.*]] = getelementptr inbounds nuw i8, ptr %[[MEM]], i32 4
   // CHECK: store i32 2, ptr %[[FIELD]]
-  // CHECK: %[[PTR1:.*]] = getelementptr inbounds %[[AGGR]], ptr %[[MEM]], i32 1{{$}}
-  // CHECK: %[[FIELD:.*]] = getelementptr inbounds nuw %[[AGGR]], ptr %[[PTR1]], i32 0, i32 0{{$}}
+  // CHECK: %[[PTR1:.*]] = getelementptr inbounds i8, ptr %[[MEM]], i32 8
+  // CHECK: %[[FIELD:.*]] = getelementptr inbounds nuw i8, ptr %[[PTR1]], i32 0
   // CHECK: store i32 3, ptr %[[FIELD]]
-  // CHECK: %[[FIELD:.*]] = getelementptr inbounds nuw %[[AGGR]], ptr %[[PTR1]], i32 0, i32 1{{$}}
+  // CHECK: %[[FIELD:.*]] = getelementptr inbounds nuw i8, ptr %[[PTR1]], i32 4
   // CHECK: store i32 0, ptr %[[FIELD]]
   // CHECK-NOT: store
   // CHECK-NOT: memset
@@ -191,16 +191,16 @@ void aggr_exact() {
 void aggr_sufficient(int n) {
   // CHECK: icmp ult i32 %{{.*}}, 2
   // CHECK: %[[MEM:.*]] = call noalias noundef nonnull ptr @_Zna{{.}}(
-  // CHECK: %[[FIELD:.*]] = getelementptr inbounds nuw %[[AGGR:.*]], ptr %[[MEM]], i32 0, i32 0{{$}}
+  // CHECK: %[[FIELD:.*]] = getelementptr inbounds nuw i8, ptr %[[MEM]], i32 0
   // CHECK: store i32 1, ptr %[[FIELD]]
-  // CHECK: %[[FIELD:.*]] = getelementptr inbounds nuw %[[AGGR]], ptr %[[MEM]], i32 0, i32 1{{$}}
+  // CHECK: %[[FIELD:.*]] = getelementptr inbounds nuw i8, ptr %[[MEM]], i32 4
   // CHECK: store i32 2, ptr %[[FIELD]]
-  // CHECK: %[[PTR1:.*]] = getelementptr inbounds %[[AGGR]], ptr %[[MEM]], i32 1{{$}}
-  // CHECK: %[[FIELD:.*]] = getelementptr inbounds nuw %[[AGGR]], ptr %[[PTR1]], i32 0, i32 0{{$}}
+  // CHECK: %[[PTR1:.*]] = getelementptr inbounds i8, ptr %[[MEM]], i32 8
+  // CHECK: %[[FIELD:.*]] = getelementptr inbounds nuw i8, ptr %[[PTR1]], i32 0
   // CHECK: store i32 3, ptr %[[FIELD]]
-  // CHECK: %[[FIELD:.*]] = getelementptr inbounds nuw %[[AGGR]], ptr %[[PTR1]], i32 0, i32 1{{$}}
+  // CHECK: %[[FIELD:.*]] = getelementptr inbounds nuw i8, ptr %[[PTR1]], i32 4
   // CHECK: store i32 0, ptr %[[FIELD]]
-  // CHECK: %[[PTR2:.*]] = getelementptr inbounds %[[AGGR]], ptr %[[PTR1]], i32 1{{$}}
+  // CHECK: %[[PTR2:.*]] = getelementptr inbounds i8, ptr %[[PTR1]], i32 8
   // CHECK: %[[REMAIN:.*]] = sub i32 {{.*}}, 16
   // CHECK: call void @llvm.memset{{.*}}(ptr align {{[0-9]+}} %[[PTR2]], i8 0, i32 %[[REMAIN]],
   struct Aggr { int a, b; };

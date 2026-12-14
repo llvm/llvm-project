@@ -69,10 +69,8 @@
 
 #include <optional>
 
-namespace fir {
 #define GEN_PASS_DEF_LOOPVERSIONING
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "flang-loop-versioning"
 

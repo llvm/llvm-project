@@ -65,6 +65,13 @@
 //  Ryu Printf table and long doubles use their specialized implementation. This
 //  provides good performance and binary size.
 
+// The non specialized long double implementation uses the Ryu Printf table,
+// which only covers the long double range in its mega table form.
+#if defined(LIBC_COPT_FLOAT_TO_STR_NO_SPECIALIZE_LD) &&                        \
+    !defined(LIBC_COPT_FLOAT_TO_STR_USE_MEGA_LONG_DOUBLE_TABLE)
+#define LIBC_COPT_FLOAT_TO_STR_USE_MEGA_LONG_DOUBLE_TABLE
+#endif
+
 #ifdef LIBC_COPT_FLOAT_TO_STR_USE_MEGA_LONG_DOUBLE_TABLE
 #include "src/__support/ryu_long_double_constants.h"
 #else

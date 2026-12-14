@@ -57,17 +57,17 @@ __attribute__((noinline)) bool TriggerInvalidBoolLoad() {
   return *reinterpret_cast<bool *>(&C);
 }
 
-__attribute__((noinline)) int TriggerMisalignedLoad() {
+__attribute__((noinline)) int TriggerAlignmentAssumption() {
   alignas(int) char Buffer[2 * sizeof(int)] = {};
-  int *Misaligned = reinterpret_cast<int *>(Buffer + 1);
-  return *Misaligned;
+  void *Misaligned = __builtin_assume_aligned(Buffer + 1, alignof(int));
+  return Misaligned != nullptr;
 }
 
 int main() {
   volatile int Sink = 0;
   Sink += TriggerSignedOverflow();
   Sink += TriggerInvalidBoolLoad();
-  Sink += TriggerMisalignedLoad();
+  Sink += TriggerAlignmentAssumption();
 
   if (BeginCount != 3) {
     printf("%s ERROR: Unexpected count\n", __FUNCTION__);

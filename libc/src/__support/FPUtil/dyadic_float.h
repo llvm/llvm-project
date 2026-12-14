@@ -76,15 +76,9 @@ rounding_direction(const LIBC_NAMESPACE::UInt<Bits> &value, size_t rshift,
   case FE_TOWARDZERO:
     return -1;
   case FE_DOWNWARD:
-    return logical_sign.is_neg() &&
-                   (rshift < Bits && (value << (Bits - rshift)) != 0)
-               ? +1
-               : -1;
+    return logical_sign.is_neg() ? +1 : -1;
   case FE_UPWARD:
-    return logical_sign.is_pos() &&
-                   (rshift < Bits && (value << (Bits - rshift)) != 0)
-               ? +1
-               : -1;
+    return logical_sign.is_pos() ? +1 : -1;
   default:
     __builtin_unreachable();
   }

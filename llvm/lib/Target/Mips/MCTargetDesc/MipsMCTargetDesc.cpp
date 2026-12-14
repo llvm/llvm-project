@@ -249,12 +249,18 @@ static MCRegisterInfo *createMipsMCRegisterInfo(const Triple &TT) {
   return X;
 }
 
-void MIPS_MC::setDefaultFP64(MCSubtargetInfo &STI, StringRef FS) {
-  for (StringRef Feature : llvm::split(FS, ','))
-    if (Feature == "+fp64" || Feature == "-fp64")
-      return;
-  if ((STI.hasFeature(Mips::FeatureMips3) ||
-       STI.hasFeature(Mips::FeatureMips32r6)) &&
+void MIPS_MC::setDefaultRegisterSizes(MCSubtargetInfo &STI, StringRef FS) {
+  bool ExplicitGP64 = false, ExplicitFP64 = false;
+  for (StringRef Feature : llvm::split(FS, ',')) {
+    if (Feature == "+gp64" || Feature == "-gp64")
+      ExplicitGP64 = true;
+    else if (Feature == "+fp64" || Feature == "-fp64")
+      ExplicitFP64 = true;
+  }
+  bool Mips3 = STI.hasFeature(Mips::FeatureMips3);
+  if (!ExplicitGP64 && Mips3 && !STI.hasFeature(Mips::FeatureGP64Bit))
+    STI.ToggleFeature(Mips::FeatureGP64Bit);
+  if (!ExplicitFP64 && (Mips3 || STI.hasFeature(Mips::FeatureMips32r6)) &&
       !STI.hasFeature(Mips::FeatureFP64Bit))
     STI.ToggleFeature(Mips::FeatureFP64Bit);
 }
@@ -264,7 +270,7 @@ static MCSubtargetInfo *createMipsMCSubtargetInfo(const Triple &TT,
   CPU = MIPS_MC::selectMipsCPU(TT, CPU);
   MCSubtargetInfo *STI =
       createMipsMCSubtargetInfoImpl(TT, CPU, /*TuneCPU*/ CPU, FS);
-  MIPS_MC::setDefaultFP64(*STI, FS);
+  MIPS_MC::setDefaultRegisterSizes(*STI, FS);
   return STI;
 }
 

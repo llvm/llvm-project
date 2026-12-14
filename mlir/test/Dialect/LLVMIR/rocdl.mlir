@@ -53,6 +53,8 @@ func.func @rocdl_special_regs() -> i32 {
   %11 = rocdl.cluster.workgroup.id.z : i32
   // CHECK: rocdl.wave.id : i32
   %12 = rocdl.wave.id : i32
+  // CHECK: rocdl.dispatch.index : i32
+  %13 = rocdl.dispatch.index : i32
   llvm.return %0 : i32
 }
 
