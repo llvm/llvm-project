@@ -970,7 +970,7 @@ endif()
 # Used to test building the llvm shared library with explicit symbol visibility on
 # Windows, Linux and macOS. For ELF and Mach-O platforms default symbol visibility
 # is set to hidden.
-set(LLVM_BUILD_LLVM_DYLIB_VIS FALSE CACHE BOOL "")
+set(LLVM_BUILD_LLVM_DYLIB_VIS ON CACHE BOOL "")
 mark_as_advanced(LLVM_BUILD_LLVM_DYLIB_VIS)
 
 set(CAN_BUILD_LLVM_DYLIB OFF)
@@ -978,7 +978,7 @@ if(NOT MSVC OR LLVM_BUILD_LLVM_DYLIB_VIS)
   set(CAN_BUILD_LLVM_DYLIB ON)
 endif()
 
-cmake_dependent_option(LLVM_LINK_LLVM_DYLIB "Link tools against the libllvm dynamic library" OFF
+cmake_dependent_option(LLVM_LINK_LLVM_DYLIB "Link tools against the libllvm dynamic library" ON
                        "CAN_BUILD_LLVM_DYLIB" OFF)
 
 set(LLVM_BUILD_LLVM_DYLIB_default OFF)
