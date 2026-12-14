@@ -1272,13 +1272,6 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
       KnownSrc.knownNot(~DemandedSrcMask);
 
-      // sqrt(-x) = nan, but be careful of negative subnormals flushed to 0.
-      // TODO: This becomes redundant if KnownFPClass::sqrt rules out
-      // fcPosNormal.
-      if (KnownSrc.isKnownNever(fcPositive) &&
-          KnownSrc.isKnownNeverLogicalZero(Mode))
-        return ConstantFP::getQNaN(VTy);
-
       Known = KnownFPClass::sqrt(KnownSrc, Mode, HasNSZ);
       Known.knownNot(~DemandedMask);
 
