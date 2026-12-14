@@ -337,3 +337,7 @@ DeviceTy &DeviceManagerTy::getDeviceOrAbort(acc_device_t DeviceType,
                    << toString(DeviceOrErr.takeError());
   return *DeviceOrErr;
 }
+
+DeviceTy &DeviceManagerTy::getDeviceOrAbort(int DeviceNum) {
+  return getDeviceOrAbort(acc_device_current, DeviceNum);
+}
