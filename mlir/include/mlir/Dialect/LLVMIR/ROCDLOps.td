@@ -221,6 +221,12 @@ def ROCDL_DsPermuteOp : ROCDL_ConcreteNonMemIntrOp<"ds_permute", [], 1>,
     Each active lane sends its `src` value to the destination lane
     selected by `index`, which is expressed in bytes (4 bytes per lane).
     In contrast, `rocdl.ds_bpermute` reads from the selected lane.
+
+    Example:
+    ```mlir
+    // Scatter each lane's value to the lane selected by %index.
+    %0 = rocdl.ds_permute %index, %src : (i32, i32) -> i32
+    ```
   }];
 }
 
