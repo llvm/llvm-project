@@ -227,6 +227,11 @@ public:
   // Pseudo regs are not allowed
   unsigned getHWRegIndex(MCRegister Reg) const;
 
+  /// Bound the unsigned dword index in M0 at MI using its local definitions.
+  /// Return no bound if any value greater than Max is possible.
+  std::optional<unsigned> getM0IndexBound(const MachineInstr &MI,
+                                          unsigned Max) const;
+
   LLVM_READONLY
   const TargetRegisterClass *getVGPRClassForBitWidth(unsigned BitWidth) const;
 

@@ -132,6 +132,7 @@ define float @mubuf_vgpr(ptr addrspace(8) %i, i32 %c) #0 {
 ; GFX1100_W64-NEXT:    s_mov_b64 exec, s[4:5]
 ; GFX1100_W64-NEXT:    s_waitcnt vmcnt(0)
 ; GFX1100_W64-NEXT:    v_mov_b32_e32 v0, v5
+; GFX1100_W64-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1100_W64-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; W64-O0-LABEL: mubuf_vgpr:

@@ -3741,6 +3741,71 @@ unsigned SIRegisterInfo::getHWRegIndex(MCRegister Reg) const {
   return getEncodingValue(Reg) & AMDGPU::HWEncoding::REG_IDX_MASK;
 }
 
+std::optional<unsigned> SIRegisterInfo::getM0IndexBound(const MachineInstr &MI,
+                                                        unsigned Max) const {
+  Register Index = AMDGPU::M0;
+  unsigned Shift = 0;
+  unsigned Limit = 16;
+  auto Bound = [&](uint32_t Value) -> std::optional<unsigned> {
+    if (Value > (Max >> Shift))
+      return std::nullopt;
+    return Value << Shift;
+  };
+
+  for (auto I = std::next(MI.getReverseIterator()),
+            E = MI.getParent()->instr_rend();
+       I != E && Limit; ++I) {
+    // The raw instruction iterator visits each member. A BUNDLE header
+    // summarizes the members and can retain a coalesced index setup.
+    if (I->getOpcode() == TargetOpcode::BUNDLE)
+      continue;
+    if (I->isMetaInstruction() || I->getOpcode() == AMDGPU::V_NOP_e32 ||
+        I->getOpcode() == AMDGPU::S_NOP)
+      continue;
+    --Limit;
+    if (I->isCall() || I->isInlineAsm())
+      break;
+    if (!I->modifiesRegister(Index, this))
+      continue;
+
+    const MachineOperand *Src;
+    if (I->getOpcode() == AMDGPU::S_SET_GPR_IDX_ON && Index == AMDGPU::M0) {
+      // The index is copied into M0 by the first instruction of the bundle.
+      Src = &I->getOperand(0);
+    } else {
+      if (!I->getNumExplicitDefs() || I->getOperand(0).getReg() != Index)
+        break;
+      switch (I->getOpcode()) {
+      default:
+        return std::nullopt;
+      case AMDGPU::S_AND_B32:
+        for (const auto &Op : I->explicit_uses())
+          if (Op.isImm())
+            return Bound(Op.getImm());
+        return std::nullopt;
+      case AMDGPU::S_LSHL_B32: {
+        // Wider vector elements are indexed in dwords. Only follow a
+        // constant scale if the entire bounded range fits without wrapping.
+        const auto &Amount = I->getOperand(2);
+        if (!Amount.isImm() || uint64_t(Amount.getImm()) >= 32 - Shift)
+          return std::nullopt;
+        Shift += Amount.getImm();
+        break;
+      }
+      case AMDGPU::S_MOV_B32:
+        break;
+      }
+      Src = &I->getOperand(1);
+    }
+    if (Src->isImm())
+      return Bound(Src->getImm());
+    if (!Src->isReg() || Src->isUndef() || Src->getSubReg())
+      break;
+    Index = Src->getReg();
+  }
+  return std::nullopt;
+}
+
 static const TargetRegisterClass *
 getAnyVGPRClassForBitWidth(unsigned BitWidth) {
   if (BitWidth == 64)

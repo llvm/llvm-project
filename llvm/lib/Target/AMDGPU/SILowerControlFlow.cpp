@@ -102,13 +102,6 @@ private:
 
   MachineBasicBlock *process(MachineInstr &MI);
 
-  // Skip to the next instruction, ignoring debug instructions, and trivial
-  // block boundaries (blocks that have one (typically fallthrough) successor,
-  // and the successor has one predecessor.
-  MachineBasicBlock::iterator
-  skipIgnoreExecInstsTrivialSucc(MachineBasicBlock &MBB,
-                                 MachineBasicBlock::iterator It) const;
-
   /// Find the insertion point for a new conditional branch.
   MachineBasicBlock::iterator
   skipToUncondBrOrEnd(MachineBasicBlock &MBB,
@@ -430,36 +423,6 @@ void SILowerControlFlow::emitLoop(MachineInstr &MI) {
   MI.eraseFromParent();
 }
 
-MachineBasicBlock::iterator
-SILowerControlFlow::skipIgnoreExecInstsTrivialSucc(
-  MachineBasicBlock &MBB, MachineBasicBlock::iterator It) const {
-
-  SmallPtrSet<const MachineBasicBlock *, 4> Visited;
-  MachineBasicBlock *B = &MBB;
-  do {
-    if (!Visited.insert(B).second)
-      return MBB.end();
-
-    auto E = B->end();
-    for ( ; It != E; ++It) {
-      if (TII->mayReadEXEC(*MRI, *It))
-        break;
-    }
-
-    if (It != E)
-      return It;
-
-    if (B->succ_size() != 1)
-      return MBB.end();
-
-    // If there is one trivial successor, advance to the next block.
-    MachineBasicBlock *Succ = *B->succ_begin();
-
-    It = Succ->begin();
-    B = Succ;
-  } while (true);
-}
-
 MachineBasicBlock *SILowerControlFlow::emitEndCf(MachineInstr &MI) {
   MachineBasicBlock &MBB = *MI.getParent();
   const DebugLoc &DL = MI.getDebugLoc();
@@ -592,17 +555,37 @@ void SILowerControlFlow::combineMasks(MachineInstr &MI) {
     MRI->getUniqueVRegDef(Reg)->eraseFromParent();
 }
 
+// Before register allocation, even a block that does not read EXEC can
+// acquire a masked spill or reload. Collapse adjacent restores, crossing a
+// block boundary only if removing the first restore also removes its block.
+static MachineInstr *getNextRestoreCandidate(MachineInstr &MI) {
+  MachineBasicBlock &MBB = *MI.getParent();
+  MachineBasicBlock::iterator I = MI.getIterator();
+  auto Next = next_nodbg(I, MBB.end(), /*SkipPseudoOp=*/false);
+  if (Next != MBB.end()) {
+    if (!Next->isUnconditionalBranch())
+      return &*Next;
+    if (next_nodbg(Next, MBB.end(), /*SkipPseudoOp=*/false) != MBB.end())
+      return nullptr;
+  }
+
+  if (MBB.succ_size() != 1 || *MBB.succ_begin() == &MBB ||
+      MBB.getFirstNonDebugInstr(/*SkipPseudoOp=*/false) != I)
+    return nullptr;
+
+  MachineBasicBlock &Succ = **MBB.succ_begin();
+  auto First = Succ.getFirstNonDebugInstr(/*SkipPseudoOp=*/false);
+  return First == Succ.end() ? nullptr : &*First;
+}
+
 void SILowerControlFlow::optimizeEndCf() {
-  // If the only instruction immediately following this END_CF is another
-  // END_CF in the only successor we can avoid emitting exec mask restore here.
   if (!EnableOptimizeEndCf)
     return;
 
   for (MachineInstr *MI : reverse(LoweredEndCf)) {
     MachineBasicBlock &MBB = *MI->getParent();
-    auto Next =
-      skipIgnoreExecInstsTrivialSucc(MBB, std::next(MI->getIterator()));
-    if (Next == MBB.end() || !LoweredEndCf.count(&*Next))
+    MachineInstr *Next = getNextRestoreCandidate(*MI);
+    if (!Next || !LoweredEndCf.count(Next))
       continue;
     // Only skip inner END_CF if outer ENDCF belongs to SI_IF.
     // If that belongs to SI_ELSE then saved mask has an inverted value.

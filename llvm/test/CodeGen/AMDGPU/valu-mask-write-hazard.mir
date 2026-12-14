@@ -1417,6 +1417,7 @@ body:            |
     ; GFX11-NEXT: V_CMP_NE_U32_e32 0, $vgpr5, implicit-def $vcc, implicit $exec
     ; GFX11-NEXT: $sgpr4 = S_MOV_B32 $sgpr1
     ; GFX11-NEXT: $sgpr5 = S_MOV_B32 $sgpr2
+    ; GFX11-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
     ; GFX11-NEXT: S_WAITCNT_DEPCTR .VaVcc_0
     ; GFX11-NEXT: $sgpr4_sgpr5 = S_SWAPPC_B64 $sgpr2_sgpr3
     ; GFX11-NEXT: $sgpr6 = S_MOV_B32 $sgpr3

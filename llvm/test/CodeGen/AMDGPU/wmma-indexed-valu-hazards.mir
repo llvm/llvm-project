@@ -1,0 +1,180 @@
+# RUN: llc -mtriple=amdgpu12.50 -run-pass=post-RA-hazard-rec -verify-machineinstrs %s -o - | FileCheck %s --check-prefixes=GCN,GFX1250
+# RUN: llc -mtriple=amdgpu12.51 -run-pass=post-RA-hazard-rec -verify-machineinstrs %s -o - | FileCheck %s --check-prefixes=GCN,GFX1251
+
+# M0 can select a source outside the explicit operand or a destination
+# in the implicit tied tuple.
+
+# GCN-LABEL: name: indexed_read
+# GCN: DS_WRITE_B32_gfx9
+# GFX1250-COUNT-4: V_NOP_e32
+# GFX1251-COUNT-8: V_NOP_e32
+# GCN-NEXT: {{.*}}V_MOVRELS_B32_e32
+---
+name: indexed_read
+machineFunctionInfo:
+  isEntryFunction: true
+tracksRegLiveness: false
+body: |
+  bb.0:
+    ; The largest index reaches only the first register of the result.
+    $m0 = S_AND_B32 $sgpr5, 8, implicit-def $scc
+    $vgpr1 = V_MOV_B32_e32 $vgpr25, implicit $exec
+    early-clobber $vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15_vgpr16_vgpr17 = V_WMMA_F32_16X16X32_F16_w32_threeaddr $vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9, $vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9, 8, 0, 0, 0, 0, 0, implicit $exec
+    DS_WRITE_B32_gfx9 $vgpr1, $vgpr0, 0, 0, implicit $exec
+    $vgpr19 = V_MOVRELS_B32_e32 $vgpr2, implicit $m0, implicit $exec, implicit $vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15_vgpr16_vgpr17
+    S_ENDPGM 0
+...
+
+# GCN-LABEL: name: disjoint_read
+# GCN: DS_WRITE_B32_gfx9
+# GCN-NEXT: {{.*}}V_MOVRELS_B32_e32
+# GCN-NEXT: {{.*}}V_MOV_B64_e32
+---
+name: disjoint_read
+machineFunctionInfo:
+  isEntryFunction: true
+tracksRegLiveness: false
+body: |
+  bb.0:
+    $m0 = S_MOV_B32 $sgpr5
+    $vgpr1 = V_MOV_B32_e32 $vgpr25, implicit $exec
+    early-clobber $vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15_vgpr16_vgpr17 = V_WMMA_F32_16X16X32_F16_w32_threeaddr $vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9, $vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9, 8, 0, 0, 0, 0, 0, implicit $exec
+    DS_WRITE_B32_gfx9 $vgpr1, $vgpr0, 0, 0, implicit $exec
+    $vgpr51 = V_MOVRELS_B32_e32 $vgpr34, implicit $m0, implicit $exec, implicit $vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39_vgpr40_vgpr41_vgpr42_vgpr43_vgpr44_vgpr45_vgpr46_vgpr47_vgpr48_vgpr49
+    $vgpr0_vgpr1 = V_MOV_B64_e32 $vgpr2_vgpr3, implicit $exec, implicit $vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15_vgpr16_vgpr17
+    S_ENDPGM 0
+...
+
+# GCN-LABEL: name: indexed_write
+# GCN: DS_WRITE_B32_gfx9
+# GFX1250-COUNT-4: V_NOP_e32
+# GFX1251-COUNT-8: V_NOP_e32
+# GCN-NEXT: {{.*}}V_MOVRELD_B32_e32
+---
+name: indexed_write
+machineFunctionInfo:
+  isEntryFunction: true
+tracksRegLiveness: false
+body: |
+  bb.0:
+    $m0 = S_MOV_B32 $sgpr5
+    $vgpr1 = V_MOV_B32_e32 $vgpr25, implicit $exec
+    early-clobber $vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15_vgpr16_vgpr17 = V_WMMA_F32_16X16X32_F16_w32_threeaddr $vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9, $vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9, 8, 0, 0, 0, 0, 0, implicit $exec
+    DS_WRITE_B32_gfx9 $vgpr1, $vgpr0, 0, 0, implicit $exec
+    V_MOVRELD_B32_e32 undef $vgpr0, $vgpr32, implicit $m0, implicit $exec, implicit-def $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, implicit $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7(tied-def 4)
+    S_ENDPGM 0
+...
+
+# GCN-LABEL: name: disjoint_write
+# GCN: DS_WRITE_B32_gfx9
+# GCN-NEXT: {{.*}}V_MOVRELD_B32_e32
+---
+name: disjoint_write
+machineFunctionInfo:
+  isEntryFunction: true
+tracksRegLiveness: false
+body: |
+  bb.0:
+    $m0 = S_MOV_B32 $sgpr5
+    $vgpr1 = V_MOV_B32_e32 $vgpr25, implicit $exec
+    early-clobber $vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15_vgpr16_vgpr17 = V_WMMA_F32_16X16X32_F16_w32_threeaddr $vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9, $vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9, 8, 0, 0, 0, 0, 0, implicit $exec
+    DS_WRITE_B32_gfx9 $vgpr1, $vgpr0, 0, 0, implicit $exec
+    V_MOVRELD_B32_e32 undef $vgpr34, $vgpr32, implicit $m0, implicit $exec, implicit-def $vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39_vgpr40_vgpr41, implicit $vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39_vgpr40_vgpr41(tied-def 4)
+    S_ENDPGM 0
+...
+
+# GCN-LABEL: name: read_above_result
+# GCN: DS_WRITE_B32_gfx9
+# GCN-NEXT: {{.*}}V_MOVRELS_B32_e32
+---
+name: read_above_result
+machineFunctionInfo:
+  isEntryFunction: true
+tracksRegLiveness: false
+body: |
+  bb.0:
+    $m0 = S_MOV_B32 $sgpr5
+    $vgpr1 = V_MOV_B32_e32 $vgpr25, implicit $exec
+    early-clobber $vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15_vgpr16_vgpr17 = V_WMMA_F32_16X16X32_F16_w32_threeaddr $vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9, $vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9, 8, 0, 0, 0, 0, 0, implicit $exec
+    DS_WRITE_B32_gfx9 $vgpr1, $vgpr0, 0, 0, implicit $exec
+    $vgpr51 = V_MOVRELS_B32_e32 $vgpr18, implicit $m0, implicit $exec, implicit $vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15_vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25
+    S_ENDPGM 0
+...
+
+# GCN-LABEL: name: write_above_result
+# GCN: DS_WRITE_B32_gfx9
+# GCN-NEXT: {{.*}}V_MOVRELD_B32_e32
+---
+name: write_above_result
+machineFunctionInfo:
+  isEntryFunction: true
+tracksRegLiveness: false
+body: |
+  bb.0:
+    $m0 = S_MOV_B32 $sgpr5
+    $vgpr1 = V_MOV_B32_e32 $vgpr25, implicit $exec
+    early-clobber $vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15_vgpr16_vgpr17 = V_WMMA_F32_16X16X32_F16_w32_threeaddr $vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9, $vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9, 8, 0, 0, 0, 0, 0, implicit $exec
+    DS_WRITE_B32_gfx9 $vgpr1, $vgpr0, 0, 0, implicit $exec
+    V_MOVRELD_B32_e32 undef $vgpr18, $vgpr32, implicit $m0, implicit $exec, implicit-def $vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15_vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25, implicit $vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15_vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25(tied-def 4)
+    S_ENDPGM 0
+...
+
+# GCN-LABEL: name: out_of_range_may_read_v0
+# GCN: DS_WRITE_B32_gfx9
+# GFX1250-COUNT-4: V_NOP_e32
+# GFX1251-COUNT-8: V_NOP_e32
+# GCN-NEXT: {{.*}}V_MOVRELS_B32_e32
+---
+name: out_of_range_may_read_v0
+machineFunctionInfo:
+  isEntryFunction: true
+tracksRegLiveness: false
+body: |
+  bb.0:
+    $m0 = S_MOV_B32 $sgpr5
+    $vgpr1 = V_MOV_B32_e32 $vgpr25, implicit $exec
+    early-clobber $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7 = V_WMMA_F32_16X16X32_F16_w32_threeaddr $vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25, $vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25, 8, 0, 0, 0, 0, 0, implicit $exec
+    DS_WRITE_B32_gfx9 $vgpr1, $vgpr0, 0, 0, implicit $exec
+    $vgpr51 = V_MOVRELS_B32_e32 $vgpr8, implicit $m0, implicit $exec, implicit $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15
+    S_ENDPGM 0
+...
+
+# The matrix input straddles the base of this relative write.
+# GCN-LABEL: name: folded_write_inside_input
+# GCN: DS_WRITE_B32_gfx9
+# GFX1250-COUNT-4: V_NOP_e32
+# GFX1251-COUNT-8: V_NOP_e32
+# GCN-NEXT: {{.*}}V_MOVRELD_B32_e32
+---
+name: folded_write_inside_input
+machineFunctionInfo:
+  isEntryFunction: true
+tracksRegLiveness: false
+body: |
+  bb.0:
+    $m0 = S_MOV_B32 $sgpr5
+    $vgpr1 = V_MOV_B32_e32 $vgpr25, implicit $exec
+    early-clobber $vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15_vgpr16_vgpr17 = V_WMMA_F32_16X16X32_F16_w32_threeaddr $vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9, $vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9, 8, 0, 0, 0, 0, 0, implicit $exec
+    DS_WRITE_B32_gfx9 $vgpr1, $vgpr0, 0, 0, implicit $exec
+    V_MOVRELD_B32_e32 undef $vgpr4, $vgpr32, implicit $m0, implicit $exec, implicit-def $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, implicit $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7(tied-def 4)
+    S_ENDPGM 0
+...
+
+# A bounded index cannot fall back to v0.
+# GCN-LABEL: name: bounded_index
+# GCN: DS_WRITE_B32_gfx9
+# GCN-NEXT: {{.*}}V_MOVRELS_B32_e32
+---
+name: bounded_index
+machineFunctionInfo:
+  isEntryFunction: true
+tracksRegLiveness: false
+body: |
+  bb.0:
+    $m0 = S_AND_B32 $sgpr5, 7, implicit-def $scc
+    $vgpr1 = V_MOV_B32_e32 $vgpr25, implicit $exec
+    early-clobber $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7 = V_WMMA_F32_16X16X32_F16_w32_threeaddr $vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25, $vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25, 8, 0, 0, 0, 0, 0, implicit $exec
+    DS_WRITE_B32_gfx9 $vgpr1, $vgpr0, 0, 0, implicit $exec
+    $vgpr51 = V_MOVRELS_B32_e32 $vgpr8, implicit $m0, implicit $exec, implicit $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15
+    S_ENDPGM 0
+...
