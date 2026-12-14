@@ -234,11 +234,11 @@ void UnsafeFormatStringCheck::check(const MatchFinder::MatchResult &Result) {
     IsScanfFamily = Callee->getName().contains("scanf");
   } else if ((Call = Result.Nodes.getNodeAs<CallExpr>(PrintfCallBind))) {
     Format =
-        UnsafeFormatStringCheck::getFormatLiteral(Call, CustomPrintfFunctions);
+        getFormatLiteral(Call, CustomPrintfFunctions);
     IsScanfFamily = false;
   } else if ((Call = Result.Nodes.getNodeAs<CallExpr>(ScanfCallBind))) {
     Format =
-        UnsafeFormatStringCheck::getFormatLiteral(Call, CustomScanfFunctions);
+        getFormatLiteral(Call, CustomScanfFunctions);
     IsScanfFamily = true;
   } else {
     llvm_unreachable("No valid matched node in check()");

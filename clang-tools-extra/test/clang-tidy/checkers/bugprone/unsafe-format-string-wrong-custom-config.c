@@ -2,7 +2,10 @@
 // RUN:  -config="{CheckOptions: {bugprone-unsafe-format-string.CustomPrintfFunctions: 'mysprintf, 0; mylogger, 1', bugprone-unsafe-format-string.CustomScanfFunctions: 'myscanf, 0;'  }}"\
 // RUN: -- -I %S/../Inputs/Headers/std
 
-#include "system-header-simulator.h"
+#include "stdio.h"
+#include "stdarg.h"
+#include "wchar.h"
+
 
 extern int myscanf( const char* format, ... );
 extern int mysprintf( char* buffer, const char* format, ... );

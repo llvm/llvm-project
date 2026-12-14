@@ -1,6 +1,9 @@
 // RUN: %check_clang_tidy %s bugprone-unsafe-format-string %t -- --  -I %S/../Inputs/Headers/std
 
-#include "system-header-simulator.h"
+#include "stdio.h"
+#include "stdarg.h"
+#include "wchar.h"
+
 
 class TestClass{
   int sprintf( char* buffer, const char* format, ... );
