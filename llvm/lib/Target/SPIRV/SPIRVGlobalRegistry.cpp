@@ -653,7 +653,9 @@ void SPIRVGlobalRegistry::restoreFromMIR(const MachineFunction &MF) {
         if (F->getReturnType()->isPointerTy())
           if (Type *ElemTy = llvm::getPointeeType(
                   Restorer.getOperandType(MI.getOperand(1))))
-            addDeducedElementType(const_cast<Function *>(F), ElemTy);
+            addReturnType(
+                F, TypedPointerType::get(
+                       ElemTy, getPointerAddressSpace(F->getReturnType())));
         break;
       case SPIRV::OpFunctionParameter: {
         if (!F || ArgIdx >= F->arg_size())
