@@ -6998,14 +6998,20 @@ BoUpSLP::LoadsState BoUpSLP::canVectorizeLoads(
         case LoadsState::Gather:
           llvm_unreachable("Gathers are not added to States");
         }
-        SmallVector<int> ShuffleMask(VL.size());
-        const unsigned SliceIdx = SliceStart / VF;
-        for (int Idx : seq<int>(VL.size()))
-          ShuffleMask[Idx] = Idx / VF == SliceIdx ? VL.size() + Idx % VF : Idx;
-        if (SliceStart > 0)
-          VecLdCost +=
-              getShuffleCost(TTI, TTI::SK_InsertSubvector, VecTy, CostKind,
-                             ShuffleMask, SliceStart, SubVecTy);
+        if (SliceStart == 0)
+          continue;
+        const unsigned Scale = getNumElements(ScalarTy);
+        const unsigned VecVF = VL.size() * Scale;
+        const unsigned SubVecVF = SliceVF * Scale;
+        const unsigned InsertIndex = SliceStart * Scale;
+        SmallVector<int> ShuffleMask(VecVF);
+        std::iota(ShuffleMask.begin(), ShuffleMask.end(), 0);
+        std::iota(std::next(ShuffleMask.begin(), InsertIndex),
+                  std::next(ShuffleMask.begin(), InsertIndex + SubVecVF),
+                  VecVF);
+        VecLdCost +=
+            getShuffleCost(TTI, TTI::SK_InsertSubvector, VecTy, CostKind,
+                           ShuffleMask, InsertIndex, SubVecTy);
       }
       // If masked gather cost is higher - better to vectorize, so
       // consider it as a gather node. It will be better estimated
