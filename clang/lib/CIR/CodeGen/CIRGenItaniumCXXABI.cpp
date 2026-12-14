@@ -2238,21 +2238,19 @@ Address CIRGenARMCXXABI::initializeArrayCookie(CIRGenFunction &cgf,
       cgm.getASTContext().getTypeSizeInChars(elementType).getQuantity());
   builder.createStore(loc, elementSize, elementSizePtr);
 
-  // The second element is the element count.
-  mlir::Type u8Ty = builder.getUInt8Ty();
-  mlir::Value baseBytePtr = builder.createPtrBitcast(newPtr.getPointer(), u8Ty);
-  mlir::Value countOffset =
-      builder.getSignedInt(loc, sizeSize.getQuantity(), /*width=*/32);
-  mlir::Value countBytePtr = builder.createPtrStride(
-      loc, baseBytePtr, countOffset, cir::PtrOffsetFlags::InBounds);
+  // The second element is the element count, one size_t after the first.
+  mlir::Value one = builder.getSignedInt(loc, 1, /*width=*/32);
+  mlir::Value countPtr = builder.createPtrStride(
+      loc, elementSizePtr.getPointer(), one, cir::PtrOffsetFlags::InBounds);
   CharUnits baseAlignment = newPtr.getAlignment();
-  Address numElementsPtr =
-      Address(countBytePtr, u8Ty, baseAlignment.alignmentAtOffset(sizeSize))
-          .withElementType(builder, cgf.sizeTy);
+  Address numElementsPtr(countPtr, cgf.sizeTy,
+                         baseAlignment.alignmentAtOffset(sizeSize));
   builder.createStore(loc, numElements, numElementsPtr);
 
   // Finally, compute a pointer to the actual data buffer by skipping
   // over the cookie completely.
+  mlir::Type u8Ty = builder.getUInt8Ty();
+  mlir::Value baseBytePtr = builder.createPtrBitcast(newPtr.getPointer(), u8Ty);
   CharUnits cookieSize = getArrayCookieSizeImpl(elementType);
   mlir::Value dataOffset =
       builder.getSignedInt(loc, cookieSize.getQuantity(), /*width=*/32);
