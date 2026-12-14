@@ -197,10 +197,12 @@ bool SampleProfileMatcher::functionMatchesProfile(
 
   // If IR function doesn't have profile and the profile is unused, try
   // matching them.
-  Function *IRFunc = nullptr;
-  if (functionHasProfile(IRFuncName, IRFunc) ||
-      !isProfileUnused(ProfileFuncName))
+  if (!isProfileUnused(ProfileFuncName))
     return false;
+  Function *IRFunc = nullptr;
+  if (functionHasProfile(IRFuncName, IRFunc))
+    return inlinedFunctionMatchesProfile(IRFuncName, ProfileFuncName,
+                                         FindMatchedProfileOnly);
 
   assert(FunctionId(IRFunc->getName()) != ProfileFuncName &&
          "IR function should be different from profile function to match");
@@ -522,7 +524,11 @@ void SampleProfileMatcher::recordCallsiteMatchStates(
     if (It == ProfileAnchors.end())
       continue;
     const auto &ProfCalleeId = It->second;
-    if (anchorsMatch(IRCalleeId, ProfCalleeId)) {
+    // In the post-match phase, the callee may also be the inlined code of a
+    // renamed function matched to the profile callee by its base name.
+    if (anchorsMatch(IRCalleeId, ProfCalleeId) ||
+        (IsPostMatch &&
+         inlinedCalleeMatchesProfile(IRCalleeId, ProfCalleeId))) {
       auto It = CallsiteMatchStates.find(ProfileLoc);
       if (It == CallsiteMatchStates.end())
         CallsiteMatchStates.try_emplace(ProfileLoc, MatchState::InitialMatch);
@@ -677,6 +683,8 @@ void SampleProfileMatcher::computeAndReportProfileStaleness() {
         continue;
       NumCallGraphRecoveredProfiledFunc++;
     }
+    for (const auto &I : InlinedFuncToProfileNameMap)
+      CallGraphRecoveredProfiles.insert(I.second);
   }
 
   // Count profile mismatches for profile staleness report.
@@ -820,6 +828,48 @@ static std::string getDemangledBaseName(ItaniumPartialDemangler &Demangler,
   while (!Result.empty() && (Result.back() == ' ' || Result.back() == '\0'))
     Result.pop_back();
   return Result;
+}
+
+StringRef SampleProfileMatcher::getBaseName(StringRef FName) {
+  auto [It, Inserted] = BaseNameCache.try_emplace(FName);
+  if (Inserted) {
+    ItaniumPartialDemangler Demangler;
+    It->second = getDemangledBaseName(Demangler, FName);
+  }
+  return It->second;
+}
+
+bool SampleProfileMatcher::inlinedCalleeMatchesProfile(
+    const FunctionId &IRCalleeName, const FunctionId &ProfCalleeName) const {
+  auto I = InlinedFuncToProfileNameMap.find(IRCalleeName);
+  return I != InlinedFuncToProfileNameMap.end() && I->second == ProfCalleeName;
+}
+
+bool SampleProfileMatcher::inlinedFunctionMatchesProfile(
+    const FunctionId &IRFuncName, const FunctionId &ProfFuncName,
+    bool FindMatchedProfileOnly) {
+  // In the pre-link, the callees are functions in the module, which the call
+  // graph matching matches.
+  if (LTOPhase == ThinOrFullLTOPhase::ThinLTOPreLink || FunctionSamples::UseMD5)
+    return false;
+  auto R = InlinedFuncToProfileNameMap.find(IRFuncName);
+  if (R != InlinedFuncToProfileNameMap.end())
+    return R->second == ProfFuncName;
+  if (FindMatchedProfileOnly)
+    return false;
+  // Only a new callee: without a function in the module (its code was inlined
+  // and the function removed) and without a profile of its own.
+  StringRef IRName = IRFuncName.stringRef();
+  if (IRName == UnknownIndirectCallee || SymbolMap->count(IRFuncName) ||
+      Reader.contains(IRName) || getFlattenedSamplesFor(IRFuncName))
+    return false;
+  StringRef IRBaseName = getBaseName(IRName);
+  if (IRBaseName.empty() || IRBaseName != getBaseName(ProfFuncName.stringRef()))
+    return false;
+  InlinedFuncToProfileNameMap[IRFuncName] = ProfFuncName;
+  LLVM_DEBUG(dbgs() << "Inlined callee " << IRName << " matches profile:"
+                    << ProfFuncName << " [basename: " << IRBaseName << "]\n");
+  return true;
 }
 
 void SampleProfileMatcher::matchFunctionsWithoutProfileByBasename() {
@@ -1063,6 +1113,11 @@ void SampleProfileMatcher::UpdateWithSalvagedProfiles() {
                << " has already been matched to another IR function.\n";
     });
   }
+
+  // The inlined frames of matched callees without a function find their
+  // profiles at the callsites by the matched names.
+  for (auto &I : InlinedFuncToProfileNameMap)
+    FuncNameToProfNameMap->emplace(I.first, I.second);
 
   // With extbinary profile format, initial profile loading only reads profile
   // based on current function names in the module, so we need to load top-level

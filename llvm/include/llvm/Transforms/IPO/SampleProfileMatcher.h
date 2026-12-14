@@ -78,6 +78,16 @@ class SampleProfileMatcher {
   // name.
   MapVector<Function *, FunctionId> FuncToProfileNameMap;
 
+  // The names of new callees that have no function in the module (inlined and
+  // removed before the post-link matching) matched to unused profiles at the
+  // callsites of the functions' profiles, by their demangled base names. The
+  // key is the callee name in the IR's inlined code and the value is the old
+  // (unused) profile name.
+  DenseMap<FunctionId, FunctionId> InlinedFuncToProfileNameMap;
+
+  // Demangled base names by mangled name.
+  StringMap<std::string> BaseNameCache;
+
   // A map pointer to the FuncNameToProfNameMap in SampleProfileLoader,
   // which maps the function name to the matched profile name. This is used
   // for sample loader to look up profile using the new name.
@@ -141,6 +151,8 @@ public:
     freeContainer(FuncCallsiteMatchStates);
     freeContainer(FunctionsWithoutProfile);
     freeContainer(FuncToProfileNameMap);
+    freeContainer(InlinedFuncToProfileNameMap);
+    freeContainer(BaseNameCache);
   }
 
 private:
@@ -238,6 +250,19 @@ private:
   // profile. If it's above the threshold, the function matches the profile.
   bool functionMatchesProfile(Function &IRFunc, const FunctionId &ProfFunc,
                               bool FindMatchedProfileOnly);
+  // Match the name of a callee without a function in the module (its code was
+  // inlined and the function removed) to an unused profile by their demangled
+  // base names, at an aligned callsite of a function's profile. Only after the
+  // ThinLTO pre-link, where callees are functions the call graph matching sees.
+  bool inlinedFunctionMatchesProfile(const FunctionId &IRFuncName,
+                                     const FunctionId &ProfFuncName,
+                                     bool FindMatchedProfileOnly);
+  // Check if the IR callee is the inlined code of a new function which has
+  // been matched to the profile callee by its base name.
+  bool inlinedCalleeMatchesProfile(const FunctionId &IRCalleeName,
+                                   const FunctionId &ProfCalleeName) const;
+  // Return the demangled base name of \p FName, cached.
+  StringRef getBaseName(StringRef FName);
   // Find functions that don't show in the profile or profile symbol list,
   // which are supposed to be new functions. We use them as the targets for
   // call graph matching.
