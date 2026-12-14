@@ -28,6 +28,7 @@
 #include "clang/Basic/IdentifierTable.h"
 #include "clang/Basic/LLVM.h"
 #include "clang/Basic/SourceLocation.h"
+#include "clang/Basic/SourceManager.h"
 #include "clang/Basic/Specifiers.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/Sema/Initialization.h"
@@ -1355,22 +1356,24 @@ void SemaHLSL::CheckEntryPoint(FunctionDecl *FD) {
   }
 
   // A pixel has a single depth value, so it has at most one depth output. Every
-  // other depth semantic is diagnosed against the first one in this list.
+  // other depth semantic is diagnosed against the one that appears first.
   if (ST == llvm::Triple::Pixel) {
-    std::optional<std::pair<StringRef, SourceLocation>> First;
+    SmallVector<std::pair<StringRef, SourceLocation>, 3> Depths;
     for (StringRef Name :
          {"SV_Depth", "SV_DepthGreaterEqual", "SV_DepthLessEqual"}) {
       auto It = OutputSC.ActiveSemantics.find(Name.lower() + "0");
-      if (It == OutputSC.ActiveSemantics.end())
-        continue;
-      if (!First) {
-        First = {Name, It->second};
-        continue;
-      }
-      Diag(It->second, diag::err_hlsl_semantic_mutually_exclusive)
-          << First->first << Name << llvm::Triple::getEnvironmentTypeName(ST)
-          << "outputs";
-      Diag(First->second, diag::note_previous_use);
+      if (It != OutputSC.ActiveSemantics.end())
+        Depths.push_back({Name, It->second});
+    }
+    llvm::stable_sort(Depths, [&](const auto &L, const auto &R) {
+      return SemaRef.getSourceManager().isBeforeInTranslationUnit(L.second,
+                                                                  R.second);
+    });
+    for (unsigned I = 1; I < Depths.size(); ++I) {
+      Diag(Depths[I].second, diag::err_hlsl_semantic_mutually_exclusive)
+          << Depths.front().first << Depths[I].first
+          << llvm::Triple::getEnvironmentTypeName(ST) << "outputs";
+      Diag(Depths.front().second, diag::note_previous_use);
       FD->setInvalidDecl();
     }
   }

@@ -84,11 +84,11 @@ struct TwoIndexedDepths {
 TwoIndexedDepths same_semantic_indexed() { return (TwoIndexedDepths)0; }
 
 struct AllDepths {
-  float l : SV_DepthLessEqual;
-  // expected-error@-1 {{semantics 'SV_Depth' and 'SV_DepthLessEqual' are mutually exclusive in pixel shader outputs}}
-  float d : SV_Depth; // expected-note 2 {{previous use is here}}
+  float l : SV_DepthLessEqual; // expected-note 2 {{previous use is here}}
+  float d : SV_Depth;
+  // expected-error@-1 {{semantics 'SV_DepthLessEqual' and 'SV_Depth' are mutually exclusive in pixel shader outputs}}
   float g : SV_DepthGreaterEqual;
-  // expected-error@-1 {{semantics 'SV_Depth' and 'SV_DepthGreaterEqual' are mutually exclusive in pixel shader outputs}}
+  // expected-error@-1 {{semantics 'SV_DepthLessEqual' and 'SV_DepthGreaterEqual' are mutually exclusive in pixel shader outputs}}
 };
 [shader("pixel")]
 AllDepths different_semantics() { return (AllDepths)0; }
