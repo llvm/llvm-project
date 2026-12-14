@@ -2157,22 +2157,25 @@ static bool interruptNeedsScratchGPR(const MachineFunction &MF,
   if (!MF.getFunction().hasFnAttribute("interrupt"))
     return false;
 
-  // Skip if an unreserved GPR is already saved.
   const MachineRegisterInfo &MRI = MF.getRegInfo();
-  for (MCRegister Reg : SavedRegs.set_bits())
+  bool SavesVectorReg = false;
+  for (MCRegister Reg : SavedRegs.set_bits()) {
+    // Skip if an unreserved GPR is already saved.
     if (RISCV::GPRRegClass.contains(Reg) && !MRI.isReserved(Reg))
       return false;
+    if (RISCV::VRRegClass.contains(Reg))
+      SavesVectorReg = true;
+  }
+
+  // Saving a vector register requires a vlenb-based SP adjustment.
+  if (SavesVectorReg)
+    return true;
 
   // A large frame may need a scratch GPR for SP adjustments. Use the same
   // 11-bit estimate as processFunctionBeforeFrameFinalized.
   const MachineFrameInfo &MFI = MF.getFrameInfo();
   if (!isInt<11>(MFI.estimateStackSize(MF)))
     return true;
-
-  // Saving a vector register requires a vlenb-based SP adjustment.
-  for (MCRegister Reg : SavedRegs.set_bits())
-    if (RISCV::VRRegClass.contains(Reg))
-      return true;
 
   // Scalable vector objects on the stack also need a vlenb-based SP adjustment.
   for (int FI = 0, E = MFI.getObjectIndexEnd(); FI != E; ++FI)
