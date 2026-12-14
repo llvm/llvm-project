@@ -54,6 +54,15 @@ private:
 /// controlling the execution of the action through an enum value it returns.
 /// Optionally, observers can be registered to be notified before and after the
 /// callback is executed.
+///
+/// In general, ExecutionContext does a very simplistic handling of control
+/// flow. In particular, it keeps the execution control information that the
+/// callback provides solely within the call stack in which the callback is
+/// invoked and does not communicate this control information outside of that
+/// stack. This is especially relevant in a multi-threaded environment (e.g.
+/// MLIR context with multithreading enabled), as every thread effectively
+/// maintains its own independent action call stack. Thus, certain control
+/// commands may be ignored when the execution jumps across threads.
 class ExecutionContext {
 public:
   /// Enum that allows the client of the context to control the execution of the
