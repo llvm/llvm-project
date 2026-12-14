@@ -23,6 +23,7 @@
 #include "mlir/IR/Operation.h"
 #include "mlir/IR/OperationSupport.h"
 #include "mlir/IR/PatternMatch.h"
+#include "mlir/IR/RegionExitInterfaces.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 #include "mlir/Interfaces/ParallelCombiningOpInterface.h"
 #include "mlir/Interfaces/ValueBoundsOpInterface.h"
@@ -313,6 +314,207 @@ void ConditionOp::getSuccessorRegions(
     regions.emplace_back(&whileOp.getAfter());
   if (!boolAttr || !boolAttr.getValue())
     regions.push_back(RegionSuccessor(whileOp.getOperation()));
+}
+
+//===----------------------------------------------------------------------===//
+// Control Flow Op Utilities
+//===----------------------------------------------------------------------===//
+
+static LoopOp getLoopTargetFromToken(Value target) {
+  auto targetArg = cast<BlockArgument>(target);
+  auto loopOp = cast<LoopOp>(targetArg.getOwner()->getParentOp());
+  assert(targetArg == loopOp.getControlToken() &&
+         "expected target token to be the loop control token");
+  return loopOp;
+}
+
+static LogicalResult verifyLoopTerminatorTarget(Operation *terminator,
+                                                Value target) {
+  auto targetArg = dyn_cast<BlockArgument>(target);
+  if (!targetArg)
+    return terminator->emitOpError()
+           << "target token must be an entry block argument of an scf.loop";
+
+  Block *targetBlock = targetArg.getOwner();
+  auto loopOp = dyn_cast_or_null<LoopOp>(targetBlock->getParentOp());
+  if (!loopOp || targetArg != loopOp.getControlToken())
+    return terminator->emitOpError()
+           << "target token must be the control token of an scf.loop";
+
+  if (!loopOp->isProperAncestor(terminator))
+    return terminator->emitOpError(
+        "target token must be defined by an enclosing scf.loop");
+
+  for (Operation *currentOp = terminator->getParentOp();
+       currentOp != loopOp.getOperation();
+       currentOp = currentOp->getParentOp()) {
+    if (!currentOp->hasTrait<OpTrait::PropagatesRegionExits>())
+      return terminator->emitOpError()
+             << "target token crosses an op that does not have the "
+                "PropagatesRegionExits trait: "
+             << OpWithFlags(currentOp, OpPrintingFlags().skipRegions());
+  }
+
+  return success();
+}
+
+static bool escapesParent(Operation *terminator) {
+  return !findPropagatedRegionExitTargets(terminator, terminator->getParentOp())
+              .empty();
+}
+
+LogicalResult BreakOp::verify() {
+  return verifyLoopTerminatorTarget(getOperation(), getTargetToken());
+}
+
+void BreakOp::getPotentialTargets(SmallVectorImpl<Operation *> &targets) {
+  targets.push_back(getLoopTargetFromToken(getTargetToken()));
+}
+
+MutableOperandRange
+BreakOp::getMutableSuccessorOperands(RegionSuccessor point) {
+  return getArgsMutable();
+}
+
+LogicalResult ContinueOp::verify() {
+  return verifyLoopTerminatorTarget(getOperation(), getTargetToken());
+}
+
+void ContinueOp::getPotentialTargets(SmallVectorImpl<Operation *> &targets) {
+  targets.push_back(getLoopTargetFromToken(getTargetToken()));
+}
+
+MutableOperandRange
+ContinueOp::getMutableSuccessorOperands(RegionSuccessor point) {
+  return getArgsMutable();
+}
+
+//===----------------------------------------------------------------------===//
+// LoopOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult LoopOp::verify() {
+  if (getBody()->getNumArguments() == 0)
+    return emitOpError("expected a leading control token argument");
+  if (!isa<TokenType>(getControlToken().getType()))
+    return emitOpError("first region argument must be a control token");
+  return success();
+}
+
+LogicalResult LoopOp::verifyRegions() {
+  if (!isa<BreakOp, ContinueOp>(getBody()->getTerminator()))
+    return emitOpError(
+        "expects its body to end with scf.break or scf.continue");
+  for (OpOperand &use : getControlToken().getUses()) {
+    if (!isa<BreakOp, ContinueOp>(use.getOwner()) ||
+        use.getOperandNumber() != 0)
+      return emitOpError("control token may only be used as the target of "
+                         "scf.break or scf.continue");
+  }
+  return success();
+}
+
+void LoopOp::print(OpAsmPrinter &p) {
+  p << " token(" << getControlToken() << ") ";
+  if (!getInitArgs().empty()) {
+    p << "iter_args(";
+    llvm::interleaveComma(
+        llvm::zip(getRegionIterArgs(), getInitArgs()), p,
+        [&](auto it) { p << std::get<0>(it) << " = " << std::get<1>(it); });
+    p << ") : " << getInitArgs().getTypes() << " ";
+  }
+  if (!getResultTypes().empty())
+    p << "-> " << getResultTypes() << " ";
+
+  p.printRegion(getRegion(), /*printEntryBlockArgs=*/false,
+                /*printBlockTerminators=*/true);
+  p.printOptionalAttrDict((*this)->getAttrs());
+}
+
+ParseResult LoopOp::parse(OpAsmParser &parser, OperationState &result) {
+  SmallVector<OpAsmParser::Argument, 4> regionArgs;
+  SmallVector<OpAsmParser::Argument, 4> iterRegionArgs;
+  SmallVector<OpAsmParser::UnresolvedOperand, 4> iterOperands;
+  SmallVector<Type, 4> iterTypes;
+
+  OpAsmParser::Argument controlToken;
+  if (parser.parseKeyword("token") || parser.parseLParen() ||
+      parser.parseArgument(controlToken) || parser.parseRParen())
+    return failure();
+  controlToken.type = parser.getBuilder().getType<TokenType>();
+  regionArgs.push_back(controlToken);
+
+  if (failed(parser.parseOptionalKeyword("iter_args"))) {
+    // No iter_args, but can still have a return type.
+    if (succeeded(parser.parseOptionalArrow()))
+      if (parser.parseTypeList(result.types))
+        return failure();
+  } else {
+    // Iter_args are present and must have a colon followed by types.
+    if (parser.parseAssignmentList(iterRegionArgs, iterOperands) ||
+        parser.parseColon() || parser.parseTypeList(iterTypes))
+      return failure();
+    if (iterRegionArgs.size() != iterTypes.size())
+      return parser.emitError(parser.getCurrentLocation(),
+                              "found different number of iter_args and types");
+    // Check for optional result types.
+    if (succeeded(parser.parseOptionalArrow()))
+      if (parser.parseTypeList(result.types))
+        return failure();
+    // Set region argument types for the loop body.
+    for (auto [regionArg, type] : llvm::zip_equal(iterRegionArgs, iterTypes))
+      regionArg.type = type;
+    llvm::append_range(regionArgs, iterRegionArgs);
+  }
+
+  // Parse region and attr dict.
+  Region *body = result.addRegion();
+  if (parser.parseRegion(*body, regionArgs))
+    return failure();
+  if (parser.parseOptionalAttrDict(result.attributes))
+    return failure();
+
+  // Resolve operands.
+  if (parser.resolveOperands(iterOperands, iterTypes, parser.getNameLoc(),
+                             result.operands))
+    return failure();
+
+  return success();
+}
+
+void LoopOp::getExitPredecessors(SmallVectorImpl<Operation *> &predecessors) {
+  // The verifier restricts token uses to the target operand of loop exits.
+  for (OpOperand &use : getControlToken().getUses())
+    if (use.getOperandNumber() == 0 && isa<BreakOp, ContinueOp>(use.getOwner()))
+      predecessors.push_back(use.getOwner());
+}
+
+void LoopOp::getSuccessorRegions(RegionBranchPoint point,
+                                 SmallVectorImpl<RegionSuccessor> &regions) {
+  if (point.isParent()) {
+    regions.push_back(RegionSuccessor(&getRegion()));
+    return;
+  }
+
+  appendRegionExitSuccessors(*this, point, regions, [&](Operation *terminator) {
+    return isa<ContinueOp>(terminator) ? RegionSuccessor(&getRegion())
+                                       : RegionSuccessor(getOperation());
+  });
+}
+
+OperandRange LoopOp::getEntrySuccessorOperands(RegionSuccessor successor) {
+  return getInitArgs();
+}
+
+ValueRange LoopOp::getSuccessorInputs(RegionSuccessor successor) {
+  return successor.isOperation() ? ValueRange(getResults())
+                                 : ValueRange(getRegionIterArgs());
+}
+
+void LoopOp::getCanonicalizationPatterns(RewritePatternSet &results,
+                                         MLIRContext *context) {
+  populateRegionBranchOpInterfaceCanonicalizationPatterns(results,
+                                                          getOperationName());
 }
 
 //===----------------------------------------------------------------------===//
@@ -2105,13 +2307,27 @@ IfOp::inferReturnTypes(MLIRContext *ctx, std::optional<Location> loc,
   Region *r = &adaptor.getThenRegion();
   if (r->empty())
     return failure();
-  Block &b = r->front();
-  if (b.empty())
+  Block *b = &r->front();
+  if (b->empty())
     return failure();
-  auto yieldOp = llvm::dyn_cast<YieldOp>(b.back());
-  if (!yieldOp)
-    return failure();
-  TypeRange types = yieldOp.getOperandTypes();
+  Operation *terminator = &b->back();
+  if (escapesParent(terminator)) {
+    if (adaptor.getElseRegion().empty())
+      return success();
+    b = &adaptor.getElseRegion().front();
+    if (b->empty())
+      return success();
+    terminator = &b->back();
+    if (escapesParent(terminator)) {
+      // Neither branch reaches the continuation, so preserve existing result
+      // types after rewrites that turn both branches into exits. An unattached
+      // builder has no result types to preserve and infers none.
+      if (Operation *parent = terminator->getParentOp())
+        llvm::append_range(inferredReturnTypes, parent->getResultTypes());
+      return success();
+    }
+  }
+  TypeRange types = terminator->getOperandTypes();
   llvm::append_range(inferredReturnTypes, types);
   return success();
 }
@@ -2236,7 +2452,7 @@ ParseResult IfOp::parse(OpAsmParser &parser, OperationState &result) {
 }
 
 void IfOp::print(OpAsmPrinter &p) {
-  bool printBlockTerminators = false;
+  bool printBlockTerminators = hasEscapingBranch();
 
   p << " " << getCondition();
   if (!getResults().empty()) {
@@ -2261,11 +2477,38 @@ void IfOp::print(OpAsmPrinter &p) {
   p.printOptionalAttrDict((*this)->getDiscardableAttrDictionary().getValue());
 }
 
+YieldOp IfOp::thenYield() { return cast<YieldOp>(thenTerminator()); }
+
+YieldOp IfOp::elseYield() { return cast<YieldOp>(elseTerminator()); }
+
+YieldOp IfOp::thenYieldOrNull() { return dyn_cast<YieldOp>(thenTerminator()); }
+
+YieldOp IfOp::elseYieldOrNull() {
+  return elseBlock() ? dyn_cast<YieldOp>(elseTerminator()) : YieldOp();
+}
+
+bool IfOp::hasEscapingBranch() {
+  auto escapes = [](Block *block) {
+    return block && !block->empty() &&
+           block->back().hasTrait<OpTrait::IsTerminator>() &&
+           escapesParent(&block->back());
+  };
+  return escapes(thenBlock()) || escapes(elseBlock());
+}
+
 void IfOp::getSuccessorRegions(RegionBranchPoint point,
                                SmallVectorImpl<RegionSuccessor> &regions) {
   // The `then` and the `else` region branch back to the parent operation or one
-  // of the recursive parent operations (early exit case).
+  // of its ancestor receivers (propagated region exits).
   if (!point.isParent()) {
+    // Propagating breaks/continues pass through this if-op to reach an
+    // enclosing loop. Don't report parent() as a successor for them; they
+    // don't yield values to this if-op.
+    if (auto terminator = point.getTerminatorPredecessorOrNull();
+        terminator && !isa<YieldOp>(terminator)) {
+      if (appendPropagatedRegionSuccessors(terminator, getOperation(), regions))
+        return;
+    }
     regions.push_back(RegionSuccessor(getOperation()));
     return;
   }
@@ -2348,6 +2591,9 @@ struct ConvertTrivialIfToSelect : public OpRewritePattern<IfOp> {
   LogicalResult matchAndRewrite(IfOp op,
                                 PatternRewriter &rewriter) const override {
     if (op->getNumResults() == 0)
+      return failure();
+
+    if (op.hasEscapingBranch())
       return failure();
 
     auto cond = op.getCondition();
@@ -2572,6 +2818,9 @@ struct ReplaceIfYieldWithConditionOrValue : public OpRewritePattern<IfOp> {
     if (op.getNumResults() == 0)
       return failure();
 
+    if (op.hasEscapingBranch())
+      return failure();
+
     auto trueYield =
         cast<scf::YieldOp>(op.getThenRegion().back().getTerminator());
     auto falseYield =
@@ -2658,6 +2907,10 @@ struct CombineIfs : public OpRewritePattern<IfOp> {
     if (!prevIf)
       return failure();
 
+    // Branches that exit the if have no yield to merge.
+    if (prevIf.hasEscapingBranch() || nextIf.hasEscapingBranch())
+      return failure();
+
     // Determine the logical then/else blocks when prevIf's
     // condition is used. Null means the block does not exist
     // in that case (e.g. empty else). If neither of these
@@ -2689,6 +2942,15 @@ struct CombineIfs : public OpRewritePattern<IfOp> {
     }
 
     if (!nextThen && !nextElse)
+      return failure();
+    // Check that all terminators are YieldOp.
+    if (!prevIf.thenYieldOrNull() ||
+        (nextThen && !isa<YieldOp>(nextThen->getTerminator())))
+      return failure();
+    if (!prevIf.getElseRegion().empty() && !prevIf.elseYieldOrNull())
+      return failure();
+    if (nextElse && !nextElse->empty() &&
+        !isa<YieldOp>(nextElse->getTerminator()))
       return failure();
 
     SmallVector<Value> prevElseYielded;
@@ -2786,7 +3048,8 @@ struct RemoveEmptyElseBranch : public OpRewritePattern<IfOp> {
     if (ifOp.getNumResults())
       return failure();
     Block *elseBlock = ifOp.elseBlock();
-    if (!elseBlock || !llvm::hasSingleElement(*elseBlock))
+    if (!elseBlock || !llvm::hasSingleElement(*elseBlock) ||
+        !isa<YieldOp>(elseBlock->getTerminator()))
       return failure();
     auto newIfOp = rewriter.cloneWithoutRegions(ifOp);
     rewriter.inlineRegionBefore(ifOp.getThenRegion(), newIfOp.getThenRegion(),
@@ -2822,12 +3085,16 @@ struct CombineNestedIfs : public OpRewritePattern<IfOp> {
     if (!llvm::hasSingleElement(nestedOps))
       return failure();
 
-    // If there is an else block, it can only yield
-    if (op.elseBlock() && !llvm::hasSingleElement(*op.elseBlock()))
-      return failure();
-
     auto nestedIf = dyn_cast<IfOp>(*nestedOps.begin());
     if (!nestedIf)
+      return failure();
+
+    // Branches that exit the if have no yield to forward.
+    if (op.hasEscapingBranch() || nestedIf.hasEscapingBranch())
+      return failure();
+
+    // If there is an else block, it can only yield
+    if (op.elseBlock() && !llvm::hasSingleElement(*op.elseBlock()))
       return failure();
 
     if (nestedIf.elseBlock() && !llvm::hasSingleElement(*nestedIf.elseBlock()))
@@ -2919,14 +3186,13 @@ void IfOp::getCanonicalizationPatterns(RewritePatternSet &results,
 }
 
 Block *IfOp::thenBlock() { return &getThenRegion().back(); }
-YieldOp IfOp::thenYield() { return cast<YieldOp>(&thenBlock()->back()); }
+
 Block *IfOp::elseBlock() {
   Region &r = getElseRegion();
   if (r.empty())
     return nullptr;
   return &r.back();
 }
-YieldOp IfOp::elseYield() { return cast<YieldOp>(&elseBlock()->back()); }
 
 //===----------------------------------------------------------------------===//
 // ParallelOp
