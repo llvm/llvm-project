@@ -3041,9 +3041,9 @@ void AArch64TargetLowering::computeKnownBitsForTargetNode(
     }
     break;
   }
-  case AArch64ISD::SHL_PRED:
-  case AArch64ISD::SRL_PRED:
-  case AArch64ISD::SRA_PRED: {
+  case AArch64ISD::LSL_PRED:
+  case AArch64ISD::LSR_PRED:
+  case AArch64ISD::ASR_PRED: {
     SDValue Pg = Op->getOperand(0);
     if (!isAllActivePredicate(DAG, Pg))
       break;
@@ -3053,9 +3053,9 @@ void AArch64TargetLowering::computeKnownBitsForTargetNode(
     KnownBits KnownAmt =
         DAG.computeKnownBits(Op->getOperand(2), DemandedElts, Depth + 1);
 
-    if (Op.getOpcode() == AArch64ISD::SHL_PRED)
+    if (Op.getOpcode() == AArch64ISD::LSL_PRED)
       Known = KnownBits::shl(KnownVal, KnownAmt);
-    else if (Op.getOpcode() == AArch64ISD::SRL_PRED)
+    else if (Op.getOpcode() == AArch64ISD::LSR_PRED)
       Known = KnownBits::lshr(KnownVal, KnownAmt);
     else
       Known = KnownBits::ashr(KnownVal, KnownAmt);
@@ -16923,18 +16923,18 @@ static SDValue tryLowerToSLI(SDNode *N, SelectionDAG &DAG) {
   // a BICi in order to use an immediate instead of a register.
   // Is the other operand an shl or lshr? This will have been turned into:
   // AArch64ISD::VSHL vector, #shift or AArch64ISD::VLSHR vector, #shift
-  // or (AArch64ISD::SHL_PRED || AArch64ISD::SRL_PRED) mask, vector, #shiftVec.
+  // or (AArch64ISD::LSL_PRED || AArch64ISD::LSR_PRED) mask, vector, #shiftVec.
   if ((FirstOpc == ISD::AND || FirstOpc == AArch64ISD::BICi) &&
       (SecondOpc == AArch64ISD::VSHL || SecondOpc == AArch64ISD::VLSHR ||
-       SecondOpc == AArch64ISD::SHL_PRED ||
-       SecondOpc == AArch64ISD::SRL_PRED)) {
+       SecondOpc == AArch64ISD::LSL_PRED ||
+       SecondOpc == AArch64ISD::LSR_PRED)) {
     And = FirstOp;
     Shift = SecondOp;
 
   } else if ((SecondOpc == ISD::AND || SecondOpc == AArch64ISD::BICi) &&
              (FirstOpc == AArch64ISD::VSHL || FirstOpc == AArch64ISD::VLSHR ||
-              FirstOpc == AArch64ISD::SHL_PRED ||
-              FirstOpc == AArch64ISD::SRL_PRED)) {
+              FirstOpc == AArch64ISD::LSL_PRED ||
+              FirstOpc == AArch64ISD::LSR_PRED)) {
     And = SecondOp;
     Shift = FirstOp;
   } else
@@ -16942,9 +16942,9 @@ static SDValue tryLowerToSLI(SDNode *N, SelectionDAG &DAG) {
 
   bool IsAnd = And.getOpcode() == ISD::AND;
   bool IsShiftRight = Shift.getOpcode() == AArch64ISD::VLSHR ||
-                      Shift.getOpcode() == AArch64ISD::SRL_PRED;
-  bool ShiftHasPredOp = Shift.getOpcode() == AArch64ISD::SHL_PRED ||
-                        Shift.getOpcode() == AArch64ISD::SRL_PRED;
+                      Shift.getOpcode() == AArch64ISD::LSR_PRED;
+  bool ShiftHasPredOp = Shift.getOpcode() == AArch64ISD::LSL_PRED ||
+                        Shift.getOpcode() == AArch64ISD::LSR_PRED;
 
   // Is the shift amount constant and are all lanes active?
   uint64_t C2;
@@ -18436,7 +18436,7 @@ SDValue AArch64TargetLowering::LowerVectorSRA_SRL_SHL(SDValue Op,
   case ISD::SHL:
     if (VT.isScalableVector() ||
         useSVEForFixedLengthVectorVT(VT, !Subtarget->isNeonAvailable()))
-      return LowerToPredicatedOp(Op, DAG, AArch64ISD::SHL_PRED);
+      return LowerToPredicatedOp(Op, DAG, AArch64ISD::LSL_PRED);
 
     if (isVShiftLImm(Op.getOperand(1), VT, false, Cnt) && Cnt < EltSize)
       return DAG.getNode(AArch64ISD::VSHL, DL, VT, Op.getOperand(0),
@@ -18460,8 +18460,8 @@ SDValue AArch64TargetLowering::LowerVectorSRA_SRL_SHL(SDValue Op,
 
     if (VT.isScalableVector() ||
         useSVEForFixedLengthVectorVT(VT, !Subtarget->isNeonAvailable())) {
-      unsigned Opc = Op.getOpcode() == ISD::SRA ? AArch64ISD::SRA_PRED
-                                                : AArch64ISD::SRL_PRED;
+      unsigned Opc = Op.getOpcode() == ISD::SRA ? AArch64ISD::ASR_PRED
+                                                : AArch64ISD::LSR_PRED;
       return LowerToPredicatedOp(Op, DAG, Opc);
     }
 
@@ -22467,8 +22467,8 @@ static SDValue performANDORCSELCombine(SDNode *N, SelectionDAG &DAG) {
 // Attempt to use REVs for half-rotations of vectors of i16, i32 and i64.
 // Patterns for i32:
 //
-// (OR (SHL_PRED Pg, X, (splat 16)),
-//     (SRL_PRED Pg, X, (splat 16)))
+// (OR (LSL_PRED Pg, X, (splat 16)),
+//     (LSR_PRED Pg, X, (splat 16)))
 // =>
 // REVH Pg, X, poison
 //
@@ -22495,10 +22495,10 @@ static SDValue tryCombineToREV(SDNode *N, SelectionDAG &DAG,
   SDValue N1 = N->getOperand(1);
 
   if (VT.isScalableVector()) {
-    if (N0.getOpcode() == AArch64ISD::SRL_PRED)
+    if (N0.getOpcode() == AArch64ISD::LSR_PRED)
       std::swap(N0, N1);
-    if (N0.getOpcode() != AArch64ISD::SHL_PRED ||
-        N1.getOpcode() != AArch64ISD::SRL_PRED)
+    if (N0.getOpcode() != AArch64ISD::LSL_PRED ||
+        N1.getOpcode() != AArch64ISD::LSR_PRED)
       return SDValue();
 
     // Ensure we have common inputs.
@@ -26137,13 +26137,13 @@ static SDValue performIntrinsicCombine(SDNode *N,
     return DAG.getNode(AArch64ISD::UMAX_PRED, SDLoc(N), N->getValueType(0),
                        N->getOperand(1), N->getOperand(2), N->getOperand(3));
   case Intrinsic::aarch64_sve_lsl_u:
-    return DAG.getNode(AArch64ISD::SHL_PRED, SDLoc(N), N->getValueType(0),
+    return DAG.getNode(AArch64ISD::LSL_PRED, SDLoc(N), N->getValueType(0),
                        N->getOperand(1), N->getOperand(2), N->getOperand(3));
   case Intrinsic::aarch64_sve_lsr_u:
-    return DAG.getNode(AArch64ISD::SRL_PRED, SDLoc(N), N->getValueType(0),
+    return DAG.getNode(AArch64ISD::LSR_PRED, SDLoc(N), N->getValueType(0),
                        N->getOperand(1), N->getOperand(2), N->getOperand(3));
   case Intrinsic::aarch64_sve_asr_u:
-    return DAG.getNode(AArch64ISD::SRA_PRED, SDLoc(N), N->getValueType(0),
+    return DAG.getNode(AArch64ISD::ASR_PRED, SDLoc(N), N->getValueType(0),
                        N->getOperand(1), N->getOperand(2), N->getOperand(3));
   case Intrinsic::aarch64_sve_fadd_u:
     return DAG.getNode(AArch64ISD::FADD_PRED, SDLoc(N), N->getValueType(0),
