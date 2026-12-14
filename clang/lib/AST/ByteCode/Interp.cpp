@@ -1700,8 +1700,6 @@ static bool getField(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
 
   if (!CheckRange(S, OpPC, Ptr, CSK_Field))
     return false;
-  if (!CheckArray(S, OpPC, Ptr))
-    return false;
   if (!CheckSubobject(S, OpPC, Ptr, CSK_Field))
     return false;
 
