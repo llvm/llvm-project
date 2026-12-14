@@ -48,8 +48,8 @@ module attributes {
     i16 = dense<16> : vector<2xi64>, i32 = dense<32> : vector<2xi64>,
     i64 = dense<[32, 64]> : vector<2xi64>,
     f16 = dense<16> : vector<2xi64>, f64 = dense<64> : vector<2xi64>,
-    f128 = dense<128> : vector<2xi64>, "dlti.endianness" = "little">,
-  llvm.data_layout = ""} {
+    f128 = dense<128> : vector<2xi64>, "dlti.endianness" = "little">
+} {
 
 // Reduced from PR #215366.  integer(1) function fnt4(dt) bind(c) with
 // type(dtd1), value :: dt and a loop summing dt%a(i) -- result is returned

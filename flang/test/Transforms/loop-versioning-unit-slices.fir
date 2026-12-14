@@ -19,8 +19,7 @@
 module attributes {
   dlti.dl_spec = #dlti.dl_spec<>,
   fir.defaultkind = "a1c4d8i4l4r4",
-  fir.kindmap = "i2:1,i3:0,i16:64",
-  llvm.data_layout = "e-p:64:64:64:64"
+  fir.kindmap = "i2:1,i3:0,i16:64"
 } {
   func.func private @use_i32(!fir.ref<i32>)
   func.func private @use_f32(!fir.ref<f32>)

@@ -8,8 +8,7 @@
 // Compare emitted FIR byte-for-byte to verify that the enable-slices option
 // does not affect slice-free or rejected-descriptor transformations.
 module attributes {
-  dlti.dl_spec = #dlti.dl_spec<>,
-  llvm.data_layout = "e-p:64:64:64:64"
+  dlti.dl_spec = #dlti.dl_spec<>
 } {
   func.func private @use_i32(!fir.ref<i32>)
 
