@@ -149,11 +149,15 @@ bool InstCombinerImpl::SimplifyDemandedBits(Instruction *I, unsigned OpNo,
   Value *V = U.get();
 
   // The new value of a call argument only matches the old one in the demanded
-  // bits, so poison-generating attributes on the argument may no longer hold.
+  // bits and may be undef in the others, so poison-generating and UB-implying
+  // attributes on the argument may no longer hold.
   auto DropArgAttrs = [&] {
-    if (auto *CB = dyn_cast<CallBase>(I); CB && CB->isArgOperand(&U))
-      CB->removeParamAttrs(CB->getArgOperandNo(&U),
+    if (auto *CB = dyn_cast<CallBase>(I); CB && CB->isArgOperand(&U)) {
+      unsigned ArgNo = CB->getArgOperandNo(&U);
+      CB->removeParamAttrs(ArgNo,
                            AttributeFuncs::getPoisonGeneratingAttributes());
+      CB->removeParamAttrs(ArgNo, AttributeFuncs::getUBImplyingAttributes());
+    }
   };
 
   // Peek through a one-use bitcast from an integer type with the same scalar

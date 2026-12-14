@@ -1221,15 +1221,27 @@ define i32 @fshl_rotate_amount_range_attr(i32 %x, i16 %n) {
   ret i32 %r
 }
 
-; noundef still holds and is kept.
+; The new amount may have undef bits, so noundef is dropped too.
 define i32 @fshr_amount_range_noundef_attr(i32 %x, i32 %y, i16 %n) {
 ; CHECK-LABEL: @fshr_amount_range_noundef_attr(
 ; CHECK-NEXT:    [[CONV:%.*]] = zext i16 [[N:%.*]] to i32
-; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.fshr.i32(i32 [[X:%.*]], i32 [[Y:%.*]], i32 noundef [[CONV]])
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.fshr.i32(i32 [[X:%.*]], i32 [[Y:%.*]], i32 [[CONV]])
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %conv = sext i16 %n to i32
   %r = call i32 @llvm.fshr.i32(i32 %x, i32 %y, i32 noundef range(i32 -32768, 32768) %conv)
+  ret i32 %r
+}
+
+; The upper bits of %v may be undef, so noundef no longer holds once the mask
+; is removed.
+define i32 @fshl_amount_and_noundef_attr(i32 %a, i32 %b, i32 %v) {
+; CHECK-LABEL: @fshl_amount_and_noundef_attr(
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.fshl.i32(i32 [[A:%.*]], i32 [[B:%.*]], i32 [[V:%.*]])
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %amt = and i32 %v, 31
+  %r = call i32 @llvm.fshl.i32(i32 %a, i32 %b, i32 noundef %amt)
   ret i32 %r
 }
 
