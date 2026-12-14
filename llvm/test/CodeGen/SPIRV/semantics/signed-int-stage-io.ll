@@ -15,9 +15,11 @@
 ; CHECK-DAG: OpName %[[#IN_AV:]] "in_av"
 ; CHECK-DAG: OpName %[[#IN_16:]] "in_16"
 ; CHECK-DAG: OpName %[[#IN_64:]] "in_64"
+; CHECK-DAG: OpName %[[#IN_N:]] "in_n"
 ; CHECK-DAG: OpName %[[#OUT_S:]] "out_s"
 ; CHECK-DAG: OpName %[[#OUT_A:]] "out_a"
 ; CHECK-DAG: OpName %[[#OUT_A1:]] "out_a1"
+; CHECK-DAG: OpName %[[#OUT_N:]] "out_n"
 
 ; CHECK-DAG: %[[#U32:]] = OpTypeInt 32 0
 ; CHECK-DAG: %[[#S32:]] = OpTypeInt 32 1
@@ -27,6 +29,7 @@
 ; CHECK-DAG: %[[#S32V4:]] = OpTypeVector %[[#S32]] 4
 ; CHECK-DAG: %[[#S32A2:]] = OpTypeArray %[[#S32]] %[[#]]
 ; CHECK-DAG: %[[#S32V4A3:]] = OpTypeArray %[[#S32V4]] %[[#]]
+; CHECK-DAG: %[[#S32A2A2:]] = OpTypeArray %[[#S32A2]] %[[#]]
 ; CHECK-DAG: %[[#PIN_U32:]] = OpTypePointer Input %[[#U32]]
 ; CHECK-DAG: %[[#PIN_S32:]] = OpTypePointer Input %[[#S32]]
 ; CHECK-DAG: %[[#PIN_S32V2:]] = OpTypePointer Input %[[#S32V2]]
@@ -44,6 +47,7 @@
 ; CHECK-DAG: %[[#IN_AV]] = OpVariable %[[#PIN_S32V4A3]] Input
 ; CHECK-DAG: %[[#IN_16]] = OpVariable %[[#PIN_S16]] Input
 ; CHECK-DAG: %[[#IN_64]] = OpVariable %[[#PIN_S64]] Input
+; CHECK-DAG: %[[#IN_N]] = OpVariable %[[#]] Input
 ; CHECK-DAG: %[[#OUT_S]] = OpVariable %[[#POUT_S32]] Output
 ; CHECK-DAG: %[[#OUT_A]] = OpVariable %[[#POUT_S32A2]] Output
 ; CHECK-DAG: %[[#OUT_A1]] = OpVariable %[[#POUT_S32A2]] Output
@@ -89,6 +93,18 @@
 ; CHECK-NEXT: %[[#ED:]] = OpBitcast %[[#S32]]
 ; CHECK-NEXT: OpStore %[[#QD]] %[[#ED]]
 
+; Nested arrays are converted recursively, and a GEP of a GEP is retyped after
+; its base.
+; CHECK: %[[#N:]] = OpLoad %[[#S32A2A2]] %[[#IN_N]]
+; CHECK-NEXT: %[[#NR:]] = OpCompositeExtract %[[#S32A2]] %[[#N]] 0
+; CHECK-NEXT: %[[#NE:]] = OpCompositeExtract %[[#S32]] %[[#NR]] 0
+; CHECK-NEXT: OpBitcast %[[#U32]] %[[#NE]]
+; CHECK: %[[#NS:]] = OpCompositeConstruct %[[#S32A2A2]]
+; CHECK-NEXT: OpStore %[[#OUT_N]] %[[#NS]]
+; CHECK: %[[#ROW:]] = OpInBoundsAccessChain %[[#PIN_S32A2]] %[[#IN_N]]
+; CHECK-NEXT: %[[#EL:]] = OpAccessChain %[[#PIN_S32]] %[[#ROW]]
+; CHECK-NEXT: OpLoad %[[#S32]] %[[#EL]]
+
 ; <1 x i32> (HLSL `int1`) is a scalar.
 ; CHECK: %[[#A1S:]] = OpCompositeConstruct %[[#S32A2]]
 ; CHECK-NEXT: OpStore %[[#OUT_A1]] %[[#A1S]]
@@ -100,9 +116,11 @@
 @in_64 = external hidden thread_local addrspace(7) externally_initialized constant i64, !spirv.Decorations !{!{i32 30, i32 4}}, !spirv.signed !{}
 @in_a = external hidden thread_local addrspace(7) externally_initialized constant [2 x i32], !spirv.Decorations !{!{i32 30, i32 5}}, !spirv.signed !{}
 @in_av = external hidden thread_local addrspace(7) externally_initialized constant [3 x <4 x i32>], !spirv.Decorations !{!{i32 30, i32 7}}, !spirv.signed !{}
+@in_n = external hidden thread_local addrspace(7) externally_initialized constant [2 x [2 x i32]], !spirv.Decorations !{!{i32 30, i32 10}}, !spirv.signed !{}
 @out_s = external hidden thread_local addrspace(8) global i32, !spirv.Decorations !{!{i32 30, i32 0}}, !spirv.signed !{}
 @out_a = external hidden thread_local addrspace(8) global [2 x i32], !spirv.Decorations !{!{i32 30, i32 1}}, !spirv.signed !{}
 @out_a1 = external hidden thread_local addrspace(8) global [2 x <1 x i32>], !spirv.Decorations !{!{i32 30, i32 3}}, !spirv.signed !{}
+@out_n = external hidden thread_local addrspace(8) global [2 x [2 x i32]], !spirv.Decorations !{!{i32 30, i32 5}}, !spirv.signed !{}
 
 define void @main() #0 {
 entry:
@@ -127,9 +145,15 @@ entry:
   %v4w = extractelement <4 x i32> %v4, i32 3
   %qd = getelementptr [2 x i32], ptr addrspace(8) @out_a, i32 0, i32 %u
   store i32 %v4w, ptr addrspace(8) %qd, align 4
+  %n = load [2 x [2 x i32]], ptr addrspace(7) @in_n, align 4
+  store [2 x [2 x i32]] %n, ptr addrspace(8) @out_n, align 4
+  %row = getelementptr inbounds nuw [2 x [2 x i32]], ptr addrspace(7) @in_n, i32 0, i32 1
+  %el = getelementptr [2 x i32], ptr addrspace(7) %row, i32 0, i32 %u
+  %ne = load i32, ptr addrspace(7) %el, align 4
   %x = add i32 %v2y, %s16w
   %y = add i32 %x, %s64n
-  %v1 = insertelement <1 x i32> poison, i32 %y, i32 0
+  %z = add i32 %y, %ne
+  %v1 = insertelement <1 x i32> poison, i32 %z, i32 0
   %a1v = insertvalue [2 x <1 x i32>] poison, <1 x i32> %v1, 0
   %a1w = insertvalue [2 x <1 x i32>] %a1v, <1 x i32> %v1, 1
   store [2 x <1 x i32>] %a1w, ptr addrspace(8) @out_a1, align 4
