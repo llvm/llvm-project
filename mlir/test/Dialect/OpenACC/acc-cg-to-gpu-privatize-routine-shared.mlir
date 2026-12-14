@@ -17,8 +17,8 @@ module attributes {gpu.container_module} {
     // CHECK:         memref.store %{{.*}}, %[[MEM]][] : memref<f64>
     // CHECK:         func.call @use(%[[MEM]])
     // CHECK:         gpu.barrier
-    // CHECK-NOT:     memref.dealloc
-    // CHECK:         gpu.return
+    // CHECK-NEXT:    gpu.barrier
+    // CHECK-NEXT:    gpu.return
     gpu.func @gang_scalar()
         attributes {acc.specialized_routine = #acc.specialized_routine<@routine_gang, <gang_dim1>, "gang_scalar">} {
       %c1 = arith.constant 1 : index
@@ -141,8 +141,8 @@ module attributes {gpu.container_module} {
     // CHECK:         %[[MEM:.*]] = memref.memory_space_cast %[[SLOT]]
     // CHECK:         func.call @use(%[[MEM]])
     // CHECK:         gpu.barrier{{$}}
-    // CHECK-NOT:     memref.dealloc
-    // CHECK:         gpu.return
+    // CHECK-NEXT:    gpu.barrier{{$}}
+    // CHECK-NEXT:    gpu.return
     gpu.func @worker_scalar()
         attributes {acc.specialized_routine = #acc.specialized_routine<@routine_worker, <worker>, "worker_scalar">} {
       %c1 = arith.constant 1 : index
@@ -201,7 +201,7 @@ module attributes {gpu.container_module} {
 // -----
 
 // A gang routine that calls another gang routine still takes a slot, which
-// stays live across the call: the two routines' slots are distinct.
+// stays live across the call: each routine has a slot of its own.
 
 module attributes {gpu.container_module} {
   func.func private @gang_inner() attributes {acc.routine_info = #acc.routine_info<[@routine_inner]>}
@@ -246,8 +246,27 @@ module attributes {gpu.container_module} {
       gpu.return
     }
 
+    // CHECK-LABEL: gpu.func @gang_inner
+    // CHECK-SAME:    workgroup(%{{[^ ]+}} : memref<f64, #gpu.address_space<workgroup>> {llvm.align = 16 : i32})
+    // CHECK-NOT:     memref.alloc
+    // CHECK:         gpu.return
     gpu.func @gang_inner()
         attributes {acc.specialized_routine = #acc.specialized_routine<@routine_inner, <gang_dim1>, "gang_inner">} {
+      %c1 = arith.constant 1 : index
+      %bx = acc.par_width %c1 par_dim(#acc.par_dim<block_x>)
+      %tx = acc.par_width %c1 par_dim(#acc.par_dim<thread_x>)
+      %priv = acc.privatize {acc.active_par_dims = #acc<active_par_dims[block_x]>}
+          : () -> !acc.private_type<memref<f64>>
+      acc.compute_region launch(%arg0 = %bx, %arg1 = %tx) ins(%arg2 = %priv)
+          : (!acc.private_type<memref<f64>>) {
+        %local = acc.private_local %arg2
+            {acc.active_par_dims = #acc<active_par_dims[block_x]>}
+            : (!acc.private_type<memref<f64>>) -> memref<f64>
+        acc.predicate_region {
+          func.call @use(%local) : (memref<f64>) -> ()
+        }
+        acc.yield
+      } <{origin = "acc.routine"}>
       gpu.return
     }
   }

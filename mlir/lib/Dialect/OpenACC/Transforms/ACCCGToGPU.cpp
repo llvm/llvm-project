@@ -747,6 +747,8 @@ private:
   // calls are not counted.
   static constexpr int64_t kMaxRoutineSharedSlotBytes = 256;
   static constexpr int64_t kMaxRoutineRowSlotBytes = 64;
+  // A launch that reaches a vector routine has rows of a whole number of
+  // 32-thread subgroups, so a block of at most 1024 threads has 32 rows.
   static constexpr int64_t kMaxThreadYRows = 32;
   static int64_t getRoutineSlotCapBytes(GPUParallelDimAttr routineDim) {
     if (!routineDim)
@@ -2979,9 +2981,9 @@ Value ACCCGToGPULowering::allocateRoutineSharedSlot(
       LLVM::LLVMDialect::getAlignAttrName(),
       rewriter.getI32IntegerAttr(alignment));
   if (perRow) {
-    Value offset = arith::MulIOp::create(
-        rewriter, loc, getThreadId(loc, gpu::Dimension::y),
-        arith::ConstantIndexOp::create(rewriter, loc, rowStride));
+    Value threadY = getThreadId(loc, gpu::Dimension::y);
+    Value stride = arith::ConstantIndexOp::create(rewriter, loc, rowStride);
+    Value offset = arith::MulIOp::create(rewriter, loc, threadY, stride);
     slot = memref::ViewOp::create(rewriter, loc, slotTy, slot, offset,
                                   ValueRange{});
   }
