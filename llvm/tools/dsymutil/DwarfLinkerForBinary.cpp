@@ -230,7 +230,7 @@ Error DwarfLinkerForBinary::emitRelocations(
     return errorCodeToError(EC);
 
   RM.print(OS);
-  return Error::success();
+  return finishOutput(OS, Path);
 }
 
 static Error emitRemarks(const LinkOptions &Options, StringRef BinaryPath,
@@ -264,10 +264,9 @@ static Error emitRemarks(const LinkOptions &Options, StringRef BinaryPath,
   if (EC)
     return errorCodeToError(EC);
 
-  if (Error E = RL.serialize(OS, Options.RemarksFormat))
-    return E;
-
-  return Error::success();
+  Error E = RL.serialize(OS, Options.RemarksFormat);
+  return joinErrors(std::move(E),
+                    finishOutput(OS, Options.NoOutput ? "-" : Path.str()));
 }
 
 ErrorOr<std::unique_ptr<DWARFFile>> DwarfLinkerForBinary::loadObject(
@@ -939,8 +938,11 @@ bool DwarfLinkerForBinary::linkImpl(
         if (EC)
           reportWarning("could not open '" + CASConfigsPath +
                         "': " + EC.message());
-        else
+        else {
           OS << CASConfigs;
+          if (Error E = finishOutput(OS, CASConfigsPath))
+            return error(toString(std::move(E)));
+        }
       }
     }
   }

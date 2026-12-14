@@ -627,8 +627,7 @@ bool generateDsymCompanion(
   // addr, which is only calculated in this function.
   if (!RelocationsToApply.empty()) {
     if (!OutFile.supportsSeeking())
-      report_fatal_error(
-          "Cannot apply relocations to file that doesn't support seeking!");
+      return error("cannot apply relocations to a non-seekable file");
 
     uint64_t Pos = OutFile.tell();
     for (auto &RelocationToApply : RelocationsToApply) {

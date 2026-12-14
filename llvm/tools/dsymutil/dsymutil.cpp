@@ -521,8 +521,7 @@ static Error createPlistFile(StringRef Bin, StringRef BundleRoot,
   PL << "\t</dict>\n"
      << "</plist>\n";
 
-  PL.close();
-  return Error::success();
+  return finishOutput(PL, InfoPlist);
 }
 
 static Error createBundleDir(StringRef BundleBase) {
@@ -925,7 +924,7 @@ int dsymutil_main(int argc, char **argv, const llvm::ToolContext &) {
           if (EC) {
             WithColor::error() << OutputFile << ": " << EC.message() << "\n";
             AllOK.fetch_and(false);
-            return;
+            break;
           }
         }
 
@@ -938,7 +937,15 @@ int dsymutil_main(int argc, char **argv, const llvm::ToolContext &) {
           DwarfLinkerForBinary Linker(*Stream, BinHolder, Options.LinkOpts,
                                       ErrorHandlerMutex, &ThreadPool);
           AllOK.fetch_and(Linker.link(*Map));
-          Stream->flush();
+          StringRef StreamPath = Options.LinkOpts.NoOutput && !NeedsTempFiles
+                                     ? "-"
+                                     : StringRef(OutputFile);
+          if (Error E = finishOutput(*Stream, StreamPath)) {
+            std::lock_guard<std::mutex> Guard(ErrorHandlerMutex);
+            WithColor::error() << toString(std::move(E)) << '\n';
+            AllOK = false;
+            return;
+          }
           if (flagIsSet(Options.Verify, DWARFVerify::Output) ||
               (flagIsSet(Options.Verify, DWARFVerify::OutputOnValidInput) &&
                !Linker.InputVerificationFailed())) {
