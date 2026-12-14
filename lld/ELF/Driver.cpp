@@ -1535,9 +1535,8 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
 #else
   bool mmapOutputDefault = true;
 #endif
-  ctx.arg.mmapOutputFile = args.hasFlag(OPT_mmap_output_file,
-                                        OPT_no_mmap_output_file,
-                                        mmapOutputDefault);
+  ctx.arg.mmapOutputFile = args.hasFlag(
+      OPT_mmap_output_file, OPT_no_mmap_output_file, mmapOutputDefault);
   ctx.arg.nmagic = args.hasFlag(OPT_nmagic, OPT_no_nmagic, false);
   ctx.arg.nostdlib = args.hasArg(OPT_nostdlib);
   ctx.arg.oFormatBinary = isOutputFormatBinary(ctx, args);
