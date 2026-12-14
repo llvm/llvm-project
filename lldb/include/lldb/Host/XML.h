@@ -11,10 +11,6 @@
 
 #include "lldb/Host/Config.h"
 
-#if LLDB_ENABLE_LIBXML2
-#include <libxml/xmlreader.h>
-#endif
-
 #include <functional>
 #include <string>
 #include <vector>
@@ -25,11 +21,16 @@
 #include "lldb/Utility/StructuredData.h"
 #include "lldb/lldb-private.h"
 
+#if LLDB_ENABLE_LIBXML2
+struct _xmlNode;
+struct _xmlDoc;
+#endif
+
 namespace lldb_private {
 
 #if LLDB_ENABLE_LIBXML2
-typedef xmlNodePtr XMLNodeImpl;
-typedef xmlDocPtr XMLDocumentImpl;
+typedef _xmlNode *XMLNodeImpl;
+typedef _xmlDoc *XMLDocumentImpl;
 #else
 typedef void *XMLNodeImpl;
 typedef void *XMLDocumentImpl;

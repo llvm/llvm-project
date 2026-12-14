@@ -102,7 +102,7 @@ define spir_kernel void @S_CLAMP() {
 ; CHECK-LABEL:   OpFunction %[[#]] None %[[#]] ; -- Begin function S_CLAMP
 ; CHECK-NEXT:    OpLabel
 ; CHECK-NEXT:    %[[#VEC_0:]] = OpCompositeConstruct %[[#VECTYPE:]] %[[SCALAR_0:[0-9]+]] %[[SCALAR_0]]
-; CHECK-NEXT:    %[[#VEC_1:]] = OpCompositeConstruct %[[#VECTYPE:]] %[[SCALAR_1:[0-9]+]] %[[SCALAR_1]]
+; CHECK-NEXT:    %[[#VEC_1:]] = OpCompositeConstruct %[[#VECTYPE]] %[[SCALAR_1:[0-9]+]] %[[SCALAR_1]]
 ; CHECK-NEXT:    %[[#]] = OpExtInst %[[#VECTYPE]] %[[#]] s_clamp %[[#]] %[[#VEC_0]] %[[#VEC_1]]
 ; CHECK-NEXT:    OpReturn
 ; CHECK-NEXT:    OpFunctionEnd
@@ -116,7 +116,7 @@ define spir_kernel void @F_CLAMP() {
 ; CHECK-LABEL:   OpFunction %[[#]] None %[[#]] ; -- Begin function F_CLAMP
 ; CHECK-NEXT:    OpLabel
 ; CHECK-NEXT:    %[[#VEC_0:]] = OpCompositeConstruct %[[#VECTYPE:]] %[[SCALAR_0:[0-9]+]] %[[SCALAR_0]]
-; CHECK-NEXT:    %[[#VEC_1:]] = OpCompositeConstruct %[[#VECTYPE:]] %[[SCALAR_1:[0-9]+]] %[[SCALAR_1]]
+; CHECK-NEXT:    %[[#VEC_1:]] = OpCompositeConstruct %[[#VECTYPE]] %[[SCALAR_1:[0-9]+]] %[[SCALAR_1]]
 ; CHECK-NEXT:    %[[#]] = OpExtInst %[[#VECTYPE]] %[[#]] fclamp %[[#]] %[[#VEC_0]] %[[#VEC_1]]
 ; CHECK-NEXT:    OpReturn
 ; CHECK-NEXT:    OpFunctionEnd
@@ -143,7 +143,7 @@ define spir_kernel void @SMOOTHSTEP() {
 ; CHECK-LABEL:   OpFunction %[[#]] None %[[#]] ; -- Begin function SMOOTHSTEP
 ; CHECK-NEXT:    OpLabel
 ; CHECK-NEXT:    %[[#VEC_0:]] = OpCompositeConstruct %[[#VECTYPE:]] %[[SCALAR_0:[0-9]+]] %[[SCALAR_0]]
-; CHECK-NEXT:    %[[#VEC_1:]] = OpCompositeConstruct %[[#VECTYPE:]] %[[SCALAR_1:[0-9]+]] %[[SCALAR_1]]
+; CHECK-NEXT:    %[[#VEC_1:]] = OpCompositeConstruct %[[#VECTYPE]] %[[SCALAR_1:[0-9]+]] %[[SCALAR_1]]
 ; CHECK-NEXT:    %[[#]] = OpExtInst %[[#VECTYPE]] %[[#]] smoothstep %[[#VEC_0]] %[[#VEC_1]] %[[#]]
 ; CHECK-NEXT:    OpReturn
 ; CHECK-NEXT:    OpFunctionEnd

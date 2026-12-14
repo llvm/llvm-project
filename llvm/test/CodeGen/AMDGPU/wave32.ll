@@ -2110,10 +2110,14 @@ define amdgpu_kernel void @test_branch_true() #2 {
 ; GFX1032:       ; %bb.0: ; %entry
 ; GFX1032-NEXT:    s_mov_b32 vcc_lo, exec_lo
 ; GFX1032-NEXT:    s_cbranch_execnz .LBB41_4
-; GFX1032-NEXT:  ; %bb.1: ; %for.body.lr.ph
-; GFX1032-NEXT:  ; %bb.2: ; %for.body
+; GFX1032-NEXT:    s_branch .LBB41_1
+; GFX1032-NEXT:  .LBB41_1: ; %for.body.lr.ph
+; GFX1032-NEXT:    s_branch .LBB41_2
+; GFX1032-NEXT:  .LBB41_2: ; %for.body
 ; GFX1032-NEXT:    s_mov_b32 vcc_lo, 0
-; GFX1032-NEXT:  ; %bb.3: ; %for.end.loopexit
+; GFX1032-NEXT:    s_branch .LBB41_3
+; GFX1032-NEXT:  .LBB41_3: ; %for.end.loopexit
+; GFX1032-NEXT:    s_branch .LBB41_4
 ; GFX1032-NEXT:  .LBB41_4: ; %for.end
 ; GFX1032-NEXT:    s_endpgm
 ;
@@ -2121,10 +2125,14 @@ define amdgpu_kernel void @test_branch_true() #2 {
 ; GFX1064:       ; %bb.0: ; %entry
 ; GFX1064-NEXT:    s_mov_b64 vcc, exec
 ; GFX1064-NEXT:    s_cbranch_execnz .LBB41_4
-; GFX1064-NEXT:  ; %bb.1: ; %for.body.lr.ph
-; GFX1064-NEXT:  ; %bb.2: ; %for.body
+; GFX1064-NEXT:    s_branch .LBB41_1
+; GFX1064-NEXT:  .LBB41_1: ; %for.body.lr.ph
+; GFX1064-NEXT:    s_branch .LBB41_2
+; GFX1064-NEXT:  .LBB41_2: ; %for.body
 ; GFX1064-NEXT:    s_mov_b64 vcc, 0
-; GFX1064-NEXT:  ; %bb.3: ; %for.end.loopexit
+; GFX1064-NEXT:    s_branch .LBB41_3
+; GFX1064-NEXT:  .LBB41_3: ; %for.end.loopexit
+; GFX1064-NEXT:    s_branch .LBB41_4
 ; GFX1064-NEXT:  .LBB41_4: ; %for.end
 ; GFX1064-NEXT:    s_endpgm
 entry:

@@ -18,8 +18,8 @@
 ; CHECK-DAG: %[[#float_const]] = OpSpecConstant %[[#]] 1112014848
 ; CHECK-DAG: %[[#double_const]] = OpSpecConstant %[[#]] 0 1079574528
 ; CHECK-DAG: %[[#enum_const]] = OpSpecConstant %[[#]] 30
-; CHECK-DAG: %[[#named_bool_const_true:]] = OpSpecConstantTrue %[[#]]
-; CHECK-DAG: %[[#named_bool_const_false:]] = OpSpecConstantFalse %[[#]]
+; CHECK-DAG: %[[#named_bool_const_true]] = OpSpecConstantTrue %[[#]]
+; CHECK-DAG: %[[#named_bool_const_false]] = OpSpecConstantFalse %[[#]]
 
 @_ZL10bool_const = internal addrspace(10) global i32 0, align 4
 @_ZL11short_const = internal addrspace(10) global i16 0, align 2
