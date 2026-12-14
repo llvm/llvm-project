@@ -42,10 +42,7 @@ protected:
   llvm::DenseMap<const CXXRecordDecl *, cir::GlobalOp> vtables;
 
 public:
-  CIRGenItaniumCXXABI(CIRGenModule &cgm) : CIRGenCXXABI(cgm) {
-    assert(!cir::MissingFeatures::cxxabiUseARMMethodPtrABI());
-    assert(!cir::MissingFeatures::cxxabiUseARMGuardVarABI());
-  }
+  CIRGenItaniumCXXABI(CIRGenModule &cgm) : CIRGenCXXABI(cgm) {}
 
   AddedStructorArgs getImplicitConstructorArgs(CIRGenFunction &cgf,
                                                const CXXConstructorDecl *d,
@@ -246,6 +243,35 @@ public:
 
 private:
   bool constructorsAndDestructorsReturnThis() const override { return true; }
+};
+
+class CIRGenARMCXXABI : public CIRGenItaniumCXXABI {
+public:
+  explicit CIRGenARMCXXABI(CIRGenModule &cgm) : CIRGenItaniumCXXABI(cgm) {}
+
+  void emitReturnFromThunk(CIRGenFunction &cgf, RValue rv,
+                           QualType resultType) override;
+
+  CharUnits getArrayCookieElementAlign(QualType elementType) const override;
+
+  Address initializeArrayCookie(CIRGenFunction &cgf, Address newPtr,
+                                mlir::Value numElements, const CXXNewExpr *e,
+                                QualType elementType) override;
+
+protected:
+  CharUnits getArrayCookieSizeImpl(QualType elementType) override;
+
+private:
+  bool constructorsAndDestructorsReturnThis() const override { return true; }
+};
+
+class CIRGenAppleARM64CXXABI final : public CIRGenARMCXXABI {
+public:
+  explicit CIRGenAppleARM64CXXABI(CIRGenModule &cgm) : CIRGenARMCXXABI(cgm) {}
+
+private:
+  // ARM64 libraries are prepared for non-unique RTTI.
+  bool shouldRTTIBeUnique() const override { return false; }
 };
 
 } // namespace
@@ -1180,8 +1206,6 @@ mlir::Attribute CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc,
     globalVisibility = cir::VisibilityKind::Default;
   } else if (cxxABI.classifyRTTIUniqueness(ty, linkage) ==
              CIRGenItaniumCXXABI::RUK_NonUniqueHidden) {
-    cgm.errorNYI(
-        "buildTypeInfo: classifyRTTIUniqueness == RUK_NonUniqueHidden");
     globalVisibility = cir::VisibilityKind::Hidden;
   } else {
     globalVisibility = CIRGenModule::getCIRVisibilityKind(ty->getVisibility());
@@ -1212,8 +1236,9 @@ CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc, QualType ty,
   if (rttiUniqueness != CIRGenItaniumCXXABI::RUK_Unique) {
     // The flag is the sign bit, which on ARM64 is defined to be clear
     // for global pointers. This is very ARM64-specific.
-    cgm.errorNYI(
-        "buildTypeInfo: rttiUniqueness != CIRGenItaniumCXXABI::RUK_Unique");
+    typeNameField = cir::GlobalOffsetAttr::get(
+        builder.getUInt8PtrTy(),
+        mlir::FlatSymbolRefAttr::get(typeName.getSymNameAttr()), INT64_MIN);
   } else {
     typeNameField =
         builder.getGlobalViewAttr(builder.getUInt8PtrTy(), typeName);
@@ -1600,14 +1625,17 @@ CIRGenCXXABI *clang::CIRGen::CreateCIRGenItaniumCXXABI(CIRGenModule &cgm) {
   switch (cgm.getASTContext().getCXXABIKind()) {
   case TargetCXXABI::GenericItanium:
   case TargetCXXABI::GenericAArch64:
-  case TargetCXXABI::GenericARM:
     return new CIRGenItaniumCXXABI(cgm);
 
+  // For IR-generation purposes, there's no significant difference between the
+  // ARM and iOS ABIs.
+  case TargetCXXABI::GenericARM:
+  case TargetCXXABI::iOS:
+  case TargetCXXABI::WatchOS:
+    return new CIRGenARMCXXABI(cgm);
+
   case TargetCXXABI::AppleARM64:
-    // The general Itanium ABI will do until we implement something that
-    // requires special handling.
-    assert(!cir::MissingFeatures::cxxabiAppleARM64CXXABI());
-    return new CIRGenItaniumCXXABI(cgm);
+    return new CIRGenAppleARM64CXXABI(cgm);
 
   case TargetCXXABI::Fuchsia:
     return new CIRGenFuchsiaCXXABI(cgm);
@@ -2155,6 +2183,86 @@ Address CIRGenItaniumCXXABI::initializeArrayCookie(CIRGenFunction &cgf,
       cgf.getBuilder().createPtrBitcast(dataPtr, newPtr.getElementType());
   CharUnits finalAlignment = baseAlignment.alignmentAtOffset(cookieSize);
   return Address(finalPtr, newPtr.getElementType(), finalAlignment);
+}
+
+void CIRGenARMCXXABI::emitReturnFromThunk(CIRGenFunction &cgf, RValue rv,
+                                          QualType resultType) {
+  if (!isa<CXXDestructorDecl>(cgf.curGD.getDecl()))
+    return CIRGenItaniumCXXABI::emitReturnFromThunk(cgf, rv, resultType);
+
+  // Destructor thunks in the ARM ABI have indeterminate results.
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+  mlir::Value undef =
+      builder.getConstant(builder.getUnknownLoc(),
+                          cir::UndefAttr::get(cgf.convertType(resultType)));
+  CIRGenItaniumCXXABI::emitReturnFromThunk(cgf, RValue::get(undef), resultType);
+}
+
+CharUnits
+CIRGenARMCXXABI::getArrayCookieElementAlign(QualType elementType) const {
+  return cgm.getASTContext().getTypeAlignInChars(elementType);
+}
+
+CharUnits CIRGenARMCXXABI::getArrayCookieSizeImpl(QualType elementType) {
+  // ARM says that the cookie is always:
+  //   struct array_cookie {
+  //     std::size_t element_size; // element_size != 0
+  //     std::size_t element_count;
+  //   };
+  // But the base ABI doesn't give anything an alignment greater than
+  // 8, so we can dismiss this as typical ABI-author blindness to
+  // actual language complexity and round up to the element alignment.
+  return std::max(CharUnits::fromQuantity(2 * cgm.getSizeSize().getQuantity()),
+                  getArrayCookieElementAlign(elementType));
+}
+
+Address CIRGenARMCXXABI::initializeArrayCookie(CIRGenFunction &cgf,
+                                               Address newPtr,
+                                               mlir::Value numElements,
+                                               const CXXNewExpr *e,
+                                               QualType elementType) {
+  assert(requiresArrayCookie(e));
+
+  // TODO: When sanitizer support is implemented, we'll need to
+  // get the address space from `newPtr`.
+  assert(!cir::MissingFeatures::sanitizers());
+
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+  CharUnits sizeSize = cgf.getSizeSize();
+  mlir::Location loc = cgf.getLoc(e->getSourceRange());
+
+  // The cookie is always at the start of the buffer.
+  // The first element is the element size.
+  Address elementSizePtr = newPtr.withElementType(builder, cgf.sizeTy);
+  mlir::Value elementSize = builder.getConstantInt(
+      loc, cgf.sizeTy,
+      cgm.getASTContext().getTypeSizeInChars(elementType).getQuantity());
+  builder.createStore(loc, elementSize, elementSizePtr);
+
+  // The second element is the element count.
+  mlir::Type u8Ty = builder.getUInt8Ty();
+  mlir::Value baseBytePtr = builder.createPtrBitcast(newPtr.getPointer(), u8Ty);
+  mlir::Value countOffset =
+      builder.getSignedInt(loc, sizeSize.getQuantity(), /*width=*/32);
+  mlir::Value countBytePtr = builder.createPtrStride(
+      loc, baseBytePtr, countOffset, cir::PtrOffsetFlags::InBounds);
+  CharUnits baseAlignment = newPtr.getAlignment();
+  Address numElementsPtr =
+      Address(countBytePtr, u8Ty, baseAlignment.alignmentAtOffset(sizeSize))
+          .withElementType(builder, cgf.sizeTy);
+  builder.createStore(loc, numElements, numElementsPtr);
+
+  // Finally, compute a pointer to the actual data buffer by skipping
+  // over the cookie completely.
+  CharUnits cookieSize = getArrayCookieSizeImpl(elementType);
+  mlir::Value dataOffset =
+      builder.getSignedInt(loc, cookieSize.getQuantity(), /*width=*/32);
+  mlir::Value dataPtr = builder.createPtrStride(loc, baseBytePtr, dataOffset,
+                                                cir::PtrOffsetFlags::InBounds);
+  mlir::Value finalPtr =
+      builder.createPtrBitcast(dataPtr, newPtr.getElementType());
+  return Address(finalPtr, newPtr.getElementType(),
+                 baseAlignment.alignmentAtOffset(cookieSize));
 }
 
 bool CIRGenItaniumCXXABI::hasAnyUnusedVirtualInlineFunction(
