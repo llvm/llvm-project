@@ -603,6 +603,88 @@ define <2 x float> @fabs_select_negnan_zero_vector(i32 %c) {
   ret <2 x float> %fabs
 }
 
+; The fabs can't be eliminated: the third incoming value is a negative NaN,
+; which must not be dropped once the first two cover every class but -NaN.
+define half @fabs_phi_negnan_after_all_classes(i32 %s, half %a, half nofpclass(nan) %b) {
+; CHECK-LABEL: @fabs_phi_negnan_after_all_classes(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[FA:%.*]] = call half @llvm.fabs.f16(half [[A:%.*]])
+; CHECK-NEXT:    switch i32 [[S:%.*]], label [[M:%.*]] [
+; CHECK-NEXT:      i32 0, label [[Y:%.*]]
+; CHECK-NEXT:      i32 1, label [[Z:%.*]]
+; CHECK-NEXT:    ]
+; CHECK:       y:
+; CHECK-NEXT:    br label [[M]]
+; CHECK:       z:
+; CHECK-NEXT:    br label [[M]]
+; CHECK:       m:
+; CHECK-NEXT:    [[P:%.*]] = phi half [ [[FA]], [[Z]] ], [ [[B:%.*]], [[Y]] ], [ -qnan, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[ISNAN:%.*]] = fcmp uno half [[P]], 0.000000e+00
+; CHECK-NEXT:    call void @llvm.assume(i1 [[ISNAN]])
+; CHECK-NEXT:    [[R:%.*]] = call half @llvm.fabs.f16(half [[P]])
+; CHECK-NEXT:    ret half [[R]]
+;
+entry:
+  %fa = call half @llvm.fabs.f16(half %a)
+  switch i32 %s, label %m [
+  i32 0, label %y
+  i32 1, label %z
+  ]
+
+y:
+  br label %m
+
+z:
+  br label %m
+
+m:
+  %p = phi half [ %fa, %z ], [ %b, %y ], [ -qnan, %entry ]
+  %isnan = fcmp uno half %p, 0.0
+  call void @llvm.assume(i1 %isnan)
+  %r = call half @llvm.fabs.f16(half %p)
+  ret half %r
+}
+
+; Same as above, but every incoming NaN is positive, so the fabs is removed.
+define half @fabs_phi_posnan_after_all_classes(i32 %s, half %a, half nofpclass(nan) %b) {
+; CHECK-LABEL: @fabs_phi_posnan_after_all_classes(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[FA:%.*]] = call half @llvm.fabs.f16(half [[A:%.*]])
+; CHECK-NEXT:    switch i32 [[S:%.*]], label [[M:%.*]] [
+; CHECK-NEXT:      i32 0, label [[Y:%.*]]
+; CHECK-NEXT:      i32 1, label [[Z:%.*]]
+; CHECK-NEXT:    ]
+; CHECK:       y:
+; CHECK-NEXT:    br label [[M]]
+; CHECK:       z:
+; CHECK-NEXT:    br label [[M]]
+; CHECK:       m:
+; CHECK-NEXT:    [[P:%.*]] = phi half [ [[FA]], [[Z]] ], [ [[B:%.*]], [[Y]] ], [ +qnan, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[ISNAN:%.*]] = fcmp uno half [[P]], 0.000000e+00
+; CHECK-NEXT:    call void @llvm.assume(i1 [[ISNAN]])
+; CHECK-NEXT:    ret half [[P]]
+;
+entry:
+  %fa = call half @llvm.fabs.f16(half %a)
+  switch i32 %s, label %m [
+  i32 0, label %y
+  i32 1, label %z
+  ]
+
+y:
+  br label %m
+
+z:
+  br label %m
+
+m:
+  %p = phi half [ %fa, %z ], [ %b, %y ], [ +qnan, %entry ]
+  %isnan = fcmp uno half %p, 0.0
+  call void @llvm.assume(i1 %isnan)
+  %r = call half @llvm.fabs.f16(half %p)
+  ret half %r
+}
+
 ; The fabs can't be eliminated because llvm.sqrt.f32 may return -0 or NaN with
 ; an arbitrary sign bit.
 define float @fabs_sqrt(float %a) {

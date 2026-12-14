@@ -1625,7 +1625,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
           Known |= KnownSrc;
         }
 
-        if (Known.getKnownFPClasses() == fcAllFlags)
+        if (Known.isUnknown())
           break;
       }
     }
