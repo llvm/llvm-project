@@ -8181,24 +8181,24 @@ define double @v_exp2_f64_from_fpext_f16(half %src) #0 {
 ; SI-SDAG-LABEL: v_exp2_f64_from_fpext_f16:
 ; SI-SDAG:       ; %bb.0:
 ; SI-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; SI-SDAG-NEXT:    v_cvt_f32_f16_e32 v3, v0
+; SI-SDAG-NEXT:    v_cvt_f32_f16_e32 v0, v0
 ; SI-SDAG-NEXT:    s_brev_b32 s6, -2
-; SI-SDAG-NEXT:    v_mov_b32_e32 v4, 0x43300000
+; SI-SDAG-NEXT:    v_mov_b32_e32 v3, 0x43300000
 ; SI-SDAG-NEXT:    v_mov_b32_e32 v2, 0
-; SI-SDAG-NEXT:    v_cvt_f64_f32_e32 v[0:1], v3
-; SI-SDAG-NEXT:    v_bfi_b32 v3, s6, v4, v3
+; SI-SDAG-NEXT:    v_cvt_f64_f32_e32 v[0:1], v0
 ; SI-SDAG-NEXT:    s_mov_b32 s4, -1
 ; SI-SDAG-NEXT:    s_mov_b32 s5, 0x432fffff
+; SI-SDAG-NEXT:    s_mov_b32 s7, 0x3c7abc9e
+; SI-SDAG-NEXT:    v_bfi_b32 v3, s6, v3, v1
 ; SI-SDAG-NEXT:    v_add_f64 v[4:5], v[0:1], v[2:3]
 ; SI-SDAG-NEXT:    v_cmp_gt_f64_e64 vcc, |v[0:1]|, s[4:5]
 ; SI-SDAG-NEXT:    v_add_f64 v[2:3], v[4:5], -v[2:3]
-; SI-SDAG-NEXT:    s_mov_b32 s4, 0x3b39803f
+; SI-SDAG-NEXT:    s_mov_b32 s6, 0x3b39803f
 ; SI-SDAG-NEXT:    v_cndmask_b32_e32 v3, v3, v1, vcc
 ; SI-SDAG-NEXT:    v_cndmask_b32_e32 v2, v2, v0, vcc
 ; SI-SDAG-NEXT:    v_add_f64 v[4:5], v[0:1], -v[2:3]
-; SI-SDAG-NEXT:    s_mov_b32 s5, 0x3c7abc9e
-; SI-SDAG-NEXT:    v_mul_f64 v[6:7], v[4:5], s[4:5]
 ; SI-SDAG-NEXT:    s_mov_b32 s4, 0xfefa39ef
+; SI-SDAG-NEXT:    v_mul_f64 v[6:7], v[4:5], s[6:7]
 ; SI-SDAG-NEXT:    s_mov_b32 s5, 0x3fe62e42
 ; SI-SDAG-NEXT:    v_fma_f64 v[4:5], v[4:5], s[4:5], v[6:7]
 ; SI-SDAG-NEXT:    v_mov_b32_e32 v6, 0xfca7ab0c
@@ -8946,9 +8946,9 @@ define double @v_exp2_f64_from_fpext_math_f16(half %src0, half %src1) #0 {
 ; SI-SDAG-NEXT:    s_mov_b32 s8, 0xfefa39ef
 ; SI-SDAG-NEXT:    s_mov_b32 s9, 0x3fe62e42
 ; SI-SDAG-NEXT:    v_cvt_f64_f32_e32 v[2:3], v1
-; SI-SDAG-NEXT:    v_bfi_b32 v1, s10, v4, v1
 ; SI-SDAG-NEXT:    v_mov_b32_e32 v6, 0xfca7ab0c
 ; SI-SDAG-NEXT:    v_mov_b32_e32 v7, 0x3e928af3
+; SI-SDAG-NEXT:    v_bfi_b32 v1, s10, v4, v3
 ; SI-SDAG-NEXT:    v_add_f64 v[4:5], v[2:3], v[0:1]
 ; SI-SDAG-NEXT:    v_cmp_gt_f64_e64 vcc, |v[2:3]|, s[4:5]
 ; SI-SDAG-NEXT:    v_add_f64 v[0:1], v[4:5], -v[0:1]
