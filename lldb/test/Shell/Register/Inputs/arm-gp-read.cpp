@@ -1,5 +1,13 @@
 #include <cstdint>
 
+// OpenBSD/arm does not handle bkpt, but its kernel turns this undefined
+// instruction into a SIGTRAP.
+#ifdef __OpenBSD__
+#define BREAKPOINT ".inst    0xe7ffdefe\n\t"
+#else
+#define BREAKPOINT "bkpt     #0\n\t"
+#endif
+
 struct alignas(16) vec_t {
   uint64_t a, b;
 };
@@ -33,7 +41,7 @@ int main() {
     "vld1.64  {q0, q1}, [%0]!\n\t"
     "vld1.64  {q2, q3}, [%0]!\n\t"
     "\n\t"
-    "bkpt     #0\n\t"
+    BREAKPOINT
     : "+r"(vec_ptr)
     : "r"(gprs)
     : "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7",

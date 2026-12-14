@@ -56,7 +56,8 @@ static Status EnsureFDFlags(int fd, int flags) {
 
 // Register contexts are only implemented for these architectures.
 static llvm::Error CheckArchitectureSupported() {
-#if defined(__aarch64__) || defined(__i386__) || defined(__x86_64__)
+#if defined(__aarch64__) || defined(__arm__) || defined(__i386__) ||           \
+    defined(__x86_64__)
   return llvm::Error::success();
 #else
   return llvm::createStringError(
@@ -388,11 +389,12 @@ Status NativeProcessOpenBSD::Resume(const ResumeActionList &resume_actions) {
           "stop (tid %" PRIu64 ")",
           m_trapped_tid);
 
-#ifdef PT_STEP
+// OpenBSD/arm declares PT_STEP, but the kernel does not implement it.
+#if defined(PT_STEP) && !defined(__arm__)
     req = PT_STEP;
 #else
-    // Without PT_STEP (e.g. on riscv64), put breakpoints on the possible next
-    // instructions and continue.
+    // Without PT_STEP (on arm and riscv64), put breakpoints on the possible
+    // next instructions and continue.
     Status error = SetupSoftwareSingleStepping(*step_thread);
     if (error.Fail()) {
       RemoveStepBreakpoints();
@@ -879,6 +881,25 @@ Status NativeProcessOpenBSD::DoWriteMemory(lldb::addr_t addr, const void *buf,
   } while (bytes_written < size);
 
   return Status();
+}
+
+llvm::Expected<llvm::ArrayRef<uint8_t>>
+NativeProcessOpenBSD::GetSoftwareBreakpointTrapOpcode(size_t size_hint) {
+  // OpenBSD/arm only reports the undefined instructions that GDB uses for
+  // breakpoints as SIGTRAP, and only in ARM state: it always fetches a 32-bit
+  // instruction, so a Thumb breakpoint would be a SIGILL.
+  static const uint8_t g_arm_opcode[] = {0xfe, 0xde, 0xff, 0xe7};
+
+  switch (GetArchitecture().GetMachine()) {
+  case llvm::Triple::arm:
+    if (size_hint == sizeof(g_arm_opcode))
+      return llvm::ArrayRef(g_arm_opcode);
+
+    return llvm::createStringError(
+        "OpenBSD does not support breakpoints in Thumb code");
+  default:
+    return NativeProcessProtocol::GetSoftwareBreakpointTrapOpcode(size_hint);
+  }
 }
 
 llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>>
