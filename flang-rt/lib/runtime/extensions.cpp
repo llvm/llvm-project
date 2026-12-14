@@ -21,6 +21,7 @@
 #include "flang/Runtime/io-api.h"
 #include "flang/Runtime/iostat-consts.h"
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -347,13 +348,28 @@ cleanup:
 #endif
 
 // CHDIR(DIR)
-int RTNAME(Chdir)(const char *name) {
+int RTNAME(Chdir)(const char *name, std::int64_t nameLength) {
+  if (!name || nameLength < 0) {
+    return EINVAL;
+  }
+
+  Terminator terminator{__FILE__, __LINE__};
+  auto pathLength{TrimTrailingSpaces(name, nameLength)};
+  auto path{SaveDefaultCharacter(name, pathLength, terminator)};
+
+  int status{0};
+
 // chdir alias seems to be deprecated on Windows.
 #ifndef _WIN32
-  return chdir(name);
+  if (chdir(path.get()) != 0) {
+    status = errno;
+  }
 #else
-  return _chdir(name);
+  if (_chdir(path.get()) != 0) {
+    status = errno;
+  }
 #endif
+  return status;
 }
 
 int FORTRAN_PROCEDURE_NAME(hostnm)(char *hn, int length) {

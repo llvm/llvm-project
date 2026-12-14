@@ -92,7 +92,7 @@ std::int64_t FORTRAN_PROCEDURE_NAME(access)(const char *name,
 #endif
 
 // GNU extension subroutine CHDIR(NAME, [STATUS])
-int RTNAME(Chdir)(const char *name);
+int RTNAME(Chdir)(const char *name, std::int64_t nameLength);
 
 // GNU extension function IERRNO()
 int FORTRAN_PROCEDURE_NAME(ierrno)();

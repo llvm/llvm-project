@@ -13,6 +13,7 @@ add_flangrt_unittest(RuntimeTests
   Assign.cpp
   BufferTest.cpp
   CharacterTest.cpp
+  ChdirTest.cpp
   ChildIO.cpp
   CommandTest.cpp
   Complex.cpp

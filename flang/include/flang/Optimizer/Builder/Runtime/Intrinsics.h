@@ -105,7 +105,7 @@ void genSleep(fir::FirOpBuilder &builder, mlir::Location loc,
 
 /// generate chdir runtime call
 mlir::Value genChdir(fir::FirOpBuilder &builder, mlir::Location loc,
-                     mlir::Value name);
+                     mlir::Value name, mlir::Value nameLength);
 
 mlir::Value genIrand(fir::FirOpBuilder &builder, mlir::Location loc,
                      mlir::Value i);
