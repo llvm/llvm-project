@@ -274,6 +274,7 @@ constexpr RegsetDesc AARCH64_POE_Desc[] = {
 constexpr RegsetDesc ARM_VFP_Desc[] = {
     {llvm::Triple::FreeBSD, llvm::Triple::arm, llvm::ELF::NT_ARM_VFP},
     {llvm::Triple::Linux, llvm::Triple::arm, llvm::ELF::NT_ARM_VFP},
+    {llvm::Triple::OpenBSD, llvm::Triple::arm, OPENBSD::NT_FPREGS},
 };
 
 constexpr RegsetDesc PPC_VMX_Desc[] = {

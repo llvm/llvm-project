@@ -243,9 +243,8 @@ ExecutionEngine::create(Operation *m, const ExecutionEngineOptions &options,
     }
   }
 
-  std::unique_ptr<llvm::LLVMContext> ctx(new llvm::LLVMContext);
-  if (options.libraryOptions)
-    ctx->getLibraryOptions().assign(*options.libraryOptions);
+  std::unique_ptr<llvm::LLVMContext> ctx(
+      new llvm::LLVMContext(options.libraryOptions));
   auto llvmModule = options.llvmModuleBuilder
                         ? options.llvmModuleBuilder(m, *ctx)
                         : translateModuleToLLVMIR(m, *ctx);

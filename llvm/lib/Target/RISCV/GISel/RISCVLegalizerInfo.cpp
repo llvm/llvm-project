@@ -347,11 +347,11 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
 
   // TODO: transform illegal vector types into legal vector type
   // TODO: Merge with G_FREEZE?
-  getActionDefinitionsBuilder(
-      {G_IMPLICIT_DEF, G_CONSTANT_FOLD_BARRIER})
+  getActionDefinitionsBuilder({G_IMPLICIT_DEF, G_CONSTANT_FOLD_BARRIER})
       .legalFor({s32, sXLen, p0})
       .legalIf(typeIsLegalBoolVec(0, BoolVecTys, ST))
       .legalIf(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST))
+      .legalIf(typeIsLegalPtrVec(0, PtrVecTys, ST))
       .widenScalarToNextPow2(0)
       .clampScalar(0, s32, sXLen);
 
@@ -359,6 +359,8 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .legalFor({{sXLen, sXLen}, {sXLen, p0}})
       .legalIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
                    typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST)))
+      .legalIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
+                   typeIsLegalPtrVec(1, PtrVecTys, ST)))
       .widenScalarOrEltToNextPow2OrMinSize(1, 8)
       .clampScalar(1, sXLen, sXLen)
       .clampScalar(0, sXLen, sXLen);
@@ -845,10 +847,17 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .clampScalar(0, sXLen, sXLen)
       .customFor({sXLen});
 
+  LegalityPredicate SplatScalarIsEltTy = [](const LegalityQuery &Query) {
+    return Query.Types[1] == Query.Types[0].getElementType();
+  };
   auto &SplatActions =
       getActionDefinitionsBuilder(G_SPLAT_VECTOR)
-          .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
-                       typeIs(1, sXLen)));
+          // The scalar has the element type as the vector.
+          .legalIf(
+              all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                  LegalityPredicates::any(
+                      all(scalarNarrowerThan(1, XLen + 1), SplatScalarIsEltTy),
+                      typeIs(1, sXLen))));
   // Handle case of 64-bit element vectors on RV32. f64 element splats are
   // legal if the subtarget has f64 vectors. i64 element splats are custom
   // lowered, since the scalar does not fit in a single GPR.
@@ -862,8 +871,6 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   }
   SplatActions.customIf(
       all(typeIsLegalBoolVec(0, BoolVecTys, ST), typeIs(1, s1)));
-
-  SplatActions.clampScalar(1, sXLen, sXLen);
 
   LegalityPredicate ExtractSubvecBitcastPred = [=](const LegalityQuery &Query) {
     LLT DstTy = Query.Types[0];
@@ -934,16 +941,24 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .legalIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), InsertVectorEltPred,
                    typeIs(2, sXLen)));
 
-  LegalityPredicate ExtractVectorEltPred = [=](const LegalityQuery &Query) {
+  LegalityPredicate ExtractVectorEltPred = [=,
+                                            &ST](const LegalityQuery &Query) {
     LLT VecTy = Query.Types[1];
     LLT EltTy = VecTy.getElementType();
-    return VecTy.isScalableVector() && !EltTy.isFloat() &&
-           EltTy.getSizeInBits() <= XLen;
+    if (!VecTy.isScalableVector())
+      return false;
+    // vfmv.f.s needs vector support for the FP element type.
+    if (EltTy.isFloat())
+      return (EltTy == f16 && ST.hasVInstructionsF16()) ||
+             (EltTy == f32 && ST.hasVInstructionsF32()) ||
+             (EltTy == f64 && ST.hasVInstructionsF64());
+    return EltTy.getSizeInBits() <= XLen;
   };
 
   getActionDefinitionsBuilder(G_EXTRACT_VECTOR_ELT)
       .customIf(all(typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
                     ExtractVectorEltPred, typeIs(2, sXLen)))
+      .customIf(all(typeIsLegalBoolVec(1, BoolVecTys, ST), typeIs(2, sXLen)))
       .clampScalar(2, sXLen, sXLen);
   getActionDefinitionsBuilder({G_INTRINSIC, G_INTRINSIC_W_SIDE_EFFECTS})
       .alwaysLegal();
@@ -1608,11 +1623,66 @@ bool RISCVLegalizerInfo::legalizeExtractVectorElt(MachineInstr &MI,
   Register Idx = EVE.getIndexReg();
   LLT VecTy = MRI.getType(Vec);
   const LLT XLenTy = LLT::integer(STI.getXLen());
+  std::optional<int64_t> IdxC = getIConstantVRegSExtVal(Idx, MRI);
+
+  // A mask vector holds one bit per element, so its elements can't be slid
+  // down or moved to a scalar register directly. For index 0 use vfirst.m,
+  // otherwise zero extend the mask to an i8 vector and extract from that, as
+  // SelectionDAG does.
+  if (VecTy.getScalarSizeInBits() == 1) {
+    // vfirst.m returns the index of the first set bit, or -1 if there is none,
+    // so element 0 is set exactly when it returns 0.
+    if (IdxC && *IdxC == 0) {
+      auto VL = MIB.buildConstant(XLenTy, -1);
+      auto Mask = buildAllOnesMask(VecTy, VL, MIB, MRI);
+      auto First =
+          MIB.buildInstr(RISCV::G_VFIRST_VL, {XLenTy}, {Vec, Mask, VL});
+      MIB.buildICmp(CmpInst::ICMP_EQ, Dst, First, MIB.buildConstant(XLenTy, 0));
+      MI.eraseFromParent();
+      return true;
+    }
+    LLT WideTy = VecTy.changeElementType(LLT::integer(8));
+    auto WideVec = MIB.buildZExt(WideTy, Vec);
+    auto Elt = MIB.buildExtractVectorElement(LLT::integer(8), WideVec, Idx);
+    MIB.buildTrunc(Dst, Elt);
+    MI.eraseFromParent();
+    return true;
+  }
+
+  // vfmv.f.s is selected from an FP extract of element 0 of a single vector
+  // register, so that is already legal.
+  bool IsFP = MRI.getType(Dst).isFloat();
+  LLT LMUL1Ty = getLMUL1Ty(VecTy);
+  bool IsLMUL1 =
+      !TypeSize::isKnownGT(VecTy.getSizeInBits(), LMUL1Ty.getSizeInBits());
+  if (IsFP && IdxC && *IdxC == 0 && IsLMUL1)
+    return true;
+
+  // If the index is a constant that is known to be in the first one, two or
+  // four registers of a register group, only use those registers, so that the
+  // slide below works on a smaller LMUL. This matches getSmallestVTForIndex in
+  // SelectionDAG. A negative index converts to a large unsigned value, so it
+  // is not reduced.
+  if (IdxC && !IsLMUL1) {
+    uint64_t IdxVal = *IdxC;
+    unsigned MinVLMAX = STI.getRealMinVLen() / VecTy.getScalarSizeInBits();
+    LLT SmallerTy;
+    if (IdxVal < MinVLMAX)
+      SmallerTy = LMUL1Ty;
+    else if (IdxVal < MinVLMAX * 2)
+      SmallerTy = LMUL1Ty.multiplyElements(2);
+    else if (IdxVal < MinVLMAX * 4)
+      SmallerTy = LMUL1Ty.multiplyElements(4);
+    if (SmallerTy.isValid() &&
+        TypeSize::isKnownGT(VecTy.getSizeInBits(), SmallerTy.getSizeInBits())) {
+      Vec = MIB.buildExtractSubvector(SmallerTy, Vec, 0).getReg(0);
+      VecTy = SmallerTy;
+    }
+  }
 
   // Slide the requested element down to element 0, using a VL of 1 to avoid
   // processing more elements than needed. If the index is 0, the element is
   // already in place.
-  std::optional<int64_t> IdxC = getIConstantVRegSExtVal(Idx, MRI);
   if (!IdxC || *IdxC != 0) {
     auto VL = MIB.buildConstant(XLenTy, 1);
     auto Mask = buildAllOnesMask(VecTy, VL, MIB, MRI);
@@ -1622,15 +1692,20 @@ bool RISCVLegalizerInfo::legalizeExtractVectorElt(MachineInstr &MI,
               .getReg(0);
   }
 
-  // vmv.x.s only reads element 0, and is only selected for types that fit in
-  // one vector register. For a register group, use its low LMUL=1 part.
-  LLT LMUL1Ty = getLMUL1Ty(VecTy);
+  // vmv.x.s and vfmv.f.s only read element 0, and are only selected for types
+  // that fit in one vector register. For a register group, use its low LMUL=1
+  // part.
   if (TypeSize::isKnownGT(VecTy.getSizeInBits(), LMUL1Ty.getSizeInBits()))
     Vec = MIB.buildExtractSubvector(LMUL1Ty, Vec, 0).getReg(0);
 
-  // vmv.x.s produces an XLEN-wide value. Truncate it to the element type.
-  auto Elt0 = MIB.buildInstr(RISCV::G_VMV_X_S, {XLenTy}, {Vec});
-  MIB.buildAnyExtOrTrunc(Dst, Elt0);
+  if (IsFP) {
+    // Extract element 0, which is selected to vfmv.f.s.
+    MIB.buildExtractVectorElement(Dst, Vec, MIB.buildConstant(XLenTy, 0));
+  } else {
+    // vmv.x.s produces an XLEN-wide value. Truncate it to the element type.
+    auto Elt0 = MIB.buildInstr(RISCV::G_VMV_X_S, {XLenTy}, {Vec});
+    MIB.buildAnyExtOrTrunc(Dst, Elt0);
+  }
   MI.eraseFromParent();
   return true;
 }

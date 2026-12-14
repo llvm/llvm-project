@@ -2348,10 +2348,15 @@ void MachineInstr::setRegisterDefReadUndef(Register Reg, bool IsUndef) {
 
 void MachineInstr::addRegisterDefined(Register Reg,
                                       const TargetRegisterInfo *RegInfo) {
+  // Check if the Reg is already defined by the MI. Mark defs as not Dead if so.
   if (Reg.isPhysical()) {
     MachineOperand *MO = findRegisterDefOperand(Reg, RegInfo, false, false);
     if (MO) {
       MO->setIsDead(false);
+      // Make sure all defs of the same register are not dead.
+      while (MachineOperand *MO =
+                 findRegisterDefOperand(Reg, RegInfo, true, false))
+        MO->setIsDead(false);
       return;
     }
   } else {
