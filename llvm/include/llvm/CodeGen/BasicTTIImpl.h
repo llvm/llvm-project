@@ -21,6 +21,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/Analysis/IVUsers.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
@@ -560,11 +561,10 @@ public:
   getConstantOffsetIVsLSRBenefit(Type *Ty, ArrayRef<int64_t> Offsets,
                                  TTI::TargetCostKind CostKind) const override {
     // LSR only optimizes IVs accepted by IVUsers::AddUsersImpl, which skips
-    // non-legal integer types and types wider than 64 bits (LSR is not
-    // APInt-clean), so there is no LSR benefit to lose for those types.
-    constexpr uint64_t MaxLSRIntWidth = 64;
+    // non-legal integer types and types wider than MaxLSRIntWidth, so there is
+    // no LSR benefit to lose for those types.
     uint64_t Width = DL.getTypeSizeInBits(Ty);
-    if (Width > MaxLSRIntWidth || !DL.isLegalInteger(Width))
+    if (Width > IVUsers::MaxLSRIntWidth || !DL.isLegalInteger(Width))
       return TTI::TCC_Free;
     InstructionCost Benefit = 0;
     for (int64_t Offset : Offsets) {
