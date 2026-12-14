@@ -610,6 +610,30 @@ cc_test(
 )
 
 cc_test(
+    name = "dsymutil_tests",
+    size = "small",
+    srcs = ["tools/dsymutil/DsymutilTest.cpp"],
+    data = [
+        "//llvm:test/tools/dsymutil/Inputs/basic.macho.x86_64",
+        "//llvm:test/tools/dsymutil/Inputs/basic1.macho.x86_64.o",
+        "//llvm:test/tools/dsymutil/Inputs/basic2.macho.x86_64.o",
+        "//llvm:test/tools/dsymutil/Inputs/basic3.macho.x86_64.o",
+    ],
+    local_defines = [
+        r'DSYMUTIL_TEST_BINARY=\"$(rootpath //llvm:test/tools/dsymutil/Inputs/basic.macho.x86_64)\"',
+    ],
+    deps = [
+        "//llvm:Dsymutil",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//llvm:X86CodeGen",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
     name = "object_tests",
     size = "small",
     srcs = glob(
