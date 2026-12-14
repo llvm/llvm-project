@@ -1728,7 +1728,8 @@ static bool generateKernelClockInst(const SPIRV::IncomingCall *Call,
 //  Then, if the index is constant < 3, we generate:
 //    %res = OpCompositeExtract %SizeT %loadedVec idx
 //  If the index is dynamic, we generate:
-//    %tmp = OpVectorExtractDynamic %SizeT %loadedVec %idx
+//    %clamped = OpExtInst %IdxT %ext u_min %idx %const_2
+//    %tmp = OpVectorExtractDynamic %SizeT %loadedVec %clamped
 //    %cmp = OpULessThan %bool %idx %const_3
 //    %res = OpSelect %SizeT %cmp %tmp %const_<DefaultValue>
 //

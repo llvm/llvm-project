@@ -25,7 +25,8 @@ define <4 x float> @shuffle_v4(<8 x float> %A, <8 x float> %B) {
 ; CHECK-NEXT: [[E:%.+]] = OpFunctionParameter
 ; CHECK-NEXT: [[C:%.+]] = OpFunctionParameter
 ; CHECK:      OpLabel
-; CHECK:      [[R:%.+]] = OpVectorInsertDynamic {{%.+}} [[V]] [[E]] [[C]]
+; CHECK:      [[I:%.+]] = OpExtInst {{%.+}} {{%.+}} u_min [[C]] {{%.+}}
+; CHECK-NEXT: [[R:%.+]] = OpVectorInsertDynamic {{%.+}} [[V]] [[E]] [[I]]
 ; CHECK:      OpReturnValue [[R]]
 ; CHECK-NEXT: OpFunctionEnd
 define <4 x float> @insert_v4(<4 x float> %V, float %E, i32 %C) {
@@ -37,7 +38,8 @@ define <4 x float> @insert_v4(<4 x float> %V, float %E, i32 %C) {
 ; CHECK-NEXT: [[V:%.+]] = OpFunctionParameter
 ; CHECK-NEXT: [[C:%.+]] = OpFunctionParameter
 ; CHECK:      OpLabel
-; CHECK:      [[R:%.+]] = OpVectorExtractDynamic {{%.+}} [[V]] [[C]]
+; CHECK:      [[I:%.+]] = OpExtInst {{%.+}} {{%.+}} u_min [[C]] {{%.+}}
+; CHECK-NEXT: [[R:%.+]] = OpVectorExtractDynamic {{%.+}} [[V]] [[I]]
 ; CHECK:      OpReturnValue [[R]]
 ; CHECK-NEXT: OpFunctionEnd
 define float @extract_v4(<4 x float> %V, i32 %C) {
