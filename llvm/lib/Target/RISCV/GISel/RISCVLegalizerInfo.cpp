@@ -347,11 +347,11 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
 
   // TODO: transform illegal vector types into legal vector type
   // TODO: Merge with G_FREEZE?
-  getActionDefinitionsBuilder(
-      {G_IMPLICIT_DEF, G_CONSTANT_FOLD_BARRIER})
+  getActionDefinitionsBuilder({G_IMPLICIT_DEF, G_CONSTANT_FOLD_BARRIER})
       .legalFor({s32, sXLen, p0})
       .legalIf(typeIsLegalBoolVec(0, BoolVecTys, ST))
       .legalIf(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST))
+      .legalIf(typeIsLegalPtrVec(0, PtrVecTys, ST))
       .widenScalarToNextPow2(0)
       .clampScalar(0, s32, sXLen);
 
@@ -359,6 +359,8 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .legalFor({{sXLen, sXLen}, {sXLen, p0}})
       .legalIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
                    typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST)))
+      .legalIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
+                   typeIsLegalPtrVec(1, PtrVecTys, ST)))
       .widenScalarOrEltToNextPow2OrMinSize(1, 8)
       .clampScalar(1, sXLen, sXLen)
       .clampScalar(0, sXLen, sXLen);
@@ -951,6 +953,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   getActionDefinitionsBuilder(G_EXTRACT_VECTOR_ELT)
       .customIf(all(typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
                     ExtractVectorEltPred, typeIs(2, sXLen)))
+      .customIf(all(typeIsLegalBoolVec(1, BoolVecTys, ST), typeIs(2, sXLen)))
       .clampScalar(2, sXLen, sXLen);
   getActionDefinitionsBuilder({G_INTRINSIC, G_INTRINSIC_W_SIDE_EFFECTS})
       .alwaysLegal();
@@ -1615,8 +1618,31 @@ bool RISCVLegalizerInfo::legalizeExtractVectorElt(MachineInstr &MI,
   Register Idx = EVE.getIndexReg();
   LLT VecTy = MRI.getType(Vec);
   const LLT XLenTy = LLT::integer(STI.getXLen());
-
   std::optional<int64_t> IdxC = getIConstantVRegSExtVal(Idx, MRI);
+
+  // A mask vector holds one bit per element, so its elements can't be slid
+  // down or moved to a scalar register directly. For index 0 use vfirst.m,
+  // otherwise zero extend the mask to an i8 vector and extract from that, as
+  // SelectionDAG does.
+  if (VecTy.getScalarSizeInBits() == 1) {
+    // vfirst.m returns the index of the first set bit, or -1 if there is none,
+    // so element 0 is set exactly when it returns 0.
+    if (IdxC && *IdxC == 0) {
+      auto VL = MIB.buildConstant(XLenTy, -1);
+      auto Mask = buildAllOnesMask(VecTy, VL, MIB, MRI);
+      auto First =
+          MIB.buildInstr(RISCV::G_VFIRST_VL, {XLenTy}, {Vec, Mask, VL});
+      MIB.buildICmp(CmpInst::ICMP_EQ, Dst, First, MIB.buildConstant(XLenTy, 0));
+      MI.eraseFromParent();
+      return true;
+    }
+    LLT WideTy = VecTy.changeElementType(LLT::integer(8));
+    auto WideVec = MIB.buildZExt(WideTy, Vec);
+    auto Elt = MIB.buildExtractVectorElement(LLT::integer(8), WideVec, Idx);
+    MIB.buildTrunc(Dst, Elt);
+    MI.eraseFromParent();
+    return true;
+  }
 
   // vfmv.f.s is selected from an FP extract of element 0 of a single vector
   // register, so that is already legal.
@@ -1626,6 +1652,28 @@ bool RISCVLegalizerInfo::legalizeExtractVectorElt(MachineInstr &MI,
       !TypeSize::isKnownGT(VecTy.getSizeInBits(), LMUL1Ty.getSizeInBits());
   if (IsFP && IdxC && *IdxC == 0 && IsLMUL1)
     return true;
+
+  // If the index is a constant that is known to be in the first one, two or
+  // four registers of a register group, only use those registers, so that the
+  // slide below works on a smaller LMUL. This matches getSmallestVTForIndex in
+  // SelectionDAG. A negative index converts to a large unsigned value, so it
+  // is not reduced.
+  if (IdxC && !IsLMUL1) {
+    uint64_t IdxVal = *IdxC;
+    unsigned MinVLMAX = STI.getRealMinVLen() / VecTy.getScalarSizeInBits();
+    LLT SmallerTy;
+    if (IdxVal < MinVLMAX)
+      SmallerTy = LMUL1Ty;
+    else if (IdxVal < MinVLMAX * 2)
+      SmallerTy = LMUL1Ty.multiplyElements(2);
+    else if (IdxVal < MinVLMAX * 4)
+      SmallerTy = LMUL1Ty.multiplyElements(4);
+    if (SmallerTy.isValid() &&
+        TypeSize::isKnownGT(VecTy.getSizeInBits(), SmallerTy.getSizeInBits())) {
+      Vec = MIB.buildExtractSubvector(SmallerTy, Vec, 0).getReg(0);
+      VecTy = SmallerTy;
+    }
+  }
 
   // Slide the requested element down to element 0, using a VL of 1 to avoid
   // processing more elements than needed. If the index is 0, the element is
@@ -1642,7 +1690,7 @@ bool RISCVLegalizerInfo::legalizeExtractVectorElt(MachineInstr &MI,
   // vmv.x.s and vfmv.f.s only read element 0, and are only selected for types
   // that fit in one vector register. For a register group, use its low LMUL=1
   // part.
-  if (!IsLMUL1)
+  if (TypeSize::isKnownGT(VecTy.getSizeInBits(), LMUL1Ty.getSizeInBits()))
     Vec = MIB.buildExtractSubvector(LMUL1Ty, Vec, 0).getReg(0);
 
   if (IsFP) {

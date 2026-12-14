@@ -1062,9 +1062,9 @@ void SymbolFileCTF::FindFunctions(
     bool include_inlines, lldb_private::SymbolContextList &sc_list) {
   ParseFunctions(*m_comp_unit_sp);
 
-  ConstString name = lookup_info.GetLookupName();
+  llvm::StringRef name = lookup_info.GetLookupName();
   for (FunctionSP function_sp : m_functions) {
-    if (function_sp && function_sp->GetName() == name) {
+    if (function_sp && function_sp->GetName().GetStringRef() == name) {
       lldb_private::SymbolContext sc;
       sc.comp_unit = m_comp_unit_sp.get();
       sc.function = function_sp.get();

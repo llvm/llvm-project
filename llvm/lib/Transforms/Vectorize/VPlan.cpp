@@ -74,20 +74,6 @@ raw_ostream &llvm::operator<<(raw_ostream &OS, const VPRecipeBase &R) {
 }
 #endif
 
-Value *VPLane::getAsRuntimeExpr(IRBuilderBase &Builder,
-                                const ElementCount &VF) const {
-  switch (LaneKind) {
-  case VPLane::Kind::ScalableLast:
-    // Lane = RuntimeVF - VF.getKnownMinValue() + Lane
-    return Builder.CreateSub(
-        Builder.CreateElementCount(Builder.getInt32Ty(), VF),
-        Builder.getInt32(VF.getKnownMinValue() - Lane));
-  case VPLane::Kind::First:
-    return Builder.getInt64(Lane);
-  }
-  llvm_unreachable("Unknown lane kind");
-}
-
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 void VPValue::print(raw_ostream &OS, VPSlotTracker &SlotTracker) const {
   if (const VPRecipeBase *R = getDefiningRecipe())
@@ -237,36 +223,22 @@ VPTransformState::VPTransformState(const TargetTransformInfo *TTI,
     : TTI(TTI), VF(VF), CFG(DT), LI(LI), AC(AC), Builder(Builder), Plan(Plan),
       CurrentParentLoop(CurrentParentLoop), VPDT(*Plan) {}
 
-Value *VPTransformState::get(const VPValue *Def, const VPLane &Lane) {
-  assert(!isa<VPRegionValue>(Def) &&
-         "VPRegionValue must be materialized before VPTransformState::get");
-  assert(Lane.isFirstLane() &&
-         "extracts of non-first lanes must be modeled explicitly");
-  if (isa<VPIRValue, VPSymbolicValue>(Def))
-    return Def->getUnderlyingValue();
-
-  if (hasScalarValue(Def, Lane))
-    return Data.VPV2Scalars[Def][Lane.mapToCacheIndex(VF)];
-
-  assert(hasVectorValue(Def));
-  auto *VecPart = Data.VPV2Vector[Def];
-  if (!VecPart->getType()->isVectorTy())
-    return VecPart;
-  // TODO: Cache created scalar values.
-  return Builder.CreateExtractElement(VecPart, Builder.getInt64(0));
-}
-
 Value *VPTransformState::get(const VPValue *Def, bool NeedsSingleScalar) {
   assert(!isa<VPRegionValue>(Def) &&
          "VPRegionValue must be materialized before VPTransformState::get");
   if (NeedsSingleScalar) {
-    assert((VF.isScalar() || isa<VPIRValue, VPSymbolicValue>(Def) ||
-            hasVectorValue(Def) || !vputils::onlyFirstLaneUsed(Def) ||
-            (hasScalarValue(Def, VPLane(0)) &&
-             Data.VPV2Scalars[Def].size() == 1)) &&
-           "Trying to access a single scalar per part but has multiple scalars "
-           "per part.");
-    return get(Def, VPLane(0));
+    if (isa<VPIRValue, VPSymbolicValue>(Def))
+      return Def->getUnderlyingValue();
+
+    if (Value *V = Data.VPV2Scalars.lookup(Def))
+      return V;
+
+    assert(hasVectorValue(Def));
+    auto *VecPart = Data.VPV2Vector[Def];
+    if (!VecPart->getType()->isVectorTy())
+      return VecPart;
+    // TODO: Cache created scalar values.
+    return Builder.CreateExtractElement(VecPart, Builder.getInt64(0));
   }
 
   // If Values have been set for this Def return the one relevant for \p Part.
@@ -281,7 +253,7 @@ Value *VPTransformState::get(const VPValue *Def, bool NeedsSingleScalar) {
     return Shuf;
   };
 
-  Value *ScalarValue = get(Def, VPLane(0));
+  Value *ScalarValue = get(Def, /*NeedsSingleScalar=*/true);
   IRBuilderBase::InsertPointGuard Guard(Builder);
   if (auto *ScalarInst = dyn_cast<Instruction>(ScalarValue))
     // Insert the broadcast directly after the scalar definition.
