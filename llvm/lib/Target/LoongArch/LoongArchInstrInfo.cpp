@@ -1641,54 +1641,36 @@ LoongArchInstrInfo::isCopyInstrImpl(const MachineInstr &MI) const {
     const MachineOperand &Operand = MI.getOperand(Idx);
     return Operand.isReg() && Operand.getReg() == LoongArch::R0;
   };
-  const auto isFullWidthField = [&](unsigned MsbIdx, unsigned LsbIdx) {
-    return isImm(MsbIdx, Is64 ? 63 : 31) && isImm(LsbIdx, 0);
-  };
 
   if (MI.getNumOperands() == 0)
     return std::nullopt;
+
+  // TableGen-classified moves.
+  if (MI.isMoveReg())
+    return DestSourcePair{MI.getOperand(0), MI.getOperand(1)};
+
   const MachineOperand &Rd = MI.getOperand(0);
 
   switch (MI.getOpcode()) {
   default:
     return std::nullopt;
-  case LoongArch::AND: {
-    const MachineOperand &Rj = MI.getOperand(1);
-    const MachineOperand &Rk = MI.getOperand(2);
-    if (!Rj.isReg() || !Rk.isReg())
-      return std::nullopt;
-    if (Rj.getReg() != Rk.getReg())
-      return std::nullopt;
-    return DestSourcePair{Rd, Rj};
-  }
   case LoongArch::OR: {
     const MachineOperand &Rj = MI.getOperand(1);
     const MachineOperand &Rk = MI.getOperand(2);
-    if (!Rj.isReg() || !Rk.isReg())
-      return std::nullopt;
-    if (isR0(2) || Rj.getReg() == Rk.getReg())
+    if (Rj.isReg() && isR0(2))
       return DestSourcePair{Rd, Rj};
-    if (isR0(1))
+    if (isR0(1) && Rk.isReg())
       return DestSourcePair{Rd, Rk};
     return std::nullopt;
   }
-  case LoongArch::XOR: {
-    const MachineOperand &Rj = MI.getOperand(1);
-    const MachineOperand &Rk = MI.getOperand(2);
-    if (!Rj.isReg() || !Rk.isReg())
-      return std::nullopt;
-    if (!isR0(1) && !isR0(2))
-      return std::nullopt;
-    return DestSourcePair{Rd, isR0(1) ? Rk : Rj};
-  }
   case LoongArch::ORI:
-  case LoongArch::XORI: {
+  case LoongArch::XORI:
+  case LoongArch::VORI_B:
+  case LoongArch::XVORI_B: {
     const MachineOperand &Rj = MI.getOperand(1);
-    if (!Rj.isReg())
-      return std::nullopt;
-    if (!isImm(2, 0))
-      return std::nullopt;
-    return DestSourcePair{Rd, Rj};
+    if (Rj.isReg() && isImm(2, 0))
+      return DestSourcePair{Rd, Rj};
+    return std::nullopt;
   }
   case LoongArch::ADDI_D:
   case LoongArch::ADDU16I_D:
@@ -1699,11 +1681,9 @@ LoongArchInstrInfo::isCopyInstrImpl(const MachineInstr &MI) const {
     const MachineOperand &Rj = MI.getOperand(1);
     if (!Is64)
       return std::nullopt;
-    if (!Rj.isReg())
-      return std::nullopt;
-    if (!isImm(2, 0))
-      return std::nullopt;
-    return DestSourcePair{Rd, Rj};
+    if (Rj.isReg() && isImm(2, 0))
+      return DestSourcePair{Rd, Rj};
+    return std::nullopt;
   }
   case LoongArch::ADDI_W:
   case LoongArch::SLLI_W:
@@ -1713,20 +1693,20 @@ LoongArchInstrInfo::isCopyInstrImpl(const MachineInstr &MI) const {
     const MachineOperand &Rj = MI.getOperand(1);
     if (Is64)
       return std::nullopt;
-    if (!Rj.isReg())
-      return std::nullopt;
-    if (!isImm(2, 0))
-      return std::nullopt;
-    return DestSourcePair{Rd, Rj};
+    if (Rj.isReg() && isImm(2, 0))
+      return DestSourcePair{Rd, Rj};
+    return std::nullopt;
   }
   case LoongArch::ADD_D: {
     const MachineOperand &Rj = MI.getOperand(1);
     const MachineOperand &Rk = MI.getOperand(2);
     if (!Is64)
       return std::nullopt;
-    if (!isR0(1) && !isR0(2))
-      return std::nullopt;
-    return DestSourcePair{Rd, isR0(1) ? Rk : Rj};
+    if (Rj.isReg() && isR0(2))
+      return DestSourcePair{Rd, Rj};
+    if (isR0(1) && Rk.isReg())
+      return DestSourcePair{Rd, Rk};
+    return std::nullopt;
   }
   case LoongArch::SUB_D:
   case LoongArch::SLL_D:
@@ -1736,20 +1716,20 @@ LoongArchInstrInfo::isCopyInstrImpl(const MachineInstr &MI) const {
     const MachineOperand &Rj = MI.getOperand(1);
     if (!Is64)
       return std::nullopt;
-    if (!Rj.isReg())
-      return std::nullopt;
-    if (!isR0(2))
-      return std::nullopt;
-    return DestSourcePair{Rd, Rj};
+    if (Rj.isReg() && isR0(2))
+      return DestSourcePair{Rd, Rj};
+    return std::nullopt;
   }
   case LoongArch::ADD_W: {
     const MachineOperand &Rj = MI.getOperand(1);
     const MachineOperand &Rk = MI.getOperand(2);
     if (Is64)
       return std::nullopt;
-    if (!isR0(1) && !isR0(2))
-      return std::nullopt;
-    return DestSourcePair{Rd, isR0(1) ? Rk : Rj};
+    if (Rj.isReg() && isR0(2))
+      return DestSourcePair{Rd, Rj};
+    if (isR0(1) && Rk.isReg())
+      return DestSourcePair{Rd, Rk};
+    return std::nullopt;
   }
   case LoongArch::SUB_W:
   case LoongArch::SLL_W:
@@ -1759,70 +1739,10 @@ LoongArchInstrInfo::isCopyInstrImpl(const MachineInstr &MI) const {
     const MachineOperand &Rj = MI.getOperand(1);
     if (Is64)
       return std::nullopt;
-    if (!Rj.isReg())
-      return std::nullopt;
-    if (!isR0(2))
-      return std::nullopt;
-    return DestSourcePair{Rd, Rj};
+    if (Rj.isReg() && isR0(2))
+      return DestSourcePair{Rd, Rj};
+    return std::nullopt;
   }
-  case LoongArch::BSTRINS_D: {
-    // Tied operand.
-    const MachineOperand &Rj = MI.getOperand(2);
-    if (!Is64)
-      return std::nullopt;
-    if (!Rj.isReg())
-      return std::nullopt;
-    if (!isFullWidthField(3, 4))
-      return std::nullopt;
-    return DestSourcePair{Rd, Rj};
-  }
-  case LoongArch::BSTRINS_W: {
-    // Tied operand.
-    const MachineOperand &Rj = MI.getOperand(2);
-    if (Is64)
-      return std::nullopt;
-    if (!Rj.isReg())
-      return std::nullopt;
-    if (!isFullWidthField(3, 4))
-      return std::nullopt;
-    return DestSourcePair{Rd, Rj};
-  }
-  case LoongArch::BSTRPICK_D: {
-    const MachineOperand &Rj = MI.getOperand(1);
-    if (!Is64)
-      return std::nullopt;
-    if (!Rj.isReg())
-      return std::nullopt;
-    if (!isFullWidthField(2, 3))
-      return std::nullopt;
-    return DestSourcePair{Rd, Rj};
-  }
-  case LoongArch::BSTRPICK_W: {
-    const MachineOperand &Rj = MI.getOperand(1);
-    if (Is64)
-      return std::nullopt;
-    if (!Rj.isReg())
-      return std::nullopt;
-    if (!isFullWidthField(2, 3))
-      return std::nullopt;
-    return DestSourcePair{Rd, Rj};
-  }
-  case LoongArch::BYTEPICK_D:
-    if (!Is64)
-      return std::nullopt;
-    if (!MI.getOperand(2).isReg())
-      return std::nullopt;
-    if (!isImm(3, 0))
-      return std::nullopt;
-    return DestSourcePair{Rd, MI.getOperand(2)};
-  case LoongArch::BYTEPICK_W:
-    if (Is64)
-      return std::nullopt;
-    if (!MI.getOperand(2).isReg())
-      return std::nullopt;
-    if (!isImm(3, 0))
-      return std::nullopt;
-    return DestSourcePair{Rd, MI.getOperand(2)};
   }
 }
 
