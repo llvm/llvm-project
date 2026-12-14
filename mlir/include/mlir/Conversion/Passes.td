@@ -472,12 +472,12 @@ def ConvertFuncToEmitC : ConversionPass<"convert-func-to-emitc", "ModuleOp"> {
 //===----------------------------------------------------------------------===//
 
 def SetLLVMModuleDataLayoutPass : ConversionPass<"set-llvm-module-datalayout", "ModuleOp"> {
-  let summary = "Attach a datalayout string as a module attribute";
+  let summary = "Set the module's DLTI specification from an LLVM data layout";
   let description = [{
-    Verify that the dataLayout string is a valid LLVM datalayout string and
-    attach it as an attribute `LLVMDialect::getDataLayoutAttrName()` to the
-    module, overriding the existing one.
+    Parse an LLVM data layout string and attach its translated DLTI
+    specification to the module, replacing the existing specification.
   }];
+  let dependentDialects = ["DLTIDialect", "LLVM::LLVMDialect"];
   let options = [
     Option<"dataLayout", "data-layout", "std::string",
            /*default=*/"\"\"",

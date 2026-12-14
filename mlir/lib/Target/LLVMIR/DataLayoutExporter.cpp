@@ -21,8 +21,10 @@ using namespace mlir;
 using namespace mlir::LLVM;
 
 FailureOr<llvm::DataLayout>
-mlir::translateDataLayout(DataLayoutSpecInterface attribute,
-                          const DataLayout &dataLayout, Location loc) {
+mlir::translateDataLayout(const DataLayout &dataLayout, Location loc) {
+  DataLayoutSpecInterface attribute = dataLayout.getCombinedSpec();
+  if (!attribute)
+    return llvm::DataLayout();
 
   // Translate layout entries with identifier keys.
   std::string llvmDataLayout;
@@ -97,8 +99,17 @@ mlir::translateDataLayout(DataLayoutSpecInterface attribute,
       continue;
     }
     // Pointer properties are emitted together with the size and alignment.
-    if (key.getValue().starts_with(LLVMDialect::kPointerPropertiesPrefix))
+    if (StringRef space = key.getValue();
+        space.consume_front(LLVMDialect::kPointerPropertiesPrefix)) {
+      unsigned addressSpace;
+      if (space.getAsInteger(10, addressSpace) ||
+          !dataLayout.hasExactTypeEntry(
+              LLVMPointerType::get(key.getContext(), addressSpace)))
+        return emitError(loc)
+               << "pointer properties require a layout entry for "
+               << "address space " << space;
       continue;
+    }
     if (key.getValue() == LLVMDialect::kVectorElementAlignment) {
       layoutStream << "-ve";
       continue;

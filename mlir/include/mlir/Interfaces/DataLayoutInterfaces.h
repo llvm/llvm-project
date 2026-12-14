@@ -180,6 +180,10 @@ public:
   /// Returns the layout of the closest parent operation carrying layout info.
   static DataLayout closest(Operation *op);
 
+  /// Returns the layout specification for this scope, including inherited
+  /// entries, or null if there is no specification.
+  DataLayoutSpecInterface getCombinedSpec() const;
+
   /// Returns true if the layout in the current scope has an entry whose key is
   /// exactly the given type. This includes entries from enclosing scopes.
   /// A type can have a known size even if this returns false.

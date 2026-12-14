@@ -19,8 +19,10 @@ add_mlir_conversion_library(MLIRFuncToLLVM
   MLIRArithToLLVM
   MLIRControlFlowToLLVM
   MLIRDataLayoutInterfaces
+  MLIRDLTIDialect
   MLIRFuncDialect
   MLIRLLVMCommonConversion
   MLIRLLVMDialect
+  MLIRLLVMIRDataLayout
   MLIRTransformUtils
   )

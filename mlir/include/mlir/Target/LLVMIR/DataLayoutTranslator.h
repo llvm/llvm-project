@@ -18,11 +18,10 @@ class DataLayoutSpecInterface;
 class Location;
 class MLIRContext;
 
-/// Translate an MLIR data layout specification to LLVM. The scoped layout
-/// provides type properties for the entries in the specification. Emits a
-/// diagnostic at \p loc if the specification cannot be represented.
-FailureOr<llvm::DataLayout> translateDataLayout(DataLayoutSpecInterface spec,
-                                                const DataLayout &dataLayout,
+/// Translate an MLIR data layout to LLVM, including entries inherited from
+/// surrounding scopes. Emits a diagnostic at \p loc if the specification
+/// cannot be represented in LLVM IR.
+FailureOr<llvm::DataLayout> translateDataLayout(const DataLayout &dataLayout,
                                                 Location loc);
 
 /// Translate an LLVM data layout into a structured MLIR layout specification.
