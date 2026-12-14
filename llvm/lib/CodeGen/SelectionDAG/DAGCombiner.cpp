@@ -191,8 +191,8 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
       List.push_back(N);
     }
 
-    /// Return true if N is in DeferredFreezes. Both lists use the same index
-    /// field, so check that the entry at that index is N.
+    /// Return true if N is in DeferredFreezes. The same index can refer to
+    /// different nodes in Worklist and DeferredFreezes.
     bool isDeferredFreeze(const SDNode *N) const {
       unsigned I = N->getCombinerWorklistIndex();
       return I < DeferredFreezes.size() && DeferredFreezes[I] == N;
@@ -227,12 +227,15 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
       }
 
       if (!N && !DeferredFreezes.empty()) {
-        // Process this batch in insertion order. Any freezes deferred while
-        // processing it will wait for the next batch.
+        // Worklist is a stack, so push this batch in reverse to pop freezes
+        // in the order they were deferred. Newly deferred freezes wait for
+        // the next batch.
         for (SDNode *F : reverse(DeferredFreezes))
           if (F)
             pushToWorklist(Worklist, F);
         DeferredFreezes.clear();
+
+        // All freezes in this batch may have been deleted.
         if (!Worklist.empty())
           N = Worklist.pop_back_val();
       }
@@ -282,6 +285,8 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
       if (IsCandidateForPruning)
         ConsiderForPruning(N);
 
+      // Deferred freezes also have non-negative indices, so we don't add
+      // them to the regular worklist early.
       if (N->getCombinerWorklistIndex() < 0)
         pushToWorklist(Worklist, N);
     }
@@ -298,6 +303,7 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
       if (WorklistIndex < 0)
         return; // Not in the worklist.
 
+      // A freeze can be deleted while it is still in DeferredFreezes.
       // Null out the entry rather than erasing it to avoid a linear operation.
       if (isDeferredFreeze(N))
         DeferredFreezes[WorklistIndex] = nullptr;
