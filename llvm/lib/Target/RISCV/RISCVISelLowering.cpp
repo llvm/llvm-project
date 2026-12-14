@@ -20897,6 +20897,29 @@ static SDValue combineDeMorganOfBoolean(SDNode *N, SelectionDAG &DAG) {
   return DAG.getNode(ISD::XOR, DL, VT, Logic, DAG.getConstant(1, DL, VT));
 }
 
+// The smaller of two unsigned values is zero if either of them is.
+//   (or (seteq X, 0), (seteq Y, 0)) -> (seteq (umin X, Y), 0)
+//   (and (setne X, 0), (setne Y, 0)) -> (setne (umin X, Y), 0)
+static SDValue combineLogicOfZeroComparesToUMin(SDNode *N, SelectionDAG &DAG) {
+  using namespace SDPatternMatch;
+  EVT VT = N->getValueType(0);
+  if (!VT.isScalarInteger() ||
+      !DAG.getTargetLoweringInfo().isOperationLegal(ISD::UMIN, VT))
+    return SDValue();
+
+  ISD::CondCode CC = N->getOpcode() == ISD::OR ? ISD::SETEQ : ISD::SETNE;
+  SDValue X, Y;
+  if (!sd_match(N->getOperand(0),
+                m_OneUse(m_SpecificSetCC(CC, m_Value(X), m_Zero()))) ||
+      !sd_match(N->getOperand(1),
+                m_OneUse(m_SpecificSetCC(CC, m_Value(Y), m_Zero()))))
+    return SDValue();
+
+  SDLoc DL(N);
+  SDValue Min = DAG.getNode(ISD::UMIN, DL, VT, X, Y);
+  return DAG.getSetCC(DL, VT, Min, DAG.getConstant(0, DL, VT), CC);
+}
+
 // Handle P extension truncate patterns, both on packed vectors and on scalar
 // i32 (the RV32-only asub/asubu and mulhr* instructions):
 // ASUB/ASUBU: (trunc (srl (sub ([s|z]ext a), ([s|z]ext b)), 1))
@@ -21229,9 +21252,12 @@ static SDValue performANDCombine(SDNode *N,
   if (SDValue V = reduceANDOfAtomicLoad(N, DCI))
     return V;
 
-  if (DCI.isAfterLegalizeDAG())
+  if (DCI.isAfterLegalizeDAG()) {
     if (SDValue V = combineDeMorganOfBoolean(N, DAG))
       return V;
+    if (SDValue V = combineLogicOfZeroComparesToUMin(N, DAG))
+      return V;
+  }
 
   // fold (and (select lhs, rhs, cc, -1, y), x) ->
   //      (select lhs, rhs, cc, x, (and x, y))
@@ -21457,6 +21483,8 @@ static SDValue performORCombine(SDNode *N, TargetLowering::DAGCombinerInfo &DCI,
     if (SDValue V = combineOrToBitfieldInsert(N, DAG, Subtarget))
       return V;
     if (SDValue V = combineDeMorganOfBoolean(N, DAG))
+      return V;
+    if (SDValue V = combineLogicOfZeroComparesToUMin(N, DAG))
       return V;
   }
 
