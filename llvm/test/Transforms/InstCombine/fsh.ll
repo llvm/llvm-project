@@ -5,12 +5,14 @@ declare i8 @llvm.fshl.i8(i8, i8, i8)
 declare i16 @llvm.fshl.i16(i16, i16, i16)
 declare i16 @llvm.fshr.i16(i16, i16, i16)
 declare i32 @llvm.fshl.i32(i32, i32, i32)
+declare i32 @llvm.fshr.i32(i32, i32, i32)
 declare i33 @llvm.fshr.i33(i33, i33, i33)
 declare <2 x i32> @llvm.fshr.v2i32(<2 x i32>, <2 x i32>, <2 x i32>)
 declare <2 x i31> @llvm.fshl.v2i31(<2 x i31>, <2 x i31>, <2 x i31>)
 declare <3 x i16> @llvm.fshl.v3i16(<3 x i16>, <3 x i16>, <3 x i16>)
 
 declare void @use_i8(i8)
+declare void @use_i32(i32)
 declare void @use_v2(<2 x i31>)
 declare void @use_v3(<3 x i16>)
 
@@ -1202,6 +1204,47 @@ define i8 @fshl_rotate_range_attr_rhs(i8 range(i8 32, 64) %x) {
   %r = call range(i8 3, 64) i8 @llvm.fshl.i8(i8 %x, i8 %x, i8 4)
   %m = and i8 %r, 50
   ret i8 %m
+}
+
+;; Issue #252009 Range attribute on the shift amount no longer holds after the
+;; amount is rewritten based on demanded bits.
+
+; For n = -1 the amount is -1 before and 65535 after the sext becomes a zext.
+define i32 @fshl_rotate_amount_range_attr(i32 %x, i16 %n) {
+; CHECK-LABEL: @fshl_rotate_amount_range_attr(
+; CHECK-NEXT:    [[CONV:%.*]] = zext i16 [[N:%.*]] to i32
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.fshl.i32(i32 [[X:%.*]], i32 [[X]], i32 [[CONV]])
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %conv = sext i16 %n to i32
+  %r = call i32 @llvm.fshl.i32(i32 %x, i32 %x, i32 range(i32 -32768, 32768) %conv)
+  ret i32 %r
+}
+
+; noundef still holds and is kept.
+define i32 @fshr_amount_range_noundef_attr(i32 %x, i32 %y, i16 %n) {
+; CHECK-LABEL: @fshr_amount_range_noundef_attr(
+; CHECK-NEXT:    [[CONV:%.*]] = zext i16 [[N:%.*]] to i32
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.fshr.i32(i32 [[X:%.*]], i32 [[Y:%.*]], i32 noundef [[CONV]])
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %conv = sext i16 %n to i32
+  %r = call i32 @llvm.fshr.i32(i32 %x, i32 %y, i32 noundef range(i32 -32768, 32768) %conv)
+  ret i32 %r
+}
+
+; The amount is not rewritten, so the attribute is kept.
+define i32 @fshl_amount_range_attr_unchanged(i32 %x, i16 %n) {
+; CHECK-LABEL: @fshl_amount_range_attr_unchanged(
+; CHECK-NEXT:    [[CONV:%.*]] = sext i16 [[N:%.*]] to i32
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.fshl.i32(i32 [[X:%.*]], i32 [[X]], i32 range(i32 -32768, 32768) [[CONV]])
+; CHECK-NEXT:    call void @use_i32(i32 [[CONV]])
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %conv = sext i16 %n to i32
+  %r = call i32 @llvm.fshl.i32(i32 %x, i32 %x, i32 range(i32 -32768, 32768) %conv)
+  call void @use_i32(i32 %conv)
+  ret i32 %r
 }
 
 ;; Issue #138334 negative rotate amounts can be folded into the opposite direction

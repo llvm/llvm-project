@@ -591,3 +591,16 @@ entry:
   %aligned_result = call ptr @llvm.ptrmask.p0.i64(ptr getelementptr inbounds (i8, ptr @GC_arrays, i64 1), i64 -8)
   ret ptr %aligned_result
 }
+
+; The mask is rewritten based on demanded bits, so its range attribute no longer
+; holds. For a = 0 the mask is 15 before and 0 after.
+define ptr @ptrmask_mask_range_attr(ptr align 16 %p, i64 %a) {
+; CHECK-LABEL: define ptr @ptrmask_mask_range_attr
+; CHECK-SAME: (ptr align 16 [[P:%.*]], i64 [[A:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call align 16 ptr @llvm.ptrmask.p0.i64(ptr [[P]], i64 [[A]])
+; CHECK-NEXT:    ret ptr [[R]]
+;
+  %m = or i64 %a, 15
+  %r = call ptr @llvm.ptrmask.p0.i64(ptr %p, i64 range(i64 15, 32) %m)
+  ret ptr %r
+}
