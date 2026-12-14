@@ -158,21 +158,15 @@ RISCV::RISCV(Ctx &ctx) : TargetInfo(ctx) {
   ipltEntrySize = 16;
 }
 
-static uint32_t getEFlags(Ctx &ctx, InputFile *f) {
-  if (ctx.arg.is64)
-    return cast<ObjFile<ELF64LE>>(f)->getObj().getHeader().e_flags;
-  return cast<ObjFile<ELF32LE>>(f)->getObj().getHeader().e_flags;
-}
-
 uint32_t RISCV::calcEFlags() const {
   // If there are only binary input files (from -b binary), use a
   // value of 0 for the ELF header flags.
   if (ctx.objectFiles.empty())
     return 0;
 
-  uint32_t target = getEFlags(ctx, ctx.objectFiles.front());
+  uint32_t target = ctx.objectFiles.front()->eflags;
   for (InputFile *f : ctx.objectFiles) {
-    uint32_t eflags = getEFlags(ctx, f);
+    uint32_t eflags = f->eflags;
     if (eflags & EF_RISCV_RVC)
       target |= EF_RISCV_RVC;
 
@@ -928,7 +922,7 @@ void elf::initSymbolAnchors(Ctx &ctx) {
 // Relax R_RISCV_CALL/R_RISCV_CALL_PLT auipc+jalr to c.j, c.jal, or jal.
 static void relaxCall(Ctx &ctx, const InputSection &sec, size_t i, uint64_t loc,
                       Relocation &r, uint32_t &remove) {
-  const bool rvc = getEFlags(ctx, sec.file) & EF_RISCV_RVC;
+  const bool rvc = sec.file->eflags & EF_RISCV_RVC;
   const Symbol &sym = *r.sym;
   const uint64_t insnPair = read64le(sec.content().data() + r.offset);
   const uint32_t rd = extractBits(insnPair, 32 + 11, 32 + 7);
