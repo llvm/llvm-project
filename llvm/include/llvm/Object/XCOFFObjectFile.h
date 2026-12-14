@@ -226,7 +226,7 @@ struct LoaderSectionSymbolEntry32 {
 
   LLVM_ABI Expected<StringRef>
   getSymbolName(const LoaderSectionHeader32 *LoaderSecHeader,
-                MemoryBufferRef Data) const;
+                const char *BufferEnd) const;
 };
 
 struct LoaderSectionSymbolEntry64 {
@@ -240,7 +240,7 @@ struct LoaderSectionSymbolEntry64 {
 
   LLVM_ABI Expected<StringRef>
   getSymbolName(const LoaderSectionHeader64 *LoaderSecHeader,
-                MemoryBufferRef Data) const;
+                const char *BufferEnd) const;
 };
 
 struct LoaderSectionRelocationEntry32 {
