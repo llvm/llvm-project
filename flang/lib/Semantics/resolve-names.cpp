@@ -4068,14 +4068,11 @@ void ModuleVisitor::AddUseForPublicSymbols(
     SourceName location, const std::set<SourceName> &useNames) {
   for (const auto &[name, symbol] : *useModuleScope_) {
     // Default USE imports public names, excluding intrinsic-only and most
-    // miscellaneous details. Allow OpenMP mapper identifiers (represented
-    // as MapperDetails).
-    bool isMapper{symbol->has<MapperDetails>()};
+    // miscellaneous details.
     if (symbol->attrs().test(Attr::PUBLIC) && !IsUseRenamed(symbol->name()) &&
         (!symbol->implicitAttrs().test(Attr::INTRINSIC) ||
             symbol->has<UseDetails>()) &&
-        (!symbol->has<MiscDetails>() || isMapper) &&
-        useNames.count(name) == 0) {
+        !symbol->has<MiscDetails>() && useNames.count(name) == 0) {
       if (auto *localSymbol{FindInScope(name)}) {
         DoAddUse(location, localSymbol->name(), *localSymbol, *symbol);
       } else {
