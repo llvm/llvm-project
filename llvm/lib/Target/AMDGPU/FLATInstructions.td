@@ -307,12 +307,13 @@ class FLAT_Store_Pseudo <string opName, RegisterOperand vdataClass,
   let has_vdst = 0;
   let has_saddr = HasSaddr;
   let enabled_saddr = EnableSaddr;
+  let DisableWQM = 1;
 }
 
 multiclass FLAT_Flat_Store_Pseudo<string opName, RegisterOperand regClass = AVLdSt_32> {
   def "" : FLAT_Store_Pseudo<opName, regClass>,
     GlobalSaddrTable<0, opName>;
-  let OtherPredicates = [HasFlatGVSMode], DisableWQM = 1 in
+  let OtherPredicates = [HasFlatGVSMode] in
   def _SADDR : FLAT_Store_Pseudo<opName, regClass, 1, 1>,
     GlobalSaddrTable<1, opName>;
 }
@@ -383,7 +384,7 @@ multiclass FLAT_Global_Load_AddTid_Pseudo<string opName, RegisterOperand regClas
 }
 
 multiclass FLAT_Global_Store_Pseudo<string opName, RegisterOperand regClass = AVLdSt_32> {
-  let is_flat_global = 1, SubtargetPredicate = HasFlatGlobalInsts, DisableWQM = 1 in {
+  let is_flat_global = 1, SubtargetPredicate = HasFlatGlobalInsts in {
     def "" : FLAT_Store_Pseudo<opName, regClass, 1>,
       GlobalSaddrTable<0, opName>;
     def _SADDR : FLAT_Store_Pseudo<opName, regClass, 1, 1>,
