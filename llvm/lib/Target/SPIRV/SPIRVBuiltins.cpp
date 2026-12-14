@@ -3519,9 +3519,13 @@ static bool generateConvertInst(StringRef DemangledCall,
   assert(Opcode != SPIRV::OpNop &&
          "Conversion between the types not implemented!");
 
-  // Must run before the decorations below: a folded conversion has none.
   if (foldNoOpConvert(Opcode, Call, MIRBuilder, GR))
     return true;
+
+  MIRBuilder.buildInstr(Opcode)
+      .addDef(Call->ReturnRegister)
+      .addUse(GR->getSPIRVTypeID(Call->ReturnType))
+      .addUse(Call->Arguments[0]);
 
   if (Builtin->IsSaturated)
     buildOpDecorate(Call->ReturnRegister, MIRBuilder,
@@ -3541,11 +3545,6 @@ static bool generateConvertInst(StringRef DemangledCall,
                       {(unsigned)Builtin->RoundingMode});
     }
   }
-
-  MIRBuilder.buildInstr(Opcode)
-      .addDef(Call->ReturnRegister)
-      .addUse(GR->getSPIRVTypeID(Call->ReturnType))
-      .addUse(Call->Arguments[0]);
   return true;
 }
 
