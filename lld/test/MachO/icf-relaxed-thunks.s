@@ -57,12 +57,12 @@
 # DISASM-LABEL: _call_interposable:
 # DISASM: {{.*}} bl {{.*}}symbol stub for: _interposable_leaf
 
+# DISASM-LABEL: _unique_b:
+# DISASM-NEXT: {{.*}} b _unique_a
 # DISASM-LABEL: _leaf_d:
 # DISASM-NEXT: {{.*}} b _leaf_c
 # DISASM-LABEL: _leaf_b:
 # DISASM-NEXT: [[#%x,LEAF_B]]: {{.*}} b _leaf_a
-# DISASM-LABEL: _unique_b:
-# DISASM-NEXT: {{.*}} b _unique_a
 
 .text
 .globl _interposable_leaf
