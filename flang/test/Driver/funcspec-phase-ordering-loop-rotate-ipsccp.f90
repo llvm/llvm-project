@@ -1,9 +1,9 @@
-! RUN: %flang -O2 -mllvm -force-specialization -Xflang -fdebug-pass-manager -S -emit-llvm %s -o %t.O2.ll 2>%t.O2.stderr
-! RUN: FileCheck %s --check-prefix=PASS-O2-PIPE < %t.O2.stderr
-!
-! RUN: %flang -O3 -mllvm -force-specialization -Xflang -fdebug-pass-manager -S -emit-llvm %s -o %t.O3.ll 2>%t.O3.stderr
-! RUN: FileCheck %s --check-prefix=PASS-O3-PIPE < %t.O3.stderr
-! RUN: FileCheck %s --check-prefix=PASS-O3-IR < %t.O3.ll
+! The specialization depends on the IR Flang emits (readonly INTENT(IN)
+! arguments, pass-by-reference calls) and on the O3 pass order, so this
+! needs the optimized LLVM IR. Pass ordering is checked in
+! llvm/test/Other/new-pm-defaults.ll.
+
+! RUN: %flang -O3 -mllvm -force-specialization -S -emit-llvm %s -o - | FileCheck %s
 
 module brute_force
   implicit none
@@ -31,15 +31,5 @@ contains
   end subroutine digits_2
 end module brute_force
 
-! PASS-O2-PIPE:      Running pass: IPSCCPPass on [module]
-! PASS-O2-PIPE:      Running pass: InlinerPass on (
-! PASS-O2-PIPE-NOT:  Running pass: IPSCCPPass on [module]
-! PASS-O2-PIPE:      Running pass: DeadArgumentEliminationPass on [module]
-
-! PASS-O3-PIPE:      Running pass: IPSCCPPass on [module]
-! PASS-O3-PIPE:      Running pass: InlinerPass on (
-! PASS-O3-PIPE:      Running pass: IPSCCPPass on [module]
-! PASS-O3-PIPE:      Running pass: DeadArgumentEliminationPass on [module]
-
-! PASS-O3-IR:        define void @{{.*}}top_level_caller
-! PASS-O3-IR:        call {{.*}}void @{{.*}}digits_2{{.*}}.specialized.
+! CHECK: define void @{{.*}}top_level_caller
+! CHECK: call {{.*}}void @{{.*}}digits_2{{.*}}.specialized.
