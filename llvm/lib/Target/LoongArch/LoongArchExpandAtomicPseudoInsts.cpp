@@ -563,9 +563,12 @@ static bool expandAtomicBinOp128(MachineBasicBlock &MBB,
     BuildMI(LoopMBB, DL, TII->get(Opc), Rd).addReg(Rj).addReg(Rk);
   };
 
+  // The LD.D must not be satisfied before the LL.D. Use the same load-load
+  // barrier as the i128 cmpxchg loop, which is unnecessary with LD_SEQ_SA.
+  //
   // .loop:
   //   ll.d dest_lo, (addr)
-  //   dbar acquire
+  //   dbar 0x700 (if !ld-seq-sa)
   //   ld.d dest_hi, (addr), 8
   //   binop scratch_lo, scratch_hi, dest_lo, dest_hi, val_lo, val_hi
   //   sc.q scratch_lo, scratch_hi, (addr)
@@ -573,7 +576,8 @@ static bool expandAtomicBinOp128(MachineBasicBlock &MBB,
   BuildMI(LoopMBB, DL, TII->get(LoongArch::LL_D), DestLoReg)
       .addReg(AddrReg)
       .addImm(0);
-  BuildMI(LoopMBB, DL, TII->get(LoongArch::DBAR)).addImm(0b10100);
+  if (!MF->getSubtarget<LoongArchSubtarget>().hasLD_SEQ_SA())
+    BuildMI(LoopMBB, DL, TII->get(LoongArch::DBAR)).addImm(0x700);
   BuildMI(LoopMBB, DL, TII->get(LoongArch::LD_D), DestHiReg)
       .addReg(AddrReg)
       .addImm(8);
