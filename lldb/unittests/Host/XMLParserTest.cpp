@@ -128,6 +128,14 @@ TEST(XMLParserTest, UTF16) {
       llvm::FailedWithMessage("line 1: unsupported encoding 'ISO-8859-1'"));
 }
 
+TEST(XMLParserTest, Attributes) {
+  // Mix values that refer to the input with values that need normalization.
+  EXPECT_THAT_EXPECTED(
+      ParseToString("<r a='1' b='&lt;' c='2' d='x\ty' e='' f='&amp;&amp;'/>"),
+      llvm::HasValue(
+          "<r a=\"1\" b=\"<\" c=\"2\" d=\"x y\" e=\"\" f=\"&&\"></r>"));
+}
+
 TEST(XMLParserTest, DeepNesting) {
   const size_t depth = 1000000;
   std::string input;
