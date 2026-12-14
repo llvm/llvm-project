@@ -9814,6 +9814,11 @@ extractHostEvalClauses(omp::TargetOp targetOp, Value &numThreads,
     Value hostEvalVar = std::get<0>(item), blockArg = std::get<1>(item);
 
     for (Operation *user : blockArg.getUsers()) {
+      // Direct loop-body uses are verified by omp.target and translated as
+      // part of the body, not as clauses.
+      if (isa<omp::LoopNestOp>(user->getParentOp()))
+        continue;
+
       llvm::TypeSwitch<Operation *>(user)
           .Case([&](omp::TeamsOp teamsOp) {
             if (teamsOp.getNumTeamsLower() == blockArg)
@@ -9856,10 +9861,6 @@ extractHostEvalClauses(omp::TargetOp targetOp, Value &numThreads,
             (void)found;
             assert(found && "unsupported host_eval use");
           })
-          .Case([&](arith::AddIOp) {})
-          .Case([&](arith::CmpIOp) {})
-          .Case([&](LLVM::AddOp) {})
-          .Case([&](LLVM::ICmpOp) {})
           .DefaultUnreachable("unsupported host_eval use");
     }
   }
