@@ -2528,6 +2528,16 @@ void CodeGenFunction::EmitOMPMetaDirective(const OMPMetaDirective &S) {
   SmallVector<llvm::BasicBlock *, 4> VariantBBs(Variants.size());
   for (llvm::BasicBlock *&BB : VariantBBs)
     BB = createBasicBlock("omp.metadirective.variant");
+  // A check in the decision tree for one group of tied variants.
+  struct CondNode {
+    // The variant whose condition is checked, or that applies if IsUncond.
+    unsigned Variant;
+    // Next node index, or std::nullopt (VariantBBs[Variant] for Apply;
+    // fallthrough for Other).
+    std::optional<unsigned> Apply;
+    std::optional<unsigned> Other;
+    bool IsUncond = false;
+  };
   // Emits the checks for one group of tied variants. A strict subset of
   // another tied variant loses to it, as in getBestVariantMatchForContext
   // (OpenMP 6.0 [9.3] would give it a score of zero instead). If that other
@@ -2535,15 +2545,13 @@ void CodeGenFunction::EmitOMPMetaDirective(const OMPMetaDirective &S) {
   // the group on both paths, so the code can double for each such variant.
   // Conditions can then be evaluated out of clause order (OpenMP 6.0 [9.4.1]).
   // If no variant applies, leave the insert point at the fallthrough block.
-  auto EmitTiedGroup =
-      [&](auto &Self, SmallVector<unsigned> Tied,
-          SmallVector<std::pair<const Expr *, bool>, 4> Conds) -> void {
+  auto EmitTiedGroup = [&](SmallVector<unsigned> Group) {
     // Once a condition's value is known on a path, drop the variants with that
     // condition that cannot apply there; the others need no check anymore.
-    auto ApplyCondValue = [&](SmallVector<unsigned> &Group, auto &GroupConds,
+    auto ApplyCondValue = [&](SmallVector<unsigned> &Tied, auto &GroupConds,
                               StringRef CondKey, bool CondValue) {
       assert(!CondKey.empty() && "Runtime condition must have a key");
-      llvm::erase_if(Group, [&](unsigned GIdx) {
+      llvm::erase_if(Tied, [&](unsigned GIdx) {
         unsigned GI = VariantIdx[GIdx];
         if (!GroupConds[GI].first || VMIs[GIdx].UserCondition != CondKey)
           return false;
@@ -2553,14 +2561,13 @@ void CodeGenFunction::EmitOMPMetaDirective(const OMPMetaDirective &S) {
         return false;
       });
     };
-    // Branches to ApplyBB if the variant's condition holds, else to OtherBB.
-    auto BranchOnCond = [&](const Expr *Cond, bool Negated,
-                            llvm::BasicBlock *ApplyBB,
-                            llvm::BasicBlock *OtherBB) {
-      EmitBranchOnBoolExpr(Cond, Negated ? OtherBB : ApplyBB,
-                           Negated ? ApplyBB : OtherBB, /*TrueCount=*/0);
-    };
-    while (!Tied.empty()) {
+    SmallVector<CondNode> Nodes;
+    SmallVector<unsigned> CondUses(Variants.size(), 0);
+    auto BuildTree = [&](auto &Self, SmallVector<unsigned> Tied,
+                         SmallVector<std::pair<const Expr *, bool>, 4> Conds)
+        -> std::optional<unsigned> {
+      if (Tied.empty())
+        return std::nullopt;
       unsigned Pick = Tied.size();
       std::optional<unsigned> Blocker;
       for (unsigned Pos = 0; Pos < Tied.size(); ++Pos) {
@@ -2594,38 +2601,141 @@ void CodeGenFunction::EmitOMPMetaDirective(const OMPMetaDirective &S) {
       if (Blocker) {
         unsigned BI = VariantIdx[*Blocker];
         StringRef CondKey = VMIs[*Blocker].UserCondition;
-        auto [Cond, Negated] = Conds[BI];
-        llvm::BasicBlock *ActiveBB = createBasicBlock("omp.metadirective.cond");
-        llvm::BasicBlock *InactiveBB =
-            createBasicBlock("omp.metadirective.else");
-        BranchOnCond(Cond, Negated, ActiveBB, InactiveBB);
+        bool Negated = Conds[BI].second;
         SmallVector<unsigned> ActiveTied = Tied;
         ActiveTied.erase(ActiveTied.begin() + Pick);
         auto ActiveConds = Conds;
         ApplyCondValue(ActiveTied, ActiveConds, CondKey, !Negated);
-        EmitBlock(ActiveBB);
-        Self(Self, std::move(ActiveTied), std::move(ActiveConds));
+        std::optional<unsigned> ActiveNode =
+            Self(Self, std::move(ActiveTied), std::move(ActiveConds));
         ApplyCondValue(Tied, Conds, CondKey, Negated);
-        EmitBlock(InactiveBB);
-        continue;
+        std::optional<unsigned> InactiveNode =
+            Self(Self, std::move(Tied), std::move(Conds));
+        ++CondUses[BI];
+        Nodes.push_back({BI, ActiveNode, InactiveNode, /*IsUncond=*/false});
+        return Nodes.size() - 1;
       }
       unsigned I = VariantIdx[Idx];
       auto [Cond, Negated] = Conds[I];
       // Without a condition the variant always applies; later ones never run.
       if (!Cond) {
-        EmitBranch(VariantBBs[I]);
+        Nodes.push_back({I, std::nullopt, std::nullopt, /*IsUncond=*/true});
+        return Nodes.size() - 1;
+      }
+      ApplyCondValue(Tied, Conds, VMIs[Idx].UserCondition, Negated);
+      std::optional<unsigned> ElseNode =
+          Self(Self, std::move(Tied), std::move(Conds));
+      ++CondUses[I];
+      Nodes.push_back({I, std::nullopt, ElseNode, /*IsUncond=*/false});
+      return Nodes.size() - 1;
+    };
+    std::optional<unsigned> Root =
+        BuildTree(BuildTree, std::move(Group), RuntimeConds);
+    assert(Root && "Groups are never empty");
+    // Branches to ApplyBB if the variant's condition holds, else to OtherBB.
+    auto BranchOnCond = [&](const Expr *Cond, bool Negated,
+                            llvm::BasicBlock *ApplyBB,
+                            llvm::BasicBlock *OtherBB) {
+      EmitBranchOnBoolExpr(Cond, Negated ? OtherBB : ApplyBB,
+                           Negated ? ApplyBB : OtherBB, /*TrueCount=*/0);
+    };
+    struct CondEdge {
+      llvm::BasicBlock *FromBB;
+      llvm::BasicBlock *ApplyBB;
+      llvm::BasicBlock *OtherBB;
+    };
+    struct CondDispatch {
+      llvm::BasicBlock *BB = nullptr;
+      SmallVector<CondEdge> Edges;
+    };
+    SmallVector<CondDispatch> SharedConds(Variants.size());
+    SmallVector<unsigned> SharedOrder;
+    auto EmitNode = [&](auto &Self, unsigned NodeIdx) -> void {
+      const CondNode &N = Nodes[NodeIdx];
+      if (N.IsUncond) {
+        EmitBranch(VariantBBs[N.Variant]);
         return;
       }
-      llvm::BasicBlock *ElseBB = createBasicBlock("omp.metadirective.else");
-      BranchOnCond(Cond, Negated, VariantBBs[I], ElseBB);
-      EmitBlock(ElseBB);
-      ApplyCondValue(Tied, Conds, VMIs[Idx].UserCondition, Negated);
+      llvm::BasicBlock *ApplyBB =
+          N.Apply ? createBasicBlock("omp.metadirective.cond")
+                  : VariantBBs[N.Variant];
+      llvm::BasicBlock *OtherBB = createBasicBlock("omp.metadirective.else");
+      if (CondUses[N.Variant] > 1) {
+        CondDispatch &Dispatch = SharedConds[N.Variant];
+        if (!Dispatch.BB) {
+          Dispatch.BB = createBasicBlock("omp.metadirective.cond");
+          SharedOrder.push_back(N.Variant);
+        }
+        Dispatch.Edges.push_back({Builder.GetInsertBlock(), ApplyBB, OtherBB});
+        EmitBranch(Dispatch.BB);
+      } else {
+        auto [Cond, Negated] = RuntimeConds[N.Variant];
+        BranchOnCond(Cond, Negated, ApplyBB, OtherBB);
+      }
+      if (N.Apply) {
+        EmitBlock(ApplyBB);
+        Self(Self, *N.Apply);
+      }
+      EmitBlock(OtherBB);
+      if (N.Other)
+        Self(Self, *N.Other);
+    };
+    EmitNode(EmitNode, *Root);
+    // Emit each condition reached on multiple paths once so local declarations
+    // and labels inside it are not emitted twice.
+    auto GetEdgeBB = [](const CondEdge &E, bool IsApply) {
+      return IsApply ? E.ApplyBB : E.OtherBB;
+    };
+    for (unsigned I : SharedOrder) {
+      assert(!HaveInsertPoint() &&
+             "Shared condition only occurs in a splitting group");
+      CondDispatch &Dispatch = SharedConds[I];
+      EmitBlock(Dispatch.BB);
+      llvm::PHINode *Site = Builder.CreatePHI(Int32Ty, Dispatch.Edges.size(),
+                                              "omp.metadirective.site");
+      for (auto [EdgeIdx, Edge] : llvm::enumerate(Dispatch.Edges))
+        Site->addIncoming(Builder.getInt32(EdgeIdx), Edge.FromBB);
+      // Targets of the first path, for "condition holds" (true) and not.
+      llvm::BasicBlock *FirstTarget[2] = {
+          GetEdgeBB(Dispatch.Edges.front(), /*IsApply=*/false),
+          GetEdgeBB(Dispatch.Edges.front(), /*IsApply=*/true)};
+      auto GetTarget = [&](bool IsApply) -> llvm::BasicBlock * {
+        llvm::BasicBlock *First = FirstTarget[IsApply];
+        if (llvm::all_of(Dispatch.Edges, [&](const CondEdge &E) {
+              return GetEdgeBB(E, IsApply) == First;
+            }))
+          return First;
+        return createBasicBlock("omp.metadirective.dispatch");
+      };
+      llvm::BasicBlock *ApplyTarget = GetTarget(/*IsApply=*/true);
+      llvm::BasicBlock *OtherTarget = GetTarget(/*IsApply=*/false);
+      auto [Cond, Negated] = RuntimeConds[I];
+      BranchOnCond(Cond, Negated, ApplyTarget, OtherTarget);
+      Builder.ClearInsertionPoint();
+      auto FinishDispatch = [&](llvm::BasicBlock *Target, bool IsApply) {
+        llvm::BasicBlock *First = FirstTarget[IsApply];
+        if (Target == First)
+          return;
+        if (Target->use_empty()) {
+          delete Target;
+          return;
+        }
+        EmitBlock(Target);
+        llvm::SwitchInst *SW =
+            Builder.CreateSwitch(Site, First, Dispatch.Edges.size() - 1);
+        for (unsigned EdgeIdx : llvm::seq<unsigned>(1, Dispatch.Edges.size()))
+          SW->addCase(Builder.getInt32(EdgeIdx),
+                      GetEdgeBB(Dispatch.Edges[EdgeIdx], IsApply));
+        Builder.ClearInsertionPoint();
+      };
+      FinishDispatch(ApplyTarget, /*IsApply=*/true);
+      FinishDispatch(OtherTarget, /*IsApply=*/false);
     }
   };
   SmallVector<SmallVector<unsigned>> Groups =
       llvm::omp::getOrderedVariantMatchGroupsForContext(VMIs, OMPCtx);
   for (SmallVector<unsigned> &Group : Groups) {
-    EmitTiedGroup(EmitTiedGroup, std::move(Group), RuntimeConds);
+    EmitTiedGroup(std::move(Group));
     // No later group can be reached once a variant always applies.
     if (!HaveInsertPoint())
       break;

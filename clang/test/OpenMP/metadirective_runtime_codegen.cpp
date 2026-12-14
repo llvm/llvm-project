@@ -696,6 +696,21 @@ void same_cond_negated(int c) {
   bar();
 }
 
+// A condition reached through multiple conditional-superset splits is emitted
+// once even when it contains a local declaration and label.
+// CHECK-LABEL: define {{.*}}void @_Z14stmt_expr_condiii(
+// CHECK:       phi i32 [ 0, %{{.*}} ], [ 1, %{{.*}} ]
+// CHECK:       switch i32
+// CHECK-NOT:   switch i32
+void stmt_expr_cond(int a, int b, int c) {
+#pragma omp metadirective \
+    when(implementation={vendor(llvm)}: parallel) \
+    when(user={condition(({ L: int t = a; t; }))}: single) \
+    when(implementation={vendor(llvm)}, user={condition(b)}: masked) \
+    when(implementation={vendor(llvm)}, user={condition(c)}: critical)
+  bar();
+}
+
 // Instantiated template. Kept last: the instantiation may be emitted at the
 // end of the file.
 // CHECK-LABEL: define {{.*}}void @_Z4tmplIiEvT_(
