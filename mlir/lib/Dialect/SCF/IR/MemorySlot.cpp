@@ -124,7 +124,9 @@ Value ForallOp::finalizePromotion(
 
 bool IfOp::isRegionPromotable(const MemorySlot &slot, Region *region,
                               bool hasValueStores) {
-  return true;
+  // Value promotion extends the yield terminators; a branch ending in a region
+  // exit has no yield to extend and its reaching definition is not a result.
+  return !(hasValueStores && hasEscapingBranch());
 }
 
 void IfOp::setupPromotion(
