@@ -185,6 +185,13 @@ llvm.func @rocdl.swizzle(%src : i32) -> i32 {
   llvm.return %0 : i32
 }
 
+llvm.func @rocdl.permute(%index : i32, %src : i32) -> i32 {
+  // CHECK-LABEL: rocdl.permute
+  // CHECK: call i32 @llvm.amdgcn.ds.permute(i32 %0, i32 %1)
+  %0 = rocdl.ds_permute %index, %src : (i32, i32) -> i32
+  llvm.return %0 : i32
+}
+
 llvm.func @rocdl.bpermute(%src : i32) -> i32 {
   // CHECK-LABEL: rocdl.bpermute
   // CHECK: call i32 @llvm.amdgcn.ds.bpermute

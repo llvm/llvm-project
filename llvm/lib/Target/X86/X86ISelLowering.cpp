@@ -2863,6 +2863,7 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
                        ISD::AVGFLOORS,
                        ISD::AVGFLOORU,
                        ISD::BITREVERSE,
+                       ISD::CTPOP,
                        ISD::ADD,
                        ISD::SADDSAT,
                        ISD::SSUBSAT,
@@ -7382,8 +7383,7 @@ static bool getTargetShuffleInputs(SDValue Op, SmallVectorImpl<SDValue> &Inputs,
 // type has smaller elements than the original type. To address this, we check
 // that we can scale the shuffle mask to original element count. Its slightly
 // overly conservative, but we can relax this later if needed.
-static SDValue peekThroughCompletePermute(const SDLoc &DL, SDValue Op,
-                                          const SelectionDAG &DAG) {
+static SDValue peekThroughCompletePermute(SDValue Op, const SelectionDAG &DAG) {
   EVT VecVT = Op.getValueType();
   SmallVector<int, 32> ShuffleMask;
   SmallVector<SDValue, 2> ShuffleInputs;
@@ -32098,58 +32098,49 @@ static SDValue LowerShift(SDValue Op, const X86Subtarget &Subtarget,
                        DAG.getNode(Opc, dl, ExtVT, R, Amt));
   }
 
-  // GFNI - we can perform SHL with a GF multiplication, and can convert
-  // SRL/SRA to a SHL.
-  if (Subtarget.hasGFNI() && !(ConstantAmt && Opc == ISD::SRA) &&
+  // GFNI - we can perform SHL/SRL/SRA with a GF multiplication
+  if (Subtarget.hasGFNI() &&
       ((VT == MVT::v16i8 && Subtarget.hasSSSE3()) ||
        (VT == MVT::v32i8 && Subtarget.hasInt256()) ||
        (VT == MVT::v64i8 && Subtarget.useBWIRegs() && Opc != ISD::SRA))) {
-    auto GFShiftLeft = [&](SDValue Val) {
-      // Use PSHUFB as a LUT from the shift amount to create a per-element
-      // byte mask for the shift value and an index. For shift amounts greater
-      // than 7, the result will be zero.
-      SmallVector<APInt, 8> MaskBits, IdxBits;
-      for (unsigned I = 0, E = VT.getSizeInBits() / 128; I != E; ++I) {
-        MaskBits.emplace_back(64, 0x0103070F1F3F7FFFULL);
-        IdxBits.emplace_back(64, 0x8040201008040201ULL);
-        MaskBits.emplace_back(64, 0);
-        IdxBits.emplace_back(64, 0);
-      }
-
+    // LUT indexed by shift amount
+    auto ShiftLUT = [&](uint64_t Table) {
       MVT CVT = MVT::getVectorVT(MVT::i64, VT.getSizeInBits() / 64);
-      SDValue Mask = DAG.getBitcast(VT, getConstVector(MaskBits, CVT, DAG, dl));
-      SDValue Idx = DAG.getBitcast(VT, getConstVector(IdxBits, CVT, DAG, dl));
-      Mask = DAG.getNode(X86ISD::PSHUFB, dl, VT, Mask, Amt);
-      Idx = DAG.getNode(X86ISD::PSHUFB, dl, VT, Idx, Amt);
-      Mask = DAG.getNode(ISD::AND, dl, VT, Val, Mask);
-      return DAG.getNode(X86ISD::GF2P8MULB, dl, VT, Mask, Idx);
+      SDValue LUT = DAG.getBitcast(VT, DAG.getConstant(Table, dl, CVT));
+      return DAG.getNode(X86ISD::PSHUFB, dl, VT, LUT, Amt);
     };
 
-    if (Opc == ISD::SHL)
-      return GFShiftLeft(R);
+    bool ShiftLeft = Opc == ISD::SHL;
+    // Skip masking for SHL/SRL if we won't shift out any bits
+    bool NoBitsDestroyed = ShiftLeft ? Op->getFlags().hasNoUnsignedWrap()
+                                     : Op->getFlags().hasExact();
+    // Multiply by 2^y for SHL and 2^-y (mod the GFNI polynomial) for SRA/SRL
+    SDValue Mul =
+        ShiftLUT(ShiftLeft ? 0x8040201008040201ULL : 0x831D3A74E8CB8D01ULL);
 
-    // srl(x,y)
-    // --> bitreverse(shl(bitreverse(x),y))
-    if (Opc == ISD::SRL) {
-      R = DAG.getNode(ISD::BITREVERSE, dl, VT, R);
-      R = GFShiftLeft(R);
-      return DAG.getNode(ISD::BITREVERSE, dl, VT, R);
+    if (Opc == ISD::SHL || Opc == ISD::SRL) {
+      SDValue Val = R;
+      if (!NoBitsDestroyed) {
+        // Clear the top y bits for shl and bottom y bits for srl
+        SDValue Mask =
+            ShiftLUT(ShiftLeft ? 0x0103070F1F3F7FFFULL : 0x80C0E0F0F8FCFEFFULL);
+        Val = DAG.getNode(ISD::AND, dl, VT, Val, Mask);
+      }
+      return DAG.getNode(X86ISD::GF2P8MULB, dl, VT, Val, Mul);
     }
 
-    // sra(x,y)
-    // --> sub(xor(srl(x,y), m),m)
-    // --> sub(xor(bitreverse(shl(bitreverse(x),y)), m),m)
-    // where m = srl(signbit, amt) --> bitreverse(shl(lsb, amt))
-    if (Opc == ISD::SRA) {
-      SDValue LSB = DAG.getConstant(APInt::getOneBitSet(8, 0), dl, VT);
-      SDValue M = DAG.getNode(ISD::BITREVERSE, dl, VT, GFShiftLeft(LSB));
-      R = DAG.getNode(ISD::BITREVERSE, dl, VT, R);
-      R = GFShiftLeft(R);
-      R = DAG.getNode(ISD::BITREVERSE, dl, VT, R);
-      R = DAG.getNode(ISD::XOR, dl, VT, R, M);
-      R = DAG.getNode(ISD::SUB, dl, VT, R, M);
-      return R;
-    }
+    // sra(x,y) --> srl(x & 0x7f, y) - srl(x & 0x80, y)
+    // Clear the sign bit, and the bottom y bits if they may be set
+    SDValue Mask = NoBitsDestroyed ? DAG.getConstant(0x7F, dl, VT)
+                                   : ShiftLUT(0x00406070787C7E7FULL);
+    SDValue Val = DAG.getNode(ISD::AND, dl, VT, R, Mask);
+    Val = DAG.getNode(X86ISD::GF2P8MULB, dl, VT, Val, Mul);
+
+    SDValue Sign =
+        DAG.getNode(ISD::AND, dl, VT, R, DAG.getConstant(0x80, dl, VT));
+    Sign = DAG.getNode(X86ISD::GF2P8MULB, dl, VT, Sign, Mul);
+
+    return DAG.getNode(ISD::SUB, dl, VT, Val, Sign);
   }
 
   // Constant ISD::SRA/SRL can be performed efficiently on vXi8 vectors as we
@@ -40754,6 +40745,21 @@ void X86TargetLowering::computeKnownBitsForTargetNode(const SDValue Op,
       computeKnownBitsForPSADBW(LHS, RHS, Known, DemandedElts, DAG, Depth);
       break;
     }
+
+    // DPPS/DPPD - for each lane, demand the imm[7:4] src elements and splat the
+    // result to the dst elements selected by imm[3:0], else zero.
+    case Intrinsic::x86_sse41_dppd:
+    case Intrinsic::x86_sse41_dpps:
+    case Intrinsic::x86_avx_dp_ps_256: {
+      unsigned Imm = Op->getConstantOperandVal(3);
+      unsigned NumLaneElts = 128 / BitWidth;
+      unsigned LaneMask = (1u << NumLaneElts) - 1;
+      APInt ZeroElts =
+          APInt::getSplat(NumElts, APInt(NumLaneElts, ~Imm & LaneMask));
+      if (DemandedElts.isSubsetOf(ZeroElts))
+        Known.setAllZero();
+      break;
+    }
     }
     break;
   }
@@ -47061,6 +47067,8 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
     return true;
   case X86ISD::PCMPEQ:
   case X86ISD::PCMPGT:
+  case X86ISD::PMULDQ:
+  case X86ISD::PMULUDQ:
   case X86ISD::VPMADD52L:
   case X86ISD::VPMADD52H:
   case X86ISD::VSHLI:
@@ -47260,6 +47268,7 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
   case X86ISD::PEXTRW:
     return false;
   // SSE vector multiplies are either inbounds or saturate.
+  case X86ISD::PMULDQ:
   case X86ISD::PMULUDQ:
   case X86ISD::VPMADDUBSW:
   case X86ISD::VPMADDWD:
@@ -51094,8 +51103,8 @@ static SDValue combineSetCCMOVMSK(SDValue EFLAGS, X86::CondCode &CC,
 
   // MOVMSK(SHUFFLE(X,u)) -> MOVMSK(X) iff every element is referenced.
   if (NumElts <= CmpBits) {
-    SDLoc DL(EFLAGS);
-    if (SDValue VecSrc = peekThroughCompletePermute(DL, Vec, DAG)) {
+    if (SDValue VecSrc = peekThroughCompletePermute(Vec, DAG)) {
+      SDLoc DL(EFLAGS);
       SDValue Result = DAG.getBitcast(VecVT, VecSrc);
       Result = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, Result);
       Result =
@@ -58234,6 +58243,23 @@ static SDValue combineBITREVERSE(SDNode *N, SelectionDAG &DAG,
   return SDValue();
 }
 
+static SDValue combineCTPOP(SDNode *N, SelectionDAG &DAG,
+                            const X86Subtarget &Subtarget) {
+  // CTPOP(MOVMSK(SHUFFLE(X))) -> CTPOP(MOVMSK(X))
+  // iff every element is referenced.
+  SDValue N0 = N->getOperand(0);
+  if (N0.getOpcode() == X86ISD::MOVMSK && N0.hasOneUse()) {
+    SDValue Src = N0.getOperand(0);
+    if (SDValue NewSrc = peekThroughCompletePermute(Src, DAG)) {
+      SDLoc DL(N);
+      NewSrc = DAG.getBitcast(Src.getValueType(), NewSrc);
+      NewSrc = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, NewSrc);
+      return DAG.getNode(ISD::CTPOP, DL, MVT::i32, NewSrc);
+    }
+  }
+  return SDValue();
+}
+
 // Various combines to try to convert to avgceilu.
 static SDValue combineAVG(SDNode *N, SelectionDAG &DAG,
                           TargetLowering::DAGCombinerInfo &DCI,
@@ -64948,6 +64974,7 @@ SDValue X86TargetLowering::PerformDAGCombine(SDNode *N,
   case ISD::OR:             return combineOr(N, DAG, DCI, Subtarget);
   case ISD::XOR:            return combineXor(N, DAG, DCI, Subtarget);
   case ISD::BITREVERSE:     return combineBITREVERSE(N, DAG, DCI, Subtarget);
+  case ISD::CTPOP:          return combineCTPOP(N, DAG, Subtarget);
   case ISD::ROTL:
   case ISD::ROTR:           return combineRotate(N, DAG, DCI);
   case ISD::AVGCEILS:
