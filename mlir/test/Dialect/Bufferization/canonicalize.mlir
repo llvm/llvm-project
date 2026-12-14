@@ -386,6 +386,71 @@ func.func @alloc_tensor_canonicalize() -> (tensor<4x5x?xf32>) {
 
 // -----
 
+// Folding a constant size into the type keeps the memory space.
+
+func.func @alloc_tensor_canonicalize_memory_space() -> tensor<4x5x?xf32> {
+  %c6 = arith.constant 6 : index
+  %0 = bufferization.alloc_tensor(%c6) <{memory_space = 1 : i64}>
+      : tensor<4x5x?xf32>
+  return %0 : tensor<4x5x?xf32>
+}
+// CHECK-LABEL: func @alloc_tensor_canonicalize_memory_space(
+//       CHECK:   %[[T0:.+]] = bufferization.alloc_tensor() <{memory_space = 1 : i64}> : tensor<4x5x6xf32>
+//       CHECK:   %[[T1:.+]] = tensor.cast %[[T0]] : tensor<4x5x6xf32> to tensor<4x5x?xf32>
+//       CHECK:   return %[[T1]]
+
+// -----
+
+// The memory space can be any attribute, not only an integer.
+
+func.func @alloc_tensor_canonicalize_non_integer_memory_space()
+    -> tensor<4x5x?xf32> {
+  %c6 = arith.constant 6 : index
+  %0 = bufferization.alloc_tensor(%c6) <{memory_space = "foo"}>
+      : tensor<4x5x?xf32>
+  return %0 : tensor<4x5x?xf32>
+}
+// CHECK-LABEL: func @alloc_tensor_canonicalize_non_integer_memory_space(
+//       CHECK:   bufferization.alloc_tensor() <{memory_space = "foo"}> : tensor<4x5x6xf32>
+
+// -----
+
+// Folding a constant size into the type keeps the size hint and the remaining
+// dynamic size.
+
+func.func @alloc_tensor_canonicalize_size_hint(%sz: index, %hint: index)
+    -> tensor<?x?xf32> {
+  %c4 = arith.constant 4 : index
+  %0 = bufferization.alloc_tensor(%c4, %sz) size_hint = %hint
+      : tensor<?x?xf32>
+  return %0 : tensor<?x?xf32>
+}
+// CHECK-LABEL: func @alloc_tensor_canonicalize_size_hint(
+//  CHECK-SAME:     %[[SZ:.*]]: index, %[[HINT:.*]]: index)
+//       CHECK:   %[[T0:.+]] = bufferization.alloc_tensor(%[[SZ]]) size_hint=%[[HINT]] : tensor<4x?xf32>
+//       CHECK:   %[[T1:.+]] = tensor.cast %[[T0]] : tensor<4x?xf32> to tensor<?x?xf32>
+//       CHECK:   return %[[T1]]
+
+// -----
+
+// Folding a constant size into the type keeps the memory space and the size
+// hint together.
+
+func.func @alloc_tensor_canonicalize_memory_space_and_size_hint(
+    %sz: index, %hint: index) -> tensor<?x?xf32> {
+  %c4 = arith.constant 4 : index
+  %0 = bufferization.alloc_tensor(%c4, %sz) size_hint = %hint
+      <{memory_space = 1 : i64}> : tensor<?x?xf32>
+  return %0 : tensor<?x?xf32>
+}
+// CHECK-LABEL: func @alloc_tensor_canonicalize_memory_space_and_size_hint(
+//  CHECK-SAME:     %[[SZ:.*]]: index, %[[HINT:.*]]: index)
+//       CHECK:   %[[T0:.+]] = bufferization.alloc_tensor(%[[SZ]]) size_hint=%[[HINT]] <{memory_space = 1 : i64}> : tensor<4x?xf32>
+//       CHECK:   %[[T1:.+]] = tensor.cast %[[T0]] : tensor<4x?xf32> to tensor<?x?xf32>
+//       CHECK:   return %[[T1]]
+
+// -----
+
 func.func @dealloc_canonicalize_clone_removal(%arg0: memref<?xindex>) -> memref<*xf32> {
   %c1 = arith.constant 1 : index
   %0 = memref.alloc(%c1) : memref<?xf32>

@@ -20,10 +20,8 @@
 #include "mlir/Pass/Pass.h"
 #include "llvm/Support/Regex.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_GPUROCDLATTACHTARGET
 #include "mlir/Dialect/GPU/Transforms/ROCDL/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::ROCDL;
