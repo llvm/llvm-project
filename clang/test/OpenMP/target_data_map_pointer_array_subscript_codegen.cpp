@@ -45,16 +45,16 @@ int main(void) {
 
 // CHECK-DAG: call void @__tgt_target_data_begin_mapper(ptr @{{.+}}, i64 -1, i32 2, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZES0]], ptr [[MAPS0]], ptr null, ptr null)
 
-// CHECK-DAG: [[BP0:%.+]] = getelementptr inbounds {{.*}}ptr [[BP]], i32 0, i32 0
-// CHECK-DAG: [[P0:%.+]] = getelementptr inbounds {{.*}}ptr [[P]], i32 0, i32 0
+// CHECK-DAG: [[BP0:%.+]] = getelementptr inbounds {{.*}}ptr [[BP]], {{i32|i64}} 0
+// CHECK-DAG: [[P0:%.+]] = getelementptr inbounds {{.*}}ptr [[P]], {{i32|i64}} 0
 // CHECK-DAG: store ptr [[RVAR0:%.+]], ptr [[BP0]]
 // CHECK-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
 // CHECK-DAG: [[RVAR0]] = load ptr, ptr @objects
 // CHECK-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[RVAR00:%.+]], i{{.+}} {{4|8}}
 // CHECK-DAG: [[RVAR00]] = load ptr, ptr @objects
 
-// CHECK-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CHECK-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CHECK-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} {{4|8}}
+// CHECK-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} {{4|8}}
 // CHECK-DAG: store ptr @objects, ptr [[BP1]]
 // CHECK-DAG: store ptr [[SEC0]], ptr [[P1]]
 
@@ -65,8 +65,8 @@ int main(void) {
 
 // CHECK-DAG: call void @__tgt_target_data_begin_mapper(ptr @{{.+}}, i64 -1, i32 2, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZES1]], ptr [[MAPS1]], ptr null, ptr null)
 
-// CHECK-DAG: [[BP0:%.+]] = getelementptr inbounds {{.*}}ptr [[BP]], i32 0, i32 0
-// CHECK-DAG: [[P0:%.+]] = getelementptr inbounds {{.*}}ptr [[P]], i32 0, i32 0
+// CHECK-DAG: [[BP0:%.+]] = getelementptr inbounds {{.*}}ptr [[BP]], {{i32|i64}} 0
+// CHECK-DAG: [[P0:%.+]] = getelementptr inbounds {{.*}}ptr [[P]], {{i32|i64}} 0
 // CHECK-DAG: store ptr [[RVAR0:%.+]], ptr [[BP0]]
 // CHECK-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
 // CHECK-DAG: [[RVAR0]] = load ptr, ptr [[RVAR00:[^,]+]]
@@ -79,8 +79,8 @@ int main(void) {
 // CHECK-DAG: [[SEC0000]] = getelementptr inbounds i8, ptr [[SEC00000:%[^,]+]], i{{.*}} {{4|8}}
 // CHECK-DAG: [[SEC00000]] = load ptr, ptr @objects
 
-// CHECK-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CHECK-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CHECK-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} {{4|8}}
+// CHECK-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} {{4|8}}
 // CHECK-DAG: store ptr [[RVAR00]], ptr [[BP1]]
 // CHECK-DAG: store ptr [[SEC0]], ptr [[P1]]
 #pragma omp target enter data map(to : objects[1].arr [0:1])
