@@ -1562,10 +1562,8 @@ void CIRGenFunction::emitCXXDeleteExpr(const CXXDeleteExpr *e) {
     // size.
     mlir::IntegerAttr elementAlign;
     if (udp.Size || elementDtor)
-      elementAlign =
-          builder.getI64IntegerAttr(cgm.getASTContext()
-                                        .getPreferredTypeAlignInChars(deleteTy)
-                                        .getQuantity());
+      elementAlign = builder.getI64IntegerAttr(
+          cgm.getCXXABI().getArrayCookieElementAlign(deleteTy).getQuantity());
 
     cir::DeleteArrayOp::create(builder, ptr.getPointer().getLoc(),
                                ptr.getPointer(), deleteFn, deleteParams,
