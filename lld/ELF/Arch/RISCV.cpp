@@ -49,14 +49,8 @@ public:
                 uint64_t val) const override;
   void relocateAlloc(InputSection &sec, uint8_t *buf) const override;
   bool relaxOnce(int pass) const override;
-  template <class ELFT, class RelTy>
-  bool synthesizeAlignForInput(uint64_t &dot, InputSection *sec,
-                               Relocs<RelTy> rels);
-  template <class ELFT, class RelTy>
-  void finalizeSynthesizeAligns(uint64_t &dot, InputSection *sec,
-                                Relocs<RelTy> rels);
-  template <class ELFT>
-  bool synthesizeAlignAux(uint64_t &dot, InputSection *sec);
+  bool synthesizeAlignForInput(uint64_t &dot, InputSection *sec);
+  template <class ELFT> void finalizeSynthesizeAligns();
   bool synthesizeAlign(uint64_t &dot, InputSection *sec) override;
   void finalizeRelax(int passes) const override;
 
@@ -1149,9 +1143,9 @@ bool RISCV::relaxOnce(int pass) const {
 
 // If the section alignment is >= 4, advance `dot` to insert NOPs and synthesize
 // an ALIGN relocation. Otherwise, return false to use default handling.
-template <class ELFT, class RelTy>
-bool RISCV::synthesizeAlignForInput(uint64_t &dot, InputSection *sec,
-                                    Relocs<RelTy> rels) {
+bool RISCV::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
+  SmallVector<ELF64LE::Rela, 0> storage;
+  ArrayRef<ELF64LE::Rela> rels = sec->relas(storage);
   if (!baseSec) {
     // Record the first input section with RELAX relocations. We will synthesize
     // ALIGN relocations here.
@@ -1167,12 +1161,11 @@ bool RISCV::synthesizeAlignForInput(uint64_t &dot, InputSection *sec,
     // offset 0 from older assemblers do not suppress synthesis (e.g.
     // `.p2align 2; .option norelax; nop; .p2align 3` does not suppress
     // synthesized `.p2align 3`).
-    bool covered = llvm::any_of(rels, [&](const RelTy &rel) {
+    bool covered = llvm::any_of(rels, [&](const ELF64LE::Rela &rel) {
       if (rel.r_offset != 0 || rel.getType(false) != R_RISCV_ALIGN)
         return false;
-      if constexpr (RelTy::HasAddend)
-        return uint64_t(rel.r_addend) >= sec->addralign - 2;
-      return false;
+      return !sec->implicitAddends &&
+             uint64_t(rel.r_addend) >= sec->addralign - 2;
     });
     if (!covered) {
       synthesizedAligns.emplace_back(dot - baseSec->getVA(),
@@ -1186,12 +1179,12 @@ bool RISCV::synthesizeAlignForInput(uint64_t &dot, InputSection *sec,
 
 // Finalize the relocation section by appending synthesized ALIGN relocations
 // after processing all input sections.
-template <class ELFT, class RelTy>
-void RISCV::finalizeSynthesizeAligns(uint64_t &dot, InputSection *sec,
-                                     Relocs<RelTy> rels) {
+template <class ELFT> void RISCV::finalizeSynthesizeAligns() {
   // rels is read from the file, so rewrite the relocation section in place.
   auto *f = cast<ObjFile<ELFT>>(baseSec->file);
   auto *relSec = cast<InputSection>(f->getSections()[baseSec->relSecIdx]);
+  SmallVector<ELF64LE::Rela, 0> storage;
+  ArrayRef<ELF64LE::Rela> rels = baseSec->relas(storage);
   baseSec = nullptr;
 
   // Allocate buffer for original and synthesized relocations in RELA format.
@@ -1207,8 +1200,7 @@ void RISCV::finalizeSynthesizeAligns(uint64_t &dot, InputSection *sec,
   for (auto [i, r] : llvm::enumerate(rels)) {
     relas[i].r_offset = r.r_offset;
     relas[i].setSymbolAndType(r.getSymbol(0), r.getType(0), false);
-    if constexpr (RelTy::HasAddend)
-      relas[i].r_addend = r.r_addend;
+    relas[i].r_addend = r.r_addend;
   }
   // Append synthesized ALIGN relocations to the buffer.
   for (auto [i, r] : llvm::enumerate(synthesizedAligns)) {
@@ -1218,17 +1210,6 @@ void RISCV::finalizeSynthesizeAligns(uint64_t &dot, InputSection *sec,
     rela.r_addend = r.second;
   }
   synthesizedAligns.clear();
-}
-
-template <class ELFT>
-bool RISCV::synthesizeAlignAux(uint64_t &dot, InputSection *sec) {
-  bool ret = false;
-  if (sec) {
-    invokeOnRelocs(*sec, ret = synthesizeAlignForInput<ELFT>, dot, sec);
-  } else if (baseSec) {
-    invokeOnRelocs(*baseSec, finalizeSynthesizeAligns<ELFT>, dot, sec);
-  }
-  return ret;
 }
 
 // Without linker relaxation enabled for a particular relocatable file or
@@ -1246,9 +1227,15 @@ bool RISCV::synthesizeAlignAux(uint64_t &dot, InputSection *sec) {
 // relocations.
 bool RISCV::synthesizeAlign(uint64_t &dot, InputSection *sec) {
   assert(ctx.arg.relocatable);
-  if (ctx.arg.is64)
-    return synthesizeAlignAux<ELF64LE>(dot, sec);
-  return synthesizeAlignAux<ELF32LE>(dot, sec);
+  if (sec)
+    return synthesizeAlignForInput(dot, sec);
+  if (baseSec) {
+    if (ctx.arg.is64)
+      finalizeSynthesizeAligns<ELF64LE>();
+    else
+      finalizeSynthesizeAligns<ELF32LE>();
+  }
+  return false;
 }
 
 void RISCV::finalizeRelax(int passes) const {
