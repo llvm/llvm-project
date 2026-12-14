@@ -27,3 +27,25 @@
 // RUN:   --offload-arch=native --offload-arch-tool=%t/offload_arch_sm_70_gfx90a \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefix=NO-GPU %s
 // NO-GPU: error: cannot determine sycl architecture: No GPU detected in the system
+
+/// With an explicit SPIR-V target, --offload-arch=native works the same way.
+// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=native \
+// RUN:   --offload-arch-tool=%t/offload_arch_sm_70_gfx906_gfx90a_xe_pvc \
+// RUN:   -c %s 2>&1 | FileCheck -check-prefix=TARGET %s \
+// RUN:   --implicit-check-not=sm_70 --implicit-check-not=gfx
+// TARGET: offload, "device-sycl (spirv64-unknown-unknown:igca_20ca)"
+
+/// Without an Intel GPU, it gives the same error as above.
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=native \
+// RUN:   --offload-arch-tool=%t/offload_arch_sm_70_gfx90a \
+// RUN:   -c %s 2>&1 | FileCheck -check-prefix=NO-GPU %s
+
+/// Intel GPU names need a plain SPIR-V target, so the detected xe-pvc is
+/// rejected for spirv64-intel, as it is when given directly.
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-intel --offload-arch=native \
+// RUN:   --offload-arch-tool=%t/offload_arch_sm_70_gfx906_gfx90a_xe_pvc \
+// RUN:   -c %s 2>&1 | FileCheck -check-prefix=INTEL-TRIPLE %s
+// INTEL-TRIPLE: error: the target architecture 'xe-pvc' is not supported by the target 'spirv64-intel'
