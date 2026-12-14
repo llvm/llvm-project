@@ -1,8 +1,3 @@
-list(APPEND LLVM_OPTIONAL_SOURCES ${SWIFT_SOURCES})
-if (NOT LLDB_ENABLE_SWIFT_SUPPORT)
-  unset(SWIFT_SOURCES)
-endif()
-
 add_lldb_library(lldbSymbol NO_PLUGIN_DEPENDENCIES
   ArmUnwindInfo.cpp
   Block.cpp
@@ -38,10 +33,6 @@ add_lldb_library(lldbSymbol NO_PLUGIN_DEPENDENCIES
   UnwindTable.cpp
   Variable.cpp
   VariableList.cpp
-
-  ## BEGIN SWIFT
-  ${SWIFT_SOURCES}
-  ## END SWIFT
 
   ADDITIONAL_HEADER_DIRS
     ${LLDB_INCLUDE_DIR}/lldb/Symbol
