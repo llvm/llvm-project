@@ -1515,7 +1515,7 @@ void Preprocessor::EnterModuleSuffixTokenStream(ArrayRef<Token> Toks) {
   auto ToksCopy = std::make_unique<Token[]>(Toks.size());
   std::copy(Toks.begin(), Toks.end(), ToksCopy.get());
   EnterTokenStream(std::move(ToksCopy), Toks.size(),
-                   /*DisableMacroExpansion*/ false, /*IsReinject*/ false);
+                   TokenStreamMode::AllowMacroExpansion);
   assert(CurTokenLexer && "Must have a TokenLexer");
   CurTokenLexer->setLexingCXXModuleDirective();
 }

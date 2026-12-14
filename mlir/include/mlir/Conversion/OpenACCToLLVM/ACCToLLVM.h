@@ -28,10 +28,12 @@ class SymbolTable;
 namespace acc {
 class OpenACCSupport;
 } // namespace acc
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTACCTOLLVMPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Configure conversion legality for OpenACC executable directives lowered to
 /// runtime calls.
 void configureACCExecutableDirectiveConversionLegality(
@@ -119,7 +121,6 @@ void populateACCDataClauseOpPatterns(
     LLVMTypeConverter &converter, RewritePatternSet &patterns,
     acc::OpenACCSupport &accSupport, Region &globalSymbolRegion,
     SymbolTable &symbolTable, const acc::ACCRuntimeCallConfig &config = {});
-
 } // namespace mlir
 
 #endif // MLIR_CONVERSION_OPENACCTOLLVM_ACCTOLLVM_H

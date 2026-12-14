@@ -20,10 +20,8 @@
 
 using namespace mlir;
 
-namespace mlir {
 #define GEN_PASS_DEF_CIRFORWARDRETURNSLOT
 #include "clang/CIR/Dialect/Passes.h.inc"
-} // namespace mlir
 
 namespace {
 

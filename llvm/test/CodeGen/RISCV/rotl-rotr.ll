@@ -2689,17 +2689,15 @@ define i16 @rotr_i16(i16 %x, i16 %z) {
 ; RV32ZBB-NEXT:    zext.h a2, a0
 ; RV32ZBB-NEXT:    slli a0, a0, 16
 ; RV32ZBB-NEXT:    or a0, a0, a2
-; RV32ZBB-NEXT:    andi a1, a1, 15
-; RV32ZBB-NEXT:    srl a0, a0, a1
+; RV32ZBB-NEXT:    ror a0, a0, a1
 ; RV32ZBB-NEXT:    ret
 ;
 ; RV64ZBB-LABEL: rotr_i16:
 ; RV64ZBB:       # %bb.0:
-; RV64ZBB-NEXT:    zext.h a2, a0
-; RV64ZBB-NEXT:    slli a0, a0, 16
+; RV64ZBB-NEXT:    slli a2, a0, 16
+; RV64ZBB-NEXT:    zext.h a0, a0
 ; RV64ZBB-NEXT:    or a0, a0, a2
-; RV64ZBB-NEXT:    andi a1, a1, 15
-; RV64ZBB-NEXT:    srl a0, a0, a1
+; RV64ZBB-NEXT:    rorw a0, a0, a1
 ; RV64ZBB-NEXT:    ret
 ;
 ; RV32XTHEADBB-LABEL: rotr_i16:
@@ -2747,21 +2745,19 @@ define i8 @rotl_i8(i8 %x, i8 %z) {
 ; RV32ZBB-LABEL: rotl_i8:
 ; RV32ZBB:       # %bb.0:
 ; RV32ZBB-NEXT:    zext.b a2, a0
-; RV32ZBB-NEXT:    slli a0, a0, 8
+; RV32ZBB-NEXT:    slli a0, a0, 24
 ; RV32ZBB-NEXT:    or a0, a0, a2
 ; RV32ZBB-NEXT:    andi a1, a1, 7
-; RV32ZBB-NEXT:    sll a0, a0, a1
-; RV32ZBB-NEXT:    srli a0, a0, 8
+; RV32ZBB-NEXT:    rol a0, a0, a1
 ; RV32ZBB-NEXT:    ret
 ;
 ; RV64ZBB-LABEL: rotl_i8:
 ; RV64ZBB:       # %bb.0:
 ; RV64ZBB-NEXT:    zext.b a2, a0
-; RV64ZBB-NEXT:    slli a0, a0, 8
+; RV64ZBB-NEXT:    slli a0, a0, 56
 ; RV64ZBB-NEXT:    or a0, a0, a2
 ; RV64ZBB-NEXT:    andi a1, a1, 7
-; RV64ZBB-NEXT:    sll a0, a0, a1
-; RV64ZBB-NEXT:    srli a0, a0, 8
+; RV64ZBB-NEXT:    rol a0, a0, a1
 ; RV64ZBB-NEXT:    ret
 ;
 ; RV32XTHEADBB-LABEL: rotl_i8:
@@ -2814,19 +2810,15 @@ define i16 @rotl_i16(i16 %x, i16 %z) {
 ; RV32ZBB-NEXT:    zext.h a2, a0
 ; RV32ZBB-NEXT:    slli a0, a0, 16
 ; RV32ZBB-NEXT:    or a0, a0, a2
-; RV32ZBB-NEXT:    andi a1, a1, 15
-; RV32ZBB-NEXT:    sll a0, a0, a1
-; RV32ZBB-NEXT:    srli a0, a0, 16
+; RV32ZBB-NEXT:    rol a0, a0, a1
 ; RV32ZBB-NEXT:    ret
 ;
 ; RV64ZBB-LABEL: rotl_i16:
 ; RV64ZBB:       # %bb.0:
-; RV64ZBB-NEXT:    zext.h a2, a0
-; RV64ZBB-NEXT:    slli a0, a0, 16
+; RV64ZBB-NEXT:    slli a2, a0, 16
+; RV64ZBB-NEXT:    zext.h a0, a0
 ; RV64ZBB-NEXT:    or a0, a0, a2
-; RV64ZBB-NEXT:    andi a1, a1, 15
-; RV64ZBB-NEXT:    sll a0, a0, a1
-; RV64ZBB-NEXT:    srli a0, a0, 16
+; RV64ZBB-NEXT:    rolw a0, a0, a1
 ; RV64ZBB-NEXT:    ret
 ;
 ; RV32XTHEADBB-LABEL: rotl_i16:
