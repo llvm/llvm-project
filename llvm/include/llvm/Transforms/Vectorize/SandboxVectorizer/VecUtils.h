@@ -20,6 +20,8 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <iterator>
+#include <limits>
+#include <utility>
 
 namespace llvm {
 /// Traits for DenseMap.
@@ -198,23 +200,50 @@ public:
     bool areAllPointers() const { return NumPtrElements == NumElements; }
   };
 
-  /// \Returns the combined vector type for \p Bndl, even when the element types
-  /// differ. For example: i8,i8,i16 will return <4 x i8>. Homogeneous half,
-  /// float, and double bundles keep their element type; other mixed-type
-  /// bundles are combined into an integer vector.
+private:
+  /// \Returns the total number of bits in \p Bndl and the GCD of the bit widths
+  /// of its element types.
   template <typename T>
-  static Type *getCombinedVectorTypeFor(BndlRef<T *> Bndl,
-                                        const DataLayout &DL) {
+  static std::pair<uint64_t, unsigned>
+  getTotalAndGCDBits(BndlRef<T *> Bndl, const DataLayout &DL) {
     assert(!Bndl.empty() && "Expected non-empty Bndl!");
-    unsigned TotalBits = 0;
+    // The total is 64 bits wide because it can overflow 32 bits, for example
+    // for two <134217728 x i16> values.
+    uint64_t TotalBits = 0;
     unsigned GCDBits = 0;
-    BndlTypeClassifier Classifier(Bndl);
     for (auto *V : Bndl) {
       Type *ElmTy = getElementType(Utils::getExpectedType(V));
       unsigned ElmBits = Utils::getNumBits(ElmTy, DL);
-      TotalBits += ElmBits * getNumLanes(V);
+      TotalBits += uint64_t(ElmBits) * getNumLanes(V);
       GCDBits = std::gcd(GCDBits, ElmBits);
     }
+    return {TotalBits, GCDBits};
+  }
+
+public:
+  /// \Returns the number of lanes of the vector type that
+  /// getCombinedVectorTypeFor() returns for \p Bndl. It can exceed the maximum
+  /// number of elements of a FixedVectorType, so check it before calling
+  /// getCombinedVectorTypeFor().
+  template <typename T>
+  static uint64_t getCombinedNumLanes(BndlRef<T *> Bndl, const DataLayout &DL) {
+    auto [TotalBits, GCDBits] = getTotalAndGCDBits(Bndl, DL);
+    return TotalBits / GCDBits;
+  }
+
+  /// \Returns the combined vector type for \p Bndl, even when the element types
+  /// differ. For example: i8,i8,i16 will return <4 x i8>. Homogeneous half,
+  /// float, and double bundles keep their element type; other mixed-type
+  /// bundles are combined into an integer vector. The number of lanes, as given
+  /// by getCombinedNumLanes(), must fit in a FixedVectorType.
+  template <typename T>
+  static Type *getCombinedVectorTypeFor(BndlRef<T *> Bndl,
+                                        const DataLayout &DL) {
+    auto [TotalBits, GCDBits] = getTotalAndGCDBits(Bndl, DL);
+    uint64_t NumLanes = TotalBits / GCDBits;
+    assert(NumLanes <= std::numeric_limits<unsigned>::max() &&
+           "Too many lanes for a FixedVectorType!");
+    BndlTypeClassifier Classifier(Bndl);
 
     auto &Ctx = Bndl[0]->getContext();
     // Keep a half, float, or double lane type when every element has that type.
@@ -229,7 +258,7 @@ public:
       VecElmTy = Type::getDoubleTy(Ctx);
     else
       VecElmTy = IntegerType::get(Ctx, GCDBits);
-    return FixedVectorType::get(VecElmTy, TotalBits / GCDBits);
+    return FixedVectorType::get(VecElmTy, NumLanes);
   }
 
   static Type *getCombinedVectorTypeFor(std::initializer_list<Value *> Bndl,

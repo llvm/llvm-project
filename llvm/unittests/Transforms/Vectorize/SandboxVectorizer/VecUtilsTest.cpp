@@ -513,6 +513,44 @@ define void @foo(ptr %ptr, i8 %i8, i16 %i16, i32 %i32, float %f32, double %f64, 
   }
 }
 
+TEST_F(VecUtilsTest, GetCombinedNumLanes) {
+  parseIR(R"IR(
+define void @foo(ptr %ptr, i8 %i8, i16 %i16, <134217728 x i16> %vbig, <2147483648 x i1> %vi1) {
+  store i8 %i8, ptr %ptr
+  store i16 %i16, ptr %ptr
+  store <134217728 x i16> %vbig, ptr %ptr
+  store <2147483648 x i1> %vi1, ptr %ptr
+  ret void
+}
+)IR");
+  Function &LLVMF = *M->getFunction("foo");
+
+  sandboxir::Context Ctx(C);
+  auto &F = *Ctx.createFunction(&LLVMF);
+  auto &BB = *F.begin();
+  const auto &DL = F.getParent()->getDataLayout();
+  auto It = BB.begin();
+  auto *Store_i8 = &*It++;
+  auto *Store_i16 = &*It++;
+  auto *Store_Big = &*It++;
+  auto *Store_BigI1 = &*It++;
+
+  using BndlT = sandboxir::BndlRef<sandboxir::Value *>;
+  sandboxir::Value *Small[] = {Store_i8, Store_i16};
+  EXPECT_EQ(sandboxir::VecUtils::getCombinedNumLanes(BndlT(Small), DL), 3u);
+
+  // The 2^32 + 16 bits of this bundle do not fit in 32 bits, and its
+  // 2^28 + 1 i16 lanes are counted without wrapping.
+  sandboxir::Value *Big[] = {Store_Big, Store_Big, Store_i16};
+  EXPECT_EQ(sandboxir::VecUtils::getCombinedNumLanes(BndlT(Big), DL),
+            (uint64_t(1) << 28) + 1);
+
+  // A bundle with more lanes than a FixedVectorType can hold.
+  sandboxir::Value *TooBig[] = {Store_BigI1, Store_BigI1, Store_BigI1};
+  EXPECT_EQ(sandboxir::VecUtils::getCombinedNumLanes(BndlT(TooBig), DL),
+            uint64_t(3) << 31);
+}
+
 TEST_F(VecUtilsTest, GetLowest) {
   parseIR(R"IR(
 define void @foo(i8 %v) {
