@@ -67,16 +67,15 @@ define fp128 @maximum_fp128(fp128 %x, fp128 %y) nounwind {
 ; CHECK-NEXT:  .LBB1_4:
 ; CHECK-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
 ; CHECK-NEXT:    bl __trunctfsf2
-; CHECK-NEXT:    ldp q1, q2, [sp, #32] // 32-byte Folded Reload
 ; CHECK-NEXT:    fmov w8, s0
-; CHECK-NEXT:    mov v0.16b, v1.16b
+; CHECK-NEXT:    ldp q1, q0, [sp, #32] // 32-byte Folded Reload
+; CHECK-NEXT:    mov v2.16b, v1.16b
 ; CHECK-NEXT:    cmp w8, #0
 ; CHECK-NEXT:    b.ne .LBB1_6
 ; CHECK-NEXT:  // %bb.5:
-; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v2.16b, v0.16b
 ; CHECK-NEXT:  .LBB1_6:
-; CHECK-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    str q2, [sp] // 16-byte Spill
 ; CHECK-NEXT:    bl __eqtf2
 ; CHECK-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
 ; CHECK-NEXT:    cmp w0, #0

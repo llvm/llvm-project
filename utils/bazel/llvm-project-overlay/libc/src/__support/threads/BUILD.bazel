@@ -244,6 +244,7 @@ libc_support_library(
         ":tcb",
         ":thread_attributes",
         "//libc/hdr:stdint_proxy",
+        "//libc/hdr/types:clockid_t",
         "//libc/hdr/types:struct_sched_param",
         "//libc/src/__support:error_or",
         "//libc/src/__support/CPP:atomic",
@@ -283,6 +284,37 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "linux_stack_size",
+    hdrs = ["linux/stack_size.h"],
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        "//libc/hdr:limits_macros",
+        "//libc/hdr:pthread_macros",
+        "//libc/hdr:sys_resource_macros",
+        "//libc/hdr/types:size_t",
+        "//libc/hdr/types:struct_rlimit",
+        "//libc/src/__support/CPP:algorithm",
+        "//libc/src/__support/OSUtil/linux/syscall_wrappers:prlimit",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+    ],
+)
+
+libc_support_library(
+    name = "stack_size",
+    hdrs = ["stack_size.h"],
+    deps = [
+        "//libc/src/__support/macros/properties:os",
+    ] + select({
+        "@platforms//os:linux": [":linux_stack_size"],
+        "//conditions:default": [],
+    }),
+)
+
+libc_support_library(
     name = "linux_thread",
     srcs = ["linux/thread.cpp"],
     full_build_only = True,
@@ -294,11 +326,12 @@ libc_support_library(
         ":futex_utils",
         ":linux_futex_utils",
         ":linux_futex_word_type",
+        ":linux_stack_size",
         ":linux_tls",
         ":mutex",
         ":thread_attributes",
         ":thread_headers",
-        "//libc:config_app_h",
+        "//libc/config:app_h",
         "//libc/hdr:errno_macros",
         "//libc/hdr:fcntl_macros",
         "//libc/hdr:sched_macros",
@@ -331,6 +364,7 @@ libc_support_library(
         "//libc/src/__support/OSUtil/linux/syscall_wrappers:write",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
+        "//libc/src/__support/time:linux_cpu_clock",
     ],
 )
 
@@ -356,7 +390,7 @@ libc_support_library(
     }),
     deps = [
         ":tcb",
-        "//libc:config_app_h",
+        "//libc/config:app_h",
         "//libc/hdr:sys_mman_macros",
         "//libc/src/__support/OSUtil:syscall",
         "//libc/src/__support/OSUtil/linux/syscall_wrappers:exit",
@@ -379,8 +413,10 @@ libc_support_library(
         "linux/callonce.h",
     ],
     deps = [
-        ":futex_utils",
         ":linux_futex_utils",
+        ":linux_futex_word_type",
+        "//libc/src/__support/CPP:atomic",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
     ],

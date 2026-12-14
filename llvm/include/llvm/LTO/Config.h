@@ -55,12 +55,15 @@ struct Config {
   TargetOptions Options;
   std::vector<std::string> MAttrs;
   std::vector<std::string> MllvmArgs;
-  // LTO will register both lists of plugins, but
-  // if an LTO client has already loaded a set of plugins,
-  // they should register them via LoadedPassPlugins.
-  // LoadedPassPlugins is currently used by distributed thin-lto.
+  // Pass-plugins already loaded by the client. LTO does not take ownership, so
+  // they must outlive the lto::LTO object.
   std::vector<llvm::PassPlugin *> LoadedPassPlugins;
+  // Plugins that are passed by filename are loaded in lto::LTO::run(). Clients
+  // that call lto::backend(), lto::thinBackend() or lto::opt() directly must
+  // use LoadedPassPlugins.
   std::vector<std::string> PassPluginFilenames;
+  // "<plugin>,<arg>" values that lto::LTO::run() passes to pass plugins.
+  std::vector<std::string> PassPluginArgs;
   std::function<void(PassBuilder &)> PassBuilderCallback;
   std::optional<Reloc::Model> RelocModel = Reloc::PIC_;
   std::optional<CodeModel::Model> CodeModel;
@@ -337,13 +340,12 @@ struct LTOLLVMDiagnosticHandler : public DiagnosticHandler {
 // FIXME: This should not be required as diagnostic handler is not callback.
 struct LTOLLVMContext : LLVMContext {
 
-  LTOLLVMContext(const Config &C) : DiagHandler(C.DiagHandler) {
+  LTOLLVMContext(const Config &C)
+      : LLVMContext(C.LibraryOptions), DiagHandler(C.DiagHandler) {
     setDiscardValueNames(C.ShouldDiscardValueNames);
     enableDebugTypeODRUniquing();
     setDiagnosticHandler(
         std::make_unique<LTOLLVMDiagnosticHandler>(&DiagHandler), true);
-    if (C.LibraryOptions)
-      getLibraryOptions().assign(*C.LibraryOptions);
   }
   DiagnosticHandlerFunction DiagHandler;
 };
