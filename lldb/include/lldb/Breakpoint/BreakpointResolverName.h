@@ -23,7 +23,7 @@ namespace lldb_private {
 
 class BreakpointResolverName : public BreakpointResolver {
 public:
-  BreakpointResolverName(const lldb::BreakpointSP &bkpt, const char *name,
+  BreakpointResolverName(const lldb::BreakpointSP &bkpt, llvm::StringRef name,
                          lldb::FunctionNameType name_type_mask,
                          lldb::LanguageType language,
                          Breakpoint::MatchType type, lldb::addr_t offset,

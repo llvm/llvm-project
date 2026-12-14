@@ -602,10 +602,10 @@ ThreadSP AppleObjCRuntime::GetBacktraceThreadFromException(
   return new_thread_sp;
 }
 
-std::tuple<FileSpec, ConstString>
+std::tuple<FileSpec, llvm::StringRef>
 AppleObjCRuntime::GetExceptionThrowLocation() {
-  return std::make_tuple(
-      FileSpec("libobjc.A.dylib"), ConstString("objc_exception_throw"));
+  return std::make_tuple(FileSpec("libobjc.A.dylib"),
+                         llvm::StringRef("objc_exception_throw"));
 }
 
 void AppleObjCRuntime::ReadObjCLibraryIfNeeded(const ModuleList &module_list) {
