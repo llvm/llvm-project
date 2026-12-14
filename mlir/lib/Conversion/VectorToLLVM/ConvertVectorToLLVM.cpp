@@ -33,6 +33,8 @@
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/Support/Casting.h"
 
+#include <cstdint>
+#include <limits>
 #include <optional>
 
 using namespace mlir;
@@ -1539,6 +1541,82 @@ computeContiguousStrides(MemRefType memRefType) {
   return strides;
 }
 
+static std::optional<uint64_t>
+getTypeAllocSizeInBytes(Type type, const LLVMTypeConverter &typeConverter) {
+  Type llvmDialectType = typeConverter.convertType(type);
+  if (!llvmDialectType)
+    return std::nullopt;
+  llvm::LLVMContext llvmContext;
+  LLVM::TypeToLLVMIRTranslator translator(llvmContext);
+  llvm::Type *llvmType = translator.translateType(llvmDialectType);
+  if (!llvmType)
+    return std::nullopt;
+  llvm::TypeSize allocSize =
+      typeConverter.getDataLayout().getTypeAllocSize(llvmType);
+  if (allocSize.isScalable())
+    return std::nullopt;
+  return allocSize.getFixedValue();
+}
+
+/// Returns the physical byte pitches of the concatenated memref and vector
+/// dimensions of a vector.type_cast source. LLVM can pad fixed-width vectors,
+/// so these pitches must not be inferred solely from the logical shape.
+static std::optional<SmallVector<uint64_t, 4>>
+computeSourcePhysicalStrides(MemRefType sourceMemRefType,
+                             const LLVMTypeConverter &typeConverter) {
+  Type sourceElementType = sourceMemRefType.getElementType();
+  std::optional<uint64_t> sourceElementAllocSize =
+      getTypeAllocSizeInBytes(sourceElementType, typeConverter);
+  if (!sourceElementAllocSize)
+    return std::nullopt;
+
+  SmallVector<uint64_t, 4> strides;
+  ArrayRef<int64_t> memRefShape = sourceMemRefType.getShape();
+  for (unsigned i = 0, e = memRefShape.size(); i < e; ++i) {
+    if (ShapedType::isDynamic(memRefShape[i]))
+      return std::nullopt;
+    uint64_t suffixSize = 1;
+    for (unsigned j = i + 1; j < e; ++j) {
+      if (ShapedType::isDynamic(memRefShape[j]))
+        return std::nullopt;
+      uint64_t dim = static_cast<uint64_t>(memRefShape[j]);
+      if (suffixSize > UINT64_MAX / dim)
+        return std::nullopt;
+      suffixSize *= dim;
+    }
+    if (*sourceElementAllocSize > UINT64_MAX / suffixSize)
+      return std::nullopt;
+    strides.push_back(*sourceElementAllocSize * suffixSize);
+  }
+
+  if (auto sourceVectorType = dyn_cast<VectorType>(sourceElementType)) {
+    if (sourceVectorType.isScalable())
+      return std::nullopt;
+    ArrayRef<int64_t> vectorShape = sourceVectorType.getShape();
+    std::optional<uint64_t> scalarAllocSize =
+        getTypeAllocSizeInBytes(sourceVectorType.getElementType(), typeConverter);
+    if (!scalarAllocSize)
+      return std::nullopt;
+    for (unsigned i = 0, e = vectorShape.size(); i < e; ++i) {
+      if (ShapedType::isDynamic(vectorShape[i]))
+        return std::nullopt;
+      if (i + 1 == e) {
+        strides.push_back(*scalarAllocSize);
+        continue;
+      }
+      VectorType suffixType =
+          VectorType::get(vectorShape.slice(i + 1),
+                          sourceVectorType.getElementType());
+      std::optional<uint64_t> suffixAllocSize =
+          getTypeAllocSizeInBytes(suffixType, typeConverter);
+      if (!suffixAllocSize)
+        return std::nullopt;
+      strides.push_back(*suffixAllocSize);
+    }
+  }
+  return strides;
+}
+
 class VectorTypeCastOpConversion
     : public ConvertOpToLLVMPattern<vector::TypeCastOp> {
 public:
@@ -1575,9 +1653,30 @@ public:
     auto targetStrides = computeContiguousStrides(targetMemRefType);
     if (!targetStrides)
       return failure();
-    // Only support static strides for now, regardless of contiguity.
-    if (llvm::any_of(*targetStrides, ShapedType::isDynamic))
+
+    auto sourcePhysicalStrides =
+      computeSourcePhysicalStrides(sourceMemRefType, *getTypeConverter());
+    if (!sourcePhysicalStrides)
       return failure();
+    std::optional<uint64_t> targetElementAllocSize =
+        getTypeAllocSizeInBytes(targetMemRefType.getElementType(),
+                                *getTypeConverter());
+    if (!targetElementAllocSize)
+      return failure();
+
+    SmallVector<int64_t, 4> physicalTargetStrides;
+    for (unsigned i = 0, e = targetMemRefType.getRank(); i < e; ++i) {
+      if (i >= sourcePhysicalStrides->size())
+        return failure();
+      uint64_t sourcePitch = (*sourcePhysicalStrides)[i];
+      if (sourcePitch % *targetElementAllocSize != 0)
+        return failure();
+      uint64_t targetStride = sourcePitch / *targetElementAllocSize;
+      if (targetStride >
+          static_cast<uint64_t>(std::numeric_limits<int64_t>::max()))
+        return failure();
+      physicalTargetStrides.push_back(static_cast<int64_t>(targetStride));
+    }
 
     // The offset, size and stride fields of a memref descriptor use the
     // converted index type.
@@ -1605,7 +1704,7 @@ public:
                                                  indexedSize.value()));
       desc.setStride(rewriter, loc, index,
                      LLVM::createIndexAttrConstant(rewriter, loc, indexTy,
-                                                   (*targetStrides)[index]));
+                                                   physicalTargetStrides[index]));
     }
 
     rewriter.replaceOp(castOp, {desc});

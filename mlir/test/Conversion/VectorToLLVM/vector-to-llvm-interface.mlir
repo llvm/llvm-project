@@ -793,6 +793,18 @@ func.func @type_cast_f32(%arg0: memref<8x8x8xf32>) -> memref<vector<8x8x8xf32>> 
 
 // -----
 
+func.func @type_cast_padded_i8(%arg0: memref<2xvector<3xi8>>) -> memref<2x3xvector<i8>> {
+  %0 = vector.type_cast %arg0 : memref<2xvector<3xi8>> to memref<2x3xvector<i8>>
+  return %0 : memref<2x3xvector<i8>>
+}
+// CHECK-LABEL: @type_cast_padded_i8
+//       CHECK-DAG: llvm.mlir.constant(2 : i64) : i64
+//       CHECK-DAG: llvm.mlir.constant(3 : i64) : i64
+//       CHECK-DAG: llvm.mlir.constant(4 : i64) : i64
+//       CHECK-DAG: llvm.mlir.constant(1 : i64) : i64
+
+// -----
+
 func.func @type_cast_index(%arg0: memref<8x8x8xindex>) -> memref<vector<8x8x8xindex>> {
   %0 = vector.type_cast %arg0: memref<8x8x8xindex> to memref<vector<8x8x8xindex>>
   return %0 : memref<vector<8x8x8xindex>>
