@@ -28,12 +28,9 @@ define i64 @g(i32 %i) nounwind {
 ; CHECK-NEXT: movl   %esp, %esi
 ; CHECK-NOT:         {{[^ ,]*}}, %esp
 ;
-; The next adjustment of the stack is due to the alloca.
-; CHECK:      movl   %{{...}}, %esp
-; CHECK-NOT:         {{[^ ,]*}}, %esp
-;
-; Next we set up the memset call.
-; CHECK:      subl   $20, %esp
+; The next adjustment of the stack is due to the alloca and the setup of the
+; memset call.
+; CHECK:      leal   -20(%{{...}}), %esp
 ; CHECK-NOT:         {{[^ ,]*}}, %esp
 ; CHECK:      pushl
 ; CHECK:      pushl

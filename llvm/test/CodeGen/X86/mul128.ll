@@ -35,8 +35,7 @@ define i128 @foo(i128 %t, i128 %u) {
 ; X86-NEXT:    imull %ecx, %edi
 ; X86-NEXT:    mull %ecx
 ; X86-NEXT:    movl %eax, %ebx
-; X86-NEXT:    movl %edx, %esi
-; X86-NEXT:    addl %edi, %esi
+; X86-NEXT:    leal (%edx,%edi), %esi
 ; X86-NEXT:    movl 36(%ebp), %eax
 ; X86-NEXT:    imull 40(%ebp), %eax
 ; X86-NEXT:    addl %eax, %esi
