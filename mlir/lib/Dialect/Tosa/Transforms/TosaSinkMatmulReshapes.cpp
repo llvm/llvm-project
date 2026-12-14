@@ -29,7 +29,6 @@ using namespace mlir;
 using namespace mlir::tosa;
 
 namespace {
-
 // These operations are independent of tensor coordinates. In particular, do
 // not include reductions, transposes, or operations with per-axis parameters.
 static bool isSupportedElementwise(Operation *op) {
@@ -198,5 +197,4 @@ struct TosaSinkMatmulReshapes final
       signalPassFailure();
   }
 };
-
 } // namespace
