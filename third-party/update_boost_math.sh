@@ -29,7 +29,7 @@ echo "****************************************"
 rm -rf ${SCRIPT_DIR}/boost-math/{.circleci,.drone,.github,build,config,doc,example,meta,reporting,src,test,tools}
 
 echo "****************************************"
-echo "Patching Boost.Math ${VERSION} for libc++"
+echo "Checking Boost.Math ${VERSION} against FindBoostMath.cmake"
 echo "****************************************"
 # The snapshot's own CMakeLists.txt is not used by the LLVM build: cmake/Modules/FindBoostMath.cmake
 # declares the `boost_math` INTERFACE target instead, so the include dir can be marked SYSTEM without
