@@ -1252,8 +1252,8 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
     if (std::distance(TCRange.first, TCRange.second) > 1 &&
         !tools::isSYCLRelocatableDeviceCode(C.getInputArgs())) {
       // Without -fno-gpu-rdc, non-RDC comes from the --offload-arch default.
-      if (const Arg *RDCArg = C.getInputArgs().getLastArg(
-              options::OPT_fno_gpu_rdc))
+      if (const Arg *RDCArg =
+              C.getInputArgs().getLastArg(options::OPT_fno_gpu_rdc))
         Diag(clang::diag::err_drv_sycl_no_rdc_multiple_targets)
             << RDCArg->getAsString(C.getInputArgs());
       else
