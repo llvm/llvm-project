@@ -730,7 +730,7 @@ foreach vti = I64IntegerVectors in {
     def : VPatBinarySDNode_XI<!cast<SDPatternOperator>(p[0]), p[1], "VX",
                               vti.Vector, vti.Vector, vti.Log2SEW,
                               vti.LMul, vti.AVL, vti.RegClass,
-                              SplatPat, GPR, 0>;
+                              SplatPat, GPR>;
   }
 }
 
