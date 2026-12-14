@@ -4067,7 +4067,7 @@ void ModuleVisitor::Post(const parser::UseStmt &x) {
 void ModuleVisitor::AddUseForPublicSymbols(
     SourceName location, const std::set<SourceName> &useNames) {
   for (const auto &[name, symbol] : *useModuleScope_) {
-    // Default USE imports public names, excluding intrinsic-only and most
+    // Default USE imports public names, excluding intrinsic-only and
     // miscellaneous details.
     if (symbol->attrs().test(Attr::PUBLIC) && !IsUseRenamed(symbol->name()) &&
         (!symbol->implicitAttrs().test(Attr::INTRINSIC) ||
