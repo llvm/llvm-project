@@ -20,7 +20,7 @@ syn keyword tgType      class int string list bit bits multiclass
 syn match   tgPreProc   /^\s*#\s*\(ifdef\|ifndef\|define\|else\|endif\)\>/ nextgroup=tgMacro skipwhite
 syn match   tgMacro     /\h\w*/ contained
 
-" Most classes and records are CamelCase.
+" Most classes and records are PascalCase.
 syn match   tgClassRef  /\<\u\w*\>/
 syn match   tgDefName   /\(\<\(def\|defm\|defset\|defvar\|class\|multiclass\)\s\+\)\@<=\h\w*/
 syn match   tgBangOp    /!\h\w*/
