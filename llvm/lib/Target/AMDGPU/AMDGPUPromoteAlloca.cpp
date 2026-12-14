@@ -353,9 +353,12 @@ bool AMDGPUPromoteAllocaImpl::run(Function &F, bool PromoteToLDS) {
   for (Instruction &I : F.getEntryBlock()) {
     if (AllocaInst *AI = dyn_cast<AllocaInst>(&I)) {
       // Array allocations are probably not worth handling, since an allocation
-      // of the array type is the canonical form.
-      if (!AI->isStaticAlloca() || AI->isArrayAllocation())
+      // of the array type is the canonical form. An alloca in the VGPR address
+      // space gets the registers it asks for, at every optimization level.
+      if (!AI->isStaticAlloca() || AI->isArrayAllocation() ||
+          AI->getAddressSpace() != AMDGPUAS::PRIVATE_ADDRESS) {
         continue;
+      }
 
       LLVM_DEBUG(dbgs() << "Analyzing: " << *AI << '\n');
 

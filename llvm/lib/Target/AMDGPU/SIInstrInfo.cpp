@@ -4685,13 +4685,16 @@ bool SIInstrInfo::areMemAccessesTriviallyDisjoint(const MachineInstr &MIa,
   if (MIa.isBundle() || MIb.isBundle())
     return false;
 
-  // These only alias each other, and only on overlapping dword ranges.
+  // These only alias each other, and only on overlapping dword ranges. A
+  // lifetime marker overwrites its whole object, so it may alias any of them.
   const bool IsLdStIdxA = isa<AMDGPUMI::VLoadStoreIdxInst>(MIa);
   const bool IsLdStIdxB = isa<AMDGPUMI::VLoadStoreIdxInst>(MIb);
-  if (IsLdStIdxA || IsLdStIdxB) {
+  const bool IsVGPRMemA = IsLdStIdxA || isa<AMDGPUMI::VGPRLifetimeInst>(MIa);
+  const bool IsVGPRMemB = IsLdStIdxB || isa<AMDGPUMI::VGPRLifetimeInst>(MIb);
+  if (IsVGPRMemA || IsVGPRMemB) {
     if (IsLdStIdxA && IsLdStIdxB)
       return checkInstOffsetsDoNotOverlap(MIa, MIb);
-    return true;
+    return IsVGPRMemA != IsVGPRMemB;
   }
 
   // TODO: Should we check the address space from the MachineMemOperand? That

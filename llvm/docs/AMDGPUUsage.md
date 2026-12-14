@@ -2068,6 +2068,13 @@ supported for the `amdgcn` target.
   `alloca` is not visible while in a called function. Attempting to dereference
   a pointer to such memory in a called function is undefined behavior.
 
+  Each such `alloca` gets registers of its own while it is live, between its
+  lifetime markers, or for the whole function if it has none. Objects that are
+  never live at the same time may share registers. An object keeps its contents
+  across a call. If the objects do not fit in the registers the function can
+  use, compilation fails. Accessing an address outside every object is
+  undefined behavior.
+
   Pointers can be cast to and from the generic address space, which uses a
   {ref}`synthetic aperture<amdgpu-synthetic-apertures>`; a generic pointer
   obtained this way cannot be dereferenced.
