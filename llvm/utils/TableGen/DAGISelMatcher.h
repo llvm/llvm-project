@@ -561,7 +561,7 @@ private:
   bool isEqualImpl(const Matcher *M) const override { return true; }
 };
 
-/// MoveAncestorMatcher - This tells the interpreter to move up multiple
+/// MoveAncestorsMatcher - This tells the interpreter to move up multiple
 /// ancestors from the current node.
 class MoveAncestorsMatcher : public Matcher {
   unsigned Levels;
