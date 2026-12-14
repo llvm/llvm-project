@@ -1530,6 +1530,8 @@ Error ResourceFileWriter::writeVersionInfoValue(const VersionInfoValue &Val) {
       continue;
     }
 
+    // Separate comma-delimited strings with a NUL terminator; the final NUL
+    // terminator is written after the loop if the value is non-empty.
     bool WriteTerminator =
         Id + 1 < Val.Values.size() && Val.HasPrecedingComma[Id + 1];
     RETURN_IF_ERROR(writeCString(Item.getString(), WriteTerminator));
