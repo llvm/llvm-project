@@ -2116,4 +2116,84 @@ mlir::Value OpenACCReducibleLogicalModel::createIdentityValue(
   return fir::ConvertOp::create(builder, loc, type, boolVal);
 }
 
+mlir::Value OpenACCReducibleLogicalModel::createReductionCombiner(
+    mlir::Type type, mlir::OpBuilder &builder, mlir::Location loc,
+    mlir::Value lhs, mlir::Value rhs,
+    mlir::acc::ReductionOperator redOp) const {
+  switch (redOp) {
+  case mlir::acc::ReductionOperator::AccLand:
+    return fir::LogicalAndOp::create(builder, loc, lhs, rhs);
+  case mlir::acc::ReductionOperator::AccLor:
+    return fir::LogicalOrOp::create(builder, loc, lhs, rhs);
+  case mlir::acc::ReductionOperator::AccEqv:
+    return fir::EqvOp::create(builder, loc, lhs, rhs);
+  case mlir::acc::ReductionOperator::AccNeqv:
+    return fir::NeqvOp::create(builder, loc, lhs, rhs);
+  default:
+    return mlir::Value();
+  }
+}
+
+mlir::Value OpenACCReducibleLogicalModel::convertToReductionType(
+    mlir::Type type, mlir::OpBuilder &builder, mlir::Location loc,
+    mlir::Value val, mlir::acc::ReductionOperator redOp,
+    mlir::arith::AtomicRMWKind &loweredKind) const {
+  switch (redOp) {
+  case mlir::acc::ReductionOperator::AccLand:
+    loweredKind = mlir::arith::AtomicRMWKind::andi;
+    return fir::ConvertOp::create(builder, loc, builder.getI1Type(), val);
+  case mlir::acc::ReductionOperator::AccLor:
+    loweredKind = mlir::arith::AtomicRMWKind::ori;
+    return fir::ConvertOp::create(builder, loc, builder.getI1Type(), val);
+  case mlir::acc::ReductionOperator::AccNeqv:
+    loweredKind = mlir::arith::AtomicRMWKind::xori;
+    return fir::ConvertOp::create(builder, loc, builder.getI1Type(), val);
+  case mlir::acc::ReductionOperator::AccEqv: {
+    // On i1, a .eqv. b == !( (!a) ^ (!b) ) and the identity .true. maps to
+    // !true == false (the identity of xor).
+    loweredKind = mlir::arith::AtomicRMWKind::xori;
+    mlir::Value boolVal =
+        fir::ConvertOp::create(builder, loc, builder.getI1Type(), val);
+    mlir::Value trueVal = mlir::arith::ConstantOp::create(
+        builder, loc, builder.getBoolAttr(true));
+    return mlir::arith::XOrIOp::create(builder, loc, boolVal, trueVal);
+  }
+  default:
+    return mlir::Value();
+  }
+}
+
+mlir::Value OpenACCReducibleLogicalModel::convertFromReductionType(
+    mlir::Type type, mlir::OpBuilder &builder, mlir::Location loc,
+    mlir::Value val, mlir::acc::ReductionOperator redOp) const {
+  switch (redOp) {
+  case mlir::acc::ReductionOperator::AccLand:
+  case mlir::acc::ReductionOperator::AccLor:
+  case mlir::acc::ReductionOperator::AccNeqv:
+    return fir::ConvertOp::create(builder, loc, type, val);
+  case mlir::acc::ReductionOperator::AccEqv: {
+    mlir::Value trueVal = mlir::arith::ConstantOp::create(
+        builder, loc, builder.getBoolAttr(true));
+    mlir::Value inverted =
+        mlir::arith::XOrIOp::create(builder, loc, val, trueVal);
+    return fir::ConvertOp::create(builder, loc, type, inverted);
+  }
+  default:
+    return mlir::Value();
+  }
+}
+
+bool OpenACCReducibleLogicalModel::supportsReductionOperator(
+    mlir::Type type, mlir::acc::ReductionOperator redOp) const {
+  switch (redOp) {
+  case mlir::acc::ReductionOperator::AccLand:
+  case mlir::acc::ReductionOperator::AccLor:
+  case mlir::acc::ReductionOperator::AccEqv:
+  case mlir::acc::ReductionOperator::AccNeqv:
+    return true;
+  default:
+    return false;
+  }
+}
+
 } // namespace fir::acc

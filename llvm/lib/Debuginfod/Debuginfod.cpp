@@ -36,6 +36,7 @@
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FileUtilities.h"
+#include "llvm/Support/ManagedStatic.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/ThreadPool.h"
@@ -47,11 +48,9 @@ namespace llvm {
 
 using llvm::object::BuildIDRef;
 
-namespace {
-std::optional<SmallVector<StringRef>> DebuginfodUrls;
+static ManagedStatic<SmallVector<StringRef>> DebuginfodUrls;
 // Many Readers/Single Writer lock protecting the global debuginfod URL list.
-llvm::sys::RWMutex UrlsMutex;
-} // namespace
+static llvm::sys::RWMutex UrlsMutex;
 
 std::string getDebuginfodCacheKey(llvm::StringRef S) {
   return utostr(xxh3_64bits(S));
@@ -69,26 +68,25 @@ bool canUseDebuginfod() {
 
 SmallVector<StringRef> getDefaultDebuginfodUrls() {
   std::shared_lock<llvm::sys::RWMutex> ReadGuard(UrlsMutex);
-  if (!DebuginfodUrls) {
+  if (!DebuginfodUrls.isConstructed()) {
     // Only read from the environment variable if the user hasn't already
     // set the value.
     ReadGuard.unlock();
     std::unique_lock<llvm::sys::RWMutex> WriteGuard(UrlsMutex);
-    DebuginfodUrls = SmallVector<StringRef>();
+    *DebuginfodUrls = SmallVector<StringRef>();
     if (const char *DebuginfodUrlsEnv = std::getenv("DEBUGINFOD_URLS")) {
-      StringRef(DebuginfodUrlsEnv)
-          .split(DebuginfodUrls.value(), " ", -1, false);
+      StringRef(DebuginfodUrlsEnv).split(*DebuginfodUrls, " ", -1, false);
     }
     WriteGuard.unlock();
     ReadGuard.lock();
   }
-  return DebuginfodUrls.value();
+  return *DebuginfodUrls;
 }
 
 // Set the default debuginfod URL list, override the environment variable.
 void setDefaultDebuginfodUrls(const SmallVector<StringRef> &URLs) {
   std::unique_lock<llvm::sys::RWMutex> WriteGuard(UrlsMutex);
-  DebuginfodUrls = URLs;
+  *DebuginfodUrls = URLs;
 }
 
 /// Finds a default local file caching directory for the debuginfod client,
