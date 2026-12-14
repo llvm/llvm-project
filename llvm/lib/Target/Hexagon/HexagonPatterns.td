@@ -366,6 +366,11 @@ class Su<PatFrag Op>
   : PatFrag<Op.Operands, !head(Op.Fragments), [{ return hasOneUse(N); }],
             Op.OperandTransform>;
 
+// A node with exactly two uses.
+class Du<PatFrag Op>
+  : PatFrag<Op.Operands, !head(Op.Fragments),
+            [{ return N->hasNUsesOfValue(2, 0); }], Op.OperandTransform>;
+
 // Main selection macros.
 
 class OpR_R_pat<InstHexagon MI, PatFrag Op, ValueType ResVT, PatFrag RegPred>
@@ -2040,8 +2045,11 @@ def: Pat<(i32 (and (Su<Add> I32:$Rs, 1), (Su<not> I32:$Rs))),
          (S4_lsli 1, (S2_ct1 I32:$Rs))>;
 
 // The same value written as y & -y with y = ~x (isolate the lowest set bit
-// of ~x).
-def: Pat<(i32 (and (not I32:$Rs), (Su<ineg> (not I32:$Rs)))),
+// of ~x). The only permitted uses of y are the two operands of this
+// expression (the 'and' and the 'ineg'), and -y must have a single use.
+// Otherwise the not stays live and x has to be kept alive for both the ct1
+// and the not, which costs an extra copy.
+def: Pat<(i32 (and (Du<not> I32:$Rs), (Su<ineg> (not I32:$Rs)))),
          (S4_lsli 1, (S2_ct1 I32:$Rs))>;
 
 // Define leading/trailing patterns that require zero-extensions to 64 bits.

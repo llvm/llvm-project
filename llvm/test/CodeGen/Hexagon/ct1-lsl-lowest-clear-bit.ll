@@ -96,4 +96,18 @@ define i32 @multi_use_neg(i32 %x, ptr %p) {
   ret i32 %r
 }
 
+; If y = ~x has another user, selecting ct1 + lsl requires an extra copy.
+; CHECK-LABEL: multi_use_y:
+; CHECK-NOT:   ct1
+; LLC:         sub(#-1,
+; LLC:         sub(#0,
+; LLC:         and(
+define i32 @multi_use_y(i32 %x, ptr %p) {
+  %y = xor i32 %x, -1
+  store i32 %y, ptr %p
+  %ny = sub i32 0, %y
+  %r = and i32 %y, %ny
+  ret i32 %r
+}
+
 declare i32 @llvm.cttz.i32(i32, i1)
