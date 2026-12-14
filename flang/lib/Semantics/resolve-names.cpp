@@ -895,7 +895,6 @@ public:
   void CollectUseRenames(const parser::UseStmt &);
   void AddImplicitUseModules();
   void ClearUseRenames() { useRenames_.clear(); }
-  void ClearUseOnly() { useOnly_.clear(); }
   void ClearModuleUses() {
     intrinsicUses_.clear();
     nonIntrinsicUses_.clear();
@@ -912,8 +911,6 @@ private:
   Scope *useModuleScope_{nullptr};
   // Names that have appeared in a rename clause of USE statements
   std::set<std::pair<SourceName, SourceName>> useRenames_;
-  // Names that have appeared in an ONLY clause of a USE statement
-  std::set<std::pair<SourceName, Scope *>> useOnly_;
   // Intrinsic and non-intrinsic (explicit or not) module names that
   // have appeared in USE statements; used for C1406 warnings.
   std::set<SourceName> intrinsicUses_;
@@ -941,13 +938,6 @@ private:
     return useModuleScope_ && useModuleScope_->symbol() &&
         useRenames_.find({name, useModuleScope_->symbol()->name()}) !=
         useRenames_.end();
-  }
-  // Record a name appearing in a USE ONLY clause
-  void AddUseOnly(const SourceName &name) {
-    useOnly_.emplace(std::make_pair(name, useModuleScope_));
-  }
-  bool IsUseOnly(const SourceName &name) const {
-    return useOnly_.find({name, useModuleScope_}) != useOnly_.end();
   }
   Scope *FindModule(const parser::Name &, std::optional<bool> isIntrinsic,
       Scope *ancestor = nullptr);
@@ -3964,11 +3954,9 @@ bool ModuleVisitor::Pre(const parser::Only &x) {
   common::visit(common::visitors{
                     [&](const Indirection<parser::GenericSpec> &generic) {
                       GenericSpecInfo genericSpecInfo{generic.value()};
-                      AddUseOnly(genericSpecInfo.symbolName());
                       AddUse(genericSpecInfo);
                     },
                     [&](const parser::Name &name) {
-                      AddUseOnly(name.source);
                       Resolve(name, AddUse(name.source, name.source).use);
                     },
                     [&](const parser::Rename &rename) { Walk(rename); },
@@ -10924,7 +10912,6 @@ bool ResolveNamesVisitor::Pre(const parser::SpecificationPart &x) {
   AddImplicitUseModules();
   UseCUDABuiltinNames();
   ClearUseRenames();
-  ClearUseOnly();
   ClearModuleUses();
   Walk(importStmts);
   HandleDerivedTypesInImplicitStmts(implicitPart, decls);

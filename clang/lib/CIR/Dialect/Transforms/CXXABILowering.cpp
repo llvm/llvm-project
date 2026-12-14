@@ -29,10 +29,8 @@
 using namespace mlir;
 using namespace cir;
 
-namespace mlir {
 #define GEN_PASS_DEF_CXXABILOWERING
 #include "clang/CIR/Dialect/Passes.h.inc"
-} // namespace mlir
 
 namespace {
 // Check an attribute for legality. An attribute is only currently potentially
