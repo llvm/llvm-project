@@ -2493,7 +2493,7 @@ static bool detectShiftUntilLessThanIdiom(Loop *CurLoop, const DataLayout &DL,
   return true;
 }
 
-/// Return true iff the idiom is detected in the loop.
+/// Return true iff one of the idioms is detected in the loop.
 ///
 /// Additionally:
 /// 1) \p CntInst is set to the instruction counting the population bit.
@@ -2502,7 +2502,7 @@ static bool detectShiftUntilLessThanIdiom(Loop *CurLoop, const DataLayout &DL,
 /// 4) \p IsShift is set if the loop shifts x right instead of clearing its
 ///    lowest set bit.
 ///
-/// The core idiom we are trying to detect is:
+/// The core idioms we are trying to detect are:
 /// \code
 ///    if (x0 != 0)
 ///      goto loop-exit // the precondition of the loop
@@ -2511,19 +2511,13 @@ static bool detectShiftUntilLessThanIdiom(Loop *CurLoop, const DataLayout &DL,
 ///       x1 = phi (x0, x2);
 ///       cnt1 = phi(cnt0, cnt2);
 ///
-///       cnt2 = cnt1 + 1;
+///       cnt2 = cnt1 + 1;            // or: cnt2 = cnt1 + (x1 & 1);
 ///        ...
-///       x2 = x1 & (x1 - 1);
+///       x2 = x1 & (x1 - 1);         // or: x2 = x1 >> 1;
 ///        ...
 ///    } while(x != 0);
 ///
 /// loop-exit:
-/// \endcode
-///
-/// or the same loop adding up the lowest bit of x while shifting it right:
-/// \code
-///       cnt2 = cnt1 + (x1 & 1);
-///       x2 = x1 >> 1;
 /// \endcode
 static bool detectPopcountIdiom(Loop *CurLoop, BasicBlock *PreCondBB,
                                 Instruction *&CntInst, PHINode *&CntPhi,
@@ -3130,10 +3124,11 @@ void LoopIdiomRecognize::transformLoopToPopcount(BasicBlock *PreCondBB,
   auto *PreCondBr = cast<CondBrInst>(PreCondBB->getTerminator());
   const DebugLoc &DL = CntInst->getDebugLoc();
 
-  // Assuming before transformation, the loop is following:
+  // Assuming before transformation, the loop is one of the following. If
+  // IsShift is false:
   //  if (x) // the precondition
   //     do { cnt++; x &= x - 1; } while(x);
-  // or:
+  // If IsShift is true:
   //  if (x) // the precondition
   //     do { cnt += x & 1; x >>= 1; } while(x);
 
@@ -3148,16 +3143,19 @@ void LoopIdiomRecognize::transformLoopToPopcount(BasicBlock *PreCondBB,
     if (NewCount != PopCnt)
       (cast<Instruction>(NewCount))->setDebugLoc(DL);
 
-    // TripCnt is exactly the number of iterations the loop has. If x is
-    // shifted, the loop runs once for each bit up to the highest set bit of
-    // x. x is not zero in the loop, so the ctlz does not need to handle zero.
+    // If x is not zero, TripCnt is the number of iterations the loop has.
+    // The loop is only entered if x is not zero, so TripCnt is not used
+    // otherwise.
     if (IsShift) {
+      // The loop runs once for each bit up to the highest set bit of x. x is
+      // not zero in the loop, so the ctlz does not need to handle zero.
       unsigned BW = Var->getType()->getScalarSizeInBits();
       Value *Ctlz = createFFSIntrinsic(Builder, Var, DL, /*ZeroCheck=*/true,
                                        Intrinsic::ctlz);
       TripCnt = Builder.CreateSub(ConstantInt::get(Var->getType(), BW), Ctlz);
       (cast<Instruction>(TripCnt))->setDebugLoc(DL);
     } else {
+      // The loop runs once for each set bit of x.
       TripCnt = PopCnt;
     }
 
@@ -3173,7 +3171,9 @@ void LoopIdiomRecognize::transformLoopToPopcount(BasicBlock *PreCondBB,
   // Step 2: Replace the precondition from "if (x == 0) goto loop-exit" to
   //   "if (PopCnt == 0) loop-exit". Without this change, the intrinsic
   //   function would be partial dead code, and downstream passes will drag
-  //   it back from the precondition block to the preheader.
+  //   it back from the precondition block to the preheader. PopCnt is zero
+  //   only if x is zero. TripCnt cannot be used here: if x is shifted and is
+  //   zero, the ctlz above is poison, so TripCnt is poison, not zero.
   {
     ICmpInst *PreCond = cast<ICmpInst>(PreCondBr->getCondition());
 
@@ -3189,9 +3189,10 @@ void LoopIdiomRecognize::transformLoopToPopcount(BasicBlock *PreCondBB,
     RecursivelyDeleteTriviallyDeadInstructions(PreCond, TLI);
   }
 
-  // Step 3: Note that TripCnt is exactly the trip count of the loop in
-  // question, which enable us to convert the loop from noncountable loop
-  // into a countable one. The benefit is twofold:
+  // Step 3: The loop is only entered if x is not zero. For such x, TripCnt is
+  // exactly the trip count of the loop in question, which enable us to convert
+  // the loop from noncountable loop into a countable one. The benefit is
+  // twofold:
   //
   //  - If the loop only counts population, the entire loop becomes dead after
   //    the transformation. It is a lot easier to prove a countable loop dead
