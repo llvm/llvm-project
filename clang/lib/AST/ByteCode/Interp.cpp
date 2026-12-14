@@ -3171,8 +3171,8 @@ bool DiagTypeid(InterpState &S, CodePtr OpPC) {
   return false;
 }
 
-bool arePotentiallyOverlappingStringLiterals(const Pointer &LHS,
-                                             const Pointer &RHS) {
+static bool arePotentiallyOverlappingStringLiterals(const Pointer &LHS,
+                                                    const Pointer &RHS) {
   assert(LHS.isStringPointer());
   assert(RHS.isStringPointer());
 
@@ -3220,6 +3220,30 @@ bool arePotentiallyOverlappingStringLiterals(const Pointer &LHS,
       return false;
   }
   return Shorter == Longer.take_front(Shorter.size());
+}
+
+bool maybeDiagnosePotentiallyOverlappingStringLiterals(InterpState &S,
+                                                       CodePtr OpPC,
+                                                       const Pointer &LHS,
+                                                       const Pointer &RHS,
+                                                       unsigned DiagID) {
+  if (!LHS.isStringPointer() || !RHS.isStringPointer() ||
+      !arePotentiallyOverlappingStringLiterals(LHS, RHS))
+    return true;
+
+  S.FFDiag(S.Current->getSource(OpPC), DiagID, 1)
+      << LHS.toDiagnosticString(S.getASTContext())
+      << RHS.toDiagnosticString(S.getASTContext());
+
+  if (DiagID == diag::note_constexpr_literal_arith) {
+    const StringLiteral *LHSLit = LHS.asStringPointer().getLiteral();
+    const StringLiteral *RHSLit = RHS.asStringPointer().getLiteral();
+    if (LHSLit == RHSLit) {
+      S.Note(LHSLit->getExprLoc(), diag::note_constexpr_repeated_literal_eval)
+          << LHSLit->getSourceRange();
+    }
+  }
+  return false;
 }
 
 static void copyPrimitiveMemory(InterpState &S, PtrView Ptr, PrimType T) {
