@@ -3014,34 +3014,48 @@ void macho::loadInputs() {
       std::vector<InputFile *> level = notLazy;
       level.insert(level.end(), loaded.begin(), loaded.end());
       while (!level.empty()) {
-        found.assign(level.size(), {});
-        parallelFor(0, level.size(), [&](size_t i) {
-          InputFile *file = level[i];
-          uint32_t index = i;
-          for (NameEntry *entry : file->refs) {
-            if (!entry->referenced.load(std::memory_order_relaxed))
-              entry->referenced.store(true, std::memory_order_relaxed);
-            InputFile *owner = entry->owner();
-            if (!owner || !owner->lazy)
-              continue;
-            uint32_t cur = owner->discoveredBy.load(std::memory_order_relaxed);
-            while (index < cur) {
-              if (owner->discoveredBy.compare_exchange_weak(
-                      cur, index, std::memory_order_relaxed)) {
-                found[i].push_back({owner, entry});
-                break;
+        size_t numLoaded = loaded.size();
+        bool invalidated;
+        do {
+          found.assign(level.size(), {});
+          parallelFor(0, level.size(), [&](size_t i) {
+            InputFile *file = level[i];
+            uint32_t index = i;
+            for (NameEntry *entry : file->refs) {
+              if (!entry->referenced.load(std::memory_order_relaxed))
+                entry->referenced.store(true, std::memory_order_relaxed);
+              InputFile *owner = entry->owner();
+              if (!owner || !owner->lazy)
+                continue;
+              uint32_t cur =
+                  owner->discoveredBy.load(std::memory_order_relaxed);
+              while (index < cur) {
+                if (owner->discoveredBy.compare_exchange_weak(
+                        cur, index, std::memory_order_relaxed)) {
+                  found[i].push_back({owner, entry});
+                  break;
+                }
               }
             }
-          }
-          file->refs = {};
-        });
+          });
 
-        size_t numLoaded = loaded.size();
-        for (size_t i = 0; i < level.size(); ++i)
-          for (const Found &f : found[i])
-            if (f.file->lazy &&
-                f.file->discoveredBy.load(std::memory_order_relaxed) == i)
-              load(f.file, f.reason);
+          invalidated = false;
+          for (size_t i = 0; i < level.size(); ++i)
+            for (const Found &f : found[i])
+              if (f.file->lazy &&
+                  f.file->discoveredBy.load(std::memory_order_relaxed) == i) {
+                if (f.reason->owner() != f.file) {
+                  f.file->discoveredBy.store(UINT32_MAX,
+                                             std::memory_order_relaxed);
+                  invalidated = true;
+                } else {
+                  load(f.file, f.reason);
+                }
+              }
+        } while (invalidated);
+
+        for (InputFile *file : level)
+          file->refs = {};
         level.assign(loaded.begin() + numLoaded, loaded.end());
       }
 

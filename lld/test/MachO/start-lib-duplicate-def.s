@@ -30,6 +30,15 @@
 # SATISFIED:     _baz forced load of {{.*}}w.o
 # SATISFIED-NOT: z.o
 
+## Same-BFS-level case: when a single object references both _bar and _foo,
+## loading x.o for _bar satisfies _foo so z.o is not loaded.
+# RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos %t/main_bar_foo.s -o %t/main_bar_foo.o
+# RUN: %lld -lSystem %t/libz.a %t/libx.a %t/main_bar_foo.o \
+# RUN:   -why_load -o %t/out4 | FileCheck %s --check-prefix=SAME-LEVEL
+
+# SAME-LEVEL:     _bar forced load of {{.*}}x.o
+# SAME-LEVEL-NOT: z.o
+
 #--- main.s
 .globl _main
 _main:
@@ -68,5 +77,12 @@ _foo:
 #--- w.s
 .globl _baz
 _baz:
+  callq _foo
+  ret
+
+#--- main_bar_foo.s
+.globl _main
+_main:
+  callq _bar
   callq _foo
   ret
