@@ -732,3 +732,19 @@ func.func @shared_channel_scale(%input: tensor<2x4x3xf32>, %scale: tensor<3xf32>
   %out = "tosa.transpose"(%sum) {perms = array<i32: 0, 2, 1>} : (tensor<2x3x4xf32>) -> tensor<2x4x3xf32>
   return %out, %channels : tensor<2x4x3xf32>, tensor<1x3x1xf32>
 }
+
+// -----
+
+// A dynamic dimension does not guarantee a single-element tensor.
+// CHECK-LABEL: @dynamic_broadcast_operand
+// CHECK-SAME: (%[[INPUT:.*]]: tensor<3x4x2xf32>, %[[SCALE:.*]]: tensor<?x1x1xf32>)
+// CHECK-NEXT: %[[T:.*]] = tosa.transpose %[[INPUT]]
+// CHECK-NEXT: %[[SUM:.*]] = tosa.add %[[T]], %[[SCALE]]
+// CHECK-NEXT: %[[RESULT:.*]] = tosa.transpose %[[SUM]]
+// CHECK-NEXT: return %[[RESULT]]
+func.func @dynamic_broadcast_operand(%input: tensor<3x4x2xf32>, %scale: tensor<?x1x1xf32>) -> tensor<3x4x2xf32> {
+  %t = "tosa.transpose"(%input) {perms = array<i32: 2, 0, 1>} : (tensor<3x4x2xf32>) -> tensor<2x3x4xf32>
+  %sum = tosa.add %t, %scale : (tensor<2x3x4xf32>, tensor<?x1x1xf32>) -> tensor<2x3x4xf32>
+  %out = "tosa.transpose"(%sum) {perms = array<i32: 1, 2, 0>} : (tensor<2x3x4xf32>) -> tensor<3x4x2xf32>
+  return %out : tensor<3x4x2xf32>
+}
