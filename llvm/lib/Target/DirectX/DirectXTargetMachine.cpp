@@ -12,9 +12,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "DirectXTargetMachine.h"
-#include "DXILRootSignature.h"
-#include "DXILShaderFlags.h"
-#include "DXILSignatureAnalysis.h"
 #include "DXILWriter/DXILWriterPass.h"
 #include "DirectX.h"
 #include "DirectXSubtarget.h"
@@ -56,8 +53,8 @@ LLVMInitializeDirectXTarget() {
   initializeScalarizerLegacyPassPass(*PR);
   initializeDXILLegalizeLegacyPass(*PR);
   initializeDXILPrepareModuleLegacyPass(*PR);
-  initializeEmbedDXILPassPass(*PR);
-  initializeWriteDXILPassPass(*PR);
+  initializeDXILEmbedderLegacyPass(*PR);
+  initializeDXILWriterLegacyPass(*PR);
   initializeDXILContainerGlobalsLegacyPass(*PR);
   initializeDXILContainerPDBLegacyPass(*PR);
   initializeGlobalDCELegacyPassPass(*PR);
@@ -154,11 +151,6 @@ DirectXTargetMachine::DirectXTargetMachine(const Target &T, const Triple &TT,
 
 DirectXTargetMachine::~DirectXTargetMachine() {}
 
-void DirectXTargetMachine::registerPassBuilderCallbacks(PassBuilder &PB) {
-#define GET_PASS_REGISTRY "DirectXPassRegistry.def"
-#include "llvm/Passes/TargetPassRegistry.inc"
-}
-
 bool DirectXTargetMachine::addPassesToEmitFile(
     PassManagerBase &PM, raw_pwrite_stream &Out, raw_pwrite_stream *DwoOut,
     CodeGenFileType FileType, bool DisableVerify,
@@ -179,7 +171,7 @@ bool DirectXTargetMachine::addPassesToEmitFile(
     break;
   case CodeGenFileType::ObjectFile:
     if (PassConfig->willCompleteCodeGenPipeline()) {
-      PM.add(createDXILEmbedderPass());
+      PM.add(createDXILEmbedderLegacyPass());
       // We embed the other DXContainer globals after embedding DXIL so that the
       // globals don't pollute the DXIL.
       PM.add(createDXILContainerGlobalsLegacyPass());
@@ -189,7 +181,7 @@ bool DirectXTargetMachine::addPassesToEmitFile(
                         MMIWP->getMMI().getContext()))
         return true;
     } else
-      PM.add(createDXILWriterPass(Out));
+      PM.add(createDXILWriterLegacyPass(Out));
     break;
   case CodeGenFileType::Null:
     break;

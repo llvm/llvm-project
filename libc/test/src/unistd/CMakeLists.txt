@@ -348,6 +348,7 @@ add_libc_test(
     read_write_test.cpp
   DEPENDS
     libc.include.unistd
+    libc.src.__support.macros.sanitizer
     libc.src.unistd.close
     libc.src.unistd.pipe
     libc.src.unistd.read
@@ -468,6 +469,23 @@ add_libc_test(
 )
 
 add_libc_test(
+  posix_close_test
+  SUITE
+    libc-unistd-tests
+  SRCS
+    posix_close_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.unistd_macros
+    libc.src.unistd.close
+    libc.src.unistd.pipe
+    libc.src.unistd.posix_close
+    libc.src.unistd.read
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
+)
+
+add_libc_test(
   rmdir_test
   SUITE
     libc-unistd-tests
@@ -523,6 +541,19 @@ add_libc_test(
     libc.src.unistd.symlink
     libc.src.unistd.unlink
     libc.src.__support.CPP.string_view
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
+)
+
+add_libc_test(
+  setdomainname_test
+  SUITE
+    libc-unistd-tests
+  SRCS
+    setdomainname_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.src.unistd.setdomainname
     libc.test.UnitTest.ErrnoCheckingTest
     libc.test.UnitTest.ErrnoSetterMatcher
 )
@@ -1034,15 +1065,16 @@ add_libc_test(
   SRCS
     syscall_test.cpp
   DEPENDS
+    libc.hdr.errno_macros
     libc.hdr.sys_stat_macros
     libc.include.unistd
     libc.hdr.fcntl_macros
     libc.include.sys_syscall
-    libc.src.unistd.__llvm_libc_syscall
+    libc.src.unistd.getpid
+    libc.src.unistd.syscall
     libc.test.UnitTest.ErrnoCheckingTest
     libc.test.UnitTest.ErrnoSetterMatcher
 )
-
 
 add_libc_test(
   confstr_test

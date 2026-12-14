@@ -27,7 +27,6 @@ add_mlir_dialect_library(MLIRBufferizationTransforms
 
   DEPENDS
   MLIRBufferizationPassIncGen
-  MLIRBufferizationEnumsIncGen
 
   LINK_LIBS PUBLIC
   MLIRAnalysisBase
@@ -39,6 +38,7 @@ add_mlir_dialect_library(MLIRBufferizationTransforms
   MLIRFunctionInterfaces
   MLIRInferTypeOpInterface
   MLIRIR
+  MLIRMemRefAllocationOpInterfaceImpl
   MLIRMemRefDialect
   MLIRPass
   MLIRTensorDialect

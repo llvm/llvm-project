@@ -147,19 +147,19 @@ entry:
 ; CHECK: OpCompositeExtract [[I32]] [[LD]] 2
   %spv.global.offset15 = call i32 @llvm.spv.global.offset.i32(i32 2)
   store i32 %spv.global.offset15, ptr @G_spv_global_offset_2
-; CHECK: OpLoad %5 [[SubgroupSize]]
+; CHECK: OpLoad [[I32]] [[SubgroupSize]]
   %0 = call i32 @llvm.spv.subgroup.size()
   store i32 %0, ptr %ssize, align 4
-; CHECK: OpLoad %5 [[SubgroupMaxSize]]
+; CHECK: OpLoad [[I32]] [[SubgroupMaxSize]]
   %1 = call i32 @llvm.spv.subgroup.max.size()
   store i32 %1, ptr %smax, align 4
-; CHECK: OpLoad %5 [[NumSubgroups]]
+; CHECK: OpLoad [[I32]] [[NumSubgroups]]
   %2 = call i32 @llvm.spv.num.subgroups()
   store i32 %2, ptr %snum, align 4
-; CHECK: OpLoad %5 [[SubgroupId]]
+; CHECK: OpLoad [[I32]] [[SubgroupId]]
   %3 = call i32 @llvm.spv.subgroup.id()
   store i32 %3, ptr %sid, align 4
-; CHECK: OpLoad %5 [[SubgroupLocalInvocationId]]
+; CHECK: OpLoad [[I32]] [[SubgroupLocalInvocationId]]
   %4 = call i32 @llvm.spv.subgroup.local.invocation.id()
   store i32 %4, ptr %sinvocid, align 4
   ret void

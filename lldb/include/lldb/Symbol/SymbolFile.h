@@ -13,6 +13,7 @@
 #include "lldb/Core/ModuleList.h"
 #include "lldb/Core/PluginInterface.h"
 #include "lldb/Core/SourceLocationSpec.h"
+#include "lldb/Host/Config.h"
 #include "lldb/Symbol/CompilerDecl.h"
 #include "lldb/Symbol/CompilerDeclContext.h"
 #include "lldb/Symbol/CompilerType.h"
@@ -384,7 +385,13 @@ public:
     return {};
   }
 
-  virtual void AddSymbols(Symtab &symtab) {}
+  /// Add symbols from this SymbolFile to the ObjectFile's symbol table, or
+  /// update the symbols already in it.
+  ///
+  /// \return
+  ///     True if any symbol was added or changed, which marks the symbol table
+  ///     with lldb::eSymtabStateSymbolFileAddedSymbols.
+  virtual bool AddOrModifySymbols(Symtab &symtab) { return false; }
 
   /// Notify the SymbolFile that the file addresses in the Sections
   /// for this module have been changed.

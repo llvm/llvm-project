@@ -90,6 +90,9 @@ void DAGTypeLegalizer::PromoteIntegerResult(SDNode *N, unsigned ResNo) {
   case ISD::VECTOR_COMPRESS:
     Res = PromoteIntRes_VECTOR_COMPRESS(N);
     break;
+  case ISD::VECTOR_SHUFFLE_VAR:
+    Res = PromoteIntRes_VECTOR_SHUFFLE_VAR(N);
+    break;
   case ISD::SELECT:
   case ISD::VSELECT:
   case ISD::VP_MERGE:
@@ -122,6 +125,9 @@ void DAGTypeLegalizer::PromoteIntegerResult(SDNode *N, unsigned ResNo) {
   case ISD::VECTOR_SPLICE_LEFT:
   case ISD::VECTOR_SPLICE_RIGHT:
     Res = PromoteIntRes_VECTOR_SPLICE(N);
+    break;
+  case ISD::EXPERIMENTAL_VP_SPLICE:
+    Res = PromoteIntRes_VP_SPLICE(N);
     break;
   case ISD::VECTOR_REPEAT:
     Res = PromoteIntRes_VECTOR_REPEAT(N);
@@ -1046,6 +1052,12 @@ SDValue DAGTypeLegalizer::PromoteIntRes_VECTOR_COMPRESS(SDNode *N) {
                      N->getOperand(1), Passthru);
 }
 
+SDValue DAGTypeLegalizer::PromoteIntRes_VECTOR_SHUFFLE_VAR(SDNode *N) {
+  SDValue V = GetPromotedInteger(N->getOperand(0));
+  return DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, SDLoc(N), V.getValueType(), V,
+                     N->getOperand(1));
+}
+
 /// Promote the overflow flag of an overflowing arithmetic node.
 SDValue DAGTypeLegalizer::PromoteIntRes_Overflow(SDNode *N) {
   // Change the return type of the boolean result while obeying
@@ -1541,7 +1553,6 @@ SDValue DAGTypeLegalizer::PromoteIntRes_Rotate(SDNode *N) {
   EVT OldVT = N->getValueType(0);
   EVT VT = TLI.getTypeToTransformTo(*DAG.getContext(), OldVT);
   SDValue Amt = N->getOperand(1);
-  unsigned Opcode = N->getOpcode();
   unsigned OldBits = OldVT.getScalarSizeInBits();
   unsigned NewBits = VT.getScalarSizeInBits();
 
@@ -1551,8 +1562,11 @@ SDValue DAGTypeLegalizer::PromoteIntRes_Rotate(SDNode *N) {
   // type are custom lowered.
   // rotl(x,amt) -> (((aext(x) << bw) | zext(x)) << (amt % bw)) >> bw.
   // rotr(x,amt) -> (((aext(x) << bw) | zext(x)) >> (amt % bw)).
+  // If rotate of the promoted type is legal, we can do better. For rotl, we
+  // can put a second copy of x in the MSBs and use a rotl by amt % bw. For
+  // rotr, if the promoted type is exactly twice the size, we can use rotr on
+  // the concatenated value without masking the rotate amount.
   if (NewBits >= (2 * OldBits) && !isa<ConstantSDNode>(Amt) &&
-      !TLI.isOperationLegalOrCustom(Opcode, VT) &&
       TLI.getOperationAction(ISD::SHL, OldVT) != TargetLowering::Custom &&
       TLI.getOperationAction(ISD::SRL, OldVT) != TargetLowering::Custom) {
     SDValue Op0 = GetPromotedInteger(N->getOperand(0));
@@ -1561,18 +1575,28 @@ SDValue DAGTypeLegalizer::PromoteIntRes_Rotate(SDNode *N) {
     EVT AmtVT = Amt.getValueType();
 
     SDLoc DL(N);
-    // Amount has to be interpreted modulo the old bit width.
-    Amt = DAG.getNode(ISD::UREM, DL, AmtVT, Amt,
-                      DAG.getConstant(OldBits, DL, AmtVT));
-    SDValue HiShift = DAG.getShiftAmountConstant(OldBits, VT, DL);
+    bool IsROTR = N->getOpcode() == ISD::ROTR;
+    bool IsExact2x = NewBits == 2 * OldBits;
+    // If rotate is legal in the promoted type, use it for rotl or when the
+    // promoted type is exactly twice the size.
+    bool UseRotate =
+        TLI.isOperationLegal(N->getOpcode(), VT) && (IsExact2x || !IsROTR);
+
+    // If we're using rotate and the size is doubled, we don't need the modulo.
+    if (!UseRotate || !IsExact2x)
+      Amt = DAG.getNode(ISD::UREM, DL, AmtVT, Amt,
+                        DAG.getConstant(OldBits, DL, AmtVT));
+
+    // For ROTL with a wider type, put a copy of x in the top and bottom OldBits
+    // of the promoted value.
+    unsigned HiShiftAmt = UseRotate ? NewBits - OldBits : OldBits;
+    SDValue HiShift = DAG.getShiftAmountConstant(HiShiftAmt, VT, DL);
     SDValue Hi = DAG.getNode(ISD::SHL, DL, VT, Op0, HiShift);
     SDValue Lo = DAG.getZeroExtendInReg(Op0, DL, OldVT);
     SDValue Res = DAG.getNode(ISD::OR, DL, VT, Hi, Lo);
-    bool IsROTR = N->getOpcode() == ISD::ROTR;
-    Res = DAG.getNode(IsROTR ? ISD::SRL : ISD::SHL, DL, VT, Res, Amt);
-    // FIXME: We can avoid this by using ROTL when the promoted type is exactly
-    // twice the size.
-    if (!IsROTR)
+    unsigned RotOpc = UseRotate ? N->getOpcode() : IsROTR ? ISD::SRL : ISD::SHL;
+    Res = DAG.getNode(RotOpc, DL, VT, Res, Amt);
+    if (!UseRotate && !IsROTR)
       Res = DAG.getNode(ISD::SRL, DL, VT, Res, HiShift);
     return Res;
   }
@@ -2052,10 +2076,19 @@ bool DAGTypeLegalizer::PromoteIntegerOperand(SDNode *N, unsigned OpNo) {
                                                     OpNo); break;
   case ISD::MGATHER:  Res = PromoteIntOp_MGATHER(cast<MaskedGatherSDNode>(N),
                                                  OpNo); break;
+  case ISD::VP_GATHER:
+    Res = PromoteIntOp_VP_GATHER(cast<VPGatherSDNode>(N), OpNo);
+    break;
   case ISD::MSCATTER: Res = PromoteIntOp_MSCATTER(cast<MaskedScatterSDNode>(N),
                                                   OpNo); break;
+  case ISD::VP_SCATTER:
+    Res = PromoteIntOp_VP_SCATTER(cast<VPScatterSDNode>(N), OpNo);
+    break;
   case ISD::VECTOR_COMPRESS:
     Res = PromoteIntOp_VECTOR_COMPRESS(N, OpNo);
+    break;
+  case ISD::VECTOR_SHUFFLE_VAR:
+    Res = PromoteIntOp_VECTOR_SHUFFLE_VAR(N, OpNo);
     break;
   case ISD::TRUNCATE:     Res = PromoteIntOp_TRUNCATE(N); break;
   case ISD::BF16_TO_FP:
@@ -2678,6 +2711,16 @@ SDValue DAGTypeLegalizer::PromoteIntOp_MGATHER(MaskedGatherSDNode *N,
   return SDValue();
 }
 
+SDValue DAGTypeLegalizer::PromoteIntOp_VP_GATHER(VPGatherSDNode *N,
+                                                 unsigned OpNo) {
+  assert(OpNo == 2 && "Only the index operand can be promoted");
+  SmallVector<SDValue, 6> NewOps(N->ops());
+  // Extend the index since the high bits will be used for address computation.
+  NewOps[OpNo] = N->isIndexSigned() ? SExtPromotedInteger(N->getOperand(OpNo))
+                                    : ZExtPromotedInteger(N->getOperand(OpNo));
+  return SDValue(DAG.UpdateNodeOperands(N, NewOps), 0);
+}
+
 SDValue DAGTypeLegalizer::PromoteIntOp_MSCATTER(MaskedScatterSDNode *N,
                                                 unsigned OpNo) {
   bool TruncateStore = N->isTruncatingStore();
@@ -2704,6 +2747,16 @@ SDValue DAGTypeLegalizer::PromoteIntOp_MSCATTER(MaskedScatterSDNode *N,
                               N->getIndexType(), TruncateStore);
 }
 
+SDValue DAGTypeLegalizer::PromoteIntOp_VP_SCATTER(VPScatterSDNode *N,
+                                                  unsigned OpNo) {
+  assert(OpNo == 3 && "Only the index operand can be promoted");
+  SmallVector<SDValue, 7> NewOps(N->ops());
+  // Extend the index since the high bits will be used for address computation.
+  NewOps[OpNo] = N->isIndexSigned() ? SExtPromotedInteger(N->getOperand(OpNo))
+                                    : ZExtPromotedInteger(N->getOperand(OpNo));
+  return SDValue(DAG.UpdateNodeOperands(N, NewOps), 0);
+}
+
 SDValue DAGTypeLegalizer::PromoteIntOp_VECTOR_COMPRESS(SDNode *N,
                                                        unsigned OpNo) {
   assert(OpNo == 1 && "Can only promote VECTOR_COMPRESS mask.");
@@ -2712,6 +2765,15 @@ SDValue DAGTypeLegalizer::PromoteIntOp_VECTOR_COMPRESS(SDNode *N,
   SDValue Passthru = N->getOperand(2);
   SDValue Mask = PromoteTargetBoolean(N->getOperand(1), VT);
   return DAG.getNode(ISD::VECTOR_COMPRESS, SDLoc(N), VT, Vec, Mask, Passthru);
+}
+
+SDValue DAGTypeLegalizer::PromoteIntOp_VECTOR_SHUFFLE_VAR(SDNode *N,
+                                                          unsigned OpNo) {
+  assert(OpNo == 1 && "The source shares the result's type, so promoting it "
+                      "is a result promotion.");
+  // Mask elements are unsigned.
+  SDValue Mask = ZExtPromotedInteger(N->getOperand(1));
+  return SDValue(DAG.UpdateNodeOperands(N, N->getOperand(0), Mask), 0);
 }
 
 SDValue DAGTypeLegalizer::PromoteIntOp_TRUNCATE(SDNode *N) {
@@ -3360,26 +3422,21 @@ void DAGTypeLegalizer::ExpandIntegerResult(SDNode *N, unsigned ResNo) {
 std::pair <SDValue, SDValue> DAGTypeLegalizer::ExpandAtomic(SDNode *Node) {
   unsigned Opc = Node->getOpcode();
   MVT VT = cast<AtomicSDNode>(Node)->getMemoryVT().getSimpleVT();
+  assert(TLI.getOperationAction(Opc, VT) == TargetLowering::LibCall &&
+         "expanded atomic requires a libcall action for the memory type");
   AtomicOrdering order = cast<AtomicSDNode>(Node)->getMergedOrdering();
-  // Lower to outline atomic libcall if outline atomics enabled,
-  // or to sync libcall otherwise
-  RTLIB::Libcall LC = RTLIB::getOUTLINE_ATOMIC(Opc, order, VT);
+  RTLIB::AtomicLibcall LC =
+      RTLIB::selectAtomicLibcall(DAG.getLibcalls(), Opc, order, VT);
   EVT RetVT = Node->getValueType(0);
   TargetLowering::MakeLibCallOptions CallOptions;
   SmallVector<SDValue, 4> Ops;
-
-  RTLIB::LibcallImpl LCImpl = DAG.getLibcalls().getLibcallImpl(LC);
-  if (LCImpl != RTLIB::Unsupported) {
+  if (LC.IsOutline) {
     Ops.append(Node->op_begin() + 2, Node->op_end());
     Ops.push_back(Node->getOperand(1));
   } else {
-    LC = RTLIB::getSYNC(Opc, VT);
-    assert(LC != RTLIB::UNKNOWN_LIBCALL &&
-           "Unexpected atomic op or value type!");
     Ops.append(Node->op_begin() + 1, Node->op_end());
-    LCImpl = DAG.getLibcalls().getLibcallImpl(LC);
   }
-  return TLI.makeLibCall(DAG, LCImpl, RetVT, Ops, CallOptions, SDLoc(Node),
+  return TLI.makeLibCall(DAG, LC.Impl, RetVT, Ops, CallOptions, SDLoc(Node),
                          Node->getOperand(0));
 }
 
@@ -4414,13 +4471,17 @@ void DAGTypeLegalizer::ExpandIntRes_FP_TO_XINT(SDNode *N, SDValue &Lo,
   SDValue Op = N->getOperand(IsStrict ? 1 : 0);
 
   // If every finite input fits in the half-width type, convert to that type and
-  // extend. Soft-promoted inputs are left to the existing path below.
+  // extend. A soft-promoted input qualifies when f32 is legal, since it will be
+  // extended to f32 for the narrower conversion.
   EVT SrcVT = Op.getValueType();
   EVT NVT = TLI.getTypeToTransformTo(*DAG.getContext(), VT);
   // Unsigned conversions may also use FP_TO_SINT, so require the signed width.
   unsigned MinIntBits = APFloat::semanticsIntSizeInBits(SrcVT.getFltSemantics(),
                                                         /*isSigned=*/true);
-  if (TLI.isTypeLegal(SrcVT) && MinIntBits <= NVT.getSizeInBits()) {
+  bool SoftPromoted =
+      getTypeAction(SrcVT) == TargetLowering::TypeSoftPromoteHalf;
+  if (MinIntBits <= NVT.getSizeInBits() &&
+      (TLI.isTypeLegal(SrcVT) || (SoftPromoted && TLI.isTypeLegal(MVT::f32)))) {
     unsigned NewOpc = TLI.getPreferredFPToIntOpcode(N->getOpcode(), SrcVT, NVT);
     if (IsStrict) {
       Lo = DAG.getNode(NewOpc, dl, {NVT, MVT::Other}, {Chain, Op});
@@ -6218,6 +6279,19 @@ SDValue DAGTypeLegalizer::PromoteIntRes_VECTOR_SPLICE(SDNode *N) {
   EVT OutVT = V0.getValueType();
 
   return DAG.getNode(N->getOpcode(), dl, OutVT, V0, V1, N->getOperand(2));
+}
+
+SDValue DAGTypeLegalizer::PromoteIntRes_VP_SPLICE(SDNode *N) {
+  SDLoc dl(N);
+
+  SDValue V0 = GetPromotedInteger(N->getOperand(0));
+  SDValue V1 = GetPromotedInteger(N->getOperand(1));
+  EVT OutVT = V0.getValueType();
+
+  SmallVector<SDValue, 6> NewOps(N->ops());
+  NewOps[0] = V0;
+  NewOps[1] = V1;
+  return DAG.getNode(N->getOpcode(), dl, OutVT, NewOps);
 }
 
 SDValue DAGTypeLegalizer::PromoteIntRes_VECTOR_REPEAT(SDNode *N) {

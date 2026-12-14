@@ -15,6 +15,7 @@
 
 #include "AMDGPU.h"
 #include "AMDGPUMachineModuleInfo.h"
+#include "AMDGPUMemoryUtils.h"
 #include "GCNSubtarget.h"
 #include "llvm/ADT/BitmaskEnum.h"
 #include "llvm/ADT/StringExtras.h"
@@ -24,7 +25,6 @@
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/MemoryModelRelaxationAnnotations.h"
 #include "llvm/IR/PassManager.h"
-#include "llvm/Support/AMDGPUAddrSpace.h"
 #include "llvm/Support/AtomicOrdering.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/TargetParser/AMDGPUTargetParser.h"
@@ -34,10 +34,6 @@ using namespace llvm::AMDGPU;
 
 #define DEBUG_TYPE "si-memory-legalizer"
 #define PASS_NAME "SI Memory Legalizer"
-
-static cl::opt<bool> AmdgcnSkipCacheInvalidations(
-    "amdgcn-skip-cache-invalidations", cl::init(false), cl::Hidden,
-    cl::desc("Use this to skip inserting cache invalidating instructions."));
 
 namespace {
 
@@ -67,28 +63,6 @@ enum class SIAtomicScope {
   CLUSTER, // Promoted to AGENT on targets without workgroup clusters.
   AGENT,
   SYSTEM
-};
-
-/// The distinct address spaces supported by the AMDGPU target for
-/// atomic memory operation. Can be ORed together.
-enum class SIAtomicAddrSpace {
-  NONE = 0u,
-  GLOBAL = 1u << 0,
-  LDS = 1u << 1,
-  SCRATCH = 1u << 2,
-  GDS = 1u << 3,
-  OTHER = 1u << 4,
-
-  /// The address spaces that can be accessed by a FLAT instruction.
-  FLAT = GLOBAL | LDS | SCRATCH,
-
-  /// The address spaces that support atomic instructions.
-  ATOMIC = GLOBAL | LDS | SCRATCH | GDS,
-
-  /// All address spaces.
-  ALL = GLOBAL | LDS | SCRATCH | GDS | OTHER,
-
-  LLVM_MARK_AS_BITMASK_ENUM(/* LargestFlag = */ ALL)
 };
 
 #ifndef NDEBUG
@@ -291,14 +265,10 @@ private:
                          const char *Msg) const;
 
   /// Inspects the target synchronization scope \p SSID and determines
-  /// the SI atomic scope it corresponds to, the address spaces it
-  /// covers, and whether the memory ordering applies between address
-  /// spaces.
-  std::optional<std::tuple<SIAtomicScope, SIAtomicAddrSpace, bool>>
-  toSIAtomicScope(SyncScope::ID SSID, SIAtomicAddrSpace InstrAddrSpace) const;
-
-  /// \return Return a bit set of the address spaces accessed by \p AS.
-  SIAtomicAddrSpace toSIAtomicAddrSpace(unsigned AS) const;
+  /// the SI atomic scope it corresponds to and whether the memory ordering
+  /// applies between address spaces.
+  std::optional<std::tuple<SIAtomicScope, bool>>
+  toSIAtomicScope(SyncScope::ID SSID) const;
 
   /// \returns Info constructed from \p MI, which has at least machine memory
   /// operand.
@@ -701,50 +671,13 @@ public:
   bool runOnMachineFunction(MachineFunction &MF) override;
 };
 
-static const StringMap<SIAtomicAddrSpace> ASNames = {{
-    {"global", SIAtomicAddrSpace::GLOBAL},
-    {"local", SIAtomicAddrSpace::LDS},
-}};
-
-void diagnoseUnknownMMRAASName(const MachineInstr &MI, StringRef AS) {
-  const MachineFunction *MF = MI.getMF();
-  const Function &Fn = MF->getFunction();
-  SmallString<128> Str;
-  raw_svector_ostream OS(Str);
-  OS << "unknown address space '" << AS << "'; expected one of ";
-  ListSeparator LS;
-  for (const auto &[Name, Val] : ASNames)
-    OS << LS << '\'' << Name << '\'';
-  Fn.getContext().diagnose(
-      DiagnosticInfoUnsupported(Fn, Str.str(), MI.getDebugLoc(), DS_Warning));
-}
-
 /// Reads \p MI's MMRAs to parse the "amdgpu-synchronize-as" MMRA.
 /// If this tag isn't present, or if it has no meaningful values, returns
-/// \p none, otherwise returns the address spaces specified by the MD.
-static std::optional<SIAtomicAddrSpace>
-getSynchronizeAddrSpaceMD(const MachineInstr &MI) {
-  static constexpr StringLiteral FenceASPrefix = "amdgpu-synchronize-as";
-
-  auto MMRA = MMRAMetadata(MI.getMMRAMetadata());
-  if (!MMRA)
-    return std::nullopt;
-
-  SIAtomicAddrSpace Result = SIAtomicAddrSpace::NONE;
-  for (const auto &[Prefix, Suffix] : MMRA) {
-    if (Prefix != FenceASPrefix)
-      continue;
-
-    if (auto It = ASNames.find(Suffix); It != ASNames.end())
-      Result |= It->second;
-    else
-      diagnoseUnknownMMRAASName(MI, Suffix);
-  }
-
-  if (!any(Result))
-    return std::nullopt;
-
-  return Result;
+/// \p ATOMIC, otherwise returns the address spaces specified by the MD.
+/// Issues a diagnostic if an unexpected suffix is observed for the MMRA tag.
+static SIAtomicAddrSpace getSynchronizeAddrSpaceMD(const MachineInstr &MI) {
+  return getSynchronizeAddrSpace(MMRAMetadata(MI.getMMRAMetadata()),
+                                 &MI.getMF()->getFunction(), MI.getDebugLoc());
 }
 
 static void diagnoseUnknownAVMetadata(const MachineInstr &MI,
@@ -781,61 +714,33 @@ void SIMemOpAccess::reportUnsupported(const MachineBasicBlock::iterator &MI,
       DiagnosticInfoUnsupported(Func, Msg, MI->getDebugLoc()));
 }
 
-std::optional<std::tuple<SIAtomicScope, SIAtomicAddrSpace, bool>>
-SIMemOpAccess::toSIAtomicScope(SyncScope::ID SSID,
-                               SIAtomicAddrSpace InstrAddrSpace) const {
+std::optional<std::tuple<SIAtomicScope, bool>>
+SIMemOpAccess::toSIAtomicScope(SyncScope::ID SSID) const {
   if (SSID == SyncScope::System)
-    return std::tuple(SIAtomicScope::SYSTEM, SIAtomicAddrSpace::ATOMIC, true);
+    return std::tuple(SIAtomicScope::SYSTEM, true);
   if (SSID == MMI->getAgentSSID())
-    return std::tuple(SIAtomicScope::AGENT, SIAtomicAddrSpace::ATOMIC, true);
+    return std::tuple(SIAtomicScope::AGENT, true);
   if (SSID == MMI->getClusterSSID())
-    return std::tuple(SIAtomicScope::CLUSTER, SIAtomicAddrSpace::ATOMIC, true);
+    return std::tuple(SIAtomicScope::CLUSTER, true);
   if (SSID == MMI->getWorkgroupSSID())
-    return std::tuple(SIAtomicScope::WORKGROUP, SIAtomicAddrSpace::ATOMIC,
-                      true);
+    return std::tuple(SIAtomicScope::WORKGROUP, true);
   if (SSID == MMI->getWavefrontSSID())
-    return std::tuple(SIAtomicScope::WAVEFRONT, SIAtomicAddrSpace::ATOMIC,
-                      true);
+    return std::tuple(SIAtomicScope::WAVEFRONT, true);
   if (SSID == SyncScope::SingleThread)
-    return std::tuple(SIAtomicScope::SINGLETHREAD, SIAtomicAddrSpace::ATOMIC,
-                      true);
+    return std::tuple(SIAtomicScope::SINGLETHREAD, true);
   if (SSID == MMI->getSystemOneAddressSpaceSSID())
-    return std::tuple(SIAtomicScope::SYSTEM,
-                      SIAtomicAddrSpace::ATOMIC & InstrAddrSpace, false);
+    return std::tuple(SIAtomicScope::SYSTEM, false);
   if (SSID == MMI->getAgentOneAddressSpaceSSID())
-    return std::tuple(SIAtomicScope::AGENT,
-                      SIAtomicAddrSpace::ATOMIC & InstrAddrSpace, false);
+    return std::tuple(SIAtomicScope::AGENT, false);
   if (SSID == MMI->getClusterOneAddressSpaceSSID())
-    return std::tuple(SIAtomicScope::CLUSTER,
-                      SIAtomicAddrSpace::ATOMIC & InstrAddrSpace, false);
+    return std::tuple(SIAtomicScope::CLUSTER, false);
   if (SSID == MMI->getWorkgroupOneAddressSpaceSSID())
-    return std::tuple(SIAtomicScope::WORKGROUP,
-                      SIAtomicAddrSpace::ATOMIC & InstrAddrSpace, false);
+    return std::tuple(SIAtomicScope::WORKGROUP, false);
   if (SSID == MMI->getWavefrontOneAddressSpaceSSID())
-    return std::tuple(SIAtomicScope::WAVEFRONT,
-                      SIAtomicAddrSpace::ATOMIC & InstrAddrSpace, false);
+    return std::tuple(SIAtomicScope::WAVEFRONT, false);
   if (SSID == MMI->getSingleThreadOneAddressSpaceSSID())
-    return std::tuple(SIAtomicScope::SINGLETHREAD,
-                      SIAtomicAddrSpace::ATOMIC & InstrAddrSpace, false);
+    return std::tuple(SIAtomicScope::SINGLETHREAD, false);
   return std::nullopt;
-}
-
-SIAtomicAddrSpace SIMemOpAccess::toSIAtomicAddrSpace(unsigned AS) const {
-  if (AS == AMDGPUAS::FLAT_ADDRESS)
-    return SIAtomicAddrSpace::FLAT;
-  if (AS == AMDGPUAS::GLOBAL_ADDRESS)
-    return SIAtomicAddrSpace::GLOBAL;
-  if (AS == AMDGPUAS::LOCAL_ADDRESS)
-    return SIAtomicAddrSpace::LDS;
-  if (AS == AMDGPUAS::PRIVATE_ADDRESS)
-    return SIAtomicAddrSpace::SCRATCH;
-  if (AS == AMDGPUAS::REGION_ADDRESS)
-    return SIAtomicAddrSpace::GDS;
-  if (AS == AMDGPUAS::BUFFER_FAT_POINTER || AS == AMDGPUAS::BUFFER_RESOURCE ||
-      AS == AMDGPUAS::BUFFER_STRIDED_POINTER)
-    return SIAtomicAddrSpace::GLOBAL;
-
-  return SIAtomicAddrSpace::OTHER;
 }
 
 // TODO: Consider moving single-wave workgroup->wavefront scope relaxation to an
@@ -903,20 +808,15 @@ std::optional<SIMemOpInfo> SIMemOpAccess::constructFromMIWithMMO(
   SIAtomicAddrSpace OrderingAddrSpace = SIAtomicAddrSpace::NONE;
   bool IsCrossAddressSpaceOrdering = false;
   if (Ordering != AtomicOrdering::NotAtomic) {
-    auto ScopeOrNone = toSIAtomicScope(SSID, InstrAddrSpace);
+    auto ScopeOrNone = toSIAtomicScope(SSID);
     if (!ScopeOrNone) {
       reportUnsupported(MI, "unsupported atomic synchronization scope");
       return std::nullopt;
     }
-    std::tie(Scope, OrderingAddrSpace, IsCrossAddressSpaceOrdering) =
-        *ScopeOrNone;
-    if (!OrderingAddrSpace ||
-        ((OrderingAddrSpace & SIAtomicAddrSpace::ATOMIC) !=
-         OrderingAddrSpace) ||
-        !(InstrAddrSpace & SIAtomicAddrSpace::ATOMIC)) {
-      reportUnsupported(MI, "Unsupported atomic address space");
-      return std::nullopt;
-    }
+    std::tie(Scope, IsCrossAddressSpaceOrdering) = *ScopeOrNone;
+    OrderingAddrSpace = SIAtomicAddrSpace::ATOMIC;
+    if (!IsCrossAddressSpaceOrdering)
+      OrderingAddrSpace &= InstrAddrSpace;
   }
   return SIMemOpInfo(ST, Ordering, Scope, OrderingAddrSpace, InstrAddrSpace,
                      IsCrossAddressSpaceOrdering, FailureOrdering, IsVolatile,
@@ -964,30 +864,18 @@ SIMemOpAccess::getAtomicFenceInfo(const MachineBasicBlock::iterator &MI) const {
     static_cast<AtomicOrdering>(MI->getOperand(0).getImm());
 
   SyncScope::ID SSID = static_cast<SyncScope::ID>(MI->getOperand(1).getImm());
-  auto ScopeOrNone = toSIAtomicScope(SSID, SIAtomicAddrSpace::ATOMIC);
+  auto ScopeOrNone = toSIAtomicScope(SSID);
   if (!ScopeOrNone) {
     reportUnsupported(MI, "unsupported atomic synchronization scope");
     return std::nullopt;
   }
 
   SIAtomicScope Scope = SIAtomicScope::NONE;
-  SIAtomicAddrSpace OrderingAddrSpace = SIAtomicAddrSpace::NONE;
   bool IsCrossAddressSpaceOrdering = false;
-  std::tie(Scope, OrderingAddrSpace, IsCrossAddressSpaceOrdering) =
-      *ScopeOrNone;
+  std::tie(Scope, IsCrossAddressSpaceOrdering) = *ScopeOrNone;
 
-  if (OrderingAddrSpace != SIAtomicAddrSpace::ATOMIC) {
-    // We currently expect refineOrderingAS to be the only place that
-    // can refine the AS ordered by the fence.
-    // If that changes, we need to review the semantics of that function
-    // in case it needs to preserve certain address spaces.
-    reportUnsupported(MI, "Unsupported atomic address space");
-    return std::nullopt;
-  }
-
-  auto SynchronizeAS = getSynchronizeAddrSpaceMD(*MI);
-  if (SynchronizeAS)
-    OrderingAddrSpace = *SynchronizeAS;
+  SIAtomicAddrSpace OrderingAddrSpace = SIAtomicAddrSpace::ATOMIC;
+  OrderingAddrSpace &= getSynchronizeAddrSpaceMD(*MI);
 
   return SIMemOpInfo(ST, Ordering, Scope, OrderingAddrSpace,
                      SIAtomicAddrSpace::ATOMIC, IsCrossAddressSpaceOrdering,
@@ -1034,7 +922,7 @@ static bool isNonVolatileMemoryAccess(const MachineInstr &MI) {
 SICacheControl::SICacheControl(const GCNSubtarget &ST, bool TgSplit) : ST(ST) {
   TII = ST.getInstrInfo();
   IV = getIsaVersion(ST.getCPU());
-  InsertCacheInv = !AmdgcnSkipCacheInvalidations;
+  InsertCacheInv = !ST.getCLOpts().skip_cache_invalidations;
   TgSplitEnabled = TgSplit;
 }
 
@@ -1907,7 +1795,8 @@ bool SIGfx12CacheControl::insertWaitsBeforeSystemScopeStore(
   BuildMI(MBB, MI, DL, TII->get(S_WAIT_LOADCNT_soft)).addImm(0);
   if (ST.hasImageInsts()) {
     BuildMI(MBB, MI, DL, TII->get(S_WAIT_SAMPLECNT_soft)).addImm(0);
-    BuildMI(MBB, MI, DL, TII->get(S_WAIT_BVHCNT_soft)).addImm(0);
+    if (ST.hasAnyBVHInsts())
+      BuildMI(MBB, MI, DL, TII->get(S_WAIT_BVHCNT_soft)).addImm(0);
   }
   BuildMI(MBB, MI, DL, TII->get(S_WAIT_KMCNT_soft)).addImm(0);
   BuildMI(MBB, MI, DL, TII->get(S_WAIT_STORECNT_soft)).addImm(0);
@@ -2016,7 +1905,8 @@ bool SIGfx12CacheControl::insertWait(MachineBasicBlock::iterator &MI,
     // This also applies to fences. Fences cannot pair with an instruction
     // tracked with bvh/samplecnt as we don't have any atomics that do that.
     if (!AtomicsOnly && ST.hasImageInsts()) {
-      BuildMI(MBB, MI, DL, TII->get(AMDGPU::S_WAIT_BVHCNT_soft)).addImm(0);
+      if (ST.hasAnyBVHInsts())
+        BuildMI(MBB, MI, DL, TII->get(AMDGPU::S_WAIT_BVHCNT_soft)).addImm(0);
       BuildMI(MBB, MI, DL, TII->get(AMDGPU::S_WAIT_SAMPLECNT_soft)).addImm(0);
     }
     BuildMI(MBB, MI, DL, TII->get(AMDGPU::S_WAIT_LOADCNT_soft)).addImm(0);
@@ -2398,6 +2288,14 @@ bool SIMemoryLegalizer::expandLoad(const SIMemOpInfo &MOI,
     if (MOI.isCooperative())
       Changed |= CC->handleCooperativeAtomic(*MI);
 
+    if (MOI.isNonTemporal())
+      Changed |= CC->enableVolatileAndOrNonTemporal(
+          MI, MOI.getInstrAddrSpace(), SIMemOp::LOAD, /*IsVolatile=*/false,
+          /*IsNonTemporal=*/true);
+
+    Changed |= CC->finalizeLoad(MI);
+    Changed |= CC->setCFS(MI, MOI.getCFS());
+
     if (Order == AtomicOrdering::SequentiallyConsistent)
       Changed |= CC->insertWait(MI, MOI.getScope(), MOI.getOrderingAddrSpace(),
                                 SIMemOp::LOAD | SIMemOp::STORE,
@@ -2417,8 +2315,6 @@ bool SIMemoryLegalizer::expandLoad(const SIMemOpInfo &MOI,
       }
     }
 
-    Changed |= CC->finalizeLoad(MI);
-    Changed |= CC->setCFS(MI, MOI.getCFS());
     return Changed;
   }
 
@@ -2461,6 +2357,11 @@ bool SIMemoryLegalizer::expandStore(const SIMemOpInfo &MOI,
     // the scope of the instruction to a greater scope.
     if (MOI.isCooperative())
       Changed |= CC->handleCooperativeAtomic(*MI);
+
+    if (MOI.isNonTemporal())
+      Changed |= CC->enableVolatileAndOrNonTemporal(
+          MI, MOI.getInstrAddrSpace(), SIMemOp::STORE, /*IsVolatile=*/false,
+          /*IsNonTemporal=*/true);
 
     if (MOI.getOrdering() == AtomicOrdering::Release ||
         MOI.getOrdering() == AtomicOrdering::SequentiallyConsistent) {

@@ -283,7 +283,7 @@ void X86FrameLowering::emitSPUpdate(MachineBasicBlock &MBB,
     if (isSub && !isEAXLiveIn(MBB))
       Reg = Rax;
     else
-      Reg = getX86SubSuperRegister(TRI->findDeadCallerSavedReg(MBB, MBBI),
+      Reg = getX86SubSuperRegister(TRI->findDeadScratchReg(MBB, MBBI),
                                    Uses64BitFramePtr ? 64 : 32);
 
     unsigned AddSubRROpc = isSub ? getSUBrrOpcode(Uses64BitFramePtr)
@@ -340,7 +340,7 @@ void X86FrameLowering::emitSPUpdate(MachineBasicBlock &MBB,
       // Use push / pop for slot sized adjustments as a size optimization. We
       // need to find a dead register when using pop.
       unsigned Reg = isSub ? (unsigned)(Is64Bit ? X86::RAX : X86::EAX)
-                           : TRI->findDeadCallerSavedReg(MBB, MBBI);
+                           : TRI->findDeadScratchReg(MBB, MBBI);
       if (Reg) {
         unsigned Opc = isSub ? (Is64Bit ? X86::PUSH64r : X86::PUSH32r)
                              : (Is64Bit ? X86::POP64r : X86::POP32r);
@@ -2942,8 +2942,9 @@ void X86FrameLowering::emitEpilogue(MachineFunction &MF,
     }
   }
 
-  // Emit tilerelease for AMX kernel.
-  if (X86FI->getAMXProgModel() == AMXProgModelEnum::ManagedRA)
+  // Emit tilerelease for AMX/ACE kernel.
+  if (X86FI->getAMXProgModel() == AMXProgModelEnum::ManagedRA ||
+      X86FI->getACEProgModel() == ACEProgModelEnum::ACE_ManagedRA)
     BuildMI(MBB, Terminator, DL, TII.get(X86::TILERELEASE));
 
   if (NeedsWin64CFI && MF.hasWinCFI())
@@ -4028,11 +4029,11 @@ bool X86FrameLowering::adjustStackWithPops(MachineBasicBlock &MBB,
   if (NumPops != 1 && NumPops != 2)
     return false;
 
-  // Handle only the trivial case where the adjustment directly follows
-  // a call. This is the most common one, anyway.
+  // Handle only the trivial case where the adjustment follows a call, ignoring
+  // debug instructions. This is the most common one, anyway.
   if (MBBI == MBB.begin())
     return false;
-  MachineBasicBlock::iterator Prev = std::prev(MBBI);
+  MachineBasicBlock::iterator Prev = prev_nodbg(MBBI, MBB.begin());
   if (!Prev->isCall() || !Prev->getOperand(1).isRegMask())
     return false;
 
