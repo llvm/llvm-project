@@ -7376,6 +7376,28 @@ static bool getTargetShuffleInputs(SDValue Op, SmallVectorImpl<SDValue> &Inputs,
                                 ResolveKnownElts);
 }
 
+// Attempt to fold shuffle(x) -> x iff every element is referenced.
+//
+// Since we peek through a bitcast, we need to be careful if the base vector
+// type has smaller elements than the original type. To address this, we check
+// that we can scale the shuffle mask to original element count. Its slightly
+// overly conservative, but we can relax this later if needed.
+static SDValue peekThroughCompletePermute(const SDLoc &DL, SDValue Op,
+                                          const SelectionDAG &DAG) {
+  EVT VecVT = Op.getValueType();
+  SmallVector<int, 32> ShuffleMask;
+  SmallVector<SDValue, 2> ShuffleInputs;
+  if (VecVT.isVector() &&
+      getTargetShuffleInputs(peekThroughBitcasts(Op), ShuffleInputs,
+                             ShuffleMask, DAG) &&
+      ShuffleInputs.size() == 1 && isCompletePermute(ShuffleMask) &&
+      ShuffleInputs[0].getValueSizeInBits() == VecVT.getSizeInBits() &&
+      canScaleShuffleElements(ShuffleMask, VecVT.getVectorNumElements())) {
+    return ShuffleInputs[0];
+  }
+  return SDValue();
+}
+
 // Attempt to create a scalar/subvector broadcast from the base MemSDNode.
 static SDValue getBROADCAST_LOAD(unsigned Opcode, const SDLoc &DL, EVT VT,
                                  EVT MemVT, MemSDNode *Mem, unsigned Offset,
@@ -51071,34 +51093,16 @@ static SDValue combineSetCCMOVMSK(SDValue EFLAGS, X86::CondCode &CC,
   }
 
   // MOVMSK(SHUFFLE(X,u)) -> MOVMSK(X) iff every element is referenced.
-  // Since we peek through a bitcast, we need to be careful if the base vector
-  // type has smaller elements than the MOVMSK type.  In that case, even if
-  // all the elements are demanded by the shuffle mask, only the "high"
-  // elements which have highbits that align with highbits in the MOVMSK vec
-  // elements are actually demanded. A simplification of spurious operations
-  // on the "low" elements take place during other simplifications.
-  //
-  // For example:
-  // MOVMSK64(BITCAST(SHUF32 X, (1,0,3,2))) even though all the elements are
-  // demanded, because we are swapping around the result can change.
-  //
-  // To address this, we check that we can scale the shuffle mask to MOVMSK
-  // element width (this will ensure "high" elements match). Its slightly overly
-  // conservative, but fine for an edge case fold.
-  SmallVector<int, 32> ShuffleMask;
-  SmallVector<SDValue, 2> ShuffleInputs;
-  if (NumElts <= CmpBits &&
-      getTargetShuffleInputs(peekThroughBitcasts(Vec), ShuffleInputs,
-                             ShuffleMask, DAG) &&
-      ShuffleInputs.size() == 1 && isCompletePermute(ShuffleMask) &&
-      ShuffleInputs[0].getValueSizeInBits() == VecVT.getSizeInBits() &&
-      canScaleShuffleElements(ShuffleMask, NumElts)) {
+  if (NumElts <= CmpBits) {
     SDLoc DL(EFLAGS);
-    SDValue Result = DAG.getBitcast(VecVT, ShuffleInputs[0]);
-    Result = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, Result);
-    Result =
-        DAG.getZExtOrTrunc(Result, DL, EFLAGS.getOperand(0).getValueType());
-    return DAG.getNode(X86ISD::CMP, DL, MVT::i32, Result, EFLAGS.getOperand(1));
+    if (SDValue VecSrc = peekThroughCompletePermute(DL, Vec, DAG)) {
+      SDValue Result = DAG.getBitcast(VecVT, VecSrc);
+      Result = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, Result);
+      Result =
+          DAG.getZExtOrTrunc(Result, DL, EFLAGS.getOperand(0).getValueType());
+      return DAG.getNode(X86ISD::CMP, DL, MVT::i32, Result,
+                         EFLAGS.getOperand(1));
+    }
   }
 
   // MOVMSKPS(V) !=/== 0 -> TESTPS(V,V)
