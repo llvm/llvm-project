@@ -6265,6 +6265,7 @@ public:
       static const std::pair<const char *, const char *> Simple[] = {
           {"box", "Box"},
           {"vector", "Vec"},
+          {"map", "std::collections::BTreeMap"},
           {"optional", "Option"},
           {"expected", "Result"},
           {"rc", "std::rc::Rc"},
