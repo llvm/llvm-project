@@ -22,6 +22,25 @@
 #include "clang/Sema/Scope.h"
 using namespace clang;
 
+Parser::ReenterTemplateScopeRAII::ReenterTemplateScopeRAII(Parser &P,
+                                                           Decl *MaybeTemplated,
+                                                           bool Enter)
+    : Scopes(P), CurTemplateDepthTracker(P.TemplateParameterDepth) {
+  if (Enter)
+    CurTemplateDepthTracker.addDepth(
+        P.ReenterTemplateScopes(Scopes, MaybeTemplated));
+}
+
+Parser::ReenterTemplateScopeRAII::ReenterTemplateScopeRAII(Parser &P,
+                                                           const Declarator &D)
+    : Scopes(P), CurTemplateDepthTracker(P.TemplateParameterDepth) {
+  const auto *Params = D.getInventedTemplateParameterList();
+  if (Params && Params->getParam(0)->isImplicit()) {
+    Scopes.Enter(Scope::TemplateParamScope);
+    ++CurTemplateDepthTracker;
+  }
+}
+
 unsigned Parser::ReenterTemplateScopes(MultiParseScope &S, Decl *D) {
   return Actions.ActOnReenterTemplateScope(D, [&] {
     S.Enter(Scope::TemplateParamScope);
@@ -1509,7 +1528,7 @@ void Parser::ParseLateTemplatedFuncDef(LateParsedTemplate &LPT) {
   // Append the current token at the end of the new token stream so that it
   // doesn't get lost.
   LPT.Toks.push_back(Tok);
-  PP.EnterTokenStream(LPT.Toks, true, /*IsReinject*/true);
+  PP.EnterTokenStream(LPT.Toks, TokenStreamMode::Reinject);
 
   // Consume the previously pushed token.
   ConsumeAnyToken(/*ConsumeCodeCompletionTok=*/true);

@@ -271,7 +271,12 @@ ProgramStateRef CallEvent::invalidateRegions(unsigned BlockCount,
 
   // Indexes of arguments whose values will be preserved by the call.
   llvm::SmallSet<unsigned, 4> PreserveArgs;
-  if (!argumentsMayEscape())
+  // FIXME: this 'hasVoidPointerToNonConstArg()' check is an ugly workaround
+  // that partially mitigates the bug that if an escaping pointer-to-const and
+  // an escaping pointer-to-non-const both point into the same base region,
+  // then the analyzer will ignore that one of them is pointer-to-non-const.
+  // Once that bug is fixed, 'findPtrToConstParams' should be unconditional.
+  if (!hasVoidPointerToNonConstArg())
     findPtrToConstParams(PreserveArgs, *this);
 
   // We should not preserve the contents of the region pointed by "this" when

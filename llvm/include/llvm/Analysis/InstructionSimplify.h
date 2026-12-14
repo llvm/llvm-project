@@ -47,8 +47,6 @@ class Function;
 class Instruction;
 class CmpPredicate;
 class LoadInst;
-struct LoopStandardAnalysisResults;
-class Pass;
 template <class T, unsigned n> class SmallSetVector;
 class TargetLibraryInfo;
 class Type;
@@ -313,16 +311,6 @@ LLVM_ABI bool replaceAndRecursivelySimplify(
     Instruction *I, Value *SimpleV, const TargetLibraryInfo *TLI = nullptr,
     const DominatorTree *DT = nullptr, AssumptionCache *AC = nullptr,
     SmallSetVector<Instruction *, 8> *UnsimplifiedUsers = nullptr);
-
-// These helper functions return a SimplifyQuery structure that contains as
-// many of the optional analysis we use as are currently valid.  This is the
-// strongly preferred way of constructing SimplifyQuery in passes.
-LLVM_ABI const SimplifyQuery getBestSimplifyQuery(Pass &, Function &);
-template <class T, class... TArgs>
-const SimplifyQuery getBestSimplifyQuery(AnalysisManager<T, TArgs...> &,
-                                         Function &);
-LLVM_ABI const SimplifyQuery getBestSimplifyQuery(LoopStandardAnalysisResults &,
-                                                  const DataLayout &);
 } // end namespace llvm
 
 #endif
