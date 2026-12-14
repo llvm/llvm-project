@@ -9,7 +9,8 @@ define i16 @test1(float %f) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x float> poison, float [[TMP2]], i64 0
 ; CHECK-NEXT:    [[TMP48:%.*]] = tail call <4 x float> @llvm.x86.sse.min.ss(<4 x float> [[TMP3]], <4 x float> <float 6.553500e+04, float poison, float poison, float poison>)
 ; CHECK-NEXT:    [[TMP59:%.*]] = tail call <4 x float> @llvm.x86.sse.max.ss(<4 x float> [[TMP48]], <4 x float> <float 0.000000e+00, float poison, float poison, float poison>)
-; CHECK-NEXT:    [[TMP_UPGRD_1:%.*]] = tail call i32 @llvm.x86.sse.cvttss2si(<4 x float> [[TMP59]])
+; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <4 x float> [[TMP59]], i64 0
+; CHECK-NEXT:    [[TMP_UPGRD_1:%.*]] = call i32 @llvm.x86.cvttss2si.i32(float [[TMP4]])
 ; CHECK-NEXT:    [[TMP69:%.*]] = trunc i32 [[TMP_UPGRD_1]] to i16
 ; CHECK-NEXT:    ret i16 [[TMP69]]
 ;
@@ -28,12 +29,10 @@ define i16 @test1(float %f) {
 
 define i64 @test3(float %f, double %d) {
 ; CHECK-LABEL: @test3(
-; CHECK-NEXT:    [[V03:%.*]] = insertelement <4 x float> poison, float [[F:%.*]], i64 0
-; CHECK-NEXT:    [[TMP0:%.*]] = tail call i32 @llvm.x86.sse.cvtss2si(<4 x float> [[V03]])
+; CHECK-NEXT:    [[TMP0:%.*]] = call i32 @llvm.x86.cvtss2si.i32(float [[F:%.*]])
 ; CHECK-NEXT:    [[V13:%.*]] = insertelement <4 x float> poison, float [[F]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = tail call i64 @llvm.x86.sse.cvtss2si64(<4 x float> [[V13]])
-; CHECK-NEXT:    [[V23:%.*]] = insertelement <4 x float> poison, float [[F]], i64 0
-; CHECK-NEXT:    [[TMP2:%.*]] = tail call i32 @llvm.x86.sse.cvttss2si(<4 x float> [[V23]])
+; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @llvm.x86.cvttss2si.i32(float [[F]])
 ; CHECK-NEXT:    [[V33:%.*]] = insertelement <4 x float> poison, float [[F]], i64 0
 ; CHECK-NEXT:    [[TMP3:%.*]] = tail call i64 @llvm.x86.sse.cvttss2si64(<4 x float> [[V33]])
 ; CHECK-NEXT:    [[V41:%.*]] = insertelement <2 x double> poison, double [[D:%.*]], i64 0
@@ -108,4 +107,31 @@ declare i64 @llvm.x86.sse.cvttss2si64(<4 x float>)
 declare i32 @llvm.x86.sse2.cvtsd2si(<2 x double>)
 declare i64 @llvm.x86.sse2.cvtsd2si64(<2 x double>)
 declare i32 @llvm.x86.sse2.cvttsd2si(<2 x double>)
+
+; strictfp keeps llvm.x86.sse.cvtss2si.
+define i32 @cvtss2si_strictfp(float %f) strictfp {
+; CHECK-LABEL: @cvtss2si_strictfp(
+; CHECK-NEXT:    [[V3:%.*]] = insertelement <4 x float> poison, float [[F:%.*]], i64 0
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.x86.sse.cvtss2si(<4 x float> [[V3]]) #[[ATTR1:[0-9]+]]
+; CHECK-NEXT:    ret i32 [[R]]
+  %v0 = insertelement <4 x float> poison, float %f, i32 0
+  %v1 = insertelement <4 x float> %v0, float 0.000000e+00, i32 1
+  %v2 = insertelement <4 x float> %v1, float 0.000000e+00, i32 2
+  %v3 = insertelement <4 x float> %v2, float 0.000000e+00, i32 3
+  %r = call i32 @llvm.x86.sse.cvtss2si(<4 x float> %v3) strictfp
+  ret i32 %r
+}
+
+define i32 @cvttss2si_strictfp(float %f) strictfp {
+; CHECK-LABEL: @cvttss2si_strictfp(
+; CHECK-NEXT:    [[V3:%.*]] = insertelement <4 x float> poison, float [[F:%.*]], i64 0
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.x86.sse.cvttss2si(<4 x float> [[V3]]) #[[ATTR1]]
+; CHECK-NEXT:    ret i32 [[R]]
+  %v0 = insertelement <4 x float> poison, float %f, i32 0
+  %v1 = insertelement <4 x float> %v0, float 0.000000e+00, i32 1
+  %v2 = insertelement <4 x float> %v1, float 0.000000e+00, i32 2
+  %v3 = insertelement <4 x float> %v2, float 0.000000e+00, i32 3
+  %r = call i32 @llvm.x86.sse.cvttss2si(<4 x float> %v3) strictfp
+  ret i32 %r
+}
 declare i64 @llvm.x86.sse2.cvttsd2si64(<2 x double>)
