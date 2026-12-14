@@ -487,6 +487,24 @@ template KernelEnvironmentOp
 KernelEnvironmentOp::createAndPopulate<SerialOp>(SerialOp, DeviceType,
                                                  OpBuilder &);
 
+LogicalResult AllocOp::verify() {
+  if (getAsyncOnly() && getAsyncOperand())
+    return emitError("async-only cannot appear with async operand");
+  bool hasType = static_cast<bool>(getAllocType());
+  bool hasSize = static_cast<bool>(getSize());
+  if (hasType == hasSize)
+    return emitError("must specify either allocType or size, but not both");
+  if (!hasType && !getCounts().empty())
+    return emitError("count operands require allocType");
+  return success();
+}
+
+LogicalResult FreeOp::verify() {
+  if (getAsyncOnly() && getAsyncOperand())
+    return emitError("async-only cannot appear with async operand");
+  return success();
+}
+
 LogicalResult KernelEnvironmentOp::verify() {
   if (getAsyncOnly() && getAsyncOperand())
     return emitError("async-only cannot appear with async operand");
