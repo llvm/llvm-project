@@ -65,7 +65,7 @@ struct S {
 // XDSO_TRAP-NEXT:    [[TMP1:%.*]] = call i1 @llvm.type.test(ptr [[VTABLE]], metadata !"_ZTS1S"), !nosanitize [[META2:![0-9]+]]
 // XDSO_TRAP-NEXT:    br i1 [[TMP1]], label %[[CFI_CONT:.*]], label %[[CFI_SLOWPATH:.*]], !prof [[PROF3:![0-9]+]], !nosanitize [[META2]]
 // XDSO_TRAP:       [[CFI_SLOWPATH]]:
-// XDSO_TRAP-NEXT:    call void @__cfi_slowpath(i64 -7568795971037593456, ptr [[VTABLE]]) #[[ATTR5:[0-9]+]], !nosanitize [[META2]]
+// XDSO_TRAP-NEXT:    call void @__cfi_slowpath(i64 -7568795971037593456, ptr [[VTABLE]]) #[[ATTR4:[0-9]+]], !nosanitize [[META2]]
 // XDSO_TRAP-NEXT:    br label %[[CFI_CONT]], !nosanitize [[META2]]
 // XDSO_TRAP:       [[CFI_CONT]]:
 // XDSO_TRAP-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 0
@@ -110,9 +110,8 @@ extern "C" void test(S *s) {
 // XDSO_TRAP: attributes #[[ATTR1:[0-9]+]] = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }
 // XDSO_TRAP: attributes #[[ATTR2:[0-9]+]] = { noinline nounwind "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
 // XDSO_TRAP: attributes #[[ATTR3:[0-9]+]] = { cold noreturn nounwind memory(inaccessiblemem: write) }
-// XDSO_TRAP: attributes #[[ATTR4:[0-9]+]] = { noinline nounwind "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
-// XDSO_TRAP: attributes #[[ATTR5]] = { nounwind }
-// XDSO_TRAP: attributes #[[ATTR6:[0-9]+]] = { nomerge }
+// XDSO_TRAP: attributes #[[ATTR4]] = { nounwind }
+// XDSO_TRAP: attributes #[[ATTR5:[0-9]+]] = { nomerge }
 //.
 // SPEC_TRAP: attributes #[[ATTR0]] = { mustprogress noinline nounwind optnone "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
 // SPEC_TRAP: attributes #[[ATTR1:[0-9]+]] = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }

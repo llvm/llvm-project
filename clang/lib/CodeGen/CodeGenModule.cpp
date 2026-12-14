@@ -3261,6 +3261,27 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
     B.addAttribute(*Attr);
   }
 
+  if (getTriple().isX86() && !F->hasFnAttribute("min-legal-vector-width")) {
+    // Initialize min-legal-vector-width for all X86 function definitions,
+    // including compiler-synthesized helpers (such as C++ thread_local wrappers
+    // and __clang_call_terminate) that do not go through
+    // CodeGenFunction::FinishFunction. Functions emitted via CodeGenFunction
+    // will update this attribute in FinishFunction after scanning their body.
+    uint64_t LargestVectorWidth = 0;
+    if (D)
+      if (const auto *VecWidth = D->getAttr<MinVectorWidthAttr>())
+        LargestVectorWidth = VecWidth->getVectorWidth();
+    for (const llvm::Argument &A : F->args())
+      if (const auto *VT = dyn_cast<llvm::VectorType>(A.getType()))
+        LargestVectorWidth =
+            std::max(LargestVectorWidth,
+                     VT->getPrimitiveSizeInBits().getKnownMinValue());
+    if (const auto *VT = dyn_cast<llvm::VectorType>(F->getReturnType()))
+      LargestVectorWidth = std::max(
+          LargestVectorWidth, VT->getPrimitiveSizeInBits().getKnownMinValue());
+    B.addAttribute("min-legal-vector-width", llvm::utostr(LargestVectorWidth));
+  }
+
   if (!D) {
     // Non-entry HLSL functions must always be inlined.
     if (getLangOpts().HLSL)
