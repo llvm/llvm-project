@@ -125,12 +125,17 @@ def TosaReduceTransposes : TosaPass<"tosa-reduce-transposes", "func::FuncOp"> {
 
 def TosaReduceReshapes
     : TosaPass<"tosa-reduce-reshapes", "func::FuncOp"> {
-  let summary = "Reduce reshapes through elementwise operators and casts";
+  let summary = "Reduce reshapes through elementwise operators, casts and transposes";
   let description = [{
     Propagates statically shaped, rank-expanding TOSA reshapes backward through
     single-use chains of elementwise operators and casts. This allows
     consecutive reshapes to be composed and reshapes of constants to be folded
     into their constant attributes.
+
+    Also propagates reshapes that only insert unit dimensions backward through
+    single-use transposes of statically shaped tensors with ordinary scalar
+    elements, adjusting the permutation to account for the inserted dimensions.
+    This can expose transposes to their consumers, enabling further fusion.
   }];
 }
 

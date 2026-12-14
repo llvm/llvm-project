@@ -162,13 +162,82 @@ struct PropagateExpandingReshape : public OpRewritePattern<tosa::ReshapeOp> {
   }
 };
 
+/// Move a reshape that only inserts unit dimensions before a transpose.
+/// Keeping inserted dimensions at the same positions on both sides of the
+/// transpose leaves only the original dimensions to be permuted. For example,
+/// transpose [N, K] -> [K, N], then reshape to [1, K, N], becomes a reshape to
+/// [1, N, K] followed by a transpose with permutation [0, 2, 1].
+struct PropagateUnitExpandingReshapeThroughTranspose
+    : public OpRewritePattern<tosa::ReshapeOp> {
+  using OpRewritePattern::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(tosa::ReshapeOp reshape,
+                                PatternRewriter &rewriter) const override {
+    auto transpose = reshape.getInput1().getDefiningOp<tosa::TransposeOp>();
+    if (!transpose || !transpose->hasOneUse())
+      return failure();
+
+    auto inputType =
+        dyn_cast<RankedTensorType>(transpose.getInput1().getType());
+    auto sourceType = dyn_cast<RankedTensorType>(transpose.getType());
+    auto targetType = dyn_cast<RankedTensorType>(reshape.getType());
+    if (!inputType || !sourceType || !targetType ||
+        !inputType.hasStaticShape() || !sourceType.hasStaticShape() ||
+        !targetType.hasStaticShape() ||
+        targetType.getRank() <= sourceType.getRank())
+      return failure();
+
+    // Limit this rewrite to ordinary scalar elements. Block-scaled types have
+    // additional restrictions on the innermost dimension.
+    if (!inputType.getElementType().isIntOrIndexOrFloat())
+      return failure();
+
+    // Map each original dimension to its position in the expanded shape.
+    // Any unmatched target dimension must be a newly inserted unit dimension.
+    SmallVector<int32_t> expandedDims;
+    SmallVector<int32_t> expandedPerms(targetType.getRank());
+    for (int32_t dim = 0; dim < targetType.getRank(); ++dim) {
+      if (expandedDims.size() < static_cast<size_t>(sourceType.getRank()) &&
+          targetType.getDimSize(dim) ==
+              sourceType.getDimSize(expandedDims.size())) {
+        expandedDims.push_back(dim);
+      } else if (targetType.getDimSize(dim) == 1) {
+        expandedPerms[dim] = dim;
+      } else {
+        return failure();
+      }
+    }
+    if (expandedDims.size() != static_cast<size_t>(sourceType.getRank()))
+      return failure();
+
+    SmallVector<int64_t> expandedShape(targetType.getRank(), 1);
+    ArrayRef<int32_t> perms = transpose.getPerms();
+    for (auto [dim, expandedDim] : llvm::enumerate(expandedDims)) {
+      expandedShape[expandedDim] = inputType.getDimSize(dim);
+      expandedPerms[expandedDim] = expandedDims[perms[dim]];
+    }
+
+    Location loc = reshape.getLoc();
+    Value shape = getTosaConstShape(rewriter, loc, expandedShape);
+    Value expanded =
+        tosa::ReshapeOp::create(rewriter, loc, inputType.clone(expandedShape),
+                                transpose.getInput1(), shape);
+    rewriter.replaceOpWithNewOp<tosa::TransposeOp>(
+        reshape, targetType, expanded,
+        rewriter.getDenseI32ArrayAttr(expandedPerms));
+    rewriter.eraseOp(transpose);
+    return success();
+  }
+};
+
 struct TosaReduceReshapes final
     : public tosa::impl::TosaReduceReshapesBase<TosaReduceReshapes> {
   using Base::Base;
 
   void runOnOperation() override {
     RewritePatternSet patterns(&getContext());
-    patterns.add<PropagateExpandingReshape>(&getContext());
+    patterns.add<PropagateExpandingReshape,
+                 PropagateUnitExpandingReshapeThroughTranspose>(&getContext());
     if (failed(applyPatternsGreedily(getOperation(), std::move(patterns)))) {
       signalPassFailure();
     }

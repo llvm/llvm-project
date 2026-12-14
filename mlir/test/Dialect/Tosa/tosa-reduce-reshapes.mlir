@@ -216,3 +216,209 @@ func.func @keep_shared_non_splat_constant(%arg0: tensor<6xf32>) -> (tensor<2x3xf
   %reshape = tosa.reshape %add, %shape : (tensor<6xf32>, !tosa.shape<2>) -> tensor<2x3xf32>
   return %reshape, %constant : tensor<2x3xf32>, tensor<6xf32>
 }
+
+// -----
+
+// A leading unit dimension moves before each matmul input transpose.
+// CHECK-LABEL: @propagate_through_matmul_input_transposes
+// CHECK-DAG: %[[LHS:.*]] = tosa.reshape %arg0{{.*}} -> tensor<1x4x2xf32>
+// CHECK-DAG: %[[LT:.*]] = tosa.transpose %[[LHS]] perms([0, 2, 1]) : (tensor<1x4x2xf32>) -> tensor<1x2x4xf32>
+// CHECK-DAG: %[[RHS:.*]] = tosa.reshape %arg1{{.*}} -> tensor<1x3x4xf32>
+// CHECK-DAG: %[[RT:.*]] = tosa.transpose %[[RHS]] perms([0, 2, 1]) : (tensor<1x3x4xf32>) -> tensor<1x4x3xf32>
+// CHECK: %[[RESULT:.*]] = tosa.matmul %[[LT]], %[[RT]],
+// CHECK: return %[[RESULT]]
+func.func @propagate_through_matmul_input_transposes(%arg0: tensor<4x2xf32>, %arg1: tensor<3x4xf32>) -> tensor<1x2x3xf32> {
+  %zero = tosa.const values(dense<0.0> : tensor<1xf32>) : () -> tensor<1xf32>
+  %lhs_shape = tosa.const_shape values(dense<[1, 2, 4]> : tensor<3xindex>) : () -> !tosa.shape<3>
+  %rhs_shape = tosa.const_shape values(dense<[1, 4, 3]> : tensor<3xindex>) : () -> !tosa.shape<3>
+  %lhs_transpose = tosa.transpose %arg0 perms([1, 0]) : (tensor<4x2xf32>) -> tensor<2x4xf32>
+  %lhs = tosa.reshape %lhs_transpose, %lhs_shape : (tensor<2x4xf32>, !tosa.shape<3>) -> tensor<1x2x4xf32>
+  %rhs_transpose = tosa.transpose %arg1 perms([1, 0]) : (tensor<3x4xf32>) -> tensor<4x3xf32>
+  %rhs = tosa.reshape %rhs_transpose, %rhs_shape : (tensor<4x3xf32>, !tosa.shape<3>) -> tensor<1x4x3xf32>
+  %result = tosa.matmul %lhs, %rhs, %zero, %zero : (tensor<1x2x4xf32>, tensor<1x4x3xf32>, tensor<1xf32>, tensor<1xf32>) -> tensor<1x2x3xf32>
+  return %result : tensor<1x2x3xf32>
+}
+
+// -----
+
+// The consumer need not be matmul, and units may be inserted at any position.
+// CHECK-LABEL: @propagate_multiple_unit_dimensions
+// CHECK: %[[RESHAPE:.*]] = tosa.reshape %arg0{{.*}} -> tensor<1x2x1x3x4x1xi32>
+// CHECK: %[[TRANSPOSE:.*]] = tosa.transpose %[[RESHAPE]] perms([0, 4, 2, 1, 3, 5]) : (tensor<1x2x1x3x4x1xi32>) -> tensor<1x4x1x2x3x1xi32>
+// CHECK: return %[[TRANSPOSE]]
+func.func @propagate_multiple_unit_dimensions(%arg0: tensor<2x3x4xi32>) -> tensor<1x4x1x2x3x1xi32> {
+  %transpose = tosa.transpose %arg0 perms([2, 0, 1]) : (tensor<2x3x4xi32>) -> tensor<4x2x3xi32>
+  %shape = tosa.const_shape values(dense<[1, 4, 1, 2, 3, 1]> : tensor<6xindex>) : () -> !tosa.shape<6>
+  %reshape = tosa.reshape %transpose, %shape : (tensor<4x2x3xi32>, !tosa.shape<6>) -> tensor<1x4x1x2x3x1xi32>
+  return %reshape : tensor<1x4x1x2x3x1xi32>
+}
+
+// -----
+
+// Existing unit dimensions must still participate in the original permutation.
+// CHECK-LABEL: @propagate_with_existing_unit_dimension
+// CHECK: %[[RESHAPE:.*]] = tosa.reshape %arg0{{.*}} -> tensor<1x2x1x1x3x1xf32>
+// CHECK: %[[TRANSPOSE:.*]] = tosa.transpose %[[RESHAPE]] perms([0, 4, 2, 1, 3, 5]) : (tensor<1x2x1x1x3x1xf32>) -> tensor<1x3x1x2x1x1xf32>
+// CHECK: return %[[TRANSPOSE]]
+func.func @propagate_with_existing_unit_dimension(%arg0: tensor<2x1x3xf32>) -> tensor<1x3x1x2x1x1xf32> {
+  %transpose = tosa.transpose %arg0 perms([2, 0, 1]) : (tensor<2x1x3xf32>) -> tensor<3x2x1xf32>
+  %shape = tosa.const_shape values(dense<[1, 3, 1, 2, 1, 1]> : tensor<6xindex>) : () -> !tosa.shape<6>
+  %reshape = tosa.reshape %transpose, %shape : (tensor<3x2x1xf32>, !tosa.shape<6>) -> tensor<1x3x1x2x1x1xf32>
+  return %reshape : tensor<1x3x1x2x1x1xf32>
+}
+
+// -----
+
+// Propagation through elementwise operations can expose the transpose pattern.
+// CHECK-LABEL: @propagate_through_transpose_and_cast
+// CHECK: %[[RESHAPE:.*]] = tosa.reshape %arg0{{.*}} -> tensor<1x3x4xf16>
+// CHECK: %[[TRANSPOSE:.*]] = tosa.transpose %[[RESHAPE]] perms([0, 2, 1])
+// CHECK: %[[CAST:.*]] = tosa.cast %[[TRANSPOSE]]{{.*}} : (tensor<1x4x3xf16>) -> tensor<1x4x3xf32>
+// CHECK: return %[[CAST]]
+func.func @propagate_through_transpose_and_cast(%arg0: tensor<3x4xf16>) -> tensor<1x4x3xf32> {
+  %transpose = tosa.transpose %arg0 perms([1, 0]) : (tensor<3x4xf16>) -> tensor<4x3xf16>
+  %cast = tosa.cast %transpose : (tensor<4x3xf16>) -> tensor<4x3xf32>
+  %shape = tosa.const_shape values(dense<[1, 4, 3]> : tensor<3xindex>) : () -> !tosa.shape<3>
+  %reshape = tosa.reshape %cast, %shape : (tensor<4x3xf32>, !tosa.shape<3>) -> tensor<1x4x3xf32>
+  return %reshape : tensor<1x4x3xf32>
+}
+
+// -----
+
+// Moving the expansion before the transpose lets inverse reshapes cancel.
+// CHECK-LABEL: @fold_reshape_before_transpose
+// CHECK-NOT: tosa.reshape
+// CHECK: %[[TRANSPOSE:.*]] = tosa.transpose %arg0 perms([0, 2, 1])
+// CHECK-NOT: tosa.reshape
+// CHECK: return %[[TRANSPOSE]]
+func.func @fold_reshape_before_transpose(%arg0: tensor<1x3x4xf32>) -> tensor<1x4x3xf32> {
+  %input_shape = tosa.const_shape values(dense<[3, 4]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %input = tosa.reshape %arg0, %input_shape : (tensor<1x3x4xf32>, !tosa.shape<2>) -> tensor<3x4xf32>
+  %transpose = tosa.transpose %input perms([1, 0]) : (tensor<3x4xf32>) -> tensor<4x3xf32>
+  %shape = tosa.const_shape values(dense<[1, 4, 3]> : tensor<3xindex>) : () -> !tosa.shape<3>
+  %reshape = tosa.reshape %transpose, %shape : (tensor<4x3xf32>, !tosa.shape<3>) -> tensor<1x4x3xf32>
+  return %reshape : tensor<1x4x3xf32>
+}
+
+// -----
+
+// A shared reshape can be replaced without duplicating the transpose.
+// CHECK-LABEL: @propagate_shared_transpose_reshape_result
+// CHECK: %[[RESHAPE:.*]] = tosa.reshape %arg0{{.*}} -> tensor<1x3x4xf32>
+// CHECK: %[[TRANSPOSE:.*]] = tosa.transpose %[[RESHAPE]] perms([0, 2, 1])
+// CHECK-NOT: tosa.transpose
+// CHECK: return %[[TRANSPOSE]], %[[TRANSPOSE]]
+func.func @propagate_shared_transpose_reshape_result(%arg0: tensor<3x4xf32>) -> (tensor<1x4x3xf32>, tensor<1x4x3xf32>) {
+  %transpose = tosa.transpose %arg0 perms([1, 0]) : (tensor<3x4xf32>) -> tensor<4x3xf32>
+  %shape = tosa.const_shape values(dense<[1, 4, 3]> : tensor<3xindex>) : () -> !tosa.shape<3>
+  %reshape = tosa.reshape %transpose, %shape : (tensor<4x3xf32>, !tosa.shape<3>) -> tensor<1x4x3xf32>
+  return %reshape, %reshape : tensor<1x4x3xf32>, tensor<1x4x3xf32>
+}
+
+// -----
+
+// Keep the original chain when the transpose has another user.
+// CHECK-LABEL: @keep_shared_transpose
+// CHECK: %[[TRANSPOSE:.*]] = tosa.transpose %arg0 perms([1, 0])
+// CHECK: %[[RESHAPE:.*]] = tosa.reshape %[[TRANSPOSE]]{{.*}} -> tensor<1x4x3xf32>
+// CHECK: return %[[RESHAPE]], %[[TRANSPOSE]]
+func.func @keep_shared_transpose(%arg0: tensor<3x4xf32>) -> (tensor<1x4x3xf32>, tensor<4x3xf32>) {
+  %transpose = tosa.transpose %arg0 perms([1, 0]) : (tensor<3x4xf32>) -> tensor<4x3xf32>
+  %shape = tosa.const_shape values(dense<[1, 4, 3]> : tensor<3xindex>) : () -> !tosa.shape<3>
+  %reshape = tosa.reshape %transpose, %shape : (tensor<4x3xf32>, !tosa.shape<3>) -> tensor<1x4x3xf32>
+  return %reshape, %transpose : tensor<1x4x3xf32>, tensor<4x3xf32>
+}
+
+// -----
+
+// Splitting a non-unit dimension requires a more general rewrite.
+// CHECK-LABEL: @keep_transpose_non_unit_expansion
+// CHECK: %[[TRANSPOSE:.*]] = tosa.transpose %arg0 perms([1, 0])
+// CHECK: %[[RESHAPE:.*]] = tosa.reshape %[[TRANSPOSE]]{{.*}} -> tensor<2x2x6xf32>
+// CHECK: return %[[RESHAPE]]
+func.func @keep_transpose_non_unit_expansion(%arg0: tensor<6x4xf32>) -> tensor<2x2x6xf32> {
+  %transpose = tosa.transpose %arg0 perms([1, 0]) : (tensor<6x4xf32>) -> tensor<4x6xf32>
+  %shape = tosa.const_shape values(dense<[2, 2, 6]> : tensor<3xindex>) : () -> !tosa.shape<3>
+  %reshape = tosa.reshape %transpose, %shape : (tensor<4x6xf32>, !tosa.shape<3>) -> tensor<2x2x6xf32>
+  return %reshape : tensor<2x2x6xf32>
+}
+
+// -----
+
+// A higher rank alone does not imply that only unit dimensions were inserted.
+// CHECK-LABEL: @keep_transpose_reassociated_unit_dimensions
+// CHECK: %[[TRANSPOSE:.*]] = tosa.transpose %arg0 perms([1, 0])
+// CHECK: %[[RESHAPE:.*]] = tosa.reshape %[[TRANSPOSE]]{{.*}} -> tensor<1x2x6xf32>
+// CHECK: return %[[RESHAPE]]
+func.func @keep_transpose_reassociated_unit_dimensions(%arg0: tensor<3x4xf32>) -> tensor<1x2x6xf32> {
+  %transpose = tosa.transpose %arg0 perms([1, 0]) : (tensor<3x4xf32>) -> tensor<4x3xf32>
+  %shape = tosa.const_shape values(dense<[1, 2, 6]> : tensor<3xindex>) : () -> !tosa.shape<3>
+  %reshape = tosa.reshape %transpose, %shape : (tensor<4x3xf32>, !tosa.shape<3>) -> tensor<1x2x6xf32>
+  return %reshape : tensor<1x2x6xf32>
+}
+
+// -----
+
+// CHECK-LABEL: @keep_transpose_same_rank_reshape
+// CHECK: %[[TRANSPOSE:.*]] = tosa.transpose %arg0 perms([1, 0])
+// CHECK: %[[RESHAPE:.*]] = tosa.reshape %[[TRANSPOSE]]{{.*}} -> tensor<2x6xf32>
+// CHECK: return %[[RESHAPE]]
+func.func @keep_transpose_same_rank_reshape(%arg0: tensor<3x4xf32>) -> tensor<2x6xf32> {
+  %transpose = tosa.transpose %arg0 perms([1, 0]) : (tensor<3x4xf32>) -> tensor<4x3xf32>
+  %shape = tosa.const_shape values(dense<[2, 6]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %reshape = tosa.reshape %transpose, %shape : (tensor<4x3xf32>, !tosa.shape<2>) -> tensor<2x6xf32>
+  return %reshape : tensor<2x6xf32>
+}
+
+// -----
+
+// CHECK-LABEL: @keep_transpose_collapsing_reshape
+// CHECK: %[[TRANSPOSE:.*]] = tosa.transpose %arg0 perms([1, 0, 2])
+// CHECK: %[[RESHAPE:.*]] = tosa.reshape %[[TRANSPOSE]]{{.*}} -> tensor<6x4xf32>
+// CHECK: return %[[RESHAPE]]
+func.func @keep_transpose_collapsing_reshape(%arg0: tensor<2x3x4xf32>) -> tensor<6x4xf32> {
+  %transpose = tosa.transpose %arg0 perms([1, 0, 2]) : (tensor<2x3x4xf32>) -> tensor<3x2x4xf32>
+  %shape = tosa.const_shape values(dense<[6, 4]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %reshape = tosa.reshape %transpose, %shape : (tensor<3x2x4xf32>, !tosa.shape<2>) -> tensor<6x4xf32>
+  return %reshape : tensor<6x4xf32>
+}
+
+// -----
+
+// CHECK-LABEL: @keep_transpose_dynamic_input
+// CHECK: %[[TRANSPOSE:.*]] = tosa.transpose %arg0 perms([1, 0])
+// CHECK: %[[RESHAPE:.*]] = tosa.reshape %[[TRANSPOSE]]{{.*}} -> tensor<1x4x3xf32>
+// CHECK: return %[[RESHAPE]]
+func.func @keep_transpose_dynamic_input(%arg0: tensor<?x4xf32>) -> tensor<1x4x3xf32> {
+  %transpose = tosa.transpose %arg0 perms([1, 0]) : (tensor<?x4xf32>) -> tensor<4x?xf32>
+  %shape = tosa.const_shape values(dense<[1, 4, 3]> : tensor<3xindex>) : () -> !tosa.shape<3>
+  %reshape = tosa.reshape %transpose, %shape : (tensor<4x?xf32>, !tosa.shape<3>) -> tensor<1x4x3xf32>
+  return %reshape : tensor<1x4x3xf32>
+}
+
+// -----
+
+// CHECK-LABEL: @keep_transpose_dynamic_result
+// CHECK: %[[TRANSPOSE:.*]] = tosa.transpose %arg0 perms([1, 0])
+// CHECK: %[[RESHAPE:.*]] = tosa.reshape %[[TRANSPOSE]]{{.*}} -> tensor<1x4x?xf32>
+// CHECK: return %[[RESHAPE]]
+func.func @keep_transpose_dynamic_result(%arg0: tensor<3x4xf32>) -> tensor<1x4x?xf32> {
+  %transpose = tosa.transpose %arg0 perms([1, 0]) : (tensor<3x4xf32>) -> tensor<4x3xf32>
+  %shape = tosa.const_shape values(dense<[1, 4, -1]> : tensor<3xindex>) : () -> !tosa.shape<3>
+  %reshape = tosa.reshape %transpose, %shape : (tensor<4x3xf32>, !tosa.shape<3>) -> tensor<1x4x?xf32>
+  return %reshape : tensor<1x4x?xf32>
+}
+
+// -----
+
+// Block-scaled tensors have extra shape and permutation restrictions.
+// CHECK-LABEL: @keep_block_scaled_transpose
+// CHECK: %[[TRANSPOSE:.*]] = tosa.transpose %arg0 perms([1, 0, 2])
+// CHECK: %[[RESHAPE:.*]] = tosa.reshape %[[TRANSPOSE]]{{.*}} -> tensor<1x3x2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+// CHECK: return %[[RESHAPE]]
+func.func @keep_block_scaled_transpose(%arg0: tensor<2x3x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> tensor<1x3x2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  %transpose = tosa.transpose %arg0 perms([1, 0, 2]) : (tensor<2x3x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> tensor<3x2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  %shape = tosa.const_shape values(dense<[1, 3, 2, 32]> : tensor<4xindex>) : () -> !tosa.shape<4>
+  %reshape = tosa.reshape %transpose, %shape : (tensor<3x2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>, !tosa.shape<4>) -> tensor<1x3x2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %reshape : tensor<1x3x2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
