@@ -1,25 +1,25 @@
-# RUN: clangd -lit-test < %s | FileCheck %s
-# RUN: FileCheck %s < %t.err
-# RUN: FileCheck %s < %t.async.err
+# RUN: rm -rf %t.dir
+# RUN: mkdir -p %t.dir
+
+# RUN: sed -e "s|IN_DIRECTORY|%/t.dir|g" %s > %t.out.in.1
+# RUN: sed -E -e "s|file://([a-zA-Z]):/|file:///\1:/|g" %t.out.in.1 > %t.out.in.2
+
+# RUN: sed -e "s|CHECK_DIRECTORY|%/t.dir|g" %s > %t.out.check.1
+# RUN: echo 's|/|{{/\|\\\\}}|g' > %t.replace_slash
+# RUN: sed -f %t.replace_slash %t.out.check.1 > %t.out.check.2
+
+# RUN: clangd -lit-test < %t.out.in.2 2>&1 > /dev/null | FileCheck %t.out.check.2
 
 {"jsonrpc":"2.0","id":0,"method":"initialize","params":{}}
 ---
 {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
-  "uri":"file:///",
+  "uri":"file://IN_DIRECTORY",
   "languageId":"c",
   "version":1,
   "text":""
 }}}
-#      CHECK: I[{{.*}}] Ignoring didOpen for directory: /
+#      CHECK: E[{{.*}}] Ignoring didOpen for directory: CHECK_DIRECTORY
 ---
-{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
-  "uri":"file:///tmp",
-  "languageId":"cpp",
-  "version":1,
-  "text":"int main() {}"
-}}}
-#      CHECK: E[{{.*}}] Ignoring didOpen for directory: /tmp
----
-{"jsonrpc":"2.0","id":3,"method":"shutdown"}
+{"jsonrpc":"2.0","id":2,"method":"shutdown"}
 ---
 {"jsonrpc":"2.0","method":"exit"}
