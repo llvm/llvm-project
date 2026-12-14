@@ -2192,9 +2192,8 @@ void CIRGenARMCXXABI::emitReturnFromThunk(CIRGenFunction &cgf, RValue rv,
 
   // Destructor thunks in the ARM ABI have indeterminate results.
   CIRGenBuilderTy &builder = cgf.getBuilder();
-  mlir::Value undef =
-      builder.getConstant(builder.getUnknownLoc(),
-                          cir::UndefAttr::get(cgf.convertType(resultType)));
+  mlir::Value undef = builder.getConstant(
+      rv.getValue().getLoc(), cir::UndefAttr::get(cgf.convertType(resultType)));
   CIRGenItaniumCXXABI::emitReturnFromThunk(cgf, RValue::get(undef), resultType);
 }
 
