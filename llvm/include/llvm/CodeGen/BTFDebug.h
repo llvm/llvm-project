@@ -11,8 +11,8 @@
 ///
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_LIB_TARGET_BPF_BTFDEBUG_H
-#define LLVM_LIB_TARGET_BPF_BTFDEBUG_H
+#ifndef LLVM_CODEGEN_BTFDEBUG_H
+#define LLVM_CODEGEN_BTFDEBUG_H
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
@@ -294,13 +294,17 @@ struct BTFFieldReloc {
 };
 
 /// Collect and emit BTF information.
+///
+/// Target-independent base class for BTF generation from LLVM IR debug
+/// metadata. Target backends (such as BPF) subclass this to add target-only
+/// features like CO-RE relocations, .maps sections, and .BTF.ext emission.
 class BTFDebug : public DebugHandlerBase {
+protected:
   MCStreamer &OS;
   bool SkipInstruction;
   bool LineInfoGenerated;
   uint32_t SecNameOff;
   uint32_t ArrayIndexTypeId;
-  bool MapDefNotCollected;
   BTFStringTable StringTable;
   std::vector<std::unique_ptr<BTFTypeBase>> TypeEntries;
   DenseMap<const DIType *, uint32_t> DIToIdMap;
@@ -311,11 +315,10 @@ class BTFDebug : public DebugHandlerBase {
   std::map<std::string, std::unique_ptr<BTFKindDataSec>, std::less<>>
       DataSecEntries;
   std::vector<BTFTypeStruct *> StructTypes;
-  std::map<const GlobalVariable *, std::pair<int64_t, uint32_t>> PatchImms;
   std::map<const DICompositeType *,
            std::vector<std::pair<const DIDerivedType *, BTFTypeDerived *>>>
       FixupDerivedTypes;
-  std::set<const Function *>ProtoFunctions;
+  std::set<const Function *> ProtoFunctions;
 
   /// Add types to TypeEntries.
   /// @{
@@ -344,7 +347,6 @@ class BTFDebug : public DebugHandlerBase {
   void visitEnumType(const DICompositeType *ETy, uint32_t &TypeId);
   void visitDerivedType(const DIDerivedType *DTy, uint32_t &TypeId,
                         bool CheckPointer, bool SeenPointer);
-  void visitMapDefType(const DIType *Ty, uint32_t &TypeId);
   /// @}
 
   /// Check whether the type is a forward declaration candidate or not.
@@ -358,8 +360,16 @@ class BTFDebug : public DebugHandlerBase {
   void constructLineInfo(MCSymbol *Label, const DIFile *File, uint32_t Line,
                          uint32_t Column);
 
+  /// Whether a global section is handled separately by a target subclass.
+  virtual bool shouldSkipGlobalSection(StringRef SecName) const {
+    return false;
+  }
+
+  /// Whether to collect and emit .BTF.ext (FuncInfo, LineInfo, FieldReloc).
+  virtual bool shouldEmitBTFExt() const { return false; }
+
   /// Generate types and variables for globals.
-  void processGlobals(bool ProcessingMapDef);
+  virtual void processGlobals();
 
   /// Process global variable initializer in pursuit for function
   /// pointers.
@@ -384,16 +394,8 @@ class BTFDebug : public DebugHandlerBase {
   /// is returned.
   int genBTFTypeTags(const DIDerivedType *DTy, int BaseTypeId);
 
-  /// Generate one field relocation record.
-  void generatePatchImmReloc(const MCSymbol *ORSym, uint32_t RootId,
-                             const GlobalVariable *, bool IsAma);
-
   /// Populating unprocessed type on demand.
   unsigned populateType(const DIType *Ty);
-
-  /// Process global variables referenced by relocation instructions
-  /// and extern function references.
-  void processGlobalValue(const MachineOperand &MO);
 
   /// Emit common header of .BTF and .BTF.ext sections.
   void emitCommonHeader();
@@ -404,7 +406,11 @@ class BTFDebug : public DebugHandlerBase {
   /// Emit the .BTF.ext section.
   void emitBTFExtSection();
 
-protected:
+  /// Construct a function's BTF type, allowing target-specific ABI handling.
+  virtual uint32_t
+  processFunctionType(const MachineFunction *MF, const DISubprogram *SP,
+                      const SmallDenseMap<uint32_t, StringRef> &FuncArgNames);
+
   /// Gather pre-function debug information.
   void beginFunctionImpl(const MachineFunction *MF) override;
 
@@ -414,8 +420,8 @@ protected:
 public:
   BTFDebug(AsmPrinter *AP);
 
-  ///
-  bool InstLower(const MachineInstr *MI, MCInst &OutMI);
+  /// Strip DW_TAG_atomic_type wrapper if present.
+  static const DIType *tryRemoveAtomicType(const DIType *Ty);
 
   /// Get the special array index type id.
   uint32_t getArrayIndexTypeId() {
@@ -433,6 +439,9 @@ public:
            "DIType not added in the BDIToIdMap");
     return DIToIdMap[Ty];
   }
+
+  /// Called at the beginning of instruction processing, before line info.
+  virtual void processBeginInstruction(const MachineInstr *MI) {}
 
   /// Process beginning of an instruction.
   void beginInstruction(const MachineInstr *MI) override;
