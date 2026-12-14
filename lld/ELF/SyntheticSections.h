@@ -857,7 +857,7 @@ public:
   // InputChunk instances will be discarded after `init` completes.
   struct InputChunk {
     uint32_t baseCuIdx;
-    LLDDWARFSection section;
+    InputSectionBase *sec;
     SmallVector<NameData, 0> nameData;
     std::optional<llvm::DWARFDebugNames> llvmDebugNames;
   };

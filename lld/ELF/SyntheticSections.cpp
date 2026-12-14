@@ -2681,8 +2681,7 @@ static uint32_t getDebugNamesHeaderSize(uint32_t augmentationStringSize) {
 
 static Expected<DebugNamesBaseSection::IndexEntry *>
 readEntry(uint64_t &offset, const DWARFDebugNames::NameIndex &ni,
-          uint64_t entriesBase, DWARFDataExtractor &namesExtractor,
-          const LLDDWARFSection &namesSec) {
+          uint64_t entriesBase, DWARFDataExtractor &namesExtractor) {
   auto ie = makeThreadLocal<DebugNamesBaseSection::IndexEntry>();
   ie->poolOffset = offset;
   Error err = Error::success();
@@ -2759,7 +2758,7 @@ void DebugNamesBaseSection::parseDebugNames(
         uint32_t numCus, const DWARFDebugNames::Header &,
         const DWARFDebugNames::DWARFDebugNamesOffsets &)>
         readOffsets) {
-  const LLDDWARFSection &namesSec = inputChunk.section;
+  const InputSectionBase *namesSec = inputChunk.sec;
   DenseMap<uint32_t, IndexEntry *> offsetMap;
   // Number of CUs seen in previous NameIndex sections within current chunk.
   uint32_t numCus = 0;
@@ -2767,18 +2766,17 @@ void DebugNamesBaseSection::parseDebugNames(
     NameData &nd = inputChunk.nameData.emplace_back();
     nd.hdr = ni.getHeader();
     if (nd.hdr.Format != DwarfFormat::DWARF32) {
-      Err(ctx) << namesSec.sec
-               << ": found DWARF64, which is currently unsupported";
+      Err(ctx) << namesSec << ": found DWARF64, which is currently unsupported";
       return;
     }
     if (nd.hdr.Version != 5) {
-      Err(ctx) << namesSec.sec << ": unsupported version: " << nd.hdr.Version;
+      Err(ctx) << namesSec << ": unsupported version: " << nd.hdr.Version;
       return;
     }
     uint32_t dwarfSize = dwarf::getDwarfOffsetByteSize(DwarfFormat::DWARF32);
     DWARFDebugNames::DWARFDebugNamesOffsets locs = ni.getOffsets();
     if (locs.EntriesBase > namesExtractor.getData().size()) {
-      Err(ctx) << namesSec.sec << ": entry pool start is beyond end of section";
+      Err(ctx) << namesSec << ": entry pool start is beyond end of section";
       return;
     }
 
@@ -2798,18 +2796,19 @@ void DebugNamesBaseSection::parseDebugNames(
 
       // Read a series of index entries that end with abbreviation code 0.
       uint64_t offset = locs.EntriesBase + entryOffsets[i];
-      while (offset < namesSec.Data.size() && namesSec.Data[offset] != 0) {
+      while (offset < namesExtractor.size() &&
+             namesExtractor.getData()[offset] != 0) {
         // Read & store all entries (for the same string).
         Expected<IndexEntry *> ieOrErr =
-            readEntry(offset, ni, locs.EntriesBase, namesExtractor, namesSec);
+            readEntry(offset, ni, locs.EntriesBase, namesExtractor);
         if (!ieOrErr) {
-          Err(ctx) << namesSec.sec << ": " << ieOrErr.takeError();
+          Err(ctx) << namesSec << ": " << ieOrErr.takeError();
           return;
         }
         ne.indexEntries.push_back(std::move(*ieOrErr));
       }
-      if (offset >= namesSec.Data.size())
-        Err(ctx) << namesSec.sec << ": index entry is out of bounds";
+      if (offset >= namesExtractor.size())
+        Err(ctx) << namesSec << ": index entry is out of bounds";
 
       for (IndexEntry &ie : ne.entries())
         offsetMap[ie.poolOffset] = &ie;
@@ -2858,8 +2857,7 @@ void DebugNamesBaseSection::computeHdrAndAbbrevTable(
       // TODO: We don't handle type units yet, so LocalTypeUnitCount &
       // ForeignTypeUnitCount are left as 0.
       if (nd.hdr.LocalTypeUnitCount || nd.hdr.ForeignTypeUnitCount)
-        Warn(ctx) << inputChunk.section.sec
-                  << ": type units are not implemented";
+        Warn(ctx) << inputChunk.sec << ": type units are not implemented";
       // If augmentation strings are not identical, use an empty string.
       if (i == 0) {
         hdr.AugmentationStringSize = nd.hdr.AugmentationStringSize;
@@ -3102,7 +3100,7 @@ DebugNamesSection<ELFT>::DebugNamesSection(Ctx &ctx)
     // .debug_str is needed to get symbol names from string offsets.
     DataExtractor strExtractor(dobj.getStrSection(),
                                ELFT::Endianness == endianness::little);
-    inputChunk.section = dobj.getNamesSection();
+    inputChunk.sec = dobj.getNamesSection().sec;
 
     inputChunk.llvmDebugNames.emplace(namesExtractor, strExtractor);
     if (Error e = inputChunk.llvmDebugNames->extract()) {
