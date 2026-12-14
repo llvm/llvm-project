@@ -1382,14 +1382,8 @@ static constexpr MathOperation mathOperations[] = {
      genFuncType<Ty::Real<8>, Ty::Real<8>>, genLibCall},
     {"erfc_scaled", RTNAME_STRING(ErfcScaled10),
      genFuncType<Ty::Real<10>, Ty::Real<10>>, genLibCall},
-#if HAS_LDBL128
     {"erfc_scaled", RTNAME_STRING(ErfcScaled16), FuncTypeReal16Real16,
      genLibF128Call},
-#endif
-#if HAS_FLOAT128
-    {"erfc_scaled", RTNAME_STRING(ErfcScaledF128), FuncTypeReal16Real16,
-     genLibF128Call},
-#endif
     {"exp", "expf", genFuncType<Ty::Real<4>, Ty::Real<4>>,
      genMathOp<mlir::math::ExpOp>},
     {"exp", "exp", genFuncType<Ty::Real<8>, Ty::Real<8>>,

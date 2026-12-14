@@ -365,12 +365,6 @@ CppTypeFor<TypeCategory::Real, 10> RTDEF(ErfcScaled10)(
   return ErfcScaled(x);
 }
 #endif
-#if HAS_LDBL128 || HAS_FLOAT128
-CppTypeFor<TypeCategory::Real, 16> RTDEF(ErfcScaled16)(
-    CppTypeFor<TypeCategory::Real, 16> x) {
-  return common::ErfcScaled(x);
-}
-#endif
 
 CppTypeFor<TypeCategory::Integer, 4> RTDEF(Exponent4_4)(
     CppTypeFor<TypeCategory::Real, 4> x) {
