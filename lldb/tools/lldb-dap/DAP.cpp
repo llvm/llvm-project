@@ -1312,6 +1312,10 @@ llvm::Error DAP::InitializeDebugger() {
   debugger.SetOutputFile(lldb::SBFile(*out_fd, "w", false));
   debugger.SetErrorFile(lldb::SBFile(*err_fd, "w", false));
 
+  // Run the pre-init commands first, so the init files can override them.
+  if (llvm::Error err = RunPreInitCommands())
+    return err;
+
   // The sourceInitFile option is not part of the DAP specification. It is an
   // extension used by the test suite to prevent sourcing `.lldbinit` and
   // changing its behavior. The CLI flag --no-lldbinit takes precedence over
@@ -1325,10 +1329,6 @@ llvm::Error DAP::InitializeDebugger() {
     interp.SourceInitFileInGlobalDirectory(init);
     interp.SourceInitFileInHomeDirectory(init);
   }
-
-  // Run initialization commands.
-  if (llvm::Error err = RunPreInitCommands())
-    return err;
 
   auto cmd = debugger.GetCommandInterpreter().AddMultiwordCommand(
       "lldb-dap", "Commands for managing lldb-dap.");
