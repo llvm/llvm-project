@@ -27,9 +27,6 @@ class StructBuilder {
 public:
   /// Construct a helper for the given value.
   explicit StructBuilder(Value v);
-  /// Builds IR creating a `poison` value of the descriptor type.
-  static StructBuilder poison(OpBuilder &builder, Location loc,
-                              Type descriptorType);
 
   /*implicit*/ operator Value() { return value; }
 
