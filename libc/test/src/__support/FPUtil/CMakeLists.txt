@@ -167,9 +167,6 @@ add_fp_unittest(
   DEPENDS
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.macros.properties.types
-  COMPILE_OPTIONS
-    # Prevent constant folding with a default rounding mode.
-    "-frounding-math"
 )
 
 add_fp_unittest(
