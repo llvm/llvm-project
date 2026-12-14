@@ -544,11 +544,14 @@ class FLAT_Prefetch_Pseudo<string opName, dag addr = (ins VGPROp_64:$vaddr), str
   FLAT_Pseudo<opName, (outs), !con(addr, (ins flat_offset:$offset, CPol_0:$cpol)), asm#"$offset$cpol"> {
   let has_vdst = 0;
   let has_data = 0;
+  // A prefetch has no result and does not write memory, so hasSideEffects is
+  // what keeps it from being deleted.
   let mayLoad = 1;
-  let mayStore = 1;
+  let mayStore = 0;
   let VM_CNT = 0;
   let LGKM_CNT = 0;
   let hasSideEffects = 1;
+  let maybeAtomic = 0;
 }
 
 multiclass FLAT_Flat_Prefetch_Pseudo<string opName> {
@@ -2558,7 +2561,7 @@ def PrefetchLoc: SDNodeXForm<timm, [{
 }]>;
 
 def prefetch_flat : PatFrag <(ops node:$ptr, node:$rw, node:$loc, node:$type),
-                             (prefetch node:$ptr, node:$rw, node:$loc, node:$type),
+                             (AMDGPUprefetch node:$ptr, node:$rw, node:$loc, node:$type),
                              [{ return cast<MemSDNode>(N)->getAddressSpace() == AMDGPUAS::FLAT_ADDRESS; }]> {
   let GISelPredicateCode = [{
     return (*MI.memoperands_begin())->getAddrSpace() == AMDGPUAS::FLAT_ADDRESS;
@@ -2568,7 +2571,7 @@ def prefetch_flat : PatFrag <(ops node:$ptr, node:$rw, node:$loc, node:$type),
 // A uniform prefetch of constant memory is left to the scalar prefetch where
 // that is safe.
 def prefetch_global : PatFrag <(ops node:$ptr, node:$rw, node:$loc, node:$type),
-                               (prefetch node:$ptr, node:$rw, node:$loc, node:$type),
+                               (AMDGPUprefetch node:$ptr, node:$rw, node:$loc, node:$type),
                                [{ unsigned AS = cast<MemSDNode>(N)->getAddressSpace();
                                   if (AS == AMDGPUAS::CONSTANT_ADDRESS || AS == AMDGPUAS::CONSTANT_ADDRESS_32BIT)
                                     return !Subtarget->hasSafeSmemPrefetch() || N->getOperand(1)->isDivergent();
@@ -2581,6 +2584,22 @@ def prefetch_global : PatFrag <(ops node:$ptr, node:$rw, node:$loc, node:$type),
              RBI.getRegBank(MI.getOperand(0).getReg(), MRI, TRI)->getID() !=
                  AMDGPU::SGPRRegBankID;
     return AMDGPU::isExtendedGlobalAddrSpace(AS);
+  }];
+}
+
+def intr_prefetch_flat : PatFrag <(ops node:$ptr, node:$cpol),
+                                  (SIflat_prefetch node:$ptr, node:$cpol),
+                                  [{ return cast<MemSDNode>(N)->getAddressSpace() == AMDGPUAS::FLAT_ADDRESS; }]> {
+  let GISelPredicateCode = [{
+    return (*MI.memoperands_begin())->getAddrSpace() == AMDGPUAS::FLAT_ADDRESS;
+  }];
+}
+
+def intr_prefetch_global : PatFrag <(ops node:$ptr, node:$cpol),
+                                    (SIflat_prefetch node:$ptr, node:$cpol),
+                                    [{ return cast<MemSDNode>(N)->getAddressSpace() == AMDGPUAS::GLOBAL_ADDRESS; }]> {
+  let GISelPredicateCode = [{
+    return (*MI.memoperands_begin())->getAddrSpace() == AMDGPUAS::GLOBAL_ADDRESS;
   }];
 }
 
@@ -2623,8 +2642,8 @@ let SubtargetPredicate = HasVmemPrefInsts in {
 
 
   // Patterns for target intrinsics
-  defm : FlatIntrPrefetchPats<"FLAT_PREFETCH_B8", int_amdgcn_flat_prefetch>;
-  defm : FlatIntrPrefetchPats<"GLOBAL_PREFETCH_B8", int_amdgcn_global_prefetch>;
+  defm : FlatIntrPrefetchPats<"FLAT_PREFETCH_B8", intr_prefetch_flat>;
+  defm : FlatIntrPrefetchPats<"GLOBAL_PREFETCH_B8", intr_prefetch_global>;
 } // End SubtargetPredicate = HasVmemPrefInsts
 
 //===----------------------------------------------------------------------===//

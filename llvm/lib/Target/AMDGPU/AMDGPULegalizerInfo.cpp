@@ -2353,9 +2353,8 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
         G_INDEXED_ZEXTLOAD, G_INDEXED_STORE})
     .unsupported();
 
-  getActionDefinitionsBuilder(G_PREFETCH)
-      .customFor({Constant32Ptr})
-      .alwaysLegal();
+  // Custom for every type, since a write prefetch needs a load memory operand.
+  getActionDefinitionsBuilder(G_PREFETCH).custom();
 
   getActionDefinitionsBuilder(
       {G_VECREDUCE_SMIN, G_VECREDUCE_SMAX, G_VECREDUCE_UMIN, G_VECREDUCE_UMAX,
@@ -2422,8 +2421,9 @@ bool AMDGPULegalizerInfo::legalizeCustom(
   case TargetOpcode::G_LOAD:
   case TargetOpcode::G_SEXTLOAD:
   case TargetOpcode::G_ZEXTLOAD:
-  case TargetOpcode::G_PREFETCH:
     return legalizeLoad(Helper, MI);
+  case TargetOpcode::G_PREFETCH:
+    return legalizePrefetch(Helper, MI);
   case TargetOpcode::G_STORE:
     return legalizeStore(Helper, MI);
   case TargetOpcode::G_FMAD:
@@ -3678,6 +3678,30 @@ static bool lowerLoadStoreVGPR(LegalizerHelper &Helper, GLoadStore &LdSt) {
   }
 
   LdSt.eraseFromParent();
+  return true;
+}
+
+bool AMDGPULegalizerInfo::legalizePrefetch(LegalizerHelper &Helper,
+                                           MachineInstr &MI) const {
+  MachineIRBuilder &B = Helper.MIRBuilder;
+
+  // A write prefetch has a store memory operand, but the prefetch instructions
+  // only read memory.
+  MachineMemOperand *MMO =
+      MI.hasOneMemOperand() ? *MI.memoperands_begin() : nullptr;
+  if (MMO && MMO->isStore()) {
+    MachineFunction &MF = B.getMF();
+    Helper.Observer.changingInstr(MI);
+    MI.setMemRefs(MF, MF.getMachineMemOperand(
+                          MMO, (MMO->getFlags() & ~MachineMemOperand::MOStore) |
+                                   MachineMemOperand::MOLoad));
+    Helper.Observer.changedInstr(MI);
+  }
+
+  Register PtrReg = MI.getOperand(0).getReg();
+  unsigned AS = B.getMRI()->getType(PtrReg).getAddressSpace();
+  if (AS == AMDGPUAS::CONSTANT_ADDRESS_32BIT)
+    return legalizeLoad(Helper, MI);
   return true;
 }
 
@@ -8091,6 +8115,34 @@ bool AMDGPULegalizerInfo::legalizeSBufferPrefetch(LegalizerHelper &Helper,
   return true;
 }
 
+bool AMDGPULegalizerInfo::legalizePrefetchIntrinsic(
+    LegalizerHelper &Helper, MachineInstr &MI, Intrinsic::ID IntrID) const {
+  MachineIRBuilder &B = Helper.MIRBuilder;
+  bool IsScalar = IntrID == Intrinsic::amdgcn_s_prefetch_data ||
+                  IntrID == Intrinsic::amdgcn_s_prefetch_inst;
+
+  // For non-global address space remove the call.
+  Register PtrReg = MI.getOperand(1).getReg();
+  unsigned AS = B.getMRI()->getType(PtrReg).getAddressSpace();
+  if (IsScalar && !AMDGPU::isFlatGlobalAddrSpace(AS)) {
+    MI.eraseFromParent();
+    return true;
+  }
+
+  GISelChangeObserver &Observer = Helper.Observer;
+  Observer.changingInstr(MI);
+  MI.setDesc(B.getTII().get(IsScalar ? AMDGPU::G_AMDGPU_S_PREFETCH
+                                     : AMDGPU::G_AMDGPU_FLAT_PREFETCH));
+  MI.removeOperand(0); // Remove intrinsic ID
+  if (IsScalar) {
+    // The cache type: 0 for instructions, 1 for data.
+    bool IsData = IntrID == Intrinsic::amdgcn_s_prefetch_data;
+    MI.addOperand(MachineOperand::CreateImm(IsData));
+  }
+  Observer.changedInstr(MI);
+  return true;
+}
+
 // TODO: Move to selection
 bool AMDGPULegalizerInfo::legalizeTrap(LegalizerHelper &Helper,
                                        MachineInstr &MI) const {
@@ -8587,6 +8639,11 @@ bool AMDGPULegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
   }
 
   switch (IntrID) {
+  case Intrinsic::amdgcn_s_prefetch_data:
+  case Intrinsic::amdgcn_s_prefetch_inst:
+  case Intrinsic::amdgcn_flat_prefetch:
+  case Intrinsic::amdgcn_global_prefetch:
+    return legalizePrefetchIntrinsic(Helper, MI, IntrID);
   case Intrinsic::sponentry:
     if (B.getMF().getInfo<SIMachineFunctionInfo>()->isBottomOfStack()) {
       // FIXME: The imported pattern checks for i32 instead of p5; if we fix

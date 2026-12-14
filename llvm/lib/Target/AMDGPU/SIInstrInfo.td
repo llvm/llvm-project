@@ -415,7 +415,28 @@ def SDTSBufferPrefetch : SDTypeProfile<0, 3,
      SDTCisVT<2, i32>]>; // length
 
 def SIsbuffer_prefetch : SDNode<"AMDGPUISD::SBUFFER_PREFETCH_DATA", SDTSBufferPrefetch,
-                                [SDNPMayLoad, SDNPMayStore, SDNPMemOperand, SDNPHasChain]>;
+                                [SDNPMayLoad, SDNPMemOperand, SDNPHasChain]>;
+
+// A prefetch only reads memory. The generic prefetch node and the prefetch
+// intrinsics are marked as possibly writing memory, so their patterns would
+// require the prefetch instructions to be mayStore.
+def AMDGPUprefetch : SDNode<"ISD::PREFETCH", SDTPrefetch,
+                            [SDNPHasChain, SDNPMayLoad, SDNPMemOperand]>;
+
+def SDTFlatPrefetch : SDTypeProfile<0, 2,
+    [SDTCisPtrTy<0>,     // pointer
+     SDTCisVT<1, i32>]>; // cache policy
+
+def SDTSPrefetch : SDTypeProfile<0, 3,
+    [SDTCisPtrTy<0>,     // pointer
+     SDTCisVT<1, i32>,   // length
+     SDTCisVT<2, i32>]>; // cache type: 0 for instructions, 1 for data
+
+// The address space tells flat and global prefetches apart.
+def SIflat_prefetch : SDNode<"AMDGPUISD::FLAT_PREFETCH", SDTFlatPrefetch,
+                             [SDNPHasChain, SDNPMayLoad, SDNPMemOperand]>;
+def SIs_prefetch : SDNode<"AMDGPUISD::S_PREFETCH", SDTSPrefetch,
+                          [SDNPHasChain, SDNPMayLoad, SDNPMemOperand]>;
 
 //===----------------------------------------------------------------------===//
 // SDNodes PatFrags for loads/stores with a glue input.

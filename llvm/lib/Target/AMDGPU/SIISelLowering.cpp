@@ -5067,7 +5067,8 @@ SDValue SITargetLowering::lowerSET_ROUNDING(SDValue Op,
 }
 
 SDValue SITargetLowering::lowerPREFETCH(SDValue Op, SelectionDAG &DAG) const {
-  unsigned AS = cast<MemSDNode>(Op)->getAddressSpace();
+  auto *M = cast<MemSDNode>(Op);
+  unsigned AS = M->getAddressSpace();
   if (AS == AMDGPUAS::BUFFER_RESOURCE)
     return Op.getOperand(0);
   if (AS != AMDGPUAS::FLAT_ADDRESS && !AMDGPU::isExtendedGlobalAddrSpace(AS))
@@ -5077,7 +5078,18 @@ SDValue SITargetLowering::lowerPREFETCH(SDValue Op, SelectionDAG &DAG) const {
   if (!Subtarget->hasSafeSmemPrefetch() && !Op.getConstantOperandVal(4))
     return SDValue();
 
-  return Op;
+  // A write prefetch has a store memory operand, but the prefetch instructions
+  // only read memory.
+  MachineMemOperand *MMO = M->getMemOperand();
+  if (!MMO->isStore())
+    return Op;
+
+  MachineMemOperand *LoadMMO = DAG.getMachineFunction().getMachineMemOperand(
+      MMO, (MMO->getFlags() & ~MachineMemOperand::MOStore) |
+               MachineMemOperand::MOLoad);
+  return DAG.getMemIntrinsicNode(ISD::PREFETCH, SDLoc(Op), Op->getVTList(),
+                                 SmallVector<SDValue, 5>(Op->ops()),
+                                 M->getMemoryVT(), LoadMMO);
 }
 
 // Work around DAG legality rules only based on the result type.
@@ -13067,10 +13079,24 @@ SDValue SITargetLowering::LowerINTRINSIC_VOID(SDValue Op,
   }
   case Intrinsic::amdgcn_s_prefetch_data:
   case Intrinsic::amdgcn_s_prefetch_inst: {
+    auto *M = cast<MemSDNode>(Op);
     // For non-global address space preserve the chain and remove the call.
-    if (!AMDGPU::isFlatGlobalAddrSpace(cast<MemSDNode>(Op)->getAddressSpace()))
-      return Op.getOperand(0);
-    return Op;
+    if (!AMDGPU::isFlatGlobalAddrSpace(M->getAddressSpace()))
+      return Chain;
+    SDValue CacheType = DAG.getTargetConstant(
+        IntrinsicID == Intrinsic::amdgcn_s_prefetch_data, DL, MVT::i32);
+    return DAG.getMemIntrinsicNode(
+        AMDGPUISD::S_PREFETCH, DL, Op->getVTList(),
+        {Chain, Op.getOperand(2), Op.getOperand(3), CacheType},
+        M->getMemoryVT(), M->getMemOperand());
+  }
+  case Intrinsic::amdgcn_flat_prefetch:
+  case Intrinsic::amdgcn_global_prefetch: {
+    auto *M = cast<MemSDNode>(Op);
+    return DAG.getMemIntrinsicNode(AMDGPUISD::FLAT_PREFETCH, DL,
+                                   Op->getVTList(),
+                                   {Chain, Op.getOperand(2), Op.getOperand(3)},
+                                   M->getMemoryVT(), M->getMemOperand());
   }
   case Intrinsic::amdgcn_cooperative_atomic_store_32x4B:
   case Intrinsic::amdgcn_cooperative_atomic_store_16x8B:
