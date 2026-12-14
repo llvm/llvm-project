@@ -11,8 +11,6 @@
 // terminate/filter scopes of non-throwing exception specifications: a throw in
 // such a function is a plain call to __cxa_throw.
 
-void may_throw();
-
 void noexcept_throw() noexcept { throw 1; }
 
 // CIR-LABEL: cir.func {{.*}}@_Z14noexcept_throwv()
