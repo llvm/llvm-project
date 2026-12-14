@@ -4085,23 +4085,15 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
     if (Arg->getOption().matches(options::OPT_offload_arch_EQ)) {
       for (StringRef Arch : Arg->getValues()) {
         if (Arch == "native" || Arch.empty()) {
-          SmallVector<std::string> GPUs;
-          if (Kind == Action::OFK_SYCL) {
-            // For SYCL, ask offload-arch for Intel GPUs only, as is done when
-            // the SYCL targets are not given with --offload-targets.
-            GPUs = getSystemOffloadArchs(C, Kind);
-          } else {
-            auto GPUsOrErr = TC.getSystemGPUArchs(Args);
-            if (!GPUsOrErr) {
-              TC.getDriver().Diag(diag::err_drv_undetermined_gpu_arch)
-                  << TC.getTriple().getArchName()
-                  << llvm::toString(GPUsOrErr.takeError()) << "--offload-arch";
-              continue;
-            }
-            GPUs = std::move(*GPUsOrErr);
+          auto GPUsOrErr = TC.getSystemGPUArchs(Args);
+          if (!GPUsOrErr) {
+            TC.getDriver().Diag(diag::err_drv_undetermined_gpu_arch)
+                << TC.getTriple().getArchName()
+                << llvm::toString(GPUsOrErr.takeError()) << "--offload-arch";
+            continue;
           }
 
-          for (auto ArchStr : GPUs) {
+          for (auto ArchStr : *GPUsOrErr) {
             StringRef CanonicalStr = getCanonicalArchString(
                 C, Args, Args.MakeArgString(ArchStr), TC.getTriple(), Kind);
             if (!CanonicalStr.empty())
