@@ -145,7 +145,10 @@ static void test_mremap_dontunmap(size_t page_size) {
   assert(munmap(dst, size) == 0);
 }
 
-__attribute__((noinline)) static int dummy_func() { return 42; }
+__attribute__((noinline)) static int dummy_func() {
+  volatile int v = 42;
+  return v;
+}
 
 // MREMAP_DONTUNMAP on a read-only file-backed mapping (.text) whose shadow is
 // mapped read-only by TSan. Supported since Linux 5.13.
