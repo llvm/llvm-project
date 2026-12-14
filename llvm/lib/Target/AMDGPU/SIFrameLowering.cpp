@@ -1856,10 +1856,16 @@ void SIFrameLowering::processFunctionBeforeFrameIndicesReplaced(
     }
   }
   // We initally reserved the highest available SGPR pair for long branches
-  // now, after RA, we shift down to a lower unused one if one exists
+  // now, after RA, we shift down to a lower unused one if one exists.
+  // Exclude the return address pair: without calls nothing defines it, so it
+  // looks unused here despite being live until the return.
   Register LongBranchReservedReg = FuncInfo->getLongBranchReservedReg();
+  MCRegister ExcludeReg;
+  if (!FuncInfo->isEntryFunction())
+    ExcludeReg = TRI->getReturnAddressReg(MF);
   Register UnusedLowSGPR =
-      TRI->findUnusedRegister(MRI, &AMDGPU::SGPR_64RegClass, MF);
+      TRI->findUnusedRegister(MRI, &AMDGPU::SGPR_64RegClass, MF,
+                              /*ReserveHighestRegister=*/false, ExcludeReg);
   // If LongBranchReservedReg is null then we didn't find a long branch
   // and never reserved a register to begin with so there is nothing to
   // shift down. Then if UnusedLowSGPR is null, there isn't available lower

@@ -3337,6 +3337,11 @@ void SIInstrInfo::insertIndirectBranch(MachineBasicBlock &MBB,
     Scav = LongBranchReservedReg;
   } else {
     RS->enterBasicBlockEnd(MBB);
+    // SI_RETURN hides the return address use and S_SETPC_B64_return marks it
+    // undef, so liveness cannot see that the register is live until the return.
+    // Exclude it: scavenging it would clobber it with no save or restore.
+    if (!MFI->isEntryFunction())
+      RS->setRegUsed(ST.getRegisterInfo()->getReturnAddressReg(*MF));
     Scav = RS->scavengeRegisterBackwards(
         AMDGPU::SReg_64RegClass, MachineBasicBlock::iterator(GetPC),
         /* RestoreAfter */ false, 0, /* AllowSpill */ false);
