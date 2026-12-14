@@ -8434,10 +8434,8 @@ void AArch64DAGToDAGISel::PreprocessISelDAG() {
       // Try to combine consecutive load instructions using the same chain.
       auto *Ld = cast<LoadSDNode>(&N);
       SDNode *Chain = Ld->getChain().getNode();
-      if (!VisitedChains.contains(Chain)) {
+      if (VisitedChains.insert(Chain).second)
         MadeChange |= tryCombineConsecutiveLoads(Ld);
-        VisitedChains.insert(Chain);
-      }
       break;
     }
     case ISD::SCALAR_TO_VECTOR: {
