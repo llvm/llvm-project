@@ -1461,14 +1461,6 @@ void SemaHLSL::diagnoseSystemSemanticIndex(const HLSLAppliedSemanticAttr *A,
   case SemanticKind::ClipDistance:
   case SemanticKind::CullDistance:
     return;
-  case SemanticKind::Depth:
-  case SemanticKind::DepthLessEqual:
-  case SemanticKind::DepthGreaterEqual:
-    // SPIR-V ignores the index of the single FragDepth built-in.
-    if (!getASTContext().getTargetInfo().getTriple().isSPIRV())
-      Diag(A->getLoc(), diag::err_hlsl_semantic_indexing_not_supported)
-          << A->getAttrName();
-    return;
   case SemanticKind::Target: {
     constexpr unsigned MaxTargetIndex = 7;
     if (LastIndex > MaxTargetIndex)

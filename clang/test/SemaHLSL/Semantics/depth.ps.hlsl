@@ -59,10 +59,9 @@ struct ArrayOutput {
 [shader("pixel")]
 ArrayOutput array() { return (ArrayOutput)0; }
 
-// SPIR-V ignores the index of the single FragDepth built-in.
 [shader("pixel")]
 float index() : INDEXED(SEM, 1) { return 0; }
-// dxil-error-re@-1 {{semantic '{{SV_Depth|SV_DepthLessEqual|SV_DepthGreaterEqual}}' does not allow indexing}}
+// expected-error-re@-1 {{semantic '{{SV_Depth|SV_DepthLessEqual|SV_DepthGreaterEqual}}' does not allow indexing}}
 
 // A pixel has a single depth value, so an entry point has at most one depth
 // output.
@@ -77,7 +76,7 @@ TwoDepths same_semantic() { return (TwoDepths)0; }
 struct TwoIndexedDepths {
   float d : SEM; // spirv-note {{previous use is here}}
   float e : INDEXED(SEM, 1); // spirv-note {{'e' used here}}
-  // dxil-error-re@-1 {{semantic '{{SV_Depth|SV_DepthLessEqual|SV_DepthGreaterEqual}}' does not allow indexing}}
+  // expected-error-re@-1 {{semantic '{{SV_Depth|SV_DepthLessEqual|SV_DepthGreaterEqual}}' does not allow indexing}}
   // spirv-error-re@-2 {{semantic index overlap {{SV_Depth|SV_DepthLessEqual|SV_DepthGreaterEqual}}0}}
 };
 [shader("pixel")]
@@ -103,7 +102,7 @@ float param_and_return(out float d : SV_DepthLessEqual) : SV_DepthGreaterEqual {
 
 [shader("pixel")]
 float indexed_param_and_return(out float d : SV_DepthLessEqual1) : SV_Depth {
-// dxil-error@-1 {{semantic 'SV_DepthLessEqual' does not allow indexing}}
+// expected-error@-1 {{semantic 'SV_DepthLessEqual' does not allow indexing}}
 // spirv-error@-2 {{semantics 'SV_Depth' and 'SV_DepthLessEqual' are mutually exclusive in pixel shader outputs}}
 // spirv-note@-3 {{previous use is here}}
   d = 0;
