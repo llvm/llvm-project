@@ -2863,6 +2863,7 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
                        ISD::AVGFLOORS,
                        ISD::AVGFLOORU,
                        ISD::BITREVERSE,
+                       ISD::CTPOP,
                        ISD::ADD,
                        ISD::SADDSAT,
                        ISD::SSUBSAT,
@@ -58236,6 +58237,23 @@ static SDValue combineBITREVERSE(SDNode *N, SelectionDAG &DAG,
   return SDValue();
 }
 
+static SDValue combineCTPOP(SDNode *N, SelectionDAG &DAG,
+                            const X86Subtarget &Subtarget) {
+  // CTPOP(MOVMSK(SHUFFLE(X))) -> CTPOP(MOVMSK(X))
+  // iff every element is referenced.
+  SDValue N0 = N->getOperand(0);
+  if (N0.getOpcode() == X86ISD::MOVMSK && N0.hasOneUse()) {
+    SDValue Src = N0.getOperand(0);
+    if (SDValue NewSrc = peekThroughCompletePermute(Src, DAG)) {
+      SDLoc DL(N);
+      NewSrc = DAG.getBitcast(Src.getValueType(), NewSrc);
+      NewSrc = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, NewSrc);
+      return DAG.getNode(ISD::CTPOP, DL, MVT::i32, NewSrc);
+    }
+  }
+  return SDValue();
+}
+
 // Various combines to try to convert to avgceilu.
 static SDValue combineAVG(SDNode *N, SelectionDAG &DAG,
                           TargetLowering::DAGCombinerInfo &DCI,
@@ -64950,6 +64968,7 @@ SDValue X86TargetLowering::PerformDAGCombine(SDNode *N,
   case ISD::OR:             return combineOr(N, DAG, DCI, Subtarget);
   case ISD::XOR:            return combineXor(N, DAG, DCI, Subtarget);
   case ISD::BITREVERSE:     return combineBITREVERSE(N, DAG, DCI, Subtarget);
+  case ISD::CTPOP:          return combineCTPOP(N, DAG, Subtarget);
   case ISD::ROTL:
   case ISD::ROTR:           return combineRotate(N, DAG, DCI);
   case ISD::AVGCEILS:
