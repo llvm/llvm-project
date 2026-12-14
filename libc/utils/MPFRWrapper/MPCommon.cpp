@@ -640,6 +640,12 @@ template <> long double MPFRNumber::as<long double>() const {
 template <typename T>
 static T mpfr_to_binary16(const mpfr_t value, mpfr_rnd_t mpfr_rounding) {
   using Bits = FPBits<T>;
+  using StorageType = typename Bits::StorageType;
+
+  constexpr int PRECISION = Bits::FRACTION_LEN + 1;
+  constexpr mpfr_exp_t MAX_NORMAL_EXP = Bits::EXP_BIAS;
+  constexpr mpfr_exp_t MIN_NORMAL_EXP = 1 - Bits::EXP_BIAS;
+  constexpr mpfr_exp_t MIN_SUBNORMAL_EXP = MIN_NORMAL_EXP - Bits::FRACTION_LEN;
 
   if (mpfr_nan_p(value))
     return Bits::quiet_nan().get_val();
@@ -672,50 +678,50 @@ static T mpfr_to_binary16(const mpfr_t value, mpfr_rnd_t mpfr_rounding) {
     }
   };
 
-  if (unbiased_exp > 15)
+  if (unbiased_exp > MAX_NORMAL_EXP)
     return overflow_result();
 
-  if (unbiased_exp < -25) {
+  if (unbiased_exp < MIN_SUBNORMAL_EXP - 1) {
     if ((mpfr_rounding == MPFR_RNDU && sign.is_pos()) ||
         (mpfr_rounding == MPFR_RNDD && sign.is_neg()))
       return Bits::min_subnormal(sign).get_val();
     return Bits::zero(sign).get_val();
   }
 
-  uint16_t sign_bits = sign.is_neg() ? uint16_t(0x8000U) : uint16_t(0U);
-
-  if (unbiased_exp < -14) {
+  if (unbiased_exp < MIN_NORMAL_EXP) {
     // Subnormal range (including underflow boundary at 2^-25 and carry into
     // min_normal at 2^-14): scale by 2^24 exactly and round directly to an
     // integer in [-1024, 1024].
     mpfr_t scaled;
     mpfr_init2(scaled, mpfr_get_prec(value));
-    mpfr_mul_2si(scaled, value, 24, MPFR_RNDN);
+    mpfr_mul_2si(scaled, value, -MIN_SUBNORMAL_EXP, MPFR_RNDN);
     long k = mpfr_get_si(scaled, mpfr_rounding);
     mpfr_clear(scaled);
-    uint16_t abs_k = static_cast<uint16_t>(k < 0 ? -k : k);
-    return Bits(static_cast<uint16_t>(sign_bits | abs_k)).get_val();
+    StorageType abs_k = static_cast<StorageType>(k < 0 ? -k : k);
+    StorageType sign_bits = sign.is_neg() ? Bits::SIGN_MASK : StorageType(0);
+    return Bits(static_cast<StorageType>(sign_bits | abs_k)).get_val();
   }
 
   // Normal range (-14 <= unbiased_exp <= 15): round directly to 11 bits of
   // significand precision.
   mpfr_t rounded;
-  mpfr_init2(rounded, 11);
+  mpfr_init2(rounded, PRECISION);
   mpfr_set(rounded, value, mpfr_rounding);
-  if (mpfr_inf_p(rounded) || mpfr_get_exp(rounded) > 16) {
+  if (mpfr_inf_p(rounded) || mpfr_get_exp(rounded) > MAX_NORMAL_EXP + 1) {
     mpfr_clear(rounded);
     return overflow_result();
   }
 
   mpfr_exp_t e = mpfr_get_exp(rounded);
-  mpfr_mul_2si(rounded, rounded, 11 - e, MPFR_RNDN);
+  mpfr_mul_2si(rounded, rounded, PRECISION - e, MPFR_RNDN);
   long m = mpfr_get_si(rounded, MPFR_RNDN);
   mpfr_clear(rounded);
-  uint16_t abs_m = static_cast<uint16_t>(m < 0 ? -m : m);
-  uint16_t biased_exp = static_cast<uint16_t>(e + 14);
-  uint16_t result_bits = static_cast<uint16_t>(
-      sign_bits | static_cast<uint16_t>(biased_exp << 10) | (abs_m & 0x03ffU));
-  return Bits(result_bits).get_val();
+  StorageType abs_m = static_cast<StorageType>(m < 0 ? -m : m);
+  StorageType biased_exp = static_cast<StorageType>((e - 1) + Bits::EXP_BIAS);
+  return Bits::create_value(
+             sign, biased_exp,
+             static_cast<StorageType>(abs_m & Bits::FRACTION_MASK))
+      .get_val();
 }
 
 #ifdef LIBC_TYPES_HAS_FLOAT16
