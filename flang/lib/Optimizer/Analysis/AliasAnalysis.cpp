@@ -1801,6 +1801,17 @@ static mlir::Value walkBlockArgPassThroughs(mlir::Value v) {
   return v;
 }
 
+/// Whether the entry block argument \p arg of an OpenMP operation is the value
+/// of the matching clause operand: in a host_eval clause, or in a
+/// task_reduction clause, which leaves the copies to the tasks in the region.
+/// The block argument of any other clause may be a copy of the variable, e.g.
+/// the private copy in a private clause, or the device copy in a map clause.
+static bool isOpenMPSameValue(mlir::omp::BlockArgOpenMPOpInterface op,
+                              mlir::BlockArgument arg) {
+  return llvm::is_contained(op.getHostEvalBlockArgs(), arg) ||
+         llvm::is_contained(op.getTaskReductionBlockArgs(), arg);
+}
+
 AliasAnalysis::AllocationPublication
 AliasAnalysis::getAllocationPublication(mlir::OpResult allocation) {
   if (sourceCacheEnabled) {
@@ -1818,10 +1829,21 @@ AliasAnalysis::getAllocationPublication(mlir::OpResult allocation) {
   // Whether the address may be stored into memory that is not a descriptor,
   // or passed on in a way that the walk does not follow.
   bool escapes = false;
-  auto carry = [&](mlir::Value value) {
-    if (visited.insert(value).second)
+  // The values that may hold the address of a copy of the allocation, e.g. of
+  // the private copy that a clause gives the region of a construct. An access
+  // to a copy follows the rules for the allocation, so the walk follows the
+  // address of a copy as it follows the address of the allocation. But the
+  // declaration of a copy does not declare the allocation.
+  llvm::SmallPtrSet<mlir::Value, 8> copies;
+  // Whether the value that the walk visits may hold the address of a copy.
+  bool visitingCopy = false;
+  auto push = [&](mlir::Value value, bool copy) {
+    bool newCopy = copy && copies.insert(value).second;
+    if (visited.insert(value).second || newCopy)
       worklist.push_back(value);
   };
+  auto carry = [&](mlir::Value value) { push(value, visitingCopy); };
+  auto carryCopy = [&](mlir::Value value) { push(value, /*copy=*/true); };
   // Record where the owner of use stores the address that use holds. Other
   // stored values, e.g. the contents of the memory at the address, do not
   // hold the address. A descriptor holding the address may be stored into
@@ -1944,15 +1966,39 @@ AliasAnalysis::getAllocationPublication(mlir::OpResult allocation) {
       described = true;
       carry(arg);
     }
+    if (auto clauses =
+            mlir::dyn_cast<mlir::omp::BlockArgOpenMPOpInterface>(user)) {
+      // A clause of an OpenMP construct gives the region the variable itself
+      // or a copy of it, as the matching entry block argument.
+      described = true;
+      llvm::SmallVector<std::pair<mlir::Value, mlir::BlockArgument>> pairs;
+      clauses.getBlockArgsPairs(pairs);
+      for (auto [var, arg] : pairs) {
+        if (var != value)
+          continue;
+        if (isOpenMPSameValue(clauses, arg))
+          carry(arg);
+        else
+          carryCopy(arg);
+      }
+    }
+    if (auto threadprivate = mlir::dyn_cast<mlir::omp::ThreadprivateOp>(user)) {
+      // omp.threadprivate gives the executing thread its copy of the
+      // variable, which is the variable itself in the initial thread.
+      described = true;
+      carryCopy(threadprivate.getTlsAddr());
+    }
     return described;
   };
   bool declared = false;
   while (!worklist.empty() && !declared) {
     mlir::Value value = worklist.pop_back_val();
+    visitingCopy = copies.contains(value);
     bool isExpr = mlir::isa<hlfir::ExprType>(value.getType());
     for (mlir::OpOperand &use : value.getUses()) {
       mlir::Operation *user = use.getOwner();
-      if (declaresAllocation(user, value)) {
+      // The declaration of a copy is a view of the copy.
+      if (!visitingCopy && declaresAllocation(user, value)) {
         declared = true;
         break;
       }

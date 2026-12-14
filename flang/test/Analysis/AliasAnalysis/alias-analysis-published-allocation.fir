@@ -669,6 +669,150 @@ func.func @_QPpresent(%arg0: !fir.ref<i32> {fir.bindc_name = "x"}) {
 
 // -----
 
+// A private clause gives the region a copy of the new buffer. An access to the
+// copy follows the rules for the buffer, so the walk follows the address into
+// the copy, which escapes.
+
+// CHECK-LABEL: Testing : "_QPomp_private"
+// CHECK-DAG: x#0 <-> new#0: MayAlias
+
+omp.private {type = private} @_QFomp_privateEy_private_i32 : i32
+
+func.func @_QPomp_private(%arg0: !fir.ref<i32> {fir.bindc_name = "x"}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFomp_privateEx") {test.ptr = "x"} : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.allocmem i32 {test.ptr = "new"}
+  omp.parallel private(@_QFomp_privateEy_private_i32 %2 -> %arg1 : !fir.heap<i32>) {
+    "test.unknown"(%arg1) : (!fir.heap<i32>) -> ()
+    omp.terminator
+  }
+  return
+}
+
+// -----
+
+// A task_reduction clause gives the region the new buffer itself, and the
+// region passes its address to an operation that may store it anywhere.
+
+// CHECK-LABEL: Testing : "_QPomp_task_reduction"
+// CHECK-DAG: x#0 <-> new#0: MayAlias
+
+omp.declare_reduction @add_reduction_i32 : i32 init {
+^bb0(%arg0: i32):
+  %c0_i32 = arith.constant 0 : i32
+  omp.yield(%c0_i32 : i32)
+} combiner {
+^bb0(%arg0: i32, %arg1: i32):
+  %0 = arith.addi %arg0, %arg1 : i32
+  omp.yield(%0 : i32)
+}
+
+func.func @_QPomp_task_reduction(%arg0: !fir.ref<i32> {fir.bindc_name = "x"}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFomp_task_reductionEx") {test.ptr = "x"} : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.allocmem i32 {test.ptr = "new"}
+  omp.taskgroup task_reduction(@add_reduction_i32 %2 -> %arg1 : !fir.heap<i32>) {
+    "test.unknown"(%arg1) : (!fir.heap<i32>) -> ()
+    omp.terminator
+  }
+  return
+}
+
+// -----
+
+// The runtime keeps the address of a mapped variable only to find its device
+// copy, so omp.target_data stores no address, and neither does omp.map.info.
+
+// CHECK-LABEL: Testing : "_QPomp_target_data"
+// CHECK-DAG: x#0 <-> new#0: NoAlias
+
+func.func @_QPomp_target_data(%arg0: !fir.ref<i32> {fir.bindc_name = "x"}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFomp_target_dataEx") {test.ptr = "x"} : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.allocmem i32 {test.ptr = "new"}
+  %3 = omp.map.info var_ptr(%2 : !fir.heap<i32>, i32) map_clauses(tofrom) capture(ByRef) -> !fir.heap<i32>
+  omp.target_data map_entries(%3 : !fir.heap<i32>) {
+    omp.terminator
+  }
+  return
+}
+
+// -----
+
+// With a nowait clause, the task that omp.target_update makes may access the
+// new buffer after the operation, through the address that the runtime keeps.
+// So the new buffer escapes. Without a nowait clause, the buffer that the
+// operation updates does not.
+
+// CHECK-LABEL: Testing : "_QPomp_target_update_nowait"
+// CHECK-DAG: x#0 <-> new#0: MayAlias
+// CHECK-DAG: x#0 <-> waited#0: NoAlias
+
+func.func @_QPomp_target_update_nowait(%arg0: !fir.ref<i32> {fir.bindc_name = "x"}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFomp_target_update_nowaitEx") {test.ptr = "x"} : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.allocmem i32 {test.ptr = "new"}
+  %3 = omp.map.info var_ptr(%2 : !fir.heap<i32>, i32) map_clauses(from) capture(ByRef) -> !fir.heap<i32>
+  omp.target_update map_entries(%3 : !fir.heap<i32>) nowait
+  %4 = fir.allocmem i32 {test.ptr = "waited"}
+  %5 = omp.map.info var_ptr(%4 : !fir.heap<i32>, i32) map_clauses(from) capture(ByRef) -> !fir.heap<i32>
+  omp.target_update map_entries(%5 : !fir.heap<i32>)
+  return
+}
+
+// -----
+
+// A map clause of omp.target gives the region the device copy of the new
+// buffer or, without a device, the buffer itself. The walk follows the address
+// into either one. The declaration in the region does not declare the buffer
+// if it declares the device copy, so the walk goes on through it: the address
+// of the escaped buffer escapes there, and the address of the new buffer goes
+// nowhere.
+
+// CHECK-LABEL: Testing : "_QPomp_target"
+// CHECK-DAG: x#0 <-> new#0: NoAlias
+// CHECK-DAG: x#0 <-> escaped#0: MayAlias
+
+func.func @_QPomp_target(%arg0: !fir.ref<i32> {fir.bindc_name = "x"}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFomp_targetEx") {test.ptr = "x"} : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.allocmem i32 {test.ptr = "new"}
+  %3 = omp.map.info var_ptr(%2 : !fir.heap<i32>, i32) map_clauses(tofrom) capture(ByRef) -> !fir.heap<i32>
+  %5 = fir.allocmem i32 {test.ptr = "escaped"}
+  %6 = omp.map.info var_ptr(%5 : !fir.heap<i32>, i32) map_clauses(tofrom) capture(ByRef) -> !fir.heap<i32>
+  omp.target kernel_type(generic) map_entries(%3 -> %arg1, %6 -> %arg2 : !fir.heap<i32>, !fir.heap<i32>) {
+    %4 = fir.declare %arg1 uniq_name("_QFomp_targetEy") : (!fir.heap<i32>) -> !fir.heap<i32>
+    %7 = fir.declare %arg2 uniq_name("_QFomp_targetEz") : (!fir.heap<i32>) -> !fir.heap<i32>
+    "test.unknown"(%7) : (!fir.heap<i32>) -> ()
+    omp.terminator
+  }
+  return
+}
+
+// -----
+
+// omp.threadprivate gives the executing thread its copy of the new buffer,
+// which is the buffer itself in the initial thread. The walk follows the
+// address into the copy. Its declaration does not declare the buffer, and
+// nothing passes the address on. An unused copy passes nothing on either.
+
+// CHECK-LABEL: Testing : "_QPomp_threadprivate"
+// CHECK-DAG: x#0 <-> new#0: NoAlias
+// CHECK-DAG: x#0 <-> unused#0: NoAlias
+
+func.func @_QPomp_threadprivate(%arg0: !fir.ref<i32> {fir.bindc_name = "x"}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFomp_threadprivateEx") {test.ptr = "x"} : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.alloca i32 {test.ptr = "new"}
+  %3 = omp.threadprivate %2 : !fir.ref<i32> -> !fir.ref<i32>
+  %4 = fir.declare %3 uniq_name("_QFomp_threadprivateEy") : (!fir.ref<i32>) -> !fir.ref<i32>
+  %5 = fir.alloca i32 {test.ptr = "unused"}
+  %6 = omp.threadprivate %5 : !fir.ref<i32> -> !fir.ref<i32>
+  return
+}
+
+// -----
+
 // An assignment of a derived type to a temporary reads the contents of its
 // right-hand side and writes the contents of its left-hand side, but stores
 // the address of neither. So the new buffer that is assigned to is only the
