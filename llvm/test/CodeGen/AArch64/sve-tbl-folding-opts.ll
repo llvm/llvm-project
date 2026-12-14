@@ -187,21 +187,21 @@ define void @zext_2x_nxv8i16_to_nxv8i64_deinterleave_in_loop(ptr %src, ptr %dst,
 ; CHECK-NEXT:    .cfi_escape 0x10, 0x48, 0x09, 0x92, 0x2e, 0x00, 0x11, 0x78, 0x1e, 0x22, 0x40, 0x1c // $d8 @ cfa - 8 * VG - 16
 ; CHECK-NEXT:    .cfi_escape 0x10, 0x49, 0x09, 0x92, 0x2e, 0x00, 0x11, 0x70, 0x1e, 0x22, 0x40, 0x1c // $d9 @ cfa - 16 * VG - 16
 ; CHECK-NEXT:    index z6.d, #0, #4
-; CHECK-NEXT:    mov z1.d, #0xffffffffffff0000
-; CHECK-NEXT:    mov z2.d, #0xffffffffffff0001
+; CHECK-NEXT:    mov z0.d, #0xffffffffffff0000
+; CHECK-NEXT:    mov z1.d, #0xffffffffffff0001
 ; CHECK-NEXT:    mov x8, #-65534 // =0xffffffffffff0002
 ; CHECK-NEXT:    mov z24.d, #0xffffffffffff0003
-; CHECK-NEXT:    movi v0.2d, #0000000000000000
-; CHECK-NEXT:    mov z4.d, x8
-; CHECK-NEXT:    movi v3.2d, #0000000000000000
+; CHECK-NEXT:    movi v4.2d, #0000000000000000
+; CHECK-NEXT:    mov z3.d, x8
+; CHECK-NEXT:    movi v2.2d, #0000000000000000
 ; CHECK-NEXT:    mov w8, #2048 // =0x800
 ; CHECK-NEXT:    movi v5.2d, #0000000000000000
 ; CHECK-NEXT:    movi v7.2d, #0000000000000000
 ; CHECK-NEXT:    cntw x9
+; CHECK-NEXT:    add z0.d, z6.d, z0.d
 ; CHECK-NEXT:    add z1.d, z6.d, z1.d
-; CHECK-NEXT:    add z2.d, z6.d, z2.d
 ; CHECK-NEXT:    rdvl x10, #2
-; CHECK-NEXT:    add z4.d, z6.d, z4.d
+; CHECK-NEXT:    add z3.d, z6.d, z3.d
 ; CHECK-NEXT:    add z6.d, z6.d, z24.d
 ; CHECK-NEXT:  .LBB2_1: // %loop
 ; CHECK-NEXT:    // =>This Inner Loop Header: Depth=1
@@ -209,20 +209,20 @@ define void @zext_2x_nxv8i16_to_nxv8i64_deinterleave_in_loop(ptr %src, ptr %dst,
 ; CHECK-NEXT:    ld1h { z25.h }, p0/z, [x0, #1, mul vl]
 ; CHECK-NEXT:    subs x8, x8, x9
 ; CHECK-NEXT:    add x0, x0, x10
-; CHECK-NEXT:    tbl z26.h, { z24.h }, z1.h
-; CHECK-NEXT:    tbl z27.h, { z24.h }, z2.h
-; CHECK-NEXT:    tbl z28.h, { z24.h }, z4.h
+; CHECK-NEXT:    tbl z26.h, { z24.h }, z0.h
+; CHECK-NEXT:    tbl z27.h, { z24.h }, z1.h
+; CHECK-NEXT:    tbl z28.h, { z24.h }, z3.h
 ; CHECK-NEXT:    tbl z29.h, { z24.h }, z6.h
-; CHECK-NEXT:    tbl z30.h, { z25.h }, z1.h
-; CHECK-NEXT:    tbl z31.h, { z25.h }, z2.h
-; CHECK-NEXT:    tbl z8.h, { z25.h }, z4.h
+; CHECK-NEXT:    tbl z30.h, { z25.h }, z0.h
+; CHECK-NEXT:    tbl z31.h, { z25.h }, z1.h
+; CHECK-NEXT:    tbl z8.h, { z25.h }, z3.h
 ; CHECK-NEXT:    tbl z9.h, { z25.h }, z6.h
-; CHECK-NEXT:    add z24.d, z0.d, z26.d
-; CHECK-NEXT:    add z25.d, z3.d, z27.d
+; CHECK-NEXT:    add z24.d, z4.d, z26.d
+; CHECK-NEXT:    add z25.d, z2.d, z27.d
 ; CHECK-NEXT:    add z26.d, z5.d, z28.d
 ; CHECK-NEXT:    add z27.d, z7.d, z29.d
-; CHECK-NEXT:    add z0.d, z24.d, z30.d
-; CHECK-NEXT:    add z3.d, z25.d, z31.d
+; CHECK-NEXT:    add z4.d, z24.d, z30.d
+; CHECK-NEXT:    add z2.d, z25.d, z31.d
 ; CHECK-NEXT:    add z5.d, z26.d, z8.d
 ; CHECK-NEXT:    add z7.d, z27.d, z9.d
 ; CHECK-NEXT:    b.ne .LBB2_1
@@ -643,10 +643,10 @@ define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_double(ptr 
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    cnth x9
 ; CHECK-NEXT:    movi v0.2d, #0000000000000000
-; CHECK-NEXT:    movi v3.2d, #0000000000000000
+; CHECK-NEXT:    movi v1.2d, #0000000000000000
 ; CHECK-NEXT:    orr x9, x9, #0xffffffffffff0000
 ; CHECK-NEXT:    movi v2.2d, #0000000000000000
-; CHECK-NEXT:    movi v1.2d, #0000000000000000
+; CHECK-NEXT:    movi v3.2d, #0000000000000000
 ; CHECK-NEXT:    index z7.d, x9, #-4
 ; CHECK-NEXT:    ptrue p1.d
 ; CHECK-NEXT:    mov x8, xzr
@@ -680,17 +680,17 @@ define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_double(ptr 
 ; CHECK-NEXT:    fmul z27.d, z27.d, z28.d
 ; CHECK-NEXT:    fmul z24.d, z24.d, z28.d
 ; CHECK-NEXT:    fadd z0.d, z0.d, z25.d
-; CHECK-NEXT:    fadd z3.d, z3.d, z26.d
+; CHECK-NEXT:    fadd z1.d, z1.d, z26.d
 ; CHECK-NEXT:    fadd z2.d, z2.d, z27.d
-; CHECK-NEXT:    fadd z1.d, z1.d, z24.d
+; CHECK-NEXT:    fadd z3.d, z3.d, z24.d
 ; CHECK-NEXT:    b.ne .LBB8_1
 ; CHECK-NEXT:  // %bb.2: // %exit
 ; CHECK-NEXT:    faddv d0, p1, z0.d
-; CHECK-NEXT:    faddv d3, p1, z3.d
-; CHECK-NEXT:    faddv d2, p1, z2.d
 ; CHECK-NEXT:    faddv d1, p1, z1.d
-; CHECK-NEXT:    mov v0.d[1], v3.d[0]
-; CHECK-NEXT:    mov v2.d[1], v1.d[0]
+; CHECK-NEXT:    faddv d2, p1, z2.d
+; CHECK-NEXT:    faddv d3, p1, z3.d
+; CHECK-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-NEXT:    mov v2.d[1], v3.d[0]
 ; CHECK-NEXT:    stp q0, q2, [x2]
 ; CHECK-NEXT:    ret
 entry:
@@ -757,12 +757,12 @@ define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_partial_cov
 ; CHECK-NEXT:    mov z6.d, #0xffffffffffff0003
 ; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    index z7.d, x9, #-4
-; CHECK-NEXT:    movi v4.2d, #0000000000000000
 ; CHECK-NEXT:    movi v2.2d, #0000000000000000
+; CHECK-NEXT:    movi v3.2d, #0000000000000000
 ; CHECK-NEXT:    ptrue p1.d
 ; CHECK-NEXT:    mov x8, xzr
 ; CHECK-NEXT:    add x9, x1, #8
-; CHECK-NEXT:    add z3.d, z5.d, z1.d
+; CHECK-NEXT:    add z4.d, z5.d, z1.d
 ; CHECK-NEXT:    movi v1.2d, #0000000000000000
 ; CHECK-NEXT:    cntw x10
 ; CHECK-NEXT:    add z5.d, z5.d, z6.d
@@ -778,7 +778,7 @@ define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_partial_cov
 ; CHECK-NEXT:    cmn x8, #2048
 ; CHECK-NEXT:    add x0, x0, x11
 ; CHECK-NEXT:    tbl z25.h, { z24.h }, z7.h
-; CHECK-NEXT:    tbl z26.h, { z24.h }, z3.h
+; CHECK-NEXT:    tbl z26.h, { z24.h }, z4.h
 ; CHECK-NEXT:    tbl z27.h, { z24.h }, z6.h
 ; CHECK-NEXT:    tbl z24.h, { z24.h }, z5.h
 ; CHECK-NEXT:    ucvtf z25.d, p1/m, z25.d
@@ -790,17 +790,17 @@ define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_partial_cov
 ; CHECK-NEXT:    fmul z27.d, z27.d, z28.d
 ; CHECK-NEXT:    fmul z24.d, z24.d, z28.d
 ; CHECK-NEXT:    fadd z0.d, z0.d, z25.d
-; CHECK-NEXT:    fadd z4.d, z4.d, z26.d
+; CHECK-NEXT:    fadd z1.d, z1.d, z26.d
 ; CHECK-NEXT:    fadd z2.d, z2.d, z27.d
-; CHECK-NEXT:    fadd z1.d, z1.d, z24.d
+; CHECK-NEXT:    fadd z3.d, z3.d, z24.d
 ; CHECK-NEXT:    b.ne .LBB9_1
 ; CHECK-NEXT:  // %bb.2: // %exit
 ; CHECK-NEXT:    faddv d0, p1, z0.d
-; CHECK-NEXT:    faddv d3, p1, z4.d
-; CHECK-NEXT:    faddv d2, p1, z2.d
 ; CHECK-NEXT:    faddv d1, p1, z1.d
-; CHECK-NEXT:    mov v0.d[1], v3.d[0]
-; CHECK-NEXT:    mov v2.d[1], v1.d[0]
+; CHECK-NEXT:    faddv d2, p1, z2.d
+; CHECK-NEXT:    faddv d3, p1, z3.d
+; CHECK-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-NEXT:    mov v2.d[1], v3.d[0]
 ; CHECK-NEXT:    stp q0, q2, [x2]
 ; CHECK-NEXT:    ret
 entry:
@@ -868,12 +868,12 @@ define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_double_extr
 ; CHECK-NEXT:    mov z24.d, #0xffffffffffff0003
 ; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    mov z6.d, x10
-; CHECK-NEXT:    movi v4.2d, #0000000000000000
+; CHECK-NEXT:    movi v2.2d, #0000000000000000
 ; CHECK-NEXT:    mov x8, xzr
 ; CHECK-NEXT:    movi v3.2d, #0000000000000000
 ; CHECK-NEXT:    ptrue p1.d
 ; CHECK-NEXT:    mov x9, xzr
-; CHECK-NEXT:    add z2.d, z7.d, z1.d
+; CHECK-NEXT:    add z4.d, z7.d, z1.d
 ; CHECK-NEXT:    movi v1.2d, #0000000000000000
 ; CHECK-NEXT:    add x10, x1, #8
 ; CHECK-NEXT:    add z5.d, z7.d, z5.d
@@ -891,7 +891,7 @@ define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_double_extr
 ; CHECK-NEXT:    str z24, [x3]
 ; CHECK-NEXT:    ld1h { z25.h }, p0/z, [x0]
 ; CHECK-NEXT:    add x0, x0, x12
-; CHECK-NEXT:    tbl z26.h, { z25.h }, z2.h
+; CHECK-NEXT:    tbl z26.h, { z25.h }, z4.h
 ; CHECK-NEXT:    tbl z27.h, { z25.h }, z5.h
 ; CHECK-NEXT:    tbl z28.h, { z25.h }, z6.h
 ; CHECK-NEXT:    tbl z25.h, { z25.h }, z7.h
@@ -904,18 +904,18 @@ define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_double_extr
 ; CHECK-NEXT:    fmul z28.d, z28.d, z24.d
 ; CHECK-NEXT:    fmul z24.d, z25.d, z24.d
 ; CHECK-NEXT:    fadd z0.d, z0.d, z26.d
-; CHECK-NEXT:    fadd z4.d, z4.d, z27.d
-; CHECK-NEXT:    fadd z3.d, z3.d, z28.d
-; CHECK-NEXT:    fadd z1.d, z1.d, z24.d
+; CHECK-NEXT:    fadd z1.d, z1.d, z27.d
+; CHECK-NEXT:    fadd z2.d, z2.d, z28.d
+; CHECK-NEXT:    fadd z3.d, z3.d, z24.d
 ; CHECK-NEXT:    b.ne .LBB10_1
 ; CHECK-NEXT:  // %bb.2: // %exit
 ; CHECK-NEXT:    faddv d0, p1, z0.d
-; CHECK-NEXT:    faddv d2, p1, z4.d
-; CHECK-NEXT:    faddv d3, p1, z3.d
 ; CHECK-NEXT:    faddv d1, p1, z1.d
-; CHECK-NEXT:    mov v0.d[1], v2.d[0]
-; CHECK-NEXT:    mov v3.d[1], v1.d[0]
-; CHECK-NEXT:    stp q0, q3, [x2]
+; CHECK-NEXT:    faddv d2, p1, z2.d
+; CHECK-NEXT:    faddv d3, p1, z3.d
+; CHECK-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-NEXT:    mov v2.d[1], v3.d[0]
+; CHECK-NEXT:    stp q0, q2, [x2]
 ; CHECK-NEXT:    ret
 entry:
   %vscale = tail call i64 @llvm.vscale.i64()

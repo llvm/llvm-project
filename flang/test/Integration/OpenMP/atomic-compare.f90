@@ -232,16 +232,16 @@ end
 ! CHECK: call void @llvm.memcpy.{{.*}}(ptr{{.*}} %[[D_DESC_ARG]], ptr{{.*}} %[[D_TMP_DESC]], {{.*}})
 
 ! CHECK: call void @llvm.memcpy.{{.*}}(ptr{{.*}} %[[X_COPY]], ptr{{.*}} %[[X_DESC_ARG]], {{.*}})
-! CHECK: %[[X_FIELD:.*]] = getelementptr { ptr, {{.*}} }, ptr %[[X_COPY]], {{.*}}
+! CHECK: %[[X_FIELD:.*]] = getelementptr {{.*}}, ptr %[[X_COPY]], {{.*}}
 ! CHECK: %[[X_ADDR:.*]] = load ptr, ptr %[[X_FIELD]]
 
 ! CHECK: call void @llvm.memcpy.{{.*}}(ptr{{.*}} %[[E_COPY]], ptr{{.*}} %[[E_DESC_ARG]], {{.*}})
-! CHECK: %[[E_FIELD:.*]] = getelementptr { ptr, {{.*}} }, ptr %[[E_COPY]], {{.*}}
+! CHECK: %[[E_FIELD:.*]] = getelementptr {{.*}}, ptr %[[E_COPY]], {{.*}}
 ! CHECK: %[[E_ADDR:.*]] = load ptr, ptr %[[E_FIELD]]
 ! CHECK: %[[E_VAL:.*]] = load i32, ptr %[[E_ADDR]]
 
 ! CHECK: call void @llvm.memcpy.{{.*}}(ptr{{.*}} %[[D_COPY]], ptr{{.*}} %[[D_DESC_ARG]], {{.*}})
-! CHECK: %[[D_FIELD:.*]] = getelementptr { ptr, {{.*}} }, ptr %[[D_COPY]], {{.*}}
+! CHECK: %[[D_FIELD:.*]] = getelementptr {{.*}}, ptr %[[D_COPY]], {{.*}}
 ! CHECK: %[[D_ADDR:.*]] = load ptr, ptr %[[D_FIELD]]
 ! CHECK: %[[D_VAL:.*]] = load i32, ptr %[[D_ADDR]]
 

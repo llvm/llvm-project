@@ -207,8 +207,14 @@ def _llvm_configure_impl(repository_ctx):
         executable = False,
     )
 
+    # Do not mark reproducible: `_overlay_directories` creates cross-repo
+    # symlinks pointing into `@llvm-raw` (an output-base-local path or local
+    # checkout). Bazel 9's local repo contents cache already refuses to cache
+    # repos with cross-repo symlinks (after walking and replanting them), while
+    # Bazel 8's `--repo_contents_cache` lacks that guard and caches hardcoded
+    # output-base symlink targets that break or contaminate other output bases.
     if hasattr(repository_ctx, "repo_metadata"):
-        return repository_ctx.repo_metadata(reproducible = True)
+        return repository_ctx.repo_metadata(reproducible = False)
 
 llvm_configure = repository_rule(
     implementation = _llvm_configure_impl,

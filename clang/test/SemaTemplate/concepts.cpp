@@ -2130,6 +2130,18 @@ decltype(P(pair<int>())) g;
 
 }
 
+namespace GH249779 {
+
+template<auto V> concept Arg = (V == 2);
+template<auto... Args> concept C = (... && Arg<Args>);
+static_assert(C<2, 2>);
+
+static_assert(C<1>);
+// expected-error@-1 {{static assertion failed}}
+// expected-note@-2 {{because}}
+// expected-note@-6 {{because}} expected-note@-7 {{because}}
+}
+
 namespace GH226663 {
 namespace N1 {
 template <typename T>
@@ -2166,3 +2178,30 @@ S<1, 2, 3> s3;
 // expected-note@#GH246501_Two {{false}}
 
 }
+
+namespace GH246008 {
+template <class T, class U> concept same_as = __is_same(T, U);
+template <class T> T &&declval();
+
+template <class T>
+concept has_int_x = same_as<decltype(declval<T>().x), int>;
+
+template <class T>
+using x_t = decltype(declval<T>().x);
+
+template <class T>
+concept has_int_x_via_alias = same_as<x_t<T>, int>;
+
+class A {
+  int x;
+};
+class B {
+public:
+  int x;
+};
+
+static_assert(!has_int_x<A>);
+static_assert(has_int_x<B>);
+static_assert(!has_int_x_via_alias<A>);
+static_assert(has_int_x_via_alias<B>);
+} // namespace GH246008

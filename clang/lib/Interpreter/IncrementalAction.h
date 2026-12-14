@@ -79,9 +79,11 @@ public:
 
 class InProcessPrintingASTConsumer final : public MultiplexConsumer {
   Interpreter &Interp;
+  ASTContext &Ctx;
 
 public:
-  InProcessPrintingASTConsumer(std::unique_ptr<ASTConsumer> C, Interpreter &I);
+  InProcessPrintingASTConsumer(std::unique_ptr<ASTConsumer> C, Interpreter &I,
+                               ASTContext &Ctx);
 
   bool HandleTopLevelDecl(DeclGroupRef DGR) override;
   ASTMutationListener *GetASTMutationListener() override;

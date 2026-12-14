@@ -74,7 +74,7 @@ end:
 ; // -----
 
 ; CHECK-DAG: #[[FOLLOWUP:.*]] = #llvm.loop_annotation<disableNonforced = true>
-; CHECK-DAG: #[[VECTORIZE_ATTR:.*]] = #llvm.loop_vectorize<disable = false, predicateEnable = true, scalableEnable = false, width = 16 : i32, followupVectorized = #[[FOLLOWUP]], followupEpilogue = #[[FOLLOWUP]], followupAll = #[[FOLLOWUP]]>
+; CHECK-DAG: #[[VECTORIZE_ATTR:.*]] = #llvm.loop_vectorize<disable = false, predicateEnable = true, scalableEnable = false, width = 16 : i32, fpUnsafeEnable = true, followupVectorized = #[[FOLLOWUP]], followupEpilogue = #[[FOLLOWUP]], followupAll = #[[FOLLOWUP]]>
 ; CHECK-DAG: #[[$ANNOT_ATTR:.*]] = #llvm.loop_annotation<id = distinct[{{[0-9]+}}]<>, vectorize = #[[VECTORIZE_ATTR]]>
 
 ; CHECK-LABEL: @vectorize
@@ -86,7 +86,7 @@ end:
   ret void
 }
 
-!1 = distinct !{!1, !2, !3, !4, !5, !6, !7, !8}
+!1 = distinct !{!1, !2, !3, !4, !5, !6, !7, !8, !10}
 !2 = !{!"llvm.loop.vectorize.enable"}
 !3 = !{!"llvm.loop.vectorize.predicate.enable"}
 !4 = !{!"llvm.loop.vectorize.scalable.disable"}
@@ -96,6 +96,25 @@ end:
 !8 = !{!"llvm.loop.vectorize.followup_all", !9}
 
 !9 = !{!"llvm.loop.disable_nonforced"}
+!10 = !{!"llvm.loop.vectorize.fp_unsafe.enable"}
+
+; // -----
+
+; CHECK-DAG: #[[VECTORIZE_ATTR:.*]] = #llvm.loop_vectorize<disable = false, fpUnsafeEnable = false>
+; CHECK-DAG: #[[$ANNOT_ATTR:.*]] = #llvm.loop_annotation<id = distinct[{{[0-9]+}}]<>, vectorize = #[[VECTORIZE_ATTR]]>
+
+; CHECK-LABEL: @vectorize_fp_unsafe_disable
+define void @vectorize_fp_unsafe_disable(i64 %n, ptr %A) {
+entry:
+; CHECK: llvm.br ^{{.*}} loop_annotation = #[[$ANNOT_ATTR]]
+  br label %end, !llvm.loop !1
+end:
+  ret void
+}
+
+!1 = distinct !{!1, !2, !3}
+!2 = !{!"llvm.loop.vectorize.enable"}
+!3 = !{!"llvm.loop.vectorize.fp_unsafe.disable"}
 
 ; // -----
 
