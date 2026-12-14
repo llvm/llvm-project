@@ -16,6 +16,7 @@
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/IR/Operation.h"
+#include "mlir/IR/RegionExitInterfaces.h"
 #include "mlir/Interfaces/CallInterfaces.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/DebugLog.h"
@@ -283,6 +284,11 @@ static LogicalResult inlineRegionImpl(
   auto *srcEntryBlock = &src->front();
   if (llvm::any_of(srcEntryBlock->getArguments(),
                    [&](BlockArgument arg) { return !mapper.contains(arg); }))
+    return failure();
+
+  // Inlining must not detach exits from their receiver, including exits
+  // targeting the source region's own parent. Nested receivers remain in scope.
+  if (hasRegionExitLeavingRegion(src))
     return failure();
 
   // Check that the operations within the source region are valid to inline.
