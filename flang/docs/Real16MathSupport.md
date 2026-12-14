@@ -14,12 +14,12 @@ on third-party libraries providing the implementation.
 `-DFLANG_RUNTIME_F128_MATH_LIB=libquadmath` CMake option can be used
 when building Flang-RT to provide math entry points in `libflang_rt.quadmath`
 that have unresolved references to GCC `libquadmath` library.
-The Flang driver automatically links `libflang_rt.quadmath`, but does not
-automatically link `libquadmath`. Programs that require its functions must
-be linked with `-lquadmath`. This implies that `libquadmath` library
-has to be available in the library search paths, so that linker
-can find it. The `libquadmath` library installation into Flang project
-distribution is not automatic in CMake currently.
+The Flang driver automatically links `libflang_rt.quadmath`. On Linux, excluding
+Android, it also adds `-lquadmath` if it finds the library in a `-L` directory
+or, for a native target, in the toolchain's library paths. Static linking
+requires a static library. For other targets or search locations, programs that
+need the library must be linked with `-lquadmath` explicitly. The `libquadmath`
+library installation into a Flang distribution is not automatic.
 
 `libflang_rt.quadmath` is built even without a math provider, but then
 contains no math entry points. For MSVC targets, the sources are instead

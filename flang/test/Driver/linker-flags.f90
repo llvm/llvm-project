@@ -12,6 +12,20 @@
 ! RUN: %flang -### --target=x86_64-unknown-haiku %S/Inputs/hello.f90 2>&1 | FileCheck %s --check-prefixes=CHECK,HAIKU
 ! RUN: %flang -### --target=x86_64-windows-gnu %S/Inputs/hello.f90 2>&1 | FileCheck %s --check-prefixes=CHECK,MINGW
 
+! RUN: mkdir -p %t/empty %t/shared %t/static %t/=lib %t/directory/libquadmath.so
+! RUN: touch %t/shared/libquadmath.so %t/static/libquadmath.a %t/=lib/libquadmath.a
+! RUN: %flang -### --target=x86_64-linux-gnu --sysroot=%t/empty --gcc-toolchain=%t/empty -L%t/shared %S/Inputs/hello.f90 2>&1 | FileCheck %s --check-prefix=QUADMATH
+! RUN: %flang -### --target=x86_64-linux-android --sysroot=%t/empty --gcc-toolchain=%t/empty -L%t/shared %S/Inputs/hello.f90 2>&1 | FileCheck %s --check-prefix=NO-QUADMATH
+! RUN: %flang -### --target=x86_64-linux-gnu --sysroot=%t/empty --gcc-toolchain=%t/empty -L%t/empty %S/Inputs/hello.f90 2>&1 | FileCheck %s --check-prefix=NO-QUADMATH
+! RUN: %flang -### --target=x86_64-linux-gnu --sysroot=%t/empty --gcc-toolchain=%t/empty -L%t/directory %S/Inputs/hello.f90 2>&1 | FileCheck %s --check-prefix=NO-QUADMATH
+! RUN: %flang -### --target=x86_64-linux-gnu --sysroot=%t/empty --gcc-toolchain=%t/empty -static -L%t/shared %S/Inputs/hello.f90 2>&1 | FileCheck %s --check-prefix=NO-QUADMATH
+! RUN: %flang -### --target=x86_64-linux-gnu --sysroot=%t/empty --gcc-toolchain=%t/empty -static -L%t/static %S/Inputs/hello.f90 2>&1 | FileCheck %s --check-prefix=QUADMATH
+! RUN: %flang -### --target=x86_64-linux-gnu --sysroot=%t/empty --gcc-toolchain=%t/empty -Wl,-Bstatic -L%t/shared %S/Inputs/hello.f90 2>&1 | FileCheck %s --check-prefix=NO-QUADMATH
+! RUN: %flang -### --target=x86_64-linux-gnu --sysroot=%t/empty --gcc-toolchain=%t/empty -Xlinker -dn -L%t/shared %S/Inputs/hello.f90 2>&1 | FileCheck %s --check-prefix=NO-QUADMATH
+! RUN: cd %t && %flang -### --target=x86_64-linux-gnu --sysroot=%t/empty --gcc-toolchain=%t/empty -L=lib %S/Inputs/hello.f90 2>&1 | FileCheck %s --check-prefix=NO-QUADMATH
+! RUN: %flang -### --target=x86_64-linux-gnu --sysroot=%t/empty --gcc-toolchain=%t/empty -nostdlib -L%t/shared %S/Inputs/hello.f90 2>&1 | FileCheck %s --check-prefix=NO-QUADMATH
+! RUN: %flang -### --target=aarch64-apple-darwin -L%t/shared %S/Inputs/hello.f90 2>&1 | FileCheck %s --check-prefix=NO-QUADMATH
+
 ! RUN: %flang -### -rtlib=compiler-rt --target=aarch64-linux-gnu %S/Inputs/hello.f90 2>&1 | FileCheck %s \
 ! RUN:   --check-prefixes=CHECK,UNIX,COMPILER-RT,%if default-unwindlib=libgcc %{DEFAULT-UNWIND-LIBGCC%} %else %{%if default-unwindlib=libunwind %{DEFAULT-UNWIND-LIBUNWIND%} %else %{NO-DEFAULT-UNWIND%}%}
 
@@ -42,8 +56,12 @@
 ! UNIX-LABEL:  "{{.*}}ld{{(\.exe)?}}"
 ! UNIX-SAME: "[[object_file]]"
 ! UNIX-SAME: "-lflang_rt.quadmath"
-! UNIX-NOT: "-lquadmath"
-! UNIX-SAME: "-lflang_rt.runtime" "-lm"
+! UNIX-SAME: "-lflang_rt.runtime"
+! UNIX-SAME: "-lm"
+! QUADMATH: "-lflang_rt.quadmath" "-lflang_rt.runtime" "--as-needed" "-lquadmath" "--no-as-needed"
+! NO-QUADMATH-NOT: "-lquadmath"
+! NO-QUADMATH: "{{.*}}ld{{(\.lld)?(\.exe)?}}"
+! NO-QUADMATH-NOT: "-lquadmath"
 ! COMPILER-RT: "{{.*}}{{\\|/}}libclang_rt.builtins.a"
 ! UNIX-STATIC-FLANGRT:   "{{.*}}{{\\|/}}libflang_rt.runtime.a"
 
