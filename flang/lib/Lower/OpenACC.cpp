@@ -2321,7 +2321,7 @@ void AccDataMap::remapDataOperandSymbols(
       mlir::Value cast = builder.createConvert(loc, hostType, value);
       mapper.map(hostInput, cast);
     }
-    if (mlir::Value dummyScope = hostDeclare.getDummyScope()) {
+    if (mlir::Value dummyScope = hostDeclare.getExplicitScope()) {
       // Copy the dummy scope into the region so that aliasing rules about
       // Fortran dummies are understood inside the region and the abstract dummy
       // scope type does not have to cross the OpenACC compute region boundary.

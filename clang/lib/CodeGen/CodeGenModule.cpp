@@ -2178,8 +2178,6 @@ void CodeGenModule::EmitBackendOptionsMetadata(
                                *LangOpts.AllocTokenMax));
   if (CodeGenOpts.SanitizeAllocTokenFastABI)
     getModule().addModuleFlag(llvm::Module::Error, "alloc-token-fast-abi", 1);
-  if (CodeGenOpts.SanitizeAllocTokenExtended)
-    getModule().addModuleFlag(llvm::Module::Error, "alloc-token-extended", 1);
 }
 
 void CodeGenModule::UpdateCompletedType(const TagDecl *TD) {
@@ -6568,6 +6566,15 @@ LangAS CodeGenModule::GetGlobalVarAddressSpace(const VarDecl *D) {
       return AS;
   }
   return getTargetCodeGenInfo().getGlobalVarAddressSpace(*this, D);
+}
+
+bool CodeGenModule::isGlobalVarInvariant(const VarDecl *D) {
+  if (isInvariantAddressSpace(D->getType().getAddressSpace()))
+    return true;
+  // CUDA and HIP assign constant storage from declaration attributes, not
+  // from the variable's type.
+  return LangOpts.CUDA && LangOpts.CUDAIsDevice &&
+         isInvariantAddressSpace(GetGlobalVarAddressSpace(D));
 }
 
 LangAS CodeGenModule::GetGlobalConstantAddressSpace() const {
