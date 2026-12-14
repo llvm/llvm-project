@@ -1255,13 +1255,17 @@ private:
     auto [MTPI, Inserted] = MemTransferSliceMap.insert({&II, AS.Slices.size()});
 
     // If we have seen both source and destination for a mem transfer, then
-    // they both point to the same alloca. If the begin offsets match and this
-    // is a non-volatile transfer then we can completely elide the transfer.
-    if (!Inserted && AS.Slices[MTPI->second].beginOffset() == RawOffset) {
+    // they both point to the same alloca.
+    if (!Inserted) {
+      Slice &PrevP = AS.Slices[MTPI->second];
+      // Volatile transfers within the same alloca are unsplittable.
       if (II.isVolatile()) {
+        PrevP.makeUnsplittable();
         return insertUse(II, Offset, Size, /*IsSplittable=*/false);
-      } else {
-        AS.Slices[MTPI->second].kill();
+      }
+      // If the begin offsets match we can completely elide the transfer.
+      if (PrevP.beginOffset() == RawOffset) {
+        PrevP.kill();
         return markAsDead(II);
       }
     }
