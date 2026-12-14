@@ -154,8 +154,8 @@ template <size_t Size> struct Bcmp {
     return BcmpReturnType::zero();
   }
 
-  LIBC_INLINE static BcmpReturnType loop_and_tail(CPtr p1, CPtr p2,
-                                                  size_t count) {
+  [[gnu::always_inline]] LIBC_INLINE static BcmpReturnType
+  loop_and_tail(CPtr p1, CPtr p2, size_t count) {
     static_assert(Size > 1, "a loop of size 1 does not need tail");
     size_t offset = 0;
     do {
