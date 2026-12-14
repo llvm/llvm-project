@@ -1678,8 +1678,6 @@ bool LoongArchInstrInfo::optimizeCondBranch(MachineInstr &MI) const {
       .addReg(LHSReg)
       .addReg(RHSReg)
       .addMBB(MI.getOperand(1).getMBB());
-  LHS.setIsKill(false);
-  RHS.setIsKill(false);
   MI.eraseFromParent();
   return true;
 }
