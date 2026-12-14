@@ -11117,42 +11117,43 @@ void SelectionDAGBuilder::visitInlineAsm(const CallBase &Call,
 
   // Deal with output operands.
   for (SDISelAsmOperandInfo &OpInfo : Info.ConstraintOperands) {
-    if (OpInfo.Type == InlineAsm::isOutput) {
-      // Skip trivial output operands.
-      if (OpInfo.AssignedRegs.Regs.empty())
-        continue;
+    if (OpInfo.Type != InlineAsm::isOutput)
+      continue;
 
-      SDValue Val = getInlineAsmOutput(OpInfo, OpInfo.AssignedRegs, Call, Chain,
-                                       Glue, getCurSDLoc(), FuncInfo, DAG);
+    // Skip trivial output operands.
+    if (OpInfo.AssignedRegs.Regs.empty())
+      continue;
 
-      // Indirect output manifest as stores. Record output chains.
-      if (OpInfo.isIndirect) {
-        // The store is only on the path to a callbr's default target, since
-        // the asm can branch to an indirect target before it.
-        if (IsCallBr && cast<CallBrInst>(Call).getNumIndirectDests()) {
-          DAG.getContext()->diagnose(DiagnosticInfoInlineAsm(
-              Call, "callbr cannot store indirect output for constraint '" +
-                        Twine(OpInfo.ConstraintCode) +
-                        "' on its indirect paths"));
-        }
+    SDValue Val = getInlineAsmOutput(OpInfo, OpInfo.AssignedRegs, Call, Chain,
+                                     Glue, getCurSDLoc(), FuncInfo, DAG);
 
-        const Value *Ptr = OpInfo.CallOperandVal;
-        assert(Ptr && "Expected value CallOperandVal for indirect asm operand");
-        SDValue Store = DAG.getStore(Chain, getCurSDLoc(), Val, getValue(Ptr),
-                                     MachinePointerInfo(Ptr));
-        OutChains.push_back(Store);
-      } else {
-        // generate CopyFromRegs to associated registers.
-        assert(!Call.getType()->isVoidTy() && "Bad inline asm!");
-        OutputValues.push_back(Val);
-        if (CallBrOuts) {
-          // Nothing reads OpInfo after this, so move what the indirect targets
-          // need instead of copying it.
-          RegsForValue &Regs = OpInfo.AssignedRegs;
-          assert(Regs.ValueVTs.size() == 1 && "Expected one value per operand");
-          CallBrOuts->push_back({std::move(OpInfo), std::move(Regs.Regs),
-                                 Regs.RegVTs.front(), Regs.ValueVTs.front()});
-        }
+    // Indirect output manifest as stores. Record output chains.
+    if (OpInfo.isIndirect) {
+      // The store is only on the path to a callbr's default target, since
+      // the asm can branch to an indirect target before it.
+      if (IsCallBr && cast<CallBrInst>(Call).getNumIndirectDests()) {
+        DAG.getContext()->diagnose(DiagnosticInfoInlineAsm(
+            Call, "callbr cannot store indirect output for constraint '" +
+                      Twine(OpInfo.ConstraintCode) +
+                      "' on its indirect paths"));
+      }
+
+      const Value *Ptr = OpInfo.CallOperandVal;
+      assert(Ptr && "Expected value CallOperandVal for indirect asm operand");
+      SDValue Store = DAG.getStore(Chain, getCurSDLoc(), Val, getValue(Ptr),
+                                   MachinePointerInfo(Ptr));
+      OutChains.push_back(Store);
+    } else {
+      // generate CopyFromRegs to associated registers.
+      assert(!Call.getType()->isVoidTy() && "Bad inline asm!");
+      OutputValues.push_back(Val);
+      if (CallBrOuts) {
+        // Nothing reads OpInfo after this, so move what the indirect targets
+        // need instead of copying it.
+        RegsForValue &Regs = OpInfo.AssignedRegs;
+        assert(Regs.ValueVTs.size() == 1 && "Expected one value per operand");
+        CallBrOuts->push_back({std::move(OpInfo), std::move(Regs.Regs),
+                               Regs.RegVTs.front(), Regs.ValueVTs.front()});
       }
     }
   }
