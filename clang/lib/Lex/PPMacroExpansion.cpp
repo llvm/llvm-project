@@ -768,7 +768,8 @@ MacroArgs *Preprocessor::ReadMacroCallArgumentList(Token &MacroName,
         // Do not lose the EOF/EOD.
         auto Toks = std::make_unique<Token[]>(1);
         Toks[0] = Tok;
-        EnterTokenStream(std::move(Toks), 1, true, /*IsReinject*/ false);
+        EnterTokenStream(std::move(Toks), 1,
+                         TokenStreamMode::DisableMacroExpansion);
         break;
       } else if (Tok.is(tok::r_paren)) {
         // If we found the ) token, the macro arg list is done.

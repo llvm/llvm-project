@@ -3341,6 +3341,21 @@ SelectionDAG::getValidMaximumShiftAmount(SDValue V, unsigned Depth) const {
   return getValidMaximumShiftAmount(V, DemandedElts, Depth);
 }
 
+/// Return the bits of element \p Idx of the constant vector \p C, or
+/// std::nullopt if they are unknown (e.g. undef or a constant expression).
+static std::optional<APInt> getConstantElementBits(const Constant *C,
+                                                   unsigned Idx) {
+  // Read ConstantDataSequential elements without a Constant lookup for each.
+  if (auto *CDS = dyn_cast<ConstantDataSequential>(C))
+    return CDS->getElementAsAPInt(Idx);
+  Constant *Elt = C->getAggregateElement(Idx);
+  if (auto *CInt = dyn_cast_or_null<ConstantInt>(Elt))
+    return CInt->getValue();
+  if (auto *CFP = dyn_cast_or_null<ConstantFP>(Elt))
+    return CFP->getValueAPF().bitcastToAPInt();
+  return std::nullopt;
+}
+
 /// Determine which bits of Op are known to be either zero or one and return
 /// them in Known. For vectors, the known bits are those that are shared by
 /// every vector element.
@@ -3521,6 +3536,10 @@ KnownBits SelectionDAG::computeKnownBits(SDValue Op, const APInt &DemandedElts,
     }
     break;
   }
+  case ISD::VECTOR_SHUFFLE_VAR:
+    // Every result element is a source element or poison.
+    Known = computeKnownBits(Op.getOperand(0), Depth + 1);
+    break;
   case ISD::VSCALE: {
     const Function &F = getMachineFunction().getFunction();
     const APInt &Multiplier = Op.getConstantOperandAPInt(0);
@@ -4041,19 +4060,10 @@ KnownBits SelectionDAG::computeKnownBits(SDValue Op, const APInt &DemandedElts,
           for (unsigned i = 0; i != NumElts; ++i) {
             if (!DemandedElts[i])
               continue;
-            if (Constant *Elt = Cst->getAggregateElement(i)) {
-              if (auto *CInt = dyn_cast<ConstantInt>(Elt)) {
-                const APInt &Value = CInt->getValue();
-                Known.One &= Value;
-                Known.Zero &= ~Value;
-                continue;
-              }
-              if (auto *CFP = dyn_cast<ConstantFP>(Elt)) {
-                APInt Value = CFP->getValueAPF().bitcastToAPInt();
-                Known.One &= Value;
-                Known.Zero &= ~Value;
-                continue;
-              }
+            if (std::optional<APInt> Value = getConstantElementBits(Cst, i)) {
+              Known.One &= *Value;
+              Known.Zero &= ~*Value;
+              continue;
             }
             Known.One.clearAllBits();
             Known.Zero.clearAllBits();
@@ -5648,17 +5658,9 @@ unsigned SelectionDAG::ComputeNumSignBits(SDValue Op, const APInt &DemandedElts,
           for (unsigned i = 0; i != NumElts; ++i) {
             if (!DemandedElts[i])
               continue;
-            if (Constant *Elt = Cst->getAggregateElement(i)) {
-              if (auto *CInt = dyn_cast<ConstantInt>(Elt)) {
-                const APInt &Value = CInt->getValue();
-                Tmp = std::min(Tmp, Value.getNumSignBits());
-                continue;
-              }
-              if (auto *CFP = dyn_cast<ConstantFP>(Elt)) {
-                APInt Value = CFP->getValueAPF().bitcastToAPInt();
-                Tmp = std::min(Tmp, Value.getNumSignBits());
-                continue;
-              }
+            if (std::optional<APInt> Value = getConstantElementBits(Cst, i)) {
+              Tmp = std::min(Tmp, Value->getNumSignBits());
+              continue;
             }
             // Unknown type. Conservatively assume no bits match sign bit.
             return 1;
@@ -5987,6 +5989,8 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
   case ISD::ADD:
   case ISD::SUB:
   case ISD::MUL:
+  case ISD::MULHS:
+  case ISD::MULHU:
   case ISD::SADDSAT:
   case ISD::UADDSAT:
   case ISD::SSUBSAT:

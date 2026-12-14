@@ -644,6 +644,13 @@ bool InstructionsState::isCopyableElement(Value *V) const {
                 GEP->getSourceElementType() !=
                     cast<GetElementPtrInst>(MainOp)->getSourceElementType()))
       return true;
+  // For a select main op only selects with the same condition type can be
+  // matching lanes; selects with a different condition type are copyable.
+  if (getOpcode() == Instruction::Select)
+    if (auto *SI = dyn_cast<SelectInst>(I);
+        SI && SI->getCondition()->getType() !=
+                  cast<SelectInst>(MainOp)->getCondition()->getType())
+      return true;
   if (!IsRegion && I->getParent() != MainOp->getParent() &&
       (!isVectorLikeInstWithConstOps(I) ||
        !isVectorLikeInstWithConstOps(MainOp)))
