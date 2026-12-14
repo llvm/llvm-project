@@ -641,7 +641,7 @@ void ICF::run() {
   // Replace direct calls to thunks with their function bodies.
   if (config->icfLevel == ICFLevel::relaxed_thunks)
     parallelForEach(inputSections, [](ConcatInputSection *isec) {
-      if (!isCodeSection(isec) || isec->shouldOmitFromOutput())
+      if (!isCodeSection(*isec) || isec->shouldOmitFromOutput())
         return;
       for (auto &r : isec->relocs)
         if (auto *defined = getDirectCallTarget(r))
