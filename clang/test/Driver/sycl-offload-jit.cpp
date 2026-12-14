@@ -60,6 +60,17 @@
 // CHK-DEVICE-ONLY-LL: "-cc1"{{.*}} "-fsycl-is-device" {{.*}} "-emit-llvm"
 // CHK-DEVICE-ONLY-LL-SAME: "-o" "{{[^"]*}}.ll"
 
+/// Without -fsycl-device-only, the device code goes into the host object, so
+/// it stays bitcode with -S, which the SYCL device linker can read.
+// RUN: %clang -### -fsycl -fgpu-rdc -S %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-S-DEVICE-BC %s
+// RUN: %clang -### -fsycl -fno-gpu-rdc -S %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-S-DEVICE-BC %s
+// RUN: %clang -### -fsycl -fno-gpu-rdc -S -emit-llvm %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-S-DEVICE-BC %s
+// CHK-S-DEVICE-BC: "-cc1"{{.*}} "-fsycl-is-device" {{.*}} "-emit-llvm-bc"
+// CHK-S-DEVICE-BC-SAME: "-o" "{{[^"]*}}.bc"
+
 /// Check that SYCL compilation defaults to relocatable device code (-fgpu-rdc
 /// is passed to both the device and the host -cc1 invocation) and that
 /// -fno-gpu-rdc disables it.

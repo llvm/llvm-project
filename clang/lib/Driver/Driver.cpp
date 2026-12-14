@@ -4641,11 +4641,15 @@ Action *Driver::ConstructPhaseAction(
       }
       return C.MakeAction<BackendJobAction>(Input, Output);
     }
-    // SYCL device compilations produce IR unless the user explicitly requested
-    // device-only assembly output, in which case emit textual SPIR-V.
+    // SYCL device code that goes into the host object is always bitcode, also
+    // with -S, because the SYCL device linker reads only bitcode.
+    if (TargetDeviceOffloadKind == Action::OFK_SYCL && !offloadDeviceOnly())
+      return C.MakeAction<BackendJobAction>(Input, types::TY_LLVM_BC);
+    // A device-only SYCL compilation gives the user the device code: bitcode,
+    // textual SPIR-V for -S, or textual LLVM IR for -S -emit-llvm.
     if (Args.hasArg(options::OPT_emit_llvm) ||
         (TargetDeviceOffloadKind == Action::OFK_SYCL &&
-         !(offloadDeviceOnly() && Args.hasArg(options::OPT_S)))) {
+         !Args.hasArg(options::OPT_S))) {
       types::ID Output =
           Args.hasArg(options::OPT_S) ? types::TY_LLVM_IR : types::TY_LLVM_BC;
       return C.MakeAction<BackendJobAction>(Input, Output);
