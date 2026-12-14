@@ -59,8 +59,8 @@ void (Q::*nonvirt)() = &Q::m;
 // ARM64-DAG: @nonvirt = global { i64, i64 } { i64 ptrtoint (ptr @_ZN1Q1mEv to i64), i64 0 }
 // ITANIUM-DAG: @nonvirt = global { i64, i64 } { i64 ptrtoint (ptr @_ZN1Q1mEv to i64), i64 0 }
 
-// Calling: `adj` is shifted back to adjust `this`, and its low bit picks between
-// a virtual call through the vtable, and a direct call.
+// Calling: `adj` is shifted back to adjust `this`, and its low bit picks
+// between a virtual call through the vtable, and a direct call.
 void call(Q *q, void (Q::*mp)()) { (q->*mp)(); }
 
 // LLVM-LABEL: define {{.*}}void @_Z4callP1QMS_FvvE(
