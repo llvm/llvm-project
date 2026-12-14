@@ -706,6 +706,30 @@ def: Pat<(v2i16 (ssat V2I32:$Rs, v2i16)), (S2_vsatwh  V2I32:$Rs)>;
 def: Pat<(v4i8  (usat V4I16:$Rs, v4i8)),  (S2_vsathub V4I16:$Rs)>;
 def: Pat<(v2i16 (usat V2I32:$Rs, v2i16)), (S2_vsatwuh V2I32:$Rs)>;
 
+// The same narrowing saturations, reached through the *generic* nodes that
+// DAGCombiner forms from a min/max clamp followed by a truncate.  The
+// HexagonISD::SSAT / USAT patterns above are only produced by the HVX
+// lowering path, so without these the scalar-SIMD clamp-and-narrow idiom is
+// scalarized into a per-lane extract / A2_sat* / repack sequence.
+//
+// The node names encode input and output signedness separately:
+//   truncssat_s - signed input,   signed output   (ISA sat_8  / sat_16)
+//   truncssat_u - signed input,   unsigned output (ISA usat_8 / usat_16)
+//   truncusat_u - unsigned input, unsigned output
+// vsathb/vsatwh implement the signed->signed forms and vsathub/vsatwuh the
+// signed->unsigned ones, matching the ISA's sat_N / usat_N definitions.
+//
+// truncusat_u is deliberately NOT matched here.  DAGCombiner forms it from a
+// bare umin(x, 2^N-1) with no lower clamp, i.e. the input is interpreted as
+// unsigned, whereas vsathub/vsatwuh clamp a *signed* input and map anything
+// negative to 0.  For a v4i16 input of 0xffff the unsigned semantics require
+// 255 while vsathub yields 0, so reusing these instructions there would be a
+// miscompile.
+def: Pat<(v4i8  (truncssat_s V4I16:$Rs)), (S2_vsathb  V4I16:$Rs)>;
+def: Pat<(v2i16 (truncssat_s V2I32:$Rs)), (S2_vsatwh  V2I32:$Rs)>;
+def: Pat<(v4i8  (truncssat_u V4I16:$Rs)), (S2_vsathub V4I16:$Rs)>;
+def: Pat<(v2i16 (truncssat_u V2I32:$Rs)), (S2_vsatwuh V2I32:$Rs)>;
+
 
 // --(4) Logical ---------------------------------------------------------
 //
@@ -2154,6 +2178,20 @@ def: Pat<(i32 (trunc (sra (Su<Mul> Sext64:$Rs, Sext64:$Rt), (i32 32)))),
          (M2_mpy_up (LoReg Sext64:$Rs), (LoReg Sext64:$Rt))>;
 def: Pat<(i32 (trunc (srl (Su<Mul> Sext64:$Rs, Sext64:$Rt), (i32 32)))),
          (M2_mpy_up (LoReg Sext64:$Rs), (LoReg Sext64:$Rt))>;
+
+// mpy(Rs,Rt):rnd computes ((Rs * Rt) + 0x80000000) >> 32 on the full 64-bit
+// product, i.e. the rounded high word of a 32x32 signed multiply.  The add of
+// the rounding constant must happen in 64 bits: matching a 32-bit
+// (mulhs + carry) form would be wrong because the constant can carry into the
+// high word.  Requiring the widened operands and the i64 add makes that
+// explicit, and Su<Mul> keeps the product single-use so the plain 64-bit
+// product is not also materialized.
+def: Pat<(i32 (trunc (sra (add (Su<Mul> Sext64:$Rs, Sext64:$Rt),
+                               (i64 2147483648)), (i32 32)))),
+         (M2_dpmpyss_rnd_s0 (LoReg Sext64:$Rs), (LoReg Sext64:$Rt))>;
+def: Pat<(i32 (trunc (srl (add (Su<Mul> Sext64:$Rs, Sext64:$Rt),
+                               (i64 2147483648)), (i32 32)))),
+         (M2_dpmpyss_rnd_s0 (LoReg Sext64:$Rs), (LoReg Sext64:$Rt))>;
 
 def: Pat<(mul (Zext64 I32:$Rs), (Zext64 I32:$Rt)),
          (M2_dpmpyuu_s0 I32:$Rs, I32:$Rt)>;

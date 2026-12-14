@@ -1228,30 +1228,26 @@ KnownBits KnownBits::mulhu(const KnownBits &LHS, const KnownBits &RHS) {
 
 static KnownBits divComputeLowBit(KnownBits Known, const KnownBits &LHS,
                                   const KnownBits &RHS, bool Exact) {
-
   if (!Exact)
     return Known;
-
-  // If LHS is Odd, the result is Odd no matter what.
-  // Odd / Odd -> Odd
-  // Odd / Even -> Impossible (because its exact division)
-  if (LHS.One[0])
-    Known.One.setBit(0);
 
   int MinTZ =
       (int)LHS.countMinTrailingZeros() - (int)RHS.countMaxTrailingZeros();
   int MaxTZ =
       (int)LHS.countMaxTrailingZeros() - (int)RHS.countMinTrailingZeros();
-  if (MinTZ >= 0) {
-    // Result has at least MinTZ trailing zeros.
-    Known.Zero.setLowBits(MinTZ);
-    if (MinTZ == MaxTZ) {
-      // Result has exactly MinTZ trailing zeros.
-      Known.One.setBit(MinTZ);
-    }
-  } else if (MaxTZ < 0) {
+  if (MaxTZ < 0) {
     // Poison Result
     Known.setAllZero();
+    return Known;
+  }
+
+  // Exact division implies tz(RHS) <= tz(LHS), so the result has exactly
+  // tz(LHS) - tz(RHS) trailing zeros, which is never negative.
+  MinTZ = std::max(MinTZ, 0);
+  Known.Zero.setLowBits(MinTZ);
+  if (MinTZ == MaxTZ) {
+    // Result has exactly MinTZ trailing zeros.
+    Known.One.setBit(MinTZ);
   }
 
   // In the KnownBits exhaustive tests, we have poison inputs for exact values

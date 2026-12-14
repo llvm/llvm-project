@@ -13,6 +13,7 @@
 
 #include "llvm/Support/KnownFPClass.h"
 #include "llvm/ADT/APFloat.h"
+#include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/KnownBits.h"
 
@@ -831,6 +832,23 @@ KnownFPClass KnownFPClass::fmul(const KnownFPClass &KnownLHS_,
   return applyOutputDenormalMode(Known, Mode);
 }
 
+KnownFPClass KnownFPClass::neg_square(const KnownFPClass &Src,
+                                      DenormalMode Mode) {
+  // neg_square matches (-x) * x or x * (-x), not -(x * x). The latter differs
+  // when denormals are flushed to +0.0 (DAPZ/FTPZ) since fneg does not flush.
+  KnownFPClass Known = fmul(fneg(Src), Src, Mode);
+
+  // -X * X is always negative, zero, or a NaN.
+  Known.knownNot(fcPosSubnormal | fcPosNormal | fcPosInf);
+
+  // Zero results are -0 unless a denormal is flushed to +0.
+  if (!Mode.inputsMayBePositiveZero() && !Mode.outputsMayBePositiveZero())
+    Known.knownNot(fcPosZero);
+
+  Known.propagateNonNaN(Src);
+  return Known;
+}
+
 // TODO: This generalizes to known ranges
 KnownFPClass KnownFPClass::fmul(const KnownFPClass &KnownLHS,
                                 const APFloat &CRHS, DenormalMode Mode) {
@@ -1106,7 +1124,7 @@ KnownFPClass KnownFPClass::fmuladd(const KnownFPClass &KnownLHS,
   KnownFPClass FMA = fma(KnownLHS, KnownRHS, KnownAddend, Mode);
   KnownFPClass MulAdd = fadd(fmul(KnownLHS, KnownRHS, Mode), KnownAddend,
                              RoundingMode::NearestTiesToEven, Mode);
-  return FMA.intersectWith(MulAdd);
+  return FMA | MulAdd;
 }
 
 KnownFPClass KnownFPClass::fma_square(const KnownFPClass &KnownSquared_,
@@ -1129,13 +1147,44 @@ KnownFPClass KnownFPClass::fma_square(const KnownFPClass &KnownSquared_,
   return applyOutputDenormalMode(Known, Mode);
 }
 
+KnownFPClass KnownFPClass::fma_neg_square(const KnownFPClass &KnownSquared_,
+                                          const KnownFPClass &KnownAddend_,
+                                          DenormalMode Mode) {
+  KnownFPClass KnownSquared = applyInputDenormalMode(KnownSquared_, Mode);
+  KnownFPClass KnownAddend = applyInputDenormalMode(KnownAddend_, Mode);
+
+  KnownFPClass NegSquared =
+      neg_square(KnownSquared_, DenormalMode(DenormalMode::IEEE, Mode.Input));
+  KnownFPClass Known = fma_impl(NegSquared, KnownAddend);
+
+  // A NaN can only arise from non-NaN inputs via fma(-inf, -(-inf), +inf) and
+  // fma(+inf, -(+inf), +inf).
+  if (KnownSquared.isKnownNeverNaN() && KnownAddend.isKnownNeverNaN() &&
+      (KnownSquared.isKnownNeverInfinity() ||
+       KnownAddend.isKnownNeverPosInfinity()))
+    Known.knownNot(fcNan);
+
+  Known.propagateNonSNaN(KnownSquared, KnownAddend);
+
+  return applyOutputDenormalMode(Known, Mode);
+}
+
 KnownFPClass KnownFPClass::fmuladd_square(const KnownFPClass &KnownSquared,
                                           const KnownFPClass &KnownAddend,
                                           DenormalMode Mode) {
   KnownFPClass FMA = fma_square(KnownSquared, KnownAddend, Mode);
   KnownFPClass MulAdd = fadd(square(KnownSquared, Mode), KnownAddend,
                              RoundingMode::NearestTiesToEven, Mode);
-  return FMA.intersectWith(MulAdd);
+  return FMA | MulAdd;
+}
+
+KnownFPClass KnownFPClass::fmuladd_neg_square(const KnownFPClass &KnownSquared,
+                                              const KnownFPClass &KnownAddend,
+                                              DenormalMode Mode) {
+  KnownFPClass FMA = fma_neg_square(KnownSquared, KnownAddend, Mode);
+  KnownFPClass MulAdd = fadd(neg_square(KnownSquared, Mode), KnownAddend,
+                             RoundingMode::NearestTiesToEven, Mode);
+  return FMA | MulAdd;
 }
 
 KnownFPClass KnownFPClass::exp(const KnownFPClass &KnownSrc) {
@@ -1187,8 +1236,13 @@ KnownFPClass KnownFPClass::log(const KnownFPClass &KnownSrc_, DenormalMode Mode,
   return applyOutputDenormalMode(Known, Mode);
 }
 
-KnownFPClass KnownFPClass::sqrt(const KnownFPClass &KnownSrc,
-                                DenormalMode Mode) {
+KnownFPClass KnownFPClass::sqrt(const KnownFPClass &KnownSrc_,
+                                DenormalMode Mode, bool MayBeNSZ) {
+  KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+
+  if (!KnownSrc.isKnownNever(fcZero) && MayBeNSZ)
+    KnownSrc |= fcZero;
+
   KnownFPClass Known;
   Known.knownNot(fcPosSubnormal);
 
@@ -1197,16 +1251,15 @@ KnownFPClass KnownFPClass::sqrt(const KnownFPClass &KnownSrc,
 
   Known.propagateNonSNaN(KnownSrc);
 
-  // Any negative value besides -0 returns a nan.
+  // Any negative value besides -0.0 returns a nan.
   if (KnownSrc.isKnownNeverNaN() && KnownSrc.cannotBeOrderedLessThanZero())
     Known.knownNot(fcNan);
 
-  // The only negative value that can be returned is -0 for -0 inputs.
+  // The only negative value that can be returned is -0.0 for -0.0 inputs.
   Known.knownNot(fcNegInf | fcNegSubnormal | fcNegNormal);
 
-  // If the input denormal mode could be PreserveSign, a negative
-  // subnormal input could produce a negative zero output.
-  if (KnownSrc.isKnownNeverLogicalNegZero(Mode))
+  // Only sqrt(-0.0) == -0.0.
+  if (KnownSrc.isKnownNever(fcNegZero))
     Known.knownNot(fcNegZero);
 
   return Known;

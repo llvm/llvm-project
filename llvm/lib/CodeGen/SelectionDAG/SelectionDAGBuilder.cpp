@@ -426,6 +426,15 @@ static SDValue getCopyFromPartsVector(SelectionDAG &DAG, const SDLoc &DL,
   if (PartEVT == ValueVT)
     return Val;
 
+  // An integer vector smaller than a floating-point part is held in the low
+  // bits of that part (e.g. <2 x i8> in an f32 register).
+  if (!PartEVT.isVector() && PartEVT.isFloatingPoint() &&
+      ValueVT.isFixedLengthVector() && ValueVT.isInteger() &&
+      ValueVT.bitsLT(PartEVT)) {
+    PartEVT = PartEVT.changeTypeToInteger();
+    Val = DAG.getBitcast(PartEVT, Val);
+  }
+
   if (PartEVT.isVector()) {
     // Vector/Vector bitcast.
     if (ValueVT.getSizeInBits() == PartEVT.getSizeInBits())
@@ -737,6 +746,16 @@ static void getCopyToPartsVector(SelectionDAG &DAG, const SDLoc &DL,
                            PartVT.getVectorElementCount());
       SDValue Widened = widenVectorToPartType(DAG, Val, DL, WidenVT);
       Val = DAG.getAnyExtOrTrunc(Widened, DL, PartVT);
+    } else if (!PartVT.isVector() && PartVT.isFloatingPoint() &&
+               ValueVT.isFixedLengthVector() && ValueVT.isInteger() &&
+               ValueVT.bitsLT(PartVT)) {
+      // Pass an integer vector smaller than a floating-point part in the low
+      // bits of that part (e.g. <2 x i8> in an f32 register).
+      EVT IntVT =
+          EVT::getIntegerVT(*DAG.getContext(), ValueVT.getFixedSizeInBits());
+      Val = DAG.getBitcast(IntVT, Val);
+      Val = DAG.getNode(ISD::ANY_EXTEND, DL, PartVT.changeTypeToInteger(), Val);
+      Val = DAG.getBitcast(PartVT, Val);
     } else {
       // Don't extract an integer from a float vector. This can happen if the
       // FP type gets softened to integer and then promoted. The promotion
@@ -6323,17 +6342,20 @@ static SDValue ExpandPowI(const SDLoc &DL, SDValue LHS, SDValue RHS,
   // it's beneficial on the target, otherwise we end up lowering to a call to
   // __powidf2 (for example).
   if (ConstantSDNode *RHSC = dyn_cast<ConstantSDNode>(RHS)) {
-    unsigned Val = RHSC->getSExtValue();
+    const APInt &Exponent = RHSC->getAPIntValue();
 
     // powi(x, 0) -> 1.0
-    if (Val == 0)
+    if (Exponent.isZero())
       return DAG.getConstantFP(1.0, DL, LHS.getValueType());
 
-    if (DAG.getTargetLoweringInfo().isBeneficialToExpandPowI(
-            Val, DAG.shouldOptForSize())) {
+    // Scalable vectors cannot fall back to a scalar libcall. Constant exponents
+    // must therefore use the multiplication tree, even when optimizing for
+    // size.
+    if (LHS.getValueType().isScalableVector() || !Exponent.isSignedIntN(64) ||
+        DAG.getTargetLoweringInfo().isBeneficialToExpandPowI(
+            Exponent.getSExtValue(), DAG.shouldOptForSize())) {
       // Get the exponent as a positive value.
-      if ((int)Val < 0)
-        Val = -Val;
+      APInt Magnitude = Exponent.abs();
       // We use the simple binary decomposition method to generate the multiply
       // sequence.  There are more optimal ways to do this (for example,
       // powi(x,15) generates one more multiply than it should), but this has
@@ -6342,8 +6364,8 @@ static SDValue ExpandPowI(const SDLoc &DL, SDValue LHS, SDValue RHS,
       SDValue CurSquare = LHS;
       // TODO: Intrinsics should have fast-math-flags that propagate to these
       // nodes.
-      while (Val) {
-        if (Val & 1) {
+      while (!Magnitude.isZero()) {
+        if (Magnitude[0]) {
           if (Res.getNode())
             Res =
                 DAG.getNode(ISD::FMUL, DL, Res.getValueType(), Res, CurSquare);
@@ -6353,11 +6375,11 @@ static SDValue ExpandPowI(const SDLoc &DL, SDValue LHS, SDValue RHS,
 
         CurSquare = DAG.getNode(ISD::FMUL, DL, CurSquare.getValueType(),
                                 CurSquare, CurSquare);
-        Val >>= 1;
+        Magnitude.lshrInPlace(1);
       }
 
       // If the original was negative, invert the result, producing 1/(x*x*x).
-      if (RHSC->getSExtValue() < 0)
+      if (Exponent.isNegative())
         Res = DAG.getNode(ISD::FDIV, DL, LHS.getValueType(),
                           DAG.getConstantFP(1.0, DL, LHS.getValueType()), Res);
       return Res;
