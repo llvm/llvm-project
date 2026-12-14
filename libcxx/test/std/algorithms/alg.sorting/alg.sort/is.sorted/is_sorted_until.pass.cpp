@@ -183,9 +183,12 @@ test()
     assert(std::is_sorted_until(Iter(a), Iter(a+sa)) == Iter(a+sa));
     }
 
-#if TEST_STD_VER >= 11
+    // Exercise ranges that are shorter than, equal to and longer than the block size used by the
+    // vectorized implementation, placing the first out-of-order element at every possible position.
     int a[65];
-    for (unsigned n : {31, 32, 33, 65}) {
+    const unsigned sizes[] = {31, 32, 33, 65};
+    for (unsigned s = 0; s < sizeof(sizes) / sizeof(sizes[0]); ++s) {
+      const unsigned n = sizes[s];
       for (unsigned i = 0; i < n; ++i)
         a[i] = static_cast<int>(i * 2);
       assert(std::is_sorted_until(Iter(a), Iter(a + n)) == Iter(a + n));
@@ -196,7 +199,6 @@ test()
         a[pos] = saved;
       }
     }
-#endif
 }
 
 int main(int, char**)
