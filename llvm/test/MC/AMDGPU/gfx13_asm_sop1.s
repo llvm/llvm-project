@@ -44,12 +44,6 @@
 //      s_xnor_saveexec_b64 <OPS64>
 //      s_quadmask_b32 <OPS32>
 //      s_quadmask_b64 <OPS64>
-//      s_movrels_b32 <SREG32>, s0
-//      s_movrels_b32 s0, <SREG32>
-//      s_movrels_b64 <SREG64>, s[0:1]
-//      s_movrels_b64 s[0:1], <SREG64>
-//      s_movreld_b32 <OPS32>
-//      s_movreld_b64 <OPS64>
 //      s_abs_i32 <OPS32>
 //      s_and_not0_saveexec_b64 <OPS64>
 //      s_or_not0_saveexec_b64 <OPS64>
@@ -68,7 +62,6 @@
 //      s_or_not0_saveexec_b32 <OPS32>
 //      s_and_not0_wrexec_b32 <OPS32>
 //      s_and_not1_wrexec_b32 <OPS32>
-//      s_movrelsd_2_b32 <OPS32>
 //      s_add_pc_i64 <SRC64>
 //      s_sendmsg_rtn_b32 <SREG32>, 0
 //      s_sendmsg_rtn_b32 s0, 0x1234
@@ -1546,132 +1539,6 @@ s_quadmask_b64 s[0:1], 0.5
 s_quadmask_b64 s[0:1], 0x123456789abcdef0
 // GFX13: s_quadmask_b64 s[0:1], 0x123456789abcdef0 ; encoding: [0xfe,0x2d,0x80,0xbe,0xf0,0xde,0xbc,0x9a,0x78,0x56,0x34,0x12]
 
-s_movrels_b32 s105, s0
-// GFX13: s_movrels_b32 s105, s0                  ; encoding: [0x00,0x2e,0xe9,0xbe]
-
-s_movrels_b32 vcc_lo, s0
-// GFX13: s_movrels_b32 vcc_lo, s0                ; encoding: [0x00,0x2e,0xea,0xbe]
-
-s_movrels_b32 exec_lo, s0
-// GFX13: s_movrels_b32 exec_lo, s0               ; encoding: [0x00,0x2e,0xfe,0xbe]
-
-s_movrels_b32 m0, s0
-// GFX13: s_movrels_b32 m0, s0                    ; encoding: [0x00,0x2e,0xfd,0xbe]
-
-s_movrels_b32 null, s0
-// GFX13: s_movrels_b32 null, s0                  ; encoding: [0x00,0x2e,0xfc,0xbe]
-
-s_movrels_b32 s0, s105
-// GFX13: s_movrels_b32 s0, s105                  ; encoding: [0x69,0x2e,0x80,0xbe]
-
-s_movrels_b32 s0, vcc_lo
-// GFX13: s_movrels_b32 s0, vcc_lo                ; encoding: [0x6a,0x2e,0x80,0xbe]
-
-s_movrels_b32 s0, exec_lo
-// GFX13: s_movrels_b32 s0, exec_lo               ; encoding: [0x7e,0x2e,0x80,0xbe]
-
-s_movrels_b32 s0, m0
-// GFX13: s_movrels_b32 s0, m0                    ; encoding: [0x7d,0x2e,0x80,0xbe]
-
-s_movrels_b32 s0, null
-// GFX13: s_movrels_b32 s0, null                  ; encoding: [0x7c,0x2e,0x80,0xbe]
-
-s_movrels_b64 s[104:105], s[0:1]
-// GFX13: s_movrels_b64 s[104:105], s[0:1]        ; encoding: [0x00,0x2f,0xe8,0xbe]
-
-s_movrels_b64 vcc, s[0:1]
-// GFX13: s_movrels_b64 vcc, s[0:1]               ; encoding: [0x00,0x2f,0xea,0xbe]
-
-s_movrels_b64 exec, s[0:1]
-// GFX13: s_movrels_b64 exec, s[0:1]              ; encoding: [0x00,0x2f,0xfe,0xbe]
-
-s_movrels_b64 null, s[0:1]
-// GFX13: s_movrels_b64 null, s[0:1]              ; encoding: [0x00,0x2f,0xfc,0xbe]
-
-s_movrels_b64 s[0:1], s[104:105]
-// GFX13: s_movrels_b64 s[0:1], s[104:105]        ; encoding: [0x68,0x2f,0x80,0xbe]
-
-s_movrels_b64 s[0:1], vcc
-// GFX13: s_movrels_b64 s[0:1], vcc               ; encoding: [0x6a,0x2f,0x80,0xbe]
-
-s_movrels_b64 s[0:1], exec
-// GFX13: s_movrels_b64 s[0:1], exec              ; encoding: [0x7e,0x2f,0x80,0xbe]
-
-s_movrels_b64 s[0:1], null
-// GFX13: s_movrels_b64 s[0:1], null              ; encoding: [0x7c,0x2f,0x80,0xbe]
-
-s_movreld_b32 s105, s0
-// GFX13: s_movreld_b32 s105, s0                  ; encoding: [0x00,0x30,0xe9,0xbe]
-
-s_movreld_b32 vcc_lo, s0
-// GFX13: s_movreld_b32 vcc_lo, s0                ; encoding: [0x00,0x30,0xea,0xbe]
-
-s_movreld_b32 exec_lo, s0
-// GFX13: s_movreld_b32 exec_lo, s0               ; encoding: [0x00,0x30,0xfe,0xbe]
-
-s_movreld_b32 m0, s0
-// GFX13: s_movreld_b32 m0, s0                    ; encoding: [0x00,0x30,0xfd,0xbe]
-
-s_movreld_b32 null, s0
-// GFX13: s_movreld_b32 null, s0                  ; encoding: [0x00,0x30,0xfc,0xbe]
-
-s_movreld_b32 s0, s105
-// GFX13: s_movreld_b32 s0, s105                  ; encoding: [0x69,0x30,0x80,0xbe]
-
-s_movreld_b32 s0, vcc_lo
-// GFX13: s_movreld_b32 s0, vcc_lo                ; encoding: [0x6a,0x30,0x80,0xbe]
-
-s_movreld_b32 s0, exec_lo
-// GFX13: s_movreld_b32 s0, exec_lo               ; encoding: [0x7e,0x30,0x80,0xbe]
-
-s_movreld_b32 s0, m0
-// GFX13: s_movreld_b32 s0, m0                    ; encoding: [0x7d,0x30,0x80,0xbe]
-
-s_movreld_b32 s0, null
-// GFX13: s_movreld_b32 s0, null                  ; encoding: [0x7c,0x30,0x80,0xbe]
-
-s_movreld_b32 s0, 0
-// GFX13: s_movreld_b32 s0, 0                     ; encoding: [0x80,0x30,0x80,0xbe]
-
-s_movreld_b32 s0, 0.5
-// GFX13: s_movreld_b32 s0, 0.5                   ; encoding: [0xf0,0x30,0x80,0xbe]
-
-s_movreld_b32 s0, 0x12345678
-// GFX13: s_movreld_b32 s0, 0x12345678            ; encoding: [0xff,0x30,0x80,0xbe,0x78,0x56,0x34,0x12]
-
-s_movreld_b64 s[104:105], s[0:1]
-// GFX13: s_movreld_b64 s[104:105], s[0:1]        ; encoding: [0x00,0x31,0xe8,0xbe]
-
-s_movreld_b64 vcc, s[0:1]
-// GFX13: s_movreld_b64 vcc, s[0:1]               ; encoding: [0x00,0x31,0xea,0xbe]
-
-s_movreld_b64 exec, s[0:1]
-// GFX13: s_movreld_b64 exec, s[0:1]              ; encoding: [0x00,0x31,0xfe,0xbe]
-
-s_movreld_b64 null, s[0:1]
-// GFX13: s_movreld_b64 null, s[0:1]              ; encoding: [0x00,0x31,0xfc,0xbe]
-
-s_movreld_b64 s[0:1], s[104:105]
-// GFX13: s_movreld_b64 s[0:1], s[104:105]        ; encoding: [0x68,0x31,0x80,0xbe]
-
-s_movreld_b64 s[0:1], vcc
-// GFX13: s_movreld_b64 s[0:1], vcc               ; encoding: [0x6a,0x31,0x80,0xbe]
-
-s_movreld_b64 s[0:1], exec
-// GFX13: s_movreld_b64 s[0:1], exec              ; encoding: [0x7e,0x31,0x80,0xbe]
-
-s_movreld_b64 s[0:1], null
-// GFX13: s_movreld_b64 s[0:1], null              ; encoding: [0x7c,0x31,0x80,0xbe]
-
-s_movreld_b64 s[0:1], 0
-// GFX13: s_movreld_b64 s[0:1], 0                 ; encoding: [0x80,0x31,0x80,0xbe]
-
-s_movreld_b64 s[0:1], 0.5
-// GFX13: s_movreld_b64 s[0:1], 0.5               ; encoding: [0xf0,0x31,0x80,0xbe]
-
-s_movreld_b64 s[0:1], 0x123456789abcdef0
-// GFX13: s_movreld_b64 s[0:1], 0x123456789abcdef0 ; encoding: [0xfe,0x31,0x80,0xbe,0xf0,0xde,0xbc,0x9a,0x78,0x56,0x34,0x12]
-
 s_abs_i32 s105, s0
 // GFX13: s_abs_i32 s105, s0                      ; encoding: [0x00,0x34,0xe9,0xbe]
 
@@ -2346,45 +2213,6 @@ s_and_not1_wrexec_b32 s0, 0.5
 
 s_and_not1_wrexec_b32 s0, 0x12345678
 // GFX13: s_and_not1_wrexec_b32 s0, 0x12345678    ; encoding: [0xff,0x47,0x80,0xbe,0x78,0x56,0x34,0x12]
-
-s_movrelsd_2_b32 s105, s0
-// GFX13: s_movrelsd_2_b32 s105, s0               ; encoding: [0x00,0x49,0xe9,0xbe]
-
-s_movrelsd_2_b32 vcc_lo, s0
-// GFX13: s_movrelsd_2_b32 vcc_lo, s0             ; encoding: [0x00,0x49,0xea,0xbe]
-
-s_movrelsd_2_b32 exec_lo, s0
-// GFX13: s_movrelsd_2_b32 exec_lo, s0            ; encoding: [0x00,0x49,0xfe,0xbe]
-
-s_movrelsd_2_b32 m0, s0
-// GFX13: s_movrelsd_2_b32 m0, s0                 ; encoding: [0x00,0x49,0xfd,0xbe]
-
-s_movrelsd_2_b32 null, s0
-// GFX13: s_movrelsd_2_b32 null, s0               ; encoding: [0x00,0x49,0xfc,0xbe]
-
-s_movrelsd_2_b32 s0, s105
-// GFX13: s_movrelsd_2_b32 s0, s105               ; encoding: [0x69,0x49,0x80,0xbe]
-
-s_movrelsd_2_b32 s0, vcc_lo
-// GFX13: s_movrelsd_2_b32 s0, vcc_lo             ; encoding: [0x6a,0x49,0x80,0xbe]
-
-s_movrelsd_2_b32 s0, exec_lo
-// GFX13: s_movrelsd_2_b32 s0, exec_lo            ; encoding: [0x7e,0x49,0x80,0xbe]
-
-s_movrelsd_2_b32 s0, m0
-// GFX13: s_movrelsd_2_b32 s0, m0                 ; encoding: [0x7d,0x49,0x80,0xbe]
-
-s_movrelsd_2_b32 s0, null
-// GFX13: s_movrelsd_2_b32 s0, null               ; encoding: [0x7c,0x49,0x80,0xbe]
-
-s_movrelsd_2_b32 s0, 0
-// GFX13: s_movrelsd_2_b32 s0, 0                  ; encoding: [0x80,0x49,0x80,0xbe]
-
-s_movrelsd_2_b32 s0, 0.5
-// GFX13: s_movrelsd_2_b32 s0, 0.5                ; encoding: [0xf0,0x49,0x80,0xbe]
-
-s_movrelsd_2_b32 s0, 0x12345678
-// GFX13: s_movrelsd_2_b32 s0, 0x12345678         ; encoding: [0xff,0x49,0x80,0xbe,0x78,0x56,0x34,0x12]
 
 s_add_pc_i64 s[104:105]
 // GFX13: s_add_pc_i64 s[104:105]                 ; encoding: [0x68,0x4b,0x80,0xbe]
