@@ -60,7 +60,9 @@ class SampleProfileMatcher {
 
   // For each function, store every callsite and its matching state into this
   // map, of which each entry is a pair of callsite location and MatchState.
-  // This is used for profile staleness computation and report.
+  // The map is keyed by the profile name (which differs from the IR function
+  // name for functions renamed and recovered by call graph matching). This is
+  // used for profile staleness computation and report.
   StringMap<DenseMap<LineLocation, MatchState>> FuncCallsiteMatchStates;
 
   // A map from a pair of function and profile name to a boolean value
@@ -158,7 +160,8 @@ private:
                           AnchorMap &ProfileAnchors) const;
   // Record the callsite match states for profile staleness report, the result
   // is saved in FuncCallsiteMatchStates.
-  void recordCallsiteMatchStates(const Function &F, const AnchorMap &IRAnchors,
+  void recordCallsiteMatchStates(const FunctionSamples &FS,
+                                 const AnchorMap &IRAnchors,
                                  const AnchorMap &ProfileAnchors,
                                  const LocToLocMap *IRToProfileLocationMap);
 
@@ -180,12 +183,20 @@ private:
            State == MatchState::RemovedMatch;
   };
 
+  // Return true if the IR callee is the profile callee, or the IR callee has
+  // been matched to the profile callee by call graph matching.
+  bool calleeMatchesProfile(const FunctionId &IRCalleeName,
+                            const FunctionId &ProfCalleeName);
+
   void
   countCallGraphRecoveredSamples(const FunctionSamples &FS,
                                  DenseSet<FunctionId> &MatchedUnusedProfile);
   // Count the samples of checksum mismatched function for the top-level
-  // function and all inlinees.
-  void countMismatchedFuncSamples(const FunctionSamples &FS, bool IsTopLevel);
+  // function and all inlinees. \p ProfileToFuncMap maps the profile names of
+  // renamed functions to the IR functions they are matched to.
+  void countMismatchedFuncSamples(
+      const FunctionSamples &FS, bool IsTopLevel,
+      const DenseMap<FunctionId, const Function *> &ProfileToFuncMap);
   // Count the number of mismatched or recovered callsites.
   void countMismatchCallsites(const FunctionSamples &FS);
   // Count the samples of mismatched or recovered callsites for top-level

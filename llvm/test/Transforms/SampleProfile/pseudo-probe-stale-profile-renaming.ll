@@ -1,6 +1,10 @@
 ; REQUIRES: asserts && x86-registered-target
 ; RUN: opt < %s -passes=sample-profile -sample-profile-file=%S/Inputs/pseudo-probe-stale-profile-renaming.prof --salvage-stale-profile --salvage-unused-profile -report-profile-staleness -persist-profile-staleness -S --debug-only=sample-profile,sample-profile-matcher,sample-profile-impl -pass-remarks=inline --min-call-count-for-cg-matching=0 --min-func-count-for-cg-matching=0 --func-profile-similarity-threshold=70 2>&1 | FileCheck %s
 ; RUN: opt < %s -passes=sample-profile -sample-profile-file=%S/Inputs/pseudo-probe-stale-profile-renaming.prof --salvage-stale-profile --salvage-unused-profile -S --debug-only=sample-profile,sample-profile-matcher,sample-profile-impl --min-call-count-for-cg-matching=10 --min-func-count-for-cg-matching=10 2>&1 | FileCheck %s  --check-prefix=TINY-FUNC
+;; Test the profile staleness report for renamed functions. The renamed
+;; function new_foo has a top-level profile (foo) with a mismatched checksum.
+;; new_block_only has the same checksum as block_only.
+; RUN: opt < %s -passes=sample-profile -sample-profile-file=%S/Inputs/pseudo-probe-stale-profile-renaming-staleness.prof --salvage-stale-profile --salvage-unused-profile -report-profile-staleness -persist-profile-staleness -S --min-call-count-for-cg-matching=0 --min-func-count-for-cg-matching=0 --func-profile-similarity-threshold=70 2>&1 | FileCheck %s --check-prefix=STALENESS
 ; RUN: opt < %s -passes=sample-profile -sample-profile-file=%S/Inputs/pseudo-probe-stale-profile-renaming.prof --salvage-stale-profile --salvage-unused-profile --salvage-unused-profile-max-functions=1 -S --debug-only=sample-profile-matcher 2>&1 | FileCheck %s --check-prefix=SKIP-SALVAGE
 
 ;; Test that stale profile matching (CFG matching) works correctly for a renamed
@@ -26,7 +30,14 @@
 ; CHECK: Run stale profile matching for baz
 ; CHECK: Run stale profile matching for bar
 
-; CHECK: (2/3) of functions' profile are matched and (55/81) of samples are reused by call graph matching.
+; CHECK: (0/3) of functions' profile are invalid and (44/81) of samples are discarded due to function hash mismatch.
+;; new_foo and new_block_only don't have top-level profiles, so they are not
+;; counted in the profiled functions.
+; CHECK: (0/3) of functions' profile are matched and (55/81) of samples are reused by call graph matching.
+;; The callsites to the renamed new_foo in main and test_noninline and the
+;; callsites to the renamed new_block_only are recovered.
+; CHECK: (2/5) of callsites' profile are invalid and (55/81) of samples are discarded due to callsite location mismatch.
+; CHECK: (2/2) of callsites and (55/55) of samples are recovered by stale profile matching.
 
 ; Verify the matched function is updated correctly by checking the inlining.
 ; CHECK: 'new_foo' inlined into 'main' to match profiling context with (cost=110, threshold=3000) at callsite main:2:7.5;
@@ -34,7 +45,15 @@
 ; CHECK: 'new_block_only' inlined into 'main' to match profiling context with (cost=75, threshold=3000) at callsite baz:1:3.2 @ new_foo:2:3.3 @ main:2:7.5;
 ; CHECK: 'new_foo' inlined into 'test_noninline' to match profiling context with (cost=110, threshold=3000) at callsite test_noninline:1:3.2;
 
-; CHECK: !"NumCallGraphRecoveredProfiledFunc", i64 2, !"NumCallGraphRecoveredFuncSamples", i64 55
+; CHECK: !"NumCallGraphRecoveredProfiledFunc", i64 0, !"NumCallGraphRecoveredFuncSamples", i64 55
+
+;; The checksum mismatch of the renamed new_foo is detected using the matched
+;; profile foo, and the callsites of new_foo are counted using the profile name.
+; STALENESS: (1/4) of functions' profile are invalid and (64/101) of samples are discarded due to function hash mismatch.
+; STALENESS: (1/4) of functions' profile are matched and (75/101) of samples are reused by call graph matching.
+; STALENESS: (3/9) of callsites' profile are invalid and (62/101) of samples are discarded due to callsite location mismatch.
+; STALENESS: (2/3) of callsites and (61/62) of samples are recovered by stale profile matching.
+; STALENESS: !{!"NumStaleProfileFunc", i64 1, !"TotalProfiledFunc", i64 4, !"MismatchedFunctionSamples", i64 64, !"TotalFunctionSamples", i64 101, !"NumCallGraphRecoveredProfiledFunc", i64 1, !"NumCallGraphRecoveredFuncSamples", i64 75, !"NumMismatchedCallsites", i64 1, !"NumRecoveredCallsites", i64 2, !"TotalProfiledCallsites", i64 9, !"MismatchedCallsiteSamples", i64 1, !"RecoveredCallsiteSamples", i64 61}
 
 ; TINY-FUNC-NOT: Function:new_foo matches profile:foo
 ; TINY-FUNC-NOT: Function:new_block_only matches profile:block_only

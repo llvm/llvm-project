@@ -466,7 +466,8 @@ void SampleProfileMatcher::runOnFunction(Function &F) {
 
   // Compute the callsite match states for profile staleness report.
   if (ReportProfileStaleness || PersistProfileStaleness)
-    recordCallsiteMatchStates(F, IRAnchors, ProfileAnchors, nullptr);
+    recordCallsiteMatchStates(*FSForMatching, IRAnchors, ProfileAnchors,
+                              nullptr);
 
   if (!SalvageStaleProfile)
     return;
@@ -489,19 +490,37 @@ void SampleProfileMatcher::runOnFunction(Function &F) {
   auto &IRToProfileLocationMap = getIRToProfileLocationMap(*FSForMatching);
   runStaleProfileMatching(F, IRAnchors, ProfileAnchors, IRToProfileLocationMap,
                           RunCFGMatching, RunCGMatching);
-  // Find and update callsite match states after matching.
-  if (RunCFGMatching && (ReportProfileStaleness || PersistProfileStaleness))
-    recordCallsiteMatchStates(F, IRAnchors, ProfileAnchors,
+  // Find and update callsite match states after matching. Even if only call
+  // graph matching is run (e.g. the checksum matches), callsites whose callee
+  // is renamed may be recovered, so the states also need to be updated.
+  if ((RunCFGMatching || RunCGMatching) &&
+      (ReportProfileStaleness || PersistProfileStaleness))
+    recordCallsiteMatchStates(*FSForMatching, IRAnchors, ProfileAnchors,
                               &IRToProfileLocationMap);
 }
 
+bool SampleProfileMatcher::calleeMatchesProfile(
+    const FunctionId &IRCalleeName, const FunctionId &ProfCalleeName) {
+  if (IRCalleeName == ProfCalleeName)
+    return true;
+  // Check if the IR callee is a new function which has been matched to the
+  // profile callee by call graph matching.
+  Function *IRCallee = nullptr;
+  if (functionHasProfile(IRCalleeName, IRCallee))
+    return false;
+  auto R = FuncToProfileNameMap.find(IRCallee);
+  return R != FuncToProfileNameMap.end() && R->second == ProfCalleeName;
+}
+
 void SampleProfileMatcher::recordCallsiteMatchStates(
-    const Function &F, const AnchorMap &IRAnchors,
+    const FunctionSamples &FS, const AnchorMap &IRAnchors,
     const AnchorMap &ProfileAnchors,
     const LocToLocMap *IRToProfileLocationMap) {
   bool IsPostMatch = IRToProfileLocationMap != nullptr;
-  auto &CallsiteMatchStates =
-      FuncCallsiteMatchStates[FunctionSamples::getCanonicalFnName(F.getName())];
+  // Use the profile name as the key, as the states are looked up using the
+  // profile when computing the staleness. The profile name differs from the IR
+  // function name if the function is renamed.
+  auto &CallsiteMatchStates = FuncCallsiteMatchStates[FS.getFuncName()];
 
   auto MapIRLocToProfileLoc = [&](const LineLocation &IRLoc) {
     // IRToProfileLocationMap is null in pre-match phrase.
@@ -523,7 +542,13 @@ void SampleProfileMatcher::recordCallsiteMatchStates(
     if (It == ProfileAnchors.end())
       continue;
     const auto &ProfCalleeId = It->second;
-    if (IRCalleeId == ProfCalleeId) {
+    // In the pre-match phase, only the identical callee is a match. In the
+    // post-match phase, the callee may be renamed and recovered by call graph
+    // matching.
+    bool CalleeMatched = IsPostMatch
+                             ? calleeMatchesProfile(IRCalleeId, ProfCalleeId)
+                             : IRCalleeId == ProfCalleeId;
+    if (CalleeMatched) {
       auto It = CallsiteMatchStates.find(ProfileLoc);
       if (It == CallsiteMatchStates.end())
         CallsiteMatchStates.try_emplace(ProfileLoc, MatchState::InitialMatch);
@@ -555,10 +580,18 @@ void SampleProfileMatcher::recordCallsiteMatchStates(
   }
 }
 
-void SampleProfileMatcher::countMismatchedFuncSamples(const FunctionSamples &FS,
-                                                      bool IsTopLevel) {
+void SampleProfileMatcher::countMismatchedFuncSamples(
+    const FunctionSamples &FS, bool IsTopLevel,
+    const DenseMap<FunctionId, const Function *> &ProfileToFuncMap) {
   const auto *FuncDesc = ProbeManager->getDesc(FS.getGUID());
-  // Skip the function that is external or renamed.
+  // If the function is renamed, the profile name has no desc, use the desc of
+  // the IR function that the profile is matched to by call graph matching.
+  if (!FuncDesc) {
+    auto R = ProfileToFuncMap.find(FS.getFunction());
+    if (R != ProfileToFuncMap.end())
+      FuncDesc = ProbeManager->getDesc(*R->second);
+  }
+  // Skip the function that is external or renamed but not matched.
   if (!FuncDesc)
     return;
 
@@ -580,7 +613,7 @@ void SampleProfileMatcher::countMismatchedFuncSamples(const FunctionSamples &FS,
   // mismatched using this recursive function.
   for (const auto &I : FS.getCallsiteSamples())
     for (const auto &CS : I.second)
-      countMismatchedFuncSamples(CS.second, false);
+      countMismatchedFuncSamples(CS.second, false, ProfileToFuncMap);
 }
 
 void SampleProfileMatcher::countMismatchedCallsiteSamples(
@@ -619,7 +652,10 @@ void SampleProfileMatcher::countMismatchedCallsiteSamples(
       CallsiteSamples += CS.second.getTotalSamples();
     AttributeMismatchedSamples(State, CallsiteSamples);
 
-    if (isMismatchState(State))
+    // The samples of the whole inline tree have been attributed to the current
+    // callsite if it's mismatched or recovered, skip the lower level inlinees
+    // to avoid counting the samples repeatedly.
+    if (isMismatchState(State) || State == MatchState::RecoveredMismatch)
       continue;
 
     // When the current level of inlined call site matches the profiled call
@@ -671,12 +707,13 @@ void SampleProfileMatcher::computeAndReportProfileStaleness() {
     return;
 
   DenseSet<FunctionId> CallGraphRecoveredProfiles;
+  // Map from the profile name to the IR function that it's matched to by call
+  // graph matching.
+  DenseMap<FunctionId, const Function *> ProfileToFuncMap;
   if (SalvageUnusedProfile) {
     for (const auto &I : FuncToProfileNameMap) {
       CallGraphRecoveredProfiles.insert(I.second);
-      if (GlobalValue::isAvailableExternallyLinkage(I.first->getLinkage()))
-        continue;
-      NumCallGraphRecoveredProfiledFunc++;
+      ProfileToFuncMap.try_emplace(I.second, I.first);
     }
   }
 
@@ -694,12 +731,18 @@ void SampleProfileMatcher::computeAndReportProfileStaleness() {
     TotalProfiledFunc++;
     TotalFunctionSamples += FS->getTotalSamples();
 
+    // Only count the recovered functions that are in the profiled functions so
+    // that it's comparable to TotalProfiledFunc.
+    if (SalvageUnusedProfile &&
+        FuncToProfileNameMap.count(const_cast<Function *>(&F)))
+      NumCallGraphRecoveredProfiledFunc++;
+
     if (SalvageUnusedProfile && !CallGraphRecoveredProfiles.empty())
       countCallGraphRecoveredSamples(*FS, CallGraphRecoveredProfiles);
 
     // Checksum mismatch is only used in pseudo-probe mode.
     if (FunctionSamples::ProfileIsProbeBased)
-      countMismatchedFuncSamples(*FS, true);
+      countMismatchedFuncSamples(*FS, true, ProfileToFuncMap);
 
     // Count mismatches and samples for calliste.
     countMismatchCallsites(*FS);
