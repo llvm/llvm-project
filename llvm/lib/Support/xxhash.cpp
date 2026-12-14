@@ -53,8 +53,18 @@
 #endif
 #endif
 
+#if !defined(LLVM_XXH_USE_SSE2)
+#if !LLVM_XXH_USE_NEON && (defined(__SSE2__) || defined(_M_X64))
+#define LLVM_XXH_USE_SSE2 1
+#else
+#define LLVM_XXH_USE_SSE2 0
+#endif
+#endif
+
 #if LLVM_XXH_USE_NEON
 #include <arm_neon.h>
+#elif LLVM_XXH_USE_SSE2
+#include <emmintrin.h>
 #endif
 
 using namespace llvm;
@@ -388,6 +398,48 @@ static void XXH3_scrambleAcc_neon(uint64_t *acc, const uint8_t *secret) {
     xacc[i] = vmlal_u32(vreinterpretq_u64_u32(prod_hi), data_key_lo, kPrimeLo);
   }
 }
+
+#elif LLVM_XXH_USE_SSE2
+
+#define XXH3_accumulate_512 XXH3_accumulate_512_sse2
+#define XXH3_scrambleAcc XXH3_scrambleAcc_sse2
+
+LLVM_ATTRIBUTE_ALWAYS_INLINE
+static void XXH3_accumulate_512_sse2(uint64_t *acc, const uint8_t *input,
+                                     const uint8_t *secret) {
+  __m128i *const xacc = (__m128i *)acc;
+  const __m128i *const xinput = (const __m128i *)input;
+  const __m128i *const xsecret = (const __m128i *)secret;
+
+  for (size_t i = 0; i < XXH_ACC_NB / 2; ++i) {
+    __m128i data_vec = _mm_loadu_si128(xinput + i);
+    __m128i data_key = _mm_xor_si128(data_vec, _mm_loadu_si128(xsecret + i));
+    /* product = (data_key & 0xFFFFFFFF) * (data_key >> 32) */
+    __m128i product = _mm_mul_epu32(data_key, _mm_srli_epi64(data_key, 32));
+    /* xacc[i] += swap(data_vec) + product */
+    __m128i data_swap = _mm_shuffle_epi32(data_vec, _MM_SHUFFLE(1, 0, 3, 2));
+    __m128i sum = _mm_add_epi64(xacc[i], data_swap);
+    xacc[i] = _mm_add_epi64(sum, product);
+  }
+}
+
+LLVM_ATTRIBUTE_ALWAYS_INLINE
+static void XXH3_scrambleAcc_sse2(uint64_t *acc, const uint8_t *secret) {
+  __m128i *const xacc = (__m128i *)acc;
+  const __m128i *const xsecret = (const __m128i *)secret;
+  const __m128i prime32 = _mm_set1_epi32((int)PRIME32_1);
+
+  for (size_t i = 0; i < XXH_ACC_NB / 2; ++i) {
+    /* data_key = xacc[i] ^ (xacc[i] >> 47) ^ secret[i] */
+    __m128i data_vec = _mm_xor_si128(xacc[i], _mm_srli_epi64(xacc[i], 47));
+    __m128i data_key = _mm_xor_si128(data_vec, _mm_loadu_si128(xsecret + i));
+    /* xacc[i] = data_key * PRIME32_1, from two 32x32->64 multiplies */
+    __m128i prod_lo = _mm_mul_epu32(data_key, prime32);
+    __m128i prod_hi = _mm_mul_epu32(_mm_srli_epi64(data_key, 32), prime32);
+    xacc[i] = _mm_add_epi64(prod_lo, _mm_slli_epi64(prod_hi, 32));
+  }
+}
+
 #else
 
 #define XXH3_accumulate_512 XXH3_accumulate_512_scalar
