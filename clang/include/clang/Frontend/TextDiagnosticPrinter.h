@@ -24,18 +24,78 @@ class DiagnosticOptions;
 class LangOptions;
 class TextDiagnostic;
 
+/// Represents a rendered diagnostic.
+///
+/// It is subdivided into "sections", each with their own type.
+/// This is then used to print a graph that connects each of
+/// the sections of the diagnostic message.
+class RenderedTextDiagnostic {
+  enum SectionType {
+    Body,
+    Header,
+    NoteHeader,
+  };
+  struct Section {
+    SectionType Type;
+    std::string String;
+
+    Section(SectionType Type, StringRef &String) : Type(Type) {
+      this->String.assign(String.data(), String.size());
+    }
+  };
+
+  SmallVector<Section, 4> Sections;
+  unsigned int NumNotes = 0;
+
+public:
+  void emit(raw_ostream &OS, DiagnosticsEngine::Level Level, bool ShowColor,
+            bool IsFirst, bool IsLast) const;
+  void clear() {
+    Sections.clear();
+    NumNotes = 0;
+  }
+  void addNoteHeader(StringRef Line) {
+    NumNotes++;
+    Sections.emplace_back(SectionType::NoteHeader, Line);
+  }
+  void addHeader(StringRef Line) {
+    Sections.emplace_back(SectionType::Header, Line);
+  }
+  void addBody(StringRef Line) {
+    Sections.emplace_back(SectionType::Body, Line);
+  }
+};
+
 class TextDiagnosticPrinter : public DiagnosticConsumer {
+  class DiagnosticRenderBuffer;
+
   raw_ostream &OS;
   DiagnosticOptions &DiagOpts;
+  std::unique_ptr<DiagnosticRenderBuffer> DiagRenderBuffer;
 
   /// Handle to the currently active text diagnostic emitter.
   std::unique_ptr<TextDiagnostic> TextDiag;
+
+  /// Parent of a diagnostic group.
+  std::optional<RenderedTextDiagnostic> GroupParent;
+
+  /// All supplementary diagnostics of a diagnostic group.
+  llvm::SmallVector<RenderedTextDiagnostic, 4> GroupSupplementaryDiags;
+
+  /// Diagnostic level of the group.
+  ///
+  /// This is used to color the lines of the graph.
+  DiagnosticsEngine::Level GroupLevel;
 
   /// A string to prefix to error messages.
   std::string Prefix;
 
   LLVM_PREFERRED_TYPE(bool)
   unsigned OwnsOutputStream : 1;
+
+  void FlushGroup();
+  void RenderDiagnostic(raw_ostream &Stream, DiagnosticsEngine::Level Level,
+                        const Diagnostic &Info);
 
 public:
   TextDiagnosticPrinter(raw_ostream &os, DiagnosticOptions &DiagOpts,
@@ -47,6 +107,7 @@ public:
   /// used.
   void setPrefix(std::string Value) { Prefix = std::move(Value); }
 
+  void clear() override;
   void BeginSourceFile(const LangOptions &LO, const Preprocessor *PP) override;
   void EndSourceFile() override;
   void HandleDiagnostic(DiagnosticsEngine::Level Level,

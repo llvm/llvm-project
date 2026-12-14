@@ -34,12 +34,16 @@ int func(
 void test() {
   func(3, 4, 5);
 }
+// CHECK: {{^}} ┃     16 |
+// CHECK-NEXT: {{^}} ┃        |
+// CHECK-NEXT: {{^}} ┗━
+
 // CHECK: 10:5: note: candidate function not viable
-// CHECK-NEXT: {{^}}   10 |
-// CHECK-NEXT: {{^}}      |
-// CHECK-NEXT: {{^}}   11 |
-// CHECK-NEXT: {{^}}   12 |
-// CHECK-NEXT: {{^}}      |
-// CHECK-NEXT: {{^}}   13 |
-// CHECK-NEXT: {{^}}      |
+// CHECK-NEXT: {{^}}       10 |
+// CHECK-NEXT: {{^}}          |
+// CHECK-NEXT: {{^}}       11 |
+// CHECK-NEXT: {{^}}       12 |
+// CHECK-NEXT: {{^}}          |
+// CHECK-NEXT: {{^}}       13 |
+// CHECK-NEXT: {{^}}          |
 

@@ -19,23 +19,100 @@
 #include "llvm/Support/raw_ostream.h"
 using namespace clang;
 
+/// A form of output stream used to generate a RenderedTextDiagnostic.
+/// It also includes helper functions to distinguish the different sections.
+class TextDiagnosticPrinter::DiagnosticRenderBuffer : public raw_ostream,
+                                                      public HeaderMarker {
+  SmallString<64> StrBuf;
+  std::optional<raw_ostream *> DirectOS;
+  RenderedTextDiagnostic Buffer;
+  bool NextLineIsHeader = false, SecondaryHeader = false;
+  bool HasColor = false;
+
+  uint64_t current_pos() const override { return StrBuf.size(); }
+
+  void pushLine() {
+    if (NextLineIsHeader) {
+      if (SecondaryHeader)
+        Buffer.addNoteHeader(StrBuf);
+      else
+        Buffer.addHeader(StrBuf);
+      SecondaryHeader = true;
+      NextLineIsHeader = false;
+    } else
+      Buffer.addBody(StrBuf);
+    StrBuf.clear();
+  }
+
+  void write_impl(const char *aPtr, size_t Size) override {
+    if (DirectOS) {
+      DirectOS.value()->write(aPtr, Size);
+      return;
+    }
+
+    for (size_t i = 0; i < Size; i++) {
+      StrBuf.push_back(aPtr[i]);
+      if (aPtr[i] == '\n')
+        pushLine();
+    }
+  }
+
+public:
+  explicit DiagnosticRenderBuffer(bool HasColor) {
+    SetUnbuffered();
+    enable_colors(HasColor);
+    this->HasColor = HasColor;
+  }
+
+  bool is_displayed() const override { return false; }
+  bool has_colors() const override { return HasColor; }
+
+  RenderedTextDiagnostic endDiagnostic() {
+    if (!StrBuf.empty())
+      pushLine();
+    return Buffer;
+  }
+  void beginDiagnostic() {
+    NextLineIsHeader = false;
+    SecondaryHeader = false;
+    Buffer.clear();
+    DirectOS.reset();
+  }
+
+  void setDirect(raw_ostream *OS) { DirectOS = OS; }
+
+  void headerStart() override { NextLineIsHeader = true; }
+};
+
 TextDiagnosticPrinter::TextDiagnosticPrinter(raw_ostream &os,
                                              DiagnosticOptions &DiagOpts,
                                              bool _OwnsOutputStream)
-    : OS(os), DiagOpts(DiagOpts), OwnsOutputStream(_OwnsOutputStream) {}
+    : OS(os), DiagOpts(DiagOpts), OwnsOutputStream(_OwnsOutputStream) {
+  DiagRenderBuffer.reset(
+      new DiagnosticRenderBuffer(DiagOpts.showColors(OS.has_colors())));
+}
 
 TextDiagnosticPrinter::~TextDiagnosticPrinter() {
+  FlushGroup();
   if (OwnsOutputStream)
     delete &OS;
+}
+
+void TextDiagnosticPrinter::clear() {
+  DiagnosticConsumer::clear();
+  FlushGroup();
 }
 
 void TextDiagnosticPrinter::BeginSourceFile(const LangOptions &LO,
                                             const Preprocessor *PP) {
   // Build the TextDiagnostic utility.
-  TextDiag.reset(new TextDiagnostic(OS, LO, DiagOpts, PP));
+  FlushGroup();
+  TextDiag.reset(new TextDiagnostic(*DiagRenderBuffer, LO, DiagOpts, PP,
+                                    DiagRenderBuffer.get()));
 }
 
 void TextDiagnosticPrinter::EndSourceFile() {
+  FlushGroup();
   TextDiag.reset();
 }
 
@@ -111,6 +188,52 @@ void TextDiagnosticPrinter::HandleDiagnostic(DiagnosticsEngine::Level Level,
   // Default implementation (Warnings/errors count).
   DiagnosticConsumer::HandleDiagnostic(Level, Info);
 
+  // Render the diagnostic directly without any buffering.
+  // This is the case when either:
+  //   - -fno-diagnostics-graph is passed; or
+  //   - when a note is reported without a prior error/warning; or
+  //   - when it has no source location (driver diagnostic)
+  if (!DiagOpts.ShowGraph ||
+      (Level == DiagnosticsEngine::Level::Note && !GroupParent) ||
+      !Info.getLocation().isValid()) {
+    FlushGroup();
+    DiagRenderBuffer->setDirect(&OS);
+    RenderDiagnostic(OS, Level, Info);
+    return;
+  }
+
+  if (Level != DiagnosticsEngine::Level::Note)
+    FlushGroup();
+
+  DiagRenderBuffer->beginDiagnostic();
+  RenderDiagnostic(*DiagRenderBuffer, Level, Info);
+  DiagRenderBuffer->endDiagnostic();
+
+  if (Level == DiagnosticsEngine::Level::Note)
+    GroupSupplementaryDiags.push_back(DiagRenderBuffer->endDiagnostic());
+  else {
+    GroupLevel = Level;
+    GroupParent = DiagRenderBuffer->endDiagnostic();
+  }
+}
+
+void TextDiagnosticPrinter::FlushGroup() {
+  if (!GroupParent)
+    return;
+  bool ShowColor = DiagOpts.showColors(OS.has_colors());
+  GroupParent->emit(OS, GroupLevel, ShowColor, true,
+                    GroupSupplementaryDiags.empty());
+  for (size_t i = 0; i < GroupSupplementaryDiags.size(); i++) {
+    bool IsLast = i + 1 == GroupSupplementaryDiags.size();
+    GroupSupplementaryDiags[i].emit(OS, GroupLevel, ShowColor, false, IsLast);
+  }
+  GroupParent.reset();
+  GroupSupplementaryDiags.clear();
+}
+
+void TextDiagnosticPrinter::RenderDiagnostic(raw_ostream &Stream,
+                                             DiagnosticsEngine::Level Level,
+                                             const Diagnostic &Info) {
   // Render the diagnostic message into a temporary buffer eagerly. We'll use
   // this later as we print out the diagnostic to the terminal.
   SmallString<100> OutStr;
@@ -123,10 +246,10 @@ void TextDiagnosticPrinter::HandleDiagnostic(DiagnosticsEngine::Level Level,
   // information (e.g., "foo.c:10:4:") that precedes the error
   // message. We use this information to determine how long the
   // file+line+column number prefix is.
-  uint64_t StartOfLocationInfo = OS.tell();
+  uint64_t StartOfLocationInfo = Stream.tell();
 
   if (!Prefix.empty())
-    OS << Prefix << ": ";
+    Stream << Prefix << ": ";
 
   // Use a dedicated, simpler path for diagnostics without a valid location.
   // This is important as if the location is missing, we may be emitting
@@ -135,12 +258,12 @@ void TextDiagnosticPrinter::HandleDiagnostic(DiagnosticsEngine::Level Level,
   if (!Info.getLocation().isValid()) {
     if (DiagOpts.ShowLevel)
       TextDiagnostic::printDiagnosticLevel(
-          OS, Level, DiagOpts.showColors(OS.has_colors()));
+          Stream, Level, DiagOpts.showColors(Stream.has_colors()));
     TextDiagnostic::printDiagnosticMessage(
-        OS, /*IsSupplemental=*/Level == DiagnosticsEngine::Note,
-        DiagMessageStream.str(), OS.tell() - StartOfLocationInfo,
-        DiagOpts.MessageLength, DiagOpts.showColors(OS.has_colors()));
-    OS.flush();
+        Stream, /*IsSupplemental=*/Level == DiagnosticsEngine::Note,
+        DiagMessageStream.str(), Stream.tell() - StartOfLocationInfo,
+        DiagOpts.MessageLength, DiagOpts.showColors(Stream.has_colors()));
+    Stream.flush();
     return;
   }
 
@@ -153,5 +276,88 @@ void TextDiagnosticPrinter::HandleDiagnostic(DiagnosticsEngine::Level Level,
       FullSourceLoc(Info.getLocation(), Info.getSourceManager()), Level,
       DiagMessageStream.str(), Info.getRanges(), Info.getFixItHints());
 
-  OS.flush();
+  Stream.flush();
+}
+
+void RenderedTextDiagnostic::emit(raw_ostream &OS,
+                                  DiagnosticsEngine::Level Level,
+                                  bool ShowColor, bool IsFirst,
+                                  bool IsLast) const {
+  raw_ostream::Colors Color = TextDiagnostic::getColorForDiagnosticLevel(Level);
+
+  if (IsFirst) {
+    bool FoundHeader = false;
+    unsigned int NumNotesRemaining = NumNotes;
+    for (const Section &S : Sections) {
+      if (S.Type != SectionType::Body)
+        FoundHeader = true;
+      if (ShowColor)
+        OS.changeColor(Color);
+      if (S.String.back() == '\n')
+        switch (S.Type) {
+        case SectionType::Body:
+          if (!FoundHeader)
+            break; // Don't indent body when not below a header
+          if (!IsLast)
+            OS << " ┃  ";
+          else if (NumNotesRemaining > 0)
+            OS << " │  ";
+          else
+            OS << "";
+          break;
+        case SectionType::Header:
+          break;
+        case SectionType::NoteHeader:
+          NumNotesRemaining--;
+          if (!IsLast)
+            OS << " ┠─ ";
+          else if (NumNotesRemaining > 0)
+            OS << " ├─ ";
+          else
+            OS << " └─ ";
+          break;
+        }
+      if (ShowColor)
+        OS.resetColor();
+      OS << S.String;
+    }
+    return;
+  }
+
+  unsigned int NumNotesRemaining = NumNotes;
+  for (const Section &S : Sections) {
+    if (ShowColor)
+      OS.changeColor(Color);
+    if (S.String.back() == '\n')
+      switch (S.Type) {
+      case SectionType::Body:
+        if (!IsLast)
+          OS << " ┃  ";
+        else if (NumNotesRemaining > 0)
+          OS << " │  ";
+        else
+          OS << "    ";
+        break;
+      case SectionType::Header:
+        if (!IsLast)
+          OS << " ┣━ ";
+        else if (NumNotesRemaining > 0)
+          OS << " ┡━ ";
+        else
+          OS << " ┗━ ";
+        break;
+      case SectionType::NoteHeader:
+        NumNotesRemaining--;
+        if (!IsLast)
+          OS << " ┠─ ";
+        else if (NumNotesRemaining > 0)
+          OS << " ├─ ";
+        else
+          OS << " └─ ";
+        break;
+      }
+    if (ShowColor)
+      OS.resetColor();
+    OS << S.String;
+  }
 }

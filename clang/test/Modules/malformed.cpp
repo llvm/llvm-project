@@ -13,7 +13,7 @@
 
 // CHECK-A: While building module 'malformed_a'
 // CHECK-A: {{^}}Inputs/malformed/a1.h:1:{{.*}} error: expected '}' at end of module
-// CHECK-A: {{^}}Inputs/malformed/a1.h:1:{{.*}} note: to match this '{'
+// CHECK-A: {{^}} ┗━ Inputs/malformed/a1.h:1:{{.*}} note: to match this '{'
 //
 // CHECK-A: While building module 'malformed_a'
 // CHECK-A: {{^}}Inputs/malformed/a2.h:1:{{.*}} error: extraneous closing brace
@@ -26,4 +26,4 @@ void test() { f<int>(); }
 //
 // CHECK-C: In module 'c' imported from malformed.cpp:12:
 // CHECK-C: {{^}}Inputs/malformed/c.h:1:33: error: type 'int' cannot be used prior to '::'
-// CHECK-C: {{^}}malformed.cpp:[[@LINE-5]]:15: note: in instantiation of
+// CHECK-C: {{^}} ┗━ malformed.cpp:[[@LINE-5]]:15: note: in instantiation of

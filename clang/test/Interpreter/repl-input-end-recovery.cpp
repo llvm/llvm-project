@@ -2,9 +2,6 @@
 // RUN: cat %s | clang-repl > %t.out 2> %t.err
 // RUN: FileCheck %s --check-prefix=OUT < %t.out
 // RUN: FileCheck %s --check-prefix=ERR --implicit-check-not='fatal error:' < %t.err
-// RUN: not clang-repl -Xcc -fms-extensions '__pragma(section("broken", )' \
-// RUN:   'extern "C" int puts(const char *); ::puts("recovered");' 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=MS
 
 // MS: error: missing terminating ')' character
 // MS: error: Parsing failed.

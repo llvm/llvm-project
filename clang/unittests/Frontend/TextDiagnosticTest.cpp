@@ -106,6 +106,7 @@ TEST_P(ShowLevelNoLocationTest, LevelPrefixRespected) {
   bool ShowLevel = GetParam();
   DiagnosticOptions DiagOpts;
   DiagOpts.ShowLevel = ShowLevel;
+  DiagOpts.ShowGraph = false;
   std::string Output;
   llvm::raw_string_ostream OS(Output);
   TextDiagnosticPrinter Printer(OS, DiagOpts);

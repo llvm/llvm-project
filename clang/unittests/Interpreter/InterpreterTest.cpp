@@ -102,6 +102,7 @@ TEST_F(InterpreterTest, Errors) {
   std::string DiagnosticOutput;
   llvm::raw_string_ostream DiagnosticsOS(DiagnosticOutput);
   DiagnosticOptions DiagOpts;
+  DiagOpts.ShowGraph = false;
   auto DiagPrinter =
       std::make_unique<TextDiagnosticPrinter>(DiagnosticsOS, DiagOpts);
 

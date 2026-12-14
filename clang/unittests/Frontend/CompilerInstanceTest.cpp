@@ -101,6 +101,7 @@ TEST(CompilerInstance, AllowDiagnosticLogWithUnownedDiagnosticConsumer) {
   // ensures that a chained diagnostic consumer is created so that the test can
   // exercise the unowned diagnostic consumer in a chained consumer.
   DiagOpts.DiagnosticLogFile = "-";
+  DiagOpts.ShowGraph = false;
 
   // Create the diagnostic engine with unowned consumer.
   std::string DiagnosticOutput;

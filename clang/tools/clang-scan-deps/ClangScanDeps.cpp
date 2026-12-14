@@ -1023,6 +1023,7 @@ int clang_scan_deps_main(int argc, char **argv, const llvm::ToolContext &) {
       llvm::raw_string_ostream OS(S);
       DiagnosticOptions DiagOpts;
       DiagOpts.ShowCarets = false;
+      DiagOpts.ShowGraph = false;
       TextDiagnosticPrinter DiagConsumer(OS, DiagOpts);
 
       std::string OutputDir(ModuleFilesDir);

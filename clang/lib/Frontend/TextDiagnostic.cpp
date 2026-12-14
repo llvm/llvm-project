@@ -716,8 +716,8 @@ static bool printWordWrapped(raw_ostream &OS, StringRef Str, unsigned Columns,
 
 TextDiagnostic::TextDiagnostic(raw_ostream &OS, const LangOptions &LangOpts,
                                DiagnosticOptions &DiagOpts,
-                               const Preprocessor *PP)
-    : DiagnosticRenderer(LangOpts, DiagOpts), OS(OS), PP(PP) {}
+                               const Preprocessor *PP, HeaderMarker *HM)
+    : DiagnosticRenderer(LangOpts, DiagOpts), OS(OS), PP(PP), HM(HM) {}
 
 TextDiagnostic::~TextDiagnostic() {}
 
@@ -725,6 +725,8 @@ void TextDiagnostic::emitDiagnosticMessage(
     FullSourceLoc Loc, PresumedLoc PLoc, DiagnosticsEngine::Level Level,
     StringRef Message, ArrayRef<clang::CharSourceRange> Ranges,
     DiagOrStoredDiag D) {
+  if (HM)
+    HM->headerStart();
   uint64_t StartOfLocationInfo = OS.getColumn();
 
   // Emit the location of this particular diagnostic.
@@ -746,32 +748,28 @@ void TextDiagnostic::emitDiagnosticMessage(
   OS.flush();
 }
 
-/*static*/ void
-TextDiagnostic::printDiagnosticLevel(raw_ostream &OS,
-                                     DiagnosticsEngine::Level Level,
-                                     bool ShowColors) {
-  if (ShowColors) {
-    // Print diagnostic category in bold and color
-    switch (Level) {
-    case DiagnosticsEngine::Ignored:
-      llvm_unreachable("Invalid diagnostic type");
-    case DiagnosticsEngine::Note:
-      OS.changeColor(NoteColor, true);
-      break;
-    case DiagnosticsEngine::Remark:
-      OS.changeColor(RemarkColor, true);
-      break;
-    case DiagnosticsEngine::Warning:
-      OS.changeColor(WarningColor, true);
-      break;
-    case DiagnosticsEngine::Error:
-      OS.changeColor(ErrorColor, true);
-      break;
-    case DiagnosticsEngine::Fatal:
-      OS.changeColor(FatalColor, true);
-      break;
-    }
+/*static*/ raw_ostream::Colors
+TextDiagnostic::getColorForDiagnosticLevel(DiagnosticsEngine::Level Level) {
+  switch (Level) {
+  case DiagnosticsEngine::Note:
+    return NoteColor;
+  case DiagnosticsEngine::Remark:
+    return RemarkColor;
+  case DiagnosticsEngine::Warning:
+    return WarningColor;
+  case DiagnosticsEngine::Error:
+    return ErrorColor;
+  case DiagnosticsEngine::Fatal:
+    return FatalColor;
+  default:
+    llvm_unreachable("Invalid diagnostic type");
   }
+}
+
+/*static*/ void TextDiagnostic::printDiagnosticLevel(
+    raw_ostream &OS, DiagnosticsEngine::Level Level, bool ShowColors) {
+  if (ShowColors)
+    OS.changeColor(getColorForDiagnosticLevel(Level), true);
 
   switch (Level) {
   case DiagnosticsEngine::Ignored:

@@ -4673,6 +4673,8 @@ static void RenderDiagnosticsOptions(const Driver &D, const ArgList &Args,
 
   Args.addOptOutFlag(CmdArgs, options::OPT_fdiagnostics_fixit_info,
                      options::OPT_fno_diagnostics_fixit_info);
+  Args.addOptOutFlag(CmdArgs, options::OPT_fdiagnostics_graph,
+                     options::OPT_fno_diagnostics_graph);
   Args.addOptOutFlag(CmdArgs, options::OPT_fdiagnostics_show_option,
                      options::OPT_fno_diagnostics_show_option);
 

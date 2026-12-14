@@ -22,6 +22,14 @@ namespace clang {
 
 using llvm::formatted_raw_ostream;
 
+/// Callback used to tell the printer that a header begins on this line.
+///
+/// This is used to correctly draw lines in the diagnostic graph.
+class HeaderMarker {
+public:
+  virtual void headerStart() = 0;
+};
+
 /// Class to encapsulate the logic for formatting and printing a textual
 /// diagnostic message.
 ///
@@ -37,10 +45,12 @@ using llvm::formatted_raw_ostream;
 class TextDiagnostic : public DiagnosticRenderer {
   formatted_raw_ostream OS;
   const Preprocessor *PP;
+  HeaderMarker *HM;
 
 public:
   TextDiagnostic(raw_ostream &OS, const LangOptions &LangOpts,
-                 DiagnosticOptions &DiagOpts, const Preprocessor *PP = nullptr);
+                 DiagnosticOptions &DiagOpts, const Preprocessor *PP = nullptr,
+                 HeaderMarker *HM = nullptr);
 
   ~TextDiagnostic() override;
 
@@ -51,6 +61,10 @@ public:
     StyleRange(unsigned S, unsigned E, enum llvm::raw_ostream::Colors C)
         : Start(S), End(E), Color(C) {};
   };
+
+  /// Returns the color that corresponds to a diagnostic level.
+  static raw_ostream::Colors
+  getColorForDiagnosticLevel(DiagnosticsEngine::Level Level);
 
   /// Print the diagonstic level to a raw_ostream.
   ///

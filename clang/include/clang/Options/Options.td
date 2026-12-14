@@ -2370,6 +2370,11 @@ def fdiagnostics_parseable_fixits : Flag<["-"], "fdiagnostics-parseable-fixits">
     Visibility<[ClangOption, CLOption, DXCOption, CC1Option]>,
     HelpText<"Print fix-its in machine parseable form">,
     MarshallingInfoFlag<DiagnosticOpts<"ShowParseableFixits">>;
+def fdiagnostics_graph : Flag<["-"], "fdiagnostics-graph">, Group<f_clang_Group>;
+def fno_diagnostics_graph : Flag<["-"], "fno-diagnostics-graph">, Group<f_Group>,
+  Visibility<[ClangOption, CC1Option]>,
+  HelpText<"Do not visually connect notes to error/warning messages">,
+  MarshallingInfoNegativeFlag<DiagnosticOpts<"ShowGraph">>;
 def fdiagnostics_print_source_range_info : Flag<["-"], "fdiagnostics-print-source-range-info">,
     Group<f_clang_Group>,  Visibility<[ClangOption, CLOption, CC1Option]>,
     HelpText<"Print source range spans in numeric form">,
