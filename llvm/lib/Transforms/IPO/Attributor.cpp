@@ -1033,7 +1033,7 @@ Attributor::Attributor(SetVector<Function *> &Functions,
   for (Function *Fn : Functions)
     if (Fn->hasAddressTaken(/*PutOffender=*/nullptr,
                             /*IgnoreCallbackUses=*/false,
-                            /*IgnoreAssumeLikeCalls=*/true,
+                            /*IgnoreAssumeLikeCalls=*/false,
                             /*IgnoreLLVMUsed=*/true,
                             /*IgnoreARCAttachedCall=*/false,
                             /*IgnoreCastedDirectCall=*/true))
