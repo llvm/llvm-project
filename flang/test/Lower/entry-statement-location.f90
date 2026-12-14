@@ -17,6 +17,8 @@ entry second_entry(i)
 end subroutine
 
 ! CHECK-LABEL: func.func @_QPhost_sub(
+! The branch at the start of the host body is on the host's SUBROUTINE line.
+! CHECK: cf.br ^bb{{[0-9]+}} loc("{{.*}}entry-statement-location.f90":8:1)
 ! CHECK: } loc("{{.*}}entry-statement-location.f90":8:1)
 
 ! CHECK-LABEL: func.func @_QPfirst_entry(
@@ -34,10 +36,10 @@ entry func_entry() result(r)
 end function
 
 ! CHECK-LABEL: func.func @_QPhost_func()
-! CHECK: } loc("{{.*}}entry-statement-location.f90":28:1)
+! CHECK: } loc("{{.*}}entry-statement-location.f90":30:1)
 
 ! CHECK-LABEL: func.func @_QPfunc_entry()
-! CHECK: } loc("{{.*}}entry-statement-location.f90":32:1)
+! CHECK: } loc("{{.*}}entry-statement-location.f90":34:1)
 
 module test_mod
 contains
@@ -47,7 +49,7 @@ contains
 end module
 
 ! CHECK-LABEL: func.func @_QMtest_modPmodule_sub()
-! CHECK: } loc("{{.*}}entry-statement-location.f90":44:5)
+! CHECK: } loc("{{.*}}entry-statement-location.f90":46:5)
 
 ! CHECK-LABEL: func.func @_QMtest_modPmodule_entry()
-! CHECK: } loc("{{.*}}entry-statement-location.f90":45:9)
+! CHECK: } loc("{{.*}}entry-statement-location.f90":47:9)
