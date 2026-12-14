@@ -613,6 +613,10 @@ bool TargetTransformInfo::isProfitableToHoist(Instruction *I) const {
 
 bool TargetTransformInfo::useAA() const { return TTIImpl->useAA(); }
 
+bool TargetTransformInfo::preferNoWrapOverReassociation() const {
+  return TTIImpl->preferNoWrapOverReassociation();
+}
+
 bool TargetTransformInfo::isTypeLegal(Type *Ty) const {
   return TTIImpl->isTypeLegal(Ty);
 }
