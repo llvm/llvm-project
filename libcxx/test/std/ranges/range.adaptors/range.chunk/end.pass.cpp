@@ -57,8 +57,8 @@ constexpr bool test() {
 
     static_assert(noexcept(chunked.end()));
     static_assert(noexcept(const_chunked.end()));
-    std::same_as<std::default_sentinel_t> decltype(auto) it       [[maybe_unused]] = chunked.end();
-    std::same_as<std::default_sentinel_t> decltype(auto) const_it [[maybe_unused]]= const_chunked.end();
+    std::same_as<std::default_sentinel_t> decltype(auto) it [[maybe_unused]]       = chunked.end();
+    std::same_as<std::default_sentinel_t> decltype(auto) const_it [[maybe_unused]] = const_chunked.end();
   }
 
   // Test `chunk_view.end()` when V models forward_range

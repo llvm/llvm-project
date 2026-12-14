@@ -21,14 +21,14 @@
 #include <utility>
 
 template <class View>
-concept __can_call_base = requires (View view) { view.base(); };
+concept __can_call_base = requires(View view) { view.base(); };
 
 constexpr bool test() {
   std::array<int, 8> array                                                   = {1, 2, 3, 4, 5, 6, 7, 8};
   std::ranges::chunk_view<std::ranges::ref_view<std::array<int, 8>>> chunked = array | std::views::chunk(3);
   std::ranges::chunk_view<std::ranges::ref_view<const std::array<int, 8>>> const_chunked =
       std::as_const(array) | std::views::chunk(3);
-  std::ranges::chunk_view<std::ranges::owning_view<std::array<int, 8>>> moveonly_chunked = 
+  std::ranges::chunk_view<std::ranges::owning_view<std::array<int, 8>>> moveonly_chunked =
       std::move(array) | std::views::chunk(3);
 
   // Test `chunk_view.base() const& requires copy_constructible<_View>`
@@ -51,9 +51,12 @@ constexpr bool test() {
         std::move(const_chunked).base();
     assert(std::addressof(const_moved_base.base()) == std::addressof(array));
 
-    std::same_as<std::ranges::owning_view<std::array<int, 8>>> decltype(auto) moveonly_moved_base = 
+    std::same_as<std::ranges::owning_view<std::array<int, 8>>> decltype(auto) moveonly_moved_base =
         std::move(moveonly_chunked).base();
-    assert(std::addressof(moveonly_moved_base.base()) != std::addressof(array));// Here `std::move(moveonly_chunked).base()` carries the `std::array` inside it and changed its address.
+    assert(
+        std::addressof(moveonly_moved_base.base()) !=
+        std::addressof(
+            array)); // Here `std::move(moveonly_chunked).base()` carries the `std::array` inside it and changed its address.
   }
 
   return true;
