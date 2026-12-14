@@ -18,10 +18,10 @@ define i32 @small_offset(i128 %idx, i32 %a, i32 %b) {
   %alloca = alloca [2 x i32]
 
   store i32 %a, ptr %alloca
-  %alloca.1 = getelementptr nusw [2 x i32], ptr %alloca, i128 0, i128 1
+  %alloca.1 = getelementptr inbounds [2 x i32], ptr %alloca, i128 0, i128 1
   store i32 %b, ptr %alloca.1
 
-  %gep = getelementptr nusw [2 x i32], ptr %alloca, i128 0, i128 %idx
+  %gep = getelementptr inbounds [2 x i32], ptr %alloca, i128 0, i128 %idx
   %v = load i32, ptr %gep
 
   ret i32 %v
@@ -35,19 +35,19 @@ define i32 @constant_offset_wider_than_64_bits(i128 %idx, i32 %a, i32 %b) {
 ; CHECK-SAME: i128 [[IDX:%.*]], i32 [[A:%.*]], i32 [[B:%.*]]) {
 ; CHECK-NEXT:    [[ALLOCA:%.*]] = alloca [2 x i32], align 4
 ; CHECK-NEXT:    store i32 [[A]], ptr [[ALLOCA]], align 4
-; CHECK-NEXT:    [[ALLOCA_1:%.*]] = getelementptr nusw [2 x i32], ptr [[ALLOCA]], i128 0, i128 1
+; CHECK-NEXT:    [[ALLOCA_1:%.*]] = getelementptr inbounds [2 x i32], ptr [[ALLOCA]], i128 0, i128 1
 ; CHECK-NEXT:    store i32 [[B]], ptr [[ALLOCA_1]], align 4
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr nusw [1 x i32], ptr [[ALLOCA]], i128 4611686018427387904, i128 [[IDX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [1 x i32], ptr [[ALLOCA]], i128 4611686018427387904, i128 [[IDX]]
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[GEP]], align 4
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
   %alloca = alloca [2 x i32]
 
   store i32 %a, ptr %alloca
-  %alloca.1 = getelementptr nusw [2 x i32], ptr %alloca, i128 0, i128 1
+  %alloca.1 = getelementptr inbounds [2 x i32], ptr %alloca, i128 0, i128 1
   store i32 %b, ptr %alloca.1
 
-  %gep = getelementptr nusw [1 x i32], ptr %alloca, i128 4611686018427387904, i128 %idx
+  %gep = getelementptr inbounds [1 x i32], ptr %alloca, i128 4611686018427387904, i128 %idx
   %v = load i32, ptr %gep
 
   ret i32 %v
@@ -59,19 +59,19 @@ define i32 @scale_wider_than_64_bits(i128 %idx, i32 %a, i32 %b) {
 ; CHECK-SAME: i128 [[IDX:%.*]], i32 [[A:%.*]], i32 [[B:%.*]]) {
 ; CHECK-NEXT:    [[ALLOCA:%.*]] = alloca [2 x i32], align 4
 ; CHECK-NEXT:    store i32 [[A]], ptr [[ALLOCA]], align 4
-; CHECK-NEXT:    [[ALLOCA_1:%.*]] = getelementptr nusw [2 x i32], ptr [[ALLOCA]], i128 0, i128 1
+; CHECK-NEXT:    [[ALLOCA_1:%.*]] = getelementptr inbounds [2 x i32], ptr [[ALLOCA]], i128 0, i128 1
 ; CHECK-NEXT:    store i32 [[B]], ptr [[ALLOCA_1]], align 4
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr nusw [2305843009213693952 x i32], ptr [[ALLOCA]], i128 [[IDX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [2305843009213693952 x i32], ptr [[ALLOCA]], i128 [[IDX]]
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[GEP]], align 4
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
   %alloca = alloca [2 x i32]
 
   store i32 %a, ptr %alloca
-  %alloca.1 = getelementptr nusw [2 x i32], ptr %alloca, i128 0, i128 1
+  %alloca.1 = getelementptr inbounds [2 x i32], ptr %alloca, i128 0, i128 1
   store i32 %b, ptr %alloca.1
 
-  %gep = getelementptr nusw [2305843009213693952 x i32], ptr %alloca, i128 %idx
+  %gep = getelementptr inbounds [2305843009213693952 x i32], ptr %alloca, i128 %idx
   %v = load i32, ptr %gep
 
   ret i32 %v
