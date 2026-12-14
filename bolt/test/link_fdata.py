@@ -25,6 +25,8 @@ parser.add_argument(
     default="llvm-nm" if platform.system() == "Windows" else "nm",
     help="Path to nm tool",
 )
+# LEGACY-HEADER-TO-REMOVE
+parser.add_argument("--legacy-profile-headers", action="store_true")
 parser.add_argument("--no-lbr", action="store_true")
 parser.add_argument("--no-redefine", action="store_true")
 
@@ -146,7 +148,9 @@ def replace_symbol(matchobj):
 
 with open(args.output, "w", newline="\n") as f:
     if args.no_lbr:
-        print("no_lbr", file=f)
+        # LEGACY-HEADER-TO-REMOVE
+        header = "no_lbr" if args.legacy_profile_headers else "no_brstack"
+        print(header, file=f)
     for etype, expr in exprs:
         if etype == "FDATA":
             issym1, anchor1, offsym1, issym2, anchor2, offsym2, execnt, mispred = expr
