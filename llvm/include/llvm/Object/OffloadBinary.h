@@ -294,9 +294,9 @@ inline bool embedsVirtualArchByDefault(OffloadKind Kind) {
 /// code for a request for target \p Requested. This is directional: a
 /// feature-unspecified or generic image serves a more specific request (e.g. a
 /// generic static-archive member pulled into a specific device-image group),
-/// but not vice versa. Unless \p Provided is generic, both must also have
-/// identical "code" lists. For AMDGPU a target id is a string conforming to the
-/// following BNF syntax:
+/// but not vice versa. A generic image and an IGCA target, e.g. igca_30r, never
+/// serve each other. Both must also have identical "code" lists. For AMDGPU a
+/// target id is a string conforming to the following BNF syntax:
 ///
 ///  target-id ::= '<arch> ( : <feature> ( '+' | '-' ) )*'
 ///
