@@ -372,3 +372,77 @@ define void @test_sequenced_memops_with_unsafe_path_unclustered(ptr %p, i64 %i) 
   store i64 2, ptr %p.gep.1
   ret void
 }
+
+@g = external global [2 x i32]
+
+define i32 @test_promotion_prunes_aliasing_analyzable_entries(ptr %p) {
+; CHECK-LABEL: test_promotion_prunes_aliasing_analyzable_entries:%bb.0
+; CHECK:       Promoting SU([[S:[0-9]+]]) to sequencing store
+; CHECK-NOT:   Promoting
+
+; CHECK:       SU({{[0-9]+}}): STRWui $wzr, {{.*}} :: (store (s32) into %ir.p.gep.10)
+; CHECK-NOT:   {{^}}SU(
+; CHECK:       Successors:
+; CHECK-NEXT:    SU([[S]]): Ord Latency=0 Barrier
+; CHECK-NOT:     Ord
+; CHECK:       SU([[S]]): STRWui $wzr, {{.*}} :: (store (s32) into %ir.p)
+; CHECK-NOT:   {{^}}SU(
+; CHECK:       Successors:
+; CHECK-NEXT:    SU([[ST:[0-9]+]]): Ord Latency=0 Memory
+; CHECK-NEXT:    SU([[L:[0-9]+]]): Ord Latency=1 Memory
+; CHECK-NOT:     Ord
+; CHECK:       SU([[ST]]): STRWui $wzr, {{.*}} :: (store (s32) into @g)
+; CHECK:       SU([[L]]): {{.*}} = LDRWui {{.*}} :: (dereferenceable load (s32) from %ir.g.gep.1)
+  %p.gep.10 = getelementptr i32, ptr %p, i64 10
+  %g.gep.1 = getelementptr i32, ptr @g, i64 1
+
+  store i32 0, ptr %p.gep.10
+  store i32 0, ptr %p
+  store i32 0, ptr @g
+  %v = load i32, ptr %g.gep.1
+  ret i32 %v
+}
+
+define void @test_promotion_retains_non_aliasing_analyzable_store(ptr noalias %a, ptr %p, i64 %i) {
+; CHECK-LABEL: test_promotion_retains_non_aliasing_analyzable_store:%bb.0
+; CHECK:       Promoting SU([[P:[0-9]+]]) to sequencing store
+; CHECK-NOT:   Promoting
+
+; CHECK:       SU({{[0-9]+}}): STRWui $wzr, {{.*}} :: (store (s32) into %ir.a)
+; CHECK-NOT:   {{^}}SU(
+; CHECK:       Successors:
+; CHECK-NEXT:    SU([[LATE:[0-9]+]]): Ord Latency=0 Memory
+; CHECK-NEXT:    SU([[P]]): Ord Latency=0 Barrier
+; CHECK-NOT:     Ord
+; CHECK:       SU([[P]]): STRWui $wzr, {{.*}} :: (store (s32) into %ir.p)
+; CHECK-NOT:   Successors:
+; CHECK:       SU([[LATE]]): STRWroX $wzr, {{.*}} :: (store (s32) into %ir.a.gep.i)
+  %a.gep.i = getelementptr i32, ptr %a, i64 %i
+
+  store i32 0, ptr %a
+  store i32 0, ptr %p
+  store i32 0, ptr %a.gep.i
+  ret void
+}
+
+define i32 @test_promotion_retains_non_aliasing_analyzable_load(ptr noalias %a, ptr %p, i64 %i) {
+; CHECK-LABEL: test_promotion_retains_non_aliasing_analyzable_load:%bb.0
+; CHECK:       Promoting SU([[P:[0-9]+]]) to sequencing store
+; CHECK-NOT:   Promoting
+
+; CHECK:       SU({{[0-9]+}}): STRWui $wzr, {{.*}} :: (store (s32) into %ir.a)
+; CHECK-NOT:   {{^}}SU(
+; CHECK:       Successors:
+; CHECK-NEXT:    SU([[LATE:[0-9]+]]): Ord Latency=1 Memory
+; CHECK-NEXT:    SU([[P]]): Ord Latency=0 Barrier
+; CHECK-NOT:     Ord
+; CHECK:       SU([[P]]): STRWui $wzr, {{.*}} :: (store (s32) into %ir.p)
+; CHECK-NOT:   Successors:
+; CHECK:       SU([[LATE]]): {{.*}} = LDRWroX {{.*}} :: (load (s32) from %ir.a.gep.i)
+  %a.gep.i = getelementptr i32, ptr %a, i64 %i
+
+  store i32 0, ptr %a
+  store i32 0, ptr %p
+  %v = load i32, ptr %a.gep.i
+  ret i32 %v
+}

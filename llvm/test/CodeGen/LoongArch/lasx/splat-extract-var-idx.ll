@@ -9,7 +9,7 @@ define <8 x i32> @splat_extract_v8i32(<8 x i32> %a, i32 %b) nounwind {
 ; CHECK-NEXT:    andi $a0, $a0, 7
 ; CHECK-NEXT:    xvreplgr2vr.w $xr1, $a0
 ; CHECK-NEXT:    xvperm.w $xr0, $xr0, $xr1
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr0, 0
+; CHECK-NEXT:    movfr2gr.s $a0, $fa0
 ; CHECK-NEXT:    xvreplgr2vr.w $xr0, $a0
 ; CHECK-NEXT:    ret
 entry:
@@ -119,12 +119,12 @@ define <4 x i64> @lane_splat_extract_v4i64(<4 x i64> %a, i32 %b) nounwind {
 ; LA32-NEXT:    bstrins.w $a1, $a0, 1, 1
 ; LA32-NEXT:    xvreplgr2vr.w $xr1, $a1
 ; LA32-NEXT:    xvperm.w $xr1, $xr0, $xr1
-; LA32-NEXT:    xvpickve2gr.w $a1, $xr1, 0
+; LA32-NEXT:    movfr2gr.s $a1, $fa1
 ; LA32-NEXT:    slli.w $a2, $a0, 1
 ; LA32-NEXT:    andi $a2, $a2, 2
 ; LA32-NEXT:    xvreplgr2vr.w $xr1, $a2
 ; LA32-NEXT:    xvperm.w $xr1, $xr0, $xr1
-; LA32-NEXT:    xvpickve2gr.w $a2, $xr1, 0
+; LA32-NEXT:    movfr2gr.s $a2, $fa1
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a2, 0
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a1, 1
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a2, 2
@@ -133,12 +133,12 @@ define <4 x i64> @lane_splat_extract_v4i64(<4 x i64> %a, i32 %b) nounwind {
 ; LA32-NEXT:    bstrins.w $a1, $a0, 1, 1
 ; LA32-NEXT:    xvreplgr2vr.w $xr2, $a1
 ; LA32-NEXT:    xvperm.w $xr2, $xr0, $xr2
-; LA32-NEXT:    xvpickve2gr.w $a1, $xr2, 0
+; LA32-NEXT:    movfr2gr.s $a1, $fa2
 ; LA32-NEXT:    ori $a2, $zero, 4
 ; LA32-NEXT:    bstrins.w $a2, $a0, 1, 1
 ; LA32-NEXT:    xvreplgr2vr.w $xr2, $a2
 ; LA32-NEXT:    xvperm.w $xr0, $xr0, $xr2
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 0
+; LA32-NEXT:    movfr2gr.s $a0, $fa0
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a0, 0
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a0, 2
@@ -226,12 +226,12 @@ define <8 x i32> @lane_splat_extract_v8i32_mask7(<8 x i32> %a, i32 %b) nounwind 
 ; LA32-NEXT:    andi $a0, $a0, 7
 ; LA32-NEXT:    xvreplgr2vr.w $xr1, $a0
 ; LA32-NEXT:    xvperm.w $xr1, $xr0, $xr1
-; LA32-NEXT:    xvpickve2gr.w $a1, $xr1, 0
+; LA32-NEXT:    movfr2gr.s $a1, $fa1
 ; LA32-NEXT:    xvreplgr2vr.w $xr1, $a1
 ; LA32-NEXT:    addi.w $a0, $a0, 4
 ; LA32-NEXT:    xvreplgr2vr.w $xr2, $a0
 ; LA32-NEXT:    xvperm.w $xr0, $xr0, $xr2
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 0
+; LA32-NEXT:    movfr2gr.s $a0, $fa0
 ; LA32-NEXT:    xvreplgr2vr.w $xr0, $a0
 ; LA32-NEXT:    xvpermi.q $xr0, $xr1, 48
 ; LA32-NEXT:    ret
@@ -241,12 +241,12 @@ define <8 x i32> @lane_splat_extract_v8i32_mask7(<8 x i32> %a, i32 %b) nounwind 
 ; LA64-NEXT:    andi $a0, $a0, 7
 ; LA64-NEXT:    xvreplgr2vr.w $xr1, $a0
 ; LA64-NEXT:    xvperm.w $xr1, $xr0, $xr1
-; LA64-NEXT:    xvpickve2gr.w $a1, $xr1, 0
+; LA64-NEXT:    movfr2gr.s $a1, $fa1
 ; LA64-NEXT:    xvreplgr2vr.w $xr1, $a1
 ; LA64-NEXT:    addi.d $a0, $a0, 4
 ; LA64-NEXT:    xvreplgr2vr.w $xr2, $a0
 ; LA64-NEXT:    xvperm.w $xr0, $xr0, $xr2
-; LA64-NEXT:    xvpickve2gr.w $a0, $xr0, 0
+; LA64-NEXT:    movfr2gr.s $a0, $fa0
 ; LA64-NEXT:    xvreplgr2vr.w $xr0, $a0
 ; LA64-NEXT:    xvpermi.q $xr0, $xr1, 48
 ; LA64-NEXT:    ret
@@ -270,13 +270,13 @@ define <8 x i32> @lane_splat_extract_v8i32_off2(<8 x i32> %a, i32 %b) nounwind {
 ; LA32-NEXT:    andi $a1, $a0, 1
 ; LA32-NEXT:    xvreplgr2vr.w $xr1, $a1
 ; LA32-NEXT:    xvperm.w $xr1, $xr0, $xr1
-; LA32-NEXT:    xvpickve2gr.w $a1, $xr1, 0
+; LA32-NEXT:    movfr2gr.s $a1, $fa1
 ; LA32-NEXT:    xvreplgr2vr.w $xr1, $a1
 ; LA32-NEXT:    ori $a1, $zero, 1
 ; LA32-NEXT:    bstrins.w $a0, $a1, 31, 1
 ; LA32-NEXT:    xvreplgr2vr.w $xr2, $a0
 ; LA32-NEXT:    xvperm.w $xr0, $xr0, $xr2
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 0
+; LA32-NEXT:    movfr2gr.s $a0, $fa0
 ; LA32-NEXT:    xvreplgr2vr.w $xr0, $a0
 ; LA32-NEXT:    xvpermi.q $xr0, $xr1, 48
 ; LA32-NEXT:    ret
@@ -286,13 +286,13 @@ define <8 x i32> @lane_splat_extract_v8i32_off2(<8 x i32> %a, i32 %b) nounwind {
 ; LA64-NEXT:    andi $a1, $a0, 1
 ; LA64-NEXT:    xvreplgr2vr.w $xr1, $a1
 ; LA64-NEXT:    xvperm.w $xr1, $xr0, $xr1
-; LA64-NEXT:    xvpickve2gr.w $a1, $xr1, 0
+; LA64-NEXT:    movfr2gr.s $a1, $fa1
 ; LA64-NEXT:    xvreplgr2vr.w $xr1, $a1
 ; LA64-NEXT:    ori $a1, $zero, 1
 ; LA64-NEXT:    bstrins.d $a0, $a1, 63, 1
 ; LA64-NEXT:    xvreplgr2vr.w $xr2, $a0
 ; LA64-NEXT:    xvperm.w $xr0, $xr0, $xr2
-; LA64-NEXT:    xvpickve2gr.w $a0, $xr0, 0
+; LA64-NEXT:    movfr2gr.s $a0, $fa0
 ; LA64-NEXT:    xvreplgr2vr.w $xr0, $a0
 ; LA64-NEXT:    xvpermi.q $xr0, $xr1, 48
 ; LA64-NEXT:    ret
@@ -316,13 +316,13 @@ define <8 x i32> @lane_splat_extract_v8i32_twosrc(<8 x i32> %a, i32 %b, <8 x i32
 ; LA32-NEXT:    andi $a1, $a0, 3
 ; LA32-NEXT:    xvreplgr2vr.w $xr2, $a1
 ; LA32-NEXT:    xvperm.w $xr0, $xr0, $xr2
-; LA32-NEXT:    xvpickve2gr.w $a1, $xr0, 0
+; LA32-NEXT:    movfr2gr.s $a1, $fa0
 ; LA32-NEXT:    xvreplgr2vr.w $xr2, $a1
 ; LA32-NEXT:    ori $a1, $zero, 1
 ; LA32-NEXT:    bstrins.w $a0, $a1, 31, 2
 ; LA32-NEXT:    xvreplgr2vr.w $xr0, $a0
 ; LA32-NEXT:    xvperm.w $xr0, $xr1, $xr0
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 0
+; LA32-NEXT:    movfr2gr.s $a0, $fa0
 ; LA32-NEXT:    xvreplgr2vr.w $xr0, $a0
 ; LA32-NEXT:    xvpermi.q $xr0, $xr2, 48
 ; LA32-NEXT:    ret
@@ -332,13 +332,13 @@ define <8 x i32> @lane_splat_extract_v8i32_twosrc(<8 x i32> %a, i32 %b, <8 x i32
 ; LA64-NEXT:    andi $a1, $a0, 3
 ; LA64-NEXT:    xvreplgr2vr.w $xr2, $a1
 ; LA64-NEXT:    xvperm.w $xr0, $xr0, $xr2
-; LA64-NEXT:    xvpickve2gr.w $a1, $xr0, 0
+; LA64-NEXT:    movfr2gr.s $a1, $fa0
 ; LA64-NEXT:    xvreplgr2vr.w $xr2, $a1
 ; LA64-NEXT:    ori $a1, $zero, 1
 ; LA64-NEXT:    bstrins.d $a0, $a1, 63, 2
 ; LA64-NEXT:    xvreplgr2vr.w $xr0, $a0
 ; LA64-NEXT:    xvperm.w $xr0, $xr1, $xr0
-; LA64-NEXT:    xvpickve2gr.w $a0, $xr0, 0
+; LA64-NEXT:    movfr2gr.s $a0, $fa0
 ; LA64-NEXT:    xvreplgr2vr.w $xr0, $a0
 ; LA64-NEXT:    xvpermi.q $xr0, $xr2, 48
 ; LA64-NEXT:    ret

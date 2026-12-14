@@ -95,11 +95,7 @@ void LLVMDisposeMessage(char *Message) {
 /*===-- Operations on contexts --------------------------------------------===*/
 
 static LLVMContext &getGlobalContext() {
-  static LLVMContext GlobalContext;
-  [[maybe_unused]] static bool Seeded = [] {
-    GlobalContext.getLibraryOptions().assign(cl::getCAPILibraryOptions());
-    return true;
-  }();
+  static LLVMContext GlobalContext(&cl::getCAPILibraryOptions());
   return GlobalContext;
 }
 
@@ -108,8 +104,7 @@ LLVMContextRef llvm::getGlobalContextForCAPI() {
 }
 
 LLVMContextRef LLVMContextCreate() {
-  auto *C = new LLVMContext();
-  C->getLibraryOptions().assign(cl::getCAPILibraryOptions());
+  auto *C = new LLVMContext(&cl::getCAPILibraryOptions());
   return wrap(C);
 }
 
