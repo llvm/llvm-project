@@ -12,6 +12,7 @@
 #include "Plugins/Language/CPlusPlus/CPlusPlusLanguage.h"
 #include "Plugins/Language/CPlusPlus/MSVCUndecoratedNameParser.h"
 #include "Plugins/ObjectFile/PDB/ObjectFilePDB.h"
+#include "Plugins/ObjectFile/PECOFF/ObjectFilePECOFF.h"
 #include "Plugins/SymbolFile/PDB/SymbolFilePDB.h"
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 #include "lldb/Core/Module.h"
@@ -406,6 +407,8 @@ llvm::StringRef SymbolFileNativePDB::GetPluginDescriptionStatic() {
 }
 
 SymbolFile *SymbolFileNativePDB::CreateInstance(ObjectFileSP objfile_sp) {
+  if (!llvm::isa_and_nonnull<ObjectFilePECOFF, ObjectFilePDB>(objfile_sp.get()))
+    return nullptr;
   if (!SymbolFilePDB::UseNativePDB())
     return nullptr;
 
@@ -476,7 +479,6 @@ void SymbolFileNativePDB::InitializeObject() {
   } else {
     if (auto ts = *ts_or_err)
       ts->SetSymbolFile(this);
-    BuildParentMap();
   }
 }
 
@@ -629,24 +631,27 @@ lldb::FunctionSP SymbolFileNativePDB::CreateFunction(PdbCompilandSymId func_id,
                    "Failed to deserialize ProcSym record: {0}");
     return nullptr;
   }
-  if (proc.FunctionType == TypeIndex::None())
-    return nullptr;
-  TypeSP func_type = GetOrCreateType(proc.FunctionType);
-  if (!func_type)
-    return nullptr;
 
-  PdbTypeSymId sig_id(proc.FunctionType, false);
+  TypeSP func_type;
+  uint64_t func_type_uid = LLDB_INVALID_UID;
+  if (!proc.FunctionType.isNoneType()) {
+    func_type = GetOrCreateType(proc.FunctionType);
+    PdbTypeSymId sig_id(proc.FunctionType, false);
+    if (func_type)
+      func_type_uid = toOpaqueUid(sig_id);
+  }
 
   std::optional<llvm::StringRef> mangled_opt = FindMangledSymbol(
       SegmentOffset(proc.Segment, proc.CodeOffset), proc.FunctionType);
   Mangled mangled(mangled_opt.value_or(proc.Name));
 
   FunctionSP func_sp = std::make_shared<Function>(
-      &comp_unit, toOpaqueUid(func_id), toOpaqueUid(sig_id), mangled,
-      func_type.get(), func_addr,
-      AddressRanges{AddressRange(func_addr, sol.length)});
+      &comp_unit, toOpaqueUid(func_id), func_type_uid, mangled, func_type.get(),
+      func_addr, AddressRanges{AddressRange(func_addr, sol.length)});
 
   comp_unit.AddFunction(func_sp);
+  if (!func_type)
+    return func_sp;
 
   auto ts_or_err = GetTypeSystemForLanguage(comp_unit.GetLanguage());
   if (auto err = ts_or_err.takeError())
@@ -1188,6 +1193,9 @@ SymbolFileNativePDB::CreateConstantSymbol(PdbGlobalSymId var_id,
                                           const CVSymbol &cvs) {
   TpiStream &tpi = m_index->tpi();
   ConstantSym constant(cvs.kind());
+
+  if (cvs.kind() != S_CONSTANT)
+    return nullptr;
 
   if (auto err =
           SymbolDeserializer::deserializeAs<ConstantSym>(cvs, constant)) {
@@ -1879,6 +1887,8 @@ void SymbolFileNativePDB::ParseInlineSite(PdbCompilandSymId id,
   CompilandIndexItem *cii = m_index->compilands().GetCompiland(id.modi);
   CVSymbol sym = cii->m_debug_stream.readSymbolAtOffset(id.offset);
   CompUnitSP comp_unit = GetOrCreateCompileUnit(*cii);
+  if (sym.kind() != S_INLINESITE)
+    return;
 
   InlineSiteSym inline_site(static_cast<SymbolRecordKind>(sym.kind()));
   if (auto err =
@@ -2469,6 +2479,8 @@ void SymbolFileNativePDB::FindTypes(const lldb_private::TypeQuery &query,
 
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
 
+  BuildParentMap();
+
   // We can't query for the full name because the type might reside
   // in an anonymous namespace. Search for the basename in our map and check the
   // matching types afterwards.
@@ -2638,7 +2650,8 @@ VariableSP SymbolFileNativePDB::CreateLocalVariable(PdbCompilandSymId scope_id,
 
   if (is_constant) {
     CVSymbol sym = cii->m_debug_stream.readSymbolAtOffset(var_id.offset);
-    assert(sym.kind() == S_CONSTANT);
+    if (sym.kind() != S_CONSTANT)
+      return nullptr;
     ConstantSym constant(sym.kind());
     if (auto err =
             SymbolDeserializer::deserializeAs<ConstantSym>(sym, constant)) {
@@ -2878,6 +2891,9 @@ size_t SymbolFileNativePDB::ParseVariablesForBlock(PdbCompilandSymId block_id) {
                      "Failed to deserialize ProcSym record: {0}");
       return 0;
     }
+    if (proc.FunctionType.isNoneType())
+      break;
+
     CVType signature = m_index->tpi().getType(proc.FunctionType);
     if (signature.kind() == LF_PROCEDURE) {
       ProcedureRecord sig;
@@ -3050,6 +3066,9 @@ SymbolFileNativePDB::GetDeclContextContainingUID(lldb::user_id_t uid) {
 }
 
 Type *SymbolFileNativePDB::ResolveTypeUID(lldb::user_id_t type_uid) {
+  if (type_uid == LLDB_INVALID_UID)
+    return nullptr;
+
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
   auto iter = m_types.find(type_uid);
   // lldb should not be passing us non-sensical type uids.  the only way it
@@ -3150,6 +3169,10 @@ uint64_t SymbolFileNativePDB::GetDebugInfoSize(bool load_all_debug_info) {
 }
 
 void SymbolFileNativePDB::BuildParentMap() {
+  if (m_parent_map_built)
+    return;
+  m_parent_map_built = true;
+
   LazyRandomTypeCollection &types = m_index->tpi().typeCollection();
 
   llvm::DenseMap<TypeIndex, TypeIndex> forward_to_full;
@@ -3225,6 +3248,9 @@ void SymbolFileNativePDB::BuildParentMap() {
     };
 
     CVType field_list_cvt = m_index->tpi().getType(tag.asTag().FieldList);
+    if (field_list_cvt.kind() != LF_FIELDLIST)
+      continue; // Invalid reference to a field list.
+
     ProcessTpiStream process(*m_index, *ti, tag, m_parent_types);
     FieldListRecord field_list;
     if (llvm::Error error = TypeDeserializer::deserializeAs<FieldListRecord>(
@@ -3345,6 +3371,7 @@ SymbolFileNativePDB::FindSymbolScope(PdbCompilandSymId id) {
 
 std::optional<llvm::codeview::TypeIndex>
 SymbolFileNativePDB::GetParentType(llvm::codeview::TypeIndex ti) {
+  BuildParentMap();
   auto parent_iter = m_parent_types.find(ti);
   if (parent_iter == m_parent_types.end())
     return std::nullopt;

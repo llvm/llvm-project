@@ -35,6 +35,7 @@ add_lldb_library(lldbPluginSymbolFileNativePDB
     lldbUtility
     lldbPluginTypeSystemClang
     lldbPluginObjectFilePDB
+    lldbPluginObjectFilePECOFF
   ## BEGIN SWIFT
   ${_swift_libs_param}
   ## END SWIFT
