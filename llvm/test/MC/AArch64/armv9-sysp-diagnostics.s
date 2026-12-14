@@ -21,13 +21,16 @@ sysp #0, c16, c0, #0, x0, x1
 // ERRORS: error: Expected cN operand where 0 <= N <= 15
 sysp #0, c2, c16, #0, x0, x1
 // ERRORS: error: Expected cN operand where 0 <= N <= 15
+// The matcher sees a shift operand where it expects Cn.
+sysp #0, lsl #1, c0, #0
+// ERRORS: error: Expected cN operand where 0 <= N <= 15
 sysp #0, c2, c0, #8, x0, x1
 // ERRORS: error: immediate must be an integer in range [0, 7].
 sysp #0, c2, c0, #0, xzr,
 // ERRORS: error: expected second xzr in xzr/xzr register pair
 
-tlbip RVAE3IS
-// ERRORS: error: expected comma
+tlbip.invalid VAE1, x0, x1
+// ERRORS: error: unrecognized instruction mnemonic
 tlbip RVAE3IS,
 // ERRORS: error: expected register identifier
 tlbip VAE3,

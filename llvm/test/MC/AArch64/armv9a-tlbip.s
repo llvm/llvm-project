@@ -319,6 +319,13 @@ tlbip RVAE3NXS, x10, x11
 // CHECK-TLBID: error: instruction requires: d128
 // CHECK-UNKNOWN: d54e962a sysp #6, c9, c6, #1, x10, x11
 
+tlbip RVAE3IS
+// CHECK-INST: tlbip rvae3is, xzr, xzr
+// CHECK-ENCODING: encoding: [0x3f,0x82,0x4e,0xd5]
+// CHECK-ERROR: error: instruction requires: d128
+// CHECK-TLBID: error: instruction requires: d128
+// CHECK-UNKNOWN: d54e823f sysp #6, c8, c2, #1{{$}}
+
 tlbip RVAE3IS, x10, x11
 // CHECK-INST: tlbip rvae3is, x10, x11
 // CHECK-ENCODING: encoding: [0x2a,0x82,0x4e,0xd5]

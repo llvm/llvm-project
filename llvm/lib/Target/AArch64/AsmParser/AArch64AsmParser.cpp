@@ -161,6 +161,7 @@ private:
   bool parseSysAlias(StringRef Name, SMLoc NameLoc, OperandVector &Operands);
   bool parseSyslAlias(StringRef Name, SMLoc NameLoc, OperandVector &Operands);
   bool parseSyspAlias(StringRef Name, SMLoc NameLoc, OperandVector &Operands);
+  void addDefaultSyspPair(OperandVector &Operands);
   void createSysAlias(uint16_t Encoding, OperandVector &Operands, SMLoc S);
   AArch64CC::CondCode parseCondCodeString(StringRef Cond,
                                           std::string &Suggestion);
@@ -4012,6 +4013,12 @@ bool AArch64AsmParser::parseSyslAlias(StringRef Name, SMLoc NameLoc,
   return false;
 }
 
+void AArch64AsmParser::addDefaultSyspPair(OperandVector &Operands) {
+  Operands.push_back(AArch64Operand::CreateReg(AArch64::DUMMY_XZR_XZR,
+                                               RegKind::Scalar, getLoc(),
+                                               getLoc(), getContext()));
+}
+
 /// parseSyspAlias - The TLBIP instructions are simple aliases for
 /// the SYSP instruction. Parse them specially so that we create a SYSP MCInst.
 bool AArch64AsmParser::parseSyspAlias(StringRef Name, SMLoc NameLoc,
@@ -4032,6 +4039,11 @@ bool AArch64AsmParser::parseSyspAlias(StringRef Name, SMLoc NameLoc,
   createSysAlias(TLBIP->Encoding, Operands, getLoc());
 
   Lex(); // Eat operand.
+
+  if (getTok().is(AsmToken::EndOfStatement)) {
+    addDefaultSyspPair(Operands);
+    return parseToken(AsmToken::EndOfStatement);
+  }
 
   if (parseComma())
     return true;
@@ -5261,7 +5273,7 @@ bool AArch64AsmParser::parseInstruction(ParseInstructionInfo &Info,
     return parseSyslAlias(Head, NameLoc, Operands);
 
   // TLBIP instructions are aliases for the SYSP instruction.
-  if (Head == "tlbip")
+  if (Name == "tlbip")
     return parseSyspAlias(Head, NameLoc, Operands);
 
   Operands.push_back(AArch64Operand::CreateToken(Head, NameLoc, getContext()));
@@ -5361,9 +5373,7 @@ bool AArch64AsmParser::parseInstruction(ParseInstructionInfo &Info,
 
   // The optional SYSP register pair defaults to XZR/XZR.
   if (Mnemonic == "sysp" && Operands.size() == 5)
-    Operands.push_back(AArch64Operand::CreateReg(AArch64::DUMMY_XZR_XZR,
-                                                 RegKind::Scalar, getLoc(),
-                                                 getLoc(), getContext()));
+    addDefaultSyspPair(Operands);
 
   if (parseToken(AsmToken::EndOfStatement, "unexpected token in argument list"))
     return true;
@@ -6093,7 +6103,7 @@ bool AArch64AsmParser::showMatchError(SMLoc Loc, unsigned ErrCode,
   case Match_InvalidImmM257_254:
     return Error(Loc, "immediate must be an integer in range [-257, 254].");
   case Match_InvalidSysCR0_15:
-    return Error(Loc, "expected cN operand where 0 <= N <= 15");
+    return Error(Loc, "Expected cN operand where 0 <= N <= 15");
   case Match_InvalidVecSelRange0s2:
     return Error(Loc, "vector select offset must be the immediate range 0:1.");
   case Match_InvalidVecSelRange1s2:
