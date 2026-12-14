@@ -8919,7 +8919,8 @@ SDValue SITargetLowering::lowerFP_ROUND(SDValue Op, SelectionDAG &DAG) const {
     return SrcVT == MVT::v2f32 ? Op : splitFP_ROUNDVectorOp(Op, DAG);
   }
 
-  if (!IsStrict && DstVT.isVectorOf(MVT::bf16) && DstVT.getVectorNumElements() > 2)
+  if (!IsStrict && DstVT.isVectorOf(MVT::bf16) &&
+      DstVT.getVectorNumElements() > 2)
     return splitFP_ROUNDVectorOp(Op, DAG);
 
   if (SrcVT.getScalarType() != MVT::f64)
