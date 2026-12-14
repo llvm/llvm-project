@@ -93,6 +93,7 @@
 ; SPARC-NEXT:     live-debug-values
 ; SPARC-NEXT:     machine-sanmd
 ; SPARC-NEXT:     stack-frame-layout
+; SPARC-NEXT:     cfi-instr-inserter
 ; SPARC-NEXT:     verify
 ; SPARC-NEXT:     sparc-asm-printer
 ; SPARC-NEXT:   free-machine-function

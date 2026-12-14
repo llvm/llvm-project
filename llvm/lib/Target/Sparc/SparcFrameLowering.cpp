@@ -15,6 +15,7 @@
 #include "SparcMachineFunctionInfo.h"
 #include "SparcSubtarget.h"
 #include "llvm/CodeGen/CFIInstBuilder.h"
+#include "llvm/CodeGen/LiveRegUnits.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -91,7 +92,8 @@ void SparcFrameLowering::emitPrologue(MachineFunction &MF,
                                       MachineBasicBlock &MBB) const {
   SparcMachineFunctionInfo *FuncInfo = MF.getInfo<SparcMachineFunctionInfo>();
 
-  assert(&MF.front() == &MBB && "Shrink-wrapping not yet supported");
+  assert((&MF.front() == &MBB || FuncInfo->isLeafProc()) &&
+         "Only leaf procedures are shrink-wrapped");
   MachineFrameInfo &MFI = MF.getFrameInfo();
   const SparcSubtarget &Subtarget = MF.getSubtarget<SparcSubtarget>();
   MachineBasicBlock::iterator MBBI = MBB.begin();
@@ -173,14 +175,16 @@ eliminateCallFramePseudoInstr(MachineFunction &MF, MachineBasicBlock &MBB,
 void SparcFrameLowering::emitEpilogue(MachineFunction &MF,
                                   MachineBasicBlock &MBB) const {
   SparcMachineFunctionInfo *FuncInfo = MF.getInfo<SparcMachineFunctionInfo>();
-  MachineBasicBlock::iterator MBBI = MBB.getLastNonDebugInstr();
+  MachineBasicBlock::iterator MBBI = MBB.getFirstTerminator();
   const SparcInstrInfo &TII =
       *static_cast<const SparcInstrInfo *>(MF.getSubtarget().getInstrInfo());
-  DebugLoc dl = MBBI->getDebugLoc();
-  assert((MBBI->getOpcode() == SP::RETL || MBBI->getOpcode() == SP::TAIL_CALL ||
+  DebugLoc dl = MBB.findDebugLoc(MBBI);
+  assert((!MBB.isReturnBlock() || MBBI->getOpcode() == SP::RETL ||
+          MBBI->getOpcode() == SP::TAIL_CALL ||
           MBBI->getOpcode() == SP::TAIL_CALLri) &&
          "Can only put epilog before 'retl' or 'tail_call' instruction!");
   if (!FuncInfo->isLeafProc()) {
+    assert(MBB.isReturnBlock() && "Only leaf procedures are shrink-wrapped");
     BuildMI(MBB, MBBI, dl, TII.get(SP::RESTORErr), SP::G0)
         .addReg(SP::G0)
         .addReg(SP::G0)
@@ -193,6 +197,13 @@ void SparcFrameLowering::emitEpilogue(MachineFunction &MF,
   // The emergency spill slot cannot be used once %sp has moved.
   if (NumBytes != 0)
     emitSPAdjustment(MF, MBB, MBBI, dl, NumBytes, SP::ADDrr, SP::ADDri, SP::G1);
+
+  if (!MBB.isReturnBlock()) {
+    if (NumBytes != 0 && MF.needsFrameMoves())
+      CFIInstBuilder(MBB, MBBI, MachineInstr::FrameDestroy)
+          .buildDefCFAOffset(STI.getStackPointerBias());
+    return;
+  }
 
   // Preserve return address in %o7
   if (MBBI->getOpcode() == SP::TAIL_CALL) {
@@ -282,12 +293,11 @@ SparcFrameLowering::getFrameIndexReference(const MachineFunction &MF, int FI,
   return true;
 }
 
-bool SparcFrameLowering::isLeafProc(MachineFunction &MF) const
-{
+bool SparcFrameLowering::isLeafProc(const MachineFunction &MF) const {
 
-  MachineRegisterInfo &MRI = MF.getRegInfo();
-  MachineFrameInfo    &MFI = MF.getFrameInfo();
-  SparcMachineFunctionInfo *SMFI = MF.getInfo<SparcMachineFunctionInfo>();
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+  const SparcMachineFunctionInfo *SMFI = MF.getInfo<SparcMachineFunctionInfo>();
 
   if (MFI.hasCalls()               // has calls
       || MRI.isPhysRegUsed(SP::O6) // %sp is used
@@ -402,6 +412,40 @@ void SparcFrameLowering::determineCalleeSaves(MachineFunction &MF,
 
     remapRegsForLeafProc(MF);
   }
+}
+
+bool SparcFrameLowering::enableShrinkWrapping(const MachineFunction &MF) const {
+  // Code ahead of a sunk save would read the registers under the names that
+  // save gives them. A tail call needs emitEpilogue to preserve %o7, which a
+  // return block outside the shrink-wrapped region does not get.
+  if (!isLeafProc(MF) || MF.getFrameInfo().hasTailCall())
+    return false;
+
+  // The rest of the leaf decision that determineCalleeSaves makes.
+  return !STI.getCLOpts().disable_sparc_leaf_proc &&
+         isInt<23>(estimateFunctionSizeInBytes(STI.getInstrInfo(), MF));
+}
+
+// A large frame is allocated and freed through %g1.
+bool SparcFrameLowering::canUseAsPrologue(const MachineBasicBlock &MBB) const {
+  return !MBB.isLiveIn(SP::G1);
+}
+
+bool SparcFrameLowering::canUseAsEpilogue(const MachineBasicBlock &MBB) const {
+  LiveRegUnits LiveRegs(*STI.getRegisterInfo());
+  LiveRegs.addLiveOuts(MBB);
+  for (const MachineInstr &MI : reverse(MBB.terminators()))
+    LiveRegs.stepBackward(MI);
+  return LiveRegs.available(SP::G1);
+}
+
+int SparcFrameLowering::getInitialCFAOffset(const MachineFunction &MF) const {
+  return STI.getStackPointerBias();
+}
+
+Register
+SparcFrameLowering::getInitialCFARegister(const MachineFunction &MF) const {
+  return SP::O6;
 }
 
 // Returns true if MF may have frame offsets that do not fit an immediate.

@@ -447,6 +447,10 @@ findDelayInstr(MachineBasicBlock &MBB, MachineBasicBlock::iterator slot,
     if (!done)
       --I;
 
+    // The CFI that describes an instruction cannot follow it past a branch.
+    if (I->isCFIInstruction() && slot->isTerminator() && !slot->isReturn())
+      break;
+
     // Skip meta instructions.
     if (I->isMetaInstruction())
       continue;
@@ -658,8 +662,12 @@ static bool fillSlotFromBranchTarget(MachineInstr &Branch,
   if (!MoveCandidate) {
     if (Target->getAlignment() > Align(4))
       return false;
-    MachineBasicBlock::iterator AfterCandidate =
-        skipMetaInstructionsForward(std::next(Candidate), Target->end());
+    // The CFI that describes Candidate must stay on the path of the branch.
+    MachineBasicBlock::iterator AfterCandidate = std::next(Candidate);
+    while (AfterCandidate != Target->end() &&
+           AfterCandidate->isMetaInstruction() &&
+           !AfterCandidate->isCFIInstruction())
+      ++AfterCandidate;
     SplitTarget = AfterCandidate != Target->end();
     if (!SplitTarget) {
       Tail = Target->getFallThrough();
@@ -780,10 +788,15 @@ static bool runOnMachineBasicBlock(MachineBasicBlock &MBB) {
     ++FilledSlots;
     Changed = true;
 
-    if (D == MBB.end())
+    if (D == MBB.end()) {
       BuildMI(MBB, I, MI->getDebugLoc(), TII->get(SP::NOP));
-    else
+    } else {
+      // After a return there is nothing left for the CFI of D to describe.
+      if (MI->isReturn())
+        for (auto J = std::next(D); J->isCFIInstruction();)
+          J = MBB.erase(J);
       MBB.splice(I, &MBB, D);
+    }
 
     unsigned structSize = 0;
     if (TII->needsUnimp(*MI, structSize)) {
