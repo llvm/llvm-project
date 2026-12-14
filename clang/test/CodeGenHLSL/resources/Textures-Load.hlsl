@@ -294,7 +294,7 @@ float4 test_load(ENTRY_TYPE loc : LOC) : SV_Target {
 // CHECK: store ptr %[[THIS]], ptr %[[THIS_ADDR]]
 // CHECK: store [[LOAD_LLVM]] %[[LOAD]], ptr %[[LOAD_ADDR]]
 // CHECK: %[[THIS_VAL:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// CHECK: %[[HANDLE_GEP:.*]] = getelementptr inbounds nuw %"class.hlsl::[[TEXTURE]]", ptr %[[THIS_VAL]], i32 0, i32 0
+// CHECK: %[[HANDLE_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS_VAL]], i32 0
 // CHECK: %[[HANDLE:.*]] = load target("{{(dx.Texture|spirv.Image)}}", {{.*}}), ptr %[[HANDLE_GEP]]
 // CHECK: %[[LOAD_VAL:.*]] = load [[LOAD_LLVM]], ptr %[[LOAD_ADDR]]
 // UAV-NOT: shufflevector
@@ -327,7 +327,7 @@ float4 test_load_offset(ENTRY_TYPE loc : LOC) : SV_Target {
 // SRV: store [[LOAD_LLVM]] %[[LOAD]], ptr %[[LOAD_ADDR]]
 // SRV: store [[OFFSET_LLVM]] %[[OFFSET]], ptr %[[OFFSET_ADDR]]
 // SRV: %[[THIS_VAL:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// SRV: %[[HANDLE_GEP:.*]] = getelementptr inbounds nuw %"class.hlsl::[[TEXTURE]]", ptr %[[THIS_VAL]], i32 0, i32 0
+// SRV: %[[HANDLE_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS_VAL]], i32 0
 // SRV: %[[HANDLE:.*]] = load target("{{(dx.Texture|spirv.Image)}}", {{.*}}), ptr %[[HANDLE_GEP]]
 // SRV: %[[LOAD_VAL:.*]] = load [[LOAD_LLVM]], ptr %[[LOAD_ADDR]]
 // VEC-COORD: %[[COORD:.*]] = shufflevector [[LOAD_LLVM]] %[[LOAD_VAL]], [[LOAD_LLVM]] poison, [[COORD_LLVM]] [[COORD_MASK]]

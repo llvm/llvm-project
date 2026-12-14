@@ -71,6 +71,7 @@ class LandingPadInst;
 class LLVMContext;
 class LoadInst;
 class MachineBasicBlock;
+class OptimizationRemarkEmitter;
 class PHINode;
 class ResumeInst;
 class ReturnInst;
@@ -232,6 +233,7 @@ public:
   AssumptionCache *AC = nullptr;
   const TargetLibraryInfo *LibInfo = nullptr;
   const TargetTransformInfo *TTI = nullptr;
+  OptimizationRemarkEmitter *ORE = nullptr;
 
   class SDAGSwitchLowering : public SwitchCG::SwitchLowering {
   public:
@@ -299,7 +301,8 @@ public:
         FuncInfo(funcinfo), SwiftError(swifterror) {}
 
   void init(GCFunctionInfo *gfi, BatchAAResults *BatchAA, AssumptionCache *AC,
-            const TargetLibraryInfo *li, const TargetTransformInfo &TTI);
+            const TargetLibraryInfo *li, const TargetTransformInfo &TTI,
+            OptimizationRemarkEmitter &ORE);
 
   /// Clear out the current SelectionDAG and the associated state and prepare
   /// this SelectionDAGBuilder object to be used for a new block. This doesn't

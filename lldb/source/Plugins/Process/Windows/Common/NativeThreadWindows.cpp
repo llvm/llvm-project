@@ -37,6 +37,7 @@ Status NativeThreadWindows::DoStop() {
         ::SuspendThread(m_host_thread.GetNativeThread().GetSystemHandle());
     if (previous_suspend_count == static_cast<DWORD>(-1))
       return Status(::GetLastError(), eErrorTypeWin32);
+    m_suspended = true;
 
     // Invalidate cached register values on every stop.
     GetRegisterContext().InvalidateAllRegisters();
@@ -61,19 +62,22 @@ Status NativeThreadWindows::DoResume(lldb::StateType resume_state) {
     // Clear any stop info left over from a previous stop.
     ClearStopInfo();
 
-    DWORD previous_suspend_count = 0;
-    HANDLE thread_handle = m_host_thread.GetNativeThread().GetSystemHandle();
-    do {
+    if (m_suspended) {
       // ResumeThread returns -1 on error, or the thread's *previous* suspend
       // count on success. This means that the return value is 1 when the thread
       // was restarted. Note that DWORD is an unsigned int, so we need to
       // explicitly compare with -1.
-      previous_suspend_count = ::ResumeThread(thread_handle);
-
+      DWORD previous_suspend_count =
+          ::ResumeThread(m_host_thread.GetNativeThread().GetSystemHandle());
       if (previous_suspend_count == static_cast<DWORD>(-1))
         return Status(::GetLastError(), eErrorTypeWin32);
+      m_suspended = false;
 
-    } while (previous_suspend_count > 1);
+      if (previous_suspend_count != 1)
+        LLDB_LOG(GetLog(LLDBLog::Thread),
+                 "tid {0} has a previous suspend count of {1} on resume",
+                 GetID(), previous_suspend_count);
+    }
     m_state = eStateRunning;
     m_single_stepping = resume_state == eStateStepping;
     m_single_step_start_pc = step_start_pc;
