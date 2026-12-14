@@ -847,10 +847,17 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .clampScalar(0, sXLen, sXLen)
       .customFor({sXLen});
 
+  LegalityPredicate SplatScalarIsEltTy = [](const LegalityQuery &Query) {
+    return Query.Types[1] == Query.Types[0].getElementType();
+  };
   auto &SplatActions =
       getActionDefinitionsBuilder(G_SPLAT_VECTOR)
-          .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
-                       typeIs(1, sXLen)));
+          // The scalar has the element type as the vector.
+          .legalIf(
+              all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                  LegalityPredicates::any(
+                      all(scalarNarrowerThan(1, XLen + 1), SplatScalarIsEltTy),
+                      typeIs(1, sXLen))));
   // Handle case of 64-bit element vectors on RV32. f64 element splats are
   // legal if the subtarget has f64 vectors. i64 element splats are custom
   // lowered, since the scalar does not fit in a single GPR.
@@ -864,8 +871,6 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   }
   SplatActions.customIf(
       all(typeIsLegalBoolVec(0, BoolVecTys, ST), typeIs(1, s1)));
-
-  SplatActions.clampScalar(1, sXLen, sXLen);
 
   LegalityPredicate ExtractSubvecBitcastPred = [=](const LegalityQuery &Query) {
     LLT DstTy = Query.Types[0];
