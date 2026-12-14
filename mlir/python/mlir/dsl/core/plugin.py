@@ -12,7 +12,6 @@ inside that function. This layer has no dependency on a particular dialect.
 from __future__ import annotations
 
 import keyword
-from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -52,7 +51,7 @@ class DecoratorPlugin(Plugin):
         the user's call returns."""
         return dsl.run(self, func, *args, **kwargs)
 
-    def launch(self, dsl: BaseDSL, func: Any, *args: Any, **kwargs: Any) -> Any:
+    def call_in_trace(self, dsl: BaseDSL, func: Any, *args: Any, **kwargs: Any) -> Any:
         """Runs when a decorated function is called inside a trace. The
         default inlines the body: it calls ``func`` at the insertion point."""
         return func(*args, **kwargs)
@@ -79,16 +78,16 @@ class DecoratorPlugin(Plugin):
 class PluginSet:
     """The plugins of a DSL: its decorators."""
 
-    decorators: Sequence[DecoratorPlugin] = ()
+    decorators: tuple[DecoratorPlugin, ...] = ()
 
     def __post_init__(self) -> None:
-        if isinstance(self.decorators, (str, bytes)) or not isinstance(
-            self.decorators, Sequence
-        ):
-            raise DSLRuntimeError("PluginSet.decorators takes a sequence of plugins")
-        plugins = tuple(self.decorators)
+        if not isinstance(self.decorators, tuple):
+            raise DSLRuntimeError(
+                "PluginSet.decorators takes a tuple of plugins, not a "
+                f"`{type(self.decorators).__name__}`: write `decorators=(Foo(),)`"
+            )
         seen_decorator_names: set[str] = set()
-        for plugin in plugins:
+        for plugin in self.decorators:
             if not isinstance(plugin, DecoratorPlugin):
                 raise DSLRuntimeError(
                     "PluginSet.decorators takes DecoratorPlugin instances"
@@ -108,7 +107,6 @@ class PluginSet:
                     f"a `PluginSet` has more than one @{kind} decorator"
                 )
             seen_decorator_names.add(kind)
-        object.__setattr__(self, "decorators", plugins)
 
     def decorator(self, decorator_name: str) -> DecoratorPlugin | None:
         return next(

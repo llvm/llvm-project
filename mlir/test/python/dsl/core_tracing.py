@@ -1,14 +1,16 @@
-# RUN: env PRINT_DSL_PRINT_IR=1 CHILD_DSL_PRINT_IR=1 %PYTHON %s 2>&1 | FileCheck %s
+# RUN: env PRINT_DSL_PRINT_IR=1 CHILD_DSL_PRINT_IR=on %PYTHON %s 2>&1 | FileCheck %s
 # Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 # See https://llvm.org/LICENSE.txt for license information.
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 """Trace existing MLIR builders without DSL types or a compiler."""
 
+import os
+
 from mlir import ir
 from mlir.dialects import arith, gpu
 from mlir.dsl import BaseDSL, DSLRuntimeError, DSLUserCodeError, PluginSet
-from mlir.dsl.core.common import get_current_dsl
+from mlir.dsl.core.common import get_bool_env_var, get_current_dsl
 from mlir.dsl.core.diagnostics import DiagId
 from mlir.dsl.plugins.decorators.jit import func
 
@@ -20,7 +22,7 @@ from mlir.dsl.plugins.decorators.jit import func
 
 # Example DSL: PrintDSL
 class PrintDSL(BaseDSL):
-    plugins = PluginSet(decorators=[func.Jit()])
+    plugins = PluginSet(decorators=(func.Jit(),))
 
 
 # ===----------------------------------------------------------------------===
@@ -73,10 +75,11 @@ def symbol(*values, flag=False, **named):
     pass
 
 
-# Every argument is part of the symbol, in signature order.
+# Every argument is part of the symbol, in signature order; `**named` keeps
+# the order of the call.
 # CHECK-LABEL: func.func @symbol_1_2_False()
 symbol(1, 2)
-# CHECK-LABEL: func.func @symbol_1_3_True_a_4_b_5()
+# CHECK-LABEL: func.func @symbol_1_3_True_b_5_a_4()
 symbol(1, 3, flag=True, b=5, a=4)
 
 
@@ -123,12 +126,12 @@ expect_error("MISSING_ARGUMENT", repeat)
 expect_error("EXTRA_ARGUMENT", lambda: hello(7))
 expect_error("RESULT", invalid_result)
 expect_error("RETURN_TYPE", declared_result)
-expect_error("DUPLICATE", lambda: PluginSet(decorators=[func.Jit(), func.Jit()]))
+expect_error("DUPLICATE", lambda: PluginSet(decorators=(func.Jit(), func.Jit())))
 # CHECK: NOT_FUNCTION DSLUserCodeError: @jit requires a Python function, got a `int`
 # CHECK-NEXT: MISSING_ARGUMENT DSLUserCodeError: repeat: missing a required argument
 # CHECK-NEXT: EXTRA_ARGUMENT DSLUserCodeError: hello: too many positional arguments
 # CHECK-NEXT: RESULT DSLUserCodeError: A traced function must return None, got a `object` from the body
-# CHECK-NEXT: RETURN_TYPE DSLUserCodeError: A traced function must return None, got the declared return type `int`
+# CHECK-NEXT: RETURN_TYPE DSLUserCodeError: A traced function must return None, got the return annotation `-> int`: remove it
 # CHECK-NEXT: DUPLICATE DSLRuntimeError: a `PluginSet` has more than one @jit decorator
 
 # A missing template field prints as the field name.
@@ -136,8 +139,9 @@ print("MISSING_FIELD:", DSLUserCodeError(DiagId.CALL_ARGUMENTS, function_name="f
 # CHECK: MISSING_FIELD: f: {detail}
 
 
+# `on` enables the switch as `1` does.
 class ChildDSL(PrintDSL):
-    pass
+    _max_symbol_length = 12
 
 
 @ChildDSL.jit
@@ -148,6 +152,12 @@ def child():
 # CHECK-LABEL: func.func @child()
 # CHECK: gpu.printf "child
 child()
+# A DSL sets the length its symbols are cut to.
+# CHECK-LABEL: func.func @symbol_1_2_F()
+ChildDSL.jit(symbol)(1, 2)
+os.environ["BAD_SWITCH"] = "maybe"
+expect_error("SWITCH", lambda: get_bool_env_var("BAD_SWITCH"))
+# CHECK: SWITCH DSLRuntimeError: BAD_SWITCH='maybe' is not a boolean: use one of 1, true, yes, on, 0, false, no, off
 # A subclass inherits the decorators; each class owns one instance, named
 # after the class.
 assert PrintDSL._get_dsl() is PrintDSL._get_dsl()
