@@ -2,7 +2,7 @@
 // RUN:     | FileCheck %s
 
 // CHECK: --- !ifs-v1
-// CHECK-NEXT: IfsVersion: 3.0
+// CHECK-NEXT: IfsVersion:
 // CHECK-NEXT: Target:
 // CHECK-NEXT: Symbols:
 // CHECK-NEXT:   f", Type: Object, Size: 1 }

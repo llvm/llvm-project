@@ -91,6 +91,9 @@ page](https://llvm.org/releases/).
   the atomic operation; the memory ordering of the operation already provides
   the flushes that the construct implies.
 
+- Flang now emits call-site optimization hints for OpenMP `ASSUME NO_OPENMP`.
+  These hints are not emitted for dynamically dispatched type-bound calls.
+
 - Added support for the OpenMP implementation-defined extension sentinels
   (OpenMP 5.2, section 3.1): `!$omx`, `c$omx` and `*$omx` in fixed source form
   and `!$ompx` in free source form. These sentinels are recognized like their
@@ -151,6 +154,11 @@ page](https://llvm.org/releases/).
   range, so conforming code is flagged and the warning is disabled by
   default.
 
+- `C_INT_FAST16_T` and `C_INT_FAST32_T` of `ISO_C_BINDING` now match the
+  `int_fast16_t` and `int_fast32_t` types of the C library that Flang-RT is
+  built against. For instance, they are 8 bytes on 64-bit Linux with glibc
+  instead of 2 and 4 bytes.
+
 ## New Compiler Flags
 - Added `-fno-out-of-bounds-subscripts`, which restores the previous behavior of
   rejecting an out-of-range constant subscript with an error. See the entry above
@@ -186,6 +194,11 @@ page](https://llvm.org/releases/).
   it for ELF x86 and AArch64. The default remains PLT.
   
 - Added `-b <arg>` on AIX, which passes `-b <arg>` to the linker.
+
+- Added `-fcompensated-sum` to enable compensated summation for the
+  `SUM` intrinsic on `REAL` and `COMPLEX` arrays. This can reduce the rounding
+  error that accumulates when adding array elements. The option is disabled
+  by default.
 
 ## Windows Support
 
@@ -227,6 +240,15 @@ page](https://llvm.org/releases/).
     unaffected.
 
 ## Build System Changes
+
+- Flang libraries and tools no longer link every MLIR dialect and
+  extension library; each lists the MLIR libraries it uses. `FIRSupport` no
+  longer links `MLIRRegisterAllDialects` or `MLIRRegisterAllExtensions`.
+  `InitFIR.h` includes only the dialect and pass headers it registers; the
+  set of registered dialects and passes is unchanged. Out-of-tree code that
+  relied on `InitFIR.h` including `mlir/InitAllDialects.h` or
+  `mlir/Conversion/Passes.h`, or on those two libraries arriving through
+  `FIRSupport`, must include and link them itself.
 
 ## New Issues Found
 

@@ -1033,6 +1033,20 @@ static bool isVkPipelineBuiltin(const ASTContext &AstContext, FunctionDecl *FD,
     return IsInput;
   case SemanticKind::StencilRef:
     return ST == llvm::Triple::Pixel && !IsInput;
+  case SemanticKind::ViewPortArrayIndex:
+  case SemanticKind::RenderTargetArrayIndex:
+    return (ST == llvm::Triple::Vertex && !IsInput) ||
+           (ST == llvm::Triple::Pixel && IsInput);
+  case SemanticKind::Coverage:
+    // Both the input and the output are the SampleMask built-in.
+    return ST == llvm::Triple::Pixel;
+  case SemanticKind::InnerCoverage:
+    return ST == llvm::Triple::Pixel && IsInput;
+  case SemanticKind::CullDistance:
+    // All cull distances of a vertex output or pixel input share one
+    // CullDistance built-in array.
+    return (ST == llvm::Triple::Vertex && !IsInput) ||
+           (ST == llvm::Triple::Pixel && IsInput);
   default:
     return false;
   }
@@ -1077,7 +1091,11 @@ static void validateVkBuiltinUsage(Sema &S, FunctionDecl *FD,
         ((Stage == llvm::Triple::Vertex && IsOut) ||
          Stage == llvm::Triple::Hull || Stage == llvm::Triple::Domain ||
          Stage == llvm::Triple::Geometry ||
-         (Stage == llvm::Triple::Mesh && IsOut));
+         (Stage == llvm::Triple::Mesh && IsOut) ||
+         // Allowed so a pixel shader can take the vertex shader's output
+         // struct. The SPIR-V backend rejects the module if the input is
+         // still used after optimization.
+         (Stage == llvm::Triple::Pixel && IsIn && !IsOut));
     if (!LegalStage) {
       StringRef IOTypeName = (IsIn && IsOut) ? "inputs and outputs"
                              : IsIn          ? "inputs"
@@ -1301,6 +1319,21 @@ void SemaHLSL::CheckEntryPoint(FunctionDecl *FD) {
     }
   }
 
+  // A pixel shader can read either the coverage or the inner coverage from
+  // conservative rasterization, but not both.
+  if (ST == llvm::Triple::Pixel) {
+    auto Coverage = InputSC.ActiveSemantics.find("sv_coverage0");
+    auto InnerCoverage = InputSC.ActiveSemantics.find("sv_innercoverage0");
+    if (Coverage != InputSC.ActiveSemantics.end() &&
+        InnerCoverage != InputSC.ActiveSemantics.end()) {
+      Diag(InnerCoverage->second, diag::err_hlsl_semantic_mutually_exclusive)
+          << "SV_Coverage" << "SV_InnerCoverage"
+          << llvm::Triple::getEnvironmentTypeName(ST) << "inputs";
+      Diag(Coverage->second, diag::note_previous_use);
+      FD->setInvalidDecl();
+    }
+  }
+
   SemanticInfo ActiveSemantic;
   ActiveSemantic.Semantic = FD->getAttr<HLSLParsedSemanticAttr>();
   if (ActiveSemantic.Semantic)
@@ -1484,6 +1517,8 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
   case SemanticKind::StartVertexLocation:
   case SemanticKind::StartInstanceLocation:
   case SemanticKind::ViewID:
+  case SemanticKind::Coverage:
+  case SemanticKind::InnerCoverage:
     if (DeclaredTy != T || !T->isScalarType() ||
         !isIntElementOfWidth(Ctx, T, 32))
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
@@ -1509,9 +1544,27 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
           << A->getAttrName() << /* scalar or vector of up to */ 1 << 4
           << /* 16 or 32 bit floating-point */ 2 << DeclaredTy;
     return;
+  case SemanticKind::CullDistance: {
+    // DXIL packs the elements into at most two signature rows and SPIR-V
+    // flattens them into a single float array, so arrays of scalars and vectors
+    // are allowed. DXIL accepts 16- or 32-bit floats. SPIR-V requires 32-bit
+    // floats (see VUID-CullDistance-CullDistance-04200), and half is rejected
+    // even when it is a 32-bit float so that its meaning does not depend on
+    // -fnative-half-type.
+    bool IsValidFloat =
+        IsSPIRV ? ElemTy->isFloat32Type() : isFloatOrHalfElement(ElemTy);
+    if (!IsValidFloat || Components > 4)
+      Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
+          << A->getAttrName() << /* scalar or vector of up to */ 1 << 4
+          << /* 32 bit floating-point / 16 or 32 bit floating-point */
+          (IsSPIRV ? 6 : 2) << DeclaredTy;
+    return;
+  }
   case SemanticKind::SampleIndex:
   case SemanticKind::PrimitiveID:
   case SemanticKind::StencilRef:
+  case SemanticKind::ViewPortArrayIndex:
+  case SemanticKind::RenderTargetArrayIndex:
     // SPIR-V declares these built-ins as 32-bit integers and converts 16-bit
     // declarations.
     if (!DeclaredTy->isScalarType() || !isIntUpTo32Element(Ctx, DeclaredTy))
@@ -2380,15 +2433,10 @@ void SemaHLSL::handleSemanticAttr(Decl *D, const ParsedAttr &AL) {
 
   switch (Kind) {
   // FIXME: These semantics do not yet have CodeGen support.
-  case SemanticKind::RenderTargetArrayIndex:
-  case SemanticKind::ViewPortArrayIndex:
   case SemanticKind::ClipDistance:
-  case SemanticKind::CullDistance:
   case SemanticKind::OutputControlPointID:
   case SemanticKind::DomainLocation:
   case SemanticKind::GSInstanceID:
-  case SemanticKind::Coverage:
-  case SemanticKind::InnerCoverage:
   case SemanticKind::Depth:
   case SemanticKind::DepthLessEqual:
   case SemanticKind::DepthGreaterEqual:
@@ -5796,6 +5844,17 @@ bool SemaHLSL::IsTypedResourceElementCompatible(clang::QualType QT) {
   }
 
   return false;
+}
+
+bool SemaHLSL::IsVulkanTypedResourceElementCompatible(QualType QT) {
+  if (!IsTypedResourceElementCompatible(QT))
+    return false;
+
+  // Vulkan permits only 32-bit floats and 32-/64-bit integers as image
+  // Sampled Types (VUID-StandaloneSpirv-OpTypeImage-04656).
+  QualType EltTy = getElementTypeOf(QT, /*IncludeMatrix=*/false);
+  uint64_t Size = getASTContext().getTypeSize(EltTy);
+  return Size == 32 || (Size == 64 && EltTy->isIntegerType());
 }
 
 bool SemaHLSL::IsScalarizedLayoutCompatible(QualType T1, QualType T2) const {

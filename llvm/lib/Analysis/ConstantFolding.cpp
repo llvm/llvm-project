@@ -56,6 +56,7 @@
 #include "llvm/Support/CRC.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/FPFold.h"
 #include "llvm/Support/KnownBits.h"
 #include <cassert>
 #include <cerrno>
@@ -1520,12 +1521,30 @@ static ConstantFP *flushDenormalConstant(Type *Ty, const APFloat &APF,
   llvm_unreachable("unknown denormal mode");
 }
 
-/// Return the denormal mode that can be assumed when executing a floating point
-/// operation at \p CtxI.
-static DenormalMode getInstrDenormalMode(const Function *CtxF, Type *Ty) {
-  if (!CtxF)
+/// Return the instruction's function, or \p CtxF if it is unavailable.
+static const Function *getCtxFunc(const Instruction *CtxI,
+                                  const Function *CtxF) {
+  if (CtxI && CtxI->getParent())
+    if (const Function *F = CtxI->getFunction())
+      return F;
+  return CtxF;
+}
+
+/// Return the denormal mode for a floating-point operation at \p CtxI or in
+/// \p CtxF, falling back to Dynamic if neither function is available or the
+/// type is not floating-point.
+static DenormalMode getDenormMode(Type *Ty, const Instruction *CtxI,
+                                  const Function *CtxF) {
+  const Function *F = getCtxFunc(CtxI, CtxF);
+  if (!F || !Ty->isFPOrFPVectorTy())
     return DenormalMode::getDynamic();
-  return CtxF->getDenormalMode(Ty->getScalarType()->getFltSemantics());
+  return F->getDenormalMode(Ty->getScalarType()->getFltSemantics());
+}
+
+static Constant *tryFoldFPConst(Type *Ty, FPOp Opcode, ArrayRef<APFloat> Args,
+                                const Instruction *CtxI, const Function *CtxF) {
+  assert(Ty->isFPOrFPVectorTy() && "expected floating-point type");
+  return llvm::tryFoldFPConst(Ty, Opcode, Args, getDenormMode(Ty, CtxI, CtxF));
 }
 
 static ConstantFP *
@@ -1534,7 +1553,7 @@ flushDenormalConstantFP(ConstantFP *CFP, const Function *CtxF, bool IsOutput) {
   if (!APF.isDenormal())
     return CFP;
 
-  DenormalMode Mode = getInstrDenormalMode(CtxF, CFP->getType());
+  DenormalMode Mode = getDenormMode(CFP->getType(), nullptr, CtxF);
   return flushDenormalConstant(CFP->getType(), APF,
                                IsOutput ? Mode.Output : Mode.Input);
 }
@@ -1592,7 +1611,7 @@ Constant *llvm::FlushFPConstant(Constant *Operand, const Function *CtxF,
       if (!Elt.isDenormal()) {
         NewElts.push_back(ConstantFP::get(Ty, Elt));
       } else {
-        DenormalMode Mode = getInstrDenormalMode(CtxF, Ty);
+        DenormalMode Mode = getDenormMode(Ty, nullptr, CtxF);
         ConstantFP *Folded =
             flushDenormalConstant(Ty, Elt, IsOutput ? Mode.Output : Mode.Input);
         if (!Folded)
@@ -2052,6 +2071,8 @@ static bool canConstantFoldIntrinsic(Intrinsic::ID ID, bool IsStrictFP) {
   case Intrinsic::amdgcn_fma_legacy:
   case Intrinsic::amdgcn_fract:
   case Intrinsic::amdgcn_sin:
+  case Intrinsic::x86_vcvtps2ph_128:
+  case Intrinsic::x86_vcvtps2ph_256:
   // The intrinsics below depend on rounding mode in MXCSR.
   case Intrinsic::x86_sse_cvtss2si:
   case Intrinsic::x86_sse_cvtss2si64:
@@ -2754,7 +2775,8 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
                                          Intrinsic::ID IntrinsicID, Type *Ty,
                                          ArrayRef<Constant *> Operands,
                                          const TargetLibraryInfo *TLI = nullptr,
-                                         const CallBase *Call = nullptr) {
+                                         const CallBase *Call = nullptr,
+                                         const Function *CtxF = nullptr) {
   assert(Operands.size() == 1 && "Wrong number of operands.");
 
   if (IntrinsicID == Intrinsic::is_constant) {
@@ -2846,11 +2868,8 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
       return ConstantInt::get(Ty, Int);
     }
 
-    if (IntrinsicID == Intrinsic::canonicalize) {
-      const Function *CtxF =
-          Call && Call->getParent() ? Call->getFunction() : nullptr;
-      return constantFoldCanonicalize(Ty, U, CtxF);
-    }
+    if (IntrinsicID == Intrinsic::canonicalize)
+      return constantFoldCanonicalize(Ty, U, getCtxFunc(Call, CtxF));
 
 #if defined(HAS_IEE754_FLOAT128) && defined(HAS_LOGF128)
     if (Ty->isFP128Ty()) {
@@ -2871,35 +2890,21 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
 
     // Use internal versions of these intrinsics.
 
-    if (IntrinsicID == Intrinsic::nearbyint || IntrinsicID == Intrinsic::rint ||
-        IntrinsicID == Intrinsic::roundeven) {
-      U.roundToIntegral(APFloat::rmNearestTiesToEven);
-      return ConstantFP::get(Ty, U);
-    }
-
-    if (IntrinsicID == Intrinsic::round) {
-      U.roundToIntegral(APFloat::rmNearestTiesToAway);
-      return ConstantFP::get(Ty, U);
-    }
-
-    if (IntrinsicID == Intrinsic::roundeven) {
-      U.roundToIntegral(APFloat::rmNearestTiesToEven);
-      return ConstantFP::get(Ty, U);
-    }
-
-    if (IntrinsicID == Intrinsic::ceil) {
-      U.roundToIntegral(APFloat::rmTowardPositive);
-      return ConstantFP::get(Ty, U);
-    }
-
-    if (IntrinsicID == Intrinsic::floor) {
-      U.roundToIntegral(APFloat::rmTowardNegative);
-      return ConstantFP::get(Ty, U);
-    }
-
-    if (IntrinsicID == Intrinsic::trunc) {
-      U.roundToIntegral(APFloat::rmTowardZero);
-      return ConstantFP::get(Ty, U);
+    switch (IntrinsicID) {
+    default:
+      break;
+    case Intrinsic::nearbyint:
+    case Intrinsic::rint:
+    case Intrinsic::roundeven:
+      return tryFoldFPConst(Ty, FPOp::RoundEven, {U}, Call, CtxF);
+    case Intrinsic::round:
+      return tryFoldFPConst(Ty, FPOp::Round, {U}, Call, CtxF);
+    case Intrinsic::ceil:
+      return tryFoldFPConst(Ty, FPOp::Ceil, {U}, Call, CtxF);
+    case Intrinsic::floor:
+      return tryFoldFPConst(Ty, FPOp::Floor, {U}, Call, CtxF);
+    case Intrinsic::trunc:
+      return tryFoldFPConst(Ty, FPOp::Trunc, {U}, Call, CtxF);
     }
 
     if (IntrinsicID == Intrinsic::fabs) {
@@ -3123,10 +3128,9 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
       case Intrinsic::nvvm_ceil_ftz_f:
       case Intrinsic::nvvm_ceil_f:
       case Intrinsic::nvvm_ceil_d:
-        return ConstantFoldFP(
-            ceil, APF, Ty,
-            nvvm::GetNVVMDenormMode(
-                nvvm::UnaryMathIntrinsicShouldFTZ(IntrinsicID)));
+        return nvvm::tryFoldNVVMFPConst(
+            Ty, FPOp::Ceil, {APF},
+            nvvm::UnaryMathIntrinsicShouldFTZ(IntrinsicID));
 
       case Intrinsic::nvvm_fabs_ftz:
       case Intrinsic::nvvm_fabs:
@@ -3138,10 +3142,9 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
       case Intrinsic::nvvm_floor_ftz_f:
       case Intrinsic::nvvm_floor_f:
       case Intrinsic::nvvm_floor_d:
-        return ConstantFoldFP(
-            floor, APF, Ty,
-            nvvm::GetNVVMDenormMode(
-                nvvm::UnaryMathIntrinsicShouldFTZ(IntrinsicID)));
+        return nvvm::tryFoldNVVMFPConst(
+            Ty, FPOp::Floor, {APF},
+            nvvm::UnaryMathIntrinsicShouldFTZ(IntrinsicID));
 
       case Intrinsic::nvvm_rcp_rm_ftz_f:
       case Intrinsic::nvvm_rcp_rn_ftz_f:
@@ -3155,19 +3158,10 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
       case Intrinsic::nvvm_rcp_rp_f:
       case Intrinsic::nvvm_rcp_rz_d:
       case Intrinsic::nvvm_rcp_rz_f: {
-        APFloat::roundingMode RoundMode = nvvm::GetRCPRoundingMode(IntrinsicID);
-        bool IsFTZ = nvvm::RCPShouldFTZ(IntrinsicID);
-
-        auto Denominator = IsFTZ ? FTZPreserveSign(APF) : APF;
-        APFloat Res = APFloat::getOne(APF.getSemantics());
-        APFloat::opStatus Status = Res.divide(Denominator, RoundMode);
-
-        if (Status == APFloat::opOK || Status == APFloat::opInexact) {
-          if (IsFTZ)
-            Res = FTZPreserveSign(Res);
-          return ConstantFP::get(Ty, Res);
-        }
-        return nullptr;
+        auto RM = nvvm::GetRCPRoundingMode(IntrinsicID);
+        APFloat One = APFloat::getOne(APF.getSemantics());
+        return nvvm::tryFoldNVVMFPConst(Ty, FPOp::Div, {One, APF},
+                                        nvvm::RCPShouldFTZ(IntrinsicID), RM);
       }
 
       case Intrinsic::nvvm_round_ftz_f:
@@ -3176,10 +3170,9 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
         // nvvm_round is lowered to PTX cvt.rni, which will round to nearest
         // integer, choosing even integer if source is equidistant between two
         // integers, so the semantics are closer to "rint" rather than "round".
-        bool IsFTZ = nvvm::UnaryMathIntrinsicShouldFTZ(IntrinsicID);
-        auto V = IsFTZ ? FTZPreserveSign(APF) : APF;
-        V.roundToIntegral(APFloat::rmNearestTiesToEven);
-        return ConstantFP::get(Ty, V);
+        return nvvm::tryFoldNVVMFPConst(
+            Ty, FPOp::RoundEven, {APF},
+            nvvm::UnaryMathIntrinsicShouldFTZ(IntrinsicID));
       }
 
       case Intrinsic::nvvm_saturate_ftz_f:
@@ -3675,7 +3668,8 @@ static Constant *ConstantFoldCRC32(Type *Ty, const APInt *CrcArg,
 
 static Constant *ConstantFoldIntrinsicCall2(Intrinsic::ID IntrinsicID, Type *Ty,
                                             ArrayRef<Constant *> Operands,
-                                            const CallBase *Call = nullptr) {
+                                            const CallBase *Call = nullptr,
+                                            const Function *CtxF = nullptr) {
   assert(Operands.size() == 2 && "Wrong number of operands.");
 
   if (Ty->isFloatingPointTy()) {
@@ -3783,17 +3777,17 @@ static Constant *ConstantFoldIntrinsicCall2(Intrinsic::ID IntrinsicID, Type *Ty,
       case Intrinsic::copysign:
         return ConstantFP::get(Ty, APFloat::copySign(Op1V, Op2V));
       case Intrinsic::minnum:
-        return ConstantFP::get(Ty, minnum(Op1V, Op2V));
+        return tryFoldFPConst(Ty, FPOp::MinNum, {Op1V, Op2V}, Call, CtxF);
       case Intrinsic::maxnum:
-        return ConstantFP::get(Ty, maxnum(Op1V, Op2V));
+        return tryFoldFPConst(Ty, FPOp::MaxNum, {Op1V, Op2V}, Call, CtxF);
       case Intrinsic::minimum:
-        return ConstantFP::get(Ty, minimum(Op1V, Op2V));
+        return tryFoldFPConst(Ty, FPOp::Minimum, {Op1V, Op2V}, Call, CtxF);
       case Intrinsic::maximum:
-        return ConstantFP::get(Ty, maximum(Op1V, Op2V));
+        return tryFoldFPConst(Ty, FPOp::Maximum, {Op1V, Op2V}, Call, CtxF);
       case Intrinsic::minimumnum:
-        return ConstantFP::get(Ty, minimumnum(Op1V, Op2V));
+        return tryFoldFPConst(Ty, FPOp::MinimumNum, {Op1V, Op2V}, Call, CtxF);
       case Intrinsic::maximumnum:
-        return ConstantFP::get(Ty, maximumnum(Op1V, Op2V));
+        return tryFoldFPConst(Ty, FPOp::MaximumNum, {Op1V, Op2V}, Call, CtxF);
 
       case Intrinsic::nvvm_fmax_d:
       case Intrinsic::nvvm_fmax_f:
@@ -3815,14 +3809,11 @@ static Constant *ConstantFoldIntrinsicCall2(Intrinsic::ID IntrinsicID, Type *Ty,
       case Intrinsic::nvvm_fmin_nan_xorsign_abs_f:
       case Intrinsic::nvvm_fmin_xorsign_abs_f: {
 
-        bool ShouldCanonicalizeNaNs = !(IntrinsicID == Intrinsic::nvvm_fmax_d ||
-                                        IntrinsicID == Intrinsic::nvvm_fmin_d);
-        bool IsFTZ = nvvm::FMinFMaxShouldFTZ(IntrinsicID);
         bool IsNaNPropagating = nvvm::FMinFMaxPropagatesNaNs(IntrinsicID);
         bool IsXorSignAbs = nvvm::FMinFMaxIsXorSignAbs(IntrinsicID);
 
-        APFloat A = IsFTZ ? FTZPreserveSign(Op1V) : Op1V;
-        APFloat B = IsFTZ ? FTZPreserveSign(Op2V) : Op2V;
+        APFloat A = Op1V;
+        APFloat B = Op2V;
 
         bool XorSign = false;
         if (IsXorSignAbs) {
@@ -3845,19 +3836,18 @@ static Constant *ConstantFoldIntrinsicCall2(Intrinsic::ID IntrinsicID, Type *Ty,
           IsFMax = true;
           break;
         }
-        APFloat Res =
-            IsFMax ? (IsNaNPropagating ? maximum(A, B) : maximumnum(A, B))
-                   : (IsNaNPropagating ? minimum(A, B) : minimumnum(A, B));
+        FPOp Opcode =
+            IsFMax ? (IsNaNPropagating ? FPOp::Maximum : FPOp::MaximumNum)
+                   : (IsNaNPropagating ? FPOp::Minimum : FPOp::MinimumNum);
+        ConstantFP *Res = nvvm::tryFoldNVVMFPConst(
+            Ty, Opcode, {A, B}, nvvm::FMinFMaxShouldFTZ(IntrinsicID));
+        if (!Res)
+          return nullptr;
 
-        if (ShouldCanonicalizeNaNs && Res.isNaN()) {
-          APFloat NVCanonicalNaN(Res.getSemantics(), APInt(32, 0x7fffffff));
-          return ConstantFP::get(Ty, NVCanonicalNaN);
-        }
+        if (IsXorSignAbs && XorSign != Res->getValueAPF().isNegative())
+          return ConstantFP::get(Ty, neg(Res->getValueAPF()));
 
-        if (IsXorSignAbs && XorSign != Res.isNegative())
-          Res.changeSign();
-
-        return ConstantFP::get(Ty, Res);
+        return Res;
       }
 
       case Intrinsic::nvvm_div_rm_f:
@@ -3872,20 +3862,9 @@ static Constant *ConstantFoldIntrinsicCall2(Intrinsic::ID IntrinsicID, Type *Ty,
       case Intrinsic::nvvm_div_rn_ftz_f:
       case Intrinsic::nvvm_div_rp_ftz_f:
       case Intrinsic::nvvm_div_rz_ftz_f: {
-        bool IsFTZ = nvvm::FDivShouldFTZ(IntrinsicID);
-        APFloat A = IsFTZ ? FTZPreserveSign(Op1V) : Op1V;
-        APFloat B = IsFTZ ? FTZPreserveSign(Op2V) : Op2V;
-        APFloat::roundingMode RoundMode =
-            nvvm::GetFDivRoundingMode(IntrinsicID);
-
-        APFloat Res = A;
-        APFloat::opStatus Status = Res.divide(B, RoundMode);
-        if (!Res.isNaN() &&
-            (Status == APFloat::opOK || Status == APFloat::opInexact)) {
-          Res = IsFTZ ? FTZPreserveSign(Res) : Res;
-          return ConstantFP::get(Ty, Res);
-        }
-        return nullptr;
+        auto RM = nvvm::GetFDivRoundingMode(IntrinsicID);
+        return nvvm::tryFoldNVVMFPConst(Ty, FPOp::Div, {Op1V, Op2V},
+                                        nvvm::FDivShouldFTZ(IntrinsicID), RM);
       }
       }
 
@@ -4339,7 +4318,8 @@ static Constant *ConstantFoldScalarCall3(StringRef Name,
                                          Intrinsic::ID IntrinsicID, Type *Ty,
                                          ArrayRef<Constant *> Operands,
                                          const TargetLibraryInfo *TLI = nullptr,
-                                         const CallBase *Call = nullptr) {
+                                         const CallBase *Call = nullptr,
+                                         const Function *CtxF = nullptr) {
   assert(Operands.size() == 3 && "Wrong number of operands.");
 
   if (const auto *Op1 = dyn_cast<ConstantFP>(Operands[0])) {
@@ -4378,14 +4358,13 @@ static Constant *ConstantFoldScalarCall3(StringRef Name,
             // wrong result if C3 was -0.0.
             return ConstantFP::get(Ty, APFloat(0.0f) + C3);
           }
-          [[fallthrough]];
-        }
-        case Intrinsic::fma:
-        case Intrinsic::fmuladd: {
           APFloat V = C1;
           V.fusedMultiplyAdd(C2, C3, APFloat::rmNearestTiesToEven);
           return ConstantFP::get(Ty, V);
         }
+        case Intrinsic::fma:
+        case Intrinsic::fmuladd:
+          return tryFoldFPConst(Ty, FPOp::FMA, {C1, C2, C3}, Call, CtxF);
 
         case Intrinsic::amdgcn_cubeid:
         case Intrinsic::amdgcn_cubema:
@@ -4405,24 +4384,10 @@ static Constant *ConstantFoldScalarCall3(StringRef Name,
       if (IsFAdd || IsFMul) {
         bool IsFTZ = IntrinsicID == Intrinsic::nvvm_fadd_ftz ||
                      IntrinsicID == Intrinsic::nvvm_fmul_ftz;
-        APFloat A =
-            IsFTZ ? FTZPreserveSign(Op1->getValueAPF()) : Op1->getValueAPF();
-        APFloat B =
-            IsFTZ ? FTZPreserveSign(Op2->getValueAPF()) : Op2->getValueAPF();
-
-        APFloat::roundingMode RoundMode =
-            nvvm::GetRoundingModeFromImmArg(Operands[2]);
-
-        APFloat Res = A;
-        APFloat::opStatus Status =
-            IsFAdd ? Res.add(B, RoundMode) : Res.multiply(B, RoundMode);
-
-        if (!Res.isNaN() &&
-            (Status == APFloat::opOK || Status == APFloat::opInexact)) {
-          Res = IsFTZ ? FTZPreserveSign(Res) : Res;
-          return ConstantFP::get(Ty, Res);
-        }
-        return nullptr;
+        auto RM = nvvm::GetRoundingModeFromImmArg(Operands[2]);
+        FPOp Opcode = IsFAdd ? FPOp::Add : FPOp::Mul;
+        return nvvm::tryFoldNVVMFPConst(
+            Ty, Opcode, {Op1->getValueAPF(), Op2->getValueAPF()}, IsFTZ, RM);
       }
     }
   }
@@ -4512,26 +4477,11 @@ static Constant *ConstantFoldScalarCall4(StringRef Name,
     if (!Op1 || !Op2 || !Op3)
       return nullptr;
 
-    bool IsFTZ = nvvm::FPArithShouldFTZ(IntrinsicID);
-    APFloat A =
-        IsFTZ ? FTZPreserveSign(Op1->getValueAPF()) : Op1->getValueAPF();
-    APFloat B =
-        IsFTZ ? FTZPreserveSign(Op2->getValueAPF()) : Op2->getValueAPF();
-    APFloat C =
-        IsFTZ ? FTZPreserveSign(Op3->getValueAPF()) : Op3->getValueAPF();
-
-    APFloat::roundingMode RoundMode =
-        nvvm::GetRoundingModeFromImmArg(Operands[3]);
-
-    APFloat Res = A;
-    APFloat::opStatus Status = Res.fusedMultiplyAdd(B, C, RoundMode);
-
-    if (!Res.isNaN() &&
-        (Status == APFloat::opOK || Status == APFloat::opInexact)) {
-      Res = IsFTZ ? FTZPreserveSign(Res) : Res;
-      return ConstantFP::get(Ty, Res);
-    }
-    return nullptr;
+    auto RM = nvvm::GetRoundingModeFromImmArg(Operands[3]);
+    return nvvm::tryFoldNVVMFPConst(
+        Ty, FPOp::FMA,
+        {Op1->getValueAPF(), Op2->getValueAPF(), Op3->getValueAPF()},
+        nvvm::FPArithShouldFTZ(IntrinsicID), RM);
   }
 
   return nullptr;
@@ -4541,25 +4491,28 @@ static Constant *ConstantFoldScalarCall(StringRef Name,
                                         Intrinsic::ID IntrinsicID, Type *Ty,
                                         ArrayRef<Constant *> Operands,
                                         const TargetLibraryInfo *TLI = nullptr,
-                                        const CallBase *Call = nullptr) {
+                                        const CallBase *Call = nullptr,
+                                        const Function *CtxF = nullptr) {
   if (IntrinsicID != Intrinsic::not_intrinsic &&
       any_of(Operands, IsaPred<PoisonValue>) &&
       intrinsicPropagatesPoison(IntrinsicID))
     return PoisonValue::get(Ty);
 
   if (Operands.size() == 1)
-    return ConstantFoldScalarCall1(Name, IntrinsicID, Ty, Operands, TLI, Call);
+    return ConstantFoldScalarCall1(Name, IntrinsicID, Ty, Operands, TLI, Call,
+                                   CtxF);
 
   if (Operands.size() == 2) {
     if (Constant *FoldedLibCall =
             ConstantFoldLibCall2(Name, Ty, Operands, TLI)) {
       return FoldedLibCall;
     }
-    return ConstantFoldIntrinsicCall2(IntrinsicID, Ty, Operands, Call);
+    return ConstantFoldIntrinsicCall2(IntrinsicID, Ty, Operands, Call, CtxF);
   }
 
   if (Operands.size() == 3)
-    return ConstantFoldScalarCall3(Name, IntrinsicID, Ty, Operands, TLI, Call);
+    return ConstantFoldScalarCall3(Name, IntrinsicID, Ty, Operands, TLI, Call,
+                                   CtxF);
 
   if (Operands.size() == 4)
     return ConstantFoldScalarCall4(Name, IntrinsicID, Ty, Operands, TLI, Call);
@@ -4570,12 +4523,79 @@ static Constant *ConstantFoldScalarCall(StringRef Name,
 static Constant *ConstantFoldFixedVectorCall(
     StringRef Name, Intrinsic::ID IntrinsicID, FixedVectorType *FVTy,
     ArrayRef<Constant *> Operands, const DataLayout &DL,
-    const TargetLibraryInfo *TLI = nullptr, const CallBase *Call = nullptr) {
+    const TargetLibraryInfo *TLI = nullptr, const CallBase *Call = nullptr,
+    const Function *CtxF = nullptr) {
   SmallVector<Constant *, 4> Result(FVTy->getNumElements());
   SmallVector<Constant *, 4> Lane(Operands.size());
   Type *Ty = FVTy->getElementType();
 
   switch (IntrinsicID) {
+  case Intrinsic::x86_vcvtps2ph_128:
+  case Intrinsic::x86_vcvtps2ph_256: {
+    Constant *SrcVec = Operands[0];
+    auto *Imm = dyn_cast<ConstantInt>(Operands[1]);
+    if (!Imm)
+      return nullptr;
+
+    const auto *SrcVTy = cast<FixedVectorType>(SrcVec->getType());
+    unsigned SrcNumElems = SrcVTy->getNumElements();
+    unsigned DstNumElems = FVTy->getNumElements();
+    const fltSemantics &HalfSem = APFloat::IEEEhalf();
+
+    unsigned ImmVal = Imm->getZExtValue();
+    bool UseMXCSR = (ImmVal & 4) != 0;
+
+    RoundingMode RM;
+    if (!UseMXCSR) {
+      switch (ImmVal & 3) {
+      case 0:
+        RM = RoundingMode::NearestTiesToEven;
+        break;
+      case 1:
+        RM = RoundingMode::TowardNegative;
+        break;
+      case 2:
+        RM = RoundingMode::TowardPositive;
+        break;
+      case 3:
+        RM = RoundingMode::TowardZero;
+        break;
+      default:
+        llvm_unreachable("Invalid immediate rounding mode");
+      }
+    } else {
+      // For MXCSR, we must check for exactness. We can use any rounding mode
+      // for the trial conversion since the result is the same if it's exact.
+      RM = RoundingMode::NearestTiesToEven;
+    }
+
+    for (unsigned I = 0; I != SrcNumElems; ++I) {
+      auto *Elt =
+          dyn_cast_if_present<ConstantFP>(SrcVec->getAggregateElement(I));
+      if (!Elt)
+        return nullptr;
+
+      APFloat SrcVal = Elt->getValueAPF();
+
+      bool LostInfo;
+      APFloat::opStatus St = SrcVal.convert(HalfSem, RM, &LostInfo);
+
+      // With dynamic rounding, only fold conversions that are exact.
+      if (UseMXCSR && St != APFloat::opOK)
+        return nullptr;
+
+      Result[I] = ConstantInt::get(Ty, SrcVal.bitcastToAPInt());
+    }
+
+    // The 128-bit intrinsic zeros the upper four elements of its result.
+    if (DstNumElems > SrcNumElems) {
+      Constant *Zero = ConstantInt::get(Ty, 0);
+      for (unsigned I = SrcNumElems; I != DstNumElems; ++I)
+        Result[I] = Zero;
+    }
+
+    return ConstantVector::get(Result);
+  }
   case Intrinsic::masked_load: {
     auto *SrcPtr = Operands[0];
     auto *Mask = Operands[1];
@@ -4805,7 +4825,7 @@ static Constant *ConstantFoldFixedVectorCall(
 
     // Use the regular scalar folding to simplify this column.
     Constant *Folded =
-        ConstantFoldScalarCall(Name, IntrinsicID, Ty, Lane, TLI, Call);
+        ConstantFoldScalarCall(Name, IntrinsicID, Ty, Lane, TLI, Call, CtxF);
     if (!Folded)
       return nullptr;
     Result[I] = Folded;
@@ -5057,8 +5077,10 @@ Constant *llvm::ConstantFoldIntrinsic(Intrinsic::ID ID,
            Ty, ArrayRef<Value *>((Value *const *)Ops.data(), Ops.size()))))
     return nullptr;
   if (auto *FVTy = dyn_cast<FixedVectorType>(Ty))
-    return ConstantFoldFixedVectorCall("", ID, FVTy, Ops, DL);
-  return ConstantFoldScalarCall("", ID, Ty, Ops);
+    return ConstantFoldFixedVectorCall("", ID, FVTy, Ops, DL, /*TLI=*/nullptr,
+                                       /*Call=*/nullptr, CtxF);
+  return ConstantFoldScalarCall("", ID, Ty, Ops, /*TLI=*/nullptr,
+                                /*Call=*/nullptr, CtxF);
 }
 
 Constant *llvm::ConstantFoldCall(const CallBase *Call, Function *F,

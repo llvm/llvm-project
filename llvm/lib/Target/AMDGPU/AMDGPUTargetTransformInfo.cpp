@@ -523,6 +523,17 @@ static bool isFusedFMul(const SITargetLowering &TLI, Type *Ty,
          canFuseFMulWithFAddSub(TLI, Ty, FMul, Outer);
 }
 
+static bool hasFAbsSourceOperand(const Instruction *I) {
+  using namespace PatternMatch;
+  if (!I)
+    return false;
+  return any_of(I->operands(), [](const Value *Op) {
+    // neg is a source modifier as well, so look through a single-use one.
+    match(Op, m_OneUse(m_FNeg(m_Value(Op))));
+    return match(Op, m_OneUse(m_FAbs(m_Value())));
+  });
+}
+
 InstructionCost GCNTTIImpl::getArithmeticInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
     TTI::OperandValueInfo Op1Info, TTI::OperandValueInfo Op2Info,
@@ -613,13 +624,15 @@ InstructionCost GCNTTIImpl::getArithmeticInstrCost(
       return TargetTransformInfo::TCC_Free;
     [[fallthrough]];
   case ISD::FADD:
-  case ISD::FSUB:
-    if (ST->hasAnyPackedFP32Ops() && SLT == MVT::f32)
+  case ISD::FSUB: {
+    // An fabs source unpacks f32/f64 packed math; the abs itself is then free.
+    bool Unpacked = hasFAbsSourceOperand(CtxI);
+    if (ST->hasAnyPackedFP32Ops() && SLT == MVT::f32 && !Unpacked)
       NElts = (NElts + 1) / 2;
     if (ST->hasBF16PackedInsts() && SLT == MVT::bf16)
       NElts = (NElts + 1) / 2;
     if (SLT == MVT::f64) {
-      if (ST->hasAnyPackedFP64Ops())
+      if (ST->hasAnyPackedFP64Ops() && !Unpacked)
         NElts = (NElts + 1) / 2;
       return LT.first * NElts * get64BitInstrCost(CostKind);
     }
@@ -630,6 +643,7 @@ InstructionCost GCNTTIImpl::getArithmeticInstrCost(
     if (SLT == MVT::f32 || SLT == MVT::f16 || SLT == MVT::bf16)
       return LT.first * NElts * getFullRateInstrCost();
     break;
+  }
   case ISD::FDIV:
   case ISD::FREM:
     // FIXME: frem should be handled separately. The fdiv in it is most of it,
@@ -885,14 +899,27 @@ GCNTTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
   MVT::SimpleValueType SLT = LT.second.getScalarType().SimpleTy;
   unsigned NElts = LT.second.isVector() ? LT.second.getVectorNumElements() : 1;
 
+  // An fabs source unpacks f32/f64 packed math; the abs itself is then free.
+  bool Unpacked = false;
+  switch (IID) {
+  case Intrinsic::fma:
+  case Intrinsic::fmuladd:
+  case Intrinsic::minimumnum:
+  case Intrinsic::maximumnum:
+    Unpacked = hasFAbsSourceOperand(ICA.getInst());
+    break;
+  default:
+    break;
+  }
+
   if ((ST->hasVOP3PInsts() &&
        (SLT == MVT::f16 || SLT == MVT::i16 ||
         (SLT == MVT::bf16 && ST->hasBF16PackedInsts()))) ||
-      (ST->hasAnyPackedFP64Ops() && SLT == MVT::f64) ||
+      (ST->hasAnyPackedFP64Ops() && SLT == MVT::f64 && !Unpacked) ||
       (ST->hasAnyPackedU64Ops() && SLT == MVT::i64)) {
     NElts = (NElts + 1) / 2;
   } else if (SLT == MVT::f32) {
-    bool HasPk2FP32Op = ST->hasAnyPackedFP32Ops() &&
+    bool HasPk2FP32Op = ST->hasAnyPackedFP32Ops() && !Unpacked &&
                         IID != Intrinsic::minimumnum &&
                         IID != Intrinsic::maximumnum;
     NElts = HasPk2FP32Op ? (NElts + 1) / 2 : NElts;
@@ -1511,11 +1538,13 @@ bool GCNTTIImpl::isAlwaysUniform(const Value *V) const {
   // size is a power of 2. Note, however, if the X dimension's maximum
   // size is a power of 2 < the wavefront size, division by the wavefront
   // size is guaranteed to yield 0, so this is also a no-reset case.
-  bool XDimDoesntResetWithinWaves = false;
-  if (auto *I = dyn_cast<Instruction>(V)) {
-    const Function *F = I->getFunction();
-    XDimDoesntResetWithinWaves = ST->hasWavefrontsEvenlySplittingXDim(*F);
-  }
+  //
+  // Only query this lazily: it does a metadata lookup and this function is
+  // called for every value by uniformity analysis.
+  auto XDimDoesntResetWithinWaves = [&]() {
+    const auto *I = dyn_cast<Instruction>(V);
+    return I && ST->hasWavefrontsEvenlySplittingXDim(*I->getFunction());
+  };
   using namespace llvm::PatternMatch;
   uint64_t C;
   auto MatchTidXCall = m_Intrinsic<Intrinsic::amdgcn_workitem_id_x>();
@@ -1525,7 +1554,7 @@ bool GCNTTIImpl::isAlwaysUniform(const Value *V) const {
   auto MaybeMaskedCastTidX =
       m_CombineOr(m_c_And(MaybeCastTidX, m_Constant()), MaybeCastTidX);
   if (match(V, m_LShr(MaybeMaskedCastTidX, m_ConstantInt(C))))
-    return C >= ST->getWavefrontSizeLog2() && XDimDoesntResetWithinWaves;
+    return C >= ST->getWavefrontSizeLog2() && XDimDoesntResetWithinWaves();
 
   Constant *Mask;
   if (match(V, m_c_And(
@@ -1533,7 +1562,7 @@ bool GCNTTIImpl::isAlwaysUniform(const Value *V) const {
                    m_Constant(Mask)))) {
     return computeKnownBits(Mask, DL).countMinTrailingZeros() >=
                ST->getWavefrontSizeLog2() &&
-           XDimDoesntResetWithinWaves;
+           XDimDoesntResetWithinWaves();
   }
 
   const ExtractValueInst *ExtValue = dyn_cast<ExtractValueInst>(V);

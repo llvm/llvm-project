@@ -62,9 +62,9 @@ extern cl::opt<bolt::IdenticalCodeFolding::ICFLevel, false,
                llvm::bolt::DeprecatedICFNumericOptionParser>
     ICF;
 
-static cl::opt<bool> DynoStatsAll("dyno-stats-all",
-                                  cl::desc("print dyno stats after each stage"),
-                                  cl::Hidden, cl::cat(BoltCategory));
+cl::opt<bool> DynoStatsAll("dyno-stats-all",
+                           cl::desc("print dyno stats after each stage"),
+                           cl::Hidden, cl::cat(BoltCategory));
 
 static cl::opt<bool>
     EliminateUnreachable("eliminate-unreachable",
