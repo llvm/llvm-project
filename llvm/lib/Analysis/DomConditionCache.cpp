@@ -14,8 +14,8 @@ using namespace llvm;
 
 // Controls the max number of dominating br conditions stored
 // for a value. Zero means unlimited.
-static cl::opt<unsigned> MaxDomConditions("max-dom-conditions",
-                                              cl::Hidden, cl::init(64));
+static cl::opt<unsigned> MaxDomConditions("max-dom-conditions", cl::Hidden,
+                                          cl::init(64));
 static void findAffectedValues(Value *Cond,
                                SmallVectorImpl<Value *> &Affected) {
   auto InsertAffected = [&Affected](Value *V) { Affected.push_back(V); };
