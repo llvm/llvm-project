@@ -231,10 +231,10 @@ bool X86TileConfigLegacy::runOnMachineFunction(MachineFunction &MF) {
 
 PreservedAnalyses X86TileConfigPass::run(MachineFunction &MF,
                                          MachineFunctionAnalysisManager &MFAM) {
-  bool Changed = tileConfig(
+  // This pass runs between the tile only and the main register allocator.
+  // It keeps LiveIntervals up to date, so all analyses are preserved.
+  tileConfig(
       MF, [&MFAM, &MF]() { return &MFAM.getResult<LiveIntervalsAnalysis>(MF); },
       [&MFAM, &MF]() { return &MFAM.getResult<VirtRegMapAnalysis>(MF); });
-  return Changed ? getMachineFunctionPassPreservedAnalyses()
-                       .preserveSet<CFGAnalyses>()
-                 : PreservedAnalyses::all();
+  return PreservedAnalyses::all();
 }
