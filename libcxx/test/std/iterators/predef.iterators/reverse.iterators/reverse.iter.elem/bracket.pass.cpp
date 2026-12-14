@@ -10,14 +10,13 @@
 
 // reverse_iterator
 
-// requires RandomAccessIterator<Iter>
-// unspecified operator[](difference_type n) const; // constexpr since C++17
+// constexpr reference operator[](difference_type n) const; // constexpr since C++17
 
-#include <iterator>
 #include <cassert>
+#include <iterator>
 
-#include "test_macros.h"
 #include "test_iterators.h"
+#include "test_macros.h"
 
 template <class It>
 TEST_CONSTEXPR_CXX17 void test(It i,
@@ -25,6 +24,7 @@ TEST_CONSTEXPR_CXX17 void test(It i,
                                typename std::iterator_traits<It>::value_type x) {
     typedef typename std::iterator_traits<It>::value_type value_type;
     const std::reverse_iterator<It> r(i);
+    ASSERT_SAME_TYPE(decltype(r[n]), typename std::reverse_iterator<It>::reference);
     value_type rr = r[n];
     assert(rr == x);
 }

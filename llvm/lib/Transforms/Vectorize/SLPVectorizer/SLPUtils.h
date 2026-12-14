@@ -44,6 +44,7 @@ class Instruction;
 class IRBuilderBase;
 class LoadInst;
 class Loop;
+class LoopInfo;
 class PHINode;
 class ScalarEvolution;
 class SelectInst;
@@ -344,7 +345,8 @@ SmallBitVector buildUseMask(int VF, ArrayRef<int> Mask, UseMask MaskArg);
 
 /// Checks if the given value is actually an undefined constant vector.
 /// Also, if the \p UseMask is not empty, tries to check if the non-masked
-/// elements actually mask the insertelement buildvector, if any.
+/// elements actually mask the insertelement buildvector, if any. Elements set
+/// in \p UseMask are unused and always reported as undefined.
 template <bool IsPoisonOnly = false>
 SmallBitVector isUndefVector(const Value *V,
                              const SmallBitVector &UseMask = {});
@@ -583,6 +585,22 @@ unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
 std::optional<SmallVector<int64_t>>
 getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL, const Loop &L,
                                   ScalarEvolution &SE);
+
+/// The regions of a sibling loop (the producer) and of the sibling loops after
+/// it without the proven equal trip counts (the consumers), which use the
+/// producer values. The trees, which reach the producer through the consumers,
+/// gather the producer values.
+struct SiblingLoopRegions {
+  /// The producer loop and the blocks after it up to the consumer loops, by
+  /// the block numbers.
+  SmallBitVector Producer;
+  /// The consumer loops and the blocks after them, by the block numbers.
+  SmallBitVector Consumer;
+};
+
+/// \returns the regions of the sibling loops in \p LI, see SiblingLoopRegions.
+SmallVector<SiblingLoopRegions> collectSiblingLoopRegions(const LoopInfo &LI,
+                                                          ScalarEvolution &SE);
 
 /// Check if two insertelement instructions are from the same buildvector.
 bool areTwoInsertFromSameBuildVector(

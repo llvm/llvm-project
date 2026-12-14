@@ -52,7 +52,7 @@
 ; CHECK:                  OpBranch %[[#bb45:]]
 ; CHECK:     %[[#bb45]] = OpLabel
 ; CHECK:                  OpLoopMerge %[[#bb46:]] %[[#bb47:]] None
-; CHECK:                  OpBranchConditional %[[#]] %[[#bb48:]] %[[#bb46:]]
+; CHECK:                  OpBranchConditional %[[#]] %[[#bb48:]] %[[#bb46]]
   ; CHECK:     %[[#bb46]] = OpLabel
   ; CHECK:                  OpBranch %[[#bb51:]]
   ; CHECK:     %[[#bb51]] = OpLabel
@@ -93,7 +93,7 @@
 ; CHECK:                  OpReturn
 ; CHECK:                  OpFunctionEnd
 
-; CHECK: %[[#func_42:]] = OpFunction %[[#void:]] None %[[#]]
+; CHECK: %[[#func_42:]] = OpFunction %[[#void]] None %[[#]]
 ; CHECK:    %[[#bb60:]] = OpLabel
 ; CHECK:                  OpReturn
 ; CHECK:                  OpFunctionEnd

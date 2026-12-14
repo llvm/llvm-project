@@ -52,6 +52,10 @@ public:
   // LLVM RTTI support
   static char ID;
 
+  /// Returns a new parser for \p type_system if it is a TypeSystemClang.
+  static std::unique_ptr<DWARFASTParser>
+  CreateInstance(lldb_private::TypeSystem &type_system);
+
   // DWARFASTParser interface.
   lldb::TypeSP
   ParseTypeFromDWARF(const lldb_private::SymbolContext &sc,
@@ -571,8 +575,8 @@ struct ParsedDWARFTypeAttributes {
   uint32_t bit_stride = 0;
   uint32_t byte_stride = 0;
   uint32_t encoding = 0;
-  /// Address space class (translated from DW_AT_address_class).
-  clang::LangAS address_class = clang::LangAS::Default;
+  /// DW_AT_address_class of a pointer or reference type.
+  lldb::addr_space_t address_class = LLDB_DEFAULT_ADDRESS_SPACE_ID;
 
   ///< Indicates ref-qualifier of C++ member function if present.
   ///< Is RQ_None otherwise.

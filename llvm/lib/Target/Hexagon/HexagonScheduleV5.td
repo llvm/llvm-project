@@ -12,8 +12,6 @@ def ST_tc_st_SLOT01 : InstrItinClass;
 class HexagonV5PseudoItin {
   list<InstrItinData> V5PseudoItin_list = [
     InstrItinData<PSEUDO,     [InstrStage<1, [SLOT0, SLOT1, SLOT2, SLOT3]>]>,
-    InstrItinData<PSEUDOM,    [InstrStage<1, [SLOT2, SLOT3], 0>,
-                               InstrStage<1, [SLOT2, SLOT3]>]>,
     InstrItinData<DUPLEX,     [InstrStage<1, [SLOT0]>]>,
     InstrItinData<tc_ENDLOOP, [InstrStage<1, [SLOT_ENDLOOP]>]>
   ];

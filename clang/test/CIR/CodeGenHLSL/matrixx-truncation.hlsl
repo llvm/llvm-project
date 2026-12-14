@@ -1,9 +1,9 @@
 // RUN: %clang_cc1 -x hlsl -std=hlsl2021 -triple spirv-unknown-vulkan-library -finclude-default-header -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --input-file=%t.cir %s -check-prefix=CIR
 // RUN: %clang_cc1 -x hlsl -std=hlsl2021 -triple spirv-unknown-vulkan-library -finclude-default-header -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --input-file=%t-cir.ll %s -check-prefix=LLVM,LLVMCIR
+// RUN: FileCheck --input-file=%t-cir.ll %s -check-prefix=LLVM
 // RUN: %clang_cc1 -x hlsl -std=hlsl2021 -triple spirv-unknown-vulkan-library -finclude-default-header -emit-llvm -disable-llvm-passes %s -o %t.ll
-// RUN: FileCheck --input-file=%t.ll %s -check-prefix=LLVM,OGCG
+// RUN: FileCheck --input-file=%t.ll %s -check-prefix=LLVM
 
 void trunc_cast() {
   int4x4 a;
@@ -38,6 +38,5 @@ void trunc_cast_matrix_to_scalar() {
 // LLVM: %[[A_ADDR:.*]] = alloca [4 x <4 x i32>], align 4
 // LLVM: %[[B_ADDR:.*]] = alloca i32, align 4
 // LLVM: %[[TMP_A:.*]] = load <16 x i32>, ptr %[[A_ADDR]], align 4
-// LLVMCIR: %[[RESULT:.*]] = extractelement <16 x i32> %[[TMP_A]], i64 0
-// OGCG: %[[RESULT:.*]] = extractelement <16 x i32> %[[TMP_A]], i32 0
+// LLVM: %[[RESULT:.*]] = extractelement <16 x i32> %[[TMP_A]], i32 0
 // LLVM: store i32 %[[RESULT]], ptr %[[B_ADDR]], align 4
