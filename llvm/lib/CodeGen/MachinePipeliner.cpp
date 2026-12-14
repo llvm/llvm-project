@@ -248,7 +248,6 @@ public:
   MachineFunction *MF = nullptr;
   MachineOptimizationRemarkEmitter *ORE = nullptr;
   const MachineLoopInfo *MLI = nullptr;
-  const InstrItineraryData *InstrItins = nullptr;
   const TargetInstrInfo *TII = nullptr;
   RegisterClassInfo *RegClassInfo = nullptr;
   LiveIntervals *LIS = nullptr;
@@ -267,8 +266,6 @@ public:
     MachineBasicBlock *TBB = nullptr;
     MachineBasicBlock *FBB = nullptr;
     SmallVector<MachineOperand, 4> BrCond;
-    MachineInstr *LoopInductionVar = nullptr;
-    MachineInstr *LoopCompare = nullptr;
     std::unique_ptr<TargetInstrInfo::PipelinerLoopInfo> LoopPipelinerInfo =
         nullptr;
   };
@@ -597,8 +594,6 @@ bool MachinePipelinerImpl::canPipelineLoop(MachineLoop &L) {
     return false;
   }
 
-  LI.LoopInductionVar = nullptr;
-  LI.LoopCompare = nullptr;
   LI.LoopPipelinerInfo = TII->analyzeLoopForPipelining(L.getTopBlock());
   if (!LI.LoopPipelinerInfo) {
     LLVM_DEBUG(dbgs() << "Unable to analyzeLoop, can NOT pipeline Loop\n");
