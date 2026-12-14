@@ -872,7 +872,6 @@ std::string tools::getCPUName(const Driver &D, const ArgList &Args,
     return getLanaiTargetCPU(Args);
 
   case llvm::Triple::systemz:
-  case llvm::Triple::systemz32:
     return systemz::getSystemZTargetCPU(Args, T);
 
   case llvm::Triple::amdgpu:
@@ -933,7 +932,6 @@ void tools::getTargetFeatures(const Driver &D, const llvm::Triple &Triple,
     riscv::getRISCVTargetFeatures(D, Triple, Args, Features);
     break;
   case llvm::Triple::systemz:
-  case llvm::Triple::systemz32:
     systemz::getSystemZTargetFeatures(D, Args, Features);
     break;
   case llvm::Triple::aarch64:
