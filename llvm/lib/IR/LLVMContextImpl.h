@@ -1817,6 +1817,12 @@ public:
   /// CustomMDKindNames - Map to hold the metadata string to ID mapping.
   StringMap<unsigned> CustomMDKindNames;
 
+  /// Cached custom metadata kind IDs for Enzyme type annotations (0 if not
+  /// yet registered in this context).
+  unsigned EnzymeTrueTypeMDKind = 0;
+  unsigned EnzymeTypeMDKind = 0;
+  unsigned EnzymeStoredTypeMDKind = 0;
+
   /// Collection of metadata attachments in this context.
   SmallVector<MDAttachment, 0> Metadatas;
   /// Index of first free Metadatas entry, linked list via MDAttachment::Next.

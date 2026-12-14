@@ -200,6 +200,12 @@ static void combineMetadata(Instruction *K, const Instruction *J,
     // TODO: Assert that this switch is exhaustive for fixed MD kinds.
     switch (Kind) {
     default:
+      if (unsigned ETTKind = K->getContext().getEnzymeTrueTypeMDKind();
+          ETTKind && Kind == ETTKind) {
+        if (DoesKMove)
+          K->setMetadata(Kind, AAMDNodes::mergeEnzymeTrueType(KMD, JMD));
+        break;
+      }
       K->setMetadata(Kind, nullptr); // Remove unknown metadata
       break;
     case LLVMContext::MD_dbg:
@@ -448,6 +454,23 @@ void llvm::copyMetadataForLoad(LoadInst &Dest, const LoadInst &Source) {
       // element vector.
       if (NewType->getScalarType() == Source.getType()->getScalarType())
         Dest.setMetadata(ID, N);
+      break;
+
+    default:
+      if (unsigned ETTKind = Source.getContext().getEnzymeTrueTypeMDKind();
+          ETTKind && ID == ETTKind) {
+        TypeSize DestSize = DL.getTypeStoreSize(NewType);
+        TypeSize SrcSize = DL.getTypeStoreSize(Source.getType());
+        MDNode *TrueType = nullptr;
+        if (DestSize == SrcSize) {
+          TrueType = N;
+        } else if (DestSize.isFixed() && SrcSize.isFixed()) {
+          TrueType = AAMDNodes::extendToEnzymeTrueType(
+              N, DestSize.getFixedValue(), SrcSize.getFixedValue());
+        }
+        if (TrueType)
+          Dest.setMetadata(ID, TrueType);
+      }
       break;
     }
   }

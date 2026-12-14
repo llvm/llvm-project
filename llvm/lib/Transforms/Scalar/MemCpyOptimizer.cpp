@@ -100,6 +100,10 @@ struct MemsetRange {
   /// TheStores - The actual stores that make up this range.
   SmallVector<Instruction *, 16> TheStores;
 
+  /// StoreRanges - The (Start, Size) byte span of each instruction in
+  /// TheStores, with Start relative to the same base as Range.Start.
+  SmallVector<std::pair<int64_t, uint64_t>, 16> StoreRanges;
+
   bool isProfitableToUseMemset(const DataLayout &DL) const;
 };
 
@@ -225,11 +229,13 @@ void MemsetRanges::addRange(int64_t Start, int64_t Size, Value *Ptr,
     R.StartPtr = Ptr;
     R.Alignment = Alignment;
     R.TheStores.push_back(Inst);
+    R.StoreRanges.emplace_back(Start, uint64_t(Size));
     return;
   }
 
   // This store overlaps with I, add it.
   I->TheStores.push_back(Inst);
+  I->StoreRanges.emplace_back(Start, uint64_t(Size));
 
   // At this point, we may have an interval that completely contains our store.
   // If so, just add it to the interval and return.
@@ -257,6 +263,8 @@ void MemsetRanges::addRange(int64_t Start, int64_t Size, Value *Ptr,
     while (++NextI != Ranges.end() && End >= NextI->Start) {
       // Merge the range in.
       I->TheStores.append(NextI->TheStores.begin(), NextI->TheStores.end());
+      I->StoreRanges.append(NextI->StoreRanges.begin(),
+                            NextI->StoreRanges.end());
       if (NextI->End > I->End)
         I->End = NextI->End;
       Ranges.erase(NextI);
@@ -519,10 +527,22 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
           return cast<MemSetInst>(I)->isForceInlined();
         });
 
+    SmallVector<AAMDNodes::EnzymeTrueTypeRange, 16> TrueTypeRanges;
+    TrueTypeRanges.reserve(Range.TheStores.size());
     AAMDNodes AATags = Range.TheStores[0]->getAAMetadata();
-    for (Instruction *SI : ArrayRef(Range.TheStores).drop_front())
-      AATags = AATags.merge(SI->getAAMetadata());
+    TrueTypeRanges.push_back(
+        {uint64_t(Range.StoreRanges[0].first - Range.Start),
+         Range.StoreRanges[0].second, AATags.EnzymeTrueType});
+    for (size_t I = 1, E = Range.TheStores.size(); I != E; ++I) {
+      AAMDNodes StoreAA = Range.TheStores[I]->getAAMetadata();
+      AATags = AATags.merge(StoreAA);
+      TrueTypeRanges.push_back(
+          {uint64_t(Range.StoreRanges[I].first - Range.Start),
+           Range.StoreRanges[I].second, StoreAA.EnzymeTrueType});
+    }
     AATags = AATags.extendTo(Range.End - Range.Start);
+    AATags.EnzymeTrueType = AAMDNodes::concatEnzymeTrueType(
+        TrueTypeRanges, uint64_t(Range.End - Range.Start));
 
     if (IsPattern) {
       AMemSet = Builder.CreateIntrinsicWithoutFolding(
@@ -736,7 +756,11 @@ bool MemCpyOptPass::processStoreOfLoad(StoreInst *SI, LoadInst *LI,
           Builder.CreateTypeSize(Builder.getInt64Ty(), DL.getTypeStoreSize(T));
       // The memcpy accesses exactly the bytes of the load and store, so their
       // metadata applies to it unchanged.
-      AAMDNodes AATags = LI->getAAMetadata().merge(SI->getAAMetadata());
+      AAMDNodes LoadAA = LI->getAAMetadata();
+      AAMDNodes StoreAA = SI->getAAMetadata();
+      AAMDNodes AATags = LoadAA.merge(StoreAA);
+      AATags.EnzymeTrueType = AAMDNodes::combineEnzymeTrueType(
+          LoadAA.EnzymeTrueType, StoreAA.EnzymeTrueType);
       Instruction *M;
       if (UseMemMove)
         M = Builder.CreateMemMove(SI->getPointerOperand(), SI->getAlign(),
@@ -1172,9 +1196,52 @@ bool MemCpyOptPass::performCallSlotOptzn(Instruction *cpyLoad,
                       MSSA->getMemoryAccess(C));
   }
 
+  MDNode *CallTrueType = nullptr;
+  bool IsMemCall = isa<AnyMemIntrinsic, MemSetPatternInst>(C);
+  if (IsMemCall) {
+    MDNode *CallTT = C->getAAMetadata().EnzymeTrueType;
+    MDNode *LoadTT = cpyLoad->getAAMetadata().EnzymeTrueType;
+    MDNode *StoreTT = cpyStore != cpyLoad
+                          ? cpyStore->getAAMetadata().EnzymeTrueType
+                          : nullptr;
+    MDNode *CpyTT = AAMDNodes::combineEnzymeTrueType(LoadTT, StoreTT);
+    if (!(LoadTT && StoreTT && !CpyTT)) {
+      if (CpyTT) {
+        std::optional<uint64_t> CallLen;
+        if (auto *MI = dyn_cast<AnyMemIntrinsic>(C)) {
+          if (auto *CI = dyn_cast<ConstantInt>(MI->getLength()))
+            CallLen = CI->getValue().tryZExtValue();
+        } else if (auto *MSP = dyn_cast<MemSetPatternInst>(C)) {
+          if (auto *CI = dyn_cast<ConstantInt>(MSP->getLength())) {
+            TypeSize ElemSz = DL.getTypeAllocSize(MSP->getValue()->getType());
+            if (ElemSz.isFixed())
+              if (auto Count = CI->getValue().tryZExtValue()) {
+                uint64_t ElemBytes = ElemSz.getFixedValue();
+                if (ElemBytes == 0 ||
+                    *Count <= std::numeric_limits<uint64_t>::max() / ElemBytes)
+                  CallLen = *Count * ElemBytes;
+              }
+          }
+        }
+        CpyTT = CallLen
+                    ? AAMDNodes::extendToEnzymeTrueType(CpyTT, CallLen,
+                                                        cpySize.getFixedValue())
+                    : AAMDNodes::extendToEnzymeTrueType(CpyTT, std::nullopt);
+      }
+      CallTrueType = AAMDNodes::combineEnzymeTrueType(CallTT, CpyTT);
+    }
+  }
+
   combineAAMetadata(C, cpyLoad);
   if (cpyLoad != cpyStore)
     combineAAMetadata(C, cpyStore);
+
+  if (IsMemCall) {
+    if (CallTrueType)
+      C->setMetadata("enzyme_truetype", CallTrueType);
+    else if (unsigned ETTKind = C->getContext().getEnzymeTrueTypeMDKind())
+      C->setMetadata(ETTKind, nullptr);
+  }
 
   ++NumCallSlot;
   return true;
@@ -1321,9 +1388,32 @@ bool MemCpyOptPass::processMemCpyMemCpyDependence(MemCpyInst *M,
 
   // TODO: Is this worth it if we're creating a less aligned memcpy? For
   // example we could be moving from movaps -> movq on x86.
+  AAMDNodes MAA = M->getAAMetadata();
+  AAMDNodes MDepShifted = MDep->getAAMetadata().shift(MForwardOffset);
   AAMDNodes AATags =
-      M->getAAMetadata().merge(MDep->getAAMetadata().shift(MForwardOffset));
-  AATags = AATags.extendTo(CopyLength, /*PrevSize=*/M->getLength());
+      MAA.merge(MDepShifted).extendTo(CopyLength, /*PrevSize=*/M->getLength());
+  MDNode *MTT =
+      MAA.extendTo(CopyLength, /*PrevSize=*/M->getLength()).EnzymeTrueType;
+  MDNode *MDepTT = nullptr;
+  if (MDepShifted.EnzymeTrueType) {
+    if (MForwardOffset == 0) {
+      MDepTT = MDepShifted.extendTo(CopyLength, /*PrevSize=*/MDep->getLength())
+                   .EnzymeTrueType;
+    } else if (auto *DepLenCI = dyn_cast<ConstantInt>(MDep->getLength())) {
+      if (auto *CopyLenCI = dyn_cast<ConstantInt>(CopyLength)) {
+        auto DepOrigLen = DepLenCI->getValue().tryZExtValue();
+        auto CopyLenVal = CopyLenCI->getValue().tryZExtValue();
+        if (DepOrigLen && CopyLenVal) {
+          uint64_t PrevDepLen = *DepOrigLen > uint64_t(MForwardOffset)
+                                    ? *DepOrigLen - uint64_t(MForwardOffset)
+                                    : 0;
+          MDepTT = AAMDNodes::extendToEnzymeTrueType(MDepShifted.EnzymeTrueType,
+                                                     CopyLenVal, PrevDepLen);
+        }
+      }
+    }
+  }
+  AATags.EnzymeTrueType = AAMDNodes::combineEnzymeTrueType(MTT, MDepTT);
 
   Instruction *NewM;
   if (UseMemMove)
@@ -1594,6 +1684,30 @@ bool MemCpyOptPass::performMemCpyToMemSetOptzn(MemCpyInst *MemCpy,
     uint64_t Shift = -MOffset;
     AATags = AATags.extendTo(cast<ConstantInt>(CopySize)->getZExtValue(),
                              /*PrevLen=*/OrigLen > Shift ? OrigLen - Shift : 0);
+  }
+  if (MDNode *MemSetTT = MemSet->getAAMetadata().EnzymeTrueType) {
+    uint64_t MemSetShift = MOffset > 0 ? uint64_t(MOffset) : 0;
+    MemSetTT = AAMDNodes::shiftEnzymeTrueType(MemSetTT, MemSetShift);
+    if (MemSetTT) {
+      AAMDNodes MemSetOnly;
+      MemSetOnly.EnzymeTrueType = MemSetTT;
+      if (MemSetShift == 0) {
+        MemSetTT = MemSetOnly.extendTo(CopySize, /*PrevSize=*/MemSetSize)
+                       .EnzymeTrueType;
+      } else {
+        std::optional<uint64_t> CopySizeC;
+        if (auto *CI = dyn_cast<ConstantInt>(CopySize))
+          CopySizeC = CI->getValue().tryZExtValue();
+        std::optional<uint64_t> PrevLen;
+        if (auto *CI = dyn_cast<ConstantInt>(MemSetSize))
+          if (auto OrigLen = CI->getValue().tryZExtValue())
+            PrevLen = *OrigLen > MemSetShift ? *OrigLen - MemSetShift : 0;
+        MemSetTT =
+            AAMDNodes::extendToEnzymeTrueType(MemSetTT, CopySizeC, PrevLen);
+      }
+    }
+    AATags.EnzymeTrueType =
+        AAMDNodes::combineEnzymeTrueType(AATags.EnzymeTrueType, MemSetTT);
   }
   Instruction *NewM =
       createMemSet(Builder, DestPtr, MemSet->getOperand(1), CopySize, Align,

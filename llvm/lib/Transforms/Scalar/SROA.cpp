@@ -4030,8 +4030,15 @@ private:
       assert(NewBeginOffset == BeginOffset);
 
       // Rewrite the size as needed.
-      if (NewEndOffset != EndOffset)
+      if (NewEndOffset != EndOffset) {
         II.setLength(NewEndOffset - NewBeginOffset);
+        if (AATags.EnzymeTrueType) {
+          AATags.EnzymeTrueType = AAMDNodes::extendToEnzymeTrueType(
+              AATags.EnzymeTrueType, NewEndOffset - NewBeginOffset,
+              EndOffset - BeginOffset);
+          II.setAAMetadata(AATags);
+        }
+      }
       return false;
     }
     // Record this instruction for deletion.
@@ -4084,8 +4091,14 @@ private:
       }
       CallInst *New = IRB.CreateMemCpy(DestPtr, DestAlign, SrcPtr, SrcAlign,
                                        Size, II.isVolatile());
-      if (AATags)
-        New->setAAMetadata(AATags.shift(NewBeginOffset - BeginOffset));
+      if (AATags) {
+        AAMDNodes NewAA = AATags.shift(NewBeginOffset - BeginOffset);
+        if (NewAA.EnzymeTrueType)
+          NewAA.EnzymeTrueType = AAMDNodes::extendToEnzymeTrueType(
+              NewAA.EnzymeTrueType, NewEndOffset - NewBeginOffset,
+              EndOffset - NewBeginOffset);
+        New->setAAMetadata(NewAA);
+      }
 
       APInt Offset(DL.getIndexTypeSizeInBits(DestPtr->getType()), 0);
       if (IsDest) {
