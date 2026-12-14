@@ -73,31 +73,31 @@ void foo2() {
 // OGCG: %[[A_ADDR:.*]] = alloca { float, float }, align 4
 // OGCG: %[[B_ADDR:.*]] = alloca { float, float }, align 4
 // OGCG: %[[C_ADDR:.*]] = alloca { float, float }, align 4
-// OGCG: %[[A_REAL_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[A_ADDR]], i32 0, i32 0
+// OGCG: %[[A_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A_ADDR]], i64 0
 // OGCG: %[[A_REAL:.*]] = load float, ptr %[[A_REAL_PTR]], align 4
-// OGCG: %[[A_IMAG_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[A_ADDR]], i32 0, i32 1
+// OGCG: %[[A_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A_ADDR]], i64 4
 // OGCG: %[[A_IMAG:.*]] = load float, ptr %[[A_IMAG_PTR]], align 4
 // OGCG: %[[A_REAL_BOOL:.*]] = fcmp une float %[[A_REAL]], 0.000000e+00
 // OGCG: %[[A_IMAG_BOOL:.*]] = fcmp une float %[[A_IMAG]], 0.000000e+00
 // OGCG: %[[COND:.*]] = or i1 %[[A_REAL_BOOL]], %[[A_IMAG_BOOL]]
 // OGCG: br i1 %tobool2, label %[[COND_TRUE:.*]], label %[[COND_FALSE:.*]]
 // OGCG: [[COND_TRUE]]:
-// OGCG:  %[[A_REAL_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[A_ADDR]], i32 0, i32 0
+// OGCG:  %[[A_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A_ADDR]], i64 0
 // OGCG:  %[[A_REAL:.*]] = load float, ptr %[[A_REAL_PTR]], align 4
-// OGCG:  %[[A_IMAG_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[A_ADDR]], i32 0, i32 1
+// OGCG:  %[[A_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A_ADDR]], i64 4
 // OGCG:  %[[A_IMAG:.*]] = load float, ptr %[[A_IMAG_PTR]], align 4
 // OGCG:  br label %[[COND_END:.*]]
 // OGCG: [[COND_FALSE]]:
-// OGCG:  %[[B_REAL_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[B_ADDR]], i32 0, i32 0
+// OGCG:  %[[B_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[B_ADDR]], i64 0
 // OGCG:  %[[B_REAL:.*]] = load float, ptr %[[B_REAL_PTR]], align 4
-// OGCG:  %[[B_IMAG_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[B_ADDR]], i32 0, i32 1
+// OGCG:  %[[B_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[B_ADDR]], i64 4
 // OGCG:  %[[B_IMAG:.*]] = load float, ptr %[[B_IMAG_PTR]], align 4
 // OGCG:  br label %[[COND_END]]
 // OGCG: [[COND_END]]:
 // OGCG:  %[[RESULT_REAL:.*]] = phi float [ %[[A_REAL]], %[[COND_TRUE]] ], [ %[[B_REAL]], %[[COND_FALSE]] ]
 // OGCG:  %[[RESULT_IMAG:.*]] = phi float [ %[[A_IMAG]], %[[COND_TRUE]] ], [ %[[B_IMAG]], %[[COND_FALSE]] ]
-// OGCG:  %[[C_REAL_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[C_ADDR]], i32 0, i32 0
-// OGCG:  %[[C_IMAG_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[C_ADDR]], i32 0, i32 1
+// OGCG:  %[[C_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[C_ADDR]], i64 0
+// OGCG:  %[[C_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[C_ADDR]], i64 4
 // OGCG:  store float %[[RESULT_REAL]], ptr %[[C_REAL_PTR]], align 4
 // OGCG:  store float %[[RESULT_IMAG]], ptr %[[C_IMAG_PTR]], align 4
 

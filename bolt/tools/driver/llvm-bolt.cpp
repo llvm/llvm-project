@@ -69,6 +69,12 @@ static cl::opt<std::string>
             cl::Hidden, cl::cat(BoltCategory));
 
 static cl::opt<std::string>
+    ReportJSON("report-json",
+               cl::desc("write run statistics and resource usage as JSON to "
+                        "<file> after successful processing"),
+               cl::value_desc("file"), cl::cat(BoltCategory));
+
+static cl::opt<std::string>
 InputDataFilename2("data2",
   cl::desc("<data file>"),
   cl::cat(BoltCategory));
@@ -164,6 +170,8 @@ void boltMode(int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
+  const auto StartTime = std::chrono::steady_clock::now();
+
   // Print a stack trace if we signal out.
   sys::PrintStackTraceOnErrorSignal(argv[0]);
   PrettyStackTraceProgram X(argc, argv);
@@ -191,6 +199,10 @@ int main(int argc, char **argv) {
     boltDiffMode(argc, argv);
   else
     boltMode(argc, argv);
+
+  // Statistics register only if enabled before their first update.
+  if (!opts::ReportJSON.empty())
+    EnableStatistics(/*DoPrintOnExit=*/false);
 
   if (!sys::fs::exists(opts::InputFilename))
     report_error(opts::InputFilename, errc::no_such_file_or_directory);
@@ -249,6 +261,10 @@ int main(int argc, char **argv) {
 
       if (Error E = RI.run())
         report_error(opts::InputFilename, std::move(E));
+
+      if (!opts::ReportJSON.empty())
+        if (Error E = RI.writeReportJSON(opts::ReportJSON, StartTime))
+          report_error(opts::ReportJSON, std::move(E));
     } else if (auto *O = dyn_cast<MachOObjectFile>(&Binary)) {
       auto MachORIOrErr = MachORewriteInstance::create(O, ToolPath);
       if (Error E = MachORIOrErr.takeError())

@@ -136,6 +136,21 @@ long arrays(long *p, int i) {
 // LLVM: store i64 %{{.*}}, ptr %{{.*}}, align 8, !tbaa [[LONG_TAG]]
 // LLVM: load i64, ptr %{{.*}}, align 16, !tbaa [[LONG_TAG]]
 
+// Elements of variable length arrays are accessed as the element type too.
+long vla(int n, int i) {
+  long a[n];
+  a[i] = 1;
+  return a[0];
+}
+
+// CIR-LABEL: cir.func {{.*}}@vla
+// CIR: cir.store {{.*}} : !s64i, !cir.ptr<!s64i> tbaa(#[[LONG_TAG]])
+// CIR: cir.load {{.*}} : !cir.ptr<!s64i>, !s64i tbaa(#[[LONG_TAG]])
+
+// LLVM-LABEL: define {{.*}}i64 @vla(
+// LLVM: store i64 1, ptr %{{.*}}, align 8, !tbaa [[LONG_TAG]]
+// LLVM: load i64, ptr %{{.*}}, align 16, !tbaa [[LONG_TAG]]
+
 union U { int i; float f; };
 
 // Pointer arithmetic keeps the TBAA information of its base pointer, so the

@@ -106,7 +106,7 @@ static RT_API_ATTRS bool EditSmallBOZInput(IoStatementState &io,
   // Skip leading white space & zeroes
   common::optional<int> remaining{io.CueUpInput(edit, &fastField)};
   common::optional<char32_t> next{io.NextInField(remaining, edit, &fastField)};
-  while (next && *next == '0') {
+  while (next && (*next == '0' || *next == ' ')) {
     next = io.NextInField(remaining, edit, &fastField);
   }
   int digits{0};
@@ -157,11 +157,13 @@ static RT_API_ATTRS bool EditBOZInput(
   auto leftTabLimit{connection.leftTabLimit.value_or(0)};
   auto start{connection.positionInRecord - leftTabLimit};
   common::optional<char32_t> next{io.NextInField(remaining, edit)};
+  // Skip leading zeros.  Embedded blanks within leading zeros, regardless
+  // of the "BLANKS=" specifier setting, are treated as a zero.
   if (next.value_or('?') == '0') {
     do {
       start = connection.positionInRecord - leftTabLimit;
       next = io.NextInField(remaining, edit);
-    } while (next && *next == '0');
+    } while (next && ((*next == '0' || *next == ' ')));
   }
   // Count significant digits after any leading white space & zeroes
   int digits{0};

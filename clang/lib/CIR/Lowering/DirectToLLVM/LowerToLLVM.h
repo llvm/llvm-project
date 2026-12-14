@@ -30,10 +30,11 @@ struct LLVMTBAALowering;
 /// Convert a CIR attribute to an LLVM value, or return null on failure.
 /// May use the datalayout for lowering attributes to-be-stored in memory. When
 /// the attribute may contain block address attributes, `blockInfoAddr` is used
-/// to resolve them.
+/// to resolve them. Symbol references are resolved in the nearest symbol table
+/// of `symbolScope`.
 mlir::Value
 lowerCirAttrAsValue(mlir::Location parentLoc, mlir::ModuleOp parentModule,
-                    mlir::Attribute attr,
+                    mlir::Operation *symbolScope, mlir::Attribute attr,
                     mlir::ConversionPatternRewriter &rewriter,
                     mlir::SymbolTableCollection &symbolTables,
                     const mlir::TypeConverter *converter,
