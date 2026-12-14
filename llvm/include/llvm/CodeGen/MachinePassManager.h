@@ -149,8 +149,11 @@ createFunctionToMachineFunctionPassAdaptor(MachineFunctionPassT &&Pass) {
 }
 
 template <>
-LLVM_ABI PreservedAnalyses PassManager<MachineFunction>::run(
-    MachineFunction &, AnalysisManager<MachineFunction> &);
+LLVM_ABI void
+printIRUnitNameForStackTrace<MachineFunction>(raw_ostream &OS,
+                                              const MachineFunction &IR);
+
+extern template class LLVM_TEMPLATE_ABI PassManager<MachineFunction>;
 
 /// Convenience typedef for a pass manager over functions.
 using MachineFunctionPassManager = PassManager<MachineFunction>;
