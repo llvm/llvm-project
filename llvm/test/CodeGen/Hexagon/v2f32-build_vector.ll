@@ -13,7 +13,7 @@ define <2 x float> @build_v2f32(float %a, float %b) {
 ; CHECK-NEXT:     r1:0 = combine(r3,r2)
 ; CHECK-NEXT:     jumpr r31
 ; CHECK-NEXT:    }
-  %v0 = insertelement <2 x float> undef, float %b, i32 0
+  %v0 = insertelement <2 x float> poison, float %b, i32 0
   %v1 = insertelement <2 x float> %v0, float %a, i32 1
   ret <2 x float> %v1
 }
