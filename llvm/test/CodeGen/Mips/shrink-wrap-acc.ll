@@ -13,29 +13,29 @@ define i32 @common_nsleep(i32 signext %0, i32 signext %1, ptr %2) nounwind {
 ; SHRINK-WRAP:       # %bb.0:
 ; SHRINK-WRAP-NEXT:    move $7, $4
 ; SHRINK-WRAP-NEXT:    lui $1, 15258
-; SHRINK-WRAP-NEXT:    ori $3, $1, 51712
-; SHRINK-WRAP-NEXT:    lw $8, 4($6)
-; SHRINK-WRAP-NEXT:    lw $2, 0($6)
-; SHRINK-WRAP-NEXT:    multu $2, $3
-; SHRINK-WRAP-NEXT:    mflo $4
+; SHRINK-WRAP-NEXT:    ori $2, $1, 51712
+; SHRINK-WRAP-NEXT:    lw $4, 4($6)
+; SHRINK-WRAP-NEXT:    lw $8, 0($6)
+; SHRINK-WRAP-NEXT:    multu $8, $2
+; SHRINK-WRAP-NEXT:    mflo $3
 ; SHRINK-WRAP-NEXT:    lw $6, 8($6)
 ; SHRINK-WRAP-NEXT:    addiu $9, $zero, 2
-; SHRINK-WRAP-NEXT:    xor $1, $8, $9
+; SHRINK-WRAP-NEXT:    xor $1, $4, $9
 ; SHRINK-WRAP-NEXT:    sltiu $1, $1, 1
 ; SHRINK-WRAP-NEXT:    bnez $1, $BB0_2
 ; SHRINK-WRAP-NEXT:    nop
 ; SHRINK-WRAP-NEXT:  # %bb.1:
 ; SHRINK-WRAP-NEXT:    j $BB0_3
-; SHRINK-WRAP-NEXT:    slt $2, $9, $8
+; SHRINK-WRAP-NEXT:    slt $8, $9, $4
 ; SHRINK-WRAP-NEXT:  $BB0_2:
 ; SHRINK-WRAP-NEXT:    lui $1, 9665
 ; SHRINK-WRAP-NEXT:    ori $1, $1, 32003
-; SHRINK-WRAP-NEXT:    sltu $2, $1, $2
+; SHRINK-WRAP-NEXT:    sltu $8, $1, $8
 ; SHRINK-WRAP-NEXT:  $BB0_3:
 ; SHRINK-WRAP-NEXT:    addiu $sp, $sp, -40
 ; SHRINK-WRAP-NEXT:    sw $ra, 36($sp) # 4-byte Folded Spill
-; SHRINK-WRAP-NEXT:    addu $9, $4, $6
-; SHRINK-WRAP-NEXT:    bnez $2, $BB0_5
+; SHRINK-WRAP-NEXT:    addu $9, $3, $6
+; SHRINK-WRAP-NEXT:    bnez $8, $BB0_5
 ; SHRINK-WRAP-NEXT:    not $6, $5
 ; SHRINK-WRAP-NEXT:  # %bb.4:
 ; SHRINK-WRAP-NEXT:    mflo $1
@@ -43,24 +43,24 @@ define i32 @common_nsleep(i32 signext %0, i32 signext %1, ptr %2) nounwind {
 ; SHRINK-WRAP-NEXT:    mfhi $1
 ; SHRINK-WRAP-NEXT:    sw $1, 28($sp) # 8-byte Folded Spill
 ; SHRINK-WRAP-NEXT:    nop
-; SHRINK-WRAP-NEXT:    mult $8, $3
+; SHRINK-WRAP-NEXT:    mult $4, $2
 ; SHRINK-WRAP-NEXT:    mflo $1
-; SHRINK-WRAP-NEXT:    lw $3, 24($sp) # 8-byte Folded Reload
+; SHRINK-WRAP-NEXT:    lw $2, 24($sp) # 8-byte Folded Reload
 ; SHRINK-WRAP-NEXT:    nop
-; SHRINK-WRAP-NEXT:    mtlo $3
-; SHRINK-WRAP-NEXT:    lw $3, 28($sp) # 8-byte Folded Reload
-; SHRINK-WRAP-NEXT:    mthi $3
-; SHRINK-WRAP-NEXT:    mfhi $3
-; SHRINK-WRAP-NEXT:    addu $1, $3, $1
-; SHRINK-WRAP-NEXT:    sltu $3, $9, $4
+; SHRINK-WRAP-NEXT:    mtlo $2
+; SHRINK-WRAP-NEXT:    lw $2, 28($sp) # 8-byte Folded Reload
+; SHRINK-WRAP-NEXT:    mthi $2
+; SHRINK-WRAP-NEXT:    mfhi $2
+; SHRINK-WRAP-NEXT:    addu $1, $2, $1
+; SHRINK-WRAP-NEXT:    sltu $2, $9, $3
 ; SHRINK-WRAP-NEXT:    j $BB0_6
-; SHRINK-WRAP-NEXT:    addu $5, $1, $3
+; SHRINK-WRAP-NEXT:    addu $5, $1, $2
 ; SHRINK-WRAP-NEXT:  $BB0_5:
 ; SHRINK-WRAP-NEXT:    lui $1, 32767
 ; SHRINK-WRAP-NEXT:    ori $5, $1, 65535
 ; SHRINK-WRAP-NEXT:  $BB0_6:
 ; SHRINK-WRAP-NEXT:    andi $6, $6, 1
-; SHRINK-WRAP-NEXT:    bnez $2, $BB0_8
+; SHRINK-WRAP-NEXT:    bnez $8, $BB0_8
 ; SHRINK-WRAP-NEXT:    addiu $4, $zero, -1
 ; SHRINK-WRAP-NEXT:  # %bb.7:
 ; SHRINK-WRAP-NEXT:    move $4, $9
@@ -77,27 +77,27 @@ define i32 @common_nsleep(i32 signext %0, i32 signext %1, ptr %2) nounwind {
 ; NO-SHRINK-WRAP-NEXT:    sw $ra, 36($sp) # 4-byte Folded Spill
 ; NO-SHRINK-WRAP-NEXT:    move $7, $4
 ; NO-SHRINK-WRAP-NEXT:    lui $1, 15258
-; NO-SHRINK-WRAP-NEXT:    ori $3, $1, 51712
-; NO-SHRINK-WRAP-NEXT:    lw $8, 4($6)
-; NO-SHRINK-WRAP-NEXT:    lw $2, 0($6)
-; NO-SHRINK-WRAP-NEXT:    multu $2, $3
-; NO-SHRINK-WRAP-NEXT:    mflo $4
+; NO-SHRINK-WRAP-NEXT:    ori $2, $1, 51712
+; NO-SHRINK-WRAP-NEXT:    lw $4, 4($6)
+; NO-SHRINK-WRAP-NEXT:    lw $8, 0($6)
+; NO-SHRINK-WRAP-NEXT:    multu $8, $2
+; NO-SHRINK-WRAP-NEXT:    mflo $3
 ; NO-SHRINK-WRAP-NEXT:    lw $6, 8($6)
 ; NO-SHRINK-WRAP-NEXT:    addiu $9, $zero, 2
-; NO-SHRINK-WRAP-NEXT:    xor $1, $8, $9
+; NO-SHRINK-WRAP-NEXT:    xor $1, $4, $9
 ; NO-SHRINK-WRAP-NEXT:    sltiu $1, $1, 1
 ; NO-SHRINK-WRAP-NEXT:    bnez $1, $BB0_2
 ; NO-SHRINK-WRAP-NEXT:    nop
 ; NO-SHRINK-WRAP-NEXT:  # %bb.1:
 ; NO-SHRINK-WRAP-NEXT:    j $BB0_3
-; NO-SHRINK-WRAP-NEXT:    slt $2, $9, $8
+; NO-SHRINK-WRAP-NEXT:    slt $8, $9, $4
 ; NO-SHRINK-WRAP-NEXT:  $BB0_2:
 ; NO-SHRINK-WRAP-NEXT:    lui $1, 9665
 ; NO-SHRINK-WRAP-NEXT:    ori $1, $1, 32003
-; NO-SHRINK-WRAP-NEXT:    sltu $2, $1, $2
+; NO-SHRINK-WRAP-NEXT:    sltu $8, $1, $8
 ; NO-SHRINK-WRAP-NEXT:  $BB0_3:
-; NO-SHRINK-WRAP-NEXT:    addu $9, $4, $6
-; NO-SHRINK-WRAP-NEXT:    bnez $2, $BB0_5
+; NO-SHRINK-WRAP-NEXT:    addu $9, $3, $6
+; NO-SHRINK-WRAP-NEXT:    bnez $8, $BB0_5
 ; NO-SHRINK-WRAP-NEXT:    not $6, $5
 ; NO-SHRINK-WRAP-NEXT:  # %bb.4:
 ; NO-SHRINK-WRAP-NEXT:    mflo $1
@@ -105,24 +105,24 @@ define i32 @common_nsleep(i32 signext %0, i32 signext %1, ptr %2) nounwind {
 ; NO-SHRINK-WRAP-NEXT:    mfhi $1
 ; NO-SHRINK-WRAP-NEXT:    sw $1, 28($sp) # 8-byte Folded Spill
 ; NO-SHRINK-WRAP-NEXT:    nop
-; NO-SHRINK-WRAP-NEXT:    mult $8, $3
+; NO-SHRINK-WRAP-NEXT:    mult $4, $2
 ; NO-SHRINK-WRAP-NEXT:    mflo $1
-; NO-SHRINK-WRAP-NEXT:    lw $3, 24($sp) # 8-byte Folded Reload
+; NO-SHRINK-WRAP-NEXT:    lw $2, 24($sp) # 8-byte Folded Reload
 ; NO-SHRINK-WRAP-NEXT:    nop
-; NO-SHRINK-WRAP-NEXT:    mtlo $3
-; NO-SHRINK-WRAP-NEXT:    lw $3, 28($sp) # 8-byte Folded Reload
-; NO-SHRINK-WRAP-NEXT:    mthi $3
-; NO-SHRINK-WRAP-NEXT:    mfhi $3
-; NO-SHRINK-WRAP-NEXT:    addu $1, $3, $1
-; NO-SHRINK-WRAP-NEXT:    sltu $3, $9, $4
+; NO-SHRINK-WRAP-NEXT:    mtlo $2
+; NO-SHRINK-WRAP-NEXT:    lw $2, 28($sp) # 8-byte Folded Reload
+; NO-SHRINK-WRAP-NEXT:    mthi $2
+; NO-SHRINK-WRAP-NEXT:    mfhi $2
+; NO-SHRINK-WRAP-NEXT:    addu $1, $2, $1
+; NO-SHRINK-WRAP-NEXT:    sltu $2, $9, $3
 ; NO-SHRINK-WRAP-NEXT:    j $BB0_6
-; NO-SHRINK-WRAP-NEXT:    addu $5, $1, $3
+; NO-SHRINK-WRAP-NEXT:    addu $5, $1, $2
 ; NO-SHRINK-WRAP-NEXT:  $BB0_5:
 ; NO-SHRINK-WRAP-NEXT:    lui $1, 32767
 ; NO-SHRINK-WRAP-NEXT:    ori $5, $1, 65535
 ; NO-SHRINK-WRAP-NEXT:  $BB0_6:
 ; NO-SHRINK-WRAP-NEXT:    andi $6, $6, 1
-; NO-SHRINK-WRAP-NEXT:    bnez $2, $BB0_8
+; NO-SHRINK-WRAP-NEXT:    bnez $8, $BB0_8
 ; NO-SHRINK-WRAP-NEXT:    addiu $4, $zero, -1
 ; NO-SHRINK-WRAP-NEXT:  # %bb.7:
 ; NO-SHRINK-WRAP-NEXT:    move $4, $9

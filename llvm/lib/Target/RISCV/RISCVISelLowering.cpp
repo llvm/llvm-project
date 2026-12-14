@@ -647,8 +647,7 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
       setOperationAction(ISD::INSERT_SUBVECTOR, {MVT::v4i16, MVT::v8i8},
                          Custom);
     } else {
-      setOperationAction(ISD::MUL, MVT::v2i32, Legal);
-      setOperationAction(ISD::MUL, {MVT::v4i16, MVT::v8i8}, Custom);
+      setOperationAction(ISD::MUL, P64VecVTs, Custom);
       setOperationAction({ISD::MULHS, ISD::MULHU}, {MVT::v2i32, MVT::v4i16},
                          Legal);
       setOperationAction({ISD::MULHS, ISD::MULHU}, MVT::v8i8, Custom);
@@ -9826,8 +9825,9 @@ SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
     }
     // Lower packed MUL and byte MULHS/MULHU on RV64 via a pair of widening
     // multiplies, selecting the low/high halves with PPAIRE/PPAIRO.
-    if (Subtarget.hasStdExtP() && Subtarget.is64Bit() &&
-        ((Opc == ISD::MUL && (VT == MVT::v8i8 || VT == MVT::v4i16)) ||
+    if (Subtarget.is64Bit() && VT.isSimple() &&
+        Subtarget.isPExtPackedType(VT.getSimpleVT()) &&
+        (Opc == ISD::MUL ||
          (VT == MVT::v8i8 && (Opc == ISD::MULHS || Opc == ISD::MULHU)))) {
       SDLoc DL(Op);
       SDValue LHS = Op.getOperand(0);
@@ -9836,7 +9836,9 @@ SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
                                          : RISCVISD::MUL_HALVES_00;
       unsigned HiOpc = Opc == ISD::MULHU ? RISCVISD::MULU_HALVES_11
                                          : RISCVISD::MUL_HALVES_11;
-      MVT WideVT = VT == MVT::v8i8 ? MVT::v4i16 : MVT::v2i32;
+      MVT WideVT = VT == MVT::v8i8    ? MVT::v4i16
+                   : VT == MVT::v4i16 ? MVT::v2i32
+                                      : MVT::i64;
       SDValue Lo = DAG.getNode(LoOpc, DL, WideVT, LHS, RHS);
       SDValue Hi = DAG.getNode(HiOpc, DL, WideVT, LHS, RHS);
       unsigned PairOpc = Opc == ISD::MUL ? RISCVISD::PPAIRE : RISCVISD::PPAIRO;
@@ -11387,9 +11389,7 @@ SDValue RISCVTargetLowering::lowerShiftLeftParts(SDValue Op,
 
   SDValue Zero = DAG.getConstant(0, DL, VT);
   SDValue One = DAG.getConstant(1, DL, VT);
-  SDValue MinusXLen = DAG.getSignedConstant(-(int)XLen, DL, VT);
   SDValue XLenMinus1 = DAG.getConstant(XLen - 1, DL, VT);
-  SDValue ShamtMinusXLen = DAG.getNode(ISD::ADD, DL, VT, Shamt, MinusXLen);
   SDValue XLenMinus1Shamt = DAG.getNode(ISD::SUB, DL, VT, XLenMinus1, Shamt);
 
   SDValue LoTrue = DAG.getNode(ISD::SHL, DL, VT, Lo, Shamt);
@@ -11398,9 +11398,20 @@ SDValue RISCVTargetLowering::lowerShiftLeftParts(SDValue Op,
       DAG.getNode(ISD::SRL, DL, VT, ShiftRight1Lo, XLenMinus1Shamt);
   SDValue ShiftLeftHi = DAG.getNode(ISD::SHL, DL, VT, Hi, Shamt);
   SDValue HiTrue = DAG.getNode(ISD::OR, DL, VT, ShiftLeftHi, ShiftRightLo);
-  SDValue HiFalse = DAG.getNode(ISD::SHL, DL, VT, Lo, ShamtMinusXLen);
 
-  SDValue CC = DAG.getSetCC(DL, VT, ShamtMinusXLen, Zero, ISD::SETLT);
+  SDValue HiFalse, CC;
+  if (Subtarget.hasStdExtZicond()) {
+    // With Zicond the selects use CC as a value, so test Shamt <=u XLEN-1
+    // directly. When HiFalse is selected, Shamt-XLEN == Shamt & (XLEN-1).
+    SDValue ShamtMasked = DAG.getNode(ISD::AND, DL, VT, Shamt, XLenMinus1);
+    HiFalse = DAG.getNode(ISD::SHL, DL, VT, Lo, ShamtMasked);
+    CC = DAG.getSetCC(DL, VT, Shamt, XLenMinus1, ISD::SETULE);
+  } else {
+    SDValue MinusXLen = DAG.getSignedConstant(-(int)XLen, DL, VT);
+    SDValue ShamtMinusXLen = DAG.getNode(ISD::ADD, DL, VT, Shamt, MinusXLen);
+    HiFalse = DAG.getNode(ISD::SHL, DL, VT, Lo, ShamtMinusXLen);
+    CC = DAG.getSetCC(DL, VT, ShamtMinusXLen, Zero, ISD::SETLT);
+  }
 
   Lo = DAG.getNode(ISD::SELECT, DL, VT, CC, LoTrue, Zero);
   Hi = DAG.getNode(ISD::SELECT, DL, VT, CC, HiTrue, HiFalse);
@@ -11494,9 +11505,7 @@ SDValue RISCVTargetLowering::lowerShiftRightParts(SDValue Op, SelectionDAG &DAG,
 
   SDValue Zero = DAG.getConstant(0, DL, VT);
   SDValue One = DAG.getConstant(1, DL, VT);
-  SDValue MinusXLen = DAG.getSignedConstant(-(int)Subtarget.getXLen(), DL, VT);
   SDValue XLenMinus1 = DAG.getConstant(Subtarget.getXLen() - 1, DL, VT);
-  SDValue ShamtMinusXLen = DAG.getNode(ISD::ADD, DL, VT, Shamt, MinusXLen);
   SDValue XLenMinus1Shamt = DAG.getNode(ISD::SUB, DL, VT, XLenMinus1, Shamt);
 
   SDValue ShiftRightLo = DAG.getNode(ISD::SRL, DL, VT, Lo, Shamt);
@@ -11505,11 +11514,23 @@ SDValue RISCVTargetLowering::lowerShiftRightParts(SDValue Op, SelectionDAG &DAG,
       DAG.getNode(ISD::SHL, DL, VT, ShiftLeftHi1, XLenMinus1Shamt);
   SDValue LoTrue = DAG.getNode(ISD::OR, DL, VT, ShiftRightLo, ShiftLeftHi);
   SDValue HiTrue = DAG.getNode(ShiftRightOp, DL, VT, Hi, Shamt);
-  SDValue LoFalse = DAG.getNode(ShiftRightOp, DL, VT, Hi, ShamtMinusXLen);
   SDValue HiFalse =
       IsSRA ? DAG.getNode(ISD::SRA, DL, VT, Hi, XLenMinus1) : Zero;
 
-  SDValue CC = DAG.getSetCC(DL, VT, ShamtMinusXLen, Zero, ISD::SETLT);
+  SDValue LoFalse, CC;
+  if (Subtarget.hasStdExtZicond()) {
+    // With Zicond the selects use CC as a value, so test Shamt <=u XLEN-1
+    // directly. When LoFalse is selected, Shamt-XLEN == Shamt & (XLEN-1).
+    SDValue ShamtMasked = DAG.getNode(ISD::AND, DL, VT, Shamt, XLenMinus1);
+    LoFalse = DAG.getNode(ShiftRightOp, DL, VT, Hi, ShamtMasked);
+    CC = DAG.getSetCC(DL, VT, Shamt, XLenMinus1, ISD::SETULE);
+  } else {
+    SDValue MinusXLen =
+        DAG.getSignedConstant(-(int)Subtarget.getXLen(), DL, VT);
+    SDValue ShamtMinusXLen = DAG.getNode(ISD::ADD, DL, VT, Shamt, MinusXLen);
+    LoFalse = DAG.getNode(ShiftRightOp, DL, VT, Hi, ShamtMinusXLen);
+    CC = DAG.getSetCC(DL, VT, ShamtMinusXLen, Zero, ISD::SETLT);
+  }
 
   Lo = DAG.getNode(ISD::SELECT, DL, VT, CC, LoTrue, LoFalse);
   Hi = DAG.getNode(ISD::SELECT, DL, VT, CC, HiTrue, HiFalse);
@@ -12372,9 +12393,22 @@ static SDValue lowerVectorIntrinsicScalars(SDValue Op, SelectionDAG &DAG,
   assert(XLenVT == MVT::i32 && OpVT == MVT::i64 &&
          VT.getVectorElementType() == MVT::i64 && "Unexpected VTs!");
 
-  // If this is a sign-extended 32-bit value, we can truncate it and rely on the
-  // instruction to sign-extend since SEW>XLEN.
-  if (DAG.ComputeNumSignBits(ScalarOp) > 32) {
+  // vclmul.vx and vclmulh.vx zero extend the scalar when SEW>XLEN instead of
+  // sign extending it like most other instructions.
+  bool ZExtScalar = false;
+  switch (IntNo) {
+  case Intrinsic::riscv_vclmul:
+  case Intrinsic::riscv_vclmul_mask:
+  case Intrinsic::riscv_vclmulh:
+  case Intrinsic::riscv_vclmulh_mask:
+    ZExtScalar = true;
+    break;
+  }
+
+  // If this is a sign-extended 32-bit value and ZExtScalar is false,
+  // we can truncate it and rely on the instruction to extend since SEW>XLEN.
+  // FIXME: Check MaskedValueIsZero for ZExtScalar.
+  if (!ZExtScalar && DAG.ComputeNumSignBits(ScalarOp) > 32) {
     ScalarOp = DAG.getNode(ISD::TRUNCATE, DL, MVT::i32, ScalarOp);
     return DAG.getNode(Op->getOpcode(), DL, Op->getVTList(), Operands);
   }
@@ -29764,6 +29798,11 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
 
   MachineFunction &MF = DAG.getMachineFunction();
   MachineFunction::CallSiteInfo CSInfo;
+
+  if (auto *GA = dyn_cast<GlobalAddressSDNode>(Callee))
+    checkRISCVStateCall(MF.getFunction(), GA->getGlobal());
+  else if (auto *ES = dyn_cast<ExternalSymbolSDNode>(Callee))
+    checkRISCVStateCall(MF.getFunction(), ES->getSymbol());
 
   // Set type id for call site info.
   setTypeIdForCallsiteInfo(CB, MF, CSInfo);
