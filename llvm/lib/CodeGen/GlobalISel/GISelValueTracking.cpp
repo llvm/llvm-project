@@ -2184,60 +2184,15 @@ void GISelValueTracking::computeKnownFPClass(Register R,
   }
   case TargetOpcode::G_SITOFP:
   case TargetOpcode::G_UITOFP: {
-    // Cannot produce nan
-    Known.knownNot(fcNan);
-
-    // Integers cannot be subnormal
-    Known.knownNot(fcSubnormal);
-
-    // sitofp and uitofp turn into +0.0 for zero.
-    Known.knownNot(fcNegZero);
-
-    // UIToFP is always non-negative regardless of known bits.
-    if (Opcode == TargetOpcode::G_UITOFP)
-      Known.signBitMustBeZero();
-
-    // Only compute known bits if we can learn something useful from them.
-    if (!(InterestedClasses & (fcPosZero | fcNormal | fcInf)))
-      break;
-
-    Register Val = MI.getOperand(1).getReg();
-    LLT Ty = MRI.getType(Val);
-    KnownBits IntKnown = getKnownBits(
-        Val, Ty.isVector() ? DemandedElts : APInt(1, 1), Depth + 1);
-
-    // If the integer is non-zero, the result cannot be +0.0.
-    if (IntKnown.isNonZero())
-      Known.knownNot(fcPosZero);
-
-    if (Opcode == TargetOpcode::G_SITOFP) {
-      // If the signed integer is known non-negative, the result is
-      // non-negative. If the signed integer is known negative, the result is
-      // negative.
-      if (IntKnown.isNonNegative())
-        Known.signBitMustBeZero();
-      else if (IntKnown.isNegative())
-        Known.signBitMustBeOne();
-    }
-
-    if (InterestedClasses & fcInf) {
-      LLT FPTy = DstTy.getScalarType();
-      const fltSemantics &FltSem = getFltSemanticForLLT(FPTy);
-
-      // Compute the effective integer width after removing known-zero leading
-      // bits, to check if the result can overflow to infinity.
-      int IntSize = IntKnown.getBitWidth();
-      if (Opcode == TargetOpcode::G_UITOFP)
-        IntSize -= IntKnown.countMinLeadingZeros();
-      else
-        IntSize -= IntKnown.countMinSignBits();
-
-      // If the exponent of the largest finite FP value can hold the largest
-      // integer, the result of the cast must be finite.
-      if (ilogb(APFloat::getLargest(FltSem)) >= IntSize)
-        Known.knownNot(fcInf);
-    }
-
+    Known = KnownFPClass::itofp(
+        Opcode == TargetOpcode::G_SITOFP, InterestedClasses,
+        [&]() {
+          Register Val = MI.getOperand(1).getReg();
+          LLT Ty = MRI.getType(Val);
+          return getKnownBits(Val, Ty.isVector() ? DemandedElts : APInt(1, 1),
+                              Depth + 1);
+        },
+        getFltSemanticForLLT(DstTy.getScalarType()));
     break;
   }
   // case TargetOpcode::G_MERGE_VALUES:
