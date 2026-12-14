@@ -9479,6 +9479,12 @@ public:
   /// Safe C++: set while building the copy that `cpy` requests.
   bool SafeCxxAllowImplicitCopy = false;
 
+  /// Safe C++: after an error about const in the value of \p E (a lost const
+  /// qualifier, an assignment to a const lvalue), note each call in \p E
+  /// that chose the const one of a const/non-const pair of member functions
+  /// because its object is outside the mutable context, with a 'mut' fix-it.
+  void noteSafeCxxConstOverload(const Expr *E);
+
   /// Safe C++: fix-its that put the prefix \p Keyword (`cpy`, `mut`) before
   /// \p E, parenthesizing an infix or conditional expression, which the
   /// prefix would otherwise bind only the first operand of. A location gets

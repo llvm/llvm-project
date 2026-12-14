@@ -3489,6 +3489,64 @@ ExprResult Sema::BuildSafeCxxCopy(SourceLocation OpLoc, Expr *E) {
   return PE;
 }
 
+void Sema::noteSafeCxxConstOverload(const Expr *E) {
+  if (!E || !getLangOpts().CPlusPlus)
+    return;
+  E = E->IgnoreParenImpCasts();
+  // Look through the expressions whose value carries the call's: both arms
+  // of a conditional, '&' and '*', and a member of the call's result.
+  if (const auto *CO = dyn_cast<AbstractConditionalOperator>(E)) {
+    noteSafeCxxConstOverload(CO->getTrueExpr());
+    noteSafeCxxConstOverload(CO->getFalseExpr());
+    return;
+  }
+  if (const auto *UO = dyn_cast<UnaryOperator>(E)) {
+    if (UO->getOpcode() == UO_AddrOf || UO->getOpcode() == UO_Deref)
+      noteSafeCxxConstOverload(UO->getSubExpr());
+    return;
+  }
+  if (const auto *ME = dyn_cast<MemberExpr>(E)) {
+    noteSafeCxxConstOverload(ME->getBase());
+    return;
+  }
+  const CXXMethodDecl *MD = nullptr;
+  const Expr *Obj = nullptr;
+  if (const auto *MCE = dyn_cast<CXXMemberCallExpr>(E)) {
+    MD = MCE->getMethodDecl();
+    Obj = MCE->getImplicitObjectArgument();
+  } else if (const auto *OCE = dyn_cast<CXXOperatorCallExpr>(E)) {
+    MD = dyn_cast_or_null<CXXMethodDecl>(OCE->getDirectCallee());
+    if (OCE->getNumArgs() > 0)
+      Obj = OCE->getArg(0);
+  }
+  if (!MD || !Obj || !MD->isConst() || MD->isExplicitObjectMemberFunction())
+    return;
+  // 'this' is mutable in a non-const member function without 'mut'.
+  if (isa<CXXThisExpr>(Obj->IgnoreParenImpCasts()) ||
+      Obj->isInSafeCxxMutContext() ||
+      !PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
+                                  E->getExprLoc()))
+    return;
+  bool HasNonConst = false;
+  for (const NamedDecl *ND : MD->getParent()->lookup(MD->getDeclName())) {
+    const auto *Other = dyn_cast<CXXMethodDecl>(ND->getUnderlyingDecl());
+    if (!Other || Other == MD || Other->isConst() || Other->isStatic() ||
+        Other->getNumParams() != MD->getNumParams())
+      continue;
+    bool SameParams = true;
+    for (unsigned I = 0, N = MD->getNumParams(); I != N && SameParams; ++I)
+      SameParams = Context.hasSameType(Other->getParamDecl(I)->getType(),
+                                       MD->getParamDecl(I)->getType());
+    if (SameParams) {
+      HasNonConst = true;
+      break;
+    }
+  }
+  if (HasNonConst)
+    Diag(E->getBeginLoc(), diag::note_safecxx_const_overload)
+        << MD << safeCxxPrefixFixIts(E, "mut");
+}
+
 SmallVector<FixItHint, 2> Sema::safeCxxPrefixFixIts(const Expr *E,
                                                      StringRef Keyword) {
   SmallVector<FixItHint, 2> Fixes;

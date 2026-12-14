@@ -34,6 +34,7 @@
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/PointerIntPair.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
@@ -9288,6 +9289,14 @@ bool InitializationSequence::Diagnose(Sema &S,
   }
   else
     OnlyArg = nullptr;
+
+  // Safe C++: after the error, point at a call that chose a const overload
+  // because its object isn't in the mutable context.
+  llvm::scope_exit NoteConstOverload([&] {
+    if (OnlyArg && (Failure == FK_ConversionFailed ||
+                    Failure == FK_ReferenceInitDropsQualifiers))
+      S.noteSafeCxxConstOverload(OnlyArg);
+  });
 
   switch (Failure) {
   case FK_TooManyInitsForReference:

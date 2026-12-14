@@ -12659,6 +12659,8 @@ static void DiagnoseBadConversion(Sema &S, OverloadCandidate *Cand,
       S.Diag(Fn->getLocation(), diag::note_ovl_candidate_bad_cvr)
           << (unsigned)FnKindPair.first << (unsigned)FnKindPair.second << FnDesc
           << ToParamRange << FromTy << (CVR - 1) << I + 1;
+      if (CVR & Qualifiers::Const)
+        S.noteSafeCxxConstOverload(FromExpr);
     }
     MaybeEmitInheritedConstructorNote(S, Cand->FoundDecl);
     return;

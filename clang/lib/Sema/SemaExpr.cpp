@@ -15042,6 +15042,7 @@ static bool CheckForModifiableLvalue(Expr *E, SourceLocation Loc, Sema &S) {
     // simple const assignment.
     if (DiagID == 0) {
       DiagnoseConstAssignment(S, E, Loc);
+      S.noteSafeCxxConstOverload(E);
       return true;
     }
 

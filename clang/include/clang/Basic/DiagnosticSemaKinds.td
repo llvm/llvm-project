@@ -4494,6 +4494,9 @@ def err_safecxx_trivial_spec : Error<
   "only a destructor or a relocation constructor can be '= trivial'">;
 def err_safecxx_rel_array : Error<
   "relocation of an object of array type %0 is not supported">;
+def note_safecxx_const_overload : Note<
+  "the const overload of %0 is called because its object is not in the "
+  "mutable context; write 'mut' to call the non-const overload">;
 def note_ovl_candidate_safecxx_mutable_binding : Note<
   "candidate %sub{select_ovl_candidate_kind}0,1,2 not viable: binding a "
   "mutable reference for the %ordinal3 argument requires 'mut' or '&'">;
