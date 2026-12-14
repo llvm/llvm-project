@@ -927,4 +927,27 @@ define void @shuffle_ext_invalid(ptr %a, ptr %b) vscale_range(2,0) #0 {
   ret void
 }
 
+; Select mask with contiguous elements
+define void @contiguous_shuffle_select_v8i32(ptr %a, ptr %b, ptr %p) vscale_range(2,0) #0 {
+; CHECK-LABEL: contiguous_shuffle_select_v8i32:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ptrue p0.s, vl8
+; CHECK-NEXT:    ptrue p1.d, vl2
+; CHECK-NEXT:    ld1w { z0.s }, p0/z, [x1]
+; CHECK-NEXT:    ld1w { z2.s }, p0/z, [x0]
+; CHECK-NEXT:    mov z1.d, z0.d[3]
+; CHECK-NEXT:    mov z0.d, z0.d[2]
+; CHECK-NEXT:    mov v2.d[1], v2.d[1]
+; CHECK-NEXT:    fmov x8, d1
+; CHECK-NEXT:    mov v0.d[1], x8
+; CHECK-NEXT:    splice z2.d, p1, z2.d, z0.d
+; CHECK-NEXT:    st1w { z2.s }, p0, [x2]
+; CHECK-NEXT:    ret
+  %op1 = load <8 x i32>, ptr %a
+  %op2 = load <8 x i32>, ptr %b
+  %ret = shufflevector <8 x i32> %op1, <8 x i32> %op2, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
+  store <8 x i32> %ret, ptr %p
+  ret void
+}
+
 attributes #0 = { "target-features"="+sve" }
