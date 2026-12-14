@@ -13,6 +13,7 @@
 #include "clang/Lex/Lexer.h"
 #include "UnicodeCharSets.h"
 #include "clang/Basic/CharInfo.h"
+#include "clang/Basic/CharScan.h"
 #include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/IdentifierTable.h"
 #include "clang/Basic/LLVM.h"
@@ -1959,13 +1960,6 @@ bool Lexer::LexUnicodeIdentifierStart(Token &Result, uint32_t C,
   return true;
 }
 
-static const char *fastParseASCIIIdentifierScalar(const char *CurPtr) {
-  unsigned char C = *CurPtr;
-  while (isAsciiIdentifierContinue(C))
-    C = *++CurPtr;
-  return CurPtr;
-}
-
 #if LLVM_IS_X86
 // Fast path for lexing ASCII identifiers using SSE4.2 instructions.
 LLVM_TARGET_SSE42 static const char *
@@ -1991,7 +1985,9 @@ fastParseASCIIIdentifierSSE42(const char *CurPtr, const char *BufferEnd) {
     return CurPtr;
   }
 
-  return fastParseASCIIIdentifierScalar(CurPtr);
+  while (isAsciiIdentifierContinue(*CurPtr))
+    ++CurPtr;
+  return CurPtr;
 }
 #endif
 
@@ -2001,7 +1997,8 @@ static const char *fastParseASCIIIdentifier(const char *CurPtr,
   if (LLVM_LIKELY(LLVM_CPU_SUPPORTS_SSE42))
     return fastParseASCIIIdentifierSSE42(CurPtr, BufferEnd);
 #endif
-  return fastParseASCIIIdentifierScalar(CurPtr);
+  return charscan::skipWhile(CurPtr, BufferEnd,
+                             charscan::AsciiIdentifierContinue());
 }
 
 bool Lexer::LexIdentifierContinue(Token &Result, const char *CurPtr) {
@@ -2280,7 +2277,14 @@ bool Lexer::LexStringLiteral(Token &Result, const char *CurPtr,
     Diag(BufferPtr, LangOpts.CPlusPlus ? diag::warn_cxx98_compat_unicode_literal
                                        : diag::warn_c99_compat_unicode_literal);
 
-  char C = getAndAdvanceChar(CurPtr, Result);
+  // Read the next character that needs any handling, skipping over the others.
+  auto ReadInterestingChar = [&] {
+    CurPtr = charscan::skipUntil(
+        CurPtr, BufferEnd, charscan::AnyOf<'"', '\\', '?', '\n', '\r', '\0'>());
+    return getAndAdvanceChar(CurPtr, Result);
+  };
+
+  char C = ReadInterestingChar();
   while (C != '"') {
     // Skip escaped characters.  Escaped newlines will already be processed by
     // getAndAdvanceChar.
@@ -2328,7 +2332,7 @@ bool Lexer::LexStringLiteral(Token &Result, const char *CurPtr,
 
       NulCharacter = CurPtr-1;
     }
-    C = getAndAdvanceChar(CurPtr, Result);
+    C = ReadInterestingChar();
   }
 
   // If we are in C++11, lex the optional ud-suffix.
@@ -2407,6 +2411,7 @@ bool Lexer::LexRawStringLiteral(Token &Result, const char *CurPtr,
   CurPtr += PrefixLen + 1; // skip over prefix and '('
 
   while (true) {
+    CurPtr = charscan::skipUntil(CurPtr, BufferEnd, charscan::AnyOf<')'>());
     char C = *CurPtr++;
 
     if (C == ')') {
@@ -2443,7 +2448,15 @@ bool Lexer::LexAngledStringLiteral(Token &Result, const char *CurPtr) {
   // Does this string contain the \0 character?
   const char *NulCharacter = nullptr;
   const char *AfterLessPos = CurPtr;
-  char C = getAndAdvanceChar(CurPtr, Result);
+
+  // Read the next character that needs any handling, skipping over the others.
+  auto ReadInterestingChar = [&] {
+    CurPtr = charscan::skipUntil(
+        CurPtr, BufferEnd, charscan::AnyOf<'>', '\\', '?', '\n', '\r', '\0'>());
+    return getAndAdvanceChar(CurPtr, Result);
+  };
+
+  char C = ReadInterestingChar();
   while (C != '>') {
     // Skip escaped characters.  Escaped newlines will already be processed by
     // getAndAdvanceChar.
@@ -2465,7 +2478,7 @@ bool Lexer::LexAngledStringLiteral(Token &Result, const char *CurPtr) {
       }
       NulCharacter = CurPtr-1;
     }
-    C = getAndAdvanceChar(CurPtr, Result);
+    C = ReadInterestingChar();
   }
 
   // If a nul character existed in the string, warn about it.
@@ -2601,8 +2614,11 @@ bool Lexer::SkipWhitespace(Token &Result, const char *CurPtr) {
   // Skip consecutive spaces efficiently.
   while (true) {
     // Skip horizontal whitespace, especially space, very aggressively.
-    while (Char == ' ' || isHorizontalWhitespace(Char))
-      Char = *++CurPtr;
+    if (Char == ' ' || isHorizontalWhitespace(Char)) {
+      CurPtr = charscan::skipWhile(CurPtr + 1, BufferEnd,
+                                   charscan::HorizontalWhitespace());
+      Char = *CurPtr;
+    }
 
     // Otherwise if we have something other than whitespace, we're done.
     if (!isVerticalWhitespace(Char))
@@ -2685,13 +2701,13 @@ bool Lexer::SkipLineComment(Token &Result, const char *CurPtr) {
 
   char C;
   while (true) {
-    C = *CurPtr;
-    // Skip over characters in the fast loop.
-    while (isASCII(C) && C != 0 &&   // Potentially EOF.
-           C != '\n' && C != '\r') { // Newline or DOS-style newline.
-      C = *++CurPtr;
+    // Skip over characters up to EOF, newline or a non-ASCII character.
+    const char *RunStart = CurPtr;
+    CurPtr = charscan::skipUntil(CurPtr, BufferEnd,
+                                 charscan::NulOrNonASCIIOr<'\n', '\r'>());
+    if (CurPtr != RunStart)
       UnicodeDecodingAlreadyDiagnosed = false;
-    }
+    C = *CurPtr;
 
     if (!isASCII(C)) {
       unsigned Length = llvm::getUTF8SequenceSize(
@@ -2923,13 +2939,6 @@ static bool isEndOfBlockCommentWithEscapedNewLine(const char *CurPtr, Lexer *L,
   return true;
 }
 
-#ifdef __SSE2__
-#include <emmintrin.h>
-#elif __ALTIVEC__
-#include <altivec.h>
-#undef bool
-#endif
-
 /// We have just read from input the / and * characters that started a comment.
 /// Read until we find the * and / characters that terminate the comment.
 /// Note that we don't bother decoding trigraphs or escaped newlines in block
@@ -2980,88 +2989,17 @@ bool Lexer::SkipBlockComment(Token &Result, const char *CurPtr) {
 
   while (true) {
     // Skip over all non-interesting characters until we find end of buffer or a
-    // (probably ending) '/' character.
-    if (CurPtr + 24 < BufferEnd &&
-        // If there is a code-completion point avoid the fast scan because it
-        // doesn't check for '\0'.
-        !(PP && PP->getCodeCompletionFileLoc() == FileLoc)) {
-      // While not aligned to a 16-byte boundary.
-      while (C != '/' && (intptr_t)CurPtr % 16 != 0) {
-        if (!isASCII(C))
-          goto MultiByteUTF8;
-        C = *CurPtr++;
-      }
-      if (C == '/') goto FoundSlash;
-
-#ifdef __SSE2__
-      __m128i Slashes = _mm_set1_epi8('/');
-      while (CurPtr + 16 < BufferEnd) {
-        int Mask = _mm_movemask_epi8(*(const __m128i *)CurPtr);
-        if (LLVM_UNLIKELY(Mask != 0)) {
-          goto MultiByteUTF8;
-        }
-        // look for slashes
-        int cmp = _mm_movemask_epi8(_mm_cmpeq_epi8(*(const __m128i*)CurPtr,
-                                    Slashes));
-        if (cmp != 0) {
-          // Adjust the pointer to point directly after the first slash. It's
-          // not necessary to set C here, it will be overwritten at the end of
-          // the outer loop.
-          CurPtr += llvm::countr_zero<unsigned>(cmp) + 1;
-          goto FoundSlash;
-        }
-        CurPtr += 16;
-      }
-#elif __ALTIVEC__
-      __vector unsigned char LongUTF = {0x80, 0x80, 0x80, 0x80, 0x80, 0x80,
-                                        0x80, 0x80, 0x80, 0x80, 0x80, 0x80,
-                                        0x80, 0x80, 0x80, 0x80};
-      __vector unsigned char Slashes = {
-        '/', '/', '/', '/',  '/', '/', '/', '/',
-        '/', '/', '/', '/',  '/', '/', '/', '/'
-      };
-      while (CurPtr + 16 < BufferEnd) {
-        if (LLVM_UNLIKELY(
-                vec_any_ge(*(const __vector unsigned char *)CurPtr, LongUTF)))
-          goto MultiByteUTF8;
-        if (vec_any_eq(*(const __vector unsigned char *)CurPtr, Slashes)) {
-          break;
-        }
-        CurPtr += 16;
-      }
-
-#else
-      while (CurPtr + 16 < BufferEnd) {
-        bool HasNonASCII = false;
-        for (unsigned I = 0; I < 16; ++I)
-          HasNonASCII |= !isASCII(CurPtr[I]);
-
-        if (LLVM_UNLIKELY(HasNonASCII))
-          goto MultiByteUTF8;
-
-        bool HasSlash = false;
-        for (unsigned I = 0; I < 16; ++I)
-          HasSlash |= CurPtr[I] == '/';
-        if (HasSlash)
-          break;
-        CurPtr += 16;
-      }
-#endif
-
-      // It has to be one of the bytes scanned, increment to it and read one.
-      C = *CurPtr++;
-    }
-
-    // Loop to scan the remainder, warning on invalid UTF-8
-    // if the corresponding warning is enabled, emitting a diagnostic only once
-    // per sequence that cannot be decoded.
+    // (probably ending) '/' character. Warn on invalid UTF-8 if the
+    // corresponding warning is enabled, emitting a diagnostic only once per
+    // sequence that cannot be decoded.
     while (C != '/' && C != '\0') {
       if (isASCII(C)) {
         UnicodeDecodingAlreadyDiagnosed = false;
+        CurPtr = charscan::skipUntil(CurPtr, BufferEnd,
+                                     charscan::NulOrNonASCIIOr<'/'>());
         C = *CurPtr++;
         continue;
       }
-    MultiByteUTF8:
       // CurPtr is 1 code unit past C, so to decode
       // the codepoint, we need to read from the previous position.
       unsigned Length = llvm::getUTF8SequenceSize(
@@ -3078,7 +3016,6 @@ bool Lexer::SkipBlockComment(Token &Result, const char *CurPtr) {
     }
 
     if (C == '/') {
-  FoundSlash:
       if (CurPtr[-2] == '*')  // We found the final */.  We're done!
         break;
 

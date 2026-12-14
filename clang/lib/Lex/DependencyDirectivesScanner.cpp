@@ -16,6 +16,7 @@
 
 #include "clang/Lex/DependencyDirectivesScanner.h"
 #include "clang/Basic/CharInfo.h"
+#include "clang/Basic/CharScan.h"
 #include "clang/Basic/Diagnostic.h"
 #include "clang/Lex/LexDiagnostic.h"
 #include "clang/Lex/Lexer.h"
@@ -215,8 +216,9 @@ bool Scanner::reportError(const char *CurPtr, unsigned Err) {
 }
 
 static void skipOverSpaces(const char *&First, const char *const End) {
-  while (First != End && isHorizontalWhitespace(*First))
-    ++First;
+  if (First != End && isHorizontalWhitespace(*First))
+    First = charscan::skipWhile(First + 1, End,
+                                charscan::HorizontalWhitespace());
 }
 
 // Move back by one character, skipping escaped newlines (backslash + \n)
@@ -285,9 +287,7 @@ static void skipRawString(const char *&First, const char *const End) {
   StringRef Terminator(First, Last - First);
   for (;;) {
     // Move First to just past the next ")".
-    First = Last;
-    while (First != End && *First != ')')
-      ++First;
+    First = charscan::skipUntil(Last, End, charscan::AnyOf<')'>());
     if (First == End)
       return;
     ++First;
@@ -324,8 +324,13 @@ static unsigned isEOL(const char *First, const char *const End) {
 
 static void skipString(const char *&First, const char *const End) {
   assert(*First == '\'' || *First == '"' || *First == '<');
-  const char Terminator = *First == '<' ? '>' : *First;
-  for (++First; First != End && *First != Terminator; ++First) {
+  const signed char Terminator = *First == '<' ? '>' : *First;
+  for (++First;; ++First) {
+    First = charscan::skipUntil(First, End, [Terminator](auto C) {
+      return (C == Terminator) | (C == '\\') | (C == '\n') | (C == '\r');
+    });
+    if (First == End || *First == Terminator)
+      break;
     // String and character literals don't extend past the end of the line.
     if (isVerticalWhitespace(*First))
       return;
@@ -371,16 +376,17 @@ static void skipToNewlineRaw(const char *&First, const char *const End) {
     if (Len)
       return;
 
-    char LastNonWhitespace = ' ';
-    do {
-      if (!isHorizontalWhitespace(*First))
-        LastNonWhitespace = *First;
-      if (++First == End)
-        return;
-      Len = isEOL(First, End);
-    } while (!Len);
+    const char *LineStart = First;
+    First = charscan::skipUntil(First, End, charscan::AnyOf<'\n', '\r'>());
+    if (First == End)
+      return;
+    Len = isEOL(First, End);
 
-    if (LastNonWhitespace != '\\')
+    // Check whether the newline is escaped.
+    const char *Last = First - 1;
+    while (Last != LineStart && isHorizontalWhitespace(*Last))
+      --Last;
+    if (*Last != '\\')
       return;
 
     First += Len;
@@ -400,11 +406,15 @@ static void skipBlockComment(const char *&First, const char *const End) {
     First = End;
     return;
   }
-  for (First += 3; First != End; ++First)
-    if (First[-1] == '*' && First[0] == '/') {
+  for (First += 3;; ++First) {
+    First = charscan::skipUntil(First, End, charscan::AnyOf<'/'>());
+    if (First == End)
+      return;
+    if (First[-1] == '*') {
       ++First;
       return;
     }
+  }
 }
 
 /// \returns True if the current single quotation mark character is a C++14
@@ -446,6 +456,20 @@ void Scanner::skipLine(const char *&First, const char *const End) {
     // before a new-line character:
     char LastNonWhitespace = ' ';
     while (First != End && !isVerticalWhitespace(*First)) {
+      // Skip over characters that need no special handling.
+      const char *RunEnd = charscan::skipUntil(
+          First, End, charscan::AnyOf<'\n', '\r', '"', '\'', '\\', '/'>());
+      if (RunEnd != First) {
+        LastTokenPtr = RunEnd - 1;
+        const char *Last = LastTokenPtr;
+        while (Last != First && isWhitespace(*Last))
+          --Last;
+        if (!isWhitespace(*Last))
+          LastNonWhitespace = *Last;
+        First = RunEnd;
+        continue;
+      }
+
       // Iterate over strings correctly to avoid comments and newlines.
       if (*First == '"' ||
           (*First == '\'' && !isQuoteCppDigitSeparator(Start, First, End))) {
