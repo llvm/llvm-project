@@ -5367,12 +5367,12 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
       JA.isHostOffloading(Action::OFK_SYCL) ||
       (JA.isHostOffloading(C.getActiveOffloadKinds()));
 
-  // CUDA and HIP default to non-RDC; SYCL decides in
-  // isSYCLRelocatableDeviceCode.
+  // CUDA and HIP default to non-RDC. The SYCL default comes from
+  // isSYCLRelocatableDeviceCode. -fgpu-rdc or -fno-gpu-rdc for this job, e.g.
+  // from -Xarch_device, overrides the default.
   bool IsRDCMode =
-      IsSYCL ? isSYCLRelocatableDeviceCode(C.getInputArgs())
-             : Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc,
-                            /*Default=*/false);
+      Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc,
+                   IsSYCL && isSYCLRelocatableDeviceCode(C.getInputArgs()));
 
   auto LTOMode = TC.getLTOMode(Args, JA.getOffloadingDeviceKind());
   bool IsUsingLTO = LTOMode != LTOK_None;

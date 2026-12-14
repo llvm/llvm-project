@@ -118,6 +118,27 @@
 // RUN:   --offload-arch=sm_80 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-SYCL-RDC %s
 
+/// --no-offload-arch applies in order: a removed Intel GPU doesn't count, and
+/// an Intel GPU that is left still selects the non-relocatable default.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=xe-pvc --no-offload-arch=all -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-SYCL-RDC,CHK-SYCL-RDC-HOST %s
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=xe-pvc --no-offload-arch=xe-pvc -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-SYCL-RDC,CHK-SYCL-RDC-HOST %s
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=xe-pvc,xe-bmg-g21 --no-offload-arch=xe-pvc -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-ARCH-NORDC %s
+
+/// -Xarch_device -fno-gpu-rdc and -Xarch_device -fgpu-rdc decide for the
+/// device compilation.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fsycl-device-only \
+// RUN:   -Xarch_device -fno-gpu-rdc -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-SYCL-NORDC %s
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fsycl-device-only \
+// RUN:   --offload-arch=igca_30r -Xarch_device -fgpu-rdc -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-SYCL-RDC %s
+
 /// -S also works with the non-relocatable default.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=igca_30r -S %s 2>&1 \

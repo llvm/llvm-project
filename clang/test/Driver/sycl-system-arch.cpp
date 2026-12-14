@@ -27,3 +27,12 @@
 // RUN:   --offload-arch=native --offload-arch-tool=%t/offload_arch_sm_70_gfx90a \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefix=NO-GPU %s
 // NO-GPU: error: cannot determine sycl architecture: No GPU detected in the system
+
+/// With -foffload-via-llvm, --offload-arch=native may find only NVIDIA and AMD
+/// GPUs, so it keeps the relocatable default.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -foffload-via-llvm \
+// RUN:   --offload-arch=native --offload-arch-tool=%t/offload_arch_sm_70_gfx90a \
+// RUN:   -c %s 2>&1 | FileCheck -check-prefix=VIA-LLVM %s
+// VIA-LLVM-NOT: error:
+// VIA-LLVM: "-cc1"{{.*}} "-triple" "{{nvptx64|amdgcn|amdgpu}}{{[^"]*}}" {{.*}} "-fgpu-rdc"
+// VIA-LLVM-NOT: "--emit-fatbin-only"

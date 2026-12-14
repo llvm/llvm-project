@@ -2539,18 +2539,37 @@ bool tools::isSYCLRelocatableDeviceCode(const ArgList &Args) {
   if (const Arg *A =
           Args.getLastArg(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc))
     return A->getOption().matches(options::OPT_fgpu_rdc);
-  // The non-RDC default is for Intel GPUs only, e.g. xe-mtl-u, igca_30r or
-  // "native", which detects Intel GPUs for SYCL. Other names, e.g. sm_80, keep
-  // the RDC default.
-  return llvm::none_of(
-      Args.filtered(options::OPT_offload_arch_EQ), [](const Arg *A) {
-        return llvm::any_of(A->getValues(), [](StringRef Value) {
-          if (Value == "native")
-            return true;
-          OffloadArch Arch = StringToOffloadArch(Value);
-          return Arch.isIntelGPUPhysicalDevice() || Arch.isIntelGPUVirtualArch();
-        });
-      });
+  // The non-RDC default is for Intel GPUs and IGCA targets only, e.g. xe-mtl-u
+  // or igca_30r; other names, e.g. sm_80, keep the RDC default. Apply
+  // --offload-arch and --no-offload-arch in order, as the driver does, so a
+  // removed name doesn't count.
+  // "native" asks offload-arch for Intel GPUs only, unless -foffload-via-llvm
+  // is given, which lets it find any GPU.
+  bool NativeIsIntelGPU = !Args.hasFlag(options::OPT_foffload_via_llvm,
+                                        options::OPT_fno_offload_via_llvm,
+                                        /*Default=*/false);
+  bool HasNative = false;
+  SmallVector<OffloadArch, 4> IntelGPUArchs;
+  for (const Arg *A : Args.filtered(options::OPT_offload_arch_EQ,
+                                    options::OPT_no_offload_arch_EQ)) {
+    bool IsAdd = A->getOption().matches(options::OPT_offload_arch_EQ);
+    for (StringRef Value : A->getValues()) {
+      if (!IsAdd && Value == "all") {
+        IntelGPUArchs.clear();
+        HasNative = false;
+      } else if (Value == "native") {
+        HasNative = IsAdd && NativeIsIntelGPU;
+      } else if (OffloadArch Arch = StringToOffloadArch(Value);
+                 Arch.isIntelGPUPhysicalDevice() ||
+                 Arch.isIntelGPUVirtualArch()) {
+        if (IsAdd)
+          IntelGPUArchs.push_back(Arch);
+        else
+          llvm::erase(IntelGPUArchs, Arch);
+      }
+    }
+  }
+  return !HasNative && IntelGPUArchs.empty();
 }
 
 enum class LibGccType { UnspecifiedLibGcc, StaticLibGcc, SharedLibGcc };
