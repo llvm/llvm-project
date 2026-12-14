@@ -1160,6 +1160,23 @@
 ; LINUX-NEXT: declare double @__adddf3(double, double) [[NOMEM_ATTRS:#[0-9]+]]
 ; LINUX-NEXT: declare fp128 @__addkf3(fp128, fp128) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare float @__addsf3(float, float) [[NOMEM_ATTRS]]
+; LINUX-NEXT: declare void @__asan_after_dynamic_init() [[NOUNWIND_ATTRS:#[0-9]+]]
+; LINUX-NEXT: declare void @__asan_alloca_poison(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_allocas_unpoison(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_before_dynamic_init(i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_handle_no_return() [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_init() [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_poison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_register_elf_globals(i64, i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_exp_load_n(i64, i64, i32 zeroext) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_exp_store_n(i64, i64, i32 zeroext) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_load_n(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_load_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_store_n(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_store_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_unpoison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_unregister_elf_globals(i64, i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_version_mismatch_check_v8() [[NOUNWIND_ATTRS]]
 ; LINUX-NEXT: declare i64 @__ashldi3(i64, i32 signext) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare signext i16 @__ashlhi3(i16 signext, i32 signext) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare signext i32 @__ashlsi3(i32 signext, i32 signext) [[NOMEM_ATTRS]]
@@ -1404,6 +1421,8 @@
 ; LINUX-NEXT: declare float @__powisf2(float, i32 signext) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare ppc_fp128 @__powitf2(ppc_fp128, i32 signext) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare ppc_fp128 @__powl_finite(ppc_fp128, ppc_fp128) [[ERRNO_ATTRS]]
+; LINUX-NEXT: declare void @__sanitizer_ptr_cmp(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__sanitizer_ptr_sub(i64, i64) [[NOUNWIND_ATTRS]]
 ; LINUX-NEXT: declare void @__stack_chk_fail() [[NORETURN_ATTRS:#[0-9]+]]
 ; LINUX-NEXT: declare double @__subdf3(double, double) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare fp128 @__subkf3(fp128, fp128) [[NOMEM_ATTRS]]
@@ -1703,6 +1722,7 @@
 ; LINUX-NEXT: declare ppc_fp128 @truncl(ppc_fp128) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; LINUX-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
+; LINUX-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
 ; LINUX-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
 ; LINUX-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }
 ; LINUX-NEXT: attributes [[ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }

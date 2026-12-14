@@ -21,6 +21,20 @@ module m
   !dir$ align(64) :: f, g
   real, allocatable :: f(:)
   real, pointer :: g(:)
+  ! Neither does a named constant, a coarray or a Cray pointee, to which
+  ! the directive does not apply.
+  !dir$ align(64) :: h, i, j
+  real, parameter :: h = 1.0
+  real :: i[*]
+  real :: j(4)
+  pointer (jp, j)
+contains
+  ! Neither does a dummy argument or a function result.
+  function k(x)
+    !dir$ align(64) :: x, k
+    real :: x(4), k(4)
+    k = x
+  end function
 end
 
 !Expect: m.mod
@@ -35,6 +49,16 @@ end
 !real(4)::e2
 !real(4),allocatable::f(:)
 !real(4),pointer::g(:)
+!real(4),parameter::h=1._4
+!real(4)::i[1_8:*]
+!real(4)::j(1_8:4_8)
+!integer(8)::jp
+!pointer(jp,j)
 !common/blk/d
 !equivalence(e1,e2)
+!contains
+!function k(x)
+!real(4)::x(1_8:4_8)
+!real(4)::k(1_8:4_8)
+!end
 !end

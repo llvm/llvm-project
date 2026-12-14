@@ -54,6 +54,47 @@
 // NO-FEATURES-NOT: "-msramecc"
 // NO-FEATURES-NOT: "-mno-sramecc"
 
+/// gfx1250 has sramecc hardwired on with no on/off modes, so a plain -mcpu
+/// should not synthesize flags either.
+// RUN: %clang -### --target=amdgcn-amd-amdhsa -mcpu=gfx1250 %s 2>&1 | \
+// RUN:   FileCheck -check-prefix=HARDWIRED %s
+// RUN: %clang -### --target=amdgpu12.50-amd-amdhsa %s 2>&1 | \
+// RUN:   FileCheck -check-prefix=HARDWIRED %s
+// HARDWIRED-NOT: "-m{{(no-)?}}sramecc"
+// HARDWIRED-NOT: "-m{{(no-)?}}xnack"
+
+/// Mode flags for a feature without on/off modes are ignored.
+// RUN: %clang -### --target=amdgcn-amd-amdhsa -mcpu=gfx1250 -msramecc %s 2>&1 | \
+// RUN:   FileCheck -check-prefix=IGNORED-SRAMECC-ON %s
+// RUN: %clang -### --target=amdgpu12.50-amd-amdhsa -msramecc %s 2>&1 | \
+// RUN:   FileCheck -check-prefix=IGNORED-SRAMECC-ON %s
+// IGNORED-SRAMECC-ON: warning: ignoring '-msramecc' option as it is not currently supported for target 'gfx1250'
+// IGNORED-SRAMECC-ON-NOT: "-msramecc"
+
+// RUN: %clang -### --target=amdgcn-amd-amdhsa -mcpu=gfx1250 -mno-sramecc %s 2>&1 | \
+// RUN:   FileCheck -check-prefix=IGNORED-SRAMECC-OFF %s
+// RUN: %clang -### --target=amdgpu12.50-amd-amdhsa -mno-sramecc %s 2>&1 | \
+// RUN:   FileCheck -check-prefix=IGNORED-SRAMECC-OFF %s
+// IGNORED-SRAMECC-OFF: warning: ignoring '-mno-sramecc' option as it is not currently supported for target 'gfx1250'
+// IGNORED-SRAMECC-OFF-NOT: "-mno-sramecc"
+
+// RUN: %clang -### --target=amdgcn-amd-amdhsa -mcpu=gfx1100 -mxnack %s 2>&1 | \
+// RUN:   FileCheck -check-prefix=IGNORED-XNACK %s
+// RUN: %clang -### --target=amdgpu11.00-amd-amdhsa -mxnack %s 2>&1 | \
+// RUN:   FileCheck -check-prefix=IGNORED-XNACK %s
+// IGNORED-XNACK: warning: ignoring '-mxnack' option as it is not currently supported for target 'gfx1100'
+// IGNORED-XNACK-NOT: "-mxnack"
+
+/// The flags are kept for a processor with on/off modes, and when there is no
+/// processor to check against.
+// RUN: %clang -### --target=amdgpu9.0a-amd-amdhsa -mxnack -mno-sramecc %s 2>&1 | \
+// RUN:   FileCheck -check-prefix=KEPT %s
+// RUN: %clang -### --target=amdgcn-amd-amdhsa -mxnack -mno-sramecc %s 2>&1 | \
+// RUN:   FileCheck -check-prefix=KEPT %s
+// KEPT-NOT: warning:
+// KEPT: "-mxnack"
+// KEPT-SAME: "-mno-sramecc"
+
 // Test target ID features are synthesized as flags
 // RUN: %clang -### --target=amdgcn-amd-amdhsa -mcpu=gfx90a:xnack+ %s 2>&1 | \
 // RUN:   FileCheck -check-prefix=TARGETID-XNACK %s

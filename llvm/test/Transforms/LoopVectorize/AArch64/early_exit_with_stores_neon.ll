@@ -13,7 +13,7 @@ define i64 @early_exit_store_trunc_iv(ptr noalias dereferenceable(1024) %src, pt
 ; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <16 x i8> [[BROADCAST_SPLATINSERT]], <16 x i8> poison, <16 x i32> zeroinitializer
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
-; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE30:.*]] ]
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE_INTERIM:.*]] ]
 ; CHECK-NEXT:    [[TMP0:%.*]] = trunc i64 [[INDEX]] to i8
 ; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i8>, ptr [[TMP1]], align 1
@@ -155,7 +155,7 @@ define i64 @early_exit_store_trunc_iv(ptr noalias dereferenceable(1024) %src, pt
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE28]]
 ; CHECK:       [[PRED_STORE_CONTINUE28]]:
 ; CHECK-NEXT:    [[TMP64:%.*]] = extractelement <16 x i1> [[TMP5]], i64 15
-; CHECK-NEXT:    br i1 [[TMP64]], label %[[PRED_STORE_IF29:.*]], label %[[PRED_STORE_CONTINUE30]]
+; CHECK-NEXT:    br i1 [[TMP64]], label %[[PRED_STORE_IF29:.*]], label %[[PRED_STORE_CONTINUE30:.*]]
 ; CHECK:       [[PRED_STORE_IF29]]:
 ; CHECK-NEXT:    [[TMP65:%.*]] = add i64 [[INDEX]], 15
 ; CHECK-NEXT:    [[TMP66:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP65]]
@@ -166,12 +166,14 @@ define i64 @early_exit_store_trunc_iv(ptr noalias dereferenceable(1024) %src, pt
 ; CHECK-NEXT:    [[TMP68:%.*]] = call i1 @llvm.vector.reduce.or.v16i1(<16 x i1> [[TMP3]])
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 16
 ; CHECK-NEXT:    [[TMP69:%.*]] = icmp eq i64 [[INDEX_NEXT]], 1024
-; CHECK-NEXT:    [[TMP70:%.*]] = or i1 [[TMP68]], [[TMP69]]
-; CHECK-NEXT:    br i1 [[TMP70]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
+; CHECK-NEXT:    br i1 [[TMP68]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[PRED_STORE_CONTINUE_INTERIM]]
+; CHECK:       [[PRED_STORE_CONTINUE_INTERIM]]:
+; CHECK-NEXT:    br i1 [[TMP69]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
+; CHECK-NEXT:    br label %[[EXIT:.*]]
+; CHECK:       [[VECTOR_EARLY_EXIT]]:
 ; CHECK-NEXT:    [[TMP71:%.*]] = add i64 [[INDEX]], [[TMP4]]
-; CHECK-NEXT:    [[TMP72:%.*]] = icmp eq i64 [[TMP71]], 1024
-; CHECK-NEXT:    br i1 [[TMP72]], label %[[EXIT:.*]], label %[[SCALAR_PH:.*]]
+; CHECK-NEXT:    br label %[[SCALAR_PH:.*]]
 ; CHECK:       [[SCALAR_PH]]:
 ; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; CHECK:       [[LOOP_HEADER]]:

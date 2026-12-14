@@ -2239,7 +2239,8 @@ void Sema::DiagnoseUnusedButSetDecl(const VarDecl *VD,
     return;
 
   //  In C++, `_` variables behave as if they were maybe_unused
-  if (VD->hasAttr<UnusedAttr>() || VD->isPlaceholderVar(getLangOpts()))
+  if (VD->hasAttr<UnusedAttr>() || VD->hasAttr<UsedAttr>() ||
+      VD->isPlaceholderVar(getLangOpts()))
     return;
 
   const auto *Ty = VD->getType().getTypePtr()->getBaseElementTypeUnsafe();
@@ -9416,19 +9417,6 @@ bool Sema::CheckVariableDeclaration(VarDecl *NewVD, LookupResult &Previous) {
   return false;
 }
 
-void Sema::CheckPragmaWeakAliasRedeclaration(NamedDecl *NewD,
-                                             LookupResult &Previous) {
-  assert(CurContext->isTranslationUnit() &&
-         "#pragma weak alias is declared at translation unit scope");
-  if (auto *FD = dyn_cast<FunctionDecl>(NewD))
-    CheckFunctionDeclaration(TUScope, FD, Previous,
-                             /*IsMemberSpecialization=*/false,
-                             /*DeclIsDefn=*/false);
-  else
-    CheckVariableDeclaration(cast<VarDecl>(NewD), Previous);
-  checkAttributesAfterMerging(*this, *NewD);
-}
-
 bool Sema::AddOverriddenMethods(CXXRecordDecl *DC, CXXMethodDecl *MD) {
   llvm::SmallPtrSet<const CXXMethodDecl*, 4> Overridden;
 
@@ -16519,14 +16507,8 @@ LambdaScopeInfo *Sema::RebuildLambdaScopeInfo(CXXMethodDecl *CallOperator) {
   LSI->AfterParameterList = CurContext == CallOperator;
   LSI->BeforeCompoundStatement = false;
 
-  // GLTemplateParameterList is necessary for getCurGenericLambda() which is
-  // used at the point of dealing with potential captures.
-  //
-  // We don't use LambdaClass->isGenericLambda() because this value doesn't
-  // flip for instantiated generic lambdas, where no FunctionTemplateDecls are
-  // associated. (Technically, we could recover that list from their
-  // instantiation patterns, but for now, the GLTemplateParameterList seems
-  // unnecessary in these cases.)
+  // A generic lambda's call operator specialization has no template parameter
+  // list, even though the closure is still marked as generic.
   if (FunctionTemplateDecl *FTD = CallOperator->getDescribedFunctionTemplate())
     LSI->GLTemplateParameterList = FTD->getTemplateParameters();
   const LambdaCaptureDefault LCD = LambdaClass->getLambdaCaptureDefault();
@@ -18473,8 +18455,6 @@ Sema::ActOnTag(Scope *S, unsigned TagSpec, TagUseKind TUK, SourceLocation KWLoc,
       // parsing of the struct).
       if (TUK == TagUseKind::Definition &&
           (!SkipBody || !SkipBody->ShouldSkip)) {
-        if (LangOpts.HLSL)
-          RD->addAttr(PackedAttr::CreateImplicit(Context));
         AddAlignmentAttributesForRecord(RD);
         AddMsStructLayoutForRecord(RD);
       }
@@ -19163,6 +19143,10 @@ CreateNewDecl:
                                cast_or_null<RecordDecl>(PrevDecl));
   }
 
+  // Impossible to declare struct/union/class in enum.
+  if (TUK == TagUseKind::Declaration && DC->getDeclKind() == Decl::Enum)
+    Invalid = true;
+
   // Only C23 and later allow defining new types in 'offsetof()'.
   if (OOK != OffsetOfKind::Outside && TUK == TagUseKind::Definition &&
       !getLangOpts().CPlusPlus && !getLangOpts().C23)
@@ -19217,8 +19201,6 @@ CreateNewDecl:
     // the #pragma tokens are effectively skipped over during the
     // parsing of the struct).
     if (TUK == TagUseKind::Definition && (!SkipBody || !SkipBody->ShouldSkip)) {
-      if (LangOpts.HLSL)
-        RD->addAttr(PackedAttr::CreateImplicit(Context));
       AddAlignmentAttributesForRecord(RD);
       AddMsStructLayoutForRecord(RD);
     }

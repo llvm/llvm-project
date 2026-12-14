@@ -14,6 +14,23 @@
 ; LINUX-NEXT: declare float @__addsf3(float, float) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare fp128 @__addtf3(fp128, fp128) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare x86_fp80 @__addxf3(x86_fp80, x86_fp80) [[NOMEM_ATTRS]]
+; LINUX-NEXT: declare void @__asan_after_dynamic_init() [[NOUNWIND_ATTRS:#[0-9]+]]
+; LINUX-NEXT: declare void @__asan_alloca_poison(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_allocas_unpoison(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_before_dynamic_init(i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_handle_no_return() [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_init() [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_poison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_register_elf_globals(i64, i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_exp_load_n(i64, i64, i32) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_exp_store_n(i64, i64, i32) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_load_n(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_load_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_store_n(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_store_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_unpoison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_unregister_elf_globals(i64, i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_version_mismatch_check_v8() [[NOUNWIND_ATTRS]]
 ; LINUX-NEXT: declare i64 @__ashldi3(i64, i32) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare signext i16 @__ashlhi3(i16 signext, i32) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i32 @__ashlsi3(i32, i32) [[NOMEM_ATTRS]]
@@ -251,6 +268,8 @@
 ; LINUX-NEXT: declare fp128 @__powitf2(fp128, i32) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare x86_fp80 @__powixf2(x86_fp80, i32) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare x86_fp80 @__powl_finite(x86_fp80, x86_fp80) [[ERRNO_ATTRS]]
+; LINUX-NEXT: declare void @__sanitizer_ptr_cmp(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__sanitizer_ptr_sub(i64, i64) [[NOUNWIND_ATTRS]]
 ; LINUX-NEXT: declare void @__stack_chk_fail() [[NORETURN_ATTRS:#[0-9]+]]
 ; LINUX-NEXT: declare double @__subdf3(double, double) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare float @__subsf3(float, float) [[NOMEM_ATTRS]]
@@ -553,6 +572,7 @@
 ; LINUX-NEXT: declare x86_fp80 @truncl(x86_fp80) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; LINUX-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
+; LINUX-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
 ; LINUX-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
 ; LINUX-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }
 ; LINUX-NEXT: attributes [[ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
@@ -575,6 +595,23 @@
 ; FREEBSD-NEXT: declare float @__addsf3(float, float) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare fp128 @__addtf3(fp128, fp128) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare x86_fp80 @__addxf3(x86_fp80, x86_fp80) [[NOMEM_ATTRS]]
+; FREEBSD-NEXT: declare void @__asan_after_dynamic_init() [[NOUNWIND_ATTRS:#[0-9]+]]
+; FREEBSD-NEXT: declare void @__asan_alloca_poison(i64, i64) [[NOUNWIND_ATTRS]]
+; FREEBSD-NEXT: declare void @__asan_allocas_unpoison(i64, i64) [[NOUNWIND_ATTRS]]
+; FREEBSD-NEXT: declare void @__asan_before_dynamic_init(i64) [[NOUNWIND_ATTRS]]
+; FREEBSD-NEXT: declare void @__asan_handle_no_return() [[NOUNWIND_ATTRS]]
+; FREEBSD-NEXT: declare void @__asan_init() [[NOUNWIND_ATTRS]]
+; FREEBSD-NEXT: declare void @__asan_poison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; FREEBSD-NEXT: declare void @__asan_register_elf_globals(i64, i64, i64) [[NOUNWIND_ATTRS]]
+; FREEBSD-NEXT: declare void @__asan_report_exp_load_n(i64, i64, i32) [[NOUNWIND_ATTRS]]
+; FREEBSD-NEXT: declare void @__asan_report_exp_store_n(i64, i64, i32) [[NOUNWIND_ATTRS]]
+; FREEBSD-NEXT: declare void @__asan_report_load_n(i64, i64) [[NOUNWIND_ATTRS]]
+; FREEBSD-NEXT: declare void @__asan_report_load_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; FREEBSD-NEXT: declare void @__asan_report_store_n(i64, i64) [[NOUNWIND_ATTRS]]
+; FREEBSD-NEXT: declare void @__asan_report_store_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; FREEBSD-NEXT: declare void @__asan_unpoison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; FREEBSD-NEXT: declare void @__asan_unregister_elf_globals(i64, i64, i64) [[NOUNWIND_ATTRS]]
+; FREEBSD-NEXT: declare void @__asan_version_mismatch_check_v8() [[NOUNWIND_ATTRS]]
 ; FREEBSD-NEXT: declare i64 @__ashldi3(i64, i32) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare signext i16 @__ashlhi3(i16 signext, i32) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare i32 @__ashlsi3(i32, i32) [[NOMEM_ATTRS]]
@@ -805,6 +842,8 @@
 ; FREEBSD-NEXT: declare fp128 @__powitf2(fp128, i32) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare x86_fp80 @__powixf2(x86_fp80, i32) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare x86_fp80 @__powl_finite(x86_fp80, x86_fp80) [[NOMEM_ATTRS]]
+; FREEBSD-NEXT: declare void @__sanitizer_ptr_cmp(i64, i64) [[NOUNWIND_ATTRS]]
+; FREEBSD-NEXT: declare void @__sanitizer_ptr_sub(i64, i64) [[NOUNWIND_ATTRS]]
 ; FREEBSD-NEXT: declare void @__stack_chk_fail() [[NORETURN_ATTRS:#[0-9]+]]
 ; FREEBSD-NEXT: declare double @__subdf3(double, double) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare float @__subsf3(float, float) [[NOMEM_ATTRS]]
@@ -1061,6 +1100,7 @@
 ; FREEBSD-NEXT: declare x86_fp80 @truncl(x86_fp80) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; FREEBSD-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
+; FREEBSD-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
 ; FREEBSD-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
 ; FREEBSD-NEXT: attributes [[ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 ; FREEBSD-NEXT: attributes [[ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: write) }

@@ -832,9 +832,8 @@ static bool canEmitAttrVerifier(Attribute attr, bool isEmittingForOp) {
   Pred pred = attr.getPredicate();
   if (pred.isNull())
     return false;
-  std::string condition = pred.getCondition();
-  return !condition.empty() &&
-         (!StringRef(condition).contains("$_op") || isEmittingForOp);
+  return !pred.getCondition().empty() &&
+         (!constraintReferencesOp(attr) || isEmittingForOp);
 }
 
 // Generate attribute verification. If an op instance is not available, then

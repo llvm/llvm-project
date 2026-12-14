@@ -4,6 +4,8 @@
 // RUN:   -fclang-abi-compat=23 | FileCheck %s --check-prefix=COMPAT
 // RUN: %clang_cc1 -triple sparcv9-unknown-unknown -emit-llvm %s -o - \
 // RUN:   -fpack-struct=1 | FileCheck %s --check-prefix=PACK-STRUCT
+// RUN: %clang_cc1 -triple sparcv9-unknown-unknown -emit-llvm %s -o - \
+// RUN:   -fpack-struct | FileCheck %s --check-prefix=PACK-ALL
 
 // GCC never passes or returns a union, or a struct with a packed field, in
 // floating-point registers on SPARC64. A struct declared packed has all of its
@@ -200,15 +202,15 @@ struct pragma_packed {
 struct pragma_packed pragma_packed(struct pragma_packed x) { return x; }
 
 // As in GCC, -fpack-struct=1 does not make the fields packed, so f stays in a
-// floating-point register. FIXME: GCC's -fpack-struct without =N does make
-// every struct packed, so GCC passes this struct in integer registers. The
-// driver turns -fpack-struct into -fpack-struct=1, so Clang does not match.
+// floating-point register. -fpack-struct without =N makes every struct packed,
+// so the struct is passed in integer registers.
 struct pack_struct {
   float f;
   int i;
 };
 
 // PACK-STRUCT-LABEL: define{{.*}} inreg %struct.pack_struct @pack_struct(float inreg %x.coerce0, i32 inreg %x.coerce1)
+// PACK-ALL-LABEL: define{{.*}} i64 @pack_struct(i64 %x.coerce)
 struct pack_struct pack_struct(struct pack_struct x) { return x; }
 
 // A misaligned double is passed in integer registers, like any misaligned

@@ -714,6 +714,24 @@ TEST_F(DeserializationTest, FunctionMalformedLabelFailure) {
   expectDiagnostic("OpLabel should only have result <id>");
 }
 
+TEST_F(DeserializationTest, ExecutionModeIdUnknownOperandFailure) {
+  addHeader();
+  auto voidType = addVoidType();
+  auto fnType = addFunctionType(voidType, {});
+  auto fnID = addFunction(voidType, fnType);
+  addInstruction(spirv::Opcode::OpLabel, {nextID++});
+  addReturn();
+  addFunctionEnd();
+  addInstruction(
+      spirv::Opcode::OpExecutionModeId,
+      {fnID,
+       static_cast<uint32_t>(spirv::ExecutionMode::SubgroupsPerWorkgroupId),
+       100});
+
+  ASSERT_FALSE(deserialize());
+  expectDiagnostic("unknown <id> 100 in OpExecutionModeId");
+}
+
 //===----------------------------------------------------------------------===//
 // Switch
 //===----------------------------------------------------------------------===//
