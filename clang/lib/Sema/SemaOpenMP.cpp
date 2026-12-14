@@ -7960,6 +7960,17 @@ ExprResult SemaOpenMP::ActOnOpenMPCall(ExprResult Call, Scope *Scope,
          CalleeFnDecl->specific_attrs<OMPDeclareVariantAttr>()) {
       Expr *VariantRef = A->getVariantFuncRef();
 
+      // OpenMP 6.0, 9.6: on a non-host device, a variant with append_args or
+      // adjust_args using need_device_ptr or need_device_addr is not a
+      // replacement candidate.
+      if (getLangOpts().OpenMPIsTargetDevice &&
+          (A->appendArgs_size() > 0 ||
+           llvm::any_of(A->adjustArgs(), [](const OMPAdjustArgsDescriptor *D) {
+             return D->AdjustOp == OMPC_ADJUST_ARGS_need_device_ptr ||
+                    D->AdjustOp == OMPC_ADJUST_ARGS_need_device_addr;
+           })))
+        continue;
+
       VariantMatchInfo VMI;
       OMPTraitInfo &TI = A->getTraitInfo();
       TI.getAsVariantMatchInfo(Context, VMI);
@@ -8087,6 +8098,12 @@ SemaOpenMP::checkOpenMPDeclareVariantFunction(SemaOpenMP::DeclGroupPtrTy DG,
     Diag(SR.getBegin(), diag::err_omp_function_expected) << VariantId;
     return std::nullopt;
   }
+
+  // Drop the directive if an expression already failed; RecoveryExpr is
+  // instantiation-dependent and would otherwise bypass validation below.
+  auto ContainsErrors = [](Expr *&E, bool) { return E && E->containsErrors(); };
+  if (VariantRef->containsErrors() || TI.anyScoreOrCondition(ContainsErrors))
+    return std::nullopt;
 
   auto ShouldDelayChecks = [](Expr *&E, bool) {
     return E && (E->isTypeDependent() || E->isValueDependent() ||
