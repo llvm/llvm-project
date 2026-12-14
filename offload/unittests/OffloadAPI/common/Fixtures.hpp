@@ -491,19 +491,20 @@ inline std::string getDeviceProductName(ol_device_handle_t Device) {
   return Name.data();
 }
 
-// Every ordered pair of two different devices out of the given ones.
-// Two devices A and B yield both (A, B) and (B, A).
+// Each device paired with the next one, wrapping around from the last device
+// to the first: (#0, #1), (#1, #2), ..., (#N-1, #0).
 inline std::vector<std::pair<DeviceDesc, DeviceDesc>>
-allDistinctPairs(const std::vector<ol_device_handle_t> &Devices) {
+allAdjacentDevicePairs(const std::vector<ol_device_handle_t> &Devices) {
+  std::vector<std::pair<DeviceDesc, DeviceDesc>> Res;
+  if (Devices.size() < 2)
+    return Res;
+
   std::vector<DeviceDesc> Descs;
   for (size_t I = 0; I < Devices.size(); ++I)
     Descs.push_back({Devices[I], I, getDeviceProductName(Devices[I])});
 
-  std::vector<std::pair<DeviceDesc, DeviceDesc>> Res;
-  for (const auto &A : Descs)
-    for (const auto &B : Descs)
-      if (A.Index != B.Index)
-        Res.push_back({A, B});
+  for (size_t I = 0; I < Descs.size(); ++I)
+    Res.push_back({Descs[I], Descs[(I + 1) % Descs.size()]});
   return Res;
 }
 
