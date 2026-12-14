@@ -372,6 +372,19 @@ def ROCDLGlobalBuffer : LLVM_PointerInAddressSpace<1>;
 def ROCDLBufferLDS : LLVM_PointerInAddressSpace<3>;
 def ROCDLBarrier : LLVM_PointerInAddressSpace<15>;
 
+// Data types of the raw buffer atomics, as the union of the types the AMDGPU
+// backend selects across subtargets.
+def ROCDL_BufferAtomicIntType : AnyTypeOf<[I32, I64]>;
+def ROCDL_BufferAtomicSwapType : AnyTypeOf<[I32, I64, F32]>;
+def ROCDL_BufferAtomicFaddType : AnyTypeOf<[F32, F64,
+  FixedVectorOfLengthAndType<[2], [F16]>, FixedVectorOfLengthAndType<[2], [BF16]>]>;
+def ROCDL_BufferAtomicFMinMaxType : AnyTypeOf<[F32, F64]>;
+
+// Immediates of the s_getreg/s_setreg (16-bit) and s_sendmsg_rtn (8-bit)
+// instructions.
+def ROCDL_HwregAttr : ConfinedAttr<I32Attr, [IntMinValue<0>, IntMaxValue<65535>]>;
+def ROCDL_SendmsgRtnAttr : ConfinedAttr<I32Attr, [IntMinValue<0>, IntMaxValue<255>]>;
+
 let partition = ROCDL_SyncPartition in {
 // Emits the waintcnt instruction. The bitfield's semantics depend
 // on the target chipset
@@ -889,6 +902,62 @@ def ROCDL_IglpOpt : ROCDL_ConcreteNonMemIntrOp<"iglp.opt", [], 0, [0], ["variant
     ```mlir
     // IGLP optimization hint variant 0.
     rocdl.iglp.opt 0
+    ```
+  }];
+}
+
+def ROCDL_SGetregOp : ROCDL_ConcreteNonMemIntrOp<"s.getreg", [], 1, [0], ["hwreg"]>,
+  Arguments<(ins ROCDL_HwregAttr:$hwreg)> {
+  let results = (outs I32:$res);
+  let assemblyFormat = "$hwreg attr-dict `:` type($res)";
+  let description = [{
+    Read a hardware register. `hwreg` encodes the register ID, bit offset and
+    bit width as in the `s_getreg_b32` instruction. The available registers
+    and their encodings differ per subtarget.
+
+    Example:
+    ```mlir
+    // Read bits [3:0] of hardware register 4.
+    %0 = rocdl.s.getreg 6148 : i32
+    ```
+  }];
+}
+
+def ROCDL_SSetregOp : ROCDL_ConcreteNonMemIntrOp<"s.setreg", [], 0, [0], ["hwreg"]>,
+  Arguments<(ins ROCDL_HwregAttr:$hwreg, I32:$value)> {
+  let assemblyFormat = "$hwreg `,` $value attr-dict";
+  let description = [{
+    Write `value` to a hardware register. `hwreg` encodes the register ID, bit
+    offset and bit width as in the `s_setreg_b32` instruction. The available
+    registers and their encodings differ per subtarget. `value` must be
+    uniform across the wave, since `s_setreg_b32` takes a scalar register.
+
+    This can change floating-point environment properties, such as the
+    rounding mode, which are unsafe to change in functions that are not
+    `strictfp`.
+
+    Example:
+    ```mlir
+    // Write bits [3:0] of hardware register 1 (the MODE register).
+    rocdl.s.setreg 6145, %value
+    ```
+  }];
+}
+
+def ROCDL_SSendmsgRtnOp : ROCDL_IntrOp<"s.sendmsg.rtn", [0], [], [], 1, 0, 0, 0,
+                                       [0], ["msg"]>,
+  Arguments<(ins ROCDL_SendmsgRtnAttr:$msg)> {
+  let results = (outs AnyTypeOf<[I32, I64]>:$res);
+  let assemblyFormat = "$msg attr-dict `:` type($res)";
+  let description = [{
+    Send a message that returns a value, such as the real-time clock or a
+    hardware ID, using `s_sendmsg_rtn`. The result is `i32` or `i64`,
+    depending on the message.
+
+    Example:
+    ```mlir
+    // Read the real-time clock (MSG_RTN_GET_REALTIME).
+    %0 = rocdl.s.sendmsg.rtn 131 : i64
     ```
   }];
 }
@@ -2089,9 +2158,11 @@ def ROCDL_MakeBufferRsrcOp :
   let assemblyFormat = "operands attr-dict `:` type($base) `,` type($numRecords) `to` type($res)";
 }
 
-def ROCDL_RawPtrBufferLoadOp :
-  ROCDL_IntrOp<"raw.ptr.buffer.load", [0], [], [], 1, 0, 1, 0, [3], ["aux"]> {
-  dag args = (ins Arg<ROCDLBufferRsrc, "", [MemRead]>:$rsrc,
+// Base class for loads from a raw buffer resource. `rsrcEffects` are the
+// memory effects on the resource.
+class ROCDL_RawPtrBufferLoadBase<string mnemonic, list<OpVariableDecorator> rsrcEffects> :
+  ROCDL_IntrOp<mnemonic, [0], [], [], 1, 0, 1, 0, [3], ["aux"]> {
+  dag args = (ins Arg<ROCDLBufferRsrc, "", rsrcEffects>:$rsrc,
                   I32:$offset,
                   I32:$soffset,
                   ROCDL_DefaultCachePolicyAttr<ROCDL_NonAtomicBufferCachePolicyCompatAttr>:$aux);
@@ -2101,6 +2172,25 @@ def ROCDL_RawPtrBufferLoadOp :
     ::llvm::SmallVector<::mlir::Value> $cppClass::getAccessedOperands() {
       return {getRsrc()};
     }
+  }];
+}
+
+def ROCDL_RawPtrBufferLoadOp :
+  ROCDL_RawPtrBufferLoadBase<"raw.ptr.buffer.load", [MemRead]>;
+
+def ROCDL_RawPtrAtomicBufferLoadOp :
+  ROCDL_RawPtrBufferLoadBase<"raw.ptr.atomic.buffer.load", [MemRead, MemWrite]> {
+  let description = [{
+    Atomically loads a value from byte offset `offset + soffset` in the buffer
+    described by `rsrc`. Unlike `rocdl.raw.ptr.buffer.load`, the load is
+    atomic and may synchronize with other threads, so `rsrc` is modeled as both
+    read and written, matching the LLVM intrinsic. `aux` is the cache policy,
+    with the same encoding as `rocdl.raw.ptr.buffer.load`.
+
+    Example:
+    ```mlir
+    %0 = rocdl.raw.ptr.atomic.buffer.load %rsrc, %offset, %soffset, 0 : i32
+    ```
   }];
 }
 
@@ -2209,16 +2299,31 @@ def ROCDL_RawPtrBufferAtomicCmpSwap :
   }];
 }
 
-class ROCDL_RawPtrBufferAtomicRet<string op> :
+// `dataType` constrains `vdata` and the result, following the type of the
+// LLVM intrinsic. `exampleType` is the type used in the documentation example.
+class ROCDL_RawPtrBufferAtomicRet<string op, Type dataType = LLVM_Type,
+                                  string exampleType = "i32"> :
   ROCDL_IntrOp<"raw.ptr.buffer.atomic." # op, [0], [],
                [AllTypesMatch<["res", "vdata"]>], 1, 0, 1, 0, [4], ["aux"]> {
-  dag args = (ins LLVM_Type:$vdata,
+  dag args = (ins dataType:$vdata,
                   Arg<ROCDLBufferRsrc, "", [MemRead, MemWrite]>:$rsrc,
                   I32:$offset,
                   I32:$soffset,
                   ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>:$aux);
   let arguments = !con(args, baseArgs);
+  let results = (outs dataType:$res);
   let assemblyFormat = "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($vdata)";
+  let description = [{
+    Atomically applies `}] # op # [{` with `vdata` to the value at byte offset
+    `offset + soffset` in the buffer described by `rsrc`, and returns the
+    value that was in memory before the operation. `aux` is the atomic cache
+    policy.
+
+    Example:
+    ```mlir
+    %old = rocdl.raw.ptr.buffer.atomic.}] # op # [{ %vdata, %rsrc, %offset, %soffset, 0 : }] # exampleType # [{
+    ```
+  }];
   let extraClassDefinition = [{
     ::llvm::SmallVector<::mlir::Value> $cppClass::getAccessedOperands() {
       return {getRsrc()};
@@ -2226,11 +2331,27 @@ class ROCDL_RawPtrBufferAtomicRet<string op> :
   }];
 }
 
-def ROCDL_RawPtrBufferAtomicFmaxOp : ROCDL_RawPtrBufferAtomicRet<"fmax">;
-def ROCDL_RawPtrBufferAtomicSmaxOp : ROCDL_RawPtrBufferAtomicRet<"smax">;
-def ROCDL_RawPtrBufferAtomicUminOp : ROCDL_RawPtrBufferAtomicRet<"umin">;
-// Note: not supported on all architectures
-def ROCDL_RawPtrBufferAtomicFaddOp : ROCDL_RawPtrBufferAtomicRet<"fadd">;
+def ROCDL_RawPtrBufferAtomicSwapOp : ROCDL_RawPtrBufferAtomicRet<"swap", ROCDL_BufferAtomicSwapType>;
+def ROCDL_RawPtrBufferAtomicAddOp : ROCDL_RawPtrBufferAtomicRet<"add", ROCDL_BufferAtomicIntType>;
+def ROCDL_RawPtrBufferAtomicSubOp : ROCDL_RawPtrBufferAtomicRet<"sub", ROCDL_BufferAtomicIntType>;
+def ROCDL_RawPtrBufferAtomicSminOp : ROCDL_RawPtrBufferAtomicRet<"smin", ROCDL_BufferAtomicIntType>;
+def ROCDL_RawPtrBufferAtomicUminOp : ROCDL_RawPtrBufferAtomicRet<"umin", ROCDL_BufferAtomicIntType>;
+def ROCDL_RawPtrBufferAtomicSmaxOp : ROCDL_RawPtrBufferAtomicRet<"smax", ROCDL_BufferAtomicIntType>;
+def ROCDL_RawPtrBufferAtomicUmaxOp : ROCDL_RawPtrBufferAtomicRet<"umax", ROCDL_BufferAtomicIntType>;
+def ROCDL_RawPtrBufferAtomicAndOp : ROCDL_RawPtrBufferAtomicRet<"and", ROCDL_BufferAtomicIntType>;
+def ROCDL_RawPtrBufferAtomicOrOp : ROCDL_RawPtrBufferAtomicRet<"or", ROCDL_BufferAtomicIntType>;
+def ROCDL_RawPtrBufferAtomicXorOp : ROCDL_RawPtrBufferAtomicRet<"xor", ROCDL_BufferAtomicIntType>;
+def ROCDL_RawPtrBufferAtomicIncOp : ROCDL_RawPtrBufferAtomicRet<"inc", ROCDL_BufferAtomicIntType>;
+def ROCDL_RawPtrBufferAtomicDecOp : ROCDL_RawPtrBufferAtomicRet<"dec", ROCDL_BufferAtomicIntType>;
+// Note: the following are not supported on all architectures
+def ROCDL_RawPtrBufferAtomicCondSubU32Op : ROCDL_RawPtrBufferAtomicRet<"cond.sub.u32", I32>;
+def ROCDL_RawPtrBufferAtomicSubClampU32Op : ROCDL_RawPtrBufferAtomicRet<"sub.clamp.u32", I32>;
+def ROCDL_RawPtrBufferAtomicFaddOp :
+  ROCDL_RawPtrBufferAtomicRet<"fadd", ROCDL_BufferAtomicFaddType, "f32">;
+def ROCDL_RawPtrBufferAtomicFminOp :
+  ROCDL_RawPtrBufferAtomicRet<"fmin", ROCDL_BufferAtomicFMinMaxType, "f32">;
+def ROCDL_RawPtrBufferAtomicFmaxOp :
+  ROCDL_RawPtrBufferAtomicRet<"fmax", ROCDL_BufferAtomicFMinMaxType, "f32">;
 } // let partition = ROCDL_BufferPartition
 
 //===---------------------------------------------------------------------===//
@@ -2402,6 +2523,46 @@ def ROCDL_FlatPrefetchOp :
       return {getPtr()};
     }
   }];
+}
+
+//===---------------------------------------------------------------------===//
+// Cluster load intrinsics
+
+foreach bitsVal = [32, 64, 128] in {
+  defvar bitsStr = "b" # !cast<string>(bitsVal);
+  def ROCDL_ClusterLoad # !toupper(bitsStr) # Op :
+    ROCDL_IntrOp<"cluster.load." # bitsStr, [0], [], [], 1, 0, 1, 0, [1], ["cpol"]> {
+    dag args = (ins Arg<ROCDLGlobalBuffer, "", [MemRead]>:$globalPtr,
+                   ROCDL_DefaultCachePolicyAttr<ROCDL_Gfx12NonAtomicCachePolicyCompatAttr>:$cpol,
+                   I32:$mask);
+    let arguments = !con(args, baseArgs);
+    // The backend only selects i32 and vectors of i32.
+    defvar numI32 = !div(bitsVal, 32);
+    let results = (outs !if(!eq(numI32, 1), I32,
+                            FixedVectorOfLengthAndType<[numI32], [I32]>):$res);
+    defvar exampleType = !if(!eq(numI32, 1), "i32",
+                             "vector<" # !cast<string>(numI32) # "xi32>");
+    let assemblyFormat = [{
+      $globalPtr `,` custom<CachePolicy>($cpol) `,` $mask
+      prop-dict attr-dict `:` qualified(type($globalPtr)) `->` type($res)
+    }];
+    let description = [{
+      Loads }] # !cast<string>(bitsVal) # [{ bits of data per lane from global
+      memory and broadcasts them to the workgroups of a cluster selected by
+      `mask`.
+
+      Example:
+      ```mlir
+      // Cluster broadcast }] # !cast<string>(bitsVal) # [{-bit load.
+      %0 = rocdl.cluster.load.}] # bitsStr # [{ %ptr, 0, %mask : !llvm.ptr<1> -> }] # exampleType # [{
+      ```
+    }];
+    let extraClassDefinition = [{
+      ::llvm::SmallVector<::mlir::Value> $cppClass::getAccessedOperands() {
+        return {getGlobalPtr()};
+      }
+    }];
+  }
 }
 } // let partition = ROCDL_MemoryPartition
 
@@ -2642,6 +2803,24 @@ def ROCDL_CvtPkRtz:
   }];
   let assemblyFormat = [{
     attr-dict $srcA `,` $srcB `:` type($res)
+  }];
+}
+
+def ROCDL_PermOp : ROCDL_IntrPure1Op<"perm">,
+  Arguments<(ins I32:$src0, I32:$src1, I32:$selector)> {
+  let results = (outs I32:$res);
+  let assemblyFormat = "$src0 `,` $src1 `,` $selector attr-dict `:` type($res)";
+  let description = [{
+    Select bytes from `src0` and `src1` using `v_perm_b32`. Each byte of
+    `selector` picks one byte of the result: values 0-3 select a byte of
+    `src1`, values 4-7 select a byte of `src0`, and larger values produce
+    constants or sign bits.
+
+    Example:
+    ```mlir
+    // Select 4 of the 8 bytes of %a and %b according to %sel.
+    %0 = rocdl.perm %a, %b, %sel : i32
+    ```
   }];
 }
 

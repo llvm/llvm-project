@@ -433,6 +433,19 @@ llvm.func @rocdl.setprio() {
   llvm.return
 }
 
+llvm.func @rocdl.s.hwreg.sendmsg(%value : i32) -> i64 {
+  // CHECK-LABEL: @rocdl.s.hwreg.sendmsg(
+  // CHECK: call i32 @llvm.amdgcn.s.getreg(i32 6148)
+  %0 = rocdl.s.getreg 6148 : i32
+  // CHECK: call void @llvm.amdgcn.s.setreg(i32 6145, i32 %{{.*}})
+  rocdl.s.setreg 6145, %value
+  // CHECK: call i64 @llvm.amdgcn.s.sendmsg.rtn.i64(i32 131)
+  %1 = rocdl.s.sendmsg.rtn 131 : i64
+  // CHECK: call i32 @llvm.amdgcn.s.sendmsg.rtn.i32(i32 135)
+  %2 = rocdl.s.sendmsg.rtn 135 : i32
+  llvm.return %1 : i64
+}
+
 llvm.func @rocdl.schedbarrier() {
   // CHECK: call void @llvm.amdgcn.sched.barrier(i32 0)
   rocdl.sched.barrier none
@@ -1439,6 +1452,17 @@ llvm.func @rocdl.cluster.load.async.to.lds(%src : !llvm.ptr<1>, %dst: !llvm.ptr<
   llvm.return
 }
 
+llvm.func @rocdl.cluster.load(%src : !llvm.ptr<1>, %mask : i32) -> vector<4xi32> {
+  // CHECK-LABEL: @rocdl.cluster.load(
+  // CHECK: call i32 @llvm.amdgcn.cluster.load.b32.i32(ptr addrspace(1) %{{.*}}, i32 0, i32 %{{.*}})
+  // CHECK: call <2 x i32> @llvm.amdgcn.cluster.load.b64.v2i32(ptr addrspace(1) %{{.*}}, i32 1, i32 %{{.*}})
+  // CHECK: call <4 x i32> @llvm.amdgcn.cluster.load.b128.v4i32(ptr addrspace(1) %{{.*}}, i32 0, i32 %{{.*}})
+  %0 = rocdl.cluster.load.b32 %src, 0, %mask : !llvm.ptr<1> -> i32
+  %1 = rocdl.cluster.load.b64 %src, 1, %mask : !llvm.ptr<1> -> vector<2xi32>
+  %2 = rocdl.cluster.load.b128 %src, 0, %mask : !llvm.ptr<1> -> vector<4xi32>
+  llvm.return %2 : vector<4xi32>
+}
+
 // CHECK-LABEL: rocdl.tensor.load.to.lds
 llvm.func @rocdl.tensor.load.to.lds(%dgroup0 : vector<4xi32>, %dgroup1 : vector<8xi32>,
                                     %dgroup2 : vector<4xi32>, %dgroup3 : vector<4xi32>,
@@ -1714,12 +1738,23 @@ llvm.func @rocdl.raw.ptr.buffer.atomic.f32(%rsrc : !llvm.ptr<8>,
   // CHECK-LABEL: rocdl.raw.ptr.buffer.atomic.f32
   // CHECK: [[PTR_FADD:%.+]] = call float @llvm.amdgcn.raw.ptr.buffer.atomic.fadd.f32(float %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 {{.*}}
   // CHECK: [[PTR_FMAX:%.+]] = call float @llvm.amdgcn.raw.ptr.buffer.atomic.fmax.f32(float %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 {{.*}}
+  // CHECK: call float @llvm.amdgcn.raw.ptr.buffer.atomic.fmin.f32(float %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 {{.*}}
   // CHECK: ret float [[PTR_FMAX]]
 
   %fadd = rocdl.raw.ptr.buffer.atomic.fadd %vdata1, %rsrc, %offset, %soffset, 0 : f32
   %fmax = rocdl.raw.ptr.buffer.atomic.fmax %vdata1, %rsrc, %offset, %soffset, 0 : f32
+  %fmin = rocdl.raw.ptr.buffer.atomic.fmin %vdata1, %rsrc, %offset, %soffset, 0 : f32
 
   llvm.return %fmax : f32
+}
+
+llvm.func @rocdl.raw.ptr.atomic.buffer.load(%rsrc : !llvm.ptr<8>,
+                        %offset : i32, %soffset : i32) -> i32 {
+  // CHECK-LABEL: rocdl.raw.ptr.atomic.buffer.load
+  // CHECK: %[[LOAD:.+]] = call i32 @llvm.amdgcn.raw.ptr.atomic.buffer.load.i32(ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 1)
+  // CHECK: ret i32 %[[LOAD]]
+  %0 = rocdl.raw.ptr.atomic.buffer.load %rsrc, %offset, %soffset, 1 : i32
+  llvm.return %0 : i32
 }
 
 llvm.func @rocdl.raw.ptr.buffer.atomic.i32(%rsrc : !llvm.ptr<8>,
@@ -1729,12 +1764,50 @@ llvm.func @rocdl.raw.ptr.buffer.atomic.i32(%rsrc : !llvm.ptr<8>,
   // CHECK-LABEL: rocdl.raw.ptr.buffer.atomic.i32
   // CHECK: [[PTR_SMAX:%.+]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.smax.i32(i32 %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 {{.*}}
   // CHECK: [[PTR_UMIN:%.+]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.umin.i32(i32 %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 {{.*}}
+  // CHECK: call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.swap.i32(i32 %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 {{.*}}
+  // CHECK: call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 {{.*}}
+  // CHECK: call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.sub.i32(i32 %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 {{.*}}
+  // CHECK: call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.smin.i32(i32 %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 {{.*}}
+  // CHECK: call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.umax.i32(i32 %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 {{.*}}
+  // CHECK: call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.and.i32(i32 %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 {{.*}}
+  // CHECK: call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.or.i32(i32 %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 {{.*}}
+  // CHECK: call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.xor.i32(i32 %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 {{.*}}
+  // CHECK: call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.inc.i32(i32 %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 {{.*}}
+  // CHECK: call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.dec.i32(i32 %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 {{.*}}
+  // CHECK: call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.cond.sub.u32.i32(i32 %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 {{.*}}
+  // CHECK: call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.sub.clamp.u32.i32(i32 %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 {{.*}}
   // CHECK: ret i32 [[PTR_UMIN]]
 
   %smax = rocdl.raw.ptr.buffer.atomic.smax %vdata1, %rsrc, %offset, %soffset, 0 : i32
   %umin = rocdl.raw.ptr.buffer.atomic.umin %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %swap = rocdl.raw.ptr.buffer.atomic.swap %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %add = rocdl.raw.ptr.buffer.atomic.add %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %sub = rocdl.raw.ptr.buffer.atomic.sub %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %smin = rocdl.raw.ptr.buffer.atomic.smin %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %umax = rocdl.raw.ptr.buffer.atomic.umax %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %and = rocdl.raw.ptr.buffer.atomic.and %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %or = rocdl.raw.ptr.buffer.atomic.or %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %xor = rocdl.raw.ptr.buffer.atomic.xor %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %inc = rocdl.raw.ptr.buffer.atomic.inc %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %dec = rocdl.raw.ptr.buffer.atomic.dec %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %cond_sub_u32 = rocdl.raw.ptr.buffer.atomic.cond.sub.u32 %vdata1, %rsrc, %offset, %soffset, 0 : i32
+  %sub_clamp_u32 = rocdl.raw.ptr.buffer.atomic.sub.clamp.u32 %vdata1, %rsrc, %offset, %soffset, 0 : i32
 
   llvm.return %umin : i32
+}
+
+llvm.func @rocdl.raw.ptr.buffer.atomic.types(%rsrc : !llvm.ptr<8>, %offset : i32,
+    %i64 : i64, %f32 : f32, %f64 : f64, %v2bf16 : vector<2xbf16>) {
+  // CHECK-LABEL: @rocdl.raw.ptr.buffer.atomic.types(
+  // CHECK: call i64 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i64(i64 %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 0)
+  // CHECK: call float @llvm.amdgcn.raw.ptr.buffer.atomic.swap.f32(float %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 0)
+  // CHECK: call double @llvm.amdgcn.raw.ptr.buffer.atomic.fmin.f64(double %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 0)
+  // CHECK: call <2 x bfloat> @llvm.amdgcn.raw.ptr.buffer.atomic.fadd.v2bf16(<2 x bfloat> %{{.*}}, ptr addrspace(8) %{{.*}}, i32 %{{.*}}, i32 %{{.*}}, i32 0)
+  %0 = rocdl.raw.ptr.buffer.atomic.add %i64, %rsrc, %offset, %offset, 0 : i64
+  %1 = rocdl.raw.ptr.buffer.atomic.swap %f32, %rsrc, %offset, %offset, 0 : f32
+  %2 = rocdl.raw.ptr.buffer.atomic.fmin %f64, %rsrc, %offset, %offset, 0 : f64
+  %3 = rocdl.raw.ptr.buffer.atomic.fadd %v2bf16, %rsrc, %offset, %offset, 0 : vector<2xbf16>
+  llvm.return
 }
 
 llvm.func @rocdl.raw.ptr.buffer.atomic.cmpswap(%rsrc : !llvm.ptr<8>,
@@ -1901,6 +1974,13 @@ llvm.func @rocdl_16bit_packed_floats(%sourceA: f32, %sourceB: f32) -> vector<2xf
   // CHECK: call <2 x half> @llvm.amdgcn.cvt.pkrtz(float {{.*}}, float {{.*}})
   %source = rocdl.cvt.pkrtz %sourceA, %sourceB  : vector<2xf16>
   llvm.return %source : vector<2xf16>
+}
+
+llvm.func @rocdl.perm(%a : i32, %b : i32, %sel : i32) -> i32 {
+  // CHECK-LABEL: @rocdl.perm(
+  // CHECK: call i32 @llvm.amdgcn.perm(i32 %{{.*}}, i32 %{{.*}}, i32 %{{.*}})
+  %0 = rocdl.perm %a, %b, %sel : i32
+  llvm.return %0 : i32
 }
 
 // CHECK-LABEL: @rocdl_6_bit_floats

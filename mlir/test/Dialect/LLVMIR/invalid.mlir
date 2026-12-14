@@ -2659,6 +2659,134 @@ llvm.func @rocdl_asyncmark_unknown_stage() {
 }
 
 // -----
+
+llvm.func @rocdl_cluster_load_wrong_width(%ptr : !llvm.ptr<1>, %mask : i32) {
+  // expected-error@+1 {{custom op 'rocdl.cluster.load.b32' invalid kind of type specified: expected builtin.integer, but found 'vector<4xi32>'}}
+  %0 = rocdl.cluster.load.b32 %ptr, 0, %mask : !llvm.ptr<1> -> vector<4xi32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_cluster_load_pointer_result(%ptr : !llvm.ptr<1>, %mask : i32) {
+  // expected-error@+1 {{custom op 'rocdl.cluster.load.b64' invalid kind of type specified: expected builtin.vector, but found '!llvm.ptr'}}
+  %0 = rocdl.cluster.load.b64 %ptr, 0, %mask : !llvm.ptr<1> -> !llvm.ptr
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_cluster_load_float_result(%ptr : !llvm.ptr<1>, %mask : i32) {
+  // expected-error@+1 {{custom op 'rocdl.cluster.load.b32' invalid kind of type specified: expected builtin.integer, but found 'f32'}}
+  %0 = rocdl.cluster.load.b32 %ptr, 0, %mask : !llvm.ptr<1> -> f32
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_cluster_load_scalable_vector(%ptr : !llvm.ptr<1>, %mask : i32) {
+  // expected-error@+1 {{'rocdl.cluster.load.b128' op result #0 must be fixed-length vector of 32-bit signless integer values of length 4, but got 'vector<[4]xi32>'}}
+  %0 = rocdl.cluster.load.b128 %ptr, 0, %mask : !llvm.ptr<1> -> vector<[4]xi32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_fmin_int(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : i32) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.fmin' op operand #0 must be 32-bit float or 64-bit float, but got 'i32'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.fmin %vdata, %rsrc, %offset, %offset, 0 : i32
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_fadd_int_vector(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : vector<2xi16>) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.fadd' op operand #0 must be 32-bit float or 64-bit float or fixed-length vector of 16-bit float values of length 2 or fixed-length vector of bfloat16 type values of length 2, but got 'vector<2xi16>'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.fadd %vdata, %rsrc, %offset, %offset, 0 : vector<2xi16>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_cond_sub_u32_i64(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : i64) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.cond.sub.u32' op operand #0 must be 32-bit signless integer, but got 'i64'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.cond.sub.u32 %vdata, %rsrc, %offset, %offset, 0 : i64
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_sub_clamp_u32_i64(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : i64) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.sub.clamp.u32' op operand #0 must be 32-bit signless integer, but got 'i64'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.sub.clamp.u32 %vdata, %rsrc, %offset, %offset, 0 : i64
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_s_getreg_out_of_range() {
+  // expected-error@+1 {{'rocdl.s.getreg' op attribute 'hwreg' failed to satisfy constraint: 32-bit signless integer attribute whose minimum value is 0 whose maximum value is 65535}}
+  %0 = rocdl.s.getreg 65536 : i32
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_s_setreg_negative(%value : i32) {
+  // expected-error@+1 {{'rocdl.s.setreg' op attribute 'hwreg' failed to satisfy constraint: 32-bit signless integer attribute whose minimum value is 0 whose maximum value is 65535}}
+  rocdl.s.setreg -1, %value
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_s_sendmsg_rtn_out_of_range() {
+  // expected-error@+1 {{'rocdl.s.sendmsg.rtn' op attribute 'msg' failed to satisfy constraint: 32-bit signless integer attribute whose minimum value is 0 whose maximum value is 255}}
+  %0 = rocdl.s.sendmsg.rtn 256 : i32
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_add_float(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : f32) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.add' op operand #0 must be 32-bit signless integer or 64-bit signless integer, but got 'f32'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.add %vdata, %rsrc, %offset, %offset, 0 : f32
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_xor_i16(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : i16) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.xor' op operand #0 must be 32-bit signless integer or 64-bit signless integer, but got 'i16'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.xor %vdata, %rsrc, %offset, %offset, 0 : i16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_swap_f64(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : f64) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.swap' op operand #0 must be 32-bit signless integer or 64-bit signless integer or 32-bit float, but got 'f64'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.swap %vdata, %rsrc, %offset, %offset, 0 : f64
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_fadd_f16(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : f16) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.fadd' op operand #0 must be 32-bit float or 64-bit float or fixed-length vector of 16-bit float values of length 2 or fixed-length vector of bfloat16 type values of length 2, but got 'f16'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.fadd %vdata, %rsrc, %offset, %offset, 0 : f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_fmax_vector(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : vector<2xf16>) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.fmax' op operand #0 must be 32-bit float or 64-bit float, but got 'vector<2xf16>'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.fmax %vdata, %rsrc, %offset, %offset, 0 : vector<2xf16>
+  llvm.return
+}
+
+// -----
 #tbaa_root = #llvm.tbaa_root<id = "Simple C++ TBAA">
 #tbaa_type_desc = #llvm.tbaa_type_desc<id = "omnipotent char", members = {<#tbaa_root, 0>}>
 #tbaa_type_desc1 = #llvm.tbaa_type_desc<id = "int", members = {<#tbaa_type_desc, 0>}>
