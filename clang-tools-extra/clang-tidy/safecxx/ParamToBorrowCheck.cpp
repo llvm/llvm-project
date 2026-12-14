@@ -378,6 +378,24 @@ void ParamToBorrowCheck::checkFunction(const FunctionDecl *FD) {
         Mutated ? Pointee.getAsString(Policy) + "^" : Shared;
     // A reference becomes a shared borrow without touching its callers.
     bool RewritesCalls = IsPointer || Mutated;
+    // That holds only for an argument that is an lvalue of the pointee type.
+    // A const reference also binds a temporary, such as a string made from a
+    // literal, and a base subobject; a borrow binds neither.
+    if (!RewritesCalls && CallersKnown &&
+        llvm::any_of(Calls, [&](const CallExpr *Call) {
+          const Expr *Arg = ArgumentAt(Call, Index);
+          if (!Arg)
+            return true;
+          Arg = Arg->IgnoreParens();
+          while (const auto *Cast = dyn_cast<ImplicitCastExpr>(Arg)) {
+            if (Cast->getCastKind() != CK_NoOp)
+              return true;
+            Arg = Cast->getSubExpr()->IgnoreParens();
+          }
+          return !Arg->isGLValue() || isa<MaterializeTemporaryExpr>(Arg) ||
+                 !ASTContext::hasSameUnqualifiedType(Arg->getType(), Pointee);
+        }))
+      continue;
 
     // Each call site: '&x' becomes 'x' (shared) or '^x' (mutable) for a
     // pointer; a reference argument 'x' becomes '^x' for a mutable borrow.

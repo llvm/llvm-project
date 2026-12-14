@@ -115,3 +115,17 @@ struct Copyable {
 };
 struct Base { virtual int get(const Rect& r) { return r.w; } };
 int with_default(const int& n = 1) { return n; }
+
+// A const reference that binds a temporary or a base subobject at a call
+// stays; a borrow binds neither. One bound only to lvalues becomes a borrow.
+struct Label { int n; Label(const char* s) : n(*s) {} };
+static int label_size(const Label& l) { return l.n; }
+// CHECK-FIXES: static int label_size(const Label& l) { return l.n; }
+struct Square : Rect {};
+static int rect_w(const Rect& r) { return r.w; }
+// CHECK-FIXES: static int rect_w(const Rect& r) { return r.w; }
+int use_labels() { Square sq{}; return label_size("x") + rect_w(sq); }
+static int label_n(const Label& l) { return l.n; }
+// CHECK-MESSAGES: :[[@LINE-1]]:33: warning: parameter 'l' can be the borrow 'const Label^'
+// CHECK-FIXES: static int label_n(const Label^ l) { return l.n; }
+int use_label_n() { Label l("y"); return label_n(l); }
