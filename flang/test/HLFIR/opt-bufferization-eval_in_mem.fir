@@ -222,3 +222,31 @@ func.func @_QPtest_record_component(%arg0: !fir.ref<!fir.array<2x!fir.type<_QMmT
 // CHECK:         fir.save_result %[[RES]] to %[[T]]#1
 // CHECK:         %[[EXPR:.*]] = hlfir.as_expr %[[T]]#0
 // CHECK:         hlfir.assign %[[EXPR]] to %[[X]]#0
+
+// x = foo() with volatile x: evaluating foo() into x would store the result
+// with non-volatile accesses (the conversion of x to the type of the region
+// argument drops volatile), so the temporary is kept.
+func.func @_QPnegative_test_volatile(%arg0: !fir.ref<!fir.array<10xf32>> {fir.bindc_name = "x"}) {
+  %c10 = arith.constant 10 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.shape %c10 : (index) -> !fir.shape<1>
+  %2 = fir.volatile_cast %arg0 : (!fir.ref<!fir.array<10xf32>>) -> !fir.ref<!fir.array<10xf32>, volatile>
+  %3:2 = hlfir.declare %2(%1) dummy_scope %0 uniq_name("_QFnegative_test_volatileEx") fortran_attrs<volatile> : (!fir.ref<!fir.array<10xf32>, volatile>, !fir.shape<1>, !fir.dscope) -> (!fir.ref<!fir.array<10xf32>, volatile>, !fir.ref<!fir.array<10xf32>, volatile>)
+  %4 = hlfir.eval_in_mem shape %1 : (!fir.shape<1>) -> !hlfir.expr<10xf32> {
+  ^bb0(%arg1: !fir.ref<!fir.array<10xf32>>):
+    %5 = fir.call @_QPfoo() fastmath<contract> : () -> !fir.array<10xf32>
+    fir.save_result %5 to %arg1(%1) : !fir.array<10xf32>, !fir.ref<!fir.array<10xf32>>, !fir.shape<1>
+  }
+  hlfir.assign %4 to %3#0 : !hlfir.expr<10xf32>, !fir.ref<!fir.array<10xf32>, volatile>
+  hlfir.destroy %4 : !hlfir.expr<10xf32>
+  return
+}
+
+// CHECK-LABEL: func.func @_QPnegative_test_volatile(
+// CHECK:         %[[TMP:.*]] = fir.alloca !fir.array<10xf32> <{bindc_name = ".tmp.expr_result"}>
+// CHECK:         %[[X:.*]]:2 = hlfir.declare {{.*}}uniq_name("_QFnegative_test_volatileEx")
+// CHECK:         %[[T:.*]]:2 = hlfir.declare %[[TMP]]
+// CHECK:         fir.call @_QPfoo()
+// CHECK:         fir.save_result {{.*}} to %[[T]]#1
+// CHECK:         %[[EXPR:.*]] = hlfir.as_expr %[[T]]#0
+// CHECK:         hlfir.assign %[[EXPR]] to %[[X]]#0 : !hlfir.expr<10xf32>, !fir.ref<!fir.array<10xf32>, volatile>
