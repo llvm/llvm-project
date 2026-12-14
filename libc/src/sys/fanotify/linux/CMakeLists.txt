@@ -10,4 +10,3 @@ add_entrypoint_object(
     libc.src.__support.libc_errno
     libc.src.errno.errno
 )
-
