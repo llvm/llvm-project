@@ -28,7 +28,6 @@
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/AMDGPUTargetParser.h"
-#include "llvm/TargetParser/IntelGPUTargetParser.h"
 
 #include <cassert>
 #include <cstddef>
@@ -578,16 +577,6 @@ bool object::areTargetsCompatible(const OffloadFile::TargetID &Provided,
   // For other targets the triples must be compatible.
   if (!ProvidedTT.isCompatibleWith(RequestedTT))
     return false;
-
-  // If the architecture is "generic" we assume it is always compatible, except
-  // with an IGCA target, e.g. igca_30r: SYCL device code compiled without
-  // --offload-arch (arch=generic) is never linked with device code compiled
-  // for an IGCA target.
-  bool ProvidedIsGeneric = Provided.Arch == "generic";
-  if (ProvidedIsGeneric || Requested.Arch == "generic")
-    return !IntelGPU::parseIGCATarget(ProvidedIsGeneric ? Requested.Arch
-                                                        : Provided.Arch)
-                .isValid();
 
   return Provided.Arch == Requested.Arch;
 }

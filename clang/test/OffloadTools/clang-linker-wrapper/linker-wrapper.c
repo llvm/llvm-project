@@ -163,9 +163,8 @@ __attribute__((visibility("protected"), used)) int x;
 // SYCL-SAVE-TEMPS-DAG: clang{{.*}} -o a.out.spirv64.igca_30r.xe-mtl-u.img {{.*}}--code=xe-mtl-u{{$}}
 // SYCL-SAVE-TEMPS-DAG: clang{{.*}} -o a.out.spirv64.igca_30r.xe-mtl-u.xe-mtl-h.img {{.*}}--code=xe-mtl-h{{$}}
 
-// A generic archive member is not linked into an image for an IGCA target:
-// SYCL device code compiled without --offload-arch is never linked with device
-// code compiled for an IGCA target.
+// A generic archive member is not linked into the device code for an IGCA
+// target, e.g. igca_30r.
 // SYCL-GENERIC-ARCHIVE:     clang{{.*}} -march=igca_30r {{[^ ]*}}sycl-u-spirv64{{[^ ]*}}.o --sycl-link -Xlinker --code=xe-mtl-u{{$}}
 // SYCL-GENERIC-ARCHIVE-NOT: --sycl-link
 
