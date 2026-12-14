@@ -10895,6 +10895,14 @@ calculateFunctionCFIInfo(const MachineFunction &MF,
 // determine how the outlined call should be created.
 static void setCandidateCFIFlags(outliner::Candidate &C,
                                  const TargetRegisterInfo &TRI) {
+  // We don't emit any extra CFI for these outliner classes, because they don't
+  // need to save LR.
+  if (C.CallConstructionID == MachineOutlinerTailCall ||
+      C.CallConstructionID == MachineOutlinerNoLRSave ||
+      C.CallConstructionID == MachineOutlinerThunk) {
+    return;
+  }
+
   MachineFunction &MF = *C.getMF();
   AArch64FunctionInfo &MFI = *MF.getInfo<AArch64FunctionInfo>();
   if (!MFI.needsAsyncDwarfUnwindInfo(MF)) {
