@@ -11,15 +11,25 @@
 #define _LIBCPP___ALGORITHM_SEARCH_H
 
 #include <__algorithm/comp.h>
+#include <__algorithm/equal.h>
+#include <__algorithm/find.h>
 #include <__algorithm/iterator_operations.h>
+#include <__algorithm/unwrap_iter.h>
 #include <__config>
 #include <__functional/identity.h>
 #include <__iterator/advance.h>
 #include <__iterator/concepts.h>
 #include <__iterator/iterator_traits.h>
+#include <__iterator/segmented_iterator.h>
+#include <__type_traits/desugars_to.h>
 #include <__type_traits/enable_if.h>
 #include <__type_traits/invoke.h>
 #include <__type_traits/is_callable.h>
+#include <__type_traits/is_equality_comparable.h>
+#include <__type_traits/is_integral.h>
+#include <__type_traits/is_same.h>
+#include <__type_traits/is_volatile.h>
+#include <__type_traits/remove_reference.h>
 #include <__utility/pair.h>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
@@ -70,6 +80,80 @@ _LIBCPP_CONSTEXPR_SINCE_CXX14 pair<_Iter1, _Iter1> __search_forward_impl(
   }
 }
 
+// bool is excluded because __find on vector<bool> converts the value to bool. __find doesn't support volatile elements.
+template <class _Iter1,
+          class _Iter2,
+          class _Pred,
+          class _Proj1,
+          class _Proj2,
+          class _ValueT1 = __iterator_value_type<_Iter1>,
+          class _ValueT2 = __iterator_value_type<_Iter2> >
+inline const bool __search_use_find_and_equal_v =
+    __is_identity<_Proj1>::value && __is_identity<_Proj2>::value &&
+    __desugars_to_v<__equal_tag, _Pred, _ValueT1, _ValueT2> && !is_same<_ValueT1, bool>::value &&
+    !is_volatile<__libcpp_remove_reference_t<__iterator_reference<_Iter1> > >::value &&
+    !is_volatile<__libcpp_remove_reference_t<__iterator_reference<_Iter2> > >::value &&
+    ((is_integral<_ValueT1>::value && is_integral<_ValueT2>::value) ||
+     __is_trivially_equality_comparable_v<_ValueT1, _ValueT2>);
+
+#ifndef _LIBCPP_CXX03_LANG
+// Compares a few elements directly before calling __find or __equal_iter_impl, to avoid their overhead on short partial
+// matches. Returns __s if there is no match.
+template <class _Iter1, class _Iter2, class _Sent2, class _Pred, class _DiffT1>
+_LIBCPP_CONSTEXPR_SINCE_CXX14 _Iter1 __search_find_and_equal(
+    _Iter1 __first1, const _Iter1 __s, _Iter2 __first2, _Sent2 __last2, _Pred& __pred, _DiffT1 __size2) {
+  constexpr int __max_direct_find  = 8;
+  constexpr int __max_direct_equal = 2;
+  // __equal_iter_impl has more overhead for segmented iterators
+  constexpr int __small_needle_size = __is_segmented_iterator_v<_Iter1> || __is_segmented_iterator_v<_Iter2> ? 16 : 4;
+
+  __identity __proj;
+  _Iter2 __second2 = __first2;
+  ++__second2;
+
+  while (true) {
+    __first1 = std::__rewrap_iter(
+        __first1, std::__find(std::__unwrap_iter(__first1), std::__unwrap_iter(__s), *__first2, __proj));
+
+    while (true) {
+      if (__first1 == __s)
+        return __first1;
+
+      _Iter1 __m1 = __first1;
+      _Iter2 __m2 = __second2;
+      for (int __i = 0;; ++__i) {
+        if (__m2 == __last2)
+          return __first1;
+        ++__m1; // can't go past the end, since __first1 is before __s
+        if (__i == __max_direct_equal && __size2 > __small_needle_size) {
+          if (std::__equal_iter_impl(
+                  std::__unwrap_iter(__m1),
+                  std::__unwrap_iter(__first1 + __size2),
+                  std::__unwrap_iter(__m2),
+                  __pred,
+                  __proj,
+                  __proj))
+            return __first1;
+          break;
+        }
+        if (!std::__invoke(__pred, *__m1, *__m2))
+          break;
+        ++__m2;
+      }
+      ++__first1;
+
+      int __checked = 0;
+      while (__checked != __max_direct_find && __first1 != __s && !std::__invoke(__pred, *__first1, *__first2)) {
+        ++__first1;
+        ++__checked;
+      }
+      if (__checked == __max_direct_find)
+        break;
+    }
+  }
+}
+#endif // _LIBCPP_CXX03_LANG
+
 template <class _AlgPolicy,
           class _Iter1,
           class _Sent1,
@@ -91,6 +175,17 @@ _LIBCPP_CONSTEXPR_SINCE_CXX14 pair<_Iter1, _Iter1> __search_random_access_impl(
     _DiffT1 __size1,
     _DiffT2 __size2) {
   const _Iter1 __s = __first1 + __size1 - _DiffT1(__size2 - 1); // Start of pattern match can't go beyond here
+
+#ifndef _LIBCPP_CXX03_LANG
+  if constexpr (__search_use_find_and_equal_v<_Iter1, _Iter2, _Pred, _Proj1, _Proj2>) {
+    __first1 = std::__search_find_and_equal(__first1, __s, __first2, __last2, __pred, _DiffT1(__size2));
+    if (__first1 == __s) {
+      _IterOps<_AlgPolicy>::__advance_to(__first1, __last1);
+      return std::make_pair(__first1, __first1);
+    }
+    return std::make_pair(__first1, __first1 + _DiffT1(__size2));
+  }
+#endif
 
   while (true) {
     while (true) {
