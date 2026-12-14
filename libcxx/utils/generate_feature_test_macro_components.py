@@ -1797,9 +1797,7 @@ feature_test_macros = [
         },
         {
             "name": "__cpp_lib_start_lifetime",
-            "values": {
-                "c++26": 202603  # P3726R2 Adjustments to Union Lifetime Rules
-            },
+            "values": {"c++26": 202603},  # P3726R2 Adjustments to Union Lifetime Rules
             "headers": ["memory"],
             "test_suite_guard": "__has_builtin(__builtin_start_lifetime)",
             "libcxx_guard": "__has_builtin(__builtin_start_lifetime)",
