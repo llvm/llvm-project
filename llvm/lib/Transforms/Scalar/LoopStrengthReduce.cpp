@@ -6979,9 +6979,9 @@ static void restorePreTransformState(DVIRecoveryRec &DVIRec) {
   LLVM_DEBUG(dbgs() << "scev-salvage: pre-LSR: " << *DbgVal << '\n');
 }
 
-static bool SalvageDVI(llvm::Loop *L, ScalarEvolution &SE,
+static bool SalvageDVI(const llvm::Loop *L, ScalarEvolution &SE,
                        llvm::PHINode *LSRInductionVar, DVIRecoveryRec &DVIRec,
-                       const SCEVAddRecExpr *SCEVInductionVar,
+                       const SCEV *SCEVInductionVar,
                        SCEVDbgValueBuilder IterCountExpr) {
 
   if (!DVIRec.DbgRef->isKillLocation())
@@ -7038,8 +7038,7 @@ static bool SalvageDVI(llvm::Loop *L, ScalarEvolution &SE,
       else
         return false;
     } else if (!SalvageExpr->createIterCountExpr(DVIRec.SCEVs[i], IterCountExpr,
-                                                 SE,
-                                                 SCEVInductionVar->getLoop()))
+                                                 SE, L))
       return false;
   }
 
@@ -7088,7 +7087,7 @@ static bool SalvageDVI(llvm::Loop *L, ScalarEvolution &SE,
 /// Obtain an expression for the iteration count, then attempt to salvage the
 /// dbg.value intrinsics.
 static void DbgRewriteSalvageableDVIs(
-    llvm::Loop *L, ScalarEvolution &SE, llvm::PHINode *LSRInductionVar,
+    ScalarEvolution &SE, llvm::PHINode *LSRInductionVar,
     SmallVector<std::unique_ptr<DVIRecoveryRec>, 2> &DVIToUpdate) {
   if (DVIToUpdate.empty())
     return;
@@ -7116,7 +7115,8 @@ static void DbgRewriteSalvageableDVIs(
                       << '\n');
 
     for (auto &DVIRec : DVIToUpdate) {
-      SalvageDVI(L, SE, LSRInductionVar, *DVIRec, IVAddRec, IterCountExpr);
+      SalvageDVI(IVAddRec->getLoop(), SE, LSRInductionVar, *DVIRec,
+                 SCEVInductionVar, IterCountExpr);
     }
   }
 }
@@ -7286,7 +7286,7 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
   // TODO: Allow for multiple IV references for nested AddRecSCEVs
   for (const auto &L : LI) {
     if (llvm::PHINode *IV = GetInductionVariable(*L, SE, Reducer))
-      DbgRewriteSalvageableDVIs(L, SE, IV, SalvageableDVIRecords);
+      DbgRewriteSalvageableDVIs(SE, IV, SalvageableDVIRecords);
     else {
       LLVM_DEBUG(dbgs() << "scev-salvage: SCEV salvaging not possible. An IV "
                            "could not be identified.\n");
