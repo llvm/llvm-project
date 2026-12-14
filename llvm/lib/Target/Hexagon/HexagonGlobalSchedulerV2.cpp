@@ -2367,8 +2367,13 @@ void GlobalScheduler::replaceUsageOfReg(Register Reg, Register ScratchReg,
     if (&MI == ExceptMI)
       continue;
     for (MachineOperand &MO : MI.operands()) {
-      if (MO.isReg() && (MO.getReg() == Reg))
+      if (!MO.isReg() || !MO.getReg())
+        continue;
+      if (MO.getReg() == Reg)
         MO.setReg(ScratchReg);
+      // A debug value of a super-register of Reg is no longer available.
+      else if (MI.isDebugInstr() && TRI->regsOverlap(MO.getReg(), Reg))
+        MO.setReg(Register());
     }
   }
 }
@@ -4777,8 +4782,9 @@ bool GlobalScheduler::preciousMICanBeSpeculated(MachineInstr *MI,
   // of DefR recursively for OtherBB and all its successors. That is not
   // worth it for speculating a single instruction.
   bool SplitEdge = false;
-  if (HLV->isLiveOut(OtherBB, DefR))
-    SplitEdge = true;
+  for (MCRegAliasIterator AI(DefR, TRI, true); AI.isValid(); ++AI)
+    if (HLV->isLiveOut(OtherBB, *AI))
+      SplitEdge = true;
   MachineBasicBlock *LP = nullptr;
   if (OtherBB->pred_size() > 1) {
     LP = shouldSplitCriticalEdge(DstBB, OtherBB);
@@ -4835,9 +4841,16 @@ bool GlobalScheduler::preciousMICanBeSpeculated(MachineInstr *MI,
   for (const MachineInstr &OtherMI : OtherBB->instrs()) {
     if (OtherMI.modifiesRegister(ScratchReg, TRI))
       return false;
-    // We cannot replace implicit register uses.
+    // We cannot replace implicit register uses, or accesses of a sub- or
+    // super-register of DefR such as a register pair.
     if (OtherMI.hasRegisterImplicitUseOperand(DefR))
       return false;
+    if (OtherMI.isDebugInstr())
+      continue;
+    for (const MachineOperand &MO : OtherMI.operands())
+      if (MO.isReg() && MO.getReg() && MO.getReg() != DefR &&
+          TRI->regsOverlap(MO.getReg(), DefR))
+        return false;
   }
 
   // Compensation code is created in OtherBB and then moved to DstBB.
