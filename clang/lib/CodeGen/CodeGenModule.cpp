@@ -2178,8 +2178,6 @@ void CodeGenModule::EmitBackendOptionsMetadata(
                                *LangOpts.AllocTokenMax));
   if (CodeGenOpts.SanitizeAllocTokenFastABI)
     getModule().addModuleFlag(llvm::Module::Error, "alloc-token-fast-abi", 1);
-  if (CodeGenOpts.SanitizeAllocTokenExtended)
-    getModule().addModuleFlag(llvm::Module::Error, "alloc-token-extended", 1);
 }
 
 void CodeGenModule::UpdateCompletedType(const TagDecl *TD) {
@@ -6570,6 +6568,15 @@ LangAS CodeGenModule::GetGlobalVarAddressSpace(const VarDecl *D) {
   return getTargetCodeGenInfo().getGlobalVarAddressSpace(*this, D);
 }
 
+bool CodeGenModule::isGlobalVarInvariant(const VarDecl *D) {
+  if (isInvariantAddressSpace(D->getType().getAddressSpace()))
+    return true;
+  // CUDA and HIP assign constant storage from declaration attributes, not
+  // from the variable's type.
+  return LangOpts.CUDA && LangOpts.CUDAIsDevice &&
+         isInvariantAddressSpace(GetGlobalVarAddressSpace(D));
+}
+
 LangAS CodeGenModule::GetGlobalConstantAddressSpace() const {
   return CodeGenUtils::getGlobalConstantAddressSpace(LangOpts, getTarget());
 }
@@ -7218,22 +7225,7 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
     if (UnwindMode != llvm::WinX64EHUnwindMode::Default &&
         UnwindMode != llvm::WinX64EHUnwindMode::V3 &&
         Fn->needsUnwindTableEntry()) {
-      bool HasEGPR = false;
-      if (Fn->hasFnAttribute("target-features")) {
-        StringRef Feats =
-            Fn->getFnAttribute("target-features").getValueAsString();
-        SmallVector<StringRef, 16> Tokens;
-        Feats.split(Tokens, ',', /*MaxSplit=*/-1, /*KeepEmpty=*/false);
-        for (StringRef Tok : Tokens) {
-          if (Tok == "+egpr")
-            HasEGPR = true;
-          else if (Tok == "-egpr")
-            HasEGPR = false;
-        }
-      } else {
-        HasEGPR = Context.getTargetInfo().hasFeature("egpr");
-      }
-      if (HasEGPR) {
+      if (getContext().getFunctionFeatureMap(GD).lookup("egpr")) {
         unsigned DiagID = Diags.getCustomDiagID(
             DiagnosticsEngine::Error,
             "EGPR target feature requires unwind version 3");

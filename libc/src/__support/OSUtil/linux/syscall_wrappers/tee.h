@@ -27,7 +27,12 @@ namespace linux_syscalls {
 
 LIBC_INLINE ErrorOr<ssize_t> tee(int fd_in, int fd_out, size_t len,
                                  unsigned int flags) {
-  return syscall_checked<ssize_t>(SYS_tee, fd_in, fd_out, len, flags);
+  LIBC_SANITIZER_SYSCALL_PRE(tee, fd_in, fd_out, len, flags);
+  auto syscall_ret =
+      syscall_checked<ssize_t>(SYS_tee, fd_in, fd_out, len, flags);
+  LIBC_SANITIZER_SYSCALL_POST(tee, syscall_result_to_long(syscall_ret), fd_in,
+                              fd_out, len, flags);
+  return syscall_ret;
 }
 
 } // namespace linux_syscalls

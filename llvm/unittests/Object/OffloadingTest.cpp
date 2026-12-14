@@ -378,14 +378,17 @@ TEST(OffloadingTest, checkTargetsWithCode) {
   EXPECT_FALSE(areTargetsCompatible(U, HU));
   EXPECT_FALSE(areTargetsCompatible(NoCode, U));
 
-  // A generic device image can be linked into device images that list real
-  // devices, but not the other way round.
-  EXPECT_TRUE(areTargetsCompatible(Generic, U));
+  // A generic device image is linked only with other generic device images,
+  // e.g. not with device images for an IGCA target or for sm_70.
+  EXPECT_FALSE(areTargetsCompatible(Generic, U));
   EXPECT_FALSE(areTargetsCompatible(U, Generic));
-
-  // A device image that lists no real devices can be linked into generic
-  // device images.
-  EXPECT_TRUE(areTargetsCompatible(NoCode, Generic));
+  EXPECT_FALSE(areTargetsCompatible(Generic, NoCode));
+  EXPECT_FALSE(areTargetsCompatible(NoCode, Generic));
+  EXPECT_TRUE(areTargetsCompatible(Generic, Generic));
+  TargetID GenericNV{"nvptx64-nvidia-cuda", "generic", ""};
+  TargetID SM70{"nvptx64-nvidia-cuda", "sm_70", ""};
+  EXPECT_FALSE(areTargetsCompatible(GenericNV, SM70));
+  EXPECT_FALSE(areTargetsCompatible(SM70, GenericNV));
 }
 
 TEST(OffloadingTest, checkEmbedsVirtualArchByDefault) {
