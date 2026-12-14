@@ -2435,11 +2435,10 @@ define void @v_select_v7i4_load_const(i1 %cond, ptr addrspace(1) %a.ptr, ptr add
 ; SI-NEXT:    s_mov_b32 s4, s6
 ; SI-NEXT:    s_mov_b32 s5, s6
 ; SI-NEXT:    buffer_load_dword v1, v[1:2], s[4:7], 0 addr64
-; SI-NEXT:    v_and_b32_e32 v0, 1, v0
-; SI-NEXT:    v_cmp_eq_u32_e32 vcc, 1, v0
+; SI-NEXT:    v_bfe_i32 v0, v0, 0, 1
 ; SI-NEXT:    s_mov_b32 m0, -1
 ; SI-NEXT:    s_waitcnt vmcnt(0)
-; SI-NEXT:    v_cndmask_b32_e32 v0, 0, v1, vcc
+; SI-NEXT:    v_and_b32_e32 v0, v0, v1
 ; SI-NEXT:    v_and_b32_e32 v0, 0xfffffff, v0
 ; SI-NEXT:    ds_write_b32 v3, v0
 ; SI-NEXT:    s_waitcnt lgkmcnt(0)
@@ -2449,11 +2448,10 @@ define void @v_select_v7i4_load_const(i1 %cond, ptr addrspace(1) %a.ptr, ptr add
 ; VI:       ; %bb.0:
 ; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-NEXT:    flat_load_dword v1, v[1:2]
-; VI-NEXT:    v_and_b32_e32 v0, 1, v0
-; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 1, v0
+; VI-NEXT:    v_bfe_i32 v0, v0, 0, 1
 ; VI-NEXT:    s_mov_b32 m0, -1
 ; VI-NEXT:    s_waitcnt vmcnt(0)
-; VI-NEXT:    v_cndmask_b32_e32 v0, 0, v1, vcc
+; VI-NEXT:    v_and_b32_e32 v0, v0, v1
 ; VI-NEXT:    v_and_b32_e32 v0, 0xfffffff, v0
 ; VI-NEXT:    ds_write_b32 v3, v0
 ; VI-NEXT:    s_waitcnt lgkmcnt(0)
