@@ -289,6 +289,27 @@ class Kit:
         info = self.type_of(t)
         return info is not None and info.shape == "plain"
 
+    def owned_kind(self, t):
+        """For a std2 owned type with plain contents: (kind, element), the
+        kind being vec, string, box or option."""
+        if t[0] != "named":
+            return None
+        name, args = t[1], t[2]
+        if name == "String" and not args:
+            return ("string", ("scalar", "u8"))
+        if name in ("Vec", "Box", "Option") and len(args) == 1 and \
+                args[0][0] != "lifetime" and self.is_plain_value(args[0]):
+            return ({"Vec": "vec", "Box": "box", "Option": "option"}[name], args[0])
+        return None
+
+    def opt_name(self, elem):
+        """The C struct of an Option<elem> at the boundary."""
+        return "%s_opt_%s" % (self.prefix, elem[1] if elem[0] == "scalar"
+                              else symbol_name(elem[1]))
+
+    def buf_name(self):
+        return self.prefix + "_buf"
+
     def c_type(self, t):
         if t[0] == "scalar":
             return SCALARS[t[1]]
@@ -402,6 +423,23 @@ class Kit:
             p["shape"] = "value"
             p["c_path"] = self.type_of(t).scalar_only
             return p
+        # Owned library values cross as copies of their contents: Vec and
+        # String as pointer and length, Box as its value, Option as a
+        # tagged struct. A shared borrow of a Vec or String is copied in.
+        owned = self.owned_kind(t)
+        if owned and passing in ("move", "copy"):
+            p.update(shape="owned", owned=owned[0], elem=owned[1], by_ref=False,
+                     mutable=False, cxx_owned=cxx_pointee_spelling(cxx_text))
+            return p
+        if t[0] == "ref" and not t[2] and not receiver:
+            owned = self.owned_kind(t[3])
+            if t[3] == ("named", "str", []):
+                owned = ("str", ("scalar", "u8"))
+            if owned and owned[0] in ("vec", "string", "str"):
+                p.update(shape="owned", owned=owned[0], elem=owned[1],
+                         by_ref=owned[0] != "str", mutable=False, lifetime=t[1],
+                         cxx_owned=cxx_pointee_spelling(cxx_text))
+                return p
         if t[0] == "ref" and passing in ("borrow", "borrow_mut") or receiver:
             inner = t[3]
             p["lifetime"] = t[1]
@@ -441,6 +479,10 @@ class Kit:
         elif self.is_plain_value(t):
             r["shape"] = "value"
             r["c_path"] = self.type_of(t).scalar_only
+        elif self.owned_kind(t):
+            kind, elem = self.owned_kind(t)
+            r.update(shape="owned", owned=kind, elem=elem, mutable=False,
+                     cxx_owned=cxx_pointee_spelling(result["type"]))
         elif t[0] == "ref" and (self.is_plain_value(t[3]) or (
                 self.type_of(t[3]) is not None and self.type_of(t[3]).shape == "opaque")):
             r["shape"] = "ref"
@@ -479,6 +521,9 @@ class Kit:
                 t = t[3] if t[0] == "ref" else t[1]
             if t[0] == "named":
                 visit(t[1])
+                for arg in t[2]:
+                    if arg[0] != "lifetime":
+                        visit_type(arg)
 
         for e in self.bridged():
             for p in e["params"]:
@@ -503,6 +548,7 @@ class Kit:
             "rust/src/port.rs": self.rust_port(),
             "rust/src/exports.rs": self.rust_exports(),
             "rust/src/json.rs": JSON_RS,
+            "rust/src/kit.rs": KIT_RS,
             "rust/src/replay.rs": self.rust_replay(),
             "rust/src/bin/replay.rs": REPLAY_BIN_RS.replace("crate_root", self.prefix + "_port"),
         }
@@ -556,6 +602,16 @@ class Kit:
             return [(SCALARS[t[1]], name)]
         if p["shape"] == "value":
             return [(self.c_type(t), name)]
+        if p["shape"] == "owned":
+            kind = p["owned"]
+            if kind == "vec":
+                return [("const " + self.c_type(p["elem"]) + "*", name + "_ptr"),
+                        ("size_t", name + "_len")]
+            if kind in ("string", "str"):
+                return [("const char*", name + "_ptr"), ("size_t", name + "_len")]
+            if kind == "box":
+                return [(self.c_type(p["elem"]), name)]
+            return [(self.opt_name(p["elem"]), name)]
         const = "" if p["mutable"] else "const "
         if p["shape"] == "slice":
             return [(const + self.c_type(p["elem"]) + "*", name + "_ptr"),
@@ -571,7 +627,46 @@ class Kit:
             return "void"
         if r["shape"] in ("scalar", "value"):
             return self.c_type(t)
+        if r["shape"] == "owned":
+            if r["owned"] in ("vec", "string"):
+                return self.buf_name()
+            if r["owned"] == "box":
+                return self.c_type(r["elem"])
+            return self.opt_name(r["elem"])
         return ("" if r["mutable"] else "const ") + self.c_type(t[3]) + "*"
+
+    def owned_uses(self):
+        """Whether any function returns a buffer, and the element types of
+        the Options at the boundary."""
+        uses_buf = False
+        options = []
+        for e in self.bridged():
+            for x in e["params"] + [e["result"]]:
+                if x["shape"] != "owned":
+                    continue
+                if x["owned"] in ("vec", "string") and x is e["result"]:
+                    uses_buf = True
+                if x["owned"] == "option" and x["elem"] not in options:
+                    options.append(x["elem"])
+        return uses_buf, options
+
+    def owned_c_structs(self, value_type):
+        """The structs that carry owned values: a buffer for a returned Vec
+        or String (malloc'd by the side that returns it, freed with free()
+        by the receiver), and one tagged struct per Option."""
+        uses_buf, options = self.owned_uses()
+        out = []
+        if uses_buf:
+            out.append("/* A returned Vec or String: malloc'd elements (bytes for a String),")
+            out.append("   freed with free() by the receiver. */")
+            out.append("typedef struct %s { void* ptr; size_t len; } %s;"
+                       % (self.buf_name(), self.buf_name()))
+        for elem in options:
+            out.append("typedef struct %s { bool some; %s value; } %s;"
+                       % (self.opt_name(elem), value_type(elem), self.opt_name(elem)))
+        if out:
+            out.append("")
+        return out
 
     def c_signature(self, e, symbol):
         params = [self.c_params_text(p) for p in e["params"]]
@@ -609,6 +704,7 @@ class Kit:
                 out.append("/* %s, used only through pointers. */" % info.name)
                 out.append("typedef struct %s %s;" % (c_name, c_name))
             out.append("")
+        out += self.owned_c_structs(self.c_type)
         for e in self.bridged():
             out.append("/* %s */" % e["name"])
             out.append(self.c_signature(e, e["shim"]) + ";")
@@ -628,17 +724,49 @@ class Kit:
             return [SCALARS[t[1]] + " " + name]
         if p["shape"] == "value":
             return [self.cxx_type(t) + " " + name]
+        if p["shape"] == "owned":
+            kind = p["owned"]
+            if kind == "vec":
+                return ["const " + self.cxx_type(p["elem"]) + "* " + name + "_ptr",
+                        "size_t " + name + "_len"]
+            if kind in ("string", "str"):
+                return ["const char* " + name + "_ptr", "size_t " + name + "_len"]
+            if kind == "box":
+                return [self.cxx_type(p["elem"]) + " " + name]
+            return [self.opt_name(p["elem"]) + " " + name]
         const = "" if p["mutable"] else "const "
         if p["shape"] == "slice":
             return [const + self.cxx_type(p["elem"], p["cxx_spelled"]) + "* " + name + "_ptr",
                     "size_t " + name + "_len"]
         return [const + self.cxx_type(t[3], p.get("cxx_spelled")) + "* " + name]
 
+    def cxx_owned_value(self, p):
+        """The C++ expression that makes an owned value from a shim's
+        parameters."""
+        name = p["cxx_name"]
+        kind = p["owned"]
+        if kind == "vec":
+            return "safecxx_kit::vector_in<%s>(%s_ptr, %s_len)" % (p["cxx_owned"], name, name)
+        if kind in ("string", "str"):
+            return "safecxx_kit::string_in<%s>(%s_ptr, %s_len)" % (p["cxx_owned"], name, name)
+        if kind == "box":
+            return "%s(%s)" % (p["cxx_owned"], name)
+        return "safecxx_kit::optional_in<%s>(%s)" % (p["cxx_owned"], name)
+
+    def cxx_pre(self, p):
+        """Statements before the call: a borrowed Vec or String is copied
+        into a local."""
+        if p["shape"] == "owned" and p["by_ref"]:
+            return ["%s %s_copy = %s;" % (p["cxx_owned"], p["cxx_name"], self.cxx_owned_value(p))]
+        return []
+
     def cxx_argument(self, p):
         """The C++ expression that passes a shim parameter to the function."""
         name = p["cxx_name"]
         if p["shape"] in ("scalar", "value"):
             return name
+        if p["shape"] == "owned":
+            return name + "_copy" if p["by_ref"] else self.cxx_owned_value(p)
         if p["shape"] == "slice":
             obj = "*__slice_pointer(%s_ptr, %s_len)" % (name, name)
         else:
@@ -653,7 +781,93 @@ class Kit:
             return SCALARS[t[1]]
         if r["shape"] == "value":
             return self.cxx_type(t)
+        if r["shape"] == "owned":
+            if r["owned"] in ("vec", "string"):
+                return self.buf_name()
+            if r["owned"] == "box":
+                return self.cxx_type(r["elem"])
+            return self.opt_name(r["elem"])
         return ("" if r["mutable"] else "const ") + self.cxx_type(t[3]) + "*"
+
+    def cxx_owned_result(self, r, call):
+        """The shim's C result from the C++ function's owned result."""
+        kind = r["owned"]
+        if kind == "vec":
+            return "safecxx_kit::vector_out(%s)" % call
+        if kind == "string":
+            return "safecxx_kit::string_out(%s)" % call
+        if kind == "box":
+            return "(%s).into_inner()" % call
+        return "safecxx_kit::optional_out<%s>(%s)" % (self.opt_name(r["elem"]), call)
+
+    def cxx_support(self):
+        """C++ that converts owned values to and from their C forms, used by
+        the shims and the forwarders; it follows '#feature on safety'."""
+        uses_buf, options = self.owned_uses()
+        needed = any(x["shape"] == "owned" for e in self.bridged()
+                     for x in e["params"] + [e["result"]])
+        if not needed:
+            return []
+        out = self.owned_c_structs(lambda t: self.cxx_type(t))
+        if not uses_buf:
+            # vector_out and string_out still name the buffer.
+            out += ["struct %s { void* ptr; size_t len; };" % self.buf_name(), ""]
+        buf = self.buf_name()
+        out += [
+            "namespace safecxx_kit {",
+            "template<class V, class E>",
+            "V vector_in(const E* p, size_t n) {",
+            "  V v {};",
+            "  for (size_t i = 0; i < n; ++i) mut v.push_back((typename V::value_type)p[i]);",
+            "  return v;",
+            "}",
+            "template<class V>",
+            "%s vector_out(V v) {" % buf,
+            "  const [typename V::value_type; dyn]^ s = v.slice();",
+            "  size_t n = (*s)~length;",
+            "  void* out = std::malloc(n * sizeof(typename V::value_type) + 1);",
+            "  std::memcpy(out, (*s)~as_pointer, n * sizeof(typename V::value_type));",
+            "  return %s { out, n };" % buf,
+            "}",
+            "template<class V>",
+            "V vector_take(%s b) {" % buf,
+            "  V v = vector_in<V>((const typename V::value_type*)b.ptr, b.len);",
+            "  std::free(b.ptr);",
+            "  return v;",
+            "}",
+            "template<class S>",
+            "S string_in(const char* p, size_t n) {",
+            "  return S(*__slice_pointer(p, n));",
+            "}",
+            "template<class S>",
+            "%s string_out(S s) {" % buf,
+            "  const [char; dyn]^ sl = s.slice();",
+            "  size_t n = (*sl)~length;",
+            "  void* out = std::malloc(n + 1);",
+            "  std::memcpy(out, (*sl)~as_pointer, n);",
+            "  return %s { out, n };" % buf,
+            "}",
+            "template<class S>",
+            "S string_take(%s b) {" % buf,
+            "  S s = string_in<S>((const char*)b.ptr, b.len);",
+            "  std::free(b.ptr);",
+            "  return s;",
+            "}",
+            "template<class O, class C>",
+            "O optional_in(C c) {",
+            "  if (c.some) return .some(c.value);",
+            "  return .none;",
+            "}",
+            "template<class C, class O>",
+            "C optional_out(O o) {",
+            "  C r {};",
+            "  if (o.is_some()) { r.some = true; r.value = o.unwrap(); }",
+            "  return r;",
+            "}",
+            "} // namespace safecxx_kit",
+            "",
+        ]
+        return out
 
     def cxx_call(self, e):
         fn = e["fn"]
@@ -671,6 +885,8 @@ class Kit:
             call = "::%s(%s)" % (fn["name"], ", ".join(args))
         if e["result"]["shape"] == "ref":
             call = "&*" + call
+        elif e["result"]["shape"] == "owned":
+            call = self.cxx_owned_result(e["result"], call)
         return call
 
     # The recording code appends to a `std::string* o`: in code with the
@@ -687,11 +903,30 @@ class Kit:
                     % (i, i, t[2], i, i, self.json_put(t[1], "(%s)[%s]" % (expr, i), depth + 1)))
         return "skit_put_%s(o, %s);" % (symbol_name(t[1]), expr)
 
+    def json_put_owned(self, x, ptr, length, value):
+        """C++ statements appending an owned value: a Vec's elements and a
+        String's bytes from `ptr` and `length`, a Box's or an Option's
+        payload from `value` (an Option's C struct)."""
+        kind = x["owned"]
+        if kind == "vec":
+            return ('skit_raw(o, "["); for (size_t n = 0; n < %s; ++n) '
+                    '{ if (n) skit_raw(o, ","); %s } skit_raw(o, "]");'
+                    % (length, self.json_put(x["elem"], "((const %s*)%s)[n]"
+                                             % (self.cxx_type(x["elem"]), ptr))))
+        if kind in ("string", "str"):
+            return "skit_put_string(o, (const char*)%s, %s);" % (ptr, length)
+        if kind == "box":
+            return self.json_put(x["elem"], value)
+        return ('if (%s.some) { %s } else { skit_raw(o, "null"); }'
+                % (value, self.json_put(x["elem"], value + ".value")))
+
     def cxx_record_value(self, p):
         """C++ statements appending a parameter's current value."""
         name = p["cxx_name"]
         if p["shape"] in ("scalar", "value"):
             return self.json_put(p["type"], name)
+        if p["shape"] == "owned":
+            return self.json_put_owned(p, name + "_ptr", name + "_len", name)
         if p["shape"] == "slice":
             return ('skit_raw(o, "["); for (size_t n = 0; n < %s_len; ++n) '
                     '{ if (n) skit_raw(o, ","); %s } skit_raw(o, "]");'
@@ -712,9 +947,9 @@ class Kit:
             "#include <cstdint>",
             "#include <cstdio>",
             "#include <cstdlib>",
+            "#include <cstring>",
             "#include <cmath>",
             "#include <string>",
-            "#include <type_traits>",
         ]
         for inc in self.includes:
             out.append('#include "%s"' % inc)
@@ -762,6 +997,19 @@ class Kit:
             "  *o += buf;",
             "}",
             "void skit_put(std::string* o, float v) { skit_put(o, (double)v); }",
+            "void skit_put_string(std::string* o, const char* p, size_t n) {",
+            "  *o += '\"';",
+            "  for (size_t i = 0; i < n; ++i) {",
+            "    unsigned char c = (unsigned char)p[i];",
+            "    if (c == '\"' || c == '\\\\') { *o += '\\\\'; *o += (char)c; }",
+            "    else if (c < 0x20) {",
+            "      char esc[8];",
+            "      std::snprintf(esc, sizeof esc, \"\\\\u%04x\", c);",
+            "      *o += esc;",
+            "    } else *o += (char)c;",
+            "  }",
+            "  *o += '\"';",
+            "}",
         ]
         for info in self.boundary_types():
             if info.shape != "plain":
@@ -789,15 +1037,17 @@ class Kit:
             "",
             "#feature on safety",
             "",
-            'extern "C" {',
-            "",
         ]
+        out += self.cxx_support()
+        out += ['extern "C" {', ""]
         for e in self.bridged():
             decls = [d for p in e["params"] for d in self.cxx_param_decls(p)]
             result_type = self.cxx_result_type(e["result"])
             out.append("// %s" % e["name"])
             out.append("%s %s(%s) {" % (result_type, e["shim"], ", ".join(decls)))
             call = self.cxx_call(e)
+            for p in e["params"]:
+                out += ["  " + s for s in self.cxx_pre(p)]
             if not e["replayable"]:
                 out.append("  return %s;" % call if result_type != "void" else "  %s;" % call)
                 out.append("}")
@@ -832,6 +1082,8 @@ class Kit:
                 out.append("  " + self.cxx_literal("null"))
             elif r["shape"] == "ref":
                 out.append("  " + self.json_put(r["type"][3], "*result"))
+            elif r["shape"] == "owned":
+                out.append("  " + self.json_put_owned(r, "result.ptr", "result.len", "result"))
             else:
                 out.append("  " + self.json_put(r["type"], "result"))
             out.append("  " + self.cxx_literal("}"))
@@ -851,6 +1103,20 @@ class Kit:
 
     # C++ forwarders to the Rust port
 
+    def forward_owned_argument(self, p):
+        """A forwarder's arguments for an owned parameter: a Vec's or
+        String's contents as pointer and length, a Box's value, an Option's
+        C struct."""
+        name = p["name"]
+        kind = p["owned"]
+        if kind in ("vec", "string", "str"):
+            obj = "(*%s)" % name if p["by_ref"] else name
+            elem = "char" if kind != "vec" else self.cxx_type(p["elem"])
+            return "(const %s*)(*%s.slice())~as_pointer, (*%s.slice())~length" % (elem, obj, obj)
+        if kind == "box":
+            return "(rel %s).into_inner()" % name
+        return "safecxx_kit::optional_out<%s>(%s)" % (self.opt_name(p["elem"]), name)
+
     def cxx_forwarders(self):
         out = [
             "// Generated by safecxx_adapter_kit.py from Safe C++ port reports.",
@@ -864,10 +1130,14 @@ class Kit:
             "// recurse forever.",
             "#include <cstddef>",
             "#include <cstdint>",
+            "#include <cstdlib>",
+            "#include <cstring>",
         ]
         for inc in self.includes:
             out.append('#include "%s"' % inc)
-        out += ["#feature on safety", "", 'extern "C" {']
+        out += ["#feature on safety", ""]
+        out += self.cxx_support()
+        out.append('extern "C" {')
         for e in self.bridged():
             decls = [d for p in e["params"] for d in self.cxx_param_decls(p)]
             out.append("%s %s(%s);" % (self.cxx_result_type(e["result"]), e["export"],
@@ -898,12 +1168,25 @@ class Kit:
                     args.append(p["name"])
                 elif p["shape"] == "slice":
                     args.append("(*%s)~as_pointer, (*%s)~length" % (p["name"], p["name"]))
+                elif p["shape"] == "owned":
+                    args.append(self.forward_owned_argument(p))
                 else:
                     args.append("&*" + p["name"])
             call = "%s(%s)" % (e["export"], ", ".join(args))
             result_type = fn["result"]["type"]
-            if e["result"]["shape"] == "ref":
+            r = e["result"]
+            if r["shape"] == "ref":
                 call = "*" + call
+            elif r["shape"] == "owned":
+                kind = r["owned"]
+                if kind == "vec":
+                    call = "safecxx_kit::vector_take<%s>(%s)" % (r["cxx_owned"], call)
+                elif kind == "string":
+                    call = "safecxx_kit::string_take<%s>(%s)" % (r["cxx_owned"], call)
+                elif kind == "box":
+                    call = "%s(%s)" % (r["cxx_owned"], call)
+                else:
+                    call = "safecxx_kit::optional_in<%s>(%s)" % (r["cxx_owned"], call)
             qualifiers = " safe" if fn["safe"] else ""
             recv = e["params"][0] if e["params"] and e["params"][0]["receiver"] else None
             if recv and not recv["explicit_receiver"] and not recv["mutable"]:
@@ -1012,6 +1295,15 @@ class Kit:
                 params.append("%s_ptr: %s%s" % (p["cxx_name"], ptr,
                                                 rust_spelling(p["elem"], "crate::types::")))
                 params.append("%s_len: usize" % p["cxx_name"])
+            elif p["shape"] == "owned":
+                elem = rust_spelling(p["elem"], "crate::types::")
+                if p["owned"] in ("vec", "string", "str"):
+                    params.append("%s_ptr: *const %s" % (p["cxx_name"], elem))
+                    params.append("%s_len: usize" % p["cxx_name"])
+                elif p["owned"] == "box":
+                    params.append("%s: %s" % (name, elem))
+                else:
+                    params.append("%s: crate::kit::KitOption<%s>" % (name, elem))
             else:
                 ptr = "*mut " if p["mutable"] else "*const "
                 params.append("%s: %s%s" % (name, ptr, rust_spelling(t[3], "crate::types::")))
@@ -1024,6 +1316,13 @@ class Kit:
         if r["shape"] == "ref":
             return " -> " + ("*mut " if r["mutable"] else "*const ") + \
                 rust_spelling(t[3], "crate::types::")
+        if r["shape"] == "owned":
+            elem = rust_spelling(r["elem"], "crate::types::")
+            if r["owned"] in ("vec", "string"):
+                return " -> crate::kit::KitBuf"
+            if r["owned"] == "box":
+                return " -> " + elem
+            return " -> crate::kit::KitOption<%s>" % elem
         return " -> " + rust_spelling(t, "crate::types::")
 
     def rust_ffi(self):
@@ -1075,6 +1374,13 @@ class Kit:
                     args.append("%s.as_mut_ptr(), %s.len()" % (name, name))
                 else:
                     args.append("%s.as_ptr(), %s.len()" % (name, name))
+            elif p["shape"] == "owned":
+                if p["owned"] in ("vec", "string", "str"):
+                    args.append("%s.as_ptr(), %s.len()" % (name, name))
+                elif p["owned"] == "box":
+                    args.append("*" + name)
+                else:
+                    args.append("crate::kit::KitOption::from(%s)" % name)
             else:
                 args.append(("%s as *mut _" if p["mutable"] else "%s as *const _") % name)
         return args
@@ -1098,6 +1404,13 @@ class Kit:
             r = e["result"]
             if r["shape"] == "ref":
                 call = ("&mut *" if r["mutable"] else "&*") + call
+            elif r["shape"] == "owned":
+                call = {
+                    "vec": "crate::kit::take_vec(%s)",
+                    "string": "crate::kit::take_string(%s)",
+                    "box": "Box::new(%s)",
+                    "option": "%s.into_option()",
+                }[r["owned"]] % call
             out.append("    // SAFETY: the shim calls the C++ function with these arguments;")
             out.append("    // a returned borrow lives as long as the signature says, which")
             out.append("    // the C++ borrow checker verified.")
@@ -1202,12 +1515,36 @@ class Kit:
                                    "{ std::slice::from_raw_parts(%s_ptr, %s_len) };"
                                    % (name, n, n, n))
                     args.append(name)
+                elif p["shape"] == "owned":
+                    n = p["cxx_name"]
+                    kind = p["owned"]
+                    if kind == "vec":
+                        out.append("    let %s = crate::kit::slice_from(%s_ptr, %s_len).to_vec();"
+                                   % (name, n, n))
+                    elif kind == "string":
+                        out.append("    let %s = crate::kit::string_from(%s_ptr, %s_len);"
+                                   % (name, n, n))
+                    elif kind == "str":
+                        out.append("    let %s = crate::kit::str_from(%s_ptr, %s_len);"
+                                   % (name, n, n))
+                    elif kind == "box":
+                        out.append("    let %s = Box::new(%s);" % (name, name))
+                    else:
+                        out.append("    let %s = %s.into_option();" % (name, name))
+                    args.append(("&" + name) if p["by_ref"] else name)
                 else:
                     args.append(("&mut *%s" if p["mutable"] else "&*%s") % name)
             call = "%s(%s)" % (self.rust_port_path(e), ", ".join(args))
             r = e["result"]
             if r["shape"] == "ref":
                 call = ("%s as *mut _" if r["mutable"] else "%s as *const _") % call
+            elif r["shape"] == "owned":
+                call = {
+                    "vec": "crate::kit::give_slice(&%s)",
+                    "string": "crate::kit::give_slice(%s.as_bytes())",
+                    "box": "*%s",
+                    "option": "crate::kit::KitOption::from(%s)",
+                }[r["owned"]] % call
             out.append("    " + call)
             out.append("}")
             out.append("")
@@ -1242,12 +1579,18 @@ class Kit:
                     ty = "Vec<%s>" % rust_spelling(p["elem"])
                 elif p["shape"] == "ref":
                     ty = rust_spelling(p["type"][3])
+                elif p["shape"] == "owned" and p["owned"] == "str":
+                    ty = "String"
+                elif p["shape"] == "owned" and p["by_ref"]:
+                    ty = rust_spelling(p["type"][3])
                 else:
                     ty = rust_spelling(p["type"])
                 out.append('            let mut %s: %s = Json::from_json(&args[%d]).ok_or("argument %d")?;'
                            % (local, ty, i, i))
                 if p["shape"] in ("scalar", "value"):
                     call_args.append(local)
+                elif p["shape"] == "owned":
+                    call_args.append(("&" + local) if p["by_ref"] or p["owned"] == "str" else local)
                 elif p["mutable"]:
                     call_args.append("&mut " + local + ("[..]" if p["shape"] == "slice" else ""))
                     checks.append((i, local))
@@ -1328,10 +1671,12 @@ LIB_RS = """\
 //! - `port`: the port, one stub per function (methods are in `impl` blocks)
 //! - `exports`: the port as extern "C" functions for C++ callers
 //! - `json` and `replay`: replay of calls recorded by the shims
+//! - `kit`: owned values (Vec, String, Box, Option) at the boundary
 pub mod cxx;
 pub mod exports;
 pub mod ffi;
 pub mod json;
+pub mod kit;
 pub mod port;
 pub mod replay;
 pub mod types;
@@ -1588,6 +1933,26 @@ impl Json for () {
     }
 }
 
+impl Json for String {
+    fn to_json(&self) -> Value { Value::String(self.clone()) }
+    fn from_json(v: &Value) -> Option<Self> { v.as_str().map(str::to_string) }
+}
+
+impl<T: Json> Json for Box<T> {
+    fn to_json(&self) -> Value { (**self).to_json() }
+    fn from_json(v: &Value) -> Option<Self> { T::from_json(v).map(Box::new) }
+}
+
+/// An Option is null or its value.
+impl<T: Json> Json for Option<T> {
+    fn to_json(&self) -> Value {
+        match self { Some(t) => t.to_json(), None => Value::Null }
+    }
+    fn from_json(v: &Value) -> Option<Self> {
+        match v { Value::Null => Some(None), _ => T::from_json(v).map(Some) }
+    }
+}
+
 impl<T: Json> Json for Vec<T> {
     fn to_json(&self) -> Value { Value::Array(self.iter().map(Json::to_json).collect()) }
     fn from_json(v: &Value) -> Option<Self> {
@@ -1629,6 +1994,100 @@ pub fn check(what: &str, expected: &Value, actual: &Value) -> Result<(), String>
         Ok(())
     } else {
         Err(format!("{what}: expected {expected:?}, got {actual:?}"))
+    }
+}
+"""
+
+
+KIT_RS = """\
+//! Owned values at the boundary. They cross as copies of their contents:
+//! a Vec or String as pointer and length (or, returned, a buffer that the
+//! side returning it mallocs and the receiver frees with free()), a Box as
+//! its value, an Option as a tagged struct.
+use core::ffi::c_void;
+use core::mem::MaybeUninit;
+
+extern "C" {
+    fn malloc(size: usize) -> *mut c_void;
+    fn free(ptr: *mut c_void);
+}
+
+/// A returned Vec's elements or String's bytes.
+#[repr(C)]
+pub struct KitBuf {
+    pub ptr: *mut c_void,
+    pub len: usize,
+}
+
+/// An Option: the value is initialized when `some` is true.
+#[repr(C)]
+pub struct KitOption<T> {
+    pub some: bool,
+    pub value: MaybeUninit<T>,
+}
+
+impl<T> From<Option<T>> for KitOption<T> {
+    fn from(o: Option<T>) -> Self {
+        match o {
+            Some(t) => KitOption { some: true, value: MaybeUninit::new(t) },
+            None => KitOption { some: false, value: MaybeUninit::uninit() },
+        }
+    }
+}
+
+impl<T> KitOption<T> {
+    pub fn into_option(self) -> Option<T> {
+        // SAFETY: both sides set `value` whenever `some` is true.
+        self.some.then(|| unsafe { self.value.assume_init() })
+    }
+}
+
+/// # Safety
+/// `ptr` must point to `len` initialized elements, unless `len` is 0.
+pub unsafe fn slice_from<'a, T>(ptr: *const T, len: usize) -> &'a [T] {
+    if len == 0 { &[] } else { std::slice::from_raw_parts(ptr, len) }
+}
+
+/// # Safety
+/// As for `slice_from`. A C++ string's bytes must be UTF-8.
+pub unsafe fn string_from(ptr: *const u8, len: usize) -> String {
+    String::from_utf8(slice_from(ptr, len).to_vec()).expect("a C++ string that isn't UTF-8")
+}
+
+/// # Safety
+/// As for `string_from`; the bytes outlive `'a`.
+pub unsafe fn str_from<'a>(ptr: *const u8, len: usize) -> &'a str {
+    std::str::from_utf8(slice_from(ptr, len)).expect("a C++ string that isn't UTF-8")
+}
+
+/// # Safety
+/// `buf` comes from the C++ side and is used only here.
+pub unsafe fn take_vec<T: Copy>(buf: KitBuf) -> Vec<T> {
+    let v = slice_from(buf.ptr as *const T, buf.len).to_vec();
+    free(buf.ptr);
+    v
+}
+
+/// # Safety
+/// As for `take_vec`.
+pub unsafe fn take_string(buf: KitBuf) -> String {
+    let s = string_from(buf.ptr as *const u8, buf.len);
+    free(buf.ptr);
+    s
+}
+
+/// A malloc'd copy of `items` for the C++ side, which frees it.
+pub fn give_slice<T: Copy>(items: &[T]) -> KitBuf {
+    let bytes = std::mem::size_of_val(items);
+    // SAFETY: the copy stays within the new allocation of `bytes` bytes,
+    // which malloc aligns for any type.
+    unsafe {
+        let ptr = malloc(bytes.max(1));
+        if ptr.is_null() {
+            std::alloc::handle_alloc_error(std::alloc::Layout::array::<T>(items.len()).unwrap());
+        }
+        std::ptr::copy_nonoverlapping(items.as_ptr(), ptr as *mut T, items.len());
+        KitBuf { ptr, len: items.len() }
     }
 }
 """

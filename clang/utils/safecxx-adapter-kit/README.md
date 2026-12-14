@@ -68,20 +68,33 @@ Forwarding a function whose stub still calls C++ makes the two call each other f
 | `&[T]`, `&mut [T]` of a scalar or plain struct | pointer and `size_t` length |
 | `&self`, `&mut self` | a `self_` pointer as the first parameter |
 | a returned `&T` / `&mut T` | a pointer; `kit.json` names the parameters it borrows from |
+| `Vec<T>` by value, `&Vec<T>` | pointer and `size_t` length |
+| `String` by value, `&String`, `&str` | `const char*` and `size_t` length (UTF-8) |
+| a returned `Vec<T>` or `String` | `skit_buf { void* ptr; size_t len; }` |
+| `Box<T>` | `T` by value |
+| `Option<T>` | `skit_opt_<T> { bool some; T value; }` |
 
 A plain struct is portable, trivially copyable, and has no lifetime or type
 parameters. Its fields are scalars, other plain structs, or fixed arrays of
 those. A portable class that isn't plain is opaque: it crosses only by
 reference, and calls that pass it can't be replayed.
 
+Owned library values cross as copies of their contents, so their element or
+payload type must be a scalar or a plain struct. The receiving side builds its
+own value from the contents: a `std2::vector` or a `Vec`, a `std2::string` or
+a `String`. A borrowed `Vec` or `String` is copied in for the call. A returned
+`skit_buf` is allocated with `malloc` by the side that returns it, and the
+receiver frees it with `free`. A C++ string passed to Rust must be UTF-8.
+
 These don't cross yet, and `kit.json` gives the reason for each:
 
-- std2 library types (`Vec`, `Box`, `String`, `Option`, …);
+- owned values of other types (`Vec<String>`, `Option<Vec<T>>`, `Rc`, …);
+- `&mut Vec<T>` and `&mut String`;
 - choice types;
 - generic functions;
 - constructors and operators;
 - raw pointers and legacy references;
-- returned slices.
+- returned slices and `&str`.
 
 ## Fit with a plain C interface
 
