@@ -3,7 +3,7 @@
 // Tests that we correctly lower the different variations of reference pointer
 // and attach semantics.
 
-module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.requires = #omp<clause_requires none>, omp.target_triples = ["amdgcn-amd-amdhsa"], omp.version = #omp.version<version = 61>} {
+module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.requires = #omp.clause_requires<none>, omp.target_triples = ["amdgcn-amd-amdhsa"], omp.version = #omp.version<version = 61>} {
   llvm.func @attach_always_(%arg0: !llvm.ptr, %arg1: !llvm.ptr) {
     %map1 = omp.map.info var_ptr(%arg0 : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%arg1 : !llvm.ptr, i32) name("") -> !llvm.ptr
     %map2 = omp.map.info var_ptr(%arg0 : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8)>) map_clauses(always, to) capture(ByRef) members(%map1 : [0] : !llvm.ptr) name("x") -> !llvm.ptr
@@ -71,19 +71,19 @@ module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.require
   }
 }
 
-// CHECK: @.offload_maptypes{{.*}} = private unnamed_addr constant [5 x i64] [i64 32, i64 281474976710661, i64 3, i64 16388, i64 288]
-// CHECK: @.offload_maptypes{{.*}} = private unnamed_addr constant [4 x i64] [i64 32, i64 281474976710661, i64 3, i64 288]
-// CHECK: @.offload_maptypes{{.*}} = private unnamed_addr constant [5 x i64] [i64 32, i64 281474976710661, i64 3, i64 16384, i64 288]
-// CHECK: @.offload_maptypes{{.*}} = private unnamed_addr constant [5 x i64] [i64 32, i64 281474976710657, i64 1, i64 16384, i64 288]
+// CHECK: @.offload_maptypes{{.*}} = private unnamed_addr constant [5 x i64] [i64 33, i64 281474976710661, i64 3, i64 16388, i64 288]
+// CHECK: @.offload_maptypes{{.*}} = private unnamed_addr constant [4 x i64] [i64 33, i64 281474976710661, i64 3, i64 288]
+// CHECK: @.offload_maptypes{{.*}} = private unnamed_addr constant [5 x i64] [i64 33, i64 281474976710661, i64 3, i64 16384, i64 288]
+// CHECK: @.offload_maptypes{{.*}} = private unnamed_addr constant [5 x i64] [i64 33, i64 281474976710657, i64 1, i64 16384, i64 288]
 // CHECK: @.offload_sizes{{.*}} = private unnamed_addr constant [3 x i64] [i64 0, i64 24, i64 0]
 // CHECK: @.offload_maptypes{{.*}} = private unnamed_addr constant [3 x i64] [i64 16384, i64 33, i64 288]
 // CHECK: @.offload_maptypes{{.*}} = private unnamed_addr constant [3 x i64] [i64 16384, i64 33, i64 288]
-// CHECK: @.offload_maptypes{{.*}} = private unnamed_addr constant [4 x i64] [i64 32, i64 281474976710657, i64 1, i64 288]
+// CHECK: @.offload_maptypes{{.*}} = private unnamed_addr constant [4 x i64] [i64 33, i64 281474976710657, i64 1, i64 288]
 
 // CHECK: define void @attach_always_(ptr %[[ARG0:.*]], ptr %[[ARG1:.*]])
 // CHECK:  %[[VAL_0:.*]] = load ptr, ptr %[[ARG1]], align 8
 // CHECK:  %[[VAL_1:.*]] = load ptr, ptr %[[ARG1]], align 8
-// CHECK:  %[[VAL_2:.*]] = getelementptr { ptr, i64, i32, i8, i8, i8, i8 }, ptr %[[ARG0]], i32 1
+// CHECK:  %[[VAL_2:.*]] = getelementptr i8, ptr %[[ARG0]], i64 24
 // CHECK:  %[[VAL_3:.*]] = ptrtoaddr ptr %[[VAL_2]] to i64
 // CHECK:  %[[VAL_4:.*]] = ptrtoaddr ptr %[[ARG0]] to i64
 // CHECK:  %[[VAL_5:.*]] = sub i64 %[[VAL_3]], %[[VAL_4]]
@@ -119,7 +119,7 @@ module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.require
 
 // CHECK: define void @attach_never_(ptr %[[ARG0:.*]], ptr %[[ARG1:.*]])
 // CHECK:  %[[VAL_1:.*]] = load ptr, ptr %[[ARG1]], align 8
-// CHECK:  %[[VAL_2:.*]] = getelementptr { ptr, i64, i32, i8, i8, i8, i8 }, ptr %[[ARG0]], i32 1
+// CHECK:  %[[VAL_2:.*]] = getelementptr i8, ptr %[[ARG0]], i64 24
 // CHECK:  %[[VAL_3:.*]] = ptrtoaddr ptr %[[VAL_2]] to i64
 // CHECK:  %[[VAL_4:.*]] = ptrtoaddr ptr %[[ARG0]] to i64
 // CHECK:  %[[VAL_5:.*]] = sub i64 %[[VAL_3]], %[[VAL_4]]
@@ -146,7 +146,7 @@ module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.require
 // CHECK: define void @attach_auto_(ptr %[[ARG0:.*]], ptr %[[ARG1:.*]])
 // CHECK:  %[[VAL_0:.*]] = load ptr, ptr %[[ARG1]], align 8
 // CHECK:  %[[VAL_1:.*]] = load ptr, ptr %[[ARG1]], align 8
-// CHECK:  %[[VAL_2:.*]] = getelementptr { ptr, i64, i32, i8, i8, i8, i8 }, ptr %[[ARG0]], i32 1
+// CHECK:  %[[VAL_2:.*]] = getelementptr i8, ptr %[[ARG0]], i64 24
 // CHECK:  %[[VAL_3:.*]] = ptrtoaddr ptr %[[VAL_2]] to i64
 // CHECK:  %[[VAL_4:.*]] = ptrtoaddr ptr %[[ARG0]] to i64
 // CHECK:  %[[VAL_5:.*]] = sub i64 %[[VAL_3]], %[[VAL_4]]
@@ -181,7 +181,7 @@ module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.require
 // CHECK: define void @ref_ptr_ptee_(ptr %[[ARG0:.*]], ptr %[[ARG1:.*]])
 // CHECK:  %[[VAL_0:.*]] = load ptr, ptr %[[ARG1]], align 8
 // CHECK:  %[[VAL_1:.*]] = load ptr, ptr %[[ARG1]], align 8
-// CHECK:  %[[VAL_2:.*]] = getelementptr { ptr, i64, i32, i8, i8, i8, i8 }, ptr %[[ARG0]], i32 1
+// CHECK:  %[[VAL_2:.*]] = getelementptr i8, ptr %[[ARG0]], i64 24
 // CHECK:  %[[VAL_3:.*]] = ptrtoaddr ptr %[[VAL_2]] to i64
 // CHECK:  %[[VAL_4:.*]] = ptrtoaddr ptr %[[ARG0]] to i64
 // CHECK:  %[[VAL_5:.*]] = sub i64 %[[VAL_3]], %[[VAL_4]]
@@ -249,7 +249,7 @@ module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.require
 
 // CHECK: define void @ref_ptr_ptee_attach_never_(ptr %[[ARG0:.*]], ptr %[[ARG1:.*]])
 // CHECK:  %[[VAL_1:.*]] = load ptr, ptr %[[ARG1]], align 8
-// CHECK:  %[[VAL_2:.*]] = getelementptr { ptr, i64, i32, i8, i8, i8, i8 }, ptr %[[ARG0]], i32 1
+// CHECK:  %[[VAL_2:.*]] = getelementptr i8, ptr %[[ARG0]], i64 24
 // CHECK:  %[[VAL_3:.*]] = ptrtoaddr ptr %[[VAL_2]] to i64
 // CHECK:  %[[VAL_4:.*]] = ptrtoaddr ptr %[[ARG0]] to i64
 // CHECK:  %[[VAL_5:.*]] = sub i64 %[[VAL_3]], %[[VAL_4]]

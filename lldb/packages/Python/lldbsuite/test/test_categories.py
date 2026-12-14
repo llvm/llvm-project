@@ -16,12 +16,13 @@ debug_info_categories = {
     "dwarf": True,
     "dwo": True,
     "dsym": True,
-    "pdb": False,
+    "pdb": True,
     "gmodules": False,
 }
 
 all_categories = {
     "basic_process": "Basic process execution sniff tests.",
+    "clike": "The typesystem_clike variant copy with symbols.experimental.enable-typesystem-clike on",
     "cmdline": "Tests related to the LLDB command-line interface",
     "dataformatters": "Tests related to the type command and the data formatters subsystem",
     "debugserver": "Debugserver tests",
@@ -46,6 +47,8 @@ all_categories = {
     "pyapi": "Tests related to the Python API",
     "std-module": "Tests related to importing the std module",
     "stresstest": "Tests related to stressing lldb limits",
+    "typesystem-clang": "Tests that only work with the legacy TypeSystemClang",
+    "typesystem-clike": "Tests that exercise the experimental TypeSystemClike",
     "watchpoint": "Watchpoint-related tests",
 }
 

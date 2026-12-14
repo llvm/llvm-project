@@ -18,6 +18,16 @@ using namespace clang::driver::tools;
 using namespace clang;
 using namespace llvm::opt;
 
+StringRef mips::getISAForCPU(StringRef CPU) {
+  // These CPU names stand for an implementation of an ISA.
+  return llvm::StringSwitch<StringRef>(CPU)
+      .Cases({"r2000", "r3000"}, "mips1")
+      .Case("r6000", "mips2")
+      .Cases({"r4000", "r4400", "r4600", "orion", "r4700", "vr4300"}, "mips3")
+      .Cases({"loongson2e", "loongson2f"}, "mips3")
+      .Default(CPU);
+}
+
 // Get CPU and ABI names. They are not independent
 // so we have to calculate them together.
 void mips::getMipsCPUAndABI(const ArgList &Args, const llvm::Triple &Triple,
@@ -84,7 +94,7 @@ void mips::getMipsCPUAndABI(const ArgList &Args, const llvm::Triple &Triple,
   if (ABIName.empty() &&
       (Triple.getVendor() == llvm::Triple::MipsTechnologies ||
        Triple.getVendor() == llvm::Triple::ImaginationTechnologies)) {
-    ABIName = llvm::StringSwitch<const char *>(CPUName)
+    ABIName = llvm::StringSwitch<const char *>(getISAForCPU(CPUName))
                   .Case("mips1", "o32")
                   .Case("mips2", "o32")
                   .Case("mips3", "n64")
@@ -189,6 +199,44 @@ void mips::getMIPSTargetFeatures(const Driver &D, const llvm::Triple &Triple,
   StringRef ABIName;
   getMipsCPUAndABI(Args, Triple, CPUName, ABIName);
   ABIName = getGnuCompatibleMipsABIName(ABIName);
+
+  // Handle features corresponding to GCC's -ffixed-REG options. MIPS spells
+  // its GPRs numerically, so preserve that spelling in the driver interface.
+#define RESERVE_GPR(REG)                                                       \
+  if (Args.hasArg(options::OPT_ffixed_##REG))                                  \
+    Features.push_back("+reserve-gpr" #REG);
+  RESERVE_GPR(1)
+  RESERVE_GPR(2)
+  RESERVE_GPR(3)
+  RESERVE_GPR(4)
+  RESERVE_GPR(5)
+  RESERVE_GPR(6)
+  RESERVE_GPR(7)
+  RESERVE_GPR(8)
+  RESERVE_GPR(9)
+  RESERVE_GPR(10)
+  RESERVE_GPR(11)
+  RESERVE_GPR(12)
+  RESERVE_GPR(13)
+  RESERVE_GPR(14)
+  RESERVE_GPR(15)
+  RESERVE_GPR(16)
+  RESERVE_GPR(17)
+  RESERVE_GPR(18)
+  RESERVE_GPR(19)
+  RESERVE_GPR(20)
+  RESERVE_GPR(21)
+  RESERVE_GPR(22)
+  RESERVE_GPR(23)
+  RESERVE_GPR(24)
+  RESERVE_GPR(25)
+  RESERVE_GPR(26)
+  RESERVE_GPR(27)
+  RESERVE_GPR(28)
+  RESERVE_GPR(29)
+  RESERVE_GPR(30)
+  RESERVE_GPR(31)
+#undef RESERVE_GPR
 
   // Historically, PIC code for MIPS was associated with -mabicalls, a.k.a
   // SVR4 abicalls. Static code does not use SVR4 calling sequences. An ABI
@@ -419,7 +467,7 @@ mips::IEEE754Standard mips::getIEEE754Standard(StringRef &CPU) {
   // IEEE754-2008 standard. Support for this standard was first introduced
   // in Release 3. However, other compilers have traditionally allowed it
   // for Release 2 so we should do the same.
-  return (IEEE754Standard)llvm::StringSwitch<int>(CPU)
+  return (IEEE754Standard)llvm::StringSwitch<int>(getISAForCPU(CPU))
       .Case("mips1", Legacy)
       .Case("mips2", Legacy)
       .Case("mips3", Legacy)
@@ -482,7 +530,7 @@ bool mips::isFPXXDefault(const llvm::Triple &Triple, StringRef CPUName,
   if (FloatABI == mips::FloatABI::Soft)
     return false;
 
-  return llvm::StringSwitch<bool>(CPUName)
+  return llvm::StringSwitch<bool>(getISAForCPU(CPUName))
       .Cases({"mips2", "mips3", "mips4", "mips5"}, true)
       .Cases({"mips32", "mips32r2", "mips32r3", "mips32r5"}, true)
       .Cases({"mips64", "mips64r2", "mips64r3", "mips64r5"}, true)

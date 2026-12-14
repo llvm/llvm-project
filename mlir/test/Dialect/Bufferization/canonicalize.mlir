@@ -112,6 +112,33 @@ func.func @canonicalize_buffer_cast_of_tensor_load_to_copy(
 
 // -----
 
+// Regression test for #83276: to_buffer(to_tensor(x)) with a strided/offset
+// source and an identity (zero-offset, contiguous) destination must emit an
+// alloc+copy rather than a memref.cast that would silently strip the offset
+// metadata, causing wrong-value loads in the consumer.
+//
+// CHECK-LABEL: func @to_buffer_identity_layout_requires_copy(
+// CHECK-SAME:    %[[M:.*]]: memref<?xf32, strided<[1], offset: ?>>)
+// CHECK-SAME:    -> memref<?xf32>
+//  CHECK-NOT: bufferization.to_tensor
+//  CHECK-NOT: bufferization.to_buffer
+//  CHECK-NOT: memref.cast
+//      CHECK: %[[C0:.*]] = arith.constant 0 : index
+//      CHECK: %[[DIM:.*]] = memref.dim %[[M]], %[[C0]]
+//      CHECK: %[[ALLOC:.*]] = memref.alloc(%[[DIM]]) : memref<?xf32>
+//      CHECK: memref.copy %[[M]], %[[ALLOC]]
+// CHECK-SAME:   memref<?xf32, strided<[1], offset: ?>> to memref<?xf32>
+//      CHECK: return %[[ALLOC]]
+func.func @to_buffer_identity_layout_requires_copy(
+  %arg0: memref<?xf32, strided<[1], offset: ?>>)
+  -> memref<?xf32>
+{
+  %0 = bufferization.to_tensor %arg0 : memref<?xf32, strided<[1], offset: ?>> to tensor<?xf32>
+  %1 = bufferization.to_buffer %0 : tensor<?xf32> to memref<?xf32>
+  return %1 : memref<?xf32>
+}
+
+// -----
 
 // Basic folding of tensor.dim(to_tensor(m)) -> memref.dim(m).
 // CHECK-LABEL: func @dim_of_tensor_load(
@@ -317,14 +344,14 @@ func.func @tensor_cast_to_buffer_layout_and_memspace(%arg0 : tensor<4x6x16x32xi8
 func.func @load_after_write_from_buffer_cast(%arg0: index, %arg1: index,
                             %arg2: tensor<?x?xf32>) -> f32 {
   %0 = bufferization.to_buffer %arg2 : tensor<?x?xf32> to memref<?x?xf32>
-  linalg.ceil ins(%0 : memref<?x?xf32>) outs(%0 : memref<?x?xf32>)
+  linalg.elementwise <ceil> ins(%0 : memref<?x?xf32>) outs(%0 : memref<?x?xf32>)
   %1 = memref.load %0[%arg0, %arg1] : memref<?x?xf32>
   return %1 : f32
 }
 // CHECK-SAME: %[[IDX0:[0-9a-z]+]]: index, %[[IDX1:[0-9a-z]+]]: index
 // CHECK-SAME: %[[TENSOR:[0-9a-z]+]]: tensor<?x?xf32>
 //      CHECK: %[[M:.+]] = bufferization.to_buffer %[[TENSOR]] : tensor<?x?xf32> to memref<?x?xf32>
-//      CHECK: linalg.ceil ins(%[[M]] : memref<?x?xf32>) outs(%[[M]] : memref<?x?xf32>)
+//      CHECK: linalg.elementwise <ceil> ins(%[[M]] : memref<?x?xf32>) outs(%[[M]] : memref<?x?xf32>)
 //      CHECK: %[[RES:.*]] = memref.load %[[M]][%[[IDX0]], %[[IDX1]]] : memref<?x?xf32>
 //      CHECK: return %[[RES]] : f32
 
@@ -356,6 +383,71 @@ func.func @alloc_tensor_canonicalize() -> (tensor<4x5x?xf32>) {
 // CHECK:   %[[T0:.+]] = bufferization.alloc_tensor() : tensor<4x5x6xf32>
 // CHECK:   %[[T1:.+]] = tensor.cast %[[T0]] : tensor<4x5x6xf32> to tensor<4x5x?xf32>
 // CHECK:   return %[[T1]]
+
+// -----
+
+// Folding a constant size into the type keeps the memory space.
+
+func.func @alloc_tensor_canonicalize_memory_space() -> tensor<4x5x?xf32> {
+  %c6 = arith.constant 6 : index
+  %0 = bufferization.alloc_tensor(%c6) <{memory_space = 1 : i64}>
+      : tensor<4x5x?xf32>
+  return %0 : tensor<4x5x?xf32>
+}
+// CHECK-LABEL: func @alloc_tensor_canonicalize_memory_space(
+//       CHECK:   %[[T0:.+]] = bufferization.alloc_tensor() <{memory_space = 1 : i64}> : tensor<4x5x6xf32>
+//       CHECK:   %[[T1:.+]] = tensor.cast %[[T0]] : tensor<4x5x6xf32> to tensor<4x5x?xf32>
+//       CHECK:   return %[[T1]]
+
+// -----
+
+// The memory space can be any attribute, not only an integer.
+
+func.func @alloc_tensor_canonicalize_non_integer_memory_space()
+    -> tensor<4x5x?xf32> {
+  %c6 = arith.constant 6 : index
+  %0 = bufferization.alloc_tensor(%c6) <{memory_space = "foo"}>
+      : tensor<4x5x?xf32>
+  return %0 : tensor<4x5x?xf32>
+}
+// CHECK-LABEL: func @alloc_tensor_canonicalize_non_integer_memory_space(
+//       CHECK:   bufferization.alloc_tensor() <{memory_space = "foo"}> : tensor<4x5x6xf32>
+
+// -----
+
+// Folding a constant size into the type keeps the size hint and the remaining
+// dynamic size.
+
+func.func @alloc_tensor_canonicalize_size_hint(%sz: index, %hint: index)
+    -> tensor<?x?xf32> {
+  %c4 = arith.constant 4 : index
+  %0 = bufferization.alloc_tensor(%c4, %sz) size_hint = %hint
+      : tensor<?x?xf32>
+  return %0 : tensor<?x?xf32>
+}
+// CHECK-LABEL: func @alloc_tensor_canonicalize_size_hint(
+//  CHECK-SAME:     %[[SZ:.*]]: index, %[[HINT:.*]]: index)
+//       CHECK:   %[[T0:.+]] = bufferization.alloc_tensor(%[[SZ]]) size_hint=%[[HINT]] : tensor<4x?xf32>
+//       CHECK:   %[[T1:.+]] = tensor.cast %[[T0]] : tensor<4x?xf32> to tensor<?x?xf32>
+//       CHECK:   return %[[T1]]
+
+// -----
+
+// Folding a constant size into the type keeps the memory space and the size
+// hint together.
+
+func.func @alloc_tensor_canonicalize_memory_space_and_size_hint(
+    %sz: index, %hint: index) -> tensor<?x?xf32> {
+  %c4 = arith.constant 4 : index
+  %0 = bufferization.alloc_tensor(%c4, %sz) size_hint = %hint
+      <{memory_space = 1 : i64}> : tensor<?x?xf32>
+  return %0 : tensor<?x?xf32>
+}
+// CHECK-LABEL: func @alloc_tensor_canonicalize_memory_space_and_size_hint(
+//  CHECK-SAME:     %[[SZ:.*]]: index, %[[HINT:.*]]: index)
+//       CHECK:   %[[T0:.+]] = bufferization.alloc_tensor(%[[SZ]]) size_hint=%[[HINT]] <{memory_space = 1 : i64}> : tensor<4x?xf32>
+//       CHECK:   %[[T1:.+]] = tensor.cast %[[T0]] : tensor<4x?xf32> to tensor<?x?xf32>
+//       CHECK:   return %[[T1]]
 
 // -----
 
@@ -455,4 +547,22 @@ func.func @negative_input() -> tensor<?x?x?xf16> {
 // CHECK-SAME: tensor<10x?x27xf16>
   %11 = bufferization.alloc_tensor(%c10, %idx-3, %idx27) : tensor<?x?x?xf16>
   return %11 : tensor<?x?x?xf16>
+}
+
+// -----
+
+// A to_buffer of a to_tensor whose buffers are not memrefs is left as it is:
+// the default cast casts memrefs only.
+
+// CHECK-LABEL: func @to_buffer_of_to_tensor_buffer_like(
+//       CHECK:   bufferization.to_tensor
+//       CHECK:   bufferization.to_buffer
+func.func @to_buffer_of_to_tensor_buffer_like(
+    %m: !test.test_memref<[4], f32, strided<[1]>>)
+    -> !test.test_memref<[4], f32> {
+  %t = bufferization.to_tensor %m
+    : !test.test_memref<[4], f32, strided<[1]>> to !test.test_tensor<[4], f32>
+  %b = bufferization.to_buffer %t
+    : !test.test_tensor<[4], f32> to !test.test_memref<[4], f32>
+  return %b : !test.test_memref<[4], f32>
 }

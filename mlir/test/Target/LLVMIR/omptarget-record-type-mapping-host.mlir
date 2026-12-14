@@ -8,9 +8,9 @@
 
 module attributes {omp.is_target_device = false, omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 llvm.func @_QQmain() {
-    %0 = llvm.mlir.constant(10 : index) : i64
-    %1 = llvm.mlir.constant(4 : index) : i64
-    %2 = llvm.mlir.constant(1 : index) : i64
+    %0 = llvm.mlir.constant(10 : i64) : i64
+    %1 = llvm.mlir.constant(4 : i64) : i64
+    %2 = llvm.mlir.constant(1 : i64) : i64
     %3 = llvm.mlir.constant(1 : i64) : i64
     %4 = llvm.alloca %3 x !llvm.struct<(f32, array<10 x i32>, i32)> : (i64) -> !llvm.ptr
     %5 = llvm.mlir.constant(2 : i32) : i32
@@ -29,15 +29,15 @@ llvm.func @_QQmain() {
 }
 
 // CHECK: @.offload_sizes = private unnamed_addr constant [4 x i64] [i64 0, i64 4, i64 16, i64 0]
-// CHECK: @.offload_maptypes = private unnamed_addr constant [4 x i64] [i64 32, i64 281474976710659, i64 281474976710659, i64 288]
+// CHECK: @.offload_maptypes = private unnamed_addr constant [4 x i64] [i64 35, i64 281474976710659, i64 281474976710659, i64 288]
 
 // CHECK: define void @_QQmain()
 // CHECK: %[[ALLOCA:.*]] = alloca { float, [10 x i32], i32 }, i64 1, align 8
-// CHECK: %[[MEMBER_ACCESS_1:.*]] = getelementptr { float, [10 x i32], i32 }, ptr %[[ALLOCA]], i32 0, i32 2
-// CHECK: %[[MEMBER_ACCESS_2:.*]] = getelementptr { float, [10 x i32], i32 }, ptr %[[ALLOCA]], i32 0, i32 1
+// CHECK: %[[MEMBER_ACCESS_1:.*]] = getelementptr i8, ptr %[[ALLOCA]], i64 44
+// CHECK: %[[MEMBER_ACCESS_2:.*]] = getelementptr i8, ptr %[[ALLOCA]], i64 4
 
-// CHECK: %[[LAST_MEMBER:.*]] = getelementptr inbounds [10 x i32], ptr %[[MEMBER_ACCESS_2]], i64 0, i64 1
-// CHECK: %[[FIRST_MEMBER:.*]] = getelementptr i32, ptr %[[MEMBER_ACCESS_1]], i64 1
+// CHECK: %[[LAST_MEMBER:.*]] = getelementptr inbounds i8, ptr %[[MEMBER_ACCESS_2]], i64 4
+// CHECK: %[[FIRST_MEMBER:.*]] = getelementptr i8, ptr %[[MEMBER_ACCESS_1]], i64 4
 // CHECK: %[[FIRST_MEMBER_OFF:.*]] = ptrtoaddr ptr %[[FIRST_MEMBER]] to i64
 // CHECK: %[[SECOND_MEMBER_OFF:.*]] = ptrtoaddr ptr %[[MEMBER_ACCESS_2]] to i64
 // CHECK: %[[MEMBER_DIFF:.*]] = sub i64 %[[FIRST_MEMBER_OFF]], %[[SECOND_MEMBER_OFF]]

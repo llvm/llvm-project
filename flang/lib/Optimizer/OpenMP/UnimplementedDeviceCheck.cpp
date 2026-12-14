@@ -18,10 +18,8 @@
 
 using namespace mlir;
 
-namespace flangomp {
 #define GEN_PASS_DEF_UNIMPLEMENTEDDEVICECHECKPASS
 #include "flang/Optimizer/OpenMP/Passes.h.inc"
-} // namespace flangomp
 
 /// Check whether all uses of the given symbol inside of the module are only
 /// intended for the host.
@@ -37,9 +35,10 @@ static bool allUsesInHostCode(Operation *moduleOp, SymbolOpInterface symOp) {
 
       if (auto declareTargetOp =
               symUser->getParentOfType<omp::DeclareTargetInterface>()) {
-        if (declareTargetOp.isDeclareTarget() &&
-            declareTargetOp.getDeclareTargetDeviceType() !=
-                omp::DeclareTargetDeviceType::host)
+        omp::DeclareTargetAttr declareTargetAttr =
+            declareTargetOp.getDeclareTarget();
+        if (declareTargetAttr && declareTargetAttr.getDeviceType() !=
+                                     omp::DeclareTargetDeviceType::host)
           return false;
       }
     }

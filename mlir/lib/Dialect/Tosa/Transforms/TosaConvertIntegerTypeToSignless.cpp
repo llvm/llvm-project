@@ -36,12 +36,11 @@
 #include "mlir/Dialect/Tosa/Transforms/Passes.h"
 #include "mlir/Transforms/DialectConversion.h"
 
-namespace mlir {
-namespace tosa {
-
 #define GEN_PASS_DEF_TOSACONVERTINTEGERTYPETOSIGNLESS
 #include "mlir/Dialect/Tosa/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace tosa {
 namespace {
 class ToSignlessTensorTypeConverter : public TypeConverter {
   static Type convertType(Type type) {
@@ -84,7 +83,8 @@ public:
 
     // Create new op with replaced operands and results
     auto *newOp = Operation::create(
-        op->getLoc(), op->getName(), resultTypes, operands, op->getAttrs(),
+        op->getLoc(), op->getName(), resultTypes, operands,
+        op->getDiscardableAttrDictionary().getValue(),
         op->getPropertiesStorage(), op->getSuccessors(), op->getNumRegions());
 
     // Handle regions in e.g. tosa.cond_if and tosa.while_loop
@@ -105,7 +105,7 @@ public:
 
 class ConvertTosaConstWithIntegerTensorType
     : public OpConversionPattern<tosa::ConstOp> {
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(tosa::ConstOp op, OpAdaptor adaptor,
@@ -165,6 +165,5 @@ public:
 };
 
 } // namespace
-
 } // namespace tosa
 } // namespace mlir

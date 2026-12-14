@@ -16,11 +16,11 @@ void temporary_int_capture() {
   captureInt(1,x); // expected-warning {{object whose reference is captured by 'x' will be destroyed at the end of the full-expression}} \
                    // cfg-warning {{temporary object does not live long enough}} \
                    // cfg-note {{destroyed here}}
-  (void)x;         // cfg-note {{later used here}} 
+  use(x);          // cfg-note {{later used here}}
   captureRValInt(1, x); // expected-warning {{object whose reference is captured by 'x' will be destroyed at the end of the full-expression}} \
                         // cfg-warning {{temporary object does not live long enough}} \
                         // cfg-note {{destroyed here}}
-( void)x;               // cfg-note {{later used here}} 
+use(x);                 // cfg-note {{later used here}}
 }
 
 void local_int_capture() {
@@ -28,7 +28,7 @@ void local_int_capture() {
     int local;
     captureInt(local, x); // cfg-warning {{local variable 'local' does not live long enough}}
   }                       // cfg-note {{destroyed here}}
-  (void)x;                // cfg-note {{later used here}} 
+  use(x);                 // cfg-note {{later used here}}
 }
 
 void safe_int_captures() {
@@ -51,11 +51,11 @@ void temporary_string_capture() {
   captureString(std::string(), x); // expected-warning {{object whose reference is captured by 'x' will be destroyed at the end of the full-expression}} \
                                    // cfg-warning {{temporary object does not live long enough}} \
                                    // cfg-note {{destroyed here}}
-  (void)x;                         // cfg-note {{later used here}}
+  use(x);                          // cfg-note {{later used here}}
   captureRValString(std::string(), x); // expected-warning {{object whose reference is captured by 'x' will be destroyed at the end of the full-expression}} \
                                        // cfg-warning {{temporary object does not live long enough}} \
                                        // cfg-note {{destroyed here}}
-  (void)x;                             // cfg-note {{later used here}}   
+  use(x);                              // cfg-note {{later used here}}
 }
 
 void local_string_capture() {
@@ -65,7 +65,7 @@ void local_string_capture() {
     captureRValString(std::move(local_string2), x); // cfg-warning {{local variable 'local_string2' does not live long enough}} \
                                                     // cfg-note {{result of call to 'move<std::basic_string<char> &>' aliases the storage of local variable 'local_string2'}}
   }                                                 // cfg-note 2 {{destroyed here}}                                 
-  (void)x;                                          // cfg-note 2 {{later used here}}                         
+  use(x);                                           // cfg-note 2 {{later used here}}
 }
 
 void safe_string_captures() {
@@ -93,11 +93,11 @@ void temporary_string_capture() {
   captureStringView(std::string(), x); // expected-warning {{object whose reference is captured by 'x' will be destroyed at the end of the full-expression}} \
                                        // cfg-warning {{temporary object does not live long enough}} \
                                        // cfg-note {{destroyed here}}
-  (void)x;                             // cfg-note {{later used here}}       
+  use(x);                              // cfg-note {{later used here}}
   captureRValStringView(std::string(), x); // expected-warning {{object whose reference is captured by 'x' will be destroyed at the end of the full-expression}} \
                                            // cfg-warning {{temporary object does not live long enough}} \
                                            // cfg-note {{destroyed here}}
-  (void)x;                                 // cfg-note {{later used here}}                                                      
+  use(x);                                  // cfg-note {{later used here}}
 }
 
 void local_string_capture() {
@@ -106,7 +106,7 @@ void local_string_capture() {
     captureStringView(getLifetimeBoundView(local_string), x);  // cfg-warning {{local variable 'local_string' does not live long enough}} \
                                                                // cfg-note {{result of call to 'getLifetimeBoundView' aliases the storage of local variable 'local_string'}}
   }                                                            // cfg-note {{destroyed here}}
-  (void)x;      // cfg-note {{later used here}}
+  use(x);       // cfg-note {{later used here}}
 }
 
 // Lifetimebound captures
@@ -115,17 +115,17 @@ void temporary_string_view_lifetimebound_capture() {
   std::string()), x);                     // expected-warning {{object whose reference is captured by 'x' will be destroyed at the end of the full-expression}} \
                                           // cfg-warning {{temporary object does not live long enough}} \
                                           // cfg-note {{destroyed here}}
-  (void)x;                                // cfg-note {{later used here}}
+  use(x);                                 // cfg-note {{later used here}}
   captureStringView(getLifetimeBoundString(std::string()), x);   // expected-warning {{object whose reference is captured by 'x' will be destroyed at the end of the full-expression}} \
                                                                  // cfg-warning {{temporary object does not live long enough}} \
                                                                  // cfg-note {{destroyed here}} \
                                                                  // cfg-note {{result of call to 'getLifetimeBoundString' aliases the storage of temporary object}}
-  (void)x;                                                       // cfg-note {{later used here}}
+  use(x);                                                        // cfg-note {{later used here}}
   captureRValStringView(getLifetimeBoundView(std::string()), x); // expected-warning {{object whose reference is captured by 'x' will be destroyed at the end of the full-expression}} \
                                                                  // cfg-warning {{temporary object does not live long enough}} \
                                                                  // cfg-note {{result of call to 'getLifetimeBoundView' aliases the storage of temporary object}} \
                                                                  // cfg-note {{destroyed here}}
-  (void)x;                                                       // cfg-note {{later used here}}                                                               
+  use(x);                                                        // cfg-note {{later used here}}
 }
 
 void local_string_lifetimebound_capture() {
@@ -134,7 +134,7 @@ void local_string_lifetimebound_capture() {
     captureRValStringView(getLifetimeBoundView(local_string), x); // cfg-warning {{local variable 'local_string' does not live long enough}} \
                                                                   // cfg-note {{result of call to 'getLifetimeBoundView' aliases the storage of local variable 'local_string'}}                                                                                                                        
  }                                                                // cfg-note {{destroyed here}}
- (void)x;                                                         // cfg-note {{later used here}}
+ use(x);                                                          // cfg-note {{later used here}}
 }
 
 void temporary_nested_lifetimebound_capture() {
@@ -143,12 +143,12 @@ void temporary_nested_lifetimebound_capture() {
                                                                                      // cfg-note {{destroyed here}} \
                                                                                      // cfg-note {{result of call to 'getLifetimeBoundView' aliases the storage of temporary object}} \
                                                                                      // cfg-note {{result of call to 'getLifetimeBoundString' aliases the storage of temporary object}}
-  (void)x;                                                                           // cfg-note {{later used here}}
+  use(x);                                                                            // cfg-note {{later used here}}
   captureStringView(getLifetimeBoundString(getLifetimeBoundString(                   // cfg-note 2 {{result of call to 'getLifetimeBoundString' aliases the storage of temporary object}}
     std::string())), x);  // expected-warning {{object whose reference is captured by 'x' will be destroyed at the end of the full-expression}} \
                           // cfg-warning {{temporary object does not live long enough}} \
                           // cfg-note {{destroyed here}}
-  (void)x;                // cfg-note {{later used here}}
+  use(x);                 // cfg-note {{later used here}}
 }
 
 void safe_captures() {
@@ -170,7 +170,7 @@ void capture(std::string_view s [[clang::lifetime_capture_by(x1),
                                   clang::lifetime_capture_by_global]],
              X &x1);
 
-void use() {
+void test() {
   capture(std::string(), x1); // expected-warning {{object whose reference is captured by 'x1' will be destroyed at the end of the full-expression}} \
                               // expected-warning {{object whose reference is captured will be destroyed at the end of the full-expression}} \
                               // cfg-warning {{stack memory associated with temporary object escapes to the global variable 'x1' which will dangle}}          
@@ -192,11 +192,11 @@ void temporary_pointer_lifetimebound_capture() {
                                                              // cfg-warning {{temporary object does not live long enough}} \
                                                              // cfg-note {{destroyed here}} \
                                                              // cfg-note {{result of call to 'getLifetimeBoundPointer' aliases the storage of temporary object}}
-  (void)x;                                                   // cfg-note {{later used here}}
+  use(x);                                                    // cfg-note {{later used here}}
 }
 
 void temporary_nested_lifetimebound_capture() {
-  capturePointer(getLifetimeBoundPointer(*getLifetimeBoundPointer(
+  capturePointer(getLifetimeBoundPointer(*getLifetimeBoundPointer( // cfg-note 2 {{result of call to 'getLifetimeBoundPointer' aliases the storage of temporary object because parameter 's' is marked as lifetimebound}}
     std::string())), x);  // expected-warning {{object whose reference is captured by 'x' will be destroyed at the end of the full-expression}} \
                           // cfg-warning {{stack memory associated with temporary object escapes to the global variable 'x' which will dangle}}
 }
@@ -221,11 +221,11 @@ void temporary_vector_capture() {
   captureVector({1, 2, 3}, x); // expected-warning {{object whose reference is captured by 'x' will be destroyed at the end of the full-expression}} \
                                // cfg-warning {{temporary object does not live long enough}} \
                                // cfg-note {{destroyed here}}
-  (void)x;                     // cfg-note {{later used here}}       
+  use(x);                      // cfg-note {{later used here}}
   captureVector(std::vector<int>{}, x); // expected-warning {{object whose reference is captured by 'x' will be destroyed at the end of the full-expression}} \
                                         // cfg-warning {{temporary object does not live long enough}} \
                                         // cfg-note {{destroyed here}}
-  (void)x;                              // cfg-note {{later used here}}        
+  use(x);                               // cfg-note {{later used here}}
 }
 
 void local_vector_capture() {
@@ -233,7 +233,7 @@ void local_vector_capture() {
     std::vector<int> local_vector;
     captureVector(local_vector, x);    // cfg-warning {{local variable 'local_vector' does not live long enough}}
   }                                    // cfg-note {{destroyed here}}
-  (void)x;                             // cfg-note {{later used here}}
+  use(x);                              // cfg-note {{later used here}}
 }
 
 void local_array_capture() {
@@ -252,18 +252,83 @@ void initializer_list_capture() {
 // Implicit object param 'this' is captured
 // ****************************************************************************
 namespace this_is_captured {
-struct X {} x;
+struct X {} x;    // cfg-note {{this global dangles}}
 struct S {
-  void capture(X &x) [[clang::lifetime_capture_by(x)]];
+  void gets_captured_by(X &x) [[clang::lifetime_capture_by(x)]];
 };
 
-// FIXME: Add support for capture of method declarations in -Wlifetime-safety
-void use() {
-  S{}.capture(x); // expected-warning {{object whose reference is captured by 'x' will be destroyed at the end of the full-expression}}
-  S s;
-  s.capture(x);
+void test() {
+  S{}.gets_captured_by(x); // expected-warning {{object whose reference is captured by 'x' will be destroyed at the end of the full-expression}} \
+                  // cfg-warning {{temporary object does not live long enough}} \
+                  // cfg-note {{temporary object is destroyed here}}
+  use(x);        // cfg-note {{later used here}}
+  S s;            
+  s.gets_captured_by(x);   // cfg-warning {{stack memory associated with local variable 's' escapes to the global variable 'x' which will dangle}}
 }
 } // namespace this_is_captured
+
+namespace method_decl_capture {
+struct Container {
+  const void* stored = nullptr;
+  void add(const void* s) { stored = s; }
+};
+struct Obj {
+  void register_into(Container& c) const [[clang::lifetime_capture_by(c)]] {
+    c.add(this);
+  }
+};
+void test() {
+  Container c;
+  {
+    Obj local_obj;
+    local_obj.register_into(c);   // cfg-warning {{local variable 'local_obj' does not live long enough}}
+  }                               // cfg-note {{local variable 'local_obj' is destroyed here}}
+  use(c);                // cfg-note {{later used here}}
+}
+} // namespace method_decl_capture
+
+namespace method_redecl_capture {
+struct X {} x;
+struct S {
+  void gets_captured_by(X &x) [[clang::lifetime_capture_by(x)]];
+};
+
+void S::gets_captured_by(X &x) {
+  return;
+}
+
+void test() {
+  {
+    S s;
+    s.gets_captured_by(x);   // cfg-warning {{local variable 's' does not live long enough}}
+  }                          // cfg-note {{local variable 's' is destroyed here}}
+  
+  use(x);                   // cfg-note {{later used here}}
+}
+} // namespace method_redecl_capture
+
+namespace template_method_redecl_capture {
+struct X {} x;
+
+template<typename T>
+struct S {
+  void gets_captured_by(X &x);
+};
+
+template<typename T>
+void S<T>::gets_captured_by(X &x)  [[clang::lifetime_capture_by(x)]] {
+}
+
+void test() {
+  {
+    S<int> s;
+    s.gets_captured_by(x);    // cfg-warning {{local variable 's' does not live long enough}}
+  }                           // cfg-note {{local variable 's' is destroyed here}}
+  
+  use(x);                    // cfg-note {{later used here}}
+}
+
+} // template_method_redecl_capture
 
 namespace temporary_capturing_object {
 struct S {
@@ -289,7 +354,7 @@ void captureByUnknown(std::string_view s [[clang::lifetime_capture_by_unknown]])
 std::string_view getLifetimeBoundView(const std::string& s [[clang::lifetimebound]]);
 
 // FIXME: Add support for capture by global and unknown in -Wlifetime-safety
-void use() {  
+void test() {
   std::string_view local_string_view;
   std::string local_string;
   // capture by global.
@@ -323,11 +388,11 @@ void temporary_capture_by_this() {
   s.captureInt(1); // expected-warning {{object whose reference is captured by 's' will be destroyed at the end of the full-expression}} \
                    // cfg-warning {{temporary object does not live long enough}} \
                    // cfg-note {{destroyed here}}
-  (void)s;         // cfg-note {{later used here}}       
+  use(s);          // cfg-note {{later used here}}
   s.captureView(std::string()); // expected-warning {{object whose reference is captured by 's' will be destroyed at the end of the full-expression}} \
                                 // cfg-warning {{temporary object does not live long enough}} \
                                 // cfg-note {{destroyed here}}
-  (void)s;                      // cfg-note {{later used here}}                              
+  use(s);                       // cfg-note {{later used here}}
 }
 
 void lifetimebound_capture_by_this() {
@@ -336,12 +401,12 @@ void lifetimebound_capture_by_this() {
                                                          // cfg-warning {{temporary object does not live long enough}} \
                                                          // cfg-note {{destroyed here}} \
                                                          // cfg-note {{esult of call to 'getLifetimeBoundView' aliases the storage of temporary object}}
-  (void)s;                                               // cfg-note {{later used here}}         
+  use(s);                                                // cfg-note {{later used here}}
   s.captureView(getLifetimeBoundString(std::string()));  // expected-warning {{object whose reference is captured by 's' will be destroyed at the end of the full-expression}} \
                                                          // cfg-warning {{temporary object does not live long enough}} \
                                                          // cfg-note {{destroyed here}} \
                                                          // cfg-note {{result of call to 'getLifetimeBoundString' aliases the storage of temporary object}}
-  (void)s;                                               // cfg-note {{later used here}}        
+  use(s);                                                // cfg-note {{later used here}}
   s.captureView(getNotLifetimeBoundView(std::string()));
 }  
 } // namespace capture_by_this
@@ -355,7 +420,7 @@ struct Foo {
   const int& b;
 };
 void captureField(Foo param [[clang::lifetime_capture_by(x)]], X &x);
-void use() {
+void test() {
   captureField(Foo{
     1 // expected-warning {{object whose reference is captured by 'x' will be destroyed at the end of the full-expression}}
   }, x);
@@ -397,14 +462,14 @@ void user_defined_containers() {
   set_of_int.insert(1); // expected-warning {{object whose reference is captured by 'set_of_int' will be destroyed at the end of the full-expression}} \
                         // cfg-warning {{temporary object does not live long enough}} \
                         // cfg-note {{destroyed here}}
-  (void)set_of_int;     // cfg-note {{later used here}}                   
+  use(set_of_int);      // cfg-note {{later used here}}
   MySet<std::string_view> set_of_sv;
   set_of_sv.insert(std::string());       // expected-warning {{object whose reference is captured by 'set_of_sv' will be destroyed at the end of the full-expression}} \
                                          // cfg-warning {{temporary object does not live long enough}} \
                                          // cfg-note {{destroyed here}}
-  (void)set_of_sv;                       // cfg-note {{later used here}}                
+  use(set_of_sv);                        // cfg-note {{later used here}}
   set_of_sv.insert(std::string_view());
-  (void)set_of_sv;                                             
+  use(set_of_sv);
                                     
 }
 } // namespace containers_no_distinction
@@ -437,27 +502,27 @@ void use_container() {
   vector_of_view.push_back(std::string()); // expected-warning {{object whose reference is captured by 'vector_of_view' will be destroyed at the end of the full-expression}} \
                                            // cfg-warning {{temporary object does not live long enough}} \
                                            // cfg-note {{destroyed here}}
-  (void)vector_of_view;                    // cfg-note {{later used here}}
+  use(vector_of_view);                     // cfg-note {{later used here}}
   vector_of_view.push_back(getLifetimeBoundView(std::string())); // expected-warning {{object whose reference is captured by 'vector_of_view' will be destroyed at the end of the full-expression}} \
                                                                  // cfg-warning {{temporary object does not live long enough}} \
                                                                  // cfg-note {{destroyed here}} \
                                                                  // cfg-note {{result of call to 'getLifetimeBoundView' aliases the storage of temporary object}}
-  (void)vector_of_view;                                          // cfg-note {{later used here}}
+  use(vector_of_view);                                           // cfg-note {{later used here}}
 
   MyVector<const std::string*> vector_of_pointer;
   vector_of_pointer.push_back(getLifetimeBoundPointer(std::string())); // expected-warning {{object whose reference is captured by 'vector_of_pointer' will be destroyed at the end of the full-expression}} \
                                                                        // cfg-warning {{temporary object does not live long enough}} \
                                                                        // cfg-note {{destroyed here}} \
                                                                        // cfg-note {{result of call to 'getLifetimeBoundPointer' aliases the storage of temporary object}}
-  (void)vector_of_pointer;                                             // cfg-note {{later used here}}
+  use(vector_of_pointer);                                              // cfg-note {{later used here}}
   vector_of_pointer.push_back(getLifetimeBoundPointer(*getLifetimeBoundPointer(std::string()))); // expected-warning {{object whose reference is captured by 'vector_of_pointer' will be destroyed at the end of the full-expression}} \
                                                                                                  // cfg-warning {{temporary object does not live long enough}} \
                                                                                                  // cfg-note {{destroyed here}} \
                                                                                                  // cfg-note 2 {{result of call to 'getLifetimeBoundPointer' aliases the storage of temporary object}}
-  (void)vector_of_pointer;                                                                       // cfg-note {{later used here}}
+  use(vector_of_pointer);                                                                        // cfg-note {{later used here}}
   vector_of_pointer.push_back(getLifetimeBoundPointer(local));
   vector_of_pointer.push_back(getNotLifetimeBoundPointer(std::string()));
-  (void)vector_of_pointer;
+  use(vector_of_pointer);
 }
 
 // ****************************************************************************
@@ -489,35 +554,35 @@ void use_my_view() {
   std::string local;
   MyVector<MyStringView> vector_of_my_view;
   vector_of_my_view.push_back(getMySV());
-  (void)vector_of_my_view;
+  use(vector_of_my_view);
   vector_of_my_view.push_back(MyStringView{});
-  (void)vector_of_my_view;
+  use(vector_of_my_view);
   vector_of_my_view.push_back(std::string_view{});
-  (void)vector_of_my_view;
+  use(vector_of_my_view);
   vector_of_my_view.push_back(std::string{});       // expected-warning {{object whose reference is captured by 'vector_of_my_view' will be destroyed at the end of the full-expression}} \
                                                     // cfg-warning {{temporary object does not live long enough}} \
                                                     // cfg-note {{destroyed here}}
-  (void)vector_of_my_view;                          // cfg-note {{later used here}}                                            
+  use(vector_of_my_view);                           // cfg-note {{later used here}}
   vector_of_my_view.push_back(getLifetimeBoundView(std::string{})); // expected-warning {{object whose reference is captured by 'vector_of_my_view' will be destroyed at the end of the full-expression}} \
                                                     // cfg-warning {{temporary object does not live long enough}} \
                                                     // cfg-note {{destroyed here}} \
                                                     // cfg-note {{result of call to 'getLifetimeBoundView' aliases the storage of temporary object}}
-  (void)vector_of_my_view;                          // cfg-note {{later used here}}                                                   
+  use(vector_of_my_view);                           // cfg-note {{later used here}}
   vector_of_my_view.push_back(getLifetimeBoundString(getLifetimeBoundView(std::string{}))); // expected-warning {{object whose reference is captured by 'vector_of_my_view' will be destroyed at the end of the full-expression}} \
                                                     // cfg-warning {{temporary object does not live long enough}} \
                                                     // cfg-note {{destroyed here}} \
                                                     // cfg-note {{esult of call to 'getLifetimeBoundView' aliases the storage of temporary object}} \
                                                     // cfg-note {{result of call to 'getLifetimeBoundString' aliases the storage of temporary object}}
-  (void)vector_of_my_view;                          // cfg-note {{later used here}}                                                    
+  use(vector_of_my_view);                           // cfg-note {{later used here}}
   vector_of_my_view.push_back(getNotLifetimeBoundView(getLifetimeBoundString(getLifetimeBoundView(std::string{}))));
-  (void)vector_of_my_view;
+  use(vector_of_my_view);
   
   // Use with container of other view types.
   MyVector<std::string_view> vector_of_view;
   vector_of_view.push_back(getMySV());
-  (void)vector_of_view;
+  use(vector_of_view);
   vector_of_view.push_back(getMySVNotP());
-  (void)vector_of_view;
+  use(vector_of_view);
 }
 
 // ****************************************************************************
@@ -532,11 +597,11 @@ void use_with_optional_view() {
                                                          // cfg-warning {{temporary object does not live long enough}} \
                                                          // cfg-note {{destroyed here}} \
                                                          // cfg-note {{result of call to 'value' aliases the storage of temporary object}}                                                         
-  (void)vector_of_view;                                  // cfg-note {{later used here}}  
+  use(vector_of_view);                                   // cfg-note {{later used here}}
   vector_of_view.push_back(getOptionalSV().value());
-  (void)vector_of_view;
+  use(vector_of_view);
   vector_of_view.push_back(getOptionalMySV().value());
-  (void)vector_of_view;
+  use(vector_of_view);
   vector_of_view.push_back(getOptionalMySVNotP().value());
 }
 } // namespace conatiners_with_different
@@ -552,31 +617,31 @@ void capture2(const std::string_view& s [[clang::lifetime_capture_by(x)]], std::
 // Intended to capture the pointee of the "string_view"
 void capture3(const std::string_view& s [[clang::lifetime_capture_by(x)]], std::vector<std::string_view>& x);
 
-void use() {
+void test() {
   std::vector<std::string_view> x1;
   capture1(std::string(), x1); // expected-warning {{object whose reference is captured by 'x1' will be destroyed at the end of the full-expression}} \
                                // cfg-warning {{temporary object does not live long enough}} \
                                // cfg-note {{destroyed here}}
-  (void)x1;                    // cfg-note {{later used here}}
+  use(x1);                     // cfg-note {{later used here}}
   capture1(std::string_view(), x1);
 
   std::vector<std::string_view*> x2;
   // Clang considers 'const std::string_view&' to refer to the owner
   // 'std::string' and not 'std::string_view'. Therefore no diagnostic here.
   capture2(std::string_view(), x2);
-  (void)x2;
+  use(x2);
   capture2(std::string(), x2);       // expected-warning {{object whose reference is captured by 'x2' will be destroyed at the end of the full-expression}} \
                                      // cfg-warning {{temporary object does not live long enough}} \
                                      // cfg-note {{destroyed here}}
-  (void)x2;                          // cfg-note {{later used here}}
+  use(x2);                           // cfg-note {{later used here}}
   
   std::vector<std::string_view> x3;
   capture3(std::string_view(), x3);
-  (void)x3;      
+  use(x3);
   capture3(std::string(), x3);       // expected-warning {{object whose reference is captured by 'x3' will be destroyed at the end of the full-expression}} \
                                      // cfg-warning {{temporary object does not live long enough}}  \
                                      // cfg-note {{destroyed here}}
-  (void)x3;                          // cfg-note {{later used here}}       
+  use(x3);                           // cfg-note {{later used here}}
 }
 } // namespace temporary_views
 
@@ -589,43 +654,43 @@ const std::string* getNotLifetimeBoundPointer(const std::string &s);
 
 std::string_view getLifetimeBoundView(const std::string& s [[clang::lifetimebound]]);
 std::string_view getNotLifetimeBoundView(const std::string& s);
-void use() {
+void test() {
   std::vector<std::string_view> views;
   views.push_back(std::string()); // expected-warning {{object whose reference is captured by 'views' will be destroyed at the end of the full-expression}} \
                                   // cfg-warning {{temporary object does not live long enough}} \
                                   // cfg-note {{destroyed here}}
-  (void)views;                    // cfg-note {{later used here}}             
+  use(views);                     // cfg-note {{later used here}}
   views.insert(views.begin(), 
             std::string());       // expected-warning {{object whose reference is captured by 'views' will be destroyed at the end of the full-expression}} \
                                   // cfg-warning {{temporary object does not live long enough}} \
                                   // cfg-note {{destroyed here}}
-  (void)views;                    // cfg-note {{later used here}}                             
+  use(views);                     // cfg-note {{later used here}}
   views.push_back(getLifetimeBoundView(std::string()));    // expected-warning {{object whose reference is captured by 'views' will be destroyed at the end of the full-expression}} \
                                                            // cfg-warning {{temporary object does not live long enough}} \
                                                            // cfg-note {{destroyed here}} \
                                                            // cfg-note {{result of call to 'getLifetimeBoundView' aliases the storage of temporary object}}
-  (void)views;                                             // cfg-note {{later used here}}                                                             
+  use(views);                                              // cfg-note {{later used here}}
   views.push_back(getNotLifetimeBoundView(std::string()));
-  (void)views;
+  use(views);
   {
       std::string local1, local2;
       views.push_back(local1);    // cfg-warning {{local variable 'local1' does not live long enough}}
-      (void)views;       
+      use(views);
       views.insert(views.end(), local2);  // cfg-warning {{local variable 'local2' does not live long enough}}
   }                                       // cfg-note 2 {{destroyed here}}                                       
-  (void)views;                            // cfg-note 2 {{later used here}}
+  use(views);                             // cfg-note 2 {{later used here}}
 
   std::vector<std::string> strings;
   strings.push_back(std::string());
-  (void)views;
+  use(views);
   strings.insert(strings.begin(), std::string());
 
   std::vector<const std::string*> pointers;
   pointers.push_back(getLifetimeBoundPointer(std::string()));
-  (void)views;
+  use(views);
   std::string local;
   pointers.push_back(&local);
-  (void)views;
+  use(views);
 }
 
 namespace with_span {
@@ -635,19 +700,251 @@ struct [[gsl::Pointer]] Span {
   Span(const std::vector<T> &V);
 };
 
-void use() {
+void test() {
   std::vector<Span<int>> spans;
   spans.push_back(std::vector<int>{1, 2, 3}); // expected-warning {{object whose reference is captured by 'spans' will be destroyed at the end of the full-expression}} \
                                               // cfg-warning {{temporary object does not live long enough}} \
                                               // cfg-note {{destroyed here}}
-  (void)spans;                                // cfg-note {{later used here}}                                    
+  use(spans);                                 // cfg-note {{later used here}}
   {
     std::vector<int> local;
     spans.push_back(local);    // cfg-warning {{local variable 'local' does not live long enough}}         
   }                            // cfg-note {{destroyed here}}                        
-  (void)spans;                 // cfg-note {{later used here}} 
+  use(spans);                  // cfg-note {{later used here}}
 }
 } // namespace with_span
+
+namespace emplace {
+template<typename T>
+struct [[gsl::Pointer]] Span {
+  Span(const std::vector<T> &V);
+};
+
+void vector_and_optional(std::string_view outer_sv,
+                         const std::string &outer_str) {
+  std::vector<std::string_view> views;
+  views.emplace_back(std::string()); // expected-warning {{object whose reference is captured by 'views' will be destroyed at the end of the full-expression}} \
+                                     // cfg-warning {{temporary object does not live long enough}} \
+                                     // cfg-note {{destroyed here}}
+  use(views);                        // cfg-note {{later used here}}
+
+  views.emplace(views.cbegin(),
+                std::string());      // expected-warning {{object whose reference is captured by 'views' will be destroyed at the end of the full-expression}} \
+                                     // cfg-warning {{temporary object does not live long enough}} \
+                                     // cfg-note {{destroyed here}}
+  use(views);                        // cfg-note {{later used here}}
+
+  views.emplace_back(getLifetimeBoundView(std::string())); // expected-warning {{object whose reference is captured by 'views' will be destroyed at the end of the full-expression}} \
+                                                           // cfg-warning {{temporary object does not live long enough}} \
+                                                           // cfg-note {{destroyed here}} \
+                                                           // cfg-note {{result of call to 'getLifetimeBoundView' aliases the storage of temporary object}}
+  use(views);                                              // cfg-note {{later used here}}
+
+  views.emplace_back(getNotLifetimeBoundView(std::string()));
+  views.emplace_back(outer_sv);
+  views.emplace_back(outer_str);
+  views.emplace(views.cbegin(), outer_sv);
+  {
+    std::string_view local_sv = outer_sv;
+    views.emplace_back(local_sv);
+    views.emplace_back(std::move(local_sv));
+    views.emplace_back(std::string_view("lit"));
+  }
+  use(views);
+
+  {
+    std::string local1, local2;
+    views.emplace_back(local1);              // cfg-warning {{local variable 'local1' does not live long enough}}
+    views.emplace(views.cbegin(), local2);   // cfg-warning {{local variable 'local2' does not live long enough}}
+  }                                          // cfg-note 2 {{destroyed here}}
+  use(views);                                // cfg-note 2 {{later used here}}
+
+  std::vector<Span<int>> spans;
+  spans.emplace_back(std::vector<int>{1, 2, 3}); // expected-warning {{object whose reference is captured by 'spans' will be destroyed at the end of the full-expression}} \
+                                                 // cfg-warning {{temporary object does not live long enough}} \
+                                                 // cfg-note {{destroyed here}}
+  use(spans);                                    // cfg-note {{later used here}}
+  {
+    std::vector<int> local;
+    spans.emplace_back(local); // cfg-warning {{local variable 'local' does not live long enough}}
+  }                            // cfg-note {{destroyed here}}
+  use(spans);                  // cfg-note {{later used here}}
+
+  std::optional<std::string_view> opt;
+  opt.emplace(std::string()); // expected-warning {{object whose reference is captured by 'opt' will be destroyed at the end of the full-expression}} \
+                              // cfg-warning {{temporary object does not live long enough}} \
+                              // cfg-note {{destroyed here}}
+  use(opt);                   // cfg-note {{later used here}}
+  {
+    std::string local;
+    opt.emplace(local); // cfg-warning {{local variable 'local' does not live long enough}}
+  }                     // cfg-note {{destroyed here}}
+  use(opt);             // cfg-note {{later used here}}
+
+  std::set<std::string_view> s;
+  s.emplace(std::string()); // expected-warning {{object whose reference is captured by 's' will be destroyed at the end of the full-expression}} \
+                            // cfg-warning {{temporary object does not live long enough}} \
+                            // cfg-note {{destroyed here}}
+  use(s);                   // cfg-note {{later used here}}
+  s.insert(std::string());  // expected-warning {{object whose reference is captured by 's' will be destroyed at the end of the full-expression}} \
+                            // cfg-warning {{temporary object does not live long enough}} \
+                            // cfg-note {{destroyed here}}
+  use(s);                   // cfg-note {{later used here}}
+
+  std::deque<std::string_view> d;
+  d.emplace_front(std::string()); // expected-warning {{object whose reference is captured by 'd' will be destroyed at the end of the full-expression}} \
+                                  // cfg-warning {{temporary object does not live long enough}} \
+                                  // cfg-note {{destroyed here}}
+  use(d);                         // cfg-note {{later used here}}
+
+  std::forward_list<std::string_view> fl;
+  fl.emplace_after(fl.cbefore_begin(),
+                   std::string()); // expected-warning {{object whose reference is captured by 'fl' will be destroyed at the end of the full-expression}} \
+                                   // cfg-warning {{temporary object does not live long enough}} \
+                                   // cfg-note {{destroyed here}}
+  use(fl);                         // cfg-note {{later used here}}
+
+  std::stack<std::string_view> st;
+  st.emplace(std::string()); // expected-warning {{object whose reference is captured by 'st' will be destroyed at the end of the full-expression}} \
+                             // cfg-warning {{temporary object does not live long enough}} \
+                             // cfg-note {{destroyed here}}
+  use(st);                   // cfg-note {{later used here}}
+
+  std::queue<std::string_view> q;
+  q.emplace(std::string()); // expected-warning {{object whose reference is captured by 'q' will be destroyed at the end of the full-expression}} \
+                            // cfg-warning {{temporary object does not live long enough}} \
+                            // cfg-note {{destroyed here}}
+  use(q);                   // cfg-note {{later used here}}
+}
+
+void maps(std::string_view outer_sv) {
+  std::map<std::string, std::string_view> m;
+  m.emplace("k", std::string());     // expected-warning {{object whose reference is captured by 'm' will be destroyed at the end of the full-expression}} \
+                                     // cfg-warning {{temporary object does not live long enough}} \
+                                     // cfg-note {{destroyed here}}
+  use(m);                            // cfg-note {{later used here}}
+  m.try_emplace("k", std::string()); // expected-warning {{object whose reference is captured by 'm' will be destroyed at the end of the full-expression}} \
+                                     // cfg-warning {{temporary object does not live long enough}} \
+                                     // cfg-note {{destroyed here}}
+  use(m);                            // cfg-note {{later used here}}
+  m.emplace_hint(m.end(), "k",
+                 std::string());     // expected-warning {{object whose reference is captured by 'm' will be destroyed at the end of the full-expression}} \
+                                     // cfg-warning {{temporary object does not live long enough}} \
+                                     // cfg-note {{destroyed here}}
+  use(m);                            // cfg-note {{later used here}}
+
+  // Owning key in map<string, string_view> must not warn.
+  {
+    std::string local_key;
+    m.emplace(std::string_view(local_key), outer_sv);
+    m.emplace(std::string(), outer_sv);
+    m.try_emplace(local_key, outer_sv);
+    m.try_emplace(std::string(), outer_sv);
+    m.emplace(std::piecewise_construct, local_key, outer_sv); // 3 args: skipped
+  }
+  use(m);
+
+  // Both key and mapped type are gsl::Pointer.
+  std::map<std::string_view, std::string_view> m_sv;
+  m_sv.try_emplace(outer_sv);
+  m_sv.try_emplace(std::string());                    // expected-warning {{object whose reference is captured by 'm_sv' will be destroyed at the end of the full-expression}} \
+                                                      // cfg-warning {{temporary object does not live long enough}} \
+                                                      // cfg-note {{destroyed here}}
+  use(m_sv);                                          // cfg-note {{later used here}}
+  m_sv.try_emplace(outer_sv, std::string());          // expected-warning {{object whose reference is captured by 'm_sv' will be destroyed at the end of the full-expression}} \
+                                                      // cfg-warning {{temporary object does not live long enough}} \
+                                                      // cfg-note {{destroyed here}}
+  use(m_sv);                                          // cfg-note {{later used here}}
+  m_sv.try_emplace(std::string(), outer_sv);          // expected-warning {{object whose reference is captured by 'm_sv' will be destroyed at the end of the full-expression}} \
+                                                      // cfg-warning {{temporary object does not live long enough}} \
+                                                      // cfg-note {{destroyed here}}
+  use(m_sv);                                          // cfg-note {{later used here}}
+  m_sv.try_emplace(m_sv.end(), outer_sv,
+                   std::string());                    // expected-warning {{object whose reference is captured by 'm_sv' will be destroyed at the end of the full-expression}} \
+                                                      // cfg-warning {{temporary object does not live long enough}} \
+                                                      // cfg-note {{destroyed here}}
+  use(m_sv);                                          // cfg-note {{later used here}}
+  {
+    std::string local1, local2;
+    m_sv.try_emplace(outer_sv, local1); // cfg-warning {{local variable 'local1' does not live long enough}}
+    m_sv.try_emplace(local2, outer_sv); // cfg-warning {{local variable 'local2' does not live long enough}}
+  }                                     // cfg-note 2 {{destroyed here}}
+  use(m_sv);                            // cfg-note 2 {{later used here}}
+
+  // insert_or_assign: owning mapped_type must not warn even when passed a view
+  // to a temporary, regardless of whether key_type is owning or gsl::Pointer.
+  std::map<std::string, std::string> m_str_str;
+  m_str_str.insert_or_assign("k", std::string_view(std::string()));
+  use(m_str_str);
+
+  std::map<std::string_view, std::string> m_sv_str;
+  m_sv_str.insert_or_assign(outer_sv, std::string_view(std::string()));
+  m_sv_str.insert_or_assign(std::string(), std::string()); // expected-warning {{object whose reference is captured by 'm_sv_str' will be destroyed at the end of the full-expression}} \
+                                                           // cfg-warning {{temporary object does not live long enough}} \
+                                                           // cfg-note {{destroyed here}}
+  use(m_sv_str);                                           // cfg-note {{later used here}}
+
+  m.insert_or_assign("k", std::string()); // expected-warning {{object whose reference is captured by 'm' will be destroyed at the end of the full-expression}} \
+                                          // cfg-warning {{temporary object does not live long enough}} \
+                                          // cfg-note {{destroyed here}}
+  use(m);                                 // cfg-note {{later used here}}
+  m_sv.insert_or_assign(m_sv.end(), outer_sv,
+                        std::string());   // expected-warning {{object whose reference is captured by 'm_sv' will be destroyed at the end of the full-expression}} \
+                                          // cfg-warning {{temporary object does not live long enough}} \
+                                          // cfg-note {{destroyed here}}
+  use(m_sv);                              // cfg-note {{later used here}}
+
+  std::unordered_map<std::string_view, int> um;
+  um.emplace(std::string(), 1); // expected-warning {{object whose reference is captured by 'um' will be destroyed at the end of the full-expression}} \
+                                // cfg-warning {{temporary object does not live long enough}} \
+                                // cfg-note {{destroyed here}}
+  use(um);                      // cfg-note {{later used here}}
+}
+
+void owning_and_raw_pointer_containers() {
+  std::vector<std::string> strings;
+  strings.emplace_back(std::string_view(std::string()));
+  {
+    std::string local;
+    strings.emplace_back(std::string_view(local));
+    strings.emplace(strings.cbegin(), std::string_view(local));
+  }
+  use(strings);
+
+  std::optional<std::string> opt_str;
+  opt_str.emplace(std::string_view(std::string()));
+  {
+    std::string local;
+    opt_str.emplace(std::string_view(local));
+  }
+  use(opt_str);
+
+  // Heterogeneous insert / operator[] into owning containers must not warn.
+  std::set<std::string> str_set;
+  str_set.insert(std::string_view(std::string()));
+  {
+    std::string local;
+    str_set.insert(std::string_view(local));
+  }
+  use(str_set);
+
+  std::map<std::string, int> str_map;
+  str_map[std::string_view(std::string())] = 1;
+  {
+    std::string local;
+    str_map[std::string_view(local)] = 2;
+  }
+  use(str_map);
+
+  std::vector<const std::string*> pointers;
+  pointers.emplace_back(getLifetimeBoundPointer(std::string()));
+  {
+    std::string local;
+    pointers.emplace_back(&local);
+  }
+  use(pointers);
+}
+} // namespace emplace
 } // namespace inferred_capture_by
 
 namespace on_constructor {
@@ -673,6 +970,25 @@ void test() {
     
   int a;
   T2(1, a); // expected-warning {{object whose reference is captured by}}
+}
+
+// The attribute is inherited by a redeclaration, even with renamed parameters.
+struct T4 {
+  T4(const int& t [[clang::lifetime_capture_by_this]]);
+};
+T4::T4(const int& renamed) {}
+
+void sink(const int& x [[clang::lifetime_capture_by(c)]], std::vector<const int*>& c);
+void sink(const int& y, std::vector<const int*>& other);
+
+void redeclared() {
+  T4 t4(1); // expected-warning {{temporary whose address is used}} \
+            // cfg-warning {{temporary object does not live long enough}} cfg-note {{destroyed here}}
+  use(t4);  // cfg-note {{later used here}}
+  std::vector<const int*> v;
+  sink(1, v); // expected-warning {{object whose reference is captured by 'v'}} \
+              // cfg-warning {{temporary object does not live long enough}} cfg-note {{destroyed here}}
+  use(v);     // cfg-note {{later used here}}
 }
 } // namespace on_constructor
 

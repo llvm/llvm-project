@@ -90,7 +90,7 @@ for.end:
 
 ; CHECK: %[[#for_merge]] = OpLabel
 ; CHECK:      %[[#val:]] = OpLoad %[[#]] %[[#reg_1]]
-; CHECK:      %[[#tmp:]] = OpIEqual %[[#type:]] %[[#]] %[[#val]]
+; CHECK:      %[[#tmp:]] = OpIEqual %[[#type]] %[[#]] %[[#val]]
 ; CHECK:                   OpBranchConditional %[[#tmp]] %[[#for_body:]] %[[#while_end]]
 
 ; CHECK: %[[#for_body]] = OpLabel

@@ -46,6 +46,9 @@ public:
       return nullptr;
     }
   }
+  int arg_size(int Index) {
+    return (Index == 0 || Index == 1) ? sizeof(int64_t) : 0;
+  }
 };
 
 class MockEmitCModel1 final {
@@ -53,9 +56,10 @@ class MockEmitCModel1 final {
   int64_t B = 0;
 
 public:
-  std::map<std::string, void *> reflectionMap;
+  std::map<std::string, std::pair<void *, size_t>> reflectionMap;
 
-  MockEmitCModel1() : reflectionMap{{"a", &A}, {"b", &B}} {}
+  MockEmitCModel1()
+      : reflectionMap{{"a", {&A, sizeof(A)}}, {"b", {&B, sizeof(B)}}} {}
 
   int64_t operator()() { return A - B; }
 };
@@ -65,9 +69,10 @@ class MockEmitCModel2 final {
   int64_t B = 0;
 
 public:
-  std::map<std::string, void *> reflectionMap;
+  std::map<std::string, std::pair<void *, size_t>> reflectionMap;
 
-  MockEmitCModel2() : reflectionMap{{"a", &A}, {"b", &B}} {}
+  MockEmitCModel2()
+      : reflectionMap{{"a", {&A, sizeof(A)}}, {"b", {&B, sizeof(B)}}} {}
 
   int64_t operator()() { return A + B; }
 };
@@ -106,6 +111,10 @@ TEST(MLGOUtilsTest, IsReleaseModelValid) {
   OptChoice = TestModelChoice::Default;
   EXPECT_TRUE((isReleaseModelValid<NoopSavedModelImpl>("channel", OptChoice)));
   EXPECT_TRUE((isReleaseModelValid<MockAOTModel>("", OptChoice)));
+  // OptChoice lives on the stack, and cl::Option's destructor does not
+  // unregister it, leaving a pointer to the object in perpetuity, so remove
+  // it explicitly.
+  OptChoice.removeArgument();
 }
 
 TEST(MLGOUtilsTest, CreateReleaseModeModelRunnerModelSelection) {
@@ -122,14 +131,15 @@ TEST(MLGOUtilsTest, CreateReleaseModeModelRunnerModelSelection) {
       case TestModelChoice::Default:
         return nullptr;
       case TestModelChoice::Model1:
-        return std::make_unique<EmitCModelRunner<MockEmitCModel1>>(C, Specs);
+        return EmitCModelRunner<MockEmitCModel1>::createAndEnsureValid(C,
+                                                                       Specs);
       case TestModelChoice::Model2:
-        return std::make_unique<EmitCModelRunner<MockEmitCModel2>>(C, Specs);
+        return EmitCModelRunner<MockEmitCModel2>::createAndEnsureValid(C,
+                                                                       Specs);
       }
       llvm_unreachable("unknown model choice");
     };
-    return createReleaseModeModelRunner<NoopSavedModelImpl,
-                                        /*HaveMLIRLowering=*/true>(
+    return createReleaseModeModelRunner<NoopSavedModelImpl>(
         Ctx, Inputs, "decision", "", OutputSpec, Factory);
   };
 
@@ -159,16 +169,11 @@ TEST(MLGOUtilsTest, CreateReleaseModeModelRunnerAOTFallback) {
                                  TensorSpec::createSpec<int64_t>("b", {1})};
   TensorSpec OutputSpec = TensorSpec::createSpec<int64_t>("result", {1});
 
-  auto DummyEmitCFactory =
-      [](LLVMContext &,
-         const std::vector<TensorSpec> &) -> std::unique_ptr<MLModelRunner> {
-    llvm_unreachable(
-        "EmitC factory should not be called when HaveMLIRLowering=false");
-  };
+  auto DummyEmitCFactory = [](LLVMContext &, const std::vector<TensorSpec> &)
+      -> std::unique_ptr<MLModelRunner> { return nullptr; };
 
-  auto Runner =
-      createReleaseModeModelRunner<MockAOTModel, /*HaveMLIRLowering=*/false>(
-          Ctx, Inputs, "result", "", OutputSpec, DummyEmitCFactory);
+  auto Runner = createReleaseModeModelRunner<MockAOTModel>(
+      Ctx, Inputs, "result", "", OutputSpec, DummyEmitCFactory);
   ASSERT_NE(Runner, nullptr);
   EXPECT_TRUE(ReleaseModeModelRunner<MockAOTModel>::classof(Runner.get()));
   *Runner->getTensor<int64_t>(0) = 10;

@@ -13,10 +13,8 @@
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Pass/Pass.h"
 
-namespace fir {
 #define GEN_PASS_DEF_CUDAHEAPALLOCPROMOTION
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "cuda-heap-alloc-promotion"
 
@@ -32,7 +30,8 @@ public:
     if (func.empty())
       return;
     mlir::IRRewriter rewriter(&getContext());
-    fir::promoteDynamicVariableAllocasToCudaHeap(rewriter, func.getOperation());
+    fir::promoteDynamicVariableAllocasToCudaHeap(rewriter, func.getOperation(),
+                                                 stackArrays);
   }
 };
 } // namespace

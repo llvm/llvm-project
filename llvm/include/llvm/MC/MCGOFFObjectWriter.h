@@ -32,6 +32,8 @@ public:
     Reloc_Type_QCon = 0x3,  // Offset of symbol in class.
     Reloc_Type_VCon = 0x4,  // Address of external symbol.
     Reloc_Type_RCon = 0x5,  // PSECT of symbol.
+    Reloc_Type_JCon = 0x6,  // Length of element or part.
+    Reloc_Type_LDCon = 0x7, // 20-bit long displacement.
   };
 
   ~MCGOFFObjectTargetWriter() override = default;
@@ -116,7 +118,7 @@ LLVM_ABI std::unique_ptr<MCObjectWriter>
 createGOFFObjectWriter(std::unique_ptr<MCGOFFObjectTargetWriter> MOTW,
                        raw_pwrite_stream &OS);
 
-std::unique_ptr<MCObjectWriter>
+LLVM_ABI std::unique_ptr<MCObjectWriter>
 createGOFFObjectWriter(std::unique_ptr<MCGOFFObjectTargetWriter> MOTW,
                        raw_pwrite_stream &OS, raw_pwrite_stream &DwoOS);
 } // namespace llvm

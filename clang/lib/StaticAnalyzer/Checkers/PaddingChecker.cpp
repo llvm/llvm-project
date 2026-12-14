@@ -15,11 +15,13 @@
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/DynamicRecursiveASTVisitor.h"
 #include "clang/AST/RecordLayout.h"
+#include "clang/Basic/SourceManager.h"
 #include "clang/StaticAnalyzer/Checkers/BuiltinCheckerRegistration.h"
 #include "clang/StaticAnalyzer/Core/BugReporter/BugReporter.h"
 #include "clang/StaticAnalyzer/Core/BugReporter/BugType.h"
 #include "clang/StaticAnalyzer/Core/Checker.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/AnalysisManager.h"
+#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -178,6 +180,17 @@ public:
       QualType Ty = FD->getType();
       if (Ty->isIncompleteArrayType())
         return true;
+
+      // Defensive backstop: a lambda closure type can be left non-dependent due
+      // to a bug, leaving the closure with a field of a bare dependent type
+      // whose layout cannot be computed. This workaround is temporary and
+      // should be removed together with the related FIXME in
+      // Sema::ActOnLambdaExpressionAfterIntroducer once the bug is fixed. See:
+      // * https://github.com/llvm/llvm-project/issues/232874
+      // * https://github.com/llvm/llvm-project/issues/233102
+      if (Ty->isDependentType())
+        return true;
+
       return false;
     };
 
@@ -247,7 +260,6 @@ public:
                              : 0);
       }
     };
-    SmallVector<FieldInfo, 20> Fields;
     auto GatherSizesAndAlignments = [](const FieldDecl *FD) {
       FieldInfo RetVal;
       RetVal.Field = FD;
@@ -260,8 +272,8 @@ public:
         RetVal.Align = std::max(Ctx.toCharUnitsFromBits(Max), RetVal.Align);
       return RetVal;
     };
-    std::transform(RD->field_begin(), RD->field_end(),
-                   std::back_inserter(Fields), GatherSizesAndAlignments);
+    SmallVector<FieldInfo, 20> Fields =
+        llvm::map_to_vector<20>(RD->fields(), GatherSizesAndAlignments);
     llvm::sort(Fields);
     // This lets us skip over vptrs and non-virtual bases,
     // so that we can just worry about the fields in our object.
@@ -327,12 +339,12 @@ public:
     }
 
     Os << " (" << BaselinePad.getQuantity() << " padding bytes, where "
-       << OptimalPad.getQuantity() << " is optimal). "
-       << "Optimal fields order: ";
+       << OptimalPad.getQuantity() << " is optimal), "
+       << "optimal fields order: ";
     for (const auto *FD : OptimalFieldsOrder)
       Os << FD->getName() << ", ";
     Os << "consider reordering the fields or adding explicit padding "
-          "members.";
+          "members";
 
     PathDiagnosticLocation CELoc =
         PathDiagnosticLocation::create(RD, BR->getSourceManager());

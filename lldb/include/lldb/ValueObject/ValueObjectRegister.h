@@ -64,8 +64,6 @@ protected:
   uint32_t m_reg_set_idx;
 
 private:
-  friend class ValueObjectRegisterContext;
-
   ValueObjectRegisterSet(ExecutionContextScope *exe_scope,
                          ValueObjectManager &manager,
                          lldb::RegisterContextSP &reg_ctx_sp, uint32_t set_idx);
@@ -77,6 +75,8 @@ private:
 
   std::optional<std::pair<size_t, const RegisterInfo *>>
   LookupChildWithName(llvm::StringRef name);
+
+  static bool IsSameRegister(const RegisterInfo *a, const RegisterInfo *b);
 
   // For ValueObject only
   ValueObjectRegisterSet(const ValueObjectRegisterSet &) = delete;

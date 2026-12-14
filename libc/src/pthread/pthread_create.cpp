@@ -1,27 +1,27 @@
-//===-- Linux implementation of the pthread_create function ---------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation of the pthread_create function.
+///
+//===----------------------------------------------------------------------===//
 
-#include "pthread_create.h"
+#include "src/pthread/pthread_create.h"
 
-#include "pthread_attr_destroy.h"
-#include "pthread_attr_init.h"
-
-#include "pthread_attr_getdetachstate.h"
-#include "pthread_attr_getguardsize.h"
-#include "pthread_attr_getstack.h"
-
+#include "hdr/errno_macros.h"
+#include "hdr/pthread_macros.h"
+#include "hdr/types/pthread_attr_t.h"
+#include "hdr/types/pthread_t.h"
+#include "src/__support/CPP/optional.h"
 #include "src/__support/common.h"
-#include "src/__support/libc_errno.h"
 #include "src/__support/macros/config.h"
-#include "src/__support/macros/optimization.h"
 #include "src/__support/threads/thread.h"
-
-#include <pthread.h> // For pthread_* type definitions.
+#include "src/pthread/pthread_attr.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -34,35 +34,26 @@ LLVM_LIBC_FUNCTION(int, pthread_create,
                     __pthread_start_t func, void *arg)) {
   pthread_attr_t default_attr;
   if (attr == nullptr) {
-    // We failed to initialize attributes (should be impossible)
-    if (LIBC_UNLIKELY(LIBC_NAMESPACE::pthread_attr_init(&default_attr) != 0))
-      return EINVAL;
-
+    default_attr = default_pthread_attr();
     attr = &default_attr;
   }
 
-  void *stack;
-  size_t stacksize, guardsize;
-  int detachstate;
+  void *stack = attr->__stack;
+  size_t stacksize = attr->__stacksize;
+  size_t guardsize = attr->__guardsize;
+  int detachstate = attr->__detachstate;
 
-  // As of writing this all the `pthread_attr_get*` functions always succeed.
-  if (LIBC_UNLIKELY(
-          LIBC_NAMESPACE::pthread_attr_getstack(attr, &stack, &stacksize) != 0))
+  cpp::optional<SchedParameters> sched_params;
+  switch (attr->__inheritsched) {
+  case PTHREAD_INHERIT_SCHED:
+    break;
+  case PTHREAD_EXPLICIT_SCHED:
+    sched_params = cpp::optional<SchedParameters>(
+        SchedParameters{attr->__schedpolicy, attr->__schedparam});
+    break;
+  default:
     return EINVAL;
-
-  if (LIBC_UNLIKELY(
-          LIBC_NAMESPACE::pthread_attr_getguardsize(attr, &guardsize) != 0))
-    return EINVAL;
-
-  if (LIBC_UNLIKELY(
-          LIBC_NAMESPACE::pthread_attr_getdetachstate(attr, &detachstate) != 0))
-    return EINVAL;
-
-  if (attr == &default_attr)
-    // Should we fail here? Its non-issue as the moment as pthread_attr_destroy
-    // can only succeed.
-    if (LIBC_UNLIKELY(LIBC_NAMESPACE::pthread_attr_destroy(&default_attr) != 0))
-      return EINVAL;
+  }
 
   if (stacksize && stacksize < PTHREAD_STACK_MIN)
     return EINVAL;
@@ -78,8 +69,9 @@ LLVM_LIBC_FUNCTION(int, pthread_create,
   // universal, not sure a pthread requirement).
 
   auto *thread = reinterpret_cast<LIBC_NAMESPACE::Thread *>(th);
-  int result = thread->run(func, arg, stack, stacksize, guardsize,
-                           detachstate == PTHREAD_CREATE_DETACHED);
+  int result =
+      thread->run(func, arg, stack, stacksize, guardsize,
+                  detachstate == PTHREAD_CREATE_DETACHED, sched_params);
   if (result != 0 && result != EPERM && result != EINVAL)
     return EAGAIN;
   return result;

@@ -433,10 +433,12 @@ Matrix<T>::splitByBitset(ArrayRef<int> indicator) {
   return {rowsForOne, rowsForZero};
 }
 
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 template <typename T>
 void Matrix<T>::dump() const {
   print(llvm::errs());
 }
+#endif
 
 template <typename T>
 bool Matrix<T>::hasConsistentState() const {
@@ -711,6 +713,29 @@ DynamicAPInt IntMatrix::normalizeRow(unsigned row, unsigned cols) {
 
 DynamicAPInt IntMatrix::normalizeRow(unsigned row) {
   return normalizeRow(row, getNumColumns());
+}
+
+void IntMatrix::eliminateColumnUsingRow(unsigned col,
+                                        ArrayRef<DynamicAPInt> pivot,
+                                        unsigned targetRow) {
+  assert(targetRow < getNumRows() && "row out of bounds");
+  assert(pivot.size() == getNumColumns() && "pivot has wrong size");
+  assert(col < getNumColumns() && "column out of bounds");
+  assert(pivot[col] != 0 && "pivot must have a non-zero entry at col");
+  MutableArrayRef<DynamicAPInt> target = getRow(targetRow);
+  assert(pivot.data() != target.data() && "pivot must not alias the row");
+  if (target[col] == 0)
+    return;
+  DynamicAPInt absTarget = abs(target[col]);
+  DynamicAPInt absPivot = abs(pivot[col]);
+  DynamicAPInt gcd = llvm::gcd(absTarget, absPivot);
+  DynamicAPInt rowMultiplier = absPivot / gcd;
+  DynamicAPInt pivotMultiplier = absTarget / gcd;
+  if ((target[col] > 0) == (pivot[col] > 0))
+    pivotMultiplier = -pivotMultiplier;
+  for (unsigned j = 0, e = getNumColumns(); j < e; ++j)
+    target[j] = rowMultiplier * target[j] + pivotMultiplier * pivot[j];
+  assert(target[col] == 0 && "column should have been eliminated");
 }
 
 DynamicAPInt IntMatrix::determinant(IntMatrix *inverse) const {

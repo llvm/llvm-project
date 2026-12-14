@@ -39,10 +39,10 @@ define <4 x i16> @fold_urem_vec_1(<4 x i16> %x) nounwind {
 ; RV32I-NEXT:    li a1, 1003
 ; RV32I-NEXT:    mv a0, s2
 ; RV32I-NEXT:    call __umodsi3
-; RV32I-NEXT:    sh s4, 0(s3)
-; RV32I-NEXT:    sh s0, 2(s3)
 ; RV32I-NEXT:    sh s1, 4(s3)
 ; RV32I-NEXT:    sh a0, 6(s3)
+; RV32I-NEXT:    sh s0, 2(s3)
+; RV32I-NEXT:    sh s4, 0(s3)
 ; RV32I-NEXT:    lw ra, 28(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s0, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s1, 20(sp) # 4-byte Folded Reload
@@ -83,10 +83,10 @@ define <4 x i16> @fold_urem_vec_1(<4 x i16> %x) nounwind {
 ; RV32IM-NEXT:    sub a2, a2, a5
 ; RV32IM-NEXT:    sub a4, a4, a6
 ; RV32IM-NEXT:    sub a1, a1, a7
-; RV32IM-NEXT:    sh a2, 0(a0)
-; RV32IM-NEXT:    sh a3, 2(a0)
 ; RV32IM-NEXT:    sh a4, 4(a0)
 ; RV32IM-NEXT:    sh a1, 6(a0)
+; RV32IM-NEXT:    sh a2, 0(a0)
+; RV32IM-NEXT:    sh a3, 2(a0)
 ; RV32IM-NEXT:    ret
 ;
 ; RV64I-LABEL: fold_urem_vec_1:
@@ -118,10 +118,10 @@ define <4 x i16> @fold_urem_vec_1(<4 x i16> %x) nounwind {
 ; RV64I-NEXT:    li a1, 1003
 ; RV64I-NEXT:    mv a0, s2
 ; RV64I-NEXT:    call __umoddi3
-; RV64I-NEXT:    sh s4, 0(s3)
-; RV64I-NEXT:    sh s0, 2(s3)
 ; RV64I-NEXT:    sh s1, 4(s3)
 ; RV64I-NEXT:    sh a0, 6(s3)
+; RV64I-NEXT:    sh s0, 2(s3)
+; RV64I-NEXT:    sh s4, 0(s3)
 ; RV64I-NEXT:    ld ra, 40(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s0, 32(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s1, 24(sp) # 8-byte Folded Reload
@@ -162,10 +162,10 @@ define <4 x i16> @fold_urem_vec_1(<4 x i16> %x) nounwind {
 ; RV64IM-NEXT:    sub a5, a5, a2
 ; RV64IM-NEXT:    sub a2, a6, a3
 ; RV64IM-NEXT:    sub a3, a7, a4
-; RV64IM-NEXT:    sh a5, 0(a0)
-; RV64IM-NEXT:    sh a1, 2(a0)
 ; RV64IM-NEXT:    sh a2, 4(a0)
 ; RV64IM-NEXT:    sh a3, 6(a0)
+; RV64IM-NEXT:    sh a5, 0(a0)
+; RV64IM-NEXT:    sh a1, 2(a0)
 ; RV64IM-NEXT:    ret
   %1 = urem <4 x i16> %x, <i16 95, i16 124, i16 98, i16 1003>
   ret <4 x i16> %1
@@ -201,10 +201,10 @@ define <4 x i16> @fold_urem_vec_2(<4 x i16> %x) nounwind {
 ; RV32I-NEXT:    li a1, 95
 ; RV32I-NEXT:    mv a0, s2
 ; RV32I-NEXT:    call __umodsi3
-; RV32I-NEXT:    sh s4, 0(s3)
-; RV32I-NEXT:    sh s0, 2(s3)
 ; RV32I-NEXT:    sh s1, 4(s3)
 ; RV32I-NEXT:    sh a0, 6(s3)
+; RV32I-NEXT:    sh s0, 2(s3)
+; RV32I-NEXT:    sh s4, 0(s3)
 ; RV32I-NEXT:    lw ra, 28(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s0, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s1, 20(sp) # 4-byte Folded Reload
@@ -235,10 +235,10 @@ define <4 x i16> @fold_urem_vec_2(<4 x i16> %x) nounwind {
 ; RV32IM-NEXT:    sub a3, a3, a7
 ; RV32IM-NEXT:    sub a4, a4, t0
 ; RV32IM-NEXT:    sub a1, a1, a5
-; RV32IM-NEXT:    sh a2, 0(a0)
-; RV32IM-NEXT:    sh a3, 2(a0)
 ; RV32IM-NEXT:    sh a4, 4(a0)
 ; RV32IM-NEXT:    sh a1, 6(a0)
+; RV32IM-NEXT:    sh a3, 2(a0)
+; RV32IM-NEXT:    sh a2, 0(a0)
 ; RV32IM-NEXT:    ret
 ;
 ; RV64I-LABEL: fold_urem_vec_2:
@@ -270,10 +270,10 @@ define <4 x i16> @fold_urem_vec_2(<4 x i16> %x) nounwind {
 ; RV64I-NEXT:    li a1, 95
 ; RV64I-NEXT:    mv a0, s2
 ; RV64I-NEXT:    call __umoddi3
-; RV64I-NEXT:    sh s4, 0(s3)
-; RV64I-NEXT:    sh s0, 2(s3)
 ; RV64I-NEXT:    sh s1, 4(s3)
 ; RV64I-NEXT:    sh a0, 6(s3)
+; RV64I-NEXT:    sh s0, 2(s3)
+; RV64I-NEXT:    sh s4, 0(s3)
 ; RV64I-NEXT:    ld ra, 40(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s0, 32(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s1, 24(sp) # 8-byte Folded Reload
@@ -304,10 +304,10 @@ define <4 x i16> @fold_urem_vec_2(<4 x i16> %x) nounwind {
 ; RV64IM-NEXT:    sub a4, a4, a7
 ; RV64IM-NEXT:    sub a5, a5, t0
 ; RV64IM-NEXT:    sub a1, a1, a2
-; RV64IM-NEXT:    sh a3, 0(a0)
-; RV64IM-NEXT:    sh a4, 2(a0)
 ; RV64IM-NEXT:    sh a5, 4(a0)
 ; RV64IM-NEXT:    sh a1, 6(a0)
+; RV64IM-NEXT:    sh a4, 2(a0)
+; RV64IM-NEXT:    sh a3, 0(a0)
 ; RV64IM-NEXT:    ret
   %1 = urem <4 x i16> %x, <i16 95, i16 95, i16 95, i16 95>
   ret <4 x i16> %1
@@ -328,51 +328,54 @@ define <4 x i16> @combine_urem_udiv(<4 x i16> %x) nounwind {
 ; RV32I-NEXT:    sw s5, 20(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    sw s6, 16(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    sw s7, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    sw s8, 8(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    lhu s1, 0(a1)
-; RV32I-NEXT:    lhu s2, 4(a1)
-; RV32I-NEXT:    lhu s3, 8(a1)
-; RV32I-NEXT:    lhu s4, 12(a1)
-; RV32I-NEXT:    mv s0, a0
-; RV32I-NEXT:    li a1, 95
-; RV32I-NEXT:    mv a0, s4
-; RV32I-NEXT:    call __umodsi3
-; RV32I-NEXT:    mv s5, a0
-; RV32I-NEXT:    li a1, 95
-; RV32I-NEXT:    mv a0, s3
-; RV32I-NEXT:    call __umodsi3
-; RV32I-NEXT:    mv s6, a0
-; RV32I-NEXT:    li a1, 95
-; RV32I-NEXT:    mv a0, s2
-; RV32I-NEXT:    call __umodsi3
-; RV32I-NEXT:    mv s7, a0
-; RV32I-NEXT:    li a1, 95
-; RV32I-NEXT:    mv a0, s1
-; RV32I-NEXT:    call __umodsi3
-; RV32I-NEXT:    mv s8, a0
-; RV32I-NEXT:    li a1, 95
-; RV32I-NEXT:    mv a0, s4
-; RV32I-NEXT:    call __udivsi3
+; RV32I-NEXT:    lhu s0, 0(a1)
+; RV32I-NEXT:    lhu s1, 4(a1)
+; RV32I-NEXT:    lhu s2, 8(a1)
+; RV32I-NEXT:    lhu s3, 12(a1)
 ; RV32I-NEXT:    mv s4, a0
 ; RV32I-NEXT:    li a1, 95
 ; RV32I-NEXT:    mv a0, s3
 ; RV32I-NEXT:    call __udivsi3
-; RV32I-NEXT:    mv s3, a0
+; RV32I-NEXT:    mv s5, a0
+; RV32I-NEXT:    slli a0, a0, 5
+; RV32I-NEXT:    slli a1, s5, 7
+; RV32I-NEXT:    add a0, s5, a0
+; RV32I-NEXT:    sub a1, s3, a1
+; RV32I-NEXT:    add s6, a1, a0
 ; RV32I-NEXT:    li a1, 95
 ; RV32I-NEXT:    mv a0, s2
 ; RV32I-NEXT:    call __udivsi3
-; RV32I-NEXT:    mv s2, a0
+; RV32I-NEXT:    mv s3, a0
+; RV32I-NEXT:    slli a0, a0, 5
+; RV32I-NEXT:    slli a1, s3, 7
+; RV32I-NEXT:    add a0, s3, a0
+; RV32I-NEXT:    sub a1, s2, a1
+; RV32I-NEXT:    add s7, a1, a0
 ; RV32I-NEXT:    li a1, 95
 ; RV32I-NEXT:    mv a0, s1
 ; RV32I-NEXT:    call __udivsi3
-; RV32I-NEXT:    add s2, s7, s2
-; RV32I-NEXT:    add s3, s6, s3
-; RV32I-NEXT:    add a0, s8, a0
-; RV32I-NEXT:    add s4, s5, s4
-; RV32I-NEXT:    sh a0, 0(s0)
-; RV32I-NEXT:    sh s2, 2(s0)
-; RV32I-NEXT:    sh s3, 4(s0)
-; RV32I-NEXT:    sh s4, 6(s0)
+; RV32I-NEXT:    mv s2, a0
+; RV32I-NEXT:    slli a0, a0, 5
+; RV32I-NEXT:    slli a1, s2, 7
+; RV32I-NEXT:    add a0, s2, a0
+; RV32I-NEXT:    sub s1, s1, a1
+; RV32I-NEXT:    add s1, s1, a0
+; RV32I-NEXT:    li a1, 95
+; RV32I-NEXT:    mv a0, s0
+; RV32I-NEXT:    call __udivsi3
+; RV32I-NEXT:    add s1, s1, s2
+; RV32I-NEXT:    slli a1, a0, 5
+; RV32I-NEXT:    slli a2, a0, 7
+; RV32I-NEXT:    add a1, a0, a1
+; RV32I-NEXT:    sub s0, s0, a2
+; RV32I-NEXT:    add s3, s7, s3
+; RV32I-NEXT:    add a1, s0, a1
+; RV32I-NEXT:    add s5, s6, s5
+; RV32I-NEXT:    add a0, a1, a0
+; RV32I-NEXT:    sh s3, 4(s4)
+; RV32I-NEXT:    sh s5, 6(s4)
+; RV32I-NEXT:    sh s1, 2(s4)
+; RV32I-NEXT:    sh a0, 0(s4)
 ; RV32I-NEXT:    lw ra, 44(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s0, 40(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s1, 36(sp) # 4-byte Folded Reload
@@ -382,7 +385,6 @@ define <4 x i16> @combine_urem_udiv(<4 x i16> %x) nounwind {
 ; RV32I-NEXT:    lw s5, 20(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s6, 16(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s7, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw s8, 8(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    addi sp, sp, 48
 ; RV32I-NEXT:    ret
 ;
@@ -411,10 +413,10 @@ define <4 x i16> @combine_urem_udiv(<4 x i16> %x) nounwind {
 ; RV32IM-NEXT:    sub a3, a3, t2
 ; RV32IM-NEXT:    sub a4, a4, t1
 ; RV32IM-NEXT:    sub a1, a1, t4
-; RV32IM-NEXT:    sh a2, 0(a0)
-; RV32IM-NEXT:    sh a3, 2(a0)
 ; RV32IM-NEXT:    sh a4, 4(a0)
 ; RV32IM-NEXT:    sh a1, 6(a0)
+; RV32IM-NEXT:    sh a3, 2(a0)
+; RV32IM-NEXT:    sh a2, 0(a0)
 ; RV32IM-NEXT:    ret
 ;
 ; RV64I-LABEL: combine_urem_udiv:
@@ -429,51 +431,54 @@ define <4 x i16> @combine_urem_udiv(<4 x i16> %x) nounwind {
 ; RV64I-NEXT:    sd s5, 24(sp) # 8-byte Folded Spill
 ; RV64I-NEXT:    sd s6, 16(sp) # 8-byte Folded Spill
 ; RV64I-NEXT:    sd s7, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    sd s8, 0(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    lhu s1, 0(a1)
-; RV64I-NEXT:    lhu s2, 8(a1)
-; RV64I-NEXT:    lhu s3, 16(a1)
-; RV64I-NEXT:    lhu s4, 24(a1)
-; RV64I-NEXT:    mv s0, a0
-; RV64I-NEXT:    li a1, 95
-; RV64I-NEXT:    mv a0, s4
-; RV64I-NEXT:    call __umoddi3
-; RV64I-NEXT:    mv s5, a0
-; RV64I-NEXT:    li a1, 95
-; RV64I-NEXT:    mv a0, s3
-; RV64I-NEXT:    call __umoddi3
-; RV64I-NEXT:    mv s6, a0
-; RV64I-NEXT:    li a1, 95
-; RV64I-NEXT:    mv a0, s2
-; RV64I-NEXT:    call __umoddi3
-; RV64I-NEXT:    mv s7, a0
-; RV64I-NEXT:    li a1, 95
-; RV64I-NEXT:    mv a0, s1
-; RV64I-NEXT:    call __umoddi3
-; RV64I-NEXT:    mv s8, a0
-; RV64I-NEXT:    li a1, 95
-; RV64I-NEXT:    mv a0, s4
-; RV64I-NEXT:    call __udivdi3
+; RV64I-NEXT:    lhu s0, 0(a1)
+; RV64I-NEXT:    lhu s1, 8(a1)
+; RV64I-NEXT:    lhu s2, 16(a1)
+; RV64I-NEXT:    lhu s3, 24(a1)
 ; RV64I-NEXT:    mv s4, a0
 ; RV64I-NEXT:    li a1, 95
 ; RV64I-NEXT:    mv a0, s3
 ; RV64I-NEXT:    call __udivdi3
-; RV64I-NEXT:    mv s3, a0
+; RV64I-NEXT:    mv s5, a0
+; RV64I-NEXT:    slli a0, a0, 5
+; RV64I-NEXT:    slli a1, s5, 7
+; RV64I-NEXT:    add a0, s5, a0
+; RV64I-NEXT:    sub a1, s3, a1
+; RV64I-NEXT:    add s6, a1, a0
 ; RV64I-NEXT:    li a1, 95
 ; RV64I-NEXT:    mv a0, s2
 ; RV64I-NEXT:    call __udivdi3
-; RV64I-NEXT:    mv s2, a0
+; RV64I-NEXT:    mv s3, a0
+; RV64I-NEXT:    slli a0, a0, 5
+; RV64I-NEXT:    slli a1, s3, 7
+; RV64I-NEXT:    add a0, s3, a0
+; RV64I-NEXT:    sub a1, s2, a1
+; RV64I-NEXT:    add s7, a1, a0
 ; RV64I-NEXT:    li a1, 95
 ; RV64I-NEXT:    mv a0, s1
 ; RV64I-NEXT:    call __udivdi3
-; RV64I-NEXT:    add s2, s7, s2
-; RV64I-NEXT:    add s3, s6, s3
-; RV64I-NEXT:    add a0, s8, a0
-; RV64I-NEXT:    add s4, s5, s4
-; RV64I-NEXT:    sh a0, 0(s0)
-; RV64I-NEXT:    sh s2, 2(s0)
-; RV64I-NEXT:    sh s3, 4(s0)
-; RV64I-NEXT:    sh s4, 6(s0)
+; RV64I-NEXT:    mv s2, a0
+; RV64I-NEXT:    slli a0, a0, 5
+; RV64I-NEXT:    slli a1, s2, 7
+; RV64I-NEXT:    add a0, s2, a0
+; RV64I-NEXT:    sub s1, s1, a1
+; RV64I-NEXT:    add s1, s1, a0
+; RV64I-NEXT:    li a1, 95
+; RV64I-NEXT:    mv a0, s0
+; RV64I-NEXT:    call __udivdi3
+; RV64I-NEXT:    add s1, s1, s2
+; RV64I-NEXT:    slli a1, a0, 5
+; RV64I-NEXT:    slli a2, a0, 7
+; RV64I-NEXT:    add a1, a0, a1
+; RV64I-NEXT:    sub s0, s0, a2
+; RV64I-NEXT:    add s3, s7, s3
+; RV64I-NEXT:    add a1, s0, a1
+; RV64I-NEXT:    add s5, s6, s5
+; RV64I-NEXT:    add a0, a1, a0
+; RV64I-NEXT:    sh s3, 4(s4)
+; RV64I-NEXT:    sh s5, 6(s4)
+; RV64I-NEXT:    sh s1, 2(s4)
+; RV64I-NEXT:    sh a0, 0(s4)
 ; RV64I-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s0, 64(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s1, 56(sp) # 8-byte Folded Reload
@@ -483,7 +488,6 @@ define <4 x i16> @combine_urem_udiv(<4 x i16> %x) nounwind {
 ; RV64I-NEXT:    ld s5, 24(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s6, 16(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s7, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    ld s8, 0(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    addi sp, sp, 80
 ; RV64I-NEXT:    ret
 ;
@@ -512,10 +516,10 @@ define <4 x i16> @combine_urem_udiv(<4 x i16> %x) nounwind {
 ; RV64IM-NEXT:    sub a4, a4, t2
 ; RV64IM-NEXT:    sub a2, a2, t1
 ; RV64IM-NEXT:    sub a1, a1, t4
-; RV64IM-NEXT:    sh a3, 0(a0)
-; RV64IM-NEXT:    sh a4, 2(a0)
 ; RV64IM-NEXT:    sh a2, 4(a0)
 ; RV64IM-NEXT:    sh a1, 6(a0)
+; RV64IM-NEXT:    sh a4, 2(a0)
+; RV64IM-NEXT:    sh a3, 0(a0)
 ; RV64IM-NEXT:    ret
   %1 = urem <4 x i16> %x, <i16 95, i16 95, i16 95, i16 95>
   %2 = udiv <4 x i16> %x, <i16 95, i16 95, i16 95, i16 95>
@@ -544,10 +548,10 @@ define <4 x i16> @dont_fold_urem_power_of_two(<4 x i16> %x) nounwind {
 ; RV32I-NEXT:    andi a1, s1, 63
 ; RV32I-NEXT:    andi a2, s2, 31
 ; RV32I-NEXT:    andi a3, s3, 7
-; RV32I-NEXT:    sh a1, 0(s0)
-; RV32I-NEXT:    sh a2, 2(s0)
 ; RV32I-NEXT:    sh a3, 4(s0)
 ; RV32I-NEXT:    sh a0, 6(s0)
+; RV32I-NEXT:    sh a2, 2(s0)
+; RV32I-NEXT:    sh a1, 0(s0)
 ; RV32I-NEXT:    lw ra, 28(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s0, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s1, 20(sp) # 4-byte Folded Reload
@@ -596,10 +600,10 @@ define <4 x i16> @dont_fold_urem_power_of_two(<4 x i16> %x) nounwind {
 ; RV64I-NEXT:    andi a1, s1, 63
 ; RV64I-NEXT:    andi a2, s2, 31
 ; RV64I-NEXT:    andi a3, s3, 7
-; RV64I-NEXT:    sh a1, 0(s0)
-; RV64I-NEXT:    sh a2, 2(s0)
 ; RV64I-NEXT:    sh a3, 4(s0)
 ; RV64I-NEXT:    sh a0, 6(s0)
+; RV64I-NEXT:    sh a2, 2(s0)
+; RV64I-NEXT:    sh a1, 0(s0)
 ; RV64I-NEXT:    ld ra, 40(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s0, 32(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s1, 24(sp) # 8-byte Folded Reload
@@ -658,10 +662,10 @@ define <4 x i16> @dont_fold_urem_one(<4 x i16> %x) nounwind {
 ; RV32I-NEXT:    addi a1, a1, 1327
 ; RV32I-NEXT:    mv a0, s1
 ; RV32I-NEXT:    call __umodsi3
-; RV32I-NEXT:    sh zero, 0(s2)
-; RV32I-NEXT:    sh s3, 2(s2)
 ; RV32I-NEXT:    sh s0, 4(s2)
 ; RV32I-NEXT:    sh a0, 6(s2)
+; RV32I-NEXT:    sh s3, 2(s2)
+; RV32I-NEXT:    sh zero, 0(s2)
 ; RV32I-NEXT:    lw ra, 28(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s0, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s1, 20(sp) # 4-byte Folded Reload
@@ -694,10 +698,10 @@ define <4 x i16> @dont_fold_urem_one(<4 x i16> %x) nounwind {
 ; RV32IM-NEXT:    sub a2, a2, a3
 ; RV32IM-NEXT:    sub a4, a4, a5
 ; RV32IM-NEXT:    sub a1, a1, a6
-; RV32IM-NEXT:    sh zero, 0(a0)
-; RV32IM-NEXT:    sh a2, 2(a0)
 ; RV32IM-NEXT:    sh a4, 4(a0)
 ; RV32IM-NEXT:    sh a1, 6(a0)
+; RV32IM-NEXT:    sh zero, 0(a0)
+; RV32IM-NEXT:    sh a2, 2(a0)
 ; RV32IM-NEXT:    ret
 ;
 ; RV64I-LABEL: dont_fold_urem_one:
@@ -724,10 +728,10 @@ define <4 x i16> @dont_fold_urem_one(<4 x i16> %x) nounwind {
 ; RV64I-NEXT:    addi a1, a1, 1327
 ; RV64I-NEXT:    mv a0, s1
 ; RV64I-NEXT:    call __umoddi3
-; RV64I-NEXT:    sh zero, 0(s2)
-; RV64I-NEXT:    sh s3, 2(s2)
 ; RV64I-NEXT:    sh s0, 4(s2)
 ; RV64I-NEXT:    sh a0, 6(s2)
+; RV64I-NEXT:    sh s3, 2(s2)
+; RV64I-NEXT:    sh zero, 0(s2)
 ; RV64I-NEXT:    ld ra, 40(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s0, 32(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s1, 24(sp) # 8-byte Folded Reload
@@ -760,10 +764,10 @@ define <4 x i16> @dont_fold_urem_one(<4 x i16> %x) nounwind {
 ; RV64IM-NEXT:    sub a3, a3, a2
 ; RV64IM-NEXT:    sub a4, a4, a5
 ; RV64IM-NEXT:    sub a1, a1, a6
-; RV64IM-NEXT:    sh zero, 0(a0)
-; RV64IM-NEXT:    sh a3, 2(a0)
 ; RV64IM-NEXT:    sh a4, 4(a0)
 ; RV64IM-NEXT:    sh a1, 6(a0)
+; RV64IM-NEXT:    sh zero, 0(a0)
+; RV64IM-NEXT:    sh a3, 2(a0)
 ; RV64IM-NEXT:    ret
   %1 = urem <4 x i16> %x, <i16 1, i16 654, i16 23, i16 5423>
   ret <4 x i16> %1
@@ -792,15 +796,15 @@ define <4 x i64> @fold_urem_i64(<4 x i64> %x) nounwind {
 ; RV32I-NEXT:    sw s6, 16(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    sw s7, 12(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    sw s8, 8(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    lw s1, 16(a1)
-; RV32I-NEXT:    lw s2, 20(a1)
-; RV32I-NEXT:    lw s3, 24(a1)
-; RV32I-NEXT:    lw s4, 28(a1)
+; RV32I-NEXT:    lw s0, 16(a1)
+; RV32I-NEXT:    lw s1, 20(a1)
+; RV32I-NEXT:    lw s2, 24(a1)
+; RV32I-NEXT:    lw s3, 28(a1)
 ; RV32I-NEXT:    lw a3, 0(a1)
 ; RV32I-NEXT:    lw a4, 4(a1)
-; RV32I-NEXT:    lw s5, 8(a1)
-; RV32I-NEXT:    lw s6, 12(a1)
-; RV32I-NEXT:    mv s0, a0
+; RV32I-NEXT:    lw s4, 8(a1)
+; RV32I-NEXT:    lw s5, 12(a1)
+; RV32I-NEXT:    mv s6, a0
 ; RV32I-NEXT:    li a2, 1
 ; RV32I-NEXT:    mv a0, a3
 ; RV32I-NEXT:    mv a1, a4
@@ -809,33 +813,33 @@ define <4 x i64> @fold_urem_i64(<4 x i64> %x) nounwind {
 ; RV32I-NEXT:    mv s7, a0
 ; RV32I-NEXT:    mv s8, a1
 ; RV32I-NEXT:    li a2, 654
-; RV32I-NEXT:    mv a0, s5
-; RV32I-NEXT:    mv a1, s6
+; RV32I-NEXT:    mv a0, s4
+; RV32I-NEXT:    mv a1, s5
 ; RV32I-NEXT:    li a3, 0
 ; RV32I-NEXT:    call __umoddi3
-; RV32I-NEXT:    mv s5, a0
-; RV32I-NEXT:    mv s6, a1
+; RV32I-NEXT:    mv s4, a0
+; RV32I-NEXT:    mv s5, a1
 ; RV32I-NEXT:    li a2, 23
-; RV32I-NEXT:    mv a0, s1
-; RV32I-NEXT:    mv a1, s2
+; RV32I-NEXT:    mv a0, s0
+; RV32I-NEXT:    mv a1, s1
 ; RV32I-NEXT:    li a3, 0
 ; RV32I-NEXT:    call __umoddi3
-; RV32I-NEXT:    mv s1, a0
-; RV32I-NEXT:    mv s2, a1
+; RV32I-NEXT:    mv s0, a0
+; RV32I-NEXT:    mv s1, a1
 ; RV32I-NEXT:    lui a2, 1
 ; RV32I-NEXT:    addi a2, a2, 1327
-; RV32I-NEXT:    mv a0, s3
-; RV32I-NEXT:    mv a1, s4
+; RV32I-NEXT:    mv a0, s2
+; RV32I-NEXT:    mv a1, s3
 ; RV32I-NEXT:    li a3, 0
 ; RV32I-NEXT:    call __umoddi3
-; RV32I-NEXT:    sw s1, 16(s0)
-; RV32I-NEXT:    sw s2, 20(s0)
-; RV32I-NEXT:    sw a0, 24(s0)
-; RV32I-NEXT:    sw a1, 28(s0)
-; RV32I-NEXT:    sw s7, 0(s0)
-; RV32I-NEXT:    sw s8, 4(s0)
-; RV32I-NEXT:    sw s5, 8(s0)
-; RV32I-NEXT:    sw s6, 12(s0)
+; RV32I-NEXT:    sw a0, 24(s6)
+; RV32I-NEXT:    sw a1, 28(s6)
+; RV32I-NEXT:    sw s4, 8(s6)
+; RV32I-NEXT:    sw s5, 12(s6)
+; RV32I-NEXT:    sw s0, 16(s6)
+; RV32I-NEXT:    sw s1, 20(s6)
+; RV32I-NEXT:    sw s8, 4(s6)
+; RV32I-NEXT:    sw s7, 0(s6)
 ; RV32I-NEXT:    lw ra, 44(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s0, 40(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s1, 36(sp) # 4-byte Folded Reload
@@ -879,11 +883,11 @@ define <4 x i64> @fold_urem_i64(<4 x i64> %x) nounwind {
 ; RV32IM-NEXT:    mulhu t5, a4, a7
 ; RV32IM-NEXT:    lw a4, 28(a1)
 ; RV32IM-NEXT:    mulhu t1, t3, t1
-; RV32IM-NEXT:    addi t6, a5, 77
-; RV32IM-NEXT:    addi a5, a6, -179
-; RV32IM-NEXT:    mul s1, a3, t6
-; RV32IM-NEXT:    mulhu s2, a3, a5
-; RV32IM-NEXT:    mul a6, t3, a7
+; RV32IM-NEXT:    addi a5, a5, 77
+; RV32IM-NEXT:    addi a6, a6, -179
+; RV32IM-NEXT:    mul t6, a3, a5
+; RV32IM-NEXT:    mulhu s1, a3, a6
+; RV32IM-NEXT:    mul s2, t3, a7
 ; RV32IM-NEXT:    add t0, t2, t0
 ; RV32IM-NEXT:    mulhu a7, t3, a7
 ; RV32IM-NEXT:    sltu t2, t0, t2
@@ -891,82 +895,82 @@ define <4 x i64> @fold_urem_i64(<4 x i64> %x) nounwind {
 ; RV32IM-NEXT:    add t2, t5, t2
 ; RV32IM-NEXT:    sltu t0, t4, t0
 ; RV32IM-NEXT:    add t1, t2, t1
-; RV32IM-NEXT:    mul t3, a4, a5
+; RV32IM-NEXT:    mul t3, a4, a6
 ; RV32IM-NEXT:    add t4, t1, t0
 ; RV32IM-NEXT:    sltu t1, t1, t2
 ; RV32IM-NEXT:    seqz t2, t4
-; RV32IM-NEXT:    add t5, t4, a6
-; RV32IM-NEXT:    and a6, t2, t0
-; RV32IM-NEXT:    sltu t0, t5, t4
-; RV32IM-NEXT:    or t1, t1, a6
-; RV32IM-NEXT:    add t0, t0, a7
-; RV32IM-NEXT:    lw a6, 20(a1)
-; RV32IM-NEXT:    lw a7, 16(a1)
-; RV32IM-NEXT:    add t0, t0, t1
-; RV32IM-NEXT:    srli t1, t0, 7
-; RV32IM-NEXT:    mulhu t2, a3, t6
-; RV32IM-NEXT:    li t4, 654
-; RV32IM-NEXT:    mulhu s3, a4, a5
-; RV32IM-NEXT:    mul a5, t1, t4
-; RV32IM-NEXT:    slli t0, t0, 25
-; RV32IM-NEXT:    srli t1, t5, 7
-; RV32IM-NEXT:    add s1, s2, s1
-; RV32IM-NEXT:    or t0, t0, t1
-; RV32IM-NEXT:    add t3, s1, t3
-; RV32IM-NEXT:    sltu t1, s1, s2
-; RV32IM-NEXT:    mul t5, a4, t6
-; RV32IM-NEXT:    sltu t3, t3, s1
-; RV32IM-NEXT:    add t1, t2, t1
-; RV32IM-NEXT:    add s3, t1, s3
-; RV32IM-NEXT:    mulhu t2, a4, t6
-; RV32IM-NEXT:    mulhu t6, t0, t4
-; RV32IM-NEXT:    add s1, s3, t3
-; RV32IM-NEXT:    mul t0, t0, t4
-; RV32IM-NEXT:    seqz t4, s1
-; RV32IM-NEXT:    and t3, t4, t3
-; RV32IM-NEXT:    sltu t1, s3, t1
-; RV32IM-NEXT:    or t1, t1, t3
-; RV32IM-NEXT:    add t5, s1, t5
-; RV32IM-NEXT:    sltu t3, t5, s1
+; RV32IM-NEXT:    add s2, t4, s2
+; RV32IM-NEXT:    and t0, t2, t0
+; RV32IM-NEXT:    sltu t2, s2, t4
+; RV32IM-NEXT:    or t0, t1, t0
+; RV32IM-NEXT:    add a7, t2, a7
+; RV32IM-NEXT:    lw t1, 20(a1)
+; RV32IM-NEXT:    lw t2, 16(a1)
+; RV32IM-NEXT:    add a7, a7, t0
+; RV32IM-NEXT:    srli t0, a7, 7
+; RV32IM-NEXT:    mulhu t4, a3, a5
+; RV32IM-NEXT:    li t5, 654
+; RV32IM-NEXT:    mulhu a6, a4, a6
+; RV32IM-NEXT:    mul t0, t0, t5
+; RV32IM-NEXT:    slli a7, a7, 25
+; RV32IM-NEXT:    srli s2, s2, 7
+; RV32IM-NEXT:    add t6, s1, t6
+; RV32IM-NEXT:    or a7, a7, s2
+; RV32IM-NEXT:    add t3, t6, t3
+; RV32IM-NEXT:    sltu s1, t6, s1
+; RV32IM-NEXT:    mul s2, a4, a5
+; RV32IM-NEXT:    sltu t3, t3, t6
+; RV32IM-NEXT:    add t4, t4, s1
+; RV32IM-NEXT:    add a6, t4, a6
+; RV32IM-NEXT:    mulhu a5, a4, a5
+; RV32IM-NEXT:    mulhu t6, a7, t5
+; RV32IM-NEXT:    add s1, a6, t3
+; RV32IM-NEXT:    mul a7, a7, t5
+; RV32IM-NEXT:    seqz t5, s1
+; RV32IM-NEXT:    and t3, t5, t3
+; RV32IM-NEXT:    sltu a6, a6, t4
+; RV32IM-NEXT:    or a6, a6, t3
+; RV32IM-NEXT:    add s2, s1, s2
+; RV32IM-NEXT:    sltu t3, s2, s1
 ; RV32IM-NEXT:    lui t4, 1024
-; RV32IM-NEXT:    add t2, t3, t2
+; RV32IM-NEXT:    add a5, t3, a5
 ; RV32IM-NEXT:    addi t4, t4, -1
-; RV32IM-NEXT:    slli t3, a6, 10
-; RV32IM-NEXT:    srli s1, a7, 22
-; RV32IM-NEXT:    or t3, s1, t3
-; RV32IM-NEXT:    and a7, a7, t4
+; RV32IM-NEXT:    slli t3, t1, 10
+; RV32IM-NEXT:    srli t5, t2, 22
+; RV32IM-NEXT:    or t3, t5, t3
+; RV32IM-NEXT:    and t2, t2, t4
 ; RV32IM-NEXT:    and t3, t3, t4
-; RV32IM-NEXT:    srli a6, a6, 12
-; RV32IM-NEXT:    add a6, a7, a6
-; RV32IM-NEXT:    lui a7, 45590
-; RV32IM-NEXT:    add a6, a6, t3
-; RV32IM-NEXT:    addi a7, a7, 1069
+; RV32IM-NEXT:    srli t1, t1, 12
 ; RV32IM-NEXT:    add t1, t2, t1
-; RV32IM-NEXT:    mulhu a7, a6, a7
-; RV32IM-NEXT:    srli t2, t1, 12
+; RV32IM-NEXT:    lui t2, 45590
+; RV32IM-NEXT:    add t1, t1, t3
+; RV32IM-NEXT:    addi t2, t2, 1069
+; RV32IM-NEXT:    add a5, a5, a6
+; RV32IM-NEXT:    mulhu a6, t1, t2
+; RV32IM-NEXT:    srli t2, a5, 12
 ; RV32IM-NEXT:    lui t3, 1
-; RV32IM-NEXT:    slli t1, t1, 20
-; RV32IM-NEXT:    srli t4, t5, 12
+; RV32IM-NEXT:    slli a5, a5, 20
+; RV32IM-NEXT:    srli t4, s2, 12
 ; RV32IM-NEXT:    addi t3, t3, 1327
-; RV32IM-NEXT:    or t1, t1, t4
+; RV32IM-NEXT:    or a5, a5, t4
 ; RV32IM-NEXT:    mul t2, t2, t3
-; RV32IM-NEXT:    mul t4, t1, t3
-; RV32IM-NEXT:    mulhu t1, t1, t3
+; RV32IM-NEXT:    mul t4, a5, t3
+; RV32IM-NEXT:    mulhu a5, a5, t3
 ; RV32IM-NEXT:    li t3, 23
-; RV32IM-NEXT:    sub a2, a2, a5
-; RV32IM-NEXT:    mul a5, a7, t3
+; RV32IM-NEXT:    sub a2, a2, t0
+; RV32IM-NEXT:    mul a6, a6, t3
 ; RV32IM-NEXT:    sub a2, a2, t6
-; RV32IM-NEXT:    sub s1, a0, t0
+; RV32IM-NEXT:    sub s1, a0, a7
 ; RV32IM-NEXT:    sltu a7, a0, s1
 ; RV32IM-NEXT:    lw a0, 0(a1)
 ; RV32IM-NEXT:    lw a1, 4(a1)
 ; RV32IM-NEXT:    sub s2, a2, a7
 ; RV32IM-NEXT:    sub a2, a4, t2
 ; RV32IM-NEXT:    sub s3, a3, t4
-; RV32IM-NEXT:    sub a2, a2, t1
+; RV32IM-NEXT:    sub a2, a2, a5
 ; RV32IM-NEXT:    sltu a3, a3, s3
 ; RV32IM-NEXT:    sub s4, a2, a3
-; RV32IM-NEXT:    sub s5, a6, a5
+; RV32IM-NEXT:    sub s5, t1, a6
 ; RV32IM-NEXT:    li a2, 1
 ; RV32IM-NEXT:    li a3, 0
 ; RV32IM-NEXT:    call __umoddi3
@@ -1012,10 +1016,10 @@ define <4 x i64> @fold_urem_i64(<4 x i64> %x) nounwind {
 ; RV64I-NEXT:    addi a1, a1, 1327
 ; RV64I-NEXT:    mv a0, s1
 ; RV64I-NEXT:    call __umoddi3
-; RV64I-NEXT:    sd zero, 0(s2)
-; RV64I-NEXT:    sd s3, 8(s2)
 ; RV64I-NEXT:    sd s0, 16(s2)
 ; RV64I-NEXT:    sd a0, 24(s2)
+; RV64I-NEXT:    sd s3, 8(s2)
+; RV64I-NEXT:    sd zero, 0(s2)
 ; RV64I-NEXT:    ld ra, 40(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s0, 32(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s1, 24(sp) # 8-byte Folded Reload
@@ -1055,10 +1059,10 @@ define <4 x i64> @fold_urem_i64(<4 x i64> %x) nounwind {
 ; RV64IM-NEXT:    sub a3, a3, a2
 ; RV64IM-NEXT:    sub a1, a1, a6
 ; RV64IM-NEXT:    sub a5, a5, a4
+; RV64IM-NEXT:    sd a3, 24(a0)
 ; RV64IM-NEXT:    sd zero, 0(a0)
 ; RV64IM-NEXT:    sd a1, 8(a0)
 ; RV64IM-NEXT:    sd a5, 16(a0)
-; RV64IM-NEXT:    sd a3, 24(a0)
 ; RV64IM-NEXT:    ret
   %1 = urem <4 x i64> %x, <i64 1, i64 654, i64 23, i64 5423>
   ret <4 x i64> %1

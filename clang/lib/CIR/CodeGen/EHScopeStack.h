@@ -102,6 +102,8 @@ public:
 
     virtual ~Cleanup() = default;
 
+    virtual bool isRedundantBeforeReturn() { return false; }
+
     /// Generation flags.
     class Flags {
       enum {
@@ -167,10 +169,10 @@ private:
   CIRGenFunction *cgf = nullptr;
 
   /// When true, pushCleanup() does not create a cir.cleanup.scope op for the
-  /// pushed cleanup. This is set while emitting a loop's condition variable so
-  /// its destructor can be captured on the stack and later emitted into the
-  /// loop op's per-iteration cleanup region.
-  bool capturingLoopConditionCleanups = false;
+  /// pushed cleanup. This is set while emitting a variable whose cleanups are
+  /// captured on the stack and later emitted into a cleanup region owned by an
+  /// enclosing op, such as a loop's per-iteration cleanup region.
+  bool capturingCleanups = false;
 
   // This class uses a custom allocator for maximum efficiency because cleanups
   // are allocated and freed very frequently. It's basically a bump pointer
@@ -229,20 +231,65 @@ public:
 
   void setCGF(CIRGenFunction *inCGF) { cgf = inCGF; }
 
-  bool isCapturingLoopConditionCleanups() const {
-    return capturingLoopConditionCleanups;
-  }
-  void setCapturingLoopConditionCleanups(bool value) {
-    capturingLoopConditionCleanups = value;
-  }
+  bool isCapturingCleanups() const { return capturingCleanups; }
+  void setCapturingCleanups(bool value) { capturingCleanups = value; }
 
   /// Pops a cleanup scope off the stack.  This is private to CIRGenCleanup.cpp.
   void popCleanup();
+
+  /// Push a terminate scope onto the stack.
+  void pushTerminate();
+
+  /// Pop a terminate scope off the stack.
+  void popTerminate();
+
+  /// Push a catch scope onto the stack.
+  void pushCatch();
+
+  /// Pop a catch scope off the stack.
+  void popCatch();
+
+  /// RAII helper that pushes a terminate scope onto an EHScopeStack and pops
+  /// it on destruction.
+  class TerminateScope {
+    EHScopeStack &stack;
+    bool active;
+
+  public:
+    explicit TerminateScope(EHScopeStack &stack, bool active = true)
+        : stack(stack), active(active) {
+      if (active)
+        stack.pushTerminate();
+    }
+    ~TerminateScope() {
+      if (active)
+        stack.popTerminate();
+    }
+    TerminateScope(const TerminateScope &) = delete;
+    TerminateScope &operator=(const TerminateScope &) = delete;
+  };
+
+  /// RAII helper that pushes a catch scope onto an EHScopeStack and pops it on
+  /// destruction.
+  class CatchScope {
+    EHScopeStack &stack;
+
+  public:
+    explicit CatchScope(EHScopeStack &stack) : stack(stack) {
+      stack.pushCatch();
+    }
+    ~CatchScope() { stack.popCatch(); }
+    CatchScope(const CatchScope &) = delete;
+    CatchScope &operator=(const CatchScope &) = delete;
+  };
 
   /// Determines whether the exception-scopes stack is empty.
   bool empty() const { return startOfData == endOfBuffer; }
 
   bool requiresCatchOrCleanup() const;
+
+  /// Determines whether the innermost EH scope is a terminate scope.
+  bool inTerminateScope() const;
 
   /// Determines whether there are any normal cleanups on the stack.
   bool hasNormalCleanups() const {
