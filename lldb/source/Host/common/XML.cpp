@@ -54,6 +54,7 @@ public:
   }
 
   void EndElement(llvm::StringRef name) override {
+    assert(m_current->parent && "EndElement called on the document node");
     m_current = m_current->parent;
   }
 
