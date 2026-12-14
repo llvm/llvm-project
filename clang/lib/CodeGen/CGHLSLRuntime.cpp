@@ -2364,10 +2364,11 @@ void CGHLSLRuntime::emitSystemSemanticStore(
         Source = B.CreateExtractValue(Source, 0);
       if (Source->getType()->isVectorTy())
         Source = B.CreateExtractElement(Source, uint64_t(0));
-      createSPIRVOutputStore(B, CGM.getModule(), Source,
-                             Semantic->getAttrName()->getName(),
-                             llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
-                             /* FragDepth */ 22, InterpMode);
+      createSPIRVOutputStore(
+          B, CGM.getModule(), Source, Semantic->getAttrName()->getName(),
+          llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+          static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::FragDepth),
+          InterpMode);
       // Writing FragDepth requires the DepthReplacing execution mode. The
       // modes are declared for every depth output, even one that is not
       // written on every path.
