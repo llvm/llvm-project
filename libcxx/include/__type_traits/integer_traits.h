@@ -64,7 +64,7 @@ inline const bool __is_extended_signed_integer_v = false;
 #endif
 
 // Bit-precise types are disjoint from extended ones (C23 6.2.5p6, P3666).
-// Until P3666 lands, C++ counts them as extended signed integer types.
+// C++ has only standard and extended today. P3666 adds this category.
 template <class _Tp>
 inline const bool __is_bit_precise_signed_integer_v =
     __is_signed_integer_v<_Tp> && !__is_standard_signed_integer_v<_Tp> && !__is_extended_signed_integer_v<_Tp>;
