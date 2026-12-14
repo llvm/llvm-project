@@ -4,18 +4,17 @@
 define i128 @PR244521(i128 %x) nounwind {
 ; CHECK-LABEL: PR244521:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    push {r4, r5, r11, lr}
-; CHECK-NEXT:    mov r12, #1073741824
-; CHECK-NEXT:    umull lr, r5, r0, r12
-; CHECK-NEXT:    umull r0, r4, r1, r12
-; CHECK-NEXT:    orr r0, r0, r5
-; CHECK-NEXT:    umull r1, r5, r2, r12
-; CHECK-NEXT:    umull r2, lr, r3, r12
-; CHECK-NEXT:    orr r1, r1, r4
-; CHECK-NEXT:    orr r2, r2, r5
-; CHECK-NEXT:    adds r2, r2, r4
-; CHECK-NEXT:    adc r3, lr, #0
-; CHECK-NEXT:    pop {r4, r5, r11, lr}
+; CHECK-NEXT:    push {r4, lr}
+; CHECK-NEXT:    mov lr, #1073741824
+; CHECK-NEXT:    umull r12, r4, r0, lr
+; CHECK-NEXT:    umull r0, r12, r1, lr
+; CHECK-NEXT:    orr r0, r0, r4
+; CHECK-NEXT:    umull r1, r4, r2, lr
+; CHECK-NEXT:    orr r1, r1, r12
+; CHECK-NEXT:    umull r2, r12, r3, lr
+; CHECK-NEXT:    orr r2, r2, r4
+; CHECK-NEXT:    mov r3, r12
+; CHECK-NEXT:    pop {r4, lr}
 ; CHECK-NEXT:    mov pc, lr
   %c = icmp eq i128 85070591730234615865843651857942052864, 85070591730234615865843651857942052864
   %k = select i1 %c, i128 85070591730234615865843651857942052864, i128 7
