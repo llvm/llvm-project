@@ -3614,6 +3614,8 @@ bool TargetLowering::SimplifyDemandedVectorElts(
     EVT ShrunkVT = VT.changeVectorElementCount(
         *TLO.DAG.getContext(),
         ElementCount::getFixed(ShrunkSize / EltSizeInBits));
+    if (!isOperationLegalOrCustom(Opcode, ShrunkVT))
+      return false;
     Op0 = TLO.DAG.getExtractSubvector(DL, ShrunkVT, Op0, 0);
     Op1 = TLO.DAG.getExtractSubvector(DL, ShrunkVT, Op1, 0);
     SDValue NewOp =

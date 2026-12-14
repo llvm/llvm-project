@@ -21,12 +21,8 @@
 
 #define DEBUG_TYPE "lower-vector-mask"
 
-namespace mlir {
-namespace vector {
 #define GEN_PASS_DEF_LOWERVECTORMASKPASS
 #include "mlir/Dialect/Vector/Transforms/Passes.h.inc"
-} // namespace vector
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::vector;
