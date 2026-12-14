@@ -279,7 +279,7 @@ private:
   bool tryParseNeonVectorRegister(OperandVector &Operands);
   ParseStatus tryParseVectorIndex(OperandVector &Operands);
   ParseStatus tryParseGPRSeqPair(OperandVector &Operands,
-                                 bool AllowXZRPair = false);
+                                 bool IsSysp = false);
   ParseStatus tryParseSyspPair(OperandVector &Operands);
   template <bool ParseShiftExtend,
             RegConstraintEqualityTy EqTy = RegConstraintEqualityTy::EqualsReg>
@@ -4028,11 +4028,10 @@ bool AArch64AsmParser::parseSyspAlias(StringRef Name, SMLoc NameLoc,
   if (!TLBIP)
     return TokError("invalid operand for TLBIP instruction");
 
-  if (!TLBIP->haveFeatures(getSTI().getFeatureBits())) {
-    std::string Str("instruction requires: ");
-    Str += TLBIP->AllowWithTLBID ? "tlbid or d128" : "d128";
-    return TokError(Str);
-  }
+  if (!TLBIP->haveFeatures(getSTI().getFeatureBits()))
+    return TokError(TLBIP->AllowWithTLBID
+                        ? "instruction requires: tlbid or d128"
+                        : "instruction requires: d128");
   createSysAlias(TLBIP->Encoding, Operands, S);
 
   Lex(); // Eat operand.
@@ -8554,19 +8553,19 @@ AArch64AsmParser::validateTargetOperandClass(const MCParsedAsmOperand &AsmOp,
 }
 
 ParseStatus AArch64AsmParser::tryParseSyspPair(OperandVector &Operands) {
-  return tryParseGPRSeqPair(Operands, /*AllowXZRPair=*/true);
+  return tryParseGPRSeqPair(Operands, /*IsSysp=*/true);
 }
 
 ParseStatus AArch64AsmParser::tryParseGPRSeqPair(OperandVector &Operands,
-                                                 bool AllowXZRPair) {
+                                                 bool IsSysp) {
   const StringRef FirstRegExpected =
-      AllowXZRPair
+      IsSysp
           ? StringLiteral("expected xzr/xzr or the first even register of a "
                           "consecutive 64-bit register pair")
           : StringLiteral("expected first even register of a consecutive "
                           "same-size even/odd register pair");
   const StringRef SecondRegExpected =
-      AllowXZRPair
+      IsSysp
           ? StringLiteral("expected second odd register of a consecutive "
                           "64-bit register pair")
           : StringLiteral("expected second odd register of a consecutive "
@@ -8587,10 +8586,10 @@ ParseStatus AArch64AsmParser::tryParseGPRSeqPair(OperandVector &Operands,
       getAArch64MCRegisterClass(AArch64::GPR64RegClassID);
 
   bool IsXReg = XRegClass.contains(FirstReg);
-  if (!IsXReg && (AllowXZRPair || !WRegClass.contains(FirstReg)))
+  if (!IsXReg && (IsSysp || !WRegClass.contains(FirstReg)))
     return Error(S, FirstRegExpected);
 
-  bool IsXZRPair = AllowXZRPair && FirstReg == AArch64::XZR;
+  bool IsXZRPair = IsSysp && FirstReg == AArch64::XZR;
   const MCRegisterClass &RegClass = IsXReg ? XRegClass : WRegClass;
   const MCRegisterInfo *RI = getContext().getRegisterInfo();
   unsigned FirstEncoding = RI->getEncodingValue(FirstReg);

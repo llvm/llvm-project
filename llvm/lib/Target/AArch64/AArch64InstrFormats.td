@@ -2122,7 +2122,6 @@ class MSRpstateImm0_1
 // SYS, SYSL and SYSP generic system instructions.
 def SysCRAsmOperand : AsmOperandClass {
   let Name = "SysCR";
-  let RenderMethod = "addSysCROperands";
   let ParserMethod = "tryParseSysCROperand";
   let DiagnosticType = "InvalidSysCR0_15";
 }

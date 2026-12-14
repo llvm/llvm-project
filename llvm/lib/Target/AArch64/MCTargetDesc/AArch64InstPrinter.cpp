@@ -1127,10 +1127,8 @@ bool AArch64InstPrinter::printSyslAlias(const MCInst *MI,
 bool AArch64InstPrinter::printSyspAlias(const MCInst *MI,
                                         const MCSubtargetInfo &STI,
                                         raw_ostream &O) {
-#ifndef NDEBUG
-  unsigned Opcode = MI->getOpcode();
-  assert(Opcode == AArch64::SYSPxt && "Invalid opcode for SYSP alias!");
-#endif
+  assert(MI->getOpcode() == AArch64::SYSPxt &&
+         "Invalid opcode for SYSP alias!");
 
   const MCOperand &Op1 = MI->getOperand(0);
   const MCOperand &Cn = MI->getOperand(1);
