@@ -32,12 +32,8 @@
 #include "llvm/Support/raw_ostream.h"
 #include <optional>
 
-namespace mlir {
-namespace xegpu {
 #define GEN_PASS_DEF_XEGPUSGTOLANEDISTRIBUTE
 #include "mlir/Dialect/XeGPU/Transforms/Passes.h.inc"
-} // namespace xegpu
-} // namespace mlir
 
 using namespace mlir;
 
@@ -645,7 +641,8 @@ struct SgToLaneVectorReduction
     // Distribute and reduce across lanes in the subgroup.
     Value fullReduce =
         xegpu::subgroupReduction(op.getLoc(), rewriter, laneValVec,
-                                 op.getKind(), sgSize, op.getFastmathAttr());
+                                 op.getKind(), sgSize, /*laneStride=*/1,
+                                 /*width=*/sgSize, op.getFastmathAttr());
 
     // If there's an accumulator, combine it with the reduced value.
     if (adaptor.getAcc())
@@ -687,13 +684,29 @@ struct SgToLaneMultiDimReduction
     }
     int64_t reductionDim = reductionDims[0];
     int64_t reductionDimSize = sourceType.getShape()[reductionDim];
+    // The shuffles run across the lanes holding the reduction dim, which is
+    // fewer than its extent when lane_data > 1 there. Those lanes are
+    // `laneStride` apart in the lane id, the product of the lane counts of the
+    // dims that vary faster. Each shuffle spans all lanes of the layout.
+    auto srcLayout = xegpu::getTemporaryLayout(op->getOpOperand(0));
+    if (!srcLayout)
+      return rewriter.notifyMatchFailure(op, "expected a source layout");
+    SmallVector<int64_t> laneLayout = srcLayout.getEffectiveLaneLayoutAsInt();
+    int64_t numReductionLanes = laneLayout[reductionDim];
+    int64_t laneStride = 1;
+    for (int64_t dim : srcLayout.getEffectiveOrderAsInt()) {
+      if (dim == reductionDim)
+        break;
+      laneStride *= laneLayout[dim];
+    }
+    int64_t numLanes = computeProduct(laneLayout);
     // Handle scalar result: full reduction of a distributed vector to a
     // scalar. First do a local vector reduction, then cross-lane shuffles.
     if (op.getType().isIntOrFloat()) {
       // Local reduction to scalar, then cross-lane butterfly shuffles.
-      result = xegpu::subgroupReduction(op.getLoc(), rewriter,
-                                        adaptor.getSource(), op.getKind(),
-                                        reductionDimSize, op.getFastmathAttr());
+      result = xegpu::subgroupReduction(
+          op.getLoc(), rewriter, adaptor.getSource(), op.getKind(),
+          numReductionLanes, laneStride, numLanes, op.getFastmathAttr());
       // Combine with accumulator if present.
       if (adaptor.getAcc())
         result = vector::makeArithReduction(rewriter, op.getLoc(), op.getKind(),
@@ -718,8 +731,8 @@ struct SgToLaneMultiDimReduction
       result = xegpu::lowerCrossLaneReductionToShuffles(
           cast<TypedValue<VectorType>>(adaptor.getSource()),
           cast<TypedValue<VectorType>>(adaptor.getAcc()), op.getKind(),
-          reductionDim, reductionDimSize, op.getLoc(), rewriter,
-          op.getFastmathAttr());
+          reductionDim, numReductionLanes, laneStride, numLanes, op.getLoc(),
+          rewriter, op.getFastmathAttr());
     }
     rewriter.replaceOp(op, result);
     return success();
@@ -1849,6 +1862,11 @@ struct SgToLaneConvertLayout
       return success();
     }
 
+    SmallVector<int64_t> inputIdStrides =
+        inputLayout.getIdStrides(xegpu::LayoutKind::Lane);
+    SmallVector<int64_t> targetIdStrides =
+        targetLayout.getIdStrides(xegpu::LayoutKind::Lane);
+
     // Handle the special case where the conversion redistributes a value
     // across a fraction of the subgroup: the lane_layout shrinks along the
     // outer (distributed) dimension while lane_data stays the same. Only a
@@ -1856,9 +1874,12 @@ struct SgToLaneConvertLayout
     // lane_layout must be unit (making the outer dim the only distributed one)
     // and the outer lane_layout must be genuinely distributed (> 1), which
     // also rules out the degenerate [1, 1] layout.
-    if (inputLayout.getEffectiveOrderAsInt() ==
-            targetLayout.getEffectiveOrderAsInt() &&
-        inputLayout.getRank() == 2 && targetLayout.getRank() == 2) {
+    //
+    // The lowering assumes lane `l` owns row `l % lane_layout[0]`, i.e. that
+    // the outer dim has id stride 1 in both layouts.
+    if (inputLayout.getRank() == 2 && targetLayout.getRank() == 2 &&
+        inputIdStrides.size() == 2 && targetIdStrides.size() == 2 &&
+        inputIdStrides[0] == 1 && targetIdStrides[0] == 1) {
       auto laneLayout = inputLayout.getEffectiveLaneLayoutAsInt();
       auto targetLaneLayout = targetLayout.getEffectiveLaneLayoutAsInt();
       auto laneData = inputLayout.getEffectiveLaneDataAsInt();
@@ -1883,8 +1904,9 @@ struct SgToLaneConvertLayout
     // lane are unchanged, but their assignment to lanes is not, so the data is
     // moved across lanes with `xegpu.lane_shuffle`. The changed dimension must
     // be one of the two innermost ones, since sg-to-lane distribution is 2D.
-    if (inputLayout.getEffectiveOrderAsInt() ==
-            targetLayout.getEffectiveOrderAsInt() &&
+    // The lanes are assigned the same way in both layouts when their
+    // lane_layout and id strides match.
+    if (inputIdStrides == targetIdStrides &&
         inputLayout.getEffectiveLaneLayoutAsInt() ==
             targetLayout.getEffectiveLaneLayoutAsInt()) {
       auto laneLayout = inputLayout.getEffectiveLaneLayoutAsInt();

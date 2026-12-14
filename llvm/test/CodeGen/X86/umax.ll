@@ -1352,3 +1352,79 @@ define i128 @test_signbits_i128(i128 %a, i128 %b) nounwind {
   %r = call i128 @llvm.umax.i128(i128 %ax, i128 %bx)
   ret i128 %r
 }
+
+; The compare only tests the low bits of %a, so umax(%a, 1) must not be turned
+; into %a + (trunc(%a) == 0) (CMP + ADC) when the full value is the result.
+; PR249352
+define i64 @test_i64_trunc_i32_cmp_1(i64 %a) nounwind {
+; X64-LABEL: test_i64_trunc_i32_cmp_1:
+; X64:       # %bb.0:
+; X64-NEXT:    cmpl $2, %edi
+; X64-NEXT:    movl $1, %eax
+; X64-NEXT:    cmovaeq %rdi, %rax
+; X64-NEXT:    retq
+;
+; X86-LABEL: test_i64_trunc_i32_cmp_1:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    cmpl $2, %eax
+; X86-NEXT:    jb .LBB28_1
+; X86-NEXT:  # %bb.2:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; X86-NEXT:    retl
+; X86-NEXT:  .LBB28_1:
+; X86-NEXT:    xorl %edx, %edx
+; X86-NEXT:    movl $1, %eax
+; X86-NEXT:    retl
+  %t = trunc i64 %a to i32
+  %c = icmp ugt i32 %t, 1
+  %r = select i1 %c, i64 %a, i64 1
+  ret i64 %r
+}
+
+define i64 @test_i64_trunc_i16_cmp_1(i64 %a) nounwind {
+; X64-LABEL: test_i64_trunc_i16_cmp_1:
+; X64:       # %bb.0:
+; X64-NEXT:    cmpw $2, %di
+; X64-NEXT:    movl $1, %eax
+; X64-NEXT:    cmovaeq %rdi, %rax
+; X64-NEXT:    retq
+;
+; X86-LABEL: test_i64_trunc_i16_cmp_1:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    cmpw $2, %ax
+; X86-NEXT:    jb .LBB29_1
+; X86-NEXT:  # %bb.2:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; X86-NEXT:    retl
+; X86-NEXT:  .LBB29_1:
+; X86-NEXT:    xorl %edx, %edx
+; X86-NEXT:    movl $1, %eax
+; X86-NEXT:    retl
+  %t = trunc i64 %a to i16
+  %c = icmp ugt i16 %t, 1
+  %r = select i1 %c, i64 %a, i64 1
+  ret i64 %r
+}
+
+define i32 @test_i32_trunc_i16_cmp_1(i32 %a) nounwind {
+; X64-LABEL: test_i32_trunc_i16_cmp_1:
+; X64:       # %bb.0:
+; X64-NEXT:    cmpw $2, %di
+; X64-NEXT:    movl $1, %eax
+; X64-NEXT:    cmovael %edi, %eax
+; X64-NEXT:    retq
+;
+; X86-LABEL: test_i32_trunc_i16_cmp_1:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    cmpw $2, %cx
+; X86-NEXT:    movl $1, %eax
+; X86-NEXT:    cmovael %ecx, %eax
+; X86-NEXT:    retl
+  %t = trunc i32 %a to i16
+  %c = icmp ugt i16 %t, 1
+  %r = select i1 %c, i32 %a, i32 1
+  ret i32 %r
+}

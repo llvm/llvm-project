@@ -3300,12 +3300,13 @@ bool PPCInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
     // FIXME: Maybe we can expand it in 'PowerPC Expand Atomic' pass.
   case PPC::CFENCE:
   case PPC::CFENCE8: {
-    auto Val = MI.getOperand(0).getReg();
+    auto CRReg = MI.getOperand(0).getReg();
+    auto Val = MI.getOperand(1).getReg();
     unsigned CmpOp = Subtarget.isPPC64() ? PPC::CMPD : PPC::CMPW;
-    BuildMI(MBB, MI, DL, get(CmpOp), PPC::CR7).addReg(Val).addReg(Val);
+    BuildMI(MBB, MI, DL, get(CmpOp), CRReg).addReg(Val).addReg(Val);
     BuildMI(MBB, MI, DL, get(PPC::CTRL_DEP))
         .addImm(PPC::PRED_NE_MINUS)
-        .addReg(PPC::CR7)
+        .addReg(CRReg)
         .addImm(1);
     MI.setDesc(get(PPC::ISYNC));
     MI.removeOperand(1);
@@ -3533,6 +3534,18 @@ MachineInstr *PPCInstrInfo::getForwardingDefMI(
         // we want to flag it so the def isn't deleted.
         MachineInstr *DefMI = getDefMIPostRA(Reg, MI, SeenIntermediateUse);
         if (DefMI) {
+          // A debug instruction does not keep a load-immediate alive. Check
+          // again without debug instructions so the immediate can still be
+          // folded into MI and its dead definition removed.
+          if (SeenIntermediateUse &&
+              (DefMI->getOpcode() == PPC::LI || DefMI->getOpcode() == PPC::LI8))
+            SeenIntermediateUse = any_of(
+                make_range(std::next(DefMI->getIterator()), MI.getIterator()),
+                [&](const MachineInstr &Between) {
+                  return !Between.isDebugInstr() &&
+                         Between.readsRegister(Reg, &RI);
+                });
+
           // Is this register defined by some form of add-immediate (including
           // load-immediate) within this basic block?
           switch (DefMI->getOpcode()) {
