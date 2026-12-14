@@ -183,6 +183,12 @@ features cannot lower the translation-unit ABI level;
   for homogeneous aggregate classification.
   `-fclang-abi-compat=23` restores the previous behavior. (#GH218799)
 
+- On 32-bit PowerPC SVR4 targets, `_Complex` arguments and return values are
+  now passed in general-purpose registers, as GCC does, instead of through a
+  pointer to a copy. This fixes calls between Clang- and GCC-compiled code,
+  such as calls to `csqrtf` in libm.
+  `-fclang-abi-compat=23` restores the previous behavior. (#GH56023)
+
 - On Windows targets using the Microsoft record layout, `#pragma pack` no longer
   reduces the alignment of fields of vector type (e.g. `__m128`) or of x87
   80-bit `long double` (with `-mlong-double-80`), including when such fields
@@ -486,6 +492,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   consumer's working directory when loading the PCH, allowing a build tree
   to be moved without rewriting paths. Paths outside the working directory
   remain absolute. This option cannot be combined with `--relocatable-pch`.
+
+- New option `-fimplicit-modules-validation-key=<key>` makes an implicitly
+  built module out of date when it is validated with different keys than it was
+  built with. When targeting Darwin, the driver adds a key for the SDK's
+  `SystemVersion.plist`, so implicitly built modules are rebuilt when the SDK
+  is updated in place.
 
 - New option `-fmodules-validate-directory-dependencies` makes an implicitly
   built module out of date when a header is added to a directory it enumerated,

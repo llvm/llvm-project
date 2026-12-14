@@ -20,19 +20,19 @@ define i32 @getGlobal3() {
   ret i32 %g
 }
 
-; CHECK:     [[INT:%.+]] = OpTypeInt 32
+; CHECK:     %[[#INT:]] = OpTypeInt 32
 
-; CHECK-DAG: [[PTR_TO_INT_AS1:%.+]] = OpTypePointer CrossWorkgroup [[INT]]
-; CHECK-DAG: [[PTR_TO_INT_AS2:%.+]] = OpTypePointer UniformConstant [[INT]]
-; CHECK-DAG: [[PTR_TO_INT_AS3:%.+]] = OpTypePointer Workgroup [[INT]]
+; CHECK-DAG: %[[#PTR_TO_INT_AS1:]] = OpTypePointer CrossWorkgroup %[[#INT]]
+; CHECK-DAG: %[[#PTR_TO_INT_AS2:]] = OpTypePointer UniformConstant %[[#INT]]
+; CHECK-DAG: %[[#PTR_TO_INT_AS3:]] = OpTypePointer Workgroup %[[#INT]]
 
-; CHECK-DAG: [[CST_AS1:%.+]] = OpConstant [[INT]] 1
-; CHECK-DAG: [[CST_AS2:%.+]] = OpConstant [[INT]] 2
+; CHECK-DAG: %[[#CST_AS1:]] = OpConstant %[[#INT]] 1
+; CHECK-DAG: %[[#CST_AS2:]] = OpConstant %[[#INT]] 2
 
-; CHECK-DAG: [[GV1:%.+]] = OpVariable [[PTR_TO_INT_AS1]] CrossWorkgroup [[CST_AS1]]
-; CHECK-DAG: [[GV2:%.+]] = OpVariable [[PTR_TO_INT_AS2]] UniformConstant [[CST_AS2]]
-; CHECK-DAG: [[GV3:%.+]] = OpVariable [[PTR_TO_INT_AS3]] Workgroup{{ *$}}
+; CHECK-DAG: %[[#GV1:]] = OpVariable %[[#PTR_TO_INT_AS1]] CrossWorkgroup %[[#CST_AS1]]
+; CHECK-DAG: %[[#GV2:]] = OpVariable %[[#PTR_TO_INT_AS2]] UniformConstant %[[#CST_AS2]]
+; CHECK-DAG: %[[#GV3:]] = OpVariable %[[#PTR_TO_INT_AS3]] Workgroup{{ *$}}
 
-; CHECK:     OpLoad [[INT]] [[GV1]]
-; CHECK:     OpLoad [[INT]] [[GV2]]
-; CHECK:     OpLoad [[INT]] [[GV3]]
+; CHECK:     OpLoad %[[#INT]] %[[#GV1]]
+; CHECK:     OpLoad %[[#INT]] %[[#GV2]]
+; CHECK:     OpLoad %[[#INT]] %[[#GV3]]
