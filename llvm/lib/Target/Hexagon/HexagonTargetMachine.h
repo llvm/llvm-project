@@ -22,8 +22,6 @@
 
 namespace llvm {
 
-enum class QFloatMode { StrictIEEE, IEEE, Lossy, Legacy };
-
 class HexagonTargetMachine : public CodeGenTargetMachineImpl {
   const HexagonOptions &CLOpts;
   std::unique_ptr<TargetLoweringObjectFile> TLOF;

@@ -39,6 +39,7 @@ lit_expand_template(
         "@ENABLE_ASSERTIONS@": "1",
         "@ENABLE_SHARED@": "1",
         # All disabled, but required to substituted because they are not in quotes.
+        "@CMAKE_CROSSCOMPILING@": "0",
         "@LLVM_BUILD_EXAMPLES@": "0",
         "@LLVM_HAS_AMDGPU_TARGET@": "0",
         "@LLVM_HAS_NVPTX_TARGET@": "0",

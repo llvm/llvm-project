@@ -29,7 +29,6 @@ TEST(LambdaDependencyTest, NoexceptSpecifierOfAbbreviatedFunctionTemplate) {
   auto *Closure = Matcher.match(AST->getASTContext().getTranslationUnitDecl(),
                                 cxxRecordDecl(isLambda()));
   ASSERT_NE(nullptr, Closure);
-
   EXPECT_TRUE(Closure->isDependentType());
 }
 
@@ -43,7 +42,6 @@ TEST(LambdaDependencyTest, NoexceptSpecifierOfExplicitFunctionTemplate) {
   auto *Closure = Matcher.match(AST->getASTContext().getTranslationUnitDecl(),
                                 cxxRecordDecl(isLambda()));
   ASSERT_NE(nullptr, Closure);
-
   EXPECT_TRUE(Closure->isDependentType());
 }
 

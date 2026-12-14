@@ -1073,6 +1073,7 @@ void Sema::AddTemplateParametersToLambdaCallOperator(
       TemplateParams, CallOperator);
   TemplateMethod->setAccess(AS_public);
   CallOperator->setDescribedFunctionTemplate(TemplateMethod);
+  Class->setLambdaIsGeneric(true);
 }
 
 void Sema::CompleteLambdaCallOperator(
@@ -1106,7 +1107,6 @@ void Sema::CompleteLambdaCallOperator(
   } else {
     LSI->Lambda->addDecl(Method);
   }
-  LSI->Lambda->setLambdaIsGeneric(TemplateParams);
   LSI->Lambda->setLambdaTypeInfo(MethodTyInfo);
 
   Method->setLexicalDeclContext(DC);
@@ -1152,48 +1152,8 @@ void Sema::ActOnLambdaExpressionAfterIntroducer(LambdaIntroducer &Intro,
   // be dependent, because there are template parameters in scope.
   CXXRecordDecl::LambdaDependencyKind LambdaDependencyKind =
       CXXRecordDecl::LDK_Unknown;
-  if (CurScope->getTemplateParamParent() != nullptr) {
+  if (CurrentScope->getTemplateParamParent())
     LambdaDependencyKind = CXXRecordDecl::LDK_AlwaysDependent;
-  } else if (Scope *ParentScope = CurScope->getParent()) {
-    // A lambda can appear in the declarator of a function template (e.g. in a
-    // requires expression or a noexcept specifier) before the enclosing
-    // function template has been created, so its DeclContext is the enclosing
-    // non-dependent context.
-    //
-    // Given a lambda defined inside a requires expression,
-    //
-    // struct S {
-    //   S(auto var) requires requires { [&] -> decltype(var) { }; }
-    //   {}
-    // };
-    //
-    // The parameter var is not injected into the function Decl at the point of
-    // parsing lambda. In such scenarios, perceiving it as dependent could
-    // result in the constraint being evaluated, which matches what GCC does.
-    Scope *LookupScope = ParentScope;
-    while (LookupScope->getEntity() &&
-           LookupScope->getEntity()->isRequiresExprBody())
-      LookupScope = LookupScope->getParent();
-
-    if (LookupScope->isFunctionDeclarationScope() &&
-        llvm::any_of(LookupScope->decls(), [&](Decl *D) {
-          if (!isa<ParmVarDecl>(D))
-            return false;
-          QualType T = cast<ParmVarDecl>(D)->getType();
-          // Inside a requires-expression body the parameters have already been
-          // converted to template parameters; in other declarator positions
-          // (e.g. a noexcept specifier of an abbreviated function template)
-          // they are still dependent. A lambda scope is itself a function
-          // declaration scope, so skip it: a lambda inside a generic lambda's
-          // parameter default argument must not become dependent just because
-          // the parameter is.
-          return LookupScope != ParentScope
-                     ? T->isTemplateTypeParmType()
-                     : (!(LookupScope->getFlags() & Scope::LambdaScope) &&
-                        T->isDependentType());
-        }))
-      LambdaDependencyKind = CXXRecordDecl::LDK_AlwaysDependent;
-  }
 
   CXXRecordDecl *Class = createLambdaClosureType(
       Intro.Range, /*Info=*/nullptr, LambdaDependencyKind, Intro.Default);
@@ -1473,7 +1433,6 @@ void Sema::ActOnLambdaClosureParameters(
   if (TemplateParams) {
     AddTemplateParametersToLambdaCallOperator(LSI->CallOperator, LSI->Lambda,
                                               TemplateParams);
-    LSI->Lambda->setLambdaIsGeneric(true);
     LSI->ContainsUnexpandedParameterPack |=
         TemplateParams->containsUnexpandedParameterPack();
   }

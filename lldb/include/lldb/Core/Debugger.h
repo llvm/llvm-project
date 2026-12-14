@@ -876,6 +876,7 @@ protected:
   Broadcaster m_broadcaster;      ///< Public Debugger event broadcaster.
   lldb::ListenerSP m_forward_listener_sp;
   llvm::once_flag m_clear_once;
+  std::atomic<bool> m_cleared_script_interpreters = false;
   lldb::TargetSP m_dummy_target_sp;
 
   /// Bookkeeping for command line progress events.
