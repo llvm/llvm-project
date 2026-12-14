@@ -110,7 +110,6 @@ libc_test(
         "//libc/src/__support/macros/properties:types",
         "//libc/test/UnitTest:fp_test_helpers",
         "//libc/utils/MPFRWrapper:mp_common",
-        "//libc/utils/MPFRWrapper:mpfr_wrapper",
     ],
 )
 
