@@ -152,9 +152,14 @@ void elf::checkOdrViolations(Ctx &ctx) {
         output += " [" + mangled + "]";
       for (unsigned hash : hashes) {
         const auto &definitions = buckets.find(hash)->second;
+        auto location = [&](const OdrDefinition &definition) {
+          return ctx.symtab->getOdrSourceFile(definition.sourceFileId).str() +
+                 ':' + std::to_string(definition.line);
+        };
         output += "\n>>> hash " + utohexstr(hash);
-        output += "\n>>> defined in " + definitions.front().first +
-                  "\n               " + definitions.front().second;
+        output += "\n>>> defined in " + location(definitions.front()) +
+                  "\n               " +
+                  definitions.front().objectFile->getName().str();
         if (definitions.size() > 1)
           output += "\n>>> and " + std::to_string(definitions.size() - 1) +
                     " other file" + (definitions.size() == 2 ? "" : "s");
