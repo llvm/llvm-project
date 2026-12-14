@@ -1515,6 +1515,12 @@ TEST(TripleTest, ParsedIDs) {
   EXPECT_EQ(Triple::spirv64, T.getArch());
   EXPECT_EQ(Triple::UnknownVendor, T.getVendor());
   EXPECT_EQ(Triple::ChipStar, T.getOS());
+
+  T = Triple("aarch64-nintendo-nn");
+  EXPECT_EQ(Triple::aarch64, T.getArch());
+  EXPECT_EQ(Triple::Nintendo, T.getVendor());
+  EXPECT_EQ(Triple::NintendoOS, T.getOS());
+  EXPECT_TRUE(T.isNintendoOS());
 }
 
 TEST(TripleTest, EnumConstructor) {
@@ -3295,6 +3301,10 @@ TEST(TripleTest, FileFormat) {
   EXPECT_EQ(Triple::MachO, Triple("riscv32-apple-firmware").getObjectFormat());
 
   EXPECT_EQ(Triple::COFF, Triple("i686--win32").getObjectFormat());
+  // These do not represent any real system. They just document the current
+  // default.
+  EXPECT_EQ(Triple::ELF, Triple("riscv32--win32").getObjectFormat());
+  EXPECT_EQ(Triple::ELF, Triple("riscv64--win32").getObjectFormat());
 
   EXPECT_EQ(Triple::ELF, Triple("i686-pc-windows-msvc-elf").getObjectFormat());
   EXPECT_EQ(Triple::ELF, Triple("i686-pc-cygwin-elf").getObjectFormat());
