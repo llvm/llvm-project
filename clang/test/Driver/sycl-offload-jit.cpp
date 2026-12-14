@@ -197,6 +197,20 @@
 // RUN:   --offload-arch=igca_30r -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-ARCH-MULTI-TRIPLE %s
 // CHK-ARCH-MULTI-TRIPLE: error: '--offload-arch' with multiple SYCL offloading targets needs '-fgpu-rdc'
+/// The error is reported once, also with two input files.
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown,spirv32-unknown-unknown \
+// RUN:   --offload-arch=igca_30r -c %s %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-ARCH-MULTI-TRIPLE-ONCE %s
+// CHK-ARCH-MULTI-TRIPLE-ONCE-COUNT-1: error: '--offload-arch' with multiple SYCL offloading targets needs '-fgpu-rdc'
+// CHK-ARCH-MULTI-TRIPLE-ONCE-NOT: error:
+/// Linking object files compiles no device code, so there is no error.
+// RUN: touch %t.o
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown,spirv32-unknown-unknown \
+// RUN:   --offload-arch=igca_30r %t.o 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-ARCH-MULTI-TRIPLE-LINK %s
+// CHK-ARCH-MULTI-TRIPLE-LINK-NOT: error:
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fgpu-rdc \
 // RUN:   --offload-targets=spirv64-unknown-unknown,spirv32-unknown-unknown \
 // RUN:   --offload-arch=igca_30r -c %s 2>&1 \
