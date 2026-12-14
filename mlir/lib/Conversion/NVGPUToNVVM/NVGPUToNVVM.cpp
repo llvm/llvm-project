@@ -318,29 +318,34 @@ static Value splitAndApply(ImplicitLocOpBuilder &b, ValueRange operands,
   if (numElems > 1 && numElems <= chunkSize)
     return chunkOperation(operands);
 
+  auto extractChunk = [&](Value vec, int64_t offset, int64_t size) -> Value {
+    if (size == 1)
+      return vector::ExtractOp::create(b, vec, offset);
+    return vector::ExtractStridedSliceOp::create(
+        b, vec, SmallVector<int64_t>{offset}, SmallVector<int64_t>{size},
+        SmallVector<int64_t>{1});
+  };
+  auto insertChunk = [&](Value chunk, Value vec, int64_t offset) -> Value {
+    if (!isa<VectorType>(chunk.getType()))
+      return vector::InsertOp::create(b, chunk, vec, offset);
+    return vector::InsertStridedSliceOp::create(
+        b, chunk, vec, SmallVector<int64_t>{offset}, SmallVector<int64_t>{1});
+  };
+
   auto resultType = VectorType::get({numElems}, resultElemType);
   Value result = arith::ConstantOp::create(
       b, DenseElementsAttr::get(resultType, b.getZeroAttr(resultElemType)));
   for (int64_t offset = 0; offset < numElems; offset += chunkSize) {
     int64_t size = std::min(chunkSize, numElems - offset);
-    SmallVector<Value> chunks;
-    for (Value operand : operands) {
-      if (size == 1)
-        chunks.push_back(vector::ExtractOp::create(
-            b, operand, SmallVector<int64_t>{offset}));
-      else
-        chunks.push_back(vector::ExtractStridedSliceOp::create(
-            b, operand, SmallVector<int64_t>{offset},
-            SmallVector<int64_t>{size}, SmallVector<int64_t>{1}));
-    }
-    Value chunkResult = chunkOperation(chunks);
-    if (size == 1)
-      result = vector::InsertOp::create(b, chunkResult, result,
-                                        SmallVector<int64_t>{offset});
-    else
-      result = vector::InsertStridedSliceOp::create(
-          b, chunkResult, result, SmallVector<int64_t>{offset},
-          SmallVector<int64_t>{1});
+
+    // Extract the chunks from the input operands into a small vector (one 
+    // value in the SmallVector for each operand chunk)
+    SmallVector<Value> chunks = llvm::map_to_vector(
+        operands, [&](Value v) { return extractChunk(v, offset, size); });
+
+    // Apply the chunk operation to the chunks and insert the result back into
+    // the result vector.
+    result = insertChunk(chunkOperation(chunks), result, offset);
   }
   return result;
 }
@@ -2453,14 +2458,14 @@ struct NVGPUFloatBinaryOpLowering : public OpRewritePattern<SrcOp> {
   LogicalResult matchAndRewrite(SrcOp op,
                                 PatternRewriter &rewriter) const override {
     ImplicitLocOpBuilder b(op->getLoc(), rewriter);
-    auto createNVVMOp = [&](ValueRange operands) -> Value {
+    auto createChunkOp = [&](ValueRange operands) -> Value {
       return DstOp::create(b, operands[0].getType(), operands[0], operands[1],
                            op.getRndAttr(), op.getSatAttr(), op.getFtzAttr());
     };
 
     Type type = op.getType();
     if (!isa<VectorType>(type)) {
-      rewriter.replaceOp(op, createNVVMOp(op->getOperands()));
+      rewriter.replaceOp(op, createChunkOp(op->getOperands()));
       return success();
     }
 
@@ -2468,9 +2473,16 @@ struct NVGPUFloatBinaryOpLowering : public OpRewritePattern<SrcOp> {
     int64_t numElems = getNumElementsOrOne(type);
     Value lhs = flattenTo1DVector(b, op.getLhs(), numElems);
     Value rhs = flattenTo1DVector(b, op.getRhs(), numElems);
+
+    // Chunk size is 1 for f64 since only scalar f64 operations are natively 
+    // supported.
     int64_t chunkSize = elemType.isF64() ? 1 : 2;
+
+    // Split the input vector into chunks and create an NVVM binary arithmetic 
+    // Op for each chunk.
     Value result =
-        splitAndApply(b, {lhs, rhs}, elemType, chunkSize, createNVVMOp);
+        splitAndApply(b, {lhs, rhs}, elemType, chunkSize, createChunkOp);
+
     rewriter.replaceOp(op, restoreFrom1DVector(b, result, type));
     return success();
   }

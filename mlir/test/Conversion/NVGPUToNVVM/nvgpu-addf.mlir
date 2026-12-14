@@ -162,6 +162,45 @@ func.func @addf_v1x2f32_single_chunk(%a : vector<1x2xf32>, %b : vector<1x2xf32>)
 
 // -----
 
+// CHECK-LABEL: @addf_v2x1f16_single_chunk
+// CHECK-SAME: %[[A:[^:]+]]: vector<2x1xf16>, %[[B:[^:]+]]: vector<2x1xf16>
+func.func @addf_v2x1f16_single_chunk(%a : vector<2x1xf16>, %b : vector<2x1xf16>)
+    -> vector<2x1xf16> {
+  // CHECK-NOT: arith.constant
+  // CHECK: %[[FA:.+]] = vector.shape_cast %[[A]] : vector<2x1xf16> to vector<2xf16>
+  // CHECK: %[[FB:.+]] = vector.shape_cast %[[B]] : vector<2x1xf16> to vector<2xf16>
+  // CHECK-NEXT: %[[R:.+]] = nvvm.addf %[[FA]], %[[FB]] : vector<2xf16>
+  // CHECK-NEXT: %[[RS:.+]] = vector.shape_cast %[[R]] : vector<2xf16> to vector<2x1xf16>
+  // CHECK-NEXT: return %[[RS]]
+  %0 = nvgpu.addf %a, %b : vector<2x1xf16>
+  return %0 : vector<2x1xf16>
+}
+
+// -----
+
+// CHECK-LABEL: @addf_v3x1f32_scalar_tail
+// CHECK-SAME: %[[A:[^:]+]]: vector<3x1xf32>, %[[B:[^:]+]]: vector<3x1xf32>
+func.func @addf_v3x1f32_scalar_tail(%a : vector<3x1xf32>, %b : vector<3x1xf32>)
+    -> vector<3x1xf32> {
+  // CHECK: %[[FA:.+]] = vector.shape_cast %[[A]] : vector<3x1xf32> to vector<3xf32>
+  // CHECK: %[[FB:.+]] = vector.shape_cast %[[B]] : vector<3x1xf32> to vector<3xf32>
+  // CHECK: %[[INIT:.+]] = arith.constant dense<0.000000e+00> : vector<3xf32>
+  // CHECK: %[[A0:.+]] = vector.extract_strided_slice %[[FA]] offsets = [0], sizes = [2], strides = [1] : vector<3xf32> to vector<2xf32>
+  // CHECK: %[[B0:.+]] = vector.extract_strided_slice %[[FB]] offsets = [0], sizes = [2], strides = [1] : vector<3xf32> to vector<2xf32>
+  // CHECK: %[[R0:.+]] = nvvm.addf %[[A0]], %[[B0]] : vector<2xf32>
+  // CHECK: %[[ACC0:.+]] = vector.insert_strided_slice %[[R0]], %[[INIT]] offsets = [0], strides = [1] : vector<2xf32> into vector<3xf32>
+  // CHECK: %[[A1:.+]] = vector.extract %[[FA]][2] : f32 from vector<3xf32>
+  // CHECK: %[[B1:.+]] = vector.extract %[[FB]][2] : f32 from vector<3xf32>
+  // CHECK: %[[R1:.+]] = nvvm.addf %[[A1]], %[[B1]] : f32
+  // CHECK: %[[ACC1:.+]] = vector.insert %[[R1]], %[[ACC0]] [2] : f32 into vector<3xf32>
+  // CHECK: %[[R:.+]] = vector.shape_cast %[[ACC1]] : vector<3xf32> to vector<3x1xf32>
+  // CHECK: return %[[R]]
+  %0 = nvgpu.addf %a, %b : vector<3x1xf32>
+  return %0 : vector<3x1xf32>
+}
+
+// -----
+
 // CHECK-LABEL: @addf_modes
 func.func @addf_modes(%a : vector<5xf32>, %b : f64) -> (vector<5xf32>, f64) {
   // CHECK-COUNT-2: nvvm.addf {{.*}} rnd = <rz> sat = <sat> ftz = true : vector<2xf32>
