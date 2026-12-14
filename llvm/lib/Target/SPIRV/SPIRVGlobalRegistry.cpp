@@ -629,6 +629,69 @@ void SPIRVGlobalRegistry::restoreFromMIR(const MachineFunction &MF) {
       addTypeKey(Ty, Restorer.hasExplicitLayout(*MI), MI, MF);
     }
   }
+
+  // OpFunctions are MF, absent for the service function, then callee decls.
+  const Module &M = *MF.getFunction().getParent();
+  const Function *F = nullptr;
+  bool IsFirstFunction =
+      !MF.getFunction().hasFnAttribute(SPIRV_BACKEND_SERVICE_FUN_NAME);
+  unsigned ArgIdx = 0;
+  for (const MachineBasicBlock &MBB : MF) {
+    for (const MachineInstr &MI : MBB) {
+      switch (MI.getOpcode()) {
+      case SPIRV::OpFunction:
+        F = IsFirstFunction ? &MF.getFunction()
+                            : M.getFunction(Restorer.getName(MI));
+        IsFirstFunction = false;
+        ArgIdx = 0;
+        if (!F)
+          break;
+        recordFunctionDefinition(F, &MI.getOperand(0));
+        addGlobalObject(F, &MF, MI.getOperand(0).getReg());
+        if (F->isDeclaration())
+          add(F, &MI);
+        if (F->getReturnType()->isPointerTy())
+          if (Type *ElemTy = llvm::getPointeeType(
+                  Restorer.getOperandType(MI.getOperand(1))))
+            addDeducedElementType(const_cast<Function *>(F), ElemTy);
+        break;
+      case SPIRV::OpFunctionParameter: {
+        if (!F || ArgIdx >= F->arg_size())
+          break;
+        Argument *Arg = F->getArg(ArgIdx++);
+        if (F->isDeclaration()) {
+          add(Arg, &MI);
+          if (Arg->getType()->isPointerTy())
+            if (Type *ElemTy = llvm::getPointeeType(
+                    Restorer.getOperandType(MI.getOperand(1))))
+              addDeducedElementType(Arg, ElemTy);
+        }
+        addGlobalObject(Arg, &MF, MI.getOperand(0).getReg());
+        break;
+      }
+      case SPIRV::OpVariable:
+      case SPIRV::OpUntypedVariableKHR:
+        if (MI.getOperand(2).getImm() == SPIRV::StorageClass::Function)
+          break;
+        if (const GlobalValue *GV = M.getNamedValue(Restorer.getName(MI))) {
+          add(GV, &MI);
+          addGlobalObject(GV, &MF, MI.getOperand(0).getReg());
+        }
+        break;
+      // Element types SPIRVEmitIntrinsics deduced for globals.
+      case TargetOpcode::G_GLOBAL_VALUE: {
+        auto *GV = dyn_cast<GlobalVariable>(MI.getOperand(1).getGlobal());
+        SPIRVTypeInst PtrTy =
+            getSPIRVTypeForVReg(MI.getOperand(0).getReg(), &MF);
+        if (!GV || !PtrTy)
+          break;
+        if (Type *ElemTy = llvm::getPointeeType(Restorer.get(*PtrTy)))
+          addDeducedElementType(const_cast<GlobalVariable *>(GV), ElemTy);
+        break;
+      }
+      }
+    }
+  }
 }
 
 SmallVector<std::pair<Register, Register>>

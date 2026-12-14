@@ -10,6 +10,24 @@ specifically, it is a snapshot of the MLIR development at the time of the releas
 
 ## LLVM 24
 
+### TableGen positional substitutions
+
+MLIR TableGen reads positional substitution indices as decimal, including
+indices with leading zeroes. `$010` now selects index 10. If a template relied
+on the former octal interpretation, write `$8` to keep selecting index 8.
+
+`FmtContext::addSubst("_self", ...)` and `addSubst("_builder", ...)` now set
+the same bindings as `withSelf()` and `withBuilder()`, with the last
+registration winning. They were previously ignored when expanding `$_self` and
+`$_builder`. `FmtContext::getSubstFor("_self")` likewise returns that binding
+instead of nothing.
+
+Operation trait predicates with unavailable substitutions now fail during
+TableGen generation with a source diagnostic instead of leaving
+`<no-subst-found>` in generated C++. Out-of-tree `.td` files must provide the
+required bindings. In particular, use `$_op` to refer to the operation in a
+trait predicate, or `!subst` to replace `$_self` with the intended expression.
+
 ### CMake generated-header dependencies
 
 Object libraries used to wait for their public link providers as whole
