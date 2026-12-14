@@ -84,6 +84,45 @@
 // CHK-SYCL-RDC-HOST: "-cc1"{{.*}} "-fsycl-is-host" {{.*}} "-fgpu-rdc"
 // CHK-SYCL-NORDC-NOT: "-fgpu-rdc"
 
+/// With --offload-arch for an Intel GPU, e.g. a device name, a numeric name, an
+/// IGCA target or several of them, the default is not relocatable, as for CUDA
+/// and HIP: the device code of each file is linked when it is compiled and goes
+/// into the host object with -foffload-include-binary. -fgpu-rdc keeps it
+/// relocatable.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=xe-mtl-u -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-ARCH-NORDC %s
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=xe_12.60.7 -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-ARCH-NORDC %s
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=igca_30r,xe-bmg-g21 -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-ARCH-NORDC %s
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=igca_30r \
+// RUN:   -c %s 2>&1 | FileCheck -check-prefix=CHK-ARCH-NORDC %s
+// CHK-ARCH-NORDC-NOT: "-fgpu-rdc"
+// CHK-ARCH-NORDC: clang-linker-wrapper{{.*}} "--emit-fatbin-only"
+// CHK-ARCH-NORDC: "-cc1"{{.*}} "-fsycl-is-host" {{.*}} "-foffload-include-binary"
+// CHK-ARCH-NORDC-NOT: "-fgpu-rdc"
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=xe-mtl-u -fgpu-rdc -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-SYCL-RDC,CHK-SYCL-RDC-HOST %s
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=xe-mtl-u -fno-gpu-rdc -fgpu-rdc -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-SYCL-RDC,CHK-SYCL-RDC-HOST %s
+
+/// --offload-arch for another vendor, e.g. sm_80, keeps the relocatable
+/// default.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -foffload-via-llvm \
+// RUN:   --offload-arch=sm_80 -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-SYCL-RDC %s
+
+/// -S also works with the non-relocatable default.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=igca_30r -S %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-S-DEVICE-BC %s
+
 /// Check the phases graph in non-RDC mode.
 // RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-PHASES-NORDC %s
@@ -126,6 +165,17 @@
 // RUN:   --offload-targets=spirv64-unknown-unknown,spirv32-unknown-unknown -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-NORDC-MULTI-TRIPLE %s
 // CHK-NORDC-MULTI-TRIPLE: error: '-fno-gpu-rdc' is not supported with multiple SYCL offloading targets
+
+/// With --offload-arch, several device triples need -fgpu-rdc.
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown,spirv32-unknown-unknown \
+// RUN:   --offload-arch=igca_30r -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-ARCH-MULTI-TRIPLE %s
+// CHK-ARCH-MULTI-TRIPLE: error: '--offload-arch' with multiple SYCL offloading targets needs '-fgpu-rdc'
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fgpu-rdc \
+// RUN:   --offload-targets=spirv64-unknown-unknown,spirv32-unknown-unknown \
+// RUN:   --offload-arch=igca_30r -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-RDC-MULTI-TRIPLE %s
 
 /// Multiple device triples are supported in RDC mode.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fgpu-rdc \

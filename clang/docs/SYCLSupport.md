@@ -12,7 +12,7 @@ which are going to be added to clang documentation in the future.
 
 | Macro | Description |
 | --- | --- |
-| `__CLANG_RDC__` | Defined when Clang is compiling code in Relocatable Device Code (RDC) mode. RDC is necessary for linking device code across translation units. It is enabled by default for SYCL and can be disabled with the `-fno-gpu-rdc` compiler option. |
+| `__CLANG_RDC__` | Defined when Clang is compiling code in Relocatable Device Code (RDC) mode. RDC is necessary for linking device code across translation units. It is enabled by default for SYCL, except with `--offload-arch` for an Intel GPU or an IGCA target, and can be disabled with the `-fno-gpu-rdc` compiler option. |
 
 ## Address space handling
 
@@ -111,7 +111,9 @@ space attributes for pointers:
 
 By default, SYCL device code is compiled in Relocatable Device Code (RDC) mode:
 the device code of all translation units is linked together when the
-executable or shared library is linked. With `-fno-gpu-rdc`, the device code of
+executable or shared library is linked. With `-fno-gpu-rdc`, or with
+`--offload-arch` for an Intel GPU or an IGCA target (e.g. `xe-mtl-u`,
+`xe_12.60.7`, `igca_30r` or `native`) without `-fgpu-rdc`, the device code of
 each translation unit is instead compiled and finalized into device images at
 compile time. The device images are embedded into the host object file, which
 also registers them with the SYCL runtime, so no device code linking is done
@@ -127,7 +129,14 @@ provide SYCL header paths and the SYCL runtime library for linking.
 
 In this mode, device code can only call `SYCL_EXTERNAL` functions that are
 defined in the same translation unit, and `__CLANG_RDC__` is not defined.
-`-fno-gpu-rdc` is not supported with multiple SYCL offload targets currently.
+Non-relocatable device code is not supported with multiple SYCL offload
+targets currently; pass `-fgpu-rdc` to use `--offload-arch` with multiple SYCL
+offload targets.
+
+With `-fgpu-rdc`, the object file keeps the SYCL device code as LLVM IR, which
+is linked when the program is linked. LLVM IR is not guaranteed to be
+compatible between compiler releases, so such object files should be linked
+with the same compiler release that compiled them.
 
 ## Relocatable linking
 

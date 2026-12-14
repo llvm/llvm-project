@@ -1248,13 +1248,16 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
   // bound to one device toolchain, so only one SYCL target can be requested
   // for now. This restriction might be relaxed in future updates.
   if (Kinds.contains(Action::OFK_SYCL)) {
-    const Arg *RDCArg = C.getInputArgs().getLastArg(options::OPT_fgpu_rdc,
-                                                    options::OPT_fno_gpu_rdc);
-    if (RDCArg && RDCArg->getOption().matches(options::OPT_fno_gpu_rdc)) {
-      auto TCRange = C.getOffloadToolChains<Action::OFK_SYCL>();
-      if (std::distance(TCRange.first, TCRange.second) > 1)
+    auto TCRange = C.getOffloadToolChains<Action::OFK_SYCL>();
+    if (std::distance(TCRange.first, TCRange.second) > 1 &&
+        !tools::isSYCLRelocatableDeviceCode(C.getInputArgs())) {
+      // Without -fno-gpu-rdc, non-RDC comes from the --offload-arch default.
+      if (const Arg *RDCArg = C.getInputArgs().getLastArg(
+              options::OPT_fno_gpu_rdc))
         Diag(clang::diag::err_drv_sycl_no_rdc_multiple_targets)
             << RDCArg->getAsString(C.getInputArgs());
+      else
+        Diag(clang::diag::err_drv_sycl_offload_arch_multiple_targets);
     }
   }
 }
@@ -4244,11 +4247,8 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
       C.isOffloadingHostKind(Action::OFK_HIP) &&
       !Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc, false);
 
-  // SYCL defaults to relocatable device code.
-  bool SYCLNoRDC =
-      C.isOffloadingHostKind(Action::OFK_SYCL) &&
-      !Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc,
-                    /*Default=*/true);
+  bool SYCLNoRDC = C.isOffloadingHostKind(Action::OFK_SYCL) &&
+                   !tools::isSYCLRelocatableDeviceCode(C.getInputArgs());
 
   bool HIPRelocatableObj =
       C.isOffloadingHostKind(Action::OFK_HIP) &&

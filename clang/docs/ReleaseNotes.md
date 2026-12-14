@@ -2154,6 +2154,11 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   linked. Device code can only call functions defined in the
   same translation unit in this mode. Only a single SYCL offload target is
   supported currently.
+- With `--offload-arch` for an Intel GPU or an IGCA target, e.g.
+  `--offload-arch=xe-mtl-u` or `--offload-arch=igca_30r`, SYCL device code is
+  now non-relocatable by default, as for CUDA and HIP. Pass `-fgpu-rdc` to keep
+  relocatable device code. Without `--offload-arch`, the default is still
+  relocatable device code.
 
 #### Improvements
 

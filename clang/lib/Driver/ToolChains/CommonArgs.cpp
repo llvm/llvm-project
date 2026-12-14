@@ -2535,6 +2535,24 @@ bool tools::isObjCAutoRefCount(const ArgList &Args) {
   return Args.hasFlag(options::OPT_fobjc_arc, options::OPT_fno_objc_arc, false);
 }
 
+bool tools::isSYCLRelocatableDeviceCode(const ArgList &Args) {
+  if (const Arg *A =
+          Args.getLastArg(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc))
+    return A->getOption().matches(options::OPT_fgpu_rdc);
+  // The non-RDC default is for Intel GPUs only, e.g. xe-mtl-u, igca_30r or
+  // "native", which detects Intel GPUs for SYCL. Other names, e.g. sm_80, keep
+  // the RDC default.
+  return llvm::none_of(
+      Args.filtered(options::OPT_offload_arch_EQ), [](const Arg *A) {
+        return llvm::any_of(A->getValues(), [](StringRef Value) {
+          if (Value == "native")
+            return true;
+          OffloadArch Arch = StringToOffloadArch(Value);
+          return Arch.isIntelGPUPhysicalDevice() || Arch.isIntelGPUVirtualArch();
+        });
+      });
+}
+
 enum class LibGccType { UnspecifiedLibGcc, StaticLibGcc, SharedLibGcc };
 
 static LibGccType getLibGccType(const ToolChain &TC, const Driver &D,

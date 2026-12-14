@@ -348,6 +348,14 @@ void constructLLVMLinkCommand(Compilation &C, const Tool &T,
                               const llvm::opt::ArgList &Args,
                               const char *OutputFilename = nullptr);
 
+/// \return true if SYCL device code is relocatable (-fgpu-rdc), so it can call
+/// functions defined in other files. With --offload-arch for an Intel GPU, the
+/// default is not relocatable, as for CUDA and HIP. Otherwise the default is
+/// relocatable.
+/// \p Args must be the user's arguments (Compilation::getInputArgs()), since
+/// the translated arguments no longer have --offload-arch.
+bool isSYCLRelocatableDeviceCode(const llvm::opt::ArgList &Args);
+
 } // end namespace tools
 } // end namespace driver
 } // end namespace clang
