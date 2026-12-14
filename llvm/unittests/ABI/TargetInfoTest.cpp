@@ -645,14 +645,6 @@ TEST_F(TargetInfoTest, ConvertTypeForMemPackedMemberHasAlignOne) {
   EXPECT_EQ(Mem->getFields()[2].FieldType, I32);
 }
 
-TEST_F(TargetInfoTest, WinX86_64ABIOptionsDefaults) {
-  llvm::abi::WinX86_64ABIOptions Opts;
-  EXPECT_EQ(Opts.AVXLevel, llvm::abi::X86AVXABILevel::None);
-  EXPECT_FALSE(Opts.IsMingw64);
-  EXPECT_FALSE(Opts.IsMicrosoftCXXABI);
-  EXPECT_TRUE(Opts.CompatInfo.IsMatrixHA);
-}
-
 TEST_F(TargetInfoTest, MicrosoftCXXRecordReturnFreeFunction) {
   MicrosoftCXXTestTargetInfo X64TI(TB, /*MicrosoftCXXABI=*/true,
                                    /*SRetInReg=*/false);

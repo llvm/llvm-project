@@ -236,17 +236,6 @@ LLVM_ABI std::unique_ptr<TargetInfo>
 createX86_64TargetInfo(TypeBuilder &TB, X86AVXABILevel AVXLevel,
                        bool Has64BitPointers, const X86ABICompatInfo &Compat);
 
-/// Target and language flags that affect Windows x86-64 ABI classification.
-struct WinX86_64ABIOptions {
-  X86AVXABILevel AVXLevel = X86AVXABILevel::None;
-  X86ABICompatInfo CompatInfo;
-  bool IsMingw64 = false;
-  bool IsMicrosoftCXXABI = false;
-};
-
-LLVM_ABI std::unique_ptr<TargetInfo> createWinX86_64TargetInfo(
-    TypeBuilder &TB, const WinX86_64ABIOptions &Opts = WinX86_64ABIOptions());
-
 enum class AArch64ABIKind {
   AAPCS = 0,
   DarwinPCS,
