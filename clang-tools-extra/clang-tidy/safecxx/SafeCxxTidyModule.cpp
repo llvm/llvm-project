@@ -8,6 +8,7 @@
 
 #include "../ClangTidy.h"
 #include "../ClangTidyModule.h"
+#include "MarkSafeCheck.h"
 #include "ParamToBorrowCheck.h"
 
 namespace clang::tidy {
@@ -19,6 +20,7 @@ namespace {
 class SafeCxxModule : public ClangTidyModule {
 public:
   void addCheckFactories(ClangTidyCheckFactories &CheckFactories) override {
+    CheckFactories.registerCheck<MarkSafeCheck>("safecxx-mark-safe");
     CheckFactories.registerCheck<ParamToBorrowCheck>("safecxx-param-to-borrow");
   }
 };

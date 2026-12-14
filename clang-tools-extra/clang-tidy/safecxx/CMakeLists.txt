@@ -4,6 +4,7 @@ set(LLVM_LINK_COMPONENTS
   )
 
 add_clang_library(clangTidySafeCxxModule STATIC
+  MarkSafeCheck.cpp
   ParamToBorrowCheck.cpp
   SafeCxxTidyModule.cpp
 
