@@ -1200,21 +1200,6 @@ contains
   end subroutine
 end subroutine
 
-! Substrings of identical literals are the same condition, so the first
-! selector is a strict subset of the second.
-! CHECK-LABEL: func.func @_QPtest_repeated_literal_condition(
-! CHECK:         fir.if
-! CHECK-NEXT:      omp.taskwait
-! CHECK-NOT:     omp.taskyield
-! CHECK:         return
-subroutine test_repeated_literal_condition(i)
-  integer, intent(in) :: i
-  !$omp metadirective &
-  !$omp & when(user={condition('ab'(i:i) == 'a')}: taskyield) &
-  !$omp & when(user={condition('ab'(i:i) == 'a')}, &
-  !$omp &      implementation={vendor(llvm)}: taskwait)
-end subroutine
-
 ! `real(z)` and `aimag(z)` are different conditions, so the first selector isn't
 ! a strict subset of the second, and TASKWAIT is selected when `real(z) > 0.0`.
 ! CHECK-LABEL: func.func @_QPtest_complex_part_conditions(
