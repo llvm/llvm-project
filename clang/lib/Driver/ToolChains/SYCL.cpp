@@ -229,26 +229,7 @@ Expected<SmallVector<std::string>>
 SYCLToolChain::getSystemGPUArchs(const ArgList &Args) const {
   // For SYCL, list only Intel GPUs, e.g. "xe-pvc", so other vendors' GPUs on
   // the same machine are skipped. This holds even with -foffload-via-llvm.
-  std::string Program;
-  if (Arg *A = Args.getLastArg(options::OPT_offload_arch_tool_EQ))
-    Program = A->getValue();
-  else
-    Program = GetProgramPath("offload-arch");
-
-  auto StdoutOrErr = getDriver().executeProgram({Program, "--only=intel"});
-  if (!StdoutOrErr)
-    return StdoutOrErr.takeError();
-
-  SmallVector<std::string, 1> GPUArchs;
-  for (StringRef Arch : llvm::split((*StdoutOrErr)->getBuffer(), "\n"))
-    if (!Arch.empty())
-      GPUArchs.push_back(Arch.str());
-
-  if (GPUArchs.empty())
-    return llvm::createStringError(std::error_code(),
-                                   "No Intel GPU detected in the system");
-
-  return std::move(GPUArchs);
+  return runGPUArchTool(Args, "offload-arch", {"--only=intel"}, "Intel");
 }
 
 llvm::SmallVector<ToolChain::BitCodeLibraryInfo, 12>
