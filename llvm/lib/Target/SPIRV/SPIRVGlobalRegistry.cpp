@@ -571,30 +571,17 @@ struct LLVMTypeRestorer {
 
 // As keyed by createConstInt and createConstFP.
 static const Constant *getScalarConstant(const MachineInstr &MI, Type *Ty) {
-  if (!Ty->isIntegerTy() && !Ty->isFloatingPointTy())
-    return nullptr;
-  switch (MI.getOpcode()) {
-  case SPIRV::OpConstantTrue:
-  case SPIRV::OpConstantFalse:
-    return Ty->isIntegerTy(1)
-               ? ConstantInt::getBool(Ty->getContext(),
-                                      MI.getOpcode() == SPIRV::OpConstantTrue)
-               : nullptr;
-  case SPIRV::OpConstantNull:
+  unsigned Opc = MI.getOpcode();
+  if (Opc == SPIRV::OpConstantNull &&
+      (Ty->isIntegerTy() || Ty->isFloatingPointTy()))
     return Constant::getNullValue(Ty);
-  case SPIRV::OpConstantI:
-  case SPIRV::OpConstantF: {
-    if (Ty->isIntegerTy() != (MI.getOpcode() == SPIRV::OpConstantI))
-      return nullptr;
-    APInt Val = decodeNumImm(MI).zextOrTrunc(Ty->getScalarSizeInBits());
-    if (Ty->isIntegerTy())
-      return ConstantInt::get(Ty->getContext(), Val);
-    return ConstantFP::get(Ty->getContext(),
-                           APFloat(Ty->getFltSemantics(), Val));
-  }
-  default:
-    return nullptr;
-  }
+  unsigned Bits = Ty->getScalarSizeInBits();
+  if (Opc == SPIRV::OpConstantI && Ty->isIntegerTy())
+    return ConstantInt::get(Ty, decodeNumImm(MI).zextOrTrunc(Bits));
+  if (Opc == SPIRV::OpConstantF && Ty->isFloatingPointTy())
+    return ConstantFP::get(
+        Ty, APFloat(Ty->getFltSemantics(), decodeNumImm(MI).zextOrTrunc(Bits)));
+  return nullptr;
 }
 
 void SPIRVGlobalRegistry::restoreFromMIR(const MachineFunction &MF) {
