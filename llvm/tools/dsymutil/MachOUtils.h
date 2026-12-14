@@ -19,6 +19,7 @@ class MCStreamer;
 class raw_fd_ostream;
 namespace dsymutil {
 class DebugMap;
+class LinkDiagnostics;
 struct LinkOptions;
 namespace MachOUtils {
 
@@ -38,13 +39,14 @@ struct DwarfRelocationApplicationInfo {
 };
 
 Error generateUniversalBinary(ArrayRef<std::string> Files, StringRef OutputFile,
-                              const LinkOptions &Options);
+                              const LinkOptions &Options,
+                              LinkDiagnostics &Diagnostics);
 bool generateDsymCompanion(
     llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> VFS, const DebugMap &DM,
     MCStreamer &MS, raw_fd_ostream &OutFile,
     const std::vector<MachOUtils::DwarfRelocationApplicationInfo>
         &RelocationsToApply,
-    bool AllowSectionHeaderOffsetOverflow);
+    bool AllowSectionHeaderOffsetOverflow, LinkDiagnostics &Diagnostics);
 
 std::string getArchName(StringRef Arch);
 } // namespace MachOUtils
