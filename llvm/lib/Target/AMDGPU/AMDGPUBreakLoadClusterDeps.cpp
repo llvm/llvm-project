@@ -513,16 +513,14 @@ bool AMDGPUBreakLoadClusterDepsImpl::runOnMachineBasicBlock(
 
   std::vector<std::vector<MachineInstr *>> VecClusters = getVecClusters(MBB);
   for (std::vector<MachineInstr *> &ClusterLoads : VecClusters) {
-    BitVector UsedLoadSourcePhysregs(NumVGPR32),
-        UsedLoadDestPhysregs(NumVGPR32);
+    BitVector UsedLoadPhysregs(NumVGPR32);
     for (std::vector<MachineInstr *>::iterator VecIt = ClusterLoads.begin();
          VecIt != ClusterLoads.end(); ++VecIt) {
       MachineInstr &VecLoadIns = **VecIt;
 
       // If it's used or defined by a load that could be in our cluster, it's
       // _NOT_ free.
-      BitVector BannedRegs = UsedLoadDestPhysregs;
-      BannedRegs |= UsedLoadSourcePhysregs;
+      BitVector BannedRegs = UsedLoadPhysregs;
       for (auto FutureVecLoad = std::next(VecIt);
            FutureVecLoad != ClusterLoads.end(); ++FutureVecLoad) {
         auto UsesAndDefs = getUsesAndDefsFor(**FutureVecLoad);
@@ -534,11 +532,9 @@ bool AMDGPUBreakLoadClusterDepsImpl::runOnMachineBasicBlock(
       std::tie(InsDefs, InsUses) = getUsesAndDefsFor(VecLoadIns);
 
       // Check if we have something to rename due to WAR across cluster.
-      BitVector LoadPhysregs = UsedLoadSourcePhysregs;
-      LoadPhysregs |= UsedLoadDestPhysregs;
       BitVector WarConflicts = InsUses;
       WarConflicts |= InsDefs;
-      WarConflicts &= LoadPhysregs;
+      WarConflicts &= UsedLoadPhysregs;
       while (WarConflicts.any()) {
         Register OldReg = AMDGPU::VGPR0 + WarConflicts.find_first();
         unsigned OpNum;
@@ -555,7 +551,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::runOnMachineBasicBlock(
         std::tie(InsDefs, InsUses) = getUsesAndDefsFor(VecLoadIns);
         WarConflicts = InsUses;
         WarConflicts |= InsDefs;
-        WarConflicts &= LoadPhysregs;
+        WarConflicts &= UsedLoadPhysregs;
       }
 
       // Check if we have something to rename due to WAR within a single load.
@@ -584,8 +580,8 @@ bool AMDGPUBreakLoadClusterDepsImpl::runOnMachineBasicBlock(
       }
 
       // Coda
-      UsedLoadDestPhysregs |= InsDefs;
-      UsedLoadSourcePhysregs |= InsUses;
+      UsedLoadPhysregs |= InsDefs;
+      UsedLoadPhysregs |= InsUses;
     }
   }
 
