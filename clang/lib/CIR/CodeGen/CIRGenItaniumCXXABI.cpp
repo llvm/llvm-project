@@ -1436,7 +1436,7 @@ void CIRGenItaniumCXXABI::emitFundamentalRTTIDescriptors(
   ASTContext &astContext = cgm.getASTContext();
   // Types added here must also be added to typeInfoIsInStandardLibrary in
   // clang/lib/CodeGenUtils/ItaniumCXXABIUtils.cpp.
-  QualType FundamentalTypes[] = {astContext.VoidTy,
+  QualType fundamentalTypes[] = {astContext.VoidTy,
                                  astContext.NullPtrTy,
                                  astContext.BoolTy,
                                  astContext.WCharTy,
