@@ -139,10 +139,10 @@ static std::string getTargetDataLayout(llvm::TargetMachine *tm) {
 void ExecutionEngine::setupTargetTripleAndDataLayout(Operation *module,
                                                      llvm::TargetMachine *tm) {
   MLIRContext *ctx = module->getContext();
-  module->setAttr(LLVM::LLVMDialect::getDataLayoutAttrName(),
-                  StringAttr::get(ctx, getTargetDataLayout(tm)));
-  module->setAttr(LLVM::LLVMDialect::getTargetTripleAttrName(),
-                  StringAttr::get(ctx, tm->getTargetTriple().str()));
+  module->setDiscardableAttr(LLVM::LLVMDialect::getDataLayoutAttrName(),
+                             StringAttr::get(ctx, getTargetDataLayout(tm)));
+  module->setDiscardableAttr(LLVM::LLVMDialect::getTargetTripleAttrName(),
+                             StringAttr::get(ctx, tm->getTargetTriple().str()));
 }
 
 static std::string makePackedFunctionName(StringRef name) {
@@ -275,13 +275,15 @@ ExecutionEngine::create(Operation *m, const ExecutionEngineOptions &options,
   // machine. Otherwise, they are checked to match after translation.
   MLIRContext *mlirCtx = m->getContext();
   auto dlOp = dyn_cast<DataLayoutOpInterface>(m);
-  if (!m->hasAttr(LLVM::LLVMDialect::getDataLayoutAttrName()) &&
+  if (!m->hasDiscardableAttr(LLVM::LLVMDialect::getDataLayoutAttrName()) &&
       !(dlOp && dlOp.getDataLayoutSpec()))
-    m->setAttr(LLVM::LLVMDialect::getDataLayoutAttrName(),
-               StringAttr::get(mlirCtx, getTargetDataLayout(tm.get())));
-  if (!m->hasAttr(LLVM::LLVMDialect::getTargetTripleAttrName()))
-    m->setAttr(LLVM::LLVMDialect::getTargetTripleAttrName(),
-               StringAttr::get(mlirCtx, tm->getTargetTriple().str()));
+    m->setDiscardableAttr(
+        LLVM::LLVMDialect::getDataLayoutAttrName(),
+        StringAttr::get(mlirCtx, getTargetDataLayout(tm.get())));
+  if (!m->hasDiscardableAttr(LLVM::LLVMDialect::getTargetTripleAttrName()))
+    m->setDiscardableAttr(
+        LLVM::LLVMDialect::getTargetTripleAttrName(),
+        StringAttr::get(mlirCtx, tm->getTargetTriple().str()));
 
   std::unique_ptr<llvm::LLVMContext> ctx(
       new llvm::LLVMContext(options.libraryOptions));
