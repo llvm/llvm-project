@@ -17777,16 +17777,16 @@ InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE) const {
   BasicBlock *Latch = L ? L->getLoopLatch() : nullptr;
   if (!Latch || !L->isInnermost())
     return InstructionCost::getInvalid();
-  std::optional<SmallVector<int64_t>> Offsets =
+  SmallVector<int64_t> Offsets =
       getConstantOffsetAffinePHIOffsets(TE.Scalars, *L, *SE);
-  if (!Offsets)
+  if (Offsets.empty())
     return InstructionCost::getInvalid();
   // A PHI node turned into a gather still loses the benefit, if its backedge
   // values are vectorized and become extracts. If the PHIs are vectorized in
   // another node, the benefit is accounted there.
   if (TE.isGather() || Shared.TransformedToGatherNodes.contains(&TE)) {
     auto IsVectorized = [&](Value *V) {
-      return !isa<PoisonValue>(V) && isVectorized(V);
+      return isa<Instruction>(V) && isVectorized(V);
     };
     if (any_of(make_isa_range<Instruction>(TE.Scalars), IsVectorized) ||
         none_of(make_isa_range<PHINode>(TE.Scalars), [&](PHINode *PN) {
@@ -17795,7 +17795,7 @@ InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE) const {
       return InstructionCost::getInvalid();
   }
   InstructionCost Benefit = TTI->getConstantOffsetIVsLSRBenefit(
-      TE.getMainOp()->getType(), *Offsets, CostKind);
+      TE.getMainOp()->getType(), Offsets, CostKind);
   LLVM_DEBUG(dbgs() << "SLP: Lost LSR benefit " << Benefit << " for bundle "
                     << shortBundleName(TE.Scalars, TE.Idx) << ".\n");
   return Benefit;

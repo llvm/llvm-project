@@ -581,10 +581,10 @@ unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
 /// does not model vectors, so this is no longer possible once they form a
 /// vector PHI.
 /// \returns the constant offset of each PHI from the first one (the first
-/// offset is 0), or std::nullopt if the values do not form such a group.
-std::optional<SmallVector<int64_t>>
-getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL, const Loop &L,
-                                  ScalarEvolution &SE);
+/// offset is 0), or an empty vector if the values do not form such a group.
+SmallVector<int64_t> getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL,
+                                                       const Loop &L,
+                                                       ScalarEvolution &SE);
 
 /// The regions of a sibling loop (the producer) and of the sibling loops after
 /// it without the proven equal trip counts (the consumers), which use the

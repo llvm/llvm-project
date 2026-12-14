@@ -1713,9 +1713,9 @@ unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
   return LoopAwareTripCount;
 }
 
-std::optional<SmallVector<int64_t>>
-getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL, const Loop &L,
-                                  ScalarEvolution &SE) {
+SmallVector<int64_t> getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL,
+                                                       const Loop &L,
+                                                       ScalarEvolution &SE) {
   const SCEV *Base = nullptr;
   SmallVector<int64_t> Offsets;
   for (Value *V : VL) {
@@ -1724,26 +1724,28 @@ getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL, const Loop &L,
     auto *PN = dyn_cast<PHINode>(V);
     if (!PN || !PN->getType()->isIntegerTy() ||
         PN->getParent() != L.getHeader())
-      return std::nullopt;
+      return {};
     const SCEV *S = SE.getSCEV(PN);
     if (!Base) {
       const auto *AR = dyn_cast<SCEVAddRecExpr>(S);
       if (!AR || AR->getLoop() != &L || !AR->isAffine())
-        return std::nullopt;
+        return {};
       Base = AR;
+      Offsets.push_back(0);
+      continue;
     }
     if (S->getType() != Base->getType())
-      return std::nullopt;
+      return {};
     std::optional<APInt> Diff = SE.computeConstantDifference(S, Base);
     std::optional<int64_t> Offset =
         Diff ? Diff->trySExtValue() : std::optional<int64_t>();
     if (!Offset)
-      return std::nullopt;
+      return {};
     Offsets.push_back(*Offset);
   }
   // Need at least two induction variables for LSR to be able to share one.
   if (Offsets.size() < 2)
-    return std::nullopt;
+    return {};
   return Offsets;
 }
 

@@ -561,7 +561,7 @@ public:
                                  TTI::TargetCostKind CostKind) const override {
     uint64_t Width = DL.getTypeSizeInBits(Ty);
     if (Width > 64 || !DL.isLegalInteger(Width))
-      return 0;
+      return TTI::TCC_Free;
     InstructionCost Benefit = 0;
     for (int64_t Offset : Offsets) {
       if (Offset == 0 || !thisT()->isLegalAddImmediate(Offset))
