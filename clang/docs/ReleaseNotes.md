@@ -1242,11 +1242,6 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   misparsed as function declarations in direct-initialization contexts under
   `-fms-extensions` or in HLSL mode.
 
-- Fixed a bug where a lambda in the `noexcept` specifier of an abbreviated
-  function template was not marked dependent when it captured a dependent
-  entity, which could crash the static analyzer when computing the closure's
-  layout. (#GH232874, #GH233102)
-
 - Fixed a crash on partial variable template specializations when part of which are
   imported from modules. (#GH244974)
 
@@ -1508,8 +1503,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Fixed a bug where Clang could ignore lambda constraints in return-type
   requirements.
-  
-- Fixed a crash with generic lambdas in default arguments of functions with `auto` parameters. (#GH48768)
+
+- Fixed crashes with lambdas in default arguments and `noexcept` specifiers of
+  functions with `auto` parameters. (#GH48768, #GH232874, #GH233102)
 
 - Fixed a crash when the operand of `__builtin_addressof` is an overload set.
   A function template specialization such as `f<int>` is now resolved like the
