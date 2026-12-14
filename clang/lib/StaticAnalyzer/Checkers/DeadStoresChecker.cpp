@@ -262,6 +262,13 @@ public:
                        os.str(), L, R, Fixits);
   }
 
+  bool isUnusedOnPurpose(const VarDecl *VD) {
+    if (!(VD->hasAttr<UnusedAttr>() || VD->hasAttr<ObjCPreciseLifetimeAttr>() ||
+          VD->isPlaceholderVar(Ctx.getLangOpts())))
+      return true;
+    return false;
+  }
+
   void CheckVarDecl(const VarDecl *VD, const Expr *Ex, const Expr *Val,
                     DeadStoreKind dsk,
                     const LiveVariables::LivenessValues &Live) {
@@ -273,11 +280,8 @@ public:
     if (VD->getType()->getAs<ReferenceType>())
       return;
 
-    if (!isLive(Live, VD) &&
-        !(VD->hasAttr<UnusedAttr>() || VD->hasAttr<BlocksAttr>() ||
-          VD->hasAttr<ObjCPreciseLifetimeAttr>() ||
-          VD->isPlaceholderVar(Ctx.getLangOpts()))) {
-
+    if (!(isLive(Live, VD) || VD->hasAttr<BlocksAttr>()) &&
+        isUnusedOnPurpose(VD)) {
       PathDiagnosticLocation ExLoc =
         PathDiagnosticLocation::createBegin(Ex, BR.getSourceManager(), AC);
       Report(VD, dsk, ExLoc, Val->getSourceRange());
@@ -401,9 +405,7 @@ public:
             // is initialized.  We don't flag warnings for those variables
             // marked 'unused' or 'objc_precise_lifetime', or for
             // placeholder variables.
-            if (!isLive(Live, V) && !V->hasAttr<UnusedAttr>() &&
-                !V->hasAttr<ObjCPreciseLifetimeAttr>() &&
-                !V->isPlaceholderVar(Ctx.getLangOpts())) {
+            if (!isLive(Live, V) && isUnusedOnPurpose(V)) {
               // Special case: check for initializations with constants.
               //
               //  e.g. : int x = 0;
