@@ -804,12 +804,28 @@ def XSeqPairs : RegisterTuples<[sube64, subo64],
                                [(decimate (rotl GPR64, 0), 2),
                                 (decimate (rotl GPR64, 1), 2)]>;
 
+// TableGen requires distinct subregisters in a tuple. Mark the dummy
+// register and its tuple as artificial so they do not affect register
+// pressure or inferred register classes.
+def DUMMY_XZR : AArch64Reg<31, ""> {
+  let isArtificial = 1;
+  let isConstant = 1;
+}
+
+def XZR_XZR : RegisterTuples<[sube64, subo64],
+                             [(add DUMMY_XZR), (add XZR)]>;
+
 def WSeqPairsClass   : RegisterClass<"AArch64", [untyped], 32,
                                      (add WSeqPairs)>{
   let Size = 64;
 }
 def XSeqPairsClass   : RegisterClass<"AArch64", [untyped], 64,
                                      (add XSeqPairs)>{
+  let Size = 128;
+}
+def SyspPairsClass   : RegisterClass<"AArch64", [untyped], 64,
+                                     (add XSeqPairs, XZR_XZR)>{
+  // The zero pair is reserved through its WZR subregister.
   let Size = 128;
 }
 
@@ -832,14 +848,14 @@ def MrrsMssrPairClassOperand :
     RegisterOperand<XSeqPairsClass, "printGPRSeqPairsClassOperand<64>"> {
   let ParserMatchClass = XSeqPairsAsmOperandClass;
 }
-def SyspXzrPairOperandMatcherClass : AsmOperandClass {
-  let Name = "SyspXzrPair";
-  let RenderMethod = "addSyspXzrPairOperand";
-  let ParserMethod = "tryParseSyspXzrPair";
+def SyspPairOperandMatcherClass : AsmOperandClass {
+  let Name = "SyspPair";
+  let RenderMethod = "addRegOperands";
+  let ParserMethod = "tryParseSyspPair";
 }
-def SyspXzrPairOperand :
-    RegisterOperand<GPR64, "printSyspXzrPair"> { // needed to allow alias with XZR operand
-  let ParserMatchClass = SyspXzrPairOperandMatcherClass;
+def SyspPairOperand :
+    RegisterOperand<SyspPairsClass, "printGPRSeqPairsClassOperand<64>"> {
+  let ParserMatchClass = SyspPairOperandMatcherClass;
 }
 
 
