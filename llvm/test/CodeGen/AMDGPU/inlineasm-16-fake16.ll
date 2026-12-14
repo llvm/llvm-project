@@ -7,7 +7,6 @@ define amdgpu_kernel void @s_input_output_i16() #0 {
 ; GFX11-NEXT:    ;;#ASMSTART
 ; GFX11-NEXT:    s_mov_b32 s0, -1
 ; GFX11-NEXT:    ;;#ASMEND
-; GFX11-NEXT:    s_and_b32 s0, s0, 0xffff
 ; GFX11-NEXT:    ;;#ASMSTART
 ; GFX11-NEXT:    ; use s0
 ; GFX11-NEXT:    ;;#ASMEND

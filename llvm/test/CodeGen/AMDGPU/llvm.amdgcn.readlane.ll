@@ -820,7 +820,6 @@ define void @test_readlane_i16(ptr addrspace(1) %out, i16 %src, i32 %src1) {
 ; CHECK-SDAG-NEXT:    v_readfirstlane_b32 s4, v3
 ; CHECK-SDAG-NEXT:    s_nop 3
 ; CHECK-SDAG-NEXT:    v_readlane_b32 s4, v2, s4
-; CHECK-SDAG-NEXT:    s_and_b32 s4, s4, 0xffff
 ; CHECK-SDAG-NEXT:    ;;#ASMSTART
 ; CHECK-SDAG-NEXT:    ; use s4
 ; CHECK-SDAG-NEXT:    ;;#ASMEND
