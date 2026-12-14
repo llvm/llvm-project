@@ -11,6 +11,7 @@
 #ifndef OFFLOAD_PLUGIN_COMMON_PLUGININTERFACE_H
 #define OFFLOAD_PLUGIN_COMMON_PLUGININTERFACE_H
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -1303,6 +1304,9 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
   /// Protects LoadedImages.
   std::mutex LoadedImagesMutex;
 
+  /// Id of the next loaded image.
+  std::atomic<int32_t> NextImageId = 0;
+
   /// Per device setting of MemoryManager's Threshold
   virtual size_t getMemoryManagerSizeThreshold() { return 0; }
 
@@ -1367,7 +1371,7 @@ protected:
 
   /// A pointer to an RPC server instance attached to this device if present.
   /// This is used to run the RPC server during task synchronization.
-  RPCServerTy *RPCServer;
+  std::atomic<RPCServerTy *> RPCServer;
 
   /// The total per-block native shared memory that a kernel may use.
   size_t MaxBlockSharedMemSize = 0;

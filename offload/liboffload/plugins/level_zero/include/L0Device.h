@@ -213,12 +213,14 @@ public:
 
   size_t getNumGlobalModules() const { return GlobalModules.size(); }
   void addGlobalModule(ze_module_handle_t Module) {
+    std::lock_guard<std::mutex> Lock(Mutex);
     GlobalModules.push_back(Module);
   }
   ze_module_handle_t *getGlobalModulesArray() { return GlobalModules.data(); }
 
   L0ProgramTy *getProgramFromImage(MemoryBufferRef Image,
                                    ze_context_handle_t ZeContext) {
+    std::lock_guard<std::mutex> Lock(Mutex);
     for (auto &PGM : Programs)
       if (PGM.getMemoryBuffer() == Image && PGM.getZeContext() == ZeContext)
         return &PGM;
@@ -239,6 +241,7 @@ public:
     auto ImageOrErr = Builder.getELF();
     if (!ImageOrErr)
       return ImageOrErr.takeError();
+    std::lock_guard<std::mutex> Lock(Mutex);
     Programs.emplace_back(
         ImageId, *this, std::move(*ImageOrErr), Builder.getGlobalModule(),
         std::move(Builder.getModules()), Builder.getZeContext());

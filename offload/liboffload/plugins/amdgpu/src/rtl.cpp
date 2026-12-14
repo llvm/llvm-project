@@ -2999,6 +2999,7 @@ struct AMDGPUDeviceTy : public GenericDeviceTy, AMDGenericDeviceTy {
 
   /// In cases of mixed wave32 and wave64 code we need to over-alloacte memory.
   uint32_t getRPCNumLanes() const override {
+    std::lock_guard<std::mutex> Lock(MaxWavefrontSizeMutex);
     return MaxWavefrontSize ? MaxWavefrontSize : getWarpSize();
   }
 
@@ -3025,8 +3026,10 @@ struct AMDGPUDeviceTy : public GenericDeviceTy, AMDGenericDeviceTy {
     if (Error Err = AMDImage->loadExecutable(*this))
       return std::move(Err);
 
-    if (uint32_t WFS = AMDImage->getMaxWavefrontSize())
+    if (uint32_t WFS = AMDImage->getMaxWavefrontSize()) {
+      std::lock_guard<std::mutex> Lock(MaxWavefrontSizeMutex);
       MaxWavefrontSize = std::max(MaxWavefrontSize, WFS);
+    }
 
     return AMDImage;
   }
@@ -4141,6 +4144,9 @@ private:
 
   /// The largest wavefront size across all loaded images, used for RPC.
   uint32_t MaxWavefrontSize = 0;
+
+  /// Protects MaxWavefrontSize.
+  mutable std::mutex MaxWavefrontSizeMutex;
 
   /// Reference to the host device.
   AMDHostDeviceTy &HostDevice;
