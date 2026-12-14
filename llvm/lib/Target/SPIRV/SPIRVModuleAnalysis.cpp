@@ -2713,6 +2713,7 @@ void addInstrRequirements(const MachineInstr &MI,
 
     if (isImageTypeWithUnknownFormat(TypeDef) && ST.isShader())
       Reqs.addCapability(SPIRV::Capability::StorageImageReadWithoutFormat);
+    addImageOperandReqs(MI, Reqs, ST, 4);
     break;
   }
   case SPIRV::OpImageWrite: {
@@ -2727,6 +2728,7 @@ void addInstrRequirements(const MachineInstr &MI,
 
     if (isImageTypeWithUnknownFormat(TypeDef) && ST.isShader())
       Reqs.addCapability(SPIRV::Capability::StorageImageWriteWithoutFormat);
+    addImageOperandReqs(MI, Reqs, ST, 3);
     break;
   }
   case SPIRV::OpTypeStructContinuedINTEL:
