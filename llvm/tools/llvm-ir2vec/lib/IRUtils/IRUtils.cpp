@@ -98,8 +98,17 @@ TripletResult IR2VecTool::generateTriplets(const Function &F) const {
       // Add "Arg" relationships
       unsigned ArgIndex = 0;
       for (const Use &U : I.operands()) {
+        // Metadata operands are skipped by the embedder, so they emit no
+        // triplet. ArgIndex still advances so that the remaining operands keep
+        // their positions.
+        // TODO(#247449): Emit triplets for metadata operands once the
+        // vocabulary represents them.
+        if (isa<MetadataAsValue>(U.get())) {
+          ++ArgIndex;
+          continue;
+        }
         unsigned OperandID = Vocabulary::getIndex(*U.get());
-        unsigned RelationID = ArgRelation + ArgIndex;
+        unsigned RelationID = getArgRelation(ArgRelation, ArgIndex);
         Result.Triplets.push_back({Opcode, OperandID, RelationID});
 
         LLVM_DEBUG({
@@ -114,8 +123,8 @@ TripletResult IR2VecTool::generateTriplets(const Function &F) const {
       // The embedder adds the predicate like one more operand
       if (const auto *Cmp = dyn_cast<CmpInst>(&I)) {
         CmpInst::Predicate Pred = Cmp->getPredicate();
-        Result.Triplets.push_back(
-            {Opcode, Vocabulary::getIndex(Pred), ArgRelation + ArgIndex});
+        Result.Triplets.push_back({Opcode, Vocabulary::getIndex(Pred),
+                                   getArgRelation(ArgRelation, ArgIndex)});
         LLVM_DEBUG(dbgs() << Vocabulary::getVocabKeyForOpcode(Opcode + 1)
                           << '\t' << Vocabulary::getVocabKeyForPredicate(Pred)
                           << '\t' << "Arg" << ArgIndex << '\n');
@@ -123,7 +132,8 @@ TripletResult IR2VecTool::generateTriplets(const Function &F) const {
       }
       // Only update MaxRelation if there were operands
       if (ArgIndex > 0)
-        MaxRelation = std::max(MaxRelation, ArgRelation + ArgIndex - 1);
+        MaxRelation =
+            std::max(MaxRelation, getArgRelation(ArgRelation, ArgIndex - 1));
       PrevOpcode = Opcode;
       HasPrevOpcode = true;
     }
@@ -137,21 +147,14 @@ TripletResult IR2VecTool::generateTriplets() const {
   TripletResult Result;
   Result.MaxRelation = NextRelation;
 
-  for (const Function &F : M.getFunctionDefs()) {
-    TripletResult FuncResult = generateTriplets(F);
-    Result.MaxRelation = std::max(Result.MaxRelation, FuncResult.MaxRelation);
-    Result.Triplets.insert(Result.Triplets.end(), FuncResult.Triplets.begin(),
-                           FuncResult.Triplets.end());
-  }
+  for (const Function &F : M.getFunctionDefs())
+    Result.append(generateTriplets(F));
 
   return Result;
 }
 
 void IR2VecTool::writeTripletsToStream(raw_ostream &OS) const {
-  auto Result = generateTriplets();
-  OS << "MAX_RELATION=" << Result.MaxRelation << '\n';
-  for (const auto &T : Result.Triplets)
-    OS << T.Head << '\t' << T.Tail << '\t' << T.Relation << '\n';
+  writeTriplets(generateTriplets(), OS);
 }
 
 EntityList IR2VecTool::collectEntityMappings() {
@@ -163,10 +166,7 @@ EntityList IR2VecTool::collectEntityMappings() {
 }
 
 void IR2VecTool::writeEntitiesToStream(raw_ostream &OS) {
-  auto Entities = collectEntityMappings();
-  OS << Entities.size() << "\n";
-  for (unsigned EntityID = 0; EntityID < Entities.size(); ++EntityID)
-    OS << Entities[EntityID] << '\t' << EntityID << '\n';
+  writeEntities(collectEntityMappings(), OS);
 }
 
 Expected<std::unique_ptr<Embedder>>

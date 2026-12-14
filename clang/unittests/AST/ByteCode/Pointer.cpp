@@ -69,6 +69,7 @@ TEST(Pointer, TypesRecord) {
   // Now with narrow(). This is just A[2], the type of the first element.
   {
     Pointer Elem = GlobalPtr.atIndex(0).narrow();
+    ASSERT_TRUE(Elem.isIndexZero());
     QualType T = Elem.getType();
     const auto *ArrTy = cast<ConstantArrayType>(T->getAsArrayTypeUnsafe());
     ASSERT_NE(ArrTy, nullptr);
@@ -153,13 +154,17 @@ TEST(Pointer, TypesRecord) {
   {
     // First dimension.
     ASSERT_EQ(GlobalPtr.atIndex(0).getIndex(), 0);
+    ASSERT_TRUE(GlobalPtr.atIndex(0).isIndexZero());
     ASSERT_EQ(GlobalPtr.atIndex(1).getIndex(), 1);
     ASSERT_EQ(GlobalPtr.atIndex(2).getIndex(), 2);
 
     // First dimension, with narrow().
     ASSERT_EQ(GlobalPtr.atIndex(0).narrow().getIndex(), 0);
+    ASSERT_TRUE(GlobalPtr.atIndex(0).narrow().isIndexZero());
     ASSERT_EQ(GlobalPtr.atIndex(1).narrow().getIndex(), 0);
+    ASSERT_TRUE(GlobalPtr.atIndex(1).narrow().isIndexZero());
     ASSERT_EQ(GlobalPtr.atIndex(2).narrow().getIndex(), 0);
+    ASSERT_TRUE(GlobalPtr.atIndex(2).narrow().isIndexZero());
 
     // Second dimension.
     ASSERT_EQ(GlobalPtr.atIndex(0).narrow().atIndex(0).getIndex(), 0);
@@ -297,6 +302,7 @@ TEST(Pointer, Strings) {
 
   Pointer GlobalPtr = Prog.getPtrGlobal(*Prog.getGlobal(D));
   ASSERT_TRUE(GlobalPtr.isBlockPointer());
+  ASSERT_TRUE(GlobalPtr.isIndexZero());
   ASSERT_TRUE(GlobalPtr.getFieldDesc()->getPrimType() == PT_Ptr);
 
   Pointer Pointee = GlobalPtr.load<Pointer>();

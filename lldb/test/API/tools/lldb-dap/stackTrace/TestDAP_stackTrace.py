@@ -398,7 +398,7 @@ class TestDAP_stackTrace(DAPTestCaseBase):
         # An object file has no UUID, so SBModule::GetUUIDString returns NULL.
         object_file = self.getBuildArtifact("other.o")
         session.evaluate(f"target modules add {object_file}", context="repl")
-        modules = session.evaluate("image list", context="repl").result
+        modules = session.evaluate("image list", context="repl").body.result
         self.assertIn("other.o", modules)
 
         for module_id in ["", "not-a-real-module-id"]:

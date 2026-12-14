@@ -607,10 +607,12 @@ bool HexagonAsmParser::matchOneInstruction(MCInst &MCI, SMLoc IDLoc,
 void HexagonAsmParser::eatToEndOfPacket() {
   assert(InBrackets);
   AsmLexer &Lexer = getLexer();
-  while (!Lexer.is(AsmToken::RCurly))
+  while (Lexer.isNot(AsmToken::RCurly) && Lexer.isNot(AsmToken::Eof))
     Lexer.Lex();
-  Lexer.Lex();
-  InBrackets = false;
+  if (Lexer.is(AsmToken::RCurly)) {
+    Lexer.Lex();
+    InBrackets = false;
+  }
 }
 
 bool HexagonAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,

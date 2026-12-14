@@ -173,6 +173,7 @@
 ; GCN-O2-NEXT:     fix-irreducible
 ; GCN-O2-NEXT:     unify-loop-exits
 ; GCN-O2-NEXT:     structurizecfg<skip-uniform-regions>
+; GCN-O2-NEXT:     hoist-zero-cost-conditional-values
 ; GCN-O2-NEXT:     amdgpu-annotate-uniform
 ; GCN-O2-NEXT:     si-annotate-control-flow
 ; GCN-O2-NEXT:     amdgpu-rewrite-undef-for-phi
@@ -250,6 +251,7 @@
 ; GCN-O2-NEXT:       amdgpu-nsa-reassign
 ; GCN-O2-NEXT:       amdgpu-rewrite-agpr-copy-mfma
 ; GCN-O2-NEXT:       virt-reg-rewriter
+; GCN-O2-NEXT:       regalloc-scoring
 ; GCN-O2-NEXT:       amdgpu-mark-last-scratch-load
 ; GCN-O2-NEXT:       stack-slot-coloring
 ; GCN-O2-NEXT:       machine-cp
@@ -284,6 +286,7 @@
 ; GCN-O2-NEXT:       amdgpu-wait-sgpr-hazards
 ; GCN-O2-NEXT:       amdgpu-lower-vgpr-encoding
 ; GCN-O2-NEXT:       amdgpu-insert-delay-alu
+; GCN-O2-NEXT:       amdgpu-align-wide-valu-runs
 ; GCN-O2-NEXT:       branch-relaxation
 ; GCN-O2-NEXT:       reg-usage-collector
 ; GCN-O2-NEXT:       remove-loads-into-fake-uses
@@ -361,6 +364,7 @@
 ; GCN-O3-NEXT:     fix-irreducible
 ; GCN-O3-NEXT:     unify-loop-exits
 ; GCN-O3-NEXT:     structurizecfg<skip-uniform-regions>
+; GCN-O3-NEXT:     hoist-zero-cost-conditional-values
 ; GCN-O3-NEXT:     amdgpu-annotate-uniform
 ; GCN-O3-NEXT:     si-annotate-control-flow
 ; GCN-O3-NEXT:     amdgpu-rewrite-undef-for-phi
@@ -438,6 +442,7 @@
 ; GCN-O3-NEXT:       amdgpu-nsa-reassign
 ; GCN-O3-NEXT:       amdgpu-rewrite-agpr-copy-mfma
 ; GCN-O3-NEXT:       virt-reg-rewriter
+; GCN-O3-NEXT:       regalloc-scoring
 ; GCN-O3-NEXT:       amdgpu-mark-last-scratch-load
 ; GCN-O3-NEXT:       stack-slot-coloring
 ; GCN-O3-NEXT:       machine-cp
@@ -472,6 +477,7 @@
 ; GCN-O3-NEXT:       amdgpu-wait-sgpr-hazards
 ; GCN-O3-NEXT:       amdgpu-lower-vgpr-encoding
 ; GCN-O3-NEXT:       amdgpu-insert-delay-alu
+; GCN-O3-NEXT:       amdgpu-align-wide-valu-runs
 ; GCN-O3-NEXT:       branch-relaxation
 ; GCN-O3-NEXT:       reg-usage-collector
 ; GCN-O3-NEXT:       remove-loads-into-fake-uses
