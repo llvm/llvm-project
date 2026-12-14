@@ -1839,3 +1839,14 @@ func.func @fold_div_quotient_between_minus_one_and_zero() -> index {
   %result = shape.div %c2, %cm7 : index, index -> index
   return %result : index
 }
+
+// -----
+
+// CHECK-LABEL: @dont_fold_div_overflow
+func.func @dont_fold_div_overflow() -> index {
+  // CHECK: shape.div
+  %min = arith.constant -9223372036854775808 : index
+  %cm1 = arith.constant -1 : index
+  %result = shape.div %min, %cm1 : index, index -> index
+  return %result : index
+}

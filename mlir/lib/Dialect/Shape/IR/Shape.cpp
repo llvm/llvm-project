@@ -1136,9 +1136,11 @@ OpFoldResult DivOp::fold(FoldAdaptor adaptor) {
   if (!rhs || rhs.getValue().isZero())
     return nullptr;
 
-  // shape.div rounds toward negative infinity, unlike APInt::sdiv.
-  APInt quotient = llvm::APIntOps::RoundingSDiv(lhs.getValue(), rhs.getValue(),
-                                                APInt::Rounding::DOWN);
+  // shape.div rounds toward negative infinity. Don't fold on overflow.
+  bool overflow = false;
+  APInt quotient = lhs.getValue().sfloordiv_ov(rhs.getValue(), overflow);
+  if (overflow)
+    return nullptr;
 
   Type indexTy = IndexType::get(getContext());
   return IntegerAttr::get(indexTy, quotient);
