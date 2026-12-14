@@ -4346,16 +4346,16 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     return RValue::get(nullptr);
   case Builtin::BI__builtin_verbose_trap: {
     llvm::DebugLoc CallLocation = Builder.getCurrentDebugLocation();
-    llvm::DILocation *TrapLocation = CallLocation;
+    llvm::DebugLoc TrapLocation = CallLocation;
     if (getDebugInfo()) {
       TrapLocation = getDebugInfo()->CreateTrapFailureMessageFor(
           TrapLocation, *E->getArg(0)->tryEvaluateString(getContext()),
           *E->getArg(1)->tryEvaluateString(getContext()));
       // Keep the trap on the builtin's source line. A line-zero location would
       // leave the trap attributed to the preceding line in the line table.
-      TrapLocation = llvm::DILocation::get(
+      TrapLocation = llvm::DebugLoc::get(
           getLLVMContext(), CallLocation.getLine(), CallLocation.getCol(),
-          TrapLocation->getScope(), TrapLocation->getInlinedAt());
+          TrapLocation.getScope(), TrapLocation.getInlinedAt());
     }
     ApplyDebugLocation ApplyTrapDI(*this, TrapLocation);
     // Currently no attempt is made to prevent traps from being merged.
