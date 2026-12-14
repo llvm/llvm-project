@@ -2079,7 +2079,8 @@ static Value *getAdjustedPtr(IRBuilderTy &IRB, const DataLayout &DL, Value *Ptr,
 }
 
 /// Compute the adjusted alignment for a load, store, or memory transfer from an
-/// offset.
+/// offset. UseSource determines if the source or destination alignment is used
+/// for memory transfers, and is otherwise ignored.
 static Align getAdjustedAlignment(Instruction *I, uint64_t Offset,
                                   bool UseSource = true) {
   Align A;
@@ -2090,7 +2091,9 @@ static Align getAdjustedAlignment(Instruction *I, uint64_t Offset,
   return commonAlignment(A, Offset);
 }
 
-/// Get the address space for a load, store, or memory transfer.
+/// Get the address space for a load, store, or memory transfer. UseSource
+/// determines if the source or destination address space is used for memory
+/// transfers, and is otherwise ignored.
 static unsigned getAddressSpace(Instruction *I, bool UseSource = true) {
   if (auto *MTI = dyn_cast<MemTransferInst>(I))
     return UseSource ? MTI->getSourceAddressSpace()
