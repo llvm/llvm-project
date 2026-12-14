@@ -273,6 +273,8 @@ static void salvageMergeLike(const MachineRegisterInfo &MRI,
       Expr->isComplex())
     return;
 
+  // Fragments have constant bit offsets and sizes, so a scalable vector cannot
+  // be split until the debug-info format have support for scalable vectors.
   TypeSize Size = MRI.getType(Merge.getOperand(0).getReg()).getSizeInBits();
   if (Size.isScalable())
     return;
@@ -291,18 +293,24 @@ static void salvageMergeLike(const MachineRegisterInfo &MRI,
       return;
   }
 
-  // Fragment offsets follow memory order, which is not the order of the
-  // sources of a big-endian G_MERGE_VALUES, and whose start does not hold the
-  // low bits of a big-endian vector.
-  if (Merge.getMF()->getDataLayout().isBigEndian() &&
-      (Merge.getOpcode() == TargetOpcode::G_MERGE_VALUES || End < VecSize))
+  // FIXME: On big-endian targets the start of a vector does not hold its low
+  // bits, so a fragment narrower than the value would need its own offset
+  // mapping.
+  const bool IsBigEndian = Merge.getMF()->getDataLayout().isBigEndian();
+  if (IsBigEndian && End < VecSize)
     return;
+
+  // Fragment offsets follow memory order. The sources of a G_MERGE_VALUES are
+  // low bits first, so on big-endian their offsets are mirrored.
+  const bool Mirror =
+      IsBigEndian && Merge.getOpcode() == TargetOpcode::G_MERGE_VALUES;
 
   unsigned EltSize = VecSize / (Merge.getNumOperands() - 1);
   SmallVector<DIExpression *, 8> FragExprs;
   for (unsigned Offset = 0; Offset < End; Offset += EltSize) {
+    unsigned FragOffset = Mirror ? VecSize - Offset - EltSize : Offset;
     auto FragExpr = DIExpression::createFragmentExpression(
-        Expr, Offset, std::min(EltSize, End - Offset));
+        Expr, FragOffset, std::min(EltSize, End - Offset));
     if (!FragExpr)
       return;
     FragExprs.push_back(*FragExpr);

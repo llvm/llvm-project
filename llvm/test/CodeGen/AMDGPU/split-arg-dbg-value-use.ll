@@ -290,7 +290,7 @@ define i64 @ret_in_fragment(i64 %v) !dbg !70 {
   ret i64 %v, !dbg !72
 }
 
-; SelectionDAG describes the whole variable by the register half.
+; FIXME: SelectionDAG describes the whole variable by only the register half.
 define i64 @add_reg_and_stack(<30 x i32> %pad, i64 %v) !dbg !80 {
 ; SDAG-LABEL: add_reg_and_stack:
 ; SDAG:       .Lfunc_begin7:
@@ -338,7 +338,10 @@ define i64 @add_reg_and_stack(<30 x i32> %pad, i64 %v) !dbg !80 {
   ret i64 %r, !dbg !82
 }
 
-; Splitting the value before the dereference would dereference each part.
+; A pointer is not split before the dereference, which would dereference each
+; part.
+; FIXME: SelectionDAG splits it, so each register half is dereferenced, and the
+; high half lies past the end of the 32-bit variable.
 define i32 @deref(ptr addrspace(1) %p) !dbg !90 {
 ; SDAG-LABEL: deref:
 ; SDAG:       .Lfunc_begin8:
