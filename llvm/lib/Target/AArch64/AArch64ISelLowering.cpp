@@ -37269,6 +37269,30 @@ SDValue AArch64TargetLowering::LowerFixedLengthVECTOR_SHUFFLEToSVE(
     }
   }
 
+  // A select mask that is also a insert-subvector mask selects contiguous lanes
+  // from one operand and the rest from the other operand preserving lane order.
+  // This can be lowered efficiently with a predicate ptrue vl<N> and a sel.
+  int NumSubElts = 0;
+  int InsertIndex = 0;
+  bool IsInsertSubvector = ShuffleVectorInst::isInsertSubvectorMask(
+      ShuffleMask, NumElts, NumSubElts, InsertIndex);
+  bool IsSelectMask = ShuffleVectorInst::isSelectMask(ShuffleMask, NumElts);
+  if (VT.getFixedSizeInBits() > AArch64::SVEBitsPerBlock && IsInsertSubvector &&
+      IsSelectMask) {
+    assert(InsertIndex == 0 &&
+           "Expected contiguous elements starting at index 0");
+    if (auto Pattern = getSVEPredPatternFromNumElements(NumSubElts)) {
+      EVT PredVT =
+          ContainerVT.changeVectorElementType(*DAG.getContext(), MVT::i1);
+      SDValue Pred = getPTrue(DAG, DL, PredVT, *Pattern);
+      SDValue SubVec = ShuffleMask[InsertIndex] == 0 ? Op1 : Op2;
+      SDValue Base = ShuffleMask[InsertIndex] == 0 ? Op2 : Op1;
+      SDValue Result =
+          DAG.getNode(ISD::VSELECT, DL, ContainerVT, Pred, SubVec, Base);
+      return convertFromScalableVector(DAG, VT, Result);
+    }
+  }
+
   // Try to widen the shuffle before generating a possibly expensive SVE TBL.
   // This may allow the shuffle to be matched as something cheaper like ZIP1.
   if (SDValue WideOp = tryWidenMaskForShuffle(Op, DAG))
