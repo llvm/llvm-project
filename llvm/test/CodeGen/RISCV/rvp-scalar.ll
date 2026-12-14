@@ -5418,9 +5418,7 @@ declare i32 @llvm.riscv.msltu.u32(i32, i32)
 define i32 @mask_eq(i32 %a, i32 %b) {
 ; RV32-LABEL: mask_eq:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    xor a0, a0, a1
-; RV32-NEXT:    snez a0, a0
-; RV32-NEXT:    addi a0, a0, -1
+; RV32-NEXT:    mseq a0, a0, a1
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: mask_eq:
@@ -5439,8 +5437,7 @@ define i32 @mask_eq(i32 %a, i32 %b) {
 define i32 @mask_slt(i32 %a, i32 %b) {
 ; RV32-LABEL: mask_slt:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    slt a0, a0, a1
-; RV32-NEXT:    neg a0, a0
+; RV32-NEXT:    mslt a0, a0, a1
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: mask_slt:
@@ -5458,8 +5455,7 @@ define i32 @mask_slt(i32 %a, i32 %b) {
 define i32 @mask_ult(i32 %a, i32 %b) {
 ; RV32-LABEL: mask_ult:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    sltu a0, a0, a1
-; RV32-NEXT:    neg a0, a0
+; RV32-NEXT:    msltu a0, a0, a1
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: mask_ult:
@@ -5544,8 +5540,7 @@ define i32 @mask_ult_multiuse(i32 %a, ptr %p) {
 define i32 @mask_sgt(i32 %a, i32 %b) {
 ; RV32-LABEL: mask_sgt:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    slt a0, a1, a0
-; RV32-NEXT:    neg a0, a0
+; RV32-NEXT:    mslt a0, a1, a0
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: mask_sgt:
@@ -5563,8 +5558,7 @@ define i32 @mask_sgt(i32 %a, i32 %b) {
 define i32 @mask_ugt(i32 %a, i32 %b) {
 ; RV32-LABEL: mask_ugt:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    sltu a0, a1, a0
-; RV32-NEXT:    neg a0, a0
+; RV32-NEXT:    msltu a0, a1, a0
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: mask_ugt:
