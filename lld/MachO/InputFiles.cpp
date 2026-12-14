@@ -3047,7 +3047,7 @@ static void scanInput(InputFile *file, std::vector<NameEntry *> &hits) {
   }
 }
 
-// Runs the half of parsing that touches no global state. See
+// Runs the per-file half of parsing that can execute in parallel. See
 // ObjFile::parsePrepare().
 static void prepareInput(InputFile *file) {
   if (auto *obj = dyn_cast<ObjFile>(file)) {
