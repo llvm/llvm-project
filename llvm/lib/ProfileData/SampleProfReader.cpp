@@ -750,7 +750,7 @@ SampleProfileReaderBinary::readContextFromTable(size_t *RetIdx) {
 }
 
 ErrorOr<std::pair<SampleContext, uint64_t>>
-SampleProfileReaderBinary::readSampleContextFromTable() {
+SampleProfileReaderBinary::readSampleContextFromTable(bool ComputeHash) {
   SampleContext Context;
   size_t Idx;
   if (ProfileIsCS) {
@@ -763,6 +763,14 @@ SampleProfileReaderBinary::readSampleContextFromTable() {
     if (std::error_code EC = FName.getError())
       return EC;
     Context = SampleContext(*FName);
+  }
+  if (!ComputeHash)
+    return std::make_pair(Context, 0);
+  if (!MD5SampleContextStart) {
+    assert(MD5SampleContextTable && !ProfileIsCS && NameTable);
+    if (MD5SampleContextTable->empty())
+      MD5SampleContextTable->resize(NameTable->size());
+    MD5SampleContextStart = MD5SampleContextTable->data();
   }
   // Since MD5SampleContextStart may point to the profile's file data, need to
   // make sure it is reading the same value on big endian CPU.
@@ -1346,7 +1354,8 @@ std::error_code SampleProfileReaderExtBinaryBase::readLegacyFuncOffsetTable() {
         std::make_shared<SampleProfileFuncOffsetTable>(InMemoryMode, *Size);
 
   for (uint64_t I = 0; I < *Size; ++I) {
-    auto FContextHash(readSampleContextFromTable());
+    auto FContextHash(
+        readSampleContextFromTable(/*ComputeHash=*/!UseFuncOffsetList));
     if (std::error_code EC = FContextHash.getError())
       return EC;
 
@@ -1366,9 +1375,58 @@ std::error_code SampleProfileReaderExtBinaryBase::readLegacyFuncOffsetTable() {
   return sampleprof_error::success;
 }
 
+std::error_code
+SampleProfileReaderExtBinaryBase::ensureProfileSectionDecompressed(
+    const uint8_t *&Start) {
+  if (!PendingProfileSec.SecStart)
+    return sampleprof_error::success;
+  const uint8_t *DecompressBuf = nullptr;
+  uint64_t DecompressBufSize = 0;
+  bool FoundInCache = false;
+  if (SharedCache) {
+    auto It =
+        SharedCache->DecompressedSections.find(PendingProfileSec.FileOffset);
+    if (It != SharedCache->DecompressedSections.end()) {
+      DecompressBuf = It->second.data();
+      DecompressBufSize = It->second.size();
+      FoundInCache = true;
+    }
+  }
+  if (!FoundInCache) {
+    BumpPtrAllocator &Alloc =
+        PendingProfileSec.CacheSection ? SharedCache->Allocator : Allocator;
+    if (std::error_code EC = decompressSection(
+            PendingProfileSec.SecStart, PendingProfileSec.SecSize, Alloc,
+            DecompressBuf, DecompressBufSize))
+      return EC;
+    if (PendingProfileSec.CacheSection)
+      SharedCache->DecompressedSections[PendingProfileSec.FileOffset] =
+          ArrayRef<uint8_t>(DecompressBuf, DecompressBufSize);
+  }
+  PendingProfileSec = {};
+  ProfileSecRange.Start = DecompressBuf;
+  ProfileSecRange.End = DecompressBuf + DecompressBufSize;
+  Start = ProfileSecRange.Start;
+  Data = ProfileSecRange.Start;
+  End = ProfileSecRange.End;
+  return sampleprof_error::success;
+}
+
 std::error_code SampleProfileReaderExtBinaryBase::readFuncProfiles(
     const DenseSet<StringRef> &FuncsToUse, SampleProfileMap &Profiles) {
   const uint8_t *Start = Data;
+  auto LoadProfileAt = [&](uint64_t RelOffset,
+                           SampleProfileMap &Target) -> std::error_code {
+    if (PendingProfileSec.SecStart)
+      if (std::error_code EC = ensureProfileSectionDecompressed(Start))
+        return EC;
+    return readFuncProfile(Start + RelOffset, Target);
+  };
+
+  if (FuncsToUse.empty() && !Remapper &&
+      !(FuncOffsetTable && FuncOffsetTable->isEytzinger() &&
+        useFuncOffsetList()))
+    return sampleprof_error::success;
 
   if (Remapper) {
     for (auto Name : FuncsToUse) {
@@ -1384,8 +1442,7 @@ std::error_code SampleProfileReaderExtBinaryBase::readFuncProfiles(
     for (const auto &[LocalIdx, RelOffset] : llvm::enumerate(Offsets)) {
       if (RelOffset == UINT32_MAX)
         continue;
-      const uint8_t *FuncProfileAddr = Start + RelOffset;
-      if (std::error_code EC = readFuncProfile(FuncProfileAddr, Profiles))
+      if (std::error_code EC = LoadProfileAt(RelOffset, Profiles))
         return EC;
     }
     return sampleprof_error::success;
@@ -1428,8 +1485,8 @@ std::error_code SampleProfileReaderExtBinaryBase::readFuncProfiles(
           (CommonContext && CommonContext->isPrefixOf(FContext))) {
         // Load profile for the current context which originated from
         // the common ancestor.
-        const uint8_t *FuncProfileAddr = Start + NameOffset.second;
-        if (std::error_code EC = readFuncProfile(FuncProfileAddr))
+        if (std::error_code EC =
+                LoadProfileAt(NameOffset.second, this->Profiles))
           return EC;
       }
     }
@@ -1438,8 +1495,7 @@ std::error_code SampleProfileReaderExtBinaryBase::readFuncProfiles(
     for (auto Name : FuncsToUse) {
       auto GUID = MD5Hash(Name);
       if (auto Offset = FuncOffsetTable->lookup(GUID)) {
-        const uint8_t *FuncProfileAddr = Start + *Offset;
-        if (std::error_code EC = readFuncProfile(FuncProfileAddr, Profiles))
+        if (std::error_code EC = LoadProfileAt(*Offset, Profiles))
           return EC;
       }
     }
@@ -1460,16 +1516,14 @@ std::error_code SampleProfileReaderExtBinaryBase::readFuncProfiles(
       if (!AllowRereadLoadedProfile &&
           Profiles.find(FContext) != Profiles.end())
         continue;
-      const uint8_t *FuncProfileAddr = Start + NameOffset.second;
-      if (std::error_code EC = readFuncProfile(FuncProfileAddr, Profiles))
+      if (std::error_code EC = LoadProfileAt(NameOffset.second, Profiles))
         return EC;
     }
   } else {
     assert(!useFuncOffsetList());
     for (auto Name : FuncsToUse) {
       if (auto Offset = FuncOffsetTable->lookup(MD5Hash(Name))) {
-        const uint8_t *FuncProfileAddr = Start + *Offset;
-        if (std::error_code EC = readFuncProfile(FuncProfileAddr, Profiles))
+        if (std::error_code EC = LoadProfileAt(*Offset, Profiles))
           return EC;
       }
     }
@@ -1586,9 +1640,10 @@ std::error_code SampleProfileReaderExtBinaryBase::readImpl() {
     if (SkipProfileSymbolList && Entry.Type == SecProfileSymbolList)
       continue;
 
-    if (SkipNonFSProfile && SawSummary && !ProfileIsFS) {
+    if ((SkipProfilePayloads && Entry.Type != SecProfSummary) ||
+        (SkipNonFSProfile && SawSummary && !ProfileIsFS)) {
       // Preserve section-header flags observable by callers and read() without
-      // decompressing or parsing payloads that MIRProfileLoader will ignore.
+      // decompressing or parsing payloads that the caller will ignore.
       if (Entry.Type == SecNameTable) {
         ProfileIsMD5 = ProfileIsMD5 ||
                        hasSecFlag(Entry, SecNameTableFlags::SecFlagMD5Name);
@@ -1618,11 +1673,17 @@ std::error_code SampleProfileReaderExtBinaryBase::readImpl() {
         !NameTableInSharedStorage)
       CacheSection = false;
 
+    const bool IsProfileSec =
+        Entry.Type == SecLBRProfile || Entry.Type == SecCompositeProfile;
+    if (IsProfileSec)
+      PendingProfileSec = {};
+
     // If the section is compressed, decompress it into a buffer
     // DecompressBuf before reading the actual data. The pointee of
     // 'Data' will be changed to buffer hold by DecompressBuf
     // temporarily when reading the actual data.
     bool isCompressed = hasSecFlag(Entry, SecCommonFlags::SecFlagCompress);
+    bool DeferredProfileDecompress = false;
     if (isCompressed) {
       const uint8_t *DecompressBuf = nullptr;
       uint64_t DecompressBufSize = 0;
@@ -1635,24 +1696,36 @@ std::error_code SampleProfileReaderExtBinaryBase::readImpl() {
           FoundInCache = true;
         }
       }
-      if (!FoundInCache) {
-        BumpPtrAllocator &Alloc =
-            CacheSection ? SharedCache->Allocator : Allocator;
-        if (std::error_code EC = decompressSection(
-                SecStart, SecSize, Alloc, DecompressBuf, DecompressBufSize))
-          return EC;
-        if (CacheSection)
-          SharedCache->DecompressedSections[Entry.Offset] =
-              ArrayRef<uint8_t>(DecompressBuf, DecompressBufSize);
+      if (!FoundInCache && IsProfileSec && M) {
+        if (!llvm::compression::zlib::isAvailable())
+          return sampleprof_error::zlib_unavailable;
+        // Defer decompressing the profile payload until a matching function is
+        // actually loaded so modules with zero matches skip zlib completely.
+        PendingProfileSec = {SecStart, SecSize, Entry.Offset, CacheSection};
+        DeferredProfileDecompress = true;
+        SecStart = nullptr;
+        SecSize = 0;
+      } else {
+        if (!FoundInCache) {
+          BumpPtrAllocator &Alloc =
+              CacheSection ? SharedCache->Allocator : Allocator;
+          if (std::error_code EC = decompressSection(
+                  SecStart, SecSize, Alloc, DecompressBuf, DecompressBufSize))
+            return EC;
+          if (CacheSection)
+            SharedCache->DecompressedSections[Entry.Offset] =
+                ArrayRef<uint8_t>(DecompressBuf, DecompressBufSize);
+        }
+        SecStart = DecompressBuf;
+        SecSize = DecompressBufSize;
       }
-      SecStart = DecompressBuf;
-      SecSize = DecompressBufSize;
     }
 
     SaveAndRestore<bool> RestoreCacheFlag(CacheCurrentSection, CacheSection);
     if (std::error_code EC = readOneSection(SecStart, SecSize, Entry))
       return EC;
-    if (Data != SecStart + SecSize)
+    if (DeferredProfileDecompress ? (Data != ProfileSecRange.End)
+                                  : (Data != SecStart + SecSize))
       return sampleprof_error::malformed;
     if (Entry.Type == SecProfSummary)
       SawSummary = true;
@@ -1698,11 +1771,9 @@ std::error_code SampleProfileReaderBinary::readNameTable() {
     MD5SampleContextTable = std::make_shared<std::vector<uint64_t>>();
     if (UseMD5)
       MD5SampleContextTable->reserve(*Size);
-    else
-      // If we are using strings, delay MD5 computation since only a portion of
-      // names are used by top level functions. Use 0 to indicate MD5 value is
-      // to be calculated as no known string has a MD5 value of 0.
-      MD5SampleContextTable->resize(*Size);
+    // For string name tables, delay allocating and zeroing MD5SampleContextTable
+    // until readSampleContextFromTable() actually needs a hash value. Use 0 to
+    // indicate MD5 value is to be calculated as no known string has MD5 of 0.
   }
   const uint8_t *StringsStart = Data;
   for (size_t I = 0; I < *Size; ++I) {
@@ -1718,7 +1789,7 @@ std::error_code SampleProfileReaderBinary::readNameTable() {
       TableVec.push_back(FunctionId(*Name));
   }
   if (!ProfileIsCS)
-    MD5SampleContextStart = MD5SampleContextTable->data();
+    MD5SampleContextStart = UseMD5 ? MD5SampleContextTable->data() : nullptr;
   if (UseMD5)
     NameTable =
         std::make_shared<MD5SampleProfileNameTable>(std::move(TableVec));
@@ -1926,11 +1997,12 @@ SampleProfileReaderExtBinaryBase::readFuncMetadata(FunctionSamples *FProfile) {
         if (std::error_code EC = Discriminator.getError())
           return EC;
 
-        auto FContextHash(readSampleContextFromTable());
+        auto FContextHash(readSampleContextFromTable(/*ComputeHash=*/false));
         if (std::error_code EC = FContextHash.getError())
           return EC;
 
         auto &[FContext, Hash] = *FContextHash;
+        (void)Hash;
         FunctionSamples *CalleeProfile = nullptr;
         if (FProfile) {
           CalleeProfile = const_cast<FunctionSamples *>(

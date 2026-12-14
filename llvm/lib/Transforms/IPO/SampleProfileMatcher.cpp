@@ -790,15 +790,15 @@ void SampleProfileMatcher::findFunctionsWithoutProfile() {
     if (FS)
       continue;
 
-    // For extended binary, functions fully inlined may not be loaded in the
-    // top-level profile, so check the NameTable which has the all symbol names
-    // in profile.
-    if (Reader.contains(CanonFName))
+    // Check the profile symbol list first (typically an O(log N) MD5 lookup)
+    // so we avoid initializing the name-table lookup index when unnecessary.
+    if (PSL && PSL->contains(CanonFName))
       continue;
 
-    // For extended binary, non-profiled function symbols are in the profile
-    // symbol list table.
-    if (PSL && PSL->contains(CanonFName))
+    // For extended binary, functions fully inlined may not be loaded in the
+    // top-level profile, so check the NameTable which has all symbol names
+    // in the profile.
+    if (Reader.contains(CanonFName))
       continue;
 
     LLVM_DEBUG(dbgs() << "Function " << CanonFName
