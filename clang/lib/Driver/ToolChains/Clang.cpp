@@ -44,6 +44,7 @@
 #include "llvm/Config/llvm-config.h"
 #include "llvm/Frontend/Debug/Options.h"
 #include "llvm/Object/ObjectFile.h"
+#include "llvm/Object/OffloadBinary.h"
 #include "llvm/Option/ArgList.h"
 #include "llvm/ProfileData/InstrProfReader.h"
 #include "llvm/Support/CodeGen.h"
@@ -1186,6 +1187,14 @@ void Clang::AddPreprocessingOptions(Compilation &C, const JobAction &JA,
     CmdArgs.push_back("-internal-isystem");
     CmdArgs.push_back(Args.MakeArgString(P));
   }
+
+  // Add HIP toolkit include paths after C++ stdlib but before system headers.
+  // This ensures the selected ROCm headers beat distro-installed HIP headers
+  // in /usr/include without breaking C++ #include_next chains.
+  // Skip when using LLVM offloading (-foffload-via-llvm): that mode uses its
+  // own offload headers instead of vendor ROCm headers.
+  if (JA.isOffloading(Action::OFK_HIP) && !UsesLLVMOffloading)
+    getToolChain().AddHIPIncludeArgsLate(Args, CmdArgs);
 
   // Add system include arguments for all targets but IAMCU.
   if (!IsIAMCU)
@@ -2818,18 +2827,52 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
         }
         SparcTargetFeatures =
             llvm::StringSwitch<llvm::SmallVector<const char *>>(Value)
-                .Case("-Av8", {"-v8plus"})
+                // The architectures GNU as accepts for -A. LLVM has no
+                // features for IMA, FJFMAU or the M7 and M8 additions, so those
+                // get the nearest set of features. -Aleon leaves out leonstbar,
+                // since it changes how fences are emitted on other LEON CPUs.
+                .Cases({"-Av6", "-Av7"}, {"-v8plus", "-v8", "-mul"})
+                .Cases({"-Av8", "-Av8a"}, {"-v8plus", "-v9", "+v8"})
+                .Case("-Aleon", {"-v8plus", "-v9", "+v8", "+leon",
+                                 "+hasleoncasa", "+leonpwrpsr"})
+                // As in GNU as, these have all of the V8 instructions.
+                .Cases({"-Asparclite", "-Asparclet", "-Asparc86x"},
+                       {"-v8plus", "-v9", "+v8"})
                 .Case("-Av8plus", {"+v8plus", "+v9"})
                 .Case("-Av8plusa", {"+v8plus", "+v9", "+vis"})
                 .Case("-Av8plusb", {"+v8plus", "+v9", "+vis", "+vis2"})
+                .Case("-Av8plusc",
+                      {"+v8plus", "+v9", "+vis", "+vis2", "+ua2005"})
                 .Case("-Av8plusd", {"+v8plus", "+v9", "+vis", "+vis2", "+vis3",
                                     "+ua2005", "+ua2007"})
-                .Case("-Av9", {"+v9"})
-                .Case("-Av9a", {"+v9", "+vis"})
-                .Case("-Av9b", {"+v9", "+vis", "+vis2"})
+                .Cases({"-Av8pluse", "-Av8plusv", "-Av8plusm", "-Av8plusm8"},
+                       {"+v8plus", "+v9", "+vis", "+vis2", "+vis3", "+ua2005",
+                        "+ua2007", "+osa2011", "+crypto"})
+                .Cases({"-Av9", "-Asparc"}, {"+v9"})
+                .Cases({"-Av9a", "-Asparcvis"}, {"+v9", "+vis"})
+                .Cases({"-Av9b", "-Asparcvis2"}, {"+v9", "+vis", "+vis2"})
+                .Case("-Av9c", {"+v9", "+vis", "+vis2", "+ua2005"})
                 .Case("-Av9d",
                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007"})
+                .Cases({"-Av9e", "-Av9v", "-Av9m", "-Av9m8", "-Asparc4",
+                        "-Asparc5", "-Asparc6"},
+                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007",
+                        "+osa2011", "+crypto"})
+                .Cases({"-Asparcfmaf", "-Asparcima"},
+                       {"+v9", "+vis", "+vis2", "+ua2007"})
+                .Cases({"-Asparcvis3", "-Asparcvis3r"},
+                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2007"})
                 .Default({});
+        // As in GNU as, -Asparc and the other V9 based -Asparc* names select
+        // the -Av8plus* environment when the word size is 32-bit.
+        if (C.getDefaultToolChain().getArch() != llvm::Triple::sparcv9 &&
+            llvm::StringSwitch<bool>(Value)
+                .Cases({"-Asparc", "-Asparcvis", "-Asparcvis2", "-Asparcfmaf",
+                        "-Asparcima", "-Asparcvis3", "-Asparcvis3r", "-Asparc4",
+                        "-Asparc5", "-Asparc6"},
+                       true)
+                .Default(false))
+          SparcTargetFeatures.insert(SparcTargetFeatures.begin(), "+v8plus");
         if (!SparcTargetFeatures.empty())
           continue;
         break;
@@ -5486,6 +5529,11 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   if (Args.hasFlag(options::OPT_fclangir, options::OPT_fno_clangir, false))
     CmdArgs.push_back("-fclangir");
 
+  // cc1 parses these in order and rejects values that are not ClangIR
+  // analysis warnings.
+  Args.addAllArgs(CmdArgs, {options::OPT_fclangir_analysis_warnings_EQ,
+                            options::OPT_fno_clangir_analysis_warnings});
+
   if (IsOpenMPDevice) {
     // We have to pass the triple of the host if compiling for an OpenMP device.
     const llvm::Triple &HostTriple =
@@ -5992,6 +6040,11 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
       if (!findMacroDefinition("_XOPEN_SOURCE"))
         CmdArgs.push_back("-D_XOPEN_SOURCE=600");
     }
+    // The default (and only supported) character mode is ascii.
+    const Arg *CharMode = Args.getLastArg(options::OPT_fzos_le_char_mode_EQ);
+    if ((!CharMode || StringRef(CharMode->getValue()) == "ascii") &&
+        !findMacroDefinition("_ENHANCED_ASCII_EXT"))
+      CmdArgs.push_back("-D_ENHANCED_ASCII_EXT=0x410A0000");
   }
 
   llvm::Reloc::Model RelocationModel;
@@ -6377,6 +6430,11 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
       A->render(Args, CmdArgs);
     else if (TC.getTriple().isPPC() &&
              (A->getOption().getID() != options::OPT_mlong_double_80))
+      A->render(Args, CmdArgs);
+    else if (TC.getTriple().isSPARC() &&
+             (A->getOption().matches(options::OPT_mlong_double_128) ||
+              (TC.getTriple().isSPARC32() &&
+               A->getOption().matches(options::OPT_mlong_double_64))))
       A->render(Args, CmdArgs);
     else
       D.Diag(diag::err_drv_unsupported_opt_for_target)
@@ -7587,7 +7645,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
             << "SampleUse with PGO options";
 
       StringRef fname = A->getValue();
-      if (!llvm::sys::fs::exists(fname))
+      if (!D.getVFS().exists(fname))
         D.Diag(diag::err_drv_no_such_file) << fname;
       else
         A->render(Args, CmdArgs);
@@ -8139,6 +8197,10 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   if (!Args.hasFlag(options::OPT_ffor_scope, options::OPT_fno_for_scope, true))
     D.Diag(diag::err_drv_clang_unsupported)
         << Args.getLastArg(options::OPT_fno_for_scope)->getAsString(Args);
+
+  // -fzos-le-char-mode=ascii is the default; cc1 diagnoses unsupported values.
+  if (Arg *A = Args.getLastArg(options::OPT_fzos_le_char_mode_EQ))
+    CmdArgs.push_back(Args.MakeArgString(A->getAsString(Args)));
 
   // -finput_charset=UTF-8 is default. Reject others
   if (Arg *inputCharset = Args.getLastArg(options::OPT_finput_charset_EQ)) {
@@ -9803,8 +9865,22 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
     // Add one "code=" per Intel GPU requested for this IGCA target.
     // llvm-offload-binary joins them, so the image gets
     // "code=xe-mtl-h,xe-mtl-u".
-    for (StringRef Device : C.getIGCADevices(TC, Arch.ArchName))
+    ArrayRef<StringRef> Devices = C.getIGCADevices(TC, Arch.ArchName);
+    for (StringRef Device : Devices)
       Parts.emplace_back("code=" + Device.str());
+
+    // Ask to drop the virtual architecture code only for device code that is
+    // compiled ahead of time, and keep it if the user also gave the IGCA
+    // target itself in --offload-arch. The option is read only after the
+    // other checks, so it is reported as unused where it has no effect.
+    bool DropVirtualArch =
+        !Devices.empty() && !C.isRequestedIGCATarget(TC, Arch.ArchName) &&
+        !TCArgs.hasFlag(options::OPT_offload_embed_virtual_arch,
+                        options::OPT_no_offload_embed_virtual_arch,
+                        llvm::object::embedsVirtualArchByDefault(
+                            llvm::object::getOffloadKind(Kind)));
+    if (DropVirtualArch)
+      Parts.emplace_back("embed-virtual-arch=0");
 
     if (TC->isUsingLTO(TCArgs, OffloadAction->getOffloadingDeviceKind()))
       for (StringRef Feature : FeatureArgs)
@@ -10006,7 +10082,8 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
         // target.
         // TODO: Drop the SYCL check along with the one in getOffloadArchs.
         if (Kind == Action::OFK_SYCL)
-          if (OffloadArch ID = StringToOffloadArch(Name); ID.isIntelGPU())
+          if (OffloadArch ID = StringToOffloadArch(Name);
+              ID.isIntelGPUPhysicalDevice())
             Name = OffloadArchToVirtualArchString(ID);
         // Intel GPUs that share an IGCA target ask for it once.
         if (ShouldExtract.insert(Name).second)
@@ -10085,6 +10162,13 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
       }
     }
   }
+
+  // GNU is the wrapper's default flavor. Pass any other flavor, so that a new
+  // flavor reaches the wrapper with no change here.
+  if (LinkerFlavor Flavor = Linker->getLinkerFlavor();
+      Flavor != LinkerFlavor::GNU)
+    CmdArgs.push_back(
+        Args.MakeArgString("--linker-flavor=" + getLinkerFlavorName(Flavor)));
 
   if (const llvm::Triple *AuxTriple = getToolChain().getAuxTriple())
     CmdArgs.push_back(

@@ -156,6 +156,8 @@ void Flang::addFortranDialectOptions(const ArgList &Args,
                    options::OPT_flarge_sizes,
                    options::OPT_fno_automatic,
                    options::OPT_fhermetic_module_files,
+                   options::OPT_fcheck_already_allocated,
+                   options::OPT_fno_check_already_allocated,
                    options::OPT_frealloc_lhs,
                    options::OPT_fno_realloc_lhs,
                    options::OPT_fsave_main_program,
@@ -283,6 +285,7 @@ void Flang::addDebugOptions(const llvm::opt::ArgList &Args, const JobAction &JA,
                    options::OPT_W_Joined,
                    options::OPT_fconvert_EQ,
                    options::OPT_fpass_plugin_EQ,
+                   options::OPT_fpass_plugin_arg_EQ,
                    options::OPT_funderscoring,
                    options::OPT_fno_underscoring,
                    options::OPT_funsigned,
@@ -393,6 +396,8 @@ void Flang::addCodegenOptions(const ArgList &Args,
                     options::OPT_fno_experimental_loop_fusion);
   Args.AddLastArg(CmdArgs, options::OPT_ffp_sum_reassociation,
                   options::OPT_fno_fp_sum_reassociation);
+
+  Args.AddLastArg(CmdArgs, options::OPT_fcompensated_sum);
 
   Args.addOptInFlag(CmdArgs, options::OPT_funique_internal_linkage_names,
                     options::OPT_fno_unique_internal_linkage_names);

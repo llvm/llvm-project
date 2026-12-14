@@ -349,7 +349,7 @@ SymbolFileCTF::CreateInteger(const CTFInteger &ctf_integer) {
     if (!compiler_type.IsIntegerType(compiler_type_is_signed))
       return llvm::createStringErrorV(
           "Found compiler type for '{0}' but it's not an integer type: {1}",
-          ctf_integer.name, compiler_type.GetDisplayTypeName().GetStringRef());
+          ctf_integer.name, compiler_type.GetDisplayTypeName());
 
     // Make sure the signing matches between the CTF and the compiler type.
     const bool type_is_signed = (ctf_integer.encoding & IntEncoding::eSigned);
@@ -1062,9 +1062,9 @@ void SymbolFileCTF::FindFunctions(
     bool include_inlines, lldb_private::SymbolContextList &sc_list) {
   ParseFunctions(*m_comp_unit_sp);
 
-  ConstString name = lookup_info.GetLookupName();
+  llvm::StringRef name = lookup_info.GetLookupName();
   for (FunctionSP function_sp : m_functions) {
-    if (function_sp && function_sp->GetName() == name) {
+    if (function_sp && function_sp->GetName().GetStringRef() == name) {
       lldb_private::SymbolContext sc;
       sc.comp_unit = m_comp_unit_sp.get();
       sc.function = function_sp.get();

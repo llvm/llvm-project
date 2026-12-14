@@ -61,8 +61,14 @@ def FeatureNoABICalls  : SubtargetFeature<"noabicalls", "NoABICalls", "true",
                                 "Disable SVR4-style position-independent code">;
 def FeaturePTR64Bit    : SubtargetFeature<"ptr64", "IsPTR64bit", "true",
                                 "Pointers are 64-bit wide">;
+// MIPS III and later default to 64-bit GPRs. They do not imply this feature,
+// since -gp64 would then turn them off as well. See
+// MIPS_MC::setDefaultRegisterSizes().
 def FeatureGP64Bit     : SubtargetFeature<"gp64", "IsGP64bit", "true",
                                 "General Purpose Registers are 64-bit wide">;
+// MIPS III and later, and MIPS32r6, default to 64-bit FP registers. They do
+// not imply this feature, since -fp64 would then turn them off as well. See
+// MIPS_MC::setDefaultRegisterSizes().
 def FeatureFP64Bit     : SubtargetFeature<"fp64", "IsFP64bit", "true",
                                 "Support 64-bit FP registers">;
 def FeatureFPXX        : SubtargetFeature<"fpxx", "IsFPXX", "true",
@@ -77,7 +83,8 @@ def FeatureSoftFloat   : SubtargetFeature<"soft-float", "IsSoftFloat", "true",
                                 "Does not support floating point instructions">;
 def FeatureNoOddSPReg  : SubtargetFeature<"nooddspreg", "UseOddSPReg", "false",
                               "Disable odd numbered single-precision "
-                              "registers">;
+                              "registers, except in loads, stores and "
+                              "GPR moves with 32-bit FPRs">;
 def FeatureVFPU        : SubtargetFeature<"vfpu", "HasVFPU",
                                 "true", "Enable vector FPU instructions">;
 def FeatureMips1       : SubtargetFeature<"mips1", "MipsArchVersion", "Mips1",
@@ -94,8 +101,7 @@ def FeatureMips3_32r2  : SubtargetFeature<"mips3_32r2", "HasMips3_32r2", "true",
 def FeatureMips3       : SubtargetFeature<"mips3", "MipsArchVersion", "Mips3",
                                 "MIPS III ISA Support",
                                 [FeatureMips2, FeatureMips3_32,
-                                 FeatureMips3_32r2, FeatureGP64Bit,
-                                 FeatureFP64Bit]>;
+                                 FeatureMips3_32r2]>;
 def FeatureMips4_32    : SubtargetFeature<"mips4_32", "HasMips4_32", "true",
                                 "Subset of MIPS-IV that is also in MIPS32 "
                                 "[highly experimental]">;
@@ -129,8 +135,8 @@ def FeatureMips32r5    : SubtargetFeature<"mips32r5", "MipsArchVersion",
 def FeatureMips32r6    : SubtargetFeature<"mips32r6", "MipsArchVersion",
                                 "Mips32r6",
                                 "Mips32r6 ISA Support [experimental]",
-                                [FeatureMips32r5, FeatureFP64Bit,
-                                 FeatureNaN2008, FeatureAbs2008]>;
+                                [FeatureMips32r5, FeatureNaN2008,
+                                 FeatureAbs2008]>;
 def FeatureMips64      : SubtargetFeature<"mips64", "MipsArchVersion",
                                 "Mips64", "Mips64 ISA Support",
                                 [FeatureMips5, FeatureMips32]>;
@@ -198,6 +204,14 @@ def FeatureR5900 : SubtargetFeature<"r5900", "IsR5900", "true",
                                     [FeatureMips3, FeatureSingleFloat,
                                      FeatureFixR5900]>;
 
+def FeatureLoongson2E : SubtargetFeature<"loongson2e", "IsLoongson2E", "true",
+                                         "Loongson 2E Support",
+                                         [FeatureMips3]>;
+
+def FeatureLoongson2F : SubtargetFeature<"loongson2f", "IsLoongson2F", "true",
+                                         "Loongson 2F Support",
+                                         [FeatureMips3]>;
+
 def FeatureUseTCCInDIV : SubtargetFeature<
                                "use-tcc-in-div",
                                "UseTCCInDIV", "false",
@@ -227,6 +241,16 @@ def FeatureStrictAlign
 def FeatureUseCompactBranches
     : SubtargetFeature<"use-compact-branches", "UseCompactBranches", "true",
                        "Use compact branch instructions for MIPS32R6/MIPS64R6">;
+
+// Assume that lock-free native-width atomics are available on a target without
+// ll and sc. Atomic loads and stores are done inline, and the other atomic
+// operations become __sync libcalls, which the user has to provide. Code built
+// with this feature is not ABI-compatible with code built without it if atomic
+// variables cross the ABI boundary.
+def FeatureForcedAtomics
+    : SubtargetFeature<"forced-atomics", "HasForcedAtomics", "true",
+                       "Assume that lock-free native-width atomics are "
+                       "available">;
 
 //===----------------------------------------------------------------------===//
 // Mips Instruction Predicate Definitions.
@@ -295,7 +319,10 @@ class Proc<string Name, list<SubtargetFeature> Features>
 
 def : Proc<"generic", [FeatureMips32]>;
 def : Proc<"mips1", [FeatureMips1]>;
+def : Proc<"r2000", [FeatureMips1]>;
+def : Proc<"r3000", [FeatureMips1]>;
 def : Proc<"mips2", [FeatureMips2]>;
+def : Proc<"r6000", [FeatureMips2]>;
 def : Proc<"mips32", [FeatureMips32]>;
 def : Proc<"mips32r2", [FeatureMips32r2]>;
 def : Proc<"mips32r3", [FeatureMips32r3]>;
@@ -303,6 +330,14 @@ def : Proc<"mips32r5", [FeatureMips32r5]>;
 def : Proc<"mips32r6", [FeatureMips32r6]>;
 
 def : Proc<"mips3", [FeatureMips3]>;
+def : Proc<"r4000", [FeatureMips3]>;
+def : Proc<"r4400", [FeatureMips3]>;
+def : Proc<"r4600", [FeatureMips3]>;
+def : Proc<"orion", [FeatureMips3]>;
+def : Proc<"r4700", [FeatureMips3]>;
+def : Proc<"vr4300", [FeatureMips3]>;
+def : Proc<"loongson2e", [FeatureLoongson2E]>;
+def : Proc<"loongson2f", [FeatureLoongson2F]>;
 def : Proc<"mips4", [FeatureMips4]>;
 def : Proc<"mips5", [FeatureMips5]>;
 def : Proc<"mips64", [FeatureMips64]>;

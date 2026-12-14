@@ -1,0 +1,79 @@
+# RUN: llc -enable-global-sched=true -mtriple=hexagon -mattr=+hvxv73,+hvx-length128b \
+# RUN:   -enable-hvx-superblock-heuristic=false -run-pass=global-schedV2 \
+# RUN:   -verify-machineinstrs %s -o - | FileCheck %s
+#
+# A load in an inner single-block loop is not loop invariant if the loop
+# stores to memory: here the store writes the address the load reads, so the
+# load must stay in the loop. Without a store it is hoisted into the outer
+# loop block.
+# CHECK-LABEL: name: store_in_loop
+# CHECK: bb.1:
+# CHECK-NOT: L2_
+# CHECK: bb.2:
+# CHECK: $r4 = L2_loadri_io $r0, 0
+# CHECK-LABEL: name: no_store_in_loop
+# CHECK: bb.1:
+# CHECK: $r4 = L2_ploadrif{{.*}} $p1, $r0, 0
+# CHECK: bb.2:
+# CHECK-NOT: L2_
+# CHECK: bb.3:
+---
+name: store_in_loop
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $r0, $r1, $r2, $r3, $r31
+    $r5 = A2_tfrsi 0
+  bb.1:
+    successors: %bb.2, %bb.3
+    liveins: $r0, $r1, $r2, $r3, $r5, $r31
+    $p1 = C2_cmpeqi $r1, 0
+    J2_loop0r %bb.2, $r1, implicit-def $lc0, implicit-def $sa0, implicit-def $usr
+    J2_jumpt $p1, %bb.3, implicit-def $pc
+  bb.2:
+    successors: %bb.3, %bb.2
+    liveins: $r0, $r1, $r2, $r3, $r5, $r31
+    $r4 = L2_loadri_io $r0, 0 :: (load (s32))
+    S2_storeri_io $r2, 0, $r4 :: (store (s32))
+    $r5 = A2_addi $r5, 1
+    S2_storeri_io $r0, 0, $r5 :: (store (s32))
+    ENDLOOP0 %bb.2, implicit-def $pc, implicit-def $lc0, implicit $sa0, implicit $lc0
+  bb.3:
+    successors: %bb.1, %bb.4
+    liveins: $r0, $r1, $r2, $r3, $r5, $r31
+    $r3 = A2_addi $r3, -1
+    $p0 = C2_cmpeqi $r3, 0
+    J2_jumpf $p0, %bb.1, implicit-def $pc
+  bb.4:
+    liveins: $r5, $r31
+    PS_jmpret $r31, implicit-def dead $pc, implicit $r5
+...
+---
+name: no_store_in_loop
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $r0, $r1, $r2, $r3, $r31
+    $r5 = A2_tfrsi 0
+  bb.1:
+    successors: %bb.2, %bb.3
+    liveins: $r0, $r1, $r2, $r3, $r5, $r31
+    $p1 = C2_cmpeqi $r1, 0
+    J2_loop0r %bb.2, $r1, implicit-def $lc0, implicit-def $sa0, implicit-def $usr
+    J2_jumpt $p1, %bb.3, implicit-def $pc
+  bb.2:
+    successors: %bb.3, %bb.2
+    liveins: $r0, $r1, $r2, $r3, $r5, $r31
+    $r4 = L2_loadri_io $r0, 0 :: (load (s32))
+    $r5 = A2_add $r5, $r4
+    ENDLOOP0 %bb.2, implicit-def $pc, implicit-def $lc0, implicit $sa0, implicit $lc0
+  bb.3:
+    successors: %bb.1, %bb.4
+    liveins: $r0, $r1, $r2, $r3, $r5, $r31
+    $r3 = A2_addi $r3, -1
+    $p0 = C2_cmpeqi $r3, 0
+    J2_jumpf $p0, %bb.1, implicit-def $pc
+  bb.4:
+    liveins: $r5, $r31
+    PS_jmpret $r31, implicit-def dead $pc, implicit $r5
+...

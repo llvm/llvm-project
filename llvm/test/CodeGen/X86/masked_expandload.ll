@@ -1044,7 +1044,6 @@ define <16 x double> @expandload_v16f64_v16i32(ptr %base, <16 x double> %src0, <
 ; AVX512F-NEXT:    vextracti64x4 $1, %zmm2, %ymm3
 ; AVX512F-NEXT:    vptestnmd %zmm3, %zmm3, %k1
 ; AVX512F-NEXT:    vptestnmd %zmm2, %zmm2, %k2
-; AVX512F-NEXT:    vexpandpd (%rdi), %zmm0 {%k2}
 ; AVX512F-NEXT:    kmovw %k2, %eax
 ; AVX512F-NEXT:    movzbl %al, %eax
 ; AVX512F-NEXT:    imull $134480385, %eax, %eax ## imm = 0x8040201
@@ -1053,6 +1052,7 @@ define <16 x double> @expandload_v16f64_v16i32(ptr %base, <16 x double> %src0, <
 ; AVX512F-NEXT:    imull $286331153, %eax, %eax ## imm = 0x11111111
 ; AVX512F-NEXT:    shrl $28, %eax
 ; AVX512F-NEXT:    vexpandpd (%rdi,%rax,8), %zmm1 {%k1}
+; AVX512F-NEXT:    vexpandpd (%rdi), %zmm0 {%k2}
 ; AVX512F-NEXT:    retq
 ;
 ; AVX512VBMI2-LABEL: expandload_v16f64_v16i32:
@@ -1090,7 +1090,6 @@ define <16 x double> @expandload_v16f64_v16i32(ptr %base, <16 x double> %src0, <
 ; AVX512VLBW-NEXT:    vextracti64x4 $1, %zmm2, %ymm3
 ; AVX512VLBW-NEXT:    vptestnmd %ymm3, %ymm3, %k1
 ; AVX512VLBW-NEXT:    vptestnmd %ymm2, %ymm2, %k2
-; AVX512VLBW-NEXT:    vexpandpd (%rdi), %zmm0 {%k2}
 ; AVX512VLBW-NEXT:    kmovd %k2, %eax
 ; AVX512VLBW-NEXT:    movzbl %al, %eax
 ; AVX512VLBW-NEXT:    imull $134480385, %eax, %eax ## imm = 0x8040201
@@ -1099,6 +1098,7 @@ define <16 x double> @expandload_v16f64_v16i32(ptr %base, <16 x double> %src0, <
 ; AVX512VLBW-NEXT:    imull $286331153, %eax, %eax ## imm = 0x11111111
 ; AVX512VLBW-NEXT:    shrl $28, %eax
 ; AVX512VLBW-NEXT:    vexpandpd (%rdi,%rax,8), %zmm1 {%k1}
+; AVX512VLBW-NEXT:    vexpandpd (%rdi), %zmm0 {%k2}
 ; AVX512VLBW-NEXT:    retq
 ;
 ; AVX512VLVBMI2-LABEL: expandload_v16f64_v16i32:
@@ -2738,9 +2738,9 @@ define <32 x float> @expandload_v32f32_v32i32(ptr %base, <32 x float> %src0, <32
 ;
 ; AVX512-LABEL: expandload_v32f32_v32i32:
 ; AVX512:       ## %bb.0:
-; AVX512-NEXT:    vptestnmd %zmm3, %zmm3, %k2
-; AVX512-NEXT:    vptestnmd %zmm2, %zmm2, %k1
-; AVX512-NEXT:    kmovw %k1, %eax
+; AVX512-NEXT:    vptestnmd %zmm3, %zmm3, %k1
+; AVX512-NEXT:    vptestnmd %zmm2, %zmm2, %k2
+; AVX512-NEXT:    kmovw %k2, %eax
 ; AVX512-NEXT:    movl %eax, %ecx
 ; AVX512-NEXT:    shrl %ecx
 ; AVX512-NEXT:    andl $21845, %ecx ## imm = 0x5555
@@ -2758,8 +2758,8 @@ define <32 x float> @expandload_v32f32_v32i32(ptr %base, <32 x float> %src0, <32
 ; AVX512-NEXT:    shrl $8, %eax
 ; AVX512-NEXT:    addl %ecx, %eax
 ; AVX512-NEXT:    movzbl %al, %eax
-; AVX512-NEXT:    vexpandps (%rdi,%rax,4), %zmm1 {%k2}
-; AVX512-NEXT:    vexpandps (%rdi), %zmm0 {%k1}
+; AVX512-NEXT:    vexpandps (%rdi,%rax,4), %zmm1 {%k1}
+; AVX512-NEXT:    vexpandps (%rdi), %zmm0 {%k2}
 ; AVX512-NEXT:    retq
   %mask = icmp eq <32 x i32> %trigger, zeroinitializer
   %res = call <32 x float> @llvm.masked.expandload.v32f32(ptr %base, <32 x i1> %mask, <32 x float> %src0)

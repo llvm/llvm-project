@@ -67,6 +67,16 @@ infrastructure are described first, followed by tool-specific sections.
 
 #### Inlay hints
 
+- Structured bindings to data members now show which member each binding
+  refers to, e.g. `auto [.name=n, .age=a] = person;`. The hint is omitted when
+  the binding has the same name as the member. It is controlled by the
+  `InlayHints.Designators` configuration option.
+
+- Designator hints in C struct initializers are now shown for every field,
+  e.g. `struct Point p = {.x=1, .y=2};`. Before, some of them could be
+  missing. They are controlled by the `InlayHints.Designators` configuration
+  option.
+
 #### Diagnostics
 
 - Query-based custom clang-tidy checks can now be enabled with the
@@ -289,6 +299,10 @@ infrastructure are described first, followed by tool-specific sections.
   diagnostics are still emitted at the class name for implicitly declared
   destructors.
 
+- Fixed a crash in {doc}`llvmlibc-callee-namespace
+  <clang-tidy/checks/llvmlibc/callee-namespace>` when referencing implicitly
+  declared global allocation or deallocation functions without a source location.
+
 - Improved {doc}`misc-const-correctness
   <clang-tidy/checks/misc/const-correctness>` check:
 
@@ -332,6 +346,11 @@ infrastructure are described first, followed by tool-specific sections.
   nested expressions involving different macros or a mix of macro and
   non-macro operands.
 
+- Improved {doc}`misc-static-initialization-cycle
+  <clang-tidy/checks/misc/static-initialization-cycle>` check by fixing a
+  crash while using it with {program}`clangd` when the initializer of a
+  variable is defined in an included file.
+
 - Fixed false positive in {doc}`modernize-make-unique
   <clang-tidy/checks/modernize/make-unique>` in presence of private, protected
   or deleted destructor.
@@ -360,8 +379,14 @@ infrastructure are described first, followed by tool-specific sections.
   forward as an integer.
 
 - Improved {doc}`modernize-use-equals-default
-  <clang-tidy/checks/modernize/use-equals-default>` check to also capture
-  default constructor with explicit default-initialization of parents.
+  <clang-tidy/checks/modernize/use-equals-default>` check:
+
+  - Also capture default constructors with explicit default-initialization of
+    parents.
+
+  - Fixed fix-its for constructors with member-initializer lists to remove the
+    leading `:` and separating `,` tokens instead of relying on post-fix
+    cleanup (e.g. when using `--export-fixes`).
 
 - Fixed a crash in {doc}`modernize-use-noexcept
   <clang-tidy/checks/modernize/use-noexcept>` when analyzing malformed template
@@ -389,6 +414,11 @@ infrastructure are described first, followed by tool-specific sections.
 
   - Fixed incorrect fix-its for raw pointers to containers.
 
+- Improved {doc}`modernize-use-using
+  <clang-tidy/checks/modernize/use-using>` check by preserving leading
+  qualifiers, such as `const` in `typedef const int *P;`, which were dropped
+  from the aliased type.
+
 - Improved {doc}`performance-inefficient-algorithm
   <clang-tidy/checks/performance/inefficient-algorithm>` check to no longer
   produce a fix with the container or the searched-for value missing, such as
@@ -415,6 +445,15 @@ infrastructure are described first, followed by tool-specific sections.
   <clang-tidy/checks/performance/prefer-single-char-overloads>` check to
   avoid offering fix-its for string literals originating from macro
   expansions.
+
+- Improved {doc}`performance-unnecessary-copy-initialization
+  <clang-tidy/checks/performance/unnecessary-copy-initialization>` check to
+  no longer suggest removing unused variables marked `[[maybe_unused]]`. It
+  suggests a const reference instead.
+
+- Improved {doc}`readability-braces-around-statements
+  <clang-tidy/checks/readability/braces-around-statements>` check by fixing a
+  crash when a line splice precedes whitespace after a statement.
 
 - Improved {doc}`readability-convert-member-functions-to-static
   <clang-tidy/checks/readability/convert-member-functions-to-static>` check by
@@ -510,6 +549,10 @@ infrastructure are described first, followed by tool-specific sections.
 
   - Fixed a false positive on empty brace initializers of types with default
     member initializers.
+
+  - Fixed false positives on brace initializers and enums with a single
+    element that spans multiple lines, such as an expression or a concatenated
+    string literal broken across lines.
 
 - Improved {doc}`readability-use-std-min-max
   <clang-tidy/checks/readability/use-std-min-max>` check by fixing spurious

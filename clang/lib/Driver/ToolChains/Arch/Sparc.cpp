@@ -84,9 +84,15 @@ const char *sparc::getSparcAsmModeForCPU(StringRef Name, const ArgList &Args,
   // Pick the architecture from the CPU's features and the -m flags that
   // change them, so that the assembler accepts everything the compiler
   // can emit.
+  // An unknown CPU is diagnosed elsewhere. Use the default CPU for the
+  // triple, so that it does not look like V7.
+  std::optional<llvm::StringMap<bool>> CPUFeatures =
+      llvm::Sparc::getSparcDefaultTargetFeatures(CPU);
+  if (!CPUFeatures)
+    CPUFeatures = llvm::Sparc::getSparcDefaultTargetFeatures(
+        llvm::Sparc::getNormalizedSparcTargetCPU(Triple, ""));
   llvm::StringMap<bool> Features =
-      llvm::Sparc::getSparcDefaultTargetFeatures(CPU).value_or(
-          llvm::StringMap<bool>());
+      CPUFeatures.value_or(llvm::StringMap<bool>());
   std::vector<StringRef> FlagFeatures;
   getSparcVISFeatures(Triple, Args, FlagFeatures);
   getSparcV8PlusFeatures(Triple, Args, FlagFeatures);
@@ -111,7 +117,7 @@ const char *sparc::getSparcAsmModeForCPU(StringRef Name, const ArgList &Args,
     return "-Aleon";
   if (Has("v8plus"))
     return "-Av8plus";
-  if (Has("soft-mul-div"))
+  if (!Has("v8"))
     return "-Av7";
   return "-Av8";
 }
@@ -179,11 +185,12 @@ void sparc::getSparcTargetFeatures(const Driver &D, const llvm::Triple &Triple,
   if (FloatABI == sparc::FloatABI::Soft)
     Features.push_back("+soft-float");
 
+  // The backend feature is the negative no-fsmuld.
   if (Arg *A = Args.getLastArg(options::OPT_mfsmuld, options::OPT_mno_fsmuld)) {
     if (A->getOption().matches(options::OPT_mfsmuld))
-      Features.push_back("+fsmuld");
+      Features.push_back("-no-fsmuld");
     else
-      Features.push_back("-fsmuld");
+      Features.push_back("+no-fsmuld");
   }
 
   if (Arg *A = Args.getLastArg(options::OPT_mpopc, options::OPT_mno_popc)) {
