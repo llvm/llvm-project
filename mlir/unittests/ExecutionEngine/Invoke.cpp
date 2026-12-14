@@ -96,6 +96,30 @@ TEST(MLIRExecutionEngine, SKIP_WITHOUT_JIT(AddInteger)) {
   ASSERT_EQ(result, 42 + 42);
 }
 
+// The data layout specified by the module must match the target machine.
+TEST(MLIRExecutionEngine, SKIP_WITHOUT_JIT(MismatchedDataLayout)) {
+  std::string moduleStr = R"mlir(
+  module attributes {llvm.data_layout = "e-p:16:16"} {
+    llvm.func @foo() {
+      llvm.return
+    }
+  }
+  )mlir";
+  DialectRegistry registry;
+  registerAllDialects(registry);
+  registerBuiltinDialectTranslation(registry);
+  registerLLVMDialectTranslation(registry);
+  MLIRContext context(registry);
+  OwningOpRef<ModuleOp> module =
+      parseSourceString<ModuleOp>(moduleStr, &context);
+  ASSERT_TRUE(!!module);
+
+  auto jitOrError = ExecutionEngine::create(*module);
+  ASSERT_FALSE(!!jitOrError);
+  EXPECT_THAT(llvm::toString(jitOrError.takeError()),
+              testing::HasSubstr("does not match the target machine"));
+}
+
 TEST(MLIRExecutionEngine, SKIP_WITHOUT_JIT(SubtractFloat)) {
   std::string moduleStr = R"mlir(
   func.func @foo(%arg0 : f32, %arg1 : f32) -> f32 attributes { llvm.emit_c_interface } {

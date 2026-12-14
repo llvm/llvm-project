@@ -145,6 +145,10 @@ public:
   /// Creates an execution engine for the given MLIR IR. If TargetMachine is
   /// not provided, default TM is created (i.e. ignoring any command line flags
   /// that could affect the set-up).
+  ///
+  /// If the module does not specify a target triple or data layout, the ones
+  /// of the TargetMachine are attached to it. If it does specify them, they
+  /// must match the TargetMachine.
   static llvm::Expected<std::unique_ptr<ExecutionEngine>>
   create(Operation *op, const ExecutionEngineOptions &options = {},
          std::unique_ptr<llvm::TargetMachine> tm = nullptr);
@@ -216,10 +220,10 @@ public:
     return invokePacked(adapterName, argsArray);
   }
 
-  /// Set the target triple and the data layout for the input module based on
-  /// the input TargetMachine. This is implicitly done when creating the
-  /// engine.
-  static void setupTargetTripleAndDataLayout(llvm::Module *llvmModule,
+  /// Set the target triple and the data layout for the given MLIR module
+  /// based on the given TargetMachine. This must be done before the module is
+  /// translated to LLVM IR, as the translation depends on the data layout.
+  static void setupTargetTripleAndDataLayout(Operation *module,
                                              llvm::TargetMachine *tm);
 
   /// Dump object code to output file `filename`.
