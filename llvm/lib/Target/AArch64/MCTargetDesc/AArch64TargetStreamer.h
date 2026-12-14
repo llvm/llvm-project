@@ -44,8 +44,11 @@ public:
   void emitCurrentConstantPool();
 
   /// Callback used to implement the .note.gnu.property section.
+  /// \p Flags carries GNU_PROPERTY_AARCH64_FEATURE_1_AND bits and
+  /// \p GenericFlags carries processor-independent GNU_PROPERTY_1_AND bits.
   void emitNoteSection(unsigned Flags, uint64_t PAuthABIPlatform = -1,
-                       uint64_t PAuthABIVersion = -1);
+                       uint64_t PAuthABIVersion = -1,
+                       uint32_t GenericFlags = 0);
 
   /// Callback used to emit AUTH expressions (e.g. signed
   /// personality function pointer).

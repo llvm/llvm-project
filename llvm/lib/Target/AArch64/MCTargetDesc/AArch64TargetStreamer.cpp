@@ -67,7 +67,8 @@ void AArch64TargetStreamer::finish() {
 
 void AArch64TargetStreamer::emitNoteSection(unsigned Flags,
                                             uint64_t PAuthABIPlatform,
-                                            uint64_t PAuthABIVersion) {
+                                            uint64_t PAuthABIVersion,
+                                            uint32_t GenericFlags) {
   assert((PAuthABIPlatform == uint64_t(-1)) ==
          (PAuthABIVersion == uint64_t(-1)));
   MCStreamer &OutStreamer = getStreamer();
@@ -80,6 +81,8 @@ void AArch64TargetStreamer::emitNoteSection(unsigned Flags,
     DescSz += PropSz;
   if (PAuthABIPlatform != uint64_t(-1))
     DescSz += 4 + 4 + 8 * 2;
+  if (GenericFlags != 0)
+    DescSz += PropSz;
   if (DescSz == 0)
     return;
 
@@ -102,6 +105,16 @@ void AArch64TargetStreamer::emitNoteSection(unsigned Flags,
   OutStreamer.emitIntValue(DescSz, 4); // Elf_Prop array size
   OutStreamer.emitIntValue(ELF::NT_GNU_PROPERTY_TYPE_0, 4);
   OutStreamer.emitBytes(StringRef("GNU", 4)); // note name
+
+  // Emit generic AND properties (0xb0000000) before processor-specific
+  // properties (0xc0000000+) to keep entries in ascending pr_type order.
+  if (GenericFlags != 0) {
+    OutStreamer.emitIntValue(ELF::GNU_PROPERTY_1_AND, 4);
+    OutStreamer.emitIntValue(4, 4);            // data size
+    OutStreamer.emitIntValue(GenericFlags, 4); // data
+    if (!IsILP32)
+      OutStreamer.emitIntValue(0, 4); // pad
+  }
 
   // Emit the PAC/BTI properties.
   if (Flags != 0) {
