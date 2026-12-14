@@ -34,18 +34,24 @@ Modules can contain any operations, including LLVM functions and globals.
 
 ### Data Layout and Triple
 
-An IR module may have an optional data layout and triple information attached
-using MLIR attributes `llvm.data_layout` and `llvm.triple`, respectively. Both
-are string attributes with the
-[same syntax](https://llvm.org/docs/LangRef.html#data-layout) as in LLVM IR and
-are verified to be correct. They can be defined as follows.
+An IR module can specify its layout with a structured `dlti.dl_spec` attribute
+and its triple with a string `llvm.target_triple` attribute. MLIR uses the
+specification for [data layout queries](../DataLayout.md), and LLVM IR export
+translates it to the LLVM data layout string. LLVM IR import produces the same
+structured specification.
 
 ```mlir
-module attributes {llvm.data_layout = "e",
-                   llvm.target_triple = "aarch64-linux-android"} {
+module attributes {
+  dlti.dl_spec = #dlti.dl_spec<"dlti.endianness" = "little">,
+  llvm.target_triple = "aarch64-linux-android"
+} {
   // module contents
 }
 ```
+
+LLVM IR export accepts the legacy `llvm.data_layout` string only when there is
+no DLTI specification. Use `-set-llvm-module-datalayout` to install a DLTI
+specification from a layout string in LLVM syntax.
 
 ### Functions
 

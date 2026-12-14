@@ -2554,18 +2554,20 @@ prepareLLVMModule(Operation *m, llvm::LLVMContext &llvmContext,
                   StringRef name) {
   m->getContext()->getOrLoadDialect<LLVM::LLVMDialect>();
   auto llvmModule = std::make_unique<llvm::Module>(name, llvmContext);
-  if (auto dataLayoutAttr =
-          m->getDiscardableAttr(LLVM::LLVMDialect::getDataLayoutAttrName())) {
-    llvmModule->setDataLayout(cast<StringAttr>(dataLayoutAttr).getValue());
-  } else {
-    FailureOr<llvm::DataLayout> llvmDataLayout = llvm::DataLayout();
-    if (auto iface = dyn_cast<DataLayoutOpInterface>(m))
-      llvmDataLayout = translateDataLayout(DataLayout(iface), m->getLoc());
-    else if (auto mod = dyn_cast<ModuleOp>(m))
-      llvmDataLayout = translateDataLayout(DataLayout(mod), m->getLoc());
-    if (failed(llvmDataLayout))
+  auto layout =
+      llvm::TypeSwitch<Operation *, DataLayout>(m)
+          .Case([](DataLayoutOpInterface op) { return DataLayout(op); })
+          .Case([](ModuleOp op) { return DataLayout(op); })
+          .Default([](Operation *) { return DataLayout(); });
+
+  if (layout.getCombinedSpec()) {
+    auto llvmLayout = translateDataLayout(layout, m->getLoc());
+    if (failed(llvmLayout))
       return nullptr;
-    llvmModule->setDataLayout(*llvmDataLayout);
+    llvmModule->setDataLayout(*llvmLayout);
+  } else if (auto legacyLayout = m->getDiscardableAttrOfType<StringAttr>(
+                 LLVM::LLVMDialect::getDataLayoutAttrName())) {
+    llvmModule->setDataLayout(legacyLayout.getValue());
   }
   if (auto targetTripleAttr =
           m->getDiscardableAttr(LLVM::LLVMDialect::getTargetTripleAttrName()))
