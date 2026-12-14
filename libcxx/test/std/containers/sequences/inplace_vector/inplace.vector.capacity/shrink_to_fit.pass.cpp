@@ -20,10 +20,13 @@
 
 constexpr bool test() {
   using C = std::inplace_vector<int, 8>;
+  ASSERT_NOEXCEPT(C::shrink_to_fit());
+
   C c{1, 2, 3};
+
   auto* data = c.data();
-  c.shrink_to_fit();
   C::shrink_to_fit();
+
   assert(c.size() == 3);
   assert(c.capacity() == 8);
   assert(c.data() == data);

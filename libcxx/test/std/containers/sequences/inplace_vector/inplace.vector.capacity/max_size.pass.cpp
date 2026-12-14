@@ -21,16 +21,14 @@
 constexpr bool test() {
   {
     using C = std::inplace_vector<int, 0>;
+    ASSERT_NOEXCEPT(C::max_size());
     ASSERT_SAME_TYPE(C::size_type, decltype(C::max_size()));
-    C c;
-    assert(c.max_size() == 0);
     assert(C::max_size() == 0);
   }
   {
     using C = std::inplace_vector<int, 42>;
+    ASSERT_NOEXCEPT(C::max_size());
     ASSERT_SAME_TYPE(C::size_type, decltype(C::max_size()));
-    C c{1, 2, 3};
-    assert(c.max_size() == 42);
     assert(C::max_size() == 42);
   }
 

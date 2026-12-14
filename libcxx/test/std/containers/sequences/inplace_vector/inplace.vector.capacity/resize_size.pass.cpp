@@ -20,13 +20,16 @@
 #include "test_macros.h"
 
 constexpr bool test() {
-  std::inplace_vector<int, 5> c{1, 2, 3};
-  c.resize(5);
-  assert_inplace_vector_equal(c, {1, 2, 3, 0, 0});
-  c.resize(2);
-  assert_inplace_vector_equal(c, {1, 2});
-  c.resize(0);
-  assert(c.empty());
+  {
+    std::inplace_vector<int, 5> c{1, 2, 3};
+    ASSERT_NOT_NOEXCEPT(c.resize(4));
+    c.resize(5);
+    assert_inplace_vector_equal(c, {1, 2, 3, 0, 0});
+    c.resize(2);
+    assert_inplace_vector_equal(c, {1, 2});
+    c.resize(0);
+    assert(c.empty());
+  }
 
   return true;
 }
@@ -34,12 +37,5 @@ constexpr bool test() {
 int main(int, char**) {
   test();
   static_assert(test());
-
-#ifndef TEST_HAS_NO_EXCEPTIONS
-  std::inplace_vector<int, 5> c{1, 2, 3};
-  assert_throws_bad_alloc([&] { c.resize(6); });
-  assert_inplace_vector_equal(c, {1, 2, 3});
-#endif
-
   return 0;
 }

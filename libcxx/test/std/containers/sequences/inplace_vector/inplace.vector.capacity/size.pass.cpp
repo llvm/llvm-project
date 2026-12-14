@@ -15,23 +15,31 @@
 
 #include <cassert>
 #include <inplace_vector>
+#include <utility>
 
 #include "test_macros.h"
 
 constexpr bool test() {
-  std::inplace_vector<int, 4> c;
-  ASSERT_SAME_TYPE(std::inplace_vector<int, 4>::size_type, decltype(c.size()));
-  assert(c.size() == 0);
-  c.push_back(1);
-  assert(c.size() == 1);
-  c.push_back(2);
-  assert(c.size() == 2);
-  c.pop_back();
-  assert(c.size() == 1);
-  c.clear();
-  assert(c.size() == 0);
+  {
+    std::inplace_vector<int, 4> c;
 
-  assert((std::inplace_vector<int, 0>().size() == 0));
+    ASSERT_NOEXCEPT(c.size());
+    ASSERT_SAME_TYPE(std::inplace_vector<int, 4>::size_type, decltype(c.size()));
+    assert(std::as_const(c).size() == 0);
+    c.push_back(1);
+    assert(std::as_const(c).size() == 1);
+    c.push_back(2);
+    assert(std::as_const(c).size() == 2);
+    c.pop_back();
+    assert(std::as_const(c).size() == 1);
+    c.clear();
+    assert(std::as_const(c).size() == 0);
+  }
+
+  {
+    const std::inplace_vector<int, 0> c;
+    assert(c.size() == 0);
+  }
 
   return true;
 }

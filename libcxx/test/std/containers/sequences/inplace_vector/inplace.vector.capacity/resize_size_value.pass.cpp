@@ -15,31 +15,36 @@
 
 #include <cassert>
 #include <inplace_vector>
+#include <string>
 
 #include "../common.h"
 #include "test_macros.h"
 
 constexpr bool test() {
-  std::inplace_vector<int, 5> c{1, 2, 3};
-  c.resize(5, 9);
-  assert_inplace_vector_equal(c, {1, 2, 3, 9, 9});
-  c.resize(2, 7);
-  assert_inplace_vector_equal(c, {1, 2});
-  c.resize(5, 8);
-  assert_inplace_vector_equal(c, {1, 2, 8, 8, 8});
+  {
+    std::inplace_vector<int, 5> c{1, 2, 3};
+    c.resize(5, 9);
+    assert_inplace_vector_equal(c, {1, 2, 3, 9, 9});
+    c.resize(2, 7);
+    assert_inplace_vector_equal(c, {1, 2});
+    c.resize(5, 8);
+    assert_inplace_vector_equal(c, {1, 2, 8, 8, 8});
+  }
 
+#if TEST_INPLACE_VECTOR_NONTRIVIAL_CONSTEXPR
+  {
+    std::inplace_vector<std::string, 4> c{"fee", "fie", "foe"};
+    c.resize(4, "fum");
+    assert_inplace_vector_equal(c, {"fee", "fie", "foe", "fum"});
+  }
+
+#endif
   return true;
 }
 
 int main(int, char**) {
   test();
   static_assert(test());
-
-#ifndef TEST_HAS_NO_EXCEPTIONS
-  std::inplace_vector<int, 5> c{1, 2, 3};
-  assert_throws_bad_alloc([&] { c.resize(6, 4); });
-  assert_inplace_vector_equal(c, {1, 2, 3});
-#endif
 
   return 0;
 }

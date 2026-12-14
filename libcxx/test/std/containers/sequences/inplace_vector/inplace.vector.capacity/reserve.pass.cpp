@@ -20,15 +20,30 @@
 #include "test_macros.h"
 
 constexpr bool test() {
-  using C = std::inplace_vector<int, 4>;
-  C c{1, 2};
-  auto* data = c.data();
-  c.reserve(0);
-  c.reserve(4);
-  C::reserve(4);
-  assert(c.size() == 2);
-  assert(c.capacity() == 4);
-  assert(c.data() == data);
+  {
+    using C = std::inplace_vector<int, 0>;
+    C c{};
+    ASSERT_NOT_NOEXCEPT(C::reserve(0));
+    auto* data = c.data();
+
+    C::reserve(0);
+    assert(c.size() == 0);
+    assert(c.capacity() == 0);
+    assert(c.data() == data);
+  }
+  {
+    using C = std::inplace_vector<int, 4>;
+    C c{1, 2};
+
+    auto* data = c.data();
+
+    ASSERT_NOT_NOEXCEPT(C::reserve(0));
+    C::reserve(0);
+    C::reserve(4);
+    assert(c.size() == 2);
+    assert(c.capacity() == 4);
+    assert(c.data() == data);
+  }
 
   return true;
 }
@@ -38,12 +53,17 @@ int main(int, char**) {
   static_assert(test());
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
-  assert_throws_bad_alloc([] { std::inplace_vector<int, 4>::reserve(5); });
-  std::inplace_vector<int, 4> c{1, 2};
-  auto* data = c.data();
-  assert_throws_bad_alloc([&] { c.reserve(5); });
-  assert(c.size() == 2);
-  assert(c.data() == data);
+  {
+    assert_throws_bad_alloc([] { std::inplace_vector<int, 0>::reserve(1); });
+  }
+
+  {
+    std::inplace_vector<int, 4> c{1, 2};
+    auto* data = c.data();
+    assert_throws_bad_alloc([&] { c.reserve(5); });
+    assert(c.size() == 2);
+    assert(c.data() == data);
+  }
 #endif
 
   return 0;

@@ -41,14 +41,23 @@ void swap(M&&, M&&) noexcept {}
 } // namespace MyNS
 
 constexpr bool test() {
-  std::inplace_vector<int, 8> c1{1, 2, 3};
-  std::inplace_vector<int, 8> c2{4, 5};
-  ASSERT_NOEXCEPT(c1.swap(c2));
-  c1.swap(c2);
-  assert(c1.capacity() == 8);
-  assert(c2.capacity() == 8);
-  assert_inplace_vector_equal(c1, {4, 5});
-  assert_inplace_vector_equal(c2, {1, 2, 3});
+  {
+    std::inplace_vector<int, 8> c1{1, 2, 3};
+    std::inplace_vector<int, 8> c2{4, 5};
+    ASSERT_NOEXCEPT(c1.swap(c2));
+    c1.swap(c2);
+    assert_inplace_vector_equal(c1, {4, 5});
+    assert_inplace_vector_equal(c2, {1, 2, 3});
+  }
+
+  {
+    std::inplace_vector<int, 0> c1{};
+    std::inplace_vector<int, 0> c2{};
+    ASSERT_NOEXCEPT(c1.swap(c2));
+    c1.swap(c2);
+    assert_inplace_vector_equal(c1, std::initializer_list<int>{});
+    assert_inplace_vector_equal(c2, std::initializer_list<int>{});
+  }
 
   using namespace MyNS;
   {

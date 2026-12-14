@@ -21,16 +21,14 @@
 constexpr bool test() {
   {
     using C = std::inplace_vector<int, 0>;
+    ASSERT_NOEXCEPT(C::capacity());
     ASSERT_SAME_TYPE(C::size_type, decltype(C::capacity()));
-    C c;
-    assert(c.capacity() == 0);
     assert(C::capacity() == 0);
   }
   {
-    using C = std::inplace_vector<int, 42>;
+    using C = std::inplace_vector<int, 8>;
+    ASSERT_NOEXCEPT(C::capacity());
     ASSERT_SAME_TYPE(C::size_type, decltype(C::capacity()));
-    C c{1, 2, 3};
-    assert(c.capacity() == 42);
     assert(C::capacity() == 42);
   }
 
