@@ -15,7 +15,6 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/DataExtractor.h"
 #include "llvm/TargetParser/SubtargetFeature.h"
-#include <algorithm>
 #include <cstddef>
 #include <cstring>
 
@@ -100,48 +99,52 @@ template struct LLVM_EXPORT_TEMPLATE ExceptionSectionEntry<support::ubig64_t>;
 template <typename T>
 Expected<StringRef> getLoaderSecSymNameInStrTbl(const T *LoaderSecHeader,
                                                 uint64_t Offset,
-                                                MemoryBufferRef Data) {
-  if (LoaderSecHeader->LengthOfStrTbl <= Offset)
+                                                const char *BufferEnd) {
+  // The string table's offset and length are read from the file, so check that
+  // the whole table lies within the file before reading a name from it.
+  const char *LoaderSecStart = reinterpret_cast<const char *>(LoaderSecHeader);
+  uint64_t BytesAfterLoaderSecStart = BufferEnd - LoaderSecStart;
+  uint64_t OffsetToStrTbl = LoaderSecHeader->OffsetToStrTbl;
+  uint64_t LengthOfStrTbl = LoaderSecHeader->LengthOfStrTbl;
+  if (OffsetToStrTbl > BytesAfterLoaderSecStart ||
+      LengthOfStrTbl > BytesAfterLoaderSecStart - OffsetToStrTbl)
+    return createError("the loader section's string table with offset 0x" +
+                       Twine::utohexstr(OffsetToStrTbl) + " and size 0x" +
+                       Twine::utohexstr(LengthOfStrTbl) +
+                       " goes past the end of the file");
+
+  if (LengthOfStrTbl <= Offset)
     return createError("entry with offset 0x" + Twine::utohexstr(Offset) +
                        " in the loader section's string table with size 0x" +
-                       Twine::utohexstr(LoaderSecHeader->LengthOfStrTbl) +
-                       " is invalid");
+                       Twine::utohexstr(LengthOfStrTbl) + " is invalid");
 
-  // OffsetToStrTbl is read from the file, so the name pointer may land outside
-  // the buffer. Check the name's start lies within the file and read it bounded
-  // by the end of the buffer, so an unterminated name cannot run past it.
-  uintptr_t NameStart =
-      getWithOffset(reinterpret_cast<uintptr_t>(LoaderSecHeader),
-                    LoaderSecHeader->OffsetToStrTbl + Offset);
-  if (Error E = Binary::checkOffset(Data, NameStart, /*Size=*/1))
-    return createError(
-        toString(std::move(E)) + ": symbol name with offset 0x" +
-        Twine::utohexstr(Offset) +
-        " in the loader section's string table at file offset 0x" +
-        Twine::utohexstr(LoaderSecHeader->OffsetToStrTbl) +
-        " goes past the end of the file");
+  StringRef StrTbl(LoaderSecStart + OffsetToStrTbl, LengthOfStrTbl);
+  size_t NameEnd = StrTbl.find('\0', Offset);
+  if (NameEnd == StringRef::npos)
+    return createError("entry with offset 0x" + Twine::utohexstr(Offset) +
+                       " in the loader section's string table with size 0x" +
+                       Twine::utohexstr(LengthOfStrTbl) +
+                       " is not null-terminated");
 
-  const char *Name = reinterpret_cast<const char *>(NameStart);
-  const char *NameEnd = std::find(Name, Data.getBufferEnd(), '\0');
-  return StringRef(Name, NameEnd - Name);
+  return StrTbl.slice(Offset, NameEnd);
 }
 
 Expected<StringRef> LoaderSectionSymbolEntry32::getSymbolName(
     const LoaderSectionHeader32 *LoaderSecHeader32,
-    MemoryBufferRef Data) const {
+    const char *BufferEnd) const {
   const NameOffsetInStrTbl *NameInStrTbl =
       reinterpret_cast<const NameOffsetInStrTbl *>(SymbolName);
   if (NameInStrTbl->IsNameInStrTbl != XCOFFSymbolRef::NAME_IN_STR_TBL_MAGIC)
     return generateXCOFFFixedNameStringRef(SymbolName);
 
   return getLoaderSecSymNameInStrTbl(LoaderSecHeader32, NameInStrTbl->Offset,
-                                     Data);
+                                     BufferEnd);
 }
 
 Expected<StringRef> LoaderSectionSymbolEntry64::getSymbolName(
     const LoaderSectionHeader64 *LoaderSecHeader64,
-    MemoryBufferRef Data) const {
-  return getLoaderSecSymNameInStrTbl(LoaderSecHeader64, Offset, Data);
+    const char *BufferEnd) const {
+  return getLoaderSecSymNameInStrTbl(LoaderSecHeader64, Offset, BufferEnd);
 }
 
 uintptr_t
