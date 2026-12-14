@@ -370,13 +370,11 @@ def GetPtrBase : OffsetOpcode;
 // [Pointer] -> [Pointer]
 def GetPtrBasePop : OffsetOpcode { let Args = [ArgUint32, ArgBool]; }
 def CastMemberPtrBasePop : Opcode {
-  // Offset of field, which is a base.
-  let Args = [ArgSint32, ArgRecordDecl];
+  let Args = [ArgRecordDecl];
   let NeedsOpPC = 0;
 }
 def CastMemberPtrDerivedPop : Opcode {
-  // Offset of field, which is a base.
-  let Args = [ArgSint32, ArgRecordDecl];
+  let Args = [ArgRecordDecl];
   let NeedsOpPC = 0;
 }
 
@@ -967,6 +965,10 @@ def InvalidShuffleVectorIndex : Opcode {
   let Args = [ArgUint32];
 }
 
+def InvalidTargetLabel : Opcode {
+  let Args = [ArgBool];
+}
+
 def Assume : Opcode;
 
 def ArrayDecay : Opcode;
@@ -1073,4 +1075,14 @@ def PopMSVCCE : SuccessOpcode;
 
 def GetStringPtr : SuccessOpcode {
   let Args = [ArgExpr];
+}
+
+def CopyString : Opcode {
+  let Types = [FixedSizeIntegralTypeClass];
+  let HasGroup = 1;
+  let NeedsOpPC = 0;
+}
+
+def InvalidAccessIndexAttr : Opcode {
+  let Args = [ArgValueDecl, ArgTypePtr];
 }

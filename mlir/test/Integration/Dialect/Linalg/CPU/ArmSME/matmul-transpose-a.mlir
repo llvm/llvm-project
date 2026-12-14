@@ -86,7 +86,7 @@ module attributes {transform.with_named_sequence} {
     // Step 4: Lower vector.contract to vector.outerproduct.
     transform.apply_patterns to %func {
       transform.apply_patterns.vector.lower_contraction lowering_strategy = "outerproduct"
-      transform.apply_patterns.vector.lower_masks
+      transform.apply_patterns.vector.lower_create_mask
       transform.apply_patterns.canonicalization
     } : !transform.any_op
 

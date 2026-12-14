@@ -12,10 +12,12 @@
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Sequence.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/ScalarEvolution.h"
+#include "llvm/Analysis/ScalarEvolutionExpressions.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/Constants.h"
@@ -23,6 +25,7 @@
 #include "llvm/IR/DebugInfo.h"
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/DerivedTypes.h"
+#include "llvm/IR/Dominators.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicInst.h"
@@ -48,9 +51,16 @@ bool isConstant(Value *V) {
   return isa<Constant>(V) && !isa<ConstantExpr, GlobalValue>(V);
 }
 
-bool isBinOpIdentityConstant(const Value *V, unsigned Opcode) {
-  const auto *CI = dyn_cast<ConstantInt>(V);
-  return CI && ConstantExpr::getBinOpIdentity(Opcode, CI->getType()) == CI;
+Constant *getReassocIdentity(unsigned Opcode, Type *Ty, bool Negated) {
+  // Subtracting -0.0 turns a -0.0 total into +0.0.
+  if (Negated && Opcode == Instruction::FAdd)
+    Opcode = Instruction::FSub;
+  return ConstantExpr::getBinOpIdentity(Opcode, Ty, /*AllowRHSConstant=*/true);
+}
+
+bool isBinOpIdentityConstant(const Value *V, unsigned Opcode, bool Negated) {
+  return isa<ConstantInt, ConstantFP>(V) &&
+         V == getReassocIdentity(Opcode, V->getType(), Negated);
 }
 
 bool isUndefTolerantBinOp(const Value *V) {
@@ -204,8 +214,10 @@ bool isCommutative(const Instruction *I, const Value *ValWithUses,
                       (Pred == ICmpInst::ICMP_EQ || Pred == ICmpInst::ICMP_NE))
                     return true;
                   // Commutative, if abs(sub nsw, true) or abs(sub, false).
+                  // A lane without wrap flags, like an or converted to sub,
+                  // does not clear nsw of the vector sub.
                   ConstantInt *Flag;
-                  auto *I = dyn_cast<BinaryOperator>(U.get());
+                  auto *I = dyn_cast<OverflowingBinaryOperator>(U.get());
                   return match(U.getUser(),
                                m_Intrinsic<Intrinsic::abs>(
                                    m_Specific(U.get()), m_ConstantInt(Flag))) &&
@@ -302,19 +314,8 @@ std::optional<unsigned> getExtractIndex(const Instruction *E) {
   assert((Opcode == Instruction::ExtractElement ||
           Opcode == Instruction::ExtractValue) &&
          "Expected extractelement or extractvalue instruction.");
-  if (Opcode == Instruction::ExtractElement) {
-    auto *CI = dyn_cast<ConstantInt>(E->getOperand(1));
-    if (!CI)
-      return std::nullopt;
-    // Check if the index is out of bound. We can get the source vector from
-    // operand 0.
-    unsigned Idx = CI->getZExtValue();
-    auto *EE = cast<ExtractElementInst>(E);
-    const unsigned VF = getNumElements(EE->getVectorOperandType());
-    if (Idx >= VF)
-      return std::nullopt;
-    return Idx;
-  }
+  if (Opcode == Instruction::ExtractElement)
+    return getInsertExtractIndex<ExtractElementInst>(E, /*Offset=*/0);
   auto *EI = cast<ExtractValueInst>(E);
   if (EI->getNumIndices() != 1)
     return std::nullopt;
@@ -481,11 +482,11 @@ bool areAllOperandsNonInsts(Value *V) {
   auto *I = dyn_cast<Instruction>(V);
   if (!I)
     return true;
-  return !mayHaveNonDefUseDependency(*I) &&
-         all_of(make_isa_range<Instruction>(I->operands()),
+  return all_of(make_isa_range<Instruction>(I->operands()),
                 [I](Instruction *IO) {
                   return isa<PHINode>(IO) || IO->getParent() != I->getParent();
-                });
+                }) &&
+         !mayHaveNonDefUseDependency(*I);
 }
 
 bool isUsedOutsideBlock(Value *V) {
@@ -493,13 +494,12 @@ bool isUsedOutsideBlock(Value *V) {
   if (!I)
     return true;
   // Limits the number of uses to save compile time.
-  return !I->mayReadOrWriteMemory() && !I->hasNUsesOrMore(UsesLimit) &&
-         all_of(I->users(), [I](User *U) {
-           auto *IU = dyn_cast<Instruction>(U);
-           if (!IU)
-             return true;
-           return IU->getParent() != I->getParent() || isa<PHINode>(IU);
-         });
+  return !I->hasNUsesOrMore(UsesLimit) && all_of(I->users(), [I](User *U) {
+    auto *IU = dyn_cast<Instruction>(U);
+    if (!IU)
+      return true;
+    return IU->getParent() != I->getParent() || isa<PHINode>(IU);
+  }) && !I->mayReadOrWriteMemory();
 }
 
 bool doesNotNeedToBeScheduled(Value *V) {
@@ -740,6 +740,47 @@ Value *createExtractVector(IRBuilderBase &Builder, Value *Vec,
   return Builder.CreateShuffleVector(Vec, Mask);
 }
 
+bool dominatesAllUses(const DominatorTree &DT, const Instruction &InsertPt,
+                      const Instruction &I) {
+  assert(InsertPt.getParent() == I.getParent() && "Expected same block.");
+  assert(DT.isReachableFromEntry(InsertPt.getParent()) &&
+         "Expected reachable block.");
+  // The uses of the instruction after InsertPt are dominated by InsertPt.
+  if (InsertPt.comesBefore(&I))
+    return true;
+  return !I.hasNUsesOrMore(UsesLimit) && all_of(I.uses(), [&](const Use &U) {
+    return DT.dominates(&InsertPt, U);
+  });
+}
+
+Instruction *findPairedDivision(unsigned Opcode, Value *X, Value *Y,
+                                const BasicBlock *BB,
+                                function_ref<bool(Instruction *)> Pred) {
+  assert((Opcode == Instruction::URem || Opcode == Instruction::SRem) &&
+         "Expected remainder.");
+  // The paired division is another user of both operands.
+  if (X->hasOneUse() || Y->hasOneUse())
+    return nullptr;
+  // Constants have context-wide use lists, walk the variable operand. The
+  // dividend usually has fewer users than the divisor, the divisor is walked
+  // only if the dividend has too many.
+  Value *Op = X;
+  if (isa<Constant>(X) || X->hasNUsesOrMore(UsesLimit)) {
+    if (isa<Constant>(Y) || Y->hasNUsesOrMore(UsesLimit))
+      return nullptr;
+    Op = Y;
+  }
+  const unsigned DivOpcode =
+      Opcode == Instruction::URem ? Instruction::UDiv : Instruction::SDiv;
+  for (User *U : Op->users()) {
+    auto *I = dyn_cast<Instruction>(U);
+    if (I && match(I, m_BinOp(DivOpcode, m_Specific(X), m_Specific(Y))) &&
+        I->getParent() == BB && Pred(I))
+      return I;
+  }
+  return nullptr;
+}
+
 SmallBitVector buildUseMask(int VF, ArrayRef<int> Mask, UseMask MaskArg) {
   SmallBitVector UseMask(VF, true);
   for (auto [Idx, Value] : enumerate(Mask)) {
@@ -774,20 +815,15 @@ SmallBitVector isUndefVector(const Value *V, const SmallBitVector &UseMask) {
         if (isa<T>(II->getOperand(1)))
           continue;
         std::optional<unsigned> Idx = getElementIndex(II);
-        if (!Idx) {
-          Res.reset();
-          return Res;
-        }
+        if (!Idx)
+          return UseMask;
         if (*Idx < UseMask.size() && !UseMask.test(*Idx))
           Res.reset(*Idx);
       }
       // TODO: Add analysis for shuffles here too.
-      if (V == Base) {
-        Res.reset();
-      } else {
-        SmallBitVector SubMask(UseMask.size(), false);
-        Res &= isUndefVector<IsPoisonOnly>(Base, SubMask);
-      }
+      if (V == Base)
+        return UseMask;
+      Res &= isUndefVector<IsPoisonOnly>(Base, UseMask);
     } else {
       Res.reset();
     }
@@ -904,6 +940,13 @@ Align computeBlendedLoadBaseAlignment(ArrayRef<Value *> VL,
         std::min(BaseAlignment, commonAlignment(cast<LoadInst>(V)->getAlign(),
                                                 Idx * ScalarSize));
   return BaseAlignment;
+}
+
+SelectInst *getBlendedLoadSelect(ArrayRef<Value *> VL) {
+  Value *Ptr = cast<LoadInst>(VL.front())->getPointerOperand();
+  if (auto *GEP = dyn_cast<GetElementPtrInst>(Ptr))
+    Ptr = GEP->getPointerOperand();
+  return cast<SelectInst>(Ptr);
 }
 
 Type *getCommonGEPIndexType(ArrayRef<Value *> VL, Instruction *VL0,
@@ -1668,6 +1711,205 @@ unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
     return Scale;
   }
   return LoopAwareTripCount;
+}
+
+/// Checks if the instructions in \p Blocks (by the block numbers) use the
+/// values of \p L, directly or through the other instructions.
+static bool usesLoopValues(const Loop &L, const SmallBitVector &Blocks) {
+  SmallVector<const Instruction *> Worklist;
+  for (BasicBlock *BB : L.blocks())
+    for (const Instruction &I : *BB)
+      Worklist.push_back(&I);
+  SmallPtrSet<const Instruction *, 16> Visited;
+  while (!Worklist.empty()) {
+    for (const Instruction *UI :
+         map_range(Worklist.pop_back_val()->users(), CastTo<Instruction>)) {
+      if (L.contains(UI) || !Visited.insert(UI).second)
+        continue;
+      if (Blocks.test(UI->getParent()->getNumber()))
+        return true;
+      Worklist.push_back(UI);
+    }
+  }
+  return false;
+}
+
+SmallVector<SiblingLoopRegions> collectSiblingLoopRegions(const LoopInfo &LI,
+                                                          ScalarEvolution &SE) {
+  SmallVector<SiblingLoopRegions> Regions;
+  if (LI.empty())
+    return Regions;
+  SmallVector<Loop *, 4> Loops = LI.getLoopsInPreorder();
+  unsigned NumBlocks =
+      Loops.front()->getHeader()->getParent()->getMaxBlockNumber();
+  // The walks below visit the blocks after each sibling loop, so the loops of
+  // the headers are looked up by the block numbers.
+  SmallVector<const Loop *> HeaderLoops(NumBlocks);
+  for (const Loop *L : Loops)
+    HeaderLoops[L->getHeader()->getNumber()] = L;
+  // The trip counts of the loops with the exits, not affine in them, need the
+  // brute force evaluation, too expensive for the visit order only, so such
+  // loops are not compared.
+  SmallDenseMap<const Loop *, const SCEV *> TripCounts;
+  auto GetTripCount = [&](const Loop *L) -> const SCEV * {
+    auto [It, Inserted] = TripCounts.try_emplace(L);
+    if (!Inserted)
+      return It->second;
+    auto IsAffineIn = [&](const SCEV *S) {
+      const auto *AR = dyn_cast<SCEVAddRecExpr>(S);
+      return AR && AR->getLoop() == L && AR->isAffine();
+    };
+    SmallVector<BasicBlock *> Exiting;
+    L->getExitingBlocks(Exiting);
+    if (all_of(Exiting, [&](BasicBlock *BB) {
+          Value *LHS, *RHS;
+          if (!match(BB->getTerminator(),
+                     m_Br(m_ICmp(m_Value(LHS), m_Value(RHS)), m_BasicBlock(),
+                          m_BasicBlock())))
+            return false;
+          const SCEV *LHSS = SE.getSCEV(LHS);
+          const SCEV *RHSS = SE.getSCEV(RHS);
+          return (IsAffineIn(LHSS) && SE.isLoopInvariant(RHSS, L)) ||
+                 (IsAffineIn(RHSS) && SE.isLoopInvariant(LHSS, L));
+        })) {
+      if (const SCEV *BTC = SE.getBackedgeTakenCount(L);
+          !isa<SCEVCouldNotCompute>(BTC))
+        It->second = BTC;
+    }
+    return It->second;
+  };
+  auto CollectRegions = [&](ArrayRef<Loop *> Siblings, const Loop *Parent) {
+    if (Siblings.size() < 2)
+      return;
+    for (Loop *Producer : Siblings) {
+      // The values, used only inside of the producer, are not gathered.
+      if (none_of(Producer->blocks(), [&](BasicBlock *BB) {
+            return any_of(*BB, [&](Instruction &I) {
+              return any_of(I.users(), [&](User *U) {
+                return !Producer->contains(cast<Instruction>(U));
+              });
+            });
+          }))
+        continue;
+      // The blocks, reachable from Starts, not crossing the producer and the
+      // headers of the parent loops. With StopAt, only the blocks of the parent
+      // loop up to the sibling headers, collected in StopAt, except for the
+      // sibling loops with the trip count, equal to BTC.
+      auto CollectReachable =
+          [&](ArrayRef<BasicBlock *> Starts, SmallBitVector &Reachable,
+              SmallSetVector<BasicBlock *, 4> *StopAt, const SCEV *BTC) {
+            Reachable.resize(NumBlocks);
+            SmallVector<BasicBlock *> Worklist(Starts);
+            while (!Worklist.empty()) {
+              BasicBlock *BB = Worklist.pop_back_val();
+              const Loop *L = HeaderLoops[BB->getNumber()];
+              if (Reachable.test(BB->getNumber()) || L == Producer ||
+                  (Parent && ((StopAt && !Parent->contains(BB)) ||
+                              (L && L->contains(Parent)))))
+                continue;
+              if (StopAt && L && L->getParentLoop() == Parent &&
+                  (!BTC || BTC != GetTripCount(L))) {
+                StopAt->insert(BB);
+                continue;
+              }
+              Reachable.set(BB->getNumber());
+              append_range(Worklist, successors(BB));
+            }
+          };
+      SmallVector<BasicBlock *> Exits;
+      Producer->getExitBlocks(Exits);
+      SmallBitVector Between;
+      SmallSetVector<BasicBlock *, 4> ConsumerHeaders;
+      SiblingLoopRegions R;
+      // Only the trees, which use the producer values, gather them. The early
+      // visited producer may gather the values of the later loops, carried by
+      // the parent loop, so it is not visited early without such trees.
+      auto CollectConsumers = [&](const SCEV *BTC) {
+        Between.clear();
+        ConsumerHeaders.clear();
+        R.Consumer.clear();
+        CollectReachable(Exits, Between, &ConsumerHeaders, BTC);
+        if (ConsumerHeaders.empty())
+          return false;
+        CollectReachable(ConsumerHeaders.getArrayRef(), R.Consumer,
+                         /*StopAt=*/nullptr, /*BTC=*/nullptr);
+        return usesLoopValues(*Producer, R.Consumer);
+      };
+      // The trip counts are expensive: they are computed only if the producer
+      // values are used after the next sibling loops. The next sibling loops
+      // with the proven equal trip count join the producer trees, so the
+      // consumers are collected again over them.
+      if (!CollectConsumers(/*BTC=*/nullptr))
+        continue;
+      const SCEV *BTC = GetTripCount(Producer);
+      if (BTC &&
+          any_of(ConsumerHeaders,
+                 [&](BasicBlock *Header) {
+                   return BTC == GetTripCount(HeaderLoops[Header->getNumber()]);
+                 }) &&
+          !CollectConsumers(BTC))
+        continue;
+      Between.reset(R.Consumer);
+      R.Producer = std::move(Between);
+      for (BasicBlock *BB : Producer->blocks())
+        R.Producer.set(BB->getNumber());
+      Regions.push_back(std::move(R));
+    }
+  };
+  CollectRegions(LI.getTopLevelLoops(), /*Parent=*/nullptr);
+  for (Loop *L : Loops)
+    CollectRegions(L->getSubLoops(), L);
+  return Regions;
+}
+
+bool areTwoInsertFromSameBuildVector(
+    InsertElementInst *VU, InsertElementInst *V,
+    function_ref<Value *(InsertElementInst *)> GetBaseOperand) {
+  // Instructions must be from the same basic blocks.
+  if (VU->getParent() != V->getParent())
+    return false;
+  // Checks if 2 insertelements are from the same buildvector.
+  if (VU->getType() != V->getType())
+    return false;
+  // Multiple used inserts are separate nodes.
+  if (!VU->hasOneUse() && !V->hasOneUse())
+    return false;
+  auto *IE1 = VU;
+  auto *IE2 = V;
+  std::optional<unsigned> Idx1 = getElementIndex(IE1);
+  std::optional<unsigned> Idx2 = getElementIndex(IE2);
+  if (Idx1 == std::nullopt || Idx2 == std::nullopt)
+    return false;
+  // Go through the vector operand of insertelement instructions trying to find
+  // either VU as the original vector for IE2 or V as the original vector for
+  // IE1.
+  SmallBitVector ReusedIdx(VU->getType()->getElementCount().getKnownMinValue());
+  bool IsReusedIdx = false;
+  do {
+    if (IE2 == VU && !IE1)
+      return VU->hasOneUse();
+    if (IE1 == V && !IE2)
+      return V->hasOneUse();
+    if (IE1 && IE1 != V) {
+      unsigned Idx1 = getElementIndex(IE1).value_or(*Idx2);
+      IsReusedIdx |= ReusedIdx.test(Idx1);
+      ReusedIdx.set(Idx1);
+      if ((IE1 != VU && !IE1->hasOneUse()) || IsReusedIdx)
+        IE1 = nullptr;
+      else
+        IE1 = dyn_cast_if_present<InsertElementInst>(GetBaseOperand(IE1));
+    }
+    if (IE2 && IE2 != VU) {
+      unsigned Idx2 = getElementIndex(IE2).value_or(*Idx1);
+      IsReusedIdx |= ReusedIdx.test(Idx2);
+      ReusedIdx.set(Idx2);
+      if ((IE2 != V && !IE2->hasOneUse()) || IsReusedIdx)
+        IE2 = nullptr;
+      else
+        IE2 = dyn_cast_if_present<InsertElementInst>(GetBaseOperand(IE2));
+    }
+  } while (!IsReusedIdx && (IE1 || IE2));
+  return false;
 }
 
 } // namespace llvm::slpvectorizer

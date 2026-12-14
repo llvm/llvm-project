@@ -877,17 +877,23 @@ static bool foldSqrt(CallInst *Call, LibFunc Func, TargetTransformInfo &TTI,
 // Check if this array of constants represents a cttz table.
 // Iterate over the elements from \p Table by trying to find/match all
 // the numbers from 0 to \p InputBits that should represent cttz results.
+// \p Known is the known bits of the input: a bit known to be zero can't be the
+// lowest set bit, and no bit above a bit known to be one can be.
 static bool isCTTZTable(Constant *Table, const APInt &Mul, const APInt &Shift,
                         const APInt &AndMask, Type *AccessTy,
-                        unsigned InputBits, const APInt &GEPIdxFactor,
-                        const DataLayout &DL) {
+                        unsigned InputBits, const KnownBits &Known,
+                        const APInt &GEPIdxFactor, const DataLayout &DL) {
   for (unsigned Idx = 0; Idx < InputBits; Idx++) {
+    if (Known.Zero[Idx])
+      continue;
     APInt Index =
         (APInt::getOneBitSet(InputBits, Idx) * Mul).lshr(Shift) & AndMask;
     ConstantInt *C = dyn_cast_or_null<ConstantInt>(
         ConstantFoldLoadFromConst(Table, AccessTy, Index * GEPIdxFactor, DL));
     if (!C || C->getValue() != Idx)
       return false;
+    if (Known.One[Idx])
+      break;
   }
 
   return true;
@@ -951,6 +957,10 @@ static bool isCTTZTable(Constant *Table, const APInt &Mul, const APInt &Shift,
 //     i64 %shr
 // %0 = load i8, i8* %arrayidx, align 1, !tbaa !8
 //
+// The input may also be wider than the table, e.g. a 32-bit cttz widened to
+// i64 on a zero-extended value; only the bits of x that can be the lowest set
+// bit (from its known bits) are checked.
+//
 // All these can be lowered to @llvm.cttz.i32/64 intrinsics.
 //
 // This shares its initial match (load from a GEP into a constant table with
@@ -959,7 +969,9 @@ static bool isCTTZTable(Constant *Table, const APInt &Mul, const APInt &Shift,
 static bool tryToRecognizeTableBasedCttz(LoadInst *LI, Type *AccessType,
                                          GlobalVariable *GVTable, Value *GepIdx,
                                          const APInt &GEPScale,
-                                         const DataLayout &DL) {
+                                         const DataLayout &DL,
+                                         AssumptionCache &AC,
+                                         const DominatorTree &DT) {
   Value *X1;
   const APInt *MulConst, *ShiftConst, *AndCst = nullptr;
   // Check that the gep variable index is ((x & -x) * MulConst) >> ShiftConst.
@@ -976,24 +988,45 @@ static bool tryToRecognizeTableBasedCttz(LoadInst *LI, Type *AccessType,
   unsigned InputBits = X1->getType()->getScalarSizeInBits();
   if (InputBits != 16 && InputBits != 32 && InputBits != 64 && InputBits != 128)
     return false;
-
-  if (!GEPScale.isIntN(InputBits) ||
-      !isCTTZTable(GVTable->getInitializer(), *MulConst, *ShiftConst,
-                   AndCst ? *AndCst : APInt::getAllOnes(InputBits), AccessType,
-                   InputBits, GEPScale.zextOrTrunc(InputBits), DL))
+  if (!GEPScale.isIntN(InputBits))
     return false;
 
-  ConstantInt *ZeroTableElem = cast<ConstantInt>(
-      ConstantFoldLoadFromConst(GVTable->getInitializer(), AccessType, DL));
-  bool DefinedForZero = ZeroTableElem->equalsInt(InputBits);
+  // Only check the bits of x that can be the lowest set bit, e.g. the low 32
+  // bits when a 32-bit cttz has been widened to i64 on a zero-extended value.
+  KnownBits Known = computeKnownBits(X1, SimplifyQuery(DL, &DT, &AC, LI));
+  if (Known.isZero()) // x is always 0: nothing to lower.
+    return false;
+
+  if (!isCTTZTable(GVTable->getInitializer(), *MulConst, *ShiftConst,
+                   AndCst ? *AndCst : APInt::getAllOnes(InputBits), AccessType,
+                   InputBits, Known, GEPScale.zextOrTrunc(InputBits), DL))
+    return false;
+
+  // x == 0 gives index 0, so the table returns table[0] for it. table[0] may
+  // also be the entry of a bit (e.g. bit 0 with 0x077CB531), which
+  // isCTTZTable then has checked. If x is known to be non-zero, the result
+  // for x == 0 is not needed.
+  bool NonZero = Known.isNonZero();
+  bool DefinedForZero = false;
+  ConstantInt *ZeroTableElem = nullptr;
+  if (!NonZero) {
+    // table[0] is not checked by isCTTZTable if no possible lowest set bit
+    // maps to index 0, so it may be poison or not an integer constant.
+    ZeroTableElem = dyn_cast_or_null<ConstantInt>(
+        ConstantFoldLoadFromConst(GVTable->getInitializer(), AccessType, DL));
+    if (!ZeroTableElem)
+      return false;
+    DefinedForZero = ZeroTableElem->equalsInt(InputBits);
+  }
 
   IRBuilder<> B(LI);
+  // cttz(0) is poison unless x may be zero and table[0] == InputBits.
   ConstantInt *BoolConst = B.getInt1(!DefinedForZero);
   Type *XType = X1->getType();
   auto Cttz = B.CreateIntrinsic(Intrinsic::cttz, {XType}, {X1, BoolConst});
   Value *Res = B.CreateZExtOrTrunc(Cttz, AccessType);
 
-  if (!DefinedForZero) {
+  if (!NonZero && !DefinedForZero) {
     // If the value in elem 0 isn't the same as InputBits, we still want to
     // produce the value from the table. Emit the select in AccessType with elem
     // 0 unchanged, as the table's element type may be wider than the input
@@ -1030,8 +1063,22 @@ static bool tryToRecognizeTableBasedCtpop(LoadInst *LI, Type *AccessType,
                                           const TargetTransformInfo &TTI) {
   Type *IdxTy = GepIdx->getType();
   unsigned IdxBits = IdxTy->getIntegerBitWidth();
-  if (!LI->isSimple() || !isPowerOf2_32(IdxBits) ||
-      TTI.getPopcntSupport(IdxBits) != TargetTransformInfo::PSK_FastHardware)
+  if (!LI->isSimple() || !isPowerOf2_32(IdxBits))
+    return false;
+
+  // Only replace the table lookup if the popcount costs no more than it.
+  constexpr auto CostKind = TargetTransformInfo::TCK_SizeAndLatency;
+  auto *GEP = cast<GetElementPtrInst>(LI->getPointerOperand());
+  InstructionCost TableCost = TTI.getInstructionCost(GEP, CostKind) +
+                              TTI.getInstructionCost(LI, CostKind);
+  IntrinsicCostAttributes Attrs(Intrinsic::ctpop, IdxTy, {IdxTy});
+  InstructionCost CtpopCost = TTI.getIntrinsicInstrCost(Attrs, CostKind);
+  if (IdxTy != AccessType)
+    CtpopCost += TTI.getCastInstrCost(
+        IdxBits < AccessType->getIntegerBitWidth() ? Instruction::ZExt
+                                                   : Instruction::Trunc,
+        AccessType, IdxTy, TTI::CastContextHint::None, CostKind);
+  if (CtpopCost > TableCost)
     return false;
 
   uint64_t TableSize = DL.getTypeAllocSize(GVTable->getValueType());
@@ -1206,7 +1253,7 @@ static bool tryToRecognizeTableBasedLog2(LoadInst *LI, Type *AccessType,
     // pass an all-ones mask).
     if (!isCTTZTable(GVTable->getInitializer(), *MulConst, *ShiftConst,
                      APInt::getAllOnes(InputBits), AccessType, InputBits,
-                     GEPScale.zextOrTrunc(InputBits), DL))
+                     KnownBits(InputBits), GEPScale.zextOrTrunc(InputBits), DL))
       return false;
   } else {
     if (!isLog2Table(GVTable->getInitializer(), *MulConst, *ShiftConst,
@@ -1354,7 +1401,9 @@ static bool tryToRecognizeTableBasedLowBitsMask(LoadInst *LI, Type *AccessType,
 // try the specific matches.
 static bool tryToRecognizeTableBasedPatterns(Instruction &I,
                                              const DataLayout &DL,
-                                             TargetTransformInfo &TTI) {
+                                             TargetTransformInfo &TTI,
+                                             AssumptionCache &AC,
+                                             const DominatorTree &DT) {
   LoadInst *LI = dyn_cast<LoadInst>(&I);
   if (!LI)
     return false;
@@ -1381,7 +1430,7 @@ static bool tryToRecognizeTableBasedPatterns(Instruction &I,
   auto [GepIdx, GEPScale] = VarOffsets.front();
 
   if (tryToRecognizeTableBasedCttz(LI, AccessType, GVTable, GepIdx, GEPScale,
-                                   DL))
+                                   DL, AC, DT))
     return true;
 
   if (tryToRecognizeTableBasedCtpop(LI, AccessType, GVTable, GepIdx, GEPScale,
@@ -2100,7 +2149,8 @@ void StrNCmpInliner::inlineCompare(Value *LHS, StringRef RHS, uint64_t N,
     B.SetInsertPoint(BBSubs[i]);
     Value *VL =
         B.CreateZExt(B.CreateLoad(B.getInt8Ty(),
-                                  B.CreateInBoundsPtrAdd(Base, B.getInt64(i))),
+                                  B.CreatePtrAddWithUnsignedOffset(
+                                      Base, i, "", GEPNoWrapFlags::inBounds())),
                      CI->getType());
     Value *VR =
         ConstantInt::get(CI->getType(), static_cast<unsigned char>(RHS[i]));
@@ -2554,8 +2604,8 @@ static bool foldMulHigh(Instruction &I) {
   Instruction *A, *B, *C;
   auto HiHi = m_OneUse(m_Mul(m_LShr(m_Value(X), m_SpecificInt(BitWidth / 2)),
                              m_LShr(m_Value(Y), m_SpecificInt(BitWidth / 2))));
-  if ((match(&I, m_c_Add(HiHi, m_OneUse(m_Add(m_Instruction(A),
-                                              m_Instruction(B))))) ||
+  if ((match(&I, m_c_Add(HiHi, m_OneUse(m_AddLike(m_Instruction(A),
+                                                  m_Instruction(B))))) ||
        match(&I, m_c_Add(m_Instruction(A),
                          m_OneUse(m_c_Add(HiHi, m_Instruction(B)))))) &&
       A->hasOneUse() && B->hasOneUse())
@@ -2564,19 +2614,19 @@ static bool foldMulHigh(Instruction &I) {
 
   if ((match(&I, m_c_Add(HiHi, m_OneUse(m_c_Add(
                                    m_Instruction(A),
-                                   m_OneUse(m_Add(m_Instruction(B),
-                                                  m_Instruction(C))))))) ||
+                                   m_OneUse(m_AddLike(m_Instruction(B),
+                                                      m_Instruction(C))))))) ||
        match(&I, m_c_Add(m_Instruction(A),
                          m_OneUse(m_c_Add(
-                             HiHi, m_OneUse(m_Add(m_Instruction(B),
-                                                  m_Instruction(C))))))) ||
+                             HiHi, m_OneUse(m_AddLike(m_Instruction(B),
+                                                      m_Instruction(C))))))) ||
        match(&I, m_c_Add(m_Instruction(A),
                          m_OneUse(m_c_Add(
                              m_Instruction(B),
                              m_OneUse(m_c_Add(HiHi, m_Instruction(C))))))) ||
-       match(&I,
-             m_c_Add(m_OneUse(m_c_Add(HiHi, m_Instruction(A))),
-                     m_OneUse(m_Add(m_Instruction(B), m_Instruction(C)))))) &&
+       match(&I, m_c_Add(m_OneUse(m_c_Add(HiHi, m_Instruction(A))),
+                         m_OneUse(m_AddLike(m_Instruction(B),
+                                            m_Instruction(C)))))) &&
       A->hasOneUse() && B->hasOneUse() && C->hasOneUse())
     return FoldMulHighCarry4(X, Y, A, B, C) ||
            FoldMulHighLadder4(X, Y, A, B, C);
@@ -2665,26 +2715,50 @@ static bool foldUnusualPatterns(Function &F, DominatorTree &DT,
     // TODO: It would be more efficient if we removed dead instructions
     // iteratively in this loop rather than waiting until the end.
     for (Instruction &I : make_early_inc_range(llvm::reverse(BB))) {
-      MadeChange |= foldAnyOrAllBitsSet(I);
-      MadeChange |= foldGuardedFunnelShift(I, DT);
-      MadeChange |= foldSelectSplitCTLZCTTZ(I);
-      MadeChange |= tryToRecognizePopCount(I);
-      MadeChange |= tryToRecognizePopCount1(I);
-      MadeChange |= tryToRecognizePopCount2n3(I);
-      MadeChange |= tryToFPToSat(I, TTI);
-      MadeChange |= tryToRecognizeTableBasedPatterns(I, DL, TTI);
-      MadeChange |= foldConsecutiveLoads(I, DL, TTI, AA, DT);
-      MadeChange |= foldPatternedLoads(I, DL);
-      MadeChange |= foldICmpOrChain(I, DL, TTI, AA, DT);
-      MadeChange |= foldMulHigh(I);
-      // These folds can erase the instruction `I`, so they need to be called
-      // at the end of this sequence.
-      if (foldLibCalls(I, TTI, TLI, AC, DT, DL, MadeCFGChange)) {
-        MadeChange = true;
-        continue;
+      switch (I.getOpcode()) {
+      case Instruction::And:
+        MadeChange |= foldAnyOrAllBitsSet(I);
+        MadeChange |= tryToRecognizePopCount2n3(I);
+        break;
+      case Instruction::Trunc:
+        MadeChange |= foldAnyOrAllBitsSet(I);
+        break;
+      case Instruction::PHI:
+        MadeChange |= foldGuardedFunnelShift(I, DT);
+        break;
+      case Instruction::Select:
+        MadeChange |= foldSelectSplitCTLZCTTZ(I);
+        break;
+      case Instruction::LShr:
+        MadeChange |= tryToRecognizePopCount(I);
+        break;
+      case Instruction::Add:
+        MadeChange |= tryToRecognizePopCount1(I);
+        MadeChange |= foldMulHigh(I);
+        break;
+      case Instruction::Load:
+        MadeChange |= tryToRecognizeTableBasedPatterns(I, DL, TTI, AC, DT);
+        MadeChange |= foldPatternedLoads(I, DL);
+        break;
+      case Instruction::Or:
+        MadeChange |= foldConsecutiveLoads(I, DL, TTI, AA, DT);
+        break;
+      case Instruction::ICmp:
+        MadeChange |= foldICmpOrChain(I, DL, TTI, AA, DT);
+        break;
+      case Instruction::Call:
+        MadeChange |= tryToFPToSat(I, TTI);
+        // These folds can erase the instruction `I`, so they need to be called
+        // at the end of this sequence.
+        if (foldLibCalls(I, TTI, TLI, AC, DT, DL, MadeCFGChange)) {
+          MadeChange = true;
+          break;
+        }
+        if (foldMemSetZeroOrOneLength(I, DL, TLI, AC, DT, MadeCFGChange))
+          MadeChange = true;
+        break;
+      default:;
       }
-      if (foldMemSetZeroOrOneLength(I, DL, TLI, AC, DT, MadeCFGChange))
-        MadeChange = true;
     }
 
     // Do this separately to avoid redundantly scanning stores multiple times.
