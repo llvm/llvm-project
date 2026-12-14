@@ -17,7 +17,6 @@
 #include "DebugTranslation.h"
 #include "LoopAnnotationTranslation.h"
 #include "mlir/Analysis/TopologicalSortUtils.h"
-#include "mlir/Dialect/DLTI/DLTI.h"
 #include "mlir/Dialect/LLVMIR/LLVMCallOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMInterfaces.h"
 #include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
@@ -30,6 +29,7 @@
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/DialectResourceBlobManager.h"
 #include "mlir/Support/LLVM.h"
+#include "mlir/Target/LLVMIR/DataLayoutTranslator.h"
 #include "mlir/Target/LLVMIR/LLVMTranslationInterface.h"
 #include "mlir/Target/LLVMIR/TypeToLLVM.h"
 
@@ -172,163 +172,6 @@ InstructionCapturingInserter::CollectionScope::~CollectionScope() {
                        previouslyCollectedInstructions);
   }
   inserter->setEnabled(wasEnabled);
-}
-
-/// Translates the given data layout spec attribute to the LLVM IR data layout.
-static FailureOr<llvm::DataLayout>
-translateDataLayout(DataLayoutSpecInterface attribute,
-                    const DataLayout &dataLayout,
-                    std::optional<Location> loc = std::nullopt) {
-  if (!loc)
-    loc = UnknownLoc::get(attribute.getContext());
-
-  // Translate the endianness attribute.
-  std::string llvmDataLayout;
-  llvm::raw_string_ostream layoutStream(llvmDataLayout);
-  for (DataLayoutEntryInterface entry : attribute.getEntries()) {
-    auto key = llvm::dyn_cast_if_present<StringAttr>(entry.getKey());
-    if (!key)
-      continue;
-    if (key.getValue() == DLTIDialect::kDataLayoutEndiannessKey) {
-      auto value = cast<StringAttr>(entry.getValue());
-      bool isLittleEndian =
-          value.getValue() == DLTIDialect::kDataLayoutEndiannessLittle;
-      layoutStream << "-" << (isLittleEndian ? "e" : "E");
-      continue;
-    }
-    if (key.getValue() == DLTIDialect::kDataLayoutManglingModeKey) {
-      auto value = cast<StringAttr>(entry.getValue());
-      layoutStream << "-m:" << value.getValue();
-      continue;
-    }
-    if (key.getValue() == DLTIDialect::kDataLayoutProgramMemorySpaceKey) {
-      auto value = cast<IntegerAttr>(entry.getValue());
-      uint64_t space = value.getValue().getZExtValue();
-      // Skip the default address space.
-      if (space == 0)
-        continue;
-      layoutStream << "-P" << space;
-      continue;
-    }
-    if (key.getValue() == DLTIDialect::kDataLayoutGlobalMemorySpaceKey) {
-      auto value = cast<IntegerAttr>(entry.getValue());
-      uint64_t space = value.getValue().getZExtValue();
-      // Skip the default address space.
-      if (space == 0)
-        continue;
-      layoutStream << "-G" << space;
-      continue;
-    }
-    if (key.getValue() == DLTIDialect::kDataLayoutAllocaMemorySpaceKey) {
-      auto value = cast<IntegerAttr>(entry.getValue());
-      uint64_t space = value.getValue().getZExtValue();
-      // Skip the default address space.
-      if (space == 0)
-        continue;
-      layoutStream << "-A" << space;
-      continue;
-    }
-    if (key.getValue() == DLTIDialect::kDataLayoutStackAlignmentKey) {
-      auto value = cast<IntegerAttr>(entry.getValue());
-      uint64_t alignment = value.getValue().getZExtValue();
-      // Skip the default stack alignment.
-      if (alignment == 0)
-        continue;
-      layoutStream << "-S" << alignment;
-      continue;
-    }
-    if (key.getValue() == DLTIDialect::kDataLayoutFunctionPointerAlignmentKey) {
-      auto value = cast<FunctionPointerAlignmentAttr>(entry.getValue());
-      uint64_t alignment = value.getAlignment();
-      // Skip the default function pointer alignment.
-      if (alignment == 0)
-        continue;
-      layoutStream << "-F" << (value.getFunctionDependent() ? "n" : "i")
-                   << alignment;
-      continue;
-    }
-    if (key.getValue() == DLTIDialect::kDataLayoutLegalIntWidthsKey) {
-      layoutStream << "-n";
-      llvm::interleave(
-          cast<DenseI32ArrayAttr>(entry.getValue()).asArrayRef(), layoutStream,
-          [&](int32_t val) { layoutStream << val; }, ":");
-      continue;
-    }
-    emitError(*loc) << "unsupported data layout key " << key;
-    return failure();
-  }
-
-  // Go through the list of entries to check which types are explicitly
-  // specified in entries. Where possible, data layout queries are used instead
-  // of directly inspecting the entries.
-  for (DataLayoutEntryInterface entry : attribute.getEntries()) {
-    auto type = llvm::dyn_cast_if_present<Type>(entry.getKey());
-    if (!type)
-      continue;
-    // Data layout for the index type is irrelevant at this point.
-    if (isa<IndexType>(type))
-      continue;
-    layoutStream << "-";
-    LogicalResult result =
-        llvm::TypeSwitch<Type, LogicalResult>(type)
-            .Case<IntegerType, Float16Type, Float32Type, Float64Type,
-                  Float80Type, Float128Type>([&](Type type) -> LogicalResult {
-              if (auto intType = dyn_cast<IntegerType>(type)) {
-                if (intType.getSignedness() != IntegerType::Signless)
-                  return emitError(*loc)
-                         << "unsupported data layout for non-signless integer "
-                         << intType;
-                layoutStream << "i";
-              } else {
-                layoutStream << "f";
-              }
-              uint64_t size = dataLayout.getTypeSizeInBits(type);
-              uint64_t abi = dataLayout.getTypeABIAlignment(type) * 8u;
-              uint64_t preferred =
-                  dataLayout.getTypePreferredAlignment(type) * 8u;
-              layoutStream << size << ":" << abi;
-              if (abi != preferred)
-                layoutStream << ":" << preferred;
-              return success();
-            })
-            .Case([&](LLVMStructType type) {
-              // A packed struct always has byte ABI alignment. Query the
-              // unpacked empty struct for the aggregate layout instead.
-              auto aggregate =
-                  LLVMStructType::getLiteral(type.getContext(), {});
-              uint64_t abi = dataLayout.getTypeABIAlignment(aggregate) * 8u;
-              uint64_t preferred =
-                  dataLayout.getTypePreferredAlignment(aggregate) * 8u;
-              layoutStream << "a:" << abi;
-              if (abi != preferred)
-                layoutStream << ":" << preferred;
-              return success();
-            })
-            .Case([&](LLVMPointerType type) {
-              layoutStream << "p" << type.getAddressSpace() << ":";
-              uint64_t size = dataLayout.getTypeSizeInBits(type);
-              uint64_t abi = dataLayout.getTypeABIAlignment(type) * 8u;
-              uint64_t preferred =
-                  dataLayout.getTypePreferredAlignment(type) * 8u;
-              uint64_t index = *dataLayout.getTypeIndexBitwidth(type);
-              layoutStream << size << ":" << abi << ":" << preferred << ":"
-                           << index;
-              return success();
-            })
-            .Default([loc](Type type) {
-              return emitError(*loc)
-                     << "unsupported type in data layout: " << type;
-            });
-    if (failed(result))
-      return failure();
-  }
-  StringRef layoutSpec(llvmDataLayout);
-  layoutSpec.consume_front("-");
-
-  auto layout = llvm::DataLayout::parse(layoutSpec);
-  if (!layout)
-    return emitError(*loc) << llvm::toString(layout.takeError());
-  return std::move(*layout);
 }
 
 /// Builds a constant of a sequential LLVM type `type`, potentially containing
