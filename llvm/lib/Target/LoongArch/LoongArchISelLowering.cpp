@@ -6032,15 +6032,15 @@ static void replaceCMP_XCHG_128Results(SDNode *N,
          "AtomicCmpSwap on types less than 128 should be legal");
   MachineMemOperand *MemOp = cast<MemSDNode>(N)->getMemOperand();
 
+  // The only barrier the loop emits is on the failure path, so pick it from
+  // the failure ordering, as for i32/i64 cmpxchg.
   unsigned Opcode;
-  switch (MemOp->getMergedOrdering()) {
+  switch (MemOp->getFailureOrdering()) {
   case AtomicOrdering::Acquire:
-  case AtomicOrdering::AcquireRelease:
   case AtomicOrdering::SequentiallyConsistent:
     Opcode = LoongArch::PseudoCmpXchg128Acquire;
     break;
   case AtomicOrdering::Monotonic:
-  case AtomicOrdering::Release:
     Opcode = LoongArch::PseudoCmpXchg128;
     break;
   default:

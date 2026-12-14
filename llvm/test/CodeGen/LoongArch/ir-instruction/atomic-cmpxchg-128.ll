@@ -103,7 +103,7 @@ define void @cmpxchg_i128_acquire_monotonic(ptr %ptr, i128 %cmp, i128 %val) noun
 ; NO-LD-SEQ-SA-NEXT:    beq $a1, $zero, .LBB1_1
 ; NO-LD-SEQ-SA-NEXT:    b .LBB1_4
 ; NO-LD-SEQ-SA-NEXT:  .LBB1_3:
-; NO-LD-SEQ-SA-NEXT:    dbar 20
+; NO-LD-SEQ-SA-NEXT:    dbar 1792
 ; NO-LD-SEQ-SA-NEXT:  .LBB1_4:
 ; NO-LD-SEQ-SA-NEXT:    ret
 ;
@@ -123,7 +123,6 @@ define void @cmpxchg_i128_acquire_monotonic(ptr %ptr, i128 %cmp, i128 %val) noun
 ; LD-SEQ-SA-NEXT:    beq $a1, $zero, .LBB1_1
 ; LD-SEQ-SA-NEXT:    b .LBB1_4
 ; LD-SEQ-SA-NEXT:  .LBB1_3:
-; LD-SEQ-SA-NEXT:    dbar 20
 ; LD-SEQ-SA-NEXT:  .LBB1_4:
 ; LD-SEQ-SA-NEXT:    ret
   %res = cmpxchg ptr %ptr, i128 %cmp, i128 %val acquire monotonic
