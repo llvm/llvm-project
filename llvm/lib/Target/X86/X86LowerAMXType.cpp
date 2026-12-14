@@ -574,8 +574,8 @@ bool X86LowerAMXType::visit() {
           continue;
         }
         StoreInst *ST = nullptr;
-        for (Use &U : Bitcast->uses()) {
-          ST = dyn_cast<StoreInst>(U.getUser());
+        for (Instruction *U : Bitcast->users()) {
+          ST = dyn_cast<StoreInst>(U);
           if (ST)
             break;
         }
@@ -680,8 +680,7 @@ static void replaceWithTileLoad(Use &U, Value *Ptr, bool IsPHI = false) {
 }
 
 static bool isIncomingOfPHI(Instruction *I) {
-  for (Use &U : I->uses()) {
-    User *V = U.getUser();
+  for (Instruction *V : I->users()) {
     if (isa<PHINode>(V))
       return true;
   }

@@ -154,7 +154,7 @@ const NoteTag *InvalidPtrChecker::createEnvInvalidationNote(
     }
 
     // Emit note tag message.
-    if (InvalidLocationNames.size() >= 1)
+    if (!InvalidLocationNames.empty())
       Out << '\'' << FunctionName << "' call may invalidate "
           << InvalidLocationNames[0];
     if (InvalidLocationNames.size() == 2)

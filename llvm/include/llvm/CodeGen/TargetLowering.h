@@ -2742,10 +2742,10 @@ public:
   /// If optimizing for size, expansion is only considered beneficial for upto
   /// 5 multiplies and a divide (if the exponent is negative).
   bool isBeneficialToExpandPowI(int64_t Exponent, bool OptForSize) const {
+    uint64_t Magnitude = static_cast<uint64_t>(Exponent);
     if (Exponent < 0)
-      Exponent = -Exponent;
-    uint64_t E = static_cast<uint64_t>(Exponent);
-    return !OptForSize || (llvm::popcount(E) + Log2_64(E) < 7);
+      Magnitude = -Magnitude;
+    return !OptForSize || (llvm::popcount(Magnitude) + Log2_64(Magnitude) < 7);
   }
 
   //===--------------------------------------------------------------------===//
@@ -3295,6 +3295,9 @@ public:
 
   /// Return true if truncating the specific node Val to type VT2 is free.
   virtual bool isTruncateFree(SDValue Val, EVT VT2) const {
+    if (ISD::isExtOpcode(Val.getOpcode()) &&
+        Val.getOperand(0).getValueType() == VT2)
+      return true;
     // Fallback to type matching.
     return isTruncateFree(Val.getValueType(), VT2);
   }
@@ -5922,6 +5925,11 @@ public:
   /// \param N Node to expand
   /// \returns The expansion result or SDValue() if it fails.
   SDValue expandCTLZ(SDNode *N, SelectionDAG &DAG) const;
+
+  /// Expands a CTLZ node into a sequence of floating point operations.
+  /// \param N Node to expand
+  /// \returns The expansion result or SDValue() if it fails.
+  SDValue expandCTLZWithFP(SDNode *N, SelectionDAG &DAG) const;
 
   /// Expand CTLS (count leading sign bits) nodes.
   /// CTLS(x) = CTLZ(OR(SHL(XOR(x, SRA(x, BW-1)), 1), 1))

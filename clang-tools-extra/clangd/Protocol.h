@@ -1754,6 +1754,8 @@ enum class InlayHintKind {
   /// A hint before an element of an aggregate braced initializer list,
   /// indicating what it is initializing.
   ///   Pair{^1, ^2};
+  /// Also before a structured binding, indicating the member it refers to.
+  ///   auto [^a, ^b] = Pair{1, 2};
   /// Uses designator syntax, e.g. `.first:`.
   /// This is a clangd extension.
   Designator = 3,

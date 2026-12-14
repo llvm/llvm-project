@@ -155,15 +155,33 @@ typedef struct __attribute__((packed)) {
 } PackedGap;
 
 // CHECK-LABEL: define{{.*}} <{ <vscale x 16 x i1>, <vscale x 4 x i32>, <vscale x 4 x i32>, <vscale x 16 x i1> }> @ret_packed_gap()
-// CHECK128: getelementptr inbounds nuw { <2 x i8>, <4 x i32>, [14 x i8], <4 x i32>, <2 x i8>, [14 x i8] }, ptr %retval, i32 0, i32 0
-// CHECK256: getelementptr inbounds nuw { <4 x i8>, <8 x i32>, [12 x i8], <8 x i32>, <4 x i8>, [12 x i8] }, ptr %retval, i32 0, i32 0
-// CHECK512: getelementptr inbounds nuw { <8 x i8>, <16 x i32>, [8 x i8], <16 x i32>, <8 x i8>, [8 x i8] }, ptr %retval, i32 0, i32 0
+// CHECK128: getelementptr inbounds nuw i8, ptr %retval, i64 0
+// CHECK128: getelementptr inbounds nuw i8, ptr %retval, i64 16
+// CHECK128: getelementptr inbounds nuw i8, ptr %retval, i64 48
+// CHECK128: getelementptr inbounds nuw i8, ptr %retval, i64 64
+// CHECK256: getelementptr inbounds nuw i8, ptr %retval, i64 0
+// CHECK256: getelementptr inbounds nuw i8, ptr %retval, i64 32
+// CHECK256: getelementptr inbounds nuw i8, ptr %retval, i64 96
+// CHECK256: getelementptr inbounds nuw i8, ptr %retval, i64 128
+// CHECK512: getelementptr inbounds nuw i8, ptr %retval, i64 0
+// CHECK512: getelementptr inbounds nuw i8, ptr %retval, i64 64
+// CHECK512: getelementptr inbounds nuw i8, ptr %retval, i64 192
+// CHECK512: getelementptr inbounds nuw i8, ptr %retval, i64 256
 PackedGap ret_packed_gap(void) { PackedGap s = {}; return s; }
 
 // CHECK-LABEL: define{{.*}} void @arg_packed_gap(<vscale x 16 x i1> %{{.*}}, <vscale x 4 x i32> %{{.*}}, <vscale x 4 x i32> %{{.*}}, <vscale x 16 x i1> %{{.*}})
-// CHECK128: getelementptr inbounds nuw { <2 x i8>, <4 x i32>, [14 x i8], <4 x i32>, <2 x i8>, [14 x i8] }, ptr %s, i32 0, i32 0
-// CHECK256: getelementptr inbounds nuw { <4 x i8>, <8 x i32>, [12 x i8], <8 x i32>, <4 x i8>, [12 x i8] }, ptr %s, i32 0, i32 0
-// CHECK512: getelementptr inbounds nuw { <8 x i8>, <16 x i32>, [8 x i8], <16 x i32>, <8 x i8>, [8 x i8] }, ptr %s, i32 0, i32 0
+// CHECK128: getelementptr inbounds nuw i8, ptr %s, i64 0
+// CHECK128: getelementptr inbounds nuw i8, ptr %s, i64 16
+// CHECK128: getelementptr inbounds nuw i8, ptr %s, i64 48
+// CHECK128: getelementptr inbounds nuw i8, ptr %s, i64 64
+// CHECK256: getelementptr inbounds nuw i8, ptr %s, i64 0
+// CHECK256: getelementptr inbounds nuw i8, ptr %s, i64 32
+// CHECK256: getelementptr inbounds nuw i8, ptr %s, i64 96
+// CHECK256: getelementptr inbounds nuw i8, ptr %s, i64 128
+// CHECK512: getelementptr inbounds nuw i8, ptr %s, i64 0
+// CHECK512: getelementptr inbounds nuw i8, ptr %s, i64 64
+// CHECK512: getelementptr inbounds nuw i8, ptr %s, i64 192
+// CHECK512: getelementptr inbounds nuw i8, ptr %s, i64 256
 void arg_packed_gap(PackedGap s) {}
 
 // A trailing predicate leaves the record with tail padding. A 16-byte data
@@ -174,9 +192,12 @@ void arg_packed_gap(PackedGap s) {}
 typedef struct { fixed_int32_t v; fixed_bool_t p; } DataThenPred;
 
 // CHECK-LABEL: define{{.*}} <{ <vscale x 4 x i32>, <vscale x 16 x i1> }> @ret_data_then_pred(<vscale x 4 x i32> %{{.*}}, <vscale x 16 x i1> %{{.*}})
-// CHECK128: getelementptr inbounds nuw { <4 x i32>, <2 x i8> }, ptr %s, i32 0, i32 0
-// CHECK256: getelementptr inbounds nuw { <8 x i32>, <4 x i8>, [12 x i8] }, ptr %s, i32 0, i32 0
-// CHECK512: getelementptr inbounds nuw { <16 x i32>, <8 x i8>, [8 x i8] }, ptr %s, i32 0, i32 0
+// CHECK128: getelementptr inbounds nuw i8, ptr %s, i64 0
+// CHECK128: getelementptr inbounds nuw i8, ptr %s, i64 16
+// CHECK256: getelementptr inbounds nuw i8, ptr %s, i64 0
+// CHECK256: getelementptr inbounds nuw i8, ptr %s, i64 32
+// CHECK512: getelementptr inbounds nuw i8, ptr %s, i64 0
+// CHECK512: getelementptr inbounds nuw i8, ptr %s, i64 64
 DataThenPred ret_data_then_pred(DataThenPred s) { return s; }
 
 // An over-aligned record is not packed. Its tail padding is an explicit array
@@ -187,9 +208,9 @@ DataThenPred ret_data_then_pred(DataThenPred s) { return s; }
 typedef struct __attribute__((aligned(32))) { fixed_int32_t x; } OverAligned;
 
 // CHECK-LABEL: define{{.*}} <vscale x 4 x i32> @ret_overaligned(<vscale x 4 x i32> %{{.*}})
-// CHECK128: getelementptr inbounds nuw { <4 x i32>, [16 x i8] }, ptr %s, i32 0, i32 0
-// CHECK256: getelementptr inbounds nuw { <8 x i32> }, ptr %s, i32 0, i32 0
-// CHECK512: getelementptr inbounds nuw { <16 x i32> }, ptr %s, i32 0, i32 0
+// CHECK128: getelementptr inbounds nuw i8, ptr %s, i64 0
+// CHECK256: getelementptr inbounds nuw i8, ptr %s, i64 0
+// CHECK512: getelementptr inbounds nuw i8, ptr %s, i64 0
 OverAligned ret_overaligned(OverAligned s) { return s; }
 
 typedef struct __attribute__((aligned(64))) {
@@ -198,7 +219,10 @@ typedef struct __attribute__((aligned(64))) {
 } OverAlignedTail;
 
 // CHECK-LABEL: define{{.*}} <{ <vscale x 4 x i32>, <vscale x 16 x i1> }> @ret_overaligned_tail(<vscale x 4 x i32> %{{.*}}, <vscale x 16 x i1> %{{.*}})
-// CHECK128: getelementptr inbounds nuw { <4 x i32>, <2 x i8>, [46 x i8] }, ptr %s, i32 0, i32 0
-// CHECK256: getelementptr inbounds nuw { <8 x i32>, <4 x i8>, [28 x i8] }, ptr %s, i32 0, i32 0
-// CHECK512: getelementptr inbounds nuw { <16 x i32>, <8 x i8>, [56 x i8] }, ptr %s, i32 0, i32 0
+// CHECK128: getelementptr inbounds nuw i8, ptr %s, i64 0
+// CHECK128: getelementptr inbounds nuw i8, ptr %s, i64 16
+// CHECK256: getelementptr inbounds nuw i8, ptr %s, i64 0
+// CHECK256: getelementptr inbounds nuw i8, ptr %s, i64 32
+// CHECK512: getelementptr inbounds nuw i8, ptr %s, i64 0
+// CHECK512: getelementptr inbounds nuw i8, ptr %s, i64 64
 OverAlignedTail ret_overaligned_tail(OverAlignedTail s) { return s; }

@@ -39,8 +39,6 @@ public:
 };
 
 class LoongArchMCAsmInfo : public MCAsmInfoELF {
-  void anchor() override;
-
 public:
   explicit LoongArchMCAsmInfo(const Triple &TargetTriple,
                               const MCTargetOptions &Options);

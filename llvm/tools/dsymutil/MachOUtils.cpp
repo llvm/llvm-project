@@ -10,6 +10,7 @@
 #include "BinaryHolder.h"
 #include "DebugMap.h"
 #include "LinkUtils.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/CodeGen/NonRelocatableStringpool.h"
 #include "llvm/Config/llvm-config.h"
@@ -19,7 +20,7 @@
 #include "llvm/MC/MCSectionMachO.h"
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/Object/MachO.h"
-#include "llvm/Support/Program.h"
+#include "llvm/Object/MachOUniversalWriter.h"
 #include "llvm/Support/WithColor.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -27,111 +28,68 @@ namespace llvm {
 namespace dsymutil {
 namespace MachOUtils {
 
-llvm::Error ArchAndFile::createTempFile() {
-  SmallString<256> SS;
-  std::error_code EC = sys::fs::createTemporaryFile("dsym", "dwarf", FD, SS);
-
-  if (EC)
-    return errorCodeToError(EC);
-
-  Path = SS.str();
-
-  return Error::success();
-}
-
-llvm::StringRef ArchAndFile::getPath() const {
-  assert(!Path.empty() && "path called before createTempFile");
-  return Path;
-}
-
-int ArchAndFile::getFD() const {
-  assert((FD != -1) && "path called before createTempFile");
-  return FD;
-}
-
-ArchAndFile::~ArchAndFile() {
-  if (!Path.empty())
-    sys::fs::remove(Path);
-}
-
 std::string getArchName(StringRef Arch) {
   if (Arch.starts_with("thumb"))
     return (llvm::Twine("arm") + Arch.drop_front(5)).str();
   return std::string(Arch);
 }
 
-static bool runLipo(StringRef SDKPath, SmallVectorImpl<StringRef> &Args) {
-  auto Path = sys::findProgramByName("lipo", ArrayRef(SDKPath));
-  if (!Path)
-    Path = sys::findProgramByName("lipo");
+Error generateUniversalBinary(ArrayRef<std::string> Files, StringRef OutputFile,
+                              const LinkOptions &Options) {
+  if (Options.NoOutput)
+    return Error::success();
 
-  if (!Path) {
-    WithColor::error() << "lipo: " << Path.getError().message() << "\n";
-    return false;
-  }
-
-  std::string ErrMsg;
-  int result =
-      sys::ExecuteAndWait(*Path, Args, std::nullopt, {}, 0, 0, &ErrMsg);
-  if (result) {
-    WithColor::error() << "lipo: " << ErrMsg << "\n";
-    return false;
-  }
-
-  return true;
-}
-
-bool generateUniversalBinary(SmallVectorImpl<ArchAndFile> &ArchFiles,
-                             StringRef OutputFileName,
-                             const LinkOptions &Options, StringRef SDKPath,
-                             bool Fat64) {
-  // No need to merge one file into a universal fat binary.
-  if (ArchFiles.size() == 1) {
-    llvm::StringRef TmpPath = ArchFiles.front().getPath();
-    if (auto EC = sys::fs::rename(TmpPath, OutputFileName)) {
-      // If we can't rename, try to copy to work around cross-device link
-      // issues.
-      EC = sys::fs::copy_file(TmpPath, OutputFileName);
-      if (EC) {
-        WithColor::error() << "while keeping " << TmpPath << " as "
-                           << OutputFileName << ": " << EC.message() << "\n";
-        return false;
-      }
-      sys::fs::remove(TmpPath);
+  // An update of a thin binary produces a temporary file too.
+  if (Files.size() == 1) {
+    StringRef Temp = Files.front();
+    if (sys::fs::rename(Temp, OutputFile)) {
+      if (auto EC = sys::fs::copy_file(Temp, OutputFile))
+        return createFileError(OutputFile, EC);
     }
-    return true;
+    return Error::success();
   }
 
-  SmallVector<StringRef, 8> Args;
-  Args.push_back("lipo");
-  Args.push_back("-create");
-
-  for (auto &Thin : ArchFiles)
-    Args.push_back(Thin.getPath());
-
-  // Align segments to match dsymutil-classic alignment.
-  for (auto &Thin : ArchFiles) {
-    Thin.Arch = getArchName(Thin.Arch);
-    Args.push_back("-segalign");
-    Args.push_back(Thin.Arch);
-    Args.push_back("20");
+  using namespace object;
+  SmallVector<OwningBinary<Binary>> Binaries;
+  SmallVector<Slice> Slices;
+  DenseSet<uint64_t> CPUs;
+  // dsymutil-classic aligns each architecture to 32 bytes.
+  constexpr unsigned Log2Alignment = 5;
+  for (StringRef File : Files) {
+    auto Bin = createBinary(File);
+    if (!Bin)
+      return Bin.takeError();
+    auto *Obj = dyn_cast<MachOObjectFile>(Bin->getBinary());
+    if (!Obj)
+      return createFileError(File, object_error::invalid_file_type);
+    const Slice &S = Slices.emplace_back(*Obj, Log2Alignment);
+    if (!CPUs.insert(S.getCPUID()).second)
+      return createStringError("duplicate architecture %s",
+                               S.getArchString().c_str());
+    Binaries.push_back(std::move(*Bin));
   }
+  llvm::stable_sort(Slices);
 
-  // Use a 64-bit fat header if requested.
-  if (Fat64)
-    Args.push_back("-fat64");
-
-  Args.push_back("-output");
-  Args.push_back(OutputFileName.data());
-
-  if (Options.Verbose) {
-    outs() << "Running lipo\n";
-    for (auto Arg : Args)
-      outs() << ' ' << Arg;
-    outs() << "\n";
+  FatHeaderType Header = FatHeaderType::FatHeader;
+  if (Options.Fat64) {
+    Header = FatHeaderType::Fat64Header;
+  } else {
+    uint64_t Offset =
+        sizeof(MachO::fat_header) + sizeof(MachO::fat_arch) * Slices.size();
+    for (const Slice &S : Slices) {
+      Offset = alignTo(Offset, 1ULL << Log2Alignment);
+      uint64_t Size = S.getBinary()->getMemoryBufferRef().getBufferSize();
+      if (Offset > UINT32_MAX || Size > UINT32_MAX) {
+        Header = FatHeaderType::Fat64Header;
+        WithColor::warning() << "using a 64-bit universal header because a "
+                                "slice exceeds the limits of a 32-bit header; "
+                                "use -fat64 to silence this warning\n";
+        break;
+      }
+      Offset += Size;
+    }
   }
-
-  return Options.NoOutput ? true : runLipo(SDKPath, Args);
+  return writeUniversalBinary(Slices, OutputFile, Header);
 }
 
 // Return a MachO::segment_command_64 that holds the same values as the passed

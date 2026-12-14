@@ -22,7 +22,7 @@ body: |
     ; MIPS32-NEXT: frame-setup CFI_INSTRUCTION def_cfa_offset 32808
     ; MIPS32-NEXT: $r1 = LUi 1
     ; MIPS32-NEXT: $r1 = ADDu $r29, killed $r1
-    ; MIPS32-NEXT: frame-setup SW killed $r16, killed $r1, -32732 :: (store (s32) into %stack.2)
+    ; MIPS32-NEXT: frame-setup SW killed $r16, killed $r1, -32732 :: (store (s32) into %stack.1)
     ; MIPS32-NEXT: frame-setup CFI_INSTRUCTION offset $r16_64, -4
     ; MIPS32-NEXT: $r1 = ADDiu $r0, 0
     ; MIPS32-NEXT: $r2 = ADDiu $r0, 0
@@ -38,15 +38,15 @@ body: |
     ; MIPS32-NEXT: $r24 = ADDiu $r0, 0
     ; MIPS32-NEXT: $r25 = ADDiu $r0, 0
     ; MIPS32-NEXT: $r16 = ADDiu $r0, 0
-    ; MIPS32-NEXT: SW killed $r5, $r29, 0 :: (store (s32) into %stack.1)
+    ; MIPS32-NEXT: SW killed $r5, $r29, 0 :: (store (s32) into %stack.2)
     ; MIPS32-NEXT: $r5 = LUi 1
     ; MIPS32-NEXT: $r5 = ADDu $r29, killed $r5
     ; MIPS32-NEXT: SW $r4, killed $r5, -29532
-    ; MIPS32-NEXT: $r5 = LW $r29, 0 :: (load (s32) from %stack.1)
+    ; MIPS32-NEXT: $r5 = LW $r29, 0 :: (load (s32) from %stack.2)
     ; MIPS32-NEXT: KILL $r1, $r2, $r3, $r4, $r5, $r6, $r7, $r8, $r9, $r10, $r11, $r12, $r13, $r14, $r15, $r24, $r25, $r16, $r17, $r18, $r19, $r20, $r21, $r22, $r23, $r30, $r28, $r31
     ; MIPS32-NEXT: $r1 = LUi 1
     ; MIPS32-NEXT: $r1 = ADDu $r29, killed $r1
-    ; MIPS32-NEXT: $r16 = LW killed $r1, -32732 :: (load (s32) from %stack.2)
+    ; MIPS32-NEXT: $r16 = LW killed $r1, -32732 :: (load (s32) from %stack.1)
     ; MIPS32-NEXT: $r1 = ORi $r0, -32728
     ; MIPS32-NEXT: $r29 = ADDu $r29, killed $r1
     ; MIPS32-NEXT: RetRA
@@ -59,7 +59,7 @@ body: |
     ; MIPS64-NEXT: frame-setup CFI_INSTRUCTION def_cfa_offset 32816
     ; MIPS64-NEXT: $r1_64 = LUi64 1
     ; MIPS64-NEXT: $r1_64 = DADDu $r29_64, killed $r1_64
-    ; MIPS64-NEXT: frame-setup SD killed $r16_64, killed $r1_64, -32728 :: (store (s64) into %stack.2)
+    ; MIPS64-NEXT: frame-setup SD killed $r16_64, killed $r1_64, -32728 :: (store (s64) into %stack.1)
     ; MIPS64-NEXT: frame-setup CFI_INSTRUCTION offset $r16_64, -8
     ; MIPS64-NEXT: $r1 = ADDiu $r0, 0
     ; MIPS64-NEXT: $r2 = ADDiu $r0, 0
@@ -75,15 +75,15 @@ body: |
     ; MIPS64-NEXT: $r24 = ADDiu $r0, 0
     ; MIPS64-NEXT: $r25 = ADDiu $r0, 0
     ; MIPS64-NEXT: $r16 = ADDiu $r0, 0
-    ; MIPS64-NEXT: SD killed $r5_64, $r29_64, 0 :: (store (s64) into %stack.1)
+    ; MIPS64-NEXT: SD killed $r5_64, $r29_64, 0 :: (store (s64) into %stack.2)
     ; MIPS64-NEXT: $r5_64 = LUi64 1
     ; MIPS64-NEXT: $r5_64 = DADDu $r29_64, killed $r5_64
     ; MIPS64-NEXT: SW $r4, killed $r5_64, -29528
-    ; MIPS64-NEXT: $r5_64 = LD $r29_64, 0 :: (load (s64) from %stack.1)
+    ; MIPS64-NEXT: $r5_64 = LD $r29_64, 0 :: (load (s64) from %stack.2)
     ; MIPS64-NEXT: KILL $r1, $r2, $r3, $r4, $r5, $r6, $r7, $r8, $r9, $r10, $r11, $r12, $r13, $r14, $r15, $r24, $r25, $r16, $r17, $r18, $r19, $r20, $r21, $r22, $r23, $r30, $r28, $r31
     ; MIPS64-NEXT: $r1_64 = LUi64 1
     ; MIPS64-NEXT: $r1_64 = DADDu $r29_64, killed $r1_64
-    ; MIPS64-NEXT: $r16_64 = LD killed $r1_64, -32728 :: (load (s64) from %stack.2)
+    ; MIPS64-NEXT: $r16_64 = LD killed $r1_64, -32728 :: (load (s64) from %stack.1)
     ; MIPS64-NEXT: $r1_64 = ORi64 $r0_64, -32720
     ; MIPS64-NEXT: $r29_64 = DADDu $r29_64, killed $r1_64
     ; MIPS64-NEXT: RetRA

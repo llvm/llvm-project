@@ -229,3 +229,131 @@ define void @test_memcpy_inline_8bytes(ptr %dst, ptr readonly %src) {
   call void @llvm.memcpy.inline.p0.p0.i64(ptr %dst, ptr %src, i64 8, i1 false)
   ret void
 }
+
+define void @test_memcpy_inline_8bytes_align2(ptr %dst, ptr readonly %src) {
+; RV32I-LABEL: test_memcpy_inline_8bytes_align2:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    lh a2, 0(a1)
+; RV32I-NEXT:    sh a2, 0(a0)
+; RV32I-NEXT:    lh a2, 2(a1)
+; RV32I-NEXT:    sh a2, 2(a0)
+; RV32I-NEXT:    lh a2, 4(a1)
+; RV32I-NEXT:    sh a2, 4(a0)
+; RV32I-NEXT:    lh a1, 6(a1)
+; RV32I-NEXT:    sh a1, 6(a0)
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: test_memcpy_inline_8bytes_align2:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    lh a2, 0(a1)
+; RV64I-NEXT:    sh a2, 0(a0)
+; RV64I-NEXT:    lh a2, 2(a1)
+; RV64I-NEXT:    sh a2, 2(a0)
+; RV64I-NEXT:    lh a2, 4(a1)
+; RV64I-NEXT:    sh a2, 4(a0)
+; RV64I-NEXT:    lh a1, 6(a1)
+; RV64I-NEXT:    sh a1, 6(a0)
+; RV64I-NEXT:    ret
+;
+; RV32I-UNALIGNED-LABEL: test_memcpy_inline_8bytes_align2:
+; RV32I-UNALIGNED:       # %bb.0:
+; RV32I-UNALIGNED-NEXT:    lw a2, 0(a1)
+; RV32I-UNALIGNED-NEXT:    lw a1, 4(a1)
+; RV32I-UNALIGNED-NEXT:    sw a2, 0(a0)
+; RV32I-UNALIGNED-NEXT:    sw a1, 4(a0)
+; RV32I-UNALIGNED-NEXT:    ret
+;
+; RV64I-UNALIGNED-LABEL: test_memcpy_inline_8bytes_align2:
+; RV64I-UNALIGNED:       # %bb.0:
+; RV64I-UNALIGNED-NEXT:    ld a1, 0(a1)
+; RV64I-UNALIGNED-NEXT:    sd a1, 0(a0)
+; RV64I-UNALIGNED-NEXT:    ret
+  call void @llvm.memcpy.inline.p0.p0.i64(ptr align 2 %dst, ptr align 2 %src, i64 8, i1 false)
+  ret void
+}
+
+define void @test_memcpy_inline_8bytes_align4(ptr %dst, ptr readonly %src) {
+; RV32I-LABEL: test_memcpy_inline_8bytes_align4:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    lw a2, 0(a1)
+; RV32I-NEXT:    sw a2, 0(a0)
+; RV32I-NEXT:    lw a1, 4(a1)
+; RV32I-NEXT:    sw a1, 4(a0)
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: test_memcpy_inline_8bytes_align4:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    lw a2, 0(a1)
+; RV64I-NEXT:    sw a2, 0(a0)
+; RV64I-NEXT:    lw a1, 4(a1)
+; RV64I-NEXT:    sw a1, 4(a0)
+; RV64I-NEXT:    ret
+;
+; RV32I-UNALIGNED-LABEL: test_memcpy_inline_8bytes_align4:
+; RV32I-UNALIGNED:       # %bb.0:
+; RV32I-UNALIGNED-NEXT:    lw a2, 0(a1)
+; RV32I-UNALIGNED-NEXT:    lw a1, 4(a1)
+; RV32I-UNALIGNED-NEXT:    sw a2, 0(a0)
+; RV32I-UNALIGNED-NEXT:    sw a1, 4(a0)
+; RV32I-UNALIGNED-NEXT:    ret
+;
+; RV64I-UNALIGNED-LABEL: test_memcpy_inline_8bytes_align4:
+; RV64I-UNALIGNED:       # %bb.0:
+; RV64I-UNALIGNED-NEXT:    ld a1, 0(a1)
+; RV64I-UNALIGNED-NEXT:    sd a1, 0(a0)
+; RV64I-UNALIGNED-NEXT:    ret
+  call void @llvm.memcpy.inline.p0.p0.i64(ptr align 4 %dst, ptr align 4 %src, i64 8, i1 false)
+  ret void
+}
+
+define void @test_memcpy_inline_15bytes_align4(ptr %dst, ptr readonly %src) {
+; RV32I-LABEL: test_memcpy_inline_15bytes_align4:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    lw a2, 0(a1)
+; RV32I-NEXT:    sw a2, 0(a0)
+; RV32I-NEXT:    lw a2, 4(a1)
+; RV32I-NEXT:    sw a2, 4(a0)
+; RV32I-NEXT:    lw a2, 8(a1)
+; RV32I-NEXT:    sw a2, 8(a0)
+; RV32I-NEXT:    lh a2, 12(a1)
+; RV32I-NEXT:    sh a2, 12(a0)
+; RV32I-NEXT:    lbu a1, 14(a1)
+; RV32I-NEXT:    sb a1, 14(a0)
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: test_memcpy_inline_15bytes_align4:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    lw a2, 0(a1)
+; RV64I-NEXT:    sw a2, 0(a0)
+; RV64I-NEXT:    lw a2, 4(a1)
+; RV64I-NEXT:    sw a2, 4(a0)
+; RV64I-NEXT:    lw a2, 8(a1)
+; RV64I-NEXT:    sw a2, 8(a0)
+; RV64I-NEXT:    lh a2, 12(a1)
+; RV64I-NEXT:    sh a2, 12(a0)
+; RV64I-NEXT:    lbu a1, 14(a1)
+; RV64I-NEXT:    sb a1, 14(a0)
+; RV64I-NEXT:    ret
+;
+; RV32I-UNALIGNED-LABEL: test_memcpy_inline_15bytes_align4:
+; RV32I-UNALIGNED:       # %bb.0:
+; RV32I-UNALIGNED-NEXT:    lw a2, 0(a1)
+; RV32I-UNALIGNED-NEXT:    lw a3, 4(a1)
+; RV32I-UNALIGNED-NEXT:    sw a2, 0(a0)
+; RV32I-UNALIGNED-NEXT:    sw a3, 4(a0)
+; RV32I-UNALIGNED-NEXT:    lw a2, 7(a1)
+; RV32I-UNALIGNED-NEXT:    lw a1, 11(a1)
+; RV32I-UNALIGNED-NEXT:    sw a2, 7(a0)
+; RV32I-UNALIGNED-NEXT:    sw a1, 11(a0)
+; RV32I-UNALIGNED-NEXT:    ret
+;
+; RV64I-UNALIGNED-LABEL: test_memcpy_inline_15bytes_align4:
+; RV64I-UNALIGNED:       # %bb.0:
+; RV64I-UNALIGNED-NEXT:    ld a2, 0(a1)
+; RV64I-UNALIGNED-NEXT:    sd a2, 0(a0)
+; RV64I-UNALIGNED-NEXT:    ld a1, 7(a1)
+; RV64I-UNALIGNED-NEXT:    sd a1, 7(a0)
+; RV64I-UNALIGNED-NEXT:    ret
+  call void @llvm.memcpy.inline.p0.p0.i64(ptr align 4 %dst, ptr align 4 %src, i64 15, i1 false)
+  ret void
+}

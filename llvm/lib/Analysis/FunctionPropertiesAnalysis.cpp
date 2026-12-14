@@ -363,6 +363,14 @@ FunctionPropertiesPrinterPass::run(Function &F, FunctionAnalysisManager &AM) {
   return PreservedAnalyses::all();
 }
 
+void FunctionPropertiesStatisticsPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<FunctionPropertiesStatisticsPass> *>(this)
+      ->printPipeline(OS, MapClassName2PassName);
+  if (IsPreOptimization)
+    OS << "<pre-opt>";
+}
+
 PreservedAnalyses
 FunctionPropertiesStatisticsPass::run(Function &F,
                                       FunctionAnalysisManager &FAM) {

@@ -55,7 +55,6 @@
 #include "llvm/IR/MatrixBuilder.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Support/TypeSize.h"
-#include <cstdarg>
 #include <optional>
 
 using namespace clang;
@@ -172,15 +171,6 @@ static bool MustVisitNullValue(const Expr *E) {
   // it's not necessarily a simple constant and it must be evaluated
   // for its potential side effects.
   return E->getType()->isNullPtrType();
-}
-
-/// Return true if conversion to \p T has the semantics of conversion to bool:
-/// \p T is bool or an enumeration with a fixed underlying type of bool
-/// (C23 6.7.3.3p16).
-static bool hasBoolConversionSemantics(QualType T) {
-  if (const auto *ED = T->getAsEnumDecl())
-    return ED->isFixed() && ED->getIntegerType()->isBooleanType();
-  return T->isBooleanType();
 }
 
 /// If \p E is a widened promoted integer, get its base (unpromoted) type.
@@ -798,6 +788,12 @@ public:
     if (E->isStoredAsBoolean())
       return llvm::ConstantInt::get(ConvertType(E->getType()),
                                     E->getBoolValue());
+    if (E->isStoredAsStringLiteral()) {
+      auto Addr =
+          CGF.CGM.GetAddrOfConstantStringFromLiteral(E->getStringLiteral());
+      return Builder.CreatePointerBitCastOrAddrSpaceCast(
+          Addr.getPointer(), ConvertType(E->getType()));
+    }
     assert(E->getType()->isIntegerType() && "not a scalar type trait");
     assert(E->getAPValue().isInt() && "APValue type not supported");
     return llvm::ConstantInt::get(ConvertType(E->getType()),
@@ -1651,7 +1647,7 @@ Value *ScalarExprEmitter::EmitScalarConversion(Value *Src, QualType SrcType,
   // TODO(leonardchan): When necessary, add another if statement checking for
   // conversions to fixed point types from other types.
   if (SrcType->isFixedPointType()) {
-    if (hasBoolConversionSemantics(DstType))
+    if (DstType->hasBooleanConversionSemantics())
       // It is important that we check this before checking if the dest type is
       // an integer because booleans are technically integer types.
       // We do not need to check the padding bit on unsigned types if unsigned
@@ -1676,8 +1672,8 @@ Value *ScalarExprEmitter::EmitScalarConversion(Value *Src, QualType SrcType,
   QualType NoncanonicalSrcType = SrcType;
   QualType NoncanonicalDstType = DstType;
 
-  SrcType = CGF.getContext().getCanonicalType(SrcType);
-  DstType = CGF.getContext().getCanonicalType(DstType);
+  SrcType = SrcType->getCanonicalTypeUnqualified();
+  DstType = DstType->getCanonicalTypeUnqualified();
   if (SrcType == DstType) return Src;
 
   if (DstType->isVoidType()) return nullptr;
@@ -1687,7 +1683,7 @@ Value *ScalarExprEmitter::EmitScalarConversion(Value *Src, QualType SrcType,
   llvm::Type *SrcTy = Src->getType();
 
   // Handle conversions to bool first, they are special: comparisons against 0.
-  if (hasBoolConversionSemantics(DstType))
+  if (DstType->hasBooleanConversionSemantics())
     return EmitConversionToBool(Src, SrcType);
 
   llvm::Type *DstTy = ConvertType(DstType);
@@ -1895,7 +1891,7 @@ Value *ScalarExprEmitter::EmitComplexToScalarConversion(
   SrcTy = SrcTy->castAs<ComplexType>()->getElementType();
 
   // Handle conversions to bool first, they are special: comparisons against 0.
-  if (hasBoolConversionSemantics(DstTy)) {
+  if (DstTy->hasBooleanConversionSemantics()) {
     //  Complex != 0  -> (Real != 0) | (Imag != 0)
     Src.first = EmitScalarConversion(Src.first, SrcTy, DstTy, Loc);
     Src.second = EmitScalarConversion(Src.second, SrcTy, DstTy, Loc);
@@ -3024,7 +3020,8 @@ Value *ScalarExprEmitter::VisitCastExpr(CastExpr *CE) {
     CGF.EmitIgnoredExpr(E);
     return nullptr;
   }
-  case CK_MatrixCast: {
+  case CK_MatrixCast:
+  case CK_CoopMatrixCast: {
     return EmitScalarConversion(Visit(E), E->getType(), DestTy,
                                 CE->getExprLoc());
   }
@@ -3049,7 +3046,7 @@ Value *ScalarExprEmitter::VisitCastExpr(CastExpr *CE) {
   case CK_FixedPointToBoolean:
     assert(E->getType()->isFixedPointType() &&
            "Expected src type to be fixed point type");
-    assert(hasBoolConversionSemantics(DestTy) &&
+    assert(DestTy->hasBooleanConversionSemantics() &&
            "Expected dest type to be a boolean type");
     return EmitScalarConversion(Visit(E), E->getType(), DestTy,
                                 CE->getExprLoc());
@@ -3362,7 +3359,7 @@ ScalarExprEmitter::EmitScalarPrePostIncDec(const UnaryOperator *E, LValue LV,
 
   if (const AtomicType *atomicTy = type->getAs<AtomicType>()) {
     type = atomicTy->getValueType();
-    if (isInc && hasBoolConversionSemantics(type)) {
+    if (isInc && type->hasBooleanConversionSemantics()) {
       llvm::Value *True = CGF.EmitToMemory(Builder.getTrue(), type);
       if (isPre) {
         Builder.CreateStore(True, LV.getAddress(), LV.isVolatileQualified())
@@ -3378,7 +3375,7 @@ ScalarExprEmitter::EmitScalarPrePostIncDec(const UnaryOperator *E, LValue LV,
     // Special case for atomic increment / decrement on integers, emit
     // atomicrmw instructions.  We skip this if we want to be doing overflow
     // checking, and fall into the slow path with the atomic cmpxchg loop.
-    if (!hasBoolConversionSemantics(type) && type->isIntegerType() &&
+    if (!type->hasBooleanConversionSemantics() && type->isIntegerType() &&
         !(type->isUnsignedIntegerType() &&
           CGF.SanOpts.has(SanitizerKind::UnsignedIntegerOverflow)) &&
         CGF.getLangOpts().getSignedOverflowBehavior() !=
@@ -3434,7 +3431,7 @@ ScalarExprEmitter::EmitScalarPrePostIncDec(const UnaryOperator *E, LValue LV,
   //          -> bool = ((int)bool + 1 != 0)
   // An interesting aspect of this is that increment is always true.
   // Decrement does not have this property.
-  if (isInc && hasBoolConversionSemantics(type)) {
+  if (isInc && type->hasBooleanConversionSemantics()) {
     value = Builder.getTrue();
 
   // Most common case by far: integer increment.
@@ -4125,8 +4122,8 @@ LValue ScalarExprEmitter::EmitCompoundAssignLValue(
           llvm::isPowerOf2_64(StoreBits);
     } else {
       CanEmitAtomicRMW =
-          !AtomicValueTy->isBooleanType() && AtomicValueTy->isIntegerType() &&
-          ResultTy->isIntegerType() &&
+          !AtomicValueTy->hasBooleanConversionSemantics() &&
+          AtomicValueTy->isIntegerType() && ResultTy->isIntegerType() &&
           !(AtomicValueTy->isUnsignedIntegerType() &&
             CGF.SanOpts.has(SanitizerKind::UnsignedIntegerOverflow)) &&
           CGF.getLangOpts().getSignedOverflowBehavior() !=
@@ -6594,8 +6591,8 @@ Address CodeGenFunction::EmitCheckedInBoundsGEP(
     return Builder.CreateGEP(Addr, IdxList, elementType, Align, Name, NWFlags);
   }
 
-  return RawAddress(
+  return Address(
       EmitCheckedInBoundsGEP(Addr.getElementType(), Addr.emitRawPointer(*this),
                              IdxList, SignedIndices, IsSubtraction, Loc, Name),
-      elementType, Align);
+      elementType, Align, NotKnownNonNull, Addr.isInvariant());
 }
