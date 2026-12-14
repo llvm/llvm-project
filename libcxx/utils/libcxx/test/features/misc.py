@@ -222,7 +222,7 @@ features = [
     Feature(
         name="glibc-no-char8_t-support",
         when=lambda cfg: "__GLIBC__" in compilerMacros(cfg)
-        and not sourceBuilds(
+        and sourceBuilds(
             cfg,
             """
             #include <features.h>
