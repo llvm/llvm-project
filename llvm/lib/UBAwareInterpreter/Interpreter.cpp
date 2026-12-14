@@ -430,6 +430,48 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
         });
   }
 
+  /// The unary counterpart of visitFPBinOpWithResult, for operations that
+  /// compute a new value from the operand instead of only changing its sign.
+  AnyValue
+  visitFPUnOpWithResult(Type *RetTy, const FastMathFlags &FMF,
+                        const AnyValue &Operand,
+                        function_ref<APFloat(const APFloat &)> ScalarFn) {
+    DenormalMode DenormMode = getCurrentDenormalMode(RetTy);
+
+    if (!Ctx.isDefaultFPEnv())
+      reportImmediateUB() << "Non-constrained floating-point operation assumes "
+                             "default floating-point environment";
+
+    return computeUnOp(
+        RetTy, Operand, [&](const AnyValue &OperandInner) -> AnyValue {
+          if (OperandInner.isPoison())
+            return AnyValue::poison();
+
+          AnyValue ValidatedOperand =
+              handleFMFFlags(OperandInner, FMF, /*IsInput=*/true);
+          if (ValidatedOperand.isPoison())
+            return ValidatedOperand;
+
+          // Flush input denormals.
+          APFloat FOperand = handleDenormal(ValidatedOperand.asFloat(),
+                                            DenormMode.Input, /*IsInput=*/true);
+
+          APFloat RawResult = ScalarFn(FOperand);
+
+          // Flush output denormals and handle fast-math flags.
+          AnyValue FResult = handleFMFFlags(
+              handleDenormal(RawResult, DenormMode.Output, /*IsInput=*/false),
+              FMF,
+              /*IsInput=*/false);
+
+          if (FResult.isPoison())
+            return FResult;
+
+          APFloat Result = FResult.asFloat();
+          return applyNaNPropagation(Result, {&FOperand});
+        });
+  }
+
   AnyValue computeBinOp(
       Type *Ty, const AnyValue &LHS, const AnyValue &RHS,
       function_ref<AnyValue(const AnyValue &, const AnyValue &)> ScalarFn) {
@@ -2076,6 +2118,44 @@ public:
       return visitBitwiseFPUnOpWithResult(
           RetTy, FMF, Args[0],
           [](const APFloat &Operand) -> APFloat { return abs(Operand); });
+    }
+    case Intrinsic::floor:
+    case Intrinsic::ceil:
+    case Intrinsic::trunc:
+    case Intrinsic::rint:
+    case Intrinsic::nearbyint:
+    case Intrinsic::round:
+    case Intrinsic::roundeven: {
+      RoundingMode RM;
+      switch (IID) {
+      case Intrinsic::floor:
+        RM = RoundingMode::TowardNegative;
+        break;
+      case Intrinsic::ceil:
+        RM = RoundingMode::TowardPositive;
+        break;
+      case Intrinsic::trunc:
+        RM = RoundingMode::TowardZero;
+        break;
+      case Intrinsic::round:
+        RM = RoundingMode::NearestTiesToAway;
+        break;
+      case Intrinsic::roundeven:
+      // rint and nearbyint round to nearest in the default floating-point
+      // environment.
+      case Intrinsic::rint:
+      case Intrinsic::nearbyint:
+        RM = RoundingMode::NearestTiesToEven;
+        break;
+      default:
+        llvm_unreachable("Unexpected FP rounding intrinsic ID");
+      }
+      return visitFPUnOpWithResult(RetTy, FMF, Args[0],
+                                   [RM](const APFloat &Operand) -> APFloat {
+                                     APFloat Res = Operand;
+                                     Res.roundToIntegral(RM);
+                                     return Res;
+                                   });
     }
     case Intrinsic::fma: {
       return visitFPTriOpWithResult(

@@ -316,6 +316,15 @@ Makes programs 10x faster by doing Special New Thing.
 - The IR Outliner has been removed, due to lack of a maintainer and the presence
   of correctness issues.
 
+- Added `-pgo-treat-zero-mismatch-as-cold` (off by default) to opt in to
+  marking functions with hash mismatches whose recorded profile counters are
+  all zero as cold (`entry_count = 0` and `cold` attribute) during PGO profile
+  use.
+
+- Added `-pgo-treat-missing-func={none,cold,hot}` (default `none`) to control
+  how PGO profile use annotates instrumentable functions missing from the
+  profile (`cold` sets `entry_count = 0` and `cold`; `hot` sets `hot`).
+
 ### Changes to Vectorizers
 
 ### Changes to the AArch64 Backend
@@ -484,6 +493,7 @@ Makes programs 10x faster by doing Special New Thing.
   and the memory operations access only memory through their pointer
   argument. Before, each one could read and write any memory, so loads of
   loop-invariant values weren't hoisted out of loops of tile operations.
+* `-mcpu=razorlake` is now supported.
 
 * Non-temporal stores (`!nontemporal` metadata) now have the same
   memory-ordering semantics as normal stores, as is required by the LLVM IR

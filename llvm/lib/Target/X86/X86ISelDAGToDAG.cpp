@@ -1296,8 +1296,24 @@ void X86DAGToDAGISel::PreprocessISelDAG() {
     case ISD::ANY_EXTEND_VECTOR_INREG: {
       // Replace vector any extend with the zero extend equivalents so we don't
       // need 2 sets of patterns. Ignore vXi1 extensions.
-      if (!N->getValueType(0).isVector())
-        break;
+      if (!N->getValueType(0).isVector()) {
+        // Reuse an existing zext of a mask bitcast so that only one mask to
+        // GPR move is emitted.
+        SDValue N0 = N->getOperand(0);
+        if (N->getOpcode() != ISD::ANY_EXTEND ||
+            N0.getOpcode() != ISD::BITCAST ||
+            N0.getOperand(0).getValueType().getScalarType() != MVT::i1)
+          break;
+        SDNode *ZExt =
+            CurDAG->getNodeIfExists(ISD::ZERO_EXTEND, N->getVTList(), N0);
+        if (!ZExt)
+          break;
+        --I;
+        CurDAG->ReplaceAllUsesWith(N, ZExt);
+        ++I;
+        MadeChange = true;
+        continue;
+      }
 
       unsigned NewOpc;
       if (N->getOperand(0).getScalarValueSizeInBits() == 1) {
