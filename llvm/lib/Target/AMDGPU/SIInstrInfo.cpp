@@ -10527,22 +10527,31 @@ void SIInstrInfo::movePackToVALU(SIInstrWorklist &Worklist,
 
   switch (Inst.getOpcode()) {
   case AMDGPU::S_PACK_LL_B32_B16: {
-    Register ImmReg = MRI.createVirtualRegister(&AMDGPU::VGPR_32RegClass);
-    Register TmpReg = MRI.createVirtualRegister(&AMDGPU::VGPR_32RegClass);
+    // Check if the high 16 bits of Src0 are already known zero
+    bool Src0Hi16Zero = false;
+    if (Src0.isReg()) {
+      if (MachineInstr *Src0Def = MRI.getVRegDef(Src0.getReg())) {
+        unsigned Src0Opc = Src0Def->getOpcode();
+        Src0Hi16Zero = isUShortLoad(Src0Opc) || isUByteLoad(Src0Opc);
+      }
+    }
 
-    // FIXME: Can do a lot better if we know the high bits of src0 or src1 are
-    // 0.
-    BuildMI(*MBB, Inst, DL, get(AMDGPU::V_MOV_B32_e32), ImmReg)
-      .addImm(0xffff);
-
-    BuildMI(*MBB, Inst, DL, get(AMDGPU::V_AND_B32_e64), TmpReg)
-        .addReg(ImmReg)
-        .add(Src0);
-
+    // If the high 16 bits of Src0 are not already known zero, mask them first.
+    MachineOperand Lo16Src0 = Src0;
+    if (!Src0Hi16Zero) {
+      Register ImmReg = MRI.createVirtualRegister(&AMDGPU::VGPR_32RegClass);
+      Register TmpReg = MRI.createVirtualRegister(&AMDGPU::VGPR_32RegClass);
+      BuildMI(*MBB, Inst, DL, get(AMDGPU::V_MOV_B32_e32), ImmReg)
+          .addImm(0xffff);
+      BuildMI(*MBB, Inst, DL, get(AMDGPU::V_AND_B32_e64), TmpReg)
+          .addReg(ImmReg)
+          .add(Lo16Src0);
+      Lo16Src0 = MachineOperand::CreateReg(TmpReg, /*isDef=*/false);
+    }
     BuildMI(*MBB, Inst, DL, get(AMDGPU::V_LSHL_OR_B32_e64), ResultReg)
         .add(Src1)
         .addImm(16)
-        .addReg(TmpReg);
+        .add(Lo16Src0);
     break;
   }
   case AMDGPU::S_PACK_LH_B32_B16: {
