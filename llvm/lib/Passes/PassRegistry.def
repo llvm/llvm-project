@@ -60,6 +60,7 @@ MODULE_PASS("assign-guid", AssignGUIDPass())
 MODULE_PASS("assign-sections-to-globals", AssignSectionsToGlobalsPass(TM))
 MODULE_PASS("attributor", AttributorPass())
 MODULE_PASS("attributor-light", AttributorLightPass())
+MODULE_PASS("bsan", BorrowSanitizerPass())
 MODULE_PASS("called-value-propagation", CalledValuePropagationPass())
 MODULE_PASS("canonicalize-aliases", CanonicalizeAliasesPass())
 MODULE_PASS("check-debugify", NewPMCheckDebugifyPass())
@@ -192,7 +193,6 @@ MODULE_PASS("tysan", TypeSanitizerPass())
 MODULE_PASS("verify", VerifierPass())
 MODULE_PASS("view-callgraph", CallGraphViewerPass())
 MODULE_PASS("wholeprogramdevirt", WholeProgramDevirtPass())
-MODULE_PASS("bsan", BorrowSanitizerPass())
 #undef MODULE_PASS
 
 #ifndef MODULE_PASS_WITH_PARAMS
