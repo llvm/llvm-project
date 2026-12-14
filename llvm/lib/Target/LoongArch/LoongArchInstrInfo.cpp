@@ -1645,12 +1645,12 @@ bool LoongArchInstrInfo::optimizeCondBranch(MachineInstr &MI) const {
   if (!MRI.hasOneNonDBGUse(Cond.getReg()))
     return false;
 
-  MachineInstr *Cmp = MRI.getVRegDef(Cond.getReg());
-  if (!Cmp || Cmp->getParent() != MBB)
+  MachineInstr *DefMI = MRI.getVRegDef(Cond.getReg());
+  if (!DefMI || DefMI->getParent() != MBB)
     return false;
 
   unsigned NewOpc;
-  switch (Cmp->getOpcode()) {
+  switch (DefMI->getOpcode()) {
   default:
     return false;
   case LoongArch::SLT:
@@ -1663,11 +1663,20 @@ bool LoongArchInstrInfo::optimizeCondBranch(MachineInstr &MI) const {
     break;
   }
 
-  MachineOperand &LHS = Cmp->getOperand(1);
-  MachineOperand &RHS = Cmp->getOperand(2);
+  MachineOperand &LHS = DefMI->getOperand(1);
+  MachineOperand &RHS = DefMI->getOperand(2);
+  Register LHSReg = LHS.getReg();
+  Register RHSReg = RHS.getReg();
+
+  if (!((LHSReg.isVirtual() && MRI.getVRegDef(LHSReg)) ||
+        RegInfo.isConstantPhysReg(LHSReg)) ||
+      !((RHSReg.isVirtual() && MRI.getVRegDef(RHSReg)) ||
+        RegInfo.isConstantPhysReg(RHSReg)))
+    return false;
+
   BuildMI(*MBB, MI, MI.getDebugLoc(), get(NewOpc))
-      .addReg(LHS.getReg())
-      .addReg(RHS.getReg())
+      .addReg(LHSReg)
+      .addReg(RHSReg)
       .addMBB(MI.getOperand(1).getMBB());
   LHS.setIsKill(false);
   RHS.setIsKill(false);
