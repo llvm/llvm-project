@@ -11,6 +11,9 @@ float global[] = {1,2,3};
 /* These cases should error */
 
 // expected-error@+1 {{definition of variable with array type needs an explicit size or an initializer}}
+tdef tdefArr;
+
+// expected-error@+1 {{definition of variable with array type needs an explicit size or an initializer}}
 extern float externalval[];
 
 // expected-error@+1 {{definition of variable with array type needs an explicit size or an initializer}}

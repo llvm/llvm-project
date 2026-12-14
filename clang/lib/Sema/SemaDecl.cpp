@@ -14811,8 +14811,8 @@ void Sema::ActOnUninitializedDecl(Decl *RealDecl) {
     // Provide a specific diagnostic for uninitialized variable definitions
     // with incomplete array type, unless it is a global unbounded HLSL resource
     // array.
-    if (!Var->isInvalidDecl() && Type->isIncompleteArrayType() &&
-        getLangOpts().HLSL &&
+    if (getLangOpts().HLSL && !Var->isInvalidDecl() &&
+        Type->isIncompleteArrayType() &&
         !(Var->getDeclContext()->isFileContext() &&
           Type->isHLSLResourceRecordArray())) {
       if (Var->isConstexpr())
