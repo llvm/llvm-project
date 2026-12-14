@@ -28,6 +28,6 @@ LLVMInitializeSystemZTargetInfo() {
   RegisterTarget<Triple::systemz, /*HasJIT=*/true> X(
       getTheSystemZTarget(), "systemz", "SystemZ", "SystemZ");
 
-  RegisterTarget<Triple::systemz32, /*HasJIT=*/true> Y(
+  RegisterTarget<Triple::systemz32, /*HasJIT=*/false> Y(
       getTheSystemZ32Target(), "systemz32", "SystemZ32", "SystemZ32");
 }
