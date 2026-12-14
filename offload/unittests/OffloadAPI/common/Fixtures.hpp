@@ -468,15 +468,12 @@ inline DeviceSetsVec groupedCompatibleDevices() {
   return Res;
 }
 
-// A device out of a set of devices: its handle, its position in the set and
-// its product name.
 struct DeviceDesc {
   ol_device_handle_t Handle;
   size_t Index;
   std::string Name;
 
-  // For test messages, e.g. `#1 (Intel(R) Arc(TM) B580 Graphics)`.
-  std::string str() const {
+  std::string displayName() const {
     return "#" + std::to_string(Index) + " (" + Name + ")";
   }
 };

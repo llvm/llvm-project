@@ -314,8 +314,8 @@ TEST_P(olMemcpy3DMultiDeviceTest, InvalidQueueWrongDevice) {
   ol_dimensions_t Zero = {0, 0, 0};
 
   for (const auto &[Dst, Other] : allAdjacentDevicePairs(Devices)) {
-    SCOPED_TRACE("Copy on device " + Dst.str() + ", queue of device " +
-                 Other.str());
+    SCOPED_TRACE("Copy on device " + Dst.displayName() + ", queue of device " +
+                 Other.displayName());
     void *Alloc;
     ASSERT_SUCCESS(
         olMemAlloc(Context, Dst.Handle, OL_ALLOC_TYPE_DEVICE, Total, &Alloc));
@@ -361,7 +361,8 @@ TEST_P(olMemcpy3DMultiDeviceTest, SuccessDtoDSync) {
   ol_dimensions_t Extent = {10, 3, 2};
 
   for (const auto &[Src, Dst] : allAdjacentDevicePairs(Devices)) {
-    SCOPED_TRACE("Device " + Src.str() + " -> Device " + Dst.str());
+    SCOPED_TRACE("Device " + Src.displayName() + " -> Device " +
+                 Dst.displayName());
     std::vector<uint8_t> Output(Total, 0);
 
     void *A, *B;
