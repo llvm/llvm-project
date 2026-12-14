@@ -18,4 +18,5 @@ attributes #0 = { "branch-target-enforcement" }
 ; ASM-NEXT:	.word	4
 ; ASM-NEXT:	.word	3
 
-; OBJ: Properties: aarch64 feature: BTI, PAC
+; OBJ:      Properties: generic feature: frame-chain
+; OBJ-NEXT: aarch64 feature: BTI, PAC
