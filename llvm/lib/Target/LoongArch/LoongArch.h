@@ -39,7 +39,18 @@ bool lowerLoongArchMachineOperandToMCOperand(const MachineOperand &MO,
                                              MCOperand &MCOp,
                                              const AsmPrinter &AP);
 
-FunctionPass *createLoongArchAvoidStoreForwardingBlocksPass();
+class LoongArchAvoidStoreForwardingBlocksPass
+    : public OptionalPassInfoMixin<LoongArchAvoidStoreForwardingBlocksPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
+};
+
+FunctionPass *createLoongArchAvoidStoreForwardingBlocksLegacyPass();
 
 class LoongArchDeadRegisterDefinitionsPass
     : public OptionalPassInfoMixin<LoongArchDeadRegisterDefinitionsPass> {
@@ -126,7 +137,7 @@ public:
 
 FunctionPass *createLoongArchLateBranchOptLegacyPass();
 void initializeLoongArchAsmPrinterPass(PassRegistry &);
-void initializeLoongArchAvoidSFBPass(PassRegistry &);
+void initializeLoongArchAvoidSFBLegacyPass(PassRegistry &);
 void initializeLoongArchDAGToDAGISelLegacyPass(PassRegistry &);
 void initializeLoongArchDeadRegisterDefinitionsLegacyPass(PassRegistry &);
 void initializeLoongArchExpandAtomicPseudoLegacyPass(PassRegistry &);

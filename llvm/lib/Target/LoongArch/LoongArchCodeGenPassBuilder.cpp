@@ -101,6 +101,8 @@ void LoongArchCodeGenPassBuilder::addPreRegAlloc(PassManagerWrapper &PMW) {
   if (getOptLevel() != CodeGenOptLevel::None &&
       getTM().getCLOpts().merge_offset)
     addMachineFunctionPass(LoongArchMergeBaseOffsetPass(), PMW);
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addMachineFunctionPass(LoongArchAvoidStoreForwardingBlocksPass(), PMW);
 }
 
 Error LoongArchCodeGenPassBuilder::addRegAssignAndRewriteFast(

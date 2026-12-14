@@ -35,6 +35,7 @@
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/InitializePasses.h"
 #include <map>
@@ -64,22 +65,12 @@ namespace {
 
 using DisplacementSizeMap = std::map<int64_t, unsigned>;
 
-class LoongArchAvoidSFB : public MachineFunctionPass {
+class LoongArchAvoidSFBImpl {
 public:
-  static char ID;
-  LoongArchAvoidSFB() : MachineFunctionPass(ID) {}
+  LoongArchAvoidSFBImpl(AliasAnalysis *AA, MachineLoopInfo *MLI)
+      : AA(AA), MLI(MLI) {}
 
-  StringRef getPassName() const override { return LOONGARCH_AVOID_SFB_NAME; }
-
-  bool runOnMachineFunction(MachineFunction &MF) override;
-
-  void getAnalysisUsage(AnalysisUsage &AU) const override {
-    AU.setPreservesCFG();
-    AU.addRequired<AAResultsWrapperPass>();
-    AU.addRequired<MachineLoopInfoWrapperPass>();
-    AU.addPreserved<MachineLoopInfoWrapperPass>();
-    MachineFunctionPass::getAnalysisUsage(AU);
-  }
+  bool run(MachineFunction &MF);
 
 private:
   MachineRegisterInfo *MRI = nullptr;
@@ -116,19 +107,41 @@ private:
                  int64_t StoreDisp, unsigned Size, int64_t Offset);
 };
 
+class LoongArchAvoidSFBLegacy : public MachineFunctionPass {
+public:
+  static char ID;
+  LoongArchAvoidSFBLegacy() : MachineFunctionPass(ID) {}
+
+  StringRef getPassName() const override { return LOONGARCH_AVOID_SFB_NAME; }
+
+  bool runOnMachineFunction(MachineFunction &MF) override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
+
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.setPreservesCFG();
+    AU.addRequired<AAResultsWrapperPass>();
+    AU.addRequired<MachineLoopInfoWrapperPass>();
+    AU.addPreserved<MachineLoopInfoWrapperPass>();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
+};
+
 } // end anonymous namespace
 
-char LoongArchAvoidSFB::ID = 0;
+char LoongArchAvoidSFBLegacy::ID = 0;
 
-INITIALIZE_PASS_BEGIN(LoongArchAvoidSFB, DEBUG_TYPE, LOONGARCH_AVOID_SFB_NAME,
-                      false, false)
+INITIALIZE_PASS_BEGIN(LoongArchAvoidSFBLegacy, DEBUG_TYPE,
+                      LOONGARCH_AVOID_SFB_NAME, false, false)
 INITIALIZE_PASS_DEPENDENCY(AAResultsWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
-INITIALIZE_PASS_END(LoongArchAvoidSFB, DEBUG_TYPE, LOONGARCH_AVOID_SFB_NAME,
-                    false, false)
+INITIALIZE_PASS_END(LoongArchAvoidSFBLegacy, DEBUG_TYPE,
+                    LOONGARCH_AVOID_SFB_NAME, false, false)
 
-FunctionPass *llvm::createLoongArchAvoidStoreForwardingBlocksPass() {
-  return new LoongArchAvoidSFB();
+FunctionPass *llvm::createLoongArchAvoidStoreForwardingBlocksLegacyPass() {
+  return new LoongArchAvoidSFBLegacy();
 }
 
 static bool isPotentialBlockedMemCpyLd(unsigned Opcode) {
@@ -207,8 +220,8 @@ static bool hasEncodableDisps(MachineInstr *MI, unsigned Size) {
 // its block and in its predecessors and, if it is in a loop, those after it in
 // its block (previous iteration). Stop at calls and after SFBInspectionLimit
 // instructions, beyond which a blocked store has likely completed.
-SmallVector<LoongArchAvoidSFB::PotentialBlocker, 4>
-LoongArchAvoidSFB::findPotentialBlockers(MachineInstr *LoadInst) {
+SmallVector<LoongArchAvoidSFBImpl::PotentialBlocker, 4>
+LoongArchAvoidSFBImpl::findPotentialBlockers(MachineInstr *LoadInst) {
   SmallVector<PotentialBlocker, 4> PotentialBlockers;
   MachineBasicBlock *MBB = LoadInst->getParent();
   MachineLoop *L = MLI->getLoopFor(MBB);
@@ -257,7 +270,7 @@ LoongArchAvoidSFB::findPotentialBlockers(MachineInstr *LoadInst) {
 // Whether the store may write bytes that the load reads in a later iteration.
 // Also require a common underlying object, so that copies between different
 // buffers keep using vector accesses.
-bool LoongArchAvoidSFB::mayAliasAcrossIterations(
+bool LoongArchAvoidSFBImpl::mayAliasAcrossIterations(
     const MachineMemOperand &LdMMO, const MachineMemOperand &StMMO) const {
   const Value *LdVal = LdMMO.getValue();
   const Value *StVal = StMMO.getValue();
@@ -274,10 +287,11 @@ bool LoongArchAvoidSFB::mayAliasAcrossIterations(
   return any_of(StObjs, [&](const Value *V) { return LdSet.contains(V); });
 }
 
-void LoongArchAvoidSFB::buildCopy(MachineInstr *LoadInst, unsigned NLoadOpcode,
-                                  int64_t LoadDisp, MachineInstr *StoreInst,
-                                  unsigned NStoreOpcode, int64_t StoreDisp,
-                                  unsigned Size, int64_t Offset) {
+void LoongArchAvoidSFBImpl::buildCopy(MachineInstr *LoadInst,
+                                      unsigned NLoadOpcode, int64_t LoadDisp,
+                                      MachineInstr *StoreInst,
+                                      unsigned NStoreOpcode, int64_t StoreDisp,
+                                      unsigned Size, int64_t Offset) {
   MachineOperand &LoadBase = getBaseOperand(LoadInst);
   MachineOperand &StoreBase = getBaseOperand(StoreInst);
   MachineBasicBlock *MBB = LoadInst->getParent();
@@ -307,9 +321,10 @@ void LoongArchAvoidSFB::buildCopy(MachineInstr *LoadInst, unsigned NLoadOpcode,
   LLVM_DEBUG(NewStore->dump());
 }
 
-void LoongArchAvoidSFB::buildCopies(int Size, MachineInstr *LoadInst,
-                                    int64_t LdDispImm, MachineInstr *StoreInst,
-                                    int64_t StDispImm, int64_t Offset) {
+void LoongArchAvoidSFBImpl::buildCopies(int Size, MachineInstr *LoadInst,
+                                        int64_t LdDispImm,
+                                        MachineInstr *StoreInst,
+                                        int64_t StDispImm, int64_t Offset) {
   static const struct {
     int Size;
     unsigned LoadOpc, StoreOpc;
@@ -339,7 +354,7 @@ void LoongArchAvoidSFB::buildCopies(int Size, MachineInstr *LoadInst,
   assert(Size == 0 && "Wrong size division");
 }
 
-void LoongArchAvoidSFB::findPotentiallyBlockedCopies(MachineFunction &MF) {
+void LoongArchAvoidSFBImpl::findPotentiallyBlockedCopies(MachineFunction &MF) {
   for (auto &MBB : MF)
     for (auto &MI : MBB) {
       if (!isPotentialBlockedMemCpyLd(MI.getOpcode()))
@@ -367,7 +382,7 @@ void LoongArchAvoidSFB::findPotentiallyBlockedCopies(MachineFunction &MF) {
     }
 }
 
-void LoongArchAvoidSFB::breakBlockedCopies(
+void LoongArchAvoidSFBImpl::breakBlockedCopies(
     MachineInstr *LoadInst, MachineInstr *StoreInst,
     const DisplacementSizeMap &BlockingStoresDispSizeMap) {
   int64_t LdDispImm = getDispOperand(LoadInst).getImm();
@@ -459,8 +474,8 @@ removeRedundantBlockingStores(DisplacementSizeMap &BlockingStoresDispSizeMap) {
     BlockingStoresDispSizeMap.insert(Disp);
 }
 
-bool LoongArchAvoidSFB::runOnMachineFunction(MachineFunction &MF) {
-  if (skipFunction(MF.getFunction()) || MF.getFunction().hasOptSize())
+bool LoongArchAvoidSFBImpl::run(MachineFunction &MF) {
+  if (MF.getFunction().hasOptSize())
     return false;
 
   const auto &ST = MF.getSubtarget<LoongArchSubtarget>();
@@ -470,8 +485,6 @@ bool LoongArchAvoidSFB::runOnMachineFunction(MachineFunction &MF) {
   MRI = &MF.getRegInfo();
   assert(MRI->isSSA() && "Expected MIR to be in SSA form");
   TII = ST.getInstrInfo();
-  AA = &getAnalysis<AAResultsWrapperPass>().getAAResults();
-  MLI = &getAnalysis<MachineLoopInfoWrapperPass>().getLI();
   LLVM_DEBUG(dbgs() << "Start LoongArchAvoidStoreForwardBlocks\n";);
   // Look for a load then a store which look like a memcpy.
   findPotentiallyBlockedCopies(MF);
@@ -542,4 +555,29 @@ bool LoongArchAvoidSFB::runOnMachineFunction(MachineFunction &MF) {
   LLVM_DEBUG(dbgs() << "End LoongArchAvoidStoreForwardBlocks\n";);
 
   return Changed;
+}
+
+bool LoongArchAvoidSFBLegacy::runOnMachineFunction(MachineFunction &MF) {
+  if (skipFunction(MF.getFunction()))
+    return false;
+
+  AliasAnalysis *AA = &getAnalysis<AAResultsWrapperPass>().getAAResults();
+  MachineLoopInfo *MLI = &getAnalysis<MachineLoopInfoWrapperPass>().getLI();
+  return LoongArchAvoidSFBImpl(AA, MLI).run(MF);
+}
+
+PreservedAnalyses LoongArchAvoidStoreForwardingBlocksPass::run(
+    MachineFunction &MF, MachineFunctionAnalysisManager &MFAM) {
+  AliasAnalysis *AA =
+      &MFAM.getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)
+           .getManager()
+           .getResult<AAManager>(MF.getFunction());
+  MachineLoopInfo *MLI = &MFAM.getResult<MachineLoopAnalysis>(MF);
+  if (!LoongArchAvoidSFBImpl(AA, MLI).run(MF))
+    return PreservedAnalyses::all();
+
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  PA.preserve<MachineLoopAnalysis>();
+  return PA;
 }
