@@ -2179,6 +2179,19 @@ S<1, 2, 3> s3;
 
 }
 
+namespace GH230945 {
+
+template<typename T, typename U> concept Same = __is_same(T, U);
+
+struct X {};
+
+template<auto V> concept C = Same<decltype(V), X>;
+template<auto V> concept Fwd = C<V>;
+
+static_assert(Fwd<X{}>);
+
+}
+
 namespace GH246008 {
 template <class T, class U> concept same_as = __is_same(T, U);
 template <class T> T &&declval();
