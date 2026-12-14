@@ -226,6 +226,8 @@ getFieldDescriptorKindForDie(CompilerType type, const DWARFDIE &die) {
   auto type_class = type.GetTypeClass();
   switch (type_class) {
   case lldb::eTypeClassClass:
+    if (DWARFASTParserSwift::HasSwiftFlagAnnotation(die, "swift.ObjCClass"))
+      return swift::reflection::FieldDescriptorKind::ObjCClass;
     return swift::reflection::FieldDescriptorKind::Class;
   case lldb::eTypeClassStruct:
     return swift::reflection::FieldDescriptorKind::Struct;
@@ -337,6 +339,7 @@ public:
     switch (Kind) {
     case swift::reflection::FieldDescriptorKind::Struct:
     case swift::reflection::FieldDescriptorKind::Class:
+    case swift::reflection::FieldDescriptorKind::ObjCClass:
       return getFieldRecordsFromStructOrClass(m_die, dwarf_parser);
     case swift::reflection::FieldDescriptorKind::Enum:
       return getFieldRecordsFromEnum(m_die, dwarf_parser);
