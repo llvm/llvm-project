@@ -945,13 +945,12 @@ void SIFrameLowering::emitEntryFunctionEpilogue(MachineFunction &MF,
   const SIMachineFunctionInfo *MFI = MF.getInfo<SIMachineFunctionInfo>();
   const DebugLoc &DL = MBBI->getDebugLoc();
 
-  Register SPReg = MFI->getStackPtrOffsetReg();
-  assert(SPReg != AMDGPU::SP_REG);
-
   // We need to either reset SP to point before the local variables, or to
   // initialize it in case we skipped it in the prologue. In either case,
   // the SP needs to be either 0 or point right after the space reserved for
-  // CWSR (which the prologue conveniently puts in FP).
+  // CWSR (which the prologue conveniently puts in FP). Use s32 since that's
+  // where the chain callees expect their SP.
+  Register SPReg = AMDGPU::SGPR32;
   if (mayReserveScratchForCWSR(MF)) {
     assert(hasFP(MF));
     Register FPReg = MFI->getFrameOffsetReg();
