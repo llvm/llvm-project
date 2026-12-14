@@ -138,7 +138,8 @@ LLVMContext &BasicBlock::getContext() const {
 
 template <> void llvm::InstructionListTraits::nodeInserted(Instruction &I) {
   BasicBlock *BB = getListOwner();
-  BB->invalidateOrders();
+  if (!BB->takeAssignedOrder())
+    BB->invalidateOrders();
   if (Function *F = BB->getParent())
     I.Number = F->NextInstNum++;
 }
@@ -147,10 +148,12 @@ template <>
 void llvm::InstructionListTraits::nodesTransferred(BasicBlock *OldOwner,
                                                    iterator First,
                                                    iterator Last) {
-  // Adding nodes, even within the same block, invalidates the ordering. The
-  // list that we removed the nodes from still has a valid ordering.
+  // Adding nodes, even within the same block, invalidates the ordering unless
+  // they were given order numbers for their new position. The list that we
+  // removed the nodes from still has a valid ordering.
   BasicBlock *BB = getListOwner();
-  BB->invalidateOrders();
+  if (!BB->takeAssignedOrder())
+    BB->invalidateOrders();
   // Instructions moved from another function, or from outside any function,
   // get new numbers.
   Function *F = BB->getParent();
@@ -634,15 +637,46 @@ std::optional<uint64_t> BasicBlock::getIrrLoopHeaderWeight() const {
   return std::nullopt;
 }
 
+/// Distance between the order numbers of consecutive instructions after
+/// renumbering. The numbers in between are for instructions inserted later.
+static constexpr unsigned InstrOrderStride = 1 << 10;
+
 void BasicBlock::renumberInstructions() {
-  unsigned Order = 0;
-  for (Instruction &I : *this)
-    I.Order = Order++;
+  auto Number = [this](unsigned Stride) {
+    uint64_t Order = 0;
+    for (Instruction &I : *this) {
+      Order += Stride;
+      if (Order > std::numeric_limits<unsigned>::max())
+        return false;
+      I.Order = Order;
+    }
+    return true;
+  };
+  // Number consecutively if the block is too large to leave gaps.
+  if (!Number(InstrOrderStride))
+    Number(1);
 
   // Set the bit to indicate that the instruction order valid and cached.
   SubclassOptionalData |= InstrOrderValid;
 
   NumInstrRenumberings++;
+}
+
+void BasicBlock::assignOrderBefore(Instruction &I, const_iterator Pos) {
+  if (!isInstrOrderValid())
+    return;
+  const Instruction *Prev = Pos == begin() ? nullptr : &*std::prev(Pos);
+  const Instruction *Next = Pos == end() ? nullptr : &*Pos;
+  assert(Prev != &I && Next != &I && "Instruction is already in place");
+  // The numbers I may take are [Lo, Hi). At the end of the block, Hi is such
+  // that I ends up InstrOrderStride after Prev.
+  uint64_t Lo = Prev ? uint64_t(Prev->Order) + 1 : 0;
+  uint64_t Hi = Next ? Next->Order : Lo + 2 * InstrOrderStride - 1;
+  Hi = std::min(Hi, uint64_t(std::numeric_limits<unsigned>::max()) + 1);
+  if (Lo >= Hi)
+    return;
+  I.Order = Lo + (Hi - Lo) / 2;
+  SubclassOptionalData |= InstrOrderAssigned;
 }
 
 void BasicBlock::flushTerminatorDbgRecords() {
