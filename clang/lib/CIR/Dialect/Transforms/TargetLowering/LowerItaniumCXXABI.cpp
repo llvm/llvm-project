@@ -967,7 +967,7 @@ mlir::Value LowerARMCXXABI::readArrayCookieImpl(
       builder, loc, countPtrTy, cir::CastKind::bitcast, countBytePtr);
   return cir::LoadOp::create(
       builder, loc, countPtr, /*isDeref=*/false, /*isVolatile=*/false,
-      /*isNontemporal=*/false, builder.getI64IntegerAttr(countAlignment),
+      /*isNontemporal=*/false, builder.getAlignmentAttr(countAlignment),
       cir::SyncScopeKindAttr(), cir::MemOrderAttr(),
       /*invariant=*/false, /*tbaa=*/{});
 }
