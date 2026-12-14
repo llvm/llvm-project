@@ -146,7 +146,7 @@ static bool emitFeaturesAux(const Record *Owner, StringRef TargetName,
                             const Init &Val, bool ParenIfBinOp,
                             raw_ostream &OS) {
   return emitPredicateDag(Owner, Val, ParenIfBinOp, OS,
-                          [&](const Init &Leaf, raw_ostream &OS) {
+                          [&](const Init &Leaf, bool, raw_ostream &OS) {
                             return emitFeatureBitLeaf(TargetName, Leaf, OS);
                           });
 }

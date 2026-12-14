@@ -2,11 +2,11 @@
 // correctly inverts the Zibi branch-with-immediate instructions
 // (beqi/bnei) when the hot successor becomes the fallthrough block.
 
-// RUN: %clang %cflags64 -march=rv64gc_zibi0p1 -menable-experimental-extensions \
+// RUN: %clang %cflags64 -march=rv64gc_zibi1p0 \
 // RUN:   -Wl,-q %s -o %t
 // RUN: link_fdata --no-lbr %s %t %t.fdata
 // RUN: llvm-bolt %t -o %t.bolt --data %t.fdata --reorder-blocks=ext-tsp
-// RUN: llvm-objdump -d --no-show-raw-insn --mattr=+experimental-zibi %t.bolt \
+// RUN: llvm-objdump -d --no-show-raw-insn --mattr=+zibi %t.bolt \
 // RUN:   | FileCheck %s
 
   .globl invert_beqi

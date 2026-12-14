@@ -284,6 +284,27 @@ Returns the total grid size in the Z dimension.
 }];
 }
 
+def DocABIWaveId : Documentation {
+  let Category = DocCatAMDGPUABI;
+  let Content = [{
+Returns the wave ID of the current wave in the workgroup.
+Under compute ABIs (OpenCL, HIP) and in compute shoders, this has the property
+that `lane_id + wave_size * wave_id` is equal to the lane's flattened workitem ID
+`(threadIdx.x + blockDim.x * (threadIdx.y + blockDim.y * threadIdx.z))`.
+
+Only available on targets that support architected SGPRs (currently gfx12+).
+}];
+}
+
+def DocABIDispatchIndex : Documentation {
+  let Category = DocCatAMDGPUABI;
+  let Content = [{
+Returns the dispatch index for this dispatch as defined by the runtime.
+
+Only available on targets that support architected SGPRs (currently gfx12+).
+}];
+}
+
 //===----------------------------------------------------------------------===//
 // WMMA (Wave Matrix Multiply-Accumulate) Builtins
 //===----------------------------------------------------------------------===//

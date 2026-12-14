@@ -17,12 +17,12 @@
 // CHECK-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8, !tbaa [[DOUBLEPTR_TBAA8:![0-9]+]]
 // CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[LOCAL]])
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[C_ADDR]], align 8, !tbaa [[ANYPTR_TBAA6]]
-// CHECK-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[TMP0]], i32 0, i32 0
+// CHECK-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK-NEXT:    [[DOTREAL:%.*]] = load double, ptr [[DOTREALP]], align 8, !tbaa [[DOUBLE_TBAA10:![0-9]+]]
-// CHECK-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[TMP0]], i32 0, i32 1
+// CHECK-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 8
 // CHECK-NEXT:    [[DOTIMAG:%.*]] = load double, ptr [[DOTIMAGP]], align 8, !tbaa [[DOUBLE_TBAA10]]
-// CHECK-NEXT:    [[LOCAL_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[LOCAL]], i32 0, i32 0
-// CHECK-NEXT:    [[LOCAL_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[LOCAL]], i32 0, i32 1
+// CHECK-NEXT:    [[LOCAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[LOCAL]], i64 0
+// CHECK-NEXT:    [[LOCAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[LOCAL]], i64 8
 // CHECK-NEXT:    store double [[DOTREAL]], ptr [[LOCAL_REALP]], align 8, !tbaa [[DOUBLE_TBAA10]]
 // CHECK-NEXT:    store double [[DOTIMAG]], ptr [[LOCAL_IMAGP]], align 8, !tbaa [[DOUBLE_TBAA10]]
 // CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[D]])
@@ -46,13 +46,13 @@ void load_double_complex_and_scalar(_Complex double *c, double *s) {
 // CHECK-NEXT:    store ptr [[A]], ptr [[A_ADDR]], align 8, !tbaa [[ANYPTR_TBAA6]]
 // CHECK-NEXT:    store ptr [[B]], ptr [[B_ADDR]], align 8, !tbaa [[ANYPTR_TBAA6]]
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[A_ADDR]], align 8, !tbaa [[ANYPTR_TBAA6]]
-// CHECK-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[TMP0]], i32 0, i32 0
+// CHECK-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK-NEXT:    [[DOTREAL:%.*]] = load float, ptr [[DOTREALP]], align 4, !tbaa [[FLOAT_TBAA12:![0-9]+]]
-// CHECK-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[TMP0]], i32 0, i32 1
+// CHECK-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
 // CHECK-NEXT:    [[DOTIMAG:%.*]] = load float, ptr [[DOTIMAGP]], align 4, !tbaa [[FLOAT_TBAA12]]
 // CHECK-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[B_ADDR]], align 8, !tbaa [[ANYPTR_TBAA6]]
-// CHECK-NEXT:    [[DOTREALP1:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[TMP1]], i32 0, i32 0
-// CHECK-NEXT:    [[DOTIMAGP2:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[TMP1]], i32 0, i32 1
+// CHECK-NEXT:    [[DOTREALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
+// CHECK-NEXT:    [[DOTIMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK-NEXT:    store float [[DOTREAL]], ptr [[DOTREALP1]], align 4, !tbaa [[FLOAT_TBAA12]]
 // CHECK-NEXT:    store float [[DOTIMAG]], ptr [[DOTIMAGP2]], align 4, !tbaa [[FLOAT_TBAA12]]
 // CHECK-NEXT:    ret void
@@ -75,15 +75,15 @@ struct S {
 // CHECK-NEXT:    store ptr [[A]], ptr [[A_ADDR]], align 8, !tbaa [[_ZTS1SPTR_TBAA14:![0-9]+]]
 // CHECK-NEXT:    store ptr [[B]], ptr [[B_ADDR]], align 8, !tbaa [[_ZTS1SPTR_TBAA14]]
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[A_ADDR]], align 8, !tbaa [[_ZTS1SPTR_TBAA14]]
-// CHECK-NEXT:    [[Z:%.*]] = getelementptr inbounds nuw [[STRUCT_S:%.*]], ptr [[TMP0]], i32 0, i32 1
-// CHECK-NEXT:    [[Z_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[Z]], i32 0, i32 0
+// CHECK-NEXT:    [[Z:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 8
+// CHECK-NEXT:    [[Z_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[Z]], i64 0
 // CHECK-NEXT:    [[Z_REAL:%.*]] = load double, ptr [[Z_REALP]], align 8, !tbaa [[DOUBLE_TBAA10]]
-// CHECK-NEXT:    [[Z_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[Z]], i32 0, i32 1
+// CHECK-NEXT:    [[Z_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[Z]], i64 8
 // CHECK-NEXT:    [[Z_IMAG:%.*]] = load double, ptr [[Z_IMAGP]], align 8, !tbaa [[DOUBLE_TBAA10]]
 // CHECK-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[B_ADDR]], align 8, !tbaa [[_ZTS1SPTR_TBAA14]]
-// CHECK-NEXT:    [[Z1:%.*]] = getelementptr inbounds nuw [[STRUCT_S]], ptr [[TMP1]], i32 0, i32 1
-// CHECK-NEXT:    [[Z1_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[Z1]], i32 0, i32 0
-// CHECK-NEXT:    [[Z1_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[Z1]], i32 0, i32 1
+// CHECK-NEXT:    [[Z1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 8
+// CHECK-NEXT:    [[Z1_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[Z1]], i64 0
+// CHECK-NEXT:    [[Z1_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[Z1]], i64 8
 // CHECK-NEXT:    store double [[Z_REAL]], ptr [[Z1_REALP]], align 8, !tbaa [[DOUBLE_TBAA10]]
 // CHECK-NEXT:    store double [[Z_IMAG]], ptr [[Z1_IMAGP]], align 8, !tbaa [[DOUBLE_TBAA10]]
 // CHECK-NEXT:    ret void
@@ -106,13 +106,13 @@ union U {
 // CHECK-NEXT:    store ptr [[A]], ptr [[A_ADDR]], align 8, !tbaa [[_ZTS1UPTR_TBAA16:![0-9]+]]
 // CHECK-NEXT:    store ptr [[B]], ptr [[B_ADDR]], align 8, !tbaa [[_ZTS1UPTR_TBAA16]]
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[A_ADDR]], align 8, !tbaa [[_ZTS1UPTR_TBAA16]]
-// CHECK-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[TMP0]], i32 0, i32 0
+// CHECK-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK-NEXT:    [[DOTREAL:%.*]] = load double, ptr [[DOTREALP]], align 8, !tbaa [[CHAR_TBAA18:![0-9]+]]
-// CHECK-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[TMP0]], i32 0, i32 1
+// CHECK-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 8
 // CHECK-NEXT:    [[DOTIMAG:%.*]] = load double, ptr [[DOTIMAGP]], align 8, !tbaa [[CHAR_TBAA18]]
 // CHECK-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[B_ADDR]], align 8, !tbaa [[_ZTS1UPTR_TBAA16]]
-// CHECK-NEXT:    [[DOTREALP1:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[TMP1]], i32 0, i32 0
-// CHECK-NEXT:    [[DOTIMAGP2:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[TMP1]], i32 0, i32 1
+// CHECK-NEXT:    [[DOTREALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
+// CHECK-NEXT:    [[DOTIMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 8
 // CHECK-NEXT:    store double [[DOTREAL]], ptr [[DOTREALP1]], align 8, !tbaa [[CHAR_TBAA18]]
 // CHECK-NEXT:    store double [[DOTIMAG]], ptr [[DOTIMAGP2]], align 8, !tbaa [[CHAR_TBAA18]]
 // CHECK-NEXT:    ret void

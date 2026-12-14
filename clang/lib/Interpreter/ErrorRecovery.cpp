@@ -185,9 +185,8 @@ private:
     repairLexicalChain(DC);
   }
 
-  template <typename T>
-  void removeSpec(llvm::FoldingSetVector<T> &FSV,
-                  llvm::function_ref<bool(const void *)> ShouldStop) {
+  template <typename T, typename Predicate>
+  void removeSpec(llvm::FoldingSetVector<T> &FSV, Predicate &&ShouldStop) {
     SmallVector<T *, 8> Remaining;
 
     for (T &Node : FSV) {
@@ -783,8 +782,8 @@ void ASTDeclUnmerger::VisitClassTemplateDecl(ClassTemplateDecl *CT) {
   // Restore Decl.
   if (Record().has(MutationKind::SpecializationAdded)) {
     auto &Specs = CT->getSpecializations();
-    removeSpec(Specs, [&](const void *Ptr) -> bool {
-      return Tracker.isFromThisPTU(Ptr, ID);
+    removeSpec(Specs, [&](const ClassTemplateSpecializationDecl *D) -> bool {
+      return Tracker.isFromThisPTU(D, ID);
     });
   }
 }
@@ -803,6 +802,13 @@ void ASTDeclUnmerger::VisitFunctionTemplateDecl(FunctionTemplateDecl *FTD) {
     return;
 
   // Restore Decl.
+  if (Record().has(MutationKind::SpecializationAdded)) {
+    auto &Specs = FTD->getSpecializations();
+    removeSpec(Specs,
+               [&](const FunctionTemplateSpecializationInfo *It) -> bool {
+                 return Tracker.isFromThisPTU(It->getFunction(), ID);
+               });
+  }
 }
 
 void ASTDeclUnmerger::VisitVarTemplateDecl(VarTemplateDecl *VTD) {
@@ -819,6 +825,12 @@ void ASTDeclUnmerger::VisitVarTemplateDecl(VarTemplateDecl *VTD) {
     return;
 
   // Restore Decl.
+  if (Record().has(MutationKind::SpecializationAdded)) {
+    auto &Specs = VTD->getSpecializations();
+    removeSpec(Specs, [&](const VarTemplateSpecializationDecl *D) -> bool {
+      return Tracker.isFromThisPTU(D, ID);
+    });
+  }
 }
 
 void ASTDeclUnmerger::VisitNamespaceAliasDecl(NamespaceAliasDecl *D) {
@@ -979,6 +991,16 @@ void PTUMutationRecorder::noteTemplateDeclMutation(const TemplateT *TD,
 
 void PTUMutationRecorder::AddedCXXTemplateSpecialization(
     const ClassTemplateDecl *TD, const ClassTemplateSpecializationDecl *D) {
+  noteTemplateDeclMutation(TD, D);
+}
+
+void PTUMutationRecorder::AddedCXXTemplateSpecialization(
+    const FunctionTemplateDecl *TD, const FunctionDecl *D) {
+  noteTemplateDeclMutation(TD, D);
+}
+
+void PTUMutationRecorder::AddedCXXTemplateSpecialization(
+    const VarTemplateDecl *TD, const VarTemplateSpecializationDecl *D) {
   noteTemplateDeclMutation(TD, D);
 }
 
