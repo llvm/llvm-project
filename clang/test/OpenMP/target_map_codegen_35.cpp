@@ -43,14 +43,11 @@ void ref_map() {
 
   // CK35-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
   // CK35-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-  // CK35-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+  // CK35-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
   // CK35-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-  // CK35-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
+  // CK35-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
   // CK35-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 4
-  // CK35-DAG: store ptr [[SIZES:%.+]], ptr [[SARG]]
-  // CK35-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-  // CK35-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
-  // CK35-DAG: [[SIZES]] = getelementptr inbounds {{.+}}[[S:%[^,]+]]
+  // CK35-DAG: store ptr [[S:%[^,]+]], ptr [[SARG]]
 
   // pass TARGET_PARAM {&s, &s, ((ptr)(&s+1)-(ptr)&s)}
 
@@ -114,14 +111,11 @@ void ref_map() {
 
   // CK35-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
   // CK35-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-  // CK35-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+  // CK35-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
   // CK35-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-  // CK35-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
+  // CK35-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
   // CK35-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 4
-  // CK35-DAG: store ptr [[SIZES:%.+]], ptr [[SARG]]
-  // CK35-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-  // CK35-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
-  // CK35-DAG: [[SIZES]] = getelementptr inbounds {{.+}}[[S:%[^,]+]]
+  // CK35-DAG: store ptr [[S:%[^,]+]], ptr [[SARG]]
 
   // pass TARGET_PARAM {&s, &s.b, ((ptr)(&s.b+1)-(ptr)&s.b)}
 

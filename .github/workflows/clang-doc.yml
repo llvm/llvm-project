@@ -1,0 +1,153 @@
+name: Clang-Doc Documentation
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - 'clang-tools-extra/clang-doc/**'
+      - '.github/workflows/clang-doc.yml'
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - closed
+    paths:
+      - '.github/workflows/clang-doc.yml'
+  schedule:
+    - cron: '30 1 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: >-
+    llvm-project-${{ github.workflow }}-${{
+      github.event.pull_request.number || 'pages'
+    }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build Clang-Doc and Generate HTML Docs
+    if: >-
+      (github.repository_owner == 'llvm' || github.event_name == 'workflow_dispatch') &&
+      github.event.action != 'closed'
+    runs-on: ubuntu-26.04
+    container:
+      image: ghcr.io/llvm/ci-ubuntu-26.04:latest@sha256:7ac659feb90ac48dd8676e4eb305b9aa5b31fc8b329b7e39379c38af06efc6e1
+    defaults:
+      run:
+        # Container jobs default to sh; use bash for consistent behavior.
+        shell: bash
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup sccache
+        uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+        with:
+          # Default to 2G to workaround: https://github.com/hendrikmuhs/ccache-action/issues/174
+          max-size: 2G
+          key: clang-doc-ubuntu-26.04
+          variant: sccache
+
+      - name: Configure
+        run: |
+          # Build outside the source tree (${RUNNER_TEMP}/build) so generated
+          # headers (.inc / configured .h) are outside --source-root and do not
+          # become broken GitHub source links. Limit targets to the host backend
+          # so the build, sccache footprint, and clang-doc runtime stay
+          # comfortably within GitHub-hosted runner limits while still
+          # documenting all core LLVM and Clang APIs. Disable PCH so the
+          # freshly built clang-doc binary does not fail to read PCH files
+          # produced by the container's host Clang.
+          cmake -B "${RUNNER_TEMP}/build" -S llvm -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DLLVM_ENABLE_ASSERTIONS=ON \
+            -DLLVM_ENABLE_PROJECTS="clang;clang-tools-extra" \
+            -DLLVM_TARGETS_TO_BUILD=host \
+            -DLLVM_BUILD_LLVM_DYLIB=ON \
+            -DLLVM_LINK_LLVM_DYLIB=ON \
+            -DCLANG_LINK_CLANG_DYLIB=ON \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+            -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DLLVM_INCLUDE_TESTS=OFF \
+            -DLLVM_INCLUDE_EXAMPLES=OFF \
+            -DLLVM_INCLUDE_BENCHMARKS=OFF \
+            -DCLANG_INCLUDE_TESTS=OFF
+
+      - name: Build Clang-Doc and Generated Headers
+        run: |
+          # Building clang-doc (linked against libLLVM and libclang-cpp),
+          # clang-resource-headers, llvm-headers, and clang-headers builds
+          # clang-doc with its HTML assets, Clang's builtin headers, and all
+          # generated TableGen headers needed to parse LLVM and Clang.
+          ninja -C "${RUNNER_TEMP}/build" \
+            clang-doc \
+            clang-resource-headers \
+            llvm-headers \
+            clang-headers
+
+      - name: Generate HTML Documentation
+        run: |
+          # Document LLVM and Clang in a single unified run so cross-project
+          # references resolve and LLVM declarations are not duplicated across
+          # sub-sites. Filter to C/C++ translation units in llvm/lib and
+          # clang/lib (excluding clang-tools-extra, CLI tools with unbuilt
+          # option headers, third-party code, and assembly files).
+          REPO_ROOT_REGEX=$(printf '%s' "${PWD}" | sed 's/[][(){}.+*?^$|\\]/\\&/g')
+          "${RUNNER_TEMP}/build/bin/clang-doc" \
+            --format=html \
+            --doxygen \
+            --public \
+            --executor=all-TUs \
+            --ignore-map-errors=false \
+            --project-name="LLVM" \
+            --source-root="${PWD}/" \
+            --repository="https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}" \
+            --filter="^${REPO_ROOT_REGEX}/(llvm/lib|clang/lib)/.*\.(c|cc|cpp|cxx)$" \
+            --output="${RUNNER_TEMP}/clang-doc" \
+            "${RUNNER_TEMP}/build/compile_commands.json"
+
+          # Verify expected top-level and project namespace pages were emitted.
+          for path in index.html llvm/index.html clang/index.html; do
+            if [ ! -f "${RUNNER_TEMP}/clang-doc/html/${path}" ]; then
+              echo "Missing expected documentation page: ${path}" >&2
+              exit 1
+            fi
+          done
+
+          # Remove intermediate JSON output before archiving the Pages artifact.
+          rm -rf "${RUNNER_TEMP}/clang-doc/json"
+
+      - name: Upload GitHub Pages Artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/clang-doc/html
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.repository_owner == 'llvm' || github.event_name == 'workflow_dispatch')
+    permissions:
+      pages: write # Required to deploy to GitHub Pages.
+      id-token: write # Required for OIDC verification by actions/deploy-pages.
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
