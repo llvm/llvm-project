@@ -20317,12 +20317,12 @@ InstructionCost BoUpSLP::getSpillCost() {
     // A PHI uses its operand at the end of the incoming block, so the walk
     // starts at that block. For other users it starts at the predecessors of
     // Root.
-    const bool IsNonPHIUser = (IncomingBBToPhiUser == nullptr);
+    const bool IsNonPHIUser = !IncomingBBToPhiUser;
     SmallVector<BasicBlock *> Worklist;
-    if (IncomingBBToPhiUser)
-      Worklist.push_back(IncomingBBToPhiUser);
-    else
+    if (IsNonPHIUser)
       Worklist.append(pred_begin(Root), pred_end(Root));
+    else
+      Worklist.push_back(IncomingBBToPhiUser);
 
     SmallPtrSet<const BasicBlock *, 16> Visited;
 
