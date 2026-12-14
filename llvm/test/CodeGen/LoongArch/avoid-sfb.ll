@@ -3,7 +3,7 @@
 ; RUN: llc --mtriple=loongarch64 --mattr=+lasx --verify-machineinstrs < %s | FileCheck %s --check-prefix=LASX
 ; RUN: llc --mtriple=loongarch64 --mattr=+lsx --enable-new-pm --verify-machineinstrs \
 ; RUN:   < %s | FileCheck %s --check-prefix=LSX
-; RUN: llc --mtriple=loongarch64 --mattr=+lsx --loongarch-disable-avoid-sfb < %s \
+; RUN: llc --mtriple=loongarch64 --mattr=+lsx --loongarch-avoid-sfb=false < %s \
 ; RUN:   | FileCheck %s --check-prefix=DISABLE
 
 ;; Small memcpy/memmove are lowered to ld.d/st.d, fld.d/fst.d, vld/vst or
