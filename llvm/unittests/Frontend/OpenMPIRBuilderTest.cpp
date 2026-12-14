@@ -5782,6 +5782,36 @@ TEST_F(OpenMPIRBuilderTest, ScanReduction) {
   EXPECT_EQ(NumCeil, 1U);
 }
 
+TEST_F(OpenMPIRBuilderTest, ScanReductionBodyGenError) {
+  using InsertPointTy = OpenMPIRBuilder::InsertPointTy;
+  OpenMPIRBuilder OMPBuilder(*M);
+  OMPBuilder.initialize();
+  IRBuilder<> Builder(BB);
+  OpenMPIRBuilder::LocationDescription Loc({Builder.saveIP(), DL});
+  Value *TripCount = F->getArg(0);
+  Type *LCTy = TripCount->getType();
+  Value *StartVal = ConstantInt::get(LCTy, 1);
+  Value *StopVal = ConstantInt::get(LCTy, 100);
+  Value *Step = ConstantInt::get(LCTy, 1);
+
+  ASSERT_EXPECTED_INIT(ScanInfo *, ScanRedInfo,
+                       OMPBuilder.scanInfoInitialize());
+  auto LoopBodyGenCB = [&](InsertPointTy, llvm::Value *) -> Error {
+    return createStringError(inconvertibleErrorCode(), "body gen failed");
+  };
+  Expected<SmallVector<CanonicalLoopInfo *>> Loops =
+      OMPBuilder.createCanonicalScanLoops(Loc, LoopBodyGenCB, StartVal, StopVal,
+                                          Step, false, false, Builder.saveIP(),
+                                          "scan", ScanRedInfo);
+  EXPECT_THAT_EXPECTED(Loops, Failed());
+  EXPECT_EQ(ScanRedInfo->OMPScanDispatch->getParent(), F);
+  EXPECT_EQ(ScanRedInfo->OMPAfterScanBlock->getParent(), F);
+  for (BasicBlock &B : *F)
+    if (B.hasTerminator())
+      for (BasicBlock *Succ : successors(&B))
+        EXPECT_EQ(Succ->getParent(), F);
+}
+
 TEST_F(OpenMPIRBuilderTest, CreateTwoReductions) {
   using InsertPointTy = OpenMPIRBuilder::InsertPointTy;
   OpenMPIRBuilder OMPBuilder(*M);
