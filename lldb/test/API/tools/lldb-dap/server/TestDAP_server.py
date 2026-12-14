@@ -183,6 +183,42 @@ class TestDAP_server(DAPTestCaseBase):
         session1.continue_to_exit()
         session2.continue_to_exit()
 
+    @skipIfWindows
+    def test_source_map_in_multiple_sessions(self):
+        """
+        Test in server mode the "sourceMap" of one session does not apply in
+        another session.
+        """
+        self.build()
+        program = self.getBuildArtifact("a.out")
+        adapter = self.start_server(connection="listen://localhost:0")
+
+        # The replacement of a source map entry must exist.
+        session1 = self.create_session(adapter, disconnect_automatically=False)
+        process_event1 = session1.launch(
+            LaunchArgs(
+                program, sourceMap=[("session1", self.getBuildDir())], stopOnEntry=True
+            )
+        )
+        session1.verify_stopped_on_entry(after=process_event1)
+        response = session1.run_command("settings show target.source-map")
+        self.assertIn('"session1"', response.body.result)
+        self.assertNotIn('"session2"', response.body.result)
+
+        session2 = self.create_session(adapter, disconnect_automatically=False)
+        process_event2 = session2.launch(
+            LaunchArgs(
+                program, sourceMap=[("session2", self.getBuildDir())], stopOnEntry=True
+            )
+        )
+        session2.verify_stopped_on_entry(after=process_event2)
+        response = session2.run_command("settings show target.source-map")
+        self.assertNotIn("session1", response.body.result)
+        self.assertIn("session2", response.body.result)
+
+        session1.continue_to_exit()
+        session2.continue_to_exit()
+
     def start_server(self, connection: str, connection_timeout: int = 30):
         options = DebugAdapterOptions(
             connection=connection, connection_timeout=connection_timeout

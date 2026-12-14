@@ -16,6 +16,30 @@
 using namespace lldb_dap;
 using namespace lldb_dap::protocol;
 
+/// Copies the settings that start the process from the restart request's
+/// launch arguments. The rest of the launch arguments set up the session and
+/// stay as they were.
+static void CopyProcessSettings(const LaunchRequestArguments &restart_args,
+                                LaunchRequestArguments &last_launch_args,
+                                Configuration &config) {
+  const Configuration &restart_config = restart_args.configuration;
+  config.stopOnEntry = restart_config.stopOnEntry;
+  config.preRunCommands = restart_config.preRunCommands;
+  config.postRunCommands = restart_config.postRunCommands;
+  config.stopCommands = restart_config.stopCommands;
+  config.exitCommands = restart_config.exitCommands;
+  config.terminateCommands = restart_config.terminateCommands;
+  last_launch_args.cwd = restart_args.cwd;
+  last_launch_args.args = restart_args.args;
+  last_launch_args.env = restart_args.env;
+  last_launch_args.detachOnError = restart_args.detachOnError;
+  last_launch_args.disableASLR = restart_args.disableASLR;
+  last_launch_args.disableSTDIO = restart_args.disableSTDIO;
+  last_launch_args.shellExpandArguments = restart_args.shellExpandArguments;
+  last_launch_args.console = restart_args.console;
+  last_launch_args.stdio = restart_args.stdio;
+}
+
 /// Restarts a debug session. Clients should only call this request if the
 /// corresponding capability `supportsRestartRequest` is true.
 /// If the capability is missing or has the value false, a typical client
@@ -27,6 +51,15 @@ RestartRequestHandler::Run(const std::optional<RestartArguments> &args) const {
     return llvm::make_error<DAPError>(
         "Restart request received but no process was launched.");
 
+  if (!dap.last_launch_args)
+    return llvm::make_error<DAPError>(
+        "Restarting an AttachRequest is not supported.");
+
+  LaunchRequestArguments &last_launch_args = *dap.last_launch_args;
+  if (!last_launch_args.launchCommands.empty())
+    return llvm::make_error<DAPError>(
+        "Restarting with 'launchCommands' is not supported.");
+
   if (args) {
     if (std::holds_alternative<AttachRequestArguments>(args->arguments))
       return llvm::make_error<DAPError>(
@@ -34,11 +67,15 @@ RestartRequestHandler::Run(const std::optional<RestartArguments> &args) const {
     if (const auto *arguments =
             std::get_if<LaunchRequestArguments>(&args->arguments);
         arguments) {
-      dap.last_launch_request = *arguments;
-      // Update DAP configuration based on the latest copy of the launch
-      // arguments.
-      dap.SetConfiguration(arguments->configuration, false);
-      dap.ConfigureSourceMaps();
+      if (arguments->configuration.program !=
+          last_launch_args.configuration.program)
+        return llvm::make_error<DAPError>(
+            "Restarting with a different 'program' is not supported.");
+      if (!arguments->launchCommands.empty())
+        return llvm::make_error<DAPError>(
+            "Restarting with 'launchCommands' is not supported.");
+      CopyProcessSettings(*arguments, last_launch_args, dap.configuration);
+      dap.stop_at_entry = arguments->configuration.stopOnEntry;
     }
   }
 
@@ -64,7 +101,7 @@ RestartRequestHandler::Run(const std::optional<RestartArguments> &args) const {
 
   // FIXME: Should we run 'preRunCommands'?
   // FIXME: Should we add a 'preRestartCommands'?
-  if (llvm::Error error = LaunchProcess(*dap.last_launch_request))
+  if (llvm::Error error = LaunchProcess(last_launch_args))
     return error;
 
   SendProcessEvent(dap, Launch);
