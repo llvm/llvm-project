@@ -604,3 +604,38 @@ define ptr @ptrmask_mask_range_attr(ptr align 16 %p, i64 %a) {
   %r = call ptr @llvm.ptrmask.p0.i64(ptr %p, i64 range(i64 15, 32) %m)
   ret ptr %r
 }
+
+; The mask becomes 0 so its range attribute no longer holds.
+define ptr @ptrmask_zero_mask_range_attr(ptr align 16 %p, i64 range(i64 1, 16) %m) {
+; CHECK-LABEL: define ptr @ptrmask_zero_mask_range_attr
+; CHECK-SAME: (ptr align 16 [[P:%.*]], i64 range(i64 1, 16) [[M:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call align 4294967296 ptr @llvm.ptrmask.p0.i64(ptr [[P]], i64 0)
+; CHECK-NEXT:    ret ptr [[R]]
+;
+  %r = call ptr @llvm.ptrmask.p0.i64(ptr %p, i64 range(i64 1, 16) %m)
+  ret ptr %r
+}
+
+; The mask shrinks from 4095 to 4080 so its range attribute no longer holds.
+define ptr @ptrmask_shrink_mask_range_attr(ptr align 16 %p) {
+; CHECK-LABEL: define ptr @ptrmask_shrink_mask_range_attr
+; CHECK-SAME: (ptr align 16 [[P:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call align 16 ptr @llvm.ptrmask.p0.i64(ptr [[P]], i64 4080)
+; CHECK-NEXT:    ret ptr [[R]]
+;
+  %r = call ptr @llvm.ptrmask.p0.i64(ptr %p, i64 noundef range(i64 4095, 4096) 4095)
+  ret ptr %r
+}
+
+; The pointer becomes p+16 instead of p+24 so dereferenceable(8) no longer holds.
+define ptr @ptrmask_gep_index_deref_attr(ptr align 16 %p) {
+; CHECK-LABEL: define ptr @ptrmask_gep_index_deref_attr
+; CHECK-SAME: (ptr align 16 [[P:%.*]]) {
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr i8, ptr [[P]], i64 16
+; CHECK-NEXT:    [[R:%.*]] = call align 16 ptr @llvm.ptrmask.p0.i64(ptr [[G1]], i64 4294967280)
+; CHECK-NEXT:    ret ptr [[R]]
+;
+  %g = getelementptr i8, ptr %p, i64 24
+  %r = call ptr @llvm.ptrmask.p0.i64(ptr dereferenceable(8) %g, i64 4294967280)
+  ret ptr %r
+}

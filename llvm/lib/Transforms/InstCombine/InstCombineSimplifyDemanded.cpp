@@ -116,6 +116,15 @@ static unsigned getBitWidth(Type *Ty, const DataLayout &DL) {
   return DL.getPointerTypeSizeInBits(Ty);
 }
 
+/// An operand rewritten for demanded bits only matches the old one in those
+/// bits. So annotations on a call that uses it may no longer hold.
+static void dropCallAnnotations(Instruction *I) {
+  if (auto *CB = dyn_cast<CallBase>(I)) {
+    CB->dropPoisonGeneratingAnnotations();
+    CB->dropUBImplyingAttrsAndMetadata();
+  }
+}
+
 /// Inst is an integer instruction that SimplifyDemandedBits knows about. See if
 /// the instruction has any properties that allow us to simplify its operands.
 bool InstCombinerImpl::SimplifyDemandedInstructionBits(Instruction &Inst,
@@ -147,17 +156,6 @@ bool InstCombinerImpl::SimplifyDemandedBits(Instruction *I, unsigned OpNo,
   Use &U = I->getOperandUse(OpNo);
   Value *V = U.get();
 
-  // The new value of a call argument only matches the old one in the demanded
-  // bits and may be undef in the others. The bits of the call result that are
-  // not demanded may change too. So poison-generating and UB-implying
-  // annotations on the call may no longer hold.
-  auto DropCallAnnotations = [&] {
-    if (auto *CB = dyn_cast<CallBase>(I)) {
-      CB->dropPoisonGeneratingAnnotations();
-      CB->dropUBImplyingAttrsAndMetadata();
-    }
-  };
-
   // Peek through a one-use bitcast from an integer type with the same scalar
   // bitwidth (e.g. i32 -> float, <2 x i64> -> <2 x double>) and simplify the
   // bitcast's source instead.
@@ -169,7 +167,7 @@ bool InstCombinerImpl::SimplifyDemandedBits(Instruction *I, unsigned OpNo,
     if (!SimplifyDemandedBits(cast<Instruction>(V), 0, DemandedMask, Known, Q,
                               Depth + 1))
       return false;
-    DropCallAnnotations();
+    dropCallAnnotations(I);
     return true;
   }
 
@@ -189,7 +187,7 @@ bool InstCombinerImpl::SimplifyDemandedBits(Instruction *I, unsigned OpNo,
   if (DemandedMask.isZero()) {
     // Not demanding any bits from V.
     replaceUse(U, UndefValue::get(V->getType()));
-    DropCallAnnotations();
+    dropCallAnnotations(I);
     return true;
   }
 
@@ -217,7 +215,7 @@ bool InstCombinerImpl::SimplifyDemandedBits(Instruction *I, unsigned OpNo,
     salvageDebugInfo(*OpInst);
 
   replaceUse(U, NewVal);
-  DropCallAnnotations();
+  dropCallAnnotations(I);
   return true;
 }
 
@@ -1065,9 +1063,12 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
         // provenance, but making the mask zero will be easily optimizable in
         // the backend.
         if (DemandedMask.isSubsetOf(Known.Zero) &&
-            !match(I->getOperand(1), m_Zero()))
-          return replaceOperand(
-              *I, 1, Constant::getNullValue(I->getOperand(1)->getType()));
+            !match(I->getOperand(1), m_Zero())) {
+          replaceOperand(*I, 1,
+                         Constant::getNullValue(I->getOperand(1)->getType()));
+          dropCallAnnotations(I);
+          return I;
+        }
 
         // Mask in demanded space does nothing.
         // NOTE: We may have attributes associated with the return value of the
@@ -1078,8 +1079,10 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
 
         // If the RHS is a constant, see if we can simplify it.
         if (ShrinkDemandedConstant(
-                I, 1, (DemandedMask & ~LHSKnown.Zero).zextOrTrunc(MaskWidth)))
+                I, 1, (DemandedMask & ~LHSKnown.Zero).zextOrTrunc(MaskWidth))) {
+          dropCallAnnotations(I);
           return I;
+        }
 
         // Combine:
         // (ptrmask (getelementptr i8, ptr p, imm i), imm mask)
@@ -1115,6 +1118,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
                   GEP->getName(), GEP->isInBounds());
 
               replaceOperand(*I, 0, MaskedGEP);
+              dropCallAnnotations(I);
               return I;
             }
           }
