@@ -459,6 +459,16 @@ TestTypeOpAsmTypeInterfaceType::getAlias(::llvm::raw_ostream &os) const {
   return emitError() << "expected MemRefType or TestMemrefType";
 }
 
+/// The allocation id of a test memref is the test memref cast to `index`.
+::mlir::FailureOr<::mlir::Value>
+TestMemrefType::getAllocationIdentity(::mlir::OpBuilder &builder,
+                                      ::mlir::Location loc,
+                                      ::mlir::Value buffer) const {
+  return UnrealizedConversionCastOp::create(builder, loc,
+                                            builder.getIndexType(), buffer)
+      .getResult(0);
+}
+
 ::mlir::LogicalResult TestUnshapedType::verifyCompatibleBufferType(
     ::mlir::bufferization::BufferLikeType bufferType,
     ::llvm::function_ref<::mlir::InFlightDiagnostic()> emitError) const {
