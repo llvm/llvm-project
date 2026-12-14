@@ -282,6 +282,12 @@ TEST_F(AlignBracketsTest, AlignAfterOpenBracketBlockIndent) {
                "  }));\n"
                "}",
                Style);
+  verifyFormat("void f() {\n"
+               "  f(a, g(b, S{[] {\n"
+               "    return value;\n"
+               "  }}));\n"
+               "}",
+               Style);
   Style.BreakAfterOpenBracketFunction = false;
   verifyFormat("void f() {\n"
                "  f(a, g(b, [] {\n"

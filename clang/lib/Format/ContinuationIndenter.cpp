@@ -2219,7 +2219,8 @@ void ContinuationIndenter::moveStatePastScopeOpener(LineState &State,
   unsigned LastSpace = CurrentState.LastSpace;
   bool AvoidBinPacking;
   bool BreakBeforeParameter = false;
-  bool NestedBlockIndentIsAlignment = false;
+  const bool NestedBlockIndentIsAlignment =
+      CurrentState.StartOfFunctionCall > CurrentState.NestedBlockIndent;
   unsigned NestedBlockIndent = std::max(CurrentState.StartOfFunctionCall,
                                         CurrentState.NestedBlockIndent);
   if (Current.isOneOf(tok::l_brace, TT_ArrayInitializerLSquare) ||
@@ -2248,8 +2249,6 @@ void ContinuationIndenter::moveStatePastScopeOpener(LineState &State,
     // With a break after the open bracket, the contents are indented relative
     // to the enclosing indentation, so the column in StartOfFunctionCall does
     // not apply to them.
-    NestedBlockIndentIsAlignment =
-        CurrentState.StartOfFunctionCall > CurrentState.NestedBlockIndent;
     const bool BreakAfterOpenParen = Style.AlignAfterOpenBracket &&
                                      Style.BreakAfterOpenBracketFunction &&
                                      Current.is(tok::l_paren);
