@@ -86,6 +86,10 @@ getFunctionAtVTableOffset(GlobalVariable *GV, uint64_t Offset, Module &M);
 LLVM_ABI bool isTypeIdMemberAtOffset(const GlobalObject &GO, uint64_t Offset,
                                      const Metadata *TypeId);
 
+/// Returns true if the vtable slot at Offset in GV is a NULL function pointer.
+/// NOTE: this function only handles absolute pointer slots, not relative ones.
+LLVM_ABI bool isNullVTableSlot(GlobalVariable *GV, uint64_t Offset, Module &M);
+
 /// Finds the same "relative pointer" pattern as described above, where the
 /// target is `C`, and replaces the entire pattern with a constant zero.
 LLVM_ABI void replaceRelativePointerUsersWithZero(Constant *C);

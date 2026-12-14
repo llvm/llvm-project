@@ -260,7 +260,7 @@ static bool runIPSCCP(
   // If we inferred constant or undef return values for a function, we replaced
   // all call uses with the inferred value.  This means we don't need to bother
   // actually returning anything from the function.  Replace all return
-  // instructions with return undef.
+  // instructions with return poison.
   //
   // Do this in two stages: first identify the functions we should process, then
   // actually zap their returns.  This is important because we can only do this
@@ -360,6 +360,14 @@ static bool runIPSCCP(
   }
 
   return MadeChanges;
+}
+
+void IPSCCPPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<IPSCCPPass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (!Options.AllowFuncSpec)
+    OS << "<no-func-spec>";
 }
 
 PreservedAnalyses IPSCCPPass::run(Module &M, ModuleAnalysisManager &AM) {

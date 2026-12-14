@@ -31,8 +31,6 @@ namespace llvm {
 
 class AnalysisUsage;
 class LostDebugLocObserver;
-class MachineBasicBlock;
-class BlockFrequencyInfo;
 class GISelValueTracking;
 class MachineFunction;
 class MachineInstr;
@@ -43,11 +41,9 @@ class MachineOptimizationRemarkMissed;
 struct MachinePointerInfo;
 class MachineRegisterInfo;
 class MCInstrDesc;
-class ProfileSummaryInfo;
 class RegisterBankInfo;
 class TargetInstrInfo;
 class TargetLowering;
-class TargetPassConfig;
 class TargetRegisterInfo;
 class MCRegisterClass;
 using TargetRegisterClass = MCRegisterClass;
@@ -541,16 +537,15 @@ matchUnaryPredicate(const MachineRegisterInfo &MRI, Register Reg,
 /// Returns true if given the TargetLowering's boolean contents information,
 /// the value \p Val contains a true value.
 LLVM_ABI bool isConstTrueVal(const TargetLowering &TLI, int64_t Val,
-                             bool IsVector, bool IsFP);
+                             bool IsVector);
 /// \returns true if given the TargetLowering's boolean contents information,
 /// the value \p Val contains a false value.
 LLVM_ABI bool isConstFalseVal(const TargetLowering &TLI, int64_t Val,
-                              bool IsVector, bool IsFP);
+                              bool IsVector);
 
 /// Returns an integer representing true, as defined by the
 /// TargetBooleanContents.
-LLVM_ABI int64_t getICmpTrueVal(const TargetLowering &TLI, bool IsVector,
-                                bool IsFP);
+LLVM_ABI int64_t getICmpTrueVal(const TargetLowering &TLI, bool IsVector);
 
 using SmallInstListTy = GISelWorkList<4>;
 LLVM_ABI void saveUsesAndErase(MachineInstr &MI, MachineRegisterInfo &MRI,
