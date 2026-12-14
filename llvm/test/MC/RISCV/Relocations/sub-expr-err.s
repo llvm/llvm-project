@@ -1,7 +1,10 @@
 # RUN: llvm-mc --verify=expected,relax -filetype=obj -triple=riscv64 -mattr=+relax %s -o /dev/null
 # RUN: llvm-mc --verify=expected,norelax -filetype=obj -triple=riscv64 -mattr=-relax %s -o /dev/null
 
-## Instruction fields have no ADD/SUB relocation pair.
+## With linker relaxation, the distance between two labels that span a relaxable
+## instruction is not known until link time. Instruction fields have
+## no ADD/SUB relocation pair, so this must be diagnosed instead of crashing or
+## emitting bogus relocations.
 li t0, 9f - 0f # relax-error:11 {{unsupported symbol difference in instruction}}
 
 ## A symbolic PC-relative operand must be a symbol plus a constant.
