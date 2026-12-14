@@ -14,6 +14,7 @@
 #include <__config>
 #include <__functional/identity.h>
 #include <__type_traits/invoke.h>
+#include <__utility/forward.h>
 #include <__utility/move.h>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
@@ -39,6 +40,17 @@ __adjacent_find(_Iter __first, _Sent __last, _Pred& __pred, _Proj& __proj) {
   }
   return __i;
 }
+
+// Swaps the order of the arguments passed to the wrapped comparator.
+template <class _Comp>
+struct __flip_comp {
+  _Comp __comp_;
+
+  template <class _Tp, class _Up>
+  _LIBCPP_CONSTEXPR_SINCE_CXX14 bool operator()(_Tp&& __lhs, _Up&& __rhs) {
+    return static_cast<bool>(std::__invoke(__comp_, std::forward<_Up>(__rhs), std::forward<_Tp>(__lhs)));
+  }
+};
 
 template <class _ForwardIterator, class _BinaryPredicate>
 [[__nodiscard__]] inline _LIBCPP_CONSTEXPR_SINCE_CXX20 _ForwardIterator
