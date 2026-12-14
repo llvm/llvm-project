@@ -79,3 +79,34 @@ define void @scalarize_v2i64_const_mask(ptr %p, <2 x i64> %data) {
   call void @llvm.masked.compressstore.v2i64.p0(<2 x i64> %data, ptr %p, <2 x i1> <i1 false, i1 true>)
   ret void
 }
+define void @scalarize_v2ptr(ptr %p, <2 x i1> %mask, <2 x ptr> %data) {
+; EXPAND-LABEL: @scalarize_v2ptr(
+; EXPAND-NEXT:    [[SCALAR_MASK:%.*]] = bitcast <2 x i1> [[MASK:%.*]] to i2
+; EXPAND-NEXT:    [[TMP1:%.*]] = and i2 [[SCALAR_MASK]], 1
+; EXPAND-NEXT:    [[TMP2:%.*]] = icmp ne i2 [[TMP1]], 0
+; EXPAND-NEXT:    br i1 [[TMP2]], label [[COND_STORE:%.*]], label [[ELSE:%.*]]
+; EXPAND:       cond.store:
+; EXPAND-NEXT:    [[TMP3:%.*]] = extractelement <2 x ptr> [[DATA:%.*]], i64 0
+; EXPAND-NEXT:    store ptr [[TMP3]], ptr [[P:%.*]], align 1
+; EXPAND-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
+; EXPAND-NEXT:    br label [[ELSE]]
+; EXPAND:       else:
+; EXPAND-NEXT:    [[PTR_PHI_ELSE:%.*]] = phi ptr [ [[TMP4]], [[COND_STORE]] ], [ [[P]], [[TMP0:%.*]] ]
+; EXPAND-NEXT:    [[TMP5:%.*]] = and i2 [[SCALAR_MASK]], -2
+; EXPAND-NEXT:    [[TMP6:%.*]] = icmp ne i2 [[TMP5]], 0
+; EXPAND-NEXT:    br i1 [[TMP6]], label [[COND_STORE1:%.*]], label [[ELSE2:%.*]]
+; EXPAND:       cond.store1:
+; EXPAND-NEXT:    [[TMP7:%.*]] = extractelement <2 x ptr> [[DATA]], i64 1
+; EXPAND-NEXT:    store ptr [[TMP7]], ptr [[PTR_PHI_ELSE]], align 1
+; EXPAND-NEXT:    br label [[ELSE2]]
+; EXPAND:       else2:
+; EXPAND-NEXT:    ret void
+;
+; NATIVE-LABEL: @scalarize_v2ptr(
+; NATIVE-NEXT:    call void @llvm.masked.compressstore.v2p0.p0(<2 x ptr> [[DATA:%.*]], ptr [[P:%.*]], <2 x i1> [[MASK:%.*]])
+; NATIVE-NEXT:    ret void
+;
+  call void @llvm.masked.compressstore.v2p0.p0(<2 x ptr> %data, ptr %p, <2 x i1> %mask)
+  ret void
+}
+
