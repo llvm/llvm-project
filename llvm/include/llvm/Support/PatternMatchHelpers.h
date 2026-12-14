@@ -94,12 +94,8 @@ template <typename Ty> struct match_bind { // NOLINT
   Ty *&VR;
   match_bind(Ty *&V) : VR(V) {}
   template <typename ITy> bool match(ITy *V) const {
-    if constexpr (std::is_convertible_v<ITy *, Ty *>) {
-      VR = V; // dyn_cast always succeeds here
-      return true;
-    }
-    if (auto *CV = dyn_cast<Ty>(V)) {
-      VR = CV;
+    if (isa<Ty>(V)) {
+      VR = cast<Ty>(V);
       return true;
     }
     return false;
