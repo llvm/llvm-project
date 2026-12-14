@@ -261,7 +261,7 @@ private:
 
   bool recognizePopcount();
   void transformLoopToPopcount(BasicBlock *PreCondBB, Instruction *CntInst,
-                               PHINode *CntPhi, Value *Var);
+                               PHINode *CntPhi, Value *Var, bool IsShift);
   bool isProfitableToInsertFFS(Intrinsic::ID IntrinID, Value *InitX,
                                bool ZeroCheck, size_t CanonicalSize);
   bool insertFFSIfProfitable(Intrinsic::ID IntrinID, Value *InitX,
@@ -2499,6 +2499,8 @@ static bool detectShiftUntilLessThanIdiom(Loop *CurLoop, const DataLayout &DL,
 /// 1) \p CntInst is set to the instruction counting the population bit.
 /// 2) \p CntPhi is set to the corresponding phi node.
 /// 3) \p Var is set to the value whose population bits are being counted.
+/// 4) \p IsShift is set if the loop shifts x right instead of clearing its
+///    lowest set bit.
 ///
 /// The core idiom we are trying to detect is:
 /// \code
@@ -2517,9 +2519,17 @@ static bool detectShiftUntilLessThanIdiom(Loop *CurLoop, const DataLayout &DL,
 ///
 /// loop-exit:
 /// \endcode
+///
+/// or the same loop adding up the lowest bit of x while shifting it right:
+/// \code
+///       cnt2 = cnt1 + (x1 & 1);
+///       x2 = x1 >> 1;
+/// \endcode
 static bool detectPopcountIdiom(Loop *CurLoop, BasicBlock *PreCondBB,
                                 Instruction *&CntInst, PHINode *&CntPhi,
-                                Value *&Var) {
+                                Value *&Var, bool &IsShift) {
+  using namespace PatternMatch;
+
   // step 1: Check to see if the look-back branch match this pattern:
   //    "if (a!=0) goto loop-entry".
   BasicBlock *LoopEntry;
@@ -2540,8 +2550,10 @@ static bool detectPopcountIdiom(Loop *CurLoop, BasicBlock *PreCondBB,
     DefX2 = dyn_cast_or_null<Instruction>(matchCondition(LoopTerm, LoopEntry));
   }
 
-  // step 2: detect instructions corresponding to "x2 = x1 & (x1 - 1)"
-  {
+  // step 2: detect instructions corresponding to "x2 = x1 & (x1 - 1)" or
+  // "x2 = x1 >> 1"
+  IsShift = DefX2 && match(DefX2, m_LShr(m_Value(VarX1), m_One()));
+  if (!IsShift) {
     if (!DefX2 || DefX2->getOpcode() != Instruction::And)
       return false;
 
@@ -2570,7 +2582,8 @@ static bool detectPopcountIdiom(Loop *CurLoop, BasicBlock *PreCondBB,
   if (!PhiX)
     return false;
 
-  // step 4: Find the instruction which count the population: cnt2 = cnt1 + 1
+  // step 4: Find the instruction which count the population: cnt2 = cnt1 + 1,
+  // or cnt2 = cnt1 + (x1 & 1) if x is shifted
   {
     CountInst = nullptr;
     for (Instruction &Inst :
@@ -2578,11 +2591,20 @@ static bool detectPopcountIdiom(Loop *CurLoop, BasicBlock *PreCondBB,
       if (Inst.getOpcode() != Instruction::Add)
         continue;
 
-      ConstantInt *Inc = dyn_cast<ConstantInt>(Inst.getOperand(1));
-      if (!Inc || !Inc->isOne())
-        continue;
+      Value *CntOp = Inst.getOperand(0);
+      if (IsShift) {
+        // The bit may be truncated or zero extended to the type of the count.
+        auto LowBit =
+            m_ZExtOrSelf(m_And(m_TruncOrSelf(m_Specific(PhiX)), m_One()));
+        if (!match(&Inst, m_c_Add(m_Value(CntOp), LowBit)))
+          continue;
+      } else {
+        ConstantInt *Inc = dyn_cast<ConstantInt>(Inst.getOperand(1));
+        if (!Inc || !Inc->isOne())
+          continue;
+      }
 
-      PHINode *Phi = getRecurrenceVar(Inst.getOperand(0), &Inst, LoopEntry);
+      PHINode *Phi = getRecurrenceVar(CntOp, &Inst, LoopEntry);
       if (!Phi)
         continue;
 
@@ -2931,7 +2953,8 @@ bool LoopIdiomRecognize::recognizePopcount() {
   Instruction *CntInst;
   PHINode *CntPhi;
   Value *Val;
-  if (!detectPopcountIdiom(CurLoop, PreCondBB, CntInst, CntPhi, Val))
+  bool IsShift;
+  if (!detectPopcountIdiom(CurLoop, PreCondBB, CntInst, CntPhi, Val, IsShift))
     return false;
 
   // The loop runs at least once, so the popcount is profitable if it costs no
@@ -2943,10 +2966,17 @@ bool LoopIdiomRecognize::recognizePopcount() {
     LoopCost += TTI->getInstructionCost(&I, CostKind);
   Type *Ty = Val->getType();
   IntrinsicCostAttributes Attrs(Intrinsic::ctpop, Ty, {Ty});
-  if (TTI->getIntrinsicInstrCost(Attrs, CostKind) > LoopCost)
+  InstructionCost Cost = TTI->getIntrinsicInstrCost(Attrs, CostKind);
+  // If x is shifted, the trip count is computed with ctlz.
+  if (IsShift) {
+    Type *Int1Ty = Type::getInt1Ty(Ty->getContext());
+    IntrinsicCostAttributes CtlzAttrs(Intrinsic::ctlz, Ty, {Ty, Int1Ty});
+    Cost += TTI->getIntrinsicInstrCost(CtlzAttrs, CostKind);
+  }
+  if (Cost > LoopCost)
     return false;
 
-  transformLoopToPopcount(PreCondBB, CntInst, CntPhi, Val);
+  transformLoopToPopcount(PreCondBB, CntInst, CntPhi, Val, IsShift);
   return true;
 }
 
@@ -3094,7 +3124,8 @@ void LoopIdiomRecognize::transformLoopToCountable(
 
 void LoopIdiomRecognize::transformLoopToPopcount(BasicBlock *PreCondBB,
                                                  Instruction *CntInst,
-                                                 PHINode *CntPhi, Value *Var) {
+                                                 PHINode *CntPhi, Value *Var,
+                                                 bool IsShift) {
   BasicBlock *PreHead = CurLoop->getLoopPreheader();
   auto *PreCondBr = cast<CondBrInst>(PreCondBB->getTerminator());
   const DebugLoc &DL = CntInst->getDebugLoc();
@@ -3102,6 +3133,9 @@ void LoopIdiomRecognize::transformLoopToPopcount(BasicBlock *PreCondBB,
   // Assuming before transformation, the loop is following:
   //  if (x) // the precondition
   //     do { cnt++; x &= x - 1; } while(x);
+  // or:
+  //  if (x) // the precondition
+  //     do { cnt += x & 1; x >>= 1; } while(x);
 
   // Step 1: Insert the ctpop instruction at the end of the precondition block
   IRBuilder<> Builder(PreCondBr);
@@ -3114,8 +3148,18 @@ void LoopIdiomRecognize::transformLoopToPopcount(BasicBlock *PreCondBB,
     if (NewCount != PopCnt)
       (cast<Instruction>(NewCount))->setDebugLoc(DL);
 
-    // TripCnt is exactly the number of iterations the loop has
-    TripCnt = PopCnt;
+    // TripCnt is exactly the number of iterations the loop has. If x is
+    // shifted, the loop runs once for each bit up to the highest set bit of
+    // x. x is not zero in the loop, so the ctlz does not need to handle zero.
+    if (IsShift) {
+      unsigned BW = Var->getType()->getScalarSizeInBits();
+      Value *Ctlz = createFFSIntrinsic(Builder, Var, DL, /*ZeroCheck=*/true,
+                                       Intrinsic::ctlz);
+      TripCnt = Builder.CreateSub(ConstantInt::get(Var->getType(), BW), Ctlz);
+      (cast<Instruction>(TripCnt))->setDebugLoc(DL);
+    } else {
+      TripCnt = PopCnt;
+    }
 
     // If the population counter's initial value is not zero, insert Add Inst.
     Value *CntInitVal = CntPhi->getIncomingValueForBlock(PreHead);
@@ -3127,14 +3171,14 @@ void LoopIdiomRecognize::transformLoopToPopcount(BasicBlock *PreCondBB,
   }
 
   // Step 2: Replace the precondition from "if (x == 0) goto loop-exit" to
-  //   "if (TripCnt == 0) loop-exit". Without this change, the intrinsic
+  //   "if (PopCnt == 0) loop-exit". Without this change, the intrinsic
   //   function would be partial dead code, and downstream passes will drag
   //   it back from the precondition block to the preheader.
   {
     ICmpInst *PreCond = cast<ICmpInst>(PreCondBr->getCondition());
 
-    Value *Opnd0 = TripCnt;
-    Value *Opnd1 = ConstantInt::get(TripCnt->getType(), 0);
+    Value *Opnd0 = PopCnt;
+    Value *Opnd1 = ConstantInt::get(PopCnt->getType(), 0);
     if (PreCond->getOperand(0) != Var)
       std::swap(Opnd0, Opnd1);
 
@@ -3145,9 +3189,9 @@ void LoopIdiomRecognize::transformLoopToPopcount(BasicBlock *PreCondBB,
     RecursivelyDeleteTriviallyDeadInstructions(PreCond, TLI);
   }
 
-  // Step 3: Note that the population count is exactly the trip count of the
-  // loop in question, which enable us to convert the loop from noncountable
-  // loop into a countable one. The benefit is twofold:
+  // Step 3: Note that TripCnt is exactly the trip count of the loop in
+  // question, which enable us to convert the loop from noncountable loop
+  // into a countable one. The benefit is twofold:
   //
   //  - If the loop only counts population, the entire loop becomes dead after
   //    the transformation. It is a lot easier to prove a countable loop dead
@@ -3165,6 +3209,7 @@ void LoopIdiomRecognize::transformLoopToPopcount(BasicBlock *PreCondBB,
   //   t = newcnt;
   //   if (x)
   //     do { cnt++; x &= x-1; t--) } while (t > 0);
+  // with t = bitwidth - __builtin_clz(x) if x is shifted.
   BasicBlock *Body = *(CurLoop->block_begin());
   {
     auto *LbBr = cast<CondBrInst>(Body->getTerminator());
