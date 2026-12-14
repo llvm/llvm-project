@@ -466,6 +466,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   be detected by watching the directories or by comparing their modification
   times.
 
+- Clang now uses more precise type information for virtual calls on targets
+  using the Itanium C++ ABI, taking the static type of the object in the call
+  expression into account where possible. This can improve devirtualization
+  when `-fwhole-program-vtables` or `-fdevirtualize-speculatively` is used.
+
 ### New Compiler Flags
 
 - Added `--[no-]offload-embed-virtual-arch` for device offloading, which
@@ -481,6 +486,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   consumer's working directory when loading the PCH, allowing a build tree
   to be moved without rewriting paths. Paths outside the working directory
   remain absolute. This option cannot be combined with `--relocatable-pch`.
+
+- New option `-fimplicit-modules-validation-key=<key>` makes an implicitly
+  built module out of date when it is validated with different keys than it was
+  built with. When targeting Darwin, the driver adds a key for the SDK's
+  `SystemVersion.plist`, so implicitly built modules are rebuilt when the SDK
+  is updated in place.
 
 - New option `-fmodules-validate-directory-dependencies` makes an implicitly
   built module out of date when a header is added to a directory it enumerated,
@@ -2133,6 +2144,11 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 
 - Optimization remarks for a loop associated with an OpenMP loop directive now
   point at the loop instead of the `#pragma omp` line.
+- Fixed a crash on a call to a function whose `declare variant` names a
+  variant with an invalid declaration.
+- On a target device, a `declare variant` with `adjust_args` using
+  `need_device_ptr` or `need_device_addr` is no longer used to replace a call,
+  as required by OpenMP 6.0.
 
 ### SYCL Support
 

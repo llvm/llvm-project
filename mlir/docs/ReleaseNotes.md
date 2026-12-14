@@ -22,6 +22,56 @@ registration winning. They were previously ignored when expanding `$_self` and
 `$_builder`. `FmtContext::getSubstFor("_self")` likewise returns that binding
 instead of nothing.
 
+Operation trait predicates with unavailable substitutions now fail during
+TableGen generation with a source diagnostic instead of leaving
+`<no-subst-found>` in generated C++. Out-of-tree `.td` files must provide the
+required bindings. In particular, use `$_op` to refer to the operation in a
+trait predicate, or `!subst` to replace `$_self` with the intended expression.
+
+When PDLL imports ODS attribute and type constraints, a predicate whose only
+unavailable substitution is `$_op` is skipped until referenced. Any other
+unavailable substitution, such as `$_builder`, now fails the include with a
+diagnostic instead of leaving `<no-subst-found>` in the imported constraint.
+
+### TableGen formatting API deprecations
+
+The following C++ APIs in `mlir::tblgen` are deprecated and remain temporarily
+available for compatibility. Out-of-tree TableGen generators should migrate
+to the checked formatting APIs:
+
+- The pointer-taking `tgfmt` and `tgfmtv` overloads in
+  `mlir/TableGen/Format.h`: pass a `FmtContext` reference instead of a pointer
+  and handle the returned `llvm::Expected<std::string>`. Use `FmtContext{}`
+  instead of `nullptr` for positional-only formatting. Formatting is eager;
+  successful results own their text, and invalid substitutions return an
+  error instead of embedding `<no-subst-found>` in generated C++.
+- `FmtReplacement`, `FmtObjectBase`, `FmtObject`, and `FmtStrVecObject`: use
+  the checked formatting functions and store the resulting owned string
+  instead of a lazy formatting object. Replace `.str()` and implicit string
+  conversions with explicit success/error handling.
+- `FmtContext::PHKind`, `getSubstFor(PHKind)`, and `getPlaceHolderKind`: use
+  `getSubstFor(StringRef)` with names such as `"_self"` or `"_builder"`, without
+  the leading `$`, instead of classifying names into placeholder kinds.
+- `buildErrorStreamingString` in `mlir/TableGen/CodeGenHelpers.h`: use
+  `buildErrorStreamingStringChecked` and handle its
+  `llvm::Expected<std::string>`, or use `buildErrorStreamingStringOrFatal` at a
+  generator boundary that terminates on invalid input.
+
+For example, replace `tgfmt("return $0;", nullptr, value).str()` with explicit
+error handling:
+
+```cpp
+auto result = tgfmt("return $0;", FmtContext{}, value);
+if (!result)
+  return result.takeError();
+return std::move(*result);
+```
+
+At a generator boundary that terminates on invalid input, `tgfmtOrFatal` and
+`tgfmtvOrFatal` accept a `FmtOrigin` to report source-aware diagnostics. See
+[Format templates in a generator](DefiningDialects/Operations.md#format-templates-in-a-generator)
+for guidance on choosing and using the checked APIs.
+
 ### CMake generated-header dependencies
 
 Object libraries used to wait for their public link providers as whole

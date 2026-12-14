@@ -49,12 +49,13 @@ void implicit_maps_nested_integer_and_enum (int a){
   int  i = a;
 
 // CK5-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK5-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+// CK5-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
 // CK5-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
-// CK5-DAG: [[PGEP:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK5-DAG: store ptr [[PS:%[^,]+]], ptr [[BPARG]]
-// CK5-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK5-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK5-64-DAG: [[PGEP:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK5-32-DAG: [[PGEP:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK5-DAG: store ptr [[PS:%[^,]+]], ptr [[PGEP]]
+// CK5-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK5-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK5-DAG: store i[[sz:64|32]] [[VAL:%[^,]+]], ptr [[BP1]]
 // CK5-DAG: store i[[sz]] [[VAL]], ptr [[P1]]
 // CK5-DAG: [[VAL]] = load i[[sz]], ptr [[ADDR:%.+]],
