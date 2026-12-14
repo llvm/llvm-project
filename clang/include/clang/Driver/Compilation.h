@@ -290,6 +290,13 @@ public:
     return RequestedIGCATargets.contains({TC, Target});
   }
 
+  /// \return true if any device code is compiled for an IGCA target, e.g.
+  /// igca_30r for --offload-arch=xe-mtl-u. Only known once the offload actions
+  /// are built.
+  bool hasIGCATarget() const {
+    return !IGCADevices.empty() || !RequestedIGCATargets.empty();
+  }
+
   /// addTempFile - Add a file to remove on exit, and returns its
   /// argument.
   const char *addTempFile(const char *Name) {

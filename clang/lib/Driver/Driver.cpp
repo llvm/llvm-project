@@ -1244,22 +1244,6 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
     }
   }
 
-  // Non-RDC SYCL device code is finalized by a clang-linker-wrapper job
-  // bound to one device toolchain, so only one SYCL target can be requested
-  // for now. This restriction might be relaxed in future updates.
-  if (Kinds.contains(Action::OFK_SYCL)) {
-    auto TCRange = C.getOffloadToolChains<Action::OFK_SYCL>();
-    if (std::distance(TCRange.first, TCRange.second) > 1 &&
-        !tools::isSYCLRelocatableDeviceCode(C.getInputArgs())) {
-      // Without -fno-gpu-rdc, non-RDC comes from the --offload-arch default.
-      if (const Arg *RDCArg =
-              C.getInputArgs().getLastArg(options::OPT_fno_gpu_rdc))
-        Diag(clang::diag::err_drv_sycl_no_rdc_multiple_targets)
-            << RDCArg->getAsString(C.getInputArgs());
-      else
-        Diag(clang::diag::err_drv_sycl_offload_arch_multiple_targets);
-    }
-  }
 }
 
 bool Driver::loadZOSCustomizationFile(llvm::cl::ExpansionContext &ExpCtx) {
@@ -3795,6 +3779,25 @@ void Driver::BuildActions(Compilation &C, DerivedArgList &Args,
     }
   }
 
+  // Non-RDC SYCL device code is finalized by a clang-linker-wrapper job
+  // bound to one device toolchain, so only one SYCL target can be requested
+  // for now. This restriction might be relaxed in future updates. Check it
+  // here, once the IGCA targets from --offload-arch are known.
+  if (C.isOffloadingHostKind(Action::OFK_SYCL)) {
+    auto TCRange = C.getOffloadToolChains<Action::OFK_SYCL>();
+    if (std::distance(TCRange.first, TCRange.second) > 1 &&
+        !tools::isSYCLRelocatableDeviceCode(C)) {
+      // Name -fno-gpu-rdc if the user gave it; otherwise --offload-arch made
+      // the device code non-relocatable.
+      if (const Arg *RDCArg =
+              C.getInputArgs().getLastArg(options::OPT_fno_gpu_rdc))
+        Diag(clang::diag::err_drv_sycl_no_rdc_multiple_targets)
+            << RDCArg->getAsString(C.getInputArgs());
+      else
+        Diag(clang::diag::err_drv_sycl_offload_arch_multiple_targets);
+    }
+  }
+
   // Add a link action if necessary.
   if (!LinkerInputs.empty()) {
     Action *LA;
@@ -4247,9 +4250,6 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
       C.isOffloadingHostKind(Action::OFK_HIP) &&
       !Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc, false);
 
-  bool SYCLNoRDC = C.isOffloadingHostKind(Action::OFK_SYCL) &&
-                   !tools::isSYCLRelocatableDeviceCode(C.getInputArgs());
-
   bool HIPRelocatableObj =
       C.isOffloadingHostKind(Action::OFK_HIP) &&
       Args.hasFlag(options::OPT_fhip_emit_relocatable,
@@ -4424,6 +4424,10 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
 
   if (OffloadActions.empty())
     return HostAction;
+
+  // getOffloadArchs above recorded the IGCA targets this decision needs.
+  bool SYCLNoRDC = C.isOffloadingHostKind(Action::OFK_SYCL) &&
+                   !tools::isSYCLRelocatableDeviceCode(C);
 
   OffloadAction::DeviceDependences DDep;
   if (!UsesLLVMOffloading && C.isOffloadingHostKind(Action::OFK_Cuda) &&
