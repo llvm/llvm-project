@@ -1515,6 +1515,12 @@ TEST(TripleTest, ParsedIDs) {
   EXPECT_EQ(Triple::spirv64, T.getArch());
   EXPECT_EQ(Triple::UnknownVendor, T.getVendor());
   EXPECT_EQ(Triple::ChipStar, T.getOS());
+
+  T = Triple("aarch64-nintendo-nn");
+  EXPECT_EQ(Triple::aarch64, T.getArch());
+  EXPECT_EQ(Triple::Nintendo, T.getVendor());
+  EXPECT_EQ(Triple::NintendoOS, T.getOS());
+  EXPECT_TRUE(T.isNintendoOS());
 }
 
 TEST(TripleTest, EnumConstructor) {
@@ -3292,6 +3298,7 @@ TEST(TripleTest, FileFormat) {
   EXPECT_EQ(Triple::MachO, Triple("i686-apple-ios").getObjectFormat());
   EXPECT_EQ(Triple::MachO, Triple("i686---macho").getObjectFormat());
   EXPECT_EQ(Triple::MachO, Triple("powerpc-apple-macosx").getObjectFormat());
+  EXPECT_EQ(Triple::MachO, Triple("riscv32-apple-firmware").getObjectFormat());
 
   EXPECT_EQ(Triple::COFF, Triple("i686--win32").getObjectFormat());
 

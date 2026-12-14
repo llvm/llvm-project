@@ -1851,6 +1851,32 @@ def CIR_MaxWorkGroupSizeAttr
 }
 
 //===----------------------------------------------------------------------===//
+// VScaleRangeAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_VScaleRangeAttr : CIR_Attr<"VScaleRange", "vscale_range"> {
+  let summary = "Range of vscale values a function may run with";
+  let description = [{
+    Mirrors the `vscale_range` function attribute of LLVM IR
+    (https://llvm.org/docs/LangRef.html#function-attributes), which bounds
+    the runtime value of `vscale` within a function.  The minimum must be a
+    nonzero power of two.  A maximum of 0 means the maximum is unbounded;
+    otherwise the maximum must be a power of two no less than the minimum.
+
+    Example:
+
+    ```
+    cir.func @f() attributes {vscale_range = #cir.vscale_range<min = 1, max = 16>}
+    ```
+  }];
+
+  let parameters = (ins "uint32_t":$min, "uint32_t":$max);
+  let assemblyFormat = "`<` struct(params) `>`";
+  let genVerifyDecl = 1;
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
 // GloblCtorAttr
 //===----------------------------------------------------------------------===//
 

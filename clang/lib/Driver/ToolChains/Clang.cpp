@@ -1188,6 +1188,14 @@ void Clang::AddPreprocessingOptions(Compilation &C, const JobAction &JA,
     CmdArgs.push_back(Args.MakeArgString(P));
   }
 
+  // Add HIP toolkit include paths after C++ stdlib but before system headers.
+  // This ensures the selected ROCm headers beat distro-installed HIP headers
+  // in /usr/include without breaking C++ #include_next chains.
+  // Skip when using LLVM offloading (-foffload-via-llvm): that mode uses its
+  // own offload headers instead of vendor ROCm headers.
+  if (JA.isOffloading(Action::OFK_HIP) && !UsesLLVMOffloading)
+    getToolChain().AddHIPIncludeArgsLate(Args, CmdArgs);
+
   // Add system include arguments for all targets but IAMCU.
   if (!IsIAMCU)
     forAllAssociatedToolChains(C, JA, getToolChain(),
@@ -2819,18 +2827,52 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
         }
         SparcTargetFeatures =
             llvm::StringSwitch<llvm::SmallVector<const char *>>(Value)
-                .Case("-Av8", {"-v8plus"})
+                // The architectures GNU as accepts for -A. LLVM has no
+                // features for IMA, FJFMAU or the M7 and M8 additions, so those
+                // get the nearest set of features. -Aleon leaves out leonstbar,
+                // since it changes how fences are emitted on other LEON CPUs.
+                .Cases({"-Av6", "-Av7"}, {"-v8plus", "-v8", "-mul"})
+                .Cases({"-Av8", "-Av8a"}, {"-v8plus", "-v9", "+v8"})
+                .Case("-Aleon", {"-v8plus", "-v9", "+v8", "+leon",
+                                 "+hasleoncasa", "+leonpwrpsr"})
+                // As in GNU as, these have all of the V8 instructions.
+                .Cases({"-Asparclite", "-Asparclet", "-Asparc86x"},
+                       {"-v8plus", "-v9", "+v8"})
                 .Case("-Av8plus", {"+v8plus", "+v9"})
                 .Case("-Av8plusa", {"+v8plus", "+v9", "+vis"})
                 .Case("-Av8plusb", {"+v8plus", "+v9", "+vis", "+vis2"})
+                .Case("-Av8plusc",
+                      {"+v8plus", "+v9", "+vis", "+vis2", "+ua2005"})
                 .Case("-Av8plusd", {"+v8plus", "+v9", "+vis", "+vis2", "+vis3",
                                     "+ua2005", "+ua2007"})
-                .Case("-Av9", {"+v9"})
-                .Case("-Av9a", {"+v9", "+vis"})
-                .Case("-Av9b", {"+v9", "+vis", "+vis2"})
+                .Cases({"-Av8pluse", "-Av8plusv", "-Av8plusm", "-Av8plusm8"},
+                       {"+v8plus", "+v9", "+vis", "+vis2", "+vis3", "+ua2005",
+                        "+ua2007", "+osa2011", "+crypto"})
+                .Cases({"-Av9", "-Asparc"}, {"+v9"})
+                .Cases({"-Av9a", "-Asparcvis"}, {"+v9", "+vis"})
+                .Cases({"-Av9b", "-Asparcvis2"}, {"+v9", "+vis", "+vis2"})
+                .Case("-Av9c", {"+v9", "+vis", "+vis2", "+ua2005"})
                 .Case("-Av9d",
                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007"})
+                .Cases({"-Av9e", "-Av9v", "-Av9m", "-Av9m8", "-Asparc4",
+                        "-Asparc5", "-Asparc6"},
+                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007",
+                        "+osa2011", "+crypto"})
+                .Cases({"-Asparcfmaf", "-Asparcima"},
+                       {"+v9", "+vis", "+vis2", "+ua2007"})
+                .Cases({"-Asparcvis3", "-Asparcvis3r"},
+                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2007"})
                 .Default({});
+        // As in GNU as, -Asparc and the other V9 based -Asparc* names select
+        // the -Av8plus* environment when the word size is 32-bit.
+        if (C.getDefaultToolChain().getArch() != llvm::Triple::sparcv9 &&
+            llvm::StringSwitch<bool>(Value)
+                .Cases({"-Asparc", "-Asparcvis", "-Asparcvis2", "-Asparcfmaf",
+                        "-Asparcima", "-Asparcvis3", "-Asparcvis3r", "-Asparc4",
+                        "-Asparc5", "-Asparc6"},
+                       true)
+                .Default(false))
+          SparcTargetFeatures.insert(SparcTargetFeatures.begin(), "+v8plus");
         if (!SparcTargetFeatures.empty())
           continue;
         break;
@@ -5487,6 +5529,11 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   if (Args.hasFlag(options::OPT_fclangir, options::OPT_fno_clangir, false))
     CmdArgs.push_back("-fclangir");
 
+  // cc1 parses these in order and rejects values that are not ClangIR
+  // analysis warnings.
+  Args.addAllArgs(CmdArgs, {options::OPT_fclangir_analysis_warnings_EQ,
+                            options::OPT_fno_clangir_analysis_warnings});
+
   if (IsOpenMPDevice) {
     // We have to pass the triple of the host if compiling for an OpenMP device.
     const llvm::Triple &HostTriple =
@@ -6383,6 +6430,11 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
       A->render(Args, CmdArgs);
     else if (TC.getTriple().isPPC() &&
              (A->getOption().getID() != options::OPT_mlong_double_80))
+      A->render(Args, CmdArgs);
+    else if (TC.getTriple().isSPARC() &&
+             (A->getOption().matches(options::OPT_mlong_double_128) ||
+              (TC.getTriple().isSPARC32() &&
+               A->getOption().matches(options::OPT_mlong_double_64))))
       A->render(Args, CmdArgs);
     else
       D.Diag(diag::err_drv_unsupported_opt_for_target)
