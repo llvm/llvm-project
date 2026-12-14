@@ -341,6 +341,8 @@ defm : BoolField<"vplan-print-in-dot-format", "false",
   "Use dot format instead of plain text when dumping VPlans">;
 
 // VPlanTransforms.cpp
+defm : BoolField<"enable-check-first-early-exit-vectorization", "false",
+  "Enable vectorization of early exit loops with uncountable exits using speculated exit checks">;
 // TODO: Remove this once the partial reduction intrinsics are no worse than
 // normal vector operations.
 defm : BoolField<"use-partial-reductions-by-default", "false",
