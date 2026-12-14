@@ -329,17 +329,17 @@ OpenACCRecipeBuilderBase::convertReductionOp(OpenACCReductionOperator op,
     return mlir::acc::ReductionOperator::AccMul;
   case OpenACCReductionOperator::Max: {
     QualType elemTy = cgf.getContext().getBaseElementType(baseType);
-    if (elemTy->isUnsignedIntegerType())
+    if (elemTy->isUnsignedIntegerOrEnumerationType())
       return mlir::acc::ReductionOperator::AccMaxU;
-    if (elemTy->isSignedIntegerType())
+    if (elemTy->isSignedIntegerOrEnumerationType())
       return mlir::acc::ReductionOperator::AccMaxS;
     return mlir::acc::ReductionOperator::AccMax;
   }
   case OpenACCReductionOperator::Min: {
     QualType elemTy = cgf.getContext().getBaseElementType(baseType);
-    if (elemTy->isUnsignedIntegerType())
+    if (elemTy->isUnsignedIntegerOrEnumerationType())
       return mlir::acc::ReductionOperator::AccMinU;
-    if (elemTy->isSignedIntegerType())
+    if (elemTy->isSignedIntegerOrEnumerationType())
       return mlir::acc::ReductionOperator::AccMinS;
     return mlir::acc::ReductionOperator::AccMin;
   }
