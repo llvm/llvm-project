@@ -1029,7 +1029,6 @@ static void addSPIRVQuadAllExecutionModes(CodeGenModule &CGM) {
 
   SmallVector<Function *, 8> Worklist{QuadAll};
   SmallPtrSet<Function *, 16> Visited;
-  IRBuilder<> B(M);
   while (!Worklist.empty()) {
     Function *F = Worklist.pop_back_val();
     if (!Visited.insert(F).second)
@@ -1062,11 +1061,7 @@ static void addSPIRVQuadAllExecutionModes(CodeGenModule &CGM) {
             << "QuadAll" << F->getName();
         continue;
       }
-      MDNode *MD = MDNode::get(
-          M.getContext(),
-          {ValueAsMetadata::get(F),
-           ConstantAsMetadata::get(B.getInt32(llvm::to_underlying(Mode)))});
-      M.getOrInsertNamedMetadata("spirv.ExecutionMode")->addOperand(MD);
+      addSPIRVExecutionMode(F, Mode);
     }
 
     for (User *U : F->users())
