@@ -144,11 +144,16 @@ public:
   // Minimum byte spacing for coarse placement candidates; zero includes all.
   uint32_t coarseBoundarySpacing = 0;
 
-  const RelocAttrs &getRelocAttrs(uint8_t type) const {
+  static const RelocAttrs &getRelocAttrs(llvm::ArrayRef<RelocAttrs> relocAttrs,
+                                         uint8_t type) {
     assert(type < relocAttrs.size() && "invalid relocation type");
     if (type >= relocAttrs.size())
       return invalidRelocAttrs;
     return relocAttrs[type];
+  }
+
+  const RelocAttrs &getRelocAttrs(uint8_t type) const {
+    return getRelocAttrs(relocAttrs, type);
   }
 
   bool hasAttr(uint8_t type, RelocAttrBits bit) const {

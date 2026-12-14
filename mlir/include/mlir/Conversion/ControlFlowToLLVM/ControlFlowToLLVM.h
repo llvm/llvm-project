@@ -21,10 +21,12 @@ class LLVMTypeConverter;
 class RewritePatternSet;
 class Pass;
 class SymbolTableCollection;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTCONTROLFLOWTOLLVMPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 namespace cf {
 
 /// Collect the patterns to convert from the ControlFlow dialect to LLVM. The

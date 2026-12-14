@@ -343,7 +343,7 @@ Type *TruncInstCombine::getBestTruncatedType() {
         MinBitWidth = std::max(MinBitWidth, KnownLHS.countMaxActiveBits());
       }
       if (I->getOpcode() == Instruction::AShr) {
-        unsigned NumSignBits = ComputeNumSignBits(I->getOperand(0));
+        unsigned NumSignBits = computeNumSignBits(I->getOperand(0));
         MinBitWidth = std::max(MinBitWidth, OrigBitWidth - NumSignBits + 1);
       }
       if (MinBitWidth >= OrigBitWidth)

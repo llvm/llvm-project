@@ -14,7 +14,11 @@
 
 #ifdef __linux__
 #include <sys/mman.h>
+#include <sys/syscall.h>
 #include <unistd.h>
+#ifndef MFD_CLOEXEC
+#include <linux/memfd.h>
+#endif
 #endif
 
 namespace llvm {
@@ -23,7 +27,8 @@ namespace exegesis {
 #if defined(__linux__) && !defined(__ANDROID__)
 
 Error SubprocessMemory::initializeSubprocessMemory() {
-  AuxiliaryMemoryFD = memfd_create("auxmem", MFD_CLOEXEC);
+  AuxiliaryMemoryFD =
+      static_cast<int>(syscall(SYS_memfd_create, "auxmem", MFD_CLOEXEC));
   if (AuxiliaryMemoryFD == -1)
     return make_error<Failure>(
         "Failed to create shared memory object for auxiliary memory: " +
@@ -40,7 +45,8 @@ Error SubprocessMemory::addMemoryDefinition(
   for (const auto &E : MemoryDefinitions) {
     const MemoryValue &MemVal = E.second;
     std::string SharedMemoryName = formatv("memdef{0}", MemVal.Index);
-    int SharedMemoryFD = memfd_create(SharedMemoryName.c_str(), MFD_CLOEXEC);
+    int SharedMemoryFD = static_cast<int>(
+        syscall(SYS_memfd_create, SharedMemoryName.c_str(), MFD_CLOEXEC));
     if (SharedMemoryFD == -1)
       return make_error<Failure>(
           "Failed to create shared memory object for memory definition: " +
