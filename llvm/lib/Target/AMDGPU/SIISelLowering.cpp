@@ -18585,6 +18585,13 @@ SDValue SITargetLowering::fuseFMulLegacyToFMALegacy(SDNode *N, SDValue Mul,
   if (!N->getFlags().hasAllowContract() || !Mul->getFlags().hasAllowContract())
     return SDValue();
 
+  // A legacy multiply returns positive zero whenever either operand is zero,
+  // so negating a multiplicand cannot produce the negative zero that negating
+  // the product would. The NegMul form therefore needs no signed zeros on the
+  // subtraction.
+  if (NegMul && !N->getFlags().hasNoSignedZeros())
+    return SDValue();
+
   SelectionDAG &DAG = DCI.DAG;
   SDLoc SL(N);
   EVT VT = N->getValueType(0);
