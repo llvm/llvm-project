@@ -84,7 +84,7 @@ struct DoTest {
   template <typename T, typename U>
   constexpr void operator()() {
     static_assert(do_test<T, U>(), "");
-    assert(do_test<T, U>(non_cce));
+    assert((do_test<T, U>(non_cce)));
   }
 };
 
