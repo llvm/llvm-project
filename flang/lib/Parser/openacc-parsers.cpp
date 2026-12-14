@@ -97,6 +97,23 @@ TYPE_PARSER(sourced(construct<AccGangArg>(construct<AccGangArg::Static>(
 TYPE_PARSER(
     construct<AccGangArgList>(many(maybe(","_tok) >> Parser<AccGangArg>{})))
 
+// 2.9 vector-arg is one of :
+//   [length:]int-expr
+//   static:size-expr
+//   unroll:size-expr
+TYPE_PARSER(sourced(construct<AccVectorArg>(construct<AccVectorArg::Static>(
+                        "STATIC :" >> Parser<AccSizeExpr>{})) ||
+    construct<AccVectorArg>(
+        construct<AccVectorArg::Unroll>("UNROLL :" >> Parser<AccSizeExpr>{})) ||
+    construct<AccVectorArg>(construct<AccVectorArg::Length>(
+        maybe("LENGTH :"_tok) >> scalarIntExpr))))
+
+// 2.9 vector-arg-list
+TYPE_PARSER(construct<AccVectorArgList>(nonemptyList(Parser<AccVectorArg>{})))
+
+// 2.9.5 seq unroll argument
+TYPE_PARSER(construct<AccSeqArg>("UNROLL :" >> Parser<AccSizeExpr>{}))
+
 // 2.9.1 collapse
 TYPE_PARSER(construct<AccCollapseArg>(
     "FORCE :"_tok >> pure(true) || pure(false), scalarIntConstantExpr))

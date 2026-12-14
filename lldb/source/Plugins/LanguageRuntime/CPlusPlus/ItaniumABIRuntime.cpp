@@ -51,8 +51,8 @@ TypeAndOrName ItaniumABIRuntime::FindTypeInfoWithClangVTable(
 
   // SymbolFile doesn't provide an API to lookup a global variable with a
   // specific location, so we have to resort to an unbounded name lookup
-  module_sp->FindGlobalVariables(ConstString("__clang_vtable"),
-                                 CompilerDeclContext(), -1, vars);
+  module_sp->FindGlobalVariables("__clang_vtable", CompilerDeclContext(), -1,
+                                 vars);
 
   Log *log = GetLog(LLDBLog::Object);
   LLDB_LOG(log, "{0:x}: found {1} __clang_vtable variables",
@@ -203,7 +203,7 @@ bool ItaniumABIRuntime::GetDynamicTypeAndAddress(
   if (!type)
     return true;
 
-  if (TypeSystemClang::AreTypesSame(in_value.GetCompilerType(), type)) {
+  if (in_value.GetCompilerType().CompareTypes(type)) {
     // The dynamic type we found was the same type, so we don't have a
     // dynamic type here...
     return false;

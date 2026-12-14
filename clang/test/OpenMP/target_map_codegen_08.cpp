@@ -45,11 +45,9 @@ void implicit_maps_array (int a){
 
 // CK9-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK9-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK9-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK9-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
 // CK9-DAG: [[PGEP:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK9-DAG: store ptr [[PGEP:%.+]], ptr [[BPARG]]
-// CK9-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK9-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
+// CK9-DAG: store ptr [[PS:%[^,]+]], ptr [[BPARG]]
 // CK9-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
 // CK9-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
 // CK9-DAG: store ptr [[DECL:%[^,]+]], ptr [[BP1]]
@@ -67,6 +65,6 @@ void implicit_maps_array (int a){
 // CK9: [[ADDR:%.+]] = alloca ptr,
 // CK9: store ptr [[ARG]], ptr [[ADDR]],
 // CK9: [[REF:%.+]] = load ptr, ptr [[ADDR]],
-// CK9: {{.+}} = getelementptr inbounds [2 x double], ptr [[REF]], i{{64|32}} 0, i{{64|32}} 0
+// CK9: {{.+}} = getelementptr inbounds i8, ptr [[REF]], i{{64|32}} 0
 #endif // CK9
 #endif

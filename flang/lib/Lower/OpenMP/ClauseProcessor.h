@@ -151,10 +151,10 @@ public:
   processEnter(llvm::SmallVectorImpl<DeclareTargetCaptureInfo> &result) const;
   bool processIf(omp::clause::If::DirectiveNameModifier directiveName,
                  mlir::omp::IfClauseOps &result) const;
-  bool
-  processInReduction(mlir::Location currentLocation,
-                     mlir::omp::InReductionClauseOps &result,
-                     llvm::SmallVectorImpl<Object> &outReductionObjects) const;
+  bool processInReduction(mlir::Location currentLocation,
+                          mlir::omp::InReductionClauseOps &result,
+                          llvm::SmallVectorImpl<Object> &outReductionObjects,
+                          bool *hasUserDefinedReduction = nullptr) const;
   bool processIsDevicePtr(lower::StatementContext &stmtCtx,
                           mlir::omp::IsDevicePtrClauseOps &result,
                           llvm::SmallVectorImpl<Object> &isDeviceObjects) const;
@@ -181,10 +181,12 @@ public:
                         mlir::omp::ReductionClauseOps &result,
                         llvm::SmallVectorImpl<Object> &reductionObjects,
                         llvm::DenseMap<const semantics::Symbol *, mlir::Value>
-                            *reductionVarCache = nullptr) const;
-  bool processTaskReduction(
-      mlir::Location currentLocation, mlir::omp::TaskReductionClauseOps &result,
-      llvm::SmallVectorImpl<Object> &outReductionObjects) const;
+                            *reductionVarCache = nullptr,
+                        bool *hasUserDefinedReduction = nullptr) const;
+  bool processTaskReduction(mlir::Location currentLocation,
+                            mlir::omp::TaskReductionClauseOps &result,
+                            llvm::SmallVectorImpl<Object> &outReductionObjects,
+                            bool *hasUserDefinedReduction = nullptr) const;
   bool processTo(llvm::SmallVectorImpl<DeclareTargetCaptureInfo> &result) const;
   bool
   processUseDeviceAddr(lower::StatementContext &stmtCtx,

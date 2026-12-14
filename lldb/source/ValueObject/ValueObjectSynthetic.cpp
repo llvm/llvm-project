@@ -65,7 +65,7 @@ ValueObjectSynthetic::ValueObjectSynthetic(ValueObject &parent,
       m_parent_type_name(parent.GetTypeName()),
       m_might_have_children(eLazyBoolCalculate),
       m_provides_value(eLazyBoolCalculate) {
-  SetName(parent.GetName());
+  SetName(parent.GetName().str());
   // Copying the data of an incomplete type won't work as it has no byte size.
   if (m_parent->GetCompilerType().IsCompleteType())
     CopyValueData(m_parent);

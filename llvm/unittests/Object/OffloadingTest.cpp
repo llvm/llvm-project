@@ -357,3 +357,44 @@ TEST(OffloadingTest, checkCompressedRoundTrip) {
   EXPECT_EQ(Files[0].getBinary()->getImage(), ImageContent);
   EXPECT_EQ(Files[1].getBinary()->getImage(), "SecondImage");
 }
+
+TEST(OffloadingTest, checkTargetsWithCode) {
+  using TargetID = OffloadFile::TargetID;
+  TargetID U{"spirv64-unknown-unknown", "igca_30r", "xe-mtl-u"};
+  TargetID HU{"spirv64-unknown-unknown", "igca_30r", "xe-mtl-h,xe-mtl-u"};
+  TargetID NoCode{"spirv64-unknown-unknown", "igca_30r", ""};
+  TargetID Generic{"spirv64-unknown-unknown", "generic", ""};
+
+  // A target given without "code" lists no real devices.
+  EXPECT_EQ(TargetID("spirv64-unknown-unknown", "igca_30r"), NoCode);
+
+  // Device images that list the same real devices are linked together.
+  EXPECT_TRUE(areTargetsEquivalent(U, U));
+  EXPECT_TRUE(areTargetsCompatible(U, U));
+
+  // Device images that list different real devices are linked separately.
+  EXPECT_FALSE(areTargetsEquivalent(U, HU));
+  EXPECT_FALSE(areTargetsEquivalent(U, NoCode));
+  EXPECT_FALSE(areTargetsCompatible(U, HU));
+  EXPECT_FALSE(areTargetsCompatible(NoCode, U));
+
+  // A generic device image is linked only with other generic device images,
+  // e.g. not with device images for an IGCA target or for sm_70.
+  EXPECT_FALSE(areTargetsCompatible(Generic, U));
+  EXPECT_FALSE(areTargetsCompatible(U, Generic));
+  EXPECT_FALSE(areTargetsCompatible(Generic, NoCode));
+  EXPECT_FALSE(areTargetsCompatible(NoCode, Generic));
+  EXPECT_TRUE(areTargetsCompatible(Generic, Generic));
+  TargetID GenericNV{"nvptx64-nvidia-cuda", "generic", ""};
+  TargetID SM70{"nvptx64-nvidia-cuda", "sm_70", ""};
+  EXPECT_FALSE(areTargetsCompatible(GenericNV, SM70));
+  EXPECT_FALSE(areTargetsCompatible(SM70, GenericNV));
+}
+
+TEST(OffloadingTest, checkEmbedsVirtualArchByDefault) {
+  // Only SYCL keeps the virtual architecture code by default.
+  EXPECT_TRUE(embedsVirtualArchByDefault(OFK_SYCL));
+  EXPECT_FALSE(embedsVirtualArchByDefault(OFK_Cuda));
+  EXPECT_FALSE(embedsVirtualArchByDefault(OFK_HIP));
+  EXPECT_FALSE(embedsVirtualArchByDefault(OFK_OpenMP));
+}

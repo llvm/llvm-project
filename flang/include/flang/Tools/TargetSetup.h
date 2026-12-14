@@ -17,16 +17,15 @@
 #include "llvm/IR/Function.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Target/TargetMachine.h"
+#include "llvm/TargetParser/Triple.h"
 
 namespace Fortran::tools {
 
 [[maybe_unused]] inline static void setUpTargetCharacteristics(
     Fortran::evaluate::TargetCharacteristics &targetCharacteristics,
-    const llvm::TargetMachine &targetMachine,
+    const llvm::Triple &targetTriple, const llvm::TargetMachine *targetMachine,
     const Fortran::frontend::TargetOptions &targetOptions,
     const std::string &compilerVersion, const std::string &compilerOptions) {
-
-  const llvm::Triple &targetTriple{targetMachine.getTargetTriple()};
 
   if (targetTriple.getArch() == llvm::Triple::ArchType::x86_64) {
     targetCharacteristics.set_hasSubnormalFlushingControl(/*kind=*/3);
@@ -61,36 +60,41 @@ namespace Fortran::tools {
     break;
   }
 
-  bool supportsF128 = false;
-  llvm::LLVMContext ctx;
-  std::unique_ptr<llvm::Module> dummyModule =
-      std::make_unique<llvm::Module>("f128-support", ctx);
-  dummyModule->setTargetTriple(targetMachine.getTargetTriple());
-  dummyModule->setDataLayout(targetMachine.createDataLayout());
+  // Without a backend, leave REAL(16) and COMPLEX(16) enabled for frontend
+  // and LLVM IR output.
+  if (targetMachine) {
+    bool supportsF128 = false;
+    llvm::LLVMContext ctx;
+    std::unique_ptr<llvm::Module> dummyModule =
+        std::make_unique<llvm::Module>("f128-support", ctx);
+    dummyModule->setTargetTriple(targetMachine->getTargetTriple());
+    dummyModule->setDataLayout(targetMachine->createDataLayout());
 
-  llvm::FunctionType *dummyFTy =
-      llvm::FunctionType::get(llvm::Type::getVoidTy(ctx), false);
-  llvm::Function *dummyF = llvm::Function::Create(dummyFTy,
-      llvm::GlobalValue::ExternalLinkage, "f128-support", dummyModule.get());
+    llvm::FunctionType *dummyFTy =
+        llvm::FunctionType::get(llvm::Type::getVoidTy(ctx), false);
+    llvm::Function *dummyF = llvm::Function::Create(dummyFTy,
+        llvm::GlobalValue::ExternalLinkage, "f128-support", dummyModule.get());
 
-  // TargetLowering is a per-function interface, so a dummy function is needed
-  // to query whether the backend can lower f128 for this target.
-  if (const llvm::TargetSubtargetInfo *subtarget =
-          targetMachine.getSubtargetImpl(*dummyF)) {
-    if (const llvm::TargetLowering *targetLowering =
-            subtarget->getTargetLowering()) {
-      supportsF128 = targetLowering->isTypeLegal(llvm::MVT::f128) ||
-          (targetLowering->getLibcallName(llvm::RTLIB::ADD_F128) &&
-              targetLowering->getLibcallName(llvm::RTLIB::SUB_F128) &&
-              targetLowering->getLibcallName(llvm::RTLIB::MUL_F128) &&
-              targetLowering->getLibcallName(llvm::RTLIB::DIV_F128));
+    // TargetLowering is a per-function interface, so a dummy function is needed
+    // to query whether the backend can lower f128 for this target.
+    if (const llvm::TargetSubtargetInfo *subtarget =
+            targetMachine->getSubtargetImpl(*dummyF)) {
+      if (const llvm::TargetLowering *targetLowering =
+              subtarget->getTargetLowering()) {
+        supportsF128 = targetLowering->isTypeLegal(llvm::MVT::f128) ||
+            (targetLowering->getLibcallName(llvm::RTLIB::ADD_F128) &&
+                targetLowering->getLibcallName(llvm::RTLIB::SUB_F128) &&
+                targetLowering->getLibcallName(llvm::RTLIB::MUL_F128) &&
+                targetLowering->getLibcallName(llvm::RTLIB::DIV_F128));
+      }
     }
-  }
 
-  if (!supportsF128) {
-    targetCharacteristics.DisableType(Fortran::common::TypeCategory::Real, 16);
-    targetCharacteristics.DisableType(
-        Fortran::common::TypeCategory::Complex, 16);
+    if (!supportsF128) {
+      targetCharacteristics.DisableType(
+          Fortran::common::TypeCategory::Real, 16);
+      targetCharacteristics.DisableType(
+          Fortran::common::TypeCategory::Complex, 16);
+    }
   }
 
   for (auto realKind : targetOptions.disabledRealKinds) {

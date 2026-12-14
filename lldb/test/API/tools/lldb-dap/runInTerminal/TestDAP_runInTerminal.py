@@ -29,6 +29,7 @@ class TestDAP_runInTerminal(DAPTestCaseBase):
             console=Console.INTEGRATED_TERMINAL,
             args=["no_cmd"],
             env=["FOO=bar"],
+            cwd=self.getBuildDir(),
         )
         with session.configure(launch_args) as ctx:
             breakpoint_line = line_number(source, "// breakpoint")
@@ -38,6 +39,7 @@ class TestDAP_runInTerminal(DAPTestCaseBase):
         self.assertIn(self.lldb_dap_exe, request_args.args)
         self.assertIn(program, request_args.args)
         self.assertIn("no_cmd", request_args.args)
+        self.assertEqual(request_args.cwd, self.getBuildDir())
         request_env = self.expect_not_none(request_args.env)
         self.assertIn("FOO", request_env)
         if sys.platform == "win32":
@@ -51,13 +53,13 @@ class TestDAP_runInTerminal(DAPTestCaseBase):
 
         # We verify we were able to set the launch arguments.
         self.assertEqual(frame.locals["argc"].value_as_int, 2)
-        self.assertIn("no_cmd", frame.evaluate("argv[1]").result)
+        self.assertIn("no_cmd", frame.evaluate("argv[1]").body.result)
 
         # We verify we were able to set the environment.
-        self.assertIn("bar", frame.evaluate("foo").result)
+        self.assertIn("bar", frame.evaluate("foo").body.result)
 
         if sys.platform == "win32":
-            self.assertIn('"1"', frame.evaluate("nodebugheap").result)
+            self.assertIn('"1"', frame.evaluate("nodebugheap").body.result)
 
         session.continue_to_exit()
 
@@ -99,7 +101,10 @@ class TestDAP_runInTerminal(DAPTestCaseBase):
             LaunchArgs(program, console=Console.INTEGRATED_TERMINAL, env={"FOO": "BAR"})
         )
 
-        request_env = self.expect_not_none(self.run_in_terminal_args(session).env)
+        request_args = self.run_in_terminal_args(session)
+        self.assertEqual(request_args.cwd, "")
+
+        request_env = self.expect_not_none(request_args.env)
         self.assertIn("FOO", request_env)
         self.assertEqual("BAR", request_env["FOO"])
 

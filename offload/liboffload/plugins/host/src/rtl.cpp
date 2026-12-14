@@ -12,8 +12,6 @@
 
 #include <cassert>
 #include <cstddef>
-#include <map>
-#include <mutex>
 #include <string>
 #include <unordered_map>
 
@@ -39,8 +37,7 @@
 using namespace llvm::offload::debug;
 
 namespace llvm {
-namespace omp {
-namespace target {
+namespace offload {
 namespace plugin {
 
 /// Forward declarations for all specialized data structures.
@@ -438,7 +435,7 @@ struct GenELF64DeviceTy : public GenericDeviceTy {
 
 private:
   /// Grid values for Generic ELF64 plugins.
-  static constexpr GV GenELF64GridValues = {
+  static constexpr llvm::omp::GV GenELF64GridValues = {
       1, // GV_Slot_Size
       1, // GV_Warp_Size
       1, // GV_Max_Teams
@@ -481,42 +478,6 @@ struct GenELF64PluginContextTy final : public PluginContextTy {
   Error initAsyncInfoImpl(GenericDeviceTy &, AsyncInfoWrapperTy &) override {
     return Plugin::success();
   }
-
-  void trackAllocation(GenericDeviceTy &Device, void *Ptr, int64_t Size,
-                       ol_alloc_type_t Kind) override {
-    std::lock_guard<std::mutex> Lock(AllocsMutex);
-    Allocs[Ptr] = Entry{&Device, Kind, static_cast<size_t>(Size)};
-  }
-
-  void untrackAllocation(void *Ptr) override {
-    std::lock_guard<std::mutex> Lock(AllocsMutex);
-    Allocs.erase(Ptr);
-  }
-
-  Expected<PluginAllocInfoTy> getAllocInfo(const void *Ptr) override {
-    std::lock_guard<std::mutex> Lock(AllocsMutex);
-    auto It = Allocs.upper_bound(const_cast<void *>(Ptr));
-    if (It == Allocs.begin())
-      return Plugin::error(error::ErrorCode::NOT_FOUND,
-                           "pointer is not a known allocation in this context");
-    --It;
-    void *Base = It->first;
-    const Entry &E = It->second;
-    if (reinterpret_cast<const char *>(Ptr) >=
-        reinterpret_cast<char *>(Base) + E.Size)
-      return Plugin::error(error::ErrorCode::NOT_FOUND,
-                           "pointer is not a known allocation in this context");
-    return PluginAllocInfoTy{E.Device, E.Kind, Base, E.Size};
-  }
-
-private:
-  struct Entry {
-    GenericDeviceTy *Device;
-    ol_alloc_type_t Kind;
-    size_t Size;
-  };
-  std::map<void *, Entry> Allocs;
-  std::mutex AllocsMutex;
 };
 
 /// Class implementing the plugin functionalities for GenELF64.
@@ -615,12 +576,11 @@ template <typename... ArgsTy>
 }
 
 } // namespace plugin
-} // namespace target
-} // namespace omp
+} // namespace offload
 } // namespace llvm
 
 extern "C" {
-llvm::omp::target::plugin::GenericPluginTy *createPlugin_host() {
-  return new llvm::omp::target::plugin::GenELF64PluginTy();
+llvm::offload::plugin::GenericPluginTy *createPlugin_host() {
+  return new llvm::offload::plugin::GenELF64PluginTy();
 }
 }

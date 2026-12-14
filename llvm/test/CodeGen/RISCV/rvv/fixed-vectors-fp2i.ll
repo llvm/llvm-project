@@ -137,8 +137,8 @@ define <3 x i15> @fp2si_v3f32_v3i15(<3 x float> %x) {
 ; ZVFH32-NEXT:    srli a3, a3, 2
 ; ZVFH32-NEXT:    srli a2, a2, 19
 ; ZVFH32-NEXT:    or a1, a1, a3
-; ZVFH32-NEXT:    sw a1, 0(a0)
 ; ZVFH32-NEXT:    sh a2, 4(a0)
+; ZVFH32-NEXT:    sw a1, 0(a0)
 ; ZVFH32-NEXT:    ret
 ;
 ; ZVFH64-LABEL: fp2si_v3f32_v3i15:
@@ -181,8 +181,8 @@ define <3 x i15> @fp2si_v3f32_v3i15(<3 x float> %x) {
 ; ZVFHMIN32-NEXT:    srli a3, a3, 2
 ; ZVFHMIN32-NEXT:    srli a2, a2, 19
 ; ZVFHMIN32-NEXT:    or a1, a1, a3
-; ZVFHMIN32-NEXT:    sw a1, 0(a0)
 ; ZVFHMIN32-NEXT:    sh a2, 4(a0)
+; ZVFHMIN32-NEXT:    sw a1, 0(a0)
 ; ZVFHMIN32-NEXT:    ret
 ;
 ; ZVFHMIN64-LABEL: fp2si_v3f32_v3i15:
@@ -230,8 +230,8 @@ define <3 x i15> @fp2ui_v3f32_v3i15(<3 x float> %x) {
 ; ZVFH32-NEXT:    srli a3, a3, 1
 ; ZVFH32-NEXT:    srli a2, a2, 19
 ; ZVFH32-NEXT:    or a1, a1, a3
-; ZVFH32-NEXT:    sw a1, 0(a0)
 ; ZVFH32-NEXT:    sh a2, 4(a0)
+; ZVFH32-NEXT:    sw a1, 0(a0)
 ; ZVFH32-NEXT:    ret
 ;
 ; ZVFH64-LABEL: fp2ui_v3f32_v3i15:
@@ -274,8 +274,8 @@ define <3 x i15> @fp2ui_v3f32_v3i15(<3 x float> %x) {
 ; ZVFHMIN32-NEXT:    srli a3, a3, 1
 ; ZVFHMIN32-NEXT:    srli a2, a2, 19
 ; ZVFHMIN32-NEXT:    or a1, a1, a3
-; ZVFHMIN32-NEXT:    sw a1, 0(a0)
 ; ZVFHMIN32-NEXT:    sh a2, 4(a0)
+; ZVFHMIN32-NEXT:    sw a1, 0(a0)
 ; ZVFHMIN32-NEXT:    ret
 ;
 ; ZVFHMIN64-LABEL: fp2ui_v3f32_v3i15:
@@ -520,14 +520,14 @@ define void @fp2si_v64bf16_v64i16(ptr %x, ptr %y) {
 ; ZVFBFMIN-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
 ; ZVFBFMIN-NEXT:    vfwcvtbf16.f.f.v v16, v8
 ; ZVFBFMIN-NEXT:    vsetvli zero, a0, e16, m8, ta, ma
-; ZVFBFMIN-NEXT:    vslidedown.vx v24, v8, a0
+; ZVFBFMIN-NEXT:    vslidedown.vx v8, v8, a0
 ; ZVFBFMIN-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
-; ZVFBFMIN-NEXT:    vfncvt.rtz.x.f.w v8, v16
-; ZVFBFMIN-NEXT:    vfwcvtbf16.f.f.v v16, v24
 ; ZVFBFMIN-NEXT:    vfncvt.rtz.x.f.w v24, v16
+; ZVFBFMIN-NEXT:    vfwcvtbf16.f.f.v v16, v8
+; ZVFBFMIN-NEXT:    vfncvt.rtz.x.f.w v8, v16
 ; ZVFBFMIN-NEXT:    vsetvli zero, a2, e16, m8, ta, ma
-; ZVFBFMIN-NEXT:    vslideup.vx v8, v24, a0
-; ZVFBFMIN-NEXT:    vse16.v v8, (a1)
+; ZVFBFMIN-NEXT:    vslideup.vx v24, v8, a0
+; ZVFBFMIN-NEXT:    vse16.v v24, (a1)
 ; ZVFBFMIN-NEXT:    ret
 ;
 ; ZVFBFA-LABEL: fp2si_v64bf16_v64i16:
@@ -539,16 +539,16 @@ define void @fp2si_v64bf16_v64i16(ptr %x, ptr %y) {
 ; ZVFBFA-NEXT:    vsetvli zero, a0, e16alt, m4, ta, ma
 ; ZVFBFA-NEXT:    vfwcvt.f.f.v v16, v8
 ; ZVFBFA-NEXT:    vsetvli zero, a0, e16alt, m8, ta, ma
-; ZVFBFA-NEXT:    vslidedown.vx v24, v8, a0
+; ZVFBFA-NEXT:    vslidedown.vx v8, v8, a0
 ; ZVFBFA-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
-; ZVFBFA-NEXT:    vfncvt.rtz.x.f.w v8, v16
-; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m4, ta, ma
-; ZVFBFA-NEXT:    vfwcvt.f.f.v v16, v24
-; ZVFBFA-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
 ; ZVFBFA-NEXT:    vfncvt.rtz.x.f.w v24, v16
+; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m4, ta, ma
+; ZVFBFA-NEXT:    vfwcvt.f.f.v v16, v8
+; ZVFBFA-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
+; ZVFBFA-NEXT:    vfncvt.rtz.x.f.w v8, v16
 ; ZVFBFA-NEXT:    vsetvli zero, a2, e16, m8, ta, ma
-; ZVFBFA-NEXT:    vslideup.vx v8, v24, a0
-; ZVFBFA-NEXT:    vse16.v v8, (a1)
+; ZVFBFA-NEXT:    vslideup.vx v24, v8, a0
+; ZVFBFA-NEXT:    vse16.v v24, (a1)
 ; ZVFBFA-NEXT:    ret
   %a = load <64 x bfloat>, ptr %x
   %d = fptosi <64 x bfloat> %a to <64 x i16>
@@ -566,14 +566,14 @@ define void @fp2ui_v64bf16_v64i16(ptr %x, ptr %y) {
 ; ZVFBFMIN-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
 ; ZVFBFMIN-NEXT:    vfwcvtbf16.f.f.v v16, v8
 ; ZVFBFMIN-NEXT:    vsetvli zero, a0, e16, m8, ta, ma
-; ZVFBFMIN-NEXT:    vslidedown.vx v24, v8, a0
+; ZVFBFMIN-NEXT:    vslidedown.vx v8, v8, a0
 ; ZVFBFMIN-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
-; ZVFBFMIN-NEXT:    vfncvt.rtz.xu.f.w v8, v16
-; ZVFBFMIN-NEXT:    vfwcvtbf16.f.f.v v16, v24
 ; ZVFBFMIN-NEXT:    vfncvt.rtz.xu.f.w v24, v16
+; ZVFBFMIN-NEXT:    vfwcvtbf16.f.f.v v16, v8
+; ZVFBFMIN-NEXT:    vfncvt.rtz.xu.f.w v8, v16
 ; ZVFBFMIN-NEXT:    vsetvli zero, a2, e16, m8, ta, ma
-; ZVFBFMIN-NEXT:    vslideup.vx v8, v24, a0
-; ZVFBFMIN-NEXT:    vse16.v v8, (a1)
+; ZVFBFMIN-NEXT:    vslideup.vx v24, v8, a0
+; ZVFBFMIN-NEXT:    vse16.v v24, (a1)
 ; ZVFBFMIN-NEXT:    ret
 ;
 ; ZVFBFA-LABEL: fp2ui_v64bf16_v64i16:
@@ -585,16 +585,16 @@ define void @fp2ui_v64bf16_v64i16(ptr %x, ptr %y) {
 ; ZVFBFA-NEXT:    vsetvli zero, a0, e16alt, m4, ta, ma
 ; ZVFBFA-NEXT:    vfwcvt.f.f.v v16, v8
 ; ZVFBFA-NEXT:    vsetvli zero, a0, e16alt, m8, ta, ma
-; ZVFBFA-NEXT:    vslidedown.vx v24, v8, a0
+; ZVFBFA-NEXT:    vslidedown.vx v8, v8, a0
 ; ZVFBFA-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
-; ZVFBFA-NEXT:    vfncvt.rtz.xu.f.w v8, v16
-; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m4, ta, ma
-; ZVFBFA-NEXT:    vfwcvt.f.f.v v16, v24
-; ZVFBFA-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
 ; ZVFBFA-NEXT:    vfncvt.rtz.xu.f.w v24, v16
+; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m4, ta, ma
+; ZVFBFA-NEXT:    vfwcvt.f.f.v v16, v8
+; ZVFBFA-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
+; ZVFBFA-NEXT:    vfncvt.rtz.xu.f.w v8, v16
 ; ZVFBFA-NEXT:    vsetvli zero, a2, e16, m8, ta, ma
-; ZVFBFA-NEXT:    vslideup.vx v8, v24, a0
-; ZVFBFA-NEXT:    vse16.v v8, (a1)
+; ZVFBFA-NEXT:    vslideup.vx v24, v8, a0
+; ZVFBFA-NEXT:    vse16.v v24, (a1)
 ; ZVFBFA-NEXT:    ret
   %a = load <64 x bfloat>, ptr %x
   %d = fptoui <64 x bfloat> %a to <64 x i16>
@@ -741,14 +741,14 @@ define void @fp2si_v64f16_v64i16(ptr %x, ptr %y) {
 ; ZVFHMIN-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
 ; ZVFHMIN-NEXT:    vfwcvt.f.f.v v16, v8
 ; ZVFHMIN-NEXT:    vsetvli zero, a0, e16, m8, ta, ma
-; ZVFHMIN-NEXT:    vslidedown.vx v24, v8, a0
+; ZVFHMIN-NEXT:    vslidedown.vx v8, v8, a0
 ; ZVFHMIN-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
-; ZVFHMIN-NEXT:    vfncvt.rtz.x.f.w v8, v16
-; ZVFHMIN-NEXT:    vfwcvt.f.f.v v16, v24
 ; ZVFHMIN-NEXT:    vfncvt.rtz.x.f.w v24, v16
+; ZVFHMIN-NEXT:    vfwcvt.f.f.v v16, v8
+; ZVFHMIN-NEXT:    vfncvt.rtz.x.f.w v8, v16
 ; ZVFHMIN-NEXT:    vsetvli zero, a2, e16, m8, ta, ma
-; ZVFHMIN-NEXT:    vslideup.vx v8, v24, a0
-; ZVFHMIN-NEXT:    vse16.v v8, (a1)
+; ZVFHMIN-NEXT:    vslideup.vx v24, v8, a0
+; ZVFHMIN-NEXT:    vse16.v v24, (a1)
 ; ZVFHMIN-NEXT:    ret
   %a = load <64 x half>, ptr %x
   %d = fptosi <64 x half> %a to <64 x i16>
@@ -775,14 +775,14 @@ define void @fp2ui_v64f16_v64i16(ptr %x, ptr %y) {
 ; ZVFHMIN-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
 ; ZVFHMIN-NEXT:    vfwcvt.f.f.v v16, v8
 ; ZVFHMIN-NEXT:    vsetvli zero, a0, e16, m8, ta, ma
-; ZVFHMIN-NEXT:    vslidedown.vx v24, v8, a0
+; ZVFHMIN-NEXT:    vslidedown.vx v8, v8, a0
 ; ZVFHMIN-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
-; ZVFHMIN-NEXT:    vfncvt.rtz.xu.f.w v8, v16
-; ZVFHMIN-NEXT:    vfwcvt.f.f.v v16, v24
 ; ZVFHMIN-NEXT:    vfncvt.rtz.xu.f.w v24, v16
+; ZVFHMIN-NEXT:    vfwcvt.f.f.v v16, v8
+; ZVFHMIN-NEXT:    vfncvt.rtz.xu.f.w v8, v16
 ; ZVFHMIN-NEXT:    vsetvli zero, a2, e16, m8, ta, ma
-; ZVFHMIN-NEXT:    vslideup.vx v8, v24, a0
-; ZVFHMIN-NEXT:    vse16.v v8, (a1)
+; ZVFHMIN-NEXT:    vslideup.vx v24, v8, a0
+; ZVFHMIN-NEXT:    vse16.v v24, (a1)
 ; ZVFHMIN-NEXT:    ret
   %a = load <64 x half>, ptr %x
   %d = fptoui <64 x half> %a to <64 x i16>

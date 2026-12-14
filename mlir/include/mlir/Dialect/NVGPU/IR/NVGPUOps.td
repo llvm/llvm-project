@@ -67,7 +67,9 @@ def NVGPU_LdMatrixOp : NVGPU_Op<"ldmatrix", [
 }
 
 class NVGPU_MmaSyncOp<string mnemonic> :
-        NVGPU_Op<mnemonic,  [Pure,
+        NVGPU_Op<mnemonic,  [NoMemoryEffect,
+                             DeclareOpInterfaceMethods<ConditionallySpeculatable,
+                                                       ["getSpeculatability"]>,
                              PredOpTrait<"matrixA and matrixB have same element type",
                                          TCopVTEtIsSameAs<0, 1>>]> {
   code extraBaseClassDeclaration = [{

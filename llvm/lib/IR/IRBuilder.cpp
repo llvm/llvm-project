@@ -1459,6 +1459,25 @@ Value *IRBuilderBase::CreateGEP(Type *Ty, Value *OrigPtr,
   if (Ty->isIntegerTy(8) && IdxList[0]->getType()->isIntOrIntVectorTy(IdxSize))
     return CreatePtrAdd(Ptr, IdxList[0], Name, NW);
 
+  // Combine multiple constant-offset ptradds into one.
+  Constant *PendingConst = nullptr;
+  auto FlushPendingConst = [&]() {
+    if (!PendingConst)
+      return;
+    Ptr = CreatePtrAdd(Ptr, PendingConst, Name, NW);
+    PendingConst = nullptr;
+  };
+  auto AddConstOffset = [&](Constant *C) {
+    // Don't try to combine scalar and vector offsets.
+    if (PendingConst && PendingConst->getType() == C->getType()) {
+      PendingConst = ConstantExpr::getAdd(PendingConst, C);
+      return;
+    }
+
+    FlushPendingConst();
+    PendingConst = C;
+  };
+
   auto GTI = gep_type_begin(Ty, IdxList), GTE = gep_type_end(Ty, IdxList);
   for (; GTI != GTE; ++GTI) {
     Value *Op = GTI.getOperand();
@@ -1475,28 +1494,36 @@ Value *IRBuilderBase::CreateGEP(Type *Ty, Value *OrigPtr,
         if (!Offset && !IsSplat)
           continue;
 
-        Constant *OffsetC = ConstantInt::get(IdxTy, Offset, /*IsSigned=*/false,
-                                             /*ImplicitTrunc=*/true);
-        Ptr = CreatePtrAdd(Ptr, OffsetC, Name, NW);
+        AddConstOffset(ConstantInt::get(IdxTy, Offset, /*IsSigned=*/false,
+                                        /*ImplicitTrunc=*/true));
         continue;
       }
     }
 
-    if (Op->getType() != IdxTy)
-      Op = CreateSExtOrTrunc(Op, IdxTy);
+    if (Op->getType() != IdxTy) {
+      if (Op->getType()->getScalarSizeInBits() > IdxSize)
+        Op = CreateTrunc(Op, IdxTy, "", NW.hasNoUnsignedWrap(),
+                         NW.hasNoUnsignedSignedWrap());
+      else if (NW.hasNoUnsignedWrap() && NW.hasNoUnsignedSignedWrap())
+        Op = CreateZExt(Op, IdxTy, "", /*IsNonNeg=*/true);
+      else
+        Op = CreateSExt(Op, IdxTy);
+    }
 
     TypeSize Stride = GTI.getSequentialElementStride(DL);
     auto *OpC = dyn_cast<ConstantInt>(Op);
     if (OpC && !Stride.isScalable()) {
       APInt StrideInt(IdxSize, Stride.getFixedValue(), /*IsSigned=*/false,
                       /*ImplicitTrunc=*/true);
-      Ptr = CreatePtrAdd(
-          Ptr, ConstantInt::get(IdxTy, OpC->getValue() * StrideInt), Name, NW);
+      AddConstOffset(ConstantInt::get(IdxTy, OpC->getValue() * StrideInt));
       continue;
     }
 
+    FlushPendingConst();
     Ptr = CreateScaledPtrAdd(Ptr, Stride, Op, Name, NW);
   }
+
+  FlushPendingConst();
 
   // Make sure to always generate at least one GEP.
   if (Ptr == OrigPtr)

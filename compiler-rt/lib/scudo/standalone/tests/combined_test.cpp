@@ -108,17 +108,12 @@ constexpr size_t kMaxAlign = std::max({
 // the heap, keep it in a global storage to reduce fragmentation from having to
 // mmap this at the start of every test.
 struct TestAllocatorStorage {
-  static constexpr size_t kMaxSize = std::max({
-    sizeof(scudo::Allocator<scudo::DefaultConfig>),
-#if SCUDO_CAN_USE_PRIMARY64
-        sizeof(scudo::Allocator<scudo::FuchsiaConfig>),
-#endif
-        sizeof(scudo::Allocator<scudo::AndroidConfig>)
-  });
-
+  // Set to a suitably large value since we don't have all of the test configs
+  // available by this point.
+  static constexpr size_t kMaxAllocatorSize = 10 * 1024 * 1024;
   // To alleviate some problem, let's skip the thread safety analysis here.
   static void *get(size_t size) NO_THREAD_SAFETY_ANALYSIS {
-    CHECK(size <= kMaxSize &&
+    CHECK(size <= kMaxAllocatorSize &&
           "Allocation size doesn't fit in the allocator storage");
     M.lock();
     return AllocatorStorage;
@@ -131,10 +126,11 @@ struct TestAllocatorStorage {
   }
 
   static scudo::HybridMutex M;
-  static uint8_t AllocatorStorage[kMaxSize];
+  static uint8_t AllocatorStorage[kMaxAllocatorSize];
 };
 scudo::HybridMutex TestAllocatorStorage::M;
-alignas(kMaxAlign) uint8_t TestAllocatorStorage::AllocatorStorage[kMaxSize];
+alignas(kMaxAlign) uint8_t
+    TestAllocatorStorage::AllocatorStorage[kMaxAllocatorSize];
 #else
 struct TestAllocatorStorage {
   static void *get(size_t size) NO_THREAD_SAFETY_ANALYSIS {
@@ -263,6 +259,73 @@ struct TestNoCacheConfig {
   template <typename Config> using SecondaryT = scudo::MapAllocator<Config>;
 };
 
+struct TestMultiRegionConfig {
+  static const bool MaySupportMemoryTagging = true;
+  template <class A> using TSDRegistryT = TSDRegistrySharedT<A, 8U, 4U>;
+
+  struct Primary {
+    using SizeClassMap = AndroidSizeClassMap;
+    static const bool EnableMultiRegions = true;
+    static const bool EnableRandomOffset = false;
+    static const uptr RegionSizeLog = 18U;
+    static const uptr GroupSizeLog = 18U;
+    static const uptr MapSizeIncrement = 1UL << 18;
+    static const s32 MinReleaseToOsIntervalMs = 1000;
+    static const s32 MaxReleaseToOsIntervalMs = 1000;
+  };
+  template <typename Config> using PrimaryT = SizeClassAllocator64<Config>;
+
+  struct Secondary {
+    struct Cache {
+      static const u32 EntriesArraySize = 256U;
+      static const u32 QuarantineSize = 32U;
+      static const u32 DefaultMaxEntriesCount = 32U;
+      static const uptr DefaultMaxEntrySize = 2UL << 20;
+      static const s32 MinReleaseToOsIntervalMs = 0;
+      static const s32 MaxReleaseToOsIntervalMs = 1000;
+    };
+    template <typename Config> using CacheT = MapAllocatorCache<Config>;
+  };
+
+  template <typename Config> using SecondaryT = MapAllocator<Config>;
+};
+
+struct TestMultiRegionCVConfig {
+  static const bool MaySupportMemoryTagging = true;
+  template <class A> using TSDRegistryT = TSDRegistrySharedT<A, 8U, 4U>;
+
+  struct Primary {
+    using SizeClassMap = AndroidSizeClassMap;
+    static const bool EnableMultiRegions = true;
+    static const bool EnableRandomOffset = false;
+    static const uptr RegionSizeLog = 18U;
+    static const uptr GroupSizeLog = 18U;
+    static const uptr MapSizeIncrement = 1UL << 18;
+    static const s32 MinReleaseToOsIntervalMs = 1000;
+    static const s32 MaxReleaseToOsIntervalMs = 1000;
+#if SCUDO_LINUX
+    using ConditionVariableT = scudo::ConditionVariableLinux;
+#else
+    using ConditionVariableT = scudo::ConditionVariableDummy;
+#endif
+  };
+  template <typename Config> using PrimaryT = SizeClassAllocator64<Config>;
+
+  struct Secondary {
+    struct Cache {
+      static const u32 EntriesArraySize = 256U;
+      static const u32 QuarantineSize = 32U;
+      static const u32 DefaultMaxEntriesCount = 32U;
+      static const uptr DefaultMaxEntrySize = 2UL << 20;
+      static const s32 MinReleaseToOsIntervalMs = 0;
+      static const s32 MaxReleaseToOsIntervalMs = 1000;
+    };
+    template <typename Config> using CacheT = MapAllocatorCache<Config>;
+  };
+
+  template <typename Config> using SecondaryT = MapAllocator<Config>;
+};
+
 struct TestDeallocZeroFillConfig {
   static const bool MaySupportMemoryTagging = true;
   static const bool DeallocZeroFill = true;
@@ -295,8 +358,16 @@ struct TestDeallocZeroFillConfig {
 #endif
 
   struct Secondary {
-    template <typename Config>
-    using CacheT = scudo::MapAllocatorNoCache<Config>;
+    struct Cache {
+      static const u32 QuarantineSize = 0U;
+      static const u32 EntriesArraySize = 10U;
+      static const u32 DefaultMaxEntriesCount = 10U;
+      static const uptr DefaultMaxEntrySize = 600000;
+      static const s32 MinReleaseToOsIntervalMs = -1;
+      static const s32 MaxReleaseToOsIntervalMs = -1;
+      static const s32 DefaultReleaseToOsIntervalMs = -1;
+    };
+    template <typename Config> using CacheT = scudo::MapAllocatorCache<Config>;
   };
   template <typename Config> using SecondaryT = scudo::MapAllocator<Config>;
 };
@@ -351,6 +422,15 @@ struct TestDeallocNoZeroFillConfig {
 #if SCUDO_FUCHSIA
 #define SCUDO_TYPED_TEST_ALL_TYPES(FIXTURE, NAME)                              \
   SCUDO_TYPED_TEST_TYPE(FIXTURE, NAME, FuchsiaConfig)
+#elif SCUDO_LINUX && SCUDO_CAN_USE_PRIMARY64
+// Only Linux primary64 supports multi-region and on 64 bit.
+#define SCUDO_TYPED_TEST_ALL_TYPES(FIXTURE, NAME)                              \
+  SCUDO_TYPED_TEST_TYPE(FIXTURE, NAME, DefaultConfig)                          \
+  SCUDO_TYPED_TEST_TYPE(FIXTURE, NAME, AndroidConfig)                          \
+  SCUDO_TYPED_TEST_TYPE(FIXTURE, NAME, TestConditionVariableConfig)            \
+  SCUDO_TYPED_TEST_TYPE(FIXTURE, NAME, TestNoCacheConfig)                      \
+  SCUDO_TYPED_TEST_TYPE(FIXTURE, NAME, TestMultiRegionConfig)                  \
+  SCUDO_TYPED_TEST_TYPE(FIXTURE, NAME, TestMultiRegionCVConfig)
 #else
 #define SCUDO_TYPED_TEST_ALL_TYPES(FIXTURE, NAME)                              \
   SCUDO_TYPED_TEST_TYPE(FIXTURE, NAME, DefaultConfig)                          \
@@ -510,6 +590,48 @@ TEST(ScudoCombinedTest, DeallocZeroFill) {
     ASSERT_EQ((reinterpret_cast<char *>(P2))[I], '\0');
 
   Allocator->deallocateSized(P2, Origin, Size);
+}
+
+TEST(ScudoCombinedTest, DeallocNoFillToZeroFill) {
+  auto Allocator =
+      std::make_unique<TestAllocator<scudo::TestDeallocZeroFillConfig>>();
+  // MTE zeroes the allocations even when turned off.
+  if (Allocator->useMemoryTaggingTestOnly())
+    TEST_SKIP("Doesn't work on MTE");
+
+  Allocator->setFillContents(scudo::NoFill);
+
+  // Do at least one allocation in the primary and one in the secondary.
+  const scudo::uptr PrimarySize = 1024U;
+  void *PrimaryPtr = Allocator->allocate(PrimarySize, Origin);
+  EXPECT_NE(PrimaryPtr, nullptr);
+  memset(PrimaryPtr, 0xaa, PrimarySize);
+  Allocator->deallocateSized(PrimaryPtr, Origin, PrimarySize);
+
+  const scudo::uptr SecondarySize = 500000;
+  void *SecondaryPtr = Allocator->allocate(SecondarySize, Origin);
+  EXPECT_NE(SecondaryPtr, nullptr);
+  memset(SecondaryPtr, 0xaa, SecondarySize);
+  Allocator->deallocateSized(SecondaryPtr, Origin, SecondarySize);
+
+  Allocator->setFillContents(scudo::ZeroFill);
+
+  PrimaryPtr = Allocator->allocate(PrimarySize, Origin);
+  SecondaryPtr = Allocator->allocate(SecondarySize, Origin);
+
+  void *ZeroPtr = calloc(SecondarySize, 1);
+  EXPECT_NE(ZeroPtr, nullptr);
+
+  // Verify the allocations are all zero.
+  EXPECT_EQ(0, memcmp(PrimaryPtr, ZeroPtr, PrimarySize))
+      << "Primary allocation is not all zero.";
+  EXPECT_EQ(0, memcmp(SecondaryPtr, ZeroPtr, SecondarySize))
+      << "Secondary allocation is not all zero.";
+
+  Allocator->deallocateSized(PrimaryPtr, Origin, PrimarySize);
+  Allocator->deallocateSized(SecondaryPtr, Origin, SecondarySize);
+
+  free(ZeroPtr);
 }
 
 TEST(ScudoCombinedTest, DeallocNoZeroFill) {
@@ -2100,22 +2222,34 @@ TEST(ScudoCombinedDeathTest, SizeNotExactUsableMismatch) {
   using AllocatorT = scudo::Allocator<TestMatchNotExactUsableSizeConfig>;
   auto Allocator = std::unique_ptr<AllocatorT>(new AllocatorT());
 
-  void *Ptr = Allocator->allocate(10, scudo::Chunk::Origin::Malloc);
+  // Free with exact size passed to allocate.
+  void *Ptr = Allocator->allocate(9, scudo::Chunk::Origin::Malloc);
   EXPECT_TRUE(Ptr != nullptr);
   SCUDO_EXPECT_DEATH(
       Allocator->deallocateSized(Ptr, scudo::Chunk::Origin::Malloc, 1000000),
-      "invalid sized delete when deallocating.*\\(1000000 vs 10 or .*\\)");
-  Allocator->deallocateSized(Ptr, scudo::Chunk::Origin::Malloc, 10);
+      "invalid sized delete when deallocating.*\\(1000000 vs \\[9,.*\\)");
+  Allocator->deallocateSized(Ptr, scudo::Chunk::Origin::Malloc, 9);
 
-  Ptr = Allocator->allocate(10, scudo::Chunk::Origin::Memalign, 32);
+  // Free with usable size which should not be the same as the exact size.
+  Ptr = Allocator->allocate(9, scudo::Chunk::Origin::Memalign, 32);
   EXPECT_TRUE(Ptr != nullptr);
   SCUDO_EXPECT_DEATH(
       Allocator->deallocateSizedAligned(Ptr, scudo::Chunk::Origin::Malloc,
                                         1000000, 32),
-      "invalid sized delete when deallocating.*\\(1000000 vs 10 or .*\\)");
-  EXPECT_NE(10U, Allocator->getUsableSize(Ptr));
+      "invalid sized delete when deallocating.*\\(1000000 vs \\[9,.*\\)");
+  auto UsableSize = Allocator->getUsableSize(Ptr);
+  EXPECT_NE(9U, UsableSize);
   Allocator->deallocateSizedAligned(Ptr, scudo::Chunk::Origin::Malloc,
-                                    Allocator->getUsableSize(Ptr), 32);
+                                    UsableSize, 32);
+
+  // Free with a size between the exact size and the usable size.
+  Ptr = Allocator->allocate(9, scudo::Chunk::Origin::Memalign, 32);
+  EXPECT_TRUE(Ptr != nullptr);
+  UsableSize = Allocator->getUsableSize(Ptr);
+  EXPECT_NE(9U, UsableSize);
+  // Verify the usable size and exact size is not usable size + 1.
+  EXPECT_NE(10U, UsableSize);
+  Allocator->deallocateSizedAligned(Ptr, scudo::Chunk::Origin::Malloc, 10U, 32);
 }
 
 template <class AllocatorT>
@@ -2429,5 +2563,67 @@ SCUDO_TYPED_TEST(ScudoCombinedTest, AllocAfterFork) {
     Thread->join();
     delete Thread;
   }
+}
+#endif
+
+template <class Config> void TestMultiRegionStress() {
+  using AllocatorT = TestAllocator<Config>;
+  auto Allocator = std::unique_ptr<AllocatorT>(new AllocatorT());
+
+  constexpr size_t MaxNumThreads = 4;
+  constexpr size_t MaxNumLoops = 3;
+  constexpr size_t MaxNumAllocations = 100000;
+  constexpr size_t Size = 128;
+
+  std::vector<std::thread *> Threads;
+  std::atomic_bool StartRunning = {};
+  for (size_t I = 0; I < MaxNumThreads; I++) {
+    Threads.emplace_back(new std::thread([&StartRunning, &Allocator] {
+      while (!StartRunning)
+        ;
+
+      for (size_t Loops = 0; Loops < MaxNumLoops; Loops++) {
+        std::vector<void *> Ptrs;
+        for (size_t J = 0; J < MaxNumAllocations; J++) {
+          void *P = Allocator->allocate(Size, Origin);
+          EXPECT_NE(P, nullptr);
+          if (P == nullptr) {
+            Loops = MaxNumLoops;
+            break;
+          }
+          Ptrs.push_back(P);
+        }
+        for (auto P : Ptrs) {
+          Allocator->deallocate(P, Origin);
+        }
+      }
+    }));
+  }
+
+  // Kick all threads to start running at once.
+  StartRunning = true;
+
+  for (auto Thread : Threads) {
+    Thread->join();
+    delete Thread;
+  }
+}
+
+#if SCUDO_LINUX
+// Multi-region only supported on Linux.
+TEST(ScudoCombinedTest, MultiRegionStress) {
+#if !SCUDO_CAN_USE_PRIMARY64
+  TEST_SKIP("Only primary64 supported.");
+#endif
+
+  TestMultiRegionStress<scudo::TestMultiRegionConfig>();
+}
+
+TEST(ScudoCombinedTest, MultiRegionWithCVStress) {
+#if !SCUDO_CAN_USE_PRIMARY64
+  TEST_SKIP("Only primary64 supported.");
+#endif
+
+  TestMultiRegionStress<scudo::TestMultiRegionCVConfig>();
 }
 #endif

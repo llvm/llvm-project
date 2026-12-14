@@ -45,6 +45,7 @@ public:
   bool SelectBaseAddr(SDValue Addr, SDValue &Base);
   bool SelectAddrConstant(SDValue Addr, SDValue &Base, SDValue &Offset);
   bool selectNonFIBaseAddr(SDValue Addr, SDValue &Base);
+  bool isRegRegAddrProfitable(SDNode *Add) const;
   bool SelectAddrRegImm12(SDValue Addr, SDValue &Base, SDValue &Offset);
 
   bool selectShiftMask(SDValue N, unsigned ShiftWidth, SDValue &ShAmt);
@@ -68,6 +69,8 @@ public:
   bool selectVSplatUimmInvPow2(SDValue N, SDValue &SplatImm) const;
   template <unsigned EltSize = 0>
   bool selectVSplatUimmPow2(SDValue N, SDValue &SplatImm) const;
+  bool selectVSat(SDValue N, SDValue &Src, SDValue &SatImm) const;
+  bool selectVSatU(SDValue N, SDValue &Src, SDValue &SatImm) const;
 
   // Return the LoongArch branch opcode that matches the given DAG integer
   // condition code. The CondCode must be one of those supported by the

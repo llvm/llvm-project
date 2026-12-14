@@ -33,11 +33,11 @@ llvm.func @_QQmain() {
 
 // CHECK: define void @_QQmain()
 // CHECK: %[[ALLOCA:.*]] = alloca { float, [10 x i32], i32 }, i64 1, align 8
-// CHECK: %[[MEMBER_ACCESS_1:.*]] = getelementptr { float, [10 x i32], i32 }, ptr %[[ALLOCA]], i32 0, i32 2
-// CHECK: %[[MEMBER_ACCESS_2:.*]] = getelementptr { float, [10 x i32], i32 }, ptr %[[ALLOCA]], i32 0, i32 1
+// CHECK: %[[MEMBER_ACCESS_1:.*]] = getelementptr i8, ptr %[[ALLOCA]], i64 44
+// CHECK: %[[MEMBER_ACCESS_2:.*]] = getelementptr i8, ptr %[[ALLOCA]], i64 4
 
-// CHECK: %[[LAST_MEMBER:.*]] = getelementptr inbounds [10 x i32], ptr %[[MEMBER_ACCESS_2]], i64 0, i64 1
-// CHECK: %[[FIRST_MEMBER:.*]] = getelementptr i32, ptr %[[MEMBER_ACCESS_1]], i64 1
+// CHECK: %[[LAST_MEMBER:.*]] = getelementptr inbounds i8, ptr %[[MEMBER_ACCESS_2]], i64 4
+// CHECK: %[[FIRST_MEMBER:.*]] = getelementptr i8, ptr %[[MEMBER_ACCESS_1]], i64 4
 // CHECK: %[[FIRST_MEMBER_OFF:.*]] = ptrtoaddr ptr %[[FIRST_MEMBER]] to i64
 // CHECK: %[[SECOND_MEMBER_OFF:.*]] = ptrtoaddr ptr %[[MEMBER_ACCESS_2]] to i64
 // CHECK: %[[MEMBER_DIFF:.*]] = sub i64 %[[FIRST_MEMBER_OFF]], %[[SECOND_MEMBER_OFF]]

@@ -7,69 +7,68 @@ define void @div_v16i8(ptr %p, ptr %q) {
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    ldrb w8, [x0, #1]
 ; CHECK-SD-NEXT:    ldrb w9, [x1, #1]
-; CHECK-SD-NEXT:    ldrb w10, [x1]
-; CHECK-SD-NEXT:    ldrb w11, [x1, #2]
-; CHECK-SD-NEXT:    ldrb w12, [x1, #3]
-; CHECK-SD-NEXT:    ldrb w13, [x1, #4]
+; CHECK-SD-NEXT:    ldrb w10, [x1, #2]
+; CHECK-SD-NEXT:    ldrb w11, [x1, #3]
+; CHECK-SD-NEXT:    ldrb w12, [x1, #4]
+; CHECK-SD-NEXT:    ldrb w13, [x1, #5]
 ; CHECK-SD-NEXT:    udiv w8, w8, w9
-; CHECK-SD-NEXT:    ldrb w9, [x0]
-; CHECK-SD-NEXT:    ldrb w14, [x1, #5]
-; CHECK-SD-NEXT:    ldrb w15, [x1, #6]
-; CHECK-SD-NEXT:    ldrb w16, [x1, #7]
-; CHECK-SD-NEXT:    ldrb w17, [x1, #8]
-; CHECK-SD-NEXT:    ldrb w18, [x1, #9]
+; CHECK-SD-NEXT:    ldrb w9, [x0, #2]
+; CHECK-SD-NEXT:    ldrb w14, [x1, #6]
+; CHECK-SD-NEXT:    ldrb w15, [x1, #7]
+; CHECK-SD-NEXT:    ldrb w16, [x1, #9]
+; CHECK-SD-NEXT:    ldrb w17, [x1, #10]
+; CHECK-SD-NEXT:    ldrb w18, [x1, #11]
+; CHECK-SD-NEXT:    ldrb w2, [x1, #12]
+; CHECK-SD-NEXT:    ldrb w3, [x1, #13]
+; CHECK-SD-NEXT:    ldrb w4, [x1, #14]
+; CHECK-SD-NEXT:    ldrb w5, [x1, #15]
+; CHECK-SD-NEXT:    ldrb w6, [x1, #8]
+; CHECK-SD-NEXT:    ldrb w1, [x1]
 ; CHECK-SD-NEXT:    udiv w9, w9, w10
-; CHECK-SD-NEXT:    ldrb w10, [x0, #2]
+; CHECK-SD-NEXT:    ldrb w10, [x0, #3]
+; CHECK-SD-NEXT:    strb w8, [x0, #1]
 ; CHECK-SD-NEXT:    udiv w10, w10, w11
-; CHECK-SD-NEXT:    fmov s0, w9
-; CHECK-SD-NEXT:    ldrb w11, [x0, #3]
-; CHECK-SD-NEXT:    ldrb w9, [x0, #10]
-; CHECK-SD-NEXT:    mov v0.b[1], w8
+; CHECK-SD-NEXT:    ldrb w11, [x0, #4]
+; CHECK-SD-NEXT:    strb w9, [x0, #2]
 ; CHECK-SD-NEXT:    udiv w11, w11, w12
-; CHECK-SD-NEXT:    ldrb w12, [x0, #4]
-; CHECK-SD-NEXT:    mov v0.b[2], w10
-; CHECK-SD-NEXT:    ldrb w10, [x1, #10]
+; CHECK-SD-NEXT:    ldrb w12, [x0, #5]
+; CHECK-SD-NEXT:    strb w10, [x0, #3]
 ; CHECK-SD-NEXT:    udiv w12, w12, w13
-; CHECK-SD-NEXT:    ldrb w13, [x0, #5]
-; CHECK-SD-NEXT:    mov v0.b[3], w11
-; CHECK-SD-NEXT:    ldrb w11, [x1, #11]
+; CHECK-SD-NEXT:    ldrb w13, [x0, #6]
+; CHECK-SD-NEXT:    strb w11, [x0, #4]
 ; CHECK-SD-NEXT:    udiv w13, w13, w14
-; CHECK-SD-NEXT:    ldrb w14, [x0, #6]
-; CHECK-SD-NEXT:    mov v0.b[4], w12
-; CHECK-SD-NEXT:    ldrb w12, [x1, #12]
+; CHECK-SD-NEXT:    ldrb w14, [x0, #7]
+; CHECK-SD-NEXT:    strb w12, [x0, #5]
 ; CHECK-SD-NEXT:    udiv w14, w14, w15
-; CHECK-SD-NEXT:    ldrb w15, [x0, #7]
-; CHECK-SD-NEXT:    mov v0.b[5], w13
-; CHECK-SD-NEXT:    ldrb w13, [x1, #13]
+; CHECK-SD-NEXT:    ldrb w15, [x0, #9]
+; CHECK-SD-NEXT:    strb w13, [x0, #6]
 ; CHECK-SD-NEXT:    udiv w15, w15, w16
-; CHECK-SD-NEXT:    ldrb w16, [x0, #8]
-; CHECK-SD-NEXT:    mov v0.b[6], w14
+; CHECK-SD-NEXT:    ldrb w16, [x0, #10]
+; CHECK-SD-NEXT:    strb w14, [x0, #7]
 ; CHECK-SD-NEXT:    udiv w16, w16, w17
-; CHECK-SD-NEXT:    ldrb w17, [x0, #9]
-; CHECK-SD-NEXT:    mov v0.b[7], w15
-; CHECK-SD-NEXT:    udiv w8, w17, w18
-; CHECK-SD-NEXT:    mov v0.b[8], w16
-; CHECK-SD-NEXT:    udiv w9, w9, w10
-; CHECK-SD-NEXT:    ldrb w10, [x0, #11]
-; CHECK-SD-NEXT:    mov v0.b[9], w8
-; CHECK-SD-NEXT:    udiv w10, w10, w11
-; CHECK-SD-NEXT:    ldrb w11, [x0, #12]
-; CHECK-SD-NEXT:    mov v0.b[10], w9
-; CHECK-SD-NEXT:    ldrb w9, [x0, #14]
-; CHECK-SD-NEXT:    udiv w11, w11, w12
-; CHECK-SD-NEXT:    ldrb w12, [x0, #13]
-; CHECK-SD-NEXT:    mov v0.b[11], w10
-; CHECK-SD-NEXT:    ldrb w10, [x0, #15]
-; CHECK-SD-NEXT:    udiv w8, w12, w13
-; CHECK-SD-NEXT:    ldrb w12, [x1, #14]
-; CHECK-SD-NEXT:    mov v0.b[12], w11
-; CHECK-SD-NEXT:    ldrb w11, [x1, #15]
-; CHECK-SD-NEXT:    udiv w9, w9, w12
-; CHECK-SD-NEXT:    mov v0.b[13], w8
-; CHECK-SD-NEXT:    udiv w8, w10, w11
-; CHECK-SD-NEXT:    mov v0.b[14], w9
-; CHECK-SD-NEXT:    mov v0.b[15], w8
-; CHECK-SD-NEXT:    str q0, [x0]
+; CHECK-SD-NEXT:    ldrb w17, [x0, #11]
+; CHECK-SD-NEXT:    strb w15, [x0, #9]
+; CHECK-SD-NEXT:    udiv w17, w17, w18
+; CHECK-SD-NEXT:    ldrb w18, [x0, #12]
+; CHECK-SD-NEXT:    strb w16, [x0, #10]
+; CHECK-SD-NEXT:    ldrb w16, [x0]
+; CHECK-SD-NEXT:    udiv w18, w18, w2
+; CHECK-SD-NEXT:    ldrb w2, [x0, #13]
+; CHECK-SD-NEXT:    strb w17, [x0, #11]
+; CHECK-SD-NEXT:    udiv w2, w2, w3
+; CHECK-SD-NEXT:    ldrb w3, [x0, #14]
+; CHECK-SD-NEXT:    strb w18, [x0, #12]
+; CHECK-SD-NEXT:    udiv w3, w3, w4
+; CHECK-SD-NEXT:    ldrb w4, [x0, #15]
+; CHECK-SD-NEXT:    strb w2, [x0, #13]
+; CHECK-SD-NEXT:    udiv w4, w4, w5
+; CHECK-SD-NEXT:    ldrb w5, [x0, #8]
+; CHECK-SD-NEXT:    strb w3, [x0, #14]
+; CHECK-SD-NEXT:    udiv w5, w5, w6
+; CHECK-SD-NEXT:    strb w4, [x0, #15]
+; CHECK-SD-NEXT:    udiv w15, w16, w1
+; CHECK-SD-NEXT:    strb w5, [x0, #8]
+; CHECK-SD-NEXT:    strb w15, [x0]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: div_v16i8:
@@ -152,39 +151,38 @@ define void @div_v16i8(ptr %p, ptr %q) {
 define void @div_v8i16(ptr %p, ptr %q) {
 ; CHECK-SD-LABEL: div_v8i16:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    ldrh w8, [x0, #2]
-; CHECK-SD-NEXT:    ldrh w9, [x1, #2]
-; CHECK-SD-NEXT:    ldrh w10, [x1]
-; CHECK-SD-NEXT:    ldrh w11, [x1, #4]
-; CHECK-SD-NEXT:    ldrh w12, [x1, #6]
-; CHECK-SD-NEXT:    ldrh w13, [x1, #8]
+; CHECK-SD-NEXT:    ldrh w8, [x0]
+; CHECK-SD-NEXT:    ldrh w9, [x1]
+; CHECK-SD-NEXT:    ldrh w10, [x1, #4]
+; CHECK-SD-NEXT:    ldrh w11, [x1, #6]
+; CHECK-SD-NEXT:    ldrh w12, [x1, #8]
+; CHECK-SD-NEXT:    ldrh w13, [x1, #10]
 ; CHECK-SD-NEXT:    udiv w8, w8, w9
-; CHECK-SD-NEXT:    ldrh w9, [x0]
-; CHECK-SD-NEXT:    ldrh w14, [x1, #10]
+; CHECK-SD-NEXT:    ldrh w9, [x0, #4]
+; CHECK-SD-NEXT:    ldrh w14, [x1, #12]
+; CHECK-SD-NEXT:    ldrh w15, [x1, #14]
+; CHECK-SD-NEXT:    ldrh w16, [x1, #2]
 ; CHECK-SD-NEXT:    udiv w9, w9, w10
-; CHECK-SD-NEXT:    ldrh w10, [x0, #4]
+; CHECK-SD-NEXT:    ldrh w10, [x0, #6]
+; CHECK-SD-NEXT:    strh w8, [x0]
 ; CHECK-SD-NEXT:    udiv w10, w10, w11
-; CHECK-SD-NEXT:    fmov s0, w9
-; CHECK-SD-NEXT:    ldrh w11, [x0, #6]
-; CHECK-SD-NEXT:    ldrh w9, [x0, #12]
-; CHECK-SD-NEXT:    mov v0.h[1], w8
+; CHECK-SD-NEXT:    ldrh w11, [x0, #8]
+; CHECK-SD-NEXT:    strh w9, [x0, #4]
 ; CHECK-SD-NEXT:    udiv w11, w11, w12
-; CHECK-SD-NEXT:    ldrh w12, [x0, #8]
-; CHECK-SD-NEXT:    mov v0.h[2], w10
-; CHECK-SD-NEXT:    ldrh w10, [x1, #12]
+; CHECK-SD-NEXT:    ldrh w12, [x0, #10]
+; CHECK-SD-NEXT:    strh w10, [x0, #6]
 ; CHECK-SD-NEXT:    udiv w12, w12, w13
-; CHECK-SD-NEXT:    ldrh w13, [x0, #10]
-; CHECK-SD-NEXT:    mov v0.h[3], w11
-; CHECK-SD-NEXT:    ldrh w11, [x1, #14]
-; CHECK-SD-NEXT:    udiv w8, w13, w14
-; CHECK-SD-NEXT:    mov v0.h[4], w12
-; CHECK-SD-NEXT:    udiv w9, w9, w10
-; CHECK-SD-NEXT:    ldrh w10, [x0, #14]
-; CHECK-SD-NEXT:    mov v0.h[5], w8
-; CHECK-SD-NEXT:    udiv w8, w10, w11
-; CHECK-SD-NEXT:    mov v0.h[6], w9
-; CHECK-SD-NEXT:    mov v0.h[7], w8
-; CHECK-SD-NEXT:    str q0, [x0]
+; CHECK-SD-NEXT:    ldrh w13, [x0, #12]
+; CHECK-SD-NEXT:    strh w11, [x0, #8]
+; CHECK-SD-NEXT:    udiv w13, w13, w14
+; CHECK-SD-NEXT:    ldrh w14, [x0, #14]
+; CHECK-SD-NEXT:    strh w12, [x0, #10]
+; CHECK-SD-NEXT:    udiv w14, w14, w15
+; CHECK-SD-NEXT:    ldrh w15, [x0, #2]
+; CHECK-SD-NEXT:    strh w13, [x0, #12]
+; CHECK-SD-NEXT:    udiv w15, w15, w16
+; CHECK-SD-NEXT:    strh w14, [x0, #14]
+; CHECK-SD-NEXT:    strh w15, [x0, #2]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: div_v8i16:
@@ -235,20 +233,16 @@ define void @div_v8i16(ptr %p, ptr %q) {
 define void @div_v4i32(ptr %p, ptr %q) {
 ; CHECK-SD-LABEL: div_v4i32:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    ldp w10, w9, [x1]
-; CHECK-SD-NEXT:    ldr w8, [x0, #4]
-; CHECK-SD-NEXT:    ldp w11, w12, [x1, #8]
-; CHECK-SD-NEXT:    udiv w8, w8, w9
-; CHECK-SD-NEXT:    ldr w9, [x0]
-; CHECK-SD-NEXT:    udiv w9, w9, w10
-; CHECK-SD-NEXT:    ldp w10, w13, [x0, #8]
+; CHECK-SD-NEXT:    ldp w8, w11, [x1]
+; CHECK-SD-NEXT:    ldp w9, w10, [x0]
+; CHECK-SD-NEXT:    ldp w12, w13, [x1, #8]
+; CHECK-SD-NEXT:    udiv w8, w9, w8
+; CHECK-SD-NEXT:    ldp w9, w14, [x0, #8]
+; CHECK-SD-NEXT:    udiv w9, w9, w12
+; CHECK-SD-NEXT:    udiv w12, w14, w13
 ; CHECK-SD-NEXT:    udiv w10, w10, w11
-; CHECK-SD-NEXT:    fmov s0, w9
-; CHECK-SD-NEXT:    mov v0.s[1], w8
-; CHECK-SD-NEXT:    udiv w8, w13, w12
-; CHECK-SD-NEXT:    mov v0.s[2], w10
-; CHECK-SD-NEXT:    mov v0.s[3], w8
-; CHECK-SD-NEXT:    str q0, [x0]
+; CHECK-SD-NEXT:    stp w9, w12, [x0, #8]
+; CHECK-SD-NEXT:    stp w8, w10, [x0]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: div_v4i32:
@@ -287,9 +281,7 @@ define void @div_v2i64(ptr %p, ptr %q) {
 ; CHECK-SD-NEXT:    ldp x9, x10, [x1]
 ; CHECK-SD-NEXT:    udiv x8, x8, x9
 ; CHECK-SD-NEXT:    udiv x9, x11, x10
-; CHECK-SD-NEXT:    fmov d0, x8
-; CHECK-SD-NEXT:    mov v0.d[1], x9
-; CHECK-SD-NEXT:    str q0, [x0]
+; CHECK-SD-NEXT:    stp x8, x9, [x0]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: div_v2i64:
@@ -322,35 +314,35 @@ define void @rem_v8f16(ptr %p, ptr %q) {
 ; CHECK-SD-NEXT:    .cfi_offset w19, -8
 ; CHECK-SD-NEXT:    .cfi_offset w30, -16
 ; CHECK-SD-NEXT:    ldr q0, [x0]
-; CHECK-SD-NEXT:    ldr q2, [x1]
+; CHECK-SD-NEXT:    ldr q1, [x1]
 ; CHECK-SD-NEXT:    mov x19, x0
-; CHECK-SD-NEXT:    stp q0, q2, [sp] // 32-byte Folded Spill
+; CHECK-SD-NEXT:    stp q1, q0, [sp] // 32-byte Folded Spill
 ; CHECK-SD-NEXT:    mov h0, v0.h[1]
-; CHECK-SD-NEXT:    mov h1, v2.h[1]
+; CHECK-SD-NEXT:    mov h1, v1.h[1]
 ; CHECK-SD-NEXT:    fcvt s0, h0
 ; CHECK-SD-NEXT:    fcvt s1, h1
 ; CHECK-SD-NEXT:    bl fmodf
 ; CHECK-SD-NEXT:    fcvt h0, s0
 ; CHECK-SD-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-SD-NEXT:    ldp q0, q1, [sp] // 32-byte Folded Reload
+; CHECK-SD-NEXT:    ldp q1, q0, [sp] // 32-byte Folded Reload
 ; CHECK-SD-NEXT:    fcvt s0, h0
 ; CHECK-SD-NEXT:    fcvt s1, h1
 ; CHECK-SD-NEXT:    bl fmodf
 ; CHECK-SD-NEXT:    fcvt h0, s0
-; CHECK-SD-NEXT:    ldp q1, q2, [sp, #16] // 32-byte Folded Reload
-; CHECK-SD-NEXT:    mov h1, v1.h[2]
-; CHECK-SD-NEXT:    mov v0.h[1], v2.h[0]
-; CHECK-SD-NEXT:    fcvt s1, h1
+; CHECK-SD-NEXT:    ldr q1, [sp, #32] // 16-byte Reload
+; CHECK-SD-NEXT:    mov v0.h[1], v1.h[0]
 ; CHECK-SD-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-SD-NEXT:    ldr q0, [sp] // 16-byte Reload
+; CHECK-SD-NEXT:    ldp q1, q0, [sp] // 32-byte Folded Reload
 ; CHECK-SD-NEXT:    mov h0, v0.h[2]
+; CHECK-SD-NEXT:    mov h1, v1.h[2]
 ; CHECK-SD-NEXT:    fcvt s0, h0
+; CHECK-SD-NEXT:    fcvt s1, h1
 ; CHECK-SD-NEXT:    bl fmodf
 ; CHECK-SD-NEXT:    fcvt h0, s0
 ; CHECK-SD-NEXT:    ldr q1, [sp, #32] // 16-byte Reload
 ; CHECK-SD-NEXT:    mov v1.h[2], v0.h[0]
 ; CHECK-SD-NEXT:    str q1, [sp, #32] // 16-byte Spill
-; CHECK-SD-NEXT:    ldp q0, q1, [sp] // 32-byte Folded Reload
+; CHECK-SD-NEXT:    ldp q1, q0, [sp] // 32-byte Folded Reload
 ; CHECK-SD-NEXT:    mov h0, v0.h[3]
 ; CHECK-SD-NEXT:    mov h1, v1.h[3]
 ; CHECK-SD-NEXT:    fcvt s0, h0
@@ -360,7 +352,7 @@ define void @rem_v8f16(ptr %p, ptr %q) {
 ; CHECK-SD-NEXT:    ldr q1, [sp, #32] // 16-byte Reload
 ; CHECK-SD-NEXT:    mov v1.h[3], v0.h[0]
 ; CHECK-SD-NEXT:    str q1, [sp, #32] // 16-byte Spill
-; CHECK-SD-NEXT:    ldp q0, q1, [sp] // 32-byte Folded Reload
+; CHECK-SD-NEXT:    ldp q1, q0, [sp] // 32-byte Folded Reload
 ; CHECK-SD-NEXT:    mov h0, v0.h[4]
 ; CHECK-SD-NEXT:    mov h1, v1.h[4]
 ; CHECK-SD-NEXT:    fcvt s0, h0
@@ -370,7 +362,7 @@ define void @rem_v8f16(ptr %p, ptr %q) {
 ; CHECK-SD-NEXT:    ldr q1, [sp, #32] // 16-byte Reload
 ; CHECK-SD-NEXT:    mov v1.h[4], v0.h[0]
 ; CHECK-SD-NEXT:    str q1, [sp, #32] // 16-byte Spill
-; CHECK-SD-NEXT:    ldp q0, q1, [sp] // 32-byte Folded Reload
+; CHECK-SD-NEXT:    ldp q1, q0, [sp] // 32-byte Folded Reload
 ; CHECK-SD-NEXT:    mov h0, v0.h[5]
 ; CHECK-SD-NEXT:    mov h1, v1.h[5]
 ; CHECK-SD-NEXT:    fcvt s0, h0
@@ -380,7 +372,7 @@ define void @rem_v8f16(ptr %p, ptr %q) {
 ; CHECK-SD-NEXT:    ldr q1, [sp, #32] // 16-byte Reload
 ; CHECK-SD-NEXT:    mov v1.h[5], v0.h[0]
 ; CHECK-SD-NEXT:    str q1, [sp, #32] // 16-byte Spill
-; CHECK-SD-NEXT:    ldp q0, q1, [sp] // 32-byte Folded Reload
+; CHECK-SD-NEXT:    ldp q1, q0, [sp] // 32-byte Folded Reload
 ; CHECK-SD-NEXT:    mov h0, v0.h[6]
 ; CHECK-SD-NEXT:    mov h1, v1.h[6]
 ; CHECK-SD-NEXT:    fcvt s0, h0
@@ -390,7 +382,7 @@ define void @rem_v8f16(ptr %p, ptr %q) {
 ; CHECK-SD-NEXT:    ldr q1, [sp, #32] // 16-byte Reload
 ; CHECK-SD-NEXT:    mov v1.h[6], v0.h[0]
 ; CHECK-SD-NEXT:    str q1, [sp, #32] // 16-byte Spill
-; CHECK-SD-NEXT:    ldp q0, q1, [sp] // 32-byte Folded Reload
+; CHECK-SD-NEXT:    ldp q1, q0, [sp] // 32-byte Folded Reload
 ; CHECK-SD-NEXT:    mov h0, v0.h[7]
 ; CHECK-SD-NEXT:    mov h1, v1.h[7]
 ; CHECK-SD-NEXT:    fcvt s0, h0
@@ -427,49 +419,49 @@ define void @rem_v8f16(ptr %p, ptr %q) {
 ; CHECK-GI-NEXT:    ldr q1, [x1]
 ; CHECK-GI-NEXT:    mov x19, x0
 ; CHECK-GI-NEXT:    mov h2, v0.h[5]
-; CHECK-GI-NEXT:    mov h11, v0.h[1]
-; CHECK-GI-NEXT:    mov h12, v0.h[2]
-; CHECK-GI-NEXT:    mov h13, v0.h[3]
-; CHECK-GI-NEXT:    mov h14, v0.h[4]
+; CHECK-GI-NEXT:    mov h10, v0.h[1]
+; CHECK-GI-NEXT:    mov h11, v0.h[2]
+; CHECK-GI-NEXT:    mov h12, v0.h[3]
+; CHECK-GI-NEXT:    mov h13, v0.h[4]
 ; CHECK-GI-NEXT:    mov h8, v1.h[1]
 ; CHECK-GI-NEXT:    mov h9, v1.h[2]
-; CHECK-GI-NEXT:    mov h10, v1.h[3]
-; CHECK-GI-NEXT:    mov h15, v1.h[4]
+; CHECK-GI-NEXT:    mov h15, v1.h[3]
+; CHECK-GI-NEXT:    mov h14, v1.h[4]
 ; CHECK-GI-NEXT:    str h2, [sp, #64] // 2-byte Spill
 ; CHECK-GI-NEXT:    mov h2, v0.h[6]
-; CHECK-GI-NEXT:    str h2, [sp, #96] // 2-byte Spill
+; CHECK-GI-NEXT:    str h2, [sp, #112] // 2-byte Spill
 ; CHECK-GI-NEXT:    mov h2, v0.h[7]
 ; CHECK-GI-NEXT:    fcvt s0, h0
 ; CHECK-GI-NEXT:    str h2, [sp, #144] // 2-byte Spill
 ; CHECK-GI-NEXT:    mov h2, v1.h[5]
-; CHECK-GI-NEXT:    str h2, [sp, #30] // 2-byte Spill
+; CHECK-GI-NEXT:    str h2, [sp, #46] // 2-byte Spill
 ; CHECK-GI-NEXT:    mov h2, v1.h[6]
 ; CHECK-GI-NEXT:    str h2, [sp, #94] // 2-byte Spill
 ; CHECK-GI-NEXT:    mov h2, v1.h[7]
 ; CHECK-GI-NEXT:    fcvt s1, h1
 ; CHECK-GI-NEXT:    str h2, [sp, #142] // 2-byte Spill
 ; CHECK-GI-NEXT:    bl fmodf
-; CHECK-GI-NEXT:    fcvt s2, h11
+; CHECK-GI-NEXT:    fcvt s2, h10
 ; CHECK-GI-NEXT:    fcvt h0, s0
 ; CHECK-GI-NEXT:    fcvt s1, h8
-; CHECK-GI-NEXT:    str q0, [sp, #112] // 16-byte Spill
+; CHECK-GI-NEXT:    str q0, [sp, #96] // 16-byte Spill
 ; CHECK-GI-NEXT:    fmov s0, s2
 ; CHECK-GI-NEXT:    bl fmodf
-; CHECK-GI-NEXT:    fcvt s2, h12
+; CHECK-GI-NEXT:    fcvt s2, h11
 ; CHECK-GI-NEXT:    fcvt h0, s0
 ; CHECK-GI-NEXT:    fcvt s1, h9
 ; CHECK-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
 ; CHECK-GI-NEXT:    fmov s0, s2
 ; CHECK-GI-NEXT:    bl fmodf
-; CHECK-GI-NEXT:    fcvt s2, h13
-; CHECK-GI-NEXT:    fcvt h0, s0
-; CHECK-GI-NEXT:    fcvt s1, h10
-; CHECK-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-GI-NEXT:    fmov s0, s2
-; CHECK-GI-NEXT:    bl fmodf
-; CHECK-GI-NEXT:    fcvt s2, h14
+; CHECK-GI-NEXT:    fcvt s2, h12
 ; CHECK-GI-NEXT:    fcvt h0, s0
 ; CHECK-GI-NEXT:    fcvt s1, h15
+; CHECK-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
+; CHECK-GI-NEXT:    fmov s0, s2
+; CHECK-GI-NEXT:    bl fmodf
+; CHECK-GI-NEXT:    fcvt s2, h13
+; CHECK-GI-NEXT:    fcvt h0, s0
+; CHECK-GI-NEXT:    fcvt s1, h14
 ; CHECK-GI-NEXT:    str q0, [sp] // 16-byte Spill
 ; CHECK-GI-NEXT:    fmov s0, s2
 ; CHECK-GI-NEXT:    bl fmodf
@@ -477,14 +469,14 @@ define void @rem_v8f16(ptr %p, ptr %q) {
 ; CHECK-GI-NEXT:    fcvt h0, s0
 ; CHECK-GI-NEXT:    fcvt s2, h1
 ; CHECK-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-GI-NEXT:    ldr h0, [sp, #30] // 2-byte Reload
+; CHECK-GI-NEXT:    ldr h0, [sp, #46] // 2-byte Reload
 ; CHECK-GI-NEXT:    fcvt s1, h0
 ; CHECK-GI-NEXT:    fmov s0, s2
 ; CHECK-GI-NEXT:    bl fmodf
-; CHECK-GI-NEXT:    ldr h1, [sp, #96] // 2-byte Reload
+; CHECK-GI-NEXT:    ldr h1, [sp, #112] // 2-byte Reload
 ; CHECK-GI-NEXT:    fcvt h0, s0
 ; CHECK-GI-NEXT:    fcvt s2, h1
-; CHECK-GI-NEXT:    str q0, [sp, #96] // 16-byte Spill
+; CHECK-GI-NEXT:    str q0, [sp, #112] // 16-byte Spill
 ; CHECK-GI-NEXT:    ldr h0, [sp, #94] // 2-byte Reload
 ; CHECK-GI-NEXT:    fcvt s1, h0
 ; CHECK-GI-NEXT:    fmov s0, s2
@@ -497,20 +489,20 @@ define void @rem_v8f16(ptr %p, ptr %q) {
 ; CHECK-GI-NEXT:    fcvt s1, h0
 ; CHECK-GI-NEXT:    fmov s0, s2
 ; CHECK-GI-NEXT:    bl fmodf
-; CHECK-GI-NEXT:    ldp q2, q3, [sp, #32] // 32-byte Folded Reload
+; CHECK-GI-NEXT:    ldr q1, [sp, #96] // 16-byte Reload
+; CHECK-GI-NEXT:    ldr q2, [sp, #48] // 16-byte Reload
 ; CHECK-GI-NEXT:    fcvt h0, s0
-; CHECK-GI-NEXT:    ldr q1, [sp, #112] // 16-byte Reload
 ; CHECK-GI-NEXT:    ldp d9, d8, [sp, #208] // 16-byte Folded Reload
+; CHECK-GI-NEXT:    mov v1.h[1], v2.h[0]
+; CHECK-GI-NEXT:    ldp q2, q3, [sp] // 32-byte Folded Reload
 ; CHECK-GI-NEXT:    ldp d11, d10, [sp, #192] // 16-byte Folded Reload
-; CHECK-GI-NEXT:    mov v1.h[1], v3.h[0]
 ; CHECK-GI-NEXT:    ldp d13, d12, [sp, #176] // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    ldp d15, d14, [sp, #160] // 16-byte Folded Reload
-; CHECK-GI-NEXT:    mov v1.h[2], v2.h[0]
-; CHECK-GI-NEXT:    ldr q2, [sp] // 16-byte Reload
+; CHECK-GI-NEXT:    mov v1.h[2], v3.h[0]
 ; CHECK-GI-NEXT:    mov v1.h[3], v2.h[0]
 ; CHECK-GI-NEXT:    ldr q2, [sp, #64] // 16-byte Reload
 ; CHECK-GI-NEXT:    mov v1.h[4], v2.h[0]
-; CHECK-GI-NEXT:    ldr q2, [sp, #96] // 16-byte Reload
+; CHECK-GI-NEXT:    ldr q2, [sp, #112] // 16-byte Reload
 ; CHECK-GI-NEXT:    mov v1.h[5], v2.h[0]
 ; CHECK-GI-NEXT:    ldr q2, [sp, #144] // 16-byte Reload
 ; CHECK-GI-NEXT:    mov v1.h[6], v2.h[0]
@@ -645,17 +637,17 @@ define void @rem_v2f64(ptr %p, ptr %q) {
 ; CHECK-SD-NEXT:    ldr q0, [x0]
 ; CHECK-SD-NEXT:    ldr q1, [x1]
 ; CHECK-SD-NEXT:    mov x19, x0
-; CHECK-SD-NEXT:    stp q1, q0, [sp] // 32-byte Folded Spill
+; CHECK-SD-NEXT:    stp q1, q0, [sp, #16] // 32-byte Folded Spill
 ; CHECK-SD-NEXT:    mov d0, v0.d[1]
 ; CHECK-SD-NEXT:    mov d1, v1.d[1]
 ; CHECK-SD-NEXT:    bl fmod
 ; CHECK-SD-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-SD-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-SD-NEXT:    ldp q1, q0, [sp] // 32-byte Folded Reload
+; CHECK-SD-NEXT:    str q0, [sp] // 16-byte Spill
+; CHECK-SD-NEXT:    ldp q1, q0, [sp, #16] // 32-byte Folded Reload
 ; CHECK-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
 ; CHECK-SD-NEXT:    // kill: def $d1 killed $d1 killed $q1
 ; CHECK-SD-NEXT:    bl fmod
-; CHECK-SD-NEXT:    ldr q1, [sp, #32] // 16-byte Reload
+; CHECK-SD-NEXT:    ldr q1, [sp] // 16-byte Reload
 ; CHECK-SD-NEXT:    // kill: def $d0 killed $d0 def $q0
 ; CHECK-SD-NEXT:    mov v0.d[1], v1.d[0]
 ; CHECK-SD-NEXT:    str q0, [x19]
@@ -704,20 +696,17 @@ define void @rem_v2f64(ptr %p, ptr %q) {
 define ptr @div_v4i32_preinc(ptr %p, ptr %q) {
 ; CHECK-SD-LABEL: div_v4i32_preinc:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    ldp w10, w9, [x1]
-; CHECK-SD-NEXT:    ldr w8, [x0, #4]
-; CHECK-SD-NEXT:    ldp w11, w12, [x1, #8]
+; CHECK-SD-NEXT:    ldp w8, w11, [x0, #8]
+; CHECK-SD-NEXT:    ldp w9, w10, [x1, #8]
 ; CHECK-SD-NEXT:    udiv w8, w8, w9
-; CHECK-SD-NEXT:    ldr w9, [x0]
-; CHECK-SD-NEXT:    udiv w9, w9, w10
-; CHECK-SD-NEXT:    ldp w10, w13, [x0, #8]
-; CHECK-SD-NEXT:    udiv w10, w10, w11
-; CHECK-SD-NEXT:    fmov s0, w9
-; CHECK-SD-NEXT:    mov v0.s[1], w8
-; CHECK-SD-NEXT:    udiv w8, w13, w12
-; CHECK-SD-NEXT:    mov v0.s[2], w10
-; CHECK-SD-NEXT:    mov v0.s[3], w8
-; CHECK-SD-NEXT:    str q0, [x0, #16]!
+; CHECK-SD-NEXT:    udiv w9, w11, w10
+; CHECK-SD-NEXT:    ldp w10, w13, [x1]
+; CHECK-SD-NEXT:    ldp w11, w12, [x0]
+; CHECK-SD-NEXT:    udiv w10, w11, w10
+; CHECK-SD-NEXT:    udiv w11, w12, w13
+; CHECK-SD-NEXT:    str w10, [x0, #16]!
+; CHECK-SD-NEXT:    stp w8, w9, [x0, #8]
+; CHECK-SD-NEXT:    str w11, [x0, #4]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: div_v4i32_preinc:
@@ -753,20 +742,17 @@ define ptr @div_v4i32_preinc(ptr %p, ptr %q) {
 define ptr @div_v4i32_predec(ptr %p, ptr %q) {
 ; CHECK-SD-LABEL: div_v4i32_predec:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    ldp w10, w9, [x1]
-; CHECK-SD-NEXT:    ldr w8, [x0, #4]
-; CHECK-SD-NEXT:    ldp w11, w12, [x1, #8]
+; CHECK-SD-NEXT:    ldp w8, w11, [x0, #8]
+; CHECK-SD-NEXT:    ldp w9, w10, [x1, #8]
 ; CHECK-SD-NEXT:    udiv w8, w8, w9
-; CHECK-SD-NEXT:    ldr w9, [x0]
-; CHECK-SD-NEXT:    udiv w9, w9, w10
-; CHECK-SD-NEXT:    ldp w10, w13, [x0, #8]
-; CHECK-SD-NEXT:    udiv w10, w10, w11
-; CHECK-SD-NEXT:    fmov s0, w9
-; CHECK-SD-NEXT:    mov v0.s[1], w8
-; CHECK-SD-NEXT:    udiv w8, w13, w12
-; CHECK-SD-NEXT:    mov v0.s[2], w10
-; CHECK-SD-NEXT:    mov v0.s[3], w8
-; CHECK-SD-NEXT:    str q0, [x0, #-16]!
+; CHECK-SD-NEXT:    udiv w9, w11, w10
+; CHECK-SD-NEXT:    ldp w10, w13, [x1]
+; CHECK-SD-NEXT:    ldp w11, w12, [x0]
+; CHECK-SD-NEXT:    udiv w10, w11, w10
+; CHECK-SD-NEXT:    udiv w11, w12, w13
+; CHECK-SD-NEXT:    str w10, [x0, #-16]!
+; CHECK-SD-NEXT:    stp w8, w9, [x0, #8]
+; CHECK-SD-NEXT:    str w11, [x0, #4]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: div_v4i32_predec:
@@ -802,20 +788,18 @@ define ptr @div_v4i32_predec(ptr %p, ptr %q) {
 define ptr @div_v4i32_postinc(ptr %p, ptr %q) {
 ; CHECK-SD-LABEL: div_v4i32_postinc:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    ldp w10, w9, [x1]
-; CHECK-SD-NEXT:    ldr w8, [x0, #4]
-; CHECK-SD-NEXT:    ldp w11, w12, [x1, #8]
-; CHECK-SD-NEXT:    udiv w8, w8, w9
+; CHECK-SD-NEXT:    ldp w10, w14, [x1]
 ; CHECK-SD-NEXT:    ldr w9, [x0]
+; CHECK-SD-NEXT:    mov x8, x0
+; CHECK-SD-NEXT:    ldp w11, w12, [x1, #8]
 ; CHECK-SD-NEXT:    udiv w9, w9, w10
 ; CHECK-SD-NEXT:    ldp w10, w13, [x0, #8]
 ; CHECK-SD-NEXT:    udiv w10, w10, w11
-; CHECK-SD-NEXT:    fmov s0, w9
-; CHECK-SD-NEXT:    mov v0.s[1], w8
-; CHECK-SD-NEXT:    udiv w8, w13, w12
-; CHECK-SD-NEXT:    mov v0.s[2], w10
-; CHECK-SD-NEXT:    mov v0.s[3], w8
-; CHECK-SD-NEXT:    str q0, [x0], #16
+; CHECK-SD-NEXT:    ldr w11, [x0, #4]
+; CHECK-SD-NEXT:    udiv w11, w11, w14
+; CHECK-SD-NEXT:    udiv w12, w13, w12
+; CHECK-SD-NEXT:    stp w9, w11, [x0], #16
+; CHECK-SD-NEXT:    stp w10, w12, [x8, #8]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: div_v4i32_postinc:
@@ -851,20 +835,18 @@ define ptr @div_v4i32_postinc(ptr %p, ptr %q) {
 define ptr @div_v4i32_postdec(ptr %p, ptr %q) {
 ; CHECK-SD-LABEL: div_v4i32_postdec:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    ldp w10, w9, [x1]
-; CHECK-SD-NEXT:    ldr w8, [x0, #4]
-; CHECK-SD-NEXT:    ldp w11, w12, [x1, #8]
-; CHECK-SD-NEXT:    udiv w8, w8, w9
+; CHECK-SD-NEXT:    ldp w10, w14, [x1]
 ; CHECK-SD-NEXT:    ldr w9, [x0]
+; CHECK-SD-NEXT:    mov x8, x0
+; CHECK-SD-NEXT:    ldp w11, w12, [x1, #8]
 ; CHECK-SD-NEXT:    udiv w9, w9, w10
 ; CHECK-SD-NEXT:    ldp w10, w13, [x0, #8]
 ; CHECK-SD-NEXT:    udiv w10, w10, w11
-; CHECK-SD-NEXT:    fmov s0, w9
-; CHECK-SD-NEXT:    mov v0.s[1], w8
-; CHECK-SD-NEXT:    udiv w8, w13, w12
-; CHECK-SD-NEXT:    mov v0.s[2], w10
-; CHECK-SD-NEXT:    mov v0.s[3], w8
-; CHECK-SD-NEXT:    str q0, [x0], #-16
+; CHECK-SD-NEXT:    ldr w11, [x0, #4]
+; CHECK-SD-NEXT:    udiv w11, w11, w14
+; CHECK-SD-NEXT:    udiv w12, w13, w12
+; CHECK-SD-NEXT:    stp w9, w11, [x0], #-16
+; CHECK-SD-NEXT:    stp w10, w12, [x8, #8]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: div_v4i32_postdec:
@@ -896,5 +878,45 @@ define ptr @div_v4i32_postdec(ptr %p, ptr %q) {
   store <4 x i32> %c, ptr %p
   ret ptr %g
 }
+
+define void @f(ptr %p) {
+; CHECK-SD-LABEL: f:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    movi d0, #0000000000000000
+; CHECK-SD-NEXT:    movi v1.2d, #0000000000000000
+; CHECK-SD-NEXT:    movi v2.2d, #0000000000000000
+; CHECK-SD-NEXT:    fmov x8, d0
+; CHECK-SD-NEXT:    mov v1.d[1], x8
+; CHECK-SD-NEXT:    mov v2.d[1], x8
+; CHECK-SD-NEXT:    str q1, [x0]
+; CHECK-SD-NEXT:    stur q2, [x0, #24]
+; CHECK-SD-NEXT:    str xzr, [x0, #48]
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: f:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    movi v0.2d, #0000000000000000
+; CHECK-GI-NEXT:    movi v1.2d, #0000000000000000
+; CHECK-GI-NEXT:    str xzr, [x0]
+; CHECK-GI-NEXT:    movi d2, #0000000000000000
+; CHECK-GI-NEXT:    str wzr, [x0, #48]
+; CHECK-GI-NEXT:    str d0, [x0, #8]
+; CHECK-GI-NEXT:    stp d1, d0, [x0, #24]
+; CHECK-GI-NEXT:    str s2, [x0, #52]
+; CHECK-GI-NEXT:    ret
+  store ptr null, ptr %p, align 8
+  %p1 = getelementptr i8, ptr %p, i64 8
+  store <2 x float> zeroinitializer, ptr %p1, align 8
+  %p2 = getelementptr i8, ptr %p, i64 24
+  store <2 x i32> zeroinitializer, ptr %p2, align 8
+  %p3 = getelementptr i8, ptr %p, i64 32
+  store <2 x float> zeroinitializer, ptr %p3, align 8
+  %p4 = getelementptr i8, ptr %p, i64 48
+  store i32 0, ptr %p4, align 8
+  %p5 = getelementptr i8, ptr %p, i64 52
+  store float 0.000000e+00, ptr %p5, align 4
+  ret void
+}
+
 ;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
 ; CHECK: {{.*}}

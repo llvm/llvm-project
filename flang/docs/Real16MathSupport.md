@@ -47,6 +47,9 @@ target's 128-bit floating-point type is legal, or provides libcall names for
 addition, subtraction, multiplication, and division. This check is independent
 of the availability of libraries implementing `REAL(16)` math intrinsics.
 Libcall names do not guarantee that the corresponding implementations exist.
+When the target backend is not available, Flang leaves `REAL(16)` and
+`COMPLEX(16)` enabled for frontend and LLVM IR output without verifying target
+support.
 
 Flang-RT assumes `REAL(16)` support for AArch64 and x86-64 targets, using the
 Fortran compiler target, the cross-compilation system processor, or the runtimes

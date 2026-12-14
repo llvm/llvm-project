@@ -151,8 +151,8 @@ public:
   /// {
 
   Fortran::semantics::SemanticsContext &createNewSemanticsContext() {
-    semaContext =
-        getInvocation().getSemanticsCtx(*allCookedSources, getTargetMachine());
+    semaContext = getInvocation().getSemanticsCtx(
+        *allCookedSources, getTargetFeatures(), getTargetMachineOrNull());
     return *semaContext;
   }
 
@@ -276,6 +276,8 @@ public:
     return passPlugins;
   }
 
+  void handlePassPluginArguments();
+
   /// }
   llvm::cl::LibraryOptionsContext &getLibraryOptions() {
     return libraryOptions;
@@ -287,15 +289,7 @@ public:
   /// @name Target Machine
   /// {
 
-  /// Get the target machine.
-  const llvm::TargetMachine &getTargetMachine() const {
-    assert(targetMachine && "target machine was not set");
-    return *targetMachine;
-  }
-  llvm::TargetMachine &getTargetMachine() {
-    assert(targetMachine && "target machine was not set");
-    return *targetMachine;
-  }
+  llvm::TargetMachine *getTargetMachineOrNull() { return targetMachine.get(); }
 
   /// Sets up LLVM's TargetMachine.
   bool setUpTargetMachine();

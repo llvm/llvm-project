@@ -53,13 +53,21 @@ func.func @absi_2dvector(%arg0 : vector<4x3xi32>) {
 // -----
 
 // CHECK-LABEL: func @log1p(
-// CHECK-SAME: f32
-func.func @log1p(%arg0 : f32) {
-  // CHECK: %[[ONE:.*]] = llvm.mlir.constant(1.000000e+00 : f32) : f32
-  // CHECK: %[[ADD:.*]] = llvm.fadd %[[ONE]], %arg0 : f32
-  // CHECK: %[[LOG:.*]] = llvm.intr.log(%[[ADD]]) : (f32) -> f32
-  %0 = math.log1p %arg0 : f32
-  func.return
+// CHECK-SAME: %[[X:.*]]: f64
+func.func @log1p(%arg0 : f64) -> f64 {
+  // CHECK: %[[ONE:.*]] = llvm.mlir.constant(1.000000e+00 : f64) : f64
+  // CHECK: %[[U:.*]] = llvm.fadd %[[ONE]], %[[X]] : f64
+  // CHECK: %[[LOG:.*]] = llvm.intr.log(%[[U]]) : (f64) -> f64
+  // CHECK: %[[SMALL:.*]] = llvm.fcmp "oeq" %[[U]], %[[ONE]] : f64
+  // CHECK: %[[DELTA:.*]] = llvm.fsub %[[U]], %[[ONE]] : f64
+  // CHECK: %[[EXACT:.*]] = llvm.fcmp "oeq" %[[DELTA]], %[[X]] : f64
+  // CHECK: %[[RATIO:.*]] = llvm.fdiv %[[LOG]], %[[DELTA]] : f64
+  // CHECK: %[[CORRECTED:.*]] = llvm.fmul %[[X]], %[[RATIO]] : f64
+  // CHECK: %[[LOG_OR_CORRECTED:.*]] = llvm.select %[[EXACT]], %[[LOG]], %[[CORRECTED]] : i1, f64
+  // CHECK: %[[RESULT:.*]] = llvm.select %[[SMALL]], %[[X]], %[[LOG_OR_CORRECTED]] : i1, f64
+  // CHECK: return %[[RESULT]] : f64
+  %0 = math.log1p %arg0 : f64
+  func.return %0 : f64
 }
 
 // -----
@@ -70,6 +78,7 @@ func.func @log1p_fmf(%arg0 : f32) {
   // CHECK: %[[ONE:.*]] = llvm.mlir.constant(1.000000e+00 : f32) : f32
   // CHECK: %[[ADD:.*]] = llvm.fadd %[[ONE]], %arg0 fastmath<fast> : f32
   // CHECK: %[[LOG:.*]] = llvm.intr.log(%[[ADD]]) fastmath<fast> : (f32) -> f32
+  // CHECK-NEXT: return
   %0 = math.log1p %arg0 fastmath<fast> : f32
   func.return
 }
@@ -82,7 +91,8 @@ func.func @log1p_2dvector(%arg0 : vector<4x3xf32>) {
   // CHECK: %[[ONE:.*]] = llvm.mlir.constant(dense<1.000000e+00> : vector<3xf32>) : vector<3xf32>
   // CHECK: %[[ADD:.*]] = llvm.fadd %[[ONE]], %[[EXTRACT]] : vector<3xf32>
   // CHECK: %[[LOG:.*]] = llvm.intr.log(%[[ADD]]) : (vector<3xf32>) -> vector<3xf32>
-  // CHECK: %[[INSERT:.*]] = llvm.insertvalue %[[LOG]], %{{.*}}[0] : !llvm.array<4 x vector<3xf32>>
+  // CHECK: %[[RESULT:.*]] = llvm.select %{{.*}}, %[[EXTRACT]], %{{.*}} : vector<3xi1>, vector<3xf32>
+  // CHECK: llvm.insertvalue %[[RESULT]], %{{.*}}[0] : !llvm.array<4 x vector<3xf32>>
   %0 = math.log1p %arg0 : vector<4x3xf32>
   func.return
 }
@@ -108,6 +118,8 @@ func.func @log1p_scalable_vector(%arg0 : vector<[4]xf32>) -> vector<[4]xf32> {
   // CHECK: %[[ONE:.*]] = llvm.mlir.constant(dense<1.000000e+00> : vector<[4]xf32>) : vector<[4]xf32>
   // CHECK: %[[ADD:.*]] = llvm.fadd %[[ONE]], %[[VEC]]  : vector<[4]xf32>
   // CHECK: %[[LOG:.*]] = llvm.intr.log(%[[ADD]])  : (vector<[4]xf32>) -> vector<[4]xf32>
+  // CHECK: %[[RESULT:.*]] = llvm.select %{{.*}}, %[[VEC]], %{{.*}} : vector<[4]xi1>, vector<[4]xf32>
+  // CHECK: return %[[RESULT]] : vector<[4]xf32>
   %0 = math.log1p %arg0 : vector<[4]xf32>
   func.return %0 : vector<[4]xf32>
 }
@@ -121,6 +133,7 @@ func.func @log1p_0dvector(%arg0 : vector<f32>) {
   // CHECK: %[[ONE:.*]] = llvm.mlir.constant(dense<1.000000e+00> : vector<1xf32>) : vector<1xf32>
   // CHECK: %[[ADD:.*]] = llvm.fadd %[[ONE]], %[[CAST]]  : vector<1xf32>
   // CHECK: %[[LOG:.*]] = llvm.intr.log(%[[ADD]])  : (vector<1xf32>) -> vector<1xf32>
+  // CHECK: llvm.select %{{.*}}, %[[CAST]], %{{.*}} : vector<1xi1>, vector<1xf32>
   %0 = math.log1p %arg0 : vector<f32>
   func.return
 }

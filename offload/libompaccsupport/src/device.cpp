@@ -73,7 +73,7 @@ DeviceTy::DeviceTy(int32_t DeviceID, ol_platform_handle_t Platform,
       PM(PM), MappingInfo(*this) {}
 
 DeviceTy::~DeviceTy() {
-  if (DeviceID == -1 || !(getInfoLevel() & OMP_INFOTYPE_DUMP_TABLE))
+  if (DeviceID == -1 || !INFO_VERBOSITY(OMP_INFOTYPE_DUMP_TABLE))
     return;
 
   ident_t Loc = {0, 0, 0, 0, ";libomptarget;libomptarget;0;0;;"};
@@ -693,7 +693,7 @@ int32_t DeviceTy::submitDataImpl(void *TgtPtrBegin, void *HstPtrBegin,
                                  HostDataToTargetTy *Entry,
                                  MappingInfoTy::HDTTMapAccessorTy *HDTTMapPtr,
                                  const ident_t *Loc, const char *Name) {
-  if (getInfoLevel() & OMP_INFOTYPE_DATA_TRANSFER)
+  if (INFO_VERBOSITY(OMP_INFOTYPE_DATA_TRANSFER))
     MappingInfo.printCopyInfo(TgtPtrBegin, HstPtrBegin, Size, /*H2D=*/true,
                               Entry, HDTTMapPtr, Loc, Name);
 
@@ -742,7 +742,7 @@ int32_t DeviceTy::retrieveDataImpl(void *HstPtrBegin, void *TgtPtrBegin,
                                    HostDataToTargetTy *Entry,
                                    MappingInfoTy::HDTTMapAccessorTy *HDTTMapPtr,
                                    const ident_t *Loc) {
-  if (getInfoLevel() & OMP_INFOTYPE_DATA_TRANSFER)
+  if (INFO_VERBOSITY(OMP_INFOTYPE_DATA_TRANSFER))
     MappingInfo.printCopyInfo(TgtPtrBegin, HstPtrBegin, Size, /*H2D=*/false,
                               Entry, HDTTMapPtr, Loc);
 
@@ -1118,11 +1118,9 @@ getXTeamReductionNumBlocks(const DeviceGeometryPropsTy &Props,
   static UInt32Envar OMPX_TeamsReductionWavesPerCU(
       "LIBOMPTARGET_TEAMS_REDUCTION_WAVES_PER_CU", 0);
   uint64_t ScalarWavesPerCU = OMPX_TeamsReductionWavesPerCU.get();
-  // Scalar reductions with many iterations prefer more waves, ones with fewer
-  // iterations or more memory traffic prefer less waves. 16 waves were never
-  // far from the best.
-  if (!ScalarWavesPerCU && Props.Backend == OL_PLATFORM_BACKEND_AMDGPU)
-    ScalarWavesPerCU = 16;
+  if (!ScalarWavesPerCU)
+    ScalarWavesPerCU = llvm::omp::target::BackendConfig::get(Props.Backend)
+                           .DefaultXTeamReductionWavesPerCU;
   uint64_t NumCUs = Props.NumComputeUnits;
   if (!ScalarWavesPerCU || !NumCUs)
     return 0;
@@ -1533,14 +1531,13 @@ int32_t DeviceTy::launchKernel(void *TgtEntryPtr, void **TgtVarsPtr,
     return OFFLOAD_FAIL;
   }
 
-  INFO(OMP_INFOTYPE_PLUGIN_KERNEL, DeviceID,
-       "Launching kernel %s with [%" PRIu64 ",%" PRIu64 ",%" PRIu64
-       "] blocks and [%" PRIu64 ",%" PRIu64 ",%" PRIu64 "] threads in "
-       "%s mode with tripcount %" PRIu64 "\n",
-       KernelLaunchInfo.Name, Config.Size.NumGroups.x, Config.Size.NumGroups.y,
-       Config.Size.NumGroups.z, Config.Size.GroupSize.x,
-       Config.Size.GroupSize.y, Config.Size.GroupSize.z,
-       KernelLaunchInfo.getExecutionModeName(), KernelArgs.Tripcount);
+  INFO(OMP_INFOTYPE_PLUGIN_KERNEL, DeviceID)
+      << "Launching kernel " << KernelLaunchInfo.Name << " with ["
+      << Config.Size.NumGroups.x << "," << Config.Size.NumGroups.y << ","
+      << Config.Size.NumGroups.z << "] blocks and [" << Config.Size.GroupSize.x
+      << "," << Config.Size.GroupSize.y << "," << Config.Size.GroupSize.z
+      << "] threads in " << KernelLaunchInfo.getExecutionModeName()
+      << " mode with tripcount " << KernelArgs.Tripcount;
 
   // Record the kernel prologue data before the launch.
   RecordReplayTy::HandleTy RRHandle;

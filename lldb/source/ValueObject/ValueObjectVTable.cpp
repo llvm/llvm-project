@@ -243,7 +243,7 @@ bool ValueObjectVTable::UpdateValue() {
   }
 
   // Now that we know it's a vtable, we update the object's state.
-  SetName(GetTypeName());
+  SetName(GetTypeName().GetString());
 
   // Calculate the number of entries
   if (!m_vtable_symbol->GetByteSizeIsValid()) {

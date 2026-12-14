@@ -56,19 +56,6 @@ The following command-line options affect generated token IDs:
       is of the form `2^k-1` (e.g. the default `SIZE_MAX`), all `k` bits are
       used and token IDs are in `[0, N]`, i.e. a token ID may be equal to `N`.
 
-## Allocated Type Inference
-
-For `new` expressions the allocated type is known syntactically. For untyped
-allocation functions such as `malloc`, the type is inferred heuristically from
-the allocation call and its context, in this order: a `sizeof` in the size
-argument, a placement `new` into the result, and a cast of the result. The
-heuristics are syntactic: `sizeof` expressions and casts ignore control flow
-and reassignments, and a placement `new` through a variable is only used if
-the variable is initialized by the allocation call and otherwise only read
-(variables that are reassigned, or whose address or reference is taken, are
-not used for inference). If no type can be inferred, the allocation receives
-the fallback token.
-
 ## Querying Token IDs with `__builtin_infer_alloc_token`
 
 For use cases where the token ID must be known at compile time, Clang provides
@@ -185,10 +172,12 @@ ptr2 = __alloc_token_my_malloc(size, token_id);
 ```
 
 Note: Even in the default mode (without `-fsanitize-alloc-token-extended`),
-an *inline* allocation wrapper marked with the [malloc][malloc-attribute] or
-[alloc_size][alloc-size-attribute] attribute is
+an *inline* allocation wrapper marked with the [malloc][malloc-attribute],
+`malloc_span`, or [alloc_size][alloc-size-attribute] attribute is
 supported if it is inlined into its caller: the inferred token is propagated to
 the allocation call the wrapper returns, which is then instrumented normally.
+The wrapper must return the allocation call's result unchanged; a span
+assembled from its fields is not supported.
 Wrappers that are not inlined still require
 `-fsanitize-alloc-token-extended`.
 

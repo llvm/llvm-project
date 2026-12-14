@@ -124,8 +124,7 @@ template <>
 void llvm::GenericUniformityAnalysisImpl<
     SSAContext>::propagateTemporalDivergence(const Instruction &I,
                                              CycleRef DefCycle) {
-  for (auto *User : I.users()) {
-    auto *UserInstr = cast<Instruction>(User);
+  for (const Instruction *UserInstr : I.users()) {
     if (CI.contains(DefCycle, UserInstr->getParent()))
       continue;
     markDivergent(*UserInstr);

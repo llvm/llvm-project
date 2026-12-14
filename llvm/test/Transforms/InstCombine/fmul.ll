@@ -758,14 +758,14 @@ define float @fmul_constant_reassociation(float %x) {
 ; CHECK-NEXT:    [[R:%.*]] = fmul reassoc nsz float [[X:%.*]], f0x00400000
 ; CHECK-NEXT:    ret float [[R]]
 ;
-  %mul_flt_min = fmul reassoc nsz float %x, 0x3810000000000000
+  %mul_flt_min = fmul reassoc nsz float %x, f0x00800000
   %r = fmul reassoc nsz float  %mul_flt_min, 0.5
   ret float %r
 }
 
 ; Canonicalization "X/C1 * C2 => X * (C2/C1)" still applies if C2/C1 is denormal
 ; (otherwise, we should not have allowed the reassociation in the previous test).
-; 0x3810000000000000 == FLT_MIN
+; f0x00800000 == FLT_MIN
 
 define float @fdiv_constant_denominator_fmul_denorm(float %x) {
 ; CHECK-LABEL: @fdiv_constant_denominator_fmul_denorm(
@@ -773,7 +773,7 @@ define float @fdiv_constant_denominator_fmul_denorm(float %x) {
 ; CHECK-NEXT:    ret float [[T3]]
 ;
   %t1 = fdiv fast float %x, 2.0e+3
-  %t3 = fmul fast float %t1, 0x3810000000000000
+  %t3 = fmul fast float %t1, f0x00800000
   ret float %t3
 }
 
@@ -787,7 +787,7 @@ define float @fdiv_constant_denominator_fmul_denorm_try_harder(float %x) {
 ; CHECK-NEXT:    ret float [[T3]]
 ;
   %t1 = fdiv reassoc float %x, 3.0
-  %t3 = fmul reassoc float %t1, 0x3810000000000000
+  %t3 = fmul reassoc float %t1, f0x00800000
   ret float %t3
 }
 
@@ -801,7 +801,7 @@ define float @fdiv_constant_denominator_fmul_denorm_try_harder_extra_use(float %
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %t1 = fdiv float %x, 3.0e+0
-  %t3 = fmul fast float %t1, 0x3810000000000000
+  %t3 = fmul fast float %t1, f0x00800000
   %r = fadd float %t1, %t3
   ret float %r
 }

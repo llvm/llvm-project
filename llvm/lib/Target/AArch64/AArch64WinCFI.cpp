@@ -1,5 +1,4 @@
-//===- AArch64WinCFI.cpp - Windows ARM64 unwind range insertion
-//-------------===//
+//===- AArch64WinCFI.cpp - Windows ARM64 unwind range insertion -----------===//
 //
 // This pass runs after machine block layout and branch relaxation to describe
 // shrink-wrapped, handler-free functions as contiguous Windows unwind ranges.
@@ -54,6 +53,92 @@ char AArch64WinCFILegacy::ID = 0;
 INITIALIZE_PASS(AArch64WinCFILegacy, DEBUG_TYPE,
                 "AArch64 Windows unwind range insertion", false, false)
 
+static bool isRealInstruction(const MachineInstr &MI) {
+  return !MI.isMetaInstruction() && !MI.isBundle() &&
+         !AArch64InstrInfo::isSEHInstruction(MI);
+}
+
+static bool hasFramelessEpilogueSuffix(const MachineInstr &EpilogueEnd,
+                                       const AArch64InstrInfo &TII) {
+  auto End = EpilogueEnd.getParent()->instr_end();
+  auto First = llvm::find_if(
+      make_range(std::next(EpilogueEnd.getIterator()), End), isRealInstruction);
+  // Only a lone four-byte terminator fits the epilogue's implicit final
+  // instruction. Terminator pseudos may expand to multiple instructions.
+  return First != End &&
+         (!First->isTerminator() || TII.getInstSizeInBytes(*First) != 4 ||
+          llvm::any_of(make_range(std::next(First), End), isRealInstruction));
+}
+
+static bool hasFramelessEpilogueContinuation(const MachineInstr &EpilogueEnd,
+                                             const AArch64InstrInfo &TII) {
+  const MachineBasicBlock &MBB = *EpilogueEnd.getParent();
+  // A catchret can resume a framed parent scope, not a frameless continuation.
+  return (!MBB.succ_empty() && !MBB.isEHScopeReturnBlock()) ||
+         hasFramelessEpilogueSuffix(EpilogueEnd, TII);
+}
+
+static SmallPtrSet<const MachineBasicBlock *, 16>
+getFramedBlocks(const MachineBasicBlock &Prologue,
+                const SmallPtrSetImpl<const MachineBasicBlock *> &Epilogues) {
+  SmallPtrSet<const MachineBasicBlock *, 16> FramedBlocks;
+  SmallVector<const MachineBasicBlock *, 16> PendingBlocks{&Prologue};
+  while (!PendingBlocks.empty()) {
+    const MachineBasicBlock *Block = PendingBlocks.pop_back_val();
+    if (!FramedBlocks.insert(Block).second || Epilogues.contains(Block))
+      continue;
+    append_range(PendingBlocks, Block->successors());
+  }
+  return FramedBlocks;
+}
+
+void AArch64InstrInfo::getTailMergeBlockGroups(
+    const MachineFunction &MF,
+    DenseMap<const MachineBasicBlock *, unsigned> &Groups) const {
+  if (!Subtarget.isTargetWindows() || !MF.hasWinCFI())
+    return;
+
+  SmallVector<const MachineBasicBlock *, 4> Prologues;
+  SmallPtrSet<const MachineBasicBlock *, 4> Epilogues;
+  bool HasFramelessCode = false;
+  for (const MachineBasicBlock &MBB : MF) {
+    for (const MachineInstr &MI : MBB.instrs()) {
+      if (MI.getOpcode() == AArch64::SEH_PrologEnd) {
+        Prologues.push_back(&MBB);
+        HasFramelessCode |= &MBB != &MF.front() && !MBB.isEHFuncletEntry();
+      } else if (MI.getOpcode() == AArch64::SEH_EpilogEnd) {
+        Epilogues.insert(&MBB);
+        HasFramelessCode =
+            HasFramelessCode || hasFramelessEpilogueContinuation(MI, *this);
+      }
+    }
+  }
+  // Preserve ordinary tail merging unless a prologue is delayed to another
+  // block or code continues past an epilogue.
+  if (Prologues.empty() || !HasFramelessCode)
+    return;
+
+  // A PC can have only one unwind recipe. Keep frames from different
+  // prologues separate, even if their instructions happen to match.
+  const unsigned Mixed = Prologues.size() + 1;
+  unsigned Group = 1;
+  for (const MachineBasicBlock *Prologue : Prologues) {
+    for (const MachineBasicBlock *MBB : getFramedBlocks(*Prologue, Epilogues)) {
+      auto [It, Inserted] = Groups.try_emplace(MBB, Group);
+      if (!Inserted)
+        It->second = Mixed;
+    }
+    ++Group;
+  }
+
+  // Don't share ambiguous tails or separate an epilogue from its implicit
+  // terminator.
+  unsigned UniqueGroup = Mixed + 1;
+  for (const MachineBasicBlock &MBB : MF)
+    if (Epilogues.contains(&MBB) || Groups.lookup(&MBB) == Mixed)
+      Groups[&MBB] = UniqueGroup++;
+}
+
 static void endWinCFIRange(MachineBasicBlock &MBB, const AArch64InstrInfo &TII,
                            MachineBasicBlock::iterator InsertPt) {
   MachineInstr *End =
@@ -87,11 +172,13 @@ static bool insertWinCFIRanges(MachineFunction &MF) {
   if (MF.empty())
     return false;
 
-  // Find the physical prologue's SEH marker. Only a prologue outside the entry
-  // block needs separate unwind ranges.
+  const AArch64InstrInfo &TII = *ST.getInstrInfo();
+  // Find the physical prologue's SEH marker.
   MachineBasicBlock *PrologueBlock = nullptr;
   SmallPtrSet<const MachineBasicBlock *, 4> EpilogueBlocks;
+  bool HasEpilogueContinuation = false;
   for (MachineBasicBlock &MBB : MF) {
+    bool HasSEHPrologueInstruction = false;
     for (const MachineInstr &MI : MBB) {
       if (MI.getOpcode() == AArch64::SEH_StartProc)
         reportFatalInternalError(
@@ -103,14 +190,29 @@ static bool insertWinCFIRanges(MachineFunction &MF) {
               "not support multiple prologues");
         PrologueBlock = &MBB;
       }
-      if (MI.getOpcode() == AArch64::SEH_EpilogEnd)
+      if (MI.getOpcode() == AArch64::SEH_EpilogEnd) {
         EpilogueBlocks.insert(&MBB);
+        HasEpilogueContinuation = HasEpilogueContinuation ||
+                                  hasFramelessEpilogueContinuation(MI, TII);
+      }
+      if (MI.getFlag(MachineInstr::FrameSetup) &&
+          AArch64InstrInfo::isSEHInstruction(MI))
+        HasSEHPrologueInstruction = true;
     }
+    if (HasSEHPrologueInstruction && PrologueBlock != &MBB)
+      reportFatalInternalError(
+          "AArch64 Windows unwind range insertion found an SEH prologue "
+          "instruction outside the physical prologue block");
   }
-  // No prologue found, or the prologue is in the entry block (so there is no
-  // shrink wrapping), so nothing to do.
-  if (!PrologueBlock || PrologueBlock == &MF.front())
+  if (!PrologueBlock)
     return false;
+
+  // Branch folding can merge a shrink-wrapped prologue into the entry block
+  // after ordinary instructions creating a prefix that must not be included in
+  // the frame. A continuation after an epilogue can also require explicit
+  // ranges, even when the prologue starts at function entry.
+  bool NeedsExplicitRange =
+      PrologueBlock != &MF.front() || HasEpilogueContinuation;
 
   // Collect the real prologue's SEH unwind pseudos to copy into phantom
   // prologues later; do not collect the instructions that establish the frame.
@@ -121,10 +223,16 @@ static bool insertWinCFIRanges(MachineFunction &MF) {
   for (MachineInstr &MI : *PrologueBlock) {
     if (MI.getOpcode() == AArch64::SEH_PrologEnd)
       break;
-    if (!MI.getFlag(MachineInstr::FrameSetup))
+    if (!MI.getFlag(MachineInstr::FrameSetup)) {
+      if (!NeedsExplicitRange && isRealInstruction(MI))
+        NeedsExplicitRange = true;
       continue;
-    if (PrologueStart == PrologueBlock->end())
+    }
+    if (PrologueStart == PrologueBlock->end()) {
+      if (!NeedsExplicitRange)
+        return false;
       PrologueStart = MI.getIterator();
+    }
     if (AArch64InstrInfo::isSEHInstruction(MI))
       PrologueSEHInstructions.push_back(&MI);
   }
@@ -134,14 +242,7 @@ static bool insertWinCFIRanges(MachineFunction &MF) {
 
   // The framed region starts at the prologue and includes epilogue blocks,
   // but not their successors.
-  SmallPtrSet<const MachineBasicBlock *, 16> FramedBlocks;
-  SmallVector<const MachineBasicBlock *, 16> PendingBlocks{PrologueBlock};
-  while (!PendingBlocks.empty()) {
-    const MachineBasicBlock *Block = PendingBlocks.pop_back_val();
-    if (!FramedBlocks.insert(Block).second || EpilogueBlocks.contains(Block))
-      continue;
-    append_range(PendingBlocks, Block->successors());
-  }
+  auto FramedBlocks = getFramedBlocks(*PrologueBlock, EpilogueBlocks);
 
   // Region membership must agree with the frame state on every reachable edge,
   // including joins with frameless paths and loop backedges.
@@ -166,7 +267,6 @@ static bool insertWinCFIRanges(MachineFunction &MF) {
 
   // Group framed blocks into contiguous records in final layout. Other gaps
   // retain leaf-style unwinding.
-  const AArch64InstrInfo &TII = *ST.getInstrInfo();
   MachineBasicBlock *PreviousLayoutBlock = nullptr;
   bool RangeStarted = false;
   for (MachineBasicBlock &MBB : MF) {
@@ -205,20 +305,8 @@ static bool insertWinCFIRanges(MachineFunction &MF) {
       auto EpilogueEnd = llvm::find_if(MBB, [](const MachineInstr &MI) {
         return MI.getOpcode() == AArch64::SEH_EpilogEnd;
       });
-      auto Suffix = make_range(std::next(EpilogueEnd), MBB.end());
-      auto IsRealInstruction = [](const MachineInstr &MI) {
-        return !MI.isMetaInstruction() &&
-               !AArch64InstrInfo::isSEHInstruction(MI);
-      };
-      auto FirstInstrAfterEpilog = llvm::find_if(Suffix, IsRealInstruction);
-      // Only a lone four-byte terminator fits the epilogue's implicit final
-      // instruction. Terminator pseudos may expand to multiple instructions.
-      if (FirstInstrAfterEpilog != MBB.end() &&
-          (!FirstInstrAfterEpilog->isTerminator() ||
-           TII.getInstSizeInBytes(*FirstInstrAfterEpilog) != 4 ||
-           llvm::any_of(make_range(std::next(FirstInstrAfterEpilog), MBB.end()),
-                        IsRealInstruction))) {
-        endWinCFIRange(MBB, TII, Suffix.begin());
+      if (hasFramelessEpilogueSuffix(*EpilogueEnd, TII)) {
+        endWinCFIRange(MBB, TII, std::next(EpilogueEnd));
         RangeStarted = false;
       }
     }

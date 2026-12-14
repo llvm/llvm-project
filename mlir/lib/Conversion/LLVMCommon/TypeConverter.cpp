@@ -570,6 +570,15 @@ Type LLVMTypeConverter::convertUnrankedMemRefType(
     UnrankedMemRefType type) const {
   if (!convertType(type.getElementType()))
     return {};
+  // The descriptor has no element pointer, so check the memory space here.
+  if (failed(getMemRefAddressSpace(type))) {
+    emitError(UnknownLoc::get(type.getContext()),
+              "conversion of memref memory space ")
+        << type.getMemorySpace()
+        << " to integer address space "
+           "failed. Consider adding memory space conversions.";
+    return {};
+  }
   return LLVM::LLVMStructType::getLiteral(&getContext(),
                                           getUnrankedMemRefDescriptorFields());
 }
@@ -815,6 +824,9 @@ mlir::structFuncArgTypeConverter(const LLVMTypeConverter &converter, Type type,
     return success();
   }
   if (isa<UnrankedMemRefType>(type)) {
+    // The descriptor fields do not depend on the type, so check it converts.
+    if (!converter.convertType(type))
+      return failure();
     auto converted = converter.getUnrankedMemRefDescriptorFields();
     if (converted.empty())
       return failure();

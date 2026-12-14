@@ -16,6 +16,7 @@
 
 #include "MCTargetDesc/SparcMCTargetDesc.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/IR/Analysis.h"
 #include "llvm/IR/PassManager.h"
@@ -23,10 +24,7 @@
 #include "llvm/Target/TargetMachine.h"
 
 namespace llvm {
-class AsmPrinter;
 class FunctionPass;
-class MCInst;
-class MachineInstr;
 class PassRegistry;
 class SparcTargetMachine;
 
