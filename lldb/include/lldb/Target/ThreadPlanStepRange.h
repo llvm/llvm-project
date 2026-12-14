@@ -42,7 +42,16 @@ public:
 
 protected:
   bool InRange();
+
+  // The "start frame" is the frame where the current part of the step started.
+  // It is frame 0 when the plan is created, and changes when the step continues
+  // in an equivalent frame.
   lldb::FrameComparison CompareCurrentFrameToStartFrame();
+
+  /// Returns true if frame 0 is not the start frame, but has the CFA and the
+  /// language of the start frame, and the language considers both symbol
+  /// contexts to be the same function (Language::AreEqualForFrameComparison).
+  /// Returns false for the start frame itself.
   bool IsCurrentFrameEquivalentToStartFrame();
   void SetCurrentFrameAsStartFrame();
   bool InSymbol();

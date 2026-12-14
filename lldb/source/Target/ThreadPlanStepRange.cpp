@@ -244,7 +244,6 @@ bool ThreadPlanStepRange::IsCurrentFrameEquivalentToStartFrame() {
   StackFrameSP frame = GetThread().GetStackFrameAtIndex(0);
   StackID frame_id = frame->GetStackID();
 
-  // This is testing strictly for "equivalent" but not equal frames.
   if (frame_id == m_stack_id)
     return false;
 
