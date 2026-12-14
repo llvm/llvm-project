@@ -16,10 +16,10 @@
 
 #include "NVPTX.h"
 #include "NVVMProperties.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/InstIterator.h"
 #include "llvm/IR/Instructions.h"
-#include "llvm/ADT/DenseMap.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsNVPTX.h"
 #include "llvm/Pass.h"
@@ -93,9 +93,8 @@ static bool byValParamMayBeWritten(const Argument &Arg) {
       return true;
     }
     if (const auto *II = dyn_cast<IntrinsicInst>(I))
-      if (II->getIntrinsicID() == Intrinsic::nvvm_internal_addrspace_wrap &&
-          II->getType()->getPointerAddressSpace() ==
-              ADDRESS_SPACE_ENTRY_PARAM) {
+      if (II->getType()->getPointerAddressSpace() ==
+          ADDRESS_SPACE_ENTRY_PARAM) {
         PushUses(II);
         continue;
       }
