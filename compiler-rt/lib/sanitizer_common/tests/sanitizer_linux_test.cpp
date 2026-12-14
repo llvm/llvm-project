@@ -13,9 +13,11 @@
 #include "sanitizer_common/sanitizer_platform.h"
 #if SANITIZER_LINUX
 
+#  include <errno.h>
 #  include <pthread.h>
 #  include <sched.h>
 #  include <stdlib.h>
+#  include <sys/wait.h>
 
 #  include <algorithm>
 #  include <vector>
@@ -246,6 +248,73 @@ TEST(SanitizerCommon, LibraryNameIs) {
 // compute ThreadSelf().
 TEST(SanitizerLinux, ThreadSelfTest) {
   ASSERT_EQ(pthread_self(), ThreadSelf());
+}
+#  endif
+
+// FIXME: internal_clone passes the wrong child_tidptr on MIPS O32 and N32.
+#  if defined(__x86_64__) || SANITIZER_MIPS64 || defined(__aarch64__) ||  \
+      defined(__powerpc64__) || defined(__s390__) || defined(__i386__) || \
+      defined(__arm__) || defined(__hexagon__) || SANITIZER_RISCV64 ||    \
+      SANITIZER_LOONGARCH64
+static int InternalCloneChild(void* arg) {
+  *static_cast<int*>(arg) = 1;
+  return 0;
+}
+
+static const uptr kCloneStackSize = 64 * 1024;
+
+// FIXME: internal_clone returns the raw syscall result on these, which
+// internal_iserror does not recognize as an error.
+#    if !defined(__i386__) && !defined(__powerpc64__) && !defined(__mips__)
+TEST(SanitizerLinux, InternalCloneError) {
+  char* stack = (char*)MmapOrDie(kCloneStackSize, "InternalCloneError");
+  int ran = 0;
+  int err = 0;
+  // internal_clone rejects a null fn or child_stack itself. Clear errno first
+  // so a stale EINVAL cannot hide a missing error.
+  errno = 0;
+  uptr res = internal_clone(nullptr, stack + kCloneStackSize, 0, &ran, nullptr,
+                            nullptr, nullptr);
+  EXPECT_TRUE(internal_iserror(res, &err));
+  EXPECT_EQ(EINVAL, err);
+  errno = 0;
+  res = internal_clone(InternalCloneChild, nullptr, 0, &ran, nullptr, nullptr,
+                       nullptr);
+  EXPECT_TRUE(internal_iserror(res, &err));
+  EXPECT_EQ(EINVAL, err);
+  // The kernel rejects CLONE_SIGHAND without CLONE_VM.
+  errno = 0;
+  res = internal_clone(InternalCloneChild, stack + kCloneStackSize,
+                       CLONE_SIGHAND, &ran, nullptr, nullptr, nullptr);
+  EXPECT_TRUE(internal_iserror(res, &err));
+  EXPECT_EQ(EINVAL, err);
+  EXPECT_EQ(0, ran);
+  UnmapOrDie(stack, kCloneStackSize);
+}
+#    endif
+
+// StopTheWorld clones its tracer like this and waits for the kernel to clear
+// the child's tid when it exits.
+TEST(SanitizerLinux, InternalCloneClearsChildTid) {
+  char* stack =
+      (char*)MmapOrDie(kCloneStackSize, "InternalCloneClearsChildTid");
+  int ran = 0;
+  int child_tid = -1;
+  uptr pid = internal_clone(
+      InternalCloneChild, stack + kCloneStackSize,
+      CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_UNTRACED | CLONE_CHILD_CLEARTID,
+      &ran, nullptr, nullptr, &child_tid);
+  int err = 0;
+  ASSERT_FALSE(internal_iserror(pid, &err)) << "errno " << err;
+  int status;
+  uptr wres;
+  HANDLE_EINTR(wres, internal_waitpid(pid, &status, __WALL));
+  ASSERT_EQ(pid, wres);
+  EXPECT_TRUE(WIFEXITED(status));
+  EXPECT_EQ(0, WEXITSTATUS(status));
+  EXPECT_EQ(1, ran);
+  EXPECT_EQ(0, child_tid);
+  UnmapOrDie(stack, kCloneStackSize);
 }
 #  endif
 
