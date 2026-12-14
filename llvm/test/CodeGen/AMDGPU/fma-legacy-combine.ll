@@ -124,7 +124,7 @@ define float @fsub_fmul_legacy_commuted_f32(float %a, float %b, float %c) #0 {
 ; GFX12-NEXT:    v_sub_f32_e32 v0, v2, v0
 ; GFX12-NEXT:    s_setpc_b64 s[30:31]
   %mul = call contract float @llvm.amdgcn.fmul.legacy(float %a, float %b)
-  %sub = fsub contract float %c, %mul
+  %sub = fsub contract nsz float %c, %mul
   ret float %sub
 }
 
@@ -427,6 +427,38 @@ define float @neg_fsub_fmul_legacy_no_contract_mul_f32(float %a, float %b, float
 ; GFX12-NEXT:    s_setpc_b64 s[30:31]
   %mul = call float @llvm.amdgcn.fmul.legacy(float %a, float %b)
   %sub = fsub contract float %mul, %c
+  ret float %sub
+}
+
+; Negative: the commuted fsub form negates a multiplicand, which needs nsz.
+define float @neg_fsub_fmul_legacy_commuted_no_nsz_f32(float %a, float %b, float %c) #0 {
+; GFX101-LABEL: neg_fsub_fmul_legacy_commuted_no_nsz_f32:
+; GFX101:       ; %bb.0:
+; GFX101-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX101-NEXT:    v_mul_legacy_f32_e32 v0, v0, v1
+; GFX101-NEXT:    v_sub_f32_e32 v0, v2, v0
+; GFX101-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX103-LABEL: neg_fsub_fmul_legacy_commuted_no_nsz_f32:
+; GFX103:       ; %bb.0:
+; GFX103-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX103-NEXT:    v_mul_legacy_f32_e32 v0, v0, v1
+; GFX103-NEXT:    v_sub_f32_e32 v0, v2, v0
+; GFX103-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX12-LABEL: neg_fsub_fmul_legacy_commuted_no_nsz_f32:
+; GFX12:       ; %bb.0:
+; GFX12-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX12-NEXT:    s_wait_expcnt 0x0
+; GFX12-NEXT:    s_wait_samplecnt 0x0
+; GFX12-NEXT:    s_wait_bvhcnt 0x0
+; GFX12-NEXT:    s_wait_kmcnt 0x0
+; GFX12-NEXT:    v_mul_dx9_zero_f32_e32 v0, v0, v1
+; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX12-NEXT:    v_sub_f32_e32 v0, v2, v0
+; GFX12-NEXT:    s_setpc_b64 s[30:31]
+  %mul = call contract float @llvm.amdgcn.fmul.legacy(float %a, float %b)
+  %sub = fsub contract float %c, %mul
   ret float %sub
 }
 
