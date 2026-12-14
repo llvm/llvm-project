@@ -48,8 +48,9 @@ struct LinkJob {
 };
 
 // The CLI supplies its crash reproducer; library callers run directly.
-Error linkInput(StringRef Input, LinkJob &Options, raw_ostream &Diagnostics,
-                function_ref<bool(function_ref<void()>)> Run,
-                function_ref<Error(StringRef)> AfterLink);
+LLVM_ABI Error linkInput(StringRef Input, LinkJob &Options,
+                         raw_ostream &Diagnostics,
+                         function_ref<bool(function_ref<void()>)> Run,
+                         function_ref<Error(StringRef)> AfterLink);
 } // namespace llvm::dsymutil
 #endif
