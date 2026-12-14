@@ -103,12 +103,10 @@ public:
   /// kernel.
   template <typename... AccTs>
   static void bind([[maybe_unused]] const AccTs &...Accs) noexcept {
-#ifdef __SYCL_DEVICE_ONLY__
     // The work-group local memory block allocated for the kernel invocation,
     // its size is ol_kernel_launch_size_args_t::DynSharedMemory.
-    extern unsigned char [[clang::sycl_local]] DynLocalMemory[];
+    extern unsigned char _LIBSYCL_LOCAL_AS DynLocalMemory[];
     (bindOne(Accs, DynLocalMemory), ...);
-#endif
   }
 
 private:
