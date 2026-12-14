@@ -68,12 +68,13 @@ public:
 
 } // end anonymous namespace
 
-// These are internal relocation numbers for GP/X0 relaxation. They aren't part
-// of the psABI spec.
+// These are internal relocation numbers used during relaxation. They aren't
+// part of the psABI spec.
 #define INTERNAL_R_RISCV_GPREL_I 256
 #define INTERNAL_R_RISCV_GPREL_S 257
 #define INTERNAL_R_RISCV_X0REL_I 258
 #define INTERNAL_R_RISCV_X0REL_S 259
+#define INTERNAL_R_RISCV_RVC_LUI 260
 
 const uint64_t dtpOffset = 0x800;
 
@@ -719,6 +720,7 @@ void RISCV::relocate(uint8_t *loc, const Relocation &rel, uint64_t val) const {
     break;
 
   case R_RISCV_RELAX:
+  case INTERNAL_R_RISCV_RVC_LUI:
     return;
   case R_RISCV_TLSDESC:
     // The addend is stored in the second word.
@@ -991,9 +993,9 @@ static void relaxTlsLe(Ctx &ctx, const InputSection &sec, size_t i,
 
 static void relaxHi20Lo12(Ctx &ctx, const InputSection &sec, size_t i,
                           uint64_t loc, Relocation &r, uint32_t &remove) {
-
+  uint64_t val = r.sym->getVA(ctx, r.addend);
   // Fold into use of x0+offset
-  if (isInt<12>(r.sym->getVA(ctx, r.addend))) {
+  if (isInt<12>(val)) {
     switch (r.type) {
     case R_RISCV_HI20:
       // Remove lui rd, %hi20(x).
@@ -1011,24 +1013,41 @@ static void relaxHi20Lo12(Ctx &ctx, const InputSection &sec, size_t i,
   }
 
   const Defined *gp = ctx.sym.riscvGlobalPointer;
-  if (!gp)
+  if (gp && isInt<12>(val - gp->getVA(ctx))) {
+    switch (r.type) {
+    case R_RISCV_HI20:
+      // Remove lui rd, %hi20(x).
+      sec.relaxAux->relocTypes[i] = R_RISCV_RELAX;
+      remove = 4;
+      break;
+    case R_RISCV_LO12_I:
+      sec.relaxAux->relocTypes[i] = INTERNAL_R_RISCV_GPREL_I;
+      break;
+    case R_RISCV_LO12_S:
+      sec.relaxAux->relocTypes[i] = INTERNAL_R_RISCV_GPREL_S;
+      break;
+    }
     return;
+  }
 
-  if (!isInt<12>(r.sym->getVA(ctx, r.addend) - gp->getVA(ctx)))
-    return;
+  const bool rvc = getEFlags(ctx, sec.file) & EF_RISCV_RVC;
+  if (r.type == R_RISCV_HI20 && rvc) {
+    const unsigned bits = ctx.arg.is64 ? 64 : 32;
+    int64_t hi = SignExtend64(val + 0x800, bits) >> 12;
+    uint32_t insn = read32le(sec.content().data() + r.offset);
+    uint32_t rd = extractBits(insn, 11, 7);
 
-  switch (r.type) {
-  case R_RISCV_HI20:
-    // Remove lui rd, %hi20(x).
-    sec.relaxAux->relocTypes[i] = R_RISCV_RELAX;
-    remove = 4;
-    break;
-  case R_RISCV_LO12_I:
-    sec.relaxAux->relocTypes[i] = INTERNAL_R_RISCV_GPREL_I;
-    break;
-  case R_RISCV_LO12_S:
-    sec.relaxAux->relocTypes[i] = INTERNAL_R_RISCV_GPREL_S;
-    break;
+    // c.lui is illegal for x0 and x2, and only valid for 6-bit signed immediate.
+    if (rd != X_X0 && rd != 2 && hi != 0 && isInt<6>(hi)) {
+      uint32_t imm = hi & 0x3f;
+      uint16_t cinsn = 0x6001;    // Set c.lui opcode and quadrant.
+      cinsn |= rd << 7;           // Place rd in bits 11:7.
+      cinsn |= (imm & 0x20) << 7; // Place immediate bit 5 in bit 12.
+      cinsn |= (imm & 0x1f) << 2; // Place immediate bits 4:0 in bits 6:2.
+      sec.relaxAux->writes.push_back(cinsn);
+      sec.relaxAux->relocTypes[i] = INTERNAL_R_RISCV_RVC_LUI;
+      remove = 2;
+    }
   }
 }
 
@@ -1328,6 +1347,7 @@ void RISCV::finalizeRelax(int passes) const {
             // Used by relaxTlsLe to indicate the relocation is ignored.
             break;
           case R_RISCV_RVC_JUMP:
+          case INTERNAL_R_RISCV_RVC_LUI:
             skip = 2;
             write16le(p, aux.writes[writesIdx++]);
             break;
