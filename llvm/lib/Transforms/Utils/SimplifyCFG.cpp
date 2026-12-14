@@ -4260,11 +4260,6 @@ bool llvm::foldBranchToCommonDest(CondBrInst *BI, MemorySSAUpdater *MSSAU,
   // each predecessor does not exceed a certain threshold.
   unsigned NumBonusInsts = 0;
   bool SawVectorOp = false;
-  const unsigned PredCount = Preds.size();
-  // Speculated instructions will be inserted before the terminator of the
-  // predecessor. Only handle the simple case of one predecessor.
-  const Instruction *CtxI =
-      PredCount == 1 ? Preds[0]->getTerminator() : nullptr;
   for (Instruction &I : *BB) {
     // Don't check the branch condition comparison itself.
     if (&I == Cond)
@@ -4275,22 +4270,6 @@ bool llvm::foldBranchToCommonDest(CondBrInst *BI, MemorySSAUpdater *MSSAU,
     // Pseudo probes aren't speculatable but can be dropped on fold.
     if (isa<PseudoProbeInst>(I))
       continue;
-    // I must be safe to execute unconditionally.
-    if (!isSafeToSpeculativelyExecute(&I, CtxI, AC))
-      return false;
-    SawVectorOp |= isVectorOp(I);
-
-    // Account for the cost of duplicating this instruction into each
-    // predecessor. Ignore free instructions.
-    if (!TTI || TTI->getInstructionCost(&I, CostKind) !=
-                    TargetTransformInfo::TCC_Free) {
-      NumBonusInsts += PredCount;
-
-      // Early exits once we reach the limit.
-      if (NumBonusInsts >
-          BonusInstThreshold * BranchFoldToCommonDestVectorMultiplier)
-        return false;
-    }
 
     auto IsBCSSAUse = [BB, &I](Use &U) {
       auto *UI = cast<Instruction>(U.getUser());
@@ -4299,21 +4278,38 @@ bool llvm::foldBranchToCommonDest(CondBrInst *BI, MemorySSAUpdater *MSSAU,
       return UI->getParent() == BB && I.comesBefore(UI);
     };
 
-    // Does this instruction require rewriting of uses?
+    // Abort if this instruction requires rewriting uses.
     if (!all_of(I.uses(), IsBCSSAUse))
       return false;
+
+    // I must be safe to execute unconditionally in the predecessors we fold
+    // into.
+    erase_if(Preds, [&](BasicBlock *PredBlock) {
+      return !isSafeToSpeculativelyExecute(&I, PredBlock->getTerminator(), AC);
+    });
+    if (Preds.empty())
+      return false;
+    SawVectorOp |= isVectorOp(I);
+
+    // Account for the cost of duplicating this instruction into each
+    // predecessor. Ignore free instructions.
+    if (!TTI || TTI->getInstructionCost(&I, CostKind) !=
+                    TargetTransformInfo::TCC_Free) {
+      ++NumBonusInsts;
+
+      // Early exit once we reach the limit.
+      if (NumBonusInsts >
+          BonusInstThreshold * BranchFoldToCommonDestVectorMultiplier)
+        return false;
+    }
   }
-  if (NumBonusInsts >
+  if (NumBonusInsts * Preds.size() >
       BonusInstThreshold *
           (SawVectorOp ? BranchFoldToCommonDestVectorMultiplier : 1))
     return false;
 
-  // Ok, we have the budget. Perform the transformation.
-  for (BasicBlock *PredBlock : Preds) {
-    auto *PBI = cast<CondBrInst>(PredBlock->getTerminator());
-    return performBranchToCommonDestFolding(BI, PBI, MSSAU, TTI);
-  }
-  return false;
+  auto *PBI = cast<CondBrInst>(Preds.front()->getTerminator());
+  return performBranchToCommonDestFolding(BI, PBI, MSSAU, TTI);
 }
 
 // If there is only one store in BB1 and BB2, return it, otherwise return
@@ -6876,6 +6872,14 @@ private:
 
   // For LookupTableKind, this is the table.
   Constant *Initializer = nullptr;
+
+  // For LookupTableKind with integer elements, the range of the table
+  // elements, to be attached to the table load as `!range` metadata.
+  std::optional<ConstantRange> LoadRange;
+
+  // For LookupTableKind with integer elements, whether every table element is
+  // well defined, so the table load can be marked `!noundef`.
+  bool LoadNoUndef = false;
 };
 
 } // end anonymous namespace
@@ -7014,9 +7018,23 @@ SwitchReplacement::SwitchReplacement(
 
   if (auto *IT = dyn_cast<IntegerType>(ValueType)) {
     ConstantRange Range(IT->getBitWidth(), false);
-    for (Constant *Value : TableContents)
-      if (!isa<UndefValue>(Value))
+    // Keep track of whether we have an `undef` value in the table. If we do,
+    // we don't add a `!range` metadata to the load as an `undef` can be
+    // anything at runtime, and with `!range` we'd be turning it into poison.
+    bool HasUndef = false;
+    // Poison elements don't block `!range`, but they do block `!noundef`.
+    bool HasPoison = false;
+    for (Constant *Value : TableContents) {
+      // OK to generate a `!range` with poison values: the load value will be
+      // poison with or without the range, so the `!range` metadata won't make
+      // the program less defined.
+      if (isa<PoisonValue>(Value))
+        HasPoison = true;
+      else if (isa<UndefValue>(Value))
+        HasUndef = true;
+      else
         Range = Range.unionWith(cast<ConstantInt>(Value)->getValue());
+    }
     // TODO: handle sign extension as well?
     unsigned NeededBitWidth =
         std::max(TTI.getMinimumLookupTableEntryBitWidth(),
@@ -7025,7 +7043,11 @@ SwitchReplacement::SwitchReplacement(
       IntegerType *DstTy = IntegerType::get(IT->getContext(), NeededBitWidth);
       for (Constant *&Value : TableContents)
         Value = ConstantFoldCastInstruction(Instruction::Trunc, Value, DstTy);
+      Range = Range.truncate(NeededBitWidth);
     }
+    if (!HasUndef)
+      LoadRange = Range;
+    LoadNoUndef = !HasUndef && !HasPoison;
   }
 
   // Store the table in an array.
@@ -7105,8 +7127,16 @@ Value *SwitchReplacement::replaceSwitch(Value *Index, IRBuilder<> &Builder,
     Value *GEPIndices[] = {ConstantInt::get(IndexTy, 0), Index};
     Value *GEP =
         Builder.CreateInBoundsGEP(ArrayTy, Table, GEPIndices, "switch.gep");
-    Value *Load =
+    LoadInst *Load =
         Builder.CreateLoad(ArrayTy->getElementType(), GEP, "switch.load");
+    if (LoadRange && !LoadRange->isFullSet())
+      Load->setMetadata(
+          LLVMContext::MD_range,
+          MDBuilder(Load->getContext())
+              .createRange(LoadRange->getLower(), LoadRange->getUpper()));
+    if (LoadNoUndef)
+      Load->setMetadata(LLVMContext::MD_noundef,
+                        MDNode::get(Load->getContext(), {}));
     if (Load->getType() == ValueType)
       return Load;
     return Builder.CreateZExt(Load, ValueType, "switch.ext");

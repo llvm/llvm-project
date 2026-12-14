@@ -1391,10 +1391,11 @@ LogicalResult MemRefRegion::compute(Operation *op, unsigned loopDepth,
         cst.projectOut(en.value());
       } else {
         unsigned varPosition;
-        cst.findVar(en.value(), &varPosition);
-        auto varKind = cst.getVarKindAt(varPosition);
-        varPosition -= cst.getNumDimVars();
-        cst.convertToLocal(varKind, varPosition, varPosition + 1);
+        if (cst.findVar(en.value(), &varPosition)) {
+          auto varKind = cst.getVarKindAt(varPosition);
+          varPosition -= cst.getNumDimVars();
+          cst.convertToLocal(varKind, varPosition, varPosition + 1);
+        }
       }
     }
   }
@@ -2317,7 +2318,8 @@ static AffineMap addConstToResults(AffineMap map, int64_t val) {
 //      0 |     0 |       1 |  -1 |             0 |    -1 |              >= 0
 //
 FailureOr<AffineValueMap> mlir::affine::simplifyConstrainedMinMaxOp(
-    Operation *op, FlatAffineValueConstraints constraints) {
+    Operation *op, const FlatAffineValueConstraints &origConstraints) {
+  FlatAffineValueConstraints constraints(origConstraints);
   bool isMin = isa<AffineMinOp>(op);
   assert((isMin || isa<AffineMaxOp>(op)) && "expect AffineMin/MaxOp");
   MLIRContext *ctx = op->getContext();

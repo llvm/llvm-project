@@ -42,6 +42,12 @@ extern LLVM_ABI cl::opt<bool> ProfcheckDisableMetadataFixes;
 LLVM_ABI bool
 getProfcheckInPipeline(const cl::LibraryOptionsContext &LibraryOptions);
 
+/// Union the callee's import GUIDs into the caller's profile metadata after a
+/// successful inline. Preserve the caller's entry count (or keep it unknown)
+/// and leave the callee's metadata unchanged.
+LLVM_ABI void mergeSampleProfileImports(Function &Caller,
+                                        const Function &Callee);
+
 /// Profile-based loop metadata that should be accessed only by using
 /// \c llvm::getLoopEstimatedTripCount and \c llvm::setLoopEstimatedTripCount.
 LLVM_ABI extern const char *LLVMLoopEstimatedTripCount;

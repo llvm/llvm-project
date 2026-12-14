@@ -2742,10 +2742,10 @@ public:
   /// If optimizing for size, expansion is only considered beneficial for upto
   /// 5 multiplies and a divide (if the exponent is negative).
   bool isBeneficialToExpandPowI(int64_t Exponent, bool OptForSize) const {
+    uint64_t Magnitude = static_cast<uint64_t>(Exponent);
     if (Exponent < 0)
-      Exponent = -Exponent;
-    uint64_t E = static_cast<uint64_t>(Exponent);
-    return !OptForSize || (llvm::popcount(E) + Log2_64(E) < 7);
+      Magnitude = -Magnitude;
+    return !OptForSize || (llvm::popcount(Magnitude) + Log2_64(Magnitude) < 7);
   }
 
   //===--------------------------------------------------------------------===//

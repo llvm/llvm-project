@@ -13,9 +13,7 @@ struct TT {
   ty Y;
 };
 
-// TCHECK-DAG:  [[TTII:%.+]] = type { i32, i32 }
 // TCHECK-DAG:  [[TT:%.+]] = type { i64, i8 }
-// TCHECK-DAG:  [[S1:%.+]] = type { double }
 
 int foo(int n, double *ptr) {
   int a = 0;
@@ -35,7 +33,7 @@ int foo(int n, double *ptr) {
   // TCHECK:  define {{.*}}void @__omp_offloading_{{.+}}(ptr addrspace(1) noalias noundef [[B_IN:%.+]],  i{{[0-9]+}} noundef [[A_IN:%.+]],  ptr noalias noundef [[E_IN:%.+]], ptr {{[^,]+}})
   // TCHECK:  [[A_ADDR:%.+]] = alloca i{{[0-9]+}},
   // TCHECK:  [[DYN_PTR_ADDR:%.+]] = alloca ptr
-  // TCHECK-NOT: alloca [[TTII]],
+  // TCHECK-NOT: alloca %{{.+}},
   // TCHECK: alloca i{{[0-9]+}},
   // TCHECK:  store i{{[0-9]+}} [[A_IN]], ptr [[A_ADDR]],
   // TCHECK:  ret void
