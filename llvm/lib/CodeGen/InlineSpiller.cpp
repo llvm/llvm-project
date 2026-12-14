@@ -247,6 +247,25 @@ private:
   void spillAll();
 };
 
+/// Unassigns \p LIs from \p Matrix until destruction.
+class ScopedUnassign {
+  LiveRegMatrix &Matrix;
+  SmallVector<std::pair<LiveInterval *, MCRegister>, 2> Unassigned;
+
+public:
+  ScopedUnassign(LiveRegMatrix &Matrix, const VirtRegMap &VRM,
+                 ArrayRef<LiveInterval *> LIs)
+      : Matrix(Matrix) {
+    for (LiveInterval *LI : LIs) {
+      Unassigned.emplace_back(LI, VRM.getPhys(LI->reg()));
+      Matrix.unassign(*LI);
+    }
+  }
+  ~ScopedUnassign() {
+    for (auto &[LI, PhysReg] : Unassigned)
+      Matrix.assign(*LI, PhysReg);
+  }
+};
 } // end anonymous namespace
 
 Spiller::~Spiller() = default;
@@ -553,6 +572,33 @@ static bool readsPhysRegsOf(const MachineInstr &Other, const MachineInstr &MI,
   });
 }
 
+/// Replace \p Old with `\p Dst = COPY \p Src`. Debug value references to \p Old
+/// are redirected to \p DebugTarget, or to the copy if it is null.
+static MachineInstr &replaceWithCopy(MachineInstr &Old, Register Dst,
+                                     Register Src, RegState SrcFlags,
+                                     MachineInstr *DebugTarget,
+                                     LiveIntervals &LIS,
+                                     const TargetInstrInfo &TII) {
+  // The copy doesn't read the other physical registers of Old.
+  // Drop outdated cached ranges to be recomputed on demand.
+  for (const MachineOperand &MO : Old.all_uses())
+    if (MO.getReg().isPhysical())
+      LIS.removeAllRegUnitsForPhysReg(MO.getReg().asMCReg());
+  const TargetRegisterInfo *TRI = Old.getMF()->getSubtarget().getRegisterInfo();
+  MachineInstr *Copy =
+      BuildMI(*Old.getParent(), Old, Old.getDebugLoc(),
+              TII.get(TargetOpcode::COPY))
+          .addDef(Dst, getDeadRegState(Old.registerDefIsDead(Dst, TRI)))
+          .addReg(Src, SrcFlags)
+          .getInstr();
+  LIS.ReplaceMachineInstrInMaps(Old, *Copy);
+  Old.getMF()->substituteDebugValuesForInst(Old,
+                                            DebugTarget ? *DebugTarget : *Copy,
+                                            /*MaxOperand=*/1);
+  Old.eraseFromParent();
+  return *Copy;
+}
+
 /// Replace \p Restore with a copy to forward the value if \p Store saved the
 /// same physical register to the same slot and that register still holds the
 /// value. Returns true if the forwarding was successful, false otherwise.
@@ -624,12 +670,12 @@ bool InlineSpiller::tryForwardFromStoreToRestore(MachineInstr &Store,
           return !VNI->isUnused() && StoreIdx < VNI->def && VNI->def < Use;
         }))
       return false;
-    if (StoreLI)
-      Matrix->unassign(*StoreLI);
-    bool Interferes =
-        Matrix->checkInterference(StoreIdx, Use, PhysReg.asMCReg());
-    if (StoreLI)
-      Matrix->assign(*StoreLI, PhysReg.asMCReg());
+    bool Interferes;
+    {
+      ScopedUnassign Unassign(*Matrix, VRM,
+                              ArrayRef(&StoreLI, StoreLI ? 1 : 0));
+      Interferes = Matrix->checkInterference(StoreIdx, Use, PhysReg.asMCReg());
+    }
     if (Interferes)
       return false;
   }
@@ -637,22 +683,9 @@ bool InlineSpiller::tryForwardFromStoreToRestore(MachineInstr &Store,
   LLVM_DEBUG(dbgs() << "Forwarding restore " << Restore << "  from save "
                     << Store);
   // Forward by inserting a copy instruction.
-  MachineInstr *Copy =
-      BuildMI(MBB, Restore, Restore.getDebugLoc(), TII.get(TargetOpcode::COPY))
-          .addDef(LoadReg, getDeadRegState(LoadOperand->isDead()))
-          .addReg(StoreReg)
-          .getInstr();
   Store.clearRegisterKills(StoreReg, &TRI);
-  // The copy doesn't read the other physical registers of the restore.
-  // Drop their outdated cached ranges to be recomputed on demand.
-  for (const MachineOperand &MO : Restore.all_uses())
-    if (MO.getReg().isPhysical())
-      for (MCRegUnit Unit : TRI.regunits(MO.getReg().asMCReg()))
-        if (!MRI.isReservedRegUnit(Unit))
-          LIS.removeRegUnit(Unit);
-  LIS.ReplaceMachineInstrInMaps(Restore, *Copy);
-  MF.substituteDebugValuesForInst(Restore, *Copy, /*MaxOperand=*/1);
-  Restore.eraseFromParent();
+  replaceWithCopy(Restore, LoadReg, StoreReg, /*SrcFlags=*/{},
+                  /*DebugTarget=*/nullptr, LIS, TII);
   ++NumReloadsRemoved;
   SlotIndex BlockStart = LIS.getMBBStartIdx(&MBB);
   if (!StoreLI) {
