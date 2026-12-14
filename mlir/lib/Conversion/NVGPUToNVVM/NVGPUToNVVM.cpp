@@ -338,7 +338,7 @@ static Value splitAndApply(ImplicitLocOpBuilder &b, ValueRange operands,
   for (int64_t offset = 0; offset < numElems; offset += chunkSize) {
     int64_t size = std::min(chunkSize, numElems - offset);
 
-    // Extract the chunks from the input operands into a small vector (one 
+    // Extract the chunks from the input operands into a small vector (one
     // value in the SmallVector for each operand chunk)
     SmallVector<Value> chunks = llvm::map_to_vector(
         operands, [&](Value v) { return extractChunk(v, offset, size); });
@@ -2474,11 +2474,11 @@ struct NVGPUFloatBinaryOpLowering : public OpRewritePattern<SrcOp> {
     Value lhs = flattenTo1DVector(b, op.getLhs(), numElems);
     Value rhs = flattenTo1DVector(b, op.getRhs(), numElems);
 
-    // Chunk size is 1 for f64 since only scalar f64 operations are natively 
+    // Chunk size is 1 for f64 since only scalar f64 operations are natively
     // supported.
     int64_t chunkSize = elemType.isF64() ? 1 : 2;
 
-    // Split the input vector into chunks and create an NVVM binary arithmetic 
+    // Split the input vector into chunks and create an NVVM binary arithmetic
     // Op for each chunk.
     Value result =
         splitAndApply(b, {lhs, rhs}, elemType, chunkSize, createChunkOp);
