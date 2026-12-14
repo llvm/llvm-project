@@ -188,7 +188,13 @@ static void RemoveUnusedGlue(SDNode *N, SelectionDAG *DAG) {
 /// offsets are not far apart (target specific), it add MVT::Glue inputs and
 /// outputs to ensure they are scheduled together and in order. This
 /// optimization may benefit some targets by improving cache locality.
-void ScheduleDAGSDNodes::ClusterNeighboringLoads(SDNode *Node) {
+void ScheduleDAGSDNodes::ClusterNeighboringLoads(
+    SDNode *Node, SmallPtrSetImpl<SDNode *> &Considered) {
+  // Scanning from every load of a group is quadratic in the number of loads
+  // that share a chain and base pointer.
+  if (Considered.contains(Node))
+    return;
+
   SDValue Chain;
   unsigned NumOps = Node->getNumOperands();
   if (Node->getOperand(NumOps-1).getValueType() == MVT::Other)
@@ -215,6 +221,7 @@ void ScheduleDAGSDNodes::ClusterNeighboringLoads(SDNode *Node) {
   SmallVector<int64_t, 4> Offsets;
   DenseMap<long long, SDNode*> O2SMap;  // Map from offset to SDNode.
   bool Cluster = false;
+  bool SameOffsetLoads = false;
   SDNode *Base = Node;
 
   if (hasTiedInput(Base))
@@ -223,8 +230,8 @@ void ScheduleDAGSDNodes::ClusterNeighboringLoads(SDNode *Node) {
   // This algorithm requires a reasonably low use count before finding a match
   // to avoid uselessly blowing up compile time in large blocks.
   unsigned UseCount = 0;
-  for (SDNode::user_iterator I = Chain->user_begin(), E = Chain->user_end();
-       I != E && UseCount < 100; ++I, ++UseCount) {
+  SDNode::user_iterator I = Chain->user_begin(), E = Chain->user_end();
+  for (; I != E && UseCount < 100; ++I, ++UseCount) {
     if (I.getUse().getResNo() != Chain.getResNo())
       continue;
 
@@ -232,16 +239,19 @@ void ScheduleDAGSDNodes::ClusterNeighboringLoads(SDNode *Node) {
     if (User == Node || !Visited.insert(User).second)
       continue;
     int64_t Offset1, Offset2;
-    if (!TII->areLoadsFromSameBasePtr(Base, User, Offset1, Offset2) ||
-        Offset1 == Offset2 ||
-        hasTiedInput(User)) {
+    if (!TII->areLoadsFromSameBasePtr(Base, User, Offset1, Offset2))
+      continue;
+    if (Offset1 == Offset2) {
       // FIXME: Should be ok if they addresses are identical. But earlier
       // optimizations really should have eliminated one of the loads.
+      SameOffsetLoads = true;
       continue;
     }
+    if (hasTiedInput(User))
+      continue;
     if (O2SMap.insert(std::make_pair(Offset1, Base)).second)
       Offsets.push_back(Offset1);
-    O2SMap.insert(std::make_pair(Offset2, User));
+    SameOffsetLoads |= !O2SMap.insert(std::make_pair(Offset2, User)).second;
     Offsets.push_back(Offset2);
     if (Offset2 < Offset1)
       Base = User;
@@ -252,6 +262,12 @@ void ScheduleDAGSDNodes::ClusterNeighboringLoads(SDNode *Node) {
 
   if (!Cluster)
     return;
+
+  // Scanning again from the loads found here would repeat this work. Do it
+  // anyway if the scan stopped early or met loads of the same address, where
+  // the outcome depends on the load it starts from.
+  if (I == E && !SameOffsetLoads)
+    Considered.insert_range(make_second_range(O2SMap));
 
   // Sort them in increasing order.
   llvm::sort(Offsets);
@@ -300,6 +316,7 @@ void ScheduleDAGSDNodes::ClusterNeighboringLoads(SDNode *Node) {
 /// ClusterNodes - Cluster certain nodes which should be scheduled together.
 ///
 void ScheduleDAGSDNodes::ClusterNodes() {
+  SmallPtrSet<SDNode *, 32> Considered;
   for (SDNode &NI : DAG->allnodes()) {
     SDNode *Node = &NI;
     if (!Node || !Node->isMachineOpcode())
@@ -309,7 +326,7 @@ void ScheduleDAGSDNodes::ClusterNodes() {
     const MCInstrDesc &MCID = TII->get(Opc);
     if (MCID.mayLoad())
       // Cluster loads from "near" addresses into combined SUnits.
-      ClusterNeighboringLoads(Node);
+      ClusterNeighboringLoads(Node, Considered);
   }
 }
 
