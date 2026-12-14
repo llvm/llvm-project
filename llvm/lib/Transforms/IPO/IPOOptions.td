@@ -597,6 +597,11 @@ defm : OptionalBoolField<"sample-profile-inline-size",
   "Inline cold call sites in profile loader if it's beneficial for code size">;
 defm : BoolField<"sample-profile-merge-inlinee", "true",
   "Merge past inlinee's profile to outline version if sample profile loader decided not to inline a call site. It will only be enabled when top-down order of profile loading is enabled">;
+defm : EnumField<"sample-profile-noninlined-call-weight", "NonInlinedCallWeightKind",
+  "NonInlinedCallWeightKind::Zero",
+  "zero,none,head,hybrid",
+  ["NonInlinedCallWeightKind::Zero", "NonInlinedCallWeightKind::None", "NonInlinedCallWeightKind::Head", "NonInlinedCallWeightKind::Hybrid"],
+  "Weight of a direct call inlined in the profile but not inlined by the sample loader: zero (default), none (let propagation infer the block), head (head samples of the inlined instance) or hybrid (callee entry block count in the inlined instance)">;
 defm : BoolField<"sample-profile-preserve-deferred-inlines", "true",
   "In ThinLTO pre-link, add import hints for in-module targets of deferred indirect calls so they can be imported with the caller">;
 defm : OptionalBoolField<"sample-profile-prioritized-inline",
