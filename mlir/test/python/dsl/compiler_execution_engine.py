@@ -23,7 +23,7 @@ class ExecDSL(BaseDSL):
     plugins = PluginSet(
         type_ops=UpstreamDialectTypeOps(scalars=arith),
         compiler=execution_engine.Compiler(),
-        decorators=[func.Jit()],
+        decorators=(func.Jit(),),
     )
 
     def pipeline(self):
@@ -166,7 +166,7 @@ class NoCompilerHooksDSL(NoPipelineDSL):
     plugins = PluginSet(
         type_ops=UpstreamDialectTypeOps(scalars=arith),
         compiler=CompilerPlugin(),
-        decorators=[func.Jit()],
+        decorators=(func.Jit(),),
     )
 
 
@@ -178,7 +178,7 @@ def one() -> Int32:
 # call only traces.
 class TraceOnlyDSL(ExecDSL):
     plugins = PluginSet(
-        type_ops=UpstreamDialectTypeOps(scalars=arith), decorators=[func.Jit()]
+        type_ops=UpstreamDialectTypeOps(scalars=arith), decorators=(func.Jit(),)
     )
 
 

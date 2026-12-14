@@ -6,6 +6,7 @@
 
 import contextlib
 import contextvars
+import os
 from collections.abc import Generator
 from typing import Any
 
@@ -72,3 +73,27 @@ class DSLUserCodeError(DSLBaseError):
 
     def __str__(self) -> str:
         return self.diag_id.value.format_map(_Fields(self.fields))
+
+
+# ===----------------------------------------------------------------------===
+# Environment Switches
+# ===----------------------------------------------------------------------===
+
+_TRUE_VALUES = ("1", "true", "yes", "on")
+_FALSE_VALUES = ("0", "false", "no", "off")
+
+
+def get_bool_env_var(name: str, default: bool = False) -> bool:
+    """Read a boolean environment switch, case-insensitive; unset or empty
+    is ``default``."""
+    raw = os.environ.get(name, "").strip().lower()
+    if not raw:
+        return default
+    if raw in _TRUE_VALUES:
+        return True
+    if raw in _FALSE_VALUES:
+        return False
+    raise DSLRuntimeError(
+        f"{name}={os.environ[name]!r} is not a boolean: use one of "
+        f"{', '.join(_TRUE_VALUES + _FALSE_VALUES)}"
+    )

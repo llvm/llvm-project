@@ -33,7 +33,7 @@ def expect_error(label, fn):
 
 # A decorator plugin without the function-entry hooks.
 class NoHooksDSL(BaseDSL):
-    plugins = PluginSet(decorators=[DecoratorPlugin()])
+    plugins = PluginSet(decorators=(DecoratorPlugin(),))
 
 
 @NoHooksDSL.jit
@@ -62,9 +62,9 @@ class NotString(func.Jit):
     decorator_name = None
 
 
-expect_error("KEYWORD", lambda: PluginSet(decorators=[Keyword()]))
-expect_error("NOT_IDENTIFIER", lambda: PluginSet(decorators=[NotIdentifier()]))
-expect_error("NOT_STRING", lambda: PluginSet(decorators=[NotString()]))
+expect_error("KEYWORD", lambda: PluginSet(decorators=(Keyword(),)))
+expect_error("NOT_IDENTIFIER", lambda: PluginSet(decorators=(NotIdentifier(),)))
+expect_error("NOT_STRING", lambda: PluginSet(decorators=(NotString(),)))
 # CHECK: KEYWORD DSLRuntimeError: `Keyword.decorator_name` must be a Python identifier, not 'lambda'
 # CHECK-NEXT: NOT_IDENTIFIER DSLRuntimeError: `NotIdentifier.decorator_name` must be a Python identifier, not 'my-jit'
 # CHECK-NEXT: NOT_STRING DSLRuntimeError: `NotString.decorator_name` must be a Python identifier, not None
@@ -77,7 +77,7 @@ class Reserved(func.Jit):
 
 def reserved():
     class ReservedDSL(BaseDSL):
-        plugins = PluginSet(decorators=[Reserved()])
+        plugins = PluginSet(decorators=(Reserved(),))
 
 
 expect_error("RESERVED", reserved)
@@ -91,7 +91,7 @@ expect_error("RESERVED", reserved)
 
 # The name is derived from the class name: the prefix of `<NAME>_PRINT_IR`.
 class MyHTTPDsl(BaseDSL):
-    plugins = PluginSet(decorators=[func.Jit()])
+    plugins = PluginSet(decorators=(func.Jit(),))
 
 
 class NamedDSL(MyHTTPDsl):
@@ -140,7 +140,7 @@ class Kernel(func.Jit):
 
 
 class ParentDSL(BaseDSL):
-    plugins = PluginSet(decorators=[func.Jit()])
+    plugins = PluginSet(decorators=(func.Jit(),))
 
 
 class InheritDSL(ParentDSL):
@@ -149,15 +149,15 @@ class InheritDSL(ParentDSL):
 
 # Listing the parent's decorators adds to them.
 class AddDSL(ParentDSL):
-    plugins = PluginSet(decorators=[*ParentDSL.plugins.decorators, Kernel()])
+    plugins = PluginSet(decorators=(*ParentDSL.plugins.decorators, Kernel()))
 
 
 class KernelDSL(BaseDSL):
-    plugins = PluginSet(decorators=[Kernel()])
+    plugins = PluginSet(decorators=(Kernel(),))
 
 
 class BothDSL(ParentDSL, KernelDSL):
-    plugins = PluginSet(decorators=[func.Jit(), Kernel()])
+    plugins = PluginSet(decorators=(func.Jit(), Kernel()))
 
 
 def decorators(cls):
@@ -170,7 +170,7 @@ def decorators(cls):
 # A `PluginSet` cannot drop a decorator of a parent.
 def dropped():
     class DropDSL(ParentDSL):
-        plugins = PluginSet(decorators=[Kernel()])
+        plugins = PluginSet(decorators=(Kernel(),))
 
 
 # Without its own `PluginSet` the first parent's is used, and it drops `kernel`.
@@ -187,13 +187,13 @@ expect_error("FIRST_PARENT", first_parent)
 # CHECK-NEXT: InheritDSL: jit
 # CHECK-NEXT: AddDSL: jit kernel
 # CHECK-NEXT: BothDSL: jit kernel
-# CHECK-NEXT: DROPPED DSLRuntimeError: `DropDSL.plugins` does not list `@jit` of `ParentDSL`: write `plugins = PluginSet(decorators=[*ParentDSL.plugins.decorators, ...])`
-# CHECK-NEXT: FIRST_PARENT DSLRuntimeError: `FirstParentDSL.plugins` does not list `@kernel` of `KernelDSL`: write `plugins = PluginSet(decorators=[*KernelDSL.plugins.decorators, ...])`
+# CHECK-NEXT: DROPPED DSLRuntimeError: `DropDSL.plugins` does not list `@jit` of `ParentDSL`: write `plugins = PluginSet(decorators=(*ParentDSL.plugins.decorators, ...))`
+# CHECK-NEXT: FIRST_PARENT DSLRuntimeError: `FirstParentDSL.plugins` does not list `@kernel` of `KernelDSL`: write `plugins = PluginSet(decorators=(*KernelDSL.plugins.decorators, ...))`
 
 
 # A decorator a class defines itself is kept.
 class OwnDSL(ParentDSL):
-    plugins = PluginSet(decorators=[func.Jit()])
+    plugins = PluginSet(decorators=(func.Jit(),))
 
     @classmethod
     def jit(cls, fn):
@@ -201,7 +201,7 @@ class OwnDSL(ParentDSL):
 
 
 class OwnAddDSL(OwnDSL):
-    plugins = PluginSet(decorators=[*OwnDSL.plugins.decorators, Kernel()])
+    plugins = PluginSet(decorators=(*OwnDSL.plugins.decorators, Kernel()))
 
 
 print("OWN", OwnDSL.jit(None), OwnAddDSL.jit(None), hasattr(OwnAddDSL, "kernel"))
@@ -216,7 +216,7 @@ class Override(func.Jit):
 
 
 class OverrideDSL(ParentDSL):
-    plugins = PluginSet(decorators=[Override()])
+    plugins = PluginSet(decorators=(Override(),))
 
 
 print("OVERRIDE", OverrideDSL.jit(lambda: None)(), ParentDSL.jit(lambda: None)())
@@ -229,7 +229,9 @@ def not_a_plugin_set():
 
 
 expect_error("NOT_A_SET", not_a_plugin_set)
-# CHECK: NOT_A_SET DSLRuntimeError: `ListDSL.plugins` must be a `PluginSet`, not a `list`: write `plugins = PluginSet(decorators=[...])`
+expect_error("NOT_A_TUPLE", lambda: PluginSet(decorators=[func.Jit()]))
+# CHECK: NOT_A_SET DSLRuntimeError: `ListDSL.plugins` must be a `PluginSet`, not a `list`: write `plugins = PluginSet(decorators=(Foo(),))`
+# CHECK-NEXT: NOT_A_TUPLE DSLRuntimeError: PluginSet.decorators takes a tuple of plugins, not a `list`: write `decorators=(Foo(),)`
 
 
 # A hand-written decorator needs its plugin in the `PluginSet`.
@@ -237,7 +239,7 @@ class HandWrittenDSL(BaseDSL):
     @classmethod
     def custom(cls, fn):
         location = cls.get_location_from_frame(inspect.currentframe())
-        return cls.jit_runner("custom", location, fn)
+        return cls._make_decorator("custom", location, fn)
 
 
 expect_error("NO_PLUGIN", HandWrittenDSL.custom(lambda: None))

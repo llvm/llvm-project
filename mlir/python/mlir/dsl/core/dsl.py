@@ -14,7 +14,6 @@ insertion point. A compiler plugin lowers the module through the passes of
 """
 
 import inspect
-import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -23,7 +22,13 @@ from typing import Any, ClassVar
 
 from ... import ir
 from ..types import typing as t
-from .common import DSLRuntimeError, DSLUserCodeError, activate_dsl, in_trace
+from .common import (
+    DSLRuntimeError,
+    DSLUserCodeError,
+    activate_dsl,
+    get_bool_env_var,
+    in_trace,
+)
 from .diagnostics import DiagId
 from .plugin import DecoratorPlugin, PluginSet
 
@@ -53,15 +58,18 @@ class BaseDSL:
 
     plugins: ClassVar[PluginSet] = PluginSet()
     _name_mangling_prefix: ClassVar[str] = ""
+    # Mangled symbols are cut to this length.
+    _max_symbol_length: ClassVar[int] = 180
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         """Install the decorators of the ``PluginSet`` of this class.
 
         A subclass without its own ``PluginSet`` inherits its parent's. A
         ``PluginSet`` on a subclass lists every decorator of its parents; to
-        add one: ``PluginSet(decorators=[*Parent.plugins.decorators, Foo()])``.
-        A plugin of the same ``decorator_name`` overrides the parent's. The new
-        ``PluginSet`` names the type ops and the compiler again to keep them.
+        add one: ``PluginSet(decorators=(*Parent.plugins.decorators, Foo()))``.
+        A plugin of the same ``decorator_name`` overrides the parent's.
+        The new ``PluginSet`` names the type ops and the compiler again to keep
+        them.
         """
         super().__init_subclass__(**kwargs)
         plugins = cls.plugins
@@ -69,7 +77,7 @@ class BaseDSL:
             raise DSLRuntimeError(
                 f"`{cls.__name__}.plugins` must be a `PluginSet`, not a "
                 f"`{type(plugins).__name__}`: write "
-                "`plugins = PluginSet(decorators=[...])`"
+                "`plugins = PluginSet(decorators=(Foo(),))`"
             )
         cls._check_inherited_decorators()
         for plugin in plugins.decorators:
@@ -81,7 +89,7 @@ class BaseDSL:
                     "`decorator_name`"
                 )
             if not hasattr(cls, name):  # an existing decorator is kept
-                setattr(cls, name, cls.make_decorator(name))
+                setattr(cls, name, cls._decorator_classmethod(name))
 
     @classmethod
     def _check_inherited_decorators(cls) -> None:
@@ -97,7 +105,7 @@ class BaseDSL:
                     raise DSLRuntimeError(
                         f"`{cls.__name__}.plugins` does not list `@{name}` of "
                         f"`{parent.__name__}`: write `plugins = PluginSet("
-                        f"decorators=[*{parent.__name__}.plugins.decorators, ...])`"
+                        f"decorators=(*{parent.__name__}.plugins.decorators, ...))`"
                     )
 
     def __init__(self, *, name: str | None = None) -> None:
@@ -130,7 +138,7 @@ class BaseDSL:
     # ===------------------------------------------------------------------===
 
     @classmethod
-    def jit_runner(
+    def _make_decorator(
         cls,
         kind: str,
         location: DSLLocation,
@@ -151,7 +159,7 @@ class BaseDSL:
                 detail=f"no option is named `{unknown[0]}`",
             )
 
-        def jit_runner_decorator(func: Any) -> Any:
+        def decorate(func: Any) -> Any:
             if not inspect.isfunction(func):
                 raise DSLUserCodeError(
                     DiagId.CALL_NOT_CALLABLE,
@@ -162,13 +170,13 @@ class BaseDSL:
             func._decorator_location = location
 
             @wraps(func)
-            def jit_wrapper(*args: Any, **kwargs: Any) -> Any:
+            def wrapper(*args: Any, **kwargs: Any) -> Any:
                 return cls._dispatch_decorated(func, *args, **kwargs)
 
-            return jit_wrapper
+            return wrapper
 
         if len(decorator_args) == 1 and callable(decorator_args[0]):
-            return jit_runner_decorator(decorator_args[0])  # bare `@jit`
+            return decorate(decorator_args[0])  # bare `@jit`
         if decorator_args:
             # Decorator options must be keyword arguments.
             raise DSLUserCodeError(
@@ -177,24 +185,24 @@ class BaseDSL:
                 detail=f"it takes no option, but {len(decorator_args)} positional "
                 "value(s) were given",
             )
-        return jit_runner_decorator  # `@jit()`
+        return decorate  # `@jit()`
 
     @classmethod
-    def make_decorator(cls, kind: str) -> Any:
+    def _decorator_classmethod(cls, kind: str) -> Any:
         """The ``@kind`` decorator of a decorator plugin: a classmethod, so it
         binds the class it is accessed through, a subclass included."""
 
         def decorator(dsl_cls: type["BaseDSL"], *args: Any, **kwargs: Any) -> Any:
             location = dsl_cls.get_location_from_frame(inspect.currentframe().f_back)
-            return dsl_cls.jit_runner(kind, location, *args, **kwargs)
+            return dsl_cls._make_decorator(kind, location, *args, **kwargs)
 
         decorator.__name__ = kind
         return classmethod(decorator)
 
     @classmethod
     def _dispatch_decorated(cls, func: Any, *args: Any, **kwargs: Any) -> Any:
-        """Dispatch to the decorator plugin: ``launch`` inside a trace, ``call``
-        outside one. A missing plugin is diagnosed."""
+        """Dispatch to the decorator plugin: ``call_in_trace`` inside a trace,
+        ``call`` outside one. A missing plugin is diagnosed."""
         dsl = cls._get_dsl()
         kind = func._decorator_kind
         plugin = dsl.plugins.decorator(kind)
@@ -206,7 +214,7 @@ class BaseDSL:
                 fix=f"List it in `{cls.__name__}.plugins`.",
             )
         if in_trace():
-            return plugin.launch(dsl, func, *args, **kwargs)
+            return plugin.call_in_trace(dsl, func, *args, **kwargs)
         return plugin.call(dsl, func, *args, **kwargs)
 
     # ===------------------------------------------------------------------===
@@ -328,16 +336,17 @@ class BaseDSL:
 
     def mangle_name(self, function_name: str, bound: inspect.BoundArguments) -> str:
         """Append each Python argument to the function symbol, in signature
-        order: every ``*args`` value, then ``**kwargs`` as sorted key and value."""
+        order: every ``*args`` value, then each ``**kwargs`` key and value in
+        call order, the order the body reads them in."""
         values: list[Any] = []
         for name, arg in bound.arguments.items():
             kind = bound.signature.parameters[name].kind
             if kind is inspect.Parameter.VAR_POSITIONAL:
                 values.extend(arg)
             elif kind is inspect.Parameter.VAR_KEYWORD:
-                for key in sorted(arg):
-                    if not isinstance(arg[key], t.Numeric):
-                        values.extend((key, arg[key]))
+                for key, value in arg.items():
+                    if not isinstance(value, t.Numeric):
+                        values.extend((key, value))
             else:
                 values.append(arg)
         for arg in values:
@@ -350,8 +359,8 @@ class BaseDSL:
             else:
                 function_name = f"{function_name}_{arg}"
         function_name = re.sub(r"0x[a-fA-F0-9]{8,16}", "", function_name)
-        function_name = re.sub(r"[^a-zA-Z0-9_$.-]", "_", function_name)[:180]
-        return self._name_mangling_prefix + function_name
+        function_name = re.sub(r"[^a-zA-Z0-9_$.-]", "_", function_name)
+        return self._name_mangling_prefix + function_name[: self._max_symbol_length]
 
     # ===------------------------------------------------------------------===
     # Function Arguments and Results
@@ -439,11 +448,10 @@ class BaseDSL:
         args: tuple[Any, ...],
         kwonlyargs: dict[str, Any],
         sig: inspect.Signature,
-        location: DSLLocation | None = None,
+        loc: ir.Location | None = None,
     ) -> tuple[ir.Module, Any]:
         """Trace one function into a fresh verified module; return it and the
         trace's Python result."""
-        loc = self.get_ir_location(location)
         module = ir.Module.create(loc=loc)
         with ir.InsertionPoint(module.body):
             types = self.generate_mlir_function_types(args, kwonlyargs)
@@ -481,7 +489,7 @@ class BaseDSL:
         function_name = self.mangle_name(func.__name__, bound)
         with activate_dsl(self), ir.Context() as ctx:
             ctx.enable_multithreading(False)
-            with self.get_ir_location(func._decorator_location):
+            with self.get_ir_location(func._decorator_location) as loc:
                 module, result = self.generate_original_ir(
                     entry,
                     func,
@@ -489,9 +497,9 @@ class BaseDSL:
                     args,
                     kwargs,
                     sig,
-                    location=func._decorator_location,
+                    loc=loc,
                 )
-                if os.environ.get(f"{self.name}_PRINT_IR", "0") == "1":
+                if get_bool_env_var(f"{self.name}_PRINT_IR"):
                     print(module)
                 compiler = self.plugins.compiler
                 if compiler is None:

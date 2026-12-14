@@ -1481,3 +1481,8 @@ The exceptions to the free-threading compatibility:
 - Usage of `Module.dump` is unsafe (due to thread-unsafe `llvm::raw_ostream`).
 - Usage of `mlir.dialects.transform.interpreter` is unsafe.
 - Usage of `mlir.dialects.gpu` and `gpu-module-to-binary` is unsafe.
+
+## Building a DSL in Python
+
+`mlir.dsl` traces decorated Python functions that use these bindings into
+MLIR modules. See [MLIR DSL](MLIR-DSL.md).

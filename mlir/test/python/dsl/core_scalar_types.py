@@ -27,7 +27,7 @@ from mlir.dsl.types.typing import Boolean, Float32, Float64, Int32, Int64, Integ
 # Example DSL: scalars over the arith dialect, no compiler.
 class ArithDSL(BaseDSL):
     plugins = PluginSet(
-        type_ops=UpstreamDialectTypeOps(scalars=arith), decorators=[func.Jit()]
+        type_ops=UpstreamDialectTypeOps(scalars=arith), decorators=(func.Jit(),)
     )
 
 
@@ -324,7 +324,7 @@ class EmitCAdd(UpstreamDialectTypeOps):
 
 
 class EmitCAddDSL(BaseDSL):
-    plugins = PluginSet(type_ops=EmitCAdd(scalars=arith), decorators=[func.Jit()])
+    plugins = PluginSet(type_ops=EmitCAdd(scalars=arith), decorators=(func.Jit(),))
 
 
 @EmitCAddDSL.jit
@@ -346,20 +346,20 @@ other_add(1, 2)
 
 
 class NoTypeOpsDSL(BaseDSL):
-    plugins = PluginSet(decorators=[func.Jit()])
+    plugins = PluginSet(decorators=(func.Jit(),))
 
 
 class NoScalarsDSL(NoTypeOpsDSL):
-    plugins = PluginSet(type_ops=UpstreamDialectTypeOps(), decorators=[func.Jit()])
+    plugins = PluginSet(type_ops=UpstreamDialectTypeOps(), decorators=(func.Jit(),))
 
 
 class NoOpsDSL(NoTypeOpsDSL):
-    plugins = PluginSet(type_ops=TypeOpsPlugin(), decorators=[func.Jit()])
+    plugins = PluginSet(type_ops=TypeOpsPlugin(), decorators=(func.Jit(),))
 
 
 # A `PluginSet` on a subclass replaces the parent's: the type ops are gone.
 class ReplacedDSL(ArithDSL):
-    plugins = PluginSet(decorators=[func.Jit()])
+    plugins = PluginSet(decorators=(func.Jit(),))
 
 
 def add(a: Int32, b: Int32) -> Int32:
