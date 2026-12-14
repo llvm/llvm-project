@@ -220,11 +220,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - name: Install CMake and sccache
+      - name: Install Ninja, CMake, and sccache
         env:
           CMAKE_VERSION: 4.5.1
           CMAKE_SHA256: e1fb288543e4eb2a410e385ecebc64323bda51f0205782f2b094ccd5d572ca2d
         run: |
+          brew install ninja
           # Use Kitware's CMake release because Homebrew bottles can require
           # a newer macOS point release than the runner has.
           CMAKE_TGZ="cmake-${CMAKE_VERSION}-macos-universal.tar.gz"
@@ -239,8 +240,6 @@ jobs:
       - name: Set up Python venv
         run: |
           "$(brew --prefix python@3.14)/bin/python3.14" -m venv "${RUNNER_TEMP}/venv"
-          # Ninja comes from PyPI for the same reason as CMake above.
-          "${RUNNER_TEMP}/venv/bin/pip" install ninja
           echo "${RUNNER_TEMP}/venv/bin" >> "$GITHUB_PATH"
       - name: Build and Test
         timeout-minutes: 240
