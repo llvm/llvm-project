@@ -39,7 +39,7 @@ void DebugInfoODRUniquer::addSubprogramDecl(DISubprogram *SP) {
   if (SP->getLinkageName().empty())
     return;
   // Only methods, which have a type scope, are eligable for ODR uniquing.
-  auto *CT = dyn_cast_or_null<DICompositeType>(SP->getScope());
+  auto *CT = dyn_cast_or_null<DICompositeType>(SP->getRawScope());
   if (!CT || !CT->getRawIdentifier())
     return;
 
@@ -57,10 +57,8 @@ void DebugInfoODRUniquer::finalizeUnresolvedSubprogramDecls() {
   for (auto It = PendingFnDecls.begin(), End = PendingFnDecls.end(); It != End;
        ++It) {
     TempDISubprogram SP = std::move(*It);
-    if (MDNode *Scope = dyn_cast_or_null<MDNode>(SP->getRawScope())) {
+    if (DIScope *Scope = dyn_cast_or_null<DIScope>(SP->getRawScope())) {
       assert(!SP->getLinkageName().empty() && "expected linkage name");
-      assert(!Scope->isTemporary() &&
-             "expected temporary scope to be replaced");
       if (DISubprogram *Existing = getODRSubprogramDecl(cast<DIScope>(Scope),
                                                         SP->getLinkageName())) {
         SP->replaceAllUsesWith(Existing);
@@ -72,8 +70,6 @@ void DebugInfoODRUniquer::finalizeUnresolvedSubprogramDecls() {
     // declarations, which shouldn't be distinct. Save it in our map in case
     // other instances need to be ODR-uniqued to it.
     auto *NewSP = DISubprogram::replaceWithPermanent(std::move(SP));
-    assert(isa<DIScope>(NewSP->getScope()) &&
-           "Unexpected scope MDNode placeholder");
     addSubprogramDecl(NewSP);
   }
   PendingFnDecls.clear();
