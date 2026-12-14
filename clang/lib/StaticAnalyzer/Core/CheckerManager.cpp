@@ -143,6 +143,15 @@ void CheckerManager::reportInvalidCheckerOptionValue(
       << ExpectedValueDesc;
 }
 
+std::unique_ptr<CheckerBackend> &
+CheckerManager::getCheckerSlot(CheckerTag Tag) {
+  return CheckerTags[Tag];
+}
+
+bool CheckerManager::hasCheckerWithTag(CheckerTag Tag) const {
+  return CheckerTags.contains(Tag);
+}
+
 //===----------------------------------------------------------------------===//
 // Functions for running checkers for AST traversing..
 //===----------------------------------------------------------------------===//

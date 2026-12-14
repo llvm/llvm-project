@@ -2,11 +2,11 @@
 ;
 ; We have to cast %B to "short *" before we create RTCs.
 ;
-; CHECK:   %polly.access.B = getelementptr i16, ptr %B, i64 1024
+; CHECK:   %polly.access.B = getelementptr i8, ptr %B, i64 2048
 ;
 ; We should never access %B as an i32 pointer:
 ;
-; CHECK-NOT: getelementptr i32, ptr %B
+; CHECK-NOT: getelementptr i8, ptr %B, i64 4096
 ;
 ;    void jd(int *A, int *B) {
 ;      for (int i = 0; i < 1024; i++)

@@ -3824,6 +3824,9 @@ void OpEmitter::genVerifier() {
   ERROR_IF_PRUNED(implMethod, "verifyInvariantsImpl", op);
   auto &implBody = implMethod->body();
   populateSubstitutions(emitHelper, verifyCtx);
+  // Value verifiers may add a temporary $_self binding. Traits refer to the
+  // whole operation and must not inherit a binding to the last checked value.
+  FmtContext traitCtx = verifyCtx;
   genPropertyVerifier(emitHelper, verifyCtx, implBody, staticVerifierEmitter);
   genAttributeVerifier(emitHelper, verifyCtx, implBody, staticVerifierEmitter);
   genOperandResultVerifier(implBody, op.getOperands(), "operand");
@@ -3831,10 +3834,18 @@ void OpEmitter::genVerifier() {
 
   for (auto &trait : op.getTraits()) {
     if (auto *t = dyn_cast<tblgen::PredTrait>(&trait)) {
+      FmtOrigin origin =
+          FmtOrigin::at(t->getDef().getLoc(), "trait predicate")
+              .withUse(op.getLoc(), "operation '" + op.getOperationName() + "'")
+              .withMissingBindingNote(
+                  "$_self", "use '$_op' to refer to the operation, or "
+                            "use '!subst' to replace '$_self' with the "
+                            "intended expression");
+      std::string predicate =
+          tgfmtOrFatal(origin, t->getPredTemplate(), traitCtx);
       implBody << tgfmt("  if (!($0))\n    "
                         "return emitOpError(\"failed to verify that $1\");\n",
-                        &verifyCtx, tgfmt(t->getPredTemplate(), &verifyCtx),
-                        t->getSummary());
+                        /*ctx=*/nullptr, predicate, t->getSummary());
     }
   }
 

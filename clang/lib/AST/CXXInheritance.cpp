@@ -435,8 +435,6 @@ class FinalOverriderCollector {
   /// Overriders for each virtual base subobject.
   llvm::DenseMap<const CXXRecordDecl *, CXXFinalOverriderMap *> VirtualOverriders;
 
-  CXXFinalOverriderMap FinalOverriders;
-
 public:
   ~FinalOverriderCollector();
 
