@@ -12,10 +12,10 @@
 // RUN: FileCheck --input-file=%t-ppc-cir.ll %s -check-prefix=PPC-DEFAULT
 // RUN: %clang_cc1 -std=c++11 -triple powerpc64le-linux-gnu -emit-llvm %s -o %t-ppc.ll
 // RUN: FileCheck --input-file=%t-ppc.ll %s -check-prefix=PPC-DEFAULT
-// RUN: %clang_cc1 -std=c++11 -triple amdgcn-amd-amdhsa -fclangir -disable-llvm-passes -emit-llvm %s -o %t-amdgcn-cir.ll
-// RUN: FileCheck --input-file=%t-amdgcn-cir.ll %s -check-prefix=AMDGPU
-// RUN: %clang_cc1 -std=c++11 -triple amdgcn-amd-amdhsa -disable-llvm-passes -emit-llvm %s -o %t-amdgcn.ll
-// RUN: FileCheck --input-file=%t-amdgcn.ll %s -check-prefix=AMDGPU
+// RUN: %clang_cc1 -std=c++11 -triple amdgpu-amd-amdhsa -fclangir -disable-llvm-passes -emit-llvm %s -o %t-amdgpu-cir.ll
+// RUN: FileCheck --input-file=%t-amdgpu-cir.ll %s -check-prefix=AMDGPU
+// RUN: %clang_cc1 -std=c++11 -triple amdgpu-amd-amdhsa -disable-llvm-passes -emit-llvm %s -o %t-amdgpu.ll
+// RUN: FileCheck --input-file=%t-amdgpu.ll %s -check-prefix=AMDGPU
 // RUN: %clang_cc1 -std=c++11 -triple spirv64-amd-amdhsa -fclangir -disable-llvm-passes -emit-llvm %s -o %t-spirv-amd-cir.ll
 // RUN: FileCheck --input-file=%t-spirv-amd-cir.ll %s -check-prefix=AMDGPU
 // RUN: %clang_cc1 -std=c++11 -triple spirv64-amd-amdhsa -disable-llvm-passes -emit-llvm %s -o %t-spirv-amd.ll
