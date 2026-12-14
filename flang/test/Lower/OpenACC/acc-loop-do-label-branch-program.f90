@@ -23,6 +23,7 @@
 program acc_loop_do_label_branch
   implicit none
   integer :: a(4), c(4, 4), i, j, k, n, nfail
+  integer :: tl10, tl11, tl12, tl13, tl14, tl15, tl16
   nfail = 0
 
   ! 1. External branch, taken, to the DO of a `loop seq`: the assignment before
@@ -219,6 +220,163 @@ program acc_loop_do_label_branch
   end do
   !$acc end serial
   call check('external branch taken, collapse(2)', c(1, 1) == 2 .and. sum(c) == 80)
+
+  ! 10. Assigned GOTO to the DO of a `loop seq`: the ASSIGNed label dispatches
+  !     to the loop construct.
+  ! CHECK:       acc.serial
+  ! CHECK:         fir.select %{{.*}} : i32 [95, ^[[LOOP10:bb[0-9]+]], unit, ^[[ERR10:bb[0-9]+]]]
+  ! CHECK:       ^[[ERR10]]:
+  ! CHECK:         fir.call @_FortranAReportFatalUserError
+  ! CHECK:       ^[[LOOP10]]:
+  ! CHECK:         acc.loop
+  a = 0
+  !$acc serial copy(a)
+  assign 95 to tl10
+  goto tl10
+  a(1) = 5
+  !$acc loop seq
+95 do i = 1, 4
+    a(i) = a(i) + i
+  end do
+  !$acc end serial
+  call check('assigned goto', all(a == [1, 2, 3, 4]))
+
+  ! 11-16. Assigned GOTO to the DO of a `loop seq`, as a matrix. (Each region
+  ! uses its own variable: an assigned GOTO may branch to every label ASSIGNed
+  ! to its variable in the program unit.) The GOTO is
+  ! either outer (before the loop, so it enters the loop construct) or inner
+  ! (in the loop body, so it restarts the loop); the ASSIGN is outside the
+  ! compute region, inside it before the loop, or inside the loop body.
+
+  ! 11. Outer GOTO, ASSIGN outside the compute region.
+  ! CHECK:       acc.serial
+  ! CHECK:         fir.select %{{.*}} : i32 [110, ^[[LOOP11:bb[0-9]+]], unit, ^[[ERR11:bb[0-9]+]]]
+  ! CHECK:       ^[[ERR11]]:
+  ! CHECK:         fir.call @_FortranAReportFatalUserError
+  ! CHECK:       ^[[LOOP11]]:
+  ! CHECK:         acc.loop
+  a = 0
+  assign 110 to tl11
+  !$acc serial copy(a) copyin(tl11)
+  goto tl11
+  a(1) = 5
+  !$acc loop seq
+110 do i = 1, 4
+    a(i) = a(i) + i
+  end do
+  !$acc end serial
+  call check('assigned goto, outer, assigned outside region', all(a == [1, 2, 3, 4]))
+
+  ! 12. Outer GOTO, ASSIGN inside the region before the GOTO and again inside
+  !     the loop body.
+  ! CHECK:       acc.serial
+  ! CHECK:         fir.select %{{.*}} : i32 [120, ^[[LOOP12:bb[0-9]+]], unit, ^[[ERR12:bb[0-9]+]]]
+  ! CHECK:       ^[[ERR12]]:
+  ! CHECK:         fir.call @_FortranAReportFatalUserError
+  ! CHECK:       ^[[LOOP12]]:
+  ! CHECK:         acc.loop
+  a = 0
+  !$acc serial copy(a)
+  assign 120 to tl12
+  goto tl12
+  a(1) = 5
+  !$acc loop seq
+120 do i = 1, 4
+    assign 120 to tl12
+    a(i) = a(i) + i
+  end do
+  !$acc end serial
+  call check('assigned goto, outer, assigned before and in loop', all(a == [1, 2, 3, 4]))
+
+  ! 13. Inner GOTO, ASSIGN outside the compute region.
+  ! CHECK:       acc.serial
+  ! CHECK:         acc.loop
+  ! CHECK:           fir.select %{{.*}} : i32 [130, ^[[HEAD13:bb[0-9]+]], unit, ^[[ERR13:bb[0-9]+]]]
+  ! CHECK:           ^[[ERR13]]:
+  ! CHECK:             fir.call @_FortranAReportFatalUserError
+  a = 0
+  n = 0
+  assign 130 to tl13
+  !$acc serial copy(a, n) copyin(tl13)
+  !$acc loop seq
+130 do i = 1, 4
+    a(i) = a(i) + i
+    if (i == 3 .and. n == 0) then
+      n = 1
+      goto tl13
+    end if
+  end do
+  !$acc end serial
+  call check('assigned goto, inner, assigned outside region', all(a == [2, 4, 6, 4]) .and. n == 1)
+
+  ! 14. Inner GOTO, ASSIGN inside the region before the loop.
+  ! CHECK:       acc.serial
+  ! CHECK:         acc.loop
+  ! CHECK:           fir.select %{{.*}} : i32 [140, ^[[HEAD14:bb[0-9]+]], unit, ^[[ERR14:bb[0-9]+]]]
+  ! CHECK:           ^[[ERR14]]:
+  ! CHECK:             fir.call @_FortranAReportFatalUserError
+  a = 0
+  n = 0
+  !$acc serial copy(a, n)
+  assign 140 to tl14
+  !$acc loop seq
+140 do i = 1, 4
+    a(i) = a(i) + i
+    if (i == 3 .and. n == 0) then
+      n = 1
+      goto tl14
+    end if
+  end do
+  !$acc end serial
+  call check('assigned goto, inner, assigned before loop', all(a == [2, 4, 6, 4]) .and. n == 1)
+
+  ! 15. Inner GOTO, ASSIGN inside the loop body.
+  ! CHECK:       acc.serial
+  ! CHECK:         acc.loop
+  ! CHECK:           fir.select %{{.*}} : i32 [150, ^[[HEAD15:bb[0-9]+]], unit, ^[[ERR15:bb[0-9]+]]]
+  ! CHECK:           ^[[ERR15]]:
+  ! CHECK:             fir.call @_FortranAReportFatalUserError
+  a = 0
+  n = 0
+  !$acc serial copy(a, n)
+  !$acc loop seq
+150 do i = 1, 4
+    assign 150 to tl15
+    a(i) = a(i) + i
+    if (i == 3 .and. n == 0) then
+      n = 1
+      goto tl15
+    end if
+  end do
+  !$acc end serial
+  call check('assigned goto, inner, assigned in loop', all(a == [2, 4, 6, 4]) .and. n == 1)
+
+  ! 16. Both GOTOs on one variable: the outer GOTO enters the loop construct
+  !     and the inner GOTO restarts the loop. The ASSIGN is in the loop body.
+  ! CHECK:       acc.serial
+  ! CHECK:         fir.select %{{.*}} : i32 [160, ^[[LOOP16:bb[0-9]+]], unit, ^[[ERR16:bb[0-9]+]]]
+  ! CHECK:       ^[[ERR16]]:
+  ! CHECK:         fir.call @_FortranAReportFatalUserError
+  ! CHECK:       ^[[LOOP16]]:
+  ! CHECK:         acc.loop
+  ! CHECK:           fir.select %{{.*}} : i32 [160, ^[[HEAD16:bb[0-9]+]], unit, ^[[ERR16B:bb[0-9]+]]]
+  a = 0
+  n = 0
+  assign 160 to tl16
+  !$acc serial copy(a, n) copyin(tl16)
+  goto tl16
+  a(1) = 5
+  !$acc loop seq
+160 do i = 1, 4
+    assign 160 to tl16
+    a(i) = a(i) + i
+    if (i == 3 .and. n == 0) then
+      n = 1
+      goto tl16
+    end if
+  end do
+  !$acc end serial
+  call check('assigned goto, outer and inner', all(a == [2, 4, 6, 4]) .and. n == 1)
 
   if (nfail == 0) then
     print *, 'PASS'

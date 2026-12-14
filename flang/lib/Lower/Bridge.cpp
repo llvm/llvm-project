@@ -2498,7 +2498,11 @@ private:
       for (auto &label : labelSetIter->second) {
         const auto evalIter = labelEvalMap.find(label);
         assert(evalIter != labelEvalMap.end() && "assigned goto label missing");
-        if (evalIter->second->block) { // non-format statement
+        // The label of an `!$acc loop` DO statement stands in for the loop
+        // construct, whose block is the one to branch to.
+        const Fortran::lower::pft::Evaluation &target =
+            Fortran::lower::pft::resolveBranchTarget(*evalIter->second, eval);
+        if (target.block) {            // non-format statement
           valueList.push_back(label);  // label as an integer
           labelList.push_back(label);
         }

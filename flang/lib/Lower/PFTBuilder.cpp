@@ -1157,7 +1157,8 @@ private:
               lower::pft::Evaluation *target{iter->second};
               assert(target && "missing branch target evaluation");
               if (semanticsContext.IsRecordedBranchTarget(target->position))
-                markBranchTarget(eval, *target);
+                markBranchTarget(
+                    eval, lower::pft::resolveBranchTarget(*target, eval));
             };
             for (const auto &label : std::get<std::list<parser::Label>>(s.t))
               markIfBranchTarget(label);

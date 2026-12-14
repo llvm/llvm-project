@@ -215,3 +215,25 @@ subroutine combined_external(a, k)
     a(i) = a(i) + i
   end do
 end subroutine
+
+! An assigned GOTO whose ASSIGNed label is the label of an `!$acc loop` DO
+! statement dispatches to the loop construct, as the other branch forms do.
+! CHECK-LABEL: func.func @_QPassigned_goto(
+! CHECK:         acc.serial
+! CHECK:           fir.select %{{.*}} : i32 [10, ^[[LOOP:bb[0-9]+]], unit, ^[[ERR:bb[0-9]+]]]
+! CHECK:         ^[[ERR]]:
+! CHECK:           fir.call @_FortranAReportFatalUserError
+! CHECK:         ^[[LOOP]]:
+! CHECK:           acc.loop
+subroutine assigned_goto(a)
+  integer :: a(4), i, target_label
+  !$acc serial copy(a)
+  assign 10 to target_label
+  goto target_label
+  a(1) = 5
+  !$acc loop seq
+10 do i = 1, 4
+    a(i) = a(i) + i
+  end do
+  !$acc end serial
+end subroutine
