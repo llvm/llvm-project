@@ -2,6 +2,7 @@
 ! RUN:   --implicit-check-not=error:
 ! RUN: not llvm-mc %s -triple=sparcv9 -show-encoding 2>&1 | FileCheck %s --check-prefix=CHECK --check-prefix=V9 \
 ! RUN:   --implicit-check-not=error:
+! RUN: not llvm-mc %s -triple=sparc -mcpu=leon5 -show-encoding 2>&1 | FileCheck %s --check-prefix=LEON5
 
 ! Test the lower and upper bounds of 'set'
         ! CHECK: :[[#@LINE+1]]:9: error: set: argument must be between
@@ -13,6 +14,12 @@
         ! V9: :[[#@LINE+1]]:16: error: unknown membar tag
         membar #BadTag
 
+        ! The LEON5 STBAR write-combining hint is not a MEMBAR tag.
+        ! V8: :[[#@LINE+3]]:9: error: instruction requires a CPU feature not currently enabled
+        ! V9: :[[#@LINE+2]]:16: error: unknown membar tag
+        ! LEON5: :[[#@LINE+1]]:9: error: instruction requires a CPU feature not currently enabled
+        membar #WriteCombine
+
         ! V8: :[[#@LINE+2]]:9: error: instruction requires a CPU feature not currently enabled
         ! V9: :[[#@LINE+1]]:16: error: invalid membar mask number
         membar -127
@@ -20,6 +27,21 @@
         ! V8: :[[#@LINE+2]]:9: error: instruction requires a CPU feature not currently enabled
         ! V9: :[[#@LINE+1]]:17: error: invalid register name
         membar %foo
+
+        ! CHECK: :[[#@LINE+1]]:9: error: instruction requires a CPU feature not currently enabled
+        stbar #StoreLoad
+
+        ! CHECK: :[[#@LINE+2]]:15: error: unknown stbar tag
+        ! LEON5: :[[#@LINE+1]]:15: error: unknown stbar tag
+        stbar #Foo
+
+        ! CHECK: :[[#@LINE+2]]:9: error: instruction requires a CPU feature not currently enabled
+        ! LEON5: :[[#@LINE+1]]:15: error: invalid stbar mask number
+        stbar 0x80
+
+        ! CHECK: :[[#@LINE+2]]:9: error: instruction requires a CPU feature not currently enabled
+        ! LEON5: :[[#@LINE+1]]:15: error: invalid stbar mask number
+        stbar 0x200
 
 ! Test the boundary checks on the shift amount
         ! CHECK: :[[#@LINE+1]]:18: error: immediate shift value out of range

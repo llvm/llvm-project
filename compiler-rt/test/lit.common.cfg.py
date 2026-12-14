@@ -433,11 +433,26 @@ elif config.target_os == "Darwin" and not config.apple_target_is_host:
     if ios_or_iossim == "iossim":
         config.available_features.add("iossim")
         if device_id_env not in os.environ:
-            lit_config.fatal(
-                "{} must be set in the environment when running iossim tests".format(
-                    device_id_env
+            # Pick the first available numbered iPhone simulator (e.g.
+            # "iPhone 17") rather than requiring a hardcoded device name,
+            # since the set of simulator devices changes across Xcode releases.
+            sim_output = subprocess.check_output(
+                ["xcrun", "simctl", "list", "devices", "available", "iPhone"]
+            ).decode()
+            ios_sim_devices = re.findall(
+                r"^\s*(iPhone \d+) \([0-9A-F-]+\)", sim_output, re.MULTILINE
+            )
+            if not ios_sim_devices:
+                lit_config.fatal(
+                    "No available iPhone simulator devices found; set {} in the "
+                    "environment to select which simulator to use".format(device_id_env)
+                )
+            lit_config.note(
+                "{} not set, using simulator device '{}'".format(
+                    device_id_env, ios_sim_devices[0]
                 )
             )
+            os.environ[device_id_env] = ios_sim_devices[0]
     if config.apple_platform != "ios" and config.apple_platform != "iossim":
         config.available_features.add(config.apple_platform)
 

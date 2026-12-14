@@ -481,7 +481,7 @@ void SPIRVInstPrinter::printOperand(const MCInst *MI, unsigned OpNo,
   if (OpNo < MI->getNumOperands()) {
     const MCOperand &Op = MI->getOperand(OpNo);
     if (Op.isReg())
-      O << '%' << (getIDFromRegister(Op.getReg().id()) + 1);
+      O << '%' << (getIDFromRegister(Op.getReg()) + 1);
     else if (Op.isImm()) {
       int64_t Imm = Op.getImm();
       // For OpVectorShuffle:

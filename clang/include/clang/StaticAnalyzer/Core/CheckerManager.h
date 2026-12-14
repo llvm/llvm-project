@@ -203,7 +203,7 @@ public:
   CHECKER *getChecker(AT &&...Args) {
     CheckerTag Tag = getTag<CHECKER>();
 
-    std::unique_ptr<CheckerBackend> &Ref = CheckerTags[Tag];
+    std::unique_ptr<CheckerBackend> &Ref = getCheckerSlot(Tag);
     if (!Ref) {
       std::unique_ptr<CHECKER> Checker =
           std::make_unique<CHECKER>(std::forward<AT>(Args)...);
@@ -226,7 +226,7 @@ public:
   }
 
   template <typename CHECKER> bool isRegisteredChecker() {
-    return CheckerTags.contains(getTag<CHECKER>());
+    return hasCheckerWithTag(getTag<CHECKER>());
   }
 
 //===----------------------------------------------------------------------===//
@@ -637,6 +637,11 @@ public:
   //===--------------------------------------------------------------------===//
 
 private:
+  /// Out-of-line accessors of `CheckerTags`, so that the `DenseMap`
+  /// instantiations are not repeated in every checker's translation unit.
+  std::unique_ptr<CheckerBackend> &getCheckerSlot(CheckerTag Tag);
+  bool hasCheckerWithTag(CheckerTag Tag) const;
+
   template <typename T>
   static void *getTag() { static int tag; return &tag; }
 

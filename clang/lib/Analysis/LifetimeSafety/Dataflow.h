@@ -19,9 +19,13 @@
 #include "clang/Analysis/AnalysisDeclContext.h"
 #include "clang/Analysis/CFG.h"
 #include "clang/Analysis/FlowSensitive/DataflowWorklist.h"
+#include "llvm/ADT/ArrayRef.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/TimeProfiler.h"
+#include <cstddef>
+#include <memory>
 #include <optional>
 
 namespace clang::lifetimes::internal {
@@ -50,6 +54,10 @@ using ProgramPoint = const Fact *;
 /// It may additionally override `Lattice transferAtBlockExit(Lattice);` to
 /// drop state that is not visible outside the block it was computed in.
 ///
+/// The states are allocated from the FactManager's arena and never destroyed,
+/// which saves recursively freeing every tree node just before the arena is
+/// released. A `Lattice` must therefore not own memory outside the arena.
+///
 /// \tparam Derived The CRTP derived class that implements the specific
 /// analysis.
 /// \tparam LatticeType The dataflow lattice used by the analysis.
@@ -68,16 +76,25 @@ private:
 
   /// The dataflow state before each basic block is processed, indexed by block
   /// ID. Unset for blocks that have not been reached yet.
-  llvm::SmallVector<std::optional<Lattice>> InStates;
+  llvm::MutableArrayRef<std::optional<Lattice>> InStates;
   /// The dataflow state after each basic block is processed, indexed by block
   /// ID.
-  llvm::SmallVector<Lattice> OutStates;
+  llvm::MutableArrayRef<Lattice> OutStates;
   /// Dataflow state at each program point, indexed by Fact ID.
   /// In a forward analysis, this is the state after the Fact at that point has
   /// been applied, while in a backward analysis, it is the state before.
-  llvm::SmallVector<Lattice> PointToState;
+  llvm::MutableArrayRef<Lattice> PointToState;
 
   static constexpr bool isForward() { return Dir == Direction::Forward; }
+
+  /// Allocates \p N value-initialized states that are never destroyed.
+  template <typename T>
+  static llvm::MutableArrayRef<T> allocateStates(llvm::BumpPtrAllocator &Alloc,
+                                                 size_t N) {
+    T *States = Alloc.Allocate<T>(N);
+    std::uninitialized_value_construct_n(States, N);
+    return {States, N};
+  }
 
 protected:
   FactManager &FactMgr;
@@ -91,9 +108,11 @@ public:
     Derived &D = static_cast<Derived &>(*this);
     llvm::TimeTraceScope Time(D.getAnalysisName());
 
-    PointToState.resize(FactMgr.getNumFacts());
-    InStates.resize(Cfg.getNumBlockIDs());
-    OutStates.resize(Cfg.getNumBlockIDs());
+    llvm::BumpPtrAllocator &Alloc = FactMgr.getAllocator();
+    PointToState = allocateStates<Lattice>(Alloc, FactMgr.getNumFacts());
+    InStates =
+        allocateStates<std::optional<Lattice>>(Alloc, Cfg.getNumBlockIDs());
+    OutStates = allocateStates<Lattice>(Alloc, Cfg.getNumBlockIDs());
 
     using Worklist =
         std::conditional_t<Dir == Direction::Forward, ForwardDataflowWorklist,

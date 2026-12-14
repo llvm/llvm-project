@@ -12,10 +12,13 @@
 ; signed op observes the correct sign bit.
 
 ; CHECK-DAG: %[[#I8:]] = OpTypeInt 8 0
+; CHECK-DAG: %[[#I16:]] = OpTypeInt 16 0
 ; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
 ; CHECK-DAG: %[[#K4:]] = OpConstant %[[#I8]] 4
 ; CHECK-DAG: %[[#K15:]] = OpConstant %[[#I8]] 15
 ; CHECK-DAG: %[[#K8:]] = OpConstant %[[#I32]] 8
+; CHECK-DAG: %[[#K4095:]] = OpConstant %[[#I16]] 4095
+; CHECK-DAG: %[[#K63:]] = OpConstant %[[#I8]] 63
 
 ; ----------------------------------------------------------------------------
 ; icmp slt i4 against zero (the canonical XLA F4E2M1FN sign-bit-check pattern).
@@ -201,6 +204,65 @@ define spir_kernel void @icmp_slt_i24_zero(i24 %x, ptr addrspace(1) %out) {
   %c = icmp slt i24 %x, 0
   %r = sext i1 %c to i8
   store i8 %r, ptr addrspace(1) %out
+  ret void
+}
+
+; ----------------------------------------------------------------------------
+; sext i4 to i8
+; CHECK: OpFunction
+; CHECK: %[[#X7:]] = OpFunctionParameter
+; CHECK: %[[#OUT7:]] = OpFunctionParameter
+; CHECK: %[[#SHL7:]] = OpShiftLeftLogical %[[#I8]] %[[#X7]] %[[#K4]]
+; CHECK: %[[#SX7:]] = OpShiftRightArithmetic %[[#I8]] %[[#SHL7]] %[[#K4]]
+; CHECK: OpStore %[[#OUT7]] %[[#SX7]]
+define spir_kernel void @sext_i4_to_i8(i4 %x, ptr addrspace(1) %out) {
+  %r = sext i4 %x to i8
+  store i8 %r, ptr addrspace(1) %out
+  ret void
+}
+
+; ----------------------------------------------------------------------------
+; sext i4 to i32
+; CHECK: OpFunction
+; CHECK: %[[#X8:]] = OpFunctionParameter
+; CHECK: OpFunctionParameter
+; CHECK: %[[#SHL8:]] = OpShiftLeftLogical %[[#I8]] %[[#X8]] %[[#K4]]
+; CHECK: %[[#SX8:]] = OpShiftRightArithmetic %[[#I8]] %[[#SHL8]] %[[#K4]]
+; CHECK: OpSConvert %[[#I32]] %[[#SX8]]
+define spir_kernel void @sext_i4_to_i32(i4 %x, ptr addrspace(1) %out) {
+  %r = sext i4 %x to i32
+  store i32 %r, ptr addrspace(1) %out
+  ret void
+}
+
+; ----------------------------------------------------------------------------
+; sext i4 to i6
+; CHECK: OpFunction
+; CHECK: %[[#X9:]] = OpFunctionParameter
+; CHECK: OpFunctionParameter
+; CHECK: %[[#SHL9:]] = OpShiftLeftLogical %[[#I8]] %[[#X9]] %[[#K4]]
+; CHECK: %[[#SX9:]] = OpShiftRightArithmetic %[[#I8]] %[[#SHL9]] %[[#K4]]
+; CHECK: %[[#AND9:]] = OpBitwiseAnd %[[#I8]] %[[#SX9]] %[[#K63]]
+; CHECK: OpUConvert %[[#I32]] %[[#AND9]]
+define spir_kernel void @sext_i4_to_i6(i4 %x, ptr addrspace(1) %out) {
+  %a = sext i4 %x to i6
+  %r = zext i6 %a to i32
+  store i32 %r, ptr addrspace(1) %out
+  ret void
+}
+
+; ----------------------------------------------------------------------------
+; sext i8 to i12
+; CHECK: OpFunction
+; CHECK: %[[#X10:]] = OpFunctionParameter
+; CHECK: OpFunctionParameter
+; CHECK: %[[#SX10:]] = OpSConvert %[[#I16]] %[[#X10]]
+; CHECK: %[[#AND10:]] = OpBitwiseAnd %[[#I16]] %[[#SX10]] %[[#K4095]]
+; CHECK: OpUConvert %[[#I32]] %[[#AND10]]
+define spir_kernel void @sext_i8_to_i12_zext(i8 %x, ptr addrspace(1) %out) {
+  %a = sext i8 %x to i12
+  %r = zext i12 %a to i32
+  store i32 %r, ptr addrspace(1) %out
   ret void
 }
 

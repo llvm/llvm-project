@@ -533,7 +533,7 @@ bool originOutlivesCall(const Expr *E) {
 }
 
 bool isNullPtr(const clang::Expr *E) {
-  if (isa<CXXNullPtrLiteralExpr>(E) || isa<GNUNullExpr>(E))
+  if (isa<CXXNullPtrLiteralExpr, GNUNullExpr>(E))
     return true;
   if (auto *Int = dyn_cast_or_null<IntegerLiteral>(E)) {
     if (Int->getValue().isZero())

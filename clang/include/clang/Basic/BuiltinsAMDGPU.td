@@ -140,6 +140,14 @@ def __builtin_amdgcn_grid_size_z : AMDGPUBuiltin<"unsigned int()", [Const]> {
   let Documentation = [DocABIGridSizeZ];
 }
 
+def __builtin_amdgcn_wave_id : AMDGPUBuiltin<"unsigned int()", [Const], "architected-sgprs"> {
+  let Documentation = [DocABIWaveId];
+}
+
+def __builtin_amdgcn_dispatch_index : AMDGPUBuiltin<"unsigned int()", [Const], "architected-sgprs"> {
+  let Documentation = [DocABIDispatchIndex];
+}
+
 def __builtin_amdgcn_mbcnt_hi : AMDGPUBuiltin<"unsigned int(unsigned int, unsigned int)", [Const]>;
 def __builtin_amdgcn_mbcnt_lo : AMDGPUBuiltin<"unsigned int(unsigned int, unsigned int)", [Const]>;
 
@@ -523,6 +531,9 @@ def __builtin_amdgcn_permlane16 : AMDGPUBuiltin<"unsigned int(unsigned int, unsi
 def __builtin_amdgcn_permlanex16 : AMDGPUBuiltin<"unsigned int(unsigned int, unsigned int, unsigned int, unsigned int, _Constant bool, _Constant bool)", [Const], "gfx10-insts">;
 def __builtin_amdgcn_mov_dpp8 : AMDGPUBuiltin<"unsigned int(unsigned int, _Constant unsigned int)", [Const, CustomTypeChecking], "gfx10-insts">;
 def __builtin_amdgcn_s_ttracedata_imm : AMDGPUBuiltin<"void(_Constant short)", [], "gfx10-insts">;
+def __builtin_amdgcn_s_wait_idle : AMDGPUBuiltin<"void()", [], "gfx10-insts"> {
+  let Documentation = [DocSWaitIdle];
+}
 
 //===----------------------------------------------------------------------===//
 // Raytracing builtins.
