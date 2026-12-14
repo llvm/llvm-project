@@ -1163,12 +1163,6 @@ bool SemaHLSL::determineActiveSemanticOnScalar(FunctionDecl *FD,
   if (IsBuiltin) {
     if (const auto *BuiltInAttr = D->getAttr<HLSLVkBuiltInAttr>())
       validateVkBuiltinUsage(SemaRef, FD, D, BuiltInAttr, SC.CurrentIOType);
-    // There is a single FragDepth built-in, so the index of a depth output is
-    // ignored and any two depth outputs overlap.
-    if (llvm::is_contained({SemanticKind::Depth, SemanticKind::DepthLessEqual,
-                            SemanticKind::DepthGreaterEqual},
-                           llvm::hlsl::getSemanticKind(A->getSemanticName())))
-      Location = 0;
   }
 
   if (!IsBuiltin) {

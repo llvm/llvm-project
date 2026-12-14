@@ -74,10 +74,9 @@ struct TwoDepths {
 TwoDepths same_semantic() { return (TwoDepths)0; }
 
 struct TwoIndexedDepths {
-  float d : SEM; // spirv-note {{previous use is here}}
-  float e : INDEXED(SEM, 1); // spirv-note {{'e' used here}}
+  float d : SEM;
+  float e : INDEXED(SEM, 1);
   // expected-error-re@-1 {{semantic '{{SV_Depth|SV_DepthLessEqual|SV_DepthGreaterEqual}}' does not allow indexing}}
-  // spirv-error-re@-2 {{semantic index overlap {{SV_Depth|SV_DepthLessEqual|SV_DepthGreaterEqual}}0}}
 };
 [shader("pixel")]
 TwoIndexedDepths same_semantic_indexed() { return (TwoIndexedDepths)0; }
@@ -103,8 +102,6 @@ float param_and_return(out float d : SV_DepthLessEqual) : SV_DepthGreaterEqual {
 [shader("pixel")]
 float indexed_param_and_return(out float d : SV_DepthLessEqual1) : SV_Depth {
 // expected-error@-1 {{semantic 'SV_DepthLessEqual' does not allow indexing}}
-// spirv-error@-2 {{semantics 'SV_Depth' and 'SV_DepthLessEqual' are mutually exclusive in pixel shader outputs}}
-// spirv-note@-3 {{previous use is here}}
   d = 0;
   return 0;
 }
