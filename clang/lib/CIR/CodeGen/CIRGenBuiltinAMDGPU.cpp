@@ -35,18 +35,29 @@ static mlir::Value emitAMDGPUConstantPtrIntrinsic(CIRGenFunction &cgf,
   return builder.emitIntrinsicCallOp(loc, name, retTy, mlir::ValueRange{});
 }
 
-/// Map a constant integral to memory order. Sema only warns about invalid
-/// orders, which are lowered as relaxed like mapCABIAtomicOrdering does.
+/// Map a constant integral to memory order.
 static cir::MemOrder decodeAtomicOrder(const Expr *arg, ASTContext &ctx) {
   Expr::EvalResult orderRes;
   // SPIR-V AMDHSA skips Sema, so keep a non-constant order conservative.
   if (!arg->EvaluateAsInt(orderRes, ctx))
     return cir::MemOrder::SequentiallyConsistent;
   uint64_t constOrder = orderRes.Val.getInt().getZExtValue();
+  // Sema only warns about invalid orders, so lower them as relaxed.
   if (!cir::isValidCIRAtomicOrderingCABI(constOrder))
     return cir::MemOrder::Relaxed;
-  auto order = static_cast<cir::MemOrder>(constOrder);
-  return order == cir::MemOrder::Consume ? cir::MemOrder::Acquire : order;
+  switch (constOrder) {
+  case 0:
+    return cir::MemOrder::Relaxed;
+  case 1: // consume -> acquire
+  case 2:
+    return cir::MemOrder::Acquire;
+  case 3:
+    return cir::MemOrder::Release;
+  case 4:
+    return cir::MemOrder::AcquireRelease;
+  default:
+    return cir::MemOrder::SequentiallyConsistent;
+  }
 }
 
 /// Map an AMDGPU sync-scope string-literal argument onto cir::SyncScopeKind.
