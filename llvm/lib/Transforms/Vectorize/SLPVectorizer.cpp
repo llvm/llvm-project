@@ -22366,6 +22366,7 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
     ArrayRef<const TreeEntry *> Forced,
     SmallVectorImpl<GatherCandidate> &Candidates) {
   Entries.clear();
+  assert(!is_contained(Forced, nullptr) && "Expected non-null forced nodes.");
   if (TE->Idx == 0)
     return std::nullopt;
   const unsigned MaskBase = Part * SliceSize;
@@ -22811,10 +22812,9 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
   // The forced nodes are used, if they are still the candidates.
   bool IsForced = false;
   if (!Forced.empty()) {
-    auto IsCandidate = [&](const TreeEntry *E, const Value *V = nullptr) {
-      return SameNodes.contains(E) || any_of(ValNodePairs, [&](const auto &P) {
-               return P.second == E && (!V || P.first == V);
-             });
+    auto IsCandidate = [&](const TreeEntry *E) {
+      return SameNodes.contains(E) ||
+             any_of(ValNodePairs, [&](const auto &P) { return P.second == E; });
     };
     if ((!ReusedNode || Forced.front() == ReusedNode) &&
         all_of(Forced, IsCandidate)) {
@@ -22826,12 +22826,22 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
       for (Value *V : VL) {
         if (isConstant(V) || UsedValuesEntry.contains(V))
           continue;
+        unsigned BestIdx = Forced.size();
         for (auto [Idx, E] : enumerate(Forced)) {
-          if (IsCandidate(E, V)) {
-            UsedValuesEntry.try_emplace(V, Idx);
+          if (SameNodes.contains(E)) {
+            BestIdx = Idx;
             break;
           }
         }
+        for (const auto &[Val, E] : ValNodePairs) {
+          if (Val != V)
+            continue;
+          if (const auto *It = find(Forced.take_front(BestIdx), E);
+              It != Forced.begin() + BestIdx)
+            BestIdx = std::distance(Forced.begin(), It);
+        }
+        if (BestIdx < Forced.size())
+          UsedValuesEntry.try_emplace(V, BestIdx);
       }
     }
   }
