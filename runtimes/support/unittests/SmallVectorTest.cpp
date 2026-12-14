@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "rts/SmallVector.h"
+#include "llvm-rts/ADT/SmallVector.h"
 #include "TestUtils.h"
 #include "gtest/gtest.h"
 #include <memory>

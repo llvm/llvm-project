@@ -1,4 +1,4 @@
-//===- rts/SmallVector.h - Vector with inline storage ----------*- C++ -*-===//
+//===- llvm-rts/ADT/SmallVector.h - Vector with inline storage -*- C++ -*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,10 +6,10 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_RTS_SMALLVECTOR_H
-#define LLVM_RTS_SMALLVECTOR_H
+#ifndef LLVM_RTS_ADT_SMALLVECTOR_H
+#define LLVM_RTS_ADT_SMALLVECTOR_H
 
-#include "rts/Ops.h"
+#include "llvm-rts/ADT/Ops.h"
 
 namespace llvm_rts {
 /// Selects the placement new below.
@@ -34,7 +34,7 @@ namespace llvm_rts {
 /// constructors must not throw.
 ///
 /// Ops provides the heap memory, the checks and the memory operations, see
-/// rts/Ops.h.
+/// llvm-rts/ADT/Ops.h.
 template <typename T, size_t N, typename Ops> class SmallVector final {
   static_assert(alignof(T) <= __STDCPP_DEFAULT_NEW_ALIGNMENT__,
                 "over-aligned elements are not supported");
@@ -249,4 +249,4 @@ public:
 
 } // namespace llvm_rts
 
-#endif // LLVM_RTS_SMALLVECTOR_H
+#endif // LLVM_RTS_ADT_SMALLVECTOR_H

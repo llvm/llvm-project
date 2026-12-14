@@ -20,7 +20,8 @@ Current design decisions:
   MSVC, which lacks the compiler builtins and uses `<string.h>` instead.
 - no forced link-time dependency on the C stdlib: the rts classes take their
   necessary dependencies (e.g. allocation/deallocation of memory) from a type
-  `Ops` that the consumer passes as a template argument (see `rts/Ops.h`).
+  `Ops` that the consumer passes as a template argument (see
+  `llvm-rts/ADT/Ops.h`).
   `llvm_rts::DefaultMemoryOps` provides memory operations based on compiler
   builtins that may lower to calls to `memcpy`, `memcmp` and `strlen`. A
   consumer that must not call these (`libc`, for example) provides its own.

@@ -9,8 +9,8 @@
 #ifndef FLANG_RT_RUNTIME_ARRAY_H_
 #define FLANG_RT_RUNTIME_ARRAY_H_
 
-#include "rts/Ops.h"
-#include "rts/SmallVector.h"
+#include "llvm-rts/ADT/Ops.h"
+#include "llvm-rts/ADT/SmallVector.h"
 #include "flang-rt/runtime/memory.h"
 #include "flang-rt/runtime/terminator.h"
 #include <cstdint>

@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "rts/StringRef.h"
+#include "llvm-rts/ADT/StringRef.h"
 #include "TestUtils.h"
 #include "gtest/gtest.h"
 #include <cctype>

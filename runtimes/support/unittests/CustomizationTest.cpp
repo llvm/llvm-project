@@ -7,8 +7,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "TestUtils.h"
-#include "rts/SmallVector.h"
-#include "rts/StringRef.h"
+#include "llvm-rts/ADT/SmallVector.h"
+#include "llvm-rts/ADT/StringRef.h"
 #include "gtest/gtest.h"
 #include <cstring>
 

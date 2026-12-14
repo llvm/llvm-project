@@ -1,4 +1,4 @@
-//===- rts/StringRef.h - Non-owning string reference -----------*- C++ -*-===//
+//===- llvm-rts/ADT/StringRef.h - Non-owning string reference --*- C++ -*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,16 +6,16 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_RTS_STRINGREF_H
-#define LLVM_RTS_STRINGREF_H
+#ifndef LLVM_RTS_ADT_STRINGREF_H
+#define LLVM_RTS_ADT_STRINGREF_H
 
-#include "rts/Ops.h"
+#include "llvm-rts/ADT/Ops.h"
 
 namespace llvm_rts {
 
 /// A non-owning reference to a string, similar to llvm::StringRef.
 ///
-/// Ops provides the checks and the memory operations, see rts/Ops.h.
+/// Ops provides the checks and the memory operations, see llvm-rts/ADT/Ops.h.
 template <typename Ops> class StringRef final {
   const char *Data;
   size_t Len;
@@ -134,4 +134,4 @@ public:
 
 } // namespace llvm_rts
 
-#endif // LLVM_RTS_STRINGREF_H
+#endif // LLVM_RTS_ADT_STRINGREF_H

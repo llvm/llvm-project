@@ -1,4 +1,4 @@
-//===- rts/Ops.h - Customization of the rts classes ------------*- C++ -*-===//
+//===- llvm-rts/ADT/Ops.h - Customization of the rts classes ---*- C++ -*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,8 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_RTS_OPS_H
-#define LLVM_RTS_OPS_H
+#ifndef LLVM_RTS_ADT_OPS_H
+#define LLVM_RTS_ADT_OPS_H
 
 /// The rts class templates take a type Ops with the operations that depend on
 /// the consumer:
@@ -74,4 +74,4 @@ struct DefaultMemoryOps {
       Ops::check(Cond, Msg);                                                   \
   } while (false)
 
-#endif // LLVM_RTS_OPS_H
+#endif // LLVM_RTS_ADT_OPS_H

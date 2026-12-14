@@ -16,9 +16,9 @@
 #include "kmp.h"
 #include "kmp_str.h"
 
-#include "rts/Ops.h"
-#include "rts/SmallVector.h"
-#include "rts/StringRef.h"
+#include "llvm-rts/ADT/Ops.h"
+#include "llvm-rts/ADT/SmallVector.h"
+#include "llvm-rts/ADT/StringRef.h"
 
 #include <cassert>
 

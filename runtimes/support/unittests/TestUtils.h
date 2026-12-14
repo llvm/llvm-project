@@ -9,7 +9,7 @@
 #ifndef LLVM_RTS_UNITTESTS_TESTUTILS_H
 #define LLVM_RTS_UNITTESTS_TESTUTILS_H
 
-#include "rts/Ops.h"
+#include "llvm-rts/ADT/Ops.h"
 #include <cstdlib>
 
 // Has no check().
