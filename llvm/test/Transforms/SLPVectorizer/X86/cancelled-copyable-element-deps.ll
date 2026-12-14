@@ -4,20 +4,20 @@
 define void @test(double %fneg, i1 %tobool.not, i1 %tobool31.not) {
 ; CHECK-LABEL: define void @test(
 ; CHECK-SAME: double [[FNEG:%.*]], i1 [[TOBOOL_NOT:%.*]], i1 [[TOBOOL31_NOT:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    br label %[[P:.*]]
-; CHECK:       [[P]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = phi <6 x double> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP18:%.*]], %[[R:.*]] ]
-; CHECK-NEXT:    [[TMP1:%.*]] = phi <2 x double> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP2:%.*]], %[[R]] ]
-; CHECK-NEXT:    [[TMP2]] = fadd <2 x double> [[TMP1]], splat (double 1.000000e+00)
+; CHECK-NEXT:  [[P:.*]]:
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <2 x double> poison, double [[FNEG]], i64 0
 ; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x double> [[TMP3]], <2 x double> poison, <2 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <2 x double> [[TMP4]], <2 x double> <double 0.000000e+00, double poison>, <6 x i32> <i32 2, i32 0, i32 0, i32 0, i32 0, i32 0>
-; CHECK-NEXT:    br label %[[R]]
+; CHECK-NEXT:    br label %[[R:.*]]
 ; CHECK:       [[R]]:
-; CHECK-NEXT:    [[TMP6:%.*]] = phi <6 x double> [ [[TMP0]], %[[P]] ], [ [[TMP5]], %[[IF_END:.*]] ]
-; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <6 x double> [[TMP6]], <6 x double> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP6:%.*]] = phi <6 x double> [ zeroinitializer, %[[P]] ], [ [[TMP18:%.*]], %[[R1:.*]] ]
+; CHECK-NEXT:    [[TMP28:%.*]] = phi <2 x double> [ zeroinitializer, %[[P]] ], [ [[TMP2:%.*]], %[[R1]] ]
+; CHECK-NEXT:    [[TMP2]] = fadd <2 x double> [[TMP28]], splat (double 1.000000e+00)
 ; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <2 x double> [[TMP2]], <2 x double> poison, <8 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    br label %[[R1]]
+; CHECK:       [[R1]]:
+; CHECK-NEXT:    [[TMP29:%.*]] = phi <6 x double> [ [[TMP6]], %[[R]] ], [ [[TMP5]], %[[IF_END:.*]] ]
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <6 x double> [[TMP29]], <6 x double> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP9:%.*]] = shufflevector <8 x double> [[TMP7]], <8 x double> [[TMP8]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 8, i32 9>
 ; CHECK-NEXT:    [[ADD7:%.*]] = fadd double [[FNEG]], 0.000000e+00
 ; CHECK-NEXT:    [[TMP10:%.*]] = insertelement <8 x double> <double poison, double 0.000000e+00, double 0.000000e+00, double 0.000000e+00, double -0.000000e+00, double 0.000000e+00, double -0.000000e+00, double -0.000000e+00>, double [[ADD7]], i64 0
@@ -25,13 +25,12 @@ define void @test(double %fneg, i1 %tobool.not, i1 %tobool31.not) {
 ; CHECK-NEXT:    [[TMP12:%.*]] = shufflevector <8 x double> [[TMP11]], <8 x double> poison, <2 x i32> <i32 poison, i32 5>
 ; CHECK-NEXT:    [[TMP13:%.*]] = shufflevector <2 x double> <double 0.000000e+00, double poison>, <2 x double> [[TMP12]], <2 x i32> <i32 0, i32 3>
 ; CHECK-NEXT:    [[TMP14:%.*]] = fsub <2 x double> [[TMP13]], [[TMP4]]
-; CHECK-NEXT:    [[TMP15:%.*]] = shufflevector <8 x double> [[TMP11]], <8 x double> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
-; CHECK-NEXT:    [[TMP16:%.*]] = shufflevector <4 x double> [[TMP15]], <4 x double> poison, <6 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP16:%.*]] = shufflevector <8 x double> [[TMP11]], <8 x double> poison, <6 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP17:%.*]] = shufflevector <2 x double> [[TMP14]], <2 x double> poison, <6 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP18]] = shufflevector <6 x double> [[TMP16]], <6 x double> [[TMP17]], <6 x i32> <i32 0, i32 1, i32 2, i32 3, i32 6, i32 7>
-; CHECK-NEXT:    br i1 [[TOBOOL_NOT]], label %[[IF_END]], label %[[P]]
+; CHECK-NEXT:    br i1 [[TOBOOL_NOT]], label %[[IF_END]], label %[[R]]
 ; CHECK:       [[IF_END]]:
-; CHECK-NEXT:    br i1 [[TOBOOL31_NOT]], label %[[IF_END33:.*]], label %[[R]]
+; CHECK-NEXT:    br i1 [[TOBOOL31_NOT]], label %[[IF_END33:.*]], label %[[R1]]
 ; CHECK:       [[IF_END33]]:
 ; CHECK-NEXT:    [[TMP19:%.*]] = fptosi <8 x double> [[TMP11]] to <8 x i32>
 ; CHECK-NEXT:    [[TMP20:%.*]] = extractelement <8 x i32> [[TMP19]], i64 0

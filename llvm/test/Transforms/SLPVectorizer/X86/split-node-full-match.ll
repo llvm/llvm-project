@@ -24,14 +24,13 @@ define void @test(double %0) {
 ; CHECK:       [[DOTLR_PH272_PREHEADER]]:
 ; CHECK-NEXT:    br i1 false, label %[[DOT_CRIT_EDGE]], label %[[BB14:.*]]
 ; CHECK:       [[BB14]]:
-; CHECK-NEXT:    [[TMP15:%.*]] = shufflevector <4 x double> [[TMP8]], <4 x double> poison, <6 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP17:%.*]] = shufflevector <6 x double> [[TMP15]], <6 x double> <double +qnan, double +qnan, double poison, double poison, double poison, double poison>, <6 x i32> <i32 0, i32 1, i32 2, i32 3, i32 6, i32 7>
+; CHECK-NEXT:    [[TMP15:%.*]] = shufflevector <6 x double> [[TMP11]], <6 x double> <double +qnan, double +qnan, double poison, double poison, double poison, double poison>, <6 x i32> <i32 0, i32 1, i32 2, i32 3, i32 6, i32 7>
 ; CHECK-NEXT:    br i1 false, label %[[BB18:.*]], label %[[DOT_CRIT_EDGE]]
 ; CHECK:       [[BB18]]:
 ; CHECK-NEXT:    [[TMP19:%.*]] = insertelement <6 x double> <double 0.000000e+00, double 0.000000e+00, double 0.000000e+00, double poison, double 0.000000e+00, double 0.000000e+00>, double [[TMP0]], i64 3
 ; CHECK-NEXT:    br label %[[DOT_CRIT_EDGE]]
 ; CHECK:       [[DOT_CRIT_EDGE]]:
-; CHECK-NEXT:    [[TMP20:%.*]] = phi <6 x double> [ [[TMP12]], %[[BB7]] ], [ [[TMP19]], %[[BB18]] ], [ [[TMP17]], %[[BB14]] ], [ [[TMP12]], %[[DOTLR_PH272_PREHEADER]] ]
+; CHECK-NEXT:    [[TMP18:%.*]] = phi <6 x double> [ [[TMP12]], %[[BB7]] ], [ [[TMP19]], %[[BB18]] ], [ [[TMP15]], %[[BB14]] ], [ [[TMP12]], %[[DOTLR_PH272_PREHEADER]] ]
 ; CHECK-NEXT:    ret void
 ;
 .thread:

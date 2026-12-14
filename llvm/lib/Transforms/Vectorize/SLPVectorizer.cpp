@@ -537,9 +537,6 @@ public:
     return Candidate.NumCanonicalSplatSubtreeEntries;
   }
 
-  /// Perform LICM and CSE on the newly generated gather sequences.
-  void optimizeGatherSequence();
-
   /// Does this non-empty order represent an identity order?  Identity
   /// should be represented as an empty order, so this is used to
   /// decide if we can canonicalize a computed order.  Undef elements
@@ -2472,12 +2469,11 @@ private:
   /// \p TE. The scale is computed as the average of per-lane execution
   /// scales: each lane's scale is the loop-nest scale of the loop that
   /// contains the lane's defining instruction (or 1 if the lane is a
-  /// constant / loop-invariant non-instruction value). This models the
-  /// LICM hoisting that optimizeGatherSequence() performs after vectorization
-  /// for inserts with loop-invariant operands. When \p Lanes is non-empty,
-  /// averages only those lanes instead of \p TE's scalars. Falls back to the
-  /// whole-entry scale when per-lane information is unavailable or the feature
-  /// is off.
+  /// constant / loop-invariant non-instruction value). This models preheader
+  /// placement during vectorization for inserts with loop-invariant operands.
+  /// When \p Lanes is non-empty, averages only those lanes instead of
+  /// \p TE's scalars. Falls back to the whole-entry scale when per-lane
+  /// information is unavailable or the feature is off.
   uint64_t getGatherNodeEffectiveScale(const TreeEntry &TE,
                                        Instruction *U = nullptr,
                                        ArrayRef<Value *> Lanes = {});
@@ -3078,6 +3074,12 @@ private:
       return Operands[OpIdx][0];
     }
 
+    Instruction *getFirstInsert() const {
+      return cast<Instruction>(*find_if(Scalars, [&](Value *V) {
+        return !is_contained(Scalars, cast<Instruction>(V)->getOperand(0));
+      }));
+    }
+
     /// Some of the instructions in the list have alternate opcodes.
     bool isAltShuffle() const { return S.isAltShuffle(); }
 
@@ -3637,6 +3639,9 @@ private:
 
     /// Which lane does the scalar belong to.
     unsigned Lane;
+
+    /// Keep the extract independent of a call outside the loop.
+    bool KeepInLoop = false;
   };
   /// Checks if two instructions may access the same memory.
   ///
@@ -3814,6 +3819,9 @@ private:
     /// trees. Kept across the candidates.
     SmallVector<std::pair<const Loop *, SmallVector<Value *>>> SiblingLoopRoots;
 
+    /// Gather insertelement instructions created for the current tree.
+    SmallPtrSet<const InsertElementInst *, 8> CurrentTreeGatherInserts;
+
     /// Clear shared observers before destroying the current candidate.
     void clear() {
       ScalarToTreeEntries.clear();
@@ -3823,6 +3831,7 @@ private:
       InstrElementSize.clear();
       PostponedGathers.clear();
       ExpandedOperandFreezes.clear();
+      CurrentTreeGatherInserts.clear();
       MergedLoopBTCs.clear();
       OperandsToTreeEntry.clear();
       ScalarsInSplitNodes.clear();
@@ -4159,12 +4168,148 @@ private:
   /// Values used only by @llvm.assume calls.
   SmallPtrSet<const Value *, 32> EphValues;
 
-  /// Holds all of the instructions that we gathered, shuffle instructions and
-  /// extractelements.
-  SetVector<Instruction *> GatherShuffleExtractSeq;
+  bool canHoistAltShuffle(const TreeEntry &TE) const {
+    if (Instruction::isIntDivRem(TE.getOpcode()) ||
+        Instruction::isIntDivRem(TE.getAltOpcode()))
+      return false;
+    // With shared lanes, gathers can keep both unblended results live
+    // across the backedge and spill several registers.
+    if (all_of(TE.Scalars, [](Value *V) { return V->hasOneUse(); }))
+      return true;
+    Type *ScalarTy = TE.getMainOp()->getType();
+    if (auto It = Candidate.MinBWs.find(&TE); It != Candidate.MinBWs.end())
+      ScalarTy = IntegerType::get(ScalarTy->getContext(), It->second.first);
+    return getRegUsageForType(getWidenedType(ScalarTy, TE.Scalars.size()),
+                              ScalarTy) == 1;
+  }
 
-  /// A list of blocks that we are going to CSE.
-  DenseSet<BasicBlock *> CSEBlocks;
+  /// Returns the innermost loop in which the vector operands vary.
+  const Loop *getEntryHoistedLoop(const TreeEntry &TE, const Loop *L) const {
+    if (!L)
+      return nullptr;
+    if (TE.isGather() && TE.CombinedEntriesWithIndices.empty() &&
+        TE.ReuseShuffleIndices.empty() && TE.Scalars.size() > 2 &&
+        TE.Scalars.front()->getType()->isIntegerTy())
+      if (auto Match = matchGatheredExtractedFields(TE.Scalars, *DL))
+        return findInnermostNonInvariantLoop(L, {std::get<0>(*Match)});
+    if (TE.hasState() && TE.State == TreeEntry::Vectorize) {
+      if (TE.isAltShuffle() && canHoistAltShuffle(TE))
+        return findInnermostNonInvariantLoop(L, [&](const Loop *CurL) {
+          return any_of(seq<unsigned>(TE.getNumOperands()), [&](unsigned I) {
+            return hasLoopVariantOp(CurL, TE.getOperand(I));
+          });
+        });
+      if (TE.getOpcode() == Instruction::ShuffleVector && !TE.isAltShuffle())
+        return findInnermostNonInvariantLoop(L, TE.getOperand(0));
+      if (TE.getOpcode() == Instruction::InsertElement ||
+          TE.getOpcode() == Instruction::InsertValue) {
+        Value *Base = TE.getFirstInsert()->getOperand(0);
+        return findInnermostNonInvariantLoop(L, [&](const Loop *CurL) {
+          return hasLoopVariantOp(CurL, Base) ||
+                 hasLoopVariantOp(CurL, TE.getOperand(1));
+        });
+      }
+    }
+    return findInnermostNonInvariantLoop(L, TE.Scalars);
+  }
+
+  /// Only instructions emitted by SLP may be moved or have their masks refined.
+  SmallPtrSet<const Instruction *, 32> SLPEmittedGathers;
+
+  /// Reuse a dominating match or move a speculatable vector instruction
+  /// emitted by SLP. Cost queries leave the IR unchanged.
+  Instruction *findOrHoistUser(unsigned Opcode, Value *SearchVal,
+                               const BasicBlock *InsertBB,
+                               BasicBlock::iterator IP,
+                               function_ref<bool(const Instruction *)> Match,
+                               bool DryRun = false) const {
+    if (!SearchVal || isa<Constant>(SearchVal))
+      return nullptr;
+    Instruction *Dominated = nullptr;
+    unsigned Checked = 0;
+    for (User *U : SearchVal->users()) {
+      if (++Checked > UsesLimit)
+        break;
+      auto *Cand = dyn_cast<Instruction>(U);
+      if (!Cand || Cand->getOpcode() != Opcode || isDeleted(Cand) ||
+          !Match(Cand) || isVectorized(Cand) ||
+          Candidate.UserIgnoreSet.contains(Cand))
+        continue;
+      if (!DT->isReachableFromEntry(InsertBB))
+        return nullptr;
+      bool SameBlock = Cand->getParent() == InsertBB;
+      if (SameBlock ? IP == InsertBB->end() || Cand->comesBefore(&*IP)
+                    : DT->dominates(Cand->getParent(), InsertBB))
+        return Cand;
+      if (Dominated || !SLPEmittedGathers.contains(Cand) || isGathered(Cand) ||
+          Cand->isIntDivRem())
+        continue;
+      if (SameBlock) {
+        if (IP != InsertBB->end() && IP->comesBefore(Cand))
+          Dominated = Cand;
+        continue;
+      }
+      // Do not pull an exit computation back into the loop.
+      if (const Loop *L = LI->getLoopFor(InsertBB);
+          L && !L->contains(Cand->getParent()))
+        continue;
+      if (DT->isReachableFromEntry(Cand->getParent()) &&
+          DT->dominates(InsertBB, Cand->getParent()))
+        Dominated = Cand;
+    }
+    if (Dominated && !DryRun)
+      Dominated->moveBefore(IP);
+    return Dominated;
+  }
+
+  Value *findOrHoistShuffle(Value *V1, Value *V2, ArrayRef<int> Mask,
+                            const BasicBlock *InsertBB, BasicBlock::iterator IP,
+                            bool DryRun = false) const;
+
+  /// Dry-run lookup for an existing matching shuffle at the hoisted insert
+  /// point of (\p InsertBB, \p IP). Ignores non-poison constants used as
+  /// cost-model placeholders.
+  Value *findExistingShuffle(Value *V1, Value *V2, ArrayRef<int> Mask,
+                             BasicBlock *InsertBB,
+                             BasicBlock::iterator IP) const {
+    if (V2 && isa<PoisonValue>(V2))
+      V2 = nullptr;
+    if (!InsertBB || !V1 || isa<Constant>(V1) || (V2 && isa<Constant>(V2)))
+      return nullptr;
+    auto [BB, Pt] = getHoistedInsertPoint(*LI, InsertBB, IP, {V1, V2});
+    return findOrHoistShuffle(V1, V2, Mask, BB, Pt, /*DryRun=*/true);
+  }
+
+  /// Returns the insertion point where gather codegen emits \p E.
+  std::pair<BasicBlock *, BasicBlock::iterator>
+  getGatherInsertPoint(const TreeEntry *E) const {
+    EdgeInfo EI = E->UserTreeIndex;
+    while (EI.UserTE && (EI.UserTE->isGather() ||
+                         EI.UserTE->State == TreeEntry::SplitVectorize))
+      EI = EI.UserTE->UserTreeIndex;
+    if (EI.UserTE && EI.UserTE->hasState()) {
+      Instruction *MainOp = EI.UserTE->getMainOp();
+      if (auto *PH = dyn_cast<PHINode>(MainOp)) {
+        BasicBlock *InBB = PH->getIncomingBlock(EI.EdgeIdx);
+        return {InBB, InBB->getTerminator()->getIterator()};
+      }
+      return {MainOp->getParent(), MainOp->getIterator()};
+    }
+    if (E->hasState()) {
+      Instruction *MainOp = E->getMainOp();
+      return {MainOp->getParent(), MainOp->getIterator()};
+    }
+    return {nullptr, BasicBlock::iterator()};
+  }
+
+  /// Creates or reuses a dominating shufflevector, hoisting to a preheader
+  /// when all operands are loop-invariant.
+  Value *createShuffleVector(IRBuilderBase &B, Value *V1, Value *V2,
+                             ArrayRef<int> Mask, const Twine &Name = "",
+                             bool *Reused = nullptr);
+
+  Value *createInsertVectorShuffle(IRBuilderBase &B, Value *Vec, Value *V,
+                                   unsigned Index, bool *Reused = nullptr);
 
   /// List of hashes of vector of loads, which are known to be non vectorizable.
   DenseSet<size_t> ListOfKnonwnNonVectorizableLoads;
@@ -16260,6 +16405,8 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
   BoUpSLP &R;
   SmallPtrSetImpl<Value *> &CheckedExtracts;
   const TTI::TargetCostKind CostKind;
+  BasicBlock *InsertBB = nullptr;
+  BasicBlock::iterator IP;
   /// While set, still trying to estimate the cost for the same nodes and we
   /// can delay actual cost estimation (virtual shuffle instruction emission).
   /// May help better estimate the cost if same nodes must be permuted + allows
@@ -16362,8 +16509,37 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
     for (unsigned Part : seq<unsigned>(NumParts)) {
       if (!ShuffleKinds[Part])
         continue;
-      ArrayRef<int> MaskSlice = Mask.slice(
-          Part * EltsPerVector, getNumElems(Mask.size(), EltsPerVector, Part));
+      unsigned SliceLen = getNumElems(Mask.size(), EltsPerVector, Part);
+      ArrayRef<int> MaskSlice = Mask.slice(Part * EltsPerVector, SliceLen);
+      bool IsIdentity =
+          *ShuffleKinds[Part] == TTI::SK_PermuteSingleSrc &&
+          ShuffleVectorInst::isIdentityMask(
+              MaskSlice, std::max<unsigned>(NumElts, MaskSlice.size()));
+      if (NumElts <= EltsPerVector && IsIdentity)
+        continue;
+      if (InsertBB && Part * EltsPerVector + SliceLen <= VL.size()) {
+        ArrayRef<Value *> VLSlice = VL.slice(Part * EltsPerVector, SliceLen);
+        Value *Base0 = nullptr, *Base1 = nullptr;
+        FixedVectorType *BaseTy = nullptr;
+        for (auto [V, M] : zip(VLSlice, MaskSlice)) {
+          if (M == PoisonMaskElem)
+            continue;
+          Value *VecOp = cast<ExtractElementInst>(V)->getVectorOperand();
+          if (VecOp == Base0 || VecOp == Base1)
+            continue;
+          auto *VecTy = dyn_cast<FixedVectorType>(VecOp->getType());
+          if (!VecTy || VecTy->getElementType() != ScalarTy ||
+              (BaseTy && VecTy != BaseTy) || !R.getTreeEntries(VecOp).empty()) {
+            Base0 = nullptr;
+            break;
+          }
+          BaseTy = VecTy;
+          (static_cast<unsigned>(M) < VecTy->getNumElements() ? Base0 : Base1) =
+              VecOp;
+        }
+        if (R.findExistingShuffle(Base0, Base1, MaskSlice, InsertBB, IP))
+          continue;
+      }
       SmallVector<int> SubMask(EltsPerVector, PoisonMaskElem);
       copy(MaskSlice, SubMask.begin());
       SmallVector<unsigned, 2> Indices;
@@ -16371,9 +16547,7 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
       std::optional<TTI::ShuffleKind> RegShuffleKind =
           CheckPerRegistersShuffle(SubMask, Indices, SubVecSizes);
       if (!RegShuffleKind) {
-        if (*ShuffleKinds[Part] != TTI::SK_PermuteSingleSrc ||
-            !ShuffleVectorInst::isIdentityMask(
-                MaskSlice, std::max<unsigned>(NumElts, MaskSlice.size())))
+        if (!IsIdentity)
           Cost += getShuffleCost(
               TTI, *ShuffleKinds[Part],
               cast<VectorType>(getWidenedType(ScalarTy, NumElts)), CostKind,
@@ -16489,6 +16663,9 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
   class ShuffleCostBuilder {
     const TargetTransformInfo &TTI;
     const TTI::TargetCostKind CostKind;
+    const BoUpSLP &R;
+    BasicBlock *InsertBB;
+    BasicBlock::iterator IP;
 
     static bool isEmptyOrIdentity(ArrayRef<int> Mask, unsigned VF) {
       int Index = -1;
@@ -16501,15 +16678,17 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
 
   public:
     ShuffleCostBuilder(const TargetTransformInfo &TTI,
-                       const TTI::TargetCostKind CostKind)
-        : TTI(TTI), CostKind(CostKind) {}
+                       const TTI::TargetCostKind CostKind, const BoUpSLP &R,
+                       BasicBlock *InsertBB, BasicBlock::iterator IP)
+        : TTI(TTI), CostKind(CostKind), R(R), InsertBB(InsertBB), IP(IP) {}
     ~ShuffleCostBuilder() = default;
-    InstructionCost createShuffleVector(Value *V1, Value *,
+    InstructionCost createShuffleVector(Value *V1, Value *V2,
                                         ArrayRef<int> Mask) const {
-      // Empty mask or identity mask are free.
+      // Empty mask, identity mask, or reusable existing shuffle are free.
       unsigned VF =
           cast<VectorType>(V1->getType())->getElementCount().getKnownMinValue();
-      if (isEmptyOrIdentity(Mask, VF))
+      if (isEmptyOrIdentity(Mask, VF) ||
+          R.findExistingShuffle(V1, V2, Mask, InsertBB, IP))
         return TTI::TCC_Free;
       return getShuffleCost(TTI, TTI::SK_PermuteTwoSrc,
                             cast<VectorType>(V1->getType()), CostKind, Mask);
@@ -16518,10 +16697,11 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
     createShuffleVector(Value *V1, ArrayRef<int> Mask, ArrayRef<Value *> VL,
                         TTI::VectorInstrContext ContextHint =
                             TTI::VectorInstrContext::None) const {
-      // Empty mask or identity mask are free.
+      // Empty mask, identity mask, or reusable existing shuffle are free.
       unsigned VF =
           cast<VectorType>(V1->getType())->getElementCount().getKnownMinValue();
-      if (isEmptyOrIdentity(Mask, VF))
+      if (isEmptyOrIdentity(Mask, VF) ||
+          R.findExistingShuffle(V1, nullptr, Mask, InsertBB, IP))
         return TTI::TCC_Free;
       return getShuffleCost(TTI, TTI::SK_PermuteSingleSrc,
                             cast<VectorType>(V1->getType()), CostKind, Mask,
@@ -16531,7 +16711,30 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
     InstructionCost createPoison(Type *Ty, unsigned VF) const {
       return TTI::TCC_Free;
     }
-    void resizeToMatch(Value *&, Value *&) const {}
+    void resizeToMatch(Value *&V1, Value *&V2) const {
+      if (V1->getType() == V2->getType())
+        return;
+      unsigned V1VF = cast<FixedVectorType>(V1->getType())->getNumElements();
+      unsigned V2VF = cast<FixedVectorType>(V2->getType())->getNumElements();
+      if (V1VF == V2VF)
+        return;
+      Value *&Op = V1VF < V2VF ? V1 : V2;
+      Value *Other = V1VF < V2VF ? V2 : V1;
+      auto *WiderTy = cast<FixedVectorType>(Other->getType());
+      if (InsertBB && !isa<Constant>(Op)) {
+        SmallVector<int> IdentityMask(WiderTy->getNumElements(),
+                                      PoisonMaskElem);
+        std::iota(IdentityMask.begin(),
+                  IdentityMask.begin() + std::min(V1VF, V2VF), 0);
+        if (Value *Existing = R.findExistingShuffle(Op, nullptr, IdentityMask,
+                                                    InsertBB, IP)) {
+          Op = Existing;
+          return;
+        }
+      }
+      Constant *Placeholder = Constant::getNullValue(WiderTy);
+      Op = Other == Placeholder ? getAllOnesValue(*R.DL, WiderTy) : Placeholder;
+    }
   };
 
   /// Smart shuffle instruction emission, walks through shuffles trees and
@@ -16543,7 +16746,7 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
                 ArrayRef<int> Mask, ArrayRef<Value *> VL = {},
                 TTI::VectorInstrContext Ctx1 = TTI::VectorInstrContext::None,
                 TTI::VectorInstrContext Ctx2 = TTI::VectorInstrContext::None) {
-    ShuffleCostBuilder Builder(TTI, CostKind);
+    ShuffleCostBuilder Builder(TTI, CostKind, R, InsertBB, IP);
     SmallVector<int> CommonMask(Mask);
     Value *V1 = dyn_cast<Value *>(P1), *V2 = dyn_cast_if_present<Value *>(P2);
     unsigned CommonVF = Mask.size();
@@ -16736,15 +16939,10 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
              "All elements in mask must be less than 2 * CommonVF.");
       ExtraCost +=
           GetValueMinBWAffectedCost(V1) + GetValueMinBWAffectedCost(V2);
-      if (V1->getType() != V2->getType()) {
+      if (cast<VectorType>(V1->getType())->getElementType() != ScalarTy)
         V1 = Constant::getNullValue(getWidenedType(ScalarTy, CommonVF));
+      if (cast<VectorType>(V2->getType())->getElementType() != ScalarTy)
         V2 = getAllOnesValue(*R.DL, getWidenedType(ScalarTy, CommonVF));
-      } else {
-        if (cast<VectorType>(V1->getType())->getElementType() != ScalarTy)
-          V1 = Constant::getNullValue(getWidenedType(ScalarTy, CommonVF));
-        if (cast<VectorType>(V2->getType())->getElementType() != ScalarTy)
-          V2 = getAllOnesValue(*R.DL, getWidenedType(ScalarTy, CommonVF));
-      }
     }
     InVectors.front() =
         Constant::getNullValue(getWidenedType(ScalarTy, CommonMask.size()));
@@ -16760,10 +16958,13 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
 public:
   ShuffleCostEstimator(Type *ScalarTy, TargetTransformInfo &TTI,
                        ArrayRef<Value *> VectorizedVals, BoUpSLP &R,
-                       SmallPtrSetImpl<Value *> &CheckedExtracts)
+                       SmallPtrSetImpl<Value *> &CheckedExtracts,
+                       const TreeEntry *E)
       : BaseShuffleAnalysis(ScalarTy), TTI(TTI),
         VectorizedVals(VectorizedVals.begin(), VectorizedVals.end()), R(R),
-        CheckedExtracts(CheckedExtracts), CostKind(R.getCostKind()) {}
+        CheckedExtracts(CheckedExtracts), CostKind(R.getCostKind()) {
+    std::tie(InsertBB, IP) = R.getGatherInsertPoint(E);
+  }
   Value *adjustExtracts(const TreeEntry *E, MutableArrayRef<int> Mask,
                         ArrayRef<std::optional<TTI::ShuffleKind>> ShuffleKinds,
                         unsigned NumParts, bool &UseVecBaseAsInput) {
@@ -17071,16 +17272,27 @@ public:
     unsigned NumFields = SrcWidth / FieldWidth;
     auto *FieldVecTy = cast<VectorType>(getWidenedType(FieldTy, NumFields));
     TTI::CastContextHint CCH = R.getCastContextHint(E);
-    InstructionCost Cost = TTI.getCastInstrCost(
-        Instruction::BitCast, FieldVecTy, Src->getType(), CCH, CostKind);
+    InstructionCost Cost = 0;
+    Instruction *ExistingBC = nullptr;
+    if (!IsBSwap && InsertBB) {
+      auto [BB, Pt] = getHoistedInsertPoint(*R.LI, InsertBB, IP, {Src});
+      ExistingBC = R.findOrHoistUser(
+          Instruction::BitCast, Src, BB, Pt,
+          [&](const Instruction *BC) { return BC->getType() == FieldVecTy; },
+          /*DryRun=*/true);
+    }
+    if (!ExistingBC)
+      Cost += TTI.getCastInstrCost(Instruction::BitCast, FieldVecTy,
+                                   Src->getType(), CCH, CostKind);
     if (IsBSwap) {
       IntrinsicCostAttributes CostAttrs(Intrinsic::bswap, Src->getType(),
                                         {Src->getType()});
       Cost += TTI.getIntrinsicInstrCost(CostAttrs, CostKind);
     }
     // The permutation is elided only for the full-length identity mask.
-    if (Mask.size() != NumFields ||
-        !ShuffleVectorInst::isIdentityMask(Mask, NumFields))
+    if ((Mask.size() != NumFields ||
+         !ShuffleVectorInst::isIdentityMask(Mask, NumFields)) &&
+        !R.findExistingShuffle(ExistingBC, nullptr, Mask, InsertBB, IP))
       Cost += getShuffleCost(TTI, TTI::SK_PermuteSingleSrc, FieldVecTy,
                              CostKind, Mask);
     if (!ScalarTy->isIntegerTy(FieldWidth))
@@ -17123,20 +17335,22 @@ public:
   }
   InstructionCost createFreeze(InstructionCost Cost) { return Cost; }
   /// Finalize emission of the shuffles.
-  InstructionCost finalize(
-      ArrayRef<int> ExtMask,
-      ArrayRef<std::pair<const TreeEntry *, unsigned>> SubVectors,
-      ArrayRef<int> SubVectorsMask, unsigned VF = 0,
-      function_ref<void(Value *&, SmallVectorImpl<int> &,
-                        function_ref<Value *(Value *, Value *, ArrayRef<int>)>)>
-          Action = {}) {
+  InstructionCost
+  finalize(ArrayRef<int> ExtMask,
+           ArrayRef<std::pair<const TreeEntry *, unsigned>> SubVectors,
+           ArrayRef<int> SubVectorsMask, unsigned VF = 0,
+           GatherAction Action = {}) {
     IsFinalized = true;
     if (Action) {
       const PointerUnion<Value *, const TreeEntry *> &Vec =
           InVectors.front().Vec;
+      SmallVector<int> InputMask;
       if (InVectors.size() == 2)
         Cost += createShuffle(Vec, InVectors.back().Vec, CommonMask, {},
                               InVectors.front().Ctx, InVectors.back().Ctx);
+      else if (VF <= CommonMask.size() &&
+               canFoldResize(dyn_cast<Value *>(Vec), CommonMask))
+        InputMask = CommonMask;
       else
         Cost +=
             createShuffle(Vec, nullptr, CommonMask, {}, InVectors.front().Ctx);
@@ -17144,10 +17358,12 @@ public:
       assert(VF > 0 &&
              "Expected vector length for the final value before action.");
       Value *V = cast<Value *>(Vec);
-      Action(V, CommonMask, [this](Value *V1, Value *V2, ArrayRef<int> Mask) {
-        Cost += createShuffle(V1, V2, Mask);
-        return V1;
-      });
+      Action(V, CommonMask, InputMask,
+             [this, &InputMask](Value *V1, Value *V2, ArrayRef<int> Mask) {
+               Cost += createShuffle(V1, V2, Mask);
+               return InputMask.empty() ? V1
+                                        : cast<Value *>(InVectors.front().Vec);
+             });
       InVectors.front() = V;
     }
     if (!SubVectors.empty()) {
@@ -17355,11 +17571,12 @@ uint64_t BoUpSLP::getScaleToLoopIterations(const TreeEntry &TE, Value *Scalar,
   const Loop *L = LI->getLoopFor(Parent);
   if (!L)
     return 1;
-  // The entry's cost is paid once per execution of the innermost loop in
-  // which some of its operands are variant. Operands that are invariant in
-  // all enclosing loops are executed once (LICM will hoist them out).
-  return getLoopNestScale(findInnermostNonInvariantLoop(
-      L, Scalar ? ArrayRef(Scalar) : ArrayRef(TE.Scalars)));
+  // Invariant operands are charged once even in loops without a preheader.
+  const Loop *HoistedL =
+      Scalar && (U || !TE.hasState() || TE.State != TreeEntry::Vectorize)
+          ? findInnermostNonInvariantLoop(L, ArrayRef(Scalar))
+          : getEntryHoistedLoop(TE, L);
+  return getLoopNestScale(HoistedL);
 }
 
 uint64_t BoUpSLP::getLoopNestScale(const Loop *L) {
@@ -17395,9 +17612,9 @@ uint64_t BoUpSLP::getLoopNestScale(const Loop *L) {
 uint64_t BoUpSLP::getGatherNodeEffectiveScale(const TreeEntry &TE,
                                               Instruction *U,
                                               ArrayRef<Value *> Lanes) {
-  // Only meaningful for gather/buildvector-like entries; the per-lane
-  // insertelements that make up such an entry are LICM-hoistable by
-  // optimizeGatherSequence() when their operand is loop-invariant.
+  // Only meaningful for gather/buildvector-like entries; per-lane
+  // insertelements with loop-invariant operands are emitted in the loop
+  // preheader during codegen.
   assert((TE.isGather() || TE.State == TreeEntry::SplitVectorize) &&
          "Expected gather/split tree entry.");
 
@@ -17410,9 +17627,9 @@ uint64_t BoUpSLP::getGatherNodeEffectiveScale(const TreeEntry &TE,
   // scale helper the rest of the cost model uses, but ask it about that
   // one lane's value. Lanes that are loop-invariant in the current nest
   // collapse to their outer-loop scale (or 1 for fully invariant/constant
-  // lanes), which matches the LICM hoisting performed by
-  // optimizeGatherSequence(). Cap per-lane contributions by BaseScale so a
-  // refinement can never raise the cost above the whole-entry scale.
+  // lanes), matching preheader placement at codegen time. Cap per-lane
+  // contributions by BaseScale so a refinement can never raise the cost above
+  // the whole-entry scale.
   // Each lane contributes at most BaseScale, so Sum is bounded above by
   // N * BaseScale. If BaseScale is near uint64_t max (saturated by
   // getLoopNestScale on a deep nest) Sum can still overflow uint64_t,
@@ -17695,7 +17912,7 @@ BoUpSLP::getGatherNodeCost(const TreeEntry *E, Type *ScalarTy,
           SmallVectorImpl<SmallVector<GatherCandidate>> &Candidates) {
         return processBuildVector<ShuffleCostEstimator, InstructionCost>(
             E, ScalarTy, Forced, Candidates, *TTI, VectorizedVals, *this,
-            Checked);
+            Checked, E);
       };
   // The trials must not change the extracts, checked by the other nodes.
   std::optional<SmallPtrSet<Value *, 16>> InitialChecked;
@@ -17857,9 +18074,30 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
   if (!Mask.empty() && !ShuffleVectorInst::isIdentityMask(Mask, Mask.size())) {
     assert(!isa<StructType>(FinalVecTy) &&
            "Expected non-struct vector type for shuffle cost calculation.");
-    CommonCost = getShuffleCost(*TTI, TTI::SK_PermuteSingleSrc,
-                                cast<VectorType>(FinalVecTy), CostKind, Mask,
-                                /*Index=*/0, cast<VectorType>(VecTy));
+    bool ReusedCommonShuffle = false;
+    if (E->State == TreeEntry::Vectorize && !E->isAltShuffle() &&
+        E->getOpcode() == Instruction::ExtractElement &&
+        E->CombinedEntriesWithIndices.empty()) {
+      Value *SrcVec = E->getSingleOperand(0);
+      if (auto *SrcTy = dyn_cast<FixedVectorType>(SrcVec->getType());
+          SrcTy && SrcTy->getElementType() == ScalarTy->getScalarType()) {
+        SmallVector<int> ScaledMask;
+        ArrayRef<int> ShufMask = Mask;
+        if (unsigned Scale = getNumElements(ScalarTy); Scale != 1) {
+          ScaledMask.assign(Mask.begin(), Mask.end());
+          transformScalarShuffleIndiciesToVector(Scale, ScaledMask);
+          ShufMask = ScaledMask;
+        }
+        Instruction *MainOp = E->getMainOp();
+        ReusedCommonShuffle =
+            findExistingShuffle(SrcVec, nullptr, ShufMask, MainOp->getParent(),
+                                MainOp->getIterator()) != nullptr;
+      }
+    }
+    if (!ReusedCommonShuffle)
+      CommonCost = getShuffleCost(*TTI, TTI::SK_PermuteSingleSrc,
+                                  cast<VectorType>(FinalVecTy), CostKind, Mask,
+                                  /*Index=*/0, cast<VectorType>(VecTy));
   }
   for (const auto &[Idx, BlendMask] : getCopyableBlendMasks(*E))
     CommonCost += getShuffleCost(*TTI, TTI::SK_Select, cast<VectorType>(VecTy),
@@ -18256,9 +18494,7 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
     if (!IsIdentity)
       Cost += getShuffleCost(*TTI, TargetTransformInfo::SK_PermuteSingleSrc,
                              InsertVecTy, CostKind, Mask);
-    auto *FirstInsert = cast<Instruction>(*find_if(E->Scalars, [E](Value *V) {
-      return !is_contained(E->Scalars, cast<Instruction>(V)->getOperand(0));
-    }));
+    Instruction *FirstInsert = E->getFirstInsert();
     // Second cost - permutation with subvector, if some elements are from the
     // initial vector or inserting a subvector.
     // TODO: Implement the analysis of the FirstInsert->getOperand(0)
@@ -20210,14 +20446,17 @@ InstructionCost BoUpSLP::getSpillCost() {
   auto GetSpillScale = [&](const BasicBlock *BB) {
     return getLoopNestScale(LI->getLoopFor(BB));
   };
+  auto GetEntryTypes = [&](const TreeEntry *Op) {
+    Type *ScalarTy = Op->Scalars.front()->getType();
+    if (auto It = Candidate.MinBWs.find(Op); It != Candidate.MinBWs.end())
+      ScalarTy = IntegerType::get(ScalarTy->getContext(), It->second.first);
+    return std::make_pair(ScalarTy,
+                          getWidenedType(ScalarTy, Op->getVectorFactor()));
+  };
   auto AddCosts = [&](const TreeEntry *Op, uint64_t Scale) {
     if (ScalarOrPseudoEntries.contains(Op))
       return;
-    Type *ScalarTy = Op->Scalars.front()->getType();
-    auto It = Candidate.MinBWs.find(Op);
-    if (It != Candidate.MinBWs.end())
-      ScalarTy = IntegerType::get(ScalarTy->getContext(), It->second.first);
-    auto *VecTy = getWidenedType(ScalarTy, Op->getVectorFactor());
+    auto [ScalarTy, VecTy] = GetEntryTypes(Op);
     InstructionCost KeepLiveCost = TTI->getCostOfKeepingLiveOverCall(VecTy);
     KeepLiveCost *= Scale;
     Cost += KeepLiveCost;
@@ -20251,6 +20490,17 @@ InstructionCost BoUpSLP::getSpillCost() {
       }
     }
     return false;
+  };
+  // Memoize whether a block already exceeds the target register count for a
+  // scalar type so multi-register hoisted gathers price loop reloads once.
+  SmallDenseMap<std::pair<const BasicBlock *, Type *>, bool> HighPressureCache;
+  auto HasHighPressure = [&](const BasicBlock *BB, Type *ScalarTy) {
+    auto [It, Inserted] =
+        HighPressureCache.try_emplace(std::make_pair(BB, ScalarTy), false);
+    if (Inserted)
+      It->second = hasHighRegisterPressure(Opts.slp_schedule_budget, *BB,
+                                           ScalarTy, *TTI);
+    return It->second;
   };
   // Memoize whether a loop's body (all blocks of the loop, including
   // sub-loops) contains any non-vec call.
@@ -20497,18 +20747,38 @@ InstructionCost BoUpSLP::getSpillCost() {
       // Reset the scan budget for analysis of each edge.
       Budget = 0;
 
-      // A gather with all loop-invariant lanes is hoisted to the loop
-      // preheader by optimizeGatherSequence, so its vector value becomes live
-      // across any non-vectorized call in the loop body. Charge it like any
-      // other vectorized value live over a call instead of skipping it.
+      // A gather with all loop-invariant lanes is emitted in the loop
+      // preheader, so its vector value becomes live across any non-vectorized
+      // call in the loop body. Charge it like any other vectorized value live
+      // over a call instead of skipping it.
       if (Entry->hasState() && Entry->getOpcode() != Instruction::PHI &&
           Op->isGather()) {
-        if (const Loop *L = LI->getLoopFor(Parent);
-            L && L->getLoopPreheader() && LoopBodyHasCall(L) &&
-            all_of(make_isa_range<Instruction>(Op->Scalars),
-                   [&](Instruction *I) { return L->isLoopInvariant(I); }))
-          if (!IsCoveredByMatchingVectorEntry(Op, L))
-            AddCosts(Op, GetSpillScale(Parent));
+        if (BasicBlock *PH = getHoistPreheader(*LI, Parent, Op->Scalars)) {
+          const Loop *HoistL = LI->getLoopFor(PH);
+          const Loop *CurL = LI->getLoopFor(Parent);
+          bool ChargedCallSpill = false;
+          for (const Loop *L = CurL; L && L != HoistL; L = L->getParentLoop()) {
+            if (LoopBodyHasCall(L) && !IsCoveredByMatchingVectorEntry(Op, L)) {
+              AddCosts(Op, getLoopNestScale(L));
+              ChargedCallSpill = true;
+              break;
+            }
+          }
+          // Keeping a multi-register hoisted gather live across an already
+          // register-pressured loop forces in-loop reloads.
+          if (!ChargedCallSpill && !isSplat(Op->Scalars)) {
+            auto [ScalarTy, VecTy] = GetEntryTypes(Op);
+            unsigned VecRegs = getRegUsageForType(VecTy, ScalarTy);
+            if (VecRegs > 1 && !IsCoveredByMatchingVectorEntry(Op, CurL) &&
+                HasHighPressure(Parent, ScalarTy->getScalarType())) {
+              unsigned RC =
+                  TTI->getRegisterClassForType(/*Vector=*/true, VecTy);
+              Cost += (VecRegs - 1) *
+                      TTI->getRegisterClassReloadCost(RC, CostKind) *
+                      getLoopNestScale(CurL);
+            }
+          }
+        }
         // Vectorized parts of the gather node are combined at the user
         // position and are live across the calls in between.
         for (const auto &[Idx, _] : Op->CombinedEntriesWithIndices) {
@@ -20848,18 +21118,21 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     // per-lane refined scale that accounts for LICM-hoistable insertelements
     // when an operand is invariant in the current loop nest but defined in
     // an outer loop. This prevents over-costing cross-loop-nest buildvectors.
-    if (!CostIsFree && !TE.isGather() && TE.hasState()) {
-      if (PrevVecParent == TE.getMainOp()->getParent()) {
-        Scale = PrevScale;
-        C *= Scale;
-        EntryToScale.try_emplace(&TE, Scale);
-      }
+    const bool CacheVecScale = !CostIsFree && !TE.isGather() && TE.hasState() &&
+                               !TE.isAltShuffle() &&
+                               TE.getOpcode() != Instruction::InsertElement &&
+                               TE.getOpcode() != Instruction::InsertValue &&
+                               TE.getOpcode() != Instruction::ShuffleVector;
+    if (CacheVecScale && PrevVecParent == TE.getMainOp()->getParent()) {
+      Scale = PrevScale;
+      C *= Scale;
+      EntryToScale.try_emplace(&TE, Scale);
     }
     if (!CostIsFree && !Scale) {
       Scale = getEntryEffectiveScale(TE, TE.Idx == 0 ? RdxRoot : nullptr);
       C *= Scale;
       EntryToScale.try_emplace(&TE, Scale);
-      if (!TE.isGather() && TE.hasState()) {
+      if (CacheVecScale) {
         PrevVecParent = TE.getMainOp()->getParent();
         PrevScale = Scale;
       }
@@ -21918,9 +22191,9 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
 
     // Used in unreachable blocks or in EH pads (rarely executed) or is
     // terminated with unreachable instruction.
-    if (BasicBlock *UserParent =
-            EU.User ? cast<Instruction>(EU.User)->getParent() : nullptr;
-        UserParent &&
+    BasicBlock *UserParent =
+        EU.User ? cast<Instruction>(EU.User)->getParent() : nullptr;
+    if (UserParent &&
         (!DT->isReachableFromEntry(UserParent) || UserParent->isEHPad() ||
          isa<UnreachableInst>(UserParent->getTerminator())))
       continue;
@@ -21933,6 +22206,20 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
 
     if (isa<InsertValueInst>(EU.Scalar))
       continue;
+
+    // A call still needs its scalar argument when a later tree uses the
+    // vector directly in the loop.
+    BasicBlock *ExtractBB =
+        UserParent ? ScalarToExtractBlock.lookup(EU.Scalar) : nullptr;
+    if (ExtractBB && ExtractBB != UserParent &&
+        !isa<PHINode, CallBase, ExtractValueInst>(EU.User))
+      if (const Loop *L = LI->getLoopFor(UserParent);
+          L && !L->contains(ExtractBB))
+        EU.KeepInLoop = any_of(EU.Scalar->users(), [&](User *U) {
+          auto *CB = dyn_cast<CallBase>(U);
+          return CB && !isRemovedUser(CB) && !L->contains(CB) &&
+                 !isVectorized(CB);
+        });
 
     // If found user is an insertelement, do not calculate extract cost but try
     // to detect it as a final shuffled/identity match.
@@ -22202,10 +22489,16 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
           // placement.
           ExtraCost = ScaleCost(ExtraCost, *Entry, EU.Scalar, /*U=*/nullptr);
         } else {
-          BasicBlock *ExtractBB = ScalarToExtractBlock.lookup(EU.Scalar);
           if (const Loop *L = ExtractBB ? LI->getLoopFor(ExtractBB) : nullptr) {
-            uint64_t Scale = getLoopNestScale(
-                findInnermostNonInvariantLoop(L, ArrayRef<Value *>(EU.Scalar)));
+            if (Entry->hasState() && Entry->State == TreeEntry::Vectorize) {
+              const Loop *DefLoop = getEntryHoistedLoop(
+                  *Entry, LI->getLoopFor(Entry->getMainOp()->getParent()));
+              while (L && (!DefLoop || !L->contains(DefLoop)))
+                L = L->getParentLoop();
+            } else {
+              L = findInnermostNonInvariantLoop(L, EU.Scalar);
+            }
+            uint64_t Scale = getLoopNestScale(L);
             LLVM_DEBUG(dbgs()
                        << "SLP: Extract scale " << Scale << " (NCD block) for "
                        << EU.Scalar->getNameOrAsOperand() << "\n");
@@ -24194,6 +24487,113 @@ void BoUpSLP::setInsertPointAfterBundle(const TreeEntry *E) {
       (E->RegionEntry ? LastInst : Front)->getDebugLoc());
 }
 
+static bool areShuffleMasksCompatible(ArrayRef<int> Existing,
+                                      ArrayRef<int> Mask, bool &NeedsRefine) {
+  NeedsRefine = false;
+  for (auto [S, M] : zip_equal(Existing, Mask)) {
+    if (M == PoisonMaskElem || S == M)
+      continue;
+    if (S == PoisonMaskElem) {
+      NeedsRefine = true;
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+static void refineShuffleMask(ShuffleVectorInst *SV, ArrayRef<int> Mask) {
+  if (SV->getShuffleMask() == Mask)
+    return;
+  SmallVector<int> Merged(SV->getShuffleMask());
+  bool Changed = false;
+  for (auto [Dst, M] : zip_equal(Merged, Mask)) {
+    if (Dst == PoisonMaskElem && M != PoisonMaskElem) {
+      Dst = M;
+      Changed = true;
+    }
+  }
+  if (Changed)
+    SV->setShuffleMask(Merged);
+}
+
+Value *BoUpSLP::findOrHoistShuffle(Value *V1, Value *V2, ArrayRef<int> Mask,
+                                   const BasicBlock *InsertBB,
+                                   BasicBlock::iterator IP, bool DryRun) const {
+  auto HasFullParts = [&](Type *ResTy, ArrayRef<int> M) {
+    unsigned DefinedLen = M.size();
+    while (DefinedLen > 0 && M[DefinedLen - 1] == PoisonMaskElem)
+      --DefinedLen;
+    Type *ScalarTy = ResTy->getScalarType();
+    return DefinedLen > 1 &&
+           getNumberOfParts(ResTy, ScalarTy) ==
+               getNumberOfParts(FixedVectorType::get(ScalarTy, DefinedLen),
+                                ScalarTy);
+  };
+  std::optional<bool> MaskHasFullParts;
+  Instruction *Res = findOrHoistUser(
+      Instruction::ShuffleVector, isa<Constant>(V1) ? V2 : V1, InsertBB, IP,
+      [&](const Instruction *I) {
+        auto *SV = cast<ShuffleVectorInst>(I);
+        if (SV->getOperand(0) != V1 ||
+            (V2 ? SV->getOperand(1) != V2
+                : !isa<PoisonValue>(SV->getOperand(1))))
+          return false;
+        ArrayRef<int> SVMask = SV->getShuffleMask();
+        if (SVMask.size() != Mask.size())
+          return false;
+        if (SVMask == Mask)
+          return true;
+        bool NeedsRefine;
+        if (!areShuffleMasksCompatible(SVMask, Mask, NeedsRefine) ||
+            (NeedsRefine && !SLPEmittedGathers.contains(SV)))
+          return false;
+        if (!MaskHasFullParts)
+          MaskHasFullParts = HasFullParts(SV->getType(), Mask);
+        return *MaskHasFullParts || HasFullParts(SV->getType(), SVMask);
+      },
+      DryRun);
+  if (Res && !DryRun)
+    refineShuffleMask(cast<ShuffleVectorInst>(Res), Mask);
+  return Res;
+}
+
+Value *BoUpSLP::createShuffleVector(IRBuilderBase &B, Value *V1, Value *V2,
+                                    ArrayRef<int> Mask, const Twine &Name,
+                                    bool *Reused) {
+  if (Reused)
+    *Reused = false;
+  return emitAtHoistedInsertPoint(B, *LI, {V1, V2}, [&]() -> Value * {
+    if (Value *Existing = findOrHoistShuffle(V1, V2, Mask, B.GetInsertBlock(),
+                                             B.GetInsertPoint())) {
+      if (Reused)
+        *Reused = true;
+      return Existing;
+    }
+    Value *Vec = V2 ? B.CreateShuffleVector(V1, V2, Mask, Name)
+                    : B.CreateShuffleVector(V1, Mask, Name);
+    if (auto *I = dyn_cast<Instruction>(Vec))
+      SLPEmittedGathers.insert(I);
+    return Vec;
+  });
+}
+
+Value *BoUpSLP::createInsertVectorShuffle(IRBuilderBase &B, Value *Vec,
+                                          Value *V, unsigned Index,
+                                          bool *Reused) {
+  return createInsertVector(
+      B, Vec, V, Index, [&](Value *V1, Value *V2, ArrayRef<int> InsMask) {
+        if (V2 && V1->getType() != V2->getType()) {
+          SmallVector<int> ResizeMask(getNumElements(V1->getType()),
+                                      PoisonMaskElem);
+          std::iota(ResizeMask.begin(),
+                    ResizeMask.begin() + getNumElements(V2->getType()), 0);
+          V2 = createShuffleVector(B, V2, nullptr, ResizeMask);
+        }
+        return createShuffleVector(B, V1, V2, InsMask, "", Reused);
+      });
+}
+
 Value *BoUpSLP::gather(
     ArrayRef<Value *> VL, Value *Root, Type *ScalarTy,
     function_ref<Value *(Value *, Value *, ArrayRef<int>)> CreateShuffle) {
@@ -24237,27 +24637,54 @@ Value *BoUpSLP::gather(
             !IOp || !(isDeleted(IOp) || isVectorized(IOp)))
           V = Op;
       }
-      Scalar = Builder.CreateIntCast(
-          V, Ty, !isKnownNonNegative(Scalar, SimplifyQuery(*DL)));
+      Scalar = emitAtHoistedInsertPoint(Builder, *LI, {V}, [&]() {
+        return Builder.CreateIntCast(
+            V, Ty, !isKnownNonNegative(Scalar, SimplifyQuery(*DL)));
+      });
     }
 
     Instruction *InsElt;
     if (auto *VecTy = dyn_cast<FixedVectorType>(Scalar->getType())) {
       assert(Opts.slp_revec && "FixedVectorType is not expected.");
-      Vec =
-          createInsertVector(Builder, Vec, Scalar, Pos * getNumElements(VecTy));
+      bool Reused = false;
+      Vec = createInsertVectorShuffle(Builder, Vec, Scalar,
+                                      Pos * getNumElements(VecTy), &Reused);
+      if (Reused)
+        return Vec;
       auto *II = dyn_cast<Instruction>(Vec);
       if (!II)
         return Vec;
       InsElt = II;
     } else {
-      Vec = Builder.CreateInsertElement(Vec, Scalar, Pos);
+      bool Reused = false;
+      Vec = emitAtHoistedInsertPoint(
+          Builder, *LI, {Vec, Scalar}, [&]() -> Value * {
+            if (auto *Existing = findOrHoistUser(
+                    Instruction::InsertElement,
+                    !isa<Constant>(Vec) ? Vec : Scalar,
+                    Builder.GetInsertBlock(), Builder.GetInsertPoint(),
+                    [&](const Instruction *IE) {
+                      auto *IdxC = dyn_cast<ConstantInt>(IE->getOperand(2));
+                      return IE->getOperand(0) == Vec &&
+                             IE->getOperand(1) == Scalar && IdxC &&
+                             IdxC->equalsInt(Pos) &&
+                             (!isVectorized(Scalar) ||
+                              SLPEmittedGathers.contains(IE));
+                    })) {
+              Reused = true;
+              return Existing;
+            }
+            return Builder.CreateInsertElement(Vec, Scalar, Pos);
+          });
+      if (Reused)
+        return Vec;
       InsElt = dyn_cast<InsertElementInst>(Vec);
       if (!InsElt)
         return Vec;
+      SLPEmittedGathers.insert(InsElt);
     }
-    GatherShuffleExtractSeq.insert(InsElt);
-    CSEBlocks.insert(InsElt->getParent());
+    if (auto *IE = dyn_cast<InsertElementInst>(InsElt))
+      Shared.CurrentTreeGatherInserts.insert(IE);
     // Add to our 'need-to-extract' list.
     if (isa<Instruction>(V)) {
       ArrayRef<TreeEntry *> Entries = getTreeEntries(V);
@@ -24352,7 +24779,18 @@ Value *BoUpSLP::gather(
         eraseInstruction(OI);
     }
   }
-  // Insert non-constant values.
+  // Insert non-constant values from outermost to innermost loop so outer
+  // loop-invariant inserts can hoist before inner inserts depend on them.
+  if (NonConsts.size() > 1 && L && L->getParentLoop()) {
+    stable_sort(NonConsts, [&](int A, int B) {
+      auto GetDepth = [&](Value *V) -> unsigned {
+        if (auto *I = dyn_cast<Instruction>(V))
+          return LI->getLoopDepth(I->getParent());
+        return 0;
+      };
+      return GetDepth(VL[A]) < GetDepth(VL[B]);
+    });
+  }
   for (int I : NonConsts)
     Vec = CreateInsertElement(Vec, VL[I], I, ScalarTy);
   // Append instructions, which are/may be part of the loop, in the end to make
@@ -24411,19 +24849,13 @@ class BoUpSLP::ShuffleInstructionBuilder final : public BaseShuffleAnalysis {
 
   class ShuffleIRBuilder {
     IRBuilderBase &Builder;
-    /// Holds all of the instructions that we gathered.
-    SetVector<Instruction *> &GatherShuffleExtractSeq;
-    /// A list of blocks that we are going to CSE.
-    DenseSet<BasicBlock *> &CSEBlocks;
+    BoUpSLP &R;
     /// Data layout.
     const DataLayout &DL;
 
   public:
-    ShuffleIRBuilder(IRBuilderBase &Builder,
-                     SetVector<Instruction *> &GatherShuffleExtractSeq,
-                     DenseSet<BasicBlock *> &CSEBlocks, const DataLayout &DL)
-        : Builder(Builder), GatherShuffleExtractSeq(GatherShuffleExtractSeq),
-          CSEBlocks(CSEBlocks), DL(DL) {}
+    ShuffleIRBuilder(IRBuilderBase &Builder, BoUpSLP &R)
+        : Builder(Builder), R(R), DL(*R.DL) {}
     ~ShuffleIRBuilder() = default;
     /// Creates shufflevector for the 2 operands with the given mask.
     Value *createShuffleVector(Value *V1, Value *V2, ArrayRef<int> Mask) {
@@ -24444,12 +24876,7 @@ class BoUpSLP::ShuffleInstructionBuilder final : public BaseShuffleAnalysis {
                 V1, V2->getType(), !isKnownNonNegative(V1, SimplifyQuery(DL)));
         }
       }
-      Value *Vec = Builder.CreateShuffleVector(V1, V2, Mask);
-      if (auto *I = dyn_cast<Instruction>(Vec)) {
-        GatherShuffleExtractSeq.insert(I);
-        CSEBlocks.insert(I->getParent());
-      }
-      return Vec;
+      return R.createShuffleVector(Builder, V1, V2, Mask);
     }
     /// Creates permutation of the single vector operand with the given mask, if
     /// it is not identity mask.
@@ -24460,12 +24887,7 @@ class BoUpSLP::ShuffleInstructionBuilder final : public BaseShuffleAnalysis {
       unsigned LocalVF = cast<FixedVectorType>(V1->getType())->getNumElements();
       if (VF == LocalVF && ShuffleVectorInst::isIdentityMask(Mask, VF))
         return V1;
-      Value *Vec = Builder.CreateShuffleVector(V1, Mask);
-      if (auto *I = dyn_cast<Instruction>(Vec)) {
-        GatherShuffleExtractSeq.insert(I);
-        CSEBlocks.insert(I->getParent());
-      }
-      return Vec;
+      return R.createShuffleVector(Builder, V1, nullptr, Mask);
     }
     Value *createIdentity(Value *V) { return V; }
     Value *createPoison(Type *Ty, unsigned VF) {
@@ -24484,15 +24906,7 @@ class BoUpSLP::ShuffleInstructionBuilder final : public BaseShuffleAnalysis {
       std::iota(IdentityMask.begin(), std::next(IdentityMask.begin(), MinVF),
                 0);
       Value *&Op = MinVF == V1VF ? V1 : V2;
-      Op = Builder.CreateShuffleVector(Op, IdentityMask);
-      if (auto *I = dyn_cast<Instruction>(Op)) {
-        GatherShuffleExtractSeq.insert(I);
-        CSEBlocks.insert(I->getParent());
-      }
-      if (MinVF == V1VF)
-        V1 = Op;
-      else
-        V2 = Op;
+      Op = R.createShuffleVector(Builder, Op, nullptr, IdentityMask);
     }
   };
 
@@ -24501,8 +24915,7 @@ class BoUpSLP::ShuffleInstructionBuilder final : public BaseShuffleAnalysis {
   /// instruction.
   Value *createShuffle(Value *V1, Value *V2, ArrayRef<int> Mask) {
     assert(V1 && "Expected at least one vector value.");
-    ShuffleIRBuilder ShuffleBuilder(Builder, R.GatherShuffleExtractSeq,
-                                    R.CSEBlocks, *R.DL);
+    ShuffleIRBuilder ShuffleBuilder(Builder, R);
     return BaseShuffleAnalysis::createShuffle<Value *>(
         V1, V2, Mask, ShuffleBuilder, ScalarTy, R.Opts.slp_revec);
   }
@@ -24771,8 +25184,17 @@ public:
     }
     const auto *It = find(InVectors, V1);
     if (It == InVectors.end()) {
+      auto *Ty = cast<FixedVectorType>(InVectors.front()->getType());
+      // An identity resize can be folded into the blend with the constant.
+      auto CanBlendConstant = [&] {
+        return isa<Constant>(V1) && !ScalarTy->isVectorTy() &&
+               Ty->getNumElements() > 1 &&
+               getNumElements(V1->getType()) == CommonMask.size() &&
+               isIdentityMask(CommonMask, Ty, /*IsStrict=*/false) &&
+               !m_ZeroMask().match(CommonMask);
+      };
       if (InVectors.size() == 2 ||
-          InVectors.front()->getType() != V1->getType()) {
+          (Ty != V1->getType() && !CanBlendConstant())) {
         Value *V = InVectors.front();
         if (InVectors.size() == 2) {
           V = createShuffle(InVectors.front(), InVectors.back(), CommonMask);
@@ -24838,14 +25260,28 @@ public:
     assert(SrcWidth % FieldWidth == 0 &&
            "Expected the field width to divide the source width.");
     Value *Vec =
-        IsBSwap ? Builder.CreateUnaryIntrinsic(Intrinsic::bswap, Src) : Src;
-    Vec = Builder.CreateBitCast(Vec,
-                                getWidenedType(FieldTy, SrcWidth / FieldWidth));
+        IsBSwap
+            ? emitAtHoistedInsertPoint(Builder, *R.LI, {Src},
+                                       [&]() {
+                                         return Builder.CreateUnaryIntrinsic(
+                                             Intrinsic::bswap, Src);
+                                       })
+            : Src;
+    Type *FieldVecTy = getWidenedType(FieldTy, SrcWidth / FieldWidth);
+    Vec = emitAtHoistedInsertPoint(Builder, *R.LI, {Vec}, [&]() -> Value * {
+      if (auto *Existing = R.findOrHoistUser(
+              Instruction::BitCast, Vec, Builder.GetInsertBlock(),
+              Builder.GetInsertPoint(), [&](const Instruction *BC) {
+                return BC->getType() == FieldVecTy;
+              }))
+        return Existing;
+      Value *BC = Builder.CreateBitCast(Vec, FieldVecTy);
+      if (auto *I = dyn_cast<Instruction>(BC))
+        R.SLPEmittedGathers.insert(I);
+      return BC;
+    });
     if (auto *I = dyn_cast<Instruction>(Vec)) {
       auto *SrcUser = IsBSwap ? cast<Instruction>(I->getOperand(0)) : I;
-      R.GatherShuffleExtractSeq.insert(SrcUser);
-      R.GatherShuffleExtractSeq.insert(I);
-      R.CSEBlocks.insert(I->getParent());
       // A vectorized source scalar is erased; extract it for its user.
       ArrayRef<TreeEntry *> TEs = R.getTreeEntries(Src);
       const auto *It = find_if_not(TEs, [&](const TreeEntry *TE) {
@@ -24858,30 +25294,38 @@ public:
     }
     Vec = createShuffle(Vec, /*V2=*/nullptr, Mask);
     // The extracted fields are unsigned.
-    Vec = castToScalarTyElem(Vec, /*IsSigned=*/false);
+    Vec = emitAtHoistedInsertPoint(Builder, *R.LI, {Vec}, [&]() {
+      return castToScalarTyElem(Vec, /*IsSigned=*/false);
+    });
     return Vec;
   }
-  Value *createFreeze(Value *V) { return Builder.CreateFreeze(V); }
+  Value *createFreeze(Value *V) {
+    return emitAtHoistedInsertPoint(Builder, *R.LI, {V},
+                                    [&]() { return Builder.CreateFreeze(V); });
+  }
   /// Finalize emission of the shuffles.
   /// \param Action the action (if any) to be performed before final applying of
   /// the \p ExtMask mask.
-  Value *finalize(
-      ArrayRef<int> ExtMask,
-      ArrayRef<std::pair<const TreeEntry *, unsigned>> SubVectors,
-      ArrayRef<int> SubVectorsMask, unsigned VF = 0,
-      function_ref<void(Value *&, SmallVectorImpl<int> &,
-                        function_ref<Value *(Value *, Value *, ArrayRef<int>)>)>
-          Action = {}) {
+  Value *finalize(ArrayRef<int> ExtMask,
+                  ArrayRef<std::pair<const TreeEntry *, unsigned>> SubVectors,
+                  ArrayRef<int> SubVectorsMask, unsigned VF = 0,
+                  GatherAction Action = {}) {
     IsFinalized = true;
-    if (Action) {
+    auto GetInput = [&](SmallVectorImpl<int> *InputMask) {
       Value *Vec = InVectors.front();
       if (InVectors.size() == 2) {
-        Vec = createShuffle(Vec, InVectors.back(), CommonMask);
-        InVectors.pop_back();
+        Vec = createShuffle(Vec, InVectors.pop_back_val(), CommonMask);
+      } else if (InputMask && canFoldResize(Vec, CommonMask)) {
+        InputMask->assign(CommonMask);
       } else {
         Vec = createShuffle(Vec, nullptr, CommonMask);
       }
       transformMaskAfterShuffle(CommonMask, CommonMask);
+      return Vec;
+    };
+    if (Action) {
+      SmallVector<int> InputMask;
+      Value *Vec = GetInput(VF <= CommonMask.size() ? &InputMask : nullptr);
       assert(VF > 0 &&
              "Expected vector length for the final value before action.");
       unsigned VecVF = cast<FixedVectorType>(Vec->getType())->getNumElements();
@@ -24890,47 +25334,48 @@ public:
         std::iota(ResizeMask.begin(), std::next(ResizeMask.begin(), VecVF), 0);
         Vec = createShuffle(Vec, nullptr, ResizeMask);
       }
-      Action(Vec, CommonMask, [this](Value *V1, Value *V2, ArrayRef<int> Mask) {
-        return createShuffle(V1, V2, Mask);
-      });
+      Action(Vec, CommonMask, InputMask,
+             [this](Value *V1, Value *V2, ArrayRef<int> Mask) {
+               return createShuffle(V1, V2, Mask);
+             });
       InVectors.front() = Vec;
     }
     if (!SubVectors.empty()) {
-      Value *Vec = InVectors.front();
-      if (InVectors.size() == 2) {
-        Vec = createShuffle(Vec, InVectors.back(), CommonMask);
-        InVectors.pop_back();
-      } else {
-        Vec = createShuffle(Vec, nullptr, CommonMask);
-      }
-      transformMaskAfterShuffle(CommonMask, CommonMask);
-      auto CreateSubVectors = [&](Value *Vec,
-                                  SmallVectorImpl<int> &CommonMask) {
+      SmallVector<int> Mask;
+      Value *Vec = GetInput(SubVectorsMask.empty() ? &Mask : nullptr);
+      auto CreateSubVectors = [&](Value *Vec) {
+        unsigned VecVF =
+            getNumElements(Vec->getType()) / getNumElements(ScalarTy);
+        if (isa<PoisonValue>(Vec)) {
+          Vec = nullptr;
+          Mask.assign(Mask.empty() ? VecVF : Mask.size(), PoisonMaskElem);
+        } else if (Mask.empty()) {
+          Mask.resize(VecVF);
+          std::iota(Mask.begin(), Mask.end(), 0);
+        }
         for (auto [E, Idx] : SubVectors) {
           Value *V = getVectorizedValue(*E);
-          unsigned InsertionIndex = Idx * getNumElements(ScalarTy);
-          // Use scalar version of the SCalarType to correctly handle shuffles
-          // for revectorization. The revectorization mode operates by the
-          // vectors, but here we need to operate on the scalars, because the
-          // masks were already transformed for the vector elements and we don't
-          // need doing this transformation again.
-          Type *OrigScalarTy = ScalarTy;
-          ScalarTy = ScalarTy->getScalarType();
-          Vec = createInsertVector(
-              Builder, Vec, V, InsertionIndex,
-              std::bind(&ShuffleInstructionBuilder::createShuffle, this, _1, _2,
-                        _3));
-          ScalarTy = OrigScalarTy;
-          if (!CommonMask.empty()) {
-            std::iota(std::next(CommonMask.begin(), Idx),
-                      std::next(CommonMask.begin(), Idx + E->getVectorFactor()),
+          unsigned Size = E->getVectorFactor();
+          unsigned Offset = Vec ? std::max(VecVF, Size) : 0;
+          std::iota(Mask.begin() + Idx, Mask.begin() + Idx + Size, Offset);
+          if (!CommonMask.empty())
+            std::iota(CommonMask.begin() + Idx, CommonMask.begin() + Idx + Size,
                       Idx);
+          // The first two subvectors can share a shuffle on a poison base.
+          if (!Vec && SubVectors.size() > 1) {
+            Vec = V;
+            VecVF = Size;
+            continue;
           }
+          Vec = Vec ? createShuffle(Vec, V, Mask)
+                    : createShuffle(V, nullptr, Mask);
+          VecVF = Mask.size();
+          std::iota(Mask.begin(), Mask.end(), 0);
         }
         return Vec;
       };
       if (SubVectorsMask.empty()) {
-        Vec = CreateSubVectors(Vec, CommonMask);
+        Vec = CreateSubVectors(Vec);
       } else {
         SmallVector<int> SVMask(CommonMask.size(), PoisonMaskElem);
         copy(SubVectorsMask, SVMask.begin());
@@ -24940,8 +25385,7 @@ public:
             I1 = I2 + CommonMask.size();
           }
         }
-        Value *InsertVec =
-            CreateSubVectors(PoisonValue::get(Vec->getType()), CommonMask);
+        Value *InsertVec = CreateSubVectors(PoisonValue::get(Vec->getType()));
         Vec = createShuffle(InsertVec, Vec, SVMask);
         transformMaskAfterShuffle(CommonMask, SVMask);
       }
@@ -25536,7 +25980,8 @@ ResTy BoUpSLP::processBuildVector(
     else
       Res = ShuffleBuilder.finalize(
           E->ReuseShuffleIndices, SubVectors, SubVectorsMask, E->Scalars.size(),
-          [&](Value *&Vec, SmallVectorImpl<int> &Mask, auto CreateShuffle) {
+          [&](Value *&Vec, SmallVectorImpl<int> &Mask, ArrayRef<int> InputMask,
+              auto CreateShuffle) {
             bool IsSplat = isSplat(NonConstants);
             SmallVector<int> BVMask(Mask.size(), PoisonMaskElem);
             TryPackScalars(NonConstants, BVMask, /*IsRootPoison=*/false);
@@ -25573,6 +26018,8 @@ ResTy BoUpSLP::processBuildVector(
               return SplatCost <= BVCost;
             };
             if (!IsSplat || Mask.size() <= 2 || !CheckIfSplatIsProfitable()) {
+              if (!InputMask.empty())
+                Vec = CreateShuffle(Vec, nullptr, InputMask);
               for (auto [Idx, I] : enumerate(BVMask))
                 if (I != PoisonMaskElem)
                   Mask[Idx] = I;
@@ -25592,15 +26039,22 @@ ResTy BoUpSLP::processBuildVector(
                                           PoisonValue::get(ScalarTy));
               Values[0] = V;
               Value *BV = ShuffleBuilder.gather(Values, BVMask.size());
-              SmallVector<int> SplatMask(BVMask.size(), PoisonMaskElem);
-              transform(BVMask, SplatMask.begin(), [](int I) {
-                return I == PoisonMaskElem ? PoisonMaskElem : 0;
-              });
-              if (!ShuffleVectorInst::isIdentityMask(SplatMask, VF))
-                BV = CreateShuffle(BV, nullptr, SplatMask);
-              for (auto [Idx, I] : enumerate(BVMask))
-                if (I != PoisonMaskElem)
-                  Mask[Idx] = BVMask.size() + Idx;
+              if (!InputMask.empty()) {
+                unsigned Offset = std::max(getNumElements(Vec->getType()),
+                                           getNumElements(BV->getType()));
+                for (auto [M, I, S] : zip_equal(Mask, InputMask, BVMask))
+                  M = S == PoisonMaskElem ? I : static_cast<int>(Offset);
+              } else {
+                SmallVector<int> SplatMask(BVMask.size(), PoisonMaskElem);
+                transform(BVMask, SplatMask.begin(), [](int I) {
+                  return I == PoisonMaskElem ? PoisonMaskElem : 0;
+                });
+                if (!ShuffleVectorInst::isIdentityMask(SplatMask, VF))
+                  BV = CreateShuffle(BV, nullptr, SplatMask);
+                for (auto [Idx, I] : enumerate(BVMask))
+                  if (I != PoisonMaskElem)
+                    Mask[Idx] = BVMask.size() + Idx;
+              }
               Vec = CreateShuffle(Vec, BV, Mask);
               for (auto [Idx, I] : enumerate(Mask))
                 if (I != PoisonMaskElem)
@@ -25753,10 +26207,10 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         assert(Opts.slp_revec && "Only supported by REVEC.");
         transformScalarShuffleIndiciesToVector(ScalarTyNumElements, Mask);
       }
-      Value *Vec = Builder.CreateShuffleVector(Op1, Mask);
-      Vec = createInsertVector(Builder, Vec, Op2,
-                               E->CombinedEntriesWithIndices.back().second *
-                                   ScalarTyNumElements);
+      Value *Vec = createShuffleVector(Builder, Op1, nullptr, Mask);
+      Vec = createInsertVectorShuffle(
+          Builder, Vec, Op2,
+          E->CombinedEntriesWithIndices.back().second * ScalarTyNumElements);
       E->VectorizedValue = Vec;
       return Vec;
     }
@@ -25768,15 +26222,15 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       SmallVector<int> Mask(CommonVF, PoisonMaskElem);
       copy(createReplicatedMask(Scale, OpTE1.getVectorFactor() * Scale),
            Mask.begin());
-      Op1 = Builder.CreateShuffleVector(Op1, Mask);
+      Op1 = createShuffleVector(Builder, Op1, nullptr, Mask);
     }
     if (getNumElements(Op2->getType()) != CommonVF) {
       SmallVector<int> Mask(CommonVF, PoisonMaskElem);
       copy(createReplicatedMask(Scale, OpTE2.getVectorFactor() * Scale),
            Mask.begin());
-      Op2 = Builder.CreateShuffleVector(Op2, Mask);
+      Op2 = createShuffleVector(Builder, Op2, nullptr, Mask);
     }
-    Value *Vec = Builder.CreateShuffleVector(Op1, Op2, E->getSplitMask());
+    Value *Vec = createShuffleVector(Builder, Op1, Op2, E->getSplitMask());
     E->VectorizedValue = Vec;
     return Vec;
   }
@@ -26275,18 +26729,18 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         std::pair<unsigned, bool> Res =
             Candidate.MinBWs.lookup(getOperandEntry(E, 1));
         assert(Res.first > 0 && "Expected item in MinBWs.");
-        V = Builder.CreateIntCast(
-            V,
-            getWidenedType(
-                ScalarTy,
-                cast<FixedVectorType>(V->getType())->getNumElements()),
-            Res.second);
+        V = emitAtHoistedInsertPoint(Builder, *LI, {V}, [&]() {
+          return Builder.CreateIntCast(
+              V,
+              getWidenedType(
+                  ScalarTy,
+                  cast<FixedVectorType>(V->getType())->getNumElements()),
+              Res.second);
+        });
       }
 
       // Create InsertVector shuffle if necessary
-      auto *FirstInsert = cast<Instruction>(*find_if(E->Scalars, [E](Value *V) {
-        return !is_contained(E->Scalars, cast<Instruction>(V)->getOperand(0));
-      }));
+      Instruction *FirstInsert = E->getFirstInsert();
       const unsigned NumScalars = E->Scalars.size();
       FixedVectorType *SrcVecTy = getInsertBuildVectorSrcTy(E);
       const unsigned NumElts = getNumElements(SrcVecTy);
@@ -26367,11 +26821,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         }
         if (!V2)
           V2 = PoisonValue::get(V->getType());
-        V = Builder.CreateShuffleVector(V, V2, InsertMask);
-        if (auto *I = dyn_cast<Instruction>(V)) {
-          GatherShuffleExtractSeq.insert(I);
-          CSEBlocks.insert(I->getParent());
-        }
+        V = createShuffleVector(Builder, V, V2, InsertMask);
       }
 
       SmallVector<int> InsertMask(NumElts, PoisonMaskElem);
@@ -26395,15 +26845,11 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
                   InsertMask[I] = I + NumElts;
               }
             }
-            V = Builder.CreateShuffleVector(
-                V,
-                IsFirstPoison.all() ? PoisonValue::get(V->getType())
-                                    : FirstInsert->getOperand(0),
-                InsertMask, cast<Instruction>(E->Scalars.back())->getName());
-            if (auto *I = dyn_cast<Instruction>(V)) {
-              GatherShuffleExtractSeq.insert(I);
-              CSEBlocks.insert(I->getParent());
-            }
+            Value *Op2 = IsFirstPoison.all() ? PoisonValue::get(V->getType())
+                                             : FirstInsert->getOperand(0);
+            V = createShuffleVector(
+                Builder, V, Op2, InsertMask,
+                cast<Instruction>(E->Scalars.back())->getName());
           }
         } else {
           SmallBitVector IsFirstPoison =
@@ -26414,13 +26860,9 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
             else
               InsertMask[I] += NumElts;
           }
-          V = Builder.CreateShuffleVector(
-              FirstInsert->getOperand(0), V, InsertMask,
+          V = createShuffleVector(
+              Builder, FirstInsert->getOperand(0), V, InsertMask,
               cast<Instruction>(E->Scalars.back())->getName());
-          if (auto *I = dyn_cast<Instruction>(V)) {
-            GatherShuffleExtractSeq.insert(I);
-            CSEBlocks.insert(I->getParent());
-          }
         }
       }
 
@@ -27373,10 +27815,10 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
           for (int &Mask : ThisMask)
             if (Mask != PoisonMaskElem)
               Mask = SVSrc->getMaskValue(Mask);
-          V = Builder.CreateShuffleVector(SVSrc->getOperand(0),
-                                          SVSrc->getOperand(1), ThisMask);
+          V = createShuffleVector(Builder, SVSrc->getOperand(0),
+                                  SVSrc->getOperand(1), ThisMask);
         } else {
-          V = Builder.CreateShuffleVector(Src, ThisMask);
+          V = createShuffleVector(Builder, Src, nullptr, ThisMask);
         }
         V = PropagateIRFlags(V);
         V = FinalShuffle(V, E);
@@ -27406,6 +27848,8 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
           transformScalarShuffleIndiciesToVector(VecTy->getNumElements(), Mask);
         }
 
+        bool Hoist = LI->getLoopFor(E->getMainOp()->getParent()) &&
+                     canHoistAltShuffle(*E);
         if (E->hasReassocScalars() && Instruction::isBinaryOp(E->getOpcode())) {
           // Peeled alternate chains are linearized completely: the operand
           // columns fold into one pure main-opcode chain and one pure
@@ -27426,14 +27870,22 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
             for (unsigned Idx : seq<unsigned>(E->getNumOperands())) {
               Value *Column = vectorizeOperand(E, Idx);
               if (Column->getType() != VecTy)
-                Column = Builder.CreateIntCast(Column, VecTy,
-                                               GetOperandSignedness(Idx));
+                Column =
+                    emitAtHoistedInsertPoint(Builder, *LI, {Column}, [&]() {
+                      return Builder.CreateIntCast(Column, VecTy,
+                                                   GetOperandSignedness(Idx));
+                    });
               if (!R) {
                 R = Column;
                 continue;
               }
-              R = Builder.CreateBinOp(
-                  static_cast<Instruction::BinaryOps>(Opcode), R, Column);
+              auto EmitBinOp = [&]() {
+                return Builder.CreateBinOp(
+                    static_cast<Instruction::BinaryOps>(Opcode), R, Column);
+              };
+              R = Hoist ? emitAtHoistedInsertPoint(Builder, *LI, {R, Column},
+                                                   EmitBinOp)
+                        : EmitBinOp();
               PropagateIRFlags(R, Opcode, FlagScalars);
               auto *I = dyn_cast<Instruction>(R);
               if (!I)
@@ -27441,18 +27893,12 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
               // Regrouping can invalidate flags even when each original
               // step was safe.
               I->dropPoisonGeneratingFlags();
-              GatherShuffleExtractSeq.insert(I);
-              CSEBlocks.insert(I->getParent());
             }
             return R;
           };
           Value *V0 = FoldColumns(E->getOpcode(), OpScalars);
           Value *V1 = FoldColumns(E->getAltOpcode(), AltScalars);
-          V = Builder.CreateShuffleVector(V0, V1, Mask);
-          if (auto *I = dyn_cast<Instruction>(V)) {
-            GatherShuffleExtractSeq.insert(I);
-            CSEBlocks.insert(I->getParent());
-          }
+          V = createShuffleVector(Builder, V0, V1, Mask);
           E->VectorizedValue = V;
           ++NumVectorInstructions;
           return V;
@@ -27489,24 +27935,67 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
               CastTy = LHS->getType();
           }
           if (LHS->getType() != CastTy)
-            LHS = Builder.CreateIntCast(LHS, CastTy, GetOperandSignedness(0));
+            LHS = emitAtHoistedInsertPoint(Builder, *LI, {LHS}, [&]() {
+              return Builder.CreateIntCast(LHS, CastTy,
+                                           GetOperandSignedness(0));
+            });
           if (RHS->getType() != CastTy)
-            RHS = Builder.CreateIntCast(RHS, CastTy, GetOperandSignedness(1));
+            RHS = emitAtHoistedInsertPoint(Builder, *LI, {RHS}, [&]() {
+              return Builder.CreateIntCast(RHS, CastTy,
+                                           GetOperandSignedness(1));
+            });
         }
+
+        auto EmitAltOp = [&](unsigned Opcode, ArrayRef<Value *> FlagScalars,
+                             function_ref<Value *()> Emit) -> Value * {
+          IRBuilderBase::InsertPointGuard Guard(Builder);
+          if (Hoist)
+            if (BasicBlock *PH = getHoistPreheader(
+                    *LI, Builder.GetInsertBlock(), {LHS, RHS}))
+              Builder.SetInsertPoint(PH->getTerminator());
+          Value *V = Emit();
+          if (!isa<Instruction>(V) || V == LHS)
+            return V;
+          auto *I = cast<Instruction>(PropagateIRFlags(V, Opcode, FlagScalars));
+          // Compare the final flags, including those dropped for narrow lanes.
+          if (auto *Prev = findOrHoistUser(
+                  I->getOpcode(), isa<Constant>(LHS) ? RHS : LHS,
+                  Builder.GetInsertBlock(), Builder.GetInsertPoint(),
+                  [&](const Instruction *Other) {
+                    return SLPEmittedGathers.contains(Other) &&
+                           Other->isIdenticalTo(I);
+                  })) {
+            I->eraseFromParent();
+            return Prev;
+          }
+          if (Instruction::isCast(Opcode))
+            ++NumVectorInstructions;
+          SLPEmittedGathers.insert(I);
+          return I;
+        };
 
         Value *V0, *V1;
         if (Instruction::isBinaryOp(E->getOpcode())) {
           FreezeExpandedOperands(LHS, RHS);
-          V0 = Builder.CreateBinOp(
-              static_cast<Instruction::BinaryOps>(E->getOpcode()), LHS, RHS);
-          V1 = Builder.CreateBinOp(
-              static_cast<Instruction::BinaryOps>(E->getAltOpcode()), LHS, RHS);
+          V0 = EmitAltOp(E->getOpcode(), OpScalars, [&]() {
+            return Builder.CreateBinOp(
+                static_cast<Instruction::BinaryOps>(E->getOpcode()), LHS, RHS);
+          });
+          V1 = EmitAltOp(E->getAltOpcode(), AltScalars, [&]() {
+            return Builder.CreateBinOp(
+                static_cast<Instruction::BinaryOps>(E->getAltOpcode()), LHS,
+                RHS);
+          });
         } else if (auto *CI0 = dyn_cast<CmpInst>(VL0)) {
           auto *AltCI = cast<CmpInst>(E->getAltOp());
           CmpInst::Predicate AltPred = AltCI->getPredicate();
           ExtendNarrowedCmpOperands({CI0->getPredicate(), AltPred}, LHS, RHS);
-          V0 = Builder.CreateCmp(CI0->getPredicate(), LHS, RHS);
-          V1 = Builder.CreateCmp(AltPred, LHS, RHS);
+          V0 = EmitAltOp(E->getOpcode(), OpScalars, [&]() {
+            return Builder.CreateCmp(CI0->getPredicate(), LHS, RHS);
+          });
+          V1 = EmitAltOp(E->getAltOpcode(), AltScalars, [&]() {
+            return Builder.CreateCmp(AltPred, LHS, RHS);
+          });
         } else {
           unsigned Opcode0 = E->getOpcode();
           unsigned Opcode1 = E->getAltOpcode();
@@ -27555,30 +28044,18 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
             ++NumVectorInstructions;
             return V;
           }
-          V0 = Builder.CreateCast(static_cast<Instruction::CastOps>(Opcode0),
-                                  LHS, VecTy);
-          V1 = Builder.CreateCast(static_cast<Instruction::CastOps>(Opcode1),
-                                  LHS, VecTy);
-          NumVectorInstructions += 2;
+          V0 = EmitAltOp(Opcode0, OpScalars, [&]() {
+            return Builder.CreateCast(
+                static_cast<Instruction::CastOps>(Opcode0), LHS, VecTy);
+          });
+          V1 = EmitAltOp(Opcode1, AltScalars, [&]() {
+            return Builder.CreateCast(
+                static_cast<Instruction::CastOps>(Opcode1), LHS, VecTy);
+          });
         }
-        // Add V0 and V1 to later analysis to try to find and remove matching
-        // instruction, if any.
-        for (Value *V : {V0, V1}) {
-          if (auto *I = dyn_cast<Instruction>(V)) {
-            GatherShuffleExtractSeq.insert(I);
-            CSEBlocks.insert(I->getParent());
-          }
-        }
-
-        PropagateIRFlags(V0, E->getOpcode(), OpScalars);
-        PropagateIRFlags(V1, E->getAltOpcode(), AltScalars);
 
         // Create shuffle to take alternate operations from the vector.
-        V = Builder.CreateShuffleVector(V0, V1, Mask);
-        if (auto *I = dyn_cast<Instruction>(V)) {
-          GatherShuffleExtractSeq.insert(I);
-          CSEBlocks.insert(I->getParent());
-        }
+        V = createShuffleVector(Builder, V0, V1, Mask);
       }
 
       E->VectorizedValue = V;
@@ -28430,8 +28907,8 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
         auto *Idx = dyn_cast<ConstantInt>(IE->getOperand(2));
         if (!Idx)
           return nullptr;
-        if (Idx->getZExtValue() == Lane)
-          return GatherShuffleExtractSeq.contains(IE) ? IE : nullptr;
+        if (Idx->equalsInt(Lane))
+          return Shared.CurrentTreeGatherInserts.contains(IE) ? IE : nullptr;
         V = IE->getOperand(0);
       } else if (auto *SV = dyn_cast<ShuffleVectorInst>(V)) {
         int Mask = SV->getMaskValue(Lane);
@@ -28546,6 +29023,45 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
   DenseMap<std::pair<Value *, Type *>, Value *> VectorCasts;
   SmallDenseSet<Value *, 4> ScalarsWithNullptrUser;
   SmallDenseSet<ExtractElementInst *, 4> IgnoredExtracts;
+  auto GetGatherShuffle = [&](InsertElementInst *IE) -> ShuffleVectorInst * {
+    if (!IE->hasOneUse() || !SLPEmittedGathers.contains(IE))
+      return nullptr;
+    auto *SV = dyn_cast<ShuffleVectorInst>(IE->user_back());
+    if (!SV || !SLPEmittedGathers.contains(SV) || isRemovedUser(SV) ||
+        isVectorized(SV) || isGathered(SV) ||
+        !isa<PoisonValue>(SV->getOperand(1)))
+      return nullptr;
+    return SV;
+  };
+  // Branch conditions and inputs to emitted gathers still need the scalar
+  // even if another tree uses the vector directly.
+  auto NeedsScalar = [&](const User *U) {
+    if (isa_and_nonnull<CondBrInst, SwitchInst>(U))
+      return true;
+    if (!U || !U->hasOneUse())
+      return false;
+    auto *IE = dyn_cast<InsertElementInst>(U->user_back());
+    return IE && IE->getOperand(1) == U && SLPEmittedGathers.contains(IE);
+  };
+  auto CreateExtract = [&](Value *Vec, Value *Index, User *U) -> Value * {
+    if (auto *Existing = findOrHoistUser(
+            Instruction::ExtractElement, Vec, Builder.GetInsertBlock(),
+            Builder.GetInsertPoint(), [&](const Instruction *EE) {
+              if (EE->getOperand(1) != Index)
+                return false;
+              if (EE->getParent() == Builder.GetInsertBlock() || NeedsScalar(U))
+                return true;
+              if (!EE->hasOneUser())
+                return false;
+              const User *Prev = *EE->user_begin();
+              return Prev == U || NeedsScalar(Prev);
+            }))
+      return Existing;
+    Value *Ex = Builder.CreateExtractElement(Vec, Index);
+    if (auto *EE = dyn_cast<ExtractElementInst>(Ex))
+      SLPEmittedGathers.insert(EE);
+    return Ex;
+  };
   // The copyable lanes are equal to their scalars. The vector is reused only
   // if its other lanes are extracted too.
   SmallPtrSet<const TreeEntry *, 4> ExtractedEntries;
@@ -28595,6 +29111,27 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
         auto *Inst = dyn_cast<Instruction>(Scalar);
         bool ReplaceInst =
             Inst && Shared.ExternalUsesAsOriginalScalar.contains(Inst);
+        IRBuilderBase::InsertPointGuard Guard(Builder);
+        Value *Index = nullptr;
+        if (!ReplaceInst) {
+          if (auto *ES = dyn_cast<ExtractElementInst>(Scalar);
+              ES && isa<Instruction>(Vec)) {
+            Value *V = ES->getVectorOperand();
+            auto *IVec = cast<Instruction>(Vec);
+            if (ArrayRef<TreeEntry *> TEs = getTreeEntries(V); !TEs.empty())
+              V = TEs.front()->VectorizedValue;
+            if (auto *IV = dyn_cast<Instruction>(V);
+                !IV || IV == Vec || IV->getParent() != IVec->getParent() ||
+                IV->comesBefore(IVec)) {
+              Vec = V;
+              Index = ES->getIndexOperand();
+            }
+          }
+          if (!ExternalUse.KeepInLoop)
+            if (BasicBlock *PH = getHoistPreheader(
+                    *LI, Builder.GetInsertBlock(), {Vec, Index}))
+              Builder.SetInsertPoint(PH->getTerminator());
+        }
         // For struct-typed scalars, the User must be an ExtractValueInst that
         // describes which struct field is being extracted. Copy its indices
         // into an owning SmallVector so the cache key survives erasure of the
@@ -28616,6 +29153,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
             Value *PrevV = EEIt->second.first;
             if (auto *I = dyn_cast<Instruction>(PrevV);
                 I && !ReplaceInst &&
+                I->getParent() == Builder.GetInsertBlock() &&
                 Builder.GetInsertPoint() != Builder.GetInsertBlock()->end() &&
                 Builder.GetInsertPoint()->comesBefore(I)) {
               // For struct extracts the cached extractelement depends on a
@@ -28638,11 +29176,15 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
               }
               I->moveBefore(*Builder.GetInsertPoint()->getParent(),
                             Builder.GetInsertPoint());
-              if (auto *CI = dyn_cast<Instruction>(EEIt->second.second))
-                CI->moveAfter(I);
             }
             Ex = PrevV;
-            ExV = EEIt->second.second ? EEIt->second.second : Ex;
+            ExV = EEIt->second.second;
+            // Reuse may have moved the extract to a dominating block.
+            if (auto *CI = dyn_cast<Instruction>(ExV);
+                CI && CI != Ex && !ReplaceInst &&
+                Builder.GetInsertPoint() != Builder.GetInsertBlock()->end() &&
+                Builder.GetInsertPoint()->comesBefore(CI))
+              CI->moveBefore(Builder.GetInsertPoint());
           }
         }
         if (!Ex) {
@@ -28660,27 +29202,6 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
                 CloneInst->takeName(Inst);
               Ex = CloneInst;
             }
-          } else if (auto *ES = dyn_cast<ExtractElementInst>(Scalar);
-                     ES && isa<Instruction>(Vec)) {
-            Value *V = ES->getVectorOperand();
-            auto *IVec = cast<Instruction>(Vec);
-            if (ArrayRef<TreeEntry *> ETEs = getTreeEntries(V); !ETEs.empty())
-              V = ETEs.front()->VectorizedValue;
-            if (auto *IV = dyn_cast<Instruction>(V);
-                !IV || IV == Vec || IV->getParent() != IVec->getParent() ||
-                IV->comesBefore(IVec))
-              Ex = Builder.CreateExtractElement(V, ES->getIndexOperand());
-            else
-              Ex = Builder.CreateExtractElement(Vec, ExternalUse.Lane);
-          } else if (auto *VecTy =
-                         dyn_cast<FixedVectorType>(Scalar->getType())) {
-            assert(Opts.slp_revec && "FixedVectorType is not expected.");
-            unsigned VecTyNumElements = VecTy->getNumElements();
-            // When REVEC is enabled, we need to extract a vector.
-            // Note: The element size of Scalar may be different from the
-            // element size of Vec.
-            Ex = createExtractVector(Builder, Vec, VecTyNumElements,
-                                     ExternalUse.Lane * VecTyNumElements);
           } else {
             if (isa<StructType>(Vec->getType())) {
               assert(isa<StructType>(Scalar->getType()) &&
@@ -28713,9 +29234,15 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
               // Note: The element size of Scalar may be different from the
               // element size of Vec.
               Ex = createExtractVector(Builder, Vec, VecTyNumElements,
-                                       ExternalUse.Lane * VecTyNumElements);
+                                       ExternalUse.Lane * VecTyNumElements,
+                                       [&](Value *V, ArrayRef<int> M) {
+                                         return createShuffleVector(Builder, V,
+                                                                    nullptr, M);
+                                       });
             } else {
-              Ex = Builder.CreateExtractElement(Vec, ExternalUse.Lane);
+              Ex = CreateExtract(
+                  Vec, Index ? Index : Builder.getInt64(ExternalUse.Lane),
+                  User);
             }
           }
           // If necessary, sign-extend or zero-extend ScalarRoot
@@ -28727,17 +29254,13 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
                 Ex, Scalar->getType(),
                 !isKnownNonNegative(Scalar, SimplifyQuery(*DL)));
           auto *I = dyn_cast<Instruction>(Ex);
-          ScalarToEEs[Key].try_emplace(I ? I->getParent() : &F->getEntryBlock(),
-                                       std::make_pair(Ex, ExV));
+          if (I &&
+              (ReplaceInst || (SLPEmittedGathers.contains(I) &&
+                               I->getParent() == Builder.GetInsertBlock())))
+            ScalarToEEs[Key].try_emplace(I->getParent(),
+                                         std::make_pair(Ex, ExV));
           if (Inst && ExV != Inst && ExV->getType() == Inst->getType())
             redirectDbgValues(*Inst, *ExV);
-        }
-        // The then branch of the previous if may produce constants, since 0
-        // operand might be a constant.
-        if (auto *ExI = dyn_cast<Instruction>(Ex);
-            ExI && !isa<PHINode>(ExI) && !mayHaveNonDefUseDependency(*ExI)) {
-          GatherShuffleExtractSeq.insert(ExI);
-          CSEBlocks.insert(ExI->getParent());
         }
         return ExV;
       }
@@ -28824,6 +29347,18 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
 
     if (auto *VU = dyn_cast<InsertElementInst>(User);
         VU && VU->getOperand(1) == Scalar) {
+      if (isa<Constant>(Vec)) {
+        if (auto *SV = GetGatherShuffle(VU);
+            SV && getSplatValue(SV) == Scalar) {
+          Builder.SetInsertPoint(VU);
+          Value *C = ExtractAndExtendIfNeeded(Vec);
+          SV->replaceAllUsesWith(
+              Builder.CreateVectorSplat(SV->getType()->getElementCount(), C));
+          eraseInstruction(SV);
+          eraseInstruction(VU);
+          continue;
+        }
+      }
       // Skip if the scalar is another vector op or Vec is not an instruction.
       if (!Scalar->getType()->isVectorTy() && isa<Instruction>(Vec)) {
         if (auto *FTy = dyn_cast<FixedVectorType>(User->getType())) {
@@ -28922,12 +29457,11 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
           if (UserI->getOpcode() == EI.UserTE->getOpcode() &&
               EI.EdgeIdx < UserI->getNumOperands() &&
               UserI->getOperand(EI.EdgeIdx) == Scalar &&
-              DT->dominates(CEVec, UserI)) {
-            NewInst = Builder.CreateExtractElement(
-                CEVec, CE->findLaneForValue(Scalar));
-            GatherShuffleExtractSeq.insert(cast<Instruction>(NewInst));
-            CSEBlocks.insert(UserI->getParent());
-          }
+              DT->dominates(CEVec, UserI))
+            NewInst = emitAtHoistedInsertPoint(Builder, *LI, {CEVec}, [&]() {
+              return CreateExtract(
+                  CEVec, Builder.getInt64(CE->findLaneForValue(Scalar)), User);
+            });
         }
         if (!NewInst)
           NewInst = ExtractAndExtendIfNeeded(Vec);
@@ -28950,42 +29484,19 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
   }
 
   auto CreateShuffle = [&](Value *V1, Value *V2, ArrayRef<int> Mask) {
-    SmallVector<int> CombinedMask1(Mask.size(), PoisonMaskElem);
-    SmallVector<int> CombinedMask2(Mask.size(), PoisonMaskElem);
-    int VF = cast<FixedVectorType>(V1->getType())->getNumElements();
-    for (int I = 0, E = Mask.size(); I < E; ++I) {
-      if (Mask[I] < VF)
-        CombinedMask1[I] = Mask[I];
-      else
-        CombinedMask2[I] = Mask[I] - VF;
-    }
     ShuffleInstructionBuilder ShuffleBuilder(
         cast<VectorType>(V1->getType())->getElementType(), Builder, *this);
-    ShuffleBuilder.add(V1, CombinedMask1);
     if (V2)
-      ShuffleBuilder.add(V2, CombinedMask2);
+      ShuffleBuilder.add(V1, V2, Mask);
+    else
+      ShuffleBuilder.add(V1, Mask);
     return ShuffleBuilder.finalize({}, {}, {});
   };
 
-  auto &&ResizeToVF = [&CreateShuffle](Value *Vec, ArrayRef<int> Mask,
-                                       bool ForSingleMask) {
+  auto ResizeToVF = [&CreateShuffle](Value *Vec, ArrayRef<int> Mask, bool) {
     unsigned VF = Mask.size();
-    unsigned VecVF = cast<FixedVectorType>(Vec->getType())->getNumElements();
-    if (VF != VecVF) {
-      if (any_of(Mask, [VF](int Idx) { return Idx >= static_cast<int>(VF); })) {
-        Vec = CreateShuffle(Vec, nullptr, Mask);
-        return std::make_pair(Vec, true);
-      }
-      if (!ForSingleMask) {
-        SmallVector<int> ResizeMask(VF, PoisonMaskElem);
-        for (unsigned I = 0; I < VF; ++I) {
-          if (Mask[I] != PoisonMaskElem)
-            ResizeMask[Mask[I]] = Mask[I];
-        }
-        Vec = CreateShuffle(Vec, nullptr, ResizeMask);
-      }
-    }
-
+    if (any_of(Mask, [VF](int Idx) { return Idx >= static_cast<int>(VF); }))
+      return std::make_pair(CreateShuffle(Vec, nullptr, Mask), true);
     return std::make_pair(Vec, false);
   };
   // Perform shuffling of the vectorize tree entries for better handling of
@@ -28997,9 +29508,31 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
     InsertElementInst *LastInsert = ShuffledInserts[I].InsertElements.back();
     Builder.SetInsertPoint(LastInsert);
     auto Vector = ShuffledInserts[I].ValueMasks.takeVector();
+    auto It = ShuffledInserts[I].InsertElements.rbegin();
+    InsertElementInst *II = LastInsert;
+    SmallVector<Instruction *> Inserts;
+    while (It != ShuffledInserts[I].InsertElements.rend()) {
+      assert(II && "Must be an insertelement instruction.");
+      if (*It == II)
+        ++It;
+      else
+        Inserts.push_back(II);
+      II = dyn_cast<InsertElementInst>(II->getOperand(0));
+    }
+    // A fully rebuilt vector can feed the gather's resize directly.
+    Instruction *Output = LastInsert;
+    if (Vector.size() == 1 && Inserts.empty() &&
+        !is_contained(Vector.front().second, PoisonMaskElem))
+      if (auto *SV = GetGatherShuffle(LastInsert);
+          SV && SV->isIdentityWithPadding()) {
+        Vector.front().second.resize(getNumElements(SV->getType()),
+                                     PoisonMaskElem);
+        Output = SV;
+      }
     Value *NewInst = performExtractsShuffleAction<Value>(
         MutableArrayRef(Vector.data(), Vector.size()),
-        FirstInsert->getOperand(0),
+        Output == LastInsert ? FirstInsert->getOperand(0)
+                             : PoisonValue::get(Output->getType()),
         [](Value *Vec) {
           return cast<VectorType>(Vec->getType())
               ->getElementCount()
@@ -29023,20 +29556,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
                                             : FirstInsert->getOperand(0),
                                Vals.back(), Mask);
         });
-    auto It = ShuffledInserts[I].InsertElements.rbegin();
     // Rebuild buildvector chain.
-    InsertElementInst *II = nullptr;
-    if (It != ShuffledInserts[I].InsertElements.rend())
-      II = *It;
-    SmallVector<Instruction *> Inserts;
-    while (It != ShuffledInserts[I].InsertElements.rend()) {
-      assert(II && "Must be an insertelement instruction.");
-      if (*It == II)
-        ++It;
-      else
-        Inserts.push_back(II);
-      II = dyn_cast<InsertElementInst>(II->getOperand(0));
-    }
     for (Instruction *II : reverse(Inserts)) {
       II->replaceUsesOfWith(II->getOperand(0), NewInst);
       if (auto *NewI = dyn_cast<Instruction>(NewInst))
@@ -29044,15 +29564,18 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
           II->moveAfter(NewI);
       NewInst = II;
     }
-    LastInsert->replaceAllUsesWith(NewInst);
+    Output->replaceAllUsesWith(NewInst);
+    if (Output != LastInsert)
+      eraseInstruction(Output);
     for (InsertElementInst *IE : reverse(ShuffledInserts[I].InsertElements)) {
-      IE->replaceUsesOfWith(IE->getOperand(0),
-                            PoisonValue::get(IE->getOperand(0)->getType()));
+      auto *Base = dyn_cast<ShuffleVectorInst>(IE->getOperand(0));
+      if (!Base || !SLPEmittedGathers.contains(Base))
+        IE->replaceUsesOfWith(IE->getOperand(0),
+                              PoisonValue::get(IE->getOperand(0)->getType()));
       IE->replaceUsesOfWith(IE->getOperand(1),
                             PoisonValue::get(IE->getOperand(1)->getType()));
       eraseInstruction(IE);
     }
-    CSEBlocks.insert(LastInsert->getParent());
   }
 
   SmallVector<Instruction *> RemovedInsts;
@@ -29291,162 +29814,6 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
     }
   }
   return Vec;
-}
-
-void BoUpSLP::optimizeGatherSequence() {
-  LLVM_DEBUG(dbgs() << "SLP: Optimizing " << GatherShuffleExtractSeq.size()
-                    << " gather sequences instructions.\n");
-  // LICM InsertElementInst sequences.
-  for (Instruction *I :
-       make_filter_range(GatherShuffleExtractSeq,
-                         [&](Instruction *I) { return !isDeleted(I); })) {
-    // Check if this block is inside a loop.
-    Loop *L = LI->getLoopFor(I->getParent());
-    if (!L)
-      continue;
-
-    // Check if it has a preheader.
-    BasicBlock *PreHeader = L->getLoopPreheader();
-    if (!PreHeader)
-      continue;
-
-    // If the vector or the element that we insert into it are
-    // instructions that are defined in this basic block then we can't
-    // hoist this instruction.
-    if (any_of(make_isa_range<Instruction>(I->operands()),
-               [L](Instruction *OpI) { return L->contains(OpI); }))
-      continue;
-
-    // We can hoist this instruction. Move it to the pre-header.
-    I->moveBefore(PreHeader->getTerminator()->getIterator());
-    CSEBlocks.insert(PreHeader);
-  }
-
-  // Make a list of all reachable blocks in our CSE queue.
-  SmallVector<const DomTreeNode *, 8> CSEWorkList;
-  CSEWorkList.reserve(CSEBlocks.size());
-  for (BasicBlock *BB : CSEBlocks)
-    if (DomTreeNode *N = DT->getNode(BB))
-      CSEWorkList.push_back(N);
-
-  // Sort blocks by domination. This ensures we visit a block after all blocks
-  // dominating it are visited.
-  llvm::sort(CSEWorkList, [](const DomTreeNode *A, const DomTreeNode *B) {
-    assert((A == B) == (A->getDFSNumIn() == B->getDFSNumIn()) &&
-           "Different nodes should have different DFS numbers");
-    return A->getDFSNumIn() < B->getDFSNumIn();
-  });
-
-  // Less defined shuffles can be replaced by the more defined copies.
-  // Between two shuffles one is less defined if it has the same vector operands
-  // and its mask indeces are the same as in the first one or undefs. E.g.
-  // shuffle %0, poison, <0, 0, 0, undef> is less defined than shuffle %0,
-  // poison, <0, 0, 0, 0>.
-  auto &&IsIdenticalOrLessDefined = [this](Instruction *I1, Instruction *I2,
-                                           SmallVectorImpl<int> &NewMask) {
-    if (I1->getType() != I2->getType())
-      return false;
-    auto *SI1 = dyn_cast<ShuffleVectorInst>(I1);
-    auto *SI2 = dyn_cast<ShuffleVectorInst>(I2);
-    if (!SI1 || !SI2)
-      return I1->isIdenticalTo(I2);
-    if (SI1->isIdenticalTo(SI2))
-      return true;
-    for (int I = 0, E = SI1->getNumOperands(); I < E; ++I)
-      if (SI1->getOperand(I) != SI2->getOperand(I))
-        return false;
-    // Check if the second instruction is more defined than the first one.
-    NewMask.assign(SI2->getShuffleMask().begin(), SI2->getShuffleMask().end());
-    ArrayRef<int> SM1 = SI1->getShuffleMask();
-    // Count trailing undefs in the mask to check the final number of used
-    // registers.
-    unsigned LastUndefsCnt = 0;
-    for (int I = 0, E = NewMask.size(); I < E; ++I) {
-      if (SM1[I] == PoisonMaskElem)
-        ++LastUndefsCnt;
-      else
-        LastUndefsCnt = 0;
-      if (NewMask[I] != PoisonMaskElem && SM1[I] != PoisonMaskElem &&
-          NewMask[I] != SM1[I])
-        return false;
-      if (NewMask[I] == PoisonMaskElem)
-        NewMask[I] = SM1[I];
-    }
-    // Check if the last undefs actually change the final number of used vector
-    // registers.
-    return SM1.size() - LastUndefsCnt > 1 &&
-           getNumberOfParts(SI1->getType(), SI1->getType()->getElementType()) ==
-               getNumberOfParts(getWidenedType(SI1->getType()->getElementType(),
-                                               SM1.size() - LastUndefsCnt),
-                                SI1->getType()->getElementType());
-  };
-  // Search over the gather/shuffle sequences and merge identical instructions.
-  // Only the instructions with the same opcode, type and constant lane can be
-  // merged, so the search is limited to the bucket of such instructions.
-  auto GetBucket = [](const Instruction *I) {
-    const Value *Lane = nullptr;
-    if (isa<InsertElementInst>(I))
-      Lane = I->getOperand(2);
-    else if (isa<ExtractElementInst>(I))
-      Lane = I->getOperand(1);
-    return std::make_tuple(I->getOpcode(), I->getType(),
-                           dyn_cast_if_present<Constant>(Lane));
-  };
-  SmallDenseMap<std::tuple<unsigned, Type *, const Constant *>,
-                SmallVector<Instruction *>>
-      Visited;
-  for (auto I = CSEWorkList.begin(), E = CSEWorkList.end(); I != E; ++I) {
-    assert(*I &&
-           (I == CSEWorkList.begin() || !DT->dominates(*I, *std::prev(I))) &&
-           "Worklist not sorted properly!");
-    BasicBlock *BB = (*I)->getBlock();
-    // For all instructions in blocks containing gather sequences:
-    for (Instruction &In : llvm::make_early_inc_range(*BB)) {
-      if (isDeleted(&In))
-        continue;
-      if (!isa<InsertElementInst, ExtractElementInst, ShuffleVectorInst>(&In) &&
-          !GatherShuffleExtractSeq.contains(&In))
-        continue;
-
-      // Check if we can replace this instruction with any of the
-      // visited instructions.
-      bool Replaced = false;
-      SmallVectorImpl<Instruction *> &Bucket = Visited[GetBucket(&In)];
-      for (Instruction *&V : Bucket) {
-        SmallVector<int> NewMask;
-        if (IsIdenticalOrLessDefined(&In, V, NewMask) &&
-            DT->dominates(V->getParent(), In.getParent())) {
-          In.replaceAllUsesWith(V);
-          eraseInstruction(&In);
-          if (auto *SI = dyn_cast<ShuffleVectorInst>(V))
-            if (!NewMask.empty())
-              SI->setShuffleMask(NewMask);
-          Replaced = true;
-          break;
-        }
-        if (isa<ShuffleVectorInst>(In) && isa<ShuffleVectorInst>(V) &&
-            GatherShuffleExtractSeq.contains(V) &&
-            IsIdenticalOrLessDefined(V, &In, NewMask) &&
-            DT->dominates(In.getParent(), V->getParent())) {
-          In.moveAfter(V);
-          V->replaceAllUsesWith(&In);
-          eraseInstruction(V);
-          if (auto *SI = dyn_cast<ShuffleVectorInst>(&In))
-            if (!NewMask.empty())
-              SI->setShuffleMask(NewMask);
-          V = &In;
-          Replaced = true;
-          break;
-        }
-      }
-      if (!Replaced) {
-        assert(!is_contained(Bucket, &In));
-        Bucket.push_back(&In);
-      }
-    }
-  }
-  CSEBlocks.clear();
-  GatherShuffleExtractSeq.clear();
 }
 
 BoUpSLP::ScheduleBundle &BoUpSLP::BlockScheduling::buildBundle(
@@ -32050,10 +32417,8 @@ bool SLPVectorizerPass::runImpl(Function &F, ScalarEvolution *SE_,
     }
   }
 
-  if (Changed) {
-    R.optimizeGatherSequence();
+  if (Changed)
     LLVM_DEBUG(dbgs() << "SLP: vectorized \"" << F.getName() << "\"\n");
-  }
   // Propagate whether runtime alias check versioning changed the CFG, so the
   // caller can drop CFG-analysis preservation only when necessary.
   CFGChanged = R.isCFGChanged();

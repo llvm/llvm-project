@@ -614,9 +614,7 @@ define <3 x i8> @odd_lanes_majority(<4 x i64> %va, <4 x i64> %vb) {
 ; CHECK-LABEL: define <3 x i8> @odd_lanes_majority(
 ; CHECK-SAME: <4 x i64> [[VA:%.*]], <4 x i64> [[VB:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TMP0:%.*]] = shufflevector <4 x i64> [[VA]], <4 x i64> poison, <3 x i32> <i32 poison, i32 1, i32 2>
 ; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i64> [[VA]], <4 x i64> <i64 0, i64 poison, i64 poison, i64 poison>, <3 x i32> <i32 4, i32 1, i32 2>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i64> [[VB]], <4 x i64> poison, <3 x i32> <i32 poison, i32 1, i32 2>
 ; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i64> [[VB]], <4 x i64> <i64 1, i64 poison, i64 poison, i64 poison>, <3 x i32> <i32 4, i32 1, i32 2>
 ; CHECK-NEXT:    [[TMP4:%.*]] = icmp ult <3 x i64> [[TMP1]], [[TMP3]]
 ; CHECK-NEXT:    [[TMP5:%.*]] = zext <3 x i1> [[TMP4]] to <3 x i8>

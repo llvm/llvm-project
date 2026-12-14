@@ -32,16 +32,15 @@ define void @minbw_extract_siblings(ptr %p, ptr %out, i1 %cond, i1 %loopc) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = or <4 x i8> [[TMP0]], <i8 1, i8 2, i8 3, i8 4>
 ; CHECK-NEXT:    store <4 x i8> [[TMP1]], ptr [[OUT]], align 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = extractelement <4 x i8> [[TMP1]], i64 0
+; CHECK-NEXT:    [[TMP3:%.*]] = zext i8 [[TMP2]] to i32
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    br i1 [[COND]], label %[[LEFT:.*]], label %[[RIGHT:.*]]
 ; CHECK:       [[LEFT]]:
-; CHECK-NEXT:    [[TMP3:%.*]] = zext i8 [[TMP2]] to i32
 ; CHECK-NEXT:    store i32 [[TMP3]], ptr [[OUT]], align 4
 ; CHECK-NEXT:    br label %[[LATCH:.*]]
 ; CHECK:       [[RIGHT]]:
-; CHECK-NEXT:    [[TMP4:%.*]] = zext i8 [[TMP2]] to i32
-; CHECK-NEXT:    store i32 [[TMP4]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store i32 [[TMP3]], ptr [[OUT]], align 4
 ; CHECK-NEXT:    br label %[[LATCH]]
 ; CHECK:       [[LATCH]]:
 ; CHECK-NEXT:    br i1 [[LOOPC]], label %[[LOOP]], label %[[EXIT:.*]]
@@ -160,13 +159,8 @@ define void @reused_shuffle_enables_vec(<4 x i32> %v1, <4 x i32> %v2, ptr %p, pt
 ; CHECK-NEXT:    [[E3:%.*]] = extractelement <4 x i32> [[V2]], i32 2
 ; CHECK-NEXT:    call void @use(i32 [[E0]], i32 [[E1]])
 ; CHECK-NEXT:    call void @use(i32 [[E2]], i32 [[E3]])
-; CHECK-NEXT:    [[A0:%.*]] = add i32 [[E0]], 1
-; CHECK-NEXT:    [[A1:%.*]] = add i32 [[E1]], 2
-; CHECK-NEXT:    [[A2:%.*]] = add i32 [[E2]], 3
-; CHECK-NEXT:    [[A3:%.*]] = add i32 [[E3]], 4
-; CHECK-NEXT:    [[R0:%.*]] = or i32 [[A0]], [[A1]]
-; CHECK-NEXT:    [[R1:%.*]] = or i32 [[R0]], [[A2]]
-; CHECK-NEXT:    [[TMP1:%.*]] = or i32 [[R1]], [[A3]]
+; CHECK-NEXT:    [[TMP0:%.*]] = add <4 x i32> [[PRE]], <i32 1, i32 2, i32 3, i32 4>
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> [[TMP0]])
 ; CHECK-NEXT:    store i32 [[TMP1]], ptr [[P]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -557,24 +551,33 @@ define void @high_pressure_hoisted_wide_gather(
 ; CHECK-LABEL: define void @high_pressure_hoisted_wide_gather(
 ; CHECK-SAME: ptr noalias [[IN:%.*]], ptr noalias [[OUT:%.*]], ptr noalias [[EXTRA:%.*]], <2 x double> [[V0:%.*]], <2 x double> [[V1:%.*]], double [[B:%.*]], i64 [[M:%.*]], i64 [[N:%.*]], double [[D00:%.*]], double [[D01:%.*]], double [[D02:%.*]], double [[D03:%.*]], double [[D04:%.*]], double [[D05:%.*]], double [[D06:%.*]], double [[D07:%.*]], double [[D08:%.*]], double [[D09:%.*]], double [[D10:%.*]], double [[D11:%.*]], double [[D12:%.*]], double [[D13:%.*]], double [[D14:%.*]], double [[D15:%.*]], double [[D16:%.*]], double [[D17:%.*]], double [[D18:%.*]], double [[D19:%.*]], double [[D20:%.*]], double [[D21:%.*]], double [[D22:%.*]], double [[D23:%.*]], double [[D24:%.*]], double [[D25:%.*]], double [[D26:%.*]], double [[D27:%.*]], double [[D28:%.*]], double [[D29:%.*]], double [[D30:%.*]], double [[D31:%.*]], double [[D32:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[A:%.*]] = extractelement <2 x double> [[V0]], i64 0
+; CHECK-NEXT:    [[C:%.*]] = extractelement <2 x double> [[V1]], i64 0
 ; CHECK-NEXT:    br label %[[OUTER:.*]]
 ; CHECK:       [[OUTER]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = shufflevector <2 x double> [[V0]], <2 x double> [[V1]], <4 x i32> <i32 poison, i32 0, i32 poison, i32 2>
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x double> [[TMP0]], <4 x double> <double 1.000000e+00, double poison, double poison, double poison>, <4 x i32> <i32 4, i32 1, i32 poison, i32 3>
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x double> [[TMP1]], double [[B]], i64 2
 ; CHECK-NEXT:    br label %[[INNER:.*]]
 ; CHECK:       [[INNER]]:
 ; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[J_NEXT:%.*]], %[[INNER]] ]
 ; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds double, ptr [[IN]], i64 [[J]]
 ; CHECK-NEXT:    [[X:%.*]] = load double, ptr [[P]], align 8
+; CHECK-NEXT:    [[K1:%.*]] = add nuw nsw i64 [[J]], 1
+; CHECK-NEXT:    [[K2:%.*]] = add nuw nsw i64 [[J]], 2
+; CHECK-NEXT:    [[K3:%.*]] = add nuw nsw i64 [[J]], 3
 ; CHECK-NEXT:    [[Q0:%.*]] = getelementptr inbounds double, ptr [[OUT]], i64 [[J]]
-; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x double> <double 0.000000e+00, double poison, double poison, double poison>, double [[X]], i64 1
-; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x double> [[TMP3]], <4 x double> poison, <4 x i32> <i32 0, i32 1, i32 1, i32 1>
-; CHECK-NEXT:    [[TMP5:%.*]] = fmul fast <4 x double> [[TMP4]], [[TMP2]]
-; CHECK-NEXT:    store <4 x double> [[TMP5]], ptr [[Q0]], align 8
-; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <4 x double> [[TMP5]], <4 x double> poison, <2 x i32> <i32 2, i32 3>
-; CHECK-NEXT:    store <2 x double> [[TMP6]], ptr [[EXTRA]], align 8
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds double, ptr [[OUT]], i64 [[K1]]
+; CHECK-NEXT:    [[Q2:%.*]] = getelementptr inbounds double, ptr [[OUT]], i64 [[K2]]
+; CHECK-NEXT:    [[Q3:%.*]] = getelementptr inbounds double, ptr [[OUT]], i64 [[K3]]
+; CHECK-NEXT:    [[M1:%.*]] = fmul fast double [[X]], [[A]]
+; CHECK-NEXT:    [[M2:%.*]] = fmul fast double [[X]], [[B]]
+; CHECK-NEXT:    [[M3:%.*]] = fmul fast double [[X]], [[C]]
+; CHECK-NEXT:    store double 0.000000e+00, ptr [[Q0]], align 8
+; CHECK-NEXT:    store double [[M1]], ptr [[Q1]], align 8
+; CHECK-NEXT:    store double [[M2]], ptr [[Q2]], align 8
+; CHECK-NEXT:    store double [[M3]], ptr [[Q3]], align 8
+; CHECK-NEXT:    [[E1:%.*]] = getelementptr inbounds double, ptr [[EXTRA]], i64 1
+; CHECK-NEXT:    store double [[M2]], ptr [[EXTRA]], align 8
+; CHECK-NEXT:    store double [[M3]], ptr [[E1]], align 8
 ; CHECK-NEXT:    [[S00:%.*]] = fadd double [[X]], [[D00]]
 ; CHECK-NEXT:    [[S01:%.*]] = fadd double [[S00]], [[D01]]
 ; CHECK-NEXT:    [[S02:%.*]] = fadd double [[S01]], [[D02]]
@@ -710,16 +713,16 @@ exit:
 define void @low_pressure_hoisted_wide_gather(
 ; CHECK-LABEL: define void @low_pressure_hoisted_wide_gather(
 ; CHECK-SAME: ptr noalias [[IN:%.*]], ptr noalias [[OUT:%.*]], ptr noalias [[EXTRA:%.*]], <2 x double> [[V0:%.*]], <2 x double> [[V1:%.*]], double [[B:%.*]], i64 [[M:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    br label %[[OUTER:.*]]
-; CHECK:       [[OUTER]]:
-; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
+; CHECK-NEXT:  [[OUTER:.*]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = shufflevector <2 x double> [[V0]], <2 x double> [[V1]], <4 x i32> <i32 poison, i32 0, i32 poison, i32 2>
 ; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x double> [[TMP0]], <4 x double> <double 1.000000e+00, double poison, double poison, double poison>, <4 x i32> <i32 4, i32 1, i32 poison, i32 3>
 ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x double> [[TMP1]], double [[B]], i64 2
 ; CHECK-NEXT:    br label %[[INNER:.*]]
 ; CHECK:       [[INNER]]:
-; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[J_NEXT:%.*]], %[[INNER]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
+; CHECK-NEXT:    br label %[[INNER1:.*]]
+; CHECK:       [[INNER1]]:
+; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[INNER]] ], [ [[J_NEXT:%.*]], %[[INNER1]] ]
 ; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds double, ptr [[IN]], i64 [[J]]
 ; CHECK-NEXT:    [[X:%.*]] = load double, ptr [[P]], align 8
 ; CHECK-NEXT:    [[Q0:%.*]] = getelementptr inbounds double, ptr [[OUT]], i64 [[J]]
@@ -731,11 +734,11 @@ define void @low_pressure_hoisted_wide_gather(
 ; CHECK-NEXT:    store <2 x double> [[TMP6]], ptr [[EXTRA]], align 8
 ; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 4
 ; CHECK-NEXT:    [[J_DONE:%.*]] = icmp uge i64 [[J_NEXT]], [[N]]
-; CHECK-NEXT:    br i1 [[J_DONE]], label %[[OUTER_LATCH]], label %[[INNER]]
+; CHECK-NEXT:    br i1 [[J_DONE]], label %[[OUTER_LATCH]], label %[[INNER1]]
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[I_DONE:%.*]] = icmp uge i64 [[I_NEXT]], [[M]]
-; CHECK-NEXT:    br i1 [[I_DONE]], label %[[EXIT:.*]], label %[[OUTER]]
+; CHECK-NEXT:    br i1 [[I_DONE]], label %[[EXIT:.*]], label %[[INNER]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;

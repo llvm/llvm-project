@@ -13,7 +13,6 @@ define i64 @test(ptr %p, ptr %q) {
 ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i64> [[TMP1]], i64 [[V686]], i64 1
 ; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x i64> @llvm.umax.v2i64(<2 x i64> [[TMP2]], <2 x i64> zeroinitializer)
 ; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <8 x i64> <i64 poison, i64 poison, i64 0, i64 -9223372036854775808, i64 poison, i64 0, i64 poison, i64 0>, i64 0, i64 4
-; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <2 x i64> [[TMP3]], <2 x i64> poison, <8 x i32> <i32 poison, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <2 x i64> [[TMP3]], <2 x i64> poison, <8 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <8 x i64> [[TMP4]], <8 x i64> [[TMP6]], <8 x i32> <i32 poison, i32 poison, i32 2, i32 3, i32 4, i32 5, i32 9, i32 7>
 ; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <2 x i64> [[TMP0]], <2 x i64> poison, <8 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>

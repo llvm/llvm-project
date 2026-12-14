@@ -3,9 +3,9 @@
 
 declare void @g()
 
-; A loop-invariant buildvector (%b,%c) feeding the vectorized fmul is hoisted
-; to the preheader by optimizeGatherSequence, so its vector value is live
-; across the call in the loop body and must be spilled/reloaded around it.
+; A loop-invariant buildvector (%b,%c) feeding the vectorized fmul is emitted
+; in the preheader, so its vector value is live across the call in the loop
+; body and must be spilled/reloaded around it.
 ; Charging that keep-live cost makes this marginal tree unprofitable, so it
 ; must stay scalar.
 define void @invariant_gather_over_call(ptr %out, ptr %in, double %a, double %b, double %c, double %d, i64 %n) {

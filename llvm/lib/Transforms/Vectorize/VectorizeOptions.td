@@ -259,13 +259,8 @@ defm : ValueField<"slp-min-tree-size", "unsigned", "3",
   "Only vectorize small trees if they are fully vectorizable">;
 defm : BoolField<"slp-non-vectorizables-as-reductions", "false",
   "Use  non-vectorizable instructions as potential reduction roots">;
-// Refine the loop-aware cost scaling of gather/buildvector tree entries by
-// using the per-lane execution scale of the operand that feeds each lane,
-// instead of a single whole-entry scale. This matches the LICM hoisting
-// performed by optimizeGatherSequence() at codegen time: lanes whose operands
-// are loop-invariant in an inner loop contribute the outer loop's execution
-// scale rather than the inner loop's, which avoids over-costing buildvectors
-// that bridge values from outer loop nests into an inner loop.
+// Charge each gather lane at the loop depth of its operand. Invariant lanes
+// can be inserted in the preheader before the loop-dependent lanes.
 defm : BoolField<"slp-per-lane-gather-scale", "true",
   "Use per-lane execution scale for gather/buildvector tree entries to model LICM-hoistable buildvector sequences">;
 defm : ValueField<"slp-phi-list-budget", "unsigned", "1024",

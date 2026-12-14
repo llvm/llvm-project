@@ -11,8 +11,6 @@ define i32 @test(i1 %tobool46.not) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = phi <2 x i32> [ zeroinitializer, %[[ENTRY]] ], [ zeroinitializer, %[[IF_END44]] ]
 ; CHECK-NEXT:    [[TMP0:%.*]] = shufflevector <2 x i32> [[TMP1]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 1, i32 0>
 ; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> poison, <4 x i32> <i32 1, i32 0, i32 3, i32 2>
-; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i32> [[TMP0]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i32> [[TMP3]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i32> [[TMP0]], <4 x i32> [[TMP3]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
 ; CHECK-NEXT:    br i1 false, label %[[IF_END3:.*]], label %[[IF_END51:.*]]
 ; CHECK:       [[IF_END3]]:
@@ -22,18 +20,16 @@ define i32 @test(i1 %tobool46.not) {
 ; CHECK:       [[IF_END44]]:
 ; CHECK-NEXT:    br i1 [[TOBOOL46_NOT]], label %[[AA]], label %[[U]]
 ; CHECK:       [[AA]]:
-; CHECK-NEXT:    [[TMP15:%.*]] = phi <4 x i32> [ zeroinitializer, %[[IF_END3]] ], [ zeroinitializer, %[[IF_END44]] ]
+; CHECK-NEXT:    [[TMP5:%.*]] = phi <4 x i32> [ zeroinitializer, %[[IF_END3]] ], [ zeroinitializer, %[[IF_END44]] ]
 ; CHECK-NEXT:    [[TMP16:%.*]] = phi <4 x i32> [ zeroinitializer, %[[IF_END3]] ], [ zeroinitializer, %[[IF_END44]] ]
 ; CHECK-NEXT:    [[TMP8:%.*]] = phi <4 x i32> [ zeroinitializer, %[[IF_END3]] ], [ zeroinitializer, %[[IF_END44]] ]
 ; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i32> [[TMP16]], <4 x i32> poison, <4 x i32> <i32 1, i32 0, i32 3, i32 2>
-; CHECK-NEXT:    [[TMP9:%.*]] = shufflevector <4 x i32> [[TMP8]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP10:%.*]] = shufflevector <4 x i32> [[TMP7]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP13:%.*]] = shufflevector <4 x i32> [[TMP8]], <4 x i32> [[TMP7]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
 ; CHECK-NEXT:    br i1 false, label %[[IF_END51]], label %[[V:.*]]
 ; CHECK:       [[V]]:
 ; CHECK-NEXT:    br label %[[IF_END51]]
 ; CHECK:       [[IF_END51]]:
-; CHECK-NEXT:    [[TMP14:%.*]] = phi <4 x i32> [ [[TMP15]], %[[AA]] ], [ [[TMP16]], %[[V]] ], [ [[TMP2]], %[[U]] ]
+; CHECK-NEXT:    [[TMP10:%.*]] = phi <4 x i32> [ [[TMP5]], %[[AA]] ], [ [[TMP16]], %[[V]] ], [ [[TMP2]], %[[U]] ]
 ; CHECK-NEXT:    [[TMP11:%.*]] = phi <8 x i32> [ [[TMP13]], %[[AA]] ], [ zeroinitializer, %[[V]] ], [ [[TMP6]], %[[U]] ]
 ; CHECK-NEXT:    [[TMP12:%.*]] = call i32 @llvm.vector.reduce.or.v8i32(<8 x i32> [[TMP11]])
 ; CHECK-NEXT:    ret i32 [[TMP12]]

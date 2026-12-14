@@ -356,9 +356,8 @@ RecurKind getRdxKind(Value *V) {
   if (auto *Select = dyn_cast<SelectInst>(I)) {
     // Try harder: look for min/max pattern based on instructions producing
     // same values such as: select ((cmp Inst1, Inst2), Inst1, Inst2).
-    // During the intermediate stages of SLP, it's very common to have
-    // pattern like this (since optimizeGatherSequence is run only once
-    // at the end):
+    // During intermediate stages of SLP, separate trees can produce distinct
+    // identical extractelement instructions:
     // %1 = extractelement <2 x i32> %a, i32 0
     // %2 = extractelement <2 x i32> %a, i32 1
     // %cond = icmp sgt i32 %1, %2

@@ -56,7 +56,6 @@ define fastcc i1 @test(ptr %0, i64 %1, i64 %2, i64 %3, i64 %4) {
 ; CHECK-NEXT:    [[TMP48:%.*]] = insertelement <8 x i64> <i64 poison, i64 poison, i64 poison, i64 poison, i64 poison, i64 0, i64 0, i64 1>, i64 [[TMP4]], i64 4
 ; CHECK-NEXT:    [[TMP49:%.*]] = shufflevector <4 x i64> [[TMP47]], <4 x i64> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP50:%.*]] = shufflevector <8 x i64> [[TMP48]], <8 x i64> [[TMP49]], <8 x i32> <i32 8, i32 9, i32 10, i32 11, i32 4, i32 5, i32 6, i32 7>
-; CHECK-NEXT:    [[TMP51:%.*]] = shufflevector <4 x i64> [[TMP46]], <4 x i64> poison, <8 x i32> <i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 1, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP52:%.*]] = shufflevector <4 x i64> [[TMP46]], <4 x i64> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP53:%.*]] = shufflevector <8 x i64> [[TMP52]], <8 x i64> <i64 15, i64 15, i64 15, i64 15, i64 15, i64 poison, i64 poison, i64 poison>, <8 x i32> <i32 8, i32 9, i32 10, i32 11, i32 12, i32 1, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP54:%.*]] = insertelement <8 x i64> [[TMP53]], i64 [[TMP1]], i64 6

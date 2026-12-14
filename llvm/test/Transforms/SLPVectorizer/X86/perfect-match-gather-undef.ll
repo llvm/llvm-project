@@ -48,7 +48,6 @@ define i8 @test(i1 %a4, i1 %tobool.not, i8 %sel18.sroa.0.0.peel, ptr %g4) {
 ; CHECK-NEXT:    [[TMP19:%.*]] = extractelement <2 x i8> [[TMP5]], i64 0
 ; CHECK-NEXT:    br i1 [[A4]], label %[[LBL_BR73]], label %[[IF_END15:.*]]
 ; CHECK:       [[IF_END15]]:
-; CHECK-NEXT:    [[TMP20:%.*]] = shufflevector <2 x i8> [[TMP6]], <2 x i8> poison, <4 x i32> <i32 0, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP21:%.*]] = shufflevector <4 x i8> <i8 0, i8 0, i8 poison, i8 0>, <4 x i8> [[TMP8]], <4 x i32> <i32 0, i32 1, i32 4, i32 3>
 ; CHECK-NEXT:    br label %[[LBL_BR73]]
 ; CHECK:       [[LBL_BR73]]:

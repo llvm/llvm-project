@@ -14,9 +14,7 @@ define i32 @test(i32 %x, ptr %p, i1 %c0, i1 %c1, i1 %c2, i1 %c3) {
 ; CHECK-NEXT:    [[TMP4:%.*]] = load <2 x i32>, ptr getelementptr inbounds nuw (i8, ptr @d, i64 240), align 16
 ; CHECK-NEXT:    [[LDP:%.*]] = load i32, ptr [[P]], align 4
 ; CHECK-NEXT:    [[TMP5:%.*]] = load <4 x i32>, ptr getelementptr inbounds nuw (i8, ptr @d, i64 176), align 16
-; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i32> [[TMP5]], <4 x i32> poison, <3 x i32> <i32 3, i32 2, i32 poison>
 ; CHECK-NEXT:    [[TMP7:%.*]] = insertelement <4 x i32> poison, i32 [[LDP]], i64 0
-; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <4 x i32> [[TMP7]], <4 x i32> poison, <3 x i32> <i32 poison, i32 poison, i32 0>
 ; CHECK-NEXT:    [[TMP9:%.*]] = shufflevector <4 x i32> [[TMP5]], <4 x i32> [[TMP7]], <3 x i32> <i32 3, i32 2, i32 4>
 ; CHECK-NEXT:    [[TMP10:%.*]] = shufflevector <3 x i32> [[TMP9]], <3 x i32> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 2>
 ; CHECK-NEXT:    [[TMP11:%.*]] = or <4 x i32> [[TMP10]], <i32 0, i32 1, i32 0, i32 0>

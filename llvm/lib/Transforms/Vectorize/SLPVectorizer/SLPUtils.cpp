@@ -717,6 +717,8 @@ Value *createInsertVector(
   if (isa<PoisonValue>(Vec)) {
     auto *Begin = std::next(Mask.begin(), Index);
     std::iota(Begin, std::next(Begin, SubVecVF), 0);
+    if (Generator)
+      return Generator(V, nullptr, Mask);
     Vec = Builder.CreateShuffleVector(V, Mask);
     return Vec;
   }
@@ -733,10 +735,14 @@ Value *createInsertVector(
   return Builder.CreateShuffleVector(Vec, V, Mask);
 }
 
-Value *createExtractVector(IRBuilderBase &Builder, Value *Vec,
-                           unsigned SubVecVF, unsigned Index) {
+Value *
+createExtractVector(IRBuilderBase &Builder, Value *Vec, unsigned SubVecVF,
+                    unsigned Index,
+                    function_ref<Value *(Value *, ArrayRef<int>)> Generator) {
   SmallVector<int> Mask(SubVecVF, PoisonMaskElem);
   std::iota(Mask.begin(), Mask.end(), Index);
+  if (Generator)
+    return Generator(Vec, Mask);
   return Builder.CreateShuffleVector(Vec, Mask);
 }
 
@@ -1685,14 +1691,52 @@ std::optional<unsigned> getAggregateSize(Instruction *InsertInst) {
 }
 
 const Loop *findInnermostNonInvariantLoop(const Loop *L, ArrayRef<Value *> VL) {
+  return findInnermostNonInvariantLoop(
+      L, [VL](const Loop *CurL) { return hasLoopVariantOp(CurL, VL); });
+}
+
+const Loop *findInnermostNonInvariantLoop(
+    const Loop *L, function_ref<bool(const Loop *)> HasLoopVariantOp) {
   assert(L && "Expected valid loop");
-  auto IsLoopInvariant = [&](const Loop *L, ArrayRef<Value *> VL) {
-    return all_of(make_isa_range<Instruction>(VL),
-                  [L](Instruction *I) { return L->isLoopInvariant(I); });
-  };
-  while (L && IsLoopInvariant(L, VL))
+  while (L && !HasLoopVariantOp(L))
     L = L->getParentLoop();
   return L;
+}
+
+bool hasLoopVariantOp(const Loop *L, ArrayRef<Value *> Ops) {
+  return any_of(Ops, [L](Value *V) {
+    auto *OpI = dyn_cast_if_present<Instruction>(V);
+    return OpI && L->contains(OpI);
+  });
+}
+
+BasicBlock *getHoistPreheader(const LoopInfo &LI, BasicBlock *CurBB,
+                              ArrayRef<Value *> Ops) {
+  BasicBlock *PreHeader = nullptr;
+  for (Loop *L = LI.getLoopFor(CurBB); L && !hasLoopVariantOp(L, Ops);
+       L = L->getParentLoop())
+    if (BasicBlock *PH = L->getLoopPreheader())
+      PreHeader = PH;
+  return PreHeader;
+}
+
+std::pair<BasicBlock *, BasicBlock::iterator>
+getHoistedInsertPoint(const LoopInfo &LI, BasicBlock *InsertBB,
+                      BasicBlock::iterator IP, ArrayRef<Value *> Ops) {
+  if (BasicBlock *PH = getHoistPreheader(LI, InsertBB, Ops))
+    return {PH, PH->getTerminator()->getIterator()};
+  return {InsertBB, IP};
+}
+
+Value *emitAtHoistedInsertPoint(IRBuilderBase &B, const LoopInfo &LI,
+                                ArrayRef<Value *> Ops,
+                                function_ref<Value *()> Emit) {
+  if (BasicBlock *PreHeader = getHoistPreheader(LI, B.GetInsertBlock(), Ops)) {
+    IRBuilderBase::InsertPointGuard Guard(B);
+    B.SetInsertPoint(PreHeader->getTerminator()->getIterator());
+    return Emit();
+  }
+  return Emit();
 }
 
 unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,

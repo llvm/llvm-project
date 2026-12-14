@@ -127,8 +127,6 @@ define void @doubly_widened_strided_load_runtime(ptr %in0, ptr %out0, i64 %strid
 ; ZVL4096-NEXT:    [[IN2:%.*]] = getelementptr <2 x i8>, ptr [[IN0:%.*]], i64 [[STRIDE:%.*]]
 ; ZVL4096-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[IN0]], align 2
 ; ZVL4096-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr [[IN2]], align 2
-; ZVL4096-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i8> [[TMP0]], <4 x i8> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
-; ZVL4096-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i8> [[TMP1]], <4 x i8> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
 ; ZVL4096-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i8> [[TMP0]], <4 x i8> [[TMP1]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
 ; ZVL4096-NEXT:    store <8 x i8> [[TMP4]], ptr [[OUT0:%.*]], align 2
 ; ZVL4096-NEXT:    ret void

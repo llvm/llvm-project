@@ -28,16 +28,16 @@ define void @test(ptr noalias readonly %0, ptr noalias readonly %1, i32 %2, doub
 ; CHECK-NEXT:    [[TMP23:%.*]] = load <2 x double>, ptr [[TMP15]], align 8
 ; CHECK-NEXT:    [[TMP24:%.*]] = load <2 x double>, ptr [[TMP20]], align 8
 ; CHECK-NEXT:    [[TMP25:%.*]] = zext nneg i32 [[TMP11]] to i64
-; CHECK-NEXT:    [[TMP26:%.*]] = insertelement <2 x double> poison, double [[TMP17]], i64 0
-; CHECK-NEXT:    [[TMP27:%.*]] = insertelement <2 x double> [[TMP26]], double [[TMP22]], i64 1
-; CHECK-NEXT:    [[TMP28:%.*]] = shufflevector <2 x double> [[TMP23]], <2 x double> [[TMP24]], <2 x i32> <i32 1, i32 3>
-; CHECK-NEXT:    [[TMP29:%.*]] = shufflevector <2 x double> [[TMP23]], <2 x double> [[TMP24]], <2 x i32> <i32 0, i32 2>
 ; CHECK-NEXT:    [[TMP30:%.*]] = insertelement <2 x double> poison, double [[TMP5]], i64 0
 ; CHECK-NEXT:    [[TMP31:%.*]] = shufflevector <2 x double> [[TMP30]], <2 x double> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP28:%.*]] = insertelement <2 x double> poison, double [[TMP17]], i64 0
+; CHECK-NEXT:    [[TMP29:%.*]] = insertelement <2 x double> [[TMP28]], double [[TMP22]], i64 1
 ; CHECK-NEXT:    [[TMP32:%.*]] = insertelement <2 x double> poison, double [[TMP4]], i64 0
 ; CHECK-NEXT:    [[TMP33:%.*]] = shufflevector <2 x double> [[TMP32]], <2 x double> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP38:%.*]] = shufflevector <2 x double> [[TMP23]], <2 x double> [[TMP24]], <2 x i32> <i32 1, i32 3>
 ; CHECK-NEXT:    [[TMP34:%.*]] = insertelement <2 x double> poison, double [[TMP3]], i64 0
 ; CHECK-NEXT:    [[TMP35:%.*]] = shufflevector <2 x double> [[TMP34]], <2 x double> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP83:%.*]] = shufflevector <2 x double> [[TMP23]], <2 x double> [[TMP24]], <2 x i32> <i32 0, i32 2>
 ; CHECK-NEXT:    [[TMP36:%.*]] = insertelement <2 x double> poison, double [[TMP6]], i64 0
 ; CHECK-NEXT:    [[TMP37:%.*]] = shufflevector <2 x double> [[TMP36]], <2 x double> poison, <2 x i32> zeroinitializer
 ; CHECK-NEXT:    br label %[[BB38:.*]]
@@ -46,9 +46,9 @@ define void @test(ptr noalias readonly %0, ptr noalias readonly %1, i32 %2, doub
 ; CHECK-NEXT:    [[TMP40:%.*]] = phi i32 [ 0, %[[BB10]] ], [ [[TMP76:%.*]], %[[BB38]] ]
 ; CHECK-NEXT:    [[TMP41:%.*]] = phi i32 [ [[TMP18]], %[[BB10]] ], [ [[TMP50:%.*]], %[[BB38]] ]
 ; CHECK-NEXT:    [[TMP42:%.*]] = phi i32 [ [[TMP13]], %[[BB10]] ], [ [[TMP52:%.*]], %[[BB38]] ]
-; CHECK-NEXT:    [[TMP43:%.*]] = phi <2 x double> [ [[TMP27]], %[[BB10]] ], [ [[TMP80:%.*]], %[[BB38]] ]
-; CHECK-NEXT:    [[TMP44:%.*]] = phi <2 x double> [ [[TMP28]], %[[BB10]] ], [ [[TMP81:%.*]], %[[BB38]] ]
-; CHECK-NEXT:    [[TMP45:%.*]] = phi <2 x double> [ [[TMP29]], %[[BB10]] ], [ [[TMP82:%.*]], %[[BB38]] ]
+; CHECK-NEXT:    [[TMP43:%.*]] = phi <2 x double> [ [[TMP29]], %[[BB10]] ], [ [[TMP80:%.*]], %[[BB38]] ]
+; CHECK-NEXT:    [[TMP44:%.*]] = phi <2 x double> [ [[TMP38]], %[[BB10]] ], [ [[TMP81:%.*]], %[[BB38]] ]
+; CHECK-NEXT:    [[TMP45:%.*]] = phi <2 x double> [ [[TMP83]], %[[BB10]] ], [ [[TMP82:%.*]], %[[BB38]] ]
 ; CHECK-NEXT:    [[TMP46:%.*]] = fsub <2 x double> [[TMP35]], [[TMP45]]
 ; CHECK-NEXT:    [[TMP47:%.*]] = fsub <2 x double> [[TMP33]], [[TMP44]]
 ; CHECK-NEXT:    [[TMP48:%.*]] = fsub <2 x double> [[TMP31]], [[TMP43]]
