@@ -506,9 +506,9 @@ struct MergedNodesT {
   std::vector<NodeT *> getNodes() const {
     std::vector<NodeT *> Result;
     Result.reserve(A.size() + B.size() + C.size());
-    Result.insert(Result.end(), A.begin(), A.end());
-    Result.insert(Result.end(), B.begin(), B.end());
-    Result.insert(Result.end(), C.begin(), C.end());
+    append_range(Result, A);
+    append_range(Result, B);
+    append_range(Result, C);
     return Result;
   }
 
