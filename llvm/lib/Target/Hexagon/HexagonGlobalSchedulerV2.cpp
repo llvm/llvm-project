@@ -213,7 +213,7 @@ STATISTIC(HexagonGSLocalPullups, "Number of instructions pull-ups locally");
 STATISTIC(HexagonGSGlobalPullups, "Number of instructions pull-ups globally");
 
 static cl::opt<bool>
-    EnableGlobalSched("enable-global-sched", cl::Hidden, cl::init(false),
+    EnableGlobalSched("enable-global-sched", cl::Hidden, cl::init(true),
                       cl::desc("Enable global scheduler optimizer"));
 
 static cl::opt<bool> EnablePullupPred("enable-pullup-pred", cl::Hidden,
