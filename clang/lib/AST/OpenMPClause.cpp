@@ -335,6 +335,12 @@ OMPClause::child_range OMPNowaitClause::used_children() {
   return children();
 }
 
+OMPClause::child_range OMPMergeableClause::used_children() {
+  if (Condition)
+    return child_range(&Condition, &Condition + 1);
+  return children();
+}
+
 OMPClause::child_range OMPGrainsizeClause::used_children() {
   if (Stmt **C = getAddrOfExprAsWritten(getPreInitStmt()))
     return child_range(C, C + 1);
@@ -2242,8 +2248,13 @@ void OMPClausePrinter::VisitOMPNogroupClause(OMPNogroupClause *) {
   OS << "nogroup";
 }
 
-void OMPClausePrinter::VisitOMPMergeableClause(OMPMergeableClause *) {
+void OMPClausePrinter::VisitOMPMergeableClause(OMPMergeableClause *Node) {
   OS << "mergeable";
+  if (auto *Cond = Node->getCondition()) {
+    OS << "(";
+    Cond->printPretty(OS, nullptr, Policy, 0);
+    OS << ")";
+  }
 }
 
 void OMPClausePrinter::VisitOMPReadClause(OMPReadClause *) { OS << "read"; }

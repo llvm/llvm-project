@@ -18713,6 +18713,9 @@ OMPClause *SemaOpenMP::ActOnOpenMPSingleExprClause(OpenMPClauseKind Kind,
   case OMPC_nowait:
     Res = ActOnOpenMPNowaitClause(StartLoc, EndLoc, LParenLoc, Expr);
     break;
+  case OMPC_mergeable:
+    Res = ActOnOpenMPMergeableClause(StartLoc, EndLoc, LParenLoc, Expr);
+    break;
   case OMPC_priority:
     Res = ActOnOpenMPPriorityClause(Expr, StartLoc, LParenLoc, EndLoc);
     break;
@@ -18776,7 +18779,6 @@ OMPClause *SemaOpenMP::ActOnOpenMPSingleExprClause(OpenMPClauseKind Kind,
   case OMPC_copyin:
   case OMPC_copyprivate:
   case OMPC_untied:
-  case OMPC_mergeable:
   case OMPC_threadprivate:
   case OMPC_groupprivate:
   case OMPC_sizes:
@@ -20488,7 +20490,9 @@ OMPClause *SemaOpenMP::ActOnOpenMPClause(OpenMPClauseKind Kind,
     Res = ActOnOpenMPUntiedClause(StartLoc, EndLoc);
     break;
   case OMPC_mergeable:
-    Res = ActOnOpenMPMergeableClause(StartLoc, EndLoc);
+    Res = ActOnOpenMPMergeableClause(StartLoc, EndLoc,
+                                     /*LParenLoc=*/SourceLocation(),
+                                     /*Condition=*/nullptr);
     break;
   case OMPC_read:
     Res = ActOnOpenMPReadClause(StartLoc, EndLoc);
@@ -20664,8 +20668,30 @@ OMPClause *SemaOpenMP::ActOnOpenMPUntiedClause(SourceLocation StartLoc,
 }
 
 OMPClause *SemaOpenMP::ActOnOpenMPMergeableClause(SourceLocation StartLoc,
-                                                  SourceLocation EndLoc) {
-  return new (getASTContext()) OMPMergeableClause(StartLoc, EndLoc);
+                                                  SourceLocation EndLoc,
+                                                  SourceLocation LParenLoc,
+                                                  Expr *Condition) {
+  Expr *ValExpr = Condition;
+  if (Condition && LParenLoc.isValid()) {
+    if (!Condition->isValueDependent() && !Condition->isTypeDependent() &&
+        !Condition->isInstantiationDependent() &&
+        !Condition->containsUnexpandedParameterPack()) {
+      ExprResult Val = SemaRef.CheckBooleanCondition(StartLoc, Condition);
+      if (Val.isInvalid())
+        return nullptr;
+
+      // OpenMP 6.0 [14.5, mergeable Clause]
+      // The can_merge argument is a constant expression.
+      Val = SemaRef.VerifyIntegerConstantExpression(Val.get(),
+                                                    AllowFoldKind::Allow);
+      if (Val.isInvalid())
+        return nullptr;
+
+      ValExpr = Val.get();
+    }
+  }
+  return new (getASTContext())
+      OMPMergeableClause(ValExpr, StartLoc, LParenLoc, EndLoc);
 }
 
 OMPClause *SemaOpenMP::ActOnOpenMPReadClause(SourceLocation StartLoc,

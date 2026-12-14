@@ -3724,8 +3724,9 @@ bool RecursiveASTVisitor<Derived>::VisitOMPUntiedClause(OMPUntiedClause *) {
 }
 
 template <typename Derived>
-bool
-RecursiveASTVisitor<Derived>::VisitOMPMergeableClause(OMPMergeableClause *) {
+bool RecursiveASTVisitor<Derived>::VisitOMPMergeableClause(
+    OMPMergeableClause *C) {
+  TRY_TO(TraverseStmt(C->getCondition()));
   return true;
 }
 
