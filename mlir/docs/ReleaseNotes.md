@@ -10,6 +10,18 @@ specifically, it is a snapshot of the MLIR development at the time of the releas
 
 ## LLVM 24
 
+### TableGen positional substitutions
+
+MLIR TableGen reads positional substitution indices as decimal, including
+indices with leading zeroes. `$010` now selects index 10. If a template relied
+on the former octal interpretation, write `$8` to keep selecting index 8.
+
+`FmtContext::addSubst("_self", ...)` and `addSubst("_builder", ...)` now set
+the same bindings as `withSelf()` and `withBuilder()`, with the last
+registration winning. They were previously ignored when expanding `$_self` and
+`$_builder`. `FmtContext::getSubstFor("_self")` likewise returns that binding
+instead of nothing.
+
 ### CMake generated-header dependencies
 
 Object libraries used to wait for their public link providers as whole
@@ -27,6 +39,26 @@ Add compile-only links through `LINK_LIBS`. For raw `target_link_libraries`
 calls, wrap the link in `$<BUILD_LOCAL_INTERFACE:...>` to keep it out of
 exports. Libraries created by `llvm_add_library` also order generation for
 compile-only dependencies inherited through another target's link interface.
+
+The `add_mlir_dialect_library`, `add_mlir_conversion_library`,
+`add_mlir_extension_library`, and `add_mlir_translation_library` helpers no
+longer depend on `mlir-headers` by default. `add_mlir_library` and
+`add_mlir_example_library` no longer depend on `mlir-generic-headers` by
+default. This breaks downstream builds that relied on either implicit
+dependency. Clean parallel builds can fail with missing generated headers.
+
+To migrate, list each library's own generators in `DEPENDS` and link the
+libraries that own the other generated headers it uses. If a consumer needs
+another library's headers without linking its implementation, use
+`"$<COMPILE_ONLY:Lib>"` in `LINK_LIBS`. If a generator has no owning library,
+list it in the consumer's `DEPENDS`.
+
+Both aggregate targets remain available. When building against MLIR from
+source, downstream projects can temporarily restore the old ordering by
+adding `mlir-headers` or `mlir-generic-headers` to `DEPENDS`, as appropriate.
+See the [generated-header dependency guide][generated-header guide].
+
+[generated-header guide]: CMakeInfrastructure.md#generated-header-dependencies
 
 ### Context Locking Without Parallel Execution
 

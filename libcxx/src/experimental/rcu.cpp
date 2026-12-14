@@ -24,6 +24,8 @@ _LIBCPP_DIAGNOSTIC_POP
 #include "include/rcu/rcu_list.h"
 #include "include/rcu/thread_local_container.h"
 
+#if _LIBCPP_HAS_RCU
+
 _LIBCPP_BEGIN_NAMESPACE_STD
 _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 
@@ -266,3 +268,5 @@ _LIBCPP_EXPORTED_FROM_ABI _LIBCPP_AVAILABILITY_RCU void __rcu_domain_export::__b
 
 _LIBCPP_END_EXPLICIT_ABI_ANNOTATIONS
 _LIBCPP_END_NAMESPACE_STD
+
+#endif // _LIBCPP_HAS_RCU

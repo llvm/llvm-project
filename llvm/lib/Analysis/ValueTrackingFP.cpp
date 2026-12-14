@@ -564,7 +564,22 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     }
     case Intrinsic::fma:
     case Intrinsic::fmuladd: {
-      if ((InterestedClasses & (fcNegative | fcNan)) == fcNone)
+      Value *A0 = II->getArgOperand(0), *A1 = II->getArgOperand(1);
+      Value *NegSrc = nullptr;
+      Instruction *Neg = nullptr;
+
+      // Match (fneg x) * x or x * (fneg x).
+      if (match(A0, m_Instruction(Neg, m_FNeg(m_Specific(A1)))))
+        NegSrc = A1;
+      else if (match(A1, m_Instruction(Neg, m_FNeg(m_Specific(A0)))))
+        NegSrc = A0;
+
+      // Result is non-positive or NaN for -x * x and x * -x.
+      if (NegSrc && (InterestedClasses & (fcPositive | fcNan)) == fcNone)
+        break;
+
+      // For x * x, result is non-negative or NaN.
+      if (!NegSrc && (InterestedClasses & (fcNegative | fcNan)) == fcNone)
         break;
 
       const bool IsFMA = IID == Intrinsic::fma;
@@ -581,22 +596,25 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       if (II->hasNoInfs())
         KnownNotSrc |= fcInf;
 
-      // FIXME: This should check isGuaranteedNotToBeUndef
-      if (II->getArgOperand(0) == II->getArgOperand(1)) {
+      // FIXME: A0 == A1 should check isGuaranteedNotToBeUndef
+      if (A0 == A1 || (NegSrc && isGuaranteedNotToBeUndef(NegSrc, Q.AC, Q.CtxI,
+                                                          Q.DT, Depth + 1))) {
+        const Value *Src = NegSrc ? NegSrc : A0;
+
         FPClassTest InterestedSquared = InterestedClasses;
         FPClassTest InterestedAddend = InterestedClasses;
         // Only fma(+inf, +inf, -inf) and fma(-inf, -inf, -inf) produce NaN when
-        // squaring.
+        // squaring; for the negated square it is fma(+-inf, +-inf, +inf).
         if (InterestedClasses & fcQNan) {
           InterestedSquared |= fcSNan | fcInf;
-          InterestedAddend |= fcSNan | fcNegInf;
+          InterestedAddend |= fcSNan | (NegSrc ? fcPosInf : fcNegInf);
         }
 
         KnownFPClass KnownSrc, KnownAddend;
         computeKnownFPClass(II->getArgOperand(2), DemandedElts,
                             InterestedAddend, KnownAddend, Q, Depth + 1);
-        computeKnownFPClass(II->getArgOperand(0), DemandedElts,
-                            InterestedSquared, KnownSrc, Q, Depth + 1);
+        computeKnownFPClass(Src, DemandedElts, InterestedSquared, KnownSrc, Q,
+                            Depth + 1);
 
         const Function *F = II->getFunction();
         const fltSemantics &FltSem =
@@ -607,8 +625,14 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
         KnownSrc.knownNot(KnownNotSrc);
         KnownAddend.knownNot(KnownNotSrc);
 
-        Known = IsFMA
-                    ? KnownFPClass::fma_square(KnownSrc, KnownAddend, Mode)
+        if (NegSrc)
+          Known =
+              IsFMA ? KnownFPClass::fma_neg_square(KnownSrc, KnownAddend, Mode)
+                    : KnownFPClass::fmuladd_neg_square(KnownSrc, KnownAddend,
+                                                       Mode);
+        else
+          Known =
+              IsFMA ? KnownFPClass::fma_square(KnownSrc, KnownAddend, Mode)
                     : KnownFPClass::fmuladd_square(KnownSrc, KnownAddend, Mode);
         break;
       }
@@ -649,30 +673,31 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     }
     case Intrinsic::sqrt:
     case Intrinsic::experimental_constrained_sqrt: {
+      const Function *F = II->getFunction();
+      const fltSemantics &FltSem =
+          II->getType()->getScalarType()->getFltSemantics();
+      DenormalMode Mode =
+          F ? F->getDenormalMode(FltSem) : DenormalMode::getDynamic();
+
+      const bool HasNSZ = cast<FPMathOperator>(II)->hasNoSignedZeros();
+
       KnownFPClass KnownSrc;
       FPClassTest InterestedSrcs = InterestedClasses;
       if (InterestedClasses & fcQNan)
         InterestedSrcs |= KnownFPClass::OrderedLessThanZeroMask | fcSNan;
-      // Subnormals may flush to zero.
-      if (InterestedClasses & fcZero)
-        InterestedSrcs |= fcSubnormal;
+      // Subnormals may flush to zero, and the NSZ flag may demand the other
+      // zero.
+      if (InterestedClasses & fcZero) {
+        if (Mode.inputsMayBeZero())
+          InterestedSrcs |= fcSubnormal;
+        if (HasNSZ)
+          InterestedSrcs |= fcZero;
+      }
 
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedSrcs,
                           KnownSrc, Q, Depth + 1);
 
-      DenormalMode Mode = DenormalMode::getDynamic();
-
-      bool HasNSZ = Q.IIQ.hasNoSignedZeros(II);
-      if (!HasNSZ) {
-        const Function *F = II->getFunction();
-        const fltSemantics &FltSem =
-            II->getType()->getScalarType()->getFltSemantics();
-        Mode = F ? F->getDenormalMode(FltSem) : DenormalMode::getDynamic();
-      }
-
-      Known = KnownFPClass::sqrt(KnownSrc, Mode);
-      if (HasNSZ)
-        Known.knownNot(fcNegZero);
+      Known = KnownFPClass::sqrt(KnownSrc, Mode, HasNSZ);
 
       break;
     }
@@ -1220,6 +1245,20 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       break;
     }
 
+    // Handling the -X * X and X * -X cases
+    Value *Src = nullptr;
+    Instruction *Neg = nullptr;
+
+    if (match(Op, m_c_FMul(m_Value(Src),
+                           m_Instruction(Neg, m_FNeg(m_Deferred(Src))))) &&
+        isGuaranteedNotToBeUndef(Src, Q.AC, Q.CtxI, Q.DT, Depth + 1)) {
+      KnownFPClass KnownSrc;
+      computeKnownFPClass(Src, DemandedElts, fcAllFlags, KnownSrc, Q,
+                          Depth + 1);
+      Known = KnownFPClass::neg_square(KnownSrc, Mode);
+      break;
+    }
+
     KnownFPClass KnownLHS, KnownRHS;
 
     const APFloat *CRHS;
@@ -1586,7 +1625,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
           Known |= KnownSrc;
         }
 
-        if (Known.getKnownFPClasses() == fcAllFlags)
+        if (Known.isUnknown())
           break;
       }
     }
