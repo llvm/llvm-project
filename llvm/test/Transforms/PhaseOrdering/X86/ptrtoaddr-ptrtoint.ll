@@ -176,7 +176,7 @@ define i64 @cse_two_guards(ptr %base, i64 %n, ptr %cmp) {
 ; CHECK-NEXT:    [[TMP12:%.*]] = load i64, ptr [[CMP]], align 8, !alias.scope [[META3:![0-9]+]]
 ; CHECK-NEXT:    [[BROADCAST_SPLATINSERT24:%.*]] = insertelement <2 x i64> poison, i64 [[TMP12]], i64 0
 ; CHECK-NEXT:    [[TMP13:%.*]] = uitofp <2 x i64> [[BROADCAST_SPLATINSERT24]] to <2 x double>
-; CHECK-NEXT:    [[TMP14:%.*]] = fmul nnan <2 x double> [[BROADCAST_SPLATINSERT22]], [[TMP13]]
+; CHECK-NEXT:    [[TMP14:%.*]] = fmul <2 x double> [[BROADCAST_SPLATINSERT22]], [[TMP13]]
 ; CHECK-NEXT:    [[TMP15:%.*]] = fcmp ugt <2 x double> [[TMP14]], zeroinitializer
 ; CHECK-NEXT:    [[TMP16:%.*]] = shufflevector <2 x i1> [[TMP15]], <2 x i1> poison, <2 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP17:%.*]] = freeze <2 x i1> [[TMP16]]
@@ -225,7 +225,7 @@ define i64 @cse_two_guards(ptr %base, i64 %n, ptr %cmp) {
 ; CHECK-NEXT:    [[IT2_010:%.*]] = phi ptr [ [[NEXT_I5:%.*]], %[[LOOP2_INC]] ], [ [[IT2_010_PH]], %[[LOOP2_BODY_PREHEADER]] ]
 ; CHECK-NEXT:    [[CMP_VAL_I:%.*]] = load i64, ptr [[CMP]], align 8
 ; CHECK-NEXT:    [[CMP_F_I:%.*]] = uitofp i64 [[CMP_VAL_I]] to double
-; CHECK-NEXT:    [[PROD_I:%.*]] = fmul nnan double [[TMP9]], [[CMP_F_I]]
+; CHECK-NEXT:    [[PROD_I:%.*]] = fmul double [[TMP9]], [[CMP_F_I]]
 ; CHECK-NEXT:    [[OLE_I:%.*]] = fcmp ugt double [[PROD_I]], 0.000000e+00
 ; CHECK-NEXT:    br i1 [[OLE_I]], label %[[CLEAR:.*]], label %[[LOOP2_INC]]
 ; CHECK:       [[CLEAR]]:
@@ -315,7 +315,7 @@ define i1 @lambda(ptr %lam, ptr %cmp) {
 ; CHECK-NEXT:    [[CMP_F:%.*]] = uitofp i64 [[CMP_VAL]] to double
 ; CHECK-NEXT:    [[LAM_VAL:%.*]] = load i64, ptr [[LAM]], align 8
 ; CHECK-NEXT:    [[LAM_F:%.*]] = uitofp i64 [[LAM_VAL]] to double
-; CHECK-NEXT:    [[PROD:%.*]] = fmul nnan double [[CMP_F]], [[LAM_F]]
+; CHECK-NEXT:    [[PROD:%.*]] = fmul double [[CMP_F]], [[LAM_F]]
 ; CHECK-NEXT:    [[OLE:%.*]] = fcmp ole double [[PROD]], 0.000000e+00
 ; CHECK-NEXT:    ret i1 [[OLE]]
 ;
