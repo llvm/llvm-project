@@ -32,12 +32,51 @@ void ParamToBorrowCheck::registerMatchers(MatchFinder *Finder) {
       functionDecl(isDefinition(), unless(isImplicit()),
                    unless(isExpansionInSystemHeader()),
                    unless(ast_matchers::isTemplateInstantiation()),
-                   unless(isDeleted()),
-                   unless(isDefaulted()), unless(isExternC()), unless(isMain()),
+                   unless(isDeleted()), unless(isDefaulted()),
+                   unless(isExternC()), unless(isMain()),
                    unless(cxxMethodDecl(anyOf(isVirtual(), isOverride()))),
-                   hasAnyParameter(parmVarDecl(hasType(lValueReferenceType()))))
+                   hasAnyParameter(parmVarDecl(anyOf(
+                       hasType(lValueReferenceType()),
+                       hasType(pointerType())))))
           .bind("fn"),
       this);
+  // Every reference to a function, to find its call sites. An instantiated
+  // template repeats its pattern's calls, which are found in the pattern.
+  Finder->addMatcher(declRefExpr(to(functionDecl()),
+                                 unless(isInTemplateInstantiation()))
+                         .bind("ref"),
+                     this);
+  Finder->addMatcher(memberExpr(member(functionDecl()),
+                                unless(isInTemplateInstantiation()))
+                         .bind("ref"),
+                     this);
+  Finder->addMatcher(unresolvedLookupExpr().bind("unresolved"), this);
+  Finder->addMatcher(unresolvedMemberExpr().bind("unresolved"), this);
+}
+
+void ParamToBorrowCheck::check(const MatchFinder::MatchResult &Result) {
+  Context = Result.Context;
+  if (const auto *FD = Result.Nodes.getNodeAs<FunctionDecl>("fn"))
+    Definitions.insert(FD);
+  if (const auto *Ref = Result.Nodes.getNodeAs<Expr>("ref")) {
+    const ValueDecl *D = nullptr;
+    if (const auto *DRE = dyn_cast<DeclRefExpr>(Ref))
+      D = DRE->getDecl();
+    else if (const auto *ME = dyn_cast<MemberExpr>(Ref))
+      D = ME->getMemberDecl();
+    if (const auto *FD = dyn_cast_or_null<FunctionDecl>(D))
+      References[FD->getCanonicalDecl()].push_back(Ref);
+  }
+  if (const auto *Unresolved = Result.Nodes.getNodeAs<OverloadExpr>("unresolved"))
+    UnresolvedNames.insert(Unresolved->getName());
+}
+
+void ParamToBorrowCheck::onEndOfTranslationUnit() {
+  for (const FunctionDecl *FD : Definitions)
+    checkFunction(FD);
+  Definitions.clear();
+  References.clear();
+  UnresolvedNames.clear();
 }
 
 /// The nearest parent of \p E that isn't an implicit cast, and in \p Child
@@ -49,12 +88,33 @@ static DynTypedNode parentOf(const Expr *E, ASTContext &Ctx,
   while (true) {
     DynTypedNodeList Parents = Ctx.getParents(*Child);
     if (Parents.size() != 1)
-      return DynTypedNode();
+      return {};
     if (const auto *Cast = Parents[0].get<ImplicitCastExpr>()) {
       Child = Cast;
       continue;
     }
     return Parents[0];
+  }
+}
+
+/// The call that \p Ref, a reference to a function, is the callee of; null
+/// if the function is named for another reason (its address is taken).
+static const CallExpr *callOf(const Expr *Ref, ASTContext &Ctx) {
+  const Expr *Cur = Ref;
+  while (true) {
+    DynTypedNodeList Parents = Ctx.getParents(*Cur);
+    if (Parents.size() != 1)
+      return nullptr;
+    if (const auto *E = Parents[0].get<Expr>();
+        E && (isa<ImplicitCastExpr>(E) || isa<ParenExpr>(E))) {
+      Cur = E;
+      continue;
+    }
+    const auto *Call = Parents[0].get<CallExpr>();
+    if (!Call || isa<CXXOperatorCallExpr>(Call) ||
+        Call->getCallee()->IgnoreParenImpCasts() != Ref)
+      return nullptr;
+    return Call;
   }
 }
 
@@ -89,7 +149,7 @@ static bool isPostfixOperand(const Stmt *Parent, const Expr *Child) {
   return false;
 }
 
-/// Whether the declarator spells the referenced type with declarator chunks
+/// Whether the declarator spells the pointee with declarator chunks
 /// ('int*&', 'int (&)[3]'), where a leading 'const' would qualify the wrong
 /// type.
 static bool hasDeclaratorPointee(TypeLoc Pointee) {
@@ -102,16 +162,55 @@ static bool hasDeclaratorPointee(TypeLoc Pointee) {
          !Pointee.getAs<BorrowTypeLoc>().isNull();
 }
 
-void ParamToBorrowCheck::check(const MatchFinder::MatchResult &Result) {
-  const auto *FD = Result.Nodes.getNodeAs<FunctionDecl>("fn");
-  ASTContext &Ctx = *Result.Context;
-  const SourceManager &SM = *Result.SourceManager;
+/// Fixes changing parameter \p Index of every declaration of \p FD from a
+/// reference or pointer to a borrow: its '&' or '*' becomes '^', and
+/// \p AddConst puts 'const' before the pointee. False if a declaration
+/// can't be rewritten.
+static bool addDeclarationFixes(const FunctionDecl *FD, unsigned Index,
+                                bool AddConst,
+                                SmallVectorImpl<FixItHint> &Fixes) {
+  for (const FunctionDecl *Redecl : FD->redecls()) {
+    const TypeSourceInfo *TSI = Redecl->getParamDecl(Index)->getTypeSourceInfo();
+    if (!TSI)
+      return false;
+    TypeLoc TL = TSI->getTypeLoc();
+    SourceLocation Sigil;
+    TypeLoc PointeeLoc;
+    if (auto Ref = TL.getAsAdjusted<LValueReferenceTypeLoc>(); !Ref.isNull()) {
+      Sigil = Ref.getAmpLoc();
+      PointeeLoc = Ref.getPointeeLoc();
+    } else if (auto Ptr = TL.getAsAdjusted<PointerTypeLoc>(); !Ptr.isNull()) {
+      Sigil = Ptr.getStarLoc();
+      PointeeLoc = Ptr.getPointeeLoc();
+    } else {
+      return false;
+    }
+    if (Sigil.isInvalid() || Sigil.isMacroID() ||
+        PointeeLoc.getBeginLoc().isMacroID())
+      return false;
+    Fixes.push_back(FixItHint::CreateReplacement(
+        CharSourceRange::getTokenRange(Sigil, Sigil), "^"));
+    if (AddConst) {
+      if (hasDeclaratorPointee(PointeeLoc))
+        return false;
+      Fixes.push_back(
+          FixItHint::CreateInsertion(PointeeLoc.getBeginLoc(), "const "));
+    }
+  }
+  return true;
+}
+
+void ParamToBorrowCheck::checkFunction(const FunctionDecl *FD) {
+  if (!Context)
+    return;
+  ASTContext &Ctx = *Context;
+  const SourceManager &SM = Ctx.getSourceManager();
   const LangOptions &LO = getLangOpts();
   const Stmt *Body = FD->getBody();
   if (!PP || !Body || FD->isOverloadedOperator())
     return;
-  if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(FD);
-      Ctor && Ctor->isCopyOrMoveConstructor())
+  const auto *Ctor = dyn_cast<CXXConstructorDecl>(FD);
+  if (Ctor && Ctor->isCopyOrMoveConstructor())
     return;
   // Every declaration is rewritten, so each must be where a borrow can be
   // spelled: in code with the safety feature, outside macros.
@@ -124,15 +223,49 @@ void ParamToBorrowCheck::check(const MatchFinder::MatchResult &Result) {
     if (!SafetyOn(Redecl->getLocation()))
       return;
 
-  const auto *Ctor = dyn_cast<CXXConstructorDecl>(FD);
+  // Call sites can be rewritten only if they are all here: the function has
+  // internal linkage, every reference to it is a call, and no dependent call
+  // could resolve to it.
+  SmallVector<const CallExpr *, 4> Calls;
+  bool CallersKnown = !FD->isExternallyVisible() &&
+                      !UnresolvedNames.contains(FD->getDeclName());
+  if (CallersKnown) {
+    auto It = References.find(FD->getCanonicalDecl());
+    if (It != References.end())
+      for (const Expr *Ref : It->second) {
+        const CallExpr *Call = callOf(Ref, Ctx);
+        if (!Call || Call->getBeginLoc().isMacroID()) {
+          CallersKnown = false;
+          break;
+        }
+        Calls.push_back(Call);
+      }
+  }
+  auto ArgumentAt = [](const CallExpr *Call, unsigned Index) -> const Expr * {
+    return Index < Call->getNumArgs() ? Call->getArg(Index) : nullptr;
+  };
+
+  std::optional<ExprMutationAnalyzer> Analyzer;
+  auto Mutation = [&]() -> ExprMutationAnalyzer & {
+    if (!Analyzer)
+      Analyzer.emplace(*Body, Ctx);
+    return *Analyzer;
+  };
+
   for (unsigned Index = 0; Index != FD->getNumParams(); ++Index) {
     const ParmVarDecl *Param = FD->getParamDecl(Index);
     QualType Type = Param->getType();
-    if (!Type->isLValueReferenceType() || Param->hasDefaultArg())
+    bool IsPointer = Type->isPointerType();
+    if ((!IsPointer && !Type->isLValueReferenceType()) ||
+        Param->hasDefaultArg())
       continue;
     QualType Pointee = Type->getPointeeType();
     if (Pointee->isDependentType() || Pointee->isFunctionType() ||
-        Pointee->isArrayType() || Pointee->isBorrowType())
+        Pointee->isArrayType() || Pointee->isBorrowType() ||
+        Pointee->isVoidType())
+      continue;
+    // A pointer to characters is usually a string, not one object.
+    if (IsPointer && Pointee->isAnyCharacterType())
       continue;
     bool IsConst = Pointee.isConstQualified();
 
@@ -161,41 +294,56 @@ void ParamToBorrowCheck::check(const MatchFinder::MatchResult &Result) {
             BindsMember = true;
         }
       }
-    // A write in a member initializer isn't analyzed.
-    if (BindsMember || (UsedInInitializer && !IsConst))
+    if (BindsMember)
       continue;
 
-    bool Mutated =
-        !IsConst && ExprMutationAnalyzer(*Body, Ctx).isMutated(
-                        static_cast<const Decl *>(Param));
+    // Whether the function writes through the parameter. Writes in member
+    // initializers aren't analyzed, so a use there counts as one.
+    bool Mutated = false;
+    if (!IsConst) {
+      const auto *D = static_cast<const Decl *>(Param);
+      Mutated = UsedInInitializer || (IsPointer ? Mutation().isPointeeMutated(D)
+                                                : Mutation().isMutated(D));
+    }
 
     // Uses that would alias the borrow where the borrow checker can't follow
-    // it keep the reference: its address, a returned reference, a reference
-    // bound to it, a lambda capture.
-    bool Escapes = false;
+    // it keep the reference or pointer: its address, a returned reference, a
+    // reference bound to it, a lambda capture. A pointer is converted only if
+    // every use dereferences it.
+    bool Keep = false;
     SmallVector<FixItHint, 8> Fixes;
     for (const DeclRefExpr *Use : Uses) {
       if (Use->getBeginLoc().isMacroID() ||
           Use->refersToEnclosingVariableOrCapture()) {
-        Escapes = true;
+        Keep = true;
         break;
       }
       const Expr *Child = nullptr;
       DynTypedNode ParentNode = parentOf(Use, Ctx, Child);
+      const auto *Parent = ParentNode.get<Stmt>();
+      if (IsPointer) {
+        const auto *UO = dyn_cast_or_null<UnaryOperator>(Parent);
+        const auto *ME = dyn_cast_or_null<MemberExpr>(Parent);
+        if (!(UO && UO->getOpcode() == UO_Deref) &&
+            !(ME && ME->isArrow() && ME->getBase() == Child)) {
+          Keep = true;
+          break;
+        }
+        continue;
+      }
       if (const auto *VD = ParentNode.get<VarDecl>();
           VD && VD->getType()->isReferenceType()) {
-        Escapes = true;
+        Keep = true;
         break;
       }
-      const auto *Parent = ParentNode.get<Stmt>();
       if (const auto *UO = dyn_cast_or_null<UnaryOperator>(Parent);
           UO && UO->getOpcode() == UO_AddrOf) {
-        Escapes = true;
+        Keep = true;
         break;
       }
       if (isa_and_nonnull<ReturnStmt>(Parent) &&
           FD->getReturnType()->isReferenceType()) {
-        Escapes = true;
+        Keep = true;
         break;
       }
       // Member access with '.' reaches the borrowed object's members. It is
@@ -211,7 +359,7 @@ void ParamToBorrowCheck::check(const MatchFinder::MatchResult &Result) {
         SourceLocation End =
             Lexer::getLocForEndOfToken(Use->getEndLoc(), 0, SM, LO);
         if (End.isInvalid()) {
-          Escapes = true;
+          Keep = true;
           break;
         }
         Fixes.push_back(FixItHint::CreateInsertion(Use->getBeginLoc(), "(*"));
@@ -220,52 +368,99 @@ void ParamToBorrowCheck::check(const MatchFinder::MatchResult &Result) {
         Fixes.push_back(FixItHint::CreateInsertion(Use->getBeginLoc(), "*"));
       }
     }
-    if (Escapes)
+    if (Keep)
       continue;
 
+    const PrintingPolicy &Policy = Ctx.getPrintingPolicy();
+    std::string Shared =
+        (IsConst ? Pointee : Pointee.withConst()).getAsString(Policy) + "^";
     std::string Spelled =
-        (IsConst ? Pointee : Pointee.withConst()).getAsString(
-            Ctx.getPrintingPolicy()) +
-        "^";
-    if (Mutated) {
-      diag(Param->getLocation(),
-           "parameter %0 is written through; as a borrow it is '%1', and "
-           "each call site borrows its argument with '^'")
-          << Param
-          << (Pointee.getAsString(Ctx.getPrintingPolicy()) + "^");
-      continue;
-    }
+        Mutated ? Pointee.getAsString(Policy) + "^" : Shared;
+    // A reference becomes a shared borrow without touching its callers.
+    bool RewritesCalls = IsPointer || Mutated;
 
-    // The type, in every declaration of the function.
-    bool Spellable = true;
-    for (const FunctionDecl *Redecl : FD->redecls()) {
-      const ParmVarDecl *P = Redecl->getParamDecl(Index);
-      const TypeSourceInfo *TSI = P->getTypeSourceInfo();
-      if (!TSI) {
-        Spellable = false;
-        break;
-      }
-      auto Ref = TSI->getTypeLoc().getAsAdjusted<LValueReferenceTypeLoc>();
-      if (Ref.isNull() || Ref.getAmpLoc().isMacroID() ||
-          Ref.getBeginLoc().isMacroID()) {
-        Spellable = false;
-        break;
-      }
-      Fixes.push_back(FixItHint::CreateReplacement(
-          CharSourceRange::getTokenRange(Ref.getAmpLoc(), Ref.getAmpLoc()),
-          "^"));
-      if (!IsConst) {
-        if (hasDeclaratorPointee(Ref.getPointeeLoc())) {
-          Spellable = false;
+    // Each call site: '&x' becomes 'x' (shared) or '^x' (mutable) for a
+    // pointer; a reference argument 'x' becomes '^x' for a mutable borrow.
+    bool CallsRewritable = CallersKnown;
+    if (RewritesCalls && CallsRewritable)
+      for (const CallExpr *Call : Calls) {
+        const Expr *Arg = ArgumentAt(Call, Index);
+        if (!Arg || !SafetyOn(Arg->getBeginLoc())) {
+          CallsRewritable = false;
           break;
         }
-        Fixes.push_back(FixItHint::CreateInsertion(
-            Ref.getPointeeLoc().getBeginLoc(), "const "));
+        const Expr *Stripped = Arg->IgnoreParenImpCasts();
+        if (IsPointer) {
+          const auto *AddrOf = dyn_cast<UnaryOperator>(Stripped);
+          // The argument's pointee is the parameter's: a borrow doesn't
+          // convert a derived class to a base.
+          if (!AddrOf || AddrOf->getOpcode() != UO_AddrOf ||
+              !ASTContext::hasSameUnqualifiedType(
+                  AddrOf->getSubExpr()->getType(), Pointee)) {
+            CallsRewritable = false;
+            break;
+          }
+          CharSourceRange Op = CharSourceRange::getTokenRange(
+              AddrOf->getOperatorLoc(), AddrOf->getOperatorLoc());
+          Fixes.push_back(Mutated ? FixItHint::CreateReplacement(Op, "^")
+                                  : FixItHint::CreateRemoval(Op));
+          continue;
+        }
+        // An argument that is itself a reference parameter may be rewritten
+        // to '*p' by this check; the two insertions would race.
+        if (const auto *DRE = dyn_cast<DeclRefExpr>(Stripped);
+            DRE && isa<ParmVarDecl>(DRE->getDecl()) &&
+            DRE->getDecl()->getType()->isReferenceType()) {
+          CallsRewritable = false;
+          break;
+        }
+        // In safe code the argument already says it binds a mutable
+        // reference, with 'mut x' or '&x'; the marker becomes '^'.
+        SourceLocation Begin = Arg->getBeginLoc();
+        StringRef Marker = Lexer::getSourceText(
+            CharSourceRange::getTokenRange(Begin, Begin), SM, LO);
+        if (Marker == "&") {
+          Fixes.push_back(FixItHint::CreateReplacement(
+              CharSourceRange::getTokenRange(Begin, Begin), "^"));
+        } else if (Marker == "mut") {
+          std::optional<Token> Next = Lexer::findNextToken(Begin, SM, LO);
+          if (!Next) {
+            CallsRewritable = false;
+            break;
+          }
+          Fixes.push_back(FixItHint::CreateReplacement(
+              CharSourceRange::getCharRange(Begin, Next->getLocation()), "^"));
+        } else if (isa<DeclRefExpr, MemberExpr, ArraySubscriptExpr, ParenExpr,
+                       CallExpr, UnaryOperator>(Arg->IgnoreImpCasts())) {
+          Fixes.push_back(FixItHint::CreateInsertion(Arg->getBeginLoc(), "^"));
+        } else {
+          SourceLocation End =
+              Lexer::getLocForEndOfToken(Arg->getEndLoc(), 0, SM, LO);
+          if (End.isInvalid()) {
+            CallsRewritable = false;
+            break;
+          }
+          Fixes.push_back(FixItHint::CreateInsertion(Arg->getBeginLoc(), "^("));
+          Fixes.push_back(FixItHint::CreateInsertion(End, ")"));
+        }
       }
-    }
-    if (!Spellable)
-      continue;
 
+    if (RewritesCalls && !CallsRewritable) {
+      if (IsPointer)
+        diag(Param->getLocation(),
+             "parameter %0 is only dereferenced; as a borrow it is '%1', and "
+             "each call site passes %select{'x'|'^x'}2 instead of '&x'")
+            << Param << Spelled << Mutated;
+      else
+        diag(Param->getLocation(),
+             "parameter %0 is written through; as a borrow it is '%1', and "
+             "each call site borrows its argument with '^'")
+            << Param << Spelled;
+      continue;
+    }
+
+    if (!addDeclarationFixes(FD, Index, !Mutated && !IsConst, Fixes))
+      continue;
     diag(Param->getLocation(), "parameter %0 can be the borrow '%1'")
         << Param << Spelled << Fixes;
   }
