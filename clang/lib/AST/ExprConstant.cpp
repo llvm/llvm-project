@@ -7086,7 +7086,7 @@ namespace {
 /// union elemental subobject, C++26), as for a union member.
 struct StartLifetimeOfArrayElementHandler {
   EvalInfo &Info;
-  static const AccessKinds AccessKind = AK_Construct;
+  static constexpr AccessKinds AccessKind = AK_Construct;
   bool Failed = false;
   typedef bool result_type;
   bool failed() { return false; }
@@ -7932,7 +7932,7 @@ struct DestroyObjectHandler {
 namespace {
 /// Leaves a union with no active member.
 struct DeactivateUnionHandler {
-  static const AccessKinds AccessKind = AK_Destroy;
+  static constexpr AccessKinds AccessKind = AK_Destroy;
   typedef bool result_type;
   bool failed() { return false; }
   bool found(APValue &Union, QualType, APValue::LValueBase) {
@@ -22145,7 +22145,7 @@ namespace {
 /// it or starting the lifetime of any subobject (see C++26 [obj.lifetime]p2).
 struct StartLifetimeHandler {
   EvalInfo &Info;
-  static const AccessKinds AccessKind = AK_Construct;
+  static constexpr AccessKinds AccessKind = AK_Construct;
   typedef bool result_type;
   bool failed() { return false; }
   bool found(APValue &Subobj, QualType SubobjType,
