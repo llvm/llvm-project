@@ -776,6 +776,14 @@ namespace {
     /// NextCallIndex - The next call index to assign.
     unsigned NextCallIndex;
 
+    /// The next string literal "version" to allocate during constant
+    /// evaluation. This is used to distinguish between repeated evaluations of
+    /// the same string literal.
+    ///
+    /// We don't need to serialize this because constants get re-evaluated in
+    /// the current file before they are compared locally.
+    unsigned NextStringLiteralVersion = 0;
+
     /// StepsLeft - The remaining number of evaluation steps we're permitted
     /// to perform. This is essentially a limit for the number of statements
     /// we will evaluate.
@@ -1052,6 +1060,12 @@ namespace {
       }
       CleanupStack.clear();
       return true;
+    }
+
+    /// Return the next version number to be used for a string literal evaluated
+    /// as part of constant evaluation.
+    unsigned getNextStringLiteralVersion() {
+      return NextStringLiteralVersion++;
     }
 
   private:
@@ -9642,7 +9656,7 @@ public:
   bool VisitMemberExpr(const MemberExpr *E);
   bool VisitStringLiteral(const StringLiteral *E) {
     return Success(
-        APValue::LValueBase(E, 0, Info.Ctx.getNextStringLiteralVersion()));
+        APValue::LValueBase(E, 0, Info.getNextStringLiteralVersion()));
   }
   bool VisitObjCEncodeExpr(const ObjCEncodeExpr *E) { return Success(E); }
   bool VisitCXXTypeidExpr(const CXXTypeidExpr *E);
