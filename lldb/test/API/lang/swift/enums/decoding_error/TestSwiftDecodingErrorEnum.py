@@ -10,6 +10,9 @@ class TestCase(TestBase):
     @skipIfLinux  # https://github.com/swiftlang/llvm-project/issues/13465
     @skipUnlessFoundationEssentials
     @swiftClangImporterTest
+    # The private discriminator of main.swift is read as an imported module,
+    # which fails to load with ClangImporter. An xfail would XPASS pdb_noclang.
+    @skipIf(debug_info=["pdb"])
     def test_swift_decoding_error(self):
         """Regression test for Swift.DecodingError, a specific instance of a multipayload enum."""
         self.build()
