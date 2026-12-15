@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "MoveOnly.h"
+#include "NonDefaultConstructible.h"
 #include "constexpr_random.h"
 #include "runway_sample.h"
 #include "test_execution_policies.h"
@@ -141,6 +142,18 @@ struct TestMoveOnly {
 };
 
 template <class Iter>
+struct TestNonDefaultConstructible {
+  template <class ExecutionPolicy>
+  void operator()(ExecutionPolicy&& policy) {
+    using NDC = NonDefaultConstructible;
+    NDC a[]   = {NDC(3), NDC(5), NDC(0), NDC(4), NDC(1), NDC(2)};
+    std::sort(policy, Iter(std::begin(a)), Iter(std::end(a)));
+    for (std::size_t i = 0; i != std::size(a); ++i)
+      assert(a[i].get() == static_cast<int>(i));
+  }
+};
+
+template <class Iter>
 struct TestString {
   template <class ExecutionPolicy>
   void operator()(ExecutionPolicy&& policy) {
@@ -162,6 +175,8 @@ struct TestString {
 int main(int, char**) {
   types::for_each(types::random_access_iterator_list<int*>{}, TestIteratorWithPolicies<TestInt>{});
   types::for_each(types::random_access_iterator_list<MoveOnly*>{}, TestIteratorWithPolicies<TestMoveOnly>{});
+  types::for_each(types::random_access_iterator_list<NonDefaultConstructible*>{},
+                  TestIteratorWithPolicies<TestNonDefaultConstructible>{});
   types::for_each(types::random_access_iterator_list<std::string*>{}, TestIteratorWithPolicies<TestString>{});
   return 0;
 }
