@@ -651,6 +651,9 @@ RISCVRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
         (ScalarRB == &RISCV::FPRBRegBank && HasVectorFP)) {
       assert(hasFPRFor(Subtarget, ScalarSize) && "Expected an FPR for scalar");
       OpdsMapping[ScalarIdx] = getFPValueMapping(ScalarSize);
+      // G_VMV_S_X_VL is changed to G_VFMV_S_F_VL in applyMappingImpl.
+      if (!IsSplat)
+        MappingID = CustomMappingID;
     } else {
       assert(ScalarSize <= GPRSize && "Scalar can't be wider than XLen");
       OpdsMapping[ScalarIdx] = GPRValueMapping;
@@ -750,6 +753,15 @@ void RISCVRegisterBankInfo::applyMappingImpl(
     unsigned ScalarIdx = MI.getOpcode() == TargetOpcode::G_SPLAT_VECTOR ? 1 : 2;
     MachineOperand &ScalarOp = MI.getOperand(ScalarIdx);
     Register ScalarReg = ScalarOp.getReg();
+
+    // A scalar on the FPR bank is moved with vfmv.s.f instead of vmv.s.x.
+    if (MRI.getRegBankOrNull(ScalarReg) == &RISCV::FPRBRegBank) {
+      assert(MI.getOpcode() == RISCV::G_VMV_S_X_VL &&
+             "Only G_VMV_S_X_VL uses a custom mapping for an FPR scalar");
+      const TargetInstrInfo &TII = *MI.getMF()->getSubtarget().getInstrInfo();
+      MI.setDesc(TII.get(RISCV::G_VFMV_S_F_VL));
+      return;
+    }
 
     // The legalizer widens constants to XLen and truncates them. Use the wide
     // value directly rather than truncating and extending it again.

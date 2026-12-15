@@ -68,8 +68,8 @@ body:             |
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:vrb(<vscale x 2 x f32>) = COPY $v8
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:fprb(f32) = COPY $f10_f
     ; CHECK-NEXT: [[C:%[0-9]+]]:gprb(i64) = G_CONSTANT i64 -1
-    ; CHECK-NEXT: [[VMV_S_X_VL:%[0-9]+]]:vrb(<vscale x 2 x f32>) = G_VMV_S_X_VL [[COPY]], [[COPY1]](f32), [[C]](i64)
-    ; CHECK-NEXT: $v8 = COPY [[VMV_S_X_VL]](<vscale x 2 x f32>)
+    ; CHECK-NEXT: [[VFMV_S_F_VL:%[0-9]+]]:vrb(<vscale x 2 x f32>) = G_VFMV_S_F_VL [[COPY]], [[COPY1]](f32), [[C]](i64)
+    ; CHECK-NEXT: $v8 = COPY [[VFMV_S_F_VL]](<vscale x 2 x f32>)
     ; CHECK-NEXT: PseudoRET implicit $v8
     %0:_(<vscale x 2 x f32>) = COPY $v8
     %1:_(f32) = COPY $f10_f
