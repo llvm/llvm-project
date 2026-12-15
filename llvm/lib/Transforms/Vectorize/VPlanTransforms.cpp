@@ -1718,11 +1718,12 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
   }
 
   // Look through broadcast of single-scalar when used as select conditions; in
-  // that case the scalar condition can be used directly.
+  // that case the scalar condition can be used directly. The broadcast operand
+  // can also be a vector, e.g. a widened recipe hoisted to the preheader that
+  // narrowInterleaveGroups put in a BuildVector.
   if (match(Def,
-            m_Select(m_Broadcast(m_VPValue(Z)), m_VPValue(), m_VPValue()))) {
-    assert(vputils::isSingleScalar(Z) &&
-           "broadcast operand must be single-scalar");
+            m_Select(m_Broadcast(m_VPValue(Z)), m_VPValue(), m_VPValue())) &&
+      vputils::isSingleScalar(Z)) {
     Def->setOperand(0, Z);
     return Def;
   }
@@ -2012,6 +2013,19 @@ static void simplifyBlends(VPlan &Plan) {
 
       if (Blend.isNormalized())
         continue;
+
+      // BLEND X/M, false, ..., false -> M && X
+      auto NonFalse =
+          make_filter_range(Blend.incoming_values_and_masks(), [](auto X) {
+            return !match(std::get<0>(X), m_False());
+          });
+      if (hasSingleElement(NonFalse)) {
+        auto [X, M] = *NonFalse.begin();
+        Blend.replaceAllUsesWith(VPBuilder(&Blend).createSelect(
+            M, X, Plan.getFalse(), Blend.getDebugLoc()));
+        Blend.eraseFromParent();
+        continue;
+      }
 
       // Normalize the blend so its first incoming value is used as the initial
       // value with the others blended into it.

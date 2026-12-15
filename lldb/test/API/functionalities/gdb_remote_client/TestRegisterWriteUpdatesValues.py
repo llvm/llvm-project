@@ -3,7 +3,6 @@ Test that an SBValue of a register that is kept across a write to the
 register reads the value written.
 """
 
-from lldbsuite.test.decorators import skipIfXmlSupportMissing
 from lldbsuite.test.gdbclientutils import MockGDBServerResponder
 from lldbsuite.test.lldbgdbclient import GDBRemoteTestBase
 
@@ -41,7 +40,6 @@ class RegisterResponder(MockGDBServerResponder):
 
 
 class TestRegisterWriteUpdatesValues(GDBRemoteTestBase):
-    @skipIfXmlSupportMissing
     def test(self):
         self.server.responder = RegisterResponder()
         target = self.createTarget("a.yaml")

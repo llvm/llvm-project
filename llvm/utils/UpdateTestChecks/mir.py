@@ -58,6 +58,11 @@ MIR_FUNC_RE = re.compile(
 # previous match in the tool output.
 MIR_FILTER_GAP_MARKER = "; UTC-MIR-FILTER-GAP"
 
+# A FileCheck variable for a vreg, as vreg mangling writes its definition
+# ("[[COPY:%[0-9]+]]") and its uses ("[[COPY]]").
+MIR_VREG_VAR_RE = re.compile(r"\[\[(?P<name>[A-Za-z0-9_]+)(?P<def>:%\[0-9\]\+)?\]\]")
+
+
 def filter_mir_body(body, filters):
     """Filter a MIR function body while keeping the generated checks correct.
 
@@ -92,7 +97,30 @@ def filter_mir_body(body, filters):
             result.append(MIR_FILTER_GAP_MARKER)
         result.append(line)
         have_gap = False
-    return "\n".join(result)
+    return "\n".join(define_vregs_of_removed_defs(result))
+
+
+def define_vregs_of_removed_defs(lines):
+    """Make the first use of each vreg whose def was filtered out define it.
+
+    Vreg mangling runs before filtering, so a use refers to the FileCheck
+    variable that the vreg's def defines.  When the def is filtered out but a
+    use is kept, FileCheck rejects the use as undefined, or, without
+    --enable-var-scope, matches it against a value from an earlier function.
+    """
+    defined = set()
+    result = []
+    for line in lines:
+        pieces = []
+        last = 0
+        for m in MIR_VREG_VAR_RE.finditer(line):
+            name = m.group("name")
+            if not m.group("def") and name not in defined:
+                pieces += [line[last : m.start()], "[[{}:%[0-9]+]]".format(name)]
+                last = m.end()
+            defined.add(name)
+        result.append("".join(pieces) + line[last:])
+    return result
 
 
 def build_function_info_dictionary(

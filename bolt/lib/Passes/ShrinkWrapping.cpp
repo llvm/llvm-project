@@ -782,7 +782,7 @@ void ShrinkWrapping::computeSaveLocations() {
   for (BinaryBasicBlock &BB : BF) {
     LLVM_DEBUG(dbgs() << "\tNow at BB " << BB.getName() << "\n");
 
-    MCInst *First = BB.begin() != BB.end() ? &*BB.begin() : nullptr;
+    MCInst *First = BB.getFirstNonPseudoInstr();
     if (!First)
       continue;
 
