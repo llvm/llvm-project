@@ -35,7 +35,7 @@ DbgMarker *BasicBlock::createMarker(Instruction *I) {
     return Marker;
   DbgMarker *Marker = new DbgMarker();
   Marker->MarkedInstr = I;
-  I->DebugMarker = Marker;
+  I->setDbgMarker(*Marker);
   return Marker;
 }
 

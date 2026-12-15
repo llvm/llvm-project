@@ -191,6 +191,7 @@ private:
   bool selectUnmergeValues(MachineInstr &I, MachineRegisterInfo &MRI);
 
   bool selectShuffleVector(MachineInstr &I, MachineRegisterInfo &MRI);
+  bool selectSplatVector(MachineInstr &I, MachineRegisterInfo &MRI);
   bool selectExtractElt(MachineInstr &I, MachineRegisterInfo &MRI);
   bool selectConcatVectors(MachineInstr &I, MachineRegisterInfo &MRI);
   bool selectSplitVectorUnmerge(MachineInstr &I, MachineRegisterInfo &MRI);
@@ -3545,6 +3546,8 @@ bool AArch64InstructionSelector::select(MachineInstr &I) {
     return selectUnmergeValues(I, MRI);
   case TargetOpcode::G_SHUFFLE_VECTOR:
     return selectShuffleVector(I, MRI);
+  case TargetOpcode::G_SPLAT_VECTOR:
+    return selectSplatVector(I, MRI);
   case TargetOpcode::G_EXTRACT_VECTOR_ELT:
     return selectExtractElt(I, MRI);
   case TargetOpcode::G_CONCAT_VECTORS:
@@ -5406,6 +5409,44 @@ bool AArch64InstructionSelector::selectShuffleVector(
                              {RegSeq, IndexLoad->getOperand(0)});
   constrainSelectedInstRegOperands(*TBL2, TII, TRI, RBI);
   I.eraseFromParent();
+  return true;
+}
+
+// This selection is used for O0. Sadly this couldn't be implemented in td,
+// since the patterns would require register widths (8 and 16 bits) that don't
+// correspond to any GPR register class (gpr32 and gpr64).
+bool AArch64InstructionSelector::selectSplatVector(MachineInstr &I,
+                                                   MachineRegisterInfo &MRI) {
+  const LLT DstTy = MRI.getType(I.getOperand(0).getReg());
+  if (!STI.hasNEON() || !DstTy.isFixedVector())
+    return false;
+
+  const Register SrcReg = I.getOperand(1).getReg();
+  const LLT SrcTy = MRI.getType(SrcReg);
+  if (!SrcTy.isScalar() ||
+      SrcTy.getSizeInBits() != DstTy.getScalarSizeInBits() ||
+      RBI.getRegBank(SrcReg, MRI, TRI)->getID() != AArch64::GPRRegBankID)
+    return false;
+
+  const unsigned DstSize = DstTy.getSizeInBits();
+  if (DstSize != 64 && DstSize != 128)
+    return false;
+
+  // Byte and halfword DUP read only the low bits of a W register.
+  unsigned Opcode;
+  switch (DstTy.getScalarSizeInBits()) {
+  case 8:
+    Opcode = DstSize == 64 ? AArch64::DUPv8i8gpr : AArch64::DUPv16i8gpr;
+    break;
+  case 16:
+    Opcode = DstSize == 64 ? AArch64::DUPv4i16gpr : AArch64::DUPv8i16gpr;
+    break;
+  default:
+    return false;
+  }
+
+  I.setDesc(TII.get(Opcode));
+  constrainSelectedInstRegOperands(I, TII, TRI, RBI);
   return true;
 }
 

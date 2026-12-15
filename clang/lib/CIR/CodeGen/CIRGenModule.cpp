@@ -4328,6 +4328,24 @@ void CIRGenModule::release() {
         cir::CIRDialect::getModuleFramePointerAttrName(),
         cir::FramePointerKindAttr::get(&getMLIRContext(), *kind));
 
+  // Lowered to the "Code Model" and "Large Data Threshold" module flags, which
+  // classic codegen sets with setCodeModel and setLargeDataThreshold.
+  if (std::optional<cir::CodeModel> codeModel =
+          cir::symbolizeCodeModel(getCodeGenOpts().CodeModel)) {
+    getModule()->setAttr(
+        cir::CIRDialect::getCodeModelAttrName(),
+        cir::CodeModelAttr::get(&getMLIRContext(), *codeModel));
+
+    if ((*codeModel == cir::CodeModel::Medium ||
+         *codeModel == cir::CodeModel::Large) &&
+        astContext.getTargetInfo().getTriple().getArch() ==
+            llvm::Triple::x86_64) {
+      getModule()->setAttr(
+          cir::CIRDialect::getLargeDataThresholdAttrName(),
+          builder.getI64IntegerAttr(getCodeGenOpts().LargeDataThreshold));
+    }
+  }
+
   if (!recordLayoutEntries.empty())
     getModule()->setAttr(
         cir::CIRDialect::getRecordLayoutsAttrName(),

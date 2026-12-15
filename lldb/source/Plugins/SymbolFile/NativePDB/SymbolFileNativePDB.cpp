@@ -672,7 +672,7 @@ lldb::TypeSP SymbolFileNativePDB::CreateModifierType(PdbTypeSymId type_id,
   Declaration decl;
   lldb::TypeSP modified_type = GetOrCreateType(mr.ModifiedType);
 
-  return MakeType(toOpaqueUid(type_id), ConstString(name),
+  return MakeType(toOpaqueUid(type_id), std::move(name),
                   llvm::expectedToOptional(modified_type->GetByteSize(nullptr)),
                   nullptr, LLDB_INVALID_UID, Type::eEncodingIsUID, decl, ct,
                   Type::ResolveState::Full);
@@ -692,7 +692,7 @@ SymbolFileNativePDB::CreatePointerType(PdbTypeSymId type_id,
   }
 
   Declaration decl;
-  return MakeType(toOpaqueUid(type_id), ConstString(), pr.getSize(), nullptr,
+  return MakeType(toOpaqueUid(type_id), {}, pr.getSize(), nullptr,
                   LLDB_INVALID_UID, Type::eEncodingIsUID, decl, ct,
                   Type::ResolveState::Full);
 }
@@ -702,8 +702,8 @@ lldb::TypeSP SymbolFileNativePDB::CreateSimpleType(TypeIndex ti,
   uint64_t uid = toOpaqueUid(PdbTypeSymId(ti, false));
   if (ti == TypeIndex::NullptrT()) {
     Declaration decl;
-    return MakeType(uid, ConstString("decltype(nullptr)"), std::nullopt,
-                    nullptr, LLDB_INVALID_UID, Type::eEncodingIsUID, decl, ct,
+    return MakeType(uid, "decltype(nullptr)", std::nullopt, nullptr,
+                    LLDB_INVALID_UID, Type::eEncodingIsUID, decl, ct,
                     Type::ResolveState::Full);
   }
 
@@ -723,7 +723,7 @@ lldb::TypeSP SymbolFileNativePDB::CreateSimpleType(TypeIndex ti,
       return nullptr;
     }
     Declaration decl;
-    return MakeType(uid, ConstString(), pointer_size, nullptr, LLDB_INVALID_UID,
+    return MakeType(uid, {}, pointer_size, nullptr, LLDB_INVALID_UID,
                     Type::eEncodingIsUID, decl, ct, Type::ResolveState::Full);
   }
 
@@ -734,7 +734,7 @@ lldb::TypeSP SymbolFileNativePDB::CreateSimpleType(TypeIndex ti,
   llvm::StringRef type_name = GetSimpleTypeName(ti.getSimpleKind());
 
   Declaration decl;
-  return MakeType(uid, ConstString(type_name), size, nullptr, LLDB_INVALID_UID,
+  return MakeType(uid, type_name.str(), size, nullptr, LLDB_INVALID_UID,
                   Type::eEncodingIsUID, decl, ct, Type::ResolveState::Full);
 }
 
@@ -768,7 +768,7 @@ SymbolFileNativePDB::CreateClassStructUnion(PdbTypeSymId type_id,
     LLDB_LOG_ERROR(GetLog(LLDBLog::Symbols), maybeDecl.takeError(),
                    "Failed to resolve declaration for '{1}': {0}", uname);
 
-  return MakeType(toOpaqueUid(type_id), ConstString(uname), size, nullptr,
+  return MakeType(toOpaqueUid(type_id), std::move(uname), size, nullptr,
                   LLDB_INVALID_UID, Type::eEncodingIsUID, decl, ct,
                   Type::ResolveState::Forward);
 }
@@ -801,7 +801,7 @@ lldb::TypeSP SymbolFileNativePDB::CreateTagType(PdbTypeSymId type_id,
   TypeSP underlying_type = GetOrCreateType(er.UnderlyingType);
 
   return MakeType(
-      toOpaqueUid(type_id), ConstString(uname),
+      toOpaqueUid(type_id), std::move(uname),
       llvm::expectedToOptional(underlying_type->GetByteSize(nullptr)), nullptr,
       LLDB_INVALID_UID, lldb_private::Type::eEncodingIsUID, decl, ct,
       lldb_private::Type::ResolveState::Forward);
@@ -814,8 +814,8 @@ TypeSP SymbolFileNativePDB::CreateArrayType(PdbTypeSymId type_id,
 
   Declaration decl;
   TypeSP array_sp =
-      MakeType(toOpaqueUid(type_id), ConstString(), ar.Size, nullptr,
-               LLDB_INVALID_UID, lldb_private::Type::eEncodingIsUID, decl, ct,
+      MakeType(toOpaqueUid(type_id), {}, ar.Size, nullptr, LLDB_INVALID_UID,
+               lldb_private::Type::eEncodingIsUID, decl, ct,
                lldb_private::Type::ResolveState::Full);
   array_sp->SetEncodingType(element_type.get());
   return array_sp;
@@ -829,9 +829,9 @@ TypeSP SymbolFileNativePDB::CreateFunctionType(PdbTypeSymId type_id,
   CreateSimpleArgumentListTypes(mfr.ArgumentList);
 
   Declaration decl;
-  return MakeType(toOpaqueUid(type_id), ConstString(), 0, nullptr,
-                  LLDB_INVALID_UID, lldb_private::Type::eEncodingIsUID, decl,
-                  ct, lldb_private::Type::ResolveState::Full);
+  return MakeType(toOpaqueUid(type_id), {}, 0, nullptr, LLDB_INVALID_UID,
+                  lldb_private::Type::eEncodingIsUID, decl, ct,
+                  lldb_private::Type::ResolveState::Full);
 }
 
 TypeSP SymbolFileNativePDB::CreateProcedureType(PdbTypeSymId type_id,
@@ -842,9 +842,9 @@ TypeSP SymbolFileNativePDB::CreateProcedureType(PdbTypeSymId type_id,
   CreateSimpleArgumentListTypes(pr.ArgumentList);
 
   Declaration decl;
-  return MakeType(toOpaqueUid(type_id), ConstString(), 0, nullptr,
-                  LLDB_INVALID_UID, lldb_private::Type::eEncodingIsUID, decl,
-                  ct, lldb_private::Type::ResolveState::Full);
+  return MakeType(toOpaqueUid(type_id), {}, 0, nullptr, LLDB_INVALID_UID,
+                  lldb_private::Type::eEncodingIsUID, decl, ct,
+                  lldb_private::Type::ResolveState::Full);
 }
 
 lldb::TypeSP
@@ -856,7 +856,7 @@ SymbolFileNativePDB::CreateAliasType(PdbTypeSymId type_id,
     return nullptr;
 
   return MakeType(
-      toOpaqueUid(type_id), ConstString(record.Name),
+      toOpaqueUid(type_id), record.Name.str(),
       llvm::expectedToOptional(underlying_type->GetByteSize(nullptr)), nullptr,
       LLDB_INVALID_UID, Type::eEncodingIsUID, {}, ct, Type::ResolveState::Full);
 }
@@ -2825,7 +2825,7 @@ TypeSP SymbolFileNativePDB::CreateTypedef(PdbGlobalSymId id) {
     ct = target_type->GetForwardCompilerType();
 
   Declaration decl;
-  return MakeType(toOpaqueUid(id), ConstString(udt.Name),
+  return MakeType(toOpaqueUid(id), udt.Name.str(),
                   llvm::expectedToOptional(target_type->GetByteSize(nullptr)),
                   nullptr, target_type->GetID(),
                   lldb_private::Type::eEncodingIsTypedefUID, decl, ct,
