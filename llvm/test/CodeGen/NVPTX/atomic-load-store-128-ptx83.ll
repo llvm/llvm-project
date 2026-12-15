@@ -129,3 +129,14 @@ define fp128 @ld_param_fp128(ptr addrspace(101) %p) {
   %v = load atomic fp128, ptr addrspace(101) %p acquire, align 16
   ret fp128 %v
 }
+
+; Invariant atomic loads must not be selected as ld.global.nc.
+define i128 @ld_global_invariant_i128(ptr addrspace(1) %p) {
+; CHECK-LABEL: ld_global_invariant_i128(
+; CHECK:    ld.acquire.gpu.global.b128 %rq1, [%rd1];
+; CHECK:    mov.b128 {%rd2, %rd3}, %rq1;
+  %v = load atomic i128, ptr addrspace(1) %p syncscope("device") acquire, align 16, !invariant.load !0
+  ret i128 %v
+}
+
+!0 = !{}
