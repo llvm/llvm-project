@@ -9,6 +9,7 @@
 #include "StringCompareCheck.h"
 #include "../utils/OptionsUtils.h"
 #include "clang/AST/ASTContext.h"
+#include "clang/AST/ExprCXX.h"
 #include "clang/ASTMatchers/ASTMatchFinder.h"
 #include "clang/ASTMatchers/ASTMatchers.h"
 #include "clang/Tooling/FixIt.h"
@@ -80,8 +81,15 @@ void StringCompareCheck::check(const MatchFinder::MatchResult &Result) {
 
       const auto Diag = diag(Matched->getBeginLoc(), CompareMessage);
 
-      if (Str1->isArrow())
+      if (Str1->isArrow()) {
+        // Overloaded operator-> does not imply a matching operator*.
+        const auto *Call = dyn_cast<CXXOperatorCallExpr>(
+            Str1->getBase()->IgnoreParenImpCasts());
+        if (Call && Call->getOperator() == OO_Arrow)
+          return;
+
         Diag << FixItHint::CreateInsertion(Str1->getBeginLoc(), "*");
+      }
 
       Diag << tooling::fixit::createReplacement(*Zero, *Str2, Ctx)
            << tooling::fixit::createReplacement(*Compare, *Str1->getBase(),

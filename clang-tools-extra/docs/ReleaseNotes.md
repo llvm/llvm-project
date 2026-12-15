@@ -538,6 +538,10 @@ infrastructure are described first, followed by tool-specific sections.
   - No longer offers fixes that remove a left operand with side effects, such
     as `f()` in `f() || true`.
 
+- Fixed an invalid transformation in {doc}`readability-string-compare
+  <clang-tidy/checks/readability/string-compare>` when the call to `compare`
+  uses an overloaded `operator->`.
+
 - Improved {doc}`readability-suspicious-call-argument
   <clang-tidy/checks/readability/suspicious-call-argument>` check by fixing the
   default `dist` and `dst` abbreviations of `distance` not being recognized.
