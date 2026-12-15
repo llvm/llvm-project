@@ -127,4 +127,34 @@ define <2 x target("llvm.test.vectorelement")> @memset_zero_vector_no_zeroinit()
   ret <2 x target("llvm.test.vectorelement")> %ret
 }
 
+; The memset covers only the first half of the load.
+define target("spirv.DeviceEvent") @memset_zero_load_past_end() {
+; CHECK-LABEL: @memset_zero_load_past_end(
+; CHECK-NEXT:    [[VAL:%.*]] = alloca [2 x target("spirv.DeviceEvent")], align 8
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr [[VAL]], i8 0, i64 12, i1 false)
+; CHECK-NEXT:    [[P:%.*]] = getelementptr i8, ptr [[VAL]], i64 8
+; CHECK-NEXT:    [[RET:%.*]] = load target("spirv.DeviceEvent"), ptr [[P]], align 8
+; CHECK-NEXT:    ret target("spirv.DeviceEvent") [[RET]]
+;
+  %val = alloca [2 x target("spirv.DeviceEvent")]
+  call void @llvm.memset.p0.i64(ptr %val, i8 0, i64 12, i1 false)
+  %p = getelementptr i8, ptr %val, i64 8
+  %ret = load target("spirv.DeviceEvent"), ptr %p
+  ret target("spirv.DeviceEvent") %ret
+}
+
+define target("spirv.DeviceEvent") @memset_zero_load_offset() {
+; CHECK-LABEL: @memset_zero_load_offset(
+; CHECK-NEXT:    [[VAL:%.*]] = alloca [2 x target("spirv.DeviceEvent")], align 8
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr [[VAL]], i8 0, i64 16, i1 false)
+; CHECK-NEXT:    [[P:%.*]] = getelementptr i8, ptr [[VAL]], i64 8
+; CHECK-NEXT:    ret target("spirv.DeviceEvent") zeroinitializer
+;
+  %val = alloca [2 x target("spirv.DeviceEvent")]
+  call void @llvm.memset.p0.i64(ptr %val, i8 0, i64 16, i1 false)
+  %p = getelementptr i8, ptr %val, i64 8
+  %ret = load target("spirv.DeviceEvent"), ptr %p
+  ret target("spirv.DeviceEvent") %ret
+}
+
 declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)

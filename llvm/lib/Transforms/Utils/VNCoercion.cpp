@@ -282,13 +282,13 @@ int VNCoercion::analyzeLoadFromClobberingMemInst(Type *LoadTy, Value *LoadPtr,
   // If this is memset, we just need to see if the offset is valid in the size
   // of the memset..
   if (const auto *Memset = dyn_cast<MemSetInst>(MI)) {
-    // Non-integral pointers and target extension types can't be built from
-    // bytes, so only zero bytes are forwarded to them, as their null value, if
-    // they have one.
     Type *ScalarTy = LoadTy->getScalarType();
     auto *TETy = dyn_cast<TargetExtType>(ScalarTy);
+    // Some target extension types have no zero value.
     if (TETy && !TETy->hasProperty(TargetExtType::HasZeroInit))
       return -1;
+    // Target extension types and non-integral pointers can't be built from
+    // bytes, so only a memset of zero is forwarded to them.
     if (TETy || DL.isNonIntegralPointerType(ScalarTy)) {
       auto *CI = dyn_cast<ConstantInt>(Memset->getValue());
       if (!CI || !CI->isZero())
