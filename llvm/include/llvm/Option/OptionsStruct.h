@@ -31,6 +31,8 @@
 #include <type_traits>
 
 namespace llvm {
+class ElementCount;
+
 namespace opt {
 
 // Each accepts the spellings cl::opt accepts for the type.
@@ -74,6 +76,8 @@ template <typename T> bool parseArgValue(StringRef S, std::optional<T> &V) {
   V = X;
   return true;
 }
+
+LLVM_ABI bool parseArgValue(StringRef S, ElementCount &V);
 
 // The generated apply() passes Alloc, which only a list member uses.
 template <typename T>
