@@ -184,7 +184,6 @@ EXCLUDE_MAC = {
 # These projects are still built on the self-hosted macOS runners, but their
 # tests are temporarily skipped there.
 EXCLUDE_CHECK_TARGETS_MAC = {
-    "lldb",
     "libclc",
 }
 

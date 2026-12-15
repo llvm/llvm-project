@@ -28,7 +28,7 @@ xcrun cmake -G Ninja \
       -D LLVM_ENABLE_RUNTIMES="${runtimes}" \
       -D LLVM_DISABLE_ASSEMBLY_FILES=ON \
       -D CMAKE_BUILD_TYPE=Release \
-      -D LLDB_INCLUDE_TESTS=OFF \
+      -D LLDB_USE_SYSTEM_DEBUGSERVER=ON \
       -D LLVM_ENABLE_ASSERTIONS=ON \
       -D Python3_EXECUTABLE="${RUNNER_TEMP}/venv/bin/python3" \
       -D LLVM_LIT_ARGS="-v --xunit-xml-output ${BUILD_DIR}/test-results.xml --use-unique-output-file-name --timeout=1200 --time-tests --succinct" \
