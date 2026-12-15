@@ -1398,6 +1398,8 @@ namespace VirtRegFlag {
 enum Register_Flag : uint8_t {
   // Register operand in a whole-wave mode operation.
   WWM_REG = 1 << 0,
+  // Scratch register written under a widened EXEC mask for an LDS flush.
+  LDS_FLUSH_SCRATCH = 1 << 1,
 };
 
 } // namespace VirtRegFlag
