@@ -28,29 +28,25 @@ define i32 @and_xor_and_mask(i32 %x, i32 %m1, i32 %m2) nounwind {
 ; RV32ZBB-LABEL: and_xor_and_mask:
 ; RV32ZBB:       # %bb.0:
 ; RV32ZBB-NEXT:    and a1, a1, a2
-; RV32ZBB-NEXT:    and a0, a1, a0
-; RV32ZBB-NEXT:    xor a0, a1, a0
+; RV32ZBB-NEXT:    andn a0, a1, a0
 ; RV32ZBB-NEXT:    ret
 ;
 ; RV64ZBB-LABEL: and_xor_and_mask:
 ; RV64ZBB:       # %bb.0:
 ; RV64ZBB-NEXT:    and a1, a1, a2
-; RV64ZBB-NEXT:    and a0, a1, a0
-; RV64ZBB-NEXT:    xor a0, a1, a0
+; RV64ZBB-NEXT:    andn a0, a1, a0
 ; RV64ZBB-NEXT:    ret
 ;
 ; RV32ZBKB-LABEL: and_xor_and_mask:
 ; RV32ZBKB:       # %bb.0:
 ; RV32ZBKB-NEXT:    and a1, a1, a2
-; RV32ZBKB-NEXT:    and a0, a1, a0
-; RV32ZBKB-NEXT:    xor a0, a1, a0
+; RV32ZBKB-NEXT:    andn a0, a1, a0
 ; RV32ZBKB-NEXT:    ret
 ;
 ; RV64ZBKB-LABEL: and_xor_and_mask:
 ; RV64ZBKB:       # %bb.0:
 ; RV64ZBKB-NEXT:    and a1, a1, a2
-; RV64ZBKB-NEXT:    and a0, a1, a0
-; RV64ZBKB-NEXT:    xor a0, a1, a0
+; RV64ZBKB-NEXT:    andn a0, a1, a0
 ; RV64ZBKB-NEXT:    ret
   %m = and i32 %m1, %m2
   %a = and i32 %m, %x
@@ -210,30 +206,24 @@ define i64 @and_xor_1(i64 %x, i64 %m) nounwind {
 ;
 ; RV32ZBB-LABEL: and_xor_1:
 ; RV32ZBB:       # %bb.0:
-; RV32ZBB-NEXT:    and a1, a3, a1
-; RV32ZBB-NEXT:    and a0, a2, a0
-; RV32ZBB-NEXT:    xor a0, a0, a2
-; RV32ZBB-NEXT:    xor a1, a1, a3
+; RV32ZBB-NEXT:    andn a0, a2, a0
+; RV32ZBB-NEXT:    andn a1, a3, a1
 ; RV32ZBB-NEXT:    ret
 ;
 ; RV64ZBB-LABEL: and_xor_1:
 ; RV64ZBB:       # %bb.0:
-; RV64ZBB-NEXT:    and a0, a1, a0
-; RV64ZBB-NEXT:    xor a0, a0, a1
+; RV64ZBB-NEXT:    andn a0, a1, a0
 ; RV64ZBB-NEXT:    ret
 ;
 ; RV32ZBKB-LABEL: and_xor_1:
 ; RV32ZBKB:       # %bb.0:
-; RV32ZBKB-NEXT:    and a1, a3, a1
-; RV32ZBKB-NEXT:    and a0, a2, a0
-; RV32ZBKB-NEXT:    xor a0, a0, a2
-; RV32ZBKB-NEXT:    xor a1, a1, a3
+; RV32ZBKB-NEXT:    andn a0, a2, a0
+; RV32ZBKB-NEXT:    andn a1, a3, a1
 ; RV32ZBKB-NEXT:    ret
 ;
 ; RV64ZBKB-LABEL: and_xor_1:
 ; RV64ZBKB:       # %bb.0:
-; RV64ZBKB-NEXT:    and a0, a1, a0
-; RV64ZBKB-NEXT:    xor a0, a0, a1
+; RV64ZBKB-NEXT:    andn a0, a1, a0
 ; RV64ZBKB-NEXT:    ret
   %a = and i64 %m, %x
   %r = xor i64 %a, %m
@@ -257,30 +247,24 @@ define i64 @and_xor_2(i64 %x, i64 %m) nounwind {
 ;
 ; RV32ZBB-LABEL: and_xor_2:
 ; RV32ZBB:       # %bb.0:
-; RV32ZBB-NEXT:    and a1, a1, a3
-; RV32ZBB-NEXT:    and a0, a0, a2
-; RV32ZBB-NEXT:    xor a0, a2, a0
-; RV32ZBB-NEXT:    xor a1, a3, a1
+; RV32ZBB-NEXT:    andn a0, a2, a0
+; RV32ZBB-NEXT:    andn a1, a3, a1
 ; RV32ZBB-NEXT:    ret
 ;
 ; RV64ZBB-LABEL: and_xor_2:
 ; RV64ZBB:       # %bb.0:
-; RV64ZBB-NEXT:    and a0, a0, a1
-; RV64ZBB-NEXT:    xor a0, a1, a0
+; RV64ZBB-NEXT:    andn a0, a1, a0
 ; RV64ZBB-NEXT:    ret
 ;
 ; RV32ZBKB-LABEL: and_xor_2:
 ; RV32ZBKB:       # %bb.0:
-; RV32ZBKB-NEXT:    and a1, a1, a3
-; RV32ZBKB-NEXT:    and a0, a0, a2
-; RV32ZBKB-NEXT:    xor a0, a2, a0
-; RV32ZBKB-NEXT:    xor a1, a3, a1
+; RV32ZBKB-NEXT:    andn a0, a2, a0
+; RV32ZBKB-NEXT:    andn a1, a3, a1
 ; RV32ZBKB-NEXT:    ret
 ;
 ; RV64ZBKB-LABEL: and_xor_2:
 ; RV64ZBKB:       # %bb.0:
-; RV64ZBKB-NEXT:    and a0, a0, a1
-; RV64ZBKB-NEXT:    xor a0, a1, a0
+; RV64ZBKB-NEXT:    andn a0, a1, a0
 ; RV64ZBKB-NEXT:    ret
   %a = and i64 %x, %m
   %r = xor i64 %m, %a
@@ -304,30 +288,24 @@ define i64 @and_xor_3(i64 %x, i64 %m) nounwind {
 ;
 ; RV32ZBB-LABEL: and_xor_3:
 ; RV32ZBB:       # %bb.0:
-; RV32ZBB-NEXT:    and a1, a3, a1
-; RV32ZBB-NEXT:    and a0, a2, a0
-; RV32ZBB-NEXT:    xor a0, a2, a0
-; RV32ZBB-NEXT:    xor a1, a3, a1
+; RV32ZBB-NEXT:    andn a0, a2, a0
+; RV32ZBB-NEXT:    andn a1, a3, a1
 ; RV32ZBB-NEXT:    ret
 ;
 ; RV64ZBB-LABEL: and_xor_3:
 ; RV64ZBB:       # %bb.0:
-; RV64ZBB-NEXT:    and a0, a1, a0
-; RV64ZBB-NEXT:    xor a0, a1, a0
+; RV64ZBB-NEXT:    andn a0, a1, a0
 ; RV64ZBB-NEXT:    ret
 ;
 ; RV32ZBKB-LABEL: and_xor_3:
 ; RV32ZBKB:       # %bb.0:
-; RV32ZBKB-NEXT:    and a1, a3, a1
-; RV32ZBKB-NEXT:    and a0, a2, a0
-; RV32ZBKB-NEXT:    xor a0, a2, a0
-; RV32ZBKB-NEXT:    xor a1, a3, a1
+; RV32ZBKB-NEXT:    andn a0, a2, a0
+; RV32ZBKB-NEXT:    andn a1, a3, a1
 ; RV32ZBKB-NEXT:    ret
 ;
 ; RV64ZBKB-LABEL: and_xor_3:
 ; RV64ZBKB:       # %bb.0:
-; RV64ZBKB-NEXT:    and a0, a1, a0
-; RV64ZBKB-NEXT:    xor a0, a1, a0
+; RV64ZBKB-NEXT:    andn a0, a1, a0
 ; RV64ZBKB-NEXT:    ret
   %a = and i64 %m, %x
   %r = xor i64 %m, %a
@@ -490,26 +468,22 @@ define i32 @and_xor_i32_1(i32 %x, i32 %m) nounwind {
 ;
 ; RV32ZBB-LABEL: and_xor_i32_1:
 ; RV32ZBB:       # %bb.0:
-; RV32ZBB-NEXT:    and a0, a1, a0
-; RV32ZBB-NEXT:    xor a0, a0, a1
+; RV32ZBB-NEXT:    andn a0, a1, a0
 ; RV32ZBB-NEXT:    ret
 ;
 ; RV64ZBB-LABEL: and_xor_i32_1:
 ; RV64ZBB:       # %bb.0:
-; RV64ZBB-NEXT:    and a0, a1, a0
-; RV64ZBB-NEXT:    xor a0, a0, a1
+; RV64ZBB-NEXT:    andn a0, a1, a0
 ; RV64ZBB-NEXT:    ret
 ;
 ; RV32ZBKB-LABEL: and_xor_i32_1:
 ; RV32ZBKB:       # %bb.0:
-; RV32ZBKB-NEXT:    and a0, a1, a0
-; RV32ZBKB-NEXT:    xor a0, a0, a1
+; RV32ZBKB-NEXT:    andn a0, a1, a0
 ; RV32ZBKB-NEXT:    ret
 ;
 ; RV64ZBKB-LABEL: and_xor_i32_1:
 ; RV64ZBKB:       # %bb.0:
-; RV64ZBKB-NEXT:    and a0, a1, a0
-; RV64ZBKB-NEXT:    xor a0, a0, a1
+; RV64ZBKB-NEXT:    andn a0, a1, a0
 ; RV64ZBKB-NEXT:    ret
   %a = and i32 %m, %x
   %r = xor i32 %a, %m
@@ -531,26 +505,22 @@ define i32 @and_xor_i32_2(i32 %x, i32 %m) nounwind {
 ;
 ; RV32ZBB-LABEL: and_xor_i32_2:
 ; RV32ZBB:       # %bb.0:
-; RV32ZBB-NEXT:    and a0, a0, a1
-; RV32ZBB-NEXT:    xor a0, a1, a0
+; RV32ZBB-NEXT:    andn a0, a1, a0
 ; RV32ZBB-NEXT:    ret
 ;
 ; RV64ZBB-LABEL: and_xor_i32_2:
 ; RV64ZBB:       # %bb.0:
-; RV64ZBB-NEXT:    and a0, a0, a1
-; RV64ZBB-NEXT:    xor a0, a1, a0
+; RV64ZBB-NEXT:    andn a0, a1, a0
 ; RV64ZBB-NEXT:    ret
 ;
 ; RV32ZBKB-LABEL: and_xor_i32_2:
 ; RV32ZBKB:       # %bb.0:
-; RV32ZBKB-NEXT:    and a0, a0, a1
-; RV32ZBKB-NEXT:    xor a0, a1, a0
+; RV32ZBKB-NEXT:    andn a0, a1, a0
 ; RV32ZBKB-NEXT:    ret
 ;
 ; RV64ZBKB-LABEL: and_xor_i32_2:
 ; RV64ZBKB:       # %bb.0:
-; RV64ZBKB-NEXT:    and a0, a0, a1
-; RV64ZBKB-NEXT:    xor a0, a1, a0
+; RV64ZBKB-NEXT:    andn a0, a1, a0
 ; RV64ZBKB-NEXT:    ret
   %a = and i32 %x, %m
   %r = xor i32 %m, %a
@@ -572,26 +542,22 @@ define i32 @and_xor_i32_3(i32 %x, i32 %m) nounwind {
 ;
 ; RV32ZBB-LABEL: and_xor_i32_3:
 ; RV32ZBB:       # %bb.0:
-; RV32ZBB-NEXT:    and a0, a1, a0
-; RV32ZBB-NEXT:    xor a0, a1, a0
+; RV32ZBB-NEXT:    andn a0, a1, a0
 ; RV32ZBB-NEXT:    ret
 ;
 ; RV64ZBB-LABEL: and_xor_i32_3:
 ; RV64ZBB:       # %bb.0:
-; RV64ZBB-NEXT:    and a0, a1, a0
-; RV64ZBB-NEXT:    xor a0, a1, a0
+; RV64ZBB-NEXT:    andn a0, a1, a0
 ; RV64ZBB-NEXT:    ret
 ;
 ; RV32ZBKB-LABEL: and_xor_i32_3:
 ; RV32ZBKB:       # %bb.0:
-; RV32ZBKB-NEXT:    and a0, a1, a0
-; RV32ZBKB-NEXT:    xor a0, a1, a0
+; RV32ZBKB-NEXT:    andn a0, a1, a0
 ; RV32ZBKB-NEXT:    ret
 ;
 ; RV64ZBKB-LABEL: and_xor_i32_3:
 ; RV64ZBKB:       # %bb.0:
-; RV64ZBKB-NEXT:    and a0, a1, a0
-; RV64ZBKB-NEXT:    xor a0, a1, a0
+; RV64ZBKB-NEXT:    andn a0, a1, a0
 ; RV64ZBKB-NEXT:    ret
   %a = and i32 %m, %x
   %r = xor i32 %m, %a
