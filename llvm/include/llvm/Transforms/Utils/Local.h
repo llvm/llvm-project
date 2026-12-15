@@ -123,9 +123,10 @@ LLVM_ABI bool RecursivelyDeleteTriviallyDeadInstructionsPermissive(
 /// by an instruction with no (non-ignored) uses, return the instruction at the
 /// end of the chain or cycle. Otherwise return nullptr. Uses matching
 /// \p IgnoreUser are treated as already removed.
-LLVM_ABI Instruction *findDeadPHICycleOrEnd(
-    PHINode *PN, function_ref<bool(const User *)> IgnoreUser = nullptr,
-    SmallPtrSetImpl<PHINode *> *KnownNonDeadPHIs = nullptr);
+LLVM_ABI Instruction *
+findDeadPHICycleOrEnd(PHINode *PN,
+                      function_ref<bool(const User *)> IgnoreUser = nullptr,
+                      SmallPtrSetImpl<PHINode *> *KnownNonDeadPHIs = nullptr);
 
 /// If the specified value is an effectively dead PHI node, due to being a
 /// def-use chain of single-use nodes that either forms a cycle or is terminated

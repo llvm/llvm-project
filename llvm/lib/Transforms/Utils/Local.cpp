@@ -614,9 +614,10 @@ getSingleUser(Instruction *I, function_ref<bool(const User *)> IgnoreUser) {
   return SingleUser;
 }
 
-Instruction *llvm::findDeadPHICycleOrEnd(
-    PHINode *PN, function_ref<bool(const User *)> IgnoreUser,
-    SmallPtrSetImpl<PHINode *> *KnownNonDeadPHIs) {
+Instruction *
+llvm::findDeadPHICycleOrEnd(PHINode *PN,
+                            function_ref<bool(const User *)> IgnoreUser,
+                            SmallPtrSetImpl<PHINode *> *KnownNonDeadPHIs) {
   SmallPtrSet<Instruction *, 4> Visited;
   SmallVector<PHINode *, 8> VisitedPHIs;
 
