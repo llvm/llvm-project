@@ -49,6 +49,7 @@
 #include "llvm/Support/TypeSize.h"
 #include <functional>
 #include <optional>
+#include <utility>
 
 namespace llvm {
 
@@ -847,9 +848,9 @@ private:
   const TargetInfo *Target = nullptr;
   const TargetInfo *AuxTarget = nullptr;
 
-  /// getIntWidth() of each builtin integral type indexed by (k - bool)
-  uint8_t BuiltinIntegerWidths[BuiltinType::Int128 - BuiltinType::Bool + 1] =
-      {};
+  /// width/alignment of each builtin integral type indexed by (k - bool)
+  std::pair<uint8_t, uint8_t>
+      BuiltinIntegerLayout[BuiltinType::Int128 - BuiltinType::Bool + 1] = {};
 
   mutable llvm::DenseMap<std::pair<llvm::StringRef, unsigned>,
                          std::unique_ptr<llvm::StringMap<bool>>>

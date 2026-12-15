@@ -1274,7 +1274,7 @@ void ASTContext::InitBuiltinType(CanQualType &R, BuiltinType::Kind K) {
   addType(Ty);
 }
 
-using WidthAndAlignment = std::pair<unsigned, unsigned>;
+using WidthAndAlignment = std::pair<uint8_t, uint8_t>;
 
 static WidthAndAlignment
 getBuiltinIntegerWidthAndAlign(const TargetInfo &Target, BuiltinType::Kind K) {
@@ -1323,13 +1323,13 @@ void ASTContext::InitBuiltinTypes(const TargetInfo &Target,
   this->Target = &Target;
   this->AuxTarget = AuxTarget;
 
-  for (unsigned I = 0; I != std::size(BuiltinIntegerWidths); ++I) {
+  for (unsigned I = 0; I != std::size(BuiltinIntegerLayout); ++I) {
     auto K = static_cast<BuiltinType::Kind>(BuiltinType::Bool + I);
-    unsigned Width = K == BuiltinType::Bool
-                         ? 1
-                         : getBuiltinIntegerWidthAndAlign(Target, K).first;
-    assert(Width && Width <= UINT8_MAX && "integer width out of range");
-    BuiltinIntegerWidths[I] = Width;
+    auto [Width, Align] = getBuiltinIntegerWidthAndAlign(Target, K);
+
+    assert(Width && Width <= UINT8_MAX && Align && Align <= UINT8_MAX &&
+           "integer width/align out of range");
+    BuiltinIntegerLayout[I] = {(uint8_t)Width, (uint8_t)Align};
   }
 
   ABI.reset(createCXXABI(Target));
@@ -2283,10 +2283,11 @@ TypeInfo ASTContext::getTypeInfoImpl(const Type *T) const {
     case BuiltinType::ULongLong:
     case BuiltinType::LongLong:
     case BuiltinType::Int128:
-    case BuiltinType::UInt128:
-      std::tie(Width, Align) = getBuiltinIntegerWidthAndAlign(
-          *Target, cast<BuiltinType>(T)->getKind());
+    case BuiltinType::UInt128: {
+      size_t Idx = cast<BuiltinType>(T)->getKind() - BuiltinType::Bool;
+      std::tie(Width, Align) = BuiltinIntegerLayout[Idx];
       break;
+    }
     case BuiltinType::ShortAccum:
     case BuiltinType::UShortAccum:
     case BuiltinType::SatShortAccum:
@@ -12902,8 +12903,8 @@ unsigned ASTContext::getIntWidth(QualType T) const {
 
   if (const auto *BT = dyn_cast<BuiltinType>(CT)) {
     unsigned Idx = BT->getKind() - BuiltinType::Bool;
-    if (Idx < std::size(BuiltinIntegerWidths))
-      return BuiltinIntegerWidths[Idx];
+    if (Idx < std::size(BuiltinIntegerLayout))
+      return Idx == 0 /*bool*/ ? 1 : BuiltinIntegerLayout[Idx].first;
   } else {
     if (const auto *ET = dyn_cast<EnumType>(CT))
       return getIntWidth(
