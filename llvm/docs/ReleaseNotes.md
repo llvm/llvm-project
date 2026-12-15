@@ -711,13 +711,12 @@ Makes programs 10x faster by doing Special New Thing.
 * For better performance, LLDB now turns off the Windows debug heap by default when debugging.
   If you need the debug heap enabled, set `platform.plugin.windows.disable-debug-heap` to `false`.
 * The DIA PDB symbol file reader has been removed. All PDBs now use the native 
-  reader, which became the default in LLDB 22. With this, support for
-  `LLDB_USE_NATIVE_PDB_READER` and `plugin.symbol-file.pdb.reader` has been 
+  reader, which became the default in LLDB 22. With this, support for the
+  `LLDB_USE_NATIVE_PDB_READER` environment variable and `plugin.symbol-file.pdb.reader` has been
   removed.
 * `lldb-server` is now used for debugging on Windows regardless of how LLDB was built.
   Previously this was only the case when LLDB was built with libxml2. To use the in-process
-  debugger, set `LLDB_USE_LLDB_SERVER` to `1`.
-  The in-process debugger will be removed in the 25 release.
+  debugger, set the `LLDB_USE_LLDB_SERVER` environment variable to `1`.
 
 ### Changes to BOLT
 
