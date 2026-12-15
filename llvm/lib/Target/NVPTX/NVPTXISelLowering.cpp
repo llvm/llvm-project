@@ -1027,6 +1027,11 @@ NVPTXTargetLowering::NVPTXTargetLowering(const NVPTXTargetMachine &TM,
 
   setOperationAction({ISD::LROUND, ISD::LLROUND}, {MVT::f32, MVT::f64}, Expand);
 
+  // Promote (not Expand): the f16/bf16 -> f32 extension is exact, so this
+  // avoids the intermediate round back to f16/bf16 that expanding to
+  // FP_TO_SINT(FROUND(x)) would introduce.
+  setOperationAction({ISD::LROUND, ISD::LLROUND}, {MVT::f16, MVT::bf16},
+                     Promote);
   setOperationAction({ISD::LRINT, ISD::LLRINT}, {MVT::f16, MVT::f32, MVT::f64},
                      Expand);
 
@@ -1155,6 +1160,8 @@ NVPTXTargetLowering::NVPTXTargetLowering(const NVPTXTargetMachine &TM,
   setOperationAction({ISD::ATOMIC_CMP_SWAP, ISD::ATOMIC_SWAP, ISD::ATOMIC_LOAD,
                       ISD::ATOMIC_STORE},
                      MVT::i128, Custom);
+
+  setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i16, MVT::i8, Legal);
 
   // Now deduce the information based on the above mentioned
   // actions

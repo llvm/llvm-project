@@ -487,6 +487,22 @@ template KernelEnvironmentOp
 KernelEnvironmentOp::createAndPopulate<SerialOp>(SerialOp, DeviceType,
                                                  OpBuilder &);
 
+LogicalResult AllocOp::verify() {
+  if (getAsyncOnly() && getAsyncOperand())
+    return emitError("async-only cannot appear with async operand");
+  if ((*this)->getParentOfType<ComputeRegionOp>())
+    return emitError("must not be nested within an acc.compute_region");
+  return success();
+}
+
+LogicalResult FreeOp::verify() {
+  if (getAsyncOnly() && getAsyncOperand())
+    return emitError("async-only cannot appear with async operand");
+  if ((*this)->getParentOfType<ComputeRegionOp>())
+    return emitError("must not be nested within an acc.compute_region");
+  return success();
+}
+
 LogicalResult KernelEnvironmentOp::verify() {
   if (getAsyncOnly() && getAsyncOperand())
     return emitError("async-only cannot appear with async operand");
@@ -846,8 +862,11 @@ void ComputeRegionOp::print(OpAsmPrinter &p) {
   p.printOptionalArrowTypeList(getResultTypes());
   p << " ";
   p.printRegion(getRegion(), /*printEntryBlockArgs=*/false);
+  SmallVector<StringRef, 2> elidedProps = {getOperandSegmentSizeAttr()};
+  if (getParMapping() == ParMapping::prescriptive)
+    elidedProps.push_back(getParMappingAttrName());
   ComputeRegionOp::printProperties(getContext(), p, getProperties(),
-                                   /*elidedProps=*/getOperandSegmentSizeAttr());
+                                   elidedProps);
   p.printOptionalAttrDict((*this)->getDiscardableAttrDictionary().getValue());
 }
 

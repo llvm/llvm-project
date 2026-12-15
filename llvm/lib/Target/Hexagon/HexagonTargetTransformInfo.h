@@ -38,6 +38,7 @@ class HexagonTTIImpl final : public BasicTTIImplBase<HexagonTTIImpl> {
 
   const HexagonSubtarget &ST;
   const HexagonTargetLowering &TLI;
+  CodeGenOptLevel OptLevel;
   // Set when the function is annotated `hexagon_hmx`, meaning it is intended
   // to run on a thread dedicated to HMX work. See areInlineCompatible for why
   // HVX must be kept out of such a function.
@@ -48,6 +49,9 @@ class HexagonTTIImpl final : public BasicTTIImplBase<HexagonTTIImpl> {
 
   bool useHVX() const;
   bool isHVXVectorType(Type *Ty) const;
+  // True for <2 x float> when it is a legal type and the V83 audio extension
+  // provides instructions for it on the scalar core.
+  bool isScalarSIMDFloatVectorType(Type *Ty) const;
 
   // Returns the number of vector elements of Ty, if Ty is a vector type,
   // or 1 if Ty is a scalar type. It is incorrect to call this function
@@ -57,12 +61,13 @@ class HexagonTTIImpl final : public BasicTTIImplBase<HexagonTTIImpl> {
 public:
   explicit HexagonTTIImpl(const HexagonTargetMachine *TM, const Function &F)
       : BaseT(TM, F.getDataLayout()), ST(*TM->getSubtargetImpl(F)),
-        TLI(*ST.getTargetLowering()), IsHMX(F.hasFnAttribute("hexagon_hmx")) {}
+        TLI(*ST.getTargetLowering()), OptLevel(TM->getOptLevel()),
+        IsHMX(F.hasFnAttribute("hexagon_hmx")) {}
 
   /// \name Scalar TTI Implementations
   /// @{
 
-  // The Hexagon target can unroll loops with run-time trip counts.
+  // Partial unrolling is enabled only at -O3. Runtime unrolling is disabled.
   void getUnrollingPreferences(Loop *L, ScalarEvolution &SE,
                                TTI::UnrollingPreferences &UP,
                                OptimizationRemarkEmitter *ORE) const override;
@@ -77,6 +82,13 @@ public:
   // L1 cache prefetch.
   unsigned getPrefetchDistance() const override;
   unsigned getCacheLineSize() const override;
+
+  bool isLegalAddressingMode(Type *Ty, GlobalValue *BaseGV, int64_t BaseOffset,
+                             bool HasBaseReg, int64_t Scale,
+                             unsigned AddrSpace = 0, Instruction *I = nullptr,
+                             int64_t ScalableOffset = 0) const override;
+
+  bool LSRWithInstrQueries() const override;
 
   /// @}
 

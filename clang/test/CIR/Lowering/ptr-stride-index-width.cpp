@@ -9,6 +9,5 @@ const unsigned char *f(const unsigned char *p, int n) {
 // CHECK: [[N:%.*]] = load i32, ptr {{.*}}, align 4
 // CHECK: [[NEG:%.*]] = sub nsw i32 0, [[N]]
 // CHECK: store i32 [[NEG]], ptr {{.*}}, align 4
-// CHECK: [[EXT:%.*]] = sext i32 [[N]] to i64
-// CHECK: [[WIDENED:%.*]] = sub i64 0, [[EXT]]
-// CHECK: getelementptr inbounds i8, ptr {{.*}}, i64 [[WIDENED]]
+// CHECK: [[EXT:%.*]] = sext i32 [[NEG]] to i64
+// CHECK: getelementptr inbounds i8, ptr {{.*}}, i64 [[EXT]]

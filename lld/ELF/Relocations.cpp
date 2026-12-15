@@ -449,7 +449,7 @@ static const Symbol *getAlternativeSpelling(Ctx &ctx, const Undefined &sym,
     // If sym is a symbol defined in a discarded section, maybeReportDiscarded()
     // will give an error. Don't suggest an alternative spelling.
     if (sym.discardedSecIdx != 0 &&
-        file->getSections()[sym.discardedSecIdx] == &InputSection::discarded)
+        file->getSections()[sym.discardedSecIdx] == ctx.discardedSec)
       return nullptr;
 
     // Build a map of local defined symbols.
@@ -1134,14 +1134,13 @@ void RelocScan::processAux(RelExpr expr, RelType type, uint64_t offset,
   printLocation(diag, *sec, sym, offset);
 }
 
-template <class RelTy>
-void TargetInfo::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
-                                 unsigned shard) {
+void TargetInfo::scanSectionImpl(InputSectionBase &sec,
+                                 ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   // Many relocations end up in sec.relocations.
   sec.relocations.reserve(rels.size());
 
-  for (const RelTy &rel : rels) {
+  for (const ELF64LE::Rela &rel : rels) {
     RelType type = rel.getType(false);
     uint32_t symIdx = rel.getSymbol(false);
     Symbol &sym = sec.file->getSymbol(symIdx);
@@ -1153,12 +1152,12 @@ void TargetInfo::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
     if (sym.isUndefined() && symIdx != 0 &&
         rs.maybeReportUndefined(cast<Undefined>(sym), offset))
       continue;
-    rs.process(expr, type, offset, sym, rs.getAddend(rel, type));
+    rs.process(expr, type, offset, sym, rel.r_addend);
   }
 }
 
 void TargetInfo::scanSection(InputSectionBase &sec, unsigned shard) {
-  invokeELFT(elf::scanSection1, *this, sec, shard);
+  elf::scanSection1(*this, sec, shard);
 }
 
 void RelocScan::scanEhSection(EhInputSection &s) {
