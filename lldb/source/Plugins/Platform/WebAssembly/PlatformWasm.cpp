@@ -180,7 +180,7 @@ PlatformWasm::GetLaunchConfig() {
 
 llvm::Error PlatformWasm::SetUpLaunch(const LaunchConfig &config,
                                       ProcessLaunchInfo &launch_info,
-                                      Target &target, uint16_t port) {
+                                      Target *target, uint16_t port) {
   const PluginProperties &properties = GetGlobalProperties();
 
   FileSpec runtime = properties.GetRuntimePath();
@@ -190,8 +190,9 @@ llvm::Error PlatformWasm::SetUpLaunch(const LaunchConfig &config,
                                     runtime.GetPath());
 
   std::string module_path;
-  if (ModuleSP exe_module_sp = target.GetExecutableModule())
-    module_path = exe_module_sp->GetFileSpec().GetPath();
+  if (target)
+    if (ModuleSP exe_module_sp = target->GetExecutableModule())
+      module_path = exe_module_sp->GetFileSpec().GetPath();
 
   Args args = MakeRuntimeCommand(
       runtime.GetPath(), properties.GetRuntimeArgs(), properties.GetPortArg(),
@@ -201,6 +202,10 @@ llvm::Error PlatformWasm::SetUpLaunch(const LaunchConfig &config,
   // The runtime itself runs with the host environment.
   launch_info.GetEnvironment() = Host::GetEnvironment();
   return llvm::Error::success();
+}
+
+PlatformSP PlatformWasm::CreateRemotePlatform() {
+  return std::make_shared<PlatformWasmRemoteGDBServer>();
 }
 
 lldb::ProcessSP PlatformWasm::DebugProcess(ProcessLaunchInfo &launch_info,
@@ -219,7 +224,7 @@ Status PlatformWasm::ConnectRemote(Args &args) {
         "can't connect to the host platform, always connected");
 
   if (!m_remote_platform_sp)
-    m_remote_platform_sp = PlatformSP(new PlatformWasmRemoteGDBServer());
+    m_remote_platform_sp = CreateRemotePlatform();
 
   return m_remote_platform_sp->ConnectRemote(args);
 }

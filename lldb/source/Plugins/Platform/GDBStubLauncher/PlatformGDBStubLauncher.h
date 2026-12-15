@@ -69,13 +69,14 @@ public:
     /// connecting, rather than relying on the process plugin's connect retry.
     bool wait_for_listen = true;
     Output output = Output::Log;
-    /// With Output::Log, the log file. If empty, gdb-stub-launcher-<lldb
-    /// pid>.log in the temporary directory.
+    /// With Output::Log, the log file. If empty, <plugin name>-<lldb pid>.log
+    /// in the temporary directory.
     std::string log;
     bool require_hardware_breakpoints = false;
     /// How long, from launch, the program has to show ready_pattern, listen
     /// with wait_for_listen, and, with ConnectMode::RemotePlatform, list the
-    /// process to attach to.
+    /// process to attach to. For ServeRemotePlatform, how long it has to
+    /// accept the platform connection.
     std::chrono::seconds timeout = std::chrono::seconds(120);
   };
 
@@ -150,19 +151,43 @@ protected:
 
   /// Make \p launch_info start the program \p config describes, serving on
   /// \p port. \p launch_info arrives with the arguments, environment and
-  /// working directory of \p target's launch. By default, runs
-  /// \p config.command with `/bin/sh -c`, in \p config.working_dir if set,
-  /// with the launch environment plus \p config.port_env_var.
+  /// working directory of \p target's launch, or none if \p target is null,
+  /// and is launched in its own process group. By default, runs
+  /// \p config.command with `/bin/sh -c`, in \p config.working_dir if set, with
+  /// the launch environment plus \p config.port_env_var.
   virtual llvm::Error SetUpLaunch(const LaunchConfig &config,
                                   ProcessLaunchInfo &launch_info,
-                                  Target &target, uint16_t port);
+                                  Target *target, uint16_t port);
+
+  /// A new, unconnected platform to connect to a gdb-remote platform server
+  /// with. By default, remote-gdb-server.
+  virtual lldb::PlatformSP CreateRemotePlatform();
+
+  /// Launch the program GetLaunchConfig describes and connect
+  /// m_remote_platform_sp to the gdb-remote platform server it serves on
+  /// localhost at the chosen port, for a platform whose processes are attached
+  /// to rather than launched. The program runs until this platform is destroyed
+  /// or serves again; a previous program is terminated first. The config's
+  /// connect mode, connect_url and attach are not used.
+  llvm::Error ServeRemotePlatform();
 
 private:
   class LauncherWatch;
+  struct StartedProgram;
   using Deadline = std::chrono::steady_clock::time_point;
 
   /// Read the settings into a LaunchConfig.
   static LaunchConfig ReadConfig();
+
+  /// Launch \p launch_info, set up by SetUpLaunch, in its own process group
+  /// with the output \p config describes, and wait for \p config's ready log,
+  /// filling in \p program.
+  Status StartProgram(const LaunchConfig &config,
+                      ProcessLaunchInfo &launch_info, StartedProgram &program);
+
+  /// Terminate \p program, which never served, and return \p error with how it
+  /// exited and where its output went.
+  Status FailProgram(const StartedProgram &program, Status error);
 
   /// Connect \p config.process_plugin to the gdb stub on localhost:\p port.
   lldb::ProcessSP ConnectGDBStub(const LaunchConfig &config,
@@ -213,6 +238,8 @@ private:
   /// The platform server the last remote-platform launch attached through. It
   /// only lists processes: files and shells stay with this platform.
   lldb::PlatformSP m_attach_platform_sp;
+  /// The program ServeRemotePlatform launched.
+  lldb::pid_t m_server_pid = LLDB_INVALID_PROCESS_ID;
 };
 
 } // namespace lldb_private

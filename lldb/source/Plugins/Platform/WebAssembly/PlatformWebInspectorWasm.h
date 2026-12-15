@@ -13,6 +13,9 @@
 
 namespace lldb_private {
 
+/// Serves the WebAssembly processes WebInspector can debug, through a platform
+/// server launched when this platform is created or connected without a URL.
+/// Processes are attached to, not launched.
 class PlatformWebInspectorWasm : public PlatformWasm {
 public:
   static void Initialize();
@@ -25,8 +28,6 @@ public:
   llvm::StringRef GetDescription() override {
     return GetPluginDescriptionStatic();
   }
-
-  ~PlatformWebInspectorWasm() override;
 
   Status ConnectRemote(Args &args) override;
 
@@ -42,15 +43,22 @@ public:
 
   bool GetProcessInfo(lldb::pid_t pid, ProcessInstanceInfo &proc_info) override;
 
+protected:
+  /// The platform server, with its output in a log.
+  llvm::Expected<LaunchConfig> GetLaunchConfig() override;
+
+  /// The platform server, with a second free port for its debugserver.
+  llvm::Error SetUpLaunch(const LaunchConfig &config,
+                          ProcessLaunchInfo &launch_info, Target *target,
+                          uint16_t port) override;
+
 private:
   static lldb::PlatformSP CreateInstance(bool force, const ArchSpec *arch);
 
   PlatformWebInspectorWasm();
 
-  llvm::Error LaunchPlatformServer();
+  /// Serve the platform server's platform, unless already connected.
   llvm::Error EnsureConnected();
-
-  lldb::pid_t m_server_pid = LLDB_INVALID_PROCESS_ID;
 };
 
 } // namespace lldb_private

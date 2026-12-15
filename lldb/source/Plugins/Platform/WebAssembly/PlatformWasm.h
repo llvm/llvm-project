@@ -60,11 +60,6 @@ public:
   }
 
 protected:
-  static auto GetArgRange(const Args &args) {
-    return llvm::make_range(args.GetArgumentArrayRef().begin(),
-                            args.GetArgumentArrayRef().end());
-  }
-
   PlatformWasm() : PlatformGDBStubLauncher(/*is_host=*/false) {}
 
   /// Connect the wasm process plugin to the runtime's stub, with the runtime's
@@ -74,8 +69,11 @@ protected:
   /// The runtime from the platform.plugin.wasm settings, run on the target's
   /// module with the host environment.
   llvm::Error SetUpLaunch(const LaunchConfig &config,
-                          ProcessLaunchInfo &launch_info, Target &target,
+                          ProcessLaunchInfo &launch_info, Target *target,
                           uint16_t port) override;
+
+  /// A platform whose processes use the wasm process plugin.
+  lldb::PlatformSP CreateRemotePlatform() override;
 
 private:
   static lldb::PlatformSP CreateInstance(bool force, const ArchSpec *arch);
