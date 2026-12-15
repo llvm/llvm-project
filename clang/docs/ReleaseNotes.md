@@ -1809,6 +1809,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   function. A device call can select a `__device__` overload even when an
   unannotated deleted overload is an exact match for the arguments.
 
+- On FreeBSD, `--hip-link` and links with HIP inputs now add the HIP runtime
+  library (`libamdhip64.so`), as on Linux, so `-lamdhip64` no longer has to be
+  passed by hand. `-fsycl` links likewise add the SYCL runtime library.
+
 #### CUDA Support
 
 - `--[no-]offload-embed-virtual-arch` now also controls PTX, behaving like

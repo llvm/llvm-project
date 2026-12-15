@@ -450,6 +450,13 @@ public:
   }
 
   virtual void addExtraOpts(llvm::opt::ArgStringList &CmdArgs) const {}
+
+protected:
+  /// Add the HIP or SYCL runtime libraries for the active offload kinds, for
+  /// the ELF toolchains that support linking them (see addOffloadRTLibs()).
+  void addGenericOffloadRTLibs(unsigned ActiveKinds,
+                               const llvm::opt::ArgList &Args,
+                               llvm::opt::ArgStringList &CmdArgs) const;
 };
 
 } // end namespace toolchains
