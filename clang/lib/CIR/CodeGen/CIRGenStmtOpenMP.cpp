@@ -757,9 +757,8 @@ static mlir::LogicalResult emitAtomicRead(CIRGenFunction &cgf,
   mlir::Type x_type = xLValue->getAddress().getElementType();
   mlir::TypeAttr elemTypeAttr = mlir::TypeAttr::get(x_type);
 
-  auto automicOp = mlir::omp::AtomicReadOp::create(
-      builder, begin, x, v, elemTypeAttr, hintAttr,
-      mlir::omp::ClauseMemoryOrderKindAttr{});
+  mlir::omp::AtomicReadOp::create(builder, begin, x, v, elemTypeAttr, hintAttr,
+                                  mlir::omp::ClauseMemoryOrderKindAttr{});
 
   // mlir::Type
   //
