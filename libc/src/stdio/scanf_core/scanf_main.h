@@ -28,21 +28,28 @@ int scanf_main(Reader<T> *reader, const char *__restrict str,
   Parser<internal::ArgList> parser(str, args);
   int ret_val = READ_OK;
   int assignments = 0;
+  bool first_conversion_completed = false;
   for (FormatSection cur_section = parser.get_next_section();
        !cur_section.raw_string.empty() && ret_val == READ_OK;
        cur_section = parser.get_next_section()) {
     if (cur_section.has_conv) {
       ret_val = convert(reader, cur_section);
-      // %n, %% and suppressed assignments do not count toward the result.
-      if (ret_val == READ_OK && cur_section.conv_name != 'n' &&
-          (cur_section.flags & FormatFlags::NO_WRITE) == 0)
-        ++assignments;
+      if (ret_val == READ_OK) {
+        // A conversion with an output (including %n) completes the first
+        // conversion; suppressed conversions and %% do not.
+        if ((cur_section.flags & FormatFlags::NO_WRITE) == 0)
+          first_conversion_completed = true;
+        // %n, %% and suppressed assignments do not count toward the result.
+        if (cur_section.conv_name != 'n' &&
+            (cur_section.flags & FormatFlags::NO_WRITE) == 0)
+          ++assignments;
+      }
     } else {
       ret_val = raw_match(reader, cur_section.raw_string);
     }
   }
 
-  if (ret_val == INPUT_FAILURE && assignments == 0)
+  if (ret_val == INPUT_FAILURE && !first_conversion_completed)
     return EOF;
 
   return assignments;
