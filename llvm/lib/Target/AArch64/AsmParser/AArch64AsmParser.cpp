@@ -279,8 +279,7 @@ private:
   ParseStatus tryParseGPR64sp0Operand(OperandVector &Operands);
   bool tryParseNeonVectorRegister(OperandVector &Operands);
   ParseStatus tryParseVectorIndex(OperandVector &Operands);
-  ParseStatus tryParseGPRSeqPair(OperandVector &Operands,
-                                 bool IsSysp = false);
+  ParseStatus tryParseGPRSeqPair(OperandVector &Operands, bool IsSysp = false);
   ParseStatus tryParseSyspPair(OperandVector &Operands);
   template <bool ParseShiftExtend,
             RegConstraintEqualityTy EqTy = RegConstraintEqualityTy::EqualsReg>
@@ -8564,17 +8563,15 @@ ParseStatus AArch64AsmParser::tryParseSyspPair(OperandVector &Operands) {
 ParseStatus AArch64AsmParser::tryParseGPRSeqPair(OperandVector &Operands,
                                                  bool IsSysp) {
   const StringRef FirstRegExpected =
-      IsSysp
-          ? StringLiteral("expected xzr/xzr or the first even register of a "
-                          "consecutive 64-bit register pair")
-          : StringLiteral("expected first even register of a consecutive "
-                          "same-size even/odd register pair");
+      IsSysp ? StringLiteral("expected xzr/xzr or the first even register of a "
+                             "consecutive 64-bit register pair")
+             : StringLiteral("expected first even register of a consecutive "
+                             "same-size even/odd register pair");
   const StringRef SecondRegExpected =
-      IsSysp
-          ? StringLiteral("expected second odd register of a consecutive "
-                          "64-bit register pair")
-          : StringLiteral("expected second odd register of a consecutive "
-                          "same-size even/odd register pair");
+      IsSysp ? StringLiteral("expected second odd register of a consecutive "
+                             "64-bit register pair")
+             : StringLiteral("expected second odd register of a consecutive "
+                             "same-size even/odd register pair");
 
   SMLoc S = getLoc();
 
