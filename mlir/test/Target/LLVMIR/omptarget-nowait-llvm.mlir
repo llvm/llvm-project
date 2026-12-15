@@ -15,18 +15,14 @@ module attributes {omp.target_triples = ["dummy-target-triple"]} {
   }
 }
 
-// CHECK: %struct.[[TSK_WTH_PRVTS:.*]] = type { %struct.kmp_task_ompbuilder_t, %struct.[[PRVTS:.*]] }
-// CHECK: %struct.kmp_task_ompbuilder_t = type { ptr, ptr, i32, ptr, ptr }
-// CHECK: %struct.[[PRVTS]] = type { [2 x ptr], [2 x ptr] }
-
 // CHECK: define void @_QPfoo() {
 // CHECK: %[[STRUCTARG:.*]] = alloca { ptr }, align 8
 // CHECK: %[[BASEPTRS:.*]] = alloca [2 x ptr], align 8
 // CHECK: %[[PTRS:.*]] = alloca [2 x ptr], align 8
 // CHECK: %[[MAPPERS:.*]] = alloca [2 x ptr], align 8
 
-// CHECK: getelementptr inbounds [2 x ptr], ptr %[[BASEPTRS]], i32 0, i32 0
-// CHECK: getelementptr inbounds [2 x ptr], ptr %[[PTRS]], i32 0, i32 0
+// CHECK: getelementptr inbounds i8, ptr %[[BASEPTRS]], i64 0
+// CHECK: getelementptr inbounds i8, ptr %[[PTRS]], i64 0
 
 
 // CHECK: %[[TASK:.*]] = call ptr @__kmpc_omp_target_task_alloc
@@ -34,10 +30,10 @@ module attributes {omp.target_triples = ["dummy-target-triple"]} {
 // CHECK-SAME: @[[TASK_PROXY_FUNC:.*]], i64 {{.*}})
 // CHECK: %[[SHAREDS_PTR:.*]] = load ptr, ptr %[[TASK]], align 8
 // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[SHAREDS_PTR]], ptr align 1 %[[STRUCTARG]], i64 8, i1 false)
-// CHECK: %[[VAL_50:.*]] = getelementptr inbounds nuw %struct.[[TSK_WTH_PRVTS]], ptr %[[TASK]], i32 0, i32 1
-// CHECK: %[[VAL_51:.*]] = getelementptr inbounds nuw %struct.[[PRVTS]], ptr %[[VAL_50]], i32 0, i32 0
+// CHECK: %[[VAL_50:.*]] = getelementptr inbounds nuw i8, ptr %[[TASK]], i64 40
+// CHECK: %[[VAL_51:.*]] = getelementptr inbounds nuw i8, ptr %[[VAL_50]], i64 0
 // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[VAL_51]], ptr align 1 %[[BASEPTRS]], i64 16, i1 false)
-// CHECK: %[[VAL_53:.*]] = getelementptr inbounds nuw %struct.[[PRVTS]], ptr %[[VAL_50]], i32 0, i32 1
+// CHECK: %[[VAL_53:.*]] = getelementptr inbounds nuw i8, ptr %[[VAL_50]], i64 16
 // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[VAL_53]], ptr align 1 %[[PTRS]], i64 16, i1 false)
 // CHECK: call i32 @__kmpc_omp_task(ptr {{.*}}, i32 %{{.*}}, ptr %[[TASK]])
 // CHECK: }
@@ -45,9 +41,9 @@ module attributes {omp.target_triples = ["dummy-target-triple"]} {
 // CHECK: define internal void @[[WORKER:.*]](i32 {{.*}}, ptr {{.*}}, ptr {{.*}}, ptr {{.*}}) {
 
 // CHECK: define internal void @[[TASK_PROXY_FUNC]](i32 %[[THREAD_ID_PARAM:.*]], ptr %[[TASK_DESC_PARAM:.*]]) {
-// CHECK: %[[PRIVATE_DATA:.*]] = getelementptr inbounds nuw %struct.[[TSK_WTH_PRVTS]], ptr %[[TASK_DESC_PARAM]], i32 0, i32 1
-// CHECK: %[[BASEPTRS:.*]] = getelementptr inbounds nuw %struct.[[PRVTS]], ptr %[[PRIVATE_DATA]], i32 0, i32 0
-// CHECK: %[[PTRS:.*]] = getelementptr inbounds nuw %struct.[[PRVTS]], ptr %[[PRIVATE_DATA]], i32 0, i32 1
+// CHECK: %[[PRIVATE_DATA:.*]] = getelementptr inbounds nuw i8, ptr %[[TASK_DESC_PARAM]], i64 40
+// CHECK: %[[BASEPTRS:.*]] = getelementptr inbounds nuw i8, ptr %[[PRIVATE_DATA]], i64 0
+// CHECK: %[[PTRS:.*]] = getelementptr inbounds nuw i8, ptr %[[PRIVATE_DATA]], i64 16
 // CHECK: %[[STRUCTARG:.*]] = alloca { ptr }, align 8
 // CHECK: %[[SHAREDS_PTR:.*]] = load ptr, ptr %[[TASK_DESC_PARAM]], align 8
 // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr align 8 %[[STRUCTARG]], ptr align 1 %[[SHAREDS_PTR]], i64 8, i1 false)
