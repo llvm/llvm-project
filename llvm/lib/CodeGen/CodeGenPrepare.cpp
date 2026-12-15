@@ -23,6 +23,7 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/BlockFrequencyInfo.h"
 #include "llvm/Analysis/BranchProbabilityInfo.h"
 #include "llvm/Analysis/DomTreeUpdater.h"
@@ -34,7 +35,6 @@
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
-#include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/CodeGen/Analysis.h"
 #include "llvm/CodeGen/BasicBlockSectionsProfileReader.h"
@@ -827,8 +827,8 @@ bool CodeGenPrepare::expandWideUDivRem(Function &F) {
     BinaryOperator *Div = I->getOpcode() == Instruction::UDiv ? I : Partner;
     BinaryOperator *Rem = I->getOpcode() == Instruction::URem ? I : Partner;
     SimplifyQuery SQ(*DL, TLInfo, &getDT(), &AC);
-    Changed |= expandWideUDivRemPair(Div, Rem, HalfBits, *TLI, SQ, MinSize,
-                                     DTU, LI);
+    Changed |=
+        expandWideUDivRemPair(Div, Rem, HalfBits, *TLI, SQ, MinSize, DTU, LI);
   }
   return Changed;
 }

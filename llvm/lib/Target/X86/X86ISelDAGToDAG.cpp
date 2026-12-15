@@ -5668,17 +5668,18 @@ void X86DAGToDAGISel::Select(SDNode *Node) {
     SDValue Tmp0, Tmp1, Tmp2, Tmp3, Tmp4;
     bool FoldedLoad = tryFoldLoad(Node, Divisor, Tmp0, Tmp1, Tmp2, Tmp3, Tmp4);
 
-    SDValue InGlue = CurDAG->getCopyToReg(CurDAG->getEntryNode(), dl, X86::RAX,
-                                          Lo, SDValue())
-                         .getValue(1);
-    InGlue = CurDAG->getCopyToReg(CurDAG->getEntryNode(), dl, X86::RDX, Hi,
-                                  InGlue)
-                 .getValue(1);
+    SDValue InGlue =
+        CurDAG
+            ->getCopyToReg(CurDAG->getEntryNode(), dl, X86::RAX, Lo, SDValue())
+            .getValue(1);
+    InGlue =
+        CurDAG->getCopyToReg(CurDAG->getEntryNode(), dl, X86::RDX, Hi, InGlue)
+            .getValue(1);
     if (FoldedLoad) {
-      SDValue Ops[] = {Tmp0, Tmp1, Tmp2, Tmp3, Tmp4, Divisor.getOperand(0),
+      SDValue Ops[] = {Tmp0,  Tmp1, Tmp2, Tmp3, Tmp4, Divisor.getOperand(0),
                        InGlue};
-      MachineSDNode *CNode = CurDAG->getMachineNode(X86::DIV64m, dl,
-                                                    MVT::Other, MVT::Glue, Ops);
+      MachineSDNode *CNode =
+          CurDAG->getMachineNode(X86::DIV64m, dl, MVT::Other, MVT::Glue, Ops);
       InGlue = SDValue(CNode, 1);
       ReplaceUses(Divisor.getValue(1), SDValue(CNode, 0));
       CurDAG->setNodeMemRefs(CNode,
