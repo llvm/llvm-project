@@ -1,7 +1,7 @@
 ;; Check that an "llvm.ptrauth" signed pointer wrapper is never named as the
 ;; location of a variable.
 
-; RUN: llc -O2 -mtriple=arm64e-apple-macosx -stop-after=finalize-isel < %s \
+; RUN: llc -O2 -mtriple=arm64e-apple-macosx -stop-after=finalize-isel -experimental-debug-variable-locations=false < %s \
 ; RUN:   | FileCheck %s --check-prefix=SDAG --implicit-check-not='DBG_VALUE @'
 ; RUN: llc -O2 -mtriple=arm64e-apple-macosx -global-isel -stop-after=irtranslator \
 ; RUN:   < %s | FileCheck %s --check-prefix=GISEL --implicit-check-not='DBG_VALUE @'

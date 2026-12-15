@@ -1,4 +1,4 @@
-; RUN: llc < %s -filetype=obj | llvm-readobj --codeview - | FileCheck %s
+; RUN: llc < %s -filetype=obj -experimental-debug-variable-locations=false | llvm-readobj --codeview - | FileCheck %s
 
 ; The point of this is mostly just to avoid crashing... there isn't any way
 ; to encode most of the information we want to encode.  But we try to do what

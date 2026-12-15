@@ -1,4 +1,4 @@
-; RUN: llc -o - %s -fast-isel -stop-before=finalize-isel | FileCheck %s
+; RUN: llc -o - %s -fast-isel -stop-before=finalize-isel -experimental-debug-variable-locations=false | FileCheck %s
 
 ; Make sure fast-isel produces DBG_VALUE instructions even if no debug printer
 ; is scheduled because of -stop-before.

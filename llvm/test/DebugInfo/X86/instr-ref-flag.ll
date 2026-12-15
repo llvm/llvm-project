@@ -1,4 +1,4 @@
-; RUN: llc -experimental-debug-variable-locations=true %s -o - -stop-before=finalize-isel \
+; RUN: llc %s -o - -stop-before=finalize-isel \
 ; RUN: | FileCheck %s --check-prefixes=INSTRREFON
 ; RUN: llc %s -o - -stop-before=finalize-isel \
 ; RUN:    -experimental-debug-variable-locations=true \

@@ -153,10 +153,12 @@ bool LiveDebugValues::run(MachineFunction &MF,
 
 bool llvm::debuginfoShouldUseDebugInstrRef(const Triple &T) {
   // Enable by default on x86_64, disable if explicitly turned off on cmdline.
-  // Work around a crash in Swift async function debug info handling.
-  //if (T.getArch() == llvm::Triple::x86_64 &&
-  //    ValueTrackingVariableLocations != cl::boolOrDefault::BOU_FALSE)
-  //  return true;
+  // BEGIN SWIFT
+  // Also enable it by default on AArch64.
+  if ((T.getArch() == llvm::Triple::x86_64 || T.isAArch64()) &&
+      ValueTrackingVariableLocations != cl::boolOrDefault::BOU_FALSE)
+    return true;
+  // END SWIFT
 
   // Enable if explicitly requested on command line.
   return ValueTrackingVariableLocations == cl::boolOrDefault::BOU_TRUE;
