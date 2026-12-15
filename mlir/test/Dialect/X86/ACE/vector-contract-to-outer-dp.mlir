@@ -3995,3 +3995,208 @@ module attributes {transform.with_named_sequence} {
     transform.yield
   }
 }
+
+// -----
+
+// The VNNI rows of A must be contiguous for the 1-D tile loads.
+
+!memrefA = memref<32x64x128x4xbf16>
+!memrefB = memref<32x64x128x2xbf16>
+!memrefC = memref<128x128xf32>
+!subA = memref<1x1x32x2xbf16, strided<[32768, 512, 4, 1], offset: ?>>
+!subB = memref<1x1x32x2xbf16, strided<[16384, 256, 2, 1], offset: ?>>
+!subC = memref<32x32xf32, strided<[128, 1], offset: ?>>
+!vecA = vector<1x1x16x2xbf16>
+!vecB = vector<1x1x16x2xbf16>
+!vecC = vector<16x16xf32>
+
+#map = affine_map<(d0, d1, d2, d3, d4) -> (d0, d3, d1, d4)>
+#map1 = affine_map<(d0, d1, d2, d3, d4) -> (d0, d3, d2, d4)>
+#map2 = affine_map<(d0, d1, d2, d3, d4) -> (d1, d2)>
+#trait = {
+  indexing_maps = [#map, #map1, #map2],
+  iterator_types = ["reduction", "parallel", "parallel", "reduction",
+                    "reduction"],
+  kind = #vector.kind<add>
+}
+
+func.func @negative_brgemm_bf16_A_vnni_trans_B_vnni_non_contiguous_rows(%arg0: !memrefA, %arg1: !memrefB,
+    %arg2: !memrefC) {
+  %c16 = arith.constant 16 : index
+  %0 = ub.poison : f32
+  %1 = ub.poison : bf16
+  %c0 = arith.constant 0 : index
+  %c128 = arith.constant 128 : index
+  %c32 = arith.constant 32 : index
+  %c64 = arith.constant 64 : index
+  %c1 = arith.constant 1 : index
+  scf.for %arg3 = %c0 to %c128 step %c32 {
+    scf.for %arg4 = %c0 to %c128 step %c32 {
+      %subview = memref.subview %arg2[%arg3, %arg4] [32, 32] [1, 1]
+          : !memrefC to !subC
+      %2 = vector.transfer_read %subview[%c0, %c0], %0
+          {in_bounds = [true, true]} : !subC, !vecC
+      %3 = vector.transfer_read %subview[%c0, %c16], %0
+          {in_bounds = [true, true]} : !subC, !vecC
+      %4 = vector.transfer_read %subview[%c16, %c0], %0
+          {in_bounds = [true, true]} : !subC, !vecC
+      %5 = vector.transfer_read %subview[%c16, %c16], %0
+          {in_bounds = [true, true]} : !subC, !vecC
+      %6:4 = scf.for %arg5 = %c0 to %c32 step %c1
+          iter_args(%arg6 = %2, %arg7 = %3, %arg8 = %4, %arg9 = %5)
+          -> (!vecC, !vecC, !vecC, !vecC) {
+        %7:4 = scf.for %arg10 = %c0 to %c64 step %c1
+            iter_args(%arg11 = %arg6, %arg12 = %arg7, %arg13 = %arg8,
+                      %arg14 = %arg9)
+            -> (!vecC, !vecC, !vecC, !vecC) {
+          %subview_0 = memref.subview %arg0[%arg5, %arg10, %arg3, 0]
+              [1, 1, 32, 2] [1, 1, 1, 1] : !memrefA to !subA
+          %subview_1 = memref.subview %arg1[%arg5, %arg10, %arg4, 0]
+              [1, 1, 32, 2] [1, 1, 1, 1] : !memrefB to !subB
+          %8 = vector.transfer_read %subview_0[%c0, %c0, %c0, %c0], %1
+              {in_bounds = [true, true, true, true]} : !subA, !vecA
+          %9 = vector.transfer_read %subview_0[%c0, %c0, %c16, %c0], %1
+              {in_bounds = [true, true, true, true]} : !subA, !vecA
+          %10 = vector.transfer_read %subview_1[%c0, %c0, %c0, %c0], %1
+              {in_bounds = [true, true, true, true]} : !subB, !vecB
+          %11 = vector.transfer_read %subview_1[%c0, %c0, %c16, %c0], %1
+              {in_bounds = [true, true, true, true]} : !subB, !vecB
+          %12 = vector.contract #trait %8, %10, %arg11 : !vecA, !vecB into !vecC
+          %13 = vector.contract #trait %8, %11, %arg12 : !vecA, !vecB into !vecC
+          %14 = vector.contract #trait %9, %10, %arg13 : !vecA, !vecB into !vecC
+          %15 = vector.contract #trait %9, %11, %arg14 : !vecA, !vecB into !vecC
+          scf.yield %12, %13, %14, %15 : !vecC, !vecC, !vecC, !vecC
+        }
+        scf.yield %7#0, %7#1, %7#2, %7#3 : !vecC, !vecC, !vecC, !vecC
+      }
+      vector.transfer_write %6#3, %subview[%c16, %c16]
+          {in_bounds = [true, true]} : !vecC, !subC
+      vector.transfer_write %6#2, %subview[%c16, %c0]
+          {in_bounds = [true, true]} : !vecC, !subC
+      vector.transfer_write %6#1, %subview[%c0, %c16]
+          {in_bounds = [true, true]} : !vecC, !subC
+      vector.transfer_write %6#0, %subview[%c0, %c0]
+          {in_bounds = [true, true]} : !vecC, !subC
+    }
+  }
+  return
+}
+
+// CHECK-LABEL:     func.func @negative_brgemm_bf16_A_vnni_trans_B_vnni_non_contiguous_rows
+// CHECK-NOT:       x86.ace
+// CHECK-COUNT-4:   vector.contract
+// CHECK-NOT:       x86.ace
+
+// SHUFFLE-LABEL:    func.func @negative_brgemm_bf16_A_vnni_trans_B_vnni_non_contiguous_rows
+// SHUFFLE-NOT:      vector.shuffle
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(
+      %arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1
+        : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_ace_outer_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+
+// -----
+
+// The subview of the flat B source must keep its two innermost dims.
+
+
+!memrefA = memref<32x128x128xbf16>
+!memrefB = memref<128x32x128xbf16>
+!memrefC = memref<32x128x128xf32>
+!subA = memref<1x8x32xbf16, strided<[16384, 128, 1], offset: ?>>
+!subB = memref<32x8xbf16, strided<[4096, 1], offset: ?>>
+!subC = memref<1x32x32xf32, strided<[16384, 128, 1], offset: ?>>
+!vecA = vector<1x8x16xbf16>
+!vecB = vector<16x8xbf16>
+!vecC = vector<1x16x16xf32>
+
+#map = affine_map<(d0, d1, d2, d3) -> (d0, d3, d1)>
+#map1 = affine_map<(d0, d1, d2, d3) -> (d2, d3)>
+#map2 = affine_map<(d0, d1, d2, d3) -> (d0, d1, d2)>
+#trait = {
+  indexing_maps = [#map, #map1, #map2],
+  iterator_types = ["parallel", "parallel", "parallel", "reduction"],
+  kind = #vector.kind<add>
+}
+
+func.func @negative_batch_matmul_bf16_A_flat_trans_B_flat_trans_rank_reduced_inner_dim(
+    %arg0: !memrefA, %arg1: !memrefB, %arg2: !memrefC) {
+  %c16 = arith.constant 16 : index
+  %0 = ub.poison : f32
+  %1 = ub.poison : bf16
+  %c0 = arith.constant 0 : index
+  %c128 = arith.constant 128 : index
+  %c32 = arith.constant 32 : index
+  %c1 = arith.constant 1 : index
+  %c8 = arith.constant 8 : index
+  scf.for %arg5 = %c0 to %c32 step %c1 {
+    %subview = memref.subview %arg2[%arg5, %c0, %c0]
+        [1, 32, 32] [1, 1, 1] : !memrefC to !subC
+    %2 = vector.transfer_read %subview[%c0, %c0, %c0], %0
+        {in_bounds = [true, true, true]} : !subC, !vecC
+    %3 = vector.transfer_read %subview[%c0, %c0, %c16], %0
+        {in_bounds = [true, true, true]} : !subC, !vecC
+    %4 = vector.transfer_read %subview[%c0, %c16, %c0], %0
+        {in_bounds = [true, true, true]} : !subC, !vecC
+    %5 = vector.transfer_read %subview[%c0, %c16, %c16], %0
+        {in_bounds = [true, true, true]} : !subC, !vecC
+    %6:4 = scf.for %arg6 = %c0 to %c128 step %c8
+        iter_args(%arg7 = %2, %arg8 = %3, %arg9 = %4, %arg10 = %5)
+        -> (!vecC, !vecC, !vecC, !vecC) {
+      %subview_0 = memref.subview %arg0[%arg5, %arg6, %c0]
+          [1, 8, 32] [1, 1, 1] : !memrefA to !subA
+      %subview_1 = memref.subview %arg1[%c0, %arg5, %arg6]
+          [32, 1, 8] [1, 1, 1] : !memrefB to !subB
+      %7 = vector.transfer_read %subview_0[%c0, %c0, %c0], %1
+          {in_bounds = [true, true, true]} : !subA, !vecA
+      %8 = vector.transfer_read %subview_0[%c0, %c0, %c16], %1
+          {in_bounds = [true, true, true]} : !subA, !vecA
+      %9 = vector.transfer_read %subview_1[%c0, %c0], %1
+          {in_bounds = [true, true]} : !subB, !vecB
+      %10 = vector.transfer_read %subview_1[%c16, %c0], %1
+          {in_bounds = [true, true]} : !subB, !vecB
+      %11 = vector.contract #trait %7, %9, %arg7 : !vecA, !vecB into !vecC
+      %12 = vector.contract #trait %7, %10, %arg8 : !vecA, !vecB into !vecC
+      %13 = vector.contract #trait %8, %9, %arg9 : !vecA, !vecB into !vecC
+      %14 = vector.contract #trait %8, %10, %arg10 : !vecA, !vecB into !vecC
+      scf.yield %11, %12, %13, %14 : !vecC, !vecC, !vecC, !vecC
+    }
+    vector.transfer_write %6#3, %subview[%c0, %c16, %c16]
+        {in_bounds = [true, true, true]} : !vecC, !subC
+    vector.transfer_write %6#2, %subview[%c0, %c16, %c0]
+        {in_bounds = [true, true, true]} : !vecC, !subC
+    vector.transfer_write %6#1, %subview[%c0, %c0, %c16]
+        {in_bounds = [true, true, true]} : !vecC, !subC
+    vector.transfer_write %6#0, %subview[%c0, %c0, %c0]
+        {in_bounds = [true, true, true]} : !vecC, !subC
+  }
+  return
+}
+
+// CHECK-LABEL:     func.func @negative_batch_matmul_bf16_A_flat_trans_B_flat_trans_rank_reduced_inner_dim
+// CHECK-NOT:       x86.ace
+// CHECK-COUNT-4:   vector.contract
+// CHECK-NOT:       x86.ace
+
+// SHUFFLE-LABEL:    func.func @negative_batch_matmul_bf16_A_flat_trans_B_flat_trans_rank_reduced_inner_dim
+// SHUFFLE-NOT:      vector.shuffle
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(
+      %arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1
+        : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_ace_outer_product
+    } : !transform.any_op
+    transform.yield
+  }
+}

@@ -1007,6 +1007,31 @@ struct VectorContractToACEOuterProduct : public AddContractionOpRewritePattern {
       if (!llvm::all_of(subview.getMixedStrides(), isOneInteger))
         return rewriter.notifyMatchFailure(
             contractOp, "The A/B subview should have unit strides.");
+      // transposeShuffle steps rows and K on the two innermost source dims.
+      llvm::SmallBitVector droppedDims = subview.getDroppedDims();
+      int64_t rank = sourceTy.getRank();
+      if (rank < 2 || droppedDims.test(rank - 1) || droppedDims.test(rank - 2))
+        return rewriter.notifyMatchFailure(
+            contractOp,
+            "The A/B subview should keep the two innermost source dims.");
+    }
+
+    // loadData reads the VNNI rows of a tile with one 1-D load across the two
+    // innermost dims, so they must be contiguous.
+    if (layout == OperandLayout::AVnniTrans_BVnni) {
+      for (Value srcBuff : {srcBuffLhs, srcBuffRhs}) {
+        auto type = cast<MemRefType>(srcBuff.getType());
+        SmallVector<int64_t> strides;
+        int64_t offset;
+        if (type.getRank() < 2 ||
+            type.getShape().back() != static_cast<int64_t>(blockingFactor) ||
+            failed(type.getStridesAndOffset(strides, offset)) ||
+            strides.end()[-2] != static_cast<int64_t>(blockingFactor) ||
+            strides.back() != 1)
+          return rewriter.notifyMatchFailure(
+              contractOp, "The VNNI rows of the A/B source should be "
+                          "contiguous.");
+      }
     }
 
     // Collect all the contractions of the reduction loop body.
