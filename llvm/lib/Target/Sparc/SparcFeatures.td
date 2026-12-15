@@ -50,6 +50,12 @@ def FeatureSoftMulDiv
 def FeatureMul
   : SubtargetFeature<"mul", "HasMul", "true",
                      "Enable the V8 integer multiply instructions">;
+def FeatureSPARClite
+  : SubtargetFeature<"sparclite", "IsSPARClite", "true",
+                     "Enable the SPARClite instructions", [FeatureMul]>;
+def FeatureSPARClet
+  : SubtargetFeature<"sparclet", "IsSPARClet", "true",
+                     "Enable the SPARClet instructions", [FeatureMul]>;
 
 def FeatureNoFSMULD
   : SubtargetFeature<"no-fsmuld", "HasNoFSMULD", "true",
