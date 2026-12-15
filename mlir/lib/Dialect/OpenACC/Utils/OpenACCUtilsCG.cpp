@@ -569,7 +569,9 @@ std::optional<int64_t> getPrivateLocalSharedMemoryUpperBoundBytes(
       cast<PrivateType>(privateLocal.getPrivatized().getType()).getBaseTy(),
       module);
   std::optional<TypeSizeAndAlignment> elementSizeAndAlignment =
-      getTypeSizeAndAlignment(baseTy.getElementType(), module, support);
+      support
+          ? support->getTypeSizeAndAlignment(baseTy.getElementType(), module)
+          : getTypeSizeAndAlignment(baseTy.getElementType(), module);
   if (!elementSizeAndAlignment)
     return std::nullopt;
 
