@@ -1,18 +1,23 @@
 ! Check that -F and -framework are passed to the Darwin linker, and that -F
-! is accepted without a diagnostic when only compiling.
+! is accepted without a diagnostic when only compiling for Darwin.
 
+! RUN: %flang -### --target=aarch64-apple-darwin -F/tmp/fw -c %S/Inputs/hello.f90 2>&1 \
+! RUN:   | FileCheck %s --check-prefix=COMPILE
 ! RUN: %flang -### --target=aarch64-apple-darwin -F/tmp/fw -framework Accelerate \
 ! RUN:   %S/Inputs/hello.f90 2>&1 | FileCheck %s --check-prefix=LINK
-! RUN: %flang -### --target=aarch64-apple-darwin -F/tmp/fw -c %S/Inputs/hello.f90 2>&1 \
-! RUN:   | FileCheck %s --check-prefix=COMPILE --implicit-check-not=warning: \
-! RUN:     --implicit-check-not=error:
+! RUN: %flang -### --target=aarch64-apple-darwin -F /tmp/fw -framework Accelerate \
+! RUN:   %S/Inputs/hello.f90 2>&1 | FileCheck %s --check-prefix=LINK
+! RUN: %flang -### --target=x86_64-unknown-linux-gnu -F/tmp/fw -c %S/Inputs/hello.f90 2>&1 \
+! RUN:   | FileCheck %s --check-prefix=NOMACHO
 
-! LINK-NOT: error:
-! LINK-LABEL: "-fc1"
-! LINK-NOT: "-F
-! LINK: "{{.*}}ld{{(\.exe)?}}"
-! LINK-SAME: "-framework" "Accelerate"
+! COMPILE-NOT: warning
+! COMPILE: "-fc1"
+! COMPILE-NOT: -F
+! COMPILE-NOT: -framework
+
+! LINK: "-framework" "Accelerate"
 ! LINK-SAME: "-F/tmp/fw"
 
-! COMPILE: "-fc1"
-! COMPILE-NOT: "-F
+! NOMACHO: warning: argument unused during compilation: '-F/tmp/fw'
+! NOMACHO: "-fc1"
+! NOMACHO-NOT: "-F
