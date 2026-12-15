@@ -1325,18 +1325,11 @@ LogicalResult ModuleImport::convertIFuncs() {
 }
 
 LogicalResult ModuleImport::convertDataLayout() {
-  Location loc = mlirModule.getLoc();
-  DataLayoutImporter dataLayoutImporter(
-      context, llvmModule->getDataLayout().getStringRepresentation());
-  if (!dataLayoutImporter.getDataLayoutSpec())
-    return emitError(loc, "cannot translate data layout: ")
-           << dataLayoutImporter.getLastToken();
-
-  for (StringRef token : dataLayoutImporter.getUnhandledTokens())
-    emitWarning(loc, "unhandled data layout token: ") << token;
-
-  mlirModule->setDiscardableAttr(DLTIDialect::kDataLayoutAttrName,
-                                 dataLayoutImporter.getDataLayoutSpec());
+  auto spec = LLVM::detail::importDataLayout(llvmModule->getDataLayout(),
+                                             context, mlirModule.getLoc());
+  if (!spec)
+    return failure();
+  mlirModule->setDiscardableAttr(DLTIDialect::kDataLayoutAttrName, spec);
   return success();
 }
 

@@ -55,8 +55,8 @@ OwningOpRef<ModuleOp> translateLLVMIRToModule(
     bool loadAllDialects = true, bool preferUnregisteredIntrinsics = false,
     bool importStructsAsLiterals = false);
 
-/// Translate the given LLVM data layout into an MLIR equivalent using the DLTI
-/// dialect.
+/// Translate the properties of the given LLVM data layout that can be
+/// represented in the DLTI dialect. Omit unsupported properties.
 DataLayoutSpecInterface translateDataLayout(const llvm::DataLayout &dataLayout,
                                             MLIRContext *context);
 
