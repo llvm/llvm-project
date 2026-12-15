@@ -568,9 +568,20 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
   if (Subtarget.hasLAMCAS())
     setMinCmpXchgSizeInBits(8);
 
-  if (Subtarget.hasSCQ()) {
+  // Lock-free i128 atomics need both SC.Q (for cmpxchg and atomicrmw) and LSX
+  // (for loads and stores). Without LSX an atomic load could only be emulated
+  // with a cmpxchg, which writes to memory and faults on read-only memory. All
+  // i128 atomic operations must be either lock-free or not, so leave them all
+  // to libatomic if either of them is unavailable.
+  if (Subtarget.hasSCQ() && Subtarget.hasExtLSX()) {
     setMaxAtomicSizeInBitsSupported(128);
-    setOperationAction(ISD::ATOMIC_CMP_SWAP, MVT::i128, Custom);
+    setOperationAction(
+        {ISD::ATOMIC_CMP_SWAP, ISD::ATOMIC_CMP_SWAP_WITH_SUCCESS}, MVT::i128,
+        Custom);
+    // Aligned 128-bit LSX loads and stores are single-copy atomic, so use
+    // them for i128 atomic loads and stores.
+    setOperationAction(ISD::ATOMIC_LOAD, MVT::i128, Custom);
+    setOperationAction(ISD::ATOMIC_STORE, MVT::i128, Custom);
   }
 
   // Disable strict node mutation.
@@ -591,6 +602,8 @@ SDValue LoongArchTargetLowering::LowerOperation(SDValue Op,
   switch (Op.getOpcode()) {
   case ISD::ATOMIC_FENCE:
     return lowerATOMIC_FENCE(Op, DAG);
+  case ISD::ATOMIC_STORE:
+    return lowerATOMIC_STORE(Op, DAG);
   case ISD::EH_DWARF_CFA:
     return lowerEH_DWARF_CFA(Op, DAG);
   case ISD::GlobalAddress:
@@ -4405,6 +4418,20 @@ SDValue LoongArchTargetLowering::lowerATOMIC_FENCE(SDValue Op,
   return Op;
 }
 
+SDValue LoongArchTargetLowering::lowerATOMIC_STORE(SDValue Op,
+                                                   SelectionDAG &DAG) const {
+  auto *N = cast<AtomicSDNode>(Op.getNode());
+  assert(N->getVal().getValueType() == MVT::i128 && Subtarget.hasExtLSX() &&
+         "Unexpected custom legalisation");
+
+  // Store the value with a single (atomic) VST.
+  SDLoc DL(Op);
+  auto [Lo, Hi] = DAG.SplitScalar(N->getVal(), DL, MVT::i64, MVT::i64);
+  SDValue Vec = DAG.getBuildVector(MVT::v2i64, DL, {Lo, Hi});
+  return DAG.getStore(N->getChain(), DL, Vec, N->getBasePtr(),
+                      N->getMemOperand());
+}
+
 static SDValue convertRMEncoding(SelectionDAG &DAG, const SDLoc &DL,
                                  MVT GRLenVT, SDValue RMValue) {
   // LLVM rounding mode encoding differs from LoongArch FCSR encoding:
@@ -5993,6 +6020,22 @@ replaceINTRINSIC_WO_CHAINResults(SDNode *N, SmallVectorImpl<SDValue> &Results,
   }
 }
 
+static void replaceATOMIC_LOAD_128Results(SDNode *N,
+                                          SmallVectorImpl<SDValue> &Results,
+                                          SelectionDAG &DAG) {
+  assert(N->getValueType(0) == MVT::i128 && "Unexpected custom legalisation");
+  auto *Node = cast<AtomicSDNode>(N);
+
+  // Load the value with a single (atomic) VLD.
+  SDLoc DL(N);
+  SDValue Ld = DAG.getLoad(MVT::v2i64, DL, Node->getChain(), Node->getBasePtr(),
+                           Node->getMemOperand());
+  SDValue Lo = DAG.getExtractVectorElt(DL, MVT::i64, Ld, 0);
+  SDValue Hi = DAG.getExtractVectorElt(DL, MVT::i64, Ld, 1);
+  Results.push_back(DAG.getNode(ISD::BUILD_PAIR, DL, MVT::i128, Lo, Hi));
+  Results.push_back(Ld.getValue(1));
+}
+
 static void replaceCMP_XCHG_128Results(SDNode *N,
                                        SmallVectorImpl<SDValue> &Results,
                                        SelectionDAG &DAG) {
@@ -6000,34 +6043,55 @@ static void replaceCMP_XCHG_128Results(SDNode *N,
          "AtomicCmpSwap on types less than 128 should be legal");
   MachineMemOperand *MemOp = cast<MemSDNode>(N)->getMemOperand();
 
+  // The only barrier the loop emits is on the failure path, so pick it from
+  // the failure ordering, as for i32/i64 cmpxchg.
   unsigned Opcode;
-  switch (MemOp->getMergedOrdering()) {
+  switch (MemOp->getFailureOrdering()) {
   case AtomicOrdering::Acquire:
-  case AtomicOrdering::AcquireRelease:
   case AtomicOrdering::SequentiallyConsistent:
     Opcode = LoongArch::PseudoCmpXchg128Acquire;
     break;
   case AtomicOrdering::Monotonic:
-  case AtomicOrdering::Release:
     Opcode = LoongArch::PseudoCmpXchg128;
     break;
   default:
     llvm_unreachable("Unexpected ordering!");
   }
 
+  // The loop reads the current value with a single VLD and compares it with
+  // the expected value in a vector register, so pass the expected value as a
+  // vector and get the current value back as one.
   SDLoc DL(N);
-  auto CmpVal = DAG.SplitScalar(N->getOperand(2), DL, MVT::i64, MVT::i64);
-  auto NewVal = DAG.SplitScalar(N->getOperand(3), DL, MVT::i64, MVT::i64);
-  SDValue Ops[] = {N->getOperand(1), CmpVal.first,  CmpVal.second,
-                   NewVal.first,     NewVal.second, N->getOperand(0)};
+  auto [CmpLo, CmpHi] =
+      DAG.SplitScalar(N->getOperand(2), DL, MVT::i64, MVT::i64);
+  auto [NewLo, NewHi] =
+      DAG.SplitScalar(N->getOperand(3), DL, MVT::i64, MVT::i64);
+  SDValue CmpVal = DAG.getBuildVector(MVT::v2i64, DL, {CmpLo, CmpHi});
+  SDValue Ops[] = {N->getOperand(1), CmpVal, NewLo, NewHi, N->getOperand(0)};
 
+  // Results: value, success flag (FCC), scratch, vector scratch, chain.
   SDNode *CmpSwap = DAG.getMachineNode(
-      Opcode, SDLoc(N), DAG.getVTList(MVT::i64, MVT::i64, MVT::i64, MVT::Other),
+      Opcode, DL,
+      DAG.getVTList({MVT::v2i64, MVT::i64, MVT::i64, MVT::v2i64, MVT::Other}),
       Ops);
   DAG.setNodeMemRefs(cast<MachineSDNode>(CmpSwap), {MemOp});
-  Results.push_back(DAG.getNode(ISD::BUILD_PAIR, DL, MVT::i128,
-                                SDValue(CmpSwap, 0), SDValue(CmpSwap, 1)));
-  Results.push_back(SDValue(CmpSwap, 3));
+  SDValue Val(CmpSwap, 0);
+  SDValue Lo = DAG.getExtractVectorElt(DL, MVT::i64, Val, 0);
+  SDValue Hi = DAG.getExtractVectorElt(DL, MVT::i64, Val, 1);
+  Results.push_back(DAG.getNode(ISD::BUILD_PAIR, DL, MVT::i128, Lo, Hi));
+
+  // The loop leaves the result of the comparison in an FCC, use it as the
+  // success flag instead of comparing the halves again in GPRs. MOVCF2GR is
+  // only slow on cores without SC.Q, so it can be used directly here.
+  if (N->getOpcode() == ISD::ATOMIC_CMP_SWAP_WITH_SUCCESS) {
+    SDValue Success(DAG.getMachineNode(LoongArch::MOVCF2GR, DL, MVT::i64,
+                                       SDValue(CmpSwap, 1)),
+                    0);
+    Success = DAG.getNode(ISD::AssertZext, DL, MVT::i64, Success,
+                          DAG.getValueType(MVT::i1));
+    Results.push_back(DAG.getZExtOrTrunc(Success, DL, N->getValueType(1)));
+  }
+  Results.push_back(SDValue(CmpSwap, 4));
 }
 
 void LoongArchTargetLowering::ReplaceNodeResults(
@@ -6404,8 +6468,12 @@ void LoongArchTargetLowering::ReplaceNodeResults(
     Results.push_back(Result);
     break;
   }
-  case ISD::ATOMIC_CMP_SWAP: {
+  case ISD::ATOMIC_CMP_SWAP:
+  case ISD::ATOMIC_CMP_SWAP_WITH_SUCCESS:
     replaceCMP_XCHG_128Results(N, Results, DAG);
+    break;
+  case ISD::ATOMIC_LOAD: {
+    replaceATOMIC_LOAD_128Results(N, Results, DAG);
     break;
   }
   case ISD::TRUNCATE: {
@@ -12427,10 +12495,11 @@ bool LoongArchTargetLowering::shouldInsertFencesForAtomic(
 
   // On LA64, atomic store operations with IntegerBitWidth of 32 and 64 do not
   // require fences beacuse we can use amswap_db.[w/d].
+  // i128 atomic stores are lowered to VST, which also needs fences.
   Type *Ty = I->getOperand(0)->getType();
   if (isa<StoreInst>(I) && Ty->isIntegerTy()) {
     unsigned Size = Ty->getIntegerBitWidth();
-    return (Size == 8 || Size == 16);
+    return (Size == 8 || Size == 16 || Size == 128);
   }
 
   return false;
@@ -12556,6 +12625,11 @@ TargetLowering::AtomicExpansionKind
 LoongArchTargetLowering::shouldExpandAtomicRMWInIR(
     const AtomicRMWInst *AI) const {
   // TODO: Add more AtomicRMWInst that needs to be extended.
+
+  // There is no 128-bit AM* instruction, expand i128 atomicrmw to a
+  // cmpxchg (LL.D/SC.Q) loop.
+  if (AI->getType()->getPrimitiveSizeInBits() == 128)
+    return AtomicExpansionKind::CmpXChg;
 
   // Since floating-point operation requires a non-trivial set of data
   // operations, use CmpXChg to expand.

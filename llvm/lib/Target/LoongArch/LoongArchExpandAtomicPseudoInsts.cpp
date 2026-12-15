@@ -538,59 +538,65 @@ static bool expandAtomicCmpXchg128(MachineBasicBlock &MBB,
   MachineFunction *MF = MBB.getParent();
   auto LoopHeadMBB = MF->CreateMachineBasicBlock(MBB.getBasicBlock());
   auto LoopTailMBB = MF->CreateMachineBasicBlock(MBB.getBasicBlock());
-  auto FailMBB = MF->CreateMachineBasicBlock(MBB.getBasicBlock());
   auto TailMBB = MF->CreateMachineBasicBlock(MBB.getBasicBlock());
   auto DoneMBB = MF->CreateMachineBasicBlock(MBB.getBasicBlock());
 
   // Insert new MBBs
   MF->insert(++MBB.getIterator(), LoopHeadMBB);
   MF->insert(++LoopHeadMBB->getIterator(), LoopTailMBB);
-  MF->insert(++LoopTailMBB->getIterator(), FailMBB);
-  MF->insert(++FailMBB->getIterator(), TailMBB);
+  MF->insert(++LoopTailMBB->getIterator(), TailMBB);
   MF->insert(++TailMBB->getIterator(), DoneMBB);
 
   // Set up successors and transfer remaining instructions to DoneMBB.
   LoopHeadMBB->addSuccessor(LoopTailMBB);
-  LoopHeadMBB->addSuccessor(FailMBB);
+  LoopHeadMBB->addSuccessor(TailMBB);
   LoopTailMBB->addSuccessor(DoneMBB);
   LoopTailMBB->addSuccessor(LoopHeadMBB);
-  FailMBB->addSuccessor(TailMBB);
-  FailMBB->addSuccessor(LoopHeadMBB);
   TailMBB->addSuccessor(DoneMBB);
   DoneMBB->splice(DoneMBB->end(), &MBB, MI, MBB.end());
   DoneMBB->transferSuccessors(&MBB);
   MBB.addSuccessor(LoopHeadMBB);
 
-  Register DestLoReg = MI.getOperand(0).getReg();
-  Register DestHiReg = MI.getOperand(1).getReg();
+  Register DestReg = MI.getOperand(0).getReg();
+  Register FccReg = MI.getOperand(1).getReg();
   Register ScratchReg = MI.getOperand(2).getReg();
-  Register AddrReg = MI.getOperand(3).getReg();
-  Register CmpValLoReg = MI.getOperand(4).getReg();
-  Register CmpValHiReg = MI.getOperand(5).getReg();
+  Register VTmpReg = MI.getOperand(3).getReg();
+  Register AddrReg = MI.getOperand(4).getReg();
+  Register CmpValReg = MI.getOperand(5).getReg();
   Register NewValLoReg = MI.getOperand(6).getReg();
   Register NewValHiReg = MI.getOperand(7).getReg();
 
+  // LL.D only reads the low half. Read the whole value with a single VLD,
+  // which is single-copy atomic, so the value returned on a comparison failure
+  // is never torn and no SC.Q is needed to validate it. The VLD must not be
+  // satisfied before the LL.D: otherwise it could see a value older than the
+  // one the LL.D reservation was taken on, and the SC.Q could still succeed.
+  // Both read the same address, so this only needs a same-address load-load
+  // barrier, which is unnecessary with LD_SEQ_SA.
+  //
   // .loophead:
-  //   ll.d res_lo, (addr)
-  //   dbar acquire
-  //   ld.d res_hi, (addr), 8
-  //   bne dest_lo, cmpval_lo, fail
-  //   bne dest_hi, cmpval_hi, fail
-  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::LL_D), DestLoReg)
+  //   ll.d scratch, (addr)
+  //   dbar 0x700 (if !ld-seq-sa)
+  //   vld dest, (addr)
+  //   vxor.v vtmp, dest, cmpval
+  //   vseteqz.v fcc, vtmp
+  //   bceqz fcc, tail
+  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::LL_D), ScratchReg)
       .addReg(AddrReg)
       .addImm(0);
-  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::DBAR)).addImm(0b10100);
-  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::LD_D), DestHiReg)
+  if (!MF->getSubtarget<LoongArchSubtarget>().hasLD_SEQ_SA())
+    BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::DBAR)).addImm(0x700);
+  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::VLD), DestReg)
       .addReg(AddrReg)
-      .addImm(8);
-  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::BNE))
-      .addReg(DestLoReg)
-      .addReg(CmpValLoReg)
-      .addMBB(FailMBB);
-  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::BNE))
-      .addReg(DestHiReg)
-      .addReg(CmpValHiReg)
-      .addMBB(FailMBB);
+      .addImm(0);
+  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::VXOR_V), VTmpReg)
+      .addReg(DestReg)
+      .addReg(CmpValReg);
+  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::VSETEQZ_V), FccReg)
+      .addReg(VTmpReg);
+  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::BCEQZ))
+      .addReg(FccReg)
+      .addMBB(TailMBB);
   // .looptail:
   //   move scratch, newval_lo
   //   sc.q scratch, newval_hi, (addr)
@@ -608,24 +614,6 @@ static bool expandAtomicCmpXchg128(MachineBasicBlock &MBB,
       .addReg(LoongArch::R0)
       .addMBB(LoopHeadMBB);
   BuildMI(LoopTailMBB, DL, TII->get(LoongArch::B)).addMBB(DoneMBB);
-  // The two halves are read by LL.D and LD.D separately, so on a comparison
-  // failure they may come from different stores. Write the loaded value back
-  // with SC.Q to make sure it was read atomically, and retry if it wasn't.
-  // .fail:
-  //   move scratch, dest_lo
-  //   sc.q scratch, dest_hi, (addr)
-  //   beqz scratch, loophead
-  BuildMI(FailMBB, DL, TII->get(LoongArch::OR), ScratchReg)
-      .addReg(DestLoReg)
-      .addReg(LoongArch::R0);
-  BuildMI(FailMBB, DL, TII->get(LoongArch::SC_Q), ScratchReg)
-      .addReg(ScratchReg)
-      .addReg(DestHiReg)
-      .addReg(AddrReg);
-  BuildMI(FailMBB, DL, TII->get(LoongArch::BEQ))
-      .addReg(ScratchReg)
-      .addReg(LoongArch::R0)
-      .addMBB(LoopHeadMBB);
   int hint;
 
   switch (MI.getOpcode()) {
@@ -651,7 +639,6 @@ static bool expandAtomicCmpXchg128(MachineBasicBlock &MBB,
   LivePhysRegs LiveRegs;
   computeAndAddLiveIns(LiveRegs, *LoopHeadMBB);
   computeAndAddLiveIns(LiveRegs, *LoopTailMBB);
-  computeAndAddLiveIns(LiveRegs, *FailMBB);
   computeAndAddLiveIns(LiveRegs, *TailMBB);
   computeAndAddLiveIns(LiveRegs, *DoneMBB);
 

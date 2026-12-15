@@ -2401,15 +2401,17 @@ class PseudoCmpXchg
 def PseudoCmpXchg32 : PseudoCmpXchg;
 def PseudoCmpXchg64 : PseudoCmpXchg;
 
-class PseudoCmpXchg128Pat 
-    : Pseudo<(outs GPR:$res_lo, GPR:$res_hi, GPR:$scratch),
-             (ins GPR:$addr, GPR:$cmpval_lo, GPR:$cmpval_hi, 
-                  GPR:$newval_lo, GPR:$newval_hi)> {
-  let Constraints = "@earlyclobber $res_lo,@earlyclobber $res_hi,@earlyclobber $scratch";
+// $res is the value read by VLD and $fcc is set iff it equals $cmpval.
+class PseudoCmpXchg128Pat
+    : Pseudo<(outs LSX128:$res, CFR:$fcc, GPR:$scratch, LSX128:$vtmp),
+             (ins GPR:$addr, LSX128:$cmpval, GPR:$newval_lo,
+                  GPR:$newval_hi)> {
+  let Constraints = "@earlyclobber $res,@earlyclobber $fcc,"
+                    "@earlyclobber $scratch,@earlyclobber $vtmp";
   let mayLoad = 1;
   let mayStore = 1;
   let hasSideEffects = 0;
-  let Size = 52;
+  let Size = 44;
 }
 
 def PseudoCmpXchg128 : PseudoCmpXchg128Pat;
