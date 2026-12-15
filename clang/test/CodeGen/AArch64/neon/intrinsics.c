@@ -10643,6 +10643,143 @@ int32x4_t test_vclsq_u32(uint32x4_t a) {
 }
 
 //===------------------------------------------------------===//
+// 2.1.8.2 Count leading zeros
+// https://arm-software.github.io/acle/neon_intrinsics/advsimd.html#count-leading-zeros
+//===------------------------------------------------------===//
+
+// ALL-LABEL: @test_vclz_s8(
+int8x8_t test_vclz_s8(int8x8_t a) {
+  // CIR: cir.call @vclz_s8(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<8 x !s8i>, !cir.bool) -> !cir.vector<8 x !s8i>
+
+  // LLVM-SAME: <8 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZ_V_I:%.*]] = call <8 x i8> @llvm.ctlz.v8i8(<8 x i8> [[A]], i1 false)
+  // LLVM: ret <8 x i8> [[VCLZ_V_I]]
+  return vclz_s8(a);
+}
+
+// ALL-LABEL: @test_vclzq_s8(
+int8x16_t test_vclzq_s8(int8x16_t a) {
+  // CIR: cir.call @vclzq_s8(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<16 x !s8i>, !cir.bool) -> !cir.vector<16 x !s8i>
+
+  // LLVM-SAME: <16 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZQ_V_I:%.*]] = call <16 x i8> @llvm.ctlz.v16i8(<16 x i8> [[A]], i1 false)
+  // LLVM: ret <16 x i8> [[VCLZQ_V_I]]
+  return vclzq_s8(a);
+}
+
+// ALL-LABEL: @test_vclz_s16(
+int16x4_t test_vclz_s16(int16x4_t a) {
+  // CIR: cir.call @vclz_s16(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<4 x !s16i>, !cir.bool) -> !cir.vector<4 x !s16i>
+
+  // LLVM-SAME: <4 x i16> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZ_V1_I:%.*]] = call <4 x i16> @llvm.ctlz.v4i16(<4 x i16> {{%.*}}, i1 false)
+  // LLVM: ret <4 x i16> {{%.*}}
+  return vclz_s16(a);
+}
+
+// ALL-LABEL: @test_vclzq_s16(
+int16x8_t test_vclzq_s16(int16x8_t a) {
+  // CIR: cir.call @vclzq_s16(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<8 x !s16i>, !cir.bool) -> !cir.vector<8 x !s16i>
+
+  // LLVM-SAME: <8 x i16> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZQ_V1_I:%.*]] = call <8 x i16> @llvm.ctlz.v8i16(<8 x i16> {{%.*}}, i1 false)
+  // LLVM: ret <8 x i16> {{%.*}}
+  return vclzq_s16(a);
+}
+
+// ALL-LABEL: @test_vclz_s32(
+int32x2_t test_vclz_s32(int32x2_t a) {
+  // CIR: cir.call @vclz_s32(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<2 x !s32i>, !cir.bool) -> !cir.vector<2 x !s32i>
+
+  // LLVM-SAME: <2 x i32> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZ_V1_I:%.*]] = call <2 x i32> @llvm.ctlz.v2i32(<2 x i32> {{%.*}}, i1 false)
+  // LLVM: ret <2 x i32> {{%.*}}
+  return vclz_s32(a);
+}
+
+// ALL-LABEL: @test_vclzq_s32(
+int32x4_t test_vclzq_s32(int32x4_t a) {
+  // CIR: cir.call @vclzq_s32(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<4 x !s32i>, !cir.bool) -> !cir.vector<4 x !s32i>
+
+  // LLVM-SAME: <4 x i32> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZQ_V1_I:%.*]] = call <4 x i32> @llvm.ctlz.v4i32(<4 x i32> {{%.*}}, i1 false)
+  // LLVM: ret <4 x i32> {{%.*}}
+  return vclzq_s32(a);
+}
+
+// ALL-LABEL: @test_vclz_u8(
+uint8x8_t test_vclz_u8(uint8x8_t a) {
+  // CIR: cir.call @vclz_u8(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<8 x !u8i>, !cir.bool) -> !cir.vector<8 x !u8i>
+
+  // LLVM-SAME: <8 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZ_V_I:%.*]] = call <8 x i8> @llvm.ctlz.v8i8(<8 x i8> [[A]], i1 false)
+  // LLVM: ret <8 x i8> [[VCLZ_V_I]]
+  return vclz_u8(a);
+}
+
+// ALL-LABEL: @test_vclzq_u8(
+uint8x16_t test_vclzq_u8(uint8x16_t a) {
+  // CIR: cir.call @vclzq_u8(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<16 x !u8i>, !cir.bool) -> !cir.vector<16 x !u8i>
+
+  // LLVM-SAME: <16 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZQ_V_I:%.*]] = call <16 x i8> @llvm.ctlz.v16i8(<16 x i8> [[A]], i1 false)
+  // LLVM: ret <16 x i8> [[VCLZQ_V_I]]
+  return vclzq_u8(a);
+}
+
+// ALL-LABEL: @test_vclz_u16(
+uint16x4_t test_vclz_u16(uint16x4_t a) {
+  // CIR: cir.call @vclz_u16(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<4 x !u16i>, !cir.bool) -> !cir.vector<4 x !u16i>
+
+  // LLVM-SAME: <4 x i16> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZ_V1_I:%.*]] = call <4 x i16> @llvm.ctlz.v4i16(<4 x i16> {{%.*}}, i1 false)
+  // LLVM: ret <4 x i16> {{%.*}}
+  return vclz_u16(a);
+}
+
+// ALL-LABEL: @test_vclzq_u16(
+uint16x8_t test_vclzq_u16(uint16x8_t a) {
+  // CIR: cir.call @vclzq_u16(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<8 x !u16i>, !cir.bool) -> !cir.vector<8 x !u16i>
+
+  // LLVM-SAME: <8 x i16> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZQ_V1_I:%.*]] = call <8 x i16> @llvm.ctlz.v8i16(<8 x i16> {{%.*}}, i1 false)
+  // LLVM: ret <8 x i16> {{%.*}}
+  return vclzq_u16(a);
+}
+
+// ALL-LABEL: @test_vclz_u32(
+uint32x2_t test_vclz_u32(uint32x2_t a) {
+  // CIR: cir.call @vclz_u32(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<2 x !u32i>, !cir.bool) -> !cir.vector<2 x !u32i>
+
+  // LLVM-SAME: <2 x i32> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZ_V1_I:%.*]] = call <2 x i32> @llvm.ctlz.v2i32(<2 x i32> {{%.*}}, i1 false)
+  // LLVM: ret <2 x i32> {{%.*}}
+  return vclz_u32(a);
+}
+
+// ALL-LABEL: @test_vclzq_u32(
+uint32x4_t test_vclzq_u32(uint32x4_t a) {
+  // CIR: cir.call @vclzq_u32(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<4 x !u32i>, !cir.bool) -> !cir.vector<4 x !u32i>
+
+  // LLVM-SAME: <4 x i32> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZQ_V1_I:%.*]] = call <4 x i32> @llvm.ctlz.v4i32(<4 x i32> {{%.*}}, i1 false)
+  // LLVM: ret <4 x i32> {{%.*}}
+  return vclzq_u32(a);
+}
+
+//===------------------------------------------------------===//
 // 2.1.8.3 Population count
 // https://arm-software.github.io/acle/neon_intrinsics/advsimd.html#population-count
 //===------------------------------------------------------===//
@@ -10711,4 +10848,75 @@ poly8x16_t test_vcntq_p8(poly8x16_t a) {
   // LLVM: [[VCNTQ_V_I:%.*]] = call <16 x i8> @llvm.ctpop.v16i8(<16 x i8> [[A]])
   // LLVM: ret <16 x i8> [[VCNTQ_V_I]]
   return vcntq_p8(a);
+}
+
+//===------------------------------------------------------===//
+// 2.1.9.2 Reverse bits within elements
+// https://arm-software.github.io/acle/neon_intrinsics/advsimd.html#reverse-bits-within-elements
+//===------------------------------------------------------===//
+
+// ALL-LABEL: @test_vrbit_s8(
+int8x8_t test_vrbit_s8(int8x8_t a) {
+  // CIR: cir.call @vrbit_s8(
+  // CIR: cir.call_llvm_intrinsic "bitreverse" %{{.*}} : (!cir.vector<8 x !s8i>) -> !cir.vector<8 x !s8i>
+
+  // LLVM-SAME: <8 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VRBIT_I:%.*]] = call <8 x i8> @llvm.bitreverse.v8i8(<8 x i8> [[A]])
+  // LLVM: ret <8 x i8> [[VRBIT_I]]
+  return vrbit_s8(a);
+}
+
+// ALL-LABEL: @test_vrbitq_s8(
+int8x16_t test_vrbitq_s8(int8x16_t a) {
+  // CIR: cir.call @vrbitq_s8(
+  // CIR: cir.call_llvm_intrinsic "bitreverse" %{{.*}} : (!cir.vector<16 x !s8i>) -> !cir.vector<16 x !s8i>
+
+  // LLVM-SAME: <16 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VRBIT_I:%.*]] = call <16 x i8> @llvm.bitreverse.v16i8(<16 x i8> [[A]])
+  // LLVM: ret <16 x i8> [[VRBIT_I]]
+  return vrbitq_s8(a);
+}
+
+// ALL-LABEL: @test_vrbit_u8(
+uint8x8_t test_vrbit_u8(uint8x8_t a) {
+  // CIR: cir.call @vrbit_u8(
+  // CIR: cir.call_llvm_intrinsic "bitreverse" %{{.*}} : (!cir.vector<8 x !u8i>) -> !cir.vector<8 x !u8i>
+
+  // LLVM-SAME: <8 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VRBIT_I:%.*]] = call <8 x i8> @llvm.bitreverse.v8i8(<8 x i8> [[A]])
+  // LLVM: ret <8 x i8> [[VRBIT_I]]
+  return vrbit_u8(a);
+}
+
+// ALL-LABEL: @test_vrbitq_u8(
+uint8x16_t test_vrbitq_u8(uint8x16_t a) {
+  // CIR: cir.call @vrbitq_u8(
+  // CIR: cir.call_llvm_intrinsic "bitreverse" %{{.*}} : (!cir.vector<16 x !u8i>) -> !cir.vector<16 x !u8i>
+
+  // LLVM-SAME: <16 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VRBIT_I:%.*]] = call <16 x i8> @llvm.bitreverse.v16i8(<16 x i8> [[A]])
+  // LLVM: ret <16 x i8> [[VRBIT_I]]
+  return vrbitq_u8(a);
+}
+
+// ALL-LABEL: @test_vrbit_p8(
+poly8x8_t test_vrbit_p8(poly8x8_t a) {
+  // CIR: cir.call @vrbit_p8(
+  // CIR: cir.call_llvm_intrinsic "bitreverse" %{{.*}} : (!cir.vector<8 x !s8i>) -> !cir.vector<8 x !s8i>
+
+  // LLVM-SAME: <8 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VRBIT_I:%.*]] = call <8 x i8> @llvm.bitreverse.v8i8(<8 x i8> [[A]])
+  // LLVM: ret <8 x i8> [[VRBIT_I]]
+  return vrbit_p8(a);
+}
+
+// ALL-LABEL: @test_vrbitq_p8(
+poly8x16_t test_vrbitq_p8(poly8x16_t a) {
+  // CIR: cir.call @vrbitq_p8(
+  // CIR: cir.call_llvm_intrinsic "bitreverse" %{{.*}} : (!cir.vector<16 x !s8i>) -> !cir.vector<16 x !s8i>
+
+  // LLVM-SAME: <16 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VRBIT_I:%.*]] = call <16 x i8> @llvm.bitreverse.v16i8(<16 x i8> [[A]])
+  // LLVM: ret <16 x i8> [[VRBIT_I]]
+  return vrbitq_p8(a);
 }
