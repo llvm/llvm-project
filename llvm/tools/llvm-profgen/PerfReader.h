@@ -631,7 +631,8 @@ protected:
   // Warn if range is invalid.
   void warnInvalidRange();
   // Count LBR entry addresses that don't match the binary.
-  void checkLBREntry(uint64_t Source, StringRef SourceBuildID, uint64_t Target,
+  void checkLBREntry(uint64_t Source, StringRef SourceBuildID,
+                     bool SourceIsCode, uint64_t Target,
                      StringRef TargetBuildID, bool TargetIsCode);
   // Warn if sampled branch/target addresses don't match the binary.
   void warnIfBranchTargetMismatch();

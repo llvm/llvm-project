@@ -822,7 +822,7 @@ bool PerfScriptReader::extractLBRStack(TraceStream &TraceIt,
     Dst = Binary->canonicalizeVirtualAddress(Dst);
     bool SrcIsCode = Binary->addressIsCode(Src);
     bool DstIsCode = Binary->addressIsCode(Dst);
-    checkLBREntry(Src, SrcBuildID, Dst, DstBuildID, DstIsCode);
+    checkLBREntry(Src, SrcBuildID, SrcIsCode, Dst, DstBuildID, DstIsCode);
     // Filter by build ID.
     bool SrcIsInternal = SrcBuildID == BinaryBuildID && SrcIsCode;
     bool DstIsInternal = DstBuildID == BinaryBuildID && DstIsCode;
@@ -1501,17 +1501,17 @@ void PerfScriptReader::warnInvalidRange() {
 }
 
 void PerfScriptReader::checkLBREntry(uint64_t Source, StringRef SourceBuildID,
-                                     uint64_t Target, StringRef TargetBuildID,
+                                     bool SourceIsCode, uint64_t Target,
+                                     StringRef TargetBuildID,
                                      bool TargetIsCode) {
   StringRef BinaryBuildID = getFilterBuildID(Binary);
   // An address with the binary's build ID is the binary's. Without build IDs,
-  // so is any address in one of its text sections.
-  auto InBinary = [&](uint64_t Addr, StringRef BuildID) {
-    return BuildID == BinaryBuildID &&
-           (!BinaryBuildID.empty() || Binary->addressInTextSection(Addr));
+  // only code addresses are known to be the binary's.
+  auto InBinary = [&](StringRef BuildID, bool IsCode) {
+    return BuildID == BinaryBuildID && (!BinaryBuildID.empty() || IsCode);
   };
-  bool SourceInBinary = InBinary(Source, SourceBuildID);
-  bool TargetInBinary = InBinary(Target, TargetBuildID);
+  bool SourceInBinary = InBinary(SourceBuildID, SourceIsCode);
+  bool TargetInBinary = InBinary(TargetBuildID, TargetIsCode);
   if (!SourceInBinary && !TargetInBinary)
     return;
   TotalSamples++;
