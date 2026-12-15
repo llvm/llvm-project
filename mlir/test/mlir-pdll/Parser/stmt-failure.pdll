@@ -376,3 +376,152 @@ Pattern {
       return root;
   };
 }
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// `take_region`
+//===----------------------------------------------------------------------===//
+
+// CHECK: expected `before` after source region expression
+Pattern {
+  rewrite root: Op with {
+    take_region root;
+  };
+}
+
+// -----
+
+// `take_region` is a contextual keyword, here it is an identifier.
+// CHECK: undefined reference to `take_region`
+Pattern {
+  rewrite root: Op with {
+    take_region;
+  };
+}
+
+// -----
+
+// CHECK: `take_region` cannot be used within a Constraint
+Constraint Foo(arg: Op) {
+  take_region arg before arg;
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// `move_block`
+//===----------------------------------------------------------------------===//
+
+// CHECK: expected `before` after source block expression
+Pattern {
+  rewrite root: Op with {
+    move_block root;
+  };
+}
+
+// -----
+
+// `move_block` is a contextual keyword, here it is an identifier.
+// CHECK: undefined reference to `move_block`
+Pattern {
+  rewrite root: Op with {
+    move_block;
+  };
+}
+
+// -----
+
+// CHECK: `move_block` cannot be used within a Constraint
+Constraint Bar(arg: Op) {
+  move_block arg before arg;
+}
+
+// -----
+
+// CHECK: `take_region` can only be used within a rewrite
+Pattern {
+  let root: Op;
+  take_region root before root;
+  erase root;
+}
+
+// -----
+
+// CHECK: `move_block` can only be used within a rewrite
+Pattern {
+  let root: Op;
+  move_block root before root;
+  erase root;
+}
+
+// -----
+
+// CHECK: expected `Op` or `Region` expression, but got `Attr`
+Pattern {
+  rewrite root: Op with {
+    take_region attr<"1"> before root;
+  };
+}
+
+// -----
+
+// CHECK: expected `Op`, `Region`, or `Block` expression, but got `Type`
+Pattern {
+  rewrite root: Op with {
+    move_block root before type<"i32">;
+  };
+}
+
+// -----
+
+// CHECK: variables of `Region` type must have an initializer
+Pattern {
+  let r: Region;
+  erase _: Op;
+}
+
+// -----
+
+// CHECK: variables of `Block` type must have an initializer
+Pattern {
+  let b: Block;
+  erase _: Op;
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// `take_region` / `move_block` with operations created in the rewrite
+//===----------------------------------------------------------------------===//
+
+// CHECK: error: operation created in the rewrite has no region to take blocks into
+// CHECK: note: add `{}` to the operation to create an empty region
+Pattern {
+  let root = op<test.root>;
+  rewrite root with {
+    let wrapper = op<test.wrapper> -> ();
+    take_region root before wrapper;
+  };
+}
+
+// -----
+
+// CHECK: `take_region` source must be a matched operation or region, but this operation is created in the rewrite
+Pattern {
+  let root = op<test.root>;
+  rewrite root with {
+    take_region op<test.wrapper> -> () {} before root;
+  };
+}
+
+// -----
+
+// CHECK: `move_block` requires a matched operation, but this operation is created in the rewrite and has no blocks
+Pattern {
+  let root = op<test.root> { ^bb: {} };
+  rewrite root with {
+    let wrapper = op<test.wrapper> -> () {};
+    move_block ^bb before wrapper;
+  };
+}

@@ -313,3 +313,401 @@ Pattern {
 
   erase _: Op;
 }
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// BlockExpr (within operation region)
+//===----------------------------------------------------------------------===//
+
+// CHECK: Module
+// CHECK: `-OperationExpr {{.*}} Type<Op<my_dialect.func>>
+// CHECK:   `Regions`
+// CHECK:     `-RegionExpr {{.*}} Type<Region>
+// CHECK:       `Blocks`
+// CHECK:         `-BlockExpr {{.*}} Type<Block>
+// CHECK:           `Children`
+// CHECK:             `-OperationExpr {{.*}} Type<Op<my_dialect.foo>>
+Pattern {
+  erase op<my_dialect.func> {
+    op<my_dialect.foo>;
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// RegionExpr
+//===----------------------------------------------------------------------===//
+
+// CHECK: Module
+// CHECK: `-RegionExpr {{.*}} Type<Region>
+// CHECK:   `Blocks`
+// CHECK:     `-BlockExpr {{.*}} Type<Block>
+// CHECK:       `Children`
+// CHECK:         `-OperationExpr {{.*}} Type<Op<my_dialect.bar>>
+// CHECK:           `-OpNameDecl {{.*}} Name<my_dialect.bar>
+Pattern {
+  // Shorthand: region body is an implicit single block.
+  let rgn = op<my_dialect.foo> {
+    op<my_dialect.bar>;
+  };
+
+  erase _: Op;
+}
+
+// -----
+
+// Test region with multiple explicit blocks.
+
+// CHECK: Module
+// CHECK: `-RegionExpr {{.*}} Type<Region>
+// CHECK:   `Blocks`
+// CHECK:     |-BlockExpr {{.*}} Type<Block>
+// CHECK:       `Children`
+// CHECK:         `-OperationExpr {{.*}} Type<Op<my_dialect.entry>>
+// CHECK:     `-BlockExpr {{.*}} Type<Block>
+// CHECK:       `Children`
+// CHECK:         `-OperationExpr {{.*}} Type<Op<my_dialect.exit>>
+Pattern {
+  let outer = op<my_dialect.foo> {
+    ^: { op<my_dialect.entry>; }
+    ^: { op<my_dialect.exit>; }
+  };
+
+  erase _: Op;
+}
+
+// -----
+
+// Test operation with attached region using shorthand syntax.
+
+// CHECK: Module
+// CHECK: `-OperationExpr {{.*}} Type<Op<my_dialect.outer>>
+// CHECK:   `Regions`
+// CHECK:     `-RegionExpr {{.*}} Type<Region>
+// CHECK:       `Blocks`
+// CHECK:         `-BlockExpr {{.*}} Type<Block>
+// CHECK:           `Children`
+// CHECK:             `-OperationExpr {{.*}} Type<Op<my_dialect.inner>>
+Pattern {
+  erase op<my_dialect.outer> {
+    op<my_dialect.inner>;
+  };
+}
+
+// -----
+
+// Test block with arguments.
+
+// CHECK: Module
+// CHECK: `-OperationExpr {{.*}} Type<Op<my_dialect.loop>>
+// CHECK:   `Regions`
+// CHECK:     `-RegionExpr {{.*}} Type<Region>
+// CHECK:       `Blocks`
+// CHECK:         `-BlockExpr {{.*}} Type<Block>
+// CHECK:           `Args`
+// CHECK:             `-VariableDecl {{.*}} Name<iv>
+// CHECK:           `Children`
+// CHECK:             `-OperationExpr {{.*}} Type<Op<my_dialect.body>>
+Pattern {
+  erase op<my_dialect.loop> {
+    ^(iv: Value): {
+      op<my_dialect.body>;
+    }
+  };
+}
+
+// -----
+
+// Test block with ValueRange (variadic) block argument.
+
+// CHECK: Module
+// CHECK: `-OperationExpr {{.*}} Type<Op<my_dialect.loop>>
+// CHECK:   `Regions`
+// CHECK:     `-RegionExpr {{.*}} Type<Region>
+// CHECK:       `Blocks`
+// CHECK:         `-BlockExpr {{.*}} Type<Block>
+// CHECK:           `Args`
+// CHECK:             |-VariableDecl {{.*}} Name<iv>
+// CHECK:             `-VariableDecl {{.*}} Name<rest> Type<ValueRange>
+// CHECK:           `Children`
+// CHECK:             `-OperationExpr {{.*}} Type<Op<my_dialect.body>>
+Pattern {
+  erase op<my_dialect.loop> {
+    ^(iv: Value, rest: ValueRange): {
+      op<my_dialect.body>;
+    }
+  };
+}
+
+// -----
+
+// Test block with only a ValueRange block argument (captures all args).
+
+// CHECK: Module
+// CHECK: `-OperationExpr {{.*}} Type<Op<my_dialect.loop>>
+// CHECK:   `Regions`
+// CHECK:     `-RegionExpr {{.*}} Type<Region>
+// CHECK:       `Blocks`
+// CHECK:         `-BlockExpr {{.*}} Type<Block>
+// CHECK:           `Args`
+// CHECK:             `-VariableDecl {{.*}} Name<allArgs> Type<ValueRange>
+// CHECK:           `Children`
+// CHECK:             `-OperationExpr {{.*}} Type<Op<my_dialect.body>>
+Pattern {
+  erase op<my_dialect.loop> {
+    ^(allArgs: ValueRange): {
+      op<my_dialect.body>;
+    }
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// Named block: basic definition and reference (unconstrained args)
+//===----------------------------------------------------------------------===//
+
+// CHECK: Module
+// CHECK: `-OperationExpr {{.*}} Type<Op<test.op>>
+// CHECK:   `Regions`
+// CHECK:     `-RegionExpr {{.*}} Type<Region>
+// CHECK:       `Blocks`
+// CHECK:         `-BlockExpr {{.*}} Type<Block>
+// CHECK: VariableDecl {{.*}} Name<b> Type<Block>
+// CHECK:   `-DeclRefExpr {{.*}} Type<Block>
+// CHECK:     `-VariableDecl {{.*}} Name<bb0> Type<Block>
+Pattern {
+  let op = op<test.op> {
+    ^bb0: {}
+  };
+
+  let b = ^bb0;
+
+  erase op;
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// Named block: with arguments
+//===----------------------------------------------------------------------===//
+
+// CHECK: Module
+// CHECK: `-OperationExpr {{.*}} Type<Op<test.loop>>
+// CHECK:   `Regions`
+// CHECK:     `-RegionExpr {{.*}} Type<Region>
+// CHECK:       `Blocks`
+// CHECK:         `-BlockExpr {{.*}} Type<Block>
+// CHECK:           `Args`
+// CHECK:             `-VariableDecl {{.*}} Name<iv>
+// CHECK:           `Children`
+// CHECK:             `-OperationExpr {{.*}} Type<Op<test.body>>
+Pattern {
+  erase op<test.loop> {
+    ^entry(iv: Value): {
+      op<test.body>;
+    }
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// Multiple named blocks with zero-arg constraint
+//===----------------------------------------------------------------------===//
+
+// CHECK: Module
+// CHECK: `-OperationExpr {{.*}} Type<Op<test.branch>>
+// CHECK:   `Regions`
+// CHECK:     `-RegionExpr {{.*}} Type<Region>
+// CHECK:       `Blocks`
+// CHECK:         |-BlockExpr {{.*}} Type<Block>
+// CHECK:           `Children`
+// CHECK:             `-OperationExpr {{.*}} Type<Op<test.entry>>
+// CHECK:         `-BlockExpr {{.*}} Type<Block>
+// CHECK:           `Children`
+// CHECK:             `-OperationExpr {{.*}} Type<Op<test.exit>>
+Pattern {
+  erase op<test.branch> {
+    ^bb0(): { op<test.entry>; }
+    ^bb1(): { op<test.exit>; }
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// Named block: reference in let binding
+//===----------------------------------------------------------------------===//
+
+// CHECK: Module
+// CHECK: VariableDecl {{.*}} Name<entryBlock> Type<Block>
+// CHECK:   `-DeclRefExpr {{.*}} Type<Block>
+// CHECK:     `-VariableDecl {{.*}} Name<entry> Type<Block>
+Pattern {
+  let op = op<test.func> {
+    ^entry(arg: Value): {
+      op<test.use>;
+    }
+  };
+
+  let entryBlock = ^entry;
+
+  erase op;
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// Unnamed block: unconstrained args
+//===----------------------------------------------------------------------===//
+
+// CHECK: Module
+// CHECK: `-OperationExpr {{.*}} Type<Op<test.simple>>
+// CHECK:   `Regions`
+// CHECK:     `-RegionExpr {{.*}} Type<Region>
+// CHECK:       `Blocks`
+// CHECK:         `-BlockExpr {{.*}} Type<Block>
+// CHECK:           `Children`
+// CHECK:             `-OperationExpr {{.*}} Type<Op<test.inner>>
+Pattern {
+  erase op<test.simple> {
+    ^: { op<test.inner>; }
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// Unnamed block: zero args
+//===----------------------------------------------------------------------===//
+
+// CHECK: Module
+// CHECK: `-OperationExpr {{.*}} Type<Op<test.zero>>
+// CHECK:   `Regions`
+// CHECK:     `-RegionExpr {{.*}} Type<Region>
+// CHECK:       `Blocks`
+// CHECK:         `-BlockExpr {{.*}} Type<Block> EmptyArgs
+Pattern {
+  erase op<test.zero> {
+    ^(): {}
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// Empty and unconstrained regions
+//===----------------------------------------------------------------------===//
+
+// CHECK: Module
+// CHECK: `-OperationExpr {{.*}} Type<Op<test.three_regions>>
+// CHECK:   `Regions`
+// CHECK:     |-RegionExpr {{.*}} Type<Region> Unconstrained
+// CHECK:     |-RegionExpr {{.*}} Type<Region> Empty
+// CHECK:     `-RegionExpr {{.*}} Type<Region>
+// CHECK:       `Blocks`
+// CHECK:         `-BlockExpr {{.*}} Type<Block>
+// CHECK:           `Children`
+// CHECK:             `-OperationExpr {{.*}} Type<Op<test.inner>>
+Pattern {
+  erase op<test.three_regions> _ {} {
+    op<test.inner>;
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// Block labels
+//===----------------------------------------------------------------------===//
+
+// CHECK: Module
+// CHECK: -BlockExpr {{.*}} Type<Block> Label<bb0> EmptyArgs
+// CHECK: `-BlockExpr {{.*}} Type<Block> Label<bb1>
+// CHECK:   `Args`
+// CHECK:     `-VariableDecl {{.*}} Name<x> Type<Value>
+Pattern {
+  erase op<test.labels> {
+    ^bb0(): {}
+    ^bb1(x: Value): {}
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// Attribute dictionary or region
+//===----------------------------------------------------------------------===//
+
+// An attribute dictionary followed by a region.
+// CHECK: Module
+// CHECK: `-OperationExpr {{.*}} Type<Op<test.attrs>>
+// CHECK:   `Attributes`
+// CHECK:     `-NamedAttributeDecl {{.*}} Name<a>
+// CHECK:   `Regions`
+// CHECK:     `-RegionExpr {{.*}} Type<Region>
+// CHECK:           `-OperationExpr {{.*}} Type<Op<test.inner>>
+Pattern {
+  erase op<test.attrs> {a = attr<"1">} {
+    op<test.inner>;
+  };
+}
+
+// -----
+
+// `{ x }` and `{ x, y }` are unit attributes when `x` and `y` don't name `Op`
+// variables.
+// CHECK: Module
+// CHECK: `-OperationExpr {{.*}} Type<Op<test.unit>>
+// CHECK:   `Attributes`
+// CHECK:     `-NamedAttributeDecl {{.*}} Name<x>
+// CHECK:       `-AttributeExpr {{.*}} Value<"unit">
+// CHECK-NOT: Regions
+// CHECK: `-OperationExpr {{.*}} Type<Op<test.units>>
+// CHECK:   `Attributes`
+// CHECK:     |-NamedAttributeDecl {{.*}} Name<x>
+// CHECK:     `-NamedAttributeDecl {{.*}} Name<y>
+// CHECK-NOT: Regions
+Pattern {
+  let x: Value;
+  let a = op<test.unit> { x };
+  erase op<test.units>(x) { x, y };
+}
+
+// -----
+
+// `{ inner; }` is a region containing `inner`, and so is a region after the
+// result list.
+// CHECK: Module
+// CHECK: `-OperationExpr {{.*}} Type<Op<test.outer>>
+// CHECK:   `Regions`
+// CHECK:     `-RegionExpr {{.*}} Type<Region>
+// CHECK:           `-DeclRefExpr {{.*}} Type<Op<test.inner>>
+// CHECK: `-OperationExpr {{.*}} Type<Op<test.outer2>>
+// CHECK:   `Regions`
+// CHECK:     `-RegionExpr {{.*}} Type<Region>
+// CHECK:           `-DeclRefExpr {{.*}} Type<Op<test.inner2>>
+Pattern {
+  let inner = op<test.inner>;
+  let inner2 = op<test.inner2>;
+  let outer = op<test.outer> { inner; };
+  erase op<test.outer2> -> () { inner2; };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// Regions on operations created in a rewrite
+//===----------------------------------------------------------------------===//
+
+// CHECK: Module
+// CHECK: `-OperationExpr {{.*}} Type<Op<test.new>>
+// CHECK:   `Regions`
+// CHECK:     |-RegionExpr {{.*}} Type<Region> Empty
+// CHECK:     `-RegionExpr {{.*}} Type<Region> Empty
+Pattern {
+  replace op<test.old> with op<test.new> -> () {} {};
+}
