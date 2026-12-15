@@ -1174,7 +1174,28 @@ defvar XuanTieC908V2VCPFeatures = !listconcat(
 defvar XuanTieC908V2VKCPFeatures = !listconcat(XuanTieC908V2VCPFeatures,
                                                XuanTieVectorCryptoFeatures,
                                                [FeatureStdExtZvbb]);
-defvar XuanTieC908RV32Features = [Feature32Bit];
+defvar XuanTieC908FDRV32Features = !listconcat(
+    !listremove(XuanTieC908FDFeatures, [Feature64Bit]), [Feature32Bit]);
+defvar XuanTieC908VRV32Features = !listconcat(
+    !listremove(XuanTieC908VFeatures, [Feature64Bit]), [Feature32Bit]);
+defvar XuanTieC908V2CPRV32Features = !listconcat(
+    !listremove(XuanTieC908V2CPFeatures, [Feature64Bit]),
+    [Feature32Bit, FeatureStdExtZcf]);
+defvar XuanTieC908V2RV32Features = !listconcat(
+    !listremove(XuanTieC908V2Features, [Feature64Bit]),
+    [Feature32Bit, FeatureStdExtZcf]);
+defvar XuanTieC908V2VCPRV32Features = !listconcat(
+    !listremove(XuanTieC908V2VCPFeatures, [Feature64Bit]),
+    [Feature32Bit, FeatureStdExtZcf]);
+defvar XuanTieC908V2VKCPRV32Features = !listconcat(
+    !listremove(XuanTieC908V2VKCPFeatures, [Feature64Bit]),
+    [Feature32Bit, FeatureStdExtZcf]);
+defvar XuanTieC908V2VRV32Features = !listconcat(
+    !listremove(XuanTieC908V2VFeatures, [Feature64Bit]),
+    [Feature32Bit, FeatureStdExtZcf]);
+defvar XuanTieC908V2VKRV32Features = !listconcat(
+    !listremove(XuanTieC908V2VKFeatures, [Feature64Bit]),
+    [Feature32Bit, FeatureStdExtZcf]);
 // XuanTie C908X series.
 defvar XuanTieC908XFeatures = !listconcat(XuanTieC908VFeatures,
                                           [FeatureStdExtZcd,
@@ -1228,73 +1249,35 @@ def XUANTIE_C9082 : RISCVProcessorModel<"xt-c9082",
 
 def XUANTIE_C9081FDT_RV32 : RISCVProcessorModel<"xt-c9081fdt-rv32",
                                                 NoSchedModel,
-                                                !listconcat(
-                                                  !listremove(
-                                                    XuanTieC908FDFeatures,
-                                                    [Feature64Bit]),
-                                                  XuanTieC908RV32Features)>;
+                                                XuanTieC908FDRV32Features>;
 
 def XUANTIE_C9081FDVT_RV32 : RISCVProcessorModel<"xt-c9081fdvt-rv32",
                                                  NoSchedModel,
-                                                 !listconcat(
-                                                   !listremove(
-                                                     XuanTieC908VFeatures,
-                                                     [Feature64Bit]),
-                                                   XuanTieC908RV32Features)>;
+                                                 XuanTieC908VRV32Features>;
 
 def XUANTIE_C9082FD_RV32 : RISCVProcessorModel<"xt-c9082fd-rv32",
                                                NoSchedModel,
-                                               !listconcat(
-                                                 !listremove(
-                                                   XuanTieC908V2CPFeatures,
-                                                   [Feature64Bit]),
-                                                 XuanTieC908RV32Features,
-                                                 [FeatureStdExtZcf])>;
+                                               XuanTieC908V2CPRV32Features>;
 
 def XUANTIE_C9082FDT_RV32 : RISCVProcessorModel<"xt-c9082fdt-rv32",
                                                 NoSchedModel,
-                                                !listconcat(
-                                                  !listremove(
-                                                    XuanTieC908V2Features,
-                                                    [Feature64Bit]),
-                                                  XuanTieC908RV32Features,
-                                                  [FeatureStdExtZcf])>;
+                                                XuanTieC908V2RV32Features>;
 
 def XUANTIE_C9082FDV_RV32 : RISCVProcessorModel<"xt-c9082fdv-rv32",
                                                 NoSchedModel,
-                                                !listconcat(
-                                                  !listremove(
-                                                    XuanTieC908V2VCPFeatures,
-                                                    [Feature64Bit]),
-                                                  XuanTieC908RV32Features,
-                                                  [FeatureStdExtZcf])>;
+                                                XuanTieC908V2VCPRV32Features>;
 
 def XUANTIE_C9082FDVK_RV32 : RISCVProcessorModel<"xt-c9082fdvk-rv32",
                                                  NoSchedModel,
-                                                 !listconcat(
-                                                   !listremove(
-                                                     XuanTieC908V2VKCPFeatures,
-                                                     [Feature64Bit]),
-                                                   XuanTieC908RV32Features,
-                                                   [FeatureStdExtZcf])>;
+                                                 XuanTieC908V2VKCPRV32Features>;
 
 def XUANTIE_C9082FDVT_RV32 : RISCVProcessorModel<"xt-c9082fdvt-rv32",
                                                  NoSchedModel,
-                                                 !listconcat(
-                                                   !listremove(
-                                                     XuanTieC908V2VFeatures,
-                                                     [Feature64Bit]),
-                                                   XuanTieC908RV32Features,
-                                                   [FeatureStdExtZcf])>;
+                                                 XuanTieC908V2VRV32Features>;
 
 def XUANTIE_C9082FDVKT_RV32 : RISCVProcessorModel<"xt-c9082fdvkt-rv32",
                                                   NoSchedModel,
-                                                  !listconcat(
-                                                    !listremove(
-                                                      XuanTieC908V2VKFeatures,
-                                                      [Feature64Bit]),
-                                                    XuanTieC908RV32Features,
-                                                    [FeatureStdExtZcf])>;
+                                                  XuanTieC908V2VKRV32Features>;
 
 def XUANTIE_C908X1FDV : RISCVProcessorModel<"xt-c908x1fdv",
                                             NoSchedModel,
