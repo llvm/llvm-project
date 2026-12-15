@@ -1,15 +1,22 @@
-//===-- Unittests for the printf Parser -----------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Unit tests for the printf parser.
+///
+//===----------------------------------------------------------------------===//
 
 #include "src/__support/CPP/bit.h"
 #include "src/__support/CPP/string_view.h"
+#include "src/__support/CPP/type_traits.h"
 #include "src/__support/arg_list.h"
 #include "src/__support/macros/properties/types.h"
+#include "src/__support/printf_core/core_structs.h"
 #include "src/__support/printf_core/parser.h"
 
 #include <stdarg.h>
@@ -20,6 +27,52 @@
 
 using LIBC_NAMESPACE::cpp::string_view;
 using LIBC_NAMESPACE::internal::ArgList;
+using LIBC_NAMESPACE::printf_core::FormatSection;
+using LIBC_NAMESPACE::printf_core::get_ptr;
+using LIBC_NAMESPACE::printf_core::set_ptr;
+
+namespace {
+
+template <char Conv, typename PtrT, typename = void>
+struct CanSetPtr : LIBC_NAMESPACE::cpp::false_type {};
+
+template <char Conv, typename PtrT>
+struct CanSetPtr<Conv, PtrT,
+                 LIBC_NAMESPACE::cpp::void_t<decltype(set_ptr<Conv>(
+                     *static_cast<FormatSection<char> *>(nullptr),
+                     *static_cast<PtrT *>(nullptr)))>>
+    : LIBC_NAMESPACE::cpp::true_type {};
+
+static_assert(CanSetPtr<'n', int *>::value);
+static_assert(CanSetPtr<'n', void *>::value);
+static_assert(CanSetPtr<'n', decltype(nullptr)>::value);
+static_assert(!CanSetPtr<'n', const int *>::value);
+static_assert(!CanSetPtr<'n', const void *>::value);
+
+static_assert(CanSetPtr<'p', int *>::value);
+static_assert(CanSetPtr<'p', const int *>::value);
+static_assert(CanSetPtr<'p', const void *>::value);
+static_assert(CanSetPtr<'p', decltype(nullptr)>::value);
+
+static_assert(CanSetPtr<'s', char *>::value);
+static_assert(CanSetPtr<'s', const char *>::value);
+static_assert(CanSetPtr<'s', const void *>::value);
+static_assert(CanSetPtr<'s', decltype(nullptr)>::value);
+
+static_assert(LIBC_NAMESPACE::cpp::is_same_v<
+              decltype(get_ptr<'n'>(
+                  *static_cast<const FormatSection<char> *>(nullptr))),
+              void *>);
+static_assert(LIBC_NAMESPACE::cpp::is_same_v<
+              decltype(get_ptr<'p'>(
+                  *static_cast<const FormatSection<char> *>(nullptr))),
+              const void *>);
+static_assert(LIBC_NAMESPACE::cpp::is_same_v<
+              decltype(get_ptr<'s'>(
+                  *static_cast<const FormatSection<char> *>(nullptr))),
+              const void *>);
+
+} // namespace
 
 template <typename CharT> void init(const CharT *__restrict str, ...) {
   va_list vlist;
@@ -355,11 +408,43 @@ TYPED_TEST(LlvmLibcPrintfParserTest, EvalThreeArgs) {
   expected2.has_conv = true;
 
   expected2.raw_string = {str + 4, 2};
-  expected2.conv_val_ptr = const_cast<CharT *>(arg3);
-  expected2.conv_name = ENCODED(CharT, 's');
+  set_ptr<'s'>(expected2, arg3);
 
   ASSERT_PFORMAT_EQ(expected2, format_arr[2]);
 }
+
+TYPED_TEST(LlvmLibcPrintfParserTest, EvalPointerArg) {
+  using CharT = TypeParam;
+  LIBC_NAMESPACE::printf_core::FormatSection<CharT> format_arr[10];
+  const CharT *str = ENCODED(CharT, "%p");
+  const int val = 0;
+  const void *arg = &val;
+  evaluate(format_arr, str, arg);
+
+  LIBC_NAMESPACE::printf_core::FormatSection<CharT> expected;
+  expected.has_conv = true;
+  expected.raw_string = {str, 2};
+  set_ptr<'p'>(expected, arg);
+
+  ASSERT_PFORMAT_EQ(expected, format_arr[0]);
+}
+
+#ifndef LIBC_COPT_PRINTF_DISABLE_WRITE_INT
+TYPED_TEST(LlvmLibcPrintfParserTest, EvalWriteIntArg) {
+  using CharT = TypeParam;
+  LIBC_NAMESPACE::printf_core::FormatSection<CharT> format_arr[10];
+  const CharT *str = ENCODED(CharT, "%n");
+  int arg = 0;
+  evaluate(format_arr, str, &arg);
+
+  LIBC_NAMESPACE::printf_core::FormatSection<CharT> expected;
+  expected.has_conv = true;
+  expected.raw_string = {str, 2};
+  set_ptr<'n'>(expected, &arg);
+
+  ASSERT_PFORMAT_EQ(expected, format_arr[0]);
+}
+#endif // LIBC_COPT_PRINTF_DISABLE_WRITE_INT
 
 TYPED_TEST(LlvmLibcPrintfParserTest,
            EvalOneArgWithOverflowingWidthAndPrecision) {
@@ -458,8 +543,7 @@ TYPED_TEST(LlvmLibcPrintfParserTest, IndexModeThreeArgsSequential) {
   expected2.has_conv = true;
 
   expected2.raw_string = {str + 8, 4};
-  expected2.conv_val_ptr = const_cast<CharT *>(arg3);
-  expected2.conv_name = ENCODED(CharT, 's');
+  set_ptr<'s'>(expected2, arg3);
 
   ASSERT_PFORMAT_EQ(expected2, format_arr[2]);
 }
@@ -495,10 +579,70 @@ TYPED_TEST(LlvmLibcPrintfParserTest, IndexModeThreeArgsReverse) {
   expected2.has_conv = true;
 
   expected2.raw_string = {str + 8, 4};
-  expected2.conv_val_ptr = const_cast<CharT *>(arg3);
-  expected2.conv_name = ENCODED(CharT, 's');
+  set_ptr<'s'>(expected2, arg3);
 
   ASSERT_PFORMAT_EQ(expected2, format_arr[2]);
+}
+
+TYPED_TEST(LlvmLibcPrintfParserTest, IndexModePointerArg) {
+  using CharT = TypeParam;
+  LIBC_NAMESPACE::printf_core::FormatSection<CharT> format_arr[10];
+  const CharT *str = ENCODED(CharT, "%2$p%1$d");
+  int arg1 = 123;
+  const int val = 0;
+  const void *arg2 = &val;
+  evaluate(format_arr, str, arg1, arg2);
+
+  LIBC_NAMESPACE::printf_core::FormatSection<CharT> expected0, expected1;
+  expected0.has_conv = true;
+  expected0.raw_string = {str, 4};
+  set_ptr<'p'>(expected0, arg2);
+  ASSERT_PFORMAT_EQ(expected0, format_arr[0]);
+
+  expected1.has_conv = true;
+  expected1.raw_string = {str + 4, 4};
+  expected1.conv_val_raw =
+      static_cast<LIBC_NAMESPACE::fputil::FPBits<double>::StorageType>(arg1);
+  expected1.conv_name = ENCODED(CharT, 'd');
+  ASSERT_PFORMAT_EQ(expected1, format_arr[1]);
+}
+
+#ifndef LIBC_COPT_PRINTF_DISABLE_WRITE_INT
+TYPED_TEST(LlvmLibcPrintfParserTest, IndexModeWriteIntArg) {
+  using CharT = TypeParam;
+  LIBC_NAMESPACE::printf_core::FormatSection<CharT> format_arr[10];
+  const CharT *str = ENCODED(CharT, "%2$n%1$d");
+  int arg1 = 123;
+  int arg2 = 0;
+  evaluate(format_arr, str, arg1, &arg2);
+
+  LIBC_NAMESPACE::printf_core::FormatSection<CharT> expected0, expected1;
+  expected0.has_conv = true;
+  expected0.raw_string = {str, 4};
+  set_ptr<'n'>(expected0, &arg2);
+  ASSERT_PFORMAT_EQ(expected0, format_arr[0]);
+
+  expected1.has_conv = true;
+  expected1.raw_string = {str + 4, 4};
+  expected1.conv_val_raw =
+      static_cast<LIBC_NAMESPACE::fputil::FPBits<double>::StorageType>(arg1);
+  expected1.conv_name = ENCODED(CharT, 'd');
+  ASSERT_PFORMAT_EQ(expected1, format_arr[1]);
+}
+#endif // LIBC_COPT_PRINTF_DISABLE_WRITE_INT
+
+TYPED_TEST(LlvmLibcPrintfParserTest, IndexModePointerGapCheck) {
+  using CharT = TypeParam;
+  LIBC_NAMESPACE::printf_core::FormatSection<CharT> format_arr[10];
+  const CharT *str = ENCODED(CharT, "%2$p");
+  const int val = 0;
+  const void *arg2 = &val;
+  evaluate(format_arr, str, 1, arg2);
+
+  LIBC_NAMESPACE::printf_core::FormatSection<CharT> expected;
+  expected.has_conv = false;
+  expected.raw_string = {str, 4};
+  ASSERT_PFORMAT_EQ(expected, format_arr[0]);
 }
 
 TYPED_TEST(LlvmLibcPrintfParserTest, IndexModeTenArgsRandom) {

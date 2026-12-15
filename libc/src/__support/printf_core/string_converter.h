@@ -1,9 +1,14 @@
-//===-- String Converter for printf -----------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// String converter for printf.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_PRINTF_CORE_STRING_CONVERTER_H
@@ -30,8 +35,8 @@ namespace printf_core {
 
 template <OverflowMode mode>
 LIBC_INLINE int write_char_string_as_chars(Writer<mode, char> *writer,
-                                           const FormatSection<char> &to_conv) {
-  const char *str_ptr = reinterpret_cast<const char *>(to_conv.conv_val_ptr);
+                                           const FormatOptions &options,
+                                           const char *str_ptr) {
   size_t string_len = 0;
 
 #ifndef LIBC_COPT_PRINTF_NO_NULLPTR_CHECKS
@@ -41,21 +46,21 @@ LIBC_INLINE int write_char_string_as_chars(Writer<mode, char> *writer,
 #endif // LIBC_COPT_PRINTF_NO_NULLPTR_CHECKS
 
   // If a precision is specified, it doesn't have to be null-terminated.
-  if (to_conv.precision >= 0) {
-    while (string_len < static_cast<size_t>(to_conv.precision) &&
+  if (options.precision >= 0) {
+    while (string_len < static_cast<size_t>(options.precision) &&
            str_ptr[string_len] != '\0')
       string_len++;
   } else {
     string_len = internal::string_length(str_ptr);
   }
 
-  size_t padding_spaces = to_conv.min_width > static_cast<int>(string_len)
-                              ? to_conv.min_width - string_len
+  size_t padding_spaces = options.min_width > static_cast<int>(string_len)
+                              ? options.min_width - string_len
                               : 0;
 
   // If the padding is on the left side, write the spaces first.
   if (padding_spaces > 0 &&
-      (to_conv.flags & FormatFlags::LEFT_JUSTIFIED) == 0) {
+      (options.flags & FormatFlags::LEFT_JUSTIFIED) == 0) {
     RET_IF_RESULT_NEGATIVE(writer->write(' ', padding_spaces));
   }
 
@@ -63,7 +68,7 @@ LIBC_INLINE int write_char_string_as_chars(Writer<mode, char> *writer,
 
   // If the padding is on the right side, write the spaces last.
   if (padding_spaces > 0 &&
-      (to_conv.flags & FormatFlags::LEFT_JUSTIFIED) != 0) {
+      (options.flags & FormatFlags::LEFT_JUSTIFIED) != 0) {
     RET_IF_RESULT_NEGATIVE(writer->write(' ', padding_spaces));
   }
   return WRITE_OK;
@@ -71,14 +76,12 @@ LIBC_INLINE int write_char_string_as_chars(Writer<mode, char> *writer,
 
 #ifndef LIBC_COPT_PRINTF_DISABLE_WIDE
 template <OverflowMode mode>
-LIBC_INLINE int
-write_wchar_string_as_chars(Writer<mode, char> *writer,
-                            const FormatSection<char> &to_conv) {
+LIBC_INLINE int write_wchar_string_as_chars(Writer<mode, char> *writer,
+                                            const FormatOptions &options,
+                                            const char32_t *wstr_ptr) {
   size_t string_len = 0;
-  const char32_t *wstr_ptr =
-      reinterpret_cast<const char32_t *>(to_conv.conv_val_ptr);
   size_t precision =
-      to_conv.precision < 0 ? SIZE_MAX : static_cast<size_t>(to_conv.precision);
+      options.precision < 0 ? SIZE_MAX : static_cast<size_t>(options.precision);
 
 #ifndef LIBC_COPT_PRINTF_NO_NULLPTR_CHECKS
   if (wstr_ptr == nullptr) {
@@ -97,13 +100,13 @@ write_wchar_string_as_chars(Writer<mode, char> *writer,
     ++string_len;
   }
 
-  size_t padding_spaces = to_conv.min_width > static_cast<int>(string_len)
-                              ? to_conv.min_width - string_len
+  size_t padding_spaces = options.min_width > static_cast<int>(string_len)
+                              ? options.min_width - string_len
                               : 0;
 
   // If the padding is on the left side, write the spaces first.
   if (padding_spaces > 0 &&
-      (to_conv.flags & FormatFlags::LEFT_JUSTIFIED) == 0) {
+      (options.flags & FormatFlags::LEFT_JUSTIFIED) == 0) {
     RET_IF_RESULT_NEGATIVE(writer->write(' ', padding_spaces));
   }
 
@@ -118,7 +121,7 @@ write_wchar_string_as_chars(Writer<mode, char> *writer,
 
   // If the padding is on the right side, write the spaces last.
   if (padding_spaces > 0 &&
-      (to_conv.flags & FormatFlags::LEFT_JUSTIFIED) != 0) {
+      (options.flags & FormatFlags::LEFT_JUSTIFIED) != 0) {
     RET_IF_RESULT_NEGATIVE(writer->write(' ', padding_spaces));
   }
 
@@ -126,11 +129,9 @@ write_wchar_string_as_chars(Writer<mode, char> *writer,
 }
 
 template <OverflowMode mode>
-LIBC_INLINE int
-write_char_string_as_wchars(Writer<mode, wchar_t> *writer,
-                            const FormatSection<wchar_t> &to_conv) {
-  const char8_t *str_ptr =
-      reinterpret_cast<const char8_t *>(to_conv.conv_val_ptr);
+LIBC_INLINE int write_char_string_as_wchars(Writer<mode, wchar_t> *writer,
+                                            const FormatOptions &options,
+                                            const char8_t *str_ptr) {
 
 #if !defined(LIBC_COPT_PRINTF_NO_NULLPTR_CHECKS)
   if (str_ptr == nullptr)
@@ -138,7 +139,7 @@ write_char_string_as_wchars(Writer<mode, wchar_t> *writer,
 #endif // !LIBC_COPT_PRINTF_NO_NULLPTR_CHECKS
 
   size_t precision =
-      to_conv.precision < 0 ? SIZE_MAX : static_cast<size_t>(to_conv.precision);
+      options.precision < 0 ? SIZE_MAX : static_cast<size_t>(options.precision);
 
   size_t converted_string_len = 0;
   {
@@ -153,13 +154,13 @@ write_char_string_as_wchars(Writer<mode, wchar_t> *writer,
   }
 
   size_t padding_spaces =
-      to_conv.min_width > static_cast<int>(converted_string_len)
-          ? to_conv.min_width - converted_string_len
+      options.min_width > static_cast<int>(converted_string_len)
+          ? options.min_width - converted_string_len
           : 0;
 
   // If the padding is on the left side, write the spaces first.
   if (padding_spaces > 0 &&
-      (to_conv.flags & FormatFlags::LEFT_JUSTIFIED) == 0) {
+      (options.flags & FormatFlags::LEFT_JUSTIFIED) == 0) {
     RET_IF_RESULT_NEGATIVE(writer->write(L' ', padding_spaces));
   }
 
@@ -173,20 +174,18 @@ write_char_string_as_wchars(Writer<mode, wchar_t> *writer,
 
   // If the padding is on the right side, write the spaces last.
   if (padding_spaces > 0 &&
-      (to_conv.flags & FormatFlags::LEFT_JUSTIFIED) != 0) {
+      (options.flags & FormatFlags::LEFT_JUSTIFIED) != 0) {
     RET_IF_RESULT_NEGATIVE(writer->write(L' ', padding_spaces));
   }
   return WRITE_OK;
 }
 
 template <OverflowMode mode>
-LIBC_INLINE int
-write_wchar_string_as_wchars(Writer<mode, wchar_t> *writer,
-                             const FormatSection<wchar_t> &to_conv) {
-  const wchar_t *wstr_ptr =
-      reinterpret_cast<const wchar_t *>(to_conv.conv_val_ptr);
+LIBC_INLINE int write_wchar_string_as_wchars(Writer<mode, wchar_t> *writer,
+                                             const FormatOptions &options,
+                                             const wchar_t *wstr_ptr) {
   size_t precision =
-      to_conv.precision < 0 ? SIZE_MAX : static_cast<size_t>(to_conv.precision);
+      options.precision < 0 ? SIZE_MAX : static_cast<size_t>(options.precision);
 
 #ifndef LIBC_COPT_PRINTF_NO_NULLPTR_CHECKS
   if (wstr_ptr == nullptr)
@@ -198,13 +197,13 @@ write_wchar_string_as_wchars(Writer<mode, wchar_t> *writer,
     ++string_len;
   }
 
-  size_t padding_spaces = to_conv.min_width > static_cast<int>(string_len)
-                              ? to_conv.min_width - string_len
+  size_t padding_spaces = options.min_width > static_cast<int>(string_len)
+                              ? options.min_width - string_len
                               : 0;
 
   // If the padding is on the left side, write the spaces first.
   if (padding_spaces > 0 &&
-      (to_conv.flags & FormatFlags::LEFT_JUSTIFIED) == 0) {
+      (options.flags & FormatFlags::LEFT_JUSTIFIED) == 0) {
     RET_IF_RESULT_NEGATIVE(writer->write(L' ', padding_spaces));
   }
 
@@ -212,7 +211,7 @@ write_wchar_string_as_wchars(Writer<mode, wchar_t> *writer,
 
   // If the padding is on the right side, write the spaces last.
   if (padding_spaces > 0 &&
-      (to_conv.flags & FormatFlags::LEFT_JUSTIFIED) != 0) {
+      (options.flags & FormatFlags::LEFT_JUSTIFIED) != 0) {
     RET_IF_RESULT_NEGATIVE(writer->write(L' ', padding_spaces));
   }
 
@@ -223,20 +222,26 @@ write_wchar_string_as_wchars(Writer<mode, wchar_t> *writer,
 
 template <OverflowMode mode, typename CharT>
 LIBC_INLINE int convert_string(Writer<mode, CharT> *writer,
-                               const FormatSection<CharT> &to_conv) {
+                               const FormatOptions &options,
+                               const void *str_ptr) {
 #if defined(LIBC_COPT_PRINTF_DISABLE_WIDE)
   static_assert(cpp::is_same_v<CharT, char>, "wchar_t not supported.");
-  return write_char_string_as_chars(writer, to_conv);
+  return write_char_string_as_chars(writer, options,
+                                    static_cast<const char *>(str_ptr));
 #else  // LIBC_COPT_PRINTF_DISABLE_WIDE
   if constexpr (cpp::is_same_v<CharT, char>) {
-    if (to_conv.length_modifier == LengthModifier::l)
-      return write_wchar_string_as_chars(writer, to_conv);
-    return write_char_string_as_chars(writer, to_conv);
+    if (options.length_modifier == LengthModifier::l)
+      return write_wchar_string_as_chars(
+          writer, options, static_cast<const char32_t *>(str_ptr));
+    return write_char_string_as_chars(writer, options,
+                                      static_cast<const char *>(str_ptr));
   } else {
     static_assert(cpp::is_same_v<CharT, wchar_t>);
-    if (to_conv.length_modifier == LengthModifier::l)
-      return write_wchar_string_as_wchars(writer, to_conv);
-    return write_char_string_as_wchars(writer, to_conv);
+    if (options.length_modifier == LengthModifier::l)
+      return write_wchar_string_as_wchars(
+          writer, options, static_cast<const wchar_t *>(str_ptr));
+    return write_char_string_as_wchars(writer, options,
+                                       static_cast<const char8_t *>(str_ptr));
   }
 #endif // LIBC_COPT_PRINTF_DISABLE_WIDE
 }

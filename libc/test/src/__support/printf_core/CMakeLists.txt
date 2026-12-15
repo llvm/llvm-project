@@ -8,6 +8,7 @@ add_libc_test(
     libc.src.__support.printf_core.parser
     libc.src.__support.printf_core.core_structs
     libc.src.__support.CPP.string_view
+    libc.src.__support.CPP.type_traits
     libc.src.__support.arg_list
     libc.src.__support.macros.properties.types
     libc.test.UnitTest.PrintfMatcher
@@ -33,6 +34,8 @@ add_libc_test(
   SRCS
     converter_test.cpp
   DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.stdint_proxy
     libc.src.__support.printf_core.converter
     libc.src.__support.printf_core.writer
     libc.src.__support.printf_core.core_structs

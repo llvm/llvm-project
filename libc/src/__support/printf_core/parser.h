@@ -1,9 +1,14 @@
-//===-- Format string parser for printf -------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Format string parser for printf.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_PRINTF_CORE_PARSER_H
@@ -311,13 +316,15 @@ public:
         break;
 #endif // LIBC_COPT_PRINTF_DISABLE_STRERROR
 #ifndef LIBC_COPT_PRINTF_DISABLE_WRITE_INT
-      case (CharT{'n'}): // Intentional fallthrough
-#endif                   // LIBC_COPT_PRINTF_DISABLE_WRITE_INT
+      case (CharT{'n'}):
+        write_ptr_arg<'n', void *>(section, conv_index);
+        break;
+#endif // LIBC_COPT_PRINTF_DISABLE_WRITE_INT
       case (CharT{'p'}):
-        WRITE_ARG_VAL_SIMPLEST(section.conv_val_ptr, void *, conv_index);
+        write_ptr_arg<'p', const void *>(section, conv_index);
         break;
       case (CharT{'s'}):
-        WRITE_ARG_VAL_SIMPLEST(section.conv_val_ptr, void *, conv_index);
+        write_ptr_arg<'s', const void *>(section, conv_index);
         break;
       default:
         // if the conversion is undefined, change this to a raw section.
@@ -436,6 +443,20 @@ private:
     default:
       return {LengthModifier::none, 0};
     }
+  }
+
+  // write_ptr_arg reads a pointer argument and stores it in section for Conv.
+  template <char Conv, typename PtrT>
+  LIBC_ALWAYS_INLINE void write_ptr_arg(FormatSection<CharT> &section,
+                                        [[maybe_unused]] size_t conv_index) {
+#ifndef LIBC_COPT_PRINTF_DISABLE_INDEX_MODE
+    if (auto ptr = get_arg_value<PtrT>(conv_index); ptr.has_value())
+      set_ptr<Conv>(section, *ptr);
+    else
+      section.has_conv = false;
+#else
+    set_ptr<Conv>(section, get_next_arg_value<PtrT>());
+#endif // LIBC_COPT_PRINTF_DISABLE_INDEX_MODE
   }
 
   // get_next_arg_value gets the next value from the arg list as type T.
