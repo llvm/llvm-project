@@ -2746,8 +2746,7 @@ TargetLowering::AndOrSETCCFoldKind
 RISCVTargetLowering::isDesirableToCombineLogicOpOfSETCC(
     const SDNode *LogicOp, const SDNode *SETCC0, const SDNode *SETCC1) const {
   // MINU replaces one of two comparisons with zero.
-  EVT OpVT = SETCC0->getOperand(0).getValueType();
-  if (OpVT.isScalarInteger() && isOperationLegal(ISD::UMIN, OpVT))
+  if (SETCC0->getOperand(0).getValueType().isScalarInteger())
     return AndOrSETCCFoldKind::UMin;
   return AndOrSETCCFoldKind::None;
 }
