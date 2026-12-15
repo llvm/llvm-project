@@ -3016,7 +3016,7 @@ TEST_F(AArch64GISelMITest, SimplifyDemandedBitsDropsPoisonFlagsAfterProbe) {
                          1, DINode::FlagZero, DISubprogram::SPFlagDefinition);
   MF->getFunction().setSubprogram(SP);
   auto *Int = DIB.createBasicType("int", 32, dwarf::DW_ATE_signed);
-  B.setDebugLoc(DILocation::get(Context, 1, 0, SP));
+  B.setDebugLoc(DebugLoc::get(Context, 1, 0, SP));
   auto BuildDbgValue = [&](Register Reg, StringRef Name) {
     return B
         .buildDirectDbgValue(Reg,
