@@ -109,7 +109,7 @@
 #    define TEST_STD_VER 20
 #  elif __cplusplus <= 202302L
 #    define TEST_STD_VER 23
-#  elif __cplusplus <= 202603L
+#  elif __cplusplus <= 202611L
 #    define TEST_STD_VER 26
 #  else
 #    define TEST_STD_VER 99 // greater than current standard

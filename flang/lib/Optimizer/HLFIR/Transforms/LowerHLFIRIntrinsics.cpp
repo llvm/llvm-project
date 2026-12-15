@@ -21,10 +21,8 @@
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include <optional>
 
-namespace hlfir {
 #define GEN_PASS_DEF_LOWERHLFIRINTRINSICS
 #include "flang/Optimizer/HLFIR/Passes.h.inc"
-} // namespace hlfir
 
 namespace {
 

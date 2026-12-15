@@ -13767,6 +13767,10 @@ def err_sycl_device_invalid_target : Error<
 def err_sycl_address_space_qualified_object : Error<
   "the top-level type of a variable declaration cannot be qualified with the "
   "'%0' address space attribute">;
+def warn_sycl_dynamic_local_memory_decl : Warning<
+  "'extern' arrays of unknown bound declared with the '%0' attribute are "
+  "reserved for the SYCL implementation">,
+  InGroup<DiagGroup<"sycl-dynamic-local-memory-decl">>;
 
 // SYCL external attribute diagnostics
 def err_sycl_external_invalid_linkage : Error<
@@ -13915,6 +13919,15 @@ def warn_riscv_attribute_interrupt_duplicate_type : Warning<
 def err_riscv_attribute_interrupt_invalid_combination : Error<
   "RISC-V 'interrupt' attribute contains invalid combination of interrupt types">;
 def err_riscv_builtin_invalid_twiden : Error<"RISC-V XSfmm twiden must be 1, 2 or 4">;
+// RISC-V errors
+def err_riscv_call_invalid_features : Error<
+  "call to an attributed function requires %0">;
+def err_missing_riscv_state : Error<"missing state for %0">;
+def err_unknown_riscv_state : Error<"unknown state '%0'">;
+def err_conflicting_attributes_riscv_state : Error<
+  "conflicting attribute. Description: %0">;
+def err_mutually_exclusive_attributes_riscv_state : Error<
+  "mutually exclusive attributes for state '%0'">;
 
 def err_std_source_location_impl_not_found : Error<
   "'std::source_location::__impl' was not found; it must be defined before '__builtin_source_location' is called">;

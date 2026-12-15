@@ -76,10 +76,8 @@
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/Support/CommandLine.h"
 
-namespace fir {
 #define GEN_PASS_DEF_FIRTOLLVMLOWERING
 #include "flang/Optimizer/CodeGen/CGPasses.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "flang-codegen"
 

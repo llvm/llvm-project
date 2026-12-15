@@ -1,24 +1,11 @@
-! RUN: not llvm-mc %s -triple=sparc -mcpu=v7 -show-encoding 2>&1 | FileCheck %s --check-prefix=V7
-! RUN: not llvm-mc %s -triple=sparc -mattr=-v8 -show-encoding 2>&1 | FileCheck %s --check-prefix=V7
-! RUN: not llvm-mc %s -triple=sparc -mcpu=sparclite -show-encoding 2>&1 | FileCheck %s --check-prefix=V7
-! RUN: not llvm-mc %s -triple=sparc -mcpu=sparclet -show-encoding 2>&1 | FileCheck %s --check-prefix=V7
+! RUN: not llvm-mc %s -triple=sparc -mcpu=v7 -show-encoding 2>&1 | FileCheck %s --check-prefixes=V7,V7-NOMUL
+! RUN: not llvm-mc %s -triple=sparc -mattr=-v8,-mul -show-encoding 2>&1 | FileCheck %s --check-prefixes=V7,V7-NOMUL
+! RUN: not llvm-mc %s -triple=sparc -mcpu=sparclite -show-encoding 2>&1 | FileCheck %s --check-prefixes=V7,V7-MUL
+! RUN: not llvm-mc %s -triple=sparc -mcpu=sparclet -show-encoding 2>&1 | FileCheck %s --check-prefixes=V7,V7-MUL
 ! RUN: llvm-mc %s -triple=sparc -show-encoding | FileCheck %s --check-prefix=V8
 
-!! The integer multiply and divide instructions, fsmuld and stbar are new
-!! in V8.
+!! The integer divide instructions, fsmuld and stbar are new in V8.
 
-! V7: error: instruction requires a CPU feature not currently enabled
-! V8: umul %o0, %o1, %o2
-umul %o0, %o1, %o2
-! V7: error: instruction requires a CPU feature not currently enabled
-! V8: smul %o0, 5, %o2
-smul %o0, 5, %o2
-! V7: error: instruction requires a CPU feature not currently enabled
-! V8: umulcc %o0, %o1, %o2
-umulcc %o0, %o1, %o2
-! V7: error: instruction requires a CPU feature not currently enabled
-! V8: smulcc %o0, %o1, %o2
-smulcc %o0, %o1, %o2
 ! V7: error: instruction requires a CPU feature not currently enabled
 ! V8: udiv %o0, %o1, %o2
 udiv %o0, %o1, %o2
@@ -46,6 +33,26 @@ rd %asr17, %o1
 ! V7: error: invalid register name
 ! V8: wr %o0, 1, %asr18
 wr %o0, 1, %asr18
+
+!! The integer multiply instructions are new in V8, but SPARClite and
+!! SPARClet have them.
+
+! V7-NOMUL: error: instruction requires a CPU feature not currently enabled
+! V7-MUL: umul %o0, %o1, %o2
+! V8: umul %o0, %o1, %o2
+umul %o0, %o1, %o2
+! V7-NOMUL: error: instruction requires a CPU feature not currently enabled
+! V7-MUL: smul %o0, 5, %o2
+! V8: smul %o0, 5, %o2
+smul %o0, 5, %o2
+! V7-NOMUL: error: instruction requires a CPU feature not currently enabled
+! V7-MUL: umulcc %o0, %o1, %o2
+! V8: umulcc %o0, %o1, %o2
+umulcc %o0, %o1, %o2
+! V7-NOMUL: error: instruction requires a CPU feature not currently enabled
+! V7-MUL: smulcc %o0, %o1, %o2
+! V8: smulcc %o0, %o1, %o2
+smulcc %o0, %o1, %o2
 
 !! These are in V7.
 

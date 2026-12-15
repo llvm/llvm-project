@@ -14,9 +14,10 @@
 #ifndef LLVM_LIB_TARGET_SPIRV_SPIRVMETADATA_H
 #define LLVM_LIB_TARGET_SPIRV_SPIRVMETADATA_H
 
+#include "MCTargetDesc/SPIRVBaseInfo.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/Module.h"
-#include <optional>
+#include "llvm/Support/Error.h"
 
 namespace llvm {
 
@@ -27,10 +28,14 @@ namespace llvm {
 MDString *getOCLKernelArgAccessQual(const Function &F, unsigned ArgIdx);
 MDString *getOCLKernelArgName(const Function &F, unsigned ArgIdx);
 
-// Returns the addressing and memory model from spirv.MemoryModel, or
-// std::nullopt if the metadata is absent or malformed.
-std::optional<std::pair<uint64_t, uint64_t>>
-getSPIRVMemoryModel(const Module &M);
+struct SPIRVMemoryModel {
+  SPIRV::AddressingModel::AddressingModel AddressingModel;
+  SPIRV::MemoryModel::MemoryModel MemoryModel;
+};
+
+/// Parses the addressing and memory model operands from a spirv.MemoryModel
+/// named metadata node, or returns an error if malformed or unknown.
+Expected<SPIRVMemoryModel> getSPIRVMemoryModel(const NamedMDNode &MemModel);
 
 } // namespace llvm
 #endif // LLVM_LIB_TARGET_SPIRV_SPIRVMETADATA_H
