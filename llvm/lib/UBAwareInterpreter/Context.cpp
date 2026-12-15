@@ -426,7 +426,7 @@ void Context::resetNoncacheableConstantBuffer() {
 
 APInt Context::getTag(uint32_t BitWidth, Provenance &Prov) {
   // Nullary provenance.
-  if (!Prov.getMemoryObject())
+  if (!Prov.getMemoryObject() && !Prov.isWildcard())
     return APInt::getZero(BitWidth);
   // The tag is already initialized.
   if (!Prov.getTag().isZero())

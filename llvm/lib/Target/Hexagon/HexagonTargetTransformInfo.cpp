@@ -20,30 +20,11 @@
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/User.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Transforms/Utils/UnrollLoop.h"
 
 using namespace llvm;
 
 #define DEBUG_TYPE "hexagontti"
-
-static cl::opt<bool> HexagonAutoHVX("hexagon-autohvx", cl::init(false),
-    cl::Hidden, cl::desc("Enable loop vectorizer for HVX"));
-
-cl::opt<bool> HexagonAllowScatterGatherHVX(
-    "hexagon-allow-scatter-gather-hvx", cl::init(false), cl::Hidden,
-    cl::desc("Allow auto-generation of HVX scatter-gather"));
-
-static cl::opt<bool> EnableV68FloatAutoHVX(
-    "force-hvx-float", cl::Hidden,
-    cl::desc("Enable auto-vectorization of floatint point types on v68."));
-
-static cl::opt<bool> EmitLookupTables("hexagon-emit-lookup-tables",
-    cl::init(true), cl::Hidden,
-    cl::desc("Control lookup table emission on Hexagon target"));
-
-static cl::opt<bool> HexagonMaskedVMem("hexagon-masked-vmem", cl::init(true),
-    cl::Hidden, cl::desc("Enable masked loads/stores for HVX"));
 
 // Constant "cost factor" to make floating point operations more expensive
 // in terms of vectorization cost. This isn't the best way, but it should
@@ -51,7 +32,7 @@ static cl::opt<bool> HexagonMaskedVMem("hexagon-masked-vmem", cl::init(true),
 static const unsigned FloatFactor = 4;
 
 bool HexagonTTIImpl::useHVX() const {
-  return ST.useHVXOps() && HexagonAutoHVX && !IsHMX;
+  return ST.useHVXOps() && ST.getCLOpts().autohvx && !IsHMX;
 }
 
 bool HexagonTTIImpl::isHVXVectorType(Type *Ty) const {
@@ -62,7 +43,7 @@ bool HexagonTTIImpl::isHVXVectorType(Type *Ty) const {
     return false;
   if (ST.useHVXV69Ops() || !VecTy->getElementType()->isFloatingPointTy())
     return true;
-  return ST.useHVXV68Ops() && EnableV68FloatAutoHVX;
+  return ST.useHVXV68Ops() && ST.getCLOpts().enable_v68_float_autohvx;
 }
 
 bool HexagonTTIImpl::isScalarSIMDFloatVectorType(Type *Ty) const {
@@ -407,7 +388,7 @@ bool HexagonTTIImpl::isLegalMaskedStore(Type *DataType, Align /*Alignment*/,
                                         TTI::MaskKind /*MaskKind*/) const {
   // This function is called from scalarize-masked-mem-intrin, which runs
   // in pre-isel. Use ST directly instead of calling isHVXVectorType.
-  return HexagonMaskedVMem &&
+  return ST.getCLOpts().masked_vmem &&
          (ST.isTypeForHVX(DataType) || ST.isTypeForHLX(DataType));
 }
 
@@ -416,14 +397,14 @@ bool HexagonTTIImpl::isLegalMaskedLoad(Type *DataType, Align /*Alignment*/,
                                        TTI::MaskKind /*MaskKind*/) const {
   // This function is called from scalarize-masked-mem-intrin, which runs
   // in pre-isel. Use ST directly instead of calling isHVXVectorType.
-  return HexagonMaskedVMem &&
+  return ST.getCLOpts().masked_vmem &&
          (ST.isTypeForHVX(DataType) || ST.isTypeForHLX(DataType));
 }
 
 bool HexagonTTIImpl::isLegalMaskedGather(Type *Ty, Align Alignment) const {
   // For now assume we can not deal with all HVX datatypes.
   if (!Ty->isVectorTy() || !ST.isTypeForHVX(Ty) ||
-      !HexagonAllowScatterGatherHVX)
+      !ST.getCLOpts().allow_scatter_gather_hvx)
     return false;
   // This must be in sync with HexagonVectorCombine pass.
   switch (Ty->getScalarSizeInBits()) {
@@ -445,7 +426,7 @@ bool HexagonTTIImpl::isLegalMaskedGather(Type *Ty, Align Alignment) const {
 
 bool HexagonTTIImpl::isLegalMaskedScatter(Type *Ty, Align Alignment) const {
   if (!Ty->isVectorTy() || !ST.isTypeForHVX(Ty) ||
-      !HexagonAllowScatterGatherHVX)
+      !ST.getCLOpts().allow_scatter_gather_hvx)
     return false;
   // This must be in sync with HexagonVectorCombine pass.
   switch (Ty->getScalarSizeInBits()) {
@@ -514,7 +495,7 @@ HexagonTTIImpl::getInstructionCost(const User *U,
 }
 
 bool HexagonTTIImpl::shouldBuildLookupTables() const {
-  return EmitLookupTables;
+  return ST.getCLOpts().emit_lookup_tables;
 }
 
 bool HexagonTTIImpl::areInlineCompatible(const Function *Caller,
