@@ -690,6 +690,7 @@ static bool IsDeferredFoldingIntrinsic(std::string_view name) {
   return name == "__builtin_numeric_storage_size" ||
       name == "__builtin_selected_int_kind" ||
       name == "__builtin_selected_unsigned_kind" ||
+      name == "__builtin_selected_logical_kind" ||
       name == "__builtin_selected_real_kind";
 }
 

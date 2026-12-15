@@ -1401,15 +1401,21 @@ Expr<Type<TypeCategory::Integer>> FoldIntrinsicFunction(FoldingContext &context,
             kind, SelectedCharKind(*charVal->AsStdString(), defaultKind));
       }
     }
-  } else if (name == "selected_int_kind" || name == "selected_unsigned_kind" ||
-      ((name == "__builtin_selected_int_kind" ||
-           name == "__builtin_selected_unsigned_kind") &&
-          context.moduleFileName())) {
+  } else if (name == "selected_int_kind" ||
+      (name == "__builtin_selected_int_kind" && context.moduleFileName())) {
     if (auto p{ToInt64(args[0])}) {
       return MakeConstantExpr<T>(
           kind, context.targetCharacteristics().SelectedIntKind(*p));
     }
-  } else if (name == "selected_logical_kind") {
+  } else if (name == "selected_unsigned_kind" ||
+      (name == "__builtin_selected_unsigned_kind" &&
+          context.moduleFileName())) {
+    if (auto p{ToInt64(args[0])}) {
+      return MakeConstantExpr<T>(
+          kind, context.targetCharacteristics().SelectedUnsignedKind(*p));
+    }
+  } else if (name == "selected_logical_kind" ||
+      (name == "__builtin_selected_logical_kind" && context.moduleFileName())) {
     if (auto p{ToInt64(args[0])}) {
       return MakeConstantExpr<T>(
           kind, context.targetCharacteristics().SelectedLogicalKind(*p));

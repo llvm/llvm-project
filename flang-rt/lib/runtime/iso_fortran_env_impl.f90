@@ -94,8 +94,26 @@ module iso_fortran_env_impl
         integer :: k=1, 39)]]
 
   ! LOGICAL TYPES
+  intrinsic :: __builtin_selected_logical_kind
+  integer, parameter :: &
+    selectedLogical8 = __builtin_selected_logical_kind(8), &
+    selectedLogical16 = __builtin_selected_logical_kind(16), &
+    selectedLogical32 = __builtin_selected_logical_kind(32), &
+    selectedLogical64 = __builtin_selected_logical_kind(64)
+
   integer, parameter, public :: &
-    logical8 = int8, logical16 = int16, logical32 = int32, logical64 = int64
+    logical8 = merge(selectedLogical8, &
+                     merge(-2, -1, selectedLogical8 >= 0), &
+                     selectedLogical8 == 1), &
+    logical16 = merge(selectedLogical16, &
+                      merge(-2, -1, selectedLogical16 >= 0), &
+                      selectedLogical16 == 2), &
+    logical32 = merge(selectedLogical32, &
+                      merge(-2, -1, selectedLogical32 >= 0), &
+                      selectedLogical32 == 4), &
+    logical64 = merge(selectedLogical64, &
+                      merge(-2, -1, selectedLogical64 >= 0), &
+                      selectedLogical64 == 8)
 
   integer, parameter, dimension(*), public :: __builtin_logical_kinds = [ &
       pack([logical8],  logical8 >= 0), &

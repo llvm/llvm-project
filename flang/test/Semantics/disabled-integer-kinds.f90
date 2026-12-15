@@ -1,6 +1,6 @@
-! The INTEGER, UNSIGNED, and LOGICAL kind constants of ISO_FORTRAN_ENV and the
-! 128-bit kinds of ISO_C_BINDING reflect the compiler options of the
-! compilation that uses the module, not those used to build the module.
+! The INTEGER and UNSIGNED kind constants of ISO_FORTRAN_ENV and ISO_C_BINDING
+! reflect the compiler options of the compilation that uses the module, not
+! those used to build the module.
 ! REQUIRES: x86-registered-target
 ! RUN: %flang_fc1 -triple x86_64-unknown-linux-gnu -fdebug-unparse %s 2>&1 | FileCheck %s --check-prefixes=CHECK,ALL
 ! RUN: %flang_fc1 -triple x86_64-unknown-linux-gnu -fdebug-unparse -fdisable-integer-2 %s 2>&1 | FileCheck %s --check-prefixes=CHECK,NO2
@@ -23,6 +23,7 @@ integer, parameter :: i16 = int16
 ! NOBOTH: i128 = -1_4
 integer, parameter :: i128 = int128
 
+! -fdisable-integer-N also disables UNSIGNED(N).
 ! ALL: u16 = 2_4
 ! NO2: u16 = -2_4
 ! NO16: u16 = 2_4
@@ -35,17 +36,22 @@ integer, parameter :: u16 = uint16
 ! NOBOTH: u128 = -1_4
 integer, parameter :: u128 = uint128
 
+! -fdisable-integer-N does not disable LOGICAL(N).
+
 ! ALL: ikinds(*) = [INTEGER(4)::1_4,2_4,4_4,8_4,16_4]
 ! NO2: ikinds(*) = [INTEGER(4)::1_4,4_4,8_4,16_4]
 ! NO16: ikinds(*) = [INTEGER(4)::1_4,2_4,4_4,8_4]
 ! NOBOTH: ikinds(*) = [INTEGER(4)::1_4,4_4,8_4]
 integer, parameter :: ikinds(*) = integer_kinds
 
-! ALL: lkinds(*) = [INTEGER(4)::1_4,2_4,4_4,8_4]
-! NO2: lkinds(*) = [INTEGER(4)::1_4,4_4,8_4]
-! NO16: lkinds(*) = [INTEGER(4)::1_4,2_4,4_4,8_4]
-! NOBOTH: lkinds(*) = [INTEGER(4)::1_4,4_4,8_4]
+! CHECK: l16 = 2_4
+integer, parameter :: l16 = logical16
+
+! CHECK: lkinds(*) = [INTEGER(4)::1_4,2_4,4_4,8_4]
 integer, parameter :: lkinds(*) = logical_kinds
+
+! CHECK: LOGICAL(KIND=2_4) l2
+logical(2) :: l2
 
 ! ALL: ci128 = 16_4
 ! NO2: ci128 = 16_4

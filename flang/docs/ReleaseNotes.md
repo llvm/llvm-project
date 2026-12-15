@@ -163,6 +163,7 @@ page](https://llvm.org/releases/).
   `-fdisable-integer-N` and `-fdisable-real-N` options of the compilation that
   uses the module, instead of the options used to build the module files.
   This affects the kind constants of `ISO_FORTRAN_ENV` and `ISO_C_BINDING`.
+  `-fdisable-integer-N` now also disables `UNSIGNED(N)`, but not `LOGICAL(N)`.
 
 
 ## New Compiler Flags
