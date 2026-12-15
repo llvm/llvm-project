@@ -135,7 +135,9 @@ def TosaReduceReshapes
     Also propagates reshapes that only insert unit dimensions backward through
     single-use transposes of statically shaped tensors with ordinary scalar
     elements, adjusting the permutation to account for the inserted dimensions.
-    This can expose transposes to their consumers, enabling further fusion.
+    The transpose input, transpose result, and reshape result must all have no
+    tensor encoding. This can expose transposes to their consumers, enabling
+    further fusion.
   }];
 }
 

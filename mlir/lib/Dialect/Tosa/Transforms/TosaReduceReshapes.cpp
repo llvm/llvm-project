@@ -192,6 +192,12 @@ struct PropagateUnitExpandingReshapeThroughTranspose
     if (!inputType.getElementType().isIntOrIndexOrFloat())
       return failure();
 
+    // Encodings may depend on the rank or dimension order and cannot be
+    // preserved unchanged when moving the reshape before the transpose.
+    if (inputType.getEncoding() || sourceType.getEncoding() ||
+        targetType.getEncoding())
+      return failure();
+
     // Map each original dimension to its position in the expanded shape.
     // Any unmatched target dimension must be a newly inserted unit dimension.
     SmallVector<int32_t> expandedDims;

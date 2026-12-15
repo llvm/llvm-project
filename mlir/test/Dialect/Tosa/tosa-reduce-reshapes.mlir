@@ -331,6 +331,23 @@ func.func @keep_shared_transpose(%arg0: tensor<3x4xf32>) -> (tensor<1x4x3xf32>, 
 
 // -----
 
+// Sparse encodings depend on rank and cannot be cloned to the expanded shape.
+#enc2 = #sparse_tensor.encoding<{ map = (d0, d1) -> (d0 : dense, d1 : compressed) }>
+#enc3 = #sparse_tensor.encoding<{ map = (d0, d1, d2) -> (d0 : dense, d1 : dense, d2 : compressed) }>
+
+// CHECK-LABEL: @keep_encoded_transpose
+// CHECK: %[[TRANSPOSE:.*]] = tosa.transpose %arg0 perms([1, 0])
+// CHECK: %[[RESHAPE:.*]] = tosa.reshape %[[TRANSPOSE]]{{.*}} -> tensor<1x4x3xf32,
+// CHECK: return %[[RESHAPE]]
+func.func @keep_encoded_transpose(%arg0: tensor<3x4xf32, #enc2>) -> tensor<1x4x3xf32, #enc3> {
+  %transpose = tosa.transpose %arg0 perms([1, 0]) : (tensor<3x4xf32, #enc2>) -> tensor<4x3xf32, #enc2>
+  %shape = tosa.const_shape values(dense<[1, 4, 3]> : tensor<3xindex>) : () -> !tosa.shape<3>
+  %reshape = tosa.reshape %transpose, %shape : (tensor<4x3xf32, #enc2>, !tosa.shape<3>) -> tensor<1x4x3xf32, #enc3>
+  return %reshape : tensor<1x4x3xf32, #enc3>
+}
+
+// -----
+
 // Splitting a non-unit dimension requires a more general rewrite.
 // CHECK-LABEL: @keep_transpose_non_unit_expansion
 // CHECK: %[[TRANSPOSE:.*]] = tosa.transpose %arg0 perms([1, 0])
