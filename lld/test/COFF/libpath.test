@@ -37,3 +37,22 @@ CHECK4: a{{[/\\]}}std64.lib
 # RUN: env LIB=%t/a not lld-link /out:%t.exe /entry:main /verbose \
 # RUN:   std64.lib /subsystem:console %p/Inputs/hello64.obj \
 # RUN:   /lldignoreenv
+
+# A /libpath entry that is a regular file is skipped rather than stopping the
+# search.
+# RUN: lld-link /out:%t.exe /entry:main /verbose \
+# RUN:   std64.lib /subsystem:console %p/Inputs/hello64.obj \
+# RUN:   /libpath:%p/Inputs/hello64.obj /libpath:%t/a 2> %t.log
+# RUN: FileCheck -check-prefix=CHECK5 %s < %t.log
+
+CHECK5: a{{[/\\]}}std64.lib
+
+# A directory matching the requested name in an earlier /libpath stops the
+# search and reports an error rather than falling through to a later /libpath.
+# RUN: mkdir -p %t/dir/std64.lib
+# RUN: not lld-link /out:%t.exe /entry:main \
+# RUN:   std64.lib /subsystem:console %p/Inputs/hello64.obj \
+# RUN:   /libpath:%t/dir /libpath:%t/a 2>&1 \
+# RUN:   | FileCheck -check-prefix=CHECK6 %s
+
+CHECK6: error: could not open '{{.*}}dir{{[/\\]}}std64.lib':
