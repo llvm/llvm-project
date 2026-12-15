@@ -38,10 +38,4 @@ add_header(
   struct_msqid_ds
   HDR
     struct_msqid_ds.h
-  DEPENDS
-    libc.include.llvm-libc-types.msglen_t
-    libc.include.llvm-libc-types.msgqnum_t
-    libc.include.llvm-libc-types.pid_t
-    libc.include.llvm-libc-types.struct_ipc_perm
-    libc.include.llvm-libc-types.time_t
 )

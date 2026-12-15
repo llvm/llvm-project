@@ -77,12 +77,15 @@ LIBC_INLINE ErrorOr<int> msgctl(int msqid, int cmd, struct msqid_ds *buf) {
       if (!ret)
         return ret;
       buf->msg_perm = kbuf.msg_perm;
-      buf->msg_stime =
-          (static_cast<time_t>(kbuf.msg_stime_high) << 32) | kbuf.msg_stime;
-      buf->msg_rtime =
-          (static_cast<time_t>(kbuf.msg_rtime_high) << 32) | kbuf.msg_rtime;
-      buf->msg_ctime =
-          (static_cast<time_t>(kbuf.msg_ctime_high) << 32) | kbuf.msg_ctime;
+      auto combine_time = [](unsigned long lo, unsigned long hi) -> time_t {
+        if constexpr (sizeof(time_t) > 4)
+          return (static_cast<time_t>(hi) << 32) | lo;
+        else
+          return static_cast<time_t>(lo);
+      };
+      buf->msg_stime = combine_time(kbuf.msg_stime, kbuf.msg_stime_high);
+      buf->msg_rtime = combine_time(kbuf.msg_rtime, kbuf.msg_rtime_high);
+      buf->msg_ctime = combine_time(kbuf.msg_ctime, kbuf.msg_ctime_high);
       buf->msg_cbytes = kbuf.msg_cbytes;
       buf->msg_qnum = kbuf.msg_qnum;
       buf->msg_qbytes = kbuf.msg_qbytes;

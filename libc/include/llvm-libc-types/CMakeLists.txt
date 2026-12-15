@@ -225,6 +225,12 @@ add_type_header(
   struct_msqid_ds
   HDR
     struct_msqid_ds.h
+  DEPENDS
+    .msglen_t
+    .msgqnum_t
+    .pid_t
+    .struct_ipc_perm
+    .time_t
 )
 add_header(struct_msginfo HDR struct_msginfo.h)
 add_header(struct_timeval HDR struct_timeval.h DEPENDS .suseconds_t .time_t)
