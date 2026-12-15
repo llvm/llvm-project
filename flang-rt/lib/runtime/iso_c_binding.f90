@@ -41,7 +41,7 @@ module iso_c_binding
   ! TODO: Specialize (via macros?) for alternative targets
   integer, parameter, public :: &
     c_int8_t = 1, &
-    c_int16_t = 2, &
+    c_int16_t = merge(2, -1, __builtin_selected_int_kind(4) == 2), &
     c_int32_t = 4, &
     c_int64_t = 8, &
     c_int128_t = merge(16, -1, __builtin_selected_int_kind(38) == 16)
@@ -66,7 +66,9 @@ module iso_c_binding
     c_int_least16_t = c_int16_t, &
     ! The size of int_fastN_t depends on the C library, not just the
     ! architecture. These macros are determined when configuring Flang-RT.
-    c_int_fast16_t = FLANG_RT_SIZEOF_INT_FAST16_T, &
+    ! If it is int16_t, it might be disabled by -fdisable-integer-2.
+    c_int_fast16_t = merge(FLANG_RT_SIZEOF_INT_FAST16_T, c_int16_t, &
+                           FLANG_RT_SIZEOF_INT_FAST16_T /= 2), &
     c_int_least32_t = c_int32_t, &
     c_int_fast32_t = FLANG_RT_SIZEOF_INT_FAST32_T, &
     c_int_least64_t = c_int64_t, &
@@ -120,7 +122,7 @@ module iso_c_binding
     c_float128_complex = c_float128
   integer, parameter, public :: &
     c_uint8_t = 1, &
-    c_uint16_t = 2, &
+    c_uint16_t = merge(2, -1, __builtin_selected_unsigned_kind(4) == 2), &
     c_uint32_t = 4, &
     c_uint64_t = 8, &
     c_uint128_t = merge(16, -1, __builtin_selected_unsigned_kind(38) == 16)
@@ -137,7 +139,8 @@ module iso_c_binding
     c_uintmax_t = c_uint64_t
   integer, parameter, public :: &
     c_uint_fast8_t = c_uint8_t, &
-    c_uint_fast16_t = FLANG_RT_SIZEOF_INT_FAST16_T, &
+    c_uint_fast16_t = merge(FLANG_RT_SIZEOF_INT_FAST16_T, c_uint16_t, &
+                            FLANG_RT_SIZEOF_INT_FAST16_T /= 2), &
     c_uint_fast32_t = FLANG_RT_SIZEOF_INT_FAST32_T, &
     c_uint_fast64_t = c_uint64_t, &
     c_uint_fast128_t = c_uint128_t

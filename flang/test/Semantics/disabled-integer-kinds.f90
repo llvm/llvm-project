@@ -53,6 +53,19 @@ integer, parameter :: lkinds(*) = logical_kinds
 ! CHECK: LOGICAL(KIND=2_4) l2
 logical(2) :: l2
 
+! ALL: ci16 = 2_4, cshort = 2_4, cil16 = 2_4
+! NO2: ci16 = -1_4, cshort = -1_4, cil16 = -1_4
+! NO16: ci16 = 2_4, cshort = 2_4, cil16 = 2_4
+! NOBOTH: ci16 = -1_4, cshort = -1_4, cil16 = -1_4
+integer, parameter :: ci16 = c_int16_t, cshort = c_short, cil16 = c_int_least16_t
+
+! ALL: cu16 = 2_4, cushort = 2_4, cul16 = 2_4
+! NO2: cu16 = -1_4, cushort = -1_4, cul16 = -1_4
+! NO16: cu16 = 2_4, cushort = 2_4, cul16 = 2_4
+! NOBOTH: cu16 = -1_4, cushort = -1_4, cul16 = -1_4
+integer, parameter :: cu16 = c_uint16_t, cushort = c_unsigned_short, &
+  cul16 = c_uint_least16_t
+
 ! ALL: ci128 = 16_4
 ! NO2: ci128 = 16_4
 ! NO16: ci128 = -1_4
