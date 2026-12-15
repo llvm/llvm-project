@@ -113,6 +113,18 @@ formLCSSAForInstructionsImpl(SmallVectorImpl<Instruction *> &Worklist,
       Instruction *User = cast<Instruction>(U.getUser());
       BasicBlock *UserBB = User->getParent();
 
+      if (auto *PN = dyn_cast<PHINode>(User)) {
+        BasicBlock *IncomingBB = PN->getIncomingBlock(U);
+        if (InstBB == IncomingBB || L->contains(IncomingBB))
+          continue;
+        if (!DT.isReachableFromEntry(UserBB)) {
+          U.set(PoisonValue::get(I->getType()));
+          continue;
+        }
+        UsesToRewrite.push_back(&U);
+        continue;
+      }
+
       // Lifetime markers must refer directly to an alloca. Rewriting their
       // operands through LCSSA PHIs would produce invalid IR, so conservatively
       // drop all lifetime markers when one crosses the loop boundary.
@@ -123,20 +135,16 @@ formLCSSAForInstructionsImpl(SmallVectorImpl<Instruction *> &Worklist,
         continue;
       }
 
+      if (InstBB == UserBB || L->contains(UserBB))
+        continue;
+
       // Skip uses in unreachable blocks.
       if (!DT.isReachableFromEntry(UserBB)) {
         U.set(PoisonValue::get(I->getType()));
         continue;
       }
 
-      // For practical purposes, we consider that the use in a PHI
-      // occurs in the respective predecessor block. For more info,
-      // see the `phi` doc in LangRef and the LCSSA doc.
-      if (auto *PN = dyn_cast<PHINode>(User))
-        UserBB = PN->getIncomingBlock(U);
-
-      if (InstBB != UserBB && !L->contains(UserBB))
-        UsesToRewrite.push_back(&U);
+      UsesToRewrite.push_back(&U);
     }
 
     if (DropLifetimeMarkers) {
@@ -418,23 +426,27 @@ static bool formLCSSAImpl(Loop &L, const DominatorTree &DT, const LoopInfo *LI,
     if (LI->getLoopFor(BB) != &L)
       continue;
     for (Instruction &I : *BB) {
-      // Reject two common cases fast: instructions with no uses (like stores)
-      // and instructions with one use that is in the same block as this.
-      if (I.use_empty() ||
-          (I.hasOneUse() && I.user_back()->getParent() == BB &&
-           !isa<PHINode>(I.user_back())))
+      if (I.use_empty() || I.getType()->isTokenLikeTy())
         continue;
 
-      // Token-like values cannot be used in PHI nodes, so we skip over them.
-      // We can run into tokens which are live out of a loop with catchswitch
-      // instructions in Windows EH if the catchswitch has one catchpad which
-      // is inside the loop and another which is not.
-      if (I.getType()->isTokenLikeTy())
-        continue;
-
-      Worklist.push_back(&I);
+      bool HasOutOfLoopUse = false;
+      for (const Use &U : I.uses()) {
+        const auto *User = cast<Instruction>(U.getUser());
+        const BasicBlock *UseBB = User->getParent();
+        if (const auto *PN = dyn_cast<PHINode>(User))
+          UseBB = PN->getIncomingBlock(U);
+        if (UseBB != BB && !L.contains(UseBB)) {
+          HasOutOfLoopUse = true;
+          break;
+        }
+      }
+      if (HasOutOfLoopUse)
+        Worklist.push_back(&I);
     }
   }
+
+  if (Worklist.empty())
+    return false;
 
   Changed = formLCSSAForInstructionsImpl(Worklist, DT, *LI, SE, nullptr,
                                          nullptr, LoopExitBlocks);
