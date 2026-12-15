@@ -49,8 +49,8 @@ LIBC_INLINE FileIOResult fwrite_unlocked(const void *ptr, size_t size,
 
 LIBC_INLINE FileIOResult fwrite_unlocked(const wchar_t *ptr, size_t,
                                          size_t nmemb, FILE *f) {
-  return reinterpret_cast<LIBC_NAMESPACE::File *>(f)->write_unlocked(
-      ptr, nmemb);
+  return reinterpret_cast<LIBC_NAMESPACE::File *>(f)->write_unlocked(ptr,
+                                                                     nmemb);
 }
 #else  // defined(LIBC_COPT_STDIO_USE_SYSTEM_FILE)
 LIBC_INLINE int ferror_unlocked(::FILE *f) { return ::ferror_unlocked(f); }
@@ -105,8 +105,8 @@ LIBC_INLINE int file_write_hook(cpp::basic_string_view<CharT> new_str,
                                 void *fp) {
   auto *target_file = reinterpret_cast<::FILE *>(fp);
 
-  auto write_result = internal::fwrite_unlocked(
-      new_str.data(), sizeof(CharT), new_str.size(), target_file);
+  auto write_result = internal::fwrite_unlocked(new_str.data(), sizeof(CharT),
+                                                new_str.size(), target_file);
 
   if (write_result.has_error())
     return -write_result.error;
