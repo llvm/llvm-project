@@ -2354,9 +2354,11 @@ Error AMDGPUStreamTy::waitEvents(ArrayRef<AMDGPUEventTy *> Events) {
     return Plugin::success();
 
   // One dependency slot of each packet goes to this stream's own chain signal,
-  // leaving the rest for cross-stream dependencies; a larger set is split over
-  // consecutive packets.  Splitting is sound because the packets land in order
-  // on one queue, so anything pushed afterwards is ordered after all of them.
+  // that of the stream's previous operation, leaving the rest for cross-stream
+  // dependencies; a larger set is split over consecutive packets.  Splitting
+  // is sound because the chain signal orders the packets: each one waits for
+  // the packet before it, and the stream's next operation waits for the last,
+  // so that operation is ordered after every dependency in the set.
   const size_t DepsPerPacket = AMDGPUQueueTy::MaxBarrierDeps - 1;
   for (size_t First = 0; First < Deps.size(); First += DepsPerPacket) {
     ArrayRef<AMDGPUSignalTy *> Chunk = ArrayRef<AMDGPUSignalTy *>(Deps).slice(
