@@ -26,10 +26,8 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/xxhash.h"
 
-namespace fir {
 #define GEN_PASS_DEF_CUFSHAREDTYPEINFO
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 namespace {
 

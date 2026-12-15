@@ -40,6 +40,7 @@
 ; O0-NEXT:     ppc-isel
 ; O0-NEXT:     finalize-isel
 ; O0-NEXT:     localstackalloc
+; O0-NEXT:     ppc-toc-reg-deps
 ; O0-NEXT:     phi-node-elimination
 ; O0-NEXT:     regallocfast
 ; O0-NEXT:     remove-redundant-debug-values
@@ -56,6 +57,7 @@
 ; O0-NEXT:     machine-sanmd
 ; O0-NEXT:     stack-frame-layout
 ; O0-NEXT:     ppc-expand-atomic-pseudo
+; O0-NEXT:     ppc-branch-selector
 ; O0-NEXT:     verify
 ; O0-NEXT:     ppc-asm-printer
 ; O0-NEXT:   free-machine-function
@@ -118,6 +120,7 @@
 ; O3-NEXT:     peephole-opt
 ; O3-NEXT:     dead-mi-elimination
 ; O3-NEXT:     dead-mi-elimination
+; O3-NEXT:     ppc-toc-reg-deps
 ; O3-NEXT:     detect-dead-lanes
 ; O3-NEXT:     init-undef
 ; O3-NEXT:     process-implicit-defs
@@ -158,6 +161,7 @@
 ; O3-NEXT:     machine-sanmd
 ; O3-NEXT:     stack-frame-layout
 ; O3-NEXT:     ppc-expand-atomic-pseudo
+; O3-NEXT:     ppc-branch-selector
 ; O3-NEXT:     verify
 ; O3-NEXT:     ppc-asm-printer
 ; O3-NEXT:   free-machine-function

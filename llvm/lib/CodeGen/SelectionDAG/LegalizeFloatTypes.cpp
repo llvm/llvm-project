@@ -2620,6 +2620,9 @@ void DAGTypeLegalizer::SoftPromoteHalfResult(SDNode *N, unsigned ResNo) {
   case ISD::ATOMIC_LOAD:
     R = SoftPromoteHalfRes_ATOMIC_LOAD(N);
     break;
+  case ISD::MERGE_VALUES:
+    R = SoftPromoteHalfRes_MERGE_VALUES(N, ResNo);
+    break;
   case ISD::SELECT:      R = SoftPromoteHalfRes_SELECT(N); break;
   case ISD::SELECT_CC:   R = SoftPromoteHalfRes_SELECT_CC(N); break;
   case ISD::STRICT_SINT_TO_FP:
@@ -2896,6 +2899,12 @@ SDValue DAGTypeLegalizer::SoftPromoteHalfRes_ATOMIC_LOAD(SDNode *N) {
   return NewL;
 }
 
+SDValue DAGTypeLegalizer::SoftPromoteHalfRes_MERGE_VALUES(SDNode *N,
+                                                          unsigned ResNo) {
+  SDValue Op = DisintegrateMERGE_VALUES(N, ResNo);
+  return GetSoftPromotedHalf(Op);
+}
+
 SDValue DAGTypeLegalizer::SoftPromoteHalfRes_SELECT(SDNode *N) {
   SDValue Op1 = GetSoftPromotedHalf(N->getOperand(1));
   SDValue Op2 = GetSoftPromotedHalf(N->getOperand(2));
@@ -3050,6 +3059,9 @@ bool DAGTypeLegalizer::SoftPromoteHalfOperand(SDNode *N, unsigned OpNo) {
   case ISD::INSERT_VECTOR_ELT:
     Res = SoftPromoteHalfOp_INSERT_VECTOR_ELT(N, OpNo);
     break;
+  case ISD::SCALAR_TO_VECTOR:
+    Res = SoftPromoteHalfOp_SCALAR_TO_VECTOR(N);
+    break;
   case ISD::FAKE_USE:
     Res = SoftPromoteHalfOp_FAKE_USE(N, OpNo);
     break;
@@ -3134,6 +3146,14 @@ SDValue DAGTypeLegalizer::SoftPromoteHalfOp_INSERT_VECTOR_ELT(SDNode *N,
   SDValue Res = DAG.getNode(ISD::INSERT_VECTOR_ELT, SDLoc(N),
                             Vec.getValueType(), Vec, Elt, N->getOperand(2));
   return DAG.getBitcast(N->getValueType(0), Res);
+}
+
+SDValue DAGTypeLegalizer::SoftPromoteHalfOp_SCALAR_TO_VECTOR(SDNode *N) {
+  EVT VT = N->getValueType(0);
+  SDValue Op = GetSoftPromotedHalf(N->getOperand(0));
+  SDValue Res = DAG.getNode(ISD::SCALAR_TO_VECTOR, SDLoc(N),
+                            VT.changeVectorElementTypeToInteger(), Op);
+  return DAG.getBitcast(VT, Res);
 }
 
 SDValue DAGTypeLegalizer::SoftPromoteHalfOp_FAKE_USE(SDNode *N, unsigned OpNo) {

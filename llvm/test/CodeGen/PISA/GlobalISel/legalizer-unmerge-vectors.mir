@@ -10,17 +10,17 @@ isSSA:           true
 body:             |
   bb.0:
     ; CHECK-LABEL: {{^}}name: test_unmerge_vector
-    ; CHECK: [[REG0:%[0-9]+]]:regv2_32b(<2 x s32>) = loadParam_v2i32 0, 0
-    ; CHECK: [[REG1:%[0-9]+]]:regv2_32b(<2 x s32>) = loadParam_v2i32 0, 8
-    ; CHECK: [[REG2:%[0-9]+]]:regv2_32b(<2 x s32>) = loadParam_v2i32 0, 16
-    %2:regv2_32b(<2 x s32>) = loadParam_v2i32 0, 0
-    %3:regv2_32b(<2 x s32>) = loadParam_v2i32 0, 8
-    %4:regv2_32b(<2 x s32>) = loadParam_v2i32 0, 16
+    ; CHECK: [[REG0:%[0-9]+]]:regv2_32b(<2 x i32>) = loadParam_v2i32 0, 0
+    ; CHECK: [[REG1:%[0-9]+]]:regv2_32b(<2 x i32>) = loadParam_v2i32 0, 8
+    ; CHECK: [[REG2:%[0-9]+]]:regv2_32b(<2 x i32>) = loadParam_v2i32 0, 16
+    %2:regv2_32b(<2 x i32>) = loadParam_v2i32 0, 0
+    %3:regv2_32b(<2 x i32>) = loadParam_v2i32 0, 8
+    %4:regv2_32b(<2 x i32>) = loadParam_v2i32 0, 16
 
-    ; CHECK: [[LO0:%[0-9]+]]:_(s32), [[HI0:%[0-9]+]]:_(s32) = G_UNMERGE_VALUES [[REG0]]
-    ; CHECK: [[LO1:%[0-9]+]]:_(s32), [[HI1:%[0-9]+]]:_(s32) = G_UNMERGE_VALUES [[REG1]]
-    ; CHECK: [[LO2:%[0-9]+]]:_(s32), [[HI2:%[0-9]+]]:_(s32) = G_UNMERGE_VALUES [[REG2]]
-    %1:_(<6 x s32>) = G_CONCAT_VECTORS %2(<2 x s32>), %3(<2 x s32>), %4(<2 x s32>)
+    ; CHECK: [[LO0:%[0-9]+]]:_(i32), [[HI0:%[0-9]+]]:_(i32) = G_UNMERGE_VALUES [[REG0]]
+    ; CHECK: [[LO1:%[0-9]+]]:_(i32), [[HI1:%[0-9]+]]:_(i32) = G_UNMERGE_VALUES [[REG1]]
+    ; CHECK: [[LO2:%[0-9]+]]:_(i32), [[HI2:%[0-9]+]]:_(i32) = G_UNMERGE_VALUES [[REG2]]
+    %1:_(<6 x i32>) = G_CONCAT_VECTORS %2(<2 x i32>), %3(<2 x i32>), %4(<2 x i32>)
 
     ; CHECK: [[BC0:%[0-9]+]]:_(<4 x i8>) = G_BITCAST [[LO0]]
     ; CHECK: [[BC1:%[0-9]+]]:_(<4 x i8>) = G_BITCAST [[HI0]]
@@ -28,7 +28,7 @@ body:             |
     ; CHECK: [[BC3:%[0-9]+]]:_(<4 x i8>) = G_BITCAST [[HI1]]
     ; CHECK: [[BC4:%[0-9]+]]:_(<4 x i8>) = G_BITCAST [[LO2]]
     ; CHECK: [[BC5:%[0-9]+]]:_(<4 x i8>) = G_BITCAST [[HI2]]
-    %0:_(<24 x i8>) = G_BITCAST %1(<6 x s32>)
+    %0:_(<24 x i8>) = G_BITCAST %1(<6 x i32>)
 
     ; CHECK: [[B0_0:%[0-9]+]]:_(i8), [[B0_1:%[0-9]+]]:_(i8), [[B0_2:%[0-9]+]]:_(i8), [[B0_3:%[0-9]+]]:_(i8) = G_UNMERGE_VALUES [[BC0]]
     ; CHECK: [[B1_0:%[0-9]+]]:_(i8), [[B1_1:%[0-9]+]]:_(i8), [[B1_2:%[0-9]+]]:_(i8), [[B1_3:%[0-9]+]]:_(i8) = G_UNMERGE_VALUES [[BC1]]

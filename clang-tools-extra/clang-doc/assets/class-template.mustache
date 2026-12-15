@@ -1,262 +1,328 @@
-{{! 
+{{!
     Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
     See https://llvm.org/LICENSE.txt for license information.
     SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-    
+
     This file defines the template for classes/struct
 }}
 <!DOCTYPE html>
 <html lang="en-US">
 {{>HeadPartial}}
 <body>
-    <header>
-        {{>NavbarPartial}}
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <header class="mobile-header">
+        <button type="button" class="mobile-menu-toggle" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="sidebar">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="3" y1="6" x2="21" y2="6"></line>
+                <line x1="3" y1="12" x2="21" y2="12"></line>
+                <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+        </button>
+        <span class="mobile-header-title">{{#ProjectName}}{{ProjectName}}{{/ProjectName}}{{^ProjectName}}Documentation{{/ProjectName}}</span>
     </header>
-    <main>
-        <div class="container">
-            <div class="sidebar">
-                <h2>{{TagType}} {{Name}}</h2>
-                <ul>
-                    {{#HasPublicMembers}}
-                    <li>
-                        <details open>
-                            <summary class="sidebar-section">
-                              <a class="sidebar-item" href="#PublicMembers">Public Members</a>
-                            </summary>
-                            <ul>
-                                {{#PublicMembers}}
-                                <li class="sidebar-item-container">
-                                    <a class="sidebar-item" href="#{{Name}}">{{Name}}</a>
-                                </li>
-                                {{/PublicMembers}}
-                            </ul>
-                        </details>
-                    </li>
-                    {{/HasPublicMembers}}
-                    {{#HasProtectedMembers}}
-                    <li>
-                        <details open>
-                            <summary class="sidebar-section">
-                                <a class="sidebar-item" href="#ProtectedMembers">Protected Members</a>
-                            </summary>
-                            <ul>
-                                {{#ProtectedMembers}}
-                                <li class="sidebar-item-container">
-                                    <a class="sidebar-item" href="#{{Name}}">{{Name}}</a>
-                                </li>
-                                {{/ProtectedMembers}}
-                            </ul>
-                        </details>
-                    </li>
-                    {{/HasProtectedMembers}}
-                    {{#HasPublicMethods}}
-                    <li>
-                        <details open>
-                            <summary class="sidebar-section">
-                                <a class="sidebar-item" href="#PublicMethods">Public Methods</a>
-                            </summary>
-                            <ul>
-                                {{#PublicMethods}}
-                                <li class="sidebar-item-container">
-                                    <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
-                                </li>
-                                {{/PublicMethods}}
-                            </ul>
-                        </details>
-                    </li>
-                    {{/HasPublicMethods}}
-                    {{#HasProtectedMethods}}
-                    <li>
-                        <details open>
-                            <summary class="sidebar-section">
-                                <a class="sidebar-item" href="#ProtectedMethods">Protected Methods</a>
-                            </summary>
-                            <ul>
-                                {{#ProtectedMethods}}
-                                <li class="sidebar-item-container">
-                                    <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
-                                </li>
-                                {{/ProtectedMethods}}
-                            </ul>
-                        </details>
-                    </li>
-                    {{/HasProtectedMethods}}
-                    {{#HasEnums}}
-                    <li>
-                        <details open>
-                            <summary class="sidebar-section">
-                                <a class="sidebar-item" href="#Enums">Enums</a>
-                            </summary>
-                            <ul>
-                                {{#Enums}}
-                                <li class="sidebar-item-container">
-                                    <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
-                                </li>
-                                {{/Enums}}
-                            </ul>
-                        </details>
-                    </li>
-                    {{/HasEnums}}
-                    {{#HasTypedefs}}
-                    <li>
-                        <details open>
-                            <summary class="sidebar-section">
-                                <a class="sidebar-item" href="#Typedefs">Typedefs</a>
-                            </summary>
-                            <ul>
-                                {{#Typedefs}}
-                                <li class="sidebar-item-container">
-                                    <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
-                                </li>
-                                {{/Typedefs}}
-                            </ul>
-                        </details>
-                    </li>
-                    {{/HasTypedefs}}
-                    {{#HasRecords}}
-                    <li>
-                        <details open>
-                            <summary class="sidebar-section">
-                                <a class="sidebar-item" href="#Records">Records</a>
-                            </summary>
-                            <ul>
-                                {{#Records}}
-                                <li class="sidebar-item-container">
-                                    <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
-                                </li>
-                                {{/Records}}
-                            </ul>
-                        </details>
-                    </li>
-                    {{/HasRecords}}
-                    {{#HasFriends}}
-                    <li>
-                        <details open>
-                            <summary class="sidebar-section">
-                                <a class="sidebar-item" href="#Friends">Friends</a>
-                            </summary>
-                            <ul>
-                                {{#Friends}}
-                                <li class="sidebar-item-container">
-                                    <a class="sidebar-item" href="#{{Reference.USR}}">{{Reference.Name}}</a>
-                                </li>
-                                {{/Friends}}
-                            </ul>
-                        </details>
-                    </li>
-                    {{/HasFriends}}
-                </ul>
-            </div>
-            <div class="resizer" id="resizer"></div>
-            <div class="content">
-                <section class="hero section-container">
-                    {{#Template}}
-                    <pre><code class="language-cpp code-clang-doc">template &lt;{{#Parameters}}{{Param}}{{^End}}, {{/End}}{{/Parameters}}&gt;</code></pre>
-                    {{/Template}}
-                    <div class="hero__title">
-                        <h1 class="hero__title-large">{{TagType}} {{Name}}</h1>
-                        {{#Location}}
-                        <p>Defined at line {{LineNumber}} of file {{^FileURL}}{{Filename}}{{/FileURL}}{{#FileURL}}<a href="{{FileURL}}">{{Filename}}</a>{{/FileURL}}</p>
-                        {{/Location}}
-                        {{#Description}}
-                        <div class="doc-card">
-                            {{>Comments}}
-                        </div>
-                        {{/Description}}
-                    </div>
-                </section>
+    <div class="sidebar-backdrop" aria-hidden="true"></div>
+    <div class="layout">
+        <nav id="sidebar" class="sidebar" aria-label="Page navigation">
+            {{>NavbarPartial}}
+            <div class="sidebar-title">{{TagType}} {{Name}}</div>
+            <ul>
                 {{#HasPublicMembers}}
-                <section id="PublicMembers" class="section-container">
-                    <h2>Public Members</h2>
-                    <div>
-                        {{#PublicMembers}}
-                        <div id="{{Name}}" class="delimiter-container">
-                            <pre><code class="language-cpp code-clang-doc" >{{#IsStatic}}static {{/IsStatic}}{{Type}} {{Name}}</code></pre>
-                        </div>
-                        {{/PublicMembers}}
-                    </div>
-                </section>
+                <li>
+                    <details open>
+                        <summary class="sidebar-section">Public Members</summary>
+                        <ul>
+                            {{#PublicMembers}}
+                            <li class="sidebar-item-container">
+                                <a class="sidebar-item" href="#{{Name}}">{{Name}}</a>
+                            </li>
+                            {{/PublicMembers}}
+                        </ul>
+                    </details>
+                </li>
                 {{/HasPublicMembers}}
                 {{#HasProtectedMembers}}
-                <section id="ProtectedMembers" class="section-container">
-                    <h2>Protected Members</h2>
-                    <div>
-                        {{#ProtectedMembers}}
-                        <div id="{{Name}}" class="delimiter-container">
-                            <pre><code class="language-cpp code-clang-doc" >{{#IsStatic}}static {{/IsStatic}}{{Type}} {{Name}}</code></pre>
-                        </div>
-                        {{/ProtectedMembers}}
-                    </div>
-                </section>
+                <li>
+                    <details open>
+                        <summary class="sidebar-section">Protected Members</summary>
+                        <ul>
+                            {{#ProtectedMembers}}
+                            <li class="sidebar-item-container">
+                                <a class="sidebar-item" href="#{{Name}}">{{Name}}</a>
+                            </li>
+                            {{/ProtectedMembers}}
+                        </ul>
+                    </details>
+                </li>
                 {{/HasProtectedMembers}}
                 {{#HasPublicMethods}}
-                <section id="PublicMethods" class="section-container">
-                    <h2>Public Methods</h2>
+                <li>
+                    <details open>
+                        <summary class="sidebar-section">Public Methods</summary>
+                        <ul>
+                            {{#PublicMethods}}
+                            <li class="sidebar-item-container">
+                                <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
+                            </li>
+                            {{/PublicMethods}}
+                        </ul>
+                    </details>
+                </li>
+                {{/HasPublicMethods}}
+                {{#HasProtectedMethods}}
+                <li>
+                    <details open>
+                        <summary class="sidebar-section">Protected Methods</summary>
+                        <ul>
+                            {{#ProtectedMethods}}
+                            <li class="sidebar-item-container">
+                                <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
+                            </li>
+                            {{/ProtectedMethods}}
+                        </ul>
+                    </details>
+                </li>
+                {{/HasProtectedMethods}}
+                {{#HasEnums}}
+                <li>
+                    <details open>
+                        <summary class="sidebar-section">Enums</summary>
+                        <ul>
+                            {{#Enums}}
+                            <li class="sidebar-item-container">
+                                <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
+                            </li>
+                            {{/Enums}}
+                        </ul>
+                    </details>
+                </li>
+                {{/HasEnums}}
+                {{#HasRecords}}
+                <li>
+                    <details open>
+                        <summary class="sidebar-section">Records</summary>
+                        <ul>
+                            {{#Records}}
+                            <li class="sidebar-item-container">
+                                <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
+                            </li>
+                            {{/Records}}
+                        </ul>
+                    </details>
+                </li>
+                {{/HasRecords}}
+                {{#HasTypedefs}}
+                <li>
+                    <details open>
+                        <summary class="sidebar-section">Typedefs</summary>
+                        <ul>
+                            {{#Typedefs}}
+                            <li class="sidebar-item-container">
+                                <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
+                            </li>
+                            {{/Typedefs}}
+                        </ul>
+                    </details>
+                </li>
+                {{/HasTypedefs}}
+                {{#HasFriends}}
+                <li>
+                    <details open>
+                        <summary class="sidebar-section">Friends</summary>
+                        <ul>
+                            {{#Friends}}
+                            <li class="sidebar-item-container">
+                                <a class="sidebar-item" href="#{{Reference.USR}}">{{Reference.Name}}</a>
+                            </li>
+                            {{/Friends}}
+                        </ul>
+                    </details>
+                </li>
+                {{/HasFriends}}
+            </ul>
+        </nav>
+        <div class="resizer" id="resizer" aria-hidden="true"></div>
+        <main id="main-content" class="content" tabindex="-1">
+            {{#HasContexts}}
+            <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+                {{#Contexts}}
+                <a href="{{RelativePath}}{{DocumentationFileName}}.html" class="breadcrumb-item">{{Name}}</a>{{^End}} <span class="breadcrumb-sep" aria-hidden="true">/</span> {{/End}}
+                {{/Contexts}}
+            </nav>
+            {{/HasContexts}}
+            <section class="hero section-container">
+                {{#Template}}
+                <pre><code class="language-cpp code-clang-doc">template &lt;{{#Parameters}}{{Param}}{{^End}}, {{/End}}{{/Parameters}}&gt;</code></pre>
+                {{/Template}}
+                <div class="hero__title">
+                    <h1 class="hero__title-large">{{TagType}} {{Name}}</h1>
+                    {{#HasParents}}
+                    <div class="inheritance-container">
+                        <span class="inheritance-label">Inherits from:</span>
+                        {{#Parents}}
+                        <span class="inheritance-item">{{QualName}}</span>
+                        {{/Parents}}
+                    </div>
+                    {{/HasParents}}
+                    {{#HasVirtualParents}}
+                    <div class="inheritance-container">
+                        <span class="inheritance-label">Virtual base classes:</span>
+                        {{#VirtualParents}}
+                        <span class="inheritance-item">{{QualName}}</span>
+                        {{/VirtualParents}}
+                    </div>
+                    {{/HasVirtualParents}}
+                    {{#Location}}
+                    <p class="sig-location">Defined at line {{LineNumber}} of file {{^FileURL}}<code>{{Filename}}</code>{{/FileURL}}{{#FileURL}}<a href="{{FileURL}}"><code>{{Filename}}</code></a>{{/FileURL}}</p>
+                    {{/Location}}
+                    {{#Description}}
+                    <div class="doc-card">
+                        {{>Comments}}
+                    </div>
+                    {{/Description}}
+                </div>
+            </section>
+            {{#HasPublicMembers}}
+            <section id="PublicMembers" class="section-container">
+                <h2>Public Members</h2>
+                <div>
+                    {{#PublicMembers}}
+                    <div id="{{Name}}" class="delimiter-container">
+                        <pre><code class="language-cpp code-clang-doc">{{#IsStatic}}static {{/IsStatic}}{{Type}} {{Name}}</code></pre>
+                    </div>
+                    {{/PublicMembers}}
+                </div>
+            </section>
+            {{/HasPublicMembers}}
+            {{#HasProtectedMembers}}
+            <section id="ProtectedMembers" class="section-container">
+                <h2>Protected Members</h2>
+                <div>
+                    {{#ProtectedMembers}}
+                    <div id="{{Name}}" class="delimiter-container">
+                        <pre><code class="language-cpp code-clang-doc">{{#IsStatic}}static {{/IsStatic}}{{Type}} {{Name}}</code></pre>
+                    </div>
+                    {{/ProtectedMembers}}
+                </div>
+            </section>
+            {{/HasProtectedMembers}}
+            {{#HasPublicMethods}}
+            <section id="PublicMethods" class="section-container">
+                <h2>Public Methods</h2>
+                <div class="table-scroll">
+                <table class="summary-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Name &amp; Parameters</th>
+                            <th scope="col">Return Type</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {{#PublicMethods}}
+                        <tr>
+                            <td class="summary-name"><a href="#{{USR}}"><code>{{Name}}</code></a>{{#Template}}{{#Specialization}}&lt;{{#Parameters}}{{Param}}{{^SpecParamEnd}}, {{/SpecParamEnd}}{{/Parameters}}&gt;{{/Specialization}}{{/Template}} ({{#Params}}<code>{{Type.QualName}}</code> {{Name}}{{^ParamEnd}}, {{/ParamEnd}}{{/Params}})</td>
+                            <td class="summary-type"><code>{{ReturnType.QualName}}</code></td>
+                        </tr>
+                        {{/PublicMethods}}
+                    </tbody>
+                </table>
+                </div>
+                <div class="details-section">
                     {{#PublicMethods}}
                     {{>FunctionPartial}}
                     {{/PublicMethods}}
-                </section>
-                {{/HasPublicMethods}}
-                {{#HasProtectedMethods}}
-                <section id="ProtectedMethods" class="section-container">
-                    <h2>Protected Methods</h2>
-                    <div>
+                </div>
+            </section>
+            {{/HasPublicMethods}}
+            {{#HasProtectedMethods}}
+            <section id="ProtectedMethods" class="section-container">
+                <h2>Protected Methods</h2>
+                <div class="table-scroll">
+                <table class="summary-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Name &amp; Parameters</th>
+                            <th scope="col">Return Type</th>
+                        </tr>
+                    </thead>
+                    <tbody>
                         {{#ProtectedMethods}}
-                        {{>FunctionPartial}}
+                        <tr>
+                            <td class="summary-name"><a href="#{{USR}}"><code>{{Name}}</code></a>{{#Template}}{{#Specialization}}&lt;{{#Parameters}}{{Param}}{{^SpecParamEnd}}, {{/SpecParamEnd}}{{/Parameters}}&gt;{{/Specialization}}{{/Template}} ({{#Params}}<code>{{Type.QualName}}</code> {{Name}}{{^ParamEnd}}, {{/ParamEnd}}{{/Params}})</td>
+                            <td class="summary-type"><code>{{ReturnType.QualName}}</code></td>
+                        </tr>
                         {{/ProtectedMethods}}
-                    </div>
-                </section>
-                {{/HasProtectedMethods}}
-                {{#HasEnums}}
-                <section id="Enums" class="section-container">
-                    <h2>Enumerations</h2>
-                    {{#Enums}}
-                    {{>EnumPartial}}
-                    {{/Enums}}
-                </section>
-                {{/HasEnums}}
-                {{#HasRecords}}
-                <section id="Records" class="section-container">
-                    <h2>Records</h2>
-                    <ul class="class-container">
-                        {{#Records}}
-                        <li id="{{USR}}" style="max-height: 40px;">
-                            <a href="{{PathStem}}/{{DocumentationFileName}}.html">
-                                <pre><code class="language-cpp code-clang-doc">class {{Name}}</code></pre>
-                            </a>
-                        </li>
-                        {{/Records}}
-                    </ul>
-                </section>
-                {{/HasRecords}}
-                {{#HasTypedefs}}
-                <section id="Typedefs" class="section-container">
-                    <h2>Typedefs</h2>
-                    {{#Typedefs}}
-                    {{>AliasPartial}}
-                    {{/Typedefs}}
-                </section>
-                {{/HasTypedefs}}
-                {{#HasFriends}}
-                <section id="Friends" class="section-container">
-                    <h2>Friends</h2>
-                    {{#Friends}}
-                    <div id="{{Reference.USR}}" class="delimiter-container">
-                        {{#Template}}
-                        <pre><code class="language-cpp code-clang-doc">template &lt;{{#Parameters}}{{Param}}{{^End}}, {{/End}}{{/Parameters}}&gt;</code></pre>
-                        {{/Template}}
-                        {{#IsClass}}
-                        <pre><code class="language-cpp code-clang-doc">class {{Reference.Name}}</code></pre>
-                        {{/IsClass}}
-                        {{^IsClass}}
-                        <pre><code class="language-cpp code-clang-doc">{{ReturnType.Name}} {{Name}}{{#Template}}{{#Specialization}}&lt;{{#Parameters}}{{Param}}{{^End}}, {{/End}}{{/Parameters}}&gt;{{/Specialization}}{{/Template}} ({{#Params}}{{Type.QualName}} {{Name}}{{^End}}, {{/End}}{{/Params}})</code></pre>
-                        {{/IsClass}}
-                    </div>
-                    {{/Friends}}
-                </section>
-                {{/HasFriends}}
-            </div>
-        </div>
-    </main>
+                    </tbody>
+                </table>
+                </div>
+                <div class="details-section">
+                    {{#ProtectedMethods}}
+                    {{>FunctionPartial}}
+                    {{/ProtectedMethods}}
+                </div>
+            </section>
+            {{/HasProtectedMethods}}
+            {{#HasEnums}}
+            <section id="Enums" class="section-container">
+                <h2>Enumerations</h2>
+                {{#Enums}}
+                {{>EnumPartial}}
+                {{/Enums}}
+            </section>
+            {{/HasEnums}}
+            {{#HasRecords}}
+            <section id="Records" class="section-container">
+                <h2>Records</h2>
+                <ul class="class-container">
+                    {{#Records}}
+                    <li id="{{USR}}">
+                        <a href="{{PathStem}}/{{DocumentationFileName}}.html">
+                            <pre><code class="language-cpp code-clang-doc">class {{Name}}</code></pre>
+                        </a>
+                    </li>
+                    {{/Records}}
+                </ul>
+            </section>
+            {{/HasRecords}}
+            {{#HasTypedefs}}
+            <section id="Typedefs" class="section-container">
+                <h2>Typedefs</h2>
+                {{#Typedefs}}
+                {{>AliasPartial}}
+                {{/Typedefs}}
+            </section>
+            {{/HasTypedefs}}
+            {{#HasFriends}}
+            <section id="Friends" class="section-container">
+                <h2>Friends</h2>
+                {{#Friends}}
+                <div id="{{Reference.USR}}" class="delimiter-container">
+                    {{#Template}}
+                    <pre><code class="language-cpp code-clang-doc">template &lt;{{#Parameters}}{{Param}}{{^End}}, {{/End}}{{/Parameters}}&gt;</code></pre>
+                    {{/Template}}
+                    {{#IsClass}}
+                    <pre><code class="language-cpp code-clang-doc">class {{Reference.Name}}</code></pre>
+                    {{/IsClass}}
+                    {{^IsClass}}
+                    <pre><code class="language-cpp code-clang-doc">{{ReturnType.Name}} {{Name}}{{#Template}}{{#Specialization}}&lt;{{#Parameters}}{{Param}}{{^End}}, {{/End}}{{/Parameters}}&gt;{{/Specialization}}{{/Template}} ({{#Params}}{{Type.QualName}} {{Name}}{{^End}}, {{/End}}{{/Params}})</code></pre>
+                    {{/IsClass}}
+                </div>
+                {{/Friends}}
+            </section>
+            {{/HasFriends}}
+        </main>
+        <aside class="toc-sidebar" aria-label="On this page">
+            <div class="toc-title">On this page</div>
+            <ul class="toc-list">
+                {{#HasPublicMembers}}<li><a href="#PublicMembers">Public Members</a></li>{{/HasPublicMembers}}
+                {{#HasProtectedMembers}}<li><a href="#ProtectedMembers">Protected Members</a></li>{{/HasProtectedMembers}}
+                {{#HasPublicMethods}}<li><a href="#PublicMethods">Public Methods</a></li>{{/HasPublicMethods}}
+                {{#HasProtectedMethods}}<li><a href="#ProtectedMethods">Protected Methods</a></li>{{/HasProtectedMethods}}
+                {{#HasEnums}}<li><a href="#Enums">Enums</a></li>{{/HasEnums}}
+                {{#HasRecords}}<li><a href="#Records">Records</a></li>{{/HasRecords}}
+                {{#HasTypedefs}}<li><a href="#Typedefs">Typedefs</a></li>{{/HasTypedefs}}
+                {{#HasFriends}}<li><a href="#Friends">Friends</a></li>{{/HasFriends}}
+            </ul>
+        </aside>
+    </div>
 </body>
 </html>
