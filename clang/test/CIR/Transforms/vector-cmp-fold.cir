@@ -604,10 +604,11 @@ module  {
 
 // -----
 
+!s8i = !cir.int<s, 8>
 !s32i = !cir.int<s, 32>
 
 module  {
-  cir.func @no_fold_cmp_vector_bool_result() -> !cir.vector<4 x !cir.bool> {
+  cir.func @fold_cmp_vector_bool_result() -> !cir.vector<4 x !cir.bool> {
     %vec_1 = cir.const #cir.const_vector<[#cir.int<1> : !s32i, #cir.int<3> : !s32i,
       #cir.int<5> : !s32i, #cir.int<7> : !s32i]> : !cir.vector<4 x !s32i>
     %vec_2 = cir.const #cir.const_vector<[#cir.int<2> : !s32i, #cir.int<2> : !s32i,
@@ -616,20 +617,50 @@ module  {
     cir.return %new_vec : !cir.vector<4 x !cir.bool>
   }
 
-  // FIXME: A comparison is not folded to a vector of bool yet.
-  // CHECK-LABEL: cir.func{{.*}} @no_fold_cmp_vector_bool_result
-  // CHECK: %[[RES:.*]] = cir.vec.cmp(lt, %{{.*}}, %{{.*}}) : !cir.vector<4 x !s32i>, !cir.vector<4 x !cir.bool>
+  // 1<2 (T), 3<2 (F), 5<6 (T), 7<6 (F)
+  // CHECK-LABEL: cir.func{{.*}} @fold_cmp_vector_bool_result
+  // CHECK-NEXT: %[[RES:.*]] = cir.const #cir.const_vector<[#true, #false, #true, #false]> : !cir.vector<4 x !cir.bool>
   // CHECK-NEXT: cir.return %[[RES]] : !cir.vector<4 x !cir.bool>
 
-  cir.func @no_fold_true_fcmp_vector_bool_result(
+  cir.func @fold_cmp_vector_of_bool() -> !cir.vector<4 x !cir.bool> {
+    %vec_1 = cir.const #cir.const_vector<[#cir.bool<true> : !cir.bool, #cir.bool<false> : !cir.bool,
+      #cir.bool<true> : !cir.bool, #cir.bool<false> : !cir.bool]> : !cir.vector<4 x !cir.bool>
+    %vec_2 = cir.const #cir.const_vector<[#cir.bool<true> : !cir.bool, #cir.bool<true> : !cir.bool,
+      #cir.bool<false> : !cir.bool, #cir.bool<false> : !cir.bool]> : !cir.vector<4 x !cir.bool>
+    %new_vec = cir.vec.cmp(lt, %vec_1, %vec_2) : !cir.vector<4 x !cir.bool>, !cir.vector<4 x !cir.bool>
+    cir.return %new_vec : !cir.vector<4 x !cir.bool>
+  }
+
+  // A bool compares as an unsigned 1-bit integer:
+  // true<true (F), false<true (T), true<false (F), false<false (F)
+  // CHECK-LABEL: cir.func{{.*}} @fold_cmp_vector_of_bool
+  // CHECK-NEXT: %[[RES:.*]] = cir.const #cir.const_vector<[#false, #true, #false, #false]> : !cir.vector<4 x !cir.bool>
+  // CHECK-NEXT: cir.return %[[RES]] : !cir.vector<4 x !cir.bool>
+
+  cir.func @fold_cmp_vector_of_bool_to_int() -> !cir.vector<4 x !s8i> {
+    %vec_1 = cir.const #cir.const_vector<[#cir.bool<true> : !cir.bool, #cir.bool<false> : !cir.bool,
+      #cir.bool<true> : !cir.bool, #cir.bool<false> : !cir.bool]> : !cir.vector<4 x !cir.bool>
+    %vec_2 = cir.const #cir.const_vector<[#cir.bool<true> : !cir.bool, #cir.bool<true> : !cir.bool,
+      #cir.bool<false> : !cir.bool, #cir.bool<false> : !cir.bool]> : !cir.vector<4 x !cir.bool>
+    %new_vec = cir.vec.cmp(ge, %vec_1, %vec_2) : !cir.vector<4 x !cir.bool>, !cir.vector<4 x !s8i>
+    cir.return %new_vec : !cir.vector<4 x !s8i>
+  }
+
+  // true>=true (T), false>=true (F), true>=false (T), false>=false (T)
+  // CHECK-LABEL: cir.func{{.*}} @fold_cmp_vector_of_bool_to_int
+  // CHECK-NEXT: %[[RES:.*]] = cir.const #cir.const_vector<[#cir.int<-1> : !s8i, #cir.int<0> : !s8i,
+  // CHECK-SAME: #cir.int<-1> : !s8i, #cir.int<-1> : !s8i]> : !cir.vector<4 x !s8i>
+  // CHECK-NEXT: cir.return %[[RES]] : !cir.vector<4 x !s8i>
+
+  cir.func @fold_true_fcmp_vector_bool_result(
       %a: !cir.vector<4 x !cir.float>, %b: !cir.vector<4 x !cir.float>)
       -> !cir.vector<4 x !cir.bool> {
     %new_vec = cir.vec.fcmp(true, %a, %b) : !cir.vector<4 x !cir.float>, !cir.vector<4 x !cir.bool>
     cir.return %new_vec : !cir.vector<4 x !cir.bool>
   }
 
-  // CHECK-LABEL: cir.func{{.*}} @no_fold_true_fcmp_vector_bool_result
-  // CHECK: %[[RES:.*]] = cir.vec.fcmp(true, %{{.*}}, %{{.*}}) : !cir.vector<4 x !cir.float>, !cir.vector<4 x !cir.bool>
+  // CHECK-LABEL: cir.func{{.*}} @fold_true_fcmp_vector_bool_result
+  // CHECK-NEXT: %[[RES:.*]] = cir.const #cir.const_vector<[#true, #true, #true, #true]> : !cir.vector<4 x !cir.bool>
   // CHECK-NEXT: cir.return %[[RES]] : !cir.vector<4 x !cir.bool>
 }
 
@@ -798,4 +829,133 @@ module  {
   // CHECK-NEXT: %[[RES:.*]] = cir.const #cir.const_vector<[#cir.int<-1> : !s32i, #cir.int<-1> : !s32i,
   // CHECK-SAME: #cir.int<-1> : !s32i, #cir.int<-1> : !s32i]> : !cir.vector<4 x !s32i>
   // CHECK-NEXT: cir.return %[[RES]] : !cir.vector<4 x !s32i>
+}
+
+// -----
+
+!s128i = !cir.int<s, 128>
+!u128i = !cir.int<u, 128>
+
+module  {
+  // Elements wider than 64 bits are compared at their full width. The
+  // elements are 2^64 > 1, 1 < 2^64, 2^127 > 2^64 and 2^100 == 2^100.
+  cir.func @fold_cmp_vector_u128_lt() -> !cir.vector<4 x !s128i> {
+    %vec_1 = cir.const #cir.const_vector<[#cir.int<18446744073709551616> : !u128i, #cir.int<1> : !u128i,
+      #cir.int<170141183460469231731687303715884105728> : !u128i, #cir.int<1267650600228229401496703205376> : !u128i]> : !cir.vector<4 x !u128i>
+    %vec_2 = cir.const #cir.const_vector<[#cir.int<1> : !u128i, #cir.int<18446744073709551616> : !u128i,
+      #cir.int<18446744073709551616> : !u128i, #cir.int<1267650600228229401496703205376> : !u128i]> : !cir.vector<4 x !u128i>
+    %new_vec = cir.vec.cmp(lt, %vec_1, %vec_2) : !cir.vector<4 x !u128i>, !cir.vector<4 x !s128i>
+    cir.return %new_vec : !cir.vector<4 x !s128i>
+  }
+
+  // CHECK-LABEL: cir.func{{.*}} @fold_cmp_vector_u128_lt()
+  // CHECK-NEXT: %[[RES:.*]] = cir.const #cir.const_vector<[#cir.int<0> : !s128i, #cir.int<-1> : !s128i,
+  // CHECK-SAME: #cir.int<0> : !s128i, #cir.int<0> : !s128i]> : !cir.vector<4 x !s128i>
+  // CHECK-NEXT: cir.return %[[RES]] : !cir.vector<4 x !s128i>
+
+  cir.func @fold_cmp_vector_u128_le() -> !cir.vector<4 x !s128i> {
+    %vec_1 = cir.const #cir.const_vector<[#cir.int<18446744073709551616> : !u128i, #cir.int<1> : !u128i,
+      #cir.int<170141183460469231731687303715884105728> : !u128i, #cir.int<1267650600228229401496703205376> : !u128i]> : !cir.vector<4 x !u128i>
+    %vec_2 = cir.const #cir.const_vector<[#cir.int<1> : !u128i, #cir.int<18446744073709551616> : !u128i,
+      #cir.int<18446744073709551616> : !u128i, #cir.int<1267650600228229401496703205376> : !u128i]> : !cir.vector<4 x !u128i>
+    %new_vec = cir.vec.cmp(le, %vec_1, %vec_2) : !cir.vector<4 x !u128i>, !cir.vector<4 x !s128i>
+    cir.return %new_vec : !cir.vector<4 x !s128i>
+  }
+
+  // CHECK-LABEL: cir.func{{.*}} @fold_cmp_vector_u128_le()
+  // CHECK-NEXT: %[[RES:.*]] = cir.const #cir.const_vector<[#cir.int<0> : !s128i, #cir.int<-1> : !s128i,
+  // CHECK-SAME: #cir.int<0> : !s128i, #cir.int<-1> : !s128i]> : !cir.vector<4 x !s128i>
+  // CHECK-NEXT: cir.return %[[RES]] : !cir.vector<4 x !s128i>
+
+  cir.func @fold_cmp_vector_u128_gt() -> !cir.vector<4 x !s128i> {
+    %vec_1 = cir.const #cir.const_vector<[#cir.int<18446744073709551616> : !u128i, #cir.int<1> : !u128i,
+      #cir.int<170141183460469231731687303715884105728> : !u128i, #cir.int<1267650600228229401496703205376> : !u128i]> : !cir.vector<4 x !u128i>
+    %vec_2 = cir.const #cir.const_vector<[#cir.int<1> : !u128i, #cir.int<18446744073709551616> : !u128i,
+      #cir.int<18446744073709551616> : !u128i, #cir.int<1267650600228229401496703205376> : !u128i]> : !cir.vector<4 x !u128i>
+    %new_vec = cir.vec.cmp(gt, %vec_1, %vec_2) : !cir.vector<4 x !u128i>, !cir.vector<4 x !s128i>
+    cir.return %new_vec : !cir.vector<4 x !s128i>
+  }
+
+  // CHECK-LABEL: cir.func{{.*}} @fold_cmp_vector_u128_gt()
+  // CHECK-NEXT: %[[RES:.*]] = cir.const #cir.const_vector<[#cir.int<-1> : !s128i, #cir.int<0> : !s128i,
+  // CHECK-SAME: #cir.int<-1> : !s128i, #cir.int<0> : !s128i]> : !cir.vector<4 x !s128i>
+  // CHECK-NEXT: cir.return %[[RES]] : !cir.vector<4 x !s128i>
+
+  cir.func @fold_cmp_vector_u128_ge() -> !cir.vector<4 x !s128i> {
+    %vec_1 = cir.const #cir.const_vector<[#cir.int<18446744073709551616> : !u128i, #cir.int<1> : !u128i,
+      #cir.int<170141183460469231731687303715884105728> : !u128i, #cir.int<1267650600228229401496703205376> : !u128i]> : !cir.vector<4 x !u128i>
+    %vec_2 = cir.const #cir.const_vector<[#cir.int<1> : !u128i, #cir.int<18446744073709551616> : !u128i,
+      #cir.int<18446744073709551616> : !u128i, #cir.int<1267650600228229401496703205376> : !u128i]> : !cir.vector<4 x !u128i>
+    %new_vec = cir.vec.cmp(ge, %vec_1, %vec_2) : !cir.vector<4 x !u128i>, !cir.vector<4 x !s128i>
+    cir.return %new_vec : !cir.vector<4 x !s128i>
+  }
+
+  // CHECK-LABEL: cir.func{{.*}} @fold_cmp_vector_u128_ge()
+  // CHECK-NEXT: %[[RES:.*]] = cir.const #cir.const_vector<[#cir.int<-1> : !s128i, #cir.int<0> : !s128i,
+  // CHECK-SAME: #cir.int<-1> : !s128i, #cir.int<-1> : !s128i]> : !cir.vector<4 x !s128i>
+  // CHECK-NEXT: cir.return %[[RES]] : !cir.vector<4 x !s128i>
+}
+
+// -----
+
+!s128i = !cir.int<s, 128>
+
+module  {
+  // The elements are -(2^64 + 1) < 1, 2^64 > -(2^64), -1 < 2^64 and
+  // -(2^127) == -(2^127).
+  cir.func @fold_cmp_vector_s128_lt() -> !cir.vector<4 x !s128i> {
+    %vec_1 = cir.const #cir.const_vector<[#cir.int<-18446744073709551617> : !s128i, #cir.int<18446744073709551616> : !s128i,
+      #cir.int<-1> : !s128i, #cir.int<-170141183460469231731687303715884105728> : !s128i]> : !cir.vector<4 x !s128i>
+    %vec_2 = cir.const #cir.const_vector<[#cir.int<1> : !s128i, #cir.int<-18446744073709551616> : !s128i,
+      #cir.int<18446744073709551616> : !s128i, #cir.int<-170141183460469231731687303715884105728> : !s128i]> : !cir.vector<4 x !s128i>
+    %new_vec = cir.vec.cmp(lt, %vec_1, %vec_2) : !cir.vector<4 x !s128i>, !cir.vector<4 x !s128i>
+    cir.return %new_vec : !cir.vector<4 x !s128i>
+  }
+
+  // CHECK-LABEL: cir.func{{.*}} @fold_cmp_vector_s128_lt()
+  // CHECK-NEXT: %[[RES:.*]] = cir.const #cir.const_vector<[#cir.int<-1> : !s128i, #cir.int<0> : !s128i,
+  // CHECK-SAME: #cir.int<-1> : !s128i, #cir.int<0> : !s128i]> : !cir.vector<4 x !s128i>
+  // CHECK-NEXT: cir.return %[[RES]] : !cir.vector<4 x !s128i>
+
+  cir.func @fold_cmp_vector_s128_le() -> !cir.vector<4 x !s128i> {
+    %vec_1 = cir.const #cir.const_vector<[#cir.int<-18446744073709551617> : !s128i, #cir.int<18446744073709551616> : !s128i,
+      #cir.int<-1> : !s128i, #cir.int<-170141183460469231731687303715884105728> : !s128i]> : !cir.vector<4 x !s128i>
+    %vec_2 = cir.const #cir.const_vector<[#cir.int<1> : !s128i, #cir.int<-18446744073709551616> : !s128i,
+      #cir.int<18446744073709551616> : !s128i, #cir.int<-170141183460469231731687303715884105728> : !s128i]> : !cir.vector<4 x !s128i>
+    %new_vec = cir.vec.cmp(le, %vec_1, %vec_2) : !cir.vector<4 x !s128i>, !cir.vector<4 x !s128i>
+    cir.return %new_vec : !cir.vector<4 x !s128i>
+  }
+
+  // CHECK-LABEL: cir.func{{.*}} @fold_cmp_vector_s128_le()
+  // CHECK-NEXT: %[[RES:.*]] = cir.const #cir.const_vector<[#cir.int<-1> : !s128i, #cir.int<0> : !s128i,
+  // CHECK-SAME: #cir.int<-1> : !s128i, #cir.int<-1> : !s128i]> : !cir.vector<4 x !s128i>
+  // CHECK-NEXT: cir.return %[[RES]] : !cir.vector<4 x !s128i>
+
+  cir.func @fold_cmp_vector_s128_gt() -> !cir.vector<4 x !s128i> {
+    %vec_1 = cir.const #cir.const_vector<[#cir.int<-18446744073709551617> : !s128i, #cir.int<18446744073709551616> : !s128i,
+      #cir.int<-1> : !s128i, #cir.int<-170141183460469231731687303715884105728> : !s128i]> : !cir.vector<4 x !s128i>
+    %vec_2 = cir.const #cir.const_vector<[#cir.int<1> : !s128i, #cir.int<-18446744073709551616> : !s128i,
+      #cir.int<18446744073709551616> : !s128i, #cir.int<-170141183460469231731687303715884105728> : !s128i]> : !cir.vector<4 x !s128i>
+    %new_vec = cir.vec.cmp(gt, %vec_1, %vec_2) : !cir.vector<4 x !s128i>, !cir.vector<4 x !s128i>
+    cir.return %new_vec : !cir.vector<4 x !s128i>
+  }
+
+  // CHECK-LABEL: cir.func{{.*}} @fold_cmp_vector_s128_gt()
+  // CHECK-NEXT: %[[RES:.*]] = cir.const #cir.const_vector<[#cir.int<0> : !s128i, #cir.int<-1> : !s128i,
+  // CHECK-SAME: #cir.int<0> : !s128i, #cir.int<0> : !s128i]> : !cir.vector<4 x !s128i>
+  // CHECK-NEXT: cir.return %[[RES]] : !cir.vector<4 x !s128i>
+
+  cir.func @fold_cmp_vector_s128_ge() -> !cir.vector<4 x !s128i> {
+    %vec_1 = cir.const #cir.const_vector<[#cir.int<-18446744073709551617> : !s128i, #cir.int<18446744073709551616> : !s128i,
+      #cir.int<-1> : !s128i, #cir.int<-170141183460469231731687303715884105728> : !s128i]> : !cir.vector<4 x !s128i>
+    %vec_2 = cir.const #cir.const_vector<[#cir.int<1> : !s128i, #cir.int<-18446744073709551616> : !s128i,
+      #cir.int<18446744073709551616> : !s128i, #cir.int<-170141183460469231731687303715884105728> : !s128i]> : !cir.vector<4 x !s128i>
+    %new_vec = cir.vec.cmp(ge, %vec_1, %vec_2) : !cir.vector<4 x !s128i>, !cir.vector<4 x !s128i>
+    cir.return %new_vec : !cir.vector<4 x !s128i>
+  }
+
+  // CHECK-LABEL: cir.func{{.*}} @fold_cmp_vector_s128_ge()
+  // CHECK-NEXT: %[[RES:.*]] = cir.const #cir.const_vector<[#cir.int<0> : !s128i, #cir.int<-1> : !s128i,
+  // CHECK-SAME: #cir.int<0> : !s128i, #cir.int<-1> : !s128i]> : !cir.vector<4 x !s128i>
+  // CHECK-NEXT: cir.return %[[RES]] : !cir.vector<4 x !s128i>
 }
