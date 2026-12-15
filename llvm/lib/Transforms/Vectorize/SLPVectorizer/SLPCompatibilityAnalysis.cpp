@@ -740,7 +740,8 @@ bool InstructionsState::isExpandedOperand(Instruction *I, unsigned Idx) const {
   }
 }
 
-bool InstructionsState::isNonSchedulable(Value *V) const {
+bool InstructionsState::isNonSchedulable(Value *V,
+                                         InstrOrderCache &OrderCache) const {
   assert(valid() && "InstructionsState is invalid.");
   auto *I = dyn_cast<Instruction>(V);
   if (!HasCopyables)
@@ -751,14 +752,14 @@ bool InstructionsState::isNonSchedulable(Value *V) const {
   if (!IsRegion && getMainOp() == V)
     return false;
   if (isCopyableElement(V)) {
-    auto IsNonSchedulableCopyableElement = [this](Value *V) {
+    auto IsNonSchedulableCopyableElement = [this, &OrderCache](Value *V) {
       auto *I = dyn_cast<Instruction>(V);
       return !I || isa<PHINode>(I) || I->getParent() != MainOp->getParent() ||
              (doesNotNeedToBeScheduled(I) &&
               // If the copyable instructions comes after MainOp
               // (non-schedulable, but used in the block) - cannot vectorize
               // it, will possibly generate use before def.
-              !MainOp->comesBefore(I));
+              !OrderCache.comesBefore(MainOp, I));
     };
 
     return IsNonSchedulableCopyableElement(V);

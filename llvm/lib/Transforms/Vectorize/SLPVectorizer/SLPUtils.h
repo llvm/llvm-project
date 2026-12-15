@@ -18,13 +18,18 @@
 
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallBitVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
+#include "llvm/IR/BasicBlock.h"
+#include "llvm/IR/Instruction.h"
 #include "llvm/IR/Intrinsics.h"
+#include "llvm/Support/Compiler.h"
 
 #include <cstdint>
 #include <limits>
@@ -50,12 +55,103 @@ class ScalarEvolution;
 class SelectInst;
 class TargetLibraryInfo;
 class Type;
+class Use;
 class Value;
 } // namespace llvm
 
 namespace llvm::slpvectorizer {
 
 class SLPAnalysisCache;
+
+/// Caches per-block instruction order locally for the SLP vectorizer so that
+/// alternating IR mutations and order queries on large basic blocks avoid
+/// repeatedly renumbering the whole block.
+///
+/// Small blocks and blocks not re-queried after an edit delegate directly to
+/// Instruction::comesBefore(). Once a block with more than MinBlockSize
+/// instructions is queried with an invalid native order a second time, its
+/// instructions are numbered with wide gaps and maintained incrementally across
+/// insertions, moves, and removals.
+class LLVM_ABI_FOR_TEST InstrOrderCache {
+public:
+  static constexpr uint64_t Stride = 1ULL << 32;
+  static constexpr unsigned DefaultMinBlockSize = 256;
+
+  explicit InstrOrderCache(unsigned MinBlockSize = DefaultMinBlockSize)
+      : MinBlockSize(MinBlockSize) {}
+
+  /// Returns true if \p A strictly precedes \p B in their shared basic block.
+  bool comesBefore(const Instruction *A, const Instruction *B) {
+    assert(A && B && "Expected non-null instructions");
+    assert(A->getParent() && B->getParent() &&
+           "Instructions without parent block have no order");
+    assert(A->getParent() == B->getParent() &&
+           "Cross-block instruction order comparison is not allowed");
+    if (A->getParent()->isInstrOrderValid())
+      return A->comesBefore(B);
+    return comesBeforeSlow(A, B);
+  }
+
+  /// Returns true if \p Def dominates \p User, using the cached block order for
+  /// same-block checks.
+  bool dominates(const DominatorTree &DT, const Value *Def,
+                 const Instruction *User);
+
+  /// Returns true if \p Def dominates \p U, using the cached block order for
+  /// same-block checks.
+  bool dominates(const DominatorTree &DT, const Value *Def, const Use &U);
+
+  /// Updates the cached order after \p I has been inserted into its parent
+  /// block.
+  void onInsert(const Instruction *I) {
+    if (!Blocks.empty())
+      assignOrder(I);
+  }
+
+  /// Updates the cached order after \p I has been moved from \p OldBB to its
+  /// current parent block.
+  void onMove(const Instruction *I, const BasicBlock *OldBB) {
+    if (Blocks.empty())
+      return;
+    if (OldBB != I->getParent())
+      eraseFromBlock(I, OldBB);
+    assignOrder(I);
+  }
+
+  /// Removes \p I from the cached order of \p BB (or I->getParent() if null).
+  void onRemove(const Instruction *I, const BasicBlock *BB = nullptr) {
+    if (!Blocks.empty())
+      eraseFromBlock(I, BB ? BB : I->getParent());
+  }
+
+  /// Drops any cached order for \p BB.
+  void invalidate(const BasicBlock *BB) {
+    if (!Blocks.empty())
+      Blocks.erase(BB);
+  }
+
+  /// Returns true if \p BB currently has a local cached order.
+  bool hasCachedOrder(const BasicBlock *BB) const {
+    return Blocks.contains(BB);
+  }
+
+  /// Asserts that every cached block matches its instruction list in strictly
+  /// ascending order.
+  void verify() const;
+
+private:
+  using OrderMap = DenseMap<const Instruction *, uint64_t>;
+
+  bool comesBeforeSlow(const Instruction *A, const Instruction *B);
+  void buildBlockOrder(const BasicBlock *BB);
+  void assignOrder(const Instruction *I);
+  bool rebalanceAround(const Instruction *I, OrderMap &Order);
+  void eraseFromBlock(const Instruction *I, const BasicBlock *BB);
+
+  unsigned MinBlockSize;
+  DenseMap<const BasicBlock *, OrderMap> Blocks;
+  SmallPtrSet<const BasicBlock *, 4> SeenInvalidated;
+};
 
 /// Limit of the number of uses for potentially transformed instructions/values,
 /// used in checks to avoid compile-time explode.
@@ -315,7 +411,7 @@ Value *createExtractVector(IRBuilderBase &Builder, Value *Vec,
 /// of \p InsertPt. Returns false if \p I precedes \p InsertPt and has too many
 /// uses to check.
 bool dominatesAllUses(const DominatorTree &DT, const Instruction &InsertPt,
-                      const Instruction &I);
+                      const Instruction &I, InstrOrderCache &OrderCache);
 
 /// \returns the division of \p X by \p Y in the block \p BB, paired with the
 /// remainder \p Opcode of the same operands, for which \p Pred holds, or
@@ -550,7 +646,8 @@ Value *buildBitPack(IRBuilderBase &Builder, Value *X, const BitPackInfo &Info,
 /// one is killed together with the scalar, so the variable is undefined up to
 /// \p To. The clone is skipped if it would pass a record of the same variable,
 /// otherwise the variable would show a stale value.
-void redirectDbgValues(Instruction &From, Value &To);
+void redirectDbgValues(Instruction &From, Value &To,
+                       InstrOrderCache &OrderCache);
 /// \returns true if \p IE1 is inserted before \p IE2 in their build-vector
 /// chain. Both must have constant insert indices and belong to one chain.
 bool isFirstInsertElement(const InsertElementInst *IE1,

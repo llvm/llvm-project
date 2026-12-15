@@ -193,6 +193,22 @@ static std::pair<size_t, size_t> generateKeySubkey(
 
 struct SLPGraphView;
 
+/// IRBuilder inserter that keeps an InstrOrderCache updated on insertions.
+struct OrderTrackingInserter : public IRBuilderDefaultInserter {
+  slpvectorizer::InstrOrderCache *OrderCache = nullptr;
+
+  explicit OrderTrackingInserter(
+      slpvectorizer::InstrOrderCache *OrderCache = nullptr)
+      : OrderCache(OrderCache) {}
+
+  void InsertHelper(Instruction *I, const Twine &Name,
+                    BasicBlock::iterator InsertPt) const {
+    IRBuilderDefaultInserter::InsertHelper(I, Name, InsertPt);
+    if (OrderCache && InsertPt.isValid())
+      OrderCache->onInsert(I);
+  }
+};
+
 /// Bottom Up SLP Vectorizer.
 class slpvectorizer::BoUpSLP {
   class TreeEntry;
@@ -243,7 +259,8 @@ public:
       : Opts(Opts), AA(Aa), BatchAA(std::in_place, *Aa), F(Func), SE(Se),
         TTI(Tti), TLI(TLi), LI(Li), DT(Dt), AC(AC), DB(DB), DL(DL), ORE(ORE),
         CostKind(getSLPCostKind(Func)),
-        Builder(Se->getModule(), TargetFolder(*DL)) {
+        Builder(Se->getModule(), TargetFolder(*DL),
+                OrderTrackingInserter(&OrderCache)) {
     CodeMetrics::collectEphemeralValues(F, AC, EphValues);
     // Use the vector register size specified by the target unless overridden
     // by a command-line option.
@@ -2119,6 +2136,14 @@ public:
   /// the function.
   SLPAnalysisCache &getAnalysisCache() const { return Cache; }
 
+  /// Returns true if \p A strictly precedes \p B in their shared basic block.
+  bool comesBefore(const Instruction *A, const Instruction *B) const {
+    return OrderCache.comesBefore(A, B);
+  }
+
+  /// Returns the local instruction order cache for this vectorizer instance.
+  InstrOrderCache &getInstrOrderCache() const { return OrderCache; }
+
   /// Checks if the value is used only by the assume-like intrinsics.
   bool isEphemeralValue(const Value *V) const { return EphValues.contains(V); }
 
@@ -2169,6 +2194,7 @@ public:
                                              cast<Instruction>(U.getUser()));
                                        })) &&
              "trying to erase instruction with users.");
+      OrderCache.onRemove(I);
       I->removeFromParent();
       SE->forgetValue(I);
     }
@@ -2211,6 +2237,7 @@ public:
             DeadInsts.push_back(OpI);
       }
 
+      OrderCache.onRemove(VI);
       VI->removeFromParent();
       eraseInstruction(VI);
       SE->forgetValue(VI);
@@ -3445,7 +3472,8 @@ private:
           isVectorLikeInstWithConstOps(S.getMainOp()) ||
           (!S.areInstructionsWithCopyableElements() &&
            doesNotNeedToSchedule(VL)) ||
-          all_of(VL, [&](Value *V) { return S.isNonSchedulable(V); }))
+          all_of(VL,
+                 [&](Value *V) { return S.isNonSchedulable(V, OrderCache); }))
         Last->setDoesNotNeedToSchedule();
       SmallPtrSet<Value *, 4> Processed;
       for (Value *V : make_filter_range(
@@ -3477,7 +3505,7 @@ private:
         auto *BundleMember = Bundle.getBundle().begin();
         SmallPtrSet<Value *, 4> Processed;
         for (Value *V : VL) {
-          if (S.isNonSchedulable(V) || !Processed.insert(V).second)
+          if (S.isNonSchedulable(V, OrderCache) || !Processed.insert(V).second)
             continue;
           ++BundleMember;
         }
@@ -4712,9 +4740,11 @@ private:
   /// extractelements/insertelements only or nodes with instructions, with
   /// uses/operands outside of the block.
   struct BlockScheduling {
-    BlockScheduling(BasicBlock *BB, int ScheduleRegionSizeLimit)
+    BlockScheduling(BasicBlock *BB, int ScheduleRegionSizeLimit,
+                    InstrOrderCache &OrderCache)
         : BB(BB), ChunkSize(BB->size()), ChunkPos(ChunkSize),
-          ScheduleRegionSizeLimit(ScheduleRegionSizeLimit) {}
+          ScheduleRegionSizeLimit(ScheduleRegionSizeLimit),
+          OrderCache(OrderCache) {}
 
     void clear() {
       ScheduledBundles.clear();
@@ -5646,7 +5676,7 @@ private:
         return;
 
       assert(ScheduleStart->getParent() == ScheduleEnd->getParent() &&
-             ScheduleStart->comesBefore(ScheduleEnd) &&
+             OrderCache.comesBefore(ScheduleStart, ScheduleEnd) &&
              "Not a valid scheduling region?");
 
       for (auto *I = ScheduleStart; I != ScheduleEnd; I = I->getNextNode()) {
@@ -5879,6 +5909,8 @@ private:
     /// Make sure that the initial SchedulingRegionID is greater than the
     /// initial SchedulingRegionID in ScheduleData (which is 0).
     int SchedulingRegionID = 1;
+
+    InstrOrderCache &OrderCache;
   };
 
   /// Attaches the BlockScheduling structures to basic blocks. Storage and
@@ -5925,8 +5957,11 @@ private:
   unsigned MaxVecRegSize; // This is set by TTI or overridden by cl::opt.
   unsigned MinVecRegSize; // Set by cl::opt (default: 128).
 
+  /// Local instruction order cache kept in sync across SLP edits.
+  mutable InstrOrderCache OrderCache;
+
   /// Instruction builder to construct the vectorized tree.
-  IRBuilder<TargetFolder> Builder;
+  IRBuilder<TargetFolder, OrderTrackingInserter> Builder;
 };
 
 template <> struct llvm::DenseMapInfo<BoUpSLP::EdgeInfo> {
@@ -6692,7 +6727,7 @@ BoUpSLP::LoadsState BoUpSLP::canVectorizeLoads(
   // The undef and poison lanes are covered by a single wide load of the
   // consecutive loads.
   if (any_of(VL, IsaPred<UndefValue>))
-    return canWidenLoadsOverUndefLanes(VL, *DL, *SE, *AC, *DT, *TLI)
+    return canWidenLoadsOverUndefLanes(VL, *DL, *SE, *AC, *DT, *TLI, OrderCache)
                ? LoadsState::Vectorize
                : LoadsState::Gather;
 
@@ -7316,7 +7351,7 @@ BoUpSLP::getReorderingData(const TreeEntry &TE, bool TopToBottom,
         if (UserBVHead[I1]->getParent() != UserBVHead[I2]->getParent())
           return CompareByBasicBlocks(UserBVHead[I1]->getParent(),
                                       UserBVHead[I2]->getParent());
-        return UserBVHead[I1]->comesBefore(UserBVHead[I2]);
+        return OrderCache.comesBefore(UserBVHead[I1], UserBVHead[I2]);
       }
       if (EE1 && !EE2)
         return true;
@@ -7336,7 +7371,7 @@ BoUpSLP::getReorderingData(const TreeEntry &TE, bool TopToBottom,
         if (Inst1 && Inst2) {
           if (Inst1->getParent() != Inst2->getParent())
             return CompareByBasicBlocks(Inst1->getParent(), Inst2->getParent());
-          return Inst1->comesBefore(Inst2);
+          return OrderCache.comesBefore(Inst1, Inst2);
         }
         if (!P1 && P2)
           return false;
@@ -8653,7 +8688,8 @@ void BoUpSLP::buildExternalUses(
       const SCEV *ScalarSCEV = SE->getSCEV(Scalar);
       if (isa<SCEVConstant>(ScalarSCEV) ||
           none_of(Strides, [&](const auto &Stride) {
-            return DT->dominates(Scalar, Stride.second->getTerminator()) &&
+            return OrderCache.dominates(*DT, Scalar,
+                                        Stride.second->getTerminator()) &&
                    SCEVExprContains(Stride.first, [ScalarSCEV](const SCEV *S) {
                      return S == ScalarSCEV;
                    });
@@ -13288,7 +13324,8 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
   BasicBlock *BB = VL0->getParent();
   auto &BSRef = BlocksSchedules[BB];
   if (!BSRef)
-    BSRef = std::make_unique<BlockScheduling>(BB, Opts.slp_schedule_budget);
+    BSRef = std::make_unique<BlockScheduling>(BB, Opts.slp_schedule_budget,
+                                              OrderCache);
 
   BlockScheduling &BS = *BSRef;
   TreeBlocksSchedules.insert(&BS);
@@ -17647,7 +17684,7 @@ InstructionCost BoUpSLP::getPairedDivisionsCost(const TreeEntry *E,
     Instruction *Div = findPairedDivision(
         Opcode, X, Y, InsertPt.getParent(), [&](Instruction *I) {
           return !is_contained(make_first_range(Divs), I) && isOutOfTree(I) &&
-                 dominatesAllUses(*DT, InsertPt, *I);
+                 dominatesAllUses(*DT, InsertPt, *I, OrderCache);
         });
     if (!Div)
       continue;
@@ -20009,7 +20046,7 @@ InstructionCost BoUpSLP::getSpillCost() {
     auto CanMoveAbove = [&](const Instruction *UserI) {
       return !isa<PHINode>(UserI) &&
              UserI->getParent() == It->second->getParent() &&
-             UserI->getPrevNode() && UserI->comesBefore(It->second);
+             UserI->getPrevNode() && OrderCache.comesBefore(UserI, It->second);
     };
     if (EU.User) {
       if (auto *UserI = cast<Instruction>(EU.User); CanMoveAbove(UserI)) {
@@ -20049,7 +20086,8 @@ InstructionCost BoUpSLP::getSpillCost() {
       auto It = EntriesToInsertionPoint.find(OpTE);
       if (It == EntriesToInsertionPoint.end() ||
           It->second->getParent() != Pos->getParent() ||
-          !Pos->comesBefore(It->second) || Shared.DeletedNodes.contains(OpTE) ||
+          !OrderCache.comesBefore(Pos, It->second) ||
+          Shared.DeletedNodes.contains(OpTE) ||
           Shared.TransformedToGatherNodes.contains(OpTE))
         return;
       It->second = Pos;
@@ -20111,10 +20149,10 @@ InstructionCost BoUpSLP::getSpillCost() {
             continue;
           End = BB->getTerminator();
         }
-        if (End->comesBefore(Pos))
+        if (OrderCache.comesBefore(End, Pos))
           continue;
         Instruction *&Until = ReusedUntil[TE];
-        if (!Until || Until->comesBefore(End))
+        if (!Until || OrderCache.comesBefore(Until, End))
           Until = End;
       }
     }
@@ -20166,7 +20204,7 @@ InstructionCost BoUpSLP::getSpillCost() {
       const bool NoCallsInCachedRange = It->second.getInt() != 0;
       if (Checked == First)
         return NoCallsInCachedRange;
-      if (Checked->comesBefore(First))
+      if (OrderCache.comesBefore(Checked, First))
         // In every cached state (full clean scan, call-found, or
         // budget-exhausted) the region strictly above `Checked` up to `Last`
         // was inspected and proved call-free. Since `First` is above
@@ -20174,7 +20212,7 @@ InstructionCost BoUpSLP::getSpillCost() {
         // call-free region, regardless of whether bit is 0 or 1.
         return true;
       Last = Checked;
-    } else if (Last->comesBefore(First)) {
+    } else if (OrderCache.comesBefore(Last, First)) {
       // Empty range.
       return true;
     }
@@ -22626,7 +22664,7 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
         (DT->dominates(NodeUI, NodeEUI) || !DT->dominates(NodeEUI, NodeUI)))
       return false;
     if (TEInsertPt->getParent() == InsertBlock &&
-        TEInsertPt->comesBefore(InsertPt))
+        OrderCache.comesBefore(TEInsertPt, InsertPt))
       return false;
     return true;
   };
@@ -23918,7 +23956,7 @@ Instruction &BoUpSLP::getLastInstructionInBundle(const TreeEntry *E) {
   if (E->RegionEntry) {
     for (Instruction *I : make_isa_range<Instruction>(E->Scalars))
       if (I->getParent() == E->RegionEntry && !E->isCopyableElement(I) &&
-          (!Res || I->comesBefore(Res)))
+          (!Res || OrderCache.comesBefore(I, Res)))
         Res = I;
     assert(Res && E->doesNotNeedToSchedule() &&
            "Expected a non-scheduled node with a scalar in the region entry.");
@@ -23961,7 +23999,7 @@ Instruction &BoUpSLP::getLastInstructionInBundle(const TreeEntry *E) {
       if (E->isCopyableElement(I))
         continue;
       if (LastInst->getParent() == I->getParent()) {
-        if (LastInst->comesBefore(I))
+        if (OrderCache.comesBefore(LastInst, I))
           LastInst = I;
         continue;
       }
@@ -24000,7 +24038,7 @@ Instruction &BoUpSLP::getLastInstructionInBundle(const TreeEntry *E) {
       if (E->isCopyableElement(I))
         continue;
       if (FirstInst->getParent() == I->getParent()) {
-        if (I->comesBefore(FirstInst))
+        if (OrderCache.comesBefore(I, FirstInst))
           FirstInst = I;
         continue;
       }
@@ -24035,7 +24073,8 @@ Instruction &BoUpSLP::getLastInstructionInBundle(const TreeEntry *E) {
         auto *I = dyn_cast_if_present<Instruction>(E->VectorizedValue);
         if (!I)
           I = &getLastInstructionInBundle(E);
-        if (Res->getParent() == I->getParent() && Res->comesBefore(I))
+        if (Res->getParent() == I->getParent() &&
+            OrderCache.comesBefore(Res, I))
           Res = I;
       }
     }
@@ -26990,7 +27029,8 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
           continue;
         // The scheduling may move the bundle after the uses of the division,
         // then the division needs the extracts of its operands.
-        if (!dominatesAllUses(*DT, getLastInstructionInBundle(E), *I)) {
+        if (!dominatesAllUses(*DT, getLastInstructionInBundle(E), *I,
+                              OrderCache)) {
           copy_if(Shared.PairedDivisionUses,
                   std::back_inserter(Shared.ExternalUses),
                   [I = I](const ExternalUser &EU) { return EU.User == I; });
@@ -27083,6 +27123,8 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
           SCEVExpander Expander(*SE, "strided-load-vec");
           Stride = Expander.expandCodeFor(StrideSCEV, StrideSCEV->getType(),
                                           &*Builder.GetInsertPoint());
+          for (Instruction *I : Expander.getAllInsertedInstructions())
+            OrderCache.invalidate(I->getParent());
         }
         Value *NewStride =
             Builder.CreateIntCast(Stride, StrideTy, /*isSigned=*/true);
@@ -28105,6 +28147,9 @@ void BoUpSLP::versionBlocksForRuntimeChecks() {
   ChkBuilder.SetCurrentDebugLocation(Term->getDebugLoc());
   SCEVExpander Exp(*SE, "slp.rtcheck");
   Value *Cond = emitRuntimeAliasCheck(ChkBuilder, Exp);
+  OrderCache.invalidate(BB);
+  for (Instruction *I : Exp.getAllInsertedInstructions())
+    OrderCache.invalidate(I->getParent());
 
   // Clone the body into the scalar fallback block, in the original program
   // order (RTOrigBodyOrder).
@@ -28354,7 +28399,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
           continue;
         if (isa<PHINode>(UI) || UI->getParent() != InsertPt->getParent())
           continue;
-        if (UI->comesBefore(InsertPt))
+        if (OrderCache.comesBefore(UI, InsertPt))
           InsertPt = UI;
       }
       Builder.SetInsertPoint(InsertPt);
@@ -28365,9 +28410,11 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
     Value *Vec = vectorizeTree(TE);
     if (auto *VecI = dyn_cast<Instruction>(Vec);
         VecI && VecI->getParent() == Builder.GetInsertBlock() &&
-        Builder.GetInsertPoint()->comesBefore(VecI))
+        OrderCache.comesBefore(&*Builder.GetInsertPoint(), VecI)) {
       VecI->moveBeforePreserving(*Builder.GetInsertBlock(),
                                  Builder.GetInsertPoint());
+      OrderCache.onMove(VecI, Builder.GetInsertBlock());
+    }
     if (Vec->getType() != PrevVec->getType()) {
       assert(Vec->getType()->isIntOrIntVectorTy() &&
              PrevVec->getType()->isIntOrIntVectorTy() &&
@@ -28502,14 +28549,16 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
       }
       Sh->replaceAllUsesWith(RHS);
       Fr->replaceAllUsesWith(LHS);
+      OrderCache.onRemove(Sh);
       Sh->eraseFromParent();
+      OrderCache.onRemove(Fr);
       Fr->eraseFromParent();
       continue;
     }
     auto *RHSSh = dyn_cast<ShuffleVectorInst>(RHS);
     auto *LHSI = dyn_cast<Instruction>(LHS);
     if (!RHSSh || !is_contained(RHSSh->operands(), LHS) ||
-        (LHSI && !DT->dominates(LHSI, RHSSh)) ||
+        (LHSI && !OrderCache.dominates(*DT, LHSI, RHSSh)) ||
         !all_of(seq<unsigned>(VF), [&](unsigned Lane) {
           if (!IsFrozenLane(Lane))
             return true;
@@ -28520,9 +28569,12 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
           return RHSSh->getOperand(OpIdx) == LHS && Idx % VF == Lane;
         }))
       continue;
+    BasicBlock *FrOldBB = Fr->getParent();
     Fr->moveBefore(RHSSh->getIterator());
+    OrderCache.onMove(Fr, FrOldBB);
     RHSSh->replaceUsesOfWith(LHS, Fr);
     Sh->replaceAllUsesWith(RHSSh);
+    OrderCache.onRemove(Sh);
     Sh->eraseFromParent();
   }
   Shared.ExpandedOperandFreezes.clear();
@@ -28623,7 +28675,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
             if (auto *I = dyn_cast<Instruction>(PrevV);
                 I && !ReplaceInst &&
                 Builder.GetInsertPoint() != Builder.GetInsertBlock()->end() &&
-                Builder.GetInsertPoint()->comesBefore(I)) {
+                OrderCache.comesBefore(&*Builder.GetInsertPoint(), I)) {
               // For struct extracts the cached extractelement depends on a
               // cached extractvalue (FieldVec). Move FieldVec up first so it
               // still dominates the relocated extractelement after the move.
@@ -28636,16 +28688,24 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
                     if (auto *FieldI = dyn_cast<Instruction>(BBIt->second);
                         FieldI &&
                         FieldI->getParent() == Builder.GetInsertBlock() &&
-                        Builder.GetInsertPoint()->comesBefore(FieldI))
+                        OrderCache.comesBefore(&*Builder.GetInsertPoint(),
+                                               FieldI)) {
                       FieldI->moveBefore(*Builder.GetInsertBlock(),
                                          Builder.GetInsertPoint());
+                      OrderCache.onMove(FieldI, Builder.GetInsertBlock());
+                    }
                   }
                 }
               }
+              BasicBlock *OldBB = I->getParent();
               I->moveBefore(*Builder.GetInsertPoint()->getParent(),
                             Builder.GetInsertPoint());
-              if (auto *CI = dyn_cast<Instruction>(EEIt->second.second))
+              OrderCache.onMove(I, OldBB);
+              if (auto *CI = dyn_cast<Instruction>(EEIt->second.second)) {
+                BasicBlock *CIOldBB = CI->getParent();
                 CI->moveAfter(I);
+                OrderCache.onMove(CI, CIOldBB);
+              }
             }
             Ex = PrevV;
             ExV = EEIt->second.second ? EEIt->second.second : Ex;
@@ -28662,6 +28722,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
             } else {
               auto *CloneInst = Inst->clone();
               CloneInst->insertBefore(Inst->getIterator());
+              OrderCache.onInsert(CloneInst);
               if (Inst->hasName())
                 CloneInst->takeName(Inst);
               Ex = CloneInst;
@@ -28674,7 +28735,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
               V = ETEs.front()->VectorizedValue;
             if (auto *IV = dyn_cast<Instruction>(V);
                 !IV || IV == Vec || IV->getParent() != IVec->getParent() ||
-                IV->comesBefore(IVec))
+                OrderCache.comesBefore(IV, IVec))
               Ex = Builder.CreateExtractElement(V, ES->getIndexOperand());
             else
               Ex = Builder.CreateExtractElement(Vec, ExternalUse.Lane);
@@ -28705,11 +28766,14 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
                 StructFieldExtracts[FieldKey][EVBB] = FieldVec;
               } else if (auto *FieldI = dyn_cast<Instruction>(FieldVec);
                          FieldI && Builder.GetInsertPoint() != EVBB->end() &&
-                         Builder.GetInsertPoint()->comesBefore(FieldI)) {
+                         OrderCache.comesBefore(&*Builder.GetInsertPoint(),
+                                                FieldI)) {
                 // Cached extractvalue is below the current insertion point;
                 // move it up so the extractelement we are about to emit can
                 // use it.
+                BasicBlock *FieldOldBB = FieldI->getParent();
                 FieldI->moveBefore(*EVBB, Builder.GetInsertPoint());
+                OrderCache.onMove(FieldI, FieldOldBB);
               }
               Vec = FieldVec;
             }
@@ -28736,7 +28800,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
           ScalarToEEs[Key].try_emplace(I ? I->getParent() : &F->getEntryBlock(),
                                        std::make_pair(Ex, ExV));
           if (Inst && ExV != Inst && ExV->getType() == Inst->getType())
-            redirectDbgValues(*Inst, *ExV);
+            redirectDbgValues(*Inst, *ExV, OrderCache);
         }
         // The then branch of the previous if may produce constants, since 0
         // operand might be a constant.
@@ -28843,7 +28907,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
             auto Key = std::make_pair(Vec, ScalarTy);
             auto VecIt = VectorCasts.find(Key);
             if (VecIt == VectorCasts.end() ||
-                !DT->dominates(VecIt->second, VU)) {
+                !OrderCache.dominates(*DT, VecIt->second, VU)) {
               IRBuilderBase::InsertPointGuard Guard(Builder);
               if (auto *IVec = dyn_cast<PHINode>(Vec)) {
                 if (IVec->getParent()->isLandingPad())
@@ -28928,7 +28992,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
           if (UserI->getOpcode() == EI.UserTE->getOpcode() &&
               EI.EdgeIdx < UserI->getNumOperands() &&
               UserI->getOperand(EI.EdgeIdx) == Scalar &&
-              DT->dominates(CEVec, UserI)) {
+              OrderCache.dominates(*DT, CEVec, UserI)) {
             NewInst = Builder.CreateExtractElement(
                 CEVec, CE->findLaneForValue(Scalar));
             GatherShuffleExtractSeq.insert(cast<Instruction>(NewInst));
@@ -29046,8 +29110,11 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
     for (Instruction *II : reverse(Inserts)) {
       II->replaceUsesOfWith(II->getOperand(0), NewInst);
       if (auto *NewI = dyn_cast<Instruction>(NewInst))
-        if (II->getParent() == NewI->getParent() && II->comesBefore(NewI))
+        if (II->getParent() == NewI->getParent() &&
+            OrderCache.comesBefore(II, NewI)) {
           II->moveAfter(NewI);
+          OrderCache.onMove(II, II->getParent());
+        }
       NewInst = II;
     }
     LastInsert->replaceAllUsesWith(NewInst);
@@ -29324,7 +29391,9 @@ void BoUpSLP::optimizeGatherSequence() {
       continue;
 
     // We can hoist this instruction. Move it to the pre-header.
+    BasicBlock *OldBB = I->getParent();
     I->moveBefore(PreHeader->getTerminator()->getIterator());
+    OrderCache.onMove(I, OldBB);
     CSEBlocks.insert(PreHeader);
   }
 
@@ -29434,7 +29503,9 @@ void BoUpSLP::optimizeGatherSequence() {
             GatherShuffleExtractSeq.contains(V) &&
             IsIdenticalOrLessDefined(V, &In, NewMask) &&
             DT->dominates(In.getParent(), V->getParent())) {
+          BasicBlock *OldBB = In.getParent();
           In.moveAfter(V);
+          OrderCache.onMove(&In, OldBB);
           V->replaceAllUsesWith(&In);
           eraseInstruction(V);
           if (auto *SI = dyn_cast<ShuffleVectorInst>(&In))
@@ -29460,7 +29531,7 @@ BoUpSLP::ScheduleBundle &BoUpSLP::BlockScheduling::buildBundle(
   auto &BundlePtr =
       ScheduledBundlesList.emplace_back(std::make_unique<ScheduleBundle>());
   for (Value *V : make_filter_range(
-           VL, [&](Value *V) { return !S.isNonSchedulable(V); })) {
+           VL, [&](Value *V) { return !S.isNonSchedulable(V, OrderCache); })) {
     auto *I = cast<Instruction>(V);
     if (S.isCopyableElement(V)) {
       // Add a copyable element model.
@@ -29496,7 +29567,7 @@ BoUpSLP::BlockScheduling::tryScheduleBundle(ArrayRef<Value *> VL, BoUpSLP *SLP,
   bool HasCopyables = S.areInstructionsWithCopyableElements();
   bool DoesNotRequireScheduling =
       (!HasCopyables && doesNotNeedToSchedule(VL)) ||
-      all_of(VL, [&](Value *V) { return S.isNonSchedulable(V); });
+      all_of(VL, [&](Value *V) { return S.isNonSchedulable(V, OrderCache); });
   if (S.areInstructionsWithCopyableElements() && EI && EI.UserTE->hasState() &&
       EI.UserTE->hasCopyableElements() &&
       EI.UserTE->getMainOp()->getParent() == S.getMainOp()->getParent() &&
@@ -29619,7 +29690,7 @@ BoUpSLP::BlockScheduling::tryScheduleBundle(ArrayRef<Value *> VL, BoUpSLP *SLP,
               return TE.get() != EI.UserTE && !TE->isGather() &&
                      TE->hasCopyableElements() && TE->isCopyableElement(I) &&
                      TE->getMainOp()->getParent() == I->getParent() &&
-                     TE->getOperations().isNonSchedulable(I);
+                     TE->getOperations().isNonSchedulable(I, OrderCache);
             });
       }))
     return std::nullopt;
@@ -29630,7 +29701,7 @@ BoUpSLP::BlockScheduling::tryScheduleBundle(ArrayRef<Value *> VL, BoUpSLP *SLP,
   if (HasCopyables &&
       any_of(make_isa_range<Instruction>(VL), [&](Instruction *I) {
         return I->getParent() == BB && !isa<PHINode>(I) &&
-               S.isCopyableElement(I) && S.isNonSchedulable(I) &&
+               S.isCopyableElement(I) && S.isNonSchedulable(I, OrderCache) &&
                (SLP->isVectorized(I) || !SLP->getSplitTreeEntries(I).empty());
       }))
     return std::nullopt;
@@ -29687,7 +29758,7 @@ BoUpSLP::BlockScheduling::tryScheduleBundle(ArrayRef<Value *> VL, BoUpSLP *SLP,
   if (S.areInstructionsWithCopyableElements() && EI.UserTE &&
       EI.UserTE->State == TreeEntry::SplitVectorize &&
       any_of(VL, [&](Value *V) {
-        return !S.isNonSchedulable(V) && S.isCopyableElement(V);
+        return !S.isNonSchedulable(V, OrderCache) && S.isCopyableElement(V);
       }))
     return std::nullopt;
 
@@ -29902,7 +29973,7 @@ BoUpSLP::BlockScheduling::tryScheduleBundle(ArrayRef<Value *> VL, BoUpSLP *SLP,
   // Make sure that the scheduling region contains all
   // instructions of the bundle.
   for (Value *V : make_filter_range(
-           VL, [&](Value *V) { return !S.isNonSchedulable(V); })) {
+           VL, [&](Value *V) { return !S.isNonSchedulable(V, OrderCache); })) {
     if (!extendSchedulingRegion(V, S)) {
       // If the scheduling region got new instructions at the lower end (or it
       // is a new region for the first bundle). This makes it necessary to
@@ -29918,7 +29989,7 @@ BoUpSLP::BlockScheduling::tryScheduleBundle(ArrayRef<Value *> VL, BoUpSLP *SLP,
 
   bool ReSchedule = false;
   for (Value *V : make_filter_range(
-           VL, [&](Value *V) { return !S.isNonSchedulable(V); })) {
+           VL, [&](Value *V) { return !S.isNonSchedulable(V, OrderCache); })) {
     SmallVector<ScheduleCopyableData *> CopyableData =
         getScheduleCopyableData(cast<Instruction>(V));
     if (!CopyableData.empty()) {
@@ -29975,8 +30046,9 @@ BoUpSLP::BlockScheduling::tryScheduleBundle(ArrayRef<Value *> VL, BoUpSLP *SLP,
     cancelScheduling(Bundle);
     ScheduledBundlesList.pop_back();
     SmallVector<ScheduleData *> ControlDependentMembers;
-    for (Value *V : make_filter_range(
-             VL, [&](Value *V) { return !S.isNonSchedulable(V); })) {
+    for (Value *V : make_filter_range(VL, [&](Value *V) {
+           return !S.isNonSchedulable(V, OrderCache);
+         })) {
       auto *I = cast<Instruction>(V);
       if (S.isExpandedBinOp(I)) {
         for (Value *Op : I->operands()) {
@@ -30759,8 +30831,10 @@ void BoUpSLP::scheduleBlock(const BoUpSLP &R, BlockScheduling *BS) {
         if ((IsCopyable && BS->getScheduleData(PickedInst)) ||
             (!IsCopyable && !Scheduled.insert(PickedInst).second))
           continue;
-        if (PickedInst->getNextNode() != LastScheduledInst)
+        if (PickedInst->getNextNode() != LastScheduledInst) {
           PickedInst->moveAfter(LastScheduledInst->getPrevNode());
+          OrderCache.onMove(PickedInst, BS->BB);
+        }
         LastScheduledInst = PickedInst;
       }
       if (Bundle->getTreeEntry()->hasCopyableElements()) {
@@ -30770,16 +30844,21 @@ void BoUpSLP::scheduleBlock(const BoUpSLP &R, BlockScheduling *BS) {
           if (!I->hasOneUse() && Bundle->getTreeEntry()->isCopyableElement(I) &&
               I->getParent() == MainOp->getParent() &&
               doesNotNeedToBeScheduled(I) &&
-              !Bundle->getTreeEntry()->getOperations().isNonSchedulable(I))
+              !Bundle->getTreeEntry()->getOperations().isNonSchedulable(
+                  I, OrderCache)) {
             I->moveBeforePreserving(LastScheduledInst->getIterator());
+            OrderCache.onMove(I, BS->BB);
+          }
       }
       Candidate.EntryToLastInstruction.try_emplace(Bundle->getTreeEntry(),
                                                    LastScheduledInst);
     } else {
       auto *SD = cast<ScheduleData>(Picked);
       Instruction *PickedInst = SD->getInst();
-      if (PickedInst->getNextNode() != LastScheduledInst)
+      if (PickedInst->getNextNode() != LastScheduledInst) {
         PickedInst->moveAfter(LastScheduledInst->getPrevNode());
+        OrderCache.onMove(PickedInst, BS->BB);
+      }
       LastScheduledInst = PickedInst;
     }
     auto Invalid = InstructionsState::invalid();
@@ -34936,13 +35015,16 @@ public:
           ConstantVector::getSplat(VecTy->getElementCount(), Identity);
       auto *VAcc = PHINode::Create(VecTy, Phi->getNumIncomingValues(),
                                    "slprdx.acc", Phi->getIterator());
+      R.getInstrOrderCache().onInsert(VAcc);
       SmallDenseMap<BasicBlock *, Value *> InitVecs;
       for (auto [IncV, B] : make_filter_range(
                zip(Phi->incoming_values(), Phi->blocks()),
                [&](const auto &P) { return std::get<0>(P) != Root; })) {
         Value *&InitVec = InitVecs[B];
         if (!InitVec) {
-          IRBuilder<> EB(B->getTerminator());
+          IRBuilder<ConstantFolder, OrderTrackingInserter> EB(
+              B->getTerminator()->getIterator(), ConstantFolder(),
+              OrderTrackingInserter(&R.getInstrOrderCache()));
           InitVec = EB.CreateInsertElement(IdVec, IncV, EB.getInt32(0),
                                            "slprdx.init");
         }
@@ -34977,11 +35059,14 @@ public:
         unsigned NumIncoming = ExitPhi->getNumIncomingValues();
         auto *VExit = PHINode::Create(VecTy, NumIncoming, "slprdx.exit",
                                       ExitPhi->getIterator());
+        R.getInstrOrderCache().onInsert(VExit);
         PHINode *FromLoop = nullptr;
         if (any_of(ExitPhi->incoming_values(),
-                   [this](Value *V) { return V != Root; }))
+                   [this](Value *V) { return V != Root; })) {
           FromLoop = PHINode::Create(Builder.getInt1Ty(), NumIncoming,
                                      "slprdx.fromloop", ExitPhi->getIterator());
+          R.getInstrOrderCache().onInsert(FromLoop);
+        }
         Value *VecPoison = PoisonValue::get(VecTy);
         for (auto [V, B] : zip(ExitPhi->incoming_values(), ExitPhi->blocks())) {
           bool IsRoot = V == Root;
@@ -34990,7 +35075,9 @@ public:
             FromLoop->addIncoming(Builder.getInt1(IsRoot), B);
         }
         ExitPhi->replaceUsesOfWith(Root, Poison);
-        IRBuilder<> XB(&*ExitPhi->getParent()->getFirstInsertionPt());
+        IRBuilder<ConstantFolder, OrderTrackingInserter> XB(
+            ExitPhi->getParent()->getFirstInsertionPt(), ConstantFolder(),
+            OrderTrackingInserter(&R.getInstrOrderCache()));
         XB.SetCurrentDebugLocation(ExitPhi->getDebugLoc());
         XB.setFastMathFlags(RdxFMF);
         Value *Res = EmitReduction(VExit, XB, ExitPhi->getType());
@@ -35056,8 +35143,9 @@ public:
       return nullptr;
     }
 
-    IRBuilder<TargetFolder> Builder(
-        cast<Instruction>(ReductionRoot)->getIterator(), TargetFolder(DL));
+    IRBuilder<TargetFolder, OrderTrackingInserter> Builder(
+        cast<Instruction>(ReductionRoot)->getIterator(), TargetFolder(DL),
+        OrderTrackingInserter(&V.getInstrOrderCache()));
     // The scalar parts (scaled reused values, their combines) are emitted right
     // before the root; the instruction preceding them is remembered to drop
     // them, if the sign-aware reduction is abandoned.
@@ -36025,9 +36113,9 @@ public:
                      ReducedValsToOps.at(RdxVal).size();
             });
           }))
-        Res = tryEmitBoolReduxBitcastCmp(Builder, *TTI, RdxKind, P.Vec,
-                                         ReductionRoot, GroupRdxFMF,
-                                         V.getCostKind());
+        Res = tryEmitBoolReduxBitcastCmp(
+            Builder, *TTI, RdxKind, P.Vec, ReductionRoot, GroupRdxFMF,
+            V.getCostKind(), V.getInstrOrderCache());
       if (!Res)
         std::tie(Res, ResNegated) = emitReduction(
             Builder, *TTI,
@@ -36044,8 +36132,10 @@ public:
       auto *Root = cast<Instruction>(ReductionRoot);
       for (Instruction *I = Root->getPrevNode(); I && I != InstBeforeRoot;) {
         Instruction *Prev = I->getPrevNode();
-        if (I->use_empty() && !V.isAnalyzedReductionRoot(I))
+        if (I->use_empty() && !V.isAnalyzedReductionRoot(I)) {
+          V.getInstrOrderCache().onRemove(I);
           I->eraseFromParent();
+        }
         I = Prev;
       }
       // The fsub/fneg leaves themselves may still form vectorizable groups
@@ -36199,8 +36289,9 @@ public:
            "Unexpected negated reduced values in the ordered reduction");
 
     Instruction *RdxRootInst = cast<Instruction>(ReductionRoot);
-    IRBuilder<TargetFolder> Builder(RdxRootInst->getIterator(),
-                                    TargetFolder(DL));
+    IRBuilder<TargetFolder, OrderTrackingInserter> Builder(
+        RdxRootInst->getIterator(), TargetFolder(DL),
+        OrderTrackingInserter(&V.getInstrOrderCache()));
 
     // Track the reduced values in case if they are replaced by extractelement
     // because of the vectorization.
@@ -37996,7 +38087,9 @@ static bool vectorizePackedAggregate(InsertValueInst *IVI, BoUpSLP &R,
 
   Value *Vec = R.vectorizeTree({}, IVI);
   assert(Vec->getType() == FieldsTy && "Expected the vector of the fields.");
-  IRBuilder<TargetFolder> Builder(IVI->getIterator(), TargetFolder(DL));
+  IRBuilder<TargetFolder, OrderTrackingInserter> Builder(
+      IVI->getIterator(), TargetFolder(DL),
+      OrderTrackingInserter(&R.getInstrOrderCache()));
   if (!IsIdentity)
     Vec = Builder.CreateShuffleVector(Vec, OrderMask);
   Value *Packed = Builder.CreateBitCast(Vec, PacksTy);
@@ -38008,7 +38101,9 @@ static bool vectorizePackedAggregate(InsertValueInst *IVI, BoUpSLP &R,
   while (auto *Prev = dyn_cast<InsertValueInst>(Next->getAggregateOperand())) {
     if (!is_contained(Inserts, Prev))
       break;
+    BasicBlock *OldBB = Prev->getParent();
     Prev->moveBefore(Next->getIterator());
+    R.getInstrOrderCache().onMove(Prev, OldBB);
     Next = Prev;
   }
 
@@ -38531,7 +38626,7 @@ bool SLPVectorizerPass::vectorizeNonVectorizableInsts(
         OperandGroupKey::Kind::NonCall, I->getOpcode(), SubOp, {}, Position};
   };
 
-  auto OperandSorter = [&OpKeys](Value *V1, Value *V2) -> bool {
+  auto OperandSorter = [&OpKeys, &R](Value *V1, Value *V2) -> bool {
     if (V1 == V2)
       return false;
     const OperandGroupKey &K1 = OpKeys.at(V1);
@@ -38548,7 +38643,7 @@ bool SLPVectorizerPass::vectorizeNonVectorizableInsts(
              I2->getType()->getScalarSizeInBits();
     if (I1->getOpcode() != I2->getOpcode())
       return I1->getOpcode() < I2->getOpcode();
-    return I1->comesBefore(I2);
+    return R.comesBefore(I1, I2);
   };
 
   auto AreCompatibleOperands = [&OpKeys](ArrayRef<Value *> VL,
@@ -38736,7 +38831,7 @@ bool SLPVectorizerPass::vectorizeChainsInBlock(
                      "Different nodes should have different DFS numbers");
               if (NodeI1 != NodeI2)
                 return NodeI1->getDFSNumIn() < NodeI2->getDFSNumIn();
-              return V1->comesBefore(V2);
+              return R.comesBefore(V1, V2);
             }
             // If we have the same vector operand, try to sort by constant
             // index.
@@ -39231,7 +39326,7 @@ bool SLPVectorizerPass::vectorizeSeeds(
       return true;
     if (IsLessGroup(V2, V1))
       return false;
-    return I1->comesBefore(I2);
+    return R.comesBefore(I1, I2);
   };
   auto AreCompatibleSeeds = [&](ArrayRef<Value *> VL, Value *V) {
     if (VL.empty() || VL.back() == V)

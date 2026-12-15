@@ -37,6 +37,7 @@ enum class RecurKind;
 
 namespace llvm::slpvectorizer {
 
+class InstrOrderCache;
 struct NarrowedLeafInfo;
 
 /// The result of matching a boolean bitmask reduction over narrowed leaves.
@@ -100,7 +101,8 @@ Value *tryEmitBoolReduxBitcastCmp(IRBuilderBase &Builder,
                                   const TargetTransformInfo &TTI,
                                   RecurKind RdxKind, Value *Vec,
                                   const Value *Root, FastMathFlags FMF,
-                                  TargetTransformInfo::TargetCostKind CostKind);
+                                  TargetTransformInfo::TargetCostKind CostKind,
+                                  InstrOrderCache &OrderCache);
 
 /// Try to get a reduction instruction from phi node \p P in block \p ParentBB,
 /// considering incoming values from \p ParentBB or the containing loop latch.

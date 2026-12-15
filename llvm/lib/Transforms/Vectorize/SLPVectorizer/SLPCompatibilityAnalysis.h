@@ -40,6 +40,8 @@ class Value;
 
 namespace llvm::slpvectorizer {
 
+class InstrOrderCache;
+
 /// \returns true if \p Opcode is allowed as part of the main/alternate
 /// instruction for SLP vectorization.
 ///
@@ -347,7 +349,7 @@ public:
   bool isExpandedOperand(Instruction *I, unsigned Idx) const;
 
   /// Checks if the value is non-schedulable.
-  bool isNonSchedulable(Value *V) const;
+  bool isNonSchedulable(Value *V, InstrOrderCache &OrderCache) const;
 
   /// Checks if the state represents copyable instructions.
   bool areInstructionsWithCopyableElements() const {

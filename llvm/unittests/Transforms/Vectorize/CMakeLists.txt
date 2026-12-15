@@ -13,6 +13,7 @@ set(LLVM_LINK_COMPONENTS
   )
 
 add_llvm_unittest(VectorizeTests
+  SLPInstrOrderTest.cpp
   VPlanTest.cpp
   VPDomTreeTest.cpp
   VPPostDomFrontierTest.cpp
