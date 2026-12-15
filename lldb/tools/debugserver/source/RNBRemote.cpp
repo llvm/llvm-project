@@ -1587,6 +1587,10 @@ rnb_err_t RNBRemote::HandlePacket_A(const char *p) {
     }
     buf = c + 1;
 
+    if (arglen > strlen(buf)) {
+      return HandlePacket_ILLFORMED(__FILE__, __LINE__, p,
+                                    "arglen past the end of 'A' pkt");
+    }
     c = buf;
     buf = buf + arglen;
     while (c < buf && *c != '\0' && c + 1 < buf && *(c + 1) != '\0') {
