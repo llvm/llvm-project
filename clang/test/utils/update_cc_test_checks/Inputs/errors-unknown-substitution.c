@@ -1,3 +1,3 @@
-// RUN: %clang_cc1_no_such_shortcut -emit-llvm -o - %s | FileCheck %s
+// RUN: %clang_cc1_no_such_substitution -emit-llvm -o - %s | FileCheck %s
 
-int zero(void) { return 0; }
+int foo(void) { return 0; }
