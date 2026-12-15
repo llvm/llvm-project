@@ -226,6 +226,52 @@ TEST_F(StreamCaptureTest, CaptureOnAnotherDevice) {
   EXPECT_EQ(cudaSuccess, cudaGetLastError());
 }
 
+// Keeps \p block for a capture on device 0, then destroys the graph while
+// device 1 is the current device. Returns false if there is one device.
+static bool KeepBlockAndDestroyGraphOnAnotherDevice(int *block) {
+  int devices{0};
+  EXPECT_EQ(cudaSuccess, cudaGetDeviceCount(&devices));
+  if (devices < 2) {
+    return false;
+  }
+  EXPECT_EQ(cudaSuccess, cudaSetDevice(1));
+  StreamCaptureTest::CreateContext();
+  EXPECT_EQ(cudaSuccess, cudaSetDevice(0));
+  cudaStream_t stream{StreamCaptureTest::BeginCapture()};
+  EXPECT_TRUE(CUFFreeOrKeepForCapturedGraphs(block, &NoteFree));
+  cudaGraph_t graph{StreamCaptureTest::EndCapture(stream)};
+  EXPECT_EQ(cudaSuccess, cudaSetDevice(1));
+  EXPECT_EQ(cudaSuccess, RTNAME(CUFGraphDestroy)(graph));
+  // Device 0 may still run a launch of the graph.
+  RTNAME(CUFCleanupSynchronize)();
+  EXPECT_EQ(freedBlocks, 0);
+  EXPECT_EQ(cudaSuccess, cudaSetDevice(0));
+  return true;
+}
+
+// A block whose graph was destroyed while another device was the current one
+// is freed when a routine next waits for its device.
+TEST_F(StreamCaptureTest, FreeAtCleanupSynchronizeOnDeviceOfGraph) {
+  int block{0};
+  if (!KeepBlockAndDestroyGraphOnAnotherDevice(&block)) {
+    GTEST_SKIP() << "needs two devices";
+  }
+  RTNAME(CUFCleanupSynchronize)();
+  EXPECT_EQ(freedBlocks, 1);
+  EXPECT_EQ(cudaSuccess, cudaGetLastError());
+}
+
+// The same when a routine next frees a descriptor on that device.
+TEST_F(StreamCaptureTest, FreeAtNextFreeOnDeviceOfGraph) {
+  int block{0}, other{0};
+  if (!KeepBlockAndDestroyGraphOnAnotherDevice(&block)) {
+    GTEST_SKIP() << "needs two devices";
+  }
+  EXPECT_FALSE(CUFFreeOrKeepForCapturedGraphs(&other, &NoteFree));
+  EXPECT_EQ(freedBlocks, 2);
+  EXPECT_EQ(cudaSuccess, cudaGetLastError());
+}
+
 // A capture may begin at any time while another thread enters and leaves
 // routines that have a local device pointer.
 TEST_F(StreamCaptureTest, CaptureBeginsDuringRoutineEntryAndExit) {

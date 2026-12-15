@@ -19,7 +19,8 @@ namespace Fortran::runtime::cuda {
 
 namespace {
 
-// A block kept allocated for the kernel launches captured into graphs.
+// A block of memory, such as a descriptor, whose release was postponed: kernel
+// launches captured into graphs may still read it.
 struct KeptBlock {
   void *ptr;
   void (*freeFn)(void *);
@@ -67,6 +68,7 @@ static CaptureRecord *capturing{nullptr};
 static CaptureRecord *graphs{nullptr};
 static ExecLink *execs{nullptr};
 static KeptBlock *ready{nullptr}; // blocks without holder, not freed yet
+static std::atomic<int> readyBlocks{0};
 
 // Set when this thread skipped a cleanup synchronize: a free that is not
 // deferred has to synchronize by itself.
@@ -149,6 +151,7 @@ static void destroyRecord(CaptureRecord *record, bool releaseBlocks) {
       } else {
         block->nextReady = ready;
         ready = block;
+        ++readyBlocks;
       }
     }
     FreeMemory(link);
@@ -207,8 +210,11 @@ static bool capturingOnDevice(int device) {
 // read. A launch of a destroyed graph may still run, so the device is
 // synchronized first. No capture allows the free.
 static void freeReadyBlocks() {
+  if (!ready) {
+    return;
+  }
   int device{currentDevice()};
-  if (!ready || device < 0 || captureInProgress()) {
+  if (device < 0 || captureInProgress()) {
     return;
   }
   std::uint64_t deviceBit{std::uint64_t{1} << device};
@@ -227,6 +233,7 @@ static void freeReadyBlocks() {
     }
     if (block->devices == 0) {
       *link = block->nextReady;
+      --readyBlocks;
       if (deviceIsActive) {
         block->freeFn(block->ptr);
       }
@@ -248,6 +255,8 @@ bool CUFFreeOrKeepForCapturedGraphs(void *ptr, void (*freeFn)(void *)) {
   }
   if (!inCapture) {
     freeFn(ptr);
+    // Their graphs may have been destroyed while another device was current.
+    freeReadyBlocks();
     return false;
   }
   if (ptr) {
@@ -314,6 +323,11 @@ void RTDEF(CUFCleanupSynchronize)() {
   }
   owesSynchronize = false;
   (void)cudaDeviceSynchronize();
+  if (readyBlocks.load() != 0) {
+    // Their graphs may have been destroyed while another device was current.
+    CaptureCriticalSection critical;
+    freeReadyBlocks();
+  }
 }
 
 int RTDEF(CUFStreamBeginCapture)(cudaStream_t stream, int mode) {
