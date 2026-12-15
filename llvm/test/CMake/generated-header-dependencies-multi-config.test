@@ -10,6 +10,7 @@
 # RUN:   -DCMAKE_C_COMPILER_ARG1="%cmake_c_compiler_arg1" \
 # RUN:   -DCMAKE_CXX_COMPILER="%cmake_cxx_compiler" \
 # RUN:   -DCMAKE_CXX_COMPILER_ARG1="%cmake_cxx_compiler_arg1" \
+# RUN:   %cmake_host_flags \
 # RUN:   -DCMAKE_MAKE_PROGRAM="%cmake_make_program" \
 # RUN:   -DLLVM_SOURCE_DIR="%llvm_src_root"
 # RUN: %cmake --build %t/build --config Debug --target obj.Consumer | FileCheck %s

@@ -331,11 +331,13 @@ Thank you for submitting a Pull Request (PR) to the LLVM Project. Since this is 
 * The [LLVM Code-Review Policy and Practices](https://llvm.org/docs/CodeReview.html) document contains practical information about the PR process, including how patches are reviewed and accepted, and who can review a PR.
 * Our [LLVM Developer Policy](https://llvm.org/docs/DeveloperPolicy.html) describes our expectations for code quality, commit summaries and contains notes on our CI system.
 {self.specific_contributor_guide}
-Please reply to this message to confirm that you have read these policies, especially the LLVM AI Tool Use Policy, and that any AI tool usage has been noted in the PR description.
+> [!IMPORTANT]
+> Please reply to this message to confirm that you have read these policies, especially the LLVM AI Tool Use Policy, and that any AI tool usage has been noted in the PR description.
 
 ---
 
-### Frequently asked questions
+<details>
+<summary>Frequently asked questions</summary>
 
 **How do I add reviewers?**
 
@@ -350,6 +352,8 @@ If you have not received any comments on your PR after a week, you can request a
 **Are any special GitHub settings required to contribute to LLVM?**
 
 We only require contributors to have a public email address associated with their GitHub commits, see this [section](https://llvm.org/docs/DeveloperPolicy.html#email-addresses) of LLVM Developer Policy for details.
+
+</details>
 
 ---
 

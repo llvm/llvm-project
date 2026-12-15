@@ -480,7 +480,7 @@ protected:
                   target->GetPersistentExpressionStateForLanguage(lang)) {
             if (std::optional<CompilerType> type =
                     persistent_vars->GetCompilerTypeFromPersistentDecl(
-                        lookup_type_name)) {
+                        lookup_type_name.GetStringRef())) {
               user_defined_types.emplace(*type);
             }
           }

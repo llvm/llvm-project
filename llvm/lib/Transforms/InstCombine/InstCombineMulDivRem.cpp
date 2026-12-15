@@ -2287,7 +2287,7 @@ static Instruction *foldFDivSqrtDivisor(BinaryOperator &I,
     return nullptr;
   if (!match(DivOp, m_FDiv(m_Value(Y), m_Value(Z))))
     return nullptr;
-  if (!DivOp->hasAllowReassoc() || !I.hasAllowReciprocal() ||
+  if (!DivOp->hasAllowReassoc() || !DivOp->hasAllowReciprocal() ||
       !DivOp->hasOneUse())
     return nullptr;
   Value *SwapDiv = Builder.CreateFDivFMF(Z, Y, DivOp);

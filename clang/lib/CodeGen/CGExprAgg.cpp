@@ -1272,7 +1272,7 @@ void AggExprEmitter::VisitBinCmp(const BinaryOperator *E) {
 }
 
 void AggExprEmitter::VisitTypeTraitExpr(const TypeTraitExpr *E) {
-  assert(E->isStoredAsComparisonResult() &&
+  assert(E->isStoredAsStrongOrdering() &&
          "expected a strong_ordering type trait with a stored value");
 
   const ComparisonCategoryInfo &CmpInfo =

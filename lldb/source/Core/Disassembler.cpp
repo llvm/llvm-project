@@ -420,8 +420,8 @@ VariableAnnotator::AnnotateStructured(Instruction &inst) {
     }
 
     if (Type *type = v->GetType())
-      if (const char *type_str = type->GetName().AsCString(nullptr))
-        type_name = type_str;
+      if (std::string type_str = type->GetName(); !type_str.empty())
+        type_name = std::move(type_str);
 
     current_vars.try_emplace(
         v->GetID(),
@@ -1342,9 +1342,8 @@ InstructionList::GetIndexOfInstructionAtAddress(const Address &address) {
   return index;
 }
 
-uint32_t
-InstructionList::GetIndexOfInstructionAtLoadAddress(lldb::addr_t load_addr,
-                                                    Target &target) {
+uint32_t InstructionList::GetIndexOfInstructionAtLoadAddress(
+    const ProcessAddress &load_addr, Target &target) {
   Address address;
   address.SetLoadAddress(load_addr, &target);
   return GetIndexOfInstructionAtAddress(address);

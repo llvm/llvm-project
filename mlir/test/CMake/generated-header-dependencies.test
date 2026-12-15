@@ -29,6 +29,7 @@
 # RUN: %{build} obj.PlainConversion
 # RUN: %{build} obj.PlainExtension
 # RUN: %{build} obj.PlainTranslation
+# RUN: %{build} PlainExample
 # RUN: %{build} obj.ExecutableProbe
 # RUN: %{build} obj.AggregateWaiterConsumer
 # RUN: grep -F 'add_library(PlainLibrary' %t/build/exports.cmake
@@ -92,6 +93,7 @@ add_mlir_library(MetadataConsumer PARTIAL_SOURCES_INTENDED embedded.cpp
 # Libraries do not wait for the aggregate header targets.
 add_custom_target(AggregateOnlyGen COMMAND ${CMAKE_COMMAND} -E false)
 add_dependencies(mlir-headers AggregateOnlyGen)
+add_dependencies(mlir-generic-headers AggregateOnlyGen)
 add_mlir_dialect_library(PlainDialect PARTIAL_SOURCES_INTENDED empty.cpp
   DISABLE_INSTALL STANDALONE)
 add_mlir_conversion_library(PlainConversion PARTIAL_SOURCES_INTENDED
@@ -100,9 +102,11 @@ add_mlir_extension_library(PlainExtension PARTIAL_SOURCES_INTENDED
   empty.cpp DISABLE_INSTALL STANDALONE)
 add_mlir_translation_library(PlainTranslation PARTIAL_SOURCES_INTENDED
   empty.cpp DISABLE_INSTALL STANDALONE)
+add_mlir_example_library(PlainExample PARTIAL_SOURCES_INTENDED empty.cpp
+  DISABLE_INSTALL)
 # A library may still list the aggregates; its dependents do not wait for them.
 add_mlir_library(AggregateWaiter PARTIAL_SOURCES_INTENDED fail.cpp
-  DISABLE_INSTALL STANDALONE DEPENDS mlir-headers)
+  DISABLE_INSTALL STANDALONE DEPENDS mlir-headers mlir-generic-headers)
 add_mlir_library(AggregateWaiterConsumer PARTIAL_SOURCES_INTENDED empty.cpp
   DISABLE_INSTALL STANDALONE LINK_LIBS PRIVATE AggregateWaiter)
 get_target_property(waiter_headers AggregateWaiter INTERFACE_LLVM_GENERATED_HEADERS)
