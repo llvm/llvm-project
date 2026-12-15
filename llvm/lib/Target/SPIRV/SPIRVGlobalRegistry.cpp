@@ -2839,8 +2839,23 @@ MachineInstr *SPIRVGlobalRegistry::getOrAddMemAliasingINTELInst(
       L != AliasInstMDMap.end())
     return L->second;
 
-  SmallVector<MachineInstr *> ScopeList;
+  SmallVector<Register> ScopeList;
   MachineRegisterInfo *MRI = MIRBuilder.getMRI();
+  // The instructions are cached per function and reused by memory operations
+  // in any block, so build them at the function entry to dominate every use.
+  auto BuildAtEntry = [&](unsigned Opcode, ArrayRef<Register> Uses) {
+    MachineInstr *Decl = nullptr;
+    createConstOrTypeAtFunctionEntry(
+        MIRBuilder, [&](MachineIRBuilder &MIRBuilder) {
+          auto MIB = MIRBuilder.buildInstr(Opcode).addDef(
+              MRI->createVirtualRegister(&SPIRV::IDRegClass));
+          for (Register Use : Uses)
+            MIB.addUse(Use);
+          Decl = MIB.getInstr();
+          return Decl;
+        });
+    return Decl;
+  };
   for (const MDOperand &MDListOp : AliasingListMD->operands()) {
     if (MDNode *ScopeMD = dyn_cast<MDNode>(MDListOp)) {
       if (ScopeMD->getNumOperands() < 2)
@@ -2852,10 +2867,7 @@ MachineInstr *SPIRVGlobalRegistry::getOrAddMemAliasingINTELInst(
         auto D = AliasInstMDMap.find({MF, DomainMD});
         if (D != AliasInstMDMap.end())
           return D->second;
-        const Register Ret = MRI->createVirtualRegister(&SPIRV::IDRegClass);
-        auto MIB =
-            MIRBuilder.buildInstr(SPIRV::OpAliasDomainDeclINTEL).addDef(Ret);
-        return MIB.getInstr();
+        return BuildAtEntry(SPIRV::OpAliasDomainDeclINTEL, {});
       }();
       AliasInstMDMap.insert(
           std::make_pair(std::make_pair(MF, DomainMD), Domain));
@@ -2863,23 +2875,16 @@ MachineInstr *SPIRVGlobalRegistry::getOrAddMemAliasingINTELInst(
         auto S = AliasInstMDMap.find({MF, ScopeMD});
         if (S != AliasInstMDMap.end())
           return S->second;
-        const Register Ret = MRI->createVirtualRegister(&SPIRV::IDRegClass);
-        auto MIB = MIRBuilder.buildInstr(SPIRV::OpAliasScopeDeclINTEL)
-                       .addDef(Ret)
-                       .addUse(Domain->getOperand(0).getReg());
-        return MIB.getInstr();
+        return BuildAtEntry(SPIRV::OpAliasScopeDeclINTEL,
+                            Domain->getOperand(0).getReg());
       }();
       AliasInstMDMap.insert(std::make_pair(std::make_pair(MF, ScopeMD), Scope));
-      ScopeList.push_back(Scope);
+      ScopeList.push_back(Scope->getOperand(0).getReg());
     }
   }
 
-  const Register Ret = MRI->createVirtualRegister(&SPIRV::IDRegClass);
-  auto MIB =
-      MIRBuilder.buildInstr(SPIRV::OpAliasScopeListDeclINTEL).addDef(Ret);
-  for (auto *Scope : ScopeList)
-    MIB.addUse(Scope->getOperand(0).getReg());
-  auto List = MIB.getInstr();
+  MachineInstr *List =
+      BuildAtEntry(SPIRV::OpAliasScopeListDeclINTEL, ScopeList);
   AliasInstMDMap.insert(
       std::make_pair(std::make_pair(MF, AliasingListMD), List));
   return List;
