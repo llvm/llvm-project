@@ -8,37 +8,19 @@ define <32 x i64> @gsm_long_term_predictor(<32 x i16> %a, <32 x i16> %b, <32 x i
 ; NOSINK-NEXT:    andi a0, a0, 1
 ; NOSINK-NEXT:    beqz a0, .LBB0_2
 ; NOSINK-NEXT:  # %bb.1: # %body
-; NOSINK-NEXT:    addi sp, sp, -16
-; NOSINK-NEXT:    .cfi_def_cfa_offset 16
-; NOSINK-NEXT:    csrr a0, vlenb
-; NOSINK-NEXT:    slli a0, a0, 3
-; NOSINK-NEXT:    sub sp, sp, a0
-; NOSINK-NEXT:    .cfi_escape 0x0f, 0x0d, 0x72, 0x00, 0x11, 0x10, 0x22, 0x11, 0x08, 0x92, 0xa2, 0x38, 0x00, 0x1e, 0x22 # sp + 16 + 8 * vlenb
 ; NOSINK-NEXT:    li a0, 32
 ; NOSINK-NEXT:    vsetvli zero, a0, e32, m8, ta, ma
 ; NOSINK-NEXT:    vsext.vf2 v24, v8
 ; NOSINK-NEXT:    vsra.vv v16, v24, v16
 ; NOSINK-NEXT:    vsetivli zero, 16, e32, m8, ta, ma
 ; NOSINK-NEXT:    vslidedown.vi v24, v16, 16
-; NOSINK-NEXT:    vsetivli zero, 16, e64, m8, ta, ma
-; NOSINK-NEXT:    vsext.vf2 v0, v16
-; NOSINK-NEXT:    vsext.vf2 v16, v24
-; NOSINK-NEXT:    addi a0, sp, 16
-; NOSINK-NEXT:    vs8r.v v16, (a0) # vscale x 64-byte Folded Spill
-; NOSINK-NEXT:    vsetivli zero, 16, e16, m4, ta, ma
+; NOSINK-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
 ; NOSINK-NEXT:    vslidedown.vi v8, v12, 16
-; NOSINK-NEXT:    vsetivli zero, 16, e64, m8, ta, ma
-; NOSINK-NEXT:    vsext.vf4 v24, v8
-; NOSINK-NEXT:    vsext.vf4 v16, v12
-; NOSINK-NEXT:    vmul.vv v8, v16, v0
-; NOSINK-NEXT:    vl8r.v v16, (a0) # vscale x 64-byte Folded Reload
-; NOSINK-NEXT:    vmul.vv v16, v24, v16
-; NOSINK-NEXT:    csrr a0, vlenb
-; NOSINK-NEXT:    slli a0, a0, 3
-; NOSINK-NEXT:    add sp, sp, a0
-; NOSINK-NEXT:    .cfi_def_cfa sp, 16
-; NOSINK-NEXT:    addi sp, sp, 16
-; NOSINK-NEXT:    .cfi_def_cfa_offset 0
+; NOSINK-NEXT:    vsetivli zero, 16, e32, m4, ta, ma
+; NOSINK-NEXT:    vsext.vf2 v28, v8
+; NOSINK-NEXT:    vsext.vf2 v20, v12
+; NOSINK-NEXT:    vwmul.vv v8, v20, v16
+; NOSINK-NEXT:    vwmul.vv v16, v28, v24
 ; NOSINK-NEXT:    ret
 ; NOSINK-NEXT:  .LBB0_2: # %skip
 ; NOSINK-NEXT:    vsetivli zero, 16, e64, m8, ta, ma
