@@ -1881,6 +1881,19 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // Scalar i64 multiply lowers to IMUL64rr or an immediate form with the same
+  // latency on targets using the Sapphire Rapids scheduling model.
+  if (CostKind == TTI::TCK_Latency && ISD == ISD::MUL && Ty->isIntegerTy(64) &&
+      ST->is64Bit()) {
+    const MCSchedModel &SM = ST->getSchedModel();
+    if (&SM == &ST->getSchedModelForCPU("sapphirerapids")) {
+      unsigned SchedClass = ST->getInstrInfo()->get(X86::IMUL64rr).getSchedClass();
+      int Latency = SM.computeInstrLatency(*ST, SchedClass);
+      if (Latency >= 0)
+        return Latency;
+    }
+  }
+
   static const CostKindTblEntry X64CostTbl[] = { // 64-bit targets
     { ISD::ADD,  MVT::i64,  {  1 } }, // Core (Merom) from http://www.agner.org/
     { ISD::SUB,  MVT::i64,  {  1 } }, // Core (Merom) from http://www.agner.org/
