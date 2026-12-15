@@ -1771,6 +1771,13 @@ static bool upgradeIntrinsicFunction1(Function *F, Function *&NewFn,
         return true;
       }
 
+      if (Name == "fdot2c.f32.bf16") {
+        // Same operation as fdot2.f32.bf16
+        NewFn = Intrinsic::getOrInsertDeclaration(
+            F->getParent(), Intrinsic::amdgcn_fdot2_f32_bf16);
+        return true;
+      }
+
       if (Name.consume_front("atomic.")) {
         if (Name.starts_with("inc") || Name.starts_with("dec") ||
             Name.starts_with("cond.sub") || Name.starts_with("csub")) {

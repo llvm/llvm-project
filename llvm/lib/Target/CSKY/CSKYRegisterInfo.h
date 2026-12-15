@@ -49,6 +49,10 @@ public:
   bool useFPForScavengingIndex(const MachineFunction &MF) const override {
     return false;
   }
+
+  bool shouldCompactSlotIndexes(const MachineFunction &MF) const override {
+    return true;
+  }
 };
 
 } // namespace llvm

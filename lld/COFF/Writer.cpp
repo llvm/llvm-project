@@ -38,6 +38,7 @@
 #include <cstdio>
 #include <map>
 #include <memory>
+#include <tuple>
 #include <utility>
 
 using namespace llvm;
@@ -1617,11 +1618,21 @@ void Writer::createSymbolAndStringTable() {
   // solution where discardable sections have long names preserved and
   // non-discardable sections have their names truncated, to ensure that any
   // section which is mapped at runtime also has its name mapped at runtime.
+
+  // LLVM offloading sections are an exception: sections prefixed with ".llvm."
+  // or "llvm_" contain LLVM-specific metadata and bitcode that are only
+  // consumed by LLVM tools and libraries. These consumers resolve a loaded
+  // DLL handle to its corresponding file on disk and use LLVM's COFF reader to
+  // locate and read the sections by their full names. Since these sections are
+  // never consumed directly from the mapped image or by standard Windows
+  // tooling, their full names are preserved in the string table.
   SmallVector<OutputSection *> longNameSections;
   for (OutputSection *sec : ctx.outputSections) {
     if (sec->name.size() <= COFF::NameSize)
       continue;
-    if ((sec->header.Characteristics & IMAGE_SCN_MEM_DISCARDABLE) == 0)
+    if ((sec->header.Characteristics & IMAGE_SCN_MEM_DISCARDABLE) == 0 &&
+        !((sec->name).starts_with(".llvm.") ||
+          (sec->name).starts_with("llvm_")))
       continue;
     if (ctx.config.warnLongSectionNames) {
       Warn(ctx)
@@ -2769,8 +2780,10 @@ void Writer::sortExceptionTable(const ChunkRange &exceptionTable) {
                << " is not a multiple of " << sizeof(T);
   }
 
-  auto compareByBegin = [](const T &a, const T &b) {
-    return a.begin < b.begin;
+  // Use the remaining fields to break ties so the two sort paths lay out
+  // entries with the same begin address identically.
+  auto compare = [](const auto &a, const auto &b) {
+    return a.sortKey() < b.sortKey();
   };
 
   // If the FIXUP stream isn't requested, sort in place to avoid allocating
@@ -2779,7 +2792,7 @@ void Writer::sortExceptionTable(const ChunkRange &exceptionTable) {
   if (!ctx.config.emitFixupStream()) {
     parallelSort(MutableArrayRef<T>(reinterpret_cast<T *>(begin),
                                     reinterpret_cast<T *>(end)),
-                 compareByBegin);
+                 compare);
     return;
   }
 
@@ -2790,16 +2803,16 @@ void Writer::sortExceptionTable(const ChunkRange &exceptionTable) {
   struct IndexedEntry {
     T entry;
     uint32_t oldIndex;
+
+    // Keep the relative order of byte-identical entries for FIXUP remapping.
+    auto sortKey() const { return std::tuple(entry.sortKey(), oldIndex); }
   };
   std::vector<IndexedEntry> sorted;
   sorted.reserve(entries.size());
   for (auto [i, entry] : llvm::enumerate(entries))
     sorted.push_back({entry, static_cast<uint32_t>(i)});
 
-  parallelSort(sorted.begin(), sorted.end(),
-               [&](const IndexedEntry &a, const IndexedEntry &b) {
-                 return compareByBegin(a.entry, b.entry);
-               });
+  parallelSort(sorted, compare);
 
   COFFLinkerContext::PdataSortMap map{exceptionTable.first->getRVA(), sizeof(T),
                                       std::vector<uint32_t>(entries.size())};
@@ -2816,9 +2829,13 @@ void Writer::sortExceptionTables() {
 
   struct EntryX64 {
     ulittle32_t begin, end, unwind;
+
+    auto sortKey() const { return std::tie(begin, end, unwind); }
   };
   struct EntryArm {
     ulittle32_t begin, unwind;
+
+    auto sortKey() const { return std::tie(begin, unwind); }
   };
 
   switch (ctx.config.machine) {

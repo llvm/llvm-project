@@ -50,7 +50,7 @@ void cleanup_const_exact() { new Throws[3]{1, 2, 3}; }
 // CIR:       }
 // CIR:     }
 // CIR:   }
-// CIR:   cir.call @_ZdaPv(
+// CIR:   cir.call @_ZdaPv({{.*}}) nothrow {builtin} : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}) -> ()
 
 // CIR-emitted LLVM lowers the same logic to a single landing pad shared by
 // all three init-list invokes; that landing pad runs the reverse-destruction
@@ -72,7 +72,7 @@ void cleanup_const_exact() { new Throws[3]{1, 2, 3}; }
 // LLVM-NEXT: landingpad { ptr, i32 }
 // LLVM-NEXT: cleanup
 // LLVM:   call void @_ZN6ThrowsD1Ev(
-// LLVM:   call void @_ZdaPv(ptr noundef %[[ALLOC]]
+// LLVM:   call void @_ZdaPv(ptr allocptr noundef %[[ALLOC]]
 // LLVM:   resume { ptr, i32 }
 
 // OGCG: define{{.*}} void @_Z19cleanup_const_exactv(
@@ -166,7 +166,7 @@ void cleanup_const_partial() { new Throws[5]{1, 2, 3}; }
 // CIR:     cir.cmp ne %[[END]], %[[ELT0]]
 // CIR:     cir.call @_ZN6ThrowsD1Ev(%{{.*}}) nothrow
 // CIR:   }
-// CIR:   cir.call @_ZdaPv(
+// CIR:   cir.call @_ZdaPv({{.*}}) nothrow {builtin} : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}) -> ()
 
 // In the lowered LLVM, all four ctor invokes (three init-list elements plus
 // the loop body's default ctor) share a single landing pad. The cleanup
@@ -194,7 +194,7 @@ void cleanup_const_partial() { new Throws[5]{1, 2, 3}; }
 // LLVM-NEXT: landingpad { ptr, i32 }
 // LLVM-NEXT: cleanup
 // LLVM:   call void @_ZN6ThrowsD1Ev(
-// LLVM:   call void @_ZdaPv(ptr noundef %[[ALLOC]]
+// LLVM:   call void @_ZdaPv(ptr allocptr noundef %[[ALLOC]]
 // LLVM:   resume { ptr, i32 }
 
 // OGCG: define{{.*}} void @_Z21cleanup_const_partialv(

@@ -10801,31 +10801,13 @@ AMDGPUAsmParser::validateTargetOperandClass(const MCParsedAsmOperand &Op,
                                             unsigned Kind) {
   const AMDGPUOperand &Operand = static_cast<const AMDGPUOperand &>(Op);
   switch (Kind) {
-  case MCK_SSrc_b32:
-    // When operands have expression values, they will return true for isToken,
-    // because it is not possible to distinguish between a token and an
-    // expression at parse time. MatchInstructionImpl() will always try to
-    // match an operand as a token, when isToken returns true, and when the
-    // name of the expression is not a valid token, the match will fail,
-    // so we need to handle it here.
-    return Operand.isSSrc_b32() ? Match_Success : Match_InvalidOperand;
-  case MCK_SSrc_f32:
-    return Operand.isSSrc_f32() ? Match_Success : Match_InvalidOperand;
-  case MCK_SOPPBrTarget:
-    return Operand.isSOPPBrTarget() ? Match_Success : Match_InvalidOperand;
-  case MCK_InterpSlot:
-    return Operand.isInterpSlot() ? Match_Success : Match_InvalidOperand;
-  case MCK_InterpAttr:
-    return Operand.isInterpAttr() ? Match_Success : Match_InvalidOperand;
-  case MCK_InterpAttrChan:
-    return Operand.isInterpAttrChan() ? Match_Success : Match_InvalidOperand;
+  // Null is defined as a 32-bit register but
+  // it should also be enabled with 64-bit operands or larger.
+  // The following code enables it for SReg_64 and larger operands
+  // used as source and destination. Remaining source
+  // operands are handled in isInlinableImm.
   case MCK_SReg_64:
   case MCK_SReg_64_XEXEC:
-    // Null is defined as a 32-bit register but
-    // it should also be enabled with 64-bit operands or larger.
-    // The following code enables it for SReg_64 and larger operands
-    // used as source and destination. Remaining source
-    // operands are handled in isInlinableImm.
   case MCK_SReg_96:
   case MCK_SReg_128:
   case MCK_SReg_256:
