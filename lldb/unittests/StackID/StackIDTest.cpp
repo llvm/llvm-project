@@ -6,6 +6,7 @@
 #include "Plugins/Platform/MacOSX/PlatformRemoteMacOSX.h"
 #include "lldb/Core/Debugger.h"
 #include "lldb/Host/HostInfo.h"
+#include "lldb/Target/MemoryRegionInfo.h"
 #include "lldb/Target/Process.h"
 #include "gtest/gtest.h"
 
@@ -42,6 +43,8 @@ public:
 
 struct MockProcess : Process {
   llvm::DenseMap<addr_t, addr_t> memory_map;
+  /// The addresses that are heap memory. All others are stack memory.
+  llvm::DenseSet<addr_t> heap_addresses;
   CFAComparison opinion = CFAComparison::NoOpinion;
 
   MockProcess(TargetSP target_sp, ListenerSP listener_sp)
@@ -58,6 +61,15 @@ struct MockProcess : Process {
     return size;
   }
   bool ShouldUseMemoryCache(const ProcessAddress &) override { return false; }
+  Status DoGetMemoryRegionInfo(addr_t load_addr,
+                               MemoryRegionInfo &range_info) override {
+    // Give every address a region of its own.
+    range_info = MemoryRegionInfo();
+    range_info.GetRange() = MemoryRegionInfo::RangeType(load_addr, 1);
+    range_info.SetIsStackMemory(
+        heap_addresses.contains(load_addr) ? eLazyBoolNo : eLazyBoolYes);
+    return Status();
+  }
   bool CanDebug(TargetSP, bool) override { return true; }
   Status DoDestroy() override { return Status(); }
   llvm::StringRef GetPluginName() override { return ""; }
@@ -68,22 +80,16 @@ struct MockProcess : Process {
   }
 };
 
-enum OnStack { Yes, No };
-/// Helper class to enable testing StackID::IsYounger.
-struct MockStackID : StackID {
-  MockStackID(addr_t cfa, OnStack on_stack)
-      : StackID(/*pc=*/0, cfa, /*symbol_scope=*/nullptr, /*process=*/nullptr) {
-    m_cfa_on_stack = on_stack == OnStack::Yes ? LazyBool::eLazyBoolYes
-                                              : LazyBool::eLazyBoolNo;
-  }
-};
+static StackID MakeStackID(addr_t cfa) {
+  return StackID(/*pc=*/0, cfa, /*symbol_scope=*/nullptr, /*process=*/nullptr);
+}
 
 TEST_F(StackIDTest, StackStackCFAComparison) {
   auto process = std::make_shared<MockProcess>(m_target_sp,
                                                Listener::MakeListener("dummy"));
 
-  MockStackID small_cfa_on_stack(/*cfa*/ 10, OnStack::Yes);
-  MockStackID big_cfa_on_stack(/*cfa*/ 100, OnStack::Yes);
+  StackID small_cfa_on_stack = MakeStackID(10);
+  StackID big_cfa_on_stack = MakeStackID(100);
 
   EXPECT_TRUE(small_cfa_on_stack.IsYoungerThan(big_cfa_on_stack, *process));
   EXPECT_FALSE(big_cfa_on_stack.IsYoungerThan(small_cfa_on_stack, *process));
@@ -92,9 +98,10 @@ TEST_F(StackIDTest, StackStackCFAComparison) {
 TEST_F(StackIDTest, StackHeapCFAComparison) {
   auto process = std::make_shared<MockProcess>(m_target_sp,
                                                Listener::MakeListener("dummy"));
+  process->heap_addresses = {10};
 
-  MockStackID cfa_on_stack(/*cfa*/ 100, OnStack::Yes);
-  MockStackID cfa_on_heap(/*cfa*/ 10, OnStack::No);
+  StackID cfa_on_stack = MakeStackID(100);
+  StackID cfa_on_heap = MakeStackID(10);
 
   EXPECT_EQ(SwiftLanguageRuntime::CompareHeapCFAs(cfa_on_stack, cfa_on_heap,
                                                   *process),
@@ -116,10 +123,11 @@ TEST_F(StackIDTest, HeapHeapCFAComparison) {
   memory_map[116] = 0;
   auto process = std::make_shared<MockProcess>(
       m_target_sp, Listener::MakeListener("dummy"), std::move(memory_map));
+  process->heap_addresses = {100, 108, 116};
 
-  MockStackID oldest_cfa(/*cfa*/ 116, OnStack::No);
-  MockStackID middle_cfa(/*cfa*/ 108, OnStack::No);
-  MockStackID youngest_cfa(/*cfa*/ 100, OnStack::No);
+  StackID oldest_cfa = MakeStackID(116);
+  StackID middle_cfa = MakeStackID(108);
+  StackID youngest_cfa = MakeStackID(100);
 
   EXPECT_EQ(
       SwiftLanguageRuntime::CompareHeapCFAs(youngest_cfa, oldest_cfa, *process),
@@ -155,10 +163,11 @@ TEST_F(StackIDTest, HeapHeapCFAComparisonDecreasing) {
   memory_map[80] = 0;
   auto process = std::make_shared<MockProcess>(
       m_target_sp, Listener::MakeListener("dummy"), std::move(memory_map));
+  process->heap_addresses = {80, 90, 100};
 
-  MockStackID oldest_cfa(/*cfa*/ 80, OnStack::No);
-  MockStackID middle_cfa(/*cfa*/ 90, OnStack::No);
-  MockStackID youngest_cfa(/*cfa*/ 100, OnStack::No);
+  StackID oldest_cfa = MakeStackID(80);
+  StackID middle_cfa = MakeStackID(90);
+  StackID youngest_cfa = MakeStackID(100);
 
   EXPECT_EQ(
       SwiftLanguageRuntime::CompareHeapCFAs(youngest_cfa, oldest_cfa, *process),
@@ -186,8 +195,8 @@ TEST_F(StackIDTest, ProcessOrdersCFAs) {
   auto process = std::make_shared<MockProcess>(m_target_sp,
                                                Listener::MakeListener("dummy"));
 
-  MockStackID younger(/*cfa*/ 10, OnStack::Yes);
-  MockStackID older(/*cfa*/ 100, OnStack::Yes);
+  StackID younger = MakeStackID(10);
+  StackID older = MakeStackID(100);
   // Without an opinion from the process, the stack is assumed to grow down.
   EXPECT_TRUE(younger.IsYoungerThan(older, *process));
 

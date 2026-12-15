@@ -44,6 +44,7 @@
 #include "lldb/Symbol/FuncUnwinders.h"
 #include "lldb/Symbol/Function.h"
 #include "lldb/Symbol/VariableList.h"
+#include "lldb/Target/MemoryRegionInfo.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/RegisterContext.h"
 #include "lldb/Target/UnwindLLDB.h"
@@ -3982,12 +3983,18 @@ static llvm::Expected<bool> IsReachableParent(lldb::addr_t source,
 }
 
 static bool IsCFAAsyncContext(const StackID &stack_id, Process &process) {
+  lldb::addr_t cfa = stack_id.GetCallFrameAddressWithoutMetadata();
   // UnwindWasm gives engine frames CFAs outside of linear memory, and
   // WebAssembly memory regions do not say which memory is stack.
   if (process.GetTarget().GetArchitecture().GetTriple().isWasm())
-    return wasm::wasm_addr_t(stack_id.GetCallFrameAddressWithoutMetadata())
-               .GetType() == wasm::WasmAddressType::Memory;
-  return !stack_id.IsCFAOnStack(process);
+    return wasm::wasm_addr_t(cfa).GetType() == wasm::WasmAddressType::Memory;
+  // Async contexts live on the heap. Treat a CFA whose memory region is
+  // unknown as a stack address.
+  if (cfa == LLDB_INVALID_ADDRESS)
+    return false;
+  MemoryRegionInfo mem_info;
+  return process.GetMemoryRegionInfo(cfa, mem_info).Success() &&
+         mem_info.IsStackMemory() == eLazyBoolNo;
 }
 
 CFAComparison SwiftLanguageRuntime::CompareHeapCFAs(const StackID &lhs,

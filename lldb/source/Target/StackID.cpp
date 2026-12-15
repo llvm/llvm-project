@@ -11,27 +11,10 @@
 #include "lldb/Symbol/Symbol.h"
 #include "lldb/Symbol/SymbolContext.h"
 #include "lldb/Target/LanguageRuntime.h"
-#include "lldb/Target/MemoryRegionInfo.h"
-#include "lldb/Target/Process.h"
-#include "lldb/Target/Thread.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Utility/Stream.h"
 
 using namespace lldb_private;
-
-bool StackID::IsCFAOnStack(Process &process) const {
-  if (m_cfa_on_stack == eLazyBoolCalculate) {
-    // Conservatively assume stack memory
-    m_cfa_on_stack = eLazyBoolYes;
-    if (m_cfa != LLDB_INVALID_ADDRESS) {
-      MemoryRegionInfo mem_info;
-      if (process.GetMemoryRegionInfo(m_cfa, mem_info).Success())
-        if (mem_info.IsStackMemory() == eLazyBoolNo)
-          m_cfa_on_stack = eLazyBoolNo;
-    }
-  }
-  return m_cfa_on_stack == eLazyBoolYes;
-}
 
 StackID::StackID(lldb::addr_t pc, lldb::addr_t cfa,
                  SymbolContextScope *symbol_scope, Process *process)
@@ -49,8 +32,8 @@ void StackID::SetPC(lldb::addr_t pc, Process *process) {
 
 void StackID::Dump(Stream *s) {
   s->Printf("StackID (pc = 0x%16.16" PRIx64 ", cfa = 0x%16.16" PRIx64
-            ", cfa_on_stack = %d, symbol_scope = %p",
-            m_pc, m_cfa, m_cfa_on_stack, static_cast<void *>(m_symbol_scope));
+            ", symbol_scope = %p",
+            m_pc, m_cfa, static_cast<void *>(m_symbol_scope));
   if (m_symbol_scope) {
     SymbolContext sc;
 
