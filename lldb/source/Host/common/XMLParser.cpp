@@ -207,18 +207,15 @@ llvm::Error Parser::Decode(llvm::StringRef input) {
   const auto *end = begin + input.size();
   while (source != end) {
     m_pos = source - begin;
-    if (*source < 0x80) {
-      if (*source < 0x20 && *source != '\t' && *source != '\n' &&
-          *source != '\r')
-        return MakeError("invalid character U+" + llvm::utohexstr(*source));
-      has_cr |= *source == '\r';
-      ++source;
-      continue;
-    }
     llvm::UTF32 c;
-    if (llvm::convertUTF8Sequence(&source, end, &c, llvm::strictConversion) !=
-        llvm::conversionOK)
+    if (*source < 0x80) {
+      c = *source++;
+      has_cr |= c == '\r';
+    } else if (llvm::convertUTF8Sequence(&source, end, &c,
+                                         llvm::strictConversion) !=
+               llvm::conversionOK) {
       return MakeError("invalid UTF-8 input");
+    }
     if (!IsChar(c))
       return MakeError("invalid character U+" + llvm::utohexstr(c));
   }
