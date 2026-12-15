@@ -61,8 +61,8 @@
 // CHK-DEVICE-ONLY-LL-SAME: "-o" "{{[^"]*}}.ll"
 
 /// Without -fsycl-device-only, the SYCL device code is embedded in the host
-/// output, so it stays bitcode with -S because clang-sycl-linker reads only
-/// bitcode. The host output is still assembly, or LLVM IR with -emit-llvm.
+/// output, so it stays bitcode with -S. The host output is still assembly, or
+/// LLVM IR with -emit-llvm.
 // RUN: %clang -### -fsycl -S %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-S-DEVICE-BC,CHK-S-HOST-ASM %s
 // RUN: %clang -### -fsycl -fno-gpu-rdc -S %s 2>&1 \

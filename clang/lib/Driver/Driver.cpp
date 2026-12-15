@@ -4641,9 +4641,8 @@ Action *Driver::ConstructPhaseAction(
       }
       return C.MakeAction<BackendJobAction>(Input, Output);
     }
-    // SYCL device code is bitcode, even with -S, because clang-sycl-linker
-    // reads only bitcode. Only a device-only compilation with -S gives text:
-    // SPIR-V assembly, or LLVM IR with -emit-llvm.
+    // SYCL device code is bitcode, even with -S. Only a device-only compilation
+    // with -S gives text: SPIR-V assembly, or LLVM IR with -emit-llvm.
     if (TargetDeviceOffloadKind == Action::OFK_SYCL &&
         (!offloadDeviceOnly() || !Args.hasArg(options::OPT_S)))
       return C.MakeAction<BackendJobAction>(Input, types::TY_LLVM_BC);
