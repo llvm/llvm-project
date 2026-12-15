@@ -316,9 +316,9 @@ math_mpfr_test(
     name = "dmulf128",
     hdrs = ["MulTest.h"],
     deps = [
+        "//libc/src/__support/FPUtil:float128",
         "//libc/src/stdlib:rand",
         "//libc/src/stdlib:srand",
-        "//libc/src/__support/FPUtil:float128",
     ],
 )
 
