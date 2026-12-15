@@ -1,0 +1,262 @@
+// RUN: mlir-pdll-lsp-server -lit-test < %s | FileCheck -strict-whitespace %s
+{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"processId":123,"rootPath":"pdll","capabilities":{},"trace":"off"}}
+// -----
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+  "uri":"test:///regions.pdll",
+  "languageId":"pdll",
+  "version":1,
+  "text":"Pattern {\n  let inner = op<test.inner>;\n  let root = op<test.a> {\n    ^bb(iv: Value): { op<test.b>(iv); inner; }\n  };\n  rewrite root with { move_block ^bb before root; };\n}\n"
+}}}
+// -----
+// Hover on a block label definition.
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"test:///regions.pdll"},"position":{"line":3,"character":6}}}
+//      CHECK:  "id": 1,
+// CHECK-NEXT:  "jsonrpc": "2.0",
+// CHECK-NEXT:  "result": {
+// CHECK-NEXT:    "contents": {
+// CHECK-NEXT:      "kind": "markdown",
+// CHECK-NEXT:      "value": "**Variable**: `bb`\n***\nType: `Block`\n"
+// CHECK-NEXT:    },
+// CHECK-NEXT:    "range": {
+// CHECK-NEXT:      "end": {
+// CHECK-NEXT:        "character": 7,
+// CHECK-NEXT:        "line": 3
+// CHECK-NEXT:      },
+// CHECK-NEXT:      "start": {
+// CHECK-NEXT:        "character": 5,
+// CHECK-NEXT:        "line": 3
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
+// CHECK-NEXT:}
+// -----
+// Hover on a block argument.
+{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"test:///regions.pdll"},"position":{"line":3,"character":9}}}
+//      CHECK:  "id": 2,
+// CHECK-NEXT:  "jsonrpc": "2.0",
+// CHECK-NEXT:  "result": {
+// CHECK-NEXT:    "contents": {
+// CHECK-NEXT:      "kind": "markdown",
+// CHECK-NEXT:      "value": "**Variable**: `iv`\n***\nType: `Value`\n"
+// CHECK-NEXT:    },
+// CHECK-NEXT:    "range": {
+// CHECK-NEXT:      "end": {
+// CHECK-NEXT:        "character": 10,
+// CHECK-NEXT:        "line": 3
+// CHECK-NEXT:      },
+// CHECK-NEXT:      "start": {
+// CHECK-NEXT:        "character": 8,
+// CHECK-NEXT:        "line": 3
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
+// CHECK-NEXT:}
+// -----
+// Go to the definition of a block label.
+{"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"test:///regions.pdll"},"position":{"line":5,"character":35}}}
+//      CHECK:  "id": 3,
+// CHECK-NEXT:  "jsonrpc": "2.0",
+// CHECK-NEXT:  "result": [
+// CHECK-NEXT:    {
+// CHECK-NEXT:      "range": {
+// CHECK-NEXT:        "end": {
+// CHECK-NEXT:          "character": 7,
+// CHECK-NEXT:          "line": 3
+// CHECK-NEXT:        },
+// CHECK-NEXT:        "start": {
+// CHECK-NEXT:          "character": 5,
+// CHECK-NEXT:          "line": 3
+// CHECK-NEXT:        }
+// CHECK-NEXT:      },
+// CHECK-NEXT:      "uri": "test:///regions.pdll"
+// CHECK-NEXT:    }
+// CHECK-NEXT:  ]
+// CHECK-NEXT:}
+// -----
+// Block labels get no type hint.
+{"jsonrpc":"2.0","id":4,"method":"textDocument/inlayHint","params":{"textDocument":{"uri":"test:///regions.pdll"},"range":{"start":{"line":2,"character":0},"end":{"line":6,"character":0}}}}
+//      CHECK:  "id": 4,
+// CHECK-NEXT:  "jsonrpc": "2.0",
+// CHECK-NEXT:  "result": [
+// CHECK-NEXT:    {
+// CHECK-NEXT:      "kind": 2,
+// CHECK-NEXT:      "label": "operands:",
+// CHECK-NEXT:      "paddingLeft": false,
+// CHECK-NEXT:      "paddingRight": true,
+// CHECK-NEXT:      "position": {
+// CHECK-NEXT:        "character": 33,
+// CHECK-NEXT:        "line": 3
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  ]
+// CHECK-NEXT:}
+// -----
+// Completion after the `{` of an operation offers an operation expression and
+// the `Op` variables in scope.
+{"jsonrpc":"2.0","id":5,"method":"textDocument/completion","params":{"textDocument":{"uri":"test:///regions.pdll"},"position":{"line":2,"character":25}}}
+//      CHECK:  "id": 5,
+// CHECK-NEXT:  "jsonrpc": "2.0",
+// CHECK-NEXT:  "result": {
+// CHECK-NEXT:    "isIncomplete": false,
+// CHECK-NEXT:    "items": [
+// CHECK-NEXT:      {
+// CHECK-NEXT:        "detail": "operation expression",
+// CHECK-NEXT:        "insertText": "op<$1>$0;",
+// CHECK-NEXT:        "insertTextFormat": 2,
+// CHECK-NEXT:        "kind": 15,
+// CHECK-NEXT:        "label": "op<>",
+// CHECK-NEXT:        "sortText": "0"
+// CHECK-NEXT:      },
+// CHECK-NEXT:      {
+// CHECK-NEXT:        "detail": "Op<test.inner>",
+// CHECK-NEXT:        "kind": 6,
+// CHECK-NEXT:        "label": "inner",
+// CHECK-NEXT:        "sortText": "1_inner"
+// CHECK-NEXT:      }
+// CHECK-NEXT:    ]
+// CHECK-NEXT:  }
+// CHECK-NEXT:}
+// -----
+// Completion after `^` offers block labels.
+{"jsonrpc":"2.0","id":6,"method":"textDocument/completion","params":{"textDocument":{"uri":"test:///regions.pdll"},"position":{"line":5,"character":34}}}
+//      CHECK:  "id": 6,
+// CHECK-NEXT:  "jsonrpc": "2.0",
+// CHECK-NEXT:  "result": {
+// CHECK-NEXT:    "isIncomplete": false,
+// CHECK-NEXT:    "items": [
+// CHECK-NEXT:      {
+// CHECK-NEXT:        "detail": "Block",
+// CHECK-NEXT:        "kind": 6,
+// CHECK-NEXT:        "label": "bb",
+// CHECK-NEXT:        "sortText": "1_bb"
+// CHECK-NEXT:      }
+// CHECK-NEXT:    ]
+// CHECK-NEXT:  }
+// CHECK-NEXT:}
+// -----
+// Open a second document to test additional region/block completion contexts.
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+  "uri":"test:///regions_completion.pdll",
+  "languageId":"pdll",
+  "version":1,
+  "text":"Constraint GetBlock(op: Op) -> Block;\nPattern {\n  let inner = op<test.inner>;\n  let a = op<test.a> -> () { };\n  let b = op<test.b> { x = attr<\"1\"> } { };\n  let c = op<test.c> _ { };\n  let d = op<test.d> { ^bb: { } };\n  let blk: Block = GetBlock(a);\n  rewrite a with {\n    let n1 = op<test.n1> { };\n    let n2 = op<test.n2> -> () { };\n    move_block ^bb before a;\n  };\n}\n"
+}}}
+// -----
+// Completion after `-> () {` offers region body completions.
+{"jsonrpc":"2.0","id":7,"method":"textDocument/completion","params":{"textDocument":{"uri":"test:///regions_completion.pdll"},"position":{"line":3,"character":28}}}
+//      CHECK:  "id": 7,
+// CHECK-NEXT:  "jsonrpc": "2.0",
+// CHECK-NEXT:  "result": {
+// CHECK-NEXT:    "isIncomplete": false,
+// CHECK-NEXT:    "items": [
+// CHECK-NEXT:      {
+// CHECK-NEXT:        "detail": "operation expression",
+// CHECK-NEXT:        "insertText": "op<$1>$0;",
+// CHECK-NEXT:        "insertTextFormat": 2,
+// CHECK-NEXT:        "kind": 15,
+// CHECK-NEXT:        "label": "op<>",
+// CHECK-NEXT:        "sortText": "0"
+// CHECK-NEXT:      },
+// CHECK-NEXT:      {
+// CHECK-NEXT:        "detail": "Op<test.inner>",
+// CHECK-NEXT:        "kind": 6,
+// CHECK-NEXT:        "label": "inner",
+// CHECK-NEXT:        "sortText": "1_inner"
+// CHECK-NEXT:      }
+// CHECK-NEXT:    ]
+// CHECK-NEXT:  }
+// CHECK-NEXT:}
+// -----
+// Completion after `{ x = attr<"1"> } {` offers region body completions.
+{"jsonrpc":"2.0","id":8,"method":"textDocument/completion","params":{"textDocument":{"uri":"test:///regions_completion.pdll"},"position":{"line":4,"character":40}}}
+//      CHECK:  "id": 8,
+// CHECK-NEXT:  "jsonrpc": "2.0",
+// CHECK-NEXT:  "result": {
+// CHECK-NEXT:    "isIncomplete": false,
+// CHECK-NEXT:    "items": [
+// CHECK-NEXT:      {
+// CHECK-NEXT:        "detail": "operation expression",
+// CHECK:             "label": "op<>",
+// CHECK:             "label": "a",
+// CHECK:             "label": "inner",
+// CHECK:           ]
+// CHECK-NEXT:  }
+// CHECK-NEXT:}
+// -----
+// Completion after `_ {` offers region body completions.
+{"jsonrpc":"2.0","id":9,"method":"textDocument/completion","params":{"textDocument":{"uri":"test:///regions_completion.pdll"},"position":{"line":5,"character":24}}}
+//      CHECK:  "id": 9,
+// CHECK-NEXT:  "jsonrpc": "2.0",
+// CHECK-NEXT:  "result": {
+// CHECK-NEXT:    "isIncomplete": false,
+// CHECK-NEXT:    "items": [
+// CHECK-NEXT:      {
+// CHECK-NEXT:        "detail": "operation expression",
+// CHECK:             "label": "op<>",
+// CHECK:             "label": "inner",
+// CHECK:           ]
+// CHECK-NEXT:  }
+// CHECK-NEXT:}
+// -----
+// Completion after `^bb: {` offers block body completions.
+{"jsonrpc":"2.0","id":10,"method":"textDocument/completion","params":{"textDocument":{"uri":"test:///regions_completion.pdll"},"position":{"line":6,"character":29}}}
+//      CHECK:  "id": 10,
+// CHECK-NEXT:  "jsonrpc": "2.0",
+// CHECK-NEXT:  "result": {
+// CHECK-NEXT:    "isIncomplete": false,
+// CHECK-NEXT:    "items": [
+// CHECK-NEXT:      {
+// CHECK-NEXT:        "detail": "operation expression",
+// CHECK:             "label": "op<>",
+// CHECK:             "label": "inner",
+// CHECK:           ]
+// CHECK-NEXT:  }
+// CHECK-NEXT:}
+// -----
+// Completion after `{` on an operation in a rewrite does not offer region body
+// completions (`op<>` or `Op` variables), since rewrite regions must be empty.
+{"jsonrpc":"2.0","id":11,"method":"textDocument/completion","params":{"textDocument":{"uri":"test:///regions_completion.pdll"},"position":{"line":9,"character":26}}}
+//      CHECK:  "id": 11,
+// CHECK-NEXT:  "jsonrpc": "2.0",
+// CHECK-NEXT:  "result": {
+// CHECK-NEXT:    "isIncomplete": false,
+// CHECK-NEXT:    "items": []
+// CHECK-NEXT:  }
+// CHECK-NEXT:}
+// -----
+// Completion after `-> () {` in a rewrite also offers no region body items.
+{"jsonrpc":"2.0","id":12,"method":"textDocument/completion","params":{"textDocument":{"uri":"test:///regions_completion.pdll"},"position":{"line":10,"character":32}}}
+//      CHECK:  "id": 12,
+// CHECK-NEXT:  "jsonrpc": "2.0",
+// CHECK-NEXT:  "result": {
+// CHECK-NEXT:    "isIncomplete": false,
+// CHECK-NEXT:    "items": []
+// CHECK-NEXT:  }
+// CHECK-NEXT:}
+// -----
+// Completion after `^` offers both block labels and `Block`-typed variables.
+{"jsonrpc":"2.0","id":13,"method":"textDocument/completion","params":{"textDocument":{"uri":"test:///regions_completion.pdll"},"position":{"line":11,"character":16}}}
+//      CHECK:  "id": 13,
+// CHECK-NEXT:  "jsonrpc": "2.0",
+// CHECK-NEXT:  "result": {
+// CHECK-NEXT:    "isIncomplete": false,
+// CHECK-NEXT:    "items": [
+// CHECK-NEXT:      {
+// CHECK-NEXT:        "detail": "Block",
+// CHECK-NEXT:        "kind": 6,
+// CHECK-NEXT:        "label": "bb",
+// CHECK-NEXT:        "sortText": "1_bb"
+// CHECK-NEXT:      },
+// CHECK-NEXT:      {
+// CHECK-NEXT:        "detail": "Block",
+// CHECK-NEXT:        "kind": 6,
+// CHECK-NEXT:        "label": "blk",
+// CHECK-NEXT:        "sortText": "1_blk"
+// CHECK-NEXT:      }
+// CHECK-NEXT:    ]
+// CHECK-NEXT:  }
+// CHECK-NEXT:}
+// -----
+{"jsonrpc":"2.0","id":14,"method":"shutdown"}
+// -----
+{"jsonrpc":"2.0","method":"exit"}

@@ -10,7 +10,8 @@
 // CHECK:             ],
 // CHECK-NEXT:        "resolveProvider": false,
 // CHECK-NEXT:        "triggerCharacters": [ 
-// CHECK:             ]
+// CHECK:               "^"
+// CHECK-NEXT:        ]
 // CHECK-NEXT:      },
 // CHECK-NEXT:      "definitionProvider": true,
 // CHECK-NEXT:      "documentLinkProvider": {

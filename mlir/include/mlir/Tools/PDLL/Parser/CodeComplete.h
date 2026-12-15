@@ -55,6 +55,14 @@ public:
                                           bool allowInlineTypeConstraints,
                                           const ast::DeclScope *scope);
 
+  /// Signal code completion for the start of a region body, i.e. after the
+  /// `{` following an operation expression. `scope` is the current decl scope.
+  virtual void codeCompleteRegionBody(const ast::DeclScope *scope) {}
+
+  /// Signal code completion for a block label reference after `^`. `scope` is
+  /// the current decl scope.
+  virtual void codeCompleteBlockLabel(const ast::DeclScope *scope) {}
+
   /// Signal code completion for a dialect name.
   virtual void codeCompleteDialectName() {}
 
