@@ -5148,7 +5148,10 @@ bool AddressingModeMatcher::matchOperationAddr(User *AddrInst, unsigned Opcode,
                   dyn_cast<ConstantInt>(AddrInst->getOperand(i))) {
             const APInt &CVal = CI->getValue();
             if (CVal.getSignificantBits() <= 64) {
-              ConstantOffset += CVal.getSExtValue() * TypeSize;
+              int64_t Offset;
+              if (MulOverflow(CVal.getSExtValue(), TypeSize, Offset) ||
+                  AddOverflow(ConstantOffset, Offset, ConstantOffset))
+                return false;
               continue;
             }
           }
@@ -5166,13 +5169,14 @@ bool AddressingModeMatcher::matchOperationAddr(User *AddrInst, unsigned Opcode,
     // A common case is for the GEP to only do a constant offset.  In this case,
     // just add it to the disp field and check validity.
     if (VariableOperand == -1) {
-      AddrMode.BaseOffs += ConstantOffset;
-      if (matchAddr(AddrInst->getOperand(0), Depth + 1)) {
-          if (!cast<GEPOperator>(AddrInst)->isInBounds())
-            AddrMode.InBounds = false;
-          return true;
+      int64_t OldBaseOffs = AddrMode.BaseOffs;
+      if (!AddOverflow(OldBaseOffs, ConstantOffset, AddrMode.BaseOffs) &&
+          matchAddr(AddrInst->getOperand(0), Depth + 1)) {
+        if (!cast<GEPOperator>(AddrInst)->isInBounds())
+          AddrMode.InBounds = false;
+        return true;
       }
-      AddrMode.BaseOffs -= ConstantOffset;
+      AddrMode.BaseOffs = OldBaseOffs;
 
       if (Opts.cgp_split_large_offset_gep && isa<GetElementPtrInst>(AddrInst) &&
           TLI.shouldConsiderGEPOffsetSplit() && Depth == 0 &&
@@ -5204,7 +5208,11 @@ bool AddressingModeMatcher::matchOperationAddr(User *AddrInst, unsigned Opcode,
     unsigned OldSize = AddrModeInsts.size();
 
     // See if the scale and offset amount is valid for this target.
-    AddrMode.BaseOffs += ConstantOffset;
+    if (AddOverflow(BackupAddrMode.BaseOffs, ConstantOffset,
+                    AddrMode.BaseOffs)) {
+      AddrMode = BackupAddrMode;
+      return false;
+    }
     if (!cast<GEPOperator>(AddrInst)->isInBounds())
       AddrMode.InBounds = false;
 
