@@ -200,12 +200,26 @@ gentbl_cc_library(
     deps = ["//llvm:OptParserTdFiles"],
 )
 
+expand_template(
+    name = "macho_driver_gen",
+    out = "MachO/DriverGen.cpp",
+    substitutions = {
+        "assert(tar && file->getArchive().isThin());": "assert(lld::macho::tar && file->getArchive().isThin());",
+        "tar->append(relativeToRoot(CHECK(c.getFullName(), file)), mb.getBuffer());": "lld::macho::tar->append(relativeToRoot(CHECK(c.getFullName(), file)), mb.getBuffer());",
+        "if (tar && file->getArchive().isThin())": "if (lld::macho::tar && file->getArchive().isThin())",
+    },
+    template = "MachO/Driver.cpp",
+)
+
 cc_library(
     name = "MachO",
-    srcs = glob([
-        "MachO/**/*.cpp",
-        "MachO/**/*.h",
-    ]),
+    srcs = glob(
+        [
+            "MachO/**/*.cpp",
+            "MachO/**/*.h",
+        ],
+        exclude = ["MachO/Driver.cpp"],
+    ) + [":macho_driver_gen"],
     includes = ["MachO"],
     deps = [
         ":Common",
