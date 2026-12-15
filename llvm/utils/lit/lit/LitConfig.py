@@ -15,6 +15,8 @@ import lit.util
 from lit.DiffUpdater import diff_test_updater
 
 if TYPE_CHECKING:
+    import re
+
     # Only needed for annotations. Importing it at runtime would also load the
     # command line parser in every worker process.
     import lit.cl_arguments
@@ -52,6 +54,9 @@ class LitConfig:
         per_test_coverage: bool = False,
         gtest_sharding: bool = True,
         update_tests: bool = False,
+        xfail: Iterable[str] = (),
+        xfail_not: Iterable[str] = (),
+        filter_out: re.Pattern[str] | None = None,
     ) -> None:
         # The name of the test runner.
         self.progname = progname
@@ -107,6 +112,9 @@ class LitConfig:
         self.parallelism_groups = parallelism_groups
         self.per_test_coverage = per_test_coverage
         self.gtest_sharding = bool(gtest_sharding)
+        self.xfail = frozenset(filter(None, xfail))
+        self.xfail_not = frozenset(filter(None, xfail_not))
+        self.filter_out = filter_out
         self.update_tests = update_tests
         self.test_updaters = [diff_test_updater]
 
