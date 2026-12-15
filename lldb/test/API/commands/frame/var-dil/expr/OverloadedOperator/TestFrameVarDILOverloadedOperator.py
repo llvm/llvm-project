@@ -1,6 +1,7 @@
 """
-Test that DIL declines an operator on an enum when the program has an operator
-function that can take the enum, and keeps the built-in operator in a C frame.
+Test that DIL declines an operator on a class or an enum when the program has
+an operator function that can take it, and keeps the built-in operator in a C
+frame.
 """
 
 import lldb
@@ -173,6 +174,63 @@ class TestFrameVarDILOverloadedOperator(TestBase):
             error=True,
             substrs=["operator^ may be overloaded for 'Shade' and 'Shade'"],
         )
+
+    def test_before_type_checks(self):
+        """The type system answers before DIL's own type checks."""
+        self.build()
+        lldbutil.run_to_source_breakpoint(
+            self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
+        )
+
+        # Member operators of the left operand's class.
+        self.expect(
+            "frame variable 'm + 1'",
+            error=True,
+            substrs=["operator+ may be overloaded for 'Meter' and 'int'"],
+        )
+        self.expect(
+            "frame variable -- '-m'",
+            error=True,
+            substrs=["operator- may be overloaded for 'Meter'"],
+        )
+        # Meter::operator-() is unary, so binary `-` gets DIL's own error.
+        self.expect(
+            "frame variable 'm - 1'",
+            error=True,
+            substrs=["invalid operands to binary expression ('Meter' and 'int')"],
+        )
+        # A non-member operator that takes the class.
+        self.expect(
+            "frame variable 'in1 - in2'",
+            error=True,
+            substrs=["operator- may be overloaded for 'Inch' and 'Inch'"],
+        )
+        self.expect(
+            "frame variable 'in1 + in2'",
+            error=True,
+            substrs=["invalid operands to binary expression ('Inch' and 'Inch')"],
+        )
+        # DIL rejects `+` on a scoped enum, but C++ calls operator+(Rank, Rank).
+        self.expect(
+            "frame variable 'r1 + r2'",
+            error=True,
+            substrs=["operator+ may be overloaded for 'Rank' and 'Rank'"],
+        )
+        # DIL rejects `f` as an operand of `&&`, but C++ calls
+        # operator&&(bool, Flag).
+        self.expect(
+            "frame variable 'true && f'",
+            error=True,
+            substrs=["operator&& may be overloaded for 'bool' and 'Flag'"],
+        )
+        self.expect(
+            "frame variable 'f && __doesnt_exist'",
+            error=True,
+            substrs=["value of type 'Flag' is not contextually convertible to 'bool'"],
+        )
+        # `a %= b` asks about `%=` only: C++ never calls operator%(int, Shade)
+        # for it.
+        self.expect("frame variable 'j %= g_s2'", substrs=["(int) j = 0"])
 
     @requireExpressionEvaluation
     def test_breakpoint_condition_fallback(self):

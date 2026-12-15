@@ -20,6 +20,22 @@ bool operator&&(bool l, Weekday r) { return true; }
 // A scoped enum with one overloaded comparison operator.
 enum class Rank { Low = 1, High = 2 };
 bool operator<(Rank l, Rank r) { return int(l) > int(r); }
+// DIL has no built-in `+` for a scoped enum.
+Rank operator+(Rank l, Rank r) { return Rank(int(l) | int(r)); }
+
+// A class with member operators, and a class with a non-member operator.
+struct Meter {
+  int v;
+  Meter operator+(int r) const { return {v + r}; }
+  Meter operator-() const { return {-v}; }
+};
+struct Inch {
+  int v;
+};
+Inch operator-(Inch l, const Inch &r) { return {l.v - r.v}; }
+// A class that the built-in `&&` rejects, and an operator&& that takes it.
+struct Flag {};
+bool operator&&(bool l, Flag r) { return l; }
 
 // The enum that color.h shares with C, with an operator+ that only C++ sees.
 Color operator+(Color l, Color r) { return Color((int(l) + int(r)) % 3); }
@@ -40,7 +56,15 @@ int main() {
   bool wand = (w1 && w2) || (false && w0);
   i += w2;
   Color ksum = k1 + k2;
+  Rank rsum = r1 + r2;
+  Meter m{1};
+  Meter msum = m + 1, mneg = -m;
+  Inch in1{3}, in2{1};
+  Inch idiff = in1 - in2;
+  Flag f;
+  bool fand = true && f;
   int sum = int(wsum) + int(wunary) + wnot + rlt + wand + i + j + int(ksum) +
-            int(wref) + use_inlined_candidates();
+            int(wref) + use_inlined_candidates() + int(rsum) + msum.v + mneg.v +
+            idiff.v + fand;
   return sum + c_frame(k1, k2); // Set a breakpoint here
 }

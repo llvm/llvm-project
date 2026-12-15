@@ -173,7 +173,7 @@ private:
 
   llvm::Expected<lldb::ValueObjectSP>
   EvaluateAssignment(lldb::ValueObjectSP lhs, lldb::ValueObjectSP rhs,
-                     uint32_t location, bool check_overloaded = true);
+                     uint32_t location);
 
   /// A helper function for VerifyCastType (below). This performs
   /// arithmetic-specific checks. It should only be called if the target_type

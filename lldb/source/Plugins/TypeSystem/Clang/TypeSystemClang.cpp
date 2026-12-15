@@ -7444,8 +7444,7 @@ TypeSystemClang::GetPromotedIntegerType(lldb::opaque_compiler_type_t type) {
   return GetType(getASTContext().getPromotedIntegerType(qual_type));
 }
 
-/// Whether the function of \a sc may be a candidate for \a operands, none of
-/// which is a class.
+/// Whether the function of \a sc may be a candidate for \a operands.
 static bool IsNonMemberCandidate(const SymbolContext &sc,
                                  llvm::ArrayRef<CompilerType> operands) {
   CompilerType function_type;
@@ -7464,7 +7463,7 @@ static bool IsNonMemberCandidate(const SymbolContext &sc,
   } else if (sc.function) {
     if (auto *func_decl = TypeSystemClang::DeclContextGetAsFunctionDecl(
             sc.function->GetDeclContext());
-        func_decl && llvm::isa<clang::CXXMethodDecl>(func_decl))
+        llvm::isa_and_nonnull<clang::CXXMethodDecl>(func_decl))
       return false;
     function_type = sc.function->GetCompilerType();
   } else {
@@ -7478,8 +7477,9 @@ static bool IsNonMemberCandidate(const SymbolContext &sc,
     return false;
   for (size_t i = 0; i < operands.size(); ++i) {
     CompilerType operand = operands[i].GetNonReferenceType().GetCanonicalType();
-    // The parameter has the enumeration operand's type, or refers to it.
-    if (operand.IsEnumerationType() &&
+    // The parameter has the class or enumeration operand's type, or refers to
+    // it.
+    if ((operand.IsEnumerationType() || operand.IsRecordType()) &&
         operand.CompareTypes(function_type.GetFunctionArgumentTypeAtIndex(i)
                                  .GetNonReferenceType()))
       return true;
@@ -7488,7 +7488,7 @@ static bool IsNonMemberCandidate(const SymbolContext &sc,
 }
 
 /// Whether a function in the debug info of \a target can implement operator
-/// \a spelling for \a operands, none of which is a class.
+/// \a spelling for \a operands.
 static bool HasNonMemberCandidate(Target &target, llvm::StringRef spelling,
                                   llvm::ArrayRef<CompilerType> operands) {
   llvm::SmallString<16> op_name("operator");
@@ -7501,6 +7501,25 @@ static bool HasNonMemberCandidate(Target &target, llvm::StringRef spelling,
       ConstString(op_name), lldb::eFunctionNameTypeBase, options, sc_list);
   return llvm::any_of(sc_list, [&](const SymbolContext &sc) {
     return IsNonMemberCandidate(sc, operands);
+  });
+}
+
+/// Whether the class \a type declares a member operator \a spelling that takes
+/// \a num_operands operands, the object included.
+static bool HasMemberCandidate(CompilerType type, llvm::StringRef spelling,
+                               size_t num_operands) {
+  type = type.GetNonReferenceType();
+  // Completing the class reads its member declarations from the debug info.
+  if (!type.GetCompleteType())
+    return false;
+  const clang::CXXRecordDecl *record =
+      ClangUtil::GetCanonicalQualType(type)->getAsCXXRecordDecl();
+  if (!record)
+    return false;
+  const std::string name = ("operator" + spelling).str();
+  return llvm::any_of(record->methods(), [&](const clang::CXXMethodDecl *m) {
+    return m->isOverloadedOperator() && m->getNumParams() + 1 == num_operands &&
+           m->getNameAsString() == name;
   });
 }
 
@@ -7527,8 +7546,11 @@ bool TypeSystemClang::IsOverloadedOperator(
   // `=` has no non-member candidates, so it needs a class left operand.
   if (spelling == "=" && !is_class(operands.front()))
     return false;
-  // Without a class operand, only a non-member operator function can apply.
-  if (llvm::none_of(operands, is_class) && exe_scope)
+  // A member operator belongs to the class of the left operand.
+  if (is_class(operands.front()) &&
+      HasMemberCandidate(operands.front(), spelling, operands.size()))
+    return true;
+  if (exe_scope)
     if (lldb::TargetSP target_sp = exe_scope->CalculateTarget())
       return HasNonMemberCandidate(*target_sp, spelling, operands);
   return true;
