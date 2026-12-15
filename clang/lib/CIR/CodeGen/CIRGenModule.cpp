@@ -1401,13 +1401,8 @@ cir::GlobalOp CIRGenModule::getOrCreateCIRGlobal(
     mlir::ptr::MemorySpaceAttrInterface entryCIRAS = entry.getAddrSpaceAttr();
 
     // A weakref's target is only weak until something else names it.
-    if (weakRefReferences.erase(entry) && d && !d->hasAttr<WeakAttr>()) {
+    if (weakRefReferences.erase(entry) && d && !d->hasAttr<WeakAttr>())
       entry.setLinkage(cir::GlobalLinkageKind::ExternalLinkage);
-      if (d->hasAttr<DLLImportAttr>())
-        entry.setDSOLocal(false);
-      else
-        setDSOLocal(static_cast<mlir::Operation *>(entry));
-    }
 
     assert(!cir::MissingFeatures::setDLLStorageClass());
 
@@ -1579,7 +1574,6 @@ mlir::Operation *CIRGenModule::getWeakRefReference(const ValueDecl *vd) {
     aliasee = gv;
   }
 
-  setDSOLocal(aliasee);
   weakRefReferences.insert(aliasee);
   return aliasee;
 }
@@ -3465,12 +3459,8 @@ void CIRGenModule::setGVProperties(mlir::Operation *op,
 
 void CIRGenModule::setGVPropertiesAux(mlir::Operation *op,
                                       const NamedDecl *d) const {
-  auto gv = cast<cir::CIRGlobalValueInterface>(op);
-  setGlobalVisibility(gv, d);
-  if (d && d->hasAttr<DLLImportAttr>())
-    gv.setDSOLocal(false);
-  else
-    setDSOLocal(gv);
+  setGlobalVisibility(cast<cir::CIRGlobalValueInterface>(op), d);
+  setDSOLocal(op);
   setPartition(op);
 }
 

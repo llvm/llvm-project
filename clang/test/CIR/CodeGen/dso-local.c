@@ -8,7 +8,6 @@
 // CIR-MINGW-DAG: cir.global "private" internal dso_local @static_var = #cir.int<7> : !s32i
 // CIR-MINGW-AUTO-IMPORT-DAG: cir.global "private" external @bar : !s32i
 // CIR-MINGW-NO-AUTO-IMPORT-DAG: cir.global "private" external dso_local @bar : !s32i
-// CIR-MINGW-DAG: cir.global "private" external @import_var : !s32i
 // CIR-MINGW-DAG: cir.global "private" extern_weak @weak_bar : !s32i
 // CIR-MINGW-DAG: cir.global "private" extern_weak @weakref_var_target : !s32i
 // CIR-MINGW-DAG: cir.global external dso_local @alias_var alias(@baz) : !s32i
@@ -16,42 +15,39 @@
 // CIR-MINGW-NATIVE-TLS-DAG: cir.global "private" external tls_model = tls_dyn dso_local @thread_var : !s32i
 // CIR-MINGW-EMUTLS-DAG: cir.global "private" external tls_model = tls_dyn @thread_var : !s32i
 // CIR-MINGW-DAG: cir.func private dso_local @foo()
-// CIR-MINGW-DAG: cir.func private @import_func()
 // CIR-MINGW-DAG: cir.func extern_weak private @weak_fn()
-// CIR-MINGW-DAG: cir.func extern_weak private @weakref_fn_target()
+// CIR-MINGW-DAG: cir.func extern_weak private dso_local @weakref_fn_target()
 // CIR-MINGW-DAG: cir.func{{.*}} internal private dso_local @static_fn()
 // CIR-MINGW-DAG: cir.func{{.*}} dso_local @zed()
 
-// RUN: %clang_cc1 -triple x86_64-w64-windows-gnu -fclangir -emit-llvm %s -o - | FileCheck --check-prefixes=MINGW,MINGW-CIR,MINGW-AUTO-IMPORT,MINGW-NATIVE-TLS %s
-// RUN: %clang_cc1 -triple x86_64-w64-windows-gnu -emit-llvm %s -o - | FileCheck --check-prefixes=MINGW,MINGW-OGCG,MINGW-AUTO-IMPORT,MINGW-NATIVE-TLS %s
-// RUN: %clang_cc1 -triple x86_64-w64-windows-gnu -fclangir -emit-llvm -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-CIR,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
-// RUN: %clang_cc1 -triple x86_64-w64-windows-gnu -emit-llvm -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-OGCG,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
-// RUN: %clang_cc1 -triple x86_64-w64-windows-gnu -fclangir -emit-llvm -femulated-tls %s -o - | FileCheck --check-prefixes=MINGW,MINGW-CIR,MINGW-AUTO-IMPORT,MINGW-EMUTLS %s
-// RUN: %clang_cc1 -triple x86_64-w64-windows-gnu -emit-llvm -femulated-tls %s -o - | FileCheck --check-prefixes=MINGW,MINGW-OGCG,MINGW-AUTO-IMPORT,MINGW-EMUTLS %s
-// RUN: %clang_cc1 -triple x86_64-w64-windows-gnu -fclangir -emit-llvm -femulated-tls -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-CIR,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
-// RUN: %clang_cc1 -triple x86_64-w64-windows-gnu -emit-llvm -femulated-tls -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-OGCG,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
+// RUN: %clang_cc1 -triple x86_64-w64-windows-gnu -fclangir -emit-llvm %s -o - | FileCheck --check-prefixes=MINGW,MINGW-AUTO-IMPORT,MINGW-NATIVE-TLS %s
+// RUN: %clang_cc1 -triple x86_64-w64-windows-gnu -emit-llvm %s -o - | FileCheck --check-prefixes=MINGW,MINGW-AUTO-IMPORT,MINGW-NATIVE-TLS %s
+// RUN: %clang_cc1 -triple x86_64-w64-windows-gnu -fclangir -emit-llvm -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
+// RUN: %clang_cc1 -triple x86_64-w64-windows-gnu -emit-llvm -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
+// RUN: %clang_cc1 -triple x86_64-w64-windows-gnu -fclangir -emit-llvm -femulated-tls %s -o - | FileCheck --check-prefixes=MINGW,MINGW-AUTO-IMPORT,MINGW-EMUTLS %s
+// RUN: %clang_cc1 -triple x86_64-w64-windows-gnu -emit-llvm -femulated-tls %s -o - | FileCheck --check-prefixes=MINGW,MINGW-AUTO-IMPORT,MINGW-EMUTLS %s
+// RUN: %clang_cc1 -triple x86_64-w64-windows-gnu -fclangir -emit-llvm -femulated-tls -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
+// RUN: %clang_cc1 -triple x86_64-w64-windows-gnu -emit-llvm -femulated-tls -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
 
-// RUN: %clang_cc1 -triple aarch64-w64-windows-gnu -fclangir -emit-llvm %s -o - | FileCheck --check-prefixes=MINGW,MINGW-CIR,MINGW-AUTO-IMPORT,MINGW-NATIVE-TLS %s
-// RUN: %clang_cc1 -triple aarch64-w64-windows-gnu -emit-llvm %s -o - | FileCheck --check-prefixes=MINGW,MINGW-OGCG,MINGW-AUTO-IMPORT,MINGW-NATIVE-TLS %s
-// RUN: %clang_cc1 -triple aarch64-w64-windows-gnu -fclangir -emit-llvm -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-CIR,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
-// RUN: %clang_cc1 -triple aarch64-w64-windows-gnu -emit-llvm -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-OGCG,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
-// RUN: %clang_cc1 -triple aarch64-w64-windows-gnu -fclangir -emit-llvm -femulated-tls %s -o - | FileCheck --check-prefixes=MINGW,MINGW-CIR,MINGW-AUTO-IMPORT,MINGW-EMUTLS %s
-// RUN: %clang_cc1 -triple aarch64-w64-windows-gnu -emit-llvm -femulated-tls %s -o - | FileCheck --check-prefixes=MINGW,MINGW-OGCG,MINGW-AUTO-IMPORT,MINGW-EMUTLS %s
-// RUN: %clang_cc1 -triple aarch64-w64-windows-gnu -fclangir -emit-llvm -femulated-tls -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-CIR,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
-// RUN: %clang_cc1 -triple aarch64-w64-windows-gnu -emit-llvm -femulated-tls -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-OGCG,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
+// RUN: %clang_cc1 -triple aarch64-w64-windows-gnu -fclangir -emit-llvm %s -o - | FileCheck --check-prefixes=MINGW,MINGW-AUTO-IMPORT,MINGW-NATIVE-TLS %s
+// RUN: %clang_cc1 -triple aarch64-w64-windows-gnu -emit-llvm %s -o - | FileCheck --check-prefixes=MINGW,MINGW-AUTO-IMPORT,MINGW-NATIVE-TLS %s
+// RUN: %clang_cc1 -triple aarch64-w64-windows-gnu -fclangir -emit-llvm -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
+// RUN: %clang_cc1 -triple aarch64-w64-windows-gnu -emit-llvm -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
+// RUN: %clang_cc1 -triple aarch64-w64-windows-gnu -fclangir -emit-llvm -femulated-tls %s -o - | FileCheck --check-prefixes=MINGW,MINGW-AUTO-IMPORT,MINGW-EMUTLS %s
+// RUN: %clang_cc1 -triple aarch64-w64-windows-gnu -emit-llvm -femulated-tls %s -o - | FileCheck --check-prefixes=MINGW,MINGW-AUTO-IMPORT,MINGW-EMUTLS %s
+// RUN: %clang_cc1 -triple aarch64-w64-windows-gnu -fclangir -emit-llvm -femulated-tls -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
+// RUN: %clang_cc1 -triple aarch64-w64-windows-gnu -emit-llvm -femulated-tls -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
 
-// RUN: %clang_cc1 -triple x86_64-pc-cygwin -fclangir -emit-llvm %s -o - | FileCheck --check-prefixes=MINGW,MINGW-CIR,MINGW-AUTO-IMPORT,MINGW-NATIVE-TLS %s
-// RUN: %clang_cc1 -triple x86_64-pc-cygwin -emit-llvm %s -o - | FileCheck --check-prefixes=MINGW,MINGW-OGCG,MINGW-AUTO-IMPORT,MINGW-NATIVE-TLS %s
-// RUN: %clang_cc1 -triple x86_64-pc-cygwin -fclangir -emit-llvm -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-CIR,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
-// RUN: %clang_cc1 -triple x86_64-pc-cygwin -emit-llvm -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-OGCG,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
-// RUN: %clang_cc1 -triple x86_64-pc-cygwin -fclangir -emit-llvm -femulated-tls %s -o - | FileCheck --check-prefixes=MINGW,MINGW-CIR,MINGW-AUTO-IMPORT,MINGW-EMUTLS %s
-// RUN: %clang_cc1 -triple x86_64-pc-cygwin -emit-llvm -femulated-tls %s -o - | FileCheck --check-prefixes=MINGW,MINGW-OGCG,MINGW-AUTO-IMPORT,MINGW-EMUTLS %s
+// RUN: %clang_cc1 -triple x86_64-pc-cygwin -fclangir -emit-llvm %s -o - | FileCheck --check-prefixes=MINGW,MINGW-AUTO-IMPORT,MINGW-NATIVE-TLS %s
+// RUN: %clang_cc1 -triple x86_64-pc-cygwin -emit-llvm %s -o - | FileCheck --check-prefixes=MINGW,MINGW-AUTO-IMPORT,MINGW-NATIVE-TLS %s
+// RUN: %clang_cc1 -triple x86_64-pc-cygwin -fclangir -emit-llvm -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
+// RUN: %clang_cc1 -triple x86_64-pc-cygwin -emit-llvm -fno-auto-import %s -o - | FileCheck --check-prefixes=MINGW,MINGW-NO-AUTO-IMPORT,MINGW-NATIVE-TLS %s
+// RUN: %clang_cc1 -triple x86_64-pc-cygwin -fclangir -emit-llvm -femulated-tls %s -o - | FileCheck --check-prefixes=MINGW,MINGW-AUTO-IMPORT,MINGW-EMUTLS %s
+// RUN: %clang_cc1 -triple x86_64-pc-cygwin -emit-llvm -femulated-tls %s -o - | FileCheck --check-prefixes=MINGW,MINGW-AUTO-IMPORT,MINGW-EMUTLS %s
 // MINGW-DAG: @baz = dso_local global i32 42
 // MINGW-DAG: @static_var = internal global i32 7
 // MINGW-AUTO-IMPORT-DAG: @bar = external global i32
 // MINGW-NO-AUTO-IMPORT-DAG: @bar = external dso_local global i32
-// MINGW-CIR-DAG: @import_var = external global i32
-// MINGW-OGCG-DAG: @import_var = external dllimport global i32
 // MINGW-DAG: @weak_bar = extern_weak global i32
 // MINGW-DAG: @weakref_var_target = extern_weak global i32
 // MINGW-DAG: @alias_var = dso_local alias i32, ptr @baz
@@ -59,10 +55,8 @@
 // MINGW-NATIVE-TLS-DAG: @thread_var = external dso_local thread_local global i32
 // MINGW-EMUTLS-DAG: @thread_var = external thread_local global i32
 // MINGW-DAG: declare dso_local void @foo()
-// MINGW-CIR-DAG: declare void @import_func()
-// MINGW-OGCG-DAG: declare dllimport void @import_func()
 // MINGW-DAG: declare extern_weak void @weak_fn()
-// MINGW-CIR-DAG: declare extern_weak void @weakref_fn_target()
+// MINGW-DAG: declare extern_weak dso_local void @weakref_fn_target()
 // MINGW-DAG: define internal void @static_fn()
 // MINGW-DAG: define dso_local ptr @zed()
 
