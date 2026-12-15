@@ -20,17 +20,17 @@ define amdgpu_cs void @memcpy_p1i8(ptr addrspace(1) %dst, ptr addrspace(1) %src)
 ; LOOP-NEXT:    buffer_load_ubyte v9, v[2:3], s[0:3], 0 addr64 offset:3
 ; LOOP-NEXT:    buffer_load_ubyte v10, v[2:3], s[0:3], 0 addr64 offset:5
 ; LOOP-NEXT:    buffer_load_ubyte v11, v[2:3], s[0:3], 0 addr64 offset:7
-; LOOP-NEXT:    s_waitcnt expcnt(6)
+; LOOP-NEXT:    s_waitcnt expcnt(5)
 ; LOOP-NEXT:    buffer_load_ubyte v12, v[2:3], s[0:3], 0 addr64 offset:9
 ; LOOP-NEXT:    buffer_load_ubyte v13, v[2:3], s[0:3], 0 addr64 offset:11
-; LOOP-NEXT:    s_waitcnt expcnt(4)
+; LOOP-NEXT:    s_waitcnt expcnt(3)
 ; LOOP-NEXT:    buffer_load_ubyte v14, v[2:3], s[0:3], 0 addr64 offset:13
-; LOOP-NEXT:    s_waitcnt expcnt(2)
+; LOOP-NEXT:    s_waitcnt expcnt(1)
 ; LOOP-NEXT:    buffer_load_ubyte v15, v[2:3], s[0:3], 0 addr64 offset:15
 ; LOOP-NEXT:    buffer_load_ubyte v16, v[2:3], s[0:3], 0 addr64 offset:14
 ; LOOP-NEXT:    buffer_load_ubyte v17, v[2:3], s[0:3], 0 addr64 offset:12
 ; LOOP-NEXT:    buffer_load_ubyte v18, v[2:3], s[0:3], 0 addr64 offset:10
-; LOOP-NEXT:    s_waitcnt expcnt(1)
+; LOOP-NEXT:    s_waitcnt expcnt(0)
 ; LOOP-NEXT:    buffer_load_ubyte v19, v[2:3], s[0:3], 0 addr64 offset:17
 ; LOOP-NEXT:    buffer_load_ubyte v20, v[2:3], s[0:3], 0 addr64 offset:19
 ; LOOP-NEXT:    buffer_load_ubyte v21, v[2:3], s[0:3], 0 addr64 offset:21
@@ -38,7 +38,6 @@ define amdgpu_cs void @memcpy_p1i8(ptr addrspace(1) %dst, ptr addrspace(1) %src)
 ; LOOP-NEXT:    buffer_load_ubyte v23, v[2:3], s[0:3], 0 addr64 offset:22
 ; LOOP-NEXT:    buffer_load_ubyte v24, v[2:3], s[0:3], 0 addr64 offset:20
 ; LOOP-NEXT:    buffer_load_ubyte v25, v[2:3], s[0:3], 0 addr64 offset:18
-; LOOP-NEXT:    s_waitcnt expcnt(0)
 ; LOOP-NEXT:    buffer_load_ubyte v26, v[2:3], s[0:3], 0 addr64 offset:25
 ; LOOP-NEXT:    buffer_load_ubyte v27, v[2:3], s[0:3], 0 addr64 offset:27
 ; LOOP-NEXT:    buffer_load_ubyte v28, v[2:3], s[0:3], 0 addr64 offset:29
@@ -121,6 +120,7 @@ define amdgpu_cs void @memcpy_p1i8(ptr addrspace(1) %dst, ptr addrspace(1) %src)
 ; LOOP-NEXT:    v_or_b32_e32 v30, v25, v30
 ; LOOP-NEXT:    v_lshrrev_b32_e32 v25, 8, v25
 ; LOOP-NEXT:    v_or_b32_e32 v27, v26, v27
+; LOOP-NEXT:    v_lshrrev_b32_e32 v26, 24, v26
 ; LOOP-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:9
 ; LOOP-NEXT:    buffer_store_byte v9, v[0:1], s[0:3], 0 addr64 offset:11
 ; LOOP-NEXT:    buffer_store_byte v11, v[0:1], s[0:3], 0 addr64 offset:13
@@ -132,16 +132,15 @@ define amdgpu_cs void @memcpy_p1i8(ptr addrspace(1) %dst, ptr addrspace(1) %src)
 ; LOOP-NEXT:    buffer_store_byte v21, v[0:1], s[0:3], 0 addr64 offset:25
 ; LOOP-NEXT:    buffer_store_byte v22, v[0:1], s[0:3], 0 addr64 offset:27
 ; LOOP-NEXT:    buffer_store_byte v25, v[0:1], s[0:3], 0 addr64 offset:29
+; LOOP-NEXT:    buffer_store_byte v26, v[0:1], s[0:3], 0 addr64 offset:31
 ; LOOP-NEXT:    v_or_b32_e32 v4, v7, v8
-; LOOP-NEXT:    v_lshrrev_b32_e32 v26, 24, v26
 ; LOOP-NEXT:    v_or_b32_e32 v6, v5, v6
 ; LOOP-NEXT:    v_or_b32_e32 v8, v10, v28
 ; LOOP-NEXT:    v_or_b32_e32 v9, v13, v17
 ; LOOP-NEXT:    v_or_b32_e32 v11, v16, v29
 ; LOOP-NEXT:    v_or_b32_e32 v12, v20, v24
-; LOOP-NEXT:    s_waitcnt expcnt(6)
 ; LOOP-NEXT:    v_or_b32_e32 v14, v23, v31
-; LOOP-NEXT:    s_waitcnt expcnt(5)
+; LOOP-NEXT:    s_waitcnt expcnt(6)
 ; LOOP-NEXT:    v_or_b32_e32 v15, v27, v30
 ; LOOP-NEXT:    v_lshrrev_b32_e32 v7, 16, v7
 ; LOOP-NEXT:    v_lshrrev_b32_e32 v5, 16, v5
@@ -149,9 +148,9 @@ define amdgpu_cs void @memcpy_p1i8(ptr addrspace(1) %dst, ptr addrspace(1) %src)
 ; LOOP-NEXT:    v_lshrrev_b32_e32 v13, 16, v13
 ; LOOP-NEXT:    v_lshrrev_b32_e32 v16, 16, v16
 ; LOOP-NEXT:    v_lshrrev_b32_e32 v17, 16, v20
-; LOOP-NEXT:    s_waitcnt expcnt(4)
+; LOOP-NEXT:    s_waitcnt expcnt(5)
 ; LOOP-NEXT:    v_lshrrev_b32_e32 v18, 16, v23
-; LOOP-NEXT:    s_waitcnt expcnt(3)
+; LOOP-NEXT:    s_waitcnt expcnt(4)
 ; LOOP-NEXT:    v_lshrrev_b32_e32 v19, 16, v27
 ; LOOP-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64
 ; LOOP-NEXT:    buffer_store_byte v7, v[0:1], s[0:3], 0 addr64 offset:2
@@ -169,7 +168,6 @@ define amdgpu_cs void @memcpy_p1i8(ptr addrspace(1) %dst, ptr addrspace(1) %src)
 ; LOOP-NEXT:    buffer_store_byte v18, v[0:1], s[0:3], 0 addr64 offset:26
 ; LOOP-NEXT:    buffer_store_byte v15, v[0:1], s[0:3], 0 addr64 offset:28
 ; LOOP-NEXT:    buffer_store_byte v19, v[0:1], s[0:3], 0 addr64 offset:30
-; LOOP-NEXT:    buffer_store_byte v26, v[0:1], s[0:3], 0 addr64 offset:31
 ; LOOP-NEXT:    s_add_u32 s0, s0, 32
 ; LOOP-NEXT:    s_addc_u32 s1, s1, 0
 ; LOOP-NEXT:    s_cmp_lt_u32 s0, 32
