@@ -69,7 +69,12 @@ void MCGOFFStreamer::emitLabel(MCSymbol *Symbol, SMLoc Loc) {
 
 bool MCGOFFStreamer::emitSymbolAttribute(MCSymbol *Sym,
                                          MCSymbolAttr Attribute) {
-  return static_cast<MCSymbolGOFF *>(Sym)->setSymbolAttribute(Attribute);
+  if (!static_cast<MCSymbolGOFF *>(Sym)->setSymbolAttribute(Attribute))
+    return false;
+
+  // Make sure that the symbol is known to the assembler.
+  getAssembler().registerSymbol(*Sym);
+  return true;
 }
 
 void MCGOFFStreamer::emitCommonSymbol(MCSymbol *S, uint64_t Size,
