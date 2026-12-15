@@ -1471,6 +1471,17 @@ public:
     if (xferOp.getVectorType().getRank() > 1 || xferOp.getIndices().empty())
       return failure();
 
+    // Do not materialize a mask operand into a transfer that is already wrapped
+    // by `vector.mask`. Creating helper ops inside the mask region violates the
+    // `vector.mask` verifier (exactly one maskable op) and can make
+    // MaskOp::fold return a mismatched fold-result count.
+    //
+    // All-true outer masks are removed by MaskOp::fold first; this pattern can
+    // then run on the unwrapped transfer. Non-all-true masks should be lowered
+    // with the dedicated vector.mask lowering patterns.
+    if (xferOp.isMasked())
+      return failure();
+
     Location loc = xferOp->getLoc();
     VectorType vtp = xferOp.getVectorType();
 
