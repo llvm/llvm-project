@@ -64,9 +64,7 @@ public:
 
   // Returns a bitmap that contains 1 for each basic block the value is live in.
   // Indexed by basic block number.
-  BitVector &liveInBlocks(Value *V) {
-    return ValueLiveness.at(V);
-  }
+  BitVector &liveInBlocks(Value *V) { return ValueLiveness.at(V); }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
   void dump();

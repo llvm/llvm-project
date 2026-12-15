@@ -25,8 +25,9 @@ static void checkValidLayout(
   uint64_t LastOffset = 0;
   uint64_t LastEnd = 0;
   Align ComputedMaxAlign;
-  // Fields intersecting the current offset, only used when lifetimeOverlaps is set.
-  // Used to check that fields with overlapping storage are not live at the same time.
+  // Fields intersecting the current offset, only used when lifetimeOverlaps is
+  // set. Used to check that fields with overlapping storage are not live at the
+  // same time.
   SmallVector<const Field *> LiveFields;
   for (auto &Field : Fields) {
     assert(Field.hasFixedOffset() &&
@@ -269,8 +270,8 @@ std::pair<uint64_t, Align> llvm::performOptimizedStructLayout(
     }
   };
 
-  // Iterator over fields in alignment queues, handling the switching to the next
-  // queue. Also allows removing an element and continuing to iterate.
+  // Iterator over fields in alignment queues, handling the switching to the
+  // next queue. Also allows removing an element and continuing to iterate.
   struct AlignmentQueueIterator {
     AlignmentQueue *CurQueue = nullptr;
     AlignmentQueue *EndQueue = nullptr;
@@ -412,8 +413,8 @@ std::pair<uint64_t, Align> llvm::performOptimizedStructLayout(
   // LiveFields are already placed fields intersect Offset.
   // Updates NewOffset with offsets to try next.
   auto findFirstFitting = [&](AlignmentQueueIterator ToTry,
-                               ArrayRef<Field *> LiveFields, uint64_t Offset,
-                               uint64_t *NewOffset) {
+                              ArrayRef<Field *> LiveFields, uint64_t Offset,
+                              uint64_t *NewOffset) {
     while (ToTry) {
       // Check that field does not overlay with already placed fields at Offset.
       bool Fits = true;
@@ -496,14 +497,12 @@ std::pair<uint64_t, Align> llvm::performOptimizedStructLayout(
         break;
     }
     assert(ToTryQueue != FlexibleFieldsByAlignment.end());
-    ToTry =
-        AlignmentQueueIterator(ToTryQueue, FlexibleFieldsByAlignment.end());
+    ToTry = AlignmentQueueIterator(ToTryQueue, FlexibleFieldsByAlignment.end());
 
     // Update LiveFields.
     // Remove objects out of range for NextOffset.
-    llvm::erase_if(LiveFields, [&](const Field *F) {
-      return F->getEndOffset() <= Offset;
-    });
+    llvm::erase_if(LiveFields,
+                   [&](const Field *F) { return F->getEndOffset() <= Offset; });
   }
 
   // Add leftover static objects if there are any.
