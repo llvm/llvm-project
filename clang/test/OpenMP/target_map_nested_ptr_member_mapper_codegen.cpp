@@ -60,17 +60,17 @@ void foo(S2 *arr) {
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[ARR_ADDR]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[ARR_ADDR]], align 8
 // CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
-// CHECK:    [[TMP2:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_BASEPTRS:%.*]], i32 0, i32 0
+// CHECK:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS:%.*]], i64 0
 // CHECK:    store ptr [[TMP0]], ptr [[TMP2]], align 8
-// CHECK:    [[TMP3:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_PTRS:%.*]], i32 0, i32 0
+// CHECK:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS:%.*]], i64 0
 // CHECK:    store ptr [[ARRAYIDX]], ptr [[TMP3]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_MAPPERS:%.*]], i64 0, i64 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS:%.*]], i64 0
 // CHECK:    store ptr @.omp_mapper._ZTS2S2.default, ptr [[TMP4]], align 8
-// CHECK:    [[TMP5:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 1
+// CHECK:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS]], i64 8
 // CHECK:    store ptr [[ARR_ADDR]], ptr [[TMP5]], align 8
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 1
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS]], i64 8
 // CHECK:    store ptr [[ARRAYIDX]], ptr [[TMP6]], align 8
-// CHECK:    [[TMP7:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_MAPPERS]], i64 0, i64 1
+// CHECK:    [[TMP7:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS]], i64 8
 // CHECK:    store ptr null, ptr [[TMP7]], align 8
 // CHECK:    call void @__tgt_target_data_begin_mapper(ptr @[[GLOB1:[0-9]+]], i64 -1, i32 2, ptr [[DOTOFFLOAD_BASEPTRS]], ptr [[DOTOFFLOAD_PTRS]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr null, ptr [[DOTOFFLOAD_MAPPERS]])
 // CHECK:    ret void
@@ -80,7 +80,7 @@ void foo(S2 *arr) {
 // CHECK-SAME: (ptr noundef [[TMP0:%.*]], ptr noundef [[TMP1:%.*]], ptr noundef [[TMP2:%.*]], i64 noundef [[TMP3:%.*]], i64 noundef [[TMP4:%.*]], ptr noundef [[TMP5:%.*]]) #[[ATTR1:[0-9]+]] {
 // CHECK:  entry:
 // CHECK:    [[TMP6:%.*]] = udiv exact i64 [[TMP3]], 16
-// CHECK:    [[TMP7:%.*]] = getelementptr [[STRUCT_S2:%.*]], ptr [[TMP2]], i64 [[TMP6]]
+// CHECK:    [[TMP7:%.*]] = getelementptr [16 x i8], ptr [[TMP2]], i64 [[TMP6]]
 // CHECK:    [[OMP_ARRAYINIT_ISARRAY:%.*]] = icmp sgt i64 [[TMP6]], 1
 // CHECK:    [[TMP8:%.*]] = and i64 [[TMP4]], 8
 // CHECK:    [[TMP9:%.*]] = icmp ne ptr [[TMP1]], [[TMP2]]
@@ -228,7 +228,7 @@ void foo(S2 *arr) {
 // CHECK:    [[TMP61:%.*]] = and i64 [[TMP4]], 1036
 // CHECK:    [[OMP_MAPTYPE_WITH_MODIFIERS35:%.*]] = or i64 [[OMP_MAPTYPE34]], [[TMP61]]
 // CHECK:    call void @__tgt_push_mapper_component(ptr [[TMP0]], ptr [[S1P2]], ptr [[X]], i64 8, i64 [[OMP_MAPTYPE34]], ptr null)
-// CHECK:    [[OMP_ARRAYMAP_NEXT]] = getelementptr [[STRUCT_S2]], ptr [[OMP_ARRAYMAP_PTRCURRENT]], i32 1
+// CHECK:    [[OMP_ARRAYMAP_NEXT]] = getelementptr i8, ptr [[OMP_ARRAYMAP_PTRCURRENT]], i64 16
 // CHECK:    [[OMP_ARRAYMAP_ISDONE:%.*]] = icmp eq ptr [[OMP_ARRAYMAP_NEXT]], [[TMP7]]
 // CHECK:    br i1 [[OMP_ARRAYMAP_ISDONE]], label [[OMP_ARRAYMAP_EXIT:%.*]], label [[OMP_ARRAYMAP_BODY]]
 // CHECK:       omp.arraymap.exit:
@@ -254,17 +254,17 @@ void foo(S2 *arr) {
 // CHECK-60:    [[TMP0:%.*]] = load ptr, ptr [[ARR_ADDR]], align 8
 // CHECK-60:    [[TMP1:%.*]] = load ptr, ptr [[ARR_ADDR]], align 8
 // CHECK-60:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
-// CHECK-60:    [[TMP2:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_BASEPTRS:%.*]], i32 0, i32 0
+// CHECK-60:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS:%.*]], i64 0
 // CHECK-60:    store ptr [[TMP0]], ptr [[TMP2]], align 8
-// CHECK-60:    [[TMP3:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_PTRS:%.*]], i32 0, i32 0
+// CHECK-60:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS:%.*]], i64 0
 // CHECK-60:    store ptr [[ARRAYIDX]], ptr [[TMP3]], align 8
-// CHECK-60:    [[TMP4:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_MAPPERS:%.*]], i64 0, i64 0
+// CHECK-60:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS:%.*]], i64 0
 // CHECK-60:    store ptr @.omp_mapper._ZTS2S2.default, ptr [[TMP4]], align 8
-// CHECK-60:    [[TMP5:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 1
+// CHECK-60:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS]], i64 8
 // CHECK-60:    store ptr [[ARR_ADDR]], ptr [[TMP5]], align 8
-// CHECK-60:    [[TMP6:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 1
+// CHECK-60:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS]], i64 8
 // CHECK-60:    store ptr [[ARRAYIDX]], ptr [[TMP6]], align 8
-// CHECK-60:    [[TMP7:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_MAPPERS]], i64 0, i64 1
+// CHECK-60:    [[TMP7:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS]], i64 8
 // CHECK-60:    store ptr null, ptr [[TMP7]], align 8
 // CHECK-60:    call void @__tgt_target_data_begin_mapper(ptr @[[GLOB1:[0-9]+]], i64 -1, i32 2, ptr [[DOTOFFLOAD_BASEPTRS]], ptr [[DOTOFFLOAD_PTRS]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr null, ptr [[DOTOFFLOAD_MAPPERS]])
 // CHECK-60:    ret void
@@ -274,7 +274,7 @@ void foo(S2 *arr) {
 // CHECK-60-SAME: (ptr noundef [[TMP0:%.*]], ptr noundef [[TMP1:%.*]], ptr noundef [[TMP2:%.*]], i64 noundef [[TMP3:%.*]], i64 noundef [[TMP4:%.*]], ptr noundef [[TMP5:%.*]]) #[[ATTR1:[0-9]+]] {
 // CHECK-60:  entry:
 // CHECK-60:    [[TMP6:%.*]] = udiv exact i64 [[TMP3]], 16
-// CHECK-60:    [[TMP7:%.*]] = getelementptr [[STRUCT_S2:%.*]], ptr [[TMP2]], i64 [[TMP6]]
+// CHECK-60:    [[TMP7:%.*]] = getelementptr [16 x i8], ptr [[TMP2]], i64 [[TMP6]]
 // CHECK-60:    [[OMP_ARRAYINIT_ISARRAY:%.*]] = icmp sgt i64 [[TMP6]], 1
 // CHECK-60:    [[TMP8:%.*]] = and i64 [[TMP4]], 8
 // CHECK-60:    [[TMP9:%.*]] = icmp ne ptr [[TMP1]], [[TMP2]]
@@ -422,7 +422,7 @@ void foo(S2 *arr) {
 // CHECK-60:    [[TMP61:%.*]] = and i64 [[TMP4]], 1036
 // CHECK-60:    [[OMP_MAPTYPE_WITH_MODIFIERS35:%.*]] = or i64 [[OMP_MAPTYPE34]], [[TMP61]]
 // CHECK-60:    call void @__tgt_push_mapper_component(ptr [[TMP0]], ptr [[S1P2]], ptr [[X]], i64 8, i64 [[OMP_MAPTYPE34]], ptr null)
-// CHECK-60:    [[OMP_ARRAYMAP_NEXT]] = getelementptr [[STRUCT_S2]], ptr [[OMP_ARRAYMAP_PTRCURRENT]], i32 1
+// CHECK-60:    [[OMP_ARRAYMAP_NEXT]] = getelementptr i8, ptr [[OMP_ARRAYMAP_PTRCURRENT]], i64 16
 // CHECK-60:    [[OMP_ARRAYMAP_ISDONE:%.*]] = icmp eq ptr [[OMP_ARRAYMAP_NEXT]], [[TMP7]]
 // CHECK-60:    br i1 [[OMP_ARRAYMAP_ISDONE]], label [[OMP_ARRAYMAP_EXIT:%.*]], label [[OMP_ARRAYMAP_BODY]]
 // CHECK-60:       omp.arraymap.exit:

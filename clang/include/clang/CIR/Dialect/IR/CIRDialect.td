@@ -170,6 +170,13 @@ defset list<CIR_NamedAttr> CIR_NamedAttrs = {
   def CIR_SDKVersionAttrName : CIR_NamedAttr<"cir.sdk_version">;
   // Hash of the -cuid compilation unit ID. Absent when no CUID was given.
   def CIR_CUIDHashAttrName : CIR_NamedAttr<"cir.cuid_hash">;
+  // #cir.code_model from -mcmodel. Absent when no (or an unrecognized) code
+  // model was given.
+  def CIR_CodeModelAttrName : CIR_NamedAttr<"cir.code_model">;
+  // -mlarge-data-threshold. Only present for x86-64 medium and large code
+  // models.
+  def CIR_LargeDataThresholdAttrName
+      : CIR_NamedAttr<"cir.large_data_threshold">;
   def CIR_TailCallKindAttrName : CIR_NamedAttr<"tail_call_kind">;
   def CIR_CatchCopyThunkAttrName
       : CIR_NamedUnitAttr<"cir.eh.catch_copy_thunk">;

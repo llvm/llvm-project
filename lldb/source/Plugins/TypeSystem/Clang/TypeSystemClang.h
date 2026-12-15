@@ -1189,7 +1189,7 @@ public:
 
   clang::ClassTemplateDecl *ParseClassTemplateDecl(
       clang::DeclContext *decl_ctx, OptionalClangModuleID owning_module,
-      const char *parent_name, int tag_decl_kind,
+      llvm::StringRef parent_name, int tag_decl_kind,
       const TypeSystemClang::TemplateParameterInfos &template_param_infos);
 
   clang::BlockDecl *CreateBlockDeclaration(clang::DeclContext *ctx,
@@ -1208,6 +1208,14 @@ public:
                                             OptionalClangModuleID owning_module,
                                             const char *name,
                                             clang::QualType type);
+
+  /// Returns true if the given ASTContext was fully initialized and can be
+  /// used to create arbitrary types and expressions.
+  static bool IsValidAST(const clang::ASTContext &ast) {
+    // ASTContext::InitBuiltinTypes initializes all builtin types at once, so
+    // checking any of them is enough.
+    return !ast.VoidPtrTy.isNull();
+  }
 
   static lldb::opaque_compiler_type_t
   GetOpaqueCompilerType(clang::ASTContext *ast, lldb::BasicType basic_type);

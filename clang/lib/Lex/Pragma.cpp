@@ -1815,7 +1815,7 @@ struct PragmaModuleBeginHandler : public PragmaHandler {
     // be loaded or implicitly loadable.
     auto &HSI = PP.getHeaderSearchInfo();
     auto &MM = HSI.getModuleMap();
-    Module *M = HSI.lookupModule(Current, ModuleName.front().getLoc());
+    Module *M = HSI.lookupModule(Current);
     if (!M) {
       PP.Diag(ModuleName.front().getLoc(),
               diag::err_pp_module_begin_no_module_map)
