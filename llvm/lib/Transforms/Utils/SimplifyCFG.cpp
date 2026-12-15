@@ -31,6 +31,7 @@
 #include "llvm/Analysis/MemorySSA.h"
 #include "llvm/Analysis/MemorySSAUpdater.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
+#include "llvm/Analysis/UniformityAnalysis.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/Attributes.h"
 #include "llvm/IR/BasicBlock.h"
@@ -236,17 +237,6 @@ STATISTIC(NumInvokesMerged, "Number of invokes that were merged together");
 STATISTIC(NumInvokeSetsFormed, "Number of invoke sets that were formed");
 
 namespace {
-
-// The first field contains the value that the switch produces when a certain
-// case group is selected, and the second field is a vector containing the
-// cases composing the case group.
-using SwitchCaseResultVectorTy =
-    SmallVector<std::pair<Constant *, SmallVector<ConstantInt *, 4>>, 2>;
-
-// The first field contains the phi node that generates a result of the switch
-// and the second field contains the value generated for a certain case in the
-// switch for that PHI.
-using SwitchCaseResultsTy = SmallVector<std::pair<PHINode *, Constant *>, 4>;
 
 /// Represents a case of a switch.
 struct ValueEqualityComparisonCase {
@@ -5169,6 +5159,20 @@ bool SimplifyCFGOpt::simplifyIndirectBrOnSelect(IndirectBrInst *IBI,
                                     SelectBranchWeights[1]);
 }
 
+/// Returns how many instructions folding arms of \p SI into selects may take,
+/// or 0 for no threshold (see trySwitchToSelect). This is
+/// SimplifyCFGOptions::SwitchToSelectInstThreshold, except that there is no
+/// threshold if the switch has more cases than that, because switch lowering
+/// handles it better, or if uniformity info says that the condition is uniform.
+static unsigned getSwitchToSelectThreshold(const SwitchInst *SI,
+                                           const SimplifyCFGOptions &Options) {
+  unsigned Threshold = Options.SwitchToSelectInstThreshold;
+  if (SI->getNumCases() > Threshold ||
+      (Options.UI && Options.UI->isUniformAtDef(SI->getCondition())))
+    return 0;
+  return Threshold;
+}
+
 /// This is called when we find an icmp instruction
 /// (a seteq/setne with a constant) as the only instruction in a
 /// block that ends with an uncond branch.  We are looking for a very specific
@@ -5317,6 +5321,11 @@ bool SimplifyCFGOpt::tryToSimplifyUncondBranchWithICmpSelectInIt(
     // BB is now empty, so it is likely to simplify away.
     return requestResimplify();
   }
+
+  // With a threshold, keep the select. trySwitchToSelect would turn the new
+  // case back into a select, and the two transforms would loop.
+  if (getSwitchToSelectThreshold(SI, Options))
+    return false;
 
   // The use of the select has to be in the 'end' block, by the only PHI node in
   // the block.
@@ -6430,361 +6439,549 @@ constantFold(Instruction *I, const DataLayout &DL,
   return ConstantFoldInstOperands(I, COps, DL);
 }
 
-/// Try to determine the resulting constant values in phi nodes
-/// at the common destination basic block, *CommonDest, for one of the case
-/// destinations CaseDest corresponding to value CaseVal (nullptr for the
-/// default case), of a switch instruction SI.
+/// Computes every instruction of \p BB as a constant, using and extending
+/// \p ConstantPool. Returns false if an instruction is not a constant, or if it
+/// is used outside \p BB other than by a phi node of its successor. In both
+/// cases the block cannot be skipped.
 static bool
-getCaseResults(SwitchInst *SI, ConstantInt *CaseVal, BasicBlock *CaseDest,
-               BasicBlock **CommonDest,
-               SmallVectorImpl<std::pair<PHINode *, Constant *>> &Res,
-               const DataLayout &DL) {
-  // The block from which we enter the common destination.
-  BasicBlock *Pred = SI->getParent();
+constantFoldBlock(BasicBlock *BB, const DataLayout &DL,
+                  SmallDenseMap<Value *, Constant *> &ConstantPool) {
+  for (Instruction &I : drop_end(*BB)) {
+    Constant *C = constantFold(&I, DL, ConstantPool);
+    if (!C || !all_of(I.uses(), [&](const Use &U) {
+          auto *User = cast<Instruction>(U.getUser());
+          auto *PHI = dyn_cast<PHINode>(User);
+          return (PHI ? PHI->getIncomingBlock(U) : User->getParent()) == BB;
+        }))
+      return false;
+    ConstantPool[&I] = C;
+  }
+  return true;
+}
 
-  // If CaseDest is empty except for some side-effect free instructions through
-  // which we can constant-propagate the CaseVal, continue to its successor.
-  SmallDenseMap<Value *, Constant *> ConstantPool;
-  ConstantPool.insert(std::make_pair(SI->getCondition(), CaseVal));
-  for (Instruction &I : *CaseDest) {
-    if (I.isTerminator()) {
-      // If the terminator is a simple branch, continue to the next block.
-      if (I.getNumSuccessors() != 1 || I.isSpecialTerminator())
-        return false;
-      Pred = CaseDest;
-      CaseDest = I.getSuccessor(0);
-    } else if (Constant *C = constantFold(&I, DL, ConstantPool)) {
-      // Instruction is side-effect free and constant.
+namespace {
 
-      // If the instruction has uses outside this block or a phi node slot for
-      // the block, it is not safe to bypass the instruction since it would then
-      // no longer dominate all its uses.
-      for (auto &Use : I.uses()) {
-        User *User = Use.getUser();
-        if (Instruction *I = dyn_cast<Instruction>(User))
-          if (I->getParent() == CaseDest)
-            continue;
-        if (PHINode *Phi = dyn_cast<PHINode>(User))
-          if (Phi->getIncomingBlock(Use) == CaseDest)
-            continue;
-        return false;
+/// An arm of a switch: one successor block of the switch and all the cases
+/// that go to it. The default case is a case without a value.
+///
+/// An arm can be folded into selects only if all it does is select values for
+/// the phi nodes of a merge block. Its block is either the merge block itself,
+/// or a block that computes values and then branches to the merge block.
+struct SwitchArm {
+  /// What one case of the arm selects for the phi nodes of the merge block.
+  struct Case {
+    /// The case value, or null for the default case.
+    ConstantInt *CaseVal;
+    /// The successor index of the case in the switch.
+    unsigned SuccIdx;
+    /// The branch weight of the case, or 0 if the switch has none.
+    uint32_t Weight;
+    /// True if the case does not need the instructions of the block of the
+    /// arm: the block is the merge block, or all its instructions are
+    /// constants when the condition equals the case value.
+    bool Bypass = true;
+    /// The value selected for each phi node, in the order of the phi nodes.
+    SmallVector<Value *, 2> Results = {};
+  };
+
+  /// The block of the arm.
+  BasicBlock *Succ = nullptr;
+  /// The cases that go to the block.
+  SmallVector<Case, 1> Cases;
+  /// The block whose phi nodes the arm selects values for.
+  BasicBlock *Merge = nullptr;
+  /// The cost of running the instructions of the block for every case of the
+  /// switch: 0 if no case needs them, invalid if that is not safe.
+  InstructionCost HoistCost = 0;
+
+  /// Returns true if a case of the arm needs the instructions of its block.
+  /// Folding the arm then moves (hoists) them into the new block.
+  bool needsHoist() const {
+    return !all_of(Cases, [](const Case &C) { return C.Bypass; });
+  }
+
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  /// Prints the arm. This also works for an arm that is only partly filled in.
+  void print(raw_ostream &OS) const {
+    auto PrintBlock = [&](const BasicBlock *BB) {
+      if (BB)
+        BB->printAsOperand(OS, /*PrintType=*/false);
+      else
+        OS << "<none>";
+    };
+    OS << "arm ";
+    PrintBlock(Succ);
+    OS << ", merges in ";
+    PrintBlock(Merge);
+    OS << ", hoist cost " << HoistCost << '\n';
+    for (const Case &C : Cases) {
+      if (C.CaseVal)
+        OS << "  case " << C.CaseVal->getValue();
+      else
+        OS << "  default";
+      OS << (C.Bypass ? " bypasses the block, selects" : " selects");
+      for (Value *Result : C.Results) {
+        OS << ' ';
+        Result->printAsOperand(OS, /*PrintType=*/false);
       }
-
-      ConstantPool.insert(std::make_pair(&I, C));
-    } else {
-      break;
+      OS << '\n';
     }
   }
 
-  // If we did not have a CommonDest before, use the current one.
-  if (!*CommonDest)
-    *CommonDest = CaseDest;
-  // If the destination isn't the common one, abort.
-  if (CaseDest != *CommonDest)
-    return false;
+  LLVM_DUMP_METHOD void dump() const { print(dbgs()); }
+#endif
+};
 
-  // Get the values for this case from phi nodes in the destination block.
-  for (PHINode &PHI : (*CommonDest)->phis()) {
-    int Idx = PHI.getBasicBlockIndex(Pred);
-    if (Idx == -1)
+} // end anonymous namespace
+
+/// Returns the cost of running the instructions of \p BB, a successor of
+/// \p SI, for every case of the switch. Returns an invalid cost if that is not
+/// safe.
+static InstructionCost getSwitchArmHoistCost(BasicBlock *BB, SwitchInst *SI,
+                                             const TargetTransformInfo &TTI,
+                                             AssumptionCache *AC) {
+  if (BB->getUniquePredecessor() != SI->getParent())
+    return InstructionCost::getInvalid();
+
+  InstructionCost Cost = 0;
+  for (Instruction &I : drop_end(*BB)) {
+    // Pseudo probes are dropped when a block is hoisted, so they cost nothing.
+    if (isa<PseudoProbeInst>(I))
       continue;
-
-    Constant *ConstVal =
-        lookupConstant(PHI.getIncomingValue(Idx), ConstantPool);
-    if (!ConstVal)
-      return false;
-
-    Res.push_back(std::make_pair(&PHI, ConstVal));
+    if (!isSafeToSpeculativelyExecute(&I, SI, AC))
+      return InstructionCost::getInvalid();
+    Cost += computeSpeculationCost(&I, TTI);
   }
-
-  return Res.size() > 0;
+  return Cost;
 }
 
-// Helper function used to add CaseVal to the list of cases that generate
-// Result. Returns the updated number of cases that generate this result.
-static size_t mapCaseToResult(ConstantInt *CaseVal,
-                              SwitchCaseResultVectorTy &UniqueResults,
-                              Constant *Result) {
-  for (auto &I : UniqueResults) {
-    if (I.first == Result) {
-      I.second.push_back(CaseVal);
-      return I.second.size();
-    }
-  }
-  UniqueResults.push_back(
-      std::make_pair(Result, SmallVector<ConstantInt *, 4>(1, CaseVal)));
-  return 1;
-}
+/// Finds the merge block of \p A, an arm of \p SI, and what each case of the
+/// arm selects. Returns false if the arm does more than select values for phi
+/// nodes.
+static bool analyzeSwitchArm(SwitchArm &A, SwitchInst *SI,
+                             const TargetTransformInfo &TTI,
+                             AssumptionCache *AC) {
+  BasicBlock *BB = SI->getParent();
 
-// Helper function that initializes a map containing
-// results for the PHI node of the common destination block for a switch
-// instruction. Returns false if multiple PHI nodes have been found or if
-// there is not a common destination block for the switch.
-static bool initializeUniqueCases(SwitchInst *SI, PHINode *&PHI,
-                                  BasicBlock *&CommonDest,
-                                  SwitchCaseResultVectorTy &UniqueResults,
-                                  Constant *&DefaultResult,
-                                  const DataLayout &DL,
-                                  uintptr_t MaxUniqueResults) {
-  for (const auto &I : SI->cases()) {
-    ConstantInt *CaseVal = I.getCaseValue();
-
-    // Resulting value at phi nodes for this case value.
-    SwitchCaseResultsTy Results;
-    if (!getCaseResults(SI, CaseVal, I.getCaseSuccessor(), &CommonDest, Results,
-                        DL))
+  // The block of the arm is the merge block, or it branches straight to it.
+  BasicBlock *Pred = BB;
+  A.Merge = A.Succ;
+  if (!isa<PHINode>(A.Succ->front())) {
+    auto *Br = dyn_cast<UncondBrInst>(A.Succ->getTerminator());
+    if (!Br || !isa<PHINode>(Br->getSuccessor()->front()))
       return false;
-
-    // Only one value per case is permitted.
-    if (Results.size() > 1)
-      return false;
-
-    // Add the case->result mapping to UniqueResults.
-    const size_t NumCasesForResult =
-        mapCaseToResult(CaseVal, UniqueResults, Results.begin()->second);
-
-    // Early out if there are too many cases for this result.
-    if (NumCasesForResult > MaxSwitchCasesPerResult)
-      return false;
-
-    // Early out if there are too many unique results.
-    if (UniqueResults.size() > MaxUniqueResults)
-      return false;
-
-    // Check the PHI consistency.
-    if (!PHI)
-      PHI = Results[0].first;
-    else if (PHI != Results[0].first)
-      return false;
-  }
-  // Find the default result value.
-  SmallVector<std::pair<PHINode *, Constant *>, 1> DefaultResults;
-  getCaseResults(SI, nullptr, SI->getDefaultDest(), &CommonDest, DefaultResults,
-                 DL);
-  // If the default value is not found abort unless the default destination
-  // is unreachable.
-  DefaultResult =
-      DefaultResults.size() == 1 ? DefaultResults.begin()->second : nullptr;
-
-  return DefaultResult || SI->defaultDestUnreachable();
-}
-
-// Helper function that checks if it is possible to transform a switch with only
-// two cases (or two cases + default) that produces a result into a select.
-// TODO: Handle switches with more than 2 cases that map to the same result.
-// The branch weights correspond to the provided Condition (i.e. if Condition is
-// modified from the original SwitchInst, the caller must adjust the weights)
-static Value *foldSwitchToSelect(const SwitchCaseResultVectorTy &ResultVector,
-                                 Constant *DefaultResult, Value *Condition,
-                                 IRBuilder<> &Builder, const DataLayout &DL,
-                                 AssumptionCache *AC, const Instruction *CtxI,
-                                 ArrayRef<uint32_t> BranchWeights) {
-  // If we are selecting between only two cases transform into a simple
-  // select or a two-way select if default is possible.
-  // Example:
-  // switch (a) {                  %0 = icmp eq i32 %a, 10
-  //   case 10: return 42;         %1 = select i1 %0, i32 42, i32 4
-  //   case 20: return 2;   ---->  %2 = icmp eq i32 %a, 20
-  //   default: return 4;          %3 = select i1 %2, i32 2, i32 %1
-  // }
-
-  const bool HasBranchWeights = !BranchWeights.empty();
-
-  if (ResultVector.size() == 2 && ResultVector[0].second.size() == 1 &&
-      ResultVector[1].second.size() == 1) {
-    ConstantInt *FirstCase = ResultVector[0].second[0];
-    ConstantInt *SecondCase = ResultVector[1].second[0];
-    Value *SelectValue = ResultVector[1].first;
-    if (DefaultResult) {
-      Value *ValueCompare =
-          Builder.CreateICmpEQ(Condition, SecondCase, "switch.selectcmp");
-      SelectValue = Builder.CreateSelect(ValueCompare, ResultVector[1].first,
-                                         DefaultResult, "switch.select");
-      if (auto *SI = dyn_cast<SelectInst>(SelectValue);
-          SI && HasBranchWeights) {
-        // We start with 3 probabilities, where the numerator is the
-        // corresponding BranchWeights[i], and the denominator is the sum over
-        // BranchWeights. We want the probability and negative probability of
-        // Condition == SecondCase.
-        assert(BranchWeights.size() == 3);
-        setBranchWeights(
-            *SI, {BranchWeights[2], BranchWeights[0] + BranchWeights[1]},
-            /*IsExpected=*/false, /*ElideAllZero=*/true);
-      }
-    }
-    Value *ValueCompare =
-        Builder.CreateICmpEQ(Condition, FirstCase, "switch.selectcmp");
-    Value *Ret = Builder.CreateSelect(ValueCompare, ResultVector[0].first,
-                                      SelectValue, "switch.select");
-    if (auto *SI = dyn_cast<SelectInst>(Ret); SI && HasBranchWeights) {
-      // We may have had a DefaultResult. Base the position of the first and
-      // second's branch weights accordingly. Also the proability that Condition
-      // != FirstCase needs to take that into account.
-      assert(BranchWeights.size() >= 2);
-      size_t FirstCasePos = (Condition != nullptr);
-      size_t SecondCasePos = FirstCasePos + 1;
-      uint32_t DefaultCase = (Condition != nullptr) ? BranchWeights[0] : 0;
-      setBranchWeights(*SI,
-                       {BranchWeights[FirstCasePos],
-                        DefaultCase + BranchWeights[SecondCasePos]},
-                       /*IsExpected=*/false, /*ElideAllZero=*/true);
-    }
-    return Ret;
+    Pred = A.Succ;
+    A.Merge = Br->getSuccessor();
   }
 
-  // Handle the degenerate case where two cases have the same result value.
-  if (ResultVector.size() == 1 && DefaultResult) {
-    ArrayRef<ConstantInt *> CaseValues = ResultVector[0].second;
-    unsigned CaseCount = CaseValues.size();
-    // n bits group cases map to the same result:
-    // case 0,4      -> Cond & 0b1..1011 == 0 ? result : default
-    // case 0,2,4,6  -> Cond & 0b1..1001 == 0 ? result : default
-    // case 0,2,8,10 -> Cond & 0b1..0101 == 0 ? result : default
-    if (isPowerOf2_32(CaseCount)) {
-      ConstantInt *MinCaseVal = CaseValues[0];
-      // If there are bits that are set exclusively by CaseValues, we
-      // can transform the switch into a select if the conjunction of
-      // all the values uniquely identify CaseValues.
-      APInt AndMask = APInt::getAllOnes(MinCaseVal->getBitWidth());
-
-      // Find the minimum value and compute the and of all the case values.
-      for (auto *Case : CaseValues) {
-        if (Case->getValue().slt(MinCaseVal->getValue()))
-          MinCaseVal = Case;
-        AndMask &= Case->getValue();
-      }
-      KnownBits Known = computeKnownBits(Condition, DL, AC, CtxI);
-
-      if (!AndMask.isZero() && Known.getMaxValue().uge(AndMask)) {
-        // Compute the number of bits that are free to vary.
-        unsigned FreeBits = Known.countMaxActiveBits() - AndMask.popcount();
-
-        // Check if the number of values covered by the mask is equal
-        // to the number of cases.
-        if (FreeBits == Log2_32(CaseCount)) {
-          Value *And = Builder.CreateAnd(Condition, AndMask);
-          Value *Cmp = Builder.CreateICmpEQ(
-              And, Constant::getIntegerValue(And->getType(), AndMask));
-          Value *Ret =
-              Builder.CreateSelect(Cmp, ResultVector[0].first, DefaultResult);
-          if (auto *SI = dyn_cast<SelectInst>(Ret); SI && HasBranchWeights) {
-            // We know there's a Default case. We base the resulting branch
-            // weights off its probability.
-            assert(BranchWeights.size() >= 2);
-            setBranchWeights(
-                *SI,
-                {accumulate(drop_begin(BranchWeights), 0U), BranchWeights[0]},
-                /*IsExpected=*/false, /*ElideAllZero=*/true);
-          }
-          return Ret;
-        }
-      }
-
-      // Mark the bits case number touched.
-      APInt BitMask = APInt::getZero(MinCaseVal->getBitWidth());
-      for (auto *Case : CaseValues)
-        BitMask |= (Case->getValue() - MinCaseVal->getValue());
-
-      // Check if cases with the same result can cover all number
-      // in touched bits.
-      if (BitMask.popcount() == Log2_32(CaseCount)) {
-        if (!MinCaseVal->isNullValue())
-          Condition = Builder.CreateSub(Condition, MinCaseVal);
-        Value *And = Builder.CreateAnd(Condition, ~BitMask, "switch.and");
-        Value *Cmp = Builder.CreateICmpEQ(
-            And, Constant::getNullValue(And->getType()), "switch.selectcmp");
-        Value *Ret =
-            Builder.CreateSelect(Cmp, ResultVector[0].first, DefaultResult);
-        if (auto *SI = dyn_cast<SelectInst>(Ret); SI && HasBranchWeights) {
-          assert(BranchWeights.size() >= 2);
-          setBranchWeights(
-              *SI,
-              {accumulate(drop_begin(BranchWeights), 0U), BranchWeights[0]},
-              /*IsExpected=*/false, /*ElideAllZero=*/true);
-        }
-        return Ret;
-      }
-    }
-
-    // Handle the degenerate case where two cases have the same value.
-    if (CaseValues.size() == 2) {
-      Value *Cmp1 = Builder.CreateICmpEQ(Condition, CaseValues[0],
-                                         "switch.selectcmp.case1");
-      Value *Cmp2 = Builder.CreateICmpEQ(Condition, CaseValues[1],
-                                         "switch.selectcmp.case2");
-      Value *Cmp = Builder.CreateOr(Cmp1, Cmp2, "switch.selectcmp");
-      Value *Ret =
-          Builder.CreateSelect(Cmp, ResultVector[0].first, DefaultResult);
-      if (auto *SI = dyn_cast<SelectInst>(Ret); SI && HasBranchWeights) {
-        assert(BranchWeights.size() >= 2);
-        setBranchWeights(
-            *SI, {accumulate(drop_begin(BranchWeights), 0U), BranchWeights[0]},
-            /*IsExpected=*/false, /*ElideAllZero=*/true);
-      }
-      return Ret;
+  for (SwitchArm::Case &C : A.Cases) {
+    // When the switch takes this case, the condition equals the case value.
+    // If every instruction of the block is then a constant, the case does not
+    // need the block.
+    SmallDenseMap<Value *, Constant *> ConstantPool;
+    ConstantPool[SI->getCondition()] = C.CaseVal;
+    C.Bypass = Pred == BB ||
+               constantFoldBlock(Pred, SI->getDataLayout(), ConstantPool);
+    // Only use the folded constants if the case does not need the block: a
+    // folded NaN can differ from the NaN that the hoisted block computes.
+    for (PHINode &PHI : A.Merge->phis()) {
+      Value *Result = PHI.getIncomingValueForBlock(Pred);
+      Constant *K = C.Bypass ? lookupConstant(Result, ConstantPool) : nullptr;
+      C.Results.push_back(K ? K : Result);
     }
   }
 
-  return nullptr;
+  if (A.needsHoist())
+    A.HoistCost = getSwitchArmHoistCost(A.Succ, SI, TTI, AC);
+  return true;
 }
 
-// Helper function to cleanup a switch instruction that has been converted into
-// a select, fixing up PHI nodes and basic blocks.
-static void removeSwitchAfterSelectFold(SwitchInst *SI, PHINode *PHI,
-                                        Value *SelectValue,
-                                        IRBuilder<> &Builder) {
-  BasicBlock *SelectBB = SI->getParent();
-  BasicBlock *DestBB = PHI->getParent();
+/// Collects into \p Arms the arms of \p SI that only select values for the phi
+/// nodes of a merge block. An unreachable default is not counted as a case.
+static void collectSwitchArms(SwitchInst *SI, const TargetTransformInfo &TTI,
+                              AssumptionCache *AC,
+                              SmallVectorImpl<SwitchArm> &Arms) {
+  SmallVector<uint32_t, 8> Weights;
+  if (!extractBranchWeights(*SI, Weights))
+    Weights.assign(SI->getNumSuccessors(), 0);
 
-  Builder.CreateBr(DestBB);
+  // Group the cases by successor.
+  SmallDenseMap<BasicBlock *, unsigned, 8> ArmOfSucc;
+  auto AddCase = [&](ConstantInt *CaseVal, unsigned SuccIdx) {
+    BasicBlock *Succ = SI->getSuccessor(SuccIdx);
+    auto [It, IsNewArm] = ArmOfSucc.try_emplace(Succ, Arms.size());
+    if (IsNewArm)
+      Arms.emplace_back().Succ = Succ;
+    Arms[It->second].Cases.push_back({CaseVal, SuccIdx, Weights[SuccIdx]});
+  };
+  if (!SI->defaultDestUnreachable())
+    AddCase(nullptr, SI->case_default()->getSuccessorIndex());
+  for (const auto &Case : SI->cases())
+    AddCase(Case.getCaseValue(), Case.getSuccessorIndex());
 
-  // Remove the switch.
+  erase_if(Arms,
+           [&](SwitchArm &A) { return !analyzeSwitchArm(A, SI, TTI, AC); });
+}
 
-  PHI->removeIncomingValueIf(
-      [&](unsigned Idx) { return PHI->getIncomingBlock(Idx) == SelectBB; });
-  PHI->addIncoming(SelectValue, SelectBB);
+/// Returns true if \p C does not need the instructions of its arm and selects
+/// only constants.
+static bool selectsConstants(const SwitchArm::Case &C) {
+  return C.Bypass && all_of(C.Results, IsaPred<Constant>);
+}
 
-  for (unsigned i = 0, e = SI->getNumSuccessors(); i < e; ++i) {
-    BasicBlock *Succ = SI->getSuccessor(i);
+namespace {
 
-    if (Succ == DestBB)
-      continue;
-    Succ->removePredecessor(SelectBB);
+/// The selects that fold arms of a switch for one phi node. The chain starts
+/// from Base. Each step selects one value if the switch takes one of the
+/// cases of the step.
+struct SwitchSelectChain {
+  /// The value that the chain starts from: what the default case selects, or,
+  /// without the default case, what the arm with the most cases selects.
+  Value *Base = nullptr;
+  /// The steps: a selected value and the cases that select it.
+  SmallMapVector<Value *, SmallVector<const SwitchArm::Case *, 2>, 4> Steps;
+  /// The total branch weight of all the cases, including those that select
+  /// Base.
+  uint64_t Weight = 0;
+};
+
+/// One test for 2^n case values: (Condition - Offset) & Mask == Match.
+struct SwitchCaseMask {
+  APInt Offset, Mask, Match;
+};
+
+/// Compares of the condition of a switch with one case value. The chains of
+/// all phi nodes share them.
+using SwitchCompareMapTy = SmallDenseMap<ConstantInt *, Value *, 8>;
+
+} // end anonymous namespace
+
+/// Builds into \p Chains one chain of selects for each phi node of the merge
+/// block, for folding \p Arms.
+static void
+buildSwitchSelectChains(ArrayRef<SwitchArm> Arms,
+                        SmallVectorImpl<SwitchSelectChain> &Chains) {
+  Chains.assign(Arms.front().Cases.front().Results.size(), SwitchSelectChain());
+  for (const SwitchArm &A : Arms)
+    for (const SwitchArm::Case &C : A.Cases)
+      for (auto [Chain, Result] : zip(Chains, C.Results)) {
+        Chain.Weight += C.Weight;
+        if (C.CaseVal)
+          Chain.Steps[Result].push_back(&C);
+        else
+          Chain.Base = Result;
+      }
+
+  // If the default case is not folded, the arm with the most cases is used
+  // instead: the chains start from what its last case selects.
+  const SwitchArm &Largest =
+      *max_element(reverse(Arms), [](const SwitchArm &L, const SwitchArm &R) {
+        return L.Cases.size() < R.Cases.size();
+      });
+  for (auto [Chain, Result] : zip(Chains, Largest.Cases.back().Results)) {
+    if (!Chain.Base)
+      Chain.Base = Result;
+    // Cases that select the start value need no select.
+    Chain.Steps.erase(Chain.Base);
   }
-  SI->eraseFromParent();
 }
 
-/// If a switch is only used to initialize one or more phi nodes in a common
-/// successor block with only two different constant values, try to replace the
-/// switch with a select. Returns true if the fold was made.
-static bool trySwitchToSelect(SwitchInst *SI, IRBuilder<> &Builder,
-                              AssumptionCache *AC, const DataLayout &DL) {
-  Value *const Cond = SI->getCondition();
-  PHINode *PHI = nullptr;
-  BasicBlock *CommonDest = nullptr;
-  Constant *DefaultResult;
-  SwitchCaseResultVectorTy UniqueResults;
-  // Collect all the cases that will deliver the same value from the switch.
-  if (!initializeUniqueCases(SI, PHI, CommonDest, UniqueResults, DefaultResult,
-                             DL, /*MaxUniqueResults*/ 2))
+/// Returns one mask test that is true exactly for the values of \p Cases, a
+/// group of cases of \p SI, if there is one. This needs 2^n cases. \p AC
+/// helps to find the known bits of the condition.
+static std::optional<SwitchCaseMask>
+findSwitchCaseMask(ArrayRef<const SwitchArm::Case *> Cases, SwitchInst *SI,
+                   AssumptionCache *AC) {
+  if (Cases.size() < 2 || !isPowerOf2_64(Cases.size()))
+    return std::nullopt;
+  const unsigned NumBits = Log2_64(Cases.size());
+
+  APInt Min = Cases.front()->CaseVal->getValue();
+  APInt Common = APInt::getAllOnes(Min.getBitWidth());
+  for (const SwitchArm::Case *C : Cases) {
+    Min = APIntOps::smin(Min, C->CaseVal->getValue());
+    Common &= C->CaseVal->getValue();
+  }
+
+  // Method 1: the cases are exactly the values of the condition that have all
+  // bits of Common set. This holds if the condition has only NumBits other
+  // bits that can be 1. Test: (Condition & Common) == Common. Example: for the
+  // condition x & 7 and the cases 5 and 7, the test is (Condition & 5) == 5.
+  KnownBits Known =
+      computeKnownBits(SI->getCondition(), SI->getDataLayout(), AC, SI);
+  if (!Common.isZero() && Known.getMaxValue().uge(Common) &&
+      Known.countMaxActiveBits() - Common.popcount() == NumBits)
+    return SwitchCaseMask{APInt::getZero(Min.getBitWidth()), Common, Common};
+
+  // Method 2: the cases are Min plus every combination of the NumBits bits of
+  // Varying. Test: ((Condition - Min) & ~Varying) == 0. Example: for the cases
+  // 0, 2, 8 and 10, the test is (Condition & ~0b1010) == 0.
+  APInt Varying = APInt::getZero(Min.getBitWidth());
+  for (const SwitchArm::Case *C : Cases)
+    Varying |= C->CaseVal->getValue() - Min;
+  if (Varying.popcount() == NumBits)
+    return SwitchCaseMask{Min, ~Varying, APInt::getZero(Min.getBitWidth())};
+
+  return std::nullopt;
+}
+
+/// Returns the number of instructions needed to fold \p Arms of \p SI into
+/// selects: the hoisted instructions, plus the selects and their tests.
+static InstructionCost getSwitchSelectCost(ArrayRef<SwitchArm> Arms,
+                                           SwitchInst *SI,
+                                           AssumptionCache *AC) {
+  InstructionCost Cost = 0;
+  for (const SwitchArm &A : Arms)
+    Cost += A.HoistCost;
+
+  SmallVector<SwitchSelectChain, 2> Chains;
+  buildSwitchSelectChains(Arms, Chains);
+  SmallPtrSet<ConstantInt *, 8> Compared;
+  for (const SwitchSelectChain &Chain : Chains)
+    for (const auto &[Result, Cases] : Chain.Steps) {
+      // One select, plus its test: a mask test, or one compare per case,
+      // shared by the chains, joined with ors.
+      ++Cost;
+      if (std::optional<SwitchCaseMask> Mask =
+              findSwitchCaseMask(Cases, SI, AC)) {
+        Cost += 2 + !Mask->Offset.isZero();
+        continue;
+      }
+      Cost += Cases.size() - 1;
+      for (const SwitchArm::Case *C : Cases)
+        Cost += Compared.insert(C->CaseVal).second;
+    }
+  return Cost;
+}
+
+/// Returns true if \p SI has one or two cases. Each select then needs one
+/// compare:
+///
+///   switch (a) {
+///   case 10: return 42;
+///   case 20: return 2;    -->    return a == 10 ? 42 : a == 20 ? 2 : 4;
+///   default: return 4;
+///   }
+static bool isSelectOfTwoCases(SwitchInst *SI) {
+  return SI->getNumCases() <= 2;
+}
+
+/// Returns true if all the cases of \p SI, 2^n of them, select the same value
+/// and have a mask test (see findSwitchCaseMask). \p Chain is the chain for
+/// the only phi node. One select is enough:
+///
+///   switch (a) {
+///   case 0: case 2: case 8: case 10:
+///     return 42;                      -->    return (a & ~10) == 0 ? 42 : 4;
+///   default:
+///     return 4;
+///   }
+static bool isSelectOfMaskedCases(const SwitchSelectChain &Chain,
+                                  SwitchInst *SI, AssumptionCache *AC) {
+  return Chain.Steps.size() == 1 &&
+         Chain.Steps.front().second.size() == SI->getNumCases() &&
+         findSwitchCaseMask(Chain.Steps.front().second, SI, AC);
+}
+
+/// Returns true if \p Arms cover every case of \p SI, and every case selects a
+/// constant for a single phi node without needing the block of its arm.
+static bool isWholeSwitchOfConstants(ArrayRef<SwitchArm> Arms, SwitchInst *SI) {
+  size_t NumCases = 0;
+  for (const SwitchArm &A : Arms)
+    for (const SwitchArm::Case &C : A.Cases) {
+      if (C.Results.size() != 1 || !selectsConstants(C))
+        return false;
+      ++NumCases;
+    }
+  return NumCases == SI->getNumCases() + !SI->defaultDestUnreachable();
+}
+
+/// Returns true if \p Arms of \p SI can be folded into selects without a
+/// threshold: they cover the whole switch, select constants for a single phi
+/// node, and the switch has one of the simple shapes. Each shape has its own
+/// function.
+static bool isPlainSwitchSelect(ArrayRef<SwitchArm> Arms, SwitchInst *SI,
+                                AssumptionCache *AC) {
+  if (!isWholeSwitchOfConstants(Arms, SI))
     return false;
 
-  assert(PHI != nullptr && "PHI for value select not found");
-  Builder.SetInsertPoint(SI);
-  SmallVector<uint32_t, 4> BranchWeights;
-  [[maybe_unused]] auto HasWeights =
-      extractBranchWeights(getBranchWeightMDNode(*SI), BranchWeights);
-  assert(!HasWeights == (BranchWeights.empty()));
-  assert(BranchWeights.empty() ||
-         (BranchWeights.size() >=
-          UniqueResults.size() + (DefaultResult != nullptr)));
+  if (isSelectOfTwoCases(SI))
+    return true;
 
-  Value *SelectValue = foldSwitchToSelect(UniqueResults, DefaultResult, Cond,
-                                          Builder, DL, AC, SI, BranchWeights);
-  if (!SelectValue)
+  SmallVector<SwitchSelectChain, 1> Chains;
+  buildSwitchSelectChains(Arms, Chains);
+  return isSelectOfMaskedCases(Chains.front(), SI, AC);
+}
+
+/// Keeps in \p Arms only the arms to fold into selects. Returns false if there
+/// are none.
+static bool chooseSwitchSelectArms(SmallVectorImpl<SwitchArm> &Arms,
+                                   SwitchInst *SI, AssumptionCache *AC,
+                                   unsigned Threshold) {
+  // Only fold arms whose blocks can be hoisted, and only arms with the same
+  // merge block: the one that most arms go to. Folding a single arm gains
+  // nothing.
+  erase_if(Arms, [](const SwitchArm &A) { return !A.HoistCost.isValid(); });
+  if (Arms.size() < 2)
+    return false;
+  SmallDenseMap<BasicBlock *, unsigned, 2> NumArms;
+  for (const SwitchArm &A : Arms)
+    ++NumArms[A.Merge];
+  BasicBlock *Merge =
+      max_element(Arms, [&](const SwitchArm &L, const SwitchArm &R) {
+        return NumArms.lookup(L.Merge) < NumArms.lookup(R.Merge);
+      })->Merge;
+  erase_if(Arms, [&](const SwitchArm &A) { return A.Merge != Merge; });
+  if (Arms.size() < 2)
     return false;
 
-  removeSwitchAfterSelectFold(SI, PHI, SelectValue, Builder);
+  if (!Threshold)
+    return isPlainSwitchSelect(Arms, SI, AC);
+
+  // The threshold limits the cost of all folded arms together, not of each
+  // arm. Sort the arms by hoist cost, and fold the first Num arms for the
+  // largest Num that fits. The cost almost always grows with Num (a mask test
+  // or another start value can lower it), so use a binary search. The first
+  // Fit arms fit the threshold, the first NoFit arms do not.
+  stable_sort(Arms, [](const SwitchArm &L, const SwitchArm &R) {
+    return L.HoistCost < R.HoistCost;
+  });
+  size_t Fit = 1, NoFit = Arms.size() + 1;
+  while (NoFit - Fit > 1) {
+    size_t Num = (Fit + NoFit) / 2;
+    if (getSwitchSelectCost(ArrayRef(Arms).take_front(Num), SI, AC) <=
+        Threshold)
+      Fit = Num;
+    else
+      NoFit = Num;
+  }
+  if (Fit < 2)
+    return false;
+  Arms.truncate(Fit);
+  return true;
+}
+
+/// Creates an i1 value that is true if \p SI takes one of \p Cases.
+static Value *createSwitchCaseTest(ArrayRef<const SwitchArm::Case *> Cases,
+                                   SwitchInst *SI, AssumptionCache *AC,
+                                   IRBuilder<> &Builder,
+                                   SwitchCompareMapTy &Compares) {
+  Value *Cond = SI->getCondition();
+  if (std::optional<SwitchCaseMask> Mask = findSwitchCaseMask(Cases, SI, AC)) {
+    if (!Mask->Offset.isZero())
+      Cond = Builder.CreateSub(Cond,
+                               ConstantInt::get(Cond->getType(), Mask->Offset));
+    Value *Masked = Builder.CreateAnd(Cond, Mask->Mask, "switch.and");
+    return Builder.CreateICmpEQ(Masked,
+                                ConstantInt::get(Cond->getType(), Mask->Match),
+                                "switch.selectcmp");
+  }
+
+  Value *Test = nullptr;
+  for (const SwitchArm::Case *C : Cases) {
+    Value *&Compare = Compares[C->CaseVal];
+    if (!Compare)
+      Compare = Builder.CreateICmpEQ(Cond, C->CaseVal, "switch.selectcmp");
+    Test = Test ? Builder.CreateOr(Test, Compare, "switch.selectcmp") : Compare;
+  }
+  return Test;
+}
+
+/// Creates the selects of \p Chain and returns the final selected value.
+static Value *createSwitchSelects(const SwitchSelectChain &Chain,
+                                  SwitchInst *SI, AssumptionCache *AC,
+                                  IRBuilder<> &Builder,
+                                  SwitchCompareMapTy &Compares) {
+  Value *Selected = Chain.Base;
+  for (const auto &[Result, Cases] : reverse(Chain.Steps)) {
+    Value *Test = createSwitchCaseTest(Cases, SI, AC, Builder, Compares);
+    Selected = Builder.CreateSelect(Test, Result, Selected, "switch.select");
+
+    // Branch weights: the select picks Result as often as the switch takes
+    // one of Cases, out of all the cases of the chain.
+    uint64_t Weight = 0;
+    for (const SwitchArm::Case *C : Cases)
+      Weight += C->Weight;
+    if (auto *Select = dyn_cast<SelectInst>(Selected))
+      setFittedBranchWeights(*Select, {Weight, Chain.Weight - Weight},
+                             /*IsExpected=*/false, /*ElideAllZero=*/true);
+  }
+  return Selected;
+}
+
+/// Creates the new block that replaces \p Arms of \p SI. It runs the hoisted
+/// instructions, selects the values for the phi nodes of the merge block, and
+/// branches to the merge block.
+static BasicBlock *createSwitchSelectBlock(SwitchInst *SI,
+                                           ArrayRef<SwitchArm> Arms,
+                                           AssumptionCache *AC) {
+  BasicBlock *BB = SI->getParent();
+  BasicBlock *Merge = Arms.front().Merge;
+  BasicBlock *SelectBB = BasicBlock::Create(BB->getContext(), "",
+                                            BB->getParent(), BB->getNextNode());
+  Instruction *Br = UncondBrInst::Create(Merge, SelectBB);
+  Br->setDebugLoc(SI->getDebugLoc());
+
+  for (const SwitchArm &A : Arms)
+    if (A.needsHoist())
+      hoistAllInstructionsInto(SelectBB, Br, A.Succ);
+
+  IRBuilder<> Builder(Br);
+  SwitchCompareMapTy Compares;
+  SmallVector<SwitchSelectChain, 2> Chains;
+  buildSwitchSelectChains(Arms, Chains);
+  for (auto [PHI, Chain] : zip(Merge->phis(), Chains))
+    PHI.addIncoming(createSwitchSelects(Chain, SI, AC, Builder, Compares),
+                    SelectBB);
+  return SelectBB;
+}
+
+/// Makes \p SI branch to \p NewBB instead of to the blocks of \p Arms.
+static void redirectSwitchArms(SwitchInst *SI, ArrayRef<SwitchArm> Arms,
+                               BasicBlock *NewBB) {
+  for (const SwitchArm &A : Arms)
+    for (const SwitchArm::Case &C : A.Cases) {
+      A.Succ->removePredecessor(SI->getParent());
+      SI->setSuccessor(C.SuccIdx, NewBB);
+    }
+}
+
+/// Folds arms of a switch into selects.
+///
+/// An arm can be folded if it only selects values for the phi nodes of a merge
+/// block (see SwitchArm). The folded arms are replaced by one new block. It
+/// computes the values with one chain of selects per phi node and branches to
+/// the merge block. Instructions that the arms need are moved (hoisted) into
+/// the new block. Arms that are not folded stay in the switch:
+///
+///   switch (c) {                    switch (c) {
+///   case 1: r = x; break;           case 9: ...
+///   case 2: r = y; break;    -->    default: r = c == 1 ? x : c == 2 ? y : z;
+///   case 9: ...                     }
+///   default: r = z;
+///   }
+///
+/// If no other arm is left, later simplifications remove the switch.
+///
+/// With a threshold (see getSwitchToSelectThreshold), as many arms are folded
+/// as their hoisted instructions, selects and tests fit in. Without a
+/// threshold, the whole switch is folded only if it has a simple shape (see
+/// isPlainSwitchSelect).
+static bool trySwitchToSelect(SwitchInst *SI, const TargetTransformInfo &TTI,
+                              const SimplifyCFGOptions &Options) {
+  const unsigned Threshold = getSwitchToSelectThreshold(SI, Options);
+  // Without a threshold, do not look at switches with many cases.
+  if (!Threshold && SI->getNumCases() > MaxSwitchCasesPerResult)
+    return false;
+
+  SmallVector<SwitchArm, 8> Arms;
+  collectSwitchArms(SI, TTI, Options.AC, Arms);
+  if (!chooseSwitchSelectArms(Arms, SI, Options.AC, Threshold))
+    return false;
+
+  LLVM_DEBUG(dbgs() << "Folding arms of a switch into selects:\n";
+             for (const SwitchArm &A : Arms) A.dump());
+  redirectSwitchArms(SI, Arms, createSwitchSelectBlock(SI, Arms, Options.AC));
   return true;
 }
 
@@ -7389,7 +7586,7 @@ static void reuseTableCompare(
 static bool simplifySwitchLookup(SwitchInst *SI, IRBuilder<> &Builder,
                                  const DataLayout &DL,
                                  const TargetTransformInfo &TTI,
-                                 bool ConvertSwitchToLookupTable) {
+                                 const SimplifyCFGOptions &Options) {
   assert(SI->getNumCases() > 1 && "Degenerate switch?");
 
   BasicBlock *BB = SI->getParent();
@@ -7407,14 +7604,34 @@ static bool simplifySwitchLookup(SwitchInst *SI, IRBuilder<> &Builder,
   if (SI->getNumCases() < 3)
     return false;
 
+  // Find the cases that select constants, with their arms, by the index of
+  // their successor: the default case comes first.
+  SmallVector<SwitchArm, 8> Arms;
+  collectSwitchArms(SI, TTI, Options.AC, Arms);
+  SmallVector<std::pair<const SwitchArm *, const SwitchArm::Case *>, 8> Cases(
+      SI->getNumSuccessors());
+  for (const SwitchArm &A : Arms)
+    for (const SwitchArm::Case &C : A.Cases)
+      if (selectsConstants(C))
+        Cases[C.SuccIdx] = {&A, &C};
+
+  // Every case has to select constants for the phi nodes of one block, the
+  // common destination.
+  BasicBlock *CommonDest = Cases[1].first ? Cases[1].first->Merge : nullptr;
+  if (!all_of(drop_begin(Cases), [&](const auto &ArmAndCase) {
+        return ArmAndCase.first && ArmAndCase.first->Merge == CommonDest;
+      }))
+    return false;
+
+  // If the table has holes, we need a constant result for the default case
+  // or a bitmask that fits in a register.
+  bool HasDefaultResults =
+      Cases[0].first && Cases[0].first->Merge == CommonDest;
+
   // Figure out the corresponding result for each case value and phi node in the
   // common destination, as well as the min and max case values.
-  assert(!SI->cases().empty());
-  SwitchInst::CaseIt CI = SI->case_begin();
-  ConstantInt *MinCaseVal = CI->getCaseValue();
-  ConstantInt *MaxCaseVal = CI->getCaseValue();
-
-  BasicBlock *CommonDest = nullptr;
+  ConstantInt *MinCaseVal = Cases[1].second->CaseVal;
+  ConstantInt *MaxCaseVal = Cases[1].second->CaseVal;
 
   using ResultListTy = SmallVector<std::pair<ConstantInt *, Constant *>, 4>;
   SmallDenseMap<PHINode *, ResultListTy> ResultLists;
@@ -7423,43 +7640,26 @@ static bool simplifySwitchLookup(SwitchInst *SI, IRBuilder<> &Builder,
   SmallVector<Type *> ResultTypes;
   SmallVector<PHINode *, 4> PHIs;
 
-  for (SwitchInst::CaseIt E = SI->case_end(); CI != E; ++CI) {
-    ConstantInt *CaseVal = CI->getCaseValue();
-    if (CaseVal->getValue().slt(MinCaseVal->getValue()))
-      MinCaseVal = CaseVal;
-    if (CaseVal->getValue().sgt(MaxCaseVal->getValue()))
-      MaxCaseVal = CaseVal;
-
-    // Resulting value at phi nodes for this case value.
-    using ResultsTy = SmallVector<std::pair<PHINode *, Constant *>, 4>;
-    ResultsTy Results;
-    if (!getCaseResults(SI, CaseVal, CI->getCaseSuccessor(), &CommonDest,
-                        Results, DL))
-      return false;
+  for (const SwitchArm::Case *C : make_second_range(drop_begin(Cases))) {
+    if (C->CaseVal->getValue().slt(MinCaseVal->getValue()))
+      MinCaseVal = C->CaseVal;
+    if (C->CaseVal->getValue().sgt(MaxCaseVal->getValue()))
+      MaxCaseVal = C->CaseVal;
 
     // Append the result and result types from this case to the list for each
     // phi.
-    for (const auto &I : Results) {
-      PHINode *PHI = I.first;
-      Constant *Value = I.second;
-      auto [It, Inserted] = ResultLists.try_emplace(PHI);
+    for (auto [PHI, Result] : zip(CommonDest->phis(), C->Results)) {
+      auto [It, Inserted] = ResultLists.try_emplace(&PHI);
       if (Inserted)
-        PHIs.push_back(PHI);
-      It->second.push_back(std::make_pair(CaseVal, Value));
-      ResultTypes.push_back(PHI->getType());
+        PHIs.push_back(&PHI);
+      It->second.push_back({C->CaseVal, cast<Constant>(Result)});
+      ResultTypes.push_back(PHI.getType());
     }
   }
 
-  // If the table has holes, we need a constant result for the default case
-  // or a bitmask that fits in a register.
-  SmallVector<std::pair<PHINode *, Constant *>, 4> DefaultResultsList;
-  bool HasDefaultResults = getCaseResults(SI, nullptr, SI->getDefaultDest(),
-                                          &CommonDest, DefaultResultsList, DL);
-  for (const auto &I : DefaultResultsList) {
-    PHINode *PHI = I.first;
-    Constant *Result = I.second;
-    DefaultResults[PHI] = Result;
-  }
+  if (HasDefaultResults)
+    for (auto [PHI, Result] : zip(CommonDest->phis(), Cases[0].second->Results))
+      DefaultResults[&PHI] = cast<Constant>(Result);
 
   bool UseSwitchConditionAsTableIndex = shouldUseSwitchConditionAsTableIndex(
       *MinCaseVal, *MaxCaseVal, HasDefaultResults, ResultTypes, DL, TTI);
@@ -7573,7 +7773,7 @@ static bool simplifySwitchLookup(SwitchInst *SI, IRBuilder<> &Builder,
 
   // In the early optimization pipeline, disable formation of lookup tables,
   // bit maps and mask checks, as they may inhibit further optimization.
-  if (!ConvertSwitchToLookupTable &&
+  if (!Options.ConvertSwitchToLookupTable &&
       (AnyLookupTables || AnyBitMaps || NeedMask))
     return false;
 
@@ -8402,7 +8602,7 @@ bool SimplifyCFGOpt::simplifySwitch(SwitchInst *SI, IRBuilder<> &Builder) {
   if (simplifySwitchOfCmpIntrinsic(SI, Builder))
     return requestResimplify();
 
-  if (trySwitchToSelect(SI, Builder, Options.AC, DL))
+  if (trySwitchToSelect(SI, TTI, Options))
     return requestResimplify();
 
   if (Options.ForwardSwitchCondToPhi && forwardSwitchConditionToPHI(SI))
@@ -8412,8 +8612,7 @@ bool SimplifyCFGOpt::simplifySwitch(SwitchInst *SI, IRBuilder<> &Builder) {
   // the early optimization pipeline, as it may lose information or make the
   // resulting code harder to analyze.
   if (Options.ConvertSwitchToArithmetic || Options.ConvertSwitchToLookupTable)
-    if (simplifySwitchLookup(SI, Builder, DL, TTI,
-                             Options.ConvertSwitchToLookupTable))
+    if (simplifySwitchLookup(SI, Builder, DL, TTI, Options))
       return requestResimplify();
 
   if (simplifySwitchOfPowersOfTwo(SI, Builder, DL, TTI))

@@ -16,9 +16,13 @@
 #ifndef LLVM_TRANSFORMS_UTILS_SIMPLIFYCFGOPTIONS_H
 #define LLVM_TRANSFORMS_UTILS_SIMPLIFYCFGOPTIONS_H
 
+#include "llvm/IR/SSAContext.h"
+
 namespace llvm {
 
 class AssumptionCache;
+template <typename T> class GenericUniformityInfo;
+using UniformityInfo = GenericUniformityInfo<SSAContext>;
 
 struct SimplifyCFGOptions {
   int BonusInstThreshold = 1;
@@ -26,6 +30,7 @@ struct SimplifyCFGOptions {
   bool ConvertSwitchRangeToICmp = false;
   bool ConvertSwitchToArithmetic = false;
   bool ConvertSwitchToLookupTable = false;
+  unsigned SwitchToSelectInstThreshold = 0;
   bool NeedCanonicalLoop = true;
   bool HoistCommonInsts = false;
   bool HoistLoadsStoresWithCondFaulting = false;
@@ -35,6 +40,7 @@ struct SimplifyCFGOptions {
   bool SpeculateUnpredictables = false;
 
   AssumptionCache *AC = nullptr;
+  const UniformityInfo *UI = nullptr;
 
   // Support 'builder' pattern to set members by name at construction time.
   SimplifyCFGOptions &bonusInstThreshold(int I) {
@@ -55,6 +61,10 @@ struct SimplifyCFGOptions {
   }
   SimplifyCFGOptions &convertSwitchToLookupTable(bool B) {
     ConvertSwitchToLookupTable = B;
+    return *this;
+  }
+  SimplifyCFGOptions &switchToSelectInstThreshold(unsigned N) {
+    SwitchToSelectInstThreshold = N;
     return *this;
   }
   SimplifyCFGOptions &needCanonicalLoops(bool B) {
