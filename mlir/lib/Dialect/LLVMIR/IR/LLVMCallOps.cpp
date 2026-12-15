@@ -778,8 +778,9 @@ void InvokeOp::build(OpBuilder &builder, OperationState &state, LLVMFuncOp func,
         nullptr, nullptr, /*memory_effects=*/nullptr, /*no_unwind=*/nullptr,
         /*will_return=*/nullptr, /*noreturn=*/nullptr,
         /*default_func_attrs=*/nullptr,
-        /*uniform_work_group_size=*/nullptr, /*strictfp=*/nullptr, {}, {},
-        normal, unwind);
+        /*uniform_work_group_size=*/nullptr, /*no_inline=*/nullptr,
+        /*always_inline=*/nullptr, /*inline_hint=*/nullptr,
+        /*strictfp=*/nullptr, {}, {}, normal, unwind);
 }
 
 void InvokeOp::build(OpBuilder &builder, OperationState &state, TypeRange tys,
@@ -792,7 +793,8 @@ void InvokeOp::build(OpBuilder &builder, OperationState &state, TypeRange tys,
         /*memory_effects=*/nullptr, /*no_unwind=*/nullptr,
         /*will_return=*/nullptr, /*noreturn=*/nullptr,
         /*default_func_attrs=*/nullptr, /*uniform_work_group_size=*/nullptr,
-        /*strictfp=*/nullptr, {}, {}, normal, unwind);
+        /*no_inline=*/nullptr, /*always_inline=*/nullptr,
+        /*inline_hint=*/nullptr, /*strictfp=*/nullptr, {}, {}, normal, unwind);
 }
 
 void InvokeOp::build(OpBuilder &builder, OperationState &state,
@@ -805,8 +807,9 @@ void InvokeOp::build(OpBuilder &builder, OperationState &state,
         nullptr, nullptr, /*memory_effects=*/nullptr, /*no_unwind=*/nullptr,
         /*will_return=*/nullptr, /*noreturn=*/nullptr,
         /*default_func_attrs=*/nullptr,
-        /*uniform_work_group_size=*/nullptr, /*strictfp=*/nullptr, {}, {},
-        normal, unwind);
+        /*uniform_work_group_size=*/nullptr, /*no_inline=*/nullptr,
+        /*always_inline=*/nullptr, /*inline_hint=*/nullptr,
+        /*strictfp=*/nullptr, {}, {}, normal, unwind);
 }
 
 SuccessorOperands InvokeOp::getSuccessorOperands(unsigned index) {

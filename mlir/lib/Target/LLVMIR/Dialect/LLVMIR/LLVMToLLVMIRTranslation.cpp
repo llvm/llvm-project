@@ -747,6 +747,12 @@ convertOperationImpl(Operation &opInst, llvm::IRBuilderBase &builder,
       result->addFnAttr(llvm::Attribute::WillReturn);
     if (invOp.getNoreturnAttr())
       result->addFnAttr(llvm::Attribute::NoReturn);
+    if (invOp.getNoInlineAttr())
+      result->addFnAttr(llvm::Attribute::NoInline);
+    if (invOp.getAlwaysInlineAttr())
+      result->addFnAttr(llvm::Attribute::AlwaysInline);
+    if (invOp.getInlineHintAttr())
+      result->addFnAttr(llvm::Attribute::InlineHint);
     if (MemoryEffectsAttr memAttr = invOp.getMemoryEffectsAttr())
       result->setMemoryEffects(convertMemoryEffects(memAttr));
     moduleTranslation.convertFunctionAttrCollection(
