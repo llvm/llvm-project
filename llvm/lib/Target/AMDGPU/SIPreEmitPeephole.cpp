@@ -891,6 +891,12 @@ static bool isWMMAOrSWMMAC(const MachineInstr &MI) {
   return SIInstrInfo::isWMMA(MI) || SIInstrInfo::isSWMMAC(MI);
 }
 
+// The two-address and three-address forms of a WMMA are the same instruction.
+static unsigned getWMMAHWOpcode(const MachineInstr &MI) {
+  unsigned Opc = AMDGPU::mapWMMA2AddrTo3AddrOpcode(MI.getOpcode());
+  return Opc != ~0u ? Opc : MI.getOpcode();
+}
+
 bool SIPreEmitPeephole::setWMMAReuseBits(MachineInstr &W1) const {
   MachineOperand *ReuseA =
       TII->getNamedOperand(W1, AMDGPU::OpName::matrix_a_reuse);
@@ -901,34 +907,59 @@ bool SIPreEmitPeephole::setWMMAReuseBits(MachineInstr &W1) const {
   if (!ReuseA || ReuseA->getImm() || ReuseB->getImm())
     return false;
 
-  Register RegA = TII->getNamedOperand(W1, AMDGPU::OpName::src0)->getReg();
-  Register RegB = TII->getNamedOperand(W1, AMDGPU::OpName::src1)->getReg();
+  // The operands describing each matrix. Reuse is only defined when the next
+  // instruction has the same opcode and all of these operands for the reused
+  // matrix are identical, which for scaled WMMA includes the scale source and
+  // its selection and format.
+  static constexpr AMDGPU::OpName MatrixAOps[] = {
+      AMDGPU::OpName::src0, AMDGPU::OpName::matrix_a_fmt,
+      AMDGPU::OpName::scale_src0, AMDGPU::OpName::matrix_a_scale,
+      AMDGPU::OpName::matrix_a_scale_fmt};
+  static constexpr AMDGPU::OpName MatrixBOps[] = {
+      AMDGPU::OpName::src1, AMDGPU::OpName::matrix_b_fmt,
+      AMDGPU::OpName::scale_src1, AMDGPU::OpName::matrix_b_scale,
+      AMDGPU::OpName::matrix_b_scale_fmt};
+
+  auto Touches = [&](const MachineInstr &MI, ArrayRef<AMDGPU::OpName> Ops) {
+    return any_of(Ops, [&](AMDGPU::OpName Name) {
+      const MachineOperand *MO = TII->getNamedOperand(W1, Name);
+      return MO && MO->isReg() &&
+             (MI.readsRegister(MO->getReg(), TRI) ||
+              MI.modifiesRegister(MO->getReg(), TRI));
+    });
+  };
+  auto Matches = [&](const MachineInstr &W2, ArrayRef<AMDGPU::OpName> Ops) {
+    return all_of(Ops, [&](AMDGPU::OpName Name) {
+      const MachineOperand *MO = TII->getNamedOperand(W1, Name);
+      return !MO || MO->isIdenticalTo(*TII->getNamedOperand(W2, Name));
+    });
+  };
 
   // Find the next WMMA in the block. An intervening instruction that reads or
-  // writes an operand's registers ends the reuse of that operand.
+  // writes the registers of a matrix or its scale ends the reuse of that
+  // matrix. Calls and inline asm end the search.
+  bool CanReuseA = true, CanReuseB = true;
   MachineInstr *W2 = nullptr;
   for (MachineInstr &MI :
        make_range(std::next(W1.getIterator()), W1.getParent()->instr_end())) {
     if (MI.isDebugInstr())
       continue;
+    if (MI.isCall() || MI.isInlineAsm())
+      return false;
     if (isWMMAOrSWMMAC(MI)) {
       W2 = &MI;
       break;
     }
-    if (RegA && (MI.readsRegister(RegA, TRI) || MI.modifiesRegister(RegA, TRI)))
-      RegA = Register();
-    if (RegB && (MI.readsRegister(RegB, TRI) || MI.modifiesRegister(RegB, TRI)))
-      RegB = Register();
+    CanReuseA = CanReuseA && !Touches(MI, MatrixAOps);
+    CanReuseB = CanReuseB && !Touches(MI, MatrixBOps);
   }
-  if (!W2)
+  if (!W2 || getWMMAHWOpcode(*W2) != getWMMAHWOpcode(W1))
     return false;
 
   // Only reuse in the same operand position (A to A, B to B) is considered.
-  Register W2A = TII->getNamedOperand(*W2, AMDGPU::OpName::src0)->getReg();
-  Register W2B = TII->getNamedOperand(*W2, AMDGPU::OpName::src1)->getReg();
-  MachineOperand *Bit = RegA && RegA == W2A   ? ReuseA
-                        : RegB && RegB == W2B ? ReuseB
-                                              : nullptr;
+  MachineOperand *Bit = CanReuseA && Matches(*W2, MatrixAOps)   ? ReuseA
+                        : CanReuseB && Matches(*W2, MatrixBOps) ? ReuseB
+                                                                : nullptr;
   if (!Bit)
     return false;
 
