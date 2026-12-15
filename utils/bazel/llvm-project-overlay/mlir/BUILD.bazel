@@ -11706,6 +11706,7 @@ cc_library(
         ":OpenMPPassIncGen",
         ":OpenMPUtils",
         ":Pass",
+        ":SideEffectInterfaces",
         ":Support",
         ":Transforms",
         "//llvm:Support",

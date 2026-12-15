@@ -87,20 +87,24 @@ int main()
 // CHECK: [[PTR2:%.+]] = load ptr, ptr [[BASE_PTR2]]
 
 // storage of pointers in baseptrs and ptrs arrays
-// CHECK: [[LOC_LAMBDA:%.+]] = getelementptr inbounds [4 x ptr], ptr [[BASE_PTRS]], i{{.+}} 0, i{{.+}} 0
+// CHECK: [[LOC_LAMBDA:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i{{.+}} 0
 // CHECK: store ptr %{{.+}}, ptr [[LOC_LAMBDA]]{{.+}}
-// CHECK: [[LOC_LAMBDA:%.+]] = getelementptr inbounds [4 x ptr], ptr [[PTRS]], i{{.+}} 0, i{{.+}} 0
+// CHECK: [[LOC_LAMBDA:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i{{.+}} 0
 // CHECK: store ptr %{{.+}}, ptr [[LOC_LAMBDA]]{{.+}}
 
-// CHECK: [[LOC_PTR1:%.+]] = getelementptr inbounds [4 x ptr], ptr [[BASE_PTRS]], i{{.+}} 0, i{{.+}} 1
+// CHECK-64: [[LOC_PTR1:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i64 8
+// CHECK-32: [[LOC_PTR1:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i32 4
 // CHECK: store ptr [[BASE_PTR1]], ptr [[LOC_PTR1]]{{.+}}
-// CHECK: [[LOC_PTR1:%.+]] = getelementptr inbounds [4 x ptr], ptr [[PTRS]], i{{.+}} 0, i{{.+}} 1
+// CHECK-64: [[LOC_PTR1:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i64 8
+// CHECK-32: [[LOC_PTR1:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i32 4
 // CHECK: store ptr [[PTR1]], ptr [[LOC_PTR1]]{{.+}}
 
 
-// CHECK: [[LOC_PTR2:%.+]] = getelementptr inbounds [4 x ptr], ptr [[BASE_PTRS]], i{{.+}} 0, i{{.+}} 2
+// CHECK-64: [[LOC_PTR2:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i64 16
+// CHECK-32: [[LOC_PTR2:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i32 8
 // CHECK: store ptr [[BASE_PTR2]], ptr [[LOC_PTR2]]{{.+}}
-// CHECK: [[LOC_PTR2:%.+]] = getelementptr inbounds [4 x ptr], ptr [[PTRS]], i{{.+}} 0, i{{.+}} 2
+// CHECK-64: [[LOC_PTR2:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i64 16
+// CHECK-32: [[LOC_PTR2:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i32 8
 // CHECK: store ptr [[PTR2]], ptr [[LOC_PTR2]]{{.+}}
 
   // actual target invocation
@@ -121,20 +125,26 @@ int main()
 // CHECK: [[PTR2:%.+]] = load ptr, ptr [[BASE_PTR2]]
 
 // storage of pointers in baseptrs and ptrs arrays
-// CHECK: [[LOC_LAMBDA:%.+]] = getelementptr inbounds [6 x ptr], ptr [[BASE_PTRS]], i{{.+}} 0, i{{.+}} 2
+// CHECK-64: [[LOC_LAMBDA:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i64 16
+// CHECK-32: [[LOC_LAMBDA:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i32 8
 // CHECK: store ptr %{{.+}}, ptr [[LOC_LAMBDA]]{{.+}}
-// CHECK: [[LOC_LAMBDA:%.+]] = getelementptr inbounds [6 x ptr], ptr [[PTRS]], i{{.+}} 0, i{{.+}} 2
+// CHECK-64: [[LOC_LAMBDA:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i64 16
+// CHECK-32: [[LOC_LAMBDA:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i32 8
 // CHECK: store ptr %{{.+}}, ptr [[LOC_LAMBDA]]{{.+}}
 
-// CHECK: [[LOC_PTR1:%.+]] = getelementptr inbounds [6 x ptr], ptr [[BASE_PTRS]], i{{.+}} 0, i{{.+}} 3
+// CHECK-64: [[LOC_PTR1:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i64 24
+// CHECK-32: [[LOC_PTR1:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i32 12
 // CHECK: store ptr [[BASE_PTR1]], ptr [[LOC_PTR1]]{{.+}}
-// CHECK: [[LOC_PTR1:%.+]] = getelementptr inbounds [6 x ptr], ptr [[PTRS]], i{{.+}} 0, i{{.+}} 3
+// CHECK-64: [[LOC_PTR1:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i64 24
+// CHECK-32: [[LOC_PTR1:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i32 12
 // CHECK: store ptr [[PTR1]], ptr [[LOC_PTR1]]{{.+}}
 
 
-// CHECK: [[LOC_PTR2:%.+]] = getelementptr inbounds [6 x ptr], ptr [[BASE_PTRS]], i{{.+}} 0, i{{.+}} 4
+// CHECK-64: [[LOC_PTR2:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i64 32
+// CHECK-32: [[LOC_PTR2:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i32 16
 // CHECK: store ptr [[BASE_PTR2]], ptr [[LOC_PTR2]]{{.+}}
-// CHECK: [[LOC_PTR2:%.+]] = getelementptr inbounds [6 x ptr], ptr [[PTRS]], i{{.+}} 0, i{{.+}} 4
+// CHECK-64: [[LOC_PTR2:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i64 32
+// CHECK-32: [[LOC_PTR2:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i32 16
 // CHECK: store ptr [[PTR2]], ptr [[LOC_PTR2]]{{.+}}
 
 // actual target invocation
