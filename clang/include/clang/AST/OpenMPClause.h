@@ -2943,6 +2943,9 @@ class OMPMergeableClause : public OMPClause {
   /// Set condition.
   void setCondition(Expr *Cond) { Condition = Cond; }
 
+  /// Sets the location of '('.
+  void setLParenLoc(SourceLocation Loc) { LParenLoc = Loc; }
+
 public:
   /// Build 'mergeable' clause with condition \a Cond.
   ///
@@ -2959,9 +2962,6 @@ public:
   OMPMergeableClause()
       : OMPClause(llvm::omp::OMPC_mergeable, SourceLocation(),
                   SourceLocation()) {}
-
-  /// Sets the location of '('.
-  void setLParenLoc(SourceLocation Loc) { LParenLoc = Loc; }
 
   /// Returns the location of '('.
   SourceLocation getLParenLoc() const { return LParenLoc; }

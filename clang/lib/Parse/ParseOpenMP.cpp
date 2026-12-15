@@ -3523,8 +3523,9 @@ OMPClause *Parser::ParseOpenMPClause(OpenMPDirectiveKind DKind,
       ErrorFound = true;
     }
 
-    if ((CKind == OMPC_nowait || CKind == OMPC_mergeable) &&
-        PP.LookAhead(/*N=*/0).is(tok::l_paren) && getLangOpts().OpenMP >= 60)
+    if (getLangOpts().OpenMP >= 60 &&
+        (CKind == OMPC_nowait || CKind == OMPC_mergeable) &&
+        PP.LookAhead(/*N=*/0).is(tok::l_paren))
       Clause = ParseOpenMPSingleExprClause(CKind, WrongDirective);
     else
       Clause = ParseOpenMPClause(CKind, WrongDirective);
