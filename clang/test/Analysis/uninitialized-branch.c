@@ -61,5 +61,5 @@ int switch_cond(void) {
 }
 void double_cond(void) {
   double d;
-  if (d) {} //expected-warning {{Branch condition evaluates to a garbage value}}
+  if (!d) {} //expected-warning {{Branch condition evaluates to a garbage value}}
 }
