@@ -117,9 +117,6 @@ public:
   /// https://llvm.org/docs/Proposals/VectorPredication.html#ir-level-vp-intrinsics).
   bool hasActiveVectorLength() const override;
 
-  TargetTransformInfo::PopcntSupportKind
-  getPopcntSupport(unsigned TyWidth) const override;
-
   InstructionCost getPartialReductionCost(
       unsigned Opcode, Type *InputTypeA, Type *InputTypeB, Type *AccumType,
       ElementCount VF, TTI::PartialReductionExtendKind OpAExtend,
@@ -288,8 +285,9 @@ public:
       unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
       TTI::OperandValueInfo Op1Info = {TTI::OK_AnyValue, TTI::OP_None},
       TTI::OperandValueInfo Op2Info = {TTI::OK_AnyValue, TTI::OP_None},
-      ArrayRef<const Value *> Args = {},
-      const Instruction *CtxI = nullptr) const override;
+      ArrayRef<const Value *> Args = {}, const Instruction *CtxI = nullptr,
+      const TargetLibraryInfo *TLibInfo = nullptr,
+      ArrayRef<const Value *> Scalars = {}) const override;
 
   bool isElementTypeLegalForScalableVector(Type *Ty) const override {
     return TLI->isLegalElementTypeForRVV(TLI->getValueType(DL, Ty));
@@ -548,6 +546,25 @@ public:
       return "RISCV::VRRC";
     }
     llvm_unreachable("unknown register class");
+  }
+
+  InstructionCost
+  getRegisterClassSpillCost(unsigned ClassID,
+                            TTI::TargetCostKind CostKind) const override {
+    // Unlike scalar spills, spilling a vector register requires materializing
+    // the address of the spill slot in addition to the store itself, as there
+    // is no vector store with a frame index addressing mode.
+    if (ClassID == RISCVRegisterClass::VRRC)
+      return 2 * TTI::TCC_Basic;
+    return TTI::TCC_Basic;
+  }
+
+  InstructionCost
+  getRegisterClassReloadCost(unsigned ClassID,
+                             TTI::TargetCostKind CostKind) const override {
+    if (ClassID == RISCVRegisterClass::VRRC)
+      return 2 * TTI::TCC_Basic;
+    return TTI::TCC_Basic;
   }
 
   bool isLSRCostLess(const TargetTransformInfo::LSRCost &C1,

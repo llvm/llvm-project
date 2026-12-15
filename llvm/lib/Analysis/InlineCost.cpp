@@ -2119,10 +2119,9 @@ bool CallAnalyzer::visitCmpInst(CmpInst &I) {
   }
 
   auto isImplicitNullCheckCmp = [](const CmpInst &I) {
-    for (auto *User : I.users())
-      if (auto *Instr = dyn_cast<Instruction>(User))
-        if (!Instr->getMetadata(LLVMContext::MD_make_implicit))
-          return false;
+    for (const Instruction *User : I.users())
+      if (!User->getMetadata(LLVMContext::MD_make_implicit))
+        return false;
     return true;
   };
 
@@ -3145,7 +3144,7 @@ std::optional<InlineResult> llvm::getAttributeBasedInliningDecision(
     return InlineResult::failure("interposable");
 
   // Don't inline functions marked noinline.
-  if (Callee->hasFnAttribute(Attribute::NoInline))
+  if (Callee->isNoInline())
     return InlineResult::failure("noinline function attribute");
 
   // Don't inline call sites marked noinline.
@@ -3231,20 +3230,16 @@ InlineResult llvm::isInlineViable(Function &F) {
     if (BB.hasAddressTaken())
       return InlineResult::failure("blockaddress used");
 
-    for (auto &II : BB) {
-      CallBase *Call = dyn_cast<CallBase>(&II);
-      if (!Call)
-        continue;
-
+    for (auto &Call : make_isa_range<CallBase>(BB)) {
       // Disallow recursive calls.
-      Function *Callee = Call->getCalledFunction();
+      Function *Callee = Call.getCalledFunction();
       if (&F == Callee)
         return InlineResult::failure("recursive call");
 
       // Disallow calls which expose returns-twice to a function not previously
       // attributed as such.
       if (!ReturnsTwice && isa<CallInst>(Call) &&
-          cast<CallInst>(Call)->canReturnTwice())
+          cast<CallInst>(Call).canReturnTwice())
         return InlineResult::failure("exposes returns-twice attribute");
 
       if (Callee)
@@ -3365,24 +3360,22 @@ InlineCostAnnotationPrinterPass::run(Function &F,
   // the default InlineParams are used.
   const InlineParams Params = llvm::getInlineParams(F.getContext());
   for (BasicBlock &BB : F) {
-    for (Instruction &I : BB) {
-      if (auto *CB = dyn_cast<CallBase>(&I)) {
-        Function *CalledFunction = CB->getCalledFunction();
-        if (!CalledFunction || CalledFunction->isDeclaration())
-          continue;
-        OptimizationRemarkEmitter ORE(CalledFunction);
-        InlineCostCallAnalyzer ICCA(*CalledFunction, *CB, Params, TTI,
-                                    GetAssumptionCache, nullptr, nullptr, PSI,
-                                    &ORE, /*BoostIndirect=*/true,
-                                    /*IgnoreThreshold=*/false,
-                                    /*GetEphValuesCache=*/nullptr,
-                                    /*PrintInstructionComments=*/true);
-        ICCA.analyze();
-        OS << "      Analyzing call of " << CalledFunction->getName()
-           << "... (caller:" << CB->getCaller()->getName() << ")\n";
-        ICCA.print(OS);
-        OS << "\n";
-      }
+    for (auto &CB : make_isa_range<CallBase>(BB)) {
+      Function *CalledFunction = CB.getCalledFunction();
+      if (!CalledFunction || CalledFunction->isDeclaration())
+        continue;
+      OptimizationRemarkEmitter ORE(CalledFunction);
+      InlineCostCallAnalyzer ICCA(*CalledFunction, CB, Params, TTI,
+                                  GetAssumptionCache, nullptr, nullptr, PSI,
+                                  &ORE, /*BoostIndirect=*/true,
+                                  /*IgnoreThreshold=*/false,
+                                  /*GetEphValuesCache=*/nullptr,
+                                  /*PrintInstructionComments=*/true);
+      ICCA.analyze();
+      OS << "      Analyzing call of " << CalledFunction->getName()
+         << "... (caller:" << CB.getCaller()->getName() << ")\n";
+      ICCA.print(OS);
+      OS << "\n";
     }
   }
   return PreservedAnalyses::all();

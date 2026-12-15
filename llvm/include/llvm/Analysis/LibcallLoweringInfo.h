@@ -20,6 +20,7 @@
 #include "llvm/Analysis/RuntimeLibcallInfo.h"
 #include "llvm/IR/RuntimeLibcalls.h"
 #include "llvm/Pass.h"
+#include <memory>
 
 namespace llvm {
 
@@ -28,8 +29,8 @@ namespace llvm {
 class LibcallLoweringInfo {
 private:
   const RTLIB::RuntimeLibcallsInfo &RTLCI;
-  /// Stores the implementation choice for each libcall.
-  RTLIB::LibcallImpl LibcallImpls[RTLIB::UNKNOWN_LIBCALL + 1] = {
+  /// Stores the implementation choice for each emittable libcall.
+  RTLIB::LibcallImpl LibcallImpls[RTLIB::NumEmittableLibcalls] = {
       RTLIB::Unsupported};
 
 public:
@@ -52,12 +53,15 @@ public:
   // FIXME: This should be removed. Only LibcallImpl should have a name.
   const char *getLibcallName(RTLIB::Libcall Call) const {
     // FIXME: Return StringRef
-    return RTLIB::RuntimeLibcallsInfo::getLibcallImplName(LibcallImpls[Call])
+    return RTLIB::RuntimeLibcallsInfo::getLibcallImplName(getLibcallImpl(Call))
         .data();
   }
 
-  /// Return the lowering's selection of implementation call for \p Call
+  /// Return the lowering's selection of implementation call for \p Call,
+  /// which must be emittable or RTLIB::UNKNOWN_LIBCALL.
   RTLIB::LibcallImpl getLibcallImpl(RTLIB::Libcall Call) const {
+    assert(Call < RTLIB::NumEmittableLibcalls &&
+           "no implementation is selected for a libcall that is not emittable");
     return LibcallImpls[Call];
   }
 
@@ -77,13 +81,16 @@ public:
 
   /// Remap the default libcall routine name for the specified libcall.
   void setLibcallImpl(RTLIB::Libcall Call, RTLIB::LibcallImpl Impl) {
+    assert(
+        RTLIB::isEmittableLibcall(Call) &&
+        "cannot select an implementation for a libcall that is not emittable");
     LibcallImpls[Call] = Impl;
   }
 
   // FIXME: Remove this wrapper in favor of directly using
   // getLibcallImplCallingConv
   CallingConv::ID getLibcallCallingConv(RTLIB::Libcall Call) const {
-    return RTLCI.LibcallImplCallingConvs[LibcallImpls[Call]];
+    return RTLCI.LibcallImplCallingConvs[getLibcallImpl(Call)];
   }
 
   /// Get the CallingConv that should be used for the specified libcall.
@@ -111,7 +118,8 @@ public:
 /// TargetSubtargetInfo*)
 class ModuleLibcallLoweringInfo {
 private:
-  using LibcallLoweringMap = DenseMap<const void *, LibcallLoweringInfo>;
+  using LibcallLoweringMap =
+      DenseMap<const void *, std::unique_ptr<LibcallLoweringInfo>>;
   mutable LibcallLoweringMap LoweringMap;
   const RTLIB::RuntimeLibcallsInfo *RTLCI = nullptr;
 
@@ -128,6 +136,10 @@ public:
   }
 
   operator bool() const { return RTLCI != nullptr; }
+
+  const RTLIB::RuntimeLibcallsInfo &getRuntimeLibcallsInfo() const {
+    return *RTLCI;
+  }
 
   LLVM_ABI bool invalidate(Module &, const PreservedAnalyses &,
                            ModuleAnalysisManager::Invalidator &);
@@ -147,11 +159,10 @@ private:
   const LibcallLoweringInfo &getLibcallLoweringForKey(
       const void *Key,
       LibcallLoweringInfo::ApplyContextRulesFn ApplyContextRules) const {
-    auto It = LoweringMap.find(Key);
-    if (It != LoweringMap.end())
-      return It->second;
-    return LoweringMap.try_emplace(Key, *RTLCI, ApplyContextRules)
-        .first->second;
+    std::unique_ptr<LibcallLoweringInfo> &Entry = LoweringMap[Key];
+    if (!Entry)
+      Entry = std::make_unique<LibcallLoweringInfo>(*RTLCI, ApplyContextRules);
+    return *Entry;
   }
 };
 
@@ -160,8 +171,6 @@ class LibcallLoweringModuleAnalysis
 private:
   friend AnalysisInfoMixin<LibcallLoweringModuleAnalysis>;
   LLVM_ABI static AnalysisKey Key;
-
-  ModuleLibcallLoweringInfo LibcallLoweringMap;
 
 public:
   using Result = ModuleLibcallLoweringInfo;

@@ -115,6 +115,17 @@ bool implicitObjectParamIsLifetimeBound(const FunctionDecl *FD) {
   return isNormalAssignmentOperator(FD);
 }
 
+bool paramIsLifetimeBound(const ParmVarDecl &PVD) {
+  if (PVD.hasAttr<LifetimeBoundAttr>())
+    return true;
+  return isa<CXXConstructorDecl>(PVD.getDeclContext()) &&
+         llvm::any_of(PVD.specific_attrs<LifetimeCaptureByAttr>(),
+                      [](const LifetimeCaptureByAttr *A) {
+                        return llvm::is_contained(A->params(),
+                                                  LifetimeCaptureByAttr::This);
+                      });
+}
+
 const LifetimeCaptureByAttr *
 getCaptureByAttrFromFunctionType(const FunctionDecl *FD) {
   return getImplicitObjectParamAttr<LifetimeCaptureByAttr>(FD);
@@ -179,7 +190,7 @@ getTrackedArgInfo(const FunctionDecl *FD, llvm::ArrayRef<const Expr *> Args,
   }
 
   if (const ParmVarDecl *PVD = getParamForArg(*FD, I);
-      PVD && PVD->hasAttr<clang::LifetimeBoundAttr>())
+      PVD && paramIsLifetimeBound(*PVD))
     return LifetimeBoundParamInfo(PVD);
 
   return std::nullopt;
@@ -442,8 +453,6 @@ bool isUniquePtrRelease(const CXXMethodDecl &MD) {
 
 bool isInvalidationMethod(const CXXMethodDecl &MD) {
   const CXXRecordDecl *RD = MD.getParent();
-  if (!isInStlNamespace(RD))
-    return false;
 
   // `pop_back` is excluded: it only invalidates references to the removed
   // element, not to other elements.
@@ -525,7 +534,8 @@ bool isInvalidationMethod(const CXXMethodDecl &MD) {
           .Case("unique_ptr", &UniquePtr)
           .Default(nullptr);
 
-  if (!InvalidatingMethods)
+  // Check the record name before the namespace, which walks the DeclContexts.
+  if (!InvalidatingMethods || !isInStlNamespace(RD))
     return false;
 
   // Handle Operators via OverloadedOperatorKind
@@ -553,7 +563,7 @@ bool isInvalidationMethod(const CXXMethodDecl &MD) {
 bool destructsFirstArg(const FunctionDecl &FD) {
   if (isa<CXXDestructorDecl>(FD))
     return true;
-  return isInStlNamespace(&FD) && getName(FD) == "destroy_at";
+  return getName(FD) == "destroy_at" && isInStlNamespace(&FD);
 }
 
 bool isAllocatingFunction(const FunctionDecl &FD) {
@@ -591,10 +601,11 @@ bool isFreeingFunction(const FunctionDecl &FD) {
 }
 
 bool isStdCallableWrapperType(const CXXRecordDecl *RD) {
-  if (!RD || !isInStlNamespace(RD))
+  if (!RD)
     return false;
   StringRef Name = getName(*RD);
-  return Name == "function" || Name == "move_only_function";
+  return (Name == "function" || Name == "move_only_function") &&
+         isInStlNamespace(RD);
 }
 
 bool isStdReferenceCast(const FunctionDecl *FD) {

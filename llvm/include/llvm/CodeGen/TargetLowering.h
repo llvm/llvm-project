@@ -47,6 +47,7 @@
 #include "llvm/IR/InlineAsm.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/MemCacheHint.h"
 #include "llvm/IR/RuntimeLibcalls.h"
 #include "llvm/IR/Type.h"
 #include "llvm/Support/Alignment.h"
@@ -215,6 +216,10 @@ public:
 
 /// This base class for TargetLowering contains the SelectionDAG-independent
 /// parts that can be used from the rest of CodeGen.
+///
+/// Virtual methods here should express a fundamental property of the
+/// target. These should be reusable in different contexts, and not be used to
+/// control a specific transformation.
 class LLVM_ABI TargetLoweringBase {
 public:
   /// This enum indicates whether operations are valid for a target, and if not,
@@ -1039,18 +1044,17 @@ public:
   /// selects between the two kinds.  For example on X86 a scalar boolean should
   /// be zero extended from i1, while the elements of a vector of booleans
   /// should be sign extended from i1.
-  ///
-  /// Some cpus also treat floating point types the same way as they treat
-  /// vectors instead of the way they treat scalars.
-  BooleanContent getBooleanContents(bool isVec, bool isFloat) const {
-    if (isVec)
-      return BooleanVectorContents;
-    return isFloat ? BooleanFloatContents : BooleanContents;
+  BooleanContent getBooleanContents(bool isVec) const {
+    return isVec ? BooleanVectorContents : BooleanContents;
   }
 
   BooleanContent getBooleanContents(EVT Type) const {
-    return getBooleanContents(Type.isVector(), Type.isFloatingPoint());
+    return getBooleanContents(Type.isVector());
   }
+
+  // MVT::SimpleValueType would otherwise convert to bool and pick the isVec
+  // overload. Use getBooleanContents(EVT) or pass isVec.
+  BooleanContent getBooleanContents(MVT::SimpleValueType) const = delete;
 
   /// Promote the given target boolean to a target boolean of the given type.
   /// A target boolean is an integer value, not necessarily of type i1, the bits
@@ -1283,6 +1287,14 @@ public:
 
     // value representing memory location
     PointerUnion<const Value *, const PseudoSourceValue *> ptrVal;
+
+    // Cache hint metadata for this memory access.
+    const MDNode *memCacheHint = nullptr;
+
+    void setPointerOperand(const CallBase &I, unsigned ArgNo) {
+      ptrVal = I.getArgOperand(ArgNo);
+      memCacheHint = getMemCacheHint(I, ArgNo);
+    }
 
     // Fallback address space for use if ptrVal is nullptr. std::nullopt means
     // unknown address space.
@@ -1564,13 +1576,13 @@ public:
   }
 
   /// Returns an alternative action to use when the coarser lookups (configured
-  /// through `setLoadExtAction` and `setAtomicLoadExtAction`) yield
-  /// `LegalizeAction::Custom`. Allows targets to use builtin behaviors (e.g.
-  /// Legal, Promote) specialized by Alignment and AddrSpace, rather than just
-  /// types.
-  virtual LegalizeAction
-  getCustomLoadAction(EVT ValVT, EVT MemVT, Align Alignment, unsigned AddrSpace,
-                      unsigned ExtType, bool Atomic) const {
+  /// through `setLoadExtAction`) yield `LegalizeAction::Custom`. Allows targets
+  /// to use builtin behaviors (e.g. Legal, Promote) specialized by Alignment
+  /// and AddrSpace, rather than just types.
+  virtual LegalizeAction getCustomLoadAction(EVT ValVT, EVT MemVT,
+                                             Align Alignment,
+                                             unsigned AddrSpace,
+                                             unsigned ExtType) const {
     return LegalizeAction::Custom;
   }
 
@@ -1578,8 +1590,7 @@ public:
   /// needs to be promoted to a larger size, needs to be expanded to some other
   /// code sequence, or the target has a custom expander for it.
   LegalizeAction getLoadAction(EVT ValVT, EVT MemVT, Align Alignment,
-                               unsigned AddrSpace, unsigned ExtType,
-                               bool Atomic) const {
+                               unsigned AddrSpace, unsigned ExtType) const {
     if (ValVT.isExtended() || MemVT.isExtended())
       return Expand;
     unsigned ValI = (unsigned)ValVT.getSimpleVT().SimpleTy;
@@ -1587,40 +1598,49 @@ public:
     assert(ExtType < ISD::LAST_LOADEXT_TYPE && ValI < MVT::VALUETYPE_SIZE &&
            MemI < MVT::VALUETYPE_SIZE && "Table isn't big enough!");
     unsigned Shift = 4 * ExtType;
+    LegalizeAction Action =
+        (LegalizeAction)((LoadExtActions[ValI][MemI] >> Shift) & 0xf);
 
-    LegalizeAction Action;
-    if (Atomic) {
-      Action =
-          (LegalizeAction)((AtomicLoadExtActions[ValI][MemI] >> Shift) & 0xf);
-      assert((Action == Legal || Action == Expand) &&
-             "Unsupported atomic load extension action.");
-    } else {
-      Action = (LegalizeAction)((LoadExtActions[ValI][MemI] >> Shift) & 0xf);
-    }
-
-    if (Action == LegalizeAction::Custom) {
-      return getCustomLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType,
-                                 Atomic);
-    }
+    if (Action == LegalizeAction::Custom)
+      return getCustomLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType);
 
     return Action;
   }
 
   /// Return true if the specified load with extension is legal on this target.
   bool isLoadLegal(EVT ValVT, EVT MemVT, Align Alignment, unsigned AddrSpace,
-                   unsigned ExtType, bool Atomic) const {
-    return getLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType, Atomic) ==
-           Legal;
+                   unsigned ExtType) const {
+    return getLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType) == Legal;
   }
 
   /// Return true if the specified load with extension is legal or custom
   /// on this target.
   bool isLoadLegalOrCustom(EVT ValVT, EVT MemVT, Align Alignment,
-                           unsigned AddrSpace, unsigned ExtType,
-                           bool Atomic) const {
+                           unsigned AddrSpace, unsigned ExtType) const {
     LegalizeAction Action =
-        getLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType, Atomic);
+        getLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType);
     return Action == Legal || Action == Custom;
+  }
+
+  /// Return how this atomic load with extension should be treated: either it
+  /// is legal, needs to be promoted to a larger size, needs to be expanded to
+  /// some other code sequence, or the target has a custom expander for it.
+  LegalizeAction getAtomicLoadAction(EVT ValVT, EVT MemVT,
+                                     unsigned ExtType) const {
+    if (ValVT.isExtended() || MemVT.isExtended())
+      return Expand;
+    unsigned ValI = (unsigned)ValVT.getSimpleVT().SimpleTy;
+    unsigned MemI = (unsigned)MemVT.getSimpleVT().SimpleTy;
+    assert(ExtType < ISD::LAST_LOADEXT_TYPE && ValI < MVT::VALUETYPE_SIZE &&
+           MemI < MVT::VALUETYPE_SIZE && "Table isn't big enough!");
+    unsigned Shift = 4 * ExtType;
+    return (LegalizeAction)((AtomicLoadExtActions[ValI][MemI] >> Shift) & 0xf);
+  }
+
+  /// Return true if the specified atomic load with extension is legal on this
+  /// target.
+  bool isAtomicLoadLegal(EVT ValVT, EVT MemVT, unsigned ExtType) const {
+    return getAtomicLoadAction(ValVT, MemVT, ExtType) == Legal;
   }
 
   /// Returns an alternative action to use when the coarser lookups (configured
@@ -2265,11 +2285,17 @@ public:
                                   const LibcallLoweringInfo &Libcalls) const;
 
 protected:
-  Value *getDefaultSafeStackPointerLocation(IRBuilderBase &IRB,
-                                            const LibcallLoweringInfo &Libcalls,
-                                            bool UseTLS) const;
+  Value *
+  getDefaultSafeStackPointerLocation(IRBuilderBase &IRB,
+                                     const LibcallLoweringInfo &Libcalls) const;
 
 public:
+  /// Emits a call to the libcall returning the address of the unsafe stack
+  /// pointer. Returns nullptr if the libcall is unavailable.
+  Value *
+  getSafeStackPointerAddressCall(IRBuilderBase &IRB,
+                                 const LibcallLoweringInfo &Libcalls) const;
+
   /// Returns the target-specific address of the unsafe stack pointer.
   virtual Value *
   getSafeStackPointerLocation(IRBuilderBase &IRB,
@@ -2549,7 +2575,8 @@ public:
 
   /// Returns how the given (atomic) load should be expanded by the
   /// IR-level AtomicExpand pass.
-  virtual AtomicExpansionKind shouldExpandAtomicLoadInIR(LoadInst *LI) const {
+  virtual AtomicExpansionKind
+  shouldExpandAtomicLoadInIR(const LoadInst *LI) const {
     return AtomicExpansionKind::None;
   }
 
@@ -2564,7 +2591,8 @@ public:
   /// Returns how the given (atomic) store should be expanded by the IR-level
   /// AtomicExpand pass into. For instance AtomicExpansionKind::CustomExpand
   /// will try to use an atomicrmw xchg.
-  virtual AtomicExpansionKind shouldExpandAtomicStoreInIR(StoreInst *SI) const {
+  virtual AtomicExpansionKind
+  shouldExpandAtomicStoreInIR(const StoreInst *SI) const {
     return AtomicExpansionKind::None;
   }
 
@@ -2722,10 +2750,10 @@ public:
   /// If optimizing for size, expansion is only considered beneficial for upto
   /// 5 multiplies and a divide (if the exponent is negative).
   bool isBeneficialToExpandPowI(int64_t Exponent, bool OptForSize) const {
+    uint64_t Magnitude = static_cast<uint64_t>(Exponent);
     if (Exponent < 0)
-      Exponent = -Exponent;
-    uint64_t E = static_cast<uint64_t>(Exponent);
-    return !OptForSize || (llvm::popcount(E) + Log2_64(E) < 7);
+      Magnitude = -Magnitude;
+    return !OptForSize || (llvm::popcount(Magnitude) + Log2_64(Magnitude) < 7);
   }
 
   //===--------------------------------------------------------------------===//
@@ -2733,19 +2761,9 @@ public:
   // the derived class constructor to configure this object for the target.
   //
 protected:
-  /// Specify how the target extends the result of integer and floating point
-  /// boolean values from i1 to a wider type.  See getBooleanContents.
-  void setBooleanContents(BooleanContent Ty) {
-    BooleanContents = Ty;
-    BooleanFloatContents = Ty;
-  }
-
-  /// Specify how the target extends the result of integer and floating point
-  /// boolean values from i1 to a wider type.  See getBooleanContents.
-  void setBooleanContents(BooleanContent IntTy, BooleanContent FloatTy) {
-    BooleanContents = IntTy;
-    BooleanFloatContents = FloatTy;
-  }
+  /// Specify how the target extends the result of a boolean value from i1 to a
+  /// wider type.  See getBooleanContents.
+  void setBooleanContents(BooleanContent Ty) { BooleanContents = Ty; }
 
   /// Specify how the target extends the result of a vector boolean value from a
   /// vector of i1 to a wider type.  See getBooleanContents.
@@ -3207,7 +3225,6 @@ public:
     case ISD::SADDO:
     case ISD::UADDO:
     case ISD::ADDC:
-    case ISD::ADDE:
     case ISD::SADDSAT:
     case ISD::UADDSAT:
     case ISD::FMINNUM:
@@ -3286,6 +3303,9 @@ public:
 
   /// Return true if truncating the specific node Val to type VT2 is free.
   virtual bool isTruncateFree(SDValue Val, EVT VT2) const {
+    if (ISD::isExtOpcode(Val.getOpcode()) &&
+        Val.getOperand(0).getValueType() == VT2)
+      return true;
     // Fallback to type matching.
     return isTruncateFree(Val.getValueType(), VT2);
   }
@@ -3347,7 +3367,7 @@ public:
     }
 
     return isLoadLegal(VT, LoadVT, Load->getAlign(),
-                       Load->getPointerAddressSpace(), LType, false);
+                       Load->getPointerAddressSpace(), LType);
   }
 
   /// Return true if any actual instruction that defines a value of type FromTy
@@ -3885,10 +3905,6 @@ private:
   /// a type wider than i1. See getBooleanContents.
   BooleanContent BooleanContents;
 
-  /// Information about the contents of the high-bits in boolean values held in
-  /// a type wider than i1. See getBooleanContents.
-  BooleanContent BooleanFloatContents;
-
   /// Information about the contents of the high-bits in boolean vector values
   /// when the element type is wider than i1. See getBooleanContents.
   BooleanContent BooleanVectorContents;
@@ -3983,8 +3999,9 @@ private:
   /// for each of the 4 load ext types.
   uint16_t LoadExtActions[MVT::VALUETYPE_SIZE][MVT::VALUETYPE_SIZE];
 
-  /// Similar to LoadExtActions, but for atomic loads. Only Legal or Expand
-  /// (default) values are supported.
+  /// Similar to LoadExtActions, but for atomic loads. Only Legal, Custom,
+  /// Promote or Expand values are supported. All extending atomic loads
+  /// default to Expand.
   uint16_t AtomicLoadExtActions[MVT::VALUETYPE_SIZE][MVT::VALUETYPE_SIZE];
 
   /// For each value type pair keep a LegalizeAction that indicates whether a
@@ -5917,6 +5934,11 @@ public:
   /// \param N Node to expand
   /// \returns The expansion result or SDValue() if it fails.
   SDValue expandCTLZ(SDNode *N, SelectionDAG &DAG) const;
+
+  /// Expands a CTLZ node into a sequence of floating point operations.
+  /// \param N Node to expand
+  /// \returns The expansion result or SDValue() if it fails.
+  SDValue expandCTLZWithFP(SDNode *N, SelectionDAG &DAG) const;
 
   /// Expand CTLS (count leading sign bits) nodes.
   /// CTLS(x) = CTLZ(OR(SHL(XOR(x, SRA(x, BW-1)), 1), 1))

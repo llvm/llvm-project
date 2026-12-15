@@ -49,10 +49,8 @@
 
 #define DEBUG_TYPE "omp-map-info-finalization"
 
-namespace flangomp {
 #define GEN_PASS_DEF_MAPINFOFINALIZATIONPASS
 #include "flang/Optimizer/OpenMP/Passes.h.inc"
-} // namespace flangomp
 
 namespace {
 class MapInfoFinalizationPass
@@ -340,6 +338,20 @@ class MapInfoFinalizationPass
         underlyingBaseAddrType = seqType.getEleTy();
 
     mlir::Type underlyingDescType = fir::unwrapRefType(descriptor.getType());
+
+    // For an allocatable array w, map(tofrom: w(i)%a, w(i)%b) synthesizes a
+    // partial STORAGE parent for w(i). An explicitly listed parent, including
+    // map(storage: w(i)), has partial_map=false. The explicit component maps
+    // retain their requested types.
+    //
+    // Mark this generated record-storage entry implicit. For example,
+    // target enter data map(to: w(i)%a) followed by target map(tofrom: w(i)%a)
+    // must reuse a's mapped descriptor storage, which can be smaller than the
+    // whole record w(i). The parent descriptor is still mapped separately for
+    // device-side addressing.
+    if (parentOp.getPartialMap() &&
+        bitEnumContainsAll(mapType, mlir::omp::ClauseMapFlags::storage))
+      mapType |= mlir::omp::ClauseMapFlags::implicit;
 
     // Member of the descriptor pointing at the allocated data
     return mlir::omp::MapInfoOp::create(
@@ -1150,9 +1162,10 @@ class MapInfoFinalizationPass
     mapOnlyDescriptor = isHasDeviceAddrFlag | canOptimizeUseDeviceAddr;
     mlir::FlatSymbolRefAttr mapperId = op.getMapperIdAttr();
     // Exclude irregular maps from optimization via privatization; at least for
-    // the moment.
+    // the moment. A partial map needs bounds-aware attachment because the
+    // descriptor's base address may lie outside the mapped component storage.
     if (isHasDeviceAddrFlag || getUseDeviceAddrBlockArg(op, *target) ||
-        isUseDevicePtr(op, *target))
+        isUseDevicePtr(op, *target) || op.getPartialMap())
       canOptimizeDescViaPrivatization = false;
 
     // If we're a derived type descriptor, that's been flagged as ref_ptr,
@@ -1336,12 +1349,23 @@ class MapInfoFinalizationPass
     }
   }
 
-  static bool hasADescriptor(mlir::Operation *varOp, mlir::Type varType) {
+  bool hasADescriptor(mlir::omp::MapInfoOp map) {
+    mlir::Type varType = fir::unwrapRefType(map.getVarPtrType());
     if (fir::isTypeWithDescriptor(varType) ||
-        mlir::isa<fir::BoxCharType>(varType) ||
-        mlir::isa_and_present<fir::BoxAddrOp>(varOp))
+        mlir::isa<fir::BoxCharType>(varType))
       return true;
-    return false;
+    if (!map.getVarPtr().getDefiningOp<fir::BoxAddrOp>())
+      return false;
+
+    // A synthesized partial scalar record map on enter/exit data already
+    // names the component storage to map. Recovering its descriptor here
+    // would introduce mappings for the descriptor and the whole record.
+    if (map.getPartialMap() && map.getBounds().empty() &&
+        mlir::isa<fir::RecordType>(varType) &&
+        mlir::isa<mlir::omp::TargetEnterDataOp, mlir::omp::TargetExitDataOp>(
+            getFirstTargetUser(map)))
+      return false;
+    return true;
   }
 
   mlir::Value genTgtGetMappedPtrCall(fir::FirOpBuilder &builder,
@@ -1479,6 +1503,10 @@ class MapInfoFinalizationPass
     });
   }
 
+  static bool isNestedInIterator(mlir::omp::MapInfoOp op) {
+    return op->getParentOfType<mlir::omp::IteratorOp>() != nullptr;
+  }
+
   // This pass executes on omp::MapInfoOp's containing descriptor based types
   // (allocatables, pointers, assumed shape etc.) and expanding them into
   // multiple omp::MapInfoOp's for each pointer member contained within the
@@ -1509,19 +1537,26 @@ class MapInfoFinalizationPass
       deferrableDesc.clear();
       expandedBaseAddr.clear();
 
-      // Walk all of the existing maps for parents with child maps and then
-      // make sure to appropriately bind them to the target region that the
-      // parent is bound to. Necessary for the next implicit record member
-      // map step which depends on this canonicalization step. This step
-      // is executed again as the final step of this pass to maintain
-      // map to block argument consistency.
-      func->walk([&](mlir::omp::MapInfoOp op) {
+      // Iterator maps may depend on region-local values. Descriptor expansion
+      // and target operand updates must not expose those values outside the
+      // iterator region.
+      auto walkNonIteratedMapInfoOps = [&](auto &&callback) {
+        func->walk([&](mlir::omp::MapInfoOp op) {
+          if (!isNestedInIterator(op))
+            callback(op);
+        });
+      };
+
+      // Bind existing member maps to their parent's target region. Repeat after
+      // descriptor expansion to keep map operands and block arguments
+      // consistent.
+      walkNonIteratedMapInfoOps([&](mlir::omp::MapInfoOp op) {
         mlir::Operation *targetUser = getFirstTargetUser(op);
         assert(targetUser && "expected user of map operation was not found");
         addImplicitMembersToTarget(op, builder, targetUser);
       });
 
-      func->walk([&](mlir::omp::MapInfoOp op) {
+      walkNonIteratedMapInfoOps([&](mlir::omp::MapInfoOp op) {
         // NOTE: Currently only supports a single user for the MapInfoOp. This
         // is fine for the moment, as the Fortran frontend will generate a
         // new MapInfoOp with at most one user currently. In the case of
@@ -1538,8 +1573,7 @@ class MapInfoFinalizationPass
                "single users or up to two users when those users"
                "are a MapInfoOp and Target mapping directive");
 
-        if (hasADescriptor(op.getVarPtr().getDefiningOp(),
-                           fir::unwrapRefType(op.getVarPtrType()))) {
+        if (hasADescriptor(op)) {
           builder.setInsertionPoint(op);
           mlir::Operation *targetUser = getFirstTargetUser(op);
           assert(targetUser && "expected user of map operation was not found");
@@ -1591,7 +1625,7 @@ class MapInfoFinalizationPass
       // Wait until after we have generated all of our maps to add them onto
       // the target's block arguments, simplifying the process as there would be
       // no need to avoid accidental duplicate additions.
-      func->walk([&](mlir::omp::MapInfoOp op) {
+      walkNonIteratedMapInfoOps([&](mlir::omp::MapInfoOp op) {
         mlir::Operation *targetUser = getFirstTargetUser(op);
         assert(targetUser && "expected user of map operation was not found");
         addImplicitMembersToTarget(op, builder, targetUser);

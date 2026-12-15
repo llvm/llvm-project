@@ -181,30 +181,6 @@ public:
     return std::nullopt;
   }
 
-  void setSignBit(std::optional<bool> Sign) {
-    if (Sign && !*Sign) {
-      KnownFPMask &= FPClassMask::kfcPosSignBit;
-      return;
-    }
-    if (Sign && *Sign) {
-      KnownFPMask &= FPClassMask::kfcNegSignBit;
-      return;
-    }
-    // Set sign to unknown.
-    if ((KnownFPMask & FPClassMask::kfcQNan) != FPClassMask::kfcNone)
-      KnownFPMask |= FPClassMask::kfcQNan;
-    if ((KnownFPMask & FPClassMask::kfcSNan) != FPClassMask::kfcNone)
-      KnownFPMask |= FPClassMask::kfcSNan;
-    if ((KnownFPMask & FPClassMask::kfcInf) != FPClassMask::kfcNone)
-      KnownFPMask |= FPClassMask::kfcInf;
-    if ((KnownFPMask & FPClassMask::kfcNormal) != FPClassMask::kfcNone)
-      KnownFPMask |= FPClassMask::kfcNormal;
-    if ((KnownFPMask & FPClassMask::kfcSubnormal) != FPClassMask::kfcNone)
-      KnownFPMask |= FPClassMask::kfcSubnormal;
-    if ((KnownFPMask & FPClassMask::kfcZero) != FPClassMask::kfcNone)
-      KnownFPMask |= FPClassMask::kfcZero;
-  }
-
   KnownFPClass(FPClassMask Known = FPClassMask::kfcAllFlags)
       : KnownFPMask(Known) {}
   KnownFPClass(FPClassTest Known) : KnownFPMask(toFPClassMask(Known)) {}
@@ -431,6 +407,7 @@ public:
 
   /// Apply the canonicalize intrinsic to this value.
   LLVM_ABI static KnownFPClass canonicalize(const KnownFPClass &Src,
+                                            const fltSemantics &Flt,
                                             DenormalMode Mode);
 
   /// Report known values for a bitcast into a float with provided semantics.
@@ -442,32 +419,40 @@ public:
 
   /// Report known values for fadd
   LLVM_ABI static KnownFPClass fadd(const KnownFPClass &LHS,
-                                    const KnownFPClass &RHS, DenormalMode Mode);
+                                    const KnownFPClass &RHS, RoundingMode RM,
+                                    DenormalMode Mode);
+
+  LLVM_ABI static KnownFPClass fadd(const KnownFPClass &LHS, const APFloat &RHS,
+                                    RoundingMode RM, DenormalMode Mode);
 
   /// Report known values for fadd x, x
   LLVM_ABI static KnownFPClass fadd_self(const KnownFPClass &Src,
-                                         DenormalMode Mode);
+                                         RoundingMode RM, DenormalMode Mode);
 
   /// Report known values for fsub
   LLVM_ABI static KnownFPClass fsub(const KnownFPClass &LHS,
-                                    const KnownFPClass &RHS, DenormalMode Mode);
+                                    const KnownFPClass &RHS, RoundingMode RM,
+                                    DenormalMode Mode);
+
+  LLVM_ABI static KnownFPClass fsub(const APFloat &LHS, const KnownFPClass &RHS,
+                                    RoundingMode RM, DenormalMode Mode);
 
   /// Report known values for fmul
   LLVM_ABI static KnownFPClass fmul(const KnownFPClass &LHS,
                                     const KnownFPClass &RHS, DenormalMode Mode);
 
-  // Special case of fmul x, x.
-  static KnownFPClass square(const KnownFPClass &Src, DenormalMode Mode) {
-    KnownFPClass Known = fmul(Src, Src, Mode);
+  LLVM_ABI static KnownFPClass
+  fmul(const KnownFPClass &LHS, const APFloat &RHS,
+       DenormalMode Mode = DenormalMode::getDynamic());
 
-    // X * X is always non-negative or a NaN.
-    Known.knownNot(fcNegative);
-    Known.propagateNonNaN(Src);
-    return Known;
-  }
+  /// Special case of fmul x, x.
+  LLVM_ABI static KnownFPClass square(const KnownFPClass &Src,
+                                      DenormalMode Mode);
 
-  LLVM_ABI static KnownFPClass fmul(const KnownFPClass &LHS, const APFloat &RHS,
-                                    DenormalMode Mode);
+  /// Special cases of fmul -x, x and fmul x, -x.
+  LLVM_ABI static KnownFPClass
+  neg_square(const KnownFPClass &Src,
+             DenormalMode Mode = DenormalMode::getDynamic());
 
   /// Report known values for fdiv
   LLVM_ABI static KnownFPClass fdiv(const KnownFPClass &LHS,
@@ -477,11 +462,12 @@ public:
   LLVM_ABI static KnownFPClass fdiv_self(const KnownFPClass &Src,
                                          DenormalMode Mode);
 
-  /// Report known values for frem
+  /// Report known values for frem. Valid for all rounding modes, since frem is
+  /// always exact.
   LLVM_ABI static KnownFPClass frem(const KnownFPClass &LHS,
                                     const KnownFPClass &RHS, DenormalMode Mode);
 
-  /// Report known values for frem x, x
+  /// Report known values for frem x, x. Valid for all rounding modes.
   LLVM_ABI static KnownFPClass frem_self(const KnownFPClass &Src,
                                          DenormalMode Mode);
 
@@ -502,14 +488,25 @@ public:
                                           const KnownFPClass &Addend,
                                           DenormalMode Mode);
 
+  /// Report known values for fma(-x, x, addend) and fma(x, -x, addend)
+  LLVM_ABI static KnownFPClass
+  fma_neg_square(const KnownFPClass &Squared, const KnownFPClass &Addend,
+                 DenormalMode Mode = DenormalMode::getDynamic());
+
   /// Report known values for fmuladd squared, squared, addend
   LLVM_ABI static KnownFPClass fmuladd_square(const KnownFPClass &Squared,
                                               const KnownFPClass &Addend,
                                               DenormalMode Mode);
 
-  /// Propagate known class for sqrt
+  /// Report known values for fmuladd (-x, x, addend) and fmuladd (x, -x,
+  /// addend)
   LLVM_ABI static KnownFPClass
-  sqrt(const KnownFPClass &Src, DenormalMode Mode = DenormalMode::getDynamic());
+  fmuladd_neg_square(const KnownFPClass &Squared, const KnownFPClass &Addend,
+                     DenormalMode = DenormalMode::getDynamic());
+
+  /// Propagate known class for sqrt
+  LLVM_ABI static KnownFPClass sqrt(const KnownFPClass &Src, DenormalMode Mode,
+                                    bool MayBeNSZ = true);
 
   /// Propagate known class for log/log2/log10
   ///
@@ -526,8 +523,16 @@ public:
   /// Report known values for sin
   LLVM_ABI static KnownFPClass sin(const KnownFPClass &Src);
 
+  /// Report known values for sinpi
+  LLVM_ABI static KnownFPClass sinpi(const KnownFPClass &Src,
+                                     bool IsMultiUnitFPType);
+
   /// Report known values for cos
   LLVM_ABI static KnownFPClass cos(const KnownFPClass &Src);
+
+  /// Report known values for cospi
+  LLVM_ABI static KnownFPClass cospi(const KnownFPClass &Src,
+                                     bool IsMultiUnitFPType);
 
   /// Report known values for tan
   LLVM_ABI static KnownFPClass tan(const KnownFPClass &Src);
@@ -626,12 +631,13 @@ public:
   fpext(const KnownFPClass &KnownSrc, const fltSemantics &DstTy,
         const fltSemantics &SrcTy, DenormalMode DstMode, DenormalMode SrcMode);
 
-  /// Propagate known class for fptrunc and fptrunc_round. \p DstMode and
-  /// \p SrcMode are the denormal modes of the destination and source types.
+  /// Propagate known class for fptrunc and fptrunc_round. \p RM is the
+  /// rounding mode of the conversion. \p DstMode and \p SrcMode are the
+  /// denormal modes of the destination and source types.
   LLVM_ABI static KnownFPClass fptrunc(const KnownFPClass &KnownSrc,
                                        const fltSemantics &DstTy,
                                        const fltSemantics &SrcTy,
-                                       DenormalMode DstMode,
+                                       RoundingMode RM, DenormalMode DstMode,
                                        DenormalMode SrcMode);
 
   /// Propagate known class for rounding intrinsics (rint, nearbyint, round,

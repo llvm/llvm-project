@@ -10,6 +10,7 @@ library identifier: "zorg-shared-lib@${branchName}",
 clangPipeline(
     jobName: env.JOB_NAME,
     zorgBranch: branchName,
+    defaultLabel: 'macos-arm64-xcode-27 && ami-00403174d37dbd0d6',
     buildConfig: [
         stage: 1,
         build_type: 'cmake',
@@ -25,44 +26,41 @@ clangPipeline(
     ],
     testConfig: [
         timeout: 90,
-        env_vars: [
-            "SANITIZER_IOSSIM_TEST_DEVICE_IDENTIFIER": "iPhone 15"
-        ],
         custom_script: '''
             EXIT_CODE=0
             export COMPILER_RT_TEST_DIR="$WORKSPACE/clang-build/runtimes/runtimes-bins/compiler-rt/test"
 
             cd $COMPILER_RT_TEST_DIR/asan && python3 $WORKSPACE/clang-build/./bin/llvm-lit \
-              --xunit-xml-output=testresults-asan-IOSSimX86_64Config.xunit.xml -v -vv --timeout=600 \
-              $COMPILER_RT_TEST_DIR/asan/IOSSimX86_64Config/ || EXIT_CODE=1
+              --xunit-xml-output=testresults-asan-IOSSimARM64Config.xunit.xml -v -vv --timeout=600 \
+              $COMPILER_RT_TEST_DIR/asan/IOSSimARM64Config/ || EXIT_CODE=1
 
             cd $COMPILER_RT_TEST_DIR/tsan && python3 $WORKSPACE/clang-build/./bin/llvm-lit \
-              --xunit-xml-output=testresults-tsan-IOSSimX86_64Config.xunit.xml -v -vv --timeout=600 \
-              $COMPILER_RT_TEST_DIR/tsan/IOSSimX86_64Config/ || EXIT_CODE=1
+              --xunit-xml-output=testresults-tsan-IOSSimARM64Config.xunit.xml -v -vv --timeout=600 \
+              $COMPILER_RT_TEST_DIR/tsan/IOSSimARM64Config/ || EXIT_CODE=1
 
             cd $COMPILER_RT_TEST_DIR/ubsan && python3 $WORKSPACE/clang-build/./bin/llvm-lit \
-              --xunit-xml-output=testresults-ubsan-AddressSanitizer-iossim-x86_64.xunit.xml -v -vv --timeout=600 \
-              $COMPILER_RT_TEST_DIR/ubsan/AddressSanitizer-iossim-x86_64/ || EXIT_CODE=1
+              --xunit-xml-output=testresults-ubsan-AddressSanitizer-iossim-arm64.xunit.xml -v -vv --timeout=600 \
+              $COMPILER_RT_TEST_DIR/ubsan/AddressSanitizer-iossim-arm64/ || EXIT_CODE=1
 
             cd $COMPILER_RT_TEST_DIR/ubsan && python3 $WORKSPACE/clang-build/./bin/llvm-lit \
-              --xunit-xml-output=testresults-ubsan-Standalone-iossim-x86_64.xunit.xml -v -vv --timeout=600 \
-              $COMPILER_RT_TEST_DIR/ubsan/Standalone-iossim-x86_64/ || EXIT_CODE=1
+              --xunit-xml-output=testresults-ubsan-Standalone-iossim-arm64.xunit.xml -v -vv --timeout=600 \
+              $COMPILER_RT_TEST_DIR/ubsan/Standalone-iossim-arm64/ || EXIT_CODE=1
 
             cd $COMPILER_RT_TEST_DIR/ubsan && python3 $WORKSPACE/clang-build/./bin/llvm-lit \
-              --xunit-xml-output=testresults-ubsan-ThreadSanitizer-iossim-x86_64.xunit.xml -v -vv --timeout=600 \
-              $COMPILER_RT_TEST_DIR/ubsan/ThreadSanitizer-iossim-x86_64/ || EXIT_CODE=1
+              --xunit-xml-output=testresults-ubsan-ThreadSanitizer-iossim-arm64.xunit.xml -v -vv --timeout=600 \
+              $COMPILER_RT_TEST_DIR/ubsan/ThreadSanitizer-iossim-arm64/ || EXIT_CODE=1
 
             cd $COMPILER_RT_TEST_DIR/sanitizer_common && python3 $WORKSPACE/clang-build/./bin/llvm-lit \
-              --xunit-xml-output=testresults-sanitizer_common-asan-iossim-x86_64.xunit.xml -v -vv --timeout=600 \
-              $COMPILER_RT_TEST_DIR/sanitizer_common/asan-x86_64-iossim/ || EXIT_CODE=1
+              --xunit-xml-output=testresults-sanitizer_common-asan-iossim-arm64.xunit.xml -v -vv --timeout=600 \
+              $COMPILER_RT_TEST_DIR/sanitizer_common/asan-arm64-iossim/ || EXIT_CODE=1
 
             cd $COMPILER_RT_TEST_DIR/sanitizer_common && python3 $WORKSPACE/clang-build/./bin/llvm-lit \
-              --xunit-xml-output=testresults-sanitizer_common-tsan-iossim-x86_64.xunit.xml -v -vv --timeout=600 \
-              $COMPILER_RT_TEST_DIR/sanitizer_common/tsan-x86_64-iossim/ || EXIT_CODE=1
+              --xunit-xml-output=testresults-sanitizer_common-tsan-iossim-arm64.xunit.xml -v -vv --timeout=600 \
+              $COMPILER_RT_TEST_DIR/sanitizer_common/tsan-arm64-iossim/ || EXIT_CODE=1
 
             cd $COMPILER_RT_TEST_DIR/sanitizer_common && python3 $WORKSPACE/clang-build/./bin/llvm-lit \
-              --xunit-xml-output=testresults-sanitizer_common-ubsan-iossim-x86_64.xunit.xml -v -vv --timeout=600 \
-              $COMPILER_RT_TEST_DIR/sanitizer_common/ubsan-x86_64-iossim/ || EXIT_CODE=1
+              --xunit-xml-output=testresults-sanitizer_common-ubsan-iossim-arm64.xunit.xml -v -vv --timeout=600 \
+              $COMPILER_RT_TEST_DIR/sanitizer_common/ubsan-arm64-iossim/ || EXIT_CODE=1
 
             exit $EXIT_CODE
         ''',

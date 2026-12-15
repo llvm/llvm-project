@@ -83,7 +83,7 @@ multiclass avx10_minmax_packed_base<string OpStr, X86VectorVTInfo VTI, SDNode Op
 }
 
 multiclass avx10_minmax_packed_sae<string OpStr, AVX512VLVectorVTInfo VTI, SDNode OpNode> {
-  let Uses = []<Register>, mayRaiseFPException = 0 in
+  let Predicates = [HasAVX10_2], Uses = []<Register>, mayRaiseFPException = 0 in
     defm Zrrib : AVX512_maskable<0x52, MRMSrcReg, VTI.info512, (outs VTI.info512.RC:$dst),
                                 (ins VTI.info512.RC:$src1, VTI.info512.RC:$src2, i32u8imm:$src3), OpStr,
                                 "$src3, {sae}, $src2, $src1", "$src1, $src2, {sae}, $src3",
@@ -1434,3 +1434,27 @@ multiclass avx10_sm4_base<string OpStr> {
 
 defm VSM4KEY4 : avx10_sm4_base<"vsm4key4">, T8, XS, EVEX, VVVV;
 defm VSM4RNDS4 : avx10_sm4_base<"vsm4rnds4">, T8, XD, EVEX, VVVV;
+
+//-------------------------------------------------
+// AVX10.3 VPINTERLEAVE instructions
+//-------------------------------------------------
+
+multiclass avx10_vpinterleave_base<bits<8> opc, string OpcodeStr, SDNode OpNode,
+                                   AVX512VLVectorVTInfo VTInfo> {
+  defm NAME : avx512_binop_rm_vl<opc, OpcodeStr, OpNode, VTInfo,
+                                 SchedWriteShuffle, HasAVX10_3>,
+                                 EVEX_CD8<VTInfo.info512.EltSize, CD8VF>;
+}
+
+defm VPINTERLEAVEHB : avx10_vpinterleave_base<0x68, "vpinterleavehb",
+                                              X86vpinterleavehb,
+                                              avx512vl_i8_info>, T_MAP6;
+defm VPINTERLEAVELB : avx10_vpinterleave_base<0x60, "vpinterleavelb",
+                                              X86vpinterleavelb,
+                                              avx512vl_i8_info>, T_MAP6;
+defm VPINTERLEAVEHW : avx10_vpinterleave_base<0x69, "vpinterleavehw",
+                                              X86vpinterleavehw,
+                                              avx512vl_i16_info>, T_MAP6;
+defm VPINTERLEAVELW : avx10_vpinterleave_base<0x61, "vpinterleavelw",
+                                              X86vpinterleavelw,
+                                              avx512vl_i16_info>, T_MAP6;
