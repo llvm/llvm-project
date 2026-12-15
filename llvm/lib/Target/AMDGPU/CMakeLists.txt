@@ -83,6 +83,7 @@ add_llvm_target(AMDGPUCodeGen
   AMDGPULowerKernelAttributes.cpp
   AMDGPULowerModuleLDSPass.cpp
   AMDGPUPrepareAGPRAlloc.cpp
+  AMDGPUPreRAHazardRecognizer.cpp
   AMDGPULowerExecSync.cpp
   AMDGPUSwLowerLDS.cpp
   AMDGPUMachineFunctionInfo.cpp
@@ -96,6 +97,7 @@ add_llvm_target(AMDGPUCodeGen
   AMDGPULowerVGPREncoding.cpp
   AMDGPUMCResourceInfo.cpp
   AMDGPUMarkLastScratchLoad.cpp
+  AMDGPUMFMAToAGPR.cpp
   AMDGPUMIRFormatter.cpp
   AMDGPUNextUseAnalysis.cpp
   AMDGPUPerfHintAnalysis.cpp
@@ -141,6 +143,7 @@ add_llvm_target(AMDGPUCodeGen
   GCNPreRALongBranchReg.cpp
   GCNRegPressure.cpp
   GCNRematStrategy.cpp
+  GCNRewriteMFMAForm.cpp
   GCNRewritePartialRegUses.cpp
   GCNSchedStrategy.cpp
   GCNSubtarget.cpp

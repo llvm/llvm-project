@@ -458,14 +458,17 @@ struct FPowIOpLowering
   }
 };
 
-struct IsNaNOpLowering
-    : public ConvertOpToLLVMPattern<math::IsNaNOp,
-                                    /*FailOnUnsupportedFP=*/true> {
-  using ConvertOpToLLVMPattern<
-      math::IsNaNOp, /*FailOnUnsupportedFP=*/true>::ConvertOpToLLVMPattern;
+template <typename OpTy>
+struct IsFPClassOpLowering
+    : public ConvertOpToLLVMPattern<OpTy, /*FailOnUnsupportedFP=*/true> {
+  using Base = ConvertOpToLLVMPattern<OpTy, /*FailOnUnsupportedFP=*/true>;
+
+  IsFPClassOpLowering(const LLVMTypeConverter &typeConverter,
+                      PatternBenefit benefit, llvm::FPClassTest fpClass)
+      : Base(typeConverter, benefit), fpClass(fpClass) {}
 
   LogicalResult
-  matchAndRewrite(math::IsNaNOp op, OpAdaptor adaptor,
+  matchAndRewrite(OpTy op, typename OpTy::Adaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
     const auto &typeConverter = *this->getTypeConverter();
     auto operandType =
@@ -474,32 +477,13 @@ struct IsNaNOpLowering
     if (!operandType || !resultType)
       return failure();
 
-    rewriter.replaceOpWithNewOp<LLVM::IsFPClass>(
-        op, resultType, adaptor.getOperand(), llvm::fcNan);
+    rewriter.replaceOpWithNewOp<LLVM::IsFPClass>(op, resultType,
+                                                 adaptor.getOperand(), fpClass);
     return success();
   }
-};
 
-struct IsFiniteOpLowering
-    : public ConvertOpToLLVMPattern<math::IsFiniteOp,
-                                    /*FailOnUnsupportedFP=*/true> {
-  using ConvertOpToLLVMPattern<
-      math::IsFiniteOp, /*FailOnUnsupportedFP=*/true>::ConvertOpToLLVMPattern;
-
-  LogicalResult
-  matchAndRewrite(math::IsFiniteOp op, OpAdaptor adaptor,
-                  ConversionPatternRewriter &rewriter) const override {
-    const auto &typeConverter = *this->getTypeConverter();
-    auto operandType =
-        typeConverter.convertType(adaptor.getOperand().getType());
-    auto resultType = typeConverter.convertType(op.getResult().getType());
-    if (!operandType || !resultType)
-      return failure();
-
-    rewriter.replaceOpWithNewOp<LLVM::IsFPClass>(
-        op, resultType, adaptor.getOperand(), llvm::fcFinite);
-    return success();
-  }
+private:
+  llvm::FPClassTest fpClass;
 };
 
 struct ConvertMathToLLVMPass
@@ -523,10 +507,16 @@ void mlir::populateMathToLLVMConversionPatterns(
     bool approximateLog1p, PatternBenefit benefit) {
   if (approximateLog1p)
     patterns.add<Log1pOpLowering>(converter, benefit);
+  patterns.add<IsFPClassOpLowering<math::IsNaNOp>>(converter, benefit,
+                                                   llvm::fcNan);
+  patterns.add<IsFPClassOpLowering<math::IsFiniteOp>>(converter, benefit,
+                                                      llvm::fcFinite);
+  patterns.add<IsFPClassOpLowering<math::IsNormalOp>>(converter, benefit,
+                                                      llvm::fcNormal);
+  patterns.add<IsFPClassOpLowering<math::IsInfOp>>(converter, benefit,
+                                                   llvm::fcInf);
   // clang-format off
   patterns.add<
-    IsNaNOpLowering,
-    IsFiniteOpLowering,
     AbsFOpLowering,
     AbsIOpLowering,
     CeilOpLowering,

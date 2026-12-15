@@ -183,6 +183,12 @@ features cannot lower the translation-unit ABI level;
   for homogeneous aggregate classification.
   `-fclang-abi-compat=23` restores the previous behavior. (#GH218799)
 
+- On 32-bit PowerPC SVR4 targets, `_Complex` arguments and return values are
+  now passed in general-purpose registers, as GCC does, instead of through a
+  pointer to a copy. This fixes calls between Clang- and GCC-compiled code,
+  such as calls to `csqrtf` in libm.
+  `-fclang-abi-compat=23` restores the previous behavior. (#GH56023)
+
 - On Windows targets using the Microsoft record layout, `#pragma pack` no longer
   reduces the alignment of fields of vector type (e.g. `__m128`) or of x87
   80-bit `long double` (with `-mlong-double-80`), including when such fields
@@ -466,6 +472,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   be detected by watching the directories or by comparing their modification
   times.
 
+- Clang now uses more precise type information for virtual calls on targets
+  using the Itanium C++ ABI, taking the static type of the object in the call
+  expression into account where possible. This can improve devirtualization
+  when `-fwhole-program-vtables` or `-fdevirtualize-speculatively` is used.
+
 ### New Compiler Flags
 
 - Added `--[no-]offload-embed-virtual-arch` for device offloading, which
@@ -481,6 +492,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   consumer's working directory when loading the PCH, allowing a build tree
   to be moved without rewriting paths. Paths outside the working directory
   remain absolute. This option cannot be combined with `--relocatable-pch`.
+
+- New option `-fimplicit-modules-validation-key=<key>` makes an implicitly
+  built module out of date when it is validated with different keys than it was
+  built with. When targeting Darwin, the driver adds a key for the SDK's
+  `SystemVersion.plist`, so implicitly built modules are rebuilt when the SDK
+  is updated in place.
 
 - New option `-fmodules-validate-directory-dependencies` makes an implicitly
   built module out of date when a header is added to a directory it enumerated,
@@ -1104,6 +1121,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed an assertion failure in `-Wsign-compare` when a negated or complemented vector of unsigned integers was compared against a signed constant. (#GH203575)
 - Fixed a crash when comparing vectors of `_BitInt` wider than 128 bits. (#GH200665)
 - Fixed an assertion failure when a constant statement expression that declares a variable is used as a bound of an OpenMP loop. A statement expression in a bound of a non-rectangular loop is now diagnosed. (#GH153987)
+- Fixed a crash, and on some targets a miscompile, when a variable captured by copy in an OpenMP region
+  compiled with debug information has a type that the target ABI does not pass as a single value of that
+  type, such as `_Complex int` on PowerPC64 (two registers) and SystemZ (indirectly) or `_BitInt(33)` on
+  x86-64 (widened to 64 bits). (#GH147288)
 - Fixed a bug where a bit-field accessed as the result of a statement expression
   (e.g. `({ s.b; })`) was not subject to integer promotion, unlike an ordinary
   bit-field access. (#GH221542)
@@ -1503,6 +1524,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Fixed a bug where Clang could ignore lambda constraints in return-type
   requirements.
+
+- Fixed crashes with lambdas in default arguments and `noexcept` specifiers of
+  functions with `auto` parameters. (#GH48768, #GH232874, #GH233102)
 
 - Fixed a crash when the operand of `__builtin_addressof` is an overload set.
   A function template specialization such as `f<int>` is now resolved like the
@@ -2127,6 +2151,11 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 
 - Optimization remarks for a loop associated with an OpenMP loop directive now
   point at the loop instead of the `#pragma omp` line.
+- Fixed a crash on a call to a function whose `declare variant` names a
+  variant with an invalid declaration.
+- On a target device, a `declare variant` with `adjust_args` using
+  `need_device_ptr` or `need_device_addr` is no longer used to replace a call,
+  as required by OpenMP 6.0.
 
 ### SYCL Support
 
