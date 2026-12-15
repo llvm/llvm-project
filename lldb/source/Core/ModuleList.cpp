@@ -337,6 +337,17 @@ bool ModuleListProperties::GetLLDBIndexCacheTypeMemoryModuleHeaderBytes()
       g_modulelist_index_cache_type_properties[idx].default_uint_value != 0);
 }
 
+bool ModuleListProperties::GetLLDBIndexCacheTypeBloomFilter() const {
+  const uint32_t idx = ePropertyIndexCacheTypeBloomFilter;
+  return m_index_cache_type_sp->GetPropertyAtIndexAs<bool>(idx).value_or(
+      g_modulelist_index_cache_type_properties[idx].default_uint_value != 0);
+}
+
+bool ModuleListProperties::SetLLDBIndexCacheTypeBloomFilter(bool new_value) {
+  return m_index_cache_type_sp->SetPropertyAtIndex(
+      ePropertyIndexCacheTypeBloomFilter, new_value);
+}
+
 uint64_t ModuleListProperties::GetLLDBIndexCacheMaxByteSize() {
   const uint32_t idx = ePropertyIndexCacheMaxByteSize;
   return m_index_cache_sp->GetPropertyAtIndexAs<uint64_t>(idx).value_or(

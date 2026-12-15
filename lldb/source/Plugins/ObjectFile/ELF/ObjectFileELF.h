@@ -119,6 +119,8 @@ public:
 
   uint32_t GetSymtabSourcesHash() override;
 
+  bool RelocatesSectionsUsingSymbols() override;
+
   bool IsStripped() override;
 
   void CreateSections(lldb_private::SectionList &unified_section_list) override;
