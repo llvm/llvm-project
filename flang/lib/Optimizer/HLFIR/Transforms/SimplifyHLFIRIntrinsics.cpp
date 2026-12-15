@@ -3713,7 +3713,7 @@ public:
     // storage less aligned than its type, so the result elements are copied
     // from SOURCE bytes rather than loaded with the alignment of their type.
     mlir::Value sourceAsResultArray;
-    if (ratio > 1 && source.isSimplyContiguous()) {
+    if (ratio > 1 && hlfir::isSimplyContiguous(source)) {
       mlir::Type resultArrayType = fir::SequenceType::get(
           {fir::SequenceType::getUnknownExtent()}, elementType);
       sourceAsResultArray = builder.createConvert(

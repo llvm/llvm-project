@@ -263,6 +263,81 @@ func.func @test_array_split_not_contiguous(%source: !fir.box<!fir.array<?xf64>>,
 // NOSE:          hlfir.transfer %[[VIEW]], %{{.*}} : (!fir.ref<!fir.array<4xi8>>, i32) -> i32
 // SE:            fir.copy %[[VIEW]] to %{{.*}} no_overlap : !fir.ref<!fir.array<4xi8>>, !fir.ref<!fir.array<4xi8>>
 
+// A unit stride section of a contiguous array is contiguous: it is addressed
+// as an array of result elements from its first element.
+func.func @test_array_split_section(%arg0: !fir.ref<!fir.array<?xf64>>, %n: index, %lo: index, %hi: index, %mold: !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<?xi32> {
+  %c1 = arith.constant 1 : index
+  %shape = fir.shape %n : (index) -> !fir.shape<1>
+  %x:2 = hlfir.declare %arg0(%shape) uniq_name("x") : (!fir.ref<!fir.array<?xf64>>, !fir.shape<1>) -> (!fir.box<!fir.array<?xf64>>, !fir.ref<!fir.array<?xf64>>)
+  %ext = arith.subi %hi, %lo : index
+  %sec_shape = fir.shape %ext : (index) -> !fir.shape<1>
+  %sec = hlfir.designate %x#0 (%lo:%hi:%c1) shape %sec_shape : (!fir.box<!fir.array<?xf64>>, index, index, index, !fir.shape<1>) -> !fir.box<!fir.array<?xf64>>
+  %0 = hlfir.transfer %sec, %mold : (!fir.box<!fir.array<?xf64>>, !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<?xi32>
+  return %0 : !hlfir.expr<?xi32>
+}
+// ALL-LABEL: func.func @test_array_split_section(
+// ALL:         %[[SEC:.*]] = hlfir.designate %{{.*}} (%{{.*}}:%{{.*}}:%{{.*}})  shape %{{.*}} : (!fir.box<!fir.array<?xf64>>, index, index, index, !fir.shape<1>) -> !fir.box<!fir.array<?xf64>>
+// ALL:         %[[ADDR:.*]] = fir.box_addr %[[SEC]] : (!fir.box<!fir.array<?xf64>>) -> !fir.ref<!fir.array<?xf64>>
+// ALL:         %[[VIEW:.*]] = fir.convert %[[ADDR]] : (!fir.ref<!fir.array<?xf64>>) -> !fir.ref<!fir.array<?xi32>>
+// ALL:         hlfir.elemental %{{.*}} unordered : (!fir.shape<1>) -> !hlfir.expr<?xi32> {
+// ALL:         ^bb0(%[[I:.*]]: index):
+// ALL:           %[[LIN:.*]] = arith.subi %[[I]], %{{.*}} overflow<nsw, nuw> : index
+// ALL:           %[[ELT:.*]] = fir.coordinate_of %[[VIEW]], %[[LIN]] : (!fir.ref<!fir.array<?xi32>>, index) -> !fir.ref<i32>
+// ALL:           fir.convert %[[ELT]] : (!fir.ref<i32>) -> !fir.ref<!fir.array<4xi8>>
+
+// A unit stride section of a column of a contiguous array is contiguous.
+func.func @test_array_split_column_section(%arg0: !fir.ref<!fir.array<?x?xf64>>, %m: index, %n: index, %lo: index, %hi: index, %j: index, %mold: !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<?xi32> {
+  %c1 = arith.constant 1 : index
+  %shape = fir.shape %m, %n : (index, index) -> !fir.shape<2>
+  %x:2 = hlfir.declare %arg0(%shape) uniq_name("x") : (!fir.ref<!fir.array<?x?xf64>>, !fir.shape<2>) -> (!fir.box<!fir.array<?x?xf64>>, !fir.ref<!fir.array<?x?xf64>>)
+  %ext = arith.subi %hi, %lo : index
+  %sec_shape = fir.shape %ext : (index) -> !fir.shape<1>
+  %sec = hlfir.designate %x#0 (%lo:%hi:%c1, %j) shape %sec_shape : (!fir.box<!fir.array<?x?xf64>>, index, index, index, index, !fir.shape<1>) -> !fir.box<!fir.array<?xf64>>
+  %0 = hlfir.transfer %sec, %mold : (!fir.box<!fir.array<?xf64>>, !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<?xi32>
+  return %0 : !hlfir.expr<?xi32>
+}
+// ALL-LABEL: func.func @test_array_split_column_section(
+// ALL:         %[[SEC:.*]] = hlfir.designate %{{.*}} (%{{.*}}:%{{.*}}:%{{.*}}, %{{.*}})  shape %{{.*}} : (!fir.box<!fir.array<?x?xf64>>, index, index, index, index, !fir.shape<1>) -> !fir.box<!fir.array<?xf64>>
+// ALL:         %[[ADDR:.*]] = fir.box_addr %[[SEC]] : (!fir.box<!fir.array<?xf64>>) -> !fir.ref<!fir.array<?xf64>>
+// ALL:         %[[VIEW:.*]] = fir.convert %[[ADDR]] : (!fir.ref<!fir.array<?xf64>>) -> !fir.ref<!fir.array<?xi32>>
+// ALL:         hlfir.elemental %{{.*}} unordered : (!fir.shape<1>) -> !hlfir.expr<?xi32> {
+// ALL:           fir.coordinate_of %[[VIEW]], %{{.*}} : (!fir.ref<!fir.array<?xi32>>, index) -> !fir.ref<i32>
+
+// A section with a non unit stride is not contiguous.
+func.func @test_array_split_strided_section(%arg0: !fir.ref<!fir.array<?xf64>>, %n: index, %lo: index, %hi: index, %mold: !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<?xi32> {
+  %c2 = arith.constant 2 : index
+  %shape = fir.shape %n : (index) -> !fir.shape<1>
+  %x:2 = hlfir.declare %arg0(%shape) uniq_name("x") : (!fir.ref<!fir.array<?xf64>>, !fir.shape<1>) -> (!fir.box<!fir.array<?xf64>>, !fir.ref<!fir.array<?xf64>>)
+  %ext = arith.subi %hi, %lo : index
+  %sec_shape = fir.shape %ext : (index) -> !fir.shape<1>
+  %sec = hlfir.designate %x#0 (%lo:%hi:%c2) shape %sec_shape : (!fir.box<!fir.array<?xf64>>, index, index, index, !fir.shape<1>) -> !fir.box<!fir.array<?xf64>>
+  %0 = hlfir.transfer %sec, %mold : (!fir.box<!fir.array<?xf64>>, !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<?xi32>
+  return %0 : !hlfir.expr<?xi32>
+}
+// ALL-LABEL: func.func @test_array_split_strided_section(
+// ALL-NOT:     fir.box_addr
+// ALL:         hlfir.elemental %{{.*}} unordered : (!fir.shape<1>) -> !hlfir.expr<?xi32> {
+// ALL:           arith.remui
+// ALL:           arith.divui
+// ALL:           hlfir.designate %{{.*}} (%{{.*}})  : (!fir.box<!fir.array<?xf64>>, index) -> !fir.ref<f64>
+
+// A section of an array that may not be contiguous may not be contiguous.
+func.func @test_array_split_section_of_box(%arg0: !fir.box<!fir.array<?xf64>>, %lo: index, %hi: index, %mold: !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<?xi32> {
+  %c1 = arith.constant 1 : index
+  %x:2 = hlfir.declare %arg0 uniq_name("x") : (!fir.box<!fir.array<?xf64>>) -> (!fir.box<!fir.array<?xf64>>, !fir.box<!fir.array<?xf64>>)
+  %ext = arith.subi %hi, %lo : index
+  %sec_shape = fir.shape %ext : (index) -> !fir.shape<1>
+  %sec = hlfir.designate %x#0 (%lo:%hi:%c1) shape %sec_shape : (!fir.box<!fir.array<?xf64>>, index, index, index, !fir.shape<1>) -> !fir.box<!fir.array<?xf64>>
+  %0 = hlfir.transfer %sec, %mold : (!fir.box<!fir.array<?xf64>>, !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<?xi32>
+  return %0 : !hlfir.expr<?xi32>
+}
+// ALL-LABEL: func.func @test_array_split_section_of_box(
+// ALL-NOT:     fir.box_addr
+// ALL:         hlfir.elemental %{{.*}} unordered : (!fir.shape<1>) -> !hlfir.expr<?xi32> {
+// ALL:           arith.remui
+// ALL:           arith.divui
+// ALL:           hlfir.designate %{{.*}} (%{{.*}})  : (!fir.box<!fir.array<?xf64>>, index) -> !fir.ref<f64>
+
 // SOURCE type less aligned than the result type: the contiguous SOURCE is also
 // addressed as an array of result elements.
 func.func @test_array_split_unaligned(%source: !fir.ref<!fir.array<10x!fir.char<1,8>>>, %mold: !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<20xi32> {
