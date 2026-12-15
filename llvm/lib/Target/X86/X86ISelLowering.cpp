@@ -3732,6 +3732,20 @@ bool X86TargetLowering::shouldFormOverflowOp(unsigned Opcode, EVT VT,
   return VT.isSimple() || !isOperationExpand(Opcode, VT);
 }
 
+unsigned X86TargetLowering::getNarrowingUDivRemWidth() const {
+  // TODO: x86-32 64-bit div?
+  return Subtarget.is64Bit() ? 64 : 0;
+}
+
+std::pair<Value *, Value *>
+X86TargetLowering::emitNarrowingUDivRem(IRBuilderBase &Builder, Value *Hi,
+                                        Value *Lo, Value *Divisor) const {
+  Value *Res = Builder.CreateIntrinsic(Intrinsic::x86_udivrem_narrow_i64, {},
+                                       {Hi, Lo, Divisor});
+  return {Builder.CreateExtractValue(Res, 0),
+          Builder.CreateExtractValue(Res, 1)};
+}
+
 bool X86TargetLowering::isCheapToSpeculateCttz(Type *Ty) const {
   // Speculate cttz only if we can directly use TZCNT/CMOV, can promote to
   // i32/i64 or can rely on BSF passthrough value.

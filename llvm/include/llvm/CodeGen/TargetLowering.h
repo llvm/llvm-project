@@ -657,6 +657,17 @@ public:
     return BypassSlowDivWidths;
   }
 
+  /// Return the bit width N of a native narrowing unsigned divide, i.e.,
+  /// a division 2N-bit / N-bit -> N-bit.
+  virtual unsigned getNarrowingUDivRemWidth() const { return 0; }
+
+  /// Get the narrowing divide described above as {Quotient, Remainder}.
+  virtual std::pair<Value *, Value *>
+  emitNarrowingUDivRem(IRBuilderBase &Builder, Value *Hi, Value *Lo,
+                       Value *Divisor) const {
+    llvm_unreachable("Target has no narrowing udivrem");
+  }
+
   /// Return true if Flow Control is an expensive operation that should be
   /// avoided.
   bool isJumpExpensive() const { return JumpIsExpensive; }

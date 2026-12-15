@@ -17,6 +17,17 @@ let TargetPrefix = "x86" in {  // All intrinsics start with "llvm.x86.".
 }
 
 //===----------------------------------------------------------------------===//
+// Divide the 128-bit value {Hi, Lo} by a 64-bit Divisor, returning
+// {quotient, remainder}. The behavior is undefined unless Hi < Divisor.
+// Corresponds to DIVQ.
+let TargetPrefix = "x86" in {
+  def int_x86_udivrem_narrow_i64 :
+      DefaultAttrsIntrinsic<[llvm_i64_ty, llvm_i64_ty],
+                            [llvm_i64_ty, llvm_i64_ty, llvm_i64_ty],
+                            [IntrNoMem]>;
+}
+
+//===----------------------------------------------------------------------===//
 // SEH intrinsics for Windows
 let TargetPrefix = "x86" in {
   def int_x86_seh_lsda : Intrinsic<[llvm_ptr_ty], [llvm_ptr_ty], [IntrNoMem]>;
