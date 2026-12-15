@@ -49,7 +49,23 @@ using namespace Fortran::parser::omp;
       state.GetLocation(), std::min<size_t>(64, state.BytesRemaining()));
 }
 
-constexpr auto startOmpLine = skipStuffBeforeStatement >> "!$OMP "_sptok;
+// Accept the standard "!$omp" sentinel as well as the implementation-defined
+// extension sentinels "!$omx" (fixed form) and "!$ompx" (free form) defined in
+// OpenMP 5.2, section 3.1.  The prescanner normalizes the comment character of
+// fixed-form sentinels (c$omx, *$omx) to '!'.
+//
+// The extension sentinels are tried before "!$omp".  Because "omp" is a prefix
+// of "ompx", matching "!$omp" first would consume the start of an "!$ompx" line
+// and leave a stray "x" ahead of the directive name; trying "!$ompx"/"!$omx"
+// first avoids that.  "_sptok" (rather than "_id") is required because in fixed
+// form the prescanner can emit the sentinel immediately followed by the
+// directive name with no intervening space (e.g. "c$omp0parallel" becomes
+// "!$ompparallel"); "_id" would reject such a token because it is followed by
+// an identifier character.
+constexpr auto ompxSentinel = "!$OMPX "_sptok || "!$OMX "_sptok;
+constexpr auto ompSentinel = "!$OMP "_sptok;
+constexpr auto startOmpLine =
+    skipStuffBeforeStatement >> (ompxSentinel || ompSentinel);
 constexpr auto endOmpLine = space >> endOfLine;
 
 constexpr auto logicalConstantExpr{logical(constantExpr)};
@@ -250,7 +266,7 @@ void OmpDirectiveNameParser::initTokens(std::vector<NameWithId> table[]) const {
   for (size_t i{0}, e{llvm::omp::Directive_enumSize}; i != e; ++i) {
     llvm::StringSet spellings;
     auto id{static_cast<llvm::omp::Directive>(i)};
-    for (unsigned version : llvm::omp::getOpenMPVersions()) {
+    for (llvm::omp::Version version : llvm::omp::getOpenMPVersions()) {
       spellings.insert(llvm::omp::getOpenMPDirectiveName(id, version));
     }
     for (auto &[name, _] : spellings) {
@@ -953,7 +969,8 @@ struct OmpMapTypeParser {
   using resultType = OmpMapType::Value;
 
   std::optional<resultType> Parse(ParseState &state) const {
-    unsigned version{state.userState()->langOptions().OpenMPVersion};
+    llvm::omp::Version version{
+        state.userState()->langOptions().getOpenMPVersion()};
     if (version < 60) {
       auto parser{//
           "ALLOC" >> pure(OmpMapType::Value::Alloc) ||
@@ -983,7 +1000,8 @@ struct OmpMapTypeModifierParser {
   using resultType = OmpMapTypeModifier::Value;
 
   std::optional<resultType> Parse(ParseState &state) const {
-    unsigned version{state.userState()->langOptions().OpenMPVersion};
+    llvm::omp::Version version{
+        state.userState()->langOptions().getOpenMPVersion()};
     if (version < 60) {
       auto parser{//
           "ALWAYS" >> pure(OmpMapTypeModifier::Value::Always) ||
@@ -1117,7 +1135,8 @@ template <typename MotionClause> struct OmpMotionClauseModifierParser {
   using resultType = typename MotionClause::Modifier;
 
   std::optional<resultType> Parse(ParseState &state) const {
-    unsigned version{state.userState()->langOptions().OpenMPVersion};
+    llvm::omp::Version version{
+        state.userState()->langOptions().getOpenMPVersion()};
     if (version <= 51) {
       auto motion{sourced(construct<resultType>(Parser<OmpMotionModifier>{}))};
       if (auto &&result{attempt(motion).Parse(state)}) {
@@ -1162,7 +1181,8 @@ struct OmpLinearClauseModifierParser {
   using resultType = OmpLinearClause::Modifier;
 
   std::optional<resultType> Parse(ParseState &state) const {
-    unsigned version{state.userState()->langOptions().OpenMPVersion};
+    llvm::omp::Version version{
+        state.userState()->langOptions().getOpenMPVersion()};
     if (version < 52) {
       auto parser{sourced( //
           construct<resultType>(Parser<OmpLinearModifier>{}) ||
@@ -1281,6 +1301,9 @@ static inline MOBClause makeMobClause(
   }
 }
 
+TYPE_PARSER(construct<OmpAbsentClause>(many(maybe(","_tok) >>
+    construct<llvm::omp::Directive>(unwrap(OmpDirectiveNameParser{})))))
+
 TYPE_PARSER(construct<OmpAdjustArgsClause>(
     maybe(nonemptyList(Parser<OmpAdjustArgsClause::Modifier>{}) / ":"),
     Parser<OmpObjectList>{}))
@@ -1291,9 +1314,31 @@ TYPE_PARSER(construct<OmpAffinityClause>(
     maybe(nonemptyList(Parser<OmpAffinityClause::Modifier>{}) / ":"),
     Parser<OmpObjectList>{}))
 
+TYPE_PARSER(construct<OmpAlignClause>(scalarIntConstantExpr))
+
+// 2.8.1 ALIGNED (list: alignment)
+TYPE_PARSER(construct<OmpAlignedClause>(Parser<OmpObjectList>{},
+    maybe(":" >> nonemptyList(Parser<OmpAlignedClause::Modifier>{}))))
+
+// OMP 5.0 2.11.4 allocate-clause -> ALLOCATE ([allocator:] variable-name-list)
+// OMP 5.2 2.13.4 allocate-clause -> ALLOCATE ([allocate-modifier
+//                                   [, allocate-modifier] :]
+//                                   variable-name-list)
+//                allocate-modifier -> allocator | align
+TYPE_PARSER(construct<OmpAllocateClause>(
+    maybe(nonemptyList(Parser<OmpAllocateClause::Modifier>{}) / ":"),
+    Parser<OmpObjectList>{}))
+
+TYPE_PARSER(construct<OmpAppendArgsClause>(
+    nonemptyList(Parser<OmpAppendArgsClause::OmpAppendOp>{})))
+
 TYPE_PARSER(construct<OmpApplyClause>(
     maybe(nonemptyList(Parser<OmpApplyClause::Modifier>{} / ":")),
     nonemptyList(OmpDirectiveSpecificationParser(/*allowCommas=*/false))))
+
+TYPE_PARSER(construct<OmpAtClause>(
+    "EXECUTION" >> pure(OmpAtClause::ActionTime::Execution) ||
+    "COMPILATION" >> pure(OmpAtClause::ActionTime::Compilation)))
 
 // 2.4 Requires construct [OpenMP 5.0]
 //        atomic-default-mem-order-clause ->
@@ -1305,11 +1350,19 @@ TYPE_PARSER(construct<OmpApplyClause>(
 TYPE_PARSER(construct<OmpAtomicDefaultMemOrderClause>(
     Parser<common::OmpMemoryOrderType>{}))
 
+// OMP 5.2 11.7.1 BIND ( PARALLEL | TEAMS | THREAD )
+TYPE_PARSER(construct<OmpBindClause>(
+    "PARALLEL" >> pure(OmpBindClause::Binding::Parallel) ||
+    "TEAMS" >> pure(OmpBindClause::Binding::Teams) ||
+    "THREAD" >> pure(OmpBindClause::Binding::Thread)))
+
 TYPE_PARSER(construct<OmpCancellationConstructTypeClause>(
     OmpDirectiveNameParser{}, maybe(parenthesized(scalarLogicalExpr))))
 
-TYPE_PARSER(construct<OmpAppendArgsClause>(
-    nonemptyList(Parser<OmpAppendArgsClause::OmpAppendOp>{})))
+TYPE_PARSER(construct<OmpCombinerClause>(Parser<OmpCombinerExpression>{}))
+
+TYPE_PARSER(construct<OmpContainsClause>(many(maybe(","_tok) >>
+    construct<llvm::omp::Directive>(unwrap(OmpDirectiveNameParser{})))))
 
 // 2.15.3.1 DEFAULT (PRIVATE | FIRSTPRIVATE | SHARED | NONE)
 TYPE_PARSER(construct<OmpDefaultClause::DataSharingAttribute>(
@@ -1321,36 +1374,6 @@ TYPE_PARSER(construct<OmpDefaultClause::DataSharingAttribute>(
 
 TYPE_PARSER(construct<OmpDefaultClause>(
     Parser<OmpDefaultClause::DataSharingAttribute>{}))
-
-TYPE_PARSER(construct<OmpDefaultVariantClause>(
-    indirect(OmpDirectiveSpecificationParser(/*allowCommas=*/false))))
-
-TYPE_PARSER(construct<OmpDynGroupprivateClause>(
-    maybe(nonemptyList(Parser<OmpDynGroupprivateClause::Modifier>{}) / ":"),
-    scalarIntExpr))
-
-TYPE_PARSER(construct<OmpEnterClause>(
-    maybe(nonemptyList(Parser<OmpEnterClause::Modifier>{}) / ":"),
-    Parser<OmpObjectList>{}))
-
-TYPE_PARSER(construct<OmpFailClause>(Parser<common::OmpMemoryOrderType>{}))
-
-TYPE_PARSER(construct<OmpGraphIdClause>(scalarIntExpr))
-
-TYPE_PARSER(construct<OmpGraphResetClause>(scalarLogicalExpr))
-
-// 2.5 PROC_BIND (MASTER | CLOSE | PRIMARY | SPREAD)
-TYPE_PARSER(construct<OmpProcBindClause>(
-    "CLOSE" >> pure(OmpProcBindClause::AffinityPolicy::Close) ||
-    "MASTER" >> pure(OmpProcBindClause::AffinityPolicy::Master) ||
-    "PRIMARY" >> pure(OmpProcBindClause::AffinityPolicy::Primary) ||
-    "SPREAD" >> pure(OmpProcBindClause::AffinityPolicy::Spread)))
-
-TYPE_PARSER(construct<OmpMapClause>(
-    applyFunction<OmpMapClause>(makeMobClause<true>,
-        modifierList<OmpMapClause>(","_tok), Parser<OmpObjectList>{}) ||
-    applyFunction<OmpMapClause>(makeMobClause<false>,
-        modifierList<OmpMapClause>(maybe(","_tok)), Parser<OmpObjectList>{})))
 
 // [OpenMP 5.0]
 // 2.19.7.2 defaultmap(implicit-behavior[:variable-category])
@@ -1370,81 +1393,40 @@ TYPE_PARSER(construct<OmpDefaultmapClause>(
         "PRESENT" >> pure(OmpDefaultmapClause::ImplicitBehavior::Present)),
     maybe(":" >> nonemptyList(Parser<OmpDefaultmapClause::Modifier>{}))))
 
-TYPE_PARSER(construct<OmpScheduleClause::Kind>(
-    "STATIC" >> pure(OmpScheduleClause::Kind::Static) ||
-    "DYNAMIC" >> pure(OmpScheduleClause::Kind::Dynamic) ||
-    "GUIDED" >> pure(OmpScheduleClause::Kind::Guided) ||
-    "AUTO" >> pure(OmpScheduleClause::Kind::Auto) ||
-    "RUNTIME" >> pure(OmpScheduleClause::Kind::Runtime)))
-
-TYPE_PARSER(construct<OmpScheduleClause>(
-    maybe(nonemptyList(Parser<OmpScheduleClause::Modifier>{}) / ":"),
-    Parser<OmpScheduleClause::Kind>{}, maybe("," >> scalarIntExpr)))
-
-// device([ device-modifier :] scalar-integer-expression)
-TYPE_PARSER(construct<OmpDeviceClause>(
-    maybe(nonemptyList(Parser<OmpDeviceClause::Modifier>{}) / ":"),
-    scalarIntExpr))
-
-// device_type(any | host | nohost)
-TYPE_PARSER(construct<OmpDeviceTypeClause>(
-    "ANY" >> pure(OmpDeviceTypeClause::DeviceTypeDescription::Any) ||
-    "HOST" >> pure(OmpDeviceTypeClause::DeviceTypeDescription::Host) ||
-    "NOHOST" >> pure(OmpDeviceTypeClause::DeviceTypeDescription::Nohost)))
-
-// 2.12 IF (directive-name-modifier: scalar-logical-expr)
-TYPE_PARSER(construct<OmpIfClause>(
-    maybe(nonemptyList(Parser<OmpIfClause::Modifier>{}) / ":"),
-    scalarLogicalExpr))
-
-TYPE_PARSER(construct<OmpReductionClause>(
-    maybe(nonemptyList(Parser<OmpReductionClause::Modifier>{}) / ":"),
-    Parser<OmpObjectList>{}))
-
-TYPE_PARSER(construct<OmpReplayableClause>(scalarLogicalConstantExpr))
-
-// OMP 5.0 2.19.5.6 IN_REDUCTION (reduction-identifier: variable-name-list)
-TYPE_PARSER(construct<OmpInReductionClause>(
-    maybe(nonemptyList(Parser<OmpInReductionClause::Modifier>{}) / ":"),
-    Parser<OmpObjectList>{}))
-
-TYPE_PARSER(construct<OmpTaskReductionClause>(
-    maybe(nonemptyList(Parser<OmpTaskReductionClause::Modifier>{}) / ":"),
-    Parser<OmpObjectList>{}))
-
-TYPE_PARSER(construct<OmpThreadLimitClause>(
-    maybe(nonemptyList(Parser<OmpThreadLimitClause::Modifier>{}) / ":"),
-    nonemptyList(scalarIntExpr)))
-
-TYPE_PARSER(construct<OmpTransparentClause>(scalarIntExpr))
-
-TYPE_PARSER(construct<OmpThreadsetClause>(
-    "OMP_POOL" >> pure(OmpThreadsetClause::ThreadsetPolicy::Omp_Pool) ||
-    "OMP_TEAM" >> pure(OmpThreadsetClause::ThreadsetPolicy::Omp_Team)))
-
-// OMP 5.0 2.11.4 allocate-clause -> ALLOCATE ([allocator:] variable-name-list)
-// OMP 5.2 2.13.4 allocate-clause -> ALLOCATE ([allocate-modifier
-//                                   [, allocate-modifier] :]
-//                                   variable-name-list)
-//                allocate-modifier -> allocator | align
-TYPE_PARSER(construct<OmpAllocateClause>(
-    maybe(nonemptyList(Parser<OmpAllocateClause::Modifier>{}) / ":"),
-    Parser<OmpObjectList>{}))
+TYPE_PARSER(construct<OmpDefaultVariantClause>( //
+    indirect(OmpStylizedInstanceCreator(
+        OmpDirectiveSpecificationParser(/*allowCommas=*/false)))))
 
 // iteration-offset -> +/- non-negative-constant-expr
 TYPE_PARSER(construct<OmpIterationOffset>(
     Parser<DefinedOperator>{}, scalarIntConstantExpr))
 
 // iteration -> iteration-variable [+/- nonnegative-scalar-integer-constant]
-TYPE_PARSER(construct<OmpIteration>(name, maybe(Parser<OmpIterationOffset>{})))
+TYPE_PARSER(
+    sourced(construct<OmpIteration>(name, maybe(Parser<OmpIterationOffset>{}))))
 
 TYPE_PARSER(construct<OmpIterationVector>(nonemptyList(Parser<OmpIteration>{})))
 
-TYPE_PARSER(construct<OmpDoacross>(
-    // Don't parse the modifier list as "maybe", or otherwise the parser will
-    // always succeed (never allowing TaskDep in OmpDependClause).
-    nonemptyList(Parser<OmpDoacross::Modifier>{}),
-    maybe(":"_tok >> Parser<OmpIterationVector>{})))
+struct OmpDoacrossParser {
+  using resultType = OmpDoacross;
+
+  std::optional<resultType> Parse(ParseState &state) const {
+    auto modifier{nonemptyList(Parser<OmpDoacross::Modifier>{})};
+    if (auto &&modList{modifier.Parse(state)}) {
+      if (attempt(":"_tok).Parse(state)) {
+        auto vector{Parser<OmpIterationVector>{}};
+        if (auto &&iterVec{attempt(vector).Parse(state)}) {
+          return OmpDoacross{std::move(*modList), std::move(*iterVec)};
+        }
+      }
+      return OmpDoacross{
+          std::move(*modList), std::optional<OmpIterationVector>{}};
+    }
+    return std::nullopt;
+  }
+};
+
+TYPE_PARSER(construct<OmpDoacross>(OmpDoacrossParser{}))
 
 TYPE_CONTEXT_PARSER("Omp Depend clause"_en_US,
     construct<OmpDependClause>(
@@ -1459,8 +1441,32 @@ TYPE_CONTEXT_PARSER("Omp Depend clause"_en_US,
                 ": "),
             Parser<OmpObjectList>{}))))
 
+// OpenMPv5.2 12.5.2 detach-clause -> DETACH (event-handle)
+TYPE_PARSER(construct<OmpDetachClause>(Parser<OmpObject>{}))
+
+// device([ device-modifier :] scalar-integer-expression)
+TYPE_PARSER(construct<OmpDeviceClause>(
+    maybe(nonemptyList(Parser<OmpDeviceClause::Modifier>{}) / ":"),
+    scalarIntExpr))
+
+// device_type(any | host | nohost)
+TYPE_PARSER(construct<OmpDeviceTypeClause>(
+    "ANY" >> pure(OmpDeviceTypeClause::DeviceTypeDescription::Any) ||
+    "HOST" >> pure(OmpDeviceTypeClause::DeviceTypeDescription::Host) ||
+    "NOHOST" >> pure(OmpDeviceTypeClause::DeviceTypeDescription::Nohost)))
+
 TYPE_CONTEXT_PARSER("Omp Doacross clause"_en_US,
     construct<OmpDoacrossClause>(Parser<OmpDoacross>{}))
+
+TYPE_PARSER(construct<OmpDynGroupprivateClause>(
+    maybe(nonemptyList(Parser<OmpDynGroupprivateClause::Modifier>{}) / ":"),
+    scalarIntExpr))
+
+TYPE_PARSER(construct<OmpEnterClause>(
+    maybe(nonemptyList(Parser<OmpEnterClause::Modifier>{}) / ":"),
+    Parser<OmpObjectList>{}))
+
+TYPE_PARSER(construct<OmpFailClause>(Parser<common::OmpMemoryOrderType>{}))
 
 TYPE_PARSER(construct<OmpFromClause>(
     applyFunction<OmpFromClause>(makeMobClause<true>,
@@ -1468,11 +1474,38 @@ TYPE_PARSER(construct<OmpFromClause>(
     applyFunction<OmpFromClause>(makeMobClause<false>,
         modifierList<OmpFromClause>(maybe(","_tok)), Parser<OmpObjectList>{})))
 
-TYPE_PARSER(construct<OmpToClause>(
-    applyFunction<OmpToClause>(makeMobClause<true>,
-        modifierList<OmpToClause>(","_tok), Parser<OmpObjectList>{}) ||
-    applyFunction<OmpToClause>(makeMobClause<false>,
-        modifierList<OmpToClause>(maybe(","_tok)), Parser<OmpObjectList>{})))
+// OMP 5.2 12.6.1 grainsize([ prescriptiveness :] scalar-integer-expression)
+TYPE_PARSER(construct<OmpGrainsizeClause>(
+    maybe(nonemptyList(Parser<OmpGrainsizeClause::Modifier>{}) / ":"),
+    scalarIntExpr))
+
+TYPE_PARSER(construct<OmpGraphIdClause>(scalarIntExpr))
+
+TYPE_PARSER(construct<OmpGraphResetClause>(scalarLogicalExpr))
+
+TYPE_PARSER(construct<OmpHintClause>(scalarIntConstantExpr))
+
+TYPE_PARSER(construct<OmpHoldsClause>(indirect(expr)))
+
+// 2.12 IF (directive-name-modifier: scalar-logical-expr)
+TYPE_PARSER(construct<OmpIfClause>(
+    maybe(nonemptyList(Parser<OmpIfClause::Modifier>{}) / ":"),
+    scalarLogicalExpr))
+
+// init clause
+TYPE_PARSER(construct<OmpInitClause>(
+    maybe(nonemptyList(Parser<OmpInitClause::Modifier>{}) / ":"),
+    Parser<OmpObject>{}))
+
+// OMP 5.0 2.19.5.6 IN_REDUCTION (reduction-identifier: variable-name-list)
+TYPE_PARSER(construct<OmpInReductionClause>(
+    maybe(nonemptyList(Parser<OmpInReductionClause::Modifier>{}) / ":"),
+    Parser<OmpObjectList>{}))
+
+// OMP 5.0 2.19.4.5 LASTPRIVATE ([lastprivate-modifier :] list)
+TYPE_PARSER(construct<OmpLastprivateClause>(
+    maybe(nonemptyList(Parser<OmpLastprivateClause::Modifier>{}) / ":"),
+    Parser<OmpObjectList>{}))
 
 OmpLinearClause makeLinearFromOldSyntax(OmpLinearClause::Modifier &&lm,
     OmpObjectList &&objs, std::optional<OmpLinearClause::Modifier> &&ssm) {
@@ -1507,47 +1540,18 @@ TYPE_PARSER(
 TYPE_PARSER(construct<OmpLooprangeClause>(
     scalarIntConstantExpr, "," >> scalarIntConstantExpr))
 
-// OpenMPv5.2 12.5.2 detach-clause -> DETACH (event-handle)
-TYPE_PARSER(construct<OmpDetachClause>(Parser<OmpObject>{}))
-
-TYPE_PARSER(construct<OmpHintClause>(scalarIntConstantExpr))
-
-TYPE_PARSER(construct<OmpCombinerClause>(Parser<OmpCombinerExpression>{}))
-
-// init clause
-TYPE_PARSER(construct<OmpInitClause>(
-    maybe(nonemptyList(Parser<OmpInitClause::Modifier>{}) / ":"),
-    Parser<OmpObject>{}))
-
-// 2.8.1 ALIGNED (list: alignment)
-TYPE_PARSER(construct<OmpAlignedClause>(Parser<OmpObjectList>{},
-    maybe(":" >> nonemptyList(Parser<OmpAlignedClause::Modifier>{}))))
-
-TYPE_PARSER( //
-    construct<OmpUpdateDependObjectsClause>(
-        parenthesized(Parser<OmpDependenceType>{})) ||
-    construct<OmpUpdateDependObjectsClause>(
-        parenthesized(Parser<OmpTaskDependenceType>{})))
-
-TYPE_PARSER(construct<OmpOrderClause>(
-    maybe(nonemptyList(Parser<OmpOrderClause::Modifier>{}) / ":"),
-    "CONCURRENT" >> pure(OmpOrderClause::Ordering::Concurrent)))
+TYPE_PARSER(construct<OmpMapClause>(
+    applyFunction<OmpMapClause>(makeMobClause<true>,
+        modifierList<OmpMapClause>(","_tok), Parser<OmpObjectList>{}) ||
+    applyFunction<OmpMapClause>(makeMobClause<false>,
+        modifierList<OmpMapClause>(maybe(","_tok)), Parser<OmpObjectList>{})))
 
 TYPE_PARSER(construct<OmpMatchClause>(
     Parser<traits::OmpContextSelectorSpecification>{}))
 
-TYPE_PARSER(construct<OmpOtherwiseClause>(
-    maybe(indirect(OmpDirectiveSpecificationParser(/*allowCommas=*/false)))))
+TYPE_PARSER(construct<OmpMessageClause>(expr))
 
-TYPE_PARSER(construct<OmpWhenClause>(
-    maybe(nonemptyList(Parser<OmpWhenClause::Modifier>{}) / ":"),
-    maybe(indirect(OmpStylizedInstanceCreator(
-        OmpDirectiveSpecificationParser(/*allowCommas=*/false))))))
-
-// OMP 5.2 12.6.1 grainsize([ prescriptiveness :] scalar-integer-expression)
-TYPE_PARSER(construct<OmpGrainsizeClause>(
-    maybe(nonemptyList(Parser<OmpGrainsizeClause::Modifier>{}) / ":"),
-    scalarIntExpr))
+TYPE_PARSER(construct<OmpNoOpenMPClause>(scalarLogicalConstantExpr))
 
 // OMP 5.2 12.6.2 num_tasks([ prescriptiveness :] scalar-integer-expression)
 TYPE_PARSER(construct<OmpNumTasksClause>(
@@ -1562,30 +1566,67 @@ TYPE_PARSER(construct<OmpNumThreadsClause>(
     maybe(nonemptyList(Parser<OmpNumThreadsClause::Modifier>{}) / ":"),
     nonemptyList(scalarIntExpr)))
 
-// OMP 5.0 2.19.4.5 LASTPRIVATE ([lastprivate-modifier :] list)
-TYPE_PARSER(construct<OmpLastprivateClause>(
-    maybe(nonemptyList(Parser<OmpLastprivateClause::Modifier>{}) / ":"),
+TYPE_PARSER(construct<OmpOrderClause>(
+    maybe(nonemptyList(Parser<OmpOrderClause::Modifier>{}) / ":"),
+    "CONCURRENT" >> pure(OmpOrderClause::Ordering::Concurrent)))
+
+TYPE_PARSER(construct<OmpOtherwiseClause>( //
+    maybe(indirect(OmpStylizedInstanceCreator(
+        OmpDirectiveSpecificationParser(/*allowCommas=*/false))))))
+
+// 2.5 PROC_BIND (MASTER | CLOSE | PRIMARY | SPREAD)
+TYPE_PARSER(construct<OmpProcBindClause>(
+    "CLOSE" >> pure(OmpProcBindClause::AffinityPolicy::Close) ||
+    "MASTER" >> pure(OmpProcBindClause::AffinityPolicy::Master) ||
+    "PRIMARY" >> pure(OmpProcBindClause::AffinityPolicy::Primary) ||
+    "SPREAD" >> pure(OmpProcBindClause::AffinityPolicy::Spread)))
+
+TYPE_PARSER(construct<OmpReductionClause>(
+    maybe(nonemptyList(Parser<OmpReductionClause::Modifier>{}) / ":"),
     Parser<OmpObjectList>{}))
 
-// OMP 5.2 11.7.1 BIND ( PARALLEL | TEAMS | THREAD )
-TYPE_PARSER(construct<OmpBindClause>(
-    "PARALLEL" >> pure(OmpBindClause::Binding::Parallel) ||
-    "TEAMS" >> pure(OmpBindClause::Binding::Teams) ||
-    "THREAD" >> pure(OmpBindClause::Binding::Thread)))
+TYPE_PARSER(construct<OmpReplayableClause>(scalarLogicalConstantExpr))
 
-TYPE_PARSER(construct<OmpAlignClause>(scalarIntConstantExpr))
+TYPE_PARSER(construct<OmpScheduleClause::Kind>(
+    "STATIC" >> pure(OmpScheduleClause::Kind::Static) ||
+    "DYNAMIC" >> pure(OmpScheduleClause::Kind::Dynamic) ||
+    "GUIDED" >> pure(OmpScheduleClause::Kind::Guided) ||
+    "AUTO" >> pure(OmpScheduleClause::Kind::Auto) ||
+    "RUNTIME" >> pure(OmpScheduleClause::Kind::Runtime)))
 
-TYPE_PARSER(construct<OmpAtClause>(
-    "EXECUTION" >> pure(OmpAtClause::ActionTime::Execution) ||
-    "COMPILATION" >> pure(OmpAtClause::ActionTime::Compilation)))
+TYPE_PARSER(construct<OmpScheduleClause>(
+    maybe(nonemptyList(Parser<OmpScheduleClause::Modifier>{}) / ":"),
+    Parser<OmpScheduleClause::Kind>{}, maybe("," >> scalarIntExpr)))
 
 TYPE_PARSER(construct<OmpSeverityClause>(
     "FATAL" >> pure(OmpSeverityClause::SevLevel::Fatal) ||
     "WARNING" >> pure(OmpSeverityClause::SevLevel::Warning)))
 
-TYPE_PARSER(construct<OmpMessageClause>(expr))
+TYPE_PARSER(construct<OmpTaskReductionClause>(
+    maybe(nonemptyList(Parser<OmpTaskReductionClause::Modifier>{}) / ":"),
+    Parser<OmpObjectList>{}))
 
-TYPE_PARSER(construct<OmpHoldsClause>(indirect(expr)))
+TYPE_PARSER(construct<OmpThreadLimitClause>(
+    maybe(nonemptyList(Parser<OmpThreadLimitClause::Modifier>{}) / ":"),
+    nonemptyList(scalarIntExpr)))
+
+TYPE_PARSER(construct<OmpThreadsetClause>(
+    "OMP_POOL" >> pure(OmpThreadsetClause::ThreadsetPolicy::Omp_Pool) ||
+    "OMP_TEAM" >> pure(OmpThreadsetClause::ThreadsetPolicy::Omp_Team)))
+
+TYPE_PARSER(construct<OmpToClause>(
+    applyFunction<OmpToClause>(makeMobClause<true>,
+        modifierList<OmpToClause>(","_tok), Parser<OmpObjectList>{}) ||
+    applyFunction<OmpToClause>(makeMobClause<false>,
+        modifierList<OmpToClause>(maybe(","_tok)), Parser<OmpObjectList>{})))
+
+TYPE_PARSER(construct<OmpTransparentClause>(scalarIntExpr))
+
+TYPE_PARSER( //
+    construct<OmpUpdateDependObjectsClause>(
+        parenthesized(Parser<OmpDependenceType>{})) ||
+    construct<OmpUpdateDependObjectsClause>(
+        parenthesized(Parser<OmpTaskDependenceType>{})))
 
 // The deprecated "allocator[(traits-array)]" form is normalized into the 5.2
 // representation so that both surface syntaxes share one parse tree shape.
@@ -1635,10 +1676,10 @@ TYPE_PARSER(sourced( //
 TYPE_PARSER(construct<OmpUsesAllocatorsClause>(
     nonemptyList(Parser<OmpUsesAllocatorsClause::AllocatorSpec>{})))
 
-TYPE_PARSER(construct<OmpAbsentClause>(many(maybe(","_tok) >>
-    construct<llvm::omp::Directive>(unwrap(OmpDirectiveNameParser{})))))
-TYPE_PARSER(construct<OmpContainsClause>(many(maybe(","_tok) >>
-    construct<llvm::omp::Directive>(unwrap(OmpDirectiveNameParser{})))))
+TYPE_PARSER(construct<OmpWhenClause>(
+    maybe(nonemptyList(Parser<OmpWhenClause::Modifier>{}) / ":"),
+    maybe(indirect(OmpStylizedInstanceCreator(
+        OmpDirectiveSpecificationParser(/*allowCommas=*/false))))))
 
 TYPE_PARSER( //
     "ABSENT" >> construct<OmpClause>(construct<OmpClause::Absent>(
@@ -1780,11 +1821,13 @@ TYPE_PARSER( //
     "NOVARIANTS" >> construct<OmpClause>(construct<OmpClause::Novariants>(
                         parenthesized(scalarLogicalExpr))) ||
     "NOWAIT" >> construct<OmpClause>(construct<OmpClause::Nowait>()) ||
-    "NO_OPENMP"_id >> construct<OmpClause>(construct<OmpClause::NoOpenmp>()) ||
+    "NO_OPENMP"_id >> construct<OmpClause>(construct<OmpClause::NoOpenmp>(
+                          maybe(parenthesized(Parser<OmpNoOpenMPClause>{})))) ||
     "NO_OPENMP_ROUTINES" >>
         construct<OmpClause>(construct<OmpClause::NoOpenmpRoutines>()) ||
     "NO_PARALLELISM" >>
-        construct<OmpClause>(construct<OmpClause::NoParallelism>()) ||
+        construct<OmpClause>(construct<OmpClause::NoParallelism>(
+            maybe(parenthesized(scalarLogicalConstantExpr)))) ||
     "NUM_TASKS" >> construct<OmpClause>(construct<OmpClause::NumTasks>(
                        parenthesized(Parser<OmpNumTasksClause>{}))) ||
     "NUM_TEAMS" >> construct<OmpClause>(construct<OmpClause::NumTeams>(
@@ -1914,7 +1957,7 @@ static inline constexpr auto IsDirective(llvm::omp::Directive dir) {
   return [dir](const OmpDirectiveName &name) -> bool { return dir == name.v; };
 }
 
-static inline constexpr auto IsMemberOf(const llvm::omp::DirectiveSet &dirs) {
+static inline constexpr auto IsMemberOf(const llvm::omp::Directives &dirs) {
   return [&dirs](const OmpDirectiveName &name) -> bool {
     return dirs.test(name.v);
   };
@@ -2140,7 +2183,7 @@ TYPE_PARSER(construct<OmpMetadirectiveDirective>(
 struct OmpDirectiveParser {
   using resultType = OmpDirectiveSpecification;
 
-  constexpr OmpDirectiveParser(llvm::omp::DirectiveSet dirs) : dirs_(dirs) {}
+  constexpr OmpDirectiveParser(llvm::omp::Directives dirs) : dirs_(dirs) {}
   constexpr OmpDirectiveParser(llvm::omp::Directive dir) : dirs_({dir}) {}
 
   std::optional<resultType> Parse(ParseState &state) const {
@@ -2150,7 +2193,7 @@ struct OmpDirectiveParser {
   }
 
 private:
-  llvm::omp::DirectiveSet dirs_;
+  llvm::omp::Directives dirs_;
 };
 
 // Parse the directive that begins a construct. In some cases the directive
@@ -2163,7 +2206,7 @@ struct OmpBeginDirectiveParser {
   using resultType = OmpDirectiveSpecification;
 
   constexpr OmpBeginDirectiveParser(
-      llvm::omp::DirectiveSet dirs, bool implicit = true)
+      llvm::omp::Directives dirs, bool implicit = true)
       : dparser_(dirs), implicit_(implicit) {}
   constexpr OmpBeginDirectiveParser(
       llvm::omp::Directive dir, bool implicit = true)
@@ -2202,7 +2245,7 @@ private:
 struct OmpEndDirectiveParser {
   using resultType = OmpDirectiveSpecification;
 
-  constexpr OmpEndDirectiveParser(llvm::omp::DirectiveSet dirs)
+  constexpr OmpEndDirectiveParser(llvm::omp::Directives dirs)
       : dparser_(dirs) {}
   constexpr OmpEndDirectiveParser(llvm::omp::Directive dir) : dparser_(dir) {}
 
@@ -2316,7 +2359,7 @@ struct OmpLoopConstructParser {
   using resultType = OpenMPLoopConstruct;
 
   constexpr OmpLoopConstructParser(
-      llvm::omp::DirectiveSet dirs, bool implicit = true)
+      llvm::omp::Directives dirs, bool implicit = true)
       : dirs_(dirs), implicit_(implicit) {}
 
   std::optional<resultType> Parse(ParseState &state) const {
@@ -2342,7 +2385,7 @@ struct OmpLoopConstructParser {
               llvm::transformOptional(std::move(*end),
                   [](auto &&s) { return OmpEndDirective(std::move(s)); })};
         }
-      } else if (assoc == llvm::omp::Association::LoopSeq) {
+      } else if (assoc == llvm::omp::Association::LoopSequence) {
         // Parse loop sequence as a block.
         if (auto &&body{validBlock.Parse(state)}) {
           auto end{maybe(OmpEndDirectiveParser{loopDir}).Parse(state)};
@@ -2359,7 +2402,7 @@ struct OmpLoopConstructParser {
   }
 
 private:
-  llvm::omp::DirectiveSet dirs_;
+  llvm::omp::Directives dirs_;
   bool implicit_;
 };
 
@@ -2745,8 +2788,8 @@ TYPE_PARSER(sourced(
         llvm::omp::Directive::OMPD_metadirective, /*implicit=*/false})))
 
 // OMP SECTIONS Directive
-static constexpr llvm::omp::DirectiveSet GetSectionsDirectives() {
-  constexpr llvm::omp::DirectiveSet sectionsDirectives{
+static constexpr llvm::omp::Directives GetSectionsDirectives() {
+  constexpr llvm::omp::Directives sectionsDirectives{
       llvm::omp::Directive::OMPD_sections,
       llvm::omp::Directive::OMPD_parallel_sections,
   };
@@ -2806,14 +2849,14 @@ TYPE_CONTEXT_PARSER("OpenMP construct"_en_US,
                 construct<OpenMPConstruct>(
                     Parser<OmpDelimitedMetadirectiveDirective>{}))))
 
-static constexpr llvm::omp::DirectiveSet GetLoopDirectives() {
+static constexpr llvm::omp::Directives GetLoopDirectives() {
   using SourceLanguage = llvm::omp::SourceLanguage;
-  llvm::omp::DirectiveSet loopDirectives;
+  llvm::omp::Directives loopDirectives;
 
   for (auto dirId : llvm::omp::directives()) {
     auto assoc{getDirectiveAssociation(dirId)};
     if (assoc == llvm::omp::Association::LoopNest ||
-        assoc == llvm::omp::Association::LoopSeq) {
+        assoc == llvm::omp::Association::LoopSequence) {
       auto langs{getDirectiveLanguages(dirId)};
       if (llvm::to_underlying(langs & SourceLanguage::Fortran) != 0) {
         loopDirectives.set(dirId);
@@ -2826,14 +2869,33 @@ static constexpr llvm::omp::DirectiveSet GetLoopDirectives() {
 TYPE_PARSER(sourced(construct<OpenMPLoopConstruct>(
     OmpLoopConstructParser(GetLoopDirectives()))))
 
-static constexpr llvm::omp::DirectiveSet GetAllDirectives() {
-  return ~llvm::omp::DirectiveSet();
+static constexpr llvm::omp::Directives GetAllDirectives() {
+  return ~llvm::omp::Directives();
 }
 
 TYPE_PARSER(construct<OpenMPMisplacedEndDirective>(
     OmpEndDirectiveParser{GetAllDirectives()}))
 
-TYPE_PARSER(startOmpLine >>
-    sourced(construct<OpenMPInvalidDirective>(
-        maybe("BEGIN"_sptok) >> !OmpDirectiveNameParser{} >> SkipTo<'\n'>{})))
+// A string following an OpenMP sentinel that is not a recognized directive.
+// When it follows an implementation-defined extension sentinel (!$omx / !$ompx)
+// the node is flagged (true) so that semantics ignores it with a warning rather
+// than reporting an error, allowing portable use of vendor extensions
+// (OpenMP 5.2, section 3.1).
+//
+// This is a fallback that is attempted before the enclosing program unit is
+// reparsed as an execution-part construct, so the standard "!$omp" branch uses
+// the strict "_id" spelling: it must not prefix-match the "!$omp" that begins
+// "!$ompx" line, otherwise a valid extension directive such as "!$ompx barrier"
+// would be misreported as an invalid "!$omp" directive instead of being handled
+// as a real construct.
+static constexpr auto skipUnrecognized{
+    maybe("BEGIN"_sptok) >> !OmpDirectiveNameParser{} >> SkipTo<'\n'>{}};
+
+static constexpr auto unrecognizedExtension{ompxSentinel >>
+    construct<OpenMPInvalidDirective>(skipUnrecognized >> pure(true))};
+static constexpr auto invalidDirective{"!$OMP"_id >>
+    construct<OpenMPInvalidDirective>(skipUnrecognized >> pure(false))};
+
+TYPE_PARSER(sourced(
+    skipStuffBeforeStatement >> (unrecognizedExtension || invalidDirective)))
 } // namespace Fortran::parser

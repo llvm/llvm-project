@@ -15,6 +15,7 @@
 
 #include "clang/AST/Decl.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LifetimeStats.h"
+#include "clang/Basic/ClangIRAnalysisWarnings.h"
 #include "clang/Sema/ScopeInfo.h"
 #include <memory>
 
@@ -64,11 +65,13 @@ private:
       VarDeclPossiblyUnreachableDiags;
 
   Policy PolicyOverrides;
+  ClangIRAnalysisWarningSet IssuedByClangIR;
   void clearOverrides();
 
   /// Caches results for getPolicyInEffectAt().
   /// Flushed whenever a diagnostic pragma changes severities.
-  llvm::DenseMap<const void *, Policy> PolicyCache[4];
+  llvm::DenseMap<const void *, Policy>
+      PolicyCache[static_cast<unsigned>(DiagStateSystemClass::NUM_CLASSES)];
 
   /// \name Statistics
   /// @{
@@ -140,6 +143,15 @@ public:
 
   /// Drop cached getPolicyInEffectAt() results (diagnostic state changed).
   void clearPolicyCache();
+
+  /// Leave \p Warnings to ClangIR, which issues them instead of the CFG
+  /// (-fclangir-analysis-warnings=).
+  void setIssuedByClangIR(ClangIRAnalysisWarningSet Warnings) {
+    IssuedByClangIR = Warnings;
+  }
+  bool isIssuedByClangIR(ClangIRAnalysisWarning W) const {
+    return IssuedByClangIR.contains(W);
+  }
 
   void PrintStats() const;
 };

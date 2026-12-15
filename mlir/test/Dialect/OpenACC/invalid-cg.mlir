@@ -49,6 +49,19 @@ func.func @compute_region_inherent_attr_in_attr_dict() {
 
 // -----
 
+func.func @compute_region_nested() {
+  acc.compute_region {
+    // expected-error@+1 {{'acc.compute_region' op cannot be nested inside another acc.compute_region}}
+    acc.compute_region {
+      acc.yield
+    } <{origin = "acc.parallel"}>
+    acc.yield
+  } <{origin = "acc.parallel"}>
+  return
+}
+
+// -----
+
 func.func @reduction_accumulate_invalid_operator() {
   %partial = arith.constant 1.0 : f32
   %private = memref.alloca() : memref<f32>
@@ -191,5 +204,16 @@ func.func @gpu_shared_memory_negative_fixed_bytes() {
        dynamic_shared_memory_scaling_bytes = 12 : i64,
        dynamic_shared_memory_fixed_bytes = -1 : i64}>
       : () -> memref<8xf32, #gpu.address_space<workgroup>>
+  return
+}
+
+// -----
+
+func.func @nested_kernel_environment() {
+  acc.kernel_environment {
+    // expected-error@+1 {{must not be nested within another acc.kernel_environment}}
+    acc.kernel_environment {
+    }
+  }
   return
 }

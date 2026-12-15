@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include <numeric>
-
 #include "CIRGenOpenACCRecipe.h"
 
 namespace clang::CIRGen {
@@ -47,7 +45,7 @@ void OpenACCRecipeBuilderBase::makeAllocaCopy(mlir::Location loc,
   mlir::Type itrTy = cgf.cgm.convertType(cgf.getContext().UnsignedLongLongTy);
   auto itrPtrTy = cir::PointerType::get(itrTy);
   mlir::IntegerAttr itrAlign =
-      cgf.cgm.getSize(cgf.getContext().getTypeAlignInChars(
+      builder.getAlignmentAttr(cgf.getContext().getTypeAlignInChars(
           cgf.getContext().UnsignedLongLongTy));
 
   auto loopBuilder = [&]() {
@@ -65,7 +63,7 @@ void OpenACCRecipeBuilderBase::makeAllocaCopy(mlir::Location loc,
           if (!numEltsToCopy)
             numEltsToCopy = builder.getConstInt(loc, itrTy, 1);
 
-          auto loadCur = cir::LoadOp::create(builder, loc, {itr});
+          auto loadCur = cir::LoadOp::create(builder, loc, itr.getResult());
           auto cmp = builder.createCompare(loc, cir::CmpOpKind::lt, loadCur,
                                            numEltsToCopy);
           builder.createCondition(cmp);
@@ -73,7 +71,7 @@ void OpenACCRecipeBuilderBase::makeAllocaCopy(mlir::Location loc,
         /*bodyBuilder=*/
         [&](mlir::OpBuilder &b, mlir::Location loc) {
           // destAlloca[itr] = srcAlloca[offsetPerSubArray * itr];
-          auto loadCur = cir::LoadOp::create(builder, loc, {itr});
+          auto loadCur = cir::LoadOp::create(builder, loc, itr.getResult());
           auto srcOffset = builder.createMul(loc, offsetPerSubarray, loadCur);
 
           auto ptrToOffsetIntoSrc = cir::PtrStrideOp::create(
@@ -90,7 +88,7 @@ void OpenACCRecipeBuilderBase::makeAllocaCopy(mlir::Location loc,
         /*stepBuilder=*/
         [&](mlir::OpBuilder &b, mlir::Location loc) {
           // Simple increment of the iterator.
-          auto load = cir::LoadOp::create(builder, loc, {itr});
+          auto load = cir::LoadOp::create(builder, loc, itr.getResult());
           auto inc = builder.createInc(loc, load);
           builder.CIRBaseBuilderTy::createStore(loc, inc, itr);
           builder.createYield(loc);
@@ -226,7 +224,7 @@ std::pair<mlir::Value, mlir::Value> OpenACCRecipeBuilderBase::createBoundsLoop(
   mlir::Type itrTy = cgf.cgm.convertType(cgf.getContext().UnsignedLongLongTy);
   auto itrPtrTy = cir::PointerType::get(itrTy);
   mlir::IntegerAttr itrAlign =
-      cgf.cgm.getSize(cgf.getContext().getTypeAlignInChars(
+      builder.getAlignmentAttr(cgf.getContext().getTypeAlignInChars(
           cgf.getContext().UnsignedLongLongTy));
   auto idxType = mlir::IndexType::get(&cgf.getMLIRContext());
 
@@ -241,7 +239,7 @@ std::pair<mlir::Value, mlir::Value> OpenACCRecipeBuilderBase::createBoundsLoop(
 
     assert(isa<cir::PointerType>(eltTy));
 
-    auto eltLoad = cir::LoadOp::create(builder, loc, {subVal});
+    auto eltLoad = cir::LoadOp::create(builder, loc, subVal);
 
     return cir::PtrStrideOp::create(builder, loc, eltLoad.getType(), eltLoad,
                                     idxLoad);
@@ -282,7 +280,7 @@ std::pair<mlir::Value, mlir::Value> OpenACCRecipeBuilderBase::createBoundsLoop(
         loc,
         /*condBuilder=*/
         [&](mlir::OpBuilder &b, mlir::Location loc) {
-          auto loadCur = cir::LoadOp::create(builder, loc, {itr});
+          auto loadCur = cir::LoadOp::create(builder, loc, itr.getResult());
           // Use 'not equal' since we are just doing an increment/decrement.
           auto cmp = builder.createCompare(
               loc, inverse ? cir::CmpOpKind::ge : cir::CmpOpKind::lt, loadCur,
@@ -291,7 +289,7 @@ std::pair<mlir::Value, mlir::Value> OpenACCRecipeBuilderBase::createBoundsLoop(
         },
         /*bodyBuilder=*/
         [&](mlir::OpBuilder &b, mlir::Location loc) {
-          auto load = cir::LoadOp::create(builder, loc, {itr});
+          auto load = cir::LoadOp::create(builder, loc, itr.getResult());
 
           if (subscriptedValue)
             subscriptedValue = doSubscriptOp(subscriptedValue, load);
@@ -301,7 +299,7 @@ std::pair<mlir::Value, mlir::Value> OpenACCRecipeBuilderBase::createBoundsLoop(
         },
         /*stepBuilder=*/
         [&](mlir::OpBuilder &b, mlir::Location loc) {
-          auto load = cir::LoadOp::create(builder, loc, {itr});
+          auto load = cir::LoadOp::create(builder, loc, itr.getResult());
           auto unary = inverse ? builder.createDec(loc, load)
                                : builder.createInc(loc, load);
           builder.CIRBaseBuilderTy::createStore(loc, unary, itr);
@@ -453,15 +451,17 @@ void OpenACCRecipeBuilderBase::createInitRecipe(
     cgf.cgm.errorNYI(exprRange, "private/reduction default-init recipe");
   }
 
+  mlir::Value yieldedValue;
   if (!numBounds) {
     // This is an 'easy' case, we just have to use the builtin init stuff to
     // initialize this variable correctly.
     CIRGenFunction::AutoVarEmission tempDeclEmission =
         cgf.emitAutoVarAlloca(*allocaDecl, builder.saveInsertionPoint());
+    yieldedValue = tempDeclEmission.getAllocatedAddress().getPointer();
     if (emitInitExpr)
       cgf.emitAutoVarInit(tempDeclEmission);
   } else {
-    mlir::Value alloca = makeBoundsAlloca(
+    yieldedValue = makeBoundsAlloca(
         block, exprRange, loc, allocaDecl->getName(), numBounds, boundTypes);
 
     // If the initializer is trivial, there is nothing to do here, so save
@@ -470,12 +470,12 @@ void OpenACCRecipeBuilderBase::createInitRecipe(
         (!cgf.isTrivialInitializer(allocaDecl->getInit()) ||
          cgf.getContext().getLangOpts().getTrivialAutoVarInit() !=
              LangOptions::TrivialAutoVarInitKind::Uninitialized))
-      makeBoundsInit(alloca, loc, block, allocaDecl, origType,
+      makeBoundsInit(yieldedValue, loc, block, allocaDecl, origType,
                      /*isInitSection=*/true);
   }
 
   ls.forceCleanup();
-  mlir::acc::YieldOp::create(builder, locEnd);
+  mlir::acc::YieldOp::create(builder, locEnd, yieldedValue);
 }
 
 void OpenACCRecipeBuilderBase::createFirstprivateRecipeCopy(
@@ -615,15 +615,16 @@ void OpenACCRecipeBuilderBase::createReductionRecipeCombiner(
 
     mlir::Value zero =
         builder.getConstInt(loc, mlir::cast<cir::IntType>(cgf.ptrDiffTy), 0);
-    mlir::Value itr = cir::AllocaOp::create(
-        builder, loc, itrPtrTy, "itr", cgf.cgm.getSize(cgf.getPointerAlign()));
+    mlir::Value itr =
+        cir::AllocaOp::create(builder, loc, itrPtrTy, "itr",
+                              builder.getAlignmentAttr(cgf.getPointerAlign()));
     builder.CIRBaseBuilderTy::createStore(loc, zero, itr);
 
     builder.setInsertionPointAfter(builder.createFor(
         loc,
         /*condBuilder=*/
         [&](mlir::OpBuilder &b, mlir::Location loc) {
-          auto loadItr = cir::LoadOp::create(builder, loc, {itr});
+          auto loadItr = cir::LoadOp::create(builder, loc, itr);
           mlir::Value arraySize = builder.getConstInt(
               loc, mlir::cast<cir::IntType>(cgf.ptrDiffTy), cat->getZExtSize());
           auto cmp = builder.createCompare(loc, cir::CmpOpKind::lt, loadItr,
@@ -632,7 +633,7 @@ void OpenACCRecipeBuilderBase::createReductionRecipeCombiner(
         },
         /*bodyBuilder=*/
         [&](mlir::OpBuilder &b, mlir::Location loc) {
-          auto loadItr = cir::LoadOp::create(builder, loc, {itr});
+          auto loadItr = cir::LoadOp::create(builder, loc, itr);
           auto lhsElt = builder.getArrayElement(
               loc, loc, lhsArg, cgf.convertType(cat->getElementType()), loadItr,
               /*shouldDecay=*/true);
@@ -645,7 +646,7 @@ void OpenACCRecipeBuilderBase::createReductionRecipeCombiner(
         },
         /*stepBuilder=*/
         [&](mlir::OpBuilder &b, mlir::Location loc) {
-          auto loadItr = cir::LoadOp::create(builder, loc, {itr});
+          auto loadItr = cir::LoadOp::create(builder, loc, itr);
           auto inc = builder.createInc(loc, loadItr);
           builder.CIRBaseBuilderTy::createStore(loc, inc, itr);
           builder.createYield(loc);

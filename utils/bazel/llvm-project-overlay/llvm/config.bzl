@@ -28,9 +28,9 @@ def native_arch_defines(arch, triple):
 
 posix_defines = [
     "LLVM_ON_UNIX=1",
+    "LLVM_ENABLE_LLVM_C_EXPORT_ANNOTATIONS=1",
     "LLVM_ENABLE_LLVM_EXPORT_ANNOTATIONS=1",
     "LLVM_ENABLE_PLUGINS=1",
-    "LLVM_ENABLE_THREADS=1",
     "HAVE_DEREGISTER_FRAME=1",
     "HAVE_LIBPTHREAD=1",
     "HAVE_PTHREAD_GETNAME_NP=1",
@@ -53,9 +53,9 @@ emscripten_defines = [
     "LLVM_ON_UNIX=1",
     r'LTDL_SHLIB_EXT=\".so\"',
     r'LLVM_PLUGIN_EXT=\".so\"',
+    "LLVM_ENABLE_LLVM_C_EXPORT_ANNOTATIONS=1",
     "LLVM_ENABLE_LLVM_EXPORT_ANNOTATIONS=1",
     "LLVM_ENABLE_PLUGINS=0",
-    "LLVM_ENABLE_THREADS=0",
     "HAVE_MALLINFO=1",
     "HAVE_SETENV_R=1",
     "HAVE_STRERROR_R=1",
@@ -64,15 +64,10 @@ emscripten_defines = [
     "HAVE_UNISTD_H=1",
 ]
 
-fenv_defines = [
-    "HAVE_DECL_FE_ALL_EXCEPT=1",
-    "HAVE_DECL_FE_INEXACT=1",
-]
-
 backtrace_defines = select({
     "@platforms//os:emscripten": [],
     "@platforms//os:windows": [],
-    "@llvm//platforms/config:musl": [],
+    "@rules_cc//cc/libc:musl": [],
     "//conditions:default": [
         "HAVE_BACKTRACE=1",
         "BACKTRACE_HEADER=<execinfo.h>",
@@ -80,18 +75,18 @@ backtrace_defines = select({
 })
 
 mallinfo_defines = select({
-    "@llvm//platforms/config:gnu": ["HAVE_MALLINFO=1"],
+    "@rules_cc//cc/libc:glibc": ["HAVE_MALLINFO=1"],
     "//conditions:default": [],
 })
 
-linux_defines = posix_so_defines + fenv_defines + [
+linux_defines = posix_so_defines + [
     "_GNU_SOURCE",
     "HAVE_GETAUXVAL=1",
     "HAVE_SBRK=1",
     "HAVE_STRUCT_STAT_ST_MTIM_TV_NSEC=1",
 ]
 
-macos_defines = posix_defines + fenv_defines + [
+macos_defines = posix_defines + [
     "HAVE_CRASHREPORTER_INFO=1",
     "HAVE_MACH_MACH_H=1",
     "HAVE_MALLOC_MALLOC_H=1",
@@ -124,14 +119,13 @@ win32_defines = [
     # LLVM features
     r'LTDL_SHLIB_EXT=\".dll\"',
     r'LLVM_PLUGIN_EXT=\".dll\"',
-    "LLVM_ENABLE_THREADS=1",
-] + fenv_defines
+]
 
 # TODO: We should switch to platforms-based config settings to make this easier
 # to express.
 os_defines = select({
     "@platforms//os:emscripten": emscripten_defines,
-    "@platforms//os:freebsd": posix_so_defines + fenv_defines,
+    "@platforms//os:freebsd": posix_so_defines,
     "@platforms//os:macos": macos_defines,
     "@platforms//os:windows": win32_defines,
     "//conditions:default": linux_defines,
@@ -151,8 +145,16 @@ windows_prefer_forward_slash = select({
     "//conditions:default": ["LLVM_WINDOWS_PREFER_FORWARD_SLASH=0"],
 })
 
+# LLVM_ENABLE_THREADS is off with --@llvm-project//llvm:enable_threads=false
+# and on Emscripten, which has no threads.
+threads_defines = select({
+    Label("//llvm:threads_disabled"): ["LLVM_ENABLE_THREADS=0"],
+    "@platforms//os:emscripten": ["LLVM_ENABLE_THREADS=0"],
+    "//conditions:default": ["LLVM_ENABLE_THREADS=1"],
+})
+
 # TODO: We should split out host vs. target here.
-llvm_config_defines = os_defines + builtin_thread_pointer + windows_prefer_forward_slash + select({
+llvm_config_defines = os_defines + builtin_thread_pointer + windows_prefer_forward_slash + threads_defines + select({
     Label("//llvm:is_aarch64_windows_clang_mingw"): native_arch_defines("AArch64", "aarch64-w64-windows-gnu"),
     Label("//llvm:is_aarch64_windows_clang_cl"): native_arch_defines("AArch64", "aarch64-pc-windows-msvc"),
     Label("//llvm:is_aarch64_windows_msvc"): native_arch_defines("AArch64", "aarch64-pc-windows-msvc"),

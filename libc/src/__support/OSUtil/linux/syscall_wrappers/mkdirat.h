@@ -15,7 +15,7 @@
 #define LLVM_LIBC_SRC___SUPPORT_OSUTIL_SYSCALL_WRAPPERS_MKDIRAT_H
 
 #include "hdr/types/mode_t.h"
-#include "src/__support/OSUtil/linux/syscall.h" // syscall_impl
+#include "src/__support/OSUtil/linux/syscall.h" // syscall_checked
 #include "src/__support/common.h"
 #include "src/__support/error_or.h"
 #include "src/__support/macros/config.h"
@@ -25,10 +25,11 @@ namespace LIBC_NAMESPACE_DECL {
 namespace linux_syscalls {
 
 LIBC_INLINE ErrorOr<int> mkdirat(int dfd, const char *path, mode_t mode) {
-  int ret = syscall_impl<int>(SYS_mkdirat, dfd, path, mode);
-  if (ret < 0)
-    return Error(-ret);
-  return ret;
+  LIBC_SANITIZER_SYSCALL_PRE(mkdirat, dfd, path, mode);
+  auto syscall_ret = syscall_checked<int>(SYS_mkdirat, dfd, path, mode);
+  LIBC_SANITIZER_SYSCALL_POST(mkdirat, syscall_result_to_long(syscall_ret), dfd,
+                              path, mode);
+  return syscall_ret;
 }
 
 } // namespace linux_syscalls

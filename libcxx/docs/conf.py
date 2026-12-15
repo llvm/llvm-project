@@ -15,7 +15,17 @@ from datetime import date
 
 from llvm_sphinx import *  # see llvm-project/utils/docs/README.md
 
-globals().update(common_conf(tags, markdown=Markdown.NEVER))
+globals().update(common_conf(tags))
+myst_enable_extensions += ["substitution"]
+myst_substitutions = {
+    "Complete": "{complete}`Complete`",
+    "Experimental": "{experimental}`Experimental`",
+    "InProgress": "{inprogress}`In Progress`",
+    "NotStarted": "{notstarted}`Not Started`",
+    "NothingToDo": "{nothingtodo}`Nothing To Do`",
+    "Partial": "{partial}`Partial`",
+    "Review": "{inreview}`Review`",
+}
 
 # -- General configuration -----------------------------------------------------
 
@@ -73,21 +83,17 @@ pygments_style = "friendly"
 
 # -- Options for HTML output ---------------------------------------------------
 
-# The theme to use for HTML and HTML Help pages.  See the documentation for
-# a list of builtin themes.
-html_theme = "haiku"
-
-# Theme options are theme-specific and customize the look and feel of a theme
-# further.  For a list of options available for each theme, see the
-# documentation.
-# html_theme_options = {}
+configure_furo(
+    globals(),
+    source_directory="libcxx/docs/",
+    html_title="libc++",
+    html_logo=shared_static_asset("LLVMWyvernSmall.png"),
+    local_static_path=["_static"],
+    extra_css_files=["custom.css"],
+)
 
 # Add any paths that contain custom themes here, relative to this directory.
 # html_theme_path = []
-
-# The name for this set of Sphinx documents.  If None, it defaults to
-# "<project> v<release> documentation".
-# html_title = None
 
 # A shorter title for the navigation bar.  Default is the same as html_title.
 # html_short_title = None
@@ -100,11 +106,6 @@ html_theme = "haiku"
 # docs.  This file should be a Windows icon file (.ico) being 16x16 or 32x32
 # pixels large.
 # html_favicon = None
-
-# Add any paths that contain custom static files (such as style sheets) here,
-# relative to this directory. They are copied after the builtin static files,
-# so a file named "default.css" will overwrite the builtin "default.css".
-html_static_path = []
 
 # If not '', a 'Last updated on:' timestamp is inserted at every page bottom,
 # using the given strftime format.
@@ -193,7 +194,7 @@ latex_documents = [
 
 # One entry per manual page. List of tuples
 # (source start file, name, description, authors, manual section).
-man_pages = [("contents", "libc++", "libc++ Documentation", ["LLVM project"], 1)]
+man_pages = [("index", "libc++", "libc++ Documentation", ["LLVM project"], 1)]
 
 # If true, show URL addresses after external links.
 # man_show_urls = False

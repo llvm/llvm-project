@@ -18,6 +18,8 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/Support/TypeName.h"
 
+#include <type_traits>
+
 namespace mlir {
 namespace detail {
 //===----------------------------------------------------------------------===//
@@ -140,18 +142,6 @@ private:
 // InterfaceMap
 //===----------------------------------------------------------------------===//
 
-/// Template utility that computes the number of elements within `T` that
-/// satisfy the given predicate.
-template <template <class> class Pred, size_t N, typename... Ts>
-struct count_if_t_impl : public std::integral_constant<size_t, N> {};
-template <template <class> class Pred, size_t N, typename T, typename... Us>
-struct count_if_t_impl<Pred, N, T, Us...>
-    : public std::integral_constant<
-          size_t,
-          count_if_t_impl<Pred, N + (Pred<T>::value ? 1 : 0), Us...>::value> {};
-template <template <class> class Pred, typename... Ts>
-using count_if_t = count_if_t_impl<Pred, 0, Ts...>;
-
 /// This class provides an efficient mapping between a given `Interface` type,
 /// and a particular implementation of its concept.
 class InterfaceMap {
@@ -160,8 +150,6 @@ class InterfaceMap {
   using has_get_interface_id = decltype(T::getInterfaceID());
   template <typename T>
   using detect_get_interface_id = llvm::is_detected<has_get_interface_id, T>;
-  template <typename... Types>
-  using num_interface_types_t = count_if_t<detect_get_interface_id, Types...>;
 
   /// Trait to check if T provides a 'initializeInterfaceConcept' method.
   template <typename T, typename... Args>
@@ -173,17 +161,9 @@ class InterfaceMap {
 
 public:
   InterfaceMap() = default;
-  InterfaceMap(InterfaceMap &&) = default;
-  InterfaceMap &operator=(InterfaceMap &&rhs) {
-    for (auto &it : interfaces)
-      free(it.second);
-    interfaces = std::move(rhs.interfaces);
-    return *this;
-  }
-  ~InterfaceMap() {
-    for (auto &it : interfaces)
-      free(it.second);
-  }
+  InterfaceMap(InterfaceMap &&);
+  InterfaceMap &operator=(InterfaceMap &&rhs);
+  ~InterfaceMap();
 
   /// Construct an InterfaceMap with the given set of template types. For
   /// convenience given that object trait lists may contain other non-interface
@@ -191,12 +171,17 @@ public:
   /// do not represent interfaces are not added to the interface map.
   template <typename... Types>
   static InterfaceMap get() {
-    constexpr size_t numInterfaces = num_interface_types_t<Types...>::value;
+    constexpr size_t numInterfaces =
+        (size_t{0} + ... + detect_get_interface_id<Types>::value);
     if constexpr (numInterfaces == 0) {
       return InterfaceMap();
     } else {
       InterfaceMap map;
-      map.insertPotentialInterfaces<Types...>();
+      // A comma fold registers interfaces in source order. All non-interface
+      // traits share the same no-op specialization.
+      (map.insertPotentialInterface<std::conditional_t<
+           detect_get_interface_id<Types>::value, Types, void>>(),
+       ...);
       return map;
     }
   }
@@ -218,22 +203,10 @@ public:
   }
 
 private:
-  /// Insert the given interface types into the map (recursive expansion to
-  /// guarantee sequential, left-to-right evaluation across all compilers).
-  template <typename T>
-  void insertPotentialInterfaces() {
-    insertPotentialInterface<T>();
-  }
-  template <typename T, typename T2, typename... Rest>
-  void insertPotentialInterfaces() {
-    insertPotentialInterface<T>();
-    insertPotentialInterfaces<T2, Rest...>();
-  }
-
   /// Insert the given interface type into the map, ignoring it if it doesn't
   /// actually represent an interface.
   template <typename T>
-  inline void insertPotentialInterface() {
+  void insertPotentialInterface() {
     if constexpr (detect_get_interface_id<T>::value)
       insertModel<typename T::ModelT>();
   }
@@ -241,14 +214,17 @@ private:
   /// Insert the given interface model into the map.
   template <typename InterfaceModel>
   void insertModel() {
-    // FIXME(#59975): Uncomment this when SPIRV no longer awkwardly reimplements
-    // interfaces in a way that isn't clean/compatible.
-    // static_assert(std::is_trivially_destructible_v<InterfaceModel>,
-    //               "interface models must be trivially destructible");
+    // InterfaceMap releases models with free() without calling destructors.
+    static_assert(std::is_trivially_destructible_v<InterfaceModel>,
+                  "interface models must be trivially destructible");
 
-    // Build the interface model, optionally initializing if necessary.
-    InterfaceModel *model =
-        new (malloc(sizeof(InterfaceModel))) InterfaceModel();
+    // Generated models contain a fixed table of callbacks. Copy a constant
+    // prototype so the callbacks need not be set up for each model.
+    static constexpr InterfaceModel prototype;
+    auto *model =
+        new (malloc(sizeof(InterfaceModel))) InterfaceModel(prototype);
+    // Run model-specific initialization, including links to
+    // registered base interfaces.
     if constexpr (detect_initialize_method<InterfaceModel>::value)
       model->initializeInterfaceConcept(*this);
 

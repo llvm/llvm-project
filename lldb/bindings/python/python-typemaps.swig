@@ -218,9 +218,9 @@ AND call SWIG_fail at the same time, because it will result in a double free.
     str_len = $2 - 1;
   }
 
-  llvm::StringRef ref(static_cast<const char *>($1), str_len);
-  PythonString string(ref);
-  $result = string.release();
+  /* Debuggee bytes, so not guaranteed valid UTF-8.  "replace" keeps the result printable. */
+  $result =
+      PyUnicode_DecodeUTF8(static_cast<const char *>($1), str_len, "replace");
 }
 
 // SBProcess::ReadCStringFromMemory() uses a void*, but needs to be treated
@@ -270,9 +270,8 @@ AND call SWIG_fail at the same time, because it will result in a double free.
 
 %typemap(argout) (char *dst_or_null, size_t dst_len) {
   Py_XDECREF($result); /* Blow away any previous result */
-  llvm::StringRef ref($1);
-  PythonString string(ref);
-  $result = string.release();
+  /* Not guaranteed valid UTF-8. */
+  $result = PyUnicode_DecodeUTF8($1, ::strlen($1), "replace");
   free($1);
 }
 
@@ -357,6 +356,12 @@ AND call SWIG_fail at the same time, because it will result in a double free.
     SWIG_fail;
   }
   $1 = (void *)malloc($2);
+}
+
+// typecheck so overloaded methods taking a buffer (e.g. SBProcess::ReadMemory)
+// can participate in overload resolution.
+%typemap(typecheck, precedence=SWIG_TYPECHECK_INTEGER) (void *buf, size_t size) {
+  $1 = PyLong_Check($input) ? 1 : 0;
 }
 
 // Return the buffer.  Discarding any previous return result
@@ -526,7 +531,7 @@ template <> bool SetNumberFromPyObject<double>(double &number, PyObject *obj) {
   // Don't lose the callback reference
   Py_INCREF($input);
   $1 = LLDBSwigPythonCallPythonLogOutputCallback;
-  $2 = $input;
+  $2 = new LLDBSwigPythonCallback{$input, GetCurrentSubInterpreter()};
 }
 
 %typemap(typecheck) (lldb::LogOutputCallback log_callback, void *baton) {
@@ -552,7 +557,7 @@ template <> bool SetNumberFromPyObject<double>(double &number, PyObject *obj) {
   // Don't lose the callback reference
   Py_INCREF($input);
   $1 = LLDBSwigPythonCallPythonSBDebuggerTerminateCallback;
-  $2 = $input;
+  $2 = new LLDBSwigPythonCallback{$input, GetCurrentSubInterpreter()};
 }
 
 %typemap(typecheck) (lldb::SBDebuggerDestroyCallback destroy_callback, void *baton) {
@@ -573,7 +578,7 @@ template <> bool SetNumberFromPyObject<double>(double &number, PyObject *obj) {
   // Don't lose the callback reference.
   Py_INCREF($input);
   $1 = LLDBSwigPythonCallPythonCommandPrintCallback;
-  $2 = $input;
+  $2 = new LLDBSwigPythonCallback{$input, GetCurrentSubInterpreter()};
 }
 
 %typemap(typecheck) (lldb::SBCommandPrintCallback callback, void *baton) {
@@ -593,7 +598,7 @@ template <> bool SetNumberFromPyObject<double>(double &number, PyObject *obj) {
   // Don't lose the callback reference.
   Py_INCREF($input);
   $1 = LLDBSwigPythonCallPythonSBCommandInterpreterSetCommandOverrideCallback;
-  $2 = $input;
+  $2 = new LLDBSwigPythonCallback{$input, GetCurrentSubInterpreter()};
 }
 %typemap(typecheck) (lldb::CommandOverrideCallback callback, void *baton) {
   $1 = $input == Py_None;
@@ -807,7 +812,7 @@ template <> bool SetNumberFromPyObject<double>(double &number, PyObject *obj) {
     Py_INCREF($input);
 
     $1 = LLDBSwigPythonCallLocateModuleCallback;
-    $2 = $input;
+    $2 = new LLDBSwigPythonCallback{$input, GetCurrentSubInterpreter()};
   }
 }
 

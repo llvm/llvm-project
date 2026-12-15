@@ -81,6 +81,7 @@ class TestDAPUtils_Types(unittest.TestCase):
                         "line": 23,
                         "moduleId": "2833EAD0-0FDC-66C8-88B1-8C6E1D82736C-AE103AE6",
                         "name": "main",
+                        "$__lldb_compileUnitId": 4,
                         "source": {
                             "name": "convert.cpp",
                             "path": "/path/to/where/convert.cpp",
@@ -349,6 +350,40 @@ class TestDAPUtils_Types(unittest.TestCase):
         self.assertEqual(dict_obj.color, a_dict["colour"])
 
         self.assertEqual(a_dict, message_to_dict(dict_obj))
+
+    def test_unknown_field(self):
+        """Test that decoding fails on a key that no field uses."""
+        with self.assertRaisesRegex(TypeError, r".*bogus.*"):
+            dict_to_message(Source, {"name": "main.c", "bogus": 1})
+
+        # A nested key reports its path.
+        stopped_event_dict = {
+            "body": {"reason": "breakpoint", "threadId": 1, "bogus": 1},
+            "event": "stopped",
+            "seq": 1,
+            "type": "event",
+        }
+        with self.assertRaisesRegex(TypeError, r".*bogus.*StoppedEvent\.body"):
+            dict_to_message(StoppedEvent, stopped_event_dict)
+
+        # An alias field is a known key.
+        @dataclass
+        class WithAlias:
+            version: str = field(metadata={"alias": "$__lldb_version"})
+
+        with_alias_obj = dict_to_message(WithAlias, {"$__lldb_version": "1"})
+        self.assertEqual(with_alias_obj.version, "1")
+
+        empty_body_response_dict = {
+            "body": None,
+            "command": "disconnect",
+            "request_seq": 1,
+            "seq": 2,
+            "success": True,
+            "type": "response",
+        }
+        response = dict_to_message(EmptyBodyResponse, empty_body_response_dict)
+        self.assertIsNone(response.body)
 
     def test_required_field(self):
         """Test that fields with required metadata enforce their value on decode."""

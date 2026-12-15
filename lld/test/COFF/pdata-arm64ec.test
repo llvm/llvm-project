@@ -145,6 +145,23 @@ RUN: llvm-readobj --coff-load-config test5.dll | FileCheck -check-prefix=LOADCFG
 RUN: llvm-readobj --headers test5.dll | FileCheck -check-prefix=DIR2 %s
 RUN: llvm-objdump -s --section=.pdata test5.dll | FileCheck -check-prefix=DATA3 %s
 
+FIXUP sites must follow sorting in both ranges of an ARM64EC image.
+
+RUN: llvm-mc -filetype=obj -triple=arm64ec-windows reversed-pdata.s -o reversed-arm.obj
+RUN: llvm-mc -filetype=obj -triple=x86_64-windows -defsym X64=1 reversed-pdata.s -o reversed-x64.obj
+RUN: lld-link -out:fixup.dll -pdb:fixup.pdb -debug -debugtype:cv,fixup -machine:arm64ec \
+RUN:          reversed-arm.obj reversed-x64.obj loadconfig-arm64ec.obj -dll -noentry
+RUN: llvm-readobj --headers --coff-load-config fixup.dll > fixup.txt
+RUN: llvm-pdbutil dump --fixups fixup.pdb >> fixup.txt
+RUN: FileCheck --check-prefix=FIXUP %s < fixup.txt
+FIXUP: ExceptionTableRVA: 0x[[#%X,X64_PDATA:]]
+FIXUP: ExtraRFETable: 0x[[#%X,ARM_PDATA:]]
+FIXUP: Fixup Data
+FIXUP: [[#%.8X,ARM_PDATA]] | .pdata | [[#%X,ARM_TEXT:]] | .text | ARM64_ADDR32NB |
+FIXUP-NEXT: [[#%.8X,ARM_PDATA + 8]] | .pdata | [[#%.8X,ARM_TEXT + 4]] | .text | ARM64_ADDR32NB |
+FIXUP-NEXT: [[#%.8X,X64_PDATA]] | .pdata | [[#%X,X64_TEXT:]] | .text | AMD64_ADDR32NB |
+FIXUP: [[#%.8X,X64_PDATA + 12]] | .pdata | [[#%.8X,X64_TEXT + 4]] | .text | AMD64_ADDR32NB |
+
 RUN: lld-link -out:test6.dll -machine:arm64x arm64ec-func-sym.obj x86_64-func-sym.obj \
 RUN:          arm64-func-sym.obj loadconfig-arm64.obj loadconfig-arm64ec.obj -dll -noentry
 RUN: llvm-readobj --headers --coff-load-config test6.dll | FileCheck -check-prefix=DIR3 %s
@@ -202,3 +219,36 @@ x86_64_func_sym:
     addq $40, %rsp
     retq
     .seh_endproc
+
+#--- reversed-pdata.s
+    .macro functions first, second
+    .text
+\first:
+    ret
+    .p2align 2
+\second:
+    ret
+
+    .section .pdata,"dr"
+    .rva \second
+    .ifdef X64
+    .rva \second + 1
+    .rva unwind
+    .rva \first
+    .rva \first + 1
+    .rva unwind
+    .section .xdata,"dr"
+unwind:
+    .long 1
+    .else
+    .long 0x01000005
+    .rva \first
+    .long 0x01000005
+    .endif
+    .endm
+
+    .ifdef X64
+    functions x64_first, x64_second
+    .else
+    functions arm_first, arm_second
+    .endif

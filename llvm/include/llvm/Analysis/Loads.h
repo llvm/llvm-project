@@ -19,6 +19,7 @@
 #include "llvm/IR/GEPNoWrapFlags.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
+#include <optional>
 
 namespace llvm {
 
@@ -27,14 +28,16 @@ class AssumptionCache;
 class DataLayout;
 class DominatorTree;
 class Instruction;
+class IRBuilderBase;
 class LoadInst;
+struct LoadStoreInstProperties;
 class Loop;
 class MemoryLocation;
 class SCEV;
 class ScalarEvolution;
 class SCEVPredicate;
+class StoreInst;
 template <typename T> class SmallVectorImpl;
-class TargetLibraryInfo;
 
 /// Returns true if V is always a dereferenceable pointer with alignment
 /// greater or equal than requested. If the context instruction is specified
@@ -69,15 +72,16 @@ LLVM_ABI bool isDereferenceablePointer(const Value *V, const APInt &Size,
 
 /// Return true if we know that executing a load from this value cannot trap.
 ///
-/// If SQ.CxtI is specified this method performs context-sensitive analysis
-/// and returns true if it is safe to load immediately before SQ.CxtI.
+/// If SQ.CtxI is specified this method performs context-sensitive analysis
+/// and returns true if it is safe to load immediately before SQ.CtxI.
 ///
 /// If it is not obviously safe to load from the specified pointer, we do a
-/// quick local scan of the basic block containing SQ.CxtI, to determine if
+/// quick local scan of the basic block containing SQ.CtxI, to determine if
 /// the address is already accessed.
 LLVM_ABI bool isSafeToLoadUnconditionally(Value *V, Align Alignment,
                                           const APInt &Size,
-                                          const SimplifyQuery &SQ);
+                                          const SimplifyQuery &SQ,
+                                          bool IgnoreFree = false);
 
 /// Return true if we can prove that the given load (which is assumed to be
 /// within the specified loop) would access only dereferenceable memory, and
@@ -108,14 +112,15 @@ isReadOnlyLoop(Loop *L, ScalarEvolution *SE, DominatorTree *DT,
 
 /// Return true if we know that executing a load from this value cannot trap.
 ///
-/// If SQ.CxtI is specified this method performs context-sensitive analysis
-/// and returns true if it is safe to load immediately before SQ.CxtI.
+/// If SQ.CtxI is specified this method performs context-sensitive analysis
+/// and returns true if it is safe to load immediately before SQ.CtxI.
 ///
 /// If it is not obviously safe to load from the specified pointer, we do a
-/// quick local scan of the basic block containing SQ.CxtI, to determine if
+/// quick local scan of the basic block containing SQ.CtxI, to determine if
 /// the address is already accessed.
 LLVM_ABI bool isSafeToLoadUnconditionally(Value *V, Type *Ty, Align Alignment,
-                                          const SimplifyQuery &SQ);
+                                          const SimplifyQuery &SQ,
+                                          bool IgnoreFree = false);
 
 /// Return true if speculation of the given load must be suppressed to avoid
 /// ordering or interfering with an active sanitizer.  If not suppressed,
@@ -165,6 +170,16 @@ LLVM_ABI Value *
 FindAvailableLoadedValue(LoadInst *Load, BatchAAResults &AA, bool *IsLoadCSE,
                          unsigned MaxInstsToScan = DefMaxInstsToScan);
 
+/// Check whether \p SI, which may alias \p MemLoc, can be safely skipped.
+/// This is possible when \p SI does only MustAlias or NoAlias \p MemLoc (no
+/// partial overlap possible), and it stores the value \p MemLoc currently
+/// holds (loaded before the store and not modified in between).
+LLVM_ABI bool isStorePreservingMemoryLocation(const StoreInst *SI,
+                                              const MemoryLocation &MemLoc,
+                                              Align MemLocAlign,
+                                              BatchAAResults &AA,
+                                              unsigned ScanLimit);
+
 /// Scan backwards to see if we have the value of the given pointer available
 /// locally within a small number of instructions.
 ///
@@ -174,9 +189,7 @@ FindAvailableLoadedValue(LoadInst *Load, BatchAAResults &AA, bool *IsLoadCSE,
 ///
 /// \param Loc The location we want the load and store to originate from.
 /// \param AccessTy The access type of the pointer.
-/// \param AtLeastAtomic Are we looking for at-least an atomic load/store ? In
-/// case it is false, we can return an atomic or non-atomic load or store. In
-/// case it is true, we need to return an atomic load or store.
+/// \param AccessProps The properties of the load we want to replace.
 /// \param ScanBB The basic block to scan.
 /// \param [in,out] ScanFrom The location to start scanning from. When this
 /// function returns, it points at the last instruction scanned.
@@ -188,10 +201,12 @@ FindAvailableLoadedValue(LoadInst *Load, BatchAAResults &AA, bool *IsLoadCSE,
 /// location in memory, as opposed to the value operand of a store.
 ///
 /// \returns The found value, or nullptr if no value is found.
-LLVM_ABI Value *findAvailablePtrLoadStore(
-    const MemoryLocation &Loc, Type *AccessTy, bool AtLeastAtomic,
-    BasicBlock *ScanBB, BasicBlock::iterator &ScanFrom, unsigned MaxInstsToScan,
-    BatchAAResults *AA, bool *IsLoadCSE, unsigned *NumScanedInst);
+LLVM_ABI Value *
+findAvailablePtrLoadStore(const MemoryLocation &Loc, Type *AccessTy,
+                          const LoadStoreInstProperties &AccessProps,
+                          BasicBlock *ScanBB, BasicBlock::iterator &ScanFrom,
+                          unsigned MaxInstsToScan, BatchAAResults *AA,
+                          bool *IsLoadCSE, unsigned *NumScanedInst);
 
 /// Returns true if a pointer value \p From can be replaced with another pointer
 /// value \To if they are deemed equal through some means (e.g. information from
@@ -224,6 +239,67 @@ struct LinearExpression {
 /// multiple GEPs.
 LLVM_ABI LinearExpression decomposeLinearExpression(const DataLayout &DL,
                                                     Value *Ptr);
+
+/// A helper to analyze a load from a constant global.
+///
+/// Provides an API that allows canonicalizing the indices in generated code to
+/// allow comparing indexes with known indices, and to access the global
+/// elements with canonical index values at compile time.
+///
+/// Currently the analysis requires constant offsets to the global to be less
+/// than the stride, so the global is always accessed with 0 as the first valid
+/// index.
+///
+/// Canonicalization masks the index values to handle wrapping. `getElementAt`
+/// takes canonical indices, instead of index values that may wrap around to
+/// access the global.
+class ConstGlobalLoad {
+  LinearExpression Expr;
+  uint64_t ElementCount;
+  Type *EltTy;
+
+  ConstGlobalLoad(const DataLayout &DL, LinearExpression Expr,
+                  uint64_t ArrayElementCount, GlobalVariable *GV, Type *EltTy)
+      : Expr(std::move(Expr)), ElementCount(ArrayElementCount), EltTy(EltTy) {}
+
+public:
+  /// Analyze a load instruction to a linear expression that loads from a
+  /// constant global.
+  LLVM_ABI static std::optional<ConstGlobalLoad> fromLoadInst(LoadInst *LI);
+
+  /// Get the element of the global that the load instruction reads for the
+  /// given canonical index.
+  ///
+  /// This uses `ConstantFoldLoadFromConst` and returns null under the same
+  /// circumstances that `ConstantFoldLoadFromConst` returns null. (e.g. when
+  /// the value being loaded cannot be reinterpreted as the load type)
+  LLVM_ABI Constant *getElementAt(uint64_t Idx) const;
+
+  /// Number of elements that can be read from the global.
+  uint64_t getElementCount() const { return ElementCount; }
+
+  /// Build the canonicalized index that will index the global without
+  /// wrapping.
+  ///
+  /// When the offset calculations do not wrap, this returns the original index
+  /// value as-is.
+  ///
+  /// Otherwise this masks the index value as necessary to convert it into the
+  /// canonical index.
+  ///
+  /// After canonicalization, the index values can be compared against known
+  /// index values of global elements.
+  ///
+  /// When you don't need to compare canonical indices and just want to index
+  /// the table, `getIndex` can be used to get original index value.
+  LLVM_ABI Value *buildCanonicalIndex(IRBuilderBase &Builder) const;
+
+  /// Returns the index value of the linear expression that indexes the global.
+  ///
+  /// This can't be used to compare known canonical index values with runtime
+  /// values of the index, use `buildCanonicalIndex` for that.
+  Value *getIndex() const { return Expr.Index; }
+};
 }
 
 #endif

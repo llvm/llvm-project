@@ -16,7 +16,7 @@ module functions
   end interface
 
 contains
-  ! CHECK: func.func @_QMfunctionsPfunc1({{.*}}attributes {omp.declare_target = #omp.declaretarget<device_type = (any), capture_clause = (enter), indirect = true>}
+  ! CHECK: func.func @_QMfunctionsPfunc1({{.*}}attributes {omp.declare_target = #omp.declaretarget<device_type = any, capture_clause = enter, indirect = true>}
   function func1() result(i)
     !$omp declare target enter(func1) indirect(.true.)
     character(1) :: i
@@ -26,14 +26,14 @@ contains
 
   ! The argument may have any logical kind, not just the default one. A false
   ! value matches the attribute default, so no `indirect` field is printed.
-  ! CHECK: func.func @_QMfunctionsPfunc2({{.*}}capture_clause = (enter)>}
+  ! CHECK: func.func @_QMfunctionsPfunc2({{.*}}capture_clause = enter>}
   function func2() result(i)
     !$omp declare target enter(func2) indirect(.false._1)
     character(1) :: i
     i = 'b'
   end function
 
-  ! CHECK: func.func @_QMfunctionsPfunc3({{.*}}capture_clause = (enter)>}
+  ! CHECK: func.func @_QMfunctionsPfunc3({{.*}}capture_clause = enter>}
   function func3() result(i)
     !$omp declare target enter(func3) indirect(.false._8)
     character(1) :: i

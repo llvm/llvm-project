@@ -119,8 +119,7 @@ void llvm::detachDeadBlocks(ArrayRef<BasicBlock *> BBs,
       if (isa<FuncletPadInst>(I)) {
         UniqueEHRetBlocksToDelete.clear();
 
-        for (User *User : I.users()) {
-          Instruction *ReturnInstr = dyn_cast<Instruction>(User);
+        for (Instruction *ReturnInstr : I.users()) {
           // If we have a cleanupret or catchret block, replace it with just an
           // unreachable. The other alternative, that may use a catchpad is a
           // catchswitch. That does not need special handling for now.
@@ -170,6 +169,25 @@ void llvm::DeleteDeadBlocks(ArrayRef <BasicBlock *> BBs, DomTreeUpdater *DTU,
       DTU->deleteBB(BB);
     else
       BB->eraseFromParent();
+}
+
+SmallVector<bool> llvm::computeReachableBlocks(const BasicBlock &Entry) {
+  SmallVector<bool> Reachable(Entry.getParent()->getMaxBlockNumber());
+  Reachable[Entry.getNumber()] = true;
+
+  SmallVector<const BasicBlock *, 16> Worklist = {&Entry};
+
+  while (!Worklist.empty()) {
+    const BasicBlock *BB = Worklist.pop_back_val();
+    for (const BasicBlock *Succ : successors(BB)) {
+      if (!Reachable[Succ->getNumber()]) {
+        Reachable[Succ->getNumber()] = true;
+        Worklist.push_back(Succ);
+      }
+    }
+  }
+
+  return Reachable;
 }
 
 bool llvm::EliminateUnreachableBlocks(Function &F, DomTreeUpdater *DTU,
@@ -289,14 +307,8 @@ bool llvm::MergeBlockIntoPredecessor(BasicBlock *BB, DomTreeUpdater *DTU,
                     << PredBB->getName() << "\n");
 
   // Begin by getting rid of unneeded PHIs.
-  SmallVector<AssertingVH<Value>, 4> IncomingValues;
-  if (isa<PHINode>(BB->front())) {
-    for (PHINode &PN : BB->phis())
-      if (!isa<PHINode>(PN.getIncomingValue(0)) ||
-          cast<PHINode>(PN.getIncomingValue(0))->getParent() != BB)
-        IncomingValues.push_back(PN.getIncomingValue(0));
+  if (isa<PHINode>(BB->front()))
     FoldSingleEntryPHINodes(BB, MemDep);
-  }
 
   if (DT) {
     assert(!DTU && "cannot use both DT and DTU for updates");
@@ -711,41 +723,36 @@ BasicBlock *llvm::SplitEdge(BasicBlock *BB, BasicBlock *Succ, DominatorTree *DT,
 /// \p BrTarget       new target block of the callbr/switch instruction
 /// \p Succ           original target block of the callbr/switch instruction
 template <typename TI, typename T>
-static bool updateCycleLoopInfo(TI *LCI, BasicBlock *MultiBrBlock,
+static void updateCycleLoopInfo(TI *LCI, BasicBlock *MultiBrBlock,
                                 BasicBlock *BrTarget, BasicBlock *Succ) {
   static_assert(std::is_same_v<TI, CycleInfo> || std::is_same_v<TI, LoopInfo>,
                 "type must be CycleInfo or LoopInfo");
   if (!LCI)
-    return false;
+    return;
 
   if constexpr (std::is_same_v<TI, CycleInfo>) {
     T LC = LCI->getSmallestCommonCycle(MultiBrBlock, Succ);
     if (!LC)
-      return false;
+      return;
     LCI->addBlockToCycle(BrTarget, LC);
   } else {
     T *LC = LCI->getSmallestCommonLoop(MultiBrBlock, Succ);
     if (!LC)
-      return false;
+      return;
     LC->addBasicBlockToLoop(BrTarget, *LCI);
   }
-
-  return true;
 }
 
 BasicBlock *llvm::SplitMultiBrEdge(BasicBlock *MultiBrBlock, BasicBlock *Succ,
                                    unsigned SuccIdx, BasicBlock *BrTarget,
                                    DomTreeUpdater *DTU, CycleInfo *CI,
-                                   LoopInfo *LI, bool *UpdatedLI) {
+                                   LoopInfo *LI) {
   Instruction *Term = MultiBrBlock->getTerminator();
   assert((isa_and_present<SwitchInst>(Term) ||
           isa_and_present<CallBrInst>(Term)) &&
          "expected callbr or switch terminator");
   assert(SuccIdx < Term->getNumSuccessors() &&
          Succ == Term->getSuccessor(SuccIdx) && "invalid successor index");
-
-  if (UpdatedLI)
-    *UpdatedLI = false;
 
   bool ReusesBrTarget = BrTarget;
 
@@ -771,10 +778,7 @@ BasicBlock *llvm::SplitMultiBrEdge(BasicBlock *MultiBrBlock, BasicBlock *Succ,
       PN.setIncomingBlock(BBIdx, BrTarget);
     }
 
-    bool Updated =
-        updateCycleLoopInfo<LoopInfo, Loop>(LI, MultiBrBlock, BrTarget, Succ);
-    if (UpdatedLI)
-      *UpdatedLI = Updated;
+    updateCycleLoopInfo<LoopInfo, Loop>(LI, MultiBrBlock, BrTarget, Succ);
     updateCycleLoopInfo<CycleInfo, CycleRef>(CI, MultiBrBlock, BrTarget, Succ);
   } else {
     for (PHINode &PN : Succ->phis())
@@ -1349,7 +1353,7 @@ SplitBlockPredecessorsImpl(BasicBlock *BB, ArrayRef<BasicBlock *> Preds,
     // to be applied to the new latch.
     OldLatch = L->getLoopLatch();
   } else
-    BI->setDebugLoc(BB->getFirstNonPHIOrDbg()->getDebugLoc());
+    BI->setDebugLoc(BB->getFirstNonPHIOrPseudoProbe()->getDebugLoc());
 
   // Move the edges from Preds to point to NewBB instead of BB.
   for (BasicBlock *Pred : Preds) {
@@ -1737,34 +1741,10 @@ llvm::SplitBlockAndInsertSimpleForLoop(Value *End,
 }
 
 void llvm::SplitBlockAndInsertForEachLane(
-    ElementCount EC, Type *IndexTy, BasicBlock::iterator InsertBefore,
-    std::function<void(IRBuilderBase &, Value *)> Func) {
-
-  IRBuilder<> IRB(InsertBefore->getParent(), InsertBefore);
-
-  if (EC.isScalable()) {
-    Value *NumElements = IRB.CreateElementCount(IndexTy, EC);
-
-    auto [BodyIP, Index] =
-      SplitBlockAndInsertSimpleForLoop(NumElements, InsertBefore);
-
-    IRB.SetInsertPoint(BodyIP);
-    Func(IRB, Index);
-    return;
-  }
-
-  unsigned Num = EC.getFixedValue();
-  for (unsigned Idx = 0; Idx < Num; ++Idx) {
-    IRB.SetInsertPoint(InsertBefore);
-    Func(IRB, ConstantInt::get(IndexTy, Idx));
-  }
-}
-
-void llvm::SplitBlockAndInsertForEachLane(
     Value *EVL, BasicBlock::iterator InsertBefore,
     std::function<void(IRBuilderBase &, Value *)> Func) {
 
-  IRBuilder<> IRB(InsertBefore->getParent(), InsertBefore);
+  IRBuilder<> IRB(InsertBefore);
   Type *Ty = EVL->getType();
 
   if (!isa<ConstantInt>(EVL)) {

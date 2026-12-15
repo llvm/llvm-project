@@ -21,8 +21,8 @@
 #include "llvm/Option/ArgList.h"
 #include "llvm/Option/Option.h"
 #include "llvm/Support/CommandLine.h"
-#include "llvm/Support/LLVMDriver.h"
-#include "llvm/Support/Path.h"
+#include "llvm/Support/Driver.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/WithColor.h"
 #include "llvm/Support/raw_ostream.h"
@@ -51,25 +51,13 @@ enum ID {
 #undef OPTION
 };
 
-#define OPTTABLE_STR_TABLE_CODE
-#include "Opts.inc"
-#undef OPTTABLE_STR_TABLE_CODE
-
-#define OPTTABLE_PREFIXES_TABLE_CODE
-#include "Opts.inc"
-#undef OPTTABLE_PREFIXES_TABLE_CODE
-
 using namespace llvm::opt;
-static constexpr opt::OptTable::Info InfoTable[] = {
-#define OPTION(...) LLVM_CONSTRUCT_OPT_INFO(__VA_ARGS__),
+#define OPTTABLE_CODE
 #include "Opts.inc"
-#undef OPTION
-};
 
-class CGDataOptTable : public opt::GenericOptTable {
+class CGDataOptTable : public opt::OptTable {
 public:
-  CGDataOptTable()
-      : GenericOptTable(OptionStrTable, OptionPrefixesTable, InfoTable) {}
+  CGDataOptTable() : OptTable(optionTables()) {}
 };
 } // end anonymous namespace
 
@@ -79,6 +67,7 @@ static std::string OutputFilename = "-";
 static std::string Filename;
 static bool ShowCGDataVersion;
 static bool SkipTrim;
+static bool LazyLoading;
 static CGDataAction Action;
 static std::optional<CGDataFormat> OutputFormat;
 static std::vector<std::string> InputFilenames;
@@ -119,14 +108,19 @@ static int convert_main(int argc, const char *argv[]) {
     exitWithErrorCode(EC, OutputFilename);
 
   auto FS = vfs::getRealFileSystem();
-  auto ReaderOrErr = CodeGenDataReader::create(Filename, *FS);
+  auto ReaderOrErr = CodeGenDataReader::create(cl::LibraryOptionsContext(),
+                                               Filename, *FS, LazyLoading);
   if (Error E = ReaderOrErr.takeError())
     exitWithError(std::move(E), Filename);
 
   CodeGenDataWriter Writer;
   auto Reader = ReaderOrErr->get();
   if (Reader->hasOutlinedHashTree()) {
-    OutlinedHashTreeRecord Record(Reader->releaseOutlinedHashTree());
+    auto TreeOrErr = OutlinedHashTreeRecord::createInMemory(
+        Reader->releaseOutlinedHashTree());
+    if (Error E = TreeOrErr.takeError())
+      exitWithError(std::move(E), Filename);
+    OutlinedHashTreeRecord Record(std::move(*TreeOrErr));
     Writer.addRecord(Record);
   }
   if (Reader->hasStableFunctionMap()) {
@@ -217,7 +211,7 @@ static int merge_main(int argc, const char *argv[]) {
   if (!Result)
     exitWithError("failed to merge codegen data files.");
 
-  GlobalFunctionMapRecord.finalize(SkipTrim);
+  GlobalFunctionMapRecord.finalize(cl::LibraryOptionsContext(), SkipTrim);
 
   CodeGenDataWriter Writer;
   if (!GlobalOutlineRecord.empty())
@@ -251,7 +245,8 @@ static int show_main(int argc, const char *argv[]) {
     exitWithErrorCode(EC, OutputFilename);
 
   auto FS = vfs::getRealFileSystem();
-  auto ReaderOrErr = CodeGenDataReader::create(Filename, *FS);
+  auto ReaderOrErr = CodeGenDataReader::create(cl::LibraryOptionsContext(),
+                                               Filename, *FS, LazyLoading);
   if (Error E = ReaderOrErr.takeError())
     exitWithError(std::move(E), Filename);
 
@@ -260,7 +255,12 @@ static int show_main(int argc, const char *argv[]) {
     OS << "Version: " << Reader->getVersion() << "\n";
 
   if (Reader->hasOutlinedHashTree()) {
-    auto Tree = Reader->releaseOutlinedHashTree();
+    // Whole-tree stats need the in-memory form.
+    auto TreeOrErr = OutlinedHashTreeRecord::createInMemory(
+        Reader->releaseOutlinedHashTree());
+    if (Error E = TreeOrErr.takeError())
+      exitWithError(std::move(E), Filename);
+    auto &Tree = *TreeOrErr;
     OS << "Outlined hash tree:\n";
     OS << "  Total Node Count: " << Tree->size() << "\n";
     OS << "  Terminal Node Count: " << Tree->size(/*GetTerminalCountOnly=*/true)
@@ -362,8 +362,7 @@ static void parseArgs(int argc, char **argv) {
     llvm_unreachable("unrecognized action");
   }
 
-  IndexedCodeGenDataLazyLoading =
-      Args.hasArg(OPT_indexed_codegen_data_lazy_loading);
+  LazyLoading = Args.hasArg(OPT_indexed_codegen_data_lazy_loading);
 }
 
 int llvm_cgdata_main(int argc, char **argvNonConst, const llvm::ToolContext &) {

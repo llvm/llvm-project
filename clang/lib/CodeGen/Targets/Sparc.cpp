@@ -34,6 +34,8 @@ private:
   ABIArgInfo classifyComplexType(const ComplexType *Ty, bool IsRet) const;
   ABIArgInfo classifyReturnType(QualType RetTy) const;
   ABIArgInfo classifyArgumentType(QualType Ty) const;
+  RValue EmitVAArg(CodeGenFunction &CGF, Address VAListAddr, QualType Ty,
+                   AggValueSlot Slot) const override;
   void computeInfo(CGFunctionInfo &FI) const override;
 };
 } // end anonymous namespace
@@ -69,8 +71,22 @@ ABIArgInfo SparcV8ABIInfo::classifyReturnType(QualType Ty) const {
   if (const auto *CT = Ty->getAs<ComplexType>())
     return classifyComplexType(CT, /*IsRet=*/true);
 
+  if (const auto *VT = Ty->getAs<VectorType>()) {
+    uint64_t Size = getContext().getTypeSize(Ty);
+    // Return float vectors and larger integer vectors indirectly.
+    if (VT->getElementType()->isRealFloatingType() || Size > 64)
+      return getNaturalAlignIndirect(Ty, getDataLayout().getAllocaAddrSpace());
+
+    // Return smaller integer vectors via float registers.
+    llvm::Type *FloatTy = llvm::Type::getFloatTy(getVMContext());
+    llvm::Type *DoubleTy = llvm::Type::getDoubleTy(getVMContext());
+    llvm::Type *CoerceTy = Size <= 32 ? FloatTy : DoubleTy;
+    return ABIArgInfo::getDirect(CoerceTy);
+  }
+
   if (const auto *BT = Ty->getAs<BuiltinType>();
-      BT && BT->getKind() == BuiltinType::LongDouble)
+      BT && BT->getKind() == BuiltinType::LongDouble &&
+      getContext().getTypeSize(Ty) > 64)
     return getNaturalAlignIndirect(Ty, getDataLayout().getAllocaAddrSpace(),
                                    /*ByVal=*/false);
 
@@ -81,8 +97,16 @@ ABIArgInfo SparcV8ABIInfo::classifyArgumentType(QualType Ty) const {
   if (const auto *CT = Ty->getAs<ComplexType>())
     return classifyComplexType(CT, /*IsRet=*/false);
 
+  // Pass floating-point vectors and vectors larger than 64 bits by reference.
+  if (const auto *VT = Ty->getAs<VectorType>()) {
+    uint64_t SizeInBits = getContext().getTypeSize(Ty);
+    if (VT->getElementType()->isRealFloatingType() || SizeInBits > 64)
+      return getNaturalAlignIndirect(Ty, getDataLayout().getAllocaAddrSpace());
+  }
+
   const auto *BT = Ty->getAs<BuiltinType>();
-  if (BT && BT->getKind() == BuiltinType::LongDouble)
+  if (BT && BT->getKind() == BuiltinType::LongDouble &&
+      getContext().getTypeSize(Ty) > 64)
     return getNaturalAlignIndirect(Ty, getDataLayout().getAllocaAddrSpace());
 
   return DefaultABIInfo::classifyArgumentType(Ty);
@@ -92,6 +116,25 @@ void SparcV8ABIInfo::computeInfo(CGFunctionInfo &FI) const {
   FI.getReturnInfo() = classifyReturnType(FI.getReturnType());
   for (auto &Arg : FI.arguments())
     Arg.info = classifyArgumentType(Arg.type);
+}
+
+RValue SparcV8ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAListAddr,
+                                 QualType Ty, AggValueSlot Slot) const {
+  CharUnits SlotSize = CharUnits::fromQuantity(4);
+  auto TInfo = getContext().getTypeInfoInChars(Ty);
+
+  // E.g. long double, larger _Complex and aggregate values are indirect.
+  bool IsIndirect = classifyArgumentType(Ty).isIndirect();
+
+  // An alignment higher than the slot size is not respected.
+  bool AllowHigherAlign = false;
+
+  // Force values smaller than a slot (e.g. _Complex char)
+  // into the right-most bytes.
+  bool ForceRightAdjust = true;
+
+  return emitVoidPtrVAArg(CGF, VAListAddr, Ty, IsIndirect, TInfo, SlotSize,
+                          AllowHigherAlign, Slot, ForceRightAdjust);
 }
 
 namespace {
@@ -156,14 +199,20 @@ public:
   SparcV9ABIInfo(CodeGenTypes &CGT)
       : ABIInfo(CGT),
         IsComplexGnuABI(!CGT.getContext().getLangOpts().isCompatibleWith(
+            LangOptions::ClangABI::Ver23)),
+        IsPackedUnionGnuABI(!CGT.getContext().getLangOpts().isCompatibleWith(
             LangOptions::ClangABI::Ver23)) {}
 
 private:
   /// Whether how `_Complex` values are passed and returned is GCC-compatible.
   bool IsComplexGnuABI;
 
+  /// Whether the floating-point fields of packed structs and of unions are
+  /// kept out of floating-point registers, as GCC does.
+  bool IsPackedUnionGnuABI;
+
   ABIArgInfo classifyType(QualType RetTy, unsigned SizeLimit,
-                          unsigned &RegOffset) const;
+                          unsigned &RegOffset, bool IsVarArg) const;
   void computeInfo(CGFunctionInfo &FI) const override;
   RValue EmitVAArg(CodeGenFunction &CGF, Address VAListAddr, QualType Ty,
                    AggValueSlot Slot) const override;
@@ -185,9 +234,14 @@ private:
     SmallVector<llvm::Type*, 8> Elems;
     uint64_t Size;
     bool InReg;
+    bool IsVarArg;
+    // Bit ranges [Begin, End) whose floating-point elements must be passed in
+    // integer registers.
+    SmallVector<std::pair<uint64_t, uint64_t>, 4> IntRanges;
 
-    CoerceBuilder(llvm::LLVMContext &c, const llvm::DataLayout &dl)
-      : Context(c), DL(dl), Size(0), InReg(false) {}
+    CoerceBuilder(llvm::LLVMContext &c, const llvm::DataLayout &dl,
+                  bool IsVarArg)
+        : Context(c), DL(dl), Size(0), InReg(false), IsVarArg(IsVarArg) {}
 
     // Pad Elems with integers until Size is ToSize.
     void pad(uint64_t ToSize) {
@@ -217,8 +271,16 @@ private:
 
     // Add a floating point element at Offset.
     void addFloat(uint64_t Offset, llvm::Type *Ty, unsigned Bits) {
+      // Varargs are treated as integers.
+      if (IsVarArg)
+        return;
       // Unaligned floats are treated as integers.
       if (Offset % Bits)
+        return;
+      // Floats in packed structs and in unions are treated as integers.
+      if (llvm::any_of(IntRanges, [Offset](const auto &R) {
+            return R.first <= Offset && Offset < R.second;
+          }))
         return;
       // The InReg flag is only required if there are any floats < 64 bits.
       if (Bits < 64)
@@ -276,8 +338,79 @@ private:
 };
 } // end anonymous namespace
 
+/// Return true if GCC treats \p FD as a packed field (DECL_PACKED). That is the
+/// case when the field or its record has the packed attribute.
+static bool isPackedField(const ASTContext &Ctx, const FieldDecl *FD) {
+  // The packed attribute has no effect on a byte-aligned non-bit-field.
+  if (!FD->isBitField() &&
+      Ctx.getTypeAlign(FD->getType()) <= Ctx.getCharWidth())
+    return false;
+  if (FD->hasAttr<PackedAttr>())
+    return true;
+  if (!FD->getParent()->hasAttr<PackedAttr>())
+    return false;
+  // A packed class does not pack a field of a non-POD class type, unless that
+  // class is packed itself.
+  const auto *FieldClass =
+      Ctx.getBaseElementType(FD->getType())->getAsCXXRecordDecl();
+  return !FieldClass || FieldClass->isPOD() ||
+         FieldClass->hasAttr<PackedAttr>();
+}
+
+/// Collect the bit ranges of the fields of \p RD, placed at bit \p Offset, that
+/// GCC never passes or returns in floating-point registers.
+///
+/// This follows GCC's traverse_record_type(): a struct with a packed field is
+/// passed in integer registers, and so is everything nested in it, including
+/// its base classes. A union is always passed in integer registers.
+static void
+collectIntRanges(const ASTContext &Ctx, const RecordDecl *RD, uint64_t Offset,
+                 bool Packed,
+                 SmallVectorImpl<std::pair<uint64_t, uint64_t>> &Ranges) {
+  const ASTRecordLayout &Layout = Ctx.getASTRecordLayout(RD);
+
+  if (RD->isUnion()) {
+    Ranges.emplace_back(Offset, Offset + Ctx.toBits(Layout.getSize()));
+    return;
+  }
+
+  if (!Packed)
+    Packed = llvm::any_of(RD->fields(), [&Ctx](const FieldDecl *FD) {
+      return isPackedField(Ctx, FD);
+    });
+
+  // GCC represents base classes as fields, so they are handled the same way.
+  // Virtual bases are not considered: such a class is never passed in
+  // registers.
+  if (const auto *CXXRD = dyn_cast<CXXRecordDecl>(RD)) {
+    for (const CXXBaseSpecifier &Base : CXXRD->bases()) {
+      if (Base.isVirtual())
+        continue;
+      const auto *BaseRD = Base.getType()->castAsCXXRecordDecl();
+      collectIntRanges(Ctx, BaseRD,
+                       Offset + Ctx.toBits(Layout.getBaseClassOffset(BaseRD)),
+                       Packed, Ranges);
+    }
+  }
+
+  for (const FieldDecl *FD : RD->fields()) {
+    uint64_t FieldOffset = Offset + Layout.getFieldOffset(FD->getFieldIndex());
+    if (const auto *FieldRD =
+            FD->getType().getAtomicUnqualifiedType()->getAsRecordDecl()) {
+      collectIntRanges(Ctx, FieldRD->getDefinitionOrSelf(), FieldOffset, Packed,
+                       Ranges);
+      continue;
+    }
+    // Bit-fields are never floating point.
+    if (Packed && !FD->isBitField())
+      Ranges.emplace_back(FieldOffset,
+                          FieldOffset + Ctx.getTypeSize(FD->getType()));
+  }
+}
+
 ABIArgInfo SparcV9ABIInfo::classifyType(QualType Ty, unsigned SizeLimit,
-                                        unsigned &RegOffset) const {
+                                        unsigned &RegOffset,
+                                        bool IsVarArg) const {
   if (Ty->isVoidType())
     return ABIArgInfo::getIgnore();
 
@@ -369,7 +502,11 @@ ABIArgInfo SparcV9ABIInfo::classifyType(QualType Ty, unsigned SizeLimit,
     return ABIArgInfo::getDirect(/*T=*/nullptr, /*Offset=*/0, Padding);
   }
 
-  CoerceBuilder CB(VMContext, getDataLayout());
+  CoerceBuilder CB(VMContext, getDataLayout(), IsVarArg);
+  if (IsPackedUnionGnuABI)
+    if (const auto *RD = Ty.getAtomicUnqualifiedType()->getAsRecordDecl())
+      collectIntRanges(Context, RD->getDefinitionOrSelf(), /*Offset=*/0,
+                       /*Packed=*/false, CB.IntRanges);
   CB.addStruct(0, StrTy);
   // All structs, even empty ones, should take up a register argument slot,
   // so pin the minimum struct size to one bit.
@@ -406,13 +543,16 @@ RValue SparcV9ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAListAddr,
 
 void SparcV9ABIInfo::computeInfo(CGFunctionInfo &FI) const {
   unsigned RetOffset = 0;
-  ABIArgInfo RetType = classifyType(FI.getReturnType(), 32 * 8, RetOffset);
+  ABIArgInfo RetType =
+      classifyType(FI.getReturnType(), 32 * 8, RetOffset, /*IsVarArg=*/false);
   FI.getReturnInfo() = RetType;
 
   // Indirect returns will have its pointer passed as an argument.
   unsigned ArgOffset = RetType.isIndirect() ? RetOffset : 0;
-  for (auto &I : FI.arguments())
-    I.info = classifyType(I.type, 16 * 8, ArgOffset);
+  for (auto [ArgNo, I] : llvm::enumerate(FI.arguments())) {
+    bool IsVarArg = ArgNo >= FI.getNumRequiredArgs();
+    I.info = classifyType(I.type, 16 * 8, ArgOffset, IsVarArg);
+  }
 }
 
 namespace {
