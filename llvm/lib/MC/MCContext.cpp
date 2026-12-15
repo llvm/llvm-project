@@ -179,6 +179,7 @@ void MCContext::reset() {
   COFFUniquingMap.clear();
   WasmUniquingMap.clear();
   XCOFFUniquingMap.clear();
+  HLASMNameMap.clear();
   DXCUniquingMap.clear();
 
   MacroMap.clear();
@@ -253,6 +254,13 @@ MCSymbol *MCContext::parseSymbol(const Twine &Name) {
   }
 
   return getOrCreateSymbol(NameRef);
+}
+
+StringRef MCContext::getCanonicalHLASMName(StringRef Name) {
+  auto [It, Inserted] = HLASMNameMap.try_emplace(Name.upper(), StringRef());
+  if (Inserted)
+    It->second = allocateString(Name);
+  return It->second;
 }
 
 MCSymbol *MCContext::getOrCreateFrameAllocSymbol(const Twine &FuncName,
@@ -596,14 +604,6 @@ MCContext::createELFRelSection(const Twine &Name, unsigned Type, unsigned Flags,
   return new (ELFAllocator.Allocate()) MCSectionELF(
       SectionName, Type, Flags, EntrySize, Group, true, true, nullptr,
       static_cast<const MCSymbolELF *>(RelInfoSection->getBeginSymbol()));
-}
-
-MCSectionELF *MCContext::getELFNamedSection(const Twine &Prefix,
-                                            StringRef Suffix, unsigned Type,
-                                            unsigned Flags,
-                                            unsigned EntrySize) {
-  return getELFSection(Prefix + "." + Suffix, Type, Flags, EntrySize, Suffix,
-                       /*IsComdat=*/true);
 }
 
 MCSectionELF *MCContext::getELFSection(const Twine &Section, unsigned Type,

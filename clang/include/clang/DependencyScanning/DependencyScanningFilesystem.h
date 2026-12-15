@@ -268,9 +268,12 @@ private:
 /// Reference to a CachedFileSystemEntry.
 /// If the underlying entry is an opened file, this wrapper returns the file
 /// contents and the scanned preprocessor directives.
+///
+/// Doesn't own the filename, so it must not outlive the string passed to
+/// \c DependencyScanningWorkerFilesystem::getOrCreateFileSystemEntry().
 class EntryRef {
   /// The filename used to access this entry.
-  std::string Filename;
+  StringRef Filename;
 
   /// The underlying cached entry.
   const CachedFileSystemEntry &Entry;
@@ -339,6 +342,10 @@ public:
   ///
   /// Attempts to use the local and shared caches first, then falls back to
   /// using the underlying filesystem.
+  ///
+  /// The returned \c EntryRef refers to \p Filename without copying it, so the
+  /// caller must keep the underlying string alive for as long as the
+  /// \c EntryRef is in use.
   llvm::ErrorOr<EntryRef> getOrCreateFileSystemEntry(StringRef Filename);
 
   /// Ensure the directive tokens are populated for this file entry.
@@ -351,7 +358,9 @@ public:
   /// used to speed up preprocessing, if available.
   std::optional<ArrayRef<dependency_directives_scan::Directive>>
   getDirectiveTokens(const Twine &Path) {
-    if (llvm::ErrorOr<EntryRef> Entry = getOrCreateFileSystemEntry(Path.str()))
+    SmallString<256> OwnedFilename;
+    StringRef Filename = Path.toStringRef(OwnedFilename);
+    if (llvm::ErrorOr<EntryRef> Entry = getOrCreateFileSystemEntry(Filename))
       if (ensureDirectiveTokensArePopulated(*Entry))
         return Entry->getDirectiveTokens();
     return std::nullopt;

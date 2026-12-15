@@ -117,10 +117,9 @@ class Compiler final : public ConstStmtVisitor<Compiler<Emitter>, bool>,
                        public Emitter {
 protected:
   // Aliases for types defined in the emitter.
-  using LabelTy = typename Emitter::LabelTy;
   using AddrTy = typename Emitter::AddrTy;
   using OptLabelTy = UnsignedOrNone;
-  using CaseMap = llvm::DenseMap<const SwitchCase *, LabelTy>;
+  using CaseMap = llvm::DenseMap<const SwitchCase *, uint32_t>;
 
   struct LabelInfo {
     const Stmt *Name;
@@ -516,6 +515,9 @@ protected:
   CaseMap CaseLabels;
   /// Stack of label information for loops and switch statements.
   llvm::SmallVector<LabelInfo> LabelInfoStack;
+  /// In a destructor body: where a return jumps to, so the subobjects are
+  /// still destroyed. See compileDestructor().
+  OptLabelTy DtorEpilogLabel = std::nullopt;
 
   const FunctionDecl *CompilingFunction = nullptr;
 };

@@ -439,8 +439,13 @@ static void getRISCVMultilibFlags(const Driver &D, const llvm::Triple &Triple,
   // Canonicalize arch for easier matching
   auto ISAInfo = llvm::RISCVISAInfo::parseArchString(
       Arch, /*EnableExperimentalExtensions*/ true);
-  if (!llvm::errorToBool(ISAInfo.takeError()))
+  if (ISAInfo)
     Result.push_back("-march=" + (*ISAInfo)->toString());
+  else
+    handleAllErrors(ISAInfo.takeError(), [&](llvm::StringError &ErrMsg) {
+      D.Diag(diag::err_drv_invalid_riscv_arch_name)
+          << Arch << ErrMsg.getMessage();
+    });
 
   Result.push_back(("-mabi=" + riscv::getRISCVABI(Args, Triple)).str());
 
@@ -1574,6 +1579,10 @@ void ToolChain::addClangTargetOptions(
 void ToolChain::addClangCC1ASTargetOptions(const ArgList &Args,
                                            ArgStringList &CC1ASArgs) const {}
 
+void ToolChain::addImplicitModulesValidationKeys(const ArgList &DriverArgs,
+                                                 ArgStringList &CC1Args) const {
+}
+
 void ToolChain::addClangWarningOptions(ArgStringList &CC1Args) const {}
 
 void ToolChain::addProfileRTLibs(const llvm::opt::ArgList &Args,
@@ -1957,6 +1966,9 @@ void ToolChain::AddCudaIncludeArgs(const ArgList &DriverArgs,
 
 void ToolChain::AddHIPIncludeArgs(const ArgList &DriverArgs,
                                   ArgStringList &CC1Args) const {}
+
+void ToolChain::AddHIPIncludeArgsLate(const ArgList &DriverArgs,
+                                      ArgStringList &CC1Args) const {}
 
 void ToolChain::addSYCLIncludeArgs(const ArgList &DriverArgs,
                                    ArgStringList &CC1Args) const {}

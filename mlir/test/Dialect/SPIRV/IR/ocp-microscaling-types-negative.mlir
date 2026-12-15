@@ -1,5 +1,13 @@
 // RUN: mlir-opt --split-input-file --verify-diagnostics %s
 
+func.func @mismatched_mxi8_constituent(%vector: vector<2xmxi8>, %scalar: f32) -> vector<3xmxi8> {
+  // expected-error @+1 {{operand element type mismatch: expected to be 'mxi8', but provided 'f32'}}
+  %result = spirv.CompositeConstruct %vector, %scalar : (vector<2xmxi8>, f32) -> vector<3xmxi8>
+  return %result : vector<3xmxi8>
+}
+
+// -----
+
 func.func @same_width(%base: i32, %offset: i32) -> f32 {
   // expected-error @+1 {{result components must be narrower than base components}}
   %0 = spirv.BitcastExtractEXT %base, %offset : i32, i32 to f32
@@ -54,10 +62,26 @@ func.func @invalid_arithmetic(%arg: f6E2M3FN) -> f6E2M3FN {
 
 // -----
 
+func.func @invalid_mxi8_arithmetic(%arg: mxi8) -> mxi8 {
+  // expected-error @+1 {{but got 'mxi8'}}
+  %0 = spirv.FAdd %arg, %arg : mxi8
+  return %0 : mxi8
+}
+
+// -----
+
 func.func @invalid_dot(%arg: vector<4xf4E2M1FN>) -> f4E2M1FN {
   // expected-error @+1 {{but got 'vector<4xf4E2M1FN>'}}
   %0 = spirv.Dot %arg, %arg : vector<4xf4E2M1FN> -> f4E2M1FN
   return %0 : f4E2M1FN
+}
+
+// -----
+
+func.func @invalid_group(%arg: mxi8, %id: i32) -> mxi8 {
+  // expected-error @+1 {{but got 'mxi8'}}
+  %0 = spirv.GroupBroadcast <Workgroup> %arg, %id : mxi8, i32
+  return %0 : mxi8
 }
 
 // -----

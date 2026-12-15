@@ -242,7 +242,7 @@ func.func @coop_matrix_const_wrong_type() -> () {
 //===----------------------------------------------------------------------===//
 
 func.func @ccr_result_not_composite() -> () {
-  // expected-error @+1 {{op result #0 must be vector of bool or 8/16/32/64-bit integer or 16/32/64-bit float or BFloat16 or Float8E4M3 or Float8E5M2 or Float4E2M1 or Float6E2M3 or Float6E3M2 or Float8UnsignedE8M0 values of length 2/3/4/8/16 of ranks 1 or any SPIR-V array type or any SPIR-V runtime array type or any SPIR-V struct type or any SPIR-V cooperative matrix type or any SPIR-V matrix type or any SPIR-V tensorArm type, but got 'i32'}}
+  // expected-error @+1 {{op result #0 must be vector of bool or 8/16/32/64-bit integer or 16/32/64-bit float or BFloat16 or Float8E4M3 or Float8E5M2 or Float4E2M1 or Float6E2M3 or Float6E3M2 or Float8UnsignedE8M0 or MXInt8 values of length 2/3/4/8/16 of ranks 1 or any SPIR-V array type or any SPIR-V runtime array type or any SPIR-V struct type or any SPIR-V cooperative matrix type or any SPIR-V matrix type or any SPIR-V tensorArm type, but got 'i32'}}
   %0 = spirv.EXT.ConstantCompositeReplicate [1 : i32] : i32
   return
 }
@@ -516,6 +516,66 @@ spirv.module Logical GLSL450 {
    spirv.EntryPoint "GLCompute" @do_nothing
    // CHECK: spirv.ExecutionModeId {{@.*}} "LocalSizeHintId" @x, @y, @z
    spirv.ExecutionModeId @do_nothing "LocalSizeHintId" @x, @y, @z
+   // CHECK: spirv.ExecutionModeId {{@.*}} "FPFastMathDefault" f32, 0 : i32
+   spirv.ExecutionModeId @do_nothing "FPFastMathDefault" f32, 0 : i32
+   // CHECK: spirv.ExecutionModeId {{@.*}} "FPFastMathDefault" f16, 458752 : i32
+   spirv.ExecutionModeId @do_nothing "FPFastMathDefault" f16, 458752 : i32
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+   spirv.func @do_nothing() -> () "None" {
+     spirv.Return
+   }
+   spirv.EntryPoint "GLCompute" @do_nothing
+   // expected-error @+1 {{'spirv.ExecutionModeId' op expected Target Type to be a scalar float type}}
+   spirv.ExecutionModeId @do_nothing "FPFastMathDefault" i32, 0 : i32
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+   spirv.SpecConstant @x = 0 : i32
+   spirv.func @do_nothing() -> () "None" {
+     spirv.Return
+   }
+   spirv.EntryPoint "GLCompute" @do_nothing
+   // expected-error @+1 {{'spirv.ExecutionModeId' op expected Fast-Math Mode to be an i32 constant}}
+   spirv.ExecutionModeId @do_nothing "FPFastMathDefault" f32, @x
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+   spirv.func @do_nothing() -> () "None" {
+     spirv.Return
+   }
+   spirv.EntryPoint "GLCompute" @do_nothing
+   // expected-error @+1 {{'spirv.ExecutionModeId' op expected Fast-Math Mode to be a valid bitmask}}
+   spirv.ExecutionModeId @do_nothing "FPFastMathDefault" f32, 524288 : i32
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+   spirv.func @do_nothing() -> () "None" {
+     spirv.Return
+   }
+   spirv.EntryPoint "GLCompute" @do_nothing
+   // expected-error @+1 {{'spirv.ExecutionModeId' op expected Fast-Math Mode to not include Fast}}
+   spirv.ExecutionModeId @do_nothing "FPFastMathDefault" f32, 16 : i32
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+   spirv.func @do_nothing() -> () "None" {
+     spirv.Return
+   }
+   spirv.EntryPoint "GLCompute" @do_nothing
+   // expected-error @+1 {{'spirv.ExecutionModeId' op expected Fast-Math Mode with AllowTransform to include AllowContract and AllowReassoc}}
+   spirv.ExecutionModeId @do_nothing "FPFastMathDefault" f32, 262144 : i32
 }
 
 // -----
@@ -564,7 +624,7 @@ spirv.module Logical GLSL450 {
      spirv.Return
    }
    spirv.EntryPoint "GLCompute" @do_nothing
-   // expected-error @+1 {{custom op 'spirv.ExecutionModeId' invalid kind of attribute specified}}
+   // expected-error @+1 {{'spirv.ExecutionModeId' op expected value operands to be symbol reference}}
    spirv.ExecutionModeId @do_nothing "LocalSizeId" @x, @y, 2
 }
 

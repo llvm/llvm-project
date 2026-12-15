@@ -200,8 +200,8 @@ for.end26:                                        ; preds = %for.cond
 ; DETAILED-PROPERTIES-DAG: BasicBlocksWithTwoPredecessors: 3
 ; DETAILED-PROPERTIES-DAG: BasicBlocksWithMoreThanTwoPredecessors: 0
 ; DETAILED-PROPERTIES-DAG: BigBasicBlocks: 0
-; DETAILED-PROPERTIES-DAG: MediumBasicBlocks: 11
-; DETAILED-PROPERTIES-DAG: SmallBasicBlocks: 2
+; DETAILED-PROPERTIES-DAG: MediumBasicBlocks: 1
+; DETAILED-PROPERTIES-DAG: SmallBasicBlocks: 12
 ; DETAILED-PROPERTIES-DAG: CastInstructionCount: 8
 ; DETAILED-PROPERTIES-DAG: FloatingPointInstructionCount: 0
 ; DETAILED-PROPERTIES-DAG: IntegerInstructionCount: 33

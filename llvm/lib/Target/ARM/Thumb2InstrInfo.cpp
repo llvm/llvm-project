@@ -42,11 +42,6 @@ MCInst Thumb2InstrInfo::getNop() const {
   return MCInstBuilder(ARM::tHINT).addImm(0).addImm(ARMCC::AL).addReg(0);
 }
 
-unsigned Thumb2InstrInfo::getUnindexedOpcode(unsigned Opc) const {
-  // FIXME
-  return 0;
-}
-
 void
 Thumb2InstrInfo::ReplaceTailWithBranchTo(MachineBasicBlock::iterator Tail,
                                          MachineBasicBlock *NewDest) const {

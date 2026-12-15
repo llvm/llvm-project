@@ -34,6 +34,11 @@ struct scoped_lock {
   explicit scoped_lock(MutexTypes&...) {}
   ~scoped_lock() {}
 };
+
+struct weak_ptr {
+  // Naive mock: this should have a proper return type but the test doesn't depend on it.
+  void lock();
+};
 } // namespace std
 
 struct FILE;
@@ -345,4 +350,10 @@ void testBlockInCriticalSectionUniqueLockWithDeferLockVariable() {
   std::defer_lock_t tag;
   std::unique_lock<std::mutex> lock(g_mutex, tag);
   sleep(1); // no-warning
+}
+
+void testBlockInCriticalSectionDistinguishWeakPtrLock() {
+  std::weak_ptr ptr;
+  ptr.lock();
+  fgets(str, stream); // no-warning: weak_ptr::lock does no locking
 }

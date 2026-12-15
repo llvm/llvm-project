@@ -188,13 +188,13 @@ func.func @_QPtest_nested_inline_region_branch(
 // dummy argument (`associate(y => x)`). Lowering emits a plain
 // hlfir.declare for `y` (NO dummy_scope -- associate names are not
 // registered dummies) whose memref is the selector declare's result
-// %x#0. getDeclarationScope() assigns `y`'s snapshot the same dominating
-// fir.dummy_scope as `x`, so the refinement sees them as a same-scope,
-// distinct-declValue pair. They must NOT be disambiguated to NoAlias:
-// `y` is just another name for `x`. buildSourceAtDeclare walks THROUGH
-// the (dummy_scope-less) `y` declare down to the `x` declare, yielding
-// the same origin, and the base alias() already reports MustAlias via
-// the zero-offset view root, so the result stays MustAlias.
+// %x#0. `y` has no explicit scope, so getDeclarationScope() returns null for
+// its snapshot and the scope refinement skips it. The result must NOT be
+// disambiguated to NoAlias: `y` is just another name for `x`.
+// buildSourceAtDeclare walks THROUGH the (dummy_scope-less) `y` declare down
+// to the `x` declare, yielding the same origin, and the base alias() already
+// reports MustAlias via the zero-offset view root, so the result stays
+// MustAlias.
 //
 // CHECK-LABEL: Testing : "_QPtest_associate_rename_dummy"
 // CHECK-DAG: x#0 <-> y#0: MustAlias
