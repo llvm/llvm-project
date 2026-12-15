@@ -1837,3 +1837,88 @@ func.func @tensor_pad_region_not_hoisted(
 // CHECK: tensor.pad
 // CHECK: arith.divsi
 // CHECK: tensor.yield
+
+// -----
+
+// Cross-lane GPU ops depend on the set of active lanes, so hoisting them out of
+// a loop is not allowed.
+
+func.func @gpu_shuffle_not_hoisted(%n: index) -> i32 {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %c32 = arith.constant 32 : i32
+  %off = arith.constant 1 : i32
+  %v = arith.constant 1 : i32
+  %init = arith.constant 0 : i32
+  %r = scf.for %i = %c0 to %n step %c1 iter_args(%acc = %init) -> (i32) {
+    %s, %valid = gpu.shuffle xor %v, %off, %c32 : i32
+    %a = arith.addi %acc, %s : i32
+    scf.yield %a : i32
+  }
+  return %r : i32
+}
+
+// CHECK-LABEL: func.func @gpu_shuffle_not_hoisted
+// CHECK: scf.for
+// CHECK-NEXT: %{{.*}} = gpu.shuffle
+
+// -----
+
+func.func @gpu_rotate_not_hoisted(%n: index, %v: i32) -> i32 {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %init = arith.constant 0 : i32
+  %r = scf.for %i = %c0 to %n step %c1 iter_args(%acc = %init) -> (i32) {
+    %s, %valid = gpu.rotate %v, 4, 16 : i32
+    %a = arith.addi %acc, %s : i32
+    scf.yield %a : i32
+  }
+  return %r : i32
+}
+
+// CHECK-LABEL: func.func @gpu_rotate_not_hoisted
+// CHECK: scf.for
+// CHECK-NEXT: %{{.*}} = gpu.rotate
+
+// -----
+
+func.func @nvgpu_mma_not_hoisted(%n: index, %a: vector<4x2xf16>,
+                                 %b: vector<2x2xf16>, %c: vector<2x2xf16>)
+    -> vector<2x2xf16> {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %init = arith.constant dense<0.0> : vector<2x2xf16>
+  %r = scf.for %i = %c0 to %n step %c1 iter_args(%acc = %init) -> (vector<2x2xf16>) {
+    %d = nvgpu.mma.sync (%a, %b, %c) mmaShape = [16, 8, 16] :
+        (vector<4x2xf16>, vector<2x2xf16>, vector<2x2xf16>) -> vector<2x2xf16>
+    %e = arith.addf %acc, %d : vector<2x2xf16>
+    scf.yield %e : vector<2x2xf16>
+  }
+  return %r : vector<2x2xf16>
+}
+
+// CHECK-LABEL: func.func @nvgpu_mma_not_hoisted
+// CHECK: scf.for
+// CHECK-NEXT: %{{.*}} = nvgpu.mma.sync
+
+// -----
+
+func.func @subgroup_mma_compute_not_hoisted(
+    %n: index, %a: !gpu.mma_matrix<16x16xf16, "AOp">,
+    %b: !gpu.mma_matrix<16x16xf16, "BOp">,
+    %c: !gpu.mma_matrix<16x16xf32, "COp">) -> !gpu.mma_matrix<16x16xf32, "COp"> {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %tid = gpu.thread_id x
+  %bound = arith.addi %n, %tid : index
+  %r = scf.for %i = %c0 to %bound step %c1
+      iter_args(%acc = %c) -> (!gpu.mma_matrix<16x16xf32, "COp">) {
+    %d = gpu.subgroup_mma_compute %a, %b, %c : !gpu.mma_matrix<16x16xf16, "AOp">, !gpu.mma_matrix<16x16xf16, "BOp"> -> !gpu.mma_matrix<16x16xf32, "COp">
+    scf.yield %d : !gpu.mma_matrix<16x16xf32, "COp">
+  }
+  return %r : !gpu.mma_matrix<16x16xf32, "COp">
+}
+
+// CHECK-LABEL: func.func @subgroup_mma_compute_not_hoisted
+// CHECK: scf.for
+// CHECK-NEXT: %{{.*}} = gpu.subgroup_mma_compute

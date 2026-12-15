@@ -1,0 +1,43 @@
+# Check that Hexagon Peephole pass replaces combine with REG_SEQUENCE
+
+# RUN: llc -mtriple=hexagon -run-pass="hexagon-peephole" %s -o - | FileCheck %s
+
+# CHECK-LABEL: foo
+# CHECK: %[[INPUT:([0-9]+)]]:intregs = COPY $r0
+# CHECK-NEXT: %[[REG0:([0-9]+)]]:intregs = L2_loadri_io %[[INPUT]], 0
+# CHECK-NEXT: %[[REG1:([0-9]+)]]:intregs = L2_loadri_io %[[INPUT]], 4
+# CHECK-NEXT: %[[REG2:([0-9]+)]]:intregs = L2_loadri_io %[[INPUT]], 8
+# CHECK-NEXT: %[[REG3:([0-9]+)]]:intregs = L2_loadri_io %[[INPUT]], 12
+# CHECK-NEXT: %{{[0-9]+}}:doubleregs = REG_SEQUENCE %[[REG0]], %subreg.isub_hi, %[[REG1]], %subreg.isub_lo
+# CHECK-NEXT: %{{[0-9]+}}:doubleregs = REG_SEQUENCE %[[REG2]], %subreg.isub_hi, %[[REG3]], %subreg.isub_lo
+
+--- |
+
+  define dso_local void @foo() local_unnamed_addr {
+  entry:
+    ret void
+  }
+
+...
+---
+name:            foo
+alignment:       16
+liveins:
+  - { reg: '$r0', virtual-reg: '%0' }
+body:             |
+  bb.0:
+    liveins: $r0
+
+    %0:intregs = COPY $r0
+    %1:intregs = L2_loadri_io %0, 0
+    %2:intregs = L2_loadri_io %0, 4
+    %3:intregs = L2_loadri_io %0, 8
+    %4:intregs = L2_loadri_io %0, 12
+    %5:doubleregs = A2_combinew %1, %2
+    %6:doubleregs = A2_combinew %3, %4
+    %7:doubleregs = A2_addp %6, %5
+    %8:intregs = COPY %7.isub_lo
+    $r0 = COPY %8
+    PS_jmpret $r31, implicit-def dead $pc, implicit $r0
+
+...
