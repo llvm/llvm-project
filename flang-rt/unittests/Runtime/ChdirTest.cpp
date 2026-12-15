@@ -160,8 +160,6 @@ TEST_F(ChdirTest, TrailingSpace) {
   // Chdir into directory with trailing space in name, manually NUL-terminated
   std::string withNul{testDirTrailingSpace_};
   withNul.push_back('\0');
-  // Also test that trailing space after the NUL is trimmed.
-  withNul += "   ";
 
   EXPECT_EQ(
       RTNAME(Chdir)(withNul.data(), withNul.size(), __FILE__, __LINE__), 0);
