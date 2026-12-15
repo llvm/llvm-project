@@ -4517,8 +4517,8 @@ Instruction *InstCombinerImpl::visitSwitchInst(SwitchInst &SI) {
                                                      m_APInt(CondOpC))) &&
         all_of(SI.cases(), [&](const auto &Case) {
           const APInt &CaseVal = Case.getCaseValue()->getValue();
-          // `CaseVal <= ~C` as shorthand for `CaseVal <= MAX - C`.
-          return CaseVal.ule(~*CondOpC) &&
+          APInt Max = APInt::getMaxValue(CaseVal.getBitWidth());
+          return CaseVal.ule(Max - *CondOpC) &&
                  (!CaseVal.isZero() ||
                   Case.getCaseSuccessor() == SI.getDefaultDest());
         }))
