@@ -3,8 +3,8 @@
 # RUN: llvm-readobj -r %t.o | FileCheck -check-prefix=RELOC %s
 # RUN: ld.lld %t.o -o %t
 # RUN: ld.lld -shared %t.o -o %t.so
-# RUN: llvm-objdump -d --no-show-raw-insn --print-imm-hex %t | FileCheck %s
-# RUN: llvm-objdump -d --no-show-raw-insn --print-imm-hex %t.so | FileCheck %s
+# RUN: llvm-objdump -d --no-show-raw-insn --print-imm-hex %t | FileCheck --check-prefixes=CHECK,EXE %s
+# RUN: llvm-objdump -d --no-show-raw-insn --print-imm-hex %t.so | FileCheck --check-prefixes=CHECK,SHARED %s
 # RUN: llvm-readobj -x .got %t | FileCheck -check-prefix=GOT %s
 # RUN: llvm-readobj -x .got %t.so | FileCheck -check-prefix=GOT-SHARED %s
 # RUN: llvm-readobj -x .tdata %t | FileCheck -check-prefix=TDATA %s
@@ -19,17 +19,20 @@ _start:
 # RELOC:      0x0 R_HEX_GD_GOT_32_6_X a 0x0
 # RELOC-NEXT: 0x4 R_HEX_GD_GOT_16_X a 0x0
 # CHECK:      {   immext(#0xfffeffc0)
-# CHECK-NEXT:     r0 = add(r1,##-0x10008) }
+# EXE-NEXT:       r0 = add(r1,##-0x10004) }
+# SHARED-NEXT:    r0 = add(r1,##-0x10008) }
                   r0 = add(r1, ##a@GDGOT)
 
 # RELOC:      0x8 R_HEX_GD_GOT_32_6_X a 0x0
 # RELOC-NEXT: 0xC R_HEX_GD_GOT_11_X a 0x0
 # CHECK-NEXT: {   immext(#0xfffeffc0)
-# CHECK-NEXT:     r0 = memw(r1+##-0x10008) }
+# EXE-NEXT:       r0 = memw(r1+##-0x10004) }
+# SHARED-NEXT:    r0 = memw(r1+##-0x10008) }
                   r0 = memw(r1+##a@GDGOT)
 
 # GOT: Hex dump of section '.got':
-# GOT-NEXT: 0x{{[0-9a-f]+}} 01000000 00000000
+## The executable is relaxed to Initial Exec: one entry, with the TP offset.
+# GOT-NEXT: 0x{{[0-9a-f]+}} fcffffff
 
 # GOT-SHARED: Hex dump of section '.got':
 # GOT-SHARED-NEXT: 0x{{[0-9a-f]+}} 00000000 00000000

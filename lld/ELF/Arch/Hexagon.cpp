@@ -31,6 +31,42 @@ using namespace lld;
 using namespace lld::elf;
 
 namespace {
+// The code that TLS calls are redirected to when they are relaxed.
+class HexagonTlsStub final : public SyntheticSection {
+public:
+  HexagonTlsStub(Ctx &ctx, StringRef symName, ArrayRef<uint32_t> insns)
+      : SyntheticSection(ctx, ".text", SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR,
+                         4),
+        symName(symName), insns(insns) {}
+
+  Defined &getSymbol() {
+    if (!sym)
+      sym = addSyntheticLocal(ctx, symName, STT_FUNC, 0, getSize(), *this);
+    return *sym;
+  }
+  size_t getSize() const override { return insns.size() * 4; }
+  bool isNeeded() const override { return sym; }
+  void writeTo(uint8_t *buf) override {
+    for (uint32_t insn : insns) {
+      write32le(buf, insn);
+      buf += 4;
+    }
+  }
+
+private:
+  StringRef symName;
+  ArrayRef<uint32_t> insns;
+  Defined *sym = nullptr;
+};
+
+// GD to IE: r0 holds the address of the GOT entry with the TP offset.
+const uint32_t gdToIeStub[] = {
+    0x6a0a401c, // { r28 = ugp
+    0x9180c000, //   r0 = memw(r0+#0) }
+    0xf3005c00, // { r0 = add(r0,r28)
+    0x529fc000, //   jumpr r31 }
+};
+
 class Hexagon final : public TargetInfo {
 public:
   Hexagon(Ctx &);
@@ -39,6 +75,7 @@ public:
                      const uint8_t *loc) const override;
   RelType getDynRel(RelType type) const override;
   int64_t getImplicitAddend(const uint8_t *buf, RelType type) const override;
+  void initTargetSpecificSections() override;
   template <class RelTy>
   void scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
                        unsigned shard);
@@ -56,6 +93,9 @@ public:
   void writePltHeader(uint8_t *buf) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
+
+private:
+  std::unique_ptr<HexagonTlsStub> gdToIe;
 };
 } // namespace
 
@@ -188,11 +228,11 @@ void Hexagon::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
     case R_HEX_GD_PLT_B22_PCREL:
     case R_HEX_GD_PLT_B22_PCREL_X:
     case R_HEX_GD_PLT_B32_PCREL_X:
-      // GD PLT: call foo@GDPLT becomes call __tls_get_addr.
-      // Record R_PLT_PC on the TLS symbol; finalizeRelocScan (called
-      // single-threaded after scanning) will create __tls_get_addr and
-      // rebind these relocations.  We cannot access the symbol table here
-      // because scanSectionImpl runs in parallel.
+      // GD PLT: call foo@GDPLT becomes call __tls_get_addr, or a call to a
+      // stub if relaxed. Record R_PLT_PC on the TLS symbol; finalizeRelocScan
+      // (called single-threaded after scanning) will rebind these relocations.
+      // We cannot access the symbol table here because scanSectionImpl runs in
+      // parallel.
       sec.addReloc({R_PLT_PC, type, offset, addend, &sym});
       continue;
 
@@ -241,11 +281,20 @@ void Hexagon::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
       rs.handleTlsIe<false>(R_GOTPLT, type, offset, addend, sym);
       continue;
     case R_HEX_GD_GOT_11_X:
+    case R_HEX_GD_GOT_16:
     case R_HEX_GD_GOT_16_X:
+    case R_HEX_GD_GOT_32:
     case R_HEX_GD_GOT_32_6_X:
-      sym.setFlags(NEEDS_TLSGD);
+    case R_HEX_GD_GOT_HI16:
+    case R_HEX_GD_GOT_LO16:
       ctx.in.gotPlt->hasGotPltOffRel.store(true, std::memory_order_relaxed);
-      sec.addReloc({R_TLSGD_GOTPLT, type, offset, addend, &sym});
+      if (ctx.arg.shared) {
+        sym.setFlags(NEEDS_TLSGD);
+        sec.addReloc({R_TLSGD_GOTPLT, type, offset, addend, &sym});
+      } else {
+        // Relax GD to IE.
+        rs.handleTlsIe<false>(R_GOTPLT, type, offset, addend, sym);
+      }
       continue;
 
     default:
@@ -445,12 +494,15 @@ void Hexagon::relocate(uint8_t *loc, const Relocation &rel,
   case R_HEX_TPREL_16_X:
     or32le(loc, applyMask(findMaskR16(ctx, read32le(loc)), val & 0x3f));
     break;
+  case R_HEX_GD_GOT_16:
   case R_HEX_TPREL_16:
+    checkInt(ctx, loc, val, 16, rel);
     or32le(loc, applyMask(findMaskR16(ctx, read32le(loc)), val & 0xffff));
     break;
   case R_HEX_32:
   case R_HEX_32_PCREL:
   case R_HEX_DTPREL_32:
+  case R_HEX_GD_GOT_32:
     or32le(loc, val);
     break;
   case R_HEX_32_6_X:
@@ -496,6 +548,7 @@ void Hexagon::relocate(uint8_t *loc, const Relocation &rel,
     break;
   case R_HEX_GOTREL_HI16:
   case R_HEX_HI16:
+  case R_HEX_GD_GOT_HI16:
   case R_HEX_IE_GOT_HI16:
   case R_HEX_IE_HI16:
   case R_HEX_TPREL_HI16:
@@ -503,6 +556,7 @@ void Hexagon::relocate(uint8_t *loc, const Relocation &rel,
     break;
   case R_HEX_GOTREL_LO16:
   case R_HEX_LO16:
+  case R_HEX_GD_GOT_LO16:
   case R_HEX_IE_GOT_LO16:
   case R_HEX_IE_LO16:
   case R_HEX_TPREL_LO16:
@@ -694,11 +748,20 @@ static bool isGDPLT(RelType type) {
   }
 }
 
+void Hexagon::initTargetSpecificSections() {
+  if (ctx.arg.shared)
+    return;
+  gdToIe = std::make_unique<HexagonTlsStub>(ctx, "__hexagon_ie_tls_get_addr",
+                                            gdToIeStub);
+  ctx.inputSections.push_back(gdToIe.get());
+}
+
 void Hexagon::finalizeRelocScan() {
   Symbol *tga = nullptr;
 
   // Scan for R_HEX_GD_PLT_* relocations (recorded as R_PLT_PC by
-  // scanSectionImpl) and rebind them to __tls_get_addr.
+  // scanSectionImpl) and rebind them to __tls_get_addr, or, in an executable,
+  // to the stub for the relaxed sequence.
   for (ELFFileBase *f : ctx.objectFiles) {
     for (InputSectionBase *s : f->getSections()) {
       auto *isec = dyn_cast_or_null<InputSection>(s);
@@ -707,6 +770,11 @@ void Hexagon::finalizeRelocScan() {
       for (Relocation &rel : isec->relocs()) {
         if (rel.expr != R_PLT_PC || !isGDPLT(rel.type))
           continue;
+        if (!ctx.arg.shared) {
+          rel.expr = R_PC;
+          rel.sym = &gdToIe->getSymbol();
+          continue;
+        }
         if (!tga) {
           tga = ctx.symtab->addSymbol(Undefined{ctx.internalFile,
                                                 "__tls_get_addr", STB_GLOBAL,
