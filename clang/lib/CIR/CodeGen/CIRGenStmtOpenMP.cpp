@@ -742,15 +742,40 @@ static mlir::LogicalResult emitAtomicRead(CIRGenFunction &cgf,
                                           mlir::Location begin,
                                           mlir::Location end,
                                           mlir::IntegerAttr hintAttr) {
+
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+
   mlir::FailureOr<LValue> xLValue = emitAtomicLValue(cgf, s.getX(), "read");
-  if (mlir::failed(xLValue))
-    return mlir::failure();
   mlir::FailureOr<LValue> vLValue = emitAtomicLValue(cgf, s.getV(), "read");
-  if (mlir::failed(vLValue))
+
+  if (mlir::failed(xLValue) || mlir::failed(vLValue))
     return mlir::failure();
 
-  cgf.getCIRGenModule().errorNYI(s.getSourceRange(), "OpenMP atomic read");
-  return mlir::failure();
+  mlir::Value x = xLValue->getAddress().getPointer();
+  mlir::Value v = vLValue->getAddress().getPointer();
+
+  mlir::Type x_type = xLValue->getAddress().getElementType();
+  mlir::TypeAttr elemTypeAttr = mlir::TypeAttr::get(x_type);
+
+  auto automicOp = mlir::omp::AtomicReadOp::create(
+      builder, begin, x, v, elemTypeAttr, hintAttr,
+      mlir::omp::ClauseMemoryOrderKindAttr{});
+
+  // mlir::Type
+  //
+  // auto atomicOp = mlir::omp::AtomicReadOp::create(
+  //     builder, begin, s.getX() , s.getV() ,
+  //     cgf.convertType(s.getX()->Type()), hintAttr,
+  //     mlir::omp::ClauseMemoryOrderKindAttr{});
+  //
+  // mlir::Block &block = atomicOp.getRegion().emplaceBlock();
+  // mlir::Value oldValue =
+  // block.addArgument(cgf.convertType(s.getX()->getType()), begin);
+  // mlir::OpBuilder::InsertionGuard guard(builder);
+  // builder.setInsertionPointToEnd(&block);
+
+  // cgf.getCIRGenModule().errorNYI(s.getSourceRange(), "OpenMP atomic read");
+  return mlir::success();
 }
 
 static mlir::LogicalResult emitAtomicWrite(CIRGenFunction &cgf,
