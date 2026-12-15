@@ -239,29 +239,57 @@ func.func @test_array_split_bytes(%source: !fir.ref<!fir.array<10xf64>>, %mold: 
 // ALL:           %[[VAL:.*]] = fir.load %[[ELT]] : !fir.ref<i8>
 // ALL:           hlfir.yield_element %[[VAL]] : i8
 
-// SOURCE that may not be contiguous: the SOURCE element and the byte offset
-// of each result element are computed.
+// SOURCE that may not be contiguous: each SOURCE element is copied into the
+// result storage, which requires new side effects.
 func.func @test_array_split_not_contiguous(%source: !fir.box<!fir.array<?xf64>>, %mold: !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<?xi32> {
   %0 = hlfir.transfer %source, %mold : (!fir.box<!fir.array<?xf64>>, !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<?xi32>
   return %0 : !hlfir.expr<?xi32>
 }
 // ALL-LABEL: func.func @test_array_split_not_contiguous(
 // ALL-SAME:    %[[SOURCE:.*]]: !fir.box<!fir.array<?xf64>>,
-// ALL-DAG:     %[[C1:.*]] = arith.constant 1 : index
-// ALL-DAG:     %[[C2:.*]] = arith.constant 2 : index
-// ALL-DAG:     %[[C4:.*]] = arith.constant 4 : index
-// ALL:         hlfir.elemental %{{.*}} unordered : (!fir.shape<1>) -> !hlfir.expr<?xi32> {
-// ALL:         ^bb0(%[[I:.*]]: index):
-// ALL:           %[[LIN:.*]] = arith.subi %[[I]], %[[C1]] overflow<nsw, nuw> : index
-// ALL:           %[[REM:.*]] = arith.remui %[[LIN]], %[[C2]] : index
-// ALL:           %[[OFFSET:.*]] = arith.muli %[[REM]], %[[C4]] overflow<nsw, nuw> : index
-// ALL:           %[[SRCLIN:.*]] = arith.divui %[[LIN]], %[[C2]] : index
-// ALL:           %[[ELT:.*]] = hlfir.designate %[[SOURCE]] (%{{.*}})  : (!fir.box<!fir.array<?xf64>>, index) -> !fir.ref<f64>
-// ALL:           %[[BYTES:.*]] = fir.convert %[[ELT]] : (!fir.ref<f64>) -> !fir.ref<!fir.array<8xi8>>
-// ALL:           %[[BYTE:.*]] = fir.coordinate_of %[[BYTES]], %[[OFFSET]] : (!fir.ref<!fir.array<8xi8>>, index) -> !fir.ref<i8>
-// ALL:           %[[VIEW:.*]] = fir.convert %[[BYTE]] : (!fir.ref<i8>) -> !fir.ref<!fir.array<4xi8>>
-// NOSE:          hlfir.transfer %[[VIEW]], %{{.*}} : (!fir.ref<!fir.array<4xi8>>, i32) -> i32
-// SE:            fir.copy %[[VIEW]] to %{{.*}} no_overlap : !fir.ref<!fir.array<4xi8>>, !fir.ref<!fir.array<4xi8>>
+// NOSE:        hlfir.transfer %[[SOURCE]]
+// SE-DAG:      %[[C1:.*]] = arith.constant 1 : index
+// SE-DAG:      %[[C2:.*]] = arith.constant 2 : index
+// SE:          %[[DIMS:.*]]:3 = fir.box_dims %[[SOURCE]], %{{.*}} : (!fir.box<!fir.array<?xf64>>, index) -> (index, index, index)
+// SE:          %[[EXT:.*]] = arith.muli %[[DIMS]]#1, %[[C2]] overflow<nsw, nuw> : index
+// SE:          %[[SHAPE:.*]] = fir.shape %[[EXT]] : (index) -> !fir.shape<1>
+// SE:          hlfir.eval_in_mem shape %[[SHAPE]] : (!fir.shape<1>) -> !hlfir.expr<?xi32> {
+// SE:          ^bb0(%[[MEM:.*]]: !fir.ref<!fir.array<?xi32>>):
+// SE:            fir.do_loop %[[I:.*]] = %[[C1]] to %[[DIMS]]#1 step %[[C1]] unordered {
+// SE:              %[[LIN:.*]] = arith.subi %[[I]], %[[C1]] overflow<nsw, nuw> : index
+// SE:              %[[FIRST:.*]] = arith.muli %[[LIN]], %[[C2]] overflow<nsw, nuw> : index
+// SE:              %[[DST:.*]] = fir.coordinate_of %[[MEM]], %[[FIRST]] : (!fir.ref<!fir.array<?xi32>>, index) -> !fir.ref<i32>
+// SE:              %[[ELT:.*]] = hlfir.designate %[[SOURCE]] (%{{.*}})  : (!fir.box<!fir.array<?xf64>>, index) -> !fir.ref<f64>
+// SE:              %[[SRCBYTES:.*]] = fir.convert %[[ELT]] : (!fir.ref<f64>) -> !fir.ref<!fir.array<8xi8>>
+// SE:              %[[DSTBYTES:.*]] = fir.convert %[[DST]] : (!fir.ref<i32>) -> !fir.ref<!fir.array<8xi8>>
+// SE:              fir.copy %[[SRCBYTES]] to %[[DSTBYTES]] no_overlap : !fir.ref<!fir.array<8xi8>>, !fir.ref<!fir.array<8xi8>>
+
+func.func @test_array_split_not_contiguous_rank2_char(%source: !fir.box<!fir.array<?x?xf64>>, %mold: !fir.ref<!fir.array<1x!fir.char<1,4>>>) -> !hlfir.expr<?x!fir.char<1,4>> {
+  %0 = hlfir.transfer %source, %mold : (!fir.box<!fir.array<?x?xf64>>, !fir.ref<!fir.array<1x!fir.char<1,4>>>) -> !hlfir.expr<?x!fir.char<1,4>>
+  return %0 : !hlfir.expr<?x!fir.char<1,4>>
+}
+// ALL-LABEL: func.func @test_array_split_not_contiguous_rank2_char(
+// ALL-SAME:    %[[SOURCE:.*]]: !fir.box<!fir.array<?x?xf64>>,
+// NOSE:        hlfir.transfer %[[SOURCE]]
+// SE-DAG:      %[[C1:.*]] = arith.constant 1 : index
+// SE-DAG:      %[[C2:.*]] = arith.constant 2 : index
+// SE-DAG:      %[[C4:.*]] = arith.constant 4 : index
+// SE:          %[[DIMS0:.*]]:3 = fir.box_dims %[[SOURCE]], %{{.*}} : (!fir.box<!fir.array<?x?xf64>>, index) -> (index, index, index)
+// SE:          %[[DIMS1:.*]]:3 = fir.box_dims %[[SOURCE]], %{{.*}} : (!fir.box<!fir.array<?x?xf64>>, index) -> (index, index, index)
+// SE:          hlfir.eval_in_mem shape %{{.*}} typeparams %[[C4]] : (!fir.shape<1>, index) -> !hlfir.expr<?x!fir.char<1,4>> {
+// SE:          ^bb0(%[[MEM:.*]]: !fir.ref<!fir.array<?x!fir.char<1,4>>>):
+// SE:            fir.do_loop %[[J:.*]] = %[[C1]] to %[[DIMS1]]#1 step %[[C1]] unordered {
+// SE:              fir.do_loop %[[I:.*]] = %[[C1]] to %[[DIMS0]]#1 step %[[C1]] unordered {
+// SE:                %[[J0:.*]] = arith.subi %[[J]], %[[C1]] overflow<nsw, nuw> : index
+// SE:                %[[COL:.*]] = arith.muli %[[J0]], %[[DIMS0]]#1 overflow<nsw, nuw> : index
+// SE:                %[[I0:.*]] = arith.subi %[[I]], %[[C1]] overflow<nsw, nuw> : index
+// SE:                %[[LIN:.*]] = arith.addi %[[COL]], %[[I0]] overflow<nsw, nuw> : index
+// SE:                %[[FIRST:.*]] = arith.muli %[[LIN]], %[[C2]] overflow<nsw, nuw> : index
+// SE:                %[[DST:.*]] = fir.coordinate_of %[[MEM]], %[[FIRST]] : (!fir.ref<!fir.array<?x!fir.char<1,4>>>, index) -> !fir.ref<!fir.char<1,4>>
+// SE:                %[[ELT:.*]] = hlfir.designate %[[SOURCE]] (%{{.*}}, %{{.*}})  : (!fir.box<!fir.array<?x?xf64>>, index, index) -> !fir.ref<f64>
+// SE:                %[[SRCBYTES:.*]] = fir.convert %[[ELT]] : (!fir.ref<f64>) -> !fir.ref<!fir.array<8xi8>>
+// SE:                %[[DSTBYTES:.*]] = fir.convert %[[DST]] : (!fir.ref<!fir.char<1,4>>) -> !fir.ref<!fir.array<8xi8>>
+// SE:                fir.copy %[[SRCBYTES]] to %[[DSTBYTES]] no_overlap : !fir.ref<!fir.array<8xi8>>, !fir.ref<!fir.array<8xi8>>
 
 // A unit stride section of a contiguous array is contiguous: it is addressed
 // as an array of result elements from its first element.
@@ -315,11 +343,12 @@ func.func @test_array_split_strided_section(%arg0: !fir.ref<!fir.array<?xf64>>, 
   return %0 : !hlfir.expr<?xi32>
 }
 // ALL-LABEL: func.func @test_array_split_strided_section(
-// ALL-NOT:     fir.box_addr
-// ALL:         hlfir.elemental %{{.*}} unordered : (!fir.shape<1>) -> !hlfir.expr<?xi32> {
-// ALL:           arith.remui
-// ALL:           arith.divui
-// ALL:           hlfir.designate %{{.*}} (%{{.*}})  : (!fir.box<!fir.array<?xf64>>, index) -> !fir.ref<f64>
+// NOSE:        hlfir.transfer
+// SE-NOT:      fir.box_addr
+// SE:          hlfir.eval_in_mem
+// SE:            fir.do_loop
+// SE:              hlfir.designate %{{.*}} (%{{.*}})  : (!fir.box<!fir.array<?xf64>>, index) -> !fir.ref<f64>
+// SE:              fir.copy %{{.*}} to %{{.*}} no_overlap : !fir.ref<!fir.array<8xi8>>, !fir.ref<!fir.array<8xi8>>
 
 // A section of an array that may not be contiguous may not be contiguous.
 func.func @test_array_split_section_of_box(%arg0: !fir.box<!fir.array<?xf64>>, %lo: index, %hi: index, %mold: !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<?xi32> {
@@ -332,11 +361,12 @@ func.func @test_array_split_section_of_box(%arg0: !fir.box<!fir.array<?xf64>>, %
   return %0 : !hlfir.expr<?xi32>
 }
 // ALL-LABEL: func.func @test_array_split_section_of_box(
-// ALL-NOT:     fir.box_addr
-// ALL:         hlfir.elemental %{{.*}} unordered : (!fir.shape<1>) -> !hlfir.expr<?xi32> {
-// ALL:           arith.remui
-// ALL:           arith.divui
-// ALL:           hlfir.designate %{{.*}} (%{{.*}})  : (!fir.box<!fir.array<?xf64>>, index) -> !fir.ref<f64>
+// NOSE:        hlfir.transfer
+// SE-NOT:      fir.box_addr
+// SE:          hlfir.eval_in_mem
+// SE:            fir.do_loop
+// SE:              hlfir.designate %{{.*}} (%{{.*}})  : (!fir.box<!fir.array<?xf64>>, index) -> !fir.ref<f64>
+// SE:              fir.copy %{{.*}} to %{{.*}} no_overlap : !fir.ref<!fir.array<8xi8>>, !fir.ref<!fir.array<8xi8>>
 
 // SOURCE type less aligned than the result type: the contiguous SOURCE is also
 // addressed as an array of result elements.
