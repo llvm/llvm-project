@@ -160,8 +160,7 @@ public:
                bool IsCS)
       : Opts(Opts), M(M), Options(Options), TT(M.getTargetTriple()),
         Policy(InstrProfTargetPolicy::get(TT)), IsCS(IsCS), GetTLI(GetTLI),
-        DataReferencedByCode(Policy.HasRuntime && profDataReferencedByCode(M)) {
-  }
+        DataReferencedByCode(profDataReferencedByCode(M)) {}
 
   bool lower();
 
@@ -176,8 +175,6 @@ private:
 
   std::function<const TargetLibraryInfo &(Function &F)> GetTLI;
 
-  /// Code refers to the data variables. Only value profiling does, and it
-  /// needs a profiling runtime.
   const bool DataReferencedByCode;
 
   struct PerFunctionProfileData {
@@ -835,17 +832,11 @@ bool InstrLowerer::isRuntimeCounterRelocationEnabled() const {
   if (TT.isOSBinFormatMachO())
     return false;
 
-  // Relocation is performed by the profiling runtime at startup.
-  if (!Policy.HasRuntime)
-    return false;
-
   // Fuchsia uses runtime counter relocation by default.
   return valueOr(Opts.runtime_counter_relocation, TT.isOSFuchsia());
 }
 
 bool InstrLowerer::isSamplingEnabled() const {
-  if (!Policy.SupportsSampling)
-    return false;
   return valueOr(Opts.sampled_instrumentation, Options.Sampling);
 }
 
@@ -928,34 +919,18 @@ static bool needsRuntimeHookUnconditionally(const Triple &TT) {
   return true;
 }
 
-static bool containsIntrinsic(Module &M, Intrinsic::ID ID) {
-  if (auto *F = Intrinsic::getDeclarationIfExists(&M, ID))
-    return !F->use_empty();
-  return false;
-}
-
 /// Check if the module contains uses of any profiling intrinsics.
 static bool containsProfilingIntrinsics(Module &M) {
-  return containsIntrinsic(M, Intrinsic::instrprof_cover) ||
-         containsIntrinsic(M, Intrinsic::instrprof_increment) ||
-         containsIntrinsic(M, Intrinsic::instrprof_increment_step) ||
-         containsIntrinsic(M, Intrinsic::instrprof_timestamp) ||
-         containsIntrinsic(M, Intrinsic::instrprof_value_profile);
-}
-
-/// Check if the profile version variable claims temporal profiling.
-static bool hasTemporalProfileVersion(Module &M) {
-  auto *GV = M.getNamedGlobal(INSTR_PROF_QUOTE(INSTR_PROF_RAW_VERSION_VAR));
-  if (!GV || !GV->hasInitializer())
+  auto containsIntrinsic = [&](int ID) {
+    if (auto *F = Intrinsic::getDeclarationIfExists(&M, ID))
+      return !F->use_empty();
     return false;
-  auto *Version = dyn_cast<ConstantInt>(GV->getInitializer());
-  return Version && (Version->getZExtValue() & VARIANT_MASK_TEMPORAL_PROF);
-}
-
-/// Check if the module contains uses of any MC/DC intrinsics.
-static bool containsMCDCIntrinsics(Module &M) {
-  return containsIntrinsic(M, Intrinsic::instrprof_mcdc_parameters) ||
-         containsIntrinsic(M, Intrinsic::instrprof_mcdc_tvbitmap_update);
+  };
+  return containsIntrinsic(Intrinsic::instrprof_cover) ||
+         containsIntrinsic(Intrinsic::instrprof_increment) ||
+         containsIntrinsic(Intrinsic::instrprof_increment_step) ||
+         containsIntrinsic(Intrinsic::instrprof_timestamp) ||
+         containsIntrinsic(Intrinsic::instrprof_value_profile);
 }
 
 bool InstrLowerer::lower() {
@@ -967,43 +942,12 @@ bool InstrLowerer::lower() {
   if (!IsCS && isSamplingEnabled())
     createProfileSamplingVar(M);
 
-  if (!Policy.SupportsMCDC && containsMCDCIntrinsics(M)) {
-    M.getContext().emitError(
-        "MC/DC is not supported for profile instrumentation on this target");
-    // Drop the MC/DC intrinsics rather than lowering them into bitmaps.
-    for (Intrinsic::ID ID : {Intrinsic::instrprof_mcdc_parameters,
-                             Intrinsic::instrprof_mcdc_tvbitmap_update})
-      if (Function *F = Intrinsic::getDeclarationIfExists(&M, ID))
-        for (User *U : make_early_inc_range(F->users()))
-          cast<CallBase>(U)->eraseFromParent();
-    MadeChange = true;
-  }
-
-  // Timestamps are recorded by the profiling runtime. Without one they are
-  // erased, and the profile would claim empty temporal traces. The profile
-  // version claims them even where no timestamps are inserted, as with
-  // function entry coverage.
-  if (!Policy.HasRuntime &&
-      (containsIntrinsic(M, Intrinsic::instrprof_timestamp) ||
-       hasTemporalProfileVersion(M)))
-    M.getContext().emitError(
-        "temporal profiling is not supported on this target");
-
   bool ContainsProfiling = containsProfilingIntrinsics(M);
   GlobalVariable *CoverageNamesVar =
       M.getNamedGlobal(getCoverageUnusedNamesVarName());
   // Improve compile time by avoiding linear scans when there is no work.
   if (!ContainsProfiling && !CoverageNamesVar)
     return MadeChange;
-
-  // Reject profile correlation when the policy overrides the counter section,
-  // since the correlators find the counters in the default counter section.
-  // Debug info correlation would also give each counter a second, untyped
-  // debug description besides the typed one that the target may require.
-  if (Opts.profile_correlate && (!Policy.ZeroInitCounterSection.empty() ||
-                                 !Policy.NonZeroInitCounterSection.empty()))
-    M.getContext().emitError(
-        "profile correlation is not supported on this target");
 
   // We did not know how many value sites there would be inside
   // the instrumented function. This is counting the number of instrumented
@@ -1012,11 +956,9 @@ bool InstrLowerer::lower() {
     InstrProfCntrInstBase *FirstProfInst = nullptr;
     for (BasicBlock &BB : F) {
       for (auto I = BB.begin(), E = BB.end(); I != E; I++) {
-        if (auto *Ind = dyn_cast<InstrProfValueProfileInst>(I)) {
-          // Without a runtime the value sites are erased, not lowered.
-          if (Policy.HasRuntime)
-            computeNumValueSiteCounts(Ind);
-        } else {
+        if (auto *Ind = dyn_cast<InstrProfValueProfileInst>(I))
+          computeNumValueSiteCounts(Ind);
+        else {
           if (FirstProfInst == nullptr &&
               (isa<InstrProfIncrementInst>(I) || isa<InstrProfCoverInst>(I)))
             FirstProfInst = dyn_cast<InstrProfCntrInstBase>(I);
@@ -1034,7 +976,7 @@ bool InstrLowerer::lower() {
     }
   }
 
-  if (EnableVTableValueProfiling && Policy.HasRuntime)
+  if (EnableVTableValueProfiling)
     for (GlobalVariable &GV : M.globals())
       // Global variables with type metadata are virtual table variables.
       if (GV.hasMetadata(LLVMContext::MD_type))
@@ -1103,11 +1045,6 @@ void InstrLowerer::computeNumValueSiteCounts(InstrProfValueProfileInst *Ind) {
 }
 
 void InstrLowerer::lowerValueProfileInst(InstrProfValueProfileInst *Ind) {
-  // Value profiling is implemented as a call into the profiling runtime.
-  if (!Policy.HasRuntime) {
-    Ind->eraseFromParent();
-    return;
-  }
   // TODO: Value profiling heavily depends on the data section which is omitted
   // in lightweight mode. We need to move the value profile pointer to the
   // Counter struct to get this working.
@@ -1261,11 +1198,6 @@ void InstrLowerer::lowerCover(InstrProfCoverInst *CoverInstruction) {
 
 void InstrLowerer::lowerTimestamp(
     InstrProfTimestampInst *TimestampInstruction) {
-  // Timestamps are recorded by a call into the profiling runtime.
-  if (!Policy.HasRuntime) {
-    TimestampInstruction->eraseFromParent();
-    return;
-  }
   assert(TimestampInstruction->getIndex()->isNullValue() &&
          "timestamp probes are always the first probe for a function");
   auto &Ctx = M.getContext();
@@ -1889,16 +1821,8 @@ GlobalVariable *InstrLowerer::setupProfileSection(InstrProfInstBase *Inc,
   }
 
   Ptr->setVisibility(Visibility);
-  // Put the counters and bitmaps in their own sections so linkers can
-  // remove unneeded sections.
-  bool IsZeroInit = IPSK == IPSK_cnts && Ptr->getInitializer()->isNullValue();
-  StringRef CounterSection = IsZeroInit ? Policy.ZeroInitCounterSection
-                                        : Policy.NonZeroInitCounterSection;
-  if (IPSK == IPSK_cnts && !CounterSection.empty()) {
-    // Single-byte (cover) counters initialize to 0xFF and are set to 0 when
-    // hit, hence the separate non-zero-initialized section: a SHT_NOBITS
-    // section cannot carry an initializer.
-    Ptr->setSection(CounterSection);
+  if (IPSK == IPSK_cnts && !Policy.CounterSection.empty()) {
+    Ptr->setSection(Policy.CounterSection);
     if (Policy.RequiresExternalCounterLinkage)
       Ptr->setLinkage(GlobalValue::ExternalLinkage);
     else
@@ -2069,10 +1993,7 @@ InstrLowerer::getOrCreateRegionCounters(InstrProfCntrInstBase *Inc) {
     CompilerUsedVars.push_back(PD.RegionCounters);
   }
 
-  // Debug info correlation, which lower() rejects when the policy overrides the
-  // counter section, has already given the counter a description.
-  if (Policy.RequiresCounterDebugInfo &&
-      Opts.profile_correlate != ProfCorrelatorKind::DebugInfo) {
+  if (Policy.RequiresCounterDebugInfo) {
     // Describe the counter array in debug info so the backend can derive a
     // type for it.
     Function *Fn = Inc->getParent()->getParent();
@@ -2082,18 +2003,12 @@ InstrLowerer::getOrCreateRegionCounters(InstrProfCntrInstBase *Inc) {
         SP = nullptr;
       DIScope *Scope = SP ? static_cast<DIScope *>(SP) : CU;
       uint64_t NumCounters = Inc->getNumCounters()->getZExtValue();
-      // Cover (single-byte) counters are an i8 array; increment counters are
-      // i64. Describing the wrong width here produces BTF that disagrees with
-      // the section contents.
-      bool IsCover = isa<InstrProfCoverInst>(Inc);
-      uint64_t EltBits = IsCover ? 8 : 64;
       DIBuilder DB(M, true, CU);
       auto *EltTy =
-          DB.createBasicType(IsCover ? "unsigned char" : "unsigned long long",
-                             EltBits, dwarf::DW_ATE_unsigned);
+          DB.createBasicType("unsigned long long", 64, dwarf::DW_ATE_unsigned);
       auto *Subrange =
           DB.getOrCreateSubrange(0, static_cast<int64_t>(NumCounters));
-      auto *ArrayTy = DB.createArrayType(EltBits * NumCounters, EltBits, EltTy,
+      auto *ArrayTy = DB.createArrayType(64 * NumCounters, 64, EltTy,
                                          DB.getOrCreateArray({Subrange}));
       auto *GVE = DB.createGlobalVariableExpression(
           Scope, CounterPtr->getName(), /*LinkageName=*/StringRef(),
@@ -2236,11 +2151,7 @@ void InstrLowerer::createDataVariable(InstrProfCntrInstBase *Inc) {
   auto *Int16ArrayTy = ArrayType::get(Int16Ty, IPVK_Last + 1);
   auto *DataTy = getProfileDataTy();
 
-  // The function address is only consumed by value profiling, which is
-  // implemented as calls into the profiling runtime.
-  Constant *FunctionAddr =
-      Policy.HasRuntime ? getFuncAddrForProfData(Fn)
-                        : ConstantPointerNull::get(PointerType::getUnqual(Ctx));
+  Constant *FunctionAddr = getFuncAddrForProfData(Fn);
 
   Constant *Int16ArrayVals[IPVK_Last + 1];
   for (uint32_t Kind = IPVK_First; Kind <= IPVK_Last; ++Kind)

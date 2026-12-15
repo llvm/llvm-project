@@ -416,11 +416,10 @@ Makes programs 10x faster by doing Special New Thing.
   a read-only table of functions, and an indirect call is `callx` through
   the table. It is for programs that keep pointers to functions in arena.
 
-* Profile instrumentation can now be lowered for BPF. Counters are placed in
-  `.bss.prf_cnts` (`.data.prf_cnts` for single-byte coverage), which libbpf
+* Source-based code coverage (`-fprofile-instr-generate -fcoverage-mapping`)
+  can now be used for BPF. Counters are placed in `.bss.prf_cnts`, which libbpf
   turns into a map that the counters can be read back from. This requires
-  debug info (`-g`); MC/DC, temporal profiling and profile correlation are not
-  supported, and value profiling is not collected.
+  debug info (`-g`). Other profile instrumentation modes are not supported.
 
 ### Changes to the DirectX Backend
 

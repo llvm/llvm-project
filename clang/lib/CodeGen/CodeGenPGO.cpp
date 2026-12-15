@@ -1300,26 +1300,18 @@ void CodeGenPGO::setProfileVersion(llvm::Module &M) {
     uint64_t ProfileVersion =
         (INSTR_PROF_RAW_VERSION | VARIANT_MASK_BYTE_COVERAGE);
 
-    llvm::Triple TT(M.getTargetTriple());
-    llvm::InstrProfTargetPolicy Policy = llvm::InstrProfTargetPolicy::get(TT);
-    auto VersionLinkage = Policy.RequiresLocalProfileMetadata
-                              ? llvm::GlobalValue::InternalLinkage
-                              : llvm::GlobalValue::WeakAnyLinkage;
-    auto IRLevelVersionVariable =
-        new llvm::GlobalVariable(M, IntTy64, true, VersionLinkage,
-                                 llvm::Constant::getIntegerValue(
-                                     IntTy64, llvm::APInt(64, ProfileVersion)),
-                                 VarName);
+    auto IRLevelVersionVariable = new llvm::GlobalVariable(
+        M, IntTy64, true, llvm::GlobalValue::WeakAnyLinkage,
+        llvm::Constant::getIntegerValue(IntTy64,
+                                        llvm::APInt(64, ProfileVersion)),
+        VarName);
 
-    // Local linkage requires default visibility, and nothing references the
-    // variable, so keep it alive explicitly.
-    if (IRLevelVersionVariable->hasLocalLinkage())
-      CGM.addCompilerUsedGlobal(IRLevelVersionVariable);
-    else
+    IRLevelVersionVariable->setVisibility(llvm::GlobalValue::HiddenVisibility);
+    llvm::Triple TT(M.getTargetTriple());
+    if (TT.isGPU())
       IRLevelVersionVariable->setVisibility(
-          TT.isGPU() ? llvm::GlobalValue::ProtectedVisibility
-                     : llvm::GlobalValue::HiddenVisibility);
-    if (TT.supportsCOMDAT() && Policy.SupportsProfileComdat) {
+          llvm::GlobalValue::ProtectedVisibility);
+    if (TT.supportsCOMDAT()) {
       IRLevelVersionVariable->setLinkage(llvm::GlobalValue::ExternalLinkage);
       IRLevelVersionVariable->setComdat(M.getOrInsertComdat(VarName));
     }

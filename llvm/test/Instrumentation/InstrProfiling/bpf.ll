@@ -6,13 +6,6 @@
 ; RUN: opt < %s -mtriple=x86_64-unknown-linux-gnu -passes=instrprof -S \
 ; RUN:   | FileCheck %s --check-prefix=X86
 
-;; Sampling keeps its state in thread-local storage and runtime counter
-;; relocation is done by the runtime, so neither is applied.
-; RUN: opt < %s -mtriple=bpfel-unknown-unknown -passes=instrprof \
-; RUN:   -sampled-instrumentation -runtime-counter-relocation -S \
-; RUN:   | FileCheck %s --implicit-check-not=__llvm_profile_sampling \
-; RUN:       --implicit-check-not=__llvm_profile_counter_bias
-
 @__profn_foo = private constant [3 x i8] c"foo"
 
 declare void @llvm.instrprof.increment(ptr, i64, i32, i32)
