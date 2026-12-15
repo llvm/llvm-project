@@ -18,7 +18,7 @@ class CCIfStateVarArgAndArgVarArg<CCAction A>
 def CC_HexagonStack: CallingConv<[
   CCIfType<[i32,v2i16,v4i8],
     CCAssignToStack<4,4>>,
-  CCIfType<[i64,v2i32,v4i16,v8i8,v2f32],
+  CCIfType<[i64,v2i32,v4i16,v8i8],
     CCAssignToStack<8,8>>
 ]>;
 
@@ -46,9 +46,9 @@ def CC_Hexagon_Legacy: CallingConv<[
     CCAssignToReg<[R0,R1,R2,R3,R4,R5]>>,
   // Make sure to allocate any skipped 32-bit register, so it does not get
   // allocated to a subsequent 32-bit value.
-  CCIfType<[i64,v2i32,v4i16,v8i8,v2f32],
+  CCIfType<[i64,v2i32,v4i16,v8i8],
     CCCustom<"CC_SkipOdd">>,
-  CCIfType<[i64,v2i32,v4i16,v8i8,v2f32],
+  CCIfType<[i64,v2i32,v4i16,v8i8],
     CCAssignToReg<[D0,D1,D2]>>,
 
   CCDelegateTo<CC_HexagonStack>
@@ -93,9 +93,9 @@ def CC_Hexagon: CallingConv<[
     CCAssignToReg<[R0,R1,R2,R3,R4,R5]>>,
   // Make sure to allocate any skipped 32-bit register, so it does not get
   // allocated to a subsequent 32-bit value.
-  CCIfType<[i64,v2i32,v4i16,v8i8,v2f32],
+  CCIfType<[i64,v2i32,v4i16,v8i8],
     CCCustom<"CC_SkipOdd">>,
-  CCIfType<[i64,v2i32,v4i16,v8i8,v2f32],
+  CCIfType<[i64,v2i32,v4i16,v8i8],
     CCAssignToReg<[D0,D1,D2]>>,
 
   // HVX 64-byte mode
@@ -176,7 +176,7 @@ def RetCC_Hexagon: CallingConv<[
     CCAssignToReg<[R0,R1]>>,
   CCIfType<[i32,v2i16,v4i8],
     CCAssignToReg<[R0,R1]>>,
-  CCIfType<[i64,v2i32,v4i16,v8i8,v2f32],
+  CCIfType<[i64,v2i32,v4i16,v8i8],
     CCAssignToReg<[D0]>>,
 
   // HVX 64-byte mode
