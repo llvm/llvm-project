@@ -32,7 +32,7 @@ export void test_subscript(int v) {
 
 // A variable subscript indexes by the element type, not by the vector type.
 // CHECK-LABEL: define {{.*}}void @{{.*}}test_dynamic
-// CHECK: [[ELT:%.*]] = getelementptr i32, ptr addrspace(3) @gs, i32 %{{.*}}
+// CHECK: [[ELT:%.*]] = getelementptr [4 x i8], ptr addrspace(3) @gs, i32 %{{.*}}
 // CHECK: atomicrmw add ptr addrspace(3) [[ELT]], i32 %{{.*}} syncscope("workgroup") monotonic
 export void test_dynamic(int i, int v) {
   __builtin_hlsl_interlocked_add(gs[i], v);
@@ -47,9 +47,9 @@ export void test_cmpstore(int cmp, int v) {
 
 // An element of a buffer element gets the byte offset of the component.
 // CHECK-LABEL: define {{.*}}void @{{.*}}test_resource
-// DXCHECK:  [[ELT:%.*]] = getelementptr i32, ptr %{{.*}}, i32 2
+// DXCHECK:  [[ELT:%.*]] = getelementptr i8, ptr %{{.*}}, i32 8
 // DXCHECK:  cmpxchg ptr [[ELT]], i32 %{{.*}}, i32 %{{.*}} syncscope("device") monotonic monotonic
-// SPVCHECK: [[ELT:%.*]] = getelementptr i32, ptr addrspace(11) %{{.*}}, i32 2
+// SPVCHECK: [[ELT:%.*]] = getelementptr i8, ptr addrspace(11) %{{.*}}, i32 8
 // SPVCHECK: cmpxchg ptr addrspace(11) [[ELT]], i32 %{{.*}}, i32 %{{.*}} syncscope("device") monotonic monotonic
 export void test_resource(int cmp, int v) {
   __builtin_hlsl_interlocked_compare_store(Buf[0].z, cmp, v);

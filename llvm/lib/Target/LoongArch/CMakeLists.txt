@@ -13,10 +13,17 @@ llvm_tablegen(LoongArchGenRegisterInfo.inc -gen-register-info)
 llvm_tablegen(LoongArchGenSDNodeInfo.inc -gen-sd-node-info)
 llvm_tablegen(LoongArchGenSubtargetInfo.inc -gen-subtarget)
 
+set(LLVM_TARGET_DEFINITIONS LoongArchOptions.td)
+llvm_tablegen(LoongArchOptions.inc -gen-opt-parser-defs)
+
+set(LLVM_TARGET_DEFINITIONS MCTargetDesc/LoongArchMCOptions.td)
+llvm_tablegen(LoongArchMCOptions.inc -gen-opt-parser-defs)
+
 add_public_tablegen_target(LoongArchCommonTableGen)
 
 add_llvm_target(LoongArchCodeGen
   LoongArchAsmPrinter.cpp
+  LoongArchCodeGenPassBuilder.cpp
   LoongArchDeadRegisterDefinitions.cpp
   LoongArchExpandAtomicPseudoInsts.cpp
   LoongArchExpandPseudoInsts.cpp
@@ -45,6 +52,8 @@ add_llvm_target(LoongArchCodeGen
   LoongArchDesc
   LoongArchInfo
   MC
+  Option
+  Passes
   Scalar
   SelectionDAG
   Support

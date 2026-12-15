@@ -250,3 +250,25 @@ class TestFrameVarDILAssignment(TestBase):
             error=True,
             substrs=["Assignment is allowed only at top level"],
         )
+
+    def test_assignment_through_sbframe(self):
+        """Assignments need the AllowVarUpdates option, which SBFrame doesn't pass."""
+        self.build()
+        (_, _, thread, _) = lldbutil.run_to_source_breakpoint(
+            self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
+        )
+        frame = thread.GetFrameAtIndex(0)
+
+        for expr in ("i = 5", "arr[0] = 5", "arr[1] += 1", "iref = 5"):
+            value = frame.GetValueForVariablePath(expr)
+            value_error = value.GetError()
+            self.assertTrue(value_error.Fail(), f"{expr!r} should fail")
+
+            error_str = value_error.description
+            self.assertIsNotNone(error_str)
+            self.assertIn("not allowed to update program variables", error_str)
+
+        arr = frame.FindVariable("arr")
+        self.assertEqual(arr.GetChildAtIndex(0).signed, 1)
+        self.assertEqual(arr.GetChildAtIndex(1).signed, 2)
+        self.assertEqual(frame.FindVariable("i").signed, 1)
