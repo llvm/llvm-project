@@ -45,6 +45,26 @@ MlirStringRef mlirPDLAttributeTypeGetName(void) {
 }
 
 //===---------------------------------------------------------------------===//
+// BlockType
+//===---------------------------------------------------------------------===//
+
+bool mlirTypeIsAPDLBlockType(MlirType type) {
+  return isa<pdl::BlockType>(unwrap(type));
+}
+
+MlirTypeID mlirPDLBlockTypeGetTypeID(void) {
+  return wrap(pdl::BlockType::getTypeID());
+}
+
+MlirType mlirPDLBlockTypeGet(MlirContext ctx) {
+  return wrap(pdl::BlockType::get(unwrap(ctx)));
+}
+
+MlirStringRef mlirPDLBlockTypeGetName(void) {
+  return wrap(pdl::BlockType::name);
+}
+
+//===---------------------------------------------------------------------===//
 // OperationType
 //===---------------------------------------------------------------------===//
 
@@ -86,6 +106,26 @@ MlirStringRef mlirPDLRangeTypeGetName(void) {
 
 MlirType mlirPDLRangeTypeGetElementType(MlirType type) {
   return wrap(cast<pdl::RangeType>(unwrap(type)).getElementType());
+}
+
+//===---------------------------------------------------------------------===//
+// RegionType
+//===---------------------------------------------------------------------===//
+
+bool mlirTypeIsAPDLRegionType(MlirType type) {
+  return isa<pdl::RegionType>(unwrap(type));
+}
+
+MlirTypeID mlirPDLRegionTypeGetTypeID(void) {
+  return wrap(pdl::RegionType::getTypeID());
+}
+
+MlirType mlirPDLRegionTypeGet(MlirContext ctx) {
+  return wrap(pdl::RegionType::get(unwrap(ctx)));
+}
+
+MlirStringRef mlirPDLRegionTypeGetName(void) {
+  return wrap(pdl::RegionType::name);
 }
 
 //===---------------------------------------------------------------------===//
