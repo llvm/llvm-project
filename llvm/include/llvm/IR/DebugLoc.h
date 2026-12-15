@@ -419,7 +419,10 @@ public:
   LLVM_ABI unsigned getNumLayers() const;
   LLVM_ABI DILayerLoc *getLayer(unsigned I) const;
 
-  LLVM_ABI static bool isPseudoProbeDiscriminator(unsigned Discriminator);
+  /// See: DILocation::isPseudoProbeDiscriminator
+  inline static bool isPseudoProbeDiscriminator(unsigned Discriminator) {
+    return ((Discriminator & 0x7) == 0x7) && (Discriminator & 0xFFFFFFF8);
+  }
 
   /// Return the masked discriminator value for an input discrimnator value D
   /// (i.e. zero out the (B+1)-th and above bits for D (B is 0-base).
