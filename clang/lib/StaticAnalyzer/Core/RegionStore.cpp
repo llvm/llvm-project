@@ -1303,8 +1303,7 @@ void InvalidateRegionsWorker::VisitCluster(const MemRegion *baseR,
   if (isa<AllocaRegion, SymbolicRegion>(baseR)) {
     // Invalidate the region by setting its default value to
     // conjured symbol. The type of the symbol is irrelevant.
-    DefinedOrUnknownSVal V =
-        svalBuilder.conjureSymbolVal(Ctx.IntTy, baseR);
+    DefinedOrUnknownSVal V = svalBuilder.conjureSymbolVal(Ctx.IntTy, baseR);
     B = B.addBinding(baseR, BindingKey::Default, V);
     return;
   }
@@ -1325,8 +1324,7 @@ void InvalidateRegionsWorker::VisitCluster(const MemRegion *baseR,
   if (T->isRecordType()) {
     // Invalidate the region by setting its default value to
     // conjured symbol. The type of the symbol is irrelevant.
-    DefinedOrUnknownSVal V =
-        svalBuilder.conjureSymbolVal(Ctx.IntTy, baseR);
+    DefinedOrUnknownSVal V = svalBuilder.conjureSymbolVal(Ctx.IntTy, baseR);
     B = B.addBinding(baseR, BindingKey::Default, V);
     return;
   }
@@ -1393,14 +1391,13 @@ void InvalidateRegionsWorker::VisitCluster(const MemRegion *baseR,
     }
   conjure_default:
       // Set the default value of the array to conjured symbol.
-      DefinedOrUnknownSVal V = svalBuilder.conjureSymbolVal(
-          AT->getElementType(), baseR);
+      DefinedOrUnknownSVal V =
+          svalBuilder.conjureSymbolVal(AT->getElementType(), baseR);
       B = B.addBinding(baseR, BindingKey::Default, V);
       return;
   }
 
-  DefinedOrUnknownSVal V =
-      svalBuilder.conjureSymbolVal(T, baseR);
+  DefinedOrUnknownSVal V = svalBuilder.conjureSymbolVal(T, baseR);
   assert(SymbolManager::canSymbolicate(T) || V.isUnknown());
   B = B.addBinding(baseR, BindingKey::Direct, V);
 }
@@ -1505,10 +1502,12 @@ StoreRef RegionStoreManager::invalidateRegions(
   // TODO: This could possibly be more precise with modules.
   switch (GlobalsFilter) {
   case GFK_All:
-    B = invalidateGlobalRegion(MemRegion::GlobalInternalSpaceRegionKind, B, Invalidated);
+    B = invalidateGlobalRegion(MemRegion::GlobalInternalSpaceRegionKind, B,
+                               Invalidated);
     [[fallthrough]];
   case GFK_SystemOnly:
-    B = invalidateGlobalRegion(MemRegion::GlobalSystemSpaceRegionKind, B, Invalidated);
+    B = invalidateGlobalRegion(MemRegion::GlobalSystemSpaceRegionKind, B,
+                               Invalidated);
     [[fallthrough]];
   case GFK_None:
     break;

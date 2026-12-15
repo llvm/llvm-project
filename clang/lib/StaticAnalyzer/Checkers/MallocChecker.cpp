@@ -1983,9 +1983,8 @@ ProgramStateRef MallocChecker::MallocBindRetVal(CheckerContext &C,
   unsigned Count = C.blockCount();
   SValBuilder &SVB = C.getSValBuilder();
   const StackFrame *SF = C.getPredecessor()->getStackFrame();
-  DefinedSVal RetVal =
-      isAlloca ? SVB.getAllocaRegionVal(CE, SF, Count)
-               : SVB.getConjuredHeapSymbolVal(CE->getType());
+  DefinedSVal RetVal = isAlloca ? SVB.getAllocaRegionVal(CE, SF, Count)
+                                : SVB.getConjuredHeapSymbolVal(CE->getType());
   return State->BindExpr(CE, C.getStackFrame(), RetVal);
 }
 
