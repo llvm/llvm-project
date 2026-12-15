@@ -107,11 +107,12 @@ void AMDGPUAllocateVGPRObjectsImpl::buildMarker(MachineBasicBlock &MBB,
       .addImm(Obj.Size);
 }
 
+// Super-registers too, for a 16-bit half.
 void AMDGPUAllocateVGPRObjectsImpl::markUnavailable(MCRegister Reg) {
-  for (MCRegister SubReg : TRI.subregs_inclusive(Reg)) {
-    if (!AMDGPU::VGPR_32RegClass.contains(SubReg))
+  for (MCRegister R : TRI.sub_and_superregs_inclusive(Reg)) {
+    if (!AMDGPU::VGPR_32RegClass.contains(R))
       continue;
-    unsigned Idx = TRI.getHWRegIndex(SubReg);
+    unsigned Idx = TRI.getHWRegIndex(R);
     if (Idx < NumVGPRs)
       Unavailable.set(Idx);
   }

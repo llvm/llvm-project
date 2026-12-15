@@ -11,6 +11,7 @@ declare void @ext()
 declare void @use(ptr addrspace(13))
 declare i32 @ext_args(i32, i32)
 declare void @ext_arg(i32)
+declare void @ext4(i32, i32, i32, i32)
 
 define i32 @one_object(i32 inreg %i, i32 %v) {
 ; GFX12-SDAG-LABEL: one_object:
@@ -3276,4 +3277,224 @@ exit:
   %r = load i32, ptr addrspace(13) %obj
   call void @llvm.lifetime.end.p13(ptr addrspace(13) %obj)
   ret i32 %r
+}
+
+; The call's arguments go in v0-v3, over the object, which ended just before:
+; the accesses stay ahead of the end, and the argument copies after it.
+define void @call_args_after_end(ptr addrspace(1) inreg %gp, ptr addrspace(1) inreg %out, i32 inreg %i, i32 %v) {
+; GFX12-SDAG-LABEL: call_args_after_end:
+; GFX12-SDAG:       ; %bb.0:
+; GFX12-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX12-SDAG-NEXT:    s_wait_expcnt 0x0
+; GFX12-SDAG-NEXT:    s_wait_samplecnt 0x0
+; GFX12-SDAG-NEXT:    s_wait_bvhcnt 0x0
+; GFX12-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX12-SDAG-NEXT:    s_mov_b32 s17, s33
+; GFX12-SDAG-NEXT:    s_mov_b32 s33, s32
+; GFX12-SDAG-NEXT:    s_or_saveexec_b32 s18, -1
+; GFX12-SDAG-NEXT:    scratch_store_b32 off, v40, s33 ; 4-byte Folded Spill
+; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-SDAG-NEXT:    s_mov_b32 exec_lo, s18
+; GFX12-SDAG-NEXT:    v_writelane_b32 v40, s17, 2
+; GFX12-SDAG-NEXT:    v_writelane_b32 v40, s30, 0
+; GFX12-SDAG-NEXT:    s_add_co_i32 s32, s32, 16
+; GFX12-SDAG-NEXT:    v_writelane_b32 v40, s31, 1
+; GFX12-SDAG-NEXT:    v_mov_b32_e32 v5, 0
+; GFX12-SDAG-NEXT:    ; VGPR lifetime start: v[1:4]
+; GFX12-SDAG-NEXT:    global_load_b32 v6, v5, s[0:1]
+; GFX12-SDAG-NEXT:    s_lshl2_add_u32 s0, s16, 4
+; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-SDAG-NEXT:    s_lshr_b32 m0, s0, 2
+; GFX12-SDAG-NEXT:    s_getpc_b64 s[0:1]
+; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-SDAG-NEXT:    s_sext_i32_i16 s1, s1
+; GFX12-SDAG-NEXT:    s_add_co_u32 s0, s0, ext4@gotpcrel32@lo+12
+; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-SDAG-NEXT:    s_add_co_ci_u32 s1, s1, ext4@gotpcrel32@hi+24
+; GFX12-SDAG-NEXT:    s_load_b64 s[0:1], s[0:1], 0x0
+; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
+; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v0, v6
+; GFX12-SDAG-NEXT:    s_mov_b32 m0, 2
+; GFX12-SDAG-NEXT:    v_movrels_b32_e32 v6, v0
+; GFX12-SDAG-NEXT:    ; VGPR lifetime end: v[1:4]
+; GFX12-SDAG-NEXT:    v_dual_mov_b32 v1, v0 :: v_dual_mov_b32 v2, v0
+; GFX12-SDAG-NEXT:    v_mov_b32_e32 v3, v0
+; GFX12-SDAG-NEXT:    global_store_b32 v5, v6, s[2:3]
+; GFX12-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX12-SDAG-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-SDAG-NEXT:    v_readlane_b32 s30, v40, 0
+; GFX12-SDAG-NEXT:    v_readlane_b32 s31, v40, 1
+; GFX12-SDAG-NEXT:    s_mov_b32 s32, s33
+; GFX12-SDAG-NEXT:    v_readlane_b32 s0, v40, 2
+; GFX12-SDAG-NEXT:    s_or_saveexec_b32 s1, -1
+; GFX12-SDAG-NEXT:    scratch_load_b32 v40, off, s33 ; 4-byte Folded Reload
+; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-SDAG-NEXT:    s_mov_b32 exec_lo, s1
+; GFX12-SDAG-NEXT:    s_mov_b32 s33, s0
+; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
+; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX12-GISEL-LABEL: call_args_after_end:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX12-GISEL-NEXT:    s_wait_expcnt 0x0
+; GFX12-GISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX12-GISEL-NEXT:    s_wait_bvhcnt 0x0
+; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX12-GISEL-NEXT:    s_mov_b32 s17, s33
+; GFX12-GISEL-NEXT:    s_mov_b32 s33, s32
+; GFX12-GISEL-NEXT:    s_or_saveexec_b32 s18, -1
+; GFX12-GISEL-NEXT:    scratch_store_b32 off, v40, s33 ; 4-byte Folded Spill
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_mov_b32 exec_lo, s18
+; GFX12-GISEL-NEXT:    v_writelane_b32 v40, s17, 2
+; GFX12-GISEL-NEXT:    v_writelane_b32 v40, s30, 0
+; GFX12-GISEL-NEXT:    s_add_co_i32 s32, s32, 16
+; GFX12-GISEL-NEXT:    v_writelane_b32 v40, s31, 1
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v5, 0
+; GFX12-GISEL-NEXT:    ; VGPR lifetime start: v[1:4]
+; GFX12-GISEL-NEXT:    global_load_b32 v6, v5, s[0:1]
+; GFX12-GISEL-NEXT:    s_lshl_b32 s0, s16, 2
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_add_co_u32 s0, 4, s0
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s0, 2
+; GFX12-GISEL-NEXT:    s_getpc_b64 s[0:1]
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_sext_i32_i16 s1, s1
+; GFX12-GISEL-NEXT:    s_add_co_u32 s0, s0, ext4@gotpcrel32@lo+12
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_add_co_ci_u32 s1, s1, ext4@gotpcrel32@hi+24
+; GFX12-GISEL-NEXT:    s_load_b64 s[0:1], s[0:1], 0x0
+; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v6
+; GFX12-GISEL-NEXT:    s_mov_b32 m0, 2
+; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v6, v0
+; GFX12-GISEL-NEXT:    ; VGPR lifetime end: v[1:4]
+; GFX12-GISEL-NEXT:    v_dual_mov_b32 v1, v0 :: v_dual_mov_b32 v2, v0
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v3, v0
+; GFX12-GISEL-NEXT:    global_store_b32 v5, v6, s[2:3]
+; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX12-GISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-GISEL-NEXT:    v_readlane_b32 s30, v40, 0
+; GFX12-GISEL-NEXT:    v_readlane_b32 s31, v40, 1
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, s33
+; GFX12-GISEL-NEXT:    v_readlane_b32 s0, v40, 2
+; GFX12-GISEL-NEXT:    s_or_saveexec_b32 s1, -1
+; GFX12-GISEL-NEXT:    scratch_load_b32 v40, off, s33 ; 4-byte Folded Reload
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_mov_b32 exec_lo, s1
+; GFX12-GISEL-NEXT:    s_mov_b32 s33, s0
+; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX942-SDAG-LABEL: call_args_after_end:
+; GFX942-SDAG:       ; %bb.0:
+; GFX942-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX942-SDAG-NEXT:    s_mov_b32 s17, s33
+; GFX942-SDAG-NEXT:    s_mov_b32 s33, s32
+; GFX942-SDAG-NEXT:    s_or_saveexec_b64 s[18:19], -1
+; GFX942-SDAG-NEXT:    scratch_store_dword off, v40, s33 ; 4-byte Folded Spill
+; GFX942-SDAG-NEXT:    s_mov_b64 exec, s[18:19]
+; GFX942-SDAG-NEXT:    v_writelane_b32 v40, s17, 2
+; GFX942-SDAG-NEXT:    v_writelane_b32 v40, s30, 0
+; GFX942-SDAG-NEXT:    s_add_i32 s32, s32, 16
+; GFX942-SDAG-NEXT:    s_nop 0
+; GFX942-SDAG-NEXT:    v_writelane_b32 v40, s31, 1
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v5, 0
+; GFX942-SDAG-NEXT:    global_load_dword v6, v5, s[0:1]
+; GFX942-SDAG-NEXT:    s_getpc_b64 s[0:1]
+; GFX942-SDAG-NEXT:    s_add_u32 s0, s0, ext4@gotpcrel32@lo+4
+; GFX942-SDAG-NEXT:    s_addc_u32 s1, s1, ext4@gotpcrel32@hi+12
+; GFX942-SDAG-NEXT:    s_load_dwordx2 s[0:1], s[0:1], 0x0
+; GFX942-SDAG-NEXT:    s_lshl2_add_u32 s16, s16, 4
+; GFX942-SDAG-NEXT:    s_lshr_b32 s16, s16, 2
+; GFX942-SDAG-NEXT:    ; VGPR lifetime start: v[1:4]
+; GFX942-SDAG-NEXT:    s_mov_b32 s17, 2
+; GFX942-SDAG-NEXT:    s_waitcnt vmcnt(0)
+; GFX942-SDAG-NEXT:    s_set_gpr_idx_on s16, gpr_idx(DST)
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v0, v6
+; GFX942-SDAG-NEXT:    s_set_gpr_idx_off
+; GFX942-SDAG-NEXT:    s_set_gpr_idx_on s17, gpr_idx(SRC0)
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v6, v0
+; GFX942-SDAG-NEXT:    s_set_gpr_idx_off
+; GFX942-SDAG-NEXT:    ; VGPR lifetime end: v[1:4]
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v1, v0
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v2, v0
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v3, v0
+; GFX942-SDAG-NEXT:    global_store_dword v5, v6, s[2:3]
+; GFX942-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX942-SDAG-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX942-SDAG-NEXT:    v_readlane_b32 s30, v40, 0
+; GFX942-SDAG-NEXT:    v_readlane_b32 s31, v40, 1
+; GFX942-SDAG-NEXT:    s_mov_b32 s32, s33
+; GFX942-SDAG-NEXT:    v_readlane_b32 s0, v40, 2
+; GFX942-SDAG-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX942-SDAG-NEXT:    scratch_load_dword v40, off, s33 ; 4-byte Folded Reload
+; GFX942-SDAG-NEXT:    s_mov_b64 exec, s[2:3]
+; GFX942-SDAG-NEXT:    s_mov_b32 s33, s0
+; GFX942-SDAG-NEXT:    s_waitcnt vmcnt(0)
+; GFX942-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX942-GISEL-LABEL: call_args_after_end:
+; GFX942-GISEL:       ; %bb.0:
+; GFX942-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX942-GISEL-NEXT:    s_mov_b32 s17, s33
+; GFX942-GISEL-NEXT:    s_mov_b32 s33, s32
+; GFX942-GISEL-NEXT:    s_or_saveexec_b64 s[18:19], -1
+; GFX942-GISEL-NEXT:    scratch_store_dword off, v40, s33 ; 4-byte Folded Spill
+; GFX942-GISEL-NEXT:    s_mov_b64 exec, s[18:19]
+; GFX942-GISEL-NEXT:    v_writelane_b32 v40, s17, 2
+; GFX942-GISEL-NEXT:    v_writelane_b32 v40, s30, 0
+; GFX942-GISEL-NEXT:    s_add_i32 s32, s32, 16
+; GFX942-GISEL-NEXT:    s_nop 0
+; GFX942-GISEL-NEXT:    v_writelane_b32 v40, s31, 1
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v5, 0
+; GFX942-GISEL-NEXT:    global_load_dword v6, v5, s[0:1]
+; GFX942-GISEL-NEXT:    s_getpc_b64 s[0:1]
+; GFX942-GISEL-NEXT:    s_add_u32 s0, s0, ext4@gotpcrel32@lo+4
+; GFX942-GISEL-NEXT:    s_addc_u32 s1, s1, ext4@gotpcrel32@hi+12
+; GFX942-GISEL-NEXT:    s_lshl_b32 s16, s16, 2
+; GFX942-GISEL-NEXT:    s_load_dwordx2 s[0:1], s[0:1], 0x0
+; GFX942-GISEL-NEXT:    s_add_u32 s16, 4, s16
+; GFX942-GISEL-NEXT:    s_lshr_b32 s16, s16, 2
+; GFX942-GISEL-NEXT:    ; VGPR lifetime start: v[1:4]
+; GFX942-GISEL-NEXT:    s_mov_b32 s17, 2
+; GFX942-GISEL-NEXT:    s_waitcnt vmcnt(0)
+; GFX942-GISEL-NEXT:    s_set_gpr_idx_on s16, gpr_idx(DST)
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v0, v6
+; GFX942-GISEL-NEXT:    s_set_gpr_idx_off
+; GFX942-GISEL-NEXT:    s_set_gpr_idx_on s17, gpr_idx(SRC0)
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v6, v0
+; GFX942-GISEL-NEXT:    s_set_gpr_idx_off
+; GFX942-GISEL-NEXT:    ; VGPR lifetime end: v[1:4]
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v1, v0
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v2, v0
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v3, v0
+; GFX942-GISEL-NEXT:    global_store_dword v5, v6, s[2:3]
+; GFX942-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX942-GISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX942-GISEL-NEXT:    v_readlane_b32 s30, v40, 0
+; GFX942-GISEL-NEXT:    v_readlane_b32 s31, v40, 1
+; GFX942-GISEL-NEXT:    s_mov_b32 s32, s33
+; GFX942-GISEL-NEXT:    v_readlane_b32 s0, v40, 2
+; GFX942-GISEL-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX942-GISEL-NEXT:    scratch_load_dword v40, off, s33 ; 4-byte Folded Reload
+; GFX942-GISEL-NEXT:    s_mov_b64 exec, s[2:3]
+; GFX942-GISEL-NEXT:    s_mov_b32 s33, s0
+; GFX942-GISEL-NEXT:    s_waitcnt vmcnt(0)
+; GFX942-GISEL-NEXT:    s_setpc_b64 s[30:31]
+  %obj = alloca [4 x i32], align 4, addrspace(13)
+  call void @llvm.lifetime.start.p13(ptr addrspace(13) %obj)
+  %val = load i32, ptr addrspace(1) %gp
+  %p = getelementptr i32, ptr addrspace(13) %obj, i32 %i
+  store i32 %val, ptr addrspace(13) %p
+  %q = getelementptr i32, ptr addrspace(13) %obj, i32 1
+  %x = load i32, ptr addrspace(13) %q
+  call void @llvm.lifetime.end.p13(ptr addrspace(13) %obj)
+  store i32 %x, ptr addrspace(1) %out
+  call void @ext4(i32 %v, i32 %v, i32 %v, i32 %v)
+  ret void
 }

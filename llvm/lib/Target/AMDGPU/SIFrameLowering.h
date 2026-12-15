@@ -95,6 +95,8 @@ public:
 
   bool isSupportedStackID(TargetStackID::Value ID) const override;
 
+  TargetStackID::Value getStackIDForAlloca(const AllocaInst &AI) const override;
+
   void processFunctionBeforeFrameFinalized(
     MachineFunction &MF,
     RegScavenger *RS = nullptr) const override;

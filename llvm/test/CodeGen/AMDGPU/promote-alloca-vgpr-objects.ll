@@ -50,3 +50,24 @@ define amdgpu_kernel void @with_object(ptr addrspace(1) %out, i32 %i, i32 %v) {
   store i32 %y, ptr addrspace(1) %out
   ret void
 }
+
+; A scalable object counts for nothing here, and must not stop the pass.
+define amdgpu_kernel void @scalable_object(ptr addrspace(1) %out, i32 %i, i32 %v) {
+; CHECK-LABEL: define amdgpu_kernel void @scalable_object(
+; CHECK-SAME: ptr addrspace(1) [[OUT:%.*]], i32 [[I:%.*]], i32 [[V:%.*]]) {
+; CHECK-NEXT:    [[OBJ:%.*]] = alloca <vscale x 4 x i32>, align 16, addrspace(13)
+; CHECK-NEXT:    [[A:%.*]] = freeze <32 x i32> poison
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <32 x i32> [[A]], i32 [[V]], i32 [[I]]
+; CHECK-NEXT:    [[TMP2:%.*]] = extractelement <32 x i32> [[TMP1]], i32 [[V]]
+; CHECK-NEXT:    store i32 [[TMP2]], ptr addrspace(1) [[OUT]], align 4
+; CHECK-NEXT:    ret void
+;
+  %a = alloca [32 x i32], align 4, addrspace(5)
+  %obj = alloca <vscale x 4 x i32>, align 16, addrspace(13)
+  %p = getelementptr i32, ptr addrspace(5) %a, i32 %i
+  store i32 %v, ptr addrspace(5) %p
+  %q = getelementptr i32, ptr addrspace(5) %a, i32 %v
+  %x = load i32, ptr addrspace(5) %q
+  store i32 %x, ptr addrspace(1) %out
+  ret void
+}

@@ -1182,9 +1182,10 @@ defm : VRegIdxLoadStorePat<vt>;
 
 // The live range of an object in the VGPR ("as memory") address space, the
 // $size bytes from byte address $offset. AMDGPUPrivateObjectVGPRs gives the
-// start an implicit def and the end a killed implicit use of each register the
+// start an implicit def and the end an implicit use of each register the
 // object occupies, so register allocation leaves them alone in between. They
-// count as stores to the object, which keeps its accesses between them.
+// count as stores to the object, which keeps its accesses, and the moves those
+// expand to, between them.
 let hasSideEffects = 0, mayStore = 1, isMeta = 1, maybeAtomic = 0 in {
 def VGPR_LIFETIME_START
     : SPseudoInstSI<(outs), (ins i32imm:$offset, i32imm:$size)>;

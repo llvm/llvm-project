@@ -8163,12 +8163,11 @@ void SelectionDAGBuilder::visitIntrinsicCall(const CallInst &I,
     if (!LifetimeObject)
       return;
 
-    // Stack coloring is not enabled in O0, discard region information. An
-    // alloca outside the alloca address space need not be on the stack, so
-    // its region is kept for the target.
+    // Stack coloring is not enabled in O0, discard region information, except
+    // for an object the target allocates itself, outside the stack frame.
     if (TM.getOptLevel() == CodeGenOptLevel::None &&
-        LifetimeObject->getAddressSpace() ==
-            DAG.getDataLayout().getAllocaAddrSpace()) {
+        DAG.getSubtarget().getFrameLowering()->getStackIDForAlloca(
+            *LifetimeObject) != TargetStackID::NoAlloc) {
       return;
     }
 

@@ -26,6 +26,11 @@
     ret void
   }
 
+  define void @half_unavailable() {
+    %obj = alloca [4 x i32], align 4, addrspace(13)
+    ret void
+  }
+
   define void @aligned() {
     %small = alloca i32, align 4, addrspace(13)
     %big = alloca [4 x i32], align 16, addrspace(13)
@@ -187,6 +192,35 @@ body: |
     $m0 = COPY %2
     V_STORE_IDX_B32 %0, 0, implicit $m0, implicit $exec :: (volatile store (s32), addrspace 13)
     INLINEASM &"", 1 /* sideeffect attdialect */, 12 /* clobber */, implicit-def dead early-clobber $vgpr2
+    SI_RETURN
+...
+
+# Not on v1 either, half of which inline asm names.
+---
+name: half_unavailable
+stack:
+  - { id: 0, name: obj, size: 16, alignment: 4 }
+body: |
+  bb.0:
+    liveins: $vgpr0
+
+    ; CHECK-LABEL: name: half_unavailable
+    ; CHECK: liveins: $vgpr0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: VGPR_LIFETIME_START 8, 16 :: (store (s128) into unknown-address + 8, align 4, addrspace 13)
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+    ; CHECK-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 8
+    ; CHECK-NEXT: [[S_LSHR_B32_:%[0-9]+]]:sreg_32 = S_LSHR_B32 [[S_MOV_B32_]], 2, implicit-def dead $scc
+    ; CHECK-NEXT: $m0 = COPY [[S_LSHR_B32_]]
+    ; CHECK-NEXT: V_STORE_IDX_B32 [[COPY]], 0, implicit $m0, implicit $exec :: (volatile store (s32), addrspace 13)
+    ; CHECK-NEXT: INLINEASM &"", sideeffect attdialect, clobber, implicit-def dead early-clobber $vgpr1_lo16
+    ; CHECK-NEXT: SI_RETURN
+    %0:vgpr_32 = COPY $vgpr0
+    %1:sreg_32 = S_MOV_B32 %stack.0.obj
+    %2:sreg_32 = S_LSHR_B32 %1, 2, implicit-def dead $scc
+    $m0 = COPY %2
+    V_STORE_IDX_B32 %0, 0, implicit $m0, implicit $exec :: (volatile store (s32), addrspace 13)
+    INLINEASM &"", 1 /* sideeffect attdialect */, 12 /* clobber */, implicit-def dead early-clobber $vgpr1_lo16
     SI_RETURN
 ...
 

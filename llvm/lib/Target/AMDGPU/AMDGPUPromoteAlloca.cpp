@@ -209,7 +209,8 @@ static unsigned getMaxVGPRs(unsigned LDSBytes, const TargetMachine &TM,
     const auto *AI = dyn_cast<AllocaInst>(&I);
     if (!AI || AI->getAddressSpace() != AMDGPUAS::VGPR)
       continue;
-    if (std::optional<TypeSize> Size = AI->getAllocationSize(DL))
+    std::optional<TypeSize> Size = AI->getAllocationSize(DL);
+    if (Size && !Size->isScalable())
       ObjectBytes += alignTo(Size->getFixedValue(), 4);
   }
   return MaxVGPRs - std::min<uint64_t>(MaxVGPRs, ObjectBytes / 4);

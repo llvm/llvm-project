@@ -1043,14 +1043,15 @@ int IRTranslatorImpl::getOrCreateFrameIndex(const AllocaInst &AI) {
   int &FI = MapEntry->second;
   FI = MF->getFrameInfo().CreateStackObject(Size, AI.getAlign(), false, &AI);
 
-  // Scalable vectors and structures that contain scalable vectors may
-  // need a special StackID to distinguish them from other (fixed size)
-  // stack objects.
-  if (TySize.isScalable()) {
-    auto StackID =
-        MF->getSubtarget().getFrameLowering()->getStackIDForScalableVectors();
+  // The target may allocate the object itself. Otherwise, scalable vectors and
+  // structures that contain scalable vectors may need a special StackID to
+  // distinguish them from other (fixed size) stack objects.
+  const TargetFrameLowering *TFI = MF->getSubtarget().getFrameLowering();
+  TargetStackID::Value StackID = TFI->getStackIDForAlloca(AI);
+  if (StackID == TargetStackID::Default && TySize.isScalable())
+    StackID = TFI->getStackIDForScalableVectors();
+  if (StackID != TargetStackID::Default)
     MF->getFrameInfo().setStackID(FI, StackID);
-  }
 
   return FI;
 }
@@ -3092,12 +3093,12 @@ bool IRTranslatorImpl::translateKnownIntrinsic(const CallInst &CI,
     if (!AI || !AI->isStaticAlloca())
       return true;
 
-    // No stack colouring in O0, discard region information. An alloca outside
-    // the alloca address space need not be on the stack, so its region is kept
-    // for the target.
+    // No stack colouring in O0, discard region information, except for an
+    // object the target allocates itself, outside the stack frame.
     if ((MF->getTarget().getOptLevel() == CodeGenOptLevel::None ||
          MF->getFunction().hasOptNone()) &&
-        AI->getAddressSpace() == DL->getAllocaAddrSpace()) {
+        MF->getSubtarget().getFrameLowering()->getStackIDForAlloca(*AI) !=
+            TargetStackID::NoAlloc) {
       return true;
     }
 
