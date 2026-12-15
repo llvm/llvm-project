@@ -1133,6 +1133,15 @@ DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
       continue;
     ++NumNonGenericImages;
     StringRef Embed = Image.getString("embed-virtual-arch");
+    // Any value other than 0 or 1 is reported and keeps the virtual
+    // architecture code.
+    if (!Embed.empty() && Embed != "0" && Embed != "1") {
+      std::scoped_lock<std::mutex> Lock(WarningMutex);
+      WithColor::warning(errs(), LinkerExecutable)
+          << "invalid 'embed-virtual-arch' value '" << Embed
+          << "' in a device image for '" << Image.getArch()
+          << "'; keeping the virtual architecture code\n";
+    }
     bool KeepsVirtualArch =
         Embed.empty() ? embedsVirtualArchByDefault(Image.getOffloadKind())
                       : Embed != "0";

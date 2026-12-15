@@ -532,14 +532,34 @@ void NVPTX::Assembler::ConstructJob(Compilation &C, const JobAction &JA,
       Exec, CmdArgs, Inputs, Output));
 }
 
+/// \return the offload binary kind for \p Kind, e.g. llvm::object::OFK_Cuda
+/// for Action::OFK_Cuda.
+static llvm::object::OffloadKind
+getObjectOffloadKind(Action::OffloadKind Kind) {
+  switch (Kind) {
+  case Action::OFK_None:
+  case Action::OFK_Host:
+    return llvm::object::OFK_None;
+  case Action::OFK_Cuda:
+    return llvm::object::OFK_Cuda;
+  case Action::OFK_OpenMP:
+    return llvm::object::OFK_OpenMP;
+  case Action::OFK_HIP:
+    return llvm::object::OFK_HIP;
+  case Action::OFK_SYCL:
+    return llvm::object::OFK_SYCL;
+  }
+  llvm_unreachable("invalid offload kind");
+}
+
 /// \return true if PTX for \p InputArch, compiled for offload kind \p Kind,
 /// should be included in the fat binary. --[no-]offload-embed-virtual-arch
 /// works like --[no-]cuda-include-ptx=all, and the last option that applies to
 /// \p InputArch wins.
 static bool shouldIncludePTX(const ArgList &Args, StringRef InputArch,
                              Action::OffloadKind Kind) {
-  bool IncludePTX = llvm::object::embedsVirtualArchByDefault(
-      llvm::object::getOffloadKind(Action::GetOffloadKindName(Kind)));
+  bool IncludePTX =
+      llvm::object::embedsVirtualArchByDefault(getObjectOffloadKind(Kind));
   for (Arg *A : Args.filtered(options::OPT_cuda_include_ptx_EQ,
                               options::OPT_no_cuda_include_ptx_EQ,
                               options::OPT_offload_embed_virtual_arch,
