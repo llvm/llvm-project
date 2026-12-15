@@ -120,9 +120,9 @@
 using namespace llvm;
 
 // This must be consistent with ShadowWidthBits.
-static const Align ShadowTLSAlignment = Align(2);
+static constexpr Align ShadowTLSAlignment = Align::fromLog2(1);
 
-static const Align MinOriginAlignment = Align(4);
+static constexpr Align MinOriginAlignment = Align::fromLog2(2);
 
 // The size of TLS variables. These constants must be kept in sync with the ones
 // in dfsan.cpp.
@@ -1642,27 +1642,20 @@ bool DataFlowSanitizer::runImpl(
       // Instructions inserted below all precede this one.
       Instruction *FirstOrigInst = &F->getEntryBlock().front();
 
-      // Add callback for arguments reaching this function.
+      // Load all argument shadows and origins from TLS first, before any
+      // callback call can invoke instrumented code that overwrites TLS.
       for (auto &FArg : F->args()) {
-        Instruction *Next = &F->getEntryBlock().front();
         Value *FArgShadow = DFSF.getShadow(&FArg);
-        if (isZeroShadow(FArgShadow))
+        if (!isZeroShadow(FArgShadow) && shouldTrackOrigins())
+          DFSF.getOrigin(&FArg);
+      }
+
+      // Add callback for arguments reaching this function.
+      IRBuilder<> IRB(FirstOrigInst);
+      for (auto &FArg : F->args()) {
+        if (isZeroShadow(DFSF.getShadow(&FArg)))
           continue;
-        if (Instruction *FArgShadowInst = dyn_cast<Instruction>(FArgShadow)) {
-          Next = FArgShadowInst->getNextNode();
-        }
-        if (shouldTrackOrigins()) {
-          if (Instruction *Origin =
-                  dyn_cast<Instruction>(DFSF.getOrigin(&FArg))) {
-            // Ensure IRB insertion point is after loads for shadow and origin.
-            Instruction *OriginNext = Origin->getNextNode();
-            if (Next->comesBefore(OriginNext)) {
-              Next = OriginNext;
-            }
-          }
-        }
-        IRBuilder<> IRB(Next);
-        DFSF.addReachesFunctionCallbacksIfEnabled(IRB, *Next, &FArg);
+        DFSF.addReachesFunctionCallbacksIfEnabled(IRB, *FirstOrigInst, &FArg);
       }
 
       // Don't instrument the instrumentation inserted above; e.g. the callback
@@ -1676,7 +1669,8 @@ bool DataFlowSanitizer::runImpl(
 
     // DFSanVisitor may create new basic blocks, which confuses df_iterator.
     // Build a copy of the list before iterating over it.
-    SmallVector<BasicBlock *, 4> BBList(depth_first(&F->getEntryBlock()));
+    SmallVector<BasicBlock *, 4> BBList(from_range,
+                                        depth_first(&F->getEntryBlock()));
 
     for (BasicBlock *BB : BBList) {
       Instruction *Inst = &BB->front();
@@ -1741,8 +1735,7 @@ bool DataFlowSanitizer::runImpl(
 }
 
 Value *DFSanFunction::getArgTLS(Type *T, unsigned ArgOffset, IRBuilder<> &IRB) {
-  return IRB.CreatePtrAdd(DFS.ArgTLS, ConstantInt::get(DFS.IntptrTy, ArgOffset),
-                          "_dfsarg");
+  return IRB.CreatePtrAddWithUnsignedOffset(DFS.ArgTLS, ArgOffset, "_dfsarg");
 }
 
 Value *DFSanFunction::getRetvalTLS(Type *T, IRBuilder<> &IRB) {
@@ -2680,7 +2673,6 @@ void DFSanVisitor::visitCASOrRMW(Align InstAlignment, Instruction &I) {
 
   // Conservatively set data at stored addresses and return with zero shadow to
   // prevent shadow data races.
-  IRBuilder<> IRB(&I);
   Value *Addr = I.getOperand(0);
   const Align ShadowAlign = DFSF.getShadowAlign(InstAlignment);
   DFSF.storeZeroPrimitiveShadow(Addr, Size, ShadowAlign, I.getIterator());
@@ -2985,7 +2977,7 @@ void DFSanVisitor::addShadowArguments(Function &F, CallBase &CB,
           LabelVAPtr);
     }
 
-    Args.push_back(IRB.CreateStructGEP(LabelVATy, LabelVAAlloca, 0));
+    Args.push_back(LabelVAAlloca);
   }
 
   // Adds the return value shadow.
@@ -3023,7 +3015,7 @@ void DFSanVisitor::addOriginArguments(Function &F, CallBase &CB,
       IRB.CreateStore(DFSF.getOrigin(*I), OriginVAPtr);
     }
 
-    Args.push_back(IRB.CreateStructGEP(OriginVATy, OriginVAAlloca, 0));
+    Args.push_back(OriginVAAlloca);
   }
 
   // Add the return value origin.

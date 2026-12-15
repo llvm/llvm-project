@@ -95,11 +95,7 @@ void LLVMDisposeMessage(char *Message) {
 /*===-- Operations on contexts --------------------------------------------===*/
 
 static LLVMContext &getGlobalContext() {
-  static LLVMContext GlobalContext;
-  [[maybe_unused]] static bool Seeded = [] {
-    GlobalContext.getLibraryOptions().assign(cl::getCAPILibraryOptions());
-    return true;
-  }();
+  static LLVMContext GlobalContext(&cl::getCAPILibraryOptions());
   return GlobalContext;
 }
 
@@ -108,8 +104,7 @@ LLVMContextRef llvm::getGlobalContextForCAPI() {
 }
 
 LLVMContextRef LLVMContextCreate() {
-  auto *C = new LLVMContext();
-  C->getLibraryOptions().assign(cl::getCAPILibraryOptions());
+  auto *C = new LLVMContext(&cl::getCAPILibraryOptions());
   return wrap(C);
 }
 
@@ -1392,6 +1387,18 @@ LLVMMetadataRef LLVMValueAsMetadata(LLVMValueRef Val) {
   if (auto *MAV = dyn_cast<MetadataAsValue>(V))
     return wrap(MAV->getMetadata());
   return wrap(ValueAsMetadata::get(V));
+}
+
+char *LLVMPrintMetadataToString(LLVMMetadataRef MD) {
+  std::string buf;
+  raw_string_ostream os(buf);
+
+  if (unwrap(MD))
+    unwrap(MD)->print(os);
+  else
+    os << "Printing <null> Metadata";
+
+  return strdup(buf.c_str());
 }
 
 const char *LLVMGetMDString(LLVMValueRef V, unsigned *Length) {
@@ -3481,7 +3488,10 @@ struct DelayedIRBuilder {
   std::optional<IRBuilder<>> Builder;
 
   DelayedIRBuilder() = default;
-  DelayedIRBuilder(Module &M) { Builder.emplace(M); }
+  DelayedIRBuilder(Module &M) {
+    Builder.emplace(M);
+    Builder->disableGEPCanonicalization();
+  }
 
   void initUsingInsertionBlock(BasicBlock *BB) {
     if (Builder)
@@ -3491,6 +3501,7 @@ struct DelayedIRBuilder {
       if (Function *F = BB->getParent()) {
         if (Module *M = F->getParent()) {
           Builder.emplace(*M);
+          Builder->disableGEPCanonicalization();
           return;
         }
       }
@@ -3526,7 +3537,9 @@ LLVMBuilderRef LLVMCreateBuilderInContext(LLVMContextRef C) {
 }
 
 LLVMBuilderRef LLVMCreateBuilder(void) {
+  LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
   return LLVMCreateBuilderInContext(getGlobalContextForCAPI());
+  LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
 }
 
 LLVMBuilderRef LLVMCreateBuilderForModule(LLVMModuleRef M) {

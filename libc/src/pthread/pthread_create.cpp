@@ -17,6 +17,7 @@
 #include "hdr/pthread_macros.h"
 #include "hdr/types/pthread_attr_t.h"
 #include "hdr/types/pthread_t.h"
+#include "src/__support/CPP/optional.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/threads/thread.h"
@@ -31,13 +32,28 @@ LLVM_LIBC_FUNCTION(int, pthread_create,
                    (pthread_t *__restrict th,
                     const pthread_attr_t *__restrict attr,
                     __pthread_start_t func, void *arg)) {
-  if (attr == nullptr)
-    attr = &DEFAULT_PTHREAD_ATTR;
+  pthread_attr_t default_attr;
+  if (attr == nullptr) {
+    default_attr = default_pthread_attr();
+    attr = &default_attr;
+  }
 
   void *stack = attr->__stack;
   size_t stacksize = attr->__stacksize;
   size_t guardsize = attr->__guardsize;
   int detachstate = attr->__detachstate;
+
+  cpp::optional<SchedParameters> sched_params;
+  switch (attr->__inheritsched) {
+  case PTHREAD_INHERIT_SCHED:
+    break;
+  case PTHREAD_EXPLICIT_SCHED:
+    sched_params = cpp::optional<SchedParameters>(
+        SchedParameters{attr->__schedpolicy, attr->__schedparam});
+    break;
+  default:
+    return EINVAL;
+  }
 
   if (stacksize && stacksize < PTHREAD_STACK_MIN)
     return EINVAL;
@@ -53,8 +69,9 @@ LLVM_LIBC_FUNCTION(int, pthread_create,
   // universal, not sure a pthread requirement).
 
   auto *thread = reinterpret_cast<LIBC_NAMESPACE::Thread *>(th);
-  int result = thread->run(func, arg, stack, stacksize, guardsize,
-                           detachstate == PTHREAD_CREATE_DETACHED);
+  int result =
+      thread->run(func, arg, stack, stacksize, guardsize,
+                  detachstate == PTHREAD_CREATE_DETACHED, sched_params);
   if (result != 0 && result != EPERM && result != EINVAL)
     return EAGAIN;
   return result;

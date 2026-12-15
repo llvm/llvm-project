@@ -28,7 +28,6 @@
 #include "llvm/Frontend/OpenMP/DirectiveNameParser.h"
 #include "llvm/Frontend/OpenMP/OMPAssume.h"
 #include "llvm/Frontend/OpenMP/OMPContext.h"
-#include <climits>
 #include <optional>
 
 using namespace clang;
@@ -747,8 +746,7 @@ Parser::DeclGroupPtrTy
 Parser::ParseOMPDeclareSimdClauses(Parser::DeclGroupPtrTy Ptr,
                                    CachedTokens &Toks, SourceLocation Loc) {
   PP.EnterToken(Tok, /*IsReinject*/ true);
-  PP.EnterTokenStream(Toks, /*DisableMacroExpansion=*/true,
-                      /*IsReinject*/ true);
+  PP.EnterTokenStream(Toks, TokenStreamMode::Reinject);
   // Consume the previously pushed token.
   ConsumeAnyToken(/*ConsumeCodeCompletionTok=*/true);
   ConsumeAnyToken(/*ConsumeCodeCompletionTok=*/true);
@@ -1340,8 +1338,7 @@ void Parser::ParseOMPDeclareVariantClauses(Parser::DeclGroupPtrTy Ptr,
                                            SourceLocation Loc) {
   llvm::omp::Version OMPVersion = Actions.getLangOpts().getOpenMPVersion();
   PP.EnterToken(Tok, /*IsReinject*/ true);
-  PP.EnterTokenStream(Toks, /*DisableMacroExpansion=*/true,
-                      /*IsReinject*/ true);
+  PP.EnterTokenStream(Toks, TokenStreamMode::Reinject);
   // Consume the previously pushed token.
   ConsumeAnyToken(/*ConsumeCodeCompletionTok=*/true);
   ConsumeAnyToken(/*ConsumeCodeCompletionTok=*/true);
@@ -2736,10 +2733,9 @@ StmtResult Parser::ParseOpenMPDeclarativeOrExecutableDirective(
       // was specified without an associated directive variant. Only
       // 'otherwise' (or the deprecated 'default') has no context selectors.
       unsigned NumClauses = TraitInfos.size();
-      if (llvm::none_of(TraitInfos, [](const OMPTraitInfo *TI) {
-            return TI->Sets.empty();
-          }))
-        TraitInfos.push_back(&ASTContext.getNewOMPTraitInfo());
+      bool HasOtherwise = llvm::any_of(
+          TraitInfos, [](const OMPTraitInfo *TI) { return TI->Sets.empty(); });
+      unsigned NumVariants = NumClauses + (HasOtherwise ? 0 : 1);
 
       // Reuse the normal metadirective variant parse per clause so every
       // variant is a complete directive node with its own body and its own
@@ -2747,7 +2743,7 @@ StmtResult Parser::ParseOpenMPDeclarativeOrExecutableDirective(
       // reported once per variant.
       SmallVector<Stmt *, 4> Variants;
       bool HasError = false;
-      for (unsigned I : llvm::seq<unsigned>(TraitInfos.size())) {
+      for (unsigned I : llvm::seq<unsigned>(NumVariants)) {
         bool HasDirective = false;
         if (I < NumClauses) {
           OpenMPClauseKind CKind = getOpenMPClauseKind(PP.getSpelling(Tok));
@@ -2764,7 +2760,7 @@ StmtResult Parser::ParseOpenMPDeclarativeOrExecutableDirective(
         }
         // Re-parse the directive and body for every variant but the last.
         std::optional<TentativeParsingAction> VariantTPA;
-        if (I + 1 < TraitInfos.size())
+        if (I + 1 < NumVariants)
           VariantTPA.emplace(*this, /*Unannotated=*/true);
 
         StmtResult Variant;
@@ -3439,6 +3435,7 @@ OMPClause *Parser::ParseOpenMPClause(OpenMPDirectiveKind DKind,
   case OMPC_atomic_default_mem_order:
   case OMPC_at:
   case OMPC_severity:
+  case OMPC_memscope:
   case OMPC_bind:
     // OpenMP [2.14.3.1, Restrictions]
     //  Only a single default clause may be specified on a parallel, task or

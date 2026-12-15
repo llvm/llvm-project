@@ -28,6 +28,7 @@ def GLSL_std_450 : InstructionSet<1>;
 def SPV_AMD_shader_trinary_minmax : InstructionSet<2>;
 def NonSemantic_Shader_DebugInfo_100 : InstructionSet<3>;
 def NonSemantic_AuxData : InstructionSet<4>;
+def NonSemantic_DebugBreak : InstructionSet<5>;
 
 // Define various builtin groups
 def BuiltinGroup : GenericEnum {
@@ -209,6 +210,17 @@ class NonSemanticExtInst<string name, bits<32> value> {
   bits<32> Value = value;
 }
 
+def NonSemanticDebugBreakExtInst : GenericEnum {
+  let FilterClass = "NonSemanticDebugBreakExtInst";
+  let NameField = "Name";
+  let ValueField = "Value";
+}
+class NonSemanticDebugBreakExtInst<string name, bits<32> value> {
+  string Name = name;
+  bits<32> Value = value;
+}
+def : NonSemanticDebugBreakExtInst<"DebugBreak", 1>;
+def : ExtendedBuiltin<"DebugBreak", NonSemantic_DebugBreak, 1>;
 // Multiclass used to define at the same time both a demangled builtin record
 // and a corresponding extended builtin record.
 multiclass DemangledExtendedBuiltin<string name, InstructionSet set, int number, bits<8> minNumArgs = 1, bits<8> maxNumArgs = 3> {
@@ -708,6 +720,9 @@ defm : DemangledNativeBuiltin<"__spirv_SMulExtended", GLSL_std_450, MulExtended,
 // Arithmetic builtin records:
 defm : DemangledNativeBuiltin<"__spirv_FMod", OpenCL_std, Arithmetic, 2, 2, OpFMod>;
 defm : DemangledNativeBuiltin<"__spirv_SMod", OpenCL_std, Arithmetic, 2, 2, OpSMod>;
+
+// SPV_INTEL_sigmoid builtin records:
+defm : DemangledNativeBuiltin<"__spirv_FSigmoidINTEL", OpenCL_std, Arithmetic, 1, 1, OpFSigmoidINTEL>;
 
 // cl_intel_split_work_group_barrier
 defm : DemangledNativeBuiltin<"intel_work_group_barrier_arrive", OpenCL_std, Barrier, 1, 2, OpControlBarrierArriveINTEL>;
@@ -1524,6 +1539,9 @@ defm : DemangledGetBuiltin<"__spirv_BuiltInSubgroupLeMask", OpenCL_std, Variable
 defm : DemangledGetBuiltin<"__spirv_BuiltInSubgroupLeMaskKHR", OpenCL_std, Variable, SubgroupLeMask>;
 defm : DemangledGetBuiltin<"__spirv_BuiltInSubgroupLtMask", OpenCL_std, Variable, SubgroupLtMask>;
 defm : DemangledGetBuiltin<"__spirv_BuiltInSubgroupLtMaskKHR", OpenCL_std, Variable, SubgroupLtMask>;
+defm : DemangledGetBuiltin<"__spirv_BuiltInDeviceBarrierExecutionValidINTEL", OpenCL_std, Variable, DeviceBarrierExecutionValidINTEL>;
+// Keep the old name so that __spirv_BuiltInDeviceBarrierValidINTEL is still recognized.
+defm : DemangledGetBuiltin<"__spirv_BuiltInDeviceBarrierValidINTEL", OpenCL_std, Variable, DeviceBarrierExecutionValidINTEL>;
 
 // GetQuery builtin records:
 defm : DemangledGetBuiltin<"get_local_id", OpenCL_std, GetQuery, LocalInvocationId>;

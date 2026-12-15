@@ -62,9 +62,9 @@ extern cl::opt<bolt::IdenticalCodeFolding::ICFLevel, false,
                llvm::bolt::DeprecatedICFNumericOptionParser>
     ICF;
 
-static cl::opt<bool> DynoStatsAll("dyno-stats-all",
-                                  cl::desc("print dyno stats after each stage"),
-                                  cl::Hidden, cl::cat(BoltCategory));
+cl::opt<bool> DynoStatsAll("dyno-stats-all",
+                           cl::desc("print dyno stats after each stage"),
+                           cl::Hidden, cl::cat(BoltCategory));
 
 static cl::opt<bool>
     EliminateUnreachable("eliminate-unreachable",
@@ -97,7 +97,8 @@ PrintAfterLowering("print-after-lowering",
 
 static cl::opt<bool> PrintEstimateEdgeCounts(
     "print-estimate-edge-counts",
-    cl::desc("print function after edge counts are set for no-LBR profile"),
+    cl::desc(
+        "print function after edge counts are set for a non-brstack profile"),
     cl::Hidden, cl::cat(BoltOptCategory));
 
 cl::opt<bool>
