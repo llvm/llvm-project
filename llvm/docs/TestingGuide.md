@@ -425,7 +425,10 @@ guidelines:
   end-to-end compile, so also add an IR test showing the net effect on the
   final output.
 - Prefer testing codegen optimizations on IR in the canonical form the middle
-  end produces, which better reflects what the backend sees in practice.
+  end produces, which better reflects what the backend sees in practice. You can
+  check whether your IR is in the canonical form by running the input IR through
+  `llc -check-canonical=diff ...`, which will print the changes needed to make
+  the input canonical.
 - Tests for crash fixes should still check the generated output, not just that
   `llc` doesn't crash. Checking the output also catches miscompiles in the
   same code.
