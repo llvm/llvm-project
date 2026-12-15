@@ -1003,8 +1003,6 @@ static bool tryToRecognizeTableBasedCttz(LoadInst *LI, Type *AccessType,
   if (!GEPScale.isIntN(CttzBits))
     return false;
 
-  // Only check the bits of x that can be the lowest set bit, e.g. the low 32
-  // bits when a 32-bit cttz has been widened to i64 on a zero-extended value.
   KnownBits FullKnown = computeKnownBits(X1, SimplifyQuery(DL, &DT, &AC, LI));
   KnownBits Known = FullKnown.trunc(CttzBits);
   if (Known.isZero()) // x is always 0: nothing to lower.
@@ -1032,9 +1030,10 @@ static bool tryToRecognizeTableBasedCttz(LoadInst *LI, Type *AccessType,
   }
 
   IRBuilder<> B(LI);
-  // cttz(0) is poison unless x may be zero and table[0] == InputBits.
+  // cttz(0) is poison unless x may be zero and table[0] == CttzBits.
   ConstantInt *BoolConst = B.getInt1(!DefinedForZero);
   Type *XType = B.getIntNTy(CttzBits);
+
   // Preserve nuw when high bits are zero so isKnownNonZero can look through it.
   bool HighBitsZero = FullKnown.countMinLeadingZeros() >= InputBits - CttzBits;
   Value *X = B.CreateTrunc(X1, XType, "", /*IsNUW=*/HighBitsZero);
@@ -1042,11 +1041,10 @@ static bool tryToRecognizeTableBasedCttz(LoadInst *LI, Type *AccessType,
   Value *Res = B.CreateZExtOrTrunc(Cttz, AccessType);
 
   if (!NonZero && !DefinedForZero) {
-    // If the value in elem 0 isn't the same as InputBits, we still want to
+    // If the value in elem 0 isn't the same as CttzBits, we still want to
     // produce the value from the table. Emit the select in AccessType with elem
-    // 0 unchanged, as the table's element type may be wider than the input
-    // type (and directly truncating ZeroTableElem into the input type could
-    // incorrectly drop bits).
+    // 0 unchanged, as the table's element type may be wider than CttzBits (and
+    // directly truncating ZeroTableElem to it could incorrectly drop bits).
     auto Cmp = B.CreateICmpEQ(X, ConstantInt::get(XType, 0));
     Res = B.CreateSelect(Cmp, ZeroTableElem, Res);
 

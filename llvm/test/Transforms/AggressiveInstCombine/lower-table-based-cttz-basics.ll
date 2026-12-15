@@ -864,6 +864,52 @@ entry:
   ret i32 %0
 }
 
+define i32 @ctz2_widened_index_no_select(i64 %x) {
+; CHECK-LABEL: @ctz2_widened_index(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = trunc i64 [[X:%.*]] to i32
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.cttz.i32(i32 [[TMP0]], i1 false)
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
+; CHECK-NEXT:    [[CONV:%.*]] = sext i16 [[TMP2]] to i32
+; CHECK-NEXT:    ret i32 [[CONV]]
+;
+entry:
+  %sub = sub i64 0, %x
+  %and = and i64 %x, %sub
+  %mul = mul i64 %and, 72416175
+  %shr = lshr i64 %mul, 26
+  %idx = and i64 %shr, 63
+  %arrayidx = getelementptr inbounds nuw [64 x i16], ptr @ctz2.table, i64 0, i64 %idx
+  %0 = load i16, ptr %arrayidx, align 2
+  %conv = sext i16 %0 to i32
+  ret i32 %conv
+}
+
+@ctz2_zero64.table = internal unnamed_addr constant [64 x i16] [i16 64, i16 0, i16 1, i16 12, i16 2, i16 6, i16 0, i16 13, i16 3, i16 0, i16 7, i16 0, i16 0, i16 0, i16 0, i16 14, i16 10, i16 4, i16 0, i16 0, i16 8, i16 0, i16 0, i16 25, i16 0, i16 0, i16 0, i16 0, i16 0, i16 21, i16 27, i16 15, i16 31, i16 11, i16 5, i16 0, i16 0, i16 0, i16 0, i16 0, i16 9, i16 0, i16 0, i16 24, i16 0, i16 0, i16 20, i16 26, i16 30, i16 0, i16 0, i16 0, i16 0, i16 23, i16 0, i16 19, i16 29, i16 0, i16 22, i16 18, i16 28, i16 17, i16 16, i16 0], align 2
+
+define i32 @ctz2_widened_index_zero64_select(i64 %x) {
+; CHECK-LABEL: @ctz2_widened_index_zero64(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = trunc i64 [[X:%.*]] to i32
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.cttz.i32(i32 [[TMP0]], i1 true)
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq i32 [[TMP0]], 0
+; CHECK-NEXT:    [[TMP4:%.*]] = select i1 [[TMP3]], i16 64, i16 [[TMP2]], !prof [[PROF_1]]
+; CHECK-NEXT:    [[CONV:%.*]] = sext i16 [[TMP4]] to i32
+; CHECK-NEXT:    ret i32 [[CONV]]
+;
+entry:
+  %sub = sub i64 0, %x
+  %and = and i64 %x, %sub
+  %mul = mul i64 %and, 72416175
+  %shr = lshr i64 %mul, 26
+  %idx = and i64 %shr, 63
+  %arrayidx = getelementptr inbounds nuw [64 x i16], ptr @ctz2_zero64.table, i64 0, i64 %idx
+  %0 = load i16, ptr %arrayidx, align 2
+  %conv = sext i16 %0 to i32
+  ret i32 %conv
+}
+
 !0 = !{!"function_entry_count", i64 1000}
 ; CHECK: [[PROF_0]] = !{!"function_entry_count", i64 1000}
 ; CHECK: [[PROF_1]] = !{!"branch_weights", i32 1, i32 1048575}
