@@ -3662,8 +3662,8 @@ bool ScopeHandler::ImplicitlyTypeForwardRef(Symbol &symbol) {
 // appropriate.
 void ScopeHandler::AcquireIntrinsicProcedureFlags(Symbol &symbol) {
   if (!symbol.attrs().test(Attr::INTRINSIC)) {
-    // An explicit INTRINSIC attribute must not be turned into an implicit
-    // one; symbols that are only implicitly intrinsic are not use-associated.
+    // Keep an explicit INTRINSIC explicit so that AddUseForPublicSymbols
+    // still imports this procedure into scopes that use the module.
     SetImplicitAttr(symbol, Attr::INTRINSIC);
   }
   switch (context().intrinsics().GetIntrinsicClass(symbol.name().ToString())) {
