@@ -1995,15 +1995,20 @@ addMemoryOperands(const MachineMemOperand *MemOp, MachineInstrBuilder &MIB,
     SpvMemOp |= static_cast<uint32_t>(SPIRV::MemoryOperand::Volatile);
   if (MemOp->isNonTemporal())
     SpvMemOp |= static_cast<uint32_t>(SPIRV::MemoryOperand::Nontemporal);
-  bool IsUntypedAccess = false;
-  if (MIB->getOpcode() == SPIRV::OpLoad || MIB->getOpcode() == SPIRV::OpStore) {
+
+  bool NeedsAligned = !ST->isShader();
+  if (ST->isShader() && (MIB->getOpcode() == SPIRV::OpLoad ||
+                         MIB->getOpcode() == SPIRV::OpStore)) {
     unsigned PtrOperand = MIB->getOpcode() == SPIRV::OpLoad ? 2 : 0;
-    SPIRVTypeInst PtrType =
-        GR.getSPIRVTypeForVReg(MIB->getOperand(PtrOperand).getReg());
-    IsUntypedAccess =
-        PtrType && PtrType->getOpcode() == SPIRV::OpTypeUntypedPointerKHR;
+    Register Ptr = MIB->getOperand(PtrOperand).getReg();
+    // Vulkan requires Aligned for accesses through physical pointers.
+    // For other storage classes, e.g. StorageBuffer, since the min alignment of
+    // the resource's base address is env/implementation dependent, we
+    // can't necessarily make promises unless explicitly specified by the user
+    NeedsAligned = GR.getPointerStorageClass(Ptr) ==
+                   SPIRV::StorageClass::PhysicalStorageBufferEXT;
   }
-  if ((!ST->isShader() || IsUntypedAccess) && MemOp->getAlign().value())
+  if (NeedsAligned)
     SpvMemOp |= static_cast<uint32_t>(SPIRV::MemoryOperand::Aligned);
 
   [[maybe_unused]] MachineInstr *AliasList = nullptr;

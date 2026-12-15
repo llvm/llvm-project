@@ -577,14 +577,16 @@ SPIR-V backend, along with their descriptions and argument details.
      - `[Handle, i32 byteOffset, i32 alignment]`
      - Loads a value of type `T` from a buffer at an offset given in bytes.
        `alignment` must be a nonzero constant power of two specifying the
-       guaranteed alignment of the memory access.
+       guaranteed alignment of `byteOffset` in bytes relative to the start
+       of the resource.
        `T` must be a scalar or vector type
    * - `int_spv_resource_store_rawbuffer`
      - None
      - `[Handle, i32 byteOffset, T value, i32 alignment]`
      - Stores a value to a buffer at an offset given in bytes.
        `alignment` must be a nonzero constant power of two specifying the
-       guaranteed alignment of the memory access.
+       guaranteed alignment of `byteOffset` in bytes relative to the start
+       of the resource.
        `T` must be a scalar or vector type
    * - `int_spv_resource_store_typedbuffer`
      - void

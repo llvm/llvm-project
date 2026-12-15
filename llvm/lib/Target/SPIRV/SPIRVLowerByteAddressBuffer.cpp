@@ -7,13 +7,17 @@
 //===----------------------------------------------------------------------===//
 //
 // Lower typed raw-buffer accesses to load/stores. If SPIRV untyped pointers are
-// supported, emit them directly at the specified byte offset with appropriate
-// alignment.
+// supported, emit them directly at the specified byte offset.
 //
-// When untyped pointers aren't supported, for some load/store, create an alias
-// of the resource treating it as a runtime-sized array of the given type. For
-// now, scalarize vector types, although if we do analysis of the byte offset
-// and it's divisible by the vector size, we could use an array of vectors.
+// With typed pointers, create a view of the binding as a runtime array of
+// the accessed type when the offset's alignment permits. Scalarize vectors
+// as we can't necessarilly prove the offset is a multiple of the vector size.
+//
+// As a side note, since Byte address buffers lower to logical pointers
+// in StorageBuffer storage class in SPIRV, we interpret "alignment" as
+// relative to the buffer base.
+// For example, in Vulkan, the minimum alignment of the buffer base is
+// implementation dependent.
 //
 //===----------------------------------------------------------------------===//
 
@@ -40,33 +44,32 @@ class LowerByteAddressBuffer {
   Module &M;
   const DataLayout &DL;
   bool UseUntypedPointers;
-  DenseMap<std::pair<IntrinsicInst *, Type *>, Value *> Aliases;
+  DenseMap<std::pair<IntrinsicInst *, Type *>, Value *> Views;
 
   Value *getPointer(IRBuilder<> &B, IntrinsicInst &Access, Type *Ty,
                     Value *Offset, Align Alignment) {
     Value *Handle = Access.getArgOperand(0);
     auto *HandleFromBinding = dyn_cast<IntrinsicInst>(Handle);
-    uint64_t Size = DL.getTypeAllocSize(Ty).getFixedValue();
     if (!UseUntypedPointers && HandleFromBinding &&
         HandleFromBinding->getIntrinsicID() ==
             Intrinsic::spv_resource_handlefrombinding_mdname &&
-        isPowerOf2_64(Size) && Alignment >= DL.getABITypeAlign(Ty)) {
-      Value *&Alias = Aliases[{HandleFromBinding, Ty}];
-      if (!Alias) {
+        Alignment >= DL.getABITypeAlign(Ty)) {
+      Value *&View = Views[{HandleFromBinding, Ty}];
+      if (!View) {
         LLVMContext &Ctx = M.getContext();
         auto *NameMD = cast<MDNode>(
             cast<MetadataAsValue>(HandleFromBinding->getArgOperand(4))
                 ->getMetadata());
         StringRef Name = cast<MDString>(NameMD->getOperand(0))->getString();
         auto *HandleTy = cast<TargetExtType>(Handle->getType());
-        auto *AliasTy = TargetExtType::get(
+        auto *ViewTy = TargetExtType::get(
             Ctx, "spirv.VulkanBuffer", {ArrayType::get(Ty, 0)},
             {SPIRV::StorageClass::StorageBuffer, HandleTy->getIntParameter(1)});
         std::string TypeName;
         raw_string_ostream OS(TypeName);
         Ty->print(OS);
-        std::string AliasName =
-            (Twine(".resource.alias.") +
+        std::string ViewName =
+            (Twine(".resource.view.") +
              Twine(cast<ConstantInt>(HandleFromBinding->getArgOperand(0))
                        ->getZExtValue()) +
              "." +
@@ -75,16 +78,16 @@ class LowerByteAddressBuffer {
              "." + TypeName + "." +
              (HandleTy->getIntParameter(1) ? "rw." : "ro.") + Name)
                 .str();
-        // TODO: If multiple views of this binding remain live, decorate all
-        // corresponding resource variables with Aliased.
-        IRBuilder<> AliasBuilder(HandleFromBinding);
+        IRBuilder<> ViewBuilder(HandleFromBinding);
         SmallVector<Value *> Args(HandleFromBinding->args());
         Args[4] = MetadataAsValue::get(
-            Ctx, MDNode::get(Ctx, MDString::get(Ctx, AliasName)));
-        Alias = AliasBuilder.CreateIntrinsic(
-            Intrinsic::spv_resource_handlefrombinding_mdname, {AliasTy}, Args);
+            Ctx, MDNode::get(Ctx, MDString::get(Ctx, ViewName)));
+        View = ViewBuilder.CreateIntrinsic(
+            Intrinsic::spv_resource_handlefrombinding_mdname, {ViewTy}, Args);
       }
-      Handle = Alias;
+      Handle = View;
+      uint64_t Size = DL.getTypeAllocSize(Ty).getFixedValue();
+      assert(isPowerOf2_64(Size) && "Expected a power-of-two scalar size");
       Offset = B.CreateLShr(Offset, Log2_64(Size));
     }
     Type *PtrTy = PointerType::get(M.getContext(), 11);
@@ -126,7 +129,7 @@ public:
   bool run() {
     bool Changed = false;
     for (Function &F : M) {
-      Aliases.clear();
+      Views.clear();
       // TODO: Handle BAB atomics separately, preserving their full scalar
       // width.
       SmallVector<IntrinsicInst *> Accesses;
@@ -141,6 +144,14 @@ public:
             Access->getIntrinsicID() == Intrinsic::spv_resource_load_rawbuffer;
         Value *Stored = IsLoad ? nullptr : Access->getArgOperand(2);
         Type *Ty = IsLoad ? Access->getType() : Stored->getType();
+        // Vulkan storage buffer pointers are logical, and the minimum buffer
+        // base alignment is implementation-dependent. We can therefore emit
+        // native 64-bit accesses given a suitably aligned byte offset.
+        // Other environments may provide weaker guarantees and require
+        // splitting 64-bit accesses, tbd.
+        assert((Ty->getScalarSizeInBits() <= 32 ||
+                M.getTargetTriple().isVulkanOS()) &&
+               "Native 64-bit raw buffer accesses require a Vulkan target");
         Align Alignment(cast<ConstantInt>(Access->getArgOperand(IsLoad ? 2 : 3))
                             ->getZExtValue());
         IRBuilder<> B(Access);

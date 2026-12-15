@@ -6,9 +6,9 @@
 @name = private unnamed_addr constant [4 x i8] c"buf\00"
 
 ; CHECK-LABEL: define i32 @load_word(i32 %offset)
-; CHECK: %[[ALIAS:.*]] = call target("spirv.VulkanBuffer", [0 x i32], 12, 1) @llvm.spv.resource.handlefrombinding.mdname
+; CHECK: %[[VIEW:.*]] = call target("spirv.VulkanBuffer", [0 x i32], 12, 1) @llvm.spv.resource.handlefrombinding.mdname
 ; CHECK: %[[INDEX:.*]] = lshr i32 %offset, 2
-; CHECK: %[[PTR:.*]] = call ptr addrspace(11) @llvm.spv.resource.getpointer{{.*}}(target("spirv.VulkanBuffer", [0 x i32], 12, 1) %[[ALIAS]], i32 %[[INDEX]])
+; CHECK: %[[PTR:.*]] = call ptr addrspace(11) @llvm.spv.resource.getpointer{{.*}}(target("spirv.VulkanBuffer", [0 x i32], 12, 1) %[[VIEW]], i32 %[[INDEX]])
 ; CHECK: %[[VALUE:.*]] = load i32, ptr addrspace(11) %[[PTR]], align 4
 ; CHECK: ret i32 %[[VALUE]]
 define i32 @load_word(i32 %offset) {

@@ -5,8 +5,8 @@
 
 ; CHECK-DAG: OpName %[[#A:]] "a"
 ; CHECK-DAG: OpName %[[#B:]] "b"
-; CHECK-DAG: OpName %[[#RAW_I32:]] ".resource.alias.0.3.i32.rw.raw"
-; CHECK-DAG: OpName %[[#RAW_F32:]] ".resource.alias.0.3.float.rw.raw"
+; CHECK-DAG: OpName %[[#RAW_I32:]] ".resource.view.0.3.i32.rw.raw"
+; CHECK-DAG: OpName %[[#RAW_F32:]] ".resource.view.0.3.float.rw.raw"
 ; CHECK-DAG: OpDecorate %[[#A]] Aliased
 ; CHECK-DAG: OpDecorate %[[#B]] Aliased
 ; CHECK-DAG: OpDecorate %[[#RAW_I32]] Aliased

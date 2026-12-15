@@ -1,4 +1,4 @@
-; RUN: opt -S -mtriple=spirv1.6-unknown-vulkan1.3-library -spirv-ext=+SPV_KHR_untyped_pointers -passes=spirv-lower-resource-names,spirv-lower-byte-address-buffer,verify %s | FileCheck %s --implicit-check-not=resource.alias
+; RUN: opt -S -mtriple=spirv1.6-unknown-vulkan1.3-library -spirv-ext=+SPV_KHR_untyped_pointers -passes=spirv-lower-resource-names,spirv-lower-byte-address-buffer,verify %s | FileCheck %s --implicit-check-not=resource.view
 
 @name = private unnamed_addr constant [4 x i8] c"buf\00"
 
@@ -29,4 +29,13 @@ define <8 x i32> @vector() {
   %v = call <8 x i32> @llvm.spv.resource.load.rawbuffer.v8i32(target("spirv.VulkanBuffer", [0 x i8], 12, 1) %h, i32 4, i32 4)
   call void @llvm.spv.resource.store.rawbuffer.v8i32(target("spirv.VulkanBuffer", [0 x i8], 12, 1) %h, i32 4, <8 x i32> %v, i32 4)
   ret <8 x i32> %v
+}
+
+; The vector only requires the alignment of its 64-bit elements.
+; CHECK-LABEL: define <2 x i64> @aligned_64bit_vector(i32 %offset)
+; CHECK: load <2 x i64>, ptr addrspace(11) %{{.*}}, align 8
+define <2 x i64> @aligned_64bit_vector(i32 %offset) {
+  %h = call target("spirv.VulkanBuffer", [0 x i8], 12, 1) @llvm.spv.resource.handlefrombinding(i32 0, i32 3, i32 1, i32 0, ptr @name)
+  %v = call <2 x i64> @llvm.spv.resource.load.rawbuffer.v2i64(target("spirv.VulkanBuffer", [0 x i8], 12, 1) %h, i32 %offset, i32 8)
+  ret <2 x i64> %v
 }

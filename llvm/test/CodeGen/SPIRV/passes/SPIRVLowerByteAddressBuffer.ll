@@ -59,15 +59,15 @@ define i32 @weak_alignment() {
 ; and handle uses are dominated
 ; CHECK-LABEL: define i32 @reuse_across_blocks(i1 %condition, i32 %index)
 ; CHECK: %[[NEXTINDEX:.*]] = add i32 %index, 1
-; CHECK-NEXT: %[[ALIAS0:.*]] = call target("spirv.VulkanBuffer", [0 x i32], 12, 1) @llvm.spv.resource.handlefrombinding.mdname{{.*}}(i32 0, i32 3, i32 4, i32 %index,
-; CHECK-NEXT: %[[ALIAS1:.*]] = call target("spirv.VulkanBuffer", [0 x i32], 12, 1) @llvm.spv.resource.handlefrombinding.mdname{{.*}}(i32 0, i32 3, i32 4, i32 %[[NEXTINDEX]],
+; CHECK-NEXT: %[[VIEW0:.*]] = call target("spirv.VulkanBuffer", [0 x i32], 12, 1) @llvm.spv.resource.handlefrombinding.mdname{{.*}}(i32 0, i32 3, i32 4, i32 %index,
+; CHECK-NEXT: %[[VIEW1:.*]] = call target("spirv.VulkanBuffer", [0 x i32], 12, 1) @llvm.spv.resource.handlefrombinding.mdname{{.*}}(i32 0, i32 3, i32 4, i32 %[[NEXTINDEX]],
 ; CHECK-NEXT: br i1 %condition
 ; CHECK: left:
-; CHECK: @llvm.spv.resource.getpointer{{.*}}(target("spirv.VulkanBuffer", [0 x i32], 12, 1) %[[ALIAS0]], i32 0)
+; CHECK: @llvm.spv.resource.getpointer{{.*}}(target("spirv.VulkanBuffer", [0 x i32], 12, 1) %[[VIEW0]], i32 0)
 ; CHECK: right:
-; CHECK: @llvm.spv.resource.getpointer{{.*}}(target("spirv.VulkanBuffer", [0 x i32], 12, 1) %[[ALIAS0]], i32 1)
+; CHECK: @llvm.spv.resource.getpointer{{.*}}(target("spirv.VulkanBuffer", [0 x i32], 12, 1) %[[VIEW0]], i32 1)
 ; CHECK: join:
-; CHECK: @llvm.spv.resource.getpointer{{.*}}(target("spirv.VulkanBuffer", [0 x i32], 12, 1) %[[ALIAS1]], i32 0)
+; CHECK: @llvm.spv.resource.getpointer{{.*}}(target("spirv.VulkanBuffer", [0 x i32], 12, 1) %[[VIEW1]], i32 0)
 ; CHECK: ret i32
 define i32 @reuse_across_blocks(i1 %condition, i32 %index) {
 entry:
@@ -87,14 +87,14 @@ join:
   ret i32 %v
 }
 
-; Distinct accessed types using the same handle need separate aliases
-; CHECK-LABEL: define float @different_alias_types(i32 %index)
-; CHECK: %[[INTALIAS:.*]] = call target("spirv.VulkanBuffer", [0 x i32], 12, 1) @llvm.spv.resource.handlefrombinding.mdname
-; CHECK-NEXT: %[[FLOATALIAS:.*]] = call target("spirv.VulkanBuffer", [0 x float], 12, 1) @llvm.spv.resource.handlefrombinding.mdname
-; CHECK: @llvm.spv.resource.getpointer{{.*}}(target("spirv.VulkanBuffer", [0 x i32], 12, 1) %[[INTALIAS]], i32 0)
-; CHECK: @llvm.spv.resource.getpointer{{.*}}(target("spirv.VulkanBuffer", [0 x float], 12, 1) %[[FLOATALIAS]], i32 1)
+; Distinct accessed types using the same handle need separate views
+; CHECK-LABEL: define float @different_view_types(i32 %index)
+; CHECK: %[[INTVIEW:.*]] = call target("spirv.VulkanBuffer", [0 x i32], 12, 1) @llvm.spv.resource.handlefrombinding.mdname
+; CHECK-NEXT: %[[FLOATVIEW:.*]] = call target("spirv.VulkanBuffer", [0 x float], 12, 1) @llvm.spv.resource.handlefrombinding.mdname
+; CHECK: @llvm.spv.resource.getpointer{{.*}}(target("spirv.VulkanBuffer", [0 x i32], 12, 1) %[[INTVIEW]], i32 0)
+; CHECK: @llvm.spv.resource.getpointer{{.*}}(target("spirv.VulkanBuffer", [0 x float], 12, 1) %[[FLOATVIEW]], i32 1)
 ; CHECK: ret float
-define float @different_alias_types(i32 %index) {
+define float @different_view_types(i32 %index) {
   %h = call target("spirv.VulkanBuffer", [0 x i8], 12, 1) @llvm.spv.resource.handlefrombinding(i32 0, i32 3, i32 4, i32 %index, ptr @name)
   %i = call i32 @llvm.spv.resource.load.rawbuffer.i32(target("spirv.VulkanBuffer", [0 x i8], 12, 1) %h, i32 0, i32 4)
   %f = call float @llvm.spv.resource.load.rawbuffer.f32(target("spirv.VulkanBuffer", [0 x i8], 12, 1) %h, i32 4, i32 4)
@@ -103,4 +103,15 @@ define float @different_alias_types(i32 %index) {
   ret float %sum
 }
 
-; CHECK: !{!".resource.alias.0.3.i32.rw.buf"}
+; Index the double view in units of eight bytes.
+; CHECK-LABEL: define double @aligned_64bit(i32 %offset)
+; CHECK: %[[IDX:.*]] = lshr i32 %offset, 3
+; CHECK: call ptr addrspace(11) @llvm.spv.resource.getpointer{{.*}}(target("spirv.VulkanBuffer", [0 x double], 12, 1) %{{.*}}, i32 %[[IDX]])
+; CHECK: load double, ptr addrspace(11) %{{.*}}, align 8
+define double @aligned_64bit(i32 %offset) {
+  %h = call target("spirv.VulkanBuffer", [0 x i8], 12, 1) @llvm.spv.resource.handlefrombinding(i32 0, i32 3, i32 1, i32 0, ptr @name)
+  %v = call double @llvm.spv.resource.load.rawbuffer.f64(target("spirv.VulkanBuffer", [0 x i8], 12, 1) %h, i32 %offset, i32 8)
+  ret double %v
+}
+
+; CHECK: !{!".resource.view.0.3.i32.rw.buf"}

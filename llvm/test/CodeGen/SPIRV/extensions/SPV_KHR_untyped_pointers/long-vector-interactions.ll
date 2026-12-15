@@ -20,8 +20,8 @@ target triple = "spirv1.6-unknown-vulkan1.3-compute"
 
 ; SCALAR: %[[#UINT:]] = OpTypeInt 32 0
 ; SCALAR-LABEL: Begin function main
-; SCALAR-COUNT-8: OpLoad %[[#UINT]] {{.*}} Aligned 4
-; SCALAR-COUNT-8: OpStore {{.*}} Aligned 4
+; SCALAR-COUNT-8: OpLoad %[[#UINT]]
+; SCALAR-COUNT-8: OpStore
 ; SCALAR: OpFunctionEnd
 
 ; LONG-DAG: OpCapability LongVectorEXT
@@ -29,8 +29,8 @@ target triple = "spirv1.6-unknown-vulkan1.3-compute"
 ; LONG-DAG: %[[#EIGHT:]] = OpConstant %[[#UINT]] 8{{$}}
 ; LONG-DAG: %[[#VEC8:]] = OpTypeVectorIdEXT %[[#UINT]] %[[#EIGHT]]
 ; LONG-LABEL: Begin function main
-; LONG: %[[#VALUE:]] = OpLoad %[[#VEC8]] {{%[0-9]+}} Aligned 4
-; LONG: OpStore {{%[0-9]+}} %[[#VALUE]] Aligned 4
+; LONG: %[[#VALUE:]] = OpLoad %[[#VEC8]] {{%[0-9]+}}
+; LONG: OpStore {{%[0-9]+}} %[[#VALUE]]
 ; LONG: OpFunctionEnd
 
 @name = private unnamed_addr constant [4 x i8] c"buf\00"

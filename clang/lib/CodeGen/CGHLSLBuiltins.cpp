@@ -707,7 +707,8 @@ static llvm::Type *getAggregateType(llvm::Type *ScalarTy, QualType ArgTy) {
 static Align getRawBufferAlignment(const DataLayout &DL, llvm::Type *Ty) {
   // HLSL records are packed, so Ty's alignment is potentially bad.
   // Instead use the guarantee that structs are aligned to that of the largest
-  // scalar element type (of vectors, arrays, or scalars themselves)
+  // scalar element type (of vectors, arrays, or scalars themselves).
+  // Alignment guarantees are relative to the base address of the buffer
   if (auto *ST = dyn_cast<llvm::StructType>(Ty)) {
     Align Alignment(1);
     for (llvm::Type *ElementTy : ST->elements())

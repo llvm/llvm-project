@@ -15,12 +15,12 @@ target triple = "spirv1.6-unknown-vulkan1.3-compute"
 @raw_name = private unnamed_addr constant [4 x i8] c"raw\00"
 @structured_name = private unnamed_addr constant [11 x i8] c"structured\00"
 
-; Raw buffer accesses preserve the requested vector type and scalar alignment.
+; Access a float4 at a scalar-aligned byte offset.
 ; CHECK-LABEL: Begin function raw_buffer
 ; CHECK: %[[#SRC:]] = OpUntypedAccessChainKHR %[[#PTR]]
-; CHECK: %[[#VALUE:]] = OpLoad %[[#FLOAT4]] %[[#SRC]] Aligned 4
+; CHECK: %[[#VALUE:]] = OpLoad %[[#FLOAT4]] %[[#SRC]]
 ; CHECK: %[[#DST:]] = OpUntypedAccessChainKHR %[[#PTR]]
-; CHECK: OpStore %[[#DST]] %[[#VALUE]] Aligned 4
+; CHECK: OpStore %[[#DST]] %[[#VALUE]]
 ; CHECK: OpFunctionEnd
 define void @raw_buffer() #0 {
   %handle = call target("spirv.VulkanBuffer", [0 x i8], 12, 1) @llvm.spv.resource.handlefrombinding(i32 0, i32 0, i32 1, i32 0, ptr @raw_name)
@@ -33,10 +33,10 @@ define void @raw_buffer() #0 {
 ; CHECK-LABEL: Begin function structured_buffer
 ; CHECK: OpUntypedAccessChainKHR %[[#PTR]]
 ; CHECK: %[[#SRC:]] = OpUntypedInBoundsAccessChainKHR %[[#PTR]]
-; CHECK: %[[#VALUE:]] = OpLoad %[[#FLOAT4]] %[[#SRC]] Aligned 4
+; CHECK: %[[#VALUE:]] = OpLoad %[[#FLOAT4]] %[[#SRC]]
 ; CHECK: OpUntypedAccessChainKHR %[[#PTR]]
 ; CHECK: %[[#DST:]] = OpUntypedInBoundsAccessChainKHR %[[#PTR]]
-; CHECK: OpStore %[[#DST]] %[[#VALUE]] Aligned 4
+; CHECK: OpStore %[[#DST]] %[[#VALUE]]
 ; CHECK: OpFunctionEnd
 define void @structured_buffer() #0 {
   %index = call i32 @llvm.spv.thread.id.i32(i32 0)
