@@ -1589,6 +1589,15 @@ void SymbolFileNativePDB::MarkPrologueAndEpilogue(LineSet &line_set,
     lldb::addr_t addr = func_addr + proc.DbgStart;
     auto it = entry_containing(addr);
     if (it != line_set.end()) {
+      // On x64, MSVC spills the register parameters to their home slots
+      // before DbgStart. On ARM64, DbgStart is right after the stack
+      // allocation and the parameter stores follow it, still attributed to
+      // the function's first line:
+      //
+      //   sub  sp, sp, #0x10    ; DbgStart points after this
+      //   str  w0, [sp]
+      //   str  w1, [sp, #4]
+      //   ldr  w8, [sp]         ; first line of the body
       auto first = entry_containing(func_addr);
       auto body = line_set.end();
       if (is_arm64 && first != line_set.end() && it->line == first->line &&
