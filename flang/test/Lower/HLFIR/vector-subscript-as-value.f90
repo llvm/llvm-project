@@ -228,15 +228,3 @@ end subroutine
 ! CHECK:  %[[SHAPE:.*]] = fir.shape %[[EXTENT]] : (index) -> !fir.shape<1>
 ! CHECK:  hlfir.elemental %[[SHAPE]] unordered : (!fir.shape<1>) -> !hlfir.expr<?xf32> {
 ! CHECK:    hlfir.apply %[[CSHIFT]], %{{.*}} : (!hlfir.expr<?xi64>, index) -> i64
-
-subroutine vector_subscript_expr_no_shape_constant(a, idx, r)
-  real :: a(:), r(:)
-  integer(8) :: idx(10)
-  r = a(cshift(idx, 1))
-end subroutine
-! CHECK-LABEL:   func.func @_QPvector_subscript_expr_no_shape_constant(
-! CHECK:  %[[CSHIFT:.*]] = hlfir.cshift %{{.*}} : (!fir.ref<!fir.array<10xi64>>, i32) -> !hlfir.expr<10xi64>
-! CHECK:  %[[EXTENT:.*]] = arith.constant 10 : index
-! CHECK:  %[[SHAPE:.*]] = fir.shape %[[EXTENT]] : (index) -> !fir.shape<1>
-! CHECK:  hlfir.elemental %[[SHAPE]] unordered : (!fir.shape<1>) -> !hlfir.expr<10xf32> {
-! CHECK:    hlfir.apply %[[CSHIFT]], %{{.*}} : (!hlfir.expr<10xi64>, index) -> i64

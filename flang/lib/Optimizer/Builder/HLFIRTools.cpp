@@ -654,6 +654,7 @@ mlir::Value hlfir::genExtent(mlir::Location loc, fir::FirOpBuilder &builder,
     return computeVariableExtent(loc, builder, entity, seqTy, dim);
   }
   auto exprType = mlir::cast<hlfir::ExprType>(entity.getType());
+  assert(dim < exprType.getRank() && "bad inquiry");
   int64_t extent = exprType.getShape()[dim];
   if (extent != hlfir::ExprType::getUnknownExtent())
     return builder.createIntegerConstant(loc, builder.getIndexType(), extent);
