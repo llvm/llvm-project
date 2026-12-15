@@ -79,16 +79,12 @@ define i64 @test_i64(i64 %a) nounwind {
 define i8 @select_sge_i1_true(i1 %x) nounwind {
 ; CHECK-LABEL: select_sge_i1_true:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    sbfx w8, w0, #0, #1
-; CHECK-NEXT:    and w9, w0, #0x1
-; CHECK-NEXT:    cmp w8, #0
-; CHECK-NEXT:    csel w0, w8, w9, pl
+; CHECK-NEXT:    sbfx w0, w0, #0, #1
 ; CHECK-NEXT:    ret
 ;
 ; CHECK-CSSC-LABEL: select_sge_i1_true:
 ; CHECK-CSSC:       // %bb.0:
-; CHECK-CSSC-NEXT:    sbfx w8, w0, #0, #1
-; CHECK-CSSC-NEXT:    abs w0, w8
+; CHECK-CSSC-NEXT:    sbfx w0, w0, #0, #1
 ; CHECK-CSSC-NEXT:    ret
   %s = sext i1 %x to i8
   %n = sub i8 0, %s
@@ -101,12 +97,10 @@ define i8 @select_sge_i1_true(i1 %x) nounwind {
 define i8 @select_slt_i1_true(i1 %x) nounwind {
 ; CHECK-LABEL: select_slt_i1_true:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    sbfx w0, w0, #0, #1
 ; CHECK-NEXT:    ret
 ;
 ; CHECK-CSSC-LABEL: select_slt_i1_true:
 ; CHECK-CSSC:       // %bb.0:
-; CHECK-CSSC-NEXT:    sbfx w0, w0, #0, #1
 ; CHECK-CSSC-NEXT:    ret
   %s = sext i1 %x to i8
   %n = sub i8 0, %s
@@ -119,16 +113,12 @@ define i8 @select_slt_i1_true(i1 %x) nounwind {
 define i8 @select_slt_i1_true_swapped(i1 %x) nounwind {
 ; CHECK-LABEL: select_slt_i1_true_swapped:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    sbfx w8, w0, #0, #1
-; CHECK-NEXT:    and w9, w0, #0x1
-; CHECK-NEXT:    cmp w8, #0
-; CHECK-NEXT:    csel w0, w8, w9, pl
+; CHECK-NEXT:    sbfx w0, w0, #0, #1
 ; CHECK-NEXT:    ret
 ;
 ; CHECK-CSSC-LABEL: select_slt_i1_true_swapped:
 ; CHECK-CSSC:       // %bb.0:
-; CHECK-CSSC-NEXT:    sbfx w8, w0, #0, #1
-; CHECK-CSSC-NEXT:    abs w0, w8
+; CHECK-CSSC-NEXT:    sbfx w0, w0, #0, #1
 ; CHECK-CSSC-NEXT:    ret
   %s = sext i1 %x to i8
   %n = sub i8 0, %s
@@ -165,7 +155,6 @@ define <4 x i32> @select_sge_v4i1_true(<4 x i1> %x) nounwind {
 ; CHECK-NEXT:    ushll v0.4s, v0.4h, #0
 ; CHECK-NEXT:    shl v0.4s, v0.4s, #31
 ; CHECK-NEXT:    cmlt v0.4s, v0.4s, #0
-; CHECK-NEXT:    abs v0.4s, v0.4s
 ; CHECK-NEXT:    ret
 ;
 ; CHECK-CSSC-LABEL: select_sge_v4i1_true:
@@ -173,7 +162,6 @@ define <4 x i32> @select_sge_v4i1_true(<4 x i1> %x) nounwind {
 ; CHECK-CSSC-NEXT:    ushll v0.4s, v0.4h, #0
 ; CHECK-CSSC-NEXT:    shl v0.4s, v0.4s, #31
 ; CHECK-CSSC-NEXT:    cmlt v0.4s, v0.4s, #0
-; CHECK-CSSC-NEXT:    abs v0.4s, v0.4s
 ; CHECK-CSSC-NEXT:    ret
   %s = sext <4 x i1> %x to <4 x i32>
   %n = sub <4 x i32> zeroinitializer, %s
