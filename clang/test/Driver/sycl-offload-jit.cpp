@@ -236,3 +236,17 @@
 // RUN: not %clang -### -fsycl -static-libstdc++ %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-INCOMPATIBILITY %s -DINCOMPATOPT=-static-libstdc++
 // CHK-INCOMPATIBILITY: error: invalid argument '[[INCOMPATOPT]]' not allowed with '-fsycl'
+
+/// --offload-targets is deprecated for SYCL; --offload-arch selects the device
+/// code instead.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-OFFLOAD-TARGETS-DEPRECATED %s
+// CHK-OFFLOAD-TARGETS-DEPRECATED: warning: argument '--offload-targets=spirv64-unknown-unknown' is deprecated, use '--offload-arch' instead
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=xe-mtl-u -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-NO-DEPRECATED %s
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fopenmp \
+// RUN:   --offload-targets=x86_64-unknown-linux-gnu -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-NO-DEPRECATED %s
+// CHK-NO-DEPRECATED-NOT: is deprecated
