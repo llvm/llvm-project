@@ -2,8 +2,19 @@
 // RUN: FileCheck --input-file=%t.cir %s --check-prefix=CIR \
 // RUN:   --implicit-check-not='@"?count@Config@@2HA"' \
 // RUN:   --implicit-check-not='@"?version@Config@@2HB"'
+// RUN: %clang_cc1 -triple x86_64-pc-windows-msvc -std=c++17 -fclangir -emit-llvm %s -o %t-cir.ll
+// RUN: FileCheck --input-file=%t-cir.ll %s --check-prefix=LLVM \
+// RUN:   --implicit-check-not='@"?count@Config@@2HA"' \
+// RUN:   --implicit-check-not='@"?version@Config@@2HB"'
+// RUN: %clang_cc1 -triple x86_64-pc-windows-msvc -std=c++17 -emit-llvm %s -o %t.ll
+// RUN: FileCheck --input-file=%t.ll %s --check-prefix=OGCG \
+// RUN:   --implicit-check-not='@"?count@Config@@2HA"' \
+// RUN:   --implicit-check-not='@"?version@Config@@2HB"'
 // RUN: %clang_cc1 -triple x86_64-pc-windows-msvc -std=c++17 -fms-extensions -fclangir -emit-cir -verify -DEMIT_EXPORTED %s -o - \
 // RUN:   | FileCheck %s --check-prefix=EXPORTED \
+// RUN:       --implicit-check-not='@"?skipped@?$Exported@H@@2HB"'
+// RUN: %clang_cc1 -triple x86_64-pc-windows-msvc -std=c++17 -fms-extensions -emit-llvm -DEMIT_EXPORTED %s -o - \
+// RUN:   | FileCheck %s --check-prefix=OGCG-EXPORTED \
 // RUN:       --implicit-check-not='@"?skipped@?$Exported@H@@2HB"'
 
 struct Point {
@@ -46,6 +57,34 @@ int get_version() {
 // CIR:         %[[THREE:.*]] = cir.const #cir.int<3> : !s32i
 // CIR:         cir.return %{{.*}} : !s32i
 
+// LLVM: @"?scale@Config@@2NA" = linkonce_odr dso_local global double 2.500000e+00, comdat, align 8
+
+// LLVM-LABEL: define dso_local noundef i32 @"?get_x@@YAHPEAUPoint@@@Z"(ptr noundef %{{.*}})
+// LLVM:         %[[X:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
+// LLVM:         %[[X_VAL:.*]] = load i32, ptr %[[X]], align 4
+// LLVM:         ret i32 %[[X_VAL]]
+
+// LLVM-LABEL: define dso_local noundef double @"?get_scale@@YANXZ"()
+// LLVM:         %[[SCALE:.*]] = load double, ptr @"?scale@Config@@2NA", align 8
+// LLVM:         ret double %[[SCALE]]
+
+// LLVM-LABEL: define dso_local noundef i32 @"?get_version@@YAHXZ"()
+// LLVM:         ret i32 3
+
+// OGCG: @"?scale@Config@@2NA" = linkonce_odr dso_local global double 2.500000e+00, comdat, align 8
+
+// OGCG-LABEL: define dso_local noundef i32 @"?get_x@@YAHPEAUPoint@@@Z"(ptr noundef %{{.*}})
+// OGCG:         %[[X:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
+// OGCG:         %[[X_VAL:.*]] = load i32, ptr %[[X]], align 4
+// OGCG:         ret i32 %[[X_VAL]]
+
+// OGCG-LABEL: define dso_local noundef double @"?get_scale@@YANXZ"()
+// OGCG:         %[[SCALE:.*]] = load double, ptr @"?scale@Config@@2NA", align 8
+// OGCG:         ret double %[[SCALE]]
+
+// OGCG-LABEL: define dso_local noundef i32 @"?get_version@@YAHXZ"()
+// OGCG:         ret i32 3
+
 #ifdef EMIT_EXPORTED
 template <typename T>
 class Exported {
@@ -58,4 +97,5 @@ public:
 static_assert(sizeof(Exported<int>) > 0);
 
 // EXPORTED: cir.global constant weak_odr comdat dso_local @"?n@?$Exported@H@@2HB" = #cir.int<42> : !s32i align(4)
+// OGCG-EXPORTED: @"?n@?$Exported@H@@2HB" = weak_odr dso_local dllexport constant i32 42, comdat, align 4
 #endif
