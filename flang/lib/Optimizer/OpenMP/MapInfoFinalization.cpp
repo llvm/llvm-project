@@ -341,10 +341,16 @@ class MapInfoFinalizationPass
 
     mlir::Type underlyingDescType = fir::unwrapRefType(descriptor.getType());
 
-    // A partial storage map is an implicit container for explicitly mapped
-    // members. It may already have only those members mapped by enter data.
-    // Keep the container implicit so structured regions can reuse that storage,
-    // while still mapping the descriptor they need for device-side addressing.
+    // For an allocatable array w, map(tofrom: w(i)%a, w(i)%b) synthesizes a
+    // partial STORAGE parent for w(i). An explicitly listed parent, including
+    // map(storage: w(i)), has partial_map=false. The explicit component maps
+    // retain their requested types.
+    //
+    // Mark this generated record-storage entry implicit. For example,
+    // target enter data map(to: w(i)%a) followed by target map(tofrom: w(i)%a)
+    // must reuse a's mapped descriptor storage, which can be smaller than the
+    // whole record w(i). The parent descriptor is still mapped separately for
+    // device-side addressing.
     if (parentOp.getPartialMap() &&
         bitEnumContainsAll(mapType, mlir::omp::ClauseMapFlags::storage))
       mapType |= mlir::omp::ClauseMapFlags::implicit;
