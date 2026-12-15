@@ -145,6 +145,8 @@ public:
 
   Status getRoundingMode(MachineInstr &MI, const SIInstrInfo *TII);
 
+  Status getOverflowMode(MachineInstr &MI, const SIInstrInfo *TII);
+
   void insertSetreg(MachineBasicBlock &MBB, MachineBasicBlock::iterator I,
                     const SIInstrInfo *TII, Status InstrMode);
 };
@@ -246,21 +248,8 @@ static bool isReturnToCaller(const MachineInstr &MI) {
 // Instructions which don't use the Mode register return a null Status.
 Status SIModeRegister::getInstructionMode(MachineInstr &MI,
                                           const SIInstrInfo *TII) {
-  using AMDGPU::Hwreg::FP16_OVFL_MASK;
-  if (std::optional<unsigned> RealOpc = getFP16OvflRealOpc(MI.getOpcode())) {
-    assert(TrackFP16Ovfl && "FP16_OVFL conversion on unsupported target");
-    MI.setDesc(TII->get(*RealOpc));
-    return Status(FP16_OVFL_MASK, FP16_OVFL_MASK);
-  }
-
-  // FP16_OVFL may clamp the result of any other instruction that reads the
-  // Mode register, e.g. v_pk_add_bf16. WMMA does not read it and ignores
-  // FP16_OVFL on the targets with these conversions.
-  Status Mode = getRoundingMode(MI, TII);
-  if (TrackFP16Ovfl && MI.readsRegister(AMDGPU::MODE, /*TRI=*/nullptr)) {
-    Mode = Mode.merge(Status(FP16_OVFL_MASK, 0));
-  }
-  return Mode;
+  Status Rounding = getRoundingMode(MI, TII);
+  return Rounding.merge(getOverflowMode(MI, TII));
 }
 
 // Determine the double precision rounding mode required for this instruction.
@@ -309,6 +298,24 @@ Status SIModeRegister::getRoundingMode(MachineInstr &MI,
       return DefaultStatus;
     }
   }
+  return Status();
+}
+
+// Determine the FP16_OVFL setting required for this instruction.
+Status SIModeRegister::getOverflowMode(MachineInstr &MI,
+                                       const SIInstrInfo *TII) {
+  using AMDGPU::Hwreg::FP16_OVFL_MASK;
+  if (std::optional<unsigned> RealOpc = getFP16OvflRealOpc(MI.getOpcode())) {
+    assert(TrackFP16Ovfl && "FP16_OVFL conversion on unsupported target");
+    MI.setDesc(TII->get(*RealOpc));
+    return Status(FP16_OVFL_MASK, FP16_OVFL_MASK);
+  }
+
+  // FP16_OVFL may clamp the result of any other instruction that reads the
+  // Mode register, e.g. v_pk_add_bf16. WMMA does not read it and ignores
+  // FP16_OVFL on the targets with these conversions.
+  if (TrackFP16Ovfl && MI.readsRegister(AMDGPU::MODE, /*TRI=*/nullptr))
+    return Status(FP16_OVFL_MASK, 0);
   return Status();
 }
 
