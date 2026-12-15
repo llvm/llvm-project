@@ -77,9 +77,9 @@
 ; x86_64: @.str.2 = private unnamed_addr constant [5 x i8] c"blue\00", align 1
 ; x86_64: @switch.table.color_name.rel = private unnamed_addr constant [3 x i32] [i32 trunc (i64 sub (i64 ptrtoint (ptr @.str to i64), i64 ptrtoint (ptr @switch.table.color_name.rel to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr @.str.1 to i64), i64 ptrtoint (ptr @switch.table.color_name.rel to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr @.str.2 to i64), i64 ptrtoint (ptr @switch.table.color_name.rel to i64)) to i32)], align 4
 ;.
-; aarch64: @a0 = private constant i32 0
-; aarch64: @a1 = private constant i32 1
-; aarch64: @a2 = private constant i32 2
+; aarch64: @a0 = private unnamed_addr constant i32 0
+; aarch64: @a1 = private unnamed_addr constant i32 1
+; aarch64: @a2 = private unnamed_addr constant i32 2
 ; aarch64: @load_relative_1.table.rel = private unnamed_addr constant [3 x i32] [i32 trunc (i64 sub (i64 ptrtoint (ptr @a0 to i64), i64 ptrtoint (ptr @load_relative_1.table.rel to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr @a1 to i64), i64 ptrtoint (ptr @load_relative_1.table.rel to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr @a2 to i64), i64 ptrtoint (ptr @load_relative_1.table.rel to i64)) to i32)], align 4
 ; aarch64: @x0 = internal unnamed_addr constant i64 0
 ; aarch64: @x1 = internal unnamed_addr constant i64 1
@@ -90,13 +90,13 @@
 ; aarch64: @y2 = internal unnamed_addr constant ptr @x1
 ; aarch64: @y3 = internal unnamed_addr constant ptr @x0
 ; aarch64: @load_relative_2.table = private unnamed_addr constant [4 x ptr] [ptr @y3, ptr @y2, ptr @y1, ptr @y0]
-; aarch64: @b0 = private constant [8 x i8] c"00000000"
-; aarch64: @b1 = private constant [8 x i8] c"11111111"
-; aarch64: @b2 = private constant [8 x i8] c"22222222"
+; aarch64: @b0 = private unnamed_addr constant [8 x i8] c"00000000"
+; aarch64: @b1 = private unnamed_addr constant [8 x i8] c"11111111"
+; aarch64: @b2 = private unnamed_addr constant [8 x i8] c"22222222"
 ; aarch64: @load_relative_3.table.rel = private unnamed_addr constant [3 x i32] [i32 trunc (i64 sub (i64 ptrtoint (ptr getelementptr inbounds (i8, ptr @b0, i64 8) to i64), i64 ptrtoint (ptr @load_relative_3.table.rel to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr getelementptr inbounds (i8, ptr @b1, i64 8) to i64), i64 ptrtoint (ptr @load_relative_3.table.rel to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr getelementptr inbounds (i8, ptr @b2, i64 8) to i64), i64 ptrtoint (ptr @load_relative_3.table.rel to i64)) to i32)], align 4
-; aarch64: @.str = private constant [4 x i8] c"red\00", align 1
-; aarch64: @.str.1 = private constant [6 x i8] c"green\00", align 1
-; aarch64: @.str.2 = private constant [5 x i8] c"blue\00", align 1
+; aarch64: @.str = private unnamed_addr constant [4 x i8] c"red\00", align 1
+; aarch64: @.str.1 = private unnamed_addr constant [6 x i8] c"green\00", align 1
+; aarch64: @.str.2 = private unnamed_addr constant [5 x i8] c"blue\00", align 1
 ; aarch64: @switch.table.color_name.rel = private unnamed_addr constant [3 x i32] [i32 trunc (i64 sub (i64 ptrtoint (ptr @.str to i64), i64 ptrtoint (ptr @switch.table.color_name.rel to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr @.str.1 to i64), i64 ptrtoint (ptr @switch.table.color_name.rel to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr @.str.2 to i64), i64 ptrtoint (ptr @switch.table.color_name.rel to i64)) to i32)], align 4
 ;.
 define ptr @load_relative_1(i64 %offset) {

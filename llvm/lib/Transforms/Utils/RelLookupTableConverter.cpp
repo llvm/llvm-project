@@ -99,16 +99,20 @@ static bool analyzeLookupTable(LookupTableInfo &Info,
   Module *M = GV.getParent();
   Triple TT = M->getTargetTriple();
   // FIXME: This should be removed in the future.
-  bool ShouldDropUnnamedAddr =
-      // Drop unnamed_addr to avoid matching pattern in
-      // `handleIndirectSymViaGOTPCRel`, which generates GOTPCREL relocations
-      // not supported by the GNU linker and LLD versions below 18 on aarch64.
-      TT.isAArch64()
-      // Apple's ld64 (and ld-prime on Xcode 15.2) miscompile something on
-      // x86_64-apple-darwin. See
-      // https://github.com/rust-lang/rust/issues/140686 and
-      // https://github.com/rust-lang/rust/issues/141306.
-      || (TT.isX86() && TT.isOSDarwin());
+  // Apple's ld64 (and ld-prime on Xcode 15.2) miscompile something on
+  // x86_64-apple-darwin. See https://github.com/rust-lang/rust/issues/140686
+  // and https://github.com/rust-lang/rust/issues/141306.
+  //
+  // AArch64 does not need this. For each table target, the loop below first
+  // rejects (on AArch64) any target whose initializer needs a dynamic
+  // relocation, and only then decides whether to drop unnamed_addr. A target
+  // whose initializer is the address of another global, the only kind that
+  // `handleIndirectSymViaGOTPCRel` can turn into a GOTPCREL relocation (not
+  // supported by the GNU linker and LLD versions below 18), is always rejected
+  // by that first check. Every target that reaches the second check is plain
+  // data such as a string literal, and dropping its unnamed_addr would only
+  // make it non-mergeable.
+  bool ShouldDropUnnamedAddr = TT.isX86() && TT.isOSDarwin();
 
   const DataLayout &DL = M->getDataLayout();
   APInt Offset(Pattern.Stride.getBitWidth(), 0);
