@@ -134,44 +134,42 @@ define i64 @test_normalization_failure_in_any_extend(ptr %i, i64 %i1, i8 %i25) {
 ; CHECK-LABEL: define i64 @test_normalization_failure_in_any_extend
 ; CHECK-SAME: (ptr [[I:%.*]], i64 [[I1:%.*]], i8 [[I25:%.*]]) {
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[TMP0:%.*]] = add i64 [[I1]], 28
 ; CHECK-NEXT:    br label [[LOOP_1_HEADER:%.*]]
 ; CHECK:       loop.1.header:
 ; CHECK-NEXT:    [[IV_1:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[IV_1_NEXT:%.*]], [[LOOP_1_LATCH:%.*]] ]
+; CHECK-NEXT:    [[IV_2:%.*]] = phi i64 [ [[I1]], [[ENTRY]] ], [ [[IV_6_NEXT_LCSSA:%.*]], [[LOOP_1_LATCH]] ]
 ; CHECK-NEXT:    br label [[LOOP_3_PREHEADER:%.*]]
 ; CHECK:       loop.3.preheader:
+; CHECK-NEXT:    [[TMP0:%.*]] = add i64 [[IV_2]], 1
 ; CHECK-NEXT:    br label [[LOOP_3:%.*]]
 ; CHECK:       loop.3:
-; CHECK-NEXT:    [[LSR_IV:%.*]] = phi i64 [ 2, [[LOOP_3_PREHEADER]] ], [ [[LSR_IV_NEXT:%.*]], [[LOOP_3]] ]
-; CHECK-NEXT:    [[IV_5:%.*]] = phi i32 [ [[IV_5_NEXT:%.*]], [[LOOP_3]] ], [ 1, [[LOOP_3_PREHEADER]] ]
-; CHECK-NEXT:    [[IV_5_NEXT]] = add nsw i32 [[IV_5]], -1
-; CHECK-NEXT:    [[LSR:%.*]] = trunc i32 [[IV_5_NEXT]] to i8
-; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nsw i64 [[LSR_IV]], -1
-; CHECK-NEXT:    [[TMP:%.*]] = trunc i64 [[LSR_IV_NEXT]] to i32
-; CHECK-NEXT:    [[C_2:%.*]] = icmp sgt i32 [[TMP]], 0
+; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi i64 [ [[TMP0]], [[LOOP_3_PREHEADER]] ], [ [[LSR_IV_NEXT2:%.*]], [[LOOP_3]] ]
+; CHECK-NEXT:    [[LSR_IV:%.*]] = phi i32 [ 2, [[LOOP_3_PREHEADER]] ], [ [[LSR_IV_NEXT:%.*]], [[LOOP_3]] ]
+; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nsw i32 [[LSR_IV]], -1
+; CHECK-NEXT:    [[LSR_IV_NEXT2]] = add i64 [[LSR_IV1]], 1
+; CHECK-NEXT:    [[C_2:%.*]] = icmp sgt i32 [[LSR_IV_NEXT]], 0
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[LSR_IV_NEXT2]], 1
+; CHECK-NEXT:    [[TMP2:%.*]] = add i32 [[LSR_IV_NEXT]], -1
 ; CHECK-NEXT:    br i1 [[C_2]], label [[LOOP_3]], label [[LOOP_1_LATCH]]
 ; CHECK:       loop.1.latch:
-; CHECK-NEXT:    [[IV_5_NEXT_LCSSA5:%.*]] = phi i32 [ [[IV_5_NEXT]], [[LOOP_3]] ]
-; CHECK-NEXT:    [[LSR_IV_NEXT3_LCSSA:%.*]] = phi i8 [ [[LSR]], [[LOOP_3]] ]
-; CHECK-NEXT:    [[LSR_IV_NEXT_LCSSA:%.*]] = phi i64 [ [[LSR_IV_NEXT]], [[LOOP_3]] ]
+; CHECK-NEXT:    [[IV_5_LCSSA:%.*]] = phi i32 [ [[LSR_IV_NEXT]], [[LOOP_3]] ]
+; CHECK-NEXT:    [[IV_6_LCSSA:%.*]] = phi i64 [ [[LSR_IV_NEXT2]], [[LOOP_3]] ]
+; CHECK-NEXT:    [[IV_6_NEXT_LCSSA]] = phi i64 [ [[TMP1]], [[LOOP_3]] ]
+; CHECK-NEXT:    [[IV_5_NEXT_LCSSA:%.*]] = phi i32 [ [[TMP2]], [[LOOP_3]] ]
 ; CHECK-NEXT:    [[IV_1_NEXT]] = add nuw nsw i32 [[IV_1]], 1
 ; CHECK-NEXT:    [[C_3:%.*]] = icmp eq i32 [[IV_1_NEXT]], 8
 ; CHECK-NEXT:    br i1 [[C_3]], label [[EXIT:%.*]], label [[LOOP_1_HEADER]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[LSR_IV_NEXT7_LCSSA_LCSSA:%.*]] = phi i64 [ -2, [[LOOP_1_LATCH]] ]
-; CHECK-NEXT:    [[IV_5_NEXT_LCSSA5_LCSSA:%.*]] = phi i32 [ [[IV_5_NEXT_LCSSA5]], [[LOOP_1_LATCH]] ]
-; CHECK-NEXT:    [[LSR_IV_NEXT3_LCSSA_LCSSA:%.*]] = phi i8 [ [[LSR_IV_NEXT3_LCSSA]], [[LOOP_1_LATCH]] ]
-; CHECK-NEXT:    [[LSR_IV_NEXT_LCSSA_LCSSA:%.*]] = phi i64 [ [[LSR_IV_NEXT_LCSSA]], [[LOOP_1_LATCH]] ]
-; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[TMP0]], 1
-; CHECK-NEXT:    [[TMP2:%.*]] = sub i64 [[TMP1]], [[LSR_IV_NEXT7_LCSSA_LCSSA]]
-; CHECK-NEXT:    call void @use.i32(i32 [[IV_5_NEXT_LCSSA5_LCSSA]])
-; CHECK-NEXT:    call void @use(i64 [[TMP2]])
-; CHECK-NEXT:    call void @use(i64 [[LSR_IV_NEXT_LCSSA_LCSSA]])
-; CHECK-NEXT:    [[TMP3:%.*]] = udiv i32 [[IV_5_NEXT_LCSSA5_LCSSA]], 53
-; CHECK-NEXT:    [[TMP4:%.*]] = trunc i32 [[TMP3]] to i8
-; CHECK-NEXT:    [[TMP5:%.*]] = mul i8 [[TMP4]], 53
-; CHECK-NEXT:    [[TMP6:%.*]] = sub i8 [[LSR_IV_NEXT3_LCSSA_LCSSA]], [[TMP5]]
-; CHECK-NEXT:    call void @use.i8(i8 [[TMP6]])
+; CHECK-NEXT:    [[IV_5_LCSSA_LCSSA:%.*]] = phi i32 [ [[IV_5_LCSSA]], [[LOOP_1_LATCH]] ]
+; CHECK-NEXT:    [[IV_6_LCSSA_LCSSA:%.*]] = phi i64 [ [[IV_6_LCSSA]], [[LOOP_1_LATCH]] ]
+; CHECK-NEXT:    [[IV_5_NEXT_LCSSA_LCSSA:%.*]] = phi i32 [ [[IV_5_NEXT_LCSSA]], [[LOOP_1_LATCH]] ]
+; CHECK-NEXT:    call void @use.i32(i32 [[IV_5_NEXT_LCSSA_LCSSA]])
+; CHECK-NEXT:    [[I21:%.*]] = zext i32 [[IV_5_LCSSA_LCSSA]] to i64
+; CHECK-NEXT:    call void @use(i64 [[IV_6_LCSSA_LCSSA]])
+; CHECK-NEXT:    call void @use(i64 [[I21]])
+; CHECK-NEXT:    [[I22:%.*]] = urem i32 [[IV_5_NEXT_LCSSA_LCSSA]], 53
+; CHECK-NEXT:    [[I23:%.*]] = trunc i32 [[I22]] to i8
+; CHECK-NEXT:    call void @use.i8(i8 [[I23]])
 ; CHECK-NEXT:    [[I26:%.*]] = xor i8 [[I25]], 5
 ; CHECK-NEXT:    [[I27:%.*]] = zext i8 [[I26]] to i64
 ; CHECK-NEXT:    ret i64 [[I27]]

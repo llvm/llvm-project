@@ -137,7 +137,8 @@ static bool isLCSSAPhi(const PHINode *PN, const LoopInfo *LI,
   const Loop *DefLoop = LI->getLoopFor(Op->getParent());
   return DefLoop && !DefLoop->contains(PN) &&
          all_of(PN->blocks(),
-                [&](const BasicBlock *BB) { return DefLoop->contains(BB); });
+                [&](const BasicBlock *BB) { return DefLoop->contains(BB); }) &&
+         none_of(PN->users(), [](const User *U) { return isa<PHINode>(U); });
 }
 
 /// Inspect the specified instruction.  If it is a reducible SCEV, recursively
