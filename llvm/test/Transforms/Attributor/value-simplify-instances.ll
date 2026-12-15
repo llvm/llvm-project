@@ -11,6 +11,21 @@ declare ptr @geti1Ptr()
 ; CHECK: @G1 = private global ptr undef
 ; CHECK: @G2 = private global ptr undef
 ; CHECK: @G3 = private global i1 undef
+; CHECK: @GFin1 = internal global i32 undef
+; CHECK: @GFin2 = internal global i32 undef
+; CHECK: @GFin3 = internal global i32 0
+; CHECK: @GFin4 = internal global i32 undef
+; CHECK: @GFin5 = internal global i32 undef
+; CHECK: @GFin6 = internal global i1 undef
+; CHECK: @GFin7 = internal global i32 undef
+; CHECK: @GFin8 = internal global i32 undef
+; CHECK: @GFin9 = internal global i32 undef
+; CHECK: @GFin10 = internal global i32 undef
+; CHECK: @GFin11 = internal global i32 undef
+; CHECK: @GFin12 = internal global i32 undef
+; CHECK: @GFin13 = internal global i32 undef
+; CHECK: @GFin14 = internal global i32 undef
+; CHECK: @GFin15 = internal global i32 undef
 ;.
 define internal i1 @recursive_inst_comparator(ptr %a, ptr %b) {
 ; CHECK: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(none)
@@ -29,7 +44,7 @@ define internal i1 @recursive_inst_generator(i1 %c, ptr %p) {
 ; TUNIT-NEXT:    [[A:%.*]] = call ptr @geti1Ptr()
 ; TUNIT-NEXT:    br i1 [[C]], label [[T:%.*]], label [[F:%.*]]
 ; TUNIT:       t:
-; TUNIT-NEXT:    [[R1:%.*]] = call i1 @recursive_inst_comparator(ptr noalias nofree readnone [[A]], ptr noalias nofree readnone [[P]]) #[[ATTR7:[0-9]+]]
+; TUNIT-NEXT:    [[R1:%.*]] = call i1 @recursive_inst_comparator(ptr noalias nofree readnone [[A]], ptr noalias nofree readnone [[P]]) #[[ATTR14:[0-9]+]]
 ; TUNIT-NEXT:    ret i1 [[R1]]
 ; TUNIT:       f:
 ; TUNIT-NEXT:    [[R2:%.*]] = call i1 @recursive_inst_generator(i1 noundef true, ptr [[A]])
@@ -200,7 +215,7 @@ define i8 @recursive_alloca_load_return_caller(i1 %c) {
 ; CGSCC: Function Attrs: nofree nosync nounwind memory(none)
 ; CGSCC-LABEL: define {{[^@]+}}@recursive_alloca_load_return_caller
 ; CGSCC-SAME: (i1 noundef [[C:%.*]]) #[[ATTR1]] {
-; CGSCC-NEXT:    [[CALL:%.*]] = call i8 @recursive_alloca_load_return(i1 noundef [[C]], ptr nofree undef, i8 noundef 42) #[[ATTR5:[0-9]+]]
+; CGSCC-NEXT:    [[CALL:%.*]] = call i8 @recursive_alloca_load_return(i1 noundef [[C]], ptr nofree undef, i8 noundef 42) #[[ATTR15:[0-9]+]]
 ; CGSCC-NEXT:    ret i8 [[CALL]]
 ;
   %call = call i8 @recursive_alloca_load_return(i1 %c, ptr undef, i8 42)
@@ -264,7 +279,7 @@ define i1 @recursive_alloca_compare_caller_global1(i1 %c) {
 ; CGSCC: Function Attrs: nofree nosync nounwind
 ; CGSCC-LABEL: define {{[^@]+}}@recursive_alloca_compare_caller_global1
 ; CGSCC-SAME: (i1 noundef [[C:%.*]]) #[[ATTR3]] {
-; CGSCC-NEXT:    [[CALL:%.*]] = call i1 @recursive_alloca_compare_global1(i1 noundef [[C]]) #[[ATTR5]]
+; CGSCC-NEXT:    [[CALL:%.*]] = call i1 @recursive_alloca_compare_global1(i1 noundef [[C]]) #[[ATTR15]]
 ; CGSCC-NEXT:    ret i1 [[CALL]]
 ;
   %call = call i1 @recursive_alloca_compare_global1(i1 %c)
@@ -323,7 +338,7 @@ define i1 @recursive_alloca_compare_caller_global2(i1 %c) {
 ; CGSCC: Function Attrs: nofree nosync nounwind
 ; CGSCC-LABEL: define {{[^@]+}}@recursive_alloca_compare_caller_global2
 ; CGSCC-SAME: (i1 noundef [[C:%.*]]) #[[ATTR3]] {
-; CGSCC-NEXT:    [[CALL:%.*]] = call i1 @recursive_alloca_compare_global2(i1 noundef [[C]]) #[[ATTR5]]
+; CGSCC-NEXT:    [[CALL:%.*]] = call i1 @recursive_alloca_compare_global2(i1 noundef [[C]]) #[[ATTR15]]
 ; CGSCC-NEXT:    ret i1 [[CALL]]
 ;
   %call = call i1 @recursive_alloca_compare_global2(i1 %c)
@@ -379,7 +394,7 @@ define i1 @recursive_inst_compare_caller_global3(i1 %c) {
 ; CGSCC: Function Attrs: nofree nosync nounwind
 ; CGSCC-LABEL: define {{[^@]+}}@recursive_inst_compare_caller_global3
 ; CGSCC-SAME: (i1 noundef [[C:%.*]]) #[[ATTR3]] {
-; CGSCC-NEXT:    [[CALL:%.*]] = call i1 @recursive_inst_compare_global3(i1 noundef [[C]]) #[[ATTR5]]
+; CGSCC-NEXT:    [[CALL:%.*]] = call i1 @recursive_inst_compare_global3(i1 noundef [[C]]) #[[ATTR15]]
 ; CGSCC-NEXT:    ret i1 [[CALL]]
 ;
   %call = call i1 @recursive_inst_compare_global3(i1 %c)
@@ -453,6 +468,626 @@ end:
   ret i32 %p
 }
 
+; A function does not need to be recursive for a load to read a value that an
+; earlier call of the function stored. That value belongs to a call that has
+; returned, so the load must not be replaced by the value of the current call.
+
+@GFin1 = internal global i32 undef
+@GFin2 = internal global i32 undef
+@GFin3 = internal global i32 0
+@GFin4 = internal global i32 undef
+@GFin5 = internal global i32 undef
+@GFin6 = internal global i1 undef
+@GFin7 = internal global i32 undef
+@GFin8 = internal global i32 undef
+@GFin9 = internal global i32 undef
+@GFin10 = internal global i32 undef
+@GFin11 = internal global i32 undef
+@GFin12 = internal global i32 undef
+@GFin13 = internal global i32 undef
+@GFin14 = internal global i32 undef
+@GFin15 = internal global i32 undef
+
+declare void @use_i32(i32) nocallback nosync
+
+; The load reads the %b stored by the previous call. Do not replace it by %b.
+define i32 @finished_call_load_before_store(i32 %a) {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; TUNIT-LABEL: define {{[^@]+}}@finished_call_load_before_store
+; TUNIT-SAME: (i32 [[A:%.*]]) #[[ATTR8:[0-9]+]] {
+; TUNIT-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; TUNIT-NEXT:    [[L:%.*]] = load i32, ptr @GFin1, align 4
+; TUNIT-NEXT:    store i32 [[B]], ptr @GFin1, align 4
+; TUNIT-NEXT:    ret i32 [[L]]
+;
+; CGSCC: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; CGSCC-LABEL: define {{[^@]+}}@finished_call_load_before_store
+; CGSCC-SAME: (i32 [[A:%.*]]) #[[ATTR6:[0-9]+]] {
+; CGSCC-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; CGSCC-NEXT:    [[L:%.*]] = load i32, ptr @GFin1, align 4
+; CGSCC-NEXT:    store i32 [[B]], ptr @GFin1, align 4
+; CGSCC-NEXT:    ret i32 [[L]]
+;
+  %b = add i32 %a, 1
+  %l = load i32, ptr @GFin1
+  store i32 %b, ptr @GFin1
+  ret i32 %l
+}
+
+; Same, but the load is in a callee that is called before the store.
+define internal i32 @finished_call_callee_load() {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(read)
+; TUNIT-LABEL: define {{[^@]+}}@finished_call_callee_load
+; TUNIT-SAME: () #[[ATTR9:[0-9]+]] {
+; TUNIT-NEXT:    [[L:%.*]] = load i32, ptr @GFin2, align 4
+; TUNIT-NEXT:    ret i32 [[L]]
+;
+; CGSCC: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(read)
+; CGSCC-LABEL: define {{[^@]+}}@finished_call_callee_load
+; CGSCC-SAME: () #[[ATTR7:[0-9]+]] {
+; CGSCC-NEXT:    [[L:%.*]] = load i32, ptr @GFin2, align 4
+; CGSCC-NEXT:    ret i32 [[L]]
+;
+  %l = load i32, ptr @GFin2
+  ret i32 %l
+}
+
+define i32 @finished_call_caller(i32 %a) {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; TUNIT-LABEL: define {{[^@]+}}@finished_call_caller
+; TUNIT-SAME: (i32 [[A:%.*]]) #[[ATTR8]] {
+; TUNIT-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; TUNIT-NEXT:    [[R:%.*]] = call i32 @finished_call_callee_load() #[[ATTR15:[0-9]+]]
+; TUNIT-NEXT:    store i32 [[B]], ptr @GFin2, align 4
+; TUNIT-NEXT:    ret i32 [[R]]
+;
+; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
+; CGSCC-LABEL: define {{[^@]+}}@finished_call_caller
+; CGSCC-SAME: (i32 [[A:%.*]]) #[[ATTR8:[0-9]+]] {
+; CGSCC-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; CGSCC-NEXT:    [[R:%.*]] = call i32 @finished_call_callee_load() #[[ATTR16:[0-9]+]]
+; CGSCC-NEXT:    store i32 [[B]], ptr @GFin2, align 4
+; CGSCC-NEXT:    ret i32 [[R]]
+;
+  %b = add i32 %a, 1
+  %r = call i32 @finished_call_callee_load()
+  store i32 %b, ptr @GFin2
+  ret i32 %r
+}
+
+; The potential values {0, %b} are wrong too, so the compare must not become
+; true.
+define i1 @finished_call_cmp(i32 %a) {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; TUNIT-LABEL: define {{[^@]+}}@finished_call_cmp
+; TUNIT-SAME: (i32 [[A:%.*]]) #[[ATTR8]] {
+; TUNIT-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; TUNIT-NEXT:    [[L:%.*]] = load i32, ptr @GFin3, align 4
+; TUNIT-NEXT:    store i32 [[B]], ptr @GFin3, align 4
+; TUNIT-NEXT:    [[C:%.*]] = icmp ule i32 [[L]], [[B]]
+; TUNIT-NEXT:    ret i1 [[C]]
+;
+; CGSCC: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; CGSCC-LABEL: define {{[^@]+}}@finished_call_cmp
+; CGSCC-SAME: (i32 [[A:%.*]]) #[[ATTR6]] {
+; CGSCC-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; CGSCC-NEXT:    [[L:%.*]] = load i32, ptr @GFin3, align 4
+; CGSCC-NEXT:    store i32 [[B]], ptr @GFin3, align 4
+; CGSCC-NEXT:    [[C:%.*]] = icmp ule i32 [[L]], [[B]]
+; CGSCC-NEXT:    ret i1 [[C]]
+;
+  %b = add i32 %a, 1
+  %l = load i32, ptr @GFin3
+  store i32 %b, ptr @GFin3
+  %c = icmp ule i32 %l, %b
+  ret i1 %c
+}
+
+; The store is in a callee, the stored value is the %b of the caller.
+define internal void @finished_call_set(i32 %v) {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(write)
+; TUNIT-LABEL: define {{[^@]+}}@finished_call_set
+; TUNIT-SAME: (i32 [[V:%.*]]) #[[ATTR10:[0-9]+]] {
+; TUNIT-NEXT:    store i32 [[V]], ptr @GFin4, align 4
+; TUNIT-NEXT:    ret void
+;
+; CGSCC: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(write)
+; CGSCC-LABEL: define {{[^@]+}}@finished_call_set
+; CGSCC-SAME: (i32 [[V:%.*]]) #[[ATTR9:[0-9]+]] {
+; CGSCC-NEXT:    store i32 [[V]], ptr @GFin4, align 4
+; CGSCC-NEXT:    ret void
+;
+  store i32 %v, ptr @GFin4
+  ret void
+}
+
+define i32 @finished_call_store_in_callee(i32 %a) {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; TUNIT-LABEL: define {{[^@]+}}@finished_call_store_in_callee
+; TUNIT-SAME: (i32 [[A:%.*]]) #[[ATTR8]] {
+; TUNIT-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; TUNIT-NEXT:    [[L:%.*]] = load i32, ptr @GFin4, align 4
+; TUNIT-NEXT:    call void @finished_call_set(i32 [[B]]) #[[ATTR16:[0-9]+]]
+; TUNIT-NEXT:    ret i32 [[L]]
+;
+; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
+; CGSCC-LABEL: define {{[^@]+}}@finished_call_store_in_callee
+; CGSCC-SAME: (i32 [[A:%.*]]) #[[ATTR8]] {
+; CGSCC-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; CGSCC-NEXT:    [[L:%.*]] = load i32, ptr @GFin4, align 4
+; CGSCC-NEXT:    call void @finished_call_set(i32 [[B]]) #[[ATTR17:[0-9]+]]
+; CGSCC-NEXT:    ret i32 [[L]]
+;
+  %b = add i32 %a, 1
+  %l = load i32, ptr @GFin4
+  call void @finished_call_set(i32 %b)
+  ret i32 %l
+}
+
+; In the first iteration, the load reads the %b of the previous call.
+define i32 @finished_call_loop(i32 %a, i32 %n) {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; TUNIT-LABEL: define {{[^@]+}}@finished_call_loop
+; TUNIT-SAME: (i32 [[A:%.*]], i32 [[N:%.*]]) #[[ATTR8]] {
+; TUNIT-NEXT:  entry:
+; TUNIT-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; TUNIT-NEXT:    br label [[LOOP:%.*]]
+; TUNIT:       loop:
+; TUNIT-NEXT:    [[I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[I_NEXT:%.*]], [[LOOP]] ]
+; TUNIT-NEXT:    [[ACC:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[ACC_NEXT:%.*]], [[LOOP]] ]
+; TUNIT-NEXT:    [[L:%.*]] = load i32, ptr @GFin5, align 4
+; TUNIT-NEXT:    [[ACC_NEXT]] = add i32 [[ACC]], [[L]]
+; TUNIT-NEXT:    store i32 [[B]], ptr @GFin5, align 4
+; TUNIT-NEXT:    [[I_NEXT]] = add i32 [[I]], 1
+; TUNIT-NEXT:    [[C:%.*]] = icmp slt i32 [[I_NEXT]], [[N]]
+; TUNIT-NEXT:    br i1 [[C]], label [[LOOP]], label [[EXIT:%.*]]
+; TUNIT:       exit:
+; TUNIT-NEXT:    ret i32 [[ACC_NEXT]]
+;
+; CGSCC: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; CGSCC-LABEL: define {{[^@]+}}@finished_call_loop
+; CGSCC-SAME: (i32 [[A:%.*]], i32 [[N:%.*]]) #[[ATTR6]] {
+; CGSCC-NEXT:  entry:
+; CGSCC-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; CGSCC-NEXT:    br label [[LOOP:%.*]]
+; CGSCC:       loop:
+; CGSCC-NEXT:    [[I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[I_NEXT:%.*]], [[LOOP]] ]
+; CGSCC-NEXT:    [[ACC:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[ACC_NEXT:%.*]], [[LOOP]] ]
+; CGSCC-NEXT:    [[L:%.*]] = load i32, ptr @GFin5, align 4
+; CGSCC-NEXT:    [[ACC_NEXT]] = add i32 [[ACC]], [[L]]
+; CGSCC-NEXT:    store i32 [[B]], ptr @GFin5, align 4
+; CGSCC-NEXT:    [[I_NEXT]] = add i32 [[I]], 1
+; CGSCC-NEXT:    [[C:%.*]] = icmp slt i32 [[I_NEXT]], [[N]]
+; CGSCC-NEXT:    br i1 [[C]], label [[LOOP]], label [[EXIT:%.*]]
+; CGSCC:       exit:
+; CGSCC-NEXT:    ret i32 [[ACC_NEXT]]
+;
+entry:
+  %b = add i32 %a, 1
+  br label %loop
+loop:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %loop ]
+  %acc = phi i32 [ 0, %entry ], [ %acc.next, %loop ]
+  %l = load i32, ptr @GFin5
+  %acc.next = add i32 %acc, %l
+  store i32 %b, ptr @GFin5
+  %i.next = add i32 %i, 1
+  %c = icmp slt i32 %i.next, %n
+  br i1 %c, label %loop, label %exit
+exit:
+  ret i32 %acc.next
+}
+
+; Version of @recursive_inst_compare_global3 without recursion: the second call
+; reads the %c of the first call.
+define internal i1 @finished_call_compare_global(i1 %c) {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; TUNIT-LABEL: define {{[^@]+}}@finished_call_compare_global
+; TUNIT-SAME: (i1 [[C:%.*]]) #[[ATTR8]] {
+; TUNIT-NEXT:    [[P:%.*]] = load i1, ptr @GFin6, align 1
+; TUNIT-NEXT:    store i1 [[C]], ptr @GFin6, align 1
+; TUNIT-NEXT:    [[CMP:%.*]] = icmp eq i1 [[C]], [[P]]
+; TUNIT-NEXT:    ret i1 [[CMP]]
+;
+; CGSCC: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; CGSCC-LABEL: define {{[^@]+}}@finished_call_compare_global
+; CGSCC-SAME: (i1 [[C:%.*]]) #[[ATTR6]] {
+; CGSCC-NEXT:    [[P:%.*]] = load i1, ptr @GFin6, align 1
+; CGSCC-NEXT:    store i1 [[C]], ptr @GFin6, align 1
+; CGSCC-NEXT:    [[CMP:%.*]] = icmp eq i1 [[C]], [[P]]
+; CGSCC-NEXT:    ret i1 [[CMP]]
+;
+  %p = load i1, ptr @GFin6
+  store i1 %c, ptr @GFin6
+  %cmp = icmp eq i1 %c, %p
+  ret i1 %cmp
+}
+
+define i1 @finished_call_compare_global_caller(i1 %c1, i1 %c2) {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; TUNIT-LABEL: define {{[^@]+}}@finished_call_compare_global_caller
+; TUNIT-SAME: (i1 [[C1:%.*]], i1 [[C2:%.*]]) #[[ATTR8]] {
+; TUNIT-NEXT:    [[R1:%.*]] = call i1 @finished_call_compare_global(i1 [[C1]]) #[[ATTR17:[0-9]+]]
+; TUNIT-NEXT:    [[R2:%.*]] = call i1 @finished_call_compare_global(i1 [[C2]]) #[[ATTR17]]
+; TUNIT-NEXT:    ret i1 [[R2]]
+;
+; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
+; CGSCC-LABEL: define {{[^@]+}}@finished_call_compare_global_caller
+; CGSCC-SAME: (i1 [[C1:%.*]], i1 [[C2:%.*]]) #[[ATTR8]] {
+; CGSCC-NEXT:    [[R1:%.*]] = call i1 @finished_call_compare_global(i1 [[C1]]) #[[ATTR18:[0-9]+]]
+; CGSCC-NEXT:    [[R2:%.*]] = call i1 @finished_call_compare_global(i1 [[C2]]) #[[ATTR18]]
+; CGSCC-NEXT:    ret i1 [[R2]]
+;
+  %r1 = call i1 @finished_call_compare_global(i1 %c1)
+  %r2 = call i1 @finished_call_compare_global(i1 %c2)
+  ret i1 %r2
+}
+
+; The callee returns its %v, the caller stores it, and the next call of the
+; callee reads it.
+define internal i32 @finished_call_ret(i32 %a) {
+; TUNIT: Function Attrs: norecurse nosync
+; TUNIT-LABEL: define {{[^@]+}}@finished_call_ret
+; TUNIT-SAME: (i32 [[A:%.*]]) #[[ATTR11:[0-9]+]] {
+; TUNIT-NEXT:    [[V:%.*]] = add i32 [[A]], 1
+; TUNIT-NEXT:    [[L:%.*]] = load i32, ptr @GFin7, align 4
+; TUNIT-NEXT:    call void @use_i32(i32 [[L]])
+; TUNIT-NEXT:    ret i32 [[V]]
+;
+; CGSCC: Function Attrs: norecurse nosync
+; CGSCC-LABEL: define {{[^@]+}}@finished_call_ret
+; CGSCC-SAME: (i32 [[A:%.*]]) #[[ATTR10:[0-9]+]] {
+; CGSCC-NEXT:    [[V:%.*]] = add i32 [[A]], 1
+; CGSCC-NEXT:    [[L:%.*]] = load i32, ptr @GFin7, align 4
+; CGSCC-NEXT:    call void @use_i32(i32 [[L]])
+; CGSCC-NEXT:    ret i32 [[V]]
+;
+  %v = add i32 %a, 1
+  %l = load i32, ptr @GFin7
+  call void @use_i32(i32 %l)
+  ret i32 %v
+}
+
+define void @finished_call_ret_caller(i32 %x, i32 %y) {
+; TUNIT: Function Attrs: norecurse nosync
+; TUNIT-LABEL: define {{[^@]+}}@finished_call_ret_caller
+; TUNIT-SAME: (i32 [[X:%.*]], i32 [[Y:%.*]]) #[[ATTR11]] {
+; TUNIT-NEXT:    [[R:%.*]] = call i32 @finished_call_ret(i32 [[X]]) #[[ATTR18:[0-9]+]]
+; TUNIT-NEXT:    store i32 [[R]], ptr @GFin7, align 4
+; TUNIT-NEXT:    [[R2:%.*]] = call i32 @finished_call_ret(i32 [[Y]]) #[[ATTR18]]
+; TUNIT-NEXT:    ret void
+;
+; CGSCC: Function Attrs: nosync
+; CGSCC-LABEL: define {{[^@]+}}@finished_call_ret_caller
+; CGSCC-SAME: (i32 [[X:%.*]], i32 [[Y:%.*]]) #[[ATTR11:[0-9]+]] {
+; CGSCC-NEXT:    [[R:%.*]] = call i32 @finished_call_ret(i32 [[X]])
+; CGSCC-NEXT:    store i32 [[R]], ptr @GFin7, align 4
+; CGSCC-NEXT:    [[R2:%.*]] = call i32 @finished_call_ret(i32 [[Y]])
+; CGSCC-NEXT:    ret void
+;
+  %r = call i32 @finished_call_ret(i32 %x)
+  store i32 %r, ptr @GFin7
+  %r2 = call i32 @finished_call_ret(i32 %y)
+  ret void
+}
+
+; The object is an alloca of the caller, which outlives both calls of the
+; callee.
+define internal i32 @finished_call_out(ptr %p, i32 %v) {
+; CHECK: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: readwrite)
+; CHECK-LABEL: define {{[^@]+}}@finished_call_out
+; CHECK-SAME: (ptr noalias nofree noundef nonnull align 4 captures(none) dereferenceable(4) [[P:%.*]], i32 [[V:%.*]]) #[[ATTR12:[0-9]+]] {
+; CHECK-NEXT:    [[W:%.*]] = add i32 [[V]], 1
+; CHECK-NEXT:    [[L:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    store i32 [[W]], ptr [[P]], align 4
+; CHECK-NEXT:    ret i32 [[L]]
+;
+  %w = add i32 %v, 1
+  %l = load i32, ptr %p
+  store i32 %w, ptr %p
+  ret i32 %l
+}
+
+define i32 @finished_call_out_caller(i32 %a, i32 %b) {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(none)
+; TUNIT-LABEL: define {{[^@]+}}@finished_call_out_caller
+; TUNIT-SAME: (i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR0]] {
+; TUNIT-NEXT:    [[X:%.*]] = alloca i32, align 4
+; TUNIT-NEXT:    [[R1:%.*]] = call i32 @finished_call_out(ptr noalias nofree noundef nonnull align 4 captures(none) dereferenceable(4) [[X]], i32 [[A]]) #[[ATTR17]]
+; TUNIT-NEXT:    [[R2:%.*]] = call i32 @finished_call_out(ptr noalias nofree noundef nonnull align 4 captures(none) dereferenceable(4) [[X]], i32 [[B]]) #[[ATTR17]]
+; TUNIT-NEXT:    ret i32 [[R2]]
+;
+; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn memory(none)
+; CGSCC-LABEL: define {{[^@]+}}@finished_call_out_caller
+; CGSCC-SAME: (i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR13:[0-9]+]] {
+; CGSCC-NEXT:    [[X:%.*]] = alloca i32, align 4
+; CGSCC-NEXT:    [[R1:%.*]] = call i32 @finished_call_out(ptr noalias nofree noundef nonnull align 4 captures(none) dereferenceable(4) [[X]], i32 [[A]]) #[[ATTR18]]
+; CGSCC-NEXT:    [[R2:%.*]] = call i32 @finished_call_out(ptr noalias nofree noundef nonnull align 4 captures(none) dereferenceable(4) [[X]], i32 [[B]]) #[[ATTR18]]
+; CGSCC-NEXT:    ret i32 [[R2]]
+;
+  %x = alloca i32
+  %r1 = call i32 @finished_call_out(ptr %x, i32 %a)
+  %r2 = call i32 @finished_call_out(ptr %x, i32 %b)
+  ret i32 %r2
+}
+
+; The store dominates the load, but the stored value is the %v of the first
+; call of @finished_call_arg. It must not become the %v of the second call.
+define internal i32 @finished_call_arg(i32 %a, i32 %b) {
+; TUNIT: Function Attrs: norecurse nosync
+; TUNIT-LABEL: define {{[^@]+}}@finished_call_arg
+; TUNIT-SAME: (i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR11]] {
+; TUNIT-NEXT:    [[V:%.*]] = add i32 [[B]], 1
+; TUNIT-NEXT:    call void @use_i32(i32 [[A]])
+; TUNIT-NEXT:    ret i32 [[V]]
+;
+; CGSCC: Function Attrs: norecurse nosync
+; CGSCC-LABEL: define {{[^@]+}}@finished_call_arg
+; CGSCC-SAME: (i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR10]] {
+; CGSCC-NEXT:    [[V:%.*]] = add i32 [[B]], 1
+; CGSCC-NEXT:    call void @use_i32(i32 [[A]])
+; CGSCC-NEXT:    ret i32 [[V]]
+;
+  %v = add i32 %b, 1
+  call void @use_i32(i32 %a)
+  ret i32 %v
+}
+
+define void @finished_call_arg_caller(i32 %x, i32 %y) {
+; TUNIT: Function Attrs: norecurse nosync
+; TUNIT-LABEL: define {{[^@]+}}@finished_call_arg_caller
+; TUNIT-SAME: (i32 [[X:%.*]], i32 [[Y:%.*]]) #[[ATTR11]] {
+; TUNIT-NEXT:    [[R:%.*]] = call i32 @finished_call_arg(i32 undef, i32 [[X]]) #[[ATTR18]]
+; TUNIT-NEXT:    store i32 [[R]], ptr @GFin8, align 4
+; TUNIT-NEXT:    [[L:%.*]] = load i32, ptr @GFin8, align 4
+; TUNIT-NEXT:    [[R2:%.*]] = call i32 @finished_call_arg(i32 [[L]], i32 [[Y]]) #[[ATTR18]]
+; TUNIT-NEXT:    ret void
+;
+; CGSCC: Function Attrs: nosync
+; CGSCC-LABEL: define {{[^@]+}}@finished_call_arg_caller
+; CGSCC-SAME: (i32 [[X:%.*]], i32 [[Y:%.*]]) #[[ATTR11]] {
+; CGSCC-NEXT:    [[R:%.*]] = call i32 @finished_call_arg(i32 undef, i32 [[X]])
+; CGSCC-NEXT:    store i32 [[R]], ptr @GFin8, align 4
+; CGSCC-NEXT:    [[L:%.*]] = load i32, ptr @GFin8, align 4
+; CGSCC-NEXT:    [[R2:%.*]] = call i32 @finished_call_arg(i32 [[L]], i32 [[Y]])
+; CGSCC-NEXT:    ret void
+;
+  %r = call i32 @finished_call_arg(i32 undef, i32 %x)
+  store i32 %r, ptr @GFin8
+  %l = load i32, ptr @GFin8
+  %r2 = call i32 @finished_call_arg(i32 %l, i32 %y)
+  ret void
+}
+
+; Recursive, with external linkage: the recursive call overwrites @GFin9 with
+; the %a of the inner call.
+define i32 @recursive_external_arg(i32 %a, i1 %c) {
+; TUNIT: Function Attrs: nofree nosync nounwind
+; TUNIT-LABEL: define {{[^@]+}}@recursive_external_arg
+; TUNIT-SAME: (i32 [[A:%.*]], i1 noundef [[C:%.*]]) #[[ATTR4]] {
+; TUNIT-NEXT:    store i32 [[A]], ptr @GFin9, align 4
+; TUNIT-NEXT:    br i1 [[C]], label [[REC:%.*]], label [[DONE:%.*]]
+; TUNIT:       rec:
+; TUNIT-NEXT:    [[A1:%.*]] = add i32 [[A]], 1
+; TUNIT-NEXT:    [[R:%.*]] = call i32 @recursive_external_arg(i32 [[A1]], i1 noundef false) #[[ATTR4]]
+; TUNIT-NEXT:    br label [[DONE]]
+; TUNIT:       done:
+; TUNIT-NEXT:    [[L:%.*]] = load i32, ptr @GFin9, align 4
+; TUNIT-NEXT:    ret i32 [[L]]
+;
+; CGSCC: Function Attrs: nofree nosync nounwind
+; CGSCC-LABEL: define {{[^@]+}}@recursive_external_arg
+; CGSCC-SAME: (i32 [[A:%.*]], i1 noundef [[C:%.*]]) #[[ATTR3]] {
+; CGSCC-NEXT:    store i32 [[A]], ptr @GFin9, align 4
+; CGSCC-NEXT:    br i1 [[C]], label [[REC:%.*]], label [[DONE:%.*]]
+; CGSCC:       rec:
+; CGSCC-NEXT:    [[A1:%.*]] = add i32 [[A]], 1
+; CGSCC-NEXT:    [[R:%.*]] = call i32 @recursive_external_arg(i32 [[A1]], i1 noundef false) #[[ATTR3]]
+; CGSCC-NEXT:    br label [[DONE]]
+; CGSCC:       done:
+; CGSCC-NEXT:    [[L:%.*]] = load i32, ptr @GFin9, align 4
+; CGSCC-NEXT:    ret i32 [[L]]
+;
+  store i32 %a, ptr @GFin9
+  br i1 %c, label %rec, label %done
+rec:
+  %a1 = add i32 %a, 1
+  %r = call i32 @recursive_external_arg(i32 %a1, i1 false)
+  br label %done
+done:
+  %l = load i32, ptr @GFin9
+  ret i32 %l
+}
+
+; The store dominates the load, but the callee then copies the %b of the
+; previous call from @GFin10 into @GFin11.
+define internal void @finished_call_copy_stale() {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; TUNIT-LABEL: define {{[^@]+}}@finished_call_copy_stale
+; TUNIT-SAME: () #[[ATTR8]] {
+; TUNIT-NEXT:    [[V:%.*]] = load i32, ptr @GFin10, align 4
+; TUNIT-NEXT:    store i32 [[V]], ptr @GFin11, align 4
+; TUNIT-NEXT:    ret void
+;
+; CGSCC: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; CGSCC-LABEL: define {{[^@]+}}@finished_call_copy_stale
+; CGSCC-SAME: () #[[ATTR6]] {
+; CGSCC-NEXT:    [[V:%.*]] = load i32, ptr @GFin10, align 4
+; CGSCC-NEXT:    store i32 [[V]], ptr @GFin11, align 4
+; CGSCC-NEXT:    ret void
+;
+  %v = load i32, ptr @GFin10
+  store i32 %v, ptr @GFin11
+  ret void
+}
+
+define i32 @finished_call_copy_in_callee(i32 %a) {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; TUNIT-LABEL: define {{[^@]+}}@finished_call_copy_in_callee
+; TUNIT-SAME: (i32 [[A:%.*]]) #[[ATTR8]] {
+; TUNIT-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; TUNIT-NEXT:    store i32 [[B]], ptr @GFin11, align 4
+; TUNIT-NEXT:    call void @finished_call_copy_stale() #[[ATTR19:[0-9]+]]
+; TUNIT-NEXT:    [[L:%.*]] = load i32, ptr @GFin11, align 4
+; TUNIT-NEXT:    store i32 [[B]], ptr @GFin10, align 4
+; TUNIT-NEXT:    ret i32 [[L]]
+;
+; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
+; CGSCC-LABEL: define {{[^@]+}}@finished_call_copy_in_callee
+; CGSCC-SAME: (i32 [[A:%.*]]) #[[ATTR8]] {
+; CGSCC-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; CGSCC-NEXT:    store i32 [[B]], ptr @GFin11, align 4
+; CGSCC-NEXT:    call void @finished_call_copy_stale() #[[ATTR18]]
+; CGSCC-NEXT:    [[L:%.*]] = load i32, ptr @GFin11, align 4
+; CGSCC-NEXT:    store i32 [[B]], ptr @GFin10, align 4
+; CGSCC-NEXT:    ret i32 [[L]]
+;
+  %b = add i32 %a, 1
+  store i32 %b, ptr @GFin11
+  call void @finished_call_copy_stale()
+  %l = load i32, ptr @GFin11
+  store i32 %b, ptr @GFin10
+  ret i32 %l
+}
+
+; The store dominates the load, but the store through %p may then write the %b
+; of the previous call, loaded from @GFin13, into @GFin12.
+define i32 @finished_call_may_alias(i32 %a, i1 %c) {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; TUNIT-LABEL: define {{[^@]+}}@finished_call_may_alias
+; TUNIT-SAME: (i32 [[A:%.*]], i1 [[C:%.*]]) #[[ATTR8]] {
+; TUNIT-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; TUNIT-NEXT:    store i32 [[B]], ptr @GFin12, align 4
+; TUNIT-NEXT:    [[OLD:%.*]] = load i32, ptr @GFin13, align 4
+; TUNIT-NEXT:    [[P:%.*]] = select i1 [[C]], ptr @GFin12, ptr @GFin14
+; TUNIT-NEXT:    store i32 [[OLD]], ptr [[P]], align 4
+; TUNIT-NEXT:    [[L:%.*]] = load i32, ptr @GFin12, align 4
+; TUNIT-NEXT:    store i32 [[B]], ptr @GFin13, align 4
+; TUNIT-NEXT:    ret i32 [[L]]
+;
+; CGSCC: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; CGSCC-LABEL: define {{[^@]+}}@finished_call_may_alias
+; CGSCC-SAME: (i32 [[A:%.*]], i1 [[C:%.*]]) #[[ATTR6]] {
+; CGSCC-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; CGSCC-NEXT:    store i32 [[B]], ptr @GFin12, align 4
+; CGSCC-NEXT:    [[OLD:%.*]] = load i32, ptr @GFin13, align 4
+; CGSCC-NEXT:    [[P:%.*]] = select i1 [[C]], ptr @GFin12, ptr @GFin14
+; CGSCC-NEXT:    store i32 [[OLD]], ptr [[P]], align 4
+; CGSCC-NEXT:    [[L:%.*]] = load i32, ptr @GFin12, align 4
+; CGSCC-NEXT:    store i32 [[B]], ptr @GFin13, align 4
+; CGSCC-NEXT:    ret i32 [[L]]
+;
+  %b = add i32 %a, 1
+  store i32 %b, ptr @GFin12
+  %old = load i32, ptr @GFin13
+  %p = select i1 %c, ptr @GFin12, ptr @GFin14
+  store i32 %old, ptr %p
+  %l = load i32, ptr @GFin12
+  store i32 %b, ptr @GFin13
+  ret i32 %l
+}
+
+; The store dominates the load in the same call, so the load can be replaced
+; by %b.
+define i32 @same_call_store_load(i32 %a) {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; TUNIT-LABEL: define {{[^@]+}}@same_call_store_load
+; TUNIT-SAME: (i32 [[A:%.*]]) #[[ATTR8]] {
+; TUNIT-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; TUNIT-NEXT:    store i32 [[B]], ptr @GFin15, align 4
+; TUNIT-NEXT:    ret i32 [[B]]
+;
+; CGSCC: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn
+; CGSCC-LABEL: define {{[^@]+}}@same_call_store_load
+; CGSCC-SAME: (i32 [[A:%.*]]) #[[ATTR6]] {
+; CGSCC-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; CGSCC-NEXT:    store i32 [[B]], ptr @GFin15, align 4
+; CGSCC-NEXT:    ret i32 [[B]]
+;
+  %b = add i32 %a, 1
+  store i32 %b, ptr @GFin15
+  %l = load i32, ptr @GFin15
+  ret i32 %l
+}
+
+; The alloca belongs to the call of %b, so the load can be replaced by %b even
+; though no store dominates it.
+define i32 @same_call_alloca(i32 %a, i1 %c) {
+; CHECK: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(none)
+; CHECK-LABEL: define {{[^@]+}}@same_call_alloca
+; CHECK-SAME: (i32 [[A:%.*]], i1 noundef [[C:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[X:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; CHECK-NEXT:    br i1 [[C]], label [[T:%.*]], label [[F:%.*]]
+; CHECK:       t:
+; CHECK-NEXT:    store i32 [[B]], ptr [[X]], align 4
+; CHECK-NEXT:    br label [[M:%.*]]
+; CHECK:       f:
+; CHECK-NEXT:    store i32 [[B]], ptr [[X]], align 4
+; CHECK-NEXT:    br label [[M]]
+; CHECK:       m:
+; CHECK-NEXT:    ret i32 [[B]]
+;
+  %x = alloca i32
+  %b = add i32 %a, 1
+  br i1 %c, label %t, label %f
+t:
+  store i32 %b, ptr %x
+  br label %m
+f:
+  store i32 %b, ptr %x
+  br label %m
+m:
+  %l = load i32, ptr %x
+  ret i32 %l
+}
+
+; The callee writes the %b of the caller into the alloca of the caller.
+; TODO: The load could be replaced by %b. It is not, because the written value
+; is seen as the argument %v of the callee, a value of another call.
+define internal void @same_call_set_ptr(ptr %p, i32 %v) {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: write)
+; TUNIT-LABEL: define {{[^@]+}}@same_call_set_ptr
+; TUNIT-SAME: (ptr noalias nofree noundef nonnull writeonly align 4 captures(none) dereferenceable(4) [[P:%.*]], i32 [[V:%.*]]) #[[ATTR13:[0-9]+]] {
+; TUNIT-NEXT:    store i32 [[V]], ptr [[P]], align 4
+; TUNIT-NEXT:    ret void
+;
+; CGSCC: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: write)
+; CGSCC-LABEL: define {{[^@]+}}@same_call_set_ptr
+; CGSCC-SAME: (ptr noalias nofree noundef nonnull writeonly align 4 captures(none) dereferenceable(4) [[P:%.*]], i32 [[V:%.*]]) #[[ATTR14:[0-9]+]] {
+; CGSCC-NEXT:    store i32 [[V]], ptr [[P]], align 4
+; CGSCC-NEXT:    ret void
+;
+  store i32 %v, ptr %p
+  ret void
+}
+
+define i32 @same_call_alloca_callee_store(i32 %a) {
+; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(none)
+; TUNIT-LABEL: define {{[^@]+}}@same_call_alloca_callee_store
+; TUNIT-SAME: (i32 [[A:%.*]]) #[[ATTR0]] {
+; TUNIT-NEXT:    [[X:%.*]] = alloca i32, align 4
+; TUNIT-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; TUNIT-NEXT:    call void @same_call_set_ptr(ptr noalias nofree noundef nonnull writeonly align 4 captures(none) dereferenceable(4) [[X]], i32 [[B]]) #[[ATTR16]]
+; TUNIT-NEXT:    [[L:%.*]] = load i32, ptr [[X]], align 4
+; TUNIT-NEXT:    ret i32 [[L]]
+;
+; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn memory(none)
+; CGSCC-LABEL: define {{[^@]+}}@same_call_alloca_callee_store
+; CGSCC-SAME: (i32 [[A:%.*]]) #[[ATTR13]] {
+; CGSCC-NEXT:    [[X:%.*]] = alloca i32, align 4
+; CGSCC-NEXT:    [[B:%.*]] = add i32 [[A]], 1
+; CGSCC-NEXT:    call void @same_call_set_ptr(ptr noalias nofree noundef nonnull writeonly align 4 captures(none) dereferenceable(4) [[X]], i32 [[B]]) #[[ATTR17]]
+; CGSCC-NEXT:    [[L:%.*]] = load i32, ptr [[X]], align 4
+; CGSCC-NEXT:    ret i32 [[L]]
+;
+  %x = alloca i32
+  %b = add i32 %a, 1
+  call void @same_call_set_ptr(ptr %x, i32 %b)
+  %l = load i32, ptr %x
+  ret i32 %l
+}
+
 ;.
 ; TUNIT: attributes #[[ATTR0]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(none) }
 ; TUNIT: attributes #[[ATTR1]] = { nofree nosync nounwind memory(none) }
@@ -461,14 +1096,39 @@ end:
 ; TUNIT: attributes #[[ATTR4]] = { nofree nosync nounwind }
 ; TUNIT: attributes #[[ATTR5]] = { nofree norecurse nosync nounwind }
 ; TUNIT: attributes #[[ATTR6]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: read) }
-; TUNIT: attributes #[[ATTR7]] = { nounwind memory(none) }
+; TUNIT: attributes #[[ATTR7:[0-9]+]] = { nocallback nosync }
+; TUNIT: attributes #[[ATTR8]] = { mustprogress nofree norecurse nosync nounwind willreturn }
+; TUNIT: attributes #[[ATTR9]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(read) }
+; TUNIT: attributes #[[ATTR10]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(write) }
+; TUNIT: attributes #[[ATTR11]] = { norecurse nosync }
+; TUNIT: attributes #[[ATTR12]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: readwrite) }
+; TUNIT: attributes #[[ATTR13]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: write) }
+; TUNIT: attributes #[[ATTR14]] = { nounwind memory(none) }
+; TUNIT: attributes #[[ATTR15]] = { nofree norecurse nosync nounwind willreturn memory(read) }
+; TUNIT: attributes #[[ATTR16]] = { nofree nosync nounwind willreturn memory(write) }
+; TUNIT: attributes #[[ATTR17]] = { nofree norecurse nosync nounwind willreturn }
+; TUNIT: attributes #[[ATTR18]] = { nosync }
+; TUNIT: attributes #[[ATTR19]] = { nofree nosync nounwind willreturn }
 ;.
 ; CGSCC: attributes #[[ATTR0]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(none) }
 ; CGSCC: attributes #[[ATTR1]] = { nofree nosync nounwind memory(none) }
 ; CGSCC: attributes #[[ATTR2]] = { nofree nosync nounwind memory(argmem: readwrite) }
 ; CGSCC: attributes #[[ATTR3]] = { nofree nosync nounwind }
 ; CGSCC: attributes #[[ATTR4]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: read) }
-; CGSCC: attributes #[[ATTR5]] = { nofree nounwind }
+; CGSCC: attributes #[[ATTR5:[0-9]+]] = { nocallback nosync }
+; CGSCC: attributes #[[ATTR6]] = { mustprogress nofree norecurse nosync nounwind willreturn }
+; CGSCC: attributes #[[ATTR7]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(read) }
+; CGSCC: attributes #[[ATTR8]] = { mustprogress nofree nosync nounwind willreturn }
+; CGSCC: attributes #[[ATTR9]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(write) }
+; CGSCC: attributes #[[ATTR10]] = { norecurse nosync }
+; CGSCC: attributes #[[ATTR11]] = { nosync }
+; CGSCC: attributes #[[ATTR12]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: readwrite) }
+; CGSCC: attributes #[[ATTR13]] = { mustprogress nofree nosync nounwind willreturn memory(none) }
+; CGSCC: attributes #[[ATTR14]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: write) }
+; CGSCC: attributes #[[ATTR15]] = { nofree nounwind }
+; CGSCC: attributes #[[ATTR16]] = { nofree willreturn memory(read) }
+; CGSCC: attributes #[[ATTR17]] = { nofree nounwind willreturn memory(write) }
+; CGSCC: attributes #[[ATTR18]] = { nofree nounwind willreturn }
 ;.
 ; TUNIT: [[META0]] = !{}
 ;.

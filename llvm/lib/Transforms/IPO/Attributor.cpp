@@ -395,6 +395,27 @@ static bool getPotentialCopiesOfMemoryValue(
       return AdjV;
     };
 
+    // Only accept non-constant values written by this call.
+    bool NeedsWriteInSameCall = false;
+    auto IsValueOfReadingCall = [&](Value &V) {
+      if (isa<Constant>(V))
+        return true;
+      const Function *VScope = nullptr;
+      if (auto *VI = dyn_cast<Instruction>(&V))
+        VScope = VI->getFunction();
+      else if (auto *VA = dyn_cast<Argument>(&V))
+        VScope = VA->getParent();
+      if (!VScope)
+        return false;
+      if (auto *ObjI = dyn_cast<Instruction>(&Obj))
+        if (ObjI->getFunction() == VScope)
+          return true;
+      if (VScope != I.getFunction())
+        return false;
+      NeedsWriteInSameCall = true;
+      return true;
+    };
+
     auto SkipCB = [&](const AAPointerInfo::Access &Acc) {
       if ((IsLoad && !Acc.isWriteOrAssumption()) || (!IsLoad && !Acc.isRead()))
         return true;
@@ -405,13 +426,13 @@ static bool getPotentialCopiesOfMemoryValue(
           return false;
         if (!Acc.isWrittenValueUnknown())
           if (Value *V = AdjustWrittenValueType(Acc, *Acc.getWrittenValue()))
-            if (NewCopies.count(V)) {
+            if (NewCopies.count(V) && IsValueOfReadingCall(*V)) {
               NewCopyOrigins.insert(Acc.getRemoteInst());
               return true;
             }
         if (auto *SI = dyn_cast<StoreInst>(Acc.getRemoteInst()))
           if (Value *V = AdjustWrittenValueType(Acc, *SI->getValueOperand()))
-            if (NewCopies.count(V)) {
+            if (NewCopies.count(V) && IsValueOfReadingCall(*V)) {
               NewCopyOrigins.insert(Acc.getRemoteInst());
               return true;
             }
@@ -443,6 +464,12 @@ static bool getPotentialCopiesOfMemoryValue(
           Value *V = AdjustWrittenValueType(Acc, *Acc.getWrittenValue());
           if (!V)
             return false;
+          if (!IsValueOfReadingCall(*V)) {
+            LLVM_DEBUG(dbgs() << "Underlying object written with a value of "
+                                 "another call: "
+                              << *Acc.getRemoteInst() << "\n");
+            return false;
+          }
           NewCopies.insert(V);
           if (PotentialValueOrigins)
             NewCopyOrigins.insert(Acc.getRemoteInst());
@@ -458,6 +485,12 @@ static bool getPotentialCopiesOfMemoryValue(
         Value *V = AdjustWrittenValueType(Acc, *SI->getValueOperand());
         if (!V)
           return false;
+        if (!IsValueOfReadingCall(*V)) {
+          LLVM_DEBUG(dbgs() << "Underlying object written with a value of "
+                               "another call: "
+                            << *SI << "\n");
+          return false;
+        }
         NewCopies.insert(V);
         if (PotentialValueOrigins)
           NewCopyOrigins.insert(SI);
@@ -492,6 +525,20 @@ static bool getPotentialCopiesOfMemoryValue(
           << "Failed to verify all interfering accesses for underlying object: "
           << Obj << "\n");
       return false;
+    }
+
+    // Values of I's function are only valid if this call overwrote the object.
+    if (NeedsWriteInSameCall) {
+      bool IsKnownNoRecurse;
+      if (!HasBeenWrittenTo ||
+          !AA::hasAssumedIRAttr<Attribute::NoRecurse>(
+              A, &QueryingAA, IRPosition::function(*I.getFunction()),
+              DepClassTy::OPTIONAL, IsKnownNoRecurse)) {
+        LLVM_DEBUG(dbgs() << "Underlying object may hold a value written by "
+                             "an earlier call: "
+                          << Obj << "\n");
+        return false;
+      }
     }
 
     if (IsLoad && !HasBeenWrittenTo && !Range.isUnassigned()) {
