@@ -3805,6 +3805,14 @@ genIntrinsicRef(const Fortran::evaluate::SpecificIntrinsic *intrinsic,
   Fortran::lower::PreparedActualArguments loweredActuals;
   const fir::IntrinsicArgumentLoweringRules *argLowering =
       intrinsicEntry.getArgumentLoweringRules();
+  // arguments of bitwise comparison functions may not have nsw flag
+  // even if -fno-wrapv is enabled
+  auto isBitwiseComparison = [](const std::string intrinsicName) -> bool {
+    if (intrinsicName == "bge" || intrinsicName == "bgt" ||
+        intrinsicName == "ble" || intrinsicName == "blt")
+      return true;
+    return false;
+  };
   for (const auto &arg : llvm::enumerate(callContext.procRef.arguments())) {
 
     if (!arg.value()) {
@@ -3826,9 +3834,18 @@ genIntrinsicRef(const Fortran::evaluate::SpecificIntrinsic *intrinsic,
         TODO(loc, "conditional argument with a coarray consequent-arg as an "
                   "argument of an intrinsic that requires a descriptor");
       // As for an expression, a consequent-arg may only be absent at run time
-      // where the intrinsic argument is lowered as dynamically optional.
+      // where the intrinsic argument is lowered as dynamically optional, and
+      // the argument of a bitwise comparison gets no nsw flag.
+      mlir::arith::IntegerOverflowFlags iofBackup{};
+      if (isBitwiseComparison(callContext.getProcedureName())) {
+        iofBackup = callContext.getBuilder().getIntegerOverflowFlags();
+        callContext.getBuilder().setIntegerOverflowFlags(
+            mlir::arith::IntegerOverflowFlags::none);
+      }
       loweredActuals.push_back(lowerConditionalArg(
           loc, *condArg, callContext, argRules.handleDynamicOptional));
+      if (isBitwiseComparison(callContext.getProcedureName()))
+        callContext.getBuilder().setIntegerOverflowFlags(iofBackup);
       continue;
     }
     auto *expr =
@@ -3854,15 +3871,7 @@ genIntrinsicRef(const Fortran::evaluate::SpecificIntrinsic *intrinsic,
           hlfir::Entity{*var}, /*isPresent=*/std::nullopt});
       continue;
     }
-    // arguments of bitwise comparison functions may not have nsw flag
-    // even if -fno-wrapv is enabled
     mlir::arith::IntegerOverflowFlags iofBackup{};
-    auto isBitwiseComparison = [](const std::string intrinsicName) -> bool {
-      if (intrinsicName == "bge" || intrinsicName == "bgt" ||
-          intrinsicName == "ble" || intrinsicName == "blt")
-        return true;
-      return false;
-    };
     if (isBitwiseComparison(callContext.getProcedureName())) {
       iofBackup = callContext.getBuilder().getIntegerOverflowFlags();
       callContext.getBuilder().setIntegerOverflowFlags(

@@ -600,6 +600,24 @@ subroutine test_intrinsic_optional(flag, x, y, yopt, z)
   ! CHECK: fir.insert_value %{{.*}}, %[[IMAG]], [1 : index]
 end subroutine
 
+! Like an expression, the argument of a bitwise comparison gets no nsw flag,
+! also inside a subscript, where integer arithmetic gets the flag otherwise.
+! CHECK-LABEL: func.func @_QPtest_intrinsic_bitwise_comparison(
+subroutine test_intrinsic_bitwise_comparison(flag, a, i, j, k)
+  logical :: flag
+  integer :: a(2), i, j, k
+
+  a(merge(1, 2, bge((flag ? i + 1 : j), k))) = 0
+  ! CHECK: fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK-NOT: overflow<nsw>
+  ! CHECK:   fir.result %{{.*}} : !fir.ref<i32>
+  ! CHECK: } else {
+
+  a(abs((flag ? i + 1 : j))) = 0
+  ! CHECK: fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK:   arith.addi %{{.*}} overflow<nsw> : i32
+end subroutine
+
 ! STAT of NEXT is assigned through the chosen variable.
 ! CHECK-LABEL: func.func @_QPtest_next_stat(
 subroutine test_next_stat(flag, c, r, s1, s2)
