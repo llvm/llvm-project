@@ -28,10 +28,8 @@
 static constexpr llvm::StringRef kCudaDeviceSynchronizeName =
     "cudadevicesynchronize_";
 
-namespace fir {
 #define GEN_PASS_DEF_CUFOPCONVERSIONLATE
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 using namespace fir;
 using namespace mlir;

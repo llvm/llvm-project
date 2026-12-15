@@ -711,8 +711,9 @@ func.func @sdiv_div_0_or_overflow() -> (i32, i32) {
   %cn1 = spirv.Constant -1 : i32
   %min_i32 = spirv.Constant -2147483648 : i32
 
-  // CHECK: %0 = spirv.SDiv %[[CN1]], %[[C0]]
-  // CHECK: %1 = spirv.SDiv %[[CNMIN]], %[[CN1]]
+  // CHECK: %[[SDIV0:.*]] = spirv.SDiv %[[CN1]], %[[C0]]
+  // CHECK: %[[SDIV1:.*]] = spirv.SDiv %[[CNMIN]], %[[CN1]]
+  // CHECK: return %[[SDIV0]], %[[SDIV1]]
   %0 = spirv.SDiv %cn1, %c0 : i32
   %1 = spirv.SDiv %min_i32, %cn1 : i32
   return %0, %1 : i32, i32
@@ -780,8 +781,9 @@ func.func @smod_div_0_or_overflow() -> (i32, i32) {
   %cn1 = spirv.Constant -1 : i32
   %min_i32 = spirv.Constant -2147483648 : i32
 
-  // CHECK: %0 = spirv.SMod %[[CN1]], %[[C0]]
-  // CHECK: %1 = spirv.SMod %[[CNMIN]], %[[CN1]]
+  // CHECK: %[[SMOD0:.*]] = spirv.SMod %[[CN1]], %[[C0]]
+  // CHECK: %[[SMOD1:.*]] = spirv.SMod %[[CNMIN]], %[[CN1]]
+  // CHECK: return %[[SMOD0]], %[[SMOD1]]
   %0 = spirv.SMod %cn1, %c0 : i32
   %1 = spirv.SMod %min_i32, %cn1 : i32
   return %0, %1 : i32, i32
@@ -857,8 +859,9 @@ func.func @srem_div_0_or_overflow() -> (i32, i32) {
   %cn1 = spirv.Constant -1 : i32
   %min_i32 = spirv.Constant -2147483648 : i32
 
-  // CHECK: %0 = spirv.SRem %[[CN1]], %[[C0]]
-  // CHECK: %1 = spirv.SRem %[[CNMIN]], %[[CN1]]
+  // CHECK: %[[SREM0:.*]] = spirv.SRem %[[CN1]], %[[C0]]
+  // CHECK: %[[SREM1:.*]] = spirv.SRem %[[CNMIN]], %[[CN1]]
+  // CHECK: return %[[SREM0]], %[[SREM1]]
   %0 = spirv.SRem %cn1, %c0 : i32
   %1 = spirv.SRem %min_i32, %cn1 : i32
   return %0, %1 : i32, i32
@@ -906,7 +909,8 @@ func.func @udiv_div_0() -> i32 {
   %c0 = spirv.Constant 0 : i32
   %cn1 = spirv.Constant -1 : i32
 
-  // CHECK: %0 = spirv.UDiv %[[CN1]], %[[C0]]
+  // CHECK: %[[UDIV:.*]] = spirv.UDiv %[[CN1]], %[[C0]]
+  // CHECK: return %[[UDIV]]
   %0 = spirv.UDiv %cn1, %c0 : i32
   return %0 : i32
 }
@@ -955,7 +959,8 @@ func.func @umod_div_0() -> i32 {
   %c0 = spirv.Constant 0 : i32
   %cn1 = spirv.Constant -1 : i32
 
-  // CHECK: %0 = spirv.UMod %[[CN1]], %[[C0]]
+  // CHECK: %[[UMOD:.*]] = spirv.UMod %[[CN1]], %[[C0]]
+  // CHECK: return %[[UMOD]]
   %0 = spirv.UMod %cn1, %c0 : i32
   return %0 : i32
 }
@@ -1975,8 +1980,9 @@ func.func @lsl_shift_overflow(%arg0: i32, %arg1: vector<3xi32>) -> (i32, vector<
   %c32 = spirv.Constant 32 : i32
   %cv = spirv.Constant dense<[6, 18, 128]> : vector<3xi32>
 
-  // CHECK: %0 = spirv.ShiftLeftLogical %[[ARG0]], %[[C32]]
-  // CHECK: %1 = spirv.ShiftLeftLogical %[[ARG1]], %[[CV]]
+  // CHECK: %[[LSL0:.*]] = spirv.ShiftLeftLogical %[[ARG0]], %[[C32]]
+  // CHECK: %[[LSL1:.*]] = spirv.ShiftLeftLogical %[[ARG1]], %[[CV]]
+  // CHECK: return %[[LSL0]], %[[LSL1]]
   %0 = spirv.ShiftLeftLogical %arg0, %c32 : i32, i32
   %1 = spirv.ShiftLeftLogical %arg1, %cv : vector<3xi32>, vector<3xi32>
 
@@ -2035,8 +2041,9 @@ func.func @asr_shift_overflow(%arg0: i32, %arg1: vector<3xi32>) -> (i32, vector<
   %c32 = spirv.Constant 32 : i32
   %cv = spirv.Constant dense<[6, 18, 128]> : vector<3xi32>
 
-  // CHECK: %0 = spirv.ShiftRightArithmetic %[[ARG0]], %[[C32]]
-  // CHECK: %1 = spirv.ShiftRightArithmetic %[[ARG1]], %[[CV]]
+  // CHECK: %[[ASR0:.*]] = spirv.ShiftRightArithmetic %[[ARG0]], %[[C32]]
+  // CHECK: %[[ASR1:.*]] = spirv.ShiftRightArithmetic %[[ARG1]], %[[CV]]
+  // CHECK: return %[[ASR0]], %[[ASR1]]
   %0 = spirv.ShiftRightArithmetic %arg0, %c32 : i32, i32
   %1 = spirv.ShiftRightArithmetic %arg1, %cv : vector<3xi32>, vector<3xi32>
 
@@ -2094,8 +2101,9 @@ func.func @lsr_shift_overflow(%arg0: i32, %arg1: vector<3xi32>) -> (i32, vector<
   %c32 = spirv.Constant 32 : i32
   %cv = spirv.Constant dense<[6, 18, 128]> : vector<3xi32>
 
-  // CHECK: %0 = spirv.ShiftRightLogical %[[ARG0]], %[[C32]]
-  // CHECK: %1 = spirv.ShiftRightLogical %[[ARG1]], %[[CV]]
+  // CHECK: %[[LSR0:.*]] = spirv.ShiftRightLogical %[[ARG0]], %[[C32]]
+  // CHECK: %[[LSR1:.*]] = spirv.ShiftRightLogical %[[ARG1]], %[[CV]]
+  // CHECK: return %[[LSR0]], %[[LSR1]]
   %0 = spirv.ShiftRightLogical %arg0, %c32 : i32, i32
   %1 = spirv.ShiftRightLogical %arg1, %cv : vector<3xi32>, vector<3xi32>
   return %0, %1 : i32, vector<3xi32>

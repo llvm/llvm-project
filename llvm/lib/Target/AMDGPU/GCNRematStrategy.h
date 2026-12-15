@@ -156,12 +156,17 @@ private:
     const MachineRegisterInfo &MRI;
   };
 
+  struct RematCandidate;
+
   /// Tracks progress in reducing register pressure against a target.
   struct RematTargets {
     /// Register pressure targets for all regions.
     SmallVector<GCNRPTarget> RPTargets;
     /// Regions which are above the RP target.
     BitVector ExcessRP;
+    /// Regions in which RP will be recomputed at the next call of \ref
+    /// updateAndVerifyRPTargets.
+    BitVector RecomputeRP;
     /// Regions to rematerialize across.
     const RematRegions &Regions;
     /// Whether the register pressure target allows to reduce spilling.
@@ -178,16 +183,17 @@ private:
     /// Returns whether the RP target is thought to be achieved in all regions.
     bool allAchieved() const { return ExcessRP.none(); }
 
-    /// In all regions set in \p UpdateRegions, saves pressure \p RPSave and
-    /// clear it as a target if its RP target has been reached.
-    void updateRPTargets(const BitVector &UpdateRegions,
-                         const GCNRegPressure &RPSave);
+    /// Applies the RP save induced by the rematerialization of \p Cand. Clears
+    /// target regions whose RP target is reached as a consequence and marks
+    /// regions whose save is unpredictable for full RP recomputation at the
+    /// next call of \ref updateAndVerifyRPTargets.
+    void updateRPTargets(const RematCandidate &Cand);
 
-    /// Fully recomputes RP from the DAG in \p UpdateRegions. Among those
-    /// regions, sets again all targets that were optimistically marked as
-    /// satisfied but are actually not, and returns whether there were any such
-    /// regions.
-    bool updateAndVerifyRPTargets(const BitVector &UpdateRegions);
+    /// Fully recomputes RP from the DAG in regions set in \ref RecomputeRP.
+    /// Among those regions, sets again all targets that were optimistically
+    /// marked as satisfied but are actually not, and returns whether there were
+    /// any such regions.
+    bool updateAndVerifyRPTargets();
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
     Printable print() const;
@@ -206,9 +212,9 @@ private:
     /// guaranteed to reduce RP (i.e., regions in which the register is not
     /// live-through and unused).
     BitVector UnpredictableRPSave;
-    /// Expected register pressure decrease induced by rematerializing this
-    /// candidate.
-    GCNRegPressure RPSave;
+    /// Estimated register pressure decrease induced by rematerializing this
+    /// candidate in each region in which it is live.
+    SmallVector<std::pair<unsigned, GCNRegPressure>, 4> RPSaves;
 
     RematCandidate(RegisterIdx RegIdx, unsigned NumRegions)
         : RegIdx(RegIdx), LiveIn(NumRegions), LiveOut(NumRegions),
@@ -217,7 +223,7 @@ private:
     /// Initializes the candidate with state-independent characteristics.
     /// This doesn't update the actual score (call \ref update for this).
     /// Note: LiveIn/LiveOut must be pre-populated before calling this.
-    void init(const RematRegions &RF, const Rematerializer &Remater,
+    void init(const RematRegions &Regions, const Rematerializer &Remater,
               const MachineRegisterInfo &MRI);
 
     /// Updates the rematerialization's score w.r.t. the current \p Targets.

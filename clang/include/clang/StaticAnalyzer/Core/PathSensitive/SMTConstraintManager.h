@@ -25,9 +25,8 @@
 #include "llvm/ADT/STLExtras.h"
 #include <optional>
 
-typedef llvm::ImmutableSet<
-    std::pair<clang::ento::SymbolRef, const llvm::SMTExpr *>>
-    ConstraintSMTType;
+using ConstraintSMTType = llvm::ImmutableSet<
+    std::pair<clang::ento::SymbolRef, const llvm::SMTExpr *>>;
 REGISTER_TRAIT_WITH_PROGRAMSTATE(ConstraintSMT, ConstraintSMTType)
 
 namespace clang {
