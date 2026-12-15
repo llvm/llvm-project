@@ -1219,8 +1219,14 @@ tryToUnrollLoop(Loop *L, DominatorTree &DT, LoopInfo *LI, ScalarEvolution &SE,
   const SCEV *BTC = SE.getBackedgeTakenCount(L);
   bool TripCountIsUniform =
       UI && isSCEVUniform(BTC, *UI) && hasUniformExitingBranches(L, *UI);
-  UnrollCostEstimator UCE(L, TTI, EphValues, UP.BEInsns, PrepareForLTO,
-                          TripCountIsUniform);
+  // TODO: Right now we guard using PrepareForLTO for cost estimation behind a
+  // CLI option (defaulting to false) as there are performance regressions when
+  // enabled. Eventually these should be fixed and we should use PrepareForLTO
+  // for cost estimation by default.
+  const bool UsePrepareForLTOForCosting =
+      PrepareForLTO && getScalarOptions(*L).use_prepare_for_lto_for_costing;
+  UnrollCostEstimator UCE(L, TTI, EphValues, UP.BEInsns,
+                          UsePrepareForLTOForCosting, TripCountIsUniform);
   if (!UCE.canUnroll((TM & TM_ForcedByUser) ? &ORE : nullptr, L))
     return LoopUnrollResult::Unmodified;
 

@@ -398,3 +398,36 @@ TEST(OffloadingTest, checkEmbedsVirtualArchByDefault) {
   EXPECT_FALSE(embedsVirtualArchByDefault(OFK_HIP));
   EXPECT_FALSE(embedsVirtualArchByDefault(OFK_OpenMP));
 }
+
+TEST(OffloadingTest, malformedHeaderCountAndAlignment) {
+  auto checkInvalid = [](const OffloadBinary::Header &Hdr,
+                         const OffloadBinary::Entry &Ent, size_t PadBytes = 0) {
+    SmallString<128> Data;
+    Data.append(StringRef(reinterpret_cast<const char *>(&Hdr), sizeof(Hdr)));
+    Data.append(StringRef(reinterpret_cast<const char *>(&Ent), sizeof(Ent)));
+    Data.append(PadBytes, '\0');
+    auto Buf = MemoryBuffer::getMemBufferCopy(Data, "malformed");
+    EXPECT_THAT_EXPECTED(OffloadBinary::create(*Buf), Failed());
+  };
+
+  OffloadBinary::Header Hdr{};
+  Hdr.Version = 3;
+  Hdr.EntriesOffset = sizeof(OffloadBinary::Header);
+  Hdr.EntriesCount = uint64_t{1} << 61; // 40 * 2^61 wraps to 0 mod 2^64.
+  Hdr.Size = sizeof(OffloadBinary::Header) + sizeof(OffloadBinary::Entry);
+  checkInvalid(Hdr, OffloadBinary::Entry{});
+
+  Hdr.EntriesCount = 1;
+  Hdr.EntriesOffset = sizeof(OffloadBinary::Header) + 1;
+  Hdr.Size = sizeof(OffloadBinary::Header) + sizeof(OffloadBinary::Entry) + 8;
+  checkInvalid(Hdr, OffloadBinary::Entry{}, 8);
+
+  Hdr.EntriesOffset = sizeof(OffloadBinary::Header);
+  Hdr.Size = sizeof(OffloadBinary::Header) + sizeof(OffloadBinary::Entry) +
+             sizeof(OffloadBinary::StringEntry) + 8;
+  OffloadBinary::Entry Ent{};
+  Ent.StringOffset =
+      sizeof(OffloadBinary::Header) + sizeof(OffloadBinary::Entry) + 1;
+  Ent.NumStrings = 1;
+  checkInvalid(Hdr, Ent, sizeof(OffloadBinary::StringEntry) + 8);
+}

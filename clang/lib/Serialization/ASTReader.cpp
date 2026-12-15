@@ -718,8 +718,7 @@ static Module *getTopImportImplicitModule(ModuleManager &ModuleMgr,
   StringRef ModuleName = TopImport->ModuleName;
   assert(!ModuleName.empty() && "diagnostic options read before module name");
 
-  Module *M =
-      PP.getHeaderSearchInfo().lookupModule(ModuleName, TopImport->ImportLoc);
+  Module *M = PP.getHeaderSearchInfo().lookupModule(ModuleName);
   assert(M && "missing module");
   return M;
 }
@@ -3273,8 +3272,7 @@ ASTReader::getModuleForRelocationChecks(ModuleFile &F, bool DirectoryCheck) {
   // have a better path for it (relative to the current build if doing directory
   // check).
   Module *M = PP.getHeaderSearchInfo().lookupModule(
-      F.ModuleName, DirectoryCheck ? SourceLocation() : F.ImportLoc,
-      /*AllowSearch=*/true,
+      F.ModuleName, /*AllowSearch=*/true,
       /*AllowExtraModuleMapSearch=*/DirectoryCheck);
 
   return {M, IgnoreError};
@@ -3361,6 +3359,21 @@ ASTReader::ReadControlBlock(ModuleFile &F,
               ForceValidateUserInputs
                   ? InputFilesValidation::UserFiles
                   : InputFilesValidation::SkippedInBuildSession;
+        }
+
+        // Unlike a changed input, different keys don't prove that the module is
+        // out of date, so they are ignored when it can't be rebuilt.
+        if (!WasValidated && !Complain && F.Kind == MK_ImplicitModule &&
+            F.ImplicitModulesValidationKeys !=
+                HSOpts.ImplicitModulesValidationKeys) {
+          auto Quote = [](ArrayRef<std::string> Keys) {
+            return Keys.empty() ? std::string("none")
+                                : "'" + llvm::join(Keys, "', '") + "'";
+          };
+          Diag(diag::remark_module_validation_keys_changed)
+              << F.ModuleName << Quote(F.ImplicitModulesValidationKeys)
+              << Quote(HSOpts.ImplicitModulesValidationKeys);
+          return OutOfDate;
         }
 
         if (N != 0)
@@ -5705,6 +5718,13 @@ ASTReader::ASTReadResult ASTReader::readUnhashedControlBlockImpl(
     case VFS_USAGE:
       if (F)
         F->VFSUsage = ReadBitVector(Record, Blob);
+      break;
+    case IMPLICIT_MODULES_VALIDATION_KEYS:
+      if (F) {
+        F->ImplicitModulesValidationKeys.clear();
+        for (unsigned Idx = 0; Idx < Record.size();)
+          F->ImplicitModulesValidationKeys.push_back(ReadString(Record, Idx));
+      }
       break;
     }
   }
