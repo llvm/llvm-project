@@ -2839,8 +2839,9 @@ std::optional<unsigned> SelectBestMetadirectiveCandidate(
 namespace {
 struct ConditionSymbols : evaluate::Traverse<ConditionSymbols, bool, false> {
   using Base = evaluate::Traverse<ConditionSymbols, bool, false>;
-  explicit ConditionSymbols(std::vector<const Symbol *> &symbols)
-      : Base{*this}, symbols{symbols} {}
+  ConditionSymbols(std::vector<const Symbol *> &symbols,
+      std::vector<evaluate::ConstantSubscripts> &lbounds)
+      : Base{*this}, symbols{symbols}, lbounds{lbounds} {}
   using Base::operator();
   bool Default() const { return true; }
   template <typename... A> bool Combine(A...) const { return true; }
@@ -2855,18 +2856,27 @@ struct ConditionSymbols : evaluate::Traverse<ConditionSymbols, bool, false> {
       (*this)(*len);
     return Base::operator()(x);
   }
+  // Expr equality ignores the lower bounds of a constant, e.g. a named
+  // constant array, so record them too.
+  template <typename T> bool operator()(const evaluate::Constant<T> &x) const {
+    lbounds.push_back(x.lbounds());
+    return Base::operator()(x);
+  }
   std::vector<const Symbol *> &symbols;
+  std::vector<evaluate::ConstantSubscripts> &lbounds;
 };
 
-// Expr equality matches dummy arguments by position, so compare symbols too.
+// Expr equality matches dummy arguments by position and ignores the lower
+// bounds of constants, so compare symbols and lower bounds too.
 template <typename T>
 bool AreSameMetadirectiveCondition(const T &left, const T &right) {
   if (!(left == right))
     return false;
   std::vector<const Symbol *> leftSymbols, rightSymbols;
-  ConditionSymbols{leftSymbols}(left);
-  ConditionSymbols{rightSymbols}(right);
-  return leftSymbols == rightSymbols;
+  std::vector<evaluate::ConstantSubscripts> leftLbounds, rightLbounds;
+  ConditionSymbols{leftSymbols, leftLbounds}(left);
+  ConditionSymbols{rightSymbols, rightLbounds}(right);
+  return leftSymbols == rightSymbols && leftLbounds == rightLbounds;
 }
 
 struct ConditionParenthesesRemover : evaluate::rewrite::Identity {

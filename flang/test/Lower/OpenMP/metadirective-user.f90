@@ -1248,3 +1248,40 @@ subroutine test_complex_part_conditions(z)
   !$omp & when(user={condition(aimag(z) > 0.0)}, &
   !$omp &      implementation={vendor(llvm)}:)
 end subroutine
+
+! `a` and `b` have the same values but different lower bounds, so the conditions
+! differ and `lbound(a, dim=d) >= 0` is tested first.
+! CHECK-LABEL: func.func @_QPtest_lbound_conditions(
+! CHECK:         fir.call @_FortranALboundDim
+! CHECK:         %[[COND:.*]] = arith.cmpi sge
+! CHECK:         fir.if %[[COND]] {
+! CHECK-NEXT:      omp.taskwait
+! CHECK-NEXT:    } else {
+! CHECK-NOT:       omp.
+! CHECK:         return
+subroutine test_lbound_conditions(d)
+  integer, intent(in) :: d
+  integer, parameter :: a(0:1) = [1, 2]
+  integer, parameter :: b(2:3) = [1, 2]
+  !$omp metadirective &
+  !$omp & when(user={condition(lbound(a, dim=d) >= 0)}: taskwait) &
+  !$omp & when(user={condition(lbound(b, dim=d) >= 0)}, &
+  !$omp &      implementation={vendor(llvm)}:)
+end subroutine
+
+! The same named constant has the same lower bounds, so the first selector is a
+! strict subset of the second and TASKWAIT is tested first.
+! CHECK-LABEL: func.func @_QPtest_same_lbound_condition(
+! CHECK:         fir.call @_FortranALboundDim
+! CHECK:         %[[COND:.*]] = arith.cmpi sge
+! CHECK:         fir.if %[[COND]] {
+! CHECK-NEXT:      omp.taskwait
+! CHECK-NEXT:    } else {
+subroutine test_same_lbound_condition(d)
+  integer, intent(in) :: d
+  integer, parameter :: a(0:1) = [1, 2]
+  !$omp metadirective &
+  !$omp & when(user={condition(lbound(a, dim=d) >= 0)}: taskyield) &
+  !$omp & when(user={condition(lbound(a, dim=d) >= 0)}, &
+  !$omp &      implementation={vendor(llvm)}: taskwait)
+end subroutine
