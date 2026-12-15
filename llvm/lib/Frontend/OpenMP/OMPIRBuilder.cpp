@@ -7261,8 +7261,9 @@ struct OpenMPIRBuilder::VirtualRowPlan {
   SmallVector<Level, 4> Levels;
 };
 
-Error OpenMPIRBuilder::planVirtualRowLoop(ArrayRef<CanonicalLoopInfo *> Loops,
-                                          VirtualRowPlan &Plan) {
+OpenMPIRBuilder::VirtualRowPlan
+OpenMPIRBuilder::planVirtualRowLoop(ArrayRef<CanonicalLoopInfo *> Loops) {
+  VirtualRowPlan Plan;
   auto BranchesTo = [](const BasicBlock *From, const BasicBlock *To) {
     const auto *Br =
         dyn_cast_or_null<UncondBrInst>(From->getTerminatorOrNull());
@@ -7277,9 +7278,9 @@ Error OpenMPIRBuilder::planVirtualRowLoop(ArrayRef<CanonicalLoopInfo *> Loops,
   };
   for (auto [I, Loop] : enumerate(Loops)) {
     if (!Loop->isValid())
-      return createStringError("Virtual collapse requires canonical loops");
+      reportFatalInternalError("Virtual collapse requires canonical loops");
     if (Loop->VirtualCollapse)
-      return createStringError(
+      reportFatalInternalError(
           "virtual collapse must be the final structural loop transformation");
     auto *IV = cast<PHINode>(Loop->getIndVar());
     BasicBlock *Header = IV->getParent();
@@ -7292,7 +7293,7 @@ Error OpenMPIRBuilder::planVirtualRowLoop(ArrayRef<CanonicalLoopInfo *> Loops,
         IV->getIncomingBlock(1) != Latch || !BranchesTo(Preheader, Header) ||
         !BranchesTo(Latch, Header) ||
         isa_and_nonnull<PHINode>(IV->getNextNode()))
-      return createStringError("Virtual collapse requires preheader and latch "
+      reportFatalInternalError("Virtual collapse requires preheader and latch "
                                "entries to each header");
     auto *CondBr = dyn_cast_or_null<CondBrInst>(Cond->getTerminatorOrNull());
     auto *Bound = Cond->empty() ? nullptr : dyn_cast<ICmpInst>(&Cond->front());
@@ -7300,81 +7301,67 @@ Error OpenMPIRBuilder::planVirtualRowLoop(ArrayRef<CanonicalLoopInfo *> Loops,
         CondBr->getSuccessor(1) != Exit || !BranchesTo(Header, Cond) ||
         Cond->getSinglePredecessor() != Header ||
         CondBr->getSuccessor(0)->getSinglePredecessor() != Cond)
-      return createStringError(
+      reportFatalInternalError(
           "Virtual collapse requires canonical conditions");
 
-    if (I == 0 && Loops.size() > 2) {
+    if (I == 0) {
       // Range completion can skip the final outer header and condition.
       for (const BasicBlock *BB : {Header, Cond})
         if (llvm::any_of(*BB, [](const Instruction &Inst) {
               return !Inst.isTerminator() && !isa<DbgInfoIntrinsic>(Inst) &&
                      Inst.mayHaveSideEffects();
             }))
-          return createStringError(
+          reportFatalInternalError(
               "Virtual collapse cannot skip work in outer loop controls");
     }
 
     bool IsInnermost = I + 1 == Loops.size();
     auto *ExitBr = dyn_cast_or_null<UncondBrInst>(Exit->getTerminatorOrNull());
-    if (!ExitBr || (Loops.size() > 2 && HasExtraInstructions(*Exit, nullptr)))
-      return createStringError("Virtual collapse requires canonical exits");
+    if (!ExitBr || (!IsInnermost && HasExtraInstructions(*Exit, nullptr)))
+      reportFatalInternalError("Virtual collapse requires canonical exits");
     if (Exit->getSinglePredecessor() != Cond)
-      return createStringError("Virtual collapse requires a single condition "
+      reportFatalInternalError("Virtual collapse requires a single condition "
                                "entry to each exit");
-    if (I == 0 && Loops.size() == 2 && &Exit->front() != ExitBr) {
-      // An empty range bypasses the outer header and condition, so values
-      // defined there would not dominate their uses in the exit.
-      if (!Exit->phis().empty())
-        return createStringError(
-            "Virtual collapse requires a PHI-free outer exit");
-      for (const Instruction &Inst : *Exit)
-        for (const Value *Op : Inst.operand_values())
-          if (const auto *Def = dyn_cast<Instruction>(Op);
-              Def && (Def->getParent() == Header || Def->getParent() == Cond))
-            return createStringError(
-                "Virtual collapse requires values available on entry to the "
-                "outer exit");
-    }
     BasicBlock *After = ExitBr->getSuccessor();
     if (After->getSinglePredecessor() != Exit ||
         (!After->empty() && isa<PHINode>(After->front())))
-      return createStringError("Virtual collapse requires a single entry to "
+      reportFatalInternalError("Virtual collapse requires a single entry to "
                                "each after-block");
 
     auto *Next = cast<Instruction>(IV->getIncomingValue(1));
     if (!IsInnermost && HasExtraInstructions(*Latch, Next))
-      return createStringError("Virtual collapse requires canonical latches");
+      reportFatalInternalError("Virtual collapse requires canonical latches");
 
     if (I) {
       BasicBlock *ParentBody = Loops[I - 1]->getBody();
       BasicBlock *ParentLatch = Plan.Levels.back().Latch;
       // An indirect jump can bypass the guard inserted before the latch.
       if (isa_and_nonnull<IndirectBrInst>(After->getTerminatorOrNull()))
-        return createStringError(
+        reportFatalInternalError(
             "Virtual collapse requires unobserved canonical loop controls");
       if (ParentBody->getUniqueSuccessor() != Preheader ||
           Preheader->getUniquePredecessor() != ParentBody ||
           !After->hasTerminator() ||
           After->getSingleSuccessor() != ParentLatch ||
           ParentLatch->getSinglePredecessor() != After)
-        return createStringError("Virtual collapse requires direct nesting");
+        reportFatalInternalError("Virtual collapse requires direct nesting");
       if (!IsInnermost) {
         // Range completion can skip this level's final header and condition.
         if (HasExtraInstructions(*Header, IV) ||
             HasExtraInstructions(*Cond, Bound))
-          return createStringError(
+          reportFatalInternalError(
               "Virtual collapse cannot skip work in intermediate controls");
         for (const Instruction &Inst : *After)
           if (llvm::any_of(Inst.operand_values(), [IV, Bound](const Value *V) {
                 return V == IV || V == Bound;
               }))
-            return createStringError(
+            reportFatalInternalError(
                 "Virtual collapse requires unobserved canonical loop controls");
       }
     }
     Plan.Levels.push_back({IV, Preheader, Latch, Bound, Exit});
   }
-  return Error::success();
+  return Plan;
 }
 
 void OpenMPIRBuilder::createVirtualRowExecutor(const VirtualRowPlan &Plan,
@@ -7400,6 +7387,7 @@ void OpenMPIRBuilder::createVirtualRowExecutor(const VirtualRowPlan &Plan,
                                I == 1 ? "omp_collapsed.begin.0"
                                       : "omp_collapsed.begin.leftover");
   }
+
   // Include the skipped prefix so we can subtract the full inner trip count
   // even after a partial first row.
   Value *InitialRemaining = Count;
@@ -7566,12 +7554,10 @@ void OpenMPIRBuilder::bindCollapsedRange(CanonicalLoopInfo *Loop, Value *Begin,
   Loop->VirtualCollapse->Count->setOperand(0, Count);
 }
 
-Expected<CanonicalLoopInfo *> OpenMPIRBuilder::tryCollapseVirtualLoops(
+CanonicalLoopInfo *OpenMPIRBuilder::collapseVirtualLoops(
     DebugLoc DL, ArrayRef<CanonicalLoopInfo *> Loops, InsertPointTy ComputeIP) {
   assert(Loops.size() >= 2 && "Virtual collapse requires a loop nest");
-  VirtualRowPlan Plan;
-  if (Error Err = planVirtualRowLoop(Loops, Plan))
-    return Err;
+  const VirtualRowPlan Plan = planVirtualRowLoop(Loops);
   if (ComputeIP.isValid())
     Builder.restoreIP(ComputeIP);
   else
@@ -7632,14 +7618,8 @@ OpenMPIRBuilder::collapseLoops(DebugLoc DL, ArrayRef<CanonicalLoopInfo *> Loops,
   if (NumLoops == 1)
     return Loops.front();
 
-  if (Config.CollapseMapping == CollapseIVMapping::Virtual) {
-    auto Collapsed = tryCollapseVirtualLoops(DL, Loops, ComputeIP);
-    if (!Collapsed) {
-      std::string Message = toString(Collapsed.takeError());
-      reportFatalInternalError(StringRef(Message));
-    }
-    return *Collapsed;
-  }
+  if (Config.CollapseMapping == CollapseIVMapping::Virtual)
+    return collapseVirtualLoops(DL, Loops, ComputeIP);
 
   CanonicalLoopInfo *Outermost = Loops.front();
   CanonicalLoopInfo *Innermost = Loops.back();

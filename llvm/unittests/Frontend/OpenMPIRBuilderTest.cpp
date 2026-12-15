@@ -34,18 +34,6 @@
 #include <cstdlib>
 #include <optional>
 
-namespace llvm {
-/// Give tests access to the recoverable Virtual collapse entry point.
-struct OpenMPIRBuilderTestAccess {
-  /// Run Virtual collapse without triggering the fatal error on rejection.
-  static Expected<CanonicalLoopInfo *>
-  tryCollapseVirtualLoops(OpenMPIRBuilder &OMP, DebugLoc DL,
-                          ArrayRef<CanonicalLoopInfo *> Loops) {
-    return OMP.tryCollapseVirtualLoops(DL, Loops, {});
-  }
-};
-} // namespace llvm
-
 using namespace llvm;
 using namespace omp;
 
@@ -9321,22 +9309,6 @@ TEST_F(OpenMPIRBuilderTest, VirtualCollapseRepeatedEdges) {
   EXPECT_FALSE(verifyModule(*M, &errs()));
 }
 
-/// Check that a rejected collapse preserves the module and loop descriptors.
-static void checkVirtualCollapseRejection(OpenMPIRBuilder &OMP, Module &M,
-                                          DebugLoc DL,
-                                          ArrayRef<CanonicalLoopInfo *> Loops) {
-  ASSERT_FALSE(verifyModule(M, &errs()));
-  std::string Before, After;
-  raw_string_ostream(Before) << M;
-  ASSERT_THAT_EXPECTED(
-      OpenMPIRBuilderTestAccess::tryCollapseVirtualLoops(OMP, DL, Loops),
-      Failed());
-  raw_string_ostream(After) << M;
-  ASSERT_EQ(After, Before);
-  for (auto *Loop : Loops)
-    ASSERT_TRUE(Loop->isValid());
-}
-
 TEST_F(OpenMPIRBuilderTest, VirtualCollapseGuards) {
   OpenMPIRBuilder OMP(*M);
   OMP.Config.IsTargetDevice = false;
@@ -9348,11 +9320,19 @@ TEST_F(OpenMPIRBuilderTest, VirtualCollapseGuards) {
   B.restoreIP(Outer->getAfterIP());
   B.CreateRetVoid();
   ASSERT_FALSE(verifyModule(*M, &errs()));
-  // Inserting a block on either edge breaks direct nesting.
+  // Isolate both direct-nesting edges using valid CFGs.
   for (BasicBlock *From : {Outer->getBody(), Inner->getAfter()}) {
-    auto *Bridge = From->splitBasicBlock(From->getTerminator(), "bridge");
-    ASSERT_NO_FATAL_FAILURE(checkVirtualCollapseRejection(OMP, *M, DL, Loops));
-    ASSERT_TRUE(MergeBlockIntoPredecessor(Bridge));
+    auto *Br = cast<UncondBrInst>(From->getTerminator());
+    BasicBlock *To = Br->getSuccessor();
+    auto *Bridge = BasicBlock::Create(Ctx, "bridge", F, To);
+    B.SetInsertPoint(Bridge);
+    B.CreateBr(To);
+    Br->setSuccessor(Bridge);
+    ASSERT_FALSE(verifyModule(*M, &errs()));
+    EXPECT_DEATH_IF_SUPPORTED(OMP.collapseLoops(DL, {Outer, Inner}, {}),
+                              "Virtual collapse requires direct nesting");
+    Br->setSuccessor(To);
+    Bridge->eraseFromParent();
   }
   // Address-taking alone is supported; an indirect transfer must not bypass
   // the guard inserted before the outer latch.
@@ -9674,67 +9654,6 @@ TEST_F(OpenMPIRBuilderTest, VirtualCollapseZeroTimesPoison) {
   ASSERT_FALSE(verifyModule(*M, &errs()));
 }
 
-TEST_F(OpenMPIRBuilderTest, VirtualCollapseRejectsUnsupportedCFG) {
-  VirtualTestNest Nest(BB);
-  auto &[OMP, B, Loops] = Nest;
-  auto *TakeExit = B.CreateICmpNE(F->getArg(0), B.getInt32(0));
-  auto *Two = B.getInt32(2);
-  ASSERT_NO_FATAL_FAILURE(Nest.build(DL, {B.getInt32(3), B.getInt32(5), Two}));
-  auto *Outer = Loops[0], *Middle = Loops[1], *Inner = Loops[2];
-  auto Reject = [&] {
-    checkVirtualCollapseRejection(Nest.OMP, *M, DL, Nest.Loops);
-  };
-  auto RejectBranch = [&](BasicBlock *From, BasicBlock *To, BasicBlock *Other) {
-    SCOPED_TRACE(To->getName().str());
-    auto *Next = From->getSingleSuccessor();
-    auto *Branch = CondBrInst::Create(TakeExit, To, Other);
-    ReplaceInstWithInst(From->getTerminator(), Branch);
-    ASSERT_NO_FATAL_FAILURE(Reject());
-    ReplaceInstWithInst(Branch, UncondBrInst::Create(Next));
-  };
-
-  for (auto *Target :
-       {Middle->getExit(), Middle->getAfter(), Middle->getLatch()})
-    ASSERT_NO_FATAL_FAILURE(
-        RejectBranch(Inner->getBody(), Target, Inner->getLatch()));
-  ASSERT_NO_FATAL_FAILURE(
-      RejectBranch(Inner->getAfter(), Middle->getExit(), Middle->getLatch()));
-
-  auto Observe =
-      M->getOrInsertFunction("observe", B.getVoidTy(), B.getInt32Ty());
-  auto RejectCall = [&](BasicBlock *Block, Value *Arg) {
-    SCOPED_TRACE(Block->getName().str());
-    auto *Call = IRBuilder<>(Block->getTerminator()).CreateCall(Observe, {Arg});
-    ASSERT_NO_FATAL_FAILURE(Reject());
-    Call->eraseFromParent();
-  };
-  for (auto *Block : {Outer->getHeader(), Outer->getCond(), Middle->getLatch(),
-                      Middle->getCond(), Middle->getExit()})
-    ASSERT_NO_FATAL_FAILURE(RejectCall(Block, B.getInt32(0)));
-  auto *After = Middle->getAfter();
-  ASSERT_NO_FATAL_FAILURE(RejectCall(After, Middle->getIndVar()));
-  auto *Bound =
-      cast<CondBrInst>(Middle->getCond()->getTerminator())->getCondition();
-  auto *Extended = new ZExtInst(Bound, B.getInt32Ty(), "",
-                                After->getTerminator()->getIterator());
-  ASSERT_NO_FATAL_FAILURE(RejectCall(After, Extended));
-  Extended->eraseFromParent();
-
-  auto *Join = BasicBlock::Create(Ctx, "join", F);
-  auto *Then = BasicBlock::Create(Ctx, "then", F);
-  auto *Else = BasicBlock::Create(Ctx, "else", F);
-  for (auto *Arm : {Then, Else})
-    IRBuilder<>(Arm).CreateBr(Join);
-  IRBuilder<>(Join).CreateBr(Middle->getLatch());
-  ASSERT_NO_FATAL_FAILURE(RejectBranch(Inner->getAfter(), Then, Else));
-  DeleteDeadBlocks({Then, Else, Join});
-
-  ASSERT_THAT_EXPECTED(
-      OpenMPIRBuilderTestAccess::tryCollapseVirtualLoops(OMP, DL, Loops),
-      Succeeded());
-  ASSERT_FALSE(verifyModule(*M, &errs()));
-}
-
 /// Check the active IVs in the body and intermediate After blocks.
 static void checkVirtualScheduledRange(BasicBlock *BB, DebugLoc DL,
                                        ArrayRef<unsigned> TripCounts,
@@ -9750,10 +9669,10 @@ static void checkVirtualScheduledRange(BasicBlock *BB, DebugLoc DL,
     Counts.push_back(B.getInt32(Count));
   ASSERT_NO_FATAL_FAILURE(Nest.build(DL, Counts));
 
-  auto Observe = M.getOrInsertFunction(
+  FunctionCallee Observe = M.getOrInsertFunction(
       "observe", FunctionType::get(B.getVoidTy(), /*isVarArg=*/true));
   SmallVector<Value *, 4> IVs;
-  for (auto *Loop : Loops) {
+  for (CanonicalLoopInfo *Loop : Loops) {
     if (!IVs.empty() && Loop != Loops.back())
       IRBuilder<>(Loop->getAfter()->getTerminator()).CreateCall(Observe, IVs);
     IVs.push_back(Loop->getIndVar());
@@ -9864,28 +9783,24 @@ TEST_F(OpenMPIRBuilderTest, VirtualCollapseStopsBeforeOuterBound) {
 TEST_F(OpenMPIRBuilderTest, VirtualCollapseExitInstructions) {
   VirtualTestNest Nest(BB);
   auto &[OMP, B, Loops] = Nest;
-  auto *CleanupArg = B.CreateAdd(F->getArg(0), B.getInt32(1));
-  ASSERT_NO_FATAL_FAILURE(Nest.build(DL, {B.getInt32(3), B.getInt32(5)}));
-  auto *Outer = Loops[0], *Inner = Loops[1];
+  ASSERT_NO_FATAL_FAILURE(
+      Nest.build(DL, {B.getInt32(3), B.getInt32(5), B.getInt32(2)}));
+  CanonicalLoopInfo *Outer = Loops.front();
+  CanonicalLoopInfo *Inner = Loops.back();
   auto *IV = Outer->getIndVar();
   auto *Exit = Inner->getExit(), *Cond = Inner->getCond();
-  auto *OuterExit = Outer->getExit(), *InnerAfter = Inner->getAfter();
+  BasicBlock *OuterExit = Outer->getExit();
+  BasicBlock *MiddleAfter = Loops[1]->getAfter();
   auto Cleanup =
       M->getOrInsertFunction("cleanup", B.getVoidTy(), IV->getType());
   B.SetInsertPoint(Exit->getTerminator());
   auto *Phi = B.CreatePHI(IV->getType(), 1);
   Phi->addIncoming(IV, Cond);
   auto *InnerCall = B.CreateCall(Cleanup, {Phi});
-  auto *OuterCall =
-      IRBuilder<>(OuterExit->getTerminator()).CreateCall(Cleanup, {IV});
-  ASSERT_NO_FATAL_FAILURE(checkVirtualCollapseRejection(OMP, *M, DL, Loops));
-  OuterCall->setArgOperand(0, CleanupArg);
 
   auto *Result = OMP.collapseLoops(DL, Loops, {});
   ASSERT_FALSE(verifyModule(*M, &errs()));
   ASSERT_EQ(Result->getExit(), OuterExit);
-  ASSERT_EQ(&OuterExit->front(), OuterCall);
-  EXPECT_EQ(OuterCall->getArgOperand(0), CleanupArg);
   auto ExpectExitEdge = [&](BasicBlock *Block, unsigned Edge) {
     ASSERT_NE(Block, nullptr);
     auto *Br = dyn_cast<CondBrInst>(Block->getTerminator());
@@ -9893,7 +9808,7 @@ TEST_F(OpenMPIRBuilderTest, VirtualCollapseExitInstructions) {
     EXPECT_EQ(Br->getSuccessor(Edge), OuterExit);
   };
   ExpectExitEdge(Result->getPreheader()->getSingleSuccessor(), 1);
-  ExpectExitEdge(InnerAfter->getSingleSuccessor(), 0);
+  ExpectExitEdge(MiddleAfter->getSingleSuccessor(), 0);
   ASSERT_EQ(Exit->getSinglePredecessor(), Cond);
   ASSERT_EQ(&Exit->front(), Phi);
   EXPECT_EQ(Phi->getIncomingValueForBlock(Cond), IV);

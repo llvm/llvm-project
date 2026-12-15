@@ -1058,19 +1058,23 @@ public:
   ///  * A child's preheader is the parent body's sole successor and has only
   ///    that predecessor. The child's after block has one outgoing edge, the
   ///    sole entry to its parent's latch, and cannot end in \c indirectbr.
+  ///
   ///  * Each exit has one incoming edge from its condition and branches
-  ///    unconditionally to its after block. The outer exit has no PHIs.
-  ///    For three or more loops, exits contain only that branch and debug info.
+  ///    unconditionally to its after block. Enclosing loops' exits contain
+  ///    only that branch and debug information.
+  ///
   ///  * Virtual can skip intermediate headers and conditions at range end.
   ///    These blocks and enclosing latches allow only canonical controls and
-  ///    debug information. With three or more loops, the outer header and
-  ///    condition must have no side effects.
+  ///    debug information. The outer header and condition must have no side
+  ///    effects.
+  ///
   ///  * Keep loop controls canonical and unobserved after the nest. Empty
-  ///    ranges skip the outer header and condition. The outer exit cannot use
-  ///    their values. Callers must enforce this in the outer after block too.
+  ///    ranges skip the outer header and condition. Callers must ensure
+  ///    that the outer after block does not use values from either block.
   ///    Intermediate after blocks may read active enclosing IVs. They cannot
   ///    read their own loop's IV or bound test. The innermost after block may
   ///    see an IV below the trip count.
+  ///
   ///  * Host static worksharing only, without chunk or ordered. SIMD, result
   ///    transformations and logical body/IV access are unsupported.
   ///
@@ -1240,16 +1244,12 @@ private:
                          ArrayRef<Metadata *> Properties);
   /// Original loop controls used by the Virtual row executor.
   struct VirtualRowPlan;
-  /// Allow tests to check Virtual collapse failures without terminating.
-  friend struct OpenMPIRBuilderTestAccess;
   /// Validate and collect the loop controls without changing IR.
-  Error planVirtualRowLoop(ArrayRef<CanonicalLoopInfo *> Loops,
-                           VirtualRowPlan &Plan);
-  /// Collapse at least two loops with Virtual. Return an error for an
-  /// unsupported CFG before changing IR.
-  LLVM_ABI Expected<CanonicalLoopInfo *>
-  tryCollapseVirtualLoops(DebugLoc DL, ArrayRef<CanonicalLoopInfo *> Loops,
-                          InsertPointTy ComputeIP);
+  VirtualRowPlan planVirtualRowLoop(ArrayRef<CanonicalLoopInfo *> Loops);
+  /// Validate the nest before generating Virtual collapse IR.
+  CanonicalLoopInfo *collapseVirtualLoops(DebugLoc DL,
+                                          ArrayRef<CanonicalLoopInfo *> Loops,
+                                          InsertPointTy ComputeIP);
   /// Generate IR for Count logical iterations starting at Begin, keeping the
   /// original loops. Decode Begin once in Entry, limit the final inner-loop
   /// execution, and exit the nest when the assigned range is complete.
