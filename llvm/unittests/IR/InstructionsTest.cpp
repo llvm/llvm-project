@@ -1846,23 +1846,10 @@ TEST(InstructionsTest, DropLocation) {
   }
 }
 
-TEST(InstructionsTest, DropSourcePositionKeepIRLayers) {
-  LLVMContext C;
-  std::unique_ptr<Module> M = parseIR(C,
-                                      R"(
-      declare void @callee()
-
-      define void @no_parent_scope(i32 %x) {
-        %own = add i32 %x, 1, !dbg !20 ; Layers, but no function scope.
-        ret void
-      }
-
-      define void @with_parent_scope(i32 %x) !dbg !8 {
-        %own = add i32 %x, 1, !dbg !20   ; Own layers.
-        %none = add i32 %x, 2, !dbg !21  ; No layers anywhere in the chain.
-        %outer = add i32 %x, 3, !dbg !22 ; Layers only on its inlined-at.
-        %both = add i32 %x, 4, !dbg !24  ; Own and inlined-at layers.
-        call void @callee(), !dbg !20    ; Call with own layers.
+TEST(InstructionsTest, UpdateLocationAfterHoist) {
+  const char *IR = R"(
+      define void @f(i32 %x) !dbg !4 {
+        %a = add i32 %x, 1, !dbg !10
         ret void
       }
 
@@ -1871,76 +1858,41 @@ TEST(InstructionsTest, DropSourcePositionKeepIRLayers) {
       !0 = distinct !DICompileUnit(language: DW_LANG_C99, file: !1, producer: "", isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)
       !1 = !DIFile(filename: "t.c", directory: "foo")
       !3 = !{i32 2, !"Debug Info Version", i32 3}
-      !8 = distinct !DISubprogram(name: "f", scope: !1, file: !1, line: 1, type: !9, scopeLine: 1, spFlags: DISPFlagDefinition, unit: !0)
-      !9 = !DISubroutineType(types: !10)
-      !10 = !{null}
-      !11 = distinct !DISubprogram(name: "g", scope: !1, file: !1, line: 5, type: !9, scopeLine: 5, spFlags: DISPFlagDefinition, unit: !0)
-      !12 = !DIFile(filename: "t.ir", directory: "foo")
-      !13 = !DILayerLoc(line: 100, column: 1, file: !12, kind: "IntermediateIR")
-      !14 = !DILayerLocList(!13)
-      !15 = !DILayerLoc(line: 200, column: 1, file: !12, kind: "IntermediateIR")
-      !16 = !DILayerLocList(!15)
-      !20 = !DILocation(line: 2, column: 7, scope: !8, irlayers: !14)
-      !21 = !DILocation(line: 3, column: 7, scope: !8)
-      !22 = !DILocation(line: 6, column: 7, scope: !11, inlinedAt: !23)
-      !23 = !DILocation(line: 4, column: 7, scope: !8, irlayers: !16)
-      !24 = !DILocation(line: 7, column: 7, scope: !11, inlinedAt: !23, irlayers: !14)
-  )");
-  ASSERT_TRUE(M);
+      !4 = distinct !DISubprogram(name: "f", scope: !1, file: !1, line: 1, type: !5, scopeLine: 1, spFlags: DISPFlagDefinition, unit: !0)
+      !5 = !DISubroutineType(types: !6)
+      !6 = !{null}
+      !7 = !DIFile(filename: "t.ir", directory: "foo")
+      !8 = !DILayerLoc(line: 100, column: 1, file: !7, kind: "IntermediateIR")
+      !9 = !DILayerLocList(!8)
+      !10 = !DILocation(line: 2, column: 7, scope: !4, irlayers: !9)
+  )";
 
+  // By default the location is dropped, as by dropLocation().
   {
-    Function *F = cast<Function>(M->getNamedValue("no_parent_scope"));
-    Instruction *Own = &*F->front().getFirstNonPHIIt();
-    ASSERT_TRUE(Own->getDebugLoc()->getIRLayers());
-    // No function scope to hold a line 0 location, so the layers go too.
-    Own->dropSourcePositionKeepIRLayers();
-    EXPECT_EQ(Own->getDebugLoc(), DebugLoc());
+    LLVMContext C;
+    std::unique_ptr<Module> M = parseIR(C, IR);
+    ASSERT_TRUE(M);
+    Instruction *I = &*M->getFunction("f")->front().getFirstNonPHIIt();
+    ASSERT_TRUE(I->getDebugLoc());
+    I->updateLocationAfterHoist();
+    EXPECT_EQ(I->getDebugLoc(), DebugLoc());
   }
 
+  // With -preserve-hoisted-source-locations the whole location is kept,
+  // source position and irlayers.
   {
-    Function *F = cast<Function>(M->getNamedValue("with_parent_scope"));
-    MDNode *Scope = F->getSubprogram();
-    auto It = F->front().getFirstNonPHIIt();
-    Instruction *Own = &*It++;
-    Instruction *None = &*It++;
-    Instruction *Outer = &*It++;
-    Instruction *Both = &*It++;
-    Instruction *Call = &*It;
-
-    DILayerLocList *OwnLayers = Own->getDebugLoc()->getIRLayers();
-    DILayerLocList *OuterLayers =
-        Outer->getDebugLoc()->getInlinedAt()->getIRLayers();
-    ASSERT_TRUE(OwnLayers);
-    ASSERT_TRUE(OuterLayers);
-    ASSERT_NE(OwnLayers, OuterLayers);
-
-    auto ExpectLine0WithLayers = [&](Instruction *I, DILayerLocList *Layers) {
-      const DebugLoc &DL = I->getDebugLoc();
-      ASSERT_TRUE(DL);
-      EXPECT_EQ(DL.getLine(), 0U);
-      EXPECT_EQ(DL.getCol(), 0U);
-      EXPECT_EQ(DL.getScope(), Scope);
-      EXPECT_EQ(DL.getInlinedAt(), nullptr);
-      EXPECT_EQ(DL->getIRLayers(), Layers);
-    };
-
-    Own->dropSourcePositionKeepIRLayers();
-    ExpectLine0WithLayers(Own, OwnLayers);
-
-    // Nothing to keep, so the location is dropped as by dropLocation().
-    None->dropSourcePositionKeepIRLayers();
-    EXPECT_EQ(None->getDebugLoc(), DebugLoc());
-
-    // An instruction with no irlayers of its own keeps its call site's.
-    Outer->dropSourcePositionKeepIRLayers();
-    ExpectLine0WithLayers(Outer, OuterLayers);
-
-    // An instruction's own irlayers take precedence over its call site's.
-    Both->dropSourcePositionKeepIRLayers();
-    ExpectLine0WithLayers(Both, OwnLayers);
-
-    Call->dropSourcePositionKeepIRLayers();
-    ExpectLine0WithLayers(Call, OwnLayers);
+    LLVMContext C;
+    const char *Args[] = {"prog", "-preserve-hoisted-source-locations"};
+    ASSERT_TRUE(
+        cl::parseCommandLineOptions(C.getLibraryOptions(), Args, "", &nulls()));
+    std::unique_ptr<Module> M = parseIR(C, IR);
+    ASSERT_TRUE(M);
+    Instruction *I = &*M->getFunction("f")->front().getFirstNonPHIIt();
+    DebugLoc Loc = I->getDebugLoc();
+    ASSERT_TRUE(Loc);
+    ASSERT_TRUE(Loc->getIRLayers());
+    I->updateLocationAfterHoist();
+    EXPECT_EQ(I->getDebugLoc(), Loc);
   }
 }
 

@@ -1,13 +1,16 @@
-; RUN: opt -S -passes=licm < %s | FileCheck %s
+; RUN: opt -S -passes=licm < %s | FileCheck %s --check-prefixes=CHECK,DROP
+; RUN: opt -S -passes=licm -preserve-hoisted-source-locations < %s | FileCheck %s --check-prefixes=CHECK,KEEP
 
-;; Check that LICM keeps an instruction's irlayers when hoisting drops its
-;; source location, so profilers can still attribute the hoisted code.
+;; Check that LICM drops a hoisted instruction's location by default, and that
+;; with -preserve-hoisted-source-locations the instruction keeps it whole,
+;; source position and irlayers.
 
 define void @f(i32 %x, i32 %n, ptr %p) !dbg !4 {
 ; CHECK-LABEL: define void @f(
 ; CHECK-SAME:  !dbg ![[SP:[0-9]+]]
 ; CHECK:       entry:
-; CHECK-NEXT:    %inv = mul i32 %x, %x, !dbg ![[INV:[0-9]+]]
+; DROP-NEXT:     %inv = mul i32 %x, %x{{$}}
+; KEEP-NEXT:     %inv = mul i32 %x, %x, !dbg ![[INV:[0-9]+]]
 ; CHECK-NEXT:    br label %loop
 entry:
   br label %loop
@@ -25,9 +28,9 @@ exit:
   ret void
 }
 
-; CHECK:      ![[INV]] = !DILocation(line: 0, scope: ![[SP]], irlayers: ![[LIST:[0-9]+]])
-; CHECK-NEXT: ![[LIST]] = !DILayerLocList(![[LAYER:[0-9]+]])
-; CHECK-NEXT: ![[LAYER]] = !DILayerLoc(line: 100,
+; KEEP:      ![[INV]] = !DILocation(line: 5, column: 9, scope: ![[SP]], irlayers: ![[LIST:[0-9]+]])
+; KEEP-NEXT: ![[LIST]] = !DILayerLocList(![[LAYER:[0-9]+]])
+; KEEP-NEXT: ![[LAYER]] = !DILayerLoc(line: 100,
 
 !llvm.dbg.cu = !{!0}
 !llvm.module.flags = !{!3}

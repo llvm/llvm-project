@@ -1,14 +1,17 @@
-; RUN: opt -S -passes=gvn < %s | FileCheck %s
+; RUN: opt -S -passes=gvn < %s | FileCheck %s --check-prefixes=CHECK,DROP
+; RUN: opt -S -passes=gvn -preserve-hoisted-source-locations < %s | FileCheck %s --check-prefixes=CHECK,KEEP
 
-;; Check that GVN load PRE keeps irlayers on the address it recreates in the
-;; predecessor (%gep phi-translated into %left). Its source location is
-;; dropped, but profilers can still attribute the new GEP.
+;; Check that GVN load PRE drops the location of the address it recreates in
+;; the predecessor (%gep phi-translated into %left) by default, and that with
+;; -preserve-hoisted-source-locations the new GEP keeps it whole, source
+;; position and irlayers.
 
 define i32 @f(ptr %p, ptr %q, i1 %c) !dbg !4 {
 ; CHECK-LABEL: define i32 @f(
 ; CHECK-SAME:  !dbg ![[SP:[0-9]+]]
 ; CHECK:       left:
-; CHECK-NEXT:    %gep.phi.trans.insert = getelementptr i32, ptr %q, i32 1, !dbg ![[GEP:[0-9]+]]
+; DROP-NEXT:     %gep.phi.trans.insert = getelementptr i32, ptr %q, i32 1{{$}}
+; KEEP-NEXT:     %gep.phi.trans.insert = getelementptr i32, ptr %q, i32 1, !dbg ![[GEP:[0-9]+]]
 ; CHECK-NEXT:    %v.pre = load i32, ptr %gep.phi.trans.insert
 entry:
   br i1 %c, label %left, label %right
@@ -28,9 +31,9 @@ merge:
   ret i32 %v
 }
 
-; CHECK:      ![[GEP]] = !DILocation(line: 0, scope: ![[SP]], irlayers: ![[LIST:[0-9]+]])
-; CHECK-NEXT: ![[LIST]] = !DILayerLocList(![[LAYER:[0-9]+]])
-; CHECK-NEXT: ![[LAYER]] = !DILayerLoc(line: 100,
+; KEEP:      ![[GEP]] = !DILocation(line: 5, column: 9, scope: ![[SP]], irlayers: ![[LIST:[0-9]+]])
+; KEEP-NEXT: ![[LIST]] = !DILayerLocList(![[LAYER:[0-9]+]])
+; KEEP-NEXT: ![[LAYER]] = !DILayerLoc(line: 100,
 
 !llvm.dbg.cu = !{!0}
 !llvm.module.flags = !{!3}

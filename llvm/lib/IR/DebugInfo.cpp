@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm-c/DebugInfo.h"
+#include "IROptions.h"
 #include "LLVMContextImpl.h"
 #include "llvm/ADT/APSInt.h"
 #include "llvm/ADT/DenseMap.h"
@@ -1088,19 +1089,10 @@ void Instruction::mergeDIAssignID(
   setMetadata(LLVMContext::MD_DIAssignID, MergeID);
 }
 
-void Instruction::dropSourcePositionKeepIRLayers() {
-  const DebugLoc &DL = getDebugLoc();
-  DILayerLocList *IRLayers = DL ? DL->getInnermostIRLayers() : nullptr;
-  DISubprogram *SP = getFunction()->getSubprogram();
-  if (!IRLayers || !SP) {
-    dropLocation();
+void Instruction::updateLocationAfterHoist() {
+  if (getIROptions(getContext()).preserve_hoisted_source_locations)
     return;
-  }
-  // The function's scope, as dropLocation() uses for calls, so the
-  // instruction does not stretch an inlined scope to its new position.
-  setDebugLoc(DILocation::get(getContext(), 0, 0, SP, /*InlinedAt=*/nullptr,
-                              /*ImplicitCode=*/false, /*AtomGroup=*/0,
-                              /*AtomRank=*/0, IRLayers));
+  dropLocation();
 }
 
 void Instruction::dropLocation() {

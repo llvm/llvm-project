@@ -34,6 +34,7 @@
 #include "llvm/DebugInfo/DWARF/DWARFDataExtractor.h"
 #include "llvm/DebugInfo/DWARF/LowLevel/DWARFExpression.h"
 #include "llvm/IR/Constants.h"
+#include "llvm/IR/DebugInfo.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/GlobalVariable.h"
@@ -1116,13 +1117,22 @@ void DwarfDebug::finishUnitAttributes(const DICompileUnit *DIUnit,
   DIE &Die = NewCU.getUnitDie();
   StringRef FN = DIUnit->getFilename();
 
-  StringRef Producer = DIUnit->getProducer();
+  SmallString<128> Producer(DIUnit->getProducer());
+  auto AppendToProducer = [&Producer](StringRef S) {
+    if (!Producer.empty())
+      Producer += ' ';
+    Producer += S;
+  };
   StringRef Flags = DIUnit->getFlags();
-  if (!Flags.empty() && !useAppleExtensionAttributes()) {
-    std::string ProducerWithFlags = Producer.str() + " " + Flags.str();
-    NewCU.addString(Die, dwarf::DW_AT_producer, ProducerWithFlags);
-  } else
-    NewCU.addString(Die, dwarf::DW_AT_producer, Producer);
+  if (!Flags.empty() && !useAppleExtensionAttributes())
+    AppendToProducer(Flags);
+  // Mark debug info built with -preserve-hoisted-source-locations, where
+  // hoisted instructions keep their locations.
+  StringRef PreserveHoisted =
+      getPreserveHoistedSourceLocationsOption(DIUnit->getContext());
+  if (!PreserveHoisted.empty())
+    AppendToProducer(PreserveHoisted);
+  NewCU.addString(Die, dwarf::DW_AT_producer, Producer);
 
   if (auto Lang = DIUnit->getSourceLanguage(); Lang.hasVersionedName()) {
     NewCU.addUInt(Die, dwarf::DW_AT_language_name, dwarf::DW_FORM_data2,

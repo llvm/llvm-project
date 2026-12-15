@@ -34,6 +34,12 @@ defm : BoolField<"use-constant-int-for-fixed-length-splat", "false",
 defm : BoolField<"use-constant-int-for-scalable-splat", "false",
   "Use ConstantInt's native scalable vector splat support">;
 
+// DebugInfo.cpp
+// When true, preserves the debug location of hoisted instructions, to assist
+// tools that attribute an instruction's cost to the code it came from.
+defm : BoolField<"preserve-hoisted-source-locations", "false",
+  "Preserve the debug location of hoisted instructions">;
+
 // DebugInfoMetadata.cpp
 // When true, preserves line and column number by picking one of the merged
 // location info in a deterministic manner to assist sample based PGO.

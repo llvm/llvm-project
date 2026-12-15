@@ -143,13 +143,15 @@ The purpose of this rule is to prevent erratic or misleading single-stepping
 behavior in situations in which an instruction has no clear, unambiguous
 relationship to a source location.
 
-Use `Instruction::dropSourcePositionKeepIRLayers()` when dropping the location
-of an instruction that has been moved or copied to another block, for example
-hoisted into a predecessor or sunk out of a loop. It drops the source location
-as `dropLocation()` does, and preserves the location's intermediate-IR layers
-(the `irlayers:` field of a `DILocation`), which profilers use to attribute
-machine code to the intermediate IRs it was lowered through. An instruction
-that has layers is left with a line 0 location that carries them.
+Use `Instruction::updateLocationAfterHoist()` when dropping the location of an
+instruction that has been hoisted into a predecessor block. It drops the
+location as `dropLocation()` does, unless the LLVM option
+`-preserve-hoisted-source-locations` is set, in which case the instruction keeps
+its location. The option is off by default and is meant for tools, such as
+profilers, that attribute the cost of an instruction to the code it came from.
+With the option set, a debugger may stop on a line whose block is not executed,
+and a sample-based PGO profile may count that line as executed. The option's
+name is appended to `DW_AT_producer` so that such debug info can be recognized.
 
 To handle an instruction without a location, the DWARF generator
 defaults to allowing the last-set location after a label to cascade forward, or
