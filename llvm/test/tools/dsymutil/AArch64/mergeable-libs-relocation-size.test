@@ -1,0 +1,24 @@
+A relocation map can hold a relocation of a size dsymutil cannot apply.
+dsymutil ignores it, as it does the relocation of an object file.
+
+The inputs are those of mergeable-libs-relocation-map.test. The relocation of
+the address of bar_counter is made 16 bytes wide.
+
+RUN: rm -rf %t && mkdir -p %t
+RUN: dsymutil -oso-prepend-path=%p/.. %p/../Inputs/mergeable-libs/dwarf4/libfoo.dylib \
+RUN:   -o %t/libfoo.dylib.dSYM
+RUN: dsymutil -oso-prepend-path=%p/.. %p/../Inputs/mergeable-libs/dwarf4/libbar.dylib \
+RUN:   -o %t/libbar.dylib.dSYM
+RUN: %python -c "import re, sys; p = sys.argv[1]; t = open(p).read(); \
+RUN:   t = re.sub(r'size: 0x8(?=, addend: 0x0, symName: _bar_counter,)', \
+RUN:              'size: 0x10', t); open(p, 'w').write(t)" \
+RUN:   %t/libbar.dylib.dSYM/Contents/Resources/Relocations/aarch64/libbar.dylib.yml
+
+RUN: dsymutil --linker classic -oso-prepend-path=%p/.. -D %t \
+RUN:   %p/../Inputs/mergeable-libs/dwarf4/libclient.dylib -o %t/classic.dSYM 2>&1 \
+RUN:   | FileCheck %s --implicit-check-not=warning
+RUN: dsymutil --linker parallel -oso-prepend-path=%p/.. -D %t \
+RUN:   %p/../Inputs/mergeable-libs/dwarf4/libclient.dylib -o %t/parallel.dSYM 2>&1 \
+RUN:   | FileCheck %s --implicit-check-not=warning
+
+CHECK: warning: ignoring relocation at offset 0x{{[0-9a-f]+}}, whose size is not 4 or 8 bytes

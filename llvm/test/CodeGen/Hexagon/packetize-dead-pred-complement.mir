@@ -1,0 +1,34 @@
+# RUN: llc -march=hexagon -run-pass=hexagon-packetizer -verify-machineinstrs %s -o - | FileCheck %s
+
+# Two dead, oppositely-predicated definitions of the same register look like
+# complements when examined in isolation. However, a predicate-setter placed
+# between them promotes the second definition to .new form, which breaks the
+# complement: when the old predicate is true and the new predicate is false,
+# both definitions execute and r0 is defined twice in a single packet. The
+# packetizer must detect this via the scheduling DAG and keep the two
+# definitions in separate packets.
+
+# CHECK: BUNDLE
+# CHECK: dead $r0 = A2_tfrt $p0, killed $r1
+# CHECK: $p0 = C2_cmpeqi killed $r3, 0
+# CHECK: }
+# CHECK: BUNDLE
+# CHECK: dead $r0 = A2_tfrf killed $p0, killed $r2
+
+--- |
+  target triple = "hexagon"
+  define void @foo() { ret void }
+...
+---
+name:            foo
+alignment:       16
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $r1, $r2, $r3, $p0
+
+    dead $r0 = A2_tfrt $p0, killed $r1
+    $p0 = C2_cmpeqi killed $r3, 0
+    dead $r0 = A2_tfrf killed $p0, killed $r2
+    J2_jumpr $r31, implicit-def $pc
+...

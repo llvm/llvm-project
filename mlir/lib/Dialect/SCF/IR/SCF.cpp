@@ -79,10 +79,6 @@ struct SCFInlinerInterface : public DialectInlinerInterface {
 //===----------------------------------------------------------------------===//
 
 void SCFDialect::initialize() {
-  addOperations<
-#define GET_OP_LIST
-#include "mlir/Dialect/SCF/IR/SCFOps.cpp.inc"
-      >();
   addInterfaces<SCFInlinerInterface>();
   declarePromisedInterface<ConvertToEmitCPatternInterface, SCFDialect>();
   declarePromisedInterfaces<bufferization::BufferDeallocationOpInterface,
@@ -423,6 +419,8 @@ std::optional<SmallVector<OpFoldResult>> ForOp::getLoopSteps() {
 std::optional<SmallVector<OpFoldResult>> ForOp::getLoopUpperBounds() {
   return SmallVector<OpFoldResult>{OpFoldResult(getUpperBound())};
 }
+
+bool ForOp::hasUnsignedBounds() { return getUnsignedCmp(); }
 
 bool ForOp::isValidInductionVarType(Type type) {
   return type.isIndex() || type.isSignlessInteger();
@@ -1871,6 +1869,25 @@ struct FoldTensorCastOfOutputIntoForallOp
         continue;
       }
 
+      // The parallel_insert_slice ops that write to this output will insert
+      // into a tensor of the cast source type. Do not fold the cast if one of
+      // them would be statically out-of-bounds: the op would not verify.
+      auto castSrcType = cast<RankedTensorType>(castOp.getSource().getType());
+      BlockArgument outputArg = forallOp.getRegionIterArgs()[en.index()];
+      if (llvm::any_of(
+              forallOp.getTerminator().getYieldingOps(), [&](Operation &op) {
+                auto insertOp = dyn_cast<tensor::ParallelInsertSliceOp>(&op);
+                if (!insertOp || insertOp.getDest() != outputArg)
+                  return false;
+                return !verifyInBoundsSlice(castSrcType.getShape(),
+                                            insertOp.getMixedOffsets(),
+                                            insertOp.getMixedSizes(),
+                                            insertOp.getMixedStrides())
+                            .isValid;
+              })) {
+        continue;
+      }
+
       tensorCastProducers[en.index()] =
           TypeCast{castOp.getSource().getType(), castOp.getType()};
       newOutputTensors[en.index()] = castOp.getSource();
@@ -3139,6 +3156,8 @@ std::optional<SmallVector<OpFoldResult>> ParallelOp::getLoopUpperBounds() {
 std::optional<SmallVector<OpFoldResult>> ParallelOp::getLoopSteps() {
   return getStep();
 }
+
+bool ParallelOp::hasUnsignedBounds() { return getUnsignedCmp(); }
 
 ParallelOp mlir::scf::getParallelForInductionVarOwner(Value val) {
   auto ivArg = llvm::dyn_cast<BlockArgument>(val);

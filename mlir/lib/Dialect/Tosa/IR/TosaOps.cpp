@@ -150,10 +150,6 @@ RankedTensorType mlir::tosa::getVariableType(tosa::VariableOp variableOp) {
 //===----------------------------------------------------------------------===//
 
 void TosaDialect::initialize() {
-  addOperations<
-#define GET_OP_LIST
-#include "mlir/Dialect/Tosa/IR/TosaOps.cpp.inc"
-      >();
   addInterfaces<TosaDialectBytecodeInterface, TosaInlinerInterface>();
   declarePromisedInterfaces<
       shard::ShardingInterface, ClampOp, SigmoidOp, TanhOp, AddOp,
@@ -3651,6 +3647,21 @@ LogicalResult tosa::ResizeOp::verify() {
       getMode() != ResizeMode::NEAREST_NEIGHBOR)
     return emitOpError("requires NEAREST_NEIGHBOR mode for block scaled input");
 
+  const auto inputType = dyn_cast<RankedTensorType>(getInput().getType());
+  const auto outputType = dyn_cast<RankedTensorType>(getOutput().getType());
+  if (!inputType || !outputType)
+    return success();
+
+  // Resize preserves batch and channel sizes, even when other dimensions are
+  // dynamic.
+  int64_t batch = inputType.getDimSize(0);
+  int64_t channels = inputType.getDimSize(3);
+  if (failed(tryUpdateDimOrFailure(*this, batch, outputType.getDimSize(0),
+                                   "output", "batch")) ||
+      failed(tryUpdateDimOrFailure(*this, channels, outputType.getDimSize(3),
+                                   "output", "channels")))
+    return failure();
+
   return success();
 }
 
@@ -4796,6 +4807,24 @@ LogicalResult TransposeConv2DOp::verify() {
   return success();
 }
 
+void RescaleOp::build(OpBuilder &builder, OperationState &state, Type output,
+                      Value input, Value multiplier, Value shift, Value inputZp,
+                      Value outputZp, bool scale32, RoundingMode roundingMode,
+                      bool perChannel) {
+  build(builder, state, output, input, multiplier, shift, inputZp, outputZp,
+        scale32, roundingMode, perChannel,
+        getStorageElementTypeOrSelf(input).isUnsignedInteger(),
+        getStorageElementTypeOrSelf(output).isUnsignedInteger());
+}
+
+void RescaleOp::build(OpBuilder &builder, OperationState &state, Type output,
+                      Value input, Value multiplier, Value shift, Value inputZp,
+                      Value outputZp, BoolAttr scale32,
+                      RoundingModeAttr roundingMode, BoolAttr perChannel) {
+  build(builder, state, output, input, multiplier, shift, inputZp, outputZp,
+        scale32.getValue(), roundingMode.getValue(), perChannel.getValue());
+}
+
 LogicalResult RescaleOp::verify() {
   const auto inputType = llvm::cast<ShapedType>(getInput().getType());
   auto inputElementType =
@@ -4814,6 +4843,17 @@ LogicalResult RescaleOp::verify() {
         << outputElementType;
     return failure();
   }
+
+  if (inputElementType.isUnsignedInteger() && !getInputUnsigned())
+    return emitOpError("requires input_unsigned to be true for unsigned input "
+                       "type, got ")
+           << inputElementType;
+
+  if (outputElementType.isUnsignedInteger() && !getOutputUnsigned())
+    return emitOpError(
+               "requires output_unsigned to be true for unsigned output "
+               "type, got ")
+           << outputElementType;
 
   if (verifyRescaleValueAndZpTypes(*this, getInput(), getInputZp(), "input")
           .failed())
@@ -4898,6 +4938,18 @@ LogicalResult RescaleOp::inferReturnTypeComponents(
   return success();
 }
 
+void CastOp::build(OpBuilder &builder, OperationState &state, Type output,
+                   Value input) {
+  const Type inputType = getStorageElementTypeOrSelf(input);
+  build(builder, state, output, input,
+        inputType.isUnsignedInteger() && !inputType.isInteger(1));
+}
+
+void CastOp::build(OpBuilder &builder, OperationState &state, Type output,
+                   Value input, bool inputUnsigned) {
+  build(builder, state, output, input, builder.getBoolAttr(inputUnsigned));
+}
+
 LogicalResult CastOp::verify() {
   const ShapedType inputType = llvm::cast<ShapedType>(getInput().getType());
   const ShapedType outputType = llvm::cast<ShapedType>(getType());
@@ -4910,12 +4962,18 @@ LogicalResult CastOp::verify() {
 
   const bool isUnsigned = this->getInputUnsigned();
   const Type inputDataType = getStorageElementTypeOrSelf(inputType);
+  const bool isBoolType = inputDataType.isInteger(1);
 
   if (isUnsigned)
-    if (!inputDataType.isInteger() || inputDataType.isInteger(1))
+    if (!inputDataType.isInteger() || isBoolType)
       return emitOpError()
              << "attribute input_unsigned requires integer type inputs. Got: "
              << inputDataType;
+
+  if (inputDataType.isUnsignedInteger() && !isBoolType && !isUnsigned)
+    return emitOpError("requires input_unsigned to be true for unsigned input "
+                       "type, got ")
+           << inputDataType;
 
   if (!inputIsBlockScaled && !outputIsBlockScaled)
     return success();
