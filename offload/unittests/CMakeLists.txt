@@ -22,8 +22,9 @@ set(OFFLOAD_UNITTESTS_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 # for those languages, so link a small bitcode module carrying it into every
 # kernel.
 if("level_zero" IN_LIST LIBOMPTARGET_PLUGINS_TO_BUILD)
-  set(spirv_flags_ll ${CMAKE_CURRENT_BINARY_DIR}/spirv-dynamic-local-memory.ll)
-  set(OFFLOAD_SPIRV_FLAGS_BC ${CMAKE_CURRENT_BINARY_DIR}/spirv-dynamic-local-memory.bc)
+  set(spirv_dir ${CMAKE_CURRENT_BINARY_DIR}/OffloadAPI/device_code)
+  set(spirv_flags_ll ${spirv_dir}/spirv-dynamic-local-memory.ll)
+  set(OFFLOAD_SPIRV_FLAGS_BC ${spirv_dir}/spirv-dynamic-local-memory.bc)
   file(WRITE ${spirv_flags_ll}
     "target triple = \"spirv64-intel\"\n"
     "!llvm.module.flags = !{!0}\n"
