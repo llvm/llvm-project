@@ -11,10 +11,12 @@
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
+#include "llvm/ADT/SmallVector.h"
 
 namespace llvm {
 class DataLayout;
 class Instruction;
+class Loop;
 class ScalarEvolution;
 class TargetLibraryInfo;
 class TargetTransformInfo;
@@ -22,6 +24,7 @@ class Value;
 } // namespace llvm
 
 namespace llvm::slpvectorizer {
+class InstructionsState;
 class SLPAnalysisCache;
 
 /// A helper class used for scoring candidates for two consecutive lanes.
@@ -129,6 +132,23 @@ public:
                          Instruction *U2, int CurrLevel,
                          ArrayRef<Value *> MainAltOps) const;
 };
+
+using SLPOperandList = SmallVector<Value *, 8>;
+
+/// Reorders the first two operand columns of an instruction bundle.
+void reorderOperands(ArrayRef<Value *> RootVL,
+                     MutableArrayRef<SLPOperandList> Operands,
+                     const InstructionsState &S, const Loop *L,
+                     const LookAheadHeuristics::Context &LookAheadCtx,
+                     function_ref<bool(Instruction *)> AreAllUsersVectorized,
+                     int LookAheadDepth);
+
+/// Reorders all flattened columns of an associative node.
+void reorderOperandColumns(
+    MutableArrayRef<SLPOperandList> Operands, const Loop *L,
+    const LookAheadHeuristics::Context &LookAheadCtx,
+    function_ref<bool(Instruction *)> AreAllUsersVectorized,
+    int LookAheadDepth);
 
 } // namespace llvm::slpvectorizer
 
