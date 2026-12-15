@@ -37,8 +37,9 @@ public:
                   DenseMap<Operation *, PDLPatternConfigSet *> *configMap);
 
   /// Generate code for matching and rewriting based on the pattern operations
-  /// within the module.
-  void lower(ModuleOp module);
+  /// within the module. Fails, after emitting an error, if a pattern cannot be
+  /// lowered.
+  LogicalResult lower(ModuleOp module);
 
 private:
   using ValueMap = llvm::ScopedHashTable<Position *, Value>;
@@ -75,7 +76,7 @@ private:
 
   /// Generate a rewriter function for the given pattern operation, and returns
   /// a reference to that function.
-  SymbolRefAttr generateRewriter(pdl::PatternOp pattern,
+  SymbolRefAttr generateRewriter(pdl::PatternOp pattern, Value matcherRoot,
                                  SmallVectorImpl<Position *> &usedMatchValues);
 
   /// Generate the rewriter code for the given operation.
@@ -88,10 +89,17 @@ private:
   void generateRewriter(pdl::EraseOp eraseOp,
                         DenseMap<Value, Value> &rewriteValues,
                         function_ref<Value(Value)> mapRewriteValue);
-  void generateRewriter(pdl::OperationOp operationOp,
+  void generateRewriter(pdl::MoveBlockOp moveBlockOp,
                         DenseMap<Value, Value> &rewriteValues,
                         function_ref<Value(Value)> mapRewriteValue);
+  void generateRewriter(pdl::OperationOp operationOp,
+                        DenseMap<Value, Value> &rewriteValues,
+                        function_ref<Value(Value)> mapRewriteValue,
+                        Value defaultInsertBefore);
   void generateRewriter(pdl::RangeOp rangeOp,
+                        DenseMap<Value, Value> &rewriteValues,
+                        function_ref<Value(Value)> mapRewriteValue);
+  void generateRewriter(pdl::RegionOp regionOp,
                         DenseMap<Value, Value> &rewriteValues,
                         function_ref<Value(Value)> mapRewriteValue);
   void generateRewriter(pdl::ReplaceOp replaceOp,
@@ -101,6 +109,9 @@ private:
                         DenseMap<Value, Value> &rewriteValues,
                         function_ref<Value(Value)> mapRewriteValue);
   void generateRewriter(pdl::ResultsOp resultOp,
+                        DenseMap<Value, Value> &rewriteValues,
+                        function_ref<Value(Value)> mapRewriteValue);
+  void generateRewriter(pdl::TakeRegionOp takeRegionOp,
                         DenseMap<Value, Value> &rewriteValues,
                         function_ref<Value(Value)> mapRewriteValue);
   void generateRewriter(pdl::TypeOp typeOp,
@@ -164,7 +175,7 @@ PatternLowering::PatternLowering(
       rewriterModule(rewriterModule), rewriterSymbolTable(rewriterModule),
       configMap(configMap) {}
 
-void PatternLowering::lower(ModuleOp module) {
+LogicalResult PatternLowering::lower(ModuleOp module) {
   PredicateUniquer predicateUniquer;
   PredicateBuilder predicateBuilder(predicateUniquer, module.getContext());
 
@@ -180,6 +191,8 @@ void PatternLowering::lower(ModuleOp module) {
   // Generate a root matcher node from the provided PDL module.
   std::unique_ptr<MatcherNode> root = MatcherNode::generateMatcherTree(
       module, predicateBuilder, valueToPosition);
+  if (!root)
+    return failure();
   Block *firstMatcherBlock = generateMatcher(*root, matcherFunc.getBody());
   assert(failureBlockStack.empty() && "failed to empty the stack");
 
@@ -187,6 +200,7 @@ void PatternLowering::lower(ModuleOp module) {
   matcherEntryBlock->getOperations().splice(matcherEntryBlock->end(),
                                             firstMatcherBlock->getOperations());
   firstMatcherBlock->erase();
+  return success();
 }
 
 Block *PatternLowering::generateMatcher(MatcherNode &node, Region &region,
@@ -279,6 +293,9 @@ Value PatternLowering::getValueAt(Block *&currentBlock, Position *pos) {
       // Standard (downward) traversal which directly follows the defining op.
       value = pdl_interp::GetDefiningOpOp::create(
           builder, loc, builder.getType<pdl::OperationType>(), parentVal);
+    else if (operationPos->isParentOp())
+      // Structural upward traversal from an inner op to its enclosing parent.
+      value = pdl_interp::GetParentOpOp::create(builder, loc, parentVal);
     else
       // A passthrough operation position.
       value = parentVal;
@@ -386,6 +403,40 @@ Value PatternLowering::getValueAt(Block *&currentBlock, Position *pos) {
     value = applyConstraintOp->getResult(constrResPos->getIndex());
     break;
   }
+  case Predicates::RegionPos: {
+    auto *regionPos = cast<RegionPosition>(pos);
+    value = pdl_interp::GetRegionOp::create(
+        builder, loc, builder.getType<pdl::RegionType>(), parentVal,
+        regionPos->getRegionNumber());
+    break;
+  }
+  case Predicates::BlockPos: {
+    auto *blockPos = cast<BlockPosition>(pos);
+    value = pdl_interp::GetBlockOp::create(
+        builder, loc, builder.getType<pdl::BlockType>(), parentVal,
+        blockPos->getBlockNumber());
+    break;
+  }
+  case Predicates::BlockArgPos: {
+    auto *blockArgPos = cast<BlockArgPosition>(pos);
+    value = pdl_interp::GetBlockArgumentOp::create(
+        builder, loc, builder.getType<pdl::ValueType>(), parentVal,
+        blockArgPos->getArgNumber());
+    break;
+  }
+  case Predicates::BlockArgRangePos: {
+    auto *blockArgRangePos = cast<BlockArgRangePosition>(pos);
+    Type valueTy = builder.getType<pdl::ValueType>();
+    value = pdl_interp::GetBlockArgumentsOp::create(
+        builder, loc,
+        blockArgRangePos->isVariadic() ? pdl::RangeType::get(valueTy) : valueTy,
+        parentVal, blockArgRangePos->getStartIndex());
+    break;
+  }
+  case Predicates::BlockOpsPos: {
+    value = pdl_interp::GetBlockOpsOp::create(builder, loc, parentVal);
+    break;
+  }
   default:
     llvm_unreachable("Generating unknown Position getter");
     break;
@@ -393,6 +444,43 @@ Value PatternLowering::getValueAt(Block *&currentBlock, Position *pos) {
 
   values.insert(pos, value);
   return value;
+}
+
+/// Create the interpreter operation comparing the count of `kind` of `val`
+/// with `count`.
+static void createCountCheck(OpBuilder &builder, Location loc,
+                             Predicates::Kind kind, Value val, unsigned count,
+                             Block *success, Block *failure) {
+  switch (kind) {
+  case Predicates::OperandCountAtLeastQuestion:
+  case Predicates::OperandCountQuestion:
+    pdl_interp::CheckOperandCountOp::create(
+        builder, loc, val, count,
+        /*compareAtLeast=*/kind == Predicates::OperandCountAtLeastQuestion,
+        success, failure);
+    return;
+  case Predicates::ResultCountAtLeastQuestion:
+  case Predicates::ResultCountQuestion:
+    pdl_interp::CheckResultCountOp::create(
+        builder, loc, val, count,
+        /*compareAtLeast=*/kind == Predicates::ResultCountAtLeastQuestion,
+        success, failure);
+    return;
+  case Predicates::BlockArgCountAtLeastQuestion:
+  case Predicates::BlockArgCountQuestion:
+    pdl_interp::CheckBlockArgCountOp::create(
+        builder, loc, val, count,
+        /*compareAtLeast=*/kind == Predicates::BlockArgCountAtLeastQuestion,
+        success, failure);
+    return;
+  case Predicates::BlockCountQuestion:
+    pdl_interp::CheckBlockCountOp::create(builder, loc, val, count,
+                                          /*compareAtLeast=*/false, success,
+                                          failure);
+    return;
+  default:
+    llvm_unreachable("generating unknown count predicate");
+  }
 }
 
 void PatternLowering::generate(BoolNode *boolNode, Block *&currentBlock,
@@ -410,6 +498,8 @@ void PatternLowering::generate(BoolNode *boolNode, Block *&currentBlock,
   } else if (auto *cstQuestion = dyn_cast<ConstraintQuestion>(question)) {
     for (Position *position : cstQuestion->getArgs())
       args.push_back(getValueAt(currentBlock, position));
+  } else if (auto *parentBlockQ = dyn_cast<ParentBlockQuestion>(question)) {
+    args = {getValueAt(currentBlock, parentBlockQ->getOtherPosition())};
   }
 
   // Generate a new block as success successor and get the failure successor.
@@ -450,17 +540,22 @@ void PatternLowering::generate(BoolNode *boolNode, Block *&currentBlock,
   }
   case Predicates::OperandCountAtLeastQuestion:
   case Predicates::OperandCountQuestion:
-    pdl_interp::CheckOperandCountOp::create(
-        builder, loc, val, cast<UnsignedAnswer>(answer)->getValue(),
-        /*compareAtLeast=*/kind == Predicates::OperandCountAtLeastQuestion,
-        success, failure);
-    break;
   case Predicates::ResultCountAtLeastQuestion:
   case Predicates::ResultCountQuestion:
-    pdl_interp::CheckResultCountOp::create(
-        builder, loc, val, cast<UnsignedAnswer>(answer)->getValue(),
-        /*compareAtLeast=*/kind == Predicates::ResultCountAtLeastQuestion,
-        success, failure);
+  case Predicates::BlockCountQuestion:
+  case Predicates::BlockArgCountAtLeastQuestion:
+  case Predicates::BlockArgCountQuestion:
+    createCountCheck(builder, loc, kind, val,
+                     cast<UnsignedAnswer>(answer)->getValue(), success,
+                     failure);
+    break;
+  case Predicates::ParentBlockQuestion:
+    if (isa<pdl::BlockType>(val.getType()))
+      pdl_interp::CheckParentBlockOp::create(builder, loc, args.front(), val,
+                                             success, failure);
+    else
+      pdl_interp::CheckParentBlockOp::create(builder, loc, val, args.front(),
+                                             success, failure);
     break;
   case Predicates::EqualToQuestion: {
     bool trueAnswer = isa<TrueAnswer>(answer);
@@ -511,7 +606,8 @@ void PatternLowering::generate(SwitchNode *switchNode, Block *currentBlock,
   // cases, we generate a special block sequence.
   Predicates::Kind kind = question->getKind();
   if (kind == Predicates::OperandCountAtLeastQuestion ||
-      kind == Predicates::ResultCountAtLeastQuestion) {
+      kind == Predicates::ResultCountAtLeastQuestion ||
+      kind == Predicates::BlockArgCountAtLeastQuestion) {
     // Order the children such that the cases are in reverse numerical order.
     SmallVector<unsigned> sortedChildren = llvm::to_vector<16>(
         llvm::seq<unsigned>(0, switchNode->getChildren().size()));
@@ -545,26 +641,33 @@ void PatternLowering::generate(SwitchNode *switchNode, Block *currentBlock,
       Block *predicateBlock = builder.createBlock(childBlock);
       builder.setInsertionPointToEnd(predicateBlock);
       unsigned ans = cast<UnsignedAnswer>(child.first)->getValue();
-      switch (kind) {
-      case Predicates::OperandCountAtLeastQuestion:
-        pdl_interp::CheckOperandCountOp::create(builder, loc, val, ans,
-                                                /*compareAtLeast=*/true,
-                                                childBlock, defaultDest);
-        break;
-      case Predicates::ResultCountAtLeastQuestion:
-        pdl_interp::CheckResultCountOp::create(builder, loc, val, ans,
-                                               /*compareAtLeast=*/true,
-                                               childBlock, defaultDest);
-        break;
-      default:
-        llvm_unreachable("Generating invalid AtLeast operation");
-      }
+      createCountCheck(builder, loc, kind, val, ans, childBlock, defaultDest);
       failureBlockStack.back() = predicateBlock;
     }
     Block *firstPredicateBlock = failureBlockStack.pop_back_val();
     currentBlock->getOperations().splice(currentBlock->end(),
                                          firstPredicateBlock->getOperations());
     firstPredicateBlock->erase();
+    return;
+  }
+
+  // Exact counts without a dedicated switch op are lowered to a chain of
+  // exact checks. The cases are mutually exclusive, so a child that fails
+  // after its check succeeded continues at the default destination.
+  if (kind == Predicates::BlockArgCountQuestion) {
+    Location loc = val.getLoc();
+    Block *nextFailure = defaultDest;
+    for (auto &child : llvm::reverse(switchNode->getChildren())) {
+      Block *childBlock = generateMatcher(*child.second, *region);
+      Block *predicateBlock = builder.createBlock(childBlock);
+      builder.setInsertionPointToEnd(predicateBlock);
+      unsigned ans = cast<UnsignedAnswer>(child.first)->getValue();
+      createCountCheck(builder, loc, kind, val, ans, childBlock, nextFailure);
+      nextFailure = predicateBlock;
+    }
+    currentBlock->getOperations().splice(currentBlock->end(),
+                                         nextFailure->getOperations());
+    nextFailure->erase();
     return;
   }
 
@@ -608,7 +711,8 @@ void PatternLowering::generate(SuccessNode *successNode, Block *&currentBlock) {
   // Generate a rewriter for the pattern this success node represents, and track
   // any values used from the match region.
   SmallVector<Position *, 8> usedMatchValues;
-  SymbolRefAttr rewriterFuncRef = generateRewriter(pattern, usedMatchValues);
+  SymbolRefAttr rewriterFuncRef =
+      generateRewriter(pattern, root, usedMatchValues);
 
   // Process any values used in the rewrite that are defined in the match.
   std::vector<Value> mappedMatchValues;
@@ -643,7 +747,8 @@ void PatternLowering::generate(SuccessNode *successNode, Block *&currentBlock) {
 }
 
 SymbolRefAttr PatternLowering::generateRewriter(
-    pdl::PatternOp pattern, SmallVectorImpl<Position *> &usedMatchValues) {
+    pdl::PatternOp pattern, Value matcherRoot,
+    SmallVectorImpl<Position *> &usedMatchValues) {
   builder.setInsertionPointToEnd(rewriterModule.getBody());
   // Get the pattern name if available, otherwise use default
   StringRef rewriterName = "pdl_generated_rewriter";
@@ -705,11 +810,20 @@ SymbolRefAttr PatternLowering::generateRewriter(
                                        args);
   } else {
     // Otherwise this is a dag rewriter defined using PDL operations.
+    Value defaultInsertBefore;
+    if (Value rewriteRoot = rewriter.getRoot();
+        rewriteRoot && rewriteRoot != matcherRoot)
+      defaultInsertBefore = rewriteRoot;
     for (Operation &rewriteOp : *rewriter.getBody()) {
       llvm::TypeSwitch<Operation *>(&rewriteOp)
+          .Case([&](pdl::OperationOp op) {
+            this->generateRewriter(op, rewriteValues, mapRewriteValue,
+                                   defaultInsertBefore);
+          })
           .Case<pdl::ApplyNativeRewriteOp, pdl::AttributeOp, pdl::EraseOp,
-                pdl::OperationOp, pdl::RangeOp, pdl::ReplaceOp, pdl::ResultOp,
-                pdl::ResultsOp, pdl::TypeOp, pdl::TypesOp>([&](auto op) {
+                pdl::MoveBlockOp, pdl::RangeOp, pdl::RegionOp, pdl::ReplaceOp,
+                pdl::ResultOp, pdl::ResultsOp, pdl::TakeRegionOp, pdl::TypeOp,
+                pdl::TypesOp>([&](auto op) {
             this->generateRewriter(op, rewriteValues, mapRewriteValue);
           });
     }
@@ -756,8 +870,16 @@ void PatternLowering::generateRewriter(
 }
 
 void PatternLowering::generateRewriter(
-    pdl::OperationOp operationOp, DenseMap<Value, Value> &rewriteValues,
+    pdl::MoveBlockOp moveBlockOp, DenseMap<Value, Value> &rewriteValues,
     function_ref<Value(Value)> mapRewriteValue) {
+  pdl_interp::MoveBlockOp::create(builder, moveBlockOp.getLoc(),
+                                  mapRewriteValue(moveBlockOp.getSourceBlock()),
+                                  mapRewriteValue(moveBlockOp.getDestBlock()));
+}
+
+void PatternLowering::generateRewriter(
+    pdl::OperationOp operationOp, DenseMap<Value, Value> &rewriteValues,
+    function_ref<Value(Value)> mapRewriteValue, Value defaultInsertBefore) {
   SmallVector<Value, 4> operands;
   for (Value operand : operationOp.getOperandValues())
     operands.push_back(mapRewriteValue(operand));
@@ -771,11 +893,18 @@ void PatternLowering::generateRewriter(
   generateOperationResultTypeRewriter(operationOp, mapRewriteValue, types,
                                       rewriteValues, hasInferredResultTypes);
 
+  Value insertBeforeOp;
+  if (Value anchor = operationOp.getInsertBeforeOp())
+    insertBeforeOp = mapRewriteValue(anchor);
+  else if (defaultInsertBefore)
+    insertBeforeOp = mapRewriteValue(defaultInsertBefore);
+
   // Create the new operation.
   Location loc = operationOp.getLoc();
   Value createdOp = pdl_interp::CreateOperationOp::create(
       builder, loc, *operationOp.getOpName(), types, hasInferredResultTypes,
-      operands, attributes, operationOp.getAttributeValueNames());
+      operands, attributes, operationOp.getAttributeValueNames(),
+      operationOp.getRegionCount(), insertBeforeOp);
   rewriteValues[operationOp.getOp()] = createdOp;
 
   // Generate accesses for any results that have their types constrained.
@@ -827,6 +956,16 @@ void PatternLowering::generateRewriter(
 }
 
 void PatternLowering::generateRewriter(
+    pdl::RegionOp regionOp, DenseMap<Value, Value> &rewriteValues,
+    function_ref<Value(Value)> mapRewriteValue) {
+  // Only regions of operations created in the rewrite are navigated here;
+  // regions of matched operations are inputs from the matcher.
+  rewriteValues[regionOp] = pdl_interp::GetRegionOp::create(
+      builder, regionOp.getLoc(), regionOp.getType(),
+      mapRewriteValue(regionOp.getParent()), regionOp.getIndex());
+}
+
+void PatternLowering::generateRewriter(
     pdl::ReplaceOp replaceOp, DenseMap<Value, Value> &rewriteValues,
     function_ref<Value(Value)> mapRewriteValue) {
   SmallVector<Value, 4> replOperands;
@@ -872,6 +1011,15 @@ void PatternLowering::generateRewriter(
   rewriteValues[resultOp] = pdl_interp::GetResultsOp::create(
       builder, resultOp.getLoc(), resultOp.getType(),
       mapRewriteValue(resultOp.getParent()), resultOp.getIndex());
+}
+
+void PatternLowering::generateRewriter(
+    pdl::TakeRegionOp takeRegionOp, DenseMap<Value, Value> &rewriteValues,
+    function_ref<Value(Value)> mapRewriteValue) {
+  pdl_interp::TakeRegionOp::create(
+      builder, takeRegionOp.getLoc(),
+      mapRewriteValue(takeRegionOp.getSourceRegion()),
+      mapRewriteValue(takeRegionOp.getDestRegion()));
 }
 
 void PatternLowering::generateRewriter(
@@ -1018,7 +1166,8 @@ void PDLToPDLInterpPass::runOnOperation() {
 
   // Generate the code for the patterns within the module.
   PatternLowering generator(matcherFunc, rewriterModule, configMap);
-  generator.lower(module);
+  if (failed(generator.lower(module)))
+    return signalPassFailure();
 
   // After generation, delete all of the pattern operations.
   for (pdl::PatternOp pattern :
