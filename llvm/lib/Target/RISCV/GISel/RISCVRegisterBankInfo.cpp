@@ -628,15 +628,26 @@ RISCVRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
                                             .getKnownMinValue());
 
     LLT ScalarTy = MRI.getType(MI.getOperand(1).getReg());
-    MachineInstr *DefMI = MRI.getVRegDef(MI.getOperand(1).getReg());
-    if ((GPRSize == 32 && ScalarTy.getSizeInBits() == 64) ||
-        onlyDefinesFP(*DefMI, MRI, TRI)) {
-      OpdsMapping[1] = getFPValueMapping(ScalarTy.getSizeInBits());
+    unsigned ScalarSize = ScalarTy.getSizeInBits();
+    Register ScalarReg = MI.getOperand(1).getReg();
+    // The bank of the scalar is decided by how it is produced, not by its type.
+    // A 64-bit scalar on RV32 doesn't fit in a GPR, so it must be an FPR.
+    // An FPR scalar can only use vfmv.v.f if the vector extensions support FP
+    // at that SEW. Otherwise, move it to a GPR and use vmv.v.x.
+    const RegisterBank *ScalarRB = getRegBank(ScalarReg, MRI, TRI);
+    bool HasVectorFP = (ScalarSize == 16 && Subtarget.hasVInstructionsF16()) ||
+                       (ScalarSize == 32 && Subtarget.hasVInstructionsF32()) ||
+                       (ScalarSize == 64 && Subtarget.hasVInstructionsF64());
+    if ((GPRSize == 32 && ScalarSize == 64) ||
+        (ScalarRB == &RISCV::FPRBRegBank && HasVectorFP)) {
+      assert(hasFPRFor(Subtarget, ScalarSize) && "Expected an FPR for scalar");
+      OpdsMapping[1] = getFPValueMapping(ScalarSize);
     } else {
+      assert(ScalarSize <= GPRSize && "Scalar can't be wider than XLen");
       OpdsMapping[1] = GPRValueMapping;
       // vmv.v.x reads a full GPR, so scalars narrower than XLen are any
       // extended in applyMappingImpl.
-      if (ScalarTy.getSizeInBits() < GPRSize)
+      if (ScalarSize < GPRSize)
         MappingID = CustomMappingID;
     }
     break;
