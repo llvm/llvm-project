@@ -158,3 +158,49 @@ void vla_inside_outer_dtor(int n) {
   }
 L:;
 }
+
+// Register output combined with a full-expression temporary destructor must
+// store the output before running ~Tmp() on both fallthrough and indirect
+// edges.
+// CHECK-LABEL: define dso_local noundef i32 @_Z15tmp_dtor_outputv(
+// CHECK-SAME: ) #[[ATTR0]] {
+// CHECK-NEXT:  [[ENTRY:.*:]]
+// CHECK-NEXT:    [[OUT:%.*]] = alloca i32, align 4
+// CHECK-NEXT:    [[REF_TMP:%.*]] = alloca [[STRUCT_TMP:%.*]], align 4
+// CHECK-NEXT:    [[CLEANUP_DEST_SLOT:%.*]] = alloca i32, align 4
+// CHECK-NEXT:    store i32 0, ptr [[OUT]], align 4
+// CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
+// CHECK-NEXT:    store i32 1, ptr [[X]], align 4
+// CHECK-NEXT:    [[X1:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
+// CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[X1]], align 4
+// CHECK-NEXT:    [[TMP1:%.*]] = callbr i32 asm sideeffect "jmp ${2:l}", "=r,r,!i,~{dirflag},~{fpsr},~{flags}"(i32 [[TMP0]]) #[[ATTR4]]
+// CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[L_SPLIT:.*]]], !srcloc [[META4:![0-9]+]]
+// CHECK:       [[ASM_FALLTHROUGH]]:
+// CHECK-NEXT:    store i32 [[TMP1]], ptr [[OUT]], align 4
+// CHECK-NEXT:    store i32 0, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP:.*]]
+// CHECK:       [[CLEANUP]]:
+// CHECK-NEXT:    call void @_ZN3TmpD1Ev(ptr noundef nonnull align 4 dead_on_return(4) dereferenceable(4) [[REF_TMP]]) #[[ATTR4]]
+// CHECK-NEXT:    [[CLEANUP_DEST:%.*]] = load i32, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    switch i32 [[CLEANUP_DEST]], label %[[UNREACHABLE:.*]] [
+// CHECK-NEXT:      i32 0, label %[[CLEANUP_CONT:.*]]
+// CHECK-NEXT:      i32 2, label %[[L:.*]]
+// CHECK-NEXT:    ]
+// CHECK:       [[CLEANUP_CONT]]:
+// CHECK-NEXT:    br label %[[L]]
+// CHECK:       [[L]]:
+// CHECK-NEXT:    [[TMP2:%.*]] = load i32, ptr [[OUT]], align 4
+// CHECK-NEXT:    ret i32 [[TMP2]]
+// CHECK:       [[L_SPLIT]]:
+// CHECK-NEXT:    store i32 [[TMP1]], ptr [[OUT]], align 4
+// CHECK-NEXT:    store i32 2, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP]]
+// CHECK:       [[UNREACHABLE]]:
+// CHECK-NEXT:    unreachable
+//
+int tmp_dtor_output() {
+  int out = 0;
+  asm volatile goto("jmp %l[L]" : "=r"(out) : "r"(Tmp{1}.x) : : L);
+L:
+  return out;
+}
