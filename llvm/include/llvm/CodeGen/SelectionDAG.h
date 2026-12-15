@@ -2564,10 +2564,15 @@ public:
   LLVM_ABI std::pair<SDValue, SDValue>
   UnrollVectorOverflowOp(SDNode *N, unsigned ResNE = 0);
 
-  /// Return true if loads are next to each other and can be
-  /// merged. Check that both are nonvolatile and if LD is loading
-  /// 'Bytes' bytes from a location that is 'Dist' units away from the
-  /// location that the 'Base' load is loading from.
+  // Checks that both load/store instructions \p LS and \p Base are nonvolatile
+  // and returns the distance between them.
+  std::optional<StackOffset>
+  getNonVolatileLoadOrStoreDistance(LSBaseSDNode *LS, LSBaseSDNode *Base,
+                                    TypeSize Bytes) const;
+
+  /// Return true if loads are next to each other and can be merged. Check
+  /// that \p LD is loading \p Bytes bytes from a location that is \p Dist
+  /// units away from the location that the \p Base load is loading from.
   LLVM_ABI bool areNonVolatileConsecutiveLoads(LoadSDNode *LD, LoadSDNode *Base,
                                                TypeSize Bytes, int Dist) const;
   bool areNonVolatileConsecutiveLoads(LoadSDNode *LD, LoadSDNode *Base,
@@ -2576,9 +2581,9 @@ public:
                                           Dist);
   }
 
-  /// Return true if stores are next to each other and can be merged. Check that
-  /// both are nonvolatile and if \p ST is storing \p Bytes bytes to a location
-  /// that is \p Dist units away from the location that \p Base is storing to.
+  /// Return true if stores are next to each other and can be merged.
+  /// Check that \p ST is storing \p Bytes bytes to a location that is
+  /// \p Dist units away from the location that \p Base is storing to.
   LLVM_ABI bool areNonVolatileConsecutiveStores(StoreSDNode *ST,
                                                 StoreSDNode *Base,
                                                 TypeSize Bytes, int Dist) const;

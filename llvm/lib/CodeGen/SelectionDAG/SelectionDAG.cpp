@@ -14809,29 +14809,39 @@ std::pair<SDValue, SDValue> SelectionDAG::UnrollVectorOverflowOp(
                         getBuildVector(NewOvVT, dl, OvScalars));
 }
 
+std::optional<StackOffset> SelectionDAG::getNonVolatileLoadOrStoreDistance(
+    LSBaseSDNode *LS, LSBaseSDNode *Base, TypeSize Bytes) const {
+  if (LS->isVolatile() || Base->isVolatile())
+    return std::nullopt;
+  // TODO: probably too restrictive for atomics, revisit
+  if (!LS->isSimple())
+    return std::nullopt;
+  if (LS->isIndexed() || Base->isIndexed())
+    return std::nullopt;
+  if (LS->getChain() != Base->getChain())
+    return std::nullopt;
+  EVT VT = LS->getMemoryVT();
+  if (!VT.getScalarType().isByteSized())
+    return std::nullopt;
+  if (VT.getStoreSize() != Bytes)
+    return std::nullopt;
+
+  auto BaseLocDecomp = BaseIndexOffset::match(Base, *this);
+  auto LocDecomp = BaseIndexOffset::match(LS, *this);
+  StackOffset Offset;
+  if (!BaseLocDecomp.equalBaseIndex(LocDecomp, *this, Offset))
+    return std::nullopt;
+
+  return Offset;
+}
+
 static bool areNonVolatileConsecutiveLoadsOrStores(LSBaseSDNode *LS,
                                                    LSBaseSDNode *Base,
                                                    TypeSize Bytes, int Dist,
                                                    const SelectionDAG &DAG) {
-  if (LS->isVolatile() || Base->isVolatile())
-    return false;
-  // TODO: probably too restrictive for atomics, revisit
-  if (!LS->isSimple())
-    return false;
-  if (LS->isIndexed() || Base->isIndexed())
-    return false;
-  if (LS->getChain() != Base->getChain())
-    return false;
-  EVT VT = LS->getMemoryVT();
-  if (!VT.getScalarType().isByteSized())
-    return false;
-  if (VT.getStoreSize() != Bytes)
-    return false;
-
-  auto BaseLocDecomp = BaseIndexOffset::match(Base, DAG);
-  auto LocDecomp = BaseIndexOffset::match(LS, DAG);
-  StackOffset Offset;
-  if (!BaseLocDecomp.equalBaseIndex(LocDecomp, DAG, Offset))
+  std::optional<StackOffset> Offset =
+      DAG.getNonVolatileLoadOrStoreDistance(LS, Base, Bytes);
+  if (Offset == std::nullopt)
     return false;
 
   int64_t ExpectedOffset = Dist * (int64_t)Bytes.getKnownMinValue();
