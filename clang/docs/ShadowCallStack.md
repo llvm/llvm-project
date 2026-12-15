@@ -154,17 +154,16 @@ a different one.
 
 ### Low-level API
 
-#### `__has_feature(shadow_call_stack)`
+#### `__SANITIZE_SHADOW_CALL_STACK__`
 
 In some cases one may need to execute different code depending on whether
-ShadowCallStack is enabled. The macro `__has_feature(shadow_call_stack)` can
-be used for this purpose.
+ShadowCallStack is enabled. The predefined macro `__SANITIZE_SHADOW_CALL_STACK__`
+can be used for this purpose (the older `__has_feature(shadow_call_stack)` check
+is deprecated and kept for backward compatibility).
 
 ```c
-#if defined(__has_feature)
-#  if __has_feature(shadow_call_stack)
+#if defined(__SANITIZE_SHADOW_CALL_STACK__)
 // code that builds only under ShadowCallStack
-#  endif
 #endif
 ```
 

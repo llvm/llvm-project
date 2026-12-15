@@ -69,18 +69,16 @@ WARNING: ThreadSanitizer: data race (pid=19219)
     #1 main tiny_race.c:9 (exe+0x00000000a3a4)
 ```
 
-## `__has_feature(thread_sanitizer)`
+## Conditional Compilation with `__SANITIZE_THREAD__`
 
 In some cases one may need to execute different code depending on whether
-ThreadSanitizer is enabled.
-{ref}`__has_feature <langext-__has_feature-__has_extension>` can be used for
-this purpose.
+ThreadSanitizer is enabled. The predefined macro `__SANITIZE_THREAD__` can be
+used for this purpose (the older `__has_feature(thread_sanitizer)` check is
+deprecated and kept for backward compatibility).
 
 ```c
-#if defined(__has_feature)
-#  if __has_feature(thread_sanitizer)
+#if defined(__SANITIZE_THREAD__)
 // code that builds only under ThreadSanitizer
-#  endif
 #endif
 ```
 
@@ -91,7 +89,7 @@ function attribute `no_sanitize("thread")` to disable instrumentation of plain
 (non-atomic) loads/stores in a particular function. ThreadSanitizer still
 instruments such functions to avoid false positives and provide meaningful stack
 traces. This attribute may not be supported by other compilers, so we suggest
-to use it together with `__has_feature(thread_sanitizer)`.
+to use it together with `defined(__SANITIZE_THREAD__)`.
 
 ## `__attribute__((disable_sanitizer_instrumentation))`
 
@@ -109,8 +107,8 @@ overrides `no_sanitize("thread")`.
 - Forcibly combining `no_sanitize` and `__attribute__((always_inline))` is not supported, and will often lead to unexpected results. To avoid mixing these attributes, use:
 
 ```c
-// Note, __has_feature test for sanitizers is deprecated, and Clang will support __SANITIZE_<sanitizer>__ similar to GCC.
-#if __has_feature(thread_sanitizer) || defined(__SANITIZE_THREAD__) || ... <other sanitizers>
+// Note, __has_feature test for sanitizers is deprecated; Clang supports __SANITIZE_<sanitizer>__ similar to GCC.
+#if defined(__SANITIZE_THREAD__) || ... <other sanitizers>
 #define ALWAYS_INLINE_IF_UNINSTRUMENTED
 #else
 #define ALWAYS_INLINE_IF_UNINSTRUMENTED __attribute__((always_inline))

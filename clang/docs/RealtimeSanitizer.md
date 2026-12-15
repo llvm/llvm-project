@@ -334,10 +334,12 @@ The number of potential errors suppressed via this method may be seen on exit wh
 
 ### Compile-time sanitizer detection
 
-Clang provides the pre-processor macro `__has_feature` which may be used to detect if RealtimeSanitizer is enabled at compile-time.
+Clang predefines the `__SANITIZE_REALTIME__` macro when RealtimeSanitizer is
+enabled at compile-time (the older `__has_feature(realtime_sanitizer)` check is
+deprecated and kept for backward compatibility).
 
 ```c++
-#if defined(__has_feature) && __has_feature(realtime_sanitizer)
+#if defined(__SANITIZE_REALTIME__)
 ...
 #endif
 ```
