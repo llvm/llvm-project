@@ -456,7 +456,14 @@ public:
 FunctionPass *createX86LowerAMXIntrinsicsLegacyPass();
 
 /// Capacity check and sub-fragment splitting for Win x64 Unwind V3.
-FunctionPass *createX86WinEHUnwindV3Pass();
+class X86WinEHUnwindV3Pass
+    : public RequiredPassInfoMixin<X86WinEHUnwindV3Pass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createX86WinEHUnwindV3LegacyPass();
 
 /// Returns true when \p MF must use Windows x64 Unwind V3: the module is in V3
 /// mode, or the function needs an unwind table and may use EGPR (R16-R31),
@@ -572,7 +579,7 @@ void initializeX86TileConfigLegacyPass(PassRegistry &);
 void initializeX86WinEHUnwindV2LegacyPass(PassRegistry &);
 void initializeX86PreLegalizerCombinerLegacyPass(PassRegistry &);
 void initializeX86PostLegalizerCombinerLegacyPass(PassRegistry &);
-void initializeX86WinEHUnwindV3Pass(PassRegistry &);
+void initializeX86WinEHUnwindV3LegacyPass(PassRegistry &);
 
 namespace X86AS {
 enum : unsigned {

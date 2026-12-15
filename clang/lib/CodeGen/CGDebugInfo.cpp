@@ -1827,6 +1827,20 @@ llvm::DIType *CGDebugInfo::CreateType(const TypedefType *Ty,
   TypedefNameDecl *TND = Ty->getDecl();
   llvm::DIType *Underlying = getOrCreateType(TND->getUnderlyingType(), Unit);
 
+  // When using preferred names, creating the underlying type can
+  // create this typedef as well, and a class may already be described
+  // by this typedef under a different spelling. Reuse it.
+  if (CGM.getCodeGenOpts().getDebuggerTuning() == llvm::DebuggerKind::LLDB) {
+    if (llvm::DIType *T = getTypeOrNull(QualType(Ty, 0)))
+      return T;
+    if (const auto *RD = TND->getUnderlyingType()->getAsCXXRecordDecl())
+      if (const auto *PNA = RD->getAttr<PreferredNameAttr>())
+        if (const auto *PrefTy = PNA->getTypedefType()->getAs<TypedefType>())
+          if (declaresSameEntity(PrefTy->getDecl(), TND))
+            if (llvm::DIType *T = getTypeOrNull(QualType(PrefTy, 0)))
+              return T;
+  }
+
   if (TND->hasAttr<NoDebugAttr>())
     return Underlying;
 

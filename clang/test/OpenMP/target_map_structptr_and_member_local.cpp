@@ -97,7 +97,7 @@ void f5() {
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PS_ADDR]], align 8, !nonnull [[META12:![0-9]+]], !align [[META13:![0-9]+]]
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_S:%.*]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    store i32 5, ptr [[Y]], align 4
 // CHECK:    ret void
 //
@@ -108,7 +108,7 @@ void f5() {
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PS:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[PS]], align 8
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[PS]], align 8
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_S:%.*]], ptr [[TMP2]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 4
 // CHECK:    [[TMP3:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_BASEPTRS:%.*]], i32 0, i32 0
 // CHECK:    store ptr [[TMP1]], ptr [[TMP3]], align 8
 // CHECK:    [[TMP4:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_PTRS:%.*]], i32 0, i32 0
@@ -138,7 +138,7 @@ void f5() {
 // CHECK:    store ptr [[PS]], ptr [[PS_ADDR:%.*]], align 8
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PS_ADDR]], align 8
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_S:%.*]], ptr [[TMP0]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
 // CHECK:    store i32 6, ptr [[Y]], align 4
 // CHECK:    ret void
 //
@@ -148,7 +148,7 @@ void f5() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PS:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[PS]], align 8
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_S:%.*]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP2:%.*]] = getelementptr inbounds [4 x ptr], ptr [[DOTOFFLOAD_BASEPTRS:%.*]], i32 0, i32 0
 // CHECK:    store ptr [[PS]], ptr [[TMP2]], align 8
 // CHECK:    [[TMP3:%.*]] = getelementptr inbounds [4 x ptr], ptr [[DOTOFFLOAD_PTRS:%.*]], i32 0, i32 0
@@ -185,7 +185,7 @@ void f5() {
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PS_ADDR]], align 8, !nonnull [[META12]], !align [[META13]]
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_S:%.*]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    store i32 7, ptr [[Y]], align 4
 // CHECK:    ret void
 //
@@ -195,7 +195,7 @@ void f5() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PS:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[PS]], align 8
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_S:%.*]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP2:%.*]] = getelementptr inbounds [4 x ptr], ptr [[DOTOFFLOAD_BASEPTRS:%.*]], i32 0, i32 0
 // CHECK:    store ptr [[PS]], ptr [[TMP2]], align 8
 // CHECK:    [[TMP3:%.*]] = getelementptr inbounds [4 x ptr], ptr [[DOTOFFLOAD_PTRS:%.*]], i32 0, i32 0
@@ -232,7 +232,7 @@ void f5() {
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PS_ADDR]], align 8, !nonnull [[META12]], !align [[META13]]
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_S:%.*]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    store i32 8, ptr [[Y]], align 4
 // CHECK:    ret void
 //
@@ -242,11 +242,11 @@ void f5() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PS:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[PS]], align 8
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_S:%.*]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[PS]], align 8
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[PS]], align 8
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_S]], ptr [[TMP3]], i32 0, i32 0
-// CHECK:    [[TMP4:%.*]] = getelementptr i32, ptr [[Y]], i32 1
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
+// CHECK:    [[TMP4:%.*]] = getelementptr i8, ptr [[Y]], i64 4
 // CHECK:    [[TMP5:%.*]] = ptrtoaddr ptr [[TMP4]] to i64
 // CHECK:    [[TMP6:%.*]] = ptrtoaddr ptr [[X]] to i64
 // CHECK:    [[TMP7:%.*]] = sub i64 [[TMP5]], [[TMP6]]
@@ -302,7 +302,7 @@ void f5() {
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PS_ADDR]], align 8, !nonnull [[META12]], !align [[META13]]
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_S:%.*]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    store i32 9, ptr [[Y]], align 4
 // CHECK:    ret void
 //

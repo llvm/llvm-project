@@ -80,7 +80,7 @@ The following table shows which algorithms can run in parallel if the
 | std::mismatch | ✅ |
 | std::move | ✅ |
 | std::none_of | ✅ |
-| std::nth_element |  |
+| std::nth_element | ❌ |
 | std::partial_sort | ❌ |
 | std::partial_sort_copy | ❌ |
 | std::partition | ❌ |

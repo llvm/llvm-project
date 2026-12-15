@@ -57,7 +57,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_chrono`                                     | `201611L`       |
 | `__cpp_lib_clamp`                                      | `201603L`       |
 | `__cpp_lib_enable_shared_from_this`                    | `201603L`       |
-| `__cpp_lib_execution`                                  | *unimplemented* |
+| `__cpp_lib_execution`                                  | `201603L`       |
 | `__cpp_lib_filesystem`                                 | `201703L`       |
 | `__cpp_lib_gcd_lcm`                                    | `201606L`       |
 | `__cpp_lib_hardware_interference_size`                 | `201703L`       |
@@ -78,7 +78,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_nonmember_container_access`                 | `201411L`       |
 | `__cpp_lib_not_fn`                                     | `201603L`       |
 | `__cpp_lib_optional`                                   | `201606L`       |
-| `__cpp_lib_parallel_algorithm`                         | *unimplemented* |
+| `__cpp_lib_parallel_algorithm`                         | `201603L`       |
 | `__cpp_lib_raw_memory_algorithms`                      | `201606L`       |
 | `__cpp_lib_sample`                                     | `201603L`       |
 | `__cpp_lib_scoped_lock`                                | `201703L`       |
@@ -129,7 +129,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_destroying_delete`                          | `201806L`       |
 | `__cpp_lib_endian`                                     | `201907L`       |
 | `__cpp_lib_erase_if`                                   | `202002L`       |
-| `__cpp_lib_execution`                                  | *unimplemented* |
+| `__cpp_lib_execution`                                  | `201902L`       |
 | `__cpp_lib_format`                                     | `202110L`       |
 | `__cpp_lib_format_uchar`                               | `202311L`       |
 | `__cpp_lib_generic_unordered_lookup`                   | `201811L`       |

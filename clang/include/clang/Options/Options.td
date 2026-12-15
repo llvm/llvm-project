@@ -1822,17 +1822,6 @@ defm auto_import : BoolFOption<"auto-import",
 def offload_EQ : CommaJoined<["--"], "offload=">, Flags<[NoXarchOption]>, Alias<offload_targets_EQ>,
   HelpText<"Specify comma-separated list of offloading target triples (CUDA and HIP only)">;
 
-// This flag is only here so we can test the named loops implementation
-// in C++ mode and C language modes before C2y to make sure it actually
-// works; it should be removed once the syntax of the feature is stable
-// enough to backport it to earlier language modes (and to C++ if it ever
-// gets standardised as a C++ feature).
-defm named_loops
-    : BoolFOption<
-          "named-loops", LangOpts<"NamedLoops">, DefaultFalse,
-          PosFlag<SetTrue, [], [CC1Option], "Enable support for named loops">,
-          NegFlag<SetFalse>>;
-
 // C '_Defer' TS
 defm defer_ts : BoolFOption<"defer-ts",
   LangOpts<"DeferTS">, DefaultFalse,
@@ -7477,6 +7466,12 @@ def mnvs : Flag<["-"], "mnvs">, Group<m_hexagon_Features_Group>,
 def mno_nvs : Flag<["-"], "mno-nvs">, Group<m_hexagon_Features_Group>,
   Visibility<[ClangOption, CC1Option]>,
   HelpText<"Disable generation of new-value stores">;
+def maudio : Flag<["-"], "maudio">, Group<m_hexagon_Features_Group>,
+  Visibility<[ClangOption, CC1Option]>,
+  HelpText<"Enable generation of audio instructions">;
+def mno_audio : Flag<["-"], "mno-audio">, Group<m_hexagon_Features_Group>,
+  Visibility<[ClangOption, CC1Option]>,
+  HelpText<"Disable generation of audio instructions">;
 def mcabac: Flag<["-"], "mcabac">, Group<m_hexagon_Features_Group>,
   HelpText<"Enable CABAC instructions">;
 def mhexagon_hlx : Flag<["-"], "mhlx">, Group<m_hexagon_Features_Group>,

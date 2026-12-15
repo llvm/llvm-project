@@ -10359,6 +10359,13 @@ public:
     return true;
   }
 
+  bool VisitTypeTraitExpr(const TypeTraitExpr *E) {
+    Result.setFrom(Info.Ctx, E->getAPValue());
+    Result.addArray(Info, E,
+                    cast<ConstantArrayType>(E->getStringLiteral()->getType()));
+    return true;
+  }
+
   bool VisitSYCLUniqueStableNameExpr(const SYCLUniqueStableNameExpr *E) {
     std::string ResultStr = E->ComputeName(Info.Ctx);
 

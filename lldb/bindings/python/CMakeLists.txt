@@ -214,9 +214,17 @@ function(finish_swig_python swig_target lldb_python_bindings_dir lldb_python_tar
   set(python_scripts_install_target "install-${python_scripts_target}")
   add_custom_target(${python_scripts_target})
   add_dependencies(${python_scripts_target} ${swig_target})
+  # Files are installed as 0644 by default. crashlog.py is also run directly
+  # as a script (Xcode exposes it as usr/bin/crashlog), so install it as 0755.
+  # Set the mode explicitly rather than copying it from the source tree, so a
+  # read-only checkout doesn't produce read-only installed files.
   install(DIRECTORY ${lldb_python_target_dir}/../
           DESTINATION ${LLDB_PYTHON_INSTALL_PATH}
-          COMPONENT ${python_scripts_target})
+          COMPONENT ${python_scripts_target}
+          PATTERN "crashlog.py"
+            PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
+                        GROUP_READ GROUP_EXECUTE
+                        WORLD_READ WORLD_EXECUTE)
   if (NOT LLVM_ENABLE_IDE)
     add_llvm_install_targets(${python_scripts_install_target}
                              COMPONENT ${python_scripts_target}

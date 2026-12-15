@@ -191,7 +191,7 @@ public:
 
   void Report(const VarDecl *V, DeadStoreKind dsk,
               PathDiagnosticLocation L, SourceRange R) {
-    if (Escaped.count(V))
+    if (Escaped.contains(V))
       return;
 
     // Compute reachable blocks within the CFG for trivial cases

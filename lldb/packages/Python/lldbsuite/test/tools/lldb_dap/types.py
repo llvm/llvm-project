@@ -1157,11 +1157,6 @@ class LaunchArgs:
 @dataclass(frozen=True)
 @args_protocol
 class AttachArgs:
-    @dataclass(frozen=True)
-    class Session:
-        targetId: int
-        debuggerId: Optional[int] = None
-
     program: Optional[str] = None
     attachCommands: Optional[List[str]] = None
     pid: Optional[int] = None
@@ -1173,7 +1168,6 @@ class AttachArgs:
         metadata={"alias": "gdb-remote-hostname"}, default=None
     )
     coreFile: Optional[str] = None
-    session: Optional[Session] = None
     restart: Optional[Any] = field(metadata={"alias": "__restart"}, default=None)
 
     # Configurations.

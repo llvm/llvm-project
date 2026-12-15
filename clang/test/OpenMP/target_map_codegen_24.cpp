@@ -65,7 +65,7 @@ struct CC {
 // CK25-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
 // CK25-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK25-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
-// CK25-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0:%.+]], i{{.+}} 0, i{{.+}} 0
+// CK25-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0:%.+]], i{{.+}} 0
 
 // CK25: call void [[CALL00:@.+]](ptr {{[^,]+}}, ptr null)
 #pragma omp target map(to \
@@ -111,7 +111,7 @@ int explicit_maps_with_inner_lambda(int a){
 // CK25: define {{.+}}[[CALL00]](ptr noundef [[VAL:%.+]], ptr {{[^)]*}})
 // CK25: store ptr [[VAL]], ptr [[VALADDR:%[^,]+]],
 // CK25: [[VAL1:%.+]] = load ptr, ptr [[VALADDR]],
-// CK25: [[VALADDR1:%.+]] = getelementptr inbounds nuw [[CA00]], ptr [[CA:%[^,]+]], i32 0, i32 0
+// CK25: [[VALADDR1:%.+]] = getelementptr inbounds nuw i8, ptr [[CA:%[^,]+]], {{i32|i64}} 0
 // CK25: store ptr [[VAL1]], ptr [[VALADDR1]],
 // CK25: call void {{.*}}[[LAMBDA:@.+]]{{.*}}(ptr {{[^,]*}} [[CA]])
 
@@ -120,7 +120,7 @@ int explicit_maps_with_inner_lambda(int a){
 // CK25: define {{.+}}[[CALL01]](ptr {{[^,]*}} [[VAL:%.+]], ptr {{[^)]*}})
 // CK25: store ptr [[VAL]], ptr [[VALADDR:%[^,]+]],
 // CK25: [[VAL1:%.+]] = load ptr, ptr [[VALADDR]],
-// CK25: [[VALADDR1:%.+]] = getelementptr inbounds nuw [[CA01]], ptr [[CA:%[^,]+]], i32 0, i32 0
+// CK25: [[VALADDR1:%.+]] = getelementptr inbounds nuw i8, ptr [[CA:%[^,]+]], {{i32|i64}} 0
 // CK25: store ptr [[VAL1]], ptr [[VALADDR1]],
 // CK25: call void {{.*}}[[LAMBDA2:@.+]]{{.*}}(ptr {{[^,]*}} [[CA]])
 

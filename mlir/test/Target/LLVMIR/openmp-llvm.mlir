@@ -1581,7 +1581,7 @@ llvm.func @omp_atomic_read_implicit_cast () {
 //CHECK: %[[Y:.*]] = alloca double, i64 1, align 8
 //CHECK: %[[X:.*]] = alloca [2 x { float, float }], i64 1, align 8
 //CHECK: %[[W:.*]] = alloca i32, i64 1, align 4
-//CHECK: %[[X_ELEMENT:.*]] = getelementptr { float, float }, ptr %3, i64 0
+//CHECK: %[[X_ELEMENT:.*]] = getelementptr i8, ptr %3, i64 0
   %0 = llvm.mlir.constant(1 : i64) : i64
   %1 = llvm.alloca %0 x f32 {bindc_name = "z"} : (i64) -> !llvm.ptr
   %2 = llvm.mlir.constant(1 : i64) : i64
@@ -3706,7 +3706,7 @@ llvm.func @task(%arg0 : !llvm.ptr) {
 // CHECK:         br label %omp.private.init
 // CHECK:       omp.private.init:
 // CHECK:         %[[TASK_STRUCT:.*]] = tail call ptr @malloc(i64 4)
-// CHECK:         %[[GEP:.*]] = getelementptr { i32 }, ptr %[[TASK_STRUCT:.*]], i32 0, i32 0
+// CHECK:         %[[GEP:.*]] = getelementptr i8, ptr %[[TASK_STRUCT:.*]], i64 0
 // CHECK:         br label %omp.private.copy1
 // CHECK:       omp.private.copy1:
 // CHECK:         %[[LOADED:.*]] = load i32, ptr %[[ARG]], align 4
@@ -3724,7 +3724,7 @@ llvm.func @task(%arg0 : !llvm.ptr) {
 // CHECK:         %[[VAL_14:.*]] = load ptr, ptr %[[VAL_13]], align 8
 // CHECK:         br label %task.body
 // CHECK:       task.body:                                        ; preds = %task.alloca
-// CHECK:         %[[VAL_15:.*]] = getelementptr { i32 }, ptr %[[VAL_14]], i32 0, i32 0
+// CHECK:         %[[VAL_15:.*]] = getelementptr i8, ptr %[[VAL_14]], i64 0
 // CHECK:         br label %omp.task.region
 // CHECK:       omp.task.region:                                  ; preds = %task.body
 // CHECK:         call void @foo(ptr %[[VAL_15]])
@@ -4314,16 +4314,16 @@ llvm.func @task_affinity_plain(%arr: !llvm.ptr {llvm.nocapture}) {
 // CHECK-LABEL: define internal void @task_affinity_plain
 // CHECK: [[BASE:%.*]] = load ptr, ptr %gep_, align 8
 // CHECK: [[AFFLIST:%.*]] = alloca { i64, i64, i32 }, i64 1, align 8
-// CHECK: [[ENTRY:%.*]] = getelementptr inbounds { i64, i64, i32 }, ptr [[AFFLIST]], i64 0
+// CHECK: [[ENTRY:%.*]] = getelementptr inbounds i8, ptr [[AFFLIST]], i64 0
 // addr
 // CHECK: [[ADDRI64:%.*]] = ptrtoint ptr [[BASE]] to i64
-// CHECK: [[ADDRGEP:%.*]] = getelementptr inbounds nuw { i64, i64, i32 }, ptr [[ENTRY]], i32 0, i32 0
+// CHECK: [[ADDRGEP:%.*]] = getelementptr inbounds nuw i8, ptr [[ENTRY]], i64 0
 // CHECK: store i64 [[ADDRI64]], ptr [[ADDRGEP]]
 // len
-// CHECK: [[LENGEP:%.*]] = getelementptr inbounds nuw { i64, i64, i32 }, ptr [[ENTRY]], i32 0, i32 1
+// CHECK: [[LENGEP:%.*]] = getelementptr inbounds nuw i8, ptr [[ENTRY]], i64 8
 // CHECK: store i64 4, ptr [[LENGEP]]
 // flags is always 0
-// CHECK: [[FLAGGEP:%.*]] = getelementptr inbounds nuw { i64, i64, i32 }, ptr [[ENTRY]], i32 0, i32 2
+// CHECK: [[FLAGGEP:%.*]] = getelementptr inbounds nuw i8, ptr [[ENTRY]], i64 16
 // CHECK: store i32 0, ptr [[FLAGGEP]]
 // CHECK: call i32 @__kmpc_omp_reg_task_with_affinity{{.*}}i32 1, ptr [[AFFLIST]]
 

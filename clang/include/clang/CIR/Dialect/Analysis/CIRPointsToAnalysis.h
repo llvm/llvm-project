@@ -107,13 +107,14 @@ struct PointsToLimits {
 ///
 /// The analysis looks at the operations nested in the operation it is built
 /// for and tracks the addresses of cir.alloca objects through cir.store and
-/// cir.load. Comparing a tracked address or testing it for null doesn't let
-/// code reach the object, but any other use of a tracked address is treated
-/// as an escape: the object may then be read or written by code the analysis
-/// does not model, so its memory is assumed to hold "unknown", and everything
-/// stored in it escapes too. Values the analysis does not compute a set for,
-/// such as function arguments or the results of operations it does not model,
-/// point to "unknown". A null pointer constant points to no object.
+/// cir.load. Comparing a tracked address, testing it for null, or marking the
+/// lifetime of its object doesn't let code reach the object, but any other use
+/// of a tracked address is treated as an escape: the object may then be read
+/// or written by code the analysis does not model, so its memory is assumed to
+/// hold "unknown", and everything stored in it escapes too. Values the analysis
+/// does not compute a set for, such as function arguments or the results of
+/// operations it does not model, point to "unknown". A null pointer constant
+/// points to no object.
 ///
 /// The sets describe the IR at the time the analysis is built and are not
 /// updated when it changes.

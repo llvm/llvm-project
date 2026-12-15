@@ -29,6 +29,8 @@ OPTIONS:
   --help-hidden          Display all available options
   --help                 Display available options (--help-hidden for more)
   --host-triple=<triple> Triple to use for the host compilation
+  --linker-flavor=<gnu|msvc>
+                         Argument style of the host linker (default: gnu)
   --linker-path=<path>   The linker executable to invoke
   -L <dir>               Add <dir> to the library search path
   -l <libname>           Search for library <libname>
@@ -155,4 +157,16 @@ section and run a device linking job on it.
 
 ```console
 clang-linker-wrapper --host-triple=x86_64 --linker-path=/usr/bin/ld -- <Args>
+```
+
+For an MSVC-style linker (`link.exe`, `lld-link`), pass `--linker-flavor=msvc`
+so that options such as `-libpath:` are understood and options such as `-link`
+and `-LTCG` are passed through unchanged, instead of being misread as `-l ink`
+and `-L TCG`. The host linker arguments are parsed as GNU-style (`ld`, `ld.lld`)
+by default. The Clang driver passes this option when it builds an MSVC-style
+link.
+
+```console
+clang-linker-wrapper --host-triple=x86_64-pc-windows-msvc --linker-flavor=msvc \
+  --linker-path=lld-link -- <Args>
 ```

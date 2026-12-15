@@ -46,6 +46,7 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.fcntl.posix_fadvise64
     libc.src.fcntl.posix_fallocate
     libc.src.fcntl.splice
+    libc.src.fcntl.tee
 
     # grp.h entrypoints
     libc.src.grp.endgrent
@@ -126,6 +127,7 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.string.strstr
     libc.src.string.strtok
     libc.src.string.strtok_r
+    libc.src.string.strverscmp
     libc.src.string.strxfrm
 
     # strings.h entrypoints
@@ -274,6 +276,7 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.stdio.remove
     libc.src.stdio.rename
     libc.src.stdio.renameat
+    libc.src.stdio.renameat2
     libc.src.stdio.scanf
     libc.src.stdio.vscanf
     libc.src.stdio.snprintf

@@ -536,7 +536,7 @@ ThreadSP AppleObjCRuntime::GetBacktraceThreadFromException(
     Value value(addr);
     value.SetCompilerType(objc_id);
     auto object = ValueObjectConstResult::Create(
-        exception_sp->GetTargetSP().get(), value, ConstString(name));
+        exception_sp->GetTargetSP().get(), value, name);
     object = object->GetDynamicValue(eDynamicDontRunTarget);
     return object;
   };
