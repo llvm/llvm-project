@@ -786,12 +786,11 @@ void SampleProfileMatcher::findFunctionsWithoutProfile() {
 FunctionId
 SampleProfileMatcher::recordMatchedStaleProfile(Function *IRFunc,
                                                 FunctionId ProfFuncName) {
-  // Early return if an IR function has already been matched
+  // Early return if the IR function has already been matched
   StringRef IRFuncName = FunctionSamples::getCanonicalFnName(IRFunc->getName());
   if (IRFuncName == ProfFuncName.stringRef())
     return ProfFuncName;
-  auto PreMatched = FuncToProfileNameMap.find(IRFunc);
-  if (PreMatched != FuncToProfileNameMap.end())
+  if (FuncToProfileNameMap.contains(IRFunc) || Reader.getSamplesFor(IRFuncName))
     return ProfFuncName;
 
   // Detect conflicting profile previously matched
@@ -804,8 +803,7 @@ SampleProfileMatcher::recordMatchedStaleProfile(Function *IRFunc,
     LLVM_DEBUG(dbgs() << "Function:" << IRFunc->getName()
                       << " matches profile:" << ProfFuncName << "\n");
 
-  } else if (PrevMatched->second != IRFunc &&
-             !Reader.getSamplesFor(IRFuncName)) {
+  } else if (PrevMatched->second != IRFunc) {
     // Create a flattened profile using the IR function name to avoid profile
     // name conflicts
     const auto *FSForMatching = getFlattenedSamplesFor(ProfFuncName);
