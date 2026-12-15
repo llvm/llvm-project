@@ -38,11 +38,7 @@ using namespace llvm;
 
 // Construct the lowerer base class and initialize its members.
 coro::LowererBase::LowererBase(Module &M)
-    : TheModule(M), Context(M.getContext()),
-      Int8Ptr(PointerType::get(Context, 0)),
-      ResumeFnType(FunctionType::get(Type::getVoidTy(Context), Int8Ptr,
-                                     /*isVarArg=*/false)),
-      NullPtr(ConstantPointerNull::get(Int8Ptr)) {}
+    : TheModule(M), Context(M.getContext()) {}
 
 // Creates a call to llvm.coro.subfn.addr to obtain a resume function address.
 // It generates the following:

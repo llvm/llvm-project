@@ -1097,11 +1097,11 @@ void coro::BaseCloner::create() {
   OldFramePtr->replaceAllUsesWith(NewFramePtr);
 
   // Remap vFrame pointer.
-  auto *NewVFrame = Builder.CreateAddrSpaceCast(
-      NewFramePtr, Shape.CoroBegin->getType(), "vFrame");
+  assert(NewFramePtr->getType() == Shape.CoroBegin->getType() &&
+         "NewFramePtr and CoroBegin must have matching pointer types");
   Value *OldVFrame = cast<Value>(VMap[Shape.CoroBegin]);
-  if (OldVFrame != NewVFrame)
-    OldVFrame->replaceAllUsesWith(NewVFrame);
+  if (OldVFrame != NewFramePtr)
+    OldVFrame->replaceAllUsesWith(NewFramePtr);
 
   // All uses of the arguments should have been resolved by this point,
   // so we can safely remove the dummy values.

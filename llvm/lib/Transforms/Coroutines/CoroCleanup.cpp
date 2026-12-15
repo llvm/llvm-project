@@ -27,7 +27,7 @@ namespace {
 // Created on demand if CoroCleanup pass has work to do.
 struct Lowerer : coro::LowererBase {
   IRBuilder<> Builder;
-  Constant *NoopCoro = nullptr;
+  SmallVector<std::pair<unsigned, Constant *>, 1> NoopCoros;
   bool ChangedGlobalInitializer = false;
 
   Lowerer(Module &M) : LowererBase(M), Builder(M) {}
@@ -175,7 +175,15 @@ bool Lowerer::lower(Function &F) {
 
 void Lowerer::lowerCoroNoop(IntrinsicInst *II) {
   auto *FramePtrTy = cast<PointerType>(II->getType());
-  if (!NoopCoro || NoopCoro->getType() != FramePtrTy) {
+  unsigned FrameAS = FramePtrTy->getAddressSpace();
+  Constant *NoopCoro = nullptr;
+  for (auto &[AS, C] : NoopCoros) {
+    if (AS == FrameAS) {
+      NoopCoro = C;
+      break;
+    }
+  }
+  if (!NoopCoro) {
     LLVMContext &C = Builder.getContext();
     Module &M = *II->getModule();
     unsigned ProgAS = M.getDataLayout().getProgramAddressSpace();
@@ -205,9 +213,9 @@ void Lowerer::lowerCoroNoop(IntrinsicInst *II) {
     NoopCoro = new GlobalVariable(
         M, NoopCoroConst->getType(), /*isConstant=*/true,
         GlobalVariable::PrivateLinkage, NoopCoroConst, "NoopCoro.Frame.Const",
-        /*InsertBefore=*/nullptr, GlobalValue::NotThreadLocal,
-        FramePtrTy->getAddressSpace());
+        /*InsertBefore=*/nullptr, GlobalValue::NotThreadLocal, FrameAS);
     cast<GlobalVariable>(NoopCoro)->setNoSanitizeMetadata();
+    NoopCoros.push_back({FrameAS, NoopCoro});
   }
 
   II->replaceAllUsesWith(NoopCoro);
