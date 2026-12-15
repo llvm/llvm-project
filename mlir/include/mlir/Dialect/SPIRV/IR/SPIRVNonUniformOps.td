@@ -42,6 +42,38 @@ class SPIRV_GroupNonUniformArithmeticOp<string mnemonic, Type type,
 
 // -----
 
+def SPIRV_GroupNonUniformBallotBitExtractOp : SPIRV_Op<
+    "GroupNonUniformBallotBitExtract",
+    [SPIRV_ExecutionScopeAttrIs<"execution_scope", ["Subgroup"]>]> {
+  let summary = "Extract a bit from a four-component non-uniform group ballot.";
+
+  let availability = [
+    MinVersion<SPIRV_V_1_3>,
+    MaxVersion<SPIRV_V_1_6>,
+    Extension<[]>,
+    Capability<[SPIRV_C_GroupNonUniformBallot]>
+  ];
+
+  let arguments = (ins
+    SPIRV_ScopeAttr:$execution_scope,
+    SPIRV_IOrUIVec4:$value,
+    SPIRV_Integer:$index
+  );
+
+  let results = (outs
+    SPIRV_Bool:$result
+  );
+
+  let assemblyFormat = [{
+    $execution_scope $value `,` $index attr-dict `:`
+    type($value) `,` type($index) `->` type($result)
+  }];
+
+  let hasVerifier = 0;
+}
+
+// -----
+
 def SPIRV_GroupNonUniformBallotOp : SPIRV_Op<"GroupNonUniformBallot",[
   SPIRV_ExecutionScopeAttrIs<"execution_scope", ["Subgroup"]>]> {
 

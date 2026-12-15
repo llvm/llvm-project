@@ -1016,3 +1016,11 @@ func.func @group_non_uniform_ballot_bit_count_wrong_result_sign(%value: vector<4
   %0 = spirv.GroupNonUniformBallotBitCount <Subgroup> <InclusiveScan> %value : vector<4xi32> -> si32
   return %0: si32
 }
+
+// -----
+
+func.func @group_non_uniform_ballot_bit_extract(%value : vector<4xi32>, %index : i32) -> i1 {
+  // CHECK: {{%.*}} = spirv.GroupNonUniformBallotBitExtract <Subgroup> {{%.*}}, {{%.*}} : vector<4xi32>, i32 -> i1
+  %0 = spirv.GroupNonUniformBallotBitExtract <Subgroup> %value, %index : vector<4xi32>, i32 -> i1
+  return %0 : i1
+}
