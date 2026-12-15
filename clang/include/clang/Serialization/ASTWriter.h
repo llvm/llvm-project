@@ -448,12 +448,6 @@ private:
   SpecializationUpdateMap SpecializationsUpdates;
   SpecializationUpdateMap PartialSpecializationsUpdates;
 
-  using FirstLatestDeclMap = llvm::DenseMap<Decl *, Decl *>;
-
-  /// Map of first declarations from a chained PCH that point to the
-  /// most recent declarations in another PCH.
-  FirstLatestDeclMap FirstLatestDecls;
-
   /// Declarations encountered that might be external
   /// definitions.
   ///
@@ -490,10 +484,6 @@ private:
   /// The set of Objective-C class that have categories we
   /// should serialize.
   llvm::SetVector<ObjCInterfaceDecl *> ObjCClassesWithCategories;
-
-  /// The set of declarations that may have redeclaration chains that
-  /// need to be serialized.
-  llvm::SmallVector<const Decl *, 16> Redeclarations;
 
   /// A cache of the first local declaration for "interesting"
   /// redeclaration chains.
@@ -652,6 +642,7 @@ private:
   void WriteFloatControlPragmaOptions(Sema &SemaRef);
   void WriteDeclsWithEffectsToVerify(Sema &SemaRef);
   void WriteOpenMPRequiresDecls(Sema &SemaRef);
+  void WriteOpenMPDeferredOffloadVTables(Sema &SemaRef);
   void WriteModuleFileExtension(Sema &SemaRef,
                                 ModuleFileExtensionWriter &Writer);
   void WriteRISCVIntrinsicPragmas(Sema &SemaRef);

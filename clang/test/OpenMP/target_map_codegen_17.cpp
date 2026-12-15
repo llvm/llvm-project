@@ -52,13 +52,14 @@ void implicit_maps_template_type_capture (int a){
 
   // CK18: define {{.*}}i32 @{{.+}}foo{{.+}}(i32 {{[^,]+}})
   // CK18-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-  // CK18-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+  // CK18-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
   // CK18-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
-  // CK18-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+  // CK18-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+  // CK18-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
   // CK18-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
 
-  // CK18-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-  // CK18-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+  // CK18-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+  // CK18-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
   // CK18-DAG: store i[[sz:64|32]] [[VAL:%.+]], ptr [[BP1]]
   // CK18-DAG: store i[[sz]] [[VAL]], ptr [[P1]]
   // CK18-DAG: [[VAL]] = load i[[sz]], ptr [[ADDR:%.+]],

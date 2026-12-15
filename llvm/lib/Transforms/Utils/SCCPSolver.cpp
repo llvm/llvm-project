@@ -2153,8 +2153,11 @@ void SCCPInstVisitor::handlePredicate(Instruction *I, Value *CopyOf,
       CondVal.setMayHaveDifferentProvenance(true);
     mergeInValue(IV, I, CondVal);
     return;
-  } else if (Pred == CmpInst::ICMP_NE && CondVal.isConstant()) {
-    // Propagate inequalities.
+  } else if (Pred == CmpInst::ICMP_NE && CondVal.isConstant() &&
+             !CopyOfVal.isUnknown() && !CopyOfVal.isConstant()) {
+    // Propagate inequalities, except for constant inputs, as keeping the
+    // constant is more precise than inequality. Same for unresolved inputs, as
+    // they could become constant later.
     addAdditionalUser(OtherOp, I);
     mergeInValue(IV, I, ValueLatticeElement::getNot(CondVal.getConstant()));
     return;

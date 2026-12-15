@@ -468,6 +468,19 @@ inline DeviceSetsVec groupedCompatibleDevices() {
   return Res;
 }
 
+// Each device paired with the next one, wrapping around from the last device
+// to the first: (#0, #1), (#1, #2), ..., (#N-1, #0).
+inline std::vector<std::pair<TestEnvironment::Device, TestEnvironment::Device>>
+allAdjacentDevicePairs(const DevicesVec &Devices) {
+  std::vector<std::pair<TestEnvironment::Device, TestEnvironment::Device>> Res;
+  if (Devices.size() < 2)
+    return Res;
+
+  for (size_t I = 0; I < Devices.size(); ++I)
+    Res.push_back({Devices[I], Devices[(I + 1) % Devices.size()]});
+  return Res;
+}
+
 inline std::string getDevicesName(const DevicesVec &Devices) {
   std::string Name;
   for (const auto &Device : Devices) {

@@ -2836,7 +2836,7 @@ let isCall = 1, isTerminator = 1, isReturn = 1, isBarrier = 1, Uses = [SP] in {
                                  (Bcc arm_br_target:$dst, (ops 14, zero_reg))>,
                                  Requires<[IsARM]>, Sched<[WriteBr]>;
 
-  def TAILJMPr : ARMPseudoExpand<(outs), (ins tcGPR:$dst),
+  def TAILJMPr : ARMPseudoExpand<(outs), (ins GPR:$dst),
                                  4, IIC_Br, [],
                                  (BX GPR:$dst)>, Sched<[WriteBr]>,
                                  Requires<[IsARM, HasV4T]>;
