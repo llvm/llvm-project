@@ -980,6 +980,8 @@ public:
     recipesBeingChecked.erase(op);
     deviceUsedRecipes[op] = deviceUsed;
     return deviceUsed;
+  }
+
   /// Returns true if \p op is a function that needs extension attributes
   /// even if it is not interoperable with C.
   bool needsIntExtensionOnAllFunctions(mlir::Operation *op) const {
