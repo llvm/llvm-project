@@ -2256,6 +2256,9 @@ static bool isMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A, Value *B,
   return false;
 }
 
+// TODO: several callers only need a one-sided result, so we may be able to save
+// a bit of compile time on inverted isImpliedBy queries that can't help those
+// call sites.
 static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
                                           Value *B, Instruction *CheckInst,
                                           ConstraintInfo &Info) {
