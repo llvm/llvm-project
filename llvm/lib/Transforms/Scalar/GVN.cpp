@@ -926,12 +926,10 @@ uint32_t GVNValueTable::lookupOrAdd(MemoryAccess *MA) {
   else
     Key = cast<MemoryUseOrDef>(MA)->getMemoryInst();
 
-  auto I = MemoryStateID.find(Key);
-  if (I != MemoryStateID.end())
-    return I->second;
-
-  MemoryStateID[Key] = NextValueNumber;
-  return NextValueNumber++;
+  auto [It, Inserted] = MemoryStateID.try_emplace(Key, NextValueNumber);
+  if (Inserted)
+    ++NextValueNumber;
+  return It->second;
 }
 
 /// lookupOrAdd - Returns the value number for the specified value, assigning
