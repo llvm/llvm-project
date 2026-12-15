@@ -322,8 +322,8 @@ const FunctionSamples *FunctionSamples::findLastViableFunctionSamples(
   const FunctionSamples *FS = this;
   while (!Frames.empty()) {
     InlineCallSite Site(*Frames.back());
-    const auto *Inlinee =
-        Site.findNestedSamples(*FS, Remapper, FuncNameToProfNameMap);
+    const auto *Inlinee = FS->findFunctionSamplesAt(
+        Site.Location, Site.CalleeName, Remapper, FuncNameToProfNameMap);
     if (!Inlinee)
       break;
     Frames.pop_back();

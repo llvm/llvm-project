@@ -1447,15 +1447,6 @@ public:
 
     /// Frame must have an inlined-at location in its caller.
     LLVM_ABI explicit InlineCallSite(const DILocation &Frame);
-
-    const FunctionSamples *
-    findNestedSamples(const FunctionSamples &Caller LLVM_LIFETIME_BOUND,
-                      SampleProfileReaderItaniumRemapper *Remapper,
-                      const HashKeyMap<DenseMap, FunctionId, FunctionId>
-                          *FuncNameToProfNameMap) const {
-      return Caller.findFunctionSamplesAt(Location, CalleeName, Remapper,
-                                          FuncNameToProfNameMap);
-    }
   };
 
   /// Collect inline frames, innermost first, excluding the enclosing function.

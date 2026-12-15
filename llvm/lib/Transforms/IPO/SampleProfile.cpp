@@ -2146,8 +2146,9 @@ SampleProfileLoader::readInlineFunctionProfiles(const Module &M) {
       FunctionSamples::InlineCallSite Site(*F.Location);
       const FunctionSamples *Parent = Frames[F.Parent].Samples;
       if (Parent)
-        F.Samples = Site.findNestedSamples(*Parent, Reader->getRemapper(),
-                                           &FuncNameToProfNameMap);
+        F.Samples = Parent->findFunctionSamplesAt(
+            Site.Location, Site.CalleeName, Reader->getRemapper(),
+            &FuncNameToProfNameMap);
       if (F.Samples)
         continue;
       StringRef Name = FunctionSamples::getCanonicalFnName(Site.CalleeName);
@@ -2224,15 +2225,15 @@ bool SampleProfileLoader::runOnModule(Module &M, ModuleAnalysisManager &AM,
     }
   }
 
-  // Matching and profile-based function ordering consume candidate roots
-  // before annotation. Keep remapped reads batched too: the reader scans the
-  // function offset list for each request when a remapper is active.
   if (Opts.sample_profile_preserve_orphaned_inlines &&
       LTOPhase == ThinOrFullLTOPhase::ThinLTOPostLink &&
       Reader->getFormat() == SPF_Ext_Binary && !Reader->profileIsCS()) {
-    if (MatchingManager ||
-        (Opts.sample_profile_top_down_load && Opts.use_profiled_call_graph) ||
-        Reader->getRemapper()) {
+    const bool UseProfiledOrder =
+        Opts.sample_profile_top_down_load && Opts.use_profiled_call_graph;
+    // The matcher flattens all loaded profiles; the profiled call graph uses
+    // their edges to order functions. Both run before annotation. Also batch
+    // remapped reads to avoid scanning the offset list once per inlinee.
+    if (MatchingManager || UseProfiledOrder || Reader->getRemapper()) {
       size_t Before = Reader->getProfiles().size();
       if (std::error_code EC = readInlineFunctionProfiles(M)) {
         M.getContext().diagnose(DiagnosticInfoSampleProfile(
