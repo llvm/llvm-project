@@ -10,14 +10,14 @@ body:             |
   ; GFX10-LABEL: name: _amdgpu_hs_main
   ; GFX10: bb.0:
   ; GFX10:   [[DEF:%[0-9]+]]:vgpr_32 = IMPLICIT_DEF
-  ; GFX10:   [[S_AND_B32_:%[0-9]+]]:sreg_32 = S_AND_B32 [[S_XOR_B32_]], $exec_lo, implicit-def $scc
+  ; GFX10:   [[S_AND_B32_:%[0-9]+]]:sreg_32 = S_AND_B32 [[S_XOR_B32_:%[0-9]+]], $exec_lo, implicit-def $scc
   ; GFX10-NEXT:   [[S_XOR_B32_1:%[0-9]+]]:sreg_32 = S_XOR_B32 $exec_lo, [[S_AND_B32_]], implicit-def $scc
   ; GFX10-NEXT:   $exec_lo = S_MOV_B32_term [[S_AND_B32_]]
   ; GFX10: bb.1:
   ; GFX10:   [[DEF1:%[0-9]+]]:sgpr_32 = IMPLICIT_DEF
   ; GFX10: bb.2:
   ; GFX10:   $exec_lo = S_OR_B32 $exec_lo, [[S_XOR_B32_1]], implicit-def $scc
-  ; GFX10:   [[S_AND_B32_1:%[0-9]+]]:sreg_32 = S_AND_B32 [[S_XOR_B32_2]], $exec_lo, implicit-def $scc
+  ; GFX10:   [[S_AND_B32_1:%[0-9]+]]:sreg_32 = S_AND_B32 [[S_XOR_B32_2:%[0-9]+]], $exec_lo, implicit-def $scc
   ; GFX10-NEXT:   [[S_XOR_B32_3:%[0-9]+]]:sreg_32 = S_XOR_B32 $exec_lo, [[S_AND_B32_1]], implicit-def $scc
   ; GFX10-NEXT:   $exec_lo = S_MOV_B32_term [[S_AND_B32_1]]
   ; GFX10: bb.3:
