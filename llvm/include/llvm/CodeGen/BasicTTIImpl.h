@@ -563,6 +563,8 @@ public:
     // LSR only optimizes IVs accepted by IVUsers::AddUsersImpl, which skips
     // non-legal integer types and types wider than MaxLSRIntWidth, so there is
     // no LSR benefit to lose for those types.
+    if (!Ty->isIntegerTy())
+      return TTI::TCC_Free;
     uint64_t Width = DL.getTypeSizeInBits(Ty);
     if (Width > IVUsers::MaxLSRIntWidth || !DL.isLegalInteger(Width))
       return TTI::TCC_Free;
