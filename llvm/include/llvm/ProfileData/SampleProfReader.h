@@ -748,7 +748,7 @@ public:
   /// Don't read profile without context if the flag is set.
   void setSkipFlatProf(bool Skip) { SkipFlatProf = Skip; }
 
-  /// When reading the samplePGO profiles of a pre-split coroutine function,
+  /// When reading the SamplePGO profiles of a pre-split coroutine function,
   /// also read the profile of the .resume function.
   void setReadCoroutineProfiles(bool Read) { ReadCoroutineProfiles = Read; }
 

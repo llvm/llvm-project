@@ -87,6 +87,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <queue>
 #include <string>
 #include <system_error>
@@ -301,6 +302,7 @@ protected:
                                    const Function &WrapperFn) const;
   const FunctionSamples *lookupCoroCloneSamples(const Function &F,
                                                 StringRef CloneSuffix) const;
+  FunctionSamples *findOutlineFunctionSamples(const Function &F);
   const FunctionSamples *findCalleeFunctionSamples(const CallBase &I) const;
   const FunctionSamples *
   findFunctionSamples(const Instruction &I) const override;
@@ -560,9 +562,32 @@ SampleProfileLoader::lookupCoroCloneSamples(const Function &F,
   return Reader->getSamplesFor((CanonName + CloneSuffix).str());
 }
 
+/// Return the samples of \p F that the inliner moved to OutlineFunctionSamples,
+/// or nullptr if there are none.
+FunctionSamples *
+SampleProfileLoader::findOutlineFunctionSamples(const Function &F) {
+  StringRef CanonName = FunctionSamples::getCanonicalFnName(F);
+  auto It = OutlineFunctionSamples.find(FunctionId(CanonName));
+  if (It != OutlineFunctionSamples.end())
+    return &It->second;
+  if (auto Remapper = Reader->getRemapper()) {
+    if (auto RemppedName = Remapper->lookUpNameInProfile(CanonName)) {
+      It = OutlineFunctionSamples.find(FunctionId(*RemppedName));
+      if (It != OutlineFunctionSamples.end())
+        return &It->second;
+    }
+  }
+  return nullptr;
+}
+
 FunctionSamples *SampleProfileLoader::prepareCoroutineSamples(Function &F) {
   assert(F.isPresplitCoroutine() && !F.isDeclaration());
   CoroRampSamples = lookupCoroCloneSamples(F, "");
+  // The ramp is often inlined into its callers in the profiled binary. The
+  // loader cannot inline a pre-split coroutine, so it moves those ramp samples
+  // to OutlineFunctionSamples. Use them when the ramp has no top-level profile.
+  if (!CoroRampSamples)
+    CoroRampSamples = findOutlineFunctionSamples(F);
   CoroResumeSamples =
       lookupCoroCloneSamples(F, FunctionSamples::CoroResumeSuffix);
 
@@ -581,8 +606,8 @@ FunctionSamples *SampleProfileLoader::prepareCoroutineSamples(Function &F) {
   // of .resume counts the suspend and resume dispatches, not the calls of the
   // coroutine. The loops below add the body and inlined callsite samples of
   // .resume.
-  // FIXME: Preserve the .resume entry count (and other split clone counts) and
-  // apply them after CoroSplit creates the split functions.
+  // FIXME: Load the sample profile again after CoroSplit to set the entry
+  // counts of .resume and the other split functions.
   if (CoroRampSamples) {
     Merged.merge(*CoroRampSamples, 1);
   } else {
@@ -600,24 +625,35 @@ FunctionSamples *SampleProfileLoader::prepareCoroutineSamples(Function &F) {
 
   for (const auto &[Loc, Rec] : CoroResumeSamples->getBodySamples()) {
     // Skip the record at (0, 0). This record counts the switch that
-    // CoroSplit adds at the entry of .resume to select the resume point. The
-    // pre-split function does not have this switch. If the merged profile
-    // keeps this record, the entry block and the initial suspend point get
-    // the number of resumes, not the number of calls.
+    // CoroSplit adds at the entry of .resume to select the resume point.
+    // It only represents the resume dispatch, not a real call.
     if (Loc.LineOffset == 0 && Loc.Discriminator == 0)
       continue;
     Merged.addSampleRecord(Loc, Rec, 1);
+    Merged.addTotalSamples(Rec.getSamples());
   }
 
   for (const auto &[Loc, CSMap] : CoroResumeSamples->getCallsiteSamples()) {
-    if (Loc.LineOffset == 0 && Loc.Discriminator == 0)
-      continue;
     FunctionSamplesMap &MergedCSMap = Merged.functionSamplesAt(Loc);
-    for (const auto &[CalleeName, CalleeFS] : CSMap)
+    for (const auto &[CalleeName, CalleeFS] : CSMap) {
       MergedCSMap[CalleeName].merge(CalleeFS, 1);
+      Merged.addTotalSamples(CalleeFS.getTotalSamples());
+    }
   }
 
-  Merged.updateTotalSamples();
+  // Keep the vtable type profiles of the virtual calls in .resume.
+  for (const auto &[Loc, TypeCounts] :
+       CoroResumeSamples->getCallsiteTypeCounts())
+    Merged.addCallsiteVTableTypeProfAt(Loc, TypeCounts, 1);
+
+  // The ramp has no samples and .resume has only the (0, 0) record skipped
+  // above. There is nothing to use, so keep the entry count unknown.
+  if (Merged.empty()) {
+    SyntheticCoroSamples.reset();
+    IsAdaptingPresplitCoro = false;
+    return nullptr;
+  }
+
   return &Merged;
 }
 
@@ -655,12 +691,12 @@ SampleProfileLoader::queryCoroWrapperSamples(const CallBase &AwaitSuspendCB,
       if (!ParentFS)
         continue;
       const FunctionSamples *MatchedFS = ParentFS->findFunctionSamplesAt(
-          CallSiteLoc, CanonName, /*Remapper=*/nullptr,
-          /*FuncNameToProfNameMap=*/nullptr);
+          CallSiteLoc, CanonName, Reader->getRemapper(),
+          &FuncNameToProfNameMap);
       if (!MatchedFS && !NoUniqName.empty())
-        MatchedFS = ParentFS->findFunctionSamplesAt(
-            CallSiteLoc, NoUniqName, /*Remapper=*/nullptr,
-            /*FuncNameToProfNameMap=*/nullptr);
+        MatchedFS = ParentFS->findFunctionSamplesAt(CallSiteLoc, NoUniqName,
+                                                    Reader->getRemapper(),
+                                                    &FuncNameToProfNameMap);
       if (MatchedFS)
         InlineSamples += MatchedFS->getHeadSamplesEstimate();
     }
@@ -2350,22 +2386,11 @@ bool SampleProfileLoader::runOnFunction(Function &F,
       Samples = Reader->getSamplesFor(F);
     // Try search in previously inlined functions that were split or duplicated
     // into base.
-    if (!Samples) {
-      StringRef CanonName = FunctionSamples::getCanonicalFnName(F);
-      auto It = OutlineFunctionSamples.find(FunctionId(CanonName));
-      if (It != OutlineFunctionSamples.end()) {
-        Samples = &It->second;
-      } else if (auto Remapper = Reader->getRemapper()) {
-        if (auto RemppedName = Remapper->lookUpNameInProfile(CanonName)) {
-          It = OutlineFunctionSamples.find(FunctionId(*RemppedName));
-          if (It != OutlineFunctionSamples.end())
-            Samples = &It->second;
-        }
-      }
-    }
+    if (!Samples)
+      Samples = findOutlineFunctionSamples(F);
   }
 
-  if (Samples && (!Samples->empty() || IsAdaptingPresplitCoro))
+  if (Samples && !Samples->empty())
     return emitAnnotations(F);
   return false;
 }

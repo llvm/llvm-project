@@ -1330,7 +1330,7 @@ public:
   // Part of the name of each await_suspend wrapper that Clang creates for a
   // coroutine: "<coroutine>.__await_suspend_wrapper__<suspend point>".
   static constexpr const char *CoroAwaitSuspendWrapperMarker =
-      ".__await_suspend_wrapper";
+      ".__await_suspend_wrapper__";
   // Appended by MemProfContextDisambiguation to the function clones it
   // creates (see MemProfCloneSuffix). A clone has the profile of the function
   // it was cloned from.

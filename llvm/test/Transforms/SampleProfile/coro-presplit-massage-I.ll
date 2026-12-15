@@ -11,8 +11,15 @@
 ; CHECK-SAME: !prof ![[ENTRY_PROF:[0-9]+]]
 ; CHECK: call void @_Z9coro_freePv(ptr %free_ptr), !dbg !{{[0-9]+}}, !prof ![[FREE_PROF:[0-9]+]]
 
+; coro_dispatch_only has no .ramp samples, and its .resume has only the (0, 0)
+; dispatch record. Nothing is left after skipping (0, 0), so the entry count
+; stays unknown (-1) instead of becoming 1.
+; CHECK-LABEL: define ptr @_Z18coro_dispatch_onlyv()
+; CHECK-SAME: !prof ![[DISPATCH_ONLY_PROF:[0-9]+]]
+
 ; CHECK-DAG: ![[ENTRY_PROF]] = !{!"function_entry_count", i64 101}
 ; CHECK-DAG: ![[FREE_PROF]] = !{!"branch_weights", i32 100}
+; CHECK-DAG: ![[DISPATCH_ONLY_PROF]] = !{!"function_entry_count", i64 -1}
 
 ; Without -sample-profile-coro-massage, the ramp entry count is also 101.
 ; OFF-LABEL: define ptr @_Z15coro_entry_onlyv()
@@ -54,6 +61,14 @@ coro.ret:
   ret ptr %hdl, !dbg !7
 }
 
+define ptr @_Z18coro_dispatch_onlyv() #0 !dbg !14 {
+entry:
+  %id = call token @llvm.coro.id(i32 0, ptr null, ptr @_Z18coro_dispatch_onlyv, ptr null), !dbg !15
+  %hdl = call ptr @llvm.coro.begin(token %id, ptr null), !dbg !15
+  call void @llvm.coro.end(ptr null, i1 false, token none), !dbg !15
+  ret ptr %hdl, !dbg !15
+}
+
 declare token @llvm.coro.id(i32, ptr readnone, ptr readonly, ptr)
 declare ptr @llvm.coro.begin(token, ptr writeonly)
 declare token @llvm.coro.save(ptr)
@@ -82,3 +97,5 @@ attributes #1 = { "sample-profile-suffix-elision-policy"="selected" }
 !11 = !DILexicalBlockFile(scope: !6, file: !1, discriminator: 4)
 !12 = !DILexicalBlockFile(scope: !6, file: !1, discriminator: 2)
 !13 = !DILexicalBlockFile(scope: !6, file: !1, discriminator: 12)
+!14 = distinct !DISubprogram(name: "coro_dispatch_only", linkageName: "_Z18coro_dispatch_onlyv", scope: !1, file: !1, line: 20, type: !5, scopeLine: 20, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0)
+!15 = !DILocation(line: 20, column: 1, scope: !14)
