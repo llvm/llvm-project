@@ -16,7 +16,8 @@
 #include <ptrauth.h>
 #endif
 
-__attribute__((visibility("hidden"))) void *__dso_handle = &__dso_handle;
+__attribute__((visibility("hidden"))) void *const __dso_handle =
+    (void *)&__dso_handle;
 
 #ifdef EH_USE_FRAME_REGISTRY
 __extension__ static void *const __EH_FRAME_LIST__[]
