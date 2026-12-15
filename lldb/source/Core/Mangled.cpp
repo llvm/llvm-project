@@ -263,9 +263,8 @@ ConstString Mangled::GetDemangledName() const {
   // add it to our map.
   ManglingScheme scheme = GetManglingScheme(m_mangled.GetStringRef());
   if (Language *lang = Language::FindPluginForManglingScheme(scheme)) {
-    Language::DemangledName demangled =
-        lang->DemangleSymbol(m_mangled.GetStringRef(), scheme,
-                            Language::DemangleOptions());
+    Language::DemangledName demangled = lang->DemangleSymbol(
+        m_mangled.GetStringRef(), scheme, Language::DemangleOptions());
     if (!demangled.name.empty())
       m_demangled.SetStringWithMangledCounterpart(demangled.name, m_mangled);
   }

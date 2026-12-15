@@ -111,10 +111,9 @@ CPlusPlusLanguage::GetFunctionNameInfo(llvm::StringRef name) const {
   llvm::StringRef basename = method.GetBasename();
   if (basename.empty()) {
     llvm::StringRef context;
-    func_name_type |=
-        (ExtractContextAndIdentifier(name, context, basename)
-             ? (eFunctionNameTypeMethod | eFunctionNameTypeBase)
-             : eFunctionNameTypeFull);
+    func_name_type |= (ExtractContextAndIdentifier(name, context, basename)
+                           ? (eFunctionNameTypeMethod | eFunctionNameTypeBase)
+                           : eFunctionNameTypeFull);
   } else {
     func_name_type |= (eFunctionNameTypeMethod | eFunctionNameTypeBase);
   }
@@ -786,8 +785,8 @@ bool CPlusPlusLanguage::CxxMethodName::ContainsPath(llvm::StringRef path) {
   return false;
 }
 
-bool CPlusPlusLanguage::DemangledNameContainsPath(llvm::StringRef path,
-                                                  llvm::StringRef demangled) const {
+bool CPlusPlusLanguage::DemangledNameContainsPath(
+    llvm::StringRef path, llvm::StringRef demangled) const {
   CxxMethodName demangled_name(demangled.str());
   return demangled_name.ContainsPath(path);
 }
@@ -868,8 +867,8 @@ std::vector<std::string> CPlusPlusLanguage::GenerateAlternateFunctionManglings(
         log, ulong_fixup_or_err.takeError(),
         "Failed to substitute 'unsigned long long' type mangling: {0}");
 
-  if (auto ctor_fixup_or_err = SubstituteStructorAliases_ItaniumMangle(
-          mangled_name)) {
+  if (auto ctor_fixup_or_err =
+          SubstituteStructorAliases_ItaniumMangle(mangled_name)) {
     if (*ctor_fixup_or_err) {
       alternates.push_back(ctor_fixup_or_err->GetString());
     }

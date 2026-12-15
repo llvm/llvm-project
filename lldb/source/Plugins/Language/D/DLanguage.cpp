@@ -61,7 +61,8 @@ bool DLanguage::IsSourceFile(llvm::StringRef file_path) const {
 }
 
 Language::DemangledName
-DLanguage::DemangleSymbol(llvm::StringRef mangled, Mangled::ManglingScheme scheme,
+DLanguage::DemangleSymbol(llvm::StringRef mangled,
+                          Mangled::ManglingScheme scheme,
                           const DemangleOptions &options) const {
   assert(scheme == g_d_scheme);
   llvm::StringRef mangled_str = mangled;
