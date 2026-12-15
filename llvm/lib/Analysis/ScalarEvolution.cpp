@@ -13859,8 +13859,8 @@ ScalarEvolution::ExitLimit ScalarEvolution::howManyLessThans(
     ConstantMaxBECount = BECount;
   } else {
     ConstantMaxBECount = computeMaxBECountForLT(
-        Start, Stride, RHS, getTypeSizeInBits(LHS->getType()), IsSigned,
-        Invert, Guards);
+        Start, Stride, RHS, getTypeSizeInBits(LHS->getType()), IsSigned, Invert,
+        Guards);
     // If we know exactly how many times the backedge will be taken if it's
     // taken at least once, then the backedge count will either be that or
     // zero. If that count exceeds the range-based bound, the backedge can
