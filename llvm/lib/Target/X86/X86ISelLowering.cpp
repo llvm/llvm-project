@@ -57519,11 +57519,12 @@ static SDValue combineTruncate(SDNode *N, SelectionDAG &DAG,
           })) {
         EVT PtrVT = Ld->getBasePtr().getValueType();
         // KnownAmt only holds if ShAmt isn't poison, but the new load must not
-        // use a poison offset. Freeze ShAmt and clear its known zero bits, so
-        // the offset stays in range whatever value the freeze picks.
+        // use a poison offset. Freeze ShAmt if it may be poison and clear its
+        // known zero bits, so the offset stays in range whatever its value.
         EVT AmtVT = ShAmt.getValueType();
         SDValue SafeAmt =
-            DAG.getNode(ISD::AND, DL, AmtVT, DAG.getFreeze(ShAmt),
+            DAG.getNode(ISD::AND, DL, AmtVT,
+                        DAG.getFreeze(ShAmt, UndefPoisonKind::PoisonOnly),
                         DAG.getConstant(~KnownAmt.Zero, DL, AmtVT));
         SDValue PtrBitOfs = DAG.getZExtOrTrunc(SafeAmt, DL, PtrVT);
         SDValue PtrByteOfs =
