@@ -1,4 +1,4 @@
-//===- Passes.h - HLFIR pass entry points ----------------------*- C++ -*-===//
+//===- Passes.h - HLFIR pass entry points -----------------------*- C++ -*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -20,10 +20,8 @@
 #include "mlir/Pass/PassRegistry.h"
 #include <memory>
 
-namespace hlfir {
 #define GEN_PASS_DECL
 #define GEN_PASS_REGISTRATION
 #include "flang/Optimizer/HLFIR/Passes.h.inc"
-} // namespace hlfir
 
 #endif // FORTRAN_OPTIMIZER_HLFIR_PASSES_H

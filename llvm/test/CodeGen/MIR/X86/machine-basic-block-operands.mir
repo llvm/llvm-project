@@ -37,6 +37,7 @@ body: |
   ; CHECK: bb.0.entry
   bb.0.entry:
     successors: %bb.1, %bb.2
+    liveins: $rdi
 
     $eax = MOV32rm $rdi, 1, _, 0, _
     ; CHECK:      CMP32ri8 $eax, 10
@@ -49,6 +50,7 @@ body: |
     $eax = MOV32r0 implicit-def $eflags
 
   bb.2.exit:
+    liveins: $eax
     RET64 $eax
 ...
 ---
@@ -58,6 +60,7 @@ body: |
   ; CHECK: bb.0.entry:
   bb.0.entry:
     successors: %bb.1, %bb.3
+    liveins: $rdi
 
     $eax = MOV32rm $rdi, 1, _, 0, _
     ; CHECK:      CMP32ri8 $eax, 10
@@ -69,5 +72,6 @@ body: |
     $eax = MOV32r0 implicit-def $eflags
 
   bb.3:
+    liveins: $eax
     RET64 $eax
 ...

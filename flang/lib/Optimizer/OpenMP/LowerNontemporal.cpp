@@ -1,4 +1,4 @@
-//===- LowerNontemporal.cpp -------------------------------------------===//
+//===- LowerNontemporal.cpp -----------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -19,10 +19,8 @@
 
 using namespace mlir;
 
-namespace flangomp {
 #define GEN_PASS_DEF_LOWERNONTEMPORALPASS
 #include "flang/Optimizer/OpenMP/Passes.h.inc"
-} // namespace flangomp
 
 namespace {
 class LowerNontemporalPass

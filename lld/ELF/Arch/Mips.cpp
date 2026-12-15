@@ -537,6 +537,7 @@ int64_t MIPS<ELFT>::getImplicitAddend(const uint8_t *buf, RelType type) const {
   case R_MIPS_NONE:
   case R_MIPS_JUMP_SLOT:
   case R_MIPS_JALR:
+  case R_MICROMIPS_JALR:
     // These relocations are defined as not having an implicit addend.
     return 0;
   default:
@@ -699,7 +700,7 @@ void MIPS<ELFT>::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
         rs.maybeReportUndefined(cast<Undefined>(sym), offset))
       continue;
 
-    auto addend = rs.getAddend<ELFT>(rel, type);
+    auto addend = rs.getAddend(rel, type);
     if (expr == RE_MIPS_GOTREL && sym.isLocal()) {
       addend += sec.getFile<ELFT>()->mipsGp0;
     } else if (!RelTy::HasAddend) {

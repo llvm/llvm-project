@@ -1,6 +1,7 @@
 set (FILES
   ConnectionFileDescriptorTest.cpp
   FileActionTest.cpp
+  FileCacheTest.cpp
   FileSystemTest.cpp
   FileTest.cpp
   HostInfoTest.cpp
@@ -14,6 +15,7 @@ set (FILES
   SocketAddressTest.cpp
   SocketTest.cpp
   ThreadLauncherTest.cpp
+  XMLParserTest.cpp
   XMLTest.cpp
 )
 

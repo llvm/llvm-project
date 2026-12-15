@@ -15,11 +15,13 @@
 #include "CXXABI.h"
 #include "clang/AST/APValue.h"
 #include "clang/AST/ASTConcept.h"
+#include "clang/AST/ASTLambda.h"
 #include "clang/AST/ASTMutationListener.h"
 #include "clang/AST/ASTStructuralEquivalence.h"
 #include "clang/AST/ASTTypeTraits.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/AttrIterator.h"
+#include "clang/AST/CXXInheritance.h"
 #include "clang/AST/CharUnits.h"
 #include "clang/AST/Comment.h"
 #include "clang/AST/Decl.h"
@@ -30,7 +32,6 @@
 #include "clang/AST/DeclOpenMP.h"
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/DeclarationName.h"
-#include "clang/AST/DependenceFlags.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/ExternalASTSource.h"
@@ -90,6 +91,7 @@
 #include "llvm/Support/SipHash.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/AArch64TargetParser.h"
+#include "llvm/TargetParser/RISCVTargetParser.h"
 #include "llvm/TargetParser/Triple.h"
 #include <algorithm>
 #include <cassert>
@@ -303,6 +305,8 @@ RawComment *ASTContext::getRawCommentNoCacheImpl(
   // Decompose the end of the comment.
   const unsigned CommentEndOffset =
       Comments.getCommentEndOffset(CommentBeforeDecl);
+  if (CommentEndOffset > LocDecomp.second)
+    return nullptr;
 
   // Get the corresponding buffer.
   bool Invalid = false;
@@ -539,8 +543,18 @@ void ASTContext::attachCommentsToJustParsedDecls(ArrayRef<Decl *> Decls,
       if (DeclLoc.isInvalid() || !DeclLoc.isFileID())
         continue;
 
+      const FileID DeclFile = SourceMgr.getDecomposedLoc(DeclLoc).first;
+      if (!DeclFile.isValid())
+        continue;
+
+      const auto *CommentsInDeclFile =
+          DeclFile == File ? CommentsInThisFile
+                           : Comments.getCommentsInFile(DeclFile);
+      if (!CommentsInDeclFile || CommentsInDeclFile->empty())
+        continue;
+
       if (RawComment *const DocComment =
-              getRawCommentNoCacheImpl(D, DeclLoc, *CommentsInThisFile)) {
+              getRawCommentNoCacheImpl(D, DeclLoc, *CommentsInDeclFile)) {
         cacheRawComment(D, *DocComment);
         comments::FullComment *FC = DocComment->parse(*this, PP, D);
         ParsedComments[D->getCanonicalDecl()] = FC;
@@ -978,13 +992,6 @@ void ASTContext::cleanup() {
   }
   ASTRecordLayouts.clear();
 
-  for (llvm::DenseMap<const Decl*, AttrVec*>::iterator A = DeclAttrs.begin(),
-                                                    AEnd = DeclAttrs.end();
-       A != AEnd; ++A)
-    A->second->~AttrVec();
-  DeclAttrs.clear();
-  LastDeclAttrsDecl = nullptr;
-
   CtorClosureDefaultArgs.clear();
 
   for (const auto &Value : ModuleInitializers)
@@ -1012,32 +1019,29 @@ ASTContext::setExternalSource(IntrusiveRefCntPtr<ExternalASTSource> Source) {
   ExternalSource = std::move(Source);
 }
 
+bool ASTContext::isDeclVisible(const NamedDecl *D) const {
+  if (D->isUnconditionallyVisible())
+    return true;
+  return DeclVisibilityCallback && DeclVisibilityCallback(D);
+}
+
+void ASTContext::addType(Type *T) const {
+  ++NumTypes[T->getTypeClass()];
+  if (isa<RecordType, InjectedClassNameType>(T))
+    RecordTypes.push_back(T);
+}
+
 void ASTContext::PrintStats() const {
   llvm::errs() << "\n*** AST Context Stats:\n";
-  llvm::errs() << "  " << Types.size() << " types total.\n";
+  llvm::errs() << "  " << llvm::sum_of(NumTypes) << " types total.\n";
 
-  unsigned counts[] = {
-#define TYPE(Name, Parent) 0,
-#define ABSTRACT_TYPE(Name, Parent)
-#include "clang/AST/TypeNodes.inc"
-    0 // Extra
-  };
-
-  for (unsigned i = 0, e = Types.size(); i != e; ++i) {
-    Type *T = Types[i];
-    counts[(unsigned)T->getTypeClass()]++;
-  }
-
-  unsigned Idx = 0;
   unsigned TotalBytes = 0;
-#define TYPE(Name, Parent)                                              \
-  if (counts[Idx])                                                      \
-    llvm::errs() << "    " << counts[Idx] << " " << #Name               \
-                 << " types, " << sizeof(Name##Type) << " each "        \
-                 << "(" << counts[Idx] * sizeof(Name##Type)             \
-                 << " bytes)\n";                                        \
-  TotalBytes += counts[Idx] * sizeof(Name##Type);                       \
-  ++Idx;
+#define TYPE(Name, Parent)                                                     \
+  if (unsigned Count = NumTypes[Type::Name])                                   \
+    llvm::errs() << "    " << Count << " " << #Name << " types, "              \
+                 << sizeof(Name##Type) << " each "                             \
+                 << "(" << Count * sizeof(Name##Type) << " bytes)\n";          \
+  TotalBytes += NumTypes[Type::Name] * sizeof(Name##Type);
 #define ABSTRACT_TYPE(Name, Parent)
 #include "clang/AST/TypeNodes.inc"
 
@@ -1267,7 +1271,7 @@ TypedefDecl *ASTContext::getUInt128Decl() const {
 void ASTContext::InitBuiltinType(CanQualType &R, BuiltinType::Kind K) {
   auto *Ty = new (*this, alignof(BuiltinType)) BuiltinType(K);
   R = CanQualType::CreateUnsafe(QualType(Ty, 0));
-  Types.push_back(Ty);
+  addType(Ty);
 }
 
 void ASTContext::InitBuiltinTypes(const TargetInfo &Target,
@@ -1534,33 +1538,8 @@ DiagnosticsEngine &ASTContext::getDiagnostics() const {
   return SourceMgr.getDiagnostics();
 }
 
-AttrVec& ASTContext::getDeclAttrs(const Decl *D) {
-  // 85% of lookups use the most recent D, so use a one-entry cache.
-  if (LastDeclAttrsDecl == D) {
-    assert(LastDeclAttrs != nullptr && LastDeclAttrs == DeclAttrs[D]);
-    return *LastDeclAttrs;
-  }
-
-  AttrVec *&Result = DeclAttrs[D];
-  if (!Result) {
-    void *Mem = Allocate(sizeof(AttrVec));
-    Result = new (Mem) AttrVec;
-  }
-
-  LastDeclAttrsDecl = D;
-  LastDeclAttrs = Result;
-  return *Result;
-}
-
-/// Erase the attributes corresponding to the given declaration.
-void ASTContext::eraseDeclAttrs(const Decl *D) {
-  llvm::DenseMap<const Decl*, AttrVec*>::iterator Pos = DeclAttrs.find(D);
-  if (Pos != DeclAttrs.end()) {
-    Pos->second->~AttrVec();
-    DeclAttrs.erase(Pos);
-  }
-  if (LastDeclAttrsDecl == D)
-    LastDeclAttrsDecl = nullptr;
+AttrVec *ASTContext::allocateAttrVec() {
+  return new (DeclAttrAllocator.Allocate()) AttrVec;
 }
 
 ArrayRef<CXXDefaultArgExpr *>
@@ -1587,14 +1566,6 @@ void ASTContext::addExplicitInstantiationDecl(const NamedDecl *Spec,
                                               ExplicitInstantiationDecl *EID) {
   ExplicitInstantiations[cast<NamedDecl>(Spec->getCanonicalDecl())].push_back(
       EID);
-}
-
-// FIXME: Remove ?
-MemberSpecializationInfo *
-ASTContext::getInstantiatedFromStaticDataMember(const VarDecl *Var) {
-  assert(Var->isStaticDataMember() && "Not a static data member");
-  return getTemplateOrSpecializationInfo(Var)
-      .dyn_cast<MemberSpecializationInfo *>();
 }
 
 ASTContext::TemplateOrSpecializationInfo
@@ -1872,6 +1843,16 @@ const llvm::fltSemantics &ASTContext::getFloatTypeSemantics(QualType T) const {
   }
 }
 
+// In a CUDA/HIP device compilation, a global uses the host's minimum global
+// alignment so that host and device agree on its address alignment.
+static const TargetInfo &getAlignTargetForVar(const ASTContext &Context,
+                                              const VarDecl *VD) {
+  if (Context.getLangOpts().CUDAIsDevice && VD && VD->hasGlobalStorage())
+    if (const TargetInfo *Aux = Context.getAuxTargetInfo())
+      return *Aux;
+  return Context.getTargetInfo();
+}
+
 CharUnits ASTContext::getDeclAlign(const Decl *D, bool ForAlignof) const {
   unsigned Align = Target->getCharWidth();
 
@@ -2071,7 +2052,7 @@ bool ASTContext::isPromotableIntegerType(QualType T) const {
 }
 
 bool ASTContext::isAlignmentRequired(const Type *T) const {
-  return getTypeInfo(T).AlignRequirement != AlignRequirementKind::None;
+  return getTypeInfo(T).isAlignRequired();
 }
 
 bool ASTContext::isAlignmentRequired(QualType T) const {
@@ -2194,13 +2175,12 @@ TypeInfo ASTContext::getTypeInfoImpl(const Type *T) const {
     else if (VT->getVectorKind() == VectorKind::SveFixedLengthPredicate)
       // Adjust the alignment for fixed-length SVE predicates.
       Align = 16;
-    else if (VT->getVectorKind() == VectorKind::RVVFixedLengthData ||
-             VT->getVectorKind() == VectorKind::RVVFixedLengthMask ||
-             VT->getVectorKind() == VectorKind::RVVFixedLengthMask_1 ||
-             VT->getVectorKind() == VectorKind::RVVFixedLengthMask_2 ||
-             VT->getVectorKind() == VectorKind::RVVFixedLengthMask_4)
+    else if (isRVVFixedLengthVectorKind(VT->getVectorKind()))
       // Adjust the alignment for fixed-length RVV vectors.
       Align = std::min<unsigned>(64, Width);
+    // Vector types have their natural alignment resist reduction by
+    // #pragma pack in MSVC record layout.
+    AlignRequirement = AlignRequirementKind::ResistPragmaPack;
     break;
   }
 
@@ -2210,6 +2190,18 @@ TypeInfo ASTContext::getTypeInfoImpl(const Type *T) const {
     // The internal layout of a matrix value is implementation defined.
     // Initially be ABI compatible with arrays with respect to alignment and
     // size.
+    Width = ElementInfo.Width * MT->getNumRows() * MT->getNumColumns();
+    Align = ElementInfo.Align;
+    break;
+  }
+
+  // TODO: Add CodeGen lowering for CoopMatrixCast to SPIR-V-friendly LLVM IR.
+  case Type::CooperativeMatrix: {
+    const auto *MT = cast<CooperativeMatrixType>(T);
+    TypeInfo ElementInfo = getTypeInfo(MT->getElementType());
+    // The internal layout of a cooperative matrix value is implementation
+    // defined. Initially be ABI compatible with arrays with respect to
+    // alignment and size.
     Width = ElementInfo.Width * MT->getNumRows() * MT->getNumColumns();
     Align = ElementInfo.Align;
     break;
@@ -2362,6 +2354,10 @@ TypeInfo ASTContext::getTypeInfoImpl(const Type *T) const {
         Width = Target->getLongDoubleWidth();
         Align = Target->getLongDoubleAlign();
       }
+      // x87 extended precision (fp80) has its natural alignment resist
+      // reduction by #pragma pack in MSVC record layout.
+      if (&Target->getLongDoubleFormat() == &llvm::APFloat::x87DoubleExtended())
+        AlignRequirement = AlignRequirementKind::ResistPragmaPack;
       break;
     case BuiltinType::Float128:
       if (Target->hasFloat128Type() || !getLangOpts().OpenMP ||
@@ -2672,8 +2668,13 @@ TypeInfo ASTContext::getTypeInfoImpl(const Type *T) const {
       // Round the size up to a power of 2.
       Width = llvm::bit_ceil(Width);
 
-      // Set the alignment equal to the size.
-      Align = static_cast<unsigned>(Width);
+      // Raise the alignment to the size. If that would not raise it, keep the
+      // value type's alignment and alignment requirement; it can exceed the
+      // width only through __attribute__((aligned)) on a typedef or enum.
+      if (Align < Width)
+        Align = static_cast<unsigned>(Width);
+      else
+        AlignRequirement = Info.AlignRequirement;
     }
   }
   break;
@@ -2836,7 +2837,7 @@ unsigned ASTContext::getMinGlobalAlignOfVar(uint64_t Size,
   // Make the default handling as that of a non-weak definition in the
   // current translation unit.
   bool HasNonWeakDef = !VD || (VD->hasDefinition() && !VD->isWeak());
-  return getTargetInfo().getMinGlobalAlign(Size, HasNonWeakDef);
+  return getAlignTargetForVar(*this, VD).getMinGlobalAlign(Size, HasNonWeakDef);
 }
 
 CharUnits ASTContext::getOffsetOfBaseWithVBPtr(const CXXRecordDecl *RD) const {
@@ -3096,6 +3097,14 @@ bool ASTContext::hasUniqueObjectRepresentations(
          "hasUniqueObjectRepresentations should not be called with an "
          "incomplete type");
 
+  // _Atomic(T) shares T's object representation unless its size was rounded
+  // up to a power of two, in which case the extra bytes are padding. Atomic
+  // types are never trivially copyable, so (9.1) is judged on the value type.
+  if (const auto *AT = Ty->getAs<AtomicType>())
+    return getTypeSize(AT) == getTypeSize(AT->getValueType()) &&
+           hasUniqueObjectRepresentations(AT->getValueType(),
+                                          CheckIfTriviallyCopyable);
+
   // (9.1) - T is trivially copyable...
   if (CheckIfTriviallyCopyable && !Ty.isTriviallyCopyableType(*this))
     return false;
@@ -3136,7 +3145,6 @@ bool ASTContext::hasUniqueObjectRepresentations(
   // FIXME: More cases to handle here (list by rsmith):
   // vectors (careful about, eg, vector of 3 foo)
   // _Complex int and friends
-  // _Atomic T
   // Obj-C block pointers
   // Obj-C object pointers
   // and perhaps OpenCL's various builtin types (pipe, sampler_t, event_t,
@@ -3546,6 +3554,7 @@ static void encodeTypeForFunctionPointerAuth(const ASTContext &Ctx,
   case Type::Pipe:
   case Type::BitInt:
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
     OS << "?";
     return;
 
@@ -3805,7 +3814,7 @@ QualType ASTContext::getCountAttributedType(
   QualType CanonTy = getCanonicalType(WrappedTy);
   CATy = CountAttributedType::Create(*this, WrappedTy, CanonTy, CountExpr,
                                      CountInBytes, OrNull, DependentDecls);
-  Types.push_back(CATy);
+  addType(CATy);
   CountAttributedTypes.insert(CATy, Token);
 
   return QualType(CATy, 0);
@@ -3847,7 +3856,7 @@ void ASTContext::completeCountAttributedType(
   // pointer-shared with an equal eager one, which does not affect semantic
   // type equality -- `hasSameType` compares canonical types, and this sugar's
   // canonical type is the wrapped type's.
-  Types.push_back(CATy);
+  addType(CATy);
 }
 
 QualType ASTContext::getLateParsedAttrType(
@@ -3857,7 +3866,7 @@ QualType ASTContext::getLateParsedAttrType(
   auto *LPATy = new (*this, alignof(LateParsedAttrType))
       LateParsedAttrType(WrappedTy, CanonTy, LateParsedAttr);
 
-  Types.push_back(LPATy);
+  addType(LPATy);
   return QualType(LPATy, 0);
 }
 
@@ -4055,7 +4064,7 @@ QualType ASTContext::getComplexType(QualType T) const {
     assert(!ComplexTypes.lookup(T, Token) && "Shouldn't be in the map!");
   }
   auto *New = new (*this, alignof(ComplexType)) ComplexType(T, Canonical);
-  Types.push_back(New);
+  addType(New);
   ComplexTypes.insert(New, Token);
   return QualType(New, 0);
 }
@@ -4078,7 +4087,7 @@ QualType ASTContext::getPointerType(QualType T) const {
     assert(!PointerTypes.lookup(T, Token) && "Shouldn't be in the map!");
   }
   auto *New = new (*this, alignof(PointerType)) PointerType(T, Canonical);
-  Types.push_back(New);
+  addType(New);
   PointerTypes.insert(New, Token);
   return QualType(New, 0);
 }
@@ -4093,7 +4102,7 @@ QualType ASTContext::getAdjustedType(QualType Orig, QualType New) const {
 
   AT = new (*this, alignof(AdjustedType))
       AdjustedType(Type::Adjusted, Orig, New, Canonical);
-  Types.push_back(AT);
+  addType(AT);
   AdjustedTypes.insert(AT, Token);
   return QualType(AT, 0);
 }
@@ -4107,7 +4116,7 @@ QualType ASTContext::getDecayedType(QualType Orig, QualType Decayed) const {
   QualType Canonical = getCanonicalType(Decayed);
 
   AT = new (*this, alignof(DecayedType)) DecayedType(Orig, Decayed, Canonical);
-  Types.push_back(AT);
+  addType(AT);
   AdjustedTypes.insert(AT, Token);
   return QualType(AT, 0);
 }
@@ -4161,7 +4170,7 @@ QualType ASTContext::getArrayParameterType(QualType Ty) const {
 
   AT = new (*this, alignof(ArrayParameterType))
       ArrayParameterType(ATy, Canonical);
-  Types.push_back(AT);
+  addType(AT);
   ArrayParameterTypes.insert(AT, Token);
   return QualType(AT, 0);
 }
@@ -4186,7 +4195,7 @@ QualType ASTContext::getBlockPointerType(QualType T) const {
   }
   auto *New =
       new (*this, alignof(BlockPointerType)) BlockPointerType(T, Canonical);
-  Types.push_back(New);
+  addType(New);
   BlockPointerTypes.insert(New, Token);
   return QualType(New, 0);
 }
@@ -4221,7 +4230,7 @@ ASTContext::getLValueReferenceType(QualType T, bool SpelledAsLValue) const {
 
   auto *New = new (*this, alignof(LValueReferenceType))
       LValueReferenceType(T, Canonical, SpelledAsLValue);
-  Types.push_back(New);
+  addType(New);
   LValueReferenceTypes.insert(New, Token);
 
   return QualType(New, 0);
@@ -4255,7 +4264,7 @@ QualType ASTContext::getRValueReferenceType(QualType T) const {
 
   auto *New = new (*this, alignof(RValueReferenceType))
       RValueReferenceType(T, Canonical);
-  Types.push_back(New);
+  addType(New);
   RValueReferenceTypes.insert(New, Token);
   return QualType(New, 0);
 }
@@ -4299,7 +4308,7 @@ QualType ASTContext::getMemberPointerType(QualType T,
   }
   auto *New = new (*this, alignof(MemberPointerType))
       MemberPointerType(T, Qualifier, Canonical);
-  Types.push_back(New);
+  addType(New);
   MemberPointerTypes.insert(New, Token);
   return QualType(New, 0);
 }
@@ -4323,10 +4332,6 @@ QualType ASTContext::getConstantArrayType(QualType EltTy,
   // the target.
   llvm::APInt ArySize(ArySizeIn);
   ArySize = ArySize.zextOrTrunc(Target->getMaxPointerWidth());
-
-  // The type stores only the CVR bits of the index qualifiers, so key on
-  // those.
-  IndexTypeQuals &= Qualifiers::CVRMask;
 
   llvm::FoldingSetNodeID ID;
   ConstantArrayType::Profile(ID, *this, EltTy, ArySize.getZExtValue(), SizeExpr,
@@ -4355,7 +4360,7 @@ QualType ASTContext::getConstantArrayType(QualType EltTy,
   auto *New = ConstantArrayType::Create(*this, EltTy, Canon, ArySize, SizeExpr,
                                         ASM, IndexTypeQuals);
   ConstantArrayTypes.insert(New, Token);
-  Types.push_back(New);
+  addType(New);
   return QualType(New, 0);
 }
 
@@ -4385,6 +4390,7 @@ QualType ASTContext::getVariableArrayDecayedType(QualType type) const {
   case Type::ExtVector:
   case Type::DependentSizedExtVector:
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
   case Type::DependentSizedMatrix:
   case Type::DependentAddressSpace:
   case Type::ObjCObject:
@@ -4520,7 +4526,7 @@ QualType ASTContext::getVariableArrayType(QualType EltTy, Expr *NumElts,
       VariableArrayType(EltTy, Canon, NumElts, ASM, IndexTypeQuals);
 
   VariableArrayTypes.push_back(New);
-  Types.push_back(New);
+  addType(New);
   return QualType(New, 0);
 }
 
@@ -4557,7 +4563,7 @@ ASTContext::getDependentSizedArrayType(QualType elementType, Expr *numElements,
         DependentSizedArrayType(elementType, QualType(), numElements, ASM,
                                 elementTypeQuals);
     DependentSizedArrayTypes.insert(newType, Token);
-    Types.push_back(newType);
+    addType(newType);
     return QualType(newType, 0);
   }
 
@@ -4567,7 +4573,7 @@ ASTContext::getDependentSizedArrayType(QualType elementType, Expr *numElements,
         DependentSizedArrayType(QualType(canonElementType.Ty, 0), QualType(),
                                 numElements, ASM, elementTypeQuals);
     DependentSizedArrayTypes.insert(canonTy, Token);
-    Types.push_back(canonTy);
+    addType(canonTy);
   }
 
   // Apply qualifiers from the element type to the array.
@@ -4585,7 +4591,7 @@ ASTContext::getDependentSizedArrayType(QualType elementType, Expr *numElements,
   auto *sugaredType = new (*this, alignof(DependentSizedArrayType))
       DependentSizedArrayType(elementType, canon, numElements, ASM,
                               elementTypeQuals);
-  Types.push_back(sugaredType);
+  addType(sugaredType);
   return QualType(sugaredType, 0);
 }
 
@@ -4620,7 +4626,7 @@ QualType ASTContext::getIncompleteArrayType(QualType elementType,
       IncompleteArrayType(elementType, canon, ASM, elementTypeQuals);
 
   IncompleteArrayTypes.insert(newType, Token);
-  Types.push_back(newType);
+  addType(newType);
   return QualType(newType, 0);
 }
 
@@ -4784,7 +4790,7 @@ QualType ASTContext::getVectorType(QualType vecType, unsigned NumElts,
   auto *New = new (*this, alignof(VectorType))
       VectorType(vecType, NumElts, Canonical, VecKind);
   VectorTypes.insert(New, Token);
-  Types.push_back(New);
+  addType(New);
   return QualType(New, 0);
 }
 
@@ -4820,7 +4826,7 @@ QualType ASTContext::getDependentVectorType(QualType VecType, Expr *SizeExpr,
     }
   }
 
-  Types.push_back(New);
+  addType(New);
   return QualType(New, 0);
 }
 
@@ -4854,7 +4860,7 @@ QualType ASTContext::getExtVectorType(QualType vecType,
   auto *New = new (*this, alignof(ExtVectorType))
       ExtVectorType(vecType, NumElts, Canonical);
   VectorTypes.insert(New, Token);
-  Types.push_back(New);
+  addType(New);
   return QualType(New, 0);
 }
 
@@ -4895,7 +4901,7 @@ ASTContext::getDependentSizedExtVectorType(QualType vecType,
     }
   }
 
-  Types.push_back(New);
+  addType(New);
   return QualType(New, 0);
 }
 
@@ -4928,7 +4934,41 @@ QualType ASTContext::getConstantMatrixType(
   auto *New = new (*this, alignof(ConstantMatrixType))
       ConstantMatrixType(ElementTy, NumRows, NumColumns, Canonical, Layout);
   MatrixTypes.insert(New, Token);
-  Types.push_back(New);
+  addType(New);
+  return QualType(New, 0);
+}
+
+QualType ASTContext::getCooperativeMatrixType(QualType ElementTy,
+                                              unsigned Scope, unsigned NumRows,
+                                              unsigned NumColumns,
+                                              unsigned Use) const {
+  llvm::FoldingSetNodeID ID;
+  CooperativeMatrixType::Profile(ID, ElementTy, Scope, NumRows, NumColumns, Use,
+                                 Type::CooperativeMatrix);
+
+  assert(MatrixType::isValidElementType(ElementTy, getLangOpts()) &&
+         "need a valid element type");
+  assert(CooperativeMatrixType::isScopeValid(Scope) &&
+         "need valid matrix scope");
+  assert(CooperativeMatrixType::isUseValid(Use) && "need valid matrix use");
+  llvm::FoldingSetInsertToken Token;
+  if (CooperativeMatrixType *MTP = CooperativeMatrixTypes.lookup(ID, Token))
+    return QualType(MTP, 0);
+
+  QualType Canonical;
+  if (!ElementTy.isCanonical()) {
+    Canonical = getCooperativeMatrixType(getCanonicalType(ElementTy), Scope,
+                                         NumRows, NumColumns, Use);
+
+    CooperativeMatrixType *NewIP = CooperativeMatrixTypes.lookup(ID, Token);
+    assert(!NewIP && "Matrix type shouldn't already exist in the map");
+    (void)NewIP;
+  }
+
+  auto *New = new (*this, TypeAlignment) CooperativeMatrixType(
+      ElementTy, Scope, NumRows, NumColumns, Use, Canonical);
+  CooperativeMatrixTypes.insert(New, Token);
+  addType(New);
   return QualType(New, 0);
 }
 
@@ -4954,7 +4994,7 @@ QualType ASTContext::getDependentSizedMatrixType(QualType ElementTy,
     assert(!CanonCheck && "Dependent-sized matrix canonical type broken");
 #endif
     DependentSizedMatrixTypes.insert(Canon, Token);
-    Types.push_back(Canon);
+    addType(Canon);
   }
 
   // Already have a canonical version of the matrix type
@@ -4968,7 +5008,7 @@ QualType ASTContext::getDependentSizedMatrixType(QualType ElementTy,
   DependentSizedMatrixType *New = new (*this, alignof(DependentSizedMatrixType))
       DependentSizedMatrixType(ElementTy, QualType(Canon, 0), RowExpr,
                                ColumnExpr, AttrLoc);
-  Types.push_back(New);
+  addType(New);
   return QualType(New, 0);
 }
 
@@ -5018,7 +5058,7 @@ QualType ASTContext::getDependentAddressSpaceType(QualType PointeeType,
         DependentAddressSpaceType(canonPointeeType, QualType(), AddrSpaceExpr,
                                   AttrLoc);
     DependentAddressSpaceTypes.insert(canonTy, Token);
-    Types.push_back(canonTy);
+    addType(canonTy);
   }
 
   if (canonPointeeType == PointeeType &&
@@ -5028,7 +5068,7 @@ QualType ASTContext::getDependentAddressSpaceType(QualType PointeeType,
   auto *sugaredType = new (*this, alignof(DependentAddressSpaceType))
       DependentAddressSpaceType(PointeeType, QualType(canonTy, 0),
                                 AddrSpaceExpr, AttrLoc);
-  Types.push_back(sugaredType);
+  addType(sugaredType);
   return QualType(sugaredType, 0);
 }
 
@@ -5071,7 +5111,7 @@ ASTContext::getFunctionNoProtoType(QualType ResultTy,
 
   auto *New = new (*this, alignof(FunctionNoProtoType))
       FunctionNoProtoType(ResultTy, Canonical, Info);
-  Types.push_back(New);
+  addType(New);
   FunctionNoProtoTypes.insert(New, Token);
   return QualType(New, 0);
 }
@@ -5262,7 +5302,7 @@ QualType ASTContext::getFunctionTypeInternal(
   auto *FTP = (FunctionProtoType *)Allocate(Size, alignof(FunctionProtoType));
   FunctionProtoType::ExtProtoInfo newEPI = EPI;
   new (FTP) FunctionProtoType(ResultTy, ArgArray, Canonical, newEPI);
-  Types.push_back(FTP);
+  addType(FTP);
   if (!Unique)
     FunctionProtoTypes.insert(FTP, Token);
   if (!EPI.FunctionEffects.empty())
@@ -5285,7 +5325,7 @@ QualType ASTContext::getPipeType(QualType T, bool ReadOnly) const {
            "Shouldn't be in the map!");
   }
   auto *New = new (*this, alignof(PipeType)) PipeType(T, Canonical, ReadOnly);
-  Types.push_back(New);
+  addType(New);
   PipeTypes.insert(New, Token);
   return QualType(New, 0);
 }
@@ -5313,7 +5353,7 @@ QualType ASTContext::getBitIntType(bool IsUnsigned, unsigned NumBits) const {
 
   auto *New = new (*this, alignof(BitIntType)) BitIntType(IsUnsigned, NumBits);
   BitIntTypes.insert(New, Token);
-  Types.push_back(New);
+  addType(New);
   return QualType(New, 0);
 }
 
@@ -5331,7 +5371,7 @@ QualType ASTContext::getDependentBitIntType(bool IsUnsigned,
       DependentBitIntType(IsUnsigned, NumBitsExpr);
   DependentBitIntTypes.insert(New, Token);
 
-  Types.push_back(New);
+  addType(New);
   return QualType(New, 0);
 }
 
@@ -5362,7 +5402,7 @@ ASTContext::getPredefinedSugarType(PredefinedSugarType::Kind KD) const {
   auto *New = new (*this, alignof(PredefinedSugarType))
       PredefinedSugarType(KD, &Idents.get(PredefinedSugarType::getName(KD)),
                           getCanonicalType(*this, static_cast<Kind>(KD)));
-  Types.push_back(New);
+  addType(New);
   PredefinedSugarTypes[llvm::to_underlying(KD)] = New;
   return QualType(New, 0);
 }
@@ -5438,7 +5478,7 @@ ASTContext::getTypedefType(ElaboratedTypeKeyword Keyword,
         TypedefType(Type::Typedef, Keyword, Qualifier, Decl, UnderlyingType,
                     !*TypeMatchesDeclOrNone);
 
-    Types.push_back(NewType);
+    addType(NewType);
     Decl->TypeForDecl = NewType;
     return QualType(NewType, 0);
   }
@@ -5463,7 +5503,7 @@ ASTContext::getTypedefType(ElaboratedTypeKeyword Keyword,
   auto *Placeholder = new (NewType->getFoldingSetPlaceholder())
       FoldingSetPlaceholder<TypedefType>();
   TypedefTypes.insert(Placeholder, Token);
-  Types.push_back(NewType);
+  addType(NewType);
   return QualType(NewType, 0);
 }
 
@@ -5497,7 +5537,7 @@ QualType ASTContext::getUsingType(ElaboratedTypeKeyword Keyword,
       Allocate(UsingType::totalSizeToAlloc<NestedNameSpecifier>(!!Qualifier),
                alignof(UsingType));
   UsingType *T = new (Mem) UsingType(Keyword, Qualifier, D, UnderlyingType);
-  Types.push_back(T);
+  addType(T);
   UsingTypes.insert(T, Token);
   return QualType(T, 0);
 }
@@ -5592,7 +5632,7 @@ TagType *ASTContext::getTagTypeInternal(ElaboratedTypeKeyword Keyword,
   assert((T->isCanonicalUnqualified()
               ? QualType()
               : T->getCanonicalTypeInternal()) == QualType(CanonicalType, 0));
-  Types.push_back(T);
+  addType(T);
   return T;
 }
 
@@ -5766,7 +5806,7 @@ UnresolvedUsingType *ASTContext::getUnresolvedUsingTypeInternal(
         FoldingSetPlaceholder<UnresolvedUsingType>();
     UnresolvedUsingTypes.insert(Placeholder, Token);
   }
-  Types.push_back(T);
+  addType(T);
   return T;
 }
 
@@ -5831,10 +5871,10 @@ QualType ASTContext::getAttributedType(attr::Kind attrKind,
   assert(!attr || attr->getKind() == attrKind);
 
   QualType canon = getCanonicalType(equivalentType);
-	type = new (*this, alignof(AttributedType))
+  type = new (*this, alignof(AttributedType))
       AttributedType(canon, attrKind, attr, modifiedType, equivalentType);
 
-  Types.push_back(type);
+  addType(type);
   AttributedTypes.insert(type, Token);
 
   return QualType(type, 0);
@@ -5881,7 +5921,7 @@ QualType ASTContext::getBTFTagAttributedType(const BTFTypeTagAttr *BTFAttr,
   Ty = new (*this, alignof(BTFTagAttributedType))
       BTFTagAttributedType(Canon, Wrapped, BTFAttr);
 
-  Types.push_back(Ty);
+  addType(Ty);
   BTFTagAttributedTypes.insert(Ty, Token);
 
   return QualType(Ty, 0);
@@ -5927,7 +5967,7 @@ QualType ASTContext::getOverflowBehaviorType(
   OverflowBehaviorType *Ty = new (*this, alignof(OverflowBehaviorType))
       OverflowBehaviorType(*this, Canonical, Underlying, Kind);
 
-  Types.push_back(Ty);
+  addType(Ty);
   OverflowBehaviorTypes.insert(Ty, Token);
   return QualType(Ty, 0);
 }
@@ -5948,7 +5988,7 @@ QualType ASTContext::getHLSLAttributedResourceType(
   Ty = new (*this, alignof(HLSLAttributedResourceType))
       HLSLAttributedResourceType(Wrapped, Contained, Attrs);
 
-  Types.push_back(Ty);
+  addType(Ty);
   HLSLAttributedResourceTypes.insert(Ty, Token);
 
   return QualType(Ty, 0);
@@ -5971,7 +6011,7 @@ QualType ASTContext::getHLSLInlineSpirvType(uint32_t Opcode, uint32_t Size,
 
   Ty = new (Mem) HLSLInlineSpirvType(Opcode, Size, Alignment, Operands);
 
-  Types.push_back(Ty);
+  addType(Ty);
   HLSLInlineSpirvTypes.insert(Ty, Token);
 
   return QualType(Ty, 0);
@@ -5996,7 +6036,7 @@ QualType ASTContext::getSubstTemplateTypeParmType(QualType Replacement,
                          alignof(SubstTemplateTypeParmType));
     SubstParm = new (Mem) SubstTemplateTypeParmType(Replacement, AssociatedDecl,
                                                     Index, PackIndex, Final);
-    Types.push_back(SubstParm);
+    addType(SubstParm);
     SubstTemplateTypeParmTypes.insert(SubstParm, Token);
   }
 
@@ -6036,7 +6076,7 @@ ASTContext::getSubstTemplateTypeParmPackType(Decl *AssociatedDecl,
   auto *SubstParm = new (*this, alignof(SubstTemplateTypeParmPackType))
       SubstTemplateTypeParmPackType(Canon, AssociatedDecl, Index, Final,
                                     ArgPack);
-  Types.push_back(SubstParm);
+  addType(SubstParm);
   SubstTemplateTypeParmPackTypes.insert(SubstParm, Token);
   return QualType(SubstParm, 0);
 }
@@ -6069,7 +6109,7 @@ ASTContext::getSubstBuiltinTemplatePack(const TemplateArgument &ArgPack) {
 
   auto *PackType = new (*this, alignof(SubstBuiltinTemplatePackType))
       SubstBuiltinTemplatePackType(Canon, ArgPack);
-  Types.push_back(PackType);
+  addType(PackType);
   SubstBuiltinTemplatePackTypes.insert(PackType, Token);
   return QualType(PackType, 0);
 }
@@ -6099,7 +6139,7 @@ ASTContext::getTemplateTypeParmType(int Depth, int Index, bool ParameterPack,
     TypeParm = new (*this, alignof(TemplateTypeParmType)) TemplateTypeParmType(
         Depth, Index, ParameterPack, /*TTPDecl=*/nullptr, /*Canon=*/QualType());
 
-  Types.push_back(TypeParm);
+  addType(TypeParm);
   TemplateTypeParmTypes.insert(TypeParm, Token);
 
   return QualType(TypeParm, 0);
@@ -6193,7 +6233,7 @@ QualType ASTContext::getCanonicalTemplateSpecializationType(
                                            /*IsAlias=*/false, Args, QualType());
   assert(Spec->isDependentType() &&
          "canonical template specialization must be dependent");
-  Types.push_back(Spec);
+  addType(Spec);
   TemplateSpecializationTypes.insert(Spec, Token);
   return QualType(Spec, 0);
 }
@@ -6244,7 +6284,7 @@ QualType ASTContext::getTemplateSpecializationType(
                        alignof(TemplateSpecializationType));
   auto *Spec = new (Mem) TemplateSpecializationType(
       Keyword, Template, IsTypeAlias, SpecifiedArgs, Underlying);
-  Types.push_back(Spec);
+  addType(Spec);
   return QualType(Spec, 0);
 }
 
@@ -6263,7 +6303,7 @@ ASTContext::getParenType(QualType InnerType) const {
   }
 
   T = new (*this, alignof(ParenType)) ParenType(InnerType, Canon);
-  Types.push_back(T);
+  addType(T);
   ParenTypes.insert(T, Token);
   return QualType(T, 0);
 }
@@ -6277,7 +6317,7 @@ ASTContext::getMacroQualifiedType(QualType UnderlyingTy,
 
   auto *newType = new (*this, alignof(MacroQualifiedType))
       MacroQualifiedType(UnderlyingTy, Canon, MacroII);
-  Types.push_back(newType);
+  addType(newType);
   return QualType(newType, 0);
 }
 
@@ -6306,7 +6346,7 @@ QualType ASTContext::getDependentNameType(ElaboratedTypeKeyword Keyword,
 
   DependentNameType *T = new (*this, alignof(DependentNameType))
       DependentNameType(Keyword, NNS, Name, Canon);
-  Types.push_back(T);
+  addType(T);
   DependentNameTypes.insert(T, Token);
   return QualType(T, 0);
 }
@@ -6326,15 +6366,17 @@ TemplateArgument ASTContext::getInjectedTemplateArg(NamedDecl *Param) const {
     // of a real template argument.
     // FIXME: It would be more faithful to model this as something like an
     // lvalue-to-rvalue conversion applied to a const-qualified lvalue.
-    ExprValueKind VK;
-    if (T->isRecordType()) {
+    ExprValueKind VK = VK_PRValue;
+    if (NTTP->getType()->isReferenceType()) {
+      // As in Sema::BuildDeclarationNameExpr, a parameter of reference
+      // type, even an rvalue reference, is an lvalue.
+      VK = VK_LValue;
+    } else if (T->isRecordType()) {
       // C++ [temp.param]p8: An id-expression naming a non-type
       // template-parameter of class type T denotes a static storage duration
       // object of type const T.
       T.addConst();
       VK = VK_LValue;
-    } else {
-      VK = Expr::getValueKindForType(NTTP->getType());
     }
     Expr *E = new (*this)
         DeclRefExpr(*this, NTTP, /*RefersToEnclosingVariableOrCapture=*/false,
@@ -6386,7 +6428,7 @@ QualType ASTContext::getPackExpansionType(QualType Pattern,
 
   T = new (*this, alignof(PackExpansionType))
       PackExpansionType(Pattern, Canon, NumExpansions);
-  Types.push_back(T);
+  addType(T);
   PackExpansionTypes.insert(T, Token);
   return QualType(T, 0);
 }
@@ -6504,7 +6546,7 @@ QualType ASTContext::getObjCObjectType(
     new (mem) ObjCObjectTypeImpl(canonical, baseType, typeArgs, protocols,
                                  isKindOf);
 
-  Types.push_back(T);
+  addType(T);
   ObjCObjectTypes.insert(T, Token);
   return QualType(T, 0);
 }
@@ -6608,7 +6650,7 @@ ASTContext::getObjCTypeParamType(const ObjCTypeParamDecl *Decl,
   void *mem = Allocate(size, alignof(ObjCTypeParamType));
   auto *newType = new (mem) ObjCTypeParamType(Decl, Canonical, protocols);
 
-  Types.push_back(newType);
+  addType(newType);
   ObjCTypeParamTypes.insert(newType, Token);
   return QualType(newType, 0);
 }
@@ -6708,7 +6750,7 @@ QualType ASTContext::getObjCObjectPointerType(QualType ObjectT) const {
   auto *QType =
     new (Mem) ObjCObjectPointerType(Canonical, ObjectT);
 
-  Types.push_back(QType);
+  addType(QType);
   ObjCObjectPointerTypes.insert(QType, Token);
   return QualType(QType, 0);
 }
@@ -6726,14 +6768,17 @@ QualType ASTContext::getObjCInterfaceType(const ObjCInterfaceDecl *Decl,
     return QualType(PrevDecl->TypeForDecl, 0);
   }
 
-  // Prefer the definition, if there is one.
-  if (const ObjCInterfaceDecl *Def = Decl->getDefinition())
-    Decl = Def;
+  // Prefer the definition, if there is one. An implicit declaration has none
+  // when it is created, and looking for one can load declarations from an AST
+  // file that refer back to the declaration being created, so skip it here.
+  if (!Decl->isImplicit())
+    if (const ObjCInterfaceDecl *Def = Decl->getDefinition())
+      Decl = Def;
 
   void *Mem = Allocate(sizeof(ObjCInterfaceType), alignof(ObjCInterfaceType));
   auto *T = new (Mem) ObjCInterfaceType(Decl);
   Decl->TypeForDecl = T;
-  Types.push_back(T);
+  addType(T);
   return QualType(T, 0);
 }
 
@@ -6768,7 +6813,7 @@ QualType ASTContext::getTypeOfExprType(Expr *tofExpr, TypeOfKind Kind) const {
     toe = new (*this, alignof(TypeOfExprType))
         TypeOfExprType(*this, tofExpr, Kind, Canonical);
   }
-  Types.push_back(toe);
+  addType(toe);
   return QualType(toe, 0);
 }
 
@@ -6781,7 +6826,7 @@ QualType ASTContext::getTypeOfType(QualType tofType, TypeOfKind Kind) const {
   QualType Canonical = getCanonicalType(tofType);
   auto *tot = new (*this, alignof(TypeOfType))
       TypeOfType(*this, tofType, Canonical, Kind);
-  Types.push_back(tot);
+  addType(tot);
   return QualType(tot, 0);
 }
 
@@ -6834,12 +6879,12 @@ QualType ASTContext::getDecltypeType(Expr *E, QualType UnderlyingType) const {
     auto *DT =
         new (*this, alignof(DependentDecltypeType)) DependentDecltypeType(E);
     DependentDecltypeTypes.insert(DT, Token);
-    Types.push_back(DT);
+    addType(DT);
     return QualType(DT, 0);
   }
   auto *DT = new (*this, alignof(DecltypeType))
       DecltypeType(E, UnderlyingType, CanonType);
-  Types.push_back(DT);
+  addType(DT);
   return QualType(DT, 0);
 }
 
@@ -6873,7 +6918,7 @@ QualType ASTContext::getPackIndexingType(QualType Pattern, Expr *IndexExpr,
                TypeAlignment);
   auto *T = new (Mem) PackIndexingType(Canonical, Pattern, IndexExpr,
                                        FullySubstituted, Expansions);
-  Types.push_back(T);
+  addType(T);
   return QualType(T, 0);
 }
 
@@ -6909,7 +6954,7 @@ ASTContext::getUnaryTransformType(QualType BaseType, QualType UnderlyingType,
   auto *UT = new (*this, alignof(UnaryTransformType))
       UnaryTransformType(BaseType, UnderlyingType, Kind, CanonType);
   UnaryTransformTypes.insert(UT, Token);
-  Types.push_back(UT);
+  addType(UT);
   return QualType(UT, 0);
 }
 
@@ -6961,7 +7006,7 @@ ASTContext::getAutoType(DeducedKind DK, QualType DeducedAsType,
   AT->Profile(InsertedID, *this);
   assert(InsertedID == ID && "ID does not match");
 #endif
-  Types.push_back(AT);
+  addType(AT);
   AutoTypes.try_emplace(ID.Intern(BumpAlloc), AT);
   return QualType(AT, 0);
 }
@@ -7027,7 +7072,7 @@ QualType ASTContext::getDeducedTemplateSpecializationType(
   DTST->Profile(TempID);
   assert(ID == TempID && "ID does not match");
 #endif
-  Types.push_back(DTST);
+  addType(DTST);
   DeducedTemplateSpecializationTypes.insert(DTST, Token);
   return QualType(DTST, 0);
 }
@@ -7050,7 +7095,7 @@ QualType ASTContext::getAtomicType(QualType T) const {
     assert(!AtomicTypes.lookup(T, Token) && "Shouldn't be in the map!");
   }
   auto *New = new (*this, alignof(AtomicType)) AtomicType(T, Canonical);
-  Types.push_back(New);
+  addType(New);
   AtomicTypes.insert(New, Token);
   return QualType(New, 0);
 }
@@ -7347,6 +7392,331 @@ bool ASTContext::hasCvrSimilarType(QualType T1, QualType T2) {
     if (!UnwrapSimilarTypes(T1, T2, /*AllowPiMismatch*/ false))
       return false;
   }
+}
+
+/// Determine whether the lifetime conversion between the two given
+/// qualifiers sets is nontrivial.
+static bool isNonTrivialObjCLifetimeConversion(Qualifiers FromQuals,
+                                               Qualifiers ToQuals) {
+  // Converting anything to const __unsafe_unretained is trivial.
+  if (ToQuals.hasConst() &&
+      ToQuals.getObjCLifetime() == Qualifiers::OCL_ExplicitNone)
+    return false;
+
+  return true;
+}
+
+bool ASTContext::isQualificationConversionStep(
+    QualType FromType, QualType ToType, bool CStyle, bool IsTopLevel,
+    bool &PreviousToQualsIncludeConst, bool &ObjCLifetimeConversion) const {
+  Qualifiers FromQuals = FromType.getQualifiers();
+  Qualifiers ToQuals = ToType.getQualifiers();
+
+  // Ignore __unaligned qualifier.
+  FromQuals.removeUnaligned();
+
+  // Objective-C ARC:
+  //   Check Objective-C lifetime conversions.
+  if (FromQuals.getObjCLifetime() != ToQuals.getObjCLifetime()) {
+    if (ToQuals.compatiblyIncludesObjCLifetime(FromQuals)) {
+      if (isNonTrivialObjCLifetimeConversion(FromQuals, ToQuals))
+        ObjCLifetimeConversion = true;
+      FromQuals.removeObjCLifetime();
+      ToQuals.removeObjCLifetime();
+    } else {
+      // Qualification conversions cannot cast between different
+      // Objective-C lifetime qualifiers.
+      return false;
+    }
+  }
+
+  // Allow addition/removal of GC attributes but not changing GC attributes.
+  if (FromQuals.getObjCGCAttr() != ToQuals.getObjCGCAttr() &&
+      (!FromQuals.hasObjCGCAttr() || !ToQuals.hasObjCGCAttr())) {
+    FromQuals.removeObjCGCAttr();
+    ToQuals.removeObjCGCAttr();
+  }
+
+  // __ptrauth qualifiers must match exactly.
+  if (FromQuals.getPointerAuth() != ToQuals.getPointerAuth())
+    return false;
+
+  //   -- for every j > 0, if const is in cv 1,j then const is in cv
+  //      2,j, and similarly for volatile.
+  if (!CStyle && !ToQuals.compatiblyIncludes(FromQuals, *this))
+    return false;
+
+  // If address spaces mismatch:
+  //  - in top level it is only valid to convert to addr space that is a
+  //    superset in all cases apart from C-style casts where we allow
+  //    conversions between overlapping address spaces.
+  //  - in non-top levels it is not a valid conversion.
+  if (ToQuals.getAddressSpace() != FromQuals.getAddressSpace() &&
+      (!IsTopLevel ||
+       !(ToQuals.isAddressSpaceSupersetOf(FromQuals, *this) ||
+         (CStyle && FromQuals.isAddressSpaceSupersetOf(ToQuals, *this)))))
+    return false;
+
+  //   -- if the cv 1,j and cv 2,j are different, then const is in
+  //      every cv for 0 < k < j.
+  if (!CStyle && FromQuals.getCVRQualifiers() != ToQuals.getCVRQualifiers() &&
+      !PreviousToQualsIncludeConst)
+    return false;
+
+  // The following wording is from C++20, where the result of the conversion
+  // is T3, not T2.
+  //   -- if [...] P1,i [...] is "array of unknown bound of", P3,i is
+  //      "array of unknown bound of"
+  if (FromType->isIncompleteArrayType() && !ToType->isIncompleteArrayType())
+    return false;
+
+  //   -- if the resulting P3,i is different from P1,i [...], then const is
+  //      added to every cv 3_k for 0 < k < i.
+  if (!CStyle && FromType->isConstantArrayType() &&
+      ToType->isIncompleteArrayType() && !PreviousToQualsIncludeConst)
+    return false;
+
+  // Keep track of whether all prior cv-qualifiers in the "to" type
+  // include const.
+  PreviousToQualsIncludeConst =
+      PreviousToQualsIncludeConst && ToQuals.hasConst();
+  return true;
+}
+
+bool ASTContext::isQualificationConversion(QualType FromType, QualType ToType,
+                                           bool CStyle,
+                                           bool &ObjCLifetimeConversion) {
+  FromType = getCanonicalType(FromType);
+  ToType = getCanonicalType(ToType);
+  ObjCLifetimeConversion = false;
+
+  // If FromType and ToType are the same type, this is not a
+  // qualification conversion.
+  if (FromType.getUnqualifiedType() == ToType.getUnqualifiedType())
+    return false;
+
+  // (C++ 4.4p4):
+  //   A conversion can add cv-qualifiers at levels other than the first
+  //   in multi-level pointers, subject to the following rules: [...]
+  bool PreviousToQualsIncludeConst = true;
+  bool UnwrappedAnyPointer = false;
+  while (UnwrapSimilarTypes(FromType, ToType)) {
+    if (!isQualificationConversionStep(
+            FromType, ToType, CStyle, !UnwrappedAnyPointer,
+            PreviousToQualsIncludeConst, ObjCLifetimeConversion))
+      return false;
+    UnwrappedAnyPointer = true;
+  }
+
+  // We are left with FromType and ToType being the pointee types
+  // after unwrapping the original FromType and ToType the same number
+  // of times. If we unwrapped any pointers, and if FromType and
+  // ToType have the same unqualified type (since we checked
+  // qualifiers above), then this is a qualification conversion.
+  return UnwrappedAnyPointer && hasSameUnqualifiedType(FromType, ToType);
+}
+
+bool ASTContext::isFunctionConversion(QualType FromType, QualType ToType) {
+  if (hasSameUnqualifiedType(FromType, ToType))
+    return false;
+
+  // Permit the conversion F(t __attribute__((noreturn))) -> F(t)
+  //                    or F(t noexcept) -> F(t)
+  // where F adds one of the following at most once:
+  //   - a pointer
+  //   - a member pointer
+  //   - a block pointer
+  // Changes here need matching changes in Sema::FindCompositePointerType.
+  CanQualType CanTo = getCanonicalType(ToType);
+  CanQualType CanFrom = getCanonicalType(FromType);
+  Type::TypeClass TyClass = CanTo->getTypeClass();
+  if (TyClass != CanFrom->getTypeClass())
+    return false;
+  if (TyClass != Type::FunctionProto && TyClass != Type::FunctionNoProto) {
+    if (TyClass == Type::Pointer) {
+      CanTo = CanTo.castAs<PointerType>()->getPointeeType();
+      CanFrom = CanFrom.castAs<PointerType>()->getPointeeType();
+    } else if (TyClass == Type::BlockPointer) {
+      CanTo = CanTo.castAs<BlockPointerType>()->getPointeeType();
+      CanFrom = CanFrom.castAs<BlockPointerType>()->getPointeeType();
+    } else if (TyClass == Type::MemberPointer) {
+      auto ToMPT = CanTo.castAs<MemberPointerType>();
+      auto FromMPT = CanFrom.castAs<MemberPointerType>();
+      // A function pointer conversion cannot change the class of the function.
+      if (!declaresSameEntity(ToMPT->getMostRecentCXXRecordDecl(),
+                              FromMPT->getMostRecentCXXRecordDecl()))
+        return false;
+      CanTo = ToMPT->getPointeeType();
+      CanFrom = FromMPT->getPointeeType();
+    } else {
+      return false;
+    }
+
+    TyClass = CanTo->getTypeClass();
+    if (TyClass != CanFrom->getTypeClass())
+      return false;
+    if (TyClass != Type::FunctionProto && TyClass != Type::FunctionNoProto)
+      return false;
+  }
+
+  const auto *FromFn = cast<FunctionType>(CanFrom);
+  FunctionType::ExtInfo FromEInfo = FromFn->getExtInfo();
+
+  const auto *ToFn = cast<FunctionType>(CanTo);
+  FunctionType::ExtInfo ToEInfo = ToFn->getExtInfo();
+
+  bool Changed = false;
+
+  // Drop 'noreturn' if not present in target type.
+  if (FromEInfo.getNoReturn() && !ToEInfo.getNoReturn()) {
+    FromFn = adjustFunctionType(FromFn, FromEInfo.withNoReturn(false));
+    Changed = true;
+  }
+
+  const auto *FromFPT = dyn_cast<FunctionProtoType>(FromFn);
+  const auto *ToFPT = dyn_cast<FunctionProtoType>(ToFn);
+
+  if (FromFPT && ToFPT) {
+    if (FromFPT->hasCFIUncheckedCallee() != ToFPT->hasCFIUncheckedCallee()) {
+      QualType NewTy =
+          getFunctionType(FromFPT->getReturnType(), FromFPT->getParamTypes(),
+                          FromFPT->getExtProtoInfo().withCFIUncheckedCallee(
+                              ToFPT->hasCFIUncheckedCallee()));
+      FromFPT = cast<FunctionProtoType>(NewTy.getTypePtr());
+      FromFn = FromFPT;
+      Changed = true;
+    }
+  }
+
+  // Drop 'noexcept' if not present in target type.
+  if (FromFPT && ToFPT) {
+    if (FromFPT->isNothrow() && !ToFPT->isNothrow()) {
+      FromFn = cast<FunctionType>(
+          getFunctionTypeWithExceptionSpec(QualType(FromFPT, 0), EST_None)
+              .getTypePtr());
+      Changed = true;
+    }
+
+    // Convert FromFPT's ExtParameterInfo if necessary. The conversion is valid
+    // only if the ExtParameterInfo lists of the two function prototypes can be
+    // merged and the merged list is identical to ToFPT's ExtParameterInfo list.
+    SmallVector<FunctionProtoType::ExtParameterInfo, 4> NewParamInfos;
+    bool CanUseToFPT, CanUseFromFPT;
+    if (mergeExtParameterInfo(ToFPT, FromFPT, CanUseToFPT, CanUseFromFPT,
+                              NewParamInfos) &&
+        CanUseToFPT && !CanUseFromFPT) {
+      FunctionProtoType::ExtProtoInfo ExtInfo = FromFPT->getExtProtoInfo();
+      ExtInfo.ExtParameterInfos =
+          NewParamInfos.empty() ? nullptr : NewParamInfos.data();
+      QualType QT = getFunctionType(FromFPT->getReturnType(),
+                                    FromFPT->getParamTypes(), ExtInfo);
+      FromFn = QT->getAs<FunctionType>();
+      Changed = true;
+    }
+
+    if (hasAnyFunctionEffects()) {
+      FromFPT = cast<FunctionProtoType>(FromFn); // in case FromFn changed above
+
+      // Transparently add/drop effects; here we are concerned with
+      // language rules/canonicalization. Adding/dropping effects is a warning.
+      const auto FromFX = FromFPT->getFunctionEffects();
+      const auto ToFX = ToFPT->getFunctionEffects();
+      if (FromFX != ToFX) {
+        FunctionProtoType::ExtProtoInfo ExtInfo = FromFPT->getExtProtoInfo();
+        ExtInfo.FunctionEffects = ToFX;
+        QualType QT = getFunctionType(FromFPT->getReturnType(),
+                                      FromFPT->getParamTypes(), ExtInfo);
+        FromFn = QT->getAs<FunctionType>();
+        Changed = true;
+      }
+    }
+  }
+
+  if (!Changed)
+    return false;
+
+  assert(QualType(FromFn, 0).isCanonical());
+  if (QualType(FromFn, 0) != CanTo)
+    return false;
+
+  return true;
+}
+
+bool ASTContext::handlerCanCatch(QualType HandlerType, QualType ExceptionType) {
+  // [except.handle]p3:
+  //   A handler is a match for an exception object of type E if:
+
+  // HandlerType must be ExceptionType or derived from it, or pointer or
+  // reference to such types.
+  const ReferenceType *RefTy = HandlerType->getAs<ReferenceType>();
+  if (RefTy)
+    HandlerType = RefTy->getPointeeType();
+
+  //   -- the handler is of type cv T or cv T& and E and T are the same type
+  if (hasSameUnqualifiedType(ExceptionType, HandlerType))
+    return true;
+
+  // FIXME: ObjC pointer types?
+  if (HandlerType->isPointerType() || HandlerType->isMemberPointerType()) {
+    if (RefTy &&
+        (!HandlerType.isConstQualified() || HandlerType.isVolatileQualified()))
+      return false;
+
+    // -- the handler is of type cv T or const T& where T is a pointer or
+    //    pointer to member type and E is std::nullptr_t
+    if (ExceptionType->isNullPtrType())
+      return true;
+
+    // -- the handler is of type cv T or const T& where T is a pointer or
+    //    pointer to member type and E is a pointer or pointer to member type
+    //    that can be converted to T by one or more of
+    //    -- a qualification conversion
+    //    -- a function pointer conversion
+    bool LifetimeConv;
+    // FIXME: Should we treat the exception as catchable if a lifetime
+    // conversion is required?
+    if (isQualificationConversion(ExceptionType, HandlerType, false,
+                                  LifetimeConv) ||
+        isFunctionConversion(ExceptionType, HandlerType))
+      return true;
+
+    //    -- a standard pointer conversion [...]
+    if (!ExceptionType->isPointerType() || !HandlerType->isPointerType())
+      return false;
+
+    // Handle the "qualification conversion" portion.
+    Qualifiers EQuals, HQuals;
+    ExceptionType =
+        getUnqualifiedArrayType(ExceptionType->getPointeeType(), EQuals);
+    HandlerType =
+        getUnqualifiedArrayType(HandlerType->getPointeeType(), HQuals);
+    if (!HQuals.compatiblyIncludes(EQuals, *this))
+      return false;
+
+    if (HandlerType->isVoidType() && ExceptionType->isObjectType())
+      return true;
+
+    // The only remaining case is a derived-to-base conversion.
+  }
+
+  //   -- the handler is of type cv T or cv T& and T is an unambiguous public
+  //      base class of E
+  const auto *ExceptionRD = ExceptionType->getAsCXXRecordDecl();
+  const auto *HandlerRD = HandlerType->getAsCXXRecordDecl();
+  if (!ExceptionRD || !HandlerRD || ExceptionRD->isInvalidDecl() ||
+      HandlerRD->isInvalidDecl() || !ExceptionRD->hasDefinition())
+    return false;
+
+  CXXBasePaths Paths(/*FindAmbiguities=*/true, /*RecordPaths=*/true,
+                     /*DetectVirtual=*/false);
+  if (!ExceptionRD->isDerivedFrom(HandlerRD, Paths) ||
+      Paths.isAmbiguous(getCanonicalType(HandlerType)))
+    return false;
+
+  // Access is checked from a context without privileges, so the base must be
+  // reachable via a public path.
+  return llvm::any_of(
+      Paths, [](const CXXBasePath &P) { return P.Access == AS_public; });
 }
 
 DeclarationNameInfo
@@ -7788,10 +8158,18 @@ bool ASTContext::isSameEntity(const NamedDecl *X, const NamedDecl *Y) const {
     return false;
 
   // If either X or Y are local to the owning module, they are only possible to
-  // be the same entity if they are in the same module.
-  if (X->isModuleLocal() || Y->isModuleLocal())
-    if (!isInSameModule(X->getOwningModule(), Y->getOwningModule()))
+  // be the same entity if they are in the same module, or if they are members
+  // of a lambda closure type. Closure types are merged by identity, and a class
+  // definition determines its members, so the members of a merged closure type
+  // are the same entity even if they are module-local to different modules.
+  // Two distinct closure types are still not merged, so their members are never
+  // compared.
+  if (X->isModuleLocal() || Y->isModuleLocal()) {
+    auto *RD = dyn_cast<CXXRecordDecl>(X->getDeclContext());
+    if (!isInSameModule(X->getOwningModule(), Y->getOwningModule()) &&
+        !(RD && RD->isLambda()))
       return false;
+  }
 
   // Two typedefs refer to the same entity if they have the same underlying
   // type.
@@ -9800,6 +10178,7 @@ void ASTContext::getObjCEncodingForTypeImpl(QualType T, std::string &S,
     return;
 
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
     if (NotEncodedT)
       *NotEncodedT = T;
     return;
@@ -9815,9 +10194,15 @@ void ASTContext::getObjCEncodingForTypeImpl(QualType T, std::string &S,
   case Type::DeducedTemplateSpecialization:
     return;
 
+  // An overflow behavior type has the representation of its underlying type.
+  case Type::OverflowBehavior:
+    getObjCEncodingForTypeImpl(
+        cast<OverflowBehaviorType>(CT)->getUnderlyingType(), S, Options, FD,
+        NotEncodedT);
+    return;
+
   case Type::HLSLAttributedResource:
   case Type::HLSLInlineSpirv:
-  case Type::OverflowBehavior:
     llvm_unreachable("unexpected type");
 
   case Type::ArrayParameter:
@@ -10768,6 +11153,17 @@ static bool areCompatMatrixTypes(const ConstantMatrixType *LHS,
          LHS->getNumColumns() == RHS->getNumColumns();
 }
 
+/// Return true if the two specified cooperative matrix types are compatible.
+static bool areCompatCoopMatrixTypes(const CooperativeMatrixType *LHS,
+                                     const CooperativeMatrixType *RHS) {
+  assert(LHS->isCanonicalUnqualified() && RHS->isCanonicalUnqualified());
+  return LHS->getElementType() == RHS->getElementType() &&
+         LHS->getScope() == RHS->getScope() &&
+         LHS->getNumRows() == RHS->getNumRows() &&
+         LHS->getNumColumns() == RHS->getNumColumns() &&
+         LHS->getUse() == RHS->getUse();
+}
+
 bool ASTContext::areCompatibleVectorTypes(QualType FirstVec,
                                           QualType SecondVec) {
   assert(FirstVec->isVectorType() && "FirstVec should be a vector type");
@@ -10790,16 +11186,8 @@ bool ASTContext::areCompatibleVectorTypes(QualType FirstVec,
       First->getVectorKind() != VectorKind::SveFixedLengthPredicate &&
       Second->getVectorKind() != VectorKind::SveFixedLengthData &&
       Second->getVectorKind() != VectorKind::SveFixedLengthPredicate &&
-      First->getVectorKind() != VectorKind::RVVFixedLengthData &&
-      Second->getVectorKind() != VectorKind::RVVFixedLengthData &&
-      First->getVectorKind() != VectorKind::RVVFixedLengthMask &&
-      Second->getVectorKind() != VectorKind::RVVFixedLengthMask &&
-      First->getVectorKind() != VectorKind::RVVFixedLengthMask_1 &&
-      Second->getVectorKind() != VectorKind::RVVFixedLengthMask_1 &&
-      First->getVectorKind() != VectorKind::RVVFixedLengthMask_2 &&
-      Second->getVectorKind() != VectorKind::RVVFixedLengthMask_2 &&
-      First->getVectorKind() != VectorKind::RVVFixedLengthMask_4 &&
-      Second->getVectorKind() != VectorKind::RVVFixedLengthMask_4)
+      !isRVVFixedLengthVectorKind(First->getVectorKind()) &&
+      !isRVVFixedLengthVectorKind(Second->getVectorKind()))
     return true;
 
   // In OpenCL, treat half and _Float16 vector types as compatible.
@@ -10879,31 +11267,19 @@ bool ASTContext::areCompatibleRVVTypes(QualType FirstType,
   auto IsValidCast = [this](QualType FirstType, QualType SecondType) {
     if (const auto *BT = FirstType->getAs<BuiltinType>()) {
       if (const auto *VT = SecondType->getAs<VectorType>()) {
-        if (VT->getVectorKind() == VectorKind::RVVFixedLengthMask) {
+        if (isRVVFixedLengthMaskVectorKind(VT->getVectorKind())) {
           BuiltinVectorTypeInfo Info = getBuiltinVectorTypeInfo(BT);
+          // A mask typedef converts to and from the vbool<R>_t type it was
+          // written against: vbool<R>_t has RVVBitsPerBlock / R lanes at
+          // vscale=1.
           return FirstType->isRVVVLSBuiltinType() &&
                  Info.ElementType == BoolTy &&
-                 getTypeSize(SecondType) == ((getRVVTypeSize(*this, BT)));
+                 (llvm::RISCV::RVVBitsPerBlock >>
+                  getRVVFixedLengthMaskRatioLog2(VT->getVectorKind())) ==
+                     Info.EC.getKnownMinValue() &&
+                 VT->getRVVFixedLengthMaskLanes() == getRVVTypeSize(*this, BT);
         }
-        if (VT->getVectorKind() == VectorKind::RVVFixedLengthMask_1) {
-          BuiltinVectorTypeInfo Info = getBuiltinVectorTypeInfo(BT);
-          return FirstType->isRVVVLSBuiltinType() &&
-                 Info.ElementType == BoolTy &&
-                 getTypeSize(SecondType) == ((getRVVTypeSize(*this, BT) * 8));
-        }
-        if (VT->getVectorKind() == VectorKind::RVVFixedLengthMask_2) {
-          BuiltinVectorTypeInfo Info = getBuiltinVectorTypeInfo(BT);
-          return FirstType->isRVVVLSBuiltinType() &&
-                 Info.ElementType == BoolTy &&
-                 getTypeSize(SecondType) == ((getRVVTypeSize(*this, BT)) * 4);
-        }
-        if (VT->getVectorKind() == VectorKind::RVVFixedLengthMask_4) {
-          BuiltinVectorTypeInfo Info = getBuiltinVectorTypeInfo(BT);
-          return FirstType->isRVVVLSBuiltinType() &&
-                 Info.ElementType == BoolTy &&
-                 getTypeSize(SecondType) == ((getRVVTypeSize(*this, BT)) * 2);
-        }
-        if (VT->getVectorKind() == VectorKind::RVVFixedLengthData ||
+        if (isRVVFixedLengthDataVectorKind(VT->getVectorKind()) ||
             VT->getVectorKind() == VectorKind::Generic)
           return FirstType->isRVVVLSBuiltinType() &&
                  getTypeSize(SecondType) == getRVVTypeSize(*this, BT) &&
@@ -12282,6 +12658,11 @@ QualType ASTContext::mergeTypes(QualType LHS, QualType RHS, bool OfBlockPointer,
                              RHSCan->castAs<ConstantMatrixType>()))
       return LHS;
     return {};
+  case Type::CooperativeMatrix:
+    if (areCompatCoopMatrixTypes(LHSCan->castAs<CooperativeMatrixType>(),
+                                 RHSCan->castAs<CooperativeMatrixType>()))
+      return LHS;
+    return {};
   case Type::ObjCObject: {
     // Check if the types are assignment compatible.
     // FIXME: This should be type compatibility, e.g. whether
@@ -12684,6 +13065,7 @@ static QualType DecodeTypeFromStr(const char *&Str, const ASTContext &Context,
   int HowLong = 0;
   bool Signed = false, Unsigned = false;
   bool IsChar = false, IsShort = false;
+  bool IsLeast = false;
   RequiresICE = false;
 
   // Read the prefixed modifiers first.
@@ -12706,6 +13088,11 @@ static QualType DecodeTypeFromStr(const char *&Str, const ASTContext &Context,
       assert(!Signed && "Can't use both 'S' and 'U' modifiers!");
       assert(!Unsigned && "Can't use 'U' modifier multiple times!");
       Unsigned = true;
+      break;
+    case 'l':
+      // This modifier represents the least-width type (e.g. uint_least8_t).
+      assert(!IsLeast && "Can't use 'l' modifier multiple times!");
+      IsLeast = true;
       break;
     case 'B':
       // This modifier represents int8 type (byte-width).
@@ -12857,6 +13244,9 @@ static QualType DecodeTypeFromStr(const char *&Str, const ASTContext &Context,
       Type = Unsigned ? Context.UnsignedLongTy : Context.LongTy;
     else
       Type = Unsigned ? Context.UnsignedIntTy : Context.IntTy;
+    if (IsLeast)
+      Type = Context.getLeastIntTypeForBitwidth(Context.getIntWidth(Type),
+                                                /*Signed=*/!Unsigned);
     break;
   case 'c':
     assert(HowLong == 0 && "Bad modifiers used with 'c'!");
@@ -12890,6 +13280,9 @@ static QualType DecodeTypeFromStr(const char *&Str, const ASTContext &Context,
     break;
   case 'M':
     Type = Context.getObjCSuperType();
+    break;
+  case 'r':
+    Type = Context.MetaInfoTy;
     break;
   case 'a':
     Type = Context.getBuiltinVaListType();
@@ -13499,6 +13892,44 @@ bool ASTContext::DeclMustBeEmitted(const Decl *D) {
   return false;
 }
 
+template <typename AttrT> static bool hasImplicitAttr(const ValueDecl *D) {
+  if (auto *A = D->getAttr<AttrT>())
+    return A->isImplicit();
+  return D->isImplicit();
+}
+
+bool ASTContext::shouldEmitCUDADecl(const ValueDecl *D) const {
+  assert(LangOpts.CUDA && "Should not be called by non-CUDA languages");
+  assert((isa<FunctionDecl>(D) || isa<VarDecl>(D)) &&
+         "Expected Variable or Function");
+
+  if (const auto *VD = dyn_cast<VarDecl>(D)) {
+    // We need to emit host-side 'shadows' for all global device-side variables
+    // because the CUDA runtime needs their size and host-side address in order
+    // to provide access to their device-side incarnations.
+    return !LangOpts.CUDAIsDevice || VD->hasAttr<CUDADeviceAttr>() ||
+           VD->hasAttr<CUDAConstantAttr>() || VD->hasAttr<CUDASharedAttr>() ||
+           VD->getType()->isCUDADeviceBuiltinSurfaceType() ||
+           VD->getType()->isCUDADeviceBuiltinTextureType();
+  }
+
+  const auto *FD = cast<FunctionDecl>(D);
+  // Device-only functions are the only things we skip on the host.
+  if (!LangOpts.CUDAIsDevice)
+    return FD->hasAttr<CUDAHostAttr>() || !FD->hasAttr<CUDADeviceAttr>();
+
+  // Non-constexpr non-lambda implicit host device functions are not emitted
+  // unless they are used on device side.
+  return (FD->hasAttr<CUDADeviceAttr>() &&
+          !(LangOpts.OffloadImplicitHostDeviceTemplates &&
+            hasImplicitAttr<CUDAHostAttr>(FD) &&
+            hasImplicitAttr<CUDADeviceAttr>(FD) && !FD->isConstexpr() &&
+            !isLambdaCallOperator(FD) &&
+            !CUDAImplicitHostDeviceFunUsedByDevice.count(FD))) ||
+         FD->hasAttr<CUDAGlobalAttr>() ||
+         (LangOpts.HIPStdPar && !FD->hasAttr<CUDAHostAttr>());
+}
+
 void ASTContext::forEachMultiversionedFunctionVersion(
     const FunctionDecl *FD,
     llvm::function_ref<void(FunctionDecl *)> Pred) const {
@@ -13642,13 +14073,13 @@ size_t ASTContext::getSideTableAllocatedMemory() const {
          llvm::capacity_in_bytes(KeyFunctions) +
          llvm::capacity_in_bytes(ObjCImpls) +
          llvm::capacity_in_bytes(BlockVarCopyInits) +
-         llvm::capacity_in_bytes(DeclAttrs) +
+         DeclAttrAllocator.getTotalMemory() +
          llvm::capacity_in_bytes(TemplateOrInstantiation) +
          llvm::capacity_in_bytes(InstantiatedFromUsingDecl) +
          llvm::capacity_in_bytes(InstantiatedFromUsingShadowDecl) +
          llvm::capacity_in_bytes(InstantiatedFromUnnamedFieldDecl) +
          llvm::capacity_in_bytes(OverriddenMethods) +
-         llvm::capacity_in_bytes(Types) +
+         llvm::capacity_in_bytes(RecordTypes) +
          llvm::capacity_in_bytes(VariableArrayTypes);
 }
 
@@ -13848,6 +14279,9 @@ void ASTContext::setClassMaybeNeedsVectorDeletingDestructor(
 MangleNumberingContext &
 ASTContext::getManglingNumberContext(const DeclContext *DC) {
   assert(LangOpts.CPlusPlus);  // We don't need mangling numbers for plain C.
+  // Reopened namespaces share a mangling context so that declarations in
+  // different namespace blocks do not receive duplicate mangling numbers.
+  DC = DC->getPrimaryContext();
   std::unique_ptr<MangleNumberingContext> &MCtx = MangleNumberingContexts[DC];
   if (!MCtx)
     MCtx = createMangleNumberingContext();
@@ -14646,6 +15080,17 @@ static QualType getCommonNonSugarTypeNode(const ASTContext &Ctx, const Type *X,
     return Ctx.getConstantMatrixType(getCommonElementType(Ctx, MX, MY),
                                      MX->getNumRows(), MX->getNumColumns());
   }
+  case Type::CooperativeMatrix: {
+    const auto *MX = cast<CooperativeMatrixType>(X),
+               *MY = cast<CooperativeMatrixType>(Y);
+    assert(MX->getScope() == MY->getScope());
+    assert(MX->getNumRows() == MY->getNumRows());
+    assert(MX->getNumColumns() == MY->getNumColumns());
+    assert(MX->getUse() == MY->getUse());
+    return Ctx.getCooperativeMatrixType(getCommonElementType(Ctx, MX, MY),
+                                        MX->getScope(), MX->getNumRows(),
+                                        MX->getNumColumns(), MX->getUse());
+  }
   case Type::DependentSizedMatrix: {
     const auto *MX = cast<DependentSizedMatrixType>(X),
                *MY = cast<DependentSizedMatrixType>(Y);
@@ -14800,6 +15245,7 @@ static QualType getCommonSugarTypeNode(const ASTContext &Ctx, const Type *X,
     CANONICAL_TYPE(ConstantArray)
     CANONICAL_TYPE(ArrayParameter)
     CANONICAL_TYPE(ConstantMatrix)
+    CANONICAL_TYPE(CooperativeMatrix)
     CANONICAL_TYPE(Enum)
     CANONICAL_TYPE(ExtVector)
     CANONICAL_TYPE(FunctionNoProto)
@@ -15378,6 +15824,46 @@ ASTContext::filterFunctionTargetAttrs(const TargetAttr *TD) const {
     return !Target->isValidFeatureName(StringRef{Feat}.substr(1));
   });
   return ParsedAttr;
+}
+
+const llvm::StringMap<bool> &
+ASTContext::getFunctionFeatureMap(const FunctionDecl *FD) const {
+  return getFunctionFeatureMap(GlobalDecl().getWithDecl(FD));
+}
+
+const llvm::StringMap<bool> &
+ASTContext::getFunctionFeatureMap(GlobalDecl GD) const {
+  const auto *FD = GD.getDecl() ? GD.getDecl()->getAsFunction() : nullptr;
+  if (!FD || !FD->hasAttrs())
+    return Target->getTargetOpts().FeatureMap;
+
+  const Attr *FeatureAttr;
+  StringRef FeatureText;
+  if (const auto *TargetAttribute = FD->getAttr<TargetAttr>()) {
+    FeatureAttr = TargetAttribute;
+    FeatureText = TargetAttribute->getFeaturesStr();
+  } else if (const auto *Specific = FD->getAttr<CPUSpecificAttr>()) {
+    FeatureAttr = Specific;
+    FeatureText = Specific->getCPUName(GD.getMultiVersionIndex())->getName();
+  } else if (const auto *Clones = FD->getAttr<TargetClonesAttr>()) {
+    FeatureAttr = Clones;
+    FeatureText = Clones->getFeatureStr(GD.getMultiVersionIndex());
+  } else if (const auto *Version = FD->getAttr<TargetVersionAttr>()) {
+    FeatureAttr = Version;
+    FeatureText = Version->getName();
+  } else {
+    return Target->getTargetOpts().FeatureMap;
+  }
+
+  auto Key = std::make_pair(FeatureText, unsigned(FeatureAttr->getKind()));
+  auto It = FunctionFeatureMaps.find(Key);
+  if (It != FunctionFeatureMaps.end())
+    return *It->second;
+
+  auto FeatureMap = std::make_unique<llvm::StringMap<bool>>();
+  getFunctionFeatureMap(*FeatureMap, GD);
+  return *FunctionFeatureMaps.try_emplace(Key, std::move(FeatureMap))
+              .first->second;
 }
 
 void ASTContext::getFunctionFeatureMap(llvm::StringMap<bool> &FeatureMap,
@@ -15976,13 +16462,15 @@ private:
 
     const uint64_t DeclaredSizeInBits = Field->getBitWidthValue();
 
-    // Handle over-sized bitfields:
-    //   unsigned char a : 12;
-    // In this case, DeclaredSizeInBits is 12, but the actually occupied bit
-    // size is 8, while the remaining 4 bits are padding.
+    // Oversized bit-fields (declared width larger than the field type) occupy
+    // only the type's width. The extra declared bits are padding and follow
+    // the occupied bits (Itanium C++ ABI §2.4, II.1(b)).
+    // In case where the bitfield can only have values with a range smaller than
+    // the one declared, e.g. bool a : 5 or _BitInt(5) b : 6, the remaining bits
+    // within the bitfield are for sign or zero extension. These are considered
+    // occupied as well.
     const uint64_t OccupiedSizeInBits =
-        std::min(DeclaredSizeInBits,
-                 static_cast<uint64_t>(Ctx.getIntWidth(Field->getType())));
+        std::min(DeclaredSizeInBits, Ctx.getTypeSize(Field->getType()));
 
     if (Ctx.getTargetInfo().isLittleEndian()) {
       OccuppiedIntervals.push_back(
@@ -16000,14 +16488,8 @@ private:
     // the partially occupied bytes in either end, if present, their bit
     // intervals need to be adjusted so that they count from the MSB instead.
     //
-    // FIXME: For over-sized bitfields in BE, Clang allocates padding bits
-    // before the occupied bits. This violates the ABI rules, which say that
-    // padding should be allocated after, regardless of endianness (Itanium C++
-    // ABI §2.4, II.1(b)). The current code accommodates for Clang's current
-    // behaviour though, and bumps Start forward to skip the leading padding
-    // bits.
-    const uint64_t Start =
-        StartBitOffset + DeclaredSizeInBits - OccupiedSizeInBits;
+    // Occupied bits are allocated first, and any padding follows them.
+    const uint64_t Start = StartBitOffset;
     const uint64_t End = Start + OccupiedSizeInBits;
     const uint64_t CharWidth = Ctx.getCharWidth();
 

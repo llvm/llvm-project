@@ -449,7 +449,8 @@ void Operator::populateTypeInferenceInfo(
 
   // This vector represents the type inference graph, with one node for each
   // operation result. The nth element is the node for the nth result.
-  SmallVector<ResultTypeInference> inference(getNumResults(), {});
+  SmallVector<ResultTypeInference> inference(getNumResults(),
+                                             llvm::for_overwrite);
 
   // For all results whose types are buildable, initialize their type inference
   // nodes with an edge to themselves. Mark those nodes are fully-inferred.
@@ -667,8 +668,8 @@ void Operator::populateOpStructure() {
   }
 
   // Handle derived attributes.
-  for (const auto &val : def.getValues()) {
-    if (auto *record = dyn_cast<llvm::RecordRecTy>(val.getType())) {
+  for (const llvm::RecordVal *val : def.getAllValues()) {
+    if (auto *record = dyn_cast<llvm::RecordRecTy>(val->getType())) {
       if (!record->isSubClassOf(attrClass))
         continue;
       if (!record->isSubClassOf(derivedAttrClass))
@@ -680,8 +681,8 @@ void Operator::populateOpStructure() {
             def.getLoc(),
             "unsupported attribute modelling, only single class expected");
       }
-      attributes.push_back({cast<StringInit>(val.getNameInit())->getValue(),
-                            Attribute(cast<DefInit>(val.getValue()))});
+      attributes.push_back({cast<StringInit>(val->getNameInit())->getValue(),
+                            Attribute(cast<DefInit>(val->getValue()))});
     }
   }
 

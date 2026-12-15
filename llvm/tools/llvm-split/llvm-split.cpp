@@ -25,6 +25,7 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/InitLLVM.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/Support/ToolOutputFile.h"
@@ -244,19 +245,20 @@ Error runSplitModuleByCategory(std::unique_ptr<Module> M) {
 
 int main(int argc, char **argv) {
   InitLLVM X(argc, argv);
+  InitializeAllTargets();
+  InitializeAllTargetMCs();
 
-  LLVMContext Context;
   SMDiagnostic Err;
+  cl::LibraryOptionsContext Options;
   cl::HideUnrelatedOptions({&SplitCategory, &getColorCategory()});
-  cl::ParseCommandLineOptions(argc, argv, "LLVM module splitter\n");
+  cl::parseCommandLineOptions(Options, ArrayRef(argv, argc),
+                              "LLVM module splitter\n");
 
+  LLVMContext Context(&Options);
   Triple TT(MTriple);
 
   std::unique_ptr<TargetMachine> TM;
   if (!MTriple.empty()) {
-    InitializeAllTargets();
-    InitializeAllTargetMCs();
-
     std::string Error;
     const Target *T = TargetRegistry::lookupTarget(TT, Error);
     if (!T) {
@@ -265,6 +267,7 @@ int main(int argc, char **argv) {
     }
 
     TargetOptions Options;
+    Options.MCOptions.LibraryOptions = &Context.getLibraryOptions();
     TM = std::unique_ptr<TargetMachine>(T->createTargetMachine(
         TT, MCPU, /*FS*/ "", Options, std::nullopt, std::nullopt));
   }

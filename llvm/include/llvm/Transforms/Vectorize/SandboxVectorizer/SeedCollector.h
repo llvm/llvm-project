@@ -71,7 +71,8 @@ public:
     auto It = llvm::find(*this, I);
     assert(It != end() && "Instruction not in the bundle!");
     auto Idx = It - begin();
-    setUsed(Idx, 1, /*VerifyUnused=*/false);
+    if (!isUsed(Idx))
+      setUsed(Idx, 1, /*VerifyUnused=*/false);
   }
 
   void setUsed(unsigned ElementIdx, unsigned Sz = 1, bool VerifyUnused = true) {
@@ -197,12 +198,13 @@ class SeedContainer {
   DenseMap<Instruction *, SeedBundle *> SeedLookupMap;
 
   ScalarEvolution &SE;
+  unsigned BundleSizeLimit;
 
   template <typename LoadOrStoreT>
   KeyT getKey(LoadOrStoreT *LSI, bool AllowDiffTypes) const;
 
 public:
-  SeedContainer(ScalarEvolution &SE) : SE(SE) {}
+  LLVM_ABI SeedContainer(ScalarEvolution &SE);
 
   class iterator {
     BundleMapT *Map = nullptr;

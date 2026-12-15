@@ -195,10 +195,6 @@ struct __string_impl_base {
   __type_name_to_string(__type_name_t __v) _NOEXCEPT {
     return __v;
   }
-  _LIBCPP_HIDE_FROM_ABI _LIBCPP_ALWAYS_INLINE _LIBCPP_CONSTEXPR static __type_name_t
-  __string_to_type_name(const char* __v) _NOEXCEPT {
-    return __v;
-  }
 };
 
 struct __unique_impl : __string_impl_base {
@@ -221,10 +217,19 @@ struct __non_unique_impl : __string_impl_base {
     return __hash;
   }
   _LIBCPP_HIDE_FROM_ABI _LIBCPP_ALWAYS_INLINE static bool __eq(__type_name_t __lhs, __type_name_t __rhs) _NOEXCEPT {
-    return __lhs == __rhs || __builtin_strcmp(__lhs, __rhs) == 0;
+    // Internal linkage types (marked with '*') cannot compare equal via strcmp.
+    // They are only equal if they refer to the same RTTI object.
+    return __lhs == __rhs || (__lhs[0] != '*' && __builtin_strcmp(__lhs, __rhs) == 0);
   }
   _LIBCPP_HIDE_FROM_ABI _LIBCPP_ALWAYS_INLINE static bool __lt(__type_name_t __lhs, __type_name_t __rhs) _NOEXCEPT {
-    return __builtin_strcmp(__lhs, __rhs) < 0;
+    int __r = __builtin_strcmp(__lhs, __rhs);
+    if (__r != 0)
+      return __r < 0;
+    // Internal linkage types (marked with '*') are ordered via pointer address.
+    if (__lhs[0] == '*') {
+      return reinterpret_cast<uintptr_t>(__lhs) < reinterpret_cast<uintptr_t>(__rhs);
+    }
+    return false;
   }
 };
 
@@ -233,9 +238,6 @@ struct __non_unique_arm_rtti_bit_impl {
 
   _LIBCPP_HIDE_FROM_ABI _LIBCPP_ALWAYS_INLINE static const char* __type_name_to_string(__type_name_t __v) _NOEXCEPT {
     return reinterpret_cast<const char*>(__v & ~__non_unique_rtti_bit::value);
-  }
-  _LIBCPP_HIDE_FROM_ABI _LIBCPP_ALWAYS_INLINE static __type_name_t __string_to_type_name(const char* __v) _NOEXCEPT {
-    return reinterpret_cast<__type_name_t>(__v);
   }
 
   _LIBCPP_HIDE_FROM_ABI _LIBCPP_ALWAYS_INLINE static size_t __hash(__type_name_t __v) _NOEXCEPT {
@@ -304,12 +306,11 @@ protected:
 
   _LIBCPP_DISABLE_POINTER_FIELD_PROTECTION __impl::__type_name_t __type_name;
 
-  _LIBCPP_HIDE_FROM_ABI explicit type_info(const char* __n) : __type_name(__impl::__string_to_type_name(__n)) {}
-
 public:
   virtual ~type_info();
   [[__nodiscard__]] _LIBCPP_HIDE_FROM_ABI const char* name() const _NOEXCEPT {
-    return __impl::__type_name_to_string(__type_name);
+    const char* __str = __impl::__type_name_to_string(__type_name);
+    return __str[0] == '*' ? __str + 1 : __str;
   }
 
   [[__nodiscard__]] _LIBCPP_HIDE_FROM_ABI bool before(const type_info& __arg) const _NOEXCEPT {
