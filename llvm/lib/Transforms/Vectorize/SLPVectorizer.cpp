@@ -838,7 +838,7 @@ public:
         : UserTE(UserTE), EdgeIdx(EdgeIdx) {}
     /// The user TreeEntry.
     TreeEntry *UserTE = nullptr;
-    /// The operand index of the use.
+    /// The operand index of the use, or a unique index of a root with no user.
     unsigned EdgeIdx = UINT_MAX;
 #ifndef NDEBUG
     friend inline raw_ostream &operator<<(raw_ostream &OS,
@@ -3512,8 +3512,7 @@ private:
       Shared.MustGather.insert_range(VL);
     }
 
-    if (UserTreeIdx.UserTE)
-      Last->UserTreeIndex = UserTreeIdx;
+    Last->UserTreeIndex = UserTreeIdx;
     return Last;
   }
 
@@ -5033,8 +5032,8 @@ private:
                                                   ScheduleBundle &Bundle,
                                                   bool ModelsSelectOperands) {
       assert(!getScheduleCopyableData(EI, I) && "already in the map");
-      assert((!ModelsSelectOperands || !EI.UserTE) &&
-             "Only the root copyables may use the operands.");
+      assert((!ModelsSelectOperands || (!EI.UserTE && isa<SelectInst>(I))) &&
+             "Only root select copyables may model operands.");
       ScheduleCopyableData *CD =
           ScheduleCopyableDataMap
               .try_emplace(
@@ -5154,10 +5153,12 @@ private:
           }
         }
         for (Instruction *Op : CD->getModelOperands()) {
-          auto &Users = ScheduleCopyableDataMapByUsers[Op];
-          Users.remove(CD);
-          if (Users.empty())
-            ScheduleCopyableDataMapByUsers.erase(Op);
+          auto It = ScheduleCopyableDataMapByUsers.find(Op);
+          if (It == ScheduleCopyableDataMapByUsers.end())
+            continue;
+          It->second.remove(CD);
+          if (It->second.empty())
+            ScheduleCopyableDataMapByUsers.erase(It);
         }
         ScheduleCopyableDataMap.erase(std::make_pair(EI, I));
       }
@@ -7036,14 +7037,20 @@ BoUpSLP::LoadsState BoUpSLP::canVectorizeLoads(
         case LoadsState::Gather:
           llvm_unreachable("Gathers are not added to States");
         }
-        SmallVector<int> ShuffleMask(VL.size());
-        const unsigned SliceIdx = SliceStart / VF;
-        for (int Idx : seq<int>(VL.size()))
-          ShuffleMask[Idx] = Idx / VF == SliceIdx ? VL.size() + Idx % VF : Idx;
-        if (SliceStart > 0)
-          VecLdCost +=
-              getShuffleCost(TTI, TTI::SK_InsertSubvector, VecTy, CostKind,
-                             ShuffleMask, SliceStart, SubVecTy);
+        if (SliceStart == 0)
+          continue;
+        const unsigned Scale = getNumElements(ScalarTy);
+        const unsigned VecVF = VL.size() * Scale;
+        const unsigned SubVecVF = SliceVF * Scale;
+        const unsigned InsertIndex = SliceStart * Scale;
+        SmallVector<int> ShuffleMask(VecVF);
+        std::iota(ShuffleMask.begin(), ShuffleMask.end(), 0);
+        std::iota(std::next(ShuffleMask.begin(), InsertIndex),
+                  std::next(ShuffleMask.begin(), InsertIndex + SubVecVF),
+                  VecVF);
+        VecLdCost +=
+            getShuffleCost(TTI, TTI::SK_InsertSubvector, VecTy, CostKind,
+                           ShuffleMask, InsertIndex, SubVecTy);
       }
       // If masked gather cost is higher - better to vectorize, so
       // consider it as a gather node. It will be better estimated
@@ -11160,15 +11167,15 @@ class InstructionsCompatibilityAnalysis {
     // freeze(V) refines V.
     if (MainOpcode == Instruction::Freeze)
       return {V};
-    // The false value of an or-like select is reduced separately.
-    if (S.hasOrLikeSelectCopyables()) {
-      auto *SI = cast<SelectInst>(V);
-      return {SI->getCondition(), SI->getTrueValue(),
-              Constant::getNullValue(SI->getType())};
-    }
     // select(true, V, poison) == select(false, poison, V) ==
     // select(true, V, V) == V.
     if (MainOpcode == Instruction::Select) {
+      // The false value of an or-like select is reduced separately.
+      if (S.hasOrLikeSelectCopyables()) {
+        auto *SI = cast<SelectInst>(V);
+        return {SI->getCondition(), SI->getTrueValue(),
+                Constant::getNullValue(SI->getType())};
+      }
       const bool InTrue = S.hasCopyableOp(1);
       const bool InFalse = S.hasCopyableOp(2);
       assert((InTrue || InFalse) && "Expected select copyable arm.");
@@ -12461,7 +12468,8 @@ void BoUpSLP::tryToVectorizeSplatGatheredScalars() {
       if (!Analysis.buildInstructionsState(Group.getArrayRef(), *this))
         continue;
       unsigned PrevSize = Candidate.VectorizableTree.size();
-      buildTreeRec(Group.getArrayRef(), 0, EdgeInfo());
+      // Copyable schedule data is keyed by edge, so each root needs its own.
+      buildTreeRec(Group.getArrayRef(), 0, EdgeInfo(nullptr, PrevSize));
       if (PrevSize == Candidate.VectorizableTree.size())
         continue;
       TreeEntry *NewRoot = Candidate.VectorizableTree[PrevSize].get();
@@ -12804,30 +12812,17 @@ BoUpSLP::getScalarsVectorizationLegality(ArrayRef<Value *> VL, unsigned Depth,
   // Only or-like selects can be both reduction operations and reduced values.
   // Model them as copyable lanes of a non-reduction select at the root.
   if (Candidate.isReductionTree() && any_of(VL, IsRdxOp)) {
-    SelectInst *MainOp = nullptr;
-    auto IsCompatibleSelect = [&](Value *V) {
-      auto *Sel = dyn_cast<SelectInst>(V);
-      if (!Sel)
-        return false;
-      bool HasZeroFalseValue = match(Sel->getFalseValue(), m_Zero());
-      if (IsRdxOp(V))
-        return !HasZeroFalseValue;
-      // Only the main op can keep a non-zero false value.
-      if (MainOp && HasZeroFalseValue)
-        return true;
-      if (MainOp && !match(MainOp->getFalseValue(), m_Zero()))
-        return false;
-      MainOp = Sel;
-      return true;
-    };
-    if (UserTreeIdx.UserTE || RegionEntry ||
-        S.getOpcode() != Instruction::Select ||
-        S.areInstructionsWithCopyableElements() ||
-        !all_of(VL, IsCompatibleSelect) || !MainOp) {
-      LLVM_DEBUG(dbgs() << "SLP: Gathering due to gathered scalar.\n");
+    InstructionsState OrLikeS =
+        !UserTreeIdx.UserTE && !RegionEntry &&
+                S.getOpcode() == Instruction::Select &&
+                !S.areInstructionsWithCopyableElements()
+            ? InstructionsState::getOrLikeSelect(VL, IsRdxOp)
+            : InstructionsState::invalid();
+    if (!OrLikeS) {
+      LLVM_DEBUG(dbgs() << "SLP: No compatible select reduction root.\n");
       return ScalarsVectorizationLegality(S, /*IsLegal=*/false);
     }
-    S = InstructionsState::getOrLikeSelect(MainOp);
+    S = OrLikeS;
   }
 
   return ScalarsVectorizationLegality(S, /*IsLegal=*/true,
@@ -24270,27 +24265,26 @@ void BoUpSLP::setInsertPointAfterBundle(const TreeEntry *E) {
 }
 
 bool BoUpSLP::canFreezeOrLikeCmpOps() const {
-  if (Candidate.VectorizableTree.empty())
-    return false;
   const TreeEntry &RootTE = Candidate.getRootNode();
   if (RootTE.State != TreeEntry::Vectorize ||
       RootTE.CombinedOp != TreeEntry::NotCombinedOp ||
       RootTE.getOpcode() != Instruction::Select ||
       Shared.TransformedToGatherNodes.contains(&RootTE))
     return false;
-  auto IsValidCmpEntry = [&](const TreeEntry *TE) {
-    return TE->State == TreeEntry::Vectorize &&
-           TE->getOpcode() == Instruction::ICmp &&
-           !Shared.DeletedNodes.contains(TE) &&
+  auto IsLive = [&](const TreeEntry *TE) {
+    return !Shared.DeletedNodes.contains(TE) &&
            !Shared.TransformedToGatherNodes.contains(TE);
   };
+  auto IsValidCmpEntry = [&](const TreeEntry *TE) {
+    return TE->State == TreeEntry::Vectorize &&
+           TE->getOpcode() == Instruction::ICmp && IsLive(TE);
+  };
   const TreeEntry *CondTE = getOperandEntry(&RootTE, 0);
-  if (CondTE->State == TreeEntry::SplitVectorize &&
-      !Shared.DeletedNodes.contains(CondTE) &&
-      !Shared.TransformedToGatherNodes.contains(CondTE))
-    return all_of(CondTE->CombinedEntriesWithIndices, [&](const auto &P) {
-      return IsValidCmpEntry(Candidate.VectorizableTree[P.first].get());
-    });
+  if (CondTE->State == TreeEntry::SplitVectorize)
+    return IsLive(CondTE) &&
+           all_of(CondTE->CombinedEntriesWithIndices, [&](const auto &P) {
+             return IsValidCmpEntry(Candidate.VectorizableTree[P.first].get());
+           });
   return IsValidCmpEntry(CondTE);
 }
 
@@ -28358,13 +28352,8 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
   versionBlocksForRuntimeChecks();
 
   // Freeze once per compared value to keep the conditions mutually exclusive.
-  for (auto &[CmpOp, Fr] : Candidate.OrLikeFreezes) {
-    if (auto *CmpOpI = dyn_cast<Instruction>(CmpOp))
-      Builder.SetInsertPoint(*CmpOpI->getInsertionPointAfterDef());
-    else
-      Builder.SetInsertPoint(F->getEntryBlock().getFirstInsertionPt());
-    Fr = Builder.CreateFreeze(CmpOp, CmpOp->getName() + ".fr");
-  }
+  for (auto &[CmpOp, Fr] : Candidate.OrLikeFreezes)
+    Fr = createFreezeAfterDef(Builder, CmpOp, *F, CmpOp->getName() + ".fr");
 
   if (ReductionRoot)
     Builder.SetInsertPoint(ReductionRoot->getIterator());
@@ -28596,14 +28585,8 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
         if (isa<FreezeInst>(S))
           continue;
         Value *&FrozenS = FrozenScalars.try_emplace(S).first->second;
-        if (!FrozenS) {
-          IRBuilderBase::InsertPointGuard Guard(Builder);
-          if (auto *I = dyn_cast<Instruction>(S))
-            Builder.SetInsertPoint(*I->getInsertionPointAfterDef());
-          else
-            Builder.SetInsertPoint(F->getEntryBlock().getFirstInsertionPt());
-          FrozenS = Builder.CreateFreeze(S);
-        }
+        if (!FrozenS)
+          FrozenS = createFreezeAfterDef(Builder, S, *F);
         IE->setOperand(1, FrozenS);
       }
       Sh->replaceAllUsesWith(RHS);
@@ -29334,10 +29317,12 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
           // Dropped narrowed reduction chain instructions and the or-like
           // selects, modeled as copyables of the root node, may still use
           // non-root scalars; such uses must be cleared as well.
-          none_of(I->users(), [&](User *U) {
-            return Candidate.NarrowedChainInsts.contains(U) ||
-                   Candidate.getRootNode().isCopyableElement(U);
-          }))
+          ((Candidate.NarrowedChainInsts.empty() &&
+            !Candidate.getRootNode().hasCopyableElements()) ||
+           (!I->hasNUsesOrMore(UsesLimit) && none_of(I->users(), [&](User *U) {
+             return Candidate.NarrowedChainInsts.contains(U) ||
+                    Candidate.getRootNode().isCopyableElement(U);
+           }))))
         continue;
       SmallVector<SelectInst *> LogicalOpSelects;
       I->replaceUsesWithIf(PoisonValue::get(I->getType()), [&](Use &U) {
@@ -31990,7 +31975,7 @@ bool SLPVectorizerPass::runImpl(Function &F, ScalarEvolution *SE_,
                                 AssumptionCache *AC_, DemandedBits *DB_,
                                 OptimizationRemarkEmitter *ORE_) {
   Opts = &getVectorizeOptions(F);
-  if (!Opts->vectorize_slp)
+  if (!Opts->vectorize_slp || F.hasMetadata("llvm.slp.disable"))
     return false;
   SE = SE_;
   TTI = TTI_;
@@ -33939,6 +33924,17 @@ public:
     });
   }
 
+  /// Returns true if the matched reduction flattened fsub/fneg or or-like
+  /// select links and can be retried with those links kept as leaves.
+  bool hasFlattenedLinks() const {
+    return (HasOrLikeRdxOps && !isa<SelectInst>(ReductionRoot)) ||
+           (RdxKind == RecurKind::FAdd && hasFlattenedNegations());
+  }
+
+  /// Returns true if the matched reduction has unfrozen compared values in
+  /// flattened or-like select chains.
+  bool hasUnfrozenOrLikeCmpOps() const { return !UnfrozenOrLikeCmpOps.empty(); }
+
   bool matchReductionForOperands() {
     // Analyze "regular" integer/FP types for reductions - no target-specific
     // types or pointers.
@@ -34082,26 +34078,25 @@ public:
     return !isa<Instruction>(P.front()) || isa<LoadInst>(P.front());
   }
 
-  /// Try to find a reduction tree. If \p FlattenNegations is false, the
-  /// reassociable fsub/fneg links of an fadd chain are not flattened (they are
-  /// leaves of the reduction).
+  /// Try to find a reduction tree. If \p FlattenLinks is false, the
+  /// reassociable fsub/fneg and or-like select links are kept as leaves.
   bool matchAssociativeReduction(BoUpSLP &R, Instruction *Root,
                                  ScalarEvolution &SE, DominatorTree &DT,
                                  const DataLayout &DL,
                                  const TargetTransformInfo &TTI,
                                  const TargetLibraryInfo &TLI,
-                                 bool FlattenNegations = true) {
+                                 bool FlattenLinks = true) {
     RdxKind = getRdxKind(Root);
     // A reassociable fsub root is a flattened link of an fadd reduction: its
     // subtracted operand enters with a flipped sign. Without the flattening
     // there is no reduction to match. (An fneg is not a reduction candidate.)
-    const bool IsNegatedRoot = RdxKind == RecurKind::None &&
+    const bool IsNegatedRoot = FlattenLinks && RdxKind == RecurKind::None &&
                                Root->getOpcode() == Instruction::FSub &&
                                isFlattenableNegation(Root);
     if (IsNegatedRoot)
       RdxKind = RecurKind::FAdd;
     const bool IsOrLikeRoot =
-        RdxKind == RecurKind::None && isa<SelectInst>(Root) &&
+        FlattenLinks && RdxKind == RecurKind::None && isa<SelectInst>(Root) &&
         isOrLikeSelect(Root, DL, Opts.slp_recursion_max_depth);
     if (IsOrLikeRoot)
       RdxKind = RecurKind::Or;
@@ -34132,10 +34127,11 @@ public:
     // flattened with a flipped sign on the subtracted operand: the leaves,
     // reduced through such links, are subtracted in the final combine.
     // Ordered reductions keep their accumulation order and are excluded.
-    bool TrackSign = FlattenNegations && RdxKind == RecurKind::FAdd &&
+    bool TrackSign = FlattenLinks && RdxKind == RecurKind::FAdd &&
                      RK == ReductionOrdering::Unordered;
-    const bool CanHaveOrLikeSelects =
-        RdxKind == RecurKind::Or && Ty->isIntegerTy() && !Ty->isIntegerTy(1);
+    const bool CanHaveOrLikeSelects = FlattenLinks &&
+                                      RdxKind == RecurKind::Or &&
+                                      Ty->isIntegerTy() && !Ty->isIntegerTy(1);
     bool AllowUnfrozenOrLike =
         CanHaveOrLikeSelects && RK == ReductionOrdering::Unordered;
     // The leaf signs are modeled per value. If they cannot be modeled this way
@@ -34220,13 +34216,9 @@ public:
       auto IsChainLink = [&](Instruction *I) {
         if (getRdxKind(I) == RdxKind)
           return true;
-        if (CanHaveOrLikeSelects && isa<SelectInst>(I)) {
-          auto *Cmp = dyn_cast<ICmpInst>(I->getOperand(0));
-          return Cmp &&
-                 (AllowUnfrozenOrLike ||
-                  isGuaranteedNotToBeUndef(Cmp->getOperand(0), R.AC)) &&
-                 isOrLikeSelect(I, DL, Opts.slp_recursion_max_depth);
-        }
+        if (CanHaveOrLikeSelects && isa<SelectInst>(I))
+          return isOrLikeSelect(I, DL, Opts.slp_recursion_max_depth,
+                                !AllowUnfrozenOrLike, R.AC);
         return TrackSign && isFlattenableNegation(I);
       };
       // Checks if the operands of the \p TreeN instruction are also reduction
@@ -34237,12 +34229,12 @@ public:
               SmallVectorImpl<std::pair<Instruction *, bool>> &ReductionOps,
               ReductionOpsType &AllReductionOps, unsigned Level, bool Negated) {
             // Reduce select(C, X, Y) as select(C, X, 0) and continue through Y.
-            const bool IsOrLikeSel =
-                CanHaveOrLikeSelects && isa<SelectInst>(TreeN);
-            HasOrLikeRdxOps |= IsOrLikeSel;
-            if (IsOrLikeSel && AllowUnfrozenOrLike) {
+            auto *OrLikeSel =
+                CanHaveOrLikeSelects ? dyn_cast<SelectInst>(TreeN) : nullptr;
+            HasOrLikeRdxOps |= OrLikeSel != nullptr;
+            if (OrLikeSel && AllowUnfrozenOrLike) {
               Value *CmpOp =
-                  cast<ICmpInst>(TreeN->getOperand(0))->getOperand(0);
+                  cast<ICmpInst>(OrLikeSel->getCondition())->getOperand(0);
               if (CmpOp != LastNoundefCmpOp &&
                   !UnfrozenOrLikeCmpOps.contains(CmpOp)) {
                 if (isGuaranteedNotToBeUndef(CmpOp, R.AC)) {
@@ -34255,11 +34247,9 @@ public:
             }
             for (int I : reverse(seq<int>(getFirstOperandIndex(TreeN),
                                           getNumberOfOperands(TreeN)))) {
-              Value *EdgeVal;
-              if (IsOrLikeSel)
-                EdgeVal = I == 0 ? TreeN : TreeN->getOperand(2);
-              else
-                EdgeVal = getRdxOperand(TreeN, I);
+              Value *EdgeVal =
+                  OrLikeSel ? (I == 0 ? TreeN : OrLikeSel->getFalseValue())
+                            : getRdxOperand(TreeN, I);
               auto *EdgeInst = dyn_cast<Instruction>(EdgeVal);
               // The link may be an elidable cast round-trip; look through it to
               // continue the chain. It is dropped when the reduction is folded.
@@ -34396,39 +34386,11 @@ public:
         Restart = true;
       // Freezing only the vector operands is safe if no scalar use of the
       // chain or its compares survives.
-      if (!Restart && !UnfrozenOrLikeCmpOps.empty()) {
-        auto IsFreezableCmpOp = [](Value *CmpOp) {
-          if (isa<Constant, ExtractElementInst>(CmpOp))
-            return false;
-          auto *CmpOpI = dyn_cast<Instruction>(CmpOp);
-          return !CmpOpI || CmpOpI->getInsertionPointAfterDef().has_value();
-        };
-        auto CanFreeze = [&]() {
-          if (RK != ReductionOrdering::Unordered ||
-              !all_of(UnfrozenOrLikeCmpOps, IsFreezableCmpOp))
-            return false;
-          SmallPtrSet<Value *, 8> AllVals;
-          for (Value *V : ReducedValsCandidates) {
-            auto *Sel = dyn_cast<SelectInst>(V);
-            if (!Sel || Sel->getParent() != OrLikeChainBB ||
-                (Sel != Root && !Sel->hasOneUse()) ||
-                (!Visited.contains(Sel) &&
-                 !match(Sel->getFalseValue(), m_Zero())) ||
-                !AllVals.insert(Sel).second)
-              return false;
-            auto *Cmp = dyn_cast<ICmpInst>(Sel->getCondition());
-            if (!Cmp || !UnfrozenOrLikeCmpOps.contains(Cmp->getOperand(0)))
-              return false;
-          }
-          return all_of(ReducedValsCandidates, [&](Value *V) {
-            Value *Cmp = cast<SelectInst>(V)->getCondition();
-            return Cmp->hasOneUse() || all_of(Cmp->users(), [&](User *U) {
-                     return AllVals.contains(U);
-                   });
-          });
-        };
-        Restart = !CanFreeze();
-      }
+      if (!Restart && !UnfrozenOrLikeCmpOps.empty())
+        Restart =
+            RK != ReductionOrdering::Unordered ||
+            !canFreezeOrLikeChain(Root, OrLikeChainBB, ReducedValsCandidates,
+                                  Visited, UnfrozenOrLikeCmpOps.getArrayRef());
       if (Restart)
         continue;
       // InstCombine may pack same-kind binops under a zext, hiding the
@@ -35208,10 +35170,13 @@ public:
 
   /// Attempt to vectorize the tree found by matchAssociativeReduction.
   /// \p IsSeedRoot allows vectorizing the groups at the minimum vector
-  /// factor. Set for single-use seed-level roots only.
+  /// factor. Set for single-use seed-level roots only. If \p KeepInnerRoots
+  /// is true, failure marks only the root as analyzed so inner sub-chains can
+  /// still be tried.
   Value *tryToReduce(BoUpSLP &V, const DataLayout &DL, TargetTransformInfo *TTI,
                      const TargetLibraryInfo &TLI, AssumptionCache *AC,
-                     DominatorTree &DT, LoopInfo &LI, bool IsSeedRoot = false) {
+                     DominatorTree &DT, LoopInfo &LI, bool IsSeedRoot = false,
+                     bool KeepInnerRoots = false) {
     constexpr unsigned RegMaxNumber = 4;
     const unsigned RedValsMaxNumber =
         (RK == ReductionOrdering::Ordered &&
@@ -35238,7 +35203,7 @@ public:
       // matchAssociativeReduction and may still be valid reduction roots on
       // their own; only the root is a dead end. For unordered reductions keep
       // marking every reduction op as analyzed.
-      if (RK == ReductionOrdering::Ordered) {
+      if (RK == ReductionOrdering::Ordered || KeepInnerRoots) {
         V.analyzedReductionRoot(cast<Instruction>(ReductionRoot));
       } else {
         for (ReductionOpsType &RdxOps : ReductionOps)
@@ -35358,11 +35323,11 @@ public:
     // nodes and thus requiring extract if fully vectorized in other trees.
     SmallPtrSet<Value *, 4> RequiredExtract;
     WeakTrackingVH VectorizedTree = nullptr;
-    // The flattened reduction may be abandoned and retried without the
-    // fsub/fneg flattening, where the same lists of reduced values may be
-    // profitable - they are not marked as analyzed.
+    // The flattened reduction may be abandoned and retried without flattening,
+    // where the same lists of reduced values may be profitable - they are not
+    // marked as analyzed.
     auto MarkAnalyzedVals = [&](ArrayRef<Value *> VL) {
-      if (!hasFlattenedNegations())
+      if (!hasFlattenedLinks())
         V.analyzedReductionVals(VL);
     };
     // Routes the emitted value by the sign of its group: negated parts are
@@ -35860,9 +35825,11 @@ public:
         auto MarkExternallyUsed = [&](Value *RdxVal) {
           LocalExternallyUsedValues.insert(RdxVal);
           // The scalar remainder needs the condition and true value.
-          if (IsOrLikeRdxVal(RdxVal))
-            LocalExternallyUsedValues.insert_range(
-                drop_end(cast<SelectInst>(RdxVal)->operand_values()));
+          if (IsOrLikeRdxVal(RdxVal)) {
+            auto *Sel = cast<SelectInst>(RdxVal);
+            LocalExternallyUsedValues.insert(Sel->getCondition());
+            LocalExternallyUsedValues.insert(Sel->getTrueValue());
+          }
         };
         for (unsigned Cnt = 0, Sz = ReducedVals.size(); Cnt < Sz; ++Cnt) {
           if (Cnt == I || (ShuffledExtracts && Cnt == I - 1))
@@ -35886,10 +35853,8 @@ public:
         V.computeMinimumValueSizes();
         InstructionCost TreeCost = V.calculateTreeCostAndTrimNonProfitable(
             VL, cast<Instruction>(ReductionRoot));
-        if (!UnfrozenOrLikeCmpOps.empty() && !V.canFreezeOrLikeCmpOps()) {
-          RejectTree();
+        if (!UnfrozenOrLikeCmpOps.empty() && !V.canFreezeOrLikeCmpOps())
           break;
-        }
         // A negated slice is subtracted in the final combine, it cannot be
         // accumulated lane-wise.
         const bool LoopAccCandidate =
@@ -36273,7 +36238,9 @@ public:
 
     if (!VectorizedTree && NegExtraReductions.empty() &&
         !HasRepeatedLeftovers) {
-      if (!UnfrozenOrLikeCmpOps.empty()) {
+      if (hasFlattenedLinks())
+        return nullptr;
+      if (!UnfrozenOrLikeCmpOps.empty() || KeepInnerRoots) {
         // An inner sub-chain may still vectorize as a whole without leftovers.
         V.analyzedReductionRoot(Root);
       } else if (!CheckForReusedReductionOps) {
@@ -37827,15 +37794,16 @@ bool SLPVectorizerPass::vectorizeHorReduction(
     if (HorRdx.matchAssociativeReduction(R, Inst, *SE, *DT, *DL, *TTI, *TLI)) {
       Value *Red =
           HorRdx.tryToReduce(R, *DL, TTI, *TLI, AC, *DT, *LI, IsSeedRoot);
-      // The chain with the flattened fsub/fneg links produced no vector part:
-      // retry with the fsub/fneg links as leaves, they may be vectorizable on
-      // their own.
-      if (!Red && HorRdx.hasFlattenedNegations()) {
+      // The chain with flattened links produced no vector part: retry with
+      // them as leaves, they may be vectorizable on their own.
+      if (!Red && HorRdx.hasFlattenedLinks() &&
+          !R.isAnalyzedReductionRoot(Inst)) {
         HorizontalReduction UnflattenedHorRdx(*Opts);
         if (UnflattenedHorRdx.matchAssociativeReduction(
-                R, Inst, *SE, *DT, *DL, *TTI, *TLI, /*FlattenNegations=*/false))
-          Red = UnflattenedHorRdx.tryToReduce(R, *DL, TTI, *TLI, AC, *DT, *LI,
-                                              IsSeedRoot);
+                R, Inst, *SE, *DT, *DL, *TTI, *TLI, /*FlattenLinks=*/false))
+          Red = UnflattenedHorRdx.tryToReduce(
+              R, *DL, TTI, *TLI, AC, *DT, *LI, IsSeedRoot,
+              /*KeepInnerRoots=*/HorRdx.hasUnfrozenOrLikeCmpOps());
       }
       if (Red) {
         if (Red != Inst)

@@ -19,6 +19,7 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/BitmaskEnum.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/IR/Instruction.h"
@@ -337,13 +338,11 @@ public:
         IsRegion(IsRegion) {}
   static InstructionsState invalid() { return {nullptr, nullptr}; }
 
-  /// Model or-like select(C, X, Y) lanes as select(C, X, 0).
-  static InstructionsState getOrLikeSelect(SelectInst *MainOp) {
-    assert(MainOp && "Expected select main op.");
-    InstructionsState S(MainOp, MainOp, /*HasCopyables=*/true);
-    S.HasOrLikeSelectCopyables = true;
-    return S;
-  }
+  /// Models or-like select(C, X, Y) lanes in \p VL as select(C, X, 0), where
+  /// \p IsRdxOp identifies the reduction selects. Returns an invalid state if
+  /// no compatible main select exists.
+  static InstructionsState getOrLikeSelect(ArrayRef<Value *> VL,
+                                           function_ref<bool(Value *)> IsRdxOp);
 
   /// Checks if the value is a copyable element.
   bool isCopyableElement(Value *V) const;

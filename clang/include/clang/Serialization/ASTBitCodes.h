@@ -422,6 +422,9 @@ enum UnhashedControlBlockRecordTypes {
 
   /// Record code for the indices of used VFSs.
   VFS_USAGE,
+
+  /// Record code for the keys an implicitly built module is validated against.
+  IMPLICIT_MODULES_VALIDATION_KEYS,
 };
 
 /// Record code for extension blocks.
@@ -754,6 +757,9 @@ enum ASTRecordTypes {
 
   /// Record code for the OpenMP 'requires' directives seen in the TU.
   OMP_REQUIRES_DECLS = 81,
+
+  /// Record code for mapped classes whose offload vtable marking was deferred.
+  OMP_DEFERRED_OFFLOAD_VTABLES = 82,
 };
 
 /// Record types used within a source manager block.

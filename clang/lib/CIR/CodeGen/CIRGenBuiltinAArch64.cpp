@@ -590,6 +590,10 @@ emitCommonNeonSISDBuiltinExpr(CIRGenFunction &cgf,
   case NEON::BI__builtin_neon_vqnegh_s16:
   case NEON::BI__builtin_neon_vqnegs_s32:
   case NEON::BI__builtin_neon_vqnegd_s64:
+  case NEON::BI__builtin_neon_vqdmulhh_s16:
+  case NEON::BI__builtin_neon_vqdmulhs_s32:
+  case NEON::BI__builtin_neon_vqrdmulhh_s16:
+  case NEON::BI__builtin_neon_vqrdmulhs_s32:
     break;
   }
 
@@ -1036,12 +1040,19 @@ static mlir::Value emitCommonNeonBuiltinExpr(
   case NEON::BI__builtin_neon_vcgtzq_v:
   case NEON::BI__builtin_neon_vcltz_v:
   case NEON::BI__builtin_neon_vcltzq_v:
-  case NEON::BI__builtin_neon_vclz_v:
-  case NEON::BI__builtin_neon_vclzq_v:
     cgf.cgm.errorNYI(expr->getSourceRange(),
                      std::string("unimplemented AArch64 builtin call: ") +
                          ctx.BuiltinInfo.getName(builtinID));
     return mlir::Value{};
+  case NEON::BI__builtin_neon_vclz_v:
+  case NEON::BI__builtin_neon_vclzq_v: {
+    // llvm.ctlz takes an i1 that says whether a zero input is poison. On
+    // AArch64, CLZ of zero is defined.
+    ops.push_back(cgf.getBuilder().getFalse(loc));
+    return emitNeonCall(cgf.cgm, cgf.getBuilder(),
+                        {vTy, cgf.getBuilder().getBoolTy()}, ops, "ctlz", vTy,
+                        loc);
+  }
   case NEON::BI__builtin_neon_vcvt_f32_v:
   case NEON::BI__builtin_neon_vcvtq_f32_v: {
     ops[0] = cgf.getBuilder().createBitcast(ops[0], ty);
@@ -1492,7 +1503,11 @@ static mlir::Value emitCommonNeonBuiltinExpr(
   case NEON::BI__builtin_neon_vqabs_v:
   case NEON::BI__builtin_neon_vqabsq_v:
   case NEON::BI__builtin_neon_vqneg_v:
-  case NEON::BI__builtin_neon_vqnegq_v: {
+  case NEON::BI__builtin_neon_vqnegq_v:
+  case NEON::BI__builtin_neon_vqdmulh_v:
+  case NEON::BI__builtin_neon_vqdmulhq_v:
+  case NEON::BI__builtin_neon_vqrdmulh_v:
+  case NEON::BI__builtin_neon_vqrdmulhq_v: {
     // Pick the signed/unsigned intrinsic when the builtin has both
     // (UnsignedAlts); otherwise there is a single intrinsic.
     unsigned intrinsic =
@@ -3936,6 +3951,7 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
                                          ty, loc);
   case NEON::BI__builtin_neon_vrbit_v:
   case NEON::BI__builtin_neon_vrbitq_v:
+    return emitNeonCall(cgm, builder, {ty}, ops, "bitreverse", ty, loc);
   case NEON::BI__builtin_neon_vmaxv_f16:
   case NEON::BI__builtin_neon_vmaxvq_f16:
   case NEON::BI__builtin_neon_vminv_f16:

@@ -1228,10 +1228,6 @@ static bool shouldJustCallCheckers(const Stmt *S, VisitKind K) {
   case Stmt::StmtExprClass:
     return false;
 
-  // Checkers are called manually with custom logic in this case
-  case Stmt::UnaryOperatorClass:
-    return false;
-
   // FIXME: Does not call checkers
   case Stmt::PseudoObjectExprClass:
     return false;
@@ -3745,7 +3741,7 @@ REGISTER_TRAIT_WITH_PROGRAMSTATE(LastEagerlyAssumeExprIfSuccessful,
                                  const Expr *)
 
 void ExprEngine::evalEagerlyAssumeBifurcation(ExplodedNodeSet &Dst,
-                                              ExplodedNodeSet &Src,
+                                              const ExplodedNodeSet &Src,
                                               const Expr *Ex) {
   for (ExplodedNode *Pred : Src) {
     const StackFrame *SF = Pred->getStackFrame();
