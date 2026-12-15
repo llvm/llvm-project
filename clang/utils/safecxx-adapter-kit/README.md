@@ -25,7 +25,7 @@ symbol and the crate name (`<prefix>_port`).
 
 | File | Contents |
 | --- | --- |
-| `kit.json` | Each function: whether it crosses the boundary (`bridged`) and why not; whether it fits a plain C interface (`c_path`); whether calls to it can be replayed (`replayable`); its shim and export symbols; its C parameters; and, for a returned borrow, the parameters it borrows from (`result_borrows_from`). Each type: `plain`, `opaque`, `deep` or neither. |
+| `kit.json` | Each function: whether it crosses the boundary (`bridged`) and why not; whether it fits a plain C interface (`c_path`); whether calls to it can be replayed (`replayable`); the report's `arithmetic` list (integer operations whose C++ meaning a port must keep); its shim and export symbols; its C parameters; and, for a returned borrow, the parameters it borrows from (`result_borrows_from`). Each type: `plain`, `opaque`, `deep` or neither. |
 | `cxx/safecxx_kit.h` | A C header: mirrors of plain structs, opaque handle typedefs, the shims (`skit_<name>`) and the Rust exports (`skit_rs_<name>`). |
 | `cxx/safecxx_kit.cpp` | `extern "C"` shims that call the C++ functions. Static assertions check the C mirrors against the C++ layouts. With `SAFECXX_KIT_RECORD` defined, each call appends a JSON line to the file named by `$SAFECXX_KIT_RECORD`. |
 | `cxx/safecxx_kit_forward.cpp` | C++ definitions that forward to the Rust exports. Each is compiled only when `SKIT_FORWARD_<name>` (or `SKIT_FORWARD_ALL`) is defined. |
@@ -38,7 +38,7 @@ The crate has these modules:
 - `types`: `#[repr(C)]` mirrors of the plain structs, and zero-sized opaque handles for other classes. Namespaces become modules.
 - `ffi`: declarations of the shims.
 - `cxx`: safe wrappers over the shims, with the report's Rust signatures and lifetimes. Ported code calls these for functions that are still C++.
-- `port`: one stub per function. Methods are in `impl` blocks on their types. The module has `#![forbid(unsafe_code)]`. A stub's body calls `crate::cxx` until it is ported. The generator writes `port.rs` only when it doesn't exist, so running it again keeps the ported bodies; delete the file to get fresh stubs.
+- `port`: one stub per function. Methods are in `impl` blocks on their types. The module has `#![forbid(unsafe_code)]`. A stub's body calls `crate::cxx` until it is ported. Its doc comment lists the report's `arithmetic` entries: where C++ wraps unsigned values or computes narrow integers in `int`. The generator writes `port.rs` only when it doesn't exist, so running it again keeps the ported bodies; delete the file to get fresh stubs.
 - `exports`: the port as `#[no_mangle] extern "C"` functions with the shims' C signatures.
 - `wire`: the encoding of deep values (see below).
 - `json` and `replay`: replay of recorded calls, used by the `replay` binary (`replay calls.jsonl`). The binary exits non-zero on a mismatch.
@@ -89,6 +89,10 @@ own value from the contents: a `std2::vector` or a `Vec`, a `std2::string` or
 a `String`. A borrowed `Vec` or `String` is copied in for the call. A returned
 `skit_buf` is allocated with `malloc` by the side that returns it, and the
 receiver frees it with `free`. A C++ string passed to Rust must be UTF-8.
+
+Byte slices and `Vec`s of bytes (`u8` or `i8` elements) are recorded as hex
+strings, and replay compares them as bytes, reporting the first differing
+offset; other slices and `Vec`s are recorded as JSON arrays.
 
 A deep value is any other value built from scalars, `String`, `Vec`, `Box`,
 `Option`, `Result` (`std2::expected`), `BTreeMap` (`std2::map`), choice types

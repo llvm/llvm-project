@@ -6572,7 +6572,141 @@ public:
     }
     J.arrayEnd();
     J.attributeEnd();
+
+    // Integer arithmetic whose C++ meaning a translation must keep by hand.
+    J.attributeBegin("arithmetic");
+    J.arrayBegin();
+    if (const Stmt *Body = FD->getBody()) {
+      llvm::SmallPtrSet<const Expr *, 8> LoopCounters;
+      collectArithmetic(Body, LoopCounters);
+    }
+    J.arrayEnd();
+    J.attributeEnd();
     J.objectEnd();
+  }
+
+  /// Whether \p S refers to \p VD.
+  static bool mentions(const Stmt *S, const ValueDecl *VD) {
+    if (!S)
+      return false;
+    if (const auto *DRE = dyn_cast<DeclRefExpr>(S))
+      if (DRE->getDecl() == VD)
+        return true;
+    for (const Stmt *Child : S->children())
+      if (mentions(Child, VD))
+        return true;
+    return false;
+  }
+
+  /// The variable a loop's increment steps, when the loop's condition
+  /// tests it: such a counter stays within the bound and doesn't wrap.
+  static const Expr *boundedCounterStep(const ForStmt *FS) {
+    const Expr *Inc = FS->getInc();
+    if (!Inc || !FS->getCond())
+      return nullptr;
+    Inc = Inc->IgnoreParens();
+    const Expr *Target = nullptr;
+    if (const auto *UO = dyn_cast<UnaryOperator>(Inc);
+        UO && UO->isIncrementDecrementOp())
+      Target = UO->getSubExpr();
+    else if (const auto *CAO = dyn_cast<CompoundAssignOperator>(Inc);
+             CAO && (CAO->getOpcode() == BO_AddAssign ||
+                     CAO->getOpcode() == BO_SubAssign))
+      Target = CAO->getLHS();
+    const auto *DRE =
+        Target ? dyn_cast<DeclRefExpr>(Target->IgnoreParenImpCasts()) : nullptr;
+    if (DRE && mentions(FS->getCond(), DRE->getDecl()))
+      return Inc;
+    return nullptr;
+  }
+
+  bool isNarrowInteger(QualType T) const {
+    return T->isIntegerType() && !T->isBooleanType() && !T->isEnumeralType() &&
+           Ctx.getTypeSize(T) < Ctx.getTypeSize(Ctx.IntTy);
+  }
+
+  void writeArithmetic(const char *Kind, StringRef Op, QualType T,
+                       SourceLocation Loc) {
+    ArrayRef<LifetimeArg> None;
+    J.objectBegin();
+    J.attribute("kind", Kind);
+    J.attribute("operator", Op);
+    J.attribute("type", T.getUnqualifiedType().getAsString(Ctx.getPrintingPolicy()));
+    J.attribute("rust", rustType(T.getUnqualifiedType(), None));
+    J.attribute("location", location(Loc));
+    J.objectEnd();
+  }
+
+  /// Lists, in source order:
+  /// - unsigned_wrap: unsigned arithmetic that can wrap, which Rust's
+  ///   operators check (wrapping_*, or a proof that it doesn't). At the
+  ///   width of size_t only subtraction, decrement, negation and
+  ///   multiplication are listed: an index or a length doesn't reach
+  ///   SIZE_MAX by addition.
+  /// - integer_promotion: arithmetic or shifts whose operands are narrower
+  ///   than int, which C++ computes in int; done in the narrow Rust type,
+  ///   they can overflow.
+  void collectArithmetic(const Stmt *St,
+                         llvm::SmallPtrSetImpl<const Expr *> &LoopCounters) {
+    if (!St)
+      return;
+    if (const auto *FS = dyn_cast<ForStmt>(St))
+      if (const Expr *Step = boundedCounterStep(FS))
+        LoopCounters.insert(Step);
+    const auto *E = dyn_cast<Expr>(St);
+    if (E && !E->isTypeDependent() && !E->isValueDependent() &&
+        !LoopCounters.count(E->IgnoreParens()) &&
+        !(E->getType()->isIntegerType() && E->isIntegerConstantExpr(Ctx))) {
+      auto Unsigned = [&](QualType T) {
+        return T->isUnsignedIntegerType() && !T->isBooleanType() &&
+               !T->isEnumeralType();
+      };
+      auto SizeWide = [&](QualType T) {
+        return Ctx.getTypeSize(T) >= Ctx.getTypeSize(Ctx.getSizeType());
+      };
+      if (const auto *CAO = dyn_cast<CompoundAssignOperator>(E)) {
+        BinaryOperatorKind Op = CAO->getOpcode();
+        QualType T = CAO->getLHS()->getType();
+        bool Listed = Op == BO_SubAssign || Op == BO_MulAssign ||
+                      (Op == BO_AddAssign && !SizeWide(T));
+        if (Unsigned(T) && Listed)
+          writeArithmetic("unsigned_wrap", CAO->getOpcodeStr(), T,
+                          CAO->getOperatorLoc());
+        else if ((Op == BO_AddAssign || Op == BO_SubAssign ||
+                  Op == BO_MulAssign || Op == BO_ShlAssign) &&
+                 isNarrowInteger(T))
+          writeArithmetic("integer_promotion", CAO->getOpcodeStr(), T,
+                          CAO->getOperatorLoc());
+      } else if (const auto *BO = dyn_cast<BinaryOperator>(E)) {
+        BinaryOperatorKind Op = BO->getOpcode();
+        QualType T = BO->getType();
+        if (Op == BO_Add || Op == BO_Sub || Op == BO_Mul || Op == BO_Shl) {
+          bool Listed = Op == BO_Sub || Op == BO_Mul ||
+                        (Op == BO_Add && !SizeWide(T));
+          if (Unsigned(T) && Listed) {
+            writeArithmetic("unsigned_wrap", BO->getOpcodeStr(), T,
+                            BO->getOperatorLoc());
+          } else if (T->isSignedIntegerType()) {
+            QualType L = BO->getLHS()->IgnoreParenImpCasts()->getType();
+            QualType R = BO->getRHS()->IgnoreParenImpCasts()->getType();
+            if (isNarrowInteger(L) || (Op != BO_Shl && isNarrowInteger(R)))
+              writeArithmetic("integer_promotion", BO->getOpcodeStr(),
+                              isNarrowInteger(L) ? L : R, BO->getOperatorLoc());
+          }
+        }
+      } else if (const auto *UO = dyn_cast<UnaryOperator>(E)) {
+        QualType T = UO->getSubExpr()->getType();
+        bool Listed = UO->isDecrementOp() || UO->getOpcode() == UO_Minus ||
+                      (UO->isIncrementOp() && !SizeWide(T));
+        if ((UO->isIncrementDecrementOp() || UO->getOpcode() == UO_Minus) &&
+            Unsigned(T) && Listed)
+          writeArithmetic("unsigned_wrap",
+                          UnaryOperator::getOpcodeStr(UO->getOpcode()), T,
+                          UO->getOperatorLoc());
+      }
+    }
+    for (const Stmt *Child : St->children())
+      collectArithmetic(Child, LoopCounters);
   }
 
   const char *passingMode(QualType T) const {

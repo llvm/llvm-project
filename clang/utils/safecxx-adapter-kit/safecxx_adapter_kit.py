@@ -183,6 +183,37 @@ BUILTIN_TYPE_WORDS = {
 }
 
 
+WRAPPING = {
+    "+": "wrapping_add", "+=": "wrapping_add", "++": "wrapping_add(1)",
+    "-": "wrapping_sub", "-=": "wrapping_sub", "--": "wrapping_sub(1)",
+    "*": "wrapping_mul", "*=": "wrapping_mul",
+}
+
+
+def arithmetic_doc(fn):
+    """Doc comment lines for a port stub: the function's integer
+    arithmetic whose C++ meaning the Rust body must keep (from the port
+    report)."""
+    items = fn.get("arithmetic") or []
+    if not items:
+        return []
+    out = ["///", "/// Arithmetic to keep as C++ computes it:"]
+    for a in items:
+        if a["kind"] == "unsigned_wrap":
+            how = WRAPPING.get(a["operator"], "wrapping_neg")
+            out.append("/// - %s: `%s` on %s wraps in C++ (`%s`, or show it can't)"
+                       % (a["location"], a["operator"], a["rust"], how))
+        else:
+            out.append("/// - %s: `%s` on %s is computed in i32 in C++ (widen first)"
+                       % (a["location"], a["operator"], a["rust"]))
+    return out
+
+
+def is_byte(t):
+    """A one-byte integer: slices and Vecs of these are recorded as hex."""
+    return t is not None and t[0] == "scalar" and t[1] in ("u8", "i8")
+
+
 def internal_linkage(name):
     """Names in an anonymous namespace, which no other translation unit
     (the shims included) can refer to."""
@@ -686,6 +717,8 @@ class Kit:
                 "bridged": e["bridged"],
                 "reasons": e["reasons"],
             }
+            if e["fn"].get("arithmetic"):
+                item["arithmetic"] = e["fn"]["arithmetic"]
             if e["bridged"]:
                 item["shim"] = e["shim"]
                 item["export"] = e["export"]
@@ -1305,6 +1338,8 @@ class Kit:
         String's bytes from `ptr` and `length`, a Box's or an Option's
         payload from `value` (an Option's C struct)."""
         kind = x["owned"]
+        if kind == "vec" and is_byte(x["elem"]):
+            return "skit_put_hex(o, %s, %s);" % (ptr, length)
         if kind == "vec":
             return ('skit_raw(o, "["); for (size_t n = 0; n < %s; ++n) '
                     '{ if (n) skit_raw(o, ","); %s } skit_raw(o, "]");'
@@ -1326,6 +1361,8 @@ class Kit:
             return "skit_put_hex(o, %s_ptr, %s_len);" % (name, name)
         if p["shape"] == "owned":
             return self.json_put_owned(p, name + "_ptr", name + "_len", name)
+        if p["shape"] == "slice" and is_byte(p["elem"]):
+            return "skit_put_hex(o, %s_ptr, %s_len);" % (name, name)
         if p["shape"] == "slice":
             return ('skit_raw(o, "["); for (size_t n = 0; n < %s_len; ++n) '
                     '{ if (n) skit_raw(o, ","); %s } skit_raw(o, "]");'
@@ -1953,6 +1990,13 @@ class Kit:
         return "\n".join(out)
 
     @staticmethod
+    def byte_vec(x):
+        """A byte slice or an owned Vec of bytes, which are recorded as hex."""
+        if x["shape"] == "slice":
+            return is_byte(x["elem"])
+        return x["shape"] == "owned" and x["owned"] == "vec" and is_byte(x["elem"])
+
+    @staticmethod
     def has_deep(e):
         return e["result"]["shape"] == "deep" or any(p["shape"] == "deep" for p in e["params"])
 
@@ -2043,6 +2087,7 @@ class Kit:
                     continue
                 e = value
                 out.append("%s/// C++ `%s` (%s)." % (pad, e["name"], e["location"]))
+                out.extend(pad + line for line in arithmetic_doc(e["fn"]))
                 out.append("%spub %s {" % (pad, self.rust_signature(e, name, False)))
                 out.append("%s    %s" % (pad, body(e, False)))
                 out.append("%s}" % pad)
@@ -2054,6 +2099,7 @@ class Kit:
             for e in entries:
                 method = e["name"].rsplit("::", 1)[1]
                 out.append("    /// C++ `%s` (%s)." % (e["name"], e["location"]))
+                out += ["    " + line for line in arithmetic_doc(e["fn"])]
                 out.append("    pub %s {" % self.rust_signature(e, method, True))
                 out.append("        " + body(e, True))
                 out.append("    }")
@@ -2174,6 +2220,7 @@ class Kit:
             call_args = []
             checks = []
             hex_checks = []
+            byte_checks = []
             for i, p in enumerate(e["params"]):
                 local = "a%d" % i
                 if p["shape"] == "deep":
@@ -2182,6 +2229,18 @@ class Kit:
                     call_args.append({"in": "%s", "ref": "&%s", "inout": "&mut %s"}[p["mode"]] % local)
                     if p["mode"] == "inout":
                         hex_checks.append((i, local))
+                    continue
+                if self.byte_vec(p):
+                    elem = rust_spelling(p["elem"])
+                    out.append('            let mut %s: Vec<%s> = crate::json::bytes_from_hex(&args[%d]).ok_or("argument %d")?;'
+                               % (local, elem, i, i))
+                    if p["shape"] == "owned":
+                        call_args.append(("&" + local) if p["by_ref"] else local)
+                    elif p["mutable"]:
+                        call_args.append("&mut %s[..]" % local)
+                        byte_checks.append((i, local))
+                    else:
+                        call_args.append("&%s[..]" % local)
                     continue
                 if p["shape"] == "slice":
                     ty = "Vec<%s>" % rust_spelling(p["elem"])
@@ -2208,12 +2267,17 @@ class Kit:
             out.append("            let result = %s(%s);" % (path, ", ".join(call_args)))
             if e["result"]["shape"] == "deep":
                 out.append('            crate::wire::check_hex("result", expected, &result)?;')
+            elif self.byte_vec(e["result"]):
+                out.append('            crate::json::check_bytes("result", expected, &result)?;')
             else:
                 if e["result"]["shape"] == "ref":
                     out.append("            let result = (*result).to_json();")
                 else:
                     out.append("            let result = result.to_json();")
                 out.append('            crate::json::check("result", expected, &result)?;')
+            for i, local in byte_checks:
+                out.append('            crate::json::check_bytes("argument %d after the call", &after[%d], &%s)?;'
+                           % (i, i, local))
             for i, local in hex_checks:
                 out.append('            crate::wire::check_hex("argument %d after the call", &after[%d], &%s)?;'
                            % (i, i, local))
@@ -2611,6 +2675,49 @@ pub fn check(what: &str, expected: &Value, actual: &Value) -> Result<(), String>
     } else {
         Err(format!("{what}: expected {expected:?}, got {actual:?}"))
     }
+}
+
+/// The element types of byte slices and Vecs, which are recorded as hex.
+pub trait Byte: Copy {
+    fn from_byte(b: u8) -> Self;
+    fn to_byte(self) -> u8;
+}
+
+impl Byte for u8 {
+    fn from_byte(b: u8) -> Self { b }
+    fn to_byte(self) -> u8 { self }
+}
+
+impl Byte for i8 {
+    fn from_byte(b: u8) -> Self { b as i8 }
+    fn to_byte(self) -> u8 { self as u8 }
+}
+
+pub fn bytes_from_hex<T: Byte>(v: &Value) -> Option<Vec<T>> {
+    let hex = v.as_str()?.as_bytes();
+    if hex.len() % 2 != 0 {
+        return None;
+    }
+    let digit = |c: u8| (c as char).to_digit(16).map(|d| d as u8);
+    hex.chunks(2)
+        .map(|p| Some(T::from_byte(digit(p[0])? << 4 | digit(p[1])?)))
+        .collect()
+}
+
+/// Compares bytes with a recorded hex string; a mismatch names the first
+/// differing offset rather than printing both, which may be large.
+pub fn check_bytes<T: Byte>(what: &str, expected: &Value, actual: &[T]) -> Result<(), String> {
+    let expected: Vec<u8> = bytes_from_hex(expected).ok_or_else(|| format!("{what}: not hex"))?;
+    let actual: Vec<u8> = actual.iter().map(|b| b.to_byte()).collect();
+    if expected == actual {
+        return Ok(());
+    }
+    let at = expected.iter().zip(&actual).position(|(a, b)| a != b)
+        .unwrap_or(expected.len().min(actual.len()));
+    let show = |v: &[u8]| v[at.min(v.len())..(at + 16).min(v.len())]
+        .iter().map(|b| format!("{b:02x}")).collect::<String>();
+    Err(format!("{what}: {} bytes expected, {} got; first difference at offset {at}: expected {}, got {}",
+                expected.len(), actual.len(), show(&expected), show(&actual)))
 }
 """
 
