@@ -15,9 +15,11 @@
 
 #include "ARMBaseInstrInfo.h"
 #include "ARMMachineFunctionInfo.h"
+#include "llvm/ADT/StringRef.h"
 #include "llvm/Support/MathExtras.h"
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 
 namespace llvm {
 
@@ -79,7 +81,7 @@ struct BasicBlockInfo {
     unsigned Bits = Unalign ? Unalign : KnownBits;
     // If the block size isn't a multiple of the known bits, assume the
     // worst case padding.
-    if (Size & ((1u << Bits) - 1))
+    if (Size & ((uint64_t(1) << Bits) - 1))
       Bits = llvm::countr_zero(Size);
     return Bits;
   }
@@ -108,6 +110,14 @@ struct BasicBlockInfo {
 };
 
 class ARMBasicBlockUtils {
+public:
+  /// A size, offset or alignment which is too large for the function layout
+  /// to be tracked in the 32-bit fields of BasicBlockInfo.
+  struct LayoutOverflow {
+    StringRef Resource;
+    uint64_t Value;
+    uint64_t Limit;
+  };
 
 private:
   MachineFunction &MF;
@@ -115,13 +125,21 @@ private:
   const ARMBaseInstrInfo *TII = nullptr;
   SmallVector<BasicBlockInfo, 8> BBInfo;
 
-  /// The largest block offset or size computed that does not fit in the
-  /// 32-bit fields of BasicBlockInfo, or 0 if they all fit.
-  uint64_t OverflowedOffset = 0;
+  /// The first value computed that was out of range. Values computed after
+  /// this are derived from truncated offsets, so only the first is recorded.
+  std::optional<LayoutOverflow> Overflow;
+
+  void noteLimit(StringRef Resource, uint64_t Value, uint64_t Limit) {
+    if (Value > Limit && !Overflow)
+      Overflow = {Resource, Value, Limit};
+  }
+
+  void noteSize(uint64_t Size) {
+    noteLimit("basic block size", Size, UINT32_MAX);
+  }
 
   void noteOffset(uint64_t Offset) {
-    if (!isUInt<32>(Offset))
-      OverflowedOffset = std::max(OverflowedOffset, Offset);
+    noteLimit("basic block offset", Offset, UINT32_MAX);
   }
 
 public:
@@ -148,7 +166,10 @@ public:
   void adjustBBOffsetsAfter(MachineBasicBlock *MBB);
 
   void adjustBBSize(MachineBasicBlock *MBB, int Size) {
-    BBInfo[MBB->getNumber()].Size += Size;
+    BasicBlockInfo &BBI = BBInfo[MBB->getNumber()];
+    uint64_t NewSize = uint64_t(BBI.Size) + Size;
+    noteSize(NewSize);
+    BBI.Size = NewSize;
   }
 
   bool isBBInRange(MachineInstr *MI, MachineBasicBlock *DestBB,
@@ -160,13 +181,19 @@ public:
 
   void clear() {
     BBInfo.clear();
-    OverflowedOffset = 0;
+    Overflow.reset();
   }
 
-  /// If the layout of the function did not fit in 32-bit block offsets, return
-  /// the largest offset computed, otherwise 0. The stored offsets are not
-  /// meaningful if this is non-zero.
-  uint64_t getOverflowedOffset() const { return OverflowedOffset; }
+  /// Record the alignment of the function or of a block. An alignment which
+  /// does not fit in 32 bits cannot be laid out.
+  void noteAlignment(Align Alignment) {
+    noteLimit("alignment", Alignment.value(), uint64_t(1) << 31);
+  }
+
+  /// If the layout of the function did not fit in the 32-bit fields of
+  /// BasicBlockInfo, return the first value that was out of range. The stored
+  /// offsets are not meaningful in this case.
+  const std::optional<LayoutOverflow> &getOverflow() const { return Overflow; }
 
   BBInfoVector &getBBInfo() { return BBInfo; }
 
