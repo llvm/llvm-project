@@ -162,10 +162,6 @@ public:
   /// Floating-point classes the value could be one of.
   FPClassTest getKnownFPClasses() const { return toFPClassTest(KnownFPMask); }
 
-  void setKnownFPClasses(FPClassTest Classes) {
-    KnownFPMask = toFPClassMask(Classes);
-  }
-
   /// std::nullopt if the sign bit is unknown, true if the sign bit is
   /// definitely set or false if the sign bit is definitely unset.
   /// By convention, returns false for kfcNone/poison.
