@@ -128,6 +128,8 @@ class SIFixSGPRCopies {
   unsigned NextVGPRToSGPRCopyID = 0;
   MapVector<unsigned, V2SCopyInfo> V2SCopies;
   DenseMap<MachineInstr *, SetVector<unsigned>> SiblingPenalty;
+  // For each buffer operand definition, the copies that reach it via SALU.
+  DenseMap<MachineInstr *, SmallVector<unsigned, 2>> BufferOperandCopies;
   DenseSet<MachineInstr *> PHISources;
 
 public:
@@ -1064,11 +1066,14 @@ void SIFixSGPRCopies::analyzeVGPRToSGPRCopy(MachineInstr* MI) {
       Register Reg = Inst->getOperand(0).getReg();
       if (Reg.isVirtual() && TRI->isSGPRReg(*MRI, Reg) &&
           !TII->isVALU(*Inst, /*AllowLDSDMA=*/false)) {
+        bool FeedsBuffer = false;
         for (MachineOperand &Use : MRI->use_operands(Reg)) {
           if (State == ViaSALU && needsBufferWaterfall(Use, *TII))
-            Info.FeedsSGPROnlyBufOperand = true;
+            FeedsBuffer = true;
           AddUser(Use.getParent(), !Use.getSubReg());
         }
+        if (FeedsBuffer)
+          BufferOperandCopies[Inst].push_back(Info.ID);
       }
     }
   }
@@ -1126,6 +1131,18 @@ bool SIFixSGPRCopies::needToBeConvertedToVALU(V2SCopyInfo *Info) {
 }
 
 void SIFixSGPRCopies::lowerVGPR2SGPRCopies(MachineFunction &MF) {
+  // Copies with no SALU users always move to VALU. If one feeds the same
+  // descriptor, keeping another input scalar cannot avoid the waterfall.
+  // Check each operand definition separately after analyzing all copies.
+  for (auto &[Def, IDs] : BufferOperandCopies) {
+    if (llvm::any_of(SiblingPenalty[Def], [&](unsigned ID) {
+          return V2SCopies.at(ID).SChain.empty();
+        }))
+      continue;
+    for (unsigned ID : IDs)
+      V2SCopies.at(ID).FeedsSGPROnlyBufOperand = true;
+  }
+  BufferOperandCopies.clear();
 
   SmallVector<unsigned, 8> LoweringWorklist;
   for (auto &C : V2SCopies) {
