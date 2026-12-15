@@ -78,7 +78,6 @@ MODULE_PASS("ctx-prof-flatten-prethinlink",
 MODULE_PASS("noinline-nonprevailing", NoinlineNonPrevailing())
 MODULE_PASS("deadargelim", DeadArgumentEliminationPass())
 MODULE_PASS("debugify", NewPMDebugifyPass())
-MODULE_PASS("declare-runtime-libcalls", DeclareRuntimeLibcallsPass())
 MODULE_PASS("dfsan", DataFlowSanitizerPass())
 MODULE_PASS("dot-callgraph", CallGraphDOTPrinterPass())
 MODULE_PASS("dxil-upgrade", DXILUpgradePass())
@@ -217,6 +216,10 @@ MODULE_PASS_WITH_PARAMS(
     "merge-const-aggressive;merge-external;no-group-by-use;"
     "no-ignore-single-use;no-merge-const;no-merge-const-aggressive;"
     "no-merge-external")
+MODULE_PASS_WITH_PARAMS(
+    "declare-runtime-libcalls", "DeclareRuntimeLibcallsPass",
+    [](bool DeclareAll) { return DeclareRuntimeLibcallsPass(DeclareAll); },
+    parseDeclareRuntimeLibcallsPassOptions, "all")
 MODULE_PASS_WITH_PARAMS(
     "embed-bitcode", "EmbedBitcodePass",
     [](EmbedBitcodeOptions Opts) { return EmbedBitcodePass(Opts); },
