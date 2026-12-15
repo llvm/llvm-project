@@ -13293,10 +13293,9 @@ const SCEV *ScalarEvolution::getUDivCeilSCEV(const SCEV *N, const SCEV *D) {
   return getAddExpr(MinNOne, getUDivExpr(NMinusOne, D));
 }
 
-const SCEV *
-ScalarEvolution::computeMaxBECountForLT(const SCEV *Start, const SCEV *Stride,
-                                        const SCEV *End, unsigned BitWidth,
-                                        bool IsSigned, bool Invert) {
+const SCEV *ScalarEvolution::computeMaxBECountForLT(
+    const SCEV *Start, const SCEV *Stride, const SCEV *End, unsigned BitWidth,
+    bool IsSigned, bool Invert, LoopGuards &Guards) {
   // The logic in this function assumes we can represent a positive stride.
   // If we can't, the backedge-taken count must be zero.
   if (IsSigned && BitWidth == 1)
@@ -13342,9 +13341,14 @@ ScalarEvolution::computeMaxBECountForLT(const SCEV *Start, const SCEV *Stride,
 
   // Try to refine Delta in case End - Start (or Start - End if Invert) gives a
   // tighter bound after folding.
-  const SCEV *DeltaExpr =
-      Invert ? getMinusSCEV(Start, End) : getMinusSCEV(End, Start);
-  Delta = APIntOps::umin(Delta, getUnsignedRangeMax(DeltaExpr));
+  if (!Delta.isZero()) {
+    const SCEV *DeltaExpr =
+        Invert ? getMinusSCEV(Start, End) : getMinusSCEV(End, Start);
+    Delta = APIntOps::umin(Delta, getUnsignedRangeMax(DeltaExpr));
+    if (const SCEV *GuardedDeltaExpr = applyLoopGuards(DeltaExpr, Guards);
+        GuardedDeltaExpr != DeltaExpr)
+      Delta = APIntOps::umin(Delta, getUnsignedRangeMax(GuardedDeltaExpr));
+  }
 
   return getUDivCeilSCEV(getConstant(Delta), getConstant(StrideForMaxBECount));
 }
@@ -13856,7 +13860,7 @@ ScalarEvolution::ExitLimit ScalarEvolution::howManyLessThans(
   } else {
     ConstantMaxBECount = computeMaxBECountForLT(
         Start, Stride, RHS, getTypeSizeInBits(LHS->getType()), IsSigned,
-        Invert);
+        Invert, Guards);
     // If we know exactly how many times the backedge will be taken if it's
     // taken at least once, then the backedge count will either be that or
     // zero. If that count exceeds the range-based bound, the backedge can
