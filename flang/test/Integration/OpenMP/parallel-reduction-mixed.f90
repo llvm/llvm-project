@@ -28,7 +28,7 @@ end subroutine proc
 !CHECK: call void (ptr, i32, ptr, ...)
 !CHECK-SAME: @__kmpc_fork_call(ptr {{.*}}, i32 1, ptr @[[OMP_PAR:.*]], {{.*}})
 
-!CHECK: define internal void @[[OMP_PAR]](ptr {{.*}} %[[TID_ADDR:.*]], ptr noalias
+!CHECK: define internal void @[[OMP_PAR]](ptr {{[^,]*}} %[[TID_ADDR:[^,]+]], ptr noalias
 !CHECK:  %[[TID_LOCAL:.*]] = alloca i32
 !CHECK:  %[[TID:.*]] = load i32, ptr %[[TID_ADDR]]
 !CHECK:  store i32 %[[TID]], ptr %[[TID_LOCAL]]
@@ -48,9 +48,9 @@ end subroutine proc
 !WINDOWS: call ptr @malloc(i{{(32)|(64)}} 80)
 !DARWIN: call i32 @posix_memalign(ptr %{{.*}}, i{{(32)|(64)}} 64, i{{(32)|(64)}} 80)
 
-!CHECK: %[[RED_ARR_0:.*]] = getelementptr inbounds [2 x ptr], ptr %red.array, i64 0, i64 0
+!CHECK: %[[RED_ARR_0:.*]] = getelementptr inbounds i8, ptr %red.array, i64 0
 !CHECK: store ptr %[[F_priv]], ptr %[[RED_ARR_0:.*]]
-!CHECK: %[[RED_ARR_1:.*]] = getelementptr inbounds [2 x ptr], ptr %red.array, i64 0, i64 1
+!CHECK: %[[RED_ARR_1:.*]] = getelementptr inbounds i8, ptr %red.array, i64 8
 !CHECK: store ptr %[[I_priv]], ptr %[[RED_ARR_1]]
 
 !CHECK: omp.par.pre_finalize:                             ; preds = %reduce.finalize

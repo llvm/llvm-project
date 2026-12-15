@@ -16,11 +16,11 @@
 ; CHECK-EXTENSION: %[[#ScalarA:]] = OpLoad %[[#TYPEINT]]
 ; CHECK-EXTENSION: %[[#ScalarB:]] = OpLoad %[[#TYPEINT]]
 ; CHECK-EXTENSION: %[[#ScalarC:]] = OpLoad %[[#TYPEINT]]
-; CHECK-EXTENSION: %{{.*}}  = OpBitwiseFunctionINTEL %[[#TYPEINT]] %[[#ScalarA]] %[[#ScalarB]] %[[#ScalarC]] %[[#ScalarLUT]]
+; CHECK-EXTENSION: %[[#]]  = OpBitwiseFunctionINTEL %[[#TYPEINT]] %[[#ScalarA]] %[[#ScalarB]] %[[#ScalarC]] %[[#ScalarLUT]]
 ; CHECK-EXTENSION: %[[#VecA:]] = OpLoad %[[#TYPEINTVEC4]]
 ; CHECK-EXTENSION: %[[#VecB:]] = OpLoad %[[#TYPEINTVEC4]]
 ; CHECK-EXTENSION: %[[#VecC:]] = OpLoad %[[#TYPEINTVEC4]]
-; CHECK-EXTENSION: %{{.*}}  = OpBitwiseFunctionINTEL %[[#TYPEINTVEC4]] %[[#VecA]] %[[#VecB]] %[[#VecC]] %[[#VecLUT]]
+; CHECK-EXTENSION: %[[#]]  = OpBitwiseFunctionINTEL %[[#TYPEINTVEC4]] %[[#VecA]] %[[#VecB]] %[[#VecC]] %[[#VecLUT]]
 
 ; Function Attrs: nounwind readnone
 define spir_kernel void @fooScalar() {

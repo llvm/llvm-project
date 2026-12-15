@@ -1201,6 +1201,11 @@ Parser::isCXXDeclarationSpecifier(ImplicitTypenameContext AllowImplicitTypename,
   }
 
   case tok::coloncolon: {    // ::foo::bar
+    // '::' cannot start a declaration outside C++, and outside C++ it cannot be
+    // annotated as a scope specifier either, so recursing below would never
+    // advance.
+    if (!getLangOpts().CPlusPlus)
+      return TPResult::False;
     const Token &Next = NextToken();
     if (Next.isOneOf(tok::kw_new,       // ::new
                      tok::kw_delete))   // ::delete
@@ -1286,7 +1291,13 @@ Parser::isCXXDeclarationSpecifier(ImplicitTypenameContext AllowImplicitTypename,
     // OpenCL pipe
   case tok::kw_pipe:
 
-    // HLSL address space qualifiers
+    // HLSL interpolation and address space qualifiers
+  case tok::kw_nointerpolation:
+  case tok::kw_linear:
+  case tok::kw_centroid:
+  case tok::kw_noperspective:
+  case tok::kw_sample:
+  case tok::kw_center:
   case tok::kw_groupshared:
   case tok::kw_in:
   case tok::kw_inout:

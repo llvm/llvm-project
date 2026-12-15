@@ -11,7 +11,7 @@
 ; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
 ; CHECK-DAG: %[[#V2:]] = OpTypeVector %[[#I32]] 2
 
-; CHECK:     %[[#CC:]] = OpCompositeConstruct %[[#V2]] %{{[0-9]+}} %{{[0-9]+}}
+; CHECK:     %[[#CC:]] = OpCompositeConstruct %[[#V2]] %[[#]] %[[#]]
 ; CHECK:     OpAbortKHR %[[#V2]] %[[#CC]]
 ; CHECK-NOT: OpUnreachable
 

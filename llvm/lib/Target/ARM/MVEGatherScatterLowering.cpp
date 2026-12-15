@@ -46,10 +46,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "arm-mve-gather-scatter-lowering"
 
-cl::opt<bool> EnableMaskedGatherScatters(
-    "enable-arm-maskedgatscat", cl::Hidden, cl::init(true),
-    cl::desc("Enable the generation of masked gathers and scatters"));
-
 namespace {
 
 class MVEGatherScatterLowering : public FunctionPass {
@@ -503,7 +499,7 @@ Instruction *MVEGatherScatterLowering::tryCreateMaskedGatherOffset(
       // If the gather has a single extend of the correct type, use an extending
       // gather and replace the ext. In which case the correct root to replace
       // is not the CallInst itself, but the instruction which extends it.
-      Instruction* User = cast<Instruction>(*I->users().begin());
+      Instruction *User = *I->users().begin();
       if (isa<SExtInst>(User) &&
           User->getType()->getPrimitiveSizeInBits() == 128) {
         LLVM_DEBUG(dbgs() << "masked gathers: Incorporating extend: "
@@ -942,18 +938,15 @@ static bool hasAllGatScatUsers(Instruction *I, const DataLayout &DL) {
     return false;
   }
   bool Gatscat = true;
-  for (User *U : I->users()) {
-    if (!isa<Instruction>(U))
-      return false;
+  for (Instruction *U : I->users()) {
     if (isa<GetElementPtrInst>(U) ||
         isGatherScatter(dyn_cast<IntrinsicInst>(U))) {
       return Gatscat;
     } else {
-      unsigned OpCode = cast<Instruction>(U)->getOpcode();
+      unsigned OpCode = U->getOpcode();
       if ((OpCode == Instruction::Add || OpCode == Instruction::Mul ||
-           OpCode == Instruction::Shl ||
-           isAddLikeOr(cast<Instruction>(U), DL)) &&
-          hasAllGatScatUsers(cast<Instruction>(U), DL)) {
+           OpCode == Instruction::Shl || isAddLikeOr(U, DL)) &&
+          hasAllGatScatUsers(U, DL)) {
         continue;
       }
       return false;
@@ -1045,17 +1038,9 @@ bool MVEGatherScatterLowering::optimiseOffsets(Value *Offsets, BasicBlock *BB,
   // If the phi is not used by anything else, we can just adapt it when
   // replacing the instruction; if it is, we'll have to duplicate it
   PHINode *NewPhi;
-  if (Phi->hasNUses(2)) {
+  if (Phi->hasNUses(2) && IncInstruction->hasOneUse()) {
     // No other users -> reuse existing phi (One user is the instruction
     // we're looking at, the other is the phi increment)
-    if (!IncInstruction->hasOneUse()) {
-      // If the incrementing instruction does have more users than
-      // our phi, we need to copy it
-      IncInstruction = BinaryOperator::Create(
-          Instruction::BinaryOps(IncInstruction->getOpcode()), Phi,
-          IncrementPerRound, "LoopIncrement", IncInstruction->getIterator());
-      Phi->setIncomingValue(IncrementingBlock, IncInstruction);
-    }
     NewPhi = Phi;
   } else {
     // There are other users -> create a new phi
@@ -1132,7 +1117,8 @@ static Value *CheckAndCreateOffsetAdd(Value *X, unsigned ScaleX, Value *Y,
   } else if (YElType && !XElType) {
     FixSummands(YElType, X);
     XElType = cast<FixedVectorType>(X->getType());
-  }
+  } else if (!XElType && !YElType)
+    return nullptr;
   assert(XElType && YElType && "Unknown vector types");
   // Check that the summands are of compatible types
   if (XElType != YElType) {
@@ -1238,12 +1224,10 @@ bool MVEGatherScatterLowering::optimiseAddress(Value *Address, BasicBlock *BB,
 }
 
 bool MVEGatherScatterLowering::runOnFunction(Function &F) {
-  if (!EnableMaskedGatherScatters)
-    return false;
   auto &TPC = getAnalysis<TargetPassConfig>();
   auto &TM = TPC.getTM<TargetMachine>();
   auto *ST = &TM.getSubtarget<ARMSubtarget>(F);
-  if (!ST->hasMVEIntegerOps())
+  if (!ST->getCLOpts().maskedgatscat || !ST->hasMVEIntegerOps())
     return false;
   LI = &getAnalysis<LoopInfoWrapperPass>().getLoopInfo();
   DL = &F.getDataLayout();

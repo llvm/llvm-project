@@ -213,12 +213,6 @@ Value *BlockGenerator::getNewValue(ScopStmt &Stmt, Value *Old, ValueMapT &BBMap,
 
 void BlockGenerator::copyInstScalar(ScopStmt &Stmt, Instruction *Inst,
                                     ValueMapT &BBMap, LoopToScevMapT &LTS) {
-  // We do not generate debug intrinsics as we did not investigate how to
-  // copy them correctly. At the current state, they just crash the code
-  // generation as the meta-data operands are not correctly copied.
-  if (isa<DbgInfoIntrinsic>(Inst))
-    return;
-
   Instruction *NewInst = Inst->clone();
 
   // Replace old operands with the new ones.
@@ -500,7 +494,7 @@ Value *BlockGenerator::getOrCreateAlloca(const ScopArrayInfo *Array) {
   else
     NameExt = ".s2a";
 
-  const DataLayout &DL = Builder.GetInsertBlock()->getDataLayout();
+  const DataLayout &DL = Builder.getDataLayout();
 
   Addr =
       new AllocaInst(Ty, DL.getAllocaAddrSpace(), nullptr,
@@ -521,13 +515,7 @@ void BlockGenerator::handleOutsideUsers(const Scop &S, ScopArrayInfo *Array) {
     return;
 
   EscapeUserVectorTy EscapeUsers;
-  for (User *U : Inst->users()) {
-
-    // Non-instruction user will never escape.
-    Instruction *UI = dyn_cast<Instruction>(U);
-    if (!UI)
-      continue;
-
+  for (Instruction *UI : Inst->users()) {
     if (S.contains(UI))
       continue;
 

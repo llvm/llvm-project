@@ -195,6 +195,14 @@
 
 ; // -----
 
+; partition attribute.
+
+; CHECK: llvm.mlir.global external @partitioned_var(1 : i32)
+; CHECK-SAME: partition = "part1"
+@partitioned_var = global i32 1, partition "part1"
+
+; // -----
+
 ; Sequential constants.
 
 ; CHECK:  llvm.mlir.global internal constant @vector_constant
@@ -455,3 +463,10 @@ define ptr @associated_ifunc_resolver() {
 @a = external global i8, !absolute_symbol !0
 !0 = !{i64 -1, i64 -1}
 
+
+; // -----
+
+; Globals render by name only: a large initializer must not be embedded.
+; WARN: warning: unhandled associated metadata: {{.*}} on @big{{ *}}{{$}}
+@big = global [300 x i8] c"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", !associated !0
+!0 = !{ptr null}

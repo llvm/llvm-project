@@ -21,12 +21,14 @@ class SystemZRegWithSubregs<string n, list<Register> subregs>
 
 let Namespace = "SystemZ" in {
 def subreg_h16   : SubRegIndex<16, 16>;
-def subreg_l32   : SubRegIndex<32, 0>;  // Also acts as subreg_hl32.
-def subreg_h32   : SubRegIndex<32, 32>; // Also acts as subreg_hh32.
+def subreg_l32   : SubRegIndex<32, 0>;
+def subreg_h32   : SubRegIndex<32, 32>;
 def subreg_l64   : SubRegIndex<64, 0>;
 def subreg_h64   : SubRegIndex<64, 64>;
-def subreg_lh32  : ComposedSubRegIndex<subreg_l64, subreg_h32>;
-def subreg_ll32  : ComposedSubRegIndex<subreg_l64, subreg_l32>;
+def subreg_hh16  : ComposedSubRegIndex<subreg_h32, subreg_h16>;
+def subreg_hl32  : ComposedSubRegIndex<subreg_h64, subreg_l32>;
+def subreg_hh32  : ComposedSubRegIndex<subreg_h64, subreg_h32>;
+def subreg_hhh16 : ComposedSubRegIndex<subreg_h64, subreg_hh16>;
 }
 
 // Define a register class that contains values of types TYPES and an
@@ -128,10 +130,10 @@ defm GRX32 : SystemZRegClass<"GRX32", [i32], 32,
                                R12L,R12H,R13L,R13H,R14L,R14H,R15L,R15H)
                              ]>;
 
-// On machines without SIMD support, i128 is not a legal type, so model the
-// register pairs as untyped instead.
+// Register pairs hold v2i64. Inline assembly operands use untyped, which is
+// listed first so that i128 operands are not bitcast to v2i64.
 // XPLINK64: Allocate all registers in natural order
-defm GR128 : SystemZRegClass<"GR128", [untyped], 128,
+defm GR128 : SystemZRegClass<"GR128", [untyped, v2i64], 128,
                              (add R0Q, R2Q, R4Q, R12Q, R10Q, R8Q, R6Q, R14Q),
                              [(add R0Q, R2Q, R4Q, R6Q, R8Q, R10Q, R12Q, R14Q)]>;
 
@@ -146,7 +148,7 @@ defm ADDR64 : SystemZRegClass<"ADDR64", [i64], 64, (sub GR64Bit, R0D),
 // Not used directly, but needs to exist for ADDR32 and ADDR64 subregs
 // of a GR128.
 // XPLINK64: Allocate all registers in natural order
-defm ADDR128 : SystemZRegClass<"ADDR128", [untyped], 128, (sub GR128Bit, R0Q),
+defm ADDR128 : SystemZRegClass<"ADDR128", [untyped, v2i64], 128, (sub GR128Bit, R0Q),
                                [(add R2Q, R4Q, R6Q, R8Q, R10Q, R12Q, R14Q)]>;
 
 // Any type register. Used for .insn directives when we don't know what the

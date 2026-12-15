@@ -98,10 +98,7 @@ public:
     CST_Libstdcxx
   };
 
-  enum RuntimeLibType {
-    RLT_CompilerRT,
-    RLT_Libgcc
-  };
+  enum RuntimeLibType { RLT_None, RLT_CompilerRT, RLT_Libgcc };
 
   enum UnwindLibType {
     UNW_None,
@@ -402,8 +399,9 @@ public:
   /// TranslateOpenMPTargetArgs - Create a new derived argument list for
   /// that contains the OpenMP target specific flags passed via
   /// -Xopenmp-target -opt=val OR -Xopenmp-target=<triple> -opt=val
+  /// HostTriple is the resolved host target, including architecture overrides.
   virtual llvm::opt::DerivedArgList *TranslateOpenMPTargetArgs(
-      const llvm::opt::DerivedArgList &Args, bool SameTripleAsHost,
+      const llvm::opt::DerivedArgList &Args, const llvm::Triple &HostTriple,
       SmallVectorImpl<llvm::opt::Arg *> &AllocatedArgs) const;
 
   /// Append the argument following \p A to \p DAL assuming \p A is an Xarch
@@ -855,6 +853,12 @@ public:
   /// Add arguments to use system-specific HIP includes.
   virtual void AddHIPIncludeArgs(const llvm::opt::ArgList &DriverArgs,
                                  llvm::opt::ArgStringList &CC1Args) const;
+
+  /// Add HIP toolkit include paths that must appear after C++ stdlib headers
+  /// but before C system headers, so the selected ROCm installation's HIP
+  /// headers take precedence over any distro-installed copies in /usr/include.
+  virtual void AddHIPIncludeArgsLate(const llvm::opt::ArgList &DriverArgs,
+                                     llvm::opt::ArgStringList &CC1Args) const;
 
   /// Add arguments to use system-specific SYCL includes.
   virtual void addSYCLIncludeArgs(const llvm::opt::ArgList &DriverArgs,

@@ -34,10 +34,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "arm-pseudo"
 
-static cl::opt<bool>
-VerifyARMPseudo("verify-arm-pseudo-expand", cl::Hidden,
-                cl::desc("Verify machine code after expanding ARM pseudos"));
-
 #define ARM_EXPAND_PSEUDO_NAME "ARM pseudo instruction expansion pass"
 
 namespace {
@@ -2298,8 +2294,7 @@ bool ARMExpandPseudo::ExpandMI(MachineBasicBlock &MBB,
       // Jump to label or value in register.
       if (RetOpcode == ARM::TCRETURNdi) {
         MachineFunction *MF = MBB.getParent();
-        bool NeedsWinCFI = MF->getTarget().getMCAsmInfo().usesWindowsCFI() &&
-                           MF->getFunction().needsUnwindTableEntry();
+        bool NeedsWinCFI = MF->needsWinCFI();
         unsigned TCOpcode =
             STI->isThumb()
                 ? ((STI->isTargetMachO() || NeedsWinCFI) ? ARM::tTAILJMPd
@@ -3296,18 +3291,10 @@ bool ARMExpandPseudo::ExpandMI(MachineBasicBlock &MBB,
     }
     case ARM::t2CALL_BTI: {
       MachineFunction &MF = *MI.getMF();
-      MachineInstrBuilder MIB =
-          BuildMI(MF, MI.getDebugLoc(), TII->get(ARM::tBL));
-      MIB.cloneMemRefs(MI);
-      for (unsigned i = 0; i < MI.getNumOperands(); ++i)
-        MIB.add(MI.getOperand(i));
-      if (MI.isCandidateForAdditionalCallInfo())
-        MF.moveAdditionalCallInfo(&MI, MIB.getInstr());
-      MIBundleBuilder Bundler(MBB, MI);
-      Bundler.append(MIB);
+      MI.setDesc(TII->get(ARM::tBL));
+      MIBundleBuilder Bundler(&MI);
       Bundler.append(BuildMI(MF, MI.getDebugLoc(), TII->get(ARM::t2BTI)));
       finalizeBundle(MBB, Bundler.begin(), Bundler.end());
-      MI.eraseFromParent();
       return true;
     }
     case ARM::LOADDUAL:
@@ -3356,7 +3343,7 @@ bool ARMExpandPseudo::runOnMachineFunction(MachineFunction &MF) {
   bool Modified = false;
   for (MachineBasicBlock &MBB : MF)
     Modified |= ExpandMBB(MBB);
-  if (VerifyARMPseudo)
+  if (STI->getCLOpts().verify_arm_pseudo_expand)
     MF.verify(this, "After expanding ARM pseudo instructions.");
 
   LLVM_DEBUG(dbgs() << "***************************************************\n");

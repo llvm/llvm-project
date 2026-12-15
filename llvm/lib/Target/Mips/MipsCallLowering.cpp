@@ -308,6 +308,11 @@ bool MipsCallLowering::lowerFormalArguments(MachineIRBuilder &MIRBuilder,
                                             ArrayRef<ArrayRef<Register>> VRegs,
                                             FunctionLoweringInfo &FLI) const {
 
+  // GlobalISel has no soft-float support: it would select FPU instructions or
+  // fail to select. Fall back to SelectionDAG when allowed.
+  if (MIRBuilder.getMF().getSubtarget<MipsSubtarget>().useSoftFloat())
+    return false;
+
   // Quick exit if there aren't any args.
   if (F.arg_empty())
     return true;
@@ -420,6 +425,8 @@ bool MipsCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
   MachineInstrBuilder MIB = MIRBuilder.buildInstrNoInsert(
       Info.Callee.isReg() || IsCalleeGlobalPIC ? Mips::JALRPseudo : Mips::JAL);
   MIB.setOperandDead(0); // implicit-def $ra
+  if (Info.NoMerge)
+    MIB.setMIFlag(MachineInstr::MIFlag::NoMerge);
   MIB.addDef(Mips::SP, RegState::Implicit);
   if (IsCalleeGlobalPIC) {
     Register CalleeReg =

@@ -38,7 +38,7 @@ def bare_simm11_lsb0 : Operand<OtherVT> {
     int64_t Imm;
     if (MCOp.evaluateAsConstantImm(Imm))
       return isShiftedInt<10, 1>(Imm);
-    return MCOp.isBareSymbolRef();
+    return RISCVOp::isBareSymbolPlusConstant(MCOp);
   }];
   let OperandType = "OPERAND_PCREL";
 }
@@ -106,7 +106,7 @@ class NDSRVInstBB<bit cs, string opcodestr>
     : RVInst<(outs),
              (ins GPR:$rs1, uimmlog2xlen:$cimm, bare_simm11_lsb0:$imm10),
              opcodestr, "$rs1, $cimm, $imm10", [], InstFormatNDS_BRANCH_10>,
-      Sched<[WriteJmp, ReadIALU]> {
+      Sched<[WriteJmp, ReadJmp]> {
   bits<10> imm10;
   bits<5> rs1;
   bits<6> cimm;
@@ -130,7 +130,7 @@ class NDSRVInstBB<bit cs, string opcodestr>
 class NDSRVInstBC<bits<3> funct3, string opcodestr>
     : RVInst<(outs), (ins GPR:$rs1, uimm7:$cimm, bare_simm11_lsb0:$imm10),
              opcodestr, "$rs1, $cimm, $imm10", [], InstFormatNDS_BRANCH_10>,
-      Sched<[WriteJmp, ReadIALU]> {
+      Sched<[WriteJmp, ReadJmp]> {
   bits<10> imm10;
   bits<5> rs1;
   bits<7> cimm;
@@ -713,6 +713,8 @@ let Predicates = [HasVendorXAndesBFHCvt] in {
   def NDS_FCVT_S_BF16 : NDSRVInstBFHCvt<0b0000000, 0b00010,
                                         FPR32, FPR16, "nds.fcvt.s.bf16">,
                         Sched<[WriteFCvtF16ToF32, ReadFCvtF16ToF32]>;
+  // nds.fcvt.bf16.s rounds according to frm.
+  let Uses = [FRM] in
   def NDS_FCVT_BF16_S : NDSRVInstBFHCvt<0b0000000, 0b00011,
                                         FPR16, FPR32, "nds.fcvt.bf16.s">,
                         Sched<[WriteFCvtF32ToF16, ReadFCvtF32ToF16]>;
