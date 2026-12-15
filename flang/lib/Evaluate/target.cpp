@@ -243,8 +243,13 @@ int TargetCharacteristics::SelectedRealKind(
   if (radix != 2) {
     return -5;
   }
-  // Kinds in order of increasing decimal precision; bfloat16 (kind 3) has
-  // less precision than IEEE half precision (kind 2).
+  // F'2018 16.9.170: "If more than one kind type parameter value meets the
+  // criteria, the value returned is the one with the smallest decimal
+  // precision, unless there are several such values, in which case the
+  // smallest of these kind values is returned."
+  // So search the kinds in order of increasing decimal precision, breaking
+  // ties by the smaller kind. bfloat16 (kind 3) has less precision than IEEE
+  // half precision (kind 2), so it is tried first.
   for (int kind : {3, 2, 4, 8, 10, 16}) {
     if (SelectedRealKindVisitor{*this, precision, range}
             .Test<Type<TypeCategory::Real>>(kind)) {
