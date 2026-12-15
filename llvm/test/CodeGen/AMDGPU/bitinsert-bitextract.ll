@@ -316,11 +316,11 @@ define i32 @test_bitextract_b231(b231 %src, i32 %off) {
 ; GFX12-NEXT:    scratch_store_b64 off, v[9:10], s32 offset:48
 ; GFX12-NEXT:    scratch_store_b64 off, v[9:10], s32 offset:40
 ; GFX12-NEXT:    scratch_store_b64 off, v[9:10], s32 offset:32
-; GFX12-NEXT:    v_and_b32_e32 v9, 24, v11
+; GFX12-NEXT:    v_and_b32_e32 v10, 24, v11
 ; GFX12-NEXT:    v_xor_b32_e32 v3, 63, v3
 ; GFX12-NEXT:    s_clause 0x1
-; GFX12-NEXT:    scratch_load_b32 v2, v9, s32 offset:8
-; GFX12-NEXT:    scratch_load_b64 v[0:1], v9, s32
+; GFX12-NEXT:    scratch_load_b32 v2, v10, s32 offset:8
+; GFX12-NEXT:    scratch_load_b64 v[0:1], v10, s32
 ; GFX12-NEXT:    s_wait_loadcnt 0x1
 ; GFX12-NEXT:    v_lshlrev_b32_e32 v2, 1, v2
 ; GFX12-NEXT:    s_wait_loadcnt 0x0
