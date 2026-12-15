@@ -1,18 +1,18 @@
 ; RUN: opt -p "print<inline-cost>" -disable-output < %s 2>&1 | FileCheck %s
 
 ; CHECK: NumInstructionsSimplified: 8
-; CHECK: Cost: 10
+; CHECK: Cost: 5
 ; CHECK: Threshold: 337
 
-; bool f(const std::string &s) { return s == "s"; }
+; bool f(const std::string &s, const char *t) { return s == t; }
 
 @.str = private constant [2 x i8] c"s\00", align 1
 
 @G = global [16 x i8] zeroinitializer
 
-define i1 @f(ptr %s, i64 %n) {
+define i1 @f(ptr %s, i64 %n, ptr %str) {
 entry:
-  %len = call i64 @strlen(ptr @.str)
+  %len = call i64 @strlen(ptr %str)
   %c.0 = icmp eq i64 %n, %len
   br i1 %c.0, label %L0, label %exit
 
@@ -31,7 +31,7 @@ exit:
 }
 
 define void @g() {
-  call i1 @f(ptr @G, i64 1)
+  call i1 @f(ptr @G, i64 1, ptr @.str)
   ret void
 }
 
