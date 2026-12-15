@@ -7451,6 +7451,35 @@ StmtResult SemaOpenMP::ActOnOpenMPExecutableDirective(
     DSAStack->addTargetDirLocation(StartLoc);
   }
 
+  // CodeGen emits the vtables of mapped dynamic classes for offloading, so
+  // mark them used; the MS ABI needs this to set up deleting destructors.
+  if (Res.isUsable() && !getLangOpts().OpenMPSimd &&
+      !SemaRef.CurContext->isDependentContext() &&
+      !SemaRef.isUnevaluatedContext() &&
+      (isOpenMPTargetExecutionDirective(Kind) || Kind == OMPD_target_data ||
+       (getLangOpts().OpenMPIsTargetDevice &&
+        isOpenMPTargetDataManagementDirective(Kind)))) {
+    const auto *Dir = cast<OMPExecutableDirective>(Res.get());
+    for (const OMPMapClause *C : Dir->getClausesOfKind<OMPMapClause>()) {
+      for (const Expr *E : C->varlist()) {
+        auto [RD, VD] = OMPMapClause::getVTableDecl(E);
+        if (!VD || !RD)
+          continue;
+        CXXRecordDecl *Def = RD->getDefinition();
+        if (!Def || !Def->isCompleteDefinition()) {
+          DeferredOffloadVTables.try_emplace(RD->getCanonicalDecl(),
+                                             E->getExprLoc());
+          continue;
+        }
+        OMPMapClause::forEachOffloadVTable(Def, [&](CXXRecordDecl *Class) {
+          SemaRef.MarkVTableUsed(E->getExprLoc(), Class,
+                                 /*DefinitionRequired=*/false,
+                                 /*ForOpenMPOffload=*/true);
+        });
+      }
+    }
+  }
+
   return Res;
 }
 
@@ -7960,6 +7989,17 @@ ExprResult SemaOpenMP::ActOnOpenMPCall(ExprResult Call, Scope *Scope,
          CalleeFnDecl->specific_attrs<OMPDeclareVariantAttr>()) {
       Expr *VariantRef = A->getVariantFuncRef();
 
+      // OpenMP 6.0, 9.6: on a non-host device, a variant with append_args or
+      // adjust_args using need_device_ptr or need_device_addr is not a
+      // replacement candidate.
+      if (getLangOpts().OpenMPIsTargetDevice &&
+          (A->appendArgs_size() > 0 ||
+           llvm::any_of(A->adjustArgs(), [](const OMPAdjustArgsDescriptor *D) {
+             return D->AdjustOp == OMPC_ADJUST_ARGS_need_device_ptr ||
+                    D->AdjustOp == OMPC_ADJUST_ARGS_need_device_addr;
+           })))
+        continue;
+
       VariantMatchInfo VMI;
       OMPTraitInfo &TI = A->getTraitInfo();
       TI.getAsVariantMatchInfo(Context, VMI);
@@ -8087,6 +8127,12 @@ SemaOpenMP::checkOpenMPDeclareVariantFunction(SemaOpenMP::DeclGroupPtrTy DG,
     Diag(SR.getBegin(), diag::err_omp_function_expected) << VariantId;
     return std::nullopt;
   }
+
+  // Drop the directive if an expression already failed; RecoveryExpr is
+  // instantiation-dependent and would otherwise bypass validation below.
+  auto ContainsErrors = [](Expr *&E, bool) { return E && E->containsErrors(); };
+  if (VariantRef->containsErrors() || TI.anyScoreOrCondition(ContainsErrors))
+    return std::nullopt;
 
   auto ShouldDelayChecks = [](Expr *&E, bool) {
     return E && (E->isTypeDependent() || E->isValueDependent() ||
@@ -19109,6 +19155,28 @@ isNonNegativeIntegerValue(Expr *&ValExpr, Sema &SemaRef, OpenMPClauseKind CKind,
   return true;
 }
 
+/// Convert a validated OpenMP spatial count to the runtime type.
+static bool convertOpenMPSpatialCountToInt32(Expr *&ValExpr, Sema &SemaRef) {
+  if (ValExpr->isTypeDependent() || ValExpr->isValueDependent() ||
+      ValExpr->isInstantiationDependent())
+    return true;
+
+  // The OpenMP integer check may diagnose a non-integral expression while
+  // leaving it in place so other diagnostics can still be produced. Avoid a
+  // second, unrelated diagnostic from the runtime type conversion.
+  if (!ValExpr->getType()->isIntegralOrUnscopedEnumerationType())
+    return true;
+
+  QualType Int32Ty =
+      getIntTypeForBitwidthOrBitInt(SemaRef.Context, 32, /*Signed=*/true);
+  ExprResult Res = SemaRef.PerformImplicitConversion(
+      ValExpr, Int32Ty, AssignmentAction::Converting);
+  if (Res.isInvalid())
+    return false;
+  ValExpr = Res.get();
+  return true;
+}
+
 static std::string getListOfPossibleValues(OpenMPClauseKind K, unsigned First,
                                            unsigned Last,
                                            ArrayRef<unsigned> Exclude = {}) {
@@ -19187,6 +19255,10 @@ OMPClause *SemaOpenMP::ActOnOpenMPNumThreadsClause(
         << getOpenMPClauseName(OMPC_num_threads) << "6.0";
     return nullptr;
   }
+
+  for (Expr *&ValExpr : Vars)
+    if (!convertOpenMPSpatialCountToInt32(ValExpr, SemaRef))
+      return nullptr;
 
   OpenMPDirectiveKind DKind = DSAStack->getCurrentDirective();
   OpenMPDirectiveKind CaptureRegion = getOpenMPCaptureRegionForClause(
@@ -26128,6 +26200,27 @@ OMPClause *SemaOpenMP::ActOnOpenMPMapClause(
       MapperId, MapType, IsMapTypeImplicit, MapLoc);
 }
 
+bool SemaOpenMP::markDeferredOffloadVTables() {
+  if (DeferredOffloadVTables.empty())
+    return false;
+  bool MarkedAny = false;
+  for (const auto &Entry : DeferredOffloadVTables.takeVector()) {
+    CXXRecordDecl *RD = Entry.first;
+    SourceLocation Loc = Entry.second;
+    CXXRecordDecl *Def = RD->getDefinition();
+    if (!Def || !Def->isCompleteDefinition()) {
+      DeferredOffloadVTables.try_emplace(RD, Loc);
+      continue;
+    }
+    OMPMapClause::forEachOffloadVTable(Def, [&](CXXRecordDecl *Class) {
+      SemaRef.MarkVTableUsed(Loc, Class, /*DefinitionRequired=*/false,
+                             /*ForOpenMPOffload=*/true);
+      MarkedAny = true;
+    });
+  }
+  return MarkedAny;
+}
+
 QualType SemaOpenMP::ActOnOpenMPDeclareReductionType(SourceLocation TyLoc,
                                                      TypeResult ParsedType) {
   assert(ParsedType.isUsable());
@@ -26677,6 +26770,13 @@ OMPClause *SemaOpenMP::ActOnOpenMPNumTeamsClause(
     }
   }
 
+  for (Expr *&ValExpr : Vars)
+    if (!convertOpenMPSpatialCountToInt32(ValExpr, SemaRef))
+      return nullptr;
+  if (Modifier == OMPC_NUMTEAMS_lower_bound &&
+      !convertOpenMPSpatialCountToInt32(ModifierExpr, SemaRef))
+    return nullptr;
+
   OpenMPDirectiveKind DKind = DSAStack->getCurrentDirective();
   OpenMPDirectiveKind CaptureRegion = getOpenMPCaptureRegionForClause(
       DKind, OMPC_num_teams, getLangOpts().getOpenMPVersion());
@@ -26726,6 +26826,10 @@ OMPClause *SemaOpenMP::ActOnOpenMPThreadLimitClause(
       return nullptr;
     ModifierExpr = Res.get();
   }
+
+  for (Expr *&ValExpr : Vars)
+    if (!convertOpenMPSpatialCountToInt32(ValExpr, SemaRef))
+      return nullptr;
 
   OpenMPDirectiveKind DKind = DSAStack->getCurrentDirective();
   OpenMPDirectiveKind CaptureRegion = getOpenMPCaptureRegionForClause(

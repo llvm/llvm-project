@@ -349,33 +349,22 @@ static void emitNullBaseClassInitialization(CIRGenFunction &cgf,
   // TODO(cir): This only needs handling for the MS CXXABI.
   assert(!cir::MissingFeatures::msabi());
 
-  // If the type contains a pointer to data member we can't memset it to zero.
-  // Instead, create a null constant and copy it to the destination.
-  // TODO: there are other patterns besides zero that we can usefully memset,
-  // like -1, which happens to be the pattern used by member-pointers.
-  // TODO: isZeroInitializable can be over-conservative in the case where a
-  // virtual base contains a member pointer.
+  // emitNullConstantForBase takes care of cases even when we have
+  // member-pointers, so no special handling is required here.
   mlir::TypedAttr nullConstantForBase = cgf.cgm.emitNullConstantForBase(base);
-  if (!cgf.getBuilder().isNullValue(nullConstantForBase)) {
-    cgf.cgm.errorNYI(
-        base->getSourceRange(),
-        "emitNullBaseClassInitialization: base constant is not null");
-  } else {
-    // Otherwise, just memset the whole thing to zero.  This is legal
-    // because in LLVM, all default initializers (other than the ones we just
-    // handled above) are guaranteed to have a bit pattern of all zeros.
-    // TODO(cir): When the MS CXXABI is supported, we will need to iterate over
-    // `stores` and create a separate memset for each one. For now, we know that
-    // there will only be one store and it will begin at offset zero, so that
-    // simplifies this code considerably.
-    assert(stores.size() == 1 && "Expected only one store");
-    assert(stores[0].first == CharUnits::Zero() &&
-           "Expected store to begin at offset zero");
-    CIRGenBuilderTy &builder = cgf.getBuilder();
-    mlir::Location loc = cgf.getLoc(base->getBeginLoc());
-    builder.createStore(loc, builder.getConstant(loc, nullConstantForBase),
-                        destPtr);
-  }
+
+  // TODO(cir): When the MS CXXABI is supported, we will need to iterate over
+  // `stores` and create a separate store for each one. For now, we know that
+  // there will only be one store and it will begin at offset zero, so that
+  // simplifies this code considerably.
+  assert(stores.size() == 1 && "Expected only one store");
+  assert(stores[0].first == CharUnits::Zero() &&
+         "Expected store to begin at offset zero");
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+  mlir::Location loc = cgf.getLoc(base->getBeginLoc());
+  destPtr = destPtr.withElementType(builder, nullConstantForBase.getType());
+  builder.createStore(loc, builder.getConstant(loc, nullConstantForBase),
+                      destPtr);
 }
 
 void CIRGenFunction::emitCXXConstructExpr(const CXXConstructExpr *e,
@@ -769,9 +758,8 @@ static RValue emitNewDeleteCall(CIRGenFunction &cgf,
   ///
   /// We model such elidable calls with the 'builtin' attribute.
   if (calleeDecl->isReplaceableGlobalAllocationFunction() && calleePtr) {
-    if (calleePtr->hasAttr(cir::CIRDialect::getNoBuiltinAttrName()))
-      callOrTryCall->setAttr(cir::CIRDialect::getBuiltinAttrName(),
-                             mlir::UnitAttr::get(callOrTryCall->getContext()));
+    if (cir::hasUnitAttr(calleePtr, cir::UnitAttrKind::NoBuiltin))
+      cir::setUnitAttr(callOrTryCall, cir::UnitAttrKind::Builtin);
 
     // A sane operator new does not read or write accessible memory.
     if (cgf.cgm.getCodeGenOpts().AssumeSaneOperatorNew &&
@@ -1574,10 +1562,8 @@ void CIRGenFunction::emitCXXDeleteExpr(const CXXDeleteExpr *e) {
     // size.
     mlir::IntegerAttr elementAlign;
     if (udp.Size || elementDtor)
-      elementAlign =
-          builder.getI64IntegerAttr(cgm.getASTContext()
-                                        .getPreferredTypeAlignInChars(deleteTy)
-                                        .getQuantity());
+      elementAlign = builder.getI64IntegerAttr(
+          cgm.getCXXABI().getArrayCookieElementAlign(deleteTy).getQuantity());
 
     cir::DeleteArrayOp::create(builder, ptr.getPointer().getLoc(),
                                ptr.getPointer(), deleteFn, deleteParams,

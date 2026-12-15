@@ -59,7 +59,8 @@ void pr43145_3(int n) {
 
   // CHECK-LABEL: @_Z9pr43145_3
   // CHECK: [[D:%.*]] = alloca %class.Derived,
-  // CHECK: addrspacecast ptr [[D]] to ptr addrspace(4)
+  // CHECK: [[B2_1:%[^ ]+]] = getelementptr {{(inbounds )?}}i8, ptr [[D]], i32 4
+  // CHECK: addrspacecast ptr [[B2_1]] to ptr addrspace(4)
   // CHECK: call {{.*}} @_ZNU3AS42B26getRefEv
 
   private Derived *pd = &d;
@@ -67,7 +68,8 @@ void pr43145_3(int n) {
 
   // CHECK: store ptr [[D]], ptr [[PD_ADDR:%.*]],
   // CHECK: [[PD:%.*]] = load ptr, ptr [[PD_ADDR]]
-  // CHECK: addrspacecast ptr [[PD]] to ptr addrspace(4)
+  // CHECK: [[B2_2:%[^ ]+]] = getelementptr {{(inbounds )?}}i8, ptr [[PD]], i32 4
+  // CHECK: addrspacecast ptr [[B2_2]] to ptr addrspace(4)
   // CHECK: call {{.*}} @_ZNU3AS42B26getRefEv
 }
 

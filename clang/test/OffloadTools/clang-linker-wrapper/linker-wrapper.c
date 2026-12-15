@@ -163,8 +163,10 @@ __attribute__((visibility("protected"), used)) int x;
 // SYCL-SAVE-TEMPS-DAG: clang{{.*}} -o a.out.spirv64.igca_30r.xe-mtl-u.img {{.*}}--code=xe-mtl-u{{$}}
 // SYCL-SAVE-TEMPS-DAG: clang{{.*}} -o a.out.spirv64.igca_30r.xe-mtl-u.xe-mtl-h.img {{.*}}--code=xe-mtl-h{{$}}
 
-// A generic archive member is still linked into an image that lists devices.
-// SYCL-GENERIC-ARCHIVE: clang{{.*}} -march=igca_30r {{.*}}igca_30r{{.*}}.o {{.*}}generic{{.*}}.o --sycl-link -Xlinker --code=xe-mtl-u{{$}}
+// A generic archive member is not linked into the device code for an IGCA
+// target, e.g. igca_30r.
+// SYCL-GENERIC-ARCHIVE:     clang{{.*}} -march=igca_30r {{[^ ]*}}sycl-u-spirv64{{[^ ]*}}.o --sycl-link -Xlinker --code=xe-mtl-u{{$}}
+// SYCL-GENERIC-ARCHIVE-NOT: --sycl-link
 
 // Archive members that list different devices are each linked only with the
 // SYCL images that list the same devices.

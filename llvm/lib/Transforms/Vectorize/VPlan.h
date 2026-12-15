@@ -1723,7 +1723,7 @@ protected:
 /// A recipe to wrap on original IR instruction not to be modified during
 /// execution, except for PHIs. PHIs are modeled via the VPIRPhi subclass.
 /// Expect PHIs, VPIRInstructions cannot have any operands.
-class VPIRInstruction : public VPRecipeBase {
+class LLVM_ABI_FOR_TEST VPIRInstruction : public VPRecipeBase {
   Instruction &I;
 
 protected:
@@ -1737,7 +1737,7 @@ public:
 
   /// Create a new VPIRPhi for \p \I, if it is a PHINode, otherwise create a
   /// VPIRInstruction.
-  LLVM_ABI_FOR_TEST static VPIRInstruction *create(Instruction &I);
+  static VPIRInstruction *create(Instruction &I);
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPIRInstructionSC)
 
@@ -1751,8 +1751,8 @@ public:
   void execute(VPTransformState &State) override;
 
   /// Return the cost of this VPIRInstruction.
-  LLVM_ABI_FOR_TEST InstructionCost
-  computeCost(ElementCount VF, VPCostContext &Ctx) const override;
+  InstructionCost computeCost(ElementCount VF,
+                              VPCostContext &Ctx) const override;
 
   Instruction &getInstruction() const { return I; }
 
