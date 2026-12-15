@@ -373,10 +373,14 @@ bool GCNTTIImpl::allowsMemcpyAccess(LLVMContext &Context, EVT VT,
                                     unsigned DestAddrSpace, Align SrcAlign,
                                     Align DestAlign) const {
   const DataLayout &DL = getDataLayout();
-  return TLI->allowsMemoryAccessForAlignment(Context, DL, VT, SrcAddrSpace,
-                                             SrcAlign) &&
-         TLI->allowsMemoryAccessForAlignment(Context, DL, VT, DestAddrSpace,
-                                             DestAlign);
+  auto AllowsAccess = [&](unsigned AS, Align Alignment) {
+    // Only the global alignment restrictions force sub-dword splits for p7.
+    if (AS == AMDGPUAS::BUFFER_FAT_POINTER)
+      AS = AMDGPUAS::GLOBAL_ADDRESS;
+    return TLI->allowsMemoryAccessForAlignment(Context, DL, VT, AS, Alignment);
+  };
+  return AllowsAccess(SrcAddrSpace, SrcAlign) &&
+         AllowsAccess(DestAddrSpace, DestAlign);
 }
 
 Type *GCNTTIImpl::getMemcpyLoopLoweringType(
