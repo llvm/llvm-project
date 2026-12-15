@@ -657,8 +657,7 @@ RISCVRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
     unsigned VecSize = MRI.getType(MI.getOperand(0).getReg())
                            .getSizeInBits()
                            .getKnownMinValue();
-    OpdsMapping[0] = getVRBValueMapping(VecSize);
-    OpdsMapping[1] = getVRBValueMapping(VecSize);
+    OpdsMapping[0] = OpdsMapping[1] = getVRBValueMapping(VecSize);
     OpdsMapping[2] = GPRValueMapping;
     OpdsMapping[3] = GPRValueMapping;
     // vmv.s.x reads a full GPR, so scalars narrower than XLen are any
