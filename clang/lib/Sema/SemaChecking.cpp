@@ -764,6 +764,10 @@ static ExprResult BuiltinDumpStruct(Sema &S, CallExpr *TheCall) {
   if (S.RequireCompleteType(PtrArgResult.get()->getBeginLoc(), Pointee,
                             diag::err_incomplete_type))
     return ExprError();
+  // An invalid record may have fields of incomplete type, including its own
+  // type, which we cannot walk. It has already been diagnosed.
+  if (RD->isInvalidDecl())
+    return ExprError();
   // Second argument is a callable, but we can't fully validate it until we try
   // calling it.
   QualType FnArgType = TheCall->getArg(1)->getType();

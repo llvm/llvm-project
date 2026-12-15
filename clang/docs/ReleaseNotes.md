@@ -1173,6 +1173,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   inside a member function call synthesized by ``__builtin_invoke``. (#GH185241)
 - Fixed a crash in ``__builtin_dump_struct`` when ``-Werror`` promotes
   format warnings to errors. (#GH211943)
+- Fixed a crash when `__builtin_dump_struct` is used on an invalid record, such
+  as one with a field of incomplete type. (#GH251967)
 - Fixed a crash when `__atomic_always_lock_free` or `__atomic_is_lock_free` is
   called with a size of zero. (#GH170139, #GH120082)
 - Fixed wrong code generation in `__builtin_clear_padding` wherein the wrong

@@ -170,6 +170,25 @@ void errors(B b) {
   // Ensure the Class<int> gets instantiated; otherwise crash happens.
   __builtin_dump_struct((Class<int> *)nullptr, Format, cs);
 }
+
+// Don't crash when dumping an invalid record. (GH251967)
+struct IncompleteField {
+  Incomplete i; // expected-error {{field has incomplete type 'Incomplete'}}
+                // expected-note@#incomplete-type {{forward declaration of 'Incomplete'}}
+};
+struct NestedIncompleteField {
+  IncompleteField f;
+};
+struct RecursiveField { // expected-note {{definition of 'RecursiveField' is not complete until the closing '}'}}
+  RecursiveField r; // expected-error {{field has incomplete type 'RecursiveField'}}
+};
+
+void invalid_records(IncompleteField *a, NestedIncompleteField *b,
+                     RecursiveField *c, ConstexprString cs) {
+  __builtin_dump_struct(a, Format, cs);
+  __builtin_dump_struct(b, Format, cs);
+  __builtin_dump_struct(c, Format, cs);
+}
 #endif
 
 // Check that PseudoObjectExprBitfields:NumSubExprs doesn't overflow. This
