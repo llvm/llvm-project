@@ -1316,7 +1316,7 @@ static Operation *reduceIfNeeded(OpBuilder &b, VectorizationState &state,
   Value outputVec = bvm.lookup(initialValue);
   auto reduceType = dyn_cast<VectorType>(reduceVec.getType());
   auto outputType = dyn_cast<VectorType>(outputVec.getType());
-  if (!reduceType) {
+  if (!reduceType && linalgOp.getNumReductionLoops() != 0) {
     // An invariant scalar still contributes once per reduction iteration.
     auto vectorType = state.getCanonicalVecType(reduceVec.getType());
     reduceVec = broadcastIfNeeded(b, reduceVec, vectorType);
