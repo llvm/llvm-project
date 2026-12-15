@@ -53,7 +53,8 @@ func.func @mixed_allocation_ops(%c: i1) -> f32 {
 //  MEMREF-NEXT:   scf.yield %[[ALLOC]], %[[ALLOC]]
 //  MEMREF-NEXT: } else {
 //  MEMREF-NEXT:   %[[OTHER:.*]] = test.alloc_buffer
-//  MEMREF-NEXT:   %[[CLONE:.*]] = bufferization.clone %[[OTHER]]
+//  MEMREF-NEXT:   %[[CLONE:.*]] = memref.alloc()
+//  MEMREF-NEXT:   memref.copy %[[OTHER]], %[[CLONE]]
 //  MEMREF-NEXT:   scf.yield %[[OTHER]], %[[CLONE]]
 //   MEMREF-NOT: test.dealloc_buffer
 //       MEMREF: return %[[RESULT]]#1
@@ -80,25 +81,4 @@ func.func @returns_mixed_alloc(%c: i1) -> memref<16xf32> {
     scf.yield %2 : memref<16xf32>
   }
   return %0 : memref<16xf32>
-}
-
-// A `bufferization.clone` in the input is not owned by either run: the
-// returned clone is copied and is never deallocated.
-
-// MEMREF-LABEL: func @clone_in_input
-//  MEMREF-SAME: (%[[ARG:.*]]: memref<4xf32>)
-//  MEMREF-NEXT:   %[[CLONE:.*]] = bufferization.clone %[[ARG]]
-//  MEMREF-NEXT:   %[[COPY:.*]] = bufferization.clone %[[CLONE]]
-//  MEMREF-NEXT:   return %[[COPY]]
-
-// TEST-LABEL: func @clone_in_input
-//  TEST-SAME: (%[[ARG:.*]]: memref<4xf32>)
-//  TEST-NEXT:   %[[CLONE:.*]] = bufferization.clone %[[ARG]]
-//  TEST-NEXT:   %[[COPY:.*]] = test.alloc_buffer
-//  TEST-NEXT:   test.copy(%[[CLONE]], %[[COPY]])
-//  TEST-NEXT:   return %[[COPY]]
-
-func.func @clone_in_input(%arg: memref<4xf32>) -> memref<4xf32> {
-  %0 = bufferization.clone %arg : memref<4xf32> to memref<4xf32>
-  return %0 : memref<4xf32>
 }

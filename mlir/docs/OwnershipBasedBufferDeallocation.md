@@ -403,8 +403,7 @@ TODO: Revisit the function boundary ABI to support mixed deallocation
 operations across function boundaries.
 
 The same lowering of the `bufferization.dealloc` operation is also part of the
-`-convert-bufferization-to-memref` conversion pass which also lowers all the
-other operations of the bufferization dialect.
+`-convert-bufferization-to-memref` conversion pass.
 
 We distinguish multiple cases in this lowering pass to provide an overall more
 efficient lowering. In the general case, a library function is created to avoid

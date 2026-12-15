@@ -35,8 +35,7 @@ struct ValueComparator {
 /// Since the operation does not provide us a separate boolean indicator on
 /// which of the two operands was selected, we would need to either insert an
 /// alias check at runtime to determine if `%0` aliases with `%arg0` or `%arg1`,
-/// or insert a `bufferization.clone` operation to get a fresh buffer which we
-/// could assign ownership to.
+/// or insert a clone to get a fresh buffer which we could assign ownership to.
 ///
 /// The three states this class can represent form a lattice on a partial order:
 /// forall X in SSA values. uninitialized < unique(X) < unknown

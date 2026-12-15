@@ -34,7 +34,7 @@ namespace {
 /// result of `arith.select` with that clone:
 /// ```mlir
 /// %res = arith.select %cond, %m0, %m1
-/// %clone = bufferization.clone %res
+/// %clone = <clone of %res>
 /// // let ownership(%res) := 'Unknown'
 /// // let ownership(%clone) := %true
 /// // replace all uses of %res with %clone

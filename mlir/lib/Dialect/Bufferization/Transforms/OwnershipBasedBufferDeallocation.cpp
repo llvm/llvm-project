@@ -908,8 +908,8 @@ BufferDeallocation::handleInterface(MemoryEffectOpInterface op) {
               allocEffect->getResource())) {
         // Make sure that the ownership of auto-managed allocations is set to
         // false. This is important for operations that have at least one memref
-        // typed operand. E.g., consider an operation like `bufferization.clone`
-        // that lowers to a `memref.alloca + memref.copy` instead of a
+        // typed operand. E.g., consider an operation that copies its operand
+        // and lowers to a `memref.alloca + memref.copy` instead of a
         // `memref.alloc`. If we wouldn't set the ownership of the result here,
         // the default ownership population in `populateRemainingOwnerships`
         // would assume aliasing with the MemRef operand.

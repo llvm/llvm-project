@@ -74,8 +74,7 @@ def OwnershipBasedBufferDeallocationPass
     add the corresponding deallocation operations. Note that this pass does not
     consider any values of tensor type and assumes that MemRef values defined by
     `bufferization.to_buffer` do not return ownership and do not have to be
-    deallocated. `bufferization.to_tensor` operations are handled similarly to
-    `bufferization.clone` operations with the exception that the result value is
+    deallocated. The result value of a `bufferization.to_tensor` operation is
     not handled because it's a tensor (not a MemRef).
 
     Input
