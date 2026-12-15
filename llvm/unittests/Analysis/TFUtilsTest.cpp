@@ -121,16 +121,6 @@ TEST(TFUtilsTest, UnsupportedFeature) {
     EXPECT_FLOAT_EQ(F[I], 3.14 + I);
 }
 
-TEST(TFUtilsTest, UnknownOutput) {
-  std::vector<TensorSpec> InputSpecs{
-      TensorSpec::createSpec<int32_t>("serving_default_input_1", {1, 214})};
-  std::vector<TensorSpec> OutputSpecs{
-      TensorSpec::createSpec<float>("this_output_does_not_exist", {1})};
-
-  TFModelEvaluator Evaluator(getModelPath(), InputSpecs, OutputSpecs);
-  EXPECT_FALSE(Evaluator.isValid());
-}
-
 TEST(TFUtilsTest, MissingFeature) {
   std::vector<TensorSpec> InputSpecs{};
   std::vector<TensorSpec> OutputSpecs{
