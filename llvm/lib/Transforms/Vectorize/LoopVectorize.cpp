@@ -3128,23 +3128,7 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
     return nullptr;
   }
 
-  // Check if a plan's vector loop processes fewer iterations than VF (e.g. when
-  // interleave groups have been narrowed) narrowInterleaveGroups)  and return
-  // the adjusted, effective VF.
-  using namespace VPlanPatternMatch;
-  auto GetEffectiveVF = [](VPlan &Plan, ElementCount VF) -> ElementCount {
-    auto *Exiting = Plan.getVectorLoopRegion()->getExitingBasicBlock();
-    if (match(&Exiting->back(),
-              m_BranchOnCount(m_Add(m_CanonicalIV(), m_Specific(&Plan.getUF())),
-                              m_VPValue())))
-      return ElementCount::get(1, VF.isScalable());
-    return VF;
-  };
-
-  // Check if the main loop processes fewer than MainLoopVF elements per
-  // iteration (e.g. due to narrowing interleave groups). Adjust MainLoopVF
-  // as needed.
-  MainLoopVF = GetEffectiveVF(MainPlan, MainLoopVF);
+  MainLoopVF = MainPlan.getEffectiveVF(MainLoopVF);
 
   // If MainLoopVF = vscale x 2, and vscale is expected to be 4, then we know
   // the main loop handles 8 lanes per iteration. We could still benefit from
@@ -3201,7 +3185,7 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
       continue;
 
     VPlan &CurrentPlan = getPlanFor(NextVF.Width);
-    ElementCount EffectiveVF = GetEffectiveVF(CurrentPlan, NextVF.Width);
+    ElementCount EffectiveVF = CurrentPlan.getEffectiveVF(NextVF.Width);
     // Skip fixed vector VFs > than the estimated runtime VF, or any VF > than
     // the VF of the main loop.
     if ((!EffectiveVF.isScalable() && MainLoopVF.isScalable() &&
@@ -5123,14 +5107,24 @@ bool LoopVectorizationPlanner::planForEpilogueTF() {
 
   FixedScalableVFPair MaxFactors =
       EpilogueTfCM.computeMaxVF(EpilogueVectorizationForceVF, /*UserIC*/ 1);
-  // TODO: Validate the epilogue VF against MaxFactors.
-  // That validation is ignored for now because computeMaxVF returns 0 for
-  // max safe scalable VF when UserVF is not scalable, and at that case having
-  // scalable epilogue VF is considered unsafe which is inaccurate.
   if (!MaxFactors || !EpilogueTfCM.foldTailByMasking()) {
     // Cases that should not be vectorized or tail-folded.
     reportVectorizationInfo("This case of epilogue loop can't be tail-folded",
                             "InvalidTailFoldedEpilogue", ORE, OrigLoop);
+    return false;
+  }
+  ElementCount MaxSafeVF = EpilogueVectorizationForceVF.isScalable()
+                               ? MaxFactors.ScalableVF
+                               : MaxFactors.FixedVF;
+  // TODO: A forced fixed-width main VF disables scalable vectorization, so the
+  // max safe scalable VF is 0 and fixed-main/scalable-epilogue combinations are
+  // always rejected. Compute the epilogue's max safe VF independently of the
+  // forced main VF, so that a fixed-width main loop with a scalable tail-folded
+  // epilogue can still be forced.
+  if (!ElementCount::isKnownLE(EpilogueVectorizationForceVF, MaxSafeVF)) {
+    reportVectorizationInfo(
+        "EpilogueVF ignored because it may be larger than the maximal safe VF",
+        "InvalidTailFoldedEpilogue", ORE, OrigLoop);
     return false;
   }
 
@@ -6040,16 +6034,14 @@ VPRecipeBuilder::tryToCreateWidenNonPhiRecipe(VPSingleDefRecipe *R,
 
   // An extractvalue takes the shape of its operand: we cannot extract a lane
   // from a widened struct, nor build a struct from replicated lanes.
-  if (VPI->getOpcode() == Instruction::ExtractValue &&
-      !vputils::isSingleScalar(VPI->getOperand(0)))
-    if (VPRecipeBase *OpR = VPI->getOperand(0)->getDefiningRecipe())
-      if (!vputils::doesGeneratePerAllLanes(OpR))
-        return tryToWiden(VPI);
-  if (VPI->getOpcode() == Instruction::ExtractValue)
-    return new VPReplicateRecipe(Instr, VPI->operandsWithoutMask(),
-                                 vputils::isSingleScalar(VPI->getOperand(0)),
-                                 /*Mask=*/nullptr, *VPI, *VPI,
-                                 VPI->getDebugLoc());
+  if (VPI->getOpcode() == Instruction::ExtractValue) {
+    bool IsSingleScalar = vputils::isSingleScalar(VPI);
+    if (IsSingleScalar || vputils::doesGeneratePerAllLanes(VPI))
+      return new VPReplicateRecipe(
+          Instr, VPI->operandsWithoutMask(), IsSingleScalar,
+          /*Mask=*/nullptr, *VPI, *VPI, VPI->getDebugLoc());
+    return tryToWiden(VPI);
+  }
 
   if (!shouldWiden(Instr, Range))
     return nullptr;

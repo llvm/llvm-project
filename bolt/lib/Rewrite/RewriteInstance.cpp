@@ -1702,7 +1702,17 @@ Error RewriteInstance::discoverRtFiniAddress() {
   }
 
   if (const Relocation *Reloc = FiniArraySection->getDynamicRelocationAt(0)) {
-    BC->FiniFunctionAddress = Reloc->Addend;
+    if (BC->getRelocationHandler().isRelative(Reloc->Type)) {
+      BC->FiniFunctionAddress = Reloc->Addend;
+      return Error::success();
+    }
+    const BinaryFunction *BF =
+        Reloc->Symbol ? BC->getFunctionForSymbol(Reloc->Symbol) : nullptr;
+    if (!BF)
+      return createStringError(
+          std::errc::not_supported,
+          "Failed to locate binary function for 0 entry of .fini_array");
+    BC->FiniFunctionAddress = BF->getAddress() + Reloc->Addend;
     return Error::success();
   }
 
@@ -1807,9 +1817,11 @@ Error RewriteInstance::updateRtFiniReloc() {
 
   if (std::optional<Relocation> Reloc =
           FiniArraySection->takeDynamicRelocationAt(0)) {
-    if (Reloc->Addend != BC->FiniFunctionAddress)
+    if (RH.isRelative(Reloc->Type) && Reloc->Addend != BC->FiniFunctionAddress)
       return createStringError(std::errc::not_supported,
                                "inconsistent .fini_array dynamic relocation");
+    Reloc->Symbol = nullptr;
+    Reloc->Type = RH.getRelative();
     Reloc->Addend = RT->getRuntimeFiniAddress();
     FiniArraySection->addDynamicRelocation(*Reloc);
   }
@@ -5822,7 +5834,8 @@ void RewriteInstance::updateELFSymbolTable(
         }
       }
     }
-    if (Function.hasConstantIsland()) {
+    // Non-emitted functions keep their input markers.
+    if (Function.hasConstantIsland() && Function.isEmitted()) {
       uint64_t DataMark = Function.getOutputDataAddress();
       uint64_t CISize = getConstantIslandSize(Function);
       uint64_t CodeMark = DataMark + CISize;
@@ -5838,7 +5851,8 @@ void RewriteInstance::updateELFSymbolTable(
       Symbols.emplace_back(DataMarkSym);
       Symbols.emplace_back(CodeMarkSym);
     }
-    if (Function.hasConstantIsland() && Function.isSplit()) {
+    if (Function.hasConstantIsland() && Function.isEmitted() &&
+        Function.isSplit()) {
       uint64_t DataMark = Function.getOutputColdDataAddress();
       uint64_t CISize = getConstantIslandSize(Function);
       uint64_t CodeMark = DataMark + CISize;
@@ -6054,14 +6068,14 @@ void RewriteInstance::updateELFSymbolTable(
             NewSymbol.st_shndx = getNewSectionIndex(Symbol.st_shndx);
         }
 
-        // Drop AArch64/RISC-V marker symbols ($d, $x) inside functions —
-        // BOLT generates its own via addExtraSymbols.
-        if (IsMarkerSymbol() &&
-            BC->getBinaryFunctionContainingAddress(Symbol.st_value,
-                                                   /*CheckPastEnd=*/false,
-                                                   /*UseMaxSize=*/true)) {
-          assert(!IsDynSym && "cannot delete symbol");
-          continue;
+        // Emitted functions get new markers from addExtraSymbols.
+        if (IsMarkerSymbol()) {
+          const BinaryFunction *BF = BC->getBinaryFunctionContainingAddress(
+              Symbol.st_value, /*CheckPastEnd=*/false, /*UseMaxSize=*/true);
+          if (BF && BF->isEmitted()) {
+            assert(!IsDynSym && "cannot delete symbol");
+            continue;
+          }
         }
       }
     }
@@ -6601,8 +6615,8 @@ void RewriteInstance::patchELFDynamic(ELFObjectFile<ELFT> *File) {
         }
       }
       if (RtLibrary && Dyn.getTag() == ELF::DT_INIT &&
-          (!BC->HasInterpHeader ||
-           opts::RuntimeLibInitHook == opts::RLIH_INIT)) {
+          (opts::RuntimeLibInitHook == opts::RLIH_INIT ||
+           (!opts::Instrument && !BC->HasInterpHeader))) {
         if (auto Addr = RtLibrary->getRuntimeStartAddress()) {
           NewDE.d_un.d_ptr = Addr;
           BC->outs()
@@ -6672,16 +6686,17 @@ Error RewriteInstance::readELFDynamic(ELFObjectFile<ELFT> *File) {
     return DynamicEntriesOrErr.takeError();
   typename ELFT::DynRange DynamicEntries = DynamicEntriesOrErr.get();
 
+  bool IsPIE = false;
+  bool HasNeeded = false;
   for (const Elf_Dyn &Dyn : DynamicEntries) {
     switch (Dyn.d_tag) {
-    case ELF::DT_FLAGS_1: {
-      auto Flags = Dyn.getVal();
-      if (Flags & ELF::DF_1_PIE && !BC->HasInterpHeader) {
-        BC->outs() << "BOLT-INFO: static pie executable detected\n";
-        BC->IsStaticExecutable = true;
-      }
+    case ELF::DT_NEEDED:
+      HasNeeded = true;
       break;
-    }
+    case ELF::DT_FLAGS_1:
+      if (Dyn.getVal() & ELF::DF_1_PIE)
+        IsPIE = true;
+      break;
     case ELF::DT_INIT:
       BC->InitAddress = Dyn.getPtr();
       break;
@@ -6725,6 +6740,14 @@ Error RewriteInstance::readELFDynamic(ELFObjectFile<ELFT> *File) {
       DynamicRelrEntrySize = Dyn.getVal();
       break;
     }
+  }
+
+  // A static PIE has DF_1_PIE with neither PT_INTERP (unlike -nostdlib -pie
+  // binaries) nor DT_NEEDED (unlike dynamic PIEs linked with
+  // --no-dynamic-linker or a relative interpreter stub).
+  if (IsPIE && !BC->HasInterpHeader && !HasNeeded) {
+    BC->outs() << "BOLT-INFO: static pie executable detected\n";
+    BC->IsStaticExecutable = true;
   }
 
   if (!DynamicRelocationsAddress || !DynamicRelocationsSize) {
