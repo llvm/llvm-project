@@ -19,11 +19,11 @@
 #include "src/__support/CPP/bit.h"
 #include "src/__support/CPP/optional.h"
 #include "src/__support/CPP/simd.h"
+#include "src/__support/bytes.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
-#include "src/__support/bytes.h"
 #include "src/string/memory_utils/utils.h"
 
 #include <stddef.h>
@@ -38,19 +38,20 @@ namespace word {
 // string a block at a time.
 template <typename Comp>
 LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE constexpr int
-inline_strcmp(const char *left, const char *right,
-                                        Comp &&comp) {
+inline_strcmp(const char *left, const char *right, Comp &&comp) {
   using Word = unsigned int;
   constexpr size_t WORD_SIZE = sizeof(Word);
 
   /* Compare byte-wise until left is aligned or comp result found. */
-  for (; *left && !comp(*left, *right) && distance_to_align_down<WORD_SIZE>(left); ++left, ++right) {
+  for (;
+       *left && !comp(*left, *right) && distance_to_align_down<WORD_SIZE>(left);
+       ++left, ++right) {
   }
-  
+
   if (*left == '\0' || comp(*left, *right)) {
     /* End of string found, or they don't match */
     return comp(*reinterpret_cast<const unsigned char *>(left),
-      *reinterpret_cast<const unsigned char *>(right));
+                *reinterpret_cast<const unsigned char *>(right));
   }
 
   /* left is now aligned, check right is too */
@@ -77,7 +78,7 @@ inline_strcmp(const char *left, const char *right,
     right = reinterpret_cast<const char *>(right_word);
     /* The last few bytes didn't match, so compare them one byte at a time */
   }
-  
+
   for (; *left && !comp(*left, *right); ++left, ++right)
     ;
 

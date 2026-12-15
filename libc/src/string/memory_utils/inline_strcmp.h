@@ -25,7 +25,7 @@ LIBC_INLINE constexpr int inline_strcmp(const char *left, const char *right,
     ;
   return comp(*reinterpret_cast<const unsigned char *>(left),
               *reinterpret_cast<const unsigned char *>(right));
-} 
+}
 
 LIBC_INLINE int strcmp(const char *left, const char *right) {
   auto comp = [](char l, char r) -> int {
@@ -41,7 +41,7 @@ template <typename Comp>
 LIBC_INLINE constexpr int inline_strcmp(const char *left, const char *right,
                                         Comp &&comp) {
   return internal::element::inline_strcmp(left, right, comp);
-} 
+}
 
 template <typename Comp>
 LIBC_INLINE constexpr int inline_strncmp(const char *left, const char *right,
