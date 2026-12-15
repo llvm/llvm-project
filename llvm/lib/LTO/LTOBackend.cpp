@@ -682,7 +682,7 @@ thinBackendImpl(const Config &Conf, unsigned Task, AddStreamFn AddStream,
 
   // Set sections for LTO with linker scripts.  Do this after importing, before
   // optimization and codegen.
-  auto setSections = [&] {
+  auto SetSections = [&] {
     if (!CombinedIndex.sectionInfos().empty()) {
       for (auto &GV : Mod.global_values()) {
         auto GUID = GV.getGUIDIfAssigned();
@@ -701,7 +701,7 @@ thinBackendImpl(const Config &Conf, unsigned Task, AddStreamFn AddStream,
     // If CodeGenOnly is set, we only perform code generation and skip
     // optimization. This value may differ from Conf.CodeGenOnly.
     if (!SectionsAlreadySet)
-      setSections();
+      SetSections();
     codegen(Conf, TM.get(), AddStream, Task, Mod, CombinedIndex);
     return finalizeOptimizationRemarks(std::move(DiagnosticOutputFile));
   }
@@ -730,7 +730,7 @@ thinBackendImpl(const Config &Conf, unsigned Task, AddStreamFn AddStream,
       };
 
   if (ThinLTOAssumeMerged) {
-    setSections();
+    SetSections();
     return OptimizeAndCodegen(Mod, TM.get(), std::move(DiagnosticOutputFile));
   }
 
@@ -807,7 +807,7 @@ thinBackendImpl(const Config &Conf, unsigned Task, AddStreamFn AddStream,
                             CombinedIndex.withSpeculativeDevirt());
 
   // Make section attributes visible to post-import hooks and optimization.
-  setSections();
+  SetSections();
 
   if (Conf.PostImportModuleHook && !Conf.PostImportModuleHook(Task, Mod))
     return finalizeOptimizationRemarks(std::move(DiagnosticOutputFile));

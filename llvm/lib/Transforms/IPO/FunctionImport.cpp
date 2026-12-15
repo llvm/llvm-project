@@ -245,11 +245,9 @@ selectCallee(const IPOOptions &Opts, const ModuleSummaryIndex &Index,
     // except for always-inline functions. Don't import a definition that
     // cannot be inlined into this caller.
     if (!Index.sectionInfos().empty()) {
-      GlobalValue::GUID CandidateGUID;
+      GlobalValue::GUID CandidateGUID = CalleeGUID;
       if (auto *AS = dyn_cast<AliasSummary>(QualifiedValue.second))
         CandidateGUID = AS->getAliaseeGUID();
-      else
-        CandidateGUID = CalleeGUID;
       if (!Opts.force_import_all && !Summary->fflags().AlwaysInline &&
           CallerOutputSection != getOutputSectionName(Index, CandidateGUID)) {
         SummaryForDeclImport = Summary;
@@ -1020,6 +1018,8 @@ void ModuleImportsManager::computeImportForFunction(
           FailureInfo = std::make_unique<FunctionImporter::ImportFailureInfo>(
               VI, Edge.second.getHotness(), Reason, 1);
         }
+        // A section mismatch depends on the caller, so don't cache this
+        // rejection for other callers of the same callee.
         if (RejectedDueToDifferentOutputSections)
           ImportThresholds.erase(IT.first);
         if (Opts.force_import_all) {
