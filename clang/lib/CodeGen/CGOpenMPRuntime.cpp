@@ -358,7 +358,7 @@ public:
   CGOpenMPTaskgraphRegionInfo(const CapturedStmt &CS,
                               const RegionCodeGenTy &CodeGen)
       : CGOpenMPRegionInfo(CS, TaskgraphOutlinedRegion, CodeGen,
-                           llvm::omp::OMPD_taskgraph, false) {}
+                           llvm::omp::OMPD_taskgraph, /*HasCancel=*/false) {}
 
   const VarDecl *getThreadIDVariable() const override { return nullptr; }
 
@@ -2323,6 +2323,8 @@ void CGOpenMPRuntime::emitTaskgraphCall(CodeGenFunction &CGF,
       CGF.Builder.CreatePointerBitCastOrAddrSpaceCast(CapStruct.getPointer(CGF),
                                                       CGM.VoidPtrTy);
 
+  // This outlined function (and the IfCond parameter) isn't strictly needed
+  // yet, but will be used once record-and-replay support lands.
   auto &&CodeGen = [&](CodeGenFunction &CGF, PrePostActionTy &Action) {
     Action.Enter(CGF);
     CGF.CGM.getOpenMPRuntime().emitOutlinedFunctionCall(CGF, Loc, OutlinedFn,
@@ -2331,8 +2333,8 @@ void CGOpenMPRuntime::emitTaskgraphCall(CodeGenFunction &CGF,
   RegionCodeGenTy RCG(CodeGen);
 
   // A taskgraph region is also a taskgroup region, unless the nogroup clause
-  // is present.  At the moment we're not parsing the nogroup argument, and even
-  // when we do OpenMP 6.0 requires it to be TRUE for this case.
+  // is present.  FIXME: At the moment we're not parsing the nogroup argument.
+  // When we do, it needs to be handled here.
   if (D.getSingleClause<OMPNogroupClause>())
     RCG(CGF);
   else
