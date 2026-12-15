@@ -60,7 +60,7 @@ void ARMBasicBlockUtils::computeBlockSize(MachineBasicBlock *MBB) {
       BBI.Unalign = 1;
   }
 
-  noteOffset(Size);
+  noteSize(Size);
   BBI.Size = Size;
 
   // tBR_JTr contains a .align 2 directive.
@@ -95,14 +95,14 @@ bool ARMBasicBlockUtils::isBBInRange(MachineInstr *MI,
                                      MachineBasicBlock *DestBB,
                                      unsigned MaxDisp) const {
   unsigned PCAdj      = isThumb ? 4 : 8;
-  unsigned BrOffset   = getOffsetOf(MI) + PCAdj;
-  unsigned DestOffset = BBInfo[DestBB->getNumber()].Offset;
+  uint64_t BrOffset = uint64_t(getOffsetOf(MI)) + PCAdj;
+  uint64_t DestOffset = BBInfo[DestBB->getNumber()].Offset;
 
   LLVM_DEBUG(dbgs() << "Branch of destination " << printMBBReference(*DestBB)
                     << " from " << printMBBReference(*MI->getParent())
                     << " max delta=" << MaxDisp << " from " << getOffsetOf(MI)
                     << " to " << DestOffset << " offset "
-                    << int(DestOffset - BrOffset) << "\t" << *MI);
+                    << int64_t(DestOffset - BrOffset) << "\t" << *MI);
 
   if (BrOffset <= DestOffset) {
     // Branch before the Dest.
@@ -135,8 +135,8 @@ void ARMBasicBlockUtils::adjustBBOffsetsAfter(MachineBasicBlock *BB) {
     const uint64_t Offset = BBInfo[i - 1].postOffset(Align);
     const unsigned KnownBits = BBInfo[i - 1].postKnownBits(Align);
 
-    // Alignments beyond the 32-bit pointer size cannot be laid out.
-    noteOffset(std::max(Offset + BBInfo[i].Size, Align.value()));
+    noteAlignment(Align);
+    noteOffset(Offset + BBInfo[i].Size);
 
     // This is where block i begins.  Stop if the offset is already correct,
     // and we have updated 2 blocks.  This is the maximum number of blocks
