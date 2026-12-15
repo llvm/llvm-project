@@ -3396,8 +3396,7 @@ define i32 @test_pabdsumau_u8x4_u32(i32 %rd, <4 x i8> %a, <4 x i8> %b) {
 define <4 x i8> @sat_abs_v4i8(<4 x i8> %x) {
 ; CHECK-LABEL: sat_abs_v4i8:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pssub.b a1, zero, a0
-; CHECK-NEXT:    pmax.b a0, a0, a1
+; CHECK-NEXT:    psabs.b a0, a0
 ; CHECK-NEXT:    ret
   %neg = call <4 x i8> @llvm.ssub.sat.v4i8(<4 x i8> zeroinitializer, <4 x i8> %x)
   %abs = call <4 x i8> @llvm.smax.v4i8(<4 x i8> %x, <4 x i8> %neg)
@@ -3407,8 +3406,7 @@ define <4 x i8> @sat_abs_v4i8(<4 x i8> %x) {
 define <2 x i16> @sat_abs_v2i16(<2 x i16> %x) {
 ; CHECK-LABEL: sat_abs_v2i16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pssub.h a1, zero, a0
-; CHECK-NEXT:    pmax.h a0, a1, a0
+; CHECK-NEXT:    psabs.h a0, a0
 ; CHECK-NEXT:    ret
   %neg = call <2 x i16> @llvm.ssub.sat.v2i16(<2 x i16> zeroinitializer, <2 x i16> %x)
   %abs = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %neg, <2 x i16> %x)

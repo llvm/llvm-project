@@ -25984,6 +25984,27 @@ static SDValue performSHLCombine(SDNode *N,
                      Passthru, Mask, VL);
 }
 
+// Fold smax(X, ssubsat(0, X)) to riscv_psabs X.
+static SDValue combineSMaxToPSABS(SDNode *N,
+                                  TargetLowering::DAGCombinerInfo &DCI,
+                                  const RISCVSubtarget &Subtarget) {
+  using namespace SDPatternMatch;
+
+  if (!DCI.isAfterLegalizeDAG())
+    return SDValue();
+
+  MVT VT = N->getSimpleValueType(0);
+  if (!Subtarget.isPExtPackedType(VT) || VT == MVT::v2i32)
+    return SDValue();
+
+  SDValue X;
+  auto SatNeg = m_BinOp(ISD::SSUBSAT, m_Zero(), m_Deferred(X));
+  if (!sd_match(N, m_SMax(m_Value(X), m_OneUse(SatNeg))))
+    return SDValue();
+
+  return DCI.DAG.getNode(RISCVISD::PSABS, SDLoc(N), VT, X);
+}
+
 // Fold (smax (smin X, (1 << C) - 1), -(1 << C)) -> riscv_sati X, C+1.
 // Fold (smin (smax X, -(1 << C)), (1 << C) - 1) -> riscv_sati X, C+1.
 // Fold (smax (smin X, (1 << C) - 1), 0) -> riscv_usati X, C.
@@ -26618,9 +26639,12 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
       return SDValue();
     return DAG.getNode(RISCVISD::FSGNJX, DL, VT, N1, N0->getOperand(1));
   }
+  case ISD::SMAX:
+    if (SDValue V = combineSMaxToPSABS(N, DCI, Subtarget))
+      return V;
+    [[fallthrough]];
   case ISD::UMAX:
   case ISD::UMIN:
-  case ISD::SMAX:
   case ISD::SMIN:
     if (SDValue V = combineMinMaxToSat(N, DCI, Subtarget))
       return V;

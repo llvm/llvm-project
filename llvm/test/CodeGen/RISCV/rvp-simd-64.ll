@@ -6867,14 +6867,12 @@ define i64 @test_pabdsumau_u8x8_u64(i64 %rd, <8 x i8> %a, <8 x i8> %b) {
 define <8 x i8> @sat_abs_v8i8(<8 x i8> %x) {
 ; RV32-LABEL: sat_abs_v8i8:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    pssub.db a2, zero, a0
-; RV32-NEXT:    pmax.db a0, a0, a2
+; RV32-NEXT:    psabs.db a0, a0
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: sat_abs_v8i8:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    pssub.b a1, zero, a0
-; RV64-NEXT:    pmax.b a0, a0, a1
+; RV64-NEXT:    psabs.b a0, a0
 ; RV64-NEXT:    ret
   %neg = call <8 x i8> @llvm.ssub.sat.v8i8(<8 x i8> zeroinitializer, <8 x i8> %x)
   %abs = call <8 x i8> @llvm.smax.v8i8(<8 x i8> %x, <8 x i8> %neg)
@@ -6884,14 +6882,12 @@ define <8 x i8> @sat_abs_v8i8(<8 x i8> %x) {
 define <4 x i16> @sat_abs_v4i16(<4 x i16> %x) {
 ; RV32-LABEL: sat_abs_v4i16:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    pssub.dh a2, zero, a0
-; RV32-NEXT:    pmax.dh a0, a2, a0
+; RV32-NEXT:    psabs.dh a0, a0
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: sat_abs_v4i16:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    pssub.h a1, zero, a0
-; RV64-NEXT:    pmax.h a0, a1, a0
+; RV64-NEXT:    psabs.h a0, a0
 ; RV64-NEXT:    ret
   %neg = call <4 x i16> @llvm.ssub.sat.v4i16(<4 x i16> zeroinitializer, <4 x i16> %x)
   %abs = call <4 x i16> @llvm.smax.v4i16(<4 x i16> %neg, <4 x i16> %x)
