@@ -156,6 +156,26 @@ func.func @test_array(%source: !fir.box<!fir.array<?x!fir.char<1,8>>>, %mold: !f
 // ALL:         }
 // ALL:         return %[[RES]] : !hlfir.expr<?xi64>
 
+// SOURCE elements of the same size as the result elements, whose type is
+// aligned enough: the result elements are not loaded directly from SOURCE
+// storage because storage association can make it less aligned than its type.
+func.func @test_array_same_size_aligned(%source: !fir.ref<!fir.array<10xf64>>, %mold: !fir.ref<!fir.array<1xi64>>) -> !hlfir.expr<10xi64> {
+  %0 = hlfir.transfer %source, %mold : (!fir.ref<!fir.array<10xf64>>, !fir.ref<!fir.array<1xi64>>) -> !hlfir.expr<10xi64>
+  return %0 : !hlfir.expr<10xi64>
+}
+// ALL-LABEL: func.func @test_array_same_size_aligned(
+// ALL-SAME:    %[[SOURCE:.*]]: !fir.ref<!fir.array<10xf64>>,
+// SE:          %[[TMP:.*]] = fir.alloca i64
+// ALL:         hlfir.elemental %{{.*}} unordered : (!fir.shape<1>) -> !hlfir.expr<10xi64> {
+// ALL:         ^bb0(%[[I:.*]]: index):
+// ALL:           %[[ELT:.*]] = hlfir.designate %[[SOURCE]] (%[[I]])  : (!fir.ref<!fir.array<10xf64>>, index) -> !fir.ref<f64>
+// NOSE:          %[[VAL:.*]] = hlfir.transfer %[[ELT]], %{{.*}} : (!fir.ref<f64>, i64) -> i64
+// SE:            %[[SB:.*]] = fir.convert %[[ELT]] : (!fir.ref<f64>) -> !fir.ref<!fir.array<8xi8>>
+// SE:            %[[DB:.*]] = fir.convert %[[TMP]] : (!fir.ref<i64>) -> !fir.ref<!fir.array<8xi8>>
+// SE:            fir.copy %[[SB]] to %[[DB]] no_overlap : !fir.ref<!fir.array<8xi8>>, !fir.ref<!fir.array<8xi8>>
+// SE:            %[[VAL:.*]] = fir.load %[[TMP]] : !fir.ref<i64>
+// ALL:           hlfir.yield_element %[[VAL]] : i64
+
 // Array result with two result elements per SOURCE element.
 func.func @test_array_split(%source: !fir.ref<!fir.array<2x3xf64>>, %mold: !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<12xi32> {
   %0 = hlfir.transfer %source, %mold : (!fir.ref<!fir.array<2x3xf64>>, !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<12xi32>
