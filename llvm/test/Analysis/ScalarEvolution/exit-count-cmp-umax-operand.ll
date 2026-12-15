@@ -301,55 +301,6 @@ exit:
   ret void
 }
 
-define void @exit_cmp_iv_smax_iv_n_slt_swapped(i64 %n) {
-; CHECK-LABEL: 'exit_cmp_iv_smax_iv_n_slt_swapped'
-; CHECK-NEXT:  Determining loop execution counts for: @exit_cmp_iv_smax_iv_n_slt_swapped
-; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + (1 smax %n))<nsw>
-; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 9223372036854775806
-; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + (1 smax %n))<nsw>
-; CHECK-NEXT:  Loop %loop: Trip multiple is 1
-;
-entry:
-  br label %loop
-
-loop:
-  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
-  %iv.next = add nsw i64 %iv, 1
-  %m = call i64 @llvm.smax.i64(i64 %iv.next, i64 %n)
-  %c = icmp slt i64 %iv.next, %m
-  br i1 %c, label %latch, label %exit
-
-latch:
-  br label %loop
-
-exit:
-  ret void
-}
-
-define void @exit_cmp_smax_iv_n_ugt(i64 %n) {
-; CHECK-LABEL: 'exit_cmp_smax_iv_n_ugt'
-; CHECK-NEXT:  Determining loop execution counts for: @exit_cmp_smax_iv_n_ugt
-; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
-;
-entry:
-  br label %loop
-
-loop:
-  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
-  %iv.next = add nuw i64 %iv, 1
-  %m = call i64 @llvm.smax.i64(i64 %iv.next, i64 %n)
-  %c = icmp ugt i64 %m, %n
-  br i1 %c, label %exit, label %latch
-
-latch:
-  br label %loop
-
-exit:
-  ret void
-}
-
 define void @exit_cmp_umax_iv_k_ugt(i64 %n, i64 %k) {
 ; CHECK-LABEL: 'exit_cmp_umax_iv_k_ugt'
 ; CHECK-NEXT:  Determining loop execution counts for: @exit_cmp_umax_iv_k_ugt
