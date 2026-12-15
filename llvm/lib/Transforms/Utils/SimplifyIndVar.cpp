@@ -1783,7 +1783,10 @@ bool WidenIV::widenWithVariantUse(WidenIV::NarrowIVDefUse DU) {
   // We'll prove some facts that should be true in the context of ext users. If
   // there is no users, we are done now. If there are some, pick their common
   // dominator as context.
-  const Instruction *CtxI = findCommonDominator(ExtUsers, *DT);
+  SmallVector<Instruction *, 8> AllExtAndCmpUsers(ExtUsers.begin(),
+                                                ExtUsers.end());
+   AllExtAndCmpUsers.append(ICmpUsers.begin(), ICmpUsers.end());
+   const Instruction *CtxI = findCommonDominator(AllExtAndCmpUsers, *DT);
 
   if (!CanSignExtend && !CanZeroExtend) {
     // Because InstCombine turns 'sub nuw' to 'add' losing the no-wrap flag, we
