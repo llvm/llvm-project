@@ -175,7 +175,17 @@ class X8664TargetCIRGenInfo : public TargetCIRGenInfo {
 public:
   X8664TargetCIRGenInfo(CIRGenTypes &cgt)
       : TargetCIRGenInfo(std::make_unique<X8664ABIInfo>(cgt)) {}
+
+  bool isNoProtoCallVariadic(const FunctionNoProtoType *fnType) const override;
 };
+
+bool X8664TargetCIRGenInfo::isNoProtoCallVariadic(
+    const FunctionNoProtoType *fnType) const {
+  // SysV puts the number of vector registers used in %al for variadic calls.
+  // FIXME(cir): Teach cir-call-conv-lowering to use a fixed call when a
+  // no-prototype argument is classified as a wide AVX register type.
+  return fnType->getCallConv() == CC_C;
+}
 } // namespace
 
 std::unique_ptr<TargetCIRGenInfo>

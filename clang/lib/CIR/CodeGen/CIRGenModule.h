@@ -37,6 +37,7 @@
 #include "clang/Basic/SourceManager.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/CIR/Dialect/IR/CIROpsEnums.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/StringMap.h"
@@ -270,6 +271,33 @@ public:
   /// Cache for O(1) symbol lookups by name, replacing the O(N) linear scan
   /// in SymbolTable::lookupSymbolIn that getGlobalValue used previously.
   llvm::StringMap<mlir::Operation *> symbolLookupCache;
+
+private:
+  // Keep the AST signature of calls that may become direct when their
+  // definition is emitted. Each entry describes one call's callee address.
+  llvm::DenseMap<mlir::Operation *, const CIRGenFunctionInfo *>
+      pendingNoProtoCalls;
+
+  // Remember the definition after replacing a no-prototype symbol. The
+  // representative declaration can still name an asm-label redirect.
+  llvm::DenseMap<mlir::StringAttr, const FunctionDecl *> noProtoDefinitions;
+
+  bool resolveNoProtoCall(cir::GetGlobalOp address, cir::FuncOp callee,
+                          const FunctionDecl *definition);
+
+public:
+  void recordNoProtoCall(cir::GetGlobalOp address,
+                         const CIRGenFunctionInfo &info) {
+    pendingNoProtoCalls.try_emplace(address, &info);
+  }
+
+  const FunctionDecl *getDefinitionForNoProtoCall(
+      cir::FuncOp callee, const FunctionDecl &decl) const;
+
+  bool prepareDirectNoProtoCall(const CIRGenFunctionInfo &callInfo,
+                                const FunctionDecl &definition,
+                                cir::FuncType calleeType, mlir::Location loc,
+                                llvm::SmallVectorImpl<mlir::Value> &args);
 
   mlir::Operation *getGlobalValue(llvm::StringRef ref);
 
@@ -940,8 +968,9 @@ public:
   /// and references as needed. Erases the old global when done.
   void replaceGlobal(cir::GlobalOp oldGV, cir::GlobalOp newGV);
 
-  void replaceUsesOfNonProtoTypeWithRealFunction(mlir::Operation *old,
-                                                 cir::FuncOp newFn);
+  void replaceUsesOfNonProtoTypeWithRealFunction(
+      mlir::Operation *old, cir::FuncOp newFn,
+      const FunctionDecl *definition = nullptr);
 
   cir::FuncOp
   getOrCreateCIRFunction(llvm::StringRef mangledName, mlir::Type funcType,

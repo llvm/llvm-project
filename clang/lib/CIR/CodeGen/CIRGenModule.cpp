@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "CIRGenModule.h"
+#include "ABIInfo.h"
 #include "CIRGenCUDARuntime.h"
 #include "CIRGenCXXABI.h"
 #include "CIRGenConstantEmitter.h"
@@ -453,23 +454,15 @@ const TargetCIRGenInfo &CIRGenModule::getTargetCIRGenInfo() {
   switch (triple.getArch()) {
   default:
     assert(!cir::MissingFeatures::targetCIRGenInfoArch());
+    break;
 
-    // Currently we just fall through to x86_64.
-    [[fallthrough]];
-
-  case llvm::Triple::x86_64: {
-    switch (triple.getOS()) {
-    default:
+  case llvm::Triple::x86_64:
+    if (triple.isOSWindowsOrUEFI()) {
       assert(!cir::MissingFeatures::targetCIRGenInfoOS());
-
-      // Currently we just fall through to x86_64.
-      [[fallthrough]];
-
-    case llvm::Triple::Linux:
-      theTargetCIRGenInfo = createX8664TargetCIRGenInfo(genTypes);
-      return *theTargetCIRGenInfo;
+      break;
     }
-  }
+    theTargetCIRGenInfo = createX8664TargetCIRGenInfo(genTypes);
+    return *theTargetCIRGenInfo;
   case llvm::Triple::aarch64:
   case llvm::Triple::aarch64_32:
   case llvm::Triple::aarch64_be: {
@@ -500,6 +493,10 @@ const TargetCIRGenInfo &CIRGenModule::getTargetCIRGenInfo() {
     return *theTargetCIRGenInfo;
   }
   }
+
+  theTargetCIRGenInfo =
+      std::make_unique<TargetCIRGenInfo>(std::make_unique<ABIInfo>(genTypes));
+  return *theTargetCIRGenInfo;
 }
 
 mlir::Location CIRGenModule::getLoc(SourceLocation cLoc) {
@@ -820,11 +817,17 @@ void CIRGenModule::emitGlobalFunctionDefinition(clang::GlobalDecl gd,
   if (!funcOp || funcOp.getFunctionType() != funcType) {
     funcOp = getAddrOfFunction(gd, funcType, /*ForVTable=*/false,
                                /*DontDefer=*/true, ForDefinition);
+  } else if (funcOp.isDeclaration() && funcOp.getNoProto()) {
+    // A definition can reuse the declaration's CIR signature.
+    replaceUsesOfNonProtoTypeWithRealFunction(funcOp, funcOp, funcDecl);
   }
 
   // Already emitted.
   if (!funcOp.isDeclaration())
     return;
+
+  if (funcOp.getNoProto())
+    noProtoDefinitions.try_emplace(funcOp.getSymNameAttr(), funcDecl);
 
   setFunctionLinkage(gd, funcOp);
   setGVProperties(funcOp, funcDecl);
@@ -2289,6 +2292,144 @@ CIRGenModule::getCIRLinkageForDeclarator(const DeclaratorDecl *dd,
   return cir::GlobalLinkageKind::ExternalLinkage;
 }
 
+static bool isCompatibleNoProtoArgument(ASTContext &context, QualType arg,
+                                        QualType param, bool isOldStyle) {
+  if (context.typesAreCompatible(arg.getUnqualifiedType(),
+                                 param.getUnqualifiedType()))
+    return true;
+  if (!isOldStyle)
+    return false;
+
+  // C permits corresponding signed and unsigned arguments to old-style
+  // definitions when the value is representable in both types.
+  if (arg->isUnsignedIntegerType())
+    std::swap(arg, param);
+  if (arg->isSignedIntegerType() && param->isUnsignedIntegerType() &&
+      context.typesAreCompatible(context.getCorrespondingUnsignedType(arg),
+                                 param.getUnqualifiedType()))
+    return true;
+
+  // Old-style definitions also permit pointers to character types or void.
+  auto isCharacterOrVoidPointer = [](QualType type) {
+    const auto *ptr = type->getAs<PointerType>();
+    return ptr && (ptr->getPointeeType()->isCharType() ||
+                   ptr->getPointeeType()->isVoidType());
+  };
+  return isCharacterOrVoidPointer(arg) && isCharacterOrVoidPointer(param);
+}
+
+const FunctionDecl *CIRGenModule::getDefinitionForNoProtoCall(
+    cir::FuncOp callee, const FunctionDecl &decl) const {
+  if (const FunctionDecl *definition = decl.getDefinition())
+    return definition;
+
+  if (auto it = noProtoDefinitions.find(callee.getSymNameAttr());
+      it != noProtoDefinitions.end())
+    return it->second;
+
+  GlobalDecl symbolDecl;
+  if (lookupRepresentativeDecl(callee.getName(), symbolDecl))
+    if (const auto *fd = dyn_cast<FunctionDecl>(symbolDecl.getDecl()))
+      return fd->getDefinition();
+  return nullptr;
+}
+
+bool CIRGenModule::prepareDirectNoProtoCall(
+    const CIRGenFunctionInfo &callInfo, const FunctionDecl &definition,
+    cir::FuncType calleeType, mlir::Location loc,
+    llvm::SmallVectorImpl<mlir::Value> &args) {
+  if (!definition.doesThisDeclarationHaveABody() ||
+      definition.hasAttr<NakedAttr>() || calleeType.isVarArg() ||
+      args.size() != calleeType.getNumInputs())
+    return false;
+
+  CIRGenTypes &types = getTypes();
+  const CIRGenFunctionInfo &definitionInfo =
+      types.arrangeFunctionDeclaration(&definition);
+  if (calleeType != types.getFunctionType(definitionInfo) ||
+      callInfo.argTypeSize() != definitionInfo.argTypeSize() ||
+      callInfo.getCallingConvention() != definitionInfo.getCallingConvention() ||
+      !astContext.typesAreCompatible(callInfo.getReturnType(),
+                                     definitionInfo.getReturnType()) ||
+      types.getFunctionType(callInfo).getReturnType() !=
+          calleeType.getReturnType())
+    return false;
+
+  bool isOldStyle = !definition.hasWrittenPrototype();
+  for (auto [arg, argType, paramType, cirParamType] :
+       llvm::zip_equal(args, callInfo.argTypes(), definitionInfo.argTypes(),
+                       calleeType.getInputs())) {
+    if (!isCompatibleNoProtoArgument(astContext, argType, paramType, isOldStyle))
+      return false;
+    if (arg.getType() == cirParamType)
+      continue;
+
+    // Compatible source types can have different signedness or pointer
+    // element types in CIR. Require the same representation for the cast.
+    auto argInt = mlir::dyn_cast<cir::IntType>(arg.getType());
+    auto paramInt = mlir::dyn_cast<cir::IntType>(cirParamType);
+    if (argInt && paramInt && argInt.getWidth() == paramInt.getWidth())
+      continue;
+    auto argPtr = mlir::dyn_cast<cir::PointerType>(arg.getType());
+    auto paramPtr = mlir::dyn_cast<cir::PointerType>(cirParamType);
+    if (!argPtr || !paramPtr || argPtr.getAddrSpace() != paramPtr.getAddrSpace())
+      return false;
+  }
+
+  for (auto [arg, paramType] : llvm::zip_equal(args, calleeType.getInputs())) {
+    if (arg.getType() != paramType)
+      arg = mlir::isa<cir::IntType>(paramType)
+                ? builder.createIntCast(arg, paramType)
+                : builder.createBitcast(loc, arg, paramType);
+  }
+  return true;
+}
+
+bool CIRGenModule::resolveNoProtoCall(cir::GetGlobalOp address, cir::FuncOp callee,
+                                      const FunctionDecl *definition) {
+  auto it = pendingNoProtoCalls.find(address);
+  if (it == pendingNoProtoCalls.end())
+    return false;
+  const CIRGenFunctionInfo *info = it->second;
+  pendingNoProtoCalls.erase(it);
+  // Symbol replacement already identifies the callee. An asm label can
+  // bind declarations with distinct source names to that same symbol.
+  if (!definition)
+    return false;
+
+  // Each recorded address belongs to one call and may have a bitcast to
+  // the type of the original call site.
+  mlir::Value target = address.getAddr();
+  if (!target.hasOneUse())
+    return false;
+  auto cast = mlir::dyn_cast<cir::CastOp>(*target.getUsers().begin());
+  if (cast && cast.getKind() == cir::CastKind::bitcast)
+    target = cast.getResult();
+  if (!target.hasOneUse())
+    return false;
+  auto call = mlir::dyn_cast<cir::CallOp>(*target.getUsers().begin());
+  if (!call || !call.isIndirect() || call.getIndirectCall() != target)
+    return false;
+
+  builder.setInsertionPoint(call);
+  auto args = llvm::to_vector(call.getArgOperands());
+  if (!prepareDirectNoProtoCall(*info, *definition, callee.getFunctionType(),
+                                call.getLoc(), args))
+    return false;
+
+  auto replacement = builder.createCallOp(call.getLoc(), callee, args);
+  auto calleeAttr = replacement.getCalleeAttr();
+  replacement.getProperties() = call.getProperties();
+  replacement.setCalleeAttr(calleeAttr);
+  replacement->setDiscardableAttrs(call->getDiscardableAttrDictionary());
+  call.replaceAllUsesWith(replacement);
+  call.erase();
+  if (cast)
+    cast.erase();
+  address.erase();
+  return true;
+}
+
 /// This function is called when we implement a function with no prototype, e.g.
 /// "int foo() {}". If there are existing call uses of the old function in the
 /// module, this adjusts them to call the new function directly.
@@ -2298,7 +2439,7 @@ CIRGenModule::getCIRLinkageForDeclarator(const DeclaratorDecl *dd,
 /// won't inline them. Instcombine normally deletes these calls, but it isn't
 /// run at -O0.
 void CIRGenModule::replaceUsesOfNonProtoTypeWithRealFunction(
-    mlir::Operation *old, cir::FuncOp newFn) {
+    mlir::Operation *old, cir::FuncOp newFn, const FunctionDecl *definition) {
   // If we're redefining a global as a function, don't transform it.
   auto oldFn = mlir::dyn_cast<cir::FuncOp>(old);
   if (!oldFn)
@@ -2324,6 +2465,14 @@ void CIRGenModule::replaceUsesOfNonProtoTypeWithRealFunction(
 
   for (const mlir::SymbolTable::SymbolUse &use : symUses.value()) {
     mlir::OpBuilder::InsertionGuard guard(builder);
+
+    auto getGlobalOp = mlir::dyn_cast<cir::GetGlobalOp>(use.getUser());
+    if (getGlobalOp && resolveNoProtoCall(getGlobalOp, newFn, definition))
+      continue;
+
+    // A definition with the same signature reuses the original symbol.
+    if (oldFn == newFn)
+      continue;
 
     if (auto noProtoCallOp = mlir::dyn_cast<cir::CallOp>(use.getUser())) {
       builder.setInsertionPoint(noProtoCallOp);
@@ -2381,8 +2530,7 @@ void CIRGenModule::replaceUsesOfNonProtoTypeWithRealFunction(
       // Replace old no proto call with fixed call.
       noProtoCallOp.replaceAllUsesWith(realCallOp);
       noProtoCallOp.erase();
-    } else if (auto getGlobalOp =
-                   mlir::dyn_cast<cir::GetGlobalOp>(use.getUser())) {
+    } else if (getGlobalOp) {
       // The GetGlobal was emitted with the no-proto FuncType. Uses of this
       // operation (cir.store, cir.cast) were built for that pointer type. When
       // we re-type the result to the real FuncType, we need to add a bit the
@@ -3989,6 +4137,9 @@ cir::FuncOp CIRGenModule::getOrCreateCIRFunction(
     }
 
     if (fn && fn.getFunctionType() == funcType) {
+      if (isForDefinition && fn.isDeclaration() && fn.getNoProto())
+        replaceUsesOfNonProtoTypeWithRealFunction(
+            fn, fn, dyn_cast_if_present<FunctionDecl>(d));
       return fn;
     }
 
@@ -4029,7 +4180,7 @@ cir::FuncOp CIRGenModule::getOrCreateCIRFunction(
     // inliner happier and suppresses a number of optimizer warnings (!) about
     // dropping arguments.
     if (symbolOp.getSymbolUses(symbolOp->getParentOp()))
-      replaceUsesOfNonProtoTypeWithRealFunction(entry, funcOp);
+      replaceUsesOfNonProtoTypeWithRealFunction(entry, funcOp, funcDecl);
 
     // Obliterate no-proto declaration.
     eraseGlobalSymbol(entry);

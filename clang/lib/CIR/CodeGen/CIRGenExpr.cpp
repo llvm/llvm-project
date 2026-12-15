@@ -25,6 +25,7 @@
 #include "clang/AST/Decl.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
+#include "clang/AST/IgnoreExpr.h"
 #include "clang/AST/MatrixUtils.h"
 #include "clang/Basic/AddressSpaces.h"
 #include "clang/Basic/TargetInfo.h"
@@ -2752,29 +2753,24 @@ RValue CIRGenFunction::emitCall(clang::QualType calleeTy,
   //   of the parameters after promotion, the behavior is undefined [except in
   //   some trivial cases].
   // That is, in the general case, we should assume that a call through an
-  // unprototyped function type works like a *non-variadic* call. The way we
-  // make this work is to cast to the exxact type fo the promoted arguments.
+  // unprototyped function type works like a *non-variadic* call. Cast to the
+  // type arranged for the promoted arguments, including the ellipsis on
+  // targets that use the variadic calling convention.
+  bool isDirectNoProtoCall = false;
   if (isa<FunctionNoProtoType>(fnType)) {
     assert(!cir::MissingFeatures::opCallChain());
     assert(!cir::MissingFeatures::addressSpace());
-    cir::FuncType calleeTy = getTypes().getFunctionType(funcInfo);
-    // get non-variadic function type
-    calleeTy = cir::FuncType::get(calleeTy.getInputs(),
-                                  calleeTy.getReturnType(), false);
-    auto calleePtrTy = cir::PointerType::get(calleeTy);
 
     mlir::Operation *fn = callee.getFunctionPointer();
-    mlir::Value addr;
-    if (auto funcOp = mlir::dyn_cast<cir::FuncOp>(fn)) {
-      addr = cir::GetGlobalOp::create(
-          builder, getLoc(e->getSourceRange()),
-          cir::PointerType::get(funcOp.getFunctionType()), funcOp.getSymName());
-    } else {
-      addr = fn->getResult(0);
+    // Keep a known symbol available to emitCall. It only needs a callee
+    // address if its definition cannot be called directly.
+    isDirectNoProtoCall = mlir::isa<cir::FuncOp>(fn);
+    if (!isDirectNoProtoCall) {
+      auto calleePtrTy =
+          cir::PointerType::get(getTypes().getFunctionType(funcInfo));
+      callee.setFunctionPointer(
+          builder.createBitcast(fn->getResult(0), calleePtrTy).getDefiningOp());
     }
-
-    fn = builder.createBitcast(addr, calleePtrTy).getDefiningOp();
-    callee.setFunctionPointer(fn);
   }
 
   assert(!cir::MissingFeatures::opCallFnInfoOpts());
@@ -2798,8 +2794,9 @@ RValue CIRGenFunction::emitCall(clang::QualType calleeTy,
   }
 
   cir::CIRCallOpInterface callOp;
-  RValue callResult = emitCall(funcInfo, callee, returnValue, args, &callOp,
-                               e == mustTailCall, e->getSourceRange());
+  RValue callResult =
+      emitCall(funcInfo, callee, returnValue, args, &callOp, e == mustTailCall,
+               e->getSourceRange(), isDirectNoProtoCall);
 
   assert(!cir::MissingFeatures::generateDebugInfo());
 
@@ -2833,6 +2830,32 @@ CIRGenCallee CIRGenFunction::emitCallee(const clang::Expr *e) {
     // Else fall through to the indirect reference handling below.
   } else if (auto *pde = dyn_cast<CXXPseudoDestructorExpr>(e)) {
     return CIRGenCallee::forPseudoDestructor(pde);
+  }
+
+  // Keep the symbol available for calls through an unprototyped function
+  // designator such as (&f) or a function-pointer bitcast of f.
+  QualType calleeType = e->getType();
+  if (const auto *ptr = calleeType->getAs<PointerType>())
+    calleeType = ptr->getPointeeType();
+  if (calleeType->isFunctionNoProtoType()) {
+    const Expr *target =
+        IgnoreExprNodes(e, IgnoreParensSingleStep, [](Expr *expr) {
+          if (auto *cast = dyn_cast<CastExpr>(expr);
+              cast && (cast->getCastKind() == CK_BitCast ||
+                       cast->getCastKind() == CK_NoOp ||
+                       cast->getCastKind() == CK_FunctionToPointerDecay))
+            return cast->getSubExpr();
+          if (auto *unary = dyn_cast<UnaryOperator>(expr);
+              unary && (unary->getOpcode() == UO_AddrOf ||
+                        unary->getOpcode() == UO_Deref ||
+                        unary->getOpcode() == UO_Plus))
+            return unary->getSubExpr();
+          return expr;
+        });
+    if (const auto *ref = dyn_cast<DeclRefExpr>(target))
+      if (const auto *fd = dyn_cast<FunctionDecl>(ref->getDecl());
+          fd && !fd->getBuiltinID())
+        return emitDirectCallee(fd);
   }
 
   // Otherwise, we have an indirect reference.

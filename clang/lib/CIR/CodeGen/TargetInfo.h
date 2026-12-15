@@ -90,7 +90,7 @@ public:
     return nullptr;
   }
 
-  /// Determine whether a call to an unprototyped functions under
+  /// Determine whether a call to an unprototyped function under
   /// the given calling convention should use the variadic
   /// convention or the non-variadic convention.
   ///
