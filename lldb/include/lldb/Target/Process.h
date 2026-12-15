@@ -2352,8 +2352,7 @@ protected:
   UpdateBreakpointSites(const BreakpointSiteToActionMap &site_to_action);
 
 public:
-  /// Collects the breakpoint site updates made while any batch of the process
-  /// is alive and sends them to the inferior together when the last one ends.
+  /// Delay breakpoint updates while an instance of this class is alive.
   class BreakpointUpdateBatch {
   public:
     /// Does nothing if \p process_sp is empty.
