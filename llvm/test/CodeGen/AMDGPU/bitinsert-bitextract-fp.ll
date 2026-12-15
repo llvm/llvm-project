@@ -297,11 +297,11 @@ define double @test_bitextract_double_b231_var(b231 %src, i32 %off) {
 ; GFX12-NEXT:    scratch_store_b64 off, v[9:10], s32 offset:48
 ; GFX12-NEXT:    scratch_store_b64 off, v[9:10], s32 offset:40
 ; GFX12-NEXT:    scratch_store_b64 off, v[9:10], s32 offset:32
-; GFX12-NEXT:    v_and_b32_e32 v9, 24, v11
+; GFX12-NEXT:    v_and_b32_e32 v10, 24, v11
 ; GFX12-NEXT:    v_xor_b32_e32 v4, 63, v4
 ; GFX12-NEXT:    s_clause 0x1
-; GFX12-NEXT:    scratch_load_b64 v[0:1], v9, s32 offset:8
-; GFX12-NEXT:    scratch_load_b64 v[2:3], v9, s32
+; GFX12-NEXT:    scratch_load_b64 v[0:1], v10, s32 offset:8
+; GFX12-NEXT:    scratch_load_b64 v[2:3], v10, s32
 ; GFX12-NEXT:    s_wait_loadcnt 0x1
 ; GFX12-NEXT:    v_lshlrev_b64_e32 v[0:1], 1, v[0:1]
 ; GFX12-NEXT:    s_wait_loadcnt 0x0
