@@ -424,8 +424,19 @@ define i32 @read_atomic(ptr %p, i32 %x) {
 define i32 @call_atomic(ptr addrspace(3) %p, i32 %x) {
 ; ON-LABEL: define i32 @call_atomic(
 ; ON-SAME: ptr addrspace(3) [[P:%.*]], i32 [[X:%.*]]) {
-; ON-NEXT:    [[FLAT:%.*]] = addrspacecast ptr addrspace(3) [[P]] to ptr
-; ON-NEXT:    [[V:%.*]] = call i32 @read_atomic(ptr [[FLAT]], i32 [[X]])
+; ON-NEXT:    [[V_I:%.*]] = load atomic i32, ptr addrspace(3) [[P]] monotonic, align 4
+; ON-NEXT:    [[A0_I:%.*]] = add i32 [[V_I]], [[X]]
+; ON-NEXT:    [[A1_I:%.*]] = add i32 [[A0_I]], [[X]]
+; ON-NEXT:    [[A2_I:%.*]] = add i32 [[A1_I]], [[X]]
+; ON-NEXT:    [[A3_I:%.*]] = add i32 [[A2_I]], [[X]]
+; ON-NEXT:    [[A4_I:%.*]] = add i32 [[A3_I]], [[X]]
+; ON-NEXT:    [[A5_I:%.*]] = add i32 [[A4_I]], [[X]]
+; ON-NEXT:    [[A6_I:%.*]] = add i32 [[A5_I]], [[X]]
+; ON-NEXT:    [[A7_I:%.*]] = add i32 [[A6_I]], [[X]]
+; ON-NEXT:    [[A8_I:%.*]] = add i32 [[A7_I]], [[X]]
+; ON-NEXT:    [[A9_I:%.*]] = add i32 [[A8_I]], [[X]]
+; ON-NEXT:    [[A10_I:%.*]] = add i32 [[A9_I]], [[X]]
+; ON-NEXT:    [[V:%.*]] = add i32 [[A10_I]], [[X]]
 ; ON-NEXT:    ret i32 [[V]]
 ;
 ; OFF-LABEL: define i32 @call_atomic(

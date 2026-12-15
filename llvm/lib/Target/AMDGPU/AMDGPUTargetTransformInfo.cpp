@@ -20,6 +20,7 @@
 #include "MCTargetDesc/AMDGPUMCTargetDesc.h"
 #include "SIModeRegisterDefaults.h"
 #include "llvm/ADT/SmallBitVector.h"
+#include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Analysis/InlineCost.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
@@ -1872,7 +1873,7 @@ bool GCNTTIImpl::isProfitableToSinkOperands(Instruction *I,
   return !Ops.empty();
 }
 
-// Count only ordinary flat accesses that inlining can expose to address-space
+// Count non-volatile flat accesses that inlining can expose to address-space
 // inference. Bound the use walk, and leave PHIs, selects and forwarding calls
 // for subsequent simplification rather than guessing their address spaces.
 static unsigned getLDSArgInliningBonus(const CallBase *CB,
@@ -1916,18 +1917,20 @@ static unsigned getLDSArgInliningBonus(const CallBase *CB,
         return Bonus;
       --Budget;
       const User *User = U.getUser();
-      bool IsMemoryAccess = false;
-      if (auto *Load = dyn_cast<LoadInst>(User)) {
-        IsMemoryAccess =
-            U.getOperandNo() == LoadInst::getPointerOperandIndex() &&
-            Load->isSimple();
-      } else if (auto *Store = dyn_cast<StoreInst>(User)) {
-        IsMemoryAccess =
-            U.getOperandNo() == StoreInst::getPointerOperandIndex() &&
-            Store->isSimple();
-      } else if (isa<GetElementPtrInst, BitCastInst>(User)) {
+      if (isa<GetElementPtrInst>(User)) {
         Worklist.push_back(User);
+        continue;
       }
+
+      bool IsMemoryAccess =
+          TypeSwitch<const Value *, bool>(User)
+              .Case<LoadInst, StoreInst, AtomicRMWInst, AtomicCmpXchgInst>(
+                  [&U](const auto *MemInst) {
+                    return U.getOperandNo() ==
+                               MemInst->getPointerOperandIndex() &&
+                           !MemInst->isVolatile();
+                  })
+              .Default(false);
       if (IsMemoryAccess) {
         Bonus +=
             std::min(ArgLDSCost - Bonus,

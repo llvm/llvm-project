@@ -91,3 +91,41 @@ define void @shared_both(ptr addrspace(3) %src, ptr addrspace(3) %dest) {
   call void @copy_sum(ptr %flat.src, ptr %flat.dest)
   ret void
 }
+
+define void @atomic_accesses(ptr %p, i32 %value) {
+  %read = load atomic i32, ptr %p monotonic, align 4
+  store atomic i32 %value, ptr %p monotonic, align 4
+  %old = atomicrmw add ptr %p, i32 %read monotonic
+  %pair = cmpxchg ptr %p, i32 %old, i32 %value monotonic monotonic
+  ret void
+}
+
+; Each non-volatile atomic operation contributes one access.
+; CHECK-LABEL: Analyzing call of atomic_accesses... (caller:shared_atomics)
+; DEFAULT: Threshold: 1980
+; CAPPED: Threshold: 1765
+; OFF: Threshold: 1650
+define void @shared_atomics(ptr addrspace(3) %p, i32 %value) {
+  %flat = addrspacecast ptr addrspace(3) %p to ptr
+  call void @atomic_accesses(ptr %flat, i32 %value)
+  ret void
+}
+
+define void @volatile_atomic_accesses(ptr %p, i32 %value) {
+  %read = load atomic volatile i32, ptr %p monotonic, align 4
+  store atomic volatile i32 %value, ptr %p monotonic, align 4
+  %old = atomicrmw volatile add ptr %p, i32 %read monotonic
+  %pair = cmpxchg volatile ptr %p, i32 %old, i32 %value monotonic monotonic
+  ret void
+}
+
+; Volatile accesses still earn no credit.
+; CHECK-LABEL: Analyzing call of volatile_atomic_accesses... (caller:shared_volatile_atomics)
+; DEFAULT: Threshold: 1650
+; CAPPED: Threshold: 1650
+; OFF: Threshold: 1650
+define void @shared_volatile_atomics(ptr addrspace(3) %p, i32 %value) {
+  %flat = addrspacecast ptr addrspace(3) %p to ptr
+  call void @volatile_atomic_accesses(ptr %flat, i32 %value)
+  ret void
+}
