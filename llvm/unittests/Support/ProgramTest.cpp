@@ -732,6 +732,13 @@ TEST(ProgramTest, PrintWindowsArg) {
   EXPECT_EQ(R"("a\"b")", printWindowsArgToString(R"(a"b)"));
   EXPECT_EQ(R"("a\\\"b")", printWindowsArgToString(R"(a\"b)"));
   EXPECT_EQ(R"("")", printWindowsArgToString(""));
+
+  // cl::TokenizeWindowsCommandLine ends an argument at a carriage return.
+  EXPECT_EQ("\"a\rb\"", printWindowsArgToString("a\rb"));
+
+  // '$' has no special meaning to Windows, so it is not escaped.
+  EXPECT_EQ("$HOME.lib", printWindowsArgToString("$HOME.lib"));
+  EXPECT_EQ(R"("my $x.lib")", printWindowsArgToString("my $x.lib"));
 }
 
 } // end anonymous namespace

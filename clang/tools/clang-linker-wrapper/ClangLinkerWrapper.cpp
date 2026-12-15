@@ -67,6 +67,9 @@ static const char *LinkerExecutable;
 /// Save intermediary results.
 static bool SaveTemps = false;
 
+/// Flavor of the host linker, from '--linker-flavor='.
+static clang::LinkerFlavor HostLinkerFlavor = clang::LinkerFlavor::GNU;
+
 /// Print arguments without executing.
 static bool DryRun = false;
 
@@ -195,15 +198,6 @@ static unsigned getFlavorVisibility(ArrayRef<const char *> ArgStrings) {
 /// of the linker flavor.
 Visibility getWrapperVisibility(ArrayRef<const char *> ArgStrings) {
   return Visibility(DefaultVis | getFlavorVisibility(ArgStrings));
-}
-
-/// Return the host linker flavor from the parsed arguments. The name was
-/// already checked by getFlavorVisibility().
-static clang::LinkerFlavor getLinkerFlavor(const ArgList &Args) {
-  StringRef Name = Args.getLastArgValue(
-      OPT_linker_flavor_EQ,
-      clang::getLinkerFlavorName(clang::LinkerFlavor::GNU));
-  return *clang::getLinkerFlavorFromName(Name);
 }
 
 /// Parse the wrapper's command line. Expanded response file strings are owned
@@ -421,7 +415,7 @@ Error runLinker(ArrayRef<StringRef> Files, const ArgList &Args) {
   for (StringRef Arg : NewLinkerArgs)
     LinkerArgs.push_back(Arg);
   // MSVC-style linkers read response files with Windows quoting rules.
-  RspQuoting Quoting = getLinkerFlavor(Args) == clang::LinkerFlavor::MSVC
+  RspQuoting Quoting = HostLinkerFlavor == clang::LinkerFlavor::MSVC
                            ? RspQuoting::Windows
                            : RspQuoting::POSIX;
   if (Error Err =
@@ -1781,6 +1775,8 @@ int main(int Argc, char **Argv) {
   Verbose = Args.hasArg(OPT_verbose);
   DryRun = Args.hasArg(OPT_dry_run);
   SaveTemps = Args.hasArg(OPT_save_temps);
+  HostLinkerFlavor = (VisibilityMask & MSVCFlavor) ? clang::LinkerFlavor::MSVC
+                                                   : clang::LinkerFlavor::GNU;
   CudaBinaryPath = Args.getLastArgValue(OPT_cuda_path_EQ).str();
   CanonicalPrefixes = !Args.hasArg(OPT_no_canonical_prefixes);
 

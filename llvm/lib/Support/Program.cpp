@@ -99,7 +99,7 @@ void sys::printArg(raw_ostream &OS, StringRef Arg, bool Quote) {
 static bool argNeedsQuotes(StringRef Arg) {
   if (Arg.empty())
     return true;
-  return StringRef::npos != Arg.find_first_of("\t \"&\'()*<>\\`^|\n");
+  return StringRef::npos != Arg.find_first_of("\t\r \"&\'()*<>\\`^|\n");
 }
 
 static std::string quoteSingleArg(StringRef Arg) {

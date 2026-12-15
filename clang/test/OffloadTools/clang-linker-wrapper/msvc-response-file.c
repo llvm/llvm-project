@@ -5,6 +5,7 @@
 //   my file.lib                  ->  "my file.lib"
 //   -libpath:\\server\my share\  ->  "-libpath:\\server\my share\\"
 //   a"b.lib                      ->  "a\"b.lib"
+//   $HOME.lib                    ->  $HOME.lib
 
 // RUN: rm -rf %t.dir && mkdir %t.dir && cd %t.dir
 // RUN: touch %t.o
@@ -15,16 +16,17 @@
 // RUN: not clang-linker-wrapper --host-triple=x86_64-pc-windows-msvc \
 // RUN:   --save-temps --linker-flavor=msvc --linker-path=%t.dir/lld-link %t.o \
 // RUN:   '\\server\share\tbb12.lib' 'my file.lib' \
-// RUN:   '-libpath:\\server\my share\' 'a"b.lib' @%t.dir/filler.rsp
+// RUN:   '-libpath:\\server\my share\' 'a"b.lib' '$HOME.lib' \
+// RUN:   @%t.dir/filler.rsp
 // RUN: FileCheck %s --check-prefix=MSVC --input-file=%t.dir/response.rsp
 
-// MSVC: {{.*}}.o{{"?}} "\\server\share\tbb12.lib" "my file.lib" "-libpath:\\server\my share\\" "a\"b.lib" -filleraaa
+// MSVC: {{.*}}.o{{"?}} "\\server\share\tbb12.lib" "my file.lib" "-libpath:\\server\my share\\" "a\"b.lib" $HOME.lib -filleraaa
 
 // Other flavors keep POSIX quoting.
 // RUN: not clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --save-temps --linker-flavor=gnu --linker-path=%t.dir/ld.lld %t.o \
 // RUN:   '\\server\share\tbb12.lib' 'my file.lib' '\\server\my share\' \
-// RUN:   @%t.dir/filler.rsp
+// RUN:   '$HOME.lib' @%t.dir/filler.rsp
 // RUN: FileCheck %s --check-prefix=GNU --input-file=%t.dir/response.rsp
 
-// GNU: "\\\\server\\share\\tbb12.lib" "my file.lib" "\\\\server\\my share\\" "-filleraaa
+// GNU: "\\\\server\\share\\tbb12.lib" "my file.lib" "\\\\server\\my share\\" "\$HOME.lib" "-filleraaa
