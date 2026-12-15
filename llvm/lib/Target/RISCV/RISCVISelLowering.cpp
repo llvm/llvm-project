@@ -26672,8 +26672,7 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
 
     // Use M1 or smaller to avoid over constraining register allocation
     const MVT M1VT = RISCVTargetLowering::getM1VT(VT);
-    // Wait for operand legalization before narrowing the passthru.
-    if (M1VT.bitsLT(VT) && !DCI.isBeforeLegalizeOps()) {
+    if (M1VT.bitsLT(VT)) {
       SDValue M1Passthru = DAG.getExtractSubvector(DL, M1VT, Passthru, 0);
       SDValue Result =
           DAG.getNode(N->getOpcode(), DL, M1VT, M1Passthru, Scalar, VL);
