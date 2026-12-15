@@ -3984,8 +3984,7 @@ bool RISCVInstrInfo::analyzeCandidate(outliner::Candidate &C) const {
     return false;
 
   // Otherwise, try to save X5 into t1-t6 (MachineOutlinerRegSave).
-  if (STI.getCLOpts().outliner_regsave && !C.getMF()->isOutlined() &&
-      findRegisterToSaveX5To(C, RegInfo))
+  if (!C.getMF()->isOutlined() && findRegisterToSaveX5To(C, RegInfo))
     return false;
 
   return true;
@@ -4052,7 +4051,7 @@ RISCVInstrInfo::getOutliningCandidateInfo(
   if (MOCI != MachineOutlinerTailCall && CFICount > 0)
     return std::nullopt;
 
-  if (STI.getCLOpts().outliner_regsave && MOCI == MachineOutlinerDefault) {
+  if (MOCI == MachineOutlinerDefault) {
     // Set per-candidate overhead based on X5 availability
     for (auto &C : RepeatedSequenceLocs) {
 

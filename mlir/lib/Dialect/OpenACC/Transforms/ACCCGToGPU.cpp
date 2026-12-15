@@ -937,8 +937,8 @@ ACCCGToGPULowering::isEligibleForSharedMemory(acc::PrivateLocalOp privateLocal,
   if (!isCandidate.value())
     return std::nullopt;
   std::optional<int64_t> upperBound =
-      getPrivateLocalSharedMemoryUpperBoundBytes(privateLocal, computeRegion,
-                                                 module, defaultPolicy);
+      getPrivateLocalSharedMemoryUpperBoundBytes(
+          privateLocal, computeRegion, module, defaultPolicy, &accSupport);
   assert(upperBound && "candidate private_local must have an upper bound");
   int64_t elementSize =
       getElementSizeInBytes(privateLocal.getLoc(), baseTy.getElementType());
