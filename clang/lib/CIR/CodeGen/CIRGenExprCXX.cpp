@@ -1165,16 +1165,16 @@ void CIRGenFunction::emitNewArrayInitializer(
             allocType->getAsArrayTypeUnsafe())) {
       elementTy = convertTypeForMem(allocType);
       curPtr = curPtr.withElementType(builder, elementTy);
+      // Explicit initializers step by row, but the cleanup and the trailing
+      // constructor loop both step by base element.
+      beginPtr =
+          beginPtr.withElementType(builder, convertTypeForMem(elementType));
       initListElements *= getContext().getConstantArrayElementCount(cat);
     }
 
     // Enter a partial-destruction Cleanup if necessary.
     CharUnits elementSize = getContext().getTypeSizeInChars(elementType);
     if (dtorKind) {
-      // Explicit initializers step by row, but the constructor loop and the
-      // cleanup both step by base element. Keep both cleanup bounds as T *.
-      beginPtr =
-          beginPtr.withElementType(builder, convertTypeForMem(elementType));
       mlir::Location loc = cgm.getLoc(init->getSourceRange());
       endOfInit = createTempAlloca(beginPtr.getType(), getPointerAlign(), loc,
                                    "arrayinit.endOfInit");
@@ -1193,9 +1193,9 @@ void CIRGenFunction::emitNewArrayInitializer(
       // element.  TODO: some of these stores can be trivially
       // observed to be unnecessary.
       if (endOfInit.isValid()) {
-        mlir::Value end = beginPtr.getPointer();
-        if (i)
-          end = builder.createBitcast(curPtr.getPointer(), beginPtr.getType());
+        mlir::Value end =
+            curPtr.withElementType(builder, beginPtr.getElementType())
+                .getPointer();
         builder.createStore(loc, end, endOfInit);
       }
 
