@@ -214,7 +214,7 @@ module @variadic_inputs {
   // The third operand is at an unknown offset due to operand 2, but is expected
   // to be of size 1.
   // CHECK-DAG:  %[[INPUT2:.*]] = pdl_interp.get_operands 2 of %[[ROOT]] : !pdl.value
-  // CHECK-DAG:  pdl_interp.are_equal %[[INPUT]], %[[INPUT2]] : !pdl.value
+  // CHECK-DAG:  pdl_interp.are_equal %[[INPUT2]], %[[INPUT]] : !pdl.value
   pdl.pattern : benefit(1) {
     %types = types : [i64]
     %inputs = operands : %types
@@ -801,5 +801,878 @@ module @repeated_result_operand {
     %result = result 0 of %def
     %root = operation "test.add"(%result, %result : !pdl.value, !pdl.value)
     rewrite %root with "rewriter"
+  }
+}
+// -----
+
+// Test that navigating to a region, block, or block argument only requires it
+// to exist. Block argument counts are not inferred from the extracted
+// arguments.
+// CHECK-LABEL: module @region_navigation
+// CHECK: pdl_interp.func @matcher
+// CHECK: pdl_interp.check_operation_name of %{{.*}} is "test.op_with_region"
+// CHECK: %[[R:.*]] = pdl_interp.get_region 0 of %{{.*}}
+// CHECK: pdl_interp.is_not_null %[[R]] : !pdl.region
+// CHECK: %[[B:.*]] = pdl_interp.get_block 0 of %[[R]]
+// CHECK: pdl_interp.is_not_null %[[B]] : !pdl.block
+// CHECK: %[[A1:.*]] = pdl_interp.get_block_argument 1 of %[[B]]
+// CHECK: pdl_interp.is_not_null %[[A1]] : !pdl.value
+// CHECK: %[[REST:.*]] = pdl_interp.get_block_arguments 2 of %[[B]] : !pdl.range<value>
+// CHECK: pdl_interp.is_not_null %[[REST]] : !pdl.range<value>
+// CHECK-NOT: pdl_interp.check_block_arg_count
+// CHECK: pdl_interp.record_match
+module @region_navigation {
+  pdl.pattern : benefit(1) {
+    %root = operation "test.op_with_region"
+    %region = pdl.region 0 of %root
+    %block = pdl.block 0 of %region
+    %arg1 = pdl.block_arg 1 of %block
+    %rest = pdl.block_args 2 of %block -> !pdl.range<value>
+    rewrite %root with "rewriter"(%arg1, %rest : !pdl.value, !pdl.range<value>)
+  }
+}
+
+// -----
+
+// Test multi-region navigation.
+// CHECK-LABEL: module @multi_region_navigation
+// CHECK: pdl_interp.func @matcher
+// CHECK: pdl_interp.check_operation_name of %{{.*}} is "test.op_with_two_regions"
+// CHECK: %[[R0:.*]] = pdl_interp.get_region 0 of %{{.*}}
+// CHECK: pdl_interp.is_not_null %[[R0]] : !pdl.region
+// CHECK: %[[R1:.*]] = pdl_interp.get_region 1 of %{{.*}}
+// CHECK: pdl_interp.is_not_null %[[R1]] : !pdl.region
+module @multi_region_navigation {
+  pdl.pattern : benefit(1) {
+    %root = operation "test.op_with_two_regions"
+    %region0 = pdl.region 0 of %root
+    %region1 = pdl.region 1 of %root
+    %block0 = pdl.block 0 of %region0
+    %block1 = pdl.block 0 of %region1
+    rewrite %root with "rewriter"
+  }
+}
+
+// -----
+
+// Test that the block argument count comes from `pdl.block`.
+// CHECK-LABEL: module @block_arg_count_from_block
+// CHECK: pdl_interp.func @matcher
+// CHECK: %[[B0:.*]] = pdl_interp.get_block 0 of %{{.*}}
+// CHECK: pdl_interp.check_block_arg_count of %[[B0]] is 2
+// CHECK: %[[B1:.*]] = pdl_interp.get_block 0 of %{{.*}}
+// CHECK: pdl_interp.check_block_arg_count of %[[B1]] is at_least 1
+// CHECK: %[[B2:.*]] = pdl_interp.get_block 0 of %{{.*}}
+// CHECK: pdl_interp.check_block_arg_count of %[[B2]] is 0
+module @block_arg_count_from_block {
+  pdl.pattern @Exact : benefit(1) {
+    %root = operation "test.exact"
+    %region = pdl.region 0 of %root
+    %block = pdl.block 0 of %region args(2)
+    rewrite %root with "rewriter"
+  }
+  pdl.pattern @AtLeast : benefit(1) {
+    %root = operation "test.at_least"
+    %region = pdl.region 0 of %root
+    %block = pdl.block 0 of %region args(at_least 1)
+    rewrite %root with "rewriter"
+  }
+  pdl.pattern @Zero : benefit(1) {
+    %root = operation "test.zero"
+    %region = pdl.region 0 of %root
+    %block = pdl.block 0 of %region args(0)
+    rewrite %root with "rewriter"
+  }
+}
+
+// -----
+
+// Test that two `pdl.block` values for the same block navigate to it once
+// and merge their argument counts.
+// CHECK-LABEL: module @duplicate_block_values
+// CHECK: pdl_interp.func @matcher
+// CHECK: %[[B:.*]] = pdl_interp.get_block 0 of %{{.*}}
+// CHECK-NEXT: pdl_interp.is_not_null %[[B]] : !pdl.block
+// CHECK-NOT: pdl_interp.get_block 0
+// CHECK-NOT: pdl_interp.is_not_null %[[B]] :
+// CHECK: pdl_interp.check_block_arg_count of %[[B]] is at_least 2
+// CHECK-NOT: pdl_interp.check_block_arg_count
+// CHECK: pdl_interp.get_block_argument 0 of %[[B]]
+// CHECK-NOT: pdl_interp.get_block 0
+// CHECK: pdl_interp.get_block_argument 1 of %[[B]]
+// CHECK-NOT: pdl_interp.get_block 0
+// CHECK: pdl_interp.record_match
+module @duplicate_block_values {
+  pdl.pattern : benefit(1) {
+    %root = operation "test.op"
+    %r = pdl.region 0 of %root
+    %b1 = pdl.block 0 of %r args(at_least 1)
+    %b2 = pdl.block 0 of %r args(at_least 2)
+    %a0 = pdl.block_arg 0 of %b1
+    %a1 = pdl.block_arg 1 of %b2
+    rewrite %root with "rewriter"(%a0, %a1 : !pdl.value, !pdl.value)
+  }
+}
+
+// -----
+
+// Test that contradicting exact counts for the same block never match.
+// CHECK-LABEL: module @conflicting_block_values
+// CHECK: pdl_interp.func @matcher
+// CHECK: %[[B:.*]] = pdl_interp.get_block 0 of %{{.*}}
+// CHECK: pdl_interp.check_block_arg_count of %[[B]] is at_least 2
+// CHECK: pdl_interp.check_block_arg_count of %[[B]] is 1
+module @conflicting_block_values {
+  pdl.pattern : benefit(1) {
+    %root = operation "test.op"
+    %r = pdl.region 0 of %root
+    %b1 = pdl.block 0 of %r args(1)
+    %b2 = pdl.block 0 of %r args(2)
+    rewrite %root with "rewriter"
+  }
+}
+
+// -----
+
+// Test that `empty` requires the region to have no blocks.
+// CHECK-LABEL: module @region_empty
+// CHECK: pdl_interp.func @matcher
+// CHECK: %[[THEN:.*]] = pdl_interp.get_region 0 of %{{.*}}
+// CHECK: pdl_interp.is_not_null %[[THEN]] : !pdl.region
+// CHECK: %[[ELSE:.*]] = pdl_interp.get_region 1 of %{{.*}}
+// CHECK: pdl_interp.is_not_null %[[ELSE]] : !pdl.region
+// CHECK: pdl_interp.check_block_count of %[[ELSE]] is 0
+// CHECK: pdl_interp.get_block 0 of %[[THEN]]
+// CHECK-NOT: pdl_interp.check_block_count
+module @region_empty {
+  pdl.pattern : benefit(1) {
+    %root = operation "test.if"
+    %then = pdl.region 0 of %root
+    %else = pdl.region 1 of %root empty
+    %b = pdl.block 0 of %then
+    rewrite %root with "rewriter"
+  }
+}
+
+// -----
+
+// Test navigating to a block other than the entry block.
+// CHECK-LABEL: module @block_other_than_entry
+// CHECK: pdl_interp.func @matcher
+// CHECK: %[[B:.*]] = pdl_interp.get_block 1 of %{{.*}}
+// CHECK: pdl_interp.is_not_null %[[B]] : !pdl.block
+// CHECK: pdl_interp.get_block_ops of %[[B]]
+module @block_other_than_entry {
+  pdl.pattern : benefit(1) {
+    %root = operation "test.op"
+    %r = pdl.region 0 of %root
+    %b = pdl.block 1 of %r
+    %inner = operation "test.inner" in %b
+    rewrite %root with "rewriter"(%inner : !pdl.operation)
+  }
+}
+
+// -----
+
+// Test inner operation matching via parentBlock: outer op name and non-null
+// region/block checks run before get_block_ops + foreach, and no redundant
+// check_parent_block is emitted.
+// CHECK-LABEL: module @inner_op_matching
+// CHECK: pdl_interp.func @matcher
+// CHECK: pdl_interp.check_operation_name of %{{.*}} is "test.outer"
+// CHECK: pdl_interp.get_region 0 of %{{.*}}
+// CHECK: pdl_interp.is_not_null
+// CHECK: pdl_interp.get_block 0 of %{{.*}}
+// CHECK: pdl_interp.is_not_null
+// CHECK: pdl_interp.get_block_ops
+// CHECK: pdl_interp.foreach
+// CHECK:   pdl_interp.check_operation_name of %{{.*}} is "test.inner"
+// CHECK-NOT: pdl_interp.check_parent_block
+module @inner_op_matching {
+  pdl.pattern : benefit(1) {
+    %root = operation "test.outer"
+    %region = pdl.region 0 of %root
+    %block = pdl.block 0 of %region
+    %inner = operation "test.inner" in %block
+    rewrite %root with "rewriter"
+  }
+}
+
+// -----
+
+// Test predicate tree fusion: two patterns sharing structural prefix
+// should emit get_block_ops and foreach only once, with a switch on
+// the inner operation name.
+// CHECK-LABEL: module @structural_fusion
+// CHECK: pdl_interp.func @matcher
+// CHECK: pdl_interp.check_operation_name of %{{.*}} is "test.outer"
+// CHECK: pdl_interp.get_region 0 of %{{.*}}
+// CHECK: pdl_interp.get_block 0 of %{{.*}}
+// CHECK: pdl_interp.get_block_ops
+// CHECK: pdl_interp.foreach
+// CHECK:   pdl_interp.switch_operation_name of %{{.*}} to ["test.inner_a", "test.inner_b"]
+module @structural_fusion {
+  pdl.pattern @A : benefit(1) {
+    %root = operation "test.outer"
+    %region = pdl.region 0 of %root
+    %block = pdl.block 0 of %region
+    %inner = operation "test.inner_a" in %block
+    rewrite %root with "rewriter_a"
+  }
+  pdl.pattern @B : benefit(1) {
+    %root = operation "test.outer"
+    %region = pdl.region 0 of %root
+    %block = pdl.block 0 of %region
+    %inner = operation "test.inner_b" in %block
+    rewrite %root with "rewriter_b"
+  }
+}
+
+// -----
+
+// Test SwitchNode lowering for exact BlockArgCountQuestion across two patterns:
+// a chain of exact checks, where a pattern failing after its count check
+// matched continues at the failure block instead of checking the other count.
+// CHECK-LABEL: module @block_arg_count_switch
+// CHECK: pdl_interp.func @matcher
+// CHECK: ^[[FAIL:bb[0-9]+]]:
+// CHECK: pdl_interp.check_block_arg_count of %[[B:.*]] is 1 -> ^[[ONE:bb[0-9]+]], ^[[NEXT:bb[0-9]+]]
+// CHECK: ^[[NEXT]]:
+// CHECK: pdl_interp.check_block_arg_count of %[[B]] is 2 -> ^{{.*}}, ^[[FAIL]]
+// CHECK: ^[[ONE]]:
+// CHECK: pdl_interp.foreach %{{.*}} : !pdl.operation in %{{.*}} {
+// CHECK:   pdl_interp.check_operation_name of %{{.*}} is "test.one"
+// CHECK: } -> ^[[FAIL]]
+module @block_arg_count_switch {
+  pdl.pattern @OneArg : benefit(1) {
+    %root = operation "test.loop"
+    %r = pdl.region 0 of %root
+    %b = pdl.block 0 of %r args(1)
+    %inner = operation "test.one" in %b
+    rewrite %root with "rewriter_1"
+  }
+  pdl.pattern @TwoArgs : benefit(1) {
+    %root = operation "test.loop"
+    %r = pdl.region 0 of %root
+    %b = pdl.block 0 of %r args(2)
+    %inner = operation "test.two" in %b
+    rewrite %root with "rewriter_2"
+  }
+}
+
+// -----
+
+// Test SwitchNode lowering for at-least block argument counts across patterns:
+// the lowest count is checked first, and a pattern failing after its check
+// continues with the next higher count.
+// CHECK-LABEL: module @block_arg_count_at_least_switch
+// CHECK: pdl_interp.func @matcher
+// CHECK: ^[[FAIL:bb[0-9]+]]:
+// CHECK: pdl_interp.check_block_arg_count of %[[B:.*]] is at_least 1 -> ^[[A:bb[0-9]+]], ^[[FAIL]]
+// CHECK: ^[[THREE:bb[0-9]+]]:
+// CHECK: pdl_interp.check_block_arg_count of %[[B]] is at_least 3 -> ^{{.*}}, ^[[FAIL]]
+// CHECK: %[[REST2:.*]] = pdl_interp.get_block_arguments 2 of %[[B]] : !pdl.range<value>
+// CHECK: %[[TYS:.*]] = pdl_interp.get_value_type of %[[REST2]] : !pdl.range<type>
+// CHECK: pdl_interp.check_types %[[TYS]] are [i32]
+// CHECK: pdl_interp.record_match @rewriters::@B
+// CHECK: ^[[A]]:
+// CHECK: %[[REST1:.*]] = pdl_interp.get_block_arguments 1 of %[[B]] : !pdl.range<value>
+// CHECK: pdl_interp.is_not_null %[[REST1]] : !pdl.range<value> -> ^{{.*}}, ^[[THREE]]
+// CHECK: pdl_interp.record_match @rewriters::@A({{.*}}) : benefit(1), {{.*}} -> ^[[THREE]]
+module @block_arg_count_at_least_switch {
+  pdl.pattern @A : benefit(1) {
+    %root = operation "test.loop"
+    %r = pdl.region 0 of %root
+    %b = pdl.block 0 of %r args(at_least 1)
+    %rest = pdl.block_args 1 of %b -> !pdl.range<value>
+    rewrite %root with "ra"(%rest : !pdl.range<value>)
+  }
+  pdl.pattern @B : benefit(1) {
+    %root = operation "test.loop"
+    %r = pdl.region 0 of %root
+    %b = pdl.block 0 of %r args(at_least 3)
+    %tys = types : [i32]
+    %rest = pdl.block_args 2 of %b : %tys -> !pdl.range<value>
+    rewrite %root with "rb"(%rest : !pdl.range<value>)
+  }
+}
+
+// -----
+
+// Test upward structural traversal when the inner operation is the root.
+// CHECK-LABEL: module @inner_op_as_root
+// CHECK: pdl_interp.func @matcher(%[[INNER:.*]]: !pdl.operation)
+// CHECK: pdl_interp.check_operation_name of %[[INNER]] is "test.inner"
+// CHECK: %[[OUTER:.*]] = pdl_interp.get_parent_op of %[[INNER]]
+// CHECK: pdl_interp.is_not_null %[[OUTER]] : !pdl.operation
+// CHECK: %[[R:.*]] = pdl_interp.get_region 0 of %[[OUTER]]
+// CHECK: %[[B:.*]] = pdl_interp.get_block 0 of %[[R]]
+// CHECK: pdl_interp.check_parent_block of %[[INNER]] is %[[B]]
+module @inner_op_as_root {
+  pdl.pattern : benefit(1) {
+    %outer = operation "test.outer"
+    %r = pdl.region 0 of %outer
+    %b = pdl.block 0 of %r
+    %inner = operation "test.inner" in %b
+    rewrite %inner with "rewriter"
+  }
+}
+
+// -----
+
+// Test two inner roots in the same block, where neither the enclosing
+// operation nor its user is the root: the enclosing operation is reached
+// upward from the root, and the sibling by iterating over the block.
+// CHECK-LABEL: module @sibling_inner_roots
+// CHECK: pdl_interp.func @matcher(%[[I1:.*]]: !pdl.operation)
+// CHECK: pdl_interp.check_operation_name of %[[I1]] is "test.inner1"
+// CHECK: %[[OUTER:.*]] = pdl_interp.get_parent_op of %[[I1]]
+// CHECK: pdl_interp.check_operation_name of %[[OUTER]] is "test.outer"
+// CHECK: %[[RES:.*]] = pdl_interp.get_result 0 of %[[OUTER]]
+// CHECK: %[[R:.*]] = pdl_interp.get_region 0 of %[[OUTER]]
+// CHECK: %[[B:.*]] = pdl_interp.get_block 0 of %[[R]]
+// CHECK: pdl_interp.check_parent_block of %[[I1]] is %[[B]]
+// CHECK: %[[OPS:.*]] = pdl_interp.get_block_ops of %[[B]]
+// CHECK: pdl_interp.foreach %[[I2:.*]] : !pdl.operation in %[[OPS]] {
+// CHECK:   %[[USERS:.*]] = pdl_interp.get_users of %[[RES]] : !pdl.value
+// CHECK:   pdl_interp.foreach %[[USER:.*]] : !pdl.operation in %[[USERS]] {
+// CHECK:     pdl_interp.check_operation_name of %[[I2]] is "test.inner2"
+// CHECK:     pdl_interp.check_operation_name of %[[USER]] is "test.user"
+// CHECK-NOT:   pdl_interp.check_parent_block
+// CHECK:     pdl_interp.record_match @rewriters::@pdl_generated_rewriter(%[[I1]], %[[I2]], %[[USER]] : !pdl.operation, !pdl.operation, !pdl.operation)
+module @sibling_inner_roots {
+  pdl.pattern : benefit(1) {
+    %ty = type
+    %outer = operation "test.outer" -> (%ty : !pdl.type)
+    %r = pdl.region 0 of %outer
+    %b = pdl.block 0 of %r
+    %i1 = operation "test.inner1" in %b
+    %i2 = operation "test.inner2" in %b
+    %res = result 0 of %outer
+    %user = operation "test.user"(%res : !pdl.value)
+    rewrite %i1 with "rewriter"(%i2, %user : !pdl.operation, !pdl.operation)
+  }
+}
+
+// -----
+
+// Test that a single range of all operands is matched on an operation reached
+// by iterating over a block.
+// CHECK-LABEL: module @range_operands_inner
+// CHECK: pdl_interp.func @matcher
+// CHECK: pdl_interp.foreach %[[INNER:.*]] : !pdl.operation in %{{.*}} {
+// CHECK:   pdl_interp.check_operation_name of %[[INNER]] is "test.inner"
+// CHECK:   %[[ARGS:.*]] = pdl_interp.get_operands of %[[INNER]] : !pdl.range<value>
+// CHECK:   %[[TYS:.*]] = pdl_interp.get_value_type of %[[ARGS]] : !pdl.range<type>
+// CHECK:   pdl_interp.check_types %[[TYS]] are [i32, i32]
+// CHECK:   pdl_interp.record_match @rewriters::@pdl_generated_rewriter(%{{.*}}, %[[ARGS]] : !pdl.operation, !pdl.range<value>)
+module @range_operands_inner {
+  pdl.pattern : benefit(1) {
+    %outer = operation "test.outer"
+    %r = pdl.region 0 of %outer
+    %b = pdl.block 0 of %r
+    %tys = types : [i32, i32]
+    %args = operands : %tys
+    %inner = operation "test.inner"(%args : !pdl.range<value>) in %b
+    rewrite %outer with "rewriter"(%args : !pdl.range<value>)
+  }
+}
+
+// -----
+
+// Test that a single range of all operands is matched on an operation reached
+// upward from an operation inside it.
+// CHECK-LABEL: module @range_operands_outer
+// CHECK: pdl_interp.func @matcher(%[[INNER:.*]]: !pdl.operation)
+// CHECK: %[[OUTER:.*]] = pdl_interp.get_parent_op of %[[INNER]]
+// CHECK: %[[ARGS:.*]] = pdl_interp.get_operands of %[[OUTER]] : !pdl.range<value>
+// CHECK: %[[TYS:.*]] = pdl_interp.get_value_type of %[[ARGS]] : !pdl.range<type>
+// CHECK: pdl_interp.check_types %[[TYS]] are [i32, i32]
+// CHECK: pdl_interp.record_match @rewriters::@pdl_generated_rewriter(%[[INNER]], %[[ARGS]] : !pdl.operation, !pdl.range<value>)
+module @range_operands_outer {
+  pdl.pattern : benefit(1) {
+    %tys = types : [i32, i32]
+    %args = operands : %tys
+    %outer = operation "test.outer"(%args : !pdl.range<value>)
+    %r = pdl.region 0 of %outer
+    %b = pdl.block 0 of %r
+    %inner = operation "test.inner" in %b
+    rewrite %inner with "rewriter"(%args : !pdl.range<value>)
+  }
+}
+
+// -----
+
+// Test upward structural traversal across two levels of nesting.
+// CHECK-LABEL: module @nested_two_levels_up
+// CHECK: pdl_interp.func @matcher(%[[I:.*]]: !pdl.operation)
+// CHECK: %[[M:.*]] = pdl_interp.get_parent_op of %[[I]]
+// CHECK: pdl_interp.check_operation_name of %[[M]] is "test.mid"
+// CHECK: %[[RM:.*]] = pdl_interp.get_region 0 of %[[M]]
+// CHECK: %[[BM:.*]] = pdl_interp.get_block 0 of %[[RM]]
+// CHECK: pdl_interp.check_parent_block of %[[I]] is %[[BM]]
+// CHECK: %[[O:.*]] = pdl_interp.get_parent_op of %[[M]]
+// CHECK: pdl_interp.check_operation_name of %[[O]] is "test.outer"
+// CHECK: %[[RO:.*]] = pdl_interp.get_region 0 of %[[O]]
+// CHECK: %[[BO:.*]] = pdl_interp.get_block 0 of %[[RO]]
+// CHECK: pdl_interp.check_parent_block of %[[M]] is %[[BO]]
+// CHECK: pdl_interp.record_match @rewriters::@pdl_generated_rewriter(%[[I]], %[[O]] : !pdl.operation, !pdl.operation)
+module @nested_two_levels_up {
+  pdl.pattern : benefit(1) {
+    %o = operation "test.outer"
+    %ro = pdl.region 0 of %o
+    %bo = pdl.block 0 of %ro
+    %m = operation "test.mid" in %bo
+    %rm = pdl.region 0 of %m
+    %bm = pdl.block 0 of %rm
+    %i = operation "test.inner" in %bm
+    rewrite %i with "rewriter"(%o : !pdl.operation)
+  }
+}
+
+// -----
+
+// Test downward structural traversal across two levels of nesting.
+// CHECK-LABEL: module @nested_two_levels_down
+// CHECK: pdl_interp.func @matcher(%[[O:.*]]: !pdl.operation)
+// CHECK: %[[RO:.*]] = pdl_interp.get_region 0 of %[[O]]
+// CHECK: %[[BO:.*]] = pdl_interp.get_block 0 of %[[RO]]
+// CHECK: %[[OPS_O:.*]] = pdl_interp.get_block_ops of %[[BO]]
+// CHECK: pdl_interp.foreach %[[M:.*]] : !pdl.operation in %[[OPS_O]] {
+// CHECK:   pdl_interp.check_operation_name of %[[M]] is "test.mid"
+// CHECK:   %[[RM:.*]] = pdl_interp.get_region 0 of %[[M]]
+// CHECK:   %[[BM:.*]] = pdl_interp.get_block 0 of %[[RM]]
+// CHECK:   %[[OPS_M:.*]] = pdl_interp.get_block_ops of %[[BM]]
+// CHECK:   pdl_interp.foreach %[[I:.*]] : !pdl.operation in %[[OPS_M]] {
+// CHECK:     pdl_interp.check_operation_name of %[[I]] is "test.inner"
+// CHECK:     pdl_interp.record_match @rewriters::@pdl_generated_rewriter(%[[O]], %[[I]] : !pdl.operation, !pdl.operation)
+module @nested_two_levels_down {
+  pdl.pattern : benefit(1) {
+    %o = operation "test.outer"
+    %ro = pdl.region 0 of %o
+    %bo = pdl.block 0 of %ro
+    %m = operation "test.mid" in %bo
+    %rm = pdl.region 0 of %m
+    %bm = pdl.block 0 of %rm
+    %i = operation "test.inner" in %bm
+    rewrite %o with "rewriter"(%i : !pdl.operation)
+  }
+}
+
+// -----
+
+// Test merging a pattern rooted at the outer operation with one rooted at the
+// inner operation.
+// CHECK-LABEL: module @merge_outer_and_inner_rooted
+// CHECK: pdl_interp.func @matcher(%[[ROOT:.*]]: !pdl.operation)
+// CHECK: pdl_interp.switch_operation_name of %[[ROOT]] to ["test.outer", "test.inner"](^[[OUTER:bb[0-9]+]], ^[[INNER:bb[0-9]+]]) -> ^{{.*}}
+// CHECK: ^[[OUTER]]:
+// CHECK: %[[OPS:.*]] = pdl_interp.get_block_ops of %{{.*}}
+// CHECK: pdl_interp.foreach %{{.*}} : !pdl.operation in %[[OPS]] {
+// CHECK:   pdl_interp.record_match @rewriters::@Outer
+// CHECK: ^[[INNER]]:
+// CHECK: %[[PARENT:.*]] = pdl_interp.get_parent_op of %[[ROOT]]
+// CHECK: pdl_interp.check_operation_name of %[[PARENT]] is "test.outer"
+// CHECK: pdl_interp.check_parent_block of %[[ROOT]] is %{{.*}}
+// CHECK: pdl_interp.record_match @rewriters::@Inner
+module @merge_outer_and_inner_rooted {
+  pdl.pattern @Outer : benefit(1) {
+    %outer = operation "test.outer"
+    %r = pdl.region 0 of %outer
+    %b = pdl.block 0 of %r
+    %inner = operation "test.inner" in %b
+    rewrite %outer with "rewriter_outer"
+  }
+  pdl.pattern @Inner : benefit(1) {
+    %outer = operation "test.outer"
+    %r = pdl.region 0 of %outer
+    %b = pdl.block 0 of %r
+    %inner = operation "test.inner" in %b
+    rewrite %inner with "rewriter_inner"
+  }
+}
+
+// -----
+
+// Test that the parent block check is anchored on the operation when it is
+// deeper than the block: it is emitted after the checks of both.
+// CHECK-LABEL: module @parent_block_anchored_on_op
+// CHECK: pdl_interp.func @matcher
+// CHECK: %[[Y:.*]] = pdl_interp.get_defining_op of %{{.*}} : !pdl.value
+// CHECK: %[[M:.*]] = pdl_interp.get_defining_op of %{{.*}} : !pdl.value
+// CHECK: %[[I:.*]] = pdl_interp.get_defining_op of %{{.*}} : !pdl.value
+// CHECK: %[[R:.*]] = pdl_interp.get_region 0 of %[[Y]]
+// CHECK: %[[B:.*]] = pdl_interp.get_block 0 of %[[R]]
+// CHECK: pdl_interp.is_not_null %[[B]] : !pdl.block
+// CHECK: pdl_interp.check_operation_name of %[[I]] is "test.i"
+// CHECK: pdl_interp.check_parent_block of %[[I]] is %[[B]]
+module @parent_block_anchored_on_op {
+  pdl.pattern : benefit(1) {
+    %ty = type
+    %y = operation "test.y" -> (%ty : !pdl.type)
+    %r = pdl.region 0 of %y
+    %b = pdl.block 0 of %r
+    %i = operation "test.i" -> (%ty : !pdl.type) in %b
+    %ires = result 0 of %i
+    %m = operation "test.m"(%ires : !pdl.value) -> (%ty : !pdl.type)
+    %yres = result 0 of %y
+    %mres = result 0 of %m
+    %root = operation "test.root"(%yres, %mres : !pdl.value, !pdl.value)
+    rewrite %root with "rewriter"
+  }
+}
+
+// -----
+
+// Test block argument used as inner op operand emits equality check and type check.
+// CHECK-LABEL: module @block_arg_equality_and_type
+// CHECK: pdl_interp.func @matcher
+// CHECK: %[[ARG:.*]] = pdl_interp.get_block_argument 0 of %[[B:.*]]
+// CHECK: pdl_interp.is_not_null %[[ARG]] : !pdl.value
+// CHECK: %[[TY:.*]] = pdl_interp.get_value_type of %[[ARG]] : !pdl.type
+// CHECK: pdl_interp.check_type %[[TY]] is i32
+// CHECK: %[[OPND:.*]] = pdl_interp.get_operand 0 of %{{.*}}
+// CHECK: pdl_interp.are_equal %[[OPND]], %[[ARG]] : !pdl.value
+module @block_arg_equality_and_type {
+  pdl.pattern : benefit(1) {
+    %root = operation "test.for"
+    %r = pdl.region 0 of %root
+    %b = pdl.block 0 of %r
+    %ty = type : i32
+    %iv = pdl.block_arg 0 of %b : %ty
+    %inner = operation "test.use"(%iv : !pdl.value) in %b
+    rewrite %root with "rewriter"
+  }
+}
+
+// -----
+
+// Test a type constraint on the range of all block arguments, which always
+// exists.
+// CHECK-LABEL: module @block_args_type_range
+// CHECK: pdl_interp.func @matcher
+// CHECK: %[[ARGS:.*]] = pdl_interp.get_block_arguments of %{{.*}} : !pdl.range<value>
+// CHECK-NOT: pdl_interp.is_not_null %[[ARGS]]
+// CHECK: %[[TYS:.*]] = pdl_interp.get_value_type of %[[ARGS]] : !pdl.range<type>
+// CHECK: pdl_interp.check_types %[[TYS]] are [i32, i64]
+module @block_args_type_range {
+  pdl.pattern : benefit(1) {
+    %root = operation "test.op"
+    %r = pdl.region 0 of %root
+    %b = pdl.block 0 of %r
+    %tys = types : [i32, i64]
+    %args = pdl.block_args of %b : %tys
+    rewrite %root with "rewriter"(%args : !pdl.range<value>)
+  }
+}
+
+// -----
+
+// Test scalar `pdl.block_args` lowers with `!pdl.value` type.
+// CHECK-LABEL: module @block_args_scalar
+// CHECK: pdl_interp.func @matcher
+// CHECK: %[[ARG:.*]] = pdl_interp.get_block_arguments 0 of %{{.*}} : !pdl.value
+// CHECK: pdl_interp.is_not_null %[[ARG]] : !pdl.value
+// CHECK: pdl_interp.are_equal %{{.*}}, %[[ARG]] : !pdl.value
+module @block_args_scalar {
+  pdl.pattern : benefit(1) {
+    %root = operation "test.for"
+    %r = pdl.region 0 of %root
+    %b = pdl.block 0 of %r
+    %iv = pdl.block_args 0 of %b -> !pdl.value
+    %inner = operation "test.use"(%iv : !pdl.value) in %b
+    rewrite %root with "rewriter"
+  }
+}
+
+// -----
+
+// Test that a native constraint taking the root and a block at the same
+// operation depth is ordered after `is_not_null` checks on the region and
+// block.
+// CHECK-LABEL: module @constraint_on_root_and_block
+// CHECK: pdl_interp.func @matcher(%[[ROOT:.*]]: !pdl.operation)
+// CHECK: %[[R:.*]] = pdl_interp.get_region 0 of %[[ROOT]]
+// CHECK: pdl_interp.is_not_null %[[R]] : !pdl.region
+// CHECK: %[[B:.*]] = pdl_interp.get_block 0 of %[[R]]
+// CHECK: pdl_interp.is_not_null %[[B]] : !pdl.block
+// CHECK: pdl_interp.apply_constraint "check_block"(%[[ROOT]], %[[B]] : !pdl.operation, !pdl.block)
+module @constraint_on_root_and_block {
+  pdl.pattern : benefit(1) {
+    %root = operation "test.outer"
+    %r = pdl.region 0 of %root
+    %b = pdl.block 0 of %r
+    apply_native_constraint "check_block"(%root, %b : !pdl.operation, !pdl.block)
+    rewrite %root with "rewriter"
+  }
+}
+
+// -----
+
+// Test navigating into a `!pdl.region` returned by a native constraint.
+// CHECK-LABEL: module @constraint_returning_region
+// CHECK: pdl_interp.func @matcher(%[[ROOT:.*]]: !pdl.operation)
+// CHECK: %[[R:.*]] = pdl_interp.apply_constraint "get_region"(%[[ROOT]] : !pdl.operation) : !pdl.region
+// CHECK: %[[B:.*]] = pdl_interp.get_block 0 of %[[R]]
+// CHECK: pdl_interp.is_not_null %[[B]] : !pdl.block
+// CHECK: pdl_interp.check_block_arg_count of %[[B]] is 1
+// CHECK: %[[ARG:.*]] = pdl_interp.get_block_argument 0 of %[[B]]
+// CHECK: pdl_interp.is_not_null %[[ARG]] : !pdl.value
+// CHECK: %[[OPS:.*]] = pdl_interp.get_block_ops of %[[B]]
+// CHECK: pdl_interp.foreach %[[INNER:.*]] : !pdl.operation in %[[OPS]] {
+// CHECK:   pdl_interp.check_operation_name of %[[INNER]] is "test.inner"
+// CHECK-NOT: pdl_interp.check_parent_block
+// CHECK:   pdl_interp.record_match @rewriters::@pdl_generated_rewriter(%[[ROOT]], %[[ARG]], %[[INNER]] : !pdl.operation, !pdl.value, !pdl.operation)
+module @constraint_returning_region {
+  pdl.pattern : benefit(1) {
+    %root = operation "test.outer"
+    %r = apply_native_constraint "get_region"(%root : !pdl.operation) : !pdl.region
+    %b = pdl.block 0 of %r args(1)
+    %arg = pdl.block_arg 0 of %b
+    %inner = operation "test.inner" in %b
+    rewrite %root with "rewriter"(%arg, %inner : !pdl.value, !pdl.operation)
+  }
+}
+
+// -----
+
+// Test navigating block arguments and checking parent block containment on a
+// `!pdl.block` returned by a native constraint.
+// CHECK-LABEL: module @constraint_returning_block
+// CHECK: pdl_interp.func @matcher(%[[ROOT:.*]]: !pdl.operation)
+// CHECK: %[[ATTR:.*]] = pdl_interp.create_attribute 0 : i32
+// CHECK: %[[B:.*]] = pdl_interp.apply_constraint "get_block"(%[[ATTR]] : !pdl.attribute) : !pdl.block
+// CHECK: pdl_interp.check_parent_block of %[[ROOT]] is %[[B]]
+// CHECK: %[[A0:.*]] = pdl_interp.get_block_argument 0 of %[[B]]
+// CHECK: pdl_interp.is_not_null %[[A0]] : !pdl.value
+// CHECK: %[[REST:.*]] = pdl_interp.get_block_arguments 1 of %[[B]] : !pdl.range<value>
+// CHECK: pdl_interp.is_not_null %[[REST]] : !pdl.range<value>
+module @constraint_returning_block {
+  pdl.pattern : benefit(1) {
+    %attr = attribute = 0 : i32
+    %b = apply_native_constraint "get_block"(%attr : !pdl.attribute) : !pdl.block
+    %a0 = pdl.block_arg 0 of %b
+    %rest = pdl.block_args 1 of %b -> !pdl.range<value>
+    %root = operation "test.inner" in %b
+    rewrite %root with "rewriter"(%a0, %rest : !pdl.value, !pdl.range<value>)
+  }
+}
+
+// -----
+
+// Test two roots sharing `in %b` where `%b` is returned by a native constraint.
+// CHECK-LABEL: module @shared_constraint_block_roots
+// CHECK: pdl_interp.func @matcher(%[[OP1:.*]]: !pdl.operation)
+// CHECK: pdl_interp.check_operation_name of %[[OP1]] is "test.op1"
+// CHECK: %[[ATTR:.*]] = pdl_interp.create_attribute 0 : i32
+// CHECK: %[[B:.*]] = pdl_interp.apply_constraint "get_block"(%[[ATTR]] : !pdl.attribute) : !pdl.block
+// CHECK: pdl_interp.check_parent_block of %[[OP1]] is %[[B]]
+// CHECK: %[[OPS:.*]] = pdl_interp.get_block_ops of %[[B]]
+// CHECK: pdl_interp.foreach %[[OP2:.*]] : !pdl.operation in %[[OPS]] {
+// CHECK:   pdl_interp.check_operation_name of %[[OP2]] is "test.op2"
+// CHECK-NOT: pdl_interp.check_parent_block
+// CHECK:   pdl_interp.record_match @rewriters::@pdl_generated_rewriter(%[[OP1]], %[[OP2]] : !pdl.operation, !pdl.operation)
+module @shared_constraint_block_roots {
+  pdl.pattern : benefit(1) {
+    %attr = attribute = 0 : i32
+    %b = apply_native_constraint "get_block"(%attr : !pdl.attribute) : !pdl.block
+    %op1 = operation "test.op1" in %b
+    %op2 = operation "test.op2" in %b
+    rewrite %op1 with "rewriter"(%op2 : !pdl.operation)
+  }
+}
+
+// -----
+
+// Test multiple roots sharing `in %b` where `%b` is returned by a native
+// constraint on another root with automatic root selection.
+// CHECK-LABEL: module @shared_constraint_block_from_op_auto_root
+// CHECK: pdl_interp.func @matcher(%[[OP1:.*]]: !pdl.operation)
+// CHECK: pdl_interp.check_operation_name of %[[OP1]] is "test.op1"
+// CHECK: %[[B:.*]] = pdl_interp.apply_constraint "get_block"(%[[OP1]] : !pdl.operation) : !pdl.block
+// CHECK: %[[OPS:.*]] = pdl_interp.get_block_ops of %[[B]]
+// CHECK: pdl_interp.foreach %[[OP2:.*]] : !pdl.operation in %[[OPS]] {
+// CHECK:   pdl_interp.foreach %[[OP3:.*]] : !pdl.operation in %[[OPS]] {
+// CHECK:     pdl_interp.check_operation_name of %[[OP2]] is "test.op2"
+// CHECK:     pdl_interp.check_operation_name of %[[OP3]] is "test.op3"
+// CHECK:     pdl_interp.record_match @rewriters::@pdl_generated_rewriter(%[[OP1]], %[[OP2]], %[[OP3]] : !pdl.operation, !pdl.operation, !pdl.operation)
+module @shared_constraint_block_from_op_auto_root {
+  pdl.pattern : benefit(1) {
+    %op1 = operation "test.op1"
+    %b = apply_native_constraint "get_block"(%op1 : !pdl.operation) : !pdl.block
+    %op2 = operation "test.op2" in %b
+    %op3 = operation "test.op3" in %b
+    rewrite with "rewriter"(%op1, %op2, %op3 : !pdl.operation, !pdl.operation, !pdl.operation)
+  }
+}
+
+// -----
+
+// Test operations connected only via `pdl.block_arg` (without `in %block`).
+// Automatic root selection chooses the outer operation and reaches the user
+// via `get_users` + `foreach`.
+// CHECK-LABEL: module @connected_only_via_block_arg
+// CHECK: pdl_interp.func @matcher(%[[OUTER:.*]]: !pdl.operation)
+// CHECK: pdl_interp.check_operation_name of %[[OUTER]] is "test.outer"
+// CHECK: %[[R:.*]] = pdl_interp.get_region 0 of %[[OUTER]]
+// CHECK: pdl_interp.is_not_null %[[R]] : !pdl.region
+// CHECK: %[[B:.*]] = pdl_interp.get_block 0 of %[[R]]
+// CHECK: pdl_interp.is_not_null %[[B]] : !pdl.block
+// CHECK: %[[ARG:.*]] = pdl_interp.get_block_argument 0 of %[[B]]
+// CHECK: pdl_interp.is_not_null %[[ARG]] : !pdl.value
+// CHECK: %[[USERS:.*]] = pdl_interp.get_users of %[[ARG]] : !pdl.value
+// CHECK: pdl_interp.foreach %[[USE:.*]] : !pdl.operation in %[[USERS]] {
+// CHECK:   pdl_interp.check_operation_name of %[[USE]] is "test.use"
+// CHECK:   %[[OPND:.*]] = pdl_interp.get_operand 0 of %[[USE]]
+// CHECK:   pdl_interp.are_equal %[[OPND]], %[[ARG]] : !pdl.value
+// CHECK:   pdl_interp.record_match @rewriters::@pdl_generated_rewriter(%[[OUTER]], %[[USE]] : !pdl.operation, !pdl.operation)
+module @connected_only_via_block_arg {
+  pdl.pattern : benefit(1) {
+    %outer = operation "test.outer"
+    %r = pdl.region 0 of %outer
+    %b = pdl.block 0 of %r
+    %arg = pdl.block_arg 0 of %b
+    %use = operation "test.use"(%arg : !pdl.value)
+    rewrite with "rewriter"(%outer, %use : !pdl.operation, !pdl.operation)
+  }
+}
+
+// -----
+
+// Test operations connected only via `pdl.block_args` range (without
+// `in %block`).
+// CHECK-LABEL: module @connected_only_via_block_args
+// CHECK: pdl_interp.func @matcher(%[[OUTER:.*]]: !pdl.operation)
+// CHECK: %[[ARGS:.*]] = pdl_interp.get_block_arguments of %{{.*}} : !pdl.range<value>
+// CHECK: %[[REP:.*]] = pdl_interp.extract 0 of %[[ARGS]] : !pdl.value
+// CHECK: %[[USERS:.*]] = pdl_interp.get_users of %[[REP]] : !pdl.value
+// CHECK: pdl_interp.foreach %[[USE:.*]] : !pdl.operation in %[[USERS]] {
+// CHECK:   pdl_interp.check_operation_name of %[[USE]] is "test.use"
+// CHECK:   %[[OPNDS:.*]] = pdl_interp.get_operands of %[[USE]] : !pdl.range<value>
+// CHECK:   pdl_interp.are_equal %[[OPNDS]], %[[ARGS]] : !pdl.range<value>
+// CHECK:   pdl_interp.record_match @rewriters::@pdl_generated_rewriter(%[[OUTER]], %[[USE]] : !pdl.operation, !pdl.operation)
+module @connected_only_via_block_args {
+  pdl.pattern : benefit(1) {
+    %outer = operation "test.outer"
+    %r = pdl.region 0 of %outer
+    %b = pdl.block 0 of %r
+    %args = pdl.block_args of %b
+    %use = operation "test.use"(%args : !pdl.range<value>)
+    rewrite %outer with "rewriter"(%use : !pdl.operation)
+  }
+}
+
+// -----
+
+// Test same-depth `BlockArgOp` and `OperandOp` equality: region, block, and
+// block argument non-null checks must run before `are_equal`.
+// CHECK-LABEL: module @same_depth_block_arg_operand_equality
+// CHECK: pdl_interp.func @matcher
+// CHECK: %[[R:.*]] = pdl_interp.get_region 0 of %{{.*}}
+// CHECK: pdl_interp.is_not_null %[[R]] : !pdl.region
+// CHECK: %[[B:.*]] = pdl_interp.get_block 0 of %[[R]]
+// CHECK: pdl_interp.is_not_null %[[B]] : !pdl.block
+// CHECK: %[[ARG:.*]] = pdl_interp.get_block_argument 0 of %[[B]]
+// CHECK: pdl_interp.is_not_null %[[ARG]] : !pdl.value
+// CHECK: %[[OPND:.*]] = pdl_interp.get_operand 0 of %{{.*}}
+// CHECK: pdl_interp.are_equal %[[ARG]], %[[OPND]] : !pdl.value
+module @same_depth_block_arg_operand_equality {
+  pdl.pattern : benefit(1) {
+    %ty = type
+    %op1 = operation "test.op1" -> (%ty : !pdl.type)
+    %r = pdl.region 0 of %op1
+    %b = pdl.block 0 of %r
+    %arg = pdl.block_arg 0 of %b
+    %op2 = operation "test.op2"(%arg : !pdl.value) -> (%ty : !pdl.type)
+    %res1 = result 0 of %op1
+    %res2 = result 0 of %op2
+    %root = operation "test.root"(%res1, %res2 : !pdl.value, !pdl.value)
+    rewrite %root with "rewriter"
+  }
+}
+
+// -----
+
+// Test that automatic root selection prefers O(1) upward `get_parent_op` from
+// the inner operation over O(N) downward `get_block_ops` + `foreach`.
+// CHECK-LABEL: module @cost_model_prefers_inner_root
+// CHECK: pdl_interp.func @matcher(%[[INNER:.*]]: !pdl.operation)
+// CHECK: pdl_interp.check_operation_name of %[[INNER]] is "test.inner"
+// CHECK: %[[OUTER:.*]] = pdl_interp.get_parent_op of %[[INNER]]
+// CHECK: pdl_interp.check_operation_name of %[[OUTER]] is "test.outer"
+// CHECK: pdl_interp.check_parent_block of %[[INNER]] is %{{.*}}
+// CHECK-NOT: pdl_interp.get_block_ops
+// CHECK-NOT: pdl_interp.foreach
+module @cost_model_prefers_inner_root {
+  pdl.pattern : benefit(1) {
+    %outer = operation "test.outer"
+    %r = pdl.region 0 of %outer
+    %b = pdl.block 0 of %r
+    %inner = operation "test.inner" in %b
+    rewrite with "rewriter"(%outer, %inner : !pdl.operation, !pdl.operation)
+  }
+}
+
+// -----
+
+// Test merging a pattern matching an `empty` region with one matching a
+// non-empty region on the same operation.
+// CHECK-LABEL: module @merge_empty_and_nonempty_regions
+// CHECK: pdl_interp.func @matcher(%[[ROOT:.*]]: !pdl.operation)
+// CHECK: %[[R:.*]] = pdl_interp.get_region 0 of %[[ROOT]]
+// CHECK: pdl_interp.is_not_null %[[R]] : !pdl.region
+// CHECK: pdl_interp.check_block_count of %[[R]] is 0 -> ^[[EMPTY:bb[0-9]+]], ^[[NONEMPTY:bb[0-9]+]]
+// CHECK: ^[[NONEMPTY]]:
+// CHECK: %[[B:.*]] = pdl_interp.get_block 0 of %[[R]]
+// CHECK: pdl_interp.is_not_null %[[B]] : !pdl.block
+// CHECK: pdl_interp.record_match @rewriters::@NonEmpty
+// CHECK: ^[[EMPTY]]:
+// CHECK: pdl_interp.record_match @rewriters::@Empty
+module @merge_empty_and_nonempty_regions {
+  pdl.pattern @Empty : benefit(1) {
+    %root = operation "test.if"
+    %r = pdl.region 0 of %root empty
+    rewrite %root with "rewriter_empty"
+  }
+  pdl.pattern @NonEmpty : benefit(1) {
+    %root = operation "test.if"
+    %r = pdl.region 0 of %root
+    %b = pdl.block 0 of %r
+    rewrite %root with "rewriter_nonempty"
+  }
+}
+
+// -----
+
+// Test merging exact and `at_least` block argument counts, and `args(at_least 0)`.
+// CHECK-LABEL: module @merge_exact_and_at_least_block_arg_counts
+// CHECK: pdl_interp.func @matcher
+// CHECK: pdl_interp.check_block_arg_count of %[[B0:.*]] is 2
+// CHECK-NOT: pdl_interp.check_block_arg_count of %[[B0]]
+// CHECK: pdl_interp.check_block_arg_count of %[[B1:.*]] is 1
+// CHECK: pdl_interp.check_block_arg_count of %[[B1]] is at_least 2
+// CHECK: %[[B2:.*]] = pdl_interp.get_block 0 of %{{.*}}
+// CHECK: pdl_interp.is_not_null %[[B2]] : !pdl.block
+// CHECK-NOT: pdl_interp.check_block_arg_count of %[[B2]]
+module @merge_exact_and_at_least_block_arg_counts {
+  pdl.pattern @Subsumed : benefit(1) {
+    %root = operation "test.subsumed"
+    %r = pdl.region 0 of %root
+    %b1 = pdl.block 0 of %r args(2)
+    %b2 = pdl.block 0 of %r args(at_least 1)
+    rewrite %root with "rewriter1"
+  }
+  pdl.pattern @Contradicting : benefit(1) {
+    %root = operation "test.contradicting"
+    %r = pdl.region 0 of %root
+    %b1 = pdl.block 0 of %r args(1)
+    %b2 = pdl.block 0 of %r args(at_least 2)
+    rewrite %root with "rewriter2"
+  }
+  pdl.pattern @AtLeastZero : benefit(1) {
+    %root = operation "test.zero"
+    %r = pdl.region 0 of %root
+    %b = pdl.block 0 of %r args(at_least 0)
+    rewrite %root with "rewriter3"
   }
 }

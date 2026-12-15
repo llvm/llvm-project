@@ -55,3 +55,12 @@ OperandGroupPosition::OperandGroupPosition(const KeyTy &key) : Base(key) {
 bool OperationPosition::isOperandDefiningOp() const {
   return isa_and_nonnull<OperandPosition, OperandGroupPosition>(parent);
 }
+
+bool OperationPosition::isParentOp() const {
+  return isa_and_nonnull<OperationPosition>(parent);
+}
+
+bool OperationPosition::isOperandUser() const {
+  auto *foreachPos = dyn_cast_or_null<ForEachPosition>(parent);
+  return foreachPos && isa<UsersPosition>(foreachPos->getParent());
+}
