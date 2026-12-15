@@ -13,6 +13,7 @@ add_mlir_conversion_library(MLIRBufferizationToMemRef
   MLIRSCFDialect
   MLIRFuncDialect
   MLIRArithDialect
+  MLIRMemRefAllocationOpInterfaceImpl
   MLIRMemRefDialect
   MLIRPass
   MLIRTransforms
