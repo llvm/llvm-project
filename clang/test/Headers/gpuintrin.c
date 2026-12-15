@@ -1437,7 +1437,7 @@ __gpu_kernel void foo() {
 // SPIRV-LABEL: define internal spir_func i32 @__gpu_num_lanes(
 // SPIRV-SAME: ) #[[ATTR0]] {
 // SPIRV-NEXT:  [[ENTRY:.*:]]
-// SPIRV-NEXT:    [[TMP0:%.*]] = call i32 @llvm.spv.subgroup.size()
+// SPIRV-NEXT:    [[TMP0:%.*]] = call i32 @llvm.spv.subgroup.max.size()
 // SPIRV-NEXT:    ret i32 [[TMP0]]
 //
 //

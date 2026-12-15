@@ -97,8 +97,12 @@ uint32_t mapping::getWarpSize() { return __gpu_num_lanes(); }
 
 uint32_t mapping::getMaxTeamThreads(bool IsSPMD) {
   uint32_t BlockSize = mapping::getNumberOfThreadsInBlock();
-  // Generic mode reserves the first warp for the main thread.
-  return BlockSize - (!IsSPMD * mapping::getWarpSize());
+  if (IsSPMD)
+    return BlockSize;
+  // Generic mode reserves the last warp for the main thread. A block no larger
+  // than that warp has no workers.
+  uint32_t WarpSize = mapping::getWarpSize();
+  return BlockSize > WarpSize ? BlockSize - WarpSize : 0;
 }
 uint32_t mapping::getMaxTeamThreads() {
   return mapping::getMaxTeamThreads(mapping::isSPMDMode());
