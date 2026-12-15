@@ -38,6 +38,10 @@ SUBST = {
 # Matches a %clang_cc1 substitution defined in a lit.local.cfg, e.g.
 # %clang_cc1_cg_arm64_sve in clang/test/CodeGen/AArch64/lit.local.cfg, which is
 # %clang_cc1 -triple arm64-none-linux-gnu -target-feature +sve -o -.
+#
+# NOTE: For the script to work properly, the RUN lines (or the substitutions
+# they use) must pass -discard-value-names to clang, so that classic codegen and
+# CIR lowering can share the same body.
 LIT_CFG_CLANG_CC1_SUBST_RE = re.compile(
     r"""config\.substitutions\.append\(\s*\(\s*["'](%\w+)["']\s*,"""
     r"""\s*clang_cc1\s*\+\s*["']([^"']*)["']\s*\)\s*\)"""
