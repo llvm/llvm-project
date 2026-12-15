@@ -15,6 +15,7 @@
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Arith/Utils/Utils.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
+#include "mlir/Dialect/MemRef/Utils/MemRefUtils.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/Utils/IndexingUtils.h"
 #include "mlir/Dialect/Utils/StructuredOpsUtils.h"
@@ -1305,21 +1306,37 @@ public:
     rewriter.setInsertionPoint(loadOp);
     Location loc = loadOp.getLoc();
     ArithIndexingBuilder idxBuilderf(rewriter, loc);
+    // One offset per memref dimension, as the load has one index per dimension.
+    SmallVector<int64_t> offsets(indices.size(), 0);
+    bool hasDynamicOffset = false;
     for (auto i : llvm::seq<int64_t>(rankOffset, indices.size() - finalRank)) {
       OpFoldResult pos = extractPos[i - rankOffset];
       if (isZeroInteger(pos))
         continue;
 
+      if (std::optional<int64_t> staticPos = getConstantIntValue(pos))
+        offsets[i] = *staticPos;
+      else
+        hasDynamicOffset = true;
       Value offset = getValueOrCreateConstantIndexOp(rewriter, loc, pos);
       indices[i] = idxBuilderf.add(indices[i], offset);
     }
 
+    // The new load is at an offset from the original one, so its alignment
+    // has to be recomputed, which needs a static offset.
+    llvm::MaybeAlign alignment;
+    if (!hasDynamicOffset)
+      alignment = memref::getAlignmentAfterOffset(loadOp.getMaybeAlign(),
+                                                  memType, offsets);
+
     Value base = loadOp.getBase();
     if (extractVecType) {
-      rewriter.replaceOpWithNewOp<vector::LoadOp>(op, extractVecType, base,
-                                                  indices);
+      rewriter.replaceOpWithNewOp<vector::LoadOp>(
+          op, extractVecType, base, indices, loadOp.getNontemporal(),
+          alignment);
     } else {
-      rewriter.replaceOpWithNewOp<memref::LoadOp>(op, base, indices);
+      rewriter.replaceOpWithNewOp<memref::LoadOp>(
+          op, base, indices, loadOp.getNontemporal(), alignment);
     }
     // We checked for single use so we can safely erase the load op.
     rewriter.eraseOp(loadOp);
@@ -1487,6 +1504,23 @@ public:
 
 private:
   const bool force32BitVectorIndices;
+};
+
+/// Removes mask from masked vector.contract.
+struct RemoveMaskFromContractionOp final
+    : public OpRewritePattern<vector::ContractionOp> {
+  using Base::Base;
+
+  LogicalResult matchAndRewrite(vector::ContractionOp contractOp,
+                                PatternRewriter &rewriter) const override {
+    if (!contractOp.isMasked())
+      return failure();
+
+    auto maskingOp = contractOp.getMaskingOp();
+    rewriter.moveOpBefore(contractOp, maskingOp);
+    rewriter.replaceOp(maskingOp, contractOp);
+    return success();
+  }
 };
 
 /// Conversion pattern for a `vector.create_mask` (0-D and 1-D only).
@@ -2011,11 +2045,17 @@ struct ChainedReduction final : OpRewritePattern<vector::ReductionOp> {
     if (!acc.getType().isIntOrFloat())
       return failure();
 
-    // The parent reduction produces `op`'s accumulator. Fold only when it is
-    // an `add` reduction too.
+    // The parent reduction produces `op`'s accumulator.
     auto parentReduction = acc.getDefiningOp<vector::ReductionOp>();
-    if (!parentReduction ||
-        parentReduction.getKind() != vector::CombiningKind::ADD)
+    if (!parentReduction)
+      return failure();
+
+    if (parentReduction.getVector().getType() != op.getVector().getType())
+      return rewriter.notifyMatchFailure(
+          op, "expected matching input vector types");
+
+    // The parent must also be an `add` reduction.
+    if (parentReduction.getKind() != vector::CombiningKind::ADD)
       return failure();
 
     // Fold only when the parent's result has one use. Then the parent is dead
@@ -2460,6 +2500,11 @@ void mlir::vector::populateVectorMaskMaterializationPatterns(
                MaterializeTransferMask<vector::TransferWriteOp>>(
       patterns.getContext(), force32BitVectorIndices, benefit);
   patterns.add<FoldI1Select>(patterns.getContext(), benefit);
+}
+
+void mlir::vector::populateVectorRemoveMaskFromComputeOpsPatterns(
+    RewritePatternSet &patterns, PatternBenefit benefit) {
+  patterns.add<RemoveMaskFromContractionOp>(patterns.getContext(), benefit);
 }
 
 void mlir::vector::populateDropUnitDimWithShapeCastPatterns(

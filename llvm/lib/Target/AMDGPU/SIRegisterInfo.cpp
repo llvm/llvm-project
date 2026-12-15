@@ -731,7 +731,7 @@ BitVector SIRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   // During wwm-regalloc, reserve the registers for per-lane VGPR allocation.
   // The MFI->getPerLaneVGPRMask() field will have a valid bitmask only during
   // wwm-regalloc and it would be empty otherwise.
-  BitVector PerLaneVGPRMask = MFI->getPerLaneVGPRMask();
+  const BitVector &PerLaneVGPRMask = MFI->getPerLaneVGPRMask();
   if (!PerLaneVGPRMask.empty()) {
     for (unsigned RegI = AMDGPU::VGPR0, RegE = AMDGPU::VGPR0 + MaxNumVGPRs;
          RegI < RegE; ++RegI) {
@@ -4195,7 +4195,9 @@ bool SIRegisterInfo::isAGPR(const MachineRegisterInfo &MRI,
 
 unsigned SIRegisterInfo::getRegPressureLimit(const TargetRegisterClass *RC,
                                              MachineFunction &MF) const {
-  unsigned MinOcc = ST.getOccupancyWithWorkGroupSizes(MF).first;
+  unsigned MinOcc =
+      std::min(ST.getOccupancyWithWorkGroupSizes(MF).first,
+               MF.getInfo<SIMachineFunctionInfo>()->getMaxWavesPerEU());
   switch (RC->getID()) {
   default:
     return AMDGPUGenRegisterInfo::getRegPressureLimit(RC, MF);
@@ -4635,5 +4637,7 @@ SIRegisterInfo::getVRegFlagsOfReg(Register Reg,
   const SIMachineFunctionInfo *FuncInfo = MF.getInfo<SIMachineFunctionInfo>();
   if (FuncInfo->checkFlag(Reg, AMDGPU::VirtRegFlag::WWM_REG))
     RegFlags.push_back("WWM_REG");
+  if (FuncInfo->checkFlag(Reg, AMDGPU::VirtRegFlag::LDS_FLUSH_SCRATCH))
+    RegFlags.push_back("LDS_FLUSH_SCRATCH");
   return RegFlags;
 }

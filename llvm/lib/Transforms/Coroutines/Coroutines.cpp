@@ -313,7 +313,6 @@ void coro::Shape::analyze(Function &F,
     ABI = coro::ABI::Async;
     auto *AsyncId = getAsyncCoroId();
     AsyncId->checkWellFormed();
-    AsyncLowering.Context = AsyncId->getStorage();
     AsyncLowering.ContextArgNo = AsyncId->getStorageArgumentIndex();
     AsyncLowering.ContextHeaderSize = AsyncId->getStorageSize();
     AsyncLowering.ContextAlignment = AsyncId->getStorageAlignment().value();
@@ -331,7 +330,6 @@ void coro::Shape::analyze(Function &F,
     RetconLowering.ResumePrototype = Prototype;
     RetconLowering.Alloc = ContinuationId->getAllocFunction();
     RetconLowering.Dealloc = ContinuationId->getDeallocFunction();
-    RetconLowering.ReturnBlock = nullptr;
     RetconLowering.IsFrameInlineInStorage = false;
     break;
   }

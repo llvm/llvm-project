@@ -127,8 +127,8 @@ define i1 @test_and_olt_subnormal(float %x) {
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp olt float [[TMP1]], 1.401300e-45
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
-  %cmp1 = fcmp olt float %x, 0x36A0000000000000
-  %cmp2 = fcmp ogt float %x, 0xB6A0000000000000
+  %cmp1 = fcmp olt float %x, f0x00000001
+  %cmp2 = fcmp ogt float %x, f0x80000001
   %cond = and i1 %cmp1, %cmp2
   ret i1 %cond
 }

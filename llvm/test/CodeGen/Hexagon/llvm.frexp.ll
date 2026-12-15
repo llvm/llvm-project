@@ -331,30 +331,33 @@ define { <2 x float>, <2 x i32> } @test_frexp_v2f32_v2i32(<2 x float> %a) nounwi
 ; CHECK-LABEL: test_frexp_v2f32_v2i32:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r17:16 = combine(r3,r0)
-; CHECK-NEXT:     r0 = r2
+; CHECK-NEXT:     r17:16 = combine(r3,r2)
 ; CHECK-NEXT:     memd(r29+#-16) = r17:16
 ; CHECK-NEXT:     allocframe(#24)
 ; CHECK-NEXT:    } // 8-byte Folded Spill
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     call frexpf
-; CHECK-NEXT:     r1 = add(r29,#4)
+; CHECK-NEXT:     r0 = r16
+; CHECK-NEXT:     r1 = add(r29,#0)
+; CHECK-NEXT:     r18 = r0
 ; CHECK-NEXT:     memd(r29+#8) = r19:18
 ; CHECK-NEXT:    } // 8-byte Folded Spill
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     call frexpf
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     call frexpf
 ; CHECK-NEXT:     r0 = r17
-; CHECK-NEXT:     r1 = add(r29,#0)
-; CHECK-NEXT:     r18 = r0
+; CHECK-NEXT:     r1 = add(r29,#4)
+; CHECK-NEXT:     r16 = r0
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r1:0 = combine(r0,r18)
-; CHECK-NEXT:     r2 = memw(r29+#4)
-; CHECK-NEXT:     r3 = memw(r29+#0)
+; CHECK-NEXT:     r17 = r0
+; CHECK-NEXT:     r2 = memw(r29+#0)
+; CHECK-NEXT:     r3 = memw(r29+#4)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     memd(r16+#0) = r1:0
-; CHECK-NEXT:     memd(r16+#8) = r3:2
+; CHECK-NEXT:     memd(r18+#0) = r17:16
+; CHECK-NEXT:     memd(r18+#8) = r3:2
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     r17:16 = memd(r29+#16)
@@ -371,22 +374,25 @@ define <2 x float> @test_frexp_v2f32_v2i32_only_use_fract(<2 x float> %a) nounwi
 ; CHECK-LABEL: test_frexp_v2f32_v2i32_only_use_fract:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r16 = r1
+; CHECK-NEXT:     r17:16 = combine(r1,r0)
 ; CHECK-NEXT:     memd(r29+#-16) = r17:16
 ; CHECK-NEXT:     allocframe(#16)
 ; CHECK-NEXT:    } // 8-byte Folded Spill
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     call frexpf
-; CHECK-NEXT:     r1 = add(r29,#4)
+; CHECK-NEXT:     r1 = add(r29,#0)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     call frexpf
-; CHECK-NEXT:     r0 = r16
-; CHECK-NEXT:     r1 = add(r29,#0)
+; CHECK-NEXT:     r0 = r17
+; CHECK-NEXT:     r1 = add(r29,#4)
+; CHECK-NEXT:     r16 = r0
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
 ; CHECK-NEXT:     r17 = r0
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r1:0 = combine(r0,r17)
+; CHECK-NEXT:     r1:0 = combine(r17,r16)
 ; CHECK-NEXT:     r17:16 = memd(r29+#8)
 ; CHECK-NEXT:     dealloc_return
 ; CHECK-NEXT:    } // 8-byte Folded Reload
@@ -399,22 +405,22 @@ define <2 x i32> @test_frexp_v2f32_v2i32_only_use_exp(<2 x float> %a) nounwind {
 ; CHECK-LABEL: test_frexp_v2f32_v2i32_only_use_exp:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r16 = r1
+; CHECK-NEXT:     r17:16 = combine(r1,r0)
 ; CHECK-NEXT:     memd(r29+#-16) = r17:16
 ; CHECK-NEXT:     allocframe(#16)
 ; CHECK-NEXT:    } // 8-byte Folded Spill
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     call frexpf
-; CHECK-NEXT:     r1 = add(r29,#4)
+; CHECK-NEXT:     r1 = add(r29,#0)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     call frexpf
-; CHECK-NEXT:     r1 = add(r29,#0)
-; CHECK-NEXT:     r0 = r16
+; CHECK-NEXT:     r1 = add(r29,#4)
+; CHECK-NEXT:     r0 = r17
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = memw(r29+#4)
-; CHECK-NEXT:     r1 = memw(r29+#0)
+; CHECK-NEXT:     r0 = memw(r29+#0)
+; CHECK-NEXT:     r1 = memw(r29+#4)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     r17:16 = memd(r29+#8)
@@ -429,68 +435,64 @@ define { <4 x float>, <4 x i32> } @test_frexp_v4f32_v4i32(<4 x float> %a) nounwi
 ; CHECK-LABEL: test_frexp_v4f32_v4i32:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r17:16 = combine(r5,r0)
-; CHECK-NEXT:     r0 = r2
+; CHECK-NEXT:     r17:16 = combine(r3,r2)
 ; CHECK-NEXT:     memd(r29+#-16) = r17:16
-; CHECK-NEXT:     allocframe(#48)
+; CHECK-NEXT:     allocframe(#40)
 ; CHECK-NEXT:    } // 8-byte Folded Spill
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r1 = add(r29,#12)
-; CHECK-NEXT:     r19:18 = combine(r3,r4)
-; CHECK-NEXT:     memd(r29+#32) = r19:18
-; CHECK-NEXT:     memd(r29+#24) = r21:20
-; CHECK-NEXT:    } // 8-byte Folded Spill
-; CHECK-NEXT:    {
-; CHECK-NEXT:     call frexpf
-; CHECK-NEXT:     memd(r29+#16) = r23:22
-; CHECK-NEXT:    } // 8-byte Folded Spill
-; CHECK-NEXT:    {
-; CHECK-NEXT:     call frexpf
-; CHECK-NEXT:     r0 = r19
+; CHECK-NEXT:     r0 = r16
 ; CHECK-NEXT:     r1 = add(r29,#8)
-; CHECK-NEXT:     r20 = r0
-; CHECK-NEXT:    }
-; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = r18
-; CHECK-NEXT:     r1 = add(r29,#4)
-; CHECK-NEXT:     r19 = r0
-; CHECK-NEXT:     r22 = memw(r29+#12)
-; CHECK-NEXT:    }
+; CHECK-NEXT:     r18 = r0
+; CHECK-NEXT:     memd(r29+#24) = r19:18
+; CHECK-NEXT:    } // 8-byte Folded Spill
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     call frexpf
-; CHECK-NEXT:     r23 = memw(r29+#8)
-; CHECK-NEXT:    }
+; CHECK-NEXT:     r21:20 = combine(r5,r4)
+; CHECK-NEXT:     memd(r29+#16) = r21:20
+; CHECK-NEXT:    } // 8-byte Folded Spill
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     call frexpf
 ; CHECK-NEXT:     r0 = r17
+; CHECK-NEXT:     r1 = add(r29,#12)
+; CHECK-NEXT:     r16 = r0
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     call frexpf
+; CHECK-NEXT:     r0 = r20
 ; CHECK-NEXT:     r1 = add(r29,#0)
-; CHECK-NEXT:     r18 = r0
+; CHECK-NEXT:     r17 = r0
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r1:0 = combine(r0,r18)
-; CHECK-NEXT:     r5:4 = combine(r19,r20)
-; CHECK-NEXT:     r2 = memw(r29+#4)
-; CHECK-NEXT:     r3 = memw(r29+#0)
+; CHECK-NEXT:     call frexpf
+; CHECK-NEXT:     r0 = r21
+; CHECK-NEXT:     r1 = add(r29,#4)
+; CHECK-NEXT:     r20 = r0
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     memd(r16+#8) = r1:0
-; CHECK-NEXT:     memd(r16+#0) = r5:4
+; CHECK-NEXT:     r21 = r0
+; CHECK-NEXT:     r0 = memw(r29+#8)
+; CHECK-NEXT:     r2 = memw(r29+#0)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     memd(r16+#24) = r3:2
-; CHECK-NEXT:     memd(r16+#16) = r23:22
+; CHECK-NEXT:     r1 = memw(r29+#12)
+; CHECK-NEXT:     r3 = memw(r29+#4)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r17:16 = memd(r29+#40)
-; CHECK-NEXT:     r19:18 = memd(r29+#32)
+; CHECK-NEXT:     memd(r18+#8) = r21:20
+; CHECK-NEXT:     memd(r18+#0) = r17:16
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     memd(r18+#24) = r3:2
+; CHECK-NEXT:     memd(r18+#16) = r1:0
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r17:16 = memd(r29+#32)
+; CHECK-NEXT:     r19:18 = memd(r29+#24)
 ; CHECK-NEXT:    } // 8-byte Folded Reload
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r21:20 = memd(r29+#24)
-; CHECK-NEXT:     r23:22 = memd(r29+#16)
+; CHECK-NEXT:     r21:20 = memd(r29+#16)
+; CHECK-NEXT:     dealloc_return
 ; CHECK-NEXT:    } // 8-byte Folded Reload
-; CHECK-NEXT:    {
-; CHECK-NEXT:     r31:30 = dealloc_return(r30):raw
-; CHECK-NEXT:    }
   %result = call { <4 x float>, <4 x i32> } @llvm.frexp.v4f32.v4i32(<4 x float> %a)
   ret { <4 x float>, <4 x i32> } %result
 }
@@ -499,45 +501,45 @@ define <4 x float> @test_frexp_v4f32_v4i32_only_use_fract(<4 x float> %a) nounwi
 ; CHECK-LABEL: test_frexp_v4f32_v4i32_only_use_fract:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r17:16 = combine(r5,r0)
-; CHECK-NEXT:     r0 = r2
+; CHECK-NEXT:     r17:16 = combine(r3,r2)
 ; CHECK-NEXT:     memd(r29+#-16) = r17:16
 ; CHECK-NEXT:     allocframe(#40)
 ; CHECK-NEXT:    } // 8-byte Folded Spill
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r1 = add(r29,#12)
-; CHECK-NEXT:     r19:18 = combine(r3,r4)
+; CHECK-NEXT:     r0 = r16
+; CHECK-NEXT:     r1 = add(r29,#8)
+; CHECK-NEXT:     r18 = r0
 ; CHECK-NEXT:     memd(r29+#24) = r19:18
+; CHECK-NEXT:    } // 8-byte Folded Spill
+; CHECK-NEXT:    {
+; CHECK-NEXT:     call frexpf
+; CHECK-NEXT:     r21:20 = combine(r5,r4)
 ; CHECK-NEXT:     memd(r29+#16) = r21:20
 ; CHECK-NEXT:    } // 8-byte Folded Spill
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     call frexpf
+; CHECK-NEXT:     r0 = r17
+; CHECK-NEXT:     r1 = add(r29,#12)
+; CHECK-NEXT:     r16 = r0
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     call frexpf
-; CHECK-NEXT:     r0 = r19
-; CHECK-NEXT:     r1 = add(r29,#8)
+; CHECK-NEXT:     r0 = r20
+; CHECK-NEXT:     r1 = add(r29,#0)
+; CHECK-NEXT:     r17 = r0
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     call frexpf
+; CHECK-NEXT:     r0 = r21
+; CHECK-NEXT:     r1 = add(r29,#4)
 ; CHECK-NEXT:     r20 = r0
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     call frexpf
-; CHECK-NEXT:     r0 = r18
-; CHECK-NEXT:     r1 = add(r29,#4)
-; CHECK-NEXT:     r19 = r0
+; CHECK-NEXT:     r21 = r0
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     call frexpf
-; CHECK-NEXT:     r0 = r17
-; CHECK-NEXT:     r1 = add(r29,#0)
-; CHECK-NEXT:     r18 = r0
-; CHECK-NEXT:    }
-; CHECK-NEXT:    {
-; CHECK-NEXT:     r1:0 = combine(r0,r18)
-; CHECK-NEXT:     r3:2 = combine(r19,r20)
-; CHECK-NEXT:    }
-; CHECK-NEXT:    {
-; CHECK-NEXT:     memd(r16+#8) = r1:0
-; CHECK-NEXT:     memd(r16+#0) = r3:2
+; CHECK-NEXT:     memd(r18+#8) = r21:20
+; CHECK-NEXT:     memd(r18+#0) = r17:16
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     r17:16 = memd(r29+#32)
@@ -556,51 +558,56 @@ define <4 x i32> @test_frexp_v4f32_v4i32_only_use_exp(<4 x float> %a) nounwind {
 ; CHECK-LABEL: test_frexp_v4f32_v4i32_only_use_exp:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r17:16 = combine(r5,r0)
-; CHECK-NEXT:     r0 = r2
+; CHECK-NEXT:     r17:16 = combine(r3,r2)
 ; CHECK-NEXT:     memd(r29+#-16) = r17:16
-; CHECK-NEXT:     allocframe(#32)
+; CHECK-NEXT:     allocframe(#40)
 ; CHECK-NEXT:    } // 8-byte Folded Spill
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     call frexpf
-; CHECK-NEXT:     r19:18 = combine(r3,r4)
-; CHECK-NEXT:     r1 = add(r29,#12)
-; CHECK-NEXT:     memd(r29+#16) = r19:18
-; CHECK-NEXT:    } // 8-byte Folded Spill
-; CHECK-NEXT:    {
-; CHECK-NEXT:     call frexpf
+; CHECK-NEXT:     r0 = r16
 ; CHECK-NEXT:     r1 = add(r29,#8)
-; CHECK-NEXT:     r0 = r19
-; CHECK-NEXT:    }
+; CHECK-NEXT:     r18 = r0
+; CHECK-NEXT:     memd(r29+#24) = r19:18
+; CHECK-NEXT:    } // 8-byte Folded Spill
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     call frexpf
-; CHECK-NEXT:     r1 = add(r29,#4)
-; CHECK-NEXT:     r0 = r18
+; CHECK-NEXT:     r21:20 = combine(r5,r4)
+; CHECK-NEXT:     memd(r29+#16) = r21:20
+; CHECK-NEXT:    } // 8-byte Folded Spill
+; CHECK-NEXT:    {
+; CHECK-NEXT:     call frexpf
+; CHECK-NEXT:     r1 = add(r29,#12)
+; CHECK-NEXT:     r0 = r17
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     call frexpf
 ; CHECK-NEXT:     r1 = add(r29,#0)
-; CHECK-NEXT:     r0 = r17
+; CHECK-NEXT:     r0 = r20
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = memw(r29+#12)
-; CHECK-NEXT:     r2 = memw(r29+#4)
+; CHECK-NEXT:     call frexpf
+; CHECK-NEXT:     r1 = add(r29,#4)
+; CHECK-NEXT:     r0 = r21
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r1 = memw(r29+#8)
-; CHECK-NEXT:     r3 = memw(r29+#0)
+; CHECK-NEXT:     r0 = memw(r29+#8)
+; CHECK-NEXT:     r2 = memw(r29+#0)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     memd(r16+#8) = r3:2
-; CHECK-NEXT:     memd(r16+#0) = r1:0
+; CHECK-NEXT:     r1 = memw(r29+#12)
+; CHECK-NEXT:     r3 = memw(r29+#4)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r17:16 = memd(r29+#24)
-; CHECK-NEXT:     r19:18 = memd(r29+#16)
+; CHECK-NEXT:     memd(r18+#8) = r3:2
+; CHECK-NEXT:     memd(r18+#0) = r1:0
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r17:16 = memd(r29+#32)
+; CHECK-NEXT:     r19:18 = memd(r29+#24)
 ; CHECK-NEXT:    } // 8-byte Folded Reload
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r31:30 = dealloc_return(r30):raw
-; CHECK-NEXT:    }
+; CHECK-NEXT:     r21:20 = memd(r29+#16)
+; CHECK-NEXT:     dealloc_return
+; CHECK-NEXT:    } // 8-byte Folded Reload
   %result = call { <4 x float>, <4 x i32> } @llvm.frexp.v4f32.v4i32(<4 x float> %a)
   %result.1 = extractvalue { <4 x float>, <4 x i32> } %result, 1
   ret <4 x i32> %result.1
