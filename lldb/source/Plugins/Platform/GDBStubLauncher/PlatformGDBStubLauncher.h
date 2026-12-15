@@ -11,7 +11,7 @@
 
 #include "lldb/Host/HostInfo.h"
 #include "lldb/Host/HostThread.h"
-#include "lldb/Target/Platform.h"
+#include "lldb/Target/RemoteAwarePlatform.h"
 
 #include <chrono>
 #include <cstdint>
@@ -33,20 +33,50 @@ namespace lldb_private {
 ///
 /// One target at a time can have a program running: launching from another
 /// target fails until the first target's process is killed, exits or detaches.
-class PlatformGDBStubLauncher : public Platform {
+///
+/// A platform for one kind of program derives from this one and overrides
+/// GetLaunchConfig and SetUpLaunch to describe it, in place of the
+/// platform.plugin.gdb-stub-launcher settings.
+class PlatformGDBStubLauncher : public RemoteAwarePlatform {
 public:
   enum class ConnectMode { GDBStub, RemotePlatform };
 
+  /// Where the program's stdin, stdout and stderr go.
+  enum class Output {
+    /// stdin from /dev/null, stdout and stderr to a log file.
+    Log,
+    /// The debugged process's terminal, for a program whose output is the
+    /// debugged process's output.
+    Terminal,
+  };
+
   /// The settings for one launch.
   struct LaunchConfig {
+    /// Used only by the default SetUpLaunch.
+    /// @{
     std::string command;
     std::string working_dir;
     std::string port_env_var;
+    /// @}
     ConnectMode connect = ConnectMode::GDBStub;
     std::string connect_url;
     std::string attach;
     std::string ready_log;
     std::string ready_pattern;
+    /// With ConnectMode::GDBStub, the process plugin that connects to the stub.
+    std::string process_plugin = "gdb-remote";
+    /// With ConnectMode::GDBStub, whether to wait until the stub listens before
+    /// connecting, rather than relying on the process plugin's connect retry.
+    bool wait_for_listen = true;
+    Output output = Output::Log;
+    /// With Output::Log, the log file. If empty, gdb-stub-launcher-<lldb
+    /// pid>.log in the temporary directory.
+    std::string log;
+    bool require_hardware_breakpoints = false;
+    /// How long, from launch, the program has to show ready_pattern, listen
+    /// with wait_for_listen, and, with ConnectMode::RemotePlatform, list the
+    /// process to attach to.
+    std::chrono::seconds timeout = std::chrono::seconds(120);
   };
 
   static void Initialize();
@@ -86,23 +116,15 @@ public:
     return nullptr;
   }
 
-  /// After a remote-platform launch, these list the processes it serves, so
-  /// `platform process list` works.
+  /// These list the processes of the platform server the last remote-platform
+  /// launch attached through, so `platform process list` works, or else of the
+  /// remote platform this platform is connected to. Without either, they list
+  /// none.
+  /// @{
   uint32_t FindProcesses(const ProcessInstanceInfoMatch &match_info,
-                         ProcessInstanceInfoList &proc_infos) override {
-    if (m_remote_platform_sp)
-      return m_remote_platform_sp->FindProcesses(match_info, proc_infos);
-    return 0;
-  }
-
-  bool GetProcessInfo(lldb::pid_t pid,
-                      ProcessInstanceInfo &proc_info) override {
-    if (m_remote_platform_sp)
-      return m_remote_platform_sp->GetProcessInfo(pid, proc_info);
-    return false;
-  }
-
-  bool IsConnected() const override { return true; }
+                         ProcessInstanceInfoList &proc_infos) override;
+  bool GetProcessInfo(lldb::pid_t pid, ProcessInstanceInfo &proc_info) override;
+  /// @}
 
   void CalculateTrapHandlerSymbolNames() override {}
 
@@ -120,7 +142,20 @@ public:
   ~PlatformGDBStubLauncher() override;
 
 protected:
-  PlatformGDBStubLauncher();
+  explicit PlatformGDBStubLauncher(bool is_host);
+
+  /// The settings for the next launch. By default, the
+  /// platform.plugin.gdb-stub-launcher settings, checked with CheckConfig.
+  virtual llvm::Expected<LaunchConfig> GetLaunchConfig();
+
+  /// Make \p launch_info start the program \p config describes, serving on
+  /// \p port. \p launch_info arrives with the arguments, environment and
+  /// working directory of \p target's launch. By default, runs
+  /// \p config.command with `/bin/sh -c`, in \p config.working_dir if set,
+  /// with the launch environment plus \p config.port_env_var.
+  virtual llvm::Error SetUpLaunch(const LaunchConfig &config,
+                                  ProcessLaunchInfo &launch_info,
+                                  Target &target, uint16_t port);
 
 private:
   class LauncherWatch;
@@ -129,8 +164,9 @@ private:
   /// Read the settings into a LaunchConfig.
   static LaunchConfig ReadConfig();
 
-  /// Connect ProcessGDBRemote to the gdb stub on localhost:\p port.
-  lldb::ProcessSP ConnectGDBStub(ProcessLaunchInfo &launch_info, Target &target,
+  /// Connect \p config.process_plugin to the gdb stub on localhost:\p port.
+  lldb::ProcessSP ConnectGDBStub(const LaunchConfig &config,
+                                 ProcessLaunchInfo &launch_info, Target &target,
                                  uint16_t port, Status &error);
 
   /// Connect a remote platform to the program and attach to the process in
@@ -174,8 +210,9 @@ private:
   std::unique_ptr<LauncherWatch> m_launcher;
   /// Runs m_launcher's watcher; joined before m_launcher is destroyed.
   HostThread m_launcher_thread;
-  /// The connection behind the last remote-platform launch.
-  lldb::PlatformSP m_remote_platform_sp;
+  /// The platform server the last remote-platform launch attached through. It
+  /// only lists processes: files and shells stay with this platform.
+  lldb::PlatformSP m_attach_platform_sp;
 };
 
 } // namespace lldb_private

@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "Plugins/Platform/GDBStubLauncher/PlatformGDBStubLauncher.h"
-#include "Plugins/Process/gdb-remote/ProcessGDBRemote.h"
 #include "lldb/Breakpoint/Breakpoint.h"
 #include "lldb/Breakpoint/BreakpointList.h"
 #include "lldb/Core/Module.h"
@@ -165,7 +164,7 @@ PlatformSP PlatformGDBStubLauncher::CreateInstance(bool force,
 
   // Only selected explicitly, with `platform select gdb-stub-launcher`.
   if (force)
-    return PlatformSP(new PlatformGDBStubLauncher());
+    return PlatformSP(new PlatformGDBStubLauncher(/*is_host=*/true));
   return nullptr;
 }
 
@@ -247,6 +246,10 @@ PlatformGDBStubLauncher::LaunchConfig PlatformGDBStubLauncher::ReadConfig() {
   config.attach = properties.GetString(ePropertyAttach).str();
   config.ready_log = properties.GetFile(ePropertyReadyLog).GetPath();
   config.ready_pattern = properties.GetString(ePropertyReadyPattern).str();
+  config.log = properties.GetFile(ePropertyLog).GetPath();
+  config.require_hardware_breakpoints =
+      properties.GetRequireHardwareBreakpoints();
+  config.timeout = std::chrono::seconds(properties.GetTimeout());
   if (!config.ready_log.empty() &&
       llvm::sys::path::is_relative(config.ready_log) &&
       !config.working_dir.empty()) {
@@ -257,32 +260,81 @@ PlatformGDBStubLauncher::LaunchConfig PlatformGDBStubLauncher::ReadConfig() {
   return config;
 }
 
+llvm::Expected<PlatformGDBStubLauncher::LaunchConfig>
+PlatformGDBStubLauncher::GetLaunchConfig() {
+  LaunchConfig config = ReadConfig();
+  if (llvm::Error err = CheckConfig(config))
+    return std::move(err);
+  return config;
+}
+
+llvm::Error PlatformGDBStubLauncher::SetUpLaunch(const LaunchConfig &config,
+                                                 ProcessLaunchInfo &launch_info,
+                                                 Target &target,
+                                                 uint16_t port) {
+  std::string executable;
+  if (ModuleSP exe_module_sp = target.GetExecutableModule())
+    executable = exe_module_sp->GetFileSpec().GetPath();
+
+  launch_info.SetArguments(
+      Args({"/bin/sh", "-c", ExpandCommand(config.command, port, executable)}),
+      /*first_arg_is_executable_name=*/true);
+  if (!config.working_dir.empty())
+    launch_info.SetWorkingDirectory(FileSpec(config.working_dir));
+
+  // The launch environment already has target.env-vars and `process launch -E`
+  // applied.
+  if (!config.port_env_var.empty())
+    launch_info.GetEnvironment()[config.port_env_var] = std::to_string(port);
+  return llvm::Error::success();
+}
+
+uint32_t PlatformGDBStubLauncher::FindProcesses(
+    const ProcessInstanceInfoMatch &match_info,
+    ProcessInstanceInfoList &proc_infos) {
+  if (m_attach_platform_sp)
+    return m_attach_platform_sp->FindProcesses(match_info, proc_infos);
+  if (m_remote_platform_sp)
+    return m_remote_platform_sp->FindProcesses(match_info, proc_infos);
+  return 0;
+}
+
+bool PlatformGDBStubLauncher::GetProcessInfo(lldb::pid_t pid,
+                                             ProcessInstanceInfo &proc_info) {
+  if (m_attach_platform_sp)
+    return m_attach_platform_sp->GetProcessInfo(pid, proc_info);
+  if (m_remote_platform_sp)
+    return m_remote_platform_sp->GetProcessInfo(pid, proc_info);
+  return false;
+}
+
 lldb::ProcessSP
 PlatformGDBStubLauncher::DebugProcess(ProcessLaunchInfo &launch_info,
                                       Debugger &debugger, Target &target,
                                       Status &error) {
   Log *log = GetLog(LLDBLog::Platform);
-  const PluginProperties &properties = GetGlobalProperties();
 
-  const LaunchConfig config = ReadConfig();
-  if (llvm::Error err = CheckConfig(config)) {
-    error = Status::FromError(std::move(err));
+  llvm::Expected<LaunchConfig> expected_config = GetLaunchConfig();
+  if (!expected_config) {
+    error = Status::FromError(expected_config.takeError());
     return nullptr;
   }
+  const LaunchConfig &config = *expected_config;
 
   // The platform tracks one program, so don't take it from another target's
   // live process.
   if (LauncherServesOtherTarget(target)) {
-    error = Status::FromErrorString(
-        "gdb-stub-launcher is already serving another target; kill or detach "
-        "its process first");
+    error = Status::FromErrorStringWithFormatv(
+        "{0} is already serving another target; kill or detach its process "
+        "first",
+        GetPluginName());
     return nullptr;
   }
 
   // Target::Launch has already deleted the previous process; make sure its
   // program is gone before starting another.
   ReleaseLauncher(std::chrono::seconds(30));
-  m_remote_platform_sp.reset();
+  m_attach_platform_sp.reset();
 
   llvm::Expected<uint16_t> expected_port = TCPSocket::FindFreePort();
   if (!expected_port) {
@@ -291,11 +343,7 @@ PlatformGDBStubLauncher::DebugProcess(ProcessLaunchInfo &launch_info,
   }
   const uint16_t port = *expected_port;
 
-  std::string executable;
-  if (ModuleSP exe_module_sp = target.GetExecutableModule())
-    executable = exe_module_sp->GetFileSpec().GetPath();
-
-  if (properties.GetRequireHardwareBreakpoints()) {
+  if (config.require_hardware_breakpoints) {
     // The setting covers breakpoints created from now on; convert the existing
     // ones too.
     target.SetRequireHardwareBreakpoints(true);
@@ -311,18 +359,12 @@ PlatformGDBStubLauncher::DebugProcess(ProcessLaunchInfo &launch_info,
 
   // We launch the program serving the stub, not the target, so clear
   // inferior-oriented launch flags.
-  launch_info.SetArguments(
-      Args({"/bin/sh", "-c", ExpandCommand(config.command, port, executable)}),
-      /*first_arg_is_executable_name=*/true);
-  if (!config.working_dir.empty())
-    launch_info.SetWorkingDirectory(FileSpec(config.working_dir));
   launch_info.SetLaunchInSeparateProcessGroup(true);
   launch_info.GetFlags().Clear(eLaunchFlagDebug | eLaunchFlagDisableASLR);
-
-  // The launch environment already has target.env-vars and `process launch -E`
-  // applied.
-  if (!config.port_env_var.empty())
-    launch_info.GetEnvironment()[config.port_env_var] = std::to_string(port);
+  if (llvm::Error err = SetUpLaunch(config, launch_info, target, port)) {
+    error = Status::FromError(std::move(err));
+    return nullptr;
+  }
 
   auto launcher_exit = std::make_shared<LauncherExit>();
   launch_info.SetMonitorProcessCallback(
@@ -332,26 +374,34 @@ PlatformGDBStubLauncher::DebugProcess(ProcessLaunchInfo &launch_info,
         launcher_exit->Set(signal, status);
       });
 
-  // A program doing terminal I/O from a separate process group gets EIO or is
-  // stopped, so keep it off the tty: stdin from /dev/null, output to a log file
-  // you can tail. The default log is per debugger process, so concurrent
-  // sessions don't truncate each other's.
-  launch_info.AppendSuppressFileAction(STDIN_FILENO, /*read=*/true,
-                                       /*write=*/false);
-  FileSpec log_file = properties.GetFile(ePropertyLog);
-  if (!log_file) {
-    llvm::SmallString<128> path;
-    llvm::sys::path::system_temp_directory(/*ErasedOnReboot=*/true, path);
-    llvm::sys::path::append(path,
-                            llvm::formatv("gdb-stub-launcher-{0}.log",
-                                          llvm::sys::Process::getProcessId())
-                                .str());
-    log_file = FileSpec(path);
+  FileSpec log_file;
+  if (config.output == Output::Log) {
+    // A program doing terminal I/O from a separate process group gets EIO or
+    // is stopped, so keep it off the tty: stdin from /dev/null, output to a log
+    // file you can tail. The default log is per debugger process, so
+    // concurrent sessions don't truncate each other's.
+    launch_info.AppendSuppressFileAction(STDIN_FILENO, /*read=*/true,
+                                         /*write=*/false);
+    log_file = FileSpec(config.log);
+    if (!log_file) {
+      llvm::SmallString<128> path;
+      llvm::sys::path::system_temp_directory(/*ErasedOnReboot=*/true, path);
+      llvm::sys::path::append(path,
+                              llvm::formatv("gdb-stub-launcher-{0}.log",
+                                            llvm::sys::Process::getProcessId())
+                                  .str());
+      log_file = FileSpec(path);
+    }
+    launch_info.AppendOpenFileAction(STDOUT_FILENO, log_file, /*read=*/false,
+                                     /*write=*/true);
+    launch_info.AppendDuplicateFileAction(STDOUT_FILENO, STDERR_FILENO);
+    LLDB_LOG(log, "launcher stdout/stderr -> {0}", log_file.GetPath());
+  } else if (!IsHost()) {
+    // Target::FinalizeFileActions gives only a host platform's launch a
+    // terminal.
+    LLDB_LOG_ERROR(log, launch_info.SetUpPtyRedirection(),
+                   "SetUpPtyRedirection failed: {0}");
   }
-  launch_info.AppendOpenFileAction(STDOUT_FILENO, log_file, /*read=*/false,
-                                   /*write=*/true);
-  launch_info.AppendDuplicateFileAction(STDOUT_FILENO, STDERR_FILENO);
-  LLDB_LOG(log, "launcher stdout/stderr -> {0}", log_file.GetPath());
 
   // Only text written by this launch counts as ready.
   uint64_t ready_log_offset = 0;
@@ -366,8 +416,7 @@ PlatformGDBStubLauncher::DebugProcess(ProcessLaunchInfo &launch_info,
     return nullptr;
   const lldb::pid_t launcher_pid = launch_info.GetProcessID();
   // The timeout bounds the whole wait, however many steps it takes.
-  const Deadline deadline = std::chrono::steady_clock::now() +
-                            std::chrono::seconds(properties.GetTimeout());
+  const Deadline deadline = std::chrono::steady_clock::now() + config.timeout;
 
   if (!config.ready_log.empty())
     error = WaitForLogLine(config.ready_log, ready_log_offset,
@@ -378,9 +427,10 @@ PlatformGDBStubLauncher::DebugProcess(ProcessLaunchInfo &launch_info,
       process_sp = AttachRemotePlatform(config, launch_info, debugger, target,
                                         deadline, error);
     } else {
-      error = WaitForPortOpen(port, launcher_pid, deadline);
+      if (config.wait_for_listen)
+        error = WaitForPortOpen(port, launcher_pid, deadline);
       if (error.Success())
-        process_sp = ConnectGDBStub(launch_info, target, port, error);
+        process_sp = ConnectGDBStub(config, launch_info, target, port, error);
     }
   }
 
@@ -389,28 +439,35 @@ PlatformGDBStubLauncher::DebugProcess(ProcessLaunchInfo &launch_info,
     if (exit_description)
       error = Status::FromError(llvm::joinErrors(
           llvm::createStringError(*exit_description), error.takeError()));
-    error = Status::FromErrorStringWithFormatv("{0} (launcher output: {1})",
-                                               error.AsCString("launch failed"),
-                                               log_file.GetPath());
+    if (log_file)
+      error = Status::FromErrorStringWithFormatv(
+          "{0} (launcher output: {1})", error.AsCString("launch failed"),
+          log_file.GetPath());
+    else if (error.Success())
+      error = Status::FromErrorString("launch failed");
     // We launched it but never got a process, so nothing else will reap it.
     TerminateLaunched(launcher_pid);
     return nullptr;
   }
 
+#ifndef _WIN32
+  if (config.output == Output::Terminal &&
+      launch_info.GetPTY().GetPrimaryFileDescriptor() !=
+          PseudoTerminal::invalid_fd)
+    process_sp->SetSTDIOPseudoTerminal(launch_info.GetPTY());
+#endif
   WatchLauncher(launcher_pid, process_sp);
   return process_sp;
 }
 
-lldb::ProcessSP
-PlatformGDBStubLauncher::ConnectGDBStub(ProcessLaunchInfo &launch_info,
-                                        Target &target, uint16_t port,
-                                        Status &error) {
+lldb::ProcessSP PlatformGDBStubLauncher::ConnectGDBStub(
+    const LaunchConfig &config, ProcessLaunchInfo &launch_info, Target &target,
+    uint16_t port, Status &error) {
   ProcessSP process_sp = target.CreateProcess(
-      launch_info.GetListener(),
-      process_gdb_remote::ProcessGDBRemote::GetPluginNameStatic(), nullptr,
-      true);
+      launch_info.GetListener(), config.process_plugin, nullptr, true);
   if (!process_sp) {
-    error = Status::FromErrorString("failed to create GDB remote process");
+    error = Status::FromErrorStringWithFormatv("failed to create a {0} process",
+                                               config.process_plugin);
     return nullptr;
   }
 
@@ -433,13 +490,13 @@ lldb::ProcessSP PlatformGDBStubLauncher::AttachRemotePlatform(
   const lldb::pid_t launcher_pid = launch_info.GetProcessID();
 
   // The same platform `platform connect` uses behind remote-macosx.
-  m_remote_platform_sp = Platform::Create("remote-gdb-server");
-  if (!m_remote_platform_sp) {
+  m_attach_platform_sp = Platform::Create("remote-gdb-server");
+  if (!m_attach_platform_sp) {
     error = Status::FromErrorString(
         "the remote-gdb-server platform is not available");
     return nullptr;
   }
-  Platform &remote = *m_remote_platform_sp;
+  Platform &remote = *m_attach_platform_sp;
 
   // The server may accept before it can list processes, so retry until the
   // process is listed.
@@ -461,7 +518,7 @@ lldb::ProcessSP PlatformGDBStubLauncher::AttachRemotePlatform(
         error = Status::FromErrorStringWithFormatv(
             "{0} lists {1} processes named '{2}'; use a pid",
             config.connect_url, infos.size(), config.attach);
-        m_remote_platform_sp.reset();
+        m_attach_platform_sp.reset();
         return nullptr;
       }
       if (infos.size() == 1)
@@ -474,7 +531,7 @@ lldb::ProcessSP PlatformGDBStubLauncher::AttachRemotePlatform(
       error = Status::FromErrorStringWithFormatv(
           "launcher (pid {0}) exited before {1} served", launcher_pid,
           config.connect_url);
-      m_remote_platform_sp.reset();
+      m_attach_platform_sp.reset();
       return nullptr;
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -485,7 +542,7 @@ lldb::ProcessSP PlatformGDBStubLauncher::AttachRemotePlatform(
         "could not connect to {0}: {1}", config.connect_url,
         last_error.AsCString(
             "timed out (platform.plugin.gdb-stub-launcher.timeout)"));
-    m_remote_platform_sp.reset();
+    m_attach_platform_sp.reset();
     return nullptr;
   }
   if (pid == LLDB_INVALID_PROCESS_ID) {
@@ -498,7 +555,7 @@ lldb::ProcessSP PlatformGDBStubLauncher::AttachRemotePlatform(
     error = Status::FromErrorStringWithFormatv(
         "{0} does not list '{1}' (available: {2})", config.connect_url,
         config.attach, llvm::join(names, ", "));
-    m_remote_platform_sp.reset();
+    m_attach_platform_sp.reset();
     return nullptr;
   }
 
@@ -513,7 +570,7 @@ lldb::ProcessSP PlatformGDBStubLauncher::AttachRemotePlatform(
     if (error.Success())
       error = Status::FromErrorStringWithFormatv("attaching through {0} failed",
                                                  config.connect_url);
-    m_remote_platform_sp.reset();
+    m_attach_platform_sp.reset();
     return nullptr;
   }
   LLDB_LOG(log, "attached to {0} (pid {1}) through {2}", config.attach, pid,
@@ -689,8 +746,8 @@ bool PlatformGDBStubLauncher::LauncherServesOtherTarget(const Target &target) {
   return m_launcher && m_launcher->ServesOtherTarget(target);
 }
 
-PlatformGDBStubLauncher::PlatformGDBStubLauncher()
-    : Platform(/*is_host=*/true) {}
+PlatformGDBStubLauncher::PlatformGDBStubLauncher(bool is_host)
+    : RemoteAwarePlatform(is_host) {}
 
 PlatformGDBStubLauncher::~PlatformGDBStubLauncher() {
   ReleaseLauncher(std::chrono::seconds(0));
