@@ -518,6 +518,68 @@ bool llvm::isAlmostDeadIV(PHINode *PN, BasicBlock *LatchBlock, Value *Cond) {
 }
 
 
+bool llvm::hasDeletableLoopExits(const Loop *L, const LoopInfo &LI) {
+  if (!L->getLoopPreheader() || !L->hasDedicatedExits())
+    return false;
+  if (BasicBlock *ExitBlock = L->getUniqueExitBlock())
+    return !ExitBlock->isEHPad();
+  return LI.hasNoExitBlocks(*L);
+}
+
+bool llvm::isLoopDead(Loop *L, ScalarEvolution &SE,
+                      SmallVectorImpl<BasicBlock *> &ExitingBlocks,
+                      BasicBlock *ExitBlock, bool &Changed,
+                      BasicBlock *Preheader, LoopInfo &LI,
+                      MemorySSAUpdater *MSSAU) {
+  // Make sure that all PHI entries coming from the loop are loop invariant.
+  // Because the code is in LCSSA form, any values used outside of the loop
+  // must pass through a PHI in the exit block, meaning that this check is
+  // sufficient to guarantee that no loop-variant values are used outside
+  // of the loop.
+  bool AllEntriesInvariant = true;
+  bool AllOutgoingValuesSame = true;
+  if (ExitBlock) {
+    for (PHINode &P : ExitBlock->phis()) {
+      Value *Incoming = P.getIncomingValueForBlock(ExitingBlocks[0]);
+
+      // Make sure all exiting blocks produce the same incoming value for the
+      // block. If there are different incoming values for different exiting
+      // blocks, then it is impossible to statically determine which value
+      // should be used.
+      AllOutgoingValuesSame =
+          all_of(ArrayRef(ExitingBlocks).slice(1), [&](BasicBlock *BB) {
+            return Incoming == P.getIncomingValueForBlock(BB);
+          });
+
+      if (!AllOutgoingValuesSame)
+        break;
+
+      if (Instruction *I = dyn_cast<Instruction>(Incoming)) {
+        if (!L->makeLoopInvariant(I, Changed, Preheader->getTerminator(), MSSAU,
+                                  &SE)) {
+          AllEntriesInvariant = false;
+          break;
+        }
+      }
+    }
+  }
+
+  if (!AllEntriesInvariant || !AllOutgoingValuesSame)
+    return false;
+
+  // Make sure that no instructions in the block have potential side-effects.
+  // This includes instructions that could write to memory, and loads that are
+  // marked volatile.
+  for (const auto &BB : L->blocks())
+    if (any_of(*BB, [](const Instruction &I) {
+          return I.mayHaveSideEffects() && !I.isDroppable();
+        }))
+      return false;
+
+  // Calls that may not return were rejected above.
+  return isLoopNestFinite(L, SE, LI);
+}
+
 void llvm::deleteDeadLoop(Loop *L, DominatorTree *DT, ScalarEvolution *SE,
                           LoopInfo *LI, MemorySSA *MSSA) {
   assert((!DT || L->isLCSSAForm(*DT)) && "Expected LCSSA!");
@@ -1935,17 +1997,6 @@ int llvm::rewriteLoopExitValues(Loop *L, LoopInfo *LI, TargetLibraryInfo *TLI,
           if (IndPhi) {
             if (!checkIsIndPhi(IndPhi, L, SE, ID))
               continue;
-            // This is an induction PHI. Check that the only users are PHI
-            // nodes, and induction variable update binary operators.
-            if (llvm::any_of(Inst->users(), [&](User *U) {
-                  if (!isa<PHINode>(U) && !isa<BinaryOperator>(U))
-                    return true;
-                  BinaryOperator *B = dyn_cast<BinaryOperator>(U);
-                  if (B && B != ID.getInductionBinOp())
-                    return true;
-                  return false;
-                }))
-              continue;
           } else {
             // If it is not an induction phi, it must be an induction update
             // binary operator with an induction phi user.
@@ -1954,14 +2005,27 @@ int llvm::rewriteLoopExitValues(Loop *L, LoopInfo *LI, TargetLibraryInfo *TLI,
               continue;
             if (llvm::any_of(Inst->users(), [&](User *U) {
                   PHINode *Phi = dyn_cast<PHINode>(U);
-                  if (Phi != PN && !checkIsIndPhi(Phi, L, SE, ID))
+                  if (Phi == PN)
+                    return false;
+                  if (!checkIsIndPhi(Phi, L, SE, ID))
                     return true;
+                  IndPhi = Phi;
                   return false;
                 }))
               continue;
-            if (B != ID.getInductionBinOp())
+            if (!IndPhi || B != ID.getInductionBinOp())
               continue;
           }
+
+          // This is an induction PHI. Check that it will become a dead cycle
+          // (deletable by RecursivelyDeleteDeadPHINode) once exit-block LCSSA
+          // PHIs are rewritten.
+          auto IsExitPHI = [L](const User *U) {
+            auto *Phi = dyn_cast<PHINode>(U);
+            return Phi && !L->contains(Phi);
+          };
+          if (!findDeadPHICycleOrEnd(IndPhi, IsExitPHI))
+            continue;
         }
 
         // Okay, this instruction has a user outside of the current loop
