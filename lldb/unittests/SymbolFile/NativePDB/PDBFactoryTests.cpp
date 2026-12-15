@@ -9,7 +9,6 @@
 #include "Plugins/ObjectFile/ELF/ObjectFileELF.h"
 #include "Plugins/ObjectFile/PECOFF/ObjectFilePECOFF.h"
 #include "Plugins/SymbolFile/NativePDB/SymbolFileNativePDB.h"
-#include "Plugins/SymbolFile/PDB/SymbolFilePDB.h"
 #include "TestingSupport/SubsystemRAII.h"
 #include "TestingSupport/TestUtilities.h"
 #include "lldb/Core/Module.h"
@@ -22,8 +21,7 @@ using namespace lldb_private;
 namespace {
 class PDBFactoryTest : public testing::Test {
 protected:
-  SubsystemRAII<FileSystem, ObjectFileELF, ObjectFilePECOFF, SymbolFilePDB>
-      subsystems;
+  SubsystemRAII<FileSystem, ObjectFileELF, ObjectFilePECOFF> subsystems;
 };
 } // namespace
 
@@ -53,9 +51,6 @@ Sections:
 }
 
 TEST_F(PDBFactoryTest, AcceptsPECOFF) {
-  if (!SymbolFilePDB::UseNativePDB())
-    GTEST_SKIP() << "native PDB reader is not selected";
-
   auto file = TestFile::fromYaml(R"(
 --- !COFF
 OptionalHeader:

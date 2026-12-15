@@ -769,8 +769,8 @@ void GOFFObjectWriter::recordRelocation(const MCFragment &F,
                                         uint64_t &FixedValue) {
   const MCFixupKindInfo &FKI =
       Asm->getBackend().getFixupKindInfo(Fixup.getKind());
-  const uint32_t Length = FKI.TargetSize / 8;
-  assert(FKI.TargetSize % 8 == 0 && "Target Size not multiple of 8");
+  // Round up, e.g. a 20-bit long displacement field spans 3 bytes.
+  const uint32_t Length = (FKI.TargetSize + 7) / 8;
   const uint64_t FixupOffset = Asm->getFragmentOffset(F) + Fixup.getOffset();
 
   unsigned RelocType = TargetObjectWriter->getRelocType(Target, Fixup);
@@ -779,25 +779,6 @@ void GOFFObjectWriter::recordRelocation(const MCFragment &F,
   const auto &A = *static_cast<const MCSymbolGOFF *>(Target.getAddSym());
   const MCSymbolGOFF *B = static_cast<const MCSymbolGOFF *>(Target.getSubSym());
   if (RelocType == MCGOFFObjectTargetWriter::Reloc_Type_RICon) {
-    if (A.isUndefined()) {
-      Asm->reportError(
-          Fixup.getLoc(),
-          Twine("symbol ")
-              .concat(A.getExternalName())
-              .concat(" must be defined for a relative immediate relocation"));
-      return;
-    }
-    if (&A.getSection() != PSection) {
-      MCSectionGOFF &GOFFSection = static_cast<MCSectionGOFF &>(A.getSection());
-      Asm->reportError(Fixup.getLoc(),
-                       Twine("relative immediate relocation section mismatch: ")
-                           .concat(GOFFSection.getExternalName())
-                           .concat(" of symbol ")
-                           .concat(A.getExternalName())
-                           .concat(" <-> ")
-                           .concat(PSection->getExternalName()));
-      return;
-    }
     if (B) {
       Asm->reportError(
           Fixup.getLoc(),
@@ -806,8 +787,10 @@ void GOFFObjectWriter::recordRelocation(const MCFragment &F,
               .concat(" not supported for a relative immediate relocation"));
       return;
     }
-    FixedValue = Asm->getSymbolOffset(A) - FixupOffset + Target.getConstant();
-    return;
+    if (!A.isUndefined() && &A.getSection() == PSection) {
+      FixedValue = Asm->getSymbolOffset(A) - FixupOffset + Target.getConstant();
+      return;
+    }
   }
   FixedValue = Target.getConstant();
 
@@ -852,6 +835,12 @@ void GOFFObjectWriter::recordRelocation(const MCFragment &F,
   }
   if (RelocType == MCGOFFObjectTargetWriter::Reloc_Type_RCon)
     ReferenceType = GOFF::RLD_RT_RTypeConstant;
+  if (RelocType == MCGOFFObjectTargetWriter::Reloc_Type_JCon)
+    ReferenceType = GOFF::RLD_RT_RLength;
+  if (RelocType == MCGOFFObjectTargetWriter::Reloc_Type_RICon)
+    ReferenceType = GOFF::RLD_RT_RRelativeImmediate;
+  if (RelocType == MCGOFFObjectTargetWriter::Reloc_Type_LDCon)
+    ReferenceType = GOFF::RLD_RT_RLongDisplacement;
 
   auto DumpReloc = [&PSection, &ReferenceType, &FixupOffset,
                     &FixedValue](const char *N, const MCSymbolGOFF *Sym) {
@@ -863,11 +852,18 @@ void GOFFObjectWriter::recordRelocation(const MCFragment &F,
     case GOFF::RLDReferenceType::RLD_RT_ROffset:
       Con = "QCon";
       break;
-    case GOFF::RLDReferenceType::RLD_RT_RTypeConstant:
-      Con = "VCon";
+    case GOFF::RLDReferenceType::RLD_RT_RLength:
+      Con = "JCon";
       break;
-    default:
-      Con = "(unknown)";
+    case GOFF::RLDReferenceType::RLD_RT_RTypeConstant:
+      Con = "RCon";
+      break;
+    case GOFF::RLDReferenceType::RLD_RT_RRelativeImmediate:
+      Con = "RICon";
+      break;
+    case GOFF::RLDReferenceType::RLD_RT_RLongDisplacement:
+      Con = "LDCon";
+      break;
     }
     dbgs() << "Reloc " << N << ": " << Con
            << " Rptr: " << Sym->getExternalName()

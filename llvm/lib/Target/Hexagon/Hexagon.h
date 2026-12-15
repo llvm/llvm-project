@@ -28,6 +28,7 @@ extern char &HexagonExpandCondsetsID;
 extern char &HexagonMergeActivateWeightID;
 extern char &HexagonTfrCleanupID;
 extern char &HexagonLiveVariablesID;
+void initializeHexagonAccVariableExpansionLegacyPass(PassRegistry &);
 void initializeHexagonAlignGlobalArraysPass(PassRegistry &);
 void initializeHexagonAsmPrinterPass(PassRegistry &);
 void initializeHexagonBitSimplifyPass(PassRegistry &);
@@ -85,6 +86,7 @@ Pass *createHexagonVectorLoopCarriedReuseLegacyPass();
 
 ModulePass *createHexagonAlignGlobalArrays(bool ReduceRodataSize);
 
+FunctionPass *createHexagonAccVariableExpansionLegacyPass();
 FunctionPass *createHexagonBitSimplify();
 FunctionPass *createHexagonBranchRelaxation();
 FunctionPass *createHexagonCallFrameInformation();

@@ -184,7 +184,7 @@ public:
   _LIBCPP_CONSTEXPR_SINCE_CXX20 void __relocate(pointer& __first, pointer& __last, pointer& __capacity) {
     auto __size      = __last - __first;
     auto __new_begin = __begin_ - __size;
-    std::__uninitialized_allocator_relocate(
+    std::__uninitialized_allocator_relocate_strong(
         __alloc_, std::__to_address(__first), std::__to_address(__last), std::__to_address(__new_begin));
     __begin_ = __new_begin;
     __last   = __first;
@@ -208,14 +208,14 @@ public:
 
     // Relocate [__p, __last) first to avoid having a hole in [__first, __last)
     // in case something in [__first, __p) throws.
-    std::__uninitialized_allocator_relocate(
+    std::__uninitialized_allocator_relocate_strong(
         __alloc_, std::__to_address(__pivot), std::__to_address(__last), std::__to_address(__end_));
     auto __relocated_so_far = __last - __pivot;
     __end_ += __relocated_so_far;
     __last = __pivot; // The objects in [__p, __last) have been destroyed by relocating them.
 
     auto __new_begin = __begin_ - (__pivot - __first);
-    std::__uninitialized_allocator_relocate(
+    std::__uninitialized_allocator_relocate_strong(
         __alloc_, std::__to_address(__first), std::__to_address(__pivot), std::__to_address(__new_begin));
     __begin_ = __new_begin;
 
@@ -369,7 +369,7 @@ public:
   _LIBCPP_CONSTEXPR_SINCE_CXX20 void __relocate(pointer& __first, size_type& __n, size_type& __capacity) {
     auto __new_begin = __begin_ - __n;
     auto __last      = __first + __n;
-    std::__uninitialized_allocator_relocate(
+    std::__uninitialized_allocator_relocate_strong(
         __alloc_, std::__to_address(__first), std::__to_address(__last), std::__to_address(__new_begin));
     __set_valid_range(__new_begin, __size_ + __n);
 
@@ -395,7 +395,7 @@ public:
 
     // We relocate elements in reverse order to ensure that a throwing relocation operation leaves the
     // buffer in a valid state.
-    std::__uninitialized_allocator_relocate(
+    std::__uninitialized_allocator_relocate_strong(
         __alloc_, std::__to_address(__pivot), std::__to_address(__last), std::__to_address(end()));
 
     auto const __relocated_so_far = __last - __pivot;
@@ -403,7 +403,7 @@ public:
     __n -= __relocated_so_far; // The objects in [__pivot, __last) have been destroyed by relocating them.
 
     auto __new_begin = __begin_ - __n;
-    std::__uninitialized_allocator_relocate(
+    std::__uninitialized_allocator_relocate_strong(
         __alloc_, std::__to_address(__first), std::__to_address(__pivot), std::__to_address(__new_begin));
     __begin_ = __new_begin;
     __size_ += __n;

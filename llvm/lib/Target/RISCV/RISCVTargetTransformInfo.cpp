@@ -271,6 +271,12 @@ InstructionCost RISCVTTIImpl::getIntImmCostInst(unsigned Opcode, unsigned Idx,
     // One more or less than a power of 2 can use SLLI+ADD/SUB.
     if ((Imm + 1).isPowerOf2() || (Imm - 1).isPowerOf2())
       return TTI::TCC_Free;
+    // 2 * XLEN with single bit set in each half. Can use shift by immediates in
+    // place of the MUL and MULHU.
+    if (Imm.getBitWidth() == (2 * ST->getXLen()) &&
+        Imm.extractBits(ST->getXLen(), 0).isPowerOf2() &&
+        Imm.extractBits(ST->getXLen(), ST->getXLen()).isPowerOf2())
+      return TTI::TCC_Free;
     // FIXME: There is no MULI instruction.
     Takes12BitImm = true;
     break;
@@ -2482,10 +2488,12 @@ RISCVTTIImpl::getMinMaxReductionCost(Intrinsic::ID IID, VectorType *Ty,
     Opcodes = {RISCV::VREDMINU_VS, RISCV::VMV_X_S};
     break;
   case Intrinsic::maxnum:
+  case Intrinsic::maximumnum:
     SplitOp = RISCV::VFMAX_VV;
     Opcodes = {RISCV::VFREDMAX_VS, RISCV::VFMV_F_S};
     break;
   case Intrinsic::minnum:
+  case Intrinsic::minimumnum:
     SplitOp = RISCV::VFMIN_VV;
     Opcodes = {RISCV::VFREDMIN_VS, RISCV::VFMV_F_S};
     break;
@@ -4155,6 +4163,18 @@ bool RISCVTTIImpl::shouldCopyAttributeWhenOutliningFrom(
     return false;
 
   return BaseT::shouldCopyAttributeWhenOutliningFrom(Caller, Attr);
+}
+
+bool RISCVTTIImpl::areInlineCompatible(const Function *Caller,
+                                       const Function *Callee) const {
+  // riscv_new is the only function that can be called in an non-attributed
+  // function, we need to prevent inlining this kind of function in case any
+  // compiler generated non-attributed call in attributed function is inlined so
+  // it passes the check silently.
+  if (Callee->hasFnAttribute("riscv_new"))
+    return false;
+
+  return BaseT::areInlineCompatible(Caller, Callee);
 }
 
 std::optional<Instruction *>

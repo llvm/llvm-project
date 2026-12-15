@@ -46,7 +46,8 @@ yaml::AArch64FunctionInfo::AArch64FunctionInfo(
       HasStreamingModeChanges(
           MFI.hasStreamingModeChanges()
               ? std::optional<bool>(MFI.hasStreamingModeChanges())
-              : std::nullopt) {}
+              : std::nullopt),
+      HasExplicitWinCFIRanges(MFI.hasExplicitWinCFIRanges()) {}
 
 void yaml::AArch64FunctionInfo::mappingImpl(yaml::IO &YamlIO) {
   MappingTraits<AArch64FunctionInfo>::mapping(YamlIO, *this);
@@ -63,6 +64,7 @@ void AArch64FunctionInfo::initializeBaseYamlFields(
     setHasStackFrame(*YamlMFI.HasStackFrame);
   if (YamlMFI.HasStreamingModeChanges)
     setHasStreamingModeChanges(*YamlMFI.HasStreamingModeChanges);
+  setHasExplicitWinCFIRanges(YamlMFI.HasExplicitWinCFIRanges);
 }
 
 static SignReturnAddress GetSignReturnAddress(const Function &F) {
@@ -154,7 +156,8 @@ AArch64FunctionInfo::AArch64FunctionInfo(const Function &F,
     ProbeSize = F.getFnAttributeAsParsedInteger("stack-probe-size");
   else if (const auto *PS = mdconst::extract_or_null<ConstantInt>(
                F.getParent()->getModuleFlag("stack-probe-size")))
-    ProbeSize = PS->getZExtValue();
+    if (PS->getZExtValue())
+      ProbeSize = PS->getZExtValue();
   assert(int64_t(ProbeSize) > 0 && "Invalid stack probe size");
 
   if (STI->isTargetWindowsOrUEFI()) {

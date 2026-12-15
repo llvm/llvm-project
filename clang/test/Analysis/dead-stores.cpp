@@ -235,3 +235,30 @@ int basicLambda(int i, int j) {
   return i + j;
 }
 
+//===----------------------------------------------------------------------===//
+// Dead stores to placeholder variables (do not warn).
+//===----------------------------------------------------------------------===//
+
+// A variable named `_` is a placeholder. The compiler treats it as if it
+// were marked 'unused', so dead stores to it are not reported.
+
+void placeholder_loop_variable(const int (&items)[3]) {
+  for (const auto _ : items) {} // no-warning
+}
+
+void placeholder_later_store(int value) {
+  int _ = value;
+  _ = value + 1; // no-warning
+}
+
+// The same code with an ordinary name is still reported.
+void ordinary_loop_variable(const int (&items)[3]) {
+  for (const auto item : items) {}
+  // non-nested-warning@-1 {{Value stored to 'item' during its initialization}}
+}
+
+void ordinary_later_store(int value) {
+  int kept = value;
+  kept = value + 1;
+  // non-nested-warning@-1 {{Value stored to 'kept' is never read}}
+}

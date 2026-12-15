@@ -52,10 +52,7 @@ end module
 ! CHECK:   %[[G1:.*]] = fir.insert_value %{{.*}}, %[[INNER]], ["comp", !fir.type<_QMm_nested_default_initTouter{{.*}}>]
 ! CHECK:   %[[C1A:.*]] = arith.constant 1 : i32
 ! CHECK:   %[[E0:.*]] = fir.insert_value %{{.*}}, %[[C1A]], ["x", !fir.type<_QMm_nested_default_initTinner{x:i32}>]
-! CHECK:   %[[A0:.*]] = fir.insert_value %{{.*}}, %[[E0]], [0 : index]
-! CHECK:   %[[C1B:.*]] = arith.constant 1 : i32
-! CHECK:   %[[E1:.*]] = fir.insert_value %{{.*}}, %[[C1B]], ["x", !fir.type<_QMm_nested_default_initTinner{x:i32}>]
-! CHECK:   %[[A1:.*]] = fir.insert_value %[[A0]], %[[E1]], [1 : index]
+! CHECK:   %[[A1:.*]] = fir.insert_on_range %{{.*}}, %[[E0]] from (0) to (1)
 ! CHECK:   %[[G2:.*]] = fir.insert_value %[[G1]], %[[A1]], ["comps", !fir.type<_QMm_nested_default_initTouter{{.*}}>]
 ! CHECK:   %[[C5:.*]] = arith.constant 5 : i32
 ! CHECK:   %[[G3:.*]] = fir.insert_value %[[G2]], %[[C5]], ["n", !fir.type<_QMm_nested_default_initTouter{{.*}}>]
@@ -68,7 +65,4 @@ end module
 ! CHECK: fir.global internal @[[INNERS_INIT]]
 ! CHECK:   %[[C1D:.*]] = arith.constant 1 : i32
 ! CHECK:   %[[S0:.*]] = fir.insert_value %{{.*}}, %[[C1D]], ["x", !fir.type<_QMm_nested_default_initTinner{x:i32}>]
-! CHECK:   fir.insert_value %{{.*}}, %[[S0]], [0 : index]
-! CHECK:   %[[C1E:.*]] = arith.constant 1 : i32
-! CHECK:   %[[S1:.*]] = fir.insert_value %{{.*}}, %[[C1E]], ["x", !fir.type<_QMm_nested_default_initTinner{x:i32}>]
-! CHECK:   fir.insert_value %{{.*}}, %[[S1]], [1 : index]
+! CHECK:   fir.insert_on_range %{{.*}}, %[[S0]] from (0) to (1)
