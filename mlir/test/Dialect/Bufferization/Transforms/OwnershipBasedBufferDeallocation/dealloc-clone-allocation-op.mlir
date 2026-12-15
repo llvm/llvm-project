@@ -4,8 +4,8 @@
 // The pass builds its clones with the `buildClone` of its allocation operation.
 
 // The clone is built into the else block once the `scf.if` exists:
-// `test.alloc_buffer` builds no clone into a block that is not part of an
-// operation.
+// `test.alloc_buffer` is unable to build a clone in a block that is not part
+// of an operation.
 
 // CHECK-LABEL: func @argument_returned(
 //  CHECK-SAME:     %[[ARG:.*]]: memref<4xf32>)

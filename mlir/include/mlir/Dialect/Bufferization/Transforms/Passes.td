@@ -63,8 +63,8 @@ def OwnershipBasedBufferDeallocationPass
       this context two subviews of the same buffer that don't overlap are also
       considered an alias.
 
-    The pass fails if the allocation operation is unknown, does not implement
-    the interface, or builds no clone where one is needed.
+    The pass fails if the allocation operation is unknown or does not implement
+    the interface, or if a clone is needed and cannot be built.
 
     It is recommended to bufferize all operations first such that no tensor
     values remain in the IR once this pass is applied. That way all MemRefs

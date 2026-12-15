@@ -63,9 +63,9 @@ std::optional<Operation *> TestAllocBufferOp::buildDealloc(OpBuilder &builder,
       .getOperation();
 }
 
-/// Builds a clone of a statically shaped memref. Builds none into a block that
-/// is not part of an operation, so that a test fails if its caller builds the
-/// clone before the block is attached.
+/// Builds a clone of a statically shaped memref. Returns std::nullopt in a
+/// block that is not part of an operation, so that a test fails if its caller
+/// builds the clone before the block is attached.
 std::optional<Value> TestAllocBufferOp::buildClone(OpBuilder &builder,
                                                    Value buffer) {
   auto type = dyn_cast<MemRefType>(buffer.getType());

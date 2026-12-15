@@ -1,8 +1,8 @@
 // RUN: mlir-opt -ownership-based-buffer-deallocation=allocation-op=memref.alloca \
 // RUN:   -split-input-file -verify-diagnostics %s
 
-// The pass fails where the `buildClone` of its allocation operation builds
-// nothing, as `memref.alloca`'s does.
+// The pass fails if its allocation operation is unable to build a clone, e.g.,
+// `memref.alloca`.
 
 // expected-error @below {{unable to build a clone for a buffer of type 'memref<4xf32>'}}
 func.func @argument_returned(%arg0: memref<4xf32>) -> memref<4xf32> {
