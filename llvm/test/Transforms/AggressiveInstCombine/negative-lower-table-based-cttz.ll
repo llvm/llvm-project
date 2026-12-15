@@ -153,3 +153,80 @@ entry:
   %0 = load i32, ptr %arrayidx, align 4
   ret i32 %0
 }
+
+;; A 32-bit table on an i64 where bit 32 may be set.
+
+@ctz_widened.table = internal unnamed_addr constant [32 x i32] [i32 0, i32 1, i32 28, i32 2, i32 29, i32 14, i32 24, i32 3, i32 30, i32 22, i32 20, i32 15, i32 25, i32 17, i32 4, i32 8, i32 31, i32 27, i32 13, i32 23, i32 21, i32 19, i32 16, i32 7, i32 26, i32 12, i32 18, i32 6, i32 11, i32 5, i32 10, i32 9], align 4
+
+define i32 @ctz_widened_33bits(i64 %y) {
+  %x = and i64 %y, 8589934591
+  %neg = sub nsw i64 0, %x
+  %lsb = and i64 %x, %neg
+  %mul = mul nuw nsw i64 %lsb, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %gep = getelementptr inbounds nuw [32 x i32], ptr @ctz_widened.table, i64 0, i64 %idx
+  %r = load i32, ptr %gep, align 4
+  ret i32 %r
+}
+
+;; The high bits of x are known to be zero. No bit maps to index 0 with this
+;; table, so table[0] (the result for x == 0) is not checked by the table walk.
+;; It is poison.
+
+@ctz_widened_poison0.table = internal unnamed_addr constant [64 x i16] [i16 poison, i16 0, i16 1, i16 12, i16 2, i16 6, i16 0, i16 13, i16 3, i16 0, i16 7, i16 0, i16 0, i16 0, i16 0, i16 14, i16 10, i16 4, i16 0, i16 0, i16 8, i16 0, i16 0, i16 25, i16 0, i16 0, i16 0, i16 0, i16 0, i16 21, i16 27, i16 15, i16 31, i16 11, i16 5, i16 0, i16 0, i16 0, i16 0, i16 0, i16 9, i16 0, i16 0, i16 24, i16 0, i16 0, i16 20, i16 26, i16 30, i16 0, i16 0, i16 0, i16 0, i16 23, i16 0, i16 19, i16 29, i16 0, i16 22, i16 18, i16 28, i16 17, i16 16, i16 0], align 2
+
+define i32 @ctz_widened_poison_zero_elem(i16 %v) {
+  %x = zext i16 %v to i32
+  %neg = sub i32 0, %x
+  %lsb = and i32 %x, %neg
+  %mul = mul i32 %lsb, 72416175
+  %shr = lshr i32 %mul, 26
+  %idx = zext i32 %shr to i64
+  %gep = getelementptr inbounds [64 x i16], ptr @ctz_widened_poison0.table, i64 0, i64 %idx
+  %r = load i16, ptr %gep, align 2
+  %conv = sext i16 %r to i32
+  ret i32 %conv
+}
+
+;; x is known to be zero.
+define i32 @ctz_widened_zero(i64 %y) {
+  %x = and i64 %y, 0
+  %neg = sub i64 0, %x
+  %lsb = and i64 %x, %neg
+  %mul = mul i64 %lsb, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %gep = getelementptr inbounds nuw [32 x i32], ptr @ctz_widened.table, i64 0, i64 %idx
+  %r = load i32, ptr %gep, align 4
+  ret i32 %r
+}
+
+;; table[1] (for bit 1) is wrong, and bit 1 of x may be the lowest set bit.
+
+@ctz_known_zero.table = internal unnamed_addr constant [32 x i32] [i32 0, i32 7, i32 28, i32 2, i32 29, i32 14, i32 24, i32 3, i32 30, i32 22, i32 20, i32 15, i32 25, i32 17, i32 4, i32 8, i32 31, i32 27, i32 13, i32 23, i32 21, i32 19, i32 16, i32 7, i32 26, i32 12, i32 18, i32 6, i32 11, i32 5, i32 10, i32 9], align 4
+
+define i32 @ctz_known_zero_bits_bit1_checked(i32 %y) {
+  %x = shl i32 %y, 1
+  %neg = sub i32 0, %x
+  %lsb = and i32 %x, %neg
+  %mul = mul i32 %lsb, 125613361
+  %shr = lshr i32 %mul, 27
+  %idx = zext i32 %shr to i64
+  %gep = getelementptr inbounds [32 x i32], ptr @ctz_known_zero.table, i64 0, i64 %idx
+  %r = load i32, ptr %gep, align 4
+  ret i32 %r
+}
+
+;; Bit 32 of x is known to be one, so bit 32 may still be the lowest set bit.
+define i32 @ctz_widened_known_one_bit32(i64 %y) {
+  %x = or i64 %y, 4294967296
+  %neg = sub i64 0, %x
+  %lsb = and i64 %x, %neg
+  %mul = mul i64 %lsb, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %gep = getelementptr inbounds nuw [32 x i32], ptr @ctz_widened.table, i64 0, i64 %idx
+  %r = load i32, ptr %gep, align 4
+  ret i32 %r
+}

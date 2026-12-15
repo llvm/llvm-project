@@ -219,7 +219,7 @@ TypeFromUser ClangExpressionDeclMap::DeportType(TypeSystemClang &target,
 }
 
 bool ClangExpressionDeclMap::AddPersistentVariable(const NamedDecl *decl,
-                                                   ConstString name,
+                                                   std::string name,
                                                    TypeFromParser parser_type,
                                                    bool is_result,
                                                    bool is_lvalue) {
@@ -256,7 +256,7 @@ bool ClangExpressionDeclMap::AddPersistentVariable(const NamedDecl *decl,
         user_type, is_lvalue, m_keep_result_in_memory, m_result_delegate, err);
 
     ClangExpressionVariable *var = new ClangExpressionVariable(
-        exe_ctx.GetBestExecutionContextScope(), name, user_type,
+        exe_ctx.GetBestExecutionContextScope(), std::move(name), user_type,
         m_parser_vars->m_target_info.byte_order,
         m_parser_vars->m_target_info.address_byte_size);
 
@@ -304,8 +304,8 @@ bool ClangExpressionDeclMap::AddPersistentVariable(const NamedDecl *decl,
   ClangExpressionVariable *var = llvm::cast<ClangExpressionVariable>(
       m_parser_vars->m_persistent_vars
           ->CreatePersistentVariable(
-              exe_ctx.GetBestExecutionContextScope(), name, user_type,
-              m_parser_vars->m_target_info.byte_order,
+              exe_ctx.GetBestExecutionContextScope(), std::move(name),
+              user_type, m_parser_vars->m_target_info.byte_order,
               m_parser_vars->m_target_info.address_byte_size)
           .get());
 
@@ -471,7 +471,7 @@ bool ClangExpressionDeclMap::GetStructInfo(uint32_t &num_elements, size_t &size,
 bool ClangExpressionDeclMap::GetStructElement(const NamedDecl *&decl,
                                               llvm::Value *&value,
                                               lldb::offset_t &offset,
-                                              ConstString &name,
+                                              std::string &name,
                                               uint32_t index) {
   assert(m_struct_vars.get());
 
@@ -499,7 +499,7 @@ bool ClangExpressionDeclMap::GetStructElement(const NamedDecl *&decl,
   decl = parser_vars->m_named_decl;
   value = parser_vars->m_llvm_value;
   offset = jit_vars->m_offset;
-  name = member_sp->GetName();
+  name = member_sp->GetName().str();
 
   return true;
 }
@@ -739,7 +739,8 @@ void ClangExpressionDeclMap::MaybeRegisterFunctionBody(
   }
 }
 
-clang::NamedDecl *ClangExpressionDeclMap::GetPersistentDecl(ConstString name) {
+clang::NamedDecl *
+ClangExpressionDeclMap::GetPersistentDecl(llvm::StringRef name) {
   if (!m_parser_vars)
     return nullptr;
   Target *target = m_parser_vars->m_exe_ctx.GetTargetPtr();
@@ -754,7 +755,7 @@ clang::NamedDecl *ClangExpressionDeclMap::GetPersistentDecl(ConstString name) {
 }
 
 void ClangExpressionDeclMap::SearchPersistenDecls(NameSearchContext &context,
-                                                  const ConstString name) {
+                                                  llvm::StringRef name) {
   Log *log = GetLog(LLDBLog::Expressions);
 
   NamedDecl *persistent_decl = GetPersistentDecl(name);
@@ -1397,7 +1398,7 @@ void ClangExpressionDeclMap::FindExternalVisibleDecls(
 
   // Try the persistent decls, which take precedence over all else.
   if (!namespace_decl)
-    SearchPersistenDecls(context, name);
+    SearchPersistenDecls(context, name.GetStringRef());
 
   if (name.GetStringRef().starts_with("$") && !namespace_decl) {
     if (name == "$__lldb_class") {
@@ -1423,7 +1424,7 @@ void ClangExpressionDeclMap::FindExternalVisibleDecls(
       return;
 
     ExpressionVariableSP pvar_sp(
-        m_parser_vars->m_persistent_vars->GetVariable(name));
+        m_parser_vars->m_persistent_vars->GetVariable(name.GetStringRef()));
 
     if (pvar_sp) {
       AddOneVariable(context, pvar_sp);
@@ -1607,8 +1608,6 @@ ClangExpressionDeclMap::AddExpressionVariable(NameSearchContext &context,
   else
     var_decl = context.AddVarDecl(pt.GetLValueReferenceType());
 
-  std::string decl_name(context.m_decl_name.getAsString());
-  ConstString entity_name(decl_name);
   ClangExpressionVariable *entity(new ClangExpressionVariable(valobj));
   m_found_entities.AddNewlyConstructedVariable(entity);
 
@@ -1755,9 +1754,8 @@ void ClangExpressionDeclMap::AddOneGenericVariable(NameSearchContext &context,
   NamedDecl *var_decl = context.AddVarDecl(parser_type);
 
   std::string decl_name(context.m_decl_name.getAsString());
-  ConstString entity_name(decl_name);
   ClangExpressionVariable *entity(new ClangExpressionVariable(
-      m_parser_vars->m_exe_ctx.GetBestExecutionContextScope(), entity_name,
+      m_parser_vars->m_exe_ctx.GetBestExecutionContextScope(), decl_name,
       user_type, m_parser_vars->m_target_info.byte_order,
       m_parser_vars->m_target_info.address_byte_size));
   m_found_entities.AddNewlyConstructedVariable(entity);
