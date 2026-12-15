@@ -10988,17 +10988,20 @@ bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
     Changed = true;
   }
 
-  // Compare a min/max M with one of its operands E, with X the min/max of the
-  // other operands. For a min, M <= E, so M < E <=> X < E, M != E <=> X < E,
-  // M >= E <=> X >= E and M == E <=> X >= E, while M <= E is true and M > E is
-  // false. For a max, the same holds with the order reversed. The comparisons
-  // are in the signedness of M.
+  // Fold a compare of a min/max M with one of its operands E. Say X is the
+  // min/max of the other operands.
+  // For a min, M <= E, so:
+  //   M <= E  ->  true          M >  E  ->  false
+  //   M <  E  ->  X <  E        M != E  ->  X <  E
+  //   M >= E  ->  X >= E        M == E  ->  X >= E
+  // For a max, reverse the order.
+  // All compares use the signedness of M. An ordered compare of the other
+  // signedness is left alone.
   for (bool Swapped : {false, true}) {
     auto *MinMax = dyn_cast<SCEVMinMaxExpr>(Swapped ? RHS : LHS);
     if (!MinMax || MinMax->getNumOperands() > MaxMinMaxCmpOperands)
       continue;
-    // Collect the operands other than E, comparing them without use flags,
-    // also on their operands.
+    // Collect the operands other than E, ignoring use flags.
     const SCEV *E = Swapped ? LHS : RHS;
     const SCEV *CanonicalE = E->getCanonical();
     SmallVector<SCEVUse, MaxMinMaxCmpOperands> Others;
