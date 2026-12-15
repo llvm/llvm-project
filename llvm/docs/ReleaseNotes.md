@@ -327,6 +327,9 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to Vectorizers
 
+* The SLP vectorizer skips functions that have the new `llvm.slp.disable`
+  metadata.
+
 ### Changes to the AArch64 Backend
 
 * Added support for C2-Pro and C2-Ultra CPUs.
