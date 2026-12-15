@@ -439,8 +439,9 @@ namespace {
 
 class AsanFunctionInserter {
 public:
-  AsanFunctionInserter(Module &M, const RTLIB::RuntimeLibcallsInfo &RTLCI)
-      : M(M), RTLCI(RTLCI) {}
+  AsanFunctionInserter(Module &M, const RTLIB::RuntimeLibcallsInfo &RTLCI,
+                       bool CheckAvailability)
+      : M(M), RTLCI(RTLCI), CheckAvailability(CheckAvailability) {}
 
   template <typename... ArgTypes>
   FunctionCallee insertFunction(StringRef Name, ArgTypes &&...Args) {
@@ -452,7 +453,8 @@ public:
   }
 
   FunctionCallee insertLibcall(RTLIB::LibcallImpl Impl) {
-    if (!isAvailable(Impl) && ReportedUnavailable.insert(Impl).second) {
+    if (CheckAvailability && !isAvailable(Impl) &&
+        ReportedUnavailable.insert(Impl).second) {
       M.getContext().emitError(
           "no address sanitizer runtime function '" +
           RTLIB::RuntimeLibcallsInfo::getLibcallImplName(Impl) +
@@ -465,6 +467,7 @@ public:
 private:
   Module &M;
   const RTLIB::RuntimeLibcallsInfo &RTLCI;
+  bool CheckAvailability;
   SmallSet<RTLIB::LibcallImpl, 4> ReportedUnavailable;
 };
 
@@ -1065,15 +1068,20 @@ PreservedAnalyses AddressSanitizerPass::run(Module &M,
     return PreservedAnalyses::all();
 
   const InstrumentationOptions &Opts = getInstrumentationOptions(M);
+  const bool CompileKernel = valueOr(Opts.asan_kernel, Options.CompileKernel);
   const RTLIB::RuntimeLibcallsInfo &RTLCI =
       MAM.getResult<RuntimeLibraryAnalysis>(M);
-  if (!RTLCI.isAvailable(RTLIB::impl___asan_init)) {
+  // The kernel supplies its own KASAN runtime rather than clang_rt.asan, so
+  // skip runtime availability checks and only use RuntimeLibcallsInfo for
+  // libcall signatures and attributes.
+  if (!CompileKernel && !RTLCI.isAvailable(RTLIB::impl___asan_init)) {
     M.getContext().emitError("no address sanitizer runtime for target '" +
                              M.getTargetTriple().str() + "'");
     return PreservedAnalyses::all();
   }
 
-  AsanFunctionInserter Inserter(M, RTLCI);
+  AsanFunctionInserter Inserter(M, RTLCI,
+                                /*CheckAvailability=*/!CompileKernel);
   ModuleAddressSanitizer ModuleSanitizer(
       Opts, M, Inserter, Options.InsertVersionCheck, Options.CompileKernel,
       UseGlobalGC, UseOdrIndicator, DestructorKind, ConstructorKind);
