@@ -29,7 +29,6 @@ using namespace mlir;
 using namespace mlir::acc;
 
 namespace {
-
 /// Builds the body of a region from the region's own copy of its input.
 using BodyFn = llvm::function_ref<void(OpBuilder &, Location, BlockArgument)>;
 
@@ -90,8 +89,7 @@ protected:
   /// body is built by \p body from the region's copy of \p input. The region
   /// takes \p launchArgs.
   ComputeRegionOp buildRegion(ModuleOp module, ParMapping mapping,
-                              ValueRange launchArgs, Value input,
-                              BodyFn body) {
+                              ValueRange launchArgs, Value input, BodyFn body) {
     IRRewriter rewriter(&context);
     rewriter.setInsertionPointToEnd(module.getBody());
 
@@ -106,12 +104,11 @@ protected:
     body(srcBuilder, loc, arg);
 
     IRMapping irMapping;
-    return buildComputeRegion(loc, launchArgs, ValueRange{input},
-                              ParallelOp::getOperationName(), mapping,
-                              sourceRegion, rewriter, irMapping,
-                              /*output=*/{}, /*kernelFuncName=*/{},
-                              /*kernelModuleName=*/{}, /*stream=*/{},
-                              ValueRange{arg});
+    return buildComputeRegion(
+        loc, launchArgs, ValueRange{input}, ParallelOp::getOperationName(),
+        mapping, sourceRegion, rewriter, irMapping,
+        /*output=*/{}, /*kernelFuncName=*/{},
+        /*kernelModuleName=*/{}, /*stream=*/{}, ValueRange{arg});
   }
 
   /// A region whose single loop is over a trip count of 1024 and carries
@@ -137,8 +134,8 @@ protected:
         rewriter, loc, MemRefType::get(ArrayRef<int64_t>(), b.getIndexType()));
     return buildRegion(module, ParMapping::prescriptive, launchArgs, cell,
                        [&](OpBuilder &rb, Location l, BlockArgument cellArg) {
-                         Value bound = memref::LoadOp::create(
-                             rb, l, cellArg, ValueRange{});
+                         Value bound = memref::LoadOp::create(rb, l, cellArg,
+                                                              ValueRange{});
                          addLoop(rb, l, bound, loopDims);
                        });
   }
@@ -148,10 +145,9 @@ protected:
   void addVectorRoutine(ModuleOp module) {
     OpBuilder mb(&context);
     mb.setInsertionPointToEnd(module.getBody());
-    ArrayAttr vectorAttr = ArrayAttr::get(
-        &context,
-        SmallVector<Attribute>{
-            DeviceTypeAttr::get(&context, DeviceType::None)});
+    ArrayAttr vectorAttr =
+        ArrayAttr::get(&context, SmallVector<Attribute>{DeviceTypeAttr::get(
+                                     &context, DeviceType::None)});
     RoutineOp::create(mb, loc, StringAttr::get(&context, "vector_routine"),
                       StringAttr(),
                       SymbolRefAttr::get(&context, "vector_callee"),
@@ -258,8 +254,8 @@ TEST_F(OpenACCLaunchPlanTest, SeededWidthCountsAsGiven) {
 // Two unsized thread dims take the default two-dimensional widths.
 TEST_F(OpenACCLaunchPlanTest, UnsizedTwoDimDefaults) {
   OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
-  ComputeRegionOp region = loopRegion(*module, ParMapping::prescriptive, {},
-                                      {threadX(), threadY()});
+  ComputeRegionOp region =
+      loopRegion(*module, ParMapping::prescriptive, {}, {threadX(), threadY()});
   LaunchPlan plan = planFor(region);
 
   EXPECT_EQ(constOrNeg(plan.threadWidths[0]), 32);
@@ -327,8 +323,8 @@ TEST_F(OpenACCLaunchPlanTest, PreferredMaxBlocksCapsGrid) {
 TEST_F(OpenACCLaunchPlanTest, UnknownTripCountUsesDefaultGrid) {
   OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
   Value given = launchArg(*module, 32, threadX());
-  ComputeRegionOp region = memoryBoundRegion(*module, ValueRange{given},
-                                             {blockX(), threadX()});
+  ComputeRegionOp region =
+      memoryBoundRegion(*module, ValueRange{given}, {blockX(), threadX()});
   LaunchPlan plan = planFor(region);
 
   EXPECT_EQ(constOrNeg(plan.blockWidths[0]), 1000);
@@ -340,8 +336,8 @@ TEST_F(OpenACCLaunchPlanTest, UnknownTripCountUsesDefaultGrid) {
 TEST_F(OpenACCLaunchPlanTest, HostHoistSuppliesTripCount) {
   OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
   Value given = launchArg(*module, 32, threadX());
-  ComputeRegionOp region = memoryBoundRegion(*module, ValueRange{given},
-                                             {blockX(), threadX()});
+  ComputeRegionOp region =
+      memoryBoundRegion(*module, ValueRange{given}, {blockX(), threadX()});
   auto hoist = [&](RewriterBase &rw, ComputeRegionOp, Value bound,
                    DenseMap<Value, Value> &hostValues) {
     hostValues[bound] = arith::ConstantIndexOp::create(rw, loc, 64);
@@ -416,5 +412,4 @@ TEST_F(OpenACCLaunchPlanTest, BlockReductionInfersThreadXFromTripCount) {
   EXPECT_EQ(constOrNeg(plan.threadWidths[0]), 8);
   EXPECT_TRUE(plan.gridCoversTripCountLoops.empty());
 }
-
 } // namespace
