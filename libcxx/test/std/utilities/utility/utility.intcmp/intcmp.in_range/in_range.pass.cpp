@@ -64,8 +64,7 @@ constexpr void test1(const std::tuple<Ts...>&) {
 }
 
 constexpr bool test() {
-  using signed_and_unsigned = types::concatenate_t<types::signed_integer_types, types::unsigned_integer_types>;
-  types::for_each(signed_and_unsigned(), []<class T> { test_in_range1<T>(); });
+  types::for_each(types::signed_and_unsigned_integer_types(), []<class T> { test_in_range1<T>(); });
   test_in_range();
   return true;
 }

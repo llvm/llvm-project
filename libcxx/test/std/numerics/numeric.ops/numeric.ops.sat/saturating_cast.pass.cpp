@@ -86,8 +86,8 @@ int main(int, char**) {
     test<To, From>();
   };
 
-  using signed_or_unsigned = types::concatenate_t<types::signed_integer_types, types::unsigned_integer_types>;
-  types::for_each_in_cartesian_product(signed_or_unsigned(), signed_or_unsigned(), test_types);
+  using tested_types = types::signed_and_unsigned_integer_types;
+  types::for_each_in_cartesian_product(tested_types(), tested_types(), test_types);
 
   return 0;
 }

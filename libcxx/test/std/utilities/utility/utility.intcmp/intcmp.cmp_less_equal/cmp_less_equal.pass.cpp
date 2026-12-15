@@ -66,9 +66,9 @@ constexpr void test_cmp_less_equal2() {
 }
 
 constexpr bool test() {
-  using signed_and_unsigned = types::concatenate_t<types::signed_integer_types, types::unsigned_integer_types>;
-  types::for_each(signed_and_unsigned(), []<class T> { test_cmp_less_equal1<T>(); });
-  types::for_each_in_cartesian_product(signed_and_unsigned(), signed_and_unsigned(), []<class T, class U> {
+  using tested_types = types::signed_and_unsigned_integer_types;
+  types::for_each(tested_types(), []<class T> { test_cmp_less_equal1<T>(); });
+  types::for_each_in_cartesian_product(tested_types(), tested_types(), []<class T, class U> {
     test_cmp_less_equal2<T, U>();
   });
   return true;
