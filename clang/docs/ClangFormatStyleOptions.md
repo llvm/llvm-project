@@ -387,6 +387,27 @@ the configuration (without a prefix: `Auto`).
     int (*f)();
     ```
 
+  - `bool AlignVariableDeclarations` Only for `AlignConsecutiveDeclarations`. Whether declarations other
+    than function parameters, such as variables, are aligned. Setting it
+    to `false` keeps the names of function parameters aligned, one per
+    line, without aligning consecutive variable declarations.
+
+    ```c++
+    true:
+    void f(int         a,
+           const char *b) {
+      unsigned i;
+      int     *p;
+    }
+
+    false:
+    void f(int         a,
+           const char *b) {
+      unsigned i;
+      int *p;
+    }
+    ```
+
   - `bool EnumAssignments` Only for `AlignConsecutiveAssignments`.
     Whether enum assignments are aligned. If `Enabled` is `false`,
     setting this to `true` forces alignment for enum assignments only.
@@ -549,6 +570,27 @@ the configuration (without a prefix: `Auto`).
     int     &r;
     int     *p;
     int (*f)();
+    ```
+
+  - `bool AlignVariableDeclarations` Only for `AlignConsecutiveDeclarations`. Whether declarations other
+    than function parameters, such as variables, are aligned. Setting it
+    to `false` keeps the names of function parameters aligned, one per
+    line, without aligning consecutive variable declarations.
+
+    ```c++
+    true:
+    void f(int         a,
+           const char *b) {
+      unsigned i;
+      int     *p;
+    }
+
+    false:
+    void f(int         a,
+           const char *b) {
+      unsigned i;
+      int *p;
+    }
     ```
 
   - `bool EnumAssignments` Only for `AlignConsecutiveAssignments`.
@@ -715,6 +757,27 @@ the configuration (without a prefix: `Auto`).
     int (*f)();
     ```
 
+  - `bool AlignVariableDeclarations` Only for `AlignConsecutiveDeclarations`. Whether declarations other
+    than function parameters, such as variables, are aligned. Setting it
+    to `false` keeps the names of function parameters aligned, one per
+    line, without aligning consecutive variable declarations.
+
+    ```c++
+    true:
+    void f(int         a,
+           const char *b) {
+      unsigned i;
+      int     *p;
+    }
+
+    false:
+    void f(int         a,
+           const char *b) {
+      unsigned i;
+      int *p;
+    }
+    ```
+
   - `bool EnumAssignments` Only for `AlignConsecutiveAssignments`.
     Whether enum assignments are aligned. If `Enabled` is `false`,
     setting this to `true` forces alignment for enum assignments only.
@@ -878,6 +941,27 @@ the configuration (without a prefix: `Auto`).
     int     &r;
     int     *p;
     int (*f)();
+    ```
+
+  - `bool AlignVariableDeclarations` Only for `AlignConsecutiveDeclarations`. Whether declarations other
+    than function parameters, such as variables, are aligned. Setting it
+    to `false` keeps the names of function parameters aligned, one per
+    line, without aligning consecutive variable declarations.
+
+    ```c++
+    true:
+    void f(int         a,
+           const char *b) {
+      unsigned i;
+      int     *p;
+    }
+
+    false:
+    void f(int         a,
+           const char *b) {
+      unsigned i;
+      int *p;
+    }
     ```
 
   - `bool EnumAssignments` Only for `AlignConsecutiveAssignments`.
@@ -1164,6 +1248,27 @@ the configuration (without a prefix: `Auto`).
     int (*f)();
     ```
 
+  - `bool AlignVariableDeclarations` Only for `AlignConsecutiveDeclarations`. Whether declarations other
+    than function parameters, such as variables, are aligned. Setting it
+    to `false` keeps the names of function parameters aligned, one per
+    line, without aligning consecutive variable declarations.
+
+    ```c++
+    true:
+    void f(int         a,
+           const char *b) {
+      unsigned i;
+      int     *p;
+    }
+
+    false:
+    void f(int         a,
+           const char *b) {
+      unsigned i;
+      int *p;
+    }
+    ```
+
   - `bool EnumAssignments` Only for `AlignConsecutiveAssignments`.
     Whether enum assignments are aligned. If `Enabled` is `false`,
     setting this to `true` forces alignment for enum assignments only.
@@ -1326,6 +1431,27 @@ the configuration (without a prefix: `Auto`).
     int (*f)();
     ```
 
+  - `bool AlignVariableDeclarations` Only for `AlignConsecutiveDeclarations`. Whether declarations other
+    than function parameters, such as variables, are aligned. Setting it
+    to `false` keeps the names of function parameters aligned, one per
+    line, without aligning consecutive variable declarations.
+
+    ```c++
+    true:
+    void f(int         a,
+           const char *b) {
+      unsigned i;
+      int     *p;
+    }
+
+    false:
+    void f(int         a,
+           const char *b) {
+      unsigned i;
+      int *p;
+    }
+    ```
+
   - `bool EnumAssignments` Only for `AlignConsecutiveAssignments`.
     Whether enum assignments are aligned. If `Enabled` is `false`,
     setting this to `true` forces alignment for enum assignments only.
@@ -1486,6 +1612,27 @@ the configuration (without a prefix: `Auto`).
     int     &r;
     int     *p;
     int (*f)();
+    ```
+
+  - `bool AlignVariableDeclarations` Only for `AlignConsecutiveDeclarations`. Whether declarations other
+    than function parameters, such as variables, are aligned. Setting it
+    to `false` keeps the names of function parameters aligned, one per
+    line, without aligning consecutive variable declarations.
+
+    ```c++
+    true:
+    void f(int         a,
+           const char *b) {
+      unsigned i;
+      int     *p;
+    }
+
+    false:
+    void f(int         a,
+           const char *b) {
+      unsigned i;
+      int *p;
+    }
     ```
 
   - `bool EnumAssignments` Only for `AlignConsecutiveAssignments`.

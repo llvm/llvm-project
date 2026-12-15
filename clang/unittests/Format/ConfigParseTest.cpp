@@ -349,6 +349,7 @@ TEST(ConfigParseTest, ParsesConfiguration) {
                      /*AcrossComments=*/false, /*AlignCompound=*/false,        \
                      /*AlignFunctionDeclarations=*/true,                       \
                      /*AlignFunctionPointers=*/false,                          \
+                     /*AlignVariableDeclarations=*/true,                       \
                      /*EnumAssignments =*/true, /*PadOperators=*/true}));      \
     CHECK_PARSE(#FIELD ": AcrossEmptyLines", FIELD,                            \
                 FormatStyle::AlignConsecutiveStyle(                            \
@@ -356,6 +357,7 @@ TEST(ConfigParseTest, ParsesConfiguration) {
                      /*AcrossComments=*/false, /*AlignCompound=*/false,        \
                      /*AlignFunctionDeclarations=*/true,                       \
                      /*AlignFunctionPointers=*/false,                          \
+                     /*AlignVariableDeclarations=*/true,                       \
                      /*EnumAssignments =*/true, /*PadOperators=*/true}));      \
     CHECK_PARSE(#FIELD ": AcrossComments", FIELD,                              \
                 FormatStyle::AlignConsecutiveStyle(                            \
@@ -363,6 +365,7 @@ TEST(ConfigParseTest, ParsesConfiguration) {
                      /*AcrossComments=*/true, /*AlignCompound=*/false,         \
                      /*AlignFunctionDeclarations=*/true,                       \
                      /*AlignFunctionPointers=*/false,                          \
+                     /*AlignVariableDeclarations=*/true,                       \
                      /*EnumAssignments =*/true, /*PadOperators=*/true}));      \
     CHECK_PARSE(#FIELD ": AcrossEmptyLinesAndComments", FIELD,                 \
                 FormatStyle::AlignConsecutiveStyle(                            \
@@ -370,6 +373,7 @@ TEST(ConfigParseTest, ParsesConfiguration) {
                      /*AcrossComments=*/true, /*AlignCompound=*/false,         \
                      /*AlignFunctionDeclarations=*/true,                       \
                      /*AlignFunctionPointers=*/false,                          \
+                     /*AlignVariableDeclarations=*/true,                       \
                      /*EnumAssignments =*/true, /*PadOperators=*/true}));      \
     /* For backwards compability, false / true should still parse */           \
     CHECK_PARSE(#FIELD ": false", FIELD,                                       \
@@ -380,6 +384,7 @@ TEST(ConfigParseTest, ParsesConfiguration) {
                      /*AcrossComments=*/false, /*AlignCompound=*/false,        \
                      /*AlignFunctionDeclarations=*/true,                       \
                      /*AlignFunctionPointers=*/false,                          \
+                     /*AlignVariableDeclarations=*/true,                       \
                      /*EnumAssignments =*/true, /*PadOperators=*/true}));      \
                                                                                \
     CHECK_PARSE_NESTED_BOOL(FIELD, Enabled);                                   \
@@ -388,6 +393,7 @@ TEST(ConfigParseTest, ParsesConfiguration) {
     CHECK_PARSE_NESTED_BOOL(FIELD, AlignCompound);                             \
     CHECK_PARSE_NESTED_BOOL(FIELD, AlignFunctionDeclarations);                 \
     CHECK_PARSE_NESTED_BOOL(FIELD, AlignFunctionPointers);                     \
+    CHECK_PARSE_NESTED_BOOL(FIELD, AlignVariableDeclarations);                 \
     CHECK_PARSE_NESTED_BOOL(FIELD, EnumAssignments);                           \
     CHECK_PARSE_NESTED_BOOL(FIELD, PadOperators);                              \
   } while (false)
