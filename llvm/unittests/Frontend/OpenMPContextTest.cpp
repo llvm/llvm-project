@@ -935,6 +935,14 @@ TEST_F(OpenMPContextTest, UserConditionInStrictSubset) {
   C.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
   EXPECT_EQ(Best(C, B), 0);
 
+  // The same holds with the runtime condition first.
+  C.UserCondition = "c";
+  VariantMatchInfo D;
+  D.addTrait(TraitProperty::user_condition_true, "");
+  D.addTrait(TraitProperty::implementation_vendor_llvm, "", &Three);
+  D.addTrait(TraitProperty::device_kind_host, "");
+  EXPECT_EQ(Best(C, D), 0);
+
   // A selector without a condition can be a strict subset of one with a
   // runtime condition.
   VariantMatchInfo G;

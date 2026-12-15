@@ -704,6 +704,7 @@ end subroutine
 ! CHECK:         fir.if %[[CONDB]] {
 ! CHECK-NEXT:      omp.taskwait
 ! CHECK-NEXT:    } else {
+! CHECK-NOT:       omp.taskyield
 ! CHECK:           %[[LOADA:.*]] = fir.load %[[DECLA]]#0
 ! CHECK:           %[[CONDA:.*]] = fir.convert %[[LOADA]] : (!fir.logical<4>) -> i1
 ! CHECK:           fir.if %[[CONDA]] {
@@ -796,14 +797,21 @@ end subroutine
 ! Under match_none, both candidates score 3 and `a` is tested first.
 ! CHECK-LABEL: func.func @_QPtest_distinct_conditions_match_none(
 ! CHECK-SAME:    %[[ARG0:[^,]*]]: !fir.ref<!fir.logical<4>>
+! CHECK-SAME:    %[[ARG1:.*]]: !fir.ref<!fir.logical<4>>
 ! CHECK:         %[[DECLA:.*]]:2 = hlfir.declare %[[ARG0]]
+! CHECK:         %[[DECLB:.*]]:2 = hlfir.declare %[[ARG1]]
 ! CHECK:         %[[LOADA:.*]] = fir.load %[[DECLA]]#0
 ! CHECK:         %[[CONDA:.*]] = fir.convert %[[LOADA]] : (!fir.logical<4>) -> i1
 ! CHECK:         %[[NOTA:.*]] = arith.xori %[[CONDA]]
 ! CHECK:         fir.if %[[NOTA]] {
 ! CHECK-NEXT:      omp.taskyield
 ! CHECK-NEXT:    } else {
-! CHECK:           omp.taskwait
+! CHECK:           %[[LOADB:.*]] = fir.load %[[DECLB]]#0
+! CHECK:           %[[CONDB:.*]] = fir.convert %[[LOADB]] : (!fir.logical<4>) -> i1
+! CHECK:           %[[TRUEB:.*]] = arith.constant true
+! CHECK:           %[[NOTB:.*]] = arith.xori %[[CONDB]], %[[TRUEB]] : i1
+! CHECK:           fir.if %[[NOTB]] {
+! CHECK-NEXT:        omp.taskwait
 ! CHECK:         return
 subroutine test_distinct_conditions_match_none(a, b)
   logical, intent(in) :: a, b
@@ -847,6 +855,28 @@ subroutine test_constant_and_runtime_conditions_match_any(b)
   !$omp & when(user={condition(b)}, device={kind(host)}, &
   !$omp &      implementation={vendor(score(1): llvm), extension(match_any)}: &
   !$omp &      taskwait)
+end subroutine
+
+! Both WHEN clauses score 1. A runtime condition is also different from a
+! constant condition when it comes first, so the first selector isn't a strict
+! subset of the second and `x` is tested first.
+! CHECK-LABEL: func.func @_QPtest_runtime_then_constant_conditions(
+! CHECK-SAME:    %[[ARG0:.*]]: !fir.ref<!fir.logical<4>>
+! CHECK:         %[[DECL:.*]]:2 = hlfir.declare %[[ARG0]]
+! CHECK:         %[[LOAD:.*]] = fir.load %[[DECL]]#0
+! CHECK:         %[[COND:.*]] = fir.convert %[[LOAD]] : (!fir.logical<4>) -> i1
+! CHECK:         fir.if %[[COND]] {
+! CHECK-NEXT:      omp.taskyield
+! CHECK-NEXT:    } else {
+! CHECK-NEXT:      omp.taskwait
+! CHECK-NEXT:    }
+! CHECK-NEXT:    return
+subroutine test_runtime_then_constant_conditions(x)
+  logical, intent(in) :: x
+  !$omp metadirective &
+  !$omp & when(user={condition(x)}: taskyield) &
+  !$omp & when(user={condition(.true.)}, &
+  !$omp &      implementation={vendor(llvm)}: taskwait)
 end subroutine
 
 ! The first and third WHEN clauses are identical, so the first wins the tie, also
