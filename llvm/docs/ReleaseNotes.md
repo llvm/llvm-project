@@ -485,6 +485,7 @@ Makes programs 10x faster by doing Special New Thing.
 
 * Added assembler and code generation support for the `AVX10_V2_AUX`
   instruction set.
+* Added assembler and code generation support for ACE FP16/FP32 outer product instructions (`TOP2PHPS`, `TOP1PS`).
 * AMD Bulldozer CPUs (bdver1/2/3/4) now only vectorize to 128-bit vector widths
   by default to improve multi-threaded performance.
 * The AMX intrinsics that name tile registers (`llvm.x86.tileloadd64`,
