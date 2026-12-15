@@ -6912,6 +6912,7 @@ cc_library(
         "//llvm:AsmParser",
         "//llvm:Core",
         "//llvm:Support",
+        "//llvm:TargetParser",
     ],
 )
 
@@ -11706,6 +11707,7 @@ cc_library(
         ":OpenMPPassIncGen",
         ":OpenMPUtils",
         ":Pass",
+        ":SideEffectInterfaces",
         ":Support",
         ":Transforms",
         "//llvm:Support",

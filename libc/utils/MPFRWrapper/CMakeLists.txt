@@ -11,6 +11,7 @@ if(LIBC_TESTS_CAN_USE_MPFR OR LIBC_TESTS_CAN_USE_MPC)
   add_dependencies(
     libc.utils.MPCommon
     libc.hdr.stdint_proxy
+    libc.src.__support.CPP.algorithm
     libc.src.__support.CPP.string
     libc.src.__support.CPP.string_view
     libc.src.__support.CPP.type_traits

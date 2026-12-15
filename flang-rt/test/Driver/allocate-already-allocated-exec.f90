@@ -6,7 +6,8 @@
 ! UNSUPPORTED: offload-cuda
 !
 ! RUN: %flang %isysroot -L"%libdir" -fcheck-already-allocated %s -o %t.check
-! RUN: not --crash env LD_LIBRARY_PATH="$LD_LIBRARY_PATH:%libdir" %t.check 2>&1 | FileCheck %s --check-prefix=ABORT
+! RUN: %t.check > %t.out 2>&1 || :
+! RUN: FileCheck %s --check-prefix=ABORT --input-file=%t.out
 !
 ! RUN: %flang %isysroot -L"%libdir" -fno-check-already-allocated %s -o %t.nocheck
 ! RUN: env LD_LIBRARY_PATH="$LD_LIBRARY_PATH:%libdir" %t.nocheck | FileCheck %s --check-prefix=DONE

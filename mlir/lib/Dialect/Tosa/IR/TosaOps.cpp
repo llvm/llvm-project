@@ -3647,6 +3647,21 @@ LogicalResult tosa::ResizeOp::verify() {
       getMode() != ResizeMode::NEAREST_NEIGHBOR)
     return emitOpError("requires NEAREST_NEIGHBOR mode for block scaled input");
 
+  const auto inputType = dyn_cast<RankedTensorType>(getInput().getType());
+  const auto outputType = dyn_cast<RankedTensorType>(getOutput().getType());
+  if (!inputType || !outputType)
+    return success();
+
+  // Resize preserves batch and channel sizes, even when other dimensions are
+  // dynamic.
+  int64_t batch = inputType.getDimSize(0);
+  int64_t channels = inputType.getDimSize(3);
+  if (failed(tryUpdateDimOrFailure(*this, batch, outputType.getDimSize(0),
+                                   "output", "batch")) ||
+      failed(tryUpdateDimOrFailure(*this, channels, outputType.getDimSize(3),
+                                   "output", "channels")))
+    return failure();
+
   return success();
 }
 

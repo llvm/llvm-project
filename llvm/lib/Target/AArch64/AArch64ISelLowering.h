@@ -911,8 +911,8 @@ private:
   bool shouldRemoveExtendFromGSIndex(SDValue Extend, EVT DataVT) const override;
   bool isVectorLoadExtDesirable(SDValue ExtVal) const override;
   LegalizeAction getCustomLoadAction(EVT ValVT, EVT MemVT, Align Alignment,
-                                     unsigned AddrSpace, unsigned ExtType,
-                                     bool Atomic) const override;
+                                     unsigned AddrSpace,
+                                     unsigned ExtType) const override;
   bool isUsedByReturnOnly(SDNode *N, SDValue &Chain) const override;
   bool mayBeEmittedAsTailCall(const CallInst *CI) const override;
   bool getIndexedAddressParts(SDNode *N, SDNode *Op, SDValue &Base,

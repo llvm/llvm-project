@@ -837,7 +837,7 @@ public:
         : UserTE(UserTE), EdgeIdx(EdgeIdx) {}
     /// The user TreeEntry.
     TreeEntry *UserTE = nullptr;
-    /// The operand index of the use.
+    /// The operand index of the use, or a unique index of a root with no user.
     unsigned EdgeIdx = UINT_MAX;
 #ifndef NDEBUG
     friend inline raw_ostream &operator<<(raw_ostream &OS,
@@ -3508,8 +3508,7 @@ private:
       Shared.MustGather.insert_range(VL);
     }
 
-    if (UserTreeIdx.UserTE)
-      Last->UserTreeIndex = UserTreeIdx;
+    Last->UserTreeIndex = UserTreeIdx;
     return Last;
   }
 
@@ -6999,14 +6998,20 @@ BoUpSLP::LoadsState BoUpSLP::canVectorizeLoads(
         case LoadsState::Gather:
           llvm_unreachable("Gathers are not added to States");
         }
-        SmallVector<int> ShuffleMask(VL.size());
-        const unsigned SliceIdx = SliceStart / VF;
-        for (int Idx : seq<int>(VL.size()))
-          ShuffleMask[Idx] = Idx / VF == SliceIdx ? VL.size() + Idx % VF : Idx;
-        if (SliceStart > 0)
-          VecLdCost +=
-              getShuffleCost(TTI, TTI::SK_InsertSubvector, VecTy, CostKind,
-                             ShuffleMask, SliceStart, SubVecTy);
+        if (SliceStart == 0)
+          continue;
+        const unsigned Scale = getNumElements(ScalarTy);
+        const unsigned VecVF = VL.size() * Scale;
+        const unsigned SubVecVF = SliceVF * Scale;
+        const unsigned InsertIndex = SliceStart * Scale;
+        SmallVector<int> ShuffleMask(VecVF);
+        std::iota(ShuffleMask.begin(), ShuffleMask.end(), 0);
+        std::iota(std::next(ShuffleMask.begin(), InsertIndex),
+                  std::next(ShuffleMask.begin(), InsertIndex + SubVecVF),
+                  VecVF);
+        VecLdCost +=
+            getShuffleCost(TTI, TTI::SK_InsertSubvector, VecTy, CostKind,
+                           ShuffleMask, InsertIndex, SubVecTy);
       }
       // If masked gather cost is higher - better to vectorize, so
       // consider it as a gather node. It will be better estimated
@@ -12413,7 +12418,8 @@ void BoUpSLP::tryToVectorizeSplatGatheredScalars() {
       if (!Analysis.buildInstructionsState(Group.getArrayRef(), *this))
         continue;
       unsigned PrevSize = Candidate.VectorizableTree.size();
-      buildTreeRec(Group.getArrayRef(), 0, EdgeInfo());
+      // Copyable schedule data is keyed by edge, so each root needs its own.
+      buildTreeRec(Group.getArrayRef(), 0, EdgeInfo(nullptr, PrevSize));
       if (PrevSize == Candidate.VectorizableTree.size())
         continue;
       TreeEntry *NewRoot = Candidate.VectorizableTree[PrevSize].get();
@@ -31877,7 +31883,7 @@ bool SLPVectorizerPass::runImpl(Function &F, ScalarEvolution *SE_,
                                 AssumptionCache *AC_, DemandedBits *DB_,
                                 OptimizationRemarkEmitter *ORE_) {
   Opts = &getVectorizeOptions(F);
-  if (!Opts->vectorize_slp)
+  if (!Opts->vectorize_slp || F.hasMetadata("llvm.slp.disable"))
     return false;
   SE = SE_;
   TTI = TTI_;
