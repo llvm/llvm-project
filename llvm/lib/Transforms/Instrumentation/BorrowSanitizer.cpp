@@ -13,7 +13,7 @@
 /// BorrowSanitizer tracks two-word pointer provenance (a borrow tag and an
 /// allocation metadata pointer) through shadow memory, TLS parameter arrays,
 /// and a per-thread shadow stack, emitting runtime checks on memory accesses
-/// and lowering `llvm.bsan.retag.{reg,mem}` intrinsics.
+/// and lowering `llvm.borsan.retag.{reg,mem}` intrinsics.
 ///
 /// More details: https://borrowsanitizer.com/
 ///
@@ -23,7 +23,7 @@
 
 using namespace llvm;
 
-#define DEBUG_TYPE "bsan"
+#define DEBUG_TYPE "borsan"
 
 PreservedAnalyses BorrowSanitizerPass::run(Module &M,
                                            ModuleAnalysisManager &MAM) {
