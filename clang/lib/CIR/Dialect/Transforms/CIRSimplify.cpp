@@ -6,7 +6,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "PassDetail.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/IR/Block.h"
 #include "mlir/IR/Dominance.h"
@@ -22,10 +21,8 @@
 using namespace mlir;
 using namespace cir;
 
-namespace mlir {
 #define GEN_PASS_DEF_CIRSIMPLIFY
 #include "clang/CIR/Dialect/Passes.h.inc"
-} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Rewrite patterns
@@ -108,8 +105,7 @@ struct SimplifyConstantLoad final : public OpRewritePattern<LoadOp> {
 
   LogicalResult matchAndRewrite(LoadOp op,
                                 PatternRewriter &rewriter) const override {
-    // Volatile or atomic loads should not be simplified.
-    if (op.getIsVolatile() || op.getMemOrder())
+    if (op.isVolatileOrAtomic())
       return mlir::failure();
 
     auto allocaOp = op.getAddr().getDefiningOp<cir::AllocaOp>();
@@ -120,7 +116,7 @@ struct SimplifyConstantLoad final : public OpRewritePattern<LoadOp> {
         findDominatingInitOp(allocaOp, op, domInfo.getDominanceInfo());
     if (!initStoreOp)
       return mlir::failure();
-    if (initStoreOp.getIsVolatile() || initStoreOp.getMemOrder()) {
+    if (initStoreOp.isVolatileOrAtomic()) {
       // We intentionally act conservatively here and we don't want to simplify
       // the load if the corresponding store is either volatile or atomic.
       return mlir::failure();

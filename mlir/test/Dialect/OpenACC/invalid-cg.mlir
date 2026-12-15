@@ -49,6 +49,19 @@ func.func @compute_region_inherent_attr_in_attr_dict() {
 
 // -----
 
+func.func @compute_region_nested() {
+  acc.compute_region {
+    // expected-error@+1 {{'acc.compute_region' op cannot be nested inside another acc.compute_region}}
+    acc.compute_region {
+      acc.yield
+    } <{origin = "acc.parallel"}>
+    acc.yield
+  } <{origin = "acc.parallel"}>
+  return
+}
+
+// -----
+
 func.func @reduction_accumulate_invalid_operator() {
   %partial = arith.constant 1.0 : f32
   %private = memref.alloca() : memref<f32>

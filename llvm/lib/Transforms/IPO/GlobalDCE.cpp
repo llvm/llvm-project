@@ -182,23 +182,29 @@ void GlobalDCEPass::ScanVTables(Module &M) {
 
 void GlobalDCEPass::ScanVTableLoad(Function *Caller, Metadata *TypeId,
                                    uint64_t CallOffset) {
-  for (const auto &VTableInfo : TypeIdMap[TypeId]) {
-    GlobalVariable *VTable = VTableInfo.first;
-    uint64_t VTableOffset = VTableInfo.second;
+  Module &M = *Caller->getParent();
+
+  for (const auto &[VTable, VTableOffset] : TypeIdMap[TypeId]) {
+    uint64_t SlotOffset = VTableOffset + CallOffset;
 
     Constant *Ptr =
-        getPointerAtOffset(VTable->getInitializer(), VTableOffset + CallOffset,
-                           *Caller->getParent(), VTable);
+        getPointerAtOffset(VTable->getInitializer(), SlotOffset, M, VTable);
     if (!Ptr) {
-      LLVM_DEBUG(dbgs() << "can't find pointer in vtable!\n");
-      VFESafeVTables.erase(VTable);
+      // A slot that is NULL does not reference a function, so there is nothing
+      // to keep alive. We can still perform VFE on this vtable.
+      if (!isNullVTableSlot(VTable, SlotOffset, M)) {
+        LLVM_DEBUG(dbgs() << "can't find pointer in vtable!\n");
+        VFESafeVTables.erase(VTable);
+      }
       continue;
     }
 
     auto Callee = dyn_cast<Function>(Ptr->stripPointerCasts());
     if (!Callee) {
-      LLVM_DEBUG(dbgs() << "vtable entry is not function pointer!\n");
-      VFESafeVTables.erase(VTable);
+      if (!isNullVTableSlot(VTable, SlotOffset, M)) {
+        LLVM_DEBUG(dbgs() << "vtable entry is not function pointer!\n");
+        VFESafeVTables.erase(VTable);
+      }
       continue;
     }
 
@@ -280,6 +286,14 @@ void GlobalDCEPass::AddVirtualFunctionDependencies(Module &M) {
 
 PreservedAnalyses GlobalDCEPass::run(Module &M, ModuleAnalysisManager &MAM) {
   bool Changed = false;
+
+  // Only the analyses of the deleted functions need to be cleared.
+  FunctionAnalysisManager *FAM = nullptr;
+  if (MAM.isPassRegistered<FunctionAnalysisManagerModuleProxy>()) {
+    if (auto *FAMProxy =
+            MAM.getCachedResult<FunctionAnalysisManagerModuleProxy>(M))
+      FAM = &FAMProxy->getManager();
+  }
 
   // The algorithm first computes the set L of global variables that are
   // trivially live.
@@ -402,6 +416,8 @@ PreservedAnalyses GlobalDCEPass::run(Module &M, ModuleAnalysisManager &MAM) {
   for (Function &F : M)
     if (!AliveGlobals.count(&F)) {
       DeadFunctions.push_back(&F);         // Keep track of dead globals
+      if (FAM)
+        FAM->clear(F, F.getName());
       if (!F.isDeclaration())
         F.deleteBody();
     }
@@ -475,9 +491,13 @@ PreservedAnalyses GlobalDCEPass::run(Module &M, ModuleAnalysisManager &MAM) {
   TypeIdMap.clear();
   VFESafeVTables.clear();
 
-  if (Changed)
-    return PreservedAnalyses::none();
-  return PreservedAnalyses::all();
+  if (!Changed)
+    return PreservedAnalyses::all();
+
+  PreservedAnalyses PA;
+  PA.preserve<FunctionAnalysisManagerModuleProxy>();
+  PA.preserveSet<AllAnalysesOn<Function>>();
+  return PA;
 }
 
 void GlobalDCEPass::printPipeline(

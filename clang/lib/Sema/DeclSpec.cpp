@@ -1436,7 +1436,7 @@ void DeclSpec::CheckTypeSpec(Sema &S, const PrintingPolicy &Policy) {
       TypeSpecType == TST_auto)
     S.Diag(TSTLoc, diag::ext_auto_type_specifier) << /*C++*/ 0;
   if (S.getLangOpts().HLSL &&
-      S.getLangOpts().getHLSLVersion() < LangOptions::HLSL_202y &&
+      S.getLangOpts().getHLSLVersion() < LangOptions::HLSL_202x &&
       TypeSpecType == TST_auto)
     S.Diag(TSTLoc, diag::ext_hlsl_auto_type_specifier) << /*HLSL*/ 1;
   if (S.getLangOpts().CPlusPlus && !S.getLangOpts().CPlusPlus11 &&
@@ -1448,9 +1448,13 @@ void DeclSpec::CheckTypeSpec(Sema &S, const PrintingPolicy &Policy) {
   else if (TypeSpecType == TST_char16 || TypeSpecType == TST_char32)
     S.Diag(TSTLoc, diag::warn_cxx98_compat_unicode_type)
       << (TypeSpecType == TST_char16 ? "char16_t" : "char32_t");
-  if (getConstexprSpecifier() == ConstexprSpecKind::Constexpr)
-    S.Diag(ConstexprLoc, diag::warn_cxx98_compat_constexpr);
-  else if (getConstexprSpecifier() == ConstexprSpecKind::Consteval)
+  if (getConstexprSpecifier() == ConstexprSpecKind::Constexpr) {
+    if (S.getLangOpts().HLSL &&
+        S.getLangOpts().getHLSLVersion() < LangOptions::HLSL_202x)
+      S.Diag(ConstexprLoc, diag::ext_hlsl_constexpr);
+    else
+      S.Diag(ConstexprLoc, diag::warn_cxx98_compat_constexpr);
+  } else if (getConstexprSpecifier() == ConstexprSpecKind::Consteval)
     S.Diag(ConstexprLoc, diag::warn_cxx20_compat_consteval);
   else if (getConstexprSpecifier() == ConstexprSpecKind::Constinit)
     S.Diag(ConstexprLoc, diag::warn_cxx20_compat_constinit);

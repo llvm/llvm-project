@@ -696,4 +696,75 @@ exit:
   ret i32 %acc.next
 }
 
+; Header PHIs that are affine recurrences of the loop differing only by
+; constants can be rewritten by LSR in terms of a single induction variable.
+; Vectorizing them loses this benefit, which is accounted for in the cost of
+; the PHI node.
+
+; The offset is a legal add immediate, so LSR can share one induction variable
+; and vectorizing the PHIs is not profitable.
+define void @iv2_i64_foldable_offset(ptr %out, i64 %n) {
+; CHECK-LABEL: define void @iv2_i64_foldable_offset(
+; CHECK-SAME: ptr [[OUT:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <2 x i64> [ <i64 0, i64 1>, %[[ENTRY]] ], [ [[TMP1:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    store <2 x i64> [[TMP0]], ptr [[OUT]], align 8
+; CHECK-NEXT:    [[TMP1]] = add <2 x i64> [[TMP0]], splat (i64 64)
+; CHECK-NEXT:    [[N0:%.*]] = extractelement <2 x i64> [[TMP1]], i64 0
+; CHECK-NEXT:    [[C:%.*]] = icmp slt i64 [[N0]], [[N]]
+; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+loop:
+  %i0 = phi i64 [ 0, %entry ], [ %n0, %loop ]
+  %i1 = phi i64 [ 1, %entry ], [ %n1, %loop ]
+  %p1 = getelementptr i64, ptr %out, i64 1
+  store i64 %i0, ptr %out
+  store i64 %i1, ptr %p1
+  %n0 = add i64 %i0, 64
+  %n1 = add i64 %i1, 64
+  %c = icmp slt i64 %n0, %n
+  br i1 %c, label %loop, label %exit
+exit:
+  ret void
+}
+
+; The offset is not a legal add immediate, so there is no LSR benefit to lose
+; and the PHIs are vectorized.
+define void @iv2_i64_non_foldable_offset(ptr %out, i64 %n) {
+; CHECK-LABEL: define void @iv2_i64_non_foldable_offset(
+; CHECK-SAME: ptr [[OUT:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <2 x i64> [ <i64 0, i64 8589934592>, %[[ENTRY]] ], [ [[TMP1:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    store <2 x i64> [[TMP0]], ptr [[OUT]], align 8
+; CHECK-NEXT:    [[TMP1]] = add <2 x i64> [[TMP0]], splat (i64 64)
+; CHECK-NEXT:    [[TMP2:%.*]] = extractelement <2 x i64> [[TMP1]], i64 0
+; CHECK-NEXT:    [[C:%.*]] = icmp slt i64 [[TMP2]], [[N]]
+; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+loop:
+  %i0 = phi i64 [ 0, %entry ], [ %n0, %loop ]
+  %i1 = phi i64 [ 8589934592, %entry ], [ %n1, %loop ]
+  %p1 = getelementptr i64, ptr %out, i64 1
+  store i64 %i0, ptr %out
+  store i64 %i1, ptr %p1
+  %n0 = add i64 %i0, 64
+  %n1 = add i64 %i1, 64
+  %c = icmp slt i64 %n0, %n
+  br i1 %c, label %loop, label %exit
+exit:
+  ret void
+}
+
 declare void @use(ptr)

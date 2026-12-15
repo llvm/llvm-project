@@ -1,8 +1,8 @@
 ; Test that ASan runs with the new pass manager
-; RUN: %clang_cc1 -triple x86_64-unknown-unknown -emit-llvm -o - -fsanitize=address %s | FileCheck %s
-; RUN: %if cir-enabled %{ %clang_cc1 -fclangir -triple x86_64-unknown-unknown -emit-llvm -o - -fsanitize=address %s | FileCheck %s %}
-; RUN: %clang_cc1 -triple x86_64-unknown-unknown -emit-llvm -o - -O1 -fsanitize=address %s | FileCheck %s
-; RUN: %if cir-enabled %{ %clang_cc1 -fclangir -triple x86_64-unknown-unknown -emit-llvm -o - -O1 -fsanitize=address %s | FileCheck %s %}
+; RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm -o - -fsanitize=address %s | FileCheck %s
+; RUN: %if cir-enabled %{ %clang_cc1 -fclangir -triple x86_64-unknown-linux-gnu -emit-llvm -o - -fsanitize=address %s | FileCheck %s %}
+; RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm -o - -O1 -fsanitize=address %s | FileCheck %s
+; RUN: %if cir-enabled %{ %clang_cc1 -fclangir -triple x86_64-unknown-linux-gnu -emit-llvm -o - -O1 -fsanitize=address %s | FileCheck %s %}
 
 ; CHECK-DAG: @llvm.global_ctors = {{.*}}@asan.module_ctor
 
@@ -14,11 +14,10 @@ entry:
 
 ; CHECK: __asan_init
 
+; CHECK-DAG: declare void @__asan_version_mismatch_check_v8()
 ; CHECK-DAG: define internal void @asan.module_ctor() #[[#]] {
 ; CHECK:       {{.*}} call void @__asan_init()
 ; CHECK:       {{.*}} call void @__asan_version_mismatch_check_v8()
 ; CHECK:       ret void
 ; CHECK:     }
-
-; CHECK-DAG: __asan_version_mismatch_check_v8
 

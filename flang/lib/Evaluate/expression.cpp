@@ -160,6 +160,10 @@ bool LogicalOperation::operator==(const LogicalOperation &that) const {
   return logicalOperator == that.logicalOperator && Base::operator==(that);
 }
 
+bool ComplexComponent::operator==(const ComplexComponent &that) const {
+  return isImaginaryPart == that.isImaginaryPart && Base::operator==(that);
+}
+
 template <typename A>
 bool Relational<A>::operator==(const Relational &that) const {
   return opr == that.opr && Base::operator==(that);
@@ -194,6 +198,7 @@ bool ArrayConstructorValues<R>::operator==(
 
 auto ArrayConstructor<Type<TypeCategory::Character>>::set_LEN(
     Expr<SubscriptInteger> &&len) -> ArrayConstructor & {
+  CHECK(IsSubscriptIntegerKind(len));
   length_.emplace(std::move(len));
   return *this;
 }

@@ -106,6 +106,8 @@ bool IsStructureComponent(const Symbol &sym);
 bool IsPrivatizable(const Symbol &sym);
 bool IsVarOrFunctionRef(const MaybeExpr &expr);
 
+bool IsCoindexedObject(const parser::OmpObject &object);
+
 bool IsWholeAssumedSizeArray(const parser::OmpObject &object);
 
 bool IsExtendedListItem(
@@ -123,6 +125,10 @@ std::optional<bool> IsSubstringAndValidate(
 bool IsArrayElement(const parser::OmpObject &object, SemanticsContext *semaCtx);
 
 const Symbol *GetHostSymbol(const Symbol &sym);
+
+// Could a value of type "actual" be passed to a function taking the type
+// of "formal". This is not symmetric.
+bool IsTypeCompatible(const DeclTypeSpec &formal, const DeclTypeSpec &actual);
 
 // Resolve a user-defined reduction visible in scope under the mangled name
 // mangledName (e.g. "op.myop." for operator(.myop.), or a named reduction).
@@ -258,6 +264,13 @@ private:
   std::string features_;
 };
 
+/// Append the construct traits contributed by \p directive.
+///
+/// Combined and composite directives contribute their leaf constructs in
+/// source order. Informational directives do not contribute.
+void AppendDirectiveContextTraits(llvm::omp::Directive directive,
+    llvm::SmallVectorImpl<llvm::omp::TraitProperty> &constructTraits);
+
 struct MetadirectiveCandidate {
   MetadirectiveCandidate(const parser::OmpDirectiveSpecification *spec,
       llvm::omp::VariantMatchInfo vmi, bool isExplicit,
@@ -377,6 +390,10 @@ struct OmpErrorArgs {
 OmpErrorArgs GetErrorDirectiveArgs(
     const parser::OmpDirectiveSpecification &spec);
 OmpErrorArgs GetErrorDirectiveArgs(const parser::OmpErrorDirective &errDir);
+
+bool IsExecutableDirective(const parser::OmpDirectiveSpecification &spec);
+bool IsActiveNoOpenMPAssumption(
+    const parser::OmpDirectiveSpecification &spec, SemanticsContext &context);
 
 inline bool IsDoConcurrentLegal(llvm::omp::Version version) {
   // DO CONCURRENT is allowed (as an alternative to a Canonical Loop Nest)
