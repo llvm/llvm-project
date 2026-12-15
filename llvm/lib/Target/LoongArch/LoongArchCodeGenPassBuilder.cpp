@@ -131,7 +131,7 @@ void LoongArchCodeGenPassBuilder::addMachineLateOptimization(
 }
 
 void LoongArchCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
-  if (getOptLevel() != CodeGenOptLevel::None &&
+  if (getOptLevel() >= CodeGenOptLevel::Default &&
       getTM().getCLOpts().machine_copy_prop)
     addMachineFunctionPass(MachineCopyPropagationPass(true), PMW);
   if (getOptLevel() >= CodeGenOptLevel::Default)
