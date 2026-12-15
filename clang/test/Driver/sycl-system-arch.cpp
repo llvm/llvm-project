@@ -54,8 +54,9 @@
 // RUN:   -c %s 2>&1 | FileCheck -check-prefix=NO-INTEL-GPU %s
 // NO-INTEL-GPU: error: cannot determine spirv64 architecture: No Intel GPU detected in the system
 
-/// Intel GPU names need a plain SPIR-V target, so the detected xe-pvc is
-/// rejected for spirv64-intel, as it is when given directly.
+/// --offload-arch=native is replaced by the detected GPU names, which are then
+/// checked like names given directly. An Intel GPU name needs a plain SPIR-V
+/// target, so the detected xe-pvc is rejected for spirv64-intel.
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-intel --offload-arch=native \
 // RUN:   --offload-arch-tool=%t/offload_arch_sm_70_gfx906_gfx90a_xe_pvc \
