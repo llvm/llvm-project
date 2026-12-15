@@ -1,45 +1,57 @@
 <!DOCTYPE html>
-<html>
+<html lang="en-US">
 {{>HeadPartial}}
 <body>
-    <header>
-        {{>NavbarPartial}}
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <header class="mobile-header">
+        <button type="button" class="mobile-menu-toggle" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="sidebar">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="3" y1="6" x2="21" y2="6"></line>
+                <line x1="3" y1="12" x2="21" y2="12"></line>
+                <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+        </button>
+        <span class="mobile-header-title">{{#ProjectName}}{{ProjectName}}{{/ProjectName}}{{^ProjectName}}Documentation{{/ProjectName}}</span>
     </header>
-    <main>
-        <div class="container">
-            <div class="sidebar">
-                <h2>{{ProjectName}}</h2>
-                <ul>
-                    <li>
-                        <details open>
-                            <summary class="sidebar-section">
-                                <a class="sidebar-item" href="#Index">Index</a>
-                            </summary>
-                            <ul>
-                                {{#Index}}
-                                <li class="sidebar-item-container">
-                                    <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
-                                </li>
-                                {{/Index}}
-                            </ul>
-                        </details>
-                    </li>
-                </ul>
-            </div>
-            <div class="resizer" id="resizer"></div>
-            <div class="content">
-                <section id="Index" class="section-container">
-                    <h2>Index</h2>
-                    {{#Index}}
-                    <div>
-                        <a href="{{#Path}}{{Path}}/{{/Path}}{{Name}}/index.html">
-                            <pre><code id="{{USR}}" class="language-cpp code-clang-doc">namespace {{Name}}</code></pre>
-                        </a>
-                    </div>
-                    {{/Index}}
-                </section>
-            </div>
-        </div>
-    </main>
+    <div class="sidebar-backdrop" aria-hidden="true"></div>
+    <div class="layout">
+        <nav id="sidebar" class="sidebar" aria-label="Page navigation">
+            {{>NavbarPartial}}
+            <div class="sidebar-title">{{#ProjectName}}{{ProjectName}}{{/ProjectName}}{{^ProjectName}}Index{{/ProjectName}}</div>
+            <ul>
+                <li>
+                    <details open>
+                        <summary class="sidebar-section">Index</summary>
+                        <ul>
+                            {{#Index}}
+                            <li class="sidebar-item-container">
+                                <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
+                            </li>
+                            {{/Index}}
+                        </ul>
+                    </details>
+                </li>
+            </ul>
+        </nav>
+        <div class="resizer" id="resizer" aria-hidden="true"></div>
+        <main id="main-content" class="content" tabindex="-1">
+            <section id="Index" class="section-container">
+                <h1 class="hero__title-large">{{#ProjectName}}{{ProjectName}} {{/ProjectName}}Index</h1>
+                {{#Index}}
+                <div>
+                    <a href="{{#Path}}{{Path}}/{{/Path}}{{Name}}/index.html">
+                        <pre><code id="{{USR}}" class="language-cpp code-clang-doc">namespace {{Name}}</code></pre>
+                    </a>
+                </div>
+                {{/Index}}
+            </section>
+        </main>
+        <aside class="toc-sidebar" aria-label="On this page">
+            <div class="toc-title">On this page</div>
+            <ul class="toc-list">
+                <li><a href="#Index">Index</a></li>
+            </ul>
+        </aside>
+    </div>
 </body>
 </html>

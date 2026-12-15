@@ -1,4 +1,4 @@
-// RUN: mlir-opt -split-input-file -convert-complex-to-spirv %s | FileCheck %s
+// RUN: mlir-opt --split-input-file --convert-complex-to-spirv %s | FileCheck %s
 
 func.func @create_complex(%real: f32, %imag: f32) -> complex<f32> {
   %0 = complex.create %real, %imag : complex<f32>

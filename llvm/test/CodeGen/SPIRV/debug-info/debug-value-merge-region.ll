@@ -11,22 +11,22 @@
 ; non-debug meta instruction that emits no SPIR-V. It must not hide the merge
 ; when the records choose their output anchor.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[CONDNAME:%[0-9]+]] = OpString "condition"
-; CHECK-DAG: [[SLOTNAME:%[0-9]+]] = OpString "slot"
-; CHECK-DAG: [[CONDVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[CONDNAME]]
-; CHECK-DAG: [[SLOTVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[SLOTNAME]]
-; CHECK-DAG: [[EXPR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugExpression{{ *$}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#CONDNAME:]] = OpString "condition"
+; CHECK-DAG: %[[#SLOTNAME:]] = OpString "slot"
+; CHECK-DAG: %[[#CONDVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#CONDNAME]]
+; CHECK-DAG: %[[#SLOTVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#SLOTNAME]]
+; CHECK-DAG: %[[#EXPR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugExpression{{ *$}}
 
 ; The merge path emits both records while visiting the merge and relies on each
 ; record's own visit emitting nothing, so the counts are pinned: a second copy
 ; of either one has to fail.
-; CHECK: [[SLOT:%[0-9]+]] = OpVariable
-; CHECK: [[CMP:%[0-9]+]] = OpSLessThan
-; CHECK-COUNT-1: OpExtInst [[VOID]] [[EXT]] DebugValue [[CONDVAR]] [[CMP]] [[EXPR]]{{ *$}}
+; CHECK: %[[#SLOT:]] = OpVariable
+; CHECK: %[[#CMP:]] = OpSLessThan
+; CHECK-COUNT-1: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#CONDVAR]] %[[#CMP]] %[[#EXPR]]{{ *$}}
 ; CHECK-NOT: DebugValue
-; CHECK-COUNT-1: OpExtInst [[VOID]] [[EXT]] DebugDeclare [[SLOTVAR]] [[SLOT]] [[EXPR]]{{ *$}}
+; CHECK-COUNT-1: OpExtInst %[[#VOID]] %[[#EXT]] DebugDeclare %[[#SLOTVAR]] %[[#SLOT]] %[[#EXPR]]{{ *$}}
 ; CHECK-NOT: DebugDeclare
 ; CHECK: OpSelectionMerge
 ; CHECK-NEXT: OpBranchConditional

@@ -119,13 +119,13 @@ CompilerType ValueObjectMemory::GetCompilerTypeImpl() {
   return m_compiler_type;
 }
 
-ConstString ValueObjectMemory::GetTypeName() {
+std::string ValueObjectMemory::GetTypeName() {
   if (m_type_sp)
     return m_type_sp->GetName();
   return m_compiler_type.GetTypeName();
 }
 
-ConstString ValueObjectMemory::GetDisplayTypeName() {
+std::string ValueObjectMemory::GetDisplayTypeName() {
   if (m_type_sp)
     return m_type_sp->GetForwardCompilerType().GetDisplayTypeName();
   return m_compiler_type.GetDisplayTypeName();

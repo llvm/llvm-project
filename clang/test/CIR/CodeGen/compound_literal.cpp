@@ -41,7 +41,7 @@ int foo() {
 // LLVM-OGCG-LABEL: define internal void @__cxx_global_var_init()
 // LLVM-OGCG:   %[[IDX:.*]] = load i32, ptr @g, align 4
 // LLVM-OGCG:   %[[IDX64:.*]] = sext i32 %[[IDX]] to i64
-// LLVM-OGCG:   %[[ELEM:.*]] = getelementptr inbounds [3 x i32], ptr @.compoundliteral, i64 0, i64 %[[IDX64]]
+// LLVM-OGCG:   %[[ELEM:.*]] = getelementptr inbounds [4 x i8], ptr @.compoundliteral, i64 %[[IDX64]]
 // LLVM-OGCG:   %[[VAL:.*]] = load i32, ptr %[[ELEM]], align 4
 // LLVM-OGCG:   store i32 %[[VAL]], ptr @y, align 4
 
@@ -51,9 +51,9 @@ int foo() {
 // CIR:   %{{.*}} = cir.get_global @".compoundliteral.1" : !cir.ptr<!cir.array<!s32i x 2>>
 
 // LLVM-OGCG-LABEL: define {{.*}} @_ZN1AC2Ev
-// LLVM-OGCG:   %{{.*}} = getelementptr inbounds [2 x i32], ptr @.compoundliteral.1, i64 0, i64 %{{.*}}
+// LLVM-OGCG:   %{{.*}} = getelementptr inbounds [4 x i8], ptr @.compoundliteral.1, i64 %{{.*}}
 // LLVM-OGCG-LABEL: define {{.*}} @_ZN1AC2Ei
-// LLVM-OGCG:   %{{.*}} = getelementptr inbounds [2 x i32], ptr @.compoundliteral.1, i64 0, i64 %{{.*}}
+// LLVM-OGCG:   %{{.*}} = getelementptr inbounds [4 x i8], ptr @.compoundliteral.1, i64 %{{.*}}
 
 // CIR-LABEL: cir.func {{.*}} @_Z3foov()
 // CIR: %[[RET:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!s32i>

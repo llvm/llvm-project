@@ -206,3 +206,12 @@ void array_designator() {
   // CHECK-FIXES-NEXT:     .n = 1,
   // CHECK-FIXES-NEXT:   };
 }
+
+void single_designator_multi_line() {
+  S s1{.x = 1 +
+            2};
+  N n = {.a = {.x = 1,
+               .y = 2}};
+  // CHECK-MESSAGES: :[[@LINE-1]]:22: warning: initializer list should have a trailing comma
+  // CHECK-FIXES: .y = 2,}};
+}

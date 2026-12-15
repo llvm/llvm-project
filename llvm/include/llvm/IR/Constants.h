@@ -783,12 +783,12 @@ public:
   /// stored densely in memory, not with things like i42 or x86_f80.
   LLVM_ABI static bool isElementTypeCompatible(Type *Ty);
 
-  /// If this is a sequential container of integers (of any size), return the
-  /// specified element in the low bits of a uint64_t.
+  /// Return the specified element in the low bits of a uint64_t.
+  /// Floating-point elements are returned as their bit pattern.
   LLVM_ABI uint64_t getElementAsInteger(uint64_t i) const;
 
-  /// If this is a sequential container of integers (of any size), return the
-  /// specified element as an APInt.
+  /// Return the specified element as an APInt.
+  /// Floating-point elements are returned as their bit pattern.
   LLVM_ABI APInt getElementAsAPInt(uint64_t i) const;
 
   /// If this is a sequential container of floating point type, return the
