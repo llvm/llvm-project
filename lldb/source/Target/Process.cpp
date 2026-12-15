@@ -1685,8 +1685,8 @@ Process::BreakpointUpdateBatch::~BreakpointUpdateBatch() {
     return;
   std::unique_lock<std::recursive_mutex> guard(
       m_process_sp->m_delayed_breakpoints_mutex);
-  assert(m_process_sp->m_breakpoint_batch_count > 0);
-  if (--m_process_sp->m_breakpoint_batch_count > 0)
+  assert(m_process_sp->m_breakpoint_batch_count != 0);
+  if (--m_process_sp->m_breakpoint_batch_count != 0)
     return;
   guard.unlock();
   // A stopped process applies the collected updates when it resumes, if the
@@ -1706,7 +1706,7 @@ llvm::Error Process::ExecuteBreakpointSiteAction(BreakpointSite &site,
   // Keep the lock while deciding whether to enqueue the action, so that a batch
   // cannot end in between and leave the action unsent.
   std::unique_lock<std::recursive_mutex> guard(m_delayed_breakpoints_mutex);
-  bool in_batch = m_breakpoint_batch_count > 0;
+  bool in_batch = m_breakpoint_batch_count != 0;
 
   // Breakpoints immediately affect running processes, so do not delay them,
   // unless inside a batch, which applies all collected updates at once when it
