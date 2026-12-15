@@ -268,3 +268,64 @@ define <2 x i64> @umulh_v2i64(<2 x i64> %a0, <2 x i64> %a1) nounwind {
   ret <2 x i64> %res
 }
 
+define <2 x i32> @umulh_v2i32_pow2_with_one(<2 x i32> %a0) nounwind {
+; SSE-LABEL: umulh_v2i32_pow2_with_one:
+; SSE:       # %bb.0:
+; SSE-NEXT:    psrld $31, %xmm0
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: umulh_v2i32_pow2_with_one:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpsrlvd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; AVX-NEXT:    retq
+;
+; X86-LABEL: umulh_v2i32_pow2_with_one:
+; X86:       # %bb.0:
+; X86-NEXT:    psrld $31, %xmm0
+; X86-NEXT:    retl
+  %res = call <2 x i32> @llvm.umulh.v2i32(<2 x i32> %a0, <2 x i32> <i32 1, i32 2>)
+  ret <2 x i32> %res
+}
+
+define <4 x i32> @umulh_v4i32_pow2_with_one(<4 x i32> %a0) nounwind {
+; SSE2-LABEL: umulh_v4i32_pow2_with_one:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    movdqa %xmm0, %xmm1
+; SSE2-NEXT:    psrld $29, %xmm1
+; SSE2-NEXT:    movdqa %xmm0, %xmm2
+; SSE2-NEXT:    psrld $30, %xmm2
+; SSE2-NEXT:    punpckhqdq {{.*#+}} xmm2 = xmm2[1],xmm1[1]
+; SSE2-NEXT:    psrld $31, %xmm0
+; SSE2-NEXT:    shufps {{.*#+}} xmm0 = xmm0[0,1],xmm2[0,3]
+; SSE2-NEXT:    retq
+;
+; SSE42-LABEL: umulh_v4i32_pow2_with_one:
+; SSE42:       # %bb.0:
+; SSE42-NEXT:    movdqa %xmm0, %xmm1
+; SSE42-NEXT:    psrld $29, %xmm1
+; SSE42-NEXT:    movdqa %xmm0, %xmm2
+; SSE42-NEXT:    psrld $31, %xmm2
+; SSE42-NEXT:    pblendw {{.*#+}} xmm2 = xmm2[0,1,2,3],xmm1[4,5,6,7]
+; SSE42-NEXT:    psrld $30, %xmm0
+; SSE42-NEXT:    pblendw {{.*#+}} xmm0 = xmm0[0,1],xmm2[2,3],xmm0[4,5],xmm2[6,7]
+; SSE42-NEXT:    retq
+;
+; AVX-LABEL: umulh_v4i32_pow2_with_one:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpsrlvd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; AVX-NEXT:    retq
+;
+; X86-LABEL: umulh_v4i32_pow2_with_one:
+; X86:       # %bb.0:
+; X86-NEXT:    movdqa %xmm0, %xmm1
+; X86-NEXT:    psrld $29, %xmm1
+; X86-NEXT:    movdqa %xmm0, %xmm2
+; X86-NEXT:    psrld $30, %xmm2
+; X86-NEXT:    punpckhqdq {{.*#+}} xmm2 = xmm2[1],xmm1[1]
+; X86-NEXT:    psrld $31, %xmm0
+; X86-NEXT:    shufps {{.*#+}} xmm0 = xmm0[0,1],xmm2[0,3]
+; X86-NEXT:    retl
+  %res = call <4 x i32> @llvm.umulh.v4i32(<4 x i32> %a0, <4 x i32> <i32 1, i32 2, i32 4, i32 8>)
+  ret <4 x i32> %res
+}
+
