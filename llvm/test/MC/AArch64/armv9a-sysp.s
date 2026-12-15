@@ -11,7 +11,6 @@
 
 // sysp #<op1>, <Cn>, <Cm>, #<op2>{, <Xt1>, <Xt2>}
 // registers with 128-bit formats (op0, op1, Cn, Cm, op2)
-// For sysp, op0 is 0
 
 sysp #0, c2, c0, #0, x0, x1// TTBR0_EL1     3  0  2  0  0
 // CHECK-INST: sysp #0, c2, c0, #0, x0, x1

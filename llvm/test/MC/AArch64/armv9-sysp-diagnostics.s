@@ -1,11 +1,10 @@
-// +tbl-rmi required for RIPA*/RVA*
+// +tlb-rmi required for RIPA*/RVA*
 // +xs required for *NXS
 
 // RUN: not llvm-mc -triple aarch64 -mattr=+d128,+tlb-rmi,+xs -show-encoding %s -o - 2>&1 | FileCheck %s --check-prefix=ERRORS
 
 // sysp #<op1>, <Cn>, <Cm>, #<op2>{, <Xt1>, <Xt2>}
 // registers with 128-bit formats (op0, op1, Cn, Cm, op2)
-// For sysp, op0 is 0
 
 sysp #0, c2, c0, #0, x0, x2
 // ERRORS: error: expected second odd register of a consecutive 64-bit register pair

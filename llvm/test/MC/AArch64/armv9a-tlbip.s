@@ -881,11 +881,11 @@ tlbip RIPAS2LE1OS, xzr, xzr
 // CHECK-TLBID: tlbip ripas2le1os, xzr, xzr
 // CHECK-ENCODING: encoding: [0xff,0x84,0x4c,0xd5]
 // CHECK-ERROR: error: instruction requires: tlbid or d128
-// CHECK-UNKNOWN: d54c84ff sysp #4, c8, c4, #7
+// CHECK-UNKNOWN: d54c84ff sysp #4, c8, c4, #7{{$}}
 
 tlbip RIPAS2LE1OSNXS, xzr, xzr
 // CHECK-INST: tlbip ripas2le1osnxs, xzr, xzr
 // CHECK-TLBID: tlbip ripas2le1osnxs, xzr, xzr
 // CHECK-ENCODING: encoding: [0xff,0x94,0x4c,0xd5]
 // CHECK-ERROR: error: instruction requires: tlbid or d128
-// CHECK-UNKNOWN: d54c94ff sysp #4, c9, c4, #7
+// CHECK-UNKNOWN: d54c94ff sysp #4, c9, c4, #7{{$}}
