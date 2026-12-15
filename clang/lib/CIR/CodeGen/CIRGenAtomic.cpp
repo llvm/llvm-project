@@ -417,19 +417,13 @@ mlir::Value AtomicInfo::convertRValueToInt(RValue rvalue, mlir::Location loc,
     if (!shouldCastToInt(value.getType(), cmpxchg))
       return cgf.emitToMemory(value, valueTy);
 
-    if (!atomicTy->isAtomicType()) {
-      cir::IntType inputIntTy = cgf.getBuilder().getUIntNTy(
-          lvalue.isSimple() ? valueSizeInBits : atomicSizeInBits);
-      if (mlir::isa<cir::BoolType>(value.getType()))
-        return cgf.getBuilder().createCast(loc, cir::CastKind::bool_to_int,
-                                           value, inputIntTy);
-      if (isBitCastable(value.getType(), inputIntTy))
-        return cgf.getBuilder().createBitcast(loc, value, inputIntTy);
-    } else {
-      cgf.cgm.errorNYI(
-          loc, "AtomicInfo::convertRValueToInt: cast scalar rvalue to int");
-      return nullptr;
-    }
+    cir::IntType inputIntTy = cgf.getBuilder().getUIntNTy(
+        lvalue.isSimple() ? valueSizeInBits : atomicSizeInBits);
+    if (mlir::isa<cir::BoolType>(value.getType()))
+      return cgf.getBuilder().createCast(loc, cir::CastKind::bool_to_int, value,
+                                         inputIntTy);
+    if (isBitCastable(value.getType(), inputIntTy))
+      return cgf.getBuilder().createBitcast(loc, value, inputIntTy);
   }
 
   // Otherwise, we need to go through memory.
@@ -462,17 +456,12 @@ RValue AtomicInfo::convertToValueOrAtomic(mlir::Value intVal,
              "Different integer types.");
       return RValue::get(cgf.emitFromMemory(intVal, valueTy));
     }
-    if (!atomicTy->isAtomicType()) {
-      if (mlir::isa<cir::BoolType>(valTy))
-        return RValue::get(cgf.getBuilder().createCast(
-            cgf.getLoc(loc), cir::CastKind::int_to_bool, intVal, valTy));
-      if (isBitCastable(intVal.getType(), valTy))
-        return RValue::get(
-            cgf.getBuilder().createBitcast(cgf.getLoc(loc), intVal, valTy));
-    } else {
-      cgf.cgm.errorNYI("convertToValueOrAtomic: convert through bitcast");
-      return RValue::get(nullptr);
-    }
+    if (mlir::isa<cir::BoolType>(valTy))
+      return RValue::get(cgf.getBuilder().createCast(
+          cgf.getLoc(loc), cir::CastKind::int_to_bool, intVal, valTy));
+    if (isBitCastable(intVal.getType(), valTy))
+      return RValue::get(
+          cgf.getBuilder().createBitcast(cgf.getLoc(loc), intVal, valTy));
   }
 
   // Create a temporary.  This needs to be big enough to hold the
@@ -533,8 +522,7 @@ Address AtomicInfo::materializeRValue(RValue rvalue, mlir::Location loc) const {
     return rvalue.getAggregateAddress();
 
   // Otherwise, make a temporary and materialize into it.
-  LValue tempLV = cgf.makeAddrLValue(createTempAlloca(),
-                                     getAtomicType().getUnqualifiedType());
+  LValue tempLV = cgf.makeAddrLValue(createTempAlloca(), getAtomicType());
   AtomicInfo atomics(cgf, tempLV, loc);
 
   atomics.emitCopyIntoMemory(rvalue);
@@ -1757,17 +1745,16 @@ RValue CIRGenFunction::emitAtomicExpr(AtomicExpr *e) {
 bool CIRGenFunction::isLValueSuitableForInlineAtomic(LValue lv) {
   if (!cgm.getLangOpts().MSVolatile)
     return false;
+  mlir::Location loc =
+      lv.getPointer() ? lv.getPointer().getLoc() : builder.getUnknownLoc();
+  AtomicInfo ai(*this, lv, loc);
   bool isVolatile = lv.isVolatile() || hasVolatileMember(lv.getType());
-  if (!isVolatile)
-    return false;
+  bool atomicIsInline = !ai.shouldUseLibCall();
   // MSVC does not make volatile accesses atomic for types wider than a pointer.
   if (getContext().getTypeSize(lv.getType()) >
       getContext().getTypeSize(getContext().getIntPtrType()))
     return false;
-  mlir::Location loc =
-      lv.getPointer() ? lv.getPointer().getLoc() : builder.getUnknownLoc();
-  AtomicInfo ai(*this, lv, loc);
-  return !ai.shouldUseLibCall();
+  return isVolatile && atomicIsInline;
 }
 
 RValue CIRGenFunction::emitAtomicLoad(LValue lvalue, SourceLocation loc,

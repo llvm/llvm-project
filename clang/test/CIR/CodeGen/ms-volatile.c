@@ -1,20 +1,24 @@
-// RUN: %clang_cc1 -triple x86_64-pc-windows-msvc -target-feature +cx16 -fms-volatile -fclangir -emit-cir %s -o %t.cir
+// RUN: %clang_cc1 -triple x86_64-pc-windows-msvc -target-feature +cx16 -fms-volatile -DTEST_PADDED_VECTOR -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --check-prefix=CIR %s < %t.cir
 // RUN: cir-opt %t.cir -o /dev/null
 // RUN: %clang_cc1 -triple x86_64-pc-windows-msvc -target-feature +cx16 -fms-volatile -emit-llvm %s -o %t.ogcg.ll
 // RUN: FileCheck --check-prefix=OGCG %s < %t.ogcg.ll
 // RUN: %clang_cc1 -triple x86_64-pc-windows-msvc -target-feature +cx16 -fclangir -emit-cir %s -o %t.no-ms-vol.cir
 // RUN: FileCheck --check-prefix=CIR-NO-MS-VOL %s < %t.no-ms-vol.cir
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -target-feature +cx16 -fms-volatile -DTEST_AGGREGATE -fclangir -emit-llvm %s -o %t.cir.ll
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -target-feature +cx16 -fms-volatile -DTEST_AGGREGATE -DTEST_PADDED_VECTOR -fclangir -emit-llvm %s -o %t.cir.ll
 // RUN: FileCheck --check-prefixes=LLVM,LLVM-AGG %s < %t.cir.ll
 // RUN: %clang_cc1 -triple i686-pc-windows-msvc -fms-volatile -fclangir -emit-cir %s -o %t.i686.cir
 // RUN: FileCheck --check-prefix=CIR-I686 %s < %t.i686.cir
 // RUN: cir-opt %t.i686.cir -o /dev/null
 // RUN: %clang_cc1 -triple i686-pc-windows-msvc -fms-volatile -emit-llvm %s -o %t.i686.ogcg.ll
 // RUN: FileCheck --check-prefix=OGCG-I686 %s < %t.i686.ogcg.ll
-// RUN: not %clang_cc1 -triple i686-pc-windows-msvc -DTEST_EXPLICIT_ATOMIC_BOOL -fclangir -emit-cir %s -o - 2>&1 | FileCheck --check-prefix=C11-ATOMIC-NYI %s
-
-// C11-ATOMIC-NYI: error: ClangIR code gen Not Yet Implemented: convertToValueOrAtomic: convert through bitcast
+// RUN: %clang_cc1 -triple i686-pc-windows-msvc -DTEST_EXPLICIT_ATOMIC_BOOL -fclangir -emit-cir %s -o %t.c11-atomic.cir
+// RUN: FileCheck --check-prefix=CIR-C11-ATOMIC %s < %t.c11-atomic.cir
+// RUN: cir-opt %t.c11-atomic.cir -o /dev/null
+// RUN: %clang_cc1 -triple i686-pc-windows-msvc -DTEST_EXPLICIT_ATOMIC_BOOL -fclangir -emit-llvm %s -o %t.c11-atomic.cir.ll
+// RUN: FileCheck --check-prefix=LLVM-C11-ATOMIC %s < %t.c11-atomic.cir.ll
+// RUN: %clang_cc1 -triple i686-pc-windows-msvc -DTEST_EXPLICIT_ATOMIC_BOOL -emit-llvm %s -o %t.c11-atomic.ogcg.ll
+// RUN: FileCheck --check-prefix=OGCG-C11-ATOMIC %s < %t.c11-atomic.ogcg.ll
 
 typedef volatile int __attribute__((aligned(1))) unaligned_vint;
 typedef _Complex float __attribute__((aligned(8))) aligned_cf;
@@ -120,6 +124,24 @@ v2i32 load_vec(volatile v2i32 *p) {
 // OGCG:   bitcast i64 %[[VAL]] to <2 x i32>
 // OGCG-I686-LABEL: define dso_local <2 x i32> @load_vec
 // OGCG-I686:   load volatile <2 x i32>, ptr %{{.*}}, align 8
+
+#ifdef TEST_PADDED_VECTOR
+typedef unsigned char v5u8 __attribute__((ext_vector_type(5)));
+
+void load_padded_vec(v5u8 *dst, volatile v5u8 *src) {
+  *dst = *src;
+}
+
+// CIR-LABEL: cir.func {{.*}} @load_padded_vec
+// CIR:   %[[TEMP:.*]] = cir.alloca "atomic-temp" align(8) : !cir.ptr<!cir.vector<5 x !u8i>>
+// CIR:   cir.load volatile align(8) atomic(acquire) %{{.*}} : !cir.ptr<!u64i>, !u64i
+// CIR:   cir.load align(8) %[[TEMP]] : !cir.ptr<!cir.vector<5 x !u8i>>, !cir.vector<5 x !u8i>
+// LLVM-LABEL: define dso_local void @load_padded_vec
+// LLVM:      %[[TEMP:.*]] = alloca <5 x i8>, align 8
+// LLVM:      %[[VAL:.*]] = load atomic volatile i64, ptr %{{.*}} acquire, align 8
+// LLVM-NEXT: store i64 %[[VAL]], ptr %[[TEMP]], align 8
+// LLVM-NEXT: load <5 x i8>, ptr %[[TEMP]], align 8
+#endif
 
 void store_vec(volatile v2i32 *p, v2i32 v) {
   *p = v;
@@ -291,16 +313,22 @@ void store_complex_aligned(volatile aligned_cf *p, aligned_cf *q) {
 }
 
 // CIR-LABEL: cir.func {{.*}} @store_complex_aligned
+// CIR:       %[[TEMP:.*]] = cir.alloca "atomic-temp" align(8) : !cir.ptr<!cir.complex<!cir.float>>
+// CIR:       cir.store volatile align(8) %{{.*}}, %[[TEMP]] : !cir.complex<!cir.float>, !cir.ptr<!cir.complex<!cir.float>>
 // CIR-NOT:   cir.store volatile
 // CIR:       cir.store volatile align(8) atomic(release) %{{.*}}, %{{.*}} : !u64i, !cir.ptr<!u64i>
 // CIR-NOT:   cir.store volatile
 // CIR-I686-LABEL: cir.func {{.*}} @store_complex_aligned
 // CIR-I686:   cir.store volatile align(8) %{{.*}}, %{{.*}} : !cir.complex<!cir.float>, !cir.ptr<!cir.complex<!cir.float>>
 // LLVM-LABEL: define dso_local void @store_complex_aligned
+// LLVM:       %[[TEMP:.*]] = alloca { float, float }, align 8
+// LLVM:       store volatile { float, float } %{{.*}}, ptr %[[TEMP]], align 8
 // LLVM-NOT:   store volatile
 // LLVM:       store atomic volatile i64 %{{.*}}, ptr %{{.*}} release, align 8
 // LLVM-NOT:   store volatile
 // OGCG-LABEL: define dso_local void @store_complex_aligned
+// OGCG:   store volatile float %{{.*}}, ptr %atomic-temp.realp, align 8
+// OGCG:   store volatile float %{{.*}}, ptr %atomic-temp.imagp, align 4
 // OGCG:   store atomic volatile i64 %{{.*}}, ptr %{{.*}} release, align 8
 // OGCG-I686-LABEL: define dso_local void @store_complex_aligned
 // OGCG-I686:   store volatile float %{{.*}}, ptr %{{.*}}, align 8
@@ -313,7 +341,7 @@ void copy_packed_bool_vec(volatile b4 *dst, volatile b4 *src) {
 // CIR-NOT:   cir.load volatile {{.*}}atomic
 // CIR:       cir.load volatile align(1) %{{.*}} : !cir.ptr<!cir.vector<4 x !cir.bool>>, !cir.vector<4 x !cir.bool>
 // CIR-NOT:   cir.store volatile
-// CIR:       cir.store align(1) %{{.*}}, %{{.*}} : !cir.vector<4 x !cir.bool>, !cir.ptr<!cir.vector<4 x !cir.bool>>
+// CIR:       cir.store volatile align(1) %{{.*}}, %{{.*}} : !cir.vector<4 x !cir.bool>, !cir.ptr<!cir.vector<4 x !cir.bool>>
 // CIR-NOT:   cir.store volatile
 // CIR:       cir.store volatile align(1) atomic(release) %{{.*}}, %{{.*}} : !u8i, !cir.ptr<!u8i>
 // CIR-NOT:   cir.store volatile
@@ -321,7 +349,7 @@ void copy_packed_bool_vec(volatile b4 *dst, volatile b4 *src) {
 // CIR-I686-NOT:   cir.load volatile {{.*}}atomic
 // CIR-I686:       cir.load volatile align(1) %{{.*}} : !cir.ptr<!cir.vector<4 x !cir.bool>>, !cir.vector<4 x !cir.bool>
 // CIR-I686-NOT:   cir.store volatile
-// CIR-I686:       cir.store align(1) %{{.*}}, %{{.*}} : !cir.vector<4 x !cir.bool>, !cir.ptr<!cir.vector<4 x !cir.bool>>
+// CIR-I686:       cir.store volatile align(1) %{{.*}}, %{{.*}} : !cir.vector<4 x !cir.bool>, !cir.ptr<!cir.vector<4 x !cir.bool>>
 // CIR-I686-NOT:   cir.store volatile
 // CIR-I686:       cir.store volatile align(1) atomic(release) %{{.*}}, %{{.*}} : !u8i, !cir.ptr<!u8i>
 // CIR-I686-NOT:   cir.store volatile
@@ -329,7 +357,7 @@ void copy_packed_bool_vec(volatile b4 *dst, volatile b4 *src) {
 // LLVM-NOT:   load atomic volatile
 // LLVM:       load volatile i8, ptr %{{.*}}, align 1
 // LLVM-NOT:   store volatile
-// LLVM:       store i8 %{{.*}}, ptr %{{.*}}, align 1
+// LLVM:       store volatile i8 %{{.*}}, ptr %{{.*}}, align 1
 // LLVM-NOT:   store volatile
 // LLVM:       store atomic volatile i8 %{{.*}}, ptr %{{.*}} release, align 1
 // LLVM-NOT:   store volatile
@@ -381,4 +409,26 @@ volatile _Atomic(_Bool) global_atomic_bool;
 _Bool load_global_atomic_bool(void) {
   return global_atomic_bool;
 }
+
+// CIR-C11-ATOMIC-LABEL: cir.func {{.*}} @load_global_atomic_bool
+// CIR-C11-ATOMIC:   %[[VAL:.*]] = cir.load volatile align(1) atomic(seq_cst) %{{.*}} : !cir.ptr<!u8i>, !u8i
+// CIR-C11-ATOMIC:   cir.cast int_to_bool %[[VAL]] : !u8i -> !cir.bool
+// LLVM-C11-ATOMIC-LABEL: define dso_local i1 @load_global_atomic_bool
+// LLVM-C11-ATOMIC:   %[[VAL:.*]] = load atomic volatile i8, ptr @global_atomic_bool seq_cst, align 1
+// LLVM-C11-ATOMIC:   icmp ne i8 %[[VAL]], 0
+// OGCG-C11-ATOMIC-LABEL: define dso_local zeroext i1 @load_global_atomic_bool
+// OGCG-C11-ATOMIC:   %[[VAL:.*]] = load atomic volatile i8, ptr @global_atomic_bool seq_cst, align 1
+// OGCG-C11-ATOMIC:   icmp ne i8 %[[VAL]], 0
+
+void store_global_atomic_bool(_Bool v) {
+  global_atomic_bool = v;
+}
+
+// CIR-C11-ATOMIC-LABEL: cir.func {{.*}} @store_global_atomic_bool
+// CIR-C11-ATOMIC:   %[[VAL:.*]] = cir.cast bool_to_int %{{.*}} : !cir.bool -> !u8i
+// CIR-C11-ATOMIC:   cir.store volatile align(1) atomic(seq_cst) %[[VAL]], %{{.*}} : !u8i, !cir.ptr<!u8i>
+// LLVM-C11-ATOMIC-LABEL: define dso_local void @store_global_atomic_bool
+// LLVM-C11-ATOMIC:   store atomic volatile i8 %{{.*}}, ptr @global_atomic_bool seq_cst, align 1
+// OGCG-C11-ATOMIC-LABEL: define dso_local void @store_global_atomic_bool
+// OGCG-C11-ATOMIC:   store atomic volatile i8 %{{.*}}, ptr @global_atomic_bool seq_cst, align 1
 #endif
