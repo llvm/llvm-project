@@ -3709,10 +3709,11 @@ public:
                                typeParams);
     // When SOURCE storage is contiguous, it can be addressed as an array of
     // result elements, which avoids computing the SOURCE element and the byte
-    // offset of each result element.
+    // offset of each result element. Storage association can make SOURCE
+    // storage less aligned than its type, so the result elements are copied
+    // from SOURCE bytes rather than loaded with the alignment of their type.
     mlir::Value sourceAsResultArray;
-    if (ratio > 1 && source.isSimplyContiguous() &&
-        resultAlign <= sourceAlign) {
+    if (ratio > 1 && source.isSimplyContiguous()) {
       mlir::Type resultArrayType = fir::SequenceType::get(
           {fir::SequenceType::getUnknownExtent()}, elementType);
       sourceAsResultArray = builder.createConvert(
@@ -3731,8 +3732,12 @@ public:
             mlir::ValueRange{linearIndex});
         if (isCharacter)
           return {hlfir::Entity{elementAddr}, std::nullopt};
-        return {hlfir::Entity{fir::LoadOp::create(builder, loc, elementAddr)},
-                std::nullopt};
+        hlfir::Entity elementBytes{
+            genByteArrayView(loc, builder, elementAddr, resultSize)};
+        mlir::Value mold = fir::ZeroOp::create(builder, loc, elementType);
+        mlir::Value element = hlfir::TransferOp::create(
+            builder, loc, elementType, elementBytes, mold, /*size=*/nullptr);
+        return {hlfir::Entity{element}, std::nullopt};
       }
       mlir::Value byteOffset;
       if (ratio > 1) {
