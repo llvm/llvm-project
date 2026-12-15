@@ -215,8 +215,6 @@ class BasicBlockPathCloning : public MachineFunctionPass {
 public:
   static char ID;
 
-  BasicBlockSectionsProfileReaderWrapperPass *BBSectionsProfileReader = nullptr;
-
   BasicBlockPathCloning() : MachineFunctionPass(ID) {}
 
   StringRef getPassName() const override { return "Basic Block Path Cloning"; }

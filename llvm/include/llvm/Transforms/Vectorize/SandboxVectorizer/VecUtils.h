@@ -598,6 +598,9 @@ public:
 };
 
 extern template LLVM_TEMPLATE_ABI void
+    VecUtils::DeadInstructionMorgue::collectPotentiallyDeadInstrs<Value>(
+        BndlRef<Value *>);
+extern template LLVM_TEMPLATE_ABI void
     VecUtils::DeadInstructionMorgue::collectPotentiallyDeadInstrs<Instruction>(
         BndlRef<Instruction *>);
 

@@ -3015,13 +3015,6 @@ static EpilogueLowering getEpilogueTailLowering(
     return CM_EpilogueAllowed;
   }
 
-  if (!LVL.getReductionVars().empty()) {
-    reportVectorizationInfo(
-        "Epilogue tail-folding is not supported with reductions",
-        "InvalidTailFoldedEpilogue", ORE, L);
-    return CM_EpilogueAllowed;
-  }
-
   if (!LVL.getFixedOrderRecurrences().empty()) {
     reportVectorizationInfo(
         "Epilogue tail-folding is not supported with fixed-order recurrence",
@@ -5152,13 +5145,18 @@ bool LoopVectorizationPlanner::planForEpilogueTF() {
   EpilogueTfCM.collectNonVectorizedAndSetWideningDecisions(
       EpilogueVectorizationForceVF);
 
-  [[maybe_unused]] size_t NumPlansBefore = VPlans.size();
+  size_t NumPlansBefore = VPlans.size();
   buildVPlans(*VPlan1, EpilogueVectorizationForceVF,
               EpilogueVectorizationForceVF, EpilogueTfCM);
 
-  // Check that a Vplan is successfully built:
-  assert(VPlans.size() == NumPlansBefore + 1 &&
-         "Expected to build a single tail-folded VPlan");
+  // Building the tail-folded VPlan may fail, e.g. maxnum/minnum reductions
+  // without nnan need a scalar tail.
+  // Check that a VPlan is successfully built:
+  if (VPlans.size() == NumPlansBefore) {
+    reportVectorizationInfo("Failed to build tail-folded epilogue VPlan",
+                            "InvalidTailFoldedEpilogue", ORE, OrigLoop);
+    return false;
+  }
   VPlan &Plan = *VPlans.back();
   assert(Plan.getSingleVF() == EpilogueVectorizationForceVF &&
          Plan.hasTailFolded() &&
@@ -5522,6 +5520,9 @@ DenseMap<const SCEV *, Value *> LoopVectorizationPlanner::executePlan(
   if (BestVPlan.hasEarlyExit())
     ++LoopsEarlyExitVectorized;
 
+  // Compute before unrolling, as getEffectiveVF needs the symbolic UF.
+  ElementCount EffectiveVF = BestVPlan.getEffectiveVF(BestVF);
+
   RUN_VPLAN_PASS(VPlanTransforms::replaceWideCanonicalIVWithWideIV, BestVPlan,
                  *PSE.getSE(), TTI, Config.CostKind, BestVF, BestUF);
   if (TTI.hasMultiVectorLoadStore(
@@ -5705,7 +5706,7 @@ DenseMap<const SCEV *, Value *> LoopVectorizationPlanner::executePlan(
       HeaderVPBB, BestVPlan,
       EpilogueVecKind == EpilogueVectorizationKind::Epilogue, LID,
       OrigAverageTripCount, OrigLoopInvocationWeight,
-      estimateElementCount(BestVF * BestUF, Config.getVScaleForTuning()),
+      estimateElementCount(EffectiveVF * BestUF, Config.getVScaleForTuning()),
       DisableRuntimeUnroll, UnrollVectorizedLoop);
 
   // 3. Remove redundant induction instructions, if a vector loop remains.

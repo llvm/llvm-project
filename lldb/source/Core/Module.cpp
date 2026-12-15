@@ -333,9 +333,11 @@ ObjectFile *Module::GetMemoryObjectFile(const lldb::ProcessSP &process_sp,
           error = Status::FromErrorString(
               "unable to find suitable object file plug-in");
         }
-      } else {
+      } else if (readmem_error.Fail()) {
         error = Status::FromErrorStringWithFormat(
             "unable to read header from memory: %s", readmem_error.AsCString());
+      } else {
+        error = Status::FromErrorString("unable to read header from memory");
       }
     } else {
       error = Status::FromErrorString("invalid process");

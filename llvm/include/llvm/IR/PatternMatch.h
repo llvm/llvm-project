@@ -188,8 +188,9 @@ template <typename SPTy> struct ContainsMatchingVectorElement_match {
 
   template <typename ITy> bool match(ITy *V) const {
     auto *C = dyn_cast<Constant>(V);
-    return C && C->containsMatchingVectorElement(
-                    [&](Constant *E) { return SubPattern.match(E); });
+    return C && C->getType()->isVectorTy() &&
+           C->containsMatchingVectorElement(
+               [&](Constant *E) { return SubPattern.match(E); });
   }
 };
 
@@ -262,8 +263,8 @@ template <typename APTy> struct ap_match {
       Res = &CI->getValue();
       return true;
     }
-    if (V->getType()->isVectorTy())
-      if (const auto *C = dyn_cast<Constant>(V))
+    if (const auto *C = dyn_cast<Constant>(V))
+      if (C->getType()->isVectorTy())
         if (auto *CI =
                 dyn_cast_or_null<ConstantTy>(C->getSplatValue(AllowPoison))) {
           Res = &CI->getValue();
@@ -314,33 +315,36 @@ inline ap_match<APFloat> m_APFloatForbidPoison(const APFloat *&Res) {
 template <typename Predicate, typename ConstantVal, bool AllowPoison>
 struct cstval_pred_ty : public Predicate {
 private:
-  bool matchVector(const Value *V) const {
-    if (const auto *C = dyn_cast<Constant>(V)) {
-      if (const auto *CV = dyn_cast_or_null<ConstantVal>(C->getSplatValue()))
-        return this->isValue(CV->getValue());
+  bool matchVector(const Constant *C) const {
+    if (const auto *CV = dyn_cast_or_null<ConstantVal>(C->getSplatValue()))
+      return this->isValue(CV->getValue());
 
-      // Number of elements of a scalable vector unknown at compile time
-      auto *FVTy = dyn_cast<FixedVectorType>(V->getType());
-      if (!FVTy)
+    // Number of elements of a scalable vector unknown at compile time
+    auto *FVTy = dyn_cast<FixedVectorType>(C->getType());
+    if (!FVTy)
+      return false;
+
+    // Non-splat vector constant: check each element for a match.
+    unsigned NumElts = FVTy->getNumElements();
+    assert(NumElts != 0 && "Constant vector with no elements?");
+    bool HasNonPoisonElements = false;
+    for (unsigned i = 0; i != NumElts; ++i) {
+      Constant *Elt = C->getAggregateElement(i);
+      if (!Elt)
         return false;
-
-      // Non-splat vector constant: check each element for a match.
-      unsigned NumElts = FVTy->getNumElements();
-      assert(NumElts != 0 && "Constant vector with no elements?");
-      bool HasNonPoisonElements = false;
-      for (unsigned i = 0; i != NumElts; ++i) {
-        Constant *Elt = C->getAggregateElement(i);
-        if (!Elt)
-          return false;
-        if (AllowPoison && isa<PoisonValue>(Elt))
-          continue;
-        auto *CV = dyn_cast<ConstantVal>(Elt);
-        if (!CV || !this->isValue(CV->getValue()))
-          return false;
-        HasNonPoisonElements = true;
-      }
-      return HasNonPoisonElements;
+      if (AllowPoison && isa<PoisonValue>(Elt))
+        continue;
+      auto *CV = dyn_cast<ConstantVal>(Elt);
+      if (!CV || !this->isValue(CV->getValue()))
+        return false;
+      HasNonPoisonElements = true;
     }
+    return HasNonPoisonElements;
+  }
+
+  bool matchVector(const Value *V) const {
+    if (const auto *C = dyn_cast<Constant>(V))
+      return matchVector(C);
     return false;
   }
 
@@ -349,8 +353,9 @@ public:
   template <typename ITy> bool match_impl(ITy *V) const {
     if (const auto *CV = dyn_cast<ConstantVal>(V))
       return this->isValue(CV->getValue());
-    if (isa<VectorType>(V->getType()))
-      return matchVector(V);
+    if (const auto *C = dyn_cast<Constant>(V))
+      if (isa<VectorType>(C->getType()))
+        return matchVector(C);
     return false;
   }
 
@@ -386,8 +391,8 @@ template <typename Predicate> struct api_pred_ty : public Predicate {
         Res = &CI->getValue();
         return true;
       }
-    if (V->getType()->isVectorTy())
-      if (const auto *C = dyn_cast<Constant>(V))
+    if (const auto *C = dyn_cast<Constant>(V))
+      if (C->getType()->isVectorTy())
         if (auto *CI = dyn_cast_or_null<ConstantInt>(
                 C->getSplatValue(/*AllowPoison=*/true)))
           if (this->isValue(CI->getValue())) {
@@ -413,8 +418,8 @@ template <typename Predicate> struct apf_pred_ty : public Predicate {
         Res = &CI->getValue();
         return true;
       }
-    if (V->getType()->isVectorTy())
-      if (const auto *C = dyn_cast<Constant>(V))
+    if (const auto *C = dyn_cast<Constant>(V))
+      if (C->getType()->isVectorTy())
         if (auto *CI = dyn_cast_or_null<ConstantFP>(
                 C->getSplatValue(/* AllowPoison */ true)))
           if (this->isValue(CI->getValue())) {
@@ -975,8 +980,8 @@ struct specific_fpval {
   template <typename ITy> bool match(ITy *V) const {
     if (const auto *CFP = dyn_cast<ConstantFP>(V))
       return CFP->isExactlyValue(Val);
-    if (V->getType()->isVectorTy())
-      if (const auto *C = dyn_cast<Constant>(V))
+    if (const auto *C = dyn_cast<Constant>(V))
+      if (C->getType()->isVectorTy())
         if (auto *CFP = dyn_cast_or_null<ConstantFP>(C->getSplatValue()))
           return CFP->isExactlyValue(Val);
     return false;
@@ -1016,9 +1021,10 @@ template <bool AllowPoison> struct specific_intval {
 
   template <typename ITy> bool match(ITy *V) const {
     const auto *CI = dyn_cast<ConstantInt>(V);
-    if (!CI && V->getType()->isVectorTy())
+    if (!CI)
       if (const auto *C = dyn_cast<Constant>(V))
-        CI = dyn_cast_or_null<ConstantInt>(C->getSplatValue(AllowPoison));
+        if (C->getType()->isVectorTy())
+          CI = dyn_cast_or_null<ConstantInt>(C->getSplatValue(AllowPoison));
 
     return CI && APInt::isSameValue(CI->getValue(), Val);
   }
@@ -1031,9 +1037,10 @@ template <bool AllowPoison> struct specific_intval64 {
 
   template <typename ITy> bool match(ITy *V) const {
     const auto *CI = dyn_cast<ConstantInt>(V);
-    if (!CI && V->getType()->isVectorTy())
+    if (!CI)
       if (const auto *C = dyn_cast<Constant>(V))
-        CI = dyn_cast_or_null<ConstantInt>(C->getSplatValue(AllowPoison));
+        if (C->getType()->isVectorTy())
+          CI = dyn_cast_or_null<ConstantInt>(C->getSplatValue(AllowPoison));
 
     return CI && CI->getValue() == Val;
   }

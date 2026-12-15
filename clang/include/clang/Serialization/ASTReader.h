@@ -1039,6 +1039,10 @@ private:
   /// OpenMP 'requires' directives read from the AST file.
   SmallVector<GlobalDeclID> OpenMPRequiresDecls;
 
+  /// Deferred OpenMP offload vtables read from the AST file.
+  SmallVector<std::pair<GlobalDeclID, SourceLocation::UIntTy>>
+      OpenMPDeferredOffloadVTables;
+
   /// The RISC-V intrinsic pragma(including RVV, SiFive and Andes).
   SmallVector<bool, 3> RISCVVecIntrinsicPragma;
 
@@ -1392,6 +1396,11 @@ private:
   std::string SuggestedPredefines;
 
   llvm::DenseMap<const Decl *, bool> DefinitionSource;
+
+  /// Whether the current compilation produces the object file for \p F, and
+  /// so must emit the definitions that \p F expects its object file to
+  /// provide.
+  bool isCompilingObjectFileFor(const ModuleFile &F);
 
   /// Friend functions that were defined but might have had their bodies
   /// removed.

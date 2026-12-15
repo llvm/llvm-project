@@ -25,15 +25,7 @@ void dec_unary() {
   // CIR-NEXT: %[[PRE_R:.*]] = cir.const #cir.int<0> : !s32i
   // CIR-NEXT: %[[PRECOND:.*]] = cir.cmp gt %[[PRE_L]], %[[PRE_R]] : !s32i
   // tripCount = (20 - (0 - 1 + 1)) / 1 = 20
-  // CIR-NEXT: %[[HI:.*]] = cir.const #cir.int<20> : !s32i
-  // CIR-NEXT: %[[LO:.*]] = cir.const #cir.int<0> : !s32i
-  // CIR-NEXT: %[[STEP_A:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR-NEXT: %[[LO_MINUS_STEP:.*]] = cir.sub nsw %[[LO]], %[[STEP_A]] : !s32i
-  // CIR-NEXT: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR-NEXT: %[[ADJ_LO:.*]] = cir.add nsw %[[LO_MINUS_STEP]], %[[ONE]] : !s32i
-  // CIR-NEXT: %[[SPAN:.*]] = cir.sub nsw %[[HI]], %[[ADJ_LO]] : !s32i
-  // CIR-NEXT: %[[STEP_B:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.div %[[SPAN]], %[[STEP_B]] : !s32i
+  // CIR-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.const #cir.int<20> : !s32i
   // CIR-NEXT: %[[TC_ZERO:.*]] = cir.const #cir.int<0> : !s32i
   // CIR-NEXT: %[[TRIPCOUNT_SEL:.*]] = cir.select if %[[PRECOND]] then %[[TRIPCOUNT_CIR]] else %[[TC_ZERO]] : (!cir.bool, !s32i, !s32i) -> !s32i
   // CIR: %[[ZERO_CIR:.*]] = cir.const #cir.int<0> : !s32i
@@ -69,15 +61,7 @@ void dec_compound() {
   // CIR-NEXT: %[[PRE_R:.*]] = cir.const #cir.int<0> : !s32i
   // CIR-NEXT: %[[PRECOND:.*]] = cir.cmp gt %[[PRE_L]], %[[PRE_R]] : !s32i
   // tripCount = (20 - (0 - 2 + 1)) / 2 = 10
-  // CIR-NEXT: %[[HI:.*]] = cir.const #cir.int<20> : !s32i
-  // CIR-NEXT: %[[LO:.*]] = cir.const #cir.int<0> : !s32i
-  // CIR-NEXT: %[[STEP_A:.*]] = cir.const #cir.int<2> : !s32i
-  // CIR-NEXT: %[[LO_MINUS_STEP:.*]] = cir.sub nsw %[[LO]], %[[STEP_A]] : !s32i
-  // CIR-NEXT: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR-NEXT: %[[ADJ_LO:.*]] = cir.add nsw %[[LO_MINUS_STEP]], %[[ONE]] : !s32i
-  // CIR-NEXT: %[[SPAN:.*]] = cir.sub nsw %[[HI]], %[[ADJ_LO]] : !s32i
-  // CIR-NEXT: %[[STEP_B:.*]] = cir.const #cir.int<2> : !s32i
-  // CIR-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.div %[[SPAN]], %[[STEP_B]] : !s32i
+  // CIR-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.const #cir.int<10> : !s32i
   // CIR-NEXT: %[[TC_ZERO:.*]] = cir.const #cir.int<0> : !s32i
   // CIR-NEXT: %[[TRIPCOUNT_SEL:.*]] = cir.select if %[[PRECOND]] then %[[TRIPCOUNT_CIR]] else %[[TC_ZERO]] : (!cir.bool, !s32i, !s32i) -> !s32i
   // CIR: %[[ZERO_CIR:.*]] = cir.const #cir.int<0> : !s32i
@@ -113,15 +97,7 @@ void dec_assign_sub() {
   // CIR-NEXT: %[[PRE_R:.*]] = cir.const #cir.int<0> : !s32i
   // CIR-NEXT: %[[PRECOND:.*]] = cir.cmp gt %[[PRE_L]], %[[PRE_R]] : !s32i
   // tripCount = (20 - (0 - 2 + 1)) / 2 = 10
-  // CIR-NEXT: %[[HI:.*]] = cir.const #cir.int<20> : !s32i
-  // CIR-NEXT: %[[LO:.*]] = cir.const #cir.int<0> : !s32i
-  // CIR-NEXT: %[[STEP_A:.*]] = cir.const #cir.int<2> : !s32i
-  // CIR-NEXT: %[[LO_MINUS_STEP:.*]] = cir.sub nsw %[[LO]], %[[STEP_A]] : !s32i
-  // CIR-NEXT: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR-NEXT: %[[ADJ_LO:.*]] = cir.add nsw %[[LO_MINUS_STEP]], %[[ONE]] : !s32i
-  // CIR-NEXT: %[[SPAN:.*]] = cir.sub nsw %[[HI]], %[[ADJ_LO]] : !s32i
-  // CIR-NEXT: %[[STEP_B:.*]] = cir.const #cir.int<2> : !s32i
-  // CIR-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.div %[[SPAN]], %[[STEP_B]] : !s32i
+  // CIR-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.const #cir.int<10> : !s32i
   // CIR-NEXT: %[[TC_ZERO:.*]] = cir.const #cir.int<0> : !s32i
   // CIR-NEXT: %[[TRIPCOUNT_SEL:.*]] = cir.select if %[[PRECOND]] then %[[TRIPCOUNT_CIR]] else %[[TC_ZERO]] : (!cir.bool, !s32i, !s32i) -> !s32i
   // CIR: %[[ZERO_CIR:.*]] = cir.const #cir.int<0> : !s32i
@@ -157,15 +133,7 @@ void inc_assign_add_rev() {
   // CIR-NEXT: %[[PRE_R:.*]] = cir.const #cir.int<20> : !s32i
   // CIR-NEXT: %[[PRECOND:.*]] = cir.cmp lt %[[PRE_L]], %[[PRE_R]] : !s32i
   // tripCount = (20 - (0 - 2 + 1)) / 2 = 10
-  // CIR-NEXT: %[[HI:.*]] = cir.const #cir.int<20> : !s32i
-  // CIR-NEXT: %[[LO:.*]] = cir.const #cir.int<0> : !s32i
-  // CIR-NEXT: %[[STEP_A:.*]] = cir.const #cir.int<2> : !s32i
-  // CIR-NEXT: %[[LO_MINUS_STEP:.*]] = cir.sub nsw %[[LO]], %[[STEP_A]] : !s32i
-  // CIR-NEXT: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR-NEXT: %[[ADJ_LO:.*]] = cir.add nsw %[[LO_MINUS_STEP]], %[[ONE]] : !s32i
-  // CIR-NEXT: %[[SPAN:.*]] = cir.sub nsw %[[HI]], %[[ADJ_LO]] : !s32i
-  // CIR-NEXT: %[[STEP_B:.*]] = cir.const #cir.int<2> : !s32i
-  // CIR-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.div %[[SPAN]], %[[STEP_B]] : !s32i
+  // CIR-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.const #cir.int<10> : !s32i
   // CIR-NEXT: %[[TC_ZERO:.*]] = cir.const #cir.int<0> : !s32i
   // CIR-NEXT: %[[TRIPCOUNT_SEL:.*]] = cir.select if %[[PRECOND]] then %[[TRIPCOUNT_CIR]] else %[[TC_ZERO]] : (!cir.bool, !s32i, !s32i) -> !s32i
   // CIR: %[[ZERO_CIR:.*]] = cir.const #cir.int<0> : !s32i
@@ -202,15 +170,7 @@ void ub_on_left() {
   // CIR-NEXT: %[[PRE_R:.*]] = cir.const #cir.int<20> : !s32i
   // CIR-NEXT: %[[PRECOND:.*]] = cir.cmp lt %[[PRE_L]], %[[PRE_R]] : !s32i
   // tripCount = (20 - (0 - 1 + 1)) / 1 = 20
-  // CIR-NEXT: %[[HI:.*]] = cir.const #cir.int<20> : !s32i
-  // CIR-NEXT: %[[LO:.*]] = cir.const #cir.int<0> : !s32i
-  // CIR-NEXT: %[[STEP_A:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR-NEXT: %[[LO_MINUS_STEP:.*]] = cir.sub nsw %[[LO]], %[[STEP_A]] : !s32i
-  // CIR-NEXT: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR-NEXT: %[[ADJ_LO:.*]] = cir.add nsw %[[LO_MINUS_STEP]], %[[ONE]] : !s32i
-  // CIR-NEXT: %[[SPAN:.*]] = cir.sub nsw %[[HI]], %[[ADJ_LO]] : !s32i
-  // CIR-NEXT: %[[STEP_B:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.div %[[SPAN]], %[[STEP_B]] : !s32i
+  // CIR-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.const #cir.int<20> : !s32i
   // CIR-NEXT: %[[TC_ZERO:.*]] = cir.const #cir.int<0> : !s32i
   // CIR-NEXT: %[[TRIPCOUNT_SEL:.*]] = cir.select if %[[PRECOND]] then %[[TRIPCOUNT_CIR]] else %[[TC_ZERO]] : (!cir.bool, !s32i, !s32i) -> !s32i
   // CIR: %[[ZERO_CIR:.*]] = cir.const #cir.int<0> : !s32i
@@ -339,15 +299,7 @@ void predeclared_var_and_not_equal_cond() {
   // CIR-NEXT: %[[PRECOND:.*]] = cir.cmp lt %[[PRE_L]], %[[PRE_R]] : !s32i
   // A `!=` condition is treated like `<`.
   // tripCount = (10 - (0 - 1 + 1)) / 1 = 10
-  // CIR-NEXT: %[[HI:.*]] = cir.const #cir.int<10> : !s32i
-  // CIR-NEXT: %[[LO:.*]] = cir.const #cir.int<0> : !s32i
-  // CIR-NEXT: %[[STEP_A:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR-NEXT: %[[LO_MINUS_STEP:.*]] = cir.sub nsw %[[LO]], %[[STEP_A]] : !s32i
-  // CIR-NEXT: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR-NEXT: %[[ADJ_LO:.*]] = cir.add nsw %[[LO_MINUS_STEP]], %[[ONE]] : !s32i
-  // CIR-NEXT: %[[SPAN:.*]] = cir.sub nsw %[[HI]], %[[ADJ_LO]] : !s32i
-  // CIR-NEXT: %[[STEP_B:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.div %[[SPAN]], %[[STEP_B]] : !s32i
+  // CIR-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.const #cir.int<10> : !s32i
   // CIR-NEXT: %[[TC_ZERO:.*]] = cir.const #cir.int<0> : !s32i
   // CIR-NEXT: %[[TRIPCOUNT_SEL:.*]] = cir.select if %[[PRECOND]] then %[[TRIPCOUNT_CIR]] else %[[TC_ZERO]] : (!cir.bool, !s32i, !s32i) -> !s32i
   // CIR: %[[TRIPCOUNT:.*]] = cir.builtin_int_cast %[[TRIPCOUNT_SEL]] : !s32i -> i32
@@ -376,15 +328,7 @@ void predeclared_var_inside_parallel_for() {
   // CIR-NEXT: %[[PRE_R:.*]] = cir.const #cir.int<10> : !s32i
   // CIR-NEXT: %[[PRECOND:.*]] = cir.cmp lt %[[PRE_L]], %[[PRE_R]] : !s32i
   // tripCount = (10 - (0 - 1 + 1)) / 1 = 10
-  // CIR-NEXT: %[[HI:.*]] = cir.const #cir.int<10> : !s32i
-  // CIR-NEXT: %[[LO:.*]] = cir.const #cir.int<0> : !s32i
-  // CIR-NEXT: %[[STEP_A:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR-NEXT: %[[LO_MINUS_STEP:.*]] = cir.sub nsw %[[LO]], %[[STEP_A]] : !s32i
-  // CIR-NEXT: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR-NEXT: %[[ADJ_LO:.*]] = cir.add nsw %[[LO_MINUS_STEP]], %[[ONE]] : !s32i
-  // CIR-NEXT: %[[SPAN:.*]] = cir.sub nsw %[[HI]], %[[ADJ_LO]] : !s32i
-  // CIR-NEXT: %[[STEP_B:.*]] = cir.const #cir.int<1> : !s32i
-  // CIR-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.div %[[SPAN]], %[[STEP_B]] : !s32i
+  // CIR-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.const #cir.int<10> : !s32i
   // CIR-NEXT: %[[TC_ZERO:.*]] = cir.const #cir.int<0> : !s32i
   // CIR-NEXT: %[[TRIPCOUNT_SEL:.*]] = cir.select if %[[PRECOND]] then %[[TRIPCOUNT_CIR]] else %[[TC_ZERO]] : (!cir.bool, !s32i, !s32i) -> !s32i
   // CIR: %[[TRIPCOUNT:.*]] = cir.builtin_int_cast %[[TRIPCOUNT_SEL]] : !s32i -> i32
@@ -408,15 +352,7 @@ void unsigned_false_precond() {
   // CIR-NEXT: %[[PRE_L:.*]] = cir.const #cir.int<10> : !u32i
   // CIR-NEXT: %[[PRE_R:.*]] = cir.const #cir.int<0> : !u32i
   // CIR-NEXT: %[[PRECOND:.*]] = cir.cmp lt %[[PRE_L]], %[[PRE_R]] : !u32i
-  // CIR-NEXT: %[[HI:.*]] = cir.const #cir.int<0> : !u32i
-  // CIR-NEXT: %[[LO:.*]] = cir.const #cir.int<10> : !u32i
-  // CIR-NEXT: %[[STEP_A:.*]] = cir.const #cir.int<2> : !u32i
-  // CIR-NEXT: %[[LO_MINUS_STEP:.*]] = cir.sub %[[LO]], %[[STEP_A]] : !u32i
-  // CIR-NEXT: %[[ONE:.*]] = cir.const #cir.int<1> : !u32i
-  // CIR-NEXT: %[[ADJ_LO:.*]] = cir.add %[[LO_MINUS_STEP]], %[[ONE]] : !u32i
-  // CIR-NEXT: %[[SPAN:.*]] = cir.sub %[[HI]], %[[ADJ_LO]] : !u32i
-  // CIR-NEXT: %[[STEP_B:.*]] = cir.const #cir.int<2> : !u32i
-  // CIR-NEXT: %[[NUM_ITERS:.*]] = cir.div %[[SPAN]], %[[STEP_B]] : !u32i
+  // CIR-NEXT: %[[NUM_ITERS:.*]] = cir.const #cir.int<2147483643> : !u32i
   // CIR-NEXT: %[[TC_ZERO:.*]] = cir.const #cir.int<0> : !u32i
   // CIR-NEXT: %[[TRIPCOUNT_SEL:.*]] = cir.select if %[[PRECOND]] then %[[NUM_ITERS]] else %[[TC_ZERO]] : (!cir.bool, !u32i, !u32i) -> !u32i
   // CIR: %[[TRIPCOUNT:.*]] = cir.builtin_int_cast %[[TRIPCOUNT_SEL]] : !u32i -> i32
