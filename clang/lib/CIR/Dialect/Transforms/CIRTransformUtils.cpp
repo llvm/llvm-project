@@ -46,13 +46,17 @@ void cir::collectUnreachable(mlir::Operation *parent,
 }
 
 bool cir::isLifetimeMarkerOnly(mlir::Region &region) {
-  return llvm::hasSingleElement(region) &&
-         llvm::any_of(
-             region.front(),
-             [](mlir::Operation &op) { return isa<cir::LifetimeEndOp>(op); }) &&
-         llvm::all_of(region.front(), [](mlir::Operation &op) {
-           return isa<cir::LifetimeEndOp, cir::YieldOp>(op);
-         });
+  if (!llvm::hasSingleElement(region))
+    return false;
+
+  bool hasLifetimeEnd = false;
+  for (mlir::Operation &op : region.front()) {
+    if (isa<cir::LifetimeEndOp>(op))
+      hasLifetimeEnd = true;
+    else if (!isa<cir::YieldOp>(op))
+      return false;
+  }
+  return hasLifetimeEnd;
 }
 
 mlir::Operation *cir::getEnclosingEHScope(mlir::Operation *op) {
