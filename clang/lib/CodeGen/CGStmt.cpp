@@ -2944,8 +2944,8 @@ void AsmConstraintsInfo::EmitAsmStmt() {
       if (RegResults.empty() && CGF.isObviouslyBranchWithoutCleanups(Dest))
         continue;
 
-      llvm::Twine SynthName = Dest.getBlock()->getName() + ".split";
-      llvm::BasicBlock *SynthBB = CGF.createBasicBlock(SynthName);
+      llvm::BasicBlock *SynthBB =
+          CGF.createBasicBlock(Dest.getBlock()->getName() + ".split");
       llvm::IRBuilderBase::InsertPointGuard IPG(Builder);
       Builder.ClearInsertionPoint();
       CGF.EmitBlock(SynthBB);
