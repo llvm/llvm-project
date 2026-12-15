@@ -47,12 +47,16 @@ struct NormalizeDenormalizeRewriter
 const SCEV *
 NormalizeDenormalizeRewriter::visitAddRecExpr(const SCEVAddRecExpr *AR) {
   SmallVector<SCEVUse, 8> Operands;
-
-  transform(AR->operands(), std::back_inserter(Operands),
-            [&](SCEVUse Op) { return visit(Op.getPointer()); });
+  bool Changed = false;
+  for (SCEVUse Op : AR->operands()) {
+    const SCEV *Visited = visit(Op.getPointer());
+    Changed |= Visited != Op.getPointer();
+    Operands.push_back(Visited);
+  }
 
   if (!Pred(AR))
-    return SE.getAddRecExpr(Operands, AR->getLoop(), SCEV::FlagNone);
+    return Changed ? SE.getAddRecExpr(Operands, AR->getLoop(), SCEV::FlagNone)
+                   : AR;
 
   // Normalization and denormalization are fancy names for decrementing and
   // incrementing a SCEV expression with respect to a set of loops.  Since

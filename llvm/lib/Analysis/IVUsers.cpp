@@ -181,6 +181,8 @@ bool IVUsers::AddUsersIfInteresting(Instruction *I) {
   if (!isInteresting(ISE, I, L, SE, LI))
     return false;
 
+  const SCEV *const InitialISE = ISE;
+
   SmallPtrSet<Instruction *, 4> UniqueUsers;
   for (Instruction *User : I->users()) {
     if (!UniqueUsers.insert(User).second)
@@ -247,7 +249,11 @@ bool IVUsers::AddUsersIfInteresting(Instruction *I) {
           return false;
         }
       }
-      LLVM_DEBUG(if (SE->getSCEV(I) != ISE) dbgs()
+      if (OriginalISE == InitialISE) {
+        NewUse.CachedRawExpr = InitialISE;
+        NewUse.CachedNormExpr = ISE;
+      }
+      LLVM_DEBUG(if (InitialISE != ISE) dbgs()
                  << "   NORMALIZED TO: " << *ISE << '\n');
     }
   }
@@ -344,7 +350,13 @@ const SCEV *IVUsers::getReplacementExpr(const IVStrideUse &IU) const {
 /// getExpr - Return the expression for the use.
 const SCEV *IVUsers::getExpr(const IVStrideUse &IU) const {
   const SCEV *Replacement = getReplacementExpr(IU);
-  return normalizeForPostIncUse(Replacement, IU.getPostIncLoops(), *SE);
+  if (IU.CachedRawExpr == Replacement && Replacement)
+    return IU.CachedNormExpr;
+  const SCEV *Norm =
+      normalizeForPostIncUse(Replacement, IU.getPostIncLoops(), *SE);
+  IU.CachedRawExpr = Replacement;
+  IU.CachedNormExpr = Norm;
+  return Norm;
 }
 
 static const SCEVAddRecExpr *findAddRecForLoop(const SCEV *S, const Loop *L) {
@@ -375,6 +387,8 @@ const SCEV *IVUsers::getStride(const IVStrideUse &IU, const Loop *L) const {
 
 void IVStrideUse::transformToPostInc(const Loop *L) {
   PostIncLoops.insert(L);
+  CachedRawExpr = nullptr;
+  CachedNormExpr = nullptr;
 }
 
 void IVStrideUse::deleted() {
