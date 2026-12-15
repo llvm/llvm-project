@@ -453,8 +453,7 @@ define <4 x i16> @one_v4f32_const_narrow(<4 x float> %a) {
 ; CHECK-SD-NEXT:    fmov v1.4s, #4.00000000
 ; CHECK-SD-NEXT:    facgt v2.4s, v0.4s, v1.4s
 ; CHECK-SD-NEXT:    facgt v0.4s, v1.4s, v0.4s
-; CHECK-SD-NEXT:    orr v0.16b, v0.16b, v2.16b
-; CHECK-SD-NEXT:    xtn v0.4h, v0.4s
+; CHECK-SD-NEXT:    addhn v0.4h, v0.4s, v2.4s
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: one_v4f32_const_narrow:
