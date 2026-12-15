@@ -254,64 +254,64 @@ def  WriteFMoveX        : SchedWrite;
 def  WriteFMoveY        : SchedWrite;
 def  WriteFMoveZ        : SchedWrite;
 
-defm WriteFAdd16  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point half add/sub.
-defm WriteFAdd16X : X86SchedWritePair<ReadAfterVecXLd>; // Floating point half add/sub (XMM).
-defm WriteFAdd16Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half add/sub (YMM).
-defm WriteFAdd16Z : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half add/sub (ZMM).
 defm WriteFAdd    : X86SchedWritePair<ReadAfterVecLd>;  // Floating point add/sub.
 defm WriteFAddX   : X86SchedWritePair<ReadAfterVecXLd>; // Floating point add/sub (XMM).
 defm WriteFAddY   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point add/sub (YMM).
 defm WriteFAddZ   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point add/sub (ZMM).
+defm WriteFAdd16  : X86SchedWritePairFallback<WriteFAdd,  ReadAfterVecLd>;  // Floating point half add/sub.
+defm WriteFAdd16X : X86SchedWritePairFallback<WriteFAddX, ReadAfterVecXLd>; // Floating point half add/sub (XMM).
+defm WriteFAdd16Y : X86SchedWritePairFallback<WriteFAddY, ReadAfterVecYLd>; // Floating point half add/sub (YMM).
+defm WriteFAdd16Z : X86SchedWritePairFallback<WriteFAddZ, ReadAfterVecYLd>; // Floating point half add/sub (ZMM).
 defm WriteFAdd64  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point double add/sub.
 defm WriteFAdd64X : X86SchedWritePair<ReadAfterVecXLd>; // Floating point double add/sub (XMM).
 defm WriteFAdd64Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point double add/sub (YMM).
 defm WriteFAdd64Z : X86SchedWritePair<ReadAfterVecYLd>; // Floating point double add/sub (ZMM).
-defm WriteFCmp16  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point half compare.
-defm WriteFCmp16X : X86SchedWritePair<ReadAfterVecXLd>; // Floating point half compare (XMM).
-defm WriteFCmp16Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half compare (YMM).
-defm WriteFCmp16Z : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half compare (ZMM).
 defm WriteFCmp    : X86SchedWritePair<ReadAfterVecLd>;  // Floating point compare.
 defm WriteFCmpX   : X86SchedWritePair<ReadAfterVecXLd>; // Floating point compare (XMM).
 defm WriteFCmpY   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point compare (YMM).
 defm WriteFCmpZ   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point compare (ZMM).
+defm WriteFCmp16  : X86SchedWritePairFallback<WriteFCmp,  ReadAfterVecLd>;  // Floating point half compare.
+defm WriteFCmp16X : X86SchedWritePairFallback<WriteFCmpX, ReadAfterVecXLd>; // Floating point half compare (XMM).
+defm WriteFCmp16Y : X86SchedWritePairFallback<WriteFCmpY, ReadAfterVecYLd>; // Floating point half compare (YMM).
+defm WriteFCmp16Z : X86SchedWritePairFallback<WriteFCmpZ, ReadAfterVecYLd>; // Floating point half compare (ZMM).
 defm WriteFCmp64  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point double compare.
 defm WriteFCmp64X : X86SchedWritePair<ReadAfterVecXLd>; // Floating point double compare (XMM).
 defm WriteFCmp64Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point double compare (YMM).
 defm WriteFCmp64Z : X86SchedWritePair<ReadAfterVecYLd>; // Floating point double compare (ZMM).
 defm WriteFCom    : X86SchedWritePair<ReadAfterVecLd>;  // Floating point compare to flags (X87).
 defm WriteFComX   : X86SchedWritePair<ReadAfterVecLd>;  // Floating point compare to flags (SSE).
-defm WriteFMul16  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point half multiply.
-defm WriteFMul16X : X86SchedWritePair<ReadAfterVecXLd>; // Floating point half multiply (XMM).
-defm WriteFMul16Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half multiply (YMM).
-defm WriteFMul16Z : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half multiply (ZMM).
 defm WriteFMul    : X86SchedWritePair<ReadAfterVecLd>;  // Floating point multiplication.
 defm WriteFMulX   : X86SchedWritePair<ReadAfterVecXLd>; // Floating point multiplication (XMM).
 defm WriteFMulY   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point multiplication (YMM).
 defm WriteFMulZ   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point multiplication (YMM).
+defm WriteFMul16  : X86SchedWritePairFallback<WriteFMul,  ReadAfterVecLd>;  // Floating point half multiply.
+defm WriteFMul16X : X86SchedWritePairFallback<WriteFMulX, ReadAfterVecXLd>; // Floating point half multiply (XMM).
+defm WriteFMul16Y : X86SchedWritePairFallback<WriteFMulY, ReadAfterVecYLd>; // Floating point half multiply (YMM).
+defm WriteFMul16Z : X86SchedWritePairFallback<WriteFMulZ, ReadAfterVecYLd>; // Floating point half multiply (ZMM).
 defm WriteFMul64  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point double multiplication.
 defm WriteFMul64X : X86SchedWritePair<ReadAfterVecXLd>; // Floating point double multiplication (XMM).
 defm WriteFMul64Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point double multiplication (YMM).
 defm WriteFMul64Z : X86SchedWritePair<ReadAfterVecYLd>; // Floating point double multiplication (ZMM).
-defm WriteFDiv16  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point half division.
-defm WriteFDiv16X : X86SchedWritePair<ReadAfterVecXLd>; // Floating point half division (XMM).
-defm WriteFDiv16Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half division (YMM).
-defm WriteFDiv16Z : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half division (ZMM).
 defm WriteFDiv    : X86SchedWritePair<ReadAfterVecLd>;  // Floating point division.
 defm WriteFDivX   : X86SchedWritePair<ReadAfterVecXLd>; // Floating point division (XMM).
 defm WriteFDivY   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point division (YMM).
 defm WriteFDivZ   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point division (ZMM).
+defm WriteFDiv16  : X86SchedWritePairFallback<WriteFDiv,  ReadAfterVecLd>;  // Floating point half division.
+defm WriteFDiv16X : X86SchedWritePairFallback<WriteFDivX, ReadAfterVecXLd>; // Floating point half division (XMM).
+defm WriteFDiv16Y : X86SchedWritePairFallback<WriteFDivY, ReadAfterVecYLd>; // Floating point half division (YMM).
+defm WriteFDiv16Z : X86SchedWritePairFallback<WriteFDivZ, ReadAfterVecYLd>; // Floating point half division (ZMM).
 defm WriteFDiv64  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point double division.
 defm WriteFDiv64X : X86SchedWritePair<ReadAfterVecXLd>; // Floating point double division (XMM).
 defm WriteFDiv64Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point double division (YMM).
 defm WriteFDiv64Z : X86SchedWritePair<ReadAfterVecYLd>; // Floating point double division (ZMM).
-defm WriteFSqrt16  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point half square root.
-defm WriteFSqrt16X : X86SchedWritePair<ReadAfterVecXLd>; // Floating point half square root (XMM).
-defm WriteFSqrt16Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half square root (YMM).
-defm WriteFSqrt16Z : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half square root (ZMM).
 defm WriteFSqrt  : X86SchedWritePair<ReadAfterVecLd>;   // Floating point square root.
 defm WriteFSqrtX : X86SchedWritePair<ReadAfterVecXLd>;  // Floating point square root (XMM).
 defm WriteFSqrtY : X86SchedWritePair<ReadAfterVecYLd>;  // Floating point square root (YMM).
 defm WriteFSqrtZ : X86SchedWritePair<ReadAfterVecYLd>;  // Floating point square root (ZMM).
+defm WriteFSqrt16  : X86SchedWritePairFallback<WriteFSqrt,  ReadAfterVecLd>;  // Floating point half square root.
+defm WriteFSqrt16X : X86SchedWritePairFallback<WriteFSqrtX, ReadAfterVecXLd>; // Floating point half square root (XMM).
+defm WriteFSqrt16Y : X86SchedWritePairFallback<WriteFSqrtY, ReadAfterVecYLd>; // Floating point half square root (YMM).
+defm WriteFSqrt16Z : X86SchedWritePairFallback<WriteFSqrtZ, ReadAfterVecYLd>; // Floating point half square root (ZMM).
 defm WriteFSqrt64  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point double square root.
 defm WriteFSqrt64X : X86SchedWritePair<ReadAfterVecXLd>; // Floating point double square root (XMM).
 defm WriteFSqrt64Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point double square root (YMM).
