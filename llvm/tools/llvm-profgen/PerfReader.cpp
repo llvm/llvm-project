@@ -822,7 +822,7 @@ bool PerfScriptReader::extractLBRStack(TraceStream &TraceIt,
     Dst = Binary->canonicalizeVirtualAddress(Dst);
     bool SrcIsCode = Binary->addressIsCode(Src);
     bool DstIsCode = Binary->addressIsCode(Dst);
-    checkLBREntry(Src, SrcBuildID, SrcIsCode, Dst, DstBuildID, DstIsCode);
+    checkLBREntry(Src, SrcBuildID, Dst, DstBuildID, DstIsCode);
     // Filter by build ID.
     bool SrcIsInternal = SrcBuildID == BinaryBuildID && SrcIsCode;
     bool DstIsInternal = DstBuildID == BinaryBuildID && DstIsCode;
@@ -1501,8 +1501,7 @@ void PerfScriptReader::warnInvalidRange() {
 }
 
 void PerfScriptReader::checkLBREntry(uint64_t Source, StringRef SourceBuildID,
-                                     bool SourceIsCode, uint64_t Target,
-                                     StringRef TargetBuildID,
+                                     uint64_t Target, StringRef TargetBuildID,
                                      bool TargetIsCode) {
   StringRef BinaryBuildID = getFilterBuildID(Binary);
   // An address with the binary's build ID is the binary's. Without build IDs,
@@ -1521,11 +1520,7 @@ void PerfScriptReader::checkLBREntry(uint64_t Source, StringRef SourceBuildID,
   if (SourceInBinary && !Binary->addressIsTransfer(Source))
     MismatchedBranches++;
 
-  // A target that is not code never matches. Code targets are checked only
-  // for branches in the binary: e.g. the target of an interrupt return is
-  // any instruction.
-  SourceIsCode &= SourceInBinary;
-  if (!TargetInBinary || (TargetIsCode && !SourceIsCode))
+  if (!TargetInBinary)
     return;
 
   // Validate Indirect Branch targets landed in code. This may over estimate
