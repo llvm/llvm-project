@@ -129,16 +129,21 @@ static bool isNormalMode(AMDGPU::InstCounterType MaxCounter) {
 }
 #endif // NDEBUG
 
-static bool isScoreCounter(AMDGPU::InstCounterType T) {
+/// Return whether T has a dedicated scoreboard slot. VA_VDST has per-pipe
+/// slots shared by one hardware counter.
+static bool isTrackedCounter(AMDGPU::InstCounterType T) {
   return T < AMDGPU::NUM_INST_CNTS && T != AMDGPU::VA_VDST;
 }
 
-static auto score_counter_types(
+/// Iterate over counters with dedicated scoreboard slots in this mode.
+static auto tracked_counter_types(
     AMDGPU::InstCounterType MaxCounter = AMDGPU::NUM_INST_CNTS) {
   return llvm::make_filter_range(AMDGPU::inst_counter_types(MaxCounter),
-                                 isScoreCounter);
+                                 isTrackedCounter);
 }
 
+/// Track VA_VDST by completion class so later instructions on the same
+/// ordered pipe can justify a partial wait.
 enum VaVdstPipe {
   VaVdstCSMACC,
   VaVdstDPMACC,
@@ -522,12 +527,12 @@ public:
 
 private:
   unsigned getScoreLB(AMDGPU::InstCounterType T) const {
-    assert(isScoreCounter(T) && "Expected a generic score counter");
+    assert(isTrackedCounter(T) && "Expected a dedicated scoreboard slot");
     return ScoreLBs[T];
   }
 
   unsigned getScoreUB(AMDGPU::InstCounterType T) const {
-    assert(isScoreCounter(T) && "Expected a generic score counter");
+    assert(isTrackedCounter(T) && "Expected a dedicated scoreboard slot");
     return ScoreUBs[T];
   }
 
@@ -722,6 +727,8 @@ private:
 
   using CounterValueArray = std::array<unsigned, AMDGPU::NUM_INST_CNTS>;
 
+  /// Return the events tracked in this pipe's scoreboard. Targets without
+  /// per-pipe ordering track all VA_VDST events together.
   HWEvents getVaVdstEvents(VaVdstPipe Pipe) const {
     static constexpr std::array<HWEvents, NumVaVdstPipes> PipeEvents = {
         HWEvents::VGPR_CSMACC_READ | HWEvents::VGPR_CSMACC_WRITE,
@@ -765,12 +772,12 @@ private:
   }
 
   void setScoreLB(AMDGPU::InstCounterType T, unsigned Val) {
-    assert(isScoreCounter(T) && "Expected a generic score counter");
+    assert(isTrackedCounter(T) && "Expected a dedicated scoreboard slot");
     ScoreLBs[T] = Val;
   }
 
   void setScoreUB(AMDGPU::InstCounterType T, unsigned Val) {
-    assert(isScoreCounter(T) && "Expected a generic score counter");
+    assert(isTrackedCounter(T) && "Expected a dedicated scoreboard slot");
     ScoreUBs[T] = Val;
 
     if (T != AMDGPU::EXP_CNT)
@@ -986,10 +993,10 @@ void WaitcntBrackets::updateVaVdst(HWEvents Events, const MachineInstr &MI) {
     }
   }
 
-  unsigned Increment = AMDGPU::getHasMatrixScale(MI.getOpcode()) &&
-                               Context->ST.hasVOP3PX2IncrementsVaVdstTwice()
-                           ? 2
-                           : 1;
+  unsigned Increment = 1;
+  if (AMDGPU::getHasMatrixScale(MI.getOpcode()) &&
+      Context->ST.hasVOP3PX2IncrementsVaVdstTwice())
+    Increment = 2;
   VaVdstBound =
       std::min(VaVdstBound + Increment, Context->getLimits().VaVdstMax);
 
@@ -1229,7 +1236,7 @@ void WaitcntBrackets::print(raw_ostream &OS) const {
   SmallVector<VMEMID> SortedVMEMIDs(VMem.keys());
   sort(SortedVMEMIDs);
 
-  for (auto T : score_counter_types(Context->MaxCounter)) {
+  for (auto T : tracked_counter_types(Context->MaxCounter)) {
     unsigned SR = getScoreRange(T);
     switch (T) {
     case AMDGPU::LOAD_CNT:
@@ -1354,7 +1361,7 @@ void WaitcntBrackets::print(raw_ostream &OS) const {
     OS << "Async marks (stage " << S << "): " << AsyncMarks[SI].size() << '\n';
 
     for (const auto &Mark : AsyncMarks[SI]) {
-      for (auto T : score_counter_types()) {
+      for (auto T : tracked_counter_types()) {
         unsigned MarkedScore = Mark[T];
         switch (T) {
         case AMDGPU::LOAD_CNT:
@@ -1571,7 +1578,7 @@ WaitcntBrackets::determineAsyncWait(unsigned N, AMDGPU::AsyncStages Stages) {
 
     size_t MarkIndex = StageMarks.size() - StageN - 1;
     const auto &RequiredMark = StageMarks[MarkIndex];
-    for (AMDGPU::InstCounterType T : score_counter_types()) {
+    for (AMDGPU::InstCounterType T : tracked_counter_types()) {
       determineWaitForScore(T, RequiredMark[T], Wait);
     }
 
@@ -1701,7 +1708,7 @@ void WaitcntBrackets::tryClearSCCWriteEvent(MachineInstr *Inst) {
 }
 
 void WaitcntBrackets::applyWaitcnt(const AMDGPU::Waitcnt &Wait) {
-  for (AMDGPU::InstCounterType T : score_counter_types())
+  for (AMDGPU::InstCounterType T : tracked_counter_types())
     applyWaitcnt(T, Wait.get(T));
   applyVaVdstWait(Wait.get(AMDGPU::VA_VDST));
 }
@@ -3037,7 +3044,7 @@ bool WaitcntBrackets::mergeAsyncMarks(AMDGPU::AsyncStages Stage,
   for (auto Idx : seq_inclusive<size_t>(1, OurSize)) {
     const CounterValueArray &OtherMark =
         Idx <= OtherSize ? OtherMarks[OtherSize - Idx] : ZeroMark;
-    for (auto T : score_counter_types(Context->MaxCounter))
+    for (auto T : tracked_counter_types(Context->MaxCounter))
       StrictDom |=
           mergeScore(MergeInfos[T], StageMarks[OurSize - Idx][T], OtherMark[T]);
   }
@@ -3099,7 +3106,7 @@ bool WaitcntBrackets::merge(const WaitcntBrackets &Other) {
   // Array to store MergeInfo for each counter type
   MergeInfo MergeInfos[AMDGPU::NUM_INST_CNTS];
 
-  for (auto T : score_counter_types(Context->MaxCounter)) {
+  for (auto T : tracked_counter_types(Context->MaxCounter)) {
     // Merge event flags for this counter
     const HWEvents &EventsForT = Context->getWaitEvents(T);
     const HWEvents OldEvents = PendingEvents & EventsForT;
@@ -3157,7 +3164,7 @@ bool WaitcntBrackets::merge(const WaitcntBrackets &Other) {
   for (AMDGPU::AsyncStages S : AMDGPU::asyncStages(AMDGPU::AsyncStages::ALL)) {
     unsigned SI = AMDGPU::getAsyncStageIndex(S);
     StrictDom |= mergeAsyncMarks(S, MergeInfos, Other.AsyncMarks[SI]);
-    for (auto T : score_counter_types(Context->MaxCounter))
+    for (auto T : tracked_counter_types(Context->MaxCounter))
       StrictDom |=
           mergeScore(MergeInfos[T], AsyncScore[SI][T], Other.AsyncScore[SI][T]);
   }
