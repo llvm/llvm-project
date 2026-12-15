@@ -2238,8 +2238,8 @@ void HoistSpillHelper::hoistAllSpills() {
   PendingReassignments.clear();
 }
 
-/// Return true if \p MI is a reload of slot \p FI into \p Reg that can be
-/// replaced by, or stand in for, an identical reload.
+/// Return true if the reload \p MI is a reload of slot \p FI into \p Reg that
+/// can be replaced by, or stand in for, an identical reload.
 bool HoistSpillHelper::isReusableReload(const MachineInstr &MI, Register Reg,
                                         int FI) const {
   const TargetRegisterInfo &TRI = *MRI.getTargetRegisterInfo();
@@ -2260,9 +2260,11 @@ bool HoistSpillHelper::isReusableReload(const MachineInstr &MI, Register Reg,
   });
 }
 
-/// Replace \p Reload, a reload into \p RegB, by a copy from \p RegA, which is
-/// assigned the same register and holds the same slot value since
-/// \p FirstReload.
+/// Tries to replace \p Reload, a reload into \p RegB, by a copy from \p RegA,
+/// which is assigned the same register and holds the same slot value since \p
+/// FirstReload. Fails and returns false if the physical register has
+/// interference between \p RegA's begin SlotIndex until the SlotIndex of \p
+/// Reload (i.e., the copy, if replaced).
 bool HoistSpillHelper::tryReuseReload(MachineInstr &Reload, Register RegB,
                                       MachineInstr &FirstReload,
                                       Register RegA) {
@@ -2290,7 +2292,7 @@ bool HoistSpillHelper::tryReuseReload(MachineInstr &Reload, Register RegB,
   LIS.removeInterval(RegA);
   LiveInterval &NewLIA = LIS.createAndComputeVirtRegInterval(RegA);
   Matrix->assign(NewLIA, PhysA);
-  --NumReloads;
+  ++NumReloadsRemoved;
   return true;
 }
 
@@ -2336,16 +2338,18 @@ void HoistSpillHelper::reuseReloads() {
       Register Reg = TII.isLoadFromStackSlot(MI, FI, MemBytes);
       if (Reg && isReusableReload(MI, Reg, FI)) {
         // Modify the entry in Avail to point to the new reusable.
-        MCRegister PhysReg = VRM.getPhys(Reg);
-        auto *It = Avail.find(PhysReg);
-        if (It != Avail.end() && It->second.FI == FI &&
+        AvailReload New = {&MI, Reg, FI};
+        auto [It, Inserted] = Avail.try_emplace(VRM.getPhys(Reg), New);
+        if (Inserted)
+          continue;
+        if (It->second.FI == FI &&
             MI.isIdenticalTo(*It->second.FirstReload,
                              MachineInstr::IgnoreVRegDefs) &&
             tryReuseReload(MI, Reg, *It->second.FirstReload,
                            It->second.ValueReg))
           It->second.ValueReg = Reg;
         else
-          Avail[PhysReg] = {&MI, Reg, FI};
+          It->second = New;
       } else {
         // Remove entry if MI may write to stack slot of entry, or, any of the
         // entry's (physical reg) use operand gets modified by MI.
