@@ -397,8 +397,7 @@ public:
     if (DetailedHash) {
       Hashes.emplace_back(
           hashABI(F.getFunctionType(), F.getCallingConv(), F.getAttributes()));
-      for (auto &Attr : {Attribute::OptimizeForSize, Attribute::MinSize})
-        Hashes.emplace_back(F.hasFnAttribute(Attr));
+      Hashes.emplace_back(F.hasMinSize() ? 2 : F.hasOptSize() ? 1 : 0);
     }
 
     SmallVector<const BasicBlock *, 8> BBs;

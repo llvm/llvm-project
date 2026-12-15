@@ -44,8 +44,14 @@ define void @optsize() optsize {
   ret void
 }
 
-; CHECK-LABEL: _minsize:
+; CHECK-LABEL: _minsize.Tgm:
 define void @minsize() minsize {
+  call void @callee_int(i32 2)
+  ret void
+}
+
+; CHECK-LABEL: _opt_minsize.Tgm:
+define void @opt_minsize() optsize minsize {
   call void @callee_int(i32 2)
   ret void
 }
