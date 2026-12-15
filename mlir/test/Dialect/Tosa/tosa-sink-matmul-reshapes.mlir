@@ -390,3 +390,55 @@ func.func @fp16(%x: tensor<1x6x4xf16>, %w: tensor<1x4x8xf16>) -> tensor<2x3x8xf1
   %y = tosa.sigmoid %r : (tensor<2x3x8xf16>) -> tensor<2x3x8xf16>
   return %y : tensor<2x3x8xf16>
 }
+
+// -----
+
+// Continue through a long epilogue and retry the merge after both branches have
+// acquired flat views. A public use keeps the shorter branch's restored view.
+// CHECK-LABEL: func.func @branched_chain(
+// CHECK: %[[M:.*]] = tosa.matmul
+// CHECK-NEXT: %[[A:.*]] = tosa.sigmoid %[[M]] : (tensor<1x6x8xf32>) -> tensor<1x6x8xf32>
+// CHECK-NEXT: %[[PUBLIC:.*]] = tosa.reshape %[[A]]{{.*}} -> tensor<2x3x8xf32>
+// CHECK-NEXT: %[[B:.*]] = tosa.tanh %[[M]] : (tensor<1x6x8xf32>) -> tensor<1x6x8xf32>
+// CHECK-NEXT: %[[C:.*]] = tosa.sin %[[B]] : (tensor<1x6x8xf32>) -> tensor<1x6x8xf32>
+// CHECK-NEXT: %[[D:.*]] = tosa.cos %[[C]] : (tensor<1x6x8xf32>) -> tensor<1x6x8xf32>
+// CHECK-NEXT: %[[E:.*]] = tosa.erf %[[D]] : (tensor<1x6x8xf32>) -> tensor<1x6x8xf32>
+// CHECK-NEXT: %[[SUM:.*]] = tosa.add %[[A]], %[[E]] : (tensor<1x6x8xf32>, tensor<1x6x8xf32>) -> tensor<1x6x8xf32>
+// CHECK-NEXT: %[[Y:.*]] = tosa.abs %[[SUM]] : (tensor<1x6x8xf32>) -> tensor<1x6x8xf32>
+// CHECK-NEXT: %[[R:.*]] = tosa.reshape %[[Y]]{{.*}} -> tensor<2x3x8xf32>
+// CHECK-NEXT: return %[[PUBLIC]], %[[R]]
+func.func @branched_chain(%x: tensor<1x6x4xf32>, %w: tensor<1x4x8xf32>) -> (tensor<2x3x8xf32>, tensor<2x3x8xf32>) {
+  %zero = tosa.const values(dense<0.0> : tensor<1xf32>) : () -> tensor<1xf32>
+  %m = tosa.matmul %x, %w, %zero, %zero : (tensor<1x6x4xf32>, tensor<1x4x8xf32>, tensor<1xf32>, tensor<1xf32>) -> tensor<1x6x8xf32>
+  %shape = tosa.const_shape values(dense<[2, 3, 8]> : tensor<3xindex>) : () -> !tosa.shape<3>
+  %r = tosa.reshape %m, %shape : (tensor<1x6x8xf32>, !tosa.shape<3>) -> tensor<2x3x8xf32>
+  %a = tosa.sigmoid %r : (tensor<2x3x8xf32>) -> tensor<2x3x8xf32>
+  %b = tosa.tanh %r : (tensor<2x3x8xf32>) -> tensor<2x3x8xf32>
+  %c = tosa.sin %b : (tensor<2x3x8xf32>) -> tensor<2x3x8xf32>
+  %d = tosa.cos %c : (tensor<2x3x8xf32>) -> tensor<2x3x8xf32>
+  %e = tosa.erf %d : (tensor<2x3x8xf32>) -> tensor<2x3x8xf32>
+  %sum = tosa.add %a, %e : (tensor<2x3x8xf32>, tensor<2x3x8xf32>) -> tensor<2x3x8xf32>
+  %y = tosa.abs %sum : (tensor<2x3x8xf32>) -> tensor<2x3x8xf32>
+  return %a, %y : tensor<2x3x8xf32>, tensor<2x3x8xf32>
+}
+
+// -----
+
+// Seed restoring reshapes after an already flat elementwise tail as well.
+// CHECK-LABEL: func.func @existing_flat_tail(
+// CHECK: %[[M:.*]] = tosa.matmul
+// CHECK-NEXT: %[[A:.*]] = tosa.sigmoid %[[M]] : (tensor<1x6x8xf32>) -> tensor<1x6x8xf32>
+// CHECK-NEXT: %[[B:.*]] = tosa.tanh %[[A]] : (tensor<1x6x8xf32>) -> tensor<1x6x8xf32>
+// CHECK-NEXT: %[[Y:.*]] = tosa.sin %[[B]] : (tensor<1x6x8xf32>) -> tensor<1x6x8xf32>
+// CHECK-NEXT: %[[R:.*]] = tosa.reshape %[[Y]]{{.*}} -> tensor<2x3x8xf32>
+// CHECK-NEXT: return %[[R]]
+func.func @existing_flat_tail(%x: tensor<1x6x4xf32>, %w: tensor<1x4x8xf32>) -> tensor<2x3x8xf32> {
+  %zero = tosa.const values(dense<0.0> : tensor<1xf32>) : () -> tensor<1xf32>
+  %m = tosa.matmul %x, %w, %zero, %zero : (tensor<1x6x4xf32>, tensor<1x4x8xf32>, tensor<1xf32>, tensor<1xf32>) -> tensor<1x6x8xf32>
+  %a = tosa.sigmoid %m : (tensor<1x6x8xf32>) -> tensor<1x6x8xf32>
+  %b = tosa.tanh %a : (tensor<1x6x8xf32>) -> tensor<1x6x8xf32>
+  %shape = tosa.const_shape values(dense<[2, 3, 8]> : tensor<3xindex>) : () -> !tosa.shape<3>
+  %r = tosa.reshape %b, %shape : (tensor<1x6x8xf32>, !tosa.shape<3>) -> tensor<2x3x8xf32>
+  %y = tosa.sin %r : (tensor<2x3x8xf32>) -> tensor<2x3x8xf32>
+  return %y : tensor<2x3x8xf32>
+}

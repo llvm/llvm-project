@@ -151,8 +151,10 @@ def TosaSinkMatmulReshapes
 
     This is an optional layout optimization, rather than a canonicalization.
     Unlike tosa-reduce-reshapes, it propagates reshapes forward and handles
-    same-rank reshapes. Run it after passes that expand elementwise layouts
-    when the flattened matmul layout is preferred by the target.
+    same-rank reshapes. When the flattened matmul layout is preferred by the
+    target, run this pass after tosa-reduce-reshapes and other passes that expand
+    elementwise layouts. Running tosa-reduce-reshapes afterward can move
+    rank-expanding reshapes backward again, undoing the sinking.
   }];
   let dependentDialects = ["mlir::tosa::TosaDialect"];
 }
