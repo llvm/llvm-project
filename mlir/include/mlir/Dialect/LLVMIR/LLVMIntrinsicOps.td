@@ -212,22 +212,22 @@ def LLVM_FshrOp : LLVM_TernarySameArgsIntrOpI<"fshr">;
 def LLVM_ClmulOp : LLVM_BinarySameArgsIntrOpI<"clmul">;
 def LLVM_PdepOp : LLVM_BinarySameArgsIntrOpI<"pdep">;
 def LLVM_PextOp : LLVM_BinarySameArgsIntrOpI<"pext">;
-def LLVM_SMulHOp : LLVM_BinarySameArgsIntrOpI<"smulh">;
-def LLVM_UMulHOp : LLVM_BinarySameArgsIntrOpI<"umulh">;
+def LLVM_SMulHOp : LLVM_BinarySameArgsIntrOpI<"smulh", [Commutative]>;
+def LLVM_UMulHOp : LLVM_BinarySameArgsIntrOpI<"umulh", [Commutative]>;
 } // let partition = LLVM_IntegerIntrinsicPartition
 let partition = LLVM_FloatIntrinsicPartition in {
-def LLVM_MaxNumOp : LLVM_BinarySameArgsIntrOpF<"maxnum">;
-def LLVM_MinNumOp : LLVM_BinarySameArgsIntrOpF<"minnum">;
-def LLVM_MaximumOp : LLVM_BinarySameArgsIntrOpF<"maximum">;
-def LLVM_MinimumOp : LLVM_BinarySameArgsIntrOpF<"minimum">;
-def LLVM_MaximumNumOp : LLVM_BinarySameArgsIntrOpF<"maximumnum">;
-def LLVM_MinimumNumOp : LLVM_BinarySameArgsIntrOpF<"minimumnum">;
+def LLVM_MaxNumOp : LLVM_BinarySameArgsIntrOpF<"maxnum", [Commutative]>;
+def LLVM_MinNumOp : LLVM_BinarySameArgsIntrOpF<"minnum", [Commutative]>;
+def LLVM_MaximumOp : LLVM_BinarySameArgsIntrOpF<"maximum", [Commutative]>;
+def LLVM_MinimumOp : LLVM_BinarySameArgsIntrOpF<"minimum", [Commutative]>;
+def LLVM_MaximumNumOp : LLVM_BinarySameArgsIntrOpF<"maximumnum", [Commutative]>;
+def LLVM_MinimumNumOp : LLVM_BinarySameArgsIntrOpF<"minimumnum", [Commutative]>;
 } // let partition = LLVM_FloatIntrinsicPartition
 let partition = LLVM_IntegerIntrinsicPartition in {
-def LLVM_SMaxOp : LLVM_BinarySameArgsIntrOpI<"smax">;
-def LLVM_SMinOp : LLVM_BinarySameArgsIntrOpI<"smin">;
-def LLVM_UMaxOp : LLVM_BinarySameArgsIntrOpI<"umax">;
-def LLVM_UMinOp : LLVM_BinarySameArgsIntrOpI<"umin">;
+def LLVM_SMaxOp : LLVM_BinarySameArgsIntrOpI<"smax", [Commutative]>;
+def LLVM_SMinOp : LLVM_BinarySameArgsIntrOpI<"smin", [Commutative]>;
+def LLVM_UMaxOp : LLVM_BinarySameArgsIntrOpI<"umax", [Commutative]>;
+def LLVM_UMinOp : LLVM_BinarySameArgsIntrOpI<"umin", [Commutative]>;
 
 class LLVM_CmpIntrOp<string func>
     : LLVM_OneResultIntrOp<func, [0], [0], [Pure, SameTypeOperands]> {
@@ -320,44 +320,10 @@ class LLVM_MemcpyIntrOpBase<string name> :
 def LLVM_MemcpyOp : LLVM_MemcpyIntrOpBase<"memcpy">;
 def LLVM_MemmoveOp : LLVM_MemcpyIntrOpBase<"memmove">;
 
-def LLVM_MemcpyInlineOp :
-    LLVM_ZeroResultIntrOp<"memcpy.inline", [0, 1, 2],
-    [DeclareOpInterfaceMethods<PromotableMemOpInterface>,
-     DeclareOpInterfaceMethods<DestructurableAccessorOpInterface>,
-     DeclareOpInterfaceMethods<SafeMemorySlotAccessOpInterface>,
-     DeclareOpInterfaceMethods<TBAAStructOpInterface>],
-    /*requiresAccessGroup=*/1, /*requiresAliasAnalysis=*/1,
-    /*requiresArgAndResultAttrs=*/1, /*requiresOpBundles=*/0,
-    /*immArgPositions=*/[2, 3], /*immArgAttrNames=*/["len", "isVolatile"]> {
-  dag args = (ins Arg<LLVM_AnyPointer,"",[MemWrite]>:$dst,
-                  Arg<LLVM_AnyPointer,"",[MemRead]>:$src,
-                  APIntAttr:$len, I1Attr:$isVolatile,
-                  OptionalAttr<LLVM_TBAAStructFieldArrayAttr>:$tbaa_struct);
-  // Append the arguments defined by LLVM_IntrOpBase.
-  let arguments = !con(args, baseArgs);
-  let builders = [
-    OpBuilder<(ins "Value":$dst, "Value":$src, "IntegerAttr":$len,
-                   "bool":$isVolatile), [{
-      build($_builder, $_state, dst, src, len,
-            $_builder.getBoolAttr(isVolatile));
-    }]>,
-    OpBuilder<(ins "Value":$dst, "Value":$src, "IntegerAttr":$len,
-                   "IntegerAttr":$isVolatile), [{
-      build($_builder, $_state, dst, src, len, isVolatile,
-            /*tbaa_struct=*/nullptr,
-            /*access_groups=*/nullptr, /*alias_scopes=*/nullptr,
-            /*noalias_scopes=*/nullptr, /*tbaa=*/nullptr,
-            /*arg_attrs=*/nullptr, /*res_attrs=*/nullptr);
-    }]>
-  ];
+def LLVM_MemcpyInlineOp : LLVM_MemcpyIntrOpBase<"memcpy.inline">;
 
-  // Same as the memcpy base: tbaa.struct is specific to the aggregate copies.
-  let llvmBuilder = baseLlvmBuilder # setTBAAStructMetadataCode
-      # setAccessGroupsMetadataCode # setAliasAnalysisMetadataCode
-      # baseLlvmBuilderArgAndResultAttrs # baseLlvmBuilderCoda;
-}
-
-def LLVM_MemsetOp : LLVM_ZeroResultIntrOp<"memset", [0, 2],
+class LLVM_MemsetIntrOpBase<string name> :
+    LLVM_ZeroResultIntrOp<name, [0, 2],
     [DeclareOpInterfaceMethods<PromotableMemOpInterface>,
      DeclareOpInterfaceMethods<DestructurableAccessorOpInterface>,
      DeclareOpInterfaceMethods<SafeMemorySlotAccessOpInterface>],
@@ -384,32 +350,8 @@ def LLVM_MemsetOp : LLVM_ZeroResultIntrOp<"memset", [0, 2],
   ];
 }
 
-def LLVM_MemsetInlineOp : LLVM_ZeroResultIntrOp<"memset.inline", [0, 2],
-    [DeclareOpInterfaceMethods<PromotableMemOpInterface>,
-     DeclareOpInterfaceMethods<DestructurableAccessorOpInterface>,
-     DeclareOpInterfaceMethods<SafeMemorySlotAccessOpInterface>],
-    /*requiresAccessGroup=*/1, /*requiresAliasAnalysis=*/1,
-    /*requiresArgAndResultAttrs=*/1, /*requiresOpBundles=*/0,
-    /*immArgPositions=*/[2, 3], /*immArgAttrNames=*/["len", "isVolatile"]> {
-  dag args = (ins Arg<LLVM_AnyPointer,"",[MemWrite]>:$dst,
-                  I8:$val, APIntAttr:$len, I1Attr:$isVolatile);
-  // Append the arguments defined by LLVM_IntrOpBase.
-  let arguments = !con(args, baseArgs);
-  let builders = [
-    OpBuilder<(ins "Value":$dst, "Value":$val, "IntegerAttr":$len,
-                    "bool":$isVolatile), [{
-      build($_builder, $_state, dst, val, len,
-            $_builder.getBoolAttr(isVolatile));
-    }]>,
-    OpBuilder<(ins "Value":$dst, "Value":$val, "IntegerAttr":$len,
-                    "IntegerAttr":$isVolatile), [{
-      build($_builder, $_state, dst, val, len, isVolatile,
-            /*access_groups=*/nullptr, /*alias_scopes=*/nullptr,
-            /*noalias_scopes=*/nullptr, /*tbaa=*/nullptr,
-            /*arg_attrs=*/nullptr, /*res_attrs=*/nullptr);
-    }]>
-  ];
-}
+def LLVM_MemsetOp : LLVM_MemsetIntrOpBase<"memset">;
+def LLVM_MemsetInlineOp : LLVM_MemsetIntrOpBase<"memset.inline">;
 } // let partition = LLVM_MemoryIntrinsicPartition
 
 let partition = LLVM_GeneralIntrinsicPartition in {
@@ -883,24 +825,29 @@ def LLVM_ConstrainedFPExtIntr
 // Intrinsics with multiple returns.
 
 let partition = LLVM_IntegerIntrinsicPartition in {
-class LLVM_ArithWithOverflowOp<string mnem>
-    : LLVM_IntrOp<mnem, [0], [], [Pure, SameOperandsElementType], 2>,
+class LLVM_ArithWithOverflowOp<string mnem, list<Trait> traits = []>
+    : LLVM_IntrOp<mnem, [0], [],
+                  !listconcat([Pure, SameOperandsElementType], traits), 2>,
       Arguments<(ins LLVM_ScalarOrVectorOf<AnySignlessInteger>,
                  LLVM_ScalarOrVectorOf<AnySignlessInteger>)>;
 
-def LLVM_SAddWithOverflowOp : LLVM_ArithWithOverflowOp<"sadd.with.overflow">;
-def LLVM_UAddWithOverflowOp : LLVM_ArithWithOverflowOp<"uadd.with.overflow">;
+def LLVM_SAddWithOverflowOp
+    : LLVM_ArithWithOverflowOp<"sadd.with.overflow", [Commutative]>;
+def LLVM_UAddWithOverflowOp
+    : LLVM_ArithWithOverflowOp<"uadd.with.overflow", [Commutative]>;
 def LLVM_SSubWithOverflowOp : LLVM_ArithWithOverflowOp<"ssub.with.overflow">;
 def LLVM_USubWithOverflowOp : LLVM_ArithWithOverflowOp<"usub.with.overflow">;
-def LLVM_SMulWithOverflowOp : LLVM_ArithWithOverflowOp<"smul.with.overflow">;
-def LLVM_UMulWithOverflowOp : LLVM_ArithWithOverflowOp<"umul.with.overflow">;
+def LLVM_SMulWithOverflowOp
+    : LLVM_ArithWithOverflowOp<"smul.with.overflow", [Commutative]>;
+def LLVM_UMulWithOverflowOp
+    : LLVM_ArithWithOverflowOp<"umul.with.overflow", [Commutative]>;
 
 //
 // Saturation Arithmetic Intrinsics.
 //
 
-def LLVM_SAddSat : LLVM_BinarySameArgsIntrOpI<"sadd.sat">;
-def LLVM_UAddSat : LLVM_BinarySameArgsIntrOpI<"uadd.sat">;
+def LLVM_SAddSat : LLVM_BinarySameArgsIntrOpI<"sadd.sat", [Commutative]>;
+def LLVM_UAddSat : LLVM_BinarySameArgsIntrOpI<"uadd.sat", [Commutative]>;
 def LLVM_SSubSat : LLVM_BinarySameArgsIntrOpI<"ssub.sat">;
 def LLVM_USubSat : LLVM_BinarySameArgsIntrOpI<"usub.sat">;
 def LLVM_SSHLSat : LLVM_BinarySameArgsIntrOpI<"sshl.sat">;

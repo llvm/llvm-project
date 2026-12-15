@@ -214,8 +214,9 @@ bool MIRAddFSDiscriminatorsLegacy::runOnMachineFunction(MachineFunction &MF) {
   return addFSDiscriminators(MF, Pass);
 }
 
-PreservedAnalyses MIRAddFSDiscriminatorsPass::run(
-    MachineFunction &MF, MachineFunctionAnalysisManager &MachineFunctionAM) {
+PreservedAnalyses
+MIRAddFSDiscriminatorsPass::run(MachineFunction &MF,
+                                MachineFunctionAnalysisManager &MFAM) {
   if (!addFSDiscriminators(MF, Stage))
     return PreservedAnalyses::all();
 

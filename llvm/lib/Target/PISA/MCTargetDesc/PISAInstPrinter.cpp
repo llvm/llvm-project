@@ -28,7 +28,6 @@
 #include "llvm/MC/MCInstrInfo.h"
 #include "llvm/MC/MCSymbol.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/FormattedStream.h"
 
@@ -36,11 +35,6 @@ using namespace llvm;
 using namespace llvm::PISA;
 
 #define DEBUG_TYPE "asm-printer"
-
-static cl::opt<bool>
-    AlwaysPrintDefaultValue("pisa-always-print-default-value",
-                            cl::desc("Always print default value"),
-                            cl::init(false), cl::ReallyHidden);
 
 // Include the auto-generated portion of the assembly writer.
 #include "PISAGenAsmWriter.inc"

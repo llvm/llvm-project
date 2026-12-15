@@ -523,7 +523,18 @@ bool MachineCSEImpl::ProcessBlockCSE(MachineBasicBlock *MBB) {
   SmallVector<std::pair<Register, Register>, 8> CSEPairs;
   SmallVector<unsigned, 2> ImplicitDefsToUpdate;
   SmallVector<Register, 2> ImplicitDefs;
+  std::unique_ptr<ScopeType> AfterInlineAsmBrScope;
   for (MachineInstr &MI : llvm::make_early_inc_range(*MBB)) {
+    // An INLINEASM_BR can branch to its indirect targets before the
+    // instructions after it run, so only the rest of MBB can reuse them. Put
+    // them in a scope that ends with MBB, before the blocks it dominates are
+    // visited.
+    if (MI.getOpcode() == TargetOpcode::INLINEASM_BR) {
+      if (!AfterInlineAsmBrScope)
+        AfterInlineAsmBrScope = std::make_unique<ScopeType>(VNT);
+      continue;
+    }
+
     if (!isCSECandidate(&MI))
       continue;
 

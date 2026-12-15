@@ -318,29 +318,16 @@ define i64 @clmul_i64(i64 %a, i64 %b) nounwind {
   ret i64 %res
 }
 
-define i96 @clmul_i96(i96 %x, i96 %y) {
+define i96 @clmul_i96(i96 %x, i96 %y) nounwind {
 ; SCALAR-LABEL: clmul_i96:
 ; SCALAR:       # %bb.0:
 ; SCALAR-NEXT:    pushq %rbp
-; SCALAR-NEXT:    .cfi_def_cfa_offset 16
 ; SCALAR-NEXT:    pushq %r15
-; SCALAR-NEXT:    .cfi_def_cfa_offset 24
 ; SCALAR-NEXT:    pushq %r14
-; SCALAR-NEXT:    .cfi_def_cfa_offset 32
 ; SCALAR-NEXT:    pushq %r13
-; SCALAR-NEXT:    .cfi_def_cfa_offset 40
 ; SCALAR-NEXT:    pushq %r12
-; SCALAR-NEXT:    .cfi_def_cfa_offset 48
 ; SCALAR-NEXT:    pushq %rbx
-; SCALAR-NEXT:    .cfi_def_cfa_offset 56
 ; SCALAR-NEXT:    subq $544, %rsp # imm = 0x220
-; SCALAR-NEXT:    .cfi_def_cfa_offset 600
-; SCALAR-NEXT:    .cfi_offset %rbx, -56
-; SCALAR-NEXT:    .cfi_offset %r12, -48
-; SCALAR-NEXT:    .cfi_offset %r13, -40
-; SCALAR-NEXT:    .cfi_offset %r14, -32
-; SCALAR-NEXT:    .cfi_offset %r15, -24
-; SCALAR-NEXT:    .cfi_offset %rbp, -16
 ; SCALAR-NEXT:    movq %rcx, %r15
 ; SCALAR-NEXT:    movq %rdx, %r10
 ; SCALAR-NEXT:    movq %rdi, %rax
@@ -1297,19 +1284,12 @@ define i96 @clmul_i96(i96 %x, i96 %y) {
 ; SCALAR-NEXT:    xorq %rcx, %rax
 ; SCALAR-NEXT:    movq %r12, %rdx
 ; SCALAR-NEXT:    addq $544, %rsp # imm = 0x220
-; SCALAR-NEXT:    .cfi_def_cfa_offset 56
 ; SCALAR-NEXT:    popq %rbx
-; SCALAR-NEXT:    .cfi_def_cfa_offset 48
 ; SCALAR-NEXT:    popq %r12
-; SCALAR-NEXT:    .cfi_def_cfa_offset 40
 ; SCALAR-NEXT:    popq %r13
-; SCALAR-NEXT:    .cfi_def_cfa_offset 32
 ; SCALAR-NEXT:    popq %r14
-; SCALAR-NEXT:    .cfi_def_cfa_offset 24
 ; SCALAR-NEXT:    popq %r15
-; SCALAR-NEXT:    .cfi_def_cfa_offset 16
 ; SCALAR-NEXT:    popq %rbp
-; SCALAR-NEXT:    .cfi_def_cfa_offset 8
 ; SCALAR-NEXT:    retq
 ;
 ; SSE2-PCLMUL-LABEL: clmul_i96:
@@ -1367,27 +1347,15 @@ define i96 @clmul_i96(i96 %x, i96 %y) {
   ret i96 %a
 }
 
-define i128 @clmul_i128(i128 %x, i128 %y) {
+define i128 @clmul_i128(i128 %x, i128 %y) nounwind {
 ; SCALAR-LABEL: clmul_i128:
 ; SCALAR:       # %bb.0:
 ; SCALAR-NEXT:    pushq %rbp
-; SCALAR-NEXT:    .cfi_def_cfa_offset 16
 ; SCALAR-NEXT:    pushq %r15
-; SCALAR-NEXT:    .cfi_def_cfa_offset 24
 ; SCALAR-NEXT:    pushq %r14
-; SCALAR-NEXT:    .cfi_def_cfa_offset 32
 ; SCALAR-NEXT:    pushq %r13
-; SCALAR-NEXT:    .cfi_def_cfa_offset 40
 ; SCALAR-NEXT:    pushq %r12
-; SCALAR-NEXT:    .cfi_def_cfa_offset 48
 ; SCALAR-NEXT:    pushq %rbx
-; SCALAR-NEXT:    .cfi_def_cfa_offset 56
-; SCALAR-NEXT:    .cfi_offset %rbx, -56
-; SCALAR-NEXT:    .cfi_offset %r12, -48
-; SCALAR-NEXT:    .cfi_offset %r13, -40
-; SCALAR-NEXT:    .cfi_offset %r14, -32
-; SCALAR-NEXT:    .cfi_offset %r15, -24
-; SCALAR-NEXT:    .cfi_offset %rbp, -16
 ; SCALAR-NEXT:    movq %rcx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; SCALAR-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; SCALAR-NEXT:    movq %rsi, %r11
@@ -1717,17 +1685,11 @@ define i128 @clmul_i128(i128 %x, i128 %y) {
 ; SCALAR-NEXT:    orq %r14, %rax
 ; SCALAR-NEXT:    movq %rsi, %rdx
 ; SCALAR-NEXT:    popq %rbx
-; SCALAR-NEXT:    .cfi_def_cfa_offset 48
 ; SCALAR-NEXT:    popq %r12
-; SCALAR-NEXT:    .cfi_def_cfa_offset 40
 ; SCALAR-NEXT:    popq %r13
-; SCALAR-NEXT:    .cfi_def_cfa_offset 32
 ; SCALAR-NEXT:    popq %r14
-; SCALAR-NEXT:    .cfi_def_cfa_offset 24
 ; SCALAR-NEXT:    popq %r15
-; SCALAR-NEXT:    .cfi_def_cfa_offset 16
 ; SCALAR-NEXT:    popq %rbp
-; SCALAR-NEXT:    .cfi_def_cfa_offset 8
 ; SCALAR-NEXT:    retq
 ;
 ; SSE2-PCLMUL-LABEL: clmul_i128:
@@ -1785,27 +1747,15 @@ define i128 @clmul_i128(i128 %x, i128 %y) {
   ret i128 %a
 }
 
-define i128 @clmul_i128_zext(i64 %x, i64 %y) {
+define i128 @clmul_i128_zext(i64 %x, i64 %y) nounwind {
 ; SCALAR-LABEL: clmul_i128_zext:
 ; SCALAR:       # %bb.0:
 ; SCALAR-NEXT:    pushq %rbp
-; SCALAR-NEXT:    .cfi_def_cfa_offset 16
 ; SCALAR-NEXT:    pushq %r15
-; SCALAR-NEXT:    .cfi_def_cfa_offset 24
 ; SCALAR-NEXT:    pushq %r14
-; SCALAR-NEXT:    .cfi_def_cfa_offset 32
 ; SCALAR-NEXT:    pushq %r13
-; SCALAR-NEXT:    .cfi_def_cfa_offset 40
 ; SCALAR-NEXT:    pushq %r12
-; SCALAR-NEXT:    .cfi_def_cfa_offset 48
 ; SCALAR-NEXT:    pushq %rbx
-; SCALAR-NEXT:    .cfi_def_cfa_offset 56
-; SCALAR-NEXT:    .cfi_offset %rbx, -56
-; SCALAR-NEXT:    .cfi_offset %r12, -48
-; SCALAR-NEXT:    .cfi_offset %r13, -40
-; SCALAR-NEXT:    .cfi_offset %r14, -32
-; SCALAR-NEXT:    .cfi_offset %r15, -24
-; SCALAR-NEXT:    .cfi_offset %rbp, -16
 ; SCALAR-NEXT:    movq %rsi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; SCALAR-NEXT:    movq %rdi, %r10
 ; SCALAR-NEXT:    movq %rsi, %rax
@@ -1999,17 +1949,11 @@ define i128 @clmul_i128_zext(i64 %x, i64 %y) {
 ; SCALAR-NEXT:    orq %r10, %rax
 ; SCALAR-NEXT:    shrq %rdx
 ; SCALAR-NEXT:    popq %rbx
-; SCALAR-NEXT:    .cfi_def_cfa_offset 48
 ; SCALAR-NEXT:    popq %r12
-; SCALAR-NEXT:    .cfi_def_cfa_offset 40
 ; SCALAR-NEXT:    popq %r13
-; SCALAR-NEXT:    .cfi_def_cfa_offset 32
 ; SCALAR-NEXT:    popq %r14
-; SCALAR-NEXT:    .cfi_def_cfa_offset 24
 ; SCALAR-NEXT:    popq %r15
-; SCALAR-NEXT:    .cfi_def_cfa_offset 16
 ; SCALAR-NEXT:    popq %rbp
-; SCALAR-NEXT:    .cfi_def_cfa_offset 8
 ; SCALAR-NEXT:    retq
 ;
 ; SSE2-PCLMUL-LABEL: clmul_i128_zext:

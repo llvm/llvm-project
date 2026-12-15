@@ -2855,15 +2855,9 @@ bool Generic_GCC::GCCInstallationDetector::SelectGCCInstallationDirectory(
   if (Installations.empty())
     return false;
 
-  SelectedInstallation =
-      *max_element(Installations, [](const auto &Max, const auto &I) {
-        return I.Version > Max.Version;
-      });
-
-  // FIXME Start selecting installation with libstdc++ in clang 22,
-  // using the current way of selecting the installation as a fallback
-  // only.  For now, warn if the installation with libstdc++ differs
-  // from SelectedInstallation.
+  // Prefer the installation with the largest version that contains
+  // libstdc++ include directories. Fall back to the installation with
+  // the largest version if there is none.
   const GCCInstallCandidate *InstallWithIncludes = nullptr;
   for (const auto &I : Installations) {
     if ((!InstallWithIncludes || I.Version > InstallWithIncludes->Version) &&
@@ -2871,11 +2865,12 @@ bool Generic_GCC::GCCInstallationDetector::SelectGCCInstallationDirectory(
       InstallWithIncludes = &I;
   }
 
-  if (InstallWithIncludes && SelectedInstallation.GCCInstallPath !=
-                                 InstallWithIncludes->GCCInstallPath)
-    D.Diag(diag::warn_drv_gcc_install_dir_libstdcxx)
-        << InstallWithIncludes->GCCInstallPath
-        << SelectedInstallation.GCCInstallPath;
+  SelectedInstallation =
+      InstallWithIncludes
+          ? *InstallWithIncludes
+          : *max_element(Installations, [](const auto &Max, const auto &I) {
+              return I.Version > Max.Version;
+            });
 
   // TODO Warn if SelectedInstallation does not contain libstdc++ includes
   // although compiler flags indicate that it is required (C++ compilation,

@@ -650,7 +650,9 @@ void RegisterOperands::restoreLivenessFlags(MachineInstr &MI,
   // Clear potentially-stale read-undef flags. They are re-added below for the
   // lanes that are still dead.
   bool HasClearedDef = false;
-  for (MachineOperand &MO : MI.all_defs()) {
+  for (MachineOperand &MO : mi_bundle_ops(MI)) {
+    if (!MO.isReg() || !MO.isDef())
+      continue;
     if (!OnlyRegs.empty() && (!MO.getReg().isVirtual() || MO.getSubReg() == 0 ||
                               !llvm::is_contained(OnlyRegs, MO.getReg())))
       continue;
