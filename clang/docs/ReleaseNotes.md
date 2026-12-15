@@ -1687,6 +1687,14 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `clang-dxc` and HLSL support are now enabled by default, following the
   promotion of the DirectX backend to an official LLVM target.
 
+#### Hexagon Support
+
+- The HMX extensions (Hexagon Matrix eXtensions) are now supported, up to
+  the version 85. HMX is used to accelerate machine learning workloads by
+  implementing matrix multiplication and convolution operations. HMX can
+  be programmed using builtins/intrinsics/inline assembly blocks.
+  HMX is enabled with the `-mhmx` command line option or the `+hmx` feature.
+
 #### NVPTX Support
 
 #### X86 Support
