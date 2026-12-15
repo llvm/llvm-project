@@ -342,6 +342,10 @@ public:
   ///
   /// Attempts to use the local and shared caches first, then falls back to
   /// using the underlying filesystem.
+  ///
+  /// The returned \c EntryRef refers to \p Filename without copying it, so the
+  /// caller must keep the underlying string alive for as long as the
+  /// \c EntryRef is in use.
   llvm::ErrorOr<EntryRef> getOrCreateFileSystemEntry(StringRef Filename);
 
   /// Ensure the directive tokens are populated for this file entry.
