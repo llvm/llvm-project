@@ -113,6 +113,8 @@ By default, as for CUDA and HIP, the SYCL device code of each translation unit
 is compiled and finalized into device images at compile time. The device images
 are embedded into the host object file, which also registers them with the SYCL
 runtime, so no device code linking is done when the program is linked.
+With `-foffload-via-llvm`, as for HIP, the device code is instead linked when
+the program is linked.
 
 ```console
 clang++ -fsycl -c a.cpp b.cpp

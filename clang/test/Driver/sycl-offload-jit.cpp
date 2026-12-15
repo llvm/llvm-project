@@ -132,13 +132,21 @@
 // RUN:   --offload-targets=nvptx64-nvidia-cuda -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-NVPTX %s
 // CHK-NVPTX: error: invalid or unsupported offload target: 'nvptx64-nvidia-cuda'
-/// Non-RDC SYCL device code for NVIDIA GPUs crashes the driver for now, so
-/// this check uses -fgpu-rdc.
+
+/// With -foffload-via-llvm, as for HIP, the device code is not finalized at
+/// compile time; it is linked when the program is linked.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -foffload-via-llvm \
-// RUN:   --offload-arch=sm_80 -fgpu-rdc -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-NVPTX-VIA-LLVM %s
+// RUN:   --offload-arch=sm_80 -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-NVPTX-VIA-LLVM,CHK-VIA-LLVM-NORDC %s \
+// RUN:     --implicit-check-not=clang-linker-wrapper
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -foffload-via-llvm \
+// RUN:   --offload-arch=gfx90a -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-VIA-LLVM-NORDC %s \
+// RUN:     --implicit-check-not=clang-linker-wrapper
 // CHK-NVPTX-VIA-LLVM-NOT: error:
 // CHK-NVPTX-VIA-LLVM: "-cc1" "-triple" "nvptx64-nvidia-cuda-llvm"
+// CHK-VIA-LLVM-NORDC: llvm-offload-binary"
+// CHK-VIA-LLVM-NORDC: "-cc1" "-triple" "x86_64-unknown-linux-gnu"{{.*}} "-foffload-include-binary"
 
 /// Non-RDC mode supports several device triples: each triple gets its own
 /// device compile, and all device images go into one fat binary.

@@ -4430,7 +4430,7 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
     DDep.add(*FatbinAction,
              *C.getOffloadToolChains<Action::OFK_HIP>().first->second,
              /*BA=*/{}, Action::OFK_HIP);
-  } else if ((!UsesLLVMOffloading && HIPNoRDC) || SYCLNoRDC) {
+  } else if (!UsesLLVMOffloading && (HIPNoRDC || SYCLNoRDC)) {
     // Host + device assembly: defer to clang-offload-bundler (see
     // BuildActions).
     if (HIPNoRDC && HIPAsmBundleDeviceOut &&
