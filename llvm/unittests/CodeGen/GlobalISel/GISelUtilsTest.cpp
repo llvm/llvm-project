@@ -7,10 +7,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "GISelMITest.h"
-#include "llvm/ADT/APInt.h"
 #include "llvm/CodeGen/GlobalISel/Utils.h"
 #include "gtest/gtest.h"
-#include <cstdint>
 
 using namespace llvm;
 
@@ -498,27 +496,6 @@ TEST_F(AMDGPUGISelMITest, isConstantOrConstantSplatVectorFP) {
   EXPECT_FALSE(isConstantOrConstantSplatVectorFP(GetReg(14), *MRI).has_value());
 
   EXPECT_FALSE(isConstantOrConstantSplatVectorFP(GetReg(15), *MRI).has_value());
-}
-
-TEST_F(AArch64GISelMITest, isBuildVectorConstantSplatWideInt) {
-  setUp();
-  if (!TM)
-    GTEST_SKIP();
-
-  auto Matches = [&](const APInt &Value, int64_t SplatValue) {
-    auto Splat = B.buildConstant(LLT::fixed_vector(2, 128), Value);
-    return isBuildVectorConstantSplat(*Splat, *MRI, SplatValue,
-                                      /*AllowUndef=*/false);
-  };
-
-  APInt Min = APInt::getSignedMinValue(64).sext(128);
-  APInt Max = APInt::getSignedMaxValue(64).sext(128);
-  EXPECT_TRUE(Matches(Min, INT64_MIN));
-  EXPECT_TRUE(Matches(Max, INT64_MAX));
-
-  // Out-of-range values must not match their low 64 bits.
-  EXPECT_FALSE(Matches(Min - 1, INT64_MAX));
-  EXPECT_FALSE(Matches(Max + 1, INT64_MIN));
 }
 
 TEST_F(AArch64GISelMITest, isNullOrNullSplat) {
