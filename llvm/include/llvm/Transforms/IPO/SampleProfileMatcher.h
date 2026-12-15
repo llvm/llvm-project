@@ -175,14 +175,25 @@ private:
                              AnchorList &FilteredIRAnchorsList,
                              AnchorList &FilteredProfileAnchorList);
   void runOnFunction(Function &F);
+  // Record the callsite match states (under \p StatesKey) and run the matching
+  // of the function \p FuncName, with the IR anchors \p IRAnchors, to its
+  // profile \p FS.
+  void runMatchingWithAnchors(StringRef FuncName, StringRef StatesKey,
+                              const FunctionSamples &FS,
+                              const AnchorMap &IRAnchors,
+                              bool ChecksumMismatch);
+  // Run the matching for the functions that have no function in the module,
+  // only inlined code (after the pre-link), with the IR anchors of their
+  // inlined code.
+  void runOnInlinedFunctions();
   void findIRAnchors(const Function &F, AnchorMap &IRAnchors) const;
   void findProfileAnchors(const FunctionSamples &FS,
                           AnchorMap &ProfileAnchors) const;
   bool anchorsMatch(const FunctionId &IRAnchor,
                     const FunctionId &ProfileAnchor) const;
   // Record the callsite match states for profile staleness report, the result
-  // is saved in FuncCallsiteMatchStates.
-  void recordCallsiteMatchStates(const Function &F, const AnchorMap &IRAnchors,
+  // is saved in FuncCallsiteMatchStates under \p FuncName.
+  void recordCallsiteMatchStates(StringRef FuncName, const AnchorMap &IRAnchors,
                                  const AnchorMap &ProfileAnchors,
                                  const LocToLocMap *IRToProfileLocationMap);
 
@@ -229,7 +240,7 @@ private:
   void matchNonCallsiteLocs(const LocToLocMap &AnchorMatchings,
                             const AnchorMap &IRAnchors,
                             LocToLocMap &IRToProfileLocationMap);
-  void runStaleProfileMatching(const Function &F, const AnchorMap &IRAnchors,
+  void runStaleProfileMatching(StringRef FName, const AnchorMap &IRAnchors,
                                const AnchorMap &ProfileAnchors,
                                LocToLocMap &IRToProfileLocationMap,
                                bool RunCFGMatching, bool RunCGMatching);
