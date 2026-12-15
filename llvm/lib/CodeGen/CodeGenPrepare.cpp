@@ -8822,6 +8822,121 @@ static bool isLocalMaskZeroTest(const User *MaskUser, const BasicBlock *BB) {
                m_Zero());
 }
 
+/// Return a legal, full-width mask type when passing i1 lanes between
+/// blocks would narrow the result of a comparison on DataTy.
+static Type *getWideMaskType(FixedVectorType *MaskTy, Type *DataTy,
+                             const SelectInst &Select,
+                             const TargetLowering &TLI, const DataLayout &DL) {
+  Type *EltTy = cast<FixedVectorType>(DataTy)->getElementType();
+  if (!EltTy->isIntegerTy() && !EltTy->isFloatingPointTy())
+    return nullptr;
+
+  LLVMContext &Ctx = MaskTy->getContext();
+  EVT MaskVT = TLI.getValueType(DL, MaskTy);
+  EVT DataVT = TLI.getValueType(DL, DataTy);
+  if (TLI.isTypeLegal(MaskVT) ||
+      !TLI.isOperationLegalOrCustom(ISD::SETCC, DataVT) ||
+      TLI.getBooleanContents(DataVT) !=
+          TargetLowering::ZeroOrNegativeOneBooleanContent)
+    return nullptr;
+
+  // Use the compare result type only when it fits in a register and has the
+  // same lane widths as the compare operands.
+  EVT WideVT = TLI.getSetCCResultType(DL, Ctx, DataVT);
+  if (WideVT != DataVT.changeVectorElementTypeToInteger() ||
+      !TLI.isTypeLegal(WideVT))
+    return nullptr;
+
+  // Legalization may already use the compare's width for a vector of i1.
+  // Only widen a PHI whose cross-block register holds narrower lanes.
+  EVT MaskRegVT = TLI.getRegisterType(Ctx, MaskVT);
+  if (!MaskRegVT.isFixedLengthVector() ||
+      MaskRegVT.getVectorElementCount() != MaskVT.getVectorElementCount() ||
+      TLI.getNumRegisters(Ctx, MaskVT) != 1 || !MaskRegVT.bitsLT(WideVT))
+    return nullptr;
+
+  // A scalar condition selects between entire widened masks. A vector
+  // condition selects between the original data vectors.
+  if (Select.getCondition()->getType()->isIntegerTy(1)) {
+    if (!TLI.isOperationLegalOrCustom(ISD::SELECT, WideVT))
+      return nullptr;
+  } else if (!TLI.isOperationLegalOrCustom(ISD::VSELECT, DataVT))
+    return nullptr;
+  return WideVT.getTypeForEVT(Ctx);
+}
+
+/// A conditional update, such as a vectorized find-last reduction, carries
+/// the previous mask when the new one is empty. Widen both the PHI and the
+/// scalar-conditioned select so the only conversion back to i1 is on exit.
+static bool widenConditionalMaskPhi(PHINode &Phi, SelectInst &Update,
+                                    const Loop &L, BasicBlock *LoopPred,
+                                    const TargetLowering &TLI,
+                                    const DataLayout &DL) {
+  BasicBlock *Header = Phi.getParent();
+  if (!Update.getCondition()->getType()->isIntegerTy(1) ||
+      L.getLoopLatch() != Header ||
+      Phi.getIncomingValueForBlock(Header) != &Update ||
+      !isa<ConstantAggregateZero>(Phi.getIncomingValueForBlock(LoopPred)) ||
+      !Update.hasNUses(2))
+    return false;
+
+  // Require a single non-PHI use in a dedicated exit block.
+  auto It = Update.user_begin();
+  auto *ExitUse = cast<Instruction>(*It == &Phi ? *std::next(It) : *It);
+  if (isa<PHINode>(ExitUse) || ExitUse->isEHPad() || L.contains(ExitUse) ||
+      ExitUse->getParent()->getSinglePredecessor() != Header)
+    return false;
+
+  bool KeepIfTrue = Update.getTrueValue() == &Phi;
+  Value *Fresh = KeepIfTrue ? Update.getFalseValue() : Update.getTrueValue();
+  Value *Source = Fresh;
+  if (auto *FI = dyn_cast<FreezeInst>(Fresh)) {
+    Source = FI->getOperand(0);
+    if (FI->getParent() != Header || !Source->hasOneUse())
+      return false;
+  }
+  auto *Cmp = dyn_cast<CmpInst>(Source);
+  if (!Cmp || Cmp->getParent() != Header)
+    return false;
+
+  for (const User *U : Fresh->users()) {
+    if (U == &Update || isLocalMaskZeroTest(U, Header))
+      continue;
+    auto *II = dyn_cast<IntrinsicInst>(U);
+    if (!II || II->getIntrinsicID() != Intrinsic::vector_reduce_or ||
+        II->getParent() != Header)
+      return false;
+  }
+
+  auto *MaskTy = cast<FixedVectorType>(Phi.getType());
+  Type *WideTy =
+      getWideMaskType(MaskTy, Cmp->getOperand(0)->getType(), Update, TLI, DL);
+  if (!WideTy)
+    return false;
+
+  auto *WidePhi =
+      PHINode::Create(WideTy, 2, Phi.getName() + ".wide", Phi.getIterator());
+  WidePhi->setDebugLoc(Phi.getDebugLoc());
+  IRBuilder<> Builder(&Update);
+  // Extend the same frozen value that feeds the reduction, if present.
+  Value *T = WidePhi;
+  Value *F = Builder.CreateSExt(Fresh, WideTy);
+  if (!KeepIfTrue)
+    std::swap(T, F);
+  Value *Next = Builder.CreateSelect(Update.getCondition(), T, F);
+  WidePhi->addIncoming(Constant::getNullValue(WideTy), LoopPred);
+  WidePhi->addIncoming(Next, Header);
+
+  Builder.SetInsertPoint(ExitUse);
+  Value *Mask = Builder.CreateICmpSLT(Next, Constant::getNullValue(WideTy));
+  // Break the old cycle before replacing the remaining use on exit.
+  Phi.setIncomingValueForBlock(Header, PoisonValue::get(MaskTy));
+  Update.replaceAllUsesWith(Mask);
+  Update.eraseFromParent();
+  Phi.eraseFromParent();
+  return true;
+}
+
 /// Keep the target's full-width compare result across the loop backedge when
 /// the boolean PHI would otherwise use a narrower register type.
 static bool widenLoopMaskPhi(PHINode &Phi, const LoopInfo &LI,
@@ -8833,8 +8948,7 @@ static bool widenLoopMaskPhi(PHINode &Phi, const LoopInfo &LI,
 
   auto *Select = dyn_cast<SelectInst>(*Phi.user_begin());
   BasicBlock *Header = Phi.getParent();
-  if (!Select || Select->getCondition() != &Phi ||
-      Select->getParent() != Header)
+  if (!Select || Select->getParent() != Header)
     return false;
 
   const Loop *L = LI.getLoopFor(Header);
@@ -8844,34 +8958,12 @@ static bool widenLoopMaskPhi(PHINode &Phi, const LoopInfo &LI,
   if (!LoopPred)
     return false;
 
-  auto *SelectTy = cast<FixedVectorType>(Select->getType());
-  Type *EltTy = SelectTy->getElementType();
-  if (!EltTy->isIntegerTy() && !EltTy->isFloatingPointTy())
-    return false;
+  if (Select->getCondition() != &Phi)
+    return widenConditionalMaskPhi(Phi, *Select, *L, LoopPred, TLI, DL);
 
-  LLVMContext &Ctx = Phi.getContext();
-  EVT MaskVT = TLI.getValueType(DL, MaskTy);
-  EVT SelectVT = TLI.getValueType(DL, SelectTy);
-  if (TLI.isTypeLegal(MaskVT) ||
-      !TLI.isOperationLegalOrCustom(ISD::SETCC, SelectVT) ||
-      !TLI.isOperationLegalOrCustom(ISD::VSELECT, SelectVT) ||
-      TLI.getBooleanContents(SelectVT) !=
-          TargetLowering::ZeroOrNegativeOneBooleanContent)
-    return false;
-
-  // Use the compare result type only when it fits in a register and has the
-  // same lane widths as the select operands.
-  EVT WideVT = TLI.getSetCCResultType(DL, Ctx, SelectVT);
-  if (WideVT != SelectVT.changeVectorElementTypeToInteger() ||
-      !TLI.isTypeLegal(WideVT))
-    return false;
-
-  // Legalization may already use the compare's width for a vector of i1.
-  // Only widen a PHI whose cross-block register holds narrower lanes.
-  EVT MaskRegVT = TLI.getRegisterType(Ctx, MaskVT);
-  if (!MaskRegVT.isFixedLengthVector() ||
-      MaskRegVT.getVectorElementCount() != MaskVT.getVectorElementCount() ||
-      TLI.getNumRegisters(Ctx, MaskVT) != 1 || !MaskRegVT.bitsLT(WideVT))
+  Type *SelectTy = Select->getType();
+  Type *WideTy = getWideMaskType(MaskTy, SelectTy, *Select, TLI, DL);
+  if (!WideTy)
     return false;
 
   for (unsigned I = 0; I != Phi.getNumIncomingValues(); ++I) {
@@ -8895,7 +8987,6 @@ static bool widenLoopMaskPhi(PHINode &Phi, const LoopInfo &LI,
       return false;
   }
 
-  Type *WideTy = WideVT.getTypeForEVT(Ctx);
   auto *WidePhi = PHINode::Create(WideTy, Phi.getNumIncomingValues(),
                                   Phi.getName() + ".wide", Phi.getIterator());
   WidePhi->setDebugLoc(Phi.getDebugLoc());
