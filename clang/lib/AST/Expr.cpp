@@ -5333,7 +5333,6 @@ unsigned AtomicExpr::getNumSubExprs(AtomicOp Op) {
 
   case AO__scoped_atomic_load_n:
   case AO__opencl_atomic_load:
-  case AO__hip_atomic_load:
   case AO__c11_atomic_store:
   case AO__c11_atomic_exchange:
   case AO__atomic_load:
@@ -5398,16 +5397,7 @@ unsigned AtomicExpr::getNumSubExprs(AtomicOp Op) {
   case AO__scoped_atomic_exchange_n:
   case AO__scoped_atomic_fetch_uinc:
   case AO__scoped_atomic_fetch_udec:
-  case AO__hip_atomic_exchange:
-  case AO__hip_atomic_fetch_add:
-  case AO__hip_atomic_fetch_sub:
-  case AO__hip_atomic_fetch_and:
-  case AO__hip_atomic_fetch_or:
-  case AO__hip_atomic_fetch_xor:
-  case AO__hip_atomic_fetch_min:
-  case AO__hip_atomic_fetch_max:
   case AO__opencl_atomic_store:
-  case AO__hip_atomic_store:
   case AO__opencl_atomic_exchange:
   case AO__opencl_atomic_fetch_add:
   case AO__opencl_atomic_fetch_sub:
@@ -5423,10 +5413,8 @@ unsigned AtomicExpr::getNumSubExprs(AtomicOp Op) {
   case AO__c11_atomic_compare_exchange_strong:
   case AO__c11_atomic_compare_exchange_weak:
     return 5;
-  case AO__hip_atomic_compare_exchange_strong:
   case AO__opencl_atomic_compare_exchange_strong:
   case AO__opencl_atomic_compare_exchange_weak:
-  case AO__hip_atomic_compare_exchange_weak:
   case AO__atomic_compare_exchange:
   case AO__atomic_compare_exchange_n:
     return 6;

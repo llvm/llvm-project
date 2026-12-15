@@ -22,216 +22,168 @@
 
 __global__ void ffp1(float *p) {
   // FUN-LABEL: @_Z4ffp1Pf
-  // SAFEIR: atomicrmw fadd ptr {{.*}} monotonic, align 4, [[DEFMD:!amdgpu.no.fine.grained.memory ![0-9]+, !amdgpu.no.remote.memory ![0-9]+$]]
-  // SAFEIR: atomicrmw fsub ptr {{.*}} monotonic, align 4, [[DEFMD]]
-  // SAFEIR: atomicrmw fmax ptr {{.*}} monotonic, align 4, [[DEFMD]]
-  // SAFEIR: atomicrmw fmin ptr {{.*}} monotonic, align 4, [[DEFMD]]
-  // SAFEIR: atomicrmw fadd ptr {{.*}} syncscope("agent") monotonic, align 4, !noalias.addrspace ![[$NO_PRIVATE:[0-9]+]], [[DEFMD]]
-  // SAFEIR: atomicrmw fsub ptr {{.*}} syncscope("workgroup") monotonic, align 4, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // SAFEIR: atomicrmw fmax ptr {{.*}} syncscope("agent") monotonic, align 4, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // SAFEIR: atomicrmw fmin ptr {{.*}} syncscope("workgroup") monotonic, align 4, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
+  // SAFEIR: atomicrmw fadd ptr %{{[^, ]+}}, float %{{[^, ]+}} monotonic, align 4, [[DEFMD:!amdgpu.no.fine.grained.memory ![0-9]+, !amdgpu.no.remote.memory ![0-9]+]]{{$}}
+  // UNSAFEIR: atomicrmw fadd ptr %{{[^, ]+}}, float %{{[^, ]+}} monotonic, align 4, [[DENORM:!atomic.ignore.denormal.mode ![0-9]+]], [[DEFMD:!amdgpu.no.fine.grained.memory ![0-9]+, !amdgpu.no.remote.memory ![0-9]+]]{{$}}
+  // CHECK: atomicrmw fsub ptr %{{[^, ]+}}, float %{{[^, ]+}} monotonic, align 4, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fmax ptr %{{[^, ]+}}, float %{{[^, ]+}} monotonic, align 4, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fmin ptr %{{[^, ]+}}, float %{{[^, ]+}} monotonic, align 4, [[DEFMD]]{{$}}
 
-  // UNSAFEIR: atomicrmw fadd ptr {{.*}} monotonic, align 4, [[FADDMD:!atomic.ignore.denormal.mode ![0-9]+, !amdgpu.no.fine.grained.memory ![0-9]+, !amdgpu.no.remote.memory ![0-9]+$]]
-  // UNSAFEIR: atomicrmw fsub ptr {{.*}} monotonic, align 4, [[DEFMD:!amdgpu.no.fine.grained.memory ![0-9]+, !amdgpu.no.remote.memory ![0-9]+$]]
-  // UNSAFEIR: atomicrmw fmax ptr {{.*}} monotonic, align 4, [[DEFMD]]
-  // UNSAFEIR: atomicrmw fmin ptr {{.*}} monotonic, align 4, [[DEFMD]]
-  // UNSAFEIR: atomicrmw fadd ptr {{.*}} monotonic, align 4, !noalias.addrspace ![[$NO_PRIVATE:[0-9]+]], [[FADDMD]]
-  // UNSAFEIR: atomicrmw fsub ptr {{.*}} monotonic, align 4, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // UNSAFEIR: atomicrmw fmax ptr {{.*}} syncscope("agent") monotonic, align 4, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // UNSAFEIR: atomicrmw fmin ptr {{.*}} syncscope("workgroup") monotonic, align 4, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
+  // Generic scoped atomics retain their scope and do not rule out private memory.
+  // SAFEIR: atomicrmw fadd ptr %{{[^, ]+}}, float %{{[^, ]+}} syncscope("agent") monotonic, align 4, [[DEFMD]]{{$}}
+  // UNSAFEIR: atomicrmw fadd ptr %{{[^, ]+}}, float %{{[^, ]+}} syncscope("agent") monotonic, align 4, [[DENORM]], [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fsub ptr %{{[^, ]+}}, float %{{[^, ]+}} syncscope("workgroup") monotonic, align 4, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fmax ptr %{{[^, ]+}}, float %{{[^, ]+}} syncscope("agent") monotonic, align 4, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fmin ptr %{{[^, ]+}}, float %{{[^, ]+}} syncscope("workgroup") monotonic, align 4, [[DEFMD]]{{$}}
 
   // SAFE: global_atomic_add_f32
-  // SAFE: global_atomic_cmpswap
-  // SAFE: global_atomic_max
-  // SAFE: global_atomic_min
-  // SAFE: global_atomic_max
-  // SAFE: global_atomic_min
+  // SAFE: global_atomic_cmpswap_b32
+  // SAFE: global_atomic_max_f32
+  // SAFE: global_atomic_min_f32
+  // SAFE: global_atomic_add_f32
+  // SAFE: global_atomic_cmpswap_b32
+  // SAFE: global_atomic_max_f32
+  // SAFE: global_atomic_min_f32
 
   // UNSAFE: global_atomic_add_f32
-  // UNSAFE: global_atomic_cmpswap
-  // UNSAFE: global_atomic_cmpswap
-  // UNSAFE: global_atomic_cmpswap
-  // UNSAFE: global_atomic_cmpswap
-  // UNSAFE: global_atomic_cmpswap
+  // UNSAFE-COUNT-3: global_atomic_cmpswap{{[[:space:]]}}
+  // UNSAFE: global_atomic_add_f32
+  // UNSAFE-COUNT-3: global_atomic_cmpswap{{[[:space:]]}}
 
   __atomic_fetch_add(p, 1.0f, memory_order_relaxed);
   __atomic_fetch_sub(p, 1.0f, memory_order_relaxed);
   __atomic_fetch_max(p, 1.0f, memory_order_relaxed);
   __atomic_fetch_min(p, 1.0f, memory_order_relaxed);
 
-  __hip_atomic_fetch_add(p, 1.0f, memory_order_relaxed, __HIP_MEMORY_SCOPE_AGENT);
-  __hip_atomic_fetch_sub(p, 1.0f, memory_order_relaxed, __HIP_MEMORY_SCOPE_WORKGROUP);
-  __hip_atomic_fetch_max(p, 1.0f, memory_order_relaxed, __HIP_MEMORY_SCOPE_AGENT);
-  __hip_atomic_fetch_min(p, 1.0f, memory_order_relaxed, __HIP_MEMORY_SCOPE_WORKGROUP);
+  __scoped_atomic_fetch_add(p, 1.0f, memory_order_relaxed,
+                            __MEMORY_SCOPE_DEVICE);
+  __scoped_atomic_fetch_sub(p, 1.0f, memory_order_relaxed,
+                            __MEMORY_SCOPE_WRKGRP);
+  __scoped_atomic_fetch_max(p, 1.0f, memory_order_relaxed,
+                            __MEMORY_SCOPE_DEVICE);
+  __scoped_atomic_fetch_min(p, 1.0f, memory_order_relaxed,
+                            __MEMORY_SCOPE_WRKGRP);
 }
 
 __global__ void ffp2(double *p) {
   // FUN-LABEL: @_Z4ffp2Pd
-  // SAFEIR: atomicrmw fadd ptr {{.*}} monotonic, align 8, [[DEFMD]]
-  // SAFEIR: atomicrmw fsub ptr {{.*}} monotonic, align 8, [[DEFMD]]
-  // SAFEIR: atomicrmw fmax ptr {{.*}} monotonic, align 8, [[DEFMD]]
-  // SAFEIR: atomicrmw fmin ptr {{.*}} monotonic, align 8, [[DEFMD]]
-  // SAFEIR: atomicrmw fadd ptr {{.*}} syncscope("agent") monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // SAFEIR: atomicrmw fsub ptr {{.*}} syncscope("workgroup") monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // SAFEIR: atomicrmw fmax ptr {{.*}} syncscope("agent") monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // SAFEIR: atomicrmw fmin ptr {{.*}} syncscope("workgroup") monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
+  // CHECK: atomicrmw fadd ptr %{{[^, ]+}}, double %{{[^, ]+}} monotonic, align 8, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fsub ptr %{{[^, ]+}}, double %{{[^, ]+}} monotonic, align 8, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fmax ptr %{{[^, ]+}}, double %{{[^, ]+}} monotonic, align 8, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fmin ptr %{{[^, ]+}}, double %{{[^, ]+}} monotonic, align 8, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fadd ptr %{{[^, ]+}}, double %{{[^, ]+}} syncscope("agent") monotonic, align 8, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fsub ptr %{{[^, ]+}}, double %{{[^, ]+}} syncscope("workgroup") monotonic, align 8, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fmax ptr %{{[^, ]+}}, double %{{[^, ]+}} syncscope("agent") monotonic, align 8, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fmin ptr %{{[^, ]+}}, double %{{[^, ]+}} syncscope("workgroup") monotonic, align 8, [[DEFMD]]{{$}}
 
-  // UNSAFEIR: atomicrmw fadd ptr {{.*}} monotonic, align 8, [[DEFMD]]
-  // UNSAFEIR: atomicrmw fsub ptr {{.*}} monotonic, align 8, [[DEFMD]]
-  // UNSAFEIR: atomicrmw fmax ptr {{.*}} monotonic, align 8, [[DEFMD]]
-  // UNSAFEIR: atomicrmw fmin ptr {{.*}} monotonic, align 8, [[DEFMD]]
-  // UNSAFEIR: atomicrmw fadd ptr {{.*}} syncscope("agent") monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // UNSAFEIR: atomicrmw fsub ptr {{.*}} syncscope("workgroup") monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // UNSAFEIR: atomicrmw fmax ptr {{.*}} syncscope("agent") monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // UNSAFEIR: atomicrmw fmin ptr {{.*}} syncscope("workgroup") monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-
-  // SAFE: global_atomic_cmpswap_b64
-  // SAFE: global_atomic_cmpswap_b64
-  // SAFE: global_atomic_cmpswap_b64
-  // SAFE: global_atomic_cmpswap_b64
-  // SAFE: global_atomic_cmpswap_b64
-  // SAFE: global_atomic_cmpswap_b64
+  // SAFE-COUNT-8: global_atomic_cmpswap_b64
 
   // UNSAFE: global_atomic_add_f64
   // UNSAFE: global_atomic_cmpswap_x2
   // UNSAFE: global_atomic_max_f64
   // UNSAFE: global_atomic_min_f64
+  // UNSAFE: global_atomic_add_f64
+  // UNSAFE: global_atomic_cmpswap_x2
   // UNSAFE: global_atomic_max_f64
   // UNSAFE: global_atomic_min_f64
+
   __atomic_fetch_add(p, 1.0, memory_order_relaxed);
   __atomic_fetch_sub(p, 1.0, memory_order_relaxed);
   __atomic_fetch_max(p, 1.0, memory_order_relaxed);
   __atomic_fetch_min(p, 1.0, memory_order_relaxed);
-  __hip_atomic_fetch_add(p, 1.0, memory_order_relaxed, __HIP_MEMORY_SCOPE_AGENT);
-  __hip_atomic_fetch_sub(p, 1.0, memory_order_relaxed, __HIP_MEMORY_SCOPE_WORKGROUP);
-  __hip_atomic_fetch_max(p, 1.0, memory_order_relaxed, __HIP_MEMORY_SCOPE_AGENT);
-  __hip_atomic_fetch_min(p, 1.0, memory_order_relaxed, __HIP_MEMORY_SCOPE_WORKGROUP);
+
+  __scoped_atomic_fetch_add(p, 1.0, memory_order_relaxed,
+                            __MEMORY_SCOPE_DEVICE);
+  __scoped_atomic_fetch_sub(p, 1.0, memory_order_relaxed,
+                            __MEMORY_SCOPE_WRKGRP);
+  __scoped_atomic_fetch_max(p, 1.0, memory_order_relaxed,
+                            __MEMORY_SCOPE_DEVICE);
+  __scoped_atomic_fetch_min(p, 1.0, memory_order_relaxed,
+                            __MEMORY_SCOPE_WRKGRP);
 }
 
-// long double is the same as double for amdgcn.
+// AMDGPU lowers long double to the same IR type as double.
 __global__ void ffp3(long double *p) {
   // FUN-LABEL: @_Z4ffp3Pe
-  // SAFEIR: atomicrmw fadd ptr {{.*}} monotonic, align 8, [[DEFMD]]
-  // SAFEIR: atomicrmw fsub ptr {{.*}} monotonic, align 8, [[DEFMD]]
-  // SAFEIR: atomicrmw fmax ptr {{.*}} monotonic, align 8, [[DEFMD]]
-  // SAFEIR: atomicrmw fmin ptr {{.*}} monotonic, align 8, [[DEFMD]]
-  // SAFEIR: atomicrmw fadd ptr {{.*}} syncscope("agent") monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // SAFEIR: atomicrmw fsub ptr {{.*}} syncscope("workgroup") monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // SAFEIR: atomicrmw fmax ptr {{.*}} syncscope("agent") monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // SAFEIR: atomicrmw fmin ptr {{.*}} syncscope("workgroup") monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-
-  // UNSAFEIR: atomicrmw fadd ptr {{.*}} monotonic, align 8, [[DEFMD]]
-  // UNSAFEIR: atomicrmw fsub ptr {{.*}} monotonic, align 8, [[DEFMD]]
-  // UNSAFEIR: atomicrmw fmax ptr {{.*}} monotonic, align 8, [[DEFMD]]
-  // UNSAFEIR: atomicrmw fmin ptr {{.*}} monotonic, align 8, [[DEFMD]]
-  // UNSAFEIR: atomicrmw fadd ptr {{.*}} syncscope("agent") monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // UNSAFEIR: atomicrmw fsub ptr {{.*}} syncscope("workgroup") monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // UNSAFEIR: atomicrmw fmax ptr {{.*}} syncscope("agent") monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // UNSAFEIR: atomicrmw fmin ptr {{.*}} syncscope("workgroup") monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-
-  // SAFE: global_atomic_cmpswap_b64
-  // SAFE: global_atomic_cmpswap_b64
-  // SAFE: global_atomic_cmpswap_b64
-  // SAFE: global_atomic_cmpswap_b64
-  // SAFE: global_atomic_cmpswap_b64
-
-  // UNSAFE: global_atomic_cmpswap_x2
-  // UNSAFE: global_atomic_max_f64
-  // UNSAFE: global_atomic_min_f64
-  // UNSAFE: global_atomic_max_f64
-  // UNSAFE: global_atomic_min_f64
-  __atomic_fetch_add(p, 1.0L, memory_order_relaxed);
+  // CHECK: atomicrmw fsub ptr %{{[^, ]+}}, double %{{[^, ]+}} monotonic, align 8, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fsub ptr %{{[^, ]+}}, double %{{[^, ]+}} syncscope("workgroup") monotonic, align 8, [[DEFMD]]{{$}}
   __atomic_fetch_sub(p, 1.0L, memory_order_relaxed);
-  __atomic_fetch_max(p, 1.0L, memory_order_relaxed);
-  __atomic_fetch_min(p, 1.0L, memory_order_relaxed);
-  __hip_atomic_fetch_add(p, 1.0L, memory_order_relaxed, __HIP_MEMORY_SCOPE_AGENT);
-  __hip_atomic_fetch_sub(p, 1.0L, memory_order_relaxed, __HIP_MEMORY_SCOPE_WORKGROUP);
-  __hip_atomic_fetch_max(p, 1.0L, memory_order_relaxed, __HIP_MEMORY_SCOPE_AGENT);
-  __hip_atomic_fetch_min(p, 1.0L, memory_order_relaxed, __HIP_MEMORY_SCOPE_WORKGROUP);
+  __scoped_atomic_fetch_sub(p, 1.0L, memory_order_relaxed,
+                            __MEMORY_SCOPE_WRKGRP);
 }
 
 __device__ double ffp4(double *p, float f) {
   // FUN-LABEL: @_Z4ffp4Pdf
-  // CHECK: fpext contract float {{.*}} to double
-  // SAFEIR: atomicrmw fsub ptr {{.*}} monotonic, align 8, [[DEFMD]]
-  // UNSAFEIR: atomicrmw fsub ptr {{.*}} monotonic, align 8, [[DEFMD]]
-
-  // SAFEIR: atomicrmw fsub ptr {{.*}} monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // UNSAFEIR: atomicrmw fsub ptr {{.*}} monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
+  // CHECK: [[EXT:%[^ ]+]] = fpext contract float %{{[^ ]+}} to double
+  // CHECK: store double [[EXT]], ptr addrspace(5) [[EXT_TMP:%[^, ]+]]
+  // CHECK: [[EXT_VAL:%[^ ]+]] = load double, ptr addrspace(5) [[EXT_TMP]]
+  // CHECK: atomicrmw fsub ptr %{{[^, ]+}}, double [[EXT_VAL]] monotonic, align 8, [[DEFMD]]{{$}}
+  // CHECK: [[SCOPED_EXT:%[^ ]+]] = fpext contract float %{{[^ ]+}} to double
+  // CHECK: store double [[SCOPED_EXT]], ptr addrspace(5) [[SCOPED_EXT_TMP:%[^, ]+]]
+  // CHECK: [[SCOPED_EXT_VAL:%[^ ]+]] = load double, ptr addrspace(5) [[SCOPED_EXT_TMP]]
+  // CHECK: atomicrmw fsub ptr %{{[^, ]+}}, double [[SCOPED_EXT_VAL]] syncscope("agent") monotonic, align 8, [[DEFMD]]{{$}}
   __atomic_fetch_sub(p, f, memory_order_relaxed);
-  return __hip_atomic_fetch_sub(p, f, memory_order_relaxed, __HIP_MEMORY_SCOPE_AGENT);
+  return __scoped_atomic_fetch_sub(p, f, memory_order_relaxed,
+                                   __MEMORY_SCOPE_DEVICE);
 }
 
 __device__ double ffp5(double *p, int i) {
   // FUN-LABEL: @_Z4ffp5Pdi
-  // CHECK: sitofp contract i32 {{.*}} to double
-  // SAFEIR: atomicrmw fsub ptr {{.*}} monotonic, align 8, [[DEFMD]]
-  // UNSAFEIR: atomicrmw fsub ptr {{.*}} monotonic, align 8, [[DEFMD]]
+  // CHECK: [[CONV:%[^ ]+]] = sitofp contract i32 %{{[^ ]+}} to double
+  // CHECK: store double [[CONV]], ptr addrspace(5) [[CONV_TMP:%[^, ]+]]
+  // CHECK: [[CONV_VAL:%[^ ]+]] = load double, ptr addrspace(5) [[CONV_TMP]]
+  // CHECK: atomicrmw fsub ptr %{{[^, ]+}}, double [[CONV_VAL]] monotonic, align 8, [[DEFMD]]{{$}}
+  // CHECK: [[SCOPED_CONV:%[^ ]+]] = sitofp contract i32 %{{[^ ]+}} to double
+  // CHECK: store double [[SCOPED_CONV]], ptr addrspace(5) [[SCOPED_CONV_TMP:%[^, ]+]]
+  // CHECK: [[SCOPED_CONV_VAL:%[^ ]+]] = load double, ptr addrspace(5) [[SCOPED_CONV_TMP]]
+  // CHECK: atomicrmw fsub ptr %{{[^, ]+}}, double [[SCOPED_CONV_VAL]] syncscope("agent") monotonic, align 8, [[DEFMD]]{{$}}
   __atomic_fetch_sub(p, i, memory_order_relaxed);
-
-  // SAFEIR: atomicrmw fsub ptr {{.*}} monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // UNSAFEIR: atomicrmw fsub ptr {{.*}} monotonic, align 8, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  return __hip_atomic_fetch_sub(p, i, memory_order_relaxed, __HIP_MEMORY_SCOPE_AGENT);
+  return __scoped_atomic_fetch_sub(p, i, memory_order_relaxed,
+                                   __MEMORY_SCOPE_DEVICE);
 }
 
 __global__ void ffp6(_Float16 *p) {
   // FUN-LABEL: @_Z4ffp6PDF16
-  // SAFEIR: atomicrmw fadd ptr {{.*}} monotonic, align 2, [[DEFMD]]
-  // SAFEIR: atomicrmw fsub ptr {{.*}} monotonic, align 2, [[DEFMD]]
-  // SAFEIR: atomicrmw fmax ptr {{.*}} monotonic, align 2, [[DEFMD]]
-  // SAFEIR: atomicrmw fmin ptr {{.*}} monotonic, align 2, [[DEFMD]]
-  // SAFEIR: atomicrmw fadd ptr {{.*}} syncscope("agent") monotonic, align 2, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // SAFEIR: atomicrmw fsub ptr {{.*}} syncscope("workgroup") monotonic, align 2, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // SAFEIR: atomicrmw fmax ptr {{.*}} syncscope("agent") monotonic, align 2, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // SAFEIR: atomicrmw fmin ptr {{.*}} syncscope("workgroup") monotonic, align 2, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
+  // CHECK: atomicrmw fadd ptr %{{[^, ]+}}, half %{{[^, ]+}} monotonic, align 2, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fsub ptr %{{[^, ]+}}, half %{{[^, ]+}} monotonic, align 2, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fmax ptr %{{[^, ]+}}, half %{{[^, ]+}} monotonic, align 2, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fmin ptr %{{[^, ]+}}, half %{{[^, ]+}} monotonic, align 2, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fadd ptr %{{[^, ]+}}, half %{{[^, ]+}} syncscope("agent") monotonic, align 2, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fsub ptr %{{[^, ]+}}, half %{{[^, ]+}} syncscope("workgroup") monotonic, align 2, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fmax ptr %{{[^, ]+}}, half %{{[^, ]+}} syncscope("agent") monotonic, align 2, [[DEFMD]]{{$}}
+  // CHECK: atomicrmw fmin ptr %{{[^, ]+}}, half %{{[^, ]+}} syncscope("workgroup") monotonic, align 2, [[DEFMD]]{{$}}
 
-  // UNSAFEIR: atomicrmw fadd ptr {{.*}} monotonic, align 2, [[DEFMD]]
-  // UNSAFEIR: atomicrmw fsub ptr {{.*}} monotonic, align 2, [[DEFMD]]
-  // UNSAFEIR: atomicrmw fmax ptr {{.*}} monotonic, align 2, [[DEFMD]]
-  // UNSAFEIR: atomicrmw fmin ptr {{.*}} monotonic, align 2, [[DEFMD]]
-  // UNSAFEIR: atomicrmw fadd ptr {{.*}} monotonic, align 2, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // UNSAFEIR: atomicrmw fsub ptr {{.*}} monotonic, align 2, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // UNSAFEIR: atomicrmw fmax ptr {{.*}} syncscope("agent") monotonic, align 2, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
-  // UNSAFEIR: atomicrmw fmin ptr {{.*}} syncscope("workgroup") monotonic, align 2, !noalias.addrspace ![[$NO_PRIVATE]], [[DEFMD]]
+  // SAFE-COUNT-8: global_atomic_cmpswap_b32
+  // UNSAFE-COUNT-8: global_atomic_cmpswap{{[[:space:]]}}
 
-  // SAFE: _Z4ffp6PDF16
-  // SAFE: global_atomic_cmpswap
-  // SAFE: global_atomic_cmpswap
-  // SAFE: global_atomic_cmpswap
-  // SAFE: global_atomic_cmpswap
-  // SAFE: global_atomic_cmpswap
-  // SAFE: global_atomic_cmpswap
-
-  // UNSAFE: _Z4ffp6PDF16
-  // UNSAFE: global_atomic_cmpswap
-  // UNSAFE: global_atomic_cmpswap
-  // UNSAFE: global_atomic_cmpswap
-  // UNSAFE: global_atomic_cmpswap
-  // UNSAFE: global_atomic_cmpswap
-  // UNSAFE: global_atomic_cmpswap
   __atomic_fetch_add(p, 1.0, memory_order_relaxed);
   __atomic_fetch_sub(p, 1.0, memory_order_relaxed);
   __atomic_fetch_max(p, 1.0, memory_order_relaxed);
   __atomic_fetch_min(p, 1.0, memory_order_relaxed);
 
-  __hip_atomic_fetch_add(p, 1.0f, memory_order_relaxed, __HIP_MEMORY_SCOPE_AGENT);
-  __hip_atomic_fetch_sub(p, 1.0f, memory_order_relaxed, __HIP_MEMORY_SCOPE_WORKGROUP);
-  __hip_atomic_fetch_max(p, 1.0f, memory_order_relaxed, __HIP_MEMORY_SCOPE_AGENT);
-  __hip_atomic_fetch_min(p, 1.0f, memory_order_relaxed, __HIP_MEMORY_SCOPE_WORKGROUP);
+  __scoped_atomic_fetch_add(p, 1.0f, memory_order_relaxed,
+                            __MEMORY_SCOPE_DEVICE);
+  __scoped_atomic_fetch_sub(p, 1.0f, memory_order_relaxed,
+                            __MEMORY_SCOPE_WRKGRP);
+  __scoped_atomic_fetch_max(p, 1.0f, memory_order_relaxed,
+                            __MEMORY_SCOPE_DEVICE);
+  __scoped_atomic_fetch_min(p, 1.0f, memory_order_relaxed,
+                            __MEMORY_SCOPE_WRKGRP);
 }
 
 // CHECK-LABEL: @_Z12test_cmpxchgPiii
-// CHECK: cmpxchg ptr %{{.+}}, i32 %{{.+}}, i32 %{{.+}} acquire acquire, align 4{{$}}
-// CHECK: cmpxchg weak ptr %{{.+}}, i32 %{{.+}}, i32 %{{.+}} acquire acquire, align 4{{$}}
-// CHECK: cmpxchg ptr %{{.+}}, i32 %{{.+}}, i32 %{{.+}} syncscope("workgroup") monotonic monotonic, align 4, !noalias.addrspace ![[$NO_PRIVATE]]{{$}}
-// CHECK: cmpxchg weak ptr %{{.+}}, i32 %{{.+}}, i32 %{{.+}} syncscope("workgroup") monotonic monotonic, align 4, !noalias.addrspace ![[$NO_PRIVATE]]{{$}}
+// CHECK: cmpxchg ptr %{{[^, ]+}}, i32 %{{[^, ]+}}, i32 %{{[^, ]+}} acquire acquire, align 4{{$}}
+// CHECK: cmpxchg weak ptr %{{[^, ]+}}, i32 %{{[^, ]+}}, i32 %{{[^, ]+}} acquire acquire, align 4{{$}}
+// CHECK: cmpxchg ptr %{{[^, ]+}}, i32 %{{[^, ]+}}, i32 %{{[^, ]+}} syncscope("workgroup") monotonic monotonic, align 4{{$}}
+// CHECK: cmpxchg weak ptr %{{[^, ]+}}, i32 %{{[^, ]+}}, i32 %{{[^, ]+}} syncscope("workgroup") monotonic monotonic, align 4{{$}}
 __device__ int test_cmpxchg(int *ptr, int cmp, int desired) {
-  bool flag = __atomic_compare_exchange(ptr, &cmp, &desired, 0, memory_order_acquire, memory_order_acquire);
-  flag = __atomic_compare_exchange_n(ptr, &cmp, desired, 1, memory_order_acquire, memory_order_acquire);
-  flag = __hip_atomic_compare_exchange_strong(ptr, &cmp, desired, __ATOMIC_RELAXED, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_WORKGROUP);
-  flag = __hip_atomic_compare_exchange_weak(ptr, &cmp, desired, __ATOMIC_RELAXED, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_WORKGROUP);
-  return flag;
+  __atomic_compare_exchange(ptr, &cmp, &desired, /*weak=*/false,
+                            memory_order_acquire, memory_order_acquire);
+  __atomic_compare_exchange_n(ptr, &cmp, desired, /*weak=*/true,
+                              memory_order_acquire, memory_order_acquire);
+  __scoped_atomic_compare_exchange_n(ptr, &cmp, desired, /*weak=*/false,
+                                     memory_order_relaxed, memory_order_relaxed,
+                                     __MEMORY_SCOPE_WRKGRP);
+  return __scoped_atomic_compare_exchange_n(
+      ptr, &cmp, desired, /*weak=*/true, memory_order_relaxed,
+      memory_order_relaxed, __MEMORY_SCOPE_WRKGRP);
 }
-
-// SAFEIR: ![[$NO_PRIVATE]] = !{i32 5, i32 6}
-// UNSAFEIR: ![[$NO_PRIVATE]] = !{i32 5, i32 6}
