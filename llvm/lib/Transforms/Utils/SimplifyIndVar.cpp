@@ -247,24 +247,24 @@ bool SimplifyIndvar::makeIVComparisonInvariant(ICmpInst *ICmp,
   const SCEV *InvariantLHS = LIP->LHS;
   const SCEV *InvariantRHS = LIP->RHS;
 
-  // Do not generate something ridiculous. Expand the operands in the preheader
-  // of the outermost loop the compare is invariant in, as parent loops get
-  // unswitched as well. Fall back to the preheader of L, which can reuse values
-  // computed in the parent loops.
-  auto CanExpandAt = [&](Instruction *IP) {
+  auto *PHTerm = Preheader->getTerminator();
+  if (!Rewriter.isSafeToExpandAt(InvariantLHS, PHTerm) ||
+      !Rewriter.isSafeToExpandAt(InvariantRHS, PHTerm))
+    return false;
+
+  // Expand in the outermost preheader where the compare is invariant, so
+  // parent loops can unswitch on it. If the cost is too high there, use the
+  // preheader of L. It can reuse parent loop values.
+  auto IsLowCostAt = [&](Instruction *IP) {
     return !Rewriter.isHighCostExpansion({InvariantLHS, InvariantRHS}, L,
-                                         2 * SCEVCheapExpansionBudget, TTI,
-                                         IP) &&
-           Rewriter.isSafeToExpandAt(InvariantLHS, IP) &&
-           Rewriter.isSafeToExpandAt(InvariantRHS, IP);
+                                         2 * SCEVCheapExpansionBudget, TTI, IP);
   };
-  Instruction *PHTerm =
+  Instruction *OuterPHTerm =
       findOutermostInvariantInsertPt(L, {InvariantLHS, InvariantRHS}, Rewriter);
-  if (!CanExpandAt(PHTerm)) {
-    PHTerm = Preheader->getTerminator();
-    if (!CanExpandAt(PHTerm))
-      return false;
-  }
+  if (IsLowCostAt(OuterPHTerm))
+    PHTerm = OuterPHTerm;
+  else if (!IsLowCostAt(PHTerm))
+    return false;
   auto *NewLHS =
       Rewriter.expandCodeFor(InvariantLHS, IVOperand->getType(), PHTerm);
   auto *NewRHS =
