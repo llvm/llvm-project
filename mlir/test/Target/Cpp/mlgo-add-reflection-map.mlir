@@ -2,6 +2,11 @@
 
 /// Test that a reflection map and lookup function are generated in the class.
 
+emitc.verbatim "#define _POSIX_C_SOURCE 200809L"
+emitc.verbatim "#ifdef __cplusplus"
+emitc.verbatim "extern \"C\" {"
+emitc.verbatim "#endif  // __cplusplus"
+
 emitc.class @foo {
   emitc.field @fieldName0 : !emitc.array<1xf32>  {emitc.field_ref = ["another_feature"]}
   emitc.field @fieldName1 : !emitc.array<1xf32>  {emitc.field_ref = ["some_feature"]}
@@ -11,8 +16,16 @@ emitc.class @foo {
   }
 }
 
-// CHECK:       #include <map>
+emitc.verbatim "#ifdef __cplusplus"
+emitc.verbatim "}  // extern \"C\""
+emitc.verbatim "#endif  // __cplusplus"
+
+// CHECK:       #define _POSIX_C_SOURCE 200809L
+// CHECK-NEXT:  #include <map>
 // CHECK-NEXT:  #include <string>
+// CHECK-NEXT:  #ifdef __cplusplus
+// CHECK-NEXT:  extern "C" {
+// CHECK-NEXT:  #endif
 // CHECK-NEXT:  class foo {
 // CHECK-NEXT:   public:
 // CHECK-NEXT:    float fieldName0[1];
@@ -79,3 +92,19 @@ emitc.class @negative_foo_no_attrs {
 // CHECK-NEXT:      return;
 // CHECK-NEXT:    }
 // CHECK-NEXT:  };
+
+// -----
+
+emitc.verbatim "#define _POSIX_C_SOURCE 200809L /* feature selection */"
+emitc.verbatim "#define MODEL_VERSION /* major */ 1 /* model"
+emitc.verbatim "version */"
+
+emitc.class @model {
+  emitc.field @input : f32 {emitc.field_ref = ["input"]}
+}
+
+// CHECK:      #define _POSIX_C_SOURCE 200809L /* feature selection */
+// CHECK-NEXT: #include <map>
+// CHECK-NEXT: #include <string>
+// CHECK-NEXT: #define MODEL_VERSION /* major */ 1 /* model
+// CHECK-NEXT: version */
