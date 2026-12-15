@@ -8,11 +8,16 @@ on:
   schedule:
     # Weekly, to catch breakage from changes outside the paths below.
     - cron: '17 4 * * 1'
-  pull_request:
+  # Post-commit, for everything these tests depend on. Most of it is shared
+  # with other configurations, and a failure here should not land on a pull
+  # request from someone who has not built against libobjc2.
+  push:
+    branches:
+      - main
     paths:
       - 'lldb/source/Plugins/LanguageRuntime/ObjC/**'
       - 'lldb/source/Plugins/Language/ObjC/**'
-      - 'lldb/test/Shell/Expr/objc-gnustep*'
+      - 'lldb/test/Shell/**/objc-gnustep*'
       - 'lldb/test/Shell/helper/**'
       - 'lldb/test/Shell/lit.cfg.py'
       - 'lldb/test/Shell/lit.site.cfg.py.in'
@@ -20,6 +25,14 @@ on:
       - 'lldb/cmake/modules/FindGNUstepObjC.cmake'
       - 'lldb/utils/ci/build-gnustep.sh'
       - 'clang/lib/CodeGen/CGObjCGNU.cpp'
+      - '.github/workflows/lldb-gnustep-tests.yml'
+  # Pre-commit only for files that exist for GNUstep alone.
+  pull_request:
+    paths:
+      - 'lldb/source/Plugins/LanguageRuntime/ObjC/GNUstepObjCRuntime/**'
+      - 'lldb/test/Shell/**/objc-gnustep*'
+      - 'lldb/cmake/modules/FindGNUstepObjC.cmake'
+      - 'lldb/utils/ci/build-gnustep.sh'
       - '.github/workflows/lldb-gnustep-tests.yml'
 
 concurrency:
@@ -65,7 +78,7 @@ jobs:
           max-size: 2G
           key: lldb-gnustep-ubuntu-26.04
           variant: sccache
-          # Only the weekly and manual runs, which run on main, save the cache.
+          # Only runs on main (post-commit, weekly and manual) save the cache.
           # Every pull request can restore a cache saved on main, but one saved
           # by a pull request is only visible to that pull request, so saving
           # it would mostly churn the repository's shared cache space.
