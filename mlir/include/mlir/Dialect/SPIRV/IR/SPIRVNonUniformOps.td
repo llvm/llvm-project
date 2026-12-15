@@ -56,8 +56,8 @@ def SPIRV_GroupNonUniformBallotBitExtractOp : SPIRV_Op<
 
   let arguments = (ins
     SPIRV_ScopeAttr:$execution_scope,
-    SPIRV_IOrUIVec4:$value,
-    SPIRV_Integer:$index
+    SPIRV_Int32Vec4:$value,
+    SPIRV_Int32:$index
   );
 
   let results = (outs
