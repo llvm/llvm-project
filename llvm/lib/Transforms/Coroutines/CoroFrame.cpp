@@ -677,10 +677,10 @@ static void buildFrameDebugInfo(Function &F, coro::Shape &Shape,
   DIFile *DFile = DIS->getFile();
   unsigned LineNum = DIS->getLine();
 
-  DICompositeType *FrameDITy = DBuilder.createStructType(
+  DICompositeType *FrameDITy = DBuilder.createUnionType(
       DIS->getUnit(), Twine(F.getName() + ".coro_frame_ty").str(), DFile,
       LineNum, Shape.FrameSize * 8, Shape.FrameAlign.value() * 8,
-      llvm::DINode::FlagArtificial, nullptr, llvm::DINodeArray());
+      llvm::DINode::FlagArtificial, llvm::DINodeArray());
   SmallVector<Metadata *, 16> Elements;
   DataLayout Layout = F.getDataLayout();
 
