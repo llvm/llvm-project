@@ -3634,7 +3634,7 @@ The AMDGPU backend supports the following calling conventions:
     `inreg` arguments are allocated in s0-s31 and then from s35 onwards, leaving s[32:34] reserved.
     The gap is always present, irrespective of whether or not the function ends up using a frame or a base pointer.
     On subtargets that use a scratch buffer descriptor (as opposed to `scratch_{load,store}_*` instructions), the scratch buffer descriptor is passed in s\[48:51\].
-    This limits the SGPR / `inreg` arguments to the equivalent of 48 dwords; using more than that is not allowed.
+    This limits the SGPR / `inreg` arguments to the equivalent of 45 dwords; using more than that is not allowed.
 
     The return type must be void.
     Varargs, sret, byval, byref, inalloca, preallocated are not supported.
