@@ -628,6 +628,12 @@ static uint32_t getEFlags(InputFile *file) {
 uint32_t PPC64::calcEFlags() const {
   for (InputFile *f : ctx.objectFiles) {
     uint32_t flag = getEFlags(f);
+    // ELFv1 objects usually have e_flags 0 (no .abiversion). Like GNU ld,
+    // treat a non-empty .opd section as ABI version 1.
+    if (flag == 0 && llvm::any_of(f->getSections(), [](InputSectionBase *s) {
+          return s && s->name == ".opd" && s->getSize() != 0;
+        }))
+      flag = 1;
     if (flag == 1)
       ErrAlways(ctx) << f << ": ABI version 1 is not supported";
     else if (flag > 2)
