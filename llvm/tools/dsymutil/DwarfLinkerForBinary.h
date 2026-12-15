@@ -11,6 +11,7 @@
 
 #include "BinaryHolder.h"
 #include "DebugMap.h"
+#include "LinkDiagnostics.h"
 #include "LinkUtils.h"
 #include "MachOUtils.h"
 #include "RelocationMap.h"
@@ -19,7 +20,7 @@
 #include "llvm/DebugInfo/DWARF/DWARFContext.h"
 #include "llvm/Remarks/RemarkFormat.h"
 #include "llvm/Remarks/RemarkLinker.h"
-#include <mutex>
+#include <atomic>
 #include <optional>
 
 namespace llvm {
@@ -92,18 +93,17 @@ struct ObjectWithRelocMap {
 class DwarfLinkerForBinary {
 public:
   DwarfLinkerForBinary(raw_fd_ostream &OutFile, BinaryHolder &BinHolder,
-                       LinkOptions Options, std::mutex &ErrorHandlerMutex,
+                       LinkOptions Options, LinkDiagnostics &Diagnostics,
                        ThreadPoolInterface *ThreadPool = nullptr)
       : OutFile(OutFile), BinHolder(BinHolder), Options(std::move(Options)),
-        ErrorHandlerMutex(ErrorHandlerMutex), ThreadPool(ThreadPool) {}
+        Diagnostics(Diagnostics), ThreadPool(ThreadPool) {}
 
   /// Link the contents of the DebugMap.
   bool link(const DebugMap &);
 
-  void reportWarning(Twine Warning, Twine Context = {},
-                     const DWARFDie *DIE = nullptr) const;
-  void reportError(Twine Error, Twine Context = {},
-                   const DWARFDie *DIE = nullptr) const;
+  void reportWarning(const Twine &Warning, StringRef Context = {}) const {
+    Diagnostics.warning(Warning, Context);
+  }
 
   /// Returns true if input verification is enabled and verification errors were
   /// found.
@@ -145,10 +145,8 @@ private:
     /// Sorted linked start addresses of the symbols with a known size.
     std::vector<uint64_t> LinkedSymbolStarts;
 
-    /// Returns list of valid relocations from \p Relocs,
-    /// between \p StartOffset and \p NextOffset.
-    ///
-    /// \returns true if any relocation is found.
+    /// Returns the relocations from \p Relocs lying between \p StartPos and
+    /// \p EndPos. Warns about one starting there and running past \p EndPos.
     std::vector<ValidReloc>
     getRelocations(const std::vector<ValidReloc> &Relocs, uint64_t StartPos,
                    uint64_t EndPos);
@@ -177,7 +175,18 @@ private:
             [&](iterator_range<RelocationMap::const_iterator> Relocs,
                 std::vector<ValidReloc> &ValidRelocs) {
               for (const auto &Reloc : Relocs) {
-                const auto *DebugMapEntry = DMO.lookupSymbol(Reloc.SymbolName);
+                if (!Reloc.hasSupportedSize()) {
+                  Linker.reportWarning("ignoring relocation at offset 0x" +
+                                           Twine::utohexstr(Reloc.Offset) +
+                                           ", whose size is not 4 or 8 bytes",
+                                       SrcFileName);
+                  continue;
+                }
+                // The binary address in the relocation map is the symbol's
+                // address in the library, which is its object address here.
+                // Use it to tell apart symbols with the same name.
+                const auto *DebugMapEntry = DMO.lookupSymbol(
+                    Reloc.SymbolName, Reloc.SymbolMapping.BinaryAddress);
                 if (!DebugMapEntry)
                   continue;
                 std::optional<uint64_t> ObjAddress;
@@ -337,7 +346,7 @@ private:
   raw_fd_ostream &OutFile;
   BinaryHolder &BinHolder;
   LinkOptions Options;
-  std::mutex &ErrorHandlerMutex;
+  LinkDiagnostics &Diagnostics;
   ThreadPoolInterface *ThreadPool;
 
   /// A list of all .swiftinterface files referenced by the debug
@@ -352,7 +361,7 @@ private:
 
   bool ModuleCacheHintDisplayed = false;
   bool ArchiveHintDisplayed = false;
-  bool HasVerificationErrors = false;
+  std::atomic<bool> HasVerificationErrors{false};
 };
 
 } // end namespace dsymutil

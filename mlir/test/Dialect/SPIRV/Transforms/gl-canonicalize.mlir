@@ -1,4 +1,4 @@
-// RUN: mlir-opt -split-input-file -spirv-canonicalize-gl %s | FileCheck %s
+// RUN: mlir-opt --split-input-file --spirv-canonicalize-gl %s | FileCheck %s
 
 // CHECK-LABEL: func @clamp_fordlessthan
 //  CHECK-SAME: (%[[INPUT:.*]]: f32, %[[MIN:.*]]: f32, %[[MAX:.*]]: f32)

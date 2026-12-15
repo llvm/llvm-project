@@ -132,14 +132,14 @@ void LangOptions::setLangDefaults(LangOptions &Opts, Language Lang,
   Opts.Digraphs = Std.hasDigraphs();
   Opts.RawStringLiterals = Std.hasRawStringLiterals();
   Opts.AllowLiteralDigitSeparator = Std.allowLiteralDigitSeparator();
-  Opts.NamedLoops = Std.isC2y();
-
   Opts.HLSL = Lang == Language::HLSL;
   if (Opts.HLSL) {
     if (Opts.IncludeDefaultHeader)
       Includes.push_back("hlsl.h");
     // Set maximum matrix dimension to 4 for HLSL
     Opts.MaxMatrixDimension = 4;
+    // Set default fp contract mode to fast
+    Opts.setDefaultFPContractMode(LangOptions::FPM_Fast);
   }
 
   // Set OpenCL Version.

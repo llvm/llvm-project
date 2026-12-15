@@ -115,11 +115,14 @@ public:
   bool SetEnableExternalLookup(bool new_value);
   bool GetEnableTypeSystemClike() const;
   bool SetEnableTypeSystemClike(bool new_value);
+  bool GetTypeSystemClangThreadSafety() const;
+  bool SetTypeSystemClangThreadSafety(bool new_value);
   lldb::SymbolSharedCacheUse GetSharedCacheBinaryLoading() const;
   bool GetLLDBIndexCacheForceDisable() const;
   bool GetLLDBIndexCacheTypeSymtab() const;
   bool GetLLDBIndexCacheTypeDwarfIndex() const;
   bool GetLLDBIndexCacheTypeMemoryModuleSymtab() const;
+  bool GetLLDBIndexCacheTypeMemoryModuleHeaderBytes() const;
   uint64_t GetLLDBIndexCacheMaxByteSize();
   uint64_t GetLLDBIndexCacheMaxPercent();
   uint64_t GetLLDBIndexCacheExpirationDays();
