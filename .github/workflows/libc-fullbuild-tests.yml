@@ -153,6 +153,14 @@ jobs:
             linker: lld-24
             target: armv8.1m.main-none-eabi
             testing: SKIP
+          - name: baremetal-armv8.1m-soft-testing
+            os: ubuntu-26.04
+            build_type: MinSizeRel
+            c_compiler: clang-24
+            cpp_compiler: clang++-24
+            linker: lld-24
+            target: arm-testing/armv8.1m.main-none-eabi
+            build_builtins: ON
           - name: baremetal-aarch64a-hard-testing
             os: ubuntu-26.04
             build_type: MinSizeRel
@@ -206,7 +214,7 @@ jobs:
     # Do not use direct GHAC access even though it is supported by sccache. GHAC rejects
     # frequent small object writes.
     - name: Setup ccache
-      uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+      uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
       with:
         max-size: 1G
         key: libc_fullbuild_v3_${{ matrix.target }}_${{ matrix.build_type }}_${{ matrix.c_compiler }}

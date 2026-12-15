@@ -19,3 +19,10 @@
 LOOP_PASS("hexagon-loop-idiom", HexagonLoopIdiomRecognitionPass())
 LOOP_PASS("hexagon-vlcr", HexagonVectorLoopCarriedReusePass())
 #undef LOOP_PASS
+
+#ifndef MACHINE_FUNCTION_PASS
+#define MACHINE_FUNCTION_PASS(NAME, CREATE_PASS)
+#endif
+MACHINE_FUNCTION_PASS("hexagon-acc-var-expansion",
+                      HexagonAccVariableExpansionPass())
+#undef MACHINE_FUNCTION_PASS

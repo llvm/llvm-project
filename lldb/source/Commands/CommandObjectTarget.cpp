@@ -1794,9 +1794,8 @@ static size_t LookupFunctionInModule(CommandInterpreter &interpreter,
       RegularExpression function_name_regex((llvm::StringRef(name)));
       module->FindFunctions(function_name_regex, options, sc_list);
     } else {
-      ConstString function_name(name);
-      module->FindFunctions(function_name, CompilerDeclContext(),
-                            eFunctionNameTypeAuto, options, sc_list);
+      module->FindFunctions(name, CompilerDeclContext(), eFunctionNameTypeAuto,
+                            options, sc_list);
     }
     num_matches = sc_list.GetSize();
     if (num_matches) {
@@ -1852,8 +1851,7 @@ static size_t LookupTypeInModule(Target *target,
       TypeSP typedefed_type_sp(typedef_type_sp->GetTypedefType());
       while (typedefed_type_sp) {
         strm.EOL();
-        strm.Printf("     typedef '%s': ",
-                    typedef_type_sp->GetName().GetCString());
+        strm.Printf("     typedef '%s': ", typedef_type_sp->GetName().c_str());
         typedefed_type_sp->GetFullCompilerType();
         typedefed_type_sp->GetDescription(&strm, eDescriptionLevelFull, true,
                                           target);
@@ -1896,8 +1894,7 @@ static size_t LookupTypeHere(Target *target, CommandInterpreter &interpreter,
     TypeSP typedefed_type_sp(typedef_type_sp->GetTypedefType());
     while (typedefed_type_sp) {
       strm.EOL();
-      strm.Printf("     typedef '%s': ",
-                  typedef_type_sp->GetName().GetCString());
+      strm.Printf("     typedef '%s': ", typedef_type_sp->GetName().c_str());
       typedefed_type_sp->GetFullCompilerType();
       typedefed_type_sp->GetDescription(&strm, eDescriptionLevelFull, true,
                                         target);

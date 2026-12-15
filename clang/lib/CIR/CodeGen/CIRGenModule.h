@@ -41,6 +41,7 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/Alignment.h"
 #include "llvm/TargetParser/Triple.h"
 
 namespace clang {
@@ -96,6 +97,10 @@ private:
   /// Cached data layout for the module. Built lazily: the layout spec is
   /// attached after construction, in CIRGenerator::Initialize.
   mutable std::optional<cir::CIRDataLayout> dataLayout;
+
+  /// The alignment that the target's data layout requires of function
+  /// pointers, if it does.
+  llvm::MaybeAlign functionPtrAlign;
 
   clang::DiagnosticsEngine &diags;
 
@@ -490,6 +495,7 @@ public:
     [[maybe_unused]] bool ok = emittedCompoundLiterals.insert({e, gv}).second;
     assert(ok && "compound literal global already emitted");
   }
+  cir::GlobalOp getAddrOfConstantCompoundLiteral(const CompoundLiteralExpr *e);
 
   /// Return a constant array for the given string.
   mlir::Attribute getConstantArrayFromStringLiteral(const StringLiteral *e);
@@ -776,6 +782,9 @@ public:
   /// This must be called after dllimport/dllexport is set.
   void setGVProperties(mlir::Operation *op, const NamedDecl *d) const;
   void setGVPropertiesAux(mlir::Operation *op, const NamedDecl *d) const;
+
+  /// Apply -fsymbol-partition to a global value, if one was requested.
+  void setPartition(mlir::Operation *op) const;
 
   /// Set TLS mode for the given operation based on the given variable
   /// declaration. If `isExtendingDecl` is true, then the operation is a

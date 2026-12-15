@@ -942,13 +942,16 @@ void AMDGPUInstPrinter::printRegularOperand(const MCInst *MI, unsigned OpNo,
     case MCOI::OPERAND_PCREL:
       O << formatDec(Op.getImm());
       break;
-    case MCOI::OPERAND_REGISTER:
-      // Disassembler does not fail when operand should not allow immediate
-      // operands but decodes them into 32bit immediate operand.
-      printImmediate32(Op.getImm(), STI, O);
-      O << "/*Invalid immediate*/";
-      break;
     default:
+      if (OpTy == MCOI::OPERAND_REGISTER ||
+          (OpTy >= AMDGPU::OPERAND_REG_FIRST &&
+           OpTy <= AMDGPU::OPERAND_REG_LAST)) {
+        // Disassembler does not fail when operand should not allow immediate
+        // operands but decodes them into 32bit immediate operand.
+        printImmediate32(Op.getImm(), STI, O);
+        O << "/*Invalid immediate*/";
+        break;
+      }
       // We hit this for the immediate instruction bits that don't yet have a
       // custom printer.
       llvm_unreachable("unexpected immediate operand type");
@@ -1281,10 +1284,11 @@ void AMDGPUInstPrinter::printSDWADstUnused(const MCInst *MI, unsigned OpNo,
   }
 }
 
-void AMDGPUInstPrinter::printExpSrcN(const MCInst *MI, unsigned OpNo,
-                                     const MCSubtargetInfo &STI, raw_ostream &O,
-                                     unsigned N) {
+void AMDGPUInstPrinter::printExpSrc(const MCInst *MI, unsigned OpNo,
+                                    const MCSubtargetInfo &STI,
+                                    raw_ostream &O) {
   unsigned Opc = MI->getOpcode();
+  unsigned N = OpNo - AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src0);
   int EnIdx = AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::en);
   unsigned En = MI->getOperand(EnIdx).getImm();
 
@@ -1298,30 +1302,6 @@ void AMDGPUInstPrinter::printExpSrcN(const MCInst *MI, unsigned OpNo,
     printRegOperand(MI->getOperand(OpNo).getReg(), Opc, OpNo, O, MRI);
   else
     O << "off";
-}
-
-void AMDGPUInstPrinter::printExpSrc0(const MCInst *MI, unsigned OpNo,
-                                     const MCSubtargetInfo &STI,
-                                     raw_ostream &O) {
-  printExpSrcN(MI, OpNo, STI, O, 0);
-}
-
-void AMDGPUInstPrinter::printExpSrc1(const MCInst *MI, unsigned OpNo,
-                                     const MCSubtargetInfo &STI,
-                                     raw_ostream &O) {
-  printExpSrcN(MI, OpNo, STI, O, 1);
-}
-
-void AMDGPUInstPrinter::printExpSrc2(const MCInst *MI, unsigned OpNo,
-                                     const MCSubtargetInfo &STI,
-                                     raw_ostream &O) {
-  printExpSrcN(MI, OpNo, STI, O, 2);
-}
-
-void AMDGPUInstPrinter::printExpSrc3(const MCInst *MI, unsigned OpNo,
-                                     const MCSubtargetInfo &STI,
-                                     raw_ostream &O) {
-  printExpSrcN(MI, OpNo, STI, O, 3);
 }
 
 void AMDGPUInstPrinter::printExpTgt(const MCInst *MI, unsigned OpNo,

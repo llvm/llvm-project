@@ -1,4 +1,4 @@
-; RUN: llvm-mc -triple riscv32-apple-macho -filetype=obj %s -o %t.o
+; RUN: llvm-mc -triple riscv32-apple-firmware -filetype=obj %s -o %t.o
 ; RUN: llvm-objdump -dr %t.o | FileCheck %s
 ; RUN: llvm-otool -Vtr %t.o | FileCheck %s --check-prefix=OTOOL
 

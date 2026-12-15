@@ -16,14 +16,16 @@
 namespace mlir {
 
 class RewritePatternSet;
+} // namespace mlir
 
-namespace arm_sme {
 //===----------------------------------------------------------------------===//
 // The EnableArmStreaming pass.
 //===----------------------------------------------------------------------===//
 #define GEN_PASS_DECL
 #include "mlir/Dialect/ArmSME/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace arm_sme {
 /// Pass to enable Armv9 Streaming SVE mode.
 std::unique_ptr<Pass> createEnableArmStreamingPass(
     const ArmStreamingMode = ArmStreamingMode::Streaming,
@@ -36,6 +38,8 @@ std::unique_ptr<Pass> createOuterProductFusionPass();
 
 /// Pass that legalizes vectors so they can be lowered to ArmSME.
 std::unique_ptr<Pass> createVectorLegalizationPass();
+} // namespace arm_sme
+} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Registration
@@ -44,8 +48,5 @@ std::unique_ptr<Pass> createVectorLegalizationPass();
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/ArmSME/Transforms/Passes.h.inc"
-
-} // namespace arm_sme
-} // namespace mlir
 
 #endif // MLIR_DIALECT_ARMSME_TRANSFORMS_PASSES_H

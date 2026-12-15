@@ -1,16 +1,20 @@
-REQUIRES: system-darwin,arm-registered-target,aarch64-registered-target
+REQUIRES: arm-registered-target,aarch64-registered-target
 
-RUN: dsymutil --linker classic -oso-prepend-path %p %p/Inputs/fat-test.arm.dylib -o %t.fat32.dSYM
-RUN: llvm-objdump -m --universal-headers %t.fat32.dSYM/Contents/Resources/DWARF/fat-test.arm.dylib | FileCheck %s -check-prefixes=FAT32
+RUN: dsymutil --linker classic -oso-prepend-path %p %p/Inputs/fat-test.arm.dylib -o %t.classic.fat32.dSYM
+RUN: llvm-objdump -m --universal-headers %t.classic.fat32.dSYM/Contents/Resources/DWARF/fat-test.arm.dylib | FileCheck %s -check-prefixes=FAT32
 
-RUN: dsymutil --linker parallel -oso-prepend-path %p %p/Inputs/fat-test.arm.dylib -o %t.fat32.dSYM
-RUN: llvm-objdump -m --universal-headers %t.fat32.dSYM/Contents/Resources/DWARF/fat-test.arm.dylib | FileCheck %s -check-prefixes=FAT32
+RUN: dsymutil --linker parallel -oso-prepend-path %p %p/Inputs/fat-test.arm.dylib -o %t.parallel.fat32.dSYM
+RUN: llvm-objdump -m --universal-headers %t.parallel.fat32.dSYM/Contents/Resources/DWARF/fat-test.arm.dylib | FileCheck %s -check-prefixes=FAT32
 
-RUN: dsymutil --linker classic -oso-prepend-path %p %p/Inputs/fat-test.arm.dylib -o %t.fat64.dSYM -fat64
-RUN: llvm-objdump -m --universal-headers %t.fat64.dSYM/Contents/Resources/DWARF/fat-test.arm.dylib | FileCheck %s -check-prefixes=FAT64
+RUN: dsymutil --linker classic -oso-prepend-path %p %p/Inputs/fat-test.arm.dylib -o %t.classic.fat64.dSYM -fat64
+RUN: llvm-objdump -m --universal-headers %t.classic.fat64.dSYM/Contents/Resources/DWARF/fat-test.arm.dylib | FileCheck %s -check-prefixes=FAT64
 
-RUN: dsymutil --linker parallel -oso-prepend-path %p %p/Inputs/fat-test.arm.dylib -o %t.fat64.dSYM -fat64
-RUN: llvm-objdump -m --universal-headers %t.fat64.dSYM/Contents/Resources/DWARF/fat-test.arm.dylib | FileCheck %s -check-prefixes=FAT64
+RUN: dsymutil --linker parallel -oso-prepend-path %p %p/Inputs/fat-test.arm.dylib -o %t.parallel.fat64.dSYM -fat64
+RUN: llvm-objdump -m --universal-headers %t.parallel.fat64.dSYM/Contents/Resources/DWARF/fat-test.arm.dylib | FileCheck %s -check-prefixes=FAT64
 
-FAT32: fat_magic FAT_MAGIC
+FAT32: fat_magic FAT_MAGIC{{$}}
+FAT32: nfat_arch 3
+FAT32-COUNT-3: align 2^5 (32)
 FAT64: fat_magic FAT_MAGIC_64
+FAT64: nfat_arch 3
+FAT64-COUNT-3: align 2^5 (32)
