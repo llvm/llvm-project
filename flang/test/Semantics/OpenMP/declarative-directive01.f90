@@ -383,6 +383,50 @@ contains
   end procedure
 end module
 
+subroutine interface_body_block()
+  block
+    interface
+      subroutine block_external_work()
+        !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+        !$omp assumes no_openmp
+        !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+        !$omp assumes absent(parallel)
+      end subroutine
+    end interface
+  end block
+end subroutine
+
+subroutine interface_body_nested()
+  interface
+    subroutine outer_external_work(dummy_work)
+      interface
+        subroutine dummy_work()
+          !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+          !$omp assumes no_openmp
+          !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+          !$omp assumes absent(parallel)
+        end subroutine
+      end interface
+    end subroutine
+  end interface
+end subroutine
+
+subroutine interface_body_internal()
+contains
+  subroutine internal_assumes()
+    interface
+      subroutine internal_external_work()
+        !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+        !$omp assumes no_openmp
+        !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+        !$omp assumes absent(parallel)
+      end subroutine
+    end interface
+    !$omp assumes no_openmp
+    !$omp assumes absent(parallel)
+  end subroutine
+end subroutine
+
 subroutine before_use()
   !ERROR: ASSUMES directive must appear after all USE, IMPORT, and IMPLICIT statements
   !$omp assumes no_parallelism
