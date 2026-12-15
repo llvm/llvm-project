@@ -20,11 +20,16 @@
 ! RUN: %flang_fc1 -fdebug-dump-symbols -J%t %t/tclient.f90 | FileCheck --check-prefix=TC %s
 ! RUN: %flang_fc1 -fsyntax-only -J%t %t/same.f90
 ! RUN: %flang_fc1 -fdebug-dump-symbols -J%t %t/sclient.f90 | FileCheck --check-prefix=SC %s
+! RUN: %flang_fc1 -fsyntax-only -fhermetic-module-files -J%t/hermetic %t/hs.f90
+! RUN: mkdir %t/hs && cp %t/hermetic/modfile96_hs2.mod %t/hs
+! RUN: %flang_fc1 -fsyntax-only -J%t/hs %t/hsclient.f90
 
 ! Check that a RECORD of a USE-associated STRUCTURE survives module file write
 ! and read: the STRUCTURE is re-exported by a plain USE and is not copied.
 ! same.f90 holds the defining module and the module that uses it; its consumer
 ! is compiled separately.
+! hs.f90 is the same, compiled with -fhermetic-module-files; its consumer sees
+! only the module file of the module that re-exports the STRUCTURE.
 
 ! M2: {{^}}use modfile96_m1{{$}}
 ! M2: record/s/::v
@@ -154,5 +159,21 @@ end module
 !--- sclient.f90
 program sclient
   use modfile96_s2
+  print *, y%a
+end program
+
+!--- hs.f90
+module modfile96_hs1
+  structure /rs/
+    integer a /88/
+  end structure
+  record /rs/ :: y
+end module
+module modfile96_hs2
+  use modfile96_hs1, only: y
+end module
+!--- hsclient.f90
+program hsclient
+  use modfile96_hs2
   print *, y%a
 end program
