@@ -18,8 +18,10 @@
 #include "LoopAnnotationTranslation.h"
 #include "mlir/Analysis/TopologicalSortUtils.h"
 #include "mlir/Dialect/DLTI/DLTI.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMCallOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMInterfaces.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMTerminatorOps.h"
 #include "mlir/Dialect/LLVMIR/Transforms/DIExpressionLegalization.h"
 #include "mlir/Dialect/LLVMIR/Transforms/LegalizeForExport.h"
 #include "mlir/IR/AttrTypeSubElements.h"
@@ -173,7 +175,6 @@ InstructionCapturingInserter::CollectionScope::~CollectionScope() {
 }
 
 /// Translates the given data layout spec attribute to the LLVM IR data layout.
-/// Only integer, float, pointer and endianness entries are currently supported.
 static FailureOr<llvm::DataLayout>
 translateDataLayout(DataLayoutSpecInterface attribute,
                     const DataLayout &dataLayout,
@@ -290,6 +291,19 @@ translateDataLayout(DataLayoutSpecInterface attribute,
                 layoutStream << ":" << preferred;
               return success();
             })
+            .Case([&](LLVMStructType type) {
+              // A packed struct always has byte ABI alignment. Query the
+              // unpacked empty struct for the aggregate layout instead.
+              auto aggregate =
+                  LLVMStructType::getLiteral(type.getContext(), {});
+              uint64_t abi = dataLayout.getTypeABIAlignment(aggregate) * 8u;
+              uint64_t preferred =
+                  dataLayout.getTypePreferredAlignment(aggregate) * 8u;
+              layoutStream << "a:" << abi;
+              if (abi != preferred)
+                layoutStream << ":" << preferred;
+              return success();
+            })
             .Case([&](LLVMPointerType type) {
               layoutStream << "p" << type.getAddressSpace() << ":";
               uint64_t size = dataLayout.getTypeSizeInBits(type);
@@ -311,7 +325,10 @@ translateDataLayout(DataLayoutSpecInterface attribute,
   StringRef layoutSpec(llvmDataLayout);
   layoutSpec.consume_front("-");
 
-  return llvm::DataLayout(layoutSpec);
+  auto layout = llvm::DataLayout::parse(layoutSpec);
+  if (!layout)
+    return emitError(*loc) << llvm::toString(layout.takeError());
+  return std::move(*layout);
 }
 
 /// Builds a constant of a sequential LLVM type `type`, potentially containing
@@ -1266,6 +1283,9 @@ LogicalResult ModuleTranslation::convertGlobalsAndAliases() {
     if (alignment.has_value())
       var->setAlignment(llvm::MaybeAlign(alignment.value()));
 
+    if (op.getPartition().has_value())
+      var->setPartition(*op.getPartition());
+
     var->setVisibility(convertVisibilityToLLVM(op.getVisibility_()));
 
     globalsMapping.try_emplace(op, var);
@@ -1379,6 +1399,7 @@ LogicalResult ModuleTranslation::convertGlobalsAndAliases() {
       var->setUnnamedAddr(convertUnnamedAddrToLLVM(*op.getUnnamedAddr()));
 
     var->setVisibility(convertVisibilityToLLVM(op.getVisibility_()));
+    addRuntimePreemptionSpecifier(op.getDsoLocal(), var);
 
     aliasesMapping.try_emplace(op, var);
   }
@@ -1782,7 +1803,6 @@ LogicalResult ModuleTranslation::convertOneFunction(LLVMFuncOp func) {
   for (Block *bb : blocks) {
     CapturingIRBuilder builder(*llvmModule,
                                llvm::TargetFolder(llvmModule->getDataLayout()));
-    builder.disableGEPCanonicalization();
     if (failed(convertBlockImpl(*bb, bb->isEntryBlock(), builder,
                                 /*recordInsertions=*/true)))
       return failure();
@@ -1893,6 +1913,8 @@ static void convertFunctionAttributes(ModuleTranslation &mod, LLVMFuncOp func,
     llvmFunc->addFnAttr(llvm::Attribute::NoUnwind);
   if (func.getWillReturnAttr())
     llvmFunc->addFnAttr(llvm::Attribute::WillReturn);
+  if (func.getStrictfp())
+    llvmFunc->addFnAttr(llvm::Attribute::StrictFP);
   if (func.getNoreturnAttr())
     llvmFunc->addFnAttr(llvm::Attribute::NoReturn);
   if (func.getOptsizeAttr())
@@ -2196,6 +2218,9 @@ LogicalResult ModuleTranslation::convertFunctionSignatures() {
     if (auto alignment = function.getAlignment())
       llvmFunc->setAlignment(llvm::MaybeAlign(*alignment));
 
+    if (std::optional<StringRef> partition = function.getPartition())
+      llvmFunc->setPartition(*partition);
+
     // Translate the debug information for this function.
     debugTranslation->translate(function, *llvmFunc);
   }
@@ -2337,8 +2362,8 @@ ModuleTranslation::getOrCreateAliasScope(AliasScopeAttr aliasScopeAttr) {
     llvm::SmallVector<llvm::Metadata *, 3> operands;
     // Placeholder for potential self-reference.
     operands.push_back(dummy.get());
-    operands.push_back(
-        llvm::ConstantAsMetadata::get(llvm::ConstantInt::getFalse(ctx)));
+    operands.push_back(llvm::ConstantAsMetadata::get(llvm::ConstantInt::getBool(
+        ctx, aliasScopeAttr.getDomain().getDisjointScopes())));
     if (StringAttr description = aliasScopeAttr.getDomain().getDescription())
       operands.push_back(llvm::MDString::get(ctx, description));
     domainIt->second = llvm::MDNode::get(ctx, operands);

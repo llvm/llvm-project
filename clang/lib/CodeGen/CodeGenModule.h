@@ -101,6 +101,7 @@ class CGOpenMPRuntime;
 class CGCUDARuntime;
 class CGHLSLRuntime;
 class CGFunctionInfo;
+struct CodeGenCLOptions;
 class CoverageMappingModuleGen;
 class QualTypeMapper;
 class TargetCodeGenInfo;
@@ -352,6 +353,7 @@ public:
   typedef std::vector<Structor> CtorList;
 
 private:
+  const CodeGenCLOptions &CLOpts;
   ASTContext &Context;
   const LangOptions &LangOpts;
   IntrusiveRefCntPtr<llvm::vfs::FileSystem> FS; // Only used for debug info.
@@ -908,6 +910,7 @@ public:
     const { return HeaderSearchOpts; }
   const PreprocessorOptions &getPreprocessorOpts()
     const { return PreprocessorOpts; }
+  const CodeGenCLOptions &getCLOpts() const { return CLOpts; }
   const CodeGenOptions &getCodeGenOpts() const { return CodeGenOpts; }
   llvm::Module &getModule() const { return TheModule; }
   DiagnosticsEngine &getDiags() const { return Diags; }
@@ -1086,6 +1089,15 @@ public:
   /// For languages without explicit address spaces, if D has default address
   /// space, target-specific global or constant address space may be returned.
   LangAS GetGlobalVarAddressSpace(const VarDecl *D);
+
+  /// Return whether loads from an address space are invariant.
+  bool isInvariantAddressSpace(LangAS AS) const {
+    return AS == LangAS::opencl_constant || AS == LangAS::cuda_constant ||
+           AS == LangAS::hlsl_constant;
+  }
+
+  /// Return whether loads from a global variable are invariant.
+  bool isGlobalVarInvariant(const VarDecl *D);
 
   /// Return the AST address space of constant literal, which is used to emit
   /// the constant literal as global variable in LLVM IR.
@@ -1492,7 +1504,7 @@ public:
 
   /// Set the LLVM function attributes which only apply to a function
   /// definition.
-  void SetLLVMFunctionAttributesForDefinition(const Decl *D, llvm::Function *F);
+  void SetLLVMFunctionAttributesForDefinition(GlobalDecl GD, llvm::Function *F);
 
   /// Return true iff the given type uses 'sret' when used as a return type.
   bool ReturnTypeUsesSRet(const CGFunctionInfo &FI);
@@ -2045,6 +2057,10 @@ private:
                                    llvm::AttrBuilder &AttrBuilder,
                                    bool SetTargetFeatures = true);
   void setNonAliasAttributes(GlobalDecl GD, llvm::GlobalObject *GO);
+
+  /// Set the section and the target attributes of \p GO: the part of
+  /// setNonAliasAttributes which describes the definition, not its symbol.
+  void setSectionAndTargetAttributes(GlobalDecl GD, llvm::GlobalObject *GO);
 
   /// Set function attributes for a function declaration.
   void SetFunctionAttributes(GlobalDecl GD, llvm::Function *F,

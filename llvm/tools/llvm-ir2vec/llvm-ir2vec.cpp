@@ -145,16 +145,25 @@ static cl::opt<EmbeddingLevel>
           cl::init(FunctionLevel), cl::sub(EmbeddingsSubCmd),
           cl::cat(CommonCategory));
 
+// Triplet-specific options
+static cl::opt<unsigned> MaxArgIndex(
+    "max-arg-index",
+    cl::desc("Operands at index N or above share the relation ArgN, so that "
+             "rare instructions with many operands do not introduce a long "
+             "tail of relations (0 = no limit)"),
+    cl::value_desc("N"), cl::init(0), cl::sub(TripletsSubCmd),
+    cl::cat(CommonCategory));
+
 namespace ir2vec {
 
 /// Process the module and generate output based on selected subcommand
 static Error processModule(Module &M, raw_ostream &OS) {
   IR2VecTool Tool(M);
+  Tool.setMaxArgIndex(MaxArgIndex);
 
   if (EmbeddingsSubCmd) {
-    // Initialize vocabulary for embedding generation
-    // Note: Requires --ir2vec-vocab-path option to be set
-    StringRef VocabFile = ir2vec::getVocabFile(M.getContext());
+    const LLVMContext &Context = M.getContext();
+    StringRef VocabFile = getVocabFile(Context);
     if (VocabFile.empty()) {
       return createStringError(
           errc::invalid_argument,
@@ -162,10 +171,11 @@ static Error processModule(Module &M, raw_ostream &OS) {
           "You may need to set it using --ir2vec-vocab-path");
     }
 
-    std::shared_ptr<Vocabulary> Vocab;
-    if (auto Err = ir2vec::loadVocabulary(VocabFile).moveInto(Vocab))
-      return Err;
-    if (auto Err = Tool.setVocabulary(std::move(Vocab)))
+    auto VocabOrErr = Vocabulary::fromFile(VocabFile, Context);
+    if (!VocabOrErr)
+      return VocabOrErr.takeError();
+    auto Vocab = std::make_shared<Vocabulary>(std::move(*VocabOrErr));
+    if (Error Err = Tool.setVocabulary(std::move(Vocab)))
       return Err;
 
     if (!FunctionName.empty()) {
@@ -277,6 +287,7 @@ static Error processWithVocabulary(MIRContext &Ctx, raw_ostream &OS,
 static Error processModuleForTriplets(MIRContext &Ctx, raw_ostream &OS) {
   return processWithVocabulary(Ctx, OS, /*useLayoutVocab=*/true,
                                [&](MIR2VecTool &Tool) -> Error {
+                                 Tool.setMaxArgIndex(MaxArgIndex);
                                  Tool.writeTripletsToStream(*Ctx.M, OS);
                                  return Error::success();
                                });
@@ -325,8 +336,7 @@ static Error processModuleForEmbeddings(MIRContext &Ctx, raw_ostream &OS) {
 /// Main entry point for MIR processing
 static Error processModule(const cl::LibraryOptionsContext &LibraryOptions,
                            const std::string &InputFile, raw_ostream &OS) {
-  MIRContext Ctx;
-  Ctx.Context.getLibraryOptions().assign(LibraryOptions);
+  MIRContext Ctx(LibraryOptions);
 
   // Setup MIR context (parse file, setup target machine, etc.)
   if (auto Err = setupMIRContext(InputFile, Ctx))
@@ -386,8 +396,7 @@ int main(int argc, char **argv) {
 
     // Parse the input LLVM IR file or stdin
     SMDiagnostic Err;
-    LLVMContext Context;
-    Context.getLibraryOptions().assign(LibraryOptions);
+    LLVMContext Context(&LibraryOptions);
     std::unique_ptr<Module> M = parseIRFile(InputFilename, Err, Context);
     if (!M) {
       Err.print(ToolName, errs());

@@ -95,7 +95,7 @@ namespace __formatter {
 // small). Therefore a duration uses its own conversion.
 template <class _CharT, class _Rep, class _Period>
 void __format_sub_seconds(basic_stringstream<_CharT>& __sstr, const chrono::duration<_Rep, _Period>& __value) {
-  __sstr << std::use_facet<numpunct<_CharT>>(__sstr.getloc()).decimal_point();
+  __sstr << std::use_facet<numpunct<_CharT>>(__sstr.__getloc()).decimal_point();
 
   using __duration = chrono::duration<_Rep, _Period>;
 
@@ -134,7 +134,7 @@ void __format_sub_seconds(basic_stringstream<_CharT>& __sstr, const _Tp& __value
 
 template <class _CharT, class _Duration>
 void __format_sub_seconds(basic_stringstream<_CharT>& __sstr, const chrono::hh_mm_ss<_Duration>& __value) {
-  __sstr << std::use_facet<numpunct<_CharT>>(__sstr.getloc()).decimal_point();
+  __sstr << std::use_facet<numpunct<_CharT>>(__sstr.__getloc()).decimal_point();
   if constexpr (chrono::treat_as_floating_point_v<typename _Duration::rep>)
     std::format_to(std::ostreambuf_iterator<_CharT>{__sstr},
                    _LIBCPP_STATICALLY_WIDEN(_CharT, "{:0{}.0f}"),
@@ -189,14 +189,12 @@ void __format_year(basic_stringstream<_CharT>& __sstr, int __year) {
 
 template <class _CharT>
 void __format_century(basic_stringstream<_CharT>& __sstr, int __year) {
-  // TODO FMT Write an issue
-  // [tab:time.format.spec]
-  //   %C The year divided by 100 using floored division. If the result is a
-  //   single decimal digit, it is prefixed with 0.
-
   bool __negative = __year < 0;
   int __century   = (__year - (99 * __negative)) / 100; // floored division
-  __sstr << std::format(_LIBCPP_STATICALLY_WIDEN(_CharT, "{:02}"), __century);
+  if (__negative)
+    __sstr << std::format(_LIBCPP_STATICALLY_WIDEN(_CharT, "-{:02}"), -__century);
+  else
+    __sstr << std::format(_LIBCPP_STATICALLY_WIDEN(_CharT, "{:02}"), __century);
 }
 
 // Implements the %z format specifier according to [tab:time.format.spec], where
@@ -251,7 +249,7 @@ void __format_chrono_using_chrono_specs(
     basic_stringstream<_CharT>& __sstr, const _Tp& __value, basic_string_view<_CharT> __chrono_specs) {
   tm __t              = std::__convert_to_tm<tm>(__value);
   __time_zone __z     = __formatter::__convert_to_time_zone(__value);
-  const auto& __facet = std::use_facet<time_put<_CharT>>(__sstr.getloc());
+  const auto& __facet = std::use_facet<time_put<_CharT>>(__sstr.__getloc());
   for (auto __it = __chrono_specs.begin(); __it != __chrono_specs.end(); ++__it) {
     if (*__it == _CharT('%')) {
       auto __s = __it;

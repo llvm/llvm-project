@@ -505,154 +505,154 @@ define <32 x iXLen> @lrint_v32f16(<32 x half> %x) nounwind {
 ; CHECK-i32-SD-LABEL: lrint_v32f16:
 ; CHECK-i32-SD:       // %bb.0:
 ; CHECK-i32-SD-NEXT:    str x19, [sp, #-16]! // 8-byte Folded Spill
-; CHECK-i32-SD-NEXT:    mov d4, v0.d[1]
+; CHECK-i32-SD-NEXT:    mov d7, v0.d[1]
 ; CHECK-i32-SD-NEXT:    mov d5, v1.d[1]
 ; CHECK-i32-SD-NEXT:    mov d6, v2.d[1]
 ; CHECK-i32-SD-NEXT:    mov h27, v3.h[2]
-; CHECK-i32-SD-NEXT:    mov h16, v4.h[2]
-; CHECK-i32-SD-NEXT:    mov h17, v4.h[3]
+; CHECK-i32-SD-NEXT:    mov h16, v7.h[2]
+; CHECK-i32-SD-NEXT:    mov h17, v7.h[3]
 ; CHECK-i32-SD-NEXT:    mov h18, v5.h[1]
-; CHECK-i32-SD-NEXT:    mov h7, v4.h[1]
-; CHECK-i32-SD-NEXT:    mov h19, v5.h[2]
 ; CHECK-i32-SD-NEXT:    mov h20, v5.h[3]
+; CHECK-i32-SD-NEXT:    mov h4, v7.h[1]
+; CHECK-i32-SD-NEXT:    mov h19, v5.h[2]
 ; CHECK-i32-SD-NEXT:    mov h21, v6.h[1]
 ; CHECK-i32-SD-NEXT:    mov h22, v6.h[2]
-; CHECK-i32-SD-NEXT:    fcvt s4, h4
+; CHECK-i32-SD-NEXT:    mov h24, v6.h[3]
+; CHECK-i32-SD-NEXT:    fcvt s7, h7
 ; CHECK-i32-SD-NEXT:    fcvt s5, h5
+; CHECK-i32-SD-NEXT:    fcvt s6, h6
 ; CHECK-i32-SD-NEXT:    fcvt s16, h16
 ; CHECK-i32-SD-NEXT:    fcvt s17, h17
 ; CHECK-i32-SD-NEXT:    fcvt s18, h18
-; CHECK-i32-SD-NEXT:    fcvt s23, h7
-; CHECK-i32-SD-NEXT:    fcvt s19, h19
-; CHECK-i32-SD-NEXT:    mov d7, v3.d[1]
 ; CHECK-i32-SD-NEXT:    fcvt s20, h20
+; CHECK-i32-SD-NEXT:    fcvt s23, h4
+; CHECK-i32-SD-NEXT:    fcvt s19, h19
+; CHECK-i32-SD-NEXT:    mov d4, v3.d[1]
 ; CHECK-i32-SD-NEXT:    fcvt s21, h21
 ; CHECK-i32-SD-NEXT:    fcvt s22, h22
-; CHECK-i32-SD-NEXT:    frintx s4, s4
+; CHECK-i32-SD-NEXT:    frintx s7, s7
 ; CHECK-i32-SD-NEXT:    frintx s5, s5
-; CHECK-i32-SD-NEXT:    frintx s24, s16
+; CHECK-i32-SD-NEXT:    frintx s6, s6
+; CHECK-i32-SD-NEXT:    frintx s16, s16
 ; CHECK-i32-SD-NEXT:    frintx s17, s17
 ; CHECK-i32-SD-NEXT:    frintx s18, s18
-; CHECK-i32-SD-NEXT:    mov h16, v6.h[3]
-; CHECK-i32-SD-NEXT:    frintx s19, s19
-; CHECK-i32-SD-NEXT:    mov h25, v7.h[1]
-; CHECK-i32-SD-NEXT:    mov h26, v7.h[2]
 ; CHECK-i32-SD-NEXT:    frintx s20, s20
+; CHECK-i32-SD-NEXT:    frintx s19, s19
+; CHECK-i32-SD-NEXT:    frintx s23, s23
+; CHECK-i32-SD-NEXT:    mov h25, v4.h[1]
+; CHECK-i32-SD-NEXT:    mov h26, v4.h[2]
 ; CHECK-i32-SD-NEXT:    frintx s21, s21
 ; CHECK-i32-SD-NEXT:    frintx s22, s22
-; CHECK-i32-SD-NEXT:    frintx s23, s23
-; CHECK-i32-SD-NEXT:    fcvt s6, h6
+; CHECK-i32-SD-NEXT:    fcvtzs w10, s16
 ; CHECK-i32-SD-NEXT:    fcvtzs w8, s17
-; CHECK-i32-SD-NEXT:    fcvtzs w12, s18
-; CHECK-i32-SD-NEXT:    mov h17, v0.h[1]
-; CHECK-i32-SD-NEXT:    mov h18, v0.h[2]
-; CHECK-i32-SD-NEXT:    fcvt s16, h16
-; CHECK-i32-SD-NEXT:    fcvtzs w9, s24
-; CHECK-i32-SD-NEXT:    fcvtzs w10, s19
-; CHECK-i32-SD-NEXT:    fcvtzs w13, s20
-; CHECK-i32-SD-NEXT:    mov h19, v0.h[3]
-; CHECK-i32-SD-NEXT:    mov h20, v1.h[1]
-; CHECK-i32-SD-NEXT:    fcvtzs w15, s21
-; CHECK-i32-SD-NEXT:    fcvtzs w14, s22
+; CHECK-i32-SD-NEXT:    fcvtzs w14, s18
+; CHECK-i32-SD-NEXT:    mov h16, v0.h[1]
+; CHECK-i32-SD-NEXT:    mov h17, v0.h[2]
+; CHECK-i32-SD-NEXT:    fcvtzs w9, s20
+; CHECK-i32-SD-NEXT:    mov h18, v0.h[3]
+; CHECK-i32-SD-NEXT:    fcvt s20, h24
+; CHECK-i32-SD-NEXT:    fcvtzs w11, s19
+; CHECK-i32-SD-NEXT:    mov h19, v1.h[1]
+; CHECK-i32-SD-NEXT:    fcvtzs w16, s21
+; CHECK-i32-SD-NEXT:    fcvtzs w12, s22
 ; CHECK-i32-SD-NEXT:    fcvt s21, h25
 ; CHECK-i32-SD-NEXT:    fcvt s22, h26
-; CHECK-i32-SD-NEXT:    fcvt s17, h17
-; CHECK-i32-SD-NEXT:    fcvt s18, h18
 ; CHECK-i32-SD-NEXT:    mov h24, v2.h[1]
+; CHECK-i32-SD-NEXT:    fcvt s16, h16
+; CHECK-i32-SD-NEXT:    fcvt s17, h17
 ; CHECK-i32-SD-NEXT:    mov h25, v2.h[2]
-; CHECK-i32-SD-NEXT:    frintx s16, s16
+; CHECK-i32-SD-NEXT:    fcvt s18, h18
+; CHECK-i32-SD-NEXT:    frintx s20, s20
 ; CHECK-i32-SD-NEXT:    mov h26, v3.h[1]
-; CHECK-i32-SD-NEXT:    fcvtzs w11, s23
+; CHECK-i32-SD-NEXT:    fcvtzs w13, s23
 ; CHECK-i32-SD-NEXT:    mov h23, v1.h[2]
 ; CHECK-i32-SD-NEXT:    fcvt s19, h19
-; CHECK-i32-SD-NEXT:    fcvt s20, h20
-; CHECK-i32-SD-NEXT:    frintx s17, s17
+; CHECK-i32-SD-NEXT:    fcvt s24, h24
 ; CHECK-i32-SD-NEXT:    frintx s21, s21
 ; CHECK-i32-SD-NEXT:    frintx s22, s22
-; CHECK-i32-SD-NEXT:    frintx s18, s18
-; CHECK-i32-SD-NEXT:    fcvt s24, h24
+; CHECK-i32-SD-NEXT:    frintx s16, s16
+; CHECK-i32-SD-NEXT:    frintx s17, s17
 ; CHECK-i32-SD-NEXT:    fcvt s25, h25
-; CHECK-i32-SD-NEXT:    fcvtzs w16, s16
-; CHECK-i32-SD-NEXT:    fcvt s16, h26
-; CHECK-i32-SD-NEXT:    fcvt s26, h27
+; CHECK-i32-SD-NEXT:    frintx s18, s18
+; CHECK-i32-SD-NEXT:    fcvtzs w15, s20
+; CHECK-i32-SD-NEXT:    fcvt s20, h26
 ; CHECK-i32-SD-NEXT:    fcvt s23, h23
 ; CHECK-i32-SD-NEXT:    frintx s19, s19
-; CHECK-i32-SD-NEXT:    frintx s20, s20
-; CHECK-i32-SD-NEXT:    fcvtzs w2, s17
-; CHECK-i32-SD-NEXT:    fcvtzs w1, s21
+; CHECK-i32-SD-NEXT:    fcvt s26, h27
+; CHECK-i32-SD-NEXT:    fcvtzs w0, s21
 ; CHECK-i32-SD-NEXT:    fcvt s0, h0
-; CHECK-i32-SD-NEXT:    fcvtzs w0, s18
-; CHECK-i32-SD-NEXT:    frintx s17, s24
-; CHECK-i32-SD-NEXT:    frintx s18, s25
-; CHECK-i32-SD-NEXT:    frintx s16, s16
 ; CHECK-i32-SD-NEXT:    fcvtzs w18, s22
-; CHECK-i32-SD-NEXT:    frintx s6, s6
+; CHECK-i32-SD-NEXT:    fcvtzs w1, s16
+; CHECK-i32-SD-NEXT:    fcvtzs w2, s17
+; CHECK-i32-SD-NEXT:    frintx s16, s24
+; CHECK-i32-SD-NEXT:    fcvtzs w17, s18
+; CHECK-i32-SD-NEXT:    frintx s17, s25
+; CHECK-i32-SD-NEXT:    frintx s18, s20
 ; CHECK-i32-SD-NEXT:    frintx s21, s23
-; CHECK-i32-SD-NEXT:    fcvtzs w17, s19
-; CHECK-i32-SD-NEXT:    fcvtzs w3, s20
+; CHECK-i32-SD-NEXT:    fcvtzs w3, s19
 ; CHECK-i32-SD-NEXT:    frintx s19, s26
-; CHECK-i32-SD-NEXT:    fcvt s20, h7
+; CHECK-i32-SD-NEXT:    fcvt s20, h4
 ; CHECK-i32-SD-NEXT:    frintx s0, s0
-; CHECK-i32-SD-NEXT:    fcvtzs w5, s17
-; CHECK-i32-SD-NEXT:    fcvt s17, h1
-; CHECK-i32-SD-NEXT:    fcvtzs w6, s18
-; CHECK-i32-SD-NEXT:    fcvt s18, h2
-; CHECK-i32-SD-NEXT:    fcvtzs w7, s16
-; CHECK-i32-SD-NEXT:    fcvt s16, h3
+; CHECK-i32-SD-NEXT:    mov h22, v3.h[3]
+; CHECK-i32-SD-NEXT:    fcvtzs w5, s16
+; CHECK-i32-SD-NEXT:    fcvt s16, h1
+; CHECK-i32-SD-NEXT:    fcvtzs w6, s17
+; CHECK-i32-SD-NEXT:    fcvt s17, h2
+; CHECK-i32-SD-NEXT:    fcvtzs w7, s18
+; CHECK-i32-SD-NEXT:    fcvt s18, h3
 ; CHECK-i32-SD-NEXT:    fcvtzs w4, s21
-; CHECK-i32-SD-NEXT:    mov h2, v2.h[3]
-; CHECK-i32-SD-NEXT:    mov h21, v7.h[3]
 ; CHECK-i32-SD-NEXT:    fcvtzs w19, s19
 ; CHECK-i32-SD-NEXT:    mov h19, v1.h[3]
+; CHECK-i32-SD-NEXT:    mov h2, v2.h[3]
 ; CHECK-i32-SD-NEXT:    frintx s20, s20
-; CHECK-i32-SD-NEXT:    frintx s17, s17
-; CHECK-i32-SD-NEXT:    mov h22, v3.h[3]
-; CHECK-i32-SD-NEXT:    fcvtzs s1, s4
-; CHECK-i32-SD-NEXT:    frintx s18, s18
 ; CHECK-i32-SD-NEXT:    frintx s16, s16
+; CHECK-i32-SD-NEXT:    mov h21, v4.h[3]
+; CHECK-i32-SD-NEXT:    fcvtzs s1, s7
+; CHECK-i32-SD-NEXT:    frintx s17, s17
 ; CHECK-i32-SD-NEXT:    fcvtzs s3, s5
-; CHECK-i32-SD-NEXT:    fcvt s23, h2
 ; CHECK-i32-SD-NEXT:    fcvtzs s5, s6
+; CHECK-i32-SD-NEXT:    frintx s18, s18
 ; CHECK-i32-SD-NEXT:    fcvtzs s0, s0
 ; CHECK-i32-SD-NEXT:    fcvt s19, h19
+; CHECK-i32-SD-NEXT:    fcvt s23, h2
 ; CHECK-i32-SD-NEXT:    fcvtzs s7, s20
-; CHECK-i32-SD-NEXT:    fcvtzs s2, s17
-; CHECK-i32-SD-NEXT:    fcvt s17, h21
-; CHECK-i32-SD-NEXT:    mov v1.s[1], w11
-; CHECK-i32-SD-NEXT:    fcvtzs s4, s18
-; CHECK-i32-SD-NEXT:    fcvtzs s6, s16
-; CHECK-i32-SD-NEXT:    fcvt s16, h22
-; CHECK-i32-SD-NEXT:    mov v3.s[1], w12
-; CHECK-i32-SD-NEXT:    mov v5.s[1], w15
-; CHECK-i32-SD-NEXT:    mov v0.s[1], w2
+; CHECK-i32-SD-NEXT:    fcvtzs s2, s16
+; CHECK-i32-SD-NEXT:    fcvt s16, h21
+; CHECK-i32-SD-NEXT:    mov v1.s[1], w13
+; CHECK-i32-SD-NEXT:    fcvtzs s4, s17
+; CHECK-i32-SD-NEXT:    fcvt s17, h22
+; CHECK-i32-SD-NEXT:    mov v3.s[1], w14
+; CHECK-i32-SD-NEXT:    fcvtzs s6, s18
+; CHECK-i32-SD-NEXT:    mov v5.s[1], w16
+; CHECK-i32-SD-NEXT:    mov v0.s[1], w1
 ; CHECK-i32-SD-NEXT:    frintx s18, s19
 ; CHECK-i32-SD-NEXT:    frintx s19, s23
-; CHECK-i32-SD-NEXT:    mov v7.s[1], w1
+; CHECK-i32-SD-NEXT:    mov v7.s[1], w0
 ; CHECK-i32-SD-NEXT:    mov v2.s[1], w3
-; CHECK-i32-SD-NEXT:    frintx s17, s17
-; CHECK-i32-SD-NEXT:    mov v1.s[2], w9
-; CHECK-i32-SD-NEXT:    mov v4.s[1], w5
-; CHECK-i32-SD-NEXT:    mov v6.s[1], w7
 ; CHECK-i32-SD-NEXT:    frintx s16, s16
-; CHECK-i32-SD-NEXT:    mov v3.s[2], w10
-; CHECK-i32-SD-NEXT:    mov v5.s[2], w14
-; CHECK-i32-SD-NEXT:    mov v0.s[2], w0
-; CHECK-i32-SD-NEXT:    fcvtzs w11, s18
-; CHECK-i32-SD-NEXT:    fcvtzs w12, s19
+; CHECK-i32-SD-NEXT:    mov v1.s[2], w10
+; CHECK-i32-SD-NEXT:    mov v4.s[1], w5
+; CHECK-i32-SD-NEXT:    frintx s17, s17
+; CHECK-i32-SD-NEXT:    mov v3.s[2], w11
+; CHECK-i32-SD-NEXT:    mov v6.s[1], w7
+; CHECK-i32-SD-NEXT:    mov v5.s[2], w12
+; CHECK-i32-SD-NEXT:    mov v0.s[2], w2
+; CHECK-i32-SD-NEXT:    fcvtzs w13, s18
+; CHECK-i32-SD-NEXT:    fcvtzs w14, s19
 ; CHECK-i32-SD-NEXT:    mov v7.s[2], w18
 ; CHECK-i32-SD-NEXT:    mov v2.s[2], w4
-; CHECK-i32-SD-NEXT:    fcvtzs w9, s17
+; CHECK-i32-SD-NEXT:    fcvtzs w10, s16
 ; CHECK-i32-SD-NEXT:    mov v1.s[3], w8
 ; CHECK-i32-SD-NEXT:    mov v4.s[2], w6
+; CHECK-i32-SD-NEXT:    fcvtzs w11, s17
+; CHECK-i32-SD-NEXT:    mov v3.s[3], w9
 ; CHECK-i32-SD-NEXT:    mov v6.s[2], w19
-; CHECK-i32-SD-NEXT:    fcvtzs w10, s16
 ; CHECK-i32-SD-NEXT:    mov v0.s[3], w17
-; CHECK-i32-SD-NEXT:    mov v3.s[3], w13
-; CHECK-i32-SD-NEXT:    mov v5.s[3], w16
-; CHECK-i32-SD-NEXT:    mov v2.s[3], w11
-; CHECK-i32-SD-NEXT:    mov v7.s[3], w9
-; CHECK-i32-SD-NEXT:    mov v4.s[3], w12
-; CHECK-i32-SD-NEXT:    mov v6.s[3], w10
+; CHECK-i32-SD-NEXT:    mov v5.s[3], w15
+; CHECK-i32-SD-NEXT:    mov v2.s[3], w13
+; CHECK-i32-SD-NEXT:    mov v7.s[3], w10
+; CHECK-i32-SD-NEXT:    mov v4.s[3], w14
+; CHECK-i32-SD-NEXT:    mov v6.s[3], w11
 ; CHECK-i32-SD-NEXT:    ldr x19, [sp], #16 // 8-byte Folded Reload
 ; CHECK-i32-SD-NEXT:    ret
 ;
@@ -1516,105 +1516,105 @@ declare <16 x iXLen> @llvm.lrint.v16iXLen.v16f64(<16 x double>)
 define <32 x iXLen> @lrint_v32f64(<32 x double> %x) nounwind {
 ; CHECK-i32-SD-LABEL: lrint_v32f64:
 ; CHECK-i32-SD:       // %bb.0:
-; CHECK-i32-SD-NEXT:    frintx v17.2d, v0.2d
-; CHECK-i32-SD-NEXT:    frintx v19.2d, v2.2d
-; CHECK-i32-SD-NEXT:    frintx v0.2d, v1.2d
-; CHECK-i32-SD-NEXT:    frintx v1.2d, v4.2d
-; CHECK-i32-SD-NEXT:    frintx v2.2d, v3.2d
-; CHECK-i32-SD-NEXT:    frintx v3.2d, v5.2d
-; CHECK-i32-SD-NEXT:    ldp q16, q5, [sp]
-; CHECK-i32-SD-NEXT:    frintx v18.2d, v6.2d
-; CHECK-i32-SD-NEXT:    frintx v4.2d, v7.2d
-; CHECK-i32-SD-NEXT:    ldp q22, q6, [sp, #64]
-; CHECK-i32-SD-NEXT:    mov d20, v17.d[1]
-; CHECK-i32-SD-NEXT:    mov d21, v19.d[1]
-; CHECK-i32-SD-NEXT:    fcvtzs w8, d17
-; CHECK-i32-SD-NEXT:    fcvtzs w9, d19
-; CHECK-i32-SD-NEXT:    ldp q17, q7, [sp, #32]
-; CHECK-i32-SD-NEXT:    fcvtzs w12, d0
+; CHECK-i32-SD-NEXT:    frintx v0.2d, v0.2d
+; CHECK-i32-SD-NEXT:    frintx v2.2d, v2.2d
+; CHECK-i32-SD-NEXT:    frintx v1.2d, v1.2d
+; CHECK-i32-SD-NEXT:    ldp q22, q21, [sp, #32]
+; CHECK-i32-SD-NEXT:    frintx v4.2d, v4.2d
+; CHECK-i32-SD-NEXT:    frintx v6.2d, v6.2d
+; CHECK-i32-SD-NEXT:    frintx v3.2d, v3.2d
+; CHECK-i32-SD-NEXT:    frintx v5.2d, v5.2d
+; CHECK-i32-SD-NEXT:    ldp q18, q17, [sp]
+; CHECK-i32-SD-NEXT:    frintx v7.2d, v7.2d
+; CHECK-i32-SD-NEXT:    mov d16, v0.d[1]
+; CHECK-i32-SD-NEXT:    mov d19, v2.d[1]
+; CHECK-i32-SD-NEXT:    fcvtzs w8, d0
+; CHECK-i32-SD-NEXT:    fcvtzs w9, d2
+; CHECK-i32-SD-NEXT:    ldp q0, q20, [sp, #64]
+; CHECK-i32-SD-NEXT:    fcvtzs w12, d1
+; CHECK-i32-SD-NEXT:    frintx v18.2d, v18.2d
+; CHECK-i32-SD-NEXT:    mov d2, v4.d[1]
+; CHECK-i32-SD-NEXT:    fcvtzs w13, d4
+; CHECK-i32-SD-NEXT:    mov d4, v6.d[1]
+; CHECK-i32-SD-NEXT:    mov d23, v3.d[1]
+; CHECK-i32-SD-NEXT:    fcvtzs w10, d16
+; CHECK-i32-SD-NEXT:    fcvtzs w11, d19
+; CHECK-i32-SD-NEXT:    frintx v16.2d, v22.2d
+; CHECK-i32-SD-NEXT:    frintx v22.2d, v0.2d
 ; CHECK-i32-SD-NEXT:    mov d19, v1.d[1]
-; CHECK-i32-SD-NEXT:    fcvtzs w13, d1
-; CHECK-i32-SD-NEXT:    frintx v16.2d, v16.2d
-; CHECK-i32-SD-NEXT:    mov d23, v18.d[1]
-; CHECK-i32-SD-NEXT:    fcvtzs w15, d18
-; CHECK-i32-SD-NEXT:    fcvtzs w10, d20
-; CHECK-i32-SD-NEXT:    fcvtzs w11, d21
-; CHECK-i32-SD-NEXT:    mov d21, v0.d[1]
 ; CHECK-i32-SD-NEXT:    fmov s0, w8
 ; CHECK-i32-SD-NEXT:    fmov s1, w9
-; CHECK-i32-SD-NEXT:    frintx v17.2d, v17.2d
-; CHECK-i32-SD-NEXT:    frintx v20.2d, v22.2d
-; CHECK-i32-SD-NEXT:    mov d22, v2.d[1]
-; CHECK-i32-SD-NEXT:    fcvtzs w14, d19
-; CHECK-i32-SD-NEXT:    mov d18, v16.d[1]
-; CHECK-i32-SD-NEXT:    frintx v7.2d, v7.2d
-; CHECK-i32-SD-NEXT:    mov v0.s[1], w10
-; CHECK-i32-SD-NEXT:    fcvtzs w10, d2
-; CHECK-i32-SD-NEXT:    mov v1.s[1], w11
-; CHECK-i32-SD-NEXT:    fcvtzs w8, d21
-; CHECK-i32-SD-NEXT:    ldp q21, q19, [sp, #96]
+; CHECK-i32-SD-NEXT:    fcvtzs w9, d3
+; CHECK-i32-SD-NEXT:    fcvtzs w8, d2
 ; CHECK-i32-SD-NEXT:    fmov s2, w13
-; CHECK-i32-SD-NEXT:    fcvtzs w11, d23
-; CHECK-i32-SD-NEXT:    mov d23, v3.d[1]
-; CHECK-i32-SD-NEXT:    fcvtzs w9, d22
-; CHECK-i32-SD-NEXT:    mov d22, v17.d[1]
-; CHECK-i32-SD-NEXT:    fcvtzs w13, d18
+; CHECK-i32-SD-NEXT:    fcvtzs w13, d4
+; CHECK-i32-SD-NEXT:    fcvtzs w14, d23
+; CHECK-i32-SD-NEXT:    mov v0.s[1], w10
+; CHECK-i32-SD-NEXT:    fcvtzs w10, d6
+; CHECK-i32-SD-NEXT:    mov d6, v18.d[1]
+; CHECK-i32-SD-NEXT:    mov v1.s[1], w11
+; CHECK-i32-SD-NEXT:    fcvtzs w11, d19
+; CHECK-i32-SD-NEXT:    mov d4, v16.d[1]
+; CHECK-i32-SD-NEXT:    ldp q3, q19, [sp, #96]
+; CHECK-i32-SD-NEXT:    mov v2.s[1], w8
+; CHECK-i32-SD-NEXT:    fcvtzs w8, d5
+; CHECK-i32-SD-NEXT:    mov d24, v5.d[1]
+; CHECK-i32-SD-NEXT:    mov d5, v22.d[1]
 ; CHECK-i32-SD-NEXT:    mov v0.s[2], w12
-; CHECK-i32-SD-NEXT:    fcvtzs w12, d16
-; CHECK-i32-SD-NEXT:    mov v1.s[2], w10
-; CHECK-i32-SD-NEXT:    fcvtzs w10, d3
-; CHECK-i32-SD-NEXT:    fmov s3, w15
-; CHECK-i32-SD-NEXT:    frintx v21.2d, v21.2d
-; CHECK-i32-SD-NEXT:    mov v2.s[1], w14
-; CHECK-i32-SD-NEXT:    mov d16, v20.d[1]
-; CHECK-i32-SD-NEXT:    fcvtzs w14, d17
-; CHECK-i32-SD-NEXT:    mov d17, v4.d[1]
-; CHECK-i32-SD-NEXT:    fcvtzs w15, d22
-; CHECK-i32-SD-NEXT:    frintx v22.2d, v5.2d
-; CHECK-i32-SD-NEXT:    mov v3.s[1], w11
-; CHECK-i32-SD-NEXT:    fcvtzs w11, d4
-; CHECK-i32-SD-NEXT:    fmov s4, w12
-; CHECK-i32-SD-NEXT:    fcvtzs w12, d20
-; CHECK-i32-SD-NEXT:    mov d18, v21.d[1]
-; CHECK-i32-SD-NEXT:    mov d20, v7.d[1]
-; CHECK-i32-SD-NEXT:    fmov s5, w14
-; CHECK-i32-SD-NEXT:    fcvtzs w14, d21
-; CHECK-i32-SD-NEXT:    mov v2.s[2], w10
-; CHECK-i32-SD-NEXT:    mov v4.s[1], w13
+; CHECK-i32-SD-NEXT:    fcvtzs w12, d7
+; CHECK-i32-SD-NEXT:    mov v1.s[2], w9
+; CHECK-i32-SD-NEXT:    frintx v23.2d, v3.2d
+; CHECK-i32-SD-NEXT:    fcvtzs w9, d18
+; CHECK-i32-SD-NEXT:    fmov s3, w10
+; CHECK-i32-SD-NEXT:    fcvtzs w10, d6
+; CHECK-i32-SD-NEXT:    fcvtzs w15, d4
+; CHECK-i32-SD-NEXT:    frintx v18.2d, v20.2d
+; CHECK-i32-SD-NEXT:    frintx v19.2d, v19.2d
+; CHECK-i32-SD-NEXT:    mov v2.s[2], w8
+; CHECK-i32-SD-NEXT:    fcvtzs w8, d24
+; CHECK-i32-SD-NEXT:    mov v0.s[3], w11
+; CHECK-i32-SD-NEXT:    mov v3.s[1], w13
 ; CHECK-i32-SD-NEXT:    fcvtzs w13, d16
-; CHECK-i32-SD-NEXT:    frintx v16.2d, v6.2d
-; CHECK-i32-SD-NEXT:    fcvtzs w10, d23
-; CHECK-i32-SD-NEXT:    mov v3.s[2], w11
-; CHECK-i32-SD-NEXT:    fcvtzs w11, d17
-; CHECK-i32-SD-NEXT:    fmov s6, w12
+; CHECK-i32-SD-NEXT:    fmov s4, w9
+; CHECK-i32-SD-NEXT:    mov d6, v23.d[1]
+; CHECK-i32-SD-NEXT:    mov d16, v7.d[1]
+; CHECK-i32-SD-NEXT:    frintx v7.2d, v17.2d
+; CHECK-i32-SD-NEXT:    fcvtzs w9, d22
+; CHECK-i32-SD-NEXT:    frintx v17.2d, v21.2d
+; CHECK-i32-SD-NEXT:    mov v1.s[3], w14
+; CHECK-i32-SD-NEXT:    mov v4.s[1], w10
+; CHECK-i32-SD-NEXT:    fcvtzs w10, d5
+; CHECK-i32-SD-NEXT:    mov v2.s[3], w8
+; CHECK-i32-SD-NEXT:    fmov s5, w13
+; CHECK-i32-SD-NEXT:    fcvtzs w13, d23
+; CHECK-i32-SD-NEXT:    mov v3.s[2], w12
+; CHECK-i32-SD-NEXT:    mov d20, v7.d[1]
+; CHECK-i32-SD-NEXT:    fcvtzs w12, d16
 ; CHECK-i32-SD-NEXT:    mov v5.s[1], w15
-; CHECK-i32-SD-NEXT:    fcvtzs w15, d18
-; CHECK-i32-SD-NEXT:    frintx v18.2d, v19.2d
-; CHECK-i32-SD-NEXT:    fcvtzs w12, d22
-; CHECK-i32-SD-NEXT:    mov d19, v22.d[1]
-; CHECK-i32-SD-NEXT:    mov v0.s[3], w8
-; CHECK-i32-SD-NEXT:    mov v1.s[3], w9
-; CHECK-i32-SD-NEXT:    mov v6.s[1], w13
-; CHECK-i32-SD-NEXT:    fcvtzs w13, d7
-; CHECK-i32-SD-NEXT:    fmov s7, w14
-; CHECK-i32-SD-NEXT:    fcvtzs w14, d16
-; CHECK-i32-SD-NEXT:    mov d16, v16.d[1]
-; CHECK-i32-SD-NEXT:    mov v2.s[3], w10
-; CHECK-i32-SD-NEXT:    mov v4.s[2], w12
-; CHECK-i32-SD-NEXT:    fcvtzs w12, d19
-; CHECK-i32-SD-NEXT:    mov v3.s[3], w11
-; CHECK-i32-SD-NEXT:    mov v7.s[1], w15
-; CHECK-i32-SD-NEXT:    fcvtzs w15, d18
+; CHECK-i32-SD-NEXT:    fcvtzs w15, d6
+; CHECK-i32-SD-NEXT:    fmov s6, w9
+; CHECK-i32-SD-NEXT:    fcvtzs w9, d7
+; CHECK-i32-SD-NEXT:    fmov s7, w13
+; CHECK-i32-SD-NEXT:    fcvtzs w13, d18
 ; CHECK-i32-SD-NEXT:    mov d18, v18.d[1]
-; CHECK-i32-SD-NEXT:    mov v5.s[2], w13
-; CHECK-i32-SD-NEXT:    fcvtzs w13, d20
-; CHECK-i32-SD-NEXT:    mov v6.s[2], w14
-; CHECK-i32-SD-NEXT:    fcvtzs w14, d16
-; CHECK-i32-SD-NEXT:    mov v4.s[3], w12
+; CHECK-i32-SD-NEXT:    mov v3.s[3], w12
+; CHECK-i32-SD-NEXT:    mov v6.s[1], w10
+; CHECK-i32-SD-NEXT:    fcvtzs w10, d17
+; CHECK-i32-SD-NEXT:    mov d17, v17.d[1]
+; CHECK-i32-SD-NEXT:    mov v7.s[1], w15
+; CHECK-i32-SD-NEXT:    fcvtzs w15, d19
+; CHECK-i32-SD-NEXT:    mov d19, v19.d[1]
+; CHECK-i32-SD-NEXT:    mov v4.s[2], w9
+; CHECK-i32-SD-NEXT:    fcvtzs w9, d20
+; CHECK-i32-SD-NEXT:    mov v5.s[2], w10
+; CHECK-i32-SD-NEXT:    fcvtzs w10, d17
+; CHECK-i32-SD-NEXT:    mov v6.s[2], w13
+; CHECK-i32-SD-NEXT:    fcvtzs w13, d18
 ; CHECK-i32-SD-NEXT:    mov v7.s[2], w15
-; CHECK-i32-SD-NEXT:    fcvtzs w15, d18
-; CHECK-i32-SD-NEXT:    mov v5.s[3], w13
-; CHECK-i32-SD-NEXT:    mov v6.s[3], w14
+; CHECK-i32-SD-NEXT:    fcvtzs w15, d19
+; CHECK-i32-SD-NEXT:    mov v4.s[3], w9
+; CHECK-i32-SD-NEXT:    mov v5.s[3], w10
+; CHECK-i32-SD-NEXT:    mov v6.s[3], w13
 ; CHECK-i32-SD-NEXT:    mov v7.s[3], w15
 ; CHECK-i32-SD-NEXT:    ret
 ;
@@ -1817,16 +1817,16 @@ define <2 x iXLen> @lrint_v2fp128(<2 x fp128> %x) nounwind {
 ; CHECK-i64-SD-LABEL: lrint_v2fp128:
 ; CHECK-i64-SD:       // %bb.0:
 ; CHECK-i64-SD-NEXT:    sub sp, sp, #48
-; CHECK-i64-SD-NEXT:    str q0, [sp] // 16-byte Spill
+; CHECK-i64-SD-NEXT:    str q0, [sp, #16] // 16-byte Spill
 ; CHECK-i64-SD-NEXT:    mov v0.16b, v1.16b
 ; CHECK-i64-SD-NEXT:    str x30, [sp, #32] // 8-byte Spill
 ; CHECK-i64-SD-NEXT:    bl lrintl
 ; CHECK-i64-SD-NEXT:    fmov d0, x0
-; CHECK-i64-SD-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-i64-SD-NEXT:    ldr q0, [sp] // 16-byte Reload
+; CHECK-i64-SD-NEXT:    str q0, [sp] // 16-byte Spill
+; CHECK-i64-SD-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    bl lrintl
 ; CHECK-i64-SD-NEXT:    fmov d0, x0
-; CHECK-i64-SD-NEXT:    ldr q1, [sp, #16] // 16-byte Reload
+; CHECK-i64-SD-NEXT:    ldr q1, [sp] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    ldr x30, [sp, #32] // 8-byte Reload
 ; CHECK-i64-SD-NEXT:    mov v0.d[1], v1.d[0]
 ; CHECK-i64-SD-NEXT:    add sp, sp, #48
@@ -1910,17 +1910,17 @@ define <4 x iXLen> @lrint_v4fp128(<4 x fp128> %x) nounwind {
 ; CHECK-i64-SD-LABEL: lrint_v4fp128:
 ; CHECK-i64-SD:       // %bb.0:
 ; CHECK-i64-SD-NEXT:    sub sp, sp, #80
-; CHECK-i64-SD-NEXT:    str q0, [sp] // 16-byte Spill
+; CHECK-i64-SD-NEXT:    str q0, [sp, #16] // 16-byte Spill
 ; CHECK-i64-SD-NEXT:    mov v0.16b, v1.16b
 ; CHECK-i64-SD-NEXT:    str x30, [sp, #64] // 8-byte Spill
 ; CHECK-i64-SD-NEXT:    stp q3, q2, [sp, #32] // 32-byte Folded Spill
 ; CHECK-i64-SD-NEXT:    bl lrintl
 ; CHECK-i64-SD-NEXT:    fmov d0, x0
-; CHECK-i64-SD-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-i64-SD-NEXT:    ldr q0, [sp] // 16-byte Reload
+; CHECK-i64-SD-NEXT:    str q0, [sp] // 16-byte Spill
+; CHECK-i64-SD-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    bl lrintl
 ; CHECK-i64-SD-NEXT:    fmov d0, x0
-; CHECK-i64-SD-NEXT:    ldr q1, [sp, #16] // 16-byte Reload
+; CHECK-i64-SD-NEXT:    ldr q1, [sp] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    mov v0.d[1], v1.d[0]
 ; CHECK-i64-SD-NEXT:    str q0, [sp, #16] // 16-byte Spill
 ; CHECK-i64-SD-NEXT:    ldr q0, [sp, #32] // 16-byte Reload
@@ -2068,7 +2068,7 @@ define <8 x iXLen> @lrint_v8fp128(<8 x fp128> %x) nounwind {
 ; CHECK-i64-SD-LABEL: lrint_v8fp128:
 ; CHECK-i64-SD:       // %bb.0:
 ; CHECK-i64-SD-NEXT:    sub sp, sp, #144
-; CHECK-i64-SD-NEXT:    str q0, [sp] // 16-byte Spill
+; CHECK-i64-SD-NEXT:    str q0, [sp, #80] // 16-byte Spill
 ; CHECK-i64-SD-NEXT:    mov v0.16b, v1.16b
 ; CHECK-i64-SD-NEXT:    str x30, [sp, #128] // 8-byte Spill
 ; CHECK-i64-SD-NEXT:    stp q3, q2, [sp, #16] // 32-byte Folded Spill
@@ -2076,11 +2076,11 @@ define <8 x iXLen> @lrint_v8fp128(<8 x fp128> %x) nounwind {
 ; CHECK-i64-SD-NEXT:    stp q7, q6, [sp, #96] // 32-byte Folded Spill
 ; CHECK-i64-SD-NEXT:    bl lrintl
 ; CHECK-i64-SD-NEXT:    fmov d0, x0
-; CHECK-i64-SD-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-i64-SD-NEXT:    ldr q0, [sp] // 16-byte Reload
+; CHECK-i64-SD-NEXT:    str q0, [sp] // 16-byte Spill
+; CHECK-i64-SD-NEXT:    ldr q0, [sp, #80] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    bl lrintl
 ; CHECK-i64-SD-NEXT:    fmov d0, x0
-; CHECK-i64-SD-NEXT:    ldr q1, [sp, #80] // 16-byte Reload
+; CHECK-i64-SD-NEXT:    ldr q1, [sp] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    mov v0.d[1], v1.d[0]
 ; CHECK-i64-SD-NEXT:    str q0, [sp, #80] // 16-byte Spill
 ; CHECK-i64-SD-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
@@ -2374,34 +2374,34 @@ define <16 x iXLen> @lrint_v16fp128(<16 x fp128> %x) nounwind {
 ; CHECK-i64-SD-NEXT:    sub sp, sp, #272
 ; CHECK-i64-SD-NEXT:    str q2, [sp, #160] // 16-byte Spill
 ; CHECK-i64-SD-NEXT:    ldr q2, [sp, #368]
-; CHECK-i64-SD-NEXT:    stp q0, q3, [sp] // 32-byte Folded Spill
-; CHECK-i64-SD-NEXT:    mov v0.16b, v1.16b
+; CHECK-i64-SD-NEXT:    stp x29, x30, [sp, #256] // 16-byte Folded Spill
 ; CHECK-i64-SD-NEXT:    str q2, [sp, #240] // 16-byte Spill
 ; CHECK-i64-SD-NEXT:    ldr q2, [sp, #384]
-; CHECK-i64-SD-NEXT:    stp x29, x30, [sp, #256] // 16-byte Folded Spill
+; CHECK-i64-SD-NEXT:    stp q3, q5, [sp, #16] // 32-byte Folded Spill
 ; CHECK-i64-SD-NEXT:    str q2, [sp, #224] // 16-byte Spill
 ; CHECK-i64-SD-NEXT:    ldr q2, [sp, #336]
-; CHECK-i64-SD-NEXT:    stp q5, q7, [sp, #32] // 32-byte Folded Spill
-; CHECK-i64-SD-NEXT:    str q2, [sp, #192] // 16-byte Spill
+; CHECK-i64-SD-NEXT:    stp q7, q6, [sp, #64] // 32-byte Folded Spill
+; CHECK-i64-SD-NEXT:    stp q0, q2, [sp, #192] // 32-byte Folded Spill
 ; CHECK-i64-SD-NEXT:    ldr q2, [sp, #352]
+; CHECK-i64-SD-NEXT:    mov v0.16b, v1.16b
 ; CHECK-i64-SD-NEXT:    str q2, [sp, #176] // 16-byte Spill
 ; CHECK-i64-SD-NEXT:    ldr q2, [sp, #304]
 ; CHECK-i64-SD-NEXT:    str q2, [sp, #144] // 16-byte Spill
 ; CHECK-i64-SD-NEXT:    ldr q2, [sp, #320]
 ; CHECK-i64-SD-NEXT:    stp q4, q2, [sp, #112] // 32-byte Folded Spill
 ; CHECK-i64-SD-NEXT:    ldr q2, [sp, #272]
-; CHECK-i64-SD-NEXT:    stp q6, q2, [sp, #80] // 32-byte Folded Spill
+; CHECK-i64-SD-NEXT:    str q2, [sp, #96] // 16-byte Spill
 ; CHECK-i64-SD-NEXT:    ldr q2, [sp, #288]
-; CHECK-i64-SD-NEXT:    str q2, [sp, #64] // 16-byte Spill
+; CHECK-i64-SD-NEXT:    str q2, [sp, #48] // 16-byte Spill
 ; CHECK-i64-SD-NEXT:    bl lrintl
 ; CHECK-i64-SD-NEXT:    fmov d0, x0
-; CHECK-i64-SD-NEXT:    str q0, [sp, #208] // 16-byte Spill
-; CHECK-i64-SD-NEXT:    ldr q0, [sp] // 16-byte Reload
+; CHECK-i64-SD-NEXT:    str q0, [sp] // 16-byte Spill
+; CHECK-i64-SD-NEXT:    ldr q0, [sp, #192] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    bl lrintl
 ; CHECK-i64-SD-NEXT:    fmov d0, x0
-; CHECK-i64-SD-NEXT:    ldr q1, [sp, #208] // 16-byte Reload
+; CHECK-i64-SD-NEXT:    ldr q1, [sp] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    mov v0.d[1], v1.d[0]
-; CHECK-i64-SD-NEXT:    str q0, [sp, #208] // 16-byte Spill
+; CHECK-i64-SD-NEXT:    str q0, [sp, #192] // 16-byte Spill
 ; CHECK-i64-SD-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    bl lrintl
 ; CHECK-i64-SD-NEXT:    fmov d0, x0
@@ -2422,17 +2422,17 @@ define <16 x iXLen> @lrint_v16fp128(<16 x fp128> %x) nounwind {
 ; CHECK-i64-SD-NEXT:    ldr q1, [sp, #32] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    mov v0.d[1], v1.d[0]
 ; CHECK-i64-SD-NEXT:    str q0, [sp, #112] // 16-byte Spill
-; CHECK-i64-SD-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
+; CHECK-i64-SD-NEXT:    ldr q0, [sp, #64] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    bl lrintl
 ; CHECK-i64-SD-NEXT:    fmov d0, x0
-; CHECK-i64-SD-NEXT:    str q0, [sp, #48] // 16-byte Spill
+; CHECK-i64-SD-NEXT:    str q0, [sp, #64] // 16-byte Spill
 ; CHECK-i64-SD-NEXT:    ldr q0, [sp, #80] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    bl lrintl
 ; CHECK-i64-SD-NEXT:    fmov d0, x0
-; CHECK-i64-SD-NEXT:    ldr q1, [sp, #48] // 16-byte Reload
+; CHECK-i64-SD-NEXT:    ldr q1, [sp, #64] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    mov v0.d[1], v1.d[0]
 ; CHECK-i64-SD-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-i64-SD-NEXT:    ldr q0, [sp, #64] // 16-byte Reload
+; CHECK-i64-SD-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    bl lrintl
 ; CHECK-i64-SD-NEXT:    fmov d0, x0
 ; CHECK-i64-SD-NEXT:    str q0, [sp, #64] // 16-byte Spill
@@ -2456,12 +2456,12 @@ define <16 x iXLen> @lrint_v16fp128(<16 x fp128> %x) nounwind {
 ; CHECK-i64-SD-NEXT:    bl lrintl
 ; CHECK-i64-SD-NEXT:    fmov d0, x0
 ; CHECK-i64-SD-NEXT:    str q0, [sp, #176] // 16-byte Spill
-; CHECK-i64-SD-NEXT:    ldr q0, [sp, #192] // 16-byte Reload
+; CHECK-i64-SD-NEXT:    ldr q0, [sp, #208] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    bl lrintl
 ; CHECK-i64-SD-NEXT:    fmov d0, x0
 ; CHECK-i64-SD-NEXT:    ldr q1, [sp, #176] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    mov v0.d[1], v1.d[0]
-; CHECK-i64-SD-NEXT:    str q0, [sp, #192] // 16-byte Spill
+; CHECK-i64-SD-NEXT:    str q0, [sp, #208] // 16-byte Spill
 ; CHECK-i64-SD-NEXT:    ldr q0, [sp, #224] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    bl lrintl
 ; CHECK-i64-SD-NEXT:    fmov d0, x0
@@ -2469,47 +2469,44 @@ define <16 x iXLen> @lrint_v16fp128(<16 x fp128> %x) nounwind {
 ; CHECK-i64-SD-NEXT:    ldr q0, [sp, #240] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    bl lrintl
 ; CHECK-i64-SD-NEXT:    fmov d7, x0
-; CHECK-i64-SD-NEXT:    ldp q0, q1, [sp, #208] // 32-byte Folded Reload
-; CHECK-i64-SD-NEXT:    ldp q4, q2, [sp, #96] // 32-byte Folded Reload
-; CHECK-i64-SD-NEXT:    ldr q3, [sp, #80] // 16-byte Reload
-; CHECK-i64-SD-NEXT:    ldp x29, x30, [sp, #256] // 16-byte Folded Reload
-; CHECK-i64-SD-NEXT:    ldr q6, [sp, #192] // 16-byte Reload
-; CHECK-i64-SD-NEXT:    mov v7.d[1], v1.d[0]
+; CHECK-i64-SD-NEXT:    ldp q6, q0, [sp, #208] // 32-byte Folded Reload
 ; CHECK-i64-SD-NEXT:    ldp q5, q1, [sp, #144] // 32-byte Folded Reload
+; CHECK-i64-SD-NEXT:    ldr q3, [sp, #80] // 16-byte Reload
+; CHECK-i64-SD-NEXT:    ldp q4, q2, [sp, #96] // 32-byte Folded Reload
+; CHECK-i64-SD-NEXT:    ldp x29, x30, [sp, #256] // 16-byte Folded Reload
+; CHECK-i64-SD-NEXT:    mov v7.d[1], v0.d[0]
+; CHECK-i64-SD-NEXT:    ldr q0, [sp, #192] // 16-byte Reload
 ; CHECK-i64-SD-NEXT:    add sp, sp, #272
 ; CHECK-i64-SD-NEXT:    ret
 ;
 ; CHECK-i32-GI-LABEL: lrint_v16fp128:
 ; CHECK-i32-GI:       // %bb.0:
-; CHECK-i32-GI-NEXT:    sub sp, sp, #384
-; CHECK-i32-GI-NEXT:    stp q6, q5, [sp, #160] // 32-byte Folded Spill
-; CHECK-i32-GI-NEXT:    stp q4, q3, [sp, #192] // 32-byte Folded Spill
-; CHECK-i32-GI-NEXT:    stp q2, q1, [sp, #224] // 32-byte Folded Spill
+; CHECK-i32-GI-NEXT:    sub sp, sp, #368
+; CHECK-i32-GI-NEXT:    stp q6, q5, [sp, #144] // 32-byte Folded Spill
+; CHECK-i32-GI-NEXT:    stp q4, q3, [sp, #176] // 32-byte Folded Spill
+; CHECK-i32-GI-NEXT:    stp q2, q1, [sp, #208] // 32-byte Folded Spill
+; CHECK-i32-GI-NEXT:    ldr q1, [sp, #368]
+; CHECK-i32-GI-NEXT:    stp x29, x30, [sp, #272] // 16-byte Folded Spill
+; CHECK-i32-GI-NEXT:    stp q1, q7, [sp, #112] // 32-byte Folded Spill
 ; CHECK-i32-GI-NEXT:    ldr q1, [sp, #384]
-; CHECK-i32-GI-NEXT:    stp x29, x30, [sp, #288] // 16-byte Folded Spill
-; CHECK-i32-GI-NEXT:    stp q1, q7, [sp, #128] // 32-byte Folded Spill
-; CHECK-i32-GI-NEXT:    ldr q1, [sp, #400]
-; CHECK-i32-GI-NEXT:    stp x28, x27, [sp, #304] // 16-byte Folded Spill
-; CHECK-i32-GI-NEXT:    str q1, [sp, #112] // 16-byte Spill
-; CHECK-i32-GI-NEXT:    ldr q1, [sp, #416]
-; CHECK-i32-GI-NEXT:    stp x26, x25, [sp, #320] // 16-byte Folded Spill
+; CHECK-i32-GI-NEXT:    stp x28, x27, [sp, #288] // 16-byte Folded Spill
 ; CHECK-i32-GI-NEXT:    str q1, [sp, #96] // 16-byte Spill
-; CHECK-i32-GI-NEXT:    ldr q1, [sp, #432]
-; CHECK-i32-GI-NEXT:    stp x24, x23, [sp, #336] // 16-byte Folded Spill
+; CHECK-i32-GI-NEXT:    ldr q1, [sp, #400]
+; CHECK-i32-GI-NEXT:    stp x26, x25, [sp, #304] // 16-byte Folded Spill
 ; CHECK-i32-GI-NEXT:    str q1, [sp, #80] // 16-byte Spill
-; CHECK-i32-GI-NEXT:    ldr q1, [sp, #448]
-; CHECK-i32-GI-NEXT:    stp x22, x21, [sp, #352] // 16-byte Folded Spill
+; CHECK-i32-GI-NEXT:    ldr q1, [sp, #416]
+; CHECK-i32-GI-NEXT:    stp x24, x23, [sp, #320] // 16-byte Folded Spill
 ; CHECK-i32-GI-NEXT:    str q1, [sp, #64] // 16-byte Spill
-; CHECK-i32-GI-NEXT:    ldr q1, [sp, #464]
-; CHECK-i32-GI-NEXT:    stp x20, x19, [sp, #368] // 16-byte Folded Spill
+; CHECK-i32-GI-NEXT:    ldr q1, [sp, #432]
+; CHECK-i32-GI-NEXT:    stp x22, x21, [sp, #336] // 16-byte Folded Spill
 ; CHECK-i32-GI-NEXT:    str q1, [sp, #48] // 16-byte Spill
-; CHECK-i32-GI-NEXT:    ldr q1, [sp, #480]
+; CHECK-i32-GI-NEXT:    ldr q1, [sp, #448]
+; CHECK-i32-GI-NEXT:    stp x20, x19, [sp, #352] // 16-byte Folded Spill
 ; CHECK-i32-GI-NEXT:    str q1, [sp, #32] // 16-byte Spill
-; CHECK-i32-GI-NEXT:    ldr q1, [sp, #496]
-; CHECK-i32-GI-NEXT:    str q1, [sp, #272] // 16-byte Spill
-; CHECK-i32-GI-NEXT:    bl rintl
-; CHECK-i32-GI-NEXT:    str q0, [sp, #256] // 16-byte Spill
-; CHECK-i32-GI-NEXT:    ldr q0, [sp, #240] // 16-byte Reload
+; CHECK-i32-GI-NEXT:    ldr q1, [sp, #464]
+; CHECK-i32-GI-NEXT:    str q1, [sp, #16] // 16-byte Spill
+; CHECK-i32-GI-NEXT:    ldr q1, [sp, #480]
+; CHECK-i32-GI-NEXT:    str q1, [sp, #256] // 16-byte Spill
 ; CHECK-i32-GI-NEXT:    bl rintl
 ; CHECK-i32-GI-NEXT:    str q0, [sp, #240] // 16-byte Spill
 ; CHECK-i32-GI-NEXT:    ldr q0, [sp, #224] // 16-byte Reload
@@ -2551,25 +2548,25 @@ define <16 x iXLen> @lrint_v16fp128(<16 x fp128> %x) nounwind {
 ; CHECK-i32-GI-NEXT:    ldr q0, [sp, #32] // 16-byte Reload
 ; CHECK-i32-GI-NEXT:    bl rintl
 ; CHECK-i32-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-i32-GI-NEXT:    ldr q0, [sp, #272] // 16-byte Reload
+; CHECK-i32-GI-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
 ; CHECK-i32-GI-NEXT:    bl rintl
 ; CHECK-i32-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
 ; CHECK-i32-GI-NEXT:    ldr q0, [sp, #256] // 16-byte Reload
-; CHECK-i32-GI-NEXT:    bl __fixtfsi
+; CHECK-i32-GI-NEXT:    bl rintl
+; CHECK-i32-GI-NEXT:    str q0, [sp, #256] // 16-byte Spill
 ; CHECK-i32-GI-NEXT:    ldr q0, [sp, #240] // 16-byte Reload
-; CHECK-i32-GI-NEXT:    str w0, [sp, #12] // 4-byte Spill
 ; CHECK-i32-GI-NEXT:    bl __fixtfsi
 ; CHECK-i32-GI-NEXT:    ldr q0, [sp, #224] // 16-byte Reload
-; CHECK-i32-GI-NEXT:    str w0, [sp, #272] // 4-byte Spill
-; CHECK-i32-GI-NEXT:    bl __fixtfsi
-; CHECK-i32-GI-NEXT:    ldr q0, [sp, #208] // 16-byte Reload
-; CHECK-i32-GI-NEXT:    str w0, [sp, #256] // 4-byte Spill
-; CHECK-i32-GI-NEXT:    bl __fixtfsi
-; CHECK-i32-GI-NEXT:    ldr q0, [sp, #192] // 16-byte Reload
 ; CHECK-i32-GI-NEXT:    str w0, [sp, #240] // 4-byte Spill
 ; CHECK-i32-GI-NEXT:    bl __fixtfsi
+; CHECK-i32-GI-NEXT:    ldr q0, [sp, #208] // 16-byte Reload
+; CHECK-i32-GI-NEXT:    str w0, [sp, #224] // 4-byte Spill
+; CHECK-i32-GI-NEXT:    bl __fixtfsi
+; CHECK-i32-GI-NEXT:    ldr q0, [sp, #192] // 16-byte Reload
+; CHECK-i32-GI-NEXT:    str w0, [sp, #208] // 4-byte Spill
+; CHECK-i32-GI-NEXT:    bl __fixtfsi
 ; CHECK-i32-GI-NEXT:    ldr q0, [sp, #176] // 16-byte Reload
-; CHECK-i32-GI-NEXT:    mov w26, w0
+; CHECK-i32-GI-NEXT:    str w0, [sp, #192] // 4-byte Spill
 ; CHECK-i32-GI-NEXT:    bl __fixtfsi
 ; CHECK-i32-GI-NEXT:    ldr q0, [sp, #160] // 16-byte Reload
 ; CHECK-i32-GI-NEXT:    mov w23, w0
@@ -2581,85 +2578,85 @@ define <16 x iXLen> @lrint_v16fp128(<16 x fp128> %x) nounwind {
 ; CHECK-i32-GI-NEXT:    mov w25, w0
 ; CHECK-i32-GI-NEXT:    bl __fixtfsi
 ; CHECK-i32-GI-NEXT:    ldr q0, [sp, #112] // 16-byte Reload
-; CHECK-i32-GI-NEXT:    mov w27, w0
+; CHECK-i32-GI-NEXT:    mov w26, w0
 ; CHECK-i32-GI-NEXT:    bl __fixtfsi
 ; CHECK-i32-GI-NEXT:    ldr q0, [sp, #96] // 16-byte Reload
-; CHECK-i32-GI-NEXT:    mov w28, w0
+; CHECK-i32-GI-NEXT:    mov w27, w0
 ; CHECK-i32-GI-NEXT:    bl __fixtfsi
 ; CHECK-i32-GI-NEXT:    ldr q0, [sp, #80] // 16-byte Reload
-; CHECK-i32-GI-NEXT:    mov w29, w0
+; CHECK-i32-GI-NEXT:    mov w28, w0
 ; CHECK-i32-GI-NEXT:    bl __fixtfsi
 ; CHECK-i32-GI-NEXT:    ldr q0, [sp, #64] // 16-byte Reload
-; CHECK-i32-GI-NEXT:    mov w19, w0
+; CHECK-i32-GI-NEXT:    mov w29, w0
 ; CHECK-i32-GI-NEXT:    bl __fixtfsi
 ; CHECK-i32-GI-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
-; CHECK-i32-GI-NEXT:    mov w20, w0
+; CHECK-i32-GI-NEXT:    mov w19, w0
 ; CHECK-i32-GI-NEXT:    bl __fixtfsi
 ; CHECK-i32-GI-NEXT:    ldr q0, [sp, #32] // 16-byte Reload
-; CHECK-i32-GI-NEXT:    mov w21, w0
+; CHECK-i32-GI-NEXT:    mov w20, w0
 ; CHECK-i32-GI-NEXT:    bl __fixtfsi
 ; CHECK-i32-GI-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
+; CHECK-i32-GI-NEXT:    mov w21, w0
+; CHECK-i32-GI-NEXT:    bl __fixtfsi
+; CHECK-i32-GI-NEXT:    ldr q0, [sp, #256] // 16-byte Reload
 ; CHECK-i32-GI-NEXT:    mov w22, w0
 ; CHECK-i32-GI-NEXT:    bl __fixtfsi
-; CHECK-i32-GI-NEXT:    fmov s1, w26
+; CHECK-i32-GI-NEXT:    fmov s1, w23
 ; CHECK-i32-GI-NEXT:    fmov s2, w27
-; CHECK-i32-GI-NEXT:    ldr s0, [sp, #12] // 4-byte Reload
+; CHECK-i32-GI-NEXT:    ldr s0, [sp, #240] // 4-byte Reload
 ; CHECK-i32-GI-NEXT:    fmov s3, w20
-; CHECK-i32-GI-NEXT:    ldr w8, [sp, #272] // 4-byte Reload
-; CHECK-i32-GI-NEXT:    mov v1.s[1], w23
+; CHECK-i32-GI-NEXT:    ldr w8, [sp, #224] // 4-byte Reload
+; CHECK-i32-GI-NEXT:    mov v1.s[1], w24
 ; CHECK-i32-GI-NEXT:    mov v2.s[1], w28
 ; CHECK-i32-GI-NEXT:    mov v0.s[1], w8
 ; CHECK-i32-GI-NEXT:    mov v3.s[1], w21
-; CHECK-i32-GI-NEXT:    ldr w8, [sp, #256] // 4-byte Reload
-; CHECK-i32-GI-NEXT:    ldp x28, x27, [sp, #304] // 16-byte Folded Reload
-; CHECK-i32-GI-NEXT:    mov v1.s[2], w24
+; CHECK-i32-GI-NEXT:    ldr w8, [sp, #208] // 4-byte Reload
+; CHECK-i32-GI-NEXT:    ldp x24, x23, [sp, #320] // 16-byte Folded Reload
+; CHECK-i32-GI-NEXT:    ldp x28, x27, [sp, #288] // 16-byte Folded Reload
+; CHECK-i32-GI-NEXT:    mov v1.s[2], w25
 ; CHECK-i32-GI-NEXT:    mov v2.s[2], w29
 ; CHECK-i32-GI-NEXT:    mov v0.s[2], w8
 ; CHECK-i32-GI-NEXT:    mov v3.s[2], w22
-; CHECK-i32-GI-NEXT:    ldr w8, [sp, #240] // 4-byte Reload
-; CHECK-i32-GI-NEXT:    ldp x22, x21, [sp, #352] // 16-byte Folded Reload
-; CHECK-i32-GI-NEXT:    ldp x24, x23, [sp, #336] // 16-byte Folded Reload
-; CHECK-i32-GI-NEXT:    mov v1.s[3], w25
+; CHECK-i32-GI-NEXT:    ldr w8, [sp, #192] // 4-byte Reload
+; CHECK-i32-GI-NEXT:    ldp x22, x21, [sp, #336] // 16-byte Folded Reload
+; CHECK-i32-GI-NEXT:    ldp x29, x30, [sp, #272] // 16-byte Folded Reload
+; CHECK-i32-GI-NEXT:    mov v1.s[3], w26
 ; CHECK-i32-GI-NEXT:    mov v2.s[3], w19
 ; CHECK-i32-GI-NEXT:    mov v0.s[3], w8
-; CHECK-i32-GI-NEXT:    ldp x20, x19, [sp, #368] // 16-byte Folded Reload
+; CHECK-i32-GI-NEXT:    ldp x20, x19, [sp, #352] // 16-byte Folded Reload
 ; CHECK-i32-GI-NEXT:    mov v3.s[3], w0
-; CHECK-i32-GI-NEXT:    ldp x26, x25, [sp, #320] // 16-byte Folded Reload
-; CHECK-i32-GI-NEXT:    ldp x29, x30, [sp, #288] // 16-byte Folded Reload
-; CHECK-i32-GI-NEXT:    add sp, sp, #384
+; CHECK-i32-GI-NEXT:    ldp x26, x25, [sp, #304] // 16-byte Folded Reload
+; CHECK-i32-GI-NEXT:    add sp, sp, #368
 ; CHECK-i32-GI-NEXT:    ret
 ;
 ; CHECK-i64-GI-LABEL: lrint_v16fp128:
 ; CHECK-i64-GI:       // %bb.0:
-; CHECK-i64-GI-NEXT:    sub sp, sp, #384
-; CHECK-i64-GI-NEXT:    stp q6, q5, [sp, #160] // 32-byte Folded Spill
-; CHECK-i64-GI-NEXT:    stp q4, q3, [sp, #192] // 32-byte Folded Spill
-; CHECK-i64-GI-NEXT:    stp q2, q1, [sp, #224] // 32-byte Folded Spill
+; CHECK-i64-GI-NEXT:    sub sp, sp, #368
+; CHECK-i64-GI-NEXT:    stp q6, q5, [sp, #144] // 32-byte Folded Spill
+; CHECK-i64-GI-NEXT:    stp q4, q3, [sp, #176] // 32-byte Folded Spill
+; CHECK-i64-GI-NEXT:    stp q2, q1, [sp, #208] // 32-byte Folded Spill
+; CHECK-i64-GI-NEXT:    ldr q1, [sp, #368]
+; CHECK-i64-GI-NEXT:    stp x29, x30, [sp, #272] // 16-byte Folded Spill
+; CHECK-i64-GI-NEXT:    stp q1, q7, [sp, #112] // 32-byte Folded Spill
 ; CHECK-i64-GI-NEXT:    ldr q1, [sp, #384]
-; CHECK-i64-GI-NEXT:    stp x29, x30, [sp, #288] // 16-byte Folded Spill
-; CHECK-i64-GI-NEXT:    stp q1, q7, [sp, #128] // 32-byte Folded Spill
-; CHECK-i64-GI-NEXT:    ldr q1, [sp, #400]
-; CHECK-i64-GI-NEXT:    stp x28, x27, [sp, #304] // 16-byte Folded Spill
-; CHECK-i64-GI-NEXT:    str q1, [sp, #112] // 16-byte Spill
-; CHECK-i64-GI-NEXT:    ldr q1, [sp, #416]
-; CHECK-i64-GI-NEXT:    stp x26, x25, [sp, #320] // 16-byte Folded Spill
+; CHECK-i64-GI-NEXT:    stp x28, x27, [sp, #288] // 16-byte Folded Spill
 ; CHECK-i64-GI-NEXT:    str q1, [sp, #96] // 16-byte Spill
-; CHECK-i64-GI-NEXT:    ldr q1, [sp, #432]
-; CHECK-i64-GI-NEXT:    stp x24, x23, [sp, #336] // 16-byte Folded Spill
+; CHECK-i64-GI-NEXT:    ldr q1, [sp, #400]
+; CHECK-i64-GI-NEXT:    stp x26, x25, [sp, #304] // 16-byte Folded Spill
 ; CHECK-i64-GI-NEXT:    str q1, [sp, #80] // 16-byte Spill
-; CHECK-i64-GI-NEXT:    ldr q1, [sp, #448]
-; CHECK-i64-GI-NEXT:    stp x22, x21, [sp, #352] // 16-byte Folded Spill
+; CHECK-i64-GI-NEXT:    ldr q1, [sp, #416]
+; CHECK-i64-GI-NEXT:    stp x24, x23, [sp, #320] // 16-byte Folded Spill
 ; CHECK-i64-GI-NEXT:    str q1, [sp, #64] // 16-byte Spill
-; CHECK-i64-GI-NEXT:    ldr q1, [sp, #464]
-; CHECK-i64-GI-NEXT:    stp x20, x19, [sp, #368] // 16-byte Folded Spill
+; CHECK-i64-GI-NEXT:    ldr q1, [sp, #432]
+; CHECK-i64-GI-NEXT:    stp x22, x21, [sp, #336] // 16-byte Folded Spill
 ; CHECK-i64-GI-NEXT:    str q1, [sp, #48] // 16-byte Spill
-; CHECK-i64-GI-NEXT:    ldr q1, [sp, #480]
+; CHECK-i64-GI-NEXT:    ldr q1, [sp, #448]
+; CHECK-i64-GI-NEXT:    stp x20, x19, [sp, #352] // 16-byte Folded Spill
 ; CHECK-i64-GI-NEXT:    str q1, [sp, #32] // 16-byte Spill
-; CHECK-i64-GI-NEXT:    ldr q1, [sp, #496]
-; CHECK-i64-GI-NEXT:    str q1, [sp, #272] // 16-byte Spill
-; CHECK-i64-GI-NEXT:    bl rintl
-; CHECK-i64-GI-NEXT:    str q0, [sp, #256] // 16-byte Spill
-; CHECK-i64-GI-NEXT:    ldr q0, [sp, #240] // 16-byte Reload
+; CHECK-i64-GI-NEXT:    ldr q1, [sp, #464]
+; CHECK-i64-GI-NEXT:    str q1, [sp, #16] // 16-byte Spill
+; CHECK-i64-GI-NEXT:    ldr q1, [sp, #480]
+; CHECK-i64-GI-NEXT:    str q1, [sp, #256] // 16-byte Spill
 ; CHECK-i64-GI-NEXT:    bl rintl
 ; CHECK-i64-GI-NEXT:    str q0, [sp, #240] // 16-byte Spill
 ; CHECK-i64-GI-NEXT:    ldr q0, [sp, #224] // 16-byte Reload
@@ -2701,81 +2698,84 @@ define <16 x iXLen> @lrint_v16fp128(<16 x fp128> %x) nounwind {
 ; CHECK-i64-GI-NEXT:    ldr q0, [sp, #32] // 16-byte Reload
 ; CHECK-i64-GI-NEXT:    bl rintl
 ; CHECK-i64-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-i64-GI-NEXT:    ldr q0, [sp, #272] // 16-byte Reload
+; CHECK-i64-GI-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
 ; CHECK-i64-GI-NEXT:    bl rintl
 ; CHECK-i64-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
 ; CHECK-i64-GI-NEXT:    ldr q0, [sp, #256] // 16-byte Reload
-; CHECK-i64-GI-NEXT:    bl __fixtfdi
+; CHECK-i64-GI-NEXT:    bl rintl
+; CHECK-i64-GI-NEXT:    str q0, [sp, #256] // 16-byte Spill
 ; CHECK-i64-GI-NEXT:    ldr q0, [sp, #240] // 16-byte Reload
-; CHECK-i64-GI-NEXT:    str x0, [sp, #256] // 8-byte Spill
 ; CHECK-i64-GI-NEXT:    bl __fixtfdi
 ; CHECK-i64-GI-NEXT:    ldr q0, [sp, #224] // 16-byte Reload
-; CHECK-i64-GI-NEXT:    str x0, [sp, #272] // 8-byte Spill
-; CHECK-i64-GI-NEXT:    bl __fixtfdi
-; CHECK-i64-GI-NEXT:    ldr q0, [sp, #208] // 16-byte Reload
 ; CHECK-i64-GI-NEXT:    str x0, [sp, #240] // 8-byte Spill
 ; CHECK-i64-GI-NEXT:    bl __fixtfdi
-; CHECK-i64-GI-NEXT:    ldr q0, [sp, #192] // 16-byte Reload
+; CHECK-i64-GI-NEXT:    ldr q0, [sp, #208] // 16-byte Reload
 ; CHECK-i64-GI-NEXT:    str x0, [sp, #224] // 8-byte Spill
 ; CHECK-i64-GI-NEXT:    bl __fixtfdi
+; CHECK-i64-GI-NEXT:    ldr q0, [sp, #192] // 16-byte Reload
+; CHECK-i64-GI-NEXT:    str x0, [sp, #208] // 8-byte Spill
+; CHECK-i64-GI-NEXT:    bl __fixtfdi
 ; CHECK-i64-GI-NEXT:    ldr q0, [sp, #176] // 16-byte Reload
-; CHECK-i64-GI-NEXT:    mov x24, x0
+; CHECK-i64-GI-NEXT:    str x0, [sp, #192] // 8-byte Spill
 ; CHECK-i64-GI-NEXT:    bl __fixtfdi
 ; CHECK-i64-GI-NEXT:    ldr q0, [sp, #160] // 16-byte Reload
 ; CHECK-i64-GI-NEXT:    mov x23, x0
 ; CHECK-i64-GI-NEXT:    bl __fixtfdi
 ; CHECK-i64-GI-NEXT:    ldr q0, [sp, #144] // 16-byte Reload
-; CHECK-i64-GI-NEXT:    mov x25, x0
+; CHECK-i64-GI-NEXT:    mov x24, x0
 ; CHECK-i64-GI-NEXT:    bl __fixtfdi
 ; CHECK-i64-GI-NEXT:    ldr q0, [sp, #128] // 16-byte Reload
-; CHECK-i64-GI-NEXT:    mov x26, x0
+; CHECK-i64-GI-NEXT:    mov x25, x0
 ; CHECK-i64-GI-NEXT:    bl __fixtfdi
 ; CHECK-i64-GI-NEXT:    ldr q0, [sp, #112] // 16-byte Reload
-; CHECK-i64-GI-NEXT:    mov x27, x0
+; CHECK-i64-GI-NEXT:    mov x26, x0
 ; CHECK-i64-GI-NEXT:    bl __fixtfdi
 ; CHECK-i64-GI-NEXT:    ldr q0, [sp, #96] // 16-byte Reload
-; CHECK-i64-GI-NEXT:    mov x28, x0
+; CHECK-i64-GI-NEXT:    mov x27, x0
 ; CHECK-i64-GI-NEXT:    bl __fixtfdi
 ; CHECK-i64-GI-NEXT:    ldr q0, [sp, #80] // 16-byte Reload
-; CHECK-i64-GI-NEXT:    mov x29, x0
+; CHECK-i64-GI-NEXT:    mov x28, x0
 ; CHECK-i64-GI-NEXT:    bl __fixtfdi
 ; CHECK-i64-GI-NEXT:    ldr q0, [sp, #64] // 16-byte Reload
-; CHECK-i64-GI-NEXT:    mov x19, x0
+; CHECK-i64-GI-NEXT:    mov x29, x0
 ; CHECK-i64-GI-NEXT:    bl __fixtfdi
 ; CHECK-i64-GI-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
-; CHECK-i64-GI-NEXT:    mov x20, x0
+; CHECK-i64-GI-NEXT:    mov x19, x0
 ; CHECK-i64-GI-NEXT:    bl __fixtfdi
 ; CHECK-i64-GI-NEXT:    ldr q0, [sp, #32] // 16-byte Reload
-; CHECK-i64-GI-NEXT:    mov x21, x0
+; CHECK-i64-GI-NEXT:    mov x20, x0
 ; CHECK-i64-GI-NEXT:    bl __fixtfdi
 ; CHECK-i64-GI-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
+; CHECK-i64-GI-NEXT:    mov x21, x0
+; CHECK-i64-GI-NEXT:    bl __fixtfdi
+; CHECK-i64-GI-NEXT:    ldr q0, [sp, #256] // 16-byte Reload
 ; CHECK-i64-GI-NEXT:    mov x22, x0
 ; CHECK-i64-GI-NEXT:    bl __fixtfdi
-; CHECK-i64-GI-NEXT:    fmov d2, x24
+; CHECK-i64-GI-NEXT:    fmov d2, x23
 ; CHECK-i64-GI-NEXT:    fmov d3, x25
-; CHECK-i64-GI-NEXT:    ldr d0, [sp, #256] // 8-byte Reload
+; CHECK-i64-GI-NEXT:    ldr d0, [sp, #240] // 8-byte Reload
 ; CHECK-i64-GI-NEXT:    fmov d4, x27
 ; CHECK-i64-GI-NEXT:    fmov d5, x29
-; CHECK-i64-GI-NEXT:    ldr x8, [sp, #272] // 8-byte Reload
+; CHECK-i64-GI-NEXT:    ldr x8, [sp, #224] // 8-byte Reload
 ; CHECK-i64-GI-NEXT:    fmov d6, x20
 ; CHECK-i64-GI-NEXT:    fmov d7, x22
-; CHECK-i64-GI-NEXT:    ldr d1, [sp, #240] // 8-byte Reload
+; CHECK-i64-GI-NEXT:    ldr d1, [sp, #208] // 8-byte Reload
 ; CHECK-i64-GI-NEXT:    mov v0.d[1], x8
-; CHECK-i64-GI-NEXT:    ldr x8, [sp, #224] // 8-byte Reload
-; CHECK-i64-GI-NEXT:    mov v2.d[1], x23
+; CHECK-i64-GI-NEXT:    ldr x8, [sp, #192] // 8-byte Reload
+; CHECK-i64-GI-NEXT:    mov v2.d[1], x24
 ; CHECK-i64-GI-NEXT:    mov v3.d[1], x26
 ; CHECK-i64-GI-NEXT:    mov v4.d[1], x28
 ; CHECK-i64-GI-NEXT:    mov v5.d[1], x19
 ; CHECK-i64-GI-NEXT:    mov v6.d[1], x21
-; CHECK-i64-GI-NEXT:    ldp x20, x19, [sp, #368] // 16-byte Folded Reload
-; CHECK-i64-GI-NEXT:    ldp x22, x21, [sp, #352] // 16-byte Folded Reload
+; CHECK-i64-GI-NEXT:    ldp x20, x19, [sp, #352] // 16-byte Folded Reload
+; CHECK-i64-GI-NEXT:    ldp x22, x21, [sp, #336] // 16-byte Folded Reload
 ; CHECK-i64-GI-NEXT:    mov v1.d[1], x8
-; CHECK-i64-GI-NEXT:    ldp x24, x23, [sp, #336] // 16-byte Folded Reload
+; CHECK-i64-GI-NEXT:    ldp x24, x23, [sp, #320] // 16-byte Folded Reload
 ; CHECK-i64-GI-NEXT:    mov v7.d[1], x0
-; CHECK-i64-GI-NEXT:    ldp x26, x25, [sp, #320] // 16-byte Folded Reload
-; CHECK-i64-GI-NEXT:    ldp x28, x27, [sp, #304] // 16-byte Folded Reload
-; CHECK-i64-GI-NEXT:    ldp x29, x30, [sp, #288] // 16-byte Folded Reload
-; CHECK-i64-GI-NEXT:    add sp, sp, #384
+; CHECK-i64-GI-NEXT:    ldp x26, x25, [sp, #304] // 16-byte Folded Reload
+; CHECK-i64-GI-NEXT:    ldp x28, x27, [sp, #288] // 16-byte Folded Reload
+; CHECK-i64-GI-NEXT:    ldp x29, x30, [sp, #272] // 16-byte Folded Reload
+; CHECK-i64-GI-NEXT:    add sp, sp, #368
 ; CHECK-i64-GI-NEXT:    ret
   %a = call <16 x iXLen> @llvm.lrint.v16iXLen.v16fp128(<16 x fp128> %x)
   ret <16 x iXLen> %a

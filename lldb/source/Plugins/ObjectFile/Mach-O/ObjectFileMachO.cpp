@@ -1323,6 +1323,8 @@ AddressClass ObjectFileMachO::GetAddressClass(lldb::addr_t file_addr) {
       return AddressClass::eRuntime;
     case eSymbolTypeReExported:
       return AddressClass::eRuntime;
+    case eSymbolTypeASTFile:
+      return AddressClass::eDebug;
     }
   }
   return AddressClass::eUnknown;
@@ -2958,6 +2960,11 @@ void ObjectFileMachO::ParseSymtab(Symtab &symtab) {
         type = eSymbolTypeAdditional;
         break;
 
+      case N_AST:
+        // AST file path: name,,NO_SECT,0,0
+        type = eSymbolTypeASTFile;
+        break;
+
       default:
         break;
       }
@@ -3753,8 +3760,8 @@ void ObjectFileMachO::Dump(Stream *s) {
       sections->Dump(s->AsRawOstream(), s->GetIndentLevel(), nullptr, true,
                      UINT32_MAX);
 
-    if (m_symtab_up)
-      m_symtab_up->Dump(s, nullptr, eSortOrderNone);
+    if (Symtab *symtab = m_symtab.load())
+      symtab->Dump(s, nullptr, eSortOrderNone);
   }
 }
 
@@ -4311,8 +4318,8 @@ lldb_private::Address ObjectFileMachO::GetEntryPointAddress() {
       if (module_sp) {
         SymbolContextList contexts;
         SymbolContext context;
-        module_sp->FindSymbolsWithNameAndType(ConstString("start"),
-                                              eSymbolTypeCode, contexts);
+        module_sp->FindSymbolsWithNameAndType("start", eSymbolTypeCode,
+                                              contexts);
         if (contexts.GetSize()) {
           if (contexts.GetContextAtIndex(0, context))
             m_entry_point_address = context.symbol->GetAddress();

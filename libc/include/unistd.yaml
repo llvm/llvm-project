@@ -126,18 +126,6 @@ objects:
   - object_name: optopt
     object_type: int
 functions:
-  - name: __llvm_libc_syscall
-    standards:
-      - posix
-    return_type: long
-    arguments:
-      - type: long
-      - type: long
-      - type: long
-      - type: long
-      - type: long
-      - type: long
-      - type: long
   - name: _exit
     standards:
       - posix
@@ -621,6 +609,13 @@ functions:
       - type: const void *__restrict
       - type: void *
       - type: ssize_t
+  - name: setdomainname
+    standards:
+      - bsd
+    return_type: int
+    arguments:
+      - type: const char *
+      - type: size_t
   - name: setegid
     standards:
       - posix
@@ -721,6 +716,13 @@ functions:
     return_type: int
     arguments:
       - type: int
+  - name: syscall
+    standards:
+      - gnu
+    return_type: long
+    arguments:
+      - type: long
+      - type: '...'
   - name: sysconf
     standards:
       - posix
