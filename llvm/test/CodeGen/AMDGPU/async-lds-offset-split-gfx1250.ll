@@ -16,6 +16,7 @@ define amdgpu_ps void @load_b128_offset_0x10100(ptr addrspace(1) %gaddr, ptr add
 ; SDAG-NEXT:    v_nop
 ; SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; SDAG-NEXT:    s_mov_b32 s0, exec_lo
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 0x10100, v[0:1]
 ; SDAG-NEXT:    v_add_nc_u32_e32 v2, 0x10100, v2
 ; SDAG-NEXT:    s_mov_b32 exec_lo, 63
@@ -24,6 +25,7 @@ define amdgpu_ps void @load_b128_offset_0x10100(ptr addrspace(1) %gaddr, ptr add
 ; SDAG-NEXT:    s_mov_b32 exec_lo, s0
 ; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    global_load_async_to_lds_b128 v2, v[0:1], off
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    s_endpgm
 ;
 ; GISEL-LABEL: load_b128_offset_0x10100:
@@ -34,6 +36,7 @@ define amdgpu_ps void @load_b128_offset_0x10100(ptr addrspace(1) %gaddr, ptr add
 ; GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 0x10100
 ; GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
 ; GISEL-NEXT:    v_add_nc_u32_e32 v2, 0x10100, v2
 ; GISEL-NEXT:    s_mov_b32 exec_lo, 63
@@ -42,6 +45,7 @@ define amdgpu_ps void @load_b128_offset_0x10100(ptr addrspace(1) %gaddr, ptr add
 ; GISEL-NEXT:    s_mov_b32 exec_lo, s0
 ; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    global_load_async_to_lds_b128 v2, v[0:1], off
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    s_endpgm
 entry:
   call void @llvm.amdgcn.global.load.async.to.lds.b128(ptr addrspace(1) %gaddr, ptr addrspace(3) %laddr, i32 65792, i32 0)
@@ -56,12 +60,14 @@ define amdgpu_ps void @load_b128_offset_0xffff(ptr addrspace(1) %gaddr, ptr addr
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250-NEXT:    ; implicit-def: $vgpr3
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, 63
 ; GFX1250-NEXT:    v_mov_b32_e32 v3, 0
 ; GFX1250-NEXT:    ds_or_b32 v3, v3
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, s0
 ; GFX1250-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-NEXT:    global_load_async_to_lds_b128 v2, v[0:1], off offset:65535
+; GFX1250-NEXT:    ; implicit-def: $vgpr3
 ; GFX1250-NEXT:    s_endpgm
 entry:
   call void @llvm.amdgcn.global.load.async.to.lds.b128(ptr addrspace(1) %gaddr, ptr addrspace(3) %laddr, i32 65535, i32 0)
@@ -76,6 +82,7 @@ define amdgpu_ps void @load_b32_offset_0x10000(ptr addrspace(1) %gaddr, ptr addr
 ; SDAG-NEXT:    v_nop
 ; SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; SDAG-NEXT:    s_mov_b32 s0, exec_lo
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 0x10000, v[0:1]
 ; SDAG-NEXT:    v_add_nc_u32_e32 v2, 0x10000, v2
 ; SDAG-NEXT:    s_mov_b32 exec_lo, 63
@@ -84,6 +91,7 @@ define amdgpu_ps void @load_b32_offset_0x10000(ptr addrspace(1) %gaddr, ptr addr
 ; SDAG-NEXT:    s_mov_b32 exec_lo, s0
 ; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    s_endpgm
 ;
 ; GISEL-LABEL: load_b32_offset_0x10000:
@@ -94,6 +102,7 @@ define amdgpu_ps void @load_b32_offset_0x10000(ptr addrspace(1) %gaddr, ptr addr
 ; GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 0x10000
 ; GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
 ; GISEL-NEXT:    v_add_nc_u32_e32 v2, 0x10000, v2
 ; GISEL-NEXT:    s_mov_b32 exec_lo, 63
@@ -102,6 +111,7 @@ define amdgpu_ps void @load_b32_offset_0x10000(ptr addrspace(1) %gaddr, ptr addr
 ; GISEL-NEXT:    s_mov_b32 exec_lo, s0
 ; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    s_endpgm
 entry:
   call void @llvm.amdgcn.global.load.async.to.lds.b32(ptr addrspace(1) %gaddr, ptr addrspace(3) %laddr, i32 65536, i32 0)
@@ -116,6 +126,7 @@ define amdgpu_ps void @load_b32_offset_neg64(ptr addrspace(1) %gaddr, ptr addrsp
 ; SDAG-NEXT:    v_nop
 ; SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; SDAG-NEXT:    s_mov_b64 s[0:1], 0xffffffffffffffc0
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    v_subrev_nc_u32_e32 v2, 64, v2
 ; SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], s[0:1], v[0:1]
 ; SDAG-NEXT:    s_mov_b32 s0, exec_lo
@@ -125,6 +136,7 @@ define amdgpu_ps void @load_b32_offset_neg64(ptr addrspace(1) %gaddr, ptr addrsp
 ; SDAG-NEXT:    s_mov_b32 exec_lo, s0
 ; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    s_endpgm
 ;
 ; GISEL-LABEL: load_b32_offset_neg64:
@@ -135,6 +147,7 @@ define amdgpu_ps void @load_b32_offset_neg64(ptr addrspace(1) %gaddr, ptr addrsp
 ; GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 0xffffffc0
 ; GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, -1, v1, vcc_lo
 ; GISEL-NEXT:    v_add_nc_u32_e32 v2, 0xffffffc0, v2
 ; GISEL-NEXT:    s_mov_b32 exec_lo, 63
@@ -143,6 +156,7 @@ define amdgpu_ps void @load_b32_offset_neg64(ptr addrspace(1) %gaddr, ptr addrsp
 ; GISEL-NEXT:    s_mov_b32 exec_lo, s0
 ; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    s_endpgm
 entry:
   call void @llvm.amdgcn.global.load.async.to.lds.b32(ptr addrspace(1) %gaddr, ptr addrspace(3) %laddr, i32 -64, i32 0)
@@ -157,6 +171,7 @@ define amdgpu_ps void @load_b128_saddr_offset_0x10100(ptr addrspace(1) inreg %ga
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-NEXT:    ; implicit-def: $vgpr1
 ; GFX1250-NEXT:    s_mov_b32 s3, 0x10100
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1250-NEXT:    v_dual_add_nc_u32 v0, s3, v0 :: v_dual_mov_b32 v2, s3
@@ -166,6 +181,7 @@ define amdgpu_ps void @load_b128_saddr_offset_0x10100(ptr addrspace(1) inreg %ga
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, s2
 ; GFX1250-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-NEXT:    global_load_async_to_lds_b128 v0, v2, s[0:1]
+; GFX1250-NEXT:    ; implicit-def: $vgpr1
 ; GFX1250-NEXT:    s_endpgm
 entry:
   call void @llvm.amdgcn.global.load.async.to.lds.b128(ptr addrspace(1) %gaddr, ptr addrspace(3) %laddr, i32 65792, i32 0)
@@ -180,6 +196,7 @@ define amdgpu_ps void @store_b128_offset_0x10100(ptr addrspace(1) %gaddr, ptr ad
 ; SDAG-NEXT:    v_nop
 ; SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; SDAG-NEXT:    s_mov_b32 s0, exec_lo
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 0x10100, v[0:1]
 ; SDAG-NEXT:    v_add_nc_u32_e32 v2, 0x10100, v2
 ; SDAG-NEXT:    s_mov_b32 exec_lo, 63
@@ -188,6 +205,7 @@ define amdgpu_ps void @store_b128_offset_0x10100(ptr addrspace(1) %gaddr, ptr ad
 ; SDAG-NEXT:    s_mov_b32 exec_lo, s0
 ; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    global_store_async_from_lds_b128 v[0:1], v2, off
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    s_endpgm
 ;
 ; GISEL-LABEL: store_b128_offset_0x10100:
@@ -198,6 +216,7 @@ define amdgpu_ps void @store_b128_offset_0x10100(ptr addrspace(1) %gaddr, ptr ad
 ; GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 0x10100
 ; GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
 ; GISEL-NEXT:    v_add_nc_u32_e32 v2, 0x10100, v2
 ; GISEL-NEXT:    s_mov_b32 exec_lo, 63
@@ -206,6 +225,7 @@ define amdgpu_ps void @store_b128_offset_0x10100(ptr addrspace(1) %gaddr, ptr ad
 ; GISEL-NEXT:    s_mov_b32 exec_lo, s0
 ; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    global_store_async_from_lds_b128 v[0:1], v2, off
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    s_endpgm
 entry:
   call void @llvm.amdgcn.global.store.async.from.lds.b128(ptr addrspace(1) %gaddr, ptr addrspace(3) %laddr, i32 65792, i32 0)
@@ -220,6 +240,7 @@ define amdgpu_ps void @cluster_load_b32_offset_0x10000(ptr addrspace(1) %gaddr, 
 ; SDAG-NEXT:    v_nop
 ; SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; SDAG-NEXT:    s_getreg_b32 s1, hwreg(HW_REG_IB_STS2, 21, 4)
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 0x10000, v[0:1]
 ; SDAG-NEXT:    s_cmp_eq_u32 s1, 15
 ; SDAG-NEXT:    s_mov_b32 s1, 0xffff0000
@@ -236,6 +257,7 @@ define amdgpu_ps void @cluster_load_b32_offset_0x10000(ptr addrspace(1) %gaddr, 
 ; SDAG-NEXT:    s_mov_b32 exec_lo, s0
 ; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    cluster_load_async_to_lds_b32 v2, v[0:1], off
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    s_endpgm
 ;
 ; GISEL-LABEL: cluster_load_b32_offset_0x10000:
@@ -248,6 +270,7 @@ define amdgpu_ps void @cluster_load_b32_offset_0x10000(ptr addrspace(1) %gaddr, 
 ; GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 0x10000
 ; GISEL-NEXT:    s_cmp_eq_u32 s1, 15
 ; GISEL-NEXT:    s_mov_b32 s1, 0xffff0000
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
 ; GISEL-NEXT:    s_cselect_b32 s1, s1, 0xffff7fff
 ; GISEL-NEXT:    s_and_b32 s2, s0, 0xffff
@@ -262,6 +285,7 @@ define amdgpu_ps void @cluster_load_b32_offset_0x10000(ptr addrspace(1) %gaddr, 
 ; GISEL-NEXT:    s_mov_b32 exec_lo, s0
 ; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    cluster_load_async_to_lds_b32 v2, v[0:1], off
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    s_endpgm
 entry:
   call void @llvm.amdgcn.cluster.load.async.to.lds.b32(ptr addrspace(1) %gaddr, ptr addrspace(3) %laddr, i32 65536, i32 0, i32 %mask)
@@ -276,6 +300,7 @@ define amdgpu_ps void @load_b32_offset_0x7fffff(ptr addrspace(1) %gaddr, ptr add
 ; SDAG-NEXT:    v_nop
 ; SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; SDAG-NEXT:    s_mov_b32 s0, exec_lo
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 0x7fffff, v[0:1]
 ; SDAG-NEXT:    v_add_nc_u32_e32 v2, 0x7fffff, v2
 ; SDAG-NEXT:    s_mov_b32 exec_lo, 63
@@ -284,6 +309,7 @@ define amdgpu_ps void @load_b32_offset_0x7fffff(ptr addrspace(1) %gaddr, ptr add
 ; SDAG-NEXT:    s_mov_b32 exec_lo, s0
 ; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    s_endpgm
 ;
 ; GISEL-LABEL: load_b32_offset_0x7fffff:
@@ -294,6 +320,7 @@ define amdgpu_ps void @load_b32_offset_0x7fffff(ptr addrspace(1) %gaddr, ptr add
 ; GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 0x7fffff
 ; GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
 ; GISEL-NEXT:    v_add_nc_u32_e32 v2, 0x7fffff, v2
 ; GISEL-NEXT:    s_mov_b32 exec_lo, 63
@@ -302,6 +329,7 @@ define amdgpu_ps void @load_b32_offset_0x7fffff(ptr addrspace(1) %gaddr, ptr add
 ; GISEL-NEXT:    s_mov_b32 exec_lo, s0
 ; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    s_endpgm
 entry:
   call void @llvm.amdgcn.global.load.async.to.lds.b32(ptr addrspace(1) %gaddr, ptr addrspace(3) %laddr, i32 8388607, i32 0)
@@ -316,6 +344,7 @@ define amdgpu_ps void @load_b32_offset_0x800000(ptr addrspace(1) %gaddr, ptr add
 ; SDAG-NEXT:    v_nop
 ; SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; SDAG-NEXT:    s_mov_b32 s0, exec_lo
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 0x800000, v[0:1]
 ; SDAG-NEXT:    v_add_nc_u32_e32 v2, 0x800000, v2
 ; SDAG-NEXT:    s_mov_b32 exec_lo, 63
@@ -324,6 +353,7 @@ define amdgpu_ps void @load_b32_offset_0x800000(ptr addrspace(1) %gaddr, ptr add
 ; SDAG-NEXT:    s_mov_b32 exec_lo, s0
 ; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    s_endpgm
 ;
 ; GISEL-LABEL: load_b32_offset_0x800000:
@@ -334,6 +364,7 @@ define amdgpu_ps void @load_b32_offset_0x800000(ptr addrspace(1) %gaddr, ptr add
 ; GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 0x800000
 ; GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
 ; GISEL-NEXT:    v_add_nc_u32_e32 v2, 0x800000, v2
 ; GISEL-NEXT:    s_mov_b32 exec_lo, 63
@@ -342,6 +373,7 @@ define amdgpu_ps void @load_b32_offset_0x800000(ptr addrspace(1) %gaddr, ptr add
 ; GISEL-NEXT:    s_mov_b32 exec_lo, s0
 ; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    s_endpgm
 entry:
   call void @llvm.amdgcn.global.load.async.to.lds.b32(ptr addrspace(1) %gaddr, ptr addrspace(3) %laddr, i32 8388608, i32 0)
@@ -356,6 +388,7 @@ define amdgpu_ps void @load_b32_offset_neg0x800000(ptr addrspace(1) %gaddr, ptr 
 ; SDAG-NEXT:    v_nop
 ; SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; SDAG-NEXT:    s_mov_b64 s[0:1], 0xffffffffff800000
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    v_add_nc_u32_e32 v2, 0xff800000, v2
 ; SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], s[0:1], v[0:1]
 ; SDAG-NEXT:    s_mov_b32 s0, exec_lo
@@ -365,6 +398,7 @@ define amdgpu_ps void @load_b32_offset_neg0x800000(ptr addrspace(1) %gaddr, ptr 
 ; SDAG-NEXT:    s_mov_b32 exec_lo, s0
 ; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    s_endpgm
 ;
 ; GISEL-LABEL: load_b32_offset_neg0x800000:
@@ -375,6 +409,7 @@ define amdgpu_ps void @load_b32_offset_neg0x800000(ptr addrspace(1) %gaddr, ptr 
 ; GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 0xff800000
 ; GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, -1, v1, vcc_lo
 ; GISEL-NEXT:    v_add_nc_u32_e32 v2, 0xff800000, v2
 ; GISEL-NEXT:    s_mov_b32 exec_lo, 63
@@ -383,6 +418,7 @@ define amdgpu_ps void @load_b32_offset_neg0x800000(ptr addrspace(1) %gaddr, ptr 
 ; GISEL-NEXT:    s_mov_b32 exec_lo, s0
 ; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    s_endpgm
 entry:
   call void @llvm.amdgcn.global.load.async.to.lds.b32(ptr addrspace(1) %gaddr, ptr addrspace(3) %laddr, i32 -8388608, i32 0)
@@ -397,6 +433,7 @@ define amdgpu_ps void @load_b32_offset_neg0x800001(ptr addrspace(1) %gaddr, ptr 
 ; SDAG-NEXT:    v_nop
 ; SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; SDAG-NEXT:    s_mov_b64 s[0:1], 0xffffffffff7fffff
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    v_add_nc_u32_e32 v2, 0xff7fffff, v2
 ; SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], s[0:1], v[0:1]
 ; SDAG-NEXT:    s_mov_b32 s0, exec_lo
@@ -406,6 +443,7 @@ define amdgpu_ps void @load_b32_offset_neg0x800001(ptr addrspace(1) %gaddr, ptr 
 ; SDAG-NEXT:    s_mov_b32 exec_lo, s0
 ; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    s_endpgm
 ;
 ; GISEL-LABEL: load_b32_offset_neg0x800001:
@@ -416,6 +454,7 @@ define amdgpu_ps void @load_b32_offset_neg0x800001(ptr addrspace(1) %gaddr, ptr 
 ; GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 0xff7fffff
 ; GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, -1, v1, vcc_lo
 ; GISEL-NEXT:    v_add_nc_u32_e32 v2, 0xff7fffff, v2
 ; GISEL-NEXT:    s_mov_b32 exec_lo, 63
@@ -424,6 +463,7 @@ define amdgpu_ps void @load_b32_offset_neg0x800001(ptr addrspace(1) %gaddr, ptr 
 ; GISEL-NEXT:    s_mov_b32 exec_lo, s0
 ; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    s_endpgm
 entry:
   call void @llvm.amdgcn.global.load.async.to.lds.b32(ptr addrspace(1) %gaddr, ptr addrspace(3) %laddr, i32 -8388609, i32 0)
@@ -438,6 +478,7 @@ define amdgpu_ps void @store_b32_offset_0x1000000(ptr addrspace(1) %gaddr, ptr a
 ; SDAG-NEXT:    v_nop
 ; SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; SDAG-NEXT:    s_mov_b32 s0, exec_lo
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    v_add_nc_u64_e32 v[0:1], 0x1000000, v[0:1]
 ; SDAG-NEXT:    v_add_nc_u32_e32 v2, 0x1000000, v2
 ; SDAG-NEXT:    s_mov_b32 exec_lo, 63
@@ -446,6 +487,7 @@ define amdgpu_ps void @store_b32_offset_0x1000000(ptr addrspace(1) %gaddr, ptr a
 ; SDAG-NEXT:    s_mov_b32 exec_lo, s0
 ; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    global_store_async_from_lds_b32 v[0:1], v2, off
+; SDAG-NEXT:    ; implicit-def: $vgpr3
 ; SDAG-NEXT:    s_endpgm
 ;
 ; GISEL-LABEL: store_b32_offset_0x1000000:
@@ -456,6 +498,7 @@ define amdgpu_ps void @store_b32_offset_0x1000000(ptr addrspace(1) %gaddr, ptr a
 ; GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, 0x1000000
 ; GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
 ; GISEL-NEXT:    v_add_nc_u32_e32 v2, 0x1000000, v2
 ; GISEL-NEXT:    s_mov_b32 exec_lo, 63
@@ -464,6 +507,7 @@ define amdgpu_ps void @store_b32_offset_0x1000000(ptr addrspace(1) %gaddr, ptr a
 ; GISEL-NEXT:    s_mov_b32 exec_lo, s0
 ; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    global_store_async_from_lds_b32 v[0:1], v2, off
+; GISEL-NEXT:    ; implicit-def: $vgpr3
 ; GISEL-NEXT:    s_endpgm
 entry:
   call void @llvm.amdgcn.global.store.async.from.lds.b32(ptr addrspace(1) %gaddr, ptr addrspace(3) %laddr, i32 16777216, i32 0)

@@ -15,11 +15,9 @@
 #include "AMDGPUPreRAHazardRecognizer.h"
 #include "AMDGPU.h"
 #include "GCNSubtarget.h"
-#include "SIMachineFunctionInfo.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
-#include "llvm/InitializePasses.h"
 
 #define DEBUG_TYPE "amdgpu-pre-ra-hazard-recognizer"
 
@@ -35,12 +33,11 @@ class AMDGPUPreRAHazardRecognizer {
   MachineDominatorTree *MDT;
   Register ScratchVGPR;
 
-  void createScratchVGPR(MachineFunction &MF);
-  void handleAsyncLDSLoadStore(MachineInstr &MI) const;
+  bool handleAsyncLDSLoadStore(MachineInstr &MI);
 
 public:
   AMDGPUPreRAHazardRecognizer() = default;
-  bool run(MachineFunction &MF, LiveIntervals &Intervals);
+  bool run(MachineFunction &MF, LiveIntervals *LIS, MachineDominatorTree *MDT);
 };
 
 class AMDGPUPreRAHazardRecognizerLegacy : public MachineFunctionPass {
@@ -57,7 +54,7 @@ public:
   }
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
-    AU.addRequired<LiveIntervalsWrapperPass>();
+    AU.addUsedIfAvailable<LiveIntervalsWrapperPass>();
     AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
     AU.addPreserved<MachineDominatorTreeWrapperPass>();
     AU.addPreserved<SlotIndexesWrapperPass>();
@@ -68,11 +65,8 @@ public:
 
 } // End anonymous namespace.
 
-INITIALIZE_PASS_BEGIN(AMDGPUPreRAHazardRecognizerLegacy, DEBUG_TYPE,
-                      "AMDGPU PreRA Hazard Recognizer", false, false)
-INITIALIZE_PASS_DEPENDENCY(LiveIntervalsWrapperPass)
-INITIALIZE_PASS_END(AMDGPUPreRAHazardRecognizerLegacy, DEBUG_TYPE,
-                    "AMDGPU PreRA Hazard Recognizer", false, false)
+INITIALIZE_PASS(AMDGPUPreRAHazardRecognizerLegacy, DEBUG_TYPE,
+                "AMDGPU PreRA Hazard Recognizer", false, false)
 
 char AMDGPUPreRAHazardRecognizerLegacy::ID = 0;
 
@@ -119,16 +113,6 @@ static bool isAsyncLDSLoadStore(const MachineInstr &MI) {
   }
 }
 
-static bool needsLDSFlush(const MachineFunction &MF) {
-  if (!MF.getSubtarget<GCNSubtarget>().hasNeedsLDSFlushForAsyncLDSAccess())
-    return false;
-  for (const MachineBasicBlock &MBB : MF)
-    for (const MachineInstr &MI : MBB)
-      if (isAsyncLDSLoadStore(MI))
-        return true;
-  return false;
-}
-
 static void updateMDT(MachineBasicBlock *MBB, MachineBasicBlock *SplitBB,
                       MachineDominatorTree *MDT) {
   if (!MDT || SplitBB == MBB)
@@ -143,8 +127,10 @@ static void updateMDT(MachineBasicBlock *MBB, MachineBasicBlock *SplitBB,
   MDT->applyUpdates(DTUpdates);
 }
 
-void AMDGPUPreRAHazardRecognizer::handleAsyncLDSLoadStore(
-    MachineInstr &MI) const {
+bool AMDGPUPreRAHazardRecognizer::handleAsyncLDSLoadStore(MachineInstr &MI) {
+  if (!ST->hasNeedsLDSFlushForAsyncLDSAccess() || !isAsyncLDSLoadStore(MI))
+    return false;
+
   assert(ST->isWave32());
 
   MachineBasicBlock *MBB = MI.getParent();
@@ -160,13 +146,12 @@ void AMDGPUPreRAHazardRecognizer::handleAsyncLDSLoadStore(
       *BuildMI(*OrB, &MI, {}, TII->get(AMDGPU::S_MOV_B32), AMDGPU::EXEC_LO)
            .addImm(63);
 
-  // The masked move preserves the scratch register's inactive lanes. Model
-  // that as a tied use so all the definitions belong to one live interval.
-  auto InitScratch =
-      BuildMI(*OrB, &MI, {}, TII->get(AMDGPU::V_MOV_B32_e32), ScratchVGPR)
-          .addImm(0)
-          .addReg(ScratchVGPR, RegState::Implicit);
-  InitScratch->tieOperands(0, InitScratch->getNumOperands() - 1);
+  if (!ScratchVGPR)
+    ScratchVGPR = MRI->createVirtualRegister(&AMDGPU::VGPR_32RegClass);
+
+  BuildMI(*OrB, &MI, {}, TII->get(AMDGPU::V_MOV_B32_e32), ScratchVGPR)
+      .addImm(0)
+      .addReg(ScratchVGPR, RegState::Implicit);
 
   LLVMContext &Ctx = MF->getFunction().getContext();
   Type *PtrTy = PointerType::get(Ctx, AMDGPUAS::LOCAL_ADDRESS);
@@ -190,35 +175,31 @@ void AMDGPUPreRAHazardRecognizer::handleAsyncLDSLoadStore(
   MachineBasicBlock *After = OrB->splitAt(Wait, true, LIS);
   updateMDT(OrB, After, MDT);
 
-  LIS->InsertMachineInstrInMaps(SaveExecInst);
-  LIS->InsertMachineInstrRangeInMaps(OrB->begin(), OrB->end());
-  LIS->createAndComputeVirtRegInterval(SavedExec);
-  LIS->removeAllRegUnitsForPhysReg(AMDGPU::EXEC);
+  if (LIS) {
+    LIS->InsertMachineInstrInMaps(SaveExecInst);
+    LIS->InsertMachineInstrRangeInMaps(OrB->begin(), OrB->end());
+    LIS->createAndComputeVirtRegInterval(SavedExec);
+  }
+
+  return true;
 }
 
-void AMDGPUPreRAHazardRecognizer::createScratchVGPR(MachineFunction &MF) {
-  ScratchVGPR = MRI->createVirtualRegister(&AMDGPU::VGPR_32RegClass);
-  MF.getInfo<SIMachineFunctionInfo>()->setFlag(
-      ScratchVGPR, AMDGPU::VirtRegFlag::LDS_FLUSH_SCRATCH);
-  MF.getProperties().resetIsSSA();
-  MF.getProperties().resetNoVRegs();
-
-  MachineBasicBlock &Entry = MF.front();
-  MachineBasicBlock::iterator InsertPt = Entry.getFirstNonPHI();
-  // Give the WWM preallocator an entry def to reserve before per-lane VGPR
-  // allocation. Each flush initializes the scratch VGPR under its own EXEC.
-  MachineInstr &ScratchDef = *BuildMI(
-      Entry, InsertPt, {}, TII->get(TargetOpcode::IMPLICIT_DEF), ScratchVGPR);
-  LIS->InsertMachineInstrInMaps(ScratchDef);
-}
-
-bool AMDGPUPreRAHazardRecognizer::run(MachineFunction &MF,
-                                      LiveIntervals &Intervals) {
+bool AMDGPUPreRAHazardRecognizer::run(MachineFunction &MF, LiveIntervals *LIS,
+                                      MachineDominatorTree *MDT) {
   ST = &MF.getSubtarget<GCNSubtarget>();
+
+  // At the moment below w/a is the only one handled by the pass.
+  if (!ST->hasNeedsLDSFlushForAsyncLDSAccess())
+    return false;
+
   MRI = &MF.getRegInfo();
   TII = ST->getInstrInfo();
-  LIS = &Intervals;
-  MDT = &Intervals.getDomTree();
+  this->LIS = LIS;
+  this->MDT = MDT;
+  ScratchVGPR = Register();
+
+  bool Changed = false;
+  SmallVector<MachineBasicBlock *, 16> WL;
 
   for (MachineFunction::iterator BI = MF.begin(), BE = MF.end(); BI != BE;
        ++BI) {
@@ -227,41 +208,72 @@ bool AMDGPUPreRAHazardRecognizer::run(MachineFunction &MF,
       continue;
     for (MachineBasicBlock::iterator I = MBB->begin(), E = MBB->end(); I != E;
          ++I) {
-      if (!isAsyncLDSLoadStore(*I))
+      if (handleAsyncLDSLoadStore(*I)) {
+        Changed = true;
+        // We have split the current block, I points to the old instruction in
+        // the new block. Fix the iterators.
+        MBB = I->getParent();
+        E = MBB->end();
+        BI = MBB->getIterator();
+        WL.push_back(MBB);
         continue;
-      if (!ScratchVGPR)
-        createScratchVGPR(MF);
-      handleAsyncLDSLoadStore(*I);
-
-      // I points to the original instruction in the split block.
-      MBB = I->getParent();
-      E = MBB->end();
-      BI = MBB->getIterator();
+      }
     }
   }
 
-  if (!ScratchVGPR)
-    return false;
-  LIS->createAndComputeVirtRegInterval(ScratchVGPR).markNotSpillable();
-  return true;
+  // ScratchVGPR has 6 low lanes clobbered regardless of surrounding control
+  // flow. Artificially clobber it in all successors  so that a wrong value in
+  // these lanes is not reused between blocks.
+  if (ScratchVGPR) {
+    MachineBasicBlock &Entry = MF.front();
+    MachineBasicBlock::iterator InsertPt = Entry.getFirstNonPHI();
+    MachineInstr &ScratchDef = *BuildMI(
+        Entry, InsertPt, {}, TII->get(TargetOpcode::IMPLICIT_DEF), ScratchVGPR);
+    if (LIS)
+      LIS->InsertMachineInstrInMaps(ScratchDef);
+
+    SetVector<const MachineBasicBlock *> Visited;
+    while (!WL.empty()) {
+      MachineBasicBlock *MBB = WL.pop_back_val();
+      MachineInstr &ImpDef =
+          *BuildMI(*MBB, MBB->getFirstNonPHI(), {},
+                   TII->get(TargetOpcode::IMPLICIT_DEF), ScratchVGPR)
+               .addReg(ScratchVGPR, RegState::Implicit);
+      if (LIS)
+        LIS->InsertMachineInstrInMaps(ImpDef);
+
+      Visited.insert(MBB);
+      for (MachineBasicBlock *Succ : MBB->successors())
+        if (Visited.insert(Succ))
+          WL.push_back(Succ);
+    }
+
+    if (LIS) {
+      LIS->createAndComputeVirtRegInterval(ScratchVGPR);
+      LIS->removeAllRegUnitsForPhysReg(AMDGPU::EXEC);
+    }
+  }
+
+  return Changed;
 }
 
 bool AMDGPUPreRAHazardRecognizerLegacy::runOnMachineFunction(
     MachineFunction &MF) {
-  if (!needsLDSFlush(MF))
-    return false;
-  return AMDGPUPreRAHazardRecognizer().run(
-      MF, getAnalysis<LiveIntervalsWrapperPass>().getLIS());
+  auto *LISWrapper = getAnalysisIfAvailable<LiveIntervalsWrapperPass>();
+  LiveIntervals *LIS = LISWrapper ? &LISWrapper->getLIS() : nullptr;
+  auto *MDTWrapper = getAnalysisIfAvailable<MachineDominatorTreeWrapperPass>();
+  MachineDominatorTree *MDT = MDTWrapper ? &MDTWrapper->getDomTree() : nullptr;
+  return AMDGPUPreRAHazardRecognizer().run(MF, LIS, MDT);
 }
 
 PreservedAnalyses
 AMDGPUPreRAHazardRecognizerPass::run(MachineFunction &MF,
                                      MachineFunctionAnalysisManager &MFAM) {
-  if (!needsLDSFlush(MF))
-    return PreservedAnalyses::all();
+  LiveIntervals *LIS = MFAM.getCachedResult<LiveIntervalsAnalysis>(MF);
+  MachineDominatorTree *MDT =
+      MFAM.getCachedResult<MachineDominatorTreeAnalysis>(MF);
 
-  if (!AMDGPUPreRAHazardRecognizer().run(
-          MF, MFAM.getResult<LiveIntervalsAnalysis>(MF)))
+  if (!AMDGPUPreRAHazardRecognizer().run(MF, LIS, MDT))
     return PreservedAnalyses::all();
 
   auto PA = getMachineFunctionPassPreservedAnalyses();

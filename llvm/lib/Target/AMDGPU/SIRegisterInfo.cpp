@@ -4636,7 +4636,5 @@ SIRegisterInfo::getVRegFlagsOfReg(Register Reg,
   const SIMachineFunctionInfo *FuncInfo = MF.getInfo<SIMachineFunctionInfo>();
   if (FuncInfo->checkFlag(Reg, AMDGPU::VirtRegFlag::WWM_REG))
     RegFlags.push_back("WWM_REG");
-  if (FuncInfo->checkFlag(Reg, AMDGPU::VirtRegFlag::LDS_FLUSH_SCRATCH))
-    RegFlags.push_back("LDS_FLUSH_SCRATCH");
   return RegFlags;
 }
