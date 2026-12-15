@@ -359,6 +359,15 @@ inline int64_t getAddend(Ctx &ctx, const InputSectionBase &sec,
   return ctx.target->getImplicitAddend(sec.content().data() + rel.r_offset,
                                        rel.getType(ctx.arg.isMips64EL));
 }
+
+// The addend of a relocation returned by InputSectionBase::relas.
+inline int64_t getAddend(Ctx &ctx, const InputSectionBase &sec,
+                         const llvm::object::ELF64LE::Rela &rel) {
+  if (sec.implicitAddends)
+    return ctx.target->getImplicitAddend(sec.content().data() + rel.r_offset,
+                                         rel.getType(ctx.arg.isMips64EL));
+  return rel.r_addend;
+}
 } // namespace elf
 } // namespace lld
 
