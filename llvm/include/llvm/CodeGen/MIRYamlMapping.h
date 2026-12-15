@@ -519,7 +519,8 @@ struct CallSiteInfo {
   std::vector<ArgRegPair> ArgForwardingRegs;
   /// Numeric callee type identifiers for the callgraph section.
   std::vector<uint64_t> CalleeTypeIds;
-  /// Names of the functions that an indirect call can call.
+  /// The functions that an indirect call can call, as global value references
+  /// such as '@foo', or '@0' for an unnamed function.
   std::vector<FlowStringValue> Callees;
 
   bool operator==(const CallSiteInfo &Other) const {

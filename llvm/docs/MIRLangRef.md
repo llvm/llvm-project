@@ -202,7 +202,11 @@ The attribute `callSites` is a representation of call site information which
 keeps track of call instructions and registers used to transfer call arguments.
 Each entry names the block of its call with a block reference, `bb`, and gives
 the call's position in that block, counting instructions in bundles, as
-`offset`.
+`offset`. An entry can also list `callees`, the functions that the call can
+call, which come from the `!callees` metadata of the call. Each callee is a
+global value reference, such as `@foo`, or `@0` for an unnamed function. Code
+generation can use the callees, so they are recorded even without
+`-emit-call-site-info`.
 
 ## Machine Instructions Format Reference
 
