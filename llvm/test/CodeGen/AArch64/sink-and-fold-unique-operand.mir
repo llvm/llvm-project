@@ -17,6 +17,9 @@
     store i16 0, ptr %0, align 2
     ret void
   }
+
+  define void @two_copies() { ret void }
+  define void @direct_use_and_copy() { ret void }
 ...
 ---
 name:            f
@@ -42,5 +45,51 @@ body:             |
     %3:gpr64common = SBFMXri %1, 0, 31
     %4:gpr32 = COPY $wzr
     STRHHroX %4, %3, %3, 0, 0 :: (store (s16) into %ir.0)
+    RET_ReallyLR
+...
+---
+name:            two_copies
+body:             |
+  bb.0:
+    liveins: $x0, $w1
+
+    ; CHECK-LABEL: name: two_copies
+    ; CHECK: liveins: $x0, $w1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr64 = COPY $x0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr32 = COPY $w1
+    ; CHECK-NEXT: [[SBFMXri:%[0-9]+]]:gpr64 = SBFMXri [[COPY]], 0, 31
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:gpr64 = COPY [[SBFMXri]]
+    ; CHECK-NEXT: [[COPY3:%[0-9]+]]:gpr64sp = COPY [[SBFMXri]]
+    ; CHECK-NEXT: STRBBroX [[COPY1]], [[COPY3]], [[COPY2]], 0, 0 :: (store (s8))
+    ; CHECK-NEXT: RET_ReallyLR
+    %0:gpr64 = COPY $x0
+    %1:gpr32 = COPY $w1
+    %2:gpr64 = SBFMXri %0, 0, 31
+    %3:gpr64 = COPY %2
+    %4:gpr64sp = COPY %2
+    STRBBroX %1, %4, %3, 0, 0 :: (store (s8))
+    RET_ReallyLR
+...
+---
+name:            direct_use_and_copy
+body:             |
+  bb.0:
+    liveins: $x0, $w1
+
+    ; CHECK-LABEL: name: direct_use_and_copy
+    ; CHECK: liveins: $x0, $w1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr64 = COPY $x0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr32 = COPY $w1
+    ; CHECK-NEXT: [[SBFMXri:%[0-9]+]]:gpr64common = SBFMXri [[COPY]], 0, 31
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:gpr64 = COPY [[SBFMXri]]
+    ; CHECK-NEXT: STRBBroX [[COPY1]], [[SBFMXri]], [[COPY2]], 0, 0 :: (store (s8))
+    ; CHECK-NEXT: RET_ReallyLR
+    %0:gpr64 = COPY $x0
+    %1:gpr32 = COPY $w1
+    %2:gpr64common = SBFMXri %0, 0, 31
+    %3:gpr64 = COPY %2
+    STRBBroX %1, %2, %3, 0, 0 :: (store (s8))
     RET_ReallyLR
 ...
