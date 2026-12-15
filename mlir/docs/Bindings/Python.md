@@ -1485,4 +1485,4 @@ The exceptions to the free-threading compatibility:
 ## Building a DSL in Python
 
 `mlir.dsl` traces decorated Python functions that use these bindings into
-MLIR modules. See [MLIR DSL](MLIR-DSL.md).
+MLIR modules. See [MLIR Python DSL](Python-DSL.md).
