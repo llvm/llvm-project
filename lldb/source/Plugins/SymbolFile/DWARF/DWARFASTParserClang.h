@@ -196,7 +196,7 @@ protected:
 
   void GetUniqueTypeNameAndDeclaration(
       const lldb_private::plugin::dwarf::DWARFDIE &die,
-      lldb::LanguageType language, lldb_private::ConstString &unique_typename,
+      lldb::LanguageType language, std::string &unique_typename,
       lldb_private::Declaration &decl_declaration);
 
   bool ParseChildMembers(
@@ -560,7 +560,7 @@ struct ParsedDWARFTypeAttributes {
   bool exports_symbols = false;
   clang::StorageClass storage = clang::SC_None;
   const char *mangled_name = nullptr;
-  lldb_private::ConstString name;
+  llvm::StringRef name;
   lldb_private::Declaration decl;
   lldb_private::plugin::dwarf::DWARFFormValue abstract_origin;
   lldb_private::plugin::dwarf::DWARFFormValue containing_type;

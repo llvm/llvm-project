@@ -2827,21 +2827,52 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
         }
         SparcTargetFeatures =
             llvm::StringSwitch<llvm::SmallVector<const char *>>(Value)
-                .Case("-Av7", {"-v8plus", "-v8", "-mul"})
-                .Case("-Av8", {"-v8plus", "-v9", "+v8"})
+                // The architectures GNU as accepts for -A. LLVM has no
+                // features for IMA, FJFMAU or the M7 and M8 additions, so those
+                // get the nearest set of features. -Aleon leaves out leonstbar,
+                // since it changes how fences are emitted on other LEON CPUs.
+                .Cases({"-Av6", "-Av7"}, {"-v8plus", "-v8", "-mul"})
+                .Cases({"-Av8", "-Av8a"}, {"-v8plus", "-v9", "+v8"})
+                .Case("-Aleon", {"-v8plus", "-v9", "+v8", "+leon",
+                                 "+hasleoncasa", "+leonpwrpsr"})
                 // As in GNU as, these have all of the V8 instructions.
-                .Cases({"-Asparclite", "-Asparclet"}, {"-v8plus", "-v9", "+v8"})
+                .Cases({"-Asparclite", "-Asparclet", "-Asparc86x"},
+                       {"-v8plus", "-v9", "+v8"})
                 .Case("-Av8plus", {"+v8plus", "+v9"})
                 .Case("-Av8plusa", {"+v8plus", "+v9", "+vis"})
                 .Case("-Av8plusb", {"+v8plus", "+v9", "+vis", "+vis2"})
+                .Case("-Av8plusc",
+                      {"+v8plus", "+v9", "+vis", "+vis2", "+ua2005"})
                 .Case("-Av8plusd", {"+v8plus", "+v9", "+vis", "+vis2", "+vis3",
                                     "+ua2005", "+ua2007"})
-                .Case("-Av9", {"+v9"})
-                .Case("-Av9a", {"+v9", "+vis"})
-                .Case("-Av9b", {"+v9", "+vis", "+vis2"})
+                .Cases({"-Av8pluse", "-Av8plusv", "-Av8plusm", "-Av8plusm8"},
+                       {"+v8plus", "+v9", "+vis", "+vis2", "+vis3", "+ua2005",
+                        "+ua2007", "+osa2011", "+crypto"})
+                .Cases({"-Av9", "-Asparc"}, {"+v9"})
+                .Cases({"-Av9a", "-Asparcvis"}, {"+v9", "+vis"})
+                .Cases({"-Av9b", "-Asparcvis2"}, {"+v9", "+vis", "+vis2"})
+                .Case("-Av9c", {"+v9", "+vis", "+vis2", "+ua2005"})
                 .Case("-Av9d",
                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007"})
+                .Cases({"-Av9e", "-Av9v", "-Av9m", "-Av9m8", "-Asparc4",
+                        "-Asparc5", "-Asparc6"},
+                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007",
+                        "+osa2011", "+crypto"})
+                .Cases({"-Asparcfmaf", "-Asparcima"},
+                       {"+v9", "+vis", "+vis2", "+ua2007"})
+                .Cases({"-Asparcvis3", "-Asparcvis3r"},
+                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2007"})
                 .Default({});
+        // As in GNU as, -Asparc and the other V9 based -Asparc* names select
+        // the -Av8plus* environment when the word size is 32-bit.
+        if (C.getDefaultToolChain().getArch() != llvm::Triple::sparcv9 &&
+            llvm::StringSwitch<bool>(Value)
+                .Cases({"-Asparc", "-Asparcvis", "-Asparcvis2", "-Asparcfmaf",
+                        "-Asparcima", "-Asparcvis3", "-Asparcvis3r", "-Asparc4",
+                        "-Asparc5", "-Asparc6"},
+                       true)
+                .Default(false))
+          SparcTargetFeatures.insert(SparcTargetFeatures.begin(), "+v8plus");
         if (!SparcTargetFeatures.empty())
           continue;
         break;
@@ -4170,7 +4201,8 @@ clang::driver::tools::getCXX20NamedModuleOutputPath(const ArgList &Args,
 }
 
 static bool RenderModulesOptions(Compilation &C, const Driver &D,
-                                 const ArgList &Args, const InputInfo &Input,
+                                 const ToolChain &TC, const ArgList &Args,
+                                 const InputInfo &Input,
                                  const InputInfo &Output, bool HaveStd20,
                                  ArgStringList &CmdArgs) {
   const bool IsCXX = types::isCXX(Input.getType());
@@ -4249,7 +4281,14 @@ static bool RenderModulesOptions(Compilation &C, const Driver &D,
     }
 
     Args.AddLastArg(CmdArgs, options::OPT_fimplicit_modules_lock_timeout_EQ);
+
+    // User keys come first, followed by the toolchain's.
+    Args.AddAllArgs(CmdArgs, options::OPT_fimplicit_modules_validation_key_EQ);
+    TC.addImplicitModulesValidationKeys(Args, CmdArgs);
   }
+  // The keys only affect implicitly built modules; don't warn about them when
+  // a build system passes them to every compile.
+  Args.ClaimAllArgs(options::OPT_fimplicit_modules_validation_key_EQ);
 
   if (HaveModules) {
     if (Args.hasFlag(options::OPT_fprebuilt_implicit_modules,
@@ -7973,7 +8012,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
        Std->containsValue("c++2d") || Std->containsValue("gnu++2d") ||
        Std->containsValue("c++latest") || Std->containsValue("gnu++latest"));
   bool HaveModules =
-      RenderModulesOptions(C, D, Args, Input, Output, HaveCxx20, CmdArgs);
+      RenderModulesOptions(C, D, TC, Args, Input, Output, HaveCxx20, CmdArgs);
 
   // -fdelayed-template-parsing is default when targeting MSVC.
   // Many old Windows SDK versions require this to parse.

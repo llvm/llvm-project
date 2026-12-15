@@ -1829,6 +1829,36 @@ def CIR_FramePointerKindAttr
 }
 
 //===----------------------------------------------------------------------===//
+// CodeModel
+//===----------------------------------------------------------------------===//
+
+def CIR_CodeModel : CIR_I32Enum<"CodeModel", "code model", [
+  I32EnumCase<"Tiny", 0, "tiny">,
+  I32EnumCase<"Small", 1, "small">,
+  I32EnumCase<"Kernel", 2, "kernel">,
+  I32EnumCase<"Medium", 3, "medium">,
+  I32EnumCase<"Large", 4, "large">
+]>;
+
+def CIR_CodeModelAttr : CIR_EnumAttr<CIR_CodeModel, "code_model"> {
+  let summary = "Encodes the code model of a module.";
+
+  let description = [{
+    Mirrors `llvm::CodeModel::Model`, as selected by `-mcmodel`. On the
+    module, it becomes the `Code Model` module flag of LLVM IR, which tells
+    the code generator what it may assume about the distance between code
+    and data. Without the attribute, no code model is recorded and the target
+    default is used.
+
+    Example:
+
+    ```
+    module attributes {cir.code_model = #cir.code_model<large>} {}
+    ```
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // MaxWorkGroupSizeAttr
 //===----------------------------------------------------------------------===//
 
