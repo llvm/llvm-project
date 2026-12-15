@@ -9,6 +9,10 @@ from lldbsuite.test import lldbtest_config
 from lldbsuite.test import lldbutil
 
 
+# On Windows, lldb-server can attach to the target while the shim's
+# CreateProcess is still creating it. CreateProcess then fails with
+# ERROR_ACCESS_DENIED and the target never runs. rdar://193975513
+@skipIfWindows
 @skipIfMTE  # MTE security transition shims restrict socket operations.
 class TestGdbRemoteAttachWait(gdbremote_testcase.GdbRemoteTestCaseBase):
     SHARED_BUILD_TESTCASE = False
