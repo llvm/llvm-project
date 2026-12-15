@@ -119,6 +119,50 @@ exit:
   ret void
 }
 
+; A shape register defined in two predecessors and merged by a phi that only
+; feeds the tile pseudos. Dropping those uses would leave two disconnected
+; values in its live interval.
+
+define void @phi_shape(i1 %c, i16 %x, i16 %y, ptr %p, ptr %q) {
+; CHECK-LABEL: phi_shape:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    # kill: def $edx killed $edx def $rdx
+; CHECK-NEXT:    vxorps %xmm0, %xmm0, %xmm0
+; CHECK-NEXT:    vmovups %zmm0, -{{[0-9]+}}(%rsp)
+; CHECK-NEXT:    movb $1, -{{[0-9]+}}(%rsp)
+; CHECK-NEXT:    movw $64, -{{[0-9]+}}(%rsp)
+; CHECK-NEXT:    movb %sil, -{{[0-9]+}}(%rsp)
+; CHECK-NEXT:    testb $1, %dil
+; CHECK-NEXT:    je .LBB2_2
+; CHECK-NEXT:  # %bb.1: # %a
+; CHECK-NEXT:    incl %esi
+; CHECK-NEXT:    jmp .LBB2_3
+; CHECK-NEXT:  .LBB2_2: # %b
+; CHECK-NEXT:    leal (%rdx,%rdx,2), %esi
+; CHECK-NEXT:  .LBB2_3: # %m
+; CHECK-NEXT:    movb %sil, -{{[0-9]+}}(%rsp)
+; CHECK-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
+; CHECK-NEXT:    movl $64, %eax
+; CHECK-NEXT:    tileloadd (%rcx,%rax), %tmm0
+; CHECK-NEXT:    tilestored %tmm0, (%r8,%rax)
+; CHECK-NEXT:    tilerelease
+; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    retq
+entry:
+  br i1 %c, label %a, label %b
+a:
+  %r1 = add i16 %x, 1
+  br label %m
+b:
+  %r2 = mul i16 %y, 3
+  br label %m
+m:
+  %r = phi i16 [ %r1, %a ], [ %r2, %b ]
+  %t = tail call x86_amx @llvm.x86.tileloadd64.internal(i16 %r, i16 64, ptr %p, i64 64)
+  tail call void @llvm.x86.tilestored64.internal(i16 %r, i16 64, ptr %q, i64 64, x86_amx %t)
+  ret void
+}
+
 declare x86_amx @llvm.x86.tilezero.internal(i16, i16)
 declare x86_amx @llvm.x86.tileloadd64.internal(i16, i16, ptr, i64)
 declare x86_amx @llvm.x86.tdpbf16ps.internal(i16, i16, i16, x86_amx, x86_amx, x86_amx)

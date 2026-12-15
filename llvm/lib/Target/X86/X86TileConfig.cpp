@@ -101,12 +101,18 @@ static bool isShapeOperand(const MachineInstr &MI, unsigned OpIdx) {
 /// registers live for them, and erase the defs that become dead.
 static void dropShapeOperands(MachineFunction &MF, LiveIntervals &LIS,
                               VirtRegMap &VRM) {
+  // Keep the uses of a shape register with PHI values: dropping them could
+  // leave its live interval as disconnected components.
+  auto HasPHIValue = [&](Register Reg) {
+    return any_of(LIS.getInterval(Reg).valnos,
+                  [](const VNInfo *VNI) { return VNI->isPHIDef(); });
+  };
   SetVector<Register> ShapeRegs;
   for (MachineBasicBlock &MBB : MF)
     for (MachineInstr &MI : MBB)
       for (MachineOperand &MO : MI.explicit_uses()) {
         if (!MO.isReg() || !MO.getReg().isVirtual() || MO.isUndef() ||
-            !isShapeOperand(MI, MO.getOperandNo()))
+            !isShapeOperand(MI, MO.getOperandNo()) || HasPHIValue(MO.getReg()))
           continue;
         MO.setIsUndef();
         MO.setIsKill(false);
