@@ -6130,11 +6130,13 @@ void AMDGPUTargetLowering::computeKnownBitsForTargetNode(
     }
     break;
   }
-  case AMDGPUISD::BUFFER_LOAD_UBYTE:  {
+  case AMDGPUISD::BUFFER_LOAD_UBYTE:
+  case AMDGPUISD::SBUFFER_LOAD_UBYTE: {
     Known.Zero.setHighBits(24);
     break;
   }
-  case AMDGPUISD::BUFFER_LOAD_USHORT: {
+  case AMDGPUISD::BUFFER_LOAD_USHORT:
+  case AMDGPUISD::SBUFFER_LOAD_USHORT: {
     Known.Zero.setHighBits(16);
     break;
   }
@@ -6219,12 +6221,16 @@ unsigned AMDGPUTargetLowering::ComputeNumSignBitsForTargetNode(
   case AMDGPUISD::BORROW:
     return 31;
   case AMDGPUISD::BUFFER_LOAD_BYTE:
+  case AMDGPUISD::SBUFFER_LOAD_BYTE:
     return 25;
   case AMDGPUISD::BUFFER_LOAD_SHORT:
+  case AMDGPUISD::SBUFFER_LOAD_SHORT:
     return 17;
   case AMDGPUISD::BUFFER_LOAD_UBYTE:
+  case AMDGPUISD::SBUFFER_LOAD_UBYTE:
     return 24;
   case AMDGPUISD::BUFFER_LOAD_USHORT:
+  case AMDGPUISD::SBUFFER_LOAD_USHORT:
     return 16;
   case AMDGPUISD::FP_TO_FP16:
     return 16;
@@ -6263,12 +6269,16 @@ unsigned AMDGPUTargetLowering::computeNumSignBitsForTargetInstr(
   // TODO: Check range metadata on MMO.
   switch (MI->getOpcode()) {
   case AMDGPU::G_AMDGPU_BUFFER_LOAD_SBYTE:
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_SBYTE:
     return 25;
   case AMDGPU::G_AMDGPU_BUFFER_LOAD_SSHORT:
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_SSHORT:
     return 17;
   case AMDGPU::G_AMDGPU_BUFFER_LOAD_UBYTE:
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_UBYTE:
     return 24;
   case AMDGPU::G_AMDGPU_BUFFER_LOAD_USHORT:
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_USHORT:
     return 16;
   case AMDGPU::G_AMDGPU_SMED3:
   case AMDGPU::G_AMDGPU_UMED3: {

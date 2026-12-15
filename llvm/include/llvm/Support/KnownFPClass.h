@@ -162,10 +162,6 @@ public:
   /// Floating-point classes the value could be one of.
   FPClassTest getKnownFPClasses() const { return toFPClassTest(KnownFPMask); }
 
-  void setKnownFPClasses(FPClassTest Classes) {
-    KnownFPMask = toFPClassMask(Classes);
-  }
-
   /// std::nullopt if the sign bit is unknown, true if the sign bit is
   /// definitely set or false if the sign bit is definitely unset.
   /// By convention, returns false for kfcNone/poison.
@@ -535,7 +531,8 @@ public:
                                      bool IsMultiUnitFPType);
 
   /// Report known values for tan
-  LLVM_ABI static KnownFPClass tan(const KnownFPClass &Src);
+  LLVM_ABI static KnownFPClass tan(const KnownFPClass &Src,
+                                   const fltSemantics &Flt);
 
   /// Report known values for sinh
   LLVM_ABI static KnownFPClass sinh(const KnownFPClass &Src);

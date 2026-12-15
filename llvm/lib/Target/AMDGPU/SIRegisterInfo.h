@@ -493,8 +493,11 @@ public:
                               bool IncludeCalls = true) const;
 
   std::optional<uint8_t> getVRegFlagValue(StringRef Name) const override {
-    return Name == "WWM_REG" ? AMDGPU::VirtRegFlag::WWM_REG
-                             : std::optional<uint8_t>{};
+    if (Name == "WWM_REG")
+      return AMDGPU::VirtRegFlag::WWM_REG;
+    if (Name == "LDS_FLUSH_SCRATCH")
+      return AMDGPU::VirtRegFlag::LDS_FLUSH_SCRATCH;
+    return std::nullopt;
   }
 
   SmallVector<StringLiteral>

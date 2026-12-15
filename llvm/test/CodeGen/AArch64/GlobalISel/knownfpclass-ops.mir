@@ -1596,6 +1596,23 @@ body:             |
     %copy:_(f32) = COPY %ftan
 ...
 ---
+# tan(177.5) overflows to -inf in f16, so a positive finite input may give -inf.
+name:            FTanFabsNInfNNanF16
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @FTanFabsNInfNNanF16
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %val:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %fabs:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %ftan:_ FPClasses:(ninf zero sub norm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(ninf zero sub norm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %val:_(f16) = G_LOAD %ptr(p0) :: (load (f16))
+    %fabs:_(f16) = nnan ninf G_FABS %val
+    %ftan:_(f16) = G_FTAN %fabs
+    %copy:_(f16) = COPY %ftan
+...
+---
 name:            FAtan2
 body:             |
   bb.0:
@@ -1753,7 +1770,7 @@ body:             |
   ; CHECK-NEXT: %pos_snan_vec:_ FPClasses:(snan) SignBitKnown:0
   ; CHECK-NEXT: %load:_ FPClasses:(all) SignBitKnown:?
   ; CHECK-NEXT: %pos_vec:_ FPClasses:(pinf pzero psub pnorm) SignBitKnown:0
-  ; CHECK-NEXT: %vec:_ FPClasses:(snan pinf pzero psub pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %vec:_ FPClasses:(snan pinf pzero psub pnorm) SignBitKnown:0
   ; CHECK-NEXT: %reduce:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:?
   ; CHECK-NEXT: %copy:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:?
     %ptr:_(p0) = G_IMPLICIT_DEF
