@@ -709,40 +709,40 @@ define i64 @fcvt_l_s_sat(float %a) nounwind {
 ; RV32I-NEXT:    sw s3, 12(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    sw s4, 8(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    sw s5, 4(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    mv s1, a0
+; RV32I-NEXT:    mv s0, a0
 ; RV32I-NEXT:    lui a1, 913408
 ; RV32I-NEXT:    call __gesf2
-; RV32I-NEXT:    mv s3, a0
-; RV32I-NEXT:    mv a0, s1
+; RV32I-NEXT:    mv s1, a0
+; RV32I-NEXT:    mv a0, s0
 ; RV32I-NEXT:    call __fixsfdi
-; RV32I-NEXT:    mv s2, a0
-; RV32I-NEXT:    mv s0, a1
+; RV32I-NEXT:    mv s3, a0
+; RV32I-NEXT:    mv s2, a1
 ; RV32I-NEXT:    lui s5, 524288
-; RV32I-NEXT:    bgez s3, .LBB12_2
+; RV32I-NEXT:    bgez s1, .LBB12_2
 ; RV32I-NEXT:  # %bb.1: # %start
-; RV32I-NEXT:    lui s0, 524288
+; RV32I-NEXT:    lui s2, 524288
 ; RV32I-NEXT:  .LBB12_2: # %start
 ; RV32I-NEXT:    lui a1, 389120
 ; RV32I-NEXT:    addi a1, a1, -1
-; RV32I-NEXT:    mv a0, s1
+; RV32I-NEXT:    mv a0, s0
 ; RV32I-NEXT:    call __gtsf2
 ; RV32I-NEXT:    mv s4, a0
 ; RV32I-NEXT:    blez a0, .LBB12_4
 ; RV32I-NEXT:  # %bb.3: # %start
-; RV32I-NEXT:    addi s0, s5, -1
+; RV32I-NEXT:    addi s2, s5, -1
 ; RV32I-NEXT:  .LBB12_4: # %start
-; RV32I-NEXT:    mv a0, s1
-; RV32I-NEXT:    mv a1, s1
+; RV32I-NEXT:    mv a0, s0
+; RV32I-NEXT:    mv a1, s0
 ; RV32I-NEXT:    call __unordsf2
-; RV32I-NEXT:    srli a1, s3, 31
+; RV32I-NEXT:    srli s1, s1, 31
 ; RV32I-NEXT:    snez a0, a0
-; RV32I-NEXT:    addi a1, a1, -1
-; RV32I-NEXT:    sgtz a2, s4
-; RV32I-NEXT:    and a1, a1, s2
-; RV32I-NEXT:    neg a2, a2
+; RV32I-NEXT:    addi s1, s1, -1
+; RV32I-NEXT:    sgtz a1, s4
+; RV32I-NEXT:    and a2, s1, s3
+; RV32I-NEXT:    neg a1, a1
 ; RV32I-NEXT:    addi a0, a0, -1
-; RV32I-NEXT:    or a2, a2, a1
-; RV32I-NEXT:    and a1, a0, s0
+; RV32I-NEXT:    or a2, a1, a2
+; RV32I-NEXT:    and a1, a0, s2
 ; RV32I-NEXT:    and a0, a0, a2
 ; RV32I-NEXT:    lw ra, 28(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s0, 24(sp) # 4-byte Folded Reload

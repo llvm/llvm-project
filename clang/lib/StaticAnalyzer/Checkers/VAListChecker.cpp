@@ -50,7 +50,7 @@ static VAListState getVAListState(ProgramStateRef State, const MemRegion *Reg) {
 }
 
 namespace {
-typedef SmallVector<const MemRegion *, 2> RegionVector;
+using RegionVector = SmallVector<const MemRegion *, 2>;
 
 class VAListChecker : public Checker<check::PreCall, check::PreStmt<VAArgExpr>,
                                      check::DeadSymbols> {

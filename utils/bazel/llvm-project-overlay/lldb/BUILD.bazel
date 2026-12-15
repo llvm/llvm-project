@@ -137,6 +137,7 @@ expand_template(
     name = "ConfigHeader",
     out = "include/lldb/Host/Config.h",
     substitutions = {
+        "#cmakedefine LLDB_CONFIGURATION_DEBUG": "/* #undef LLDB_CONFIGURATION_DEBUG */",
         "#cmakedefine01 HAVE_GETEXECPATH": "#define HAVE_GETEXECPATH 0",
         "#cmakedefine01 HAVE_PTSNAME_R": "#define HAVE_PTSNAME_R 1",
         "#cmakedefine01 LLDB_ENABLE_TERMIOS": "#define LLDB_ENABLE_TERMIOS 1",
@@ -805,7 +806,7 @@ cc_shared_library(
     exports_filter = ["//lldb:__subpackages__"] + llvm_libxml2_exports(),
     user_link_flags = select({
         "@platforms//os:linux": [
-            "-Wl,--export-dynamic-symbol-list=$(location :gen_exports_file_linux)",
+            "-Wl,--version-script=$(location :gen_exports_file_linux)",
         ],
         "@platforms//os:macos": [
             "-Wl,-exported_symbols_list,$(location :gen_exports_file_macos)",
@@ -871,7 +872,7 @@ alias(
         }),
         linkopts = select({
             "@platforms//os:linux": [
-                "-Wl,--export-dynamic-symbol-list=$(location :gen_exports_file_linux)",
+                "-Wl,--version-script=$(location :gen_exports_file_linux)",
             ],
             "@platforms//os:macos": [
                 "-Wl,-exported_symbols_list,$(location :gen_exports_file_macos)",

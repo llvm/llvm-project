@@ -82,10 +82,10 @@
 
 using namespace mlir;
 
-namespace fir {
-
 #define GEN_PASS_DEF_FIRTOMEMREF
 #include "flang/Optimizer/Transforms/Passes.h.inc"
+
+namespace fir {
 
 static bool isMarshalLike(Operation *op) {
   auto convert = dyn_cast_if_present<fir::ConvertOp>(op);
@@ -131,11 +131,12 @@ using MemRefInfo = FailureOr<std::pair<Value, SmallVector<Value>>>;
 
 static llvm::cl::opt<bool> enableFIRConvertOptimizations(
     "enable-fir-convert-opts",
-    llvm::cl::desc("enable emilinating redundant fir.convert in FIR-to-MemRef"),
+    llvm::cl::desc("enable eliminating redundant fir.convert in FIRToMemRef"),
     llvm::cl::init(false), llvm::cl::Hidden);
 
 class FIRToMemRef : public fir::impl::FIRToMemRefBase<FIRToMemRef> {
 public:
+  using FIRToMemRefBase::FIRToMemRefBase;
   void runOnOperation() override;
 
 private:
@@ -919,17 +920,6 @@ FIRToMemRef::getMemrefIndices(fir::ArrayCoorOp arrayCoorOp, Operation *memref,
   return indices;
 }
 
-/// Converts a descriptor's byte stride into the element stride a memref needs.
-/// `isExact` marks the division with `exact`.
-static Value elementStrideFromByteStride(Value byteStride, Value elementSize,
-                                         PatternRewriter &rewriter,
-                                         Location loc, bool isExact) {
-  auto div = arith::DivSIOp::create(rewriter, loc, byteStride, elementSize);
-  if (isExact)
-    div.setIsExact(true);
-  return castTypeToIndexType(div, rewriter);
-}
-
 MemRefInfo
 FIRToMemRef::convertArrayCoorOp(Operation *memOp, fir::ArrayCoorOp arrayCoorOp,
                                 PatternRewriter &rewriter,
@@ -1119,8 +1109,9 @@ FIRToMemRef::convertArrayCoorOp(Operation *memOp, fir::ArrayCoorOp arrayCoorOp,
       sizes.push_back(castTypeToIndexType(extent, rewriter));
 
       Value byteStride = boxDims->getResult(2);
-      strides.push_back(elementStrideFromByteStride(
-          byteStride, boxElementSize, rewriter, loc, /*isExact=*/false));
+      Value div =
+          arith::DivSIOp::create(rewriter, loc, byteStride, boxElementSize);
+      strides.push_back(castTypeToIndexType(div, rewriter));
     }
 
   } else {
@@ -1165,34 +1156,10 @@ FIRToMemRef::convertArrayCoorOp(Operation *memOp, fir::ArrayCoorOp arrayCoorOp,
     const bool hasParentShape = firMemrefIsEmbox && arrayCoorOp.getSlice() &&
                                 shapeVec.size() >= acRank + rank;
     const unsigned parentShapeStartIdx = hasParentShape ? acRank : 0;
-
-    // A descriptor behind the base address already holds each dimension's
-    // cumulative stride. Read it from the descriptor.
-    Value layoutDescriptor;
-    if (!hasParentShape && !arrayCoorOp.getSlice() && !complexPartIdx) {
-      auto boxAddr = firMemref.getDefiningOp<fir::BoxAddrOp>();
-      if (boxAddr && mlir::isa<fir::BaseBoxType>(boxAddr.getVal().getType()))
-        layoutDescriptor = boxAddr.getVal();
-    }
-    Value layoutEleSize;
-    if (layoutDescriptor)
-      layoutEleSize =
-          fir::BoxEleSizeOp::create(rewriter, loc, indexTy, layoutDescriptor);
-
     for (unsigned i = rank - 1; i > 0; --i) {
       // Sizes are always the box/slice's visible extents (shapeVec[0..rank-1]).
       Value size = shapeVec[i];
       sizes.push_back(castTypeToIndexType(size, rewriter));
-
-      if (layoutDescriptor) {
-        Value dim = arith::ConstantIndexOp::create(rewriter, loc, i);
-        auto boxDims = fir::BoxDimsOp::create(rewriter, loc, indexTy, indexTy,
-                                              indexTy, layoutDescriptor, dim);
-        strides.push_back(elementStrideFromByteStride(
-            boxDims->getResult(2), layoutEleSize, rewriter, loc,
-            /*isExact=*/true));
-        continue;
-      }
 
       // Strides use the parent's extents (via `parentShapeStartIdx`).
       Value stride = shapeVec[parentShapeStartIdx + 0];
@@ -1641,7 +1608,9 @@ MemRefInfo FIRToMemRef::getMemRefInfo(Value firMemref,
   // Remaining zero-offset view (fir.declare, ref-to-ref fir.convert,
   // fir.box_addr, fir.volatile_cast, ...): no array_coor underneath, so
   // marshal the view itself to keep naming and getFIRConvert dedup.
-  if (isa<fir::FortranObjectViewOpInterface>(memrefOp))
+  // getFIRConvert handles one-result ops only, which excludes fir.unboxchar.
+  if (isa<fir::FortranObjectViewOpInterface>(memrefOp) &&
+      memrefOp->getNumResults() == 1)
     return marshalView(memOp, memrefOp, firMemref, rewriter, typeConverter,
                        "view memref");
 
@@ -1867,6 +1836,7 @@ void FIRToMemRef::runOnOperation() {
   FIRToMemRefTypeConverter typeConverter(mod);
 
   typeConverter.setConvertComplexTypes(true);
+  typeConverter.setPreserveLogicalTypes(preserveLogicalOps);
 
   PatternRewriter rewriter(context);
   domInfo = new DominanceInfo(op);
@@ -1885,7 +1855,8 @@ void FIRToMemRef::runOnOperation() {
         })
         .Case<fir::LogicalAndOp, fir::LogicalOrOp, fir::EqvOp, fir::NeqvOp>(
             [&](auto logicalOp) {
-              rewriteLogicalOperation(logicalOp, rewriter, typeConverter);
+              if (!preserveLogicalOps)
+                rewriteLogicalOperation(logicalOp, rewriter, typeConverter);
             })
         .Default([](Operation *) {});
   });

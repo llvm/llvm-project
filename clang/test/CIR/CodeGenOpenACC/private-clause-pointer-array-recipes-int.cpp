@@ -38,7 +38,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: } 
 // CHECK-NEXT: } 
 //
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT: }
   ;
 #pragma acc parallel private(OnePtr[B])
@@ -46,8 +46,8 @@ void do_things(unsigned A, unsigned B) {
 #pragma acc parallel private(OnePtr)
 // CHECK-NEXT: acc.private.recipe @privatization__ZTSPi : !cir.ptr<!cir.ptr<!s32i>> init {
 // CHECK-NEXT: ^bb0(%arg0: !cir.ptr<!cir.ptr<!s32i>> {{.*}}):
-// CHECK-NEXT: cir.alloca "openacc.private.init" align(8) : !cir.ptr<!cir.ptr<!s32i>> 
-// CHECK-NEXT: acc.yield 
+// CHECK-NEXT: %[[INIT_ALLOCA:.*]] = cir.alloca "openacc.private.init" align(8) : !cir.ptr<!cir.ptr<!s32i>> 
+// CHECK-NEXT: acc.yield %[[INIT_ALLOCA]]
 // CHECK-NEXT: } 
   ;
 
@@ -116,7 +116,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: cir.yield
 // CHECK-NEXT: } 
 // CHECK-NEXT: } 
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT: }
   ;
 #pragma acc parallel private(TwoPtr[B][A:B])
@@ -126,8 +126,8 @@ void do_things(unsigned A, unsigned B) {
 #pragma acc parallel private(TwoPtr)
 // CHECK-NEXT: acc.private.recipe @privatization__ZTSPPi : !cir.ptr<!cir.ptr<!cir.ptr<!s32i>>> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!cir.ptr<!cir.ptr<!s32i>>> {{.*}}):
-// CHECK-NEXT: cir.alloca "openacc.private.init" align(8) : !cir.ptr<!cir.ptr<!cir.ptr<!s32i>>>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: %[[INIT_ALLOCA:.*]] = cir.alloca "openacc.private.init" align(8) : !cir.ptr<!cir.ptr<!cir.ptr<!s32i>>>
+// CHECK-NEXT: acc.yield %[[INIT_ALLOCA]]
 // CHECK-NEXT: }
   ;
 
@@ -225,7 +225,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: cir.yield
 // CHECK-NEXT: } 
 // CHECK-NEXT: } 
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT: }
   ;
 #pragma acc parallel private(ThreePtr[B][B][A:B])
@@ -298,7 +298,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: cir.yield
 // CHECK-NEXT: } 
 // CHECK-NEXT: } 
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT: }
   ;
 #pragma acc parallel private(ThreePtr[B][A:B])
@@ -308,8 +308,8 @@ void do_things(unsigned A, unsigned B) {
 #pragma acc parallel private(ThreePtr)
 // CHECK-NEXT: acc.private.recipe @privatization__ZTSPPPi : !cir.ptr<!cir.ptr<!cir.ptr<!cir.ptr<!s32i>>>> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!cir.ptr<!cir.ptr<!cir.ptr<!s32i>>>> {{.*}}):
-// CHECK-NEXT: cir.alloca "openacc.private.init" align(8) : !cir.ptr<!cir.ptr<!cir.ptr<!cir.ptr<!s32i>>>>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: %[[INIT_ALLOCA:.*]] = cir.alloca "openacc.private.init" align(8) : !cir.ptr<!cir.ptr<!cir.ptr<!cir.ptr<!s32i>>>>
+// CHECK-NEXT: acc.yield %[[INIT_ALLOCA]]
 // CHECK-NEXT: }
   ;
 
@@ -355,7 +355,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: cir.yield
 // CHECK-NEXT: } 
 // CHECK-NEXT: } 
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT: }
   ;
 #pragma acc parallel private(ArrayOfPtr[A:B][A:B])
@@ -365,8 +365,8 @@ void do_things(unsigned A, unsigned B) {
 #pragma acc parallel private(ArrayOfPtr)
 // CHECK-NEXT: acc.private.recipe @privatization__ZTSA5_Pi : !cir.ptr<!cir.array<!cir.ptr<!s32i> x 5>> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!cir.array<!cir.ptr<!s32i> x 5>> {{.*}}):
-// CHECK-NEXT: cir.alloca "openacc.private.init" align(16) : !cir.ptr<!cir.array<!cir.ptr<!s32i> x 5>> 
-// CHECK-NEXT: acc.yield 
+// CHECK-NEXT: %[[INIT_ALLOCA:.*]] = cir.alloca "openacc.private.init" align(16) : !cir.ptr<!cir.array<!cir.ptr<!s32i> x 5>> 
+// CHECK-NEXT: acc.yield %[[INIT_ALLOCA]]
 // CHECK-NEXT: } 
   ;
 
@@ -406,7 +406,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: cir.yield
 // CHECK-NEXT: } 
 // CHECK-NEXT: } 
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT: }
   ;
 #pragma acc parallel private(PtrToArrays[B][A:B])
@@ -416,8 +416,8 @@ void do_things(unsigned A, unsigned B) {
 #pragma acc parallel private(PtrToArrays)
 // CHECK-NEXT: acc.private.recipe @privatization__ZTSPA5_i : !cir.ptr<!cir.ptr<!cir.array<!s32i x 5>>> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!cir.ptr<!cir.array<!s32i x 5>>> {{.*}}):
-// CHECK-NEXT: cir.alloca "openacc.private.init" align(8) : !cir.ptr<!cir.ptr<!cir.array<!s32i x 5>>> 
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: %[[INIT_ALLOCA:.*]] = cir.alloca "openacc.private.init" align(8) : !cir.ptr<!cir.ptr<!cir.array<!s32i x 5>>> 
+// CHECK-NEXT: acc.yield %[[INIT_ALLOCA]]
 // CHECK-NEXT: }
   ;
 
@@ -493,7 +493,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: cir.yield
 // CHECK-NEXT: } 
 // CHECK-NEXT: }
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT: }
   ;
 #pragma acc parallel private(ArrayOfPtrPtr[B][B][A:B])
@@ -543,7 +543,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: cir.yield
 // CHECK-NEXT: } 
 // CHECK-NEXT: }
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT: }
   ;
 #pragma acc parallel private(ArrayOfPtrPtr[B][A:B])
@@ -553,8 +553,8 @@ void do_things(unsigned A, unsigned B) {
 #pragma acc parallel private(ArrayOfPtrPtr)
 // CHECK-NEXT: acc.private.recipe @privatization__ZTSA5_PPi : !cir.ptr<!cir.array<!cir.ptr<!cir.ptr<!s32i>> x 5>> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!cir.array<!cir.ptr<!cir.ptr<!s32i>> x 5>> {{.*}}):
-// CHECK-NEXT: cir.alloca "openacc.private.init" align(16) : !cir.ptr<!cir.array<!cir.ptr<!cir.ptr<!s32i>> x 5>>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: %[[INIT_ALLOCA:.*]] = cir.alloca "openacc.private.init" align(16) : !cir.ptr<!cir.array<!cir.ptr<!cir.ptr<!s32i>> x 5>>
+// CHECK-NEXT: acc.yield %[[INIT_ALLOCA]]
 // CHECK-NEXT: }
   ;
 
@@ -624,7 +624,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: cir.yield
 // CHECK-NEXT: } 
 // CHECK-NEXT: }
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT:} 
   ;
 #pragma acc parallel private(PtrPtrToArray[B][B][A:B])
@@ -697,7 +697,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: cir.yield
 // CHECK-NEXT: } 
 // CHECK-NEXT: }
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT: }
   ;
 #pragma acc parallel private(PtrPtrToArray[B][A:B])
@@ -707,8 +707,8 @@ void do_things(unsigned A, unsigned B) {
 #pragma acc parallel private(PtrPtrToArray)
 // CHECK-NEXT: acc.private.recipe @privatization__ZTSPPA5_i : !cir.ptr<!cir.ptr<!cir.ptr<!cir.array<!s32i x 5>>>> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!cir.ptr<!cir.ptr<!cir.array<!s32i x 5>>>>
-// CHECK-NEXT: cir.alloca "openacc.private.init" align(8) : !cir.ptr<!cir.ptr<!cir.ptr<!cir.array<!s32i x 5>>>>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: %[[INIT_ALLOCA:.*]] = cir.alloca "openacc.private.init" align(8) : !cir.ptr<!cir.ptr<!cir.ptr<!cir.array<!s32i x 5>>>>
+// CHECK-NEXT: acc.yield %[[INIT_ALLOCA]]
 // CHECK-NEXT: }
   ;
 
@@ -787,7 +787,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: cir.yield
 // CHECK-NEXT: } 
 // CHECK-NEXT: }
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT: }
   ;
 #pragma acc parallel private(PtrArrayPtr[B][B][A:B])
@@ -831,7 +831,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: cir.yield
 // CHECK-NEXT: } 
 // CHECK-NEXT: } 
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT: }
   ;
 #pragma acc parallel private(PtrArrayPtr[B][A:B])
@@ -841,8 +841,8 @@ void do_things(unsigned A, unsigned B) {
 #pragma acc parallel private(PtrArrayPtr)
 // CHECK: acc.private.recipe @privatization__ZTSPA5_Pi : !cir.ptr<!cir.ptr<!cir.array<!cir.ptr<!s32i> x 5>>> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!cir.ptr<!cir.array<!cir.ptr<!s32i> x 5>>> {{.*}}):
-// CHECK-NEXT: cir.alloca "openacc.private.init" {{.*}} : !cir.ptr<!cir.ptr<!cir.array<!cir.ptr<!s32i> x 5>>>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: %[[INIT_ALLOCA:.*]] = cir.alloca "openacc.private.init" {{.*}} : !cir.ptr<!cir.ptr<!cir.array<!cir.ptr<!s32i> x 5>>>
+// CHECK-NEXT: acc.yield %[[INIT_ALLOCA]]
 // CHECK-NEXT: }
   ;
 }

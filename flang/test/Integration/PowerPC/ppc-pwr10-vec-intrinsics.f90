@@ -23,7 +23,8 @@
 
 !CHECK-LABEL: @mma_lxvp_test_i2_
 !LLVMIR:  %[[offset:.*]] = load i16, ptr %1, align 2
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i16 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i16 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i64 %[[offset_ext]]
 !LLVMIR:  %[[call:.*]] = call <256 x i1> @llvm.ppc.vsx.lxvp(ptr %[[addr]])
 !LLVMIR:  store <256 x i1> %[[call]], ptr %2, align 32
 
@@ -66,7 +67,8 @@
 
 !CHECK-LABEL: @vec_lxvp_test_i2_
 !LLVMIR:  %[[offset:.*]] = load i16, ptr %1, align 2
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i16 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i16 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i64 %[[offset_ext]]
 !LLVMIR:  %[[call:.*]] = call <256 x i1> @llvm.ppc.vsx.lxvp(ptr %[[addr]])
 !LLVMIR:  store <256 x i1> %[[call]], ptr %2, align 32
 
@@ -79,7 +81,8 @@
 
 !CHECK-LABEL: @vec_lxvp_test_i4_
 !LLVMIR:  %[[offset:.*]] = load i16, ptr %1, align 2
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i16 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i16 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i64 %[[offset_ext]]
 !LLVMIR:  %[[call:.*]] = call <256 x i1> @llvm.ppc.vsx.lxvp(ptr %[[addr]])
 !LLVMIR:  store <256 x i1> %[[call]], ptr %2, align 32
 
@@ -92,7 +95,8 @@
 
 !CHECK-LABEL: @vec_lxvp_test_u2_
 !LLVMIR:  %[[offset:.*]] = load i16, ptr %1, align 2
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i16 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i16 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i64 %[[offset_ext]]
 !LLVMIR:  %[[call:.*]] = call <256 x i1> @llvm.ppc.vsx.lxvp(ptr %[[addr]])
 !LLVMIR:  store <256 x i1> %[[call]], ptr %2, align 32
 
@@ -105,7 +109,8 @@
 
 !CHECK-LABEL: @vec_lxvp_test_u4_
 !LLVMIR:  %[[offset:.*]] = load i16, ptr %1, align 2
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i16 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i16 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i64 %[[offset_ext]]
 !LLVMIR:  %[[call:.*]] = call <256 x i1> @llvm.ppc.vsx.lxvp(ptr %[[addr]])
 !LLVMIR:  store <256 x i1> %[[call]], ptr %2, align 32
 
@@ -118,7 +123,8 @@
 
 !CHECK-LABEL: @vec_lxvp_test_r4_
 !LLVMIR:  %[[offset:.*]] = load i16, ptr %1, align 2
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i16 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i16 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i64 %[[offset_ext]]
 !LLVMIR:  %[[call:.*]] = call <256 x i1> @llvm.ppc.vsx.lxvp(ptr %[[addr]])
 !LLVMIR:  store <256 x i1> %[[call]], ptr %2, align 32
 
@@ -131,7 +137,8 @@
 
 !CHECK-LABEL: @vec_lxvp_test_r8_
 !LLVMIR:  %[[offset:.*]] = load i16, ptr %1, align 2
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i16 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i16 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i64 %[[offset_ext]]
 !LLVMIR:  %[[call:.*]] = call <256 x i1> @llvm.ppc.vsx.lxvp(ptr %[[addr]])
 !LLVMIR:  store <256 x i1> %[[call]], ptr %2, align 32
 
@@ -144,7 +151,8 @@
 
 !CHECK-LABEL: @vec_lxvp_test_vp_
 !LLVMIR:  %[[offset:.*]] = load i16, ptr %1, align 2
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i16 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i16 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i64 %[[offset_ext]]
 !LLVMIR:  %[[call:.*]] = call <256 x i1> @llvm.ppc.vsx.lxvp(ptr %[[addr]])
 !LLVMIR:  store <256 x i1> %[[call]], ptr %2, align 32
 
@@ -157,7 +165,8 @@
 
 !CHECK-LABEL: @vec_lxvp_test_i2_arr_
 !LLVMIR:  %[[offset:.*]] = load i32, ptr %1, align 4
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i32 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i32 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i64 %[[offset_ext]]
 !LLVMIR:  %[[call:.*]] = call <256 x i1> @llvm.ppc.vsx.lxvp(ptr %[[addr]])
 !LLVMIR:  store <256 x i1> %[[call]], ptr %2, align 32
 
@@ -170,7 +179,8 @@
 
 !CHECK-LABEL: @vec_lxvp_test_i4_arr_
 !LLVMIR:  %[[offset:.*]] = load i32, ptr %1, align 4
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i32 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i32 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i64 %[[offset_ext]]
 !LLVMIR:  %[[call:.*]] = call <256 x i1> @llvm.ppc.vsx.lxvp(ptr %[[addr]])
 !LLVMIR:  store <256 x i1> %[[call]], ptr %2, align 32
 
@@ -183,7 +193,8 @@
 
 !CHECK-LABEL: @vec_lxvp_test_u2_arr_
 !LLVMIR:  %[[offset:.*]] = load i32, ptr %1, align 4
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i32 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i32 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i64 %[[offset_ext]]
 !LLVMIR:  %[[call:.*]] = call <256 x i1> @llvm.ppc.vsx.lxvp(ptr %[[addr]])
 !LLVMIR:  store <256 x i1> %[[call]], ptr %2, align 32
 
@@ -196,7 +207,8 @@
 
 !CHECK-LABEL: @vec_lxvp_test_u4_arr_
 !LLVMIR:  %[[offset:.*]] = load i32, ptr %1, align 4
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i32 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i32 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i64 %[[offset_ext]]
 !LLVMIR:  %[[call:.*]] = call <256 x i1> @llvm.ppc.vsx.lxvp(ptr %[[addr]])
 !LLVMIR:  store <256 x i1> %[[call]], ptr %2, align 32
 
@@ -209,7 +221,8 @@
 
 !CHECK-LABEL: @vec_lxvp_test_r4_arr_
 !LLVMIR:  %[[offset:.*]] = load i32, ptr %1, align 4
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i32 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i32 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i64 %[[offset_ext]]
 !LLVMIR:  %[[call:.*]] = call <256 x i1> @llvm.ppc.vsx.lxvp(ptr %[[addr]])
 !LLVMIR:  store <256 x i1> %[[call]], ptr %2, align 32
 
@@ -222,7 +235,8 @@
 
 !CHECK-LABEL: @vec_lxvp_test_r8_arr_
 !LLVMIR:  %[[offset:.*]] = load i32, ptr %1, align 4
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i32 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i32 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i64 %[[offset_ext]]
 !LLVMIR:  %[[call:.*]] = call <256 x i1> @llvm.ppc.vsx.lxvp(ptr %[[addr]])
 !LLVMIR:  store <256 x i1> %[[call]], ptr %2, align 32
 
@@ -252,7 +266,8 @@
 
 !CHECK-LABEL: @vsx_lxvp_test_i4_
 !LLVMIR:  %[[offset:.*]] = load i16, ptr %1, align 2
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i16 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i16 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i64 %[[offset_ext]]
 !LLVMIR:  %[[call:.*]] = call <256 x i1> @llvm.ppc.vsx.lxvp(ptr %[[addr]])
 !LLVMIR:  store <256 x i1> %[[call]], ptr %2, align 32
 
@@ -265,7 +280,8 @@
 
 !CHECK-LABEL: @vsx_lxvp_test_r8_
 !LLVMIR:  %[[offset:.*]] = load i16, ptr %1, align 2
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i16 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i16 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i64 %[[offset_ext]]
 !LLVMIR:  %[[call:.*]] = call <256 x i1> @llvm.ppc.vsx.lxvp(ptr %[[addr]])
 !LLVMIR:  store <256 x i1> %[[call]], ptr %2, align 32
 
@@ -278,7 +294,8 @@
 
 !CHECK-LABEL: @vsx_lxvp_test_i2_arr_
 !LLVMIR:  %[[offset:.*]] = load i32, ptr %1, align 4
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i32 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i32 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %0, i64 %[[offset_ext]]
 !LLVMIR:  %[[call:.*]] = call <256 x i1> @llvm.ppc.vsx.lxvp(ptr %[[addr]])
 !LLVMIR:  store <256 x i1> %[[call]], ptr %2, align 32
 
@@ -310,7 +327,8 @@
 !CHECK-LABEL: @test_mma_stxvp_i1_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i8, ptr %1, align 1
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i8 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i8 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])
 
 !----------------------
@@ -327,7 +345,8 @@
 !CHECK-LABEL: @test_vec_stxvp_i1_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i8, ptr %1, align 1
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i8 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i8 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])
 
       subroutine test_vec_stxvp_i8(vp, offset, v1)
@@ -353,7 +372,8 @@
 !CHECK-LABEL: @test_vec_stxvp_vi2_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i16, ptr %1, align 2
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i16 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i16 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])
 
       subroutine test_vec_stxvp_vi4(vp, offset, v1)
@@ -366,7 +386,8 @@
 !CHECK-LABEL: @test_vec_stxvp_vi4_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i16, ptr %1, align 2
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i16 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i16 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])
 
       subroutine test_vec_stxvp_vu2(vp, offset, v1)
@@ -379,7 +400,8 @@
 !CHECK-LABEL: @test_vec_stxvp_vu2_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i16, ptr %1, align 2
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i16 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i16 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])
 
       subroutine test_vec_stxvp_vu4(vp, offset, v1)
@@ -392,7 +414,8 @@
 !CHECK-LABEL: @test_vec_stxvp_vu4_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i16, ptr %1, align 2
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i16 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i16 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])
 
       subroutine test_vec_stxvp_vr4(vp, offset, v1)
@@ -405,7 +428,8 @@
 !CHECK-LABEL: @test_vec_stxvp_vr4_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i16, ptr %1, align 2
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i16 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i16 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])
 
       subroutine test_vec_stxvp_vr8(vp, offset, v1)
@@ -418,7 +442,8 @@
 !CHECK-LABEL: @test_vec_stxvp_vr8_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i16, ptr %1, align 2
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i16 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i16 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])
 
       subroutine test_vec_stxvp_vvp(vp, offset, v1)
@@ -431,7 +456,8 @@
 !CHECK-LABEL: @test_vec_stxvp_vvp_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i16, ptr %1, align 2
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i16 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i16 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])
 
       subroutine test_vec_stxvp_vi2_arr(vp, offset, v1)
@@ -444,7 +470,8 @@
 !CHECK-LABEL: @test_vec_stxvp_vi2_arr_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i32, ptr %1, align 4
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i32 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i32 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])
 
       subroutine test_vec_stxvp_vi4_arr(vp, offset, v1)
@@ -457,7 +484,8 @@
 !CHECK-LABEL: @test_vec_stxvp_vi4_arr_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i32, ptr %1, align 4
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i32 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i32 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])
 
       subroutine test_vec_stxvp_vu2_arr(vp, offset, v1)
@@ -470,7 +498,8 @@
 !CHECK-LABEL: @test_vec_stxvp_vu2_arr_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i32, ptr %1, align 4
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i32 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i32 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])
 
       subroutine test_vec_stxvp_vu4_arr(vp, offset, v1)
@@ -496,7 +525,8 @@
 !CHECK-LABEL: @test_vec_stxvp_vr4_arr_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i32, ptr %1, align 4
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i32 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i32 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])
 
       subroutine test_vec_stxvp_vr8_arr(vp, offset, v1)
@@ -509,7 +539,8 @@
 !CHECK-LABEL: @test_vec_stxvp_vr8_arr_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i32, ptr %1, align 4
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i32 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i32 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])
 
       subroutine test_vec_stxvp_vp_arr(vp, offset, v1)
@@ -522,7 +553,8 @@
 !CHECK-LABEL: @test_vec_stxvp_vp_arr_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i32, ptr %1, align 4
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i32 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i32 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])
 
 !----------------------
@@ -539,7 +571,8 @@
 !CHECK-LABEL: @test_vsx_stxvp_i1_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i8, ptr %1, align 1
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i8 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i8 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])
 
       subroutine test_vsx_stxvp_vi2(vp, offset, v1)
@@ -552,7 +585,8 @@
 !CHECK-LABEL: @test_vsx_stxvp_vi2_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i16, ptr %1, align 2
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i16 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i16 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])
 
       subroutine test_vsx_stxvp_vr8_arr(vp, offset, v1)
@@ -565,7 +599,8 @@
 !CHECK-LABEL: @test_vsx_stxvp_vr8_arr_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i32, ptr %1, align 4
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i32 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i32 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])
 
       subroutine test_vsx_stxvp_vp_arr(vp, offset, v1)
@@ -578,5 +613,6 @@
 !CHECK-LABEL: @test_vsx_stxvp_vp_arr_
 !LLVMIR:  %[[vp:.*]] = load <256 x i1>, ptr %0, align 32
 !LLVMIR:  %[[offset:.*]] = load i32, ptr %1, align 4
-!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i32 %[[offset]]
+!LLVMIR:  %[[offset_ext:.*]] = sext i32 %[[offset]] to i64
+!LLVMIR:  %[[addr:.*]] = getelementptr i8, ptr %2, i64 %[[offset_ext]]
 !LLVMIR:  call void @llvm.ppc.vsx.stxvp(<256 x i1> %[[vp]], ptr %[[addr]])

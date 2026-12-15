@@ -19,12 +19,10 @@ define void @test(ptr %p, i64 %a, i32 %b, i32 %c) {
 ; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <8 x i64> [[TMP4]], <8 x i64> [[TMP5]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 6, i32 7>
 ; CHECK-NEXT:    [[TMP7:%.*]] = or <8 x i64> [[TMP2]], [[TMP6]]
 ; CHECK-NEXT:    [[TMP8:%.*]] = or <8 x i64> [[TMP7]], zeroinitializer
-; CHECK-NEXT:    [[TMP9:%.*]] = shufflevector <2 x i64> [[TMP0]], <2 x i64> poison, <8 x i32> poison
-; CHECK-NEXT:    [[TMP10:%.*]] = insertelement <8 x i64> [[TMP9]], i64 [[A]], i64 1
+; CHECK-NEXT:    [[TMP10:%.*]] = shufflevector <2 x i64> [[TMP0]], <2 x i64> poison, <8 x i32> <i32 poison, i32 0, i32 0, i32 0, i32 0, i32 0, i32 poison, i32 0>
 ; CHECK-NEXT:    [[TMP11:%.*]] = insertelement <8 x i64> [[TMP10]], i64 [[ZEXT33]], i64 0
 ; CHECK-NEXT:    [[TMP12:%.*]] = insertelement <8 x i64> [[TMP11]], i64 [[ZEXT1]], i64 6
-; CHECK-NEXT:    [[TMP13:%.*]] = shufflevector <8 x i64> [[TMP12]], <8 x i64> poison, <8 x i32> <i32 0, i32 1, i32 1, i32 1, i32 1, i32 1, i32 6, i32 1>
-; CHECK-NEXT:    [[TMP14:%.*]] = mul <8 x i64> [[TMP13]], <i64 0, i64 0, i64 1, i64 0, i64 0, i64 0, i64 1, i64 1>
+; CHECK-NEXT:    [[TMP14:%.*]] = mul <8 x i64> [[TMP12]], <i64 0, i64 0, i64 1, i64 0, i64 0, i64 0, i64 1, i64 1>
 ; CHECK-NEXT:    [[TMP15:%.*]] = or <8 x i64> [[TMP8]], [[TMP14]]
 ; CHECK-NEXT:    [[TMP16:%.*]] = lshr <8 x i64> [[TMP15]], zeroinitializer
 ; CHECK-NEXT:    [[TMP17:%.*]] = trunc <8 x i64> [[TMP16]] to <8 x i32>

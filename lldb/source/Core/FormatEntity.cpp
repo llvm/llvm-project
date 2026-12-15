@@ -2693,7 +2693,11 @@ void FormatEntity::PrettyPrintFunctionArguments(
     ValueObjectSP var_value_sp(ValueObjectVariable::Create(exe_scope, var_sp));
     StreamString ss;
     llvm::StringRef var_representation;
-    const char *var_name = var_value_sp->GetName().GetCString();
+    // var_value_sp is replaced below, so keep a copy of the name. An unnamed
+    // argument prints as "(null)".
+    const std::string var_name_str = var_value_sp->GetName().str();
+    const char *var_name =
+        var_name_str.empty() ? "(null)" : var_name_str.c_str();
     if (var_value_sp->GetCompilerType().IsValid()) {
       if (exe_scope && exe_scope->CalculateTarget())
         var_value_sp = var_value_sp->GetQualifiedRepresentationIfAvailable(
@@ -2727,7 +2731,7 @@ void FormatEntity::PrettyPrintFunctionArguments(
         out_stream.Printf("%s=%s", var_name, var_representation.str().c_str());
       else
         out_stream.Printf("%s=%s at %s", var_name,
-                          var_value_sp->GetTypeName().GetCString(),
+                          var_value_sp->GetTypeName().c_str(),
                           var_value_sp->GetLocationAsCString());
     } else
       out_stream.Printf("%s=<unavailable>", var_name);
