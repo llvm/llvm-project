@@ -759,14 +759,14 @@ static ExprResult BuiltinDumpStruct(Sema &S, CallExpr *TheCall) {
   }
   QualType Pointee = PtrArgType->getPointeeType();
   const RecordDecl *RD = Pointee->getAsRecordDecl();
+  // An invalid record may have fields of incomplete type, including its own
+  // type, which we cannot walk. It has already been diagnosed.
+  if (RD->isInvalidDecl())
+    return ExprError();
   // Try to instantiate the class template as appropriate; otherwise, access to
   // its data() may lead to a crash.
   if (S.RequireCompleteType(PtrArgResult.get()->getBeginLoc(), Pointee,
                             diag::err_incomplete_type))
-    return ExprError();
-  // An invalid record may have fields of incomplete type, including its own
-  // type, which we cannot walk. It has already been diagnosed.
-  if (RD->isInvalidDecl())
     return ExprError();
   // Second argument is a callable, but we can't fully validate it until we try
   // calling it.
