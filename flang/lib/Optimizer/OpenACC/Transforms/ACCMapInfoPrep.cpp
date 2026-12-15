@@ -553,9 +553,9 @@ static void prepareAllocOp(acc::AllocOp op) {
     counts.push_back(
         arith::ConstantIndexOp::create(builder, op.getLoc(), staticCount));
 
-  auto newAlloc = acc::AllocOp::create(builder, op.getLoc(), op.getType(), ty,
-                                       counts, op.getAsyncOperand(),
-                                       op.getAsyncOnly());
+  auto newAlloc =
+      acc::AllocOp::create(builder, op.getLoc(), op.getType(), ty, counts,
+                           op.getAsyncOperand(), op.getAsyncOnly());
   op.replaceAllUsesWith(newAlloc.getResult());
   op.erase();
 }

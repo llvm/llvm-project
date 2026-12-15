@@ -49,8 +49,8 @@ getTypeSizeAndAlignment(Type ty, ModuleOp module, const DataLayout &dl,
     if (!elemSizeAndAlignment)
       return std::nullopt;
     int64_t alignment = elemSizeAndAlignment->second.getFixedValue();
-    int64_t stride = llvm::alignTo(
-        elemSizeAndAlignment->first.getFixedValue(), alignment);
+    int64_t stride =
+        llvm::alignTo(elemSizeAndAlignment->first.getFixedValue(), alignment);
     int64_t totalSize = stride;
     for (int64_t dim : memrefTy.getShape())
       totalSize *= dim;
