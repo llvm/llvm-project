@@ -2042,7 +2042,9 @@ static SDValue tryRepackByteVector(SDValue Op, SelectionDAG &DAG) {
       case NVPTXISD::PRMT: {
         // Byte extracts may already have been custom-lowered.
         auto *Selector = dyn_cast<ConstantSDNode>(V.getOperand(2));
-        if (!Selector || !isNullConstant(V.getOperand(3)))
+        auto *Mode = dyn_cast<ConstantSDNode>(V.getOperand(3));
+        if (!Selector || !Mode ||
+            Mode->getZExtValue() != NVPTX::PTXPrmtMode::NONE)
           return {V, Byte};
         unsigned SelectedByte = (Selector->getZExtValue() >> (4 * Byte)) & 15;
         if (SelectedByte & 8)
@@ -2053,12 +2055,13 @@ static SDValue tryRepackByteVector(SDValue Op, SelectionDAG &DAG) {
       }
       }
       if (Src.getValueType().isScalableVector() ||
+          Src.getValueSizeInBits().getFixedValue() > 32 ||
           SrcByte >= Src.getValueSizeInBits().getFixedValue() / 8)
         return {V, Byte};
       V = Src;
       Byte = SrcByte;
     }
-    return {};
+    return {V, Byte};
   };
 
   SmallVector<std::pair<SDValue, unsigned>, 4> Bytes;
