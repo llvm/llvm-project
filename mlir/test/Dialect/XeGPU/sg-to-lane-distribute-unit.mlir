@@ -1632,23 +1632,24 @@ gpu.func @vector_broadcast_scalar_to_vector_uniform(%laneid: index) {
 }
 
 // -----
+// Each of the 16 lanes holds 2 of the 32 elements, so the shuffles run across
+// 16 lanes (XOR 1 to 8), not across the dim's extent of 32.
 gpu.module @xevm_module {
 // CHECK-LABEL: gpu.func @vector_multi_reduction_1d_to_scalar
 // CHECK:     %[[SRC:.*]] = "test.some_op"() {{.*}} : () -> vector<32xf32>
 // CHECK:     %[[DIST:.*]] = builtin.unrealized_conversion_cast %[[SRC]] : vector<32xf32> to vector<2xf32>
 // CHECK:     %[[ACC:.*]] = arith.constant 0.000000e+00 : f32
 // CHECK:     %[[LANE_RED:.*]] = vector.reduction <add>, %[[DIST]] : vector<2xf32> into f32
-// CHECK:     %[[SHFL1:.*]], %{{.*}} = gpu.shuffle xor %[[LANE_RED]], %[[C1:.*]], %[[C32:.*]] : f32
+// CHECK:     %[[SHFL1:.*]], %{{.*}} = gpu.shuffle xor %[[LANE_RED]], %[[C1:.*]], %[[WIDTH:.*]] : f32
 // CHECK:     %[[ADD1:.*]] = arith.addf %[[LANE_RED]], %[[SHFL1]] : f32
-// CHECK:     %[[SHFL2:.*]], %{{.*}} = gpu.shuffle xor %[[ADD1]], %[[C2:.*]], %[[C32:.*]] : f32
+// CHECK:     %[[SHFL2:.*]], %{{.*}} = gpu.shuffle xor %[[ADD1]], %[[C2:.*]], %[[WIDTH:.*]] : f32
 // CHECK:     %[[ADD2:.*]] = arith.addf %[[ADD1]], %[[SHFL2]] : f32
-// CHECK:     %[[SHFL3:.*]], %{{.*}} = gpu.shuffle xor %[[ADD2]], %[[C4:.*]], %[[C32:.*]] : f32
+// CHECK:     %[[SHFL3:.*]], %{{.*}} = gpu.shuffle xor %[[ADD2]], %[[C4:.*]], %[[WIDTH:.*]] : f32
 // CHECK:     %[[ADD3:.*]] = arith.addf %[[ADD2]], %[[SHFL3]] : f32
-// CHECK:     %[[SHFL4:.*]], %{{.*}} = gpu.shuffle xor %[[ADD3]], %[[C8:.*]], %[[C32:.*]] : f32
+// CHECK:     %[[SHFL4:.*]], %{{.*}} = gpu.shuffle xor %[[ADD3]], %[[C8:.*]], %[[WIDTH:.*]] : f32
 // CHECK:     %[[ADD4:.*]] = arith.addf %[[ADD3]], %[[SHFL4]] : f32
-// CHECK:     %[[SHFL5:.*]], %{{.*}} = gpu.shuffle xor %[[ADD4]], %[[C16:.*]], %[[C32:.*]] : f32
-// CHECK:     %[[ADD5:.*]] = arith.addf %[[ADD4]], %[[SHFL5]] : f32
-// CHECK:     %[[FINAL:.*]] = arith.addf %[[ADD5]], %[[ACC]] : f32
+// CHECK-NOT: gpu.shuffle
+// CHECK:     %[[FINAL:.*]] = arith.addf %[[ADD4]], %[[ACC]] : f32
 gpu.func @vector_multi_reduction_1d_to_scalar() {
     %src = "test.some_op"()
       : () -> vector<32xf32>
@@ -1890,6 +1891,58 @@ gpu.func @vector_multi_reduction_lane_local_fastmath(%laneid: index) {
     <{
       target_layout = #xegpu.slice<#xegpu.layout<lane_layout = [16, 1], lane_data = [1, 1]>, dims = [1]>
     }> : vector<16xf32>
+  gpu.return
+}
+}
+
+// -----
+// Only 8 lanes hold the reduction dim, each with 4 elements: the shuffles run
+// across those 8 lanes, not across the dim's extent of 32.
+gpu.module @xevm_module {
+// CHECK-LABEL: gpu.func @vector_multi_reduction_lane_data_on_reduction_dim
+// CHECK: %[[RED:.*]] = vector.reduction <maximumf>, %{{.*}} : vector<4xf32> into f32
+// CHECK: %[[S1:.*]], %{{.*}} = gpu.shuffle xor %[[RED]], %{{.*}}, %{{.*}} : f32
+// CHECK: %[[M1:.*]] = arith.maximumf %[[RED]], %[[S1]] : f32
+// CHECK: %[[S2:.*]], %{{.*}} = gpu.shuffle xor %[[M1]], %{{.*}}, %{{.*}} : f32
+// CHECK: %[[M2:.*]] = arith.maximumf %[[M1]], %[[S2]] : f32
+// CHECK: %[[S3:.*]], %{{.*}} = gpu.shuffle xor %[[M2]], %{{.*}}, %{{.*}} : f32
+// CHECK: %[[M3:.*]] = arith.maximumf %[[M2]], %[[S3]] : f32
+// CHECK-NOT: gpu.shuffle
+// CHECK: arith.maximumf %[[M3]], %{{.*}} : f32
+gpu.func @vector_multi_reduction_lane_data_on_reduction_dim(%laneid: index) {
+  %src = arith.constant dense<0.0> : vector<2x32xf32>
+  %acc = arith.constant dense<0.0> : vector<2xf32>
+  %1 = vector.multi_reduction <maximumf>, %src, %acc
+      [1] : vector<2x32xf32> to vector<2xf32>
+  %cl1 = xegpu.convert_layout %1
+    <{
+      target_layout = #xegpu.slice<#xegpu.layout<lane_layout = [2, 8], lane_data = [1, 4]>, dims = [1]>
+    }> : vector<2xf32>
+  gpu.return
+}
+}
+
+// -----
+// The reduced dim 0 holds 2 lanes, and dim 1 with 8 lanes varies faster in the
+// lane id, so the lanes of dim 0 are 8 apart: a single shuffle with XOR 8 over
+// all 16 lanes.
+gpu.module @xevm_module {
+// CHECK-LABEL: gpu.func @vector_multi_reduction_strided_reduction_lanes
+// CHECK: %[[RED:.*]] = vector.reduction <add>, %{{.*}} : vector<16xf32> into f32
+// CHECK-DAG: %[[C8:.*]] = arith.constant 8 : i32
+// CHECK-DAG: %[[C16:.*]] = arith.constant 16 : i32
+// CHECK: %[[S:.*]], %{{.*}} = gpu.shuffle xor %[[RED]], %[[C8]], %[[C16]] : f32
+// CHECK: %[[SUM:.*]] = arith.addf %[[RED]], %[[S]] : f32
+// CHECK-NOT: gpu.shuffle
+// CHECK: arith.addf %[[SUM]], %{{.*}} : f32
+gpu.func @vector_multi_reduction_strided_reduction_lanes(%laneid: index) {
+  %src = arith.constant dense<0.0> : vector<32x8xf32>
+  %acc = arith.constant dense<0.0> : vector<8xf32>
+  %1 = vector.multi_reduction <add>, %src, %acc [0] : vector<32x8xf32> to vector<8xf32>
+  %cl1 = xegpu.convert_layout %1
+    <{
+      target_layout = #xegpu.slice<#xegpu.layout<lane_layout = [2, 8], lane_data = [1, 1]>, dims = [0]>
+    }> : vector<8xf32>
   gpu.return
 }
 }

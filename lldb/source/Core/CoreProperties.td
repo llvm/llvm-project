@@ -103,6 +103,10 @@ let Definition = "modulelist_index_cache_type", Path = "symbols.lldb-index-cache
     Global,
     DefaultTrue,
     Desc<"Cache the symbol tables of modules read out of process memory, for improved performance in subsequent debug sessions.">;
+  def IndexCacheTypeMemoryModuleHeaderBytes: Property<"memory-module-header-bytes", "Boolean">,
+    Global,
+    DefaultTrue,
+    Desc<"Cache the header bytes (e.g. the Mach-O header and load commands) of modules read out of process memory, for improved performance in subsequent debug sessions.">;
 }
 
 let Definition = "modulelist_experimental", Path = "symbols.experimental" in {
@@ -110,6 +114,14 @@ let Definition = "modulelist_experimental", Path = "symbols.experimental" in {
     Global,
     DefaultFalse,
     Desc<"Use TypeSystemClike to model C/C++/Objective-C types in LLDB.">;
+  def TypeSystemClangThreadSafety: Property<"typesystem-clang-thread-safety", "Boolean">,
+    Global,
+    DefaultFalse,
+    Desc<"Guard all accesses to Clang-based type systems with a lock, "
+         "which allows them to be used from several threads at the same time "
+         "(e.g., when evaluating expressions in several targets that share the same modules). "
+         "When this setting is enabled, the Objective-C runtime is not loaded "
+         "for live processes, so Objective-C types and expressions don't work.">;
 }
 
 let Definition = "diagnostics", Path = "diagnostics" in {

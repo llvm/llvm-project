@@ -90,6 +90,7 @@ TEST(RuntimeLibcallsTest, DefaultRuntimeLibraries) {
       RTLIB::RuntimeLibrary::llvm_client_runtime,
       RTLIB::RuntimeLibrary::unwind};
   const RTLIB::RuntimeLibrary AMDGPULibs[] = {
+      RTLIB::RuntimeLibrary::clang_rt_asan,
       RTLIB::RuntimeLibrary::compiler_rt_profile};
   const RTLIB::RuntimeLibrary SPIRVLibs[] = {RTLIB::RuntimeLibrary::libc};
 

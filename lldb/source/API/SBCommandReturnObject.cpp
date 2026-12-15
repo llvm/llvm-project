@@ -18,9 +18,9 @@
 #include "lldb/Core/StructuredDataImpl.h"
 #include "lldb/Host/File.h"
 #include "lldb/Interpreter/CommandReturnObject.h"
-#include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/Instrumentation.h"
 #include "lldb/Utility/Status.h"
+#include "lldb/Utility/StringPool.h"
 #include "lldb/lldb-forward.h"
 #include <utility>
 
@@ -93,22 +93,22 @@ SBCommandReturnObject::operator bool() const {
 const char *SBCommandReturnObject::GetCommand() {
   LLDB_INSTRUMENT_VA(this);
 
-  ConstString output(ref().GetCommand());
-  return output.AsCString(/*value_if_empty*/ "");
+  return StringPool::GetSystemPool().Intern(ref().GetCommand());
 }
 
 const char *SBCommandReturnObject::GetOutput() {
   LLDB_INSTRUMENT_VA(this);
 
-  ConstString output(ref().GetOutputString());
-  return output.AsCString(/*value_if_empty*/ "");
+  const char *output =
+      StringPool::GetSystemPool().Intern(ref().GetOutputString());
+  // Without an output stream there is no string to intern.
+  return output ? output : "";
 }
 
 const char *SBCommandReturnObject::GetError() {
   LLDB_INSTRUMENT_VA(this);
 
-  ConstString output(ref().GetErrorString());
-  return output.AsCString(/*value_if_empty*/ "");
+  return StringPool::GetSystemPool().Intern(ref().GetErrorString());
 }
 
 SBStructuredData SBCommandReturnObject::GetErrorData() {

@@ -660,8 +660,9 @@ static Address applyNonVirtualAndVirtualOffset(
   mlir::Type charPtrType =
       cgf.getBuilder().getPointerTo(cgf.uInt8Ty, addr.getAddressSpace());
   mlir::Value charPtr = cgf.getBuilder().createBitcast(ptr, charPtrType);
-  mlir::Value adjusted = cir::PtrStrideOp::create(
-      cgf.getBuilder(), loc, charPtrType, charPtr, baseOffset);
+  mlir::Value adjusted =
+      cir::PtrStrideOp::create(cgf.getBuilder(), loc, charPtrType, charPtr,
+                               baseOffset, /*in_bounds=*/true);
   ptr = cgf.getBuilder().createBitcast(adjusted, ptr.getType());
 
   // If we have a virtual component, the alignment of the result will
@@ -722,8 +723,9 @@ void CIRGenFunction::initializeVTablePointer(mlir::Location loc,
   auto vtablePtr =
       cir::VTableGetVPtrOp::create(builder, loc, classAddr.getPointer());
   Address vtableField = Address(vtablePtr, classAddr.getAlignment());
-  builder.createStore(loc, vtableAddressPoint, vtableField);
-  assert(!cir::MissingFeatures::tbaaVTablePtr());
+  cir::StoreOp store =
+      builder.createStore(loc, vtableAddressPoint, vtableField);
+  decorateOperationWithTBAA(store, cgm.getTBAAVTablePtrAccessInfo());
   assert(!cir::MissingFeatures::createInvariantGroup());
 }
 
@@ -1026,7 +1028,7 @@ void CIRGenFunction::emitCXXAggrConstructorCall(
   // (signalled by a valid endOfInit), our loop body will keep that cleanup's
   // upper bound up to date, so we don't need a separate per-element
   // partial-destruction region on the cir::ArrayCtor op.
-  bool needsPartialArrayCleanup = getLangOpts().Exceptions &&
+  bool needsPartialArrayCleanup = shouldEmitEHCleanup() &&
                                   !ctor->getParent()->hasTrivialDestructor() &&
                                   !endOfInit.isValid();
 
@@ -1604,8 +1606,8 @@ mlir::Value CIRGenFunction::getVTablePtr(mlir::Location loc, Address thisAddr,
       cir::VTableGetVPtrOp::create(builder, loc, thisAddr.getPointer());
   Address vtablePtrAddr = Address(vtablePtr, thisAddr.getAlignment());
 
-  auto vtable = builder.createLoad(loc, vtablePtrAddr);
-  assert(!cir::MissingFeatures::tbaaVTablePtr());
+  cir::LoadOp vtable = builder.createLoad(loc, vtablePtrAddr);
+  decorateOperationWithTBAA(vtable, cgm.getTBAAVTablePtrAccessInfo());
 
   if (cgm.getCodeGenOpts().OptimizationLevel > 0 &&
       cgm.getCodeGenOpts().StrictVTablePointers) {

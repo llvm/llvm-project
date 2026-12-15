@@ -33,6 +33,7 @@ include "mlir/Interfaces/MemorySlotInterfaces.td"
 include "mlir/Interfaces/SideEffectInterfaces.td"
 include "mlir/Interfaces/TilingInterface.td"
 include "mlir/Interfaces/ValueBoundsOpInterface.td"
+include "mlir/Dialect/Bufferization/IR/AllocationOpInterface.td"
 include "mlir/Dialect/Bufferization/IR/BufferizableOpInterface.td"
 include "mlir/Dialect/Bufferization/IR/BufferizationTypeInterfaces.td"
 
@@ -2191,10 +2192,10 @@ def MixedVResultOp3 : TEST_PatternOp<"mixed_variadic_out3",
     OpBuilder<(ins "::mlir::IntegerAttr":$count),
     [{
       auto i32Type = $_builder.getIntegerType(32);
-      $_state.addTypes(i32Type); // $output1
+      $_state.addTypes(i32Type); // $$output1
       SmallVector<Type, 4> types(count.getInt(), i32Type);
-      $_state.addTypes(types); // $output2
-      $_state.addTypes(types); // $output3
+      $_state.addTypes(types); // $$output2
+      $_state.addTypes(types); // $$output3
       $_state.addAttribute("count", count);
     }]>
   ];
@@ -4836,6 +4837,20 @@ def TestAllocWithMultipleResults : TEST_Op<"alloc_with_multiple_results"> {
   let assemblyFormat = [{
      attr-dict `:` type($index) `,` type($memref)
   }];
+}
+
+def TestAllocBufferOp : TEST_Op<"alloc_buffer",
+    [DeclareOpInterfaceMethods<AllocationOpInterface, ["buildDealloc"]>]> {
+  let summary = "An allocation operation other than `memref.alloc`";
+  let results = (outs Res<AnyMemRef, "", [MemAlloc]>:$memref);
+  let assemblyFormat = "attr-dict `:` type($memref)";
+}
+
+def TestDeallocBufferOp : TEST_Op<"dealloc_buffer"> {
+  let summary = "Frees a buffer of a test allocation operation";
+  let arguments = (ins Arg<Bufferization_BufferLikeTypeInterface, "",
+                           [MemFree]>:$memref);
+  let assemblyFormat = "$memref attr-dict `:` type($memref)";
 }
 
 //===----------------------------------------------------------------------===//

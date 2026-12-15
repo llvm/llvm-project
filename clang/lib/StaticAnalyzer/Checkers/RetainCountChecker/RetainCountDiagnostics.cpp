@@ -337,9 +337,7 @@ annotateConsumedSummaryMismatch(const ExplodedNode *N,
   std::string sbuf;
   llvm::raw_string_ostream os(sbuf);
   ArrayRef<const ParmVarDecl *> Parameters = Call->parameters();
-  for (unsigned I=0; I < Call->getNumArgs() && I < Parameters.size(); ++I) {
-    const ParmVarDecl *PVD = Parameters[I];
-
+  for (auto [I, PVD] : enumerate(Parameters.take_front(Call->getNumArgs()))) {
     if (!PVD->hasAttr<OSConsumedAttr>())
       continue;
 

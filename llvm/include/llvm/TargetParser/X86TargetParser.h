@@ -110,6 +110,7 @@ enum CPUKind {
   CK_Pantherlake,
   CK_Wildcatlake,
   CK_Novalake,
+  CK_Razorlake,
   CK_Sierraforest,
   CK_Grandridge,
   CK_Graniterapids,

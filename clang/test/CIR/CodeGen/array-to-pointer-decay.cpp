@@ -20,11 +20,11 @@ void incomplete_array_temporary(long x) {
 // LLVM-LABEL: define {{.*}} void @_Z26incomplete_array_temporaryl
 // LLVM:         %[[TMP:.*]] = alloca [1 x i32], align 4
 // LLVM:         store i32 {{.*}}, ptr {{.*}}, align 4
-// LLVM-NEXT:    %[[DECAY:.*]] = getelementptr i32, ptr %[[TMP]], i32 0
+// LLVM-NEXT:    %[[DECAY:.*]] = getelementptr i8, ptr %[[TMP]], i64 0
 // LLVM-NEXT:    call void @{{.*}}(ptr noundef %[[DECAY]])
 
 // OGCG-LABEL: define {{.*}} void @_Z26incomplete_array_temporaryl
 // OGCG:         %[[TMP:.*]] = alloca [1 x i32], align 4
 // OGCG:         store i32 {{.*}}, ptr %[[TMP]], align 4
-// OGCG-NEXT:    %[[DECAY:.*]] = getelementptr inbounds [0 x i32], ptr %[[TMP]], i64 0, i64 0
+// OGCG-NEXT:    %[[DECAY:.*]] = getelementptr inbounds i8, ptr %[[TMP]], i64 0
 // OGCG-NEXT:    call void @{{.*}}(ptr noundef %[[DECAY]])
