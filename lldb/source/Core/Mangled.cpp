@@ -22,9 +22,10 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 
+#include <array>
+#include <atomic>
 #include <mutex>
 #include <optional>
-#include <vector>
 
 using namespace lldb_private;
 
@@ -36,9 +37,11 @@ struct RegisteredManglingScheme {
   /// If set, a name that starts with one of the prefixes must also match.
   Mangled::ManglingSchemeMatcher matches = nullptr;
   lldb::LanguageType language = lldb::eLanguageTypeUnknown;
-  bool active = false;
+  std::atomic<bool> active = false;
 };
 
+/// The mangling schemes that language plugins registered, which Mangled uses
+/// to recognize mangled names.
 class ManglingSchemeRegistry {
 public:
   Mangled::ManglingScheme Register(llvm::ArrayRef<llvm::StringRef> prefixes,
@@ -49,14 +52,26 @@ public:
   Mangled::ManglingScheme Find(llvm::StringRef name) const;
 
 private:
+  llvm::ArrayRef<RegisteredManglingScheme> GetSchemes() const {
+    return llvm::ArrayRef(m_schemes).take_front(
+        m_num_schemes.load(std::memory_order_acquire));
+  }
+
   /// Returns the index of \p scheme in m_schemes, if it was registered.
-  /// Requires m_mutex.
   std::optional<size_t> GetIndex(Mangled::ManglingScheme scheme) const;
 
-  mutable std::mutex m_mutex;
+  /// Serializes Register() and Unregister().
+  std::mutex m_mutex;
   /// Indexed by scheme - eFirstRegisteredManglingScheme. Unregistered schemes
   /// are kept, so that registering them again returns the same scheme.
-  std::vector<RegisteredManglingScheme> m_schemes;
+  std::array<RegisteredManglingScheme,
+             Mangled::g_num_mangling_schemes -
+                 Mangled::eFirstRegisteredManglingScheme>
+      m_schemes;
+  /// The number of slots of m_schemes in use. A slot is filled in before it is
+  /// counted, and only its active flag changes after that, so lookups can read
+  /// the counted slots without m_mutex.
+  std::atomic<size_t> m_num_schemes = 0;
 };
 } // namespace
 
@@ -93,25 +108,25 @@ ManglingSchemeRegistry::Register(llvm::ArrayRef<llvm::StringRef> prefixes,
                                  lldb::LanguageType language,
                                  Mangled::ManglingSchemeMatcher matches) {
   std::lock_guard<std::mutex> guard(m_mutex);
-  auto it =
-      llvm::find_if(m_schemes, [&](const RegisteredManglingScheme &scheme) {
-        return scheme.language == language && scheme.matches == matches &&
-               llvm::equal(scheme.prefixes, prefixes);
-      });
-  const size_t index = std::distance(m_schemes.begin(), it);
+  llvm::ArrayRef<RegisteredManglingScheme> schemes = GetSchemes();
+  auto it = llvm::find_if(schemes, [&](const RegisteredManglingScheme &scheme) {
+    return scheme.language == language && scheme.matches == matches &&
+           llvm::equal(scheme.prefixes, prefixes);
+  });
+  const size_t index = std::distance(schemes.begin(), it);
 
-  if (it == m_schemes.end()) {
-    const bool full = Mangled::eFirstRegisteredManglingScheme + index >=
-                      Mangled::g_num_mangling_schemes;
+  if (it == schemes.end()) {
+    const bool full = index >= m_schemes.size();
     assert(!full && "too many mangling schemes");
     if (full)
       return Mangled::eManglingSchemeNone;
-    assert(!OverlapsActiveScheme(prefixes, m_schemes) &&
+    assert(!OverlapsActiveScheme(prefixes, schemes) &&
            "mangling scheme prefixes overlap");
-    RegisteredManglingScheme &scheme = m_schemes.emplace_back();
+    RegisteredManglingScheme &scheme = m_schemes[index];
     scheme.prefixes.assign(prefixes.begin(), prefixes.end());
     scheme.matches = matches;
     scheme.language = language;
+    m_num_schemes.store(index + 1, std::memory_order_release);
   }
   m_schemes[index].active = true;
   return SchemeForIndex(index);
@@ -122,7 +137,7 @@ ManglingSchemeRegistry::GetIndex(Mangled::ManglingScheme scheme) const {
   if (scheme < Mangled::eFirstRegisteredManglingScheme)
     return std::nullopt;
   size_t index = scheme - Mangled::eFirstRegisteredManglingScheme;
-  if (index >= m_schemes.size())
+  if (index >= GetSchemes().size())
     return std::nullopt;
   return index;
 }
@@ -135,7 +150,6 @@ void ManglingSchemeRegistry::Unregister(Mangled::ManglingScheme scheme) {
 
 lldb::LanguageType
 ManglingSchemeRegistry::GetLanguage(Mangled::ManglingScheme scheme) const {
-  std::lock_guard<std::mutex> guard(m_mutex);
   if (std::optional<size_t> index = GetIndex(scheme))
     return m_schemes[*index].language;
   return lldb::eLanguageTypeUnknown;
@@ -143,15 +157,14 @@ ManglingSchemeRegistry::GetLanguage(Mangled::ManglingScheme scheme) const {
 
 Mangled::ManglingScheme
 ManglingSchemeRegistry::Find(llvm::StringRef name) const {
-  std::lock_guard<std::mutex> guard(m_mutex);
-  for (auto [index, scheme] : llvm::enumerate(m_schemes)) {
-    if (!scheme.active ||
+  for (auto [index, scheme] : llvm::enumerate(GetSchemes())) {
+    // Relaxed is enough: GetSchemes() already made the slot's fields visible.
+    if (!scheme.active.load(std::memory_order_relaxed) ||
         !llvm::any_of(scheme.prefixes, [&](llvm::StringRef prefix) {
           return name.starts_with(prefix);
         }))
       continue;
-    // Prefixes don't overlap, so no other scheme can match the name. The
-    // matcher runs under the lock, so it must not use the registry.
+    // Prefixes don't overlap, so no other scheme can match the name.
     if (scheme.matches && !scheme.matches(name))
       return Mangled::eManglingSchemeNone;
     return SchemeForIndex(index);
