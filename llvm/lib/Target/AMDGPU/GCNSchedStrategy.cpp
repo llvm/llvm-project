@@ -1391,9 +1391,8 @@ bool PreRARematStage::initGCNSchedStage() {
     return false;
 
   // Set up "spilling targets" for all regions.
-  const Function &F = MF.getFunction();
-  unsigned MaxSGPRs = ST.getMaxNumSGPRs(F);
-  unsigned MaxVGPRs = ST.getMaxNumVGPRs(F);
+  unsigned MaxSGPRs = ST.getMaxNumSGPRs(MF);
+  unsigned MaxVGPRs = ST.getMaxNumVGPRs(MF);
 
   const unsigned VGPRBlockSize = MFI.getDynamicVGPRBlockSize();
   bool HasVectorRegisterExcess = false;
