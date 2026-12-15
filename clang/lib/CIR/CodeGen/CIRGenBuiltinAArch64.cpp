@@ -1253,7 +1253,13 @@ static mlir::Value emitCommonNeonBuiltinExpr(
     ops[0] = cgf.getBuilder().createBitcast(loc, ops[0], dTy);
     return cgf.getBuilder().createIntCast(ops[0], ty);
   }
-  case NEON::BI__builtin_neon_vmovn_v:
+  case NEON::BI__builtin_neon_vmovn_v: {
+    cir::VectorType qTy =
+        cgf.getBuilder().getExtendedOrTruncatedElementVectorType(
+            vTy, /*isExtended=*/true, !usgn);
+    ops[0] = cgf.getBuilder().createBitcast(ops[0], qTy);
+    return cgf.getBuilder().createIntCast(ops[0], vTy);
+  }
   case NEON::BI__builtin_neon_vmull_v:
   case NEON::BI__builtin_neon_vpadal_v:
   case NEON::BI__builtin_neon_vpadalq_v:
