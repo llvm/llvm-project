@@ -20,6 +20,7 @@
 #include "SLPVectorizer/SLPCompatibilityAnalysis.h"
 #include "SLPVectorizer/SLPCostAnalysis.h"
 #include "SLPVectorizer/SLPMemoryUtils.h"
+#include "SLPVectorizer/SLPOperandReordering.h"
 #include "SLPVectorizer/SLPReductionUtils.h"
 #include "SLPVectorizer/SLPShuffleAnalysis.h"
 #include "SLPVectorizer/SLPTypeUtils.h"
@@ -873,340 +874,6 @@ public:
   };
   friend struct DenseMapInfo<EdgeInfo>;
 
-  /// A helper class used for scoring candidates for two consecutive lanes.
-  class LookAheadHeuristics {
-    const TargetLibraryInfo &TLI;
-    const DataLayout &DL;
-    ScalarEvolution &SE;
-    const BoUpSLP &R;
-    int NumLanes; // Total number of lanes (aka vectorization factor).
-    int MaxLevel; // The maximum recursion depth for accumulating score.
-
-  public:
-    LookAheadHeuristics(const TargetLibraryInfo &TLI, const DataLayout &DL,
-                        ScalarEvolution &SE, const BoUpSLP &R, int NumLanes,
-                        int MaxLevel)
-        : TLI(TLI), DL(DL), SE(SE), R(R), NumLanes(NumLanes),
-          MaxLevel(MaxLevel) {}
-
-    // The hard-coded scores listed here are not very important, though it shall
-    // be higher for better matches to improve the resulting cost. When
-    // computing the scores of matching one sub-tree with another, we are
-    // basically counting the number of values that are matching. So even if all
-    // scores are set to 1, we would still get a decent matching result.
-    // However, sometimes we have to break ties. For example we may have to
-    // choose between matching loads vs matching opcodes. This is what these
-    // scores are helping us with: they provide the order of preference. Also,
-    // this is important if the scalar is externally used or used in another
-    // tree entry node in the different lane.
-
-    /// Loads from consecutive memory addresses, e.g. load(A[i]), load(A[i+1]).
-    static constexpr int ScoreConsecutiveLoads = 40;
-    /// The same load multiple times. This should have a better score than
-    /// `ScoreSplat` because it in x86 for a 2-lane vector we can represent it
-    /// with `movddup (%reg), xmm0` which has a throughput of 0.5 versus 0.5 for
-    /// a vector load and 1.0 for a broadcast.
-    static constexpr int ScoreSplatLoads = 30;
-    /// Loads from reversed memory addresses, e.g. load(A[i+1]), load(A[i]).
-    static constexpr int ScoreReversedLoads = 30;
-    /// A load candidate for masked gather.
-    static constexpr int ScoreMaskedGatherCandidate = 10;
-    /// ExtractElementInst from same vector and consecutive indexes.
-    static constexpr int ScoreConsecutiveExtracts = 40;
-    /// ExtractElementInst from same vector and reversed indices.
-    static constexpr int ScoreReversedExtracts = 30;
-    /// Constants.
-    static constexpr int ScoreConstants = 15;
-    /// Same constants.
-    static constexpr int ScoreSameConstants = 17;
-    /// Instructions with the same opcode.
-    static constexpr int ScoreSameOpcode = 20;
-    /// Instructions with alt opcodes (e.g, add + sub).
-    static constexpr int ScoreAltOpcodes = 10;
-    /// Identical instructions (a.k.a. splat or broadcast).
-    static constexpr int ScoreSplat = 10;
-    /// Matching with an undef is preferable to failing.
-    static constexpr int ScoreUndef = 10;
-    /// Score for failing to find a decent match.
-    static constexpr int ScoreFail = 0;
-    /// Score if all users are vectorized.
-    static constexpr int ScoreAllUserVectorized = 10;
-
-    /// \returns the score of placing \p V1 and \p V2 in consecutive lanes.
-    /// \p U1 and \p U2 are the users of \p V1 and \p V2.
-    /// Also, checks if \p V1 and \p V2 are compatible with instructions in \p
-    /// MainAltOps.
-    int getShallowScore(Value *V1, Value *V2, Instruction *U1, Instruction *U2,
-                        ArrayRef<Value *> MainAltOps) const {
-      if (!isValidElementType(V1->getType(), R.Opts.slp_revec) ||
-          !isValidElementType(V2->getType(), R.Opts.slp_revec))
-        return LookAheadHeuristics::ScoreFail;
-
-      if (V1 == V2) {
-        if (isa<LoadInst>(V1)) {
-          // Retruns true if the users of V1 and V2 won't need to be extracted.
-          auto AllUsersAreInternal = [U1, U2, this](Value *V1, Value *V2) {
-            // Bail out if we have too many uses to save compilation time.
-            if (V1->hasNUsesOrMore(UsesLimit) || V2->hasNUsesOrMore(UsesLimit))
-              return false;
-
-            auto AllUsersVectorized = [U1, U2, this](Value *V) {
-              return llvm::all_of(V->users(), [U1, U2, this](Value *U) {
-                return U == U1 || U == U2 || R.isVectorized(U);
-              });
-            };
-            return AllUsersVectorized(V1) && AllUsersVectorized(V2);
-          };
-          // A broadcast of a load can be cheaper on some targets.
-          if (R.TTI->isLegalBroadcastLoad(V1->getType(),
-                                          ElementCount::getFixed(NumLanes)) &&
-              ((int)V1->getNumUses() == NumLanes ||
-               AllUsersAreInternal(V1, V2)))
-            return LookAheadHeuristics::ScoreSplatLoads;
-        }
-        if (isa<UndefValue>(V1))
-          return LookAheadHeuristics::ScoreUndef;
-        if (isConstant(V1))
-          return LookAheadHeuristics::ScoreSameConstants;
-        return LookAheadHeuristics::ScoreSplat;
-      }
-
-      auto CheckSameEntryOrFail = [&]() {
-        if (ArrayRef<TreeEntry *> TEs1 = R.getTreeEntries(V1); !TEs1.empty()) {
-          SmallPtrSet<TreeEntry *, 4> Set(llvm::from_range, TEs1);
-          if (ArrayRef<TreeEntry *> TEs2 = R.getTreeEntries(V2);
-              !TEs2.empty() &&
-              any_of(TEs2, [&](TreeEntry *E) { return Set.contains(E); }))
-            return LookAheadHeuristics::ScoreSplatLoads;
-        }
-        return LookAheadHeuristics::ScoreFail;
-      };
-
-      auto *LI1 = dyn_cast<LoadInst>(V1);
-      auto *LI2 = dyn_cast<LoadInst>(V2);
-      if (LI1 && LI2) {
-        if (LI1->getParent() != LI2->getParent() || !LI1->isSimple() ||
-            !LI2->isSimple())
-          return CheckSameEntryOrFail();
-
-        std::optional<int64_t> Dist = R.getPointersDiff(
-            LI1->getType(), LI1->getPointerOperand(), LI2->getType(),
-            LI2->getPointerOperand(), DL, SE, /*StrictCheck=*/true);
-        if (!Dist || *Dist == 0) {
-          if (getUnderlyingObject(LI1->getPointerOperand()) ==
-                  getUnderlyingObject(LI2->getPointerOperand()) &&
-              R.TTI->isLegalMaskedGather(
-                  getWidenedType(LI1->getType(), NumLanes), LI1->getAlign()))
-            return LookAheadHeuristics::ScoreMaskedGatherCandidate;
-          return CheckSameEntryOrFail();
-        }
-        // The distance is too large - still may be profitable to use masked
-        // loads/gathers.
-        if (std::abs(*Dist) > NumLanes / 2)
-          return LookAheadHeuristics::ScoreMaskedGatherCandidate;
-        // This still will detect consecutive loads, but we might have "holes"
-        // in some cases. It is ok for non-power-2 vectorization and may produce
-        // better results. It should not affect current vectorization.
-        return (*Dist > 0) ? LookAheadHeuristics::ScoreConsecutiveLoads
-                           : LookAheadHeuristics::ScoreReversedLoads;
-      }
-
-      auto *C1 = dyn_cast<Constant>(V1);
-      auto *C2 = dyn_cast<Constant>(V2);
-      if (C1 && C2)
-        return LookAheadHeuristics::ScoreConstants;
-
-      // Consider constants and buildvector compatible.
-      if ((C1 && isa<InsertElementInst>(V2)) ||
-          (C2 && isa<InsertElementInst>(V1)))
-        return LookAheadHeuristics::ScoreSameOpcode;
-
-      // Extracts from consecutive indexes of the same vector better score as
-      // the extracts could be optimized away.
-      Value *EV1;
-      ConstantInt *Ex1Idx;
-      if (match(V1, m_ExtractElt(m_Value(EV1), m_ConstantInt(Ex1Idx)))) {
-        // Undefs are always profitable for extractelements.
-        // Compiler can easily combine poison and extractelement <non-poison> or
-        // undef and extractelement <poison>. But combining undef +
-        // extractelement <non-poison-but-may-produce-poison> requires some
-        // extra operations.
-        if (isa<UndefValue>(V2))
-          return (isa<PoisonValue>(V2) || isUndefVector(EV1).all())
-                     ? LookAheadHeuristics::ScoreConsecutiveExtracts
-                     : LookAheadHeuristics::ScoreSameOpcode;
-        Value *EV2 = nullptr;
-        ConstantInt *Ex2Idx = nullptr;
-        if (match(V2,
-                  m_ExtractElt(m_Value(EV2), m_CombineOr(m_ConstantInt(Ex2Idx),
-                                                         m_Undef())))) {
-          // Undefs are always profitable for extractelements.
-          if (!Ex2Idx)
-            return LookAheadHeuristics::ScoreConsecutiveExtracts;
-          if (isUndefVector(EV2).all() && EV2->getType() == EV1->getType())
-            return LookAheadHeuristics::ScoreConsecutiveExtracts;
-          if (EV2 == EV1 && isa<FixedVectorType>(EV1->getType())) {
-            // Out-of-range indices produce poison, which is as profitable as
-            // undefs.
-            unsigned NumElts = getNumElements(EV1->getType());
-            if (Ex1Idx->uge(NumElts) || Ex2Idx->uge(NumElts))
-              return LookAheadHeuristics::ScoreConsecutiveExtracts;
-            int Idx1 = Ex1Idx->getZExtValue();
-            int Idx2 = Ex2Idx->getZExtValue();
-            int Dist = Idx2 - Idx1;
-            // The distance is too large - still may be profitable to use
-            // shuffles.
-            if (std::abs(Dist) == 0)
-              return LookAheadHeuristics::ScoreSplat;
-            if (std::abs(Dist) > NumLanes / 2)
-              return LookAheadHeuristics::ScoreSameOpcode;
-            return (Dist > 0) ? LookAheadHeuristics::ScoreConsecutiveExtracts
-                              : LookAheadHeuristics::ScoreReversedExtracts;
-          }
-          return LookAheadHeuristics::ScoreAltOpcodes;
-        }
-        return CheckSameEntryOrFail();
-      }
-
-      auto *I1 = dyn_cast<Instruction>(V1);
-      auto *I2 = dyn_cast<Instruction>(V2);
-      if (I1 && I2) {
-        if (I1->getParent() != I2->getParent())
-          return CheckSameEntryOrFail();
-        Value *V;
-        Value *Cond;
-        // ZExt i1 to something must be considered same opcode for select i1
-        // cmp, x, y
-        // Required to better match the transformation after
-        // BoUpSLP::matchesInversedZExtSelect analysis.
-        if ((match(I1, m_ZExt(m_Value(V))) &&
-             match(I2, m_Select(m_Value(Cond), m_Value(), m_Value())) &&
-             V->getType() == Cond->getType()) ||
-            (match(I2, m_ZExt(m_Value(V))) &&
-             match(I1, m_Select(m_Value(Cond), m_Value(), m_Value())) &&
-             V->getType() == Cond->getType()))
-          return LookAheadHeuristics::ScoreSameOpcode;
-        SmallVector<Value *, 4> Ops(MainAltOps);
-        Ops.push_back(I1);
-        Ops.push_back(I2);
-        InstructionsState S = getSameOpcode(Ops, TLI);
-        // Note: Only consider instructions with <= 2 operands to avoid
-        // complexity explosion.
-        if (S &&
-            (S.getMainOp()->getNumOperands() <= 2 || !MainAltOps.empty() ||
-             !S.isAltShuffle()) &&
-            all_of(make_isa_range<Instruction>(Ops), [&S](Instruction *I) {
-              return I->getNumOperands() == S.getMainOp()->getNumOperands() ||
-                     (S.getOpcode() == Instruction::ICmp && isa<TruncInst>(I));
-            }))
-          return S.isAltShuffle() ? LookAheadHeuristics::ScoreAltOpcodes
-                                  : LookAheadHeuristics::ScoreSameOpcode;
-      }
-
-      if (I1 && isa<PoisonValue>(V2))
-        return LookAheadHeuristics::ScoreSameOpcode;
-
-      if (isa<UndefValue>(V2))
-        return LookAheadHeuristics::ScoreUndef;
-
-      return CheckSameEntryOrFail();
-    }
-
-    /// Go through the operands of \p LHS and \p RHS recursively until
-    /// MaxLevel, and return the cummulative score. \p U1 and \p U2 are
-    /// the users of \p LHS and \p RHS (that is \p LHS and \p RHS are operands
-    /// of \p U1 and \p U2), except at the beginning of the recursion where
-    /// these are set to nullptr.
-    ///
-    /// For example:
-    /// \verbatim
-    ///  A[0]  B[0]  A[1]  B[1]  C[0] D[0]  B[1] A[1]
-    ///     \ /         \ /         \ /        \ /
-    ///      +           +           +          +
-    ///     G1          G2          G3         G4
-    /// \endverbatim
-    /// The getScoreAtLevelRec(G1, G2) function will try to match the nodes at
-    /// each level recursively, accumulating the score. It starts from matching
-    /// the additions at level 0, then moves on to the loads (level 1). The
-    /// score of G1 and G2 is higher than G1 and G3, because {A[0],A[1]} and
-    /// {B[0],B[1]} match with LookAheadHeuristics::ScoreConsecutiveLoads, while
-    /// {A[0],C[0]} has a score of LookAheadHeuristics::ScoreFail.
-    /// Please note that the order of the operands does not matter, as we
-    /// evaluate the score of all profitable combinations of operands. In
-    /// other words the score of G1 and G4 is the same as G1 and G2. This
-    /// heuristic is based on ideas described in:
-    ///   Look-ahead SLP: Auto-vectorization in the presence of commutative
-    ///   operations, CGO 2018 by Vasileios Porpodas, Rodrigo C. O. Rocha,
-    ///   Luís F. W. Góes
-    int getScoreAtLevelRec(Value *LHS, Value *RHS, Instruction *U1,
-                           Instruction *U2, int CurrLevel,
-                           ArrayRef<Value *> MainAltOps) const {
-
-      // Get the shallow score of V1 and V2.
-      int ShallowScoreAtThisLevel =
-          getShallowScore(LHS, RHS, U1, U2, MainAltOps);
-
-      // If reached MaxLevel,
-      //  or if V1 and V2 are not instructions,
-      //  or if they are SPLAT,
-      //  or if they are not consecutive,
-      //  or if profitable to vectorize loads or extractelements, early return
-      //  the current cost.
-      auto *I1 = dyn_cast<Instruction>(LHS);
-      auto *I2 = dyn_cast<Instruction>(RHS);
-      if (CurrLevel == MaxLevel || !(I1 && I2) || I1 == I2 ||
-          ShallowScoreAtThisLevel == LookAheadHeuristics::ScoreFail ||
-          (((isa<LoadInst>(I1) && isa<LoadInst>(I2)) ||
-            (I1->getNumOperands() > 2 && I2->getNumOperands() > 2) ||
-            (isa<ExtractElementInst>(I1) && isa<ExtractElementInst>(I2))) &&
-           ShallowScoreAtThisLevel))
-        return ShallowScoreAtThisLevel;
-      assert(I1 && I2 && "Should have early exited.");
-
-      // Contains the I2 operand indexes that got matched with I1 operands.
-      SmallSet<unsigned, 4> Op2Used;
-
-      // Recursion towards the operands of I1 and I2. We are trying all possible
-      // operand pairs, and keeping track of the best score.
-      if (I1->getNumOperands() != I2->getNumOperands())
-        return LookAheadHeuristics::ScoreSameOpcode;
-      for (unsigned OpIdx1 = 0, NumOperands1 = I1->getNumOperands();
-           OpIdx1 != NumOperands1; ++OpIdx1) {
-        // Try to pair op1I with the best operand of I2.
-        int MaxTmpScore = 0;
-        unsigned MaxOpIdx2 = 0;
-        bool FoundBest = false;
-        // If I2 is commutative try all combinations.
-        unsigned FromIdx = isCommutative(I2) ? 0 : OpIdx1;
-        unsigned ToIdx = isCommutative(I2)
-                             ? I2->getNumOperands()
-                             : std::min(I2->getNumOperands(), OpIdx1 + 1);
-        assert(FromIdx <= ToIdx && "Bad index");
-        for (unsigned OpIdx2 = FromIdx; OpIdx2 != ToIdx; ++OpIdx2) {
-          // Skip operands already paired with OpIdx1.
-          if (Op2Used.count(OpIdx2))
-            continue;
-          // Recursively calculate the cost at each level
-          int TmpScore =
-              getScoreAtLevelRec(I1->getOperand(OpIdx1), I2->getOperand(OpIdx2),
-                                 I1, I2, CurrLevel + 1, {});
-          // Look for the best score.
-          if (TmpScore > LookAheadHeuristics::ScoreFail &&
-              TmpScore > MaxTmpScore) {
-            MaxTmpScore = TmpScore;
-            MaxOpIdx2 = OpIdx2;
-            FoundBest = true;
-          }
-        }
-        if (FoundBest) {
-          // Pair {OpIdx1, MaxOpIdx2} was found to be best. Never revisit it.
-          Op2Used.insert(MaxOpIdx2);
-          ShallowScoreAtThisLevel += MaxTmpScore;
-        }
-      }
-      return ShallowScoreAtThisLevel;
-    }
-  };
   /// A helper data structure to hold the operands of a vector of instructions.
   /// This supports a fixed vector length for all operand vectors.
   class VLOperands {
@@ -1409,8 +1076,13 @@ public:
     int getLookAheadScore(Value *LHS, Value *RHS, ArrayRef<Value *> MainAltOps,
                           int Lane, unsigned OpIdx, unsigned Idx,
                           bool &IsUsed, const SmallBitVector &UsedLanes) {
-      LookAheadHeuristics LookAhead(TLI, DL, SE, R, getNumLanes(),
-                                    R.Opts.slp_max_look_ahead_depth);
+      auto IsVectorized = [&](const Value *V) { return R.isVectorized(V); };
+      auto ShareTreeEntry = [&](const Value *LHS, const Value *RHS) {
+        return R.shareTreeEntry(LHS, RHS);
+      };
+      LookAheadHeuristics LookAhead(
+          R.getLookAheadContext(IsVectorized, ShareTreeEntry), getNumLanes(),
+          R.Opts.slp_max_look_ahead_depth);
       // Keep track of the instruction stack as we recurse into the operands
       // during the look-ahead score exploration.
       int Score =
@@ -2099,8 +1771,13 @@ public:
   std::pair<std::optional<int>, int>
   findBestRootPair(ArrayRef<std::pair<Value *, Value *>> Candidates,
                    int Limit = LookAheadHeuristics::ScoreFail) const {
-    LookAheadHeuristics LookAhead(*TLI, *DL, *SE, *this, /*NumLanes=*/2,
-                                  Opts.slp_max_root_look_ahead_depth);
+    auto IsVectorized = [&](const Value *V) { return this->isVectorized(V); };
+    auto ShareTreeEntry = [&](const Value *LHS, const Value *RHS) {
+      return this->shareTreeEntry(LHS, RHS);
+    };
+    LookAheadHeuristics LookAhead(
+        getLookAheadContext(IsVectorized, ShareTreeEntry),
+        /*NumLanes=*/2, Opts.slp_max_root_look_ahead_depth);
     int BestScore = Limit;
     std::optional<int> Index;
     for (int I : seq<int>(0, Candidates.size())) {
@@ -2383,6 +2060,23 @@ public:
   uint64_t getLoopNestScale(const Loop *L);
 
 private:
+  /// Returns true if both values occur in the same tree entry.
+  bool shareTreeEntry(const Value *LHS, const Value *RHS) const {
+    ArrayRef<TreeEntry *> Entries = getTreeEntries(LHS);
+    if (Entries.empty())
+      return false;
+    SmallPtrSet<TreeEntry *, 4> Set(llvm::from_range, Entries);
+    return any_of(getTreeEntries(RHS),
+                  [&](TreeEntry *E) { return Set.contains(E); });
+  }
+
+  LookAheadHeuristics::Context getLookAheadContext(
+      function_ref<bool(const Value *)> IsVectorized,
+      function_ref<bool(const Value *, const Value *)> ShareTreeEntry) const {
+    return {*TLI,           *DL,           *SE, *TTI, Cache, IsVectorized,
+            ShareTreeEntry, Opts.slp_revec};
+  }
+
   /// \returns the scale of the given tree entry to the loop iteration.
   /// \p Scalar is the scalar value from the entry, if using the parent for the
   /// external use.
@@ -11437,10 +11131,9 @@ class InstructionsCompatibilityAnalysis {
             int &Score) {
           auto Res = R.findBestRootPair(Candidates);
           Score = Res.second;
-          IsConst =
-              Res.second == BoUpSLP::LookAheadHeuristics::ScoreConstants &&
-              isConstant(Candidates[Res.first.value_or(0)].first) &&
-              isConstant(Candidates[Res.first.value_or(0)].second);
+          IsConst = Res.second == LookAheadHeuristics::ScoreConstants &&
+                    isConstant(Candidates[Res.first.value_or(0)].first) &&
+                    isConstant(Candidates[Res.first.value_or(0)].second);
           if (IsConst) {
             // Check if there are splat candidates and consider them better
             // option.
@@ -11450,8 +11143,8 @@ class InstructionsCompatibilityAnalysis {
                 Res.first = Idx;
                 IsConst = false;
                 Score = isa<LoadInst>(Candidates[Res.first.value_or(0)].first)
-                            ? BoUpSLP::LookAheadHeuristics::ScoreSplatLoads
-                            : BoUpSLP::LookAheadHeuristics::ScoreSplat;
+                            ? LookAheadHeuristics::ScoreSplatLoads
+                            : LookAheadHeuristics::ScoreSplat;
                 break;
               }
             }
@@ -11538,12 +11231,12 @@ class InstructionsCompatibilityAnalysis {
         return false;
       // Original combination score is better.
       if (((Score > SecondScore ||
-            (Score <= BoUpSLP::LookAheadHeuristics::ScoreAltOpcodes &&
+            (Score <= LookAheadHeuristics::ScoreAltOpcodes &&
              Score == SecondScore)) &&
            IsOriginalBetter) ||
           (IsSecondOriginalBetter &&
            (SecondScore > Score ||
-            (Score <= BoUpSLP::LookAheadHeuristics::ScoreAltOpcodes &&
+            (Score <= LookAheadHeuristics::ScoreAltOpcodes &&
              Score == SecondScore))))
         return false;
     }
