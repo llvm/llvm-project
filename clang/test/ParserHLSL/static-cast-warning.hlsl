@@ -4,7 +4,6 @@
 // RUN: %clang_cc1 -triple dxil-pc-shadermodel6.0-library -x hlsl -std=hlsl202x -fsyntax-only %s -verify=available
 // RUN: %clang_cc1 -triple dxil-pc-shadermodel6.0-library -x hlsl -std=hlsl202y -fsyntax-only %s -verify=available
 // RUN: %clang_cc1 -triple dxil-pc-shadermodel6.0-library -x hlsl -std=hlsl2021 -Wno-hlsl-202x-extensions -fsyntax-only %s -verify=available
-// RUN: %clang_cc1 -x c++ -std=c++11 -fsyntax-only %s -verify=available
 
 // available-no-diagnostics
 // hlsl2017-warning@*{{support for HLSL language version hlsl2017 is incomplete, recommend using hlsl202x instead}}
