@@ -3550,10 +3550,16 @@ bool debugging() {
 
 **Description**:
 
-The builtin makes a distinct observation at run time on each call, even if its
-result is unused. Sequenced calls to this builtin retain their relative order. See
-[`llvm.is.debugging.enabled`](https://llvm.org/docs/LangRef.html#llvm-is-debugging-enabled).
-The query runs without calling the operating system or a runtime library.
+The `__builtin_is_debugging_enabled()` builtin returns whether debugging is
+enabled at the point of the call. The result may differ between calls. This
+builtin takes no arguments, produces a `bool` result, and is not a constant
+expression. It is lowered to the
+[`llvm.is.debugging.enabled`](https://llvm.org/docs/LangRef.html#llvm-is-debugging-enabled)
+intrinsic.
+
+The builtin queries microarchitectural state. It does not detect whether
+debugging is enabled by other means, including those that depend on the
+operating system or runtime libraries. Any such fallback is up to the user.
 
 Check whether the builtin is available for the current compilation target with
 `__has_builtin(__builtin_is_debugging_enabled)`. Calling it on an unsupported
