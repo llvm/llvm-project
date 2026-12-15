@@ -6517,117 +6517,6 @@ Sema::ConvertArgumentsForCall(CallExpr *Call, Expr *Fn,
   return false;
 }
 
-namespace {
-class CoroutineSuspendPointDetector
-    : public ConstEvaluatedExprVisitor<CoroutineSuspendPointDetector> {
-  using Base = ConstEvaluatedExprVisitor<CoroutineSuspendPointDetector>;
-
-public:
-  bool Suspends = false;
-
-  CoroutineSuspendPointDetector(const ASTContext &Ctx) : Base(Ctx) {}
-
-  void Visit(const Expr *E) {
-    if (!E || Suspends)
-      return;
-    Base::Visit(E);
-  }
-
-  void VisitCoawaitExpr(const CoawaitExpr *E) { Suspends = true; }
-  void VisitCoyieldExpr(const CoyieldExpr *E) { Suspends = true; }
-  void VisitDependentCoawaitExpr(const DependentCoawaitExpr *E) {
-    Suspends = true;
-  }
-};
-} // namespace
-
-static bool isWin32InAllocaRecord(ASTContext &Context, QualType Ty) {
-  const llvm::Triple &Triple = Context.getTargetInfo().getTriple();
-  if (Triple.getArch() != llvm::Triple::x86 || !Triple.isOSWindows() ||
-      !Context.getTargetInfo().getCXXABI().isMicrosoft())
-    return false;
-
-  const CXXRecordDecl *RD = Ty->getAsCXXRecordDecl();
-  if (!RD || !RD->isCompleteDefinition() || RD->isDependentType() ||
-      RD->canPassInRegisters())
-    return false;
-
-  TypeInfo Info = Context.getTypeInfo(Context.getCanonicalTagType(RD));
-  return !(Info.isAlignRequired() && Info.Align > 4);
-}
-
-static bool callArgsHaveCoroutineSuspend(Sema &S, ArrayRef<Expr *> Args) {
-  if (!S.getCurFunction() || !S.getCurFunction()->isCoroutine())
-    return false;
-  for (const Expr *A : Args) {
-    if (!A)
-      continue;
-    CoroutineSuspendPointDetector Detector(S.Context);
-    Detector.Visit(A);
-    if (Detector.Suspends)
-      return true;
-  }
-  return false;
-}
-
-static ExprResult wrapDeferredInAllocaArg(Sema &S,
-                                          const InitializedEntity &ParamEntity,
-                                          Expr *Init) {
-  QualType UnqualTy = ParamEntity.getType().getUnqualifiedType();
-  ExprResult Materialized = S.CreateMaterializeTemporaryExpr(
-      UnqualTy, Init, /*BoundToLvalueReference=*/false);
-  if (Materialized.isInvalid())
-    return ExprError();
-
-  ExprResult Move = S.PerformCopyInitialization(ParamEntity, SourceLocation(),
-                                                Materialized.get());
-  if (Move.isInvalid())
-    return ExprError();
-
-  Expr *Inner = Move.get();
-  if (auto *BTE = dyn_cast<CXXBindTemporaryExpr>(Inner))
-    Inner = BTE->getSubExpr();
-  if (auto *CE = dyn_cast<CXXConstructExpr>(Inner)) {
-    CE->setDeferredArgMove(true);
-    CE->setElidable(false);
-  }
-  return Move;
-}
-
-static ExprResult
-initializeDeferredInAllocaArg(Sema &S, const InitializedEntity &ParamEntity,
-                              Expr *Arg, bool IsListInitialization = false,
-                              bool AllowExplicit = false) {
-  QualType UnqualTy = ParamEntity.getType().getUnqualifiedType();
-  InitializedEntity TempEntity =
-      InitializedEntity::InitializeTemporary(UnqualTy);
-  ExprResult Init = S.PerformCopyInitialization(
-      TempEntity, SourceLocation(), Arg, IsListInitialization, AllowExplicit);
-  if (Init.isInvalid())
-    return ExprError();
-  return wrapDeferredInAllocaArg(S, ParamEntity, Init.get());
-}
-
-static bool usesWin32InAlloca(ASTContext &Context,
-                              const FunctionProtoType *Proto,
-                              unsigned FirstParam, ArrayRef<Expr *> Args) {
-  CallingConv ExplicitCC = Proto->getExtInfo().getCC();
-  if (ExplicitCC == CC_Swift || ExplicitCC == CC_SwiftAsync)
-    return false;
-  unsigned NumParams = Proto->getNumParams();
-  for (unsigned i = FirstParam; i < NumParams; ++i) {
-    if (isWin32InAllocaRecord(Context, Proto->getParamType(i)))
-      return true;
-  }
-  if (Proto->isVariadic()) {
-    for (size_t i = NumParams - FirstParam; i < Args.size(); ++i) {
-      if (Args[i] && isWin32InAllocaRecord(Context, Args[i]->getType()))
-        return true;
-    }
-  }
-  return false;
-}
-
 bool Sema::GatherArgumentsForCall(SourceLocation CallLoc, FunctionDecl *FDecl,
                                   const FunctionProtoType *Proto,
                                   unsigned FirstParam, ArrayRef<Expr *> Args,
@@ -6635,8 +6524,7 @@ bool Sema::GatherArgumentsForCall(SourceLocation CallLoc, FunctionDecl *FDecl,
                                   VariadicCallType CallType, bool AllowExplicit,
                                   bool IsListInitialization) {
   unsigned NumParams = Proto->getNumParams();
-  bool DeferInAlloca = callArgsHaveCoroutineSuspend(*this, Args) &&
-                       usesWin32InAlloca(Context, Proto, FirstParam, Args);
+  bool DeferInAlloca = callNeedsCoroutineInAllocaDefer(Proto, FirstParam, Args);
   bool Invalid = false;
   size_t ArgIx = 0;
   // Continue to check argument types (even if we have too few/many args).
@@ -6698,9 +6586,9 @@ bool Sema::GatherArgumentsForCall(SourceLocation CallLoc, FunctionDecl *FDecl,
       }
 
       ExprResult ArgE =
-          (DeferInAlloca && isWin32InAllocaRecord(Context, ProtoArgType))
-              ? initializeDeferredInAllocaArg(
-                    *this, Entity, Arg, IsListInitialization, AllowExplicit)
+          DeferInAlloca
+              ? PerformCoroutineInAllocaArgInit(
+                    Entity, Arg, IsListInitialization, AllowExplicit)
               : PerformCopyInitialization(Entity, SourceLocation(), Arg,
                                           IsListInitialization, AllowExplicit);
       if (ArgE.isInvalid())
@@ -6715,10 +6603,9 @@ bool Sema::GatherArgumentsForCall(SourceLocation CallLoc, FunctionDecl *FDecl,
         return true;
 
       Arg = ArgExpr.getAs<Expr>();
-      if (DeferInAlloca && isWin32InAllocaRecord(Context, ProtoArgType)) {
-        InitializedEntity Entity = InitializedEntity::InitializeParameter(
-            Context, Param, ProtoArgType);
-        ExprResult Wrapped = wrapDeferredInAllocaArg(*this, Entity, Arg);
+      if (DeferInAlloca) {
+        ExprResult Wrapped =
+            WrapCoroutineInAllocaDefaultArg(Param, ProtoArgType, Arg);
         if (Wrapped.isInvalid())
           return true;
         Arg = Wrapped.getAs<Expr>();
@@ -6753,22 +6640,10 @@ bool Sema::GatherArgumentsForCall(SourceLocation CallLoc, FunctionDecl *FDecl,
     } else {
       for (Expr *A : Args.slice(ArgIx)) {
         ExprResult Arg = DefaultVariadicArgumentPromotion(A, CallType, FDecl);
+        if (!Arg.isInvalid() && DeferInAlloca)
+          Arg = WrapCoroutineInAllocaVariadicArg(Arg.get());
         Invalid |= Arg.isInvalid();
-        if (!Arg.isInvalid()) {
-          Expr *E = Arg.get();
-          if (DeferInAlloca && isWin32InAllocaRecord(Context, E->getType())) {
-            InitializedEntity ArgEntity =
-                InitializedEntity::InitializeTemporary(
-                    E->getType().getUnqualifiedType());
-            ExprResult Wrapped =
-                initializeDeferredInAllocaArg(*this, ArgEntity, E);
-            if (Wrapped.isInvalid())
-              Invalid = true;
-            else
-              E = Wrapped.get();
-          }
-          AllArgs.push_back(E);
-        }
+        AllArgs.push_back(Arg.get());
       }
     }
 
