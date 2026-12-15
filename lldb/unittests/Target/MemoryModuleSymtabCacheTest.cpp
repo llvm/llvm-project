@@ -1189,6 +1189,10 @@ TEST_F(MemoryModuleSymtabCacheTest,
             nullptr);
   EXPECT_TRUE(symtab->AreSymbolsLoaded());
   EXPECT_EQ(symtab->GetNumSymbols(), 0u);
+  std::optional<Symtab::DeferredLoadStats> stats =
+      symtab->GetDeferredLoadStats();
+  ASSERT_TRUE(stats);
+  EXPECT_EQ(stats->matched_name, "foo");
   EXPECT_EQ(GetCacheFiles("-bloomfilter-"), paths);
   EXPECT_TRUE(GetCacheFiles("-symtab-").empty());
 

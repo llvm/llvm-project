@@ -175,6 +175,139 @@ class ModuleCacheBloomFilterTestcase(TestBase):
 
     @no_debug_info_test
     @skipIfWindows
+    def test_deferred_load_statistics(self):
+        # A deferred load can happen at any time, on any thread, so "statistics
+        # dump" says what it cost, and where and why it happened.
+        module = self.create_module()
+        self.assertGreater(module.GetNumSymbols(), 0)
+        stats = self.get_stats()
+        self.assertNotIn("symbolTableDeferredLoad", self.get_a_out_stats(stats))
+        self.assertEqual(stats["totalSymbolTablesDeferred"], 0)
+        self.assertEqual(stats["totalDeferredSymbolTableLoads"], 0)
+
+        module = None
+        self.delete_target()
+        module = self.create_module()
+        stats = self.get_stats()
+        self.assertEqual(
+            self.get_a_out_stats(stats)["symbolTableDeferredLoad"]["loaded"], False
+        )
+        self.assertEqual(stats["totalSymbolTablesDeferred"], 1)
+        self.assertEqual(stats["totalDeferredSymbolTableLoads"], 0)
+        self.assertNotIn("slowestDeferredSymbolTableLoad", stats)
+
+        self.assertEqual(module.FindSymbols("bloom_filter_test_function").GetSize(), 1)
+        stats = self.get_stats()
+        deferred_load = self.get_a_out_stats(stats)["symbolTableDeferredLoad"]
+        self.assertEqual(deferred_load["loaded"], True)
+        self.assertEqual(deferred_load["reason"], "PrepareForNameLookup")
+        self.assertEqual(deferred_load["matchedName"], "bloom_filter_test_function")
+        self.assertGreaterEqual(deferred_load["time"], deferred_load["lockWaitTime"])
+        self.assertGreaterEqual(deferred_load["lockWaitTime"], 0)
+        # The symbol table cache has the name indexes too, so none were built.
+        self.assertEqual(deferred_load["indexTime"], 0)
+        self.assertNotEqual(deferred_load["thread"], "")
+        self.assertEqual(stats["totalSymbolTablesDeferred"], 0)
+        self.assertEqual(stats["totalDeferredSymbolTableLoads"], 1)
+        self.assertEqual(
+            stats["totalDeferredSymbolTableLoadTime"], deferred_load["time"]
+        )
+        self.assertEqual(
+            stats["totalDeferredSymbolTableIndexTime"], deferred_load["indexTime"]
+        )
+        slowest = stats["slowestDeferredSymbolTableLoad"]
+        self.assertTrue(slowest["path"].endswith("a.out"), slowest["path"])
+        self.assertEqual(slowest["reason"], "PrepareForNameLookup")
+        self.assertEqual(slowest["time"], deferred_load["time"])
+        self.assertEqual(slowest["indexTime"], deferred_load["indexTime"])
+
+        # For other loads, the reason is the function that needed the symbols.
+        module = None
+        self.delete_target()
+        module = self.create_module()
+        self.expect(
+            "image lookup -r -s bloom_filter_test_func",
+            substrs=["bloom_filter_test_function"],
+        )
+        deferred_load = self.get_a_out_stats()["symbolTableDeferredLoad"]
+        self.assertEqual(deferred_load["loaded"], True)
+        self.assertEqual(
+            deferred_load["reason"], "AppendSymbolIndexesMatchingRegExAndType"
+        )
+        self.assertNotIn("matchedName", deferred_load)
+
+    @no_debug_info_test
+    @skipIfWindows
+    def test_deferred_load_statistics_totals(self):
+        # "statistics dump" adds up every deferred load and says which was the
+        # slowest, so check that against several modules' own numbers.
+        # Without the symbol table cache, the lookup after a deferred load
+        # builds the name indexes, which is what "indexTime" is for.
+        self.runCmd("settings set symbols.lldb-index-cache.type.symtab false")
+        exes = ["a.out", "b.out", "c.out"]
+        for exe in exes[1:]:
+            self.build(dictionary={"EXE": exe})
+
+        def create_modules():
+            target = self.createTestTarget(load_dependent_modules=False)
+            modules = [target.GetModuleAtIndex(0)]
+            for exe in exes[1:]:
+                module = target.AddModule(self.getBuildArtifact(exe), None, None)
+                self.assertTrue(module.IsValid(), exe)
+                modules.append(module)
+            return modules
+
+        def lookup(modules):
+            for module in modules:
+                self.assertEqual(
+                    module.FindSymbols("bloom_filter_test_function").GetSize(), 1
+                )
+
+        # Building the name indexes saves the Bloom filters.
+        modules = create_modules()
+        lookup(modules)
+        self.assertEqual(
+            len(glob.glob(os.path.join(self.cache_dir, "llvmcache-*bloomfilter*"))),
+            len(exes),
+        )
+
+        modules = None
+        self.delete_target()
+        modules = create_modules()
+        self.assertEqual(self.get_stats()["totalSymbolTablesDeferred"], len(exes))
+        lookup(modules)
+        stats = self.get_stats()
+        loads = []
+        for exe in exes:
+            for module in stats["modules"]:
+                if module["path"].endswith(exe):
+                    loads.append((module["path"], module["symbolTableDeferredLoad"]))
+        self.assertEqual(len(loads), len(exes))
+        for _, load in loads:
+            self.assertEqual(load["loaded"], True)
+            self.assertGreater(load["time"], 0)
+            self.assertGreater(load["indexTime"], 0)
+        self.assertEqual(stats["totalDeferredSymbolTableLoads"], len(exes))
+        self.assertAlmostEqual(
+            stats["totalDeferredSymbolTableLoadTime"],
+            sum(load["time"] for _, load in loads),
+            places=9,
+        )
+        self.assertAlmostEqual(
+            stats["totalDeferredSymbolTableIndexTime"],
+            sum(load["indexTime"] for _, load in loads),
+            places=9,
+        )
+        # The slowest load is the one that kept a thread waiting the longest,
+        # counting the name indexing that a name lookup does next.
+        path, slowest = max(loads, key=lambda p: p[1]["time"] + p[1]["indexTime"])
+        reported = stats["slowestDeferredSymbolTableLoad"]
+        self.assertEqual(reported["path"], path)
+        self.assertEqual(reported["time"], slowest["time"])
+        self.assertEqual(reported["indexTime"], slowest["indexTime"])
+
+    @no_debug_info_test
+    @skipIfWindows
     @skipIfRemote
     def test_undefined_symbol_not_in_filter(self):
         # printf is defined by libc and a.out only calls it, see test().

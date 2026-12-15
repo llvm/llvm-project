@@ -40,11 +40,13 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/DJB.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/FormatVariadic.h"
+#include "llvm/Support/Threading.h"
 
 using namespace lldb;
 using namespace lldb_private;
@@ -370,6 +372,8 @@ void Symtab::InitNameIndexes() {
   if (m_name_indexes_computed)
     return;
 
+  const bool first_build = !m_name_indexes_ever_built;
+  m_name_indexes_ever_built = true;
   m_name_indexes_computed = true;
   // The module can be gone by the time of a deferred load. Hold it, as the
   // timer adds to its statistics when destroyed.
@@ -378,6 +382,7 @@ void Symtab::InitNameIndexes() {
   if (module_sp)
     elapsed.emplace(module_sp->GetSymtabIndexTime());
   LLDB_SCOPED_TIMER();
+  const auto start = std::chrono::steady_clock::now();
 
   // Collect all loaded language plugins.
   std::vector<Language *> languages;
@@ -503,6 +508,11 @@ void Symtab::InitNameIndexes() {
 
   if (m_pending_bloom_filter)
     SavePendingBloomFilter();
+
+  if (first_build && m_deferred_load_stats && m_deferred_load_stats->loaded)
+    m_deferred_load_stats->index_time =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - start)
+            .count();
 }
 
 void Symtab::RegisterMangledNameEntry(
@@ -1758,6 +1768,9 @@ bool Symtab::LoadBloomFilterFromCache() {
   m_deferred_language_plugins_hash = plugins_hash;
   m_deferred_bloom_filter_cache = cache;
   m_deferred_symtab_cache_file = std::move(symtab_cache_file);
+  // SymtabSourcesChanged() can defer the same symbols again.
+  if (!m_deferred_load_stats)
+    m_deferred_load_stats.emplace();
   m_symbols_loaded = false;
   return true;
 }
@@ -1972,11 +1985,13 @@ void Symtab::LoadDeferredSymbols(const char *caller,
   // module's mutex, like ObjectFileMachO::ParseSymtab() calling
   // Module::ResolveFileAddress(), and code that holds it calls into the symbol
   // table, like Module::GetNumCompileUnits() into HasSourceFiles().
+  const auto start = std::chrono::steady_clock::now();
   ModuleSP module_sp = m_objfile->GetModule();
   std::unique_lock<std::recursive_mutex> module_guard;
   if (module_sp)
     module_guard = LockModuleForDeferredLoad(*module_sp);
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
+  const auto locked = std::chrono::steady_clock::now();
   // Another thread might have loaded the symbols while we waited, or this one
   // is loading them and the object file called back in.
   if (m_symbols_loaded || IsLoadingSymbolsOnThisThread())
@@ -2110,6 +2125,27 @@ void Symtab::LoadDeferredSymbols(const char *caller,
   } else if (sources_changed && rebuild_bloom_filter) {
     SaveBloomFilterToCache();
   }
+
+  if (m_deferred_load_stats) {
+    using Seconds = std::chrono::duration<double>;
+    m_deferred_load_stats->loaded = true;
+    m_deferred_load_stats->time =
+        Seconds(std::chrono::steady_clock::now() - start).count();
+    m_deferred_load_stats->lock_wait_time = Seconds(locked - start).count();
+    m_deferred_load_stats->reason = caller;
+    m_deferred_load_stats->matched_name = matched_name.str();
+    llvm::SmallString<64> thread_name;
+    llvm::get_thread_name(thread_name);
+    m_deferred_load_stats->thread =
+        thread_name.empty()
+            ? llvm::formatv("thread {0:x}", llvm::get_threadid()).str()
+            : thread_name.str().str();
+  }
+}
+
+std::optional<Symtab::DeferredLoadStats> Symtab::GetDeferredLoadStats() const {
+  std::lock_guard<std::recursive_mutex> guard(m_mutex);
+  return m_deferred_load_stats;
 }
 
 void Symtab::ClearDeferredBloomFilter() {
@@ -2404,6 +2440,7 @@ bool Symtab::Decode(const DataExtractor &data, lldb::offset_t *offset_ptr) {
       }
     }
     m_name_indexes_computed = true;
+    m_name_indexes_ever_built = true;
   }
   m_has_debug_map = has_debug_map;
   m_has_source_files = has_source_files;

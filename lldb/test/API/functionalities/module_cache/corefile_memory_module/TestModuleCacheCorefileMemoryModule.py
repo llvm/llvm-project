@@ -2,6 +2,7 @@
 are not saved in the LLDB index cache, but their Bloom filters are."""
 
 import glob
+import json
 import os
 import shutil
 import lldb
@@ -136,5 +137,16 @@ class ModuleCacheCorefileMemoryModuleTestCase(TestBase):
         self.assertTrue(
             exe_module.GetSymtabState() & lldb.eSymtabStateParsedFromObjectFile
         )
+        return_obj = lldb.SBCommandReturnObject()
+        self.ci.HandleCommand("statistics dump", return_obj, False)
+        stats = json.loads(return_obj.GetOutput())
+        a_out_stats = [
+            module
+            for module in stats["modules"]
+            if module["path"].endswith("a.out")
+            and module["uuid"] == exe_module.GetUUIDString()
+        ]
+        self.assertEqual(len(a_out_stats), 1)
+        self.assertTrue(a_out_stats[0]["symbolTableDeferredLoad"]["loaded"])
         # Still no symbol table in the index cache.
         self.assertEqual(len(self.get_cache_files("a.out")), 0)
