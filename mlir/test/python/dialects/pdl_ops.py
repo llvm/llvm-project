@@ -286,6 +286,125 @@ def test_operation_results():
 
 
 # CHECK: module  {
+# CHECK:   pdl.pattern @operation_in_block : benefit(1)  {
+# CHECK:     %0 = operation "test.parent"
+# CHECK:     %1 = region 0 of %0
+# CHECK:     %2 = block 0 of %1
+# CHECK:     %3 = operation "test.inner"  in %2
+# CHECK:     rewrite %3 with "rewriter"
+# CHECK:   }
+# CHECK: }
+@constructAndPrintInModule
+def test_operation_in_block():
+    pattern = PatternOp(1, "operation_in_block")
+    with InsertionPoint(pattern.body):
+        parent = OperationOp(name="test.parent")
+        region = RegionOp(parent, 0)
+        block = BlockOp(region, 0)
+        root = OperationOp(name="test.inner", parentBlock=block)
+        RewriteOp(root, name="rewriter")
+
+
+# CHECK: module  {
+# CHECK:   pdl.pattern @region_empty : benefit(1)  {
+# CHECK:     %0 = operation "test.if"
+# CHECK:     %1 = region 1 of %0 empty
+# CHECK:     rewrite %0 with "rewriter"(%1 : !pdl.region)
+# CHECK:   }
+# CHECK: }
+@constructAndPrintInModule
+def test_region_empty():
+    pattern = PatternOp(1, "region_empty")
+    with InsertionPoint(pattern.body):
+        root = OperationOp(name="test.if")
+        empty_region = RegionOp(root, 1, empty=True)
+        RewriteOp(root, name="rewriter", args=[empty_region])
+
+
+# CHECK: module  {
+# CHECK:   pdl.pattern @block_args_and_constraints : benefit(1)  {
+# CHECK:     %0 = type : i32
+# CHECK:     %1 = operation "test.container"
+# CHECK:     %2 = region 0 of %1
+# CHECK:     %3 = block 0 of %2 args(2)
+# CHECK:     %4 = block_arg 0 of %3
+# CHECK:     %5 = block_arg 1 of %3 : %0
+# CHECK:     %6 = block 1 of %2 args(at_least 1)
+# CHECK:     %7 = block_args of %6
+# CHECK:     %8 = block_args 1 of %6 -> !pdl.range<value>
+# CHECK:     rewrite %1 with "rewriter"(%4, %5, %7, %8 : !pdl.value, !pdl.value, !pdl.range<value>, !pdl.range<value>)
+# CHECK:   }
+# CHECK: }
+@constructAndPrintInModule
+def test_block_args_and_constraints():
+    value_range = RangeType.get(ValueType.get())
+    pattern = PatternOp(1, "block_args_and_constraints")
+    with InsertionPoint(pattern.body):
+        ty = TypeOp(IntegerType.get_signless(32))
+        root = OperationOp(name="test.container")
+        reg = RegionOp(root, 0)
+        blk0 = BlockOp(reg, 0, argCount=2)
+        arg0 = BlockArgOp(blk0, 0)
+        arg1 = BlockArgOp(blk0, 1, valueType=ty)
+        blk1 = BlockOp(reg, 1, argCount=1, argCountAtLeast=True)
+        all_args = BlockArgsOp(value_range, blk1)
+        rest_args = BlockArgsOp(value_range, blk1, index=1)
+        RewriteOp(root, name="rewriter", args=[arg0, arg1, all_args, rest_args])
+
+
+# CHECK: module  {
+# CHECK:   pdl.pattern @move_block_and_take_region : benefit(1)  {
+# CHECK:     %0 = operation "test.container"
+# CHECK:     %1 = region 0 of %0
+# CHECK:     %2 = block 0 of %1
+# CHECK:     %3 = block 1 of %1
+# CHECK:     rewrite %0  {
+# CHECK:       move_block %3 before %2
+# CHECK:       %4 = operation "test.wrapper"  regions(1)
+# CHECK:       %5 = region 0 of %4
+# CHECK:       take_region %1 before %5
+# CHECK:       replace %0 with %4
+# CHECK:     }
+# CHECK:   }
+# CHECK: }
+@constructAndPrintInModule
+def test_move_block_and_take_region():
+    pattern = PatternOp(1, "move_block_and_take_region")
+    with InsertionPoint(pattern.body):
+        root = OperationOp(name="test.container")
+        src_reg = RegionOp(root, 0)
+        blk0 = BlockOp(src_reg, 0)
+        blk1 = BlockOp(src_reg, 1)
+        rew = RewriteOp(root)
+        with InsertionPoint(rew.add_body()):
+            MoveBlockOp(blk1, blk0)
+            wrapper = OperationOp(name="test.wrapper", regionCount=1)
+            dst_reg = RegionOp(wrapper, 0)
+            TakeRegionOp(src_reg, dst_reg)
+            ReplaceOp(root, with_op=wrapper)
+
+
+# CHECK: module  {
+# CHECK:   pdl.pattern @operation_regions_before : benefit(1)  {
+# CHECK:     %0 = operation "test.op"
+# CHECK:     rewrite %0  {
+# CHECK:       %1 = operation "test.wrapper"  regions(1) before %0
+# CHECK:       replace %0 with %1
+# CHECK:     }
+# CHECK:   }
+# CHECK: }
+@constructAndPrintInModule
+def test_operation_regions_before():
+    pattern = PatternOp(1, "operation_regions_before")
+    with InsertionPoint(pattern.body):
+        root = OperationOp(name="test.op")
+        rewrite = RewriteOp(root)
+        with InsertionPoint(rewrite.add_body()):
+            newOp = OperationOp(name="test.wrapper", regionCount=1, insertBeforeOp=root)
+            ReplaceOp(root, with_op=newOp)
+
+
+# CHECK: module  {
 # CHECK:   pdl.pattern : benefit(1)  {
 # CHECK:     %0 = type
 # CHECK:     apply_native_constraint "typeConstraint"(%0 : !pdl.type)

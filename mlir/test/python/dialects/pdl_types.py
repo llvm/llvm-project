@@ -18,14 +18,18 @@ def test_attribute_type():
         constructedType = pdl.AttributeType.get()
 
         assert isinstance(parsedType, pdl.AttributeType)
+        assert not isinstance(parsedType, pdl.BlockType)
         assert not isinstance(parsedType, pdl.OperationType)
         assert not isinstance(parsedType, pdl.RangeType)
+        assert not isinstance(parsedType, pdl.RegionType)
         assert not isinstance(parsedType, pdl.TypeType)
         assert not isinstance(parsedType, pdl.ValueType)
 
         assert isinstance(constructedType, pdl.AttributeType)
+        assert not isinstance(constructedType, pdl.BlockType)
         assert not isinstance(constructedType, pdl.OperationType)
         assert not isinstance(constructedType, pdl.RangeType)
+        assert not isinstance(constructedType, pdl.RegionType)
         assert not isinstance(constructedType, pdl.TypeType)
         assert not isinstance(constructedType, pdl.ValueType)
 
@@ -37,6 +41,32 @@ def test_attribute_type():
         print(constructedType)
 
 
+# CHECK-LABEL: TEST: test_block_type
+@run
+def test_block_type():
+    with Context():
+        parsedType = Type.parse("!pdl.block")
+        constructedType = pdl.BlockType.get()
+
+        for ty in [parsedType, constructedType]:
+            assert isinstance(pdl.PDLType(ty), pdl.PDLType)
+            assert not isinstance(ty, pdl.AttributeType)
+            assert isinstance(ty, pdl.BlockType)
+            assert not isinstance(ty, pdl.OperationType)
+            assert not isinstance(ty, pdl.RangeType)
+            assert not isinstance(ty, pdl.RegionType)
+            assert not isinstance(ty, pdl.TypeType)
+            assert not isinstance(ty, pdl.ValueType)
+
+        assert parsedType == constructedType
+        assert constructedType.typeid == pdl.BlockType.static_typeid
+
+        # CHECK: !pdl.block
+        print(parsedType)
+        # CHECK: !pdl.block
+        print(constructedType)
+
+
 # CHECK-LABEL: TEST: test_operation_type
 @run
 def test_operation_type():
@@ -45,14 +75,18 @@ def test_operation_type():
         constructedType = pdl.OperationType.get()
 
         assert not isinstance(parsedType, pdl.AttributeType)
+        assert not isinstance(parsedType, pdl.BlockType)
         assert isinstance(parsedType, pdl.OperationType)
         assert not isinstance(parsedType, pdl.RangeType)
+        assert not isinstance(parsedType, pdl.RegionType)
         assert not isinstance(parsedType, pdl.TypeType)
         assert not isinstance(parsedType, pdl.ValueType)
 
         assert not isinstance(constructedType, pdl.AttributeType)
+        assert not isinstance(constructedType, pdl.BlockType)
         assert isinstance(constructedType, pdl.OperationType)
         assert not isinstance(constructedType, pdl.RangeType)
+        assert not isinstance(constructedType, pdl.RegionType)
         assert not isinstance(constructedType, pdl.TypeType)
         assert not isinstance(constructedType, pdl.ValueType)
 
@@ -74,14 +108,18 @@ def test_range_type():
         elementType = constructedType.element_type
 
         assert not isinstance(parsedType, pdl.AttributeType)
+        assert not isinstance(parsedType, pdl.BlockType)
         assert not isinstance(parsedType, pdl.OperationType)
         assert isinstance(parsedType, pdl.RangeType)
+        assert not isinstance(parsedType, pdl.RegionType)
         assert not isinstance(parsedType, pdl.TypeType)
         assert not isinstance(parsedType, pdl.ValueType)
 
         assert not isinstance(constructedType, pdl.AttributeType)
+        assert not isinstance(constructedType, pdl.BlockType)
         assert not isinstance(constructedType, pdl.OperationType)
         assert isinstance(constructedType, pdl.RangeType)
+        assert not isinstance(constructedType, pdl.RegionType)
         assert not isinstance(constructedType, pdl.TypeType)
         assert not isinstance(constructedType, pdl.ValueType)
 
@@ -96,6 +134,32 @@ def test_range_type():
         print(elementType)
 
 
+# CHECK-LABEL: TEST: test_region_type
+@run
+def test_region_type():
+    with Context():
+        parsedType = Type.parse("!pdl.region")
+        constructedType = pdl.RegionType.get()
+
+        for ty in [parsedType, constructedType]:
+            assert isinstance(pdl.PDLType(ty), pdl.PDLType)
+            assert not isinstance(ty, pdl.AttributeType)
+            assert not isinstance(ty, pdl.BlockType)
+            assert not isinstance(ty, pdl.OperationType)
+            assert not isinstance(ty, pdl.RangeType)
+            assert isinstance(ty, pdl.RegionType)
+            assert not isinstance(ty, pdl.TypeType)
+            assert not isinstance(ty, pdl.ValueType)
+
+        assert parsedType == constructedType
+        assert constructedType.typeid == pdl.RegionType.static_typeid
+
+        # CHECK: !pdl.region
+        print(parsedType)
+        # CHECK: !pdl.region
+        print(constructedType)
+
+
 # CHECK-LABEL: TEST: test_type_type
 @run
 def test_type_type():
@@ -104,14 +168,18 @@ def test_type_type():
         constructedType = pdl.TypeType.get()
 
         assert not isinstance(parsedType, pdl.AttributeType)
+        assert not isinstance(parsedType, pdl.BlockType)
         assert not isinstance(parsedType, pdl.OperationType)
         assert not isinstance(parsedType, pdl.RangeType)
+        assert not isinstance(parsedType, pdl.RegionType)
         assert isinstance(parsedType, pdl.TypeType)
         assert not isinstance(parsedType, pdl.ValueType)
 
         assert not isinstance(constructedType, pdl.AttributeType)
+        assert not isinstance(constructedType, pdl.BlockType)
         assert not isinstance(constructedType, pdl.OperationType)
         assert not isinstance(constructedType, pdl.RangeType)
+        assert not isinstance(constructedType, pdl.RegionType)
         assert isinstance(constructedType, pdl.TypeType)
         assert not isinstance(constructedType, pdl.ValueType)
 
@@ -131,14 +199,18 @@ def test_value_type():
         constructedType = pdl.ValueType.get()
 
         assert not isinstance(parsedType, pdl.AttributeType)
+        assert not isinstance(parsedType, pdl.BlockType)
         assert not isinstance(parsedType, pdl.OperationType)
         assert not isinstance(parsedType, pdl.RangeType)
+        assert not isinstance(parsedType, pdl.RegionType)
         assert not isinstance(parsedType, pdl.TypeType)
         assert isinstance(parsedType, pdl.ValueType)
 
         assert not isinstance(constructedType, pdl.AttributeType)
+        assert not isinstance(constructedType, pdl.BlockType)
         assert not isinstance(constructedType, pdl.OperationType)
         assert not isinstance(constructedType, pdl.RangeType)
+        assert not isinstance(constructedType, pdl.RegionType)
         assert not isinstance(constructedType, pdl.TypeType)
         assert isinstance(constructedType, pdl.ValueType)
 

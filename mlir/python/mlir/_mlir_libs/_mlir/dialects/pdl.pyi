@@ -8,8 +8,10 @@ from mlir.ir import Type, Context
 __all__ = [
     'PDLType',
     'AttributeType',
+    'BlockType',
     'OperationType',
     'RangeType',
+    'RegionType',
     'TypeType',
     'ValueType',
 ]
@@ -26,6 +28,14 @@ class AttributeType(Type):
 
   @staticmethod
   def get(context: Context | None = None) -> AttributeType: ...
+
+
+class BlockType(Type):
+  @staticmethod
+  def isinstance(type: Type) -> bool: ...
+
+  @staticmethod
+  def get(context: Context | None = None) -> BlockType: ...
 
 
 class OperationType(Type):
@@ -45,6 +55,14 @@ class RangeType(Type):
 
   @property
   def element_type(self) -> Type: ...
+
+
+class RegionType(Type):
+  @staticmethod
+  def isinstance(type: Type) -> bool: ...
+
+  @staticmethod
+  def get(context: Context | None = None) -> RegionType: ...
 
 
 class TypeType(Type):

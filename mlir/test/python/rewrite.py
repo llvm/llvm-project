@@ -4,7 +4,7 @@ import gc
 from mlir.ir import *
 from mlir.passmanager import *
 from mlir.dialects.builtin import ModuleOp
-from mlir.dialects import arith
+from mlir.dialects import arith, pdl
 from mlir.rewrite import *
 
 
@@ -315,3 +315,82 @@ def testConversionPattern():
         t2 = converter.convert_type(F32Type.get())
         # CHECK: None
         print(t2)
+
+
+# CHECK-LABEL: TEST: testPDLBlockAndRegionCallbacks
+@run
+def testPDLBlockAndRegionCallbacks():
+    with Context() as ctx, Location.unknown():
+        ctx.allow_unregistered_dialects = True
+
+        pdl_mod = Module.create()
+        with InsertionPoint(pdl_mod.body):
+            pattern = pdl.PatternOp(1, "block_region_callbacks")
+            with InsertionPoint(pattern.body):
+                root = pdl.OperationOp(name="test.container")
+                reg = pdl.RegionOp(root, 0)
+                blk = pdl.BlockOp(reg, 0)
+                checked_blk = pdl.ApplyNativeConstraintOp(
+                    [pdl.BlockType.get()],
+                    "check_region_and_block",
+                    args=[reg, blk],
+                )
+                rew = pdl.RewriteOp(root)
+                with InsertionPoint(rew.add_body()):
+                    ret_reg = pdl.ApplyNativeRewriteOp(
+                        [pdl.RegionType.get()],
+                        "return_region",
+                        args=[reg],
+                    )
+                    pdl.ApplyNativeRewriteOp(
+                        [],
+                        "verify_roundtrip",
+                        args=[ret_reg, checked_blk],
+                    )
+                    pdl.EraseOp(root)
+
+        def check_region_and_block(rewriter, results, values):
+            del rewriter
+            region, block = values
+            assert isinstance(region, Region)
+            assert isinstance(block, Block)
+            assert len(region.blocks) == 1
+            assert region.blocks[0] == block
+            assert len(block.operations) == 1
+            results.append(block)
+            return False
+
+        def return_region(rewriter, results, values):
+            del rewriter
+            (region,) = values
+            assert isinstance(region, Region)
+            results.append(region)
+
+        def verify_roundtrip(rewriter, results, values):
+            del rewriter, results
+            region, block = values
+            assert isinstance(region, Region)
+            assert isinstance(block, Block)
+            assert region.blocks[0] == block
+            print("roundtrip ok:", len(region.blocks), len(block.operations))
+
+        pdl_module = PDLModule(pdl_mod)
+        pdl_module.register_constraint_function(
+            "check_region_and_block", check_region_and_block
+        )
+        pdl_module.register_rewrite_function("return_region", return_region)
+        pdl_module.register_rewrite_function("verify_roundtrip", verify_roundtrip)
+        frozen = pdl_module.freeze()
+
+        payload = Module.create()
+        with InsertionPoint(payload.body):
+            container = Operation.create("test.container", regions=1)
+            entry = container.regions[0].blocks.append()
+            with InsertionPoint(entry):
+                Operation.create("test.inner")
+
+        # CHECK: roundtrip ok: 1 1
+        apply_patterns_and_fold_greedily(payload, frozen)
+        # CHECK: module {
+        # CHECK-NEXT: }
+        print(payload)
