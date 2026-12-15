@@ -2976,15 +2976,15 @@ def int_protected_field_ptr :
 // Retags a pointer value in an SSA register and returns an alias carrying
 // updated provenance.
 // Parameters: (ptr, size, perms, im_layout_ptr, pin_layout_ptr).
-def int_bsan_retag_reg :
+def int_borsan_retag_reg :
   Intrinsic<[llvm_ptr_ty],
             [llvm_ptr_ty, llvm_anyint_ty, llvm_i8_ty, llvm_ptr_ty, llvm_ptr_ty],
             [IntrNoMerge, ImmArg<ArgIndex<1>>, ImmArg<ArgIndex<2>>]>;
 
 // Retags a pointer stored in memory at `ptr` in-place (without loading/storing
 // through readonly places).
-// Parameters: Same as the above `int_bsan_retag_reg`.
-def int_bsan_retag_mem :
+// Parameters: Same as the above `int_borsan_retag_reg`.
+def int_borsan_retag_mem :
   Intrinsic<[],
             [llvm_ptr_ty, llvm_anyint_ty, llvm_i8_ty, llvm_ptr_ty, llvm_ptr_ty],
             [IntrNoMerge, ImmArg<ArgIndex<1>>, ImmArg<ArgIndex<2>>]>;
