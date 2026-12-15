@@ -18,9 +18,13 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/iterator_range.h"
+#include <cstdint>
 #include <string>
 
 namespace llvm {
+namespace object {
+enum OffloadKind : uint16_t;
+} // namespace object
 namespace opt {
 
 class Arg;
@@ -189,6 +193,10 @@ public:
 
   /// Return a string containing a offload kind name.
   static StringRef GetOffloadKindName(OffloadKind Kind);
+
+  /// Return the offload binary kind for \p Kind, e.g. llvm::object::OFK_Cuda
+  /// for OFK_Cuda.
+  static llvm::object::OffloadKind GetObjectOffloadKind(OffloadKind Kind);
 
   /// Set the device offload info of this action and propagate it to its
   /// dependences.

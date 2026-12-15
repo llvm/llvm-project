@@ -1132,23 +1132,20 @@ DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
     if (Image.getArch() == "generic")
       continue;
     ++NumNonGenericImages;
-    // getString() returns "" in two cases: the image has no
-    // "embed-virtual-arch" entry, or the entry is "embed-virtual-arch=".
-    // Search the entries to tell them apart: no entry uses the default, and
-    // an empty value gets the warning below.
+    // getString() can't tell a missing entry from an empty value.
     auto EmbedEntry =
         llvm::find_if(Image.strings(), [](const auto &KeyAndValue) {
           return KeyAndValue.first == "embed-virtual-arch";
         });
     bool HasEmbed = EmbedEntry != Image.strings().end();
-    // Any value other than 0 or 1, including an empty one, is reported and
-    // keeps the virtual architecture code.
     if (HasEmbed && EmbedEntry->second != "0" && EmbedEntry->second != "1") {
       std::scoped_lock<std::mutex> Lock(WarningMutex);
-      WithColor::warning(errs(), LinkerExecutable)
-          << "invalid 'embed-virtual-arch' value '" << EmbedEntry->second
-          << "' in a device image for '" << Image.getArch()
-          << "'; keeping the virtual architecture code\n";
+      raw_ostream &Warning = WithColor::warning(errs(), LinkerExecutable);
+      Warning << "invalid 'embed-virtual-arch' value '" << EmbedEntry->second
+              << "' in a device image for '" << Image.getArch() << "'";
+      if (StringRef Code = Image.getString("code"); !Code.empty())
+        Warning << " with code '" << Code << "'";
+      Warning << "; keeping the virtual architecture code\n";
     }
     bool KeepsVirtualArch =
         HasEmbed ? EmbedEntry->second != "0"
