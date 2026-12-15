@@ -17,16 +17,17 @@
 #include "mlir/Transforms/WalkPatternRewriteDriver.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/Support/FormatVariadic.h"
 
 using namespace mlir;
 using namespace emitc;
 
-namespace mlir {
-namespace emitc {
 #define GEN_PASS_DEF_WRAPFUNCINCLASSPASS
 #include "mlir/Dialect/EmitC/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace emitc {
 namespace {
 struct WrapFuncInClassPass
     : public impl::WrapFuncInClassPassBase<WrapFuncInClassPass> {
@@ -34,7 +35,7 @@ struct WrapFuncInClassPass
   void runOnOperation() override {
     mlir::ModuleOp moduleOp = getOperation();
 
-    DenseMap<FuncOp, llvm::DenseSet<GlobalOp>> globalsUsedByFuncs;
+    DenseMap<FuncOp, llvm::SetVector<GlobalOp>> globalsUsedByFuncs;
 
     SymbolTableCollection symbolTable;
     moduleOp.walk([&globalsUsedByFuncs, &symbolTable](FuncOp funcOp) {
@@ -70,16 +71,17 @@ class WrapFuncInClass : public OpRewritePattern<FuncOp> {
 public:
   WrapFuncInClass(
       MLIRContext *context, StringRef funcName, StringRef classNameFormat,
-      const DenseMap<FuncOp, llvm::DenseSet<GlobalOp>> &globalsToMove)
+      const DenseMap<FuncOp, llvm::SetVector<GlobalOp>> &globalsToMove)
       : OpRewritePattern<FuncOp>(context), funcName(funcName),
         classNameFormat(classNameFormat), globalsToMove(globalsToMove) {}
 
   LogicalResult matchAndRewrite(FuncOp funcOp,
                                 PatternRewriter &rewriter) const override {
 
-    std::string className =
-        llvm::formatv(classNameFormat.c_str(), funcOp.getName());
-    ClassOp newClassOp = ClassOp::create(rewriter, funcOp.getLoc(), className);
+    std::string className = llvm::formatv(
+        /*Validate=*/false, classNameFormat.c_str(), funcOp.getName());
+    ClassOp newClassOp = ClassOp::create(rewriter, funcOp.getLoc(), className,
+                                         /*sym_visibility=*/nullptr);
 
     SmallVector<std::pair<StringAttr, TypeAttr>> fields;
     rewriter.createBlock(&newClassOp.getBody());
@@ -93,8 +95,9 @@ public:
       TypeAttr typeAttr = TypeAttr::get(val.getType());
       fields.push_back({fieldName, typeAttr});
 
-      FieldOp fieldop = FieldOp::create(rewriter, funcOp->getLoc(), fieldName,
-                                        typeAttr, nullptr);
+      FieldOp fieldop =
+          FieldOp::create(rewriter, funcOp->getLoc(), fieldName,
+                          /*sym_visibility=*/nullptr, typeAttr, nullptr);
 
       if (argAttrs && idx < argAttrs->size()) {
         fieldop->setDiscardableAttrs(funcOp.getArgAttrDict(idx));
@@ -105,7 +108,8 @@ public:
     if (globalsIt != globalsToMove.end()) {
       for (auto global : globalsIt->second) {
         FieldOp::create(rewriter, funcOp->getLoc(), global.getSymNameAttr(),
-                        global.getTypeAttr(), global.getInitialValueAttr());
+                        /*sym_visibility=*/nullptr, global.getTypeAttr(),
+                        global.getInitialValueAttr());
       }
     }
 
@@ -114,8 +118,17 @@ public:
     Location loc = funcOp.getLoc();
     FuncOp newFuncOp = FuncOp::create(rewriter, loc, (funcName), funcType);
 
-    rewriter.createBlock(&newFuncOp.getBody());
-    newFuncOp.getBody().takeBody(funcOp.getBody());
+    // Rewrite globals while they are still descendants of the matched op.
+    funcOp.walk([&](GetGlobalOp getGlobalOp) {
+      rewriter.setInsertionPoint(getGlobalOp);
+      GetFieldOp getFieldOp =
+          GetFieldOp::create(rewriter, getGlobalOp.getLoc(),
+                             getGlobalOp.getType(), getGlobalOp.getNameAttr());
+      rewriter.replaceOp(getGlobalOp, getFieldOp);
+    });
+
+    rewriter.inlineRegionBefore(funcOp.getBody(), newFuncOp.getBody(),
+                                newFuncOp.getBody().end());
 
     rewriter.setInsertionPointToStart(&newFuncOp.getBody().front());
     std::vector<Value> newArguments;
@@ -135,14 +148,6 @@ public:
     if (failed(newFuncOp.eraseArguments(argsToErase)))
       newFuncOp->emitOpError("failed to erase all arguments using BitVector");
 
-    newFuncOp.walk([&](GetGlobalOp getGlobalOp) {
-      rewriter.setInsertionPoint(getGlobalOp);
-      GetFieldOp getFieldOp =
-          GetFieldOp::create(rewriter, getGlobalOp.getLoc(),
-                             getGlobalOp.getType(), getGlobalOp.getNameAttr());
-      rewriter.replaceOp(getGlobalOp, getFieldOp);
-    });
-
     rewriter.replaceOp(funcOp, newClassOp);
     return success();
   }
@@ -152,18 +157,18 @@ private:
   /// function.
   std::string funcName;
 
-  /// Format string used to create the wrapper class name where '{}' is
-  /// replaced with the original function name.
+  /// Format string used to create the wrapper class name where the
+  /// function-name placeholder '{}' is optional.
   std::string classNameFormat;
 
   /// Map of FuncOp and the GlobalOps it uses which need to be moved into the
   /// ClassOp wrapper.
-  DenseMap<FuncOp, llvm::DenseSet<GlobalOp>> globalsToMove;
+  DenseMap<FuncOp, llvm::SetVector<GlobalOp>> globalsToMove;
 };
 
 void mlir::emitc::populateWrapFuncInClass(
     RewritePatternSet &patterns, StringRef funcName, StringRef classNameFormat,
-    DenseMap<FuncOp, DenseSet<GlobalOp>> &globalsToMove) {
+    DenseMap<FuncOp, SetVector<GlobalOp>> &globalsToMove) {
   patterns.add<WrapFuncInClass>(patterns.getContext(), funcName,
                                 classNameFormat, globalsToMove);
 }

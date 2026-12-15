@@ -9,18 +9,19 @@
 #ifndef LLVM_CLANG_DEPENDENCYSCANNING_DEPENDENCYSCANNINGWORKER_H
 #define LLVM_CLANG_DEPENDENCYSCANNING_DEPENDENCYSCANNINGWORKER_H
 
-#include "clang/Basic/AtomicLineLogger.h"
+#include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/DiagnosticOptions.h"
 #include "clang/Basic/FileManager.h"
 #include "clang/Basic/LLVM.h"
-#include "clang/DependencyScanning/DependencyScannerImpl.h"
 #include "clang/DependencyScanning/DependencyScanningService.h"
 #include "clang/DependencyScanning/ModuleDepCollector.h"
 #include "clang/Frontend/PCHContainerOperations.h"
 #include "llvm/ADT/IntrusiveRefCntPtr.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBufferRef.h"
 #include "llvm/Support/VirtualFileSystem.h"
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -33,6 +34,9 @@ namespace dependencies {
 class DependencyConsumer;
 class DependencyScanningWorkerFilesystem;
 
+std::unique_ptr<DiagnosticOptions>
+createScanningDiagOptions(ArrayRef<std::string> CommandLine);
+
 /// An individual dependency scanning worker that is able to run on its own
 /// thread.
 ///
@@ -44,7 +48,9 @@ public:
   /// Construct a dependency scanning worker.
   ///
   /// @param Service The parent service. Must outlive the worker.
-  DependencyScanningWorker(DependencyScanningService &Service);
+  DependencyScanningWorker(
+      DependencyScanningService &Service,
+      IntrusiveRefCntPtr<llvm::vfs::FileSystem> LocalFS = nullptr);
 
   ~DependencyScanningWorker();
 
@@ -72,6 +78,14 @@ public:
       llvm::function_ref<std::optional<std::string>()> getNextName,
       DependencyConsumer &DepConsumer);
 
+  /// Creates a compiler instance to return a map of module names to their
+  /// defined module map path.
+  std::optional<llvm::StringMap<std::string>> computeModuleMapsForModules(
+      StringRef CWD, ArrayRef<std::string> CC1CommandLine,
+      IntrusiveRefCntPtr<llvm::vfs::FileSystem> OverlayFS,
+      DiagnosticConsumer &DiagConsumer, DependencyActionController &Controller,
+      ArrayRef<StringRef> ModuleNames);
+
   /// Creates the effective VFS that will be used for the scan.
   ///
   /// If provided, OverlayFS will be overlaid on top of the Worker's dependency
@@ -86,6 +100,8 @@ public:
   llvm::vfs::TracingFileSystem *getTracingVFS() const {
     return TracingFS.get();
   }
+
+  DependencyScanningService &getService() const { return Service; }
 
   // MaxNumOfByNameQueries is the upper limit of the number of names the by-name
   // scanning API (computeDependenciesByName) can drain per call. At the time of

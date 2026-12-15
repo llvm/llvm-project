@@ -10,6 +10,7 @@
 #define LLVM_CLANG_FRONTEND_FRONTENDOPTIONS_H
 
 #include "clang/AST/ASTDumperUtils.h"
+#include "clang/Basic/ClangIRAnalysisWarnings.h"
 #include "clang/Basic/LangStandard.h"
 #include "clang/Frontend/CommandLineSourceLoc.h"
 #include "clang/Sema/CodeCompleteOptions.h"
@@ -17,6 +18,7 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/TimeProfiler.h"
 #include <cassert>
 #include <map>
 #include <memory>
@@ -67,6 +69,9 @@ enum ActionKind {
 
   /// Emit a .cir file
   EmitCIR,
+
+  /// Emit a .cirbc file (ClangIR bytecode).
+  EmitCIRBC,
 
   /// Emit a .ll file.
   EmitLLVM,
@@ -298,6 +303,10 @@ public:
   LLVM_PREFERRED_TYPE(bool)
   unsigned PrintSupportedCPUs : 1;
 
+  /// Print the supported tuning cpus for the current target.
+  LLVM_PREFERRED_TYPE(bool)
+  unsigned PrintSupportedTuneCPUs : 1;
+
   /// Print the supported extensions for the current target.
   LLVM_PREFERRED_TYPE(bool)
   unsigned PrintSupportedExtensions : 1;
@@ -423,9 +432,10 @@ public:
   LLVM_PREFERRED_TYPE(bool)
   unsigned ClangIREnableIdiomRecognizer : 1;
 
-  /// Enable Clang IR (CIR) calling-convention lowering
+  /// Run the Clang IR (CIR) calling-convention lowering pass.  A no-op on
+  /// targets whose calling convention is not yet implemented.
   LLVM_PREFERRED_TYPE(bool)
-  unsigned ClangIREnableCallConvLowering : 1;
+  unsigned ClangIRCallConvLowering : 1;
 
   /// Enable ClangIR library optimization.
   /// Set when -fclangir-lib-opt or -fclangir-lib-opt= was passed.
@@ -434,6 +444,9 @@ public:
 
   /// Options to control ClangIR library optimization
   std::string ClangIRLibOptOptions;
+
+  /// Analysis-based warnings listed in -fclangir-analysis-warnings=.
+  ClangIRAnalysisWarningSet ClangIRAnalysisWarnings;
 
   CodeCompleteOptions CodeCompleteOpts;
 
@@ -459,6 +472,9 @@ public:
 
   /// If given, filter dumped AST Decl nodes by this substring.
   std::string ASTDumpFilter;
+
+  /// If given, filter dumped AST Decl nodes by source file path (glob pattern).
+  std::string ASTDumpFilterPath;
 
   /// If given, enable code completion at the provided location.
   ParsedSourceLocation CodeCompletionAt;
@@ -542,6 +558,10 @@ public:
   LLVM_PREFERRED_TYPE(bool)
   unsigned TimeTraceVerbose : 1;
 
+  /// Compression mode for -ftime-trace output.
+  llvm::TimeTraceCompression TimeTraceCompress =
+      llvm::TimeTraceCompression::Infer;
+
   /// Path which stores the output files for -ftime-trace
   std::string TimeTracePath;
 
@@ -569,7 +589,7 @@ public:
         EmitPrettySymbolGraphs(false), GenReducedBMI(false),
         UseClangIRPipeline(false), ClangIRDisablePasses(false),
         ClangIRDisableCIRVerifier(false), ClangIREnableIdiomRecognizer(false),
-        ClangIREnableCallConvLowering(false), ClangIRLibOptEnabled(false),
+        ClangIRCallConvLowering(true), ClangIRLibOptEnabled(false),
         TimeTraceGranularity(500), TimeTraceVerbose(false) {}
 
   /// getInputKindForExtension - Return the appropriate input kind for a file

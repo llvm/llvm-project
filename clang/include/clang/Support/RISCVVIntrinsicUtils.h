@@ -37,6 +37,7 @@ enum class VectorTypeModifier : uint8_t {
   Widening8XVector,
   DoubleLMULVector,
   MaskVector,
+  DoubleLMULMaskVector,
   Log2EEW3,
   Log2EEW4,
   Log2EEW5,
@@ -59,6 +60,7 @@ enum class VectorTypeModifier : uint8_t {
   SFixedLog2LMUL1,
   SFixedLog2LMUL2,
   SFixedLog2LMUL3,
+  OFP4HalfLMULVector,
   SEFixedLog2LMULN3,
   SEFixedLog2LMULN2,
   SEFixedLog2LMULN1,
@@ -218,8 +220,9 @@ enum class BasicType : uint16_t {
   Float64 = 1 << 7,
   F8E4M3 = 1 << 8,
   F8E5M2 = 1 << 9,
-  MaxOffset = 9,
-  LLVM_MARK_AS_BITMASK_ENUM(F8E5M2),
+  F4E2M1 = 1 << 10,
+  MaxOffset = 10,
+  LLVM_MARK_AS_BITMASK_ENUM(F4E2M1),
 };
 
 // Type of vector type.
@@ -236,6 +239,7 @@ enum ScalarTypeKind : uint8_t {
   BFloat,
   FloatE4M3,
   FloatE5M2,
+  FloatE2M1,
   Invalid,
   Undefined,
 };
@@ -482,7 +486,8 @@ public:
 
   static llvm::SmallVector<PrototypeDescriptor>
   computeBuiltinTypes(llvm::ArrayRef<PrototypeDescriptor> Prototype,
-                      bool IsMasked, bool HasMaskedOffOperand, bool HasVL,
+                      bool IsMasked, bool HasMaskedOffOperand,
+                      bool MaskedPrototypeHasResultMask, bool HasVL,
                       unsigned NF, PolicyScheme DefaultScheme,
                       Policy PolicyAttrs, bool IsTuple);
 
@@ -543,6 +548,7 @@ struct RVVIntrinsicRecord {
   bool HasTailPolicy : 1;
   bool HasMaskPolicy : 1;
   bool HasFRMRoundModeOp : 1;
+  bool MaskedPrototypeHasResultMask : 1;
   bool AltFmt : 1;
   bool IsTuple : 1;
   LLVM_PREFERRED_TYPE(PolicyScheme)

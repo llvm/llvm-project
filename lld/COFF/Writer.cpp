@@ -24,6 +24,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/BinaryFormat/COFF.h"
+#include "llvm/DebugInfo/PDB/Native/RawTypes.h"
 #include "llvm/MC/StringTableBuilder.h"
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/FileOutputBuffer.h"
@@ -37,6 +38,7 @@
 #include <cstdio>
 #include <map>
 #include <memory>
+#include <tuple>
 #include <utility>
 
 using namespace llvm;
@@ -112,6 +114,22 @@ public:
       // lowest 4 bytes usually being the timestamp in little-endian order).
       // Consider storing the full 8 bytes computed by xxh3_64bits here.
       fillEntry(d, COFF::IMAGE_DEBUG_TYPE_REPRO, 0, 0, 0);
+    }
+  }
+
+  void getFixups(const COFFLinkerContext &linkerCtx,
+                 std::vector<pdb::FixupRecord> &out) const override {
+    uint32_t entryRVA = getRVA();
+    for (auto [type, payload] : records) {
+      if (type == COFF::IMAGE_DEBUG_TYPE_CODEVIEW) {
+        // FIXUP records describe image addresses, so record AddressOfRawData
+        // rather than PointerToRawData, which is a file offset.
+        uint32_t siteRVA =
+            entryRVA + offsetof(debug_directory, AddressOfRawData);
+        out.emplace_back(getAddr32NBRelocType(linkerCtx.config.machine), 0,
+                         siteRVA, payload->getRVA());
+      }
+      entryRVA += sizeof(debug_directory);
     }
   }
 
@@ -260,14 +278,16 @@ private:
   void writeBuildId();
   void writePEChecksum();
   void sortSections();
-  template <typename T> void sortExceptionTable(ChunkRange &exceptionTable);
+  template <typename T>
+  void sortExceptionTable(const ChunkRange &exceptionTable);
   void sortExceptionTables();
   void sortCRTSectionChunks(std::vector<Chunk *> &chunks);
   void addSyntheticIdata();
-  void sortBySectionOrder(std::vector<Chunk *> &chunks);
+  void sortBySectionOrder(std::vector<Chunk *> &chunks,
+                          function_ref<int(const SectionChunk *)> priority);
   void fixPartialSectionChars(StringRef name, uint32_t chars);
   bool fixGnuImportChunks();
-  void fixTlsAlignment();
+  void fixTlsAlignment(SymbolTable &symtab);
   PartialSection *createPartialSection(StringRef name, uint32_t outChars);
   PartialSection *findPartialSection(StringRef name, uint32_t outChars);
 
@@ -491,12 +511,14 @@ bool Writer::createThunks(OutputSection *os, int margin) {
   DenseMap<uint64_t, Defined *> lastThunks;
   DenseMap<std::pair<ObjFile *, Defined *>, uint32_t> thunkSymtabIndices;
   size_t thunksSize = 0;
-  // Recheck Chunks.size() each iteration, since we can insert more
-  // elements into it.
-  for (size_t i = 0; i != os->chunks.size(); ++i) {
-    SectionChunk *sc = dyn_cast<SectionChunk>(os->chunks[i]);
+  // Append thunks without repeatedly shifting the remaining chunks.
+  std::vector<Chunk *> newChunks;
+  newChunks.reserve(os->chunks.size());
+  for (Chunk *c : os->chunks) {
+    newChunks.push_back(c);
+    SectionChunk *sc = dyn_cast<SectionChunk>(c);
     if (!sc) {
-      auto chunk = cast<NonSectionChunk>(os->chunks[i]);
+      auto chunk = cast<NonSectionChunk>(c);
       if (uint32_t size = chunk->extendRanges()) {
         thunksSize += size;
         addressesChanged = true;
@@ -504,7 +526,6 @@ bool Writer::createThunks(OutputSection *os, int margin) {
       continue;
     }
     MachineTypes machine = sc->getMachine();
-    size_t thunkInsertionSpot = i + 1;
 
     // Try to get a good enough estimate of where new thunks will be placed.
     // Offset this by the size of the new thunks added so far, to make the
@@ -530,6 +551,14 @@ bool Writer::createThunks(OutputSection *os, int margin) {
 
       uint64_t s = sym->getRVA();
 
+      // A target in the relocation's own chunk needs no margin: thunks are
+      // only inserted between chunks, so this distance cannot change.
+      if (auto *dr = dyn_cast<DefinedRegular>(sym))
+        if (dr->getChunk() == sc &&
+            isInRange(rel.Type, s, sc->getRVA() + rel.VirtualAddress, 0,
+                      machine))
+          continue;
+
       if (isInRange(rel.Type, s, p, margin, machine))
         continue;
 
@@ -540,8 +569,7 @@ bool Writer::createThunks(OutputSection *os, int margin) {
         Chunk *thunkChunk = thunk->getChunk();
         thunkChunk->setRVA(
             thunkInsertionRVA); // Estimate of where it will be located.
-        os->chunks.insert(os->chunks.begin() + thunkInsertionSpot, thunkChunk);
-        thunkInsertionSpot++;
+        newChunks.push_back(thunkChunk);
         thunksSize += thunkChunk->getSize();
         thunkInsertionRVA += thunkChunk->getSize();
         addressesChanged = true;
@@ -586,6 +614,7 @@ bool Writer::createThunks(OutputSection *os, int margin) {
 
     sc->setRelocs(newRelocs);
   }
+  os->chunks.swap(newChunks);
   return addressesChanged;
 }
 
@@ -815,7 +844,7 @@ void Writer::run() {
     // Fix up the alignment in the TLS Directory's characteristic field,
     // if a specific alignment value is needed
     if (tlsAlignment)
-      fixTlsAlignment();
+      ctx.forEachSymtab([&](SymbolTable &symtab) { fixTlsAlignment(symtab); });
   }
 
   if (!ctx.config.pdbPath.empty() && ctx.config.debug) {
@@ -852,11 +881,13 @@ static StringRef getOutputSectionName(StringRef name, bool isMinGW) {
 }
 
 // For /order.
-void Writer::sortBySectionOrder(std::vector<Chunk *> &chunks) {
-  auto getPriority = [&ctx = ctx](const Chunk *c) {
+void Writer::sortBySectionOrder(
+    std::vector<Chunk *> &chunks,
+    function_ref<int(const SectionChunk *)> priority) {
+  auto getPriority = [=](const Chunk *c) {
     if (auto *sec = dyn_cast<SectionChunk>(c))
       if (sec->sym)
-        return ctx.config.order.lookup(sec->sym->getName());
+        return priority(sec);
     return 0;
   };
 
@@ -1042,16 +1073,20 @@ static bool shouldStripSectionSuffix(SectionChunk *sc, StringRef name,
 
 void Writer::sortSections() {
   if (!ctx.config.callGraphProfile.empty()) {
+    // The call graph order is per section: two leaders can have the same name.
     DenseMap<const SectionChunk *, int> order =
         computeCallGraphProfileOrder(ctx);
-    for (auto it : order) {
-      if (DefinedRegular *sym = it.first->sym)
-        ctx.config.order[sym->getName()] = it.second;
-    }
+    for (auto it : partialSections)
+      sortBySectionOrder(it.second->chunks, [&](const SectionChunk *sec) {
+        return order.lookup(sec);
+      });
+    return;
   }
   if (!ctx.config.order.empty())
     for (auto it : partialSections)
-      sortBySectionOrder(it.second->chunks);
+      sortBySectionOrder(it.second->chunks, [&](const SectionChunk *sec) {
+        return ctx.config.order.lookup(sec->sym->getName());
+      });
 }
 
 void Writer::calculateStubDependentSizes() {
@@ -1583,11 +1618,21 @@ void Writer::createSymbolAndStringTable() {
   // solution where discardable sections have long names preserved and
   // non-discardable sections have their names truncated, to ensure that any
   // section which is mapped at runtime also has its name mapped at runtime.
+
+  // LLVM offloading sections are an exception: sections prefixed with ".llvm."
+  // or "llvm_" contain LLVM-specific metadata and bitcode that are only
+  // consumed by LLVM tools and libraries. These consumers resolve a loaded
+  // DLL handle to its corresponding file on disk and use LLVM's COFF reader to
+  // locate and read the sections by their full names. Since these sections are
+  // never consumed directly from the mapped image or by standard Windows
+  // tooling, their full names are preserved in the string table.
   SmallVector<OutputSection *> longNameSections;
   for (OutputSection *sec : ctx.outputSections) {
     if (sec->name.size() <= COFF::NameSize)
       continue;
-    if ((sec->header.Characteristics & IMAGE_SCN_MEM_DISCARDABLE) == 0)
+    if ((sec->header.Characteristics & IMAGE_SCN_MEM_DISCARDABLE) == 0 &&
+        !((sec->name).starts_with(".llvm.") ||
+          (sec->name).starts_with("llvm_")))
       continue;
     if (ctx.config.warnLongSectionNames) {
       Warn(ctx)
@@ -2718,7 +2763,7 @@ void Writer::writeBuildId() {
 
 // Sort .pdata section contents according to PE/COFF spec 5.5.
 template <typename T>
-void Writer::sortExceptionTable(ChunkRange &exceptionTable) {
+void Writer::sortExceptionTable(const ChunkRange &exceptionTable) {
   if (!exceptionTable.first)
     return;
 
@@ -2735,9 +2780,47 @@ void Writer::sortExceptionTable(ChunkRange &exceptionTable) {
                << " is not a multiple of " << sizeof(T);
   }
 
-  parallelSort(MutableArrayRef<T>(reinterpret_cast<T *>(begin),
-                                  reinterpret_cast<T *>(end)),
-               [](const T &a, const T &b) { return a.begin < b.begin; });
+  // Use the remaining fields to break ties so the two sort paths lay out
+  // entries with the same begin address identically.
+  auto compare = [](const auto &a, const auto &b) {
+    return a.sortKey() < b.sortKey();
+  };
+
+  // If the FIXUP stream isn't requested, sort in place to avoid allocating
+  // a copy and a permutation map. The FIXUP stream needs that map to describe
+  // the final RVAs of relocations within .pdata entries.
+  if (!ctx.config.emitFixupStream()) {
+    parallelSort(MutableArrayRef<T>(reinterpret_cast<T *>(begin),
+                                    reinterpret_cast<T *>(end)),
+                 compare);
+    return;
+  }
+
+  // Entries can share a begin address, so carry their identities through
+  // the sort rather than matching them by address afterward.
+  MutableArrayRef<T> entries(reinterpret_cast<T *>(begin),
+                             (end - begin) / sizeof(T));
+  struct IndexedEntry {
+    T entry;
+    uint32_t oldIndex;
+
+    // Keep the relative order of byte-identical entries for FIXUP remapping.
+    auto sortKey() const { return std::tuple(entry.sortKey(), oldIndex); }
+  };
+  std::vector<IndexedEntry> sorted;
+  sorted.reserve(entries.size());
+  for (auto [i, entry] : llvm::enumerate(entries))
+    sorted.push_back({entry, static_cast<uint32_t>(i)});
+
+  parallelSort(sorted, compare);
+
+  COFFLinkerContext::PdataSortMap map{exceptionTable.first->getRVA(), sizeof(T),
+                                      std::vector<uint32_t>(entries.size())};
+  for (auto [i, entry] : llvm::enumerate(sorted)) {
+    entries[i] = entry.entry;
+    map.oldToNew[entry.oldIndex] = static_cast<uint32_t>(i);
+  }
+  ctx.pdataSortMaps.push_back(std::move(map));
 }
 
 // Sort .pdata section contents according to PE/COFF spec 5.5.
@@ -2746,9 +2829,13 @@ void Writer::sortExceptionTables() {
 
   struct EntryX64 {
     ulittle32_t begin, end, unwind;
+
+    auto sortKey() const { return std::tie(begin, end, unwind); }
   };
   struct EntryArm {
     ulittle32_t begin, unwind;
+
+    auto sortKey() const { return std::tie(begin, unwind); }
   };
 
   switch (ctx.config.machine) {
@@ -2940,6 +3027,24 @@ void Writer::createDynamicRelocs() {
                              LOAD_CONFIG_TABLE * sizeof(data_directory) +
                              offsetof(data_directory, Size),
                          ctx.symtab.loadConfigSize);
+
+  auto nativeTlsUsed =
+      dyn_cast_or_null<Defined>(ctx.hybridSymtab->findUnderscore("_tls_used"));
+  auto ecTlsUsed =
+      dyn_cast_or_null<Defined>(ctx.symtab.findUnderscore("_tls_used"));
+  if (nativeTlsUsed || ecTlsUsed) {
+    ctx.dynamicRelocs->add(IMAGE_DVRT_ARM64X_FIXUP_TYPE_VALUE, sizeof(uint32_t),
+                           dataDirOffset64 +
+                               TLS_TABLE * sizeof(data_directory) +
+                               offsetof(data_directory, RelativeVirtualAddress),
+                           Arm64XRelocVal(ecTlsUsed));
+    if (!nativeTlsUsed || !ecTlsUsed)
+      ctx.dynamicRelocs->add(
+          IMAGE_DVRT_ARM64X_FIXUP_TYPE_VALUE, sizeof(uint32_t),
+          dataDirOffset64 + TLS_TABLE * sizeof(data_directory) +
+              offsetof(data_directory, Size),
+          ecTlsUsed ? sizeof(coff_tls_directory64) : 0);
+  }
 }
 
 PartialSection *Writer::createPartialSection(StringRef name,
@@ -2958,9 +3063,9 @@ PartialSection *Writer::findPartialSection(StringRef name, uint32_t outChars) {
   return nullptr;
 }
 
-void Writer::fixTlsAlignment() {
+void Writer::fixTlsAlignment(SymbolTable &symtab) {
   Defined *tlsSym =
-      dyn_cast_or_null<Defined>(ctx.symtab.findUnderscore("_tls_used"));
+      dyn_cast_or_null<Defined>(symtab.findUnderscore("_tls_used"));
   if (!tlsSym)
     return;
 

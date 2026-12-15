@@ -66,6 +66,15 @@ unsigned ContiguousBlobAccumulator::writeSLEB128(int64_t Val) {
 
 void ContiguousBlobAccumulator::updateDataAt(uint64_t Pos, const void *Data,
                                              size_t Size) {
-  assert(Pos >= InitialOffset && Pos + Size <= getOffset());
-  memcpy(&Buf[Pos - InitialOffset], Data, Size);
+  uint64_t CurrentOffset = getOffset();
+  bool IsValidRange = Pos >= InitialOffset && Pos <= CurrentOffset &&
+                      Size <= CurrentOffset - Pos;
+  if (!IsValidRange) {
+    assert(ReachedLimitErr &&
+           "update range is invalid without reaching the output size limit");
+    return;
+  }
+  // Data may be null when Size is 0 (e.g. an empty vector's data()).
+  if (Size)
+    memcpy(&Buf[Pos - InitialOffset], Data, Size);
 }

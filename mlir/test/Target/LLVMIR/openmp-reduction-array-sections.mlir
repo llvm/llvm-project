@@ -16,8 +16,8 @@ omp.declare_reduction @add_reduction_byref_box_Uxf32 : !llvm.ptr alloc {
 } combiner {
 ^bb0(%arg0: !llvm.ptr, %arg1: !llvm.ptr):
   %0 = llvm.mlir.constant(0 : i64) : i64
-  %1 = llvm.mlir.constant(0 : index) : i64
-  %2 = llvm.mlir.constant(1 : index) : i64
+  %1 = llvm.mlir.constant(0 : i64) : i64
+  %2 = llvm.mlir.constant(1 : i64) : i64
   llvm.br ^bb1(%0 : i64)
 ^bb1(%3: i64):  // 2 preds: ^bb0, ^bb2
   %4 = llvm.icmp "sgt" %3, %1 : i64
@@ -40,8 +40,8 @@ omp.declare_reduction @add_reduction_byref_box_Uxf32 : !llvm.ptr alloc {
 }
 llvm.func @sectionsreduction_(%arg0: !llvm.ptr {fir.bindc_name = "x"}) attributes {fir.internal_name = "_QPsectionsreduction"} {
   %0 = llvm.mlir.constant(1 : i64) : i64
-  %1 = llvm.mlir.constant(0 : index) : i64
-  %2 = llvm.mlir.constant(1 : index) : i64
+  %1 = llvm.mlir.constant(0 : i64) : i64
+  %2 = llvm.mlir.constant(1 : i64) : i64
   omp.parallel {
     %3 = llvm.alloca %0 x !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)> : (i64) -> !llvm.ptr
     omp.sections reduction(byref @add_reduction_byref_box_Uxf32 %3 -> %arg1 : !llvm.ptr) {
@@ -127,7 +127,7 @@ llvm.func @sectionsreduction_(%arg0: !llvm.ptr {fir.bindc_name = "x"}) attribute
 // CHECK:         call void @__kmpc_barrier(ptr @3, i32 %[[VAL_36]])
 // CHECK:         br label %[[VAL_37:.*]]
 // CHECK:       omp_section_loop.after:                           ; preds = %[[VAL_35]]
-// CHECK:         %[[VAL_39:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_14]], i64 0, i64 0
+// CHECK:         %[[VAL_39:.*]] = getelementptr inbounds i8, ptr %[[VAL_14]], i64 0
 // CHECK:         store ptr %[[VAL_21]], ptr %[[VAL_39]], align 8
 // CHECK:         %[[VAL_40:.*]] = call i32 @__kmpc_global_thread_num(ptr @1)
 // CHECK:         %[[VAL_41:.*]] = call i32 @__kmpc_reduce(ptr @1, i32 %[[VAL_40]], i32 1, i64 8, ptr %[[VAL_14]], ptr @.omp.reduction.func, ptr @.gomp_critical_user_.reduction.var)

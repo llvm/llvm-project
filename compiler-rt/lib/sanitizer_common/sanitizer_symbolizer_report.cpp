@@ -39,6 +39,12 @@ static bool FrameIsInternal(const SymbolizedStack *frame) {
                internal_strstr(file, "/include/c++/") ||
                internal_strstr(file, "/include/g++")))
     return true;
+  // Frames from the LLVM C++ runtime libraries themselves, e.g. libc++'s
+  // std::__new_at_least, which sits between the user and operator new when
+  // allocating through std::allocator.
+  if (file && (internal_strstr(file, "/libcxx/src/") ||
+               internal_strstr(file, "/libcxxabi/src/")))
+    return true;
   if (file && internal_strstr(file, "\\compiler-rt\\lib\\"))
     return true;
   if (module && (internal_strstr(module, "libclang_rt.")))
@@ -61,7 +67,7 @@ void ReportErrorSummary(const char *error_type, const AddressInfo &info,
   InternalScopedString buff;
   buff.AppendF("%s ", error_type);
   StackTracePrinter::GetOrInit()->RenderFrame(
-      &buff, "%L %F", 0, info.address, &info,
+      &buff, info.function ? "%L %F" : "%L", 0, info.address, &info,
       common_flags()->symbolize_vs_style, common_flags()->strip_path_prefix);
   ReportErrorSummary(buff.data(), alt_tool_name);
 }

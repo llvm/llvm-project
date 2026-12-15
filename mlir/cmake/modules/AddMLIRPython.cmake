@@ -8,6 +8,9 @@
 # nomenclature, adds libraries.
 ################################################################################
 
+set(MLIR_PYTHON_SOURCE_INSTALL_DIR "src/python" CACHE STRING
+  "Directory for MLIR Python binding sources, relative to CMAKE_INSTALL_PREFIX")
+
 # Function: declare_mlir_python_sources
 # Declares pure python sources as part of a named grouping that can be built
 # later.
@@ -33,7 +36,8 @@ function(declare_mlir_python_sources name)
   if(NOT ARG_ROOT_DIR)
     set(ARG_ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
   endif()
-  set(_install_destination "src/python/${name}")
+  cmake_path(APPEND MLIR_PYTHON_SOURCE_INSTALL_DIR "${name}"
+    OUTPUT_VARIABLE _install_destination)
 
   # Process the glob.
   set(_glob_sources)
@@ -268,7 +272,8 @@ function(declare_mlir_python_extension name)
   else()
     set(SOURCES_TYPE "extension")
   endif()
-  set(_install_destination "src/python/${name}")
+  cmake_path(APPEND MLIR_PYTHON_SOURCE_INSTALL_DIR "${name}"
+    OUTPUT_VARIABLE _install_destination)
 
   add_library(${name} INTERFACE)
   set_target_properties(${name} PROPERTIES
@@ -385,6 +390,7 @@ function(build_nanobind_lib)
         -Wno-deprecated-literal-operator
         -Wno-nested-anon-types
         -Wno-unused-parameter
+	-Wno-unused-template
         -Wno-zero-length-array
         -Wno-missing-field-initializers
         ${eh_rtti_enable})
@@ -1055,6 +1061,7 @@ function(add_mlir_python_extension libname extname nb_library_target_name)
         -Wno-deprecated-literal-operator
         -Wno-nested-anon-types
         -Wno-unused-parameter
+	-Wno-unused-template
         -Wno-zero-length-array
         -Wno-missing-field-initializers)
   endif()
@@ -1135,9 +1142,12 @@ function(add_mlir_python_extension libname extname nb_library_target_name)
     # python.h, so that the release python library would be used).
     # Since mlir uses nanobind, we can leverage their workaround by never directly
     # pyconfig.h or python.h and instead relying on the nanobind headers to include the
-    # necessary python headers. This results in mlir always linking against the
+    # necessary python headers. For non-stable ABI builds, link against the
     # release python library via the (undocumented) cmake property Python3_LIBRARY_RELEASE.
-    target_link_libraries(${libname} PRIVATE ${Python3_LIBRARY_RELEASE})
+    # nanobind already links stable ABI targets against Python::SABIModule.
+    if(NOT MLIR_ENABLE_PYTHON_STABLE_ABI OR NB_ABI MATCHES "[0-9]t")
+      target_link_libraries(${libname} PRIVATE ${Python3_LIBRARY_RELEASE})
+    endif()
   endif()
 
   ################################################################################

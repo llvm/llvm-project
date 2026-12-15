@@ -9,12 +9,10 @@
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/Func/Transforms/Passes.h"
 
-namespace mlir {
-namespace func {
 #define GEN_PASS_DEF_DUPLICATEFUNCTIONELIMINATIONPASS
 #include "mlir/Dialect/Func/Transforms/Passes.h.inc"
-} // namespace func
 
+namespace mlir {
 namespace {
 
 // Define a notion of function equivalence that allows for reuse. Ignore the
@@ -31,7 +29,8 @@ struct DuplicateFuncOpEquivalenceInfo
     llvm::hash_code hash = {};
     func::FuncOp func = const_cast<func::FuncOp &>(cFunc);
     StringAttr symNameAttrName = func.getSymNameAttrName();
-    for (NamedAttribute namedAttr : cFunc->getAttrs()) {
+    for (NamedAttribute namedAttr :
+         cFunc->getDiscardableAttrDictionary().getValue()) {
       StringAttr attrName = namedAttr.getName();
       if (attrName == symNameAttrName)
         continue;
@@ -101,12 +100,12 @@ struct DuplicateFunctionEliminationPass
 
     // Update all symbol uses to reference unique func op
     // representants and erase redundant func ops.
-    SymbolTableCollection symbolTable;
-    SymbolUserMap userMap(symbolTable, module);
     for (auto it : toBeErased) {
       StringAttr oldSymbol = it.getSymNameAttr();
       StringAttr newSymbol = getRepresentant[oldSymbol].getSymNameAttr();
-      userMap.replaceAllUsesWith(it, newSymbol);
+      if (failed(
+              SymbolTable::replaceAllSymbolUses(oldSymbol, newSymbol, module)))
+        return signalPassFailure();
       it.erase();
     }
   }

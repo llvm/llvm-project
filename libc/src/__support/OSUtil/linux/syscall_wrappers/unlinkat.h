@@ -14,7 +14,7 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_OSUTIL_SYSCALL_WRAPPERS_UNLINKAT_H
 #define LLVM_LIBC_SRC___SUPPORT_OSUTIL_SYSCALL_WRAPPERS_UNLINKAT_H
 
-#include "src/__support/OSUtil/linux/syscall.h" // syscall_impl
+#include "src/__support/OSUtil/linux/syscall.h" // syscall_checked
 #include "src/__support/common.h"
 #include "src/__support/error_or.h"
 #include "src/__support/macros/config.h"
@@ -24,10 +24,11 @@ namespace LIBC_NAMESPACE_DECL {
 namespace linux_syscalls {
 
 LIBC_INLINE ErrorOr<int> unlinkat(int dfd, const char *path, int flags) {
-  int ret = syscall_impl<int>(SYS_unlinkat, dfd, path, flags);
-  if (ret < 0)
-    return Error(-ret);
-  return ret;
+  LIBC_SANITIZER_SYSCALL_PRE(unlinkat, dfd, path, flags);
+  auto syscall_ret = syscall_checked<int>(SYS_unlinkat, dfd, path, flags);
+  LIBC_SANITIZER_SYSCALL_POST(unlinkat, syscall_result_to_long(syscall_ret),
+                              dfd, path, flags);
+  return syscall_ret;
 }
 
 } // namespace linux_syscalls

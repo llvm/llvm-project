@@ -23,7 +23,7 @@ func.func @bad_address_space(%a: memref<2xindex, "foo">) {
 // CHECK-LABEL: @invalid_int_conversion
 func.func @invalid_int_conversion() {
      // expected-error@unknown{{conversion of memref memory space 1 : ui64 to integer address space failed. Consider adding memory space conversions.}}
-     %alloc = memref.alloc() {alignment = 64 : i64} : memref<10xf32, 1 : ui64> 
+     %alloc = memref.alloc() alignment = 64 : memref<10xf32, 1 : ui64>
     return
 }
 
@@ -41,14 +41,23 @@ func.func @issue_70160() {
   func.return
 }
 
+// -----
+
+// Unranked memrefs are rejected like ranked ones (issue #239594).
+// expected-error@unknown{{conversion of memref memory space #spirv.storage_class<StorageBuffer> to integer address space failed. Consider adding memory space conversions.}}
+// CHECK-LABEL: @unranked_dealloc_bad_address_space
+func.func @unranked_dealloc_bad_address_space(%a: memref<*xf32, #spirv.storage_class<StorageBuffer>>) {
+  // CHECK: memref.dealloc
+  memref.dealloc %a : memref<*xf32, #spirv.storage_class<StorageBuffer>>
+  return
+}
 
 // -----
 
-func.func @test_atomic_exch(%arg0: memref<?xi32>, %idx: index, %value: i32) {
-  // expected-error @+1 {{result not defined in region}}
-  %1 = memref.generic_atomic_rmw %arg0[%idx] : memref<?xi32> {
-  ^bb0(%arg3: i32):
-    memref.atomic_yield %value : i32
-  }
-  func.return
+// expected-error@unknown{{conversion of memref memory space "foo" to integer address space failed. Consider adding memory space conversions.}}
+// CHECK-LABEL: @unranked_extract_aligned_pointer_bad_address_space
+func.func @unranked_extract_aligned_pointer_bad_address_space(%a: memref<*xf32, "foo">) -> index {
+  // CHECK: memref.extract_aligned_pointer_as_index
+  %0 = memref.extract_aligned_pointer_as_index %a : memref<*xf32, "foo"> -> index
+  return %0 : index
 }

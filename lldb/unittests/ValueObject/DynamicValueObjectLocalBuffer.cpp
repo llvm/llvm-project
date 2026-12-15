@@ -142,8 +142,8 @@ struct MockProcess : Process {
     return false;
   };
 
-  size_t DoReadMemory(lldb::addr_t vm_addr, void *buf, size_t size,
-                      Status &error) override {
+  size_t DoReadMemory(const ProcessAddress &process_addr, void *buf,
+                      size_t size, Status &error) override {
     // No need to read memory in these tests.
     return size;
   }
@@ -190,7 +190,7 @@ public:
         ast->GetBasicType(lldb::BasicType::eBasicTypeChar), "theField");
 
     ExecutionContextScope *exe_scope = m_exe_ctx.GetBestExecutionContextScope();
-    ConstString var_name("test_var");
+    const char *var_name = "test_var";
     auto valobj_sp = ValueObjectConstResult::Create(exe_scope, char_type,
                                                     var_name, data_extractor);
     auto dyn_valobj = valobj_sp->GetDynamicValue(lldb::eDynamicCanRunTarget);

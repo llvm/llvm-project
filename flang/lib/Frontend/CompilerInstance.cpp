@@ -23,6 +23,7 @@
 #include "llvm/IR/PassTimingInfo.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Pass.h"
+#include "llvm/Plugins/PassPlugin.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
@@ -31,13 +32,22 @@
 #include "llvm/TargetParser/PPCTargetParser.h"
 #include "llvm/TargetParser/Triple.h"
 
+#define HANDLE_EXTENSION(Ext)                                                  \
+  llvm::PassPluginLibraryInfo get##Ext##PluginInfo();
+#include "llvm/Support/Extension.def"
+
 using namespace Fortran::frontend;
 
 CompilerInstance::CompilerInstance()
-    : invocation(new CompilerInvocation()),
+    : CompilerInstance(std::make_shared<CompilerInvocation>()) {}
+
+CompilerInstance::CompilerInstance(
+    std::shared_ptr<CompilerInvocation> invocation)
+    : invocation(std::move(invocation)),
       allSources(new Fortran::parser::AllSources()),
       allCookedSources(new Fortran::parser::AllCookedSources(*allSources)),
       parsing(new Fortran::parser::Parsing(*allCookedSources)) {
+  assert(this->invocation && "Invocation must not be null.");
   // TODO: This is a good default during development, but ultimately we should
   // give the user the opportunity to specify this.
   allSources->set_encoding(Fortran::parser::Encoding::UTF_8);
@@ -45,11 +55,6 @@ CompilerInstance::CompilerInstance()
 
 CompilerInstance::~CompilerInstance() {
   assert(outputFiles.empty() && "Still output files in flight?");
-}
-
-void CompilerInstance::setInvocation(
-    std::shared_ptr<CompilerInvocation> value) {
-  invocation = std::move(value);
 }
 
 void CompilerInstance::setSemaOutputStream(raw_ostream &value) {
@@ -366,6 +371,10 @@ bool CompilerInstance::setUpTargetMachine() {
   const llvm::Target *theTarget =
       llvm::TargetRegistry::lookupTarget(triple, error);
   if (!theTarget) {
+    // Frontend and LLVM IR output can proceed without an LLVM backend.
+    auto action = getFrontendOpts().programAction;
+    if (action != EmitObj && action != EmitAssembly)
+      return true;
     getDiagnostics().Report(clang::diag::err_fe_unable_to_create_target)
         << error;
     return false;
@@ -380,11 +389,14 @@ bool CompilerInstance::setUpTargetMachine() {
   std::optional<llvm::CodeModel::Model> cm = getCodeModel(CGOpts.CodeModel);
 
   llvm::TargetOptions tOpts = llvm::TargetOptions();
-  tOpts.EnableAIXExtendedAltivecABI = targetOpts.EnableAIXExtendedAltivecABI;
+  if (targetOpts.SplitMachineFunctions)
+    tOpts.FunctionSplitting = llvm::FunctionSplittingMode::All;
   tOpts.VecLib = convertDriverVectorLibraryToVectorLibrary(CGOpts.getVecLib());
-  tOpts.DisableIntegratedAS = CGOpts.DisableIntegratedAS;
+  tOpts.MCOptions.DisableIntegratedAS = CGOpts.DisableIntegratedAS;
+  tOpts.MCOptions.LibraryOptions = &libraryOptions;
   tOpts.FunctionSections = CGOpts.FunctionSections;
   tOpts.DataSections = CGOpts.DataSections;
+  tOpts.VerifyArgABICompliance = true;
 
   targetMachine.reset(theTarget->createTargetMachine(
       triple, /*CPU=*/targetOpts.cpu,
@@ -399,4 +411,19 @@ bool CompilerInstance::setUpTargetMachine() {
     }
   }
   return true;
+}
+
+void CompilerInstance::handlePassPluginArguments() {
+  const std::vector<std::string> &args =
+      getInvocation().getCodeGenOpts().LLVMPassPluginArgs;
+  llvm::SmallVector<llvm::PassPluginLibraryInfo, 0> infos;
+  for (const std::unique_ptr<llvm::PassPlugin> &plugin : getPassPlugins())
+    infos.push_back(plugin->getInfo());
+#define HANDLE_EXTENSION(Ext) infos.push_back(get##Ext##PluginInfo());
+#include "llvm/Support/Extension.def"
+  if (llvm::Error err = llvm::passPluginArguments(infos, args)) {
+    unsigned diagID =
+        getDiagnostics().getCustomDiagID(clang::DiagnosticsEngine::Error, "%0");
+    getDiagnostics().Report(diagID) << toString(std::move(err));
+  }
 }

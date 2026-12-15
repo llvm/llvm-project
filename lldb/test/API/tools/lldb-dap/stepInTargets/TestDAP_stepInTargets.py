@@ -2,18 +2,15 @@
 Test lldb-dap stepInTargets request
 """
 
-from lldbsuite.test.decorators import expectedFailureAll, no_match, skipIf
+from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import line_number
 from lldbsuite.test.tools.lldb_dap import DAPTestCaseBase
 from lldbsuite.test.tools.lldb_dap.types import LaunchArgs, StepInTargetsArgs
 
 
 class TestDAP_stepInTargets(DAPTestCaseBase):
-    @expectedFailureAll(oslist=["windows"])
     @skipIf(archs=no_match(["x86_64"]))
     # InstructionControlFlowKind for ARM is not supported yet.
-    # On Windows, lldb-dap seems to ignore targetId when stepping into functions.
-    # For more context, see https://github.com/llvm/llvm-project/issues/98509.
     def test_basic(self):
         """
         Tests the basic stepping in targets with directly calls.

@@ -1,7 +1,12 @@
+add_subdirectory(Standalone)
+
 add_mlir_unittest(MLIROpenACCTests
   OpenACCCGOpsTest.cpp
+  OpenACCExtensionsTest.cpp
   OpenACCOpsTest.cpp
   OpenACCOpsInterfacesTest.cpp
+  OpenACCParallelPlanTest.cpp
+  OpenACCRuntimeUtilsTest.cpp
   OpenACCTypeInterfacesTest.cpp
   OpenACCUtilsCGTest.cpp
   OpenACCUtilsGPUTest.cpp
@@ -25,7 +30,11 @@ mlir_target_link_libraries(MLIROpenACCTests
   MLIRArithValueBoundsOpInterfaceImpl
   MLIROpenACCAnalysis
   MLIROpenACCDialect
+  MLIROpenACCAllExtensions
   MLIROpenACCUtils
+  MLIROpenACCTransforms
+  MLIROpenACCToLLVM
+  MLIROpenACCToSCF
   MLIRSCFDialect
   MLIRControlFlowDialect
 )

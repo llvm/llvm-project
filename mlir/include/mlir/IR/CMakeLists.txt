@@ -2,8 +2,6 @@ add_mlir_interface(SymbolInterfaces)
 set(LLVM_TARGET_DEFINITIONS SymbolInterfaces.td)
 mlir_tablegen(SymbolInterfacesAttrInterface.h.inc -gen-attr-interface-decls)
 mlir_tablegen(SymbolInterfacesAttrInterface.cpp.inc -gen-attr-interface-defs)
-mlir_tablegen(SymbolInterfacesTypeInterface.h.inc -gen-type-interface-decls)
-mlir_tablegen(SymbolInterfacesTypeInterface.cpp.inc -gen-type-interface-defs)
 add_mlir_interface(RegionKindInterface)
 
 add_mlir_type_interface(QuantStorageTypeInterface)
@@ -37,8 +35,10 @@ mlir_tablegen(BuiltinDialectBytecode.cpp.inc -gen-bytecode -bytecode-dialect="Bu
 add_mlir_generic_tablegen_target(MLIRBuiltinDialectBytecodeIncGen)
 
 set(LLVM_TARGET_DEFINITIONS BuiltinLocationAttributes.td)
-mlir_tablegen(BuiltinLocationAttributes.h.inc -gen-attrdef-decls)
-mlir_tablegen(BuiltinLocationAttributes.cpp.inc -gen-attrdef-defs)
+mlir_tablegen(BuiltinLocationAttributes.h.inc -gen-attrdef-decls
+              -attrdefs-registration-name=BuiltinLocation)
+mlir_tablegen(BuiltinLocationAttributes.cpp.inc -gen-attrdef-defs
+              -attrdefs-registration-name=BuiltinLocation)
 add_mlir_generic_tablegen_target(MLIRBuiltinLocationAttributesIncGen)
 
 set(LLVM_TARGET_DEFINITIONS BuiltinOps.td)

@@ -20,10 +20,8 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_LINALGFOLDINTOELEMENTWISEPASS
 #include "mlir/Dialect/Linalg/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::linalg;
@@ -93,7 +91,8 @@ struct FoldIntoElementwisePattern : public OpInterfaceRewritePattern<LinalgOp> {
     rewriter.modifyOpInPlace(op, [&] {
       for (auto [index, operand] : llvm::enumerate(op.getDpsInputOperands()))
         op->setOperand(operand->getOperandNumber(), newIns[index]);
-      op->setAttr("indexing_maps", rewriter.getAffineMapArrayAttr(newMaps));
+      op->setInherentAttr(rewriter.getStringAttr("indexing_maps"),
+                          rewriter.getAffineMapArrayAttr(newMaps));
     });
     return success();
   }

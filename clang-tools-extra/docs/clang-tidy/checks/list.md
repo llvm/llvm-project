@@ -30,8 +30,11 @@ openmp/*
 performance/*
 portability/*
 readability/*
-zircon/*
 ```
+
+:::{table}
+:class: clang-tidy-checks-table
+:widths: 90 10
 
 | Name | Offers fixes |
 | --- | --- |
@@ -115,6 +118,7 @@ zircon/*
 | {doc}`bugprone-integer-division <bugprone/integer-division>` |  |
 | {doc}`bugprone-invalid-enum-default-initialization <bugprone/invalid-enum-default-initialization>` |  |
 | {doc}`bugprone-lambda-function-name <bugprone/lambda-function-name>` |  |
+| {doc}`bugprone-macro-condition <bugprone/macro-condition>` |  |
 | {doc}`bugprone-macro-parentheses <bugprone/macro-parentheses>` | Yes |
 | {doc}`bugprone-macro-repeated-side-effects <bugprone/macro-repeated-side-effects>` |  |
 | {doc}`bugprone-misleading-setter-of-reference <bugprone/misleading-setter-of-reference>` |  |
@@ -179,6 +183,7 @@ zircon/*
 | {doc}`bugprone-unhandled-self-assignment <bugprone/unhandled-self-assignment>` |  |
 | {doc}`bugprone-unintended-char-ostream-output <bugprone/unintended-char-ostream-output>` | Yes |
 | {doc}`bugprone-unique-ptr-array-mismatch <bugprone/unique-ptr-array-mismatch>` | Yes |
+| {doc}`bugprone-unsafe-format-string <bugprone/unsafe-format-string>` |  |
 | {doc}`bugprone-unsafe-functions <bugprone/unsafe-functions>` |  |
 | {doc}`bugprone-unsafe-to-allow-exceptions <bugprone/unsafe-to-allow-exceptions>` |  |
 | {doc}`bugprone-unused-local-non-trivial-variable <bugprone/unused-local-non-trivial-variable>` |  |
@@ -246,6 +251,7 @@ zircon/*
 | {doc}`llvm-formatv-string <llvm/formatv-string>` |  |
 | {doc}`llvm-header-guard <llvm/header-guard>` |  |
 | {doc}`llvm-include-order <llvm/include-order>` | Yes |
+| {doc}`llvm-invalid-regex-pattern <llvm/invalid-regex-pattern>` |  |
 | {doc}`llvm-namespace-comment <llvm/namespace-comment>` |  |
 | {doc}`llvm-prefer-isa-or-dyn-cast-in-conditionals <llvm/prefer-isa-or-dyn-cast-in-conditionals>` | Yes |
 | {doc}`llvm-prefer-register-over-unsigned <llvm/prefer-register-over-unsigned>` | Yes |
@@ -320,6 +326,7 @@ zircon/*
 | {doc}`modernize-use-emplace <modernize/use-emplace>` | Yes |
 | {doc}`modernize-use-equals-default <modernize/use-equals-default>` | Yes |
 | {doc}`modernize-use-equals-delete <modernize/use-equals-delete>` | Yes |
+| {doc}`modernize-use-if-consteval <modernize/use-if-consteval>` | Yes |
 | {doc}`modernize-use-integer-sign-comparison <modernize/use-integer-sign-comparison>` | Yes |
 | {doc}`modernize-use-nodiscard <modernize/use-nodiscard>` | Yes |
 | {doc}`modernize-use-noexcept <modernize/use-noexcept>` | Yes |
@@ -334,6 +341,7 @@ zircon/*
 | {doc}`modernize-use-std-print <modernize/use-std-print>` | Yes |
 | {doc}`modernize-use-string-view <modernize/use-string-view>` | Yes |
 | {doc}`modernize-use-structured-binding <modernize/use-structured-binding>` | Yes |
+| {doc}`modernize-use-to-underlying <modernize/use-to-underlying>` | Yes |
 | {doc}`modernize-use-trailing-return-type <modernize/use-trailing-return-type>` | Yes |
 | {doc}`modernize-use-transparent-functors <modernize/use-transparent-functors>` | Yes |
 | {doc}`modernize-use-uncaught-exceptions <modernize/use-uncaught-exceptions>` | Yes |
@@ -373,6 +381,7 @@ zircon/*
 | {doc}`performance-unnecessary-copy-initialization <performance/unnecessary-copy-initialization>` | Yes |
 | {doc}`performance-unnecessary-value-param <performance/unnecessary-value-param>` | Yes |
 | {doc}`performance-use-std-move <performance/use-std-move>` | Yes |
+| {doc}`portability-avoid-pragma-comment <portability/avoid-pragma-comment>` |  |
 | {doc}`portability-avoid-pragma-once <portability/avoid-pragma-once>` |  |
 | {doc}`portability-no-assembler <portability/no-assembler>` |  |
 | {doc}`portability-restrict-system-includes <portability/restrict-system-includes>` | Yes |
@@ -427,6 +436,7 @@ zircon/*
 | {doc}`readability-redundant-string-cstr <readability/redundant-string-cstr>` | Yes |
 | {doc}`readability-redundant-string-init <readability/redundant-string-init>` | Yes |
 | {doc}`readability-redundant-typename <readability/redundant-typename>` | Yes |
+| {doc}`readability-redundant-zero-initializer <readability/redundant-zero-initializer>` | Yes |
 | {doc}`readability-reference-to-constructed-temporary <readability/reference-to-constructed-temporary>` |  |
 | {doc}`readability-simplify-boolean-expr <readability/simplify-boolean-expr>` | Yes |
 | {doc}`readability-simplify-subscript-expr <readability/simplify-subscript-expr>` | Yes |
@@ -441,9 +451,14 @@ zircon/*
 | {doc}`readability-use-anyofallof <readability/use-anyofallof>` |  |
 | {doc}`readability-use-concise-preprocessor-directives <readability/use-concise-preprocessor-directives>` | Yes |
 | {doc}`readability-use-std-min-max <readability/use-std-min-max>` | Yes |
-| {doc}`zircon-temporary-objects <zircon/temporary-objects>` |  |
+
+:::
 
 ## Check aliases
+
+:::{table}
+:class: clang-tidy-checks-table
+:widths: 45 45 10
 
 | Name | Redirect | Offers fixes |
 | --- | --- | --- |
@@ -624,3 +639,5 @@ zircon/*
 | {doc}`llvm-else-after-return <llvm/else-after-return>` | {doc}`readability-else-after-return <readability/else-after-return>` | Yes |
 | {doc}`llvm-qualified-auto <llvm/qualified-auto>` | {doc}`readability-qualified-auto <readability/qualified-auto>` | Yes |
 | {doc}`performance-faster-string-find <performance/faster-string-find>` | {doc}`performance-prefer-single-char-overloads <performance/prefer-single-char-overloads>` | Yes |
+
+:::

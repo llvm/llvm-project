@@ -40,11 +40,11 @@ public:
 
   llvm::Expected<uint64_t> GetByteSize() override;
 
-  ConstString GetTypeName() override;
+  std::string GetTypeName() override;
 
-  ConstString GetQualifiedTypeName() override;
+  std::string GetQualifiedTypeName() override;
 
-  ConstString GetDisplayTypeName() override;
+  std::string GetDisplayTypeName() override;
 
   llvm::Expected<uint32_t> CalculateNumChildren(uint32_t max) override;
 
@@ -64,7 +64,7 @@ public:
 
   bool SetData(DataExtractor &data, Status &error) override;
 
-  bool CanSetValue() override;
+  llvm::Error CanSetValue() override;
 
   lldb::VariableSP GetVariable() override { return m_variable_sp; }
 

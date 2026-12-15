@@ -45,8 +45,8 @@ namespace clang::CIRGen {
 /// represented by one !u16i value, and the array provides padding to align the
 /// struct to a 4-byte alignment.
 ///
-///   !rec_S = !cir.record<struct "S" padded {!s8i, !s8i, !s8i, !u16i,
-///   !cir.array<!u8i x 3>}>
+///   !rec_S = !cir.struct<"S" packed {!s8i, !s8i, !s8i, !u16i,
+///                                   pad !cir.array<!u8i x 3>}>
 ///
 /// When generating code to access more_bits, we'll generate something
 /// essentially like this:
@@ -196,6 +196,13 @@ public:
 
   bool hasNonVirtualBaseCIRField(const CXXRecordDecl *rd) const {
     return nonVirtualBases.contains(rd);
+  }
+
+  /// Return the field number of the virtual base \p rd in the complete object
+  /// type.
+  unsigned getVirtualBaseIndex(const CXXRecordDecl *rd) const {
+    assert(completeObjectVirtualBases.count(rd) && "Invalid virtual base!");
+    return completeObjectVirtualBases.lookup(rd);
   }
 
   /// Check whether this struct can be C++ zero-initialized

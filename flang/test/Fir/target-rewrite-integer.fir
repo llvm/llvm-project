@@ -7,6 +7,7 @@
 // RUN: fir-opt --split-input-file --target-rewrite="target=sparc64-unknown-linux-gnu" %s | FileCheck %s --check-prefixes=SPARCV9,ALL
 // RUN: fir-opt --split-input-file --target-rewrite="target=sparcv9-sun-solaris2.11" %s | FileCheck %s --check-prefixes=SPARCV9,ALL
 // RUN: fir-opt --split-input-file --target-rewrite="target=loongarch64-unknown-linux-gnu" %s | FileCheck %s --check-prefixes=LOONGARCH64,ALL
+// RUN: fir-opt --split-input-file --target-rewrite="target=s390x-unknown-linux-gnu" %s | FileCheck %s --check-prefixes=SYSTEMZ,ALL
 
 // -----
 
@@ -23,6 +24,7 @@
 // PPC: func.func{{.*}}@_FortranAioOutputLogical({{.*}}i1 {llvm.zeroext}) -> (i1 {llvm.zeroext})
 // SPARCV9: func.func{{.*}}@_FortranAioOutputLogical({{.*}}i1 {llvm.zeroext}) -> (i1 {llvm.zeroext})
 // LOONGARCH64: func.func{{.*}}@_FortranAioOutputLogical({{.*}}i1 {llvm.zeroext}) -> (i1 {llvm.zeroext})
+// SYSTEMZ: func.func{{.*}}@_FortranAioOutputLogical({{.*}}i1 {llvm.zeroext}) -> (i1 {llvm.zeroext})
 func.func @_QPtest_i1(%arg0: !fir.ref<!fir.logical<4>> {fir.bindc_name = "x"}) {
   %c3_i32 = arith.constant 3 : i32
   %c-1_i32 = arith.constant -1 : i32
@@ -56,6 +58,7 @@ func.func private @_FortranAioEndIoStatement(!fir.ref<i8>) -> i32 attributes {fi
 // PPC: func.func{{.*}}@_SomeFunc_si1(si1 {llvm.signext}) -> (si1 {llvm.signext})
 // SPARCV9: func.func{{.*}}@_SomeFunc_si1(si1 {llvm.signext}) -> (si1 {llvm.signext})
 // LOONGARCH64: func.func{{.*}}@_SomeFunc_si1(si1 {llvm.signext}) -> (si1 {llvm.signext})
+// SYSTEMZ: func.func{{.*}}@_SomeFunc_si1(si1 {llvm.signext}) -> (si1 {llvm.signext})
 func.func @_QPtest_si1(%arg0: !fir.ref<!fir.logical<4>> {fir.bindc_name = "x"}) {
   %0 = fir.load %arg0 : !fir.ref<!fir.logical<4>>
   %1 = fir.convert %0 : (!fir.logical<4>) -> si1
@@ -77,6 +80,7 @@ func.func private @_SomeFunc_si1(si1) -> si1 attributes {fir.runtime}
 // PPC: func.func{{.*}}@_SomeFunc_ui1(ui1 {llvm.zeroext}) -> (ui1 {llvm.zeroext})
 // SPARCV9: func.func{{.*}}@_SomeFunc_ui1(ui1 {llvm.zeroext}) -> (ui1 {llvm.zeroext})
 // LOONGARCH64: func.func{{.*}}@_SomeFunc_ui1(ui1 {llvm.zeroext}) -> (ui1 {llvm.zeroext})
+// SYSTEMZ: func.func{{.*}}@_SomeFunc_ui1(ui1 {llvm.zeroext}) -> (ui1 {llvm.zeroext})
 func.func @_QPtest_ui1(%arg0: !fir.ref<!fir.logical<4>> {fir.bindc_name = "x"}) {
   %0 = fir.load %arg0 : !fir.ref<!fir.logical<4>>
   %1 = fir.convert %0 : (!fir.logical<4>) -> ui1
@@ -118,6 +122,8 @@ func.func private @_SomeFunc_ui1(ui1) -> ui1 attributes {fir.runtime}
 // SPARCV9: func.func private @cfun16(i16 {llvm.signext}) -> (i16 {llvm.signext}) attributes {fir.bindc_name = "cfun16"}
 // LOONGARCH64: func.func private @cfun8(i8 {llvm.signext}) -> (i8 {llvm.signext}) attributes {fir.bindc_name = "cfun8"}
 // LOONGARCH64: func.func private @cfun16(i16 {llvm.signext}) -> (i16 {llvm.signext}) attributes {fir.bindc_name = "cfun16"}
+// SYSTEMZ: func.func private @cfun8(i8 {llvm.signext}) -> (i8 {llvm.signext}) attributes {fir.bindc_name = "cfun8"}
+// SYSTEMZ: func.func private @cfun16(i16 {llvm.signext}) -> (i16 {llvm.signext}) attributes {fir.bindc_name = "cfun16"}
 func.func @_QPtest_bindc(%arg0: !fir.ref<i8> {fir.bindc_name = "x"}, %arg1: !fir.ref<i16> {fir.bindc_name = "y"}) {
   %0 = fir.load %arg0 : !fir.ref<i8>
   %1 = fir.call @cfun8(%0) fastmath<contract> : (i8) -> i8
@@ -129,3 +135,82 @@ func.func @_QPtest_bindc(%arg0: !fir.ref<i8> {fir.bindc_name = "x"}, %arg1: !fir
 }
 func.func private @cfun8(i8) -> i8 attributes {fir.bindc_name = "cfun8"}
 func.func private @cfun16(i16) -> i16 attributes {fir.bindc_name = "cfun16"}
+
+// -----
+
+// SYSTEMZ-LABEL: @_QPtest_bindc32
+// SYSTEMZ: func.func private @cfun32(i32 {llvm.signext}) -> (i32 {llvm.signext}) attributes {fir.bindc_name = "cfun32"}
+func.func @_QPtest_bindc32(%arg0: !fir.ref<i32> {fir.bindc_name = "x"}) {
+  %0 = fir.load %arg0 : !fir.ref<i32>
+  %1 = fir.call @cfun32(%0) fastmath<contract> : (i32) -> i32
+  fir.store %1 to %arg0 : !fir.ref<i32>
+  return
+}
+func.func private @cfun32(i32) -> i32 attributes {fir.bindc_name = "cfun32"}
+
+// -----
+
+// Functions not interoperable with C also get extension attributes on SystemZ.
+
+// SYSTEMZ-LABEL: @_QPplain_int
+// SYSTEMZ-SAME: (%{{.*}}: i32 {llvm.signext}) -> (i32 {llvm.signext})
+func.func @_QPplain_int(%arg0: i32) -> i32 {
+  return %arg0 : i32
+}
+
+// SYSTEMZ-LABEL: @_QPplain_i64
+// SYSTEMZ-SAME: (%{{.*}}: i64) -> i64
+func.func @_QPplain_i64(%arg0: i64) -> i64 {
+  return %arg0 : i64
+}
+
+// SYSTEMZ-LABEL: @_QPplain_logical
+// SYSTEMZ-SAME: (%{{.*}}: !fir.logical<4> {llvm.signext}) -> (!fir.logical<4> {llvm.signext})
+func.func @_QPplain_logical(%arg0: !fir.logical<4>) -> !fir.logical<4> {
+  return %arg0 : !fir.logical<4>
+}
+
+// LOGICAL(1) is C _Bool.
+// SYSTEMZ-LABEL: @_QPplain_logical1
+// SYSTEMZ-SAME: (%{{.*}}: !fir.logical<1> {llvm.zeroext}) -> (!fir.logical<1> {llvm.zeroext})
+func.func @_QPplain_logical1(%arg0: !fir.logical<1>) -> !fir.logical<1> {
+  return %arg0 : !fir.logical<1>
+}
+
+// -----
+
+// CHARACTER(1) passed by value is an unsigned integer on SystemZ.
+
+// SYSTEMZ-LABEL: @_QPplain_char
+// SYSTEMZ-SAME: (%{{.*}}: i8 {llvm.zeroext}) -> (i8 {llvm.zeroext})
+// SYSTEMZ: fir.convert %{{.*}} : (!fir.ref<i8>) -> !fir.ref<!fir.char<1>>
+func.func @_QPplain_char(%arg0: !fir.char<1>) -> !fir.char<1> {
+  return %arg0 : !fir.char<1>
+}
+
+// -----
+
+// SYSTEMZ-LABEL: @_QPcall_char
+// SYSTEMZ: fir.call @cchar(%{{.*}}) : (i8) -> i8
+// SYSTEMZ: func.func private @cchar(i8 {llvm.zeroext}) -> (i8 {llvm.zeroext})
+func.func @_QPcall_char(%arg0: !fir.char<1>) -> !fir.char<1> {
+  %0 = fir.call @cchar(%arg0) : (!fir.char<1>) -> !fir.char<1>
+  return %0 : !fir.char<1>
+}
+func.func private @cchar(!fir.char<1>) -> !fir.char<1> attributes {fir.bindc_name = "cchar"}
+
+// -----
+
+// CHARACTER(1) of kind 2 and 4 is an unsigned integer too.
+
+// SYSTEMZ-LABEL: @_QPplain_char2
+// SYSTEMZ-SAME: (%{{.*}}: i16 {llvm.zeroext}) -> (i16 {llvm.zeroext})
+func.func @_QPplain_char2(%arg0: !fir.char<2>) -> !fir.char<2> {
+  return %arg0 : !fir.char<2>
+}
+
+// SYSTEMZ-LABEL: @_QPplain_char4
+// SYSTEMZ-SAME: (%{{.*}}: i32 {llvm.zeroext}) -> (i32 {llvm.zeroext})
+func.func @_QPplain_char4(%arg0: !fir.char<4>) -> !fir.char<4> {
+  return %arg0 : !fir.char<4>
+}

@@ -22,6 +22,7 @@
 #include "Writer.h"
 #include "lld/Common/CommonLinkerContext.h"
 #include "lld/Common/Strings.h"
+#include "llvm/ADT/RadixTree.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/BinaryFormat/ELF.h"
@@ -67,7 +68,9 @@ StringRef LinkerScript::getOutputSectionName(const InputSectionBase *s) const {
         return ss.save(".rela" + out->name);
       return ss.save(".rel" + out->name);
     }
-    if (ctx.arg.relocatable)
+    // Use default LLD behavior for the embedded unoptimized dynamic debugging
+    // relocatable link.
+    if (ctx.arg.relocatable && !ctx.dynDbgRelocatable)
       return s->name;
   }
 
@@ -112,6 +115,54 @@ StringRef LinkerScript::getOutputSectionName(const InputSectionBase *s) const {
           return v;
     return ".ltext";
   }
+
+  // When zKeepDataSectionPrefix is true, keep .hot and .unlikely suffixes
+  // in data sections.
+  static constexpr StringRef dataSectionPrefixes[] = {
+      ".data.rel.ro", ".data", ".rodata", ".bss.rel.ro", ".bss",
+  };
+
+  // If keep-data-section-prefix is enabled, map hot-prefixed data sections
+  // to a .hot variant in the output and map unlikely-prefixed data sections
+  // to a .unlikely variant. Mapping for the hot input sections is illustrated
+  // below, and the same applies for unlikely ones.
+  // [bar] is a placeholder to represent optional global variable name below
+  // - .data.rel.ro.hot.[bar]  => .data.rel.ro.hot
+  // - .data.hot.[bar] => .data.hot
+  // - {.rodata.hot.[bar], .rodata.str.*.hot., .rodata.cst*.hot.} => .rodata.hot
+  // - .bss.rel.ro => .bss.rel.ro
+  // - .bss.hot.[bar] => .bss.hot
+  // Note .bss.rel.ro doesn't have hot / unlikely mapping. It's placed before
+  // .bss so they get processed before `.bss` prefix is seen, just like
+  // how `.data.rel.ro` should be processed before seeing the `.data` prefix.
+  if (ctx.arg.zKeepDataSectionPrefix)
+    for (auto [index, v] : llvm::enumerate(dataSectionPrefixes)) {
+      StringRef secName = s->name;
+      // If v is the prefix, trim it from secName. Otherwise just continue to
+      // try the next prefix.
+      if (!secName.consume_front(v))
+        continue;
+
+      // Object file writer emits the trailing dot in `.hot.` and `.unlikely.`
+      // to disambiguate between `.<section>.<variable-name>` (without trailing
+      // dot) and `.<section>.hot.[optional-variable-name]`. We check the same
+      // (trailing dot required) to not map a C variable named `unlikely` to a
+      // unlikely variant.
+      if (secName.starts_with(".hot."))
+        return s->name.substr(0, v.size() + 4);
+      if (secName.starts_with(".unlikely."))
+        return s->name.substr(0, v.size() + 9);
+      if (index == 2) {
+        // Place input .rodata.str<N>.hot. or .rodata.cst<N>.hot. into the
+        // .rodata.hot section.
+        if (s->name.ends_with(".hot."))
+          return ".rodata.hot";
+        // Place input .rodata.str<N>.hot. or .rodata.cst<N>.unlikely. into
+        // the .rodata.unlikely section.
+        if (s->name.ends_with(".unlikely."))
+          return ".rodata.unlikely";
+      }
+    }
 
   for (StringRef v : {".data.rel.ro", ".data",       ".rodata",
                       ".bss.rel.ro",  ".bss",        ".ldata",
@@ -257,8 +308,8 @@ void LinkerScript::addSymbol(SymbolAssignment *cmd) {
   // write expressions like this: `alignment = 16; . = ALIGN(., alignment)`.
   uint64_t symValue = value.sec ? 0 : value.getValue();
 
-  Defined newSym(ctx, createInternalFile(ctx, cmd->location), cmd->name,
-                 STB_GLOBAL, visibility, value.type, symValue, 0, sec);
+  Defined newSym(createInternalFile(ctx, cmd->location), cmd->name, STB_GLOBAL,
+                 visibility, value.type, symValue, 0, sec);
 
   Symbol *sym = ctx.symtab->insert(cmd->name);
   sym->mergeProperties(newSym);
@@ -274,7 +325,7 @@ void LinkerScript::declareSymbol(SymbolAssignment *cmd) {
     return;
 
   uint8_t visibility = cmd->hidden ? STV_HIDDEN : STV_DEFAULT;
-  Defined newSym(ctx, ctx.internalFile, cmd->name, STB_GLOBAL, visibility,
+  Defined newSym(ctx.internalFile, cmd->name, STB_GLOBAL, visibility,
                  STT_NOTYPE, 0, 0, nullptr);
 
   // If the symbol is already defined, its order is 0 (with absence indicating
@@ -562,7 +613,13 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
     for (const SectionPattern &pat : cmd->sectionPatterns) {
       size_t sizeBeforeCurrPat = ret.size();
 
-      for (size_t i = 0, e = sections.size(); i != e; ++i) {
+      std::optional<ArrayRef<uint32_t>> cands;
+      if (sections.data() == ctx.inputSections.data())
+        if (auto it = candidates.find(&pat); it != candidates.end())
+          cands = it->second;
+      for (size_t j = 0, e = cands ? cands->size() : sections.size(); j != e;
+           ++j) {
+        size_t i = cands ? (*cands)[j] : j;
         // Skip if the section is dead, has been matched by a previous input
         // section description with non-contiguous regions disabled, or has been
         // matched by a previous pattern in this input section description.
@@ -581,7 +638,7 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
           continue;
 
         // Check the name early to improve performance in the common case.
-        if (!pat.sectionPat.match(sec->name))
+        if (!cands && !pat.sectionPat.match(sec->name))
           continue;
 
         if (!cmd->matchesFile(*sec->file) || pat.excludesFile(*sec->file) ||
@@ -724,6 +781,40 @@ LinkerScript::createInputSectionList(OutputSection &outCmd) {
   return ret;
 }
 
+// Collect the candidates of section patterns in output section descriptions. A
+// glob with no literal prefix would be tried on every section, so skip it.
+void LinkerScript::collectSectionCandidates() {
+  // Keyed by the literal prefix, which is the whole name for an exact pattern.
+  RadixTree<
+      StringRef,
+      SmallVector<
+          std::pair<const SectionPattern *, const SingleStringMatcher *>, 0>>
+      matchers;
+  for (SectionCommand *cmd : sectionCommands)
+    if (auto *osd = dyn_cast<OutputDesc>(cmd))
+      for (SectionCommand *subCmd : osd->osec.commands)
+        if (auto *isd = dyn_cast<InputSectionDescription>(subCmd))
+          for (const SectionPattern &pat : isd->sectionPatterns) {
+            ArrayRef<SingleStringMatcher> pats = pat.sectionPat.getPatterns();
+            if (llvm::any_of(pats, [](auto &p) { return p.prefix().empty(); }))
+              continue;
+            candidates[&pat];
+            for (const SingleStringMatcher &p : pats)
+              matchers.emplace(p.prefix()).first->second.emplace_back(&pat, &p);
+          }
+  if (candidates.empty())
+    return;
+
+  for (auto [i, sec] : llvm::enumerate(ctx.inputSections)) {
+    if (!sec->isLive())
+      continue;
+    for (auto &[prefix, pats] : matchers.find_prefixes(sec->name))
+      for (auto [pat, p] : pats)
+        if (p->match(sec->name))
+          candidates[pat].push_back(i);
+  }
+}
+
 // Create output sections described by SECTIONS commands.
 void LinkerScript::processSectionCommands() {
   auto process = [this](OutputSection *osec) {
@@ -767,6 +858,8 @@ void LinkerScript::processSectionCommands() {
     return true;
   };
 
+  collectSectionCandidates();
+
   // Process OVERWRITE_SECTIONS first so that it can overwrite the main script
   // or orphans.
   if (ctx.arg.enableNonContiguousRegions && !overwriteSections.empty())
@@ -805,6 +898,8 @@ void LinkerScript::processSectionCommands() {
       sc->sc.assigned = true;
     }
   }
+
+  candidates.clear();
 
   // Check that input sections cannot spill into or out of INSERT,
   // since the semantics are nebulous. This is also true for OVERWRITE_SECTIONS,
