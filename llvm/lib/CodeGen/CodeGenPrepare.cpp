@@ -4448,12 +4448,15 @@ bool AddressingModeMatcher::matchScaledValue(Value *ScaleReg, int64_t Scale,
   // go any further: we can reuse it and cannot eliminate it.
   ConstantInt *CI = nullptr;
   Value *AddLHS = nullptr;
+  int64_t ScaledOffset, NewBaseOffs;
   if (isa<Instruction>(ScaleReg) && // not a constant expr.
       match(ScaleReg, m_Add(m_Value(AddLHS), m_ConstantInt(CI))) &&
-      !isIVIncrement(ScaleReg, &LI) && CI->getValue().isSignedIntN(64)) {
+      !isIVIncrement(ScaleReg, &LI) && CI->getValue().isSignedIntN(64) &&
+      !MulOverflow(CI->getSExtValue(), TestAddrMode.Scale, ScaledOffset) &&
+      !AddOverflow(TestAddrMode.BaseOffs, ScaledOffset, NewBaseOffs)) {
     TestAddrMode.InBounds = false;
     TestAddrMode.ScaledReg = AddLHS;
-    TestAddrMode.BaseOffs += CI->getSExtValue() * TestAddrMode.Scale;
+    TestAddrMode.BaseOffs = NewBaseOffs;
 
     // If this addressing mode is legal, commit it and remember that we folded
     // this instruction.

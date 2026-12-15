@@ -116,3 +116,37 @@ exit:
   %r = phi i8 [ %v, %then ], [ 0, %entry ]
   ret i8 %r
 }
+
+; The scaled index is an add of a constant, and that constant times the scale
+; overflows (#251358). This is a switch lookup table from SimplifyCFG.
+@table = private unnamed_addr constant [4 x i64] [i64 1, i64 2, i64 3, i64 4], align 8
+
+define i64 @scaled_add_overflow(i64 %a) {
+; CHECK-LABEL: define i64 @scaled_add_overflow(
+; CHECK-SAME: i64 [[A:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[IDX:%.*]] = add i64 [[A]], 2890775289419569344
+; CHECK-NEXT:    [[C:%.*]] = icmp ult i64 [[IDX]], 4
+; CHECK-NEXT:    br i1 [[C]], label %[[LOOKUP:.*]], label %[[EXIT:.*]]
+; CHECK:       [[LOOKUP]]:
+; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds nuw [8 x i8], ptr @table, i64 [[IDX]]
+; CHECK-NEXT:    [[V:%.*]] = load i64, ptr [[G]], align 8
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[R:%.*]] = phi i64 [ [[V]], %[[LOOKUP]] ], [ 0, %[[ENTRY]] ]
+; CHECK-NEXT:    ret i64 [[R]]
+;
+entry:
+  %idx = add i64 %a, 2890775289419569344
+  %c = icmp ult i64 %idx, 4
+  br i1 %c, label %lookup, label %exit
+
+lookup:
+  %g = getelementptr inbounds nuw [8 x i8], ptr @table, i64 %idx
+  %v = load i64, ptr %g, align 8
+  br label %exit
+
+exit:
+  %r = phi i64 [ %v, %lookup ], [ 0, %entry ]
+  ret i64 %r
+}
