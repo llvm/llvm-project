@@ -2567,6 +2567,8 @@ bool isGFX13Plus(const MCSubtargetInfo &STI) { return isGFX13(STI); }
 namespace Hwreg {
 
 unsigned getDebuggingEnabledHwregImm(const MCSubtargetInfo &STI) {
+  assert(STI.hasFeature(AMDGPU::FeatureDebuggingEnabledQuery) &&
+         "subtarget does not support the debugging-enabled query");
   if (isGFX12(STI))
     return HwregEncoding::encode(ID_STATE_PRIV, 16, 2);
   return HwregEncoding::encode(ID_STATUS, 20, 2);
