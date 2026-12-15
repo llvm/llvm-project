@@ -740,7 +740,9 @@ shouldPragmaUnroll(const ScalarOptions &Opts, Loop *L,
              << ore::NV("PragmaCount", PInfo.PragmaCount)
              << ": remainder loop is not allowed and count does not divide "
                 "trip multiple "
-             << ore::NV("TripMultiple", TripMultiple);
+             << ore::NV("TripMultiple", TripMultiple) << "; "
+             << ore::NV("Suggestion",
+                        "use an unroll count that divides the trip multiple");
     });
   }
 
@@ -758,7 +760,9 @@ shouldPragmaUnroll(const ScalarOptions &Opts, Loop *L,
                                             L->getStartLoc(), L->getHeader())
                  << "may be unable to fully unroll loop: trip count "
                  << ore::NV("TripCount", TripCount) << " exceeds limit "
-                 << ore::NV("Limit", Opts.pragma_unroll_full_max_iterations);
+                 << ore::NV("Limit", Opts.pragma_unroll_full_max_iterations)
+                 << "; "
+                 << ore::NV("Suggestion", "use a partial unroll count instead");
         });
         return std::nullopt;
       }
@@ -773,7 +777,8 @@ shouldPragmaUnroll(const ScalarOptions &Opts, Loop *L,
       return OptimizationRemarkAnalysis(DEBUG_TYPE,
                                         "PragmaFullUnrollUnknownTripCount",
                                         L->getStartLoc(), L->getHeader())
-             << "may be unable to fully unroll loop: trip count is unknown";
+             << "may be unable to fully unroll loop: trip count is unknown; "
+             << ore::NV("Suggestion", "use a partial unroll count instead");
     });
   }
 
