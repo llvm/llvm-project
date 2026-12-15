@@ -5167,7 +5167,7 @@ bool LoopVectorizationPlanner::planForEpilogueTF() {
 
   // Building the tail-folded VPlan may fail, e.g. maxnum/minnum reductions
   // without nnan need a scalar tail.
-  // Check that a Vplan is successfully built:
+  // Check that a VPlan is successfully built:
   if (VPlans.size() == NumPlansBefore) {
     reportVectorizationInfo("Failed to build tail-folded epilogue VPlan",
                             "InvalidTailFoldedEpilogue", ORE, OrigLoop);
