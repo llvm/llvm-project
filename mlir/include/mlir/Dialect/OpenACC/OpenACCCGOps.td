@@ -106,6 +106,39 @@ def OpenACC_ReductionCombineRegionOp
 }
 
 //===----------------------------------------------------------------------===//
+// acc.reduction_destroy
+//===----------------------------------------------------------------------===//
+
+def OpenACC_ReductionDestroyOp
+    : OpenACC_Op<"reduction_destroy",
+                 [RecursiveMemoryEffects,
+                  DeclareOpInterfaceMethods<RegionBranchOpInterface,
+                                            ["getRegionInvocationBounds",
+                                             "getSuccessorInputs"]>,
+                  SingleBlockImplicitTerminator<"YieldOp">]> {
+  let summary = "Destroy a private reduction variable (recipe)";
+  let description = [{
+    This operation provides materialized destroy code from an OpenACC
+    reduction recipe. The region releases the private reduction storage
+    created by `acc.reduction_init`, after it has been combined into the
+    original variable. The region is terminated by `acc.yield` with no
+    operands.
+
+    The `privateVar` operand is the private reduction variable, typically the
+    result of `acc.reduction_init`. The region has no arguments and refers to
+    the private variable directly. A transformation that removes the private
+    copy must also remove this operation.
+  }];
+  let arguments = (ins OpenACC_AnyPointerOrMappableType:$privateVar);
+  let results = (outs);
+  let regions = (region SizedRegion<1>:$region);
+  let assemblyFormat = [{
+    $privateVar `:` type($privateVar) $region attr-dict
+  }];
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // acc.reduction_combine
 //===----------------------------------------------------------------------===//
 

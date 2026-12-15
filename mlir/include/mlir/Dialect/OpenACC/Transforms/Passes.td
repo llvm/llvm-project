@@ -545,9 +545,9 @@ def ACCRecipeMaterialization : OpenACCPass<"acc-recipe-materialization", "mlir::
   let description = [{
     Materializes OpenACC privatization, firstprivate and reduction recipes by
     cloning init, copy, combiner, and destroy into the construct. Replaces recipe
-    references with materialized values (including acc.reduction_init and
-    acc.reduction_combine_region for reductions) and removes unused recipe
-    symbols.
+    references with materialized values (including acc.reduction_init,
+    acc.reduction_combine_region and acc.reduction_destroy for reductions) and
+    removes unused recipe symbols.
   }];
   let dependentDialects = ["mlir::arith::ArithDialect"];
 }
