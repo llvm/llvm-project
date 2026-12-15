@@ -26,9 +26,11 @@ L2:
 
 // CIR-LABEL: cir.func {{.*}} @f
 // CIR:   %[[TBL:.*]] = cir.get_global @f.tbl
-// CIR:   cir.indirect_goto %{{.*}} : !cir.ptr<!void>
+// CIR:   cir.br ^[[IND:bb[0-9]+]](%{{.*}} : !cir.ptr<!void>)
 // CIR:   cir.label "L1"
 // CIR:   cir.label "L2"
+// CIR: ^[[IND]](%[[ADDR:[0-9]+]]: !cir.ptr<!void>
+// CIR-NEXT:   cir.indirect_br %[[ADDR]] : !cir.ptr<!void>, [
 
 // LLVM-LABEL: define dso_local i32 @f(
 // LLVM:   indirectbr ptr %{{.*}}, [label %[[FL1]], label %[[FL2]]]
@@ -45,9 +47,11 @@ B:
 }
 
 // CIR-LABEL: cir.func {{.*}} @g
-// CIR:   cir.indirect_goto %{{.*}} : !cir.ptr<!void>
+// CIR:   cir.br ^[[IND:bb[0-9]+]](%{{.*}} : !cir.ptr<!void>)
 // CIR:   cir.label "A"
 // CIR:   cir.label "B"
+// CIR: ^[[IND]](%[[ADDR:[0-9]+]]: !cir.ptr<!void>
+// CIR-NEXT:   cir.indirect_br %[[ADDR]] : !cir.ptr<!void>, [
 
 // LLVM-LABEL: define dso_local i32 @g(
 // LLVMCIR:   indirectbr ptr %{{.*}}, [label %[[GA]], label %[[GB]]]
@@ -86,9 +90,9 @@ B2:
 
 // CIR-LABEL: cir.func {{.*}} @m
 // CIR:   cir.block_address <@m, "B2">
-// CIR:   cir.indirect_goto
 // CIR-DAG:   cir.label "A2"
 // CIR-DAG:   cir.label "B2"
+// CIR:   cir.indirect_br
 
 // LLVM-LABEL: define dso_local i32 @m(
 // LLVM:   indirectbr ptr %{{.*}}, [label %[[MA2]], label %{{.+}}]

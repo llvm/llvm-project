@@ -13,7 +13,9 @@
 #include "mlir/IR/PatternMatch.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringMap.h"
 
 namespace cir {
 /// Helper type for lowering global ctor/dtors, that contain all the values
@@ -68,6 +70,23 @@ void collectUnreachable(mlir::Operation *parent,
 /// outlineable OpenMP op, such as omp.parallel. Normally that is the entry
 /// block of the function.
 mlir::Block *getAllocaScopeBlock(mlir::Operation *op);
+
+/// The labels that block address attributes name, keyed by function name.
+/// Each set is in walk order and names a label once.
+using AttrBlockAddressLabels =
+    llvm::StringMap<llvm::SmallSetVector<mlir::StringAttr, 4>>;
+
+/// Collects the labels that block address attributes of `cir.global` and
+/// `cir.const` ops in \p module name. Such a label's address is taken although
+/// no op in its function may refer to it; a `cir.block_address` op names its
+/// label within the function itself.
+AttrBlockAddressLabels collectAttrBlockAddressLabels(mlir::ModuleOp module);
+
+/// Creates an alloca of \p type named `name` at the start of \p entry, aligned
+/// as the module's data layout says.
+cir::AllocaOp createEntryAlloca(mlir::Block &entry, mlir::Type type,
+                                mlir::OpBuilder &builder, mlir::Location loc,
+                                llvm::StringRef name);
 
 /// Creates a signed 32-bit alloca named `name` at the start of \p entry, for
 /// the destination ids of branches that share a dispatch.

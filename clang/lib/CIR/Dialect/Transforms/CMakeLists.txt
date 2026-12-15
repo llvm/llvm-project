@@ -40,8 +40,10 @@ add_clang_library(MLIRCIRTransforms
   MLIRAnalysisBase
   MLIRDLTIDialect
   MLIRIR
+  MLIRMemorySlotInterfaces
   MLIRPass
   MLIRTransformUtils
+  MLIRTransforms
 
   MLIRCIR
   MLIRCIRInterfaces

@@ -3398,6 +3398,7 @@ cc_library(
         "//mlir:FuncDialect",
         "//mlir:IR",
         "//mlir:LLVMDialect",
+        "//mlir:MemorySlotInterfaces",
         "//mlir:OpenACCDialect",
         "//mlir:OpenACCOpsIncGen",
         "//mlir:OpenMPDialect",
@@ -3408,6 +3409,7 @@ cc_library(
         "//mlir:SideEffectInterfaces",
         "//mlir:Support",
         "//mlir:TransformUtils",
+        "//mlir:Transforms",
     ],
 )
 

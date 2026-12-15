@@ -19,9 +19,15 @@
 //===----------------------------------------------------------------------===//
 
 #include "PassDetail.h"
+#include "mlir/IR/Dominance.h"
 #include "mlir/IR/PatternMatch.h"
+#include "mlir/IR/Threading.h"
+#include "mlir/Interfaces/DataLayoutInterfaces.h"
+#include "mlir/Interfaces/MemorySlotInterfaces.h"
+#include "mlir/Transforms/Mem2Reg.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/Dialect/Passes.h"
+#include "clang/CIR/Dialect/Transforms/CIRTransformUtils.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/SetVector.h"
@@ -119,6 +125,7 @@ struct CIRFoldGotoDispatchPass
   using CIRFoldGotoDispatchBase::CIRFoldGotoDispatchBase;
 
   void runOnOperation() override;
+  void runOnFunction(cir::FuncOp func, ArrayRef<StringAttr> attrLabels);
   void foldSlot(cir::AllocaOp slot);
 };
 
@@ -270,14 +277,26 @@ SlotValue SlotDataflow::getValueOnEdge(BlockOperand &edge) const {
 }
 
 void SlotDataflow::run(Region &region) {
-  Block *entry = &region.front();
-  entryValues[entry] = SlotValue::overdefined();
-  llvm::ReversePostOrderTraversal<Block *> order(entry);
+  // Code that only a label's address reaches, such as a stub whose indirect
+  // branch is gone, starts from that label, where the slot can hold anything.
+  SmallVector<Block *> order;
+  llvm::SmallPtrSet<Block *, 16> visited;
+  llvm::SmallPtrSet<Block *, 4> roots;
+  auto addRoot = [&](Block *root) {
+    roots.insert(root);
+    entryValues[root] = SlotValue::overdefined();
+    llvm::append_range(order, llvm::post_order_ext(root, visited));
+  };
+  addRoot(&region.front());
+  for (Block &block : region)
+    if (!visited.contains(&block) && isa<cir::LabelOp>(block.front()))
+      addRoot(&block);
+  std::reverse(order.begin(), order.end());
   bool changed = true;
   while (changed) {
     changed = false;
     for (Block *block : order) {
-      if (block == entry)
+      if (roots.contains(block))
         continue;
       SlotValue value = SlotValue::unvisited();
       for (BlockOperand &use : block->getUses())
@@ -482,18 +501,147 @@ threadSteeringBlocks(Region &body, IRRewriter &rewriter, unsigned &numThreaded,
   return changed;
 }
 
+/// Whether the slot `store` writes is written again before anything reads it,
+/// following plain branches from the store.
+static bool isOverwritten(cir::StoreOp store) {
+  Value slot = store.getAddr();
+  llvm::SmallPtrSet<Block *, 4> seen;
+  Operation *op = store->getNextNode();
+  while (op) {
+    if (isStoreTo(*op, slot))
+      return true;
+    if (op->getNumRegions() != 0 || llvm::is_contained(op->getOperands(), slot))
+      return false;
+    auto br = dyn_cast<cir::BrOp>(op);
+    if (!br) {
+      op = op->getNextNode();
+      continue;
+    }
+    if (!seen.insert(br.getDest()).second)
+      return false;
+    op = &br.getDest()->front();
+  }
+  return false;
+}
+
+/// Puts the label of a block that only goes on to other code on a path that
+/// normal execution takes to that code.
+///
+/// Goto elimination gives a label whose code is not in the region of the
+/// indirect branch a stub there, which goes on to the code through the goto
+/// slot. Once its dispatches are folded, the stub only branches to the code.
+/// The label's address must then name a block that normal execution reaches,
+/// as classic codegen's does: when no computed goto is left, the stub has no
+/// predecessor, and LLVM deletes such a block and replaces its address with a
+/// constant, which breaks label differences such as `&&a - &&b` in a static
+/// table. So the label moves onto the code, or, if the code has a label of its
+/// own, the code's other predecessors go through the stub.
+///
+/// Only a label whose address is taken, by a `cir.block_address` op or by an
+/// attribute naming one of `attrLabels`, can be on a stub. A label that nothing
+/// names stays on its block, which classic codegen keeps too.
+static void moveLabelsOffStubs(cir::FuncOp func,
+                               ArrayRef<StringAttr> attrLabels) {
+  llvm::DenseSet<StringAttr> taken(llvm::from_range, attrLabels);
+  func.walk([&](cir::BlockAddressOp blockAddr) {
+    taken.insert(blockAddr.getBlockAddrInfo().getLabel());
+  });
+  IRRewriter rewriter(func.getContext());
+  SmallVector<cir::LabelOp> labels;
+  func.walk([&](cir::LabelOp label) {
+    if (taken.contains(label.getLabelAttr()))
+      labels.push_back(label);
+  });
+  // A label that moved may land on a block that only branches on in turn.
+  while (!labels.empty()) {
+    cir::LabelOp label = labels.pop_back_val();
+    Block *stub = label->getBlock();
+    auto br = dyn_cast<cir::BrOp>(stub->getTerminator());
+    if (!br || !br.getDestOperands().empty() || br.getLoopIdAttr())
+      continue;
+    Block *code = br.getDest();
+    if (code == stub || code->isEntryBlock() || code->getNumArguments() != 0)
+      continue;
+    // The stub may still store a goto's id, a constant, to a slot that the
+    // code overwrites.
+    auto isDeadIdStore = [&](Operation &op) {
+      if (auto id = dyn_cast<cir::ConstantOp>(op))
+        return llvm::all_of(id->getUsers(), [&](Operation *user) {
+          return user->getBlock() == stub;
+        });
+      auto store = dyn_cast<cir::StoreOp>(op);
+      auto slot = store ? store.getAddr().getDefiningOp<cir::AllocaOp>()
+                        : cir::AllocaOp();
+      return slot && slot.getGotoDestSlot() && isOverwritten(store);
+    };
+    auto body =
+        llvm::make_range(std::next(label->getIterator()), br->getIterator());
+    if (!llvm::all_of(body, isDeadIdStore))
+      continue;
+    SmallVector<Operation *> dead =
+        llvm::map_to_vector(body, [](Operation &op) { return &op; });
+    for (Operation *op : llvm::reverse(dead))
+      rewriter.eraseOp(op);
+
+    if (!isa<cir::LabelOp>(code->front())) {
+      rewriter.moveOpBefore(label, &code->front());
+      rewriter.replaceAllUsesWith(stub, code);
+      rewriter.eraseBlock(stub);
+      labels.push_back(label);
+      continue;
+    }
+    // An indirect branch keeps its edge: it must list the block of each label
+    // it can reach.
+    for (BlockOperand &use : llvm::make_early_inc_range(code->getUses())) {
+      Operation *pred = use.getOwner();
+      if (pred != br && !isa<cir::IndirectBrOp>(pred))
+        rewriter.modifyOpInPlace(pred, [&] { use.set(stub); });
+    }
+  }
+}
+
 void CIRFoldGotoDispatchPass::runOnOperation() {
+  ModuleOp module = getOperation();
+  cir::AttrBlockAddressLabels attrLabels =
+      cir::collectAttrBlockAddressLabels(module);
+  SmallVector<cir::FuncOp> funcs(module.getOps<cir::FuncOp>());
+  parallelForEach(&getContext(), funcs, [&](cir::FuncOp func) {
+    ArrayRef<StringAttr> funcAttrLabels;
+    auto it = attrLabels.find(func.getSymName());
+    if (it != attrLabels.end())
+      funcAttrLabels = it->second.getArrayRef();
+    runOnFunction(func, funcAttrLabels);
+  });
+}
+
+void CIRFoldGotoDispatchPass::runOnFunction(cir::FuncOp func,
+                                            ArrayRef<StringAttr> attrLabels) {
   // A slot sits in the entry block of the region whose gotos it routes: the
   // function's body, or an OpenMP region that holds its own allocas.
   SmallVector<cir::AllocaOp> slots;
-  getOperation().walk([&](cir::AllocaOp alloca) {
-    if (alloca.getGotoDestSlot() &&
-        alloca->getBlock() == &alloca->getParentRegion()->front())
+  SmallVector<PromotableAllocationOpInterface> addrSlots;
+  func.walk([&](cir::AllocaOp alloca) {
+    if (!alloca.getGotoDestSlot() ||
+        alloca->getBlock() != &alloca->getParentRegion()->front())
+      return;
+    if (isa<cir::IntType>(alloca.getAllocaType()))
       slots.push_back(alloca);
+    else
+      addrSlots.push_back(alloca);
   });
   for (cir::AllocaOp slot : slots)
     if (isOnlyLoadedAndStored(slot))
       foldSlot(slot);
+  moveLabelsOffStubs(func, attrLabels);
+
+  // The address of a computed goto that is routed to its indirect branch
+  // becomes the branch block's argument again, as classic codegen's phi.
+  if (!addrSlots.empty()) {
+    OpBuilder builder(&getContext());
+    DominanceInfo dominance;
+    (void)tryToPromoteMemorySlots(addrSlots, builder, DataLayout::closest(func),
+                                  dominance);
+  }
 }
 
 void CIRFoldGotoDispatchPass::foldSlot(cir::AllocaOp slot) {

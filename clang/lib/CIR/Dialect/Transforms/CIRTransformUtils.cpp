@@ -153,17 +153,37 @@ mlir::Block *cir::getAllocaScopeBlock(mlir::Operation *op) {
   }
 }
 
-cir::AllocaOp cir::createDestSlot(mlir::Block &entry, mlir::OpBuilder &builder,
-                                  mlir::Location loc, llvm::StringRef name) {
+cir::AllocaOp cir::createEntryAlloca(mlir::Block &entry, mlir::Type type,
+                                     mlir::OpBuilder &builder,
+                                     mlir::Location loc, llvm::StringRef name) {
   mlir::OpBuilder::InsertionGuard guard(builder);
   builder.setInsertionPointToStart(&entry);
   mlir::MLIRContext *context = builder.getContext();
-  auto s32Type = cir::IntType::get(context, 32, /*isSigned=*/true);
   cir::CIRDataLayout dataLayout(
       entry.getParentOp()->getParentOfType<mlir::ModuleOp>());
   auto ptrType =
-      cir::PointerType::get(s32Type, dataLayout.getAllocaAddrSpace(context));
-  uint64_t alignment = dataLayout.getAlignment(s32Type, true).value();
+      cir::PointerType::get(type, dataLayout.getAllocaAddrSpace(context));
+  uint64_t alignment = dataLayout.getAlignment(type, true).value();
   return cir::AllocaOp::create(builder, loc, ptrType, name,
                                builder.getI64IntegerAttr(alignment));
+}
+
+cir::AllocaOp cir::createDestSlot(mlir::Block &entry, mlir::OpBuilder &builder,
+                                  mlir::Location loc, llvm::StringRef name) {
+  auto s32Type = cir::IntType::get(builder.getContext(), 32, /*isSigned=*/true);
+  return createEntryAlloca(entry, s32Type, builder, loc, name);
+}
+
+cir::AttrBlockAddressLabels
+cir::collectAttrBlockAddressLabels(mlir::ModuleOp module) {
+  AttrBlockAddressLabels labels;
+  module.walk([&](mlir::Operation *op) {
+    if (mlir::isa<cir::BlockAddressOp>(op))
+      return;
+    cir::walkBlockAddressLabels(
+        op, [&](mlir::StringAttr func, mlir::StringAttr label) {
+          labels[func.getValue()].insert(label);
+        });
+  });
+  return labels;
 }

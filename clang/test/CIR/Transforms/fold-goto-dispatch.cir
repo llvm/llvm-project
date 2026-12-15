@@ -2,6 +2,7 @@
 
 !s32i = !cir.int<s, 32>
 !u32i = !cir.int<u, 32>
+!void = !cir.void
 
 cir.func private @g()
 
@@ -423,5 +424,112 @@ cir.func @volatile_store() {
   cir.call @g() : () -> ()
   cir.br ^bb3
 ^bb3:
+  cir.return
+}
+
+// The address a computed goto is routed with becomes an argument of the block
+// that loads it again, as classic codegen's phi.
+// CHECK-LABEL: cir.func @computed_goto_addr(
+// CHECK-NOT:     __indirect_goto_addr
+// CHECK-NOT:     cir.load
+// CHECK:         cir.br ^[[IND:bb[0-9]+]](%arg0 : !cir.ptr<!void>)
+// CHECK:       ^[[IND]](%[[V:.*]]: !cir.ptr<!void>):
+// CHECK-NEXT:    cir.indirect_br %[[V]] : !cir.ptr<!void>, [
+cir.func @computed_goto_addr(%arg0: !cir.ptr<!void>, %arg1: !cir.bool) {
+  %0 = cir.alloca "__indirect_goto_addr" align(8) goto_dest_slot : !cir.ptr<!cir.ptr<!void>>
+  %1 = cir.block_address <@computed_goto_addr, "out"> : !cir.ptr<!void>
+  cir.brcond %arg1 ^bb1, ^bb2
+^bb1:
+  cir.store %arg0, %0 : !cir.ptr<!void>, !cir.ptr<!cir.ptr<!void>>
+  cir.br ^bb4
+^bb2:
+  cir.br ^bb3
+^bb3:
+  cir.label "out"
+  cir.return
+^bb4:
+  %2 = cir.load %0 : !cir.ptr<!cir.ptr<!void>>, !cir.ptr<!void>
+  cir.br ^bb5(%2 : !cir.ptr<!void>)
+^bb5(%3: !cir.ptr<!void>):
+  cir.indirect_br %3 : !cir.ptr<!void>, [
+  ^bb3
+  ]
+}
+
+cir.func private @h()
+
+// A stub that no indirect branch reaches any more still has its id folded
+// through the dispatch, and its label moves onto the code it leads to, which
+// normal execution reaches.
+// CHECK-LABEL: cir.func @label_off_stub(
+// CHECK-NOT:     goto_dest_slot
+// CHECK:         cir.call @g()
+// CHECK-NEXT:    cir.br ^[[CODE:bb[0-9]+]]
+// CHECK:       ^[[CODE]]:
+// CHECK-NEXT:    cir.label "a"
+// CHECK-NEXT:    cir.call @h()
+// CHECK-NOT:     cir.label
+// CHECK:       }
+cir.func @label_off_stub() {
+  %slot = cir.alloca "__goto_dest_slot" align(4) goto_dest_slot : !cir.ptr<!s32i>
+  %addr = cir.block_address <@label_off_stub, "a"> : !cir.ptr<!void>
+  %zero = cir.const #cir.int<0> : !s32i
+  cir.store %zero, %slot : !s32i, !cir.ptr<!s32i>
+  cir.br ^bb1
+^bb1:
+  %id = cir.load %slot : !cir.ptr<!s32i>, !s32i
+  cir.switch.flat %id : !s32i, ^bb2 [
+    1: ^bb3
+  ]
+^bb2:
+  cir.call @g() : () -> ()
+  cir.br ^bb3
+^bb3:
+  cir.call @h() : () -> ()
+  cir.return
+^bb4:
+  cir.label "a"
+  %one = cir.const #cir.int<1> : !s32i
+  cir.store %one, %slot : !s32i, !cir.ptr<!s32i>
+  cir.br ^bb1
+}
+
+// When the code has a label of its own, normal execution reaches it through
+// the stub instead.
+// CHECK-LABEL: cir.func @label_onto_label(
+// CHECK-NEXT:    cir.block_address
+// CHECK-NEXT:    cir.br ^[[A:bb[0-9]+]]
+// CHECK:       ^[[A]]:
+// CHECK-NEXT:    cir.label "a"
+// CHECK-NEXT:    cir.br ^[[B:bb[0-9]+]]
+// CHECK:       ^[[B]]:
+// CHECK-NEXT:    cir.label "b"
+cir.func @label_onto_label() {
+  %addr = cir.block_address <@label_onto_label, "a"> : !cir.ptr<!void>
+  cir.br ^bb2
+^bb1:
+  cir.label "a"
+  cir.br ^bb2
+^bb2:
+  cir.label "b"
+  cir.return
+}
+
+// A label whose address is not taken is never on a stub: it stays on its dead
+// block, which classic codegen keeps too.
+// CHECK-LABEL: cir.func @unused_label_stays(
+// CHECK-NEXT:    cir.br ^[[CODE:bb[0-9]+]]
+// CHECK:       ^[[DEAD:bb[0-9]+]]:
+// CHECK-NEXT:    cir.label "a"
+// CHECK-NEXT:    cir.br ^[[CODE]]
+// CHECK:       ^[[CODE]]:
+// CHECK-NEXT:    cir.call @h()
+cir.func @unused_label_stays() {
+  cir.br ^bb2
+^bb1:
+  cir.label "a"
+  cir.br ^bb2
+^bb2:
+  cir.call @h() : () -> ()
   cir.return
 }

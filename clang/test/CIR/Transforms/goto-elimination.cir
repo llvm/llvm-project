@@ -625,3 +625,92 @@ cir.func @in_omp_wsloop(%arg0: !cir.bool, %arg1: !s32i) {
   }
   cir.return
 }
+
+// A computed goto in the region of every label whose address is taken
+// branches to a block that takes the address and branches on it, as classic
+// codegen's indirectgoto block does. Only address-taken labels are successors.
+// CHECK-LABEL: cir.func @computed_same_region(
+// CHECK:         cir.br ^[[IND:bb[0-9]+]](%arg0 : !cir.ptr<!void>)
+// CHECK:       ^[[A:bb[0-9]+]]:
+// CHECK-NEXT:    cir.label "a"
+// CHECK:       ^[[IND]](%[[ADDR:.*]]: !cir.ptr<!void>):
+// CHECK-NEXT:    cir.indirect_br %[[ADDR]] : !cir.ptr<!void>, [
+// CHECK-NEXT:    ^[[A]]
+// CHECK-NEXT:    ]
+// CHECK-NOT:     cir.indirect_goto
+cir.func @computed_same_region(%arg0: !cir.ptr<!void>) {
+  %0 = cir.block_address <@computed_same_region, "a"> : !cir.ptr<!void>
+  cir.indirect_goto %arg0 : !cir.ptr<!void>
+^bb1:
+  cir.label "a"
+  cir.return
+^bb2:
+  cir.label "b"
+  cir.call @g() : () -> ()
+  cir.return
+}
+
+// A label in a nested region hands its name, and so its address, to a stub
+// next to the indirect branch, which goes on to the label like any goto. The
+// plain goto to that label is routed straight to its code. Successors follow
+// the order of the global's table.
+cir.global external @label_table = #cir.const_array<[#cir.block_addr_info<@computed_stub, "inside"> : !cir.ptr<!void>, #cir.block_addr_info<@computed_stub, "top"> : !cir.ptr<!void>]> : !cir.array<!cir.ptr<!void> x 2>
+// CHECK-LABEL: cir.func @computed_stub(
+// CHECK:         cir.scope {
+// CHECK-NOT:       cir.label
+// CHECK:         }
+// CHECK:       ^[[TOP:bb[0-9]+]]:
+// CHECK-NEXT:    cir.label "top"
+// CHECK:         cir.indirect_br %{{.*}} : !cir.ptr<!void>, [
+// CHECK-NEXT:    ^[[STUB:bb[0-9]+]],
+// CHECK-NEXT:    ^[[TOP]]
+// CHECK-NEXT:    ]
+// CHECK:       ^[[STUB]]:
+// CHECK-NEXT:    cir.label "inside"
+// CHECK-NOT:     cir.goto
+cir.func @computed_stub(%arg0: !cir.ptr<!void>, %arg1: !cir.bool) {
+  cir.if %arg1 {
+    cir.goto "inside"
+  }
+  cir.scope {
+    cir.br ^bb1
+  ^bb1:
+    cir.label "inside"
+    cir.call @g() : () -> ()
+    cir.yield
+  }
+  cir.indirect_goto %arg0 : !cir.ptr<!void>
+^bb1:
+  cir.label "top"
+  cir.return
+}
+
+// With no label's address taken, a computed goto has nowhere to go.
+// CHECK-LABEL: cir.func @computed_nowhere(
+// CHECK-NEXT:    cir.unreachable
+cir.func @computed_nowhere(%arg0: !cir.ptr<!void>) {
+  cir.indirect_goto %arg0 : !cir.ptr<!void>
+}
+
+// A computed goto in another region stores its address and is routed to a
+// block that loads it.
+// CHECK-LABEL: cir.func @computed_routed(
+// CHECK:         %[[ADDR:.*]] = cir.alloca "__indirect_goto_addr" {{.*}} goto_dest_slot : !cir.ptr<!cir.ptr<!void>>
+// CHECK:         cir.if %arg1 {
+// CHECK-NEXT:      cir.store %arg0, %[[ADDR]] : !cir.ptr<!void>, !cir.ptr<!cir.ptr<!void>>
+// CHECK:         %[[A:.*]] = cir.load %[[ADDR]] : !cir.ptr<!cir.ptr<!void>>, !cir.ptr<!void>
+// CHECK-NEXT:    cir.br ^[[IND:bb[0-9]+]](%[[A]] : !cir.ptr<!void>)
+// CHECK:       ^[[IND]](%[[V:.*]]: !cir.ptr<!void>):
+// CHECK-NEXT:    cir.indirect_br %[[V]]
+// CHECK-NOT:     cir.goto
+cir.func @computed_routed(%arg0: !cir.ptr<!void>, %arg1: !cir.bool) {
+  %0 = cir.block_address <@computed_routed, "out"> : !cir.ptr<!void>
+  cir.if %arg1 {
+    cir.indirect_goto %arg0 : !cir.ptr<!void>
+  }
+  cir.call @g() : () -> ()
+  cir.br ^bb1
+^bb1:
+  cir.label "out"
+  cir.return
+}
