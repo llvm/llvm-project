@@ -2,10 +2,9 @@
 ; RUN: llc -mtriple=amdgpu11.00-amd-amdhsa < %s | FileCheck -check-prefix=GFX11 %s
 ; RUN: llc -mtriple=amdgpu12.01-amd-amdhsa < %s | FileCheck -check-prefix=GFX12 %s
 
-; A buffer resource that is built from a uniform value which had to be loaded
-; with a VMEM instruction (the store in the loop may clobber the table, so the
-; load cannot be a scalar load). The value has to stay in SGPRs: moving the
-; scalar chain to VALU would wrap the buffer load in a waterfall loop, which on
+; The loop store may clobber the table, so the uniform table entry is
+; loaded by VMEM. Keep the buffer resource calculation in SGPRs to avoid
+; a waterfall loop and, on GFX12, a load wait on each trip of that loop.
 define amdgpu_kernel void @uniform_rsrc(ptr addrspace(1) %table, ptr addrspace(1) %blocks, ptr addrspace(1) %out, i32 %n, i64 %stride) {
 ;
 ; GFX11-LABEL: uniform_rsrc:
