@@ -1718,6 +1718,7 @@ SmallVector<int64_t> getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL,
                                                        ScalarEvolution &SE) {
   const SCEV *Base = nullptr;
   SmallVector<int64_t> Offsets;
+  SmallPtrSet<const PHINode *, 8> Seen;
   for (Value *V : VL) {
     if (isa<PoisonValue>(V))
       continue;
@@ -1725,6 +1726,8 @@ SmallVector<int64_t> getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL,
     if (!PN || !PN->getType()->isIntegerTy() ||
         PN->getParent() != L.getHeader())
       return {};
+    if (!Seen.insert(PN).second)
+      continue;
     const SCEV *S = SE.getSCEV(PN);
     if (!Base) {
       const auto *AR = dyn_cast<SCEVAddRecExpr>(S);
