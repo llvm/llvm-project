@@ -732,6 +732,10 @@ def _executeShCmd(cmd, shenv, results, timeoutHelper):
         else:
             not_args = []
 
+        # Diagnose conflicting Windows names before opening output files.
+        if not use_inproc:
+            child_env = cmd_shenv.child_environment(j)
+
         stdin, stdout, stderr = processRedirects(
             j, default_stdin, cmd_shenv, opened_files
         )
@@ -830,7 +834,7 @@ def _executeShCmd(cmd, shenv, results, timeoutHelper):
                     stdin=stdin,
                     stdout=stdout,
                     stderr=stderr,
-                    env=cmd_shenv.env,
+                    env=child_env,
                     close_fds=kUseCloseFDs,
                     universal_newlines=True,
                     errors="replace",

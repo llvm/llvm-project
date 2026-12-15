@@ -56,35 +56,67 @@ class ShellEnvironment:
 
     """Mutable shell environment containing things like CWD and env vars.
 
-    Environment variables are not implemented, but cwd tracking is. In addition,
-    we maintain a dir stack for pushd/popd.
+    Track explicit unsets separately so Windows child processes can distinguish
+    an absent name from an unset that conflicts with a different spelling.
     """
 
     # TODO(prasoon054): Replace __slots__ with @dataclass(slots=True)
     # once the minimum Python version is bumped to 3.10.
     # https://github.com/llvm/llvm-project/issues/200531
-    __slots__ = ("cwd", "env", "umask", "dirStack", "ulimit", "normalize_slashes")
+    __slots__ = (
+        "cwd",
+        "env",
+        "unset_vars",
+        "umask",
+        "dirStack",
+        "ulimit",
+        "normalize_slashes",
+    )
 
     def __init__(self, cwd, env, umask=-1, ulimit=None, normalize_slashes=False):
         self.cwd = cwd
         self.env = dict(env)
+        self.unset_vars = set()
         self.umask = umask
         self.dirStack = []
         self.ulimit = ulimit if ulimit else {}
         self.normalize_slashes = normalize_slashes
+
+    def child_environment(self, cmd):
+        """Keep lit names case-sensitive until we launch a Windows process."""
+        if not kIsWindows:
+            return self.env
+
+        # Collapse equal aliases without changing what a bare 'env' prints.
+        names = {}
+        child = {}
+        for name, value in self.env.items():
+            first = names.setdefault(name.upper(), name)
+            if first == name:
+                child[name] = value
+            elif child[first] != value:
+                raise InternalShellError(
+                    cmd,
+                    f"cannot pass {first!r} and {name!r} with different values "
+                    "to a Windows process",
+                )
+        for name in self.unset_vars:
+            if name in self.env:  # Reassigned after env -u.
+                continue
+            other = names.get(name.upper())
+            if other is not None:
+                raise InternalShellError(
+                    cmd,
+                    f"cannot both set {other!r} and unset {name!r} "
+                    "for a Windows process",
+                )
+        return child
 
     def change_dir(self, newdir):
         if os.path.isabs(newdir):
             self.cwd = newdir
         else:
             self.cwd = lit.util.abs_path_preserve_drive(os.path.join(self.cwd, newdir))
-
-
-def _matching_env_keys(env, name):
-    if not kIsWindows:
-        return [name] if name in env else []
-    folded_name = name.upper()
-    return [key for key in env if key.upper() == folded_name]
 
 
 # args are from 'export' or 'env' command.
@@ -104,11 +136,12 @@ def updateEnv(env, args):
         # Support for the -i flag which clears the environment
         if arg == "-i":
             env.env = {}
+            env.unset_vars.clear()
             continue
         if unset_next_env_var:
             unset_next_env_var = False
-            for key in _matching_env_keys(env.env, arg):
-                del env.env[key]
+            env.env.pop(arg, None)
+            env.unset_vars.add(arg)
             continue
 
         # Partition the string into KEY=VALUE.
@@ -117,12 +150,6 @@ def updateEnv(env, args):
         if eq == "":
             arg_idx_next = arg_idx + 1
             break
-        matches = _matching_env_keys(env.env, key)
-        if matches:
-            # Keep the existing spelling, as cmd.exe does when setting a variable.
-            key = matches[0]
-            for duplicate in matches[1:]:
-                del env.env[duplicate]
         env.env[key] = val
     return args[arg_idx_next:]
 
