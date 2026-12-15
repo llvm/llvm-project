@@ -541,6 +541,18 @@ static omp::PrivateClauseOp findPrivatizer(Operation *from,
   return privatizer;
 }
 
+/// Whether an iterated `declare_mapper.info` entry maps only the pointee of a
+/// descriptor: a ref_ptee map with the descriptor in var_ptr and its base
+/// address in var_ptr_ptr, the descriptor itself being mapped (with ref_ptr)
+/// by a statically-known member of the mapper variable.
+static bool isIteratedPointeeEntry(omp::MapInfoOp mapInfoOp) {
+  return mapInfoOp.getVarPtrPtr() &&
+         bitEnumContainsAll(mapInfoOp.getMapType(),
+                            omp::ClauseMapFlags::ref_ptee) &&
+         !bitEnumContainsAll(mapInfoOp.getMapType(),
+                             omp::ClauseMapFlags::ref_ptr);
+}
+
 /// Check whether translation to LLVM IR for the given operation is currently
 /// supported. If not, descriptive diagnostics will be emitted to let users know
 /// this is a not-yet-implemented feature.
@@ -722,12 +734,12 @@ static LogicalResult checkImplementationStatus(Operation &op) {
 
   // `declare_mapper.info` supports a single-dimension iterator whose region
   // (which may itself span several blocks) yields one member-free omp.map.info
-  // for a locator described by var_ptr + bounds, or by a descriptor in
-  // var_ptr with its base address in var_ptr_ptr + bounds, a descriptor being
-  // attached to the elements of one such entry only. Entries of the first kind
-  // with a mapper of their own are not supported beside one of the second.
-  // Anything else falls back to the generic (not yet implemented) diagnostic
-  // above.
+  // for a locator described by var_ptr + bounds, or a ref_ptee map of the
+  // pointee of a descriptor, with the descriptor in var_ptr and its base
+  // address in var_ptr_ptr + bounds, a descriptor being attached to the
+  // elements of one such entry only. Entries of the first kind with a mapper
+  // of their own are not supported beside one of the second. Anything else
+  // falls back to the generic (not yet implemented) diagnostic above.
   auto checkDeclareMapperMap = [&todo](omp::DeclareMapperInfoOp op,
                                        LogicalResult &result) {
     llvm::DenseSet<Value> descriptors;
@@ -741,13 +753,21 @@ static LogicalResult checkImplementationStatus(Operation &op) {
         if (supported) {
           auto mapInfoOp =
               yieldOp.getResults()[0].getDefiningOp<omp::MapInfoOp>();
-          supported = mapInfoOp && mapInfoOp.getMembers().empty() &&
-                      mapInfoOp.getMapCaptureType() ==
-                          omp::VariableCaptureKind::ByRef &&
-                      (!mapInfoOp.getVarPtrPtr() ||
-                       descriptors.insert(mapInfoOp.getVarPtr()).second);
-          if (supported && !mapInfoOp.getVarPtrPtr() && mapInfoOp.getMapperId())
-            hasInVariableChildMapper = true;
+          supported =
+              mapInfoOp && mapInfoOp.getMembers().empty() &&
+              mapInfoOp.getMapCaptureType() == omp::VariableCaptureKind::ByRef;
+          if (supported) {
+            bool isInVariable =
+                !mapInfoOp.getVarPtrPtr() &&
+                !bitEnumContainsAny(mapInfoOp.getMapType(),
+                                    omp::ClauseMapFlags::ref_ptr |
+                                        omp::ClauseMapFlags::ref_ptee);
+            supported = isInVariable ||
+                        (isIteratedPointeeEntry(mapInfoOp) &&
+                         descriptors.insert(mapInfoOp.getVarPtr()).second);
+            if (isInVariable && mapInfoOp.getMapperId())
+              hasInVariableChildMapper = true;
+          }
         }
       }
       if (!supported) {
@@ -9397,9 +9417,10 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
     //
     // Elements of an ALLOCATABLE or POINTER array component live in storage
     // of their own, reached through the component's descriptor. Lowering
-    // gives such an entry the descriptor as var_ptr and its base address as
-    // var_ptr_ptr (the shape of the data entry of an ordinary descriptor map)
-    // and maps the descriptor itself as a static member with the same var_ptr.
+    // gives such an entry ref_ptee, the descriptor as var_ptr and its base
+    // address as var_ptr_ptr (the shape of a ref_ptee descriptor map), and
+    // maps the descriptor itself (ref_ptr) as a static member with the same
+    // var_ptr.
     // Here the elements get a storage-only parent of their own spanning them,
     // and an ATTACH entry making the device descriptor point at them. The
     // parent, the ATTACH entry and (unless something else maps it too) the
@@ -9411,7 +9432,7 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
       llvm::Type *baseLLVMTy;
       llvm::Value *elemSizeVal;
       IteratorInfo iterInfo;
-      /// The entry describes pointee storage of a descriptor (var_ptr_ptr).
+      /// The entry maps only the pointee of a descriptor (ref_ptee).
       bool isPointee;
       /// Size of the descriptor (the attach pointer) for pointee entries.
       llvm::Value *descriptorSizeVal;
@@ -9430,7 +9451,7 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
           yieldOp.getResults()[0].getDefiningOp<mlir::omp::MapInfoOp>();
       assert(mapInfoOp && "expected an omp.map.info in the map_iterated body");
 
-      bool isPointee = static_cast<bool>(mapInfoOp.getVarPtrPtr());
+      bool isPointee = isIteratedPointeeEntry(mapInfoOp);
       // For pointee storage the data type is the base address's pointee type;
       // the descriptor is var_ptr.
       mlir::Type dataMlirTy = isPointee ? mapInfoOp.getVarPtrPtrType().value()

@@ -268,8 +268,8 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // -----
 
 // Elements of an ALLOCATABLE component, i.e. of pointee storage reached through
-// a descriptor. The iterated entry carries the descriptor in var_ptr and its
-// base address in var_ptr_ptr (the shape of the data entry of an ordinary
+// a descriptor. The iterated entry is a ref_ptee map carrying the descriptor in
+// var_ptr and its base address in var_ptr_ptr (the shape of a ref_ptee
 // descriptor map); the descriptor itself is a static member with that same
 // var_ptr. The elements live outside the variable, so they get a
 // storage-only parent of their own spanning them, whose index is only known
@@ -292,7 +292,7 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
     %it = omp.iterator(%iv: i64) = (%c0 to %ub step %c1) {
       %baddr = llvm.getelementptr %desc[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
       %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%ub : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
-      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom, ref_ptee) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
       omp.yield(%m : !llvm.ptr)
     } -> !omp.iterated<!llvm.ptr>
     omp.declare_mapper.info map_entries(%parent, %mdesc : !llvm.ptr, !llvm.ptr) map_iterated(%it : !omp.iterated<!llvm.ptr>)
@@ -377,7 +377,7 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
     %it = omp.iterator(%iv: i64) = (%c0 to %c3 step %c1) {
       %baddr = llvm.getelementptr %desc[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
       %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%c4 : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
-      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(present, ompx_hold, to) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(present, ompx_hold, to, ref_ptee) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
       omp.yield(%m : !llvm.ptr)
     } -> !omp.iterated<!llvm.ptr>
     omp.declare_mapper.info map_entries(%parent, %mdesc : !llvm.ptr, !llvm.ptr) map_iterated(%it : !omp.iterated<!llvm.ptr>)
@@ -416,7 +416,7 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
     %it = omp.iterator(%iv: i64) = (%c0 to %c3 step %c1) {
       %baddr = llvm.getelementptr %desc[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
       %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%c4 : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
-      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom, ref_ptee) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
       omp.yield(%m : !llvm.ptr)
     } -> !omp.iterated<!llvm.ptr>
     omp.declare_mapper.info map_entries(%whole, %mdesc : !llvm.ptr, !llvm.ptr) map_iterated(%it : !omp.iterated<!llvm.ptr>)
@@ -457,7 +457,7 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
     %it = omp.iterator(%iv: i64) = (%c0 to %c3 step %c1) {
       %baddr = llvm.getelementptr %desc[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
       %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%c4 : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
-      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom, ref_ptee) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
       omp.yield(%m : !llvm.ptr)
     } -> !omp.iterated<!llvm.ptr>
     omp.declare_mapper.info map_entries(%parent, %mord, %mdesc : !llvm.ptr, !llvm.ptr, !llvm.ptr) map_iterated(%it : !omp.iterated<!llvm.ptr>)
@@ -504,7 +504,7 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
     %it = omp.iterator(%iv: i64) = (%c0 to %c3 step %c1) {
       %baddr = llvm.getelementptr %desc[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
       %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%c3 : i64) stride(%c8 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
-      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, !llvm.struct<"e_ptee", (i32, i32)>) bounds(%bounds) mapper(@inner_pointee) name("") -> !llvm.ptr
+      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom, ref_ptee) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, !llvm.struct<"e_ptee", (i32, i32)>) bounds(%bounds) mapper(@inner_pointee) name("") -> !llvm.ptr
       omp.yield(%m : !llvm.ptr)
     } -> !omp.iterated<!llvm.ptr>
     omp.declare_mapper.info map_entries(%parent, %mdesc : !llvm.ptr, !llvm.ptr) map_iterated(%it : !omp.iterated<!llvm.ptr>)
@@ -548,13 +548,13 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
     %ita = omp.iterator(%iv: i64) = (%c0 to %ub step %c1) {
       %baddr = llvm.getelementptr %desca[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
       %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%ub : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
-      %m = omp.map.info var_ptr(%desca : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      %m = omp.map.info var_ptr(%desca : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom, ref_ptee) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
       omp.yield(%m : !llvm.ptr)
     } -> !omp.iterated<!llvm.ptr>
     %itb = omp.iterator(%iv: i64) = (%c0 to %ub step %c1) {
       %baddr = llvm.getelementptr %descb[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
       %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%ub : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
-      %m = omp.map.info var_ptr(%descb : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      %m = omp.map.info var_ptr(%descb : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom, ref_ptee) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
       omp.yield(%m : !llvm.ptr)
     } -> !omp.iterated<!llvm.ptr>
     omp.declare_mapper.info map_entries(%parent, %ma, %mb : !llvm.ptr, !llvm.ptr, !llvm.ptr) map_iterated(%ita, %itb : !omp.iterated<!llvm.ptr>, !omp.iterated<!llvm.ptr>)
@@ -612,7 +612,7 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
     %ita = omp.iterator(%iv: i64) = (%c0 to %ub step %c1) {
       %baddr = llvm.getelementptr %desc[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
       %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%ub : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
-      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom, ref_ptee) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
       omp.yield(%m : !llvm.ptr)
     } -> !omp.iterated<!llvm.ptr>
     omp.declare_mapper.info map_entries(%parent, %mdesc : !llvm.ptr, !llvm.ptr) map_iterated(%itf, %ita : !omp.iterated<!llvm.ptr>, !omp.iterated<!llvm.ptr>)

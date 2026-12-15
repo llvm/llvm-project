@@ -334,12 +334,13 @@ static mlir::Value buildIteratorOp(Fortran::lower::AbstractConverter &converter,
 // Build an omp.iterator that yields a map entry for one locator.
 //
 // With \p descriptor, the address of the descriptor of an ALLOCATABLE or
-// POINTER array base that the caller maps as a member of the mapper variable,
-// the entry keeps that descriptor in var_ptr and its base address in
-// var_ptr_ptr, the shape ordinary lowering gives the data entry of such an
-// array (see MapInfoFinalization::genBaseAddrMap). Translation tells from it
-// that the entry describes pointee storage, attaches the descriptor to it, and
-// finds the descriptor's own map by that same value.
+// POINTER array base that the caller maps as a member of the mapper variable
+// (with ref_ptr), the entry maps only the pointee: it keeps that descriptor in
+// var_ptr and its base address in var_ptr_ptr, with ref_ptee, the shape
+// MapInfoFinalization gives a ref_ptee map of such an array (see
+// genRefPteeMap). Translation tells from it that the entry describes pointee
+// storage, attaches the descriptor to it, and finds the descriptor's own map
+// by that same value.
 static mlir::Value buildIteratedMapEntry(
     Fortran::lower::AbstractConverter &converter,
     Fortran::semantics::SemanticsContext &semaCtx, mlir::Location loc,
@@ -371,7 +372,8 @@ static mlir::Value buildIteratedMapEntry(
           auto mapOp = mlir::omp::MapInfoOp::create(
               builder, loc, ptrTy, descriptor,
               mlir::TypeAttr::get(fir::unwrapRefType(descriptor.getType())),
-              builder.getAttr<mlir::omp::ClauseMapFlagsAttr>(mapTypeBits),
+              builder.getAttr<mlir::omp::ClauseMapFlagsAttr>(
+                  mapTypeBits | mlir::omp::ClauseMapFlags::ref_ptee),
               builder.getAttr<mlir::omp::VariableCaptureKindAttr>(
                   mlir::omp::VariableCaptureKind::ByRef),
               baseAddr, mlir::TypeAttr::get(elementType),
