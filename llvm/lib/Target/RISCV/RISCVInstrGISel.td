@@ -256,7 +256,7 @@ def : GINodeEquiv<G_VFIRST_VL, riscv_vfirst_vl>;
 // Pseudo equivalent to a RISCVISD::VMV_S_X_VL
 def G_VMV_S_X_VL : RISCVGenericInstruction {
   let OutOperandList = (outs type0:$dst);
-  let InOperandList = (ins type0:$passthru, type1:$scalar, type1:$vl);
+  let InOperandList = (ins type0:$passthru, type1:$scalar, type2:$vl);
   let hasSideEffects = false;
 }
 def : GINodeEquiv<G_VMV_S_X_VL, riscv_vmv_s_x_vl>;

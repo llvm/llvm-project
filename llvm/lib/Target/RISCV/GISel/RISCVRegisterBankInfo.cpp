@@ -652,6 +652,23 @@ RISCVRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
     }
     break;
   }
+  case RISCV::G_VMV_S_X_VL: {
+    // Operands: dst, passthru, scalar, VL.
+    unsigned VecSize = MRI.getType(MI.getOperand(0).getReg())
+                           .getSizeInBits()
+                           .getKnownMinValue();
+    OpdsMapping[0] = OpdsMapping[1] = getVRBValueMapping(VecSize);
+    OpdsMapping[2] = GPRValueMapping;
+    OpdsMapping[3] = GPRValueMapping;
+    // vmv.s.x reads a full GPR, so scalars narrower than XLen are any
+    // extended in applyMappingImpl.
+    unsigned ScalarSize =
+        MRI.getType(MI.getOperand(2).getReg()).getSizeInBits();
+    assert(ScalarSize <= GPRSize && "Scalar can't be wider than XLen");
+    if (ScalarSize < GPRSize)
+      MappingID = CustomMappingID;
+    break;
+  }
   case TargetOpcode::G_EXTRACT_VECTOR_ELT: {
     // Integer extracts are legalized to G_VMV_X_S, so this is an FP extract of
     // element 0, which is selected to vfmv.f.s.
@@ -731,12 +748,15 @@ void RISCVRegisterBankInfo::applyMappingImpl(
   MachineRegisterInfo &MRI = OpdMapper.getMRI();
 
   switch (MI.getOpcode()) {
-  case TargetOpcode::G_SPLAT_VECTOR: {
+  case TargetOpcode::G_SPLAT_VECTOR:
+  case RISCV::G_VMV_S_X_VL: {
     applyDefaultMapping(OpdMapper);
 
     unsigned XLen = MI.getMF()->getSubtarget<RISCVSubtarget>().getXLen();
     LLT XLenTy = LLT::integer(XLen);
-    MachineOperand &ScalarOp = MI.getOperand(1);
+    // The scalar is operand 1 of G_SPLAT_VECTOR and operand 2 of G_VMV_S_X_VL.
+    unsigned ScalarIdx = MI.getOpcode() == TargetOpcode::G_SPLAT_VECTOR ? 1 : 2;
+    MachineOperand &ScalarOp = MI.getOperand(ScalarIdx);
     Register ScalarReg = ScalarOp.getReg();
 
     // The legalizer widens constants to XLen and truncates them. Use the wide
