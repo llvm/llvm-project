@@ -53,8 +53,9 @@
 # GENERATED: ERROR: --include-generated-funcs doesn't support -emit-cir
 
 ## Without CIR, -fclangir -emit-llvm silently uses classic codegen, so a clang
-## built without CIR must be rejected rather than generate classic checks.
-# RUN: %if !system-windows %{ cp %S/Inputs/errors-no-cir.c %t-no-cir.c %}
-# RUN: %if !system-windows %{ not %update_cc_test_checks --clang %S/Inputs/clang-without-cir.sh %t-no-cir.c 2>&1 | FileCheck %s --check-prefix=NO-CIR %}
-# RUN: %if !system-windows %{ diff -u %S/Inputs/errors-no-cir.c %t-no-cir.c %}
-# NO-CIR: ERROR: RUN lines use -fclangir, but {{.*}}clang-without-cir.sh was built without CIR (build it with -DCLANG_ENABLE_CIR=ON): {{.*}}.c
+## built without CIR must be rejected rather than generate classic checks. This
+## case only runs when the clang being tested was built without CIR.
+# RUN: %if !cir-enabled %{ cp %S/Inputs/errors-no-cir.c %t-no-cir.c %}
+# RUN: %if !cir-enabled %{ not %update_cc_test_checks %t-no-cir.c 2>&1 | FileCheck %s --check-prefix=NO-CIR %}
+# RUN: %if !cir-enabled %{ diff -u %S/Inputs/errors-no-cir.c %t-no-cir.c %}
+# NO-CIR: ERROR: RUN lines use -fclangir, but {{.*}} was built without CIR (build it with -DCLANG_ENABLE_CIR=ON): {{.*}}.c
