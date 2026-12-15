@@ -3544,6 +3544,7 @@ static bool handleUncountableExitsWithSideEffects(
 
   // Update resume phis in scalar.ph.
   VPBasicBlock *ScalarPH = Plan.getScalarPreheader();
+  SmallDenseMap<VPPhi *, VPValue *> PhisToUpdate;
   for (VPRecipeBase &ContPhi : ScalarPH->phis()) {
     VPPhi *ContPhiR = cast<VPPhi>(&ContPhi);
     assert(ContPhiR->getNumIncoming() == 2 && "expected middle and entry");
@@ -3587,9 +3588,13 @@ static bool handleUncountableExitsWithSideEffects(
     Delta = EarlyExitBuilder.createOverflowingOp(
         Instruction::Mul, {Delta, Step}, {/*HasNUW=*/false, /*HasNSW=*/false});
     VPValue *ExitIV = EarlyExitBuilder.createAdd(ScalarIV, Delta);
+    PhisToUpdate.insert({ContPhiR, ExitIV});
+  }
 
-    ContPhiR->addIncoming(ContPhiR->getOperand(1));
-    ContPhiR->setOperand(1, ExitIV);
+  // Perform the actual update once we're sure all phis are supported.
+  for (auto &[Phi, ExitVal] : PhisToUpdate) {
+    Phi->addIncoming(Phi->getOperand(1));
+    Phi->setOperand(1, ExitVal);
   }
 
   ScalarPH->getPredecessors().insert(
