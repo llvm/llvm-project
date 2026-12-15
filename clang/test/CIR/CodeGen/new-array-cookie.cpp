@@ -1,5 +1,7 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir \
-// RUN:   -std=c++14 -fcxx-exceptions -fexceptions %s -o %t.cir
+// RUN:   -mmlir -mlir-print-ir-before=cir-cxxabi-lowering \
+// RUN:   -std=c++14 -fcxx-exceptions -fexceptions %s -o %t.cir 2> %t-before.cir
+// RUN: FileCheck --check-prefix=CIR-BEFORE --input-file=%t-before.cir %s
 // RUN: FileCheck --check-prefix=CIR --input-file=%t.cir %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm \
 // RUN:   -std=c++14 -fcxx-exceptions -fexceptions %s -o %t-cir.ll
@@ -22,13 +24,19 @@ S *allocArray(int n) {
   return new S[n];
 }
 
+// The layout of the cookie is only known when the C++ ABI is lowered: until
+// then, its initialization is a single operation.
+// CIR-BEFORE-LABEL: @_Z10allocArrayi
+// CIR-BEFORE:   %[[ALLOC:.*]] = cir.call @_Znam
+// CIR-BEFORE:   cir.array_cookie.init %[[ALLOC]], %{{.*}} alignment(8) element_align(4) : !cir.ptr<!void>, !u64i -> !cir.ptr<!rec_S>
+
 // CIR-LABEL: @_Z10allocArrayi
 // CIR:   %[[ALLOC:.*]] = cir.call @_Znam
 // CIR:   %[[BYTE_PTR:.*]] = cir.cast bitcast %[[ALLOC]] : !cir.ptr<!void> -> !cir.ptr<!u8i>
 // CIR:   %[[COOKIE_CAST:.*]] = cir.cast bitcast %[[BYTE_PTR]] : !cir.ptr<!u8i> -> !cir.ptr<!u64i>
 // CIR:   cir.store {{.*}} %[[COOKIE_CAST]] : !u64i, !cir.ptr<!u64i>
-// CIR:   %[[EIGHT:.*]] = cir.const #cir.int<8> : !s32i
-// CIR:   %[[DATA_PTR:.*]] = cir.ptr_stride inbounds %[[BYTE_PTR]], %[[EIGHT]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
+// CIR:   %[[EIGHT:.*]] = cir.const #cir.int<8> : !s64i
+// CIR:   %[[DATA_PTR:.*]] = cir.ptr_stride inbounds %[[BYTE_PTR]], %[[EIGHT]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
 
 // LLVM-LABEL: @_Z10allocArrayi
 // LLVM:   %[[ALLOC:.*]] = call {{.*}} ptr @_Znam

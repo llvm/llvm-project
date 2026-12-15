@@ -384,20 +384,6 @@ public:
   /// found again when it is lowered.
   virtual CharUnits getArrayCookieElementAlign(QualType elementType) const;
 
-  /// Initialize the array cookie for the given allocation.
-  ///
-  /// \param newPtr - a char* which is the presumed-non-null
-  ///   return value of the allocation function
-  /// \param numElements - the computed number of elements,
-  ///   potentially collapsed from the multidimensional array case;
-  ///   always a size_t
-  /// \param elementType - the base element allocated type,
-  ///   i.e. the allocated type after stripping all array types
-  virtual Address initializeArrayCookie(CIRGenFunction &cgf, Address newPtr,
-                                        mlir::Value numElements,
-                                        const CXXNewExpr *e,
-                                        QualType elementType) = 0;
-
   /// Return true if the given member pointer can be zero-initialized
   /// (in the C++ sense).
   virtual bool isZeroInitializable(const MemberPointerType *mpt) = 0;

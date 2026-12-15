@@ -39,6 +39,9 @@ struct Plain {
 struct Trivial {
   int x;
 };
+struct E {
+  ~E();
+};
 
 S *new_s(int n) { return new S[n]; }
 void delete_s(S *p) { delete[] p; }
@@ -47,6 +50,8 @@ void delete_a(A *p) { delete[] p; }
 void delete_plain(Plain *p) { delete[] p; }
 Trivial *new_trivial(int n) { return new Trivial[n]; }
 void delete_trivial(Trivial *p) { delete[] p; }
+E *new_e(int n) { return new E[n]; }
+S (*new_s2(int n))[3] { return new S[n][3]; }
 
 // In the ARM ABI the array cookie is always two size_t's at the start of the
 // allocation, the element size and then the element count, padded to the
@@ -151,10 +156,49 @@ void delete_trivial(Trivial *p) { delete[] p; }
 // LLVM-NOT:     getelementptr
 // LLVM:         call void @_ZdaPv(
 
+// The ARM cookie always has the size of the element type, even if that is
+// empty. For a multidimensional array that is the size of the innermost
+// element, and the count is the number of all the elements.
+
+// LLVM-LABEL: define {{.*}}ptr @_Z5new_ei(
+// LLVM:         %[[E_ALLOC:.*]] = call {{.*}}ptr @_Zna{{[jm]}}(
+// ARM32:        store i32 1, ptr %[[E_ALLOC]], align 4
+// ARM32-NEXT:   %[[E_COUNT_PTR:.*]] = getelementptr inbounds i8, ptr %[[E_ALLOC]], i32 4
+// ARM32-NEXT:   store i32 %{{.*}}, ptr %[[E_COUNT_PTR]], align 4
+// ARM64:        store i64 1, ptr %[[E_ALLOC]], align 8
+// ARM64-NEXT:   %[[E_COUNT_PTR:.*]] = getelementptr inbounds i8, ptr %[[E_ALLOC]], i64 8
+// ARM64-NEXT:   store i64 %{{.*}}, ptr %[[E_COUNT_PTR]], align 8
+// AARCH64:      store i64 %{{.*}}, ptr %[[E_ALLOC]], align 8
+
+// LLVM-LABEL: define {{.*}}ptr @_Z6new_s2i(
+// ARM32:        %[[S2_COUNT:.*]] = mul i32 %{{.*}}, 3
+// ARM64:        %[[S2_COUNT:.*]] = mul i64 %{{.*}}, 3
+// AARCH64:      %[[S2_COUNT:.*]] = mul i64 %{{.*}}, 3
+// LLVM:         %[[S2_ALLOC:.*]] = call {{.*}}ptr @_Zna{{[jm]}}(
+// ARM32:        store i32 4, ptr %[[S2_ALLOC]], align 4
+// ARM32-NEXT:   %[[S2_COUNT_PTR:.*]] = getelementptr inbounds i8, ptr %[[S2_ALLOC]], i32 4
+// ARM32-NEXT:   store i32 %[[S2_COUNT]], ptr %[[S2_COUNT_PTR]], align 4
+// ARM64:        store i64 4, ptr %[[S2_ALLOC]], align 8
+// ARM64-NEXT:   %[[S2_COUNT_PTR:.*]] = getelementptr inbounds i8, ptr %[[S2_ALLOC]], i64 8
+// ARM64-NEXT:   store i64 %[[S2_COUNT]], ptr %[[S2_COUNT_PTR]], align 8
+// AARCH64:      store i64 %[[S2_COUNT]], ptr %[[S2_ALLOC]], align 8
+
+// The layout of the cookie of a new[] is not expanded before the C++ ABI is
+// lowered: its initialization is an operation that does not say anything about
+// the ABI, only about the element type.
+
+// CIR-BEFORE-LABEL: cir.func {{.*}}@_Z5new_si(
+// Note: Arm32 and 64 bit share these checks, so the wildcard for 32 vs 64 bit
+// size_t, as well as the optional alignment is to handle those diffs.
+// CIR-BEFORE:         cir.array_cookie.init %{{.*}}, %{{.*}} alignment({{[0-9]+}}) element_align(4) : !cir.ptr<!void>, !u{{32|64}}i -> !cir.ptr<!rec_S>
 // CIR-BEFORE-LABEL: cir.func {{.*}}@_Z8delete_sP1S(
 // CIR-BEFORE:         cir.delete_array %{{.*}} : !cir.ptr<!rec_S> delete_fn(@_ZdaPv{{[jm]}}) delete_params<size = true> element_dtor(@_ZN1SD1Ev) element_align(4)
+// CIR-BEFORE-LABEL: cir.func {{.*}}@_Z5new_ai(
+// CIR-BEFORE:         cir.array_cookie.init %{{.*}}, %{{.*}} alignment({{[0-9]+}}) element_align(16) : !cir.ptr<!void>, !u{{32|64}}i -> !cir.ptr<!rec_A>
 // CIR-BEFORE-LABEL: cir.func {{.*}}@_Z8delete_aP1A(
 // CIR-BEFORE:         cir.delete_array %{{.*}} : !cir.ptr<!rec_A> delete_fn(@_ZdaPv{{[jm](St11align_val_t)?}}) delete_params<size = true{{(, alignment = 16)?}}> element_dtor(@_ZN1AD1Ev) element_align(16)
+// CIR-BEFORE-LABEL: cir.func {{.*}}@_Z6new_s2i(
+// CIR-BEFORE:         cir.array_cookie.init %{{.*}}, %{{.*}} alignment({{[0-9]+}}) element_align(4) : !cir.ptr<!void>, !u{{32|64}}i -> !cir.ptr<!rec_S>
 
 // Constructors and destructors return `this` in the ARM ABI.
 

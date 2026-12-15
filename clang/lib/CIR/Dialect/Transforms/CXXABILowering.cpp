@@ -296,10 +296,11 @@ public:
   matchAndRewrite(mlir::Operation *op, llvm::ArrayRef<mlir::Value> operands,
                   mlir::ConversionPatternRewriter &rewriter) const override {
     // Do not match on operations that have dedicated ABI lowering rewrite rules
-    if (llvm::isa<cir::AllocaOp, cir::BaseDataMemberOp, cir::BaseMethodOp,
-                  cir::CastOp, cir::CmpOp, cir::ConstantOp, cir::DeleteArrayOp,
-                  cir::DerivedDataMemberOp, cir::DerivedMethodOp, cir::FuncOp,
-                  cir::GetMethodOp, cir::GetRuntimeMemberOp, cir::GlobalOp>(op))
+    if (llvm::isa<cir::AllocaOp, cir::ArrayCookieInitOp, cir::BaseDataMemberOp,
+                  cir::BaseMethodOp, cir::CastOp, cir::CmpOp, cir::ConstantOp,
+                  cir::DeleteArrayOp, cir::DerivedDataMemberOp,
+                  cir::DerivedMethodOp, cir::FuncOp, cir::GetMethodOp,
+                  cir::GetRuntimeMemberOp, cir::GlobalOp>(op))
       return mlir::failure();
 
     const mlir::TypeConverter *typeConverter = getTypeConverter();
@@ -799,6 +800,27 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
   return mlir::success();
 }
 
+mlir::LogicalResult CIRArrayCookieInitOpABILowering::matchAndRewrite(
+    cir::ArrayCookieInitOp op, OpAdaptor adaptor,
+    mlir::ConversionPatternRewriter &rewriter) const {
+  clang::CharUnits allocAlign =
+      clang::CharUnits::fromQuantity(op.getAlignment());
+  clang::CharUnits elementAlign =
+      clang::CharUnits::fromQuantity(op.getElementAlign());
+
+  mlir::Type loweredResultTy = getTypeConverter()->convertType(op.getType());
+  if (!loweredResultTy)
+    return mlir::failure();
+
+  CIRBaseBuilderTy builder(rewriter);
+  mlir::DataLayout dl(op->getParentOfType<mlir::ModuleOp>());
+  mlir::Value data = lowerModule->getCXXABI().initArrayCookie(
+      op->getLoc(), adaptor.getAllocation(), adaptor.getTotalElements(),
+      allocAlign, elementAlign, loweredResultTy, dl, builder);
+  rewriter.replaceOp(op, data);
+  return mlir::success();
+}
+
 mlir::LogicalResult CIRDerivedDataMemberOpABILowering::matchAndRewrite(
     cir::DerivedDataMemberOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
@@ -954,6 +976,7 @@ populateCXXABIConversionTarget(mlir::ConversionTarget &target,
       });
   // Operations that do not use any special types must be explicitly marked as
   // illegal to trigger processing here.
+  target.addIllegalOp<cir::ArrayCookieInitOp>();
   target.addIllegalOp<cir::DeleteArrayOp>();
   target.addIllegalOp<cir::DynamicCastOp>();
   target.addIllegalOp<cir::VTableGetTypeInfoOp>();

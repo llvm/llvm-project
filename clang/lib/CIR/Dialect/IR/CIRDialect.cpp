@@ -793,6 +793,19 @@ LogicalResult cir::DeleteArrayOp::verify() {
 }
 
 //===----------------------------------------------------------------------===//
+// ArrayCookieInitOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult cir::ArrayCookieInitOp::verify() {
+  auto allocationTy = mlir::cast<cir::PointerType>(getAllocation().getType());
+  auto resultTy = mlir::cast<cir::PointerType>(getType());
+  if (allocationTy.getAddrSpace() != resultTy.getAddrSpace())
+    return emitOpError("the result must be in the same address space as the "
+                       "'allocation'");
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // AssumeOp
 //===----------------------------------------------------------------------===//
 

@@ -257,13 +257,6 @@ public:
     return CharUnits::Zero();
   }
 
-  Address initializeArrayCookie(CIRGenFunction &cgf, Address newPtr,
-                                mlir::Value numElements, const CXXNewExpr *e,
-                                QualType elementType) override {
-    cgf.cgm.errorNYI(e->getSourceRange(), "initializeArrayCookie: MSVC ABI");
-    return newPtr;
-  }
-
   bool shouldTypeidBeNullChecked(QualType srcTy) override {
     cgm.errorNYI("shouldTypeidBeNullChecked: MSVC ABI");
     return false;

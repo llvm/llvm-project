@@ -1,0 +1,41 @@
+// RUN: cir-opt %s -verify-diagnostics -split-input-file
+
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+!rec_S = !cir.struct<"S" {data !u64i}>
+
+module {
+  cir.func @bad_init_alignment(%alloc: !cir.ptr<!void>, %count: !u64i) {
+    // expected-error@+1 {{'alignment' failed to satisfy constraint}}
+    %0 = cir.array_cookie.init %alloc, %count alignment(3) element_align(8) : !cir.ptr<!void>, !u64i -> !cir.ptr<!rec_S>
+    cir.return
+  }
+}
+
+// -----
+
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+!rec_S = !cir.struct<"S" {data !u64i}>
+
+module {
+  cir.func @bad_init_element_alignment(%alloc: !cir.ptr<!void>, %count: !u64i) {
+    // expected-error@+1 {{'element_align' failed to satisfy constraint}}
+    %0 = cir.array_cookie.init %alloc, %count alignment(16) element_align(3) : !cir.ptr<!void>, !u64i -> !cir.ptr<!rec_S>
+    cir.return
+  }
+}
+
+// -----
+
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+!rec_S = !cir.struct<"S" {data !u64i}>
+
+module {
+  cir.func @bad_init_address_space(%alloc: !cir.ptr<!void>, %count: !u64i) {
+    // expected-error@+1 {{the result must be in the same address space as the 'allocation'}}
+    %0 = cir.array_cookie.init %alloc, %count alignment(16) element_align(8) : !cir.ptr<!void>, !u64i -> !cir.ptr<!rec_S, target_address_space(4)>
+    cir.return
+  }
+}

@@ -5207,6 +5207,63 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
 }
 
 //===----------------------------------------------------------------------===//
+// ArrayCookieInitOp
+//===----------------------------------------------------------------------===//
+
+def CIR_ArrayCookieInitOp : CIR_Op<"array_cookie.init"> {
+  let summary = "Initialize the array cookie of an array allocation";
+  let description = [{
+    `cir.array_cookie.init` initializes the array cookie at the start of the
+    memory that a `new[]` expression allocated, and returns a pointer to the
+    first element of the array, which comes after the cookie. The cookie holds
+    the total number of elements, `total_elements`, in the way that the C++ ABI
+    specifies. For an allocated type that is an array, that is the number of
+    elements of the element type in all of them.
+
+    How the cookie is laid out depends on the C++ ABI and on the element type,
+    so it is only expanded when the operation is lowered during CXXABILowering.
+    The size of the memory must include the size of the cookie that the ABI
+    uses for the same element type, and `cir.delete_array` has to be given the
+    same `element_align` to find the cookie again. The pointee type of the
+    result is the element type, and its address space is the one of
+    `allocation`.
+
+    The `alignment` attribute is the alignment of `allocation`. The
+    `element_align` attribute gives the element type's alignment in bytes, as
+    the C++ ABI uses it to size the array cookie, like it does for
+    `cir.delete_array`.
+
+    Example:
+
+    ```
+    %data = cir.array_cookie.init %alloc, %count alignment(16) element_align(4)
+        : !cir.ptr<!void>, !u64i -> !cir.ptr<!rec_S>
+    ```
+  }];
+
+  let arguments = (ins
+    CIR_PointerType:$allocation,
+    CIR_IntType:$total_elements,
+    CIR_AlignmentAttr:$alignment,
+    CIR_AlignmentAttr:$element_align
+  );
+
+  let results = (outs CIR_PointerType:$result);
+
+  let assemblyFormat = [{
+    $allocation `,` $total_elements
+    `alignment` `(` $alignment `)`
+    `element_align` `(` $element_align `)`
+    attr-dict `:` qualified(type($allocation)) `,` qualified(type($total_elements))
+    `->` qualified(type($result))
+  }];
+
+  let hasVerifier = 1;
+  let hasLLVMLowering = false;
+  let hasCXXABILowering = true;
+}
+
+//===----------------------------------------------------------------------===//
 // CallOp and TryCallOp
 //===----------------------------------------------------------------------===//
 

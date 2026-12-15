@@ -1742,8 +1742,22 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
 
     if (allocSize != allocSizeWithoutCookie) {
       assert(e->isArray());
-      allocation = cgm.getCXXABI().initializeArrayCookie(
-          *this, allocation, numElements, e, allocType);
+      // The cookie is initialized when lowering, as its layout depends on the
+      // C++ ABI. The first element comes after the cookie.
+      CharUnits cookieSize = cgm.getCXXABI().getArrayCookieSize(e);
+      mlir::Type baseElementTy = convertTypeForMem(allocType);
+      auto allocPtrTy =
+          mlir::cast<cir::PointerType>(allocation.getPointer().getType());
+      mlir::Value firstElement = cir::ArrayCookieInitOp::create(
+          builder, getLoc(e->getSourceRange()),
+          cir::PointerType::get(baseElementTy, allocPtrTy.getAddrSpace()),
+          allocation.getPointer(), numElements,
+          builder.getAlignmentAttr(allocation.getAlignment()),
+          builder.getAlignmentAttr(
+              cgm.getCXXABI().getArrayCookieElementAlign(allocType)));
+      allocation =
+          Address(firstElement, baseElementTy,
+                  allocation.getAlignment().alignmentAtOffset(cookieSize));
     }
 
     result = builder.createElementBitCast(getLoc(e->getSourceRange()),

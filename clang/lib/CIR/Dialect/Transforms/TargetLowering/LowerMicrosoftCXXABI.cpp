@@ -139,6 +139,15 @@ public:
     llvm_unreachable("Microsoft ABI array cookie lowering NYI");
   }
 
+  void initArrayCookieImpl(mlir::Location loc, mlir::Value allocPtr,
+                           mlir::Value totalElements,
+                           clang::CharUnits cookieSize,
+                           clang::CharUnits allocAlign, mlir::Type elementType,
+                           const mlir::DataLayout &dataLayout,
+                           CIRBaseBuilderTy &builder) const override {
+    llvm_unreachable("Microsoft ABI array cookie lowering NYI");
+  }
+
   mlir::Value readArrayCookieImpl(mlir::Location loc, mlir::Value allocPtr,
                                   clang::CharUnits cookieSize,
                                   clang::CharUnits cookieAlignment,

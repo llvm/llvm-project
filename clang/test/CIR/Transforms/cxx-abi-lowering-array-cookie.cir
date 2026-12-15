@@ -1,0 +1,91 @@
+// RUN: cir-opt %s -cir-cxxabi-lowering -split-input-file -o %t.cir
+// RUN: FileCheck --input-file=%t.cir %s
+
+// The layout of an array cookie depends on the C++ ABI and on the alignment of
+// the element type, so the initialization of the cookie of a new[] is only
+// expanded when the array cookie operations are lowered. Itanium puts the
+// element count in the last size_t of the cookie. ARM makes the cookie at least
+// two size_t's, and puts the element size and then the element count at its
+// start.
+
+!u8i = !cir.int<u, 8>
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+!rec_S = !cir.struct<"S" {data !u64i, data !u64i}>
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
+
+  // The count is right-justified in the cookie.
+  // CHECK-LABEL: cir.func @itanium_init
+  cir.func @itanium_init(%alloc: !cir.ptr<!void>, %count: !u64i) -> !cir.ptr<!rec_S> {
+    // CHECK: %[[BYTES:.*]] = cir.cast bitcast %arg0 : !cir.ptr<!void> -> !cir.ptr<!u8i>
+    // CHECK: %[[COOKIE_STORE:.*]] = cir.cast bitcast %[[BYTES]] : !cir.ptr<!u8i> -> !cir.ptr<!u64i>
+    // CHECK: cir.store align(16) %arg1, %[[COOKIE_STORE]] : !u64i, !cir.ptr<!u64i>
+    // CHECK: %[[COOKIE_SIZE:.*]] = cir.const #cir.int<8> : !s64i
+    // CHECK: %[[DATA:.*]] = cir.ptr_stride inbounds %[[BYTES]], %[[COOKIE_SIZE]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
+    // CHECK: %[[FIRST:.*]] = cir.cast bitcast %[[DATA]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_S>
+    %r = cir.array_cookie.init %alloc, %count alignment(16) element_align(8) : !cir.ptr<!void>, !u64i -> !cir.ptr<!rec_S>
+    // CHECK: cir.return %[[FIRST]]
+    cir.return %r : !cir.ptr<!rec_S>
+  }
+
+  // CHECK-LABEL: cir.func @itanium_init_overaligned
+  cir.func @itanium_init_overaligned(%alloc: !cir.ptr<!void>, %count: !u64i) -> !cir.ptr<!rec_S> {
+    // CHECK: %[[BYTES:.*]] = cir.cast bitcast %arg0 : !cir.ptr<!void> -> !cir.ptr<!u8i>
+    // CHECK: %[[OFFSET:.*]] = cir.const #cir.int<24> : !s64i
+    // CHECK: %[[COUNT_BYTES:.*]] = cir.ptr_stride inbounds %[[BYTES]], %[[OFFSET]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
+    // CHECK: %[[COUNT_PTR:.*]] = cir.cast bitcast %[[COUNT_BYTES]] : !cir.ptr<!u8i> -> !cir.ptr<!u64i>
+    // CHECK: cir.store align(8) %arg1, %[[COUNT_PTR]] : !u64i, !cir.ptr<!u64i>
+    // CHECK: %[[COOKIE_SIZE:.*]] = cir.const #cir.int<32> : !s64i
+    // CHECK: cir.ptr_stride inbounds %[[BYTES]], %[[COOKIE_SIZE]]
+    %r = cir.array_cookie.init %alloc, %count alignment(32) element_align(32) : !cir.ptr<!void>, !u64i -> !cir.ptr<!rec_S>
+    cir.return %r : !cir.ptr<!rec_S>
+  }
+
+  // delete[] finds the same cookie.
+  // CHECK-LABEL: cir.func @itanium_delete
+  cir.func private @_ZdaPvm(!cir.ptr<!void>, !u64i)
+  cir.func @itanium_delete(%p: !cir.ptr<!rec_S>) {
+    // CHECK: %[[NEG_COOKIE_SIZE:.*]] = cir.const #cir.int<-32> : !s64i
+    // CHECK: cir.ptr_stride inbounds %{{.*}}, %[[NEG_COOKIE_SIZE]]
+    cir.delete_array %p : !cir.ptr<!rec_S> delete_fn(@_ZdaPvm) delete_params<size = true> element_align(32)
+    cir.return
+  }
+}
+
+// -----
+
+!u8i = !cir.int<u, 8>
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+!rec_S = !cir.struct<"S" {data !u64i, data !u64i}>
+
+module attributes {cir.triple = "aarch64-apple-ios"} {
+
+  // The element size and then the element count are at the start.
+  // CHECK-LABEL: cir.func @arm64_init
+  cir.func @arm64_init(%alloc: !cir.ptr<!void>, %count: !u64i) -> !cir.ptr<!rec_S> {
+    // CHECK: %[[BYTES:.*]] = cir.cast bitcast %arg0 : !cir.ptr<!void> -> !cir.ptr<!u8i>
+    // CHECK: %[[ELEMENT_SIZE:.*]] = cir.const #cir.int<16> : !u64i
+    // CHECK: %[[SIZE_STORE:.*]] = cir.cast bitcast %[[BYTES]] : !cir.ptr<!u8i> -> !cir.ptr<!u64i>
+    // CHECK: cir.store align(16) %[[ELEMENT_SIZE]], %[[SIZE_STORE]] : !u64i, !cir.ptr<!u64i>
+    // CHECK: %[[OFFSET:.*]] = cir.const #cir.int<8> : !s64i
+    // CHECK: %[[COUNT_BYTES:.*]] = cir.ptr_stride inbounds %[[BYTES]], %[[OFFSET]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
+    // CHECK: %[[COUNT_PTR:.*]] = cir.cast bitcast %[[COUNT_BYTES]] : !cir.ptr<!u8i> -> !cir.ptr<!u64i>
+    // CHECK: cir.store align(8) %arg1, %[[COUNT_PTR]] : !u64i, !cir.ptr<!u64i>
+    // CHECK: %[[COOKIE_SIZE:.*]] = cir.const #cir.int<16> : !s64i
+    // CHECK: %[[DATA:.*]] = cir.ptr_stride inbounds %[[BYTES]], %[[COOKIE_SIZE]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
+    // CHECK: cir.cast bitcast %[[DATA]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_S>
+    %r = cir.array_cookie.init %alloc, %count alignment(16) element_align(8) : !cir.ptr<!void>, !u64i -> !cir.ptr<!rec_S>
+    cir.return %r : !cir.ptr<!rec_S>
+  }
+
+  // CHECK-LABEL: cir.func @arm64_delete
+  cir.func private @_ZdaPvm(!cir.ptr<!void>, !u64i)
+  cir.func @arm64_delete(%p: !cir.ptr<!rec_S>) {
+    // CHECK: %[[NEG_COOKIE_SIZE:.*]] = cir.const #cir.int<-16> : !s64i
+    // CHECK: cir.ptr_stride inbounds %{{.*}}, %[[NEG_COOKIE_SIZE]]
+    cir.delete_array %p : !cir.ptr<!rec_S> delete_fn(@_ZdaPvm) delete_params<size = true> element_align(4)
+    cir.return
+  }
+}

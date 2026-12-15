@@ -28,7 +28,7 @@ void cleanup_const_exact() { new Throws[3]{1, 2, 3}; }
 // elements that were actually constructed before the throw.
 // CIR-LABEL: cir.func{{.*}} @_Z19cleanup_const_exactv(
 // CIR:   %[[INIT_END:.*]] = cir.alloca "arrayinit.endOfInit" {{.*}} : !cir.ptr<!cir.ptr<!rec_Throws>>
-// CIR:   %[[ELT0:.*]] = cir.cast bitcast %{{.*}} : !cir.ptr<!void> -> !cir.ptr<!rec_Throws>
+// CIR:   %[[ELT0:.*]] = cir.cast bitcast %{{.*}} : !cir.ptr<!u8i> -> !cir.ptr<!rec_Throws>
 // CIR:   cir.cleanup.scope {
 // CIR:     cir.store align(8) %[[ELT0]], %[[INIT_END]]
 // CIR:     cir.call @_ZN6ThrowsC1Ei(%[[ELT0]], %{{.*}})
@@ -131,7 +131,7 @@ void cleanup_const_partial() { new Throws[5]{1, 2, 3}; }
 
 // CIR-LABEL: cir.func{{.*}} @_Z21cleanup_const_partialv(
 // CIR:   %[[INIT_END:.*]] = cir.alloca "arrayinit.endOfInit" {{.*}} : !cir.ptr<!cir.ptr<!rec_Throws>>
-// CIR:   %[[ELT0:.*]] = cir.cast bitcast %{{.*}} : !cir.ptr<!void> -> !cir.ptr<!rec_Throws>
+// CIR:   %[[ELT0:.*]] = cir.cast bitcast %{{.*}} : !cir.ptr<!u8i> -> !cir.ptr<!rec_Throws>
 // CIR:   cir.cleanup.scope {
 // CIR:     cir.store align(8) %[[ELT0]], %[[INIT_END]]
 // CIR:     cir.call @_ZN6ThrowsC1Ei(%[[ELT0]], %{{.*}})

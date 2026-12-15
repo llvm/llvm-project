@@ -941,7 +941,7 @@ void array_new(bool b) {
 // CIR:         %[[TMP:.*]] = cir.alloca "ref.tmp0" {{.*}} : !cir.ptr<!rec_Obj>
 // CIR:         %[[COND:.*]] = cir.alloca "cleanup.cond" {{.*}} : !cir.ptr<!cir.bool>
 // CIR:         %[[ACTIVE:.*]] = cir.alloca "cleanup.isactive" {{.*}} : !cir.ptr<!cir.bool>
-// CIR:         %[[ARRAY:.*]] = cir.cast bitcast %{{.*}} : !cir.ptr<!void> -> !cir.ptr<!rec_Agg>
+// CIR:         %[[ARRAY:.*]] = cir.cast bitcast %{{.*}} : !cir.ptr<!u8i> -> !cir.ptr<!rec_Agg>
 // CIR:         %[[A:.*]] = cir.get_member %[[ARRAY]][0] {name = "o"}
 // CIR:         cir.call @_ZN3ObjC1Ec(%[[A]], %{{.*}})
 // CIR-NEXT:    %[[TRUE:.*]] = cir.const #true

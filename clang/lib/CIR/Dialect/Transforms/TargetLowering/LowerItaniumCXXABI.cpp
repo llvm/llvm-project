@@ -119,6 +119,13 @@ public:
   clang::CharUnits
   getArrayCookieSizeImpl(clang::CharUnits elementAlign) const override;
 
+  void initArrayCookieImpl(mlir::Location loc, mlir::Value allocPtr,
+                           mlir::Value totalElements,
+                           clang::CharUnits cookieSize,
+                           clang::CharUnits allocAlign, mlir::Type elementType,
+                           const mlir::DataLayout &dataLayout,
+                           CIRBaseBuilderTy &builder) const override;
+
   mlir::Value readArrayCookieImpl(mlir::Location loc, mlir::Value allocPtr,
                                   clang::CharUnits cookieSize,
                                   clang::CharUnits cookieAlignment,
@@ -137,6 +144,13 @@ public:
 
   clang::CharUnits
   getArrayCookieSizeImpl(clang::CharUnits elementAlign) const override;
+
+  void initArrayCookieImpl(mlir::Location loc, mlir::Value allocPtr,
+                           mlir::Value totalElements,
+                           clang::CharUnits cookieSize,
+                           clang::CharUnits allocAlign, mlir::Type elementType,
+                           const mlir::DataLayout &dataLayout,
+                           CIRBaseBuilderTy &builder) const override;
 
   mlir::Value readArrayCookieImpl(mlir::Location loc, mlir::Value allocPtr,
                                   clang::CharUnits cookieSize,
@@ -889,6 +903,37 @@ clang::CharUnits LowerItaniumCXXABI::getArrayCookieSizeImpl(
   return std::max(sizeOfSizeT, elementAlign);
 }
 
+void LowerItaniumCXXABI::initArrayCookieImpl(
+    mlir::Location loc, mlir::Value allocPtr, mlir::Value totalElements,
+    clang::CharUnits cookieSize, clang::CharUnits allocAlign,
+    mlir::Type elementType, const mlir::DataLayout &dataLayout,
+    CIRBaseBuilderTy &builder) const {
+  unsigned ptrSizeInBits = getPtrSizeInBits();
+  mlir::ptr::MemorySpaceAttrInterface addrSpace =
+      mlir::cast<cir::PointerType>(allocPtr.getType()).getAddrSpace();
+  auto u8PtrTy = builder.getPointerTo(builder.getUIntNTy(8), addrSpace);
+  auto ptrDiffTy = builder.getSIntNTy(ptrSizeInBits);
+
+  // The element count is right-justified in the cookie.
+  clang::CharUnits sizeOfSizeT =
+      clang::CharUnits::fromQuantity(ptrSizeInBits / 8);
+  clang::CharUnits countOffset = cookieSize - sizeOfSizeT;
+
+  mlir::Value countBytePtr = allocPtr;
+  clang::CharUnits countAlignment = allocAlign;
+  if (!countOffset.isZero()) {
+    mlir::Value offsetVal = cir::ConstantOp::create(
+        builder, loc, cir::IntAttr::get(ptrDiffTy, countOffset.getQuantity()));
+    countBytePtr = cir::PtrStrideOp::create(builder, loc, u8PtrTy, allocPtr,
+                                            offsetVal, /*in_bounds=*/true);
+    countAlignment = allocAlign.alignmentAtOffset(countOffset);
+  }
+
+  builder.createStore(loc, totalElements, countBytePtr, /*isVolatile=*/false,
+                      /*isNontemporal=*/false,
+                      builder.getAlignmentAttr(countAlignment));
+}
+
 mlir::Value LowerItaniumCXXABI::readArrayCookieImpl(
     mlir::Location loc, mlir::Value allocPtr, clang::CharUnits cookieSize,
     clang::CharUnits cookieAlignment, const mlir::DataLayout &dataLayout,
@@ -938,6 +983,40 @@ LowerARMCXXABI::getArrayCookieSizeImpl(clang::CharUnits elementAlign) const {
   clang::CharUnits sizeOfSizeT =
       clang::CharUnits::fromQuantity(getPtrSizeInBits() / 8);
   return std::max(2 * sizeOfSizeT, elementAlign);
+}
+
+void LowerARMCXXABI::initArrayCookieImpl(
+    mlir::Location loc, mlir::Value allocPtr, mlir::Value totalElements,
+    clang::CharUnits cookieSize, clang::CharUnits allocAlign,
+    mlir::Type elementType, const mlir::DataLayout &dataLayout,
+    CIRBaseBuilderTy &builder) const {
+  unsigned ptrSizeInBits = getPtrSizeInBits();
+  mlir::ptr::MemorySpaceAttrInterface addrSpace =
+      mlir::cast<cir::PointerType>(allocPtr.getType()).getAddrSpace();
+  auto u8PtrTy = builder.getPointerTo(builder.getUIntNTy(8), addrSpace);
+  auto ptrDiffTy = builder.getSIntNTy(ptrSizeInBits);
+  auto sizeTy = builder.getUIntNTy(ptrSizeInBits);
+
+  // The cookie is always at the start of the buffer. The first element is the
+  // element size.
+  uint64_t elementSize = dataLayout.getTypeSizeInBits(elementType) / 8;
+  mlir::Value elementSizeVal = cir::ConstantOp::create(
+      builder, loc, cir::IntAttr::get(sizeTy, elementSize));
+  builder.createStore(loc, elementSizeVal, allocPtr, /*isVolatile=*/false,
+                      /*isNontemporal=*/false,
+                      builder.getAlignmentAttr(allocAlign));
+
+  // The second element is the element count.
+  clang::CharUnits sizeOfSizeT =
+      clang::CharUnits::fromQuantity(ptrSizeInBits / 8);
+  mlir::Value offsetVal = cir::ConstantOp::create(
+      builder, loc, cir::IntAttr::get(ptrDiffTy, sizeOfSizeT.getQuantity()));
+  mlir::Value countBytePtr = cir::PtrStrideOp::create(
+      builder, loc, u8PtrTy, allocPtr, offsetVal, /*in_bounds=*/true);
+  builder.createStore(
+      loc, totalElements, countBytePtr, /*isVolatile=*/false,
+      /*isNontemporal=*/false,
+      builder.getAlignmentAttr(allocAlign.alignmentAtOffset(sizeOfSizeT)));
 }
 
 mlir::Value LowerARMCXXABI::readArrayCookieImpl(

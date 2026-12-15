@@ -138,6 +138,20 @@ public:
   lowerVTableGetTypeInfo(cir::VTableGetTypeInfoOp op,
                          mlir::OpBuilder &builder) const = 0;
 
+  /// Initializes the array cookie of the allocation that starts at
+  /// \p allocation, which is aligned to \p allocAlign, with the number of
+  /// elements, \p totalElements. \p elementAlign is the element type's
+  /// alignment, as used to size the cookie. Returns the pointer to the first
+  /// element, which is cast to \p resultTy, a pointer to the element type.
+  /// Delegates to getArrayCookieSizeImpl and initArrayCookieImpl.
+  mlir::Value initArrayCookie(mlir::Location loc, mlir::Value allocation,
+                              mlir::Value totalElements,
+                              clang::CharUnits allocAlign,
+                              clang::CharUnits elementAlign,
+                              mlir::Type resultTy,
+                              const mlir::DataLayout &dataLayout,
+                              CIRBaseBuilderTy &builder) const;
+
   /// Read the array cookie for a dynamically-allocated array whose first
   /// element is at \p elementPtr. \p elementAlign is the element type's
   /// preferred alignment in bytes. Returns the number of elements, the original
@@ -156,6 +170,18 @@ protected:
   /// is required.
   virtual clang::CharUnits
   getArrayCookieSizeImpl(clang::CharUnits elementAlign) const = 0;
+
+  /// Writes the element count into an array cookie. \p allocPtr is a byte
+  /// pointer to the start of the allocation (the beginning of the cookie),
+  /// which is aligned to \p allocAlign. \p cookieSize is the value returned by
+  /// getArrayCookieSizeImpl and \p elementType is the type of the elements.
+  virtual void initArrayCookieImpl(mlir::Location loc, mlir::Value allocPtr,
+                                   mlir::Value totalElements,
+                                   clang::CharUnits cookieSize,
+                                   clang::CharUnits allocAlign,
+                                   mlir::Type elementType,
+                                   const mlir::DataLayout &dataLayout,
+                                   CIRBaseBuilderTy &builder) const = 0;
 
   /// Reads the element count from an array cookie. \p allocPtr is a byte
   /// pointer to the start of the allocation (the beginning of the cookie).

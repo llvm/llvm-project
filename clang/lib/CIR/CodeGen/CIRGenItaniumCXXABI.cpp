@@ -194,10 +194,6 @@ public:
   cir::MethodAttr buildVirtualMethodAttr(cir::MethodType methodTy,
                                          const CXXMethodDecl *md) override;
 
-  Address initializeArrayCookie(CIRGenFunction &cgf, Address newPtr,
-                                mlir::Value numElements, const CXXNewExpr *e,
-                                QualType elementType) override;
-
   bool isZeroInitializable(const MemberPointerType *MPT) override;
 
 protected:
@@ -255,10 +251,6 @@ public:
                            QualType resultType) override;
 
   CharUnits getArrayCookieElementAlign(QualType elementType) const override;
-
-  Address initializeArrayCookie(CIRGenFunction &cgf, Address newPtr,
-                                mlir::Value numElements, const CXXNewExpr *e,
-                                QualType elementType) override;
 
 protected:
   CharUnits getArrayCookieSizeImpl(QualType elementType) override;
@@ -2176,62 +2168,6 @@ CharUnits CIRGenItaniumCXXABI::getArrayCookieSizeImpl(QualType elementType) {
       cgm.getASTContext().getPreferredTypeAlignInChars(elementType));
 }
 
-Address CIRGenItaniumCXXABI::initializeArrayCookie(CIRGenFunction &cgf,
-                                                   Address newPtr,
-                                                   mlir::Value numElements,
-                                                   const CXXNewExpr *e,
-                                                   QualType elementType) {
-  assert(requiresArrayCookie(e));
-
-  // TODO: When sanitizer support is implemented, we'll need to
-  // get the address space from `newPtr`.
-  assert(!cir::MissingFeatures::sanitizers());
-
-  ASTContext &ctx = cgm.getASTContext();
-  CharUnits sizeSize = cgf.getSizeSize();
-  mlir::Location loc = cgf.getLoc(e->getSourceRange());
-
-  // The size of the cookie.
-  CharUnits cookieSize =
-      std::max(sizeSize, ctx.getPreferredTypeAlignInChars(elementType));
-  assert(cookieSize == getArrayCookieSizeImpl(elementType));
-
-  mlir::Type u8Ty = cgf.getBuilder().getUInt8Ty();
-  mlir::Value baseBytePtr =
-      cgf.getBuilder().createPtrBitcast(newPtr.getPointer(), u8Ty);
-
-  // Compute an offset to the cookie.
-  CharUnits cookieOffset = cookieSize - sizeSize;
-  mlir::Value cookiePtrValue = baseBytePtr;
-  if (!cookieOffset.isZero()) {
-    mlir::Value offsetOp = cgf.getBuilder().getSignedInt(
-        loc, cookieOffset.getQuantity(), /*width=*/32);
-    cookiePtrValue = cgf.getBuilder().createPtrStride(
-        loc, cookiePtrValue, offsetOp, cir::PtrOffsetFlags::InBounds);
-  }
-
-  CharUnits baseAlignment = newPtr.getAlignment();
-  CharUnits cookiePtrAlignment = baseAlignment.alignmentAtOffset(cookieOffset);
-  Address cookiePtr(cookiePtrValue, u8Ty, cookiePtrAlignment);
-
-  // Write the number of elements into the appropriate slot.
-  Address numElementsPtr =
-      cookiePtr.withElementType(cgf.getBuilder(), cgf.sizeTy);
-  cgf.getBuilder().createStore(loc, numElements, numElementsPtr);
-
-  // Finally, compute a pointer to the actual data buffer by skipping
-  // over the cookie completely.
-  mlir::Value dataOffset =
-      cgf.getBuilder().getSignedInt(loc, cookieSize.getQuantity(),
-                                    /*width=*/32);
-  mlir::Value dataPtr = cgf.getBuilder().createPtrStride(
-      loc, baseBytePtr, dataOffset, cir::PtrOffsetFlags::InBounds);
-  mlir::Value finalPtr =
-      cgf.getBuilder().createPtrBitcast(dataPtr, newPtr.getElementType());
-  CharUnits finalAlignment = baseAlignment.alignmentAtOffset(cookieSize);
-  return Address(finalPtr, newPtr.getElementType(), finalAlignment);
-}
-
 void CIRGenARMCXXABI::emitReturnFromThunk(CIRGenFunction &cgf, RValue rv,
                                           QualType resultType) {
   if (!isa<CXXDestructorDecl>(cgf.curGD.getDecl()))
@@ -2260,53 +2196,6 @@ CharUnits CIRGenARMCXXABI::getArrayCookieSizeImpl(QualType elementType) {
   // actual language complexity and round up to the element alignment.
   return std::max(CharUnits::fromQuantity(2 * cgm.getSizeSize().getQuantity()),
                   getArrayCookieElementAlign(elementType));
-}
-
-Address CIRGenARMCXXABI::initializeArrayCookie(CIRGenFunction &cgf,
-                                               Address newPtr,
-                                               mlir::Value numElements,
-                                               const CXXNewExpr *e,
-                                               QualType elementType) {
-  assert(requiresArrayCookie(e));
-
-  // TODO: When sanitizer support is implemented, we'll need to
-  // get the address space from `newPtr`.
-  assert(!cir::MissingFeatures::sanitizers());
-
-  CIRGenBuilderTy &builder = cgf.getBuilder();
-  CharUnits sizeSize = cgf.getSizeSize();
-  mlir::Location loc = cgf.getLoc(e->getSourceRange());
-
-  // The cookie is always at the start of the buffer.
-  // The first element is the element size.
-  Address elementSizePtr = newPtr.withElementType(builder, cgf.sizeTy);
-  mlir::Value elementSize = builder.getConstantInt(
-      loc, cgf.sizeTy,
-      cgm.getASTContext().getTypeSizeInChars(elementType).getQuantity());
-  builder.createStore(loc, elementSize, elementSizePtr);
-
-  // The second element is the element count, one size_t after the first.
-  mlir::Value one = builder.getSignedInt(loc, 1, /*width=*/32);
-  mlir::Value countPtr = builder.createPtrStride(
-      loc, elementSizePtr.getPointer(), one, cir::PtrOffsetFlags::InBounds);
-  CharUnits baseAlignment = newPtr.getAlignment();
-  Address numElementsPtr(countPtr, cgf.sizeTy,
-                         baseAlignment.alignmentAtOffset(sizeSize));
-  builder.createStore(loc, numElements, numElementsPtr);
-
-  // Finally, compute a pointer to the actual data buffer by skipping
-  // over the cookie completely.
-  mlir::Type u8Ty = builder.getUInt8Ty();
-  mlir::Value baseBytePtr = builder.createPtrBitcast(newPtr.getPointer(), u8Ty);
-  CharUnits cookieSize = getArrayCookieSizeImpl(elementType);
-  mlir::Value dataOffset =
-      builder.getSignedInt(loc, cookieSize.getQuantity(), /*width=*/32);
-  mlir::Value dataPtr = builder.createPtrStride(loc, baseBytePtr, dataOffset,
-                                                cir::PtrOffsetFlags::InBounds);
-  mlir::Value finalPtr =
-      builder.createPtrBitcast(dataPtr, newPtr.getElementType());
-  return Address(finalPtr, newPtr.getElementType(),
-                 baseAlignment.alignmentAtOffset(cookieSize));
 }
 
 bool CIRGenItaniumCXXABI::hasAnyUnusedVirtualInlineFunction(

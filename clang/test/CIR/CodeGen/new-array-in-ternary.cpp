@@ -28,7 +28,7 @@ DoubleAPFloat::DoubleAPFloat()
 // CIR-LABEL: cir.func {{.*}} @_ZN13DoubleAPFloatC2Ev
 // CIR:         %[[RESULT:.*]] = cir.ternary({{.*}}, true {
 // CIR:           %[[ALLOC:.*]] = cir.call @_Znam
-// CIR:           %[[NEW_PTR:.*]] = cir.cast bitcast %{{.*}} : !cir.ptr<!{{void|cir.void}}> -> !cir.ptr<!rec_APFloat>
+// CIR:           %[[NEW_PTR:.*]] = cir.cast bitcast %{{.*}} : !cir.ptr<!u8i> -> !cir.ptr<!rec_APFloat>
 // CIR:           cir.yield %{{.*}} : !cir.ptr<!rec_APFloat>
 // CIR:         }, false {
 // CIR:           %[[NULL:.*]] = cir.const #cir.ptr<null> : !cir.ptr<!rec_APFloat>
