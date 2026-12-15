@@ -519,6 +519,15 @@ FailureOr<int64_t> xegpu::getNumSubgroupsFromBlockSize(Operation *op,
   return numSubgroups;
 }
 
+xegpu::RangeAttr xegpu::getEnclosingSgIdRange(Operation *op) {
+  for (auto ifOp = op->getParentOfType<scf::IfOp>(); ifOp;
+       ifOp = ifOp->getParentOfType<scf::IfOp>())
+    if (auto attr = dyn_cast_if_present<xegpu::RangeAttr>(
+            ifOp->getDiscardableAttr("sg_id_range")))
+      return attr;
+  return {};
+}
+
 /// Generates element-wise addition ops of two arrays with same length.
 SmallVector<OpFoldResult> xegpu::addElementwise(OpBuilder &builder,
                                                 Location loc,

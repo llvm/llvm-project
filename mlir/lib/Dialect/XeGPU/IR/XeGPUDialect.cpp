@@ -1541,6 +1541,21 @@ RangeAttr::verify(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
 }
 
 //===----------------------------------------------------------------------===//
+// XeGPU_PrefetchPolicyAttr
+//===----------------------------------------------------------------------===//
+
+LogicalResult PrefetchPolicyAttr::verify(
+    llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
+    std::optional<int64_t> distance, std::optional<PrefetchPlacement> placement,
+    LayoutAttr layout) {
+  if (distance && *distance < 0)
+    return emitError() << "expected a non-negative distance";
+  if (layout && !layout.isForWorkgroup())
+    return emitError() << "expected a workgroup layout";
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // XeGPU_TensorDescType
 //===----------------------------------------------------------------------===//
 
