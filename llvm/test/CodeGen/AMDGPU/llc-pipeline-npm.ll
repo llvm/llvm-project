@@ -8,6 +8,11 @@
 ; RUN: llc -O3 -enable-new-pm -mtriple=amdgpu7.00--amdhsa -print-pipeline-passes=tree < %s 2>&1 \
 ; RUN:   | FileCheck -check-prefix=GCN-O3 %s
 
+; RUN: llc -O3 -enable-new-pm -mtriple=amdgpu7.00--amdhsa -verify-machineinstrs -print-pipeline-passes < %s \
+; RUN:   | FileCheck -check-prefix=GCN-O3-VERIFY-EACH %s
+
+; GCN-O3-VERIFY-EACH: phi-node-elimination,verify,si-lower-control-flow,verify,two-address-instruction,verify,
+
 ; GCN-O0: require<MachineModuleAnalysis>
 ; GCN-O0-NEXT: require<profile-summary>
 ; GCN-O0-NEXT: require<collector-metadata>
