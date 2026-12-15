@@ -7,8 +7,8 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// This file contains the declaration of the BorrowSanitizer
-/// instrumentation pass.
+/// This file contains the declaration of the BorrowSanitizer instrumentation
+/// pass.
 ///
 //===----------------------------------------------------------------------===//
 
