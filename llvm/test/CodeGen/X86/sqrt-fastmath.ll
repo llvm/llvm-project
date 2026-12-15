@@ -909,6 +909,38 @@ define double @sqrt_fdiv_common_operand(double %x) nounwind {
   ret double %r
 }
 
+define double @sqrt_fdiv_common_operand_nnan(double %x) nounwind {
+; SSE-LABEL: sqrt_fdiv_common_operand_nnan:
+; SSE:       # %bb.0:
+; SSE-NEXT:    sqrtsd %xmm0, %xmm1
+; SSE-NEXT:    divsd %xmm1, %xmm0
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: sqrt_fdiv_common_operand_nnan:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vsqrtsd %xmm0, %xmm0, %xmm1
+; AVX-NEXT:    vdivsd %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    retq
+  %sqrt = call double @llvm.sqrt.f64(double %x)
+  %r = fdiv nnan double %x, %sqrt
+  ret double %r
+}
+
+define double @sqrt_fdiv_common_operand_reassoc_nnan(double %x) nounwind {
+; SSE-LABEL: sqrt_fdiv_common_operand_reassoc_nnan:
+; SSE:       # %bb.0:
+; SSE-NEXT:    sqrtsd %xmm0, %xmm0
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: sqrt_fdiv_common_operand_reassoc_nnan:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vsqrtsd %xmm0, %xmm0, %xmm0
+; AVX-NEXT:    retq
+  %sqrt = call double @llvm.sqrt.f64(double %x)
+  %r = fdiv reassoc nnan double %x, %sqrt
+  ret double %r
+}
+
 define <2 x double> @sqrt_fdiv_common_operand_vec(<2 x double> %x) nounwind {
 ; SSE-LABEL: sqrt_fdiv_common_operand_vec:
 ; SSE:       # %bb.0:
