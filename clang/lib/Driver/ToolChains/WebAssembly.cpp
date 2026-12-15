@@ -183,6 +183,25 @@ void wasm::Linker::ConstructJob(Compilation &C, const JobAction &JA,
   if (Args.hasArg(options::OPT_shared))
     CmdArgs.push_back(Args.MakeArgString("-shared"));
 
+  // With LTO, code is generated at link time. Most codegen settings reach it
+  // in the bitcode, as function attributes or module flags, but Wasm SjLj and
+  // the choice of legacy or standardized EH are still only backend options.
+  // Without them, SjLj calls aren't lowered and the link fails. So pass those
+  // '-mllvm' options to the linker too. Other '-mllvm' options aren't passed,
+  // as for other targets. Use the joined '--mllvm=' form, which
+  // wasm-component-ld forwards to wasm-ld, and add them before the linker
+  // inputs so that options given with '-Wl,' override them.
+  if (ToolChain.isUsingLTO(Args)) {
+    for (const Arg *A : Args.filtered(options::OPT_mllvm)) {
+      StringRef Opt = A->getValue(0);
+      if (Opt.starts_with("-wasm-enable-sjlj") ||
+          Opt.starts_with("-wasm-use-legacy-eh")) {
+        A->claim();
+        CmdArgs.push_back(Args.MakeArgString("--mllvm=" + Opt));
+      }
+    }
+  }
+
   AddLinkerInputs(ToolChain, Inputs, Args, CmdArgs, JA);
 
   if (WantsCooperativeMultithreading(ToolChain.getTriple(), Args))
