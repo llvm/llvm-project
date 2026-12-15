@@ -460,8 +460,7 @@ int main(int argc, char **argv, char * const *envp) {
     return runOrcJIT(LibraryOptions, argv[0]);
 
   // Old lli implementation based on ExecutionEngine and MCJIT.
-  LLVMContext Context;
-  Context.getLibraryOptions().assign(LibraryOptions);
+  LLVMContext Context(&LibraryOptions);
 
   // Load the bitcode...
   SMDiagnostic Err;
@@ -941,8 +940,7 @@ static int runOrcJIT(const cl::LibraryOptionsContext &LibraryOptions,
   // Start setting up the JIT environment.
 
   // Parse the main module.
-  auto Context = std::make_unique<LLVMContext>();
-  Context->getLibraryOptions().assign(LibraryOptions);
+  auto Context = std::make_unique<LLVMContext>(&LibraryOptions);
   orc::ThreadSafeContext TSCtx(std::move(Context));
   auto MainModule = ExitOnErr(loadModule(InputFile, TSCtx));
 

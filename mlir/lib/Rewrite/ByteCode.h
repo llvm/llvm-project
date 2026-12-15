@@ -181,13 +181,6 @@ public:
                         PDLByteCodeMutableState &state) const;
 
 private:
-  /// Execute the given byte code starting at the provided instruction `inst`.
-  /// `matches` is an optional field provided when this function is executed in
-  /// a matching context.
-  void executeByteCode(const ByteCodeField *inst, PatternRewriter &rewriter,
-                       PDLByteCodeMutableState &state,
-                       SmallVectorImpl<MatchResult> *matches) const;
-
   /// The set of pattern configs referenced within the bytecode.
   SmallVector<std::unique_ptr<PDLPatternConfigSet>> configs;
 

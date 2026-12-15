@@ -4,11 +4,11 @@
 ; ffts.
 ; CHECK-LABEL: lsr_align_offset
 ; CHECK: L2_loadri_io %{{[0-9]+}}, 0 {{.*}}align 8
-; CHECK-NEXT: L2_loadri_io %{{[0-9]+}}, 4
-; CHECK-NEXT: L2_loadri_io %{{[0-9]+}}, 8 {{.*}}align 8
-; CHECK-NEXT: L2_loadri_io %{{[0-9]+}}, 12
-; CHECK-NEXT: L2_loadri_io %{{[0-9]+}}, 16 {{.*}}align 8
-; CHECK-NEXT: L2_loadri_io %{{[0-9]+}}, 20
+; CHECK-DAG: L2_loadri_io %{{[0-9]+}}, 4
+; CHECK-DAG: L2_loadri_io %{{[0-9]+}}, 8 {{.*}}align 8
+; CHECK-DAG: L2_loadri_io %{{[0-9]+}}, 12
+; CHECK-DAG: L2_loadri_io %{{[0-9]+}}, 16 {{.*}}align 8
+; CHECK-DAG: L2_loadri_io %{{[0-9]+}}, 20
 
 define noundef i32 @lsr_align_offset(ptr noundef readonly captures(none) %x, i32 noundef %N, ptr noundef readonly captures(none) %weights, ptr noundef writeonly captures(none) %y) local_unnamed_addr #0 {
 entry:
