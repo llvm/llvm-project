@@ -1600,8 +1600,6 @@ private:
 
   static SMLoc getLaterLoc(SMLoc a, SMLoc b);
 
-  SMLoc getFlatOffsetLoc(const OperandVector &Operands) const;
-  SMLoc getSMEMOffsetLoc(const OperandVector &Operands) const;
   SMLoc getBLGPLoc(const OperandVector &Operands) const;
 
   SMLoc getOperandLoc(const OperandVector &Operands, int MCOpIdx) const;
@@ -4547,15 +4545,6 @@ bool AMDGPUAsmParser::validateLdsDirect(const MCInst &Inst,
   return true;
 }
 
-SMLoc AMDGPUAsmParser::getFlatOffsetLoc(const OperandVector &Operands) const {
-  for (unsigned i = 1, e = Operands.size(); i != e; ++i) {
-    AMDGPUOperand &Op = ((AMDGPUOperand &)*Operands[i]);
-    if (Op.isFlatOffset())
-      return Op.getStartLoc();
-  }
-  return getLoc();
-}
-
 bool AMDGPUAsmParser::validateOffset(const MCInst &Inst,
                                      const OperandVector &Operands) {
   auto Opcode = Inst.getOpcode();
@@ -4574,7 +4563,7 @@ bool AMDGPUAsmParser::validateOffset(const MCInst &Inst,
   if (isGFX12Plus() && SIInstrFlags::isBuffer(MII, Inst)) {
     const unsigned OffsetSize = 24;
     if (!isUIntN(OffsetSize - 1, Op.getImm())) {
-      Error(getFlatOffsetLoc(Operands),
+      Error(getOperandLoc(Operands, OpNum),
             Twine("expected a ") + Twine(OffsetSize - 1) +
                 "-bit unsigned offset for buffer ops");
       return false;
@@ -4582,7 +4571,7 @@ bool AMDGPUAsmParser::validateOffset(const MCInst &Inst,
   } else {
     const unsigned OffsetSize = 16;
     if (!isUIntN(OffsetSize, Op.getImm())) {
-      Error(getFlatOffsetLoc(Operands),
+      Error(getOperandLoc(Operands, OpNum),
             Twine("expected a ") + Twine(OffsetSize) + "-bit unsigned offset");
       return false;
     }
@@ -4601,7 +4590,7 @@ bool AMDGPUAsmParser::validateFlatOffset(const MCInst &Inst,
 
   const auto &Op = Inst.getOperand(OpNum);
   if (!hasFlatOffsets() && Op.getImm() != 0) {
-    Error(getFlatOffsetLoc(Operands),
+    Error(getOperandLoc(Operands, OpNum),
           "flat offset modifier is not supported on this GPU");
     return false;
   }
@@ -4612,7 +4601,7 @@ bool AMDGPUAsmParser::validateFlatOffset(const MCInst &Inst,
   bool AllowNegative =
       SIInstrFlags::isSegmentSpecificFLAT(MII, Inst) || isGFX12Plus();
   if (!isIntN(OffsetSize, Op.getImm()) || (!AllowNegative && Op.getImm() < 0)) {
-    Error(getFlatOffsetLoc(Operands),
+    Error(getOperandLoc(Operands, OpNum),
           Twine("expected a ") +
               (AllowNegative ? Twine(OffsetSize) + "-bit signed offset"
                              : Twine(OffsetSize - 1) + "-bit unsigned offset"));
@@ -4620,16 +4609,6 @@ bool AMDGPUAsmParser::validateFlatOffset(const MCInst &Inst,
   }
 
   return true;
-}
-
-SMLoc AMDGPUAsmParser::getSMEMOffsetLoc(const OperandVector &Operands) const {
-  // Start with second operand because SMEM Offset cannot be dst or src0.
-  for (unsigned i = 2, e = Operands.size(); i != e; ++i) {
-    AMDGPUOperand &Op = ((AMDGPUOperand &)*Operands[i]);
-    if (Op.isSMEMOffset() || Op.isSMEMOffsetMod())
-      return Op.getStartLoc();
-  }
-  return getLoc();
 }
 
 bool AMDGPUAsmParser::validateSMEMOffset(const MCInst &Inst,
@@ -4655,7 +4634,7 @@ bool AMDGPUAsmParser::validateSMEMOffset(const MCInst &Inst,
       AMDGPU::isLegalSMRDEncodedSignedOffset(getSTI(), Offset, IsBuffer))
     return true;
 
-  Error(getSMEMOffsetLoc(Operands),
+  Error(getOperandLoc(Operands, OpNum),
         isGFX12Plus() && IsBuffer
             ? "expected a 23-bit unsigned offset for buffer ops"
         : isGFX12Plus()        ? "expected a 24-bit signed offset"
