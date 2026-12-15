@@ -236,23 +236,10 @@ define float @inv_s(float %x) {
 ; 64-NEXT:    jr $ra
 ; 64-NEXT:    div.s $f0, $f0, $f12
 ;
-; R6-O32-LABEL: inv_s:
-; R6-O32:       # %bb.0:
-; R6-O32-NEXT:    lui $1, %hi($CPI2_0)
-; R6-O32-NEXT:    lwc1 $f0, %lo($CPI2_0)($1)
-; R6-O32-NEXT:    jr $ra
-; R6-O32-NEXT:    div.s $f0, $f0, $f12
-;
-; R6-N64-LABEL: inv_s:
-; R6-N64:       # %bb.0:
-; R6-N64-NEXT:    lui $1, %highest(.LCPI2_0)
-; R6-N64-NEXT:    daddiu $1, $1, %higher(.LCPI2_0)
-; R6-N64-NEXT:    dsll $1, $1, 16
-; R6-N64-NEXT:    daddiu $1, $1, %hi(.LCPI2_0)
-; R6-N64-NEXT:    dsll $1, $1, 16
-; R6-N64-NEXT:    lwc1 $f0, %lo(.LCPI2_0)($1)
-; R6-N64-NEXT:    jr $ra
-; R6-N64-NEXT:    div.s $f0, $f0, $f12
+; R6-LABEL: inv_s:
+; R6:       # %bb.0:
+; R6-NEXT:    jr $ra
+; R6-NEXT:    recip.s $f0, $f12
 ;
 ; R2-LABEL: inv_s:
 ; R2:       # %bb.0:
@@ -285,11 +272,8 @@ define double @inv_d(double %x) {
 ;
 ; R6-LABEL: inv_d:
 ; R6:       # %bb.0:
-; R6-NEXT:    lui $1, 16368
-; R6-NEXT:    mtc1 $zero, $f0
-; R6-NEXT:    mthc1 $1, $f0
 ; R6-NEXT:    jr $ra
-; R6-NEXT:    div.d $f0, $f0, $f12
+; R6-NEXT:    recip.d $f0, $f12
 ;
 ; R2-LABEL: inv_d:
 ; R2:       # %bb.0:
@@ -323,25 +307,10 @@ define float @rsq_s(float %x) {
 ; 64-NEXT:    jr $ra
 ; 64-NEXT:    div.s $f0, $f1, $f0
 ;
-; R6-O32-LABEL: rsq_s:
-; R6-O32:       # %bb.0:
-; R6-O32-NEXT:    sqrt.s $f0, $f12
-; R6-O32-NEXT:    lui $1, %hi($CPI4_0)
-; R6-O32-NEXT:    lwc1 $f1, %lo($CPI4_0)($1)
-; R6-O32-NEXT:    jr $ra
-; R6-O32-NEXT:    div.s $f0, $f1, $f0
-;
-; R6-N64-LABEL: rsq_s:
-; R6-N64:       # %bb.0:
-; R6-N64-NEXT:    sqrt.s $f0, $f12
-; R6-N64-NEXT:    lui $1, %highest(.LCPI4_0)
-; R6-N64-NEXT:    daddiu $1, $1, %higher(.LCPI4_0)
-; R6-N64-NEXT:    dsll $1, $1, 16
-; R6-N64-NEXT:    daddiu $1, $1, %hi(.LCPI4_0)
-; R6-N64-NEXT:    dsll $1, $1, 16
-; R6-N64-NEXT:    lwc1 $f1, %lo(.LCPI4_0)($1)
-; R6-N64-NEXT:    jr $ra
-; R6-N64-NEXT:    div.s $f0, $f1, $f0
+; R6-LABEL: rsq_s:
+; R6:       # %bb.0:
+; R6-NEXT:    jr $ra
+; R6-NEXT:    rsqrt.s $f0, $f12
 ;
 ; R2-LABEL: rsq_s:
 ; R2:       # %bb.0:
@@ -376,41 +345,10 @@ define double @rsq_d(double %x) {
 ; 64-NEXT:    jr $ra
 ; 64-NEXT:    div.d $f0, $f1, $f0
 ;
-; R6-O32-LE-LABEL: rsq_d:
-; R6-O32-LE:       # %bb.0:
-; R6-O32-LE-NEXT:    lui $1, 16368
-; R6-O32-LE-NEXT:    mtc1 $zero, $f0
-; R6-O32-LE-NEXT:    mthc1 $1, $f0
-; R6-O32-LE-NEXT:    sqrt.d $f1, $f12
-; R6-O32-LE-NEXT:    jr $ra
-; R6-O32-LE-NEXT:    div.d $f0, $f0, $f1
-;
-; R6-O32-BE-LABEL: rsq_d:
-; R6-O32-BE:       # %bb.0:
-; R6-O32-BE-NEXT:    sqrt.d $f0, $f12
-; R6-O32-BE-NEXT:    lui $1, 16368
-; R6-O32-BE-NEXT:    mtc1 $zero, $f1
-; R6-O32-BE-NEXT:    mthc1 $1, $f1
-; R6-O32-BE-NEXT:    jr $ra
-; R6-O32-BE-NEXT:    div.d $f0, $f1, $f0
-;
-; R6-N64-LE-LABEL: rsq_d:
-; R6-N64-LE:       # %bb.0:
-; R6-N64-LE-NEXT:    sqrt.d $f0, $f12
-; R6-N64-LE-NEXT:    lui $1, 16368
-; R6-N64-LE-NEXT:    mtc1 $zero, $f1
-; R6-N64-LE-NEXT:    mthc1 $1, $f1
-; R6-N64-LE-NEXT:    jr $ra
-; R6-N64-LE-NEXT:    div.d $f0, $f1, $f0
-;
-; R6-N64-BE-LABEL: rsq_d:
-; R6-N64-BE:       # %bb.0:
-; R6-N64-BE-NEXT:    lui $1, 16368
-; R6-N64-BE-NEXT:    mtc1 $zero, $f0
-; R6-N64-BE-NEXT:    mthc1 $1, $f0
-; R6-N64-BE-NEXT:    sqrt.d $f1, $f12
-; R6-N64-BE-NEXT:    jr $ra
-; R6-N64-BE-NEXT:    div.d $f0, $f0, $f1
+; R6-LABEL: rsq_d:
+; R6:       # %bb.0:
+; R6-NEXT:    jr $ra
+; R6-NEXT:    rsqrt.d $f0, $f12
 ;
 ; R2-LABEL: rsq_d:
 ; R2:       # %bb.0:
@@ -701,25 +639,11 @@ define float @rsq_fast_div(float %x) {
 ; 64-NEXT:    jr $ra
 ; 64-NEXT:    div.s $f0, $f1, $f0
 ;
-; R6-O32-LABEL: rsq_fast_div:
-; R6-O32:       # %bb.0:
-; R6-O32-NEXT:    sqrt.s $f0, $f12
-; R6-O32-NEXT:    lui $1, %hi($CPI11_0)
-; R6-O32-NEXT:    lwc1 $f1, %lo($CPI11_0)($1)
-; R6-O32-NEXT:    jr $ra
-; R6-O32-NEXT:    div.s $f0, $f1, $f0
-;
-; R6-N64-LABEL: rsq_fast_div:
-; R6-N64:       # %bb.0:
-; R6-N64-NEXT:    sqrt.s $f0, $f12
-; R6-N64-NEXT:    lui $1, %highest(.LCPI11_0)
-; R6-N64-NEXT:    daddiu $1, $1, %higher(.LCPI11_0)
-; R6-N64-NEXT:    dsll $1, $1, 16
-; R6-N64-NEXT:    daddiu $1, $1, %hi(.LCPI11_0)
-; R6-N64-NEXT:    dsll $1, $1, 16
-; R6-N64-NEXT:    lwc1 $f1, %lo(.LCPI11_0)($1)
-; R6-N64-NEXT:    jr $ra
-; R6-N64-NEXT:    div.s $f0, $f1, $f0
+; R6-LABEL: rsq_fast_div:
+; R6:       # %bb.0:
+; R6-NEXT:    sqrt.s $f0, $f12
+; R6-NEXT:    jr $ra
+; R6-NEXT:    recip.s $f0, $f0
 ;
 ; R2-LABEL: rsq_fast_div:
 ; R2:       # %bb.0:
@@ -760,21 +684,15 @@ define double @rsq_shared(double %x, ptr %p) {
 ; R6-O32:       # %bb.0:
 ; R6-O32-NEXT:    sqrt.d $f0, $f12
 ; R6-O32-NEXT:    sdc1 $f0, 0($6)
-; R6-O32-NEXT:    lui $1, 16368
-; R6-O32-NEXT:    mtc1 $zero, $f1
-; R6-O32-NEXT:    mthc1 $1, $f1
 ; R6-O32-NEXT:    jr $ra
-; R6-O32-NEXT:    div.d $f0, $f1, $f0
+; R6-O32-NEXT:    recip.d $f0, $f0
 ;
 ; R6-N64-LABEL: rsq_shared:
 ; R6-N64:       # %bb.0:
 ; R6-N64-NEXT:    sqrt.d $f0, $f12
 ; R6-N64-NEXT:    sdc1 $f0, 0($5)
-; R6-N64-NEXT:    lui $1, 16368
-; R6-N64-NEXT:    mtc1 $zero, $f1
-; R6-N64-NEXT:    mthc1 $1, $f1
 ; R6-N64-NEXT:    jr $ra
-; R6-N64-NEXT:    div.d $f0, $f1, $f0
+; R6-N64-NEXT:    recip.d $f0, $f0
 ;
 ; R2-LABEL: rsq_shared:
 ; R2:       # %bb.0:
