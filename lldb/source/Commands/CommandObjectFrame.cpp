@@ -1038,7 +1038,7 @@ void CommandObjectFrameRecognizerAdd::DoExecute(Args &command,
         recognizer_sp, module, func, Mangled::NamePreference::ePreferDemangled,
         m_options.m_first_instruction_only);
   } else {
-    std::vector<ConstString> symbols(m_options.m_symbols.begin(),
+    std::vector<std::string> symbols(m_options.m_symbols.begin(),
                                      m_options.m_symbols.end());
     GetTarget()->GetFrameRecognizerManager().AddRecognizer(
         recognizer_sp, m_options.m_module, std::move(symbols),
@@ -1066,11 +1066,11 @@ protected:
   }
 };
 
-static void
-PrintRecognizerDetails(Stream &strm, const std::string &name, bool enabled,
-                       const std::string &module,
-                       llvm::ArrayRef<lldb_private::ConstString> symbols,
-                       Mangled::NamePreference symbol_mangling, bool regexp) {
+static void PrintRecognizerDetails(Stream &strm, const std::string &name,
+                                   bool enabled, const std::string &module,
+                                   llvm::ArrayRef<std::string> symbols,
+                                   Mangled::NamePreference symbol_mangling,
+                                   bool regexp) {
   if (!enabled)
     strm << "[disabled] ";
 
@@ -1117,8 +1117,7 @@ public:
 
     GetTarget()->GetFrameRecognizerManager().ForEach(
         [&request](uint32_t rid, bool enabled, std::string rname,
-                   std::string module,
-                   llvm::ArrayRef<lldb_private::ConstString> symbols,
+                   std::string module, llvm::ArrayRef<std::string> symbols,
                    Mangled::NamePreference symbol_mangling, bool regexp) {
           StreamString strm;
           if (rname.empty())
@@ -1239,7 +1238,7 @@ protected:
     GetTarget()->GetFrameRecognizerManager().ForEach(
         [&result,
          &any_printed](uint32_t recognizer_id, bool enabled, std::string name,
-                       std::string module, llvm::ArrayRef<ConstString> symbols,
+                       std::string module, llvm::ArrayRef<std::string> symbols,
                        Mangled::NamePreference symbol_mangling, bool regexp) {
           Stream &stream = result.GetOutputStream();
 
