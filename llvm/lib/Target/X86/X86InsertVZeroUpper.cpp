@@ -30,9 +30,7 @@
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/IR/Analysis.h"
-#include "llvm/IR/CallingConv.h"
 #include "llvm/IR/DebugLoc.h"
-#include "llvm/IR/Function.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
@@ -127,6 +125,15 @@ static bool checkFnHasLiveInYmmOrZmm(MachineRegisterInfo &MRI) {
   return false;
 }
 
+static bool checkFnHasCalleeSavedYmmOrZmm(const MachineRegisterInfo &MRI) {
+  if (const MCPhysReg *CSRs = MRI.getCalleeSavedRegs()) {
+    for (; *CSRs; ++CSRs)
+      if (isYmmOrZmmReg(*CSRs))
+        return true;
+  }
+  return false;
+}
+
 static bool clobbersAllYmmAndZmmRegs(const MachineOperand &MO) {
   for (unsigned reg = X86::YMM0; reg <= X86::YMM15; ++reg) {
     if (!MO.clobbersPhysReg(reg))
@@ -198,8 +205,9 @@ static bool processBasicBlock(MachineBasicBlock &MBB,
     bool IsReturn = MI.isReturn();
     bool IsControlFlow = IsCall || IsReturn;
 
-    // No need for vzeroupper before return in interrupt handler or
-    // preserve_all function, epilogue will restore YMM/ZMM registers if needed.
+    // No need for vzeroupper before return in functions that preserve YMM/ZMM
+    // registers (e.g., interrupt handlers, preserve_all, intel_ocl_bi, or
+    // no_caller_saved_registers); epilogue will restore them if needed.
     if (PreservesYMM && IsReturn)
       continue;
 
@@ -296,9 +304,7 @@ static bool insertVZeroUpper(MachineFunction &MF) {
     return false;
 
   const TargetInstrInfo *TII = ST.getInstrInfo();
-  CallingConv::ID CC = MF.getFunction().getCallingConv();
-  bool PreservesYMM =
-      CC == CallingConv::X86_INTR || CC == CallingConv::PreserveAll;
+  bool PreservesYMM = checkFnHasCalleeSavedYmmOrZmm(MRI);
   bool EverMadeChange = false;
   BlockStateMap BlockStates(MF.getNumBlockIDs());
   DirtySuccessorsWorkList DirtySuccessors;

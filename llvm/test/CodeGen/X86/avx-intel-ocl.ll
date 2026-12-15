@@ -171,3 +171,25 @@ entry:
   %8 = shufflevector <8 x float> %3, <8 x float> %7, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
   ret <8 x float> %8
 }
+
+; WIN64-LABEL: test_leaf_ymm:
+; WIN64:       vaddps
+; WIN64-NOT:   vzeroupper
+; WIN64:       retq
+
+; X64-LABEL: test_leaf_ymm:
+; X64:       vaddps
+; X64-NOT:   vzeroupper
+; X64:       retq
+
+; X86-LABEL: test_leaf_ymm:
+; X86:       vaddps
+; X86:       vzeroupper
+; X86:       retl
+
+define intel_ocl_bicc void @test_leaf_ymm(ptr %p) nounwind {
+  %y = load <8 x float>, ptr %p, align 32
+  %y2 = fadd <8 x float> %y, %y
+  store <8 x float> %y2, ptr %p, align 32
+  ret void
+}
