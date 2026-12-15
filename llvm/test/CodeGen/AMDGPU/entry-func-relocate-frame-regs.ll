@@ -43,29 +43,29 @@ define amdgpu_cs void @fp_input_in_s33(ptr addrspace(1) inreg %out, <32 x i32> i
 
 declare amdgpu_cs_chain void @chain_callee(<3 x i32> inreg, <3 x i32>)
 
-; FIXME: The EXEC mask arrives in s32, which the chain callee needs for the base of the
+; The EXEC mask arrives in s32, which the chain callee needs for the base of the
 ; stack, so it must be moved out of the way before s32 is overwritten.
 define amdgpu_cs void @chain_exec_in_s32(<32 x i32> inreg %a, i32 inreg %exec, <3 x i32> inreg %b, <3 x i32> %c) {
 ; GFX12-DAGISEL-LABEL: chain_exec_in_s32:
 ; GFX12-DAGISEL:       ; %bb.0:
 ; GFX12-DAGISEL-NEXT:    v_dual_mov_b32 v8, v0 :: v_dual_mov_b32 v9, v1
 ; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v10, v2
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s33, s32
 ; GFX12-DAGISEL-NEXT:    s_mov_b32 s35, chain_callee@abs32@hi
 ; GFX12-DAGISEL-NEXT:    s_mov_b32 s34, chain_callee@abs32@lo
 ; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, 0
-; GFX12-DAGISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX12-DAGISEL-NEXT:    s_mov_b32 exec_lo, s32
+; GFX12-DAGISEL-NEXT:    s_mov_b32 exec_lo, s33
 ; GFX12-DAGISEL-NEXT:    s_setpc_b64 s[34:35]
 ;
 ; GFX12-GISEL-LABEL: chain_exec_in_s32:
 ; GFX12-GISEL:       ; %bb.0:
 ; GFX12-GISEL-NEXT:    v_dual_mov_b32 v8, v0 :: v_dual_mov_b32 v9, v1
 ; GFX12-GISEL-NEXT:    v_mov_b32_e32 v10, v2
+; GFX12-GISEL-NEXT:    s_mov_b32 s33, s32
 ; GFX12-GISEL-NEXT:    s_mov_b32 s34, chain_callee@abs32@lo
 ; GFX12-GISEL-NEXT:    s_mov_b32 s35, chain_callee@abs32@hi
 ; GFX12-GISEL-NEXT:    s_mov_b32 s32, 0
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX12-GISEL-NEXT:    s_mov_b32 exec_lo, s32
+; GFX12-GISEL-NEXT:    s_mov_b32 exec_lo, s33
 ; GFX12-GISEL-NEXT:    s_setpc_b64 s[34:35]
 ;
 ; GFX10-DAGISEL-LABEL: chain_exec_in_s32:
@@ -76,6 +76,7 @@ define amdgpu_cs void @chain_exec_in_s32(<32 x i32> inreg %a, i32 inreg %exec, <
 ; GFX10-DAGISEL-NEXT:    s_load_dwordx4 s[100:103], s[100:101], 0x10
 ; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v9, v1
 ; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v10, v2
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s33, s32
 ; GFX10-DAGISEL-NEXT:    s_mov_b32 s35, chain_callee@abs32@hi
 ; GFX10-DAGISEL-NEXT:    s_mov_b32 s34, chain_callee@abs32@lo
 ; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, 0
@@ -85,7 +86,7 @@ define amdgpu_cs void @chain_exec_in_s32(<32 x i32> inreg %a, i32 inreg %exec, <
 ; GFX10-DAGISEL-NEXT:    s_addc_u32 s101, s101, 0
 ; GFX10-DAGISEL-NEXT:    s_mov_b64 s[50:51], s[102:103]
 ; GFX10-DAGISEL-NEXT:    s_mov_b64 s[48:49], s[100:101]
-; GFX10-DAGISEL-NEXT:    s_mov_b32 exec_lo, s32
+; GFX10-DAGISEL-NEXT:    s_mov_b32 exec_lo, s33
 ; GFX10-DAGISEL-NEXT:    s_setpc_b64 s[34:35]
 ;
 ; GFX10-GISEL-LABEL: chain_exec_in_s32:
@@ -96,6 +97,7 @@ define amdgpu_cs void @chain_exec_in_s32(<32 x i32> inreg %a, i32 inreg %exec, <
 ; GFX10-GISEL-NEXT:    s_load_dwordx4 s[100:103], s[100:101], 0x10
 ; GFX10-GISEL-NEXT:    v_mov_b32_e32 v9, v1
 ; GFX10-GISEL-NEXT:    v_mov_b32_e32 v10, v2
+; GFX10-GISEL-NEXT:    s_mov_b32 s33, s32
 ; GFX10-GISEL-NEXT:    s_mov_b32 s34, chain_callee@abs32@lo
 ; GFX10-GISEL-NEXT:    s_mov_b32 s35, chain_callee@abs32@hi
 ; GFX10-GISEL-NEXT:    s_mov_b32 s32, 0
@@ -105,7 +107,7 @@ define amdgpu_cs void @chain_exec_in_s32(<32 x i32> inreg %a, i32 inreg %exec, <
 ; GFX10-GISEL-NEXT:    s_addc_u32 s101, s101, 0
 ; GFX10-GISEL-NEXT:    s_mov_b64 s[50:51], s[102:103]
 ; GFX10-GISEL-NEXT:    s_mov_b64 s[48:49], s[100:101]
-; GFX10-GISEL-NEXT:    s_mov_b32 exec_lo, s32
+; GFX10-GISEL-NEXT:    s_mov_b32 exec_lo, s33
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[34:35]
   call void(ptr, i32, <32 x i32>, <3 x i32>, i32, ...) @llvm.amdgcn.cs.chain.v3i32(ptr @chain_callee, i32 %exec, <32 x i32> inreg %a, <3 x i32> %c, i32 0)
   unreachable
