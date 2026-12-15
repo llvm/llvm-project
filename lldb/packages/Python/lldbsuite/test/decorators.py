@@ -1541,6 +1541,12 @@ def is_running_under_asan():
     return None
 
 
+def is_running_under_tsan():
+    if "TSAN_OPTIONS" in os.environ:
+        return "TSAN unsupported"
+    return None
+
+
 def is_running_under_mte():
     if configuration.mte_enabled:
         return "MTE unsupported"
@@ -1596,6 +1602,11 @@ def skipUnlessCompilerSupports(flag):
 def skipIfAsan(func):
     """Skip this test if the environment is set up to run LLDB *itself* under ASAN."""
     return skipTestIfFn(is_running_under_asan)(func)
+
+
+def skipIfTsan(func):
+    """Skip this test if the environment is set up to run LLDB *itself* under TSAN."""
+    return skipTestIfFn(is_running_under_tsan)(func)
 
 
 def skipUnlessAArch64MTELinuxCompiler(func):
