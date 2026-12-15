@@ -36,3 +36,7 @@ class TestCase(TestBase):
 
         self.assertEqual(self.send_packet(f"M{addr:x},2:4142"), "OK")
         self.assertEqual(self.send_packet(read_packet), "4142" + "2d" * 14)
+
+        # 2 bytes declared, 3 bytes of data.
+        self.assertEqual(self.send_packet(f"M{addr:x},2:4142aa"), "E03")
+        self.assertEqual(self.send_packet(read_packet), "4142" + "2d" * 14)
