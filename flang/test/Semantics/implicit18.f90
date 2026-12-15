@@ -11,3 +11,17 @@ contains
     q = 1
   end procedure
 end
+
+module m2
+  implicit none
+  interface
+    !ERROR: No explicit type declared for 'g'
+    module subroutine s(g)
+      external g
+    end subroutine
+  end interface
+contains
+  module procedure s
+    print *, g(1)
+  end procedure
+end module
