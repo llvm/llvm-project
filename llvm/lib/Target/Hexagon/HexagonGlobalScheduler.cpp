@@ -519,10 +519,8 @@ HexagonGlobalSchedulerImpl::HexagonGlobalSchedulerImpl(
   Nop = BuildMI(MF, DebugLoc(), QII->get(Hexagon::A2_nop));
   TSchedModel.init(&MF.getSubtarget());
   // Preserve compounds if Opt Size.
-  PreventCompoundSeparation =
-      CLOpts.prevent_compound_separation == llvm::BoolOrDefault::Default
-          ? MF.getFunction().hasOptSize()
-          : CLOpts.prevent_compound_separation == llvm::BoolOrDefault::True;
+  PreventCompoundSeparation = llvm::valueOr(CLOpts.prevent_compound_separation,
+                                            MF.getFunction().hasOptSize());
 }
 
 // Return bundle size without debug instructions.

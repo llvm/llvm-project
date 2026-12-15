@@ -211,7 +211,7 @@ bool HexagonTargetObjectFile::isGlobalInSmallSection(const GlobalObject *GO,
   }
 
   bool IsLocal = GVar->hasLocalLinkage();
-  if (CLOpts.statics_in_small_data && IsLocal) {
+  if (!CLOpts.statics_in_small_data && IsLocal) {
     LLVM_DEBUG(dbgs() << "no, is static\n");
     return false;
   }
