@@ -5,7 +5,6 @@
 ---
 name: trunc_select_both_arms
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $vgpr4
@@ -36,7 +35,6 @@ body: |
 ---
 name: xor_sparse_demand_shift_not
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0_vgpr1
@@ -65,7 +63,6 @@ body: |
 ---
 name: xor_full_demand_lshr_not
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0_vgpr1
@@ -92,7 +89,6 @@ body: |
 ---
 name: multi_use_xor_bypass_rhs
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0, $vgpr1
@@ -125,7 +121,6 @@ body: |
 ---
 name: multi_use_and_bypass_rhs
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0, $vgpr1
@@ -158,7 +153,6 @@ body: |
 ---
 name: xor_rebuild_with_bypassed_operand
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0, $vgpr1, $vgpr2
@@ -188,7 +182,6 @@ body: |
 ---
 name: route_use_around_or_drops_exact
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $vgpr0, $vgpr1

@@ -5,7 +5,6 @@
 ---
 name: nested_trunc
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -32,7 +31,6 @@ body: |
 ---
 name: nested_trunc_shared
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -63,7 +61,6 @@ body: |
 ---
 name: trunc_xor_high_commuted
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -86,7 +83,6 @@ body: |
 ---
 name: trunc_xor_both_operands
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0, $x1
@@ -118,7 +114,6 @@ body: |
 ---
 name: trunc_select_both_arms
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0, $x1, $w2
@@ -151,7 +146,6 @@ body: |
 ---
 name: trunc_select_shared
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0, $x1, $w2
@@ -190,7 +184,6 @@ body: |
 ---
 name: trunc_select_keep_low
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0, $x1, $w2
@@ -225,7 +218,6 @@ body: |
 ---
 name: trunc_select_condition_high_bit
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0, $x1, $w2
@@ -262,7 +254,6 @@ body: |
 ---
 name: trunc_xor_clears_disjoint
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0, $x1
@@ -297,7 +288,6 @@ body: |
 ---
 name: trunc_clears_nuw
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -320,7 +310,6 @@ body: |
 ---
 name: select_known_bits_intersection
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $w0, $w1, $w2, $w3
@@ -363,7 +352,6 @@ body: |
 ---
 name: select_known_bits_common_zeros
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $w0, $w1, $w2, $w3
@@ -404,7 +392,6 @@ body: |
 ---
 name: xor_root_disjoint
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $w0, $w1
@@ -433,7 +420,6 @@ body: |
 ---
 name: xor_constant_to_and
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -457,7 +443,6 @@ body: |
 ---
 name: xor_constant_shared
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -482,7 +467,6 @@ body: |
 ---
 name: select_known_demanded_bits
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0, $x1, $w4
@@ -507,7 +491,6 @@ body: |
 ---
 name: trunc_lshr_partial_demand
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -534,7 +517,6 @@ body: |
 ---
 name: trunc_lshr_keep_high_bits
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -557,7 +539,6 @@ body: |
 ---
 name: xor_shared_known_zero_operand
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0, $x1
@@ -588,7 +569,6 @@ body: |
 # part 0x000F0F00 is not.
 name: xor_keep_logical_imm
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $w0
@@ -613,7 +593,6 @@ body: |
 ---
 name: xor_sparse_demand_not
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -638,7 +617,6 @@ body: |
 ---
 name: xor_sparse_demand_shift_not
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -667,7 +645,6 @@ body: |
 ---
 name: xor_full_demand_shift_not
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -692,7 +669,6 @@ body: |
 ---
 name: trunc_lshr_partial_demand_legal_amount
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -719,7 +695,6 @@ body: |
 ---
 name: xor_shrink_integer_type
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0, $x1
@@ -749,7 +724,6 @@ body: |
 ---
 name: trunc_hidden_shift_amount
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0, $x1
@@ -784,7 +758,6 @@ body: |
 ---
 name: xor_shared_known_mask
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0, $x1, $x2
@@ -818,7 +791,6 @@ body: |
 ---
 name: xor_shared_known_zero_mask
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0, $x1, $x2
@@ -854,7 +826,6 @@ body: |
 ---
 name: trunc_hidden_shift_amount_too_large
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0, $x1
@@ -894,7 +865,6 @@ body: |
 ---
 name: xor_shared_partially_known_mask
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0, $x1, $x2
@@ -931,7 +901,6 @@ body: |
 ---
 name: shared_and_and
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -964,7 +933,6 @@ body: |
 ---
 name: shared_and_and_commuted
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -997,7 +965,6 @@ body: |
 ---
 name: shared_and_or
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -1030,7 +997,6 @@ body: |
 ---
 name: shared_and_or_commuted
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -1063,7 +1029,6 @@ body: |
 ---
 name: shared_or_and
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -1096,7 +1061,6 @@ body: |
 ---
 name: shared_or_and_commuted
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -1129,7 +1093,6 @@ body: |
 ---
 name: shared_or_or
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -1162,7 +1125,6 @@ body: |
 ---
 name: shared_or_or_commuted
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0
@@ -1196,7 +1158,6 @@ body: |
 ---
 name: select_shared_constant_bypass
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $x0, $x1, $w2
@@ -1239,7 +1200,6 @@ body: |
 # Do not narrow to i8: zero-extending i8 to i32 is not free on AArch64.
 name: xor_no_narrow_without_free_zext
 legalized: true
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $w0, $w1
