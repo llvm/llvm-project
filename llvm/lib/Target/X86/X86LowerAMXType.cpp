@@ -286,7 +286,7 @@ std::pair<Value *, Value *> getShape(IntrinsicInst *II, unsigned OpNo) {
     Col = II->getArgOperand(1);
     break;
   }
-  // ACE TOP4MX intrinsics - mixed precision with BSR index
+  // ACE MX outer-product intrinsics - mixed precision with BSR index
   case Intrinsic::x86_acev1_top4mxhf8ps_internal:
   case Intrinsic::x86_acev1_top4mxbhf8ps_internal:
   case Intrinsic::x86_acev1_top4mxhbf8ps_internal:

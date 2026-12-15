@@ -830,7 +830,7 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
       Opc = X86::TOP8FMXNUUPStrri;
       break;
     default:
-      llvm_unreachable("Unexpected ACE TOP4MX opcode");
+      llvm_unreachable("Unexpected ACE TOP4MX/TOP8FMX opcode");
     }
     MI.setDesc(TII->get(Opc));
     MI.addOperand(MachineOperand::CreateImm(ImmVal));
