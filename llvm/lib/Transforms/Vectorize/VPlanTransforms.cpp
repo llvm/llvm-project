@@ -33,6 +33,7 @@
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/ScalarEvolutionPatternMatch.h"
 #include "llvm/Analysis/ScopedNoAliasAA.h"
+#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/MDBuilder.h"
@@ -3563,14 +3564,14 @@ static bool handleUncountableExitsWithSideEffects(
     }
 
     auto *VecPhiR = cast<VPWidenInductionRecipe>(VecPhi);
-    // Check that the step is a constant integer, and not a potential poison
-    // value.
+    // Check that the step is not poison or undef.
     // TODO: Can we just freeze the steps? Or check that the increment occurs
     //       before any exit?
-    uint64_t StepVal;
-    if (!match(VecPhiR->getStepValue(), m_ConstantInt(StepVal))) {
+    VPValue *Step = VecPhiR->getStepValue();
+    if (Value *OrigStep = Step->getUnderlyingValue();
+        !OrigStep || !isGuaranteedNotToBeUndefOrPoison(OrigStep)) {
       reportVectorizationFailure("Early exit loop with side effects has an "
-                                 "induction with a non-constant step",
+                                 "induction with potentially invalid step",
                                  "EarlyExitSideEffectsInductions", ORE,
                                  TheLoop);
       return false;
@@ -3584,9 +3585,7 @@ static bool handleUncountableExitsWithSideEffects(
 
     // TODO: Try looking up the flags from the backedge?
     Delta = EarlyExitBuilder.createOverflowingOp(
-        Instruction::Mul, {Delta, VecPhiR->getStepValue()},
-        {/*HasNUW=*/false, /*HasNSW=*/false});
-
+        Instruction::Mul, {Delta, Step}, {/*HasNUW=*/false, /*HasNSW=*/false});
     VPValue *ExitIV = EarlyExitBuilder.createAdd(ScalarIV, Delta);
 
     ContPhiR->addIncoming(ContPhiR->getOperand(1));
