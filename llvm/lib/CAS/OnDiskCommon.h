@@ -73,7 +73,7 @@ LLVM_ABI_FOR_TEST Expected<uint64_t> getBootTime();
 
 /// Helper RAII class for copying a file to a unique file path. At destruction
 /// time it will delete any new temporary files created.
-class UniqueTempFile {
+class LLVM_ABI_FOR_TEST UniqueTempFile {
 public:
   UniqueTempFile() = default;
   ~UniqueTempFile();

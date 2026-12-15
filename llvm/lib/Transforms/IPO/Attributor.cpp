@@ -14,6 +14,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/IPO/Attributor.h"
+#include "IPOOptions.h"
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/PointerIntPair.h"
@@ -39,7 +40,6 @@
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/ValueHandle.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/DebugCounter.h"
 #include "llvm/Support/FileSystem.h"
@@ -88,103 +88,6 @@ STATISTIC(NumAttributesValidFixpoint,
           "Number of abstract attributes in a valid fixpoint state");
 STATISTIC(NumAttributesManifested,
           "Number of abstract attributes manifested in IR");
-
-// TODO: Determine a good default value.
-//
-// In the LLVM-TS and SPEC2006, 32 seems to not induce compile time overheads
-// (when run with the first 5 abstract attributes). The results also indicate
-// that we never reach 32 iterations but always find a fixpoint sooner.
-//
-// This will become more evolved once we perform two interleaved fixpoint
-// iterations: bottom-up and top-down.
-static cl::opt<unsigned>
-    SetFixpointIterations("attributor-max-iterations", cl::Hidden,
-                          cl::desc("Maximal number of fixpoint iterations."),
-                          cl::init(32));
-
-static cl::opt<unsigned>
-    MaxSpecializationPerCB("attributor-max-specializations-per-call-base",
-                           cl::Hidden,
-                           cl::desc("Maximal number of callees specialized for "
-                                    "a call base"),
-                           cl::init(UINT32_MAX));
-
-static cl::opt<unsigned, true> MaxInitializationChainLengthX(
-    "attributor-max-initialization-chain-length", cl::Hidden,
-    cl::desc(
-        "Maximal number of chained initializations (to avoid stack overflows)"),
-    cl::location(MaxInitializationChainLength), cl::init(1024));
-unsigned llvm::MaxInitializationChainLength;
-
-static cl::opt<bool> AnnotateDeclarationCallSites(
-    "attributor-annotate-decl-cs", cl::Hidden,
-    cl::desc("Annotate call sites of function declarations."), cl::init(false));
-
-static cl::opt<bool> EnableHeapToStack("enable-heap-to-stack-conversion",
-                                       cl::init(true), cl::Hidden);
-
-static cl::opt<bool>
-    AllowShallowWrappers("attributor-allow-shallow-wrappers", cl::Hidden,
-                         cl::desc("Allow the Attributor to create shallow "
-                                  "wrappers for non-exact definitions."),
-                         cl::init(false));
-
-static cl::opt<bool>
-    AllowDeepWrapper("attributor-allow-deep-wrappers", cl::Hidden,
-                     cl::desc("Allow the Attributor to use IP information "
-                              "derived from non-exact functions via cloning"),
-                     cl::init(false));
-
-// These options can only used for debug builds.
-#ifndef NDEBUG
-static cl::list<std::string>
-    SeedAllowList("attributor-seed-allow-list", cl::Hidden,
-                  cl::desc("Comma separated list of attribute names that are "
-                           "allowed to be seeded."),
-                  cl::CommaSeparated);
-
-static cl::list<std::string> FunctionSeedAllowList(
-    "attributor-function-seed-allow-list", cl::Hidden,
-    cl::desc("Comma separated list of function names that are "
-             "allowed to be seeded."),
-    cl::CommaSeparated);
-#endif
-
-static cl::opt<bool>
-    DumpDepGraph("attributor-dump-dep-graph", cl::Hidden,
-                 cl::desc("Dump the dependency graph to dot files."),
-                 cl::init(false));
-
-static cl::opt<std::string> DepGraphDotFileNamePrefix(
-    "attributor-depgraph-dot-filename-prefix", cl::Hidden,
-    cl::desc("The prefix used for the CallGraph dot file names."));
-
-static cl::opt<bool> ViewDepGraph("attributor-view-dep-graph", cl::Hidden,
-                                  cl::desc("View the dependency graph."),
-                                  cl::init(false));
-
-static cl::opt<bool> PrintDependencies("attributor-print-dep", cl::Hidden,
-                                       cl::desc("Print attribute dependencies"),
-                                       cl::init(false));
-
-static cl::opt<bool> EnableCallSiteSpecific(
-    "attributor-enable-call-site-specific-deduction", cl::Hidden,
-    cl::desc("Allow the Attributor to do call site specific analysis"),
-    cl::init(false));
-
-static cl::opt<bool>
-    PrintCallGraph("attributor-print-call-graph", cl::Hidden,
-                   cl::desc("Print Attributor's internal call graph"),
-                   cl::init(false));
-
-static cl::opt<bool> SimplifyAllLoads("attributor-simplify-all-loads",
-                                      cl::Hidden,
-                                      cl::desc("Try to simplify all loads."),
-                                      cl::init(true));
-
-static cl::opt<bool> CloseWorldAssumption(
-    "attributor-assume-closed-world", cl::Hidden,
-    cl::desc("Should a closed world be assumed, or not. Default if not set."));
 
 /// Logic operators for the change status enum class.
 ///
@@ -290,11 +193,11 @@ bool AA::isDynamicallyUnique(Attributor &A, const AbstractAttribute &QueryingAA,
   return InstanceInfoAA && InstanceInfoAA->isAssumedUniqueForAnalysis();
 }
 
-Constant *
-AA::getInitialValueForObj(Attributor &A, const AbstractAttribute &QueryingAA,
-                          Value &Obj, Type &Ty, const TargetLibraryInfo *TLI,
-                          const DataLayout &DL, AA::RangeTy *RangePtr) {
-  if (Constant *Init = getInitialValueOfAllocation(&Obj, TLI, &Ty))
+Constant *AA::getInitialValueForObj(Attributor &A,
+                                    const AbstractAttribute &QueryingAA,
+                                    Value &Obj, Type &Ty, const DataLayout &DL,
+                                    AA::RangeTy *RangePtr) {
+  if (Constant *Init = getInitialValueOfAllocation(&Obj, &Ty))
     return Init;
   auto *GV = dyn_cast<GlobalVariable>(&Obj);
   if (!GV)
@@ -434,9 +337,6 @@ static bool getPotentialCopiesOfMemoryValue(
   SmallSetVector<Value *, 8> NewCopies;
   SmallSetVector<Instruction *, 8> NewCopyOrigins;
 
-  const auto *TLI =
-      A.getInfoCache().getTargetLibraryInfoForFunction(*I.getFunction());
-
   auto Pred = [&](Value &Obj) {
     LLVM_DEBUG(dbgs() << "Visit underlying object " << Obj << "\n");
     if (isa<UndefValue>(&Obj))
@@ -455,7 +355,7 @@ static bool getPotentialCopiesOfMemoryValue(
     }
     // TODO: Use assumed noalias return.
     if (!isa<AllocaInst>(&Obj) && !isa<GlobalVariable>(&Obj) &&
-        !(IsLoad ? isAllocationFn(&Obj, TLI) : isNoAliasCall(&Obj))) {
+        !(IsLoad ? isAllocationFn(&Obj) : isNoAliasCall(&Obj))) {
       LLVM_DEBUG(dbgs() << "Underlying object is not supported yet: " << Obj
                         << "\n";);
       return false;
@@ -596,8 +496,8 @@ static bool getPotentialCopiesOfMemoryValue(
 
     if (IsLoad && !HasBeenWrittenTo && !Range.isUnassigned()) {
       const DataLayout &DL = A.getDataLayout();
-      Value *InitialValue = AA::getInitialValueForObj(
-          A, QueryingAA, Obj, *I.getType(), TLI, DL, &Range);
+      Value *InitialValue = AA::getInitialValueForObj(A, QueryingAA, Obj,
+                                                      *I.getType(), DL, &Range);
       if (!InitialValue) {
         LLVM_DEBUG(dbgs() << "Could not determine required initial value of "
                              "underlying object, abort!\n");
@@ -1050,13 +950,24 @@ Argument *IRPosition::getAssociatedArgument() const {
   if (ArgNo < 0)
     return nullptr;
 
+  const auto &CB = cast<CallBase>(getAnchorValue());
+  auto *Callee = dyn_cast_if_present<Function>(CB.getCalledOperand());
+  if (!Callee)
+    return nullptr;
+
+  // Without callbacks, use the direct callee argument if available.
+  if (!Callee->hasMetadata(LLVMContext::MD_callback)) {
+    if (Callee->arg_size() > unsigned(ArgNo))
+      return Callee->getArg(ArgNo);
+    return nullptr;
+  }
+
   // Use abstract call sites to make the connection between the call site
   // values and the ones in callbacks. If a callback was found that makes use
   // of the underlying call site operand, we want the corresponding callback
   // callee argument and not the direct callee argument.
   std::optional<Argument *> CBCandidateArg;
   SmallVector<const Use *, 4> CallbackUses;
-  const auto &CB = cast<CallBase>(getAnchorValue());
   AbstractCallSite::getCallbackUses(CB, CallbackUses);
   for (const Use *U : CallbackUses) {
     AbstractCallSite ACS(U);
@@ -1087,8 +998,7 @@ Argument *IRPosition::getAssociatedArgument() const {
 
   // If no callbacks were found, or none used the underlying call site operand
   // exclusively, use the direct callee argument if available.
-  auto *Callee = dyn_cast_if_present<Function>(CB.getCalledOperand());
-  if (Callee && Callee->arg_size() > unsigned(ArgNo))
+  if (Callee->arg_size() > unsigned(ArgNo))
     return Callee->getArg(ArgNo);
 
   return nullptr;
@@ -1096,7 +1006,7 @@ Argument *IRPosition::getAssociatedArgument() const {
 
 ChangeStatus AbstractAttribute::update(Attributor &A) {
   ChangeStatus HasChanged = ChangeStatus::UNCHANGED;
-  if (getState().isAtFixpoint())
+  if (isStateAtFixpoint())
     return HasChanged;
 
   LLVM_DEBUG(dbgs() << "[Attributor] Update: " << *this << "\n");
@@ -1112,8 +1022,12 @@ ChangeStatus AbstractAttribute::update(Attributor &A) {
 Attributor::Attributor(SetVector<Function *> &Functions,
                        InformationCache &InfoCache,
                        AttributorConfig Configuration)
-    : Allocator(InfoCache.Allocator), Functions(Functions),
-      InfoCache(InfoCache), Configuration(Configuration) {
+    : Opts(getIPOOptions(InfoCache.getModule())),
+      Allocator(InfoCache.Allocator), Functions(Functions),
+      InfoCache(InfoCache),
+      MaxInitializationChainLength(
+          Opts.attributor_max_initialization_chain_length),
+      Configuration(Configuration) {
   if (!isClosedWorldModule())
     return;
   for (Function *Fn : Functions)
@@ -1141,27 +1055,30 @@ bool Attributor::getAttrsFromAssumes(const IRPosition &IRP,
   const Assume2KnowledgeMap &A2K =
       getInfoCache().getKnowledgeMap().lookup({&AssociatedValue, AK});
 
-  // Check if we found any potential assume use, if not we don't need to create
-  // explorer iterators.
+  // Check if we found any potential assume use, if not we don't need to look
+  // at the context.
   if (A2K.empty())
+    return false;
+
+  if (!canUseBodyFor(IRP))
     return false;
 
   LLVMContext &Ctx = AssociatedValue.getContext();
   unsigned AttrsSize = Attrs.size();
-  auto EIt = Explorer->begin(IRP.getCtxI()),
-       EEnd = Explorer->end(IRP.getCtxI());
-  for (const auto &It : A2K)
-    if (Explorer->findInContextOf(It.first, EIt, EEnd))
+  const Instruction *CtxI = IRP.getCtxI();
+  if (!CtxI)
+    return false;
+  MustBeExecutedContextExplorer::Context Context = Explorer->getContext(CtxI);
+  for (const auto &It : A2K) {
+    if (Context.contains(It.first))
       Attrs.push_back(Attribute::get(Ctx, AK, It.second.Max));
+  }
   return AttrsSize != Attrs.size();
 }
 
-template <typename DescTy>
-ChangeStatus
-Attributor::updateAttrMap(const IRPosition &IRP, ArrayRef<DescTy> AttrDescs,
-                          function_ref<bool(const DescTy &, AttributeSet,
-                                            AttributeMask &, AttrBuilder &)>
-                              CB) {
+template <typename DescTy, typename CBTy>
+ChangeStatus Attributor::updateAttrMap(const IRPosition &IRP,
+                                       ArrayRef<DescTy> AttrDescs, CBTy CB) {
   if (AttrDescs.empty())
     return ChangeStatus::UNCHANGED;
   switch (IRP.getPositionKind()) {
@@ -1172,31 +1089,27 @@ Attributor::updateAttrMap(const IRPosition &IRP, ArrayRef<DescTy> AttrDescs,
     break;
   };
 
-  AttributeList AL = IRP.getAttrList();
   Value *AttrListAnchor = IRP.getAttrListAnchor();
-  auto [Iter, Inserted] = AttrsMap.insert({AttrListAnchor, AL});
-  if (!Inserted)
-    AL = Iter->second;
+  auto Iter = AttrsMap.find(AttrListAnchor);
+  AttributeList AL = Iter != AttrsMap.end()
+                         ? Iter->second
+                         : IRPosition::getAttrList(*AttrListAnchor);
 
-  LLVMContext &Ctx = IRP.getAnchorValue().getContext();
   auto AttrIdx = IRP.getAttrIdx();
   AttributeSet AS = AL.getAttributes(AttrIdx);
   AttributeMask AM;
-  AttrBuilder AB(Ctx);
 
   ChangeStatus HasChanged = ChangeStatus::UNCHANGED;
-  for (const DescTy &AttrDesc : AttrDescs)
-    if (CB(AttrDesc, AS, AM, AB))
+  for (const DescTy &AttrDesc : AttrDescs) {
+    if (CB(AttrDesc, AS, AM))
       HasChanged = ChangeStatus::CHANGED;
+  }
 
   if (HasChanged == ChangeStatus::UNCHANGED)
     return ChangeStatus::UNCHANGED;
 
-  if (!AM.empty())
-    AL = AL.removeAttributesAtIndex(Ctx, AttrIdx, AM);
-  AL = AL.addAttributesAtIndex(Ctx, AttrIdx, AB);
-
-  Iter->second = AL;
+  LLVMContext &Ctx = IRP.getAnchorValue().getContext();
+  AttrsMap[AttrListAnchor] = AL.removeAttributesAtIndex(Ctx, AttrIdx, AM);
   return HasChanged;
 }
 
@@ -1207,7 +1120,7 @@ bool Attributor::hasAttr(const IRPosition &IRP,
   bool Implied = false;
   bool HasAttr = false;
   auto HasAttrCB = [&](const Attribute::AttrKind &Kind, AttributeSet AttrSet,
-                       AttributeMask &, AttrBuilder &) {
+                       AttributeMask &) {
     if (AttrSet.hasAttribute(Kind)) {
       Implied |= Kind != ImpliedAttributeKind;
       HasAttr = true;
@@ -1250,8 +1163,7 @@ void Attributor::getAttrs(const IRPosition &IRP,
                           SmallVectorImpl<Attribute> &Attrs,
                           bool IgnoreSubsumingPositions) {
   auto CollectAttrCB = [&](const Attribute::AttrKind &Kind,
-                           AttributeSet AttrSet, AttributeMask &,
-                           AttrBuilder &) {
+                           AttributeSet AttrSet, AttributeMask &) {
     if (AttrSet.hasAttribute(Kind))
       Attrs.push_back(AttrSet.getAttribute(Kind));
     return false;
@@ -1273,7 +1185,7 @@ void Attributor::getAttrs(const IRPosition &IRP,
 ChangeStatus Attributor::removeAttrs(const IRPosition &IRP,
                                      ArrayRef<Attribute::AttrKind> AttrKinds) {
   auto RemoveAttrCB = [&](const Attribute::AttrKind &Kind, AttributeSet AttrSet,
-                          AttributeMask &AM, AttrBuilder &) {
+                          AttributeMask &AM) {
     if (!AttrSet.hasAttribute(Kind))
       return false;
     AM.addAttribute(Kind);
@@ -1285,7 +1197,7 @@ ChangeStatus Attributor::removeAttrs(const IRPosition &IRP,
 ChangeStatus Attributor::removeAttrs(const IRPosition &IRP,
                                      ArrayRef<StringRef> Attrs) {
   auto RemoveAttrCB = [&](StringRef Attr, AttributeSet AttrSet,
-                          AttributeMask &AM, AttrBuilder &) -> bool {
+                          AttributeMask &AM) -> bool {
     if (!AttrSet.hasAttribute(Attr))
       return false;
     AM.addAttribute(Attr);
@@ -1967,7 +1879,7 @@ bool Attributor::checkForAllCallSites(function_ref<bool(AbstractCallSite)> Pred,
                                       bool RequireAllCallSites,
                                       const AbstractAttribute *QueryingAA,
                                       bool &UsedAssumedInformation,
-                                      bool CheckPotentiallyDead) {
+                                      bool IncludeAssumedDead) {
   if (RequireAllCallSites && !Fn.hasLocalLinkage()) {
     LLVM_DEBUG(
         dbgs()
@@ -1991,7 +1903,7 @@ bool Attributor::checkForAllCallSites(function_ref<bool(AbstractCallSite)> Pred,
         dbgs() << "[Attributor] Check use: " << *U << " in " << *U.getUser()
                << "\n";
     });
-    if (!CheckPotentiallyDead &&
+    if (!IncludeAssumedDead &&
         isAssumedDead(U, QueryingAA, nullptr, UsedAssumedInformation,
                       /* CheckBBLivenessOnly */ true)) {
       DEBUG_WITH_TYPE(VERBOSE_DEBUG_TYPE,
@@ -2065,7 +1977,7 @@ bool Attributor::shouldPropagateCallBaseContext(const IRPosition &IRP) {
   // TODO: Maintain a cache of Values that are
   // on the pathway from a Argument to a Instruction that would effect the
   // liveness/return state etc.
-  return EnableCallSiteSpecific;
+  return Opts.attributor_enable_call_site_specific_deduction;
 }
 
 bool Attributor::checkForAllReturnedValues(function_ref<bool(Value &)> Pred,
@@ -2095,7 +2007,7 @@ static bool checkForAllInstructionsImpl(
     function_ref<bool(Instruction &)> Pred, const AbstractAttribute *QueryingAA,
     const AAIsDead *LivenessAA, ArrayRef<unsigned> Opcodes,
     bool &UsedAssumedInformation, bool CheckBBLivenessOnly = false,
-    bool CheckPotentiallyDead = false) {
+    bool IncludeAssumedDead = false) {
   for (unsigned Opcode : Opcodes) {
     // Check if we have instructions with this opcode at all first.
     auto *Insts = OpcodeInstMap[Opcode];
@@ -2104,7 +2016,7 @@ static bool checkForAllInstructionsImpl(
 
     for (Instruction *I : *Insts) {
       // Skip dead instructions.
-      if (A && !CheckPotentiallyDead &&
+      if (A && !IncludeAssumedDead &&
           A->isAssumedDead(IRPosition::inst(*I), QueryingAA, LivenessAA,
                            UsedAssumedInformation, CheckBBLivenessOnly)) {
         DEBUG_WITH_TYPE(VERBOSE_DEBUG_TYPE,
@@ -2126,21 +2038,23 @@ bool Attributor::checkForAllInstructions(function_ref<bool(Instruction &)> Pred,
                                          ArrayRef<unsigned> Opcodes,
                                          bool &UsedAssumedInformation,
                                          bool CheckBBLivenessOnly,
-                                         bool CheckPotentiallyDead) {
+                                         bool IncludeAssumedDead) {
   // Since we need to provide instructions we have to have an exact definition.
   if (!Fn || Fn->isDeclaration())
     return false;
 
-  const IRPosition &QueryIRP = IRPosition::function(*Fn);
-  const auto *LivenessAA =
-      CheckPotentiallyDead && QueryingAA
-          ? (getAAFor<AAIsDead>(*QueryingAA, QueryIRP, DepClassTy::NONE))
-          : nullptr;
+  const AAIsDead *LivenessAA = nullptr;
+  if (!IncludeAssumedDead && Configuration.UseLiveness) {
+    const IRPosition::CallBaseContext *CBCtx =
+        QueryingAA ? QueryingAA->getCallBaseContext() : nullptr;
+    LivenessAA = getOrCreateAAFor<AAIsDead>(IRPosition::function(*Fn, CBCtx),
+                                            QueryingAA, DepClassTy::NONE);
+  }
 
   auto &OpcodeInstMap = InfoCache.getOpcodeInstMapForFunction(*Fn);
   if (!checkForAllInstructionsImpl(this, OpcodeInstMap, Pred, QueryingAA,
                                    LivenessAA, Opcodes, UsedAssumedInformation,
-                                   CheckBBLivenessOnly, CheckPotentiallyDead))
+                                   CheckBBLivenessOnly, IncludeAssumedDead))
     return false;
 
   return true;
@@ -2151,12 +2065,12 @@ bool Attributor::checkForAllInstructions(function_ref<bool(Instruction &)> Pred,
                                          ArrayRef<unsigned> Opcodes,
                                          bool &UsedAssumedInformation,
                                          bool CheckBBLivenessOnly,
-                                         bool CheckPotentiallyDead) {
+                                         bool IncludeAssumedDead) {
   const IRPosition &IRP = QueryingAA.getIRPosition();
   const Function *AssociatedFunction = IRP.getAssociatedFunction();
   return checkForAllInstructions(Pred, AssociatedFunction, &QueryingAA, Opcodes,
                                  UsedAssumedInformation, CheckBBLivenessOnly,
-                                 CheckPotentiallyDead);
+                                 IncludeAssumedDead);
 }
 
 bool Attributor::checkForAllReadWriteInstructions(
@@ -2197,8 +2111,8 @@ void Attributor::runTillFixpoint() {
   // the abstract analysis.
 
   unsigned IterationCounter = 1;
-  unsigned MaxIterations =
-      Configuration.MaxFixpointIterations.value_or(SetFixpointIterations);
+  unsigned MaxIterations = Configuration.MaxFixpointIterations.value_or(
+      Opts.attributor_max_iterations);
 
   SmallVector<AbstractAttribute *, 32> ChangedAAs;
   SetVector<AbstractAttribute *> Worklist, InvalidAAs;
@@ -2261,14 +2175,13 @@ void Attributor::runTillFixpoint() {
     // Update all abstract attribute in the work list and record the ones that
     // changed.
     for (AbstractAttribute *AA : Worklist) {
-      const auto &AAState = AA->getState();
-      if (!AAState.isAtFixpoint())
+      if (!AA->isStateAtFixpoint())
         if (updateAA(*AA) == ChangeStatus::CHANGED)
           ChangedAAs.push_back(AA);
 
       // Use the InvalidAAs vector to propagate invalid states fast transitively
       // without requiring updates.
-      if (!AAState.isValidState())
+      if (!AA->getState().isValidState())
         InvalidAAs.insert(AA);
     }
 
@@ -2350,7 +2263,7 @@ ChangeStatus Attributor::manifestAttributes() {
     // optimistic state. This is correct because we enforced a pessimistic one
     // on abstract attributes that were transitively dependent on a changed one
     // already above.
-    if (!State.isAtFixpoint())
+    if (!AA->isStateAtFixpoint())
       State.indicateOptimisticFixpoint();
 
     // We must not manifest Attributes that use Callbase info.
@@ -2732,20 +2645,20 @@ ChangeStatus Attributor::run() {
   TimeTraceScope TimeScope("Attributor::run");
   AttributorCallGraph ACallGraph(*this);
 
-  if (PrintCallGraph)
+  if (Opts.attributor_print_call_graph)
     ACallGraph.populateAll();
 
   Phase = AttributorPhase::UPDATE;
   runTillFixpoint();
 
   // dump graphs on demand
-  if (DumpDepGraph)
-    DG.dumpGraph();
+  if (Opts.attributor_dump_dep_graph)
+    DG.dumpGraph(Opts.attributor_depgraph_dot_filename_prefix);
 
-  if (ViewDepGraph)
+  if (Opts.attributor_view_dep_graph)
     DG.viewGraph();
 
-  if (PrintDependencies)
+  if (Opts.attributor_print_dep)
     DG.print();
 
   Phase = AttributorPhase::MANIFEST;
@@ -2754,7 +2667,7 @@ ChangeStatus Attributor::run() {
   Phase = AttributorPhase::CLEANUP;
   ChangeStatus CleanupChange = cleanupIR();
 
-  if (PrintCallGraph)
+  if (Opts.attributor_print_call_graph)
     ACallGraph.print();
 
   return ManifestChange | CleanupChange;
@@ -2783,7 +2696,7 @@ ChangeStatus Attributor::updateAA(AbstractAttribute &AA) {
                      /* CheckBBLivenessOnly */ true))
     CS = AA.update(*this);
 
-  if (!AA.isQueryAA() && DV.empty() && !AA.getState().isAtFixpoint()) {
+  if (!AA.isQueryAA() && DV.empty() && !AA.isStateAtFixpoint()) {
     // If the AA did not rely on outside information but changed, we run it
     // again to see if it found a fixpoint. Most AAs do but we don't require
     // them to. Hence, it might take the AA multiple iterations to get to a
@@ -2799,7 +2712,7 @@ ChangeStatus Attributor::updateAA(AbstractAttribute &AA) {
       AAState.indicateOptimisticFixpoint();
   }
 
-  if (!AAState.isAtFixpoint())
+  if (!AA.isStateAtFixpoint())
     rememberDependences();
 
   // Verify the stack was used properly, that is we pop the dependence vector we
@@ -2866,7 +2779,7 @@ bool Attributor::isInternalizable(Function &F) {
 }
 
 Function *Attributor::internalizeFunction(Function &F, bool Force) {
-  if (!AllowDeepWrapper && !Force)
+  if (!getIPOOptions(F).attributor_allow_deep_wrappers && !Force)
     return nullptr;
   if (!isInternalizable(F))
     return nullptr;
@@ -2880,6 +2793,9 @@ Function *Attributor::internalizeFunction(Function &F, bool Force) {
 
 bool Attributor::internalizeFunctions(SmallPtrSetImpl<Function *> &FnSet,
                                       DenseMap<Function *, Function *> &FnMap) {
+  if (FnSet.empty())
+    return false;
+
   for (Function *F : FnSet)
     if (!Attributor::isInternalizable(*F))
       return false;
@@ -2921,6 +2837,8 @@ bool Attributor::internalizeFunctions(SmallPtrSetImpl<Function *> &FnSet,
 
     M.getFunctionList().insert(F->getIterator(), Copied);
     Copied->setDSOLocal(true);
+    // The copy is a new function, so it gets its own GUID.
+    Copied->reassignGUID();
     FnMap[F] = Copied;
   }
 
@@ -2984,7 +2902,7 @@ bool Attributor::isValidFunctionSignatureRewrite(
   bool UsedAssumedInformation = false;
   if (!checkForAllCallSites(CallSiteCanBeChanged, *Fn, true, nullptr,
                             UsedAssumedInformation,
-                            /* CheckPotentiallyDead */ true)) {
+                            /*IncludeAssumedDead=*/true)) {
     LLVM_DEBUG(dbgs() << "[Attributor] Cannot rewrite all call sites\n");
     return false;
   }
@@ -3051,11 +2969,12 @@ bool Attributor::registerFunctionSignatureRewrite(
 bool Attributor::shouldSeedAttribute(AbstractAttribute &AA) {
   bool Result = true;
 #ifndef NDEBUG
-  if (SeedAllowList.size() != 0)
-    Result = llvm::is_contained(SeedAllowList, AA.getName());
+  if (Opts.attributor_seed_allow_list.size() != 0)
+    Result = llvm::is_contained(Opts.attributor_seed_allow_list, AA.getName());
   Function *Fn = AA.getAnchorScope();
-  if (FunctionSeedAllowList.size() != 0 && Fn)
-    Result &= llvm::is_contained(FunctionSeedAllowList, Fn->getName());
+  if (Opts.attributor_function_seed_allow_list.size() != 0 && Fn)
+    Result &= llvm::is_contained(Opts.attributor_function_seed_allow_list,
+                                 Fn->getName());
 #endif
   return Result;
 }
@@ -3222,7 +3141,7 @@ ChangeStatus Attributor::rewriteFunctionSignatures(
     bool UsedAssumedInformation = false;
     bool Success = checkForAllCallSites(CallSiteReplacementCreator, *OldFn,
                                         true, nullptr, UsedAssumedInformation,
-                                        /* CheckPotentiallyDead */ true);
+                                        /*IncludeAssumedDead=*/true);
     (void)Success;
     assert(Success && "Assumed call site replacement to succeed!");
 
@@ -3271,6 +3190,18 @@ ChangeStatus Attributor::rewriteFunctionSignatures(
   return Changed;
 }
 
+/// The opcodes of the instructions recorded in FunctionInfo::OpcodeInstMap.
+static constexpr unsigned InterestingOpcodes[] = {
+    Instruction::Call,          Instruction::CallBr,
+    Instruction::Invoke,        Instruction::CleanupRet,
+    Instruction::CatchSwitch,   Instruction::AtomicRMW,
+    Instruction::AtomicCmpXchg, Instruction::UncondBr,
+    Instruction::CondBr,        Instruction::Resume,
+    Instruction::Ret,           Instruction::Load,
+    Instruction::Store,         Instruction::Alloca,
+    Instruction::AddrSpaceCast,
+};
+
 void InformationCache::initializeInformationCache(const Function &CF,
                                                   FunctionInfo &FI) {
   // As we do not modify the function here we can remove the const
@@ -3283,6 +3214,91 @@ void InformationCache::initializeInformationCache(const Function &CF,
   // Walk all instructions to find interesting instructions that might be
   // queried by abstract attributes during their initialization or update.
   // This has to happen before we create attributes.
+
+  for (Instruction &I : instructions(&F)) {
+    bool IsInterestingOpcode = false;
+    bool MayReadOrWriteMemory = false;
+
+    // To allow easy access to all instructions in a function with a given
+    // opcode we store them in the InfoCache. As not all opcodes are interesting
+    // to concrete attributes we only cache the ones that are as identified in
+    // the following switch.
+    // Note: There are no concrete attributes now so this is initially empty.
+    switch (I.getOpcode()) {
+    default:
+      assert(!isa<CallBase>(&I) &&
+             "New call base instruction type needs to be known in the "
+             "Attributor.");
+      break;
+    case Instruction::VAArg:
+    case Instruction::Fence:
+    case Instruction::CatchPad:
+    case Instruction::CatchRet:
+      MayReadOrWriteMemory = true;
+      break;
+    case Instruction::Call:
+      // Calls are interesting on their own, additionally:
+      // For `llvm.assume` calls we also fill the KnowledgeMap as we find them.
+      // For `must-tail` calls we remember the caller and callee.
+      if (auto *Assume = dyn_cast<AssumeInst>(&I)) {
+        fillMapFromAssume(*Assume, KnowledgeMap);
+      } else if (cast<CallInst>(I).isMustTailCall()) {
+        FI.ContainsMustTailCall = true;
+        if (auto *Callee = dyn_cast_if_present<Function>(
+                cast<CallInst>(I).getCalledOperand()))
+          getFunctionInfo(*Callee).CalledViaMustTail = true;
+      }
+      [[fallthrough]];
+    case Instruction::CallBr:
+    case Instruction::Invoke:
+      MayReadOrWriteMemory = !cast<CallBase>(I).doesNotAccessMemory();
+      IsInterestingOpcode = true;
+      break;
+    case Instruction::AtomicRMW:
+    case Instruction::AtomicCmpXchg:
+    case Instruction::Load:
+      // The alignment of a pointer is interesting for loads.
+    case Instruction::Store:
+      // The alignment of a pointer is interesting for stores.
+      MayReadOrWriteMemory = true;
+      IsInterestingOpcode = true;
+      break;
+    case Instruction::CleanupRet:
+    case Instruction::CatchSwitch:
+    case Instruction::UncondBr:
+    case Instruction::CondBr:
+    case Instruction::Resume:
+    case Instruction::Ret:
+    case Instruction::Alloca:
+    case Instruction::AddrSpaceCast:
+      IsInterestingOpcode = true;
+    }
+    assert(MayReadOrWriteMemory == I.mayReadOrWriteMemory() &&
+           "Memory accessing opcode not handled");
+    if (IsInterestingOpcode) {
+      assert(is_contained(InterestingOpcodes, I.getOpcode()) &&
+             "Interesting opcode missing from InterestingOpcodes");
+      auto *&Insts = FI.OpcodeInstMap[I.getOpcode()];
+      if (!Insts)
+        Insts = new (Allocator) InstructionVectorTy();
+      Insts->push_back(&I);
+    }
+    if (MayReadOrWriteMemory)
+      FI.RWInsts.push_back(&I);
+  }
+
+  bool IsInlineable = F.hasFnAttribute(Attribute::AlwaysInline) &&
+                      isInlineViable(F).isSuccess();
+  if (IsInlineable)
+    InlineableFunctions.insert(&F);
+  FI.IsExactOrInlineable = IsInlineable || F.hasExactDefinition();
+}
+
+void InformationCache::collectAssumeOnlyValues(FunctionInfo &FI) {
+  FI.AssumeOnlyValuesCollected = true;
+  InstructionVectorTy *Calls = FI.OpcodeInstMap[Instruction::Call];
+  if (!Calls)
+    return;
 
   DenseMap<const Value *, std::optional<short>> AssumeUsesMap;
 
@@ -3302,79 +3318,22 @@ void InformationCache::initializeInformationCache(const Function &CF,
       if (*NumUses != 0)
         continue;
       AssumeOnlyValues.insert(I);
-      for (const Value *Op : I->operands())
-        if (auto *OpI = dyn_cast<Instruction>(Op))
-          Worklist.push_back(OpI);
+      for (const Instruction *OpI : make_isa_range<Instruction>(I->operands()))
+        Worklist.push_back(OpI);
     }
   };
 
-  for (Instruction &I : instructions(&F)) {
-    bool IsInterestingOpcode = false;
-
-    // To allow easy access to all instructions in a function with a given
-    // opcode we store them in the InfoCache. As not all opcodes are interesting
-    // to concrete attributes we only cache the ones that are as identified in
-    // the following switch.
-    // Note: There are no concrete attributes now so this is initially empty.
-    switch (I.getOpcode()) {
-    default:
-      assert(!isa<CallBase>(&I) &&
-             "New call base instruction type needs to be known in the "
-             "Attributor.");
-      break;
-    case Instruction::Call:
-      // Calls are interesting on their own, additionally:
-      // For `llvm.assume` calls we also fill the KnowledgeMap as we find them.
-      // For `must-tail` calls we remember the caller and callee.
-      if (auto *Assume = dyn_cast<AssumeInst>(&I)) {
-        AssumeOnlyValues.insert(Assume);
-        fillMapFromAssume(*Assume, KnowledgeMap);
-        AddToAssumeUsesMap(*Assume->getArgOperand(0));
-      } else if (cast<CallInst>(I).isMustTailCall()) {
-        FI.ContainsMustTailCall = true;
-        if (auto *Callee = dyn_cast_if_present<Function>(
-                cast<CallInst>(I).getCalledOperand()))
-          getFunctionInfo(*Callee).CalledViaMustTail = true;
-      }
-      [[fallthrough]];
-    case Instruction::CallBr:
-    case Instruction::Invoke:
-    case Instruction::CleanupRet:
-    case Instruction::CatchSwitch:
-    case Instruction::AtomicRMW:
-    case Instruction::AtomicCmpXchg:
-    case Instruction::UncondBr:
-    case Instruction::CondBr:
-    case Instruction::Resume:
-    case Instruction::Ret:
-    case Instruction::Load:
-      // The alignment of a pointer is interesting for loads.
-    case Instruction::Store:
-      // The alignment of a pointer is interesting for stores.
-    case Instruction::Alloca:
-    case Instruction::AddrSpaceCast:
-      IsInterestingOpcode = true;
-    }
-    if (IsInterestingOpcode) {
-      auto *&Insts = FI.OpcodeInstMap[I.getOpcode()];
-      if (!Insts)
-        Insts = new (Allocator) InstructionVectorTy();
-      Insts->push_back(&I);
-    }
-    if (I.mayReadOrWriteMemory())
-      FI.RWInsts.push_back(&I);
+  for (AssumeInst *Assume : make_isa_range<AssumeInst>(*Calls)) {
+    AssumeOnlyValues.insert(Assume);
+    AddToAssumeUsesMap(*Assume->getArgOperand(0));
   }
-
-  if (F.hasFnAttribute(Attribute::AlwaysInline) &&
-      isInlineViable(F).isSuccess())
-    InlineableFunctions.insert(&F);
 }
 
 InformationCache::FunctionInfo::~FunctionInfo() {
   // The instruction vectors are allocated using a BumpPtrAllocator, we need to
   // manually destroy them.
-  for (InstructionVectorTy *Insts : OpcodeInstMap) {
-    if (Insts)
+  for (unsigned Opcode : InterestingOpcodes) {
+    if (InstructionVectorTy *Insts = OpcodeInstMap[Opcode])
       Insts->~InstructionVectorTy();
   }
 }
@@ -3401,7 +3360,7 @@ void Attributor::recordDependence(const AbstractAttribute &FromAA,
   // put all AAs into the initial worklist anyway.
   if (DependenceStack.empty())
     return;
-  if (FromAA.getState().isAtFixpoint())
+  if (FromAA.isStateAtFixpoint())
     return;
   DependenceStack.back()->push_back({&FromAA, &ToAA, DepClass});
 }
@@ -3424,7 +3383,7 @@ void Attributor::checkAndQueryIRAttr(const IRPosition &IRP, AttributeSet Attrs,
                                      bool SkipHasAttrCheck) {
   bool IsKnown;
   if (SkipHasAttrCheck || !Attrs.hasAttribute(AK))
-    if (!Configuration.Allowed || Configuration.Allowed->contains<AAType>())
+    if (isAllowed<AAType>())
       if (!AA::hasAssumedIRAttr<AK>(*this, nullptr, IRP, DepClassTy::NONE,
                                     IsKnown))
         getOrCreateAAFor<AAType>(IRP);
@@ -3462,7 +3421,7 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
   getOrCreateAAFor<AAUndefinedBehavior>(FPos);
 
   // Every function might be applicable for Heap-To-Stack conversion.
-  if (EnableHeapToStack)
+  if (Opts.enable_heap_to_stack_conversion)
     getOrCreateAAFor<AAHeapToStack>(FPos);
 
   // Every function might be "must-progress".
@@ -3628,7 +3587,7 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
 
     // Skip declarations except if annotations on their call sites were
     // explicitly requested.
-    if (!AnnotateDeclarationCallSites && Callee->isDeclaration() &&
+    if (!Opts.attributor_annotate_decl_cs && Callee->isDeclaration() &&
         !Callee->hasMetadata(LLVMContext::MD_callback))
       return true;
 
@@ -3697,11 +3656,10 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
     return true;
   };
 
-  auto &OpcodeInstMap = InfoCache.getOpcodeInstMapForFunction(F);
   [[maybe_unused]] bool Success;
   bool UsedAssumedInformation = false;
   Success = checkForAllInstructionsImpl(
-      nullptr, OpcodeInstMap, CallSitePred, nullptr, nullptr,
+      nullptr, FI.OpcodeInstMap, CallSitePred, nullptr, nullptr,
       {(unsigned)Instruction::Invoke, (unsigned)Instruction::CallBr,
        (unsigned)Instruction::Call},
       UsedAssumedInformation);
@@ -3710,7 +3668,7 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
   auto LoadStorePred = [&](Instruction &I) -> bool {
     if (auto *LI = dyn_cast<LoadInst>(&I)) {
       getOrCreateAAFor<AAAlign>(IRPosition::value(*LI->getPointerOperand()));
-      if (SimplifyAllLoads)
+      if (Opts.attributor_simplify_all_loads)
         getAssumedSimplified(IRPosition::value(I), nullptr,
                              UsedAssumedInformation, AA::Intraprocedural);
       getOrCreateAAFor<AAInvariantLoadPointer>(
@@ -3733,7 +3691,7 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
     return true;
   };
   Success = checkForAllInstructionsImpl(
-      nullptr, OpcodeInstMap, LoadStorePred, nullptr, nullptr,
+      nullptr, FI.OpcodeInstMap, LoadStorePred, nullptr, nullptr,
       {(unsigned)Instruction::Load, (unsigned)Instruction::Store},
       UsedAssumedInformation);
   assert(Success && "Expected the check call to be successful!");
@@ -3745,15 +3703,14 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
   };
 
   Success = checkForAllInstructionsImpl(
-      nullptr, OpcodeInstMap, AAAllocationInfoPred, nullptr, nullptr,
+      nullptr, FI.OpcodeInstMap, AAAllocationInfoPred, nullptr, nullptr,
       {(unsigned)Instruction::Alloca}, UsedAssumedInformation);
   assert(Success && "Expected the check call to be successful!");
 }
 
 bool Attributor::isClosedWorldModule() const {
-  if (CloseWorldAssumption.getNumOccurrences())
-    return CloseWorldAssumption;
-  return isModulePass() && Configuration.IsClosedWorldModule;
+  return valueOr(Opts.attributor_assume_closed_world,
+                 isModulePass() && Configuration.IsClosedWorldModule);
 }
 
 /// Helpers to ease debugging through output streams and print calls.
@@ -3905,6 +3862,7 @@ static bool runAttributorOnFunctions(InformationCache &InfoCache,
   if (Functions.empty())
     return false;
 
+  const IPOOptions &Opts = getIPOOptions(InfoCache.getModule());
   LLVM_DEBUG({
     dbgs() << "[Attributor] Run on module with " << Functions.size()
            << " functions:\n";
@@ -3926,16 +3884,16 @@ static bool runAttributorOnFunctions(InformationCache &InfoCache,
   /// Tracking callback for specialization of indirect calls.
   DenseMap<CallBase *, std::unique_ptr<SmallPtrSet<Function *, 8>>>
       IndirectCalleeTrackingMap;
-  if (MaxSpecializationPerCB.getNumOccurrences()) {
+  if (Opts.attributor_max_specializations_per_call_base) {
     AC.IndirectCalleeSpecializationCallback =
         [&](Attributor &, const AbstractAttribute &AA, CallBase &CB,
             Function &Callee, unsigned) {
-          if (MaxSpecializationPerCB == 0)
+          if (*Opts.attributor_max_specializations_per_call_base == 0)
             return false;
           auto &Set = IndirectCalleeTrackingMap[&CB];
           if (!Set)
             Set = std::make_unique<SmallPtrSet<Function *, 8>>();
-          if (Set->size() >= MaxSpecializationPerCB)
+          if (Set->size() >= *Opts.attributor_max_specializations_per_call_base)
             return Set->contains(&Callee);
           Set->insert(&Callee);
           return true;
@@ -3945,7 +3903,7 @@ static bool runAttributorOnFunctions(InformationCache &InfoCache,
   Attributor A(Functions, InfoCache, AC);
 
   // Create shallow wrappers for all functions that are not IPO amendable
-  if (AllowShallowWrappers)
+  if (Opts.attributor_allow_shallow_wrappers)
     for (Function *F : Functions)
       if (!A.isFunctionIPOAmendable(*F))
         Attributor::createShallowWrapper(*F);
@@ -3954,7 +3912,7 @@ static bool runAttributorOnFunctions(InformationCache &InfoCache,
   // TODO: for now we eagerly internalize functions without calculating the
   //       cost, we need a cost interface to determine whether internalizing
   //       a function is "beneficial"
-  if (AllowDeepWrapper) {
+  if (Opts.attributor_allow_deep_wrappers) {
     unsigned FunSize = Functions.size();
     for (unsigned u = 0; u < FunSize; u++) {
       Function *F = Functions[u];
@@ -4029,13 +3987,11 @@ static bool runAttributorLightOnFunctions(InformationCache &InfoCache,
   AC.IsModulePass = IsModulePass;
   AC.DeleteFns = false;
   static constexpr AAKindSet Allowed =
-      AAKindSet::get<&AAWillReturn::ID, &AANoUnwind::ID, &AANoRecurse::ID,
-                     &AANoSync::ID, &AANoFree::ID, &AANoReturn::ID,
-                     &AAMemoryLocation::ID, &AAMemoryBehavior::ID,
-                     &AAUnderlyingObjects::ID, &AANoCapture::ID,
-                     &AAInterFnReachability::ID, &AAIntraFnReachability::ID,
-                     &AACallEdges::ID, &AANoFPClass::ID, &AAMustProgress::ID,
-                     &AANonNull::ID, &AADenormalFPMath::ID>();
+      AAKindSet::get<AAWillReturn, AANoUnwind, AANoRecurse, AANoSync, AANoFree,
+                     AANoReturn, AAMemoryLocation, AAMemoryBehavior,
+                     AAUnderlyingObjects, AANoCapture, AAInterFnReachability,
+                     AAIntraFnReachability, AACallEdges, AANoFPClass,
+                     AAMustProgress, AANonNull, AADenormalFPMath>();
   AC.Allowed = Allowed;
   AC.UseLiveness = false;
 
@@ -4045,10 +4001,14 @@ static bool runAttributorLightOnFunctions(InformationCache &InfoCache,
     if (F->isDeclaration())
       continue;
 
-    if (F->hasExactDefinition())
-      NumFnWithExactDefinition++;
-    else
+    // Like FunctionAttrs, only deduce attributes for functions with an exact
+    // definition, as the attributes of other functions cannot be derived from
+    // their body.
+    if (!F->hasExactDefinition()) {
       NumFnWithoutExactDefinition++;
+      continue;
+    }
+    NumFnWithExactDefinition++;
 
     // We look at internal functions only on-demand but if any use is not a
     // direct call or outside the current set of analyzed functions, we have
@@ -4113,12 +4073,12 @@ static bool runAttributorLightOnFunctions(InformationCache &InfoCache,
 
 void AADepGraph::viewGraph() { llvm::ViewGraph(this, "Dependency Graph"); }
 
-void AADepGraph::dumpGraph() {
+void AADepGraph::dumpGraph(StringRef DotFileNamePrefix) {
   static std::atomic<int> CallTimes;
   std::string Prefix;
 
-  if (!DepGraphDotFileNamePrefix.empty())
-    Prefix = DepGraphDotFileNamePrefix;
+  if (!DotFileNamePrefix.empty())
+    Prefix = DotFileNamePrefix;
   else
     Prefix = "dep_graph";
   std::string Filename =

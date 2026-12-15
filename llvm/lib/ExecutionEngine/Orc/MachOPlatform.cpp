@@ -100,19 +100,19 @@ struct CreatePThreadKey {
 };
 } // namespace llvm::orc::macho_sps_ci
 
-// Descriptors for the call-controller handlers that the MachO platform
-// runtime calls.
+// Specs for the call-controller handlers that the MachO platform runtime calls.
 namespace llvm::orc::macho_sps_handlers {
-struct PushInitializers {
+struct PushInitializers
+    : sps::HandlerSpec<SPSExpected<SPSMachOJITDylibDepInfoMap>(
+          SPSExecutorAddr)> {
   static constexpr SymbolNameSpec Name =
       SymbolNameSpec::c("__orc_rt_macho_push_initializers_tag");
-  using SPSSig = SPSExpected<SPSMachOJITDylibDepInfoMap>(SPSExecutorAddr);
 };
-struct PushSymbols {
+struct PushSymbols
+    : sps::HandlerSpec<SPSError(SPSExecutorAddr,
+                                SPSSequence<SPSTuple<SPSString, bool>>)> {
   static constexpr SymbolNameSpec Name =
       SymbolNameSpec::c("__orc_rt_macho_push_symbols_tag");
-  using SPSSig = SPSError(SPSExecutorAddr,
-                          SPSSequence<SPSTuple<SPSString, bool>>);
 };
 } // namespace llvm::orc::macho_sps_handlers
 
@@ -644,11 +644,9 @@ MachOPlatform::MachOPlatform(
 Error MachOPlatform::associateRuntimeSupportFunctions() {
   return ES.registerCallControllerHandlers(
       PlatformJD,
-      bindCallControllerHandler<
-          sps::HandlerSpec<macho_sps_handlers::PushInitializers>>(
+      bindCallControllerHandler<macho_sps_handlers::PushInitializers>(
           this, &MachOPlatform::rt_pushInitializers),
-      bindCallControllerHandler<
-          sps::HandlerSpec<macho_sps_handlers::PushSymbols>>(
+      bindCallControllerHandler<macho_sps_handlers::PushSymbols>(
           this, &MachOPlatform::rt_pushSymbols));
 }
 
@@ -823,8 +821,7 @@ Expected<uint64_t> MachOPlatform::createPThreadKey() {
 
   using CreatePThreadKeyProxy = Proxy<Expected<uint64_t>()>;
   CreatePThreadKeyProxy CreateKey(
-      sps::ProxySpec<CreatePThreadKeyProxy,
-                     macho_sps_ci::CreatePThreadKey>::dispatch,
+      sps::ProxySpec<macho_sps_ci::CreatePThreadKey>::dispatch,
       CreatePThreadKey.Addr);
   return CreateKey(ES);
 }
@@ -1270,16 +1267,20 @@ Error MachOPlatform::MachOPlatformPlugin::fixTLVSectionsAndEdges(
         support::endian::byte_swap(*Key, G.getEndianness());
 
     for (auto *B : ThreadDataSec->blocks()) {
-      if (B->getSize() != 3 * G.getPointerSize())
-        return make_error<StringError>("__thread_vars block at " +
-                                           formatv("{0:x}", B->getAddress()) +
-                                           " has unexpected size",
-                                       inconvertibleErrorCode());
-
+      const size_t ThreadVarsBlockSize = 3 * G.getPointerSize();
+      if (B->getSize() % ThreadVarsBlockSize != 0)
+        return make_error<StringError>(
+            "__thread_vars block at " + formatv("{0:x}", B->getAddress()) +
+                " in " + G.getName() + " has unexpected size",
+            inconvertibleErrorCode());
+      size_t NumEntries = B->getSize() / ThreadVarsBlockSize;
       auto NewBlockContent = G.allocateBuffer(B->getSize());
       llvm::copy(B->getContent(), NewBlockContent.data());
-      memcpy(NewBlockContent.data() + G.getPointerSize(), &PlatformKeyBits,
-             G.getPointerSize());
+      char *NextKeyField = NewBlockContent.data() + G.getPointerSize();
+      for (size_t I = 0; I != NumEntries; ++I) {
+        memcpy(NextKeyField, &PlatformKeyBits, G.getPointerSize());
+        NextKeyField += ThreadVarsBlockSize;
+      }
       B->setContent(NewBlockContent);
     }
   }

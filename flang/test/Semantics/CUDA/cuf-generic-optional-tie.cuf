@@ -1,0 +1,30 @@
+! RUN: not bbc -emit-hlfir -fcuda %s -o /dev/null 2>&1 | FileCheck %s
+! RUN: not bbc -emit-hlfir -fcuda -gpu=unified %s -o /dev/null 2>&1 | FileCheck %s
+
+! n1 and n2 have the same distance and differ only in an optional dummy, and the
+! elemental e is declared between them. Before, n2 was compared only with e, so
+! the tie between n1 and n2 was not noticed and the call was accepted. The
+! non-elemental specifics are now compared with each other, and the tie is
+! reported, in every memory mode.
+module optional_tie
+  interface g
+    module procedure n1, e, n2
+  end interface
+contains
+  subroutine n1(x, b)
+    integer, device :: x(:)
+    integer, optional :: b
+  end subroutine
+  pure elemental subroutine e(x)
+    integer, managed, intent(in) :: x
+  end subroutine
+  subroutine n2(x, c)
+    integer, device :: x(:)
+    real, optional :: c
+  end subroutine
+  subroutine caller()
+    integer, managed :: y(2)
+    ! CHECK: error: The actual arguments to the generic procedure 'g' matched multiple specific procedures, perhaps due to use of NULL() without MOLD= or an actual procedure with an implicit interface
+    call g(y)
+  end subroutine
+end module

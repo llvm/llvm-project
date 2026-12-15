@@ -49,7 +49,8 @@ CompileUnitsRequestHandler::Run(const CompileUnitsArguments &args) const {
   int num_modules = dap.target.GetNumModules();
   for (int i = 0; i < num_modules; i++) {
     lldb::SBModule curr_module = dap.target.GetModuleAtIndex(i);
-    if (args.moduleId != curr_module.GetUUIDString())
+    const llvm::StringRef uuid = curr_module.GetUUIDString();
+    if (uuid.empty() || llvm::StringRef(args.moduleId) != uuid)
       continue;
 
     if (args.compileUnitIds.empty()) {

@@ -143,9 +143,12 @@ ScheduleHazardRecognizer *ARMBaseInstrInfo::CreateTargetMIHazardRecognizer(
   // track VRegLiveness.
   // Cortex-M7: TRM indicates that there is a single ITCM bank and two DTCM
   //            banks banked on bit 2.  Assume that TCMs are in use.
-  if (Subtarget.isCortexM7() && !DAG->hasVRegLiveness())
-    MHR->AddHazardRecognizer(
-        std::make_unique<ARMBankConflictHazardRecognizer>(DAG, 0x4, true));
+  if (Subtarget.isCortexM7() && !DAG->hasVRegLiveness()) {
+    const ARMOptions &CLOpts = Subtarget.getCLOpts();
+    MHR->AddHazardRecognizer(std::make_unique<ARMBankConflictHazardRecognizer>(
+        DAG, CLOpts.data_bank_mask.value_or(0x4),
+        valueOr(CLOpts.assume_itcm_bankconflict, true)));
+  }
 
   // Not inserting ARMHazardRecognizerFPMLx because that would change
   // legacy behavior
@@ -2931,18 +2934,20 @@ bool ARMBaseInstrInfo::optimizeCompareInstr(
   if (MI && IsThumb1) {
     --I;
     if (I != E && !MI->readsRegister(ARM::CPSR, TRI)) {
+      SmallVector<MachineInstr *, 2> Movs;
       bool CanReorder = true;
-      for (; I != E; --I) {
-        if (I->getOpcode() != ARM::tMOVi8) {
+      for (MachineInstr &Instr : instructionsWithoutDebug(
+               std::next(MI->getIterator()), CmpInstr.getIterator(),
+               /*SkipPseudoOp=*/false)) {
+        if (Instr.getOpcode() != ARM::tMOVi8) {
           CanReorder = false;
           break;
         }
+        Movs.push_back(&Instr);
       }
-      if (CanReorder) {
-        MI = MI->removeFromParent();
-        E = CmpInstr;
-        CmpInstr.getParent()->insert(E, MI);
-      }
+      if (CanReorder)
+        for (MachineInstr *Mov : Movs)
+          Mov->moveBefore(MI);
     }
     I = CmpInstr;
     E = MI;
@@ -5726,7 +5731,6 @@ static bool CanTransformInstrIntoTailCall(const MachineInstr &MI) {
 
 std::optional<std::unique_ptr<outliner::OutlinedFunction>>
 ARMBaseInstrInfo::getOutliningCandidateInfo(
-    const MachineModuleInfo &MMI,
     std::vector<outliner::Candidate> &RepeatedSequenceLocs,
     unsigned MinRepeats) const {
   unsigned SequenceSize = 0;
@@ -6081,7 +6085,7 @@ bool ARMBaseInstrInfo::isMBBSafeToOutlineFrom(MachineBasicBlock &MBB,
 
   LiveRegUnits LRU(getRegisterInfo());
 
-  for (MachineInstr &MI : llvm::reverse(MBB))
+  for (MachineInstr &MI : instructionsWithoutDebug(MBB.rbegin(), MBB.rend()))
     LRU.accumulate(MI);
 
   // Check if each of the unsafe registers are available...
@@ -6120,10 +6124,9 @@ bool ARMBaseInstrInfo::isMBBSafeToOutlineFrom(MachineBasicBlock &MBB,
   return true;
 }
 
-outliner::InstrType
-ARMBaseInstrInfo::getOutliningTypeImpl(const MachineModuleInfo &MMI,
-                                       MachineBasicBlock::iterator &MIT,
-                                       unsigned Flags) const {
+outliner::InstrType ARMBaseInstrInfo::getOutliningTypeImpl(
+    function_ref<MachineFunction *(const Function &)> GetMF,
+    MachineBasicBlock::iterator &MIT, unsigned Flags) const {
   MachineInstr &MI = *MIT;
   const TargetRegisterInfo *TRI = &getRegisterInfo();
 
@@ -6192,7 +6195,7 @@ ARMBaseInstrInfo::getOutliningTypeImpl(const MachineModuleInfo &MMI,
 
     // We have a function we have information about.  Check if it's something we
     // can safely outline.
-    MachineFunction *CalleeMF = MMI.getMachineFunction(*Callee);
+    MachineFunction *CalleeMF = GetMF(*Callee);
 
     // We don't know what's going on with the callee at all.  Don't touch it.
     if (!CalleeMF)

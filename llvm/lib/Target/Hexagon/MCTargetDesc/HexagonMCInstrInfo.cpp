@@ -148,8 +148,8 @@ bool canonicalizePacketImpl(MCInstrInfo const &MCII, MCSubtargetInfo const &STI,
   // end-loop is in the bundle.
   HexagonMCInstrInfo::padEndloop(MCB, Context);
 
-  // If compounding and duplexing didn't reduce the size below
-  // 4 or less we have a packet that is too big.
+  // If compounding and duplexing didn't reduce the number of encoding words
+  // to HEXAGON_PACKET_SIZE or fewer, the packet is too large to encode.
   if (HexagonMCInstrInfo::bundleSize(MCB) > HEXAGON_PACKET_SIZE) {
     if (Check)
       Check->reportError("invalid instruction packet: out of slots");
@@ -614,6 +614,18 @@ bool HexagonMCInstrInfo::isCVINew(MCInstrInfo const &MCII, MCInst const &MCI) {
   return ((F >> HexagonII::CVINewPos) & HexagonII::CVINewMask);
 }
 
+bool HexagonMCInstrInfo::isHVXALU2SRC(MCInstrInfo const &MCII,
+                                      MCInst const &MCI) {
+  const auto &MID = HexagonMCInstrInfo::getDesc(MCII, MCI);
+  return HexagonII::getTSFlag(MID, HexagonII::isHVXALU2SRCPos);
+}
+
+bool HexagonMCInstrInfo::isHVXVS3SRC(MCInstrInfo const &MCII,
+                                     MCInst const &MCI) {
+  const auto &MID = HexagonMCInstrInfo::getDesc(MCII, MCI);
+  return HexagonII::getTSFlag(MID, HexagonII::isHVXVS3SRCPos);
+}
+
 bool HexagonMCInstrInfo::isDblRegForSubInst(MCRegister Reg) {
   return ((Reg >= Hexagon::D0 && Reg <= Hexagon::D3) ||
           (Reg >= Hexagon::D8 && Reg <= Hexagon::D11));
@@ -1047,6 +1059,18 @@ unsigned HexagonMCInstrInfo::SubregisterBit(MCRegister Consumer,
   if (Producer2 != Hexagon::NoRegister)
     return Consumer == Producer;
   return 0;
+}
+
+bool HexagonMCInstrInfo::isHMXWeight(MCInstrInfo const &MCII,
+                                     MCInst const &MCI) {
+  const auto &MID = HexagonMCInstrInfo::getDesc(MCII, MCI);
+  return HexagonII::getTSFlag(MID, HexagonII::isHMXWeightPos);
+}
+
+bool HexagonMCInstrInfo::isHMXActivation(MCInstrInfo const &MCII,
+                                         MCInst const &MCI) {
+  const auto &MID = HexagonMCInstrInfo::getDesc(MCII, MCI);
+  return HexagonII::getTSFlag(MID, HexagonII::isHMXActivatePos);
 }
 
 bool HexagonMCInstrInfo::LoopNeedsPadding(MCInst const &MCB) {

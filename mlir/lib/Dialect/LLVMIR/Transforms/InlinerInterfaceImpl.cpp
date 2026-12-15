@@ -13,7 +13,17 @@
 
 #include "mlir/Dialect/LLVMIR/Transforms/InlinerInterfaceImpl.h"
 #include "mlir/Analysis/SliceWalk.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMCallOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMCodeGenIntrinsicOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConversionOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMGeneralIntrinsicOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMInterfaces.h"
+#include "mlir/Dialect/LLVMIR/LLVMMemoryIntrinsicOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMMemoryOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMTerminatorOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMVarArgOps.h"
 #include "mlir/IR/Matchers.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "mlir/Interfaces/ViewLikeInterface.h"
@@ -167,7 +177,8 @@ deepCloneAliasScopes(iterator_range<Region::iterator> inlinedBlocks) {
   // uniquer.
   walker.addWalk([&](LLVM::AliasScopeDomainAttr domainAttr) {
     mapping[domainAttr] = LLVM::AliasScopeDomainAttr::get(
-        domainAttr.getContext(), domainAttr.getDescription());
+        domainAttr.getContext(), domainAttr.getDescription(),
+        domainAttr.getDisjointScopes());
   });
 
   walker.addWalk([&](LLVM::AliasScopeAttr scopeAttr) {
@@ -304,9 +315,12 @@ static void createNewAliasScopesFromNoAliasParameter(
     return;
 
   // Create a new domain for this specific inlining and a new scope for every
-  // noalias parameter.
+  // noalias parameter. The scopes are disjoint, since an access based on one
+  // noalias parameter can't reach memory an access based on another one
+  // reaches.
   auto functionDomain = LLVM::AliasScopeDomainAttr::get(
-      call->getContext(), cast<LLVM::CallOp>(call).getCalleeAttr().getAttr());
+      call->getContext(), cast<LLVM::CallOp>(call).getCalleeAttr().getAttr(),
+      /*disjointScopes=*/true);
   DenseMap<Value, LLVM::AliasScopeAttr> pointerScopes;
   for (LLVM::SSACopyOp copyOp : noAliasParams) {
     auto scope = LLVM::AliasScopeAttr::get(functionDomain);
@@ -364,21 +378,6 @@ static void createNewAliasScopesFromNoAliasParameter(
           }))
         return;
 
-      // Add all noalias parameter scopes to the noalias scope list that we are
-      // not based on.
-      SmallVector<Attribute> noAliasScopes;
-      for (LLVM::SSACopyOp noAlias : noAliasParams) {
-        if (basedOnPointers.contains(noAlias))
-          continue;
-
-        noAliasScopes.push_back(pointerScopes[noAlias]);
-      }
-
-      if (!noAliasScopes.empty())
-        aliasInterface.setNoAliasScopes(
-            concatArrayAttr(aliasInterface.getNoAliasScopesOrNull(),
-                            ArrayAttr::get(call->getContext(), noAliasScopes)));
-
       // Don't add alias scopes to call operations or operations that might
       // operate on pointers not based on any noalias parameter.
       // Since we add all scopes to an operation's noalias list that it
@@ -403,19 +402,34 @@ static void createNewAliasScopesFromNoAliasParameter(
       // Call operations are included in this list since we do not know whether
       // the callee accesses any memory besides the ones passed as its
       // arguments.
-      if (aliasesOtherKnownObject ||
-          isa<LLVM::CallOp>(aliasInterface.getOperation()))
-        return;
-
       SmallVector<Attribute> aliasScopes;
-      for (LLVM::SSACopyOp noAlias : noAliasParams)
-        if (basedOnPointers.contains(noAlias))
-          aliasScopes.push_back(pointerScopes[noAlias]);
+      if (!aliasesOtherKnownObject &&
+          !isa<LLVM::CallOp>(aliasInterface.getOperation()))
+        for (LLVM::SSACopyOp noAlias : noAliasParams)
+          if (basedOnPointers.contains(noAlias))
+            aliasScopes.push_back(pointerScopes[noAlias]);
 
-      if (!aliasScopes.empty())
+      if (!aliasScopes.empty()) {
         aliasInterface.setAliasScopes(
             concatArrayAttr(aliasInterface.getAliasScopesOrNull(),
                             ArrayAttr::get(call->getContext(), aliasScopes)));
+        return;
+      }
+
+      // Mark all the noalias arguments as noalias with this operation if its
+      // scope is something unrelated.
+      SmallVector<Attribute> noAliasScopes;
+      for (LLVM::SSACopyOp noAlias : noAliasParams) {
+        if (basedOnPointers.contains(noAlias))
+          continue;
+
+        noAliasScopes.push_back(pointerScopes[noAlias]);
+      }
+
+      if (!noAliasScopes.empty())
+        aliasInterface.setNoAliasScopes(
+            concatArrayAttr(aliasInterface.getNoAliasScopesOrNull(),
+                            ArrayAttr::get(call->getContext(), noAliasScopes)));
     });
   }
 }
@@ -564,6 +578,25 @@ handleMemProfMetadata(Operation *call,
       }
     });
   }
+}
+
+static void
+handleInlinedLocations(Operation *call,
+                       iterator_range<Region::iterator> inlinedBlocks) {
+  if (!isa<UnknownLoc>(call->getLoc()))
+    return;
+  auto func = call->getParentOfType<FunctionOpInterface>();
+  if (!func ||
+      !func->getLoc()->findInstanceOf<FusedLocWith<LLVM::DISubprogramAttr>>())
+    return;
+
+  // LLVM requires a callsite location in the caller's debug scope.
+  Location callSiteLoc =
+      FileLineColLoc::get(call->getContext(), "<unknown>", 0, 0);
+  for (Block &block : inlinedBlocks)
+    block.walk([&](Operation *op) {
+      op->setLoc(CallSiteLoc::get(op->getLoc(), callSiteLoc));
+    });
 }
 
 /// Updates locations inside loop annotations to reflect that they were inlined.
@@ -716,6 +749,7 @@ static Value handleByValArgumentInit(OpBuilder &builder, Location loc,
       builder.getArrayAttr({builder.getDictionaryAttr({dstAlignAttr})});
   LLVM::MemcpyOp::create(builder, loc, allocaOp, argument, copySize,
                          /*isVolatile=*/false,
+                         /*tbaa_struct=*/nullptr,
                          /*access_groups=*/nullptr, /*alias_scopes=*/nullptr,
                          /*noalias_scopes=*/nullptr, /*tbaa=*/nullptr, argAttrs,
                          /*res_attrs=*/nullptr);
@@ -751,7 +785,7 @@ static Value handleByValArgument(OpBuilder &builder, Operation *callable,
   uint64_t targetAlignment = std::max(requestedAlignment, minimumAlignment);
   return handleByValArgumentInit(
       builder, argument.getLoc(), argument, elementType,
-      dataLayout.getTypeSize(elementType), targetAlignment);
+      dataLayout.getTypeAllocSize(elementType), targetAlignment);
 }
 
 namespace {
@@ -765,7 +799,6 @@ struct LLVMInlinerInterface : public DialectInlinerInterface {
             StringAttr::get(dialect->getContext(), "noduplicate"),
             StringAttr::get(dialect->getContext(), "presplitcoroutine"),
             StringAttr::get(dialect->getContext(), "returns_twice"),
-            StringAttr::get(dialect->getContext(), "strictfp"),
         }) {}
 
   bool isLegalToInline(Operation *call, Operation *callable,
@@ -788,6 +821,10 @@ struct LLVMInlinerInterface : public DialectInlinerInterface {
     }
     if (funcOp.isNoInline()) {
       LDBG() << "Cannot inline: function is marked no_inline";
+      return false;
+    }
+    if (funcOp.getStrictfp()) {
+      LDBG() << "Cannot inline: function is marked strictfp";
       return false;
     }
     if (funcOp.isVarArg()) {
@@ -867,10 +904,8 @@ struct LLVMInlinerInterface : public DialectInlinerInterface {
     op->erase();
   }
 
-  bool allowSingleBlockOptimization(
-      iterator_range<Region::iterator> inlinedBlocks) const final {
-    return !(!inlinedBlocks.empty() &&
-             isa<LLVM::UnreachableOp>(inlinedBlocks.begin()->getTerminator()));
+  bool allowSingleBlockOptimization(Block *inlinedBlock) const final {
+    return !isa<LLVM::UnreachableOp>(inlinedBlock->getTerminator());
   }
 
   /// Handle the given inlined return by replacing the uses of the call with the
@@ -930,6 +965,7 @@ struct LLVMInlinerInterface : public DialectInlinerInterface {
     handleAliasScopes(call, inlinedBlocks);
     handleAccessGroups(call, inlinedBlocks);
     handleMemProfMetadata(call, inlinedBlocks);
+    handleInlinedLocations(call, inlinedBlocks);
     handleLoopAnnotations(call, inlinedBlocks);
   }
 

@@ -39,7 +39,7 @@ public:
   void writePltHeader(uint8_t *buf) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
-  template <class ELFT, class RelTy>
+  template <class RelTy>
   void scanSectionImpl(InputSectionBase &, Relocs<RelTy>, unsigned shard);
   void scanSection(InputSectionBase &, unsigned shard) override;
   RelType getDynRel(RelType type) const override;
@@ -350,7 +350,7 @@ RelExpr RISCV::getRelExpr(const RelType type, const Symbol &s,
   }
 }
 
-template <class ELFT, class RelTy>
+template <class RelTy>
 void RISCV::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
                             unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
@@ -361,12 +361,12 @@ void RISCV::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
   for (auto it = rels.begin(); it != rels.end(); ++it) {
     RelType type = it->getType(false);
     uint32_t symIndex = it->getSymbol(false);
-    Symbol &sym = sec.getFile<ELFT>()->getSymbol(symIndex);
+    Symbol &sym = sec.file->getSymbol(symIndex);
     uint64_t offset = it->r_offset;
     if (sym.isUndefined() && symIndex != 0 &&
         rs.maybeReportUndefined(cast<Undefined>(sym), offset))
       continue;
-    int64_t addend = rs.getAddend<ELFT>(*it, type);
+    int64_t addend = rs.getAddend(*it, type);
     RelExpr expr;
     // Relocation types that only need a RelExpr set `expr` and break out of
     // the switch to reach rs.process(). Types that need special handling
@@ -1199,12 +1199,9 @@ bool RISCV::synthesizeAlignForInput(uint64_t &dot, InputSection *sec,
 template <class ELFT, class RelTy>
 void RISCV::finalizeSynthesizeAligns(uint64_t &dot, InputSection *sec,
                                      Relocs<RelTy> rels) {
+  // rels is read from the file, so rewrite the relocation section in place.
   auto *f = cast<ObjFile<ELFT>>(baseSec->file);
-  auto shdr = f->template getELFShdrs<ELFT>()[baseSec->relSecIdx];
-  // Create a copy of InputSection.
-  sec = make<InputSection>(*f, shdr, baseSec->name);
-  auto *baseRelSec = cast<InputSection>(f->getSections()[baseSec->relSecIdx]);
-  *sec = *baseRelSec;
+  auto *relSec = cast<InputSection>(f->getSections()[baseSec->relSecIdx]);
   baseSec = nullptr;
 
   // Allocate buffer for original and synthesized relocations in RELA format.
@@ -1212,9 +1209,9 @@ void RISCV::finalizeSynthesizeAligns(uint64_t &dot, InputSection *sec,
   // CREL.
   auto newSize = rels.size() + synthesizedAligns.size();
   auto *relas = makeThreadLocalN<typename ELFT::Rela>(newSize);
-  sec->size = newSize * sizeof(typename ELFT::Rela);
-  sec->content_ = reinterpret_cast<uint8_t *>(relas);
-  sec->type = SHT_RELA;
+  relSec->size = newSize * sizeof(typename ELFT::Rela);
+  relSec->content_ = reinterpret_cast<uint8_t *>(relas);
+  relSec->type = SHT_RELA;
   // Copy original relocations to the new buffer, potentially converting CREL to
   // RELA.
   for (auto [i, r] : llvm::enumerate(rels)) {
@@ -1231,17 +1228,6 @@ void RISCV::finalizeSynthesizeAligns(uint64_t &dot, InputSection *sec,
     rela.r_addend = r.second;
   }
   synthesizedAligns.clear();
-  // Replace the old relocation section with the new one in the output section.
-  // addOrphanSections ensures that the output relocation section is processed
-  // after osec.
-  for (SectionCommand *cmd : sec->getParent()->commands) {
-    auto *isd = dyn_cast<InputSectionDescription>(cmd);
-    if (!isd)
-      continue;
-    for (auto *&isec : isd->sections)
-      if (isec == baseRelSec)
-        isec = sec;
-  }
 }
 
 template <class ELFT>
