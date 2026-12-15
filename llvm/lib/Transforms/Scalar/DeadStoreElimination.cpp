@@ -910,6 +910,8 @@ struct DSEState {
   // the function returns.
   DenseMap<const Value *, bool> InvisibleToCallerAfterRet;
   DenseMap<const Value *, uint64_t> InvisibleToCallerAfterRetBounded;
+  // Keep track of the sizes of objects, as computed by getPointerSize.
+  DenseMap<const Value *, std::optional<TypeSize>> ObjectSizes;
   // Keep track of blocks with throwing instructions not modeled in MemorySSA.
   SmallPtrSet<BasicBlock *, 16> ThrowingBlocks;
   // Keep track of blocks containing fallthrough `@llvm.coro.end.*` intrinsics.
@@ -1206,8 +1208,10 @@ OverwriteResult DSEState::isOverwrite(const Instruction *KillingI,
   // case the size/offset of the dead store does not matter.
   if (DeadUndObj == KillingUndObj && KillingLocSize.isPrecise() &&
       isIdentifiedObject(KillingUndObj)) {
-    std::optional<TypeSize> KillingUndObjSize =
-        getPointerSize(KillingUndObj, DL, TLI, &F);
+    auto [It, Inserted] = ObjectSizes.try_emplace(KillingUndObj);
+    if (Inserted)
+      It->second = getPointerSize(KillingUndObj, DL, TLI, &F);
+    std::optional<TypeSize> KillingUndObjSize = It->second;
     if (KillingUndObjSize && *KillingUndObjSize == KillingLocSize.getValue())
       return OW_Complete;
   }
