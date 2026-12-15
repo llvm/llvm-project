@@ -35,7 +35,7 @@ SUBST = {
 }
 
 
-# Matches a %clang_cc1 shortcut defined in a lit.local.cfg, e.g.
+# Matches a %clang_cc1 substitution defined in a lit.local.cfg, e.g.
 # %clang_cc1_cg_arm64_sve in clang/test/CodeGen/AArch64/lit.local.cfg, which is
 # %clang_cc1 -triple arm64-none-linux-gnu -target-feature +sve -o -.
 LIT_CFG_CLANG_CC1_SUBST_RE = re.compile(
@@ -51,12 +51,12 @@ LIT_SUITE_CONFIGS = ("lit.cfg.py", "lit.site.cfg.py")
 
 
 def get_local_substitutions(test_path):
-    """Return the %clang_cc1 shortcuts from the test's lit.local.cfg files.
+    """Return the %clang_cc1 substitutions from the test's lit.local.cfg files.
 
     Walks up from the test's directory to the suite root and reads each
-    lit.local.cfg on the way. If two files define the same shortcut, the nearer
-    one wins. Only shortcuts written as `clang_cc1 + "<flags>"` are read; other
-    substitutions are ignored.
+    lit.local.cfg on the way. If two files define the same substitution, the
+    nearer one wins. Only substitutions written as `clang_cc1 + "<flags>"` are
+    read; others are ignored.
     """
     found = {}
     path = os.path.dirname(os.path.abspath(test_path))
@@ -349,8 +349,8 @@ def update_test(ti: common.TestInfo):
 
     substitutions = common.getSubstitutions(ti.path, ti.tmpdir)
 
-    # Besides the built-in %clang substitutions, RUN lines may use shortcuts
-    # defined in the test's lit.local.cfg.
+    # Besides the built-in %clang substitutions, RUN lines may use substitutions defined
+    # in the test's lit.local.cfg (e.g. %clang_cc1_cg_arm64_sve).
     subst = dict(SUBST)
     subst.update(get_local_substitutions(ti.path))
     for l in ti.run_lines:

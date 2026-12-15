@@ -44,8 +44,6 @@ SCRUB_CIR_LOC_RE = re.compile(r"[ \t]+loc\((?:[^()\n]|\([^()\n]*\))*\)")
 def scrub_cir_body(body):
     # Debug locations are noise, and they trail the op so the check still matches.
     body = SCRUB_CIR_LOC_RE.sub("", body)
-    # "[%0" would turn into "[[[TMP0:%.*]]", which FileCheck can't parse.
-    body = body.replace("[%", "{{\\[}}%")
     return common.scrub_body(body)
 
 

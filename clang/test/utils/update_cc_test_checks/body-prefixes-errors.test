@@ -1,22 +1,33 @@
-## Errors for RUN line setups that would otherwise leave checks missing, stale
-## or wrong. All of them stop the script before the test file is written. None
-## needs CIR: the errors are reported before any -emit-cir RUN line runs.
+## Errors for bad RUN lines in the Inputs/errors-*.c files (not the RUN lines
+## of this .test file). Each error would otherwise leave checks missing, stale
+## or wrong, so the script stops before the test file is written. None needs
+## CIR: the errors are reported before the -emit-cir RUN lines in
+## Inputs/errors-*.c run.
 
-## Two RUN lines share the body prefix LLVM but produce different bodies (one
-## runs mem2reg, one doesn't), e.g. classic codegen vs. CIR lowering.
+## The two RUN lines in Inputs/errors-conflicting-bodies.c share the body
+## prefix LLVM but produce different bodies (one runs mem2reg, one doesn't),
+## e.g. classic codegen vs. CIR lowering.
 # RUN: cp %S/Inputs/errors-conflicting-bodies.c %t-conflict.c
 # RUN: not %update_cc_test_checks --body-prefixes LLVM %t-conflict.c 2>&1 | FileCheck %s --check-prefix=CONFLICT
 # RUN: diff -u %S/Inputs/errors-conflicting-bodies.c %t-conflict.c
-# CONFLICT: ERROR: prefix LLVM has conflicting bodies for ['add_one']; use a separate prefix for the RUN lines that differ
+# CONFLICT: ERROR: prefix LLVM has conflicting bodies for ['foo']; use a separate prefix for the RUN lines that differ
 
-## A RUN line with only body prefixes has no label to share the bodies under.
+## --body-prefixes splits prefixes in two kinds, so that C and C++ can share
+## one function body even though their function names differ (e.g. @foo vs.
+## @_Z3foov):
+##   - A body prefix (e.g. LLVM) gets the function body.
+##   - Every other prefix is a label prefix (e.g. C or CPP) and only gets a
+##     -LABEL line with the function name.
+## Each RUN line needs both. The RUN line in
+## Inputs/errors-only-body-prefixes.c has only LLVM, so its body would have no
+## -LABEL line to go under.
 # RUN: cp %S/Inputs/errors-only-body-prefixes.c %t-only-body.c
 # RUN: not %update_cc_test_checks --body-prefixes LLVM %t-only-body.c 2>&1 | FileCheck %s --check-prefix=ONLY-BODY
 # RUN: diff -u %S/Inputs/errors-only-body-prefixes.c %t-only-body.c
 # ONLY-BODY: ERROR: a RUN line has only body prefixes; add a label prefix (e.g. C) to every RUN line that uses --body-prefixes: {{.*}}.c
 
-## A RUN line with no body prefix would only get -LABEL lines, so its body
-## would go unchecked.
+## The CPP RUN line in Inputs/errors-no-body-prefix.c has no body prefix, so
+## it would only get a -LABEL line and its body would go unchecked.
 # RUN: cp %S/Inputs/errors-no-body-prefix.c %t-no-body.c
 # RUN: not %update_cc_test_checks --body-prefixes LLVM %t-no-body.c 2>&1 | FileCheck %s --check-prefix=NO-BODY
 # RUN: diff -u %S/Inputs/errors-no-body-prefix.c %t-no-body.c
@@ -30,10 +41,10 @@
 # MIXED: ERROR: prefixes ['C', 'LLVM'] are used for both LLVM IR and CIR; use separate prefixes or --body-prefixes
 # MIXED-BODY: ERROR: body prefixes ['LLVM'] are used for both LLVM IR and CIR
 
-## A %clang shortcut that no lit.local.cfg of the test defines.
+## A %clang_cc1 substitution that no lit.local.cfg of the test defines.
 # RUN: cp %S/Inputs/errors-unknown-substitution.c %t-subst.c
 # RUN: not %update_cc_test_checks %t-subst.c 2>&1 | FileCheck %s --check-prefix=SUBST
-# SUBST: ERROR: unknown substitution %clang_cc1_no_such_shortcut: it is not defined by a lit.local.cfg of this test: {{.*}}.c
+# SUBST: ERROR: unknown substitution %clang_cc1_no_such_substitution: it is not defined by a lit.local.cfg of this test: {{.*}}.c
 
 ## --include-generated-funcs can't place CIR checks.
 # RUN: cp %S/Inputs/errors-generated-funcs.c %t-generated.c
