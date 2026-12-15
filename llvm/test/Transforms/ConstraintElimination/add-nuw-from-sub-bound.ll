@@ -55,7 +55,7 @@ define i1 @add_of_sdiv_of_nonneg_sub(i64 %z, i64 noundef %y) {
 ; CHECK-NEXT:    [[GE:%.*]] = icmp sge i64 [[Z]], [[Y]]
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[GE]])
 ; CHECK-NEXT:    [[D:%.*]] = sub nuw nsw i64 [[Z]], [[Y]]
-; CHECK-NEXT:    [[Q:%.*]] = sdiv i64 [[D]], 2
+; CHECK-NEXT:    [[Q:%.*]] = sdiv i64 [[D]], 3
 ; CHECK-NEXT:    [[A:%.*]] = add i64 [[Q]], [[Y]]
 ; CHECK-NEXT:    ret i1 true
 ;
@@ -64,7 +64,7 @@ define i1 @add_of_sdiv_of_nonneg_sub(i64 %z, i64 noundef %y) {
   %ge = icmp sge i64 %z, %y
   call void @llvm.assume(i1 %ge)
   %d = sub i64 %z, %y
-  %q = sdiv i64 %d, 2
+  %q = sdiv i64 %d, 3
   %a = add i64 %q, %y
   %c = icmp ule i64 %a, %z
   ret i1 %c
@@ -76,7 +76,7 @@ define i1 @add_of_sdiv_of_sub_sign_unknown(i64 %z, i64 noundef %y) {
 ; CHECK-NEXT:    [[GE:%.*]] = icmp uge i64 [[Z]], [[Y]]
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[GE]])
 ; CHECK-NEXT:    [[D:%.*]] = sub nuw i64 [[Z]], [[Y]]
-; CHECK-NEXT:    [[Q:%.*]] = sdiv i64 [[D]], 2
+; CHECK-NEXT:    [[Q:%.*]] = sdiv i64 [[D]], 3
 ; CHECK-NEXT:    [[A:%.*]] = add i64 [[Q]], [[Y]]
 ; CHECK-NEXT:    [[C:%.*]] = icmp ule i64 [[A]], [[Z]]
 ; CHECK-NEXT:    ret i1 [[C]]
@@ -84,13 +84,14 @@ define i1 @add_of_sdiv_of_sub_sign_unknown(i64 %z, i64 noundef %y) {
   %ge = icmp uge i64 %z, %y
   call void @llvm.assume(i1 %ge)
   %d = sub i64 %z, %y
-  %q = sdiv i64 %d, 2
+  %q = sdiv i64 %d, 3
   %a = add i64 %q, %y
   %c = icmp ule i64 %a, %z
   ret i1 %c
 }
 
-; Negative: z >=u y is not known, so z - y may wrap.
+; Negative: ashr is not matched. If z - y has the sign bit set, the ashr
+; can be larger than z - y, so q + y may wrap.
 define i1 @add_of_ashr_of_sub(i64 %z, i64 noundef %y, i64 %n) {
 ; CHECK-LABEL: define i1 @add_of_ashr_of_sub(
 ; CHECK-SAME: i64 [[Z:%.*]], i64 noundef [[Y:%.*]], i64 [[N:%.*]]) {
@@ -213,7 +214,7 @@ define i32 @mid_plus_one_bounded_by_load(i32 noundef %lo, i32 %hi) {
 ; CHECK:       [[BODY]]:
 ; CHECK-NEXT:    [[D:%.*]] = sub nuw i32 [[HI]], [[LO]]
 ; CHECK-NEXT:    [[H:%.*]] = lshr i32 [[D]], 1
-; CHECK-NEXT:    [[M:%.*]] = add i32 [[H]], [[LO]]
+; CHECK-NEXT:    [[M:%.*]] = add nuw nsw i32 [[H]], [[LO]]
 ; CHECK-NEXT:    [[Z:%.*]] = zext i32 [[M]] to i64
 ; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds nuw [4 x i8], ptr @arr, i64 [[Z]]
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[G]], align 4
@@ -230,7 +231,7 @@ entry:
 body:
   %d = sub nuw i32 %hi, %lo
   %h = lshr i32 %d, 1
-  %m = add i32 %h, %lo
+  %m = add nsw i32 %h, %lo
   %z = zext i32 %m to i64
   %g = getelementptr inbounds nuw [4 x i8], ptr @arr, i64 %z
   %v = load i32, ptr %g, align 4
@@ -267,5 +268,19 @@ define i64 @add_nsw_of_lshr_of_sub_nuw_noundef(i64 %z, i64 noundef %y) {
   %d = sub nuw i64 %z, %y
   %q = lshr i64 %d, 1
   %a = add nsw i64 %q, %y
+  ret i64 %a
+}
+
+define i64 @add_nsw_of_lshr_of_sub_nuw_poison_operand(i64 %z) {
+; CHECK-LABEL: define i64 @add_nsw_of_lshr_of_sub_nuw_poison_operand(
+; CHECK-SAME: i64 [[Z:%.*]]) {
+; CHECK-NEXT:    [[D:%.*]] = sub nuw i64 [[Z]], poison
+; CHECK-NEXT:    [[Q:%.*]] = lshr i64 [[D]], 1
+; CHECK-NEXT:    [[A:%.*]] = add nuw nsw i64 [[Q]], poison
+; CHECK-NEXT:    ret i64 [[A]]
+;
+  %d = sub nuw i64 %z, poison
+  %q = lshr i64 %d, 1
+  %a = add nsw i64 %q, poison
   ret i64 %a
 }
