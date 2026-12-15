@@ -588,6 +588,14 @@ void GotSection::writeTo(uint8_t *buf) {
     return;
   ctx.target->writeGotHeader(buf);
   ctx.target->relocateAlloc(*this, buf);
+
+  // The default signing schema uses the A keys
+  uint64_t codeKey = /*IA*/ 0b00;
+  uint64_t dataKey = /*DA*/ 0b10;
+  if (ctx.aarch64PauthAbiCoreInfo) {
+    codeKey = ctx.aarch64PauthAbiCoreInfo->globalCodeKey();
+    dataKey = ctx.aarch64PauthAbiCoreInfo->globalDataKey();
+  }
   for (const AuthEntryInfo &authEntry : authEntries) {
     uint8_t *dest = buf + authEntry.offset;
 
@@ -600,11 +608,13 @@ void GotSection::writeTo(uint8_t *buf) {
     //   DA key for all other symbol types, with the address of the GOT entry as
     //   the modifier. The static linker must encode the signing schema into the
     //   GOT slot.
+    //   The Profile signing-schema may select IB/DB instead; see
+    //   AArch64PauthAbiCoreInfo::globalCodeKey.
     //
     // https://github.com/ARM-software/abi-aa/blob/2024Q3/pauthabielf64/pauthabielf64.rst#encoding-the-signing-schema
     //   If address diversity is set and the discriminator
     //   is 0 then modifier = Place
-    uint64_t key = authEntry.isSymbolFunc ? /*IA=*/0b00 : /*DA=*/0b10;
+    uint64_t key = authEntry.isSymbolFunc ? codeKey : dataKey;
     uint64_t addrDiversity = 1;
     write64(ctx, dest, (addrDiversity << 63) | (key << 60));
   }
