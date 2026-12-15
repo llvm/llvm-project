@@ -5,12 +5,6 @@
 ; f64 sin/cos is not selectable on AMDGPU (pre-existing, affects llvm.sin.f64
 ; and llvm.cos.f64 too), so there is no f64 sincos coverage here.
 
-declare { half, half } @llvm.sincos.f16(half)
-declare { <2 x half>, <2 x half> } @llvm.sincos.v2f16(<2 x half>)
-
-declare { float, float } @llvm.sincos.f32(float)
-declare { <2 x float>, <2 x float> } @llvm.sincos.v2f32(<2 x float>)
-
 define { half, half } @test_sincos_f16(half %a) {
 ; GFX9-LABEL: test_sincos_f16:
 ; GFX9:       ; %bb.0:
