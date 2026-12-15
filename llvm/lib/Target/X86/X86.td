@@ -369,6 +369,13 @@ def FeatureAVX10_V2_AUX : SubtargetFeature<"avx10v2aux", "HasAVX10_V2_AUX", "tru
 def FeatureACEV1 : SubtargetFeature<"acev1", "HasACEV1", "true",
                                     "Support ACEV1 (AI Compute Extensions v1) instructions",
                                     [FeatureAVX10_1]>;
+// TODO: Update to imply FeatureACEV2 once ACE v2 lands.
+def FeatureACE_OP_FP16 : SubtargetFeature<"aceopfp16", "HasACE_OP_FP16", "true",
+                                          "Support ACE FP16 rank-2 outer product instructions",
+                                          [FeatureACEV1]>;
+def FeatureACE_OP_FP32 : SubtargetFeature<"aceopfp32", "HasACE_OP_FP32", "true",
+                                          "Support ACE FP32 rank-1 outer product instructions",
+                                          [FeatureACEV1]>;
 def FeatureEGPR : SubtargetFeature<"egpr", "HasEGPR", "true",
                                    "Support extended general purpose register">;
 def FeaturePush2Pop2 : SubtargetFeature<"push2pop2", "HasPush2Pop2", "true",

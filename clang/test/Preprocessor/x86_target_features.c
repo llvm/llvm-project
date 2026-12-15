@@ -575,6 +575,30 @@
 // ACEV1-AMX-DAG: #define __ACEV1__ 1
 // ACEV1-AMX-DAG: #define __AMX_TILE__ 1
 
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -maceopfp16 -x c \
+// RUN: -E -dM -o - %s | FileCheck -check-prefix=ACEOPFP16 \
+// RUN: --implicit-check-not=__ACEOPFP32__ %s
+// ACEOPFP16: #define __ACEOPFP16__ 1
+// ACEOPFP16: #define __ACEV1__ 1
+// ACEOPFP16: #define __AVX10_1__ 1
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -mno-aceopfp16 -x c \
+// RUN: -E -dM -o - %s | FileCheck -check-prefix=NO-ACEOPFP16 %s
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -maceopfp16 \
+// RUN: -mno-acev1 -x c -E -dM -o - %s | FileCheck -check-prefix=NO-ACEOPFP16 %s
+// NO-ACEOPFP16-NOT: #define __ACEOPFP16__ 1
+
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -maceopfp32 -x c \
+// RUN: -E -dM -o - %s | FileCheck -check-prefix=ACEOPFP32 \
+// RUN: --implicit-check-not=__ACEOPFP16__ %s
+// ACEOPFP32: #define __ACEOPFP32__ 1
+// ACEOPFP32: #define __ACEV1__ 1
+// ACEOPFP32: #define __AVX10_1__ 1
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -mno-aceopfp32 -x c \
+// RUN: -E -dM -o - %s | FileCheck -check-prefix=NO-ACEOPFP32 %s
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -maceopfp32 \
+// RUN: -mno-acev1 -x c -E -dM -o - %s | FileCheck -check-prefix=NO-ACEOPFP32 %s
+// NO-ACEOPFP32-NOT: #define __ACEOPFP32__ 1
+
 // RUN: %clang -target i386-unknown-unknown -march=atom -mavxvnni -x c -E -dM -o - %s | FileCheck -match-full-lines --check-prefix=AVXVNNI %s
 
 // AVXVNNI: #define __AVX2__ 1
