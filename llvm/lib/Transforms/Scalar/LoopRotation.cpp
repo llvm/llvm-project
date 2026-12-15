@@ -56,7 +56,7 @@ void LoopRotatePass::printPipeline(
 PreservedAnalyses LoopRotatePass::run(Loop &L, LoopAnalysisManager &AM,
                                       LoopStandardAnalysisResults &AR,
                                       LPMUpdater &) {
-  const ScalarOptions &Opts = ScalarOptions::Global;
+  const ScalarOptions &Opts = getScalarOptions(L);
   // Vectorization requires loop-rotation. Use default threshold for loops the
   // user explicitly marked for vectorization, even when header duplication is
   // disabled.
@@ -67,7 +67,7 @@ PreservedAnalyses LoopRotatePass::run(Loop &L, LoopAnalysisManager &AM,
                       ? Opts.rotation_max_header_size
                       : 0;
   const DataLayout &DL = L.getHeader()->getDataLayout();
-  const SimplifyQuery SQ = getBestSimplifyQuery(AR, DL);
+  const SimplifyQuery SQ(DL, &AR.TLI, &AR.DT, &AR.AC);
 
   std::optional<MemorySSAUpdater> MSSAU;
   if (AR.MSSA)

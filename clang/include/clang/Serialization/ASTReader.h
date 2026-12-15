@@ -60,7 +60,6 @@
 #include <deque>
 #include <memory>
 #include <optional>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -488,7 +487,6 @@ private:
 
   SourceManager &SourceMgr;
   FileManager &FileMgr;
-  const PCHContainerReader &PCHContainerRdr;
   DiagnosticsEngine &Diags;
   // Sema has duplicate logic, but SemaObj can sometimes be null so ASTReader
   // has its own version.
@@ -785,14 +783,6 @@ private:
   /// been loaded.
   std::vector<MacroInfo *> MacrosLoaded;
 
-  using LoadedMacroInfo =
-      std::pair<IdentifierInfo *, serialization::SubmoduleID>;
-
-  /// A set of #undef directives that we have loaded; used to
-  /// deduplicate the same #undef information coming from multiple module
-  /// files.
-  llvm::DenseSet<LoadedMacroInfo> LoadedUndefs;
-
   /// A vector containing submodules that have already been loaded.
   ///
   /// This vector is indexed by the Submodule ID (-1). NULL submodule entries
@@ -1020,12 +1010,6 @@ private:
   /// The OpenCL extension settings.
   OpenCLOptions OpenCLExtensions;
 
-  /// Extensions required by an OpenCL type.
-  llvm::DenseMap<const Type *, std::set<std::string>> OpenCLTypeExtMap;
-
-  /// Extensions required by an OpenCL declaration.
-  llvm::DenseMap<const Decl *, std::set<std::string>> OpenCLDeclExtMap;
-
   /// A list of the namespaces we've seen.
   SmallVector<GlobalDeclID, 4> KnownNamespaces;
 
@@ -1054,6 +1038,10 @@ private:
 
   /// OpenMP 'requires' directives read from the AST file.
   SmallVector<GlobalDeclID> OpenMPRequiresDecls;
+
+  /// Deferred OpenMP offload vtables read from the AST file.
+  SmallVector<std::pair<GlobalDeclID, SourceLocation::UIntTy>>
+      OpenMPDeferredOffloadVTables;
 
   /// The RISC-V intrinsic pragma(including RVV, SiFive and Andes).
   SmallVector<bool, 3> RISCVVecIntrinsicPragma;
@@ -1408,6 +1396,11 @@ private:
   std::string SuggestedPredefines;
 
   llvm::DenseMap<const Decl *, bool> DefinitionSource;
+
+  /// Whether the current compilation produces the object file for \p F, and
+  /// so must emit the definitions that \p F expects its object file to
+  /// provide.
+  bool isCompilingObjectFileFor(const ModuleFile &F);
 
   /// Friend functions that were defined but might have had their bodies
   /// removed.

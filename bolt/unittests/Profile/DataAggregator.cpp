@@ -49,7 +49,7 @@ protected:
     DataAggregator DA("<pseudo input>");
     DA.BC = BC.get();
     DA.setParsingBuffer(Input);
-    std::error_code EC = DA.parsePreAggregatedLBRSamples();
+    std::error_code EC = DA.parsePreAggregatedRecords();
     ASSERT_FALSE(EC);
     Result = std::move(DA.Traces);
   }
@@ -71,7 +71,6 @@ protected:
     MemoryBufferRef Source(StringRef(ElfBuf, sizeof(ElfBuf)), "ELF");
     ObjFile = cantFail(ObjectFile::createObjectFile(Source));
 
-    Relocation::Arch = ObjFile->makeTriple().getArch();
     BC = cantFail(BinaryContext::createBinaryContext(
         ObjFile->makeTriple(), std::make_shared<orc::SymbolStringPool>(),
         ObjFile->getFileName(), nullptr, /*IsPIC*/ false,

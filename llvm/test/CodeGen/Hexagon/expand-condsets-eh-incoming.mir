@@ -1,0 +1,38 @@
+# RUN: llc -mtriple=hexagon -run-pass expand-condsets -verify-machineinstrs -o - %s | FileCheck %s
+
+# Preserve a mux source defined before the throwing call: it is live into
+# the landing pad and requires a tied implicit use after expansion.
+
+--- |
+  define void @eh_incoming() { ret void }
+...
+---
+name:            eh_incoming
+isSSA:           false
+tracksRegLiveness: true
+body: |
+  bb.0:
+    successors: %bb.1, %bb.3
+    liveins: $r0, $r1
+    ; CHECK: %[[R:[0-9]+]]:intregs = A2_tfrsi -1
+    %0:intregs = COPY $r0
+    %1:intregs = COPY $r1
+    %2:intregs = A2_tfrsi -1
+    %6:intregs = A2_tfrsi 0
+    J2_callr %6, implicit-def $pc, implicit-def $r31, implicit $r29, implicit-def $r29
+    J2_jump %bb.3, implicit-def $pc
+
+  bb.1 (landing-pad):
+    successors: %bb.2
+    ; CHECK: %[[R]]:intregs = C2_cmoveit %{{[0-9]+}}, 42, implicit %[[R]](tied-def 0)
+    %3:predregs = C2_cmpeqi %0, 0
+    %4:intregs = A2_tfrsi 42
+    %5:intregs = C2_mux %3, %4, %2
+    J2_jump %bb.2, implicit-def $pc
+
+  bb.2:
+    PS_jmpret $r31, implicit-def $pc, implicit %5
+
+  bb.3:
+    PS_jmpret $r31, implicit-def $pc
+...

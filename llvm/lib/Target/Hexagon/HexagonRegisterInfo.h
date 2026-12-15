@@ -35,6 +35,8 @@ public:
         const override;
   const uint32_t *getCallPreservedMask(const MachineFunction &MF,
         CallingConv::ID) const override;
+  /// Mask for calls that pass or return values in HLX registers.
+  const uint32_t *getHLXCallPreservedMask() const;
 
   BitVector getReservedRegs(const MachineFunction &MF) const override;
 
@@ -65,10 +67,15 @@ public:
         unsigned SubReg, const TargetRegisterClass *DstRC, unsigned DstSubReg,
         const TargetRegisterClass *NewRC, LiveIntervals &LIS) const override;
 
+  bool shouldCompactSlotIndexes(const MachineFunction &MF) const override {
+    return true;
+  }
+
   // Debug information queries.
   Register getFrameRegister(const MachineFunction &MF) const override;
   Register getFrameRegister() const;
   Register getStackRegister() const;
+  Register getVTCMStackRegister() const;
 
   unsigned getHexagonSubRegIndex(const TargetRegisterClass &RC,
         unsigned GenIdx) const;

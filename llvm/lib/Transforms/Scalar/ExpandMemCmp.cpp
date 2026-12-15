@@ -409,9 +409,8 @@ MemCmpExpansion::LoadPair MemCmpExpansion::getLoadPair(Type *LoadSizeType,
   Align LhsAlign = getMemCmpArgAlignment(CI, 0, DL);
   Align RhsAlign = getMemCmpArgAlignment(CI, 1, DL);
   if (OffsetBytes > 0) {
-    auto *ByteType = Type::getInt8Ty(CI->getContext());
-    LhsSource = Builder.CreateConstGEP1_64(ByteType, LhsSource, OffsetBytes);
-    RhsSource = Builder.CreateConstGEP1_64(ByteType, RhsSource, OffsetBytes);
+    LhsSource = Builder.CreatePtrAddWithUnsignedOffset(LhsSource, OffsetBytes);
+    RhsSource = Builder.CreatePtrAddWithUnsignedOffset(RhsSource, OffsetBytes);
     LhsAlign = commonAlignment(LhsAlign, OffsetBytes);
     RhsAlign = commonAlignment(RhsAlign, OffsetBytes);
   }
@@ -626,7 +625,7 @@ void MemCmpExpansion::emitLoadCompareBlockMultipleLoads(unsigned BlockIndex,
   }
 }
 
-// This function creates the IR intructions for loading and comparing using the
+// This function creates the IR instructions for loading and comparing using the
 // given LoadSize. It loads the number of bytes specified by LoadSize from each
 // source of the memcmp parameters. It then does a subtract to see if there was
 // a difference in the loaded values. If a difference is found, it branches
@@ -799,7 +798,7 @@ Value *MemCmpExpansion::getMemCmpResult(const LoadPair &Loads) {
   //    bool result = memcmp(a, b, NBYTES) > 0;
   // We can generate more optimal code with a smaller number of operations
   if (CI->hasOneUser()) {
-    auto *UI = cast<Instruction>(*CI->user_begin());
+    auto *UI = *CI->user_begin();
     CmpPredicate Pred = ICmpInst::Predicate::BAD_ICMP_PREDICATE;
     bool NeedsZExt = false;
     // This is a special case because instead of checking if the result is less
@@ -961,11 +960,10 @@ Value *MemCmpExpansion::getMemCmpExpansion() {
 /// %loadbb3
 ///  %phi.res = phi i32 [ %48, %loadbb3 ], [ %11, %res_block ]
 ///  ret i32 %phi.res
-static bool expandMemCmp(CallInst *CI, const TargetTransformInfo *TTI,
-                         const DataLayout *DL, ProfileSummaryInfo *PSI,
-                         BlockFrequencyInfo *BFI, DomTreeUpdater *DTU,
-                         const bool IsBCmp) {
-  const ScalarOptions &Opts = ScalarOptions::Global;
+static bool expandMemCmp(const ScalarOptions &Opts, CallInst *CI,
+                         const TargetTransformInfo *TTI, const DataLayout *DL,
+                         ProfileSummaryInfo *PSI, BlockFrequencyInfo *BFI,
+                         DomTreeUpdater *DTU, const bool IsBCmp) {
   NumMemCmpCalls++;
 
   // Early exit from expansion if -Oz.
@@ -1064,9 +1062,10 @@ static PreservedAnalyses runImpl(Function &F, const TargetLibraryInfo *TLI,
     }
   }
 
+  const ScalarOptions &Opts = getScalarOptions(F);
   bool MadeChanges = false;
   for (const auto &[CI, Func] : MemCmpCalls) {
-    if (expandMemCmp(CI, TTI, &DL, PSI, BFI, DTU ? &*DTU : nullptr,
+    if (expandMemCmp(Opts, CI, TTI, &DL, PSI, BFI, DTU ? &*DTU : nullptr,
                      Func == LibFunc_bcmp))
       MadeChanges = true;
   }
@@ -1090,6 +1089,7 @@ PreservedAnalyses ExpandMemCmpPass::run(Function &F,
   if (F.hasFnAttribute(Attribute::SanitizeAddress) ||
       F.hasFnAttribute(Attribute::SanitizeMemory) ||
       F.hasFnAttribute(Attribute::SanitizeThread) ||
+      F.hasFnAttribute(Attribute::SanitizeConcurrency) ||
       F.hasFnAttribute(Attribute::SanitizeHWAddress))
     return PreservedAnalyses::all();
 

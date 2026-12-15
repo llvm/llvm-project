@@ -51,7 +51,6 @@
 #include <optional>
 
 using namespace llvm;
-using ProfCorrelatorKind = InstrProfCorrelator::ProfCorrelatorKind;
 
 // https://llvm.org/docs/CommandGuide/llvm-profdata.html has documentations
 // on each subcommand.
@@ -146,12 +145,9 @@ static cl::opt<ProfCorrelatorKind> BIDFetcherProfileCorrelate(
     "correlate",
     cl::desc("Use debug-info or binary correlation to correlate profiles with "
              "build id fetcher"),
-    cl::init(InstrProfCorrelator::NONE),
-    cl::values(clEnumValN(InstrProfCorrelator::NONE, "",
-                          "No profile correlation"),
-               clEnumValN(InstrProfCorrelator::DEBUG_INFO, "debug-info",
+    cl::values(clEnumValN(ProfCorrelatorKind::DebugInfo, "debug-info",
                           "Use debug info to correlate"),
-               clEnumValN(InstrProfCorrelator::BINARY, "binary",
+               clEnumValN(ProfCorrelatorKind::Binary, "binary",
                           "Use binary to correlate")));
 static cl::opt<std::string> FuncNameFilter(
     "function",
@@ -757,11 +753,11 @@ static void overlapInput(const std::string &BaseFilename,
 }
 
 /// Load an input into a writer context.
-static Error
-loadInput(const WeightedFile &Input, SymbolRemapper *Remapper,
-          const InstrProfCorrelator *Correlator, const StringRef ProfiledBinary,
-          WriterContext *WC, const object::BuildIDFetcher *BIDFetcher = nullptr,
-          const ProfCorrelatorKind *BIDFetcherCorrelatorKind = nullptr) {
+static Error loadInput(
+    const WeightedFile &Input, SymbolRemapper *Remapper,
+    const InstrProfCorrelator *Correlator, const StringRef ProfiledBinary,
+    WriterContext *WC, const object::BuildIDFetcher *BIDFetcher = nullptr,
+    std::optional<ProfCorrelatorKind> BIDFetcherCorrelatorKind = std::nullopt) {
   std::unique_lock<std::mutex> CtxGuard{WC->Lock};
 
   // Copy the filename, because llvm::ThreadPool copied the input "const
@@ -860,11 +856,9 @@ loadInput(const WeightedFile &Input, SymbolRemapper *Remapper,
     ReaderWarning = {make_error<InstrProfError>(ErrCode, Msg), Filename};
   };
 
-  const ProfCorrelatorKind CorrelatorKind = BIDFetcherCorrelatorKind
-                                                ? *BIDFetcherCorrelatorKind
-                                                : ProfCorrelatorKind::NONE;
-  auto ReaderOrErr = InstrProfReader::create(Input.Filename, *FS, Correlator,
-                                             BIDFetcher, CorrelatorKind, Warn);
+  auto ReaderOrErr =
+      InstrProfReader::create(Input.Filename, *FS, Correlator, BIDFetcher,
+                              BIDFetcherCorrelatorKind, Warn);
   if (Error E = ReaderOrErr.takeError()) {
     // Skip the empty profiles by returning silently.
     auto [ErrCode, Msg] = InstrProfError::take(std::move(E));
@@ -1057,39 +1051,39 @@ static Error mergeInstrProfile(const WeightedFileVector &Inputs,
         "or -debug-file-directory");
   }
   std::string CorrelateFilename;
-  ProfCorrelatorKind CorrelateKind = ProfCorrelatorKind::NONE;
+  std::optional<ProfCorrelatorKind> CorrelateKind;
   if (!DebugInfoFilename.empty()) {
     CorrelateFilename = DebugInfoFilename;
-    CorrelateKind = ProfCorrelatorKind::DEBUG_INFO;
+    CorrelateKind = ProfCorrelatorKind::DebugInfo;
   } else if (!BinaryFilename.empty()) {
     CorrelateFilename = BinaryFilename;
-    CorrelateKind = ProfCorrelatorKind::BINARY;
+    CorrelateKind = ProfCorrelatorKind::Binary;
   }
 
   std::unique_ptr<InstrProfCorrelator> Correlator;
-  if (CorrelateKind != InstrProfCorrelator::NONE) {
-    if (auto Err = InstrProfCorrelator::get(CorrelateFilename, CorrelateKind)
+  if (CorrelateKind) {
+    if (auto Err = InstrProfCorrelator::get(CorrelateFilename, *CorrelateKind)
                        .moveInto(Correlator))
       return makeError(std::move(Err), CorrelateFilename);
     if (auto Err = Correlator->correlateProfileData(MaxDbgCorrelationWarnings))
       return makeError(std::move(Err), CorrelateFilename);
   }
 
-  ProfCorrelatorKind BIDFetcherCorrelateKind = ProfCorrelatorKind::NONE;
+  std::optional<ProfCorrelatorKind> BIDFetcherCorrelateKind;
   std::unique_ptr<object::BuildIDFetcher> BIDFetcher;
   if (DebugInfod) {
     llvm::HTTPClient::initialize();
     BIDFetcher = std::make_unique<DebuginfodFetcher>(DebugFileDirectory);
-    if (!BIDFetcherProfileCorrelate)
+    if (!BIDFetcherProfileCorrelate.getNumOccurrences())
       return makeError("Expected --correlate when --debuginfod is provided");
     BIDFetcherCorrelateKind = BIDFetcherProfileCorrelate;
   } else if (!DebugFileDirectory.empty()) {
     BIDFetcher = std::make_unique<object::BuildIDFetcher>(DebugFileDirectory);
-    if (!BIDFetcherProfileCorrelate)
+    if (!BIDFetcherProfileCorrelate.getNumOccurrences())
       return makeError("Expected --correlate when --debug-file-directory "
                        "is provided");
     BIDFetcherCorrelateKind = BIDFetcherProfileCorrelate;
-  } else if (BIDFetcherProfileCorrelate) {
+  } else if (BIDFetcherProfileCorrelate.getNumOccurrences()) {
     return makeError("Expected --debuginfod or --debug-file-directory when "
                      "--correlate is provided");
   }
@@ -1113,7 +1107,7 @@ static Error mergeInstrProfile(const WeightedFileVector &Inputs,
     for (const auto &Input : Inputs)
       if (Error E = loadInput(Input, Remapper, Correlator.get(), ProfiledBinary,
                               Contexts[0].get(), BIDFetcher.get(),
-                              &BIDFetcherCorrelateKind))
+                              BIDFetcherCorrelateKind))
         return E;
   } else {
     Error FatalError = Error::success();
@@ -1145,7 +1139,7 @@ static Error mergeInstrProfile(const WeightedFileVector &Inputs,
       if (hasFatalError())
         break;
       Async(loadInput, Input, Remapper, Correlator.get(), ProfiledBinary,
-            Contexts[Ctx].get(), BIDFetcher.get(), &BIDFetcherCorrelateKind);
+            Contexts[Ctx].get(), BIDFetcher.get(), BIDFetcherCorrelateKind);
       Ctx = (Ctx + 1) % NumThreads;
     }
     Pool.wait();
@@ -1713,6 +1707,7 @@ static Error mergeSampleProfile(const WeightedFileVector &Inputs,
   sampleprof::ProfileSymbolList WriterList;
   std::optional<bool> ProfileIsProbeBased;
   std::optional<bool> ProfileIsCS;
+  auto DataAccessProfData = std::make_unique<memprof::DataAccessProfData>();
   for (const auto &Input : Inputs) {
     auto FS = vfs::getRealFileSystem();
     auto ReaderOrErr = SampleProfileReader::create(Input.Filename, Context, *FS,
@@ -1769,6 +1764,10 @@ static Error mergeSampleProfile(const WeightedFileVector &Inputs,
       }
     }
 
+    if (std::unique_ptr<memprof::DataAccessProfData> DataProf =
+            Reader->takeDataAccessProfileData())
+      DataAccessProfData->merge(*DataProf, Input.Weight);
+
     if (!DropProfileSymbolList) {
       std::unique_ptr<sampleprof::ProfileSymbolList> ReaderList =
           Reader->getProfileSymbolList();
@@ -1818,6 +1817,14 @@ static Error mergeSampleProfile(const WeightedFileVector &Inputs,
   auto Buffer = std::move(*BufferOrErr);
   handleExtBinaryWriter(*Writer, OutputFormat, Buffer.get(), WriterList,
                         CompressAllSections, UseMD5, GenPartialProfile);
+
+  if (!DataAccessProfData->empty()) {
+    if (OutputFormat == PF_Text || OutputFormat == PF_Ext_Binary)
+      Writer->setDataAccessProfData(std::move(DataAccessProfData));
+    else
+      warn("data access profiles are not supported by the output format and "
+           "will be dropped");
+  }
 
   // If OutputSizeLimit is 0 (default), it is the same as write().
   if (std::error_code EC =
@@ -3517,7 +3524,7 @@ static Error showDebugInfoCorrelation(const std::string &Filename,
     return makeError("JSON output is not supported for debug info correlation");
   std::unique_ptr<InstrProfCorrelator> Correlator;
   if (auto Err =
-          InstrProfCorrelator::get(Filename, InstrProfCorrelator::DEBUG_INFO)
+          InstrProfCorrelator::get(Filename, ProfCorrelatorKind::DebugInfo)
               .moveInto(Correlator))
     return makeError(std::move(Err), Filename);
   if (SFormat == ShowFormat::Yaml) {
@@ -3615,7 +3622,7 @@ static Error order_main() {
       IdToPageNumber[Node.Id] = IdToPageNumber.size() / 32;
 
     SmallSet<unsigned, 0> TouchedPages;
-    unsigned Area = 0;
+    uint64_t Area = 0;
     for (auto &Trace : TestTraces) {
       for (auto Id : Trace.FunctionNameRefs) {
         auto It = IdToPageNumber.find(Id);
@@ -3626,7 +3633,8 @@ static Error order_main() {
       }
       TouchedPages.clear();
     }
-    OS << "# Total area under the page fault curve: " << (float)Area << "\n";
+    OS << "# Average area under the page fault curve: "
+       << (float)Area / TestTraces.size() << "\n";
   }
   OS << "# Warning: Mach-O may prefix symbols with \"_\" depending on the "
         "linkage and this output does not take that into account. Some "

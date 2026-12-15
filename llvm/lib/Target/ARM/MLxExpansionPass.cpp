@@ -22,17 +22,11 @@
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 using namespace llvm;
 
 #define DEBUG_TYPE "mlx-expansion"
-
-static cl::opt<bool>
-ForceExpand("expand-all-fp-mlx", cl::init(false), cl::Hidden);
-static cl::opt<unsigned>
-ExpandLimit("expand-limit", cl::init(~0U), cl::Hidden);
 
 STATISTIC(NumExpand, "Number of fp MLA / MLS instructions expanded");
 
@@ -214,10 +208,11 @@ static bool isFpMulInstruction(unsigned Opcode) {
 }
 
 bool MLxExpansion::FindMLxHazard(MachineInstr *MI) {
-  if (NumExpand >= ExpandLimit)
+  const ARMOptions &CLOpts = TII->getSubtarget().getCLOpts();
+  if (NumExpand >= CLOpts.expand_limit)
     return false;
 
-  if (ForceExpand)
+  if (CLOpts.expand_all_fp_mlx)
     return true;
 
   MachineInstr *DefMI = getAccDefMI(MI);
@@ -301,13 +296,10 @@ MLxExpansion::ExpandFPMLxInstruction(MachineBasicBlock &MBB, MachineInstr *MI,
   MIB = BuildMI(MBB, MI, MI->getDebugLoc(), MCID2)
     .addReg(DstReg, getDefRegState(true) | getDeadRegState(DstDead));
 
-  if (NegAcc) {
-    bool AccKill = MRI->hasOneNonDBGUse(AccReg);
-    MIB.addReg(TmpReg, getKillRegState(true))
-       .addReg(AccReg, getKillRegState(AccKill));
-  } else {
-    MIB.addReg(AccReg).addReg(TmpReg, getKillRegState(true));
-  }
+  if (NegAcc)
+    MIB.addReg(TmpReg).addReg(AccReg);
+  else
+    MIB.addReg(AccReg).addReg(TmpReg);
   MIB.addImm(Pred).addReg(PredReg);
 
   LLVM_DEBUG({
@@ -337,7 +329,8 @@ bool MLxExpansion::ExpandFPMLxInstructions(MachineBasicBlock &MBB) {
   while (MII != E) {
     MachineInstr *MI = &*MII++;
 
-    if (MI->isPosition() || MI->isImplicitDef() || MI->isCopy())
+    if (MI->isDebugInstr() || MI->isPosition() || MI->isImplicitDef() ||
+        MI->isCopy())
       continue;
 
     const MCInstrDesc &MCID = MI->getDesc();

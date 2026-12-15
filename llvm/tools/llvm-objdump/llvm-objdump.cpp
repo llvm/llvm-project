@@ -68,6 +68,7 @@
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Format.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Support/StringSaver.h"
@@ -79,7 +80,6 @@
 #include "llvm/TargetParser/RISCVISAInfo.h"
 #include "llvm/TargetParser/Triple.h"
 #include <algorithm>
-#include <cctype>
 #include <cstring>
 #include <optional>
 #include <set>
@@ -288,6 +288,7 @@ std::string objdump::MCPU;
 std::vector<std::string> objdump::MAttrs;
 bool objdump::ShowRawInsn;
 bool objdump::LeadingAddr;
+cl::LibraryOptionsContext objdump::LibraryOptions;
 static bool Offloading;
 static bool RawClangAST;
 bool objdump::Relocations;
@@ -1147,6 +1148,7 @@ DisassemblerTarget::DisassemblerTarget(const Target *TheTarget, ObjectFile &Obj,
     reportError(Obj.getFileName(), "no register info for target " + TripleName);
 
   // Set up disassembler.
+  Options.LibraryOptions = &LibraryOptions;
   AsmInfo.reset(TheTarget->createMCAsmInfo(*RegisterInfo, TheTriple, Options));
   if (!AsmInfo)
     reportError(Obj.getFileName(), "no assembly info for target " + TripleName);
@@ -1367,7 +1369,8 @@ static void addPltEntries(const MCSubtargetInfo &STI, const ObjectFile &Obj,
 // Normally the disassembly output will skip blocks of zeroes. This function
 // returns the number of zero bytes that can be skipped when dumping the
 // disassembly of the instructions in Buf.
-static size_t countSkippableZeroBytes(ArrayRef<uint8_t> Buf) {
+static size_t countSkippableZeroBytes(ArrayRef<uint8_t> Buf,
+                                      unsigned MinInstAlignment) {
   // Find the number of leading zeroes.
   size_t N = 0;
   while (N < Buf.size() && !Buf[N])
@@ -1378,9 +1381,11 @@ static size_t countSkippableZeroBytes(ArrayRef<uint8_t> Buf) {
   if (N < 8)
     return 0;
 
-  // We skip zeroes in multiples of 4 because do not want to truncate an
-  // instruction if it starts with a zero byte.
-  return N & ~0x3;
+  // We skip zeroes in multiples of at least 4, to avoid truncating
+  // instructions that start with a zero byte.
+  // For targets with a higher minimum instruction length, we instead
+  // skip multiples of that length.
+  return alignDown(N, std::max(4U, MinInstAlignment));
 }
 
 // Returns a map from sections to their relocations.
@@ -2021,6 +2026,10 @@ disassembleObject(ObjectFile &Obj, const ObjectFile &DbgObj,
           });
       if (Sec != SectionAddresses.begin()) {
         --Sec;
+        // The export RVA has a mode indicator on the address.
+        if (COFFObj->getMachine() == COFF::IMAGE_FILE_MACHINE_ARMNT &&
+            Sec->second.isText())
+          VA &= ~1ULL;
         AllSymbols[Sec->second].emplace_back(VA, Name, ELF::STT_NOTYPE);
       } else
         AbsoluteSymbols.emplace_back(VA, Name, ELF::STT_NOTYPE);
@@ -2487,8 +2496,9 @@ disassembleObject(ObjectFile &Obj, const ObjectFile &DbgObj,
             MaxOffset = std::min(RelCur->getOffset() - RelAdjustment - Index,
                                  MaxOffset);
 
-          if (size_t N =
-                  countSkippableZeroBytes(Bytes.slice(Index, MaxOffset))) {
+          if (size_t N = countSkippableZeroBytes(
+                  Bytes.slice(Index, MaxOffset),
+                  DT->Context->getAsmInfo().getMinInstAlignment())) {
             FOS << "\t\t..." << '\n';
             Index += N;
             continue;
@@ -3961,7 +3971,7 @@ static void parseObjdumpOptions(const llvm::opt::InputArgList &InputArgs) {
   if (AsmSyntax)
     Args.push_back(AsmSyntax);
   if (Args.size() > 1)
-    llvm::cl::ParseCommandLineOptions(Args.size(), Args.data());
+    cl::parseCommandLineOptions(LibraryOptions, Args);
 
   // Look up any provided build IDs, then append them to the input filenames.
   for (const opt::Arg *A : InputArgs.filtered(OBJDUMP_build_id)) {

@@ -1,9 +1,9 @@
 set(LLVM_TARGET_DEFINITIONS LLGSOptions.td)
-tablegen(LLVM LLGSOptions.inc -gen-opt-parser-defs)
+llvm_tablegen(LLGSOptions.inc -gen-opt-parser-defs)
 add_public_tablegen_target(LLGSOptionsTableGen)
 
 set(LLVM_TARGET_DEFINITIONS PlatformOptions.td)
-tablegen(LLVM PlatformOptions.inc -gen-opt-parser-defs)
+llvm_tablegen(PlatformOptions.inc -gen-opt-parser-defs)
 add_public_tablegen_target(PlatformOptionsTableGen)
 
 set(LLDB_PLUGINS)
@@ -22,6 +22,10 @@ endif()
 
 if(CMAKE_SYSTEM_NAME MATCHES "NetBSD")
   list(APPEND LLDB_PLUGINS lldbPluginProcessNetBSD)
+endif()
+
+if(CMAKE_SYSTEM_NAME MATCHES "OpenBSD")
+  list(APPEND LLDB_PLUGINS lldbPluginProcessOpenBSD)
 endif()
 
 if(CMAKE_SYSTEM_NAME MATCHES "Darwin")
