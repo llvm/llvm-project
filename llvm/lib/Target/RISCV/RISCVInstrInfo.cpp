@@ -987,41 +987,66 @@ static std::optional<MachineInstrBuilder> beginPredicatedLoadFold(
 
   Invert = Ops[0] == 1;
   const MachineOperand &FalseOp = MI.getOperand(Invert ? 2 : 1);
-  Register DestReg = MI.getOperand(0).getReg();
-  Register FalseReg = FalseOp.getReg();
+  const MachineOperand &DestOp = MI.getOperand(0);
+  using RegSubRegPair = TargetInstrInfo::RegSubRegPair;
+  RegSubRegPair Dest(DestOp.getReg(), DestOp.getSubReg());
+  RegSubRegPair False(FalseOp.getReg(), FalseOp.getSubReg());
 
   // The predicated load ties operand 0 (destination) to operand 1 (preserved
-  // value). Check DestReg and FalseReg against those operand classes. Virtual
-  // registers can be narrowed to the required class while physical registers
-  // must already belong to them.
+  // value). Check each register view against its operand class, accounting for
+  // subregisters in both the class check and the tie.
   const MCInstrDesc &PredDesc = TII.get(PredOpc);
   const TargetRegisterInfo *TRI = MRI.getTargetRegisterInfo();
-  auto isCompatibleOperand = [&](Register Reg, unsigned OpIdx) {
+  auto getPhysicalReg = [&](RegSubRegPair Reg) {
+    MCRegister PhysReg = Reg.Reg.asMCReg();
+    return Reg.SubReg ? TRI->getSubReg(PhysReg, Reg.SubReg) : PhysReg;
+  };
+  auto getCompatibleRegClass =
+      [&](RegSubRegPair Reg, unsigned OpIdx) -> const TargetRegisterClass * {
     const TargetRegisterClass *RC =
         TRI->getRegClass(PredDesc.operands()[OpIdx].RegClass);
-    return Reg.isVirtual() ? MRI.constrainRegClass(Reg, RC) != nullptr
-                           : RC->contains(Reg);
+    if (Reg.Reg.isVirtual())
+      return Reg.SubReg ? TRI->getMatchingSuperRegClass(
+                              MRI.getRegClass(Reg.Reg), RC, Reg.SubReg)
+                        : TRI->getCommonSubClass(MRI.getRegClass(Reg.Reg), RC);
+
+    MCRegister PhysReg = getPhysicalReg(Reg);
+    return PhysReg && RC->contains(PhysReg) ? RC : nullptr;
   };
 
-  if (!isCompatibleOperand(DestReg, 0) || !isCompatibleOperand(FalseReg, 1))
+  const TargetRegisterClass *DestRC = getCompatibleRegClass(Dest, 0);
+  const TargetRegisterClass *FalseRC = getCompatibleRegClass(False, 1);
+  if (!DestRC || !FalseRC)
     return std::nullopt;
 
   // Two distinct physical registers are fixed and the allocator cannot coalesce
   // them to satisfy the tie.
-  if (DestReg.isPhysical() && FalseReg.isPhysical() && DestReg != FalseReg)
+  if (Dest.Reg.isPhysical() && False.Reg.isPhysical() &&
+      getPhysicalReg(Dest) != getPhysicalReg(False))
     return std::nullopt;
 
-  // The tied virtual registers must have a common class so allocation can
-  // assign both operands to the same physical register.
-  if (FalseReg.isVirtual() && DestReg.isVirtual()) {
-    const TargetRegisterClass *PreviousClass = MRI.getRegClass(FalseReg);
-    if (!MRI.constrainRegClass(DestReg, PreviousClass))
+  if (Dest.Reg == False.Reg && Dest.SubReg != False.SubReg)
+    return std::nullopt;
+
+  // The tied virtual register views must have a common class so allocation can
+  // assign them to the same physical register.
+  if (Dest.Reg != False.Reg && False.Reg.isVirtual() && Dest.Reg.isVirtual()) {
+    // findCommonRegClass may return a superregister class when either operand
+    // has a subregister index. That class cannot constrain both registers: one
+    // may be a scalar and the other a register pair.
+    if (!TRI->findCommonRegClass(DestRC, Dest.SubReg, FalseRC, False.SubReg))
       return std::nullopt;
   }
 
-  MachineInstrBuilder NewMI = BuildMI(
-      *MI.getParent(), InsertPt, MI.getDebugLoc(), TII.get(PredOpc), DestReg);
+  // Commit the operand constraints only after validating the fold.
+  if (Dest.Reg.isVirtual())
+    MRI.setRegClass(Dest.Reg, DestRC);
+  if (False.Reg.isVirtual())
+    MRI.setRegClass(False.Reg, FalseRC);
 
+  MachineInstrBuilder NewMI =
+      BuildMI(*MI.getParent(), InsertPt, MI.getDebugLoc(), TII.get(PredOpc));
+  NewMI.add(DestOp);
   NewMI.add(FalseOp);
   return NewMI;
 }

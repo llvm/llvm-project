@@ -3,8 +3,8 @@
 # RUN:   -mattr=+short-forward-branch-ialu,+short-forward-branch-iload \
 # RUN:   -run-pass=greedy %s -o - | FileCheck %s
 # A 64-bit select can use a GPR pair on RV32. The greedy register allocator
-# must keep the spilled scalar reload separate from the tied pair
-# destination's conditional move.
+# must preserve the destination subregister when folding the spilled scalar
+# reload into the conditional move.
 
 --- |
   ; ModuleID = 'sfb-spill-load-fold-rv32-pair.mir'
@@ -155,8 +155,7 @@ body:             |
   ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   undef [[COPY7:%[0-9]+]].sub_gpr_odd:gprpairnox0 = COPY $x0
-  ; CHECK-NEXT:   [[LW:%[0-9]+]]:gpr = LW %stack.0, 0 :: (load (s32) from %stack.0)
-  ; CHECK-NEXT:   [[COPY7:%[0-9]+]].sub_gpr_odd:gprpairnox0 = PseudoCCMOVGPR [[COPY7]].sub_gpr_odd, [[LW]], 14203, [[ANDI]], [[COPY7]].sub_gpr_odd
+  ; CHECK-NEXT:   [[COPY7:%[0-9]+]].sub_gpr_odd:gprpairnox0 = PseudoCCLW [[COPY7]].sub_gpr_odd, %stack.0, 0, 14203, [[ANDI]], [[COPY7]].sub_gpr_odd :: (load (s32) from %stack.0)
   ; CHECK-NEXT:   [[COPY7:%[0-9]+]].sub_gpr_even:gprpairnox0 = COPY $x0
   ; CHECK-NEXT:   [[COPY7:%[0-9]+]].sub_gpr_even:gprpairnox0 = PseudoCCMOVGPR [[COPY7]].sub_gpr_even, [[COPY5]], 14203, [[ANDI]], [[COPY7]].sub_gpr_even
   ; CHECK-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def dead $x2, implicit $x2
