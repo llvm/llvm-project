@@ -1793,7 +1793,7 @@ define float @fmul_neg_square_nsz__no_zero__ftz_ieee(float noundef nofpclass(zer
 }
 
 define float @fmul_neg_square_nsz__no_zero_sub__ieee_dynamic(float noundef nofpclass(zero sub) %arg) denormal_fpenv(ieee|dynamic) {
-; CHECK-LABEL: define noundef nofpclass(pinf psub pnorm) float @fmul_neg_square_nsz__no_zero_sub__ieee_dynamic(
+; CHECK-LABEL: define noundef nofpclass(pinf pzero psub pnorm) float @fmul_neg_square_nsz__no_zero_sub__ieee_dynamic(
 ; CHECK-SAME: float noundef nofpclass(zero sub) [[ARG:%.*]]) #[[ATTR4]] {
 ; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
 ; CHECK-NEXT:    [[MUL:%.*]] = fmul nsz float [[NEG]], [[ARG]]
