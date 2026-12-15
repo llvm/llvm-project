@@ -24,8 +24,6 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
   }
 }
 
-// CHECK: %struct.[[$TASK_TYPE:[^ ]+]] = type { %struct.kmp_task_ompbuilder_t, %struct.[[$PRIVATES:[^ ]+]] }
-// CHECK: %struct.[[$PRIVATES]] = type { [5 x ptr], [5 x ptr], [3 x %struct.descriptor_dim], [2 x %struct.descriptor_dim] }
 // CHECK: @.offload_sizes = {{.*}}[5 x i64] [i64 4, i64 3, i64 8, i64 2, i64 4]
 // CHECK: @.offload_maptypes = {{.*}}[5 x i64] [i64 1, i64 17592186044417, i64 1, i64 17592186044418, i64 2]
 // CHECK-LABEL: define void @deferred_update(
@@ -35,18 +33,18 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK: %[[DESC1:.*]] = alloca [2 x %struct.descriptor_dim]
 // CHECK: store ptr %[[DESC1]],
 // CHECK: %[[TASK:.*]] = call ptr @__kmpc_omp_target_task_alloc({{.*}}i64 240, i64 0, ptr @[[PROXY:[^,]+]], i64 -1)
-// CHECK: %[[PRIVATE_DATA:.*]] = getelementptr inbounds nuw %struct.[[$TASK_TYPE]], ptr %[[TASK]], i32 0, i32 1
-// CHECK: %[[PRIVATE_BASES:.*]] = getelementptr inbounds nuw %struct.[[$PRIVATES]], ptr %[[PRIVATE_DATA]], i32 0, i32 0
+// CHECK: %[[PRIVATE_DATA:.*]] = getelementptr inbounds nuw i8, ptr %[[TASK]], i64 40
+// CHECK: %[[PRIVATE_BASES:.*]] = getelementptr inbounds nuw i8, ptr %[[PRIVATE_DATA]], i64 0
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[PRIVATE_BASES]], ptr align 1 %[[BASES]], i64 40, i1 false)
-// CHECK: %[[PRIVATE_POINTERS:.*]] = getelementptr inbounds nuw %struct.[[$PRIVATES]], ptr %[[PRIVATE_DATA]], i32 0, i32 1
+// CHECK: %[[PRIVATE_POINTERS:.*]] = getelementptr inbounds nuw i8, ptr %[[PRIVATE_DATA]], i64 40
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[PRIVATE_POINTERS]], ptr align 1 %[[POINTERS]], i64 40, i1 false)
-// CHECK: %[[PRIVATE_DESC0:.*]] = getelementptr inbounds nuw %struct.[[$PRIVATES]], ptr %[[PRIVATE_DATA]], i32 0, i32 2
+// CHECK: %[[PRIVATE_DESC0:.*]] = getelementptr inbounds nuw i8, ptr %[[PRIVATE_DATA]], i64 80
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[PRIVATE_DESC0]], ptr align 8 %[[DESC0]], i64 72, i1 false)
-// CHECK: %[[ENTRY1:.*]] = getelementptr inbounds [5 x ptr], ptr %[[PRIVATE_POINTERS]], i32 0, i32 1
+// CHECK: %[[ENTRY1:.*]] = getelementptr inbounds i8, ptr %[[PRIVATE_POINTERS]], i64 8
 // CHECK-NEXT: store ptr %[[PRIVATE_DESC0]], ptr %[[ENTRY1]]
-// CHECK: %[[PRIVATE_DESC1:.*]] = getelementptr inbounds nuw %struct.[[$PRIVATES]], ptr %[[PRIVATE_DATA]], i32 0, i32 3
+// CHECK: %[[PRIVATE_DESC1:.*]] = getelementptr inbounds nuw i8, ptr %[[PRIVATE_DATA]], i64 152
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[PRIVATE_DESC1]], ptr align 8 %[[DESC1]], i64 48, i1 false)
-// CHECK: %[[ENTRY3:.*]] = getelementptr inbounds [5 x ptr], ptr %[[PRIVATE_POINTERS]], i32 0, i32 3
+// CHECK: %[[ENTRY3:.*]] = getelementptr inbounds i8, ptr %[[PRIVATE_POINTERS]], i64 24
 // CHECK-NEXT: store ptr %[[PRIVATE_DESC1]], ptr %[[ENTRY3]]
 // CHECK: call i32 @__kmpc_omp_task({{.*}}ptr %[[TASK]])
 // CHECK: ret void
@@ -55,9 +53,9 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK: call void @__tgt_target_data_update_nowait_mapper({{.*}}i64 -1, i32 5, ptr %[[WORKER_BASES]], ptr %[[WORKER_POINTERS]], ptr @.offload_sizes, ptr @.offload_maptypes,
 // CHECK: ret void
 // CHECK: define internal void @[[PROXY]](i32 %[[TID:.*]], ptr %[[TASK_ARG:.*]]) {
-// CHECK: %[[PROXY_PRIVATE_DATA:.*]] = getelementptr inbounds nuw %struct.[[$TASK_TYPE]], ptr %[[TASK_ARG]], i32 0, i32 1
-// CHECK: %[[PROXY_BASES:.*]] = getelementptr inbounds nuw %struct.[[$PRIVATES]], ptr %[[PROXY_PRIVATE_DATA]], i32 0, i32 0
-// CHECK: %[[PROXY_POINTERS:.*]] = getelementptr inbounds nuw %struct.[[$PRIVATES]], ptr %[[PROXY_PRIVATE_DATA]], i32 0, i32 1
+// CHECK: %[[PROXY_PRIVATE_DATA:.*]] = getelementptr inbounds nuw i8, ptr %[[TASK_ARG]], i64 40
+// CHECK: %[[PROXY_BASES:.*]] = getelementptr inbounds nuw i8, ptr %[[PROXY_PRIVATE_DATA]], i64 0
+// CHECK: %[[PROXY_POINTERS:.*]] = getelementptr inbounds nuw i8, ptr %[[PROXY_PRIVATE_DATA]], i64 40
 // CHECK: call void @[[WORKER]](i32 %[[TID]], ptr %[[PROXY_BASES]], ptr %[[PROXY_POINTERS]])
 // CHECK: ret void
 
@@ -86,8 +84,8 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK: %[[SYNC_DESC:.*]] = alloca [2 x %struct.descriptor_dim]
 // CHECK-NOT: @__kmpc
 // CHECK-NOT: @llvm.memcpy
-// CHECK: getelementptr inbounds [2 x %struct.descriptor_dim], ptr %[[SYNC_DESC]], i64 0, i64 1
-// CHECK: %[[SYNC_ENTRY:.*]] = getelementptr inbounds [1 x ptr], ptr %[[SYNC_POINTERS]], i32 0, i32 0
+// CHECK: getelementptr inbounds i8, ptr %[[SYNC_DESC]], i64 24
+// CHECK: %[[SYNC_ENTRY:.*]] = getelementptr inbounds i8, ptr %[[SYNC_POINTERS]], i64 0
 // CHECK-NEXT: store ptr %[[SYNC_DESC]], ptr %[[SYNC_ENTRY]]
 // CHECK-NOT: @__kmpc
 // CHECK-NOT: @llvm.memcpy

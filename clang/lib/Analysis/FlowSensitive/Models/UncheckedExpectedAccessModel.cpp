@@ -179,11 +179,6 @@ auto expectedErrorAssignment() {
                              hasArgument(1, hasUnexpectedType()));
 }
 
-auto stdForwardCall() {
-  return callExpr(callee(functionDecl(hasName("std::forward"))),
-                  argumentCountIs(1), hasArgument(0, hasExpectedType()));
-}
-
 auto isCallReturningExpected() { return callExpr(hasExpectedType()); }
 
 /// Ensures that `E` is mapped to a `BoolValue` and returns its formula.
@@ -376,12 +371,6 @@ void transferErrorAssignment(const CXXOperatorCallExpr *E,
   assignExpected(*E, State.Env.getBoolLiteralValue(false), State.Env);
 }
 
-void transferStdForwardCall(const CallExpr *E, const MatchFinder::MatchResult &,
-                            LatticeTransferState &State) {
-  if (StorageLocation *Loc = State.Env.getStorageLocation(*E->getArg(0)))
-    State.Env.setStorageLocation(*E, *Loc);
-}
-
 void transferCallReturningExpected(const CallExpr *E,
                                    const MatchFinder::MatchResult &,
                                    LatticeTransferState &State) {
@@ -442,8 +431,6 @@ auto buildTransferMatchSwitch() {
       // expected::operator= (value)
       .CaseOfCFGStmt<CXXOperatorCallExpr>(expectedAssignment(),
                                           transferValueAssignment)
-      // std::forward
-      .CaseOfCFGStmt<CallExpr>(stdForwardCall(), transferStdForwardCall)
       // other cases of returning expected
       .CaseOfCFGStmt<CallExpr>(isCallReturningExpected(),
                                transferCallReturningExpected)

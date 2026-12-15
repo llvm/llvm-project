@@ -22,6 +22,7 @@
 #include "lldb/Target/RegisterContext.h"
 #include "lldb/Target/StopInfo.h"
 #include "lldb/Target/ThreadList.h"
+#include "lldb/Target/UnixSignals.h"
 #include "lldb/Utility/DataBufferHeap.h"
 #include "lldb/Utility/DataExtractor.h"
 #include "lldb/Utility/LLDBLog.h"
@@ -721,8 +722,18 @@ Status MinidumpFileBuilder::AddExceptions() {
 
     RegisterContextSP reg_ctx_sp(thread_sp->GetRegisterContext());
     Exception exp_record = {};
+    // Linux readers take ExceptionCode as a signal number. A stop that has
+    // none, such as a breakpoint, records the SIGTRAP that raised it.
+    const StopReason stop_reason = stop_info_sp->GetStopReason();
+    uint64_t exception_code = stop_info_sp->GetValue();
+    if (stop_reason != eStopReasonSignal &&
+        stop_reason != eStopReasonInterrupt &&
+        m_process_sp->GetTarget().GetArchitecture().GetTriple().getOS() ==
+            llvm::Triple::Linux)
+      exception_code =
+          m_process_sp->GetUnixSignals()->GetSignalNumberFromName("SIGTRAP");
     exp_record.ExceptionCode =
-        static_cast<llvm::support::ulittle32_t>(stop_info_sp->GetValue());
+        static_cast<llvm::support::ulittle32_t>(exception_code);
     exp_record.ExceptionFlags =
         static_cast<llvm::support::ulittle32_t>(Exception::LLDB_FLAG);
     exp_record.ExceptionRecord = static_cast<llvm::support::ulittle64_t>(0);

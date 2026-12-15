@@ -2150,6 +2150,42 @@ RISCVFrameLowering::getDwarfFrameBase(const MachineFunction &MF) const {
   return FrameBase;
 }
 
+// Return true if an interrupt handler needs a scratch GPR saved because SP
+// adjustments should not spill via the register scavenger.
+static bool interruptNeedsScratchGPR(const MachineFunction &MF,
+                                     const BitVector &SavedRegs) {
+  if (!MF.getFunction().hasFnAttribute("interrupt"))
+    return false;
+
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  bool SavesVectorReg = false;
+  for (MCRegister Reg : SavedRegs.set_bits()) {
+    // Skip if an unreserved GPR is already saved.
+    if (RISCV::GPRRegClass.contains(Reg) && !MRI.isReserved(Reg))
+      return false;
+    if (RISCV::VRRegClass.contains(Reg))
+      SavesVectorReg = true;
+  }
+
+  // Saving a vector register requires a vlenb-based SP adjustment.
+  if (SavesVectorReg)
+    return true;
+
+  // A large frame may need a scratch GPR for SP adjustments. Use the same
+  // 11-bit estimate as processFunctionBeforeFrameFinalized.
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+  if (!isInt<11>(MFI.estimateStackSize(MF)))
+    return true;
+
+  // Scalable vector objects on the stack also need a vlenb-based SP adjustment.
+  for (int FI = 0, E = MFI.getObjectIndexEnd(); FI != E; ++FI)
+    if (!MFI.isDeadObjectIndex(FI) &&
+        MFI.getStackID(FI) == TargetStackID::ScalableVector)
+      return true;
+
+  return false;
+}
+
 void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
                                               BitVector &SavedRegs,
                                               RegScavenger *RS) const {
@@ -2194,9 +2230,11 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
     SavedRegs.set(RISCVABI::getBPReg());
 
   auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
-  // X5 is used as a temporary for saving and restoring interrupt CSRs.
+  // X5 is used as a scratch register for saving and restoring interrupt CSRs
+  // and for interrupt handlers that have no other usable GPR.
   if (RVFI->isSiFivePreemptibleInterrupt(MF) ||
-      RVFI->isACLICPreemptibleInterrupt(MF))
+      RVFI->isACLICPreemptibleInterrupt(MF) ||
+      interruptNeedsScratchGPR(MF, SavedRegs))
     SavedRegs.set(RISCV::X5);
 
   // When using cm.push/pop we must save X27 if we save X26.
