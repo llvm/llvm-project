@@ -1973,9 +1973,8 @@ bool IndVarSimplify::predicateLoopExits(Loop *L, SCEVExpander &Rewriter) {
   //    unrolling will likely reduce the cost of the otherwise loop varying
   //    check.
   SmallVector<const SCEV *> Exprs = {ExactBTC};
-  append_range(Exprs, map_range(ExitingBlocks, [&](BasicBlock *ExitingBB) {
-                 return SE->getExitCount(L, ExitingBB);
-               }));
+  for (BasicBlock *ExitingBB : ExitingBlocks)
+    Exprs.push_back(SE->getExitCount(L, ExitingBB));
   Instruction *InsertPt = findOutermostInvariantInsertPt(L, Exprs, Rewriter);
   Rewriter.setInsertPoint(InsertPt);
   IRBuilder<> B(InsertPt);
