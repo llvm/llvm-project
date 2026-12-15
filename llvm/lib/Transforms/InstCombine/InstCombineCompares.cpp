@@ -9667,7 +9667,12 @@ Instruction *InstCombinerImpl::visitFCmpInst(FCmpInst &I) {
       X->getType() == Y->getType())
     return new FCmpInst(Pred, X, Y, "", &I);
 
-  if (match(Op0, m_FPExt(m_Value(X)))) {
+  // Removing an fpext requires it to preserve the values being compared.
+  // For example, extending x86_fp80 to ppc_fp128 can overflow to infinity.
+  if (match(Op0, m_FPExt(m_Value(X))) &&
+      APFloat::isLosslesslyConvertibleTo(
+          X->getType()->getScalarType()->getFltSemantics(),
+          OpType->getScalarType()->getFltSemantics(), /*IgnoreNaNs=*/true)) {
     // fcmp (fpext X), (fpext Y) -> fcmp X, Y
     if (match(Op1, m_FPExt(m_Value(Y))) && X->getType() == Y->getType())
       return new FCmpInst(Pred, X, Y, "", &I);

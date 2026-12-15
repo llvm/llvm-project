@@ -96,6 +96,32 @@ define i1 @fpext_ppc_fp128_from_x86_fp80(x86_fp80 %x) {
   ret i1 %cmp
 }
 
+; 2^16000 is finite in x86_fp80 but overflows to infinity in ppc_fp128.
+define i1 @fpext_ppc_fp128_from_x86_fp80_overflow(x86_fp80 %x) {
+; CHECK-LABEL: @fpext_ppc_fp128_from_x86_fp80_overflow(
+; CHECK-NEXT:    [[EXT:%.*]] = fpext x86_fp80 [[X:%.*]] to ppc_fp128
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq ppc_fp128 [[EXT]], +inf
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %ext = fpext x86_fp80 %x to ppc_fp128
+  %c = fpext x86_fp80 0x1.0p16000 to ppc_fp128
+  %cmp = fcmp oeq ppc_fp128 %ext, %c
+  ret i1 %cmp
+}
+
+define i1 @fpext_fpext_ppc_fp128_from_x86_fp80(x86_fp80 %x, x86_fp80 %y) {
+; CHECK-LABEL: @fpext_fpext_ppc_fp128_from_x86_fp80(
+; CHECK-NEXT:    [[EXT1:%.*]] = fpext x86_fp80 [[X:%.*]] to ppc_fp128
+; CHECK-NEXT:    [[EXT2:%.*]] = fpext x86_fp80 [[Y:%.*]] to ppc_fp128
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq ppc_fp128 [[EXT1]], [[EXT2]]
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %ext1 = fpext x86_fp80 %x to ppc_fp128
+  %ext2 = fpext x86_fp80 %y to ppc_fp128
+  %cmp = fcmp oeq ppc_fp128 %ext1, %ext2
+  ret i1 %cmp
+}
+
 define i1 @fpext_constant_denorm(float %a) {
 ; CHECK-LABEL: @fpext_constant_denorm(
 ; CHECK-NEXT:    [[EXT:%.*]] = fpext float [[A:%.*]] to double
