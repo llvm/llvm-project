@@ -1141,7 +1141,7 @@ void PromoteMem2Reg::ComputeLiveInBlocks(
     SmallPtrSetImpl<BasicBlock *> &LiveInBlocks, LargeBlockInfo &LBI) {
   // To determine liveness, we must iterate through the predecessors of blocks
   // where the def is live.  Blocks are added to the worklist if we need to
-  // check their predecessors.  Start with all the using blocks.
+  // check their predecessors.
   SmallVector<BasicBlock *, 64> LiveInBlockWorklist;
 
   // If any of the using blocks is also a definition block, check to see if the
