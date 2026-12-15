@@ -1842,7 +1842,9 @@ LoweringPreparePass::getOrCreateThreadLocalWrapper(CIRBaseBuilderTy &builder,
     return existingWrapperIter->second;
 
   // type is ptr-to-global-type(void);
-  auto funcType = cir::FuncType::get({}, builder.getPointerTo(op.getSymType()));
+  auto funcType = cir::FuncType::get(
+      {},
+      builder.getPointerTo(op.getSymType(), op.getTlsRefs()->getAddrSpace()));
   cir::FuncOp func =
       cir::FuncOp::create(builder, op.getLoc(), wrapperName, funcType);
 

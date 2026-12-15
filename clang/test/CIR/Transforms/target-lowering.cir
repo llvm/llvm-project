@@ -4,6 +4,7 @@
 
 module attributes {cir.triple = "amdgpu-amd-amdhsa"} {
   cir.global external lang_address_space(offload_global) @g = #cir.int<0> : !s32i align(4)
+  cir.global external tls_model = tls_dyn tls_refs = <"_ZTW2tl", "_ZTH2tl", addr_space = lang_address_space(offload_global)> target_address_space(1) @tl = #cir.int<0> : !s32i align(4)
 
   cir.func @f(%arg0: !cir.ptr<!s32i, lang_address_space(offload_local)>) {
     %0 = cir.alloca "p" align(4) init : !cir.ptr<!cir.ptr<!s32i, lang_address_space(offload_local)>, lang_address_space(offload_private)>
@@ -14,6 +15,7 @@ module attributes {cir.triple = "amdgpu-amd-amdhsa"} {
 }
 
 // CHECK: cir.global external target_address_space(1) @g = #cir.int<0> : !s32i align(4)
+// CHECK: cir.global external tls_model = tls_dyn tls_refs = <"_ZTW2tl", "_ZTH2tl", addr_space = target_address_space(1)> target_address_space(1) @tl = #cir.int<0> : !s32i align(4)
 // CHECK: cir.func @f(%[[ARG:.*]]: !cir.ptr<!s32i, target_address_space(3)>)
 // CHECK:   %[[P:.*]] = cir.alloca "p" align(4) init : !cir.ptr<!cir.ptr<!s32i, target_address_space(3)>, target_address_space(5)>
 // CHECK:   cir.store %[[ARG]], %[[P]] : !cir.ptr<!s32i, target_address_space(3)>, !cir.ptr<!cir.ptr<!s32i, target_address_space(3)>, target_address_space(5)>

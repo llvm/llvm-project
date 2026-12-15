@@ -67,12 +67,6 @@ void CIRGenModule::setGlobalTlsReferences(const VarDecl &vd,
   if (vd.getTLSKind() != VarDecl::TLS_Dynamic)
     return;
 
-  if (vd.getType().getAddressSpace() != LangAS::Default) {
-    errorNYI(vd.getSourceRange(),
-             "setGlobalTlsReferences: non-default address space");
-    return;
-  }
-
   llvm::SmallString<256> wrapperFuncName;
   llvm::SmallString<256> initFuncName;
   llvm::SmallString<256> guardName;
@@ -97,7 +91,8 @@ void CIRGenModule::setGlobalTlsReferences(const VarDecl &vd,
     return;
   }
   globalOp.setTlsRefsAttr(cir::ThreadLocalGlobalWrapperInitAttr::get(
-      &getMLIRContext(), wrapperFuncName, initFuncName, guardName));
+      &getMLIRContext(), wrapperFuncName, initFuncName, guardName,
+      getTypes().getPointerAddressSpace(vd.getType())));
 }
 
 void CIRGenModule::emitCXXGlobalVarDeclInitFunc(const VarDecl *vd,

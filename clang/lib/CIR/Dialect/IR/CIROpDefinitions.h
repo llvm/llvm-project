@@ -7,8 +7,8 @@
 //===----------------------------------------------------------------------===//
 //
 // This header declares the custom directive parsers and printers implemented
-// in CIRDialect.cpp and referenced by the TableGen-generated CIR operation
-// definitions, which are compiled in separate shards.
+// in CIRDialect.cpp and CIRTypes.cpp and referenced by the TableGen-generated
+// CIR definitions, which are compiled in separate shards.
 //
 //===----------------------------------------------------------------------===//
 
@@ -25,6 +25,13 @@ mlir::ParseResult parseOmittedTerminatorRegion(mlir::OpAsmParser &parser,
                                                mlir::Region &region);
 void printOmittedTerminatorRegion(mlir::OpAsmPrinter &printer, cir::ScopeOp &op,
                                   mlir::Region &region);
+
+// Spells the address space of `!cir.ptr` and `cir.global` as either
+// `lang_address_space(x)` or `target_address_space(n)`.
+mlir::ParseResult parseMemorySpace(mlir::AsmParser &p,
+                                   mlir::ptr::MemorySpaceAttrInterface &attr);
+void printMemorySpace(mlir::AsmPrinter &printer,
+                      mlir::ptr::MemorySpaceAttrInterface attr);
 
 mlir::OptionalParseResult
 parseGlobalMemorySpace(mlir::AsmParser &p,
