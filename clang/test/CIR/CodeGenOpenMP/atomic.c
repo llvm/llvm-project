@@ -25,11 +25,30 @@ int side_effect(void);
 //
 // LLVM-LABEL: define {{.*}}i32 @atomic_read()
 // LLVM:         [[READ_VALUE:%.*]] = load atomic i32, ptr @counter monotonic, align 4
-// LLVM:         store i32 [[READ_VALUE]], ptr %{{.*}}, align 4
+// LLVM:         store i32 [[READ_VALUE]], ptr [[READ_DEST:%.*]], align 4
+// LLVM:         load i32, ptr [[READ_DEST]], align 4
 int atomic_read(void) {
   int v;
 #pragma omp atomic read
   v = counter;
+  return v;
+}
+
+// CIR-LABEL: cir.func {{.*}}@atomic_read_pointer(
+// CIR:         %[[PTR_ADDR:.*]] = cir.alloca "p" align(8) init : !cir.ptr<!cir.ptr<!s32i>>
+// CIR:         %[[PTR_V:.*]] = cir.alloca "v" align(4) : !cir.ptr<!s32i>
+// CIR:         %[[PTR_X:.*]] = cir.load deref align(8) %[[PTR_ADDR]] : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
+// CIR:         omp.atomic.read %[[PTR_V]] = %[[PTR_X]] : !cir.ptr<!s32i>, !cir.ptr<!s32i>, !s32i
+//
+// LLVM-LABEL: define {{.*}}i32 @atomic_read_pointer(
+// LLVM:         [[PTR_SOURCE:%.*]] = load ptr, ptr %{{.*}}, align 8
+// LLVM:         [[PTR_VALUE:%.*]] = load atomic i32, ptr [[PTR_SOURCE]] monotonic, align 4
+// LLVM:         store i32 [[PTR_VALUE]], ptr [[PTR_DEST:%.*]], align 4
+// LLVM:         load i32, ptr [[PTR_DEST]], align 4
+int atomic_read_pointer(int *p) {
+  int v;
+#pragma omp atomic read
+  v = *p;
   return v;
 }
 
