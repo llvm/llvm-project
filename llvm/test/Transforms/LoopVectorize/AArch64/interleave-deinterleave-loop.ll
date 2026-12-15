@@ -72,13 +72,6 @@ exit:
   ret void
 }
 
-; The baseline selects fixed VF 2. With the current scalable interleave cost
-; model, each complete factor-eight load/store group costs 40 for fixed VF 2
-; versus 28 for scalable VF vscale x 2. Arithmetic costs 72 and loop overhead
-; costs 2 for either VF: total 154 versus 130, so scalable VF is selected.
-; This captures the remaining VF-selection regression after the recursive
-; scalable costs were increased. Regenerate these checks when it is fixed.
-
 define void @deinterleave8_full_group_loop(ptr %out, double %a, double %b) {
 ; CHECK-LABEL: define void @deinterleave8_full_group_loop(
 ; CHECK-SAME: ptr [[OUT:%.*]], double [[A:%.*]], double [[B:%.*]]) #[[ATTR0]] {
