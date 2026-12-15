@@ -216,7 +216,9 @@ public:
     if (lower != m_site_list.end() && lower->first >= upper_bound)
       return !bp_site_list.IsEmpty();
 
-    upper = m_site_list.upper_bound(upper_bound);
+    // upper_bound is not in the range, so stop at the first site at or after
+    // upper_bound.
+    upper = m_site_list.lower_bound(upper_bound);
 
     for (pos = lower; pos != upper; pos++)
       if (pos->second->GetByteSize() != 0)

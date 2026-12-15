@@ -28,6 +28,7 @@
 #include "lldb/Utility/DataExtractor.h"
 #include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
+#include <array>
 #include <cstdint>
 #include <utility>
 
@@ -2131,6 +2132,103 @@ TEST_F(MemoryTest, TestUncachedReadServedInPieces) {
       EXPECT_EQ(process_sp->m_reads[i].second, sizeof(buf) - offset);
     }
   }
+}
+
+// A process with two bytes of memory at g_memory_addr. It enables a breakpoint
+// site with Process::EnableSoftwareBreakpoint, which saves the byte at the
+// site's address and writes a trap over that byte.
+class TrapWritingProcess : public Process {
+public:
+  static constexpr lldb::addr_t g_memory_addr = 0x1000;
+
+  TrapWritingProcess(lldb::TargetSP target_sp, lldb::ListenerSP listener_sp)
+      : Process(target_sp, listener_sp) {}
+
+  Status EnableBreakpointSite(BreakpointSite *bp_site) override {
+    return EnableSoftwareBreakpoint(bp_site);
+  }
+
+  size_t DoReadMemory(const ProcessAddress &process_addr, void *buf,
+                      size_t size, Status &error) override {
+    const lldb::addr_t offset = process_addr.GetValue() - g_memory_addr;
+    if (offset > m_memory.size() || size > m_memory.size() - offset) {
+      error = Status::FromErrorString("no memory at this address");
+      return 0;
+    }
+    memcpy(buf, m_memory.data() + offset, size);
+    return size;
+  }
+
+  size_t DoWriteMemory(lldb::addr_t vm_addr, const void *buf, size_t size,
+                       Status &error) override {
+    const lldb::addr_t offset = vm_addr - g_memory_addr;
+    if (offset > m_memory.size() || size > m_memory.size() - offset) {
+      error = Status::FromErrorString("no memory at this address");
+      return 0;
+    }
+    memcpy(m_memory.data() + offset, buf, size);
+    return size;
+  }
+
+  // Boilerplate.
+  bool CanDebug(lldb::TargetSP, bool) override { return true; }
+  Status DoDestroy() override { return {}; }
+  void RefreshStateAfterStop() override {}
+  bool DoUpdateThreadList(ThreadList &, ThreadList &) override { return false; }
+  llvm::StringRef GetPluginName() override { return "trap-writing"; }
+
+  /// The memory at g_memory_addr.
+  std::array<uint8_t, 2> m_memory = {0x11, 0x22};
+};
+
+// Test that a write that ends where a software breakpoint site starts changes
+// only the sites inside the written range.
+TEST_F(MemoryTest, TestWriteMemoryEndingAtBreakpointSite) {
+  ArchSpec arch("x86_64-apple-macosx-");
+  Platform::SetHostPlatform(PlatformRemoteMacOSX::CreateInstance(true, &arch));
+
+  DebuggerSP debugger_sp = Debugger::CreateInstance();
+  ASSERT_TRUE(debugger_sp);
+
+  TargetSP target_sp = CreateTarget(debugger_sp, arch);
+  ASSERT_TRUE(target_sp);
+
+  auto process_sp = CreateProcess<TrapWritingProcess>(target_sp);
+
+  // An x86 trap is one byte, so the two sites are adjacent.
+  const lldb::addr_t first_addr = TrapWritingProcess::g_memory_addr;
+  const lldb::addr_t second_addr = first_addr + 1;
+  ASSERT_TRUE(target_sp->CreateBreakpoint(first_addr, /*internal=*/true,
+                                          /*request_hardware=*/false));
+  ASSERT_TRUE(target_sp->CreateBreakpoint(second_addr, /*internal=*/true,
+                                          /*request_hardware=*/false));
+  auto &sites = process_sp->GetBreakpointSiteList();
+  BreakpointSiteSP first_site = sites.FindByAddress(first_addr);
+  BreakpointSiteSP second_site = sites.FindByAddress(second_addr);
+  ASSERT_TRUE(first_site);
+  ASSERT_TRUE(second_site);
+  ASSERT_EQ(process_sp->m_memory[0], 0xcc);
+  ASSERT_EQ(process_sp->m_memory[1], 0xcc);
+
+  // WriteMemory looks up the sites in [addr, addr + size). For a one-byte
+  // write at first_addr, that range ends at second_addr and holds only the
+  // first site.
+  StopPointSiteList<BreakpointSite> sites_in_range;
+  EXPECT_TRUE(sites.FindInRange(first_addr, second_addr, sites_in_range));
+  EXPECT_EQ(sites_in_range.GetSize(), 1u);
+  EXPECT_TRUE(sites_in_range.FindByAddress(first_addr));
+
+  // The write replaces the byte saved under the first trap. Memory keeps both
+  // traps, and the byte saved under the second trap is unchanged.
+  const uint8_t byte = 0x90;
+  Status error;
+  EXPECT_EQ(process_sp->WriteMemory(first_addr, &byte, sizeof(byte), error),
+            sizeof(byte));
+  EXPECT_TRUE(error.Success()) << error.AsCString();
+  EXPECT_EQ(first_site->GetSavedOpcodeBytes()[0], byte);
+  EXPECT_EQ(second_site->GetSavedOpcodeBytes()[0], 0x22);
+  EXPECT_EQ(process_sp->m_memory[0], 0xcc);
+  EXPECT_EQ(process_sp->m_memory[1], 0xcc);
 }
 
 // A process with one address space next to the default one, which records the
