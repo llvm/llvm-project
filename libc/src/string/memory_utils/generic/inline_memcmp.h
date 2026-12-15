@@ -44,6 +44,8 @@ inline_memcmp_clang_vector(CPtr p1, CPtr p2, size_t count) {
   int32_t first = static_cast<int32_t>(p1[0]) - static_cast<int32_t>(p2[0]);
   if (LIBC_UNLIKELY(first != 0 || count == 1))
     return first;
+  if (LIBC_UNLIKELY(count == 2))
+    return inline_memcmp_difference_at(p1, p2, 1);
   // More than VECTOR_SIZE bytes remain, thus a full vector is in the buffers.
   if (LIBC_UNLIKELY(count > VECTOR_SIZE)) {
     // Two vectors in each step, with one test for the two.
