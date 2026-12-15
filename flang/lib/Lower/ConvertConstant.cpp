@@ -28,20 +28,22 @@
 #include <algorithm>
 
 /// Convert a Fortran::evaluate real value to an APFloat value.
-/// Convert NaNs from its raw bit pattern to preserve sign, quiet/signaling bit
-/// and payload.
-template <typename RealValue>
-static llvm::APFloat consAPFloat(const llvm::fltSemantics &fsem,
-                                 const RealValue &value) {
+/// Convert NaNs from their raw bit patterns to preserve sign, quiet/signaling
+/// bit and payload.
+/// Note: x87 unnormals (e.g., 3FFF0000000000000001, exponent neither zero nor
+///       all ones, integer bit clear) are classified as NaN so APFloat
+///       replaces the exponent.
+static llvm::APFloat
+consAPFloat(const llvm::fltSemantics &fsem,
+            const Fortran::evaluate::value::RealValue &value) {
   if (value.IsNotANumber()) {
     llvm::APInt bits(llvm::APFloat::semanticsSizeInBits(fsem),
                      value.RawBits().Hexadecimal(), /*radix=*/16);
     return llvm::APFloat(fsem, bits);
   }
 
-  if (value.IsInfinite()) {
+  if (value.IsInfinite())
     return llvm::APFloat::getInf(fsem, /*negative=*/value.IsNegative());
-  }
 
   std::string s = value.DumpHexadecimal();
   assert(!llvm::StringRef(s).contains(' '));
