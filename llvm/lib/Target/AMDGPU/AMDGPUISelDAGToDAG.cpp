@@ -277,6 +277,43 @@ void AMDGPUDAGToDAGISelLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
   SelectionDAGISelLegacy::getAnalysisUsage(AU);
 }
 
+// For v2i16, v2f16 and v2bf16, transform:
+//   BUILD_VECTOR(load i8, 0) -> ZEXTLOAD i8 to i32 + BITCAST
+//   BUILD_VECTOR(load i16, 0) -> ZEXTLOAD i16 to i32 + BITCAST
+// This allows subword loads to be generated.
+bool AMDGPUDAGToDAGISel::matchZextLoadBuildVectorZeroHi(SDNode *N) const {
+  MVT VT = N->getValueType(0).getSimpleVT();
+  if (VT != MVT::v2i16 && VT != MVT::v2f16 && VT != MVT::v2bf16)
+    return false;
+
+  SDValue Lo = N->getOperand(0);
+  SDValue Hi = N->getOperand(1);
+
+  LoadSDNode *LdLo = dyn_cast<LoadSDNode>(stripBitcast(Lo));
+  if (!LdLo || !Lo.hasOneUse())
+    return false;
+
+  ISD::LoadExtType Ext = LdLo->getExtensionType();
+  EVT MemVT = LdLo->getMemoryVT();
+  if (MemVT != MVT::i8 && MemVT != MVT::i16)
+    return false;
+  if (MemVT == MVT::i8 && Ext == ISD::SEXTLOAD)
+    return false;
+
+  SDValue Hi16Val = getHi16Elt(Hi);
+  if (!Hi16Val || !isNullConstant(Hi16Val))
+    return false;
+
+  SDLoc SL(N);
+  SDValue NewLoad =
+      CurDAG->getExtLoad(ISD::ZEXTLOAD, SL, MVT::i32, LdLo->getChain(),
+                         LdLo->getBasePtr(), MemVT, LdLo->getMemOperand());
+  SDValue Cast = CurDAG->getNode(ISD::BITCAST, SL, VT, NewLoad);
+  CurDAG->ReplaceAllUsesOfValueWith(SDValue(N, 0), Cast);
+  CurDAG->ReplaceAllUsesOfValueWith(SDValue(LdLo, 1), NewLoad.getValue(1));
+  return true;
+}
+
 bool AMDGPUDAGToDAGISel::matchLoadD16FromBuildVector(SDNode *N) const {
   assert(Subtarget->d16PreservesUnusedBits());
   MVT VT = N->getValueType(0).getSimpleVT();
@@ -402,11 +439,14 @@ void AMDGPUDAGToDAGISel::PreprocessISelDAG() {
       continue;
 
     switch (N->getOpcode()) {
-    case ISD::BUILD_VECTOR:
+    case ISD::BUILD_VECTOR: {
       // TODO: Match load d16 from shl (extload:i16), 16
-      if (Subtarget->d16PreservesUnusedBits())
-        MadeChange |= matchLoadD16FromBuildVector(N);
+      bool Matched = matchZextLoadBuildVectorZeroHi(N);
+      if (!Matched && Subtarget->d16PreservesUnusedBits())
+        Matched = matchLoadD16FromBuildVector(N);
+      MadeChange |= Matched;
       break;
+    }
     case ISD::LOAD:
     case ISD::ATOMIC_LOAD:
       if (Subtarget->useRealTrue16Insts())
