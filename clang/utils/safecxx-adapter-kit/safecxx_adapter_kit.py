@@ -259,9 +259,11 @@ class TypeInfo:
 
 
 class Kit:
-    def __init__(self, reports, includes, prefix):
+    def __init__(self, reports, includes, prefix, scratch=()):
         self.includes = includes
         self.prefix = prefix
+        # Types whose borrows are scratch space: see plan_param.
+        self.scratch = set(scratch)
         self.types = {}
         self.functions = []
         seen = set()
@@ -564,6 +566,18 @@ class Kit:
                          by_ref=owned[0] != "str", mutable=False, lifetime=t[1],
                          cxx_owned=cxx_pointee_spelling(cxx_text))
                 return p
+        # A borrow of a scratch type isn't passed: each side of the boundary
+        # uses a value of its own, which the callee overwrites before reading.
+        if (not receiver and t[0] == "ref" and t[3][0] == "named" and not t[3][2]
+                and t[3][1] in self.scratch):
+            info = self.types.get(t[3][1])
+            if info is None or info.shape != "deep" or info.record["kind"] != "struct":
+                reasons.append("scratch type %s isn't a struct whose fields cross by value"
+                               % t[3][1])
+                p["shape"] = None
+                return p
+            p.update(shape="scratch", deep=t[3], lifetime=t[1], mutable=t[2])
+            return p
         if t[0] == "ref" and passing in ("borrow", "borrow_mut") or receiver:
             inner = t[3]
             p["lifetime"] = t[1]
@@ -726,7 +740,8 @@ class Kit:
                 item["c_path_reasons"] = e["c_path_reasons"]
                 item["replayable"] = e["replayable"]
                 item["params"] = [
-                    {"name": p["name"], "rust": p["rust"], "boundary": self.c_params_text(p)}
+                    {"name": p["name"], "rust": p["rust"], "boundary": "(scratch: not passed)" if p["shape"] == "scratch"
+                     else self.c_params_text(p)}
                     for p in e["params"]]
                 item["result"] = {"rust": e["result"]["rust"],
                                   "boundary": self.c_result(e["result"])}
@@ -754,6 +769,8 @@ class Kit:
             return [(SCALARS[t[1]], name)]
         if p["shape"] == "value":
             return [(self.c_type(t), name)]
+        if p["shape"] == "scratch":
+            return []
         if p["shape"] == "deep":
             out = [("const uint8_t*", name + "_ptr"), ("size_t", name + "_len")]
             if p["mode"] == "inout":
@@ -830,7 +847,7 @@ class Kit:
         return out
 
     def c_signature(self, e, symbol):
-        params = [self.c_params_text(p) for p in e["params"]]
+        params = [self.c_params_text(p) for p in e["params"] if self.c_params(p)]
         return "%s %s(%s)" % (self.c_result(e["result"]), symbol,
                               ", ".join(params) or "void")
 
@@ -888,7 +905,7 @@ class Kit:
             return [SCALARS[t[1]] + " " + name]
         if p["shape"] == "value":
             return [self.cxx_type(t) + " " + name]
-        if p["shape"] == "deep":
+        if p["shape"] in ("deep", "scratch"):
             return [ct + " " + n for ct, n in self.c_params(p)]
         if p["shape"] == "owned":
             kind = p["owned"]
@@ -928,6 +945,8 @@ class Kit:
             n = p["cxx_name"]
             return ["%s %s_val = skit_dec_%s(%s_ptr, %s_len);"
                     % (self.cxx_deep_type(p["deep"]), n, self.deep_id(p["deep"]), n, n)]
+        if p["shape"] == "scratch":
+            return ["%s %s_val {};" % (self.cxx_deep_type(p["deep"]), p["cxx_name"])]
         return []
 
     def cxx_post(self, p):
@@ -945,6 +964,8 @@ class Kit:
             return name
         if p["shape"] == "deep":
             return {"in": "rel %s_val", "ref": "%s_val", "inout": "^%s_val"}[p["mode"]] % name
+        if p["shape"] == "scratch":
+            return ("^%s_val" if p["mutable"] else "%s_val") % name
         if p["shape"] == "owned":
             return name + "_copy" if p["by_ref"] else self.cxx_owned_value(p)
         if p["shape"] == "slice":
@@ -1359,6 +1380,8 @@ class Kit:
             return self.json_put(p["type"], name)
         if p["shape"] == "deep":
             return "skit_put_hex(o, %s_ptr, %s_len);" % (name, name)
+        if p["shape"] == "scratch":
+            return self.cxx_literal("null")
         if p["shape"] == "owned":
             return self.json_put_owned(p, name + "_ptr", name + "_len", name)
         if p["shape"] == "slice" and is_byte(p["elem"]):
@@ -1630,6 +1653,8 @@ class Kit:
                     args.append("&*self" if p["explicit_receiver"] else "this")
                     continue
                 params.append("%s %s" % (p["cxx_type_text"], p["name"]))
+                if p["shape"] == "scratch":
+                    continue
                 if p["shape"] == "deep":
                     n, i = p["name"], self.deep_id(p["deep"])
                     obj = "*" + n if p["mode"] == "inout" else n
@@ -1757,7 +1782,10 @@ class Kit:
                                                          self.rust_path(vt)))
                     out.append("%s}" % pad)
                 elif info.shape == "deep":
-                    out.append("%s#[derive(Clone, Debug, PartialEq)]" % pad)
+                    # A scratch type starts empty on the Rust side.
+                    derives = "Clone, Debug, Default, PartialEq" if info.name in self.scratch \
+                        else "Clone, Debug, PartialEq"
+                    out.append("%s#[derive(%s)]" % (pad, derives))
                     out.append("%spub struct %s {" % (pad, name))
                     for fname, t, _ in info.fields:
                         out.append("%s    pub %s: %s," % (pad, rust_ident(fname), self.rust_path(t)))
@@ -1846,6 +1874,8 @@ class Kit:
         for p in e["params"]:
             t = p["type"]
             name = rust_ident(p["cxx_name"])
+            if p["shape"] == "scratch":
+                continue
             if p["shape"] in ("scalar", "value"):
                 params.append("%s: %s" % (name, rust_spelling(t, "crate::types::")))
             elif p["shape"] == "deep":
@@ -1932,6 +1962,8 @@ class Kit:
         args = []
         for p in e["params"]:
             name = self_name if p["receiver"] else p["rust_name"]
+            if p["shape"] == "scratch":
+                continue
             if p["shape"] in ("scalar", "value"):
                 args.append(name)
             elif p["shape"] == "slice":
@@ -1965,6 +1997,9 @@ class Kit:
             if e.get("result_borrows_from") is not None:
                 out.append("/// The result borrows from: %s." % ", ".join(e["result_borrows_from"]))
             out.append("pub " + self.rust_signature(e, symbol_name(e["name"]), False) + " {")
+            for p in e["params"]:
+                if p["shape"] == "scratch":
+                    out.append("    let _ = %s; // scratch: the shim passes its own" % p["rust_name"])
             if self.has_deep(e):
                 out += self.rust_cxx_deep_body(e)
                 out.append("}")
@@ -2135,6 +2170,15 @@ class Kit:
                 name = rust_ident(p["cxx_name"])
                 if p["shape"] in ("scalar", "value"):
                     args.append(name)
+                elif p["shape"] == "scratch":
+                    # One value per thread, reused from call to call; a
+                    # reentrant call takes a fresh one.
+                    cell = "SCRATCH_" + p["cxx_name"].upper()
+                    out.append("    thread_local! { static %s: std::cell::Cell<%s> = Default::default(); }"
+                               % (cell, self.rust_path(p["deep"])))
+                    out.append("    let mut %s = %s.with(std::cell::Cell::take);" % (name, cell))
+                    args.append(("&mut %s" if p["mutable"] else "&%s") % name)
+                    post.append("    %s.with(|c| c.set(%s));" % (cell, name))
                 elif p["shape"] == "deep":
                     n = p["cxx_name"]
                     out.append("    let %s%s: %s = crate::wire::from_raw(%s_ptr, %s_len);"
@@ -2229,6 +2273,11 @@ class Kit:
                     call_args.append({"in": "%s", "ref": "&%s", "inout": "&mut %s"}[p["mode"]] % local)
                     if p["mode"] == "inout":
                         hex_checks.append((i, local))
+                    continue
+                if p["shape"] == "scratch":
+                    out.append("            let mut %s: %s = Default::default();"
+                               % (local, self.rust_path(p["deep"])))
+                    call_args.append(("&mut %s" if p["mutable"] else "&%s") % local)
                     continue
                 if self.byte_vec(p):
                     elem = rust_spelling(p["elem"])
@@ -3071,6 +3120,10 @@ def main(argv=None):
     parser.add_argument("-o", "--out", required=True, help="output directory")
     parser.add_argument("-I", "--include", action="append", default=[],
                         help="header the C++ shims include (repeatable)")
+    parser.add_argument("--scratch", action="append", default=[], metavar="TYPE",
+                        help="a type (qualified C++ name) whose borrowed arguments are "
+                        "scratch space the callee overwrites before reading: they "
+                        "aren't passed, copied or recorded (repeatable)")
     parser.add_argument("--prefix", default="skit",
                         help="prefix of the C symbols and the crate (default skit)")
     args = parser.parse_args(argv)
@@ -3083,7 +3136,7 @@ def main(argv=None):
         if report.get("version") != REPORT_VERSION:
             parser.error("%s: unsupported report version %r" % (path, report.get("version")))
         reports.append(report)
-    kit = Kit(reports, args.include, args.prefix)
+    kit = Kit(reports, args.include, args.prefix, args.scratch)
     kit.write(args.out)
     bridged = kit.bridged()
     print("%d functions, %d bridged (%d on the C path, %d replayable)" % (

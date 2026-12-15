@@ -115,6 +115,26 @@ values are recorded with the hex of each encoding, and replay compares
 encodings. Rust gets an enum (variants in CamelCase) or a struct with public
 fields, deriving `Clone`, `Debug` and `PartialEq`.
 
+## Scratch arguments
+
+`--scratch TYPE` (a qualified C++ name, repeatable) declares that every
+borrowed `TYPE` argument is scratch space: the callee overwrites it before
+reading it, and the caller doesn't read it afterwards. Such an argument
+isn't passed, copied or recorded:
+
+- it has no C parameter (`kit.json` shows `(scratch: not passed)`);
+- a shim passes a fresh `TYPE {}` of its own; a forwarder ignores the C++
+  caller's value;
+- a Rust export lends the port a value kept per thread, reused from call to
+  call (a reentrant call gets a fresh one);
+- replay passes `Default::default()`, so a passing replay also confirms the
+  claim: a callee that read the old contents would produce different
+  results.
+
+`TYPE` must be a struct with no member functions whose fields cross as deep
+values; its Rust mirror derives `Default`. The claim is the user's: the kit
+can't check that the callee overwrites before reading.
+
 These don't cross yet, and `kit.json` gives the reason for each:
 
 - values holding a class with member functions, `Rc`, or a borrow;
