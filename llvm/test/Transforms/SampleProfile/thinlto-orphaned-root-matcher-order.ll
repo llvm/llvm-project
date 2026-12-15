@@ -1,99 +1,176 @@
-; The matcher must see the separate root R before it aligns G's probes. R has
-; no IR function. H has an inline frame for R, and its site count covers R's
-; head count. The standalone G profile has block counts but no call targets.
-; Only R's nested G profile records sink at old call probe 6. The IR calls
-; sink at probe 5. The match also moves IR block probe 3 to old probe 4.
-; G's left and right successors therefore receive weights 1 and 99.
+; The post-link module defines G and H. R survives only as an inline frame in H.
+; The initial module read gets standalone G. Its 100 calls all take the add arm,
+; so it has no sink target. The other 400 calls go through H -> R -> inlined G
+; in the old binary. Only this copy of G records a call to sink.
+;
+; The new code adds audit() to the add arm. This moves G's sink block/call from
+; probes 3/4 to 4/5. Load R before matching G so its nested sample supplies the
+; 5 -> 4 call anchor. With R reused, G gets 400 sink-arm and 100 add-arm visits.
 ;
 ; RUN: split-file %s %t
-; RUN: llvm-profdata merge --sample --extbinary %t/prof.txt -o %t/probe.prof
-; DEFINE: %{post} = opt %t/post.ll -passes='thinlto<O2>' -pgo-kind=pgo-sample-use-pipeline
-; RUN: %{post} -sample-profile-file=%t/probe.prof -S | FileCheck %s --check-prefix=PRELOAD
+; RUN: opt -passes='pseudo-probe,always-inline' %t/new.ll -S -o %t/post.ll
+; RUN: FileCheck %s --input-file=%t/post.ll --check-prefix=IR --implicit-check-not='@R('
+; RUN: llvm-profdata merge --sample --extbinary %t/prof.txt -o %t/main.prof
+; DEFINE: %{post} = opt %t/post.ll -passes='thinlto<O2>' -pgo-kind=pgo-sample-use-pipeline -S
+; RUN: %{post} -sample-profile-file=%t/main.prof | FileCheck %s --check-prefixes=BRANCH,ANCHOR
 ;
-; Keep recovery enabled. Change only the target inside R -> G, and keep its
-; sample count. Now G has no matching sink anchor. Old probe 4 coincides
-; with the current left call probe. G's branch weights are reversed.
-; RUN: sed 's/sink:100/other:100/' %t/prof.txt | llvm-profdata merge --sample --extbinary - -o %t/no-anchor.prof
-; RUN: %{post} -sample-profile-file=%t/no-anchor.prof -S | FileCheck %s --check-prefix=NOANCHOR
+; Omit only the target of R -> G's sink call, not its execution count. Recovery
+; still runs. Do not require the particular fallback weights of the flow solver.
+; RUN: sed 's/ sink:400$//' %t/prof.txt | llvm-profdata merge --sample --extbinary - -o %t/no-anchor.prof
+; RUN: %{post} -sample-profile-file=%t/no-anchor.prof | FileCheck %s --check-prefixes=BRANCH,NOANCHOR
 ;
-; A site count of 1000 does not cover a root head count of 1001. The loader
-; must reject root reuse at H, but the matcher must still see R's anchor.
-; RUN: sed 's/^R:1100:1000$/R:1100:1001/' %t/prof.txt | llvm-profdata merge --sample --extbinary - -o %t/reject.prof
-; RUN: %{post} -sample-profile-file=%t/reject.prof -S | FileCheck %s --check-prefix=PRELOAD
+; One fewer resolved H -> R edge (399) no longer covers R's head count (400).
+; The loader must reject reuse at H. The matcher must still see R's sink anchor
+; to map the samples of standalone G, where only the add arm ran.
+; RUN: sed 's/ R:400$/ R:399/' %t/prof.txt | llvm-profdata merge --sample --extbinary - -o %t/reject.prof
+; RUN: %{post} -sample-profile-file=%t/reject.prof | FileCheck %s --check-prefixes=BRANCH,REJECT
 ;
-; PRELOAD-LABEL: define {{.*}}@G(
-; PRELOAD: br i1 %c, label %left, label %right, {{.*}}!prof ![[W:[0-9]+]]
-; PRELOAD: ![[W]] = !{!"branch_weights", i32 1, i32 99}
-; NOANCHOR-LABEL: define {{.*}}@G(
-; NOANCHOR: br i1 %c, label %left, label %right, {{.*}}!prof ![[W:[0-9]+]]
-; NOANCHOR: ![[W]] = !{!"branch_weights", i32 99, i32 1}
+; IR-LABEL: define i32 @G(
+; IR-LABEL: define i32 @H(
+; IR: call i32 @G(
+; BRANCH-LABEL: define {{.*}}@G(
+; BRANCH-SAME: !prof ![[ENTRY:[0-9]+]]
+; BRANCH: br i1 {{[^,]+}}, label %zero, label %add, {{.*}}!prof ![[W:[0-9]+]]
+; ANCHOR: ![[ENTRY]] = !{!"function_entry_count", i64 500}
+; ANCHOR: ![[W]] = !{!"branch_weights", i32 400, i32 100}
+; NOANCHOR: ![[ENTRY]] = !{!"function_entry_count", i64 500}
+; NOANCHOR-NOT: ![[W]] = !{!"branch_weights", i32 400, i32 100}
+; REJECT: ![[ENTRY]] = !{!"function_entry_count", i64 100}
+; REJECT: ![[W]] = !{!"branch_weights", i32 0, i32 100}
+;
+; Profile provenance (not RUN lines). After split-file, run these commands in
+; its output directory with Clang/LLD/llvm-profgen 21.1.0. These are synthetic
+; PC ranges and taken edges, not a hardware capture. The ranges cover the
+; paths for 100 calls to G(1) and 400 calls to H(0). Outside-DSO edges are not
+; inputs. Check the PCs with llvm-objdump if code generation changes.
+;
+;   flags='--target=aarch64-unknown-linux-gnu -O2 -gline-tables-only -fpseudo-probe-for-profiling -fno-optimize-sibling-calls -fPIC'
+;   clang $flags -DOLD -c order.c -o old.o
+;   clang $flags -c helpers.c -o helpers.o
+;   ld.lld -shared -Bsymbolic -Ttext=0x10000 old.o helpers.o -o old.so
+;   readelf -SW old.so | grep -F '.pseudo_probe '
+;   readelf -SW old.so | grep -F '.pseudo_probe_desc '
+;   llvm-objdump -d old.so
+;   llvm-profgen --binary=old.so --show-disassembly-only --show-pseudo-probe --output=/dev/null
+;   llvm-profgen --binary=old.so --unsymbolized-profile=counts.raw --use-offset=false --format=text --output=regenerated.txt
+;   diff -u prof.txt regenerated.txt
+;   llvm-profdata merge --sample --extbinary regenerated.txt -o regenerated.prof
+;   llvm-profdata show --sample --show-sec-info-only regenerated.prof   # FunctionMetadata: {probe}
+;
+; Without -DOLD, Clang emits the same new G checksum (563020634193133) and
+; sink probe (5) as pseudo-probe on the reduced IR below. Both versions give
+; H and R checksum 281479271677951. There are no hand-packed discriminators.
 
 ;--- prof.txt
-G:200:100
+R:2000:400
+ 1: 400
+ 2: G:1600
+  1: 400
+  2: 0
+  3: 400
+  4: 400 sink:400
+  5: 400
+  !CFGChecksum: 281546317938031
+ !CFGChecksum: 281479271677951
+H:800:400
+ 1: 400
+ 2: 400 R:400
+ !CFGChecksum: 281479271677951
+sink:400:400
+ 1: 400
+ !CFGChecksum: 4294967295
+G:300:100
  1: 100
- 2: 1
- 4: 99
- !CFGChecksum: 222
-H:2000:1000
- 1: 1000
- 2: 1000 R:1000
- !CFGChecksum: 101
-R:1100:1000
- 1: 1000
- 2: G:100
-  6: 100 sink:100
-  !CFGChecksum: 222
- !CFGChecksum: 303
-
-;--- post.ll
-; Post-link IR. H contains an inline frame for R; no definition or declaration of R exists.
-; G is a separate function. Only R's nested G profile records G's call to sink.
+ 2: 100
+ 3: 0
+ 4: 0
+ 5: 100
+ !CFGChecksum: 281546317938031
+;--- new.ll
 source_filename = "order.c"
-target triple = "x86_64-unknown-linux-gnu"
+target triple = "aarch64-unknown-linux-gnu"
 
-define i32 @G(i1 %c) #0 !dbg !5 {
+define i32 @G(i32 %x) #0 !dbg !4 {
 entry:
-  call void @llvm.pseudoprobe(i64 -6455552227143004193, i64 1, i32 0, i64 -1), !dbg !6
-  br i1 %c, label %left, label %right, !dbg !6
-left:
-  call void @llvm.pseudoprobe(i64 -6455552227143004193, i64 2, i32 0, i64 -1), !dbg !6
-  %l = call i32 @cold_work(), !dbg !27
-  ret i32 %l
-right:
-  call void @llvm.pseudoprobe(i64 -6455552227143004193, i64 3, i32 0, i64 -1), !dbg !6
-  %r = call i32 @sink(), !dbg !7
-  ret i32 %r
+  %nonzero = icmp ne i32 %x, 0, !dbg !7
+  br i1 %nonzero, label %add, label %zero, !dbg !7
+add:
+  call void @audit(), !dbg !7
+  %sum = add nsw i32 %x, 1, !dbg !7
+  br label %exit, !dbg !7
+zero:
+  %v = call i32 @sink(), !dbg !7
+  br label %exit, !dbg !7
+exit:
+  %r = phi i32 [ %sum, %add ], [ %v, %zero ]
+  ret i32 %r, !dbg !7
 }
 
-define i32 @H() #0 !dbg !21 {
-  call void @llvm.pseudoprobe(i64 1898973705195084225, i64 1, i32 0, i64 -1), !dbg !23
-  call void @llvm.pseudoprobe(i64 9084449867242398177, i64 1, i32 0, i64 -1), !dbg !15
-  ret i32 0
+define available_externally i32 @R(i32 %x) alwaysinline !dbg !5 {
+  %r = call i32 @G(i32 %x), !dbg !8
+  ret i32 %r, !dbg !8
 }
 
+define i32 @H(i32 %x) #0 !dbg !6 {
+  %r = call i32 @R(i32 %x), !dbg !9
+  ret i32 %r, !dbg !9
+}
+
+declare void @audit()
 declare i32 @sink()
-declare i32 @cold_work()
-declare void @llvm.pseudoprobe(i64, i64, i32, i64)
 attributes #0 = { noinline "use-sample-profile" }
+
 !llvm.dbg.cu = !{!0}
-!llvm.module.flags = !{!2}
-!llvm.pseudo_probe_desc = !{!3, !22}
+!llvm.module.flags = !{!3}
 !0 = distinct !DICompileUnit(language: DW_LANG_C11, file: !1, emissionKind: LineTablesOnly)
 !1 = !DIFile(filename: "order.c", directory: "")
-!2 = !{i32 2, !"Debug Info Version", i32 3}
-!3 = !{i64 -6455552227143004193, i64 111, !"G"}
-!5 = distinct !DISubprogram(name: "G", file: !1, line: 1, type: !13, spFlags: DISPFlagDefinition, unit: !0)
-!6 = !DILocation(line: 1, scope: !5)
-; IR call probe 5 for sink, IR call probe 4 for cold_work.
-!7 = !DILocation(line: 2, scope: !8)
-!8 = !DILexicalBlockFile(scope: !5, file: !1, discriminator: 186646575)
-!26 = !DILexicalBlockFile(scope: !5, file: !1, discriminator: 186646567)
-!27 = !DILocation(line: 3, scope: !26)
-!9 = distinct !DISubprogram(name: "R", file: !1, line: 10, type: !13, spFlags: DISPFlagDefinition, unit: !0)
-!13 = !DISubroutineType(types: !{})
-!15 = !DILocation(line: 10, scope: !9, inlinedAt: !24)
-!21 = distinct !DISubprogram(name: "H", file: !1, line: 20, type: !13, spFlags: DISPFlagDefinition, unit: !0)
-!22 = !{i64 1898973705195084225, i64 101, !"H"}
-!23 = !DILocation(line: 20, scope: !21)
-!24 = distinct !DILocation(line: 21, scope: !25)
-!25 = !DILexicalBlockFile(scope: !21, file: !1, discriminator: 186646551)
+!2 = !DISubroutineType(types: !{})
+!3 = !{i32 2, !"Debug Info Version", i32 3}
+!4 = distinct !DISubprogram(name: "G", file: !1, line: 1, type: !2, spFlags: DISPFlagDefinition, unit: !0)
+!5 = distinct !DISubprogram(name: "R", file: !1, line: 2, type: !2, spFlags: DISPFlagDefinition, unit: !0)
+!6 = distinct !DISubprogram(name: "H", file: !1, line: 3, type: !2, spFlags: DISPFlagDefinition, unit: !0)
+!7 = !DILocation(line: 1, scope: !4)
+!8 = !DILocation(line: 2, scope: !5)
+!9 = !DILocation(line: 3, scope: !6)
+;--- order.c
+#define NOINLINE __attribute__((noinline))
+#define FORCE __attribute__((always_inline))
+extern int sink(void);
+extern void audit(void);
+#ifdef OLD
+#define G_ATTR FORCE
+#define R_ATTR NOINLINE
+#else
+#define G_ATTR NOINLINE
+#define R_ATTR inline FORCE
+#endif
+G_ATTR int G(int x) {
+  if (x) {
+#ifndef OLD
+    audit();
+#endif
+    return x + 1;
+  }
+  return sink();
+}
+R_ATTR int R(int x) { return G(x); }
+NOINLINE int H(int x) { return R(x); }
+;--- helpers.c
+volatile int value;
+int sink(void) { return --value; }
+void audit(void) { value = 0; }
+;--- counts.raw
+7
+10000-10008:100
+10020-10020:400
+1002c-10034:400
+10038-1003c:400
+10040-10048:400
+1004c-10050:400
+10054-10068:400
+5
+10020->1002c:400
+10034->10054:400
+10068->10038:400
+10048->10020:400
+1003c->1004c:400
