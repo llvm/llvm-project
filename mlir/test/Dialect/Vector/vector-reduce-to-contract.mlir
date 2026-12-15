@@ -182,7 +182,7 @@ func.func @contract_broadcast(
 // CHECK-SAME:        iterator_types = ["parallel", "parallel", "reduction"],
 // CHECK-SAME:        kind = #vector.kind<add>}
 // CHECK-SAME:        %[[ARG0]], %[[ARG1]], %[[C0]] : vector<32x16xf32>, vector<8x32x16xf32> into vector<8x32xf32>
-// CHECK-SAME       } : vector<8x32x16xi1> -> vector<8x32xf32>
+// CHECK-SAME:      } : vector<8x32x16xi1> -> vector<8x32xf32>
 // CHECK:           return %[[R]] : vector<8x32xf32>
 func.func @contract_broadcast_masked(
   %arg0: vector<32x16xf32>, %arg1: vector<8x32x16xf32>, %mask: vector<8x32x16xi1>) -> vector<8x32xf32> {
@@ -218,7 +218,7 @@ func.func @contract_broadcast_masked(
 // CHECK-SAME:        iterator_types = ["parallel", "parallel", "reduction"],
 // CHECK-SAME:        kind = #vector.kind<add>}
 // CHECK-SAME:        %[[ARG0]], %[[ARG1]], %[[C0]] : vector<[32]x16xf32>, vector<8x[32]x16xf32> into vector<8x[32]xf32>
-// CHECK-SAME       } : vector<8x[32]x16xi1> -> vector<8x[32]xf32>
+// CHECK-SAME:      } : vector<8x[32]x16xi1> -> vector<8x[32]xf32>
 // CHECK:           return %[[R]] : vector<8x[32]xf32>
 func.func @contract_broadcast_masked_scalable(
   %arg0: vector<[32]x16xf32>, %arg1: vector<8x[32]x16xf32>, %mask: vector<8x[32]x16xi1>) -> vector<8x[32]xf32> {
