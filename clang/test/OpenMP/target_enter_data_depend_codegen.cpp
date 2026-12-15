@@ -51,9 +51,9 @@ void foo(int arg) {
   // CK1: alloca [5 x %struct.kmp_depend_info],
 
   // Region 00
-  // CK1: [[BP0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[BP:%.+]], i32 0, i32 0
+  // CK1: [[BP0:%.+]] = getelementptr inbounds i8, ptr [[BP:%.+]], {{i32|i64}} 0
   // CK1: store ptr @gc, ptr [[BP0]],
-  // CK1: [[P0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[P:%.+]], i32 0, i32 0
+  // CK1: [[P0:%.+]] = getelementptr inbounds i8, ptr [[P:%.+]], {{i32|i64}} 0
   // CK1: store ptr @gc, ptr [[P0]],
   // CK1: [[CAP_DEVICE:%.+]] = getelementptr inbounds nuw i8, ptr [[CAPTURES:%.+]], {{i32|i64}} 0
   // CK1: [[DEVICE:%.+]] = load i32, ptr %{{.+}}
@@ -103,9 +103,9 @@ void foo(int arg) {
   // Region 02
   // CK1: br i1 %{{[^,]+}}, label %[[IFTHEN:[^,]+]], label %[[IFELSE:[^,]+]]
   // CK1: [[IFTHEN]]
-  // CK1: [[BP0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[BP:%.+]], i32 0, i32 0
+  // CK1: [[BP0:%.+]] = getelementptr inbounds i8, ptr [[BP:%.+]], {{i32|i64}} 0
   // CK1: store ptr [[ARG:%.+]], ptr [[BP0]],
-  // CK1: [[P0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[P:%.+]], i32 0, i32 0
+  // CK1: [[P0:%.+]] = getelementptr inbounds i8, ptr [[P:%.+]], {{i32|i64}} 0
   // CK1: store ptr [[ARG]], ptr [[P0]],
   // CK1: [[IF_DEVICE:%.+]] = getelementptr inbounds nuw i8, ptr [[CAPTURES:%.+]], {{i32|i64}} 0
   // CK1: [[IF:%.+]] = load i8, ptr %{{.+}}
@@ -178,11 +178,11 @@ void foo(int arg) {
   {++arg;}
 
   // Region 03
-  // CK1: [[BP0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[BP:%.+]], i32 0, i32 0
+  // CK1: [[BP0:%.+]] = getelementptr inbounds i8, ptr [[BP:%.+]], {{i32|i64}} 0
   // CK1: store ptr [[VLA:%.+]], ptr [[BP0]],
-  // CK1: [[P0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[P:%.+]], i32 0, i32 0
+  // CK1: [[P0:%.+]] = getelementptr inbounds i8, ptr [[P:%.+]], {{i32|i64}} 0
   // CK1: store ptr [[VLA]], ptr [[P0]],
-  // CK1: [[S0:%.+]] = getelementptr inbounds [1 x i64], ptr [[S:%.+]], i32 0, i32 0
+  // CK1: [[S0:%.+]] = getelementptr inbounds i8, ptr [[S:%.+]], {{i32|i64}} 0
   // CK1: store i64 {{.+}}, ptr [[S0]],
   // CK1: [[RES:%.+]] = call ptr @__kmpc_omp_task_alloc(ptr {{.+}}, i32 {{.+}}, i32 1, i[[sz]] {{64|36}}, i[[sz]] 1, ptr [[TASK_ENTRY3:@.+]])
   // CK1: [[TASK_T:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], {{i32|i64}} 0
@@ -257,13 +257,15 @@ void foo(int arg) {
   // CK1: [[B:%.+]] = load ptr, ptr getelementptr inbounds nuw (i8, ptr @gb, i{{64|32}} {{8|4}})
   // CK1: [[B1:%.+]] = load ptr, ptr getelementptr inbounds nuw (i8, ptr @gb, i{{64|32}} {{8|4}})
   // CK1: [[BGEP0:%.+]] = getelementptr inbounds nuw i8, ptr [[B1]], i[[sz]] 0
-  // CK1: [[BP0:%.+]] = getelementptr inbounds [2 x ptr], ptr [[BP:%.+]], i32 0, i32 0
+  // CK1: [[BP0:%.+]] = getelementptr inbounds i8, ptr [[BP:%.+]], {{i32|i64}} 0
   // CK1: store ptr [[B]], ptr [[BP0]],
-  // CK1: [[P0:%.+]] = getelementptr inbounds [2 x ptr], ptr [[P:%.+]], i32 0, i32 0
+  // CK1: [[P0:%.+]] = getelementptr inbounds i8, ptr [[P:%.+]], {{i32|i64}} 0
   // CK1: store ptr [[BGEP0]], ptr [[P0]],
-  // CK1: [[BP1:%.+]] = getelementptr inbounds [2 x ptr], ptr [[BP]], i32 0, i32 1
+  // CK1-64: [[BP1:%.+]] = getelementptr inbounds i8, ptr [[BP]], i64 8
+  // CK1-32: [[BP1:%.+]] = getelementptr inbounds i8, ptr [[BP]], i32 4
   // CK1: store ptr getelementptr inbounds nuw (i8, ptr @gb, i{{64|32}} {{8|4}}), ptr [[BP1]],
-  // CK1: [[P1:%.+]] = getelementptr inbounds [2 x ptr], ptr [[P]], i32 0, i32 1
+  // CK1-64: [[P1:%.+]] = getelementptr inbounds i8, ptr [[P]], i64 8
+  // CK1-32: [[P1:%.+]] = getelementptr inbounds i8, ptr [[P]], i32 4
   // CK1: store ptr [[BGEP0]], ptr [[P1]],
   // CK1: [[RES:%.+]] = call ptr @__kmpc_omp_task_alloc(ptr {{.+}}, i32 {{.+}}, i32 1, i[[sz]] {{88|52}}, i[[sz]] 1, ptr [[TASK_ENTRY4:@.+]])
   // CK1: [[TASK_T:%.+]] = getelementptr inbounds nuw i8, ptr [[RES]], {{i32|i64}} 0

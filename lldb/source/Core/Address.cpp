@@ -741,7 +741,7 @@ bool Address::Dump(Stream *s, ExecutionContextScope *exe_scope, DumpStyle style,
                       var_sp->GetID(), var_sp->GetName().GetCString());
             Type *type = var_sp->GetType();
             if (type)
-              s->Printf(", type = \"%s\"", type->GetName().GetCString());
+              s->Printf(", type = \"%s\"", type->GetName().c_str());
             else
               s->PutCString(", type = <unknown>");
             s->PutCString(", valid ranges = ");

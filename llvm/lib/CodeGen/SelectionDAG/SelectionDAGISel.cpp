@@ -3641,12 +3641,18 @@ void SelectionDAGISel::SelectCodeCommon(SDNode *NodeToMatch,
       continue;
     }
     case OPC_MoveParent:
-      // Pop the current node off the NodeStack.
-      NodeStack.pop_back();
-      assert(!NodeStack.empty() && "Node stack imbalance!");
+    case OPC_MoveAncestors2:
+    case OPC_MoveAncestors3:
+    case OPC_MoveAncestors4: {
+      unsigned NumPops = (Opcode - OPC_MoveParent) + 1;
+      for (unsigned I = 0; I < NumPops; ++I) {
+        // Pop the current node off the NodeStack.
+        NodeStack.pop_back();
+        assert(!NodeStack.empty() && "Node stack imbalance!");
+      }
       N = NodeStack.back();
       continue;
-
+    }
     case OPC_CheckSame:
       if (!::CheckSame(MatcherTable, MatcherIndex, N, RecordedNodes)) break;
       continue;
