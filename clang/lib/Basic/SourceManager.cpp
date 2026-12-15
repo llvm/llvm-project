@@ -1514,7 +1514,10 @@ PresumedLoc SourceManager::getPresumedLoc(SourceLocation Loc,
       // physical line numbers from the query point and the line marker to the
       // total.
       unsigned MarkerLineNo = getLineNumber(LocInfo.first, Entry->FileOffset);
-      LineNo = Entry->LineNo + (LineNo-MarkerLineNo-1);
+      if (LineNo == MarkerLineNo && Entry->LineNo == 0)
+        LineNo = 0;
+      else
+        LineNo = Entry->LineNo + (LineNo - MarkerLineNo - 1);
 
       // Note that column numbers are not molested by line markers.
 
