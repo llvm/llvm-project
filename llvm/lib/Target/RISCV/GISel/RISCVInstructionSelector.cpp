@@ -1799,6 +1799,14 @@ bool RISCVInstructionSelector::select(MachineInstr &MI) {
     return selectIntrinsic(MI);
   case TargetOpcode::G_SPLAT_VECTOR:
     return selectSplatVector(MI);
+  case RISCV::G_VMV_S_X_VL: {
+    // A scalar on the FPR bank is moved with vfmv.s.f instead of vmv.s.x.
+    Register ScalarReg = MI.getOperand(2).getReg();
+    if (RBI.getRegBank(ScalarReg, *MRI, TRI)->getID() != RISCV::FPRBRegBankID)
+      return false;
+    MI.setDesc(TII.get(RISCV::G_VFMV_S_F_VL));
+    return selectImpl(MI, *CoverageInfo);
+  }
   case TargetOpcode::G_EXTRACT_SUBVECTOR:
     return selectExtractSubvector(MI);
   case TargetOpcode::G_INSERT_SUBVECTOR:
