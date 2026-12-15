@@ -2111,8 +2111,10 @@ bool ARMConstantIslands::preserveBaseRegister(MachineInstr *JumpMI,
     for (const MachineOperand &MO : I->operands()) {
       if (!MO.isReg() || !MO.getReg())
         continue;
-      if (MO.isDef() && MO.getReg() == BaseReg)
+      if (MO.isDef() && MO.getReg() == BaseReg) {
+        CanDeleteLEA = false;
         return false;
+      }
       if (MO.isUse() && MO.getReg() == BaseReg) {
         BaseRegKill = BaseRegKill || MO.isKill();
         CanDeleteLEA = false;
