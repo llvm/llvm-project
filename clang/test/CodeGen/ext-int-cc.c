@@ -60,7 +60,7 @@ void ParamPassing(_BitInt(128) b, _BitInt(64) c) {}
 // LA32: define{{.*}} void @ParamPassing(ptr nofreeobj align 16 dead_on_return dereferenceable(16) %{{.+}}, i64 %{{.+}})
 
 void ParamPassing2(_BitInt(127) b, _BitInt(63) c) {}
-// LIN64: define{{.*}} void @ParamPassing2(i64 %{{.+}}, i64 %{{.+}}, i64 %{{.+}})
+// LIN64: define{{.*}} void @ParamPassing2(i64 %{{.+}}, i64 %{{.+}}, i63 %{{.+}})
 // WIN64: define dso_local void @ParamPassing2(ptr nofreeobj align 8 dead_on_return dereferenceable(16) %{{.+}}, i63 %{{.+}})
 // LIN32: define{{.*}} void @ParamPassing2(ptr nofreeobj align 4 dead_on_return dereferenceable(16) %{{.+}}, i63 %{{.+}})
 // WIN32: define dso_local void @ParamPassing2(ptr nofreeobj align 8 dead_on_return dereferenceable(16) %{{.+}}, i63 %{{.+}})

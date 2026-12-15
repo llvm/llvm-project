@@ -650,20 +650,23 @@ X86_64TargetInfo::classifyArgumentType(const Type *Ty, unsigned FreeIntRegs,
     // If we have a sign or zero extended integer, make sure to return Extend
     // so that the parameter gets the right LLVM IR attributes.
     if (Hi == NoClass && ResType->isInteger()) {
-      if (Ty->isInteger() && isPromotableInteger(cast<IntegerType>(Ty))) {
-        switch (getX86ABICompatInfo().SmallIntABICompat) {
-        case SmallIntABICompatKind::Platform:
-          if (cast<IntegerType>(Ty)->isBool()) {
-            // Bool should be extended to 8-bits. We can't express this right
-            // now, so use conservative extension.
+      if (const IntegerType *IntTy = dyn_cast<IntegerType>(Ty)) {
+        if (isPromotableInteger(IntTy)) {
+          switch (getX86ABICompatInfo().SmallIntABICompat) {
+          case SmallIntABICompatKind::Platform:
+            if (IntTy->isBool()) {
+              // Bool should be extended to 8-bits. We can't express this right
+              // now, so use conservative extension.
+              return ArgInfo::getConservativeExtend(Ty);
+            }
+            break;
+          case SmallIntABICompatKind::Clang23:
+            return ArgInfo::getExtend(Ty);
+          case SmallIntABICompatKind::Both:
             return ArgInfo::getConservativeExtend(Ty);
           }
-          break;
-        case SmallIntABICompatKind::Clang23:
-          return ArgInfo::getExtend(Ty);
-        case SmallIntABICompatKind::Both:
-          return ArgInfo::getConservativeExtend(Ty);
         }
+        return ArgInfo::getDirect(Ty);
       }
     }
 

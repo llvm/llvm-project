@@ -77,73 +77,41 @@ module attributes {
   // LLVM-SAME:    i32 %[[ARG:[0-9]+]])
   // LLVM-NEXT:    ret i32 %[[ARG]]
 
-  // 33 bits travels in an i64.  Its five bytes are fewer than the eightbyte,
-  // so both coerce slots are typed i64 and the narrow views sit on the
-  // accesses.  That memory round trip is a truncate and a re-extend in LLVM.
+  // Any other width that fits in one register is Direct with its own type,
+  // so the signature is unchanged and nothing is rewritten.
   cir.func @ret_b33(%arg0: !b33i) -> !b33i requires_call_conv_lowering {
     cir.return %arg0 : !b33i
   }
 
-  // CHECK-LABEL: cir.func{{.*}} @ret_b33(%arg0: !u64i) -> !cir.int<s, 33, bitint>
-  // CHECK-NEXT:    %[[ARGSLOT:[0-9]+]] = cir.alloca "coerce" align(8) : !cir.ptr<!u64i>
-  // CHECK-NEXT:    cir.store %arg0, %[[ARGSLOT]] : !u64i, !cir.ptr<!u64i>
-  // CHECK-NEXT:    %[[ARGVIEW:[0-9]+]] = cir.cast bitcast %[[ARGSLOT]]
-  // CHECK-SAME:      : !cir.ptr<!u64i> -> !cir.ptr<!cir.int<s, 33, bitint>>
-  // CHECK-NEXT:    %[[VAL:[0-9]+]] = cir.load %[[ARGVIEW]]
-  // CHECK-SAME:      : !cir.ptr<!cir.int<s, 33, bitint>>, !cir.int<s, 33, bitint>
-  // CHECK-NEXT:    cir.return %[[VAL]] : !cir.int<s, 33, bitint>
+  // CHECK-LABEL: cir.func{{.*}} @ret_b33(%arg0: !cir.int<s, 33, bitint>) -> !cir.int<s, 33, bitint>
+  // CHECK-NEXT:    cir.return %arg0 : !cir.int<s, 33, bitint>
 
   // LLVM-LABEL: define i33 @ret_b33(
-  // LLVM-SAME:    i64 %[[ARG:[0-9]+]])
-  // LLVM-NEXT:    %[[ARGSLOT:[0-9]+]] = alloca i64
-  // LLVM-NEXT:    store i64 %[[ARG]], ptr %[[ARGSLOT]]
-  // LLVM-NEXT:    %[[WIDE:[0-9]+]] = load i64, ptr %[[ARGSLOT]]
-  // LLVM-NEXT:    %[[NARROW:[0-9]+]] = trunc i64 %[[WIDE]] to i33
-  // LLVM-NEXT:    ret i33 %[[NARROW]]
+  // LLVM-SAME:    i33 %[[ARG:[0-9]+]])
+  // LLVM-NEXT:    ret i33 %[[ARG]]
 
-  // Signedness changes only the extension back into the eightbyte.
+  // Signedness does not affect the classification.
   cir.func @ret_ub33(%arg0: !ub33i) -> !ub33i requires_call_conv_lowering {
     cir.return %arg0 : !ub33i
   }
 
-  // CHECK-LABEL: cir.func{{.*}} @ret_ub33(%arg0: !u64i) -> !cir.int<u, 33, bitint>
-  // CHECK-NEXT:    %[[ARGSLOT:[0-9]+]] = cir.alloca "coerce" align(8) : !cir.ptr<!u64i>
-  // CHECK-NEXT:    cir.store %arg0, %[[ARGSLOT]] : !u64i, !cir.ptr<!u64i>
-  // CHECK-NEXT:    %[[ARGVIEW:[0-9]+]] = cir.cast bitcast %[[ARGSLOT]]
-  // CHECK-SAME:      : !cir.ptr<!u64i> -> !cir.ptr<!cir.int<u, 33, bitint>>
-  // CHECK-NEXT:    %[[VAL:[0-9]+]] = cir.load %[[ARGVIEW]]
-  // CHECK-SAME:      : !cir.ptr<!cir.int<u, 33, bitint>>, !cir.int<u, 33, bitint>
-  // CHECK-NEXT:    cir.return %[[VAL]] : !cir.int<u, 33, bitint>
+  // CHECK-LABEL: cir.func{{.*}} @ret_ub33(%arg0: !cir.int<u, 33, bitint>) -> !cir.int<u, 33, bitint>
+  // CHECK-NEXT:    cir.return %arg0 : !cir.int<u, 33, bitint>
 
   // LLVM-LABEL: define i33 @ret_ub33(
-  // LLVM-SAME:    i64 %[[ARG:[0-9]+]])
-  // LLVM-NEXT:    %[[ARGSLOT:[0-9]+]] = alloca i64
-  // LLVM-NEXT:    store i64 %[[ARG]], ptr %[[ARGSLOT]]
-  // LLVM-NEXT:    %[[WIDE:[0-9]+]] = load i64, ptr %[[ARGSLOT]]
-  // LLVM-NEXT:    %[[NARROW:[0-9]+]] = trunc i64 %[[WIDE]] to i33
-  // LLVM-NEXT:    ret i33 %[[NARROW]]
+  // LLVM-SAME:    i33 %[[ARG:[0-9]+]])
+  // LLVM-NEXT:    ret i33 %[[ARG]]
 
-  // 63 bits fills the eightbyte, and the slot takes whichever type is larger,
-  // so here it is the bit-precise one and the i64 view moves to the load.
   cir.func @ret_b63(%arg0: !b63i) -> !b63i requires_call_conv_lowering {
     cir.return %arg0 : !b63i
   }
 
-  // CHECK-LABEL: cir.func{{.*}} @ret_b63(%arg0: !u64i) -> !cir.int<s, 63, bitint>
-  // CHECK-NEXT:    %[[ARGSLOT:[0-9]+]] = cir.alloca "coerce" align(8) : !cir.ptr<!u64i>
-  // CHECK-NEXT:    cir.store %arg0, %[[ARGSLOT]] : !u64i, !cir.ptr<!u64i>
-  // CHECK-NEXT:    %[[ARGVIEW:[0-9]+]] = cir.cast bitcast %[[ARGSLOT]]
-  // CHECK-SAME:      : !cir.ptr<!u64i> -> !cir.ptr<!cir.int<s, 63, bitint>>
-  // CHECK-NEXT:    %[[VAL:[0-9]+]] = cir.load %[[ARGVIEW]]
-  // CHECK-SAME:      : !cir.ptr<!cir.int<s, 63, bitint>>, !cir.int<s, 63, bitint>
-  // CHECK-NEXT:    cir.return %[[VAL]] : !cir.int<s, 63, bitint>
+  // CHECK-LABEL: cir.func{{.*}} @ret_b63(%arg0: !cir.int<s, 63, bitint>) -> !cir.int<s, 63, bitint>
+  // CHECK-NEXT:    cir.return %arg0 : !cir.int<s, 63, bitint>
 
   // LLVM-LABEL: define i63 @ret_b63(
-  // LLVM-SAME:    i64 %[[ARG:[0-9]+]])
-  // LLVM:         store i64 %[[ARG]], ptr %[[ARGSLOT:[0-9]+]], align 8
-  // LLVM-NEXT:    %[[WIDE:[0-9]+]] = load i64, ptr %[[ARGSLOT]], align 8
-  // LLVM-NEXT:    %[[NARROW:[0-9]+]] = trunc i64 %[[WIDE]] to i63
-  // LLVM-NEXT:    ret i63 %[[NARROW]]
+  // LLVM-SAME:    i63 %[[ARG:[0-9]+]])
+  // LLVM-NEXT:    ret i63 %[[ARG]]
 
   // A _BitInt exactly filling one register is Direct, signature unchanged.
   cir.func @ret_b64(%arg0: !b64i) -> !b64i requires_call_conv_lowering {
@@ -272,38 +240,20 @@ module attributes {
   // LLVM-SAME:    i128 %[[ARG:[0-9]+]])
   // LLVM-NEXT:    ret i128 %[[ARG]]
 
-  // A call site widens the argument and narrows the result symmetrically, so
-  // the truncate and extend appear on both sides of the call.
+  // A call site passes the argument and result through unchanged.
   cir.func @call_b33(%arg0: !b33i) -> !b33i requires_call_conv_lowering {
     %0 = cir.call @ret_b33(%arg0) : (!b33i) -> !b33i
     cir.return %0 : !b33i
   }
 
-  // CHECK-LABEL: cir.func{{.*}} @call_b33(%arg0: !u64i) -> !cir.int<s, 33, bitint>
-  // CHECK-NEXT:    %[[INSLOT:[0-9]+]] = cir.alloca "coerce" align(8) : !cir.ptr<!u64i>
-  // CHECK-NEXT:    cir.store %arg0, %[[INSLOT]] : !u64i, !cir.ptr<!u64i>
-  // CHECK-NEXT:    %[[INVIEW:[0-9]+]] = cir.cast bitcast %[[INSLOT]]
-  // CHECK-SAME:      : !cir.ptr<!u64i> -> !cir.ptr<!cir.int<s, 33, bitint>>
-  // CHECK-NEXT:    %[[VAL:[0-9]+]] = cir.load %[[INVIEW]]
-  // CHECK-SAME:      : !cir.ptr<!cir.int<s, 33, bitint>>, !cir.int<s, 33, bitint>
-  // CHECK-NEXT:    %[[ARGSLOT:[0-9]+]] = cir.alloca "coerce" align(8) : !cir.ptr<!u64i>
-  // CHECK-NEXT:    %[[ARGVIEW:[0-9]+]] = cir.cast bitcast %[[ARGSLOT]]
-  // CHECK-SAME:      : !cir.ptr<!u64i> -> !cir.ptr<!cir.int<s, 33, bitint>>
-  // CHECK-NEXT:    cir.store %[[VAL]], %[[ARGVIEW]]
-  // CHECK-SAME:      : !cir.int<s, 33, bitint>, !cir.ptr<!cir.int<s, 33, bitint>>
-  // CHECK-NEXT:    %[[WIDE:[0-9]+]] = cir.load %[[ARGSLOT]] : !cir.ptr<!u64i>, !u64i
-  // CHECK-NEXT:    %[[RES:[0-9]+]] = cir.call @ret_b33(%[[WIDE]]) : (!u64i) -> !cir.int<s, 33, bitint>
+  // CHECK-LABEL: cir.func{{.*}} @call_b33(%arg0: !cir.int<s, 33, bitint>) -> !cir.int<s, 33, bitint>
+  // CHECK-NEXT:    %[[RES:[0-9]+]] = cir.call @ret_b33(%arg0)
+  // CHECK-SAME:      : (!cir.int<s, 33, bitint>) -> !cir.int<s, 33, bitint>
   // CHECK-NEXT:    cir.return %[[RES]] : !cir.int<s, 33, bitint>
 
   // LLVM-LABEL: define i33 @call_b33(
-  // LLVM-SAME:    i64 %[[ARG:[0-9]+]])
-  // LLVM:         store i64 %[[ARG]], ptr %[[INSLOT:[0-9]+]], align 8
-  // LLVM-NEXT:    %[[INWIDE:[0-9]+]] = load i64, ptr %[[INSLOT]], align 8
-  // LLVM-NEXT:    %[[VAL:[0-9]+]] = trunc i64 %[[INWIDE]] to i33
-  // LLVM:         %[[ARGEXT:[0-9]+]] = sext i33 %[[VAL]] to i64
-  // LLVM-NEXT:    store i64 %[[ARGEXT]], ptr %[[ARGSLOT:[0-9]+]], align 8
-  // LLVM-NEXT:    %[[WIDE:[0-9]+]] = load i64, ptr %[[ARGSLOT]], align 8
-  // LLVM-NEXT:    %[[RES:[0-9]+]] = call i33 @ret_b33(i64 %[[WIDE]])
+  // LLVM-SAME:    i33 %[[ARG:[0-9]+]])
+  // LLVM-NEXT:    %[[RES:[0-9]+]] = call i33 @ret_b33(i33 %[[ARG]])
   // LLVM-NEXT:    ret i33 %[[RES]]
 
   // A call site decomposes the argument into the two registers the callee
@@ -366,13 +316,7 @@ module attributes {
 
   // CHECK-LABEL: cir.func{{.*}} @take_widths(
   // CHECK-SAME:    %arg0: !cir.int<s, 17, bitint> {llvm.noundef}
-  // CHECK-SAME:    , %arg1: !u64i, %arg2: !u64i, %arg3: !u64i)
-  // CHECK-NEXT:    %[[W33SLOT:[0-9]+]] = cir.alloca "coerce" align(8) : !cir.ptr<!u64i>
-  // CHECK-NEXT:    cir.store %arg3, %[[W33SLOT]] : !u64i, !cir.ptr<!u64i>
-  // CHECK-NEXT:    %[[W33VIEW:[0-9]+]] = cir.cast bitcast %[[W33SLOT]]
-  // CHECK-SAME:      : !cir.ptr<!u64i> -> !cir.ptr<!cir.int<s, 33, bitint>>
-  // CHECK-NEXT:    %{{[0-9]+}} = cir.load %[[W33VIEW]]
-  // CHECK-SAME:      : !cir.ptr<!cir.int<s, 33, bitint>>, !cir.int<s, 33, bitint>
+  // CHECK-SAME:    , %arg1: !u64i, %arg2: !u64i, %arg3: !cir.int<s, 33, bitint>)
   // CHECK-NEXT:    %[[P65SLOT:[0-9]+]] = cir.alloca "coerce" align(8)
   // CHECK-SAME:      : !cir.ptr<!rec_anon_struct>
   // CHECK-NEXT:    %[[E0:[0-9]+]] = cir.get_member %[[P65SLOT]][0]
@@ -389,12 +333,7 @@ module attributes {
 
   // LLVM-LABEL: define void @take_widths(
   // LLVM-SAME:    i17 noundef %{{[0-9]+}}, i64 %[[A1:[0-9]+]]
-  // LLVM-SAME:    , i64 %[[A2:[0-9]+]], i64 %[[A3:[0-9]+]])
-  // The fourth register holds the 33-bit value, materialized first.
-  // LLVM-NEXT:    %[[W33SLOT:[0-9]+]] = alloca i64, align 8
-  // LLVM-NEXT:    store i64 %[[A3]], ptr %[[W33SLOT]], align 8
-  // LLVM-NEXT:    %[[W33:[0-9]+]] = load i64, ptr %[[W33SLOT]], align 8
-  // LLVM-NEXT:    %{{[0-9]+}} = trunc i64 %[[W33]] to i33
+  // LLVM-SAME:    , i64 %[[A2:[0-9]+]], i33 %{{[0-9]+}})
   // The second and third rebuild the 65-bit pair in order.
   // LLVM-NEXT:    %[[P65SLOT:[0-9]+]] = alloca { i64, i64 }, align 8
   // LLVM-NEXT:    %[[E0:[0-9]+]] = getelementptr inbounds nuw i8
@@ -408,8 +347,8 @@ module attributes {
   // LLVM-NEXT:    ret void
 
   // Calling it maps the caller's four registers back onto the callee's four:
-  // the extended argument passes straight through, the pair is decomposed, and
-  // the 33-bit value is re-widened.
+  // the extended and 33-bit arguments pass straight through, and the pair is
+  // decomposed.
   cir.func @call_widths(%arg0: !b17i, %arg1: !b65i, %arg2: !b33i) requires_call_conv_lowering {
     cir.call @take_widths(%arg0, %arg1, %arg2) : (!b17i, !b65i, !b33i) -> ()
     cir.return
@@ -417,13 +356,7 @@ module attributes {
 
   // CHECK-LABEL: cir.func{{.*}} @call_widths(
   // CHECK-SAME:    %arg0: !cir.int<s, 17, bitint> {llvm.noundef}
-  // CHECK-SAME:    , %arg1: !u64i, %arg2: !u64i, %arg3: !u64i)
-  // CHECK-NEXT:    %[[V33SLOT:[0-9]+]] = cir.alloca "coerce" align(8) : !cir.ptr<!u64i>
-  // CHECK-NEXT:    cir.store %arg3, %[[V33SLOT]] : !u64i, !cir.ptr<!u64i>
-  // CHECK-NEXT:    %[[V33VIEW:[0-9]+]] = cir.cast bitcast %[[V33SLOT]]
-  // CHECK-SAME:      : !cir.ptr<!u64i> -> !cir.ptr<!cir.int<s, 33, bitint>>
-  // CHECK-NEXT:    %[[V33:[0-9]+]] = cir.load %[[V33VIEW]]
-  // CHECK-SAME:      : !cir.ptr<!cir.int<s, 33, bitint>>, !cir.int<s, 33, bitint>
+  // CHECK-SAME:    , %arg1: !u64i, %arg2: !u64i, %arg3: !cir.int<s, 33, bitint>)
   // CHECK-NEXT:    %[[V65SLOT:[0-9]+]] = cir.alloca "coerce" align(8)
   // CHECK-SAME:      : !cir.ptr<!rec_anon_struct>
   // CHECK-NEXT:    %[[E0:[0-9]+]] = cir.get_member %[[V65SLOT]][0]
@@ -436,7 +369,6 @@ module attributes {
   // CHECK-SAME:      : !cir.ptr<!rec_anon_struct> -> !cir.ptr<!cir.int<s, 65, bitint>>
   // CHECK-NEXT:    %[[V65:[0-9]+]] = cir.load %[[V65VIEW]]
   // CHECK-SAME:      : !cir.ptr<!cir.int<s, 65, bitint>>, !cir.int<s, 65, bitint>
-  // CHECK-NEXT:    %[[W33SLOT:[0-9]+]] = cir.alloca "coerce" align(8) : !cir.ptr<!u64i>
   // CHECK-NEXT:    %[[PAIRSLOT:[0-9]+]] = cir.alloca "coerce" align(8)
   // CHECK-SAME:      : !cir.ptr<!rec_anon_struct>
   // CHECK-NEXT:    %[[PAIRVIEW:[0-9]+]] = cir.cast bitcast %[[PAIRSLOT]]
@@ -449,23 +381,14 @@ module attributes {
   // CHECK-NEXT:    %[[A2P:[0-9]+]] = cir.get_member %[[PAIRSLOT]][1]
   // CHECK-SAME:      : !cir.ptr<!rec_anon_struct> -> !cir.ptr<!u64i>
   // CHECK-NEXT:    %[[A2:[0-9]+]] = cir.load %[[A2P]] : !cir.ptr<!u64i>, !u64i
-  // CHECK-NEXT:    %[[W33VIEW:[0-9]+]] = cir.cast bitcast %[[W33SLOT]]
-  // CHECK-SAME:      : !cir.ptr<!u64i> -> !cir.ptr<!cir.int<s, 33, bitint>>
-  // CHECK-NEXT:    cir.store %[[V33]], %[[W33VIEW]]
-  // CHECK-SAME:      : !cir.int<s, 33, bitint>, !cir.ptr<!cir.int<s, 33, bitint>>
-  // CHECK-NEXT:    %[[A3:[0-9]+]] = cir.load %[[W33SLOT]] : !cir.ptr<!u64i>, !u64i
-  // CHECK-NEXT:    cir.call @take_widths(%arg0, %[[A1]], %[[A2]], %[[A3]])
+  // CHECK-NEXT:    cir.call @take_widths(%arg0, %[[A1]], %[[A2]], %arg3)
   // CHECK-SAME:      : (!cir.int<s, 17, bitint> {llvm.noundef, llvm.signext}
-  // CHECK-SAME:      , !u64i, !u64i, !u64i) -> ()
+  // CHECK-SAME:      , !u64i, !u64i, !cir.int<s, 33, bitint>) -> ()
   // CHECK-NEXT:    cir.return
 
   // LLVM-LABEL: define void @call_widths(
   // LLVM-SAME:    i17 noundef %[[A0:[0-9]+]], i64 %[[A1:[0-9]+]]
-  // LLVM-SAME:    , i64 %[[A2:[0-9]+]], i64 %[[A3:[0-9]+]])
-  // LLVM-NEXT:    %[[V33SLOT:[0-9]+]] = alloca i64, align 8
-  // LLVM-NEXT:    store i64 %[[A3]], ptr %[[V33SLOT]], align 8
-  // LLVM-NEXT:    %[[W33:[0-9]+]] = load i64, ptr %[[V33SLOT]], align 8
-  // LLVM-NEXT:    %[[V33:[0-9]+]] = trunc i64 %[[W33]] to i33
+  // LLVM-SAME:    , i64 %[[A2:[0-9]+]], i33 %[[A3:[0-9]+]])
   // LLVM-NEXT:    %[[V65SLOT:[0-9]+]] = alloca { i64, i64 }, align 8
   // LLVM-NEXT:    %[[E0:[0-9]+]] = getelementptr inbounds nuw i8
   // LLVM-SAME:      , ptr %[[V65SLOT]], i64 0
@@ -476,7 +399,6 @@ module attributes {
   // LLVM-NEXT:    %[[WIDE:[0-9]+]] = load i128, ptr %[[V65SLOT]], align 8
   // LLVM-NEXT:    %[[V65:[0-9]+]] = trunc i128 %[[WIDE]] to i65
   // Each callee register traces back to the value it carries.
-  // LLVM-NEXT:    %[[C3SLOT:[0-9]+]] = alloca i64, align 8
   // LLVM-NEXT:    %[[PAIRSLOT:[0-9]+]] = alloca { i64, i64 }, align 8
   // LLVM-NEXT:    %[[EXT65:[0-9]+]] = sext i65 %[[V65]] to i128
   // LLVM-NEXT:    store i128 %[[EXT65]], ptr %[[PAIRSLOT]], align 8
@@ -486,11 +408,8 @@ module attributes {
   // LLVM-NEXT:    %[[P1:[0-9]+]] = getelementptr inbounds nuw i8
   // LLVM-SAME:      , ptr %[[PAIRSLOT]], i64 8
   // LLVM-NEXT:    %[[C2:[0-9]+]] = load i64, ptr %[[P1]], align 8
-  // LLVM-NEXT:    %[[EXT33:[0-9]+]] = sext i33 %[[V33]] to i64
-  // LLVM-NEXT:    store i64 %[[EXT33]], ptr %[[C3SLOT]], align 8
-  // LLVM-NEXT:    %[[C3:[0-9]+]] = load i64, ptr %[[C3SLOT]], align 8
   // LLVM-NEXT:    call void @take_widths(i17 noundef signext %[[A0]], i64 %[[C1]]
-  // LLVM-SAME:      , i64 %[[C2]], i64 %[[C3]])
+  // LLVM-SAME:      , i64 %[[C2]], i33 %[[A3]])
   // LLVM-NEXT:    ret void
 
   // Only a bit-precise type rounds up to a storage width, so a plain i40
