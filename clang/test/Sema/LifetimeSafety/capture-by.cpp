@@ -713,6 +713,238 @@ void test() {
   use(spans);                  // cfg-note {{later used here}}
 }
 } // namespace with_span
+
+namespace emplace {
+template<typename T>
+struct [[gsl::Pointer]] Span {
+  Span(const std::vector<T> &V);
+};
+
+void vector_and_optional(std::string_view outer_sv,
+                         const std::string &outer_str) {
+  std::vector<std::string_view> views;
+  views.emplace_back(std::string()); // expected-warning {{object whose reference is captured by 'views' will be destroyed at the end of the full-expression}} \
+                                     // cfg-warning {{temporary object does not live long enough}} \
+                                     // cfg-note {{destroyed here}}
+  use(views);                        // cfg-note {{later used here}}
+
+  views.emplace(views.cbegin(),
+                std::string());      // expected-warning {{object whose reference is captured by 'views' will be destroyed at the end of the full-expression}} \
+                                     // cfg-warning {{temporary object does not live long enough}} \
+                                     // cfg-note {{destroyed here}}
+  use(views);                        // cfg-note {{later used here}}
+
+  views.emplace_back(getLifetimeBoundView(std::string())); // expected-warning {{object whose reference is captured by 'views' will be destroyed at the end of the full-expression}} \
+                                                           // cfg-warning {{temporary object does not live long enough}} \
+                                                           // cfg-note {{destroyed here}} \
+                                                           // cfg-note {{result of call to 'getLifetimeBoundView' aliases the storage of temporary object}}
+  use(views);                                              // cfg-note {{later used here}}
+
+  views.emplace_back(getNotLifetimeBoundView(std::string()));
+  views.emplace_back(outer_sv);
+  views.emplace_back(outer_str);
+  views.emplace(views.cbegin(), outer_sv);
+  {
+    std::string_view local_sv = outer_sv;
+    views.emplace_back(local_sv);
+    views.emplace_back(std::move(local_sv));
+    views.emplace_back(std::string_view("lit"));
+  }
+  use(views);
+
+  {
+    std::string local1, local2;
+    views.emplace_back(local1);              // cfg-warning {{local variable 'local1' does not live long enough}}
+    views.emplace(views.cbegin(), local2);   // cfg-warning {{local variable 'local2' does not live long enough}}
+  }                                          // cfg-note 2 {{destroyed here}}
+  use(views);                                // cfg-note 2 {{later used here}}
+
+  std::vector<Span<int>> spans;
+  spans.emplace_back(std::vector<int>{1, 2, 3}); // expected-warning {{object whose reference is captured by 'spans' will be destroyed at the end of the full-expression}} \
+                                                 // cfg-warning {{temporary object does not live long enough}} \
+                                                 // cfg-note {{destroyed here}}
+  use(spans);                                    // cfg-note {{later used here}}
+  {
+    std::vector<int> local;
+    spans.emplace_back(local); // cfg-warning {{local variable 'local' does not live long enough}}
+  }                            // cfg-note {{destroyed here}}
+  use(spans);                  // cfg-note {{later used here}}
+
+  std::optional<std::string_view> opt;
+  opt.emplace(std::string()); // expected-warning {{object whose reference is captured by 'opt' will be destroyed at the end of the full-expression}} \
+                              // cfg-warning {{temporary object does not live long enough}} \
+                              // cfg-note {{destroyed here}}
+  use(opt);                   // cfg-note {{later used here}}
+  {
+    std::string local;
+    opt.emplace(local); // cfg-warning {{local variable 'local' does not live long enough}}
+  }                     // cfg-note {{destroyed here}}
+  use(opt);             // cfg-note {{later used here}}
+
+  std::set<std::string_view> s;
+  s.emplace(std::string()); // expected-warning {{object whose reference is captured by 's' will be destroyed at the end of the full-expression}} \
+                            // cfg-warning {{temporary object does not live long enough}} \
+                            // cfg-note {{destroyed here}}
+  use(s);                   // cfg-note {{later used here}}
+  s.insert(std::string());  // expected-warning {{object whose reference is captured by 's' will be destroyed at the end of the full-expression}} \
+                            // cfg-warning {{temporary object does not live long enough}} \
+                            // cfg-note {{destroyed here}}
+  use(s);                   // cfg-note {{later used here}}
+
+  std::deque<std::string_view> d;
+  d.emplace_front(std::string()); // expected-warning {{object whose reference is captured by 'd' will be destroyed at the end of the full-expression}} \
+                                  // cfg-warning {{temporary object does not live long enough}} \
+                                  // cfg-note {{destroyed here}}
+  use(d);                         // cfg-note {{later used here}}
+
+  std::forward_list<std::string_view> fl;
+  fl.emplace_after(fl.cbefore_begin(),
+                   std::string()); // expected-warning {{object whose reference is captured by 'fl' will be destroyed at the end of the full-expression}} \
+                                   // cfg-warning {{temporary object does not live long enough}} \
+                                   // cfg-note {{destroyed here}}
+  use(fl);                         // cfg-note {{later used here}}
+
+  std::stack<std::string_view> st;
+  st.emplace(std::string()); // expected-warning {{object whose reference is captured by 'st' will be destroyed at the end of the full-expression}} \
+                             // cfg-warning {{temporary object does not live long enough}} \
+                             // cfg-note {{destroyed here}}
+  use(st);                   // cfg-note {{later used here}}
+
+  std::queue<std::string_view> q;
+  q.emplace(std::string()); // expected-warning {{object whose reference is captured by 'q' will be destroyed at the end of the full-expression}} \
+                            // cfg-warning {{temporary object does not live long enough}} \
+                            // cfg-note {{destroyed here}}
+  use(q);                   // cfg-note {{later used here}}
+}
+
+void maps(std::string_view outer_sv) {
+  std::map<std::string, std::string_view> m;
+  m.emplace("k", std::string());     // expected-warning {{object whose reference is captured by 'm' will be destroyed at the end of the full-expression}} \
+                                     // cfg-warning {{temporary object does not live long enough}} \
+                                     // cfg-note {{destroyed here}}
+  use(m);                            // cfg-note {{later used here}}
+  m.try_emplace("k", std::string()); // expected-warning {{object whose reference is captured by 'm' will be destroyed at the end of the full-expression}} \
+                                     // cfg-warning {{temporary object does not live long enough}} \
+                                     // cfg-note {{destroyed here}}
+  use(m);                            // cfg-note {{later used here}}
+  m.emplace_hint(m.end(), "k",
+                 std::string());     // expected-warning {{object whose reference is captured by 'm' will be destroyed at the end of the full-expression}} \
+                                     // cfg-warning {{temporary object does not live long enough}} \
+                                     // cfg-note {{destroyed here}}
+  use(m);                            // cfg-note {{later used here}}
+
+  // Owning key in map<string, string_view> must not warn.
+  {
+    std::string local_key;
+    m.emplace(std::string_view(local_key), outer_sv);
+    m.emplace(std::string(), outer_sv);
+    m.try_emplace(local_key, outer_sv);
+    m.try_emplace(std::string(), outer_sv);
+    m.emplace(std::piecewise_construct, local_key, outer_sv); // 3 args: skipped
+  }
+  use(m);
+
+  // Both key and mapped type are gsl::Pointer.
+  std::map<std::string_view, std::string_view> m_sv;
+  m_sv.try_emplace(outer_sv);
+  m_sv.try_emplace(std::string());                    // expected-warning {{object whose reference is captured by 'm_sv' will be destroyed at the end of the full-expression}} \
+                                                      // cfg-warning {{temporary object does not live long enough}} \
+                                                      // cfg-note {{destroyed here}}
+  use(m_sv);                                          // cfg-note {{later used here}}
+  m_sv.try_emplace(outer_sv, std::string());          // expected-warning {{object whose reference is captured by 'm_sv' will be destroyed at the end of the full-expression}} \
+                                                      // cfg-warning {{temporary object does not live long enough}} \
+                                                      // cfg-note {{destroyed here}}
+  use(m_sv);                                          // cfg-note {{later used here}}
+  m_sv.try_emplace(std::string(), outer_sv);          // expected-warning {{object whose reference is captured by 'm_sv' will be destroyed at the end of the full-expression}} \
+                                                      // cfg-warning {{temporary object does not live long enough}} \
+                                                      // cfg-note {{destroyed here}}
+  use(m_sv);                                          // cfg-note {{later used here}}
+  m_sv.try_emplace(m_sv.end(), outer_sv,
+                   std::string());                    // expected-warning {{object whose reference is captured by 'm_sv' will be destroyed at the end of the full-expression}} \
+                                                      // cfg-warning {{temporary object does not live long enough}} \
+                                                      // cfg-note {{destroyed here}}
+  use(m_sv);                                          // cfg-note {{later used here}}
+  {
+    std::string local1, local2;
+    m_sv.try_emplace(outer_sv, local1); // cfg-warning {{local variable 'local1' does not live long enough}}
+    m_sv.try_emplace(local2, outer_sv); // cfg-warning {{local variable 'local2' does not live long enough}}
+  }                                     // cfg-note 2 {{destroyed here}}
+  use(m_sv);                            // cfg-note 2 {{later used here}}
+
+  // insert_or_assign: owning mapped_type must not warn even when passed a view
+  // to a temporary, regardless of whether key_type is owning or gsl::Pointer.
+  std::map<std::string, std::string> m_str_str;
+  m_str_str.insert_or_assign("k", std::string_view(std::string()));
+  use(m_str_str);
+
+  std::map<std::string_view, std::string> m_sv_str;
+  m_sv_str.insert_or_assign(outer_sv, std::string_view(std::string()));
+  m_sv_str.insert_or_assign(std::string(), std::string()); // expected-warning {{object whose reference is captured by 'm_sv_str' will be destroyed at the end of the full-expression}} \
+                                                           // cfg-warning {{temporary object does not live long enough}} \
+                                                           // cfg-note {{destroyed here}}
+  use(m_sv_str);                                           // cfg-note {{later used here}}
+
+  m.insert_or_assign("k", std::string()); // expected-warning {{object whose reference is captured by 'm' will be destroyed at the end of the full-expression}} \
+                                          // cfg-warning {{temporary object does not live long enough}} \
+                                          // cfg-note {{destroyed here}}
+  use(m);                                 // cfg-note {{later used here}}
+  m_sv.insert_or_assign(m_sv.end(), outer_sv,
+                        std::string());   // expected-warning {{object whose reference is captured by 'm_sv' will be destroyed at the end of the full-expression}} \
+                                          // cfg-warning {{temporary object does not live long enough}} \
+                                          // cfg-note {{destroyed here}}
+  use(m_sv);                              // cfg-note {{later used here}}
+
+  std::unordered_map<std::string_view, int> um;
+  um.emplace(std::string(), 1); // expected-warning {{object whose reference is captured by 'um' will be destroyed at the end of the full-expression}} \
+                                // cfg-warning {{temporary object does not live long enough}} \
+                                // cfg-note {{destroyed here}}
+  use(um);                      // cfg-note {{later used here}}
+}
+
+void owning_and_raw_pointer_containers() {
+  std::vector<std::string> strings;
+  strings.emplace_back(std::string_view(std::string()));
+  {
+    std::string local;
+    strings.emplace_back(std::string_view(local));
+    strings.emplace(strings.cbegin(), std::string_view(local));
+  }
+  use(strings);
+
+  std::optional<std::string> opt_str;
+  opt_str.emplace(std::string_view(std::string()));
+  {
+    std::string local;
+    opt_str.emplace(std::string_view(local));
+  }
+  use(opt_str);
+
+  // Heterogeneous insert / operator[] into owning containers must not warn.
+  std::set<std::string> str_set;
+  str_set.insert(std::string_view(std::string()));
+  {
+    std::string local;
+    str_set.insert(std::string_view(local));
+  }
+  use(str_set);
+
+  std::map<std::string, int> str_map;
+  str_map[std::string_view(std::string())] = 1;
+  {
+    std::string local;
+    str_map[std::string_view(local)] = 2;
+  }
+  use(str_map);
+
+  std::vector<const std::string*> pointers;
+  pointers.emplace_back(getLifetimeBoundPointer(std::string()));
+  {
+    std::string local;
+    pointers.emplace_back(&local);
+  }
+  use(pointers);
+}
+} // namespace emplace
 } // namespace inferred_capture_by
 
 namespace on_constructor {

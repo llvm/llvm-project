@@ -35,6 +35,7 @@ add_libc_test(
   SRCS
     memmem_test.cpp
   DEPENDS
+    libc.hdr.types.size_t
     libc.src.string.memmem
 )
 
@@ -377,6 +378,16 @@ add_libc_test(
 )
 
 add_libc_test(
+  strverscmp_test
+  SUITE
+    libc-string-tests
+  SRCS
+    strverscmp_test.cpp
+  DEPENDS
+    libc.src.string.strverscmp
+)
+
+add_libc_test(
   strxfrm_test
   SUITE
     libc-string-tests
@@ -394,17 +405,6 @@ add_libc_test(
     memset_explicit_test.cpp
   DEPENDS
     libc.src.string.memset_explicit
-)
-
-add_libc_test(
-  string_length_test
-  SUITE
-    libc-string-tests
-  SRCS
-    string_length_test.cpp
-  DEPENDS
-    libc.src.string.string_length
-    libc.hdr.stdint_proxy
 )
 
 add_libc_multi_impl_test(memcmp libc-string-tests SRCS memcmp_test.cpp)

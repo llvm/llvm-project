@@ -252,6 +252,7 @@ private:
   LifetimeSafetySemaHelper *SemaHelper;
   const LifetimeSafetyOpts LSOpts;
   /// Backs the facts, origins, loans and lattices of the analyzed function.
+  /// Also backs the never-destroyed dataflow states of the analyses below.
   llvm::BumpPtrAllocator Allocator;
   LifetimeFactory Factory{Allocator};
   std::unique_ptr<FactManager> FactMgr;

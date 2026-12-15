@@ -8,17 +8,26 @@
 // Check the attributes are not string-encoded in the blob.
 // NATIVE-NOT: #cir.block_addr_diff<
 // NATIVE-NOT: #cir.vtable<
+// NATIVE-NOT: #cir.vtable_offset<
 
 !s32i = !cir.int<s, 32>
 !u8i = !cir.int<u, 8>
 
-module {
+// The layout of the vtables of a module is in its data layout, with an entry
+// keyed on the type of the entries of a vtable. This module uses the relative
+// layout. (The data layout is not a CIR attribute, so it is string-encoded.)
+// CHECK: dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>
+module attributes {dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>} {
   cir.global external @tgt = #cir.int<0> : !s32i
 
   cir.global external @vt = #cir.vtable<{
-    #cir.const_array<[#cir.global_view<@tgt> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 1>,
-    #cir.const_array<[#cir.global_view<@vt, [0 : i32, 2 : i32]> : !cir.ptr<!u8i>]> : !cir.array<!cir.ptr<!u8i> x 1>
-  }, address_points = [#cir.address_point<index = 0, offset = 0>, #cir.address_point<index = 1, offset = 0>]> : !cir.struct<"VT" {data !cir.array<!cir.ptr<!u8i> x 1>, data !cir.array<!cir.ptr<!u8i> x 1>}>
+    #cir.const_array<[#cir.global_view<@tgt> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 1>,
+    #cir.const_array<[#cir.global_view<@vt> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 1>
+  }, address_points = [#cir.address_point<index = 0, offset = 0>, #cir.address_point<index = 1, offset = 0>]> : !cir.struct<"VT" {data !cir.array<!cir.vtable_entry x 1>, data !cir.array<!cir.vtable_entry x 1>}>
+
+  cir.global external @off = #cir.vtable<{
+    #cir.const_array<[#cir.vtable_offset<-8> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 1>
+  }, address_points = [#cir.address_point<index = 0, offset = 0>]> : !cir.struct<{data !cir.array<!cir.vtable_entry x 1>}>
 
   cir.global external @bad = #cir.block_addr_diff<@fn, "lbl", "lbl2"> : !s32i
 
@@ -27,6 +36,7 @@ module {
   }
 }
 
-// CHECK-DAG: #cir.global_view<@tgt> : !cir.ptr<!u8i>
-// CHECK-DAG: #cir.global_view<@vt, [0 : i32, 2 : i32]> : !cir.ptr<!u8i>
+// CHECK-DAG: #cir.global_view<@tgt> : !cir.vtable_entry
+// CHECK-DAG: #cir.global_view<@vt> : !cir.vtable_entry
 // CHECK-DAG: #cir.block_addr_diff<@fn, "lbl", "lbl2"> : !s32i
+// CHECK-DAG: #cir.vtable_offset<-8> : !cir.vtable_entry

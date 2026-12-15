@@ -31,6 +31,24 @@ func.func @shifted_write(%src: memref<64xf32>, %dst: memref<64xf32>) {
   return
 }
 
+// The mask of a dynamic memref uses `memref.dim`. The input has no memref op,
+// so the pass must load the memref dialect itself.
+
+// CHECK-LABEL: func.func @dynamic_memref
+// CHECK-SAME:    %[[SRC:.*]]: memref<?xf32>
+// CHECK:         affine.for %[[IV:.*]] = 0 to 64 step 8
+// CHECK:           %[[DIM:.*]] = memref.dim %[[SRC]], %{{.*}} : memref<?xf32>
+// CHECK:           %[[SIZE:.*]] = arith.subi %[[DIM]], %[[IV]] : index
+// CHECK:           %[[MASK:.*]] = vector.create_mask %[[SIZE]] : vector<8xi1>
+// CHECK:           vector.mask %[[MASK]] { vector.transfer_read %[[SRC]][%[[IV]]]
+func.func @dynamic_memref(%src: memref<?xf32>, %dst: memref<64xf32>) {
+  affine.for %i = 0 to 64 {
+    %v = affine.load %src[%i] : memref<?xf32>
+    affine.store %v, %dst[%i] : memref<64xf32>
+  }
+  return
+}
+
 // The inner loop is vectorized: only the memref dim it runs over is masked.
 
 // CHECK-LABEL: func.func @memref_2d_vector_1d
