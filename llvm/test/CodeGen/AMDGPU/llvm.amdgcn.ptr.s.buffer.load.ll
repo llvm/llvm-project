@@ -2424,6 +2424,1553 @@ define <16 x i32> @ptr_s_buffer_load_v16i32_vgpr_offset_add_8388600(ptr addrspac
   ret <16 x i32> %load
 }
 
+@gv = external addrspace(1) global i32
+
+; The base is 256-byte aligned, so the four loads can share one soffset.
+define <4 x i32> @ptr_s_buffer_load_split_offset_x4(ptr addrspace(8) inreg %rsrc, i32 inreg %index) {
+; GFX6-LABEL: ptr_s_buffer_load_split_offset_x4:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX6-NEXT:    s_add_i32 s4, s4, 0x8000
+; GFX6-NEXT:    s_or_b32 s5, s4, 4
+; GFX6-NEXT:    s_or_b32 s6, s4, 8
+; GFX6-NEXT:    s_or_b32 s7, s4, 12
+; GFX6-NEXT:    s_nop 0
+; GFX6-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX6-NEXT:    s_buffer_load_dword s5, s[16:19], s5
+; GFX6-NEXT:    s_buffer_load_dword s6, s[16:19], s6
+; GFX6-NEXT:    s_buffer_load_dword s7, s[16:19], s7
+; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX6-NEXT:    v_mov_b32_e32 v0, s4
+; GFX6-NEXT:    v_mov_b32_e32 v1, s5
+; GFX6-NEXT:    v_mov_b32_e32 v2, s6
+; GFX6-NEXT:    v_mov_b32_e32 v3, s7
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX7-LABEL: ptr_s_buffer_load_split_offset_x4:
+; GFX7:       ; %bb.0:
+; GFX7-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX7-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX7-NEXT:    s_add_i32 s5, s4, 0x8000
+; GFX7-NEXT:    s_add_i32 s6, s4, 0x8004
+; GFX7-NEXT:    s_add_i32 s7, s4, 0x8008
+; GFX7-NEXT:    s_add_i32 s4, s4, 0x800c
+; GFX7-NEXT:    s_buffer_load_dword s5, s[16:19], s5
+; GFX7-NEXT:    s_buffer_load_dword s6, s[16:19], s6
+; GFX7-NEXT:    s_buffer_load_dword s7, s[16:19], s7
+; GFX7-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX7-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX7-NEXT:    v_mov_b32_e32 v0, s5
+; GFX7-NEXT:    v_mov_b32_e32 v1, s6
+; GFX7-NEXT:    v_mov_b32_e32 v2, s7
+; GFX7-NEXT:    v_mov_b32_e32 v3, s4
+; GFX7-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: ptr_s_buffer_load_split_offset_x4:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX8-NEXT:    s_add_i32 s5, s4, 0x8000
+; GFX8-NEXT:    s_add_i32 s6, s4, 0x8004
+; GFX8-NEXT:    s_add_i32 s7, s4, 0x8008
+; GFX8-NEXT:    s_add_i32 s4, s4, 0x800c
+; GFX8-NEXT:    s_buffer_load_dword s5, s[16:19], s5
+; GFX8-NEXT:    s_buffer_load_dword s6, s[16:19], s6
+; GFX8-NEXT:    s_buffer_load_dword s7, s[16:19], s7
+; GFX8-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX8-NEXT:    v_mov_b32_e32 v0, s5
+; GFX8-NEXT:    v_mov_b32_e32 v1, s6
+; GFX8-NEXT:    v_mov_b32_e32 v2, s7
+; GFX8-NEXT:    v_mov_b32_e32 v3, s4
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: ptr_s_buffer_load_split_offset_x4:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX9-NEXT:    s_add_i32 s5, s4, 0x8000
+; GFX9-NEXT:    s_add_i32 s6, s4, 0x8004
+; GFX9-NEXT:    s_add_i32 s7, s4, 0x8008
+; GFX9-NEXT:    s_add_i32 s4, s4, 0x800c
+; GFX9-NEXT:    s_buffer_load_dword s8, s[16:19], s5 offset:0x0
+; GFX9-NEXT:    s_buffer_load_dword s9, s[16:19], s6 offset:0x0
+; GFX9-NEXT:    s_buffer_load_dword s10, s[16:19], s7 offset:0x0
+; GFX9-NEXT:    s_buffer_load_dword s11, s[16:19], s4 offset:0x0
+; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-NEXT:    v_mov_b32_e32 v0, s8
+; GFX9-NEXT:    v_mov_b32_e32 v1, s9
+; GFX9-NEXT:    v_mov_b32_e32 v2, s10
+; GFX9-NEXT:    v_mov_b32_e32 v3, s11
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-LABEL: ptr_s_buffer_load_split_offset_x4:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX10-NEXT:    s_add_i32 s5, s4, 0x8000
+; GFX10-NEXT:    s_add_i32 s6, s4, 0x8004
+; GFX10-NEXT:    s_add_i32 s7, s4, 0x8008
+; GFX10-NEXT:    s_add_i32 s4, s4, 0x800c
+; GFX10-NEXT:    s_clause 0x3
+; GFX10-NEXT:    s_buffer_load_dword s8, s[16:19], s5 offset:0x0
+; GFX10-NEXT:    s_buffer_load_dword s9, s[16:19], s6 offset:0x0
+; GFX10-NEXT:    s_buffer_load_dword s10, s[16:19], s7 offset:0x0
+; GFX10-NEXT:    s_buffer_load_dword s11, s[16:19], s4 offset:0x0
+; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-NEXT:    v_mov_b32_e32 v0, s8
+; GFX10-NEXT:    v_mov_b32_e32 v1, s9
+; GFX10-NEXT:    v_mov_b32_e32 v2, s10
+; GFX10-NEXT:    v_mov_b32_e32 v3, s11
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: ptr_s_buffer_load_split_offset_x4:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    s_lshl_b32 s4, s16, 8
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX11-NEXT:    s_add_i32 s5, s4, 0x8000
+; GFX11-NEXT:    s_add_i32 s6, s4, 0x8004
+; GFX11-NEXT:    s_add_i32 s7, s4, 0x8008
+; GFX11-NEXT:    s_add_i32 s4, s4, 0x800c
+; GFX11-NEXT:    s_clause 0x3
+; GFX11-NEXT:    s_buffer_load_b32 s5, s[0:3], s5 offset:0x0
+; GFX11-NEXT:    s_buffer_load_b32 s6, s[0:3], s6 offset:0x0
+; GFX11-NEXT:    s_buffer_load_b32 s7, s[0:3], s7 offset:0x0
+; GFX11-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX11-NEXT:    v_mov_b32_e32 v0, s5
+; GFX11-NEXT:    v_mov_b32_e32 v1, s6
+; GFX11-NEXT:    v_mov_b32_e32 v2, s7
+; GFX11-NEXT:    v_mov_b32_e32 v3, s0
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1200-LABEL: ptr_s_buffer_load_split_offset_x4:
+; GFX1200:       ; %bb.0:
+; GFX1200-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-NEXT:    s_wait_expcnt 0x0
+; GFX1200-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    s_lshl_b32 s4, s16, 8
+; GFX1200-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX1200-NEXT:    s_add_co_i32 s5, s4, 0x8000
+; GFX1200-NEXT:    s_add_co_i32 s6, s4, 0x8004
+; GFX1200-NEXT:    s_add_co_i32 s7, s4, 0x8008
+; GFX1200-NEXT:    s_add_co_i32 s4, s4, 0x800c
+; GFX1200-NEXT:    s_clause 0x3
+; GFX1200-NEXT:    s_buffer_load_b32 s5, s[0:3], s5 offset:0x0
+; GFX1200-NEXT:    s_buffer_load_b32 s6, s[0:3], s6 offset:0x0
+; GFX1200-NEXT:    s_buffer_load_b32 s7, s[0:3], s7 offset:0x0
+; GFX1200-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    v_dual_mov_b32 v0, s5 :: v_dual_mov_b32 v1, s6
+; GFX1200-NEXT:    v_dual_mov_b32 v2, s7 :: v_dual_mov_b32 v3, s0
+; GFX1200-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: ptr_s_buffer_load_split_offset_x4:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    s_lshl_b32 s4, s16, 8
+; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-NEXT:    s_add_co_i32 s5, s4, 0x8000
+; GFX1250-NEXT:    s_add_co_i32 s6, s4, 0x8004
+; GFX1250-NEXT:    s_add_co_i32 s7, s4, 0x8008
+; GFX1250-NEXT:    s_add_co_i32 s4, s4, 0x800c
+; GFX1250-NEXT:    s_clause 0x3
+; GFX1250-NEXT:    s_buffer_load_b32 s8, s[0:3], s5 offset:0x0 nv
+; GFX1250-NEXT:    s_buffer_load_b32 s9, s[0:3], s6 offset:0x0 nv
+; GFX1250-NEXT:    s_buffer_load_b32 s10, s[0:3], s7 offset:0x0 nv
+; GFX1250-NEXT:    s_buffer_load_b32 s11, s[0:3], s4 offset:0x0 nv
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_dual_mov_b32 v0, s8 :: v_dual_mov_b32 v1, s9
+; GFX1250-NEXT:    v_dual_mov_b32 v2, s10 :: v_dual_mov_b32 v3, s11
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %base = shl i32 %index, 8
+  %off0 = add i32 %base, 32768
+  %off1 = add i32 %base, 32772
+  %off2 = add i32 %base, 32776
+  %off3 = add i32 %base, 32780
+  %load0 = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off0, i32 0)
+  %load1 = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off1, i32 0)
+  %load2 = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off2, i32 0)
+  %load3 = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off3, i32 0)
+  %res0 = insertelement <4 x i32> poison, i32 %load0, i32 0
+  %res1 = insertelement <4 x i32> %res0, i32 %load1, i32 1
+  %res2 = insertelement <4 x i32> %res1, i32 %load2, i32 2
+  %res3 = insertelement <4 x i32> %res2, i32 %load3, i32 3
+  ret <4 x i32> %res3
+}
+
+; The base alignment is only visible through readfirstlane.
+define <2 x i32> @ptr_s_buffer_load_split_offset_readfirstlane(ptr addrspace(8) inreg %rsrc, i32 %index) {
+; GFX6-LABEL: ptr_s_buffer_load_split_offset_readfirstlane:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    v_lshlrev_b32_e32 v0, 6, v0
+; GFX6-NEXT:    v_readfirstlane_b32 s4, v0
+; GFX6-NEXT:    s_lshl_b32 s4, s4, 2
+; GFX6-NEXT:    s_add_i32 s4, s4, 0x8000
+; GFX6-NEXT:    s_or_b32 s5, s4, 4
+; GFX6-NEXT:    s_nop 2
+; GFX6-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX6-NEXT:    s_buffer_load_dword s5, s[16:19], s5
+; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX6-NEXT:    v_mov_b32_e32 v0, s4
+; GFX6-NEXT:    v_mov_b32_e32 v1, s5
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX7-LABEL: ptr_s_buffer_load_split_offset_readfirstlane:
+; GFX7:       ; %bb.0:
+; GFX7-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX7-NEXT:    v_lshlrev_b32_e32 v0, 6, v0
+; GFX7-NEXT:    v_readfirstlane_b32 s4, v0
+; GFX7-NEXT:    s_lshl_b32 s4, s4, 2
+; GFX7-NEXT:    s_add_i32 s5, s4, 0x8000
+; GFX7-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX7-NEXT:    s_buffer_load_dword s5, s[16:19], s5
+; GFX7-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX7-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX7-NEXT:    v_mov_b32_e32 v0, s5
+; GFX7-NEXT:    v_mov_b32_e32 v1, s4
+; GFX7-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: ptr_s_buffer_load_split_offset_readfirstlane:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    v_lshlrev_b32_e32 v0, 6, v0
+; GFX8-NEXT:    v_readfirstlane_b32 s4, v0
+; GFX8-NEXT:    s_lshl_b32 s4, s4, 2
+; GFX8-NEXT:    s_add_i32 s5, s4, 0x8000
+; GFX8-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX8-NEXT:    s_buffer_load_dword s5, s[16:19], s5
+; GFX8-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX8-NEXT:    v_mov_b32_e32 v0, s5
+; GFX8-NEXT:    v_mov_b32_e32 v1, s4
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-SDAG-LABEL: ptr_s_buffer_load_split_offset_readfirstlane:
+; GFX9-SDAG:       ; %bb.0:
+; GFX9-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-SDAG-NEXT:    v_lshlrev_b32_e32 v0, 6, v0
+; GFX9-SDAG-NEXT:    v_readfirstlane_b32 s4, v0
+; GFX9-SDAG-NEXT:    s_lshl_b32 s4, s4, 2
+; GFX9-SDAG-NEXT:    s_add_i32 s5, s4, 0x8000
+; GFX9-SDAG-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX9-SDAG-NEXT:    s_buffer_load_dword s6, s[16:19], s5 offset:0x0
+; GFX9-SDAG-NEXT:    s_buffer_load_dword s7, s[16:19], s4 offset:0x0
+; GFX9-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-SDAG-NEXT:    v_mov_b32_e32 v0, s6
+; GFX9-SDAG-NEXT:    v_mov_b32_e32 v1, s7
+; GFX9-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-GISEL-LABEL: ptr_s_buffer_load_split_offset_readfirstlane:
+; GFX9-GISEL:       ; %bb.0:
+; GFX9-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 6, v0
+; GFX9-GISEL-NEXT:    v_readfirstlane_b32 s4, v0
+; GFX9-GISEL-NEXT:    s_lshl2_add_u32 s6, s4, 0x8000
+; GFX9-GISEL-NEXT:    s_buffer_load_dwordx2 s[4:5], s[16:19], s6 offset:0x0
+; GFX9-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v0, s4
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v1, s5
+; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-LABEL: ptr_s_buffer_load_split_offset_readfirstlane:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    v_lshlrev_b32_e32 v0, 6, v0
+; GFX10-NEXT:    v_readfirstlane_b32 s4, v0
+; GFX10-NEXT:    s_lshl_b32 s4, s4, 2
+; GFX10-NEXT:    s_add_i32 s5, s4, 0x8000
+; GFX10-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX10-NEXT:    s_clause 0x1
+; GFX10-NEXT:    s_buffer_load_dword s6, s[16:19], s5 offset:0x0
+; GFX10-NEXT:    s_buffer_load_dword s7, s[16:19], s4 offset:0x0
+; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-NEXT:    v_mov_b32_e32 v0, s6
+; GFX10-NEXT:    v_mov_b32_e32 v1, s7
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: ptr_s_buffer_load_split_offset_readfirstlane:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    v_lshlrev_b32_e32 v0, 6, v0
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    v_readfirstlane_b32 s4, v0
+; GFX11-NEXT:    s_lshl_b32 s4, s4, 2
+; GFX11-NEXT:    s_add_i32 s5, s4, 0x8000
+; GFX11-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX11-NEXT:    s_clause 0x1
+; GFX11-NEXT:    s_buffer_load_b32 s5, s[0:3], s5 offset:0x0
+; GFX11-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX11-NEXT:    v_mov_b32_e32 v0, s5
+; GFX11-NEXT:    v_mov_b32_e32 v1, s0
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1200-SDAG-LABEL: ptr_s_buffer_load_split_offset_readfirstlane:
+; GFX1200-SDAG:       ; %bb.0:
+; GFX1200-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_expcnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-SDAG-NEXT:    v_lshlrev_b32_e32 v0, 6, v0
+; GFX1200-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1200-SDAG-NEXT:    v_readfirstlane_b32 s4, v0
+; GFX1200-SDAG-NEXT:    s_lshl_b32 s4, s4, 2
+; GFX1200-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX1200-SDAG-NEXT:    s_add_co_i32 s5, s4, 0x8000
+; GFX1200-SDAG-NEXT:    s_add_co_i32 s4, s4, 0x8004
+; GFX1200-SDAG-NEXT:    s_clause 0x1
+; GFX1200-SDAG-NEXT:    s_buffer_load_b32 s5, s[0:3], s5 offset:0x0
+; GFX1200-SDAG-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-SDAG-NEXT:    v_dual_mov_b32 v0, s5 :: v_dual_mov_b32 v1, s0
+; GFX1200-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1200-GISEL-LABEL: ptr_s_buffer_load_split_offset_readfirstlane:
+; GFX1200-GISEL:       ; %bb.0:
+; GFX1200-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_expcnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 6, v0
+; GFX1200-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1200-GISEL-NEXT:    v_readfirstlane_b32 s4, v0
+; GFX1200-GISEL-NEXT:    s_lshl2_add_u32 s4, s4, 0x8000
+; GFX1200-GISEL-NEXT:    s_buffer_load_b64 s[0:1], s[0:3], s4 offset:0x0
+; GFX1200-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX1200-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-SDAG-LABEL: ptr_s_buffer_load_split_offset_readfirstlane:
+; GFX1250-SDAG:       ; %bb.0:
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SDAG-NEXT:    v_lshlrev_b32_e32 v0, 6, v0
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s4, v0
+; GFX1250-SDAG-NEXT:    s_lshl_b32 s4, s4, 2
+; GFX1250-SDAG-NEXT:    s_add_co_i32 s5, s4, 0x8000
+; GFX1250-SDAG-NEXT:    s_add_co_i32 s4, s4, 0x8004
+; GFX1250-SDAG-NEXT:    s_clause 0x1
+; GFX1250-SDAG-NEXT:    s_buffer_load_b32 s6, s[0:3], s5 offset:0x0 nv
+; GFX1250-SDAG-NEXT:    s_buffer_load_b32 s7, s[0:3], s4 offset:0x0 nv
+; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v0, s6 :: v_dual_mov_b32 v1, s7
+; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1250-GISEL-LABEL: ptr_s_buffer_load_split_offset_readfirstlane:
+; GFX1250-GISEL:       ; %bb.0:
+; GFX1250-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 6, v0
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s4, v0
+; GFX1250-GISEL-NEXT:    s_lshl2_add_u32 s6, s4, 0x8000
+; GFX1250-GISEL-NEXT:    s_buffer_load_b64 s[4:5], s[0:3], s6 offset:0x0 nv
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    v_dual_mov_b32 v0, s4 :: v_dual_mov_b32 v1, s5
+; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+  %shl = shl i32 %index, 6
+  %lane = call i32 @llvm.amdgcn.readfirstlane.i32(i32 %shl)
+  %base = shl i32 %lane, 2
+  %off0 = add i32 %base, 32768
+  %off1 = or i32 %off0, 4
+  %load0 = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off0, i32 0)
+  %load1 = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off1, i32 0)
+  %res0 = insertelement <2 x i32> poison, i32 %load0, i32 0
+  %res1 = insertelement <2 x i32> %res0, i32 %load1, i32 1
+  ret <2 x i32> %res1
+}
+
+; The offsets cross a 256-byte boundary, so they need two soffsets.
+define <4 x i32> @ptr_s_buffer_load_split_offset_two_windows(ptr addrspace(8) inreg %rsrc, i32 inreg %index) {
+; GFX6-LABEL: ptr_s_buffer_load_split_offset_two_windows:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX6-NEXT:    s_addk_i32 s4, 0x7ff8
+; GFX6-NEXT:    s_or_b32 s5, s4, 4
+; GFX6-NEXT:    s_add_i32 s6, s4, 8
+; GFX6-NEXT:    s_add_i32 s7, s4, 12
+; GFX6-NEXT:    s_nop 0
+; GFX6-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX6-NEXT:    s_buffer_load_dword s5, s[16:19], s5
+; GFX6-NEXT:    s_buffer_load_dword s6, s[16:19], s6
+; GFX6-NEXT:    s_buffer_load_dword s7, s[16:19], s7
+; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX6-NEXT:    v_mov_b32_e32 v0, s4
+; GFX6-NEXT:    v_mov_b32_e32 v1, s5
+; GFX6-NEXT:    v_mov_b32_e32 v2, s6
+; GFX6-NEXT:    v_mov_b32_e32 v3, s7
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX7-LABEL: ptr_s_buffer_load_split_offset_two_windows:
+; GFX7:       ; %bb.0:
+; GFX7-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX7-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX7-NEXT:    s_add_i32 s5, s4, 0x7ff8
+; GFX7-NEXT:    s_add_i32 s6, s4, 0x7ffc
+; GFX7-NEXT:    s_add_i32 s7, s4, 0x8000
+; GFX7-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX7-NEXT:    s_buffer_load_dword s5, s[16:19], s5
+; GFX7-NEXT:    s_buffer_load_dword s6, s[16:19], s6
+; GFX7-NEXT:    s_buffer_load_dword s7, s[16:19], s7
+; GFX7-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX7-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX7-NEXT:    v_mov_b32_e32 v0, s5
+; GFX7-NEXT:    v_mov_b32_e32 v1, s6
+; GFX7-NEXT:    v_mov_b32_e32 v2, s7
+; GFX7-NEXT:    v_mov_b32_e32 v3, s4
+; GFX7-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: ptr_s_buffer_load_split_offset_two_windows:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX8-NEXT:    s_add_i32 s5, s4, 0x7ff8
+; GFX8-NEXT:    s_add_i32 s6, s4, 0x7ffc
+; GFX8-NEXT:    s_add_i32 s7, s4, 0x8000
+; GFX8-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX8-NEXT:    s_buffer_load_dword s5, s[16:19], s5
+; GFX8-NEXT:    s_buffer_load_dword s6, s[16:19], s6
+; GFX8-NEXT:    s_buffer_load_dword s7, s[16:19], s7
+; GFX8-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX8-NEXT:    v_mov_b32_e32 v0, s5
+; GFX8-NEXT:    v_mov_b32_e32 v1, s6
+; GFX8-NEXT:    v_mov_b32_e32 v2, s7
+; GFX8-NEXT:    v_mov_b32_e32 v3, s4
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: ptr_s_buffer_load_split_offset_two_windows:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX9-NEXT:    s_add_i32 s5, s4, 0x7ff8
+; GFX9-NEXT:    s_add_i32 s6, s4, 0x7ffc
+; GFX9-NEXT:    s_add_i32 s7, s4, 0x8000
+; GFX9-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX9-NEXT:    s_buffer_load_dword s8, s[16:19], s5 offset:0x0
+; GFX9-NEXT:    s_buffer_load_dword s9, s[16:19], s6 offset:0x0
+; GFX9-NEXT:    s_buffer_load_dword s10, s[16:19], s7 offset:0x0
+; GFX9-NEXT:    s_buffer_load_dword s11, s[16:19], s4 offset:0x0
+; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-NEXT:    v_mov_b32_e32 v0, s8
+; GFX9-NEXT:    v_mov_b32_e32 v1, s9
+; GFX9-NEXT:    v_mov_b32_e32 v2, s10
+; GFX9-NEXT:    v_mov_b32_e32 v3, s11
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-LABEL: ptr_s_buffer_load_split_offset_two_windows:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX10-NEXT:    s_add_i32 s5, s4, 0x7ff8
+; GFX10-NEXT:    s_add_i32 s6, s4, 0x7ffc
+; GFX10-NEXT:    s_add_i32 s7, s4, 0x8000
+; GFX10-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX10-NEXT:    s_clause 0x3
+; GFX10-NEXT:    s_buffer_load_dword s8, s[16:19], s5 offset:0x0
+; GFX10-NEXT:    s_buffer_load_dword s9, s[16:19], s6 offset:0x0
+; GFX10-NEXT:    s_buffer_load_dword s10, s[16:19], s7 offset:0x0
+; GFX10-NEXT:    s_buffer_load_dword s11, s[16:19], s4 offset:0x0
+; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-NEXT:    v_mov_b32_e32 v0, s8
+; GFX10-NEXT:    v_mov_b32_e32 v1, s9
+; GFX10-NEXT:    v_mov_b32_e32 v2, s10
+; GFX10-NEXT:    v_mov_b32_e32 v3, s11
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: ptr_s_buffer_load_split_offset_two_windows:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    s_lshl_b32 s4, s16, 8
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX11-NEXT:    s_add_i32 s5, s4, 0x7ff8
+; GFX11-NEXT:    s_add_i32 s6, s4, 0x7ffc
+; GFX11-NEXT:    s_add_i32 s7, s4, 0x8000
+; GFX11-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX11-NEXT:    s_clause 0x3
+; GFX11-NEXT:    s_buffer_load_b32 s5, s[0:3], s5 offset:0x0
+; GFX11-NEXT:    s_buffer_load_b32 s6, s[0:3], s6 offset:0x0
+; GFX11-NEXT:    s_buffer_load_b32 s7, s[0:3], s7 offset:0x0
+; GFX11-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX11-NEXT:    v_mov_b32_e32 v0, s5
+; GFX11-NEXT:    v_mov_b32_e32 v1, s6
+; GFX11-NEXT:    v_mov_b32_e32 v2, s7
+; GFX11-NEXT:    v_mov_b32_e32 v3, s0
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1200-LABEL: ptr_s_buffer_load_split_offset_two_windows:
+; GFX1200:       ; %bb.0:
+; GFX1200-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-NEXT:    s_wait_expcnt 0x0
+; GFX1200-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    s_lshl_b32 s4, s16, 8
+; GFX1200-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX1200-NEXT:    s_add_co_i32 s5, s4, 0x7ff8
+; GFX1200-NEXT:    s_add_co_i32 s6, s4, 0x7ffc
+; GFX1200-NEXT:    s_add_co_i32 s7, s4, 0x8000
+; GFX1200-NEXT:    s_add_co_i32 s4, s4, 0x8004
+; GFX1200-NEXT:    s_clause 0x3
+; GFX1200-NEXT:    s_buffer_load_b32 s5, s[0:3], s5 offset:0x0
+; GFX1200-NEXT:    s_buffer_load_b32 s6, s[0:3], s6 offset:0x0
+; GFX1200-NEXT:    s_buffer_load_b32 s7, s[0:3], s7 offset:0x0
+; GFX1200-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    v_dual_mov_b32 v0, s5 :: v_dual_mov_b32 v1, s6
+; GFX1200-NEXT:    v_dual_mov_b32 v2, s7 :: v_dual_mov_b32 v3, s0
+; GFX1200-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: ptr_s_buffer_load_split_offset_two_windows:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    s_lshl_b32 s4, s16, 8
+; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-NEXT:    s_add_co_i32 s5, s4, 0x7ff8
+; GFX1250-NEXT:    s_add_co_i32 s6, s4, 0x7ffc
+; GFX1250-NEXT:    s_add_co_i32 s7, s4, 0x8000
+; GFX1250-NEXT:    s_add_co_i32 s4, s4, 0x8004
+; GFX1250-NEXT:    s_clause 0x3
+; GFX1250-NEXT:    s_buffer_load_b32 s8, s[0:3], s5 offset:0x0 nv
+; GFX1250-NEXT:    s_buffer_load_b32 s9, s[0:3], s6 offset:0x0 nv
+; GFX1250-NEXT:    s_buffer_load_b32 s10, s[0:3], s7 offset:0x0 nv
+; GFX1250-NEXT:    s_buffer_load_b32 s11, s[0:3], s4 offset:0x0 nv
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_dual_mov_b32 v0, s8 :: v_dual_mov_b32 v1, s9
+; GFX1250-NEXT:    v_dual_mov_b32 v2, s10 :: v_dual_mov_b32 v3, s11
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %base = shl i32 %index, 8
+  %off0 = add i32 %base, 32760
+  %off1 = add i32 %base, 32764
+  %off2 = add i32 %base, 32768
+  %off3 = add i32 %base, 32772
+  %load0 = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off0, i32 0)
+  %load1 = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off1, i32 0)
+  %load2 = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off2, i32 0)
+  %load3 = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off3, i32 0)
+  %res0 = insertelement <4 x i32> poison, i32 %load0, i32 0
+  %res1 = insertelement <4 x i32> %res0, i32 %load1, i32 1
+  %res2 = insertelement <4 x i32> %res1, i32 %load2, i32 2
+  %res3 = insertelement <4 x i32> %res2, i32 %load3, i32 3
+  ret <4 x i32> %res3
+}
+
+; base - 4 becomes soffset base - 16 with immediate 12.
+define i32 @ptr_s_buffer_load_split_offset_neg(ptr addrspace(8) inreg %rsrc, i32 inreg %index) {
+; GFX6-LABEL: ptr_s_buffer_load_split_offset_neg:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    s_lshl_b32 s4, s20, 4
+; GFX6-NEXT:    s_add_i32 s4, s4, -4
+; GFX6-NEXT:    s_nop 3
+; GFX6-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX6-NEXT:    v_mov_b32_e32 v0, s4
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX7-LABEL: ptr_s_buffer_load_split_offset_neg:
+; GFX7:       ; %bb.0:
+; GFX7-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX7-NEXT:    s_lshl_b32 s4, s20, 4
+; GFX7-NEXT:    s_add_i32 s4, s4, -4
+; GFX7-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX7-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX7-NEXT:    v_mov_b32_e32 v0, s4
+; GFX7-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: ptr_s_buffer_load_split_offset_neg:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    s_lshl_b32 s4, s20, 4
+; GFX8-NEXT:    s_add_i32 s4, s4, -4
+; GFX8-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX8-NEXT:    v_mov_b32_e32 v0, s4
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: ptr_s_buffer_load_split_offset_neg:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    s_lshl4_add_u32 s4, s20, -4
+; GFX9-NEXT:    s_buffer_load_dword s4, s[16:19], s4 offset:0x0
+; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-NEXT:    v_mov_b32_e32 v0, s4
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-LABEL: ptr_s_buffer_load_split_offset_neg:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    s_lshl4_add_u32 s4, s20, -4
+; GFX10-NEXT:    s_buffer_load_dword s4, s[16:19], s4 offset:0x0
+; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-NEXT:    v_mov_b32_e32 v0, s4
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: ptr_s_buffer_load_split_offset_neg:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    s_lshl4_add_u32 s4, s16, -4
+; GFX11-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX11-NEXT:    v_mov_b32_e32 v0, s0
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1200-LABEL: ptr_s_buffer_load_split_offset_neg:
+; GFX1200:       ; %bb.0:
+; GFX1200-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-NEXT:    s_wait_expcnt 0x0
+; GFX1200-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    s_lshl4_add_u32 s4, s16, -4
+; GFX1200-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1200-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: ptr_s_buffer_load_split_offset_neg:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    s_lshl4_add_u32 s4, s16, -4
+; GFX1250-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0 nv
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %base = shl i32 %index, 4
+  %off = add i32 %base, -4
+  %load = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off, i32 0)
+  ret i32 %load
+}
+
+; nsw does not block the split. The add still wraps unsigned, so the whole -4
+; cannot be folded into the immediate.
+define i32 @ptr_s_buffer_load_split_offset_neg_nsw(ptr addrspace(8) inreg %rsrc, i32 inreg %index) {
+; GFX6-LABEL: ptr_s_buffer_load_split_offset_neg_nsw:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    s_lshl_b32 s4, s20, 4
+; GFX6-NEXT:    s_add_i32 s4, s4, -4
+; GFX6-NEXT:    s_nop 3
+; GFX6-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX6-NEXT:    v_mov_b32_e32 v0, s4
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX7-LABEL: ptr_s_buffer_load_split_offset_neg_nsw:
+; GFX7:       ; %bb.0:
+; GFX7-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX7-NEXT:    s_lshl_b32 s4, s20, 4
+; GFX7-NEXT:    s_add_i32 s4, s4, -4
+; GFX7-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX7-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX7-NEXT:    v_mov_b32_e32 v0, s4
+; GFX7-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: ptr_s_buffer_load_split_offset_neg_nsw:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    s_lshl_b32 s4, s20, 4
+; GFX8-NEXT:    s_add_i32 s4, s4, -4
+; GFX8-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX8-NEXT:    v_mov_b32_e32 v0, s4
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: ptr_s_buffer_load_split_offset_neg_nsw:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    s_lshl4_add_u32 s4, s20, -4
+; GFX9-NEXT:    s_buffer_load_dword s4, s[16:19], s4 offset:0x0
+; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-NEXT:    v_mov_b32_e32 v0, s4
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-LABEL: ptr_s_buffer_load_split_offset_neg_nsw:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    s_lshl4_add_u32 s4, s20, -4
+; GFX10-NEXT:    s_buffer_load_dword s4, s[16:19], s4 offset:0x0
+; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-NEXT:    v_mov_b32_e32 v0, s4
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: ptr_s_buffer_load_split_offset_neg_nsw:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    s_lshl4_add_u32 s4, s16, -4
+; GFX11-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX11-NEXT:    v_mov_b32_e32 v0, s0
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1200-LABEL: ptr_s_buffer_load_split_offset_neg_nsw:
+; GFX1200:       ; %bb.0:
+; GFX1200-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-NEXT:    s_wait_expcnt 0x0
+; GFX1200-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    s_lshl4_add_u32 s4, s16, -4
+; GFX1200-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1200-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: ptr_s_buffer_load_split_offset_neg_nsw:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    s_lshl4_add_u32 s4, s16, -4
+; GFX1250-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0 nv
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %base = shl i32 %index, 4
+  %off = add nsw i32 %base, -4
+  %load = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off, i32 0)
+  ret i32 %load
+}
+
+; The base is only 4-byte aligned, so there is nothing to split off.
+define i32 @ptr_s_buffer_load_no_split_offset_dword_aligned(ptr addrspace(8) inreg %rsrc, i32 inreg %index) {
+; GFX6-LABEL: ptr_s_buffer_load_no_split_offset_dword_aligned:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    s_lshl_b32 s4, s20, 2
+; GFX6-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX6-NEXT:    s_nop 3
+; GFX6-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX6-NEXT:    v_mov_b32_e32 v0, s4
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX7-LABEL: ptr_s_buffer_load_no_split_offset_dword_aligned:
+; GFX7:       ; %bb.0:
+; GFX7-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX7-NEXT:    s_lshl_b32 s4, s20, 2
+; GFX7-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX7-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX7-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX7-NEXT:    v_mov_b32_e32 v0, s4
+; GFX7-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: ptr_s_buffer_load_no_split_offset_dword_aligned:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    s_lshl_b32 s4, s20, 2
+; GFX8-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX8-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX8-NEXT:    v_mov_b32_e32 v0, s4
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: ptr_s_buffer_load_no_split_offset_dword_aligned:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    s_lshl2_add_u32 s4, s20, 0x8004
+; GFX9-NEXT:    s_buffer_load_dword s4, s[16:19], s4 offset:0x0
+; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-NEXT:    v_mov_b32_e32 v0, s4
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-LABEL: ptr_s_buffer_load_no_split_offset_dword_aligned:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    s_lshl2_add_u32 s4, s20, 0x8004
+; GFX10-NEXT:    s_buffer_load_dword s4, s[16:19], s4 offset:0x0
+; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-NEXT:    v_mov_b32_e32 v0, s4
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: ptr_s_buffer_load_no_split_offset_dword_aligned:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    s_lshl2_add_u32 s4, s16, 0x8004
+; GFX11-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX11-NEXT:    v_mov_b32_e32 v0, s0
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1200-LABEL: ptr_s_buffer_load_no_split_offset_dword_aligned:
+; GFX1200:       ; %bb.0:
+; GFX1200-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-NEXT:    s_wait_expcnt 0x0
+; GFX1200-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    s_lshl2_add_u32 s4, s16, 0x8004
+; GFX1200-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1200-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: ptr_s_buffer_load_no_split_offset_dword_aligned:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    s_lshl2_add_u32 s4, s16, 0x8004
+; GFX1250-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0 nv
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %base = shl i32 %index, 2
+  %off = add i32 %base, 32772
+  %load = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off, i32 0)
+  ret i32 %load
+}
+
+; With nuw the whole constant is already folded into the immediate.
+define i32 @ptr_s_buffer_load_no_split_offset_nuw(ptr addrspace(8) inreg %rsrc, i32 inreg %index) {
+; GFX6-LABEL: ptr_s_buffer_load_no_split_offset_nuw:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX6-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX6-NEXT:    s_nop 3
+; GFX6-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX6-NEXT:    v_mov_b32_e32 v0, s4
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX7-LABEL: ptr_s_buffer_load_no_split_offset_nuw:
+; GFX7:       ; %bb.0:
+; GFX7-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX7-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX7-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX7-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX7-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX7-NEXT:    v_mov_b32_e32 v0, s4
+; GFX7-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: ptr_s_buffer_load_no_split_offset_nuw:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX8-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX8-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX8-NEXT:    v_mov_b32_e32 v0, s4
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: ptr_s_buffer_load_no_split_offset_nuw:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX9-NEXT:    s_buffer_load_dword s4, s[16:19], s4 offset:0x8004
+; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-NEXT:    v_mov_b32_e32 v0, s4
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-LABEL: ptr_s_buffer_load_no_split_offset_nuw:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX10-NEXT:    s_buffer_load_dword s4, s[16:19], s4 offset:0x8004
+; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-NEXT:    v_mov_b32_e32 v0, s4
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: ptr_s_buffer_load_no_split_offset_nuw:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    s_lshl_b32 s4, s16, 8
+; GFX11-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x8004
+; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX11-NEXT:    v_mov_b32_e32 v0, s0
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1200-LABEL: ptr_s_buffer_load_no_split_offset_nuw:
+; GFX1200:       ; %bb.0:
+; GFX1200-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-NEXT:    s_wait_expcnt 0x0
+; GFX1200-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    s_lshl_b32 s4, s16, 8
+; GFX1200-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x8004
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1200-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: ptr_s_buffer_load_no_split_offset_nuw:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    s_lshl_b32 s4, s16, 8
+; GFX1250-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x8004 nv
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %base = shl i32 %index, 8
+  %off = add nuw i32 %base, 32772
+  %load = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off, i32 0)
+  ret i32 %load
+}
+
+; The offset has a user other than the load.
+define i32 @ptr_s_buffer_load_no_split_offset_other_use(ptr addrspace(8) inreg %rsrc, i32 inreg %index) {
+; GFX6-LABEL: ptr_s_buffer_load_no_split_offset_other_use:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX6-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX6-NEXT:    s_nop 3
+; GFX6-NEXT:    s_buffer_load_dword s5, s[16:19], s4
+; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX6-NEXT:    s_add_i32 s5, s5, s4
+; GFX6-NEXT:    v_mov_b32_e32 v0, s5
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX7-LABEL: ptr_s_buffer_load_no_split_offset_other_use:
+; GFX7:       ; %bb.0:
+; GFX7-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX7-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX7-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX7-NEXT:    s_buffer_load_dword s5, s[16:19], s4
+; GFX7-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX7-NEXT:    s_add_i32 s5, s5, s4
+; GFX7-NEXT:    v_mov_b32_e32 v0, s5
+; GFX7-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: ptr_s_buffer_load_no_split_offset_other_use:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX8-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX8-NEXT:    s_buffer_load_dword s5, s[16:19], s4
+; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX8-NEXT:    s_add_i32 s5, s5, s4
+; GFX8-NEXT:    v_mov_b32_e32 v0, s5
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: ptr_s_buffer_load_no_split_offset_other_use:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX9-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX9-NEXT:    s_buffer_load_dword s5, s[16:19], s4 offset:0x0
+; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-NEXT:    s_add_i32 s5, s5, s4
+; GFX9-NEXT:    v_mov_b32_e32 v0, s5
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-LABEL: ptr_s_buffer_load_no_split_offset_other_use:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX10-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX10-NEXT:    s_buffer_load_dword s5, s[16:19], s4 offset:0x0
+; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-NEXT:    s_add_i32 s5, s5, s4
+; GFX10-NEXT:    v_mov_b32_e32 v0, s5
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: ptr_s_buffer_load_no_split_offset_other_use:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    s_lshl_b32 s4, s16, 8
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_3) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX11-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX11-NEXT:    s_add_i32 s0, s0, s4
+; GFX11-NEXT:    v_mov_b32_e32 v0, s0
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1200-LABEL: ptr_s_buffer_load_no_split_offset_other_use:
+; GFX1200:       ; %bb.0:
+; GFX1200-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-NEXT:    s_wait_expcnt 0x0
+; GFX1200-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    s_lshl_b32 s4, s16, 8
+; GFX1200-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX1200-NEXT:    s_add_co_i32 s4, s4, 0x8004
+; GFX1200-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    s_add_co_i32 s0, s0, s4
+; GFX1200-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX1200-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1200-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: ptr_s_buffer_load_no_split_offset_other_use:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    s_lshl_b32 s4, s16, 8
+; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_3) | instid1(SALU_CYCLE_1)
+; GFX1250-NEXT:    s_add_co_i32 s4, s4, 0x8004
+; GFX1250-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0 nv
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    s_add_co_i32 s0, s0, s4
+; GFX1250-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %base = shl i32 %index, 8
+  %off = add i32 %base, 32772
+  %load = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off, i32 0)
+  %sum = add i32 %load, %off
+  ret i32 %sum
+}
+
+; SelectionDAG works one block at a time, so it doesn't know the alignment of
+; a base defined in another block. GlobalISel does, and splits.
+define <2 x i32> @ptr_s_buffer_load_split_offset_across_bb(ptr addrspace(8) inreg %rsrc, i32 inreg %index, i1 inreg %cond) {
+; GFX6-LABEL: ptr_s_buffer_load_split_offset_across_bb:
+; GFX6:       ; %bb.0: ; %main_body
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    s_getpc_b64 s[4:5]
+; GFX6-NEXT:    s_add_u32 s4, s4, gv@gotpcrel32@lo+4
+; GFX6-NEXT:    s_addc_u32 s5, s5, gv@gotpcrel32@hi+12
+; GFX6-NEXT:    s_load_dwordx2 s[8:9], s[4:5], 0x0
+; GFX6-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX6-NEXT:    s_mov_b32 s11, 0x100f000
+; GFX6-NEXT:    s_mov_b32 s10, -1
+; GFX6-NEXT:    v_mov_b32_e32 v0, s4
+; GFX6-NEXT:    s_mov_b32 s5, 0
+; GFX6-NEXT:    s_bitcmp0_b32 s21, 0
+; GFX6-NEXT:    s_mov_b32 s6, 0
+; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX6-NEXT:    buffer_store_dword v0, off, s[8:11], 0
+; GFX6-NEXT:    s_cbranch_scc1 .LBB27_2
+; GFX6-NEXT:  ; %bb.1: ; %bb1
+; GFX6-NEXT:    s_add_i32 s4, s4, 0x8000
+; GFX6-NEXT:    s_add_i32 s6, s4, 4
+; GFX6-NEXT:    s_nop 2
+; GFX6-NEXT:    s_buffer_load_dword s5, s[16:19], s4
+; GFX6-NEXT:    s_buffer_load_dword s6, s[16:19], s6
+; GFX6-NEXT:  .LBB27_2: ; %exit
+; GFX6-NEXT:    s_waitcnt expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    v_mov_b32_e32 v0, s5
+; GFX6-NEXT:    v_mov_b32_e32 v1, s6
+; GFX6-NEXT:    s_waitcnt vmcnt(0)
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX7-LABEL: ptr_s_buffer_load_split_offset_across_bb:
+; GFX7:       ; %bb.0: ; %main_body
+; GFX7-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX7-NEXT:    s_getpc_b64 s[4:5]
+; GFX7-NEXT:    s_add_u32 s4, s4, gv@gotpcrel32@lo+4
+; GFX7-NEXT:    s_addc_u32 s5, s5, gv@gotpcrel32@hi+12
+; GFX7-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x0
+; GFX7-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX7-NEXT:    v_mov_b32_e32 v2, s4
+; GFX7-NEXT:    s_mov_b32 s5, 0
+; GFX7-NEXT:    s_bitcmp0_b32 s21, 0
+; GFX7-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX7-NEXT:    v_mov_b32_e32 v0, s6
+; GFX7-NEXT:    v_mov_b32_e32 v1, s7
+; GFX7-NEXT:    s_mov_b32 s6, 0
+; GFX7-NEXT:    flat_store_dword v[0:1], v2
+; GFX7-NEXT:    s_cbranch_scc1 .LBB27_2
+; GFX7-NEXT:  ; %bb.1: ; %bb1
+; GFX7-NEXT:    s_add_i32 s5, s4, 0x8000
+; GFX7-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX7-NEXT:    s_buffer_load_dword s5, s[16:19], s5
+; GFX7-NEXT:    s_buffer_load_dword s6, s[16:19], s4
+; GFX7-NEXT:  .LBB27_2: ; %exit
+; GFX7-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX7-NEXT:    v_mov_b32_e32 v0, s5
+; GFX7-NEXT:    v_mov_b32_e32 v1, s6
+; GFX7-NEXT:    s_waitcnt vmcnt(0)
+; GFX7-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: ptr_s_buffer_load_split_offset_across_bb:
+; GFX8:       ; %bb.0: ; %main_body
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    s_getpc_b64 s[4:5]
+; GFX8-NEXT:    s_add_u32 s4, s4, gv@gotpcrel32@lo+4
+; GFX8-NEXT:    s_addc_u32 s5, s5, gv@gotpcrel32@hi+12
+; GFX8-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x0
+; GFX8-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX8-NEXT:    v_mov_b32_e32 v2, s4
+; GFX8-NEXT:    s_mov_b32 s5, 0
+; GFX8-NEXT:    s_bitcmp0_b32 s21, 0
+; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX8-NEXT:    v_mov_b32_e32 v0, s6
+; GFX8-NEXT:    v_mov_b32_e32 v1, s7
+; GFX8-NEXT:    s_mov_b32 s6, 0
+; GFX8-NEXT:    flat_store_dword v[0:1], v2
+; GFX8-NEXT:    s_cbranch_scc1 .LBB27_2
+; GFX8-NEXT:  ; %bb.1: ; %bb1
+; GFX8-NEXT:    s_add_i32 s5, s4, 0x8000
+; GFX8-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX8-NEXT:    s_buffer_load_dword s5, s[16:19], s5
+; GFX8-NEXT:    s_buffer_load_dword s6, s[16:19], s4
+; GFX8-NEXT:  .LBB27_2: ; %exit
+; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX8-NEXT:    v_mov_b32_e32 v0, s5
+; GFX8-NEXT:    v_mov_b32_e32 v1, s6
+; GFX8-NEXT:    s_waitcnt vmcnt(0)
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-SDAG-LABEL: ptr_s_buffer_load_split_offset_across_bb:
+; GFX9-SDAG:       ; %bb.0: ; %main_body
+; GFX9-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-SDAG-NEXT:    s_getpc_b64 s[4:5]
+; GFX9-SDAG-NEXT:    s_add_u32 s4, s4, gv@gotpcrel32@lo+4
+; GFX9-SDAG-NEXT:    s_addc_u32 s5, s5, gv@gotpcrel32@hi+12
+; GFX9-SDAG-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x0
+; GFX9-SDAG-NEXT:    s_lshl_b32 s4, s20, 8
+; GFX9-SDAG-NEXT:    v_mov_b32_e32 v0, 0
+; GFX9-SDAG-NEXT:    v_mov_b32_e32 v1, s4
+; GFX9-SDAG-NEXT:    s_mov_b32 s5, 0
+; GFX9-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-SDAG-NEXT:    global_store_dword v0, v1, s[6:7]
+; GFX9-SDAG-NEXT:    s_bitcmp0_b32 s21, 0
+; GFX9-SDAG-NEXT:    s_mov_b32 s6, 0
+; GFX9-SDAG-NEXT:    s_cbranch_scc1 .LBB27_2
+; GFX9-SDAG-NEXT:  ; %bb.1: ; %bb1
+; GFX9-SDAG-NEXT:    s_add_i32 s7, s4, 0x8000
+; GFX9-SDAG-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX9-SDAG-NEXT:    s_buffer_load_dword s5, s[16:19], s7 offset:0x0
+; GFX9-SDAG-NEXT:    s_buffer_load_dword s6, s[16:19], s4 offset:0x0
+; GFX9-SDAG-NEXT:  .LBB27_2: ; %exit
+; GFX9-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-SDAG-NEXT:    v_mov_b32_e32 v0, s5
+; GFX9-SDAG-NEXT:    v_mov_b32_e32 v1, s6
+; GFX9-SDAG-NEXT:    s_waitcnt vmcnt(0)
+; GFX9-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-GISEL-LABEL: ptr_s_buffer_load_split_offset_across_bb:
+; GFX9-GISEL:       ; %bb.0: ; %main_body
+; GFX9-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-GISEL-NEXT:    s_getpc_b64 s[6:7]
+; GFX9-GISEL-NEXT:    s_add_u32 s6, s6, gv@gotpcrel32@lo+4
+; GFX9-GISEL-NEXT:    s_addc_u32 s7, s7, gv@gotpcrel32@hi+12
+; GFX9-GISEL-NEXT:    s_load_dwordx2 s[8:9], s[6:7], 0x0
+; GFX9-GISEL-NEXT:    s_xor_b32 s7, s21, 1
+; GFX9-GISEL-NEXT:    s_mov_b32 s4, 0
+; GFX9-GISEL-NEXT:    s_lshl_b32 s6, s20, 8
+; GFX9-GISEL-NEXT:    s_and_b32 s7, s7, 1
+; GFX9-GISEL-NEXT:    s_mov_b32 s5, s4
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v0, s6
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX9-GISEL-NEXT:    s_cmp_lg_u32 s7, 0
+; GFX9-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-GISEL-NEXT:    global_store_dword v1, v0, s[8:9]
+; GFX9-GISEL-NEXT:    s_cbranch_scc1 .LBB27_2
+; GFX9-GISEL-NEXT:  ; %bb.1: ; %bb1
+; GFX9-GISEL-NEXT:    s_add_i32 s7, s6, 0x8000
+; GFX9-GISEL-NEXT:    s_add_i32 s6, s6, 0x8004
+; GFX9-GISEL-NEXT:    s_buffer_load_dword s4, s[16:19], s7 offset:0x0
+; GFX9-GISEL-NEXT:    s_buffer_load_dword s5, s[16:19], s6 offset:0x0
+; GFX9-GISEL-NEXT:  .LBB27_2: ; %exit
+; GFX9-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v0, s4
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v1, s5
+; GFX9-GISEL-NEXT:    s_waitcnt vmcnt(0)
+; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-LABEL: ptr_s_buffer_load_split_offset_across_bb:
+; GFX10:       ; %bb.0: ; %main_body
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    s_getpc_b64 s[4:5]
+; GFX10-NEXT:    s_add_u32 s4, s4, gv@gotpcrel32@lo+4
+; GFX10-NEXT:    s_addc_u32 s5, s5, gv@gotpcrel32@hi+12
+; GFX10-NEXT:    v_mov_b32_e32 v0, 0
+; GFX10-NEXT:    s_load_dwordx2 s[8:9], s[4:5], 0x0
+; GFX10-NEXT:    s_lshl_b32 s5, s20, 8
+; GFX10-NEXT:    s_mov_b32 s4, 0
+; GFX10-NEXT:    v_mov_b32_e32 v1, s5
+; GFX10-NEXT:    s_bitcmp0_b32 s21, 0
+; GFX10-NEXT:    s_mov_b32 s6, 0
+; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-NEXT:    global_store_dword v0, v1, s[8:9]
+; GFX10-NEXT:    s_cbranch_scc1 .LBB27_2
+; GFX10-NEXT:  ; %bb.1: ; %bb1
+; GFX10-NEXT:    s_add_i32 s7, s5, 0x8000
+; GFX10-NEXT:    s_add_i32 s5, s5, 0x8004
+; GFX10-NEXT:    s_clause 0x1
+; GFX10-NEXT:    s_buffer_load_dword s4, s[16:19], s7 offset:0x0
+; GFX10-NEXT:    s_buffer_load_dword s6, s[16:19], s5 offset:0x0
+; GFX10-NEXT:  .LBB27_2: ; %exit
+; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-NEXT:    v_mov_b32_e32 v0, s4
+; GFX10-NEXT:    v_mov_b32_e32 v1, s6
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: ptr_s_buffer_load_split_offset_across_bb:
+; GFX11:       ; %bb.0: ; %main_body
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    s_getpc_b64 s[4:5]
+; GFX11-NEXT:    s_add_u32 s4, s4, gv@gotpcrel32@lo+4
+; GFX11-NEXT:    s_addc_u32 s5, s5, gv@gotpcrel32@hi+12
+; GFX11-NEXT:    v_mov_b32_e32 v0, 0
+; GFX11-NEXT:    s_load_b64 s[8:9], s[4:5], 0x0
+; GFX11-NEXT:    s_lshl_b32 s4, s16, 8
+; GFX11-NEXT:    s_mov_b32 s5, 0
+; GFX11-NEXT:    v_mov_b32_e32 v1, s4
+; GFX11-NEXT:    s_bitcmp0_b32 s17, 0
+; GFX11-NEXT:    s_mov_b32 s6, 0
+; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX11-NEXT:    global_store_b32 v0, v1, s[8:9]
+; GFX11-NEXT:    s_cbranch_scc1 .LBB27_2
+; GFX11-NEXT:  ; %bb.1: ; %bb1
+; GFX11-NEXT:    s_add_i32 s5, s4, 0x8000
+; GFX11-NEXT:    s_add_i32 s4, s4, 0x8004
+; GFX11-NEXT:    s_clause 0x1
+; GFX11-NEXT:    s_buffer_load_b32 s5, s[0:3], s5 offset:0x0
+; GFX11-NEXT:    s_buffer_load_b32 s6, s[0:3], s4 offset:0x0
+; GFX11-NEXT:  .LBB27_2: ; %exit
+; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX11-NEXT:    v_mov_b32_e32 v0, s5
+; GFX11-NEXT:    v_mov_b32_e32 v1, s6
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1200-SDAG-LABEL: ptr_s_buffer_load_split_offset_across_bb:
+; GFX1200-SDAG:       ; %bb.0: ; %main_body
+; GFX1200-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_expcnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-SDAG-NEXT:    s_getpc_b64 s[4:5]
+; GFX1200-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX1200-SDAG-NEXT:    s_sext_i32_i16 s5, s5
+; GFX1200-SDAG-NEXT:    s_add_co_u32 s4, s4, gv@gotpcrel32@lo+12
+; GFX1200-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX1200-SDAG-NEXT:    s_add_co_ci_u32 s5, s5, gv@gotpcrel32@hi+24
+; GFX1200-SDAG-NEXT:    s_mov_b32 s6, 0
+; GFX1200-SDAG-NEXT:    s_load_b64 s[8:9], s[4:5], 0x0
+; GFX1200-SDAG-NEXT:    s_lshl_b32 s4, s16, 8
+; GFX1200-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX1200-SDAG-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s4
+; GFX1200-SDAG-NEXT:    s_mov_b32 s5, 0
+; GFX1200-SDAG-NEXT:    s_bitcmp0_b32 s17, 0
+; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-SDAG-NEXT:    global_store_b32 v0, v1, s[8:9]
+; GFX1200-SDAG-NEXT:    s_cbranch_scc1 .LBB27_2
+; GFX1200-SDAG-NEXT:  ; %bb.1: ; %bb1
+; GFX1200-SDAG-NEXT:    s_add_co_i32 s5, s4, 0x8000
+; GFX1200-SDAG-NEXT:    s_add_co_i32 s4, s4, 0x8004
+; GFX1200-SDAG-NEXT:    s_clause 0x1
+; GFX1200-SDAG-NEXT:    s_buffer_load_b32 s5, s[0:3], s5 offset:0x0
+; GFX1200-SDAG-NEXT:    s_buffer_load_b32 s6, s[0:3], s4 offset:0x0
+; GFX1200-SDAG-NEXT:  .LBB27_2: ; %exit
+; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX1200-SDAG-NEXT:    v_dual_mov_b32 v0, s5 :: v_dual_mov_b32 v1, s6
+; GFX1200-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1200-GISEL-LABEL: ptr_s_buffer_load_split_offset_across_bb:
+; GFX1200-GISEL:       ; %bb.0: ; %main_body
+; GFX1200-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_expcnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-GISEL-NEXT:    s_getpc_b64 s[4:5]
+; GFX1200-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX1200-GISEL-NEXT:    s_sext_i32_i16 s5, s5
+; GFX1200-GISEL-NEXT:    s_add_co_u32 s4, s4, gv@gotpcrel32@lo+12
+; GFX1200-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX1200-GISEL-NEXT:    s_add_co_ci_u32 s5, s5, gv@gotpcrel32@hi+24
+; GFX1200-GISEL-NEXT:    s_xor_b32 s7, s17, 1
+; GFX1200-GISEL-NEXT:    s_load_b64 s[8:9], s[4:5], 0x0
+; GFX1200-GISEL-NEXT:    s_lshl_b32 s4, s16, 8
+; GFX1200-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX1200-GISEL-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s4
+; GFX1200-GISEL-NEXT:    s_mov_b32 s5, 0
+; GFX1200-GISEL-NEXT:    s_and_b32 s7, s7, 1
+; GFX1200-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX1200-GISEL-NEXT:    s_mov_b32 s6, s5
+; GFX1200-GISEL-NEXT:    s_cmp_lg_u32 s7, 0
+; GFX1200-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-GISEL-NEXT:    global_store_b32 v0, v1, s[8:9]
+; GFX1200-GISEL-NEXT:    s_cbranch_scc1 .LBB27_2
+; GFX1200-GISEL-NEXT:  ; %bb.1: ; %bb1
+; GFX1200-GISEL-NEXT:    s_add_co_i32 s5, s4, 0x8000
+; GFX1200-GISEL-NEXT:    s_add_co_i32 s4, s4, 0x8004
+; GFX1200-GISEL-NEXT:    s_clause 0x1
+; GFX1200-GISEL-NEXT:    s_buffer_load_b32 s5, s[0:3], s5 offset:0x0
+; GFX1200-GISEL-NEXT:    s_buffer_load_b32 s6, s[0:3], s4 offset:0x0
+; GFX1200-GISEL-NEXT:  .LBB27_2: ; %exit
+; GFX1200-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX1200-GISEL-NEXT:    v_dual_mov_b32 v0, s5 :: v_dual_mov_b32 v1, s6
+; GFX1200-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-SDAG-LABEL: ptr_s_buffer_load_split_offset_across_bb:
+; GFX1250-SDAG:       ; %bb.0: ; %main_body
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SDAG-NEXT:    s_get_pc_i64 s[4:5]
+; GFX1250-SDAG-NEXT:    s_add_nc_u64 s[4:5], s[4:5], gv@gotpcrel+4
+; GFX1250-SDAG-NEXT:    s_mov_b32 s6, 0
+; GFX1250-SDAG-NEXT:    s_load_b64 s[8:9], s[4:5], 0x0 nv
+; GFX1250-SDAG-NEXT:    s_lshl_b32 s5, s16, 8
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s5
+; GFX1250-SDAG-NEXT:    s_mov_b32 s4, 0
+; GFX1250-SDAG-NEXT:    s_bitcmp0_b32 s17, 0
+; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SDAG-NEXT:    global_store_b32 v0, v1, s[8:9]
+; GFX1250-SDAG-NEXT:    s_cbranch_scc1 .LBB27_2
+; GFX1250-SDAG-NEXT:  ; %bb.1: ; %bb1
+; GFX1250-SDAG-NEXT:    s_add_co_i32 s7, s5, 0x8000
+; GFX1250-SDAG-NEXT:    s_add_co_i32 s5, s5, 0x8004
+; GFX1250-SDAG-NEXT:    s_clause 0x1
+; GFX1250-SDAG-NEXT:    s_buffer_load_b32 s4, s[0:3], s7 offset:0x0 nv
+; GFX1250-SDAG-NEXT:    s_buffer_load_b32 s6, s[0:3], s5 offset:0x0 nv
+; GFX1250-SDAG-NEXT:  .LBB27_2: ; %exit
+; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v0, s4 :: v_dual_mov_b32 v1, s6
+; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1250-GISEL-LABEL: ptr_s_buffer_load_split_offset_across_bb:
+; GFX1250-GISEL:       ; %bb.0: ; %main_body
+; GFX1250-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    s_get_pc_i64 s[4:5]
+; GFX1250-GISEL-NEXT:    s_add_nc_u64 s[4:5], s[4:5], gv@gotpcrel+4
+; GFX1250-GISEL-NEXT:    s_xor_b32 s7, s17, 1
+; GFX1250-GISEL-NEXT:    s_load_b64 s[8:9], s[4:5], 0x0 nv
+; GFX1250-GISEL-NEXT:    s_lshl_b32 s5, s16, 8
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-GISEL-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s5
+; GFX1250-GISEL-NEXT:    s_mov_b32 s4, 0
+; GFX1250-GISEL-NEXT:    s_and_b32 s7, s7, 1
+; GFX1250-GISEL-NEXT:    s_mov_b32 s6, s4
+; GFX1250-GISEL-NEXT:    s_cmp_lg_u32 s7, 0
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    global_store_b32 v0, v1, s[8:9]
+; GFX1250-GISEL-NEXT:    s_cbranch_scc1 .LBB27_2
+; GFX1250-GISEL-NEXT:  ; %bb.1: ; %bb1
+; GFX1250-GISEL-NEXT:    s_add_co_i32 s7, s5, 0x8000
+; GFX1250-GISEL-NEXT:    s_add_co_i32 s5, s5, 0x8004
+; GFX1250-GISEL-NEXT:    s_clause 0x1
+; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s4, s[0:3], s7 offset:0x0 nv
+; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s6, s[0:3], s5 offset:0x0 nv
+; GFX1250-GISEL-NEXT:  .LBB27_2: ; %exit
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    v_dual_mov_b32 v0, s4 :: v_dual_mov_b32 v1, s6
+; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+main_body:
+  %base = shl i32 %index, 8
+  store i32 %base, ptr addrspace(1) @gv
+  br i1 %cond, label %bb1, label %exit
+
+bb1:
+  %off0 = add i32 %base, 32768
+  %off1 = add i32 %base, 32772
+  %load0 = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off0, i32 0)
+  %load1 = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off1, i32 0)
+  %res0 = insertelement <2 x i32> poison, i32 %load0, i32 0
+  %res1 = insertelement <2 x i32> %res0, i32 %load1, i32 1
+  br label %exit
+
+exit:
+  %res = phi <2 x i32> [ zeroinitializer, %main_body ], [ %res1, %bb1 ]
+  ret <2 x i32> %res
+}
+
+; Splitting would replace the inline constant -4 with a literal.
+define i32 @ptr_s_buffer_load_no_split_offset_inline_constant(ptr addrspace(8) inreg %rsrc, i32 inreg %index) {
+; GFX6-LABEL: ptr_s_buffer_load_no_split_offset_inline_constant:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    s_lshl_b32 s4, s20, 16
+; GFX6-NEXT:    s_add_i32 s4, s4, -4
+; GFX6-NEXT:    s_nop 3
+; GFX6-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX6-NEXT:    v_mov_b32_e32 v0, s4
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX7-LABEL: ptr_s_buffer_load_no_split_offset_inline_constant:
+; GFX7:       ; %bb.0:
+; GFX7-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX7-NEXT:    s_lshl_b32 s4, s20, 16
+; GFX7-NEXT:    s_add_i32 s4, s4, -4
+; GFX7-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX7-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX7-NEXT:    v_mov_b32_e32 v0, s4
+; GFX7-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: ptr_s_buffer_load_no_split_offset_inline_constant:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    s_lshl_b32 s4, s20, 16
+; GFX8-NEXT:    s_add_i32 s4, s4, -4
+; GFX8-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX8-NEXT:    v_mov_b32_e32 v0, s4
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: ptr_s_buffer_load_no_split_offset_inline_constant:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    s_lshl_b32 s4, s20, 16
+; GFX9-NEXT:    s_add_i32 s4, s4, -4
+; GFX9-NEXT:    s_buffer_load_dword s4, s[16:19], s4 offset:0x0
+; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-NEXT:    v_mov_b32_e32 v0, s4
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-LABEL: ptr_s_buffer_load_no_split_offset_inline_constant:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    s_lshl_b32 s4, s20, 16
+; GFX10-NEXT:    s_add_i32 s4, s4, -4
+; GFX10-NEXT:    s_buffer_load_dword s4, s[16:19], s4 offset:0x0
+; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-NEXT:    v_mov_b32_e32 v0, s4
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: ptr_s_buffer_load_no_split_offset_inline_constant:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    s_lshl_b32 s4, s16, 16
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX11-NEXT:    s_add_i32 s4, s4, -4
+; GFX11-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX11-NEXT:    v_mov_b32_e32 v0, s0
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1200-LABEL: ptr_s_buffer_load_no_split_offset_inline_constant:
+; GFX1200:       ; %bb.0:
+; GFX1200-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-NEXT:    s_wait_expcnt 0x0
+; GFX1200-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    s_lshl_b32 s4, s16, 16
+; GFX1200-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX1200-NEXT:    s_add_co_i32 s4, s4, -4
+; GFX1200-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1200-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: ptr_s_buffer_load_no_split_offset_inline_constant:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    s_lshl_b32 s4, s16, 16
+; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-NEXT:    s_add_co_i32 s4, s4, -4
+; GFX1250-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0 nv
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %base = shl i32 %index, 16
+  %off = add i32 %base, -4
+  %load = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off, i32 0)
+  ret i32 %load
+}
+
+; The low part does not fit the immediate field.
+define i32 @ptr_s_buffer_load_no_split_offset_large_immediate(ptr addrspace(8) inreg %rsrc, i32 inreg %index) {
+; GFX6-LABEL: ptr_s_buffer_load_no_split_offset_large_immediate:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    s_lshl_b32 s4, s20, 24
+; GFX6-NEXT:    s_add_i32 s4, s4, 0x1800004
+; GFX6-NEXT:    s_nop 3
+; GFX6-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX6-NEXT:    v_mov_b32_e32 v0, s4
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX7-LABEL: ptr_s_buffer_load_no_split_offset_large_immediate:
+; GFX7:       ; %bb.0:
+; GFX7-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX7-NEXT:    s_lshl_b32 s4, s20, 24
+; GFX7-NEXT:    s_add_i32 s4, s4, 0x1800004
+; GFX7-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX7-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX7-NEXT:    v_mov_b32_e32 v0, s4
+; GFX7-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: ptr_s_buffer_load_no_split_offset_large_immediate:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    s_lshl_b32 s4, s20, 24
+; GFX8-NEXT:    s_add_i32 s4, s4, 0x1800004
+; GFX8-NEXT:    s_buffer_load_dword s4, s[16:19], s4
+; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX8-NEXT:    v_mov_b32_e32 v0, s4
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: ptr_s_buffer_load_no_split_offset_large_immediate:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    s_lshl_b32 s4, s20, 24
+; GFX9-NEXT:    s_add_i32 s4, s4, 0x1800004
+; GFX9-NEXT:    s_buffer_load_dword s4, s[16:19], s4 offset:0x0
+; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-NEXT:    v_mov_b32_e32 v0, s4
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-LABEL: ptr_s_buffer_load_no_split_offset_large_immediate:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    s_lshl_b32 s4, s20, 24
+; GFX10-NEXT:    s_add_i32 s4, s4, 0x1800004
+; GFX10-NEXT:    s_buffer_load_dword s4, s[16:19], s4 offset:0x0
+; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-NEXT:    v_mov_b32_e32 v0, s4
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: ptr_s_buffer_load_no_split_offset_large_immediate:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    s_lshl_b32 s4, s16, 24
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX11-NEXT:    s_add_i32 s4, s4, 0x1800004
+; GFX11-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX11-NEXT:    v_mov_b32_e32 v0, s0
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1200-LABEL: ptr_s_buffer_load_no_split_offset_large_immediate:
+; GFX1200:       ; %bb.0:
+; GFX1200-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-NEXT:    s_wait_expcnt 0x0
+; GFX1200-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    s_lshl_b32 s4, s16, 24
+; GFX1200-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX1200-NEXT:    s_add_co_i32 s4, s4, 0x1800004
+; GFX1200-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; GFX1200-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1200-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: ptr_s_buffer_load_no_split_offset_large_immediate:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    s_lshl_b32 s4, s16, 24
+; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-NEXT:    s_add_co_i32 s4, s4, 0x1800004
+; GFX1250-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0 nv
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %base = shl i32 %index, 24
+  %off = add i32 %base, 25165828
+  %load = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %rsrc, i32 %off, i32 0)
+  ret i32 %load
+}
+
 declare i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) nocapture readonly, i32, i32 immarg)
 declare <2 x i32> @llvm.amdgcn.ptr.s.buffer.load.v2i32(ptr addrspace(8) nocapture readonly, i32, i32 immarg)
 declare <4 x i32> @llvm.amdgcn.ptr.s.buffer.load.v4i32(ptr addrspace(8) nocapture readonly, i32, i32 immarg)
