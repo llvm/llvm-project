@@ -1414,7 +1414,6 @@ def SPIRV_GroupNonUniformBallotBitExtractOp : SPIRV_Op<
     ```mlir
     %bit = spirv.GroupNonUniformBallotBitExtract <Subgroup> %value, %index : vector<4xi32>, i32 -> i1
     ```
-
   }];
 
   let availability = [
