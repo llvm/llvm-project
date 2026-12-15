@@ -16,6 +16,7 @@
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclObjC.h"
 #include "clang/AST/DeclTemplate.h"
+#include "clang/AST/ExprCXX.h"
 #include "clang/AST/ExprOpenMP.h"
 #include "clang/AST/StmtVisitor.h"
 #include "clang/AST/TypeBase.h"
@@ -983,6 +984,7 @@ void ASTStmtWriter::VisitOMPArrayShapingExpr(OMPArrayShapingExpr *E) {
     Record.AddSourceRange(SR);
   Record.AddSourceLocation(E->getLParenLoc());
   Record.AddSourceLocation(E->getRParenLoc());
+  Record.AddTypeRef(E->getShapedType());
   Code = serialization::EXPR_OMP_ARRAY_SHAPING;
 }
 
@@ -2325,12 +2327,12 @@ void ASTStmtWriter::VisitUnresolvedLookupExpr(UnresolvedLookupExpr *E) {
 
 void ASTStmtWriter::VisitTypeTraitExpr(TypeTraitExpr *E) {
   VisitExpr(E);
-  Record.push_back(E->TypeTraitExprBits.IsBooleanTypeTrait);
-  Record.push_back(E->TypeTraitExprBits.IsComparisonResult);
+  Record.push_back(E->TypeTraitExprBits.ReturnType);
   Record.push_back(E->TypeTraitExprBits.NumArgs);
   Record.push_back(E->TypeTraitExprBits.Kind); // FIXME: Stable encoding
 
-  if (E->TypeTraitExprBits.IsBooleanTypeTrait)
+  if (E->TypeTraitExprBits.ReturnType ==
+      llvm::to_underlying(TypeTraitReturnType::Bool))
     Record.push_back(E->TypeTraitExprBits.Value);
   else if (E->isValueDependent())
     Record.AddAPValue(APValue());
@@ -3106,6 +3108,7 @@ void ASTStmtWriter::VisitOMPGenericLoopDirective(OMPGenericLoopDirective *D) {
 void ASTStmtWriter::VisitOMPTeamsGenericLoopDirective(
     OMPTeamsGenericLoopDirective *D) {
   VisitOMPLoopDirective(D);
+  Record.writeBool(D->canBeParallelFor());
   Code = serialization::STMT_OMP_TEAMS_GENERIC_LOOP_DIRECTIVE;
 }
 

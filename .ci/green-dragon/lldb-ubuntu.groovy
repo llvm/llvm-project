@@ -23,8 +23,8 @@ pipeline {
                         env.AWS_DEFAULT_REGION = 'us-west-2'
                         env.DOCKER_SERVER = "${AWS_ACCOUNT_ID}.dkr.ecr.${env.AWS_DEFAULT_REGION}.amazonaws.com"
                         def tag = env.JOB_NAME.contains('aarch64')
-                            ? 'main-ci-ecr-8ce5c7b:swift-ci-ubuntu2404-aarch64'
-                            : 'main-ci-ecr-8ce5c7b:swift-ci-ubuntu2404'
+                            ? 'main-ci-ecr-8ce5c7b:swift-ci-ubuntu2604-aarch64'
+                            : 'main-ci-ecr-8ce5c7b:swift-ci-ubuntu2604'
                         env.DOCKER_IMAGE = "${env.DOCKER_SERVER}/${tag}"
                     }
                     sh "aws ecr get-login-password --region ${env.AWS_DEFAULT_REGION} | docker login --username AWS --password-stdin ${env.DOCKER_SERVER} 2>/dev/null"

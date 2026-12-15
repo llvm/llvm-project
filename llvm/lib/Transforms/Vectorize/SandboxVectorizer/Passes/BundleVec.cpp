@@ -151,58 +151,6 @@ Value *BundleVec::createShuffle(Value *VecOp, const ShuffleMask &Mask,
                                    VecOp->getContext(), "VShuf");
 }
 
-Value *BundleVec::createPack(BndlRef<Value *> ToPack, BasicBlock *UserBB) {
-  BasicBlock::iterator WhereIt =
-      VecUtils::getInsertPointAfterInstrs(ToPack, UserBB);
-
-  Type *ScalarTy = VecUtils::getCommonScalarType(ToPack);
-  unsigned Lanes = VecUtils::getNumLanes(ToPack);
-  Type *VecTy = VecUtils::getWideType(ScalarTy, Lanes);
-
-  // Create a series of pack instructions.
-  Value *LastInsert = PoisonValue::get(VecTy);
-
-  Context &Ctx = ToPack[0]->getContext();
-
-  unsigned InsertIdx = 0;
-  for (Value *Elm : ToPack) {
-    // An element can be either scalar or vector. We need to generate different
-    // IR for each case.
-    if (Elm->getType()->isVectorTy()) {
-      unsigned NumElms =
-          cast<FixedVectorType>(Elm->getType())->getNumElements();
-      for (auto ExtrLane : seq<int>(0, NumElms)) {
-        // We generate extract-insert pairs, for each lane in `Elm`.
-        Constant *ExtrLaneC =
-            ConstantInt::getSigned(Type::getInt32Ty(Ctx), ExtrLane);
-        // This may return a Constant if Elm is a Constant.
-        auto *ExtrI =
-            ExtractElementInst::create(Elm, ExtrLaneC, WhereIt, Ctx, "VPack");
-        if (!isa<Constant>(ExtrI))
-          WhereIt = std::next(cast<Instruction>(ExtrI)->getIterator());
-        Constant *InsertLaneC =
-            ConstantInt::getSigned(Type::getInt32Ty(Ctx), InsertIdx++);
-        // This may also return a Constant if ExtrI is a Constant.
-        auto *InsertI = InsertElementInst::create(
-            LastInsert, ExtrI, InsertLaneC, WhereIt, Ctx, "VPack");
-        LastInsert = InsertI;
-        if (!isa<Constant>(InsertI))
-          WhereIt = std::next(cast<Instruction>(LastInsert)->getIterator());
-      }
-    } else {
-      Constant *InsertLaneC =
-          ConstantInt::getSigned(Type::getInt32Ty(Ctx), InsertIdx++);
-      // This may be folded into a Constant if LastInsert is a Constant. In
-      // that case we only collect the last constant.
-      LastInsert = InsertElementInst::create(LastInsert, Elm, InsertLaneC,
-                                             WhereIt, Ctx, "Pack");
-      if (auto *NewI = dyn_cast<Instruction>(LastInsert))
-        WhereIt = std::next(NewI->getIterator());
-    }
-  }
-  return LastInsert;
-}
-
 Action *BundleVec::vectorizeRec(BndlRef<Value *> Bndl,
                                 BndlRef<Value *> UserBndl, unsigned Depth,
                                 LegalityAnalysis &Legality) {
@@ -367,7 +315,7 @@ Value *BundleVec::emitVectors() {
           if (Action *OpA = IMaps->getVectorForOrig(OpBndl[0]))
             VecOperands.push_back(OpA->Vec);
           else
-            VecOperands.push_back(createPack(OpBndl, UserBB));
+            VecOperands.push_back(VecUtils::createPack(OpBndl, UserBB, *IMaps));
           VecOperands.push_back(cast<StoreInst>(I)->getPointerOperand());
           break;
         }
@@ -377,7 +325,8 @@ Value *BundleVec::emitVectors() {
             if (Action *OpA = IMaps->getVectorForOrig(OpBndl[0]))
               VecOperands.push_back(OpA->Vec);
             else
-              VecOperands.push_back(createPack(OpBndl, UserBB));
+              VecOperands.push_back(
+                  VecUtils::createPack(OpBndl, UserBB, *IMaps));
           }
           break;
         }
@@ -470,7 +419,7 @@ Value *BundleVec::emitVectors() {
       // If we can't vectorize the seeds then just return.
       if (Depth == 0)
         return nullptr;
-      NewVec = createPack(Bndl, UserBB);
+      NewVec = VecUtils::createPack(Bndl, UserBB, *IMaps);
       break;
     }
     }
@@ -506,6 +455,7 @@ bool BundleVec::tryVectorize(BndlRef<Value *> Bndl,
   LLVM_DEBUG(dbgs() << DEBUG_PREFIX << schedDirectionToStr(Dir)
                     << "Vec: Vectorization Actions:\n";
              Actions.dump());
+  Change |= !Actions.empty();
   emitVectors();
   DeadInstrMorgue.tryEraseDeadInstrs();
   return Change;
@@ -524,10 +474,17 @@ bool BundleVec::runOnRegion(Region &Rgn, const Analyses &A) {
 
   // TODO: Refactor to remove the unnecessary copy to SeedSliceVals.
   SmallVector<Value *> SeedSliceVals(SeedSlice.begin(), SeedSlice.end());
+
+  Rgn.getContext().save();
   // Try to vectorize starting from the seed slice. The returned value
   // is true if we found vectorizable code and generated some vector
   // code for it. It does not mean that the code is profitable.
-  return tryVectorize(SeedSliceVals, Legality);
+  bool Change = tryVectorize(SeedSliceVals, Legality);
+  if (!Change)
+    Rgn.getContext().revert();
+  else
+    Rgn.getContext().accept();
+  return Change;
 }
 
 } // namespace sandboxir

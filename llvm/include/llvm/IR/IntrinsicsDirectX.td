@@ -667,4 +667,13 @@ let TargetPrefix = "dx" in {
 
   def int_dx_view_id
       : DefaultAttrsIntrinsic<[llvm_i32_ty], [], [IntrNoMem]>;
+
+def int_dx_isdebuggingenabled
+      : DefaultAttrsIntrinsic<[llvm_i1_ty], [], []>;
+
+  def int_dx_coverage
+      : DefaultAttrsIntrinsic<[llvm_i32_ty], [], [IntrNoMem]>;
+
+  def int_dx_inner_coverage
+      : DefaultAttrsIntrinsic<[llvm_i32_ty], [], [IntrNoMem]>;
 }

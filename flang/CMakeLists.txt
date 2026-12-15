@@ -569,17 +569,25 @@ if (NOT LLVM_INSTALL_TOOLCHAIN_ONLY)
     )
 endif()
 
-# Put ISO_Fortran_binding.h into the include files of the build area now
-# so that we can run tests before installing
-configure_file(
-  ${FLANG_SOURCE_DIR}/include/flang/ISO_Fortran_binding.h
-  ${HEADER_BINARY_DIR}/ISO_Fortran_binding.h COPYONLY)
+set(flang_binding_header ${FLANG_SOURCE_DIR}/include/flang/ISO_Fortran_binding.h)
 
-# llvm-test-suite explicitly searches for this header file
-# (`ISO_FORTRAN_C_HEADER`), cannot hide it in Clang's resource dir.
-configure_file(
-  ${FLANG_SOURCE_DIR}/include/flang/ISO_Fortran_binding.h
-  ${LLVM_RUNTIME_OUTPUT_INTDIR}/../include/flang/ISO_Fortran_binding.h COPYONLY)
+# Flang's lit tests use the copy in the compiler resource directory through
+# their %flang_include substitution.
+copy_flang_header_to_output_dir("${flang_binding_header}"
+  "${HEADER_BINARY_DIR}" flang_binding_resource_header)
+
+# The external llvm-test-suite searches for ISO_FORTRAN_C_HEADER under
+# <build prefix>/include/flang when testing an uninstalled compiler.
+copy_flang_header_to_output_dir("${flang_binding_header}"
+  "${LLVM_RUNTIME_OUTPUT_INTDIR}/../include/flang" flang_binding_include_header)
+
+add_custom_target(flang-fortran-binding ALL
+  DEPENDS ${flang_binding_resource_header} ${flang_binding_include_header})
+set_target_properties(flang-fortran-binding PROPERTIES FOLDER "Flang/Meta")
+add_dependencies(flang-headers flang-fortran-binding)
+if(TARGET flang)
+  add_dependencies(flang flang-fortran-binding)
+endif()
 
 # And also install it into the install area
 get_clang_resource_dir(HEADER_INSTALL_DIR SUBDIR include)

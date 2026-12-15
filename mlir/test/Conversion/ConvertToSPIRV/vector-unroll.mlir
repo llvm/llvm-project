@@ -1,4 +1,4 @@
-// RUN: mlir-opt -test-spirv-vector-unrolling -split-input-file %s | FileCheck %s
+// RUN: mlir-opt --test-spirv-vector-unrolling --split-input-file %s | FileCheck %s
 
 // CHECK-LABEL: @vaddi
 // CHECK-SAME: (%[[ARG0:.+]]: vector<3xi32>, %[[ARG1:.+]]: vector<3xi32>, %[[ARG2:.+]]: vector<3xi32>, %[[ARG3:.+]]: vector<3xi32>)

@@ -109,7 +109,7 @@
 #    define TEST_STD_VER 20
 #  elif __cplusplus <= 202302L
 #    define TEST_STD_VER 23
-#  elif __cplusplus <= 202603L
+#  elif __cplusplus <= 202611L
 #    define TEST_STD_VER 26
 #  else
 #    define TEST_STD_VER 99 // greater than current standard
@@ -467,6 +467,12 @@ inline Tp const& DoNotOptimize(Tp const& value) {
 #  define TEST_HAS_NO_THREADS
 #elif defined(_LIBCPP_VERSION) && defined(_LIBCPP_HAS_NO_THREADS) /* old libc++ version */
 #  define TEST_HAS_NO_THREADS
+#endif
+
+#ifdef __has_feature
+#  if !__has_feature(cxx_thread_local)
+#    define TEST_HAS_NO_THREAD_LOCAL
+#  endif
 #endif
 
 #if defined(_LIBCPP_VERSION) && defined(_LIBCPP_HAS_FILESYSTEM) && !_LIBCPP_HAS_FILESYSTEM

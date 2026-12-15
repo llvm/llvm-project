@@ -392,6 +392,8 @@ static void parseCodeGenArgs(Fortran::frontend::CodeGenOptions &opts,
 
   for (auto *a : args.filtered(clang::options::OPT_fpass_plugin_EQ))
     opts.LLVMPassPlugins.push_back(a->getValue());
+  for (auto *a : args.filtered(clang::options::OPT_fpass_plugin_arg_EQ))
+    opts.LLVMPassPluginArgs.push_back(a->getValue());
 
   opts.Reciprocals = clang::parseMRecipOption(diags, args);
 
@@ -605,6 +607,9 @@ static void parseCodeGenArgs(Fortran::frontend::CodeGenOptions &opts,
           << arg->getAsString(args) << arg->getValue();
     }
   }
+
+  if (args.hasArg(clang::options::OPT_fcompensated_sum))
+    opts.CompensatedSum = 1;
 }
 
 /// Parses all target input arguments and populates the target
@@ -833,8 +838,11 @@ static bool parseFrontendArgs(FrontendOptions &opts, llvm::opt::ArgList &args,
   opts.dependencyTargets = args.getAllArgValues(clang::options::OPT_MT);
   opts.showHelp = args.hasArg(clang::options::OPT_help);
   opts.showVersion = args.hasArg(clang::options::OPT_version);
+  // -mtune=help is an alias of --print-supported-tune-cpus.
+  // FIXME: Flang does not distinguish between the CPU and tuning CPU lists.
   opts.printSupportedCPUs =
-      args.hasArg(clang::options::OPT_print_supported_cpus);
+      args.hasArg(clang::options::OPT_print_supported_cpus) ||
+      args.hasArg(clang::options::OPT_print_supported_tune_cpus);
 
   // Get the input kind (from the value passed via `-x`)
   InputKind dashX(Language::Unknown);
@@ -1873,6 +1881,11 @@ bool CompilerInvocation::createFromArgs(
       invoc.getDiagnosticOpts().Remarks.push_back(a->getValue());
   }
 
+  // -fno-check-already-allocated is the default.
+  invoc.loweringOpts.setCheckAlreadyAllocated(args.hasFlag(
+      clang::options::OPT_fcheck_already_allocated,
+      clang::options::OPT_fno_check_already_allocated, /*default=*/false));
+
   // -frealloc-lhs is the default.
   if (!args.hasFlag(clang::options::OPT_frealloc_lhs,
                     clang::options::OPT_fno_realloc_lhs, true)) {
@@ -1941,6 +1954,9 @@ bool CompilerInvocation::createFromArgs(
 
   if (args.hasArg(clang::options::OPT_foffload_device))
     invoc.getLangOpts().OffloadDevice = 1;
+
+  if (args.hasArg(clang::options::OPT_fexperimental_openacc_exec))
+    invoc.getLangOpts().ExperimentalOpenACCExec = 1;
 
   success &= parseLangOptionsArgs(invoc, args, diags);
 

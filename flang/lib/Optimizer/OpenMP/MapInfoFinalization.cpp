@@ -49,10 +49,8 @@
 
 #define DEBUG_TYPE "omp-map-info-finalization"
 
-namespace flangomp {
 #define GEN_PASS_DEF_MAPINFOFINALIZATIONPASS
 #include "flang/Optimizer/OpenMP/Passes.h.inc"
-} // namespace flangomp
 
 namespace {
 class MapInfoFinalizationPass
