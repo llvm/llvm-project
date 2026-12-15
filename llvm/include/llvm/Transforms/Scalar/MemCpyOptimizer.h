@@ -86,7 +86,7 @@ private:
   bool moveUp(StoreInst *SI, Instruction *P, const LoadInst *LI);
   bool performStackMoveOptzn(Instruction *Load, Instruction *Store,
                              Value *DestPtr, Value *SrcPtr, TypeSize Size,
-                             BatchAAResults &BAA);
+                             std::optional<BatchAAResults> &BAA);
   bool isMemMoveMemSetDependency(MemMoveInst *M);
 
   void eraseInstruction(Instruction *I);

@@ -43,6 +43,7 @@
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/PassManager.h"
+#include "llvm/IR/ValueHandle.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/ModRef.h"
@@ -290,7 +291,7 @@ public:
   /// Cache for the sizes of identified objects, rounded up to their alignment.
   /// Owned by BatchAAResults in batch mode, null otherwise.
   using ObjectSizeCacheT =
-      SmallDenseMap<const Value *, std::optional<TypeSize>, 4>;
+      SmallDenseMap<AssertingVH<const Value>, std::optional<TypeSize>, 4>;
   ObjectSizeCacheT *AlignedObjectSizeCache = nullptr;
 
   CaptureAnalysis *CA;
