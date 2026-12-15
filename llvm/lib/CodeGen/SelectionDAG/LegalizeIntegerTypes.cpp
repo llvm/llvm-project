@@ -3115,14 +3115,7 @@ SDValue DAGTypeLegalizer::PromoteIntOp_VECTOR_MATCH(SDNode *N, unsigned OpNo) {
 SDValue DAGTypeLegalizer::PromoteIntOp_MaskedBinOp(SDNode *N, unsigned OpNo) {
   assert(OpNo == 2);
   SmallVector<SDValue, 3> NewOps(N->ops());
-  EVT VT = N->getValueType(0);
-  // Freeze the mask before PromoteTargetBoolean whenever the operation may
-  // expand (including Custom lowerings that fall back to Expand): freezing
-  // after extending a poison mask could violate the boolean contents expected
-  // by SELECT or VSELECT.
-  if (!TLI.isOperationLegal(N->getOpcode(), VT))
-    NewOps[2] = DAG.getFreeze(NewOps[2]);
-  NewOps[2] = PromoteTargetBoolean(NewOps[2], VT);
+  NewOps[2] = PromoteTargetBoolean(NewOps[2], N->getValueType(0));
   return SDValue(DAG.UpdateNodeOperands(N, NewOps), 0);
 }
 

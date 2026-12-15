@@ -109,7 +109,7 @@ define i32 @mask_poison(i32 %a, i32 %b) {
 ; CHECK-LABEL: mask_poison:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    movl %edi, %eax
-; CHECK-NEXT:    testb $1, %al
+; CHECK-NEXT:    testb %al, %al
 ; CHECK-NEXT:    movl $1, %ecx
 ; CHECK-NEXT:    cmovnel %esi, %ecx
 ; CHECK-NEXT:    cltd
@@ -126,8 +126,10 @@ define i32 @dyn_poison_mask(i32 %a, i32 %b, i32 %x) {
 ; CHECK-NEXT:    movl %edi, %eax
 ; CHECK-NEXT:    leal 1(%rdx), %ecx
 ; CHECK-NEXT:    cmpl %edx, %ecx
+; CHECK-NEXT:    setl %cl
+; CHECK-NEXT:    testb %cl, %cl
 ; CHECK-NEXT:    movl $1, %ecx
-; CHECK-NEXT:    cmovll %esi, %ecx
+; CHECK-NEXT:    cmovnel %esi, %ecx
 ; CHECK-NEXT:    cltd
 ; CHECK-NEXT:    idivl %ecx
 ; CHECK-NEXT:    retq
