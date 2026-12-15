@@ -242,12 +242,174 @@ main_body:
   ret void
 }
 
+; The SGPR offsets below are (add base, C) with a 256-byte aligned base (2MiB
+; for ushort). Splitting C at that alignment lets the subword load share an
+; soffset with the dword load next to it.
+define amdgpu_ps void @ptr_s_buffer_load_byte_split_offset(ptr addrspace(8) inreg %src, ptr addrspace(1) nocapture %out, i32 inreg %in) {
+; DAG-LABEL: ptr_s_buffer_load_byte_split_offset:
+; DAG:       ; %bb.0: ; %main_body
+; DAG-NEXT:    s_lshl_b32 s4, s4, 8
+; DAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; DAG-NEXT:    s_add_co_i32 s5, s4, 0x8003
+; DAG-NEXT:    s_add_co_i32 s4, s4, 0x8004
+; DAG-NEXT:    s_clause 0x1
+; DAG-NEXT:    s_buffer_load_i8 s5, s[0:3], s5 offset:0x0
+; DAG-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; DAG-NEXT:    s_wait_kmcnt 0x0
+; DAG-NEXT:    v_dual_mov_b32 v2, s5 :: v_dual_mov_b32 v3, s0
+; DAG-NEXT:    global_store_b64 v[0:1], v[2:3], off
+; DAG-NEXT:    s_endpgm
+;
+; GISEL-LABEL: ptr_s_buffer_load_byte_split_offset:
+; GISEL:       ; %bb.0: ; %main_body
+; GISEL-NEXT:    s_lshl_b32 s4, s4, 8
+; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GISEL-NEXT:    s_add_co_i32 s5, s4, 0x8003
+; GISEL-NEXT:    s_add_co_i32 s6, s4, 0x8004
+; GISEL-NEXT:    s_clause 0x1
+; GISEL-NEXT:    s_buffer_load_i8 s4, s[0:3], s5 offset:0x0
+; GISEL-NEXT:    s_buffer_load_b32 s5, s[0:3], s6 offset:0x0
+; GISEL-NEXT:    s_wait_kmcnt 0x0
+; GISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
+; GISEL-NEXT:    global_store_b64 v[0:1], v[2:3], off
+; GISEL-NEXT:    s_endpgm
+main_body:
+  %base = shl i32 %in, 8
+  %off0 = add i32 %base, 32771
+  %off1 = add i32 %base, 32772
+  %ld = call i8 @llvm.amdgcn.ptr.s.buffer.load.i8(ptr addrspace(8) %src, i32 %off0, i32 0), !invariant.load !0
+  %ld1 = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %src, i32 %off1, i32 0), !invariant.load !0
+  %sext = sext i8 %ld to i32
+  %res0 = insertelement <2 x i32> poison, i32 %sext, i32 0
+  %res1 = insertelement <2 x i32> %res0, i32 %ld1, i32 1
+  store <2 x i32> %res1, ptr addrspace(1) %out
+  ret void
+}
+define amdgpu_ps void @ptr_s_buffer_load_ubyte_split_offset(ptr addrspace(8) inreg %src, ptr addrspace(1) nocapture %out, i32 inreg %in) {
+; DAG-LABEL: ptr_s_buffer_load_ubyte_split_offset:
+; DAG:       ; %bb.0: ; %main_body
+; DAG-NEXT:    s_lshl_b32 s4, s4, 8
+; DAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; DAG-NEXT:    s_add_co_i32 s5, s4, 0x8003
+; DAG-NEXT:    s_add_co_i32 s4, s4, 0x8004
+; DAG-NEXT:    s_clause 0x1
+; DAG-NEXT:    s_buffer_load_u8 s5, s[0:3], s5 offset:0x0
+; DAG-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; DAG-NEXT:    s_wait_kmcnt 0x0
+; DAG-NEXT:    v_dual_mov_b32 v2, s5 :: v_dual_mov_b32 v3, s0
+; DAG-NEXT:    global_store_b64 v[0:1], v[2:3], off
+; DAG-NEXT:    s_endpgm
+;
+; GISEL-LABEL: ptr_s_buffer_load_ubyte_split_offset:
+; GISEL:       ; %bb.0: ; %main_body
+; GISEL-NEXT:    s_lshl_b32 s4, s4, 8
+; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GISEL-NEXT:    s_add_co_i32 s5, s4, 0x8003
+; GISEL-NEXT:    s_add_co_i32 s6, s4, 0x8004
+; GISEL-NEXT:    s_clause 0x1
+; GISEL-NEXT:    s_buffer_load_u8 s4, s[0:3], s5 offset:0x0
+; GISEL-NEXT:    s_buffer_load_b32 s5, s[0:3], s6 offset:0x0
+; GISEL-NEXT:    s_wait_kmcnt 0x0
+; GISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
+; GISEL-NEXT:    global_store_b64 v[0:1], v[2:3], off
+; GISEL-NEXT:    s_endpgm
+main_body:
+  %base = shl i32 %in, 8
+  %off0 = add i32 %base, 32771
+  %off1 = add i32 %base, 32772
+  %ld = call i8 @llvm.amdgcn.ptr.s.buffer.load.u8(ptr addrspace(8) %src, i32 %off0, i32 0), !invariant.load !0
+  %ld1 = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %src, i32 %off1, i32 0), !invariant.load !0
+  %zext = zext i8 %ld to i32
+  %res0 = insertelement <2 x i32> poison, i32 %zext, i32 0
+  %res1 = insertelement <2 x i32> %res0, i32 %ld1, i32 1
+  store <2 x i32> %res1, ptr addrspace(1) %out
+  ret void
+}
+define amdgpu_ps void @ptr_s_buffer_load_short_split_offset(ptr addrspace(8) inreg %src, ptr addrspace(1) nocapture %out, i32 inreg %in) {
+; DAG-LABEL: ptr_s_buffer_load_short_split_offset:
+; DAG:       ; %bb.0: ; %main_body
+; DAG-NEXT:    s_lshl_b32 s4, s4, 8
+; DAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; DAG-NEXT:    s_add_co_i32 s5, s4, 0x8006
+; DAG-NEXT:    s_add_co_i32 s4, s4, 0x8008
+; DAG-NEXT:    s_clause 0x1
+; DAG-NEXT:    s_buffer_load_i16 s5, s[0:3], s5 offset:0x0
+; DAG-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; DAG-NEXT:    s_wait_kmcnt 0x0
+; DAG-NEXT:    v_dual_mov_b32 v2, s5 :: v_dual_mov_b32 v3, s0
+; DAG-NEXT:    global_store_b64 v[0:1], v[2:3], off
+; DAG-NEXT:    s_endpgm
+;
+; GISEL-LABEL: ptr_s_buffer_load_short_split_offset:
+; GISEL:       ; %bb.0: ; %main_body
+; GISEL-NEXT:    s_lshl_b32 s4, s4, 8
+; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GISEL-NEXT:    s_add_co_i32 s5, s4, 0x8006
+; GISEL-NEXT:    s_add_co_i32 s6, s4, 0x8008
+; GISEL-NEXT:    s_clause 0x1
+; GISEL-NEXT:    s_buffer_load_i16 s4, s[0:3], s5 offset:0x0
+; GISEL-NEXT:    s_buffer_load_b32 s5, s[0:3], s6 offset:0x0
+; GISEL-NEXT:    s_wait_kmcnt 0x0
+; GISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
+; GISEL-NEXT:    global_store_b64 v[0:1], v[2:3], off
+; GISEL-NEXT:    s_endpgm
+main_body:
+  %base = shl i32 %in, 8
+  %off0 = add i32 %base, 32774
+  %off1 = add i32 %base, 32776
+  %ld = call i16 @llvm.amdgcn.ptr.s.buffer.load.i16(ptr addrspace(8) %src, i32 %off0, i32 0), !invariant.load !0
+  %ld1 = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %src, i32 %off1, i32 0), !invariant.load !0
+  %sext = sext i16 %ld to i32
+  %res0 = insertelement <2 x i32> poison, i32 %sext, i32 0
+  %res1 = insertelement <2 x i32> %res0, i32 %ld1, i32 1
+  store <2 x i32> %res1, ptr addrspace(1) %out
+  ret void
+}
+; The low part only fits the wider GFX12 immediate.
+define amdgpu_ps void @ptr_s_buffer_load_ushort_split_offset(ptr addrspace(8) inreg %src, ptr addrspace(1) nocapture %out, i32 inreg %in) {
+; DAG-LABEL: ptr_s_buffer_load_ushort_split_offset:
+; DAG:       ; %bb.0: ; %main_body
+; DAG-NEXT:    s_lshl_b32 s4, s4, 21
+; DAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; DAG-NEXT:    s_add_co_i32 s5, s4, 0x300006
+; DAG-NEXT:    s_add_co_i32 s4, s4, 0x300008
+; DAG-NEXT:    s_clause 0x1
+; DAG-NEXT:    s_buffer_load_u16 s5, s[0:3], s5 offset:0x0
+; DAG-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0
+; DAG-NEXT:    s_wait_kmcnt 0x0
+; DAG-NEXT:    v_dual_mov_b32 v2, s5 :: v_dual_mov_b32 v3, s0
+; DAG-NEXT:    global_store_b64 v[0:1], v[2:3], off
+; DAG-NEXT:    s_endpgm
+;
+; GISEL-LABEL: ptr_s_buffer_load_ushort_split_offset:
+; GISEL:       ; %bb.0: ; %main_body
+; GISEL-NEXT:    s_lshl_b32 s4, s4, 21
+; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GISEL-NEXT:    s_add_co_i32 s5, s4, 0x300006
+; GISEL-NEXT:    s_add_co_i32 s6, s4, 0x300008
+; GISEL-NEXT:    s_clause 0x1
+; GISEL-NEXT:    s_buffer_load_u16 s4, s[0:3], s5 offset:0x0
+; GISEL-NEXT:    s_buffer_load_b32 s5, s[0:3], s6 offset:0x0
+; GISEL-NEXT:    s_wait_kmcnt 0x0
+; GISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
+; GISEL-NEXT:    global_store_b64 v[0:1], v[2:3], off
+; GISEL-NEXT:    s_endpgm
+main_body:
+  %base = shl i32 %in, 21
+  %off0 = add i32 %base, 3145734
+  %off1 = add i32 %base, 3145736
+  %ld = call i16 @llvm.amdgcn.ptr.s.buffer.load.u16(ptr addrspace(8) %src, i32 %off0, i32 0), !invariant.load !0
+  %ld1 = call i32 @llvm.amdgcn.ptr.s.buffer.load.i32(ptr addrspace(8) %src, i32 %off1, i32 0), !invariant.load !0
+  %zext = zext i16 %ld to i32
+  %res0 = insertelement <2 x i32> poison, i32 %zext, i32 0
+  %res1 = insertelement <2 x i32> %res0, i32 %ld1, i32 1
+  store <2 x i32> %res1, ptr addrspace(1) %out
+  ret void
+}
+
 declare i8 @llvm.amdgcn.ptr.s.buffer.load.i8(ptr addrspace(8), i32, i32)
 declare i8 @llvm.amdgcn.ptr.s.buffer.load.u8(ptr addrspace(8), i32, i32)
 declare i16 @llvm.amdgcn.ptr.s.buffer.load.i16(ptr addrspace(8), i32, i32)
 declare i16 @llvm.amdgcn.ptr.s.buffer.load.u16(ptr addrspace(8), i32, i32)
 
 !0 = !{}
-;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
-; DAG: {{.*}}
-; GISEL: {{.*}}
