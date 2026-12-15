@@ -152,15 +152,12 @@ define amdgpu_kernel void @mul24_u_ptradd_to_mad(ptr addrspace(1) %p) {
 ; SDAG:       ; %bb.0:
 ; SDAG-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
 ; SDAG-NEXT:    v_lshlrev_b32_e32 v0, 3, v0
-; SDAG-NEXT:    s_movk_i32 s2, 0xd1
 ; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
 ; SDAG-NEXT:    global_load_dwordx2 v[0:1], v0, s[0:1]
-; SDAG-NEXT:    v_mov_b32_e32 v3, s1
-; SDAG-NEXT:    v_mov_b32_e32 v2, s0
 ; SDAG-NEXT:    s_waitcnt vmcnt(0)
-; SDAG-NEXT:    v_lshrrev_b32_e32 v4, 8, v1
-; SDAG-NEXT:    v_mad_u64_u32 v[2:3], s[0:1], v4, s2, v[2:3]
-; SDAG-NEXT:    global_store_dwordx2 v[2:3], v[0:1], off
+; SDAG-NEXT:    v_lshrrev_b32_e32 v2, 8, v1
+; SDAG-NEXT:    v_mul_u32_u24_e32 v2, 0xd1, v2
+; SDAG-NEXT:    global_store_dwordx2 v2, v[0:1], s[0:1]
 ; SDAG-NEXT:    s_endpgm
 ;
 ; GISEL-LABEL: mul24_u_ptradd_to_mad:
@@ -169,15 +166,10 @@ define amdgpu_kernel void @mul24_u_ptradd_to_mad(ptr addrspace(1) %p) {
 ; GISEL-NEXT:    v_lshlrev_b32_e32 v0, 3, v0
 ; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GISEL-NEXT:    global_load_dwordx2 v[0:1], v0, s[0:1]
-; GISEL-NEXT:    v_mov_b32_e32 v2, s0
-; GISEL-NEXT:    v_mov_b32_e32 v3, s1
 ; GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GISEL-NEXT:    v_lshrrev_b32_e32 v4, 8, v1
-; GISEL-NEXT:    v_mul_hi_u32_u24_e32 v5, 0xd1, v4
-; GISEL-NEXT:    v_mul_u32_u24_e32 v4, 0xd1, v4
-; GISEL-NEXT:    v_add_co_u32_e32 v2, vcc, v2, v4
-; GISEL-NEXT:    v_addc_co_u32_e32 v3, vcc, v3, v5, vcc
-; GISEL-NEXT:    global_store_dwordx2 v[2:3], v[0:1], off
+; GISEL-NEXT:    v_lshrrev_b32_e32 v2, 8, v1
+; GISEL-NEXT:    v_mul_u32_u24_e32 v2, 0xd1, v2
+; GISEL-NEXT:    global_store_dwordx2 v2, v[0:1], s[0:1]
 ; GISEL-NEXT:    s_endpgm
   %tid = call i32 @llvm.amdgcn.workitem.id.x()
   %pg = getelementptr i64, ptr addrspace(1) %p, i32 %tid
