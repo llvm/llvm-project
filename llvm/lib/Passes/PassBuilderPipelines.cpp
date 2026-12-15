@@ -447,9 +447,11 @@ PassBuilder::buildO1FunctionSimplificationPipeline(OptimizationLevel Level,
   // attention to it.
   if (!isThinLTOPreLink(Phase) || !PGOOpt ||
       PGOOpt->Action != PGOOptions::SampleUse)
-    LPM2.addPass(LoopFullUnrollPass(static_cast<int>(Level),
-                                    /* OnlyWhenForced= */ !PTO.LoopUnrolling,
-                                    *PTO.ForgetAllSCEVInLoopUnroll));
+    LPM2.addPass(LoopFullUnrollPass(
+        LoopFullUnrollOptions(static_cast<int>(Level),
+                              /* OnlyWhenForced= */ !PTO.LoopUnrolling,
+                              *PTO.ForgetAllSCEVInLoopUnroll)
+            .setPrepareForLTO(isLTOPreLink(Phase))));
 
   invokeLoopOptimizerEndEPCallbacks(LPM2, Level);
 
@@ -627,9 +629,11 @@ PassBuilder::buildFunctionSimplificationPipeline(OptimizationLevel Level,
   // attention to it.
   if (!isThinLTOPreLink(Phase) || !PGOOpt ||
       PGOOpt->Action != PGOOptions::SampleUse)
-    LPM2.addPass(LoopFullUnrollPass(static_cast<int>(Level),
-                                    /* OnlyWhenForced= */ !PTO.LoopUnrolling,
-                                    *PTO.ForgetAllSCEVInLoopUnroll));
+    LPM2.addPass(LoopFullUnrollPass(
+        LoopFullUnrollOptions(static_cast<int>(Level),
+                              /* OnlyWhenForced= */ !PTO.LoopUnrolling,
+                              *PTO.ForgetAllSCEVInLoopUnroll)
+            .setPrepareForLTO(isLTOPreLink(Phase))));
 
   invokeLoopOptimizerEndEPCallbacks(LPM2, Level);
 
@@ -1373,7 +1377,8 @@ void PassBuilder::addVectorPasses(OptimizationLevel Level,
     }
     FPM.addPass(LoopUnrollPass(LoopUnrollOptions(
         static_cast<int>(Level), /*OnlyWhenForced=*/!PTO.LoopUnrolling,
-        *PTO.ForgetAllSCEVInLoopUnroll)));
+        *PTO.ForgetAllSCEVInLoopUnroll,
+        /*PrepareForLTO=*/isLTOPreLink(LTOPhase))));
     FPM.addPass(WarnMissedTransformationsPass());
     // Now that we are done with loop unrolling, be it either by LoopVectorizer,
     // or LoopUnroll passes, some variable-offset GEP's into alloca's could have
@@ -1632,7 +1637,6 @@ PassBuilder::buildModuleOptimizationPipeline(OptimizationLevel Level,
     // TODO: explore a better pipeline configuration that can improve
     // compilation time overhead.
     // FIXME: move this earlier (lots of pass ordering tests will need fixing)
-    MPM.addPass(NameAnonGlobalPass());
     MPM.addPass(AssignGUIDPass());
     MPM.addPass(WholeProgramDevirtPass(
         /*ExportSummary*/ nullptr,

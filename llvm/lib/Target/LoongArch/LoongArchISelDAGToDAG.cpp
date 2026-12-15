@@ -356,7 +356,7 @@ bool LoongArchDAGToDAGISel::SelectAddrConstant(SDValue Addr, SDValue &Base,
 //   slli.d $a1, $a1, 4      =>   ld.d   $a0, $a2, 0
 //   ldx.d  $a0, $a0, $a1         ld.d   $a1, $a2, 8
 //   ld.d   $a1, $a2, 8
-bool LoongArchDAGToDAGISel::isRegRegAddrProfitable(SDNode *Add) const {
+static bool isRegRegAddrProfitable(SDNode *Add) {
   auto IsAlslShift = [](SDValue V) {
     // The shift is needed anyway if it has other users.
     if (V.getOpcode() != ISD::SHL || !V.hasOneUse())
@@ -381,11 +381,73 @@ bool LoongArchDAGToDAGISel::isRegRegAddrProfitable(SDNode *Add) const {
   return true;
 }
 
-bool LoongArchDAGToDAGISel::selectNonFIBaseAddr(SDValue Addr, SDValue &Base) {
-  // If this is FrameIndex, don't select it.
-  if (isa<FrameIndexSDNode>(Addr))
+// Return true if V is available on entry to the block: it is live-in from
+// another block (including function arguments and loop PHIs), a constant or
+// symbol, or materialized from leaves only (e.g. the address of a jump table).
+static bool isAvailableAtBlockEntry(SDValue V) {
+  while (!V.isMachineOpcode() && (V.getOpcode() == ISD::AssertSext ||
+                                  V.getOpcode() == ISD::AssertZext ||
+                                  V.getOpcode() == ISD::AssertAlign))
+    V = V.getOperand(0);
+
+  if (V.isMachineOpcode())
     return false;
-  Base = Addr;
+
+  switch (V.getOpcode()) {
+  case ISD::CopyFromReg:
+  case ISD::Constant:
+  case ISD::TargetConstant:
+  case ISD::GlobalAddress:
+  case ISD::TargetGlobalAddress:
+  case ISD::ExternalSymbol:
+  case ISD::TargetExternalSymbol:
+  case ISD::ConstantPool:
+  case ISD::TargetConstantPool:
+  case ISD::JumpTable:
+  case ISD::TargetJumpTable:
+  case ISD::BlockAddress:
+  case ISD::TargetBlockAddress:
+    return true;
+  default:
+    break;
+  }
+  if (isa<MemSDNode>(V.getNode()))
+    return false;
+  return all_of(V->ops(), [](SDValue Op) { return Op->getNumOperands() == 0; });
+}
+
+bool LoongArchDAGToDAGISel::selectRegRegAddr(SDValue Addr, SDValue &Base,
+                                             SDValue &Offset) {
+  if (Addr.getOpcode() != ISD::ADD)
+    return false;
+
+  if (!isRegRegAddrProfitable(Addr.getNode()))
+    return false;
+
+  SDValue Op0 = Addr.getOperand(0);
+  SDValue Op1 = Addr.getOperand(1);
+
+  // Do not fold a FrameIndex directly into a TargetFrameIndex, as RegReg
+  // loads/stores have no immediate offset field for eliminateFrameIndex. Both
+  // operands are returned as regular SDValues so any FrameIndexSDNode is
+  // materialized into a GPR by Select().
+  if (isa<FrameIndexSDNode>(Op0) && isa<FrameIndexSDNode>(Op1))
+    return false;
+
+  // On microarchitectures with TuneSlowRegRegAddrRk (e.g. LA664), a value
+  // computed shortly before (by an ALU instruction or a RegImm load) reaches
+  // rk one cycle later than rj. When only the second operand of the address
+  // add is computed in this block, place it in rj.
+  if (OptLevel != CodeGenOptLevel::None && Subtarget->hasSlowRegRegAddrRk()) {
+    if (isAvailableAtBlockEntry(Op0) && !isAvailableAtBlockEntry(Op1))
+      std::swap(Op0, Op1);
+  } else if (isa<FrameIndexSDNode>(Op0)) {
+    // Keep the non-FrameIndex operand in rj by default.
+    std::swap(Op0, Op1);
+  }
+
+  Base = Op0;
+  Offset = Op1;
   return true;
 }
 
@@ -622,6 +684,66 @@ bool LoongArchDAGToDAGISel::selectVSplatUimmPow2(SDValue N,
   }
 
   return false;
+}
+
+// Match a signed clamp to [-2^imm, 2^imm - 1], with the two bounds applied in
+// either order.
+bool LoongArchDAGToDAGISel::selectVSat(SDValue N, SDValue &Src,
+                                       SDValue &SatImm) const {
+  unsigned Opc = N.getOpcode();
+  if (Opc != ISD::SMIN && Opc != ISD::SMAX)
+    return false;
+
+  SDValue Inner = N.getOperand(0);
+  if (Inner.getOpcode() != (Opc == ISD::SMIN ? ISD::SMAX : ISD::SMIN))
+    return false;
+
+  unsigned EltBitWidth = N.getScalarValueSizeInBits();
+  APInt Hi, Lo;
+  if (!selectVSplat(peekThroughBitcasts(N.getOperand(1)).getNode(), Hi,
+                    EltBitWidth) ||
+      !selectVSplat(peekThroughBitcasts(Inner.getOperand(1)).getNode(), Lo,
+                    EltBitWidth))
+    return false;
+
+  if (Opc == ISD::SMAX)
+    std::swap(Hi, Lo);
+
+  if (Hi.getBitWidth() != EltBitWidth || Lo.getBitWidth() != EltBitWidth ||
+      Lo != ~Hi)
+    return false;
+
+  // Hi may be zero, in which case the range is [-1, 0].
+  int32_t Log2 = (Hi + 1).exactLogBase2();
+  if (Log2 == -1)
+    return false;
+
+  Src = Inner.getOperand(0);
+  SatImm = CurDAG->getTargetConstant(Log2, SDLoc(N), Subtarget->getGRLenVT());
+  return true;
+}
+
+// Match an unsigned clamp to [0, 2^(imm + 1) - 1].
+bool LoongArchDAGToDAGISel::selectVSatU(SDValue N, SDValue &Src,
+                                        SDValue &SatImm) const {
+  if (N.getOpcode() != ISD::UMIN)
+    return false;
+
+  unsigned EltBitWidth = N.getScalarValueSizeInBits();
+  APInt Hi;
+  if (!selectVSplat(peekThroughBitcasts(N.getOperand(1)).getNode(), Hi,
+                    EltBitWidth) ||
+      Hi.getBitWidth() != EltBitWidth || !Hi.isMask())
+    return false;
+
+  // [X]VMINI handles small bounds, and is no slower than [X]VSAT.
+  if (Hi.isIntN(5))
+    return false;
+
+  Src = N.getOperand(0);
+  SatImm = CurDAG->getTargetConstant(Hi.countr_one() - 1, SDLoc(N),
+                                     Subtarget->getGRLenVT());
+  return true;
 }
 
 LoongArchISelDAGToDAGPass::LoongArchISelDAGToDAGPass(LoongArchTargetMachine &TM,

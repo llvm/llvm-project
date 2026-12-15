@@ -26,4 +26,4 @@
 "[P4354R0](https://wg21.link/P4354R0)","No More `transform_sender` Workarounds","2026-11 (Búzios)","","","[#247485](https://github.com/llvm/llvm-project/issues/247485)",""
 "[P3216R6](https://wg21.link/P3216R6)","`views::slice`","2026-11 (Búzios)","","","[#247486](https://github.com/llvm/llvm-project/issues/247486)",""
 "[P4189R0](https://wg21.link/P4189R0)","get()ing the pointer from optional","2026-11 (Búzios)","{{Complete}}","24","[#247487](https://github.com/llvm/llvm-project/issues/247487)",""
-"[P3642R8](https://wg21.link/P3642R8)","Carry-less product: `std::clmul`","2026-11 (Búzios)","","","[#247488](https://github.com/llvm/llvm-project/issues/247488)",""
+"[P3642R8](https://wg21.link/P3642R8)","Carry-less product: `std::clmul`","2026-11 (Búzios)","{{Partial}}","","[#247488](https://github.com/llvm/llvm-project/issues/247488)","No `std::simd` overloads provided yet."

@@ -363,3 +363,22 @@ cir.func @null_check() {
   %v = cir.load %p : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
   cir.return
 }
+
+// -----
+
+// Lifetime markers only say when the storage of an object is live, so `a` and
+// `p` don't escape.
+
+!s32i = !cir.int<s, 32>
+cir.func @lifetime() {
+  %a = cir.alloca "a" align(4) : !cir.ptr<!s32i>
+  %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!s32i>>
+  cir.lifetime.start %a : !cir.ptr<!s32i>
+  cir.lifetime.start %p : !cir.ptr<!cir.ptr<!s32i>>
+  cir.store %a, %p : !cir.ptr<!s32i>, !cir.ptr<!cir.ptr<!s32i>>
+  // expected-remark @below {{points to [a]}}
+  %v = cir.load %p : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
+  cir.lifetime.end %p : !cir.ptr<!cir.ptr<!s32i>>
+  cir.lifetime.end %a : !cir.ptr<!s32i>
+  cir.return
+}

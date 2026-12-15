@@ -1200,15 +1200,14 @@ static std::optional<uint64_t> gepToByteOffset(const DataLayout &dataLayout,
   }
 
   Type currentType = gep.getElemType();
-  uint64_t offset = indices[0] * dataLayout.getTypeSize(currentType);
+  uint64_t offset = indices[0] * dataLayout.getTypeAllocSize(currentType);
 
   for (uint64_t index : llvm::drop_begin(indices)) {
     bool shouldCancel =
         TypeSwitch<Type, bool>(currentType)
             .Case([&](LLVM::LLVMArrayType arrayType) {
-              offset +=
-                  index * dataLayout.getTypeSize(arrayType.getElementType());
               currentType = arrayType.getElementType();
+              offset += index * dataLayout.getTypeAllocSize(currentType);
               return false;
             })
             .Case([&](LLVM::LLVMStructType structType) {
@@ -1264,13 +1263,16 @@ getSubslotAccessInfo(const DestructurableMemorySlot &slot,
   return TypeSwitch<Type, std::optional<SubslotAccessInfo>>(type)
       .Case([&](LLVM::LLVMArrayType arrayType)
                 -> std::optional<SubslotAccessInfo> {
-        // Find which element of the array contains the offset.
-        uint64_t elemSize = dataLayout.getTypeSize(arrayType.getElementType());
-        uint64_t index = *offset / elemSize;
-        if (isOutOfBoundsGEPIndex(index))
+        // The allocation stride includes any padding after the element. A
+        // remainder at or beyond the element's type size falls in that padding.
+        Type elemType = arrayType.getElementType();
+        uint64_t stride = dataLayout.getTypeAllocSize(elemType);
+        uint64_t index = *offset / stride;
+        uint64_t remainder = *offset % stride;
+        if (isOutOfBoundsGEPIndex(index) ||
+            remainder >= dataLayout.getTypeSize(elemType))
           return {};
-        return SubslotAccessInfo{static_cast<uint32_t>(index),
-                                 *offset - (index * elemSize)};
+        return SubslotAccessInfo{static_cast<uint32_t>(index), remainder};
       })
       .Case([&](LLVM::LLVMStructType structType)
                 -> std::optional<SubslotAccessInfo> {
