@@ -627,9 +627,9 @@ public:
         }
         baseEleTy = hlfir::getFortranElementType(componentType);
         shape = designate.getComponentShape();
-        // component_shape is replaced with shape in the following cases:
-        // - scalar%array_comp
-        // - scalar%scalar
+        // A whole array component has no component_shape (it is only provided
+        // with indices). Use the result shape so that the fir.embox below keeps
+        // the component's declared lower bounds.
         if (!shape)
           shape = designate.getShape();
       }

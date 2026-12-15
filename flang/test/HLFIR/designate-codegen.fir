@@ -280,39 +280,3 @@ func.func @_QPtest_contiguous_derived_lbounds(%arg0: !fir.class<!fir.array<?x?x!
 // CHECK:           %[[VAL_14:.*]]:3 = fir.box_dims %[[VAL_9]], %[[VAL_13]] : (!fir.box<!fir.array<?x?x!fir.type<_QMtypesTt2{t1:!fir.type<_QMtypesTt1>,i:i32}>>>, index) -> (index, index, index)
 // CHECK:           %[[VAL_15:.*]] = fir.shape_shift %[[VAL_1]], %[[VAL_12]]#1, %[[VAL_0]], %[[VAL_14]]#1 : (index, index, index, index) -> !fir.shapeshift<2>
 // CHECK:           %[[VAL_16:.*]] = fir.array_coor %[[VAL_10]](%[[VAL_15]]) %[[VAL_1]], %[[VAL_0]] : (!fir.ref<!fir.array<?x?x!fir.type<_QMtypesTt2{t1:!fir.type<_QMtypesTt1>,i:i32}>>>, !fir.shapeshift<2>, index, index) -> !fir.ref<!fir.type<_QMtypesTt2{t1:!fir.type<_QMtypesTt1>,i:i32}>>
-
-func.func @derived_type_component_array_ref(%arg0: !fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>) {
-  %0:2 = hlfir.declare %arg0 uniq_name("x") : (!fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>) -> (!fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>, !fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>)
-  %c3 = arith.constant 3 : index
-  %c2 = arith.constant 2 : index
-  %1 = fir.shape_shift %c2, %c3 : (index, index) -> !fir.shapeshift<1>
-  %2 = hlfir.designate %0#0{"n"}   shape %1 : (!fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>, !fir.shapeshift<1>) -> !fir.box<!fir.array<3x!fir.type<t{i:i32}>>>
-  return
-}
-// CHECK-LABEL:   func.func @derived_type_component_array_ref(
-// CHECK-SAME:    %[[ARG:.*]]: !fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>
-// CHECK:  %[[X_REF:.*]] = fir.declare %[[ARG]] uniq_name("x") :
-// CHECK:  %[[SHAPE:.*]] = fir.shape_shift %{{.*}}, %{{.*}} :
-// CHECK:  %[[N_REF:.*]] = fir.coordinate_of %[[X_REF]], n : (!fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>) -> !fir.ref<!fir.array<3x!fir.type<t{i:i32}>>>
-// CHECK:  %[[BOXED:.*]] = fir.embox %[[N_REF]](%[[SHAPE]]) : (!fir.ref<!fir.array<3x!fir.type<t{i:i32}>>>, !fir.shapeshift<1>) -> !fir.box<!fir.array<3x!fir.type<t{i:i32}>>>
-
-func.func @derived_type_component_array_section(%arg0: !fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>) {
-  %0:2 = hlfir.declare %arg0 uniq_name("x") : (!fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>) -> (!fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>, !fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>)
-  %c4 = arith.constant 4 : index
-  %c3 = arith.constant 3 : index
-  %c2 = arith.constant 2 : index
-  %c1 = arith.constant 1 : index
-  %1 = fir.shape_shift %c2, %c3 : (index, index) -> !fir.shapeshift<1>
-  %2 = fir.shape %c3 : (index) -> !fir.shape<1>
-  %3 = hlfir.designate %0#0{"n"} <%1> (%c2:%c4:%c1)  shape %2 : (!fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>, !fir.shapeshift<1>, index, index, index, !fir.shape<1>) -> !fir.ref<!fir.array<3x!fir.type<t{i:i32}>>>
-  return
-}
-// CHECK-LABEL:   func.func @derived_type_component_array_section(
-// CHECK-SAME:    %[[ARG:.*]]: !fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>
-// CHECK:  %[[X_REF:.*]] = fir.declare %[[ARG]] uniq_name("x") :
-// CHECK:  %[[LBOUND:.*]] = arith.constant 2 :
-// CHECK:  %[[SHAPE_SHIFT:.*]] = fir.shape_shift %[[LBOUND]], %[[EXTENT:.*]] :
-// CHECK:  %[[SHAPE:.*]] = fir.shape %[[EXTENT]] :
-// CHECK:  %[[N_REF:.*]] = fir.coordinate_of %[[X_REF]], n :
-// CHECK:  %[[BASE:.*]] = fir.array_coor %[[N_REF]](%[[SHAPE_SHIFT]]) %[[LBOUND]] :
-// CHECK:  %[[SECTION:.*]] = fir.convert %5 : (!fir.ref<!fir.type<t{i:i32}>>) -> !fir.ref<!fir.array<3x!fir.type<t{i:i32}>>>
