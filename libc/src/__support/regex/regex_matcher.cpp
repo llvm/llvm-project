@@ -71,7 +71,6 @@ struct DerivFrame {
   }
 };
 static_assert(sizeof(DerivFrame) == 8);
-static_assert(cpp::is_trivially_constructible<DerivFrame>::value);
 
 // One pending parent node in reverse_expr().
 // For Concat, id is the chain root memoised on completion, acc accumulates the
@@ -93,18 +92,18 @@ struct RevFrame {
   }
 };
 static_assert(sizeof(RevFrame) == 12);
-static_assert(cpp::is_trivially_constructible<RevFrame>::value);
 
 // Stack of traversal frames for iterative AST walks.  The first InlineCap
 // frames live inside the object; deeper walks move to a heap array that doubles
 // in size.  BlockStore is not used because its pop_back() frees a block each
 // time depth drops back across a block boundary, and a tree walk crosses that
-// boundary repeatedly.  match() uses one DerivStack for every input byte, so a
-// heap array allocated for one byte is reused for the rest.
+// boundary repeatedly.
 // TODO: Replace FrameStack with a fallible SmallVector once available in
 // src/__support/CPP/.
 template <typename Frame, size_t InlineCap> class FrameStack {
   static_assert(cpp::is_trivially_constructible<Frame>::value);
+  static_assert(cpp::is_trivially_copyable<Frame>::value);
+  static_assert(cpp::is_trivially_destructible<Frame>::value);
   static_assert(InlineCap > 0 && InlineCap < ExprPool::MAX_NODE_LIMIT);
   static constexpr size_t GROWTH_FACTOR = 2;
   static_assert(ExprPool::MAX_NODE_LIMIT <= (~size_t(0)) / GROWTH_FACTOR);
@@ -121,6 +120,8 @@ template <typename Frame, size_t InlineCap> class FrameStack {
   // ExprPool::MAX_NODE_LIMIT frames.
   [[nodiscard]] bool grow() {
     LIBC_ASSERT(len == cap && cap < ExprPool::MAX_NODE_LIMIT);
+    if (cap >= ExprPool::MAX_NODE_LIMIT)
+      return false;
     const size_t new_cap =
         cpp::min(cap * GROWTH_FACTOR, ExprPool::MAX_NODE_LIMIT);
     auto next = make_unique_for_overwrite<Frame[]>(new_cap);
@@ -164,7 +165,8 @@ public:
   }
 };
 
-// 8 frames (64 bytes) handle shallow expressions inline without heap growth.
+// 8 frames (64 bytes) handle shallow expressions inline without heap growth
+// while keeping match()'s own stack frame under 256 bytes.
 using DerivStack = FrameStack<DerivFrame, 8>;
 // A Concat chain needs only one frame, so the inline buffer is 4 frames
 // (48 bytes); deeper nesting moves to the heap.
@@ -317,8 +319,7 @@ ErrorOr<ExprId> derivative_impl(ExprId root, char c, ExprPool &pool,
 
 // Reverses a leaf expression directly, or returns INVALID_EXPR_ID for compound
 // nodes that require stack traversal.
-ErrorOr<ExprId> try_reverse_leaf(ExprId cur, ExprPool &pool) {
-  const Expr e = pool.get(cur);
+ErrorOr<ExprId> try_reverse_leaf(ExprId cur, Expr e, ExprPool &pool) {
   switch (e.kind) {
   case ExprKind::EmptySet:
   case ExprKind::EmptyStr:
@@ -350,33 +351,34 @@ ErrorOr<ExprId> derivative(ExprId id, char c, ExprPool &pool,
 ErrorOr<ExprId> reverse_expr(ExprId root, ExprPool &pool) {
   if (!pool.is_valid_input(root))
     return Error(REG_BADPAT);
-  ErrorOr<ExprId> leaf = try_reverse_leaf(root, pool);
+  ErrorOr<ExprId> leaf = try_reverse_leaf(root, pool.get(root), pool);
   if (!leaf.has_value() || *leaf != INVALID_EXPR_ID)
     return leaf;
 
-  const size_t orig_node_count = pool.size();
-  LIBC_ASSERT(root != INVALID_EXPR_ID && root <= orig_node_count);
+  LIBC_ASSERT(pool.is_valid(root));
 
   // Memo table indexed by original ExprId, so that a sub-expression with
-  // several parents is reversed once.  Only the tail of a Concat chain is
-  // walked again by each chain that shares it.  Freed on return.
+  // several parents is reversed once.  Because ExprPool always interns
+  // children before their parent, every reachable node has id <= root.  Only
+  // the tail of a Concat chain is walked again by each chain that shares it.
+  // Freed on return.
   static_assert(INVALID_EXPR_ID == 0);
-  auto memo_alloc = make_unique<ExprId[]>(orig_node_count + 1);
-  if (!memo_alloc)
+  auto memo = make_unique<ExprId[]>(static_cast<size_t>(root) + 1);
+  if (!memo)
     return Error(REG_ESPACE);
-  cpp::unique_ptr<ExprId[]> memo = memo_alloc.take_unique();
 
   RevStack stack;
   ExprId cur = root;
   ExprId res = INVALID_EXPR_ID;
   do {
     while (res == INVALID_EXPR_ID) {
-      LIBC_ASSERT(cur != INVALID_EXPR_ID && cur <= orig_node_count);
+      LIBC_ASSERT(cur != INVALID_EXPR_ID && cur <= root);
       if (memo[cur] != INVALID_EXPR_ID) {
         res = memo[cur];
         break;
       }
-      ErrorOr<ExprId> cur_leaf = try_reverse_leaf(cur, pool);
+      const Expr e = pool.get(cur);
+      ErrorOr<ExprId> cur_leaf = try_reverse_leaf(cur, e, pool);
       if (!cur_leaf.has_value())
         return cur_leaf;
       if (*cur_leaf != INVALID_EXPR_ID) {
@@ -384,7 +386,6 @@ ErrorOr<ExprId> reverse_expr(ExprId root, ExprPool &pool) {
         memo[cur] = res;
         break;
       }
-      const Expr e = pool.get(cur);
       ExprId next_child = INVALID_EXPR_ID;
       ExprId initial_acc = INVALID_EXPR_ID;
       ExprId initial_tail = INVALID_EXPR_ID;
@@ -428,7 +429,7 @@ ErrorOr<ExprId> reverse_expr(ExprId root, ExprPool &pool) {
       switch (pe.kind) {
       case ExprKind::Concat: {
         // Prepend each reversed atom onto frame.acc so a K-element
-        // right-associated Concat chain builds K - 1 nodes in one stack frame.
+        // right-associated Concat chain builds O(K) nodes in one stack frame.
         ErrorOr<ExprId> combined = pool.make_concat(res, frame.acc);
         if (!combined.has_value())
           return combined;
@@ -451,7 +452,6 @@ ErrorOr<ExprId> reverse_expr(ExprId root, ExprPool &pool) {
       }
       case ExprKind::Alt: {
         if (frame.acc == INVALID_EXPR_ID) {
-          LIBC_ASSERT(res != INVALID_EXPR_ID);
           frame.acc = res;
           cur = pe.bin.right;
           res = INVALID_EXPR_ID;

@@ -19,6 +19,7 @@
 #include "hdr/types/size_t.h"
 #include "src/__support/error_or.h"
 #include "src/__support/regex/regex_ast.h"
+#include "src/__support/regex/regex_expr_pool.h"
 #include "src/__support/regex/regex_matcher.h"
 #include "src/__support/regex/regex_parser.h"
 #include "test/UnitTest/Test.h"
@@ -31,6 +32,7 @@ using LIBC_NAMESPACE::regex::derivative;
 using LIBC_NAMESPACE::regex::EMPTY_SET_ID;
 using LIBC_NAMESPACE::regex::EMPTY_STR_ID;
 using LIBC_NAMESPACE::regex::ExprId;
+using LIBC_NAMESPACE::regex::ExprPool;
 using LIBC_NAMESPACE::regex::INVALID_EXPR_ID;
 using LIBC_NAMESPACE::regex::match;
 using LIBC_NAMESPACE::regex::MatchResult;
@@ -140,6 +142,10 @@ TEST(LlvmLibcRegexMatcherLimitsTest, ReverseExprKindsAndInvolution) {
   ErrorOr<ExprId> bad_oob = reverse_expr(9999, b.raw());
   ASSERT_FALSE(bad_oob.has_value());
   EXPECT_EQ(bad_oob.error(), REG_BADPAT);
+  ErrorOr<ExprId> bad_limit =
+      reverse_expr(ExprPool::MAX_NODE_LIMIT + 1, b.raw());
+  ASSERT_FALSE(bad_limit.has_value());
+  EXPECT_EQ(bad_limit.error(), REG_BADPAT);
 
   EXPECT_EQ(ExprBuilder::unwrap(reverse_expr(EMPTY_SET_ID, b.raw())),
             EMPTY_SET_ID);
@@ -184,6 +190,18 @@ TEST(LlvmLibcRegexMatcherLimitsTest, ReverseExprKindsAndInvolution) {
   const ExprId rev_anchored = b.cat(bol, b.cat(ba, eol));
   EXPECT_EQ(ExprBuilder::unwrap(reverse_expr(anchored, b.raw())), rev_anchored);
   EXPECT_EQ(ExprBuilder::unwrap(reverse_expr(rev_anchored, b.raw())), anchored);
+
+  // Mixed chain with compound atoms and anchors: ^(ab)*c{2,3}$ reverses to
+  // ^c{2,3}(ba)*$.
+  const ExprId mixed =
+      b.cat(bol, b.cat(b.star(ab), b.cat(b.rep(b.lit('c'), 2, 3), eol)));
+  const ExprId rev_mixed = ExprBuilder::unwrap(reverse_expr(mixed, b.raw()));
+  EXPECT_EQ(ExprBuilder::unwrap(reverse_expr(rev_mixed, b.raw())), mixed);
+  EXPECT_EQ(match(b.raw(), rev_mixed, "cc"), MatchResult::Match);
+  EXPECT_EQ(match(b.raw(), rev_mixed, "cccba"), MatchResult::Match);
+  EXPECT_EQ(match(b.raw(), rev_mixed, "ccbaba"), MatchResult::Match);
+  EXPECT_EQ(match(b.raw(), rev_mixed, "abcc"), MatchResult::NoMatch);
+  EXPECT_EQ(match(b.raw(), rev_mixed, "xccc"), MatchResult::NoMatch);
 }
 
 TEST(LlvmLibcRegexMatcherLimitsTest, ReverseExprDeepChainsAndSharedDag) {
@@ -197,7 +215,10 @@ TEST(LlvmLibcRegexMatcherLimitsTest, ReverseExprDeepChainsAndSharedDag) {
     const size_t before = b.raw().size();
     const ExprId rev = ExprBuilder::unwrap(reverse_expr(chain, b.raw()));
     EXPECT_LE(b.raw().size() - before, size_t(2005));
+    EXPECT_NE(rev, chain);
     EXPECT_EQ(ExprBuilder::unwrap(reverse_expr(rev, b.raw())), chain);
+    EXPECT_NE(ExprBuilder::unwrap(derivative(rev, 'z', b.raw())), EMPTY_SET_ID);
+    EXPECT_EQ(ExprBuilder::unwrap(derivative(rev, 'a', b.raw())), EMPTY_SET_ID);
   }
 
   // Reversing a 64-branch Alt spine grows RevStack beyond its 4-frame inline
@@ -208,8 +229,11 @@ TEST(LlvmLibcRegexMatcherLimitsTest, ReverseExprDeepChainsAndSharedDag) {
     for (size_t i = 0; i < 64; ++i)
       spine = b.alt(spine, b.distinct_branch(i));
     const ExprId rev = ExprBuilder::unwrap(reverse_expr(spine, b.raw()));
+    EXPECT_NE(rev, spine);
     EXPECT_EQ(b.verify_alt_spine(rev), size_t(64));
     EXPECT_EQ(ExprBuilder::unwrap(reverse_expr(rev, b.raw())), spine);
+    EXPECT_EQ(match(b.raw(), rev, "!a"), MatchResult::Match);
+    EXPECT_EQ(match(b.raw(), rev, "a!"), MatchResult::NoMatch);
   }
 
   // A 40-level diamond DAG has 2^40 tree paths across 125 unique nodes, so
@@ -227,6 +251,30 @@ TEST(LlvmLibcRegexMatcherLimitsTest, ReverseExprDeepChainsAndSharedDag) {
     const size_t before = b.raw().size();
     const ExprId rev = ExprBuilder::unwrap(reverse_expr(dag, b.raw()));
     EXPECT_LE(b.raw().size() - before, before + 4);
+    EXPECT_NE(rev, dag);
     EXPECT_EQ(ExprBuilder::unwrap(reverse_expr(rev, b.raw())), dag);
+    EXPECT_EQ(match(b.raw(), rev, "dc"), MatchResult::Match);
+    EXPECT_EQ(match(b.raw(), rev, "cd"), MatchResult::NoMatch);
+  }
+
+  // A Concat tail shared between two Alt branches is re-walked by each parent
+  // chain while its constituent atoms hit the memo table.
+  {
+    ExprBuilder b;
+    const ExprId tail = b.cat(b.lit('p'), b.cat(b.lit('q'), b.lit('r')));
+    const ExprId shared =
+        b.alt(b.cat(b.lit('x'), tail), b.cat(b.lit('y'), tail));
+    const size_t before = b.raw().size();
+    const ExprId rev = ExprBuilder::unwrap(reverse_expr(shared, b.raw()));
+    // Each reversed branch builds 3 new Concat nodes plus 1 new Alt root.
+    EXPECT_LE(b.raw().size() - before, size_t(7));
+    const ExprId expected = b.alt(
+        b.cat(b.lit('r'), b.cat(b.lit('q'), b.cat(b.lit('p'), b.lit('x')))),
+        b.cat(b.lit('r'), b.cat(b.lit('q'), b.cat(b.lit('p'), b.lit('y')))));
+    EXPECT_EQ(rev, expected);
+    EXPECT_EQ(ExprBuilder::unwrap(reverse_expr(rev, b.raw())), shared);
+    EXPECT_EQ(match(b.raw(), rev, "rqpx"), MatchResult::Match);
+    EXPECT_EQ(match(b.raw(), rev, "rqpy"), MatchResult::Match);
+    EXPECT_EQ(match(b.raw(), rev, "xpqr"), MatchResult::NoMatch);
   }
 }

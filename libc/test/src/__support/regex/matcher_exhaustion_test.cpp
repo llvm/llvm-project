@@ -9,10 +9,10 @@
 /// \file
 /// Pool- and heap-exhaustion tests for the regex matcher.
 ///
-/// The first test fills an ExprPool up to MAX_NODE_LIMIT and runs six
-/// reversals on it, taking half of the fixed 1 MiB hermetic test heap (which
-/// is never freed).  That does not fit alongside matcher_limits_test, so it
-/// lives in its own binary.
+/// The first test fills an ExprPool up to MAX_NODE_LIMIT, taking a large share
+/// of the fixed 1 MiB hermetic test heap (which is never freed), and the
+/// remaining tests deliberately exhaust it.  That does not fit alongside
+/// matcher_limits_test, so it lives in its own binary.
 ///
 //===----------------------------------------------------------------------===//
 
@@ -75,6 +75,7 @@ TEST(LlvmLibcRegexMatcherExhaustionTest, ReverseExprReturnsEspaceOnFullPool) {
       {"Anchor inside an Alt", b.alt(bol, b.lit('c'))},
   };
   fill_pool(b);
+  ASSERT_EQ(b.raw().size(), ExprPool::MAX_NODE_LIMIT);
 
   for (const Case &c : cases) {
     ErrorOr<ExprId> rev = reverse_expr(c.root, b.raw());
@@ -104,6 +105,13 @@ TEST(LlvmLibcRegexMatcherExhaustionTest,
   EXPECT_EXITS(
       [] {
         ExprBuilder b;
+        // Seed 257 nodes first so each memo table is ~1 KiB and exhausts the
+        // remaining ~700 KiB of the 1 MiB bump buffer in ~650 calls rather than
+        // tens of thousands.
+        const ExprId z = b.lit('z');
+        ExprId pad = z;
+        for (size_t i = 0; i < 256; ++i)
+          pad = b.cat(z, pad);
         const ExprId ab = b.cat(b.lit('a'), b.lit('b'));
         // With the reversal interned, the memo table is the only thing a call
         // allocates.
