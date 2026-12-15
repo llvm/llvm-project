@@ -78,23 +78,11 @@ define <4 x float> @freeze_insertps(<4 x float> %a0, <4 x float> %a1) {
 define <4 x float> @freeze_movsldup(<4 x float> %a0) {
 ; SSE-LABEL: freeze_movsldup:
 ; SSE:       # %bb.0:
-; SSE-NEXT:    movsldup {{.*#+}} xmm1 = xmm0[0,0,2,2]
-; SSE-NEXT:    insertps {{.*#+}} xmm0 = xmm1[1],xmm0[1,2,3]
 ; SSE-NEXT:    retq
 ;
-; AVX1-LABEL: freeze_movsldup:
-; AVX1:       # %bb.0:
-; AVX1-NEXT:    vmovsldup {{.*#+}} xmm1 = xmm0[0,0,2,2]
-; AVX1-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[1],xmm0[1,2,3]
-; AVX1-NEXT:    retq
-;
-; AVX2-LABEL: freeze_movsldup:
-; AVX2:       # %bb.0:
-; AVX2-NEXT:    retq
-;
-; AVX512-LABEL: freeze_movsldup:
-; AVX512:       # %bb.0:
-; AVX512-NEXT:    retq
+; AVX-LABEL: freeze_movsldup:
+; AVX:       # %bb.0:
+; AVX-NEXT:    retq
   %s0 = call <4 x float> @llvm.x86.sse41.insertps(<4 x float> poison, <4 x float> %a0, i8 16)
   %f0 = freeze <4 x float> %s0
   %s1 = call <4 x float> @llvm.x86.sse41.insertps(<4 x float> %a0, <4 x float> %f0, i8 64)
@@ -104,14 +92,10 @@ define <4 x float> @freeze_movsldup(<4 x float> %a0) {
 define <4 x float> @freeze_movshdup(<4 x float> %a0) {
 ; SSE-LABEL: freeze_movshdup:
 ; SSE:       # %bb.0:
-; SSE-NEXT:    movshdup {{.*#+}} xmm1 = xmm0[1,1,3,3]
-; SSE-NEXT:    insertps {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[2,3]
 ; SSE-NEXT:    retq
 ;
 ; AVX-LABEL: freeze_movshdup:
 ; AVX:       # %bb.0:
-; AVX-NEXT:    vmovshdup {{.*#+}} xmm1 = xmm0[1,1,3,3]
-; AVX-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[2,3]
 ; AVX-NEXT:    retq
   %s0 = call <4 x float> @llvm.x86.sse41.insertps(<4 x float> poison, <4 x float> %a0, i8 64)
   %f0 = freeze <4 x float> %s0
@@ -122,23 +106,11 @@ define <4 x float> @freeze_movshdup(<4 x float> %a0) {
 define <4 x float> @freeze_movddup(<4 x float> %a0) {
 ; SSE-LABEL: freeze_movddup:
 ; SSE:       # %bb.0:
-; SSE-NEXT:    movddup {{.*#+}} xmm1 = xmm0[0,0]
-; SSE-NEXT:    insertps {{.*#+}} xmm0 = xmm1[2],xmm0[1,2,3]
 ; SSE-NEXT:    retq
 ;
-; AVX1-LABEL: freeze_movddup:
-; AVX1:       # %bb.0:
-; AVX1-NEXT:    vmovddup {{.*#+}} xmm1 = xmm0[0,0]
-; AVX1-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[2],xmm0[1,2,3]
-; AVX1-NEXT:    retq
-;
-; AVX2-LABEL: freeze_movddup:
-; AVX2:       # %bb.0:
-; AVX2-NEXT:    retq
-;
-; AVX512-LABEL: freeze_movddup:
-; AVX512:       # %bb.0:
-; AVX512-NEXT:    retq
+; AVX-LABEL: freeze_movddup:
+; AVX:       # %bb.0:
+; AVX-NEXT:    retq
   %s0 = call <4 x float> @llvm.x86.sse41.insertps(<4 x float> poison, <4 x float> %a0, i8 32)
   %f0 = freeze <4 x float> %s0
   %s1 = call <4 x float> @llvm.x86.sse41.insertps(<4 x float> %a0, <4 x float> %f0, i8 128)
