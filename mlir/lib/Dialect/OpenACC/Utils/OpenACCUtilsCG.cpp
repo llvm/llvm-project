@@ -568,16 +568,13 @@ std::optional<int64_t> getPrivateLocalSharedMemoryUpperBoundBytes(
   auto baseTy = getPrivateBaseMemRefType(
       cast<PrivateType>(privateLocal.getPrivatized().getType()).getBaseTy(),
       module);
-  std::optional<TypeSizeAndAlignment> elementSizeAndAlignment =
-      getTypeSizeAndAlignment(baseTy.getElementType(), module, support);
-  if (!elementSizeAndAlignment)
+  // Size the whole memref: the MemRefType path sizes the element type through
+  // OpenACCSupport when one is given and multiplies by the static shape.
+  std::optional<TypeSizeAndAlignment> baseSizeAndAlignment =
+      getTypeSizeAndAlignment(baseTy, module, support);
+  if (!baseSizeAndAlignment)
     return std::nullopt;
-
-  int64_t numElements = 1;
-  for (int64_t dim : baseTy.getShape())
-    numElements *= dim;
-  return elementSizeAndAlignment->first.getFixedValue() * numElements *
-         numCopies->value();
+  return baseSizeAndAlignment->first.getFixedValue() * numCopies->value();
 }
 
 bool hasAttachPoint(Operation *mapEntryOp) {
