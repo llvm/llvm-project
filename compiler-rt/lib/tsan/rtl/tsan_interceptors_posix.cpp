@@ -917,13 +917,8 @@ static void* mremap_interceptor(ThreadState* thr, uptr pc, Mremap real_mremap,
                                           aligned_new_size - aligned_old_size);
     }
   } else {
-    if (aligned_old_size > 0) {
-      if (!fixed_unmap)
-        UnmapShadow(thr, (uptr)old_address, aligned_old_size);
-      if (flags & MREMAP_DONTUNMAP)
-        MemoryRangeImitateWriteOrResetRange(thr, pc, (uptr)old_address,
-                                            aligned_old_size);
-    }
+    if (aligned_old_size > 0 && !fixed_unmap)
+      UnmapShadow(thr, (uptr)old_address, aligned_old_size);
     if (flags & MREMAP_FIXED)
       UnmapShadow(thr, (uptr)res, aligned_new_size);
     MemoryRangeImitateWriteOrResetRange(thr, pc, (uptr)res, aligned_new_size);

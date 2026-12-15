@@ -696,11 +696,18 @@ define amdgpu_ps i32 @s_mul_neg64_f32(float inreg %x) {
 ; GFX9-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
-; GFX1011-LABEL: s_mul_neg64_f32:
-; GFX1011:       ; %bb.0:
-; GFX1011-NEXT:    v_mul_f32_e64 v0, s0, 0xc2800000
-; GFX1011-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1011-NEXT:    ; return to shader part epilog
+; GFX10-LABEL: s_mul_neg64_f32:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_mul_f32_e64 v0, s0, 0xc2800000
+; GFX10-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: s_mul_neg64_f32:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_mul_f32_e64 v0, s0, 0xc2800000
+; GFX11-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %mul = fmul float %x, -64.0
   %cast = bitcast float %mul to i32
   %readfirstlane = call i32 @llvm.amdgcn.readfirstlane(i32 %cast)
@@ -715,11 +722,18 @@ define amdgpu_ps i32 @s_mul_32_f32(float inreg %x) {
 ; GFX9-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
-; GFX1011-LABEL: s_mul_32_f32:
-; GFX1011:       ; %bb.0:
-; GFX1011-NEXT:    v_mul_f32_e64 v0, s0, 0x42000000
-; GFX1011-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1011-NEXT:    ; return to shader part epilog
+; GFX10-LABEL: s_mul_32_f32:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_mul_f32_e64 v0, s0, 0x42000000
+; GFX10-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: s_mul_32_f32:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_mul_f32_e64 v0, s0, 0x42000000
+; GFX11-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %mul = fmul float %x, 32.0
   %cast = bitcast float %mul to i32
   %readfirstlane = call i32 @llvm.amdgcn.readfirstlane(i32 %cast)
@@ -754,6 +768,7 @@ define amdgpu_ps i32 @s_mul_fma_32_f32(float inreg %x, float inreg %y) {
 ; GFX11-SDAG-NEXT:    v_mov_b32_e32 v0, s1
 ; GFX11-SDAG-NEXT:    v_fmamk_f32 v0, s0, 0x42000000, v0
 ; GFX11-SDAG-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: s_mul_fma_32_f32:
@@ -761,6 +776,7 @@ define amdgpu_ps i32 @s_mul_fma_32_f32(float inreg %x, float inreg %y) {
 ; GFX11-GISEL-NEXT:    v_mov_b32_e32 v0, s1
 ; GFX11-GISEL-NEXT:    v_fmac_f32_e64 v0, s0, 0x42000000
 ; GFX11-GISEL-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
   %mul = fmul contract float %x, 32.0
   %fma = fadd contract float %mul, %y
@@ -1199,12 +1215,20 @@ define amdgpu_ps <2 x i32> @s_mul_0x1p65_f64(double inreg %x, double inreg %y) {
 ; GFX9-GISEL-NEXT:    v_readfirstlane_b32 s1, v1
 ; GFX9-GISEL-NEXT:    ; return to shader part epilog
 ;
-; GFX1011-LABEL: s_mul_0x1p65_f64:
-; GFX1011:       ; %bb.0:
-; GFX1011-NEXT:    v_ldexp_f64 v[0:1], s[0:1], 0x41
-; GFX1011-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1011-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1011-NEXT:    ; return to shader part epilog
+; GFX10-LABEL: s_mul_0x1p65_f64:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_ldexp_f64 v[0:1], s[0:1], 0x41
+; GFX10-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX10-NEXT:    v_readfirstlane_b32 s1, v1
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: s_mul_0x1p65_f64:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_ldexp_f64 v[0:1], s[0:1], 0x41
+; GFX11-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX11-NEXT:    v_readfirstlane_b32 s1, v1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %mul = fmul contract double %x, 36893488147419103232.0
   %cast = bitcast double %mul to <2 x i32>
   %cast.0 = extractelement <2 x i32> %cast, i32 0
@@ -1619,12 +1643,27 @@ define <2 x double> @v_mul_fabs_16_v2f64(<2 x double> %x) {
 }
 
 define amdgpu_ps <2 x i32> @s_mul_32_f64(double inreg %x, double inreg %y) {
-; GCN-LABEL: s_mul_32_f64:
-; GCN:       ; %bb.0:
-; GCN-NEXT:    v_ldexp_f64 v[0:1], s[0:1], 5
-; GCN-NEXT:    v_readfirstlane_b32 s0, v0
-; GCN-NEXT:    v_readfirstlane_b32 s1, v1
-; GCN-NEXT:    ; return to shader part epilog
+; GFX9-LABEL: s_mul_32_f64:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    v_ldexp_f64 v[0:1], s[0:1], 5
+; GFX9-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX9-NEXT:    v_readfirstlane_b32 s1, v1
+; GFX9-NEXT:    ; return to shader part epilog
+;
+; GFX10-LABEL: s_mul_32_f64:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_ldexp_f64 v[0:1], s[0:1], 5
+; GFX10-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX10-NEXT:    v_readfirstlane_b32 s1, v1
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: s_mul_32_f64:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_ldexp_f64 v[0:1], s[0:1], 5
+; GFX11-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX11-NEXT:    v_readfirstlane_b32 s1, v1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %mul = fmul contract double %x, 32.0
   %cast = bitcast double %mul to <2 x i32>
   %cast.0 = extractelement <2 x i32> %cast, i32 0
@@ -3201,6 +3240,7 @@ define amdgpu_ps i32 @s_mul_32_f16(half inreg %x, half inreg %y) {
 ; GFX11-SDAG-TRUE16-NEXT:    v_mul_f16_e64 v0.l, s0, 0x5000
 ; GFX11-SDAG-TRUE16-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX11-SDAG-TRUE16-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX11-SDAG-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-SDAG-FAKE16-LABEL: s_mul_32_f16:
@@ -3208,6 +3248,7 @@ define amdgpu_ps i32 @s_mul_32_f16(half inreg %x, half inreg %y) {
 ; GFX11-SDAG-FAKE16-NEXT:    v_mul_f16_e64 v0, s0, 0x5000
 ; GFX11-SDAG-FAKE16-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX11-SDAG-FAKE16-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX11-SDAG-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-TRUE16-LABEL: s_mul_32_f16:
@@ -3215,6 +3256,7 @@ define amdgpu_ps i32 @s_mul_32_f16(half inreg %x, half inreg %y) {
 ; GFX11-GISEL-TRUE16-NEXT:    v_mul_f16_e64 v0.l, s0, 0x5000
 ; GFX11-GISEL-TRUE16-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX11-GISEL-TRUE16-NEXT:    s_and_b32 s0, 0xffff, s0
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-FAKE16-LABEL: s_mul_32_f16:
@@ -3222,6 +3264,7 @@ define amdgpu_ps i32 @s_mul_32_f16(half inreg %x, half inreg %y) {
 ; GFX11-GISEL-FAKE16-NEXT:    v_mul_f16_e64 v0, s0, 0x5000
 ; GFX11-GISEL-FAKE16-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX11-GISEL-FAKE16-NEXT:    s_and_b32 s0, s0, 0xffff
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-FAKE16-NEXT:    ; return to shader part epilog
   %mul = fmul contract half %x, 32.0
   %cast = bitcast half %mul to i16

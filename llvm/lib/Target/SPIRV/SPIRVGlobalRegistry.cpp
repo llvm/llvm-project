@@ -401,7 +401,11 @@ struct LLVMTypeRestorer {
   }
 
   std::optional<uint64_t> getArrayLength(const MachineOperand &MO) {
-    const MachineInstr *Def = getImm(MO, &MRI);
+    // A zero built with EmitIR=false is OpConstantNull and may be reused.
+    const MachineInstr *Def = getDef(MO, &MRI);
+    if (Def && Def->getOpcode() == SPIRV::OpConstantNull)
+      return 0;
+    Def = getImm(MO, &MRI);
     if (!Def)
       return std::nullopt;
     APInt V = Def->getOpcode() == TargetOpcode::G_CONSTANT
@@ -516,6 +520,13 @@ struct LLVMTypeRestorer {
         return nullptr;
       return TypedPointerType::get(ElemTy, getAS(MI));
     }
+    case SPIRV::OpTypeUntypedPointerKHR:
+      return PointerType::get(Ctx, getAS(MI));
+    case SPIRV::OpTypeOpaque: {
+      std::string Name = getStringImm(MI, 1);
+      StructType *STy = StructType::getTypeByName(Ctx, Name);
+      return STy && STy->isOpaque() ? STy : StructType::create(Ctx, Name);
+    }
     case SPIRV::OpTypeImage: {
       Type *SampledTy = getOperandType(MI.getOperand(1));
       if (!SampledTy)
@@ -551,6 +562,28 @@ struct LLVMTypeRestorer {
       return TargetExtType::get(Ctx, "spirv.DeviceEvent");
     case SPIRV::OpTypeQueue:
       return TargetExtType::get(Ctx, "spirv.Queue");
+    case SPIRV::OpTypePipe:
+      return TargetExtType::get(Ctx, "spirv.Pipe", {},
+                                {unsigned(MI.getOperand(1).getImm())});
+    case SPIRV::OpTypeReserveId:
+      return TargetExtType::get(Ctx, "spirv.ReserveId");
+    case SPIRV::OpTypePipeStorage:
+      return TargetExtType::get(Ctx, "spirv.PipeStorage");
+    case SPIRV::OpTypeCooperativeMatrixKHR: {
+      Type *ElemTy = getOperandType(MI.getOperand(1));
+      if (!ElemTy)
+        return nullptr;
+      // Scope, rows, columns, and use.
+      SmallVector<unsigned> Params;
+      for (const MachineOperand &MO : drop_begin(MI.explicit_uses())) {
+        std::optional<uint64_t> V = getArrayLength(MO);
+        if (!V || *V > std::numeric_limits<unsigned>::max())
+          return nullptr;
+        Params.push_back(*V);
+      }
+      return TargetExtType::get(Ctx, "spirv.CooperativeMatrixKHR", ElemTy,
+                                Params);
+    }
     default:
       return nullptr;
     }
@@ -599,6 +632,12 @@ void SPIRVGlobalRegistry::restoreFromMIR(const MachineFunction &MF) {
     case SPIRV::OpTypeDeviceEvent:
       add(SPIRV::irhandle_event(), MI);
       break;
+    case SPIRV::OpTypePipe:
+      add(SPIRV::irhandle_pipe(MI->getOperand(1).getImm()), MI);
+      break;
+    case SPIRV::OpTypeUntypedPointerKHR:
+      add(SPIRV::irhandle_untyped_pointer(getAS(MI)), MI);
+      break;
     // The vkbuffer key replaces the type key, as add keeps one key per MI.
     case SPIRV::OpTypeStruct:
       if (auto *PushConstantTy = dyn_cast<TargetExtType>(Ty))
@@ -627,6 +666,71 @@ void SPIRVGlobalRegistry::restoreFromMIR(const MachineFunction &MF) {
     }
     default:
       addTypeKey(Ty, Restorer.hasExplicitLayout(*MI), MI, MF);
+    }
+  }
+
+  // OpFunctions are MF, absent for the service function, then callee decls.
+  const Module &M = *MF.getFunction().getParent();
+  const Function *F = nullptr;
+  bool IsFirstFunction =
+      !MF.getFunction().hasFnAttribute(SPIRV_BACKEND_SERVICE_FUN_NAME);
+  unsigned ArgIdx = 0;
+  for (const MachineBasicBlock &MBB : MF) {
+    for (const MachineInstr &MI : MBB) {
+      switch (MI.getOpcode()) {
+      case SPIRV::OpFunction:
+        F = IsFirstFunction ? &MF.getFunction()
+                            : M.getFunction(Restorer.getName(MI));
+        IsFirstFunction = false;
+        ArgIdx = 0;
+        if (!F)
+          break;
+        recordFunctionDefinition(F, &MI.getOperand(0));
+        addGlobalObject(F, &MF, MI.getOperand(0).getReg());
+        if (F->isDeclaration())
+          add(F, &MI);
+        if (F->getReturnType()->isPointerTy())
+          if (Type *ElemTy = llvm::getPointeeType(
+                  Restorer.getOperandType(MI.getOperand(1))))
+            addReturnType(
+                F, TypedPointerType::get(
+                       ElemTy, getPointerAddressSpace(F->getReturnType())));
+        break;
+      case SPIRV::OpFunctionParameter: {
+        if (!F || ArgIdx >= F->arg_size())
+          break;
+        Argument *Arg = F->getArg(ArgIdx++);
+        if (F->isDeclaration()) {
+          add(Arg, &MI);
+          if (Arg->getType()->isPointerTy())
+            if (Type *ElemTy = llvm::getPointeeType(
+                    Restorer.getOperandType(MI.getOperand(1))))
+              addDeducedElementType(Arg, ElemTy);
+        }
+        addGlobalObject(Arg, &MF, MI.getOperand(0).getReg());
+        break;
+      }
+      case SPIRV::OpVariable:
+      case SPIRV::OpUntypedVariableKHR:
+        if (MI.getOperand(2).getImm() == SPIRV::StorageClass::Function)
+          break;
+        if (const GlobalValue *GV = M.getNamedValue(Restorer.getName(MI))) {
+          add(GV, &MI);
+          addGlobalObject(GV, &MF, MI.getOperand(0).getReg());
+        }
+        break;
+      // Element types SPIRVEmitIntrinsics deduced for globals.
+      case TargetOpcode::G_GLOBAL_VALUE: {
+        auto *GV = dyn_cast<GlobalVariable>(MI.getOperand(1).getGlobal());
+        SPIRVTypeInst PtrTy =
+            getSPIRVTypeForVReg(MI.getOperand(0).getReg(), &MF);
+        if (!GV || !PtrTy)
+          break;
+        if (Type *ElemTy = llvm::getPointeeType(Restorer.get(*PtrTy)))
+          addDeducedElementType(const_cast<GlobalVariable *>(GV), ElemTy);
+        break;
+      }
+      }
     }
   }
 }
