@@ -928,7 +928,7 @@ bool AppleObjCRuntimeV2::GetDynamicTypeAndAddress(
       address.SetRawAddress(object_ptr);
 
       ConstString class_name(objc_class_sp->GetClassName());
-      class_type_or_name.SetName(class_name);
+      class_type_or_name.SetName(class_name.GetString());
       TypeSP type_sp(objc_class_sp->GetType());
       if (type_sp)
         class_type_or_name.SetTypeSP(type_sp);
