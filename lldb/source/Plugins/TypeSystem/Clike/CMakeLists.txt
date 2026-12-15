@@ -13,6 +13,7 @@ add_lldb_library(lldbPluginTypeSystemClike PLUGIN
   LINK_LIBS
     lldbCore
     lldbSymbol
+    lldbTarget
     lldbUtility
   CLANG_LIBS
     clangBasic

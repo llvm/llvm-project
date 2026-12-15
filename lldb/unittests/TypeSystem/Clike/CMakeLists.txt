@@ -7,6 +7,8 @@ add_lldb_unittest(TypeSystemClikeUnitTests
   NamedTypeTest.cpp
   ScopedTypeTest.cpp
   TypeNameTest.cpp
+  TypeSystemClikeBasicQueriesTest.cpp
+  TypeSystemClikeBuiltinTest.cpp
   TypeSystemClikeNameTest.cpp
   TypeSystemClikeTest.cpp
   TypeTest.cpp
