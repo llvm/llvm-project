@@ -1089,12 +1089,13 @@ TargetTransformInfo::getOperandInfo(ArrayRef<Value *> Ops) {
       return CI->getValue().isNegatedPowerOf2();
     return false;
   });
-  const bool IsIndexVec = all_of(enumerate(Ops), [&](const auto &Data) {
-    if (isa<UndefValue>(Data.value()))
-      return true;
-    auto *CI = dyn_cast<ConstantInt>(Data.value());
-    return CI && CI->getLimitedValue() == Data.index();
-  });
+  const bool IsIndexVec = count_if(Ops, std::not_fn(IsaPred<UndefValue>)) > 1 &&
+                          all_of(enumerate(Ops), [&](const auto &Data) {
+                            if (isa<UndefValue>(Data.value()))
+                              return true;
+                            auto *CI = dyn_cast<ConstantInt>(Data.value());
+                            return CI && CI->getLimitedValue() == Data.index();
+                          });
 
   TTI::OperandValueKind VK = TTI::OK_AnyValue;
   if (IsConstant && IsUniform)
