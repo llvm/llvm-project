@@ -32,6 +32,21 @@ class ConfigurationRuntimeError(ConfigurationError):
     pass
 
 
+def _compilerFingerprint(config):
+    """
+    Returns an opaque value that changes whenever the compiler being tested is
+    rebuilt, even if it keeps the same path.
+    """
+    try:
+        cxx = _getSubstitution("%{cxx}", config.substitutions)
+        path = shutil.which(cxx) or cxx
+        path = os.path.realpath(path)
+        st = os.stat(path)
+        return (path, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
 def _memoizeExpensiveOperation(extractCacheKey):
     """
     Allows memoizing a very expensive operation.
@@ -62,7 +77,12 @@ def _memoizeExpensiveOperation(extractCacheKey):
                 with open(persistentCache, "rb") as cacheFile:
                     cache = pickle.load(cacheFile)
 
-            cacheKey = pickle.dumps(extractCacheKey(config, *args, **kwargs))
+            # Mix in the compiler fingerprint so that rebuilding clang
+            # in-place invalidates any cached verdicts obtained against the
+            # previous build, instead of silently reusing them.
+            cacheKey = pickle.dumps(
+                (_compilerFingerprint(config), extractCacheKey(config, *args, **kwargs))
+            )
             if cacheKey not in cache:
                 cache[cacheKey] = function(config, *args, **kwargs)
                 # Update the persistent cache so it knows about the new key
@@ -287,7 +307,10 @@ def hasAnyLocale(config, locales):
     program = (
         """
     #include <stddef.h>
-    #if defined(_LIBCPP_VERSION) && !_LIBCPP_HAS_LOCALIZATION
+
+    #include "test_macros.h"
+
+    #ifdef TEST_HAS_NO_LOCALIZATION
       int main(int, char**) { return 1; }
     #else
       #include <locale.h>
@@ -310,32 +333,22 @@ def hasAnyLocale(config, locales):
     return programSucceeds(config, program)
 
 
-@_memoizeExpensiveOperation(lambda c, flags="": (c.substitutions, c.environment, flags))
-def compilerMacros(config, flags=""):
+def _macrosFromSource(config, source, flags=""):
     """
-    Return a dictionary of predefined compiler macros.
+    Preprocess the given source and return a dictionary of the macros it defines.
 
     The keys are strings representing macros, and the values are strings
     representing what each macro is defined to.
-
-    If the optional `flags` argument (a string) is provided, these flags will
-    be added to the compiler invocation when generating the macros.
     """
     with _makeConfigTest(config) as test:
         with open(test.getSourcePath(), "w") as sourceFile:
-            sourceFile.write(
-                """
-      #if __has_include(<__config>)
-      #  include <__config>
-      #endif
-      """
-            )
+            sourceFile.write(source)
         unparsedOutput, err, exitCode, _, cmd, _ = _executeWithFakeConfig(
             test, ["%{{cxx}} %s -dM -E %{{flags}} %{{compile_flags}} {}".format(flags)]
         )
         if exitCode != 0:
             raise ConfigurationCompilationError(
-                "Failed to retrieve compiler macros, compiler invocation is:\n{}\nstderr is:\n{}".format(
+                "Failed to retrieve macros, compiler invocation is:\n{}\nstderr is:\n{}".format(
                     cmd, err
                 )
             )
@@ -348,6 +361,39 @@ def compilerMacros(config, flags=""):
             macro, _, value = line.partition(" ")
             parsedMacros[macro] = value
         return parsedMacros
+
+
+@_memoizeExpensiveOperation(lambda c, flags="": (c.substitutions, c.environment, flags))
+def compilerMacros(config, flags=""):
+    """
+    Return a dictionary of predefined compiler macros.
+
+    The keys are strings representing macros, and the values are strings
+    representing what each macro is defined to.
+
+    If the optional `flags` argument (a string) is provided, these flags will
+    be added to the compiler invocation when generating the macros.
+    """
+    source = """
+    #if __has_include(<__config>)
+    #  include <__config>
+    #endif
+    """
+    return _macrosFromSource(config, source, flags)
+
+
+@_memoizeExpensiveOperation(lambda c, flags="": (c.substitutions, c.environment, flags))
+def testMacros(config, flags=""):
+    """
+    Return a dictionary of the macros defined by the test suite's <test_macros.h>.
+
+    The keys are strings representing macros, and the values are strings
+    representing what each macro is defined to.
+
+    If the optional `flags` argument (a string) is provided, these flags will
+    be added to the compiler invocation when generating the macros.
+    """
+    return _macrosFromSource(config, "#include <test_macros.h>\n", flags)
 
 
 def featureTestMacros(config, flags=""):
@@ -424,7 +470,8 @@ class AddFeature(ConfigAction):
     This action defines the given Lit feature when running the test suite.
 
     The name of the feature can be a string or a callable, in which case it is
-    called with the configuration to produce the feature name (as a string).
+    called with the configuration to produce the feature name (as a string), or
+    None to not define any feature.
     """
 
     def __init__(self, name):
@@ -432,17 +479,24 @@ class AddFeature(ConfigAction):
 
     def _getName(self, config):
         name = self._name(config) if callable(self._name) else self._name
-        if not isinstance(name, str):
+        if name is not None and not isinstance(name, str):
             raise ValueError(
                 "Lit feature did not resolve to a string (got {})".format(name)
             )
         return name
 
     def applyTo(self, config):
-        config.available_features.add(self._getName(config))
+        name = self._getName(config)
+        if name is not None:
+            config.available_features.add(name)
 
     def pretty(self, config, litParams):
-        return "add Lit feature {}".format(self._getName(config))
+        name = self._getName(config)
+        return (
+            "add Lit feature {}".format(name)
+            if name is not None
+            else "add no Lit feature"
+        )
 
 
 class AddFlag(ConfigAction):

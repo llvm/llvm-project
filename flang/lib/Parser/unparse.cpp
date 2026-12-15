@@ -431,6 +431,20 @@ public:
   void Post(const EndEnumStmt &) { // R763
     Outdent(), Word("END ENUM");
   }
+  void Unparse(const EnumerationTypeStmt &x) { // F2023 R767
+    Word("ENUMERATION TYPE");
+    Walk(", ", std::get<std::optional<AccessSpec>>(x.t));
+    Word(" :: ");
+    Walk(std::get<Name>(x.t));
+    Indent();
+  }
+  void Unparse(const EnumerationEnumeratorStmt &x) { // F2023 R768
+    Word("ENUMERATOR :: "), Walk(x.v, ", ");
+  }
+  void Unparse(const EndEnumerationTypeStmt &x) { // F2023 R769
+    Outdent(), Word("END ENUMERATION TYPE");
+    Walk(" ", x.v);
+  }
   void Unparse(const BOZLiteralConstant &x) { // R764 - R767
     Put(x.v);
   }
@@ -577,7 +591,15 @@ public:
     common::visit(
         common::visitors{
             [&](const std::list<ExplicitShapeSpec> &y) { Walk(y, ","); },
+            [&](const ExplicitShapeBoundsSpec &y) {
+              Walk(std::get<std::optional<IntExpr>>(y.t), ":");
+              Walk(std::get<IntExpr>(y.t));
+            },
             [&](const std::list<AssumedShapeSpec> &y) { Walk(y, ","); },
+            [&](const AssumedShapeBoundsSpec &y) {
+              llvm_unreachable(
+                  "Unparse for AssumedShapeBoundsSpec should not be reached");
+            },
             [&](const DeferredShapeSpecList &y) { Walk(y); },
             [&](const AssumedSizeSpec &y) { Walk(y); },
             [&](const ImpliedShapeSpec &y) { Walk(y); },
@@ -855,7 +877,18 @@ public:
   }
   void Unparse(const Allocation &x) { // R932
     Walk(std::get<AllocateObject>(x.t));
-    Walk("(", std::get<std::list<AllocateShapeSpec>>(x.t), ",", ")");
+    common::visit(common::visitors{
+                      [&](const std::list<AllocateShapeSpec> &y) {
+                        Walk("(", y, ",", ")");
+                      },
+                      [&](const AllocateShapeBoundsSpec &y) {
+                        Put('(');
+                        Walk(std::get<std::optional<IntExpr>>(y.t), ":");
+                        Walk(std::get<IntExpr>(y.t));
+                        Put(')');
+                      },
+                  },
+        std::get<AllocateShapeSpecListOrBounds>(x.t).u);
     Walk("[", std::get<std::optional<AllocateCoarraySpec>>(x.t), "]");
   }
   void Unparse(const AllocateShapeSpec &x) { // R934 & R938
@@ -1355,26 +1388,66 @@ public:
     Walk(", ", std::get<std::list<OutputItem>>(x.t), ", ");
   }
   bool Pre(const IoControlSpec &x) { // R1213
-    common::visit(
-        common::visitors{
-            [&](const IoUnit &) { Word("UNIT="); },
-            [&](const Format &) { Word("FMT="); },
-            [&](const Name &) { Word("NML="); },
-            [&](const IoControlSpec::CharExpr &y) { Walk(y.t, "="); },
-            [&](const IoControlSpec::Asynchronous &) { Word("ASYNCHRONOUS="); },
-            [&](const EndLabel &) { Word("END="); },
-            [&](const EorLabel &) { Word("EOR="); },
-            [&](const ErrLabel &) { Word("ERR="); },
-            [&](const IdVariable &) { Word("ID="); },
-            [&](const MsgVariable &) { Word("IOMSG="); },
-            [&](const StatVariable &) { Word("IOSTAT="); },
-            [&](const IoControlSpec::Pos &) { Word("POS="); },
-            [&](const IoControlSpec::Rec &) { Word("REC="); },
-            [&](const IoControlSpec::Size &) { Word("SIZE="); },
-            [&](const ErrorRecovery &) {},
-        },
+    return common::visit(common::visitors{
+                             [&](const IoUnit &) {
+                               Word("UNIT=");
+                               return true;
+                             },
+                             [&](const Format &) {
+                               Word("FMT=");
+                               return true;
+                             },
+                             [&](const Name &) {
+                               Word("NML=");
+                               return true;
+                             },
+                             [&](const IoControlSpec::CharExpr &y) {
+                               Walk(y.t, "=");
+                               return false;
+                             },
+                             [&](const IoControlSpec::Asynchronous &) {
+                               Word("ASYNCHRONOUS=");
+                               return true;
+                             },
+                             [&](const EndLabel &) {
+                               Word("END=");
+                               return true;
+                             },
+                             [&](const EorLabel &) {
+                               Word("EOR=");
+                               return true;
+                             },
+                             [&](const ErrLabel &) {
+                               Word("ERR=");
+                               return true;
+                             },
+                             [&](const IdVariable &) {
+                               Word("ID=");
+                               return true;
+                             },
+                             [&](const MsgVariable &) {
+                               Word("IOMSG=");
+                               return true;
+                             },
+                             [&](const StatVariable &) {
+                               Word("IOSTAT=");
+                               return true;
+                             },
+                             [&](const IoControlSpec::Pos &) {
+                               Word("POS=");
+                               return true;
+                             },
+                             [&](const IoControlSpec::Rec &) {
+                               Word("REC=");
+                               return true;
+                             },
+                             [&](const IoControlSpec::Size &) {
+                               Word("SIZE=");
+                               return true;
+                             },
+                             [&](const ErrorRecovery &) { return true; },
+                         },
         x.u);
-    return true;
   }
   void Unparse(const InputImpliedDo &x) { // R1218
     Put('('), Walk(std::get<std::list<InputItem>>(x.t), ", "), Put(", ");
@@ -1861,6 +1934,12 @@ public:
               Word("!DIR$ ASSUME_ALIGNED ");
               Walk(" ", assumeAligned, ", ");
             },
+            [&](const CompilerDirective::Align &align) {
+              // Canonical spelling.
+              Word("!DIR$ ALIGN(");
+              Walk(std::get<std::uint64_t>(align.t));
+              Walk(") :: ", std::get<std::list<Name>>(align.t), ", ");
+            },
             [&](const CompilerDirective::VectorAlways &valways) {
               Word("!DIR$ VECTOR ALWAYS");
             },
@@ -1955,7 +2034,8 @@ public:
   // OpenACC Directives & Clauses
   void Unparse(const AccAtomicCapture &x) {
     BeginOpenACC();
-    Word("!$ACC CAPTURE");
+    Word("!$ACC ATOMIC CAPTURE");
+    Walk(std::get<AccClauseList>(x.t));
     Put("\n");
     EndOpenACC();
     Walk(std::get<AccAtomicCapture::Stmt1>(x.t));
@@ -1968,6 +2048,7 @@ public:
   void Unparse(const AccAtomicRead &x) {
     BeginOpenACC();
     Word("!$ACC ATOMIC READ");
+    Walk(std::get<AccClauseList>(x.t));
     Put("\n");
     EndOpenACC();
     Walk(std::get<Statement<AssignmentStmt>>(x.t));
@@ -1978,6 +2059,7 @@ public:
   void Unparse(const AccAtomicWrite &x) {
     BeginOpenACC();
     Word("!$ACC ATOMIC WRITE");
+    Walk(std::get<AccClauseList>(x.t));
     Put("\n");
     EndOpenACC();
     Walk(std::get<Statement<AssignmentStmt>>(x.t));
@@ -1988,6 +2070,7 @@ public:
   void Unparse(const AccAtomicUpdate &x) {
     BeginOpenACC();
     Word("!$ACC ATOMIC UPDATE");
+    Walk(std::get<AccClauseList>(x.t));
     Put("\n");
     EndOpenACC();
     Walk(std::get<Statement<AssignmentStmt>>(x.t));
@@ -2036,6 +2119,16 @@ public:
                   },
         x.u);
   }
+  void Unparse(const AccVectorArgList &x) { Walk(x.v, ","); }
+  void Before(const AccVectorArg &x) {
+    common::visit(common::visitors{
+                      [&](const AccVectorArg::Length &) {},
+                      [&](const AccVectorArg::Static &) { Word("STATIC:"); },
+                      [&](const AccVectorArg::Unroll &) { Word("UNROLL:"); },
+                  },
+        x.u);
+  }
+  void Before(const AccSeqArg &) { Word("UNROLL:"); }
   void Unparse(const AccCollapseArg &x) {
     const auto &force{std::get<bool>(x.t)};
     const auto &collapseValue{std::get<parser::ScalarIntConstantExpr>(x.t)};
@@ -2127,6 +2220,15 @@ public:
     Put("\n");
     EndOpenACC();
   }
+  void Unparse(const OpenACCPrefetchConstruct &x) {
+    BeginOpenACC();
+    Word("!$ACC ");
+    Word("PREFETCH(");
+    Walk(std::get<AccObjectList>(x.t));
+    Put(")");
+    Put("\n");
+    EndOpenACC();
+  }
   void Unparse(const AccWaitArgument &x) {
     Walk("DEVNUM:", std::get<std::optional<ScalarIntExpr>>(x.t), ":");
     Walk(std::get<std::list<ScalarIntExpr>>(x.t), ",");
@@ -2150,13 +2252,13 @@ public:
     return false;
   }
   void Unparse(const llvm::omp::Directive &x) {
-    unsigned ompVersion{langOpts_.OpenMPVersion};
+    llvm::omp::Version ompVersion{langOpts_.getOpenMPVersion()};
     Word(llvm::omp::getOpenMPDirectiveName(x, ompVersion).str());
   }
   void Unparse(const OmpAbsentClause &x) { Walk("", x.v, ","); }
   void Unparse(const OmpAdjustArgsClause &x) {
-    Walk(std::get<OmpAdjustArgsClause::OmpAdjustOp>(x.t).v);
-    Put(":");
+    using Modifier = OmpAdjustArgsClause::Modifier;
+    Walk(std::get<std::optional<std::list<Modifier>>>(x.t), ": ");
     Walk(std::get<parser::OmpObjectList>(x.t));
   }
   void Unparse(const OmpAffinityClause &x) {
@@ -2195,6 +2297,17 @@ public:
   }
   void Unparse(const OmpAppendArgsClause &x) { Walk(x.v, ","); }
   void Unparse(const OmpArgumentList &x) { Walk(x.v, ", "); }
+  void Unparse(const OmpLoopModifier &x) {
+    Word(
+        llvm::omp::getLoopModifierName(std::get<llvm::omp::LoopModifier>(x.t)));
+    Walk("(", std::get<std::optional<std::list<ScalarIntConstantExpr>>>(x.t),
+        ")");
+  }
+  void Unparse(const OmpApplyClause &x) {
+    using Modifier = OmpApplyClause::Modifier;
+    Walk(std::get<std::optional<std::list<Modifier>>>(x.t), ": ");
+    Walk(std::get<std::list<OmpDirectiveSpecification>>(x.t));
+  }
   void Unparse(const OmpAttachModifier &x) {
     Word("ATTACH(");
     Walk(x.v);
@@ -2252,6 +2365,14 @@ public:
     Walk(std::get<OmpDefaultmapClause::ImplicitBehavior>(x.t));
     Walk(":", std::get<std::optional<std::list<Modifier>>>(x.t));
   }
+  void Unparse(const OmpDoacross &x) {
+    using Modifier = OmpDoacross::Modifier;
+    Walk(std::get<std::optional<std::list<Modifier>>>(x.t));
+    if (auto &&vector{std::get<std::optional<OmpIterationVector>>(x.t)}) {
+      Put(": ");
+      Walk(vector->v, ", ");
+    }
+  }
   void Unparse(const OmpDependClause::TaskDep &x) {
     using Modifier = OmpDependClause::TaskDep::Modifier;
     Walk(std::get<std::optional<std::list<Modifier>>>(x.t), ": ");
@@ -2276,7 +2397,7 @@ public:
     Put(")");
   }
   void Unparse(const OmpDirectiveNameModifier &x) {
-    unsigned ompVersion{langOpts_.OpenMPVersion};
+    llvm::omp::Version ompVersion{langOpts_.getOpenMPVersion()};
     Word(llvm::omp::getOpenMPDirectiveName(x.v, ompVersion));
   }
   void Unparse(const OmpDirectiveSpecification &x) {
@@ -2304,11 +2425,6 @@ public:
       unparseClauses();
     }
   }
-  void Unparse(const OmpDoacross::Sink &x) {
-    Word("SINK: ");
-    Walk(x.v.v);
-  }
-  void Unparse(const OmpDoacross::Source &) { Word("SOURCE"); }
   void Unparse(const OmpDynGroupprivateClause &x) {
     using Modifier = OmpDynGroupprivateClause::Modifier;
     Walk(std::get<std::optional<std::list<Modifier>>>(x.t), ": ");
@@ -2497,7 +2613,7 @@ public:
   void Unparse(const OmpObject &x) {
     common::visit( //
         common::visitors{
-            [&](const Designator &y) { Walk(y); },
+            [&](const auto &y) { Walk(y); },
             [&](const Name &y) {
               Put("/");
               Walk(y);
@@ -2602,6 +2718,37 @@ public:
     using Modifier = OmpToClause::Modifier;
     Walk(std::get<std::optional<std::list<Modifier>>>(x.t), ": ");
     Walk(std::get<OmpObjectList>(x.t));
+  }
+  void Unparse(const OmpMemSpace &x) {
+    Word("MEMSPACE(");
+    Walk(x.v);
+    Put(")");
+  }
+  void Unparse(const OmpTraitsArray &x) {
+    Word("TRAITS(");
+    Walk(x.v);
+    Put(")");
+  }
+  void Unparse(const OmpUsesAllocatorsClause &x) { Walk(x.v, ", "); }
+  void Unparse(const OmpUsesAllocatorsClause::AllocatorSpec &x) {
+    using Modifier = OmpUsesAllocatorsClause::AllocatorSpec::Modifier;
+    const auto &modifiers{std::get<std::optional<std::list<Modifier>>>(x.t)};
+    if (std::get<bool>(x.t)) {
+      // Unparse using the deprecated pre-5.2 syntax.
+      Walk(std::get<ScalarIntExpr>(x.t));
+      if (modifiers) {
+        for (const Modifier &m : *modifiers) {
+          if (auto *traits{std::get_if<OmpTraitsArray>(&m.u)}) {
+            Put("(");
+            Walk(traits->v);
+            Put(")");
+          }
+        }
+      }
+    } else {
+      Walk(modifiers, ": ");
+      Walk(std::get<ScalarIntExpr>(x.t));
+    }
   }
   void Unparse(const OmpTraitPropertyExtension::Complex &x) {
     using PropList = std::list<common::Indirection<OmpTraitPropertyExtension>>;
@@ -2740,7 +2887,7 @@ public:
   }
   void Unparse(const OpenMPInvalidDirective &x) {
     BeginOpenMP();
-    Word("!$OMP ");
+    Word(x.isExtensionSentinel ? "!$OMPX " : "!$OMP ");
     Put(parser::ToUpperCaseLetters(x.source.ToString()));
     Put("\n");
     EndOpenMP();
@@ -2843,6 +2990,12 @@ public:
   WALK_NESTED_ENUM(AccDataModifier, Modifier)
   WALK_NESTED_ENUM(AccessSpec, Kind) // R807
   WALK_NESTED_ENUM(common, TypeParamAttr) // R734
+  void Unparse(const CUDADataAttrSpec &x) { // CUDA
+    Walk(std::get<common::CUDADataAttr>(x.t));
+    if (std::get<std::optional<CUDADataAttrSpec::Implicit>>(x.t)) {
+      Word("(IMPLICIT)");
+    }
+  }
   WALK_NESTED_ENUM(common, CUDADataAttr) // CUDA
   WALK_NESTED_ENUM(common, CUDASubprogramAttrs) // CUDA
   WALK_NESTED_ENUM(common, OmpDependenceKind)
@@ -2857,13 +3010,14 @@ public:
   WALK_NESTED_ENUM(InquireSpec::LogVar, Kind)
   WALK_NESTED_ENUM(ProcedureStmt, Kind) // R1506
   WALK_NESTED_ENUM(UseStmt, ModuleNature) // R1410
-  WALK_NESTED_ENUM(OmpAdjustArgsClause::OmpAdjustOp, Value) // OMP adjustop
+  WALK_NESTED_ENUM(OmpAdjustOp, Value) // OMP adjustop
   WALK_NESTED_ENUM(OmpAtClause, ActionTime) // OMP at
   WALK_NESTED_ENUM(OmpAutomapModifier, Value) // OMP automap-modifier
   WALK_NESTED_ENUM(OmpBindClause, Binding) // OMP bind
   WALK_NESTED_ENUM(OmpProcBindClause, AffinityPolicy) // OMP proc_bind
   WALK_NESTED_ENUM(OmpDefaultClause, DataSharingAttribute) // OMP default
   WALK_NESTED_ENUM(OmpDefaultmapClause, ImplicitBehavior) // OMP defaultmap
+  WALK_NESTED_ENUM(OmpDependenceType, Value)
   WALK_NESTED_ENUM(OmpVariableCategory, Value) // OMP variable-category
   WALK_NESTED_ENUM(OmpLastprivateModifier, Value) // OMP lastprivate-modifier
   WALK_NESTED_ENUM(OmpChunkModifier, Value) // OMP chunk-modifier

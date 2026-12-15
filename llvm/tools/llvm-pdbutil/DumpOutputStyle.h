@@ -83,6 +83,7 @@ private:
   Error dumpXmi();
   Error dumpXme();
   Error dumpFpo();
+  Error dumpFixups();
   Error dumpOldFpo(PDBFile &File);
   Error dumpNewFpo(PDBFile &File);
   Error dumpTpiStream(uint32_t StreamIdx);
@@ -99,6 +100,7 @@ private:
   Error dumpSectionHeaders();
   Error dumpSectionContribs();
   Error dumpSectionMap();
+  Error dumpDXContainer();
 
   void dumpSectionHeaders(StringRef Label, DbgHeaderType Type);
 

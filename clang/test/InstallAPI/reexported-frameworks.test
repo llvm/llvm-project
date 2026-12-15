@@ -1,3 +1,4 @@
+; XFAIL: system-zos
 ; RUN: rm -rf %t
 ; RUN: split-file %s %t
 ; RUN: sed -e "s|DSTROOT|%/t|g" %t/inputs.json.in > %t/inputs.json
@@ -73,6 +74,7 @@ extern int foo();
 
 ;--- Umbrella.yaml
 --- !mach-o
+IsLittleEndian:  true
 FileHeader:
   magic:           0xFEEDFACF
   cputype:         0x1000007
@@ -327,6 +329,7 @@ LinkEditData:
 
 ;--- Bar.yaml
 --- !mach-o
+IsLittleEndian:  true
 FileHeader:
   magic:           0xFEEDFACF
   cputype:         0x1000007

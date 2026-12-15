@@ -186,35 +186,6 @@ static inline unsigned getArithExtendImm(AArch64_AM::ShiftExtendType ET,
   return (getExtendEncoding(ET) << 3) | (Imm & 0x7);
 }
 
-/// getMemDoShift - Extract the "do shift" flag value for load/store
-/// instructions.
-static inline bool getMemDoShift(unsigned Imm) {
-  return (Imm & 0x1) != 0;
-}
-
-/// getExtendType - Extract the extend type for the offset operand of
-/// loads/stores.
-static inline AArch64_AM::ShiftExtendType getMemExtendType(unsigned Imm) {
-  return getExtendType((Imm >> 1) & 0x7);
-}
-
-/// getExtendImm - Encode the extend type and amount for a load/store inst:
-///   doshift:     should the offset be scaled by the access size
-///   shifter: 000 ==> uxtb
-///            001 ==> uxth
-///            010 ==> uxtw
-///            011 ==> uxtx
-///            100 ==> sxtb
-///            101 ==> sxth
-///            110 ==> sxtw
-///            111 ==> sxtx
-///   {3-1}  = shifter
-///   {0}  = doshift
-static inline unsigned getMemExtendImm(AArch64_AM::ShiftExtendType ET,
-                                       bool DoShift) {
-  return (getExtendEncoding(ET) << 1) | unsigned(DoShift);
-}
-
 static inline uint64_t ror(uint64_t elt, unsigned size) {
   return ((elt & 1) << (size-1)) | (elt >> 1);
 }
@@ -348,6 +319,28 @@ static inline bool isValidDecodeLogicalImmediate(uint64_t val,
     return false;
 
   return true;
+}
+
+/// isLegalArithImmed - \returns true if \p C is a legal immediate operand for
+/// an arithmetic instruction.
+constexpr bool isLegalArithImmed(const uint64_t C) {
+  return (C >> 12 == 0) || ((C & 0xFFFULL) == 0 && C >> 24 == 0);
+}
+
+/// getArithImmedShift - assumes \p C is a legal immediate for arithmetic
+/// instructions and \returns the required shift for this immediate.
+constexpr unsigned getArithImmedShift(const uint64_t C) {
+  assert(isLegalArithImmed(C) &&
+         "Tried to get the shift amount for an illegal immediate");
+  return C >> 12 == 0 ? 0 : 12;
+}
+
+/// isLegalCmpImmed - \returns true if \p C is a legal immediate operand for a
+/// comparison instruction.
+static inline bool isLegalCmpImmed(const APInt &C) {
+  // Works for negative immediates too, as it can be written as an ADDS
+  // instruction with a negated immediate.
+  return isLegalArithImmed(C.abs().getZExtValue());
 }
 
 //===----------------------------------------------------------------------===//
@@ -550,6 +543,47 @@ static inline uint8_t encodeAdvSIMDModImmType6(uint64_t Imm) {
 static inline uint64_t decodeAdvSIMDModImmType6(uint8_t Imm) {
   uint64_t EncVal = Imm;
   return (EncVal << 56) | (EncVal << 40) | (EncVal << 24) | (EncVal << 8);
+}
+
+/// Returns true if \p Imm is a single shifted MOVI with \p EltBits (16 or 32)
+/// lanes, as used by the BIC and ORR immediate forms, and sets the 8-bit
+/// immediate \p Imm8 and the left shift \p Shift.
+static inline bool isAdvSIMDModImmShifted(uint64_t Imm, unsigned EltBits,
+                                          uint8_t &Imm8, unsigned &Shift) {
+  if (EltBits == 32) {
+    if (isAdvSIMDModImmType1(Imm)) {
+      Imm8 = encodeAdvSIMDModImmType1(Imm);
+      Shift = 0;
+      return true;
+    }
+    if (isAdvSIMDModImmType2(Imm)) {
+      Imm8 = encodeAdvSIMDModImmType2(Imm);
+      Shift = 8;
+      return true;
+    }
+    if (isAdvSIMDModImmType3(Imm)) {
+      Imm8 = encodeAdvSIMDModImmType3(Imm);
+      Shift = 16;
+      return true;
+    }
+    if (isAdvSIMDModImmType4(Imm)) {
+      Imm8 = encodeAdvSIMDModImmType4(Imm);
+      Shift = 24;
+      return true;
+    }
+  } else if (EltBits == 16) {
+    if (isAdvSIMDModImmType5(Imm)) {
+      Imm8 = encodeAdvSIMDModImmType5(Imm);
+      Shift = 0;
+      return true;
+    }
+    if (isAdvSIMDModImmType6(Imm)) {
+      Imm8 = encodeAdvSIMDModImmType6(Imm);
+      Shift = 8;
+      return true;
+    }
+  }
+  return false;
 }
 
 // 0x00 0x00 abcdefgh 0xFF 0x00 0x00 abcdefgh 0xFF

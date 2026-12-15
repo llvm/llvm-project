@@ -20,6 +20,7 @@
 #include "llvm/CodeGen/BreakFalseDeps.h"
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/ReachingDefAnalysis.h"
 #include "llvm/CodeGen/RegisterClassInfo.h"
@@ -47,14 +48,25 @@ private:
   /// Storage for register unit liveness.
   LivePhysRegs LiveRegSet;
 
+  function_ref<ReachingDefInfo &()> GetRDI;
   ReachingDefInfo *RDI = nullptr;
 
+  /// True if the pass insert instructions or updates registers, false
+  /// otherwise.
+  bool Changed = false;
+
 public:
-  BreakFalseDeps(ReachingDefInfo *RDI) : RDI(RDI) {}
+  BreakFalseDeps(function_ref<ReachingDefInfo &()> GetRDI) : GetRDI(GetRDI) {}
 
   bool run(MachineFunction &CurMF);
 
 private:
+  ReachingDefInfo &getRDI() {
+    if (!RDI)
+      RDI = &GetRDI();
+    return *RDI;
+  }
+
   /// Process he given basic block.
   void processBasicBlock(MachineBasicBlock *MBB);
 
@@ -89,7 +101,7 @@ public:
   BreakFalseDepsLegacy() : MachineFunctionPass(ID) {}
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
-    AU.setPreservesAll();
+    AU.setPreservesCFG();
     AU.addRequired<ReachingDefInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
@@ -154,16 +166,17 @@ bool BreakFalseDeps::pickBestRegisterForUndef(MachineInstr *MI, unsigned OpIdx,
     // We found a true dependency - replace the undef register with the true
     // dependency.
     MO.setReg(CurrMO.getReg());
+    Changed = true;
     return true;
   }
 
   // Go over all registers in the register class and find the register with
   // max clearance or clearance higher than Pref.
   unsigned MaxClearance = 0;
-  unsigned MaxClearanceReg = OriginalReg;
+  MCRegister MaxClearanceReg = OriginalReg;
   ArrayRef<MCPhysReg> Order = RegClassInfo.getOrder(OpRC);
   for (MCPhysReg Reg : Order) {
-    unsigned Clearance = RDI->getClearance(MI, Reg);
+    unsigned Clearance = getRDI().getClearance(MI, Reg);
     if (Clearance <= MaxClearance)
       continue;
     MaxClearance = Clearance;
@@ -174,8 +187,10 @@ bool BreakFalseDeps::pickBestRegisterForUndef(MachineInstr *MI, unsigned OpIdx,
   }
 
   // Update the operand if we found a register with better clearance.
-  if (MaxClearanceReg != OriginalReg)
+  if (MaxClearanceReg != OriginalReg) {
     MO.setReg(MaxClearanceReg);
+    Changed = true;
+  }
 
   return false;
 }
@@ -183,7 +198,7 @@ bool BreakFalseDeps::pickBestRegisterForUndef(MachineInstr *MI, unsigned OpIdx,
 bool BreakFalseDeps::shouldBreakDependence(MachineInstr *MI, unsigned OpIdx,
                                            unsigned Pref) {
   MCRegister Reg = MI->getOperand(OpIdx).getReg().asMCReg();
-  unsigned Clearance = RDI->getClearance(MI, Reg);
+  unsigned Clearance = getRDI().getClearance(MI, Reg);
   LLVM_DEBUG(dbgs() << "Clearance: " << Clearance << ", want " << Pref);
 
   if (Pref > Clearance) {
@@ -206,7 +221,7 @@ void BreakFalseDeps::processDefs(MachineInstr *MI) {
     if (!MO.isReg() || !MO.getReg() || !MO.isUse() || !MO.isUndef())
       continue;
 
-    unsigned Pref = TII->getUndefRegClearance(*MI, i, TRI);
+    unsigned Pref = TII->getUndefRegClearance(*MI, i);
     if (Pref) {
       bool HadTrueDependency = pickBestRegisterForUndef(MI, i, Pref);
       // We don't need to bother trying to break a dependency if this
@@ -231,9 +246,11 @@ void BreakFalseDeps::processDefs(MachineInstr *MI) {
     if (MO.isUse())
       continue;
     // Check clearance before partial register updates.
-    unsigned Pref = TII->getPartialRegUpdateClearance(*MI, i, TRI);
-    if (Pref && shouldBreakDependence(MI, i, Pref))
-      TII->breakPartialRegDependency(*MI, i, TRI);
+    unsigned Pref = TII->getPartialRegUpdateClearance(*MI, i);
+    if (Pref && shouldBreakDependence(MI, i, Pref)) {
+      TII->breakPartialRegDependency(*MI, i);
+      Changed = true;
+    }
   }
 }
 
@@ -260,8 +277,10 @@ void BreakFalseDeps::processUndefReads(MachineBasicBlock *MBB) {
     LiveRegSet.stepBackward(I);
 
     if (UndefMI == &I) {
-      if (!LiveRegSet.contains(UndefMI->getOperand(OpIdx).getReg()))
-        TII->breakPartialRegDependency(*UndefMI, OpIdx, TRI);
+      if (!LiveRegSet.contains(UndefMI->getOperand(OpIdx).getReg())) {
+        TII->breakPartialRegDependency(*UndefMI, OpIdx);
+        Changed = true;
+      }
 
       UndefReads.pop_back();
       if (UndefReads.empty())
@@ -290,7 +309,6 @@ bool BreakFalseDeps::run(MachineFunction &CurMF) {
   MF = &CurMF;
   TII = MF->getSubtarget().getInstrInfo();
   TRI = MF->getSubtarget().getRegisterInfo();
-
   RegClassInfo.runOnMachineFunction(CurMF, /*Rev=*/true);
 
   LLVM_DEBUG(dbgs() << "********** BREAK FALSE DEPENDENCIES **********\n");
@@ -306,27 +324,29 @@ bool BreakFalseDeps::run(MachineFunction &CurMF) {
     if (Reachable.count(&MBB))
       processBasicBlock(&MBB);
 
-  return false;
+  return Changed;
 }
 
 bool BreakFalseDepsLegacy::runOnMachineFunction(MachineFunction &MF) {
   if (skipFunction(MF.getFunction()))
     return false;
 
-  ReachingDefInfo *RDI = &getAnalysis<ReachingDefInfoWrapperPass>().getRDI();
-  BreakFalseDeps Impl(RDI);
-  return Impl.run(MF);
+  return BreakFalseDeps([&]() -> ReachingDefInfo & {
+           return getAnalysis<ReachingDefInfoWrapperPass>().getRDI();
+         })
+      .run(MF);
 }
 
 PreservedAnalyses
 BreakFalseDepsPass::run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM) {
   MFPropsModifier _(*this, MF);
-  ReachingDefInfo *RDI = &MFAM.getResult<ReachingDefAnalysis>(MF);
-  BreakFalseDeps(RDI).run(MF);
-  // TODO: breakPartialRegDependency() may insert instructions, propagate when
-  // the pass made a change and return PreservedAnalyses::all() otherwise.
-  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
-  PA.preserveSet<CFGAnalyses>();
-  return PA;
+  if (BreakFalseDeps([&]() -> ReachingDefInfo & {
+        return MFAM.getResult<ReachingDefAnalysis>(MF);
+      }).run(MF)) {
+    PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+    PA.preserveSet<CFGAnalyses>();
+    return PA;
+  }
+  return PreservedAnalyses::all();
 }

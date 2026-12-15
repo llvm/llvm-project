@@ -45,7 +45,7 @@ ADVERT_END = """
 
 
 # Regex command to match an SSA identifier.
-SSA_RE_STR = "[0-9]+|[a-zA-Z$._-][a-zA-Z0-9$._-]*"
+SSA_RE_STR = "(?:[0-9]+|[a-zA-Z$._-][a-zA-Z0-9$._-]*)"
 SSA_RE = re.compile(SSA_RE_STR)
 
 # Regex matching `dialect.op_name` (e.g. `vector.transfer_read`).
@@ -314,7 +314,7 @@ def main():
     parser.add_argument(
         "--source",
         type=str,
-        help="Print each CHECK chunk before each delimeter line in the source"
+        help="Print each CHECK chunk before each delimiter line in the source"
         "file, respectively. The delimeter lines are identified by "
         "--source_delim_regex.",
     )

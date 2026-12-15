@@ -13,8 +13,8 @@
 
 #include "Plugins/Process/Linux/NativeRegisterContextLinux.h"
 #include "Plugins/Process/Utility/LinuxPTraceDefines_arm64sve.h"
-#include "Plugins/Process/Utility/NativeRegisterContextDBReg_arm64.h"
-#include "Plugins/Process/Utility/RegisterInfoPOSIX_arm64.h"
+#include "Plugins/Register/Native/NativeRegisterContextDBReg_arm64.h"
+#include "Register/Common/RegisterInfo_arm64.h"
 
 #include <asm/ptrace.h>
 
@@ -29,7 +29,7 @@ class NativeRegisterContextLinux_arm64
 public:
   NativeRegisterContextLinux_arm64(
       const ArchSpec &target_arch, NativeThreadProtocol &native_thread,
-      std::unique_ptr<RegisterInfoPOSIX_arm64> register_info_up);
+      std::unique_ptr<RegisterInfo_arm64> register_info_up);
 
   uint32_t GetRegisterSetCount() const override;
 
@@ -69,7 +69,7 @@ protected:
   void *GetGPRBuffer() override { return &m_gpr_arm64; }
 
   // GetGPRBufferSize returns sizeof arm64 GPR ptrace buffer, it is different
-  // from GetGPRSize which returns sizeof RegisterInfoPOSIX_arm64::GPR.
+  // from GetGPRSize which returns sizeof RegisterInfo_arm64::GPR.
   size_t GetGPRBufferSize() { return sizeof(m_gpr_arm64); }
 
   void *GetFPRBuffer() override { return &m_fpr; }
@@ -79,27 +79,73 @@ protected:
   lldb::addr_t FixWatchpointHitAddress(lldb::addr_t hit_addr) override;
 
 private:
-  bool m_gpr_is_valid;
-  bool m_fpu_is_valid;
-  bool m_sve_buffer_is_valid;
-  bool m_mte_ctrl_is_valid;
-  bool m_zt_buffer_is_valid;
-  bool m_fpmr_is_valid;
+  // Enum used to refer to the types of registers we support.
+  // Is a bitmask for storage purposes but is deliberately not a BitmaskEnum
+  // because we do not want multiple values to be passed into functions.
+  enum class RegisterSetType : uint32_t {
+    // General purpose registers.
+    GPR = 1 << 0,
+    // When there is no SVE, or SVE in FPSIMD mode, or streaming only SVE that
+    // is in non-streaming mode.
+    FPR = 1 << 1,
+    // Used for SVE registers in streaming or non-streaming mode.
+    SVE = 1 << 2,
+    // Only the ptrace header for SVE.
+    SVE_HEADER = 1 << 3,
+    // Pointer authentication mask registers.
+    PAC = 1 << 4,
+    // Memory tagging control registers.
+    MTE = 1 << 5,
+    // Thread local storage registers.
+    TLS = 1 << 6,
+    // ZA only, because SVCR and SVG are pseudo registers.
+    ZA = 1 << 7,
+    // Only the ptrace header for ZA.
+    ZA_HEADER = 1 << 8,
+    // ZT only.
+    ZT = 1 << 9,
+    // Floating point mode control registers.
+    FPMR = 1 << 10,
+    // Guarded Control Stack registers.
+    GCS = 1 << 11,
+    // Permission Overlay registers.
+    POE = 1 << 12,
+  };
 
-  bool m_sve_header_is_valid;
-  bool m_za_buffer_is_valid;
-  bool m_za_header_is_valid;
-  bool m_pac_mask_is_valid;
-  bool m_tls_is_valid;
+  using RegisterSetTypeStorage = std::underlying_type_t<RegisterSetType>;
+
+  // Returns the ptrace register set number for the given register set.
+  unsigned int GetPtraceSet(RegisterSetType set) const;
+
+  size_t GetSetSize(RegisterSetType set) const;
+
+  void *GetSetBuffer(RegisterSetType set);
+
+  RegisterSetTypeStorage m_validity = 0;
+
+  void MakeValid(RegisterSetType set) {
+    m_validity |= static_cast<RegisterSetTypeStorage>(set);
+  }
+
+  [[nodiscard]] bool IsValid(RegisterSetType set) const {
+    return m_validity & static_cast<RegisterSetTypeStorage>(set);
+  }
+
+  /// Invalidate our saved copies of the given register set and any sets that
+  /// depend on that set.
+  void Invalidate(RegisterSetType set);
+
+  Status RestoreRegisters(void *buffer, const uint8_t **src, size_t len,
+                          const RegisterSetType set,
+                          std::function<Status()> writer);
+
   size_t m_tls_size = 0;
-  bool m_gcs_is_valid;
-  bool m_poe_is_valid;
 
   /// 64-bit general purpose registers.
   struct user_pt_regs m_gpr_arm64{};
 
   /// Floating-point registers including extended register sets.
-  RegisterInfoPOSIX_arm64::FPU m_fpr{};
+  RegisterInfo_arm64::FPU m_fpr{};
 
   SVEState m_sve_state = SVEState::Unknown;
   struct sve::user_sve_header m_sve_header{};
@@ -196,55 +242,9 @@ private:
 
   void SetSVERegVG(uint64_t vg) { m_sve_header.vl = vg * 8; }
 
-  void *GetSVEHeader() { return &m_sve_header; }
-
-  void *GetZAHeader() { return &m_za_header; }
-
-  size_t GetZAHeaderSize() { return sizeof(m_za_header); }
-
-  void *GetPACMask() { return &m_pac_mask; }
-
-  void *GetMTEControl() { return &m_mte_ctrl_reg; }
-
-  void *GetTLSBuffer() { return &m_tls_regs; }
-
   void *GetSMEPseudoBuffer() { return &m_sme_pseudo_regs; }
 
-  void *GetZTBuffer() { return m_zt_reg.data(); }
-
-  void *GetSVEBuffer() { return m_sve_ptrace_payload.data(); }
-
-  void *GetFPMRBuffer() { return &m_fpmr_reg; }
-
-  void *GetGCSBuffer() { return &m_gcs_regs; }
-
-  void *GetPOEBuffer() { return &m_poe_regs; }
-
-  size_t GetSVEHeaderSize() { return sizeof(m_sve_header); }
-
-  size_t GetPACMaskSize() { return sizeof(m_pac_mask); }
-
-  size_t GetSVEBufferSize() { return m_sve_ptrace_payload.size(); }
-
-  unsigned GetSVERegSet();
-
-  void *GetZABuffer() { return m_za_ptrace_payload.data(); };
-
-  size_t GetZABufferSize() { return m_za_ptrace_payload.size(); }
-
-  size_t GetMTEControlSize() { return sizeof(m_mte_ctrl_reg); }
-
-  size_t GetTLSBufferSize() { return m_tls_size; }
-
   size_t GetSMEPseudoBufferSize() { return sizeof(m_sme_pseudo_regs); }
-
-  size_t GetZTBufferSize() { return m_zt_reg.size(); }
-
-  size_t GetFPMRBufferSize() { return sizeof(m_fpmr_reg); }
-
-  size_t GetGCSBufferSize() { return sizeof(m_gcs_regs); }
-
-  size_t GetPOEBufferSize() { return sizeof(m_poe_regs); }
 
   llvm::Error ReadHardwareDebugInfo() override;
 
@@ -253,13 +253,18 @@ private:
   uint32_t CalculateFprOffset(const RegisterInfo *reg_info,
                               bool streaming_fpsimd) const;
 
-  RegisterInfoPOSIX_arm64 &GetRegisterInfo() const;
+  RegisterInfo_arm64 &GetRegisterInfo() const;
 
   void ConfigureRegisterContext();
 
   uint32_t CalculateSVEOffset(const RegisterInfo *reg_info) const;
 
   Status CacheAllRegisters(uint32_t &cached_size);
+
+  uint8_t *AddRegisterSetType(uint8_t *dst, RegisterSetType register_set_type);
+
+  uint8_t *AddSavedRegisters(uint8_t *dst, RegisterSetType register_set_type,
+                             void *src, size_t size);
 };
 
 } // namespace process_linux

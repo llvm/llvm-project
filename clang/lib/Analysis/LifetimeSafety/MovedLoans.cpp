@@ -80,18 +80,20 @@ public:
     auto IsInvalidated = [&](const AccessPath &Path) {
       for (LoanID LID : ImmediatelyMovedLoans) {
         const Loan *MovedLoan = LoanMgr.getLoan(LID);
-        if (MovedLoan->getAccessPath() == Path)
+        if (MovedLoan->getAccessPath().isPrefixOf(Path))
           return true;
       }
       return false;
     };
-    for (auto [O, _] : LiveOrigins.getLiveOriginsAt(&F))
-      for (LoanID LiveLoan : LoanPropagation.getLoans(O, &F)) {
-        const Loan *LiveLoanPtr = LoanMgr.getLoan(LiveLoan);
-        if (IsInvalidated(LiveLoanPtr->getAccessPath()))
-          MovedLoans =
-              MovedLoansMapFactory.add(MovedLoans, LiveLoan, F.getMoveExpr());
-      }
+    LiveOriginSet Origins = LiveOrigins.getLiveOriginsAt(&F);
+    for (const LivenessMap &Live : {Origins.Persistent, Origins.BlockLocal})
+      for (auto [O, _] : Live)
+        for (LoanID LiveLoan : LoanPropagation.getLoans(O, &F)) {
+          const Loan *LiveLoanPtr = LoanMgr.getLoan(LiveLoan);
+          if (IsInvalidated(LiveLoanPtr->getAccessPath()))
+            MovedLoans =
+                MovedLoansMapFactory.add(MovedLoans, LiveLoan, F.getMoveExpr());
+        }
     return Lattice(MovedLoans);
   }
 
@@ -113,15 +115,18 @@ MovedLoansAnalysis::MovedLoansAnalysis(
     const CFG &C, AnalysisDeclContext &AC, FactManager &F,
     const LoanPropagationAnalysis &LoanPropagation,
     const LiveOriginsAnalysis &LiveOrigins, const LoanManager &LoanMgr,
-    MovedLoansMap::Factory &MovedLoansMapFactory)
-    : PImpl(std::make_unique<Impl>(C, AC, F, LoanPropagation, LiveOrigins,
-                                   LoanMgr, MovedLoansMapFactory)) {
+    MovedLoansMap::Factory &MovedLoansMapFactory) {
+  // Without moves, no loan is ever moved.
+  if (!F.hasMovedOriginFacts())
+    return;
+  PImpl = std::make_unique<Impl>(C, AC, F, LoanPropagation, LiveOrigins,
+                                 LoanMgr, MovedLoansMapFactory);
   PImpl->run();
 }
 
 MovedLoansAnalysis::~MovedLoansAnalysis() = default;
 
 MovedLoansMap MovedLoansAnalysis::getMovedLoans(ProgramPoint P) const {
-  return PImpl->getMovedLoans(P);
+  return PImpl ? PImpl->getMovedLoans(P) : MovedLoansMap(nullptr);
 }
 } // namespace clang::lifetimes::internal

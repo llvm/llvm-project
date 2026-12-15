@@ -11,18 +11,55 @@
 
 include "mlir/Pass/PassBase.td"
 
-def MarkDeclareTargetPass : Pass<"omp-mark-declare-target", "ModuleOp"> {
+class OpenMPPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::omp";
+}
+
+def FunctionFilteringPass : OpenMPPass<"omp-function-filter"> {
+  let summary = "Filters out functions intended for the host when compiling "
+                "for an OpenMP target device.";
+  let dependentDialects = ["LLVM::LLVMDialect"];
+}
+
+def HostOpFilteringPass : OpenMPPass<"omp-host-op-filter"> {
+  let summary = "Removes all non target-related ops from host functions.";
+  let description = [{
+    When compiling for an OpenMP offloading target, host functions holding
+    target regions must be maintained in order for the `omp.target` ops to be
+    translated to LLVM IR as functions.
+    
+    However, these host functions might contain more host code than just what's
+    necessary for generating code for their contained target regions on the
+    target device, potentially causing problematic artifacts to be generated
+    into the target device's module.
+
+    This pass strips out all non-essential operations from host functions when
+    compiling for an OpenMP target device, leaving just `omp.target` operations,
+    related `omp.map.info` and placeholders in the form of function arguments to
+    keep the MLIR representation legal.
+
+    It must run on a module at a low level of abstraction (i.e. directly
+    translatable to LLVM IR), after any passes that might produce new OpenMP
+    operations have already completed.
+  }];
+  let dependentDialects = ["LLVM::LLVMDialect"];
+}
+
+def MarkDeclareTargetPass : OpenMPPass<"omp-mark-declare-target", "ModuleOp"> {
   let summary = "Marks all functions called by an OpenMP declare target "
                 "function as declare target";
   let description = [{
     Marks functions contained within the module as declare target if they are
     called from within an explicitly marked declare target function or a target
     region (omp.target).
+
+    Also, mark transitively reached functions through recipe ops (e.g.
+    omp.private) and other function calls.
     }];
-  let dependentDialects = ["mlir::omp::OpenMPDialect"];
 }
 
-def PrepareForOMPOffloadPrivatizationPass : Pass<"omp-offload-privatization-prepare", "ModuleOp"> {
+def PrepareForOMPOffloadPrivatizationPass : OpenMPPass<"omp-offload-privatization-prepare", "ModuleOp"> {
     let summary = "Prepare OpenMP maps for privatization for deferred target tasks";
     let description = [{
       When generating LLVMIR for privatized variables in an OpenMP offloading directive (eg. omp::TargetOp)
@@ -35,7 +72,7 @@ def PrepareForOMPOffloadPrivatizationPass : Pass<"omp-offload-privatization-prep
   let dependentDialects = ["LLVM::LLVMDialect"];
 }
 
-def StackToSharedPass : Pass<"omp-stack-to-shared", "mlir::LLVM::LLVMFuncOp"> {
+def StackToSharedPass : OpenMPPass<"omp-stack-to-shared", "mlir::LLVM::LLVMFuncOp"> {
   let summary = "Replaces stack allocations target devices with shared memory.";
   let description = [{
     This pass replaces `llvm.alloca` operations located in a non-SPMD target

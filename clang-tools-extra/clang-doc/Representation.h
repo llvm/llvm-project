@@ -14,6 +14,7 @@
 #ifndef LLVM_CLANG_TOOLS_EXTRA_CLANG_DOC_REPRESENTATION_H
 #define LLVM_CLANG_TOOLS_EXTRA_CLANG_DOC_REPRESENTATION_H
 
+#include "ConcurrentStringPool.h"
 #include "clang/AST/Type.h"
 #include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/Specifiers.h"
@@ -23,8 +24,6 @@
 #include "llvm/ADT/ilist_node.h"
 #include "llvm/ADT/simple_ilist.h"
 #include "llvm/Support/Allocator.h"
-#include "llvm/Support/Mutex.h"
-#include "llvm/Support/StringSaver.h"
 #include <array>
 #include <memory>
 #include <optional>
@@ -33,43 +32,13 @@
 namespace clang {
 namespace doc {
 
-class ConcurrentStringPool {
-public:
-  StringRef intern(StringRef Name) {
-    if (Name.empty())
-      return StringRef();
-
-    llvm::sys::SmartScopedLock<true> Lock(PoolMutex);
-    return Saver.save(Name);
-  }
-
-private:
-  llvm::sys::SmartMutex<true> PoolMutex;
-  llvm::BumpPtrAllocator Alloc;
-  llvm::UniqueStringSaver Saver{Alloc};
-};
-
 ConcurrentStringPool &getGlobalStringPool();
 
-extern thread_local llvm::BumpPtrAllocator TransientArena;
-extern thread_local llvm::BumpPtrAllocator PersistentArena;
+llvm::BumpPtrAllocator &getTransientArena();
+llvm::BumpPtrAllocator &getPersistentArena();
 
 inline StringRef internString(const Twine &T) {
-  if (T.isTriviallyEmpty())
-    return StringRef();
-
-  if (T.isSingleStringRef()) {
-    StringRef S = T.getSingleStringRef();
-    if (S.empty())
-      return StringRef();
-    return getGlobalStringPool().intern(S);
-  }
-
-  SmallString<128> Buffer;
-  StringRef S = T.toStringRef(Buffer);
-  if (S.empty())
-    return StringRef();
-  return getGlobalStringPool().intern(S);
+  return getGlobalStringPool().save(T);
 }
 
 template <typename T>
@@ -107,12 +76,13 @@ llvm::ArrayRef<T> deepCopyArray(llvm::ArrayRef<T> V,
 // A helper function to create an owned pointer, abstracting away the memory
 // allocation mechanism.
 template <typename T, typename... Args> T *allocateTransient(Args &&...args) {
-  return new (TransientArena.Allocate<T>()) T(std::forward<Args>(args)...);
+  return new (getTransientArena().Allocate<T>()) T(std::forward<Args>(args)...);
 }
 
 // A helper function to create memory allocated in the TransientArena.
 template <typename T, typename... Args> T *allocatePersistent(Args &&...args) {
-  return new (PersistentArena.Allocate<T>()) T(std::forward<Args>(args)...);
+  return new (getPersistentArena().Allocate<T>())
+      T(std::forward<Args>(args)...);
 }
 
 // An overload to explicitly allocate on an arena, returning a bare pointer.
@@ -156,7 +126,7 @@ InfoNode<T> *allocateListNode(llvm::BumpPtrAllocator &Alloc, Args &&...args) {
 
 template <typename T, typename... Args>
 InfoNode<T> *allocateListNodeTransient(Args &&...args) {
-  return allocateListNode<T>(TransientArena, std::forward<Args>(args)...);
+  return allocateListNode<T>(getTransientArena(), std::forward<Args>(args)...);
 }
 
 template <typename T>
@@ -165,16 +135,16 @@ InfoNode<T> *allocateListNode(llvm::BumpPtrAllocator &Alloc, T *Item) {
 }
 
 template <typename T> InfoNode<T> *allocateListNodeTransient(T *Item) {
-  return allocateListNode<T>(TransientArena, Item);
+  return allocateListNode<T>(getTransientArena(), Item);
 }
 
 template <typename T, typename... Args>
 InfoNode<T> *allocateListNodePersistent(Args &&...args) {
-  return allocateListNode<T>(PersistentArena, std::forward<Args>(args)...);
+  return allocateListNode<T>(getPersistentArena(), std::forward<Args>(args)...);
 }
 
 template <typename T> InfoNode<T> *allocateListNodePersistent(T *Item) {
-  return allocateListNode<T>(PersistentArena, Item);
+  return allocateListNode<T>(getPersistentArena(), Item);
 }
 
 // An abstraction for lists that are dynamically managed (inserted/removed).
@@ -223,7 +193,7 @@ enum class CommentKind {
   CK_Unknown
 };
 
-enum OutputFormatTy { md, yaml, html, json, md_mustache };
+enum OutputFormatTy { md, html, json };
 
 CommentKind stringToCommentKind(llvm::StringRef KindStr);
 llvm::StringRef commentKindToString(CommentKind Kind);
@@ -584,6 +554,8 @@ struct NamespaceInfo : public Info {
   NamespaceInfo(SymbolID USR = SymbolID(), StringRef Name = StringRef(),
                 StringRef Path = StringRef());
 
+  static bool classof(const Info *I) { return I->IT == InfoType::IT_namespace; }
+
   void merge(NamespaceInfo &&I);
 
   ScopeChildren Children;
@@ -596,6 +568,24 @@ struct SymbolInfo : public Info {
       : Info(IT, USR, Name, Path) {}
 
   SymbolInfo(const SymbolInfo &Other, llvm::BumpPtrAllocator &Arena);
+
+  // SymbolInfo is an intermediate base without its own InfoType. It covers
+  // every Info* kind that relates to symbols, which mostly just excludes
+  // Namespace in the current schema.
+  static bool classof(const Info *I) {
+    switch (I->IT) {
+    case InfoType::IT_record:
+    case InfoType::IT_function:
+    case InfoType::IT_enum:
+    case InfoType::IT_typedef:
+    case InfoType::IT_concept:
+    case InfoType::IT_variable:
+    case InfoType::IT_friend:
+      return true;
+    default:
+      return false;
+    }
+  }
 
   void merge(SymbolInfo &&I);
 
@@ -626,6 +616,9 @@ struct FriendInfo : public SymbolInfo {
              const StringRef Name = StringRef())
       : SymbolInfo(IT, USR, Name) {}
   FriendInfo(const FriendInfo &Other, llvm::BumpPtrAllocator &Arena);
+
+  static bool classof(const Info *I) { return I->IT == InfoType::IT_friend; }
+
   bool mergeable(const FriendInfo &Other);
   void merge(FriendInfo &&Other);
 
@@ -640,6 +633,8 @@ struct VarInfo : public SymbolInfo {
   VarInfo() : SymbolInfo(InfoType::IT_variable) {}
   explicit VarInfo(SymbolID USR) : SymbolInfo(InfoType::IT_variable, USR) {}
 
+  static bool classof(const Info *I) { return I->IT == InfoType::IT_variable; }
+
   void merge(VarInfo &&I);
 
   TypeInfo Type;
@@ -650,6 +645,8 @@ struct VarInfo : public SymbolInfo {
 struct FunctionInfo : public SymbolInfo {
   FunctionInfo(SymbolID USR = SymbolID())
       : SymbolInfo(InfoType::IT_function, USR) {}
+
+  static bool classof(const Info *I) { return I->IT == InfoType::IT_function; }
 
   void merge(FunctionInfo &&I);
 
@@ -678,6 +675,8 @@ struct RecordInfo : public SymbolInfo {
              StringRef Path = StringRef());
 
   RecordInfo(const RecordInfo &Other, llvm::BumpPtrAllocator &Arena);
+
+  static bool classof(const Info *I) { return I->IT == InfoType::IT_record; }
 
   void merge(RecordInfo &&I);
 
@@ -713,6 +712,8 @@ struct RecordInfo : public SymbolInfo {
 struct TypedefInfo : public SymbolInfo {
   TypedefInfo(SymbolID USR = SymbolID())
       : SymbolInfo(InfoType::IT_typedef, USR) {}
+
+  static bool classof(const Info *I) { return I->IT == InfoType::IT_typedef; }
 
   void merge(TypedefInfo &&I);
 
@@ -781,6 +782,8 @@ struct EnumInfo : public SymbolInfo {
   EnumInfo() : SymbolInfo(InfoType::IT_enum) {}
   EnumInfo(SymbolID USR) : SymbolInfo(InfoType::IT_enum, USR) {}
 
+  static bool classof(const Info *I) { return I->IT == InfoType::IT_enum; }
+
   void merge(EnumInfo &&I);
 
   // Indicates whether this enum is scoped (e.g. enum class).
@@ -797,6 +800,8 @@ struct EnumInfo : public SymbolInfo {
 struct ConceptInfo : public SymbolInfo {
   ConceptInfo() : SymbolInfo(InfoType::IT_concept) {}
   ConceptInfo(SymbolID USR) : SymbolInfo(InfoType::IT_concept, USR) {}
+
+  static bool classof(const Info *I) { return I->IT == InfoType::IT_concept; }
 
   void merge(ConceptInfo &&I);
 

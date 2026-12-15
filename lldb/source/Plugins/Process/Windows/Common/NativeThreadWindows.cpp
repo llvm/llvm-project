@@ -13,12 +13,10 @@
 #include "lldb/Host/windows/HostThreadWindows.h"
 #include "lldb/Host/windows/LazyImport.h"
 #include "lldb/Host/windows/windows.h"
-#include "lldb/Target/Process.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
 #include "lldb/Utility/State.h"
 
-#include "lldb/lldb-forward.h"
 #include <llvm/Support/ConvertUTF.h>
 
 using namespace lldb;
@@ -27,7 +25,7 @@ using namespace lldb_private;
 NativeThreadWindows::NativeThreadWindows(NativeProcessWindows &process,
                                          const HostThread &thread)
     : NativeThreadProtocol(process, thread.GetNativeThread().GetThreadId()),
-      m_stop_info(), m_stop_description(), m_host_thread(thread) {
+      m_host_thread(thread) {
   m_reg_context_up =
       (NativeRegisterContextWindows::CreateHostNativeRegisterContextWindows(
           process.GetArchitecture(), *this));
@@ -39,6 +37,7 @@ Status NativeThreadWindows::DoStop() {
         ::SuspendThread(m_host_thread.GetNativeThread().GetSystemHandle());
     if (previous_suspend_count == static_cast<DWORD>(-1))
       return Status(::GetLastError(), eErrorTypeWin32);
+    m_suspended = true;
 
     // Invalidate cached register values on every stop.
     GetRegisterContext().InvalidateAllRegisters();
@@ -53,51 +52,78 @@ Status NativeThreadWindows::DoResume(lldb::StateType resume_state) {
   if (resume_state == current_state)
     return Status();
 
+  lldb::addr_t step_start_pc = LLDB_INVALID_ADDRESS;
   if (resume_state == eStateStepping) {
-    Log *log = GetLog(LLDBLog::Thread);
-
-    uint32_t flags_index =
-        GetRegisterContext().ConvertRegisterKindToRegisterNumber(
-            eRegisterKindGeneric, LLDB_REGNUM_GENERIC_FLAGS);
-    uint64_t flags_value =
-        GetRegisterContext().ReadRegisterAsUnsigned(flags_index, 0);
-    NativeProcessProtocol &process = GetProcess();
-    const ArchSpec &arch = process.GetArchitecture();
-    switch (arch.GetMachine()) {
-    case llvm::Triple::x86:
-    case llvm::Triple::x86_64:
-      flags_value |= 0x100; // Set the trap flag on the CPU
-      break;
-    case llvm::Triple::aarch64:
-    case llvm::Triple::arm:
-    case llvm::Triple::thumb:
-      flags_value |= 0x200000; // The SS bit in PState
-      break;
-    default:
-      LLDB_LOG(log, "single stepping unsupported on this architecture");
-      break;
-    }
-    GetRegisterContext().WriteRegisterFromUnsigned(flags_index, flags_value);
+    step_start_pc = GetRegisterContext().GetPC(LLDB_INVALID_ADDRESS);
+    SetSingleStepFlag();
   }
 
   if (resume_state == eStateStepping || resume_state == eStateRunning) {
-    DWORD previous_suspend_count = 0;
-    HANDLE thread_handle = m_host_thread.GetNativeThread().GetSystemHandle();
-    do {
+    // Clear any stop info left over from a previous stop.
+    ClearStopInfo();
+
+    if (m_suspended) {
       // ResumeThread returns -1 on error, or the thread's *previous* suspend
       // count on success. This means that the return value is 1 when the thread
       // was restarted. Note that DWORD is an unsigned int, so we need to
       // explicitly compare with -1.
-      previous_suspend_count = ::ResumeThread(thread_handle);
-
+      DWORD previous_suspend_count =
+          ::ResumeThread(m_host_thread.GetNativeThread().GetSystemHandle());
       if (previous_suspend_count == static_cast<DWORD>(-1))
         return Status(::GetLastError(), eErrorTypeWin32);
+      m_suspended = false;
 
-    } while (previous_suspend_count > 1);
+      if (previous_suspend_count != 1)
+        LLDB_LOG(GetLog(LLDBLog::Thread),
+                 "tid {0} has a previous suspend count of {1} on resume",
+                 GetID(), previous_suspend_count);
+    }
     m_state = eStateRunning;
+    m_single_stepping = resume_state == eStateStepping;
+    m_single_step_start_pc = step_start_pc;
+
+    GetRegisterContext().InvalidateAllRegisters();
   }
 
   return Status();
+}
+
+void NativeThreadWindows::SetSingleStepFlag() {
+  Log *log = GetLog(LLDBLog::Thread);
+
+  uint32_t flags_index =
+      GetRegisterContext().ConvertRegisterKindToRegisterNumber(
+          eRegisterKindGeneric, LLDB_REGNUM_GENERIC_FLAGS);
+  uint64_t flags_value =
+      GetRegisterContext().ReadRegisterAsUnsigned(flags_index, 0);
+  const ArchSpec &arch = GetProcess().GetArchitecture();
+  switch (arch.GetMachine()) {
+  case llvm::Triple::x86:
+  case llvm::Triple::x86_64:
+    flags_value |= 0x100; // Set the trap flag on the CPU
+    break;
+  case llvm::Triple::aarch64:
+  case llvm::Triple::arm:
+  case llvm::Triple::thumb:
+    flags_value |= 0x200000; // The SS bit in PState
+    break;
+  default:
+    LLDB_LOG(log, "single stepping unsupported on this architecture");
+    break;
+  }
+  GetRegisterContext().WriteRegisterFromUnsigned(flags_index, flags_value);
+}
+
+bool NativeThreadWindows::CompleteSingleStepWithoutTrap() {
+  lldb::addr_t start_pc =
+      std::exchange(m_single_step_start_pc, LLDB_INVALID_ADDRESS);
+  if (start_pc == LLDB_INVALID_ADDRESS ||
+      (m_stop_info.reason != eStopReasonInvalid &&
+       m_stop_info.reason != eStopReasonNone) ||
+      GetRegisterContext().GetPC(start_pc) == start_pc)
+    return false;
+  m_single_step_trap_pending = true;
+  return true;
 }
 
 std::string NativeThreadWindows::GetName() {
@@ -151,11 +177,8 @@ bool NativeThreadWindows::GetStopReason(ThreadStopInfo &stop_info,
   case eStateRunning:
   case eStateStepping:
   case eStateDetached:
-    if (log) {
-      log->Printf("NativeThreadWindows::%s tid %" PRIu64
-                  " in state %s cannot answer stop reason",
-                  __FUNCTION__, GetID(), StateAsCString(m_state));
-    }
+    LLDB_LOGF(log, "tid %" PRIu64 " in state %s cannot answer stop reason",
+              GetID(), StateAsCString(m_state));
     return false;
   }
   llvm_unreachable("unhandled StateType!");
@@ -196,4 +219,8 @@ Status NativeThreadWindows::SetHardwareBreakpoint(lldb::addr_t addr,
 
 Status NativeThreadWindows::RemoveHardwareBreakpoint(lldb::addr_t addr) {
   return Status::FromErrorString("unimplemented.");
+}
+
+StructuredData::ObjectSP NativeThreadWindows::GetExtendedInfo() const {
+  return m_host_thread.GetNativeThread().GetExtendedInfo();
 }

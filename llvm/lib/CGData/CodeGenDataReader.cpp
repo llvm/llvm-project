@@ -11,28 +11,16 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CGData/CodeGenDataReader.h"
+#include "CGDataOptions.h"
 #include "llvm/CGData/OutlinedHashTreeRecord.h"
 #include "llvm/Object/ObjectFile.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/MemoryBuffer.h"
 
 #define DEBUG_TYPE "cg-data-reader"
 
 using namespace llvm;
 
-static cl::opt<bool> IndexedCodeGenDataReadFunctionMapNames(
-    "indexed-codegen-data-read-function-map-names", cl::init(true), cl::Hidden,
-    cl::desc("Read function map names in indexed CodeGenData. Can be "
-             "disabled to save memory and time for final consumption of the "
-             "indexed CodeGenData in production."));
-
 namespace llvm {
-
-cl::opt<bool> IndexedCodeGenDataLazyLoading(
-    "indexed-codegen-data-lazy-loading", cl::init(false), cl::Hidden,
-    cl::desc(
-        "Lazily load indexed CodeGenData. Enable to save memory and time "
-        "for final consumption of the indexed CodeGenData in production."));
 
 static Expected<std::unique_ptr<MemoryBuffer>>
 setupMemoryBuffer(const Twine &Filename, vfs::FileSystem &FS) {
@@ -47,16 +35,16 @@ Error CodeGenDataReader::mergeFromObjectFile(
     const object::ObjectFile *Obj, OutlinedHashTreeRecord &GlobalOutlineRecord,
     StableFunctionMapRecord &GlobalFunctionMapRecord,
     stable_hash *CombinedHash) {
-  Triple TT = Obj->makeTriple();
+  Triple::ObjectFormatType OF = Obj->getTripleObjectFormat();
   auto CGOutlineName =
-      getCodeGenDataSectionName(CG_outline, TT.getObjectFormat(), false);
+      getCodeGenDataSectionName(CG_outline, OF, /*AddSegmentInfo=*/false);
   auto CGMergeName =
-      getCodeGenDataSectionName(CG_merge, TT.getObjectFormat(), false);
+      getCodeGenDataSectionName(CG_merge, OF, /*AddSegmentInfo=*/false);
 
   auto processSectionContents = [&](const StringRef &Name,
-                                    const StringRef &Contents) {
+                                    const StringRef &Contents) -> Error {
     if (Name != CGOutlineName && Name != CGMergeName)
-      return;
+      return Error::success();
     if (CombinedHash)
       *CombinedHash = stable_hash_combine(*CombinedHash, xxh3_64bits(Contents));
     auto *Data = reinterpret_cast<const unsigned char *>(Contents.data());
@@ -68,7 +56,8 @@ Error CodeGenDataReader::mergeFromObjectFile(
     if (Name == CGOutlineName) {
       while (Data != EndData) {
         OutlinedHashTreeRecord LocalOutlineRecord;
-        LocalOutlineRecord.deserialize(Data);
+        if (Error E = LocalOutlineRecord.deserialize(Data, EndData))
+          return E;
         GlobalOutlineRecord.merge(LocalOutlineRecord);
       }
     } else if (Name == CGMergeName) {
@@ -78,6 +67,7 @@ Error CodeGenDataReader::mergeFromObjectFile(
         GlobalFunctionMapRecord.merge(LocalFunctionMapRecord);
       }
     }
+    return Error::success();
   };
 
   for (auto &Section : Obj->sections()) {
@@ -87,7 +77,8 @@ Error CodeGenDataReader::mergeFromObjectFile(
     Expected<StringRef> ContentsOrErr = Section.getContents();
     if (!ContentsOrErr)
       return ContentsOrErr.takeError();
-    processSectionContents(*NameOrErr, *ContentsOrErr);
+    if (Error E = processSectionContents(*NameOrErr, *ContentsOrErr))
+      return E;
   }
 
   return Error::success();
@@ -96,10 +87,7 @@ Error CodeGenDataReader::mergeFromObjectFile(
 Error IndexedCodeGenDataReader::read() {
   using namespace support;
 
-  // The smallest header with the version 1 is 24 bytes.
-  // Do not update this value even with the new version of the header.
-  const unsigned MinHeaderSize = 24;
-  if (DataBuffer->getBufferSize() < MinHeaderSize)
+  if (DataBuffer->getBufferSize() < sizeof(IndexedCGData::Header))
     return error(cgdata_error::bad_header);
 
   auto *Start =
@@ -109,22 +97,27 @@ Error IndexedCodeGenDataReader::read() {
   if (auto E = IndexedCGData::Header::readFromBuffer(Start).moveInto(Header))
     return E;
 
+  // Keep the buffer alive via a shared_ptr so records can be read from it on
+  // demand and outlive this reader.
+  std::shared_ptr<MemoryBuffer> SharedDataBuffer = std::move(DataBuffer);
+
   if (hasOutlinedHashTree()) {
     const unsigned char *Ptr = Start + Header.OutlinedHashTreeOffset;
     if (Ptr >= End)
       return error(cgdata_error::eof);
-    HashTreeRecord.deserialize(Ptr);
+    if (Error E = LazyLoading
+                      ? HashTreeRecord.lazyDeserialize(
+                            SharedDataBuffer, Header.OutlinedHashTreeOffset)
+                      : HashTreeRecord.deserialize(Ptr, End))
+      return error(std::move(E));
   }
 
-  // TODO: lazy loading support for outlined hash tree.
-  std::shared_ptr<MemoryBuffer> SharedDataBuffer = std::move(DataBuffer);
   if (hasStableFunctionMap()) {
     const unsigned char *Ptr = Start + Header.StableFunctionMapOffset;
     if (Ptr >= End)
       return error(cgdata_error::eof);
-    FunctionMapRecord.setReadStableFunctionMapNames(
-        IndexedCodeGenDataReadFunctionMapNames);
-    if (IndexedCodeGenDataLazyLoading)
+    FunctionMapRecord.setReadStableFunctionMapNames(ReadStableFunctionMapNames);
+    if (LazyLoading)
       FunctionMapRecord.lazyDeserialize(std::move(SharedDataBuffer),
                                         Header.StableFunctionMapOffset);
     else
@@ -135,23 +128,31 @@ Error IndexedCodeGenDataReader::read() {
 }
 
 Expected<std::unique_ptr<CodeGenDataReader>>
-CodeGenDataReader::create(const Twine &Path, vfs::FileSystem &FS) {
+CodeGenDataReader::create(const cl::LibraryOptionsContext &LibraryOptions,
+                          const Twine &Path, vfs::FileSystem &FS,
+                          bool LazyLoading) {
   // Set up the buffer to read.
   auto BufferOrError = setupMemoryBuffer(Path, FS);
   if (Error E = BufferOrError.takeError())
     return std::move(E);
-  return CodeGenDataReader::create(std::move(BufferOrError.get()));
+  return CodeGenDataReader::create(LibraryOptions,
+                                   std::move(BufferOrError.get()), LazyLoading);
 }
 
 Expected<std::unique_ptr<CodeGenDataReader>>
-CodeGenDataReader::create(std::unique_ptr<MemoryBuffer> Buffer) {
+CodeGenDataReader::create(const cl::LibraryOptionsContext &LibraryOptions,
+                          std::unique_ptr<MemoryBuffer> Buffer,
+                          bool LazyLoading) {
   if (Buffer->getBufferSize() == 0)
     return make_error<CGDataError>(cgdata_error::empty_cgdata);
 
   std::unique_ptr<CodeGenDataReader> Reader;
   // Create the reader.
   if (IndexedCodeGenDataReader::hasFormat(*Buffer))
-    Reader = std::make_unique<IndexedCodeGenDataReader>(std::move(Buffer));
+    Reader = std::make_unique<IndexedCodeGenDataReader>(
+        LibraryOptions.get<CGDataOptions>()
+            .indexed_codegen_data_read_function_map_names,
+        std::move(Buffer), LazyLoading);
   else if (TextCodeGenDataReader::hasFormat(*Buffer))
     Reader = std::make_unique<TextCodeGenDataReader>(std::move(Buffer));
   else

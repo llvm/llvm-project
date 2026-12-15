@@ -1,4 +1,4 @@
-; RUN: llc %s --filetype=asm -o - 2>&1 | FileCheck %s
+; RUN: llc %s -o - 2>&1 | FileCheck %s
 target triple = "dxil-pc-shadermodel6.6-compute"
 
 
@@ -221,6 +221,15 @@ entry:
   %16 = call float @llvm.floor.f32(float %p_mod)
   %17 = call float @llvm.ceil.f32(float %p_mod)
   %18 = call float @llvm.trunc.f32(float %p_mod)
+  ret void
+}
+
+; CHECK-LABEL: define void @no_contract
+; CHECK: call float @dx.op.unary.f32(i32 7,
+; CHECK-SAME: !dx.precise ![[SM]]
+define void @no_contract(float %p) {
+entry:
+  %1 = call reassoc nnan ninf nsz arcp afn float @llvm.dx.saturate.f32(float %p)
   ret void
 }
 

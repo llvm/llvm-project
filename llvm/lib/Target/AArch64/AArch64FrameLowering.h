@@ -19,7 +19,6 @@
 
 namespace llvm {
 
-class TargetLowering;
 class AArch64FunctionInfo;
 class AArch64InstrInfo;
 class AArch64PrologueEmitter;
@@ -96,6 +95,15 @@ public:
   int64_t getArgumentStackToRestore(MachineFunction &MF,
                                     MachineBasicBlock &MBB) const;
 
+  /// Whether the return address is authenticated before the epilogue starts,
+  /// in the return block MBB, with the authenticated value then kept in LR
+  /// instead of being restored from the stack by the epilogue.
+  ///
+  /// We need to do this on Windows when doing tail calls where the caller
+  /// and callee use different amounts of stack space for arguments.
+  bool authenticatesReturnAddressEarly(MachineFunction &MF,
+                                       MachineBasicBlock &MBB) const;
+
   bool hasReservedCallFrame(const MachineFunction &MF) const override;
 
   bool
@@ -107,9 +115,8 @@ public:
                             RegScavenger *RS) const override;
 
   /// Returns true if the target will correctly handle shrink wrapping.
-  bool enableShrinkWrapping(const MachineFunction &MF) const override {
-    return true;
-  }
+  bool enableShrinkWrapping(const MachineFunction &MF) const override;
+  bool enableWindowsCFIShrinkWrapping(const MachineFunction &MF) const override;
 
   bool enableStackSlotScavenging(const MachineFunction &MF) const override;
   TargetStackID::Value getStackIDForScalableVectors() const override;
@@ -157,8 +164,6 @@ public:
                     SmallVectorImpl<int> &ObjectsToAllocate) const override;
 
   bool isFPReserved(const MachineFunction &MF) const;
-
-  bool needsWinCFI(const MachineFunction &MF) const;
 
   bool requiresSaveVG(const MachineFunction &MF) const;
 
@@ -212,8 +217,8 @@ private:
                                 BitVector &SavedRegs) const;
 
   /// Emit target zero call-used regs.
-  void emitZeroCallUsedRegs(BitVector RegsToZero,
-                            MachineBasicBlock &MBB) const override;
+  void emitZeroCallUsedRegs(BitVector RegsToZero, MachineBasicBlock &MBB,
+                            RegScavenger *RS) const override;
 
   /// Replace a StackProbe stub (if any) with the actual probe code inline
   void inlineStackProbe(MachineFunction &MF,

@@ -17,7 +17,6 @@ from lldbsuite.test.lldbgdbclient import GDBRemoteTestBase
 
 
 class TestBatchedBreakpointStepOver(GDBRemoteTestBase):
-    @skipIfXmlSupportMissing
     def test(self):
         BP_ADDR = 0x0000000000401020
         # PC after stepping past the breakpoint instruction.
@@ -59,7 +58,13 @@ class TestBatchedBreakpointStepOver(GDBRemoteTestBase):
                     threadnum, threads_str, pcs_str
                 )
 
+            def cont(self):
+                return "W00"
+
             def setBreakpoint(self, packet):
+                return "OK"
+
+            def clearBreakpoint(self, packet):
                 return "OK"
 
             def readRegisters(self):
@@ -106,8 +111,6 @@ class TestBatchedBreakpointStepOver(GDBRemoteTestBase):
                     return "vCont;c;C;s;S"
                 if packet.startswith("vCont;"):
                     return self._handle_vCont(packet)
-                if packet.startswith("z"):
-                    return "OK"
                 return ""
 
             def _handle_vCont(self, packet):
@@ -159,7 +162,9 @@ class TestBatchedBreakpointStepOver(GDBRemoteTestBase):
         self.assertTrue(bkpt.IsValid())
 
         # Continue, LLDB should step all threads over the breakpoint.
-        process.Continue()
+        self.assertSuccess(process.Continue())
+        self.assertState(process.GetState(), lldb.eStateExited)
+        self.assertEqual(process.GetExitStatus(), 0)
 
         # Collect packets from the log.
         received = self.server.responder.packetLog.get_received()

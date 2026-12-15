@@ -120,3 +120,39 @@ void test_constant_p(void *ptr) {
   clang_analyzer_eval(__builtin_constant_p(k - 3) == 1); // expected-warning {{TRUE}}
   clang_analyzer_eval(__builtin_constant_p(ptr == 0)); // expected-warning {{FALSE}}
 }
+
+#ifdef _WIN32
+namespace GH39448 {
+struct A { int someApi(); };
+
+void testAssert(A* a) {
+  __assume(a != nullptr);
+  clang_analyzer_eval(a != nullptr); // expected-warning {{TRUE}}
+}
+
+void testAssert2(int* a) {
+  __assume(a != nullptr);
+  clang_analyzer_eval(a != nullptr); // expected-warning {{TRUE}}
+}
+
+void testAssert3(A* a) {
+  __assume(a);
+  clang_analyzer_eval(a != nullptr); // expected-warning {{TRUE}}
+}
+
+void testAssert4(int* a) {
+  __assume(a);
+  clang_analyzer_eval(a != nullptr); // expected-warning {{TRUE}}
+}
+
+} // namespace GH39448
+#endif
+
+namespace GH251841 {
+void testMangledName() {
+  auto *Name = __builtin_mangled_name(int);
+  clang_analyzer_dump_ptr(Name); // expected-warning-re {{&Element{u8"{{_ZTSi|\?AH}}",0 S64b,char8_t{{[}]}}}}
+  clang_analyzer_eval(Name != nullptr); // expected-warning {{TRUE}}
+  clang_analyzer_eval(Name[0] != 0); // expected-warning {{TRUE}}
+}
+} // namespace GH251841

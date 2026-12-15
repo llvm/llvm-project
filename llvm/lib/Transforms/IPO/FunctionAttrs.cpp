@@ -13,8 +13,10 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/IPO/FunctionAttrs.h"
+#include "IPOOptions.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/SCCIterator.h"
 #include "llvm/ADT/STLExtras.h"
@@ -27,7 +29,6 @@
 #include "llvm/Analysis/CFG.h"
 #include "llvm/Analysis/CGSCCPassManager.h"
 #include "llvm/Analysis/CallGraph.h"
-#include "llvm/Analysis/CallGraphSCCPass.h"
 #include "llvm/Analysis/CaptureTracking.h"
 #include "llvm/Analysis/LazyCallGraph.h"
 #include "llvm/Analysis/MemoryLocation.h"
@@ -53,7 +54,6 @@
 #include "llvm/IR/User.h"
 #include "llvm/IR/Value.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -86,6 +86,7 @@ STATISTIC(NumNoUndefReturn, "Number of function returns marked noundef");
 STATISTIC(NumNoRecurse, "Number of functions marked as norecurse");
 STATISTIC(NumNoUnwind, "Number of functions marked as nounwind");
 STATISTIC(NumNoFree, "Number of functions marked as nofree");
+STATISTIC(NumNoFreeArg, "Number of arguments marked as nofree");
 STATISTIC(NumWillReturn, "Number of functions marked as willreturn");
 STATISTIC(NumNoSync, "Number of functions marked as nosync");
 STATISTIC(NumCold, "Number of functions marked as cold");
@@ -94,23 +95,6 @@ STATISTIC(NumThinLinkNoRecurse,
           "Number of functions marked as norecurse during thinlink");
 STATISTIC(NumThinLinkNoUnwind,
           "Number of functions marked as nounwind during thinlink");
-
-static cl::opt<bool> EnablePoisonArgAttrPropagation(
-    "enable-poison-arg-attr-prop", cl::init(true), cl::Hidden,
-    cl::desc("Try to propagate nonnull and nofpclass argument attributes from "
-             "callsites to caller functions."));
-
-static cl::opt<bool> DisableNoUnwindInference(
-    "disable-nounwind-inference", cl::Hidden,
-    cl::desc("Stop inferring nounwind attribute during function-attrs pass"));
-
-static cl::opt<bool> DisableNoFreeInference(
-    "disable-nofree-inference", cl::Hidden,
-    cl::desc("Stop inferring nofree attribute during function-attrs pass"));
-
-static cl::opt<bool> DisableThinLTOPropagation(
-    "disable-thinlto-funcattrs", cl::init(true), cl::Hidden,
-    cl::desc("Don't propagate function-attrs in thinLTO"));
 
 static void addCapturesStat(CaptureInfo CI) {
   if (capturesNothing(CI))
@@ -207,20 +191,25 @@ checkFunctionMemoryAccess(Function &F, bool ThisBody, AAResults &AAR,
   for (Instruction &I : instructions(F)) {
     // Some instructions can be ignored even if they read or write memory.
     // Detect these now, skipping to the next instruction if one is found.
-    if (auto *Call = dyn_cast<CallBase>(&I)) {
-      // We can optimistically ignore calls to functions in the same SCC, with
-      // two caveats:
-      //  * Calls with operand bundles may have additional effects.
-      //  * Argument memory accesses may imply additional effects depending on
-      //    what the argument location is.
-      if (!Call->hasOperandBundles() && Call->getCalledFunction() &&
-          SCCNodes.count(Call->getCalledFunction())) {
-        // Keep track of which additional locations are accessed if the SCC
-        // turns out to access argmem.
-        addArgLocs(RecursiveArgME, Call, ModRefInfo::ModRef, AAR);
-        continue;
-      }
+    // We can optimistically ignore calls to functions in the same SCC, with
+    // two caveats:
+    //  * Calls with operand bundles may have additional effects.
+    //  * Argument memory accesses may imply additional effects depending on
+    //    what the argument location is.
+    auto *Call = dyn_cast<CallBase>(&I);
+    if (Call && !Call->hasOperandBundles() && Call->getCalledFunction() &&
+        SCCNodes.count(Call->getCalledFunction())) {
+      // Keep track of which additional locations are accessed if the SCC
+      // turns out to access argmem.
+      addArgLocs(RecursiveArgME, Call, ModRefInfo::ModRef, AAR);
+      continue;
+    }
 
+    // Once ME covers OrigME, the returned effects are final.
+    if ((ME & OrigME) == OrigME)
+      continue;
+
+    if (Call) {
       MemoryEffects CallME = AAR.getMemoryEffects(Call);
 
       // If the call doesn't access memory, we're done.
@@ -416,12 +405,12 @@ static FunctionSummary *calculatePrevailingSummary(
 }
 
 bool llvm::thinLTOPropagateFunctionAttrs(
-    ModuleSummaryIndex &Index,
+    const cl::LibraryOptionsContext &LibraryOptions, ModuleSummaryIndex &Index,
     function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
         IsPrevailing) {
   // TODO: implement addNoAliasAttrs once
   // there's more information about the return type in the summary
-  if (DisableThinLTOPropagation)
+  if (!LibraryOptions.get<IPOOptions>().thinlto_funcattrs)
     return false;
 
   DenseMap<ValueInfo, FunctionSummary *> CachedPrevailingSummary;
@@ -659,6 +648,9 @@ ArgumentAccessInfo getArgumentAccessInfo(const Instruction *I,
     auto TypeSize = DL.getTypeStoreSize(Ty);
     if (!TypeSize.isScalable() && Offset) {
       int64_t Size = TypeSize.getFixedValue();
+      // Zero-size types do not access any memory.
+      if (Size == 0)
+        return std::nullopt;
       APInt Low(64, *Offset, true);
       bool Overflow;
       APInt High = Low.sadd_ov(APInt(64, Size, true), Overflow);
@@ -748,9 +740,15 @@ ArgumentAccessInfo getArgumentAccessInfo(const Instruction *I,
         ConstantRangeList AccessRanges;
         Attribute Attr = CB->getParamAttr(ArgNo, Attribute::Initializes);
         ConstantRangeList CBCRL = Attr.getValueAsConstantRangeList();
-        for (ConstantRange &CR : CBCRL)
-          AccessRanges.insert(ConstantRange(CR.getLower() + *ArgUse.Offset,
-                                            CR.getUpper() + *ArgUse.Offset));
+        APInt Offset(64, *ArgUse.Offset, true);
+        for (ConstantRange &CR : CBCRL) {
+          bool LowOverflow, HighOverflow;
+          APInt Low = CR.getLower().sadd_ov(Offset, LowOverflow);
+          APInt High = CR.getUpper().sadd_ov(Offset, HighOverflow);
+          // Skip ranges that overflow signed 64-bit int.
+          if (!LowOverflow && !HighOverflow)
+            AccessRanges.insert(ConstantRange(Low, High));
+        }
         return {Access, AccessRanges};
       }
     }
@@ -761,7 +759,7 @@ ArgumentAccessInfo getArgumentAccessInfo(const Instruction *I,
 
 // Collect the uses of argument "A" in "F".
 ArgumentUsesSummary collectArgumentUsesPerBlock(Argument &A, Function &F) {
-  auto &DL = F.getParent()->getDataLayout();
+  auto &DL = F.getDataLayout();
   unsigned PointerSize =
       DL.getIndexSizeInBits(A.getType()->getPointerAddressSpace());
   ArgumentUsesSummary Result;
@@ -853,10 +851,27 @@ struct GraphTraits<ArgumentGraph *> : public GraphTraits<ArgumentGraphNode *> {
   static ChildIteratorType nodes_end(ArgumentGraph *AG) { return AG->end(); }
 };
 
+struct ArgAccessProperties {
+  bool IsRead = false;
+  bool IsWrite = false;
+  bool IsFree = false;
+
+  static ArgAccessProperties all() { return {true, true, true}; }
+
+  bool hasAll() const { return IsRead && IsWrite && IsFree; }
+
+  ArgAccessProperties &operator|=(const ArgAccessProperties &Other) {
+    IsRead |= Other.IsRead;
+    IsWrite |= Other.IsWrite;
+    IsFree |= Other.IsFree;
+    return *this;
+  }
+};
+
 } // end namespace llvm
 
 /// Returns Attribute::None, Attribute::ReadOnly or Attribute::ReadNone.
-static Attribute::AttrKind
+static ArgAccessProperties
 determinePointerAccessAttrs(Argument *A,
                             const SmallPtrSet<Argument *, 8> &SCCNodes) {
   SmallVector<Use *, 32> Worklist;
@@ -864,10 +879,9 @@ determinePointerAccessAttrs(Argument *A,
 
   // inalloca arguments are always clobbered by the call.
   if (A->hasInAllocaAttr() || A->hasPreallocatedAttr())
-    return Attribute::None;
+    return ArgAccessProperties::all();
 
-  bool IsRead = false;
-  bool IsWrite = false;
+  ArgAccessProperties Props;
 
   for (Use &U : A->uses()) {
     Visited.insert(&U);
@@ -875,127 +889,82 @@ determinePointerAccessAttrs(Argument *A,
   }
 
   while (!Worklist.empty()) {
-    if (IsWrite && IsRead)
+    if (Props.hasAll())
       // No point in searching further..
-      return Attribute::None;
+      return Props;
 
     Use *U = Worklist.pop_back_val();
     Instruction *I = cast<Instruction>(U->getUser());
+    if (isa<ReturnInst>(I))
+      continue;
 
-    switch (I->getOpcode()) {
-    case Instruction::BitCast:
-    case Instruction::GetElementPtr:
-    case Instruction::PHI:
-    case Instruction::Select:
-    case Instruction::AddrSpaceCast:
-      // The original value is not read/written via this if the new value isn't.
+    UseCaptureInfo Info = DetermineUseCaptureKind(*U, A);
+
+    // FIXME: This should really be part of CaptureTracking, but keep it here
+    // for now due to interference with isEscapeSource().
+    if (auto *CB = dyn_cast<CallBase>(I))
+      if (CB->onlyReadsMemory())
+        Info.UseCC &= CaptureComponents::Address;
+
+    if (capturesAnyProvenance(Info.UseCC)) {
+      // Handle indirect access via captured provenance.
+      if (!capturesReadProvenanceOnly(Info.UseCC))
+        return ArgAccessProperties::all();
+      Props.IsRead = true;
+    }
+
+    if (capturesAnyProvenance(Info.ResultCC)) {
       for (Use &UU : I->uses())
         if (Visited.insert(&UU).second)
           Worklist.push_back(&UU);
-      break;
+    }
 
-    case Instruction::Call:
-    case Instruction::Invoke: {
-      CallBase &CB = cast<CallBase>(*I);
-      if (CB.isCallee(U)) {
-        IsRead = true;
-        // Note that indirect calls do not capture, see comment in
-        // CaptureTracking for context
+    if (auto *CB = dyn_cast<CallBase>(I)) {
+      if (CB->isCallee(U)) {
+        Props.IsRead = true;
         continue;
       }
 
       // Given we've explicitly handled the callee operand above, what's left
       // must be a data operand (e.g. argument or operand bundle)
-      const unsigned UseIndex = CB.getDataOperandNo(U);
+      const unsigned UseIndex = CB->getDataOperandNo(U);
 
-      // Some intrinsics (for instance ptrmask) do not capture their results,
-      // but return results thas alias their pointer argument, and thus should
-      // be handled like GEP or addrspacecast above.
-      if (isIntrinsicReturningPointerAliasingArgumentWithoutCapturing(
-              &CB, /*MustPreserveOffset=*/false)) {
-        for (Use &UU : CB.uses())
-          if (Visited.insert(&UU).second)
-            Worklist.push_back(&UU);
-      } else if (capturesAnyProvenance(CB.getCaptureInfo(UseIndex))) {
-        if (!CB.onlyReadsMemory())
-          // If the callee can save a copy into other memory, then simply
-          // scanning uses of the call is insufficient.  We have no way
-          // of tracking copies of the pointer through memory to see
-          // if a reloaded copy is written to, thus we must give up.
-          return Attribute::None;
-        // Push users for processing once we finish this one
-        if (!I->getType()->isVoidTy())
-          for (Use &UU : I->uses())
-            if (Visited.insert(&UU).second)
-              Worklist.push_back(&UU);
-      }
-
-      ModRefInfo ArgMR = CB.getMemoryEffects().getModRef(IRMemLocation::ArgMem);
+      ModRefInfo ArgMR =
+          CB->getMemoryEffects().getModRef(IRMemLocation::ArgMem);
       if (isNoModRef(ArgMR))
         continue;
 
-      if (Function *F = CB.getCalledFunction())
-        if (CB.isArgOperand(U) && UseIndex < F->arg_size() &&
+      if (Function *F = CB->getCalledFunction())
+        if (CB->isArgOperand(U) && UseIndex < F->arg_size() &&
             SCCNodes.count(F->getArg(UseIndex)))
           // This is an argument which is part of the speculative SCC.  Note
           // that only operands corresponding to formal arguments of the callee
           // can participate in the speculation.
-          break;
+          continue;
 
       // The accessors used on call site here do the right thing for calls and
       // invokes with operand bundles.
-      if (CB.doesNotAccessMemory(UseIndex)) {
-        /* nop */
-      } else if (!isModSet(ArgMR) || CB.onlyReadsMemory(UseIndex)) {
-        IsRead = true;
-      } else if (!isRefSet(ArgMR) ||
-                 CB.dataOperandHasImpliedAttr(UseIndex, Attribute::WriteOnly)) {
-        IsWrite = true;
-      } else {
-        return Attribute::None;
+      if (isRefSet(ArgMR) && !CB->onlyWritesMemory(UseIndex))
+        Props.IsRead = true;
+      if (isModSet(ArgMR) && !CB->onlyReadsMemory(UseIndex)) {
+        Props.IsWrite = true;
+        if (CB->isArgOperand(U) && !CB->hasFnAttr(Attribute::NoFree) &&
+            !CB->paramHasAttr(UseIndex, Attribute::NoFree) &&
+            !CB->paramHasAttr(UseIndex, Attribute::NoFreeObj))
+          Props.IsFree = true;
       }
-      break;
-    }
+    } else {
+      // Ignore value operand for stores.
+      if (isa<StoreInst>(I) &&
+          StoreInst::getPointerOperandIndex() != U->getOperandNo())
+        continue;
 
-    case Instruction::Load:
-      // Volatile and ordered atomic accesses are modelled as reading and
-      // writing the location.
-      if (!cast<LoadInst>(I)->isUnordered())
-        return Attribute::None;
-
-      IsRead = true;
-      break;
-
-    case Instruction::Store:
-      if (cast<StoreInst>(I)->getValueOperand() == *U)
-        // untrackable capture
-        return Attribute::None;
-
-      // Volatile and ordered atomic accesses are modelled as reading and
-      // writing the location.
-      if (!cast<StoreInst>(I)->isUnordered())
-        return Attribute::None;
-
-      IsWrite = true;
-      break;
-
-    case Instruction::ICmp:
-    case Instruction::Ret:
-      break;
-
-    default:
-      return Attribute::None;
+      Props.IsRead |= I->mayReadFromMemory();
+      Props.IsWrite |= I->mayWriteToMemory();
     }
   }
 
-  if (IsWrite && IsRead)
-    return Attribute::None;
-  else if (IsRead)
-    return Attribute::ReadOnly;
-  else if (IsWrite)
-    return Attribute::WriteOnly;
-  else
-    return Attribute::ReadNone;
+  return Props;
 }
 
 /// Deduce returned attributes for the SCC.
@@ -1048,8 +1017,8 @@ static void addArgumentReturnedAttrs(const SCCNodeSet &SCCNodes,
 /// try to propagate attributes from the callsite's arguments to the parent's
 /// arguments. This may be important because inlining can cause information loss
 /// when attribute knowledge disappears with the inlined call.
-static bool addArgumentAttrsFromCallsites(Function &F) {
-  if (!EnablePoisonArgAttrPropagation)
+static bool addArgumentAttrsFromCallsites(const IPOOptions &Opts, Function &F) {
+  if (!Opts.enable_poison_arg_attr_prop)
     return false;
 
   bool Changed = false;
@@ -1100,15 +1069,31 @@ static bool addArgumentAttrsFromCallsites(Function &F) {
   return Changed;
 }
 
-static bool addAccessAttr(Argument *A, Attribute::AttrKind R) {
-  assert((R == Attribute::ReadOnly || R == Attribute::ReadNone ||
-          R == Attribute::WriteOnly)
-         && "Must be an access attribute.");
+static bool addAccessAttrs(Argument *A, ArgAccessProperties Props) {
   assert(A && "Argument must not be null.");
 
+  bool Changed = false;
+  if (!Props.IsFree && !A->hasAttribute(Attribute::NoFree) &&
+      !A->hasAttribute(Attribute::NoFreeObj)) {
+    ++NumNoFreeArg;
+    A->addAttr(Attribute::NoFree);
+    Changed = true;
+  }
+
+  if (Props.IsRead && Props.IsWrite)
+    return Changed;
+
+  Attribute::AttrKind Attr;
+  if (Props.IsRead)
+    Attr = Attribute::ReadOnly;
+  else if (Props.IsWrite)
+    Attr = Attribute::WriteOnly;
+  else
+    Attr = Attribute::ReadNone;
+
   // If the argument already has the attribute, nothing needs to be done.
-  if (A->hasAttribute(R))
-      return false;
+  if (A->hasAttribute(Attr))
+    return false;
 
   // Otherwise, remove potentially conflicting attribute, add the new one,
   // and update statistics.
@@ -1116,16 +1101,35 @@ static bool addAccessAttr(Argument *A, Attribute::AttrKind R) {
   A->removeAttr(Attribute::ReadOnly);
   A->removeAttr(Attribute::ReadNone);
   // Remove conflicting writable attribute.
-  if (R == Attribute::ReadNone || R == Attribute::ReadOnly)
+  if (Attr == Attribute::ReadNone || Attr == Attribute::ReadOnly)
     A->removeAttr(Attribute::Writable);
-  A->addAttr(R);
-  if (R == Attribute::ReadOnly)
+  A->addAttr(Attr);
+  if (Attr == Attribute::ReadOnly)
     ++NumReadOnlyArg;
-  else if (R == Attribute::WriteOnly)
+  else if (Attr == Attribute::WriteOnly)
     ++NumWriteOnlyArg;
   else
     ++NumReadNoneArg;
   return true;
+}
+
+/// Return true if a block without successors is reachable from \p EntryBB
+/// without passing through a block that writes the argument. Nothing is
+/// initialized on such a path.
+static bool canExitWithoutWrites(const BasicBlock &EntryBB,
+                                 const ArgumentUsesSummary &ArgumentUses) {
+  const auto &UsesPerBlock = ArgumentUses.UsesPerBlock;
+  for (auto It = df_begin(&EntryBB), End = df_end(&EntryBB); It != End;) {
+    auto UPB = UsesPerBlock.find(*It);
+    if (UPB != UsesPerBlock.end() && UPB->second.HasWrites) {
+      It.skipChildren();
+      continue;
+    }
+    if (succ_empty(*It))
+      return true;
+    ++It;
+  }
+  return false;
 }
 
 static bool inferInitializes(Argument &A, Function &F) {
@@ -1212,6 +1216,11 @@ static bool inferInitializes(Argument &A, Function &F) {
     if (EntryCRL.empty())
       return false;
   } else {
+    // Computing the initialized ranges of every block is expensive, and they
+    // are empty for the entry block if a path from it avoids all writes.
+    if (canExitWithoutWrites(EntryBB, ArgumentUses))
+      return false;
+
     // Now we have to go through CFG to get the initialized argument ranges
     // across blocks. With dominance and post-dominance, the initialized ranges
     // by a block include both accesses inside this block and accesses in its
@@ -1248,7 +1257,7 @@ static bool inferInitializes(Argument &A, Function &F) {
 }
 
 /// Deduce nocapture attributes for the SCC.
-static void addArgumentAttrs(const SCCNodeSet &SCCNodes,
+static void addArgumentAttrs(const IPOOptions &Opts, const SCCNodeSet &SCCNodes,
                              SmallPtrSet<Function *, 8> &Changed,
                              bool SkipInitializes) {
   ArgumentGraph AG;
@@ -1256,10 +1265,7 @@ static void addArgumentAttrs(const SCCNodeSet &SCCNodes,
   auto DetermineAccessAttrsForSingleton = [](Argument *A) {
     SmallPtrSet<Argument *, 8> Self;
     Self.insert(A);
-    Attribute::AttrKind R = determinePointerAccessAttrs(A, Self);
-    if (R != Attribute::None)
-      return addAccessAttr(A, R);
-    return false;
+    return addAccessAttrs(A, determinePointerAccessAttrs(A, Self));
   };
 
   // Check each function in turn, determining which pointer arguments are not
@@ -1271,7 +1277,7 @@ static void addArgumentAttrs(const SCCNodeSet &SCCNodes,
     if (!F->hasExactDefinition())
       continue;
 
-    if (addArgumentAttrsFromCallsites(*F))
+    if (addArgumentAttrsFromCallsites(Opts, *F))
       Changed.insert(F);
 
     // Functions that are readonly (or readnone) and nounwind and don't return
@@ -1384,7 +1390,6 @@ static void addArgumentAttrs(const SCCNodeSet &SCCNodes,
           CC |= Use->CC;
         else
           CC |= CaptureComponents(A->getAttributes().getCaptureInfo());
-        break;
       }
       if (capturesAll(CC))
         break;
@@ -1424,29 +1429,18 @@ static void addArgumentAttrs(const SCCNodeSet &SCCNodes,
     // Also, a readonly/readnone pointer may be returned, but returning a
     // pointer is capturing it.
 
-    auto meetAccessAttr = [](Attribute::AttrKind A, Attribute::AttrKind B) {
-      if (A == B)
-        return A;
-      if (A == Attribute::ReadNone)
-        return B;
-      if (B == Attribute::ReadNone)
-        return A;
-      return Attribute::None;
-    };
-
-    Attribute::AttrKind AccessAttr = Attribute::ReadNone;
+    ArgAccessProperties Props;
     for (ArgumentGraphNode *N : ArgumentSCC) {
       Argument *A = N->Definition;
-      Attribute::AttrKind K = determinePointerAccessAttrs(A, ArgumentSCCNodes);
-      AccessAttr = meetAccessAttr(AccessAttr, K);
-      if (AccessAttr == Attribute::None)
+      Props |= determinePointerAccessAttrs(A, ArgumentSCCNodes);
+      if (Props.hasAll())
         break;
     }
 
-    if (AccessAttr != Attribute::None) {
+    if (!Props.hasAll()) {
       for (ArgumentGraphNode *N : ArgumentSCC) {
         Argument *A = N->Definition;
-        if (addAccessAttr(A, AccessAttr))
+        if (addAccessAttrs(A, Props))
           Changed.insert(A->getParent());
       }
     }
@@ -1512,7 +1506,11 @@ static bool isFunctionMallocLike(Function *F, const SCCNodeSet &SCCNodes) {
         return false; // Did not come from an allocation.
       }
 
-    if (PointerMayBeCaptured(RetVal, /*ReturnCaptures=*/false))
+    // Only capturing the provenance of the result prevents it from being
+    // noalias.
+    if (capturesAnything(
+            PointerMayBeCaptured(RetVal, CaptureComponents::Provenance)
+                .WithoutRet))
       return false;
   }
 
@@ -1731,7 +1729,8 @@ static void addNoUndefAttrs(const SCCNodeSet &SCCNodes,
               return false;
 
             if (MaybeAlign Align = Attrs.getRetAlignment())
-              if (RetVal->getPointerAlignment(DL) < *Align)
+              if (!RetVal->getType()->isPointerTy() ||
+                  RetVal->getPointerAlignment(DL) < *Align)
                 return false;
 
             Attribute Attr = Attrs.getRetAttr(Attribute::Range);
@@ -1743,7 +1742,8 @@ static void addNoUndefAttrs(const SCCNodeSet &SCCNodes,
 
             FPClassTest AttrFPClass = Attrs.getRetNoFPClass();
             if (AttrFPClass != fcNone) {
-              KnownFPClass ComputedFPClass = computeKnownFPClass(RetVal, DL);
+              KnownFPClass ComputedFPClass =
+                  computeKnownFPClass(RetVal, fcAllFlags, DL);
               if (!ComputedFPClass.isKnownNever(AttrFPClass))
                 return false;
             }
@@ -1980,11 +1980,12 @@ static void inferConvergent(const SCCNodeSet &SCCNodes,
 /// instruction for compliance to the attribute assumptions.
 ///
 /// Returns true if any changes to function attributes were made.
-static void inferAttrsFromFunctionBodies(const SCCNodeSet &SCCNodes,
+static void inferAttrsFromFunctionBodies(const IPOOptions &Opts,
+                                         const SCCNodeSet &SCCNodes,
                                          SmallPtrSet<Function *, 8> &Changed) {
   AttributeInferer AI;
 
-  if (!DisableNoUnwindInference)
+  if (Opts.nounwind_inference)
     // Request to infer nounwind attribute for all the functions in the SCC if
     // every callsite within the SCC is not throwing (except for calls to
     // functions within the SCC). Note that nounwind attribute suffers from
@@ -2006,7 +2007,7 @@ static void inferAttrsFromFunctionBodies(const SCCNodeSet &SCCNodes,
         },
         /* RequiresExactDefinition= */ true});
 
-  if (!DisableNoFreeInference)
+  if (Opts.nofree_inference)
     // Request to infer nofree attribute for all the functions in the SCC if
     // every callsite within the SCC does not directly or indirectly free
     // memory (except for calls to functions within the SCC). Note that nofree
@@ -2245,18 +2246,19 @@ deriveAttrsInPostOrder(ArrayRef<Function *> Functions, AARGetterT &&AARGetter,
   if (Nodes.SCCNodes.empty())
     return {};
 
+  const IPOOptions &Opts = getIPOOptions(*Nodes.SCCNodes.front());
   SmallPtrSet<Function *, 8> Changed;
   if (ArgAttrsOnly) {
     // ArgAttrsOnly means to only infer attributes that may aid optimizations
     // on the *current* function. "initializes" attribute is to aid
     // optimizations (like DSE) on the callers, so skip "initializes" here.
-    addArgumentAttrs(Nodes.SCCNodes, Changed, /*SkipInitializes=*/true);
+    addArgumentAttrs(Opts, Nodes.SCCNodes, Changed, /*SkipInitializes=*/true);
     return Changed;
   }
 
   addArgumentReturnedAttrs(Nodes.SCCNodes, Changed);
   addMemoryAttrs(Nodes.SCCNodes, AARGetter, Changed);
-  addArgumentAttrs(Nodes.SCCNodes, Changed, /*SkipInitializes=*/false);
+  addArgumentAttrs(Opts, Nodes.SCCNodes, Changed, /*SkipInitializes=*/false);
   inferConvergent(Nodes.SCCNodes, Changed);
   addNoReturnAttrs(Nodes.SCCNodes, Changed);
   addColdAttrs(Nodes.SCCNodes, Changed);
@@ -2264,7 +2266,7 @@ deriveAttrsInPostOrder(ArrayRef<Function *> Functions, AARGetterT &&AARGetter,
   addNoUndefAttrs(Nodes.SCCNodes, Changed);
   addNoAliasAttrs(Nodes.SCCNodes, Changed);
   addNonNullAttrs(Nodes.SCCNodes, Changed);
-  inferAttrsFromFunctionBodies(Nodes.SCCNodes, Changed);
+  inferAttrsFromFunctionBodies(Opts, Nodes.SCCNodes, Changed);
   addNoRecurseAttrs(Nodes.SCCNodes, Changed);
 
   // Finally, infer the maximal set of attributes from the ones we've inferred
@@ -2277,6 +2279,26 @@ deriveAttrsInPostOrder(ArrayRef<Function *> Functions, AARGetterT &&AARGetter,
         Changed.insert(F);
 
   return Changed;
+}
+
+/// Invalidate analyses for a function with modified attributes, so that we
+/// don't have to invalidate all analyses for all functions.
+static void invalidateChangedFunction(FunctionAnalysisManager &FAM,
+                                      Function &Changed) {
+  PreservedAnalyses FuncPA;
+  // We haven't changed the CFG for modified functions.
+  FuncPA.preserveSet<CFGAnalyses>();
+  FAM.invalidate(Changed, FuncPA);
+  // Also invalidate any direct callers of changed functions since analyses
+  // may care about attributes of direct callees. For example, MemorySSA cares
+  // about whether or not a call's callee modifies memory and queries that
+  // through function attributes.
+  for (auto *U : Changed.users()) {
+    if (auto *Call = dyn_cast<CallBase>(U)) {
+      if (Call->getCalledOperand() == &Changed)
+        FAM.invalidate(*Call->getFunction(), FuncPA);
+    }
+  }
 }
 
 PreservedAnalyses PostOrderFunctionAttrsPass::run(LazyCallGraph::SCC &C,
@@ -2312,24 +2334,8 @@ PreservedAnalyses PostOrderFunctionAttrsPass::run(LazyCallGraph::SCC &C,
   if (ChangedFunctions.empty())
     return PreservedAnalyses::all();
 
-  // Invalidate analyses for modified functions so that we don't have to
-  // invalidate all analyses for all functions in this SCC.
-  PreservedAnalyses FuncPA;
-  // We haven't changed the CFG for modified functions.
-  FuncPA.preserveSet<CFGAnalyses>();
-  for (Function *Changed : ChangedFunctions) {
-    FAM.invalidate(*Changed, FuncPA);
-    // Also invalidate any direct callers of changed functions since analyses
-    // may care about attributes of direct callees. For example, MemorySSA cares
-    // about whether or not a call's callee modifies memory and queries that
-    // through function attributes.
-    for (auto *U : Changed->users()) {
-      if (auto *Call = dyn_cast<CallBase>(U)) {
-        if (Call->getCalledOperand() == Changed)
-          FAM.invalidate(*Call->getFunction(), FuncPA);
-      }
-    }
-  }
+  for (Function *Changed : ChangedFunctions)
+    invalidateChangedFunction(FAM, *Changed);
 
   PreservedAnalyses PA;
   // We have not added or removed functions.
@@ -2345,16 +2351,6 @@ void PostOrderFunctionAttrsPass::printPipeline(
       OS, MapClassName2PassName);
   if (SkipNonRecursive)
     OS << "<skip-non-recursive-function-attrs>";
-}
-
-template <typename AARGetterT>
-static bool runImpl(CallGraphSCC &SCC, AARGetterT AARGetter) {
-  SmallVector<Function *, 8> Functions;
-  for (CallGraphNode *I : SCC) {
-    Functions.push_back(I->getFunction());
-  }
-
-  return !deriveAttrsInPostOrder(Functions, AARGetter).empty();
 }
 
 static bool addNoRecurseAttrsTopDown(Function &F) {
@@ -2394,9 +2390,12 @@ static bool addNoFPClassAttrsTopDown(Function &F) {
   FPClassTest RetNoFPClass = fcAllFlags;
 
   bool Changed = false;
-  for (User *U : F.users()) {
-    auto *CB = dyn_cast<CallBase>(U);
-    if (!CB || CB->getCalledFunction() != &F)
+  for (Use &U : F.uses()) {
+    // Every use must be the callee of a direct call with F's type. Any other
+    // use, including passing F as an argument of a direct call to F, lets F
+    // escape and be called with arguments these call sites do not show.
+    auto *CB = dyn_cast<CallBase>(U.getUser());
+    if (!CB || !CB->isCallee(&U) || CB->getCalledFunction() != &F)
       return false;
 
     RetNoFPClass &= CB->getRetNoFPClass();
@@ -2436,7 +2435,8 @@ static bool addNoFPClassAttrsTopDown(Function &F) {
   return Changed;
 }
 
-static bool deduceFunctionAttributeInRPO(Module &M, LazyCallGraph &CG) {
+static bool deduceFunctionAttributeInRPO(Module &M, LazyCallGraph &CG,
+                                         FunctionAnalysisManager &FAM) {
   // We only have a post-order SCC traversal (because SCCs are inherently
   // discovered in post-order), so we accumulate them in a vector and then walk
   // it in reverse. This is simpler than using the RPO iterator infrastructure
@@ -2458,8 +2458,12 @@ static bool deduceFunctionAttributeInRPO(Module &M, LazyCallGraph &CG) {
   }
   bool Changed = false;
   for (auto *F : llvm::reverse(Worklist)) {
-    Changed |= addNoRecurseAttrsTopDown(*F);
-    Changed |= addNoFPClassAttrsTopDown(*F);
+    bool FChanged = addNoRecurseAttrsTopDown(*F);
+    FChanged |= addNoFPClassAttrsTopDown(*F);
+    if (FChanged) {
+      invalidateChangedFunction(FAM, *F);
+      Changed = true;
+    }
   }
 
   return Changed;
@@ -2469,11 +2473,16 @@ PreservedAnalyses
 ReversePostOrderFunctionAttrsPass::run(Module &M, ModuleAnalysisManager &AM) {
   auto &CG = AM.getResult<LazyCallGraphAnalysis>(M);
 
-  if (!deduceFunctionAttributeInRPO(M, CG))
+  FunctionAnalysisManager &FAM =
+      AM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
+
+  if (!deduceFunctionAttributeInRPO(M, CG, FAM))
     return PreservedAnalyses::all();
 
   PreservedAnalyses PA;
   PA.preserve<LazyCallGraphAnalysis>();
+  PA.preserve<FunctionAnalysisManagerModuleProxy>();
+  PA.preserveSet<AllAnalysesOn<Function>>();
   return PA;
 }
 
@@ -2499,6 +2508,8 @@ PreservedAnalyses NoRecurseLTOInferencePass::run(Module &M,
   // module.
   bool Changed = false;
   LazyCallGraph &CG = MAM.getResult<LazyCallGraphAnalysis>(M);
+  FunctionAnalysisManager &FAM =
+      MAM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
   CG.buildRefSCCs();
 
   for (LazyCallGraph::RefSCC &RC : CG.postorder_ref_sccs()) {
@@ -2524,14 +2535,17 @@ PreservedAnalyses NoRecurseLTOInferencePass::run(Module &M,
     if (!mayHaveRecursiveCallee(F, AnyFunctionsAddressIsTaken)) {
       F.setDoesNotRecurse();
       ++NumNoRecurse;
+      invalidateChangedFunction(FAM, F);
       Changed = true;
     }
   }
 
+  if (!Changed)
+    return PreservedAnalyses::all();
+
   PreservedAnalyses PA;
-  if (Changed)
-    PA.preserve<LazyCallGraphAnalysis>();
-  else
-    PA = PreservedAnalyses::all();
+  PA.preserve<LazyCallGraphAnalysis>();
+  PA.preserve<FunctionAnalysisManagerModuleProxy>();
+  PA.preserveSet<AllAnalysesOn<Function>>();
   return PA;
 }

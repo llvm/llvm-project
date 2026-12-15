@@ -27,7 +27,6 @@
 
 namespace llvm {
 
-class MCAsmInfo;
 class MCAssembler;
 class MCContext;
 class MCExpr;
@@ -36,8 +35,6 @@ class MCObjectStreamer;
 class MCSymbol;
 class MCSection;
 class MCSubtargetInfo;
-class raw_ostream;
-class Triple;
 
 // Represents a contiguous piece of code or data within a section. Its size is
 // determined by MCAssembler::layout. All subclasses must have trivial
@@ -545,6 +542,10 @@ class MCBoundaryAlignFragment : public MCFragment {
   /// is not meaningful before that.
   uint64_t Size = 0;
 
+  /// If true, align the last instruction in the fragment to the end of the
+  /// fragment.
+  bool AlignToEnd = false;
+
 public:
   MCBoundaryAlignFragment(Align AlignBoundary, const MCSubtargetInfo &STI)
       : MCFragment(FT_BoundaryAlign), AlignBoundary(AlignBoundary) {
@@ -556,6 +557,9 @@ public:
 
   Align getAlignment() const { return AlignBoundary; }
   void setAlignment(Align Value) { AlignBoundary = Value; }
+
+  bool isAlignToEnd() const { return AlignToEnd; }
+  void setAlignToEnd(bool Value) { AlignToEnd = Value; }
 
   const MCFragment *getLastFragment() const { return LastFragment; }
   void setLastFragment(const MCFragment *F) {
@@ -679,6 +683,13 @@ public:
   MCFragment &getDummyFragment() { return DummyFragment; }
 
   FragList *curFragList() const { return CurFragList; }
+
+  // Return the highest subsection number in use. Subsections is sorted, so
+  // this is also the last subsection in layout order. After layout, all
+  // subsections are merged into subsection 0.
+  unsigned getLastSubsection() const {
+    return Subsections.empty() ? 0 : Subsections.back().first;
+  }
   iterator begin() const { return iterator(CurFragList->Head); }
   iterator end() const { return {}; }
 

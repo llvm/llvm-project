@@ -866,7 +866,7 @@ void GenericTaintChecker::checkBeginFunction(CheckerContext &C) const {
   if (auto N = ArgcSVal.getAs<NonLoc>()) {
     ConstraintManager &CM = C.getConstraintManager();
     // The upper bound is the ARG_MAX on an arbitrary Linux
-    // to model that is is typically smaller than INT_MAX.
+    // to model that is typically smaller than INT_MAX.
     State = CM.assumeInclusiveRange(State, *N, llvm::APSInt::getUnsigned(1),
                                     llvm::APSInt::getUnsigned(2097152), true);
   }
@@ -900,16 +900,16 @@ void GenericTaintChecker::checkBeginFunction(CheckerContext &C) const {
           return "";
         std::string Message = "";
         if (BR.isInteresting(ArgvSVal))
-          Message += "'" + ArgvName.str() + "'";
+          Message += ("'" + ArgvName + "'").str();
         if (BR.isInteresting(ArgcSVal)) {
-          if (Message.size() > 0)
+          if (!Message.empty())
             Message += ", ";
-          Message += "'" + ArgcName.str() + "'";
+          Message += ("'" + ArgcName + "'").str();
         }
         if (BR.isInteresting(EnvpSVal)) {
-          if (Message.size() > 0)
+          if (!Message.empty())
             Message += ", ";
-          Message += "'" + EnvpName.str() + "'";
+          Message += ("'" + EnvpName + "'").str();
         }
         return "Taint originated in " + Message;
       });

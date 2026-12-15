@@ -46,11 +46,10 @@
 #include "llvm/DebugInfo/PDB/Native/NativeSession.h"
 #include "llvm/DebugInfo/PDB/Native/PDBFile.h"
 #include "llvm/DebugInfo/PDB/Native/PublicsStream.h"
-#include "llvm/DebugInfo/PDB/Native/RawError.h"
 #include "llvm/DebugInfo/PDB/Native/SymbolStream.h"
-#include "llvm/DebugInfo/PDB/Native/TpiHashing.h"
 #include "llvm/DebugInfo/PDB/Native/TpiStream.h"
 #include "llvm/Object/COFF.h"
+#include "llvm/Object/WindowsMachineFlag.h"
 #include "llvm/Support/BinaryStreamReader.h"
 #include "llvm/Support/FormatAdapters.h"
 #include "llvm/Support/FormatVariadic.h"
@@ -96,6 +95,12 @@ Error DumpOutputStyle::dump() {
 
   if (opts::dump::DumpStreams) {
     if (auto EC = dumpStreamSummary())
+      return EC;
+    P.NewLine();
+  }
+
+  if (opts::dump::DumpDXContainer) {
+    if (auto EC = dumpDXContainer())
       return EC;
     P.NewLine();
   }
@@ -162,6 +167,11 @@ Error DumpOutputStyle::dump() {
 
   if (opts::dump::DumpFpo) {
     if (auto EC = dumpFpo())
+      return EC;
+  }
+
+  if (opts::dump::DumpFixups) {
+    if (auto EC = dumpFixups())
       return EC;
   }
 
@@ -497,15 +507,21 @@ Error DumpOutputStyle::dumpModules() {
                      Desc.getModuleStreamIndex(), Desc.getNumberOfFiles(),
                      Desc.hasECInfo());
 
-        auto PdbPathOrErr = Stream.getECName(Desc.getPdbFilePathNameIndex());
-        if (!PdbPathOrErr)
-          return PdbPathOrErr.takeError();
-        StringRef PdbFilePath = *PdbPathOrErr;
+        StringRef PdbFilePath;
+        if (Desc.getPdbFilePathNameIndex()) {
+          auto PdbPathOrErr = Stream.getECName(Desc.getPdbFilePathNameIndex());
+          if (!PdbPathOrErr)
+            return PdbPathOrErr.takeError();
+          PdbFilePath = *PdbPathOrErr;
+        }
 
-        auto SrcPathOrErr = Stream.getECName(Desc.getSourceFileNameIndex());
-        if (!SrcPathOrErr)
-          return SrcPathOrErr.takeError();
-        StringRef SrcFilePath = *SrcPathOrErr;
+        StringRef SrcFilePath;
+        if (Desc.getSourceFileNameIndex()) {
+          auto SrcPathOrErr = Stream.getECName(Desc.getSourceFileNameIndex());
+          if (!SrcPathOrErr)
+            return SrcPathOrErr.takeError();
+          SrcFilePath = *SrcPathOrErr;
+        }
 
         P.formatLine("pdb file ni: {0} `{1}`, src file ni: {2} `{3}`",
                      Desc.getPdbFilePathNameIndex(), PdbFilePath,
@@ -1057,6 +1073,95 @@ Error DumpOutputStyle::dumpFpo() {
   return Error::success();
 }
 
+Error DumpOutputStyle::dumpFixups() {
+  printHeader(P, "Fixup Data");
+  if (!File.isPdb()) {
+    printStreamNotValidForObj();
+    return Error::success();
+  }
+  PDBFile &PdbFile = getPdb();
+  if (!PdbFile.hasPDBDbiStream()) {
+    printStreamNotPresent("DBI");
+    return Error::success();
+  }
+
+  auto Dbi = PdbFile.getPDBDbiStream();
+  if (!Dbi)
+    return Dbi.takeError();
+  uint32_t SI = Dbi->getDebugStreamIndex(DbgHeaderType::Fixup);
+  if (SI == kInvalidStreamIndex) {
+    printStreamNotPresent("Fixup");
+    return Error::success();
+  }
+  auto Stream = PdbFile.safelyCreateIndexedStream(SI);
+  if (!Stream)
+    return Stream.takeError();
+  if ((*Stream)->getLength() % sizeof(FixupRecord) != 0)
+    return make_error<StringError>(
+        "Fixup stream size is not a multiple of the PEFIXUP record size",
+        inconvertibleErrorCode());
+
+  uint32_t NumRecords = (*Stream)->getLength() / sizeof(FixupRecord);
+  FixedStreamArray<FixupRecord> Records;
+  BinaryStreamReader Reader(**Stream);
+  if (Error E = Reader.readArray(Records, NumRecords))
+    return E;
+
+  std::unique_ptr<MappedBlockStream> HdrStream;
+  ArrayRef<object::coff_section> Headers;
+  if (Dbi->getDebugStreamIndex(DbgHeaderType::SectionHdr) !=
+      kInvalidStreamIndex) {
+    auto ExpectedHeaders =
+        loadSectionHeaders(PdbFile, DbgHeaderType::SectionHdr);
+    if (!ExpectedHeaders)
+      return ExpectedHeaders.takeError();
+    std::tie(HdrStream, Headers) = std::move(*ExpectedHeaders);
+  }
+  auto sectionForRVA = [&](uint32_t Rva) -> StringRef {
+    for (const auto &H : Headers)
+      if (Rva >= H.VirtualAddress && Rva - H.VirtualAddress < H.VirtualSize)
+        return StringRef(H.Name, strnlen(H.Name, sizeof(H.Name)));
+    return "?";
+  };
+
+  auto Machine = static_cast<COFF::MachineTypes>(Dbi->getMachineType());
+  Triple::ArchType Arch = getMachineArchType(Machine);
+  bool IsHybrid = COFF::isArm64EC(Machine);
+  P.formatLine("Records: {0}", NumRecords);
+  P.printLine("    RVA    | Source       | TargetRVA  | Target       "
+              "| Type                  | Flags  | Tag");
+  for (const FixupRecord &R : Records) {
+    uint16_t Flags = R.Flags;
+    Triple::ArchType RelocArch =
+        IsHybrid && (Flags & FixupRecord::Guest) ? Triple::x86_64 : Arch;
+    StringRef TypeName = object::getCOFFRelocationTypeName(RelocArch, R.Type);
+    std::string TypeNumber;
+    if (!TypeName.consume_front("IMAGE_REL_")) {
+      TypeNumber = utostr(R.Type);
+      TypeName = TypeNumber;
+    }
+
+    SmallString<32> Tag;
+    if (Flags & FixupRecord::Function)
+      Tag += "FUNCTION ";
+    if (Flags & FixupRecord::Code)
+      Tag += "CODE ";
+    if (Flags & FixupRecord::TLS)
+      Tag += "TLS ";
+    if (Flags & FixupRecord::Guest)
+      Tag += "GUEST ";
+    if (Tag.empty())
+      Tag = "DATA";
+    else
+      Tag.pop_back();
+    P.formatLine(
+        " {0:X-8} | {1,-12} | {2:X-8}  | {3,-12} | {4,-21} | 0x{5:X-4} | {6}",
+        uint32_t(R.Rva), sectionForRVA(R.Rva), uint32_t(R.RvaTarget),
+        sectionForRVA(R.RvaTarget), TypeName, Flags, StringRef(Tag));
+  }
+  return Error::success();
+}
+
 Error DumpOutputStyle::dumpStringTableFromPdb() {
   AutoIndent Indent(P);
   auto IS = getPdb().getStringTable();
@@ -1565,7 +1670,6 @@ Error DumpOutputStyle::dumpGSIRecords() {
   Pipeline.addCallbackToPipeline(Dumper);
   CVSymbolVisitor Visitor(Pipeline);
 
-  BinaryStreamRef SymStream = Records.getSymbolArray().getUnderlyingStream();
   if (auto E = Visitor.visitSymbolStream(Records.getSymbolArray(), 0))
     return E;
   return Error::success();
@@ -1893,6 +1997,42 @@ Error DumpOutputStyle::dumpSectionMap() {
                      P.getIndentLevel() + 13,
                      static_cast<OMFSegDescFlags>(uint16_t(M.Flags))));
     ++I;
+  }
+  return Error::success();
+}
+
+Error DumpOutputStyle::dumpDXContainer() {
+  printHeader(P, "DirectX Container");
+  if (File.isObj()) {
+    printStreamNotValidForObj();
+    return Error::success();
+  }
+
+  AutoIndent Indent(P);
+  auto Dxc = getPdb().getDXContainerStream();
+  if (!Dxc) {
+    P.formatLine("Not present in file");
+    consumeError(Dxc.takeError());
+    return Error::success();
+  }
+
+  auto Header = Dxc->getHeader();
+  P.formatLine("Hash: ");
+  P << format_bytes(Header.FileHash.Digest, std::nullopt,
+                    sizeof(Header.FileHash), sizeof(Header.FileHash), 0, true);
+  P.formatLine("Version:");
+  {
+    AutoIndent Indent(P);
+    P.formatLine("Major: {0}", Header.Version.Major);
+    P.formatLine("Minor: {0}", Header.Version.Minor);
+  }
+  P.formatLine("FileSize: {0}", Header.FileSize);
+  P.formatLine("PartCount: {0}", Header.PartCount);
+  P.formatLine("Parts:");
+  for (auto &part : *Dxc) {
+    AutoIndent Indent(P);
+    P.formatLine("{0} | offset = {1}, size = {2}", part.Part.getName(),
+                 part.Offset, part.Part.Size);
   }
   return Error::success();
 }

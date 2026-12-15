@@ -33,6 +33,7 @@
 
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/Support/Error.h"
 
 #include "Plugins/LanguageRuntime/ObjC/ObjCLanguageRuntime.h"
 
@@ -94,8 +95,6 @@ __lldb_objc_find_implementation_for_selector (void *object,
                                               int is_stret,
                                               int is_super,
                                               int is_super2,
-                                              int is_fixup,
-                                              int is_fixed,
                                               int debug)
 {
   struct __lldb_imp_return_struct {
@@ -122,9 +121,9 @@ __lldb_objc_find_implementation_for_selector (void *object,
   if (debug)
     printf ("\n*** Called with obj: %p sel: %p is_str_ptr: %d "
             "is_stret: %d is_super: %d, "
-            "is_super2: %d, is_fixup: %d, is_fixed: %d\n",
+            "is_super2: %d\n",
              object, sel, is_str_ptr, is_stret,
-             is_super, is_super2, is_fixup, is_fixed);
+             is_super, is_super2);
 
   if (is_str_ptr) {
     if (debug)
@@ -167,19 +166,8 @@ __lldb_objc_find_implementation_for_selector (void *object,
     }
   }
 
-  if (is_fixup) {
-    if (is_fixed) {
-        return_struct.sel_addr = ((__lldb_msg_ref *) sel)->sel;
-    } else {
-      char *sel_name = (char *) ((__lldb_msg_ref *) sel)->sel;
-      return_struct.sel_addr = sel_getUid (sel_name);
-      if (debug)
-        printf ("\n*** Got fixed up selector: %p for name %s.\n",
-                return_struct.sel_addr, sel_name);
-    }
-  } else {
-    return_struct.sel_addr = sel;
-  }
+  return_struct.sel_addr = sel;
+
 )";
 
 AppleObjCTrampolineHandler::AppleObjCVTables::VTableRegion::VTableRegion(
@@ -366,7 +354,8 @@ bool AppleObjCTrampolineHandler::AppleObjCVTables::InitializeVTableSymbols() {
     }
 
     if (m_objc_module_sp) {
-      ConstString trampoline_name("gdb_objc_trampolines");
+      static constexpr llvm::StringLiteral trampoline_name(
+          "gdb_objc_trampolines");
       const Symbol *trampoline_symbol =
           m_objc_module_sp->FindFirstSymbolWithNameAndType(trampoline_name,
                                                            eSymbolTypeData);
@@ -376,7 +365,8 @@ bool AppleObjCTrampolineHandler::AppleObjCVTables::InitializeVTableSymbols() {
           return false;
 
         // Next look up the "changed" symbol and set a breakpoint on that...
-        ConstString changed_name("gdb_objc_trampolines_changed");
+        static constexpr llvm::StringLiteral changed_name(
+            "gdb_objc_trampolines_changed");
         const Symbol *changed_symbol =
             m_objc_module_sp->FindFirstSymbolWithNameAndType(changed_name,
                                                              eSymbolTypeCode);
@@ -419,15 +409,23 @@ bool AppleObjCTrampolineHandler::AppleObjCVTables::RefreshTrampolines(
     Process *process = exe_ctx.GetProcessPtr();
     const ABI *abi = process->GetABI().get();
 
-    TypeSystemClangSP scratch_ts_sp =
-        ScratchTypeSystemClang::GetForTarget(process->GetTarget());
+    auto scratch_ts_or_err =
+        process->GetTarget().GetScratchTypeSystemForLanguage(
+            lldb::eLanguageTypeC);
+    if (!scratch_ts_or_err) {
+      LLDB_LOG_ERROR(GetLog(LLDBLog::Process | LLDBLog::Types),
+                     scratch_ts_or_err.takeError(),
+                     "Couldn't get the scratch type system: {0}");
+      return false;
+    }
+    lldb::TypeSystemSP scratch_ts_sp = *scratch_ts_or_err;
     if (!scratch_ts_sp)
       return false;
 
     ValueList argument_values;
     Value input_value;
     CompilerType clang_void_ptr_type =
-        scratch_ts_sp->GetBasicType(eBasicTypeVoid).GetPointerType();
+        scratch_ts_sp->GetBasicTypeFromAST(eBasicTypeVoid).GetPointerType();
 
     input_value.SetValueType(Value::ValueType::Scalar);
     // input_value.SetContext (Value::eContextTypeClangType,
@@ -461,15 +459,17 @@ bool AppleObjCTrampolineHandler::AppleObjCVTables::ReadRegions() {
   m_regions.clear();
   if (!InitializeVTableSymbols())
     return false;
-  Status error;
   ProcessSP process_sp = GetProcessSP();
-  if (process_sp) {
-    lldb::addr_t region_addr =
-        process_sp->ReadPointerFromMemory(m_trampoline_header, error);
-    if (error.Success())
-      return ReadRegions(region_addr);
+  if (!process_sp)
+    return false;
+
+  llvm::Expected<lldb::addr_t> region_addr =
+      process_sp->ReadPointerFromMemory(m_trampoline_header);
+  if (!region_addr) {
+    llvm::consumeError(region_addr.takeError());
+    return false;
   }
-  return false;
+  return ReadRegions(*region_addr);
 }
 
 bool AppleObjCTrampolineHandler::AppleObjCVTables::ReadRegions(
@@ -515,44 +515,15 @@ bool AppleObjCTrampolineHandler::AppleObjCVTables::IsAddressInVTables(
 
 const AppleObjCTrampolineHandler::DispatchFunction
     AppleObjCTrampolineHandler::g_dispatch_functions[] = {
-        // NAME                              STRET  SUPER  SUPER2  FIXUP TYPE
-        {"objc_msgSend", false, false, false, DispatchFunction::eFixUpNone},
-        {"objc_msgSend_fixup", false, false, false,
-         DispatchFunction::eFixUpToFix},
-        {"objc_msgSend_fixedup", false, false, false,
-         DispatchFunction::eFixUpFixed},
-        {"objc_msgSend_stret", true, false, false,
-         DispatchFunction::eFixUpNone},
-        {"objc_msgSend_stret_fixup", true, false, false,
-         DispatchFunction::eFixUpToFix},
-        {"objc_msgSend_stret_fixedup", true, false, false,
-         DispatchFunction::eFixUpFixed},
-        {"objc_msgSend_fpret", false, false, false,
-         DispatchFunction::eFixUpNone},
-        {"objc_msgSend_fpret_fixup", false, false, false,
-         DispatchFunction::eFixUpToFix},
-        {"objc_msgSend_fpret_fixedup", false, false, false,
-         DispatchFunction::eFixUpFixed},
-        {"objc_msgSend_fp2ret", false, false, true,
-         DispatchFunction::eFixUpNone},
-        {"objc_msgSend_fp2ret_fixup", false, false, true,
-         DispatchFunction::eFixUpToFix},
-        {"objc_msgSend_fp2ret_fixedup", false, false, true,
-         DispatchFunction::eFixUpFixed},
-        {"objc_msgSendSuper", false, true, false, DispatchFunction::eFixUpNone},
-        {"objc_msgSendSuper_stret", true, true, false,
-         DispatchFunction::eFixUpNone},
-        {"objc_msgSendSuper2", false, true, true, DispatchFunction::eFixUpNone},
-        {"objc_msgSendSuper2_fixup", false, true, true,
-         DispatchFunction::eFixUpToFix},
-        {"objc_msgSendSuper2_fixedup", false, true, true,
-         DispatchFunction::eFixUpFixed},
-        {"objc_msgSendSuper2_stret", true, true, true,
-         DispatchFunction::eFixUpNone},
-        {"objc_msgSendSuper2_stret_fixup", true, true, true,
-         DispatchFunction::eFixUpToFix},
-        {"objc_msgSendSuper2_stret_fixedup", true, true, true,
-         DispatchFunction::eFixUpFixed},
+        // NAME          STRET  SUPER  SUPER2 ReExp
+        {"objc_msgSend", false, false, false, true},
+        {"objc_msgSend_stret", true, false, false},
+        {"objc_msgSend_fpret", false, false, false},
+        {"objc_msgSend_fp2ret", false, false, true},
+        {"objc_msgSendSuper", false, true, false, true},
+        {"objc_msgSendSuper_stret", true, true, false},
+        {"objc_msgSendSuper2", false, true, true, true},
+        {"objc_msgSendSuper2_stret", true, true, true},
 };
 
 // This is the table of ObjC "accelerated dispatch" functions.  They are a set
@@ -587,10 +558,13 @@ AppleObjCTrampolineHandler::AppleObjCTrampolineHandler(
     m_process_wp = process_sp;
   // Look up the known resolution functions:
 
-  ConstString get_impl_name("class_getMethodImplementation");
-  ConstString get_impl_stret_name("class_getMethodImplementation_stret");
-  ConstString msg_forward_name("_objc_msgForward");
-  ConstString msg_forward_stret_name("_objc_msgForward_stret");
+  static constexpr llvm::StringLiteral get_impl_name(
+      "class_getMethodImplementation");
+  static constexpr llvm::StringLiteral get_impl_stret_name(
+      "class_getMethodImplementation_stret");
+  static constexpr llvm::StringLiteral msg_forward_name("_objc_msgForward");
+  static constexpr llvm::StringLiteral msg_forward_stret_name(
+      "_objc_msgForward_stret");
 
   Target *target = process_sp ? &process_sp->GetTarget() : nullptr;
   const Symbol *class_getMethodImplementation =
@@ -660,27 +634,36 @@ AppleObjCTrampolineHandler::AppleObjCTrampolineHandler(
   // map from there.
 
   for (size_t i = 0; i != std::size(g_dispatch_functions); i++) {
-    ConstString name_const_str(g_dispatch_functions[i].name);
-    const Symbol *msgSend_symbol =
-        m_objc_module_sp->FindFirstSymbolWithNameAndType(name_const_str,
-                                                         eSymbolTypeCode);
-    if (msgSend_symbol && msgSend_symbol->ValueIsAddress()) {
-      // FIXME: Make g_dispatch_functions static table of
-      // DispatchFunctions, and have the map be address->index.
-      // Problem is we also need to lookup the dispatch function.  For
-      // now we could have a side table of stret & non-stret dispatch
-      // functions.  If that's as complex as it gets, we're fine.
+    const AppleObjCTrampolineHandler::DispatchFunction &dispatch_function =
+        g_dispatch_functions[i];
+    llvm::StringRef name_const_str(dispatch_function.name);
+    // If this might be a re-exported symbol look there first.
+    const Symbol *msgSend_symbol = nullptr;
+    if (dispatch_function.might_be_reexport) {
+      msgSend_symbol = m_objc_module_sp->FindFirstSymbolWithNameAndType(
+          name_const_str, eSymbolTypeReExported);
+      if (msgSend_symbol) {
+        while (msgSend_symbol->GetType() == eSymbolTypeReExported) {
+          msgSend_symbol = msgSend_symbol->ResolveReExportedSymbol(*target);
+          if (!msgSend_symbol)
+            break;
+        }
+      }
+    }
+    if (!msgSend_symbol)
+      msgSend_symbol = m_objc_module_sp->FindFirstSymbolWithNameAndType(
+          name_const_str, eSymbolTypeCode);
 
+    if (msgSend_symbol && msgSend_symbol->ValueIsAddress()) {
       lldb::addr_t sym_addr =
           msgSend_symbol->GetAddressRef().GetOpcodeLoadAddress(target);
-
       m_msgSend_map.insert(std::pair<lldb::addr_t, int>(sym_addr, i));
     }
   }
 
   // Similarly, cache the addresses of the "optimized dispatch" function.
   for (size_t i = 0; i != std::size(g_opt_dispatch_names); i++) {
-    ConstString name_const_str(g_opt_dispatch_names[i]);
+    llvm::StringRef name_const_str(g_opt_dispatch_names[i]);
     const Symbol *msgSend_symbol =
         m_objc_module_sp->FindFirstSymbolWithNameAndType(name_const_str,
                                                          eSymbolTypeCode);
@@ -797,8 +780,7 @@ AppleObjCTrampolineHandler::GetStepThroughDispatchPlan(Thread &thread,
   ThreadPlanSP ret_plan_sp;
   lldb::addr_t curr_pc = thread.GetRegisterContext()->GetPC();
 
-  DispatchFunction vtable_dispatch = {"vtable", false, false, false,
-                                      DispatchFunction::eFixUpFixed};
+  DispatchFunction vtable_dispatch = {"vtable", false, false, false};
   // The selector specific stubs are a wrapper for objc_msgSend.  They don't get
   // passed a SEL, but instead the selector string is encoded in the stub
   // name, in the form:
@@ -1011,6 +993,10 @@ AppleObjCTrampolineHandler::GetStepThroughDispatchPlan(Thread &thread,
       ObjCLanguageRuntime *objc_runtime =
           ObjCLanguageRuntime::Get(*thread.GetProcess());
       assert(objc_runtime != nullptr);
+      // We have the address in the ISA pointer of our object, but it might
+      // be a masked value, so we need to get the Pointer ISA:
+      isa_addr = objc_runtime->GetPointerISA(isa_addr);
+
       LLDB_LOG(log, "Resolving call for class - {0} and selector - {1}",
                isa_addr, sel_addr);
       impl_addr = objc_runtime->LookupInMethodCache(isa_addr, sel_addr);
@@ -1042,8 +1028,6 @@ AppleObjCTrampolineHandler::GetStepThroughDispatchPlan(Thread &thread,
       //                                                          int is_stret,
       //                                                          int is_super,
       //                                                          int is_super2,
-      //                                                          int is_fixup,
-      //                                                          int is_fixed,
       //                                                          int debug)
       // If we don't have an actual SEL, but rather a string version of the
       // selector WE injected, set is_str_ptr to true, and sel to the address
@@ -1084,25 +1068,6 @@ AppleObjCTrampolineHandler::GetStepThroughDispatchPlan(Thread &thread,
         flag_value.GetScalar() = 0;
       dispatch_values.PushValue(flag_value);
 
-      switch (this_dispatch->fixedup) {
-      case DispatchFunction::eFixUpNone:
-        flag_value.GetScalar() = 0;
-        dispatch_values.PushValue(flag_value);
-        dispatch_values.PushValue(flag_value);
-        break;
-      case DispatchFunction::eFixUpFixed:
-        flag_value.GetScalar() = 1;
-        dispatch_values.PushValue(flag_value);
-        flag_value.GetScalar() = 1;
-        dispatch_values.PushValue(flag_value);
-        break;
-      case DispatchFunction::eFixUpToFix:
-        flag_value.GetScalar() = 1;
-        dispatch_values.PushValue(flag_value);
-        flag_value.GetScalar() = 0;
-        dispatch_values.PushValue(flag_value);
-        break;
-      }
       if (log && log->GetVerbose())
         flag_value.GetScalar() = 1;
       else

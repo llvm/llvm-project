@@ -16,14 +16,16 @@
 
 #include "mlir/Dialect/SPIRV/Transforms/SPIRVConversion.h"
 #include "mlir/Pass/Pass.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 
-namespace mlir {
+#include <cstdint>
 
 #define GEN_PASS_DECL_TOSATOSPIRVTOSAMARKGRAPHCONSTANTS
 #define GEN_PASS_DECL_TOSATOSPIRVTOSA
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 namespace tosa {
 
 // Allows users to specify descriptor sets and binding ids on the source
@@ -55,6 +57,9 @@ void populateTosaToSPIRVTosaConversionPatterns(
     spirv::TargetEnvAttr targetAttr);
 void populateTosaToSPIRVTosaOpsConversionPatterns(
     SPIRVTypeConverter &typeConverter, RewritePatternSet &patterns);
+void populateTosaToSPIRVTosaCustomConversionPatterns(
+    SPIRVTypeConverter &typeConverter, RewritePatternSet &patterns,
+    llvm::StringMap<int32_t> domainToOpcode);
 
 } // namespace tosa
 } // namespace mlir

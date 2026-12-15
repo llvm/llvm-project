@@ -58,11 +58,13 @@ public:
     // constructors:
     error_code() noexcept;
     error_code(int val, const error_category& cat) noexcept;
+    error_code(int, const error_category&&) = delete;
     template <class ErrorCodeEnum>
         error_code(ErrorCodeEnum e) noexcept;
 
     // modifiers:
     void assign(int val, const error_category& cat) noexcept;
+    void assign(int, const error_category&&) = delete;
     template <class ErrorCodeEnum>
         error_code& operator=(ErrorCodeEnum e) noexcept;
     void clear() noexcept;
@@ -86,11 +88,13 @@ public:
     // constructors:
     error_condition() noexcept;
     error_condition(int val, const error_category& cat) noexcept;
+    error_condition(int, const error_category&&) = delete;
     template <class ErrorConditionEnum>
         error_condition(ErrorConditionEnum e) noexcept;
 
     // modifiers:
     void assign(int val, const error_category& cat) noexcept;
+    void assign(int, const error_category&&) = delete;
     template <class ErrorConditionEnum>
         error_condition& operator=(ErrorConditionEnum e) noexcept;
     void clear() noexcept;
@@ -98,7 +102,7 @@ public:
     // observers:
     int value() const noexcept;
     const error_category& category() const noexcept;
-    string message() const noexcept;
+    string message() const;
     explicit operator bool() const noexcept;
 };
 
@@ -164,13 +168,6 @@ template <> struct hash<std::error_condition>;
 #    pragma GCC system_header
 #  endif
 
-#  if !defined(_LIBCPP_REMOVE_TRANSITIVE_INCLUDES) && _LIBCPP_STD_VER <= 20
-#    include <cstdint>
-#    include <cstring>
-#    include <limits>
-#    include <optional>
-#    include <type_traits>
-#  endif
 #endif // __cplusplus < 201103L && defined(_LIBCPP_USE_FROZEN_CXX03_HEADERS)
 
 #endif // _LIBCPP_SYSTEM_ERROR

@@ -9,15 +9,11 @@
 #include "flang/Optimizer/Builder/FIRBuilder.h"
 #include "flang/Optimizer/Builder/HLFIRTools.h"
 #include "flang/Optimizer/Builder/IntrinsicCall.h"
-#include "flang/Optimizer/Builder/Todo.h"
-#include "flang/Optimizer/Dialect/FIRDialect.h"
-#include "flang/Optimizer/Dialect/FIROps.h"
 #include "flang/Optimizer/Dialect/FIRType.h"
 #include "flang/Optimizer/Dialect/Support/FIRContext.h"
 #include "flang/Optimizer/HLFIR/HLFIRDialect.h"
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
 #include "flang/Optimizer/HLFIR/Passes.h"
-#include "mlir/IR/BuiltinDialect.h"
 #include "mlir/IR/MLIRContext.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Pass/Pass.h"
@@ -25,10 +21,8 @@
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include <optional>
 
-namespace hlfir {
 #define GEN_PASS_DEF_LOWERHLFIRINTRINSICS
 #include "flang/Optimizer/HLFIR/Passes.h.inc"
-} // namespace hlfir
 
 namespace {
 
@@ -551,6 +545,40 @@ class ReshapeOpConversion : public HlfirIntrinsicConversion<hlfir::ReshapeOp> {
   }
 };
 
+class TransferOpConversion
+    : public HlfirIntrinsicConversion<hlfir::TransferOp> {
+  using HlfirIntrinsicConversion<hlfir::TransferOp>::HlfirIntrinsicConversion;
+
+  llvm::LogicalResult
+  matchAndRewrite(hlfir::TransferOp transfer,
+                  mlir::PatternRewriter &rewriter) const override {
+    fir::FirOpBuilder builder{rewriter, transfer.getOperation()};
+    const mlir::Location &loc = transfer->getLoc();
+
+    llvm::SmallVector<IntrinsicArgument, 3> inArgs;
+    mlir::Value source = transfer.getSource();
+    inArgs.push_back({source, source.getType()});
+    mlir::Value mold = transfer.getMold();
+    inArgs.push_back({mold, mold.getType()});
+    // genTransfer identifies an absent SIZE by the number of arguments.
+    if (mlir::Value size = transfer.getSize())
+      inArgs.push_back({size, builder.getI64Type()});
+
+    auto *argLowering = fir::getIntrinsicArgumentLowering("transfer");
+    llvm::SmallVector<fir::ExtendedValue, 3> args =
+        lowerArguments(transfer, inArgs, rewriter, argLowering);
+
+    mlir::Type scalarResultType =
+        hlfir::getFortranElementType(transfer.getType());
+
+    auto [resultExv, mustBeFreed] =
+        fir::genIntrinsicCall(builder, loc, "transfer", scalarResultType, args);
+
+    processReturnValue(transfer, resultExv, mustBeFreed, builder, rewriter);
+    return mlir::success();
+  }
+};
+
 class CmpCharOpConversion : public HlfirIntrinsicConversion<hlfir::CmpCharOp> {
   using HlfirIntrinsicConversion<hlfir::CmpCharOp>::HlfirIntrinsicConversion;
 
@@ -666,7 +694,8 @@ public:
         MaxvalOpConversion, MinvalOpConversion, MinlocOpConversion,
         MaxlocOpConversion, ArrayShiftOpConversion<hlfir::CShiftOp>,
         ArrayShiftOpConversion<hlfir::EOShiftOp>, ReshapeOpConversion,
-        CmpCharOpConversion, CharTrimOpConversion, IndexOpConversion>(context);
+        TransferOpConversion, CmpCharOpConversion, CharTrimOpConversion,
+        IndexOpConversion>(context);
 
     // While conceptually this pass is performing dialect conversion, we use
     // pattern rewrites here instead of dialect conversion because this pass

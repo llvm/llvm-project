@@ -37,11 +37,13 @@ DEFINE_C_API_STRUCT(MlirDynamicAttrDefinition, void);
 
 #undef DEFINE_C_API_STRUCT
 
-/// Attach a dynamic op trait to the given operation name.
-/// Note that the operation name must be modeled by dynamic dialect and must be
-/// registered.
-/// The ownership of the trait will be transferred to the operation name
-/// after this call.
+/// Attach a trait to the operation with the given fully qualified name.
+/// The operation must be registered and dynamically defined.
+///
+/// Returns true if the trait was attached and false if a trait with the same
+/// TypeID was already attached.
+///
+/// Takes ownership of the trait regardless of the return value.
 MLIR_CAPI_EXPORTED bool
 mlirDynamicOpTraitAttach(MlirDynamicOpTrait dynamicOpTrait,
                          MlirStringRef opName, MlirContext context);
@@ -54,6 +56,15 @@ mlirDynamicOpTraitIsTerminatorCreate(void);
 /// terminator.
 MLIR_CAPI_EXPORTED MlirTypeID mlirDynamicOpTraitIsTerminatorGetTypeID(void);
 
+/// Get the dynamic op trait that indicates regions are isolated from above.
+MLIR_CAPI_EXPORTED MlirDynamicOpTrait
+mlirDynamicOpTraitIsIsolatedFromAboveCreate(void);
+
+/// Get the type ID of the dynamic op trait that indicates regions are isolated
+/// from above.
+MLIR_CAPI_EXPORTED MlirTypeID
+mlirDynamicOpTraitIsIsolatedFromAboveGetTypeID(void);
+
 /// Get the dynamic op trait that indicates regions have no terminator.
 MLIR_CAPI_EXPORTED MlirDynamicOpTrait
 mlirDynamicOpTraitNoTerminatorCreate(void);
@@ -61,6 +72,16 @@ mlirDynamicOpTraitNoTerminatorCreate(void);
 /// Get the type ID of the dynamic op trait that indicates regions have no
 /// terminator.
 MLIR_CAPI_EXPORTED MlirTypeID mlirDynamicOpTraitNoTerminatorGetTypeID(void);
+
+/// Get the dynamic op trait that indicates memory effects of an operation
+/// includes the effects of operations nested within its regions.
+MLIR_CAPI_EXPORTED MlirDynamicOpTrait
+mlirDynamicOpTraitRecursiveMemoryEffectsCreate(void);
+
+/// Get the type ID of the dynamic op trait that indicates memory effects of an
+/// operation includes the effects of operations nested within its regions.
+MLIR_CAPI_EXPORTED MlirTypeID
+mlirDynamicOpTraitRecursiveMemoryEffectsGetTypeID(void);
 
 /// Destroy the dynamic op trait.
 MLIR_CAPI_EXPORTED void

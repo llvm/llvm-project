@@ -111,6 +111,8 @@ class LLVMConfig:
             features.add("system-freebsd")
         elif platform.system() == "NetBSD":
             features.add("system-netbsd")
+        elif platform.system() == "OpenBSD":
+            features.add("system-openbsd")
         elif platform.system() == "AIX":
             features.add("system-aix")
         elif platform.system() == "SunOS":
@@ -144,12 +146,21 @@ class LLVMConfig:
         if "thread" in sanitizers:
             features.add("tsan")
 
+        have_icu = getattr(config, "have_icu", None)
+        if have_icu:
+            features.add("icu")
+        have_iconv = getattr(config, "have_iconv", None)
+        if have_iconv:
+            features.add("iconv")
         have_zlib = getattr(config, "have_zlib", None)
         if have_zlib:
             features.add("zlib")
         have_zstd = getattr(config, "have_zstd", None)
         if have_zstd:
             features.add("zstd")
+        have_lzma = getattr(config, "have_lzma", None)
+        if have_lzma:
+            features.add("lzma")
 
         if getattr(config, "reverse_iteration", None):
             features.add("reverse_iteration")

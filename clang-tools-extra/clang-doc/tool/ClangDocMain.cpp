@@ -19,6 +19,7 @@
 
 #include "BitcodeReader.h"
 #include "ClangDoc.h"
+#include "ClangDocExecutor.h"
 #include "Generators.h"
 #include "Representation.h"
 #include "support/Utils.h"
@@ -34,10 +35,10 @@
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Mutex.h"
+#include "llvm/Support/Parallel.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Process.h"
 #include "llvm/Support/Signals.h"
-#include "llvm/Support/ThreadPool.h"
 #include "llvm/Support/TimeProfiler.h"
 #include "llvm/Support/raw_ostream.h"
 #include <atomic>
@@ -117,34 +118,27 @@ static llvm::cl::opt<bool>
     Pretty("pretty-json", llvm::cl::desc("Serialize JSON with whitespace."),
            llvm::cl::cat(ClangDocCategory));
 
-static llvm::cl::opt<OutputFormatTy> FormatEnum(
-    "format", llvm::cl::desc("Format for outputted docs."),
-    llvm::cl::values(clEnumValN(OutputFormatTy::yaml, "yaml",
-                                "Documentation in YAML format."),
-                     clEnumValN(OutputFormatTy::md, "md",
-                                "Documentation in MD format."),
-                     clEnumValN(OutputFormatTy::html, "html",
-                                "Documentation in HTML format."),
-                     clEnumValN(OutputFormatTy::json, "json",
-                                "Documentation in JSON format"),
-                     clEnumValN(OutputFormatTy::md_mustache, "md_mustache",
-                                "Documentation in MD format.")),
-    llvm::cl::init(OutputFormatTy::yaml), llvm::cl::cat(ClangDocCategory));
+static llvm::cl::opt<OutputFormatTy>
+    FormatEnum("format", llvm::cl::desc("Format for outputted docs."),
+               llvm::cl::values(clEnumValN(OutputFormatTy::md, "md",
+                                           "Documentation in MD format."),
+                                clEnumValN(OutputFormatTy::html, "html",
+                                           "Documentation in HTML format."),
+                                clEnumValN(OutputFormatTy::json, "json",
+                                           "Documentation in JSON format")),
+               llvm::cl::init(OutputFormatTy::json),
+               llvm::cl::cat(ClangDocCategory));
 
 static llvm::ExitOnError ExitOnErr;
 
 static llvm::StringRef getFormatString() {
   switch (FormatEnum) {
-  case OutputFormatTy::yaml:
-    return "yaml";
   case OutputFormatTy::md:
     return "md";
   case OutputFormatTy::html:
     return "html";
   case OutputFormatTy::json:
     return "json";
-  case OutputFormatTy::md_mustache:
-    return "md_mustache";
   }
   llvm_unreachable("Unknown OutputFormatTy");
 }
@@ -231,14 +225,10 @@ static llvm::Error getMdFiles(const char *Argv0,
 static void sortUsrToInfo(llvm::StringMap<doc::Info *> &USRToInfo) {
   for (auto &I : USRToInfo) {
     auto &Info = I.second;
-    if (Info->IT == doc::InfoType::IT_namespace) {
-      auto *Namespace = static_cast<clang::doc::NamespaceInfo *>(Info);
+    if (auto *Namespace = dyn_cast<doc::NamespaceInfo>(Info))
       Namespace->Children.sort();
-    }
-    if (Info->IT == doc::InfoType::IT_record) {
-      auto *Record = static_cast<clang::doc::RecordInfo *>(Info);
+    else if (auto *Record = dyn_cast<doc::RecordInfo>(Info))
       Record->Children.sort();
-    }
   }
 }
 
@@ -282,21 +272,35 @@ Example usage for a project using a compile commands database:
   $ clang-doc --executor=all-TUs compile_commands.json
 )";
 
-  auto Executor = ExitOnErr(clang::tooling::createExecutorFromCommandLineArgs(
-      argc, argv, ClangDocCategory, Overview));
+  auto OptionsParser = ExitOnErr(clang::tooling::CommonOptionsParser::create(
+      argc, argv, ClangDocCategory, llvm::cl::ZeroOrMore, Overview));
+  if (clang::tooling::ExecutorName != "standalone" &&
+      clang::tooling::ExecutorName != "all-TUs")
+    ExitOnErr(llvm::createStringError(
+        "Executor \"" + clang::tooling::ExecutorName + "\" is not registered"));
+  if (OptionsParser.getSourcePathList().empty()) {
+    if (clang::tooling::ExecutorName == "all-TUs")
+      ExitOnErr(llvm::createStringError(
+          "Please provide a directory/file path in the compilation database"));
+    else
+      ExitOnErr(llvm::createStringError("No positional argument found."));
+  }
+  auto Executor = std::make_unique<clang::doc::ClangDocExecutor>(
+      std::move(OptionsParser), ExecutorConcurrency);
 
   // turns on ftime trace profiling
   if (FTimeTrace)
     llvm::timeTraceProfilerInitialize(200, "clang-doc");
   {
-    llvm::TimeTraceScope("main");
+    llvm::TimeTraceScope TimeTrace("main");
 
     // Fail early if an invalid format was provided.
     llvm::StringRef Format = getFormatString();
     llvm::outs() << "Emiting docs in " << Format << " format.\n";
     auto G = ExitOnErr(doc::findGeneratorByName(Format));
 
-    ArgumentsAdjuster ArgAdjuster;
+    ArgumentsAdjuster ArgAdjuster = getInsertArgumentAdjuster(
+        "-fretain-comments", tooling::ArgumentInsertPosition::END);
     if (!DoxygenOnly)
       ArgAdjuster = combineAdjusters(
           getInsertArgumentAdjuster("-fparse-all-comments",
@@ -317,7 +321,7 @@ Example usage for a project using a compile commands database:
 
     if (Format == "html")
       ExitOnErr(getHtmlFiles(argv[0], CDCtx));
-    else if (Format == "md_mustache")
+    else if (Format == "md")
       ExitOnErr(getMdFiles(argv[0], CDCtx));
 
     llvm::timeTraceProfilerBegin("Executor Launch", "total runtime");
@@ -355,21 +359,23 @@ Example usage for a project using a compile commands database:
         DiagnosticsEngine::Error, "error reading bitcode: %0");
     unsigned DiagIDBitcodeMerging = Diags.getCustomDiagID(
         DiagnosticsEngine::Error, "error merging bitcode: %0");
-    // Note: we use per-thread arenas, so Pool must outlive the last use of this
-    // memory in the generators.
-    llvm::DefaultThreadPool Pool(
-        // ExecutorConcurrency is a flag exposed by AllTUsExecution.h
-        llvm::hardware_concurrency(ExecutorConcurrency));
     {
       llvm::TimeTraceScope TS("Reduce");
+      llvm::parallel::TaskGroup Pool;
       for (const auto &Group : USRToBitcode) {
         StringRef Key = Group.getKey();
         std::vector<StringRef> Bitcodes = Group.getValue();
-        Pool.async([Key, Bitcodes, &CDCtx, &Diags, &USRToInfo, &USRToInfoMutex,
+        Pool.spawn([Key, Bitcodes, &CDCtx, &Diags, &USRToInfo, &USRToInfoMutex,
                     &IndexMutex, &DiagMutex, &Error, DiagIDBitcodeReading,
                     DiagIDBitcodeMerging]() {
-          if (CDCtx.FTimeTrace)
+          bool InitTimeTrace =
+              CDCtx.FTimeTrace && !llvm::getTimeTraceProfilerInstance();
+          if (InitTimeTrace)
             llvm::timeTraceProfilerInitialize(200, "clang-doc");
+          llvm::scope_exit TimeTraceGuard([InitTimeTrace] {
+            if (InitTimeTrace)
+              llvm::timeTraceProfilerFinishThread();
+          });
 
           doc::Info *Reduced = nullptr;
           {
@@ -377,7 +383,7 @@ Example usage for a project using a compile commands database:
             for (const auto &Bitcode : Bitcodes) {
 
               llvm::scope_exit ArenaGuard(
-                  [] { clang::doc::TransientArena.Reset(); });
+                  [] { clang::doc::getTransientArena().Reset(); });
               llvm::BitstreamCursor Stream(Bitcode);
               doc::ClangDocBitcodeReader Reader(Stream, Diags);
               auto ReadInfos = Reader.readBitcode();
@@ -391,7 +397,8 @@ Example usage for a project using a compile commands database:
               }
               for (auto &I : *ReadInfos) {
                 if (auto Err = doc::mergeSingleInfo(
-                        Reduced, std::move(I), clang::doc::PersistentArena)) {
+                        Reduced, std::move(I),
+                        clang::doc::getPersistentArena())) {
                   std::lock_guard<llvm::sys::Mutex> Guard(DiagMutex);
                   Diags.Report(DiagIDBitcodeMerging)
                       << toString(std::move(Err));
@@ -413,13 +420,8 @@ Example usage for a project using a compile commands database:
             std::lock_guard<llvm::sys::Mutex> Guard(USRToInfoMutex);
             USRToInfo[Key] = std::move(Reduced);
           }
-
-          if (CDCtx.FTimeTrace)
-            llvm::timeTraceProfilerFinishThread();
         });
       }
-
-      Pool.wait();
     } // time trace reduce
 
     if (Error)

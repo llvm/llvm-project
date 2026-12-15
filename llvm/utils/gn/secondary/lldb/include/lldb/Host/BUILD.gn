@@ -1,5 +1,4 @@
 import("//llvm/utils/gn/build/libs/curl/enable.gni")
-import("//llvm/utils/gn/build/libs/xml/enable.gni")
 import("//llvm/utils/gn/build/write_cmake_config.gni")
 import("libedit.gni")
 
@@ -11,11 +10,11 @@ write_cmake_config("Config") {
   output = "$target_gen_dir/Config.h"
   values = [
     # FIXME: Actual values for everything.
+    "LLDB_CONFIGURATION_DEBUG=",
     "LLDB_EDITLINE_USE_WCHAR=",
     "LLDB_HAVE_EL_RFUNC_T=",
     "HAVE_PTSNAME_R=",
     "HAVE_NR_PROCESS_VM_READV=",
-    "LLDB_ENABLE_LZMA=",
     "LLDB_ENABLE_CURSES=",
     "CURSES_HAVE_NCURSES_CURSES_H=",
     "LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS=",
@@ -30,8 +29,10 @@ write_cmake_config("Config") {
 
     "LLDB_PYTHON_HOME=",
     "LLDB_PYTHON_RUNTIME_LIBRARY_BUILD_PATH=",
+    "LLDB_DWO_DIAGNOSTIC_SUFFIX=Debugging will be degraded.",
     "LLDB_BUG_REPORT_URL=https://github.com/llvm/llvm-project/issues/",
 
+    "HAVE_GETEXECPATH=",
     "HAVE_LIBCOMPRESSION=",
   ]
 
@@ -39,12 +40,6 @@ write_cmake_config("Config") {
     values += [ "LLDB_ENABLE_LIBEDIT=1" ]
   } else {
     values += [ "LLDB_ENABLE_LIBEDIT=" ]
-  }
-
-  if (llvm_enable_libxml2) {
-    values += [ "LLDB_ENABLE_LIBXML2=1" ]
-  } else {
-    values += [ "LLDB_ENABLE_LIBXML2=" ]
   }
 
   if (current_os == "win") {

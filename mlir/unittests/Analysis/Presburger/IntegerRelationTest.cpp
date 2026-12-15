@@ -119,6 +119,25 @@ TEST(IntegerRelationTest, applyDomainAndRange) {
   }
 }
 
+TEST(IntegerRelationTest, composeRemoveRedundantLocalVars) {
+  // map x to  y = x + 10.
+  IntegerRelation map1 =
+      parseRelationFromSet("(x, y) : (y - x - 10 == 0)", /*numDomain=*/1);
+
+  // map y to z = y + 20.
+  IntegerRelation map2 =
+      parseRelationFromSet("(y, z) : (z - y - 20 == 0)", /*numDomain=*/1);
+
+  // composing projects out y (converting it to a local variable)
+  map1.compose(map2);
+
+  // y is fully determined by x so should be eliminated after composition
+  EXPECT_EQ(map1.getNumLocalVars(), 0u);
+  IntegerRelation expectedMap =
+      parseRelationFromSet("(x, z) : (z - x - 30 == 0)", /*numDomain=*/1);
+  EXPECT_TRUE(map1.isEqual(expectedMap));
+}
+
 TEST(IntegerRelationTest, symbolicLexmin) {
   SymbolicLexOpt lexmin =
       parseRelationFromSet("(a, x)[b] : (x - a >= 0, x - b >= 0)", 1)
@@ -699,6 +718,21 @@ TEST(IntegerRelationTest, rangeProductSymbols) {
   IntegerRelation expected = parseRelationFromSet(
       "(i, j, l)[s] : (2*i + 3*j + s == 0, 3*i + 4*l + s == "
       "0, i >= 0, j >= 0, l >= 0)",
+      1);
+
+  EXPECT_TRUE(expected.isEqual(rangeProd));
+}
+
+TEST(IntegerRelationTest, rangeProductLocals) {
+  IntegerRelation r1 = parseRelationFromSet(
+      "(i, k) : (k - i floordiv 2 == 0, i >= 0, 9 - i >= 0)", 1);
+  IntegerRelation r2 =
+      parseRelationFromSet("(i, l) : (l - i mod 3 == 0, i >= 0)", 1);
+
+  IntegerRelation rangeProd = r1.rangeProduct(r2);
+  IntegerRelation expected = parseRelationFromSet(
+      "(i, k, l) : (k - i floordiv 2 == 0, l - i mod 3 == 0, i >= 0, "
+      "9 - i >= 0)",
       1);
 
   EXPECT_TRUE(expected.isEqual(rangeProd));

@@ -110,7 +110,6 @@ end program
 ! ALL-NEXT: 'fir.global' Pipeline
 ! ALL-NEXT:   CharacterConversion
 ! ALL-NEXT: 'func.func' Pipeline
-! ALL-NEXT:   ArrayValueCopy
 ! ALL-NEXT:   CharacterConversion
 ! ALL-NEXT: 'omp.declare_mapper' Pipeline
 ! ALL-NEXT:   CharacterConversion
@@ -128,7 +127,9 @@ end program
 ! ALL-NEXT:   (S) 0 num-dce'd - Number of operations DCE'd
 
 ! ALL-NEXT: 'func.func' Pipeline
-! ALL-NEXT:   MemoryAllocationOpt
+! ALL-NEXT:   CudaHeapAllocPromotion
+! ALL-NEXT:   AllocationPlacement
+! ALL-NEXT:   AttachDeclareScope
 
 ! ALL-NEXT: Inliner
 ! ALL-NEXT: SimplifyRegionLite
@@ -136,7 +137,13 @@ end program
 ! ALL-NEXT:   (S) 0 num-cse'd - Number of operations CSE'd
 ! ALL-NEXT:   (S) 0 num-dce'd - Number of operations DCE'd
 
+! O2-NEXT: 'func.func' Pipeline
+! O2-NEXT:   LoopInvariantCodeMotion
+! O2-NEXT:   LoopIdiomRecognize
+
 ! ALL-NEXT: PolymorphicOpConversion
+! ALL-NEXT: 'func.func' Pipeline
+! ALL-NEXT: SelectOpsConversion
 ! ALL-NEXT: AssumedRankOpConversion
 ! O2-NEXT:  'func.func' Pipeline
 ! O2-NEXT:    OptimizeArrayRepacking
@@ -161,7 +168,8 @@ end program
 ! ALL-NEXT:      CFGConversion
 
 ! ALL-NEXT: SCFToControlFlow
-! ALL-NEXT: Canonicalizer
+! O0-NEXT: O0CanonicalizerPass
+! O2-NEXT: Canonicalizer
 ! ALL-NEXT: SimplifyRegionLite
 ! ALL-NEXT: ConvertComplexPow
 ! ALL-NEXT: CSE
@@ -180,7 +188,9 @@ end program
 ! ALL-NEXT:    AbstractResultOpt
 ! ALL-NEXT:    RematerializeFIRBoxOpsPass
 ! ALL-NEXT:  'gpu.module' Pipeline
-! ALL-NEXT:   Pipeline Collection : ['func.func', 'gpu.func']
+! ALL-NEXT:   Pipeline Collection : ['fir.global', 'func.func', 'gpu.func']
+! ALL-NEXT:   'fir.global' Pipeline
+! ALL-NEXT:   AbstractResultOpt
 ! ALL-NEXT:   'func.func' Pipeline
 ! ALL-NEXT:   AbstractResultOpt
 ! ALL-NEXT:   'gpu.func' Pipeline

@@ -13,23 +13,9 @@ from lldbsuite.test.gdbclientutils import *
 from lldbsuite.test.lldbgdbclient import GDBRemoteTestBase
 
 
-class MultiDocResponder(MockGDBServerResponder):
-    # docs is a dictionary of filename -> file content.
-    def __init__(self, docs):
-        super().__init__()
-        self.docs = docs
-
-    def qXferRead(self, obj, annex, offset, length):
-        try:
-            return self.docs[annex], False
-        except KeyError:
-            return (None,)
-
-    def readRegister(self, regnum):
-        return "E01"
-
-    def readRegisters(self):
-        return "".join(
+class TestXMLRegisterTypeFlags(GDBRemoteTestBase):
+    def setup_multidoc_test(self, docs):
+        register_data = "".join(
             [
                 # Data for all registers requested by the tests below.
                 # 0x7 and 0xE are used because their lsb and msb are opposites, which
@@ -39,11 +25,7 @@ class MultiDocResponder(MockGDBServerResponder):
                 "0000000000000000",  # 64 bit pc/pswa
             ]
         )
-
-
-class TestXMLRegisterFlags(GDBRemoteTestBase):
-    def setup_multidoc_test(self, docs):
-        self.server.responder = MultiDocResponder(docs)
+        self.server.responder = MockGDBServerXMLResponder(docs, register_data)
         target = self.dbg.CreateTarget("")
 
         if self.TraceOn():
@@ -90,26 +72,36 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
             )
         )
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_no_flags(self):
         self.setup_flags_test("")
         self.expect("register read cpsr", substrs=["= 0xeeee7777"])
 
-    @skipIfXmlSupportMissing
+    @skipIfRemote
+    def test_unsupported_flags_size_stays_raw(self):
+        self.setup_register_test(
+            """\
+          <flags id="flags24" size="3">
+            <field name="field" start="0" end="0"/>
+          </flags>
+          <reg name="flags24" regnum="0" bitsize="24" type="flags24"/>
+          <reg name="pc" bitsize="64"/>"""
+        )
+
+        self.expect("register read flags24", substrs=["flags24 = 0x777777"])
+        self.expect("register read flags24", matching=False, substrs=["field ="])
+
     @skipIfRemote
     def test_single_field_pad_msb(self):
         self.setup_flags_test("""<field name="SP" start="0" end="0"/>""")
         # Pads from 31 to 1.
         self.expect("register read cpsr", substrs=["(SP = 1)"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_single_field_pad_lsb(self):
         self.setup_flags_test("""<field name="SP" start="31" end="31"/>""")
         self.expect("register read cpsr", substrs=["(SP = 1)"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_multiple_fields_sorted(self):
         self.setup_flags_test(
@@ -120,7 +112,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
         # Fields should be sorted with MSB on the left.
         self.expect("register read cpsr", substrs=["(EL = 3, SP = 1)"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_ignore_invalid_start_end(self):
         self.setup_flags_test(
@@ -139,7 +130,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
 
         self.expect("register read cpsr", substrs=["(EL = 1)"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_field_overlap(self):
         self.setup_flags_test(
@@ -152,7 +142,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
         # Ignore the whole flags set, it is unlikely to be valid.
         self.expect("register read cpsr", substrs=["("], matching=False)
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_field_required_attributes(self):
         # Fields must have a name, start and end. Any without are ignored.
@@ -169,7 +158,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
 
         self.expect("register read cpsr", substrs=["(C = 1)"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_little_endian_target_order(self):
         # We are using little endian AArch64 here.
@@ -194,14 +182,13 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
         self.expect(
             "register read cpsr x0",
             substrs=[
-                "    cpsr = 0xeeee7777\n"
-                "         = (msb = 1, lsb = 1)\n"
-                "      x0 = 0xeeeeeeee77777777\n"
-                "         = (msb = 1, lsb = 1)"
+                "  cpsr = 0xeeee7777\n"
+                "       = (msb = 1, lsb = 1)\n"
+                "    x0 = 0xeeeeeeee77777777\n"
+                "       = (msb = 1, lsb = 1)"
             ],
         )
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     # Unlike AArch64, we do need the backend present for this test to work.
     @skipIfLLVMTargetMissing("SystemZ")
@@ -237,14 +224,13 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
         self.expect(
             "register read r0 fpc",
             substrs=[
-                "      r0 = 0x77777777eeeeeeee\n"
-                "         = (msb = 0, lsb = 0)\n"
-                "     fpc = 0x7777eeee\n"
-                "         = (msb = 0, lsb = 0)\n"
+                "   r0 = 0x77777777eeeeeeee\n"
+                "      = (msb = 0, lsb = 0)\n"
+                "  fpc = 0x7777eeee\n"
+                "      = (msb = 0, lsb = 0)\n"
             ],
         )
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_many_flag_sets(self):
         self.setup_register_test(
@@ -266,14 +252,13 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
         self.expect(
             "register read cpsr x0",
             substrs=[
-                "    cpsr = 0xeeee7777\n"
-                "         = (correct = 1)\n"
-                "      x0 = 0xeeeeeeee77777777\n"
-                "         = (foo = 1)"
+                "  cpsr = 0xeeee7777\n"
+                "       = (correct = 1)\n"
+                "    x0 = 0xeeeeeeee77777777\n"
+                "       = (foo = 1)"
             ],
         )
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_repeated_flag_set(self):
         # The second definition of "cpsr_flags" should be ignored.
@@ -294,7 +279,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
 
         self.expect("register read cpsr", substrs=["(correct = 1)"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_missing_flags(self):
         self.setup_register_test(
@@ -308,7 +292,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
         self.expect("register read cpsr", substrs=["cpsr = 0xeeee7777"])
         self.expect("register read cpsr", substrs=["("], matching=False)
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_flags_invalid_size(self):
         # We're not using the size for anything yet so just check that we handle
@@ -331,7 +314,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
         # Only the final set has a valid size, use that.
         self.expect("register read cpsr", substrs=["(C = 1)"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_flags_unknown_attribute(self):
         # Unknown attributes on flags or field are ignored.
@@ -346,7 +328,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
 
         self.expect("register read cpsr", substrs=["(A = 1)"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_flags_required_attributes(self):
         # flags must have an id and size so the flags with "C" is the only valid one
@@ -368,7 +349,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
 
         self.expect("register read cpsr", substrs=["(C = 1)"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_flags_register_size_mismatch(self):
         # If the size of the flag set found does not match the size of the
@@ -384,7 +364,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
 
         self.expect("register read cpsr", substrs=["(C = 1)"], matching=False)
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_flags_set_even_if_format_set(self):
         # lldb also sends "format". If that is set, we should still read the
@@ -401,7 +380,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
 
         self.expect("register read cpsr", substrs=["(B = 1)"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_flags_set_even_if_encoding_set(self):
         # lldb also sends "encoding". If that is set, we should still read the
@@ -418,7 +396,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
 
         self.expect("register read cpsr", substrs=["(B = 1)"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_flags_set_even_if_encoding_and_format_set(self):
         # As above but both encoding and format are set.
@@ -434,7 +411,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
 
         self.expect("register read cpsr", substrs=["(B = 1)"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_flags_multiple_lines(self):
         # Since we use C types they follow lldb's usual decisions as to whether
@@ -450,17 +426,16 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
         self.expect(
             "register read cpsr",
             substrs=[
-                "    cpsr = 0xeeee7777\n"
-                "         = {\n"
-                "             this_is_a_long_field_3 = 0\n"
-                "             this_is_a_long_field_2 = 1\n"
-                "             this_is_a_long_field_1 = 1\n"
-                "             this_is_a_long_field_0 = 1\n"
-                "           }"
+                "  cpsr = 0xeeee7777\n"
+                "       = {\n"
+                "           this_is_a_long_field_3 = 0\n"
+                "           this_is_a_long_field_2 = 1\n"
+                "           this_is_a_long_field_1 = 1\n"
+                "           this_is_a_long_field_0 = 1\n"
+                "         }"
             ],
         )
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_flags_child_limit(self):
         # Flags print like C types so they should follow the child limit setting.
@@ -473,7 +448,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
 
         self.expect("register read cpsr", substrs=["= (field_2 = 1, field_1 = 1, ...)"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_format_disables_flags(self):
         # If asked for a specific format, don't print flags after it.
@@ -484,7 +458,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
             "register read cpsr --format X", substrs=["field_0"], matching=False
         )
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_xml_includes(self):
         # Certain targets e.g. s390x QEMU split their definitions over multiple
@@ -519,7 +492,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
 
         self.expect("register read cpsr", substrs=["(B = 1)"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_xml_includes_multiple(self):
         self.setup_multidoc_test(
@@ -547,7 +519,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
                 "core-2.xml": dedent(
                     """\
                 <?xml version="1.0"?>
-                <feature name="org.gnu.gdb.aarch64.core">
+                <feature name="org.gnu.gdb.aarch64.system">
                   <flags id="cpsr_flags" size="4">
                     <field name="C" start="0" end="0"/>
                   </flags>
@@ -560,9 +532,51 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
 
         self.expect("register read x0 cpsr", substrs=["(B = 1)", "(C = 1)"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
-    def test_xml_includes_flags_redefined(self):
+    def test_xml_type_ids_scoped_to_feature(self):
+        self.setup_multidoc_test(
+            {
+                "target.xml": dedent(
+                    """\
+                <?xml version="1.0"?>
+                <target version="1.0">
+                  <architecture>aarch64</architecture>
+                  <feature name="feature.a">
+                    <enum id="shared_enum" size="8">
+                      <evalue name="enum_a" value="1"/>
+                    </enum>
+                    <flags id="shared_flags" size="8">
+                      <field name="field_a" start="0" end="0"
+                             type="shared_enum"/>
+                    </flags>
+                    <reg name="x0" regnum="0" bitsize="64"
+                         type="shared_flags"/>
+                  </feature>
+                  <feature name="feature.b">
+                    <enum id="shared_enum" size="4">
+                      <evalue name="enum_b" value="1"/>
+                    </enum>
+                    <flags id="shared_flags" size="4">
+                      <field name="field_b" start="0" end="0"
+                             type="shared_enum"/>
+                    </flags>
+                    <reg name="cpsr" regnum="33" bitsize="32"
+                         type="shared_flags"/>
+                  </feature>
+                  <feature name="feature.c">
+                    <reg name="pc" bitsize="64" type="shared_flags"/>
+                  </feature>
+                </target>"""
+                ),
+            }
+        )
+
+        self.expect("register read x0", substrs=["(field_a = enum_a)"])
+        self.expect("register read cpsr", substrs=["(field_b = enum_b)"])
+        self.expect("register read pc", substrs=["("], matching=False)
+
+    @skipIfRemote
+    def test_xml_type_kinds_scoped_to_included_feature(self):
         self.setup_multidoc_test(
             {
                 "target.xml": dedent(
@@ -574,42 +588,43 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
                  <xi:include href="core-2.xml"/>
                </target>"""
                 ),
-                # Treating xi:include as a textual include, my_flags is first defined
-                # in core.xml. The second definition in core-2.xml
-                # is ignored.
+                # Type IDs are local to the feature that defines them.
                 "core.xml": dedent(
                     """\
                 <?xml version="1.0"?>
                 <feature name="org.gnu.gdb.aarch64.core">
-                  <flags id="my_flags" size="8">
-                    <field name="correct" start="0" end="0"/>
+                  <enum id="shared_type" size="8">
+                    <evalue name="correct" value="1"/>
+                  </enum>
+                  <flags id="x0_flags" size="8">
+                    <field name="field" start="0" end="0"
+                           type="shared_type"/>
                   </flags>
                   <reg name="pc" bitsize="64"/>
-                  <reg name="x0" regnum="0" bitsize="64" type="my_flags"/>
+                  <reg name="x0" regnum="0" bitsize="64" type="x0_flags"/>
                 </feature>"""
                 ),
-                # The my_flags here is ignored, so x1 will use the my_flags from above.
                 "core-2.xml": dedent(
                     """\
                 <?xml version="1.0"?>
-                <feature name="org.gnu.gdb.aarch64.core">
-                  <flags id="my_flags" size="8">
+                <feature name="org.gnu.gdb.aarch64.system">
+                  <flags id="shared_type" size="4">
                     <field name="incorrect" start="0" end="0"/>
                   </flags>
-                  <reg name="x1" regnum="33" bitsize="64" type="my_flags"/>
+                  <reg name="cpsr" regnum="33" bitsize="32"
+                       type="shared_type"/>
                 </feature>
             """
                 ),
             }
         )
 
-        self.expect("register read x0", substrs=["(correct = 1)"])
-        self.expect("register read x1", substrs=["(correct = 1)"])
+        self.expect("register read x0", substrs=["(field = correct)"])
+        self.expect("register read cpsr", substrs=["(incorrect = 1)"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_flags_in_register_info(self):
-        # See RegisterFlags for comprehensive formatting tests.
+        # See RegisterTypeFlags for comprehensive formatting tests.
         self.setup_flags_test(
             '<field name="D" start="0" end="7"/>'
             '<field name="C" start="8" end="15"/>'
@@ -637,7 +652,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
             ],
         )
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_flags_name_xml_reserved_characters(self):
         """Check that lldb converts reserved character replacements like &amp;
@@ -655,7 +669,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
             substrs=["| A< | B> | C' | D\" | E& |"],
         )
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_no_enum(self):
         """Check that lldb does not try to print an enum when there isn't one."""
@@ -664,7 +677,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
 
         self.expect("register info cpsr", patterns=["E:.*$"], matching=False)
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_enum_type_not_found(self):
         """Check that lldb uses the default format if we don't find the enum type."""
@@ -680,7 +692,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
 
         self.expect("register read cpsr", patterns=[r"\(E = 1\)$"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_enum_duplicated_evalue(self):
         """Check that lldb only uses the last instance of a evalue for each
@@ -703,7 +714,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
         self.expect("register info cpsr", patterns=["E: 1 = def, 2 = geh$"])
         self.expect("register read cpsr", patterns=[r"\(E = def \| geh\)$"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_enum_duplicated(self):
         """Check that lldb only uses the last instance of enums with the same
@@ -727,7 +737,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
         self.expect("register info cpsr", patterns=["E: 1 = def$"])
         self.expect("register read cpsr", patterns=[r"\(E = def\)$"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_enum_use_first_valid(self):
         """Check that lldb uses the first enum that parses correctly and ignores
@@ -754,7 +763,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
 
         self.expect("register info cpsr", patterns=["E: 1 = valid$"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_evalue_empty_name(self):
         """Check that lldb ignores evalues with an empty name."""
@@ -781,7 +789,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
 
         self.expect("register info cpsr", patterns=["E: 2 = valid$"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_evalue_invalid_value(self):
         """Check that lldb ignores evalues with an invalid value."""
@@ -811,7 +818,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
             "register info cpsr", patterns=["E: 1 = dec, 2 = hex, 3 = octal, 4 = bin$"]
         )
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_evalue_out_of_range(self):
         """Check that lldb will not use an enum type if one of its evalues
@@ -833,7 +839,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
         # The whole eunm is rejected even if just 1 value is out of range.
         self.expect("register info cpsr", patterns=["E: 0 = "], matching=False)
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_enum_ignore_unknown_attributes(self):
         """Check that lldb ignores unknown attributes on an enum or evalue."""
@@ -852,7 +857,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
 
         self.expect("register info cpsr", patterns=["E: 1 = valid$"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_evalue_required_attributes(self):
         """Check that lldb rejects any evalue missing a name and/or value."""
@@ -874,7 +878,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
 
         self.expect("register info cpsr", patterns=["E: 1 = valid$"])
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_evalue_name_xml_reserved_characters(self):
         """Check that lldb converts reserved character replacements like &amp;
@@ -901,7 +904,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
             patterns=["E: 0 = A&, 1 = B\", 2 = C', 3 = D>, 4 = E<$"],
         )
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_enum_value_range(self):
         """Check that lldb ignores enums whose values would not fit into
@@ -932,7 +934,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
         # but not to bar
         self.expect("register info cpsr", patterns=["foo: "], matching=False)
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_evalue_value_limits(self):
         """Check that lldb can handle an evalue for a field up to 64 bits
@@ -957,7 +958,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
             "register info x0", patterns=["foo: 0 = min, 18446744073709551615 = max$"]
         )
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_field_size_limit(self):
         """Check that lldb ignores any field > 64 bits. We can't handle those
@@ -978,7 +978,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
             "register info x0", substrs=["| 63-0  |\n" "|-------|\n" "| valid |"]
         )
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_many_fields_same_enum(self):
         """Check that an enum can be reused by many fields, and fields of many
@@ -1005,9 +1004,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
         expected_info = [
             dedent(
                 """\
-             f2: 1 = valid
-
-             f1: 1 = valid$"""
+             f2, f1: 1 = valid$"""
             )
         ]
         self.expect("register info x0", patterns=expected_info)
@@ -1018,7 +1015,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
         self.expect("register read x0", patterns=expected_read)
         self.expect("register read cpsr", patterns=expected_read)
 
-    @skipIfXmlSupportMissing
     @skipIfRemote
     def test_fields_same_name_different_enum(self):
         """Check that lldb does something sensible when there are two fields with

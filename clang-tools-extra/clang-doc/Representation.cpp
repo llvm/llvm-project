@@ -25,20 +25,28 @@
 #include "llvm/Support/Error.h"
 #include "llvm/Support/Path.h"
 
-namespace clang {
-namespace doc {
+using namespace llvm;
+
+namespace clang::doc {
 
 // Thread local arenas usable in each thread pool
-thread_local llvm::BumpPtrAllocator TransientArena;
-thread_local llvm::BumpPtrAllocator PersistentArena;
+BumpPtrAllocator &getTransientArena() {
+  thread_local BumpPtrAllocator TransientArena;
+  return TransientArena;
+}
+
+BumpPtrAllocator &getPersistentArena() {
+  thread_local BumpPtrAllocator PersistentArena;
+  return PersistentArena;
+}
 
 ConcurrentStringPool &getGlobalStringPool() {
   static ConcurrentStringPool GlobalPool;
   return GlobalPool;
 }
 
-CommentKind stringToCommentKind(llvm::StringRef KindStr) {
-  static const llvm::StringMap<CommentKind> KindMap = {
+CommentKind stringToCommentKind(StringRef KindStr) {
+  static const StringMap<CommentKind> KindMap = {
       {"FullComment", CommentKind::CK_FullComment},
       {"ParagraphComment", CommentKind::CK_ParagraphComment},
       {"TextComment", CommentKind::CK_TextComment},
@@ -60,7 +68,7 @@ CommentKind stringToCommentKind(llvm::StringRef KindStr) {
   return CommentKind::CK_Unknown;
 }
 
-llvm::StringRef commentKindToString(CommentKind Kind) {
+StringRef commentKindToString(CommentKind Kind) {
   switch (Kind) {
   case CommentKind::CK_FullComment:
     return "FullComment";
@@ -95,13 +103,12 @@ llvm::StringRef commentKindToString(CommentKind Kind) {
 const SymbolID EmptySID = SymbolID();
 
 template <typename T>
-static llvm::Expected<Info *> reduce(SmallVectorImpl<Info *> &Values) {
+static Expected<Info *> reduce(SmallVectorImpl<Info *> &Values) {
   if (Values.empty() || !Values[0])
-    return llvm::createStringError(llvm::inconvertibleErrorCode(),
-                                   "no value to reduce");
+    return createStringError(inconvertibleErrorCode(), "no value to reduce");
   T *Merged = allocateTransient<T>(Values[0]->USR);
   for (auto &I : Values)
-    Merged->merge(std::move(*static_cast<T *>(I)));
+    Merged->merge(std::move(*cast<T>(I)));
   return Merged;
 }
 
@@ -168,95 +175,54 @@ void mergeUnkeyed<CommentInfo>(DocList<CommentInfo> &Target,
     if (llvm::none_of(Target,
                       [Ptr](const auto &E) { return *E.Ptr == *Ptr; })) {
       Target.push_back(
-          *allocateListNodePersistent<CommentInfo>(*Ptr, PersistentArena));
+          *allocateListNodePersistent<CommentInfo>(*Ptr, getPersistentArena()));
     }
   }
 }
 
-llvm::Error mergeSingleInfo(doc::Info *&Reduced, doc::Info *NewInfo,
-                            llvm::BumpPtrAllocator &Arena) {
-  if (!Reduced) {
-    switch (NewInfo->IT) {
-    case InfoType::IT_namespace:
-      Reduced = allocatePtr<NamespaceInfo>(Arena, NewInfo->USR);
-      break;
-    case InfoType::IT_record:
-      Reduced = allocatePtr<RecordInfo>(Arena, NewInfo->USR);
-      break;
-    case InfoType::IT_enum:
-      Reduced = allocatePtr<EnumInfo>(Arena, NewInfo->USR);
-      break;
-    case InfoType::IT_function:
-      Reduced = allocatePtr<FunctionInfo>(Arena, NewInfo->USR);
-      break;
-    case InfoType::IT_typedef:
-      Reduced = allocatePtr<TypedefInfo>(Arena, NewInfo->USR);
-      break;
-    case InfoType::IT_concept:
-      Reduced = allocatePtr<ConceptInfo>(Arena, NewInfo->USR);
-      break;
-    case InfoType::IT_variable:
-      Reduced = allocatePtr<VarInfo>(Arena, NewInfo->USR);
-      break;
-    case InfoType::IT_friend:
-      Reduced = allocatePtr<FriendInfo>(Arena, NewInfo->USR);
-      break;
-    default:
-      return llvm::createStringError(llvm::inconvertibleErrorCode(),
-                                     "unknown info type");
-    }
-  }
+template <typename T>
+static Error mergeTypedInfo(Info *&Reduced, Info *NewInfo,
+                            BumpPtrAllocator &Arena) {
+  if (!Reduced)
+    Reduced = allocatePtr<T>(Arena, NewInfo->USR);
+  cast<T>(Reduced)->merge(std::move(*cast<T>(NewInfo)));
+  return Error::success();
+}
 
-  if (Reduced->IT != NewInfo->IT)
-    return llvm::createStringError(llvm::inconvertibleErrorCode(),
-                                   "info types mismatch");
+Error mergeSingleInfo(doc::Info *&Reduced, doc::Info *NewInfo,
+                      BumpPtrAllocator &Arena) {
+  if (Reduced && Reduced->IT != NewInfo->IT)
+    return createStringError(inconvertibleErrorCode(), "info types mismatch");
 
-  switch (Reduced->IT) {
+  switch (NewInfo->IT) {
   case InfoType::IT_namespace:
-    static_cast<NamespaceInfo *>(Reduced)->merge(
-        std::move(*static_cast<NamespaceInfo *>(NewInfo)));
-    break;
+    return mergeTypedInfo<NamespaceInfo>(Reduced, NewInfo, Arena);
   case InfoType::IT_record:
-    static_cast<RecordInfo *>(Reduced)->merge(
-        std::move(*static_cast<RecordInfo *>(NewInfo)));
-    break;
+    return mergeTypedInfo<RecordInfo>(Reduced, NewInfo, Arena);
   case InfoType::IT_enum:
-    static_cast<EnumInfo *>(Reduced)->merge(
-        std::move(*static_cast<EnumInfo *>(NewInfo)));
-    break;
+    return mergeTypedInfo<EnumInfo>(Reduced, NewInfo, Arena);
   case InfoType::IT_function:
-    static_cast<FunctionInfo *>(Reduced)->merge(
-        std::move(*static_cast<FunctionInfo *>(NewInfo)));
-    break;
+    return mergeTypedInfo<FunctionInfo>(Reduced, NewInfo, Arena);
   case InfoType::IT_typedef:
-    static_cast<TypedefInfo *>(Reduced)->merge(
-        std::move(*static_cast<TypedefInfo *>(NewInfo)));
-    break;
+    return mergeTypedInfo<TypedefInfo>(Reduced, NewInfo, Arena);
   case InfoType::IT_concept:
-    static_cast<ConceptInfo *>(Reduced)->merge(
-        std::move(*static_cast<ConceptInfo *>(NewInfo)));
-    break;
+    return mergeTypedInfo<ConceptInfo>(Reduced, NewInfo, Arena);
   case InfoType::IT_variable:
-    static_cast<VarInfo *>(Reduced)->merge(
-        std::move(*static_cast<VarInfo *>(NewInfo)));
-    break;
+    return mergeTypedInfo<VarInfo>(Reduced, NewInfo, Arena);
   case InfoType::IT_friend:
-    static_cast<FriendInfo *>(Reduced)->merge(
-        std::move(*static_cast<FriendInfo *>(NewInfo)));
-    break;
+    return mergeTypedInfo<FriendInfo>(Reduced, NewInfo, Arena);
   default:
-    return llvm::createStringError(llvm::inconvertibleErrorCode(),
-                                   "unknown info type");
+    return createStringError(inconvertibleErrorCode(), "unknown info type");
   }
 
-  return llvm::Error::success();
+  return Error::success();
 }
 
 // Dispatch function.
-llvm::Expected<Info *> mergeInfos(SmallVectorImpl<Info *> &Values) {
+Expected<Info *> mergeInfos(SmallVectorImpl<Info *> &Values) {
   if (Values.empty() || !Values[0])
-    return llvm::createStringError(llvm::inconvertibleErrorCode(),
-                                   "no info values to merge");
+    return createStringError(inconvertibleErrorCode(),
+                             "no info values to merge");
 
   switch (Values[0]->IT) {
   case InfoType::IT_namespace:
@@ -276,20 +242,18 @@ llvm::Expected<Info *> mergeInfos(SmallVectorImpl<Info *> &Values) {
   case InfoType::IT_friend:
     return reduce<FriendInfo>(Values);
   case InfoType::IT_default:
-    return llvm::createStringError(llvm::inconvertibleErrorCode(),
-                                   "unexpected info type");
+    return createStringError(inconvertibleErrorCode(), "unexpected info type");
   }
   llvm_unreachable("unhandled enumerator");
 }
 
 TemplateSpecializationInfo::TemplateSpecializationInfo(
-    const TemplateSpecializationInfo &Other, llvm::BumpPtrAllocator &Arena)
+    const TemplateSpecializationInfo &Other, BumpPtrAllocator &Arena)
     : SpecializationOf(Other.SpecializationOf) {
   Params = allocateArray(Other.Params, Arena);
 }
 
-TemplateInfo::TemplateInfo(const TemplateInfo &Other,
-                           llvm::BumpPtrAllocator &Arena) {
+TemplateInfo::TemplateInfo(const TemplateInfo &Other, BumpPtrAllocator &Arena) {
   Params = allocateArray(Other.Params, Arena);
   if (Other.Specialization)
     Specialization = TemplateSpecializationInfo(*Other.Specialization, Arena);
@@ -330,8 +294,7 @@ bool CommentInfo::operator<(const CommentInfo &Other) const {
   return false;
 }
 
-CommentInfo::CommentInfo(const CommentInfo &Other,
-                         llvm::BumpPtrAllocator &Arena) {
+CommentInfo::CommentInfo(const CommentInfo &Other, BumpPtrAllocator &Arena) {
   Kind = Other.Kind;
   Direction = Other.Direction;
   Name = Other.Name;
@@ -348,30 +311,31 @@ CommentInfo::CommentInfo(const CommentInfo &Other,
     for (size_t Idx = 0; Idx < Other.Children.size(); ++Idx) {
       new (NewArray + Idx) CommentInfo(Other.Children[Idx], Arena);
     }
-    Children = llvm::ArrayRef<CommentInfo>(NewArray, Other.Children.size());
+    Children = ArrayRef<CommentInfo>(NewArray, Other.Children.size());
   }
 }
 
-static llvm::SmallString<64>
-calculateRelativeFilePath(const InfoType &Type, const StringRef &Path,
-                          const StringRef &Name, const StringRef &CurrentPath) {
-  llvm::SmallString<64> FilePath;
+static SmallString<64> calculateRelativeFilePath(const InfoType &Type,
+                                                 const StringRef &Path,
+                                                 const StringRef &Name,
+                                                 const StringRef &CurrentPath) {
+  using namespace llvm::sys;
+  SmallString<64> FilePath;
 
   if (CurrentPath != Path) {
     // iterate back to the top
-    for (llvm::sys::path::const_iterator I =
-             llvm::sys::path::begin(CurrentPath);
-         I != llvm::sys::path::end(CurrentPath); ++I)
-      llvm::sys::path::append(FilePath, "..");
-    llvm::sys::path::append(FilePath, Path);
+    for (path::const_iterator I = path::begin(CurrentPath);
+         I != path::end(CurrentPath); ++I)
+      path::append(FilePath, "..");
+    path::append(FilePath, Path);
   }
 
   // Namespace references have a Path to the parent namespace, but
   // the file is actually in the subdirectory for the namespace.
   if (Type == doc::InfoType::IT_namespace)
-    llvm::sys::path::append(FilePath, Name);
+    path::append(FilePath, Name);
 
-  return llvm::sys::path::relative_path(FilePath);
+  return path::relative_path(FilePath);
 }
 
 StringRef Reference::getRelativeFilePath(const StringRef &CurrentPath) const {
@@ -426,7 +390,7 @@ void FriendInfo::merge(FriendInfo &&Other) {
   SymbolInfo::merge(std::move(Other));
 }
 
-FriendInfo::FriendInfo(const FriendInfo &Other, llvm::BumpPtrAllocator &Arena)
+FriendInfo::FriendInfo(const FriendInfo &Other, BumpPtrAllocator &Arena)
     : SymbolInfo(Other, Arena) {
   Ref = Other.Ref;
   if (Other.Template)
@@ -438,7 +402,7 @@ FriendInfo::FriendInfo(const FriendInfo &Other, llvm::BumpPtrAllocator &Arena)
   IsClass = Other.IsClass;
 }
 
-Info::Info(const Info &Other, llvm::BumpPtrAllocator &Arena)
+Info::Info(const Info &Other, BumpPtrAllocator &Arena)
     : Path(Other.Path), Name(Other.Name),
       DocumentationFileName(Other.DocumentationFileName), USR(Other.USR),
       ParentUSR(Other.ParentUSR), IT(Other.IT) {
@@ -461,7 +425,7 @@ void Info::mergeBase(Info &&Other) {
   if (Path == "")
     Path = Other.Path;
   if (Namespace.empty() && !Other.Namespace.empty())
-    Namespace = allocateArray(Other.Namespace, PersistentArena);
+    Namespace = allocateArray(Other.Namespace, getPersistentArena());
   // Unconditionally extend the description, since each decl may have a comment.
   mergeUnkeyed(Description, std::move(Other.Description));
   if (ParentUSR == EmptySID)
@@ -474,7 +438,7 @@ bool Info::mergeable(const Info &Other) {
   return IT == Other.IT && USR == Other.USR;
 }
 
-SymbolInfo::SymbolInfo(const SymbolInfo &Other, llvm::BumpPtrAllocator &Arena)
+SymbolInfo::SymbolInfo(const SymbolInfo &Other, BumpPtrAllocator &Arena)
     : Info(Other, Arena), DefLoc(Other.DefLoc), MangledName(Other.MangledName),
       IsStatic(Other.IsStatic) {
   if (!Other.Loc.empty()) {
@@ -517,12 +481,7 @@ void NamespaceInfo::merge(NamespaceInfo &&Other) {
 RecordInfo::RecordInfo(SymbolID USR, StringRef Name, StringRef Path)
     : SymbolInfo(InfoType::IT_record, USR, Name, Path) {}
 
-// FIXME: This constructor is currently unsafe for cross-arena copies of
-// populated records. Because a default copy of ScopeChildren will shallow-copy
-// the intrusive pointers, leading to a use-after-free when the TransientArena
-// is reset. Subsequent patches will address this by deep-copying children
-// individually via reduceChildren.
-RecordInfo::RecordInfo(const RecordInfo &Other, llvm::BumpPtrAllocator &Arena)
+RecordInfo::RecordInfo(const RecordInfo &Other, BumpPtrAllocator &Arena)
     : SymbolInfo(Other, Arena), TagType(Other.TagType),
       IsTypeDef(Other.IsTypeDef) {
   Members = deepCopyArray(Other.Members, Arena);
@@ -533,7 +492,7 @@ RecordInfo::RecordInfo(const RecordInfo &Other, llvm::BumpPtrAllocator &Arena)
 }
 
 MemberTypeInfo::MemberTypeInfo(const MemberTypeInfo &Other,
-                               llvm::BumpPtrAllocator &Arena)
+                               BumpPtrAllocator &Arena)
     : FieldTypeInfo(Other), Access(Other.Access), IsStatic(Other.IsStatic) {
   if (!Other.Description.empty()) {
     for (const auto &Desc : Other.Description) {
@@ -549,27 +508,27 @@ void RecordInfo::merge(RecordInfo &&Other) {
     TagType = Other.TagType;
   IsTypeDef = IsTypeDef || Other.IsTypeDef;
   if (Members.empty() && !Other.Members.empty())
-    Members = deepCopyArray(Other.Members, PersistentArena);
+    Members = deepCopyArray(Other.Members, getPersistentArena());
   if (Bases.empty() && !Other.Bases.empty())
-    Bases = deepCopyArray(Other.Bases, PersistentArena);
+    Bases = deepCopyArray(Other.Bases, getPersistentArena());
   if (Parents.empty() && !Other.Parents.empty())
-    Parents = allocateArray(Other.Parents, PersistentArena);
+    Parents = allocateArray(Other.Parents, getPersistentArena());
   if (VirtualParents.empty() && !Other.VirtualParents.empty())
-    VirtualParents = allocateArray(Other.VirtualParents, PersistentArena);
+    VirtualParents = allocateArray(Other.VirtualParents, getPersistentArena());
   if (Friends.empty() && !Other.Friends.empty())
-    Friends = deepCopyArray(Other.Friends, PersistentArena);
+    Friends = deepCopyArray(Other.Friends, getPersistentArena());
   // Reduce children if necessary.
   reduceChildren(Children.Records, std::move(Other.Children.Records));
   reduceChildren(Children.Functions, std::move(Other.Children.Functions));
   reduceChildren(Children.Enums, std::move(Other.Children.Enums));
   reduceChildren(Children.Typedefs, std::move(Other.Children.Typedefs));
   if (!Template && Other.Template)
-    Template = TemplateInfo(*Other.Template, PersistentArena);
+    Template = TemplateInfo(*Other.Template, getPersistentArena());
   SymbolInfo::merge(std::move(Other));
 }
 
 EnumValueInfo::EnumValueInfo(const EnumValueInfo &Other,
-                             llvm::BumpPtrAllocator &Arena)
+                             BumpPtrAllocator &Arena)
     : Name(Other.Name), Value(Other.Value), ValueExpr(Other.ValueExpr) {
   if (!Other.Description.empty()) {
     for (const auto &Desc : Other.Description) {
@@ -586,7 +545,7 @@ void EnumInfo::merge(EnumInfo &&Other) {
   if (!BaseType && Other.BaseType)
     BaseType = std::move(Other.BaseType);
   if (Members.empty() && !Other.Members.empty())
-    Members = deepCopyArray(Other.Members, PersistentArena);
+    Members = deepCopyArray(Other.Members, getPersistentArena());
   SymbolInfo::merge(std::move(Other));
 }
 
@@ -601,9 +560,9 @@ void FunctionInfo::merge(FunctionInfo &&Other) {
   if (Parent.USR == EmptySID && Parent.Name == "")
     Parent = std::move(Other.Parent);
   if (Params.empty() && !Other.Params.empty())
-    Params = allocateArray(Other.Params, PersistentArena);
+    Params = allocateArray(Other.Params, getPersistentArena());
   if (!Template && Other.Template)
-    Template = TemplateInfo(*Other.Template, PersistentArena);
+    Template = TemplateInfo(*Other.Template, getPersistentArena());
   SymbolInfo::merge(std::move(Other));
 }
 
@@ -614,7 +573,7 @@ void TypedefInfo::merge(TypedefInfo &&Other) {
   if (Underlying.Type.Name == "")
     Underlying = Other.Underlying;
   if (!Template && Other.Template)
-    Template = TemplateInfo(*Other.Template, PersistentArena);
+    Template = TemplateInfo(*Other.Template, getPersistentArena());
   SymbolInfo::merge(std::move(Other));
 }
 
@@ -626,9 +585,10 @@ void ConceptInfo::merge(ConceptInfo &&Other) {
     ConstraintExpression = std::move(Other.ConstraintExpression);
   if (Template.Constraints.empty() && !Other.Template.Constraints.empty())
     Template.Constraints =
-        allocateArray(Other.Template.Constraints, PersistentArena);
+        allocateArray(Other.Template.Constraints, getPersistentArena());
   if (Template.Params.empty() && !Other.Template.Params.empty())
-    Template.Params = allocateArray(Other.Template.Params, PersistentArena);
+    Template.Params =
+        allocateArray(Other.Template.Params, getPersistentArena());
   SymbolInfo::merge(std::move(Other));
 }
 
@@ -644,7 +604,7 @@ void VarInfo::merge(VarInfo &&Other) {
 BaseRecordInfo::BaseRecordInfo() : RecordInfo() {}
 
 BaseRecordInfo::BaseRecordInfo(const BaseRecordInfo &Other,
-                               llvm::BumpPtrAllocator &Arena)
+                               BumpPtrAllocator &Arena)
     : RecordInfo(Other, Arena), Access(Other.Access),
       IsVirtual(Other.IsVirtual), IsParent(Other.IsParent) {}
 
@@ -671,21 +631,21 @@ StringRef Info::extractName() const {
     // one.
     return "GlobalNamespace";
   case InfoType::IT_record:
-    return internString("@nonymous_record_" + toHex(llvm::toStringRef(USR)));
+    return internString("@nonymous_record_" + toHex(toStringRef(USR)));
   case InfoType::IT_enum:
-    return internString("@nonymous_enum_" + toHex(llvm::toStringRef(USR)));
+    return internString("@nonymous_enum_" + toHex(toStringRef(USR)));
   case InfoType::IT_typedef:
-    return internString("@nonymous_typedef_" + toHex(llvm::toStringRef(USR)));
+    return internString("@nonymous_typedef_" + toHex(toStringRef(USR)));
   case InfoType::IT_function:
-    return internString("@nonymous_function_" + toHex(llvm::toStringRef(USR)));
+    return internString("@nonymous_function_" + toHex(toStringRef(USR)));
   case InfoType::IT_concept:
-    return internString("@nonymous_concept_" + toHex(llvm::toStringRef(USR)));
+    return internString("@nonymous_concept_" + toHex(toStringRef(USR)));
   case InfoType::IT_variable:
-    return internString("@nonymous_variable_" + toHex(llvm::toStringRef(USR)));
+    return internString("@nonymous_variable_" + toHex(toStringRef(USR)));
   case InfoType::IT_friend:
-    return internString("@nonymous_friend_" + toHex(llvm::toStringRef(USR)));
+    return internString("@nonymous_friend_" + toHex(toStringRef(USR)));
   case InfoType::IT_default:
-    return internString("@nonymous_" + toHex(llvm::toStringRef(USR)));
+    return internString("@nonymous_" + toHex(toStringRef(USR)));
   }
   llvm_unreachable("Invalid InfoType.");
   return "";
@@ -730,10 +690,10 @@ ClangDocContext::ClangDocContext(
       SourceRoot(std::string(SourceRoot)), UserStylesheets(UserStylesheets),
       Base(Base), Diags(Diags), Format(Format), PublicOnly(PublicOnly),
       FTimeTrace(FTimeTrace), Pretty(Pretty) {
-  llvm::SmallString<128> SourceRootDir(SourceRoot);
+  SmallString<128> SourceRootDir(SourceRoot);
   if (SourceRoot.empty())
     // If no SourceRoot was provided the current path is used as the default
-    llvm::sys::fs::current_path(SourceRootDir);
+    sys::fs::current_path(SourceRootDir);
   this->SourceRoot = std::string(SourceRootDir);
   if (!RepositoryUrl.empty()) {
     this->RepositoryUrl = std::string(RepositoryUrl);
@@ -755,5 +715,4 @@ void ScopeChildren::sort() {
   Concepts.sort();
   Variables.sort();
 }
-} // namespace doc
-} // namespace clang
+} // namespace clang::doc

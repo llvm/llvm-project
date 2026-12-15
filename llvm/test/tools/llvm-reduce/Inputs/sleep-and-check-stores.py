@@ -1,9 +1,9 @@
-#!/bin/python
+#!/usr/bin/env python3
 
 import time
 import sys
 
-sleep_seconds = int(sys.argv[1])
+sleep_seconds = float(sys.argv[1])
 num_stores = int(sys.argv[2])
 file_input = sys.argv[3]
 
@@ -15,7 +15,7 @@ except Exception as err:
 
 InterestingStores = 0
 for line in input:
-    if "store" in line:
+    if line.lstrip().startswith("store"):
         InterestingStores += 1
 
 print("Interesting stores ", InterestingStores, " sleeping ", sleep_seconds)

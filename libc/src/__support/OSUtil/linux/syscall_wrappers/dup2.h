@@ -15,7 +15,8 @@
 #define LLVM_LIBC_SRC___SUPPORT_OSUTIL_SYSCALL_WRAPPERS_DUP2_H
 
 #include "hdr/fcntl_macros.h"
-#include "src/__support/OSUtil/linux/syscall.h" // syscall_impl
+#include "src/__support/OSUtil/linux/syscall.h" // syscall_checked
+#include "src/__support/OSUtil/linux/syscall_wrappers/fcntl.h"
 #include "src/__support/common.h"
 #include "src/__support/error_or.h"
 #include "src/__support/macros/config.h"
@@ -26,27 +27,26 @@ namespace linux_syscalls {
 
 LIBC_INLINE ErrorOr<int> dup2(int oldfd, int newfd) {
 #ifdef SYS_dup2
-  int ret = syscall_impl<int>(SYS_dup2, oldfd, newfd);
+  LIBC_SANITIZER_SYSCALL_PRE(dup2, oldfd, newfd);
+  auto syscall_ret = syscall_checked<int>(SYS_dup2, oldfd, newfd);
+  LIBC_SANITIZER_SYSCALL_POST(dup2, syscall_result_to_long(syscall_ret), oldfd,
+                              newfd);
+  return syscall_ret;
 #elif defined(SYS_dup3)
   if (oldfd == newfd) {
-#if defined(SYS_fcntl)
-    int ret = syscall_impl<int>(SYS_fcntl, oldfd, F_GETFD);
-#elif defined(SYS_fcntl64)
-    int ret = syscall_impl<int>(SYS_fcntl64, oldfd, F_GETFD);
-#else
-#error "SYS_fcntl and SYS_fcntl64 syscalls not available."
-#endif
-    if (ret >= 0)
-      return oldfd;
-    return Error(-ret);
+    auto ret = fcntl(oldfd, F_GETFD);
+    if (!ret)
+      return Error(ret.error());
+    return oldfd;
   }
-  int ret = syscall_impl<int>(SYS_dup3, oldfd, newfd, 0);
+  LIBC_SANITIZER_SYSCALL_PRE(dup3, oldfd, newfd, 0);
+  auto syscall_ret = syscall_checked<int>(SYS_dup3, oldfd, newfd, 0);
+  LIBC_SANITIZER_SYSCALL_POST(dup3, syscall_result_to_long(syscall_ret), oldfd,
+                              newfd, 0);
+  return syscall_ret;
 #else
 #error "dup2 and dup3 syscalls not available."
 #endif
-  if (ret < 0)
-    return Error(-ret);
-  return ret;
 }
 
 } // namespace linux_syscalls

@@ -25,11 +25,11 @@ omp.private {type = firstprivate} @firstprivatizer_f32 : !llvm.ptr copy {
   omp.yield(%arg0 : !llvm.ptr)
 }
 
-llvm.func @foo(%arg0: !llvm.ptr) attributes {omp.declare_target = #omp.declaretarget<device_type = (any), capture_clause = (to)>}
+llvm.func @foo(%arg0: !llvm.ptr) attributes {omp.declare_target = #omp.declaretarget<device_type = any, capture_clause = to>}
 
 // CHECK-LABEL: llvm.func @device_func(
 // CHECK-SAME:  %[[N:.*]]: i64, %[[COND:.*]]: i1)
-llvm.func @device_func(%arg0: i64, %cond: i1) attributes {omp.declare_target = #omp.declaretarget<device_type = (nohost), capture_clause = (to)>} {
+llvm.func @device_func(%arg0: i64, %cond: i1) attributes {omp.declare_target = #omp.declaretarget<device_type = nohost, capture_clause = to>} {
   // CHECK: %[[ALLOC0:.*]] = omp.alloc_shared_mem %[[N]] x i64 : (i64) -> !llvm.ptr
   %0 = llvm.alloca %arg0 x i64 : (i64) -> !llvm.ptr
   // CHECK: %[[ALLOC1:.*]] = omp.alloc_shared_mem %[[N]] x f32 : (i64) align(128) -> !llvm.ptr
@@ -99,8 +99,8 @@ llvm.func @host_func(%arg0: i64) {
   omp.parallel {
     // CHECK: llvm.call @foo(%[[ALLOC0]]) : (!llvm.ptr) -> ()
     llvm.call @foo(%0) : (!llvm.ptr) -> ()
-    // CHECK: omp.target
-    omp.target {
+    // CHECK: omp.target kernel_type(generic)
+    omp.target kernel_type(generic) {
       %c0 = llvm.mlir.constant(1 : i64) : i64
       // CHECK: %[[ALLOC1:.*]] = omp.alloc_shared_mem [[ALLOC1_SIZE:.*]] -> !llvm.ptr
       %1 = llvm.alloca %c0 x i32 : (i64) -> !llvm.ptr
@@ -115,11 +115,46 @@ llvm.func @host_func(%arg0: i64) {
   llvm.return
 }
 
+// Lifetime markers on a replaced alloca are dropped, since they must refer to
+// an alloca.
+// CHECK-LABEL: llvm.func @lifetime_markers(
+llvm.func @lifetime_markers() {
+  // CHECK: omp.target kernel_type(generic)
+  omp.target kernel_type(generic) {
+    %c = llvm.mlir.constant(1 : i64) : i64
+    // CHECK: %[[ALLOC0:.*]] = omp.alloc_shared_mem {{.*}} x i32 : (i64) -> !llvm.ptr
+    // CHECK-NOT: llvm.addrspacecast
+    %0 = llvm.alloca %c x i32 : (i64) -> !llvm.ptr<5>
+    %1 = llvm.addrspacecast %0 : !llvm.ptr<5> to !llvm.ptr
+    // CHECK: %[[ALLOC1:.*]] = omp.alloc_shared_mem {{.*}} x i32 : (i64) -> !llvm.ptr
+    %2 = llvm.alloca %c x i32 : (i64) -> !llvm.ptr
+    // CHECK-NOT: llvm.intr.lifetime.start
+    llvm.intr.lifetime.start %0 : !llvm.ptr<5>
+    llvm.intr.lifetime.start %2 : !llvm.ptr
+    // CHECK: omp.parallel
+    omp.parallel {
+      // CHECK: llvm.call @foo(%[[ALLOC0]]) : (!llvm.ptr) -> ()
+      llvm.call @foo(%1) : (!llvm.ptr) -> ()
+      // CHECK: llvm.call @foo(%[[ALLOC1]]) : (!llvm.ptr) -> ()
+      llvm.call @foo(%2) : (!llvm.ptr) -> ()
+      omp.terminator
+    }
+    // CHECK-NOT: llvm.intr.lifetime.end
+    llvm.intr.lifetime.end %2 : !llvm.ptr
+    llvm.intr.lifetime.end %0 : !llvm.ptr<5>
+    // CHECK: omp.free_shared_mem {{.*}} %[[ALLOC0]] : !llvm.ptr
+    // CHECK: omp.free_shared_mem {{.*}} %[[ALLOC1]] : !llvm.ptr
+    // CHECK-NEXT: omp.terminator
+    omp.terminator
+  }
+  llvm.return
+}
+
 // CHECK-LABEL: llvm.func @target_spmd(
 llvm.func @target_spmd() {
   // CHECK-NOT: omp.alloc_shared_mem
   // CHECK-NOT: omp.free_shared_mem
-  omp.target {
+  omp.target kernel_type(spmd) {
     %c = llvm.mlir.constant(1 : i64) : i64
     %0 = llvm.alloca %c x i32 : (i64) -> !llvm.ptr
     omp.teams {
@@ -139,9 +174,9 @@ llvm.func @target_spmd() {
         omp.terminator
       } {omp.composite}
       omp.terminator
-    }
+    } {omp.combined}
     omp.terminator
-  }
+  } {omp.combined}
   // CHECK: return
   llvm.return
 }

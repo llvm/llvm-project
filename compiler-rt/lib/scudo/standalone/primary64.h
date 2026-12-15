@@ -59,6 +59,19 @@ public:
   static_assert(RegionSizeLog >= GroupSizeLog,
                 "Group size shouldn't be greater than the region size");
   static const uptr GroupScale = GroupSizeLog - CompactPtrScale;
+  // The local cache stores pointers in the compacted pointer type and the
+  // compaction is done by calculating the offset to the base address of a
+  // region. When multi-region support is enabled, compact pointer
+  // compaction is disabled due to performance concerns.
+  // TODO(cferris): Allow the local cache to store the raw pointer and keep
+  // storing the compacted pointers in each region to save memory.
+  static const bool DisablePtrCompaction = Config::getEnableMultiRegions();
+  static_assert(!DisablePtrCompaction || sizeof(CompactPtrT) == sizeof(uptr),
+                "Pointer compaction is disabled, `CompactPtrT` needs to be the "
+                "same size as `uptr`");
+  static_assert(!Config::getEnableRandomOffset() ||
+                    !Config::getEnableMultiRegions(),
+                "MultiRegion support does not support random offsets");
   typedef SizeClassAllocator64<Config> ThisT;
   typedef Batch<ThisT> BatchT;
   typedef BatchGroup<ThisT> BatchGroupT;
@@ -86,16 +99,30 @@ public:
   }
 
   static bool canAllocate(uptr Size) { return Size <= SizeClassMap::MaxSize; }
-  static bool conditionVariableEnabled() {
+  static constexpr bool conditionVariableEnabled() {
     return Config::hasConditionVariableT();
   }
-  static uptr getRegionInfoArraySize() { return sizeof(RegionInfoArray); }
-  static BlockInfo findNearestBlock(const char *RegionInfoData,
-                                    uptr Ptr) NO_THREAD_SAFETY_ANALYSIS;
+
+  static void reportRegionExhausted(uptr ClassId) {
+    if (Config::getEnableMultiRegions()) {
+      // In order to avoid slowing down creating new regions, only display
+      // this message when debugging is enabled.
+      if (SCUDO_DEBUG) {
+        Printf("Region for class id %zu size class %zu exhausted.\n", ClassId,
+               getSizeByClassId(ClassId));
+      }
+    } else {
+      Printf("Can't populate more pages for class id %zu size class %zu.\n",
+             ClassId, getSizeByClassId(ClassId));
+    }
+  }
 
   BlockInfo findNearestBlock(uptr Ptr);
 
   void init(s32 ReleaseToOsInterval) NO_THREAD_SAFETY_ANALYSIS;
+
+  // Write all free blocks to zero.
+  void zeroFreeBlocks();
 
   void unmapTestOnly();
 
@@ -110,7 +137,7 @@ public:
                   CompactPtrT *Array, u32 Size);
 
   void disable() NO_THREAD_SAFETY_ANALYSIS;
-  void enable() NO_THREAD_SAFETY_ANALYSIS;
+  void enable(bool IsChild) NO_THREAD_SAFETY_ANALYSIS;
 
   template <typename F> void iterateOverBlocks(F Callback);
 
@@ -125,19 +152,21 @@ public:
   uptr tryReleaseToOS(uptr ClassId, ReleaseToOS ReleaseType);
   uptr releaseToOS(ReleaseToOS ReleaseType);
 
-  const char *getRegionInfoArrayAddress() const {
-    return reinterpret_cast<const char *>(RegionInfoArray);
+  uptr getCompactPtrBaseByClassId(uptr ClassId) {
+    return RegionInfoManager.getCurRegionInfo(ClassId)->RegionBeg;
   }
 
-  uptr getCompactPtrBaseByClassId(uptr ClassId) {
-    return getRegionInfo(ClassId)->RegionBeg;
-  }
   CompactPtrT compactPtr(uptr ClassId, uptr Ptr) {
     DCHECK_LE(ClassId, SizeClassMap::LargestClassId);
+    if constexpr (DisablePtrCompaction)
+      return static_cast<CompactPtrT>(Ptr);
     return compactPtrInternal(getCompactPtrBaseByClassId(ClassId), Ptr);
   }
+
   void *decompactPtr(uptr ClassId, CompactPtrT CompactPtr) {
     DCHECK_LE(ClassId, SizeClassMap::LargestClassId);
+    if constexpr (DisablePtrCompaction)
+      return reinterpret_cast<void *>(static_cast<uptr>(CompactPtr));
     return reinterpret_cast<void *>(
         decompactPtrInternal(getCompactPtrBaseByClassId(ClassId), CompactPtr));
   }
@@ -185,26 +214,304 @@ private:
     HybridMutex MMLock ACQUIRED_BEFORE(FLLock);
     // `RegionBeg` is initialized before thread creation and won't be changed.
     uptr RegionBeg = 0;
-    u32 RandState GUARDED_BY(MMLock) = 0;
     BlocksInfo FreeListInfo GUARDED_BY(FLLock);
     PagesInfo MemMapInfo GUARDED_BY(MMLock);
     ReleaseToOsInfo ReleaseInfo GUARDED_BY(MMLock) = {};
     bool Exhausted GUARDED_BY(MMLock) = false;
-    bool isPopulatingFreeList GUARDED_BY(FLLock) = false;
+    bool IsPopulatingFreeList GUARDED_BY(FLLock) = false;
+    u16 NumWaiting GUARDED_BY(FLLock) = 0;
+    u32 RandState GUARDED_BY(MMLock) = 0;
   };
-  struct RegionInfo : UnpaddedRegionInfo {
+  struct RegionInfo;
+  // Scudo requires data members to be constant-initializable. Wrap
+  // `atomic_uptr` so region pointers support lock-free acquire/release reads
+  // alongside constant initialization.
+  struct RegionInfoPointer {
+    atomic_uptr P = {};
+
+    ALWAYS_INLINE RegionInfo *load(memory_order MO) const {
+      return reinterpret_cast<RegionInfo *>(atomic_load(&P, MO));
+    }
+    ALWAYS_INLINE void store(RegionInfo *Region, memory_order MO) {
+      atomic_store(&P, reinterpret_cast<uptr>(Region), MO);
+    }
+  };
+  // gcc cannot compile a template <> value, so add a Dummy type.
+  template <bool IsMultiRegions, typename Dummy = void>
+  struct RegionInfoBase : UnpaddedRegionInfo {};
+
+  // gcc cannot compile a template <> value, so add a Dummy type.
+  template <typename Dummy>
+  struct RegionInfoBase<true, Dummy> : UnpaddedRegionInfo {
+    // Writes are serialized by `RegionInfoManager`'s `RegionInfoLock`; reads
+    // use acquire ordering for lock-free traversal.
+    RegionInfoPointer Next;
+  };
+
+  struct RegionInfo : RegionInfoBase<Config::getEnableMultiRegions()> {
+    using BaseT = RegionInfoBase<Config::getEnableMultiRegions()>;
     char Padding[SCUDO_CACHE_LINE_SIZE -
-                 (sizeof(UnpaddedRegionInfo) % SCUDO_CACHE_LINE_SIZE)] = {};
+                 (sizeof(BaseT) % SCUDO_CACHE_LINE_SIZE)] = {};
   };
   static_assert(sizeof(RegionInfo) % SCUDO_CACHE_LINE_SIZE == 0, "");
 
-  RegionInfo *getRegionInfo(uptr ClassId) {
-    DCHECK_LT(ClassId, NumClasses);
-    return &RegionInfoArray[ClassId];
-  }
+  // gcc cannot compile a template <> value, so add a Dummy type.
+  template <bool ConditionVariableEnabled = false, typename Dummy = void>
+  class SCOPED_CAPABILITY ScopedFLLockBase {
+  public:
+    ScopedFLLockBase(HybridMutex &M, UNUSED RegionInfo *Region) ACQUIRE(M)
+        : Mutex(M) {
+      Mutex.lock();
+    }
+    ~ScopedFLLockBase() RELEASE() { Mutex.unlock(); }
 
-  uptr getRegionBaseByClassId(uptr ClassId) {
-    RegionInfo *Region = getRegionInfo(ClassId);
+  private:
+    HybridMutex &Mutex;
+
+    ScopedFLLockBase(const ScopedFLLockBase &) = delete;
+    void operator=(const ScopedFLLockBase &) = delete;
+  };
+
+  // gcc cannot compile a template <> value, so add a Dummy type.
+  template <typename Dummy>
+  class SCOPED_CAPABILITY ScopedFLLockBase<true, Dummy> {
+  public:
+    ScopedFLLockBase(HybridMutex &M, RegionInfo *Region) ACQUIRE(M)
+        : Mutex(M), Region(Region) {
+      Mutex.lock();
+    }
+    ~ScopedFLLockBase() RELEASE() {
+      if (Region->NumWaiting > 0)
+        Region->FLLockCV.notifyAll(Mutex);
+      Mutex.unlock();
+    }
+
+  private:
+    HybridMutex &Mutex;
+    RegionInfo *Region;
+
+    ScopedFLLockBase(const ScopedFLLockBase &) = delete;
+    void operator=(const ScopedFLLockBase &) = delete;
+  };
+
+  using ScopedFLLock = ScopedFLLockBase<conditionVariableEnabled()>;
+
+  // gcc cannot compile a template <> value, so add a Dummy type.
+  template <bool IsMultiRegions = false, typename Dummy = void>
+  struct RegionInfoAlloc {
+    RegionInfo *allocate() {
+      UNREACHABLE("RegionInfo is statically allocated");
+    }
+
+    void verifyRegionInfoTestOnly(uptr NumRegionInfo) {
+      DCHECK_EQ(NumRegionInfo, NumClasses);
+    }
+  };
+
+  // gcc cannot compile a template <> value, so add a Dummy type.
+  template <typename Dummy>
+  struct RegionInfoAlloc</*isMultiRegions=*/true, Dummy> {
+    RegionInfo *allocate() {
+      ScopedLock L(M);
+      return S.pop();
+    }
+
+    void verifyRegionInfoTestOnly(uptr NumRegionInfo) {
+      ScopedLock L(M);
+      DCHECK_EQ(NumRegionInfo, S.Size);
+    }
+
+    HybridMutex M;
+    // According to the following,
+    //   DR1351: If the brace-or-equal-initializer of a non-static data
+    //   member invokes a defaulted default constructor of its class or of an
+    //   enclosing class in a potentially evaluated subexpression, the program
+    //   is ill-formed.
+    // So we have to `outline` the `Size`/`Array` into another struct `Storage`.
+    struct Storage {
+      RegionInfo *pop() {
+        if (Size == NumEntries)
+          return nullptr;
+        return &Array[Size++];
+      }
+      // The amount of memory used by this allocator is about (NumEntries *
+      // RegionSize). For example, a 256 KB region will have 2GB space
+      // available.
+      // TODO(cferris): Make this configurable.
+      static constexpr uptr NumEntries = 1UL << 13;
+      uptr Size = 0;
+      alignas(SCUDO_CACHE_LINE_SIZE) RegionInfo Array[NumEntries];
+    } S GUARDED_BY(M);
+  };
+
+  // gcc cannot compile a template <> value, so add a Dummy type.
+  template <bool IsMultiRegions = false, typename Dummy = void>
+  struct RegionInfoInterface {
+    struct RegionInfoIter {
+      RegionInfoIter(RegionInfo *Region) : CurRegionInfo(Region) {}
+      RegionInfo *operator->() { return CurRegionInfo; }
+      RegionInfoIter &operator++() {
+        CurRegionInfo = nullptr;
+        return *this;
+      }
+      RegionInfo *get() { return CurRegionInfo; }
+      bool end() { return CurRegionInfo == nullptr; }
+      RegionInfo *CurRegionInfo = nullptr;
+    };
+
+    void init(UNUSED RegionInfoAlloc<IsMultiRegions> &Allocator) {
+      // The RegionInfo storage is statically initialized.
+    }
+
+    void lock(UNUSED uptr ClassId) {}
+    void unlock(UNUSED uptr ClassId) {}
+
+    ALWAYS_INLINE RegionInfo *getCurRegionInfo(uptr ClassId) {
+      DCHECK_LT(ClassId, NumClasses);
+      return &RegionInfoArray[ClassId];
+    }
+    ALWAYS_INLINE RegionInfoIter getRegionInfoIter(uptr ClassId) {
+      return RegionInfoIter(getCurRegionInfo(ClassId));
+    }
+
+    void pushRegionInfo(UNUSED RegionInfo *Region, UNUSED uptr ClassId) {
+      UNREACHABLE("Only MultiRegions supports this operation\n");
+    }
+    void shuffle(u32 *Seed) {
+      scudo::shuffle(RegionInfoArray, NumClasses, Seed);
+    }
+
+    alignas(SCUDO_CACHE_LINE_SIZE) RegionInfo RegionInfoArray[NumClasses];
+  };
+
+  // gcc cannot compile a template <> value, so add a Dummy type.
+  template <typename Dummy>
+  struct RegionInfoInterface</*isMultiRegions=*/true, Dummy> {
+    struct RegionInfoIter {
+      RegionInfoIter(RegionInfo *Region) : CurRegionInfo(Region) {}
+      RegionInfo *operator->() { return CurRegionInfo; }
+      RegionInfoIter &operator++() {
+        CurRegionInfo = CurRegionInfo->Next.load(memory_order_acquire);
+        return *this;
+      }
+      RegionInfo *get() { return CurRegionInfo; }
+      bool end() { return CurRegionInfo == nullptr; }
+      RegionInfo *CurRegionInfo = nullptr;
+    };
+
+    void init(RegionInfoAlloc</*isMultiRegions=*/true> &Allocator) {
+      for (uptr I = 0; I < NumClasses; I++) {
+        RegionInfo *Region = Allocator.allocate();
+        CHECK(Region != nullptr);
+        LowestAddrRegionInfo[I].store(Region, memory_order_relaxed);
+        CurrentRegionInfo[I].store(Region, memory_order_relaxed);
+      }
+    }
+
+    void lock(uptr ClassId) NO_THREAD_SAFETY_ANALYSIS {
+      DCHECK_LT(ClassId, NumClasses);
+      RegionInfoLock[ClassId].lock();
+    }
+    void unlock(uptr ClassId) NO_THREAD_SAFETY_ANALYSIS {
+      DCHECK_LT(ClassId, NumClasses);
+      RegionInfoLock[ClassId].unlock();
+    }
+    HybridMutex &getLock(uptr ClassId) {
+      DCHECK_LT(ClassId, NumClasses);
+      return RegionInfoLock[ClassId];
+    }
+
+    // Return the last pushed RegionInfo. For one size class, the current
+    // RegionInfo is responsible for the page mapping and the other RegionInfos
+    // will have been exhausted already.
+    ALWAYS_INLINE RegionInfo *getCurRegionInfo(uptr ClassId) {
+      DCHECK_LT(ClassId, NumClasses);
+      return CurrentRegionInfo[ClassId].load(memory_order_acquire);
+    }
+
+    ALWAYS_INLINE RegionInfoIter getRegionInfoIter(uptr ClassId) {
+      DCHECK_LT(ClassId, NumClasses);
+      return RegionInfoIter(
+          LowestAddrRegionInfo[ClassId].load(memory_order_acquire));
+    }
+
+    // RegionInfos for the same size class will be ordered by base address.
+    // Every RegionInfo will start from lowest address and aligns with how
+    // pointer grouping works. Caller must hold `RegionInfoLock[ClassId]`.
+    void pushRegionInfo(RegionInfo *Region, uptr ClassId)
+        REQUIRES(Region->MMLock) {
+      DCHECK_LT(ClassId, NumClasses);
+      DCHECK(Region->MemMapInfo.MemMap.isAllocated());
+      RegionInfoLock[ClassId].assertHeld();
+
+      RegionInfo *RegionCursor =
+          LowestAddrRegionInfo[ClassId].load(memory_order_relaxed);
+      DCHECK_NE(RegionCursor, nullptr);
+      if (Region->RegionBeg < RegionCursor->RegionBeg) {
+        DCHECK(Region->Next.load(memory_order_relaxed) == nullptr);
+
+        Region->Next.store(RegionCursor, memory_order_relaxed);
+        LowestAddrRegionInfo[ClassId].store(Region, memory_order_release);
+      } else {
+        while (true) {
+          RegionInfo *Next = RegionCursor->Next.load(memory_order_relaxed);
+          if (Next == nullptr || Region->RegionBeg <= Next->RegionBeg)
+            break;
+          RegionCursor = Next;
+        }
+
+        Region->Next.store(RegionCursor->Next.load(memory_order_relaxed),
+                           memory_order_relaxed);
+        RegionCursor->Next.store(Region, memory_order_release);
+      }
+
+      if (SCUDO_DEBUG) {
+        // Verify the regions are ordered from lowest to highest.
+        RegionInfo *R =
+            LowestAddrRegionInfo[ClassId].load(memory_order_relaxed);
+        while (true) {
+          RegionInfo *Next = R->Next.load(memory_order_relaxed);
+          if (Next == nullptr)
+            break;
+          DCHECK_LT(R->RegionBeg, Next->RegionBeg);
+          R = Next;
+        }
+      }
+
+      CurrentRegionInfo[ClassId].store(Region, memory_order_release);
+    }
+
+    void shuffle(u32 *Seed) {
+      if (SCUDO_DEBUG) {
+        // We don't support shuffling two arrays with the same randomness.
+        // This is supposed to be done at the initialization stage so that
+        // we can simply update the `LowestAddrRegionInfo` by copying
+        // `CurrentRegionInfo`.
+        // Verify that the current region is the lowest region.
+        for (uptr I = 0; I < NumClasses; ++I) {
+          CHECK_EQ(CurrentRegionInfo[I].load(memory_order_relaxed),
+                   LowestAddrRegionInfo[I].load(memory_order_relaxed));
+        }
+      }
+      RegionInfo *Tmp[NumClasses];
+      for (uptr I = 0; I < NumClasses; ++I)
+        Tmp[I] = CurrentRegionInfo[I].load(memory_order_relaxed);
+      scudo::shuffle(Tmp, NumClasses, Seed);
+      for (uptr I = 0; I < NumClasses; ++I) {
+        CurrentRegionInfo[I].store(Tmp[I], memory_order_release);
+        LowestAddrRegionInfo[I].store(Tmp[I], memory_order_release);
+      }
+    }
+
+    alignas(SCUDO_CACHE_LINE_SIZE)
+        RegionInfoPointer CurrentRegionInfo[NumClasses];
+    RegionInfoPointer LowestAddrRegionInfo[NumClasses];
+    // Writer-only lock serializing region creation/insertion for each class.
+    // Must be acquired before any `Region->MMLock` for the same class.
+    HybridMutex RegionInfoLock[NumClasses];
+  };
+
+  uptr getRegionBase(RegionInfo *Region) {
     Region->MMLock.assertHeld();
 
     if (!Config::getEnableContiguousRegions() &&
@@ -215,30 +522,40 @@ private:
   }
 
   CompactPtrT compactPtrInternal(uptr Base, uptr Ptr) const {
+    DCHECK(!DisablePtrCompaction);
     return static_cast<CompactPtrT>((Ptr - Base) >> CompactPtrScale);
   }
+
   uptr decompactPtrInternal(uptr Base, CompactPtrT CompactPtr) const {
+    DCHECK(!DisablePtrCompaction);
     return Base + (static_cast<uptr>(CompactPtr) << CompactPtrScale);
   }
+
   uptr compactPtrGroup(CompactPtrT CompactPtr) const {
-    const uptr Mask = (static_cast<uptr>(1) << GroupScale) - 1;
+    const uptr ShiftScale = DisablePtrCompaction ? GroupSizeLog : GroupScale;
+    const uptr Mask = (static_cast<uptr>(1) << ShiftScale) - 1;
     return static_cast<uptr>(CompactPtr) & ~Mask;
   }
+
   uptr decompactGroupBase(uptr Base, uptr CompactPtrGroupBase) const {
+    if constexpr (DisablePtrCompaction)
+      return CompactPtrGroupBase;
     DCHECK_EQ(CompactPtrGroupBase % (static_cast<uptr>(1) << (GroupScale)), 0U);
     return Base + (CompactPtrGroupBase << CompactPtrScale);
   }
+
   ALWAYS_INLINE bool isSmallBlock(uptr BlockSize) const {
     const uptr PageSize = getPageSizeCached();
     return BlockSize < PageSize / 16U;
   }
+
   ALWAYS_INLINE uptr getMinReleaseAttemptSize(uptr BlockSize) {
     return roundUp(BlockSize, getPageSizeCached());
   }
 
+  template <bool EnableRandomOffset>
   ALWAYS_INLINE void initRegion(RegionInfo *Region, uptr ClassId,
-                                MemMapT MemMap, bool EnableRandomOffset)
-      REQUIRES(Region->MMLock);
+                                MemMapT MemMap) REQUIRES(Region->MMLock);
 
   void pushBlocksImpl(SizeClassAllocatorT *SizeClassAllocator, uptr ClassId,
                       RegionInfo *Region, CompactPtrT *Array, u32 Size,
@@ -255,7 +572,9 @@ private:
   // Same as `popBlocksImpl` but is used when conditional variable is enabled.
   u16 popBlocksWithCV(SizeClassAllocatorT *SizeClassAllocator, uptr ClassId,
                       RegionInfo *Region, CompactPtrT *ToArray,
-                      const u16 MaxBlockCount, bool &ReportRegionExhausted);
+                      const u16 MaxBlockCount, bool *RegionExhausted);
+
+  RegionInfo *populateNewRegion(uptr ClassId);
 
   // When there's no blocks available in the freelist, it tries to prepare more
   // blocks by mapping more pages.
@@ -296,7 +615,8 @@ private:
   // that size class.
   uptr SmallerBlockReleasePageDelta = 0;
   atomic_s32 ReleaseToOsIntervalMs = {};
-  alignas(SCUDO_CACHE_LINE_SIZE) RegionInfo RegionInfoArray[NumClasses];
+  RegionInfoAlloc<Config::getEnableMultiRegions()> RegionInfoAllocator;
+  RegionInfoInterface<Config::getEnableMultiRegions()> RegionInfoManager;
 };
 
 template <typename Config>
@@ -341,35 +661,47 @@ void SizeClassAllocator64<Config>::init(s32 ReleaseToOsInterval)
   // use its size of in-use blocks as a heuristic.
   SmallerBlockReleasePageDelta = PagesInGroup * (1 + MinSizeClass / 16U) / 100;
 
-  u32 Seed;
-  const u64 Time = getMonotonicTimeFast();
-  if (!getRandom(reinterpret_cast<void *>(&Seed), sizeof(Seed)))
-    Seed = static_cast<u32>(Time ^ (reinterpret_cast<uptr>(&Seed) >> 12));
+  RegionInfoManager.init(RegionInfoAllocator);
 
+  u32 Seed = getRandomSeedU32();
   for (uptr I = 0; I < NumClasses; I++)
-    getRegionInfo(I)->RandState = getRandomU32(&Seed);
+    RegionInfoManager.getCurRegionInfo(I)->RandState = getRandomU32(&Seed);
 
   if (Config::getEnableContiguousRegions()) {
     ReservedMemoryT ReservedMemory = {};
     // Reserve the space required for the Primary.
-    CHECK(ReservedMemory.create(/*Addr=*/0U, RegionSize * NumClasses,
-                                "scudo:primary_reserve"));
+    if constexpr (DisablePtrCompaction) {
+      // Block grouping requires the base address of a Region to be aligned
+      // with GroupSize. A pointer is compacted according to the offset to the
+      // base of a region so that it always meets the requirement. As a result
+      // when compaction is disabled, it relies on the base address to be
+      // aligned.
+      CHECK(ReservedMemory.createAligned(/*Addr=*/0U, RegionSize * NumClasses,
+                                         GroupSize, "scudo:primary_reserve"));
+    } else {
+      CHECK(ReservedMemory.create(/*Addr=*/0U, RegionSize * NumClasses,
+                                  "scudo:primary_reserve"));
+    }
     const uptr PrimaryBase = ReservedMemory.getBase();
 
     for (uptr I = 0; I < NumClasses; I++) {
       MemMapT RegionMemMap = ReservedMemory.dispatch(
           PrimaryBase + (I << RegionSizeLog), RegionSize);
-      RegionInfo *Region = getRegionInfo(I);
+      RegionInfo *Region = RegionInfoManager.getCurRegionInfo(I);
 
-      initRegion(Region, I, RegionMemMap, Config::getEnableRandomOffset());
+      initRegion<Config::getEnableRandomOffset()>(Region, I, RegionMemMap);
     }
-    shuffle(RegionInfoArray, NumClasses, &Seed);
+    RegionInfoManager.shuffle(&Seed);
   }
 
-  // The binding should be done after region shuffling so that it won't bind
-  // the FLLock from the wrong region.
-  for (uptr I = 0; I < NumClasses; I++)
-    getRegionInfo(I)->FLLockCV.bindTestOnly(getRegionInfo(I)->FLLock);
+  if constexpr (SCUDO_DEBUG && conditionVariableEnabled()) {
+    // The binding should be done after region shuffling so that it won't bind
+    // the FLLock from the wrong region.
+    // This is only used for verification purposes when debugging is enabled.
+    for (uptr I = 0; I < NumClasses; I++)
+      RegionInfoManager.getCurRegionInfo(I)->FLLockCV.bindTestOnly(
+          RegionInfoManager.getCurRegionInfo(I)->FLLock);
+  }
 
   // The default value in the primary config has the higher priority.
   if (Config::getDefaultReleaseToOsIntervalMs() != INT32_MIN)
@@ -378,9 +710,9 @@ void SizeClassAllocator64<Config>::init(s32 ReleaseToOsInterval)
 }
 
 template <typename Config>
+template <bool EnableRandomOffset>
 void SizeClassAllocator64<Config>::initRegion(RegionInfo *Region, uptr ClassId,
-                                              MemMapT MemMap,
-                                              bool EnableRandomOffset)
+                                              MemMapT MemMap)
     REQUIRES(Region->MMLock) {
   DCHECK(!Region->MemMapInfo.MemMap.isAllocated());
   DCHECK(MemMap.isAllocated());
@@ -390,7 +722,7 @@ void SizeClassAllocator64<Config>::initRegion(RegionInfo *Region, uptr ClassId,
   Region->MemMapInfo.MemMap = MemMap;
 
   Region->RegionBeg = MemMap.getBase();
-  if (EnableRandomOffset) {
+  if constexpr (EnableRandomOffset) {
     Region->RegionBeg += (getRandomModN(&Region->RandState, 16) + 1) * PageSize;
   }
 
@@ -408,64 +740,113 @@ void SizeClassAllocator64<Config>::initRegion(RegionInfo *Region, uptr ClassId,
 
 template <typename Config> void SizeClassAllocator64<Config>::unmapTestOnly() {
   for (uptr I = 0; I < NumClasses; I++) {
-    RegionInfo *Region = getRegionInfo(I);
-    {
+    auto RegionInfoIter = RegionInfoManager.getRegionInfoIter(I);
+    do {
+      {
+        ScopedLock ML(RegionInfoIter->MMLock);
+        MemMapT MemMap = RegionInfoIter->MemMapInfo.MemMap;
+        if (MemMap.isAllocated())
+          MemMap.unmap();
+      }
+      RegionInfo *OldRegion = RegionInfoIter.get();
+      ++RegionInfoIter;
+      *OldRegion = {};
+    } while (!RegionInfoIter.end());
+  }
+}
+
+template <typename Config> void SizeClassAllocator64<Config>::zeroFreeBlocks() {
+  for (uptr ClassId = 0; ClassId < NumClasses; ++ClassId) {
+    if (ClassId == SizeClassMap::BatchClassId)
+      continue;
+
+    auto RegionInfoIter = RegionInfoManager.getRegionInfoIter(ClassId);
+    do {
+      RegionInfo *Region = RegionInfoIter.get();
       ScopedLock ML(Region->MMLock);
-      MemMapT MemMap = Region->MemMapInfo.MemMap;
-      if (MemMap.isAllocated())
-        MemMap.unmap();
-    }
-    *Region = {};
+      ScopedFLLock FL(Region->FLLock, Region);
+      const uptr BlockSize = getSizeByClassId(ClassId);
+      for (BatchGroupT &BG : Region->FreeListInfo.BlockList) {
+        for (const auto &It : BG.Batches) {
+          for (u16 I = 0; I < It.getCount(); ++I) {
+            void *BlockBegin = decompactPtr(ClassId, It.get(I));
+            memset(BlockBegin, 0, BlockSize);
+          }
+        }
+      }
+      ++RegionInfoIter;
+    } while (!RegionInfoIter.end());
   }
 }
 
 template <typename Config>
 void SizeClassAllocator64<Config>::verifyAllBlocksAreReleasedTestOnly() {
+  uptr NumRegionInfo = 0;
+  // TODO: Verify all pointers belong to the correct region.
   // `BatchGroup` and `Batch` also use the blocks from BatchClass.
   uptr BatchClassUsedInFreeLists = 0;
   for (uptr I = 0; I < NumClasses; I++) {
     // We have to count BatchClassUsedInFreeLists in other regions first.
     if (I == SizeClassMap::BatchClassId)
       continue;
-    RegionInfo *Region = getRegionInfo(I);
-    ScopedLock ML(Region->MMLock);
-    ScopedLock FL(Region->FLLock);
-    const uptr BlockSize = getSizeByClassId(I);
-    uptr TotalBlocks = 0;
-    for (BatchGroupT &BG : Region->FreeListInfo.BlockList) {
-      // `BG::Batches` are `Batches`. +1 for `BatchGroup`.
-      BatchClassUsedInFreeLists += BG.Batches.size() + 1;
-      for (const auto &It : BG.Batches)
-        TotalBlocks += It.getCount();
-    }
+    for (auto RegionInfoIter = RegionInfoManager.getRegionInfoIter(I);
+         !RegionInfoIter.end(); ++RegionInfoIter) {
+      ++NumRegionInfo;
 
-    DCHECK_EQ(TotalBlocks, Region->MemMapInfo.AllocatedUser / BlockSize);
-    DCHECK_EQ(Region->FreeListInfo.PushedBlocks,
-              Region->FreeListInfo.PoppedBlocks);
-  }
+      ScopedLock ML(RegionInfoIter->MMLock);
+      ScopedFLLock FL(RegionInfoIter->FLLock, RegionInfoIter.get());
+      const uptr BlockSize = getSizeByClassId(I);
+      uptr TotalBlocks = 0;
+      for (BatchGroupT &BG : RegionInfoIter->FreeListInfo.BlockList) {
+        // `BG::Batches` are `Batches`. +1 for `BatchGroup`.
+        BatchClassUsedInFreeLists += BG.Batches.size() + 1;
+        for (const auto &It : BG.Batches)
+          TotalBlocks += It.getCount();
+      }
 
-  RegionInfo *Region = getRegionInfo(SizeClassMap::BatchClassId);
-  ScopedLock ML(Region->MMLock);
-  ScopedLock FL(Region->FLLock);
-  const uptr BlockSize = getSizeByClassId(SizeClassMap::BatchClassId);
-  uptr TotalBlocks = 0;
-  for (BatchGroupT &BG : Region->FreeListInfo.BlockList) {
-    if (LIKELY(!BG.Batches.empty())) {
-      for (const auto &It : BG.Batches)
-        TotalBlocks += It.getCount();
-    } else {
-      // `BatchGroup` with empty freelist doesn't have `Batch` record
-      // itself.
-      ++TotalBlocks;
+      DCHECK_EQ(TotalBlocks,
+                RegionInfoIter->MemMapInfo.AllocatedUser / BlockSize);
+      DCHECK_EQ(RegionInfoIter->FreeListInfo.PushedBlocks,
+                RegionInfoIter->FreeListInfo.PoppedBlocks);
     }
   }
-  DCHECK_EQ(TotalBlocks + BatchClassUsedInFreeLists,
-            Region->MemMapInfo.AllocatedUser / BlockSize);
-  DCHECK_GE(Region->FreeListInfo.PoppedBlocks,
-            Region->FreeListInfo.PushedBlocks);
-  const uptr BlocksInUse =
-      Region->FreeListInfo.PoppedBlocks - Region->FreeListInfo.PushedBlocks;
-  DCHECK_EQ(BlocksInUse, BatchClassUsedInFreeLists);
+
+  // Verify batch class blocks are correct across all regions.
+  uptr TotalBatchBlocks = 0;
+  uptr AllocatedBatchBlocks = 0;
+  uptr BatchBlocksInUse = 0;
+
+  for (auto RegionInfoIter =
+           RegionInfoManager.getRegionInfoIter(SizeClassMap::BatchClassId);
+       !RegionInfoIter.end(); ++RegionInfoIter) {
+    ++NumRegionInfo;
+
+    ScopedLock ML(RegionInfoIter->MMLock);
+    ScopedFLLock FL(RegionInfoIter->FLLock, RegionInfoIter.get());
+    const uptr BlockSize = getSizeByClassId(SizeClassMap::BatchClassId);
+    for (BatchGroupT &BG : RegionInfoIter->FreeListInfo.BlockList) {
+      if (LIKELY(!BG.Batches.empty())) {
+        for (const auto &It : BG.Batches)
+          TotalBatchBlocks += It.getCount();
+      } else {
+        // `BatchGroup` with empty freelist doesn't have `Batch`
+        // record itself.
+        ++TotalBatchBlocks;
+      }
+    }
+    DCHECK_GE(RegionInfoIter->FreeListInfo.PoppedBlocks,
+              RegionInfoIter->FreeListInfo.PushedBlocks);
+
+    AllocatedBatchBlocks +=
+        RegionInfoIter->MemMapInfo.AllocatedUser / BlockSize;
+    BatchBlocksInUse += RegionInfoIter->FreeListInfo.PoppedBlocks -
+                        RegionInfoIter->FreeListInfo.PushedBlocks;
+  }
+
+  DCHECK_EQ(TotalBatchBlocks + BatchClassUsedInFreeLists, AllocatedBatchBlocks);
+  DCHECK_EQ(BatchBlocksInUse, BatchClassUsedInFreeLists);
+
+  RegionInfoAllocator.verifyRegionInfoTestOnly(NumRegionInfo);
 }
 
 template <typename Config>
@@ -473,64 +854,124 @@ u16 SizeClassAllocator64<Config>::popBlocks(
     SizeClassAllocatorT *SizeClassAllocator, uptr ClassId, CompactPtrT *ToArray,
     const u16 MaxBlockCount) {
   DCHECK_LT(ClassId, NumClasses);
-  RegionInfo *Region = getRegionInfo(ClassId);
-  u16 PopCount = 0;
 
   {
-    ScopedLock L(Region->FLLock);
-    PopCount = popBlocksImpl(SizeClassAllocator, ClassId, Region, ToArray,
-                             MaxBlockCount);
-    if (PopCount != 0U)
-      return PopCount;
+    // Scan through all of the regions looking for regions with free blocks.
+    auto RegionInfoIter = RegionInfoManager.getRegionInfoIter(ClassId);
+    do {
+      {
+        ScopedFLLock FL(RegionInfoIter->FLLock, RegionInfoIter.get());
+        u16 PopCount =
+            popBlocksImpl(SizeClassAllocator, ClassId, RegionInfoIter.get(),
+                          ToArray, MaxBlockCount);
+        if (PopCount != 0U)
+          return PopCount;
+      }
+      ++RegionInfoIter;
+    } while (!RegionInfoIter.end());
   }
 
-  bool ReportRegionExhausted = false;
-
-  if (conditionVariableEnabled()) {
-    PopCount = popBlocksWithCV(SizeClassAllocator, ClassId, Region, ToArray,
-                               MaxBlockCount, ReportRegionExhausted);
-  } else {
-    while (true) {
+  auto TryPopulateRegion = [&](RegionInfo *Region,
+                               bool *RegionExhausted) -> u16 {
+    if constexpr (conditionVariableEnabled()) {
+      return popBlocksWithCV(SizeClassAllocator, ClassId, Region, ToArray,
+                             MaxBlockCount, RegionExhausted);
+    } else {
       // When two threads compete for `Region->MMLock`, we only want one of
       // them to call populateFreeListAndPopBlocks(). To avoid both of them
       // doing that, always check the freelist before mapping new pages.
       ScopedLock ML(Region->MMLock);
       {
-        ScopedLock FL(Region->FLLock);
-        PopCount = popBlocksImpl(SizeClassAllocator, ClassId, Region, ToArray,
-                                 MaxBlockCount);
+        ScopedFLLock FL(Region->FLLock, Region);
+        u16 PopCount = popBlocksImpl(SizeClassAllocator, ClassId, Region,
+                                     ToArray, MaxBlockCount);
         if (PopCount != 0U)
           return PopCount;
       }
 
-      const bool RegionIsExhausted = Region->Exhausted;
-      if (!RegionIsExhausted) {
-        PopCount = populateFreeListAndPopBlocks(SizeClassAllocator, ClassId,
-                                                Region, ToArray, MaxBlockCount);
+      if (!Region->Exhausted) {
+        u16 PopCount = populateFreeListAndPopBlocks(
+            SizeClassAllocator, ClassId, Region, ToArray, MaxBlockCount);
+        if (PopCount != 0U)
+          return PopCount;
+        if (Region->Exhausted)
+          reportRegionExhausted(ClassId);
       }
-      ReportRegionExhausted = !RegionIsExhausted && Region->Exhausted;
-      break;
+      *RegionExhausted = Region->Exhausted;
+      return 0U;
     }
+  };
+
+  // Try the current region first (O(1) fast path when it still has unmapped
+  // space).
+  RegionInfo *CurRegion = RegionInfoManager.getCurRegionInfo(ClassId);
+  bool RegionExhausted = false;
+  u16 PopCount = TryPopulateRegion(CurRegion, &RegionExhausted);
+  if constexpr (!Config::getEnableMultiRegions()) {
+    // Single region, there is nothing left to try to populate.
+    return PopCount;
   }
 
-  if (UNLIKELY(ReportRegionExhausted)) {
-    Printf("Can't populate more pages for size class %zu.\n",
-           getSizeByClassId(ClassId));
+  // Either we populated extra entries or there was an error, so return.
+  if (PopCount != 0U || !RegionExhausted)
+    return PopCount;
 
-    // Theoretically, BatchClass shouldn't be used up. Abort immediately  when
-    // it happens.
-    if (ClassId == SizeClassMap::BatchClassId)
-      reportOutOfBatchClass();
+  // Before creating a new region, check older regions in case a concurrent
+  // `releaseToOSMaybe()` returned free blocks to one of them.
+  auto RegionInfoIter = RegionInfoManager.getRegionInfoIter(ClassId);
+  do {
+    if (RegionInfoIter.get() != CurRegion) {
+      RegionExhausted = false;
+      PopCount = TryPopulateRegion(RegionInfoIter.get(), &RegionExhausted);
+      if (PopCount != 0U || !RegionExhausted)
+        return PopCount;
+    }
+    ++RegionInfoIter;
+  } while (!RegionInfoIter.end());
+
+  // Use this to check if another thread has created a new region and
+  // become the new current region.
+  RegionInfo *PrevCur = CurRegion;
+  while (true) {
+    // No `Region->MMLock` is held here, preserving the global lock order
+    // `RegionInfoLock[ClassId] -> Region->MMLock -> Region->FLLock`.
+    RegionInfo *Region = nullptr;
+    // The compiler cannot figure out that all of this code is only ever
+    // used if multi region is enabled. So add this check right here to
+    // avoid an error about a non-existant getLock in a non-multi region
+    // config.
+    if constexpr (Config::getEnableMultiRegions()) {
+      ScopedLock RL(RegionInfoManager.getLock(ClassId));
+      RegionInfo *Cur = RegionInfoManager.getCurRegionInfo(ClassId);
+      if (Cur == PrevCur) {
+        // Need to create a new region.
+        Region = populateNewRegion(ClassId);
+        if (Region == nullptr)
+          return 0;
+        // If enough threads are allocating, there is a chance that the region
+        // is exhausted by the time we try to populate. Therefore, keep
+        // in the loop until the `TryPopulateRegion` actually populates
+        // new entries or hits an error.
+        PrevCur = Region;
+      } else {
+        // Another thread created a newer region while we scanned or waited
+        // on the lock, skip creating a new region.
+        PrevCur = Cur;
+        Region = Cur;
+      }
+    }
+
+    RegionExhausted = false;
+    PopCount = TryPopulateRegion(Region, &RegionExhausted);
+    if (PopCount != 0U || !RegionExhausted)
+      return PopCount;
   }
-
-  return PopCount;
 }
 
 template <typename Config>
 u16 SizeClassAllocator64<Config>::popBlocksWithCV(
     SizeClassAllocatorT *SizeClassAllocator, uptr ClassId, RegionInfo *Region,
-    CompactPtrT *ToArray, const u16 MaxBlockCount,
-    bool &ReportRegionExhausted) {
+    CompactPtrT *ToArray, const u16 MaxBlockCount, bool *RegionExhausted) {
   u16 PopCount = 0;
 
   while (true) {
@@ -540,53 +981,73 @@ u16 SizeClassAllocator64<Config>::popBlocksWithCV(
     // threads.
     bool PopulateFreeList = false;
     {
-      ScopedLock FL(Region->FLLock);
-      if (!Region->isPopulatingFreeList) {
-        Region->isPopulatingFreeList = true;
+      ScopedFLLock FL(Region->FLLock, Region);
+      PopCount = popBlocksImpl(SizeClassAllocator, ClassId, Region, ToArray,
+                               MaxBlockCount);
+      if (PopCount != 0U)
+        break;
+
+      if (!Region->IsPopulatingFreeList) {
+        Region->IsPopulatingFreeList = true;
         PopulateFreeList = true;
       }
     }
 
     if (PopulateFreeList) {
-      ScopedLock ML(Region->MMLock);
+      {
+        ScopedLock ML(Region->MMLock);
 
-      const bool RegionIsExhausted = Region->Exhausted;
-      if (!RegionIsExhausted) {
-        PopCount = populateFreeListAndPopBlocks(SizeClassAllocator, ClassId,
-                                                Region, ToArray, MaxBlockCount);
+        // While waiting for `MMLock`, another thread may have pushed blocks or
+        // `releaseToOSMaybe()` may have finished merging `GroupsToRelease` back
+        // into the freelist. Always re-check the freelist before mapping new
+        // pages.
+        {
+          ScopedFLLock FL(Region->FLLock, Region);
+          PopCount = popBlocksImpl(SizeClassAllocator, ClassId, Region, ToArray,
+                                   MaxBlockCount);
+          if (PopCount != 0U) {
+            Region->IsPopulatingFreeList = false;
+            break;
+          }
+        }
+
+        if (!Region->Exhausted) {
+          PopCount = populateFreeListAndPopBlocks(
+              SizeClassAllocator, ClassId, Region, ToArray, MaxBlockCount);
+          if (Region->Exhausted)
+            reportRegionExhausted(ClassId);
+        }
+        *RegionExhausted = Region->Exhausted;
       }
-      ReportRegionExhausted = !RegionIsExhausted && Region->Exhausted;
 
       {
         // Before reacquiring the `FLLock`, the freelist may be used up again
         // and some threads are waiting for the freelist refillment by the
         // current thread. It's important to set
-        // `Region->isPopulatingFreeList` to false so the threads about to
+        // `Region->IsPopulatingFreeList` to false so the threads about to
         // sleep will notice the status change.
-        ScopedLock FL(Region->FLLock);
-        Region->isPopulatingFreeList = false;
-        Region->FLLockCV.notifyAll(Region->FLLock);
+        ScopedFLLock FL(Region->FLLock, Region);
+        Region->IsPopulatingFreeList = false;
       }
-
       break;
     }
 
     // At here, there are two preconditions to be met before waiting,
     //   1. The freelist is empty.
-    //   2. Region->isPopulatingFreeList == true, i.e, someone is still doing
+    //   2. Region->IsPopulatingFreeList == true, i.e, someone is still doing
     //   `populateFreeListAndPopBlocks()`.
     //
     // Note that it has the chance that freelist is empty but
-    // Region->isPopulatingFreeList == false because all the new populated
+    // Region->IsPopulatingFreeList == false because all the new populated
     // blocks were used up right after the refillment. Therefore, we have to
     // check if someone is still populating the freelist.
-    ScopedLock FL(Region->FLLock);
+    ScopedFLLock FL(Region->FLLock, Region);
     PopCount = popBlocksImpl(SizeClassAllocator, ClassId, Region, ToArray,
                              MaxBlockCount);
     if (PopCount != 0U)
       break;
 
-    if (!Region->isPopulatingFreeList)
+    if (!Region->IsPopulatingFreeList)
       continue;
 
     // Now the freelist is empty and someone's doing the refillment. We will
@@ -594,7 +1055,9 @@ u16 SizeClassAllocator64<Config>::popBlocksWithCV(
     // `populateFreeListAndPopBlocks()`. The refillment can be done by
     // `populateFreeListAndPopBlocks()`, `pushBlocks()`,
     // `pushBatchClassBlocks()` and `mergeGroupsToReleaseBack()`.
+    ++Region->NumWaiting;
     Region->FLLockCV.wait(Region->FLLock);
+    --Region->NumWaiting;
 
     PopCount = popBlocksImpl(SizeClassAllocator, ClassId, Region, ToArray,
                              MaxBlockCount);
@@ -678,6 +1141,51 @@ u16 SizeClassAllocator64<Config>::popBlocksImpl(
 }
 
 template <typename Config>
+typename SizeClassAllocator64<Config>::RegionInfo *
+SizeClassAllocator64<Config>::populateNewRegion(uptr ClassId) {
+  ReservedMemoryT ReservedMemory = {};
+  bool Created;
+  if constexpr (DisablePtrCompaction) {
+    Created = ReservedMemory.createAligned(
+        /*Addr=*/0U, RegionSize, /*Alignment*/ 1UL << GroupSizeLog,
+        "scudo:primary_reserve", MAP_ALLOWNOMEM);
+  } else {
+    Created = ReservedMemory.create(/*Addr=*/0U, RegionSize,
+                                    "scudo:primary_reserve", MAP_ALLOWNOMEM);
+  }
+  if (UNLIKELY(!Created)) {
+    Printf("Failed to create new region for size class %zu.\n",
+           getSizeByClassId(ClassId));
+    return nullptr;
+  }
+
+  RegionInfo *NewRegion = RegionInfoAllocator.allocate();
+  if (NewRegion == nullptr) {
+    ReservedMemory.release();
+    Printf("Failed to allocate new region for size class %zu.\n",
+           getSizeByClassId(ClassId));
+    return nullptr;
+  }
+
+  if constexpr (SCUDO_DEBUG && conditionVariableEnabled()) {
+    ScopedFLLock FL(NewRegion->FLLock, NewRegion);
+    NewRegion->FLLockCV.bindTestOnly(NewRegion->FLLock);
+  }
+
+  u32 Seed = getRandomSeedU32();
+
+  ScopedLock ML(NewRegion->MMLock);
+  NewRegion->RandState = getRandomU32(&Seed);
+  initRegion</*EnableRandomOffset=*/false>(
+      NewRegion, ClassId,
+      ReservedMemory.dispatch(ReservedMemory.getBase(),
+                              ReservedMemory.getCapacity()));
+
+  RegionInfoManager.pushRegionInfo(NewRegion, ClassId);
+  return NewRegion;
+}
+
+template <typename Config>
 u16 SizeClassAllocator64<Config>::populateFreeListAndPopBlocks(
     SizeClassAllocatorT *SizeClassAllocator, uptr ClassId, RegionInfo *Region,
     CompactPtrT *ToArray, const u16 MaxBlockCount) REQUIRES(Region->MMLock)
@@ -685,17 +1193,24 @@ u16 SizeClassAllocator64<Config>::populateFreeListAndPopBlocks(
   if (!Config::getEnableContiguousRegions() &&
       !Region->MemMapInfo.MemMap.isAllocated()) {
     ReservedMemoryT ReservedMemory;
-    if (UNLIKELY(!ReservedMemory.create(/*Addr=*/0U, RegionSize,
-                                        "scudo:primary_reserve",
-                                        MAP_ALLOWNOMEM))) {
+    bool Created;
+    if constexpr (DisablePtrCompaction) {
+      Created = ReservedMemory.createAligned(
+          /*Addr=*/0U, RegionSize, /*Alignment*/ 1UL << GroupSizeLog,
+          "scudo:primary_reserve", MAP_ALLOWNOMEM);
+    } else {
+      Created = ReservedMemory.create(/*Addr=*/0U, RegionSize,
+                                      "scudo:primary_reserve", MAP_ALLOWNOMEM);
+    }
+    if (UNLIKELY(!Created)) {
       Printf("Can't reserve pages for size class %zu.\n",
              getSizeByClassId(ClassId));
       return 0U;
     }
-    initRegion(Region, ClassId,
-               ReservedMemory.dispatch(ReservedMemory.getBase(),
-                                       ReservedMemory.getCapacity()),
-               /*EnableRandomOffset=*/false);
+    initRegion</*EnableRandomOffset=*/false>(
+        Region, ClassId,
+        ReservedMemory.dispatch(ReservedMemory.getBase(),
+                                ReservedMemory.getCapacity()));
   }
 
   DCHECK(Region->MemMapInfo.MemMap.isAllocated());
@@ -709,7 +1224,7 @@ u16 SizeClassAllocator64<Config>::populateFreeListAndPopBlocks(
   if (TotalUserBytes > MappedUser) {
     // Do the mmap for the user memory.
     const uptr MapSize = roundUp(TotalUserBytes - MappedUser, MapSizeIncrement);
-    const uptr RegionBase = RegionBeg - getRegionBaseByClassId(ClassId);
+    const uptr RegionBase = RegionBeg - getRegionBase(Region);
     if (UNLIKELY(RegionBase + MappedUser + MapSize > RegionSize)) {
       Region->Exhausted = true;
       return 0U;
@@ -736,13 +1251,13 @@ u16 SizeClassAllocator64<Config>::populateFreeListAndPopBlocks(
   CompactPtrT ShuffleArray[ShuffleArraySize];
   DCHECK_LE(NumberOfBlocks, ShuffleArraySize);
 
-  const uptr CompactPtrBase = getCompactPtrBaseByClassId(ClassId);
   uptr P = RegionBeg + Region->MemMapInfo.AllocatedUser;
-  for (u32 I = 0; I < NumberOfBlocks; I++, P += Size)
-    ShuffleArray[I] = compactPtrInternal(CompactPtrBase, P);
+  for (u32 I = 0; I < NumberOfBlocks; I++, P += Size) {
+    ShuffleArray[I] = DisablePtrCompaction ? static_cast<CompactPtrT>(P)
+                                           : compactPtrInternal(RegionBeg, P);
+  }
 
-  ScopedLock L(Region->FLLock);
-
+  ScopedFLLock FL(Region->FLLock, Region);
   if (ClassId != SizeClassMap::BatchClassId) {
     u32 N = 1;
     uptr CurGroup = compactPtrGroup(ShuffleArray[0]);
@@ -791,19 +1306,24 @@ void SizeClassAllocator64<Config>::pushBlocks(
   DCHECK_LT(ClassId, NumClasses);
   DCHECK_GT(Size, 0);
 
-  RegionInfo *Region = getRegionInfo(ClassId);
-  if (ClassId == SizeClassMap::BatchClassId) {
-    ScopedLock L(Region->FLLock);
-    pushBatchClassBlocks(Region, Array, Size);
-    if (conditionVariableEnabled())
-      Region->FLLockCV.notifyAll(Region->FLLock);
-    return;
+  // When multi-region support is enabled, we need to sort the array to
+  // dispatch the blocks to different regions efficiently. If we don't put
+  // BatchClass into groups, sorting is still necessary and it'll be handled
+  // later in the function.
+  if constexpr (!Config::getEnableMultiRegions()) {
+    if (ClassId == SizeClassMap::BatchClassId) {
+      RegionInfo *Region = RegionInfoManager.getCurRegionInfo(ClassId);
+      ScopedFLLock FL(Region->FLLock, Region);
+      pushBatchClassBlocks(Region, Array, Size);
+      return;
+    }
   }
 
-  // TODO(chiahungduan): Consider not doing grouping if the group size is not
-  // greater than the block size with a certain scale.
+  // TODO(cferris): Consider not doing grouping if the group size is not
+  // greater than the block size within a certain scale.
   bool SameGroup = true;
-  if (GroupSizeLog < RegionSizeLog && Size > 1) {
+  if ((GroupSizeLog < RegionSizeLog || Config::getEnableMultiRegions()) &&
+      Size > 1) {
     // Sort the blocks such that blocks belonging to the same group are
     // ordered together.
     uptr FirstPtrGroup = compactPtrGroup(Array[0]);
@@ -823,11 +1343,51 @@ void SizeClassAllocator64<Config>::pushBlocks(
     }
   }
 
-  {
-    ScopedLock L(Region->FLLock);
+  if constexpr (!Config::getEnableMultiRegions()) {
+    RegionInfo *Region = RegionInfoManager.getCurRegionInfo(ClassId);
+    ScopedFLLock FL(Region->FLLock, Region);
     pushBlocksImpl(SizeClassAllocator, ClassId, Region, Array, Size, SameGroup);
-    if (conditionVariableEnabled())
-      Region->FLLockCV.notifyAll(Region->FLLock);
+  } else {
+    // `RegionBeg` is set once in `initRegion()` (before publication for new
+    // regions, and before any block can be allocated from the initial region),
+    // and `EnableRandomOffset` is disabled in multi-region mode, so each
+    // region's address range is `[RegionBeg, RegionBeg + RegionSize)` without
+    // acquiring `MMLock`.
+    auto IsPtrInRegion = [](RegionInfo *Region, uptr Ptr) {
+      DCHECK_NE(Region->RegionBeg, 0U);
+      return Ptr >= Region->RegionBeg && Ptr < Region->RegionBeg + RegionSize;
+    };
+
+    u32 Cur = 0;
+    auto RegionInfoIter = RegionInfoManager.getRegionInfoIter(ClassId);
+    while (Cur < Size) {
+      u32 FirstInRegion = Cur;
+      uptr CurPtr = reinterpret_cast<uptr>(decompactPtr(ClassId, Array[Cur]));
+      if (IsPtrInRegion(RegionInfoIter.get(), CurPtr)) {
+        ++Cur;
+        while (Cur < Size && IsPtrInRegion(RegionInfoIter.get(),
+                                           reinterpret_cast<uptr>(decompactPtr(
+                                               ClassId, Array[Cur])))) {
+          ++Cur;
+        }
+        const u32 NumInRegion = Cur - FirstInRegion;
+        const bool SameGroupInRegion =
+            SameGroup || compactPtrGroup(Array[FirstInRegion]) ==
+                             compactPtrGroup(Array[Cur - 1]);
+        ScopedFLLock FL(RegionInfoIter->FLLock, RegionInfoIter.get());
+        if (ClassId == SizeClassMap::BatchClassId) {
+          pushBatchClassBlocks(RegionInfoIter.get(), Array + FirstInRegion,
+                               NumInRegion);
+        } else {
+          pushBlocksImpl(SizeClassAllocator, ClassId, RegionInfoIter.get(),
+                         Array + FirstInRegion, NumInRegion, SameGroupInRegion);
+        }
+      }
+      ++RegionInfoIter;
+      if (RegionInfoIter.end())
+        break;
+    }
+    DCHECK_EQ(Cur, Size);
   }
 }
 
@@ -959,7 +1519,18 @@ void SizeClassAllocator64<Config>::pushBatchClassBlocks(RegionInfo *Region,
                                                         CompactPtrT *Array,
                                                         u32 Size)
     REQUIRES(Region->FLLock) {
-  DCHECK_EQ(Region, getRegionInfo(SizeClassMap::BatchClassId));
+  if constexpr (SCUDO_DEBUG) {
+    // Verify that the Region passed in is actually a batch class region.
+    bool IsBatchClass = false;
+    auto RegionInfoIter =
+        RegionInfoManager.getRegionInfoIter(SizeClassMap::BatchClassId);
+    do {
+      if (RegionInfoIter.get() == Region)
+        IsBatchClass = true;
+      ++RegionInfoIter;
+    } while (!RegionInfoIter.end());
+    CHECK(IsBatchClass);
+  }
 
   // Free blocks are recorded by Batch in freelist for all
   // size-classes. In addition, Batch is allocated from BatchClassId.
@@ -1062,25 +1633,75 @@ void SizeClassAllocator64<Config>::pushBatchClassBlocks(RegionInfo *Region,
 template <typename Config>
 void SizeClassAllocator64<Config>::disable() NO_THREAD_SAFETY_ANALYSIS {
   // The BatchClassId must be locked last since other classes can use it.
+  // Lock `RegionInfoLock` per class first so no new regions can be inserted
+  // while we lock every region in ascending address order.
   for (sptr I = static_cast<sptr>(NumClasses) - 1; I >= 0; I--) {
-    if (static_cast<uptr>(I) == SizeClassMap::BatchClassId)
+    const uptr ClassId = static_cast<uptr>(I);
+    if (ClassId == SizeClassMap::BatchClassId)
       continue;
-    getRegionInfo(static_cast<uptr>(I))->MMLock.lock();
-    getRegionInfo(static_cast<uptr>(I))->FLLock.lock();
+    RegionInfoManager.lock(ClassId);
+    auto RegionInfoIter = RegionInfoManager.getRegionInfoIter(ClassId);
+    do {
+      RegionInfo *Region = RegionInfoIter.get();
+      Region->MMLock.lock();
+      Region->FLLock.lock();
+      ++RegionInfoIter;
+    } while (!RegionInfoIter.end());
   }
-  getRegionInfo(SizeClassMap::BatchClassId)->MMLock.lock();
-  getRegionInfo(SizeClassMap::BatchClassId)->FLLock.lock();
+
+  RegionInfoManager.lock(SizeClassMap::BatchClassId);
+  auto RegionInfoIter =
+      RegionInfoManager.getRegionInfoIter(SizeClassMap::BatchClassId);
+  do {
+    RegionInfo *Region = RegionInfoIter.get();
+    Region->MMLock.lock();
+    Region->FLLock.lock();
+    ++RegionInfoIter;
+  } while (!RegionInfoIter.end());
 }
 
 template <typename Config>
-void SizeClassAllocator64<Config>::enable() NO_THREAD_SAFETY_ANALYSIS {
-  getRegionInfo(SizeClassMap::BatchClassId)->FLLock.unlock();
-  getRegionInfo(SizeClassMap::BatchClassId)->MMLock.unlock();
+void SizeClassAllocator64<Config>::enable(bool IsChild)
+    NO_THREAD_SAFETY_ANALYSIS {
+
+  auto BatchRegionInfoIter =
+      RegionInfoManager.getRegionInfoIter(SizeClassMap::BatchClassId);
+  do {
+    RegionInfo *BatchRegion = BatchRegionInfoIter.get();
+    if constexpr (conditionVariableEnabled()) {
+      if (IsChild) {
+        BatchRegion->NumWaiting = 0;
+        BatchRegion->IsPopulatingFreeList = false;
+      } else if (BatchRegion->NumWaiting > 0) {
+        BatchRegion->FLLockCV.notifyAll(BatchRegion->FLLock);
+      }
+    }
+    BatchRegion->FLLock.unlock();
+    BatchRegion->MMLock.unlock();
+    ++BatchRegionInfoIter;
+  } while (!BatchRegionInfoIter.end());
+  RegionInfoManager.unlock(SizeClassMap::BatchClassId);
+
   for (uptr I = 0; I < NumClasses; I++) {
     if (I == SizeClassMap::BatchClassId)
       continue;
-    getRegionInfo(I)->FLLock.unlock();
-    getRegionInfo(I)->MMLock.unlock();
+
+    auto RegionInfoIter = RegionInfoManager.getRegionInfoIter(I);
+    do {
+      RegionInfo *Region = RegionInfoIter.get();
+      if constexpr (conditionVariableEnabled()) {
+        if (IsChild) {
+          Region->NumWaiting = 0;
+          Region->IsPopulatingFreeList = false;
+        } else if (Region->NumWaiting > 0) {
+          Region->FLLockCV.notifyAll(Region->FLLock);
+        }
+      }
+      Region->FLLock.unlock();
+      Region->MMLock.unlock();
+      ++RegionInfoIter;
+    } while (!RegionInfoIter.end());
+    RegionInfoManager.unlock(I);
   }
 }
 
@@ -1090,17 +1711,21 @@ void SizeClassAllocator64<Config>::iterateOverBlocks(F Callback) {
   for (uptr I = 0; I < NumClasses; I++) {
     if (I == SizeClassMap::BatchClassId)
       continue;
-    RegionInfo *Region = getRegionInfo(I);
-    // TODO: The call of `iterateOverBlocks` requires disabling
-    // SizeClassAllocator64. We may consider locking each region on demand
-    // only.
-    Region->FLLock.assertHeld();
-    Region->MMLock.assertHeld();
-    const uptr BlockSize = getSizeByClassId(I);
-    const uptr From = Region->RegionBeg;
-    const uptr To = From + Region->MemMapInfo.AllocatedUser;
-    for (uptr Block = From; Block < To; Block += BlockSize)
-      Callback(Block);
+    auto RegionInfoIter = RegionInfoManager.getRegionInfoIter(I);
+    do {
+      RegionInfo *Region = RegionInfoIter.get();
+      // TODO: The call of `iterateOverBlocks` requires disabling
+      // SizeClassAllocator64. We may consider locking each region on demand
+      // only.
+      Region->FLLock.assertHeld();
+      Region->MMLock.assertHeld();
+      const uptr BlockSize = getSizeByClassId(I);
+      const uptr From = Region->RegionBeg;
+      const uptr To = From + Region->MemMapInfo.AllocatedUser;
+      for (uptr Block = From; Block < To; Block += BlockSize)
+        Callback(Block);
+      ++RegionInfoIter;
+    } while (!RegionInfoIter.end());
   }
 }
 
@@ -1113,16 +1738,19 @@ void SizeClassAllocator64<Config>::getStats(ScopedString *Str) {
   uptr PoppedBlocks = 0;
   uptr PushedBlocks = 0;
   for (uptr I = 0; I < NumClasses; I++) {
-    RegionInfo *Region = getRegionInfo(I);
-    {
-      ScopedLock L(Region->MMLock);
-      TotalMapped += Region->MemMapInfo.MappedUser;
-    }
-    {
-      ScopedLock L(Region->FLLock);
-      PoppedBlocks += Region->FreeListInfo.PoppedBlocks;
-      PushedBlocks += Region->FreeListInfo.PushedBlocks;
-    }
+    auto RegionInfoIter = RegionInfoManager.getRegionInfoIter(I);
+    do {
+      {
+        ScopedLock ML(RegionInfoIter->MMLock);
+        TotalMapped += RegionInfoIter->MemMapInfo.MappedUser;
+      }
+      {
+        ScopedFLLock FL(RegionInfoIter->FLLock, RegionInfoIter.get());
+        PoppedBlocks += RegionInfoIter->FreeListInfo.PoppedBlocks;
+        PushedBlocks += RegionInfoIter->FreeListInfo.PushedBlocks;
+      }
+      ++RegionInfoIter;
+    } while (!RegionInfoIter.end());
   }
   const s32 IntervalMs = atomic_load_relaxed(&ReleaseToOsIntervalMs);
   Str->append("Stats: SizeClassAllocator64: %zuM mapped (%uM rss) in %zu "
@@ -1131,10 +1759,13 @@ void SizeClassAllocator64<Config>::getStats(ScopedString *Str) {
               IntervalMs >= 0 ? IntervalMs : -1);
 
   for (uptr I = 0; I < NumClasses; I++) {
-    RegionInfo *Region = getRegionInfo(I);
-    ScopedLock L1(Region->MMLock);
-    ScopedLock L2(Region->FLLock);
-    getStats(Str, I, Region);
+    auto RegionInfoIter = RegionInfoManager.getRegionInfoIter(I);
+    do {
+      ScopedLock ML(RegionInfoIter->MMLock);
+      ScopedFLLock FL(RegionInfoIter->FLLock, RegionInfoIter.get());
+      getStats(Str, I, RegionInfoIter.get());
+      ++RegionInfoIter;
+    } while (!RegionInfoIter.end());
   }
 }
 
@@ -1165,7 +1796,7 @@ void SizeClassAllocator64<Config>::getStats(ScopedString *Str, uptr ClassId,
       Region->FreeListInfo.PushedBlocks, InUseBlocks, TotalChunks,
       Region->ReleaseInfo.NumReleasesAttempted,
       Region->ReleaseInfo.LastReleasedBytes >> 10, RegionPushedBytesDelta >> 10,
-      Region->RegionBeg, getRegionBaseByClassId(ClassId));
+      Region->RegionBeg, getRegionBase(Region));
   const u64 CurTimeNs = getMonotonicTimeFast();
   const u64 LastReleaseAtNs = Region->ReleaseInfo.LastReleaseAtNs;
   if (LastReleaseAtNs != 0 && CurTimeNs != LastReleaseAtNs) {
@@ -1191,9 +1822,12 @@ void SizeClassAllocator64<Config>::getFragmentationInfo(ScopedString *Str) {
       getPageSizeCached());
 
   for (uptr I = 1; I < NumClasses; I++) {
-    RegionInfo *Region = getRegionInfo(I);
-    ScopedLock L(Region->MMLock);
-    getRegionFragmentationInfo(Region, I, Str);
+    auto RegionInfoIter = RegionInfoManager.getRegionInfoIter(I);
+    do {
+      ScopedLock ML(RegionInfoIter->MMLock);
+      getRegionFragmentationInfo(RegionInfoIter.get(), I, Str);
+      ++RegionInfoIter;
+    } while (!RegionInfoIter.end());
   }
 }
 
@@ -1207,7 +1841,7 @@ void SizeClassAllocator64<Config>::getRegionFragmentationInfo(
 
   SinglyLinkedList<BatchGroupT> GroupsToRelease;
   {
-    ScopedLock L(Region->FLLock);
+    ScopedFLLock FL(Region->FLLock, Region);
     GroupsToRelease = Region->FreeListInfo.BlockList;
     Region->FreeListInfo.BlockList.clear();
   }
@@ -1215,15 +1849,15 @@ void SizeClassAllocator64<Config>::getRegionFragmentationInfo(
   FragmentationRecorder Recorder;
   if (!GroupsToRelease.empty()) {
     PageReleaseContext Context =
-        markFreeBlocks(Region, BlockSize, AllocatedUserEnd,
-                       getCompactPtrBaseByClassId(ClassId), GroupsToRelease);
+        markFreeBlocks(Region, BlockSize, AllocatedUserEnd, Region->RegionBeg,
+                       GroupsToRelease);
     auto SkipRegion = [](UNUSED uptr RegionIndex) { return false; };
     releaseFreeMemoryToOS(Context, Recorder, SkipRegion);
 
     mergeGroupsToReleaseBack(Region, GroupsToRelease);
   }
 
-  ScopedLock L(Region->FLLock);
+  ScopedFLLock FL(Region->FLLock, Region);
   const uptr PageSize = getPageSizeCached();
   const uptr TotalBlocks = Region->MemMapInfo.AllocatedUser / BlockSize;
   const uptr InUseBlocks =
@@ -1255,7 +1889,7 @@ void SizeClassAllocator64<Config>::getMemoryGroupFragmentationInfoInRegion(
 
   SinglyLinkedList<BatchGroupT> GroupsToRelease;
   {
-    ScopedLock L(Region->FLLock);
+    ScopedFLLock FL(Region->FLLock, Region);
     GroupsToRelease = Region->FreeListInfo.BlockList;
     Region->FreeListInfo.BlockList.clear();
   }
@@ -1266,8 +1900,8 @@ void SizeClassAllocator64<Config>::getMemoryGroupFragmentationInfoInRegion(
   MemoryGroupFragmentationRecorder<GroupSize, MaxNumGroups> Recorder;
   if (!GroupsToRelease.empty()) {
     PageReleaseContext Context =
-        markFreeBlocks(Region, BlockSize, AllocatedUserEnd,
-                       getCompactPtrBaseByClassId(ClassId), GroupsToRelease);
+        markFreeBlocks(Region, BlockSize, AllocatedUserEnd, Region->RegionBeg,
+                       GroupsToRelease);
     auto SkipRegion = [](UNUSED uptr RegionIndex) { return false; };
     releaseFreeMemoryToOS(Context, Recorder, SkipRegion);
 
@@ -1297,9 +1931,12 @@ void SizeClassAllocator64<Config>::getMemoryGroupFragmentationInfo(
       getPageSizeCached());
 
   for (uptr I = 1; I < NumClasses; I++) {
-    RegionInfo *Region = getRegionInfo(I);
-    ScopedLock L(Region->MMLock);
-    getMemoryGroupFragmentationInfoInRegion(Region, I, Str);
+    auto RegionInfoIter = RegionInfoManager.getRegionInfoIter(I);
+    do {
+      ScopedLock ML(RegionInfoIter->MMLock);
+      getMemoryGroupFragmentationInfoInRegion(RegionInfoIter.get(), I, Str);
+      ++RegionInfoIter;
+    } while (!RegionInfoIter.end());
   }
 }
 
@@ -1319,16 +1956,21 @@ bool SizeClassAllocator64<Config>::setOption(Option O, sptr Value) {
 template <typename Config>
 uptr SizeClassAllocator64<Config>::tryReleaseToOS(uptr ClassId,
                                                   ReleaseToOS ReleaseType) {
-  RegionInfo *Region = getRegionInfo(ClassId);
-  // Note that the tryLock() may fail spuriously, given that it should rarely
-  // happen and page releasing is fine to skip, we don't take certain
-  // approaches to ensure one page release is done.
-  if (Region->MMLock.tryLock()) {
-    uptr BytesReleased = releaseToOSMaybe(Region, ClassId, ReleaseType);
-    Region->MMLock.unlock();
-    return BytesReleased;
-  }
-  return 0;
+  uptr TotalBytesReleased = 0;
+  auto RegionInfoIter = RegionInfoManager.getRegionInfoIter(ClassId);
+  do {
+    // Note that the tryLock() can fail under certain circumstances. Since
+    // this should be a rare occurrence, there is no need to do anything to
+    // force at least one call to `releaseToOSMaybe()`.
+    if (RegionInfoIter->MMLock.tryLock()) {
+      uptr BytesReleased =
+          releaseToOSMaybe(RegionInfoIter.get(), ClassId, ReleaseType);
+      RegionInfoIter->MMLock.unlock();
+      TotalBytesReleased += BytesReleased;
+    }
+    ++RegionInfoIter;
+  } while (!RegionInfoIter.end());
+  return TotalBytesReleased;
 }
 
 template <typename Config>
@@ -1339,18 +1981,24 @@ uptr SizeClassAllocator64<Config>::releaseToOS(ReleaseToOS ReleaseType) {
   for (uptr I = 0; I < NumClasses; I++) {
     if (I == SizeClassMap::BatchClassId)
       continue;
-    RegionInfo *Region = getRegionInfo(I);
-    if (ReleaseType == ReleaseToOS::ForceFast) {
-      // Never wait for the lock, always move on if there is already
-      // a release operation in progress.
-      if (Region->MMLock.tryLock()) {
-        TotalReleasedBytes += releaseToOSMaybe(Region, I, ReleaseType);
-        Region->MMLock.unlock();
+
+    auto RegionInfoIter = RegionInfoManager.getRegionInfoIter(I);
+    do {
+      if (ReleaseType == ReleaseToOS::ForceFast) {
+        // Never wait for the lock, always move on if there is already
+        // a release operation in progress.
+        if (RegionInfoIter->MMLock.tryLock()) {
+          TotalReleasedBytes +=
+              releaseToOSMaybe(RegionInfoIter.get(), I, ReleaseType);
+          RegionInfoIter->MMLock.unlock();
+        }
+      } else {
+        ScopedLock ML(RegionInfoIter->MMLock);
+        TotalReleasedBytes +=
+            releaseToOSMaybe(RegionInfoIter.get(), I, ReleaseType);
       }
-    } else {
-      ScopedLock L(Region->MMLock);
-      TotalReleasedBytes += releaseToOSMaybe(Region, I, ReleaseType);
-    }
+      ++RegionInfoIter;
+    } while (!RegionInfoIter.end());
   }
   return TotalReleasedBytes;
 }
@@ -1359,43 +2007,47 @@ template <typename Config>
 BlockInfo SizeClassAllocator64<Config>::findNearestBlock(uptr Ptr)
     NO_THREAD_SAFETY_ANALYSIS {
   uptr ClassId;
-  uptr MinDistance = -1UL;
+  uptr MinDistance = ~static_cast<uptr>(1);
+  BlockInfo B = {};
   for (uptr I = 0; I != NumClasses; ++I) {
     if (I == SizeClassMap::BatchClassId)
       continue;
 
-    ScopedLock ML(RegionInfoArray[I].MMLock);
-    uptr Begin = RegionInfoArray[I].RegionBeg;
-    uptr End = Begin + RegionInfoArray[I].MemMapInfo.AllocatedUser;
-    if (Begin > End || End - Begin < SizeClassMap::getSizeByClassId(I))
-      continue;
-    uptr RegionDistance;
-    if (Begin <= Ptr) {
-      if (Ptr < End)
-        RegionDistance = 0;
-      else
-        RegionDistance = Ptr - End;
-    } else {
-      RegionDistance = Begin - Ptr;
-    }
+    auto RegionInfoIter = RegionInfoManager.getRegionInfoIter(I);
+    do {
+      ScopedLock ML(RegionInfoIter->MMLock);
+      uptr Begin = RegionInfoIter->RegionBeg;
+      uptr End = Begin + RegionInfoIter->MemMapInfo.AllocatedUser;
+      if (Begin <= End && End - Begin >= SizeClassMap::getSizeByClassId(I)) {
+        uptr RegionDistance;
+        if (Begin <= Ptr) {
+          if (Ptr < End)
+            RegionDistance = 0;
+          else
+            RegionDistance = Ptr - End;
+        } else {
+          RegionDistance = Begin - Ptr;
+        }
 
-    if (RegionDistance < MinDistance) {
-      MinDistance = RegionDistance;
-      ClassId = I;
-      if (RegionDistance == 0)
-        break;
-    }
+        if (RegionDistance < MinDistance) {
+          MinDistance = RegionDistance;
+          ClassId = I;
+          B.RegionBegin = Begin;
+          B.RegionEnd = End;
+          if (MinDistance == 0)
+            break;
+        }
+      }
+      ++RegionInfoIter;
+    } while (!RegionInfoIter.end());
+    if (MinDistance == 0)
+      break;
   }
 
   if (MinDistance > 8192) {
     return {};
   }
 
-  ScopedLock ML(RegionInfoArray[ClassId].MMLock);
-  BlockInfo B = {};
-  B.RegionBegin = RegionInfoArray[ClassId].RegionBeg;
-  B.RegionEnd =
-      B.RegionBegin + RegionInfoArray[ClassId].MemMapInfo.AllocatedUser;
   B.BlockSize = SizeClassMap::getSizeByClassId(ClassId);
   B.BlockBegin = B.RegionBegin + uptr(sptr(Ptr - B.RegionBegin) /
                                       sptr(B.BlockSize) * sptr(B.BlockSize));
@@ -1403,59 +2055,6 @@ BlockInfo SizeClassAllocator64<Config>::findNearestBlock(uptr Ptr)
     B.BlockBegin += B.BlockSize;
   while (B.RegionEnd < B.BlockBegin + B.BlockSize)
     B.BlockBegin -= B.BlockSize;
-  return B;
-}
-
-template <typename Config>
-/* static */ BlockInfo SizeClassAllocator64<Config>::findNearestBlock(
-    const char *RegionInfoData, uptr Ptr) NO_THREAD_SAFETY_ANALYSIS {
-  const RegionInfo *RegionInfoArray =
-      reinterpret_cast<const RegionInfo *>(RegionInfoData);
-
-  uptr ClassId;
-  uptr MinDistance = -1UL;
-  for (uptr I = 0; I != NumClasses; ++I) {
-    if (I == SizeClassMap::BatchClassId)
-      continue;
-    uptr Begin = RegionInfoArray[I].RegionBeg;
-    // TODO(chiahungduan): In fact, We need to lock the RegionInfo::MMLock.
-    // However, the RegionInfoData is passed with const qualifier and lock the
-    // mutex requires modifying RegionInfoData, which means we need to remove
-    // the const qualifier. This may lead to another undefined behavior (The
-    // first one is accessing `AllocatedUser` without locking. It's better to
-    // pass `RegionInfoData` as `void *` then we can lock the mutex properly.
-    uptr End = Begin + RegionInfoArray[I].MemMapInfo.AllocatedUser;
-    if (Begin > End || End - Begin < SizeClassMap::getSizeByClassId(I))
-      continue;
-    uptr RegionDistance;
-    if (Begin <= Ptr) {
-      if (Ptr < End)
-        RegionDistance = 0;
-      else
-        RegionDistance = Ptr - End;
-    } else {
-      RegionDistance = Begin - Ptr;
-    }
-
-    if (RegionDistance < MinDistance) {
-      MinDistance = RegionDistance;
-      ClassId = I;
-    }
-  }
-
-  BlockInfo B = {};
-  if (MinDistance <= 8192) {
-    B.RegionBegin = RegionInfoArray[ClassId].RegionBeg;
-    B.RegionEnd =
-        B.RegionBegin + RegionInfoArray[ClassId].MemMapInfo.AllocatedUser;
-    B.BlockSize = SizeClassMap::getSizeByClassId(ClassId);
-    B.BlockBegin = B.RegionBegin + uptr(sptr(Ptr - B.RegionBegin) /
-                                        sptr(B.BlockSize) * sptr(B.BlockSize));
-    while (B.BlockBegin < B.RegionBegin)
-      B.BlockBegin += B.BlockSize;
-    while (B.RegionEnd < B.BlockBegin + B.BlockSize)
-      B.BlockBegin -= B.BlockSize;
-  }
   return B;
 }
 
@@ -1472,7 +2071,7 @@ uptr SizeClassAllocator64<Config>::releaseToOSMaybe(RegionInfo *Region,
   SinglyLinkedList<BatchGroupT> GroupsToRelease;
 
   {
-    ScopedLock L(Region->FLLock);
+    ScopedFLLock FL(Region->FLLock, Region);
 
     BytesInFreeList =
         Region->MemMapInfo.AllocatedUser - (Region->FreeListInfo.PoppedBlocks -
@@ -1495,7 +2094,10 @@ uptr SizeClassAllocator64<Config>::releaseToOSMaybe(RegionInfo *Region,
     // value here so that when we are adapting the `TryReleaseThreshold`
     // later, we are using the right metric.
     RegionPushedBytesDelta =
-        BytesInFreeList - Region->ReleaseInfo.BytesInFreeListAtLastCheckpoint;
+        BytesInFreeList > Region->ReleaseInfo.BytesInFreeListAtLastCheckpoint
+            ? BytesInFreeList -
+                  Region->ReleaseInfo.BytesInFreeListAtLastCheckpoint
+            : 0;
 
     // ==================================================================== //
     // 2. Determine which groups can release the pages. Use a heuristic to
@@ -1505,9 +2107,8 @@ uptr SizeClassAllocator64<Config>::releaseToOSMaybe(RegionInfo *Region,
       GroupsToRelease = Region->FreeListInfo.BlockList;
       Region->FreeListInfo.BlockList.clear();
     } else {
-      GroupsToRelease =
-          collectGroupsToRelease(Region, BlockSize, AllocatedUserEnd,
-                                 getCompactPtrBaseByClassId(ClassId));
+      GroupsToRelease = collectGroupsToRelease(
+          Region, BlockSize, AllocatedUserEnd, Region->RegionBeg);
     }
     if (GroupsToRelease.empty())
       return 0;
@@ -1533,9 +2134,8 @@ uptr SizeClassAllocator64<Config>::releaseToOSMaybe(RegionInfo *Region,
   // will be the mark free blocks call and the actual release to OS call.
   SCUDO_SCOPED_TRACE(GetPrimaryReleaseToOSMaybeTraceName(ReleaseType));
 
-  PageReleaseContext Context =
-      markFreeBlocks(Region, BlockSize, AllocatedUserEnd,
-                     getCompactPtrBaseByClassId(ClassId), GroupsToRelease);
+  PageReleaseContext Context = markFreeBlocks(
+      Region, BlockSize, AllocatedUserEnd, Region->RegionBeg, GroupsToRelease);
   if (UNLIKELY(!Context.hasBlockMarked())) {
     mergeGroupsToReleaseBack(Region, GroupsToRelease);
     return 0;
@@ -1711,7 +2311,7 @@ SizeClassAllocator64<Config>::collectGroupsToRelease(
         decompactGroupBase(CompactPtrBase, BG->CompactPtrGroupBase);
     DCHECK_LE(Region->RegionBeg, BatchGroupBase);
     DCHECK_GE(AllocatedUserEnd, BatchGroupBase);
-    DCHECK_EQ((Region->RegionBeg - BatchGroupBase) % GroupSize, 0U);
+    DCHECK_EQ((BatchGroupBase - Region->RegionBeg) % GroupSize, 0U);
     // Batches are pushed in front of BG.Batches. The first one may
     // not have all caches used.
     const uptr NumBlocks = (BG->Batches.size() - 1) * BG->MaxCachedPerBatch +
@@ -1854,6 +2454,8 @@ PageReleaseContext SizeClassAllocator64<Config>::markFreeBlocks(
     REQUIRES(Region->MMLock) EXCLUDES(Region->FLLock) {
   const uptr GroupSize = (1UL << GroupSizeLog);
   auto DecompactPtr = [CompactPtrBase, this](CompactPtrT CompactPtr) {
+    if constexpr (DisablePtrCompaction)
+      return static_cast<uptr>(CompactPtr);
     return decompactPtrInternal(CompactPtrBase, CompactPtr);
   };
 
@@ -1930,7 +2532,7 @@ template <typename Config>
 void SizeClassAllocator64<Config>::mergeGroupsToReleaseBack(
     RegionInfo *Region, SinglyLinkedList<BatchGroupT> &GroupsToRelease)
     REQUIRES(Region->MMLock) EXCLUDES(Region->FLLock) {
-  ScopedLock L(Region->FLLock);
+  ScopedFLLock FL(Region->FLLock, Region);
 
   // After merging two freelists, we may have redundant `BatchGroup`s that
   // need to be recycled. The number of unused `BatchGroup`s is expected to be
@@ -1938,13 +2540,18 @@ void SizeClassAllocator64<Config>::mergeGroupsToReleaseBack(
   constexpr uptr MaxUnusedSize = 8;
   CompactPtrT Blocks[MaxUnusedSize];
   u32 Idx = 0;
-  RegionInfo *BatchClassRegion = getRegionInfo(SizeClassMap::BatchClassId);
   // We can't call pushBatchClassBlocks() to recycle the unused `BatchGroup`s
-  // when we are manipulating the freelist of `BatchClassRegion`. Instead, we
-  // should just push it back to the freelist when we merge two `BatchGroup`s.
-  // This logic hasn't been implemented because we haven't supported releasing
-  // pages in `BatchClassRegion`.
-  DCHECK_NE(BatchClassRegion, Region);
+  // when we are manipulating the freelist of a `BatchClass` region. Instead,
+  // we should just push it back to the freelist when we merge two
+  // `BatchGroup`s. This logic hasn't been implemented because we haven't
+  // supported releasing pages in `BatchClass` regions.
+  if constexpr (SCUDO_DEBUG) {
+    for (auto It =
+             RegionInfoManager.getRegionInfoIter(SizeClassMap::BatchClassId);
+         !It.end(); ++It) {
+      DCHECK_NE(It.get(), Region);
+    }
+  }
 
   // Merge GroupsToRelease back to the Region::FreeListInfo.BlockList. Note
   // that both `Region->FreeListInfo.BlockList` and `GroupsToRelease` are
@@ -2007,10 +2614,8 @@ void SizeClassAllocator64<Config>::mergeGroupsToReleaseBack(
 
       const u32 NeededSlots = UnusedBatch == nullptr ? 1U : 2U;
       if (UNLIKELY(Idx + NeededSlots > MaxUnusedSize)) {
-        ScopedLock L(BatchClassRegion->FLLock);
-        pushBatchClassBlocks(BatchClassRegion, Blocks, Idx);
-        if (conditionVariableEnabled())
-          BatchClassRegion->FLLockCV.notifyAll(BatchClassRegion->FLLock);
+        pushBlocks(/*SizeClassAllocator=*/nullptr, SizeClassMap::BatchClassId,
+                   Blocks, Idx);
         Idx = 0;
       }
       Blocks[Idx++] =
@@ -2043,10 +2648,8 @@ void SizeClassAllocator64<Config>::mergeGroupsToReleaseBack(
   }
 
   if (Idx != 0) {
-    ScopedLock L(BatchClassRegion->FLLock);
-    pushBatchClassBlocks(BatchClassRegion, Blocks, Idx);
-    if (conditionVariableEnabled())
-      BatchClassRegion->FLLockCV.notifyAll(BatchClassRegion->FLLock);
+    pushBlocks(/*SizeClassAllocator=*/nullptr, SizeClassMap::BatchClassId,
+               Blocks, Idx);
   }
 
   if (SCUDO_DEBUG) {
@@ -2056,10 +2659,8 @@ void SizeClassAllocator64<Config>::mergeGroupsToReleaseBack(
       CHECK_LT(Prev->CompactPtrGroupBase, Cur->CompactPtrGroupBase);
     }
   }
-
-  if (conditionVariableEnabled())
-    Region->FLLockCV.notifyAll(Region->FLLock);
 }
+
 } // namespace scudo
 
 #endif // SCUDO_PRIMARY64_H_

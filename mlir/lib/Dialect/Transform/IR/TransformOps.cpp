@@ -100,7 +100,7 @@ ensurePayloadIsSeparateFromTransform(transform::TransformOpInterface transform,
 
 OperandRange transform::AlternativesOp::getEntrySuccessorOperands(
     RegionSuccessor successor) {
-  if (!successor.isParent() && getOperation()->getNumOperands() == 1)
+  if (!successor.isOperation() && getOperation()->getNumOperands() == 1)
     return getOperation()->getOperands();
   return OperandRange(getOperation()->operand_end(),
                       getOperation()->operand_end());
@@ -118,12 +118,12 @@ void transform::AlternativesOp::getSuccessorRegions(
     regions.emplace_back(&alternative);
   }
   if (!point.isParent())
-    regions.push_back(RegionSuccessor::parent());
+    regions.push_back(RegionSuccessor(getOperation()));
 }
 
 ValueRange
 transform::AlternativesOp::getSuccessorInputs(RegionSuccessor successor) {
-  if (successor.isParent())
+  if (successor.isOperation())
     return getOperation()->getResults();
   return successor.getSuccessor()->getArguments();
 }
@@ -390,11 +390,6 @@ DiagnosedSilenceableFailure transform::ApplyPatternsOp::applyToOne(
   // Non-isolated case: gather the ops manually because the op-list
   // GreedyPatternRewriteDriver overload only performs a single iteration and
   // does not simplify regions. CSE is driven externally to reach a fixpoint.
-  SmallVector<Operation *> ops;
-  target->walk([&](Operation *nestedOp) {
-    if (target != nestedOp)
-      ops.push_back(nestedOp);
-  });
 
   // One or two iterations should be sufficient. Stop iterating after a certain
   // threshold to make debugging easier.
@@ -402,6 +397,12 @@ DiagnosedSilenceableFailure transform::ApplyPatternsOp::applyToOne(
   int64_t iteration = 0;
   bool cseChanged = false;
   do {
+    SmallVector<Operation *> ops;
+    target->walk([&](Operation *nestedOp) {
+      if (target != nestedOp)
+        ops.push_back(nestedOp);
+    });
+
     if (failed(applyOpPatternsGreedily(ops, frozenPatterns, config))) {
       return emitSilenceableFailure(target)
              << "greedy pattern application failed";
@@ -612,7 +613,8 @@ LogicalResult transform::ApplyConversionPatternsOp::verify() {
   }
   if (getNumRegions() == 2) {
     Region &typeConverterRegion = getRegion(1);
-    if (!llvm::hasSingleElement(typeConverterRegion.front()))
+    if (typeConverterRegion.empty() ||
+        !llvm::hasSingleElement(typeConverterRegion.front()))
       return emitOpError()
              << "expected exactly one op in default type converter region";
     Operation *maybeTypeConverter = &typeConverterRegion.front().front();
@@ -1668,6 +1670,22 @@ transform::ForeachOp::apply(transform::TransformRewriter &rewriter,
   return DiagnosedSilenceableFailure::success();
 }
 
+/// Verifies that every op in `block` except the last one implements
+/// TransformOpInterface. Reports the error on `op`, with a note on the child.
+static LogicalResult verifyChildrenAreTransformOps(Operation *op,
+                                                   Block &block) {
+  for (Operation &child : block) {
+    if (&child == &block.back() || isa<transform::TransformOpInterface>(child))
+      continue;
+    InFlightDiagnostic diag =
+        op->emitOpError()
+        << "expected children ops to implement TransformOpInterface";
+    diag.attachNote(child.getLoc()) << "op without interface";
+    return diag;
+  }
+  return success();
+}
+
 void transform::ForeachOp::getEffects(
     SmallVectorImpl<MemoryEffects::EffectInstance> &effects) {
   // NB: this `zip` should be `zip_equal` - while this op's verifier catches
@@ -1676,8 +1694,8 @@ void transform::ForeachOp::getEffects(
        llvm::zip(getTargetsMutable(), getBody().front().getArguments())) {
     BlockArgument blockArgument = blockArg;
     if (any_of(getBody().front().without_terminator(), [&](Operation &op) {
-          return isHandleConsumed(blockArgument,
-                                  cast<TransformOpInterface>(&op));
+          auto transformOp = dyn_cast<TransformOpInterface>(&op);
+          return transformOp && isHandleConsumed(blockArgument, transformOp);
         })) {
       consumesHandle(target, effects);
     } else {
@@ -1686,11 +1704,13 @@ void transform::ForeachOp::getEffects(
   }
 
   if (any_of(getBody().front().without_terminator(), [&](Operation &op) {
-        return doesModifyPayload(cast<TransformOpInterface>(&op));
+        auto transformOp = dyn_cast<TransformOpInterface>(&op);
+        return transformOp && doesModifyPayload(transformOp);
       })) {
     modifiesPayload(effects);
   } else if (any_of(getBody().front().without_terminator(), [&](Operation &op) {
-               return doesReadPayload(cast<TransformOpInterface>(&op));
+               auto transformOp = dyn_cast<TransformOpInterface>(&op);
+               return transformOp && doesReadPayload(transformOp);
              })) {
     onlyReadsPayload(effects);
   }
@@ -1711,12 +1731,12 @@ void transform::ForeachOp::getSuccessorRegions(
              &getBody() &&
          "unexpected region index");
   regions.emplace_back(bodyRegion);
-  regions.push_back(RegionSuccessor::parent());
+  regions.push_back(RegionSuccessor(getOperation()));
 }
 
 ValueRange transform::ForeachOp::getSuccessorInputs(RegionSuccessor successor) {
-  return successor.isParent() ? ValueRange(getResults())
-                              : ValueRange(getBody().getArguments());
+  return successor.isOperation() ? ValueRange(getResults())
+                                 : ValueRange(getBody().getArguments());
 }
 
 OperandRange
@@ -1753,7 +1773,7 @@ LogicalResult transform::ForeachOp::verify() {
                          "operands to have the same op/value/param type");
   }
 
-  return success();
+  return verifyChildrenAreTransformOps(getOperation(), getBody().front());
 }
 
 //===----------------------------------------------------------------------===//
@@ -2549,8 +2569,8 @@ void transform::NamedSequenceOp::build(OpBuilder &builder,
                                        SequenceBodyBuilderFn bodyBuilder,
                                        ArrayRef<NamedAttribute> attrs,
                                        ArrayRef<DictionaryAttr> argAttrs) {
-  state.addAttribute(SymbolTable::getSymbolAttrName(),
-                     builder.getStringAttr(symName));
+  state.getOrAddProperties<Properties>().sym_name =
+      builder.getStringAttr(symName);
   state.addAttribute(getFunctionTypeAttrName(state.name),
                      TypeAttr::get(FunctionType::get(builder.getContext(),
                                                      rootType, resultTypes)));
@@ -2907,17 +2927,11 @@ LogicalResult transform::SequenceOp::verify() {
     }
   }
 
+  if (failed(verifyChildrenAreTransformOps(getOperation(), *getBodyBlock())))
+    return failure();
+
   // Check properties of the nested operations they cannot check themselves.
   for (Operation &child : *getBodyBlock()) {
-    if (!isa<TransformOpInterface>(child) &&
-        &child != &getBodyBlock()->back()) {
-      InFlightDiagnostic diag =
-          emitOpError()
-          << "expected children ops to implement TransformOpInterface";
-      diag.attachNote(child.getLoc()) << "op without interface";
-      return diag;
-    }
-
     for (OpResult result : child.getResults()) {
       auto report = [&]() {
         return (child.emitError() << "result #" << result.getResultNumber());
@@ -2966,14 +2980,14 @@ void transform::SequenceOp::getSuccessorRegions(
   assert(point.getTerminatorPredecessorOrNull()->getParentRegion() ==
              &getBody() &&
          "unexpected region index");
-  regions.push_back(RegionSuccessor::parent());
+  regions.push_back(RegionSuccessor(getOperation()));
 }
 
 ValueRange
 transform::SequenceOp::getSuccessorInputs(RegionSuccessor successor) {
   if (getNumOperands() == 0)
     return ValueRange();
-  if (successor.isParent())
+  if (successor.isOperation())
     return getResults();
   return getBody().getArguments();
 }

@@ -225,7 +225,7 @@ void __asan_unpoison_memory_region(void const volatile *addr, uptr size) {
     CHECK_LT(beg.offset, end.offset);
     s8 value = beg.value;
     CHECK_EQ(value, end.value);
-    // We unpoison memory bytes up to enbytes up to end.offset if it is not
+    // We unpoison memory bytes up to end.offset if it is not
     // unpoisoned already.
     if (value != 0) {
       *beg.chunk = Max(value, end.offset);
@@ -255,14 +255,14 @@ uptr __asan_region_is_poisoned(uptr beg, uptr size) {
   // First check the last application byte, i.e. last granule, then check
   // the ASAN_SHADOW_GRANULARITY-aligned region by calling mem_is_zero
   // on the corresponding shadow (first granule is fully checked).
-  if (!__asan::AddressIsPoisoned(last)) {
-    uptr aligned_b = RoundDownTo(beg, ASAN_SHADOW_GRANULARITY);
-    uptr aligned_e = RoundDownTo(last, ASAN_SHADOW_GRANULARITY);
-    if (aligned_b == aligned_e)  // one granule case => last check is enough.
+  if (LIKELY(!__asan::AddressIsPoisoned(last))) {
+    // One granule case => last check is enough. Compare the addresses, not
+    // their shadows: MEM_TO_SHADOW may strip tag bits.
+    if ((beg >> ASAN_SHADOW_SCALE) == (last >> ASAN_SHADOW_SCALE))
       return 0;
-    CHECK_LT(aligned_b, aligned_e);
-    uptr shadow_beg = MemToShadow(aligned_b);
-    uptr shadow_end = MemToShadow(aligned_e);
+    // AddrIsInMem is checked above.
+    uptr shadow_beg = MEM_TO_SHADOW(beg);
+    uptr shadow_end = MEM_TO_SHADOW(last);
     CHECK_LT(shadow_beg, shadow_end);
     if (__sanitizer::mem_is_zero((const char*)shadow_beg,
                                  shadow_end - shadow_beg))
@@ -549,7 +549,7 @@ void __sanitizer_annotate_contiguous_container(const void *beg_p,
 }
 
 // Annotates a double ended contiguous memory area like std::deque's chunk.
-// It allows detecting buggy accesses to allocated but not used begining
+// It allows detecting buggy accesses to allocated but not used beginning
 // or end items of such a container.
 void __sanitizer_annotate_double_ended_contiguous_container(
     const void *storage_beg_p, const void *storage_end_p,
@@ -717,7 +717,7 @@ const void *__sanitizer_double_ended_contiguous_container_find_bad_address(
   uptr beg = reinterpret_cast<uptr>(container_beg_p);
   uptr end = reinterpret_cast<uptr>(container_end_p);
 
-  // The prefix of the firs granule of the container is unpoisoned.
+  // The prefix of the first granule of the container is unpoisoned.
   if (beg != end)
     beg = Max(storage_beg, RoundDownTo(beg, granularity));
 

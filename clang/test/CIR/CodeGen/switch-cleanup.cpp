@@ -20,7 +20,7 @@ void simple_stmt_body(int x) {
 
 // CIR-LABEL: cir.func{{.*}} @_Z16simple_stmt_bodyi
 // CIR:         cir.scope {
-// CIR:           cir.alloca !rec_BitVector, !cir.ptr<!rec_BitVector>, ["bv"]
+// CIR:           cir.alloca "bv" {{.*}} : !cir.ptr<!rec_BitVector>
 // CIR:           cir.switch(%{{.*}} : !s32i) {
 // CIR:             cir.cleanup.scope {
 // CIR:               cir.yield
@@ -53,7 +53,7 @@ void compound_stmt_body(int x) {
 
 // CIR-LABEL: cir.func{{.*}} @_Z18compound_stmt_bodyi
 // CIR:         cir.scope {
-// CIR:           cir.alloca !rec_BitVector, !cir.ptr<!rec_BitVector>, ["bv"]
+// CIR:           cir.alloca "bv" {{.*}} : !cir.ptr<!rec_BitVector>
 // CIR:           cir.switch(%{{.*}} : !s32i) {
 // CIR:             cir.cleanup.scope {
 // CIR:               cir.yield
@@ -88,7 +88,7 @@ void cleanup_in_case(int x) {
 
 // CIR-LABEL: cir.func{{.*}} @_Z15cleanup_in_casei
 // CIR:         cir.scope {
-// CIR:           cir.alloca !rec_BitVector, !cir.ptr<!rec_BitVector>, ["bv"]
+// CIR:           cir.alloca "bv" {{.*}} : !cir.ptr<!rec_BitVector>
 // CIR:           cir.switch(%{{.*}} : !s32i) {
 // CIR:             cir.case(default, []) {
 // CIR:               cir.break
@@ -110,7 +110,6 @@ void cleanup_in_case(int x) {
 // CIR:         cir.return
 
 // LLVM-LABEL: define{{.*}} void @_Z15cleanup_in_casei
-// LLVMCIR:      %[[CLEANUP_FLAG:.*]] = alloca i32
 // LLVM:         alloca %struct.BitVector
 // LLVM:         switch i32 %{{.*}}, label %[[DEFAULT:.*]] [
 // LLVM:           i32 0, label %[[CASE_ZERO:.*]]
@@ -118,12 +117,6 @@ void cleanup_in_case(int x) {
 // LLVM:       [[DEFAULT]]:
 // LLVM:         br label %[[EPILOG:.*]]
 // LLVM:       [[CASE_ZERO]]:
-// LLVMCIR:      store i32 1, ptr %[[CLEANUP_FLAG]]
-// LLVMCIR:      br label %[[CASE_ZERO_CLEANUP:.*]]
-// LLVMCIR:    [[DEAD_BLOCK:.*]]:
-// LLVMCIR:      store i32 0, ptr %[[CLEANUP_FLAG]]
-// LLVMCIR:      br label %[[CASE_ZERO_CLEANUP]]
-// LLVMCIR:    [[CASE_ZERO_CLEANUP]]:
 // LLVM:         call void @_ZN9BitVectorD1Ev
 // LLVMCIR:      br label %[[CLEANUP_CONTINUE:.*]]
 // LLVM:         br label %[[EPILOG]]
@@ -149,7 +142,7 @@ void cleanup_in_while_in_switch(int x) {
 // CIR:                 cir.condition
 // CIR:               } do {
 // CIR:                 cir.scope {
-// CIR:                   cir.alloca !rec_BitVector, !cir.ptr<!rec_BitVector>, ["bv"]
+// CIR:                   cir.alloca "bv" {{.*}} : !cir.ptr<!rec_BitVector>
 // CIR:                   cir.case(default, []) {
 // CIR:                     cir.break
 // CIR:                   }
@@ -178,10 +171,7 @@ void cleanup_in_while_in_switch(int x) {
 // LLVM:           i32 0, label %[[CASE_ZERO:.*]]
 // LLVM:         ]
 // LLVM:       [[DEAD_BLOCK:.*]]:
-// LLVMCIR:      br label %[[SWITCH_BODY:.*]]
-// OGCG:         br label %[[WHILE_COND:.*]]
-// LLVMCIR:    [[SWITCH_BODY]]:
-// LLVMCIR:      br label %[[WHILE_COND:.*]]
+// LLVM:         br label %[[WHILE_COND:.*]]
 // LLVM:       [[WHILE_COND]]:
 // LLVM:         icmp
 // LLVM:         br i1 %{{.*}}, label %[[WHILE_BODY:.*]], label %[[WHILE_END:.*]]

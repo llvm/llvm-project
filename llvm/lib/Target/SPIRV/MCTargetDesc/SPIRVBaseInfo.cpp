@@ -15,13 +15,14 @@
 #include "SPIRVBaseInfo.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringTable.h"
 
 namespace llvm {
 namespace SPIRV {
 struct SymbolicOperand {
   OperandCategory::OperandCategory Category;
   uint32_t Value;
-  StringRef Mnemonic;
+  StringTable::Offset Mnemonic;
   uint32_t MinVersion;
   uint32_t MaxVersion;
 };
@@ -60,6 +61,22 @@ using namespace InstructionSet;
 #define GET_ExtendedBuiltins_DECL
 #define GET_ExtendedBuiltins_IMPL
 #include "SPIRVGenTables.inc"
+
+std::optional<SPIRV::AddressingModel::AddressingModel>
+getAddressingModel(uint32_t Value) {
+  if (!SPIRV::lookupSymbolicOperandByCategoryAndValue(
+          SPIRV::OperandCategory::AddressingModelOperand, Value))
+    return std::nullopt;
+  return static_cast<SPIRV::AddressingModel::AddressingModel>(Value);
+}
+
+std::optional<SPIRV::MemoryModel::MemoryModel> getMemoryModel(uint32_t Value) {
+  if (!SPIRV::lookupSymbolicOperandByCategoryAndValue(
+          SPIRV::OperandCategory::MemoryModelOperand, Value))
+    return std::nullopt;
+  return static_cast<SPIRV::MemoryModel::MemoryModel>(Value);
+}
+
 } // namespace SPIRV
 
 std::string
@@ -69,7 +86,7 @@ getSymbolicOperandMnemonic(SPIRV::OperandCategory::OperandCategory Category,
       SPIRV::lookupSymbolicOperandByCategoryAndValue(Category, Value);
   // Value that encodes just one enum value.
   if (Lookup)
-    return Lookup->Mnemonic.str();
+    return SPIRV::getSymbolicOperandStr(Lookup->Mnemonic).str();
   if (Category != SPIRV::OperandCategory::ImageOperandOperand &&
       Category != SPIRV::OperandCategory::FPFastMathModeOperand &&
       Category != SPIRV::OperandCategory::SelectionControlOperand &&
@@ -90,7 +107,8 @@ getSymbolicOperandMnemonic(SPIRV::OperandCategory::OperandCategory Category,
   while (EnumValueInCategory && EnumValueInCategory->Category == Category) {
     if ((EnumValueInCategory->Value != 0) &&
         (Value & EnumValueInCategory->Value)) {
-      Name += Separator + EnumValueInCategory->Mnemonic.str();
+      Name += Separator +
+              SPIRV::getSymbolicOperandStr(EnumValueInCategory->Mnemonic).str();
       Separator = "|";
     }
     if (++EnumValueInCategory == TableEnd)
@@ -100,6 +118,11 @@ getSymbolicOperandMnemonic(SPIRV::OperandCategory::OperandCategory Category,
   return Name;
 }
 
+// Versions are encoded as in the SPIR-V header: 0x00MMmm00.
+static VersionTuple decodeVersion(uint32_t V) {
+  return VersionTuple((V >> 16) & 0xff, (V >> 8) & 0xff);
+}
+
 VersionTuple
 getSymbolicOperandMinVersion(SPIRV::OperandCategory::OperandCategory Category,
                              uint32_t Value) {
@@ -107,7 +130,7 @@ getSymbolicOperandMinVersion(SPIRV::OperandCategory::OperandCategory Category,
       SPIRV::lookupSymbolicOperandByCategoryAndValue(Category, Value);
 
   if (Lookup)
-    return VersionTuple(Lookup->MinVersion / 10, Lookup->MinVersion % 10);
+    return decodeVersion(Lookup->MinVersion);
 
   return VersionTuple(0);
 }
@@ -119,7 +142,7 @@ getSymbolicOperandMaxVersion(SPIRV::OperandCategory::OperandCategory Category,
       SPIRV::lookupSymbolicOperandByCategoryAndValue(Category, Value);
 
   if (Lookup)
-    return VersionTuple(Lookup->MaxVersion / 10, Lookup->MaxVersion % 10);
+    return decodeVersion(Lookup->MaxVersion);
 
   return VersionTuple();
 }
@@ -205,7 +228,8 @@ std::string getLinkStringForBuiltIn(SPIRV::BuiltIn::BuiltIn BuiltInValue) {
           SPIRV::OperandCategory::BuiltInOperand, BuiltInValue);
 
   if (Lookup)
-    return "__spirv_BuiltIn" + Lookup->Mnemonic.str();
+    return "__spirv_BuiltIn" +
+           SPIRV::getSymbolicOperandStr(Lookup->Mnemonic).str();
   return "UNKNOWN_BUILTIN";
 }
 
@@ -235,6 +259,10 @@ std::string getExtInstSetName(SPIRV::InstructionSet::InstructionSet Set) {
     return "GLSL.std.450";
   case SPIRV::InstructionSet::NonSemantic_Shader_DebugInfo_100:
     return "NonSemantic.Shader.DebugInfo.100";
+  case SPIRV::InstructionSet::NonSemantic_AuxData:
+    return "NonSemantic.AuxData";
+  case SPIRV::InstructionSet::NonSemantic_DebugBreak:
+    return "NonSemantic.DebugBreak";
   case SPIRV::InstructionSet::SPV_AMD_shader_trinary_minmax:
     return "SPV_AMD_shader_trinary_minmax";
   }
@@ -245,7 +273,9 @@ SPIRV::InstructionSet::InstructionSet
 getExtInstSetFromString(std::string SetName) {
   for (auto Set :
        {SPIRV::InstructionSet::GLSL_std_450, SPIRV::InstructionSet::OpenCL_std,
-        SPIRV::InstructionSet::NonSemantic_Shader_DebugInfo_100}) {
+        SPIRV::InstructionSet::NonSemantic_Shader_DebugInfo_100,
+        SPIRV::InstructionSet::NonSemantic_AuxData,
+        SPIRV::InstructionSet::NonSemantic_DebugBreak}) {
     if (SetName == getExtInstSetName(Set))
       return Set;
   }
@@ -260,6 +290,6 @@ std::string getExtInstName(SPIRV::InstructionSet::InstructionSet Set,
   if (!Lookup)
     return "UNKNOWN_EXT_INST";
 
-  return Lookup->Name.str();
+  return SPIRV::getExtendedBuiltinStr(Lookup->Name).str();
 }
 } // namespace llvm

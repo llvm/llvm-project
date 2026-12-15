@@ -30,13 +30,6 @@ class GlobalVariable;
 class Instruction;
 class Module;
 
-/// The type of CFI jumptable needed for a function.
-enum CfiFunctionLinkage {
-  CFL_Definition = 0,
-  CFL_Declaration = 1,
-  CFL_WeakDeclaration = 2
-};
-
 /// A call site that could be devirtualized.
 struct DevirtCallSite {
   /// The offset from the address point to the virtual function.
@@ -86,6 +79,10 @@ LLVM_ABI Constant *getPointerAtOffset(Constant *I, uint64_t Offset, Module &M,
 /// otherwise.
 LLVM_ABI std::pair<Function *, Constant *>
 getFunctionAtVTableOffset(GlobalVariable *GV, uint64_t Offset, Module &M);
+
+/// Returns true if the vtable slot at Offset in GV is a NULL function pointer.
+/// NOTE: this function only handles absolute pointer slots, not relative ones.
+LLVM_ABI bool isNullVTableSlot(GlobalVariable *GV, uint64_t Offset, Module &M);
 
 /// Finds the same "relative pointer" pattern as described above, where the
 /// target is `C`, and replaces the entire pattern with a constant zero.

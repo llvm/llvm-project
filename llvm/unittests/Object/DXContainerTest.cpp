@@ -13,6 +13,7 @@
 #include "llvm/MC/DXContainerPSVInfo.h"
 #include "llvm/ObjectYAML/DXContainerYAML.h"
 #include "llvm/ObjectYAML/yaml2obj.h"
+#include "llvm/Support/Compression.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/MemoryBufferRef.h"
 #include "llvm/Testing/Support/Error.h"
@@ -319,6 +320,36 @@ TEST(DXCFile, ParseILDNPart) {
   EXPECT_EQ(ILDN->Filename, "abc.pdb");
 }
 
+// This test verifies that PRIV part is correctly parsed.
+// This test is based on the binary output constructed from this yaml.
+// --- !dxcontainer
+// Header:
+//   Hash:            [ 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+//                      0x0, 0x0, 0x0, 0x0, 0x0, 0x0 ]
+//   Version:
+//     Major:           1
+//     Minor:           0
+//   PartCount:       1
+// Parts:
+//   - Name:            PRIV
+//     Size:            5
+//     PrivateData:     [ 0xDE, 0xAD, 0xBE, 0xEF, 0x42 ]
+// ...
+TEST(DXCFile, ParsePRIVPart) {
+  uint8_t Buffer[] = {0x44, 0x58, 0x42, 0x43, 0x00, 0x00, 0x00, 0x00, 0x00,
+                      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                      0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x31, 0x00, 0x00,
+                      0x00, 0x01, 0x00, 0x00, 0x00, 0x24, 0x00, 0x00, 0x00,
+                      0x50, 0x52, 0x49, 0x56, 0x05, 0x00, 0x00, 0x00, 0xDE,
+                      0xAD, 0xBE, 0xEF, 0x42};
+  DXContainer C =
+      llvm::cantFail(DXContainer::create(getMemoryBuffer<49>(Buffer)));
+  EXPECT_EQ(C.getHeader().PartCount, 1u);
+  const std::optional<StringRef> &PrivateData = C.getPrivateData();
+  EXPECT_TRUE(PrivateData.has_value());
+  EXPECT_EQ(*PrivateData, "\xDE\xAD\xBE\xEF\x42");
+}
+
 // This test verifies that VERS part is correctly parsed.
 // This test is based on the binary output constructed from this yaml.
 // --- !dxcontainer
@@ -365,6 +396,218 @@ TEST(DXCFile, ParseVERSPart) {
   EXPECT_EQ(Header.ContentSizeInBytes, 21u);
   EXPECT_EQ(VERS->CommitSha, "21f060b7");
   EXPECT_EQ(VERS->CustomVersionString, "1.9.0.15267");
+}
+
+// This test verifies that SRCI part is correctly parsed.
+// This test is based on the binary output constructed from this yaml.
+// --- !dxcontainer
+// Header:
+//   Hash:            [ 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+//                      0x0, 0x0, 0x0, 0x0, 0x0, 0x0 ]
+//   Version:
+//     Major:           1
+//     Minor:           0
+//   FileSize:        324
+//   PartCount:       1
+//   PartOffsets:     [ 44 ]
+// Parts:
+//   - Name:            SRCI
+//     Size:            272
+//     SourceInfo:
+//       Header:
+//         AlignedSizeInBytes: 272
+//         Flags:           0
+//         SectionCount:    3
+//       Names:
+//         SectionHeader:
+//           AlignedSizeInBytes: 104
+//           Flags:           0
+//           Type:            SourceNames
+//         Header:
+//           Flags:           0
+//           Count:           3
+//           EntriesSizeInBytes: 84
+//         Entries:
+//           - AlignedSizeInBytes: 28
+//             Flags:           0
+//             NameSizeInBytes: 11
+//             ContentSizeInBytes: 13
+//             FileName:        smoke.hlsl
+//           - AlignedSizeInBytes: 28
+//             Flags:           0
+//             NameSizeInBytes: 11
+//             ContentSizeInBytes: 12
+//             FileName:        inc2.hlsli
+//           - AlignedSizeInBytes: 28
+//             Flags:           0
+//             NameSizeInBytes: 11
+//             ContentSizeInBytes: 12
+//             FileName:        inc1.hlsli
+//       Contents:
+//         SectionHeader:
+//           AlignedSizeInBytes: 72
+//           Flags:           0
+//           Type:            SourceContents
+//         Header:
+//           AlignedSizeInBytes: 64
+//           Flags:           0
+//           Type:            Zlib
+//           EntriesSizeInBytes: 44
+//           UncompressedEntriesSizeInBytes: 76
+//           Count:           3
+//         Entries:
+//           - AlignedSizeInBytes: 28
+//             Flags:           0
+//             ContentSizeInBytes: 13
+//             FileContent:     smoke_source
+//           - AlignedSizeInBytes: 24
+//             Flags:           0
+//             ContentSizeInBytes: 12
+//             FileContent:     inc2_source
+//           - AlignedSizeInBytes: 24
+//             Flags:           0
+//             ContentSizeInBytes: 12
+//             FileContent:     inc1_source
+//       Args:
+//         SectionHeader:
+//           AlignedSizeInBytes: 88
+//           Flags:           0
+//           Type:            Args
+//         Header:
+//           Flags:           0
+//           SizeInBytes:     67
+//           Count:           5
+//         Args:
+//           - Arg:             E
+//             Value:           main
+//           - Arg:             T
+//             Value:           ps_6_0
+//           - Arg:             Zi
+//             Value:           ''
+//           - Arg:             Fd
+//             Value:           fd_zs.test.tmp.pdb
+//           - Arg:             Fo
+//             Value:           fd_zs.test.tmp.dxo_fd
+TEST(DXCFile, ParseSRCIPart) {
+  if (!compression::zlib::isAvailable())
+    GTEST_SKIP() << "Test skipped because zlib is not available.";
+
+  uint8_t Buffer[] = {
+      0x44, 0x58, 0x42, 0x43, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+      0x44, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x2C, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x53, 0x52, 0x43, 0x49,
+      0x10, 0x01, 0x00, 0x00, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00,
+      0x68, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x03, 0x00, 0x00, 0x00, 0x54, 0x00, 0x1C, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x0B, 0x00, 0x00, 0x00, 0x0D, 0x00, 0x00, 0x00, 0x73, 0x6D,
+      0x6F, 0x6B, 0x65, 0x2E, 0x68, 0x6C, 0x73, 0x6C, 0x00, 0x00, 0x1C, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0B, 0x00, 0x00, 0x00, 0x0C, 0x00,
+      0x00, 0x00, 0x69, 0x6E, 0x63, 0x32, 0x2E, 0x68, 0x6C, 0x73, 0x6C, 0x69,
+      0x00, 0x00, 0x1C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0B, 0x00,
+      0x00, 0x00, 0x0C, 0x00, 0x00, 0x00, 0x69, 0x6E, 0x63, 0x31, 0x2E, 0x68,
+      0x6C, 0x73, 0x6C, 0x69, 0x00, 0x00, 0x00, 0x00, 0x48, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00,
+      0x2C, 0x00, 0x00, 0x00, 0x4C, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
+      0x78, 0xDA, 0x93, 0x61, 0x80, 0x00, 0x5E, 0x20, 0x2E, 0xCE, 0xCD, 0xCF,
+      0x4E, 0x8D, 0x2F, 0xCE, 0x2F, 0x2D, 0x4A, 0x4E, 0x05, 0x89, 0x49, 0x40,
+      0xE5, 0x78, 0x80, 0x38, 0x33, 0x2F, 0xD9, 0x08, 0x26, 0x85, 0x26, 0x6E,
+      0x08, 0x13, 0x07, 0x00, 0xE2, 0x43, 0x0E, 0x38, 0x58, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x43, 0x00, 0x00, 0x00,
+      0x05, 0x00, 0x00, 0x00, 0x45, 0x00, 0x6D, 0x61, 0x69, 0x6E, 0x00, 0x54,
+      0x00, 0x70, 0x73, 0x5F, 0x36, 0x5F, 0x30, 0x00, 0x5A, 0x69, 0x00, 0x00,
+      0x46, 0x64, 0x00, 0x66, 0x64, 0x5F, 0x7A, 0x73, 0x2E, 0x74, 0x65, 0x73,
+      0x74, 0x2E, 0x74, 0x6D, 0x70, 0x2E, 0x70, 0x64, 0x62, 0x00, 0x46, 0x6F,
+      0x00, 0x66, 0x64, 0x5F, 0x7A, 0x73, 0x2E, 0x74, 0x65, 0x73, 0x74, 0x2E,
+      0x74, 0x6D, 0x70, 0x2E, 0x64, 0x78, 0x6F, 0x5F, 0x66, 0x64, 0x00, 0x00};
+
+  DXContainer C =
+      llvm::cantFail(DXContainer::create(getMemoryBuffer<324>(Buffer)));
+  EXPECT_EQ(C.getHeader().PartCount, 1u);
+  const std::optional<mcdxbc::SourceInfo> &SRCI = C.getSourceInfo();
+  EXPECT_TRUE(SRCI.has_value());
+  dxbc::SourceInfo::Header Header = SRCI->Parameters;
+  EXPECT_EQ(Header.AlignedSizeInBytes, 272u);
+  EXPECT_EQ(Header.Flags, 0u);
+  EXPECT_EQ(Header.SectionCount, 3u);
+
+  EXPECT_EQ(SRCI->Names.GenericHeader.AlignedSizeInBytes, 104u);
+  EXPECT_EQ(SRCI->Names.GenericHeader.Flags, 0u);
+  EXPECT_EQ(SRCI->Names.GenericHeader.Type,
+            dxbc::SourceInfo::SectionType::SourceNames);
+
+  EXPECT_EQ(SRCI->Names.Parameters.Flags, 0u);
+  EXPECT_EQ(SRCI->Names.Parameters.Count, 3u);
+  EXPECT_EQ(SRCI->Names.Parameters.EntriesSizeInBytes, 84u);
+
+  EXPECT_EQ(SRCI->Names.Entries[0].Parameters.AlignedSizeInBytes, 28u);
+  EXPECT_EQ(SRCI->Names.Entries[0].Parameters.Flags, 0u);
+  EXPECT_EQ(SRCI->Names.Entries[0].Parameters.NameSizeInBytes, 11u);
+  EXPECT_EQ(SRCI->Names.Entries[0].Parameters.ContentSizeInBytes, 13u);
+  EXPECT_EQ(SRCI->Names.Entries[0].FileName, "smoke.hlsl");
+
+  EXPECT_EQ(SRCI->Names.Entries[1].Parameters.AlignedSizeInBytes, 28u);
+  EXPECT_EQ(SRCI->Names.Entries[1].Parameters.Flags, 0u);
+  EXPECT_EQ(SRCI->Names.Entries[1].Parameters.NameSizeInBytes, 11u);
+  EXPECT_EQ(SRCI->Names.Entries[1].Parameters.ContentSizeInBytes, 12u);
+  EXPECT_EQ(SRCI->Names.Entries[1].FileName, "inc2.hlsli");
+
+  EXPECT_EQ(SRCI->Names.Entries[2].Parameters.AlignedSizeInBytes, 28u);
+  EXPECT_EQ(SRCI->Names.Entries[2].Parameters.Flags, 0u);
+  EXPECT_EQ(SRCI->Names.Entries[2].Parameters.NameSizeInBytes, 11u);
+  EXPECT_EQ(SRCI->Names.Entries[2].Parameters.ContentSizeInBytes, 12u);
+  EXPECT_EQ(SRCI->Names.Entries[2].FileName, "inc1.hlsli");
+
+  EXPECT_EQ(SRCI->Contents.GenericHeader.AlignedSizeInBytes, 72u);
+  EXPECT_EQ(SRCI->Contents.GenericHeader.Flags, 0u);
+  EXPECT_EQ(SRCI->Contents.GenericHeader.Type,
+            dxbc::SourceInfo::SectionType::SourceContents);
+
+  EXPECT_EQ(SRCI->Contents.Parameters.AlignedSizeInBytes, 64u);
+  EXPECT_EQ(SRCI->Contents.Parameters.Flags, 0u);
+  EXPECT_EQ(SRCI->Contents.Parameters.Type,
+            dxbc::SourceInfo::Contents::CompressionType::Zlib);
+  EXPECT_EQ(SRCI->Contents.Parameters.EntriesSizeInBytes, 44u);
+  EXPECT_EQ(SRCI->Contents.Parameters.UncompressedEntriesSizeInBytes, 76u);
+  EXPECT_EQ(SRCI->Contents.Parameters.Count, 3u);
+
+  EXPECT_EQ(SRCI->Contents.Entries[0].Parameters.AlignedSizeInBytes, 28u);
+  EXPECT_EQ(SRCI->Contents.Entries[0].Parameters.Flags, 0u);
+  EXPECT_EQ(SRCI->Contents.Entries[0].Parameters.ContentSizeInBytes, 13u);
+  EXPECT_EQ(SRCI->Contents.Entries[0].FileContent, "smoke_source");
+
+  EXPECT_EQ(SRCI->Contents.Entries[1].Parameters.AlignedSizeInBytes, 24u);
+  EXPECT_EQ(SRCI->Contents.Entries[1].Parameters.Flags, 0u);
+  EXPECT_EQ(SRCI->Contents.Entries[1].Parameters.ContentSizeInBytes, 12u);
+  EXPECT_EQ(SRCI->Contents.Entries[1].FileContent, "inc2_source");
+
+  EXPECT_EQ(SRCI->Contents.Entries[2].Parameters.AlignedSizeInBytes, 24u);
+  EXPECT_EQ(SRCI->Contents.Entries[2].Parameters.Flags, 0u);
+  EXPECT_EQ(SRCI->Contents.Entries[2].Parameters.ContentSizeInBytes, 12u);
+  EXPECT_EQ(SRCI->Contents.Entries[2].FileContent, "inc1_source");
+
+  EXPECT_EQ(SRCI->Args.GenericHeader.AlignedSizeInBytes, 88u);
+  EXPECT_EQ(SRCI->Args.GenericHeader.Flags, 0u);
+  EXPECT_EQ(SRCI->Args.GenericHeader.Type, dxbc::SourceInfo::SectionType::Args);
+
+  EXPECT_EQ(SRCI->Args.Parameters.Flags, 0u);
+  EXPECT_EQ(SRCI->Args.Parameters.SizeInBytes, 67u);
+  EXPECT_EQ(SRCI->Args.Parameters.Count, 5u);
+
+  EXPECT_EQ(SRCI->Args.Args[0].first, "E");
+  EXPECT_EQ(SRCI->Args.Args[0].second, "main");
+
+  EXPECT_EQ(SRCI->Args.Args[1].first, "T");
+  EXPECT_EQ(SRCI->Args.Args[1].second, "ps_6_0");
+
+  EXPECT_EQ(SRCI->Args.Args[2].first, "Zi");
+  EXPECT_EQ(SRCI->Args.Args[2].second, "");
+
+  EXPECT_EQ(SRCI->Args.Args[3].first, "Fd");
+  EXPECT_EQ(SRCI->Args.Args[3].second, "fd_zs.test.tmp.pdb");
+
+  EXPECT_EQ(SRCI->Args.Args[4].first, "Fo");
+  EXPECT_EQ(SRCI->Args.Args[4].second, "fd_zs.test.tmp.dxo_fd");
 }
 
 static Expected<DXContainer>
@@ -1441,4 +1684,192 @@ TEST(DXCFile, PSVv2EntryNameNotInStringTable) {
   StringRef StrTab = ParsedPSV.getStringTable();
   EXPECT_EQ(StrTab.size(), 4u);
   EXPECT_TRUE(llvm::all_of(StrTab, [](char C) { return C == '\0'; }));
+}
+
+namespace {
+// Builds little-endian test inputs. Each input is kept in a heap buffer of
+// exactly the written size, so that a read past its end is detectable.
+class BlobBuilder {
+  std::vector<uint8_t> Bytes;
+
+public:
+  BlobBuilder &u8(uint8_t V) {
+    Bytes.push_back(V);
+    return *this;
+  }
+  BlobBuilder &u16(uint16_t V) { return u8(V & 0xFF).u8(V >> 8); }
+  BlobBuilder &u32(uint32_t V) { return u16(V & 0xFFFF).u16(V >> 16); }
+  BlobBuilder &zeros(size_t N) {
+    Bytes.insert(Bytes.end(), N, 0);
+    return *this;
+  }
+  BlobBuilder &str(StringRef S) {
+    Bytes.insert(Bytes.end(), S.bytes_begin(), S.bytes_end());
+    return *this;
+  }
+  size_t size() const { return Bytes.size(); }
+  const std::vector<uint8_t> &bytes() const { return Bytes; }
+  StringRef data() {
+    Bytes.shrink_to_fit(); // No spare capacity after the last byte.
+    return StringRef(reinterpret_cast<const char *>(Bytes.data()),
+                     Bytes.size());
+  }
+};
+
+struct TestPart {
+  StringRef Name;
+  uint32_t Size; // Size recorded in the part header.
+  std::vector<uint8_t> Data;
+};
+
+// Lays out a container whose parts follow the offset table back to back.
+BlobBuilder makeContainer(ArrayRef<TestPart> Parts) {
+  size_t FileSize = sizeof(dxbc::Header) + Parts.size() * sizeof(uint32_t);
+  for (const TestPart &P : Parts)
+    FileSize += sizeof(dxbc::PartHeader) + P.Data.size();
+  BlobBuilder B;
+  B.str("DXBC").zeros(16).u16(1).u16(0).u32(FileSize).u32(Parts.size());
+  uint32_t Offset = sizeof(dxbc::Header) + Parts.size() * sizeof(uint32_t);
+  for (const TestPart &P : Parts) {
+    B.u32(Offset);
+    Offset += sizeof(dxbc::PartHeader) + P.Data.size();
+  }
+  for (const TestPart &P : Parts) {
+    B.str(P.Name).u32(P.Size);
+    for (uint8_t Byte : P.Data)
+      B.u8(Byte);
+  }
+  return B;
+}
+
+// A compute shader program header followed by BitcodeSize bytes of bitcode.
+std::vector<uint8_t> makeProgram(uint32_t BitcodeOffset, uint32_t BitcodeSize,
+                                 size_t BitcodeBytes) {
+  BlobBuilder B;
+  B.u8(0x60).u8(0).u16(5).u32((24 + BitcodeBytes + 3) / 4);
+  B.str("DXIL").u8(0).u8(1).u16(0).u32(BitcodeOffset).u32(BitcodeSize);
+  B.zeros(BitcodeBytes);
+  return B.bytes();
+}
+
+constexpr uint16_t ComputeShaderKind =
+    Triple::EnvironmentType::Compute - Triple::EnvironmentType::Pixel;
+} // namespace
+
+TEST(DXCFile, PartDataExtendsBeyondFile) {
+  // The last part claims 64 bytes, but only 4 remain in the file.
+  BlobBuilder B = makeContainer({{"FKE0", 64, {1, 2, 3, 4}}});
+  MemoryBufferRef Buffer(B.data(), "");
+
+  Expected<std::unique_ptr<DXContainerObjectFile>> Obj =
+      ObjectFile::createDXContainerObjectFile(Buffer);
+  ASSERT_THAT_EXPECTED(Obj, Succeeded());
+  for (const SectionRef &Sec : (*Obj)->sections()) {
+    Expected<StringRef> Contents = Sec.getContents();
+    ASSERT_THAT_EXPECTED(Contents, Succeeded());
+    // Copy the section the way llvm-objcopy does.
+    std::string Copy = Contents->str();
+    EXPECT_EQ(Copy, StringRef("\x01\x02\x03\x04", 4));
+    EXPECT_EQ(Sec.getSize(), 4u);
+  }
+
+  DXContainer C = cantFail(DXContainer::create(Buffer));
+  for (const auto &Part : C) {
+    EXPECT_EQ(Part.Part.Size, 64u);
+    EXPECT_EQ(Part.Data.size(), 4u);
+  }
+}
+
+TEST(DXCFile, ProgramBitcodeExtendsBeyondPart) {
+  // Bitcode size runs past the end of the part.
+  {
+    BlobBuilder B = makeContainer({{"DXIL", 28, makeProgram(16, 64, 4)}});
+    EXPECT_THAT_EXPECTED(
+        DXContainer::create(MemoryBufferRef(B.data(), "")),
+        FailedWithMessage(
+            "DXIL bitcode extends beyond the bounds of the part"));
+  }
+  // Bitcode offset points past the end of the part.
+  {
+    BlobBuilder B = makeContainer({{"ILDB", 28, makeProgram(0x1000, 0, 4)}});
+    EXPECT_THAT_EXPECTED(
+        DXContainer::create(MemoryBufferRef(B.data(), "")),
+        FailedWithMessage(
+            "ILDB bitcode extends beyond the bounds of the part"));
+  }
+  // Bitcode exactly fills the part.
+  {
+    BlobBuilder B = makeContainer({{"DXIL", 28, makeProgram(16, 4, 4)}});
+    EXPECT_THAT_EXPECTED(DXContainer::create(MemoryBufferRef(B.data(), "")),
+                         Succeeded());
+  }
+}
+
+TEST(DXCFile, PSVStringTableExtendsBeyondPart) {
+  // PSV v1 runtime info, no resources, then a string table size with no
+  // string table after it.
+  BlobBuilder B;
+  B.u32(sizeof(dxbc::PSV::v1::RuntimeInfo))
+      .zeros(sizeof(dxbc::PSV::v1::RuntimeInfo))
+      .u32(0)  // ResourceCount
+      .u32(4); // StringTableSize
+  DirectX::PSVRuntimeInfo PSV(B.data());
+  EXPECT_THAT_ERROR(
+      PSV.parse(ComputeShaderKind),
+      FailedWithMessage("String table extends beyond the bounds of the part"));
+}
+
+TEST(DXCFile, PSVAlignmentPastEndOfPart) {
+  // A 37-byte runtime info is read as v1 and leaves the part 1 byte short of
+  // the next 4-byte boundary, where the string table size would be.
+  BlobBuilder B;
+  B.u32(sizeof(dxbc::PSV::v1::RuntimeInfo) + 1)
+      .zeros(sizeof(dxbc::PSV::v1::RuntimeInfo) + 1)
+      .u32(0); // ResourceCount
+  ASSERT_EQ(B.size() % 4, 1u);
+  DirectX::PSVRuntimeInfo PSV(B.data());
+  EXPECT_THAT_ERROR(PSV.parse(ComputeShaderKind),
+                    FailedWithMessage("Reading structure out of file bounds"));
+}
+
+TEST(DXCFile, PSVSigElementsSizeOverflow) {
+  // Three signature elements with a stride whose 32-bit product wraps to 2.
+  BlobBuilder B;
+  B.u32(sizeof(dxbc::PSV::v1::RuntimeInfo)).zeros(28);
+  B.u8(1).u8(1).u8(1); // SigInputElements, SigOutputElements, SigPatchOrPrim
+  B.zeros(5);
+  B.u32(0)             // ResourceCount
+      .u32(0)          // StringTableSize
+      .u32(0)          // SemanticIndexTableSize
+      .u32(0x55555556) // Element stride
+      .zeros(2);
+  DirectX::PSVRuntimeInfo PSV(B.data());
+  EXPECT_THAT_ERROR(
+      PSV.parse(ComputeShaderKind),
+      FailedWithMessage(
+          "Signature elements extend beyond the size of the part"));
+}
+
+TEST(RootSignature, TruncatedParameterHeaders) {
+  // One 12-byte root parameter header is declared, but only 4 bytes of it are
+  // in the part.
+  BlobBuilder B;
+  B.u32(2)     // Version
+      .u32(1)  // NumParameters
+      .u32(24) // RootParametersOffset
+      .u32(0)  // NumStaticSamplers
+      .u32(0)  // StaticSamplersOffset
+      .u32(0)  // Flags
+      .u32(0);
+  DirectX::RootSignature RS(B.data());
+  ASSERT_THAT_ERROR(RS.parse(), Succeeded());
+  EXPECT_EQ(RS.getNumRootParameters(), 0u);
+  unsigned Visited = 0;
+  for (const dxbc::RTS0::v1::RootParameterHeader &Header : RS.param_headers()) {
+    EXPECT_EQ(Header.ParameterType, 0u);
+    // Bound the loop: an iterator that steps past the end never reaches it.
+    if (++Visited > 1)
+      break;
+  }
+  EXPECT_EQ(Visited, 0u);
 }

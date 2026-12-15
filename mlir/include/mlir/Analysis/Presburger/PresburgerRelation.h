@@ -88,27 +88,31 @@ public:
   void unionInPlace(const PresburgerRelation &set);
 
   /// Return the union of this set and the given set.
-  PresburgerRelation unionSet(const PresburgerRelation &set) const;
+  [[nodiscard]] PresburgerRelation
+  unionSet(const PresburgerRelation &set) const;
 
   /// Return the intersection of this set and the given set.
-  PresburgerRelation intersect(const PresburgerRelation &set) const;
+  [[nodiscard]] PresburgerRelation
+  intersect(const PresburgerRelation &set) const;
 
   /// Return the range intersection of the given `set` with `this` relation.
   ///
   /// Formally, let the relation `this` be R: A -> B and `set` is C, then this
   /// operation returns A -> (B intersection C).
-  PresburgerRelation intersectRange(const PresburgerSet &set) const;
+  [[nodiscard]] PresburgerRelation
+  intersectRange(const PresburgerSet &set) const;
 
   /// Return the domain intersection of the given `set` with `this` relation.
   ///
   /// Formally, let the relation `this` be R: A -> B and `set` is C, then this
   /// operation returns (A intersection C) -> B.
-  PresburgerRelation intersectDomain(const PresburgerSet &set) const;
+  [[nodiscard]] PresburgerRelation
+  intersectDomain(const PresburgerSet &set) const;
 
   /// Return a set corresponding to the domain of the relation.
-  PresburgerSet getDomainSet() const;
+  [[nodiscard]] PresburgerSet getDomainSet() const;
   /// Return a set corresponding to the range of the relation.
-  PresburgerSet getRangeSet() const;
+  [[nodiscard]] PresburgerSet getRangeSet() const;
 
   /// Invert the relation, i.e. swap its domain and range.
   ///
@@ -149,13 +153,14 @@ public:
 
   /// Return the complement of this set. All local variables in the set must
   /// correspond to floor divisions.
-  PresburgerRelation complement() const;
+  [[nodiscard]] PresburgerRelation complement() const;
 
   /// Return the set difference of this set and the given set, i.e.,
   /// return `this \ set`. All local variables in `set` must correspond
   /// to floor divisions, but local variables in `this` need not correspond to
   /// divisions.
-  PresburgerRelation subtract(const PresburgerRelation &set) const;
+  [[nodiscard]] PresburgerRelation
+  subtract(const PresburgerRelation &set) const;
 
   /// Return true if this set is a subset of the given set, and false otherwise.
   bool isSubsetOf(const PresburgerRelation &set) const;
@@ -202,7 +207,7 @@ public:
   ///
   /// In particular, removes all disjuncts which are subsets of other
   /// disjuncts in the union.
-  PresburgerRelation coalesce() const;
+  [[nodiscard]] PresburgerRelation coalesce() const;
 
   /// Check whether all local ids in all disjuncts have a div representation.
   bool hasOnlyDivLocals() const;
@@ -211,11 +216,11 @@ public:
   /// local ids in all disjuncts have division representations. This
   /// representation may involve local ids that correspond to divisions, and may
   /// also be a union of convex disjuncts.
-  PresburgerRelation computeReprWithOnlyDivLocals() const;
+  [[nodiscard]] PresburgerRelation computeReprWithOnlyDivLocals() const;
 
   /// Simplify each disjunct, canonicalizing each disjunct and removing
   /// redundencies.
-  PresburgerRelation simplify() const;
+  [[nodiscard]] PresburgerRelation simplify() const;
 
   /// Return whether the given PresburgerRelation is full-dimensional. By full-
   /// dimensional we mean that it is not flat along any dimension.
@@ -223,7 +228,9 @@ public:
 
   /// Print the set's internal state.
   void print(raw_ostream &os) const;
-  void dump() const;
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  LLVM_DUMP_METHOD void dump() const;
+#endif
 
 protected:
   /// Construct an empty PresburgerRelation with the specified number of
@@ -256,11 +263,11 @@ public:
   /// These operations are the same as the ones in PresburgeRelation, they just
   /// forward the arguement and return the result as a set instead of a
   /// relation.
-  PresburgerSet unionSet(const PresburgerRelation &set) const;
-  PresburgerSet intersect(const PresburgerRelation &set) const;
-  PresburgerSet complement() const;
-  PresburgerSet subtract(const PresburgerRelation &set) const;
-  PresburgerSet coalesce() const;
+  [[nodiscard]] PresburgerSet unionSet(const PresburgerRelation &set) const;
+  [[nodiscard]] PresburgerSet intersect(const PresburgerRelation &set) const;
+  [[nodiscard]] PresburgerSet complement() const;
+  [[nodiscard]] PresburgerSet subtract(const PresburgerRelation &set) const;
+  [[nodiscard]] PresburgerSet coalesce() const;
 
 protected:
   /// Construct an empty PresburgerRelation with the specified number of

@@ -1,7 +1,8 @@
 // RUN: mlir-opt %s -split-input-file | FileCheck %s
 
 // This file contains tests for sparse MMA (mma.sp.sync) operations with KIND variants.
-// The kind::f8f6f4 variant was introduced in PTX ISA 8.7 for sm_90+ architectures.
+// The kind::f8f6f4 variant was introduced in PTX ISA 8.7 for SM 12.x
+// family-specific targets (e.g. sm_120f, sm_120a, sm_121a).
 //
 // Based on PTX ISA documentation:
 // https://docs.nvidia.com/cuda/parallel-thread-execution/#warp-level-matrix-instructions-for-sparse-mma
@@ -27,14 +28,10 @@ func.func @nvvm_mma_sp_kind_m16n8k64_e4m3_f16(
     %c0 : vector<2xf16>, %c1 : vector<2xf16>,
     %meta : i32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)> {
   %sel = llvm.mlir.constant(0 : i32) : i32
-  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}] {kind = #nvvm.mma_kind<f8f6f4>, multiplicandAPtxType = #nvvm.mma_type<e4m3>, multiplicandBPtxType = #nvvm.mma_type<e4m3>, orderedMetadata, shape = #nvvm.shape<m = 16, n = 8, k = 64>} : (i32, i32, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}]  shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e4m3, multiplicand_b_ptx_type = e4m3, ordered_metadata, kind = f8f6f4 : (i32, i32, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
   %0 = nvvm.mma.sp.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1, %b2, %b3] C[%c0, %c1]
                         sparseMetadata[%meta] selector[%sel]
-                        {kind = #nvvm.mma_kind<f8f6f4>,
-                         orderedMetadata,
-                         multiplicandAPtxType = #nvvm.mma_type<e4m3>,
-                         multiplicandBPtxType = #nvvm.mma_type<e4m3>,
-                         shape = #nvvm.shape<m = 16, n = 8, k = 64>}
+                         shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e4m3, multiplicand_b_ptx_type = e4m3, ordered_metadata, kind = f8f6f4
       : (i32, i32, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
   return %0 : !llvm.struct<(vector<2xf16>, vector<2xf16>)>
 }
@@ -46,14 +43,10 @@ func.func @nvvm_mma_sp_kind_m16n8k64_e4m3_f32(
     %c0 : f32, %c1 : f32, %c2 : f32, %c3 : f32,
     %meta : i32) -> !llvm.struct<(f32, f32, f32, f32)> {
   %sel = llvm.mlir.constant(0 : i32) : i32
-  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}, {{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}] {kind = #nvvm.mma_kind<f8f6f4>, multiplicandAPtxType = #nvvm.mma_type<e4m3>, multiplicandBPtxType = #nvvm.mma_type<e4m3>, orderedMetadata, shape = #nvvm.shape<m = 16, n = 8, k = 64>} : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
+  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}, {{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}]  shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e4m3, multiplicand_b_ptx_type = e4m3, ordered_metadata, kind = f8f6f4 : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
   %0 = nvvm.mma.sp.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1, %b2, %b3] C[%c0, %c1, %c2, %c3]
                         sparseMetadata[%meta] selector[%sel]
-                        {kind = #nvvm.mma_kind<f8f6f4>,
-                         orderedMetadata,
-                         multiplicandAPtxType = #nvvm.mma_type<e4m3>,
-                         multiplicandBPtxType = #nvvm.mma_type<e4m3>,
-                         shape = #nvvm.shape<m = 16, n = 8, k = 64>}
+                         shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e4m3, multiplicand_b_ptx_type = e4m3, ordered_metadata, kind = f8f6f4
       : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
   return %0 : !llvm.struct<(f32, f32, f32, f32)>
 }
@@ -69,14 +62,10 @@ func.func @nvvm_mma_sp_kind_m16n8k64_e5m2_f16(
     %c0 : vector<2xf16>, %c1 : vector<2xf16>,
     %meta : i32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)> {
   %sel = llvm.mlir.constant(0 : i32) : i32
-  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}] {kind = #nvvm.mma_kind<f8f6f4>, multiplicandAPtxType = #nvvm.mma_type<e5m2>, multiplicandBPtxType = #nvvm.mma_type<e5m2>, orderedMetadata, shape = #nvvm.shape<m = 16, n = 8, k = 64>} : (i32, i32, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}]  shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e5m2, multiplicand_b_ptx_type = e5m2, ordered_metadata, kind = f8f6f4 : (i32, i32, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
   %0 = nvvm.mma.sp.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1, %b2, %b3] C[%c0, %c1]
                         sparseMetadata[%meta] selector[%sel]
-                        {kind = #nvvm.mma_kind<f8f6f4>,
-                         orderedMetadata,
-                         multiplicandAPtxType = #nvvm.mma_type<e5m2>,
-                         multiplicandBPtxType = #nvvm.mma_type<e5m2>,
-                         shape = #nvvm.shape<m = 16, n = 8, k = 64>}
+                         shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e5m2, multiplicand_b_ptx_type = e5m2, ordered_metadata, kind = f8f6f4
       : (i32, i32, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
   return %0 : !llvm.struct<(vector<2xf16>, vector<2xf16>)>
 }
@@ -88,14 +77,10 @@ func.func @nvvm_mma_sp_kind_m16n8k64_e5m2_f32(
     %c0 : f32, %c1 : f32, %c2 : f32, %c3 : f32,
     %meta : i32) -> !llvm.struct<(f32, f32, f32, f32)> {
   %sel = llvm.mlir.constant(0 : i32) : i32
-  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}, {{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}] {kind = #nvvm.mma_kind<f8f6f4>, multiplicandAPtxType = #nvvm.mma_type<e5m2>, multiplicandBPtxType = #nvvm.mma_type<e5m2>, orderedMetadata, shape = #nvvm.shape<m = 16, n = 8, k = 64>} : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
+  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}, {{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}]  shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e5m2, multiplicand_b_ptx_type = e5m2, ordered_metadata, kind = f8f6f4 : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
   %0 = nvvm.mma.sp.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1, %b2, %b3] C[%c0, %c1, %c2, %c3]
                         sparseMetadata[%meta] selector[%sel]
-                        {kind = #nvvm.mma_kind<f8f6f4>,
-                         orderedMetadata,
-                         multiplicandAPtxType = #nvvm.mma_type<e5m2>,
-                         multiplicandBPtxType = #nvvm.mma_type<e5m2>,
-                         shape = #nvvm.shape<m = 16, n = 8, k = 64>}
+                         shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e5m2, multiplicand_b_ptx_type = e5m2, ordered_metadata, kind = f8f6f4
       : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
   return %0 : !llvm.struct<(f32, f32, f32, f32)>
 }
@@ -112,14 +97,10 @@ func.func @nvvm_mma_sp_kind_m16n8k64_e3m2_f16(
     %c0 : vector<2xf16>, %c1 : vector<2xf16>,
     %meta : i32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)> {
   %sel = llvm.mlir.constant(0 : i32) : i32
-  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}] {kind = #nvvm.mma_kind<f8f6f4>, multiplicandAPtxType = #nvvm.mma_type<e3m2>, multiplicandBPtxType = #nvvm.mma_type<e3m2>, orderedMetadata, shape = #nvvm.shape<m = 16, n = 8, k = 64>} : (i32, i32, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}]  shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e3m2, multiplicand_b_ptx_type = e3m2, ordered_metadata, kind = f8f6f4 : (i32, i32, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
   %0 = nvvm.mma.sp.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1, %b2, %b3] C[%c0, %c1]
                         sparseMetadata[%meta] selector[%sel]
-                        {kind = #nvvm.mma_kind<f8f6f4>,
-                         orderedMetadata,
-                         multiplicandAPtxType = #nvvm.mma_type<e3m2>,
-                         multiplicandBPtxType = #nvvm.mma_type<e3m2>,
-                         shape = #nvvm.shape<m = 16, n = 8, k = 64>}
+                         shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e3m2, multiplicand_b_ptx_type = e3m2, ordered_metadata, kind = f8f6f4
       : (i32, i32, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
   return %0 : !llvm.struct<(vector<2xf16>, vector<2xf16>)>
 }
@@ -131,14 +112,10 @@ func.func @nvvm_mma_sp_kind_m16n8k64_e3m2_f32(
     %c0 : f32, %c1 : f32, %c2 : f32, %c3 : f32,
     %meta : i32) -> !llvm.struct<(f32, f32, f32, f32)> {
   %sel = llvm.mlir.constant(0 : i32) : i32
-  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}, {{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}] {kind = #nvvm.mma_kind<f8f6f4>, multiplicandAPtxType = #nvvm.mma_type<e3m2>, multiplicandBPtxType = #nvvm.mma_type<e3m2>, orderedMetadata, shape = #nvvm.shape<m = 16, n = 8, k = 64>} : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
+  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}, {{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}]  shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e3m2, multiplicand_b_ptx_type = e3m2, ordered_metadata, kind = f8f6f4 : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
   %0 = nvvm.mma.sp.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1, %b2, %b3] C[%c0, %c1, %c2, %c3]
                         sparseMetadata[%meta] selector[%sel]
-                        {kind = #nvvm.mma_kind<f8f6f4>,
-                         orderedMetadata,
-                         multiplicandAPtxType = #nvvm.mma_type<e3m2>,
-                         multiplicandBPtxType = #nvvm.mma_type<e3m2>,
-                         shape = #nvvm.shape<m = 16, n = 8, k = 64>}
+                         shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e3m2, multiplicand_b_ptx_type = e3m2, ordered_metadata, kind = f8f6f4
       : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
   return %0 : !llvm.struct<(f32, f32, f32, f32)>
 }
@@ -155,14 +132,10 @@ func.func @nvvm_mma_sp_kind_m16n8k64_e2m3_f16(
     %c0 : vector<2xf16>, %c1 : vector<2xf16>,
     %meta : i32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)> {
   %sel = llvm.mlir.constant(0 : i32) : i32
-  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}] {kind = #nvvm.mma_kind<f8f6f4>, multiplicandAPtxType = #nvvm.mma_type<e2m3>, multiplicandBPtxType = #nvvm.mma_type<e2m3>, orderedMetadata, shape = #nvvm.shape<m = 16, n = 8, k = 64>} : (i32, i32, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}]  shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e2m3, multiplicand_b_ptx_type = e2m3, ordered_metadata, kind = f8f6f4 : (i32, i32, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
   %0 = nvvm.mma.sp.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1, %b2, %b3] C[%c0, %c1]
                         sparseMetadata[%meta] selector[%sel]
-                        {kind = #nvvm.mma_kind<f8f6f4>,
-                         orderedMetadata,
-                         multiplicandAPtxType = #nvvm.mma_type<e2m3>,
-                         multiplicandBPtxType = #nvvm.mma_type<e2m3>,
-                         shape = #nvvm.shape<m = 16, n = 8, k = 64>}
+                         shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e2m3, multiplicand_b_ptx_type = e2m3, ordered_metadata, kind = f8f6f4
       : (i32, i32, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
   return %0 : !llvm.struct<(vector<2xf16>, vector<2xf16>)>
 }
@@ -174,14 +147,10 @@ func.func @nvvm_mma_sp_kind_m16n8k64_e2m3_f32(
     %c0 : f32, %c1 : f32, %c2 : f32, %c3 : f32,
     %meta : i32) -> !llvm.struct<(f32, f32, f32, f32)> {
   %sel = llvm.mlir.constant(0 : i32) : i32
-  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}, {{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}] {kind = #nvvm.mma_kind<f8f6f4>, multiplicandAPtxType = #nvvm.mma_type<e2m3>, multiplicandBPtxType = #nvvm.mma_type<e2m3>, orderedMetadata, shape = #nvvm.shape<m = 16, n = 8, k = 64>} : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
+  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}, {{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}]  shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e2m3, multiplicand_b_ptx_type = e2m3, ordered_metadata, kind = f8f6f4 : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
   %0 = nvvm.mma.sp.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1, %b2, %b3] C[%c0, %c1, %c2, %c3]
                         sparseMetadata[%meta] selector[%sel]
-                        {kind = #nvvm.mma_kind<f8f6f4>,
-                         orderedMetadata,
-                         multiplicandAPtxType = #nvvm.mma_type<e2m3>,
-                         multiplicandBPtxType = #nvvm.mma_type<e2m3>,
-                         shape = #nvvm.shape<m = 16, n = 8, k = 64>}
+                         shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e2m3, multiplicand_b_ptx_type = e2m3, ordered_metadata, kind = f8f6f4
       : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
   return %0 : !llvm.struct<(f32, f32, f32, f32)>
 }
@@ -198,14 +167,10 @@ func.func @nvvm_mma_sp_kind_m16n8k64_e2m1_f16(
     %c0 : vector<2xf16>, %c1 : vector<2xf16>,
     %meta : i32) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)> {
   %sel = llvm.mlir.constant(0 : i32) : i32
-  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}] {kind = #nvvm.mma_kind<f8f6f4>, multiplicandAPtxType = #nvvm.mma_type<e2m1>, multiplicandBPtxType = #nvvm.mma_type<e2m1>, orderedMetadata, shape = #nvvm.shape<m = 16, n = 8, k = 64>} : (i32, i32, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
+  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}]  shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e2m1, multiplicand_b_ptx_type = e2m1, ordered_metadata, kind = f8f6f4 : (i32, i32, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
   %0 = nvvm.mma.sp.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1, %b2, %b3] C[%c0, %c1]
                         sparseMetadata[%meta] selector[%sel]
-                        {kind = #nvvm.mma_kind<f8f6f4>,
-                         orderedMetadata,
-                         multiplicandAPtxType = #nvvm.mma_type<e2m1>,
-                         multiplicandBPtxType = #nvvm.mma_type<e2m1>,
-                         shape = #nvvm.shape<m = 16, n = 8, k = 64>}
+                         shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e2m1, multiplicand_b_ptx_type = e2m1, ordered_metadata, kind = f8f6f4
       : (i32, i32, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
   return %0 : !llvm.struct<(vector<2xf16>, vector<2xf16>)>
 }
@@ -217,14 +182,10 @@ func.func @nvvm_mma_sp_kind_m16n8k64_e2m1_f32(
     %c0 : f32, %c1 : f32, %c2 : f32, %c3 : f32,
     %meta : i32) -> !llvm.struct<(f32, f32, f32, f32)> {
   %sel = llvm.mlir.constant(0 : i32) : i32
-  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}, {{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}] {kind = #nvvm.mma_kind<f8f6f4>, multiplicandAPtxType = #nvvm.mma_type<e2m1>, multiplicandBPtxType = #nvvm.mma_type<e2m1>, orderedMetadata, shape = #nvvm.shape<m = 16, n = 8, k = 64>} : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
+  // CHECK: nvvm.mma.sp.sync A[{{.*}}, {{.*}}, {{.*}}, {{.*}}] B[{{.*}}, {{.*}}, {{.*}}, {{.*}}] C[{{.*}}, {{.*}}, {{.*}}, {{.*}}] sparseMetadata[{{.*}}] selector[{{.*}}]  shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e2m1, multiplicand_b_ptx_type = e2m1, ordered_metadata, kind = f8f6f4 : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
   %0 = nvvm.mma.sp.sync A[%a0, %a1, %a2, %a3] B[%b0, %b1, %b2, %b3] C[%c0, %c1, %c2, %c3]
                         sparseMetadata[%meta] selector[%sel]
-                        {kind = #nvvm.mma_kind<f8f6f4>,
-                         orderedMetadata,
-                         multiplicandAPtxType = #nvvm.mma_type<e2m1>,
-                         multiplicandBPtxType = #nvvm.mma_type<e2m1>,
-                         shape = #nvvm.shape<m = 16, n = 8, k = 64>}
+                         shape = <m = 16, n = 8, k = 64>, multiplicand_a_ptx_type = e2m1, multiplicand_b_ptx_type = e2m1, ordered_metadata, kind = f8f6f4
       : (i32, i32, f32) -> !llvm.struct<(f32, f32, f32, f32)>
   return %0 : !llvm.struct<(f32, f32, f32, f32)>
 }

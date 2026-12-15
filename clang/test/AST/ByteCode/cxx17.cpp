@@ -178,3 +178,39 @@ namespace ZeroInCheckInvoke {
   thread_local const auto &[s, t, u] = foo(C{}); // both-warning {{thread_local}}
 #endif
 }
+
+namespace InitListBaseInit {
+  struct A {
+    int m;
+    constexpr A(int m) : m(m) {}
+  };
+
+  struct B : A {
+    A a;
+    int i;
+  };
+  constexpr B b{42, 43};
+  static_assert(b.m == 42);
+  static_assert(b.a.m == 43);
+  static_assert(b.i == 0);
+}
+
+namespace NonCastExprInvalidCast {
+  struct S1 {
+    volatile unsigned int x : 16;
+    volatile unsigned int y : 16;
+  };
+  void fS1() {
+    S1 s1;
+    auto [a, b] = s1;
+  }
+}
+
+namespace UnknownSizeArray {
+  struct S {
+    int foo[(long)1e19]; // both-error {{fields must have a constant size}} \
+                         // both-warning {{Clang extension}} \
+                         // both-note {{value 1.0E+19 is outside the range of representable values of type 'long'}}
+  };
+  S s = S();
+}

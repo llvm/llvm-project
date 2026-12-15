@@ -36,9 +36,9 @@ using namespace lldb_private::process_netbsd;
 NativeThreadNetBSD::NativeThreadNetBSD(NativeProcessNetBSD &process,
                                        lldb::tid_t tid)
     : NativeThreadProtocol(process, tid), m_state(StateType::eStateInvalid),
-      m_stop_info(), m_reg_context_up(
-NativeRegisterContextNetBSD::CreateHostNativeRegisterContextNetBSD(process.GetArchitecture(), *this)
-), m_stop_description() {}
+      m_reg_context_up(
+          NativeRegisterContextNetBSD::CreateHostNativeRegisterContextNetBSD(
+              process.GetArchitecture(), *this)) {}
 
 Status NativeThreadNetBSD::Resume() {
   Status ret = NativeProcessNetBSD::PtraceWrapper(PT_RESUME, m_process.GetID(),
@@ -170,12 +170,12 @@ void NativeThreadNetBSD::SetStopped() {
 
 void NativeThreadNetBSD::SetRunning() {
   m_state = StateType::eStateRunning;
-  m_stop_info.reason = StopReason::eStopReasonNone;
+  ClearStopInfo();
 }
 
 void NativeThreadNetBSD::SetStepping() {
   m_state = StateType::eStateStepping;
-  m_stop_info.reason = StopReason::eStopReasonNone;
+  ClearStopInfo();
 }
 
 std::string NativeThreadNetBSD::GetName() {
@@ -325,4 +325,23 @@ NativeThreadNetBSD::CopyWatchpointsFrom(NativeThreadNetBSD &source) {
     m_hw_break_index_map = source.m_hw_break_index_map;
   }
   return s;
+}
+
+llvm::Expected<std::unique_ptr<llvm::MemoryBuffer>>
+NativeThreadNetBSD::GetSiginfo() const {
+  ptrace_siginfo_t info;
+  Status error = NativeProcessNetBSD::PtraceWrapper(
+      PT_GET_SIGINFO, m_process.GetID(), &info, sizeof(info));
+  if (error.Fail())
+    return error.ToError();
+
+  // The siginfo describes the signal which stopped the process. The signal
+  // belongs to this thread if it was sent to it, or to the whole process.
+  if (info.psi_lwpid != 0 &&
+      static_cast<lldb::tid_t>(info.psi_lwpid) != GetID())
+    return llvm::createStringError("no siginfo for thread");
+
+  return llvm::MemoryBuffer::getMemBufferCopy(
+      llvm::StringRef(reinterpret_cast<const char *>(&info.psi_siginfo),
+                      sizeof(info.psi_siginfo)));
 }

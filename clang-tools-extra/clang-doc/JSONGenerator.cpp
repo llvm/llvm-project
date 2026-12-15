@@ -18,12 +18,11 @@
 #include "clang/Basic/Specifiers.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/Support/JSON.h"
+#include "llvm/Support/Parallel.h"
 
 using namespace llvm;
 using namespace llvm::json;
-
-namespace clang {
-namespace doc {
+using namespace clang::doc;
 
 template <typename Container, typename SerializationFunc>
 static void serializeArray(
@@ -35,6 +34,7 @@ static void serializeArray(
 // sophisticated heuristic than number of parameters.
 constexpr static unsigned getMaxParamWrapLimit() { return 2; }
 
+namespace {
 typedef std::function<void(const Reference &, Object &)> ReferenceFunc;
 
 class JSONGenerator : public Generator {
@@ -81,15 +81,14 @@ class JSONGenerator : public Generator {
   }
 
   llvm::DenseMap<const Info *, SmallVector<Context, 4>> ContextsMap;
-  llvm::StringMap<doc::Info *> *Infos = nullptr;
+  llvm::StringMap<Info *> *Infos = nullptr;
   const ClangDocContext *CDCtx;
   bool Markdown;
 
 public:
   static const char *Format;
 
-  Error generateDocumentation(StringRef RootDir,
-                              llvm::StringMap<doc::Info *> Infos,
+  Error generateDocumentation(StringRef RootDir, llvm::StringMap<Info *> Infos,
                               const ClangDocContext &CDCtx,
                               std::string DirName) override;
   Error createResources(ClangDocContext &CDCtx) override;
@@ -99,11 +98,19 @@ public:
                            const ClangDocContext &CDCtx) override;
 };
 
+} // namespace
+
 const char *JSONGenerator::Format = "json";
 
 static void insertNonEmpty(StringRef Key, StringRef Value, Object &Obj) {
   if (!Value.empty())
     Obj[Key] = Value;
+}
+
+static json::Value safeJSONString(StringRef S) {
+  if (LLVM_LIKELY(json::isUTF8(S)))
+    return S;
+  return json::fixUTF8(S);
 }
 
 static std::string infoTypeToString(InfoType IT) {
@@ -233,7 +240,7 @@ static Object serializeComment(const CommentInfo &I, Object &Description) {
   switch (I.Kind) {
   case CommentKind::CK_TextComment: {
     if (!I.Text.empty())
-      Obj.insert({commentKindToString(I.Kind), I.Text});
+      Obj.insert({commentKindToString(I.Kind), safeJSONString(I.Text)});
     return Obj;
   }
 
@@ -258,7 +265,7 @@ static Object serializeComment(const CommentInfo &I, Object &Description) {
     auto &ARef = *ArgsArr.getAsArray();
     ARef.reserve(I.Args.size());
     for (const auto &Arg : I.Args)
-      ARef.emplace_back(Arg);
+      ARef.emplace_back(safeJSONString(Arg));
     Child.insert({"Command", I.Name});
     Child.insert({"Args", ArgsArr});
     Child.insert({"Children", ChildArr});
@@ -292,7 +299,7 @@ static Object serializeComment(const CommentInfo &I, Object &Description) {
 
   case CommentKind::CK_VerbatimBlockLineComment:
   case CommentKind::CK_VerbatimLineComment: {
-    Child.insert({"Text", I.Text});
+    Child.insert({"Text", safeJSONString(I.Text)});
     Child.insert({"Children", ChildArr});
     Obj.insert({commentKindToString(I.Kind), ChildVal});
     return Obj;
@@ -333,7 +340,7 @@ static Object serializeComment(const CommentInfo &I, Object &Description) {
   }
 
   case CommentKind::CK_Unknown: {
-    Obj.insert({commentKindToString(I.Kind), I.Text});
+    Obj.insert({commentKindToString(I.Kind), safeJSONString(I.Text)});
     return Obj;
   }
   }
@@ -451,7 +458,7 @@ void JSONGenerator::serializeCommonAttributes(const Info &I,
 
   // Namespaces aren't SymbolInfos, so they dont have a DefLoc
   if (I.IT != InfoType::IT_namespace) {
-    const auto *Symbol = static_cast<const SymbolInfo *>(&I);
+    const auto *Symbol = cast<SymbolInfo>(&I);
     if (Symbol->DefLoc)
       Obj["Location"] = serializeLocation(Symbol->DefLoc.value());
   }
@@ -491,7 +498,7 @@ void JSONGenerator::serializeClassSpecializations(SymbolID ClassUSR,
   auto *Class = Infos->lookup(toHex(ClassUSR));
   if (!Class || Class->IT != InfoType::IT_record)
     return;
-  RecordInfo *ClassInfo = static_cast<RecordInfo *>(Class);
+  RecordInfo *ClassInfo = cast<RecordInfo>(Class);
   if (!ClassInfo->Template || !ClassInfo->Template->Specialization)
     return;
   serializeTemplateSpecialization(ClassInfo->Template.value(), ReferenceObj);
@@ -589,11 +596,11 @@ void JSONGenerator::serializeInfo(const TemplateInfo &Template, Object &Obj) {
 
   if (!Template.Params.empty()) {
     bool VerticalDisplay = Template.Params.size() > getMaxParamWrapLimit();
-    serializeArray(Template.Params, TemplateObj, "Parameters",
-                   SerializeTemplateParam, "End",
-                   [VerticalDisplay](Object &JsonObj) {
-                     JsonObj["VerticalDisplay"] = VerticalDisplay;
-                   });
+    ::serializeArray(Template.Params, TemplateObj, "Parameters",
+                     SerializeTemplateParam, "End",
+                     [VerticalDisplay](Object &JsonObj) {
+                       JsonObj["VerticalDisplay"] = VerticalDisplay;
+                     });
   }
 
   if (!Template.Constraints.empty())
@@ -738,10 +745,10 @@ void JSONGenerator::serializeInfo(const RecordInfo &I, json::Object &Obj) {
       json::Value FunctionVal = Object();
       auto &FunctionObj = *FunctionVal.getAsObject();
       serializeInfo(Function, FunctionObj);
-      AccessSpecifier Access = Function->Access;
-      if (Access == AccessSpecifier::AS_public)
+      clang::AccessSpecifier Access = Function->Access;
+      if (Access == clang::AccessSpecifier::AS_public)
         PubFunctionsArrayRef.push_back(FunctionVal);
-      else if (Access == AccessSpecifier::AS_protected)
+      else if (Access == clang::AccessSpecifier::AS_protected)
         ProtFunctionsArrayRef.push_back(FunctionVal);
     }
 
@@ -767,11 +774,11 @@ void JSONGenerator::serializeInfo(const RecordInfo &I, json::Object &Obj) {
       MemberObj["Type"] = Member.Type.Name;
       MemberObj["IsStatic"] = Member.IsStatic;
 
-      if (Member.Access == AccessSpecifier::AS_public)
+      if (Member.Access == clang::AccessSpecifier::AS_public)
         PubMembersArrayRef.push_back(MemberVal);
-      else if (Member.Access == AccessSpecifier::AS_protected)
+      else if (Member.Access == clang::AccessSpecifier::AS_protected)
         ProtMembersArrayRef.push_back(MemberVal);
-      else if (Member.Access == AccessSpecifier::AS_private)
+      else if (Member.Access == clang::AccessSpecifier::AS_private)
         PrivateMembersArrayRef.push_back(MemberVal);
     }
 
@@ -865,7 +872,7 @@ SmallString<16> JSONGenerator::determineFileName(Info *I,
                                                  SmallString<128> &Path) {
   SmallString<16> FileName;
   if (I->IT == InfoType::IT_record) {
-    auto *RecordSymbolInfo = static_cast<SymbolInfo *>(I);
+    auto *RecordSymbolInfo = cast<SymbolInfo>(I);
     FileName = RecordSymbolInfo->MangledName;
   } else if (I->IT == InfoType::IT_namespace) {
     FileName = "index";
@@ -945,7 +952,7 @@ Error JSONGenerator::serializeIndex(StringRef RootDir) {
     json::Value IdxVal = Object();
     auto &IdxObj = *IdxVal.getAsObject();
     if (Markdown)
-      TypeStr.at(0) = toUppercase(TypeStr.at(0));
+      TypeStr.at(0) = clang::toUppercase(TypeStr.at(0));
     IdxObj["Type"] = TypeStr;
     serializeReference(*Idx, IdxObj);
     IndexArrayRef.push_back(IdxVal);
@@ -994,13 +1001,13 @@ void JSONGenerator::serializeContexts(Info *I, StringMap<Info *> &Infos) {
 }
 
 Error JSONGenerator::generateDocumentation(StringRef RootDir,
-                                           llvm::StringMap<doc::Info *> Infos,
+                                           llvm::StringMap<Info *> Infos,
                                            const ClangDocContext &CDCtx,
                                            std::string DirName) {
   this->CDCtx = &CDCtx;
   this->Infos = &Infos;
   StringSet<> CreatedDirs;
-  StringMap<std::vector<doc::Info *>> FileToInfos;
+  StringMap<std::vector<Info *>> FileToInfos;
   for (const auto &Group : Infos) {
     Info *Info = Group.getValue();
 
@@ -1023,25 +1030,37 @@ Error JSONGenerator::generateDocumentation(StringRef RootDir,
     Info->DocumentationFileName = internString(FileName);
   }
 
-  if (CDCtx.Format == OutputFormatTy::md_mustache) {
+  if (CDCtx.Format == OutputFormatTy::md) {
     Markdown = true;
     if (auto Err = serializeAllFiles(CDCtx, RootDir))
       return Err;
   }
 
+  // Compute all contexts up front so the file I/O below can run concurrently
+  // without racing on the map.
+  SmallVector<const StringMapEntry<std::vector<Info *>> *, 0> FileGroups;
+  FileGroups.reserve(FileToInfos.size());
   for (const auto &Group : FileToInfos) {
-    std::error_code FileErr;
-    raw_fd_ostream InfoOS(Group.getKey(), FileErr, sys::fs::OF_Text);
-    if (FileErr)
-      return createFileError("cannot open file " + Group.getKey(), FileErr);
-
-    for (const auto &Info : Group.getValue()) {
+    FileGroups.push_back(&Group);
+    for (auto *Info : Group.getValue())
       if (Info->IT == InfoType::IT_record || Info->IT == InfoType::IT_namespace)
         serializeContexts(Info, Infos);
-      if (Error Err = generateDocForInfo(Info, InfoOS, CDCtx))
-        return Err;
-    }
   }
+
+  // Each output file is independent, so write them in parallel.
+  if (Error Err = llvm::parallelForEachError(
+          FileGroups, [&](const auto *Group) -> Error {
+            std::error_code FileErr;
+            raw_fd_ostream InfoOS(Group->getKey(), FileErr, sys::fs::OF_Text);
+            if (FileErr)
+              return createFileError("cannot open file " + Group->getKey(),
+                                     FileErr);
+            for (auto *Info : Group->getValue())
+              if (Error Err = generateDocForInfo(Info, InfoOS, CDCtx))
+                return Err;
+            return Error::success();
+          }))
+    return Err;
 
   return serializeIndex(RootDir);
 }
@@ -1052,10 +1071,10 @@ Error JSONGenerator::generateDocForInfo(Info *I, raw_ostream &OS,
 
   switch (I->IT) {
   case InfoType::IT_namespace:
-    serializeInfo(*static_cast<NamespaceInfo *>(I), Obj);
+    serializeInfo(*cast<NamespaceInfo>(I), Obj);
     break;
   case InfoType::IT_record:
-    serializeInfo(*static_cast<RecordInfo *>(I), Obj);
+    serializeInfo(*cast<RecordInfo>(I), Obj);
     break;
   case InfoType::IT_concept:
   case InfoType::IT_enum:
@@ -1067,10 +1086,8 @@ Error JSONGenerator::generateDocForInfo(Info *I, raw_ostream &OS,
   case InfoType::IT_default:
     return createStringError(inconvertibleErrorCode(), "unexpected info type");
   }
-  if (CDCtx.Pretty)
-    OS << llvm::formatv("{0:2}", llvm::json::Value(std::move(Obj)));
-  else
-    OS << llvm::formatv("{0}", llvm::json::Value(std::move(Obj)));
+  StringRef Fmt = CDCtx.Pretty ? "{0:2}" : "{0}";
+  OS << llvm::formatv(Fmt.data(), llvm::json::Value(std::move(Obj)));
   return Error::success();
 }
 
@@ -1080,6 +1097,6 @@ Error JSONGenerator::createResources(ClangDocContext &CDCtx) {
 
 static GeneratorRegistry::Add<JSONGenerator> JSON(JSONGenerator::Format,
                                                   "Generator for JSON output.");
+namespace clang::doc {
 volatile int JSONGeneratorAnchorSource = 0;
-} // namespace doc
-} // namespace clang
+} // namespace clang::doc

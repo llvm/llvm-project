@@ -178,15 +178,15 @@ public:
     mlirTypeConverterAddConversion(
         typeConverter,
         [](MlirType type, MlirType *converted,
-           void *userData) -> MlirLogicalResult {
+           void *userData) -> MlirTypeConverterConversionStatus {
           nb::handle f = nb::handle(static_cast<PyObject *>(userData));
           auto ctx = PyMlirContext::forContext(mlirTypeGetContext(type));
           nb::object res = f(PyType(ctx, type).maybeDownCast());
           if (res.is_none())
-            return mlirLogicalResultFailure();
+            return MlirTypeConverterConversionStatusDeclined;
 
           *converted = nb::cast<PyType>(res).get();
-          return mlirLogicalResultSuccess();
+          return MlirTypeConverterConversionStatusSuccess;
         },
         convert.ptr());
   }
@@ -226,7 +226,9 @@ void PyRewritePatternSet::addConversion(nb::handle root,
   std::string opName = operationNameFromObject(root);
   MlirStringRef rootName = mlirStringRefCreate(opName.data(), opName.size());
 
-  MlirConversionPatternCallbacks callbacks;
+  // Value-initialize so optional callbacks (e.g. matchAndRewrite1ToN) default
+  // to null rather than an indeterminate pointer.
+  MlirConversionPatternCallbacks callbacks{};
   callbacks.construct = [](void *userData) {
     nb::handle(static_cast<PyObject *>(userData)).inc_ref();
   };
@@ -278,6 +280,23 @@ static nb::object objectFromPDLValue(MlirPDLValue value) {
     return nb::cast(v);
   if (MlirType v = mlirPDLValueAsType(value); !mlirTypeIsNull(v))
     return nb::cast(v);
+  if (MlirBlock b = mlirPDLValueAsBlock(value); !mlirBlockIsNull(b)) {
+    MlirOperation owner = mlirBlockGetParentOperation(b);
+    if (mlirOperationIsNull(owner))
+      throw std::runtime_error("cannot wrap detached block in Python PDLValue");
+    PyMlirContextRef ctx =
+        PyMlirContext::forContext(mlirOperationGetContext(owner));
+    return nb::cast(PyBlock(PyOperation::forOperation(ctx, owner), b));
+  }
+  if (MlirRegion r = mlirPDLValueAsRegion(value); !mlirRegionIsNull(r)) {
+    MlirOperation owner = mlirRegionGetParentOperation(r);
+    if (mlirOperationIsNull(owner))
+      throw std::runtime_error(
+          "cannot wrap detached region in Python PDLValue");
+    PyMlirContextRef ctx =
+        PyMlirContext::forContext(mlirOperationGetContext(owner));
+    return nb::cast(PyRegion(PyOperation::forOperation(ctx, owner), r));
+  }
 
   throw std::runtime_error("unsupported PDL value type");
 }
@@ -661,9 +680,24 @@ void populateRewriteSubmodule(nb::module_ &m) {
            [](PyMlirPDLResultList results, const PyType &type) {
              mlirPDLResultListPushBackType(results, type);
            })
-      .def("append", [](PyMlirPDLResultList results, const PyAttribute &attr) {
-        mlirPDLResultListPushBackAttribute(results, attr);
-      });
+      .def("append",
+           [](PyMlirPDLResultList results, const PyAttribute &attr) {
+             mlirPDLResultListPushBackAttribute(results, attr);
+           })
+      .def(
+          "append",
+          [](PyMlirPDLResultList results, PyBlock &block) {
+            block.checkValid();
+            mlirPDLResultListPushBackBlock(results, block.get());
+          },
+          "Append a Block to the PDL result list.")
+      .def(
+          "append",
+          [](PyMlirPDLResultList results, PyRegion &region) {
+            region.checkValid();
+            mlirPDLResultListPushBackRegion(results, region.get());
+          },
+          "Append a Region to the PDL result list.");
   nb::class_<PyPDLPatternModule>(m, "PDLModule")
       .def(
           "__init__",

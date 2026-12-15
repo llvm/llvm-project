@@ -1,5 +1,7 @@
 header: string.h
-header_template: string.h.def
+public_includes:
+  # Needed for compatibility with glibc which provides these symbols by default.
+  - strings.h
 standards:
   - stdc
 macros:
@@ -318,6 +320,13 @@ functions:
       - type: char *__restrict
       - type: const char *__restrict
       - type: char ** __restrict
+  - name: strverscmp
+    standards:
+      - gnu
+    return_type: int
+    arguments:
+      - type: const char *
+      - type: const char *
   - name: strxfrm
     standards:
       - stdc

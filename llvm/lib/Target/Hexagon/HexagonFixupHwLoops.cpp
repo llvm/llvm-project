@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "Hexagon.h"
+#include "HexagonSubtarget.h"
 #include "HexagonTargetMachine.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -20,13 +21,8 @@
 #include "llvm/CodeGen/Passes.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/Support/MathExtras.h"
-#include "llvm/Pass.h"
 
 using namespace llvm;
-
-static cl::opt<unsigned> MaxLoopRange(
-    "hexagon-loop-range", cl::Hidden, cl::init(200),
-    cl::desc("Restrict range of loopN instructions (testing only)"));
 
 namespace {
   struct HexagonFixupHwLoops : public MachineFunctionPass {
@@ -139,7 +135,7 @@ bool HexagonFixupHwLoops::fixupLoopInstrs(MachineFunction &MF) {
         MachineBasicBlock *TargetBB = MII->getOperand(0).getMBB();
         unsigned Diff = AbsoluteDifference(InstOffset,
                                            BlockToInstOffset[TargetBB]);
-        if (Diff > MaxLoopRange) {
+        if (Diff > MF.getSubtarget<HexagonSubtarget>().getCLOpts().loop_range) {
           useExtLoopInstr(MF, MII);
           MII = MBB.erase(MII);
           Changed = true;
