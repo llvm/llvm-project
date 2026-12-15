@@ -11,21 +11,21 @@ declare ptr @geti1Ptr()
 ; CHECK: @G1 = private global ptr undef
 ; CHECK: @G2 = private global ptr undef
 ; CHECK: @G3 = private global i1 undef
-; CHECK: @GFin1 = internal global i32 undef
-; CHECK: @GFin2 = internal global i32 undef
+; CHECK: @GFin1 = internal global i32 poison
+; CHECK: @GFin2 = internal global i32 poison
 ; CHECK: @GFin3 = internal global i32 0
-; CHECK: @GFin4 = internal global i32 undef
-; CHECK: @GFin5 = internal global i32 undef
-; CHECK: @GFin6 = internal global i1 undef
-; CHECK: @GFin7 = internal global i32 undef
-; CHECK: @GFin8 = internal global i32 undef
-; CHECK: @GFin9 = internal global i32 undef
-; CHECK: @GFin10 = internal global i32 undef
-; CHECK: @GFin11 = internal global i32 undef
-; CHECK: @GFin12 = internal global i32 undef
-; CHECK: @GFin13 = internal global i32 undef
-; CHECK: @GFin14 = internal global i32 undef
-; CHECK: @GFin15 = internal global i32 undef
+; CHECK: @GFin4 = internal global i32 poison
+; CHECK: @GFin5 = internal global i32 poison
+; CHECK: @GFin6 = internal global i1 poison
+; CHECK: @GFin7 = internal global i32 poison
+; CHECK: @GFin8 = internal global i32 poison
+; CHECK: @GFin9 = internal global i32 poison
+; CHECK: @GFin10 = internal global i32 poison
+; CHECK: @GFin11 = internal global i32 poison
+; CHECK: @GFin12 = internal global i32 poison
+; CHECK: @GFin13 = internal global i32 poison
+; CHECK: @GFin14 = internal global i32 poison
+; CHECK: @GFin15 = internal global i32 poison
 ;.
 define internal i1 @recursive_inst_comparator(ptr %a, ptr %b) {
 ; CHECK: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(none)
@@ -472,21 +472,21 @@ end:
 ; earlier call of the function stored. That value belongs to a call that has
 ; returned, so the load must not be replaced by the value of the current call.
 
-@GFin1 = internal global i32 undef
-@GFin2 = internal global i32 undef
+@GFin1 = internal global i32 poison
+@GFin2 = internal global i32 poison
 @GFin3 = internal global i32 0
-@GFin4 = internal global i32 undef
-@GFin5 = internal global i32 undef
-@GFin6 = internal global i1 undef
-@GFin7 = internal global i32 undef
-@GFin8 = internal global i32 undef
-@GFin9 = internal global i32 undef
-@GFin10 = internal global i32 undef
-@GFin11 = internal global i32 undef
-@GFin12 = internal global i32 undef
-@GFin13 = internal global i32 undef
-@GFin14 = internal global i32 undef
-@GFin15 = internal global i32 undef
+@GFin4 = internal global i32 poison
+@GFin5 = internal global i32 poison
+@GFin6 = internal global i1 poison
+@GFin7 = internal global i32 poison
+@GFin8 = internal global i32 poison
+@GFin9 = internal global i32 poison
+@GFin10 = internal global i32 poison
+@GFin11 = internal global i32 poison
+@GFin12 = internal global i32 poison
+@GFin13 = internal global i32 poison
+@GFin14 = internal global i32 poison
+@GFin15 = internal global i32 poison
 
 declare void @use_i32(i32) nocallback nosync
 
@@ -837,7 +837,7 @@ define void @finished_call_arg_caller(i32 %x, i32 %y) {
 ; TUNIT: Function Attrs: norecurse nosync
 ; TUNIT-LABEL: define {{[^@]+}}@finished_call_arg_caller
 ; TUNIT-SAME: (i32 [[X:%.*]], i32 [[Y:%.*]]) #[[ATTR11]] {
-; TUNIT-NEXT:    [[R:%.*]] = call i32 @finished_call_arg(i32 undef, i32 [[X]]) #[[ATTR18]]
+; TUNIT-NEXT:    [[R:%.*]] = call i32 @finished_call_arg(i32 poison, i32 [[X]]) #[[ATTR18]]
 ; TUNIT-NEXT:    store i32 [[R]], ptr @GFin8, align 4
 ; TUNIT-NEXT:    [[L:%.*]] = load i32, ptr @GFin8, align 4
 ; TUNIT-NEXT:    [[R2:%.*]] = call i32 @finished_call_arg(i32 [[L]], i32 [[Y]]) #[[ATTR18]]
@@ -846,13 +846,13 @@ define void @finished_call_arg_caller(i32 %x, i32 %y) {
 ; CGSCC: Function Attrs: nosync
 ; CGSCC-LABEL: define {{[^@]+}}@finished_call_arg_caller
 ; CGSCC-SAME: (i32 [[X:%.*]], i32 [[Y:%.*]]) #[[ATTR11]] {
-; CGSCC-NEXT:    [[R:%.*]] = call i32 @finished_call_arg(i32 undef, i32 [[X]])
+; CGSCC-NEXT:    [[R:%.*]] = call i32 @finished_call_arg(i32 poison, i32 [[X]])
 ; CGSCC-NEXT:    store i32 [[R]], ptr @GFin8, align 4
 ; CGSCC-NEXT:    [[L:%.*]] = load i32, ptr @GFin8, align 4
 ; CGSCC-NEXT:    [[R2:%.*]] = call i32 @finished_call_arg(i32 [[L]], i32 [[Y]])
 ; CGSCC-NEXT:    ret void
 ;
-  %r = call i32 @finished_call_arg(i32 undef, i32 %x)
+  %r = call i32 @finished_call_arg(i32 poison, i32 %x)
   store i32 %r, ptr @GFin8
   %l = load i32, ptr @GFin8
   %r2 = call i32 @finished_call_arg(i32 %l, i32 %y)
