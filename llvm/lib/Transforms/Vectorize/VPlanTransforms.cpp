@@ -3577,7 +3577,8 @@ static bool handleUncountableExitsWithSideEffects(
     }
 
     VPValue *ScalarIV = EarlyExitBuilder.createNaryOp(
-        VPInstruction::ExtractLane, {Zero, VecPhi}, DebugLoc());
+        VPInstruction::ExtractLane, {Plan.getConstantInt(64, 0), VecPhi},
+        DebugLoc());
     VPValue *Delta = EarlyExitBuilder.createScalarZExtOrTrunc(
         FirstActive, ScalarTy, DebugLoc());
 
