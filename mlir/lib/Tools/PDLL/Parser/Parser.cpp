@@ -22,9 +22,13 @@
 #include "mlir/Tools/PDLL/ODS/Context.h"
 #include "mlir/Tools/PDLL/ODS/Operation.h"
 #include "mlir/Tools/PDLL/Parser/CodeComplete.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/TypeSwitch.h"
+#include "llvm/Support/FileSystem.h"
 #include "llvm/Support/FormatVariadic.h"
+#include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Support/ScopedPrinter.h"
 #include "llvm/Support/VirtualFileSystem.h"
@@ -164,9 +168,19 @@ private:
   LogicalResult parseTdInclude(StringRef filename, SMRange fileLoc,
                                SmallVectorImpl<ast::Decl *> &decls);
 
-  /// Process the records of a parsed tablegen include file.
-  void processTdIncludeRecords(const llvm::RecordKeeper &tdRecords,
-                               SmallVectorImpl<ast::Decl *> &decls);
+  /// Process parsed TableGen records, stopping before appending an invalid
+  /// decl.
+  LogicalResult processTdIncludeRecords(const llvm::RecordKeeper &tdRecords,
+                                        SMRange includeLoc,
+                                        SmallVectorImpl<ast::Decl *> &decls);
+
+  /// Record constraints that need an operation and diagnose other failures.
+  LogicalResult handleODSFormatError(llvm::Error error,
+                                     const tblgen::Constraint &constraint,
+                                     SMRange includeLoc);
+
+  LogicalResult emitUnknownDeclError(StringRef name, SMRange loc,
+                                     const Twine &message);
 
   /// Create a user defined native constraint for a constraint imported from
   /// ODS.
@@ -175,11 +189,13 @@ private:
   createODSNativePDLLConstraintDecl(StringRef name, StringRef codeBlock,
                                     SMRange loc, ast::Type type,
                                     StringRef nativeType, StringRef docString);
+
+  /// Returns a null declaration if the constraint requires $_op.
   template <typename ConstraintT>
-  ast::Decl *
+  FailureOr<ast::Decl *>
   createODSNativePDLLConstraintDecl(const tblgen::Constraint &constraint,
                                     SMRange loc, ast::Type type,
-                                    StringRef nativeType);
+                                    StringRef nativeType, SMRange includeLoc);
 
   //===--------------------------------------------------------------------===//
   // Decls
@@ -555,6 +571,9 @@ private:
   ast::DeclScope *curDeclScope = nullptr;
   llvm::SpecificBumpPtrAllocator<ast::DeclScope> scopeAllocator;
 
+  /// ODS constraints unavailable as PDLL declarations because they need $_op.
+  llvm::StringMap<SMRange> opDependentODSConstraints;
+
   /// The current context of the parser.
   ParserContext parserContext = ParserContext::Global;
 
@@ -826,9 +845,18 @@ LogicalResult Parser::parseTdInclude(StringRef filename, llvm::SMRange fileLoc,
   if (!includeBuffer)
     return emitError(fileLoc, "unable to open include file `" + filename + "`");
 
+  // The buffer identifier of the included file is used to build file URIs,
+  // which require an absolute path, but it may be relative if the include
+  // resolved against the working directory.
+  llvm::SmallString<256> normalizedPath(includedFile);
+  llvm::sys::fs::make_absolute(normalizedPath);
+
   // Setup the source manager for parsing the tablegen file.
   llvm::SourceMgr tdSrcMgr;
-  tdSrcMgr.AddNewSourceBuffer(std::move(*includeBuffer), SMLoc());
+  tdSrcMgr.AddNewSourceBuffer(
+      llvm::MemoryBuffer::getMemBufferCopy((*includeBuffer)->getBuffer(),
+                                           normalizedPath),
+      SMLoc());
   tdSrcMgr.setIncludeDirs(parserSrcMgr.getIncludeDirs());
   tdSrcMgr.setVirtualFileSystem(llvm::vfs::getRealFileSystem());
 
@@ -856,18 +884,16 @@ LogicalResult Parser::parseTdInclude(StringRef filename, llvm::SMRange fileLoc,
   if (llvm::TableGenParseFile(tdSrcMgr, tdRecords))
     return failure();
 
-  // Process the parsed records.
-  processTdIncludeRecords(tdRecords, decls);
-
-  // After we are done processing, move all of the tablegen source buffers to
-  // the main parser source mgr. This allows for directly using source locations
-  // from the .td files without needing to remap them.
+  // Record processing can diagnose immediately at a TableGen definition. Its
+  // buffers must already be registered in the parser's source manager.
   parserSrcMgr.takeSourceBuffersFrom(tdSrcMgr, fileLoc.End);
-  return success();
+  return processTdIncludeRecords(tdRecords, fileLoc, decls);
 }
 
-void Parser::processTdIncludeRecords(const llvm::RecordKeeper &tdRecords,
-                                     SmallVectorImpl<ast::Decl *> &decls) {
+LogicalResult
+Parser::processTdIncludeRecords(const llvm::RecordKeeper &tdRecords,
+                                SMRange includeLoc,
+                                SmallVectorImpl<ast::Decl *> &decls) {
   // Return the length kind of the given value.
   auto getLengthKind = [](const auto &value) {
     if (value.isOptional())
@@ -934,9 +960,13 @@ void Parser::processTdIncludeRecords(const llvm::RecordKeeper &tdRecords,
       continue;
 
     tblgen::Attribute constraint(def);
-    decls.push_back(createODSNativePDLLConstraintDecl<ast::AttrConstraintDecl>(
+    auto decl = createODSNativePDLLConstraintDecl<ast::AttrConstraintDecl>(
         constraint, convertLocToRange(def->getLoc().front()), attrTy,
-        constraint.getStorageType()));
+        constraint.getStorageType(), includeLoc);
+    if (failed(decl))
+      return failure();
+    if (*decl)
+      decls.push_back(*decl);
   }
   /// Type constraints.
   for (const llvm::Record *def : tdRecords.getAllDerivedDefinitions("Type")) {
@@ -944,9 +974,13 @@ void Parser::processTdIncludeRecords(const llvm::RecordKeeper &tdRecords,
       continue;
 
     tblgen::TypeConstraint constraint(def);
-    decls.push_back(createODSNativePDLLConstraintDecl<ast::TypeConstraintDecl>(
+    auto decl = createODSNativePDLLConstraintDecl<ast::TypeConstraintDecl>(
         constraint, convertLocToRange(def->getLoc().front()), typeTy,
-        constraint.getCppType()));
+        constraint.getCppType(), includeLoc);
+    if (failed(decl))
+      return failure();
+    if (*decl)
+      decls.push_back(*decl);
   }
   /// OpInterfaces.
   ast::Type opTy = ast::OperationType::get(ctx);
@@ -971,6 +1005,95 @@ void Parser::processTdIncludeRecords(const llvm::RecordKeeper &tdRecords,
     decls.push_back(createODSNativePDLLConstraintDecl<ast::OpConstraintDecl>(
         def->getName(), codeBlock, loc, opTy, cppClassName, desc));
   }
+  return success();
+}
+
+LogicalResult Parser::handleODSFormatError(llvm::Error error,
+                                           const tblgen::Constraint &constraint,
+                                           SMRange includeLoc) {
+  llvm::SourceMgr &sourceMgr = lexer.getSourceMgr();
+  auto pointRange = [](SMLoc loc) { return SMRange(loc, loc); };
+
+  // LSP publishes diagnostics for the main document only. Preserve that anchor
+  // even when a TableGen import is nested inside one or more PDLL includes.
+  SMRange mainLoc = includeLoc;
+  SmallVector<SMLoc> includeChain;
+  unsigned buffer = sourceMgr.FindBufferContainingLoc(mainLoc.Start);
+  while (buffer && buffer != sourceMgr.getMainFileID()) {
+    includeChain.push_back(mainLoc.Start);
+    SMLoc parent = sourceMgr.getParentIncludeLoc(buffer);
+    if (!parent.isValid())
+      break;
+    mainLoc = pointRange(parent);
+    buffer = sourceMgr.FindBufferContainingLoc(parent);
+  }
+
+  auto origin = tblgen::FmtOrigin::at(constraint.getDef().getLoc(),
+                                      "PDLL constraint '" +
+                                          constraint.getUniqueDefName() + "'");
+  error = tblgen::addFmtOrigin(std::move(error), origin);
+  LogicalResult result = success();
+  llvm::handleAllErrors(
+      std::move(error),
+      [&](const tblgen::FmtError &formatError) {
+        SMRange definitionLoc =
+            pointRange(constraint.getDef().getLoc().front());
+        // A standalone PDLL constraint receives only the value it checks.
+        // ODS may also use predicates that require the enclosing operation.
+        if (llvm::all_of(
+                formatError.getIssues(), [](const tblgen::FmtIssue &issue) {
+                  return issue.kind ==
+                             tblgen::FmtIssueKind::MissingNamedBinding &&
+                         issue.placeholder == "$_op";
+                })) {
+          opDependentODSConstraints.try_emplace(constraint.getUniqueDefName(),
+                                                definitionLoc);
+          return;
+        }
+        result = failure();
+        auto messages = tblgen::getFmtDiagnostics(formatError);
+        auto diag =
+            ctx.getDiagEngine().emitError(mainLoc, messages.front().message);
+        diag->attachNote("constraint '" + constraint.getUniqueDefName() +
+                             "' is defined here",
+                         definitionLoc);
+        auto addInstantiations = [&](ArrayRef<SMLoc> locations) {
+          if (locations.empty())
+            return;
+          for (SMLoc loc : locations.drop_front())
+            diag->attachNote("instantiated from multiclass", pointRange(loc));
+        };
+        addInstantiations(messages.front().locations);
+        for (const auto &message : llvm::drop_begin(messages)) {
+          diag->attachNote(message.message,
+                           message.locations.empty()
+                               ? definitionLoc
+                               : pointRange(message.locations.front()));
+          if (!message.locations.empty())
+            addInstantiations(message.locations);
+        }
+        for (SMLoc loc : includeChain)
+          diag->attachNote("while importing TableGen constraints",
+                           pointRange(loc));
+      },
+      // Preserve a useful diagnostic if formatting gains other error types.
+      [&](const llvm::ErrorInfoBase &other) {
+        result = emitError(mainLoc, other.message());
+      });
+  return result;
+}
+
+LogicalResult Parser::emitUnknownDeclError(StringRef name, SMRange loc,
+                                           const Twine &message) {
+  auto it = opDependentODSConstraints.find(name);
+  if (it != opDependentODSConstraints.end())
+    return emitErrorAndNote(loc,
+                            "ODS constraint '" + name +
+                                "' requires '$_op', which is "
+                                "unavailable in PDLL constraints",
+                            it->second,
+                            "constraint '" + name + "' is defined here");
+  return emitError(loc, message);
 }
 
 template <typename ConstraintT>
@@ -995,16 +1118,20 @@ ast::Decl *Parser::createODSNativePDLLConstraintDecl(
 }
 
 template <typename ConstraintT>
-ast::Decl *
-Parser::createODSNativePDLLConstraintDecl(const tblgen::Constraint &constraint,
-                                          SMRange loc, ast::Type type,
-                                          StringRef nativeType) {
+FailureOr<ast::Decl *> Parser::createODSNativePDLLConstraintDecl(
+    const tblgen::Constraint &constraint, SMRange loc, ast::Type type,
+    StringRef nativeType, SMRange includeLoc) {
   // Format the condition template.
   tblgen::FmtContext fmtContext;
   fmtContext.withSelf("self");
-  std::string codeBlock = tblgen::tgfmt(
-      "return ::mlir::success(" + constraint.getConditionTemplate() + ");",
-      &fmtContext);
+  auto condition = tblgen::tgfmt(constraint.getConditionTemplate(), fmtContext);
+  if (!condition) {
+    if (failed(handleODSFormatError(condition.takeError(), constraint,
+                                    includeLoc)))
+      return failure();
+    return nullptr;
+  }
+  std::string codeBlock = "return ::mlir::success(" + *condition + ");";
 
   // If documentation was enabled, build the doc string for the generated
   // constraint. It would be nice to do this lazily, but TableGen information is
@@ -1755,8 +1882,9 @@ Parser::parseConstraint(std::optional<SMRange> &typeConstraint,
     // Lookup the referenced constraint.
     ast::Decl *cstDecl = curDeclScope->lookup<ast::Decl>(constraintName);
     if (!cstDecl) {
-      return emitError(loc, "unknown reference to constraint `" +
-                                constraintName + "`");
+      return emitUnknownDeclError(constraintName, loc,
+                                  "unknown reference to constraint `" +
+                                      constraintName + "`");
     }
 
     // Handle a reference to a proper constraint.
@@ -1900,7 +2028,8 @@ FailureOr<ast::Expr *> Parser::parseCallExpr(ast::Expr *parentExpr,
 FailureOr<ast::Expr *> Parser::parseDeclRefExpr(StringRef name, SMRange loc) {
   ast::Decl *decl = curDeclScope->lookup(name);
   if (!decl)
-    return emitError(loc, "undefined reference to `" + name + "`");
+    return emitUnknownDeclError(name, loc,
+                                "undefined reference to `" + name + "`");
 
   return createDeclRefExpr(loc, decl);
 }
