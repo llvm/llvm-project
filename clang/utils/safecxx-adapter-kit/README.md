@@ -25,7 +25,7 @@ symbol and the crate name (`<prefix>_port`).
 
 | File | Contents |
 | --- | --- |
-| `kit.json` | Each function: whether it crosses the boundary (`bridged`) and why not; whether it fits a plain C interface (`c_path`); whether calls to it can be replayed (`replayable`); its shim and export symbols; its C parameters; and, for a returned borrow, the parameters it borrows from (`result_borrows_from`). Each type: `plain`, `opaque` or neither. |
+| `kit.json` | Each function: whether it crosses the boundary (`bridged`) and why not; whether it fits a plain C interface (`c_path`); whether calls to it can be replayed (`replayable`); its shim and export symbols; its C parameters; and, for a returned borrow, the parameters it borrows from (`result_borrows_from`). Each type: `plain`, `opaque`, `deep` or neither. |
 | `cxx/safecxx_kit.h` | A C header: mirrors of plain structs, opaque handle typedefs, the shims (`skit_<name>`) and the Rust exports (`skit_rs_<name>`). |
 | `cxx/safecxx_kit.cpp` | `extern "C"` shims that call the C++ functions. Static assertions check the C mirrors against the C++ layouts. With `SAFECXX_KIT_RECORD` defined, each call appends a JSON line to the file named by `$SAFECXX_KIT_RECORD`. |
 | `cxx/safecxx_kit_forward.cpp` | C++ definitions that forward to the Rust exports. Each is compiled only when `SKIT_FORWARD_<name>` (or `SKIT_FORWARD_ALL`) is defined. |
@@ -38,8 +38,9 @@ The crate has these modules:
 - `types`: `#[repr(C)]` mirrors of the plain structs, and zero-sized opaque handles for other classes. Namespaces become modules.
 - `ffi`: declarations of the shims.
 - `cxx`: safe wrappers over the shims, with the report's Rust signatures and lifetimes. Ported code calls these for functions that are still C++.
-- `port`: one stub per function. Methods are in `impl` blocks on their types. The module has `#![forbid(unsafe_code)]`. A stub's body calls `crate::cxx` until it is ported.
+- `port`: one stub per function. Methods are in `impl` blocks on their types. The module has `#![forbid(unsafe_code)]`. A stub's body calls `crate::cxx` until it is ported. The generator writes `port.rs` only when it doesn't exist, so running it again keeps the ported bodies; delete the file to get fresh stubs.
 - `exports`: the port as `#[no_mangle] extern "C"` functions with the shims' C signatures.
+- `wire`: the encoding of deep values (see below).
 - `json` and `replay`: replay of recorded calls, used by the `replay` binary (`replay calls.jsonl`). The binary exits non-zero on a mismatch.
 
 `build.rs` links the C++ side when these are set:
@@ -73,6 +74,9 @@ Forwarding a function whose stub still calls C++ makes the two call each other f
 | a returned `Vec<T>` or `String` | `skit_buf { void* ptr; size_t len; }` |
 | `Box<T>` | `T` by value |
 | `Option<T>` | `skit_opt_<T> { bool some; T value; }` |
+| a deep value by value, `&T` | its encoding: `const uint8_t*` and `size_t` length |
+| a deep value as `&mut T` | its encoding in, and `skit_buf*` for the encoding after the call |
+| a returned deep value | its encoding in a `skit_buf` |
 
 A plain struct is portable, trivially copyable, and has no lifetime or type
 parameters. Its fields are scalars, other plain structs, or fixed arrays of
@@ -86,11 +90,32 @@ a `String`. A borrowed `Vec` or `String` is copied in for the call. A returned
 `skit_buf` is allocated with `malloc` by the side that returns it, and the
 receiver frees it with `free`. A C++ string passed to Rust must be UTF-8.
 
+A deep value is any other value built from scalars, `String`, `Vec`, `Box`,
+`Option`, `Result` (`std2::expected`), `BTreeMap` (`std2::map`), choice types
+and structs that have no member functions: `Vec<String>`, `Option<Vec<T>>`,
+`Result<Json, Vec<u8>>`, a recursive choice. It crosses as a binary encoding
+that the generated C++ (`skit_w_*` / `skit_r_*`) and the crate's `wire`
+module both read and write:
+
+- little-endian throughout;
+- `bool` and integers at their width, floats as their bits;
+- lengths as `u64`;
+- choice tags as `u32`, numbered in declaration order (`Option`: `None` 0,
+  `Some` 1; `Result`: `Ok` 0, `Err` 1);
+- a struct as its fields in order, a map as its length and then its keys and
+  values in order.
+
+The encoding is a copy, so a `&mut` deep value is encoded in, decoded and
+borrowed for the call, and its value afterwards encoded back. Calls with deep
+values are recorded with the hex of each encoding, and replay compares
+encodings. Rust gets an enum (variants in CamelCase) or a struct with public
+fields, deriving `Clone`, `Debug` and `PartialEq`.
+
 These don't cross yet, and `kit.json` gives the reason for each:
 
-- owned values of other types (`Vec<String>`, `Option<Vec<T>>`, `Rc`, …);
-- `&mut Vec<T>` and `&mut String`;
-- choice types;
+- values holding a class with member functions, `Rc`, or a borrow;
+- functions and types in an anonymous namespace, which nothing outside their
+  translation unit can name (the port has them as private helpers);
 - generic functions;
 - constructors and operators;
 - raw pointers and legacy references;

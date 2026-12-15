@@ -177,6 +177,24 @@ def rust_ident(name):
     return name
 
 
+BUILTIN_TYPE_WORDS = {
+    "bool", "char", "wchar_t", "char8_t", "char16_t", "char32_t", "signed",
+    "unsigned", "short", "int", "long", "float", "double", "const",
+}
+
+
+def internal_linkage(name):
+    """Names in an anonymous namespace, which no other translation unit
+    (the shims included) can refer to."""
+    return "(anonymous namespace)" in name
+
+
+def rust_variant_name(name):
+    """A choice alternative's name as a Rust variant: `string` -> `String`,
+    `not_found` -> `NotFound`."""
+    return "".join(part[:1].upper() + part[1:] for part in name.split("_") if part) or name
+
+
 def symbol_name(qualified):
     return qualified.replace("::", "__")
 
@@ -205,6 +223,7 @@ class TypeInfo:
         self.shape = None  # "plain", "opaque" or None
         self.reasons = []
         self.fields = []  # (name, parsed rust type, C++ spelling)
+        self.variants = []  # a choice's (name, parsed rust type or None)
         self.scalar_only = False
 
 
@@ -235,6 +254,14 @@ class Kit:
                 self.functions.append(fn)
         for info in self.types.values():
             self.classify_type(info, set())
+        # Classes with member functions keep their behavior on the C++ side:
+        # they cross only by reference, never as deep values.
+        self.has_methods = {fn["class"] for fn in self.functions if fn.get("class")}
+        self.deep_memo = {}
+        for info in self.types.values():
+            if info.shape != "plain" and self.deep_ok(("named", info.name, [])):
+                info.shape = "deep"
+                info.reasons = []
         self.entries = [self.plan_function(fn) for fn in self.functions]
 
     # -- types ------------------------------------------------------------
@@ -249,6 +276,8 @@ class Kit:
         visiting.add(info.name)
         if info.name.startswith("std2::") or "<" in info.name:
             info.reasons.append("library or template type")
+        elif internal_linkage(info.name):
+            info.reasons.append("type in an anonymous namespace")
         elif record["kind"] != "struct":
             info.reasons.append("%s types don't cross the boundary yet" % record["kind"])
         elif not record["portable"]:
@@ -277,6 +306,64 @@ class Kit:
             plain = False
         info.shape = "plain" if plain else "opaque"
         info.scalar_only = plain and scalar_only
+
+    def deep_ok(self, t, visiting=None):
+        """Whether a value of type `t` can cross as a deep value: an encoding
+        of its contents. Deep values are built from scalars, String, Vec,
+        Box, Option, BTreeMap, Result, choices, and structs without member
+        functions; they may be recursive."""
+        visiting = visiting or set()
+        key = rust_spelling(t)
+        if key in self.deep_memo:
+            return self.deep_memo[key]
+        if key in visiting:
+            return True
+        visiting.add(key)
+        ok = self._deep_ok(t, visiting)
+        visiting.discard(key)
+        if not visiting:
+            self.deep_memo[key] = ok
+        return ok
+
+    def _deep_ok(self, t, visiting):
+        if t[0] == "scalar":
+            return True
+        if t[0] != "named":
+            return False
+        name, args = t[1], t[2]
+        if any(a[0] == "lifetime" for a in args):
+            return False
+        if name == "String" and not args:
+            return True
+        if name in ("Vec", "Box", "Option") and len(args) == 1:
+            return self.deep_ok(args[0], visiting)
+        if name in ("std::collections::BTreeMap", "Result") and len(args) == 2:
+            return all(self.deep_ok(a, visiting) for a in args)
+        info = self.types.get(name) if not args else None
+        if info is None:
+            return False
+        record = info.record
+        if (not record["portable"] or record["generics"] or record["lifetimes"]
+                or name.startswith("std2::") or name in self.has_methods
+                or internal_linkage(name)):
+            return False
+        if record["kind"] == "enum":
+            if not info.variants:
+                for v in record.get("variants", []):
+                    info.variants.append(
+                        (v["name"], parse_rust_type(v["rust"]) if v["rust"] else None))
+            return all(vt is None or self.deep_ok(vt, visiting) for _, vt in info.variants)
+        if record["kind"] == "struct":
+            if not info.fields:
+                for field in record["fields"]:
+                    info.fields.append((field["name"], parse_rust_type(field["rust"] or ""),
+                                        field["type"]))
+            return all(self.deep_ok(ft, visiting) for _, ft, _ in info.fields)
+        return False
+
+    def is_deep(self, t):
+        """A deep value that no simpler boundary shape carries."""
+        return not self.is_plain_value(t) and self.deep_ok(t)
 
     def type_of(self, t):
         if t[0] == "named" and not t[2]:
@@ -317,7 +404,11 @@ class Kit:
 
     def cxx_type(self, t, spelled=None):
         if t[0] == "scalar":
-            return spelled or SCALARS[t[1]]
+            # The written spelling keeps char distinct from signed char; an
+            # alias may be scoped where the shims can't name it unqualified.
+            if spelled and all(w in BUILTIN_TYPE_WORDS for w in spelled.split()):
+                return spelled
+            return SCALARS[t[1]]
         return "::" + t[1]
 
     # -- functions --------------------------------------------------------
@@ -345,6 +436,8 @@ class Kit:
             reasons.append("generic function")
         if fn["name"].startswith("std2::"):
             reasons.append("library function")
+        if internal_linkage(fn["name"]):
+            reasons.append("internal linkage: the port has it as a private helper")
         if reasons:
             return entry
 
@@ -461,6 +554,17 @@ class Kit:
                 p["shape"] = "ref"
                 p["replayable"] = False
                 return p
+        # Deep values cross as their encoding: by value and by shared borrow
+        # as input bytes; by mutable borrow also as output bytes, which
+        # replace the caller's value after the call.
+        if not receiver:
+            if passing in ("move", "copy") and self.is_deep(t):
+                p.update(shape="deep", deep=t, mode="in")
+                return p
+            if t[0] == "ref" and self.is_deep(t[3]):
+                p.update(shape="deep", deep=t[3], lifetime=t[1], mutable=t[2],
+                         mode="inout" if t[2] else "ref")
+                return p
         reasons.append("parameter '%s' (%s, %s) doesn't cross the boundary"
                        % (name, rust_spelling(t), passing))
         p["shape"] = None
@@ -489,6 +593,9 @@ class Kit:
             r["lifetime"] = t[1]
             r["mutable"] = t[2]
             r["replayable"] = self.is_plain_value(t[3])
+        elif self.is_deep(t):
+            r["shape"] = "deep"
+            r["deep"] = t
         else:
             reasons.append("result %s doesn't cross the boundary" % r["rust"])
             r["shape"] = None
@@ -514,6 +621,12 @@ class Kit:
                 elem = t[1] if t[0] == "array" else t
                 if elem[0] == "named" and info.shape == "plain":
                     visit(elem[1])
+                elif info.shape == "deep":
+                    visit_type(t)
+            if info.shape == "deep":
+                for _, vt in info.variants:
+                    if vt is not None:
+                        visit_type(vt)
             order.append(info)
 
         def visit_type(t):
@@ -549,11 +662,17 @@ class Kit:
             "rust/src/exports.rs": self.rust_exports(),
             "rust/src/json.rs": JSON_RS,
             "rust/src/kit.rs": KIT_RS,
+            "rust/src/wire.rs": WIRE_RS,
             "rust/src/replay.rs": self.rust_replay(),
             "rust/src/bin/replay.rs": REPLAY_BIN_RS.replace("crate_root", self.prefix + "_port"),
         }
         for path, text in files.items():
-            with open(os.path.join(out, path), "w") as f:
+            full = os.path.join(out, path)
+            # The port holds hand-written bodies: it is generated once.
+            if path == "rust/src/port.rs" and os.path.exists(full):
+                print("kept %s (delete it to regenerate the stubs)" % full)
+                continue
+            with open(full, "w") as f:
                 f.write(text)
 
     # kit.json
@@ -602,6 +721,11 @@ class Kit:
             return [(SCALARS[t[1]], name)]
         if p["shape"] == "value":
             return [(self.c_type(t), name)]
+        if p["shape"] == "deep":
+            out = [("const uint8_t*", name + "_ptr"), ("size_t", name + "_len")]
+            if p["mode"] == "inout":
+                out.append((self.buf_name() + "*", name + "_out"))
+            return out
         if p["shape"] == "owned":
             kind = p["owned"]
             if kind == "vec":
@@ -627,6 +751,8 @@ class Kit:
             return "void"
         if r["shape"] in ("scalar", "value"):
             return self.c_type(t)
+        if r["shape"] == "deep":
+            return self.buf_name()
         if r["shape"] == "owned":
             if r["owned"] in ("vec", "string"):
                 return self.buf_name()
@@ -642,6 +768,8 @@ class Kit:
         options = []
         for e in self.bridged():
             for x in e["params"] + [e["result"]]:
+                if x["shape"] == "deep":
+                    uses_buf = True
                 if x["shape"] != "owned":
                     continue
                 if x["owned"] in ("vec", "string") and x is e["result"]:
@@ -658,7 +786,7 @@ class Kit:
         out = []
         if uses_buf:
             out.append("/* A returned Vec or String: malloc'd elements (bytes for a String),")
-            out.append("   freed with free() by the receiver. */")
+            out.append("   or a deep value's encoding; freed with free() by the receiver. */")
             out.append("typedef struct %s { void* ptr; size_t len; } %s;"
                        % (self.buf_name(), self.buf_name()))
         for elem in options:
@@ -700,9 +828,12 @@ class Kit:
                     else:
                         out.append("  %s %s;" % (self.c_type(t), fname))
                 out.append("} %s;" % c_name)
-            else:
+            elif info.shape == "opaque":
                 out.append("/* %s, used only through pointers. */" % info.name)
                 out.append("typedef struct %s %s;" % (c_name, c_name))
+            else:
+                # Deep values cross as their encoding; C sees only bytes.
+                continue
             out.append("")
         out += self.owned_c_structs(self.c_type)
         for e in self.bridged():
@@ -724,6 +855,8 @@ class Kit:
             return [SCALARS[t[1]] + " " + name]
         if p["shape"] == "value":
             return [self.cxx_type(t) + " " + name]
+        if p["shape"] == "deep":
+            return [ct + " " + n for ct, n in self.c_params(p)]
         if p["shape"] == "owned":
             kind = p["owned"]
             if kind == "vec":
@@ -758,6 +891,18 @@ class Kit:
         into a local."""
         if p["shape"] == "owned" and p["by_ref"]:
             return ["%s %s_copy = %s;" % (p["cxx_owned"], p["cxx_name"], self.cxx_owned_value(p))]
+        if p["shape"] == "deep":
+            n = p["cxx_name"]
+            return ["%s %s_val = skit_dec_%s(%s_ptr, %s_len);"
+                    % (self.cxx_deep_type(p["deep"]), n, self.deep_id(p["deep"]), n, n)]
+        return []
+
+    def cxx_post(self, p):
+        """Statements after the call: a deep value borrowed mutably is
+        encoded back for the caller."""
+        if p["shape"] == "deep" and p["mode"] == "inout":
+            n = p["cxx_name"]
+            return ["*%s_out = skit_enc_%s(%s_val);" % (n, self.deep_id(p["deep"]), n)]
         return []
 
     def cxx_argument(self, p):
@@ -765,6 +910,8 @@ class Kit:
         name = p["cxx_name"]
         if p["shape"] in ("scalar", "value"):
             return name
+        if p["shape"] == "deep":
+            return {"in": "rel %s_val", "ref": "%s_val", "inout": "^%s_val"}[p["mode"]] % name
         if p["shape"] == "owned":
             return name + "_copy" if p["by_ref"] else self.cxx_owned_value(p)
         if p["shape"] == "slice":
@@ -781,6 +928,8 @@ class Kit:
             return SCALARS[t[1]]
         if r["shape"] == "value":
             return self.cxx_type(t)
+        if r["shape"] == "deep":
+            return self.buf_name()
         if r["shape"] == "owned":
             if r["owned"] in ("vec", "string"):
                 return self.buf_name()
@@ -804,7 +953,7 @@ class Kit:
         """C++ that converts owned values to and from their C forms, used by
         the shims and the forwarders; it follows '#feature on safety'."""
         uses_buf, options = self.owned_uses()
-        needed = any(x["shape"] == "owned" for e in self.bridged()
+        needed = any(x["shape"] in ("owned", "deep") for e in self.bridged()
                      for x in e["params"] + [e["result"]])
         if not needed:
             return []
@@ -867,6 +1016,252 @@ class Kit:
             "} // namespace safecxx_kit",
             "",
         ]
+        return out + self.cxx_wire()
+
+    # Deep values: an encoding of their contents.
+    #
+    # Little-endian: bool and integers in their width, floats as their bits,
+    # lengths as u64, a String as its length and UTF-8 bytes, a Vec as its
+    # length and elements, a Box as its value, a BTreeMap as its length and
+    # key-value pairs in order, a choice (Option and Result too) as a u32
+    # alternative index and its payload, a struct as its fields in order.
+    # Option's alternatives are None and Some; Result's are Ok and Err.
+
+    def deep_id(self, t):
+        return re.sub(r"\W", "_", rust_spelling(t).replace("::", "__"))
+
+    def cxx_deep_type(self, t):
+        """The C++ spelling of a deep value's type."""
+        if t[0] == "scalar":
+            return SCALARS[t[1]]
+        name, args = t[1], [self.cxx_deep_type(a) for a in t[2]]
+        if name == "String":
+            return "std2::string"
+        lib = {"Vec": "std2::vector", "Box": "std2::box", "Option": "std2::optional",
+               "Result": "std2::expected", "std::collections::BTreeMap": "std2::map"}
+        if name in lib:
+            return "%s<%s>" % (lib[name], ", ".join(args))
+        return "::" + name
+
+    def rust_path(self, t):
+        """A Rust spelling of `t` usable anywhere in the crate: the module's
+        own types are named through crate::types."""
+        if t[0] == "named":
+            if t[1] in self.types:
+                return "crate::types::" + t[1]
+            if t[2]:
+                return "%s<%s>" % (t[1], ", ".join(
+                    a[1] if a[0] == "lifetime" else self.rust_path(a) for a in t[2]))
+            return t[1]
+        if t[0] == "ref":
+            lt = t[1] + " " if t[1] else ""
+            return "&" + lt + ("mut " if t[2] else "") + self.rust_path(t[3])
+        if t[0] == "slice":
+            return "[" + self.rust_path(t[1]) + "]"
+        return rust_spelling(t)
+
+    def deep_variants(self, t):
+        """A choice's alternatives as (C++ name, Rust name, payload type)."""
+        if t[1] == "Option":
+            return [("none", "None", None), ("some", "Some", t[2][0])]
+        if t[1] == "Result":
+            return [("ok", "Ok", t[2][0]), ("err", "Err", t[2][1])]
+        info = self.types[t[1]]
+        return [(n, rust_variant_name(n), vt) for n, vt in info.variants]
+
+    def deep_kind(self, t):
+        if t[0] == "scalar":
+            return "scalar"
+        name = t[1]
+        if name == "String":
+            return "string"
+        if name in ("Vec", "Box"):
+            return name.lower()
+        if name in ("Option", "Result"):
+            return "choice"
+        if name == "std::collections::BTreeMap":
+            return "map"
+        return "choice" if self.types[name].record["kind"] == "enum" else "struct"
+
+    def deep_children(self, t):
+        kind = self.deep_kind(t)
+        if kind == "scalar" or kind == "string":
+            return []
+        if kind in ("vec", "box", "map"):
+            return list(t[2])
+        if kind == "choice":
+            return [vt for _, _, vt in self.deep_variants(t) if vt is not None]
+        return [ft for _, ft, _ in self.types[t[1]].fields]
+
+    def deep_types(self):
+        """Every deep type the boundary needs, the boundary's own and those
+        inside them, each once."""
+        order = []
+        seen = set()
+
+        def visit(t):
+            key = self.deep_id(t)
+            if key in seen:
+                return
+            seen.add(key)
+            order.append(t)
+            for child in self.deep_children(t):
+                visit(child)
+
+        for e in self.bridged():
+            for x in e["params"] + [e["result"]]:
+                if x["shape"] == "deep":
+                    visit(x["deep"])
+        return order
+
+    def cxx_wire(self):
+        """C++ that encodes and decodes the deep values. The functions are
+        static, so the shims and the forwarders each have their own copy,
+        and aren't 'safe': scalars cross as their bits."""
+        types = self.deep_types()
+        if not types:
+            return []
+        buf = self.buf_name()
+        out = [
+            "// Deep values (see the encoding in safecxx_adapter_kit.py).",
+            "static void skit_w_bits(std2::vector<uint8_t>^ out, uint64_t bits, int n) {",
+            "  for (int k = 0; k < n; ++k) out.push_back((uint8_t)(bits >> (8 * k)));",
+            "}",
+            "static uint64_t skit_r_bits(const [uint8_t; dyn]^ in, size_t^ pos, int n) {",
+            "  uint64_t bits = 0;",
+            "  for (int k = 0; k < n; ++k) bits |= (uint64_t)(*in)[*pos + k] << (8 * k);",
+            "  *pos += n;",
+            "  return bits;",
+            "}",
+        ]
+        for t in types:
+            cxx, i = self.cxx_deep_type(t), self.deep_id(t)
+            out.append("static void skit_w_%s(const %s^ v, std2::vector<uint8_t>^ out);" % (i, cxx))
+            out.append("static %s skit_r_%s(const [uint8_t; dyn]^ in, size_t^ pos);" % (cxx, i))
+        out.append("")
+        widths = {"bool": 1, "i8": 1, "u8": 1, "i16": 2, "u16": 2, "i32": 4, "u32": 4,
+                  "f32": 4, "i64": 8, "u64": 8, "f64": 8}
+        for t in types:
+            cxx, i, kind = self.cxx_deep_type(t), self.deep_id(t), self.deep_kind(t)
+            w = "static void skit_w_%s(const %s^ v, std2::vector<uint8_t>^ out) {" % (i, cxx)
+            r = "static %s skit_r_%s(const [uint8_t; dyn]^ in, size_t^ pos) {" % (cxx, i)
+            if kind == "scalar":
+                n = widths[t[1]]
+                if t[1] == "f64":
+                    put, get = "std::bit_cast<uint64_t>(*v)", "std::bit_cast<double>(bits)"
+                elif t[1] == "f32":
+                    put, get = "std::bit_cast<uint32_t>(*v)", "std::bit_cast<float>((uint32_t)bits)"
+                elif t[1] == "bool":
+                    put, get = "(*v ? 1 : 0)", "bits != 0"
+                elif t[1].startswith("i"):
+                    put = "(uint64_t)(int64_t)*v"
+                    get = "(%s)(u%s)bits" % (cxx, cxx)
+                else:
+                    put, get = "(uint64_t)*v", "(%s)bits" % cxx
+                out += [w, "  skit_w_bits(out, %s, %d);" % (put, n), "}",
+                        r, "  uint64_t bits = skit_r_bits(in, pos, %d);" % n,
+                        "  return %s;" % get, "}"]
+            elif kind == "string":
+                out += [w,
+                        "  const [char; dyn]^ s = v.slice();",
+                        "  size_t n = (*s)~length;",
+                        "  skit_w_bits(out, n, 8);",
+                        "  for (size_t k = 0; k < n; ++k) out.push_back((uint8_t)(*s)[k]);",
+                        "}",
+                        r,
+                        "  size_t n = (size_t)skit_r_bits(in, pos, 8);",
+                        "  if (n != 0) (void)(*in)[*pos + n - 1];",
+                        "  std2::string s(*__slice_pointer((const char*)(*in)~as_pointer + *pos, n));",
+                        "  *pos += n;",
+                        "  return rel s;",
+                        "}"]
+            elif kind == "vec":
+                e = self.deep_id(t[2][0])
+                out += [w,
+                        "  size_t n = v.size();",
+                        "  skit_w_bits(out, n, 8);",
+                        "  for (size_t k = 0; k < n; ++k) skit_w_%s((*v)[k], out);" % e,
+                        "}",
+                        r,
+                        "  size_t n = (size_t)skit_r_bits(in, pos, 8);",
+                        "  %s v {};" % cxx,
+                        "  for (size_t k = 0; k < n; ++k) mut v.push_back(skit_r_%s(in, pos));" % e,
+                        "  return rel v;",
+                        "}"]
+            elif kind == "box":
+                e = self.deep_id(t[2][0])
+                out += [w, "  skit_w_%s(v.borrow(), out);" % e, "}",
+                        r, "  return %s(skit_r_%s(in, pos));" % (cxx, e), "}"]
+            elif kind == "map":
+                k, val = self.deep_id(t[2][0]), self.deep_id(t[2][1])
+                kc, vc = self.cxx_deep_type(t[2][0]), self.cxx_deep_type(t[2][1])
+                out += [w,
+                        "  skit_w_bits(out, v.size(), 8);",
+                        "  for (const std2::map_entry<%s, %s>^ e : v.iter()) {" % (kc, vc),
+                        "    skit_w_%s(e.key, out);" % k,
+                        "    skit_w_%s(e.value, out);" % val,
+                        "  }",
+                        "}",
+                        r,
+                        "  size_t n = (size_t)skit_r_bits(in, pos, 8);",
+                        "  %s m {};" % cxx,
+                        "  for (size_t j = 0; j < n; ++j) {",
+                        "    %s k = skit_r_%s(in, pos);" % (kc, k),
+                        "    %s val = skit_r_%s(in, pos);" % (vc, val),
+                        "    mut m.insert(rel k, rel val);",
+                        "  }",
+                        "  return rel m;",
+                        "}"]
+            elif kind == "choice":
+                variants = self.deep_variants(t)
+                # A match arm is one expression, so each alternative with a
+                # payload has a helper that writes its index and payload.
+                for n, (alt, _, vt) in enumerate(variants):
+                    if vt is not None:
+                        out += ["static void skit_wv_%s_%d(const %s^ x, std2::vector<uint8_t>^ out) {"
+                                % (i, n, self.cxx_deep_type(vt)),
+                                "  skit_w_bits(out, %d, 4);" % n,
+                                "  skit_w_%s(x, out);" % self.deep_id(vt),
+                                "}"]
+                out += [w, "  match(*v) {"]
+                for n, (alt, _, vt) in enumerate(variants):
+                    if vt is None:
+                        out.append("    .%s => skit_w_bits(out, %d, 4);" % (alt, n))
+                    else:
+                        out.append("    .%s(x) => skit_wv_%s_%d(x, out);" % (alt, i, n))
+                out += ["  };", "}", r, "  uint64_t tag = skit_r_bits(in, pos, 4);"]
+                for n, (alt, _, vt) in enumerate(variants):
+                    if vt is None:
+                        out.append("  if (tag == %d) return .%s;" % (n, alt))
+                    else:
+                        out.append("  if (tag == %d) return .%s(skit_r_%s(in, pos));"
+                                   % (n, alt, self.deep_id(vt)))
+                out += ["  std::abort();", "}"]
+            else:
+                fields = self.types[t[1]].fields
+                out.append(w)
+                for fname, ft, _ in fields:
+                    out.append("  skit_w_%s((*v).%s, out);" % (self.deep_id(ft), fname))
+                out.append("}")
+                out.append(r)
+                out.append("  return %s { %s };" % (cxx, ", ".join(
+                    "skit_r_%s(in, pos)" % self.deep_id(ft) for _, ft, _ in fields)))
+                out.append("}")
+        out.append("")
+        for t in types:
+            cxx, i = self.cxx_deep_type(t), self.deep_id(t)
+            out += [
+                "static %s skit_enc_%s(const %s^ v) {" % (buf, i, cxx),
+                "  std2::vector<uint8_t> w {};",
+                "  skit_w_%s(v, ^w);" % i,
+                "  return safecxx_kit::vector_out(rel w);",
+                "}",
+                "static %s skit_dec_%s(const uint8_t* p, size_t n) {" % (cxx, i),
+                "  size_t pos = 0;",
+                "  return skit_r_%s(*__slice_pointer(p, n), ^pos);" % i,
+                "}",
+            ]
+        out.append("")
         return out
 
     def cxx_call(self, e):
@@ -887,6 +1282,8 @@ class Kit:
             call = "&*" + call
         elif e["result"]["shape"] == "owned":
             call = self.cxx_owned_result(e["result"], call)
+        elif e["result"]["shape"] == "deep":
+            call = "skit_enc_%s(%s)" % (self.deep_id(e["result"]["deep"]), call)
         return call
 
     # The recording code appends to a `std::string* o`: in code with the
@@ -925,6 +1322,8 @@ class Kit:
         name = p["cxx_name"]
         if p["shape"] in ("scalar", "value"):
             return self.json_put(p["type"], name)
+        if p["shape"] == "deep":
+            return "skit_put_hex(o, %s_ptr, %s_len);" % (name, name)
         if p["shape"] == "owned":
             return self.json_put_owned(p, name + "_ptr", name + "_len", name)
         if p["shape"] == "slice":
@@ -943,6 +1342,7 @@ class Kit:
             "// extern \"C\" shims over the C++ functions. With SAFECXX_KIT_RECORD",
             "// defined, each call through a shim whose arguments can be replayed",
             "// appends a JSON line to the file named by $SAFECXX_KIT_RECORD.",
+            "#include <bit>",
             "#include <cstddef>",
             "#include <cstdint>",
             "#include <cstdio>",
@@ -1010,6 +1410,17 @@ class Kit:
             "  }",
             "  *o += '\"';",
             "}",
+            "// A deep value is recorded as the hex of its encoding.",
+            "[[maybe_unused]] void skit_put_hex(std::string* o, const void* p, size_t n) {",
+            "  static const char digits[] = \"0123456789abcdef\";",
+            "  *o += '\"';",
+            "  for (size_t i = 0; i < n; ++i) {",
+            "    unsigned char c = ((const unsigned char*)p)[i];",
+            "    *o += digits[c >> 4];",
+            "    *o += digits[c & 15];",
+            "  }",
+            "  *o += '\"';",
+            "}",
         ]
         for info in self.boundary_types():
             if info.shape != "plain":
@@ -1048,8 +1459,17 @@ class Kit:
             call = self.cxx_call(e)
             for p in e["params"]:
                 out += ["  " + s for s in self.cxx_pre(p)]
+            post = [s for p in e["params"] for s in self.cxx_post(p)]
             if not e["replayable"]:
-                out.append("  return %s;" % call if result_type != "void" else "  %s;" % call)
+                if result_type == "void":
+                    out.append("  %s;" % call)
+                    out += ["  " + s for s in post]
+                elif post:
+                    out.append("  %s result = %s;" % (result_type, call))
+                    out += ["  " + s for s in post]
+                    out.append("  return result;")
+                else:
+                    out.append("  return %s;" % call)
                 out.append("}")
                 out.append("")
                 continue
@@ -1067,12 +1487,16 @@ class Kit:
                 out.append("  %s;" % call)
             else:
                 out.append("  %s result = %s;" % (result_type, call))
+            out += ["  " + s for s in post]
             out.append("#ifdef SAFECXX_KIT_RECORD")
             out.append("  " + self.cxx_literal(',"after":['))
             for i, p in enumerate(e["params"]):
                 if i:
                     out.append("  " + self.cxx_literal(","))
-                if p.get("mutable"):
+                if p["shape"] == "deep" and p["mode"] == "inout":
+                    out.append("  skit_put_hex(o, %s_out->ptr, %s_out->len);"
+                               % (p["cxx_name"], p["cxx_name"]))
+                elif p.get("mutable") and p["shape"] != "deep":
                     out.append("  " + self.cxx_record_value(p))
                 else:
                     out.append("  " + self.cxx_literal("null"))
@@ -1080,6 +1504,8 @@ class Kit:
             r = e["result"]
             if r["shape"] == "unit":
                 out.append("  " + self.cxx_literal("null"))
+            elif r["shape"] == "deep":
+                out.append("  skit_put_hex(o, result.ptr, result.len);")
             elif r["shape"] == "ref":
                 out.append("  " + self.json_put(r["type"][3], "*result"))
             elif r["shape"] == "owned":
@@ -1128,6 +1554,7 @@ class Kit:
                 self.prefix.upper(), self.prefix.upper()),
             "// Forwarding a function whose port still calls the C++ one would",
             "// recurse forever.",
+            "#include <bit>",
             "#include <cstddef>",
             "#include <cstdint>",
             "#include <cstdlib>",
@@ -1157,6 +1584,8 @@ class Kit:
                     " where " + ", ".join(wheres) if wheres else "") + ")"
             params = []
             args = []
+            pre = []
+            post = []
             for p in e["params"]:
                 if p["receiver"]:
                     if p["explicit_receiver"]:
@@ -1164,7 +1593,19 @@ class Kit:
                     args.append("&*self" if p["explicit_receiver"] else "this")
                     continue
                 params.append("%s %s" % (p["cxx_type_text"], p["name"]))
-                if p["shape"] in ("scalar", "value"):
+                if p["shape"] == "deep":
+                    n, i = p["name"], self.deep_id(p["deep"])
+                    obj = "*" + n if p["mode"] == "inout" else n
+                    pre.append("%s %s_w = skit_enc_%s(%s);" % (self.buf_name(), n, i, obj))
+                    args.append("(const uint8_t*)%s_w.ptr, %s_w.len" % (n, n))
+                    post.append("std::free(%s_w.ptr);" % n)
+                    if p["mode"] == "inout":
+                        pre.append("%s %s_o { nullptr, 0 };" % (self.buf_name(), n))
+                        args[-1] += ", &%s_o" % n
+                        post.append("*%s = skit_dec_%s((const uint8_t*)%s_o.ptr, %s_o.len);"
+                                    % (n, i, n, n))
+                        post.append("std::free(%s_o.ptr);" % n)
+                elif p["shape"] in ("scalar", "value"):
                     args.append(p["name"])
                 elif p["shape"] == "slice":
                     args.append("(*%s)~as_pointer, (*%s)~length" % (p["name"], p["name"]))
@@ -1191,7 +1632,27 @@ class Kit:
             recv = e["params"][0] if e["params"] and e["params"][0]["receiver"] else None
             if recv and not recv["explicit_receiver"] and not recv["mutable"]:
                 qualifiers = " const" + qualifiers
-            body = ("return %s;" % call) if result_type != "void" else "%s;" % call
+            if r["shape"] == "deep" or pre:
+                # Several statements; an unsafe block opens no scope.
+                stmts = list(pre)
+                if r["shape"] == "deep":
+                    i = self.deep_id(r["deep"])
+                    stmts.append("%s r_ = %s;" % (self.buf_name(), call))
+                    stmts += post
+                    stmts.append("%s result_ = skit_dec_%s((const uint8_t*)r_.ptr, r_.len);"
+                                 % (self.cxx_deep_type(r["deep"]), i))
+                    stmts.append("std::free(r_.ptr);")
+                    stmts.append("return rel result_;")
+                elif result_type == "void":
+                    stmts.append("%s;" % call)
+                    stmts += post
+                else:
+                    stmts.append("auto result_ = %s;" % call)
+                    stmts += post
+                    stmts.append("return result_;")
+                body = " ".join(stmts)
+            else:
+                body = ("return %s;" % call) if result_type != "void" else "%s;" % call
             if fn["safe"]:
                 body = "unsafe { %s }" % body
             out.append("#if defined(%s_FORWARD_ALL) || defined(%s_FORWARD_%s)"
@@ -1248,6 +1709,22 @@ class Kit:
                         out.append("%s    pub %s: %s," % (pad, rust_ident(fname),
                                                          rust_spelling(t, "crate::types::")))
                     out.append("%s}" % pad)
+                elif info.shape == "deep" and info.record["kind"] == "enum":
+                    out.append("%s#[derive(Clone, Debug, PartialEq)]" % pad)
+                    out.append("%spub enum %s {" % (pad, name))
+                    for vname, vt in info.variants:
+                        if vt is None:
+                            out.append("%s    %s," % (pad, rust_variant_name(vname)))
+                        else:
+                            out.append("%s    %s(%s)," % (pad, rust_variant_name(vname),
+                                                         self.rust_path(vt)))
+                    out.append("%s}" % pad)
+                elif info.shape == "deep":
+                    out.append("%s#[derive(Clone, Debug, PartialEq)]" % pad)
+                    out.append("%spub struct %s {" % (pad, name))
+                    for fname, t, _ in info.fields:
+                        out.append("%s    pub %s: %s," % (pad, rust_ident(fname), self.rust_path(t)))
+                    out.append("%s}" % pad)
                 else:
                     out.append("%s#[repr(C)]" % pad)
                     out.append("%spub struct %s {" % (pad, name))
@@ -1258,8 +1735,9 @@ class Kit:
 
         emit(tree, 0)
         out.append("")
-        out.append("use crate::json::{Json, Value};")
-        out.append("")
+        if any(info.shape == "plain" for info in self.boundary_types()):
+            out.append("use crate::json::{Json, Value};")
+            out.append("")
         for info in self.boundary_types():
             if info.shape != "plain":
                 continue
@@ -1281,6 +1759,49 @@ class Kit:
             out.append("    }")
             out.append("}")
             out.append("")
+        # Deep types, and the plain structs inside them.
+        encoded = {t[1] for t in self.deep_types() if t[0] == "named" and not t[2]}
+        for info in self.boundary_types():
+            if info.shape != "deep" and info.name not in encoded:
+                continue
+            path = "crate::types::" + info.name
+            out.append("impl crate::wire::Wire for %s {" % path)
+            out.append("    fn put(&self, out: &mut Vec<u8>) {")
+            if info.record["kind"] == "enum":
+                out.append("        match self {")
+                for n, (vname, vt) in enumerate(info.variants):
+                    v = rust_variant_name(vname)
+                    if vt is None:
+                        out.append("            Self::%s => crate::wire::put_tag(out, %d)," % (v, n))
+                    else:
+                        out.append("            Self::%s(x) => {" % v)
+                        out.append("                crate::wire::put_tag(out, %d);" % n)
+                        out.append("                x.put(out)")
+                        out.append("            }")
+                out.append("        }")
+                out.append("    }")
+                out.append("    fn get(input: &mut &[u8]) -> Self {")
+                out.append("        match crate::wire::get_tag(input) {")
+                for n, (vname, vt) in enumerate(info.variants):
+                    v = rust_variant_name(vname)
+                    if vt is None:
+                        out.append("            %d => Self::%s," % (n, v))
+                    else:
+                        out.append("            %d => Self::%s(crate::wire::Wire::get(input))," % (n, v))
+                out.append('            tag => panic!("%s: no alternative {tag}"),' % info.name)
+                out.append("        }")
+            else:
+                for fname, _, _ in info.fields:
+                    out.append("        self.%s.put(out);" % rust_ident(fname))
+                out.append("    }")
+                out.append("    fn get(input: &mut &[u8]) -> Self {")
+                out.append("        Self {")
+                for fname, _, _ in info.fields:
+                    out.append("            %s: crate::wire::Wire::get(input)," % rust_ident(fname))
+                out.append("        }")
+            out.append("    }")
+            out.append("}")
+            out.append("")
         return "\n".join(out)
 
     def rust_ffi_params(self, e):
@@ -1290,6 +1811,11 @@ class Kit:
             name = rust_ident(p["cxx_name"])
             if p["shape"] in ("scalar", "value"):
                 params.append("%s: %s" % (name, rust_spelling(t, "crate::types::")))
+            elif p["shape"] == "deep":
+                params.append("%s_ptr: *const u8" % p["cxx_name"])
+                params.append("%s_len: usize" % p["cxx_name"])
+                if p["mode"] == "inout":
+                    params.append("%s_out: *mut crate::kit::KitBuf" % p["cxx_name"])
             elif p["shape"] == "slice":
                 ptr = "*mut " if p["mutable"] else "*const "
                 params.append("%s_ptr: %s%s" % (p["cxx_name"], ptr,
@@ -1313,6 +1839,8 @@ class Kit:
         t = r["type"]
         if r["shape"] == "unit":
             return ""
+        if r["shape"] == "deep":
+            return " -> crate::kit::KitBuf"
         if r["shape"] == "ref":
             return " -> " + ("*mut " if r["mutable"] else "*const ") + \
                 rust_spelling(t[3], "crate::types::")
@@ -1400,6 +1928,11 @@ class Kit:
             if e.get("result_borrows_from") is not None:
                 out.append("/// The result borrows from: %s." % ", ".join(e["result_borrows_from"]))
             out.append("pub " + self.rust_signature(e, symbol_name(e["name"]), False) + " {")
+            if self.has_deep(e):
+                out += self.rust_cxx_deep_body(e)
+                out.append("}")
+                out.append("")
+                continue
             call = "crate::ffi::%s(%s)" % (e["shim"], ", ".join(self.rust_ffi_args(e, "self_")))
             r = e["result"]
             if r["shape"] == "ref":
@@ -1418,6 +1951,57 @@ class Kit:
             out.append("}")
             out.append("")
         return "\n".join(out)
+
+    @staticmethod
+    def has_deep(e):
+        return e["result"]["shape"] == "deep" or any(p["shape"] == "deep" for p in e["params"])
+
+    def rust_cxx_deep_body(self, e):
+        """A wrapper's body when deep values cross: they are encoded before
+        the call, and the results and mutably borrowed values decoded after
+        it."""
+        lines = []
+        args = []
+        post = []
+        for p in e["params"]:
+            name = "self_" if p["receiver"] else p["rust_name"]
+            if p["shape"] != "deep":
+                args += self.rust_ffi_args({"params": [p]}, "self_")
+                continue
+            n = p["cxx_name"]
+            src = {"in": "&%s", "ref": "%s", "inout": "&*%s"}[p["mode"]] % name
+            lines.append("    let %s_w = crate::wire::encode(%s);" % (n, src))
+            args.append("%s_w.as_ptr(), %s_w.len()" % (n, n))
+            if p["mode"] == "inout":
+                lines.append("    let mut %s_o = crate::kit::KitBuf::empty();" % n)
+                args[-1] += ", &mut %s_o" % n
+                post.append("    // SAFETY: the shim filled the buffer with the value's encoding.")
+                post.append("    *%s = unsafe { crate::wire::take(%s_o) };" % (name, n))
+        call = "crate::ffi::%s(%s)" % (e["shim"], ", ".join(args))
+        lines.append("    // SAFETY: the shim calls the C++ function with these arguments.")
+        r = e["result"]
+        if r["shape"] == "deep":
+            lines.append("    let result_ = unsafe { %s };" % call)
+            lines += post
+            lines.append("    // SAFETY: the shim returned the result's encoding, malloc'd.")
+            lines.append("    unsafe { crate::wire::take(result_) }")
+        elif r["shape"] == "unit":
+            lines.append("    unsafe { %s };" % call)
+            lines += post
+        else:
+            if r["shape"] == "ref":
+                call = ("&mut *" if r["mutable"] else "&*") + call
+            elif r["shape"] == "owned":
+                call = {
+                    "vec": "crate::kit::take_vec(%s)",
+                    "string": "crate::kit::take_string(%s)",
+                    "box": "Box::new(%s)",
+                    "option": "%s.into_option()",
+                }[r["owned"]] % call
+            lines.append("    let result_ = unsafe { %s };" % call)
+            lines += post
+            lines.append("    result_")
+        return lines
 
     def rust_port(self):
         out = [
@@ -1500,10 +2084,19 @@ class Kit:
             out.append('pub unsafe extern "C" fn %s(%s)%s {' % (
                 e["export"], ", ".join(params), self.rust_ffi_result(e["result"])))
             args = []
+            post = []
             for p in e["params"]:
                 name = rust_ident(p["cxx_name"])
                 if p["shape"] in ("scalar", "value"):
                     args.append(name)
+                elif p["shape"] == "deep":
+                    n = p["cxx_name"]
+                    out.append("    let %s%s: %s = crate::wire::from_raw(%s_ptr, %s_len);"
+                               % ("mut " if p["mode"] == "inout" else "", name,
+                                  self.rust_path(p["deep"]), n, n))
+                    args.append({"in": "%s", "ref": "&%s", "inout": "&mut %s"}[p["mode"]] % name)
+                    if p["mode"] == "inout":
+                        post.append("    *%s_out = crate::wire::give(&%s);" % (n, name))
                 elif p["shape"] == "slice":
                     n = p["cxx_name"]
                     if p["mutable"]:
@@ -1545,7 +2138,14 @@ class Kit:
                     "box": "*%s",
                     "option": "crate::kit::KitOption::from(%s)",
                 }[r["owned"]] % call
-            out.append("    " + call)
+            elif r["shape"] == "deep":
+                call = "crate::wire::give(&%s)" % call
+            if post:
+                out.append("    let result_ = %s;" % call)
+                out += post
+                out.append("    result_")
+            else:
+                out.append("    " + call)
             out.append("}")
             out.append("")
         return "\n".join(out)
@@ -1554,7 +2154,7 @@ class Kit:
         out = [
             "//! Replays calls recorded by the C++ shims against the port and",
             "//! compares results and the final values of mutable borrows.",
-            "#![allow(unused_mut, unused_variables, clippy::all)]",
+            "#![allow(unused_imports, unused_mut, unused_variables, clippy::all)]",
             "",
             "use crate::json::{Json, Value};",
             "use crate::types::*;",
@@ -1573,8 +2173,16 @@ class Kit:
             out.append('        "%s" => {' % e["name"])
             call_args = []
             checks = []
+            hex_checks = []
             for i, p in enumerate(e["params"]):
                 local = "a%d" % i
+                if p["shape"] == "deep":
+                    out.append('            let mut %s: %s = crate::wire::from_hex(args[%d].as_str().ok_or("argument %d")?)?;'
+                               % (local, self.rust_path(p["deep"]), i, i))
+                    call_args.append({"in": "%s", "ref": "&%s", "inout": "&mut %s"}[p["mode"]] % local)
+                    if p["mode"] == "inout":
+                        hex_checks.append((i, local))
+                    continue
                 if p["shape"] == "slice":
                     ty = "Vec<%s>" % rust_spelling(p["elem"])
                 elif p["shape"] == "ref":
@@ -1598,11 +2206,17 @@ class Kit:
                     call_args.append("&" + local + ("[..]" if p["shape"] == "slice" else ""))
             path = self.rust_port_path(e)
             out.append("            let result = %s(%s);" % (path, ", ".join(call_args)))
-            if e["result"]["shape"] == "ref":
-                out.append("            let result = (*result).to_json();")
+            if e["result"]["shape"] == "deep":
+                out.append('            crate::wire::check_hex("result", expected, &result)?;')
             else:
-                out.append("            let result = result.to_json();")
-            out.append('            crate::json::check("result", expected, &result)?;')
+                if e["result"]["shape"] == "ref":
+                    out.append("            let result = (*result).to_json();")
+                else:
+                    out.append("            let result = result.to_json();")
+                out.append('            crate::json::check("result", expected, &result)?;')
+            for i, local in hex_checks:
+                out.append('            crate::wire::check_hex("argument %d after the call", &after[%d], &%s)?;'
+                           % (i, i, local))
             for i, local in checks:
                 out.append('            crate::json::check("argument %d after the call", &after[%d], &%s.to_json())?;'
                            % (i, i, local))
@@ -1672,6 +2286,7 @@ LIB_RS = """\
 //! - `exports`: the port as extern "C" functions for C++ callers
 //! - `json` and `replay`: replay of calls recorded by the shims
 //! - `kit`: owned values (Vec, String, Box, Option) at the boundary
+//! - `wire`: the binary encoding of values that cross by value
 pub mod cxx;
 pub mod exports;
 pub mod ffi;
@@ -1680,6 +2295,7 @@ pub mod kit;
 pub mod port;
 pub mod replay;
 pub mod types;
+pub mod wire;
 """
 
 REPLAY_BIN_RS = """\
@@ -2019,6 +2635,19 @@ pub struct KitBuf {
     pub len: usize,
 }
 
+impl KitBuf {
+    /// A buffer for the side being called to fill.
+    pub fn empty() -> Self {
+        KitBuf { ptr: std::ptr::null_mut(), len: 0 }
+    }
+}
+
+/// # Safety
+/// `buf` comes from malloc and is not used afterwards.
+pub unsafe fn free_buf(buf: KitBuf) {
+    free(buf.ptr);
+}
+
 /// An Option: the value is initialized when `some` is true.
 #[repr(C)]
 pub struct KitOption<T> {
@@ -2088,6 +2717,242 @@ pub fn give_slice<T: Copy>(items: &[T]) -> KitBuf {
         }
         std::ptr::copy_nonoverlapping(items.as_ptr(), ptr as *mut T, items.len());
         KitBuf { ptr, len: items.len() }
+    }
+}
+"""
+
+WIRE_RS = """\
+//! The binary encoding of values that cross the boundary by value: values
+//! built from scalars, strings, Vec, Box, Option, Result, BTreeMap, enums
+//! and plain structs. The C++ shims read and write the same encoding.
+//!
+//! Little-endian throughout. Integers and bool at their width, floats as
+//! their bits, lengths as u64, enum tags as u32 (Option: None 0, Some 1;
+//! Result: Ok 0, Err 1), structs as their fields in order, maps as their
+//! length then key, value pairs in order.
+use std::collections::BTreeMap;
+
+use crate::json::Value;
+use crate::kit::KitBuf;
+
+pub trait Wire: Sized {
+    fn put(&self, out: &mut Vec<u8>);
+    fn get(input: &mut &[u8]) -> Self;
+}
+
+fn take_bytes<'a>(input: &mut &'a [u8], n: usize) -> &'a [u8] {
+    assert!(input.len() >= n, "wire: the encoding ends early");
+    let (head, tail) = input.split_at(n);
+    *input = tail;
+    head
+}
+
+macro_rules! wire_number {
+    ($($t:ty),*) => {$(
+        impl Wire for $t {
+            fn put(&self, out: &mut Vec<u8>) {
+                out.extend_from_slice(&self.to_le_bytes());
+            }
+            fn get(input: &mut &[u8]) -> Self {
+                let bytes = take_bytes(input, std::mem::size_of::<$t>());
+                <$t>::from_le_bytes(bytes.try_into().unwrap())
+            }
+        }
+    )*};
+}
+
+wire_number!(i8, i16, i32, i64, u8, u16, u32, u64, f32, f64);
+
+impl Wire for bool {
+    fn put(&self, out: &mut Vec<u8>) {
+        out.push(*self as u8);
+    }
+    fn get(input: &mut &[u8]) -> Self {
+        match take_bytes(input, 1)[0] {
+            0 => false,
+            1 => true,
+            b => panic!("wire: bool {b}"),
+        }
+    }
+}
+
+pub fn put_tag(out: &mut Vec<u8>, tag: u32) {
+    tag.put(out);
+}
+
+pub fn get_tag(input: &mut &[u8]) -> u32 {
+    u32::get(input)
+}
+
+fn put_len(out: &mut Vec<u8>, n: usize) {
+    (n as u64).put(out);
+}
+
+fn get_len(input: &mut &[u8]) -> usize {
+    let n = u64::get(input);
+    usize::try_from(n).expect("wire: length")
+}
+
+impl Wire for String {
+    fn put(&self, out: &mut Vec<u8>) {
+        put_len(out, self.len());
+        out.extend_from_slice(self.as_bytes());
+    }
+    fn get(input: &mut &[u8]) -> Self {
+        let n = get_len(input);
+        String::from_utf8(take_bytes(input, n).to_vec()).expect("wire: a string that isn't UTF-8")
+    }
+}
+
+impl<T: Wire> Wire for Vec<T> {
+    fn put(&self, out: &mut Vec<u8>) {
+        put_len(out, self.len());
+        for x in self {
+            x.put(out);
+        }
+    }
+    fn get(input: &mut &[u8]) -> Self {
+        let n = get_len(input);
+        // Each element takes at least one byte, which bounds the reservation.
+        let mut v = Vec::with_capacity(n.min(input.len()));
+        for _ in 0..n {
+            v.push(T::get(input));
+        }
+        v
+    }
+}
+
+impl<T: Wire> Wire for Box<T> {
+    fn put(&self, out: &mut Vec<u8>) {
+        (**self).put(out);
+    }
+    fn get(input: &mut &[u8]) -> Self {
+        Box::new(T::get(input))
+    }
+}
+
+impl<T: Wire> Wire for Option<T> {
+    fn put(&self, out: &mut Vec<u8>) {
+        match self {
+            None => put_tag(out, 0),
+            Some(x) => {
+                put_tag(out, 1);
+                x.put(out)
+            }
+        }
+    }
+    fn get(input: &mut &[u8]) -> Self {
+        match get_tag(input) {
+            0 => None,
+            1 => Some(T::get(input)),
+            tag => panic!("wire: Option tag {tag}"),
+        }
+    }
+}
+
+impl<T: Wire, E: Wire> Wire for Result<T, E> {
+    fn put(&self, out: &mut Vec<u8>) {
+        match self {
+            Ok(x) => {
+                put_tag(out, 0);
+                x.put(out)
+            }
+            Err(e) => {
+                put_tag(out, 1);
+                e.put(out)
+            }
+        }
+    }
+    fn get(input: &mut &[u8]) -> Self {
+        match get_tag(input) {
+            0 => Ok(T::get(input)),
+            1 => Err(E::get(input)),
+            tag => panic!("wire: Result tag {tag}"),
+        }
+    }
+}
+
+impl<K: Wire + Ord, V: Wire> Wire for BTreeMap<K, V> {
+    fn put(&self, out: &mut Vec<u8>) {
+        put_len(out, self.len());
+        for (k, v) in self {
+            k.put(out);
+            v.put(out);
+        }
+    }
+    fn get(input: &mut &[u8]) -> Self {
+        let n = get_len(input);
+        let mut m = BTreeMap::new();
+        for _ in 0..n {
+            let k = K::get(input);
+            let v = V::get(input);
+            m.insert(k, v);
+        }
+        m
+    }
+}
+
+pub fn encode<T: Wire>(value: &T) -> Vec<u8> {
+    let mut out = Vec::new();
+    value.put(&mut out);
+    out
+}
+
+/// Decodes a whole encoding: bytes left over are an error.
+pub fn decode<T: Wire>(mut bytes: &[u8]) -> T {
+    let value = T::get(&mut bytes);
+    assert!(bytes.is_empty(), "wire: {} bytes left over", bytes.len());
+    value
+}
+
+/// A malloc'd encoding for the C++ side, which frees it.
+pub fn give<T: Wire>(value: &T) -> KitBuf {
+    crate::kit::give_slice(&encode(value))
+}
+
+/// # Safety
+/// `buf` holds an encoding the C++ side malloc'd, and is not used afterwards.
+pub unsafe fn take<T: Wire>(buf: KitBuf) -> T {
+    let value = decode(crate::kit::slice_from(buf.ptr as *const u8, buf.len));
+    crate::kit::free_buf(buf);
+    value
+}
+
+/// # Safety
+/// `ptr` points to `len` bytes, unless `len` is 0.
+pub unsafe fn from_raw<T: Wire>(ptr: *const u8, len: usize) -> T {
+    decode(crate::kit::slice_from(ptr, len))
+}
+
+pub fn to_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+pub fn from_hex<T: Wire>(hex: &str) -> Result<T, String> {
+    if hex.len() % 2 != 0 {
+        return Err(format!("odd-length hex: {hex}"));
+    }
+    let bytes = (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).map_err(|e| e.to_string()))
+        .collect::<Result<Vec<u8>, String>>()?;
+    let mut input = &bytes[..];
+    let value = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| T::get(&mut input)))
+        .map_err(|_| format!("hex that doesn't decode: {hex}"))?;
+    if !input.is_empty() {
+        return Err(format!("{} bytes left over in {hex}", input.len()));
+    }
+    Ok(value)
+}
+
+/// Compares a value's encoding with a recorded one (a hex string).
+pub fn check_hex<T: Wire>(what: &str, expected: &Value, actual: &T) -> Result<(), String> {
+    let expected = expected.as_str().ok_or_else(|| format!("{what}: not hex"))?;
+    let actual = to_hex(&encode(actual));
+    if expected == actual {
+        Ok(())
+    } else {
+        Err(format!("{what}: expected {expected}, got {actual}"))
     }
 }
 """
