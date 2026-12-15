@@ -6,6 +6,7 @@
 // RUN: env LIBOMPTARGET_INFO=16 %libomptarget-run-generic 2>&1 | %fcheck-generic --check-prefix=DEFAULT
 // REQUIRES: amdgpu
 
+#include <omp.h>
 #include <stdio.h>
 
 static int check_errors(int *array) {
@@ -15,6 +16,13 @@ static int check_errors(int *array) {
       ++errors;
   return errors;
 }
+
+static void reset(int *array) {
+  for (int i = 0; i < 1024; ++i)
+    array[i] = 1;
+}
+
+static int global_iv;
 
 int main(void) {
   int array[1024];
@@ -117,6 +125,72 @@ int main(void) {
     if (big[i] != i + 1)
       ++errors;
 
+  // No-loop kernel, loop counter declared at file scope
+  reset(array);
+#pragma omp target teams distribute parallel for
+  for (global_iv = 0; global_iv < 1024; ++global_iv)
+    array[global_iv] = global_iv + 1;
+  errors += check_errors(array);
+
+  // No-loop kernel with a step of two
+  for (int i = 0; i < 1024; ++i)
+    array[i] = i % 2 ? i + 1 : 1;
+#pragma omp target teams distribute parallel for
+  for (int i = 0; i < 1024; i += 2)
+    array[i] = i + 1;
+  errors += check_errors(array);
+
+  // No-loop kernel skipping iterations with continue
+  for (int i = 0; i < 1024; ++i)
+    array[i] = i < 10 ? i + 1 : 1;
+#pragma omp target teams distribute parallel for
+  for (int i = 0; i < 1024; ++i) {
+    if (i < 10)
+      continue;
+    array[i] = i + 1;
+  }
+  errors += check_errors(array);
+
+  // No-loop kernel with an inner parallel region
+  reset(array);
+#pragma omp target teams distribute parallel for
+  for (int i = 0; i < 1024; ++i) {
+#pragma omp parallel
+    if (omp_get_thread_num() == 0)
+      array[i] = i + 1;
+  }
+  errors += check_errors(array);
+
+  // SPMD kernel (a chunk size other than one blocks promotion to no-loop)
+  reset(array);
+#pragma omp target teams distribute parallel for schedule(static, 10)
+  for (int i = 0; i < 1024; ++i)
+    array[i] = i + 1;
+  errors += check_errors(array);
+
+  // No-loop kernels, split spellings
+  reset(array);
+#pragma omp target teams
+#pragma omp distribute parallel for
+  for (int i = 0; i < 1024; ++i)
+    array[i] = i + 1;
+  errors += check_errors(array);
+
+  reset(array);
+#pragma omp target
+#pragma omp teams
+#pragma omp distribute parallel for
+  for (int i = 0; i < 1024; ++i)
+    array[i] = i + 1;
+  errors += check_errors(array);
+
+  reset(array);
+#pragma omp target
+#pragma omp teams distribute parallel for
+  for (int i = 0; i < 1024; ++i)
+    array[i] = i + 1;
+  errors += check_errors(array);
+
   printf("number of errors: %d\n", errors);
   return 0;
 }
@@ -144,6 +218,15 @@ int main(void) {
 // CHECK-SAME: with {{\[}}[[#TEAMS:]],1,1] blocks
 // CHECK-SAME: and {{\[}}[[#THRDS:]],1,1] threads in SPMD-No-Loop mode
 // CHECK-SAME: with tripcount [[#min(mul(TEAMS,THRDS),1000000)]]
+// CHECK: Launching kernel {{.*}} with [64,1,1] blocks
+// CHECK-SAME: and [16,1,1] threads in SPMD-No-Loop mode
+// CHECK: Launching kernel {{.*}} with [32,1,1] blocks
+// CHECK-SAME: and [16,1,1] threads in SPMD-No-Loop mode
+// CHECK-SAME: with tripcount 512
+// CHECK-COUNT-2: [64,1,1] blocks and [16,1,1] threads in SPMD-No-Loop mode
+// CHECK:  omptarget device {{[0-9]+}} info: Launching kernel
+// CHECK-NOT: No-Loop
+// CHECK-COUNT-3: [64,1,1] blocks and [16,1,1] threads in SPMD-No-Loop mode
 // CHECK:  number of errors: 0
 
 // DEFAULT:  omptarget device {{[0-9]+}} info: Launching kernel {{.*}} SPMD-No-Loop mode

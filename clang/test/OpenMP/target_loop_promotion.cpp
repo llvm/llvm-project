@@ -283,6 +283,17 @@ void non_promotable(int *array, int c) {
     foo(i);
     array[i] = omp_get_team_num();
   }
+
+#pragma omp target teams
+#pragma omp loop
+  for (int i = 0; i < 1024; ++i)
+    array[i] = i + 1;
+
+#pragma omp target
+#pragma omp teams
+#pragma omp loop
+  for (int i = 0; i < 1024; ++i)
+    array[i] = i + 1;
 }
 
 #pragma omp declare target
@@ -306,12 +317,16 @@ void promotable_after_reduction(int *array) {
 // NOLOOP-COUNT-3: promotable_grid_stride{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 10
 // NOLOOP-COUNT-11: non_promotable{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 2
 // NOLOOP: non_promotable{{.*}}_kernel_environment {{.*}} i8 1, i8 1, i8 1
+// NOLOOP: non_promotable{{.*}}_kernel_environment {{.*}} i8 1, i8 1, i8 1
+// NOLOOP: non_promotable{{.*}}_kernel_environment {{.*}} i8 1, i8 1, i8 1
 // NOLOOP: promotable_after_reduction{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 2
 // NOLOOP: promotable_after_reduction{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 6
 
 // GRIDSTRIDE-COUNT-22: promotable_no_loop{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 10
 // GRIDSTRIDE-COUNT-3: promotable_grid_stride{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 10
 // GRIDSTRIDE-COUNT-11: non_promotable{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 2
+// GRIDSTRIDE: non_promotable{{.*}}_kernel_environment {{.*}} i8 1, i8 1, i8 1
+// GRIDSTRIDE: non_promotable{{.*}}_kernel_environment {{.*}} i8 1, i8 1, i8 1
 // GRIDSTRIDE: non_promotable{{.*}}_kernel_environment {{.*}} i8 1, i8 1, i8 1
 // GRIDSTRIDE: promotable_after_reduction{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 2
 // GRIDSTRIDE: promotable_after_reduction{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 10
