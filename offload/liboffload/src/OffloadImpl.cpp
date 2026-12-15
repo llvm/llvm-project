@@ -1071,8 +1071,6 @@ Error olWaitEvents_impl(ol_queue_handle_t Queue, ol_event_handle_t *Events,
                         size_t NumEvents) {
   auto *Device = Queue->Device->Device;
 
-  // The device is given the whole set, since it may be able to make the queue
-  // wait for all of it in one step.
   SmallVector<void *, 8> EventInfos;
   for (size_t I = 0; I < NumEvents; I++) {
     auto *Event = Events[I];
