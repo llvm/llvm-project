@@ -157,7 +157,7 @@ void LSPServer::onInitialize(const InitializeParams &params,
              "&",  "#", "?", ".", "=", "\"", "'", "|"}},
            {"resolveProvider", false},
            {"triggerCharacters",
-            {".", ">", "(", "{", ",", "<", ":", "[", " ", "\"", "/"}},
+            {".", ">", "(", "{", ",", "<", ":", "[", " ", "\"", "/", "^"}},
        }},
       {"signatureHelpProvider",
        llvm::json::Object{

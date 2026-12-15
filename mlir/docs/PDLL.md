@@ -831,6 +831,571 @@ let trueConstant = op<arith.constant> {value = attr<"true">};
 let applyResult = op<affine.apply>(args: ValueRange) {map = attr<"affine_map<(d0, d1) -> (d1 - 3)>">}
 ```
 
+### Region Expressions
+
+An operation expression can be followed by region expressions that describe
+the regions of the operation. In the `match` section they constrain the
+regions, the blocks in those regions, the arguments of those blocks, and the
+operations in those blocks. In the `rewrite` section they create empty regions
+on a new operation (see [Regions in Rewrites](#regions-in-rewrites)).
+
+#### Grammar
+
+Region and block expressions extend the operation grammar as follows:
+
+```none
+OperationExpr ::= 'op' '<' OpName? '>' OperandList? AttrDict? ResultList?
+                  RegionExpr*
+
+RegionExpr    ::= '_'                        // placeholder: any region
+                | '{' '}'                    // region with no blocks
+                | '{' (BlockStmt ';')+ '}'   // shorthand: entry block contents
+                | '{' BlockExpr+ '}'         // explicit blocks
+
+BlockExpr     ::= '^' Identifier? ArgList? ':' '{' (BlockStmt ';')* '}'
+ArgList       ::= '(' (Arg (',' Arg)*)? ')'
+Arg           ::= Identifier ':' Constraint  // `Value` or `ValueRange`
+
+BlockStmt     ::= Expr                       // must be an `Op` expression
+
+BlockRef      ::= '^' Identifier             // reference to a labeled block
+
+RewriteStmt   ::= 'take_region' Expr 'before' Expr ';'
+                | 'move_block' Expr 'before' Expr ';'
+```
+
+Regions come after the operand list, the attribute dictionary, and the result
+list, in that order. A region written before `-> (...)` is an error.
+
+Every explicit block begins with `^`, mirroring MLIR's `^bb0(%arg0: i32):`
+syntax. Inside a region, a leading `^` selects explicit blocks; anything else
+is the shorthand form. A region cannot mix the two forms.
+
+Every statement inside a region or block body ends with `;`, like the
+statements of a `Pattern` body. Explicit `^bb: { ... }` blocks are not
+statements and take no `;`.
+
+`take_region`, `move_block`, and `before` are contextual keywords: they can
+still be used as ordinary identifiers elsewhere.
+
+#### Matching Semantics
+
+Region and block matching follows the same rule as the rest of an operation
+expression: anything that is not written is not constrained. Regions and
+blocks are positional, and the written list is a prefix: writing region N (or
+block N) requires it to exist, and says nothing about the regions (or blocks)
+after it.
+
+Written in a `match` section | Matches operations that
+---------------------------- | ---------------------------------------------
+`op<x>`                      | have any number of regions
+`op<x> { op<y>; }`           | have at least one region, whose entry block contains a `y`
+`op<x> {}`                   | have at least one region, and region 0 has no blocks
+`op<x> _ { op<y>; }`         | have at least two regions, and region 1's entry block contains a `y`
+`op<x> { ^: {} ^bb: { op<y>; } }` | have at least one region, with at least two blocks, and block 1 contains a `y`
+
+In more detail:
+
+*   **`_` is a placeholder.** It stands for one region and constrains nothing
+    about it, except that it exists. Use it to reach a later region.
+*   **`{}` is an empty region.** It matches a region with zero blocks. (Inside
+    an explicit block, `^: {}` is an empty statement list: the block exists
+    and no operations are required.)
+*   **Block bodies are existential.** The operations written in a block must
+    be present as direct children of that block (not nested deeper), but other
+    operations may be present too. This is consistent with how top-level PDL
+    matching works: patterns search for a matching subgraph, not an exact
+    graph.
+*   **Block arguments are positional.** Once an argument list is written, it
+    constrains the argument count, like an operand list. See
+    [Block Arguments](#block-arguments).
+
+#### Shorthand Form
+
+The simplest form wraps statements directly in `{ ... }`. This constrains the
+**entry block** of the region to contain the given operations. The number of
+blocks in the region and the number of arguments of the entry block are not
+constrained, and other operations may be present:
+
+```pdll
+// Match an operation whose first region's entry block contains a
+// `my_dialect.inner` operation.
+Pattern MatchInnerOp {
+  erase op<my_dialect.outer> {
+    op<my_dialect.inner>;
+  };
+}
+```
+
+Only the entry block is checked: an operation in a later block of the region
+does not satisfy the shorthand. Use [explicit blocks](#explicit-blocks-with-)
+to match other blocks.
+
+#### Multiple Regions
+
+Multiple regions are specified as consecutive region expressions after the
+operation:
+
+```pdll
+// Match an operation whose then-region contains a `my_dialect.then_op` and
+// whose else-region contains a `my_dialect.else_op`.
+Pattern MatchIfElse {
+  erase op<scf.if>
+    { op<my_dialect.then_op>; }     // "then" region
+    { op<my_dialect.else_op>; };    // "else" region
+}
+```
+
+`_` and `{}` make it possible to skip a region or to require that it is
+empty. For example, `scf.if` always has two regions; the else-region has no
+blocks when there is no else branch:
+
+```pdll
+// The then-region contains a `my_dialect.a`; the else-region is not
+// constrained.
+Pattern ThenHasA => erase op<scf.if> { op<my_dialect.a>; };
+
+// The else-region contains a `my_dialect.a`; the then-region is not
+// constrained.
+Pattern ElseHasA => erase op<scf.if> _ { op<my_dialect.a>; };
+
+// There is no else branch.
+Pattern NoElse => erase op<scf.if> _ {};
+
+// The then-region contains a `my_dialect.a`, and there is no else branch.
+Pattern ThenHasANoElse => erase op<scf.if> { op<my_dialect.a>; } {};
+```
+
+#### Explicit Blocks with `^`
+
+For finer control, blocks can be explicitly specified using the `^`
+introducer. The first explicit block is the entry block, the second is block
+1, and so on:
+
+```pdll
+// Match a region with at least two blocks: the entry block contains a
+// `my_dialect.entry`, and the second block contains a `my_dialect.exit`.
+Pattern MatchMultiBlock {
+  erase op<my_dialect.branch> {
+    ^: { op<my_dialect.entry>; }
+    ^bb: { op<my_dialect.exit>; }
+  };
+}
+```
+
+#### Block Arguments
+
+Block arguments are PDLL variables. They are bound and constrained using the
+standard variable syntax, and can be used anywhere in the pattern, including
+the rewrite. Whether parentheses are written controls how the argument count
+is matched:
+
+Block header                     | Argument count       | `pdl.block` count
+-------------------------------- | -------------------- | ---------------------
+`^: { ... }`, `^bb: { ... }`     | any                  | (none)
+`^(): { ... }`, `^bb(): { ... }` | exactly zero         | `args(0)`
+`^(a: Value, b: Value): { ... }` | exactly two          | `args(2)`
+`^(a: Value, rest: ValueRange): { ... }` | at least one | `args(at_least 1)`
+
+The last column shows the argument count constraint of the generated
+`pdl.block` operation.
+
+```pdll
+// Match a loop whose body has exactly two arguments, and adds them.
+Pattern MatchInductionVar {
+  let forOp = op<my_dialect.for> {
+    ^(iv: Value, iterArg: Value): {
+      op<my_dialect.addi>(iv, iterArg);
+    }
+  };
+  erase forOp;
+}
+```
+
+An argument can also constrain its type:
+
+```pdll
+// Match a region whose entry block has exactly one `i32` argument.
+Pattern MatchTypedBlockArg {
+  erase op<my_dialect.typed_region> {
+    ^(iv: Value<type<"i32">>): {
+      op<my_dialect.typed_use>(iv);
+    }
+  };
+}
+```
+
+#### Variadic Block Argument Capture
+
+A trailing `ValueRange` block argument captures all remaining block arguments
+as a range, analogous to operand `ValueRange` capture. This is useful when only
+the leading arguments have known roles. Only the **last** argument may be a
+`ValueRange`. With a trailing range, the argument count becomes a lower bound:
+the block below must have at least one argument. The range may be used like
+any other `ValueRange`, or left unused:
+
+```pdll
+// Match a loop whose body has at least one argument, and uses the first one.
+Pattern MatchForWithVarArgs {
+  erase op<my_dialect.for_var_args> {
+    ^(iv: Value, rest: ValueRange): {
+      op<my_dialect.custom_op>(iv);
+    }
+  };
+}
+```
+
+#### Block Labels
+
+A block can be labeled with `^name`. The label defines a variable of type
+`Block`, which is referenced as `^name`. It can be passed to constraints and
+rewrites, and used in [`move_block`](#move_block-statement):
+
+```pdll
+// Move the entry block of `my_dialect.source` to the front of the region of
+// `my_dialect.dest`.
+Pattern MoveEntryBlock {
+  let wrapper = op<my_dialect.wrapper> {
+    op<my_dialect.source> {
+      ^entry: { op<my_dialect.body>; }
+    };
+    op<my_dialect.dest> {
+      ^target: {}
+    };
+  };
+  rewrite wrapper with {
+    move_block ^entry before ^target;
+  };
+}
+```
+
+Native constraints and rewrites can take `Block` (and `Region`) arguments,
+which are passed as `::mlir::Block *` (and `::mlir::Region *`). In this
+example, `GetRegion` is a native constraint registered in C++ that returns
+region `index` of `op`:
+
+```pdll
+Constraint GetRegion(op: Op, index: Attr) -> Region;
+Constraint IsOnlyBlockOf(r: Region, b: Block) [{
+  return ::mlir::success(r->hasOneBlock() && &r->front() == b);
+}];
+
+// Match an operation whose first region has exactly one block.
+Pattern MatchOnlyBlock {
+  let root = op<my_dialect.only_block> {
+    ^body: { op<my_dialect.inner>; }
+  };
+  let region0: Region = GetRegion(root, attr<"0 : i32">);
+  IsOnlyBlockOf(region0, ^body);
+  erase root;
+}
+```
+
+#### Referencing Op Variables in a Block Body
+
+A block body statement must be an operation: an `op<...>` expression, an
+inline variable such as `term: Op<my_dialect.term>` or `_: Op<my_dialect.x>`,
+or a reference to an `Op` variable bound earlier in the same pattern to an
+operation expression. The latter makes it possible to describe operations
+separately and then place them:
+
+```pdll
+// Move the body of `my_dialect.source` into the empty region of its sibling
+// `my_dialect.dest`.
+Pattern MatchAndTakeRegion {
+  let src = op<my_dialect.source> {
+    op<my_dialect.payload>;
+  };
+  let dst = op<my_dialect.dest> {};
+  let wrapper = op<my_dialect.wrapper> {
+    src;
+    dst;
+  };
+  rewrite wrapper with {
+    take_region src before dst;
+  };
+}
+```
+
+The following are errors:
+
+*   An operation that is a child of more than one block.
+*   An operation that uses, directly or indirectly, a result of an operation
+    nested in its own regions.
+*   Constraint or rewrite arguments, or other values that are not operation
+    expressions, as block children.
+
+#### Nested Regions
+
+Regions can be nested naturally, as each region expression after an operation
+is a region of that operation:
+
+```pdll
+Pattern MatchNested {
+  erase op<my_dialect.pipeline> {
+    op<my_dialect.stage> {
+      op<my_dialect.compute>;
+    };
+  };
+}
+```
+
+#### Scope of Block Arguments and Labels
+
+Block argument names and block labels are visible in the whole pattern,
+including the rewrite, not only in their own region. This is what allows a
+rewrite to refer to `iv` or `^body`. As a consequence, two regions of the same
+pattern cannot both declare an argument or label with the same name:
+
+```pdll
+Pattern {
+  erase op<my_dialect.two_loops>
+    { ^(x: Value): { op<my_dialect.use>(x); } }
+    { ^(x: Value): { op<my_dialect.use>(x); } };  // error: `x` has already been defined
+}
+```
+
+The error points at the earlier definition and explains that block argument
+names and labels are scoped to the whole pattern. Use different names, such as
+`x0` and `x1`.
+
+#### Regions or Attributes
+
+Both a region and an attribute dictionary are written with `{`. A `{` is only
+ambiguous when it directly follows the operation name or its operand list,
+because attribute dictionaries come before `-> (...)` and regions come after
+it. In that position, PDLL decides by syntax alone:
+
+*   `{ name }`, `{ name, ... }`, `{ name = ... }`, and `{ "name" ... }` are
+    attribute dictionaries. `{ name }` is the
+    [unit attribute](#attributes) `name`.
+*   Anything else is a region: `{ name; }`, `{ op<b>; }`, `{ _: Op; }`,
+    `{ ^... }`, and `{}`.
+*   After `-> (...)`, `{` is always a region.
+
+Text after `op<a>`               | Parsed as
+-------------------------------- | -----------------------------------------
+`{ inner }`                      | unit attribute `inner` (an error if `inner` is an `Op` variable, see below)
+`{ inner; }`                     | region whose entry block contains `inner`
+`{ op<b>; }`, `{ _: Op<b>; }`    | region
+`{}`                             | empty region
+`{value = attr<"1">} { op<b>; }` | attribute dictionary, then a region
+`-> (t: Type) { inner; }`        | result list, then a region
+
+Since the meaning never depends on which names are in scope, a unit attribute
+whose name is also an `Op` variable in scope is reported as an error. The
+diagnostic suggests `{ inner; }` for a region, or `{inner = attr<"unit">}` for
+a unit attribute.
+
+```pdll
+// The attribute dictionary comes first, then the region.
+Pattern MatchAttrThenRegion {
+  erase op<my_dialect.attr_then_region> {value = attr<"1 : i32">} {
+    op<my_dialect.attr_then_region_body>;
+  };
+}
+
+// After the result list, `{` always starts a region.
+Pattern MatchResultsThenRegion {
+  let inner = op<my_dialect.results_then_region_body>;
+  erase op<my_dialect.results_then_region> -> (t: Type) { inner; };
+}
+```
+
+#### Regions in Rewrites
+
+In a `rewrite` section, an operation is created with as many regions as region
+expressions are written, and each must be `{}`: `op<my_dialect.w>(...) {}`
+creates the operation with one empty region, and `{} {}` with two. Without any
+region expressions, the operation is created with no regions, just as an
+elided operand list creates no operands. A non-empty region body, or `_`, on an
+operation created in a rewrite is an error.
+
+Region 0 of the new operation can then be filled with
+[`take_region`](#take_region-statement). A common case is wrapping the body of
+an operation in a new operation:
+
+```pdll
+// Move the body of `my_dialect.old` into a new `my_dialect.wrapper`.
+Pattern WrapBody {
+  let old = op<my_dialect.old>;
+  rewrite old with {
+    let wrapper = op<my_dialect.wrapper> -> () {};
+    take_region old before wrapper;
+    erase old;
+  };
+}
+```
+
+`take_region old` reads region 0 of `old`, so this pattern only matches
+`my_dialect.old` operations that have at least one region. (`-> ()` states
+that the new operation has no results; for an operation whose ODS definition
+is included, it can be left out.)
+
+Other regions are reached through `Region` values. The source of a
+`take_region` must come from the `match` section, for example from a native
+constraint (here `GetRegion`, registered in C++, see
+[Block Labels](#block-labels)). The destination must be a matched region or
+region 0 of an operation created in the rewrite; other regions of a new
+operation can be filled by a native rewrite:
+
+```pdll
+Constraint GetRegion(op: Op, index: Attr) -> Region;
+Rewrite TakeIntoSecondRegion(src: Region, dest: Op) [{
+  rewriter.inlineRegionBefore(*src, dest->getRegion(1),
+                              dest->getRegion(1).begin());
+}];
+
+// Move both regions of `my_dialect.if` into a new two-region operation.
+Pattern SplitRegions {
+  let ifOp = op<my_dialect.if> _ _;   // at least two regions
+  let elseRegion: Region = GetRegion(ifOp, attr<"1 : i32">);
+  rewrite ifOp with {
+    let pair = op<my_dialect.pair> -> () {} {};
+    take_region ifOp before pair;
+    TakeIntoSecondRegion(elseRegion, pair);
+    erase ifOp;
+  };
+}
+```
+
+#### End-to-End Examples
+
+The following examples show the input IR and the result of applying some of
+the patterns above (with `mlir-opt -test-pdll-pass`, where they are tested).
+
+`WrapBody` from [Regions in Rewrites](#regions-in-rewrites):
+
+```mlir
+// Input:
+"my_dialect.old"() ({
+  "my_dialect.wrapped"() : () -> ()
+}) : () -> ()
+
+// Output:
+"my_dialect.wrapper"() ({
+  "my_dialect.wrapped"() : () -> ()
+}) : () -> ()
+```
+
+`NoElse` from [Multiple Regions](#multiple-regions) erases the first `scf.if`,
+which has no else branch, and keeps the second:
+
+```mlir
+// Input:
+"scf.if"(%cond) ({
+  "my_dialect.a"() : () -> ()
+  "scf.yield"() : () -> ()
+}, {
+}) : (i1) -> ()
+"scf.if"(%cond) ({
+  "my_dialect.a"() : () -> ()
+  "scf.yield"() : () -> ()
+}, {
+  "my_dialect.b"() : () -> ()
+  "scf.yield"() : () -> ()
+}) : (i1) -> ()
+
+// Output:
+"scf.if"(%cond) ({
+  "my_dialect.a"() : () -> ()
+  "scf.yield"() : () -> ()
+}, {
+  "my_dialect.b"() : () -> ()
+  "scf.yield"() : () -> ()
+}) : (i1) -> ()
+```
+
+`InlineWithTerminatorRewrite` from [`move_block`](#move_block-statement). The
+moved block is placed before the empty `^target` block, which is then
+unreachable and is removed by the greedy pattern driver's region
+simplification:
+
+```mlir
+// Input:
+"my_dialect.wrapper"() ({
+  "my_dialect.source"() ({
+  ^bb0(%arg0: i32):
+    "my_dialect.work"() : () -> ()
+    "my_dialect.old_terminator"() : () -> ()
+  }) : () -> ()
+  "my_dialect.dest"() ({
+  ^bb0:
+  }) : () -> ()
+}) : () -> ()
+
+// Output:
+"my_dialect.wrapper"() ({
+  "my_dialect.source"() ({
+  }) : () -> ()
+  "my_dialect.dest"() ({
+  ^bb0(%arg0: i32):
+    "my_dialect.work"() : () -> ()
+    "my_dialect.new_terminator"(%arg0) : (i32) -> ()
+  }) : () -> ()
+}) : () -> ()
+```
+
+#### Common Region and Block Idioms
+
+The following table summarizes how common region and block transformations in
+LLVM and MLIR map to PDLL constructs:
+
+Category | C++ Idiom / Example | PDLL Support | Implementation Guide
+-------- | ------------------- | ------------ | --------------------
+**Region Body Transfer** | `rewriter.inlineRegionBefore(src, dst, dst.begin())` / `takeBody` | **Yes** | `take_region src before dest;`, into a matched region or into a new `op<...> {}`.
+**Block Transfer** | `rewriter.moveBlockBefore(block, dest)` | **Yes** | Label the blocks with `^name` and use `move_block ^src before ^dest;`.
+**Special Inliners** | Handling terminators during inlining | **Yes** | `move_block` keeps operation handles valid; `replace term with op<...>` then creates the new terminator in place of the old one.
+**Block Structure** | `region.hasOneBlock()`, exact block or region counts | **Partial** | `{}` matches an empty region; other exact counts need a native constraint (see [Limitations](#limitations)).
+**Branch / Case Analysis** | Accessing blocks in specific regions | **Yes** | Use `_` to skip regions and `^` blocks to reach later blocks, e.g. `op<scf.if> _ { ... }`.
+**Control Flow Lowering** | Lowering `scf.for` / `scf.if` to branches | **C++ Fallback** | Creating blocks, and remapping block arguments, requires a native rewrite.
+
+**Summary:** Structural matching, whole-body transfer, and moving existing
+blocks are supported in PDLL. Creating blocks, and more complex control flow
+graph construction, require native C++ rewrites.
+
+#### Limitations
+
+*   **No block creation in rewrites.** A rewrite can create operations with
+    empty regions, but not blocks. `move_block` into an operation created in
+    the rewrite is an error, since it has no blocks.
+*   **No exact region or block counts.** Region and block lists are prefixes.
+    The only exact count is `{}`, an empty region. Use a native constraint for
+    anything else, such as `hasOneBlock()`:
+
+    ```pdll
+    Constraint HasOneBlock(op: Op) [{
+      return ::mlir::success(op->getNumRegions() == 1 &&
+                             op->getRegion(0).hasOneBlock());
+    }];
+
+    Pattern MatchSingleBlockOp {
+      let root = op<my_dialect.single_block> { op<my_dialect.body>; };
+      HasOneBlock(root);
+      erase root;
+    }
+    ```
+
+*   **The shorthand only checks the entry block.** `{ op<y>; }` does not
+    match a `y` in a later block.
+*   **Only region 0 of a new operation can be filled in PDLL.** `{} {}`
+    creates two regions, but `take_region` can only target region 0 of an
+    operation created in the rewrite. Fill other regions with a native
+    rewrite (see `SplitRegions` in [Regions in Rewrites](#regions-in-rewrites)).
+*   **`Op` operands mean region 0 or its entry block.** `take_region` and
+    `move_block` operands of type `Op` refer to region 0, or the entry block
+    of region 0. Other regions and blocks need a `Region` value from a native
+    constraint or rewrite, or a `^label`.
+*   **Insertion points.** Operations created in a rewrite are inserted before
+    the root, except those created as part of a `replace`, which are inserted
+    in place of the replaced operation (see
+    [`replace` statement](#replace-statement)). There is no general way to
+    choose where a new operation is inserted.
+*   **Block argument names and labels are pattern-wide.** See
+    [Scope of Block Arguments and Labels](#scope-of-block-arguments-and-labels).
+*   **No syntax to name a region.** `Region` values come only from native
+    constraints, native rewrites, or `Constraint` / `Rewrite` arguments.
+
 ### Type Expression
 
 A type expression represents a literal MLIR type. It allows for statically
@@ -907,6 +1472,22 @@ let attr: Attr<attrType>;
 let constant = op<arith.constant> {value = attr};
 ```
 
+*   `Block`
+
+A single entity constraint that corresponds to an `mlir::Block *`. `Block`
+values come from [block labels](#block-labels) (`^name`), from native
+constraints or rewrites that return a `Block`, or from `Constraint` and
+`Rewrite` arguments. A `Block` variable cannot be declared without an
+initializer.
+
+```pdll
+// `^body` has type `Block`.
+let root = op<my_dialect.only_block> {
+  ^body: { op<my_dialect.inner>; }
+};
+IsOnlyBlockOf(region0, ^body);
+```
+
 *   `Op` (`<` op-name `>`)?
 
 A single entity constraint that corresponds to an `mlir::Operation *`.
@@ -919,6 +1500,22 @@ let root = op<my_dialect.foo>(inputOp);
 // Match only when the input is from another `my_dialect.foo` operation.
 let inputOp: Op<my_dialect.foo>;
 let root = op<my_dialect.foo>(inputOp);
+```
+
+*   `Region`
+
+A single entity constraint that corresponds to an `mlir::Region *`. There is
+no syntax to name a region of an operation in PDLL; `Region` values come from
+native constraints or rewrites that return a `Region`, or from `Constraint` and
+`Rewrite` arguments. A `Region` variable cannot be declared without an
+initializer. `take_region` also accepts an `Op` directly, meaning its region 0.
+
+```pdll
+// `GetRegion` is a native constraint registered in C++, see
+// [Block Labels](#block-labels).
+Constraint GetRegion(op: Op, index: Attr) -> Region;
+
+let region0: Region = GetRegion(root, attr<"0 : i32">);
 ```
 
 *   `Type`
@@ -1186,13 +1783,15 @@ MLIR type of the [constraint](#constraints) used. Below is a detailed descriptio
 of how the mapped type of a variable is determined for the various different types of
 constraints.
 
-* Attr, Op, Type, TypeRange, Value, ValueRange:
+* Attr, Block, Op, Region, Type, TypeRange, Value, ValueRange:
 
 These are all core constraints, and are mapped directly to the MLIR equivalent
 (that their names suggest), namely:
 
   * `Attr`       -> "::mlir::Attribute"
+  * `Block`      -> "::mlir::Block *"
   * `Op`         -> "::mlir::Operation *"
+  * `Region`     -> "::mlir::Region *"
   * `Type`       -> "::mlir::Type"
   * `TypeRange`  -> "::mlir::TypeRange"
   * `Value`      -> "::mlir::Value"
@@ -1336,6 +1935,30 @@ In these cases, the result types of replacement operation may be elided. Note th
 other components aside from the result types will be inferred from the input operation
 during the replacement.
 
+Operations created as part of a `replace X with ...` statement, including
+nested operations such as `op<a>(op<b>)` and those in a value list, are
+inserted immediately before `X`. When `X` is the root of the pattern, this is
+the same position as every other operation created in the rewrite (before the
+root). When `X` is another operation, for example a terminator in a nested
+block, the new operations are created in the same block as `X`, so they can
+replace it in place (see the `InlineWithTerminatorRewrite` example in
+[`move_block`](#move_block-statement)).
+
+Because of this, the operands of the new operations must dominate `X`. Using an
+operation created elsewhere in the rewrite is a compile error, as it is
+inserted before the root instead:
+
+```pdll
+Pattern {
+  let term = op<my_dialect.term>;
+  let root = op<my_dialect.root> { term; };
+  rewrite root with {
+    let n = op<my_dialect.b>;
+    replace term with op<my_dialect.a>(n);  // error: `n` may not dominate `term`
+  };
+}
+```
+
 ##### `rewrite` statement
 
 ```pdll
@@ -1355,6 +1978,113 @@ of nested rewriters. The root operation is not implicitly erased or replaced,
 and any transformations to it must be expressed within the nested rewrite block.
 The inner body may contain any number of other rewrite statements, variables, or
 expressions.
+
+##### `take_region` statement
+
+```pdll
+// Move the body of `my_dialect.source` into the empty region of the
+// `my_dialect.dest` operation that uses its result.
+Pattern TakeRegionIntoUser {
+  let src = op<my_dialect.source> -> (type<"i32">);
+  let dest = op<my_dialect.dest>(src.0) {};
+  rewrite src with {
+    take_region src before dest;
+  };
+}
+```
+
+The `take_region` statement moves all blocks of the source region to the start
+of the destination region, leaving the source region empty. This corresponds to
+`PatternRewriter::inlineRegionBefore(*source, *dest, dest->begin())` (or
+`Region::takeBody` when the destination region is empty).
+
+Each operand is either a `Region` or an `Op`. An `Op` operand means region 0 of
+that operation:
+
+*   For an operation from the `match` section, region 0 is looked up while
+    matching, so the pattern does not match operations without a region.
+*   For an operation created in the rewrite, it is region 0 created with
+    `op<...> {}` (see [Regions in Rewrites](#regions-in-rewrites)). Such an
+    operation can only be the destination: it is an error to use it as the
+    source, or as the destination when it is created without regions.
+
+To move another region, use a `Region` value from the `match` section, for
+example from a native constraint that returns a `Region` (see the
+`SplitRegions` example in [Regions in Rewrites](#regions-in-rewrites)). Moving a region into a region
+nested inside it fails the rewrite.
+
+##### `move_block` statement
+
+```pdll
+// Move the entry block of `my_dialect.source` to the front of the region of
+// the `my_dialect.dest` operation that uses its result.
+Pattern MoveBlockIntoUser {
+  let src = op<my_dialect.source> -> (type<"i32">);
+  let dest = op<my_dialect.dest>(src.0);
+  rewrite src with {
+    move_block src before dest;
+  };
+}
+```
+
+The `move_block` statement moves a source block before a destination block,
+corresponding to `PatternRewriter::moveBlockBefore`. Each operand is a `Block`,
+a `Region`, or an `Op`. A `Region` operand from the `match` section means its
+entry block, and an `Op` operand from the `match` section means the entry block
+of its region 0; both are looked up while matching: in the example, the pattern
+does not match unless both `src` and `dest` have an entry block. An operation
+created in the rewrite has no blocks, so using it in `move_block` is an error.
+Moving a block into a region nested inside it fails the rewrite.
+
+Labeled blocks from the `match` section can also be referenced directly:
+
+```pdll
+Pattern MoveLabeledBlock {
+  let outer = op<my_dialect.outer> -> (type<"i32">) {
+    ^body: {
+      op<my_dialect.inner>;
+    }
+  };
+  let dest = op<my_dialect.dest>(outer.0);
+  rewrite outer with {
+    move_block ^body before dest;
+  };
+}
+```
+
+`move_block` keeps operation handles valid (it relinks the block in MLIR's
+intrusive list), so a terminator matched in the source block can still be
+replaced after the move. Since operations created by `replace` are inserted in
+place of the replaced operation (see [`replace` statement](#replace-statement)),
+the new terminator ends up in the moved block:
+
+```pdll
+Pattern InlineWithTerminatorRewrite {
+  let wrapper = op<my_dialect.wrapper> {
+    op<my_dialect.source> {
+      ^body(iv: Value): {
+        op<my_dialect.work>;
+        term: Op<my_dialect.old_terminator>;
+      }
+    };
+    op<my_dialect.dest> {
+      ^target(): {}
+    };
+  };
+  rewrite wrapper with {
+    move_block ^body before ^target;
+    // `term` still refers to the same operation, which is now in the region
+    // of `my_dialect.dest`. The new terminator is created in its place, and
+    // can use the block argument `iv`.
+    replace term with op<my_dialect.new_terminator>(iv);
+  };
+}
+```
+
+This covers common inlining scenarios where the terminator of the inlined block
+must be adapted to the destination's control-flow convention (e.g., replacing
+`my_dialect.old_terminator` with `scf.yield`) without requiring a C++ fallback.
+See [End-to-End Examples](#end-to-end-examples) for its input and output.
 
 #### Defining Rewriters in PDLL
 

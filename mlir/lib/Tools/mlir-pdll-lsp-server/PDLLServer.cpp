@@ -583,7 +583,9 @@ PDLDocument::buildHoverForCoreConstraint(const ast::CoreConstraintDecl *decl,
         .Case([&](const ast::ValueConstraintDecl *) { hoverOS << "Value"; })
         .Case([&](const ast::ValueRangeConstraintDecl *) {
           hoverOS << "ValueRange";
-        });
+        })
+        .Case([&](const ast::RegionConstraintDecl *) { hoverOS << "Region"; })
+        .Case([&](const ast::BlockConstraintDecl *) { hoverOS << "Block"; });
     hoverOS << "`\n";
   }
   return hover;
@@ -814,6 +816,8 @@ public:
       addCoreConstraint("ValueRange", "mlir::ValueRange");
       addCoreConstraint("Type", "mlir::Type");
       addCoreConstraint("TypeRange", "mlir::TypeRange");
+      addCoreConstraint("Region", "mlir::Region *");
+      addCoreConstraint("Block", "mlir::Block *");
     }
     if (allowInlineTypeConstraints) {
       /// Attr<Type>.
@@ -871,6 +875,29 @@ public:
 
       scope = scope->getParentScope();
     }
+  }
+
+  void codeCompleteRegionBody(const ast::DeclScope *scope) final {
+    // Offer an operation expression, and the `Op` variables in scope that may
+    // be nested in the region.
+    llvm::lsp::CompletionItem opItem;
+    opItem.label = "op<>";
+    opItem.kind = llvm::lsp::CompletionItemKind::Snippet;
+    opItem.detail = "operation expression";
+    opItem.insertText = "op<$1>$0;";
+    opItem.insertTextFormat = llvm::lsp::InsertTextFormat::Snippet;
+    opItem.sortText = "0";
+    completionList.items.emplace_back(opItem);
+
+    addVariableCompletions(scope, [](const ast::VariableDecl *varDecl) {
+      return isa<ast::OperationType>(varDecl->getType());
+    });
+  }
+
+  void codeCompleteBlockLabel(const ast::DeclScope *scope) final {
+    addVariableCompletions(scope, [](const ast::VariableDecl *varDecl) {
+      return isa<ast::BlockType>(varDecl->getType());
+    });
   }
 
   void codeCompleteDialectName() final {
@@ -988,6 +1015,36 @@ public:
   }
 
 private:
+  /// Add completion items for the variables within `scope` and its parents
+  /// that satisfy `filterFn`, sorted by name.
+  void addVariableCompletions(
+      const ast::DeclScope *scope,
+      function_ref<bool(const ast::VariableDecl *)> filterFn) {
+    SmallVector<const ast::VariableDecl *> varDecls;
+    llvm::StringSet<> seenNames;
+    for (; scope; scope = scope->getParentScope()) {
+      for (const ast::Decl *decl : scope->getDecls()) {
+        const auto *varDecl = dyn_cast<ast::VariableDecl>(decl);
+        if (varDecl && filterFn(varDecl) &&
+            seenNames.insert(varDecl->getName().getName()).second)
+          varDecls.push_back(varDecl);
+      }
+    }
+    llvm::sort(varDecls,
+               [](const ast::VariableDecl *lhs, const ast::VariableDecl *rhs) {
+                 return lhs->getName().getName() < rhs->getName().getName();
+               });
+    for (const ast::VariableDecl *varDecl : varDecls) {
+      llvm::lsp::CompletionItem item;
+      item.label = varDecl->getName().getName().str();
+      item.kind = llvm::lsp::CompletionItemKind::Variable;
+      item.sortText = "1_" + item.label;
+      llvm::raw_string_ostream detailOS(item.detail);
+      detailOS << varDecl->getType();
+      completionList.items.emplace_back(item);
+    }
+  }
+
   llvm::SourceMgr &sourceMgr;
   llvm::lsp::CompletionList &completionList;
   ods::Context &odsContext;
@@ -1233,6 +1290,9 @@ void PDLDocument::getInlayHintsFor(
     // the type of the variable is easily inferred by the expression operation
     // name.
     if (isa<ast::OperationExpr>(expr))
+      return;
+    // Don't add hints for block labels, which are always of `Block` type.
+    if (isa<ast::BlockExpr>(expr))
       return;
   }
 
