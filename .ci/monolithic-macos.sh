@@ -37,10 +37,8 @@ xcrun cmake -G Ninja \
 
 start-group "ninja"
 
-if [[ -n "${targets}" ]]; then
-  ninja -C "${BUILD_DIR}" ${targets} 2>&1 | tee ninja.log
-  cp ${BUILD_DIR}/.ninja_log ninja.ninja_log
-fi
+ninja -C "${BUILD_DIR}" ${targets} 2>&1 | tee ninja.log
+cp ${BUILD_DIR}/.ninja_log ninja.ninja_log
 
 if [[ -n "${runtime_targets}" ]]; then
   start-group "ninja Runtimes"
