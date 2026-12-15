@@ -160,17 +160,17 @@ template <typename AddressSpaceView>
 using Allocator64DenseASVT = SizeClassAllocator64<AP64Dense<AddressSpaceView>>;
 using Allocator64Dense = Allocator64DenseASVT<LocalAddressSpaceView>;
 
-#elif defined(__mips64)
+#  elif SANITIZER_MIPS64
 static const u64 kAddressSpaceSize = 1ULL << 40;
-#elif defined(__aarch64__)
+#  elif defined(__aarch64__)
 static const u64 kAddressSpaceSize = 1ULL << 39;
-#elif defined(__s390x__)
+#  elif defined(__s390x__)
 static const u64 kAddressSpaceSize = 1ULL << 53;
-#elif defined(__s390__)
+#  elif defined(__s390__)
 static const u64 kAddressSpaceSize = 1ULL << 31;
-#else
+#  else
 static const u64 kAddressSpaceSize = 1ULL << 32;
-#endif
+#  endif
 
 static const uptr kRegionSizeLog = FIRST_32_SECOND_64(20, 24);
 

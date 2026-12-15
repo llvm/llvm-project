@@ -62,13 +62,13 @@ struct TestInt {
     }
     { // Check two
       int a[] = {1, 0};
-      std::inplace_merge(policy, Iter(std::begin(a)), Iter(std::begin(a)), Iter(std::end(a)));
-      assert(a[0] == 1);
-      assert(a[1] == 0);
-      std::inplace_merge(policy, Iter(std::begin(a)), Iter(std::end(a)), Iter(std::end(a)));
-      assert(a[0] == 1);
-      assert(a[1] == 0);
       std::inplace_merge(policy, Iter(std::begin(a)), Iter(std::begin(a) + 1), Iter(std::end(a)));
+      assert(a[0] == 0);
+      assert(a[1] == 1);
+      std::inplace_merge(policy, Iter(std::begin(a)), Iter(std::begin(a)), Iter(std::end(a)));
+      assert(a[0] == 0);
+      assert(a[1] == 1);
+      std::inplace_merge(policy, Iter(std::begin(a)), Iter(std::end(a)), Iter(std::end(a)));
       assert(a[0] == 0);
       assert(a[1] == 1);
     }

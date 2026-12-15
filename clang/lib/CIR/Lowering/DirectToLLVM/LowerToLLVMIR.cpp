@@ -75,6 +75,24 @@ public:
 };
 } // namespace
 
+/// The "Code Model" module flag holds an llvm::CodeModel::Model value, as
+/// written by llvm::Module::setCodeModel.
+static llvm::CodeModel::Model convertCodeModelToLLVMIR(cir::CodeModel model) {
+  switch (model) {
+  case cir::CodeModel::Tiny:
+    return llvm::CodeModel::Tiny;
+  case cir::CodeModel::Small:
+    return llvm::CodeModel::Small;
+  case cir::CodeModel::Kernel:
+    return llvm::CodeModel::Kernel;
+  case cir::CodeModel::Medium:
+    return llvm::CodeModel::Medium;
+  case cir::CodeModel::Large:
+    return llvm::CodeModel::Large;
+  }
+  llvm_unreachable("Unknown CIR code model");
+}
+
 /// Implementation of the dialect interface that converts CIR attributes to LLVM
 /// IR metadata.
 class CIRDialectLLVMIRTranslationInterface
@@ -351,6 +369,20 @@ private:
                                   static_cast<uint32_t>(intAttr.getInt()));
       }
     }
+    if (attribute.getName() == cir::CIRDialect::getCodeModelAttrName()) {
+      if (auto codeModel =
+              mlir::dyn_cast<cir::CodeModelAttr>(attribute.getValue()))
+        llvmModule->setCodeModel(
+            convertCodeModelToLLVMIR(codeModel.getValue()));
+    }
+
+    if (attribute.getName() ==
+        cir::CIRDialect::getLargeDataThresholdAttrName()) {
+      if (auto intAttr =
+              mlir::dyn_cast<mlir::IntegerAttr>(attribute.getValue()))
+        llvmModule->setLargeDataThreshold(intAttr.getValue().getZExtValue());
+    }
+
     if (attribute.getName() ==
         cir::CIRDialect::getS390xVisibleVectorABIAttrName())
       llvmModule->addModuleFlag(llvm::Module::Warning,

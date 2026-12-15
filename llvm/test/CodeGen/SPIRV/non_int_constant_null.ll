@@ -10,10 +10,10 @@
 ; CHECK: %[[#INT8:]] = OpTypeInt 8 0
 ; CHECK: %[[#INT32:]] = OpTypeInt 32 0
 ; CHECK: %[[#ONE:]] = OpConstant %[[#INT32]] 1
-; CHECK: %[[#ARR_INT8:]] = OpTypeArray %[[#INT8]] %7
+; CHECK: %[[#ARR_INT8:]] = OpTypeArray %[[#INT8]] %[[#ONE]]
 ; CHECK: %[[#ARR_INT8_PTR:]] = OpTypePointer CrossWorkgroup %[[#ARR_INT8]]
 ; CHECK: %[[#ARR_INT8_ZERO:]] = OpConstantNull %[[#ARR_INT8]]
-; CHECK: %13 = OpVariable %[[#ARR_INT8_PTR]] CrossWorkgroup %[[#ARR_INT8_ZERO]]
+; CHECK: %[[#A]] = OpVariable %[[#ARR_INT8_PTR]] CrossWorkgroup %[[#ARR_INT8_ZERO]]
 ; CHECK: %[[#FOO]] = OpFunction
 ; CHECK: = OpLabel
 ; CHECK: OpReturn

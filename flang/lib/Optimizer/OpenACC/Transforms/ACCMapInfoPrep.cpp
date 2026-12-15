@@ -67,12 +67,8 @@
 #include "mlir/IR/SymbolTable.h"
 #include "mlir/Pass/Pass.h"
 
-namespace fir {
-namespace acc {
 #define GEN_PASS_DEF_ACCMAPINFOPREP
 #include "flang/Optimizer/OpenACC/Passes.h.inc"
-} // namespace acc
-} // namespace fir
 
 using namespace mlir;
 
