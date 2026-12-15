@@ -678,23 +678,23 @@ public:
   ///
   /// Constraints of `this` that are implied by `context` together with the
   /// remaining constraints of `this` are removed, and the remaining constraints
-  /// may be rewritten using the equalities of `context`. The result has at
-  /// most as many constraints as `this`, except that the constraints defining
-  /// a division (local variable) that is still used in the result are restored
-  /// if they were removed, so that the local keeps its meaning. The result
-  /// never has more local variables than `this`, and it does not involve any
-  /// variable that `this` does not involve; in particular, local variables of
-  /// `context` are never introduced into `this`.
+  /// may be rewritten using the equalities of `context`. Constraints defining a
+  /// division (local variable) that is still used in the result are restored if
+  /// they were removed, so that the local keeps its meaning. The result has at
+  /// most as many constraints and at most as many local variables as `this`,
+  /// and it does not involve any variable that `this` does not involve; in
+  /// particular, local variables of `context` are never introduced into `this`.
   ///
   /// If `context` is obviously empty (see `isObviouslyEmpty`), `this` becomes
   /// the universe. Otherwise, if `context` has no constraints (the universe),
   /// `removeRedundantConstraints` is applied (rational redundancy with GCD
   /// tightening) and unused local variables are removed. For a non-trivial
   /// context, if the intersection of `this` and `context` is found to be empty
-  /// rationally (including when `context` itself turns out to be rationally
-  /// empty), `this` becomes empty. Constraints are removed using rational
-  /// reasoning (Simplex), GCD tightening and Gaussian elimination, so some
-  /// constraints that are only redundant over the integers may be kept.
+  /// (via Gaussian elimination, GCD tightening, merging duplicate divisions, or
+  /// Simplex—including when `context` itself turns out to be empty), `this`
+  /// becomes empty. Constraints are removed using rational reasoning (Simplex),
+  /// GCD tightening and Gaussian elimination, so some constraints that are only
+  /// redundant over the integers may be kept.
   ///
   /// The spaces of `this` and `context` must be compatible; their local
   /// variables are aligned internally and may differ.
@@ -1006,7 +1006,7 @@ protected:
   /// particular, locals) are eliminated in favor of earlier ones.
   ///
   /// Constraints that become trivially true are removed; if `eqs` is found to
-  /// be inconsistent, `this` becomes empty.
+  /// be rationally inconsistent, `this` becomes empty.
   void reduceUsingEqualities(const IntegerRelation &eqs);
 
   /// Implementation detail of `gist`. Precondition: `ctx` has the same space

@@ -1967,3 +1967,94 @@ TEST(IntegerPolyhedronTest, gistCanonicalizesObviouslyEmptyAndUnusedLocals) {
                  universe(1), /*expectedNumConstraints=*/0);
   EXPECT_EQ(univGist.getNumLocalVars(), 0u);
 }
+
+TEST(IntegerPolyhedronTest,
+     gistContextEmptyAfterMergingDuplicateDivsYieldsEmpty) {
+  // Context has two duplicate divisions e0 = e1 = x floordiv 2 whose merge
+  // turns a constraint obviously invalid (-1 >= 0 or 2*e0 - 1 == 0).
+  PresburgerSpace space = PresburgerSpace::getSetSpace(/*numDims=*/1);
+  IntegerPolyhedron rel = parseIntegerPolyhedron("(x) : (x >= 0)");
+
+  {
+    IntegerPolyhedron ctx(space);
+    ctx.addLocalFloorDiv({1, 0}, 2);
+    ctx.addLocalFloorDiv({1, 0, 0}, 2);
+    ctx.addInequality({0, 1, -1, -1}); // e0 - e1 - 1 >= 0
+    expectGist(rel, ctx, empty(1), /*expectedNumConstraints=*/1);
+  }
+  {
+    IntegerPolyhedron ctx(space);
+    ctx.addLocalFloorDiv({1, 0}, 2);
+    ctx.addLocalFloorDiv({1, 0, 0}, 2);
+    ctx.addEquality({0, 1, 1, -1}); // e0 + e1 - 1 == 0
+    expectGist(rel, ctx, empty(1), /*expectedNumConstraints=*/1);
+  }
+}
+
+TEST(IntegerPolyhedronTest, gistContextEqualityRewritesDivisionDividend) {
+  // Substituting y == 0 rewrites (x + 2*y) floordiv 3 to x floordiv 3. The
+  // pre-reduction bounds must not be re-added.
+  IntegerPolyhedron gist1 =
+      expectGist("(x, y) : (((x + 2*y) floordiv 3) - 1 >= 0)",
+                 "(x, y) : (y == 0)", "(x, y) : ((x floordiv 3) - 1 >= 0)",
+                 /*expectedNumConstraints=*/3);
+  EXPECT_TRUE(isColumnZero(gist1, 1));
+
+  // Substituting x == y turns (x + y) floordiv 2 into e0 == x via GCD
+  // tightening. The pre-reduction bounds must not be re-added.
+  IntegerPolyhedron gist2 =
+      expectGist("(x, y) : (((x + y) floordiv 2) - 3 >= 0)",
+                 "(x, y) : (x - y == 0)", "(x, y) : (x - 3 >= 0)",
+                 /*expectedNumConstraints=*/3);
+  EXPECT_TRUE(isColumnZero(gist2, 1));
+}
+
+TEST(IntegerPolyhedronTest, gistContextEqualityEquatingLocalsDropsLocal) {
+  // e1 = x floordiv 3, e0 = e1 floordiv 2, e0 >= 1; context also has e1 == e0.
+  // Eliminating e1 leaves e0 = x floordiv 3 without resurrecting e1.
+  IntegerPolyhedron set = parseIntegerPolyhedron(
+      "(x, e0, e1) : (x - 3*e1 >= 0, -x + 3*e1 + 2 >= 0, "
+      "e1 - 2*e0 >= 0, -e1 + 2*e0 + 1 >= 0, e0 - 1 >= 0)");
+  set.convertToLocal(VarKind::SetDim, 1, 3);
+  IntegerPolyhedron ctx = parseIntegerPolyhedron(
+      "(x, e0, e1) : (x - 3*e1 >= 0, -x + 3*e1 + 2 >= 0, "
+      "e1 - 2*e0 >= 0, -e1 + 2*e0 + 1 >= 0, e1 - e0 == 0)");
+  ctx.convertToLocal(VarKind::SetDim, 1, 3);
+  IntegerPolyhedron gist = expectGist(set, ctx);
+  EXPECT_LE(gist.getNumLocalVars(), 1u);
+}
+
+TEST(IntegerPolyhedronTest, gistMergesUnnormalizedDivisionConstraints) {
+  // Set has unnormalized bounds for e0 = x floordiv 2 (2*x - 4*e0 >= 0,
+  // -2*x + 4*e0 + 2 >= 0); normalizing before mergeLocalVars allows merging
+  // with the normalized division in the context.
+  IntegerPolyhedron set(PresburgerSpace::getSetSpace(
+      /*numDims=*/1, /*numSymbols=*/0, /*numLocals=*/1));
+  set.addInequality({2, -4, 0});
+  set.addInequality({-2, 4, 2});
+  set.addEquality({1, -2, 0}); // x - 2*e0 == 0
+
+  IntegerPolyhedron ctx =
+      parseIntegerPolyhedron("(x) : (x - 2*(x floordiv 2) == 0)");
+  IntegerPolyhedron gist =
+      expectGist(set, ctx, universe(1), /*expectedNumConstraints=*/0);
+  EXPECT_EQ(gist.getNumLocalVars(), 0u);
+}
+
+TEST(IntegerPolyhedronTest,
+     gistPrefersDroppingLocalEqualityOverNonLocalEquality) {
+  // Set has non-local equality x == 0 before local-involving equality
+  // x + 2*e0 == 0. Context enforces e0 == 0 via inequalities (not an equality),
+  // so Simplex must decide which equality is redundant; it should drop the
+  // local-involving one and keep x == 0 without locals.
+  IntegerPolyhedron set = parseIntegerPolyhedron(
+      "(x, e0) : (x - 2*e0 >= 0, -x + 2*e0 + 1 >= 0, x == 0, x + 2*e0 == 0)");
+  set.convertToLocal(VarKind::SetDim, 1, 2);
+  IntegerPolyhedron ctx = parseIntegerPolyhedron(
+      "(x, e0) : (x - 2*e0 >= 0, -x + 2*e0 + 1 >= 0, e0 >= 0, -e0 >= 0)");
+  ctx.convertToLocal(VarKind::SetDim, 1, 2);
+  IntegerPolyhedron gist =
+      expectGist(set, ctx, parseIntegerPolyhedron("(x) : (x == 0)"),
+                 /*expectedNumConstraints=*/1);
+  EXPECT_EQ(gist.getNumLocalVars(), 0u);
+}

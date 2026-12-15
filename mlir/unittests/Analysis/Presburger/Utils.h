@@ -185,10 +185,9 @@ inline void expectGistInvariants(const IntegerRelation &set,
       << "with context " << context;
   EXPECT_LE(gist.getNumConstraints(), set.getNumConstraints());
   EXPECT_LE(gist.getNumLocalVars(), set.getNumLocalVars());
-  ASSERT_EQ(gist.getNumVars() - gist.getNumLocalVars(),
-            set.getNumVars() - set.getNumLocalVars());
-  for (unsigned col = 0, e = set.getNumVars() - set.getNumLocalVars(); col < e;
-       ++col) {
+  EXPECT_TRUE(gist.getSpace().isCompatible(set.getSpace()));
+  ASSERT_EQ(gist.getNumDimAndSymbolVars(), set.getNumDimAndSymbolVars());
+  for (unsigned col = 0, e = set.getNumDimAndSymbolVars(); col < e; ++col) {
     if (isColumnZero(set, col))
       EXPECT_TRUE(isColumnZero(gist, col))
           << "gist " << gist << "involves variable " << col

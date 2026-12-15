@@ -1501,13 +1501,22 @@ void IntegerRelation::gist(const IntegerRelation &context) {
   // Establish the preconditions of gistAligned: both relations use the same
   // columns, with locals that have the same division representation merged
   // and one-sided locals appended as zero columns (the caller's `context` is
-  // left untouched), and both are GCD-tightened and normalized.
+  // left untouched), and both are GCD-tightened and normalized. Tighten and
+  // normalize before merging so unnormalized division constraints match, and
+  // re-tighten `ctx` after merging in case duplicate locals inside `ctx` were
+  // combined into a tighter or contradictory constraint.
   IntegerRelation ctx = context;
-  mergeLocalVars(ctx);
   gcdTightenInequalities();
   normalizeConstraintsByGCD();
   ctx.gcdTightenInequalities();
   ctx.normalizeConstraintsByGCD();
+  mergeLocalVars(ctx);
+  ctx.gcdTightenInequalities();
+  ctx.normalizeConstraintsByGCD();
+  if (ctx.isObviouslyEmpty()) {
+    *this = getEmpty(getSpaceWithoutLocals());
+    return;
+  }
   gistAligned(ctx);
 
   // Drop the local variables that are no longer used, in particular those
@@ -1522,43 +1531,10 @@ void IntegerRelation::gistAligned(const IntegerRelation &ctx) {
   unsigned localOffset = getVarKindOffset(VarKind::Local);
   unsigned numLocals = getNumLocalVars();
 
-  // Remember the constraints that define the division representations of the
-  // locals. Unlike ISL, we do not store the definition of a division
-  // separately from the constraints, so if the defining constraints of a local
-  // that is still used in the result are removed, they are added back below,
-  // such that the local keeps its meaning.
-  struct DivDef {
-    /// The defining equality, or the lower bound if `isEq` is false.
-    SmallVector<DynamicAPInt, 8> first;
-    /// The upper bound if `isEq` is false.
-    SmallVector<DynamicAPInt, 8> second;
-    bool isEq = false;
-    bool exists = false;
-  };
-  SmallVector<DivDef, 4> divDefs(numLocals);
-  std::vector<MaybeLocalRepr> reprs(numLocals);
-  const DivisionRepr origDivs = getLocalReprs(&reprs);
-  for (unsigned i = 0; i < numLocals; ++i) {
-    DivDef &def = divDefs[i];
-    if (reprs[i].kind == ReprKind::Equality) {
-      ArrayRef<DynamicAPInt> eq = getEquality(reprs[i].repr.equalityIdx);
-      def.first.assign(eq.begin(), eq.end());
-      def.isEq = def.exists = true;
-    } else if (reprs[i].kind == ReprKind::Inequality) {
-      ArrayRef<DynamicAPInt> lb =
-          getInequality(reprs[i].repr.inequalityPair.lowerBoundIdx);
-      ArrayRef<DynamicAPInt> ub =
-          getInequality(reprs[i].repr.inequalityPair.upperBoundIdx);
-      def.first.assign(lb.begin(), lb.end());
-      def.second.assign(ub.begin(), ub.end());
-      def.exists = true;
-    }
-  }
-
   // Check whether the intersection of the affine hulls of `this` and `ctx`
   // (i.e., the combined equalities) is obviously empty, which may only become
   // apparent after Gaussian elimination.
-  {
+  if (getNumEqualities() + ctx.getNumEqualities() >= 2) {
     IntegerRelation combined(/*numReservedInequalities=*/0,
                              getNumEqualities() + ctx.getNumEqualities(),
                              getNumCols(), getSpace());
@@ -1592,24 +1568,66 @@ void IntegerRelation::gistAligned(const IntegerRelation &ctx) {
     *this = getEmpty(getSpace());
     return;
   }
+  if (getNumConstraints() == 0)
+    return;
+
+  // Remember the constraints that define the division representations of the
+  // locals (captured after `reduceUsingEqualities` so we record the reduced
+  // definitions rather than restoring pre-reduction constraints). Unlike ISL,
+  // we do not store the definition of a division separately from the
+  // constraints, so if the defining constraints of a local that is still used
+  // in the result are removed, they are added back below, such that the local
+  // keeps its meaning.
+  struct DivDef {
+    /// The defining equality, or the lower bound if `isEq` is false.
+    SmallVector<DynamicAPInt, 8> first;
+    /// The upper bound if `isEq` is false.
+    SmallVector<DynamicAPInt, 8> second;
+    bool isEq = false;
+    bool exists = false;
+  };
+  SmallVector<DivDef, 4> divDefs(numLocals);
+  DivisionRepr origDivs(getNumVars(), numLocals);
+  if (numLocals != 0) {
+    std::vector<MaybeLocalRepr> reprs(numLocals);
+    origDivs = getLocalReprs(&reprs);
+    for (unsigned i = 0; i < numLocals; ++i) {
+      DivDef &def = divDefs[i];
+      if (reprs[i].kind == ReprKind::Equality) {
+        ArrayRef<DynamicAPInt> eq = getEquality(reprs[i].repr.equalityIdx);
+        def.first.assign(eq.begin(), eq.end());
+        def.isEq = def.exists = true;
+      } else if (reprs[i].kind == ReprKind::Inequality) {
+        ArrayRef<DynamicAPInt> lb =
+            getInequality(reprs[i].repr.inequalityPair.lowerBoundIdx);
+        ArrayRef<DynamicAPInt> ub =
+            getInequality(reprs[i].repr.inequalityPair.upperBoundIdx);
+        def.first.assign(lb.begin(), lb.end());
+        def.second.assign(ub.begin(), ub.end());
+        def.exists = true;
+      }
+    }
+  }
 
   // Among mutually redundant constraints, `Simplex::detectRedundant` marks the
-  // ones that come first as redundant. Move the inequalities that involve
-  // locals to the front so that they are removed in favor of those that do
-  // not, as ISL does.
-  auto moveLocalInequalitiesFirst = [&]() {
+  // ones that come first as redundant. Move the constraints that involve locals
+  // to the front so that they are removed in favor of those that do not, as ISL
+  // does.
+  if (numLocals != 0) {
     unsigned front = 0;
-    for (unsigned i = 0, e = getNumInequalities(); i < e; ++i) {
+    for (unsigned i = 0, e = getNumInequalities(); i < e; ++i)
       if (!rangeIsZero(getInequality(i).slice(localOffset, numLocals)))
         inequalities.swapRows(i, front++);
-    }
-  };
+    front = 0;
+    for (unsigned i = 0, e = getNumEqualities(); i < e; ++i)
+      if (!rangeIsZero(getEquality(i).slice(localOffset, numLocals)))
+        equalities.swapRows(i, front++);
+  }
 
   // Add the constraints of `this` to the Simplex of the context. Only the
   // constraints of `this`, starting at `offset`, are checked for redundancy;
   // the context constraints are always respected.
   unsigned offset = simplex.getNumConstraints();
-  moveLocalInequalitiesFirst();
   simplex.intersectIntegerRelation(*this);
   if (simplex.isEmpty()) {
     *this = getEmpty(getSpace());
@@ -1619,6 +1637,9 @@ void IntegerRelation::gistAligned(const IntegerRelation &ctx) {
   // Remove the constraints of `this` that are redundant in the context.
   simplex.detectRedundant(offset);
   removeRedundantConstraintsFromSimplex(simplex, offset);
+
+  if (numLocals == 0)
+    return;
 
   // Add back the defining constraints of the locals that are still used but
   // have lost their original division representation (including when another
@@ -1644,11 +1665,12 @@ void IntegerRelation::gistAligned(const IntegerRelation &ctx) {
     const DivisionRepr divs = getLocalReprs();
     for (unsigned i = 0; i < numLocals; ++i) {
       const DivDef &def = divDefs[i];
+      if (!def.exists || readded[i] || isColZero(localOffset + i))
+        continue;
       bool hasSameRepr = divs.hasRepr(i) &&
                          divs.getDenom(i) == origDivs.getDenom(i) &&
                          divs.getDividend(i) == origDivs.getDividend(i);
-      if (!def.exists || readded[i] || hasSameRepr ||
-          isColZero(localOffset + i))
+      if (hasSameRepr)
         continue;
       if (def.isEq) {
         if (!hasEquality(def.first)) {
