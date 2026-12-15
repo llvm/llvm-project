@@ -524,12 +524,13 @@ class ModuleMacro : public llvm::FoldingSetNode {
   unsigned NumOverrides : 31;
 
   /// Whether this module macro was deserialized from an AST file.
+  LLVM_PREFERRED_TYPE(bool)
   unsigned IsFromAST : 1;
 
   ModuleMacro(Module *OwningModule, const IdentifierInfo *II, MacroInfo *Macro,
               ArrayRef<ModuleMacro *> Overrides)
       : II(II), Macro(Macro), OwningModule(OwningModule),
-        NumOverrides(Overrides.size()), IsFromAST(0) {
+        NumOverrides(Overrides.size()), IsFromAST(false) {
     assert(Overrides.size() < (1u << 31) &&
            "too many overridden module macros");
     std::copy(Overrides.begin(), Overrides.end(),

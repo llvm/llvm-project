@@ -219,8 +219,9 @@ _Static_assert(CHAIN_SUB == 30, "");
 _Static_assert(SKIP_HOP == 3, "");
 _Static_assert(FUNC_MAC(4) == 5, "");
 // TOUCHED_IN_B is poisoned by B (so referencing it diagnoses poisoning), AND
-// its macro definition from A must still be loaded via B's HasMacroDefInDeps
-// flag (so #ifndef does not trigger #error and expansion yields 42).
+// its macro definition from A must still be loaded because ASTReader does not
+// prune dependency lookups on a module identifier without a macro block (so
+// #ifndef does not trigger #error and expansion yields 42).
 #ifndef TOUCHED_IN_B // expected-error {{attempt to use a poisoned identifier}}
 #error "expected TOUCHED_IN_B macro from A to remain visible via B"
 #endif

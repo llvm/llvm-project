@@ -2779,6 +2779,12 @@ void ASTWriter::WritePreprocessor(const Preprocessor &PP, bool IsModule) {
       if (!MD || shouldIgnoreMacro(MD, IsModule, PP) ||
           MD->getKind() == MacroDirective::MD_Undefine)
         continue;
+      // Record whether any imported module or header unit also defines a module
+      // macro for this name so ASTReader does not prune dependency lookups.
+      // Calling getLeafModuleMacros also ensures out-of-date identifiers load
+      // dependency properties before WriteIdentifierTable runs.
+      if (!PP.getLeafModuleMacros(Name).empty())
+        HasImportedModuleMacros = true;
       AddSourceLocation(MD->getLocation(), Record);
       Record.push_back(MD->getKind());
       if (auto *DefMD = dyn_cast<DefMacroDirective>(MD)) {
@@ -2851,10 +2857,11 @@ void ASTWriter::WritePreprocessor(const Preprocessor &PP, bool IsModule) {
         EmittedModuleMacros = true;
       }
     }
-    if (HasImportedModuleMacros)
-      IdentHasMacroDefInDeps.insert(Name);
     if (Record.empty() && !EmittedModuleMacros)
       continue;
+
+    if (HasImportedModuleMacros)
+      IdentHasMacroDefInDeps.insert(Name);
 
     IdentMacroDirectivesOffsetMap[Name] = StartOffset;
     Stream.EmitRecord(PP_MACRO_DIRECTIVE_HISTORY, Record);
@@ -3999,8 +4006,7 @@ static NamedDecl *getDeclForLocalLookup(const LangOptions &LangOpts,
 namespace {
 
 bool IsInterestingIdentifier(const IdentifierInfo *II, uint64_t MacroOffset,
-                             bool HasMacroDefInDeps, bool IsModule,
-                             bool IsCPlusPlus) {
+                             bool IsModule, bool IsCPlusPlus) {
   bool NeedDecls = !IsModule || !IsCPlusPlus;
 
   // TODO: The reader no longer restores builtin IDs from a PCH (they come
@@ -4010,7 +4016,7 @@ bool IsInterestingIdentifier(const IdentifierInfo *II, uint64_t MacroOffset,
       II->getNotableIdentifierID() != tok::NotableIdentifierKind::not_notable ||
       II->getBuiltinID() != Builtin::ID::NotBuiltin ||
       II->getObjCKeywordID() != tok::ObjCKeywordKind::objc_not_keyword;
-  if (MacroOffset || HasMacroDefInDeps ||
+  if (MacroOffset ||
       (II->hasMacroDefinition() &&
        II->hasFETokenInfoChangedSinceDeserialization()) ||
       II->isPoisoned() || (!IsModule && IsInteresting) ||
@@ -4025,9 +4031,7 @@ bool IsInterestingNonMacroIdentifier(const IdentifierInfo *II,
                                      ASTWriter &Writer) {
   bool IsModule = Writer.isWritingModule();
   bool IsCPlusPlus = Writer.getLangOpts().CPlusPlus;
-  return IsInterestingIdentifier(II, /*MacroOffset=*/0,
-                                 /*HasMacroDefInDeps=*/false, IsModule,
-                                 IsCPlusPlus);
+  return IsInterestingIdentifier(II, /*MacroOffset=*/0, IsModule, IsCPlusPlus);
 }
 
 class ASTIdentifierTableTrait {
@@ -4042,9 +4046,8 @@ class ASTIdentifierTableTrait {
   /// full IdentifierInfo structure written into the hash table. Notably, this
   /// doesn't check whether the name has macros defined; use PublicMacroIterator
   /// to check that.
-  bool isInterestingIdentifier(const IdentifierInfo *II, uint64_t MacroOffset,
-                               bool HasMacroDefInDeps) {
-    return IsInterestingIdentifier(II, MacroOffset, HasMacroDefInDeps, IsModule,
+  bool isInterestingIdentifier(const IdentifierInfo *II, uint64_t MacroOffset) {
+    return IsInterestingIdentifier(II, MacroOffset, IsModule,
                                    Writer.getLangOpts().CPlusPlus);
   }
 
@@ -4073,8 +4076,7 @@ public:
 
   bool isInterestingIdentifier(const IdentifierInfo *II) {
     auto MacroOffset = Writer.getMacroDirectivesOffset(II);
-    return isInterestingIdentifier(II, MacroOffset,
-                                   Writer.hasMacroDefinitionInDeps(II));
+    return isInterestingIdentifier(II, MacroOffset);
   }
 
   std::pair<unsigned, unsigned>
@@ -4084,22 +4086,20 @@ public:
     Writer.SetIdentifierOffset(II, Out.tell());
 
     auto MacroOffset = Writer.getMacroDirectivesOffset(II);
-    bool HasMacroDefInDeps = Writer.hasMacroDefinitionInDeps(II);
 
     // Emit the offset of the key/data length information to the interesting
     // identifiers table if necessary.
     if (InterestingIdentifierOffsets &&
-        isInterestingIdentifier(II, MacroOffset, HasMacroDefInDeps))
+        isInterestingIdentifier(II, MacroOffset))
       InterestingIdentifierOffsets->push_back(Out.tell());
 
     unsigned KeyLen = II->getLength() + 1;
     unsigned DataLen = sizeof(IdentifierID); // bytes for the persistent ID << 1
-    if (isInterestingIdentifier(II, MacroOffset, HasMacroDefInDeps)) {
+    if (isInterestingIdentifier(II, MacroOffset)) {
       DataLen += 2; // 2 bytes for builtin ID
       DataLen += 2; // 2 bytes for flags
-      if (MacroOffset || HasMacroDefInDeps ||
-          (II->hasMacroDefinition() &&
-           II->hasFETokenInfoChangedSinceDeserialization()))
+      if (MacroOffset || (II->hasMacroDefinition() &&
+                          II->hasFETokenInfoChangedSinceDeserialization()))
         DataLen += 4; // MacroDirectives offset.
 
       if (NeedDecls && IdResolver)
@@ -4120,8 +4120,7 @@ public:
     endian::Writer LE(Out, llvm::endianness::little);
 
     auto MacroOffset = Writer.getMacroDirectivesOffset(II);
-    bool HasMacroDefInDeps = Writer.hasMacroDefinitionInDeps(II);
-    if (!isInterestingIdentifier(II, MacroOffset, HasMacroDefInDeps)) {
+    if (!isInterestingIdentifier(II, MacroOffset)) {
       LE.write<IdentifierID>(ID << 1);
       return;
     }
@@ -4131,9 +4130,12 @@ public:
     assert((Bits & 0xffff) == Bits && "ObjCOrBuiltinID too big for ASTReader.");
     LE.write<uint16_t>(Bits);
     Bits = 0;
-    bool HasMacroDefinition = (MacroOffset != 0) || HasMacroDefInDeps ||
-                              (II->hasMacroDefinition() &&
+    bool HasMacroDefinition =
+        (MacroOffset != 0) || (II->hasMacroDefinition() &&
                                II->hasFETokenInfoChangedSinceDeserialization());
+    bool HasMacroDefInDeps = Writer.hasMacroDefinitionInDeps(II);
+    assert((!HasMacroDefInDeps || MacroOffset != 0) &&
+           "HasMacroDefInDeps should only be set when emitting a macro block");
     Bits = (Bits << 1) | unsigned(HasMacroDefInDeps);
     Bits = (Bits << 1) | unsigned(HasMacroDefinition);
     Bits = (Bits << 1) | unsigned(II->isExtensionToken());

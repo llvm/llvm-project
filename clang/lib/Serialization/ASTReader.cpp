@@ -1264,6 +1264,11 @@ IdentifierInfo *ASTIdentifierLookupTrait::ReadData(const internal_key_type& k,
   if (!IsInteresting) {
     // For uninteresting identifiers, there's nothing else to do. Just notify
     // the reader that we've finished loading this identifier.
+    // A module file (e.g., a C++20 named module) can emit an uninteresting
+    // entry for an identifier whose macro definitions live in dependency
+    // modules, so do not prune dependency lookups.
+    if (F.isModule())
+      HasMoreInformationInDependencies = true;
     Reader.SetIdentifierInfo(ID, II);
     return II;
   }
@@ -1318,7 +1323,13 @@ IdentifierInfo *ASTIdentifierLookupTrait::ReadData(const internal_key_type& k,
     if (MacroDirectivesOffset)
       Reader.addPendingMacro(II, &F, MacroDirectivesOffset);
     if (!MacroDirectivesOffset || HasMacroDefinitionInDeps)
-      hasMacroDefinitionInDependencies = true;
+      HasMoreInformationInDependencies = true;
+  } else if (F.isModule()) {
+    // A module file can serialize an interesting identifier without running
+    // WritePreprocessor on it (e.g., an identifier that was poisoned or had
+    // its keyword status reverted while still out-of-date with respect to an
+    // imported module), so dependency modules may still hold macro definitions.
+    HasMoreInformationInDependencies = true;
   }
 
   Reader.SetIdentifierInfo(ID, II);

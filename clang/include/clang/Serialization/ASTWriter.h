@@ -328,8 +328,9 @@ private:
   llvm::DenseMap<const IdentifierInfo *, uint32_t>
       IdentMacroDirectivesOffsetMap;
 
-  /// Identifiers whose module macro graph includes imported ModuleMacros from
-  /// dependency AST files that were not re-emitted in this module file.
+  /// Identifiers whose serialized macro block in this module file has
+  /// additional imported ModuleMacros in dependency AST files that were not
+  /// re-emitted here.
   llvm::DenseSet<const IdentifierInfo *> IdentHasMacroDefInDeps;
 
   /// @name FlushStmt Caches
