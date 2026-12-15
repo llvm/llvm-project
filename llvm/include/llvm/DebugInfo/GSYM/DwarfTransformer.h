@@ -17,8 +17,6 @@
 
 namespace llvm {
 
-class raw_ostream;
-
 namespace gsym {
 
 struct CUInfo;
@@ -100,8 +98,6 @@ private:
   GsymCreator &Gsym;
   bool LoadDwarfCallSites;
   bool IsMachO;
-
-  friend class DwarfTransformerTest;
 };
 
 } // namespace gsym

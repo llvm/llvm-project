@@ -183,6 +183,11 @@ public:
   LLVM_PREFERRED_TYPE(bool)
   uint8_t nopFiller : 1;
 
+  // Whether the relocation section is SHT_REL, whose addends are in the
+  // section contents.
+  LLVM_PREFERRED_TYPE(bool)
+  uint8_t implicitAddends : 1;
+
   mutable bool compressed = false;
 
   // Input sections are part of an output section. Special sections
@@ -234,6 +239,12 @@ public:
 
   template <class ELFT>
   RelsOrRelas<ELFT> relsOrRelas(bool supportsCrel = true) const;
+
+  // Return the relocations of this section in the ELF64LE RELA layout: in
+  // place for an ELF64LE SHT_RELA section, otherwise decoded into `storage`.
+  // r_addend is 0 for SHT_REL relocations.
+  ArrayRef<llvm::object::ELF64LE::Rela>
+  relas(llvm::SmallVectorImpl<llvm::object::ELF64LE::Rela> &storage) const;
 
   // InputSections that are dependent on us (reverse dependency for GC)
   llvm::TinyPtrVector<InputSection *> dependentSections;
@@ -372,19 +383,20 @@ private:
 };
 
 struct EhSectionPiece {
-  EhSectionPiece(size_t off, InputSectionBase *sec, uint32_t size,
-                 unsigned firstRelocation)
-      : inputOff(off), sec(sec), size(size), firstRelocation(firstRelocation) {}
+  EhSectionPiece(uint32_t off, uint32_t size, unsigned firstRelocation,
+                 uint32_t cie)
+      : inputOff(off), size(size), firstRelocation(firstRelocation), cie(cie) {}
 
-  ArrayRef<uint8_t> data() const {
-    return {sec->content().data() + this->inputOff, size};
+  ArrayRef<uint8_t> data(const InputSectionBase &sec) const {
+    return {sec.content().data() + inputOff, size};
   }
 
-  size_t inputOff;
-  ssize_t outputOff = -1;
-  InputSectionBase *sec;
+  uint32_t inputOff;
   uint32_t size;
+  ssize_t outputOff = -1;
   unsigned firstRelocation;
+  // For an FDE, the index of its CIE in `cies`.
+  uint32_t cie;
 };
 
 // This corresponds to a .eh_frame section of an input file.
@@ -407,6 +419,9 @@ public:
   // Preprocessed relocations in uniform format to avoid REL/RELA/CREL
   // relocation format handling throughout the codebase.
   SmallVector<Relocation, 0> rels;
+
+  // For each CIE, the output offset of the identical CIE that is emitted.
+  SmallVector<uint32_t, 0> cieOutputOffs;
 };
 
 // This is a section that is added directly to an output section
@@ -460,8 +475,6 @@ public:
 
   // Called by ICF to merge two input sections.
   void replace(InputSection *other);
-
-  static InputSection discarded;
 
 private:
   template <class ELFT, class RelTy> void copyRelocations(Ctx &, uint8_t *buf);

@@ -45,17 +45,17 @@
 // CK-HELP: {{.*}}one. The resulting file can also be unbundled into different files by
 // CK-HELP: {{.*}}this tool if -unbundle is provided.
 // CK-HELP: {{.*}}USAGE: clang-offload-bundler [options]
-// CK-HELP: {{.*}}-### {{.*}}- Print any external commands that are to be executed instead of actually executing them - for testing purposes.
-// CK-HELP: {{.*}}-allow-missing-bundles {{.*}}- Create empty files if bundles are missing when unbundling.
-// CK-HELP: {{.*}}-bundle-align=<uint> {{.*}}- Alignment of bundle for binary files
-// CK-HELP: {{.*}}-hip-openmp-compatible {{.*}}- Treat hip and hipv4 offload kinds as compatible with openmp kind, and vice versa.
-// CK-HELP: {{.*}}-input=<string>  - Input file.  Can be specified multiple times for multiple input files.
-// CK-HELP: {{.*}}-inputs=<string>  - [<input file>,...] (deprecated)
-// CK-HELP: {{.*}}-list {{.*}}- List bundle IDs in the bundled file.
-// CK-HELP: {{.*}}-output=<string>  - Output file.  Can be specified multiple times for multiple output files.
-// CK-HELP: {{.*}}-outputs=<string> - [<output file>,...] (deprecated)
-// CK-HELP: {{.*}}-targets=<string> - [<offload kind>-<target triple>,...]
-// CK-HELP: {{.*}}-type=<string>    - Type of the files to be bundled/unbundled.
+// CK-HELP: {{.*}}-### {{.*}}Print any external commands that are to be executed instead of actually executing them - for testing purposes.
+// CK-HELP: {{.*}}-allow-missing-bundles {{.*}}Create empty files if bundles are missing when unbundling.
+// CK-HELP: {{.*}}-bundle-align=<uint> {{.*}}Alignment of bundle for binary files
+// CK-HELP: {{.*}}-hip-openmp-compatible {{.*}}Treat hip and hipv4 offload kinds as compatible with openmp kind, and vice versa.
+// CK-HELP: {{.*}}-inputs=<string> {{.*}}[<input file>,...] (deprecated)
+// CK-HELP: {{.*}}-input=<string> {{.*}}Input file. Can be specified multiple times for multiple input files.
+// CK-HELP: {{.*}}-list {{.*}}List bundle IDs in the bundled file.
+// CK-HELP: {{.*}}-outputs=<string> {{.*}}[<output file>,...] (deprecated)
+// CK-HELP: {{.*}}-output=<string> {{.*}}Output file. Can be specified multiple times for multiple output files.
+// CK-HELP: {{.*}}-targets=<string> {{.*}}[<offload kind>-<target triple>,...]
+// CK-HELP: {{.*}}-type=<string> {{.*}}Type of the files to be bundled/unbundled.
 // CK-HELP: {{.*}}Current supported types are:
 // CK-HELP: {{.*}}i {{.*}}- cpp-output
 // CK-HELP: {{.*}}ii {{.*}}- c++-cpp-output
@@ -66,7 +66,7 @@
 // CK-HELP: {{.*}}a {{.*}}- archive of objects
 // CK-HELP: {{.*}}gch {{.*}}- precompiled-header
 // CK-HELP: {{.*}}ast {{.*}}- clang AST file
-// CK-HELP: {{.*}}-unbundle {{.*}}- Unbundle bundled file into several output files.
+// CK-HELP: {{.*}}-unbundle {{.*}}Unbundle bundled file into several output files.
 
 //
 // Check errors.
@@ -98,7 +98,7 @@
 // CK-ERR6: error: '[[TYPE]]': invalid file type specified
 
 // RUN: not clang-offload-bundler 2>&1 | FileCheck %s --check-prefix CK-ERR7
-// CK-ERR7: clang-offload-bundler: for the --type option: must be specified at least once!
+// CK-ERR7: error: for the --type option: must be specified at least once!
 
 // RUN: not clang-offload-bundler -type=i -input=%t.i -input=%t.tgt1 -input=%t.tgt2 2>&1 | FileCheck %s -check-prefix=CK-ERR7A
 // CK-ERR7A: error: no output file specified!
@@ -534,17 +534,6 @@
 // GFX908-NOT: {{gfx906}}
 // RUN: not clang-offload-bundler -type=o -targets=host-x86_64-unknown-linux-gnu,openmp-amdgpu9.06-amd-amdhsa--gfx906,openmp-amdgpu9.06-amd-amdhsa--gfx906:sramecc+ -input=%t.o -input=%t.tgt1 -input=%t.tgt2 -output=%t.bad.bundle 2>&1 | FileCheck %s -check-prefix=BADTARGETS
 // BADTARGETS: error: Cannot bundle inputs with conflicting targets: 'openmp-amdgpu9.06-amd-amdhsa--gfx906' and 'openmp-amdgpu9.06-amd-amdhsa--gfx906:sramecc+'
-
-// Check the per-member TargetID conflict detection performed by
-// -check-input-archive. The bundle-time conflict check groups by offload kind
-// and triple, so "gfx906" and "gfx906:xnack+" placed under different offload
-// kinds (hip vs hipv4) bundle successfully. The archive check instead groups by
-// resolved processor and must flag them as conflicting for the same gfx906.
-
-// RUN: clang-offload-bundler -type=o -targets=host-x86_64-unknown-linux-gnu,hip-amdgcn-amd-amdhsa--gfx906,hipv4-amdgcn-amd-amdhsa--gfx906:xnack+ -input=%t.o -input=%t.tgt1 -input=%t.tgt2 -output=%t.conflict.bundle
-// RUN: llvm-ar cr %t.conflict-archive.a %t.conflict.bundle
-// RUN: not clang-offload-bundler -unbundle -type=a -check-input-archive -targets=hip-amdgcn-amd-amdhsa--gfx906 -input=%t.conflict-archive.a -output=%t.conflict-out.a 2>&1 | FileCheck %s -check-prefix=CONFLICTARCHIVE
-// CONFLICTARCHIVE: error: conflicting TargetIDs [gfx906, gfx906:xnack+] found in {{.*}}conflict.bundle of {{.*}}conflict-archive.a
 
 // Check for error if no compatible code object is found in the heterogeneous archive library
 // RUN: not clang-offload-bundler -unbundle -type=a -targets=openmp-amdgpu8.03-amd-amdhsa--gfx803 -input=%t.input-archive.a -output=%t-archive-gfx803-incompatible.a 2>&1 | FileCheck %s -check-prefix=INCOMPATIBLEARCHIVE

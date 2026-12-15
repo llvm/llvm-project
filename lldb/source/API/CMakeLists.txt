@@ -71,6 +71,7 @@ add_lldb_library(liblldb ${liblldb_library_type} ${option_framework}
   SBFrameList.cpp
   SBFunction.cpp
   SBHostOS.cpp
+  SBInitializationOptions.cpp
   SBInstruction.cpp
   SBInstructionList.cpp
   SBLanguageRuntime.cpp
@@ -96,6 +97,7 @@ add_lldb_library(liblldb ${liblldb_library_type} ${option_framework}
   SBSection.cpp
   SBSourceManager.cpp
   SBStatisticsOptions.cpp
+  SBStopReturnValue.cpp
   SBStream.cpp
   SBStringList.cpp
   SBStructuredData.cpp

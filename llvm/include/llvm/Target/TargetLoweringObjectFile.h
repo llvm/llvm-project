@@ -42,7 +42,6 @@ class Module;
 class SectionKind;
 class StringRef;
 class TargetMachine;
-class DSOLocalEquivalent;
 
 class LLVM_ABI TargetLoweringObjectFile : public MCObjectFileInfo {
   /// Name-mangler for global names.
@@ -91,6 +90,13 @@ public:
 
   /// Emit the module-level metadata that the platform cares about.
   virtual void emitModuleMetadata(MCStreamer &Streamer, const Module &M) const {
+  }
+
+  /// Get a section with the given name and kind, using format-appropriate
+  /// defaults for section flags.
+  /// Returns nullptr if not supported by this object file format.
+  virtual MCSection *getNamedSection(StringRef Name, SectionKind Kind) const {
+    return nullptr;
   }
 
   /// Emit Call Graph Profile metadata.

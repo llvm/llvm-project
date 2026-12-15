@@ -30,6 +30,10 @@
 
 namespace llvm {
 
+namespace cl {
+class LibraryOptionsContext;
+} // namespace cl
+
 enum CGDataSectKind {
 #define CG_DATA_SECT_ENTRY(Kind, SectNameCommon, SectNameCoff, Prefix) Kind,
 #include "llvm/CGData/CodeGenData.inc"
@@ -119,19 +123,18 @@ class CodeGenData {
   /// Or, it can be mutated with -fcodegen-data-thinlto-two-rounds.
   bool EmitCGData;
 
-  /// This is a singleton instance which is thread-safe. Unlike profile data
-  /// which is largely function-based, codegen data describes the whole module.
-  /// Therefore, this can be initialized once, and can be used across modules
-  /// instead of constructing the same one for each codegen backend.
-  static std::unique_ptr<CodeGenData> Instance;
-  static std::once_flag OnceFlag;
-
   CodeGenData() = default;
 
 public:
   ~CodeGenData() = default;
 
-  LLVM_ABI static CodeGenData &getInstance();
+  /// The first call's \p LibraryOptions configure the singleton.
+  /// This is a singleton instance which is thread-safe. Unlike profile data
+  /// which is largely function-based, codegen data describes the whole module.
+  /// Therefore, this can be initialized once, and can be used across modules
+  /// instead of constructing the same one for each codegen backend.
+  LLVM_ABI static CodeGenData &
+  getInstance(const cl::LibraryOptionsContext &LibraryOptions);
 
   /// Returns true if we have a valid outlined hash tree.
   bool hasOutlinedHashTree() {
@@ -169,32 +172,42 @@ public:
 
 namespace cgdata {
 
-inline bool hasOutlinedHashTree() {
-  return CodeGenData::getInstance().hasOutlinedHashTree();
+inline bool
+hasOutlinedHashTree(const cl::LibraryOptionsContext &LibraryOptions) {
+  return CodeGenData::getInstance(LibraryOptions).hasOutlinedHashTree();
 }
 
-inline bool hasStableFunctionMap() {
-  return CodeGenData::getInstance().hasStableFunctionMap();
+inline bool
+hasStableFunctionMap(const cl::LibraryOptionsContext &LibraryOptions) {
+  return CodeGenData::getInstance(LibraryOptions).hasStableFunctionMap();
 }
 
-inline const OutlinedHashTree *getOutlinedHashTree() {
-  return CodeGenData::getInstance().getOutlinedHashTree();
+inline const OutlinedHashTree *
+getOutlinedHashTree(const cl::LibraryOptionsContext &LibraryOptions) {
+  return CodeGenData::getInstance(LibraryOptions).getOutlinedHashTree();
 }
 
-inline const StableFunctionMap *getStableFunctionMap() {
-  return CodeGenData::getInstance().getStableFunctionMap();
+inline const StableFunctionMap *
+getStableFunctionMap(const cl::LibraryOptionsContext &LibraryOptions) {
+  return CodeGenData::getInstance(LibraryOptions).getStableFunctionMap();
 }
 
-inline bool emitCGData() { return CodeGenData::getInstance().emitCGData(); }
+inline bool emitCGData(const cl::LibraryOptionsContext &LibraryOptions) {
+  return CodeGenData::getInstance(LibraryOptions).emitCGData();
+}
 
 inline void
-publishOutlinedHashTree(std::unique_ptr<OutlinedHashTree> HashTree) {
-  CodeGenData::getInstance().publishOutlinedHashTree(std::move(HashTree));
+publishOutlinedHashTree(const cl::LibraryOptionsContext &LibraryOptions,
+                        std::unique_ptr<OutlinedHashTree> HashTree) {
+  CodeGenData::getInstance(LibraryOptions)
+      .publishOutlinedHashTree(std::move(HashTree));
 }
 
 inline void
-publishStableFunctionMap(std::unique_ptr<StableFunctionMap> FunctionMap) {
-  CodeGenData::getInstance().publishStableFunctionMap(std::move(FunctionMap));
+publishStableFunctionMap(const cl::LibraryOptionsContext &LibraryOptions,
+                         std::unique_ptr<StableFunctionMap> FunctionMap) {
+  CodeGenData::getInstance(LibraryOptions)
+      .publishStableFunctionMap(std::move(FunctionMap));
 }
 
 struct StreamCacheData {
@@ -244,7 +257,7 @@ struct StreamCacheData {
 
 /// Returns whether ThinLTO runs two rounds of code generation
 /// (-codegen-data-thinlto-two-rounds).
-LLVM_ABI bool thinLTOTwoRounds();
+LLVM_ABI bool thinLTOTwoRounds(const cl::LibraryOptionsContext &LibraryOptions);
 
 /// Save \p TheModule before the first codegen round.
 /// \p Task represents the partition number in the parallel code generation
@@ -267,7 +280,8 @@ loadModuleForTwoRounds(BitcodeModule &OrigModule, unsigned Task,
 /// first codegen round.
 /// \return the combined hash of the merged codegen data.
 LLVM_ABI Expected<stable_hash>
-mergeCodeGenData(ArrayRef<StringRef> ObjectFiles);
+mergeCodeGenData(const cl::LibraryOptionsContext &LibraryOptions,
+                 ArrayRef<StringRef> ObjectFiles);
 
 LLVM_ABI void warn(Error E, StringRef Whence = "");
 LLVM_ABI void warn(Twine Message, StringRef Whence = "", StringRef Hint = "");
@@ -292,6 +306,9 @@ enum CGDataVersion {
   // Version 4 adjusts the structure of stable function merging map for
   // efficient lazy loading support.
   Version4 = 4,
+  // Version 5 serializes the outlined hash tree as a region of per-node blocks
+  // linked by byte offset, so it can be read in place without materializing it.
+  Version5 = 5,
   CurrentVersion = CG_DATA_INDEX_VERSION
 };
 const uint64_t Version = CGDataVersion::CurrentVersion;

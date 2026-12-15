@@ -123,7 +123,7 @@ extern template class LLVM_TEMPLATE_ABI
 using CGSCCAnalysisManager =
     AnalysisManager<LazyCallGraph::SCC, LazyCallGraph &>;
 
-// Explicit specialization and instantiation declarations for the pass manager.
+// Explicit specialization declarations for the pass manager.
 // See the comments on the definition of the specialization for details on how
 // it differs from the primary template.
 template <>
@@ -132,8 +132,6 @@ PassManager<LazyCallGraph::SCC, CGSCCAnalysisManager, LazyCallGraph &,
             CGSCCUpdateResult &>::run(LazyCallGraph::SCC &InitialC,
                                       CGSCCAnalysisManager &AM,
                                       LazyCallGraph &G, CGSCCUpdateResult &UR);
-extern template class PassManager<LazyCallGraph::SCC, CGSCCAnalysisManager,
-                                  LazyCallGraph &, CGSCCUpdateResult &>;
 
 /// The CGSCC pass manager.
 ///

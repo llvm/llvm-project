@@ -193,3 +193,11 @@ namespace CopyArrayCast {
 
   void bar(void) { *(T *)&foo = (T{0, 1, 2, 3}); }
 }
+
+namespace OPE {
+  using C __attribute__((vector_size(8))) = int;
+  constexpr C c[3] = {{0, 1}, {2, 3}, {4, 5}};
+  static_assert(c[3][0], ""); // both-error {{not an integral constant expression}} \
+                              // ref-note {{cannot access vector element of pointer past the end of object}} \
+                              // expected-note {{read of dereferenced one-past-the-end pointer}}
+}

@@ -62,6 +62,7 @@
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/LoopSimplify.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include "llvm/Transforms/Utils/SimplifyIndVar.h"
 #include "llvm/Transforms/Utils/UnrollLoop.h"
 #include "llvm/Transforms/Utils/ValueMapper.h"
@@ -71,7 +72,6 @@
 #include <vector>
 
 namespace llvm {
-class DataLayout;
 class Value;
 } // namespace llvm
 
@@ -236,10 +236,10 @@ class StackNode {
   bool Processed = false;
 
 public:
-  StackNode(ScopedHashTable<const SCEV *, LoadValue> &AvailableLoads,
+  StackNode(ScopedHashTable<const SCEV *, LoadValue> &AvailableValues,
             unsigned cg, DomTreeNode *N, DomTreeNode::const_iterator Child,
             DomTreeNode::const_iterator End)
-      : LoadScope(AvailableLoads), CurrentGeneration(cg), ChildGeneration(cg),
+      : LoadScope(AvailableValues), CurrentGeneration(cg), ChildGeneration(cg),
         Node(N), ChildIter(Child), EndIter(End) {}
   // Accessors.
   unsigned currentGeneration() const { return CurrentGeneration; }
@@ -264,8 +264,15 @@ Value *getMatchingValue(LoadValue LV, LoadInst *LI, unsigned CurrentGeneration,
                         function_ref<MemorySSA *()> GetMSSA) {
   if (!LV.DefI)
     return nullptr;
-  if (LV.DefI->getType() != LI->getType())
+
+  Value *DefV = LV.DefI;
+  if (auto *Store = dyn_cast<StoreInst>(DefV))
+    DefV = Store->getValueOperand();
+  Type *DefTy = DefV->getType();
+
+  if (DefTy != LI->getType())
     return nullptr;
+
   if (LV.Generation != CurrentGeneration) {
     MemorySSA *MSSA = GetMSSA();
     if (!MSSA)
@@ -276,15 +283,16 @@ Value *getMatchingValue(LoadValue LV, LoadInst *LI, unsigned CurrentGeneration,
     if (!MSSA->dominates(LaterDef, EarlierMA))
       return nullptr;
   }
-  return LV.DefI;
+
+  return DefV;
 }
 
 void loadCSE(Loop *L, DominatorTree &DT, ScalarEvolution &SE, LoopInfo &LI,
              BatchAAResults &BAA, function_ref<MemorySSA *()> GetMSSA) {
-  ScopedHashTable<const SCEV *, LoadValue> AvailableLoads;
+  ScopedHashTable<const SCEV *, LoadValue> AvailableValues;
   SmallVector<std::unique_ptr<StackNode>> NodesToProcess;
   DomTreeNode *HeaderD = DT.getNode(L->getHeader());
-  NodesToProcess.emplace_back(new StackNode(AvailableLoads, 0, HeaderD,
+  NodesToProcess.emplace_back(new StackNode(AvailableValues, 0, HeaderD,
                                             HeaderD->begin(), HeaderD->end()));
 
   unsigned CurrentGeneration = 0;
@@ -307,6 +315,13 @@ void loadCSE(Loop *L, DominatorTree &DT, ScalarEvolution &SE, LoopInfo &LI,
         ++CurrentGeneration;
       for (auto &I : make_early_inc_range(*NodeToProcess->node()->getBlock())) {
 
+        if (auto *Store = dyn_cast<StoreInst>(&I)) {
+          CurrentGeneration++;
+          const SCEV *PtrSCEV = SE.getSCEV(Store->getPointerOperand());
+          AvailableValues.insert(PtrSCEV, LoadValue(Store, CurrentGeneration));
+          continue;
+        }
+
         auto *Load = dyn_cast<LoadInst>(&I);
         if (!Load || !Load->isSimple()) {
           if (I.mayWriteToMemory())
@@ -315,15 +330,18 @@ void loadCSE(Loop *L, DominatorTree &DT, ScalarEvolution &SE, LoopInfo &LI,
         }
 
         const SCEV *PtrSCEV = SE.getSCEV(Load->getPointerOperand());
-        LoadValue LV = AvailableLoads.lookup(PtrSCEV);
+        LoadValue LV = AvailableValues.lookup(PtrSCEV);
         if (Value *M =
                 getMatchingValue(LV, Load, CurrentGeneration, BAA, GetMSSA)) {
           if (LI.replacementPreservesLCSSAForm(Load, M)) {
+            if (auto *LoadM = dyn_cast<LoadInst>(LV.DefI))
+              combineMetadataForCSE(LoadM, Load,
+                                    /*DoesKMove=*/false);
             Load->replaceAllUsesWith(M);
             Load->eraseFromParent();
           }
         } else {
-          AvailableLoads.insert(PtrSCEV, LoadValue(Load, CurrentGeneration));
+          AvailableValues.insert(PtrSCEV, LoadValue(Load, CurrentGeneration));
         }
       }
       NodeToProcess->childGeneration(CurrentGeneration);
@@ -334,8 +352,8 @@ void loadCSE(Loop *L, DominatorTree &DT, ScalarEvolution &SE, LoopInfo &LI,
       if (!L->contains(Child->getBlock()))
         continue;
       NodesToProcess.emplace_back(
-          new StackNode(AvailableLoads, NodeToProcess->childGeneration(), Child,
-                        Child->begin(), Child->end()));
+          new StackNode(AvailableValues, NodeToProcess->childGeneration(),
+                        Child, Child->begin(), Child->end()));
     } else {
       // It has been processed, and there are no more children to process,
       // so delete it and pop it off the stack.
@@ -1336,11 +1354,7 @@ llvm::UnrollLoop(Loop *L, UnrollLoopOptions ULO, LoopInfo *LI,
 
     // Remap all instructions in the most recent iteration.
     // Key Instructions: Nothing to do - we've already remapped the atoms.
-    remapInstructionsInBlocks(NewBlocks, LastValueMap);
-    for (BasicBlock *NewBlock : NewBlocks)
-      for (Instruction &I : *NewBlock)
-        if (auto *II = dyn_cast<AssumeInst>(&I))
-          AC->registerAssumption(II);
+    remapInstructionsInBlocks(NewBlocks, LastValueMap, AC);
 
     {
       // Identify what other metadata depends on the cloned version. After
@@ -1618,7 +1632,7 @@ llvm::UnrollLoop(Loop *L, UnrollLoopOptions ULO, LoopInfo *LI,
         }
         NeedToFixLCSSA = true;
         for (Instruction *RdxPart : PartialReductions)
-          RdxPart->dropPoisonGeneratingFlags();
+          RdxPart->dropPoisonGeneratingAnnotations();
       }
 
       Phi.replaceAllUsesWith(RdxResult);
@@ -1736,11 +1750,11 @@ llvm::UnrollLoop(Loop *L, UnrollLoopOptions ULO, LoopInfo *LI,
 
     // TODO: That potentially might be compile-time expensive. We should try
     // to fix the loop-simplified form incrementally.
-    simplifyLoop(OuterL, DT, LI, SE, AC, nullptr, PreserveLCSSA);
+    simplifyLoop(OuterL, DT, LI, SE, AC, nullptr, PreserveLCSSA, TTI);
   } else {
     // Simplify loops for which we might've broken loop-simplify form.
     for (Loop *SubLoop : LoopsToSimplify)
-      simplifyLoop(SubLoop, DT, LI, SE, AC, nullptr, PreserveLCSSA);
+      simplifyLoop(SubLoop, DT, LI, SE, AC, nullptr, PreserveLCSSA, TTI);
   }
 
   return CompletelyUnroll ? LoopUnrollResult::FullyUnrolled

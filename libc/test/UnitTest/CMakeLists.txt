@@ -49,20 +49,17 @@ function(_create_unittest_framework_library fq_target_name)
     target_compile_definitions(${fq_target_name} PRIVATE TARGET_SUPPORTS_SIGNAL_CATCHING)
   endif()
 
+  _get_common_test_compile_options(compile_options "" "${TEST_LIB_FLAGS}")
   if(LLVM_LIBC_FULL_BUILD)
     target_include_directories(
       ${fq_target_name} SYSTEM PRIVATE ${LIBC_INCLUDE_DIR}
     )
-    _get_hermetic_test_compile_options(compile_options "" "${TEST_LIB_FLAGS}")
-    target_compile_options(${fq_target_name} PRIVATE ${compile_options} -nostdinc++)
-  else()
-    _get_common_test_compile_options(compile_options "" "${TEST_LIB_FLAGS}")
-
-    if(TEST_LIB_COMPILE_OPTIONS)
-      list(APPEND compile_options ${TEST_LIB_COMPILE_OPTIONS})
-    endif()
-    target_compile_options(${fq_target_name} PRIVATE ${compile_options})
+    list(APPEND compile_options -nostdinc++)
   endif()
+  if(TEST_LIB_COMPILE_OPTIONS)
+    list(APPEND compile_options ${TEST_LIB_COMPILE_OPTIONS})
+  endif()
+  target_compile_options(${fq_target_name} PRIVATE ${compile_options})
 
   if(fq_deps_list)
     add_dependencies(${fq_target_name} ${fq_deps_list})
@@ -97,6 +94,7 @@ add_unittest_framework_library(
   HDRS
     LibcTest.h
     Test.h
+    TestFilePath.h
     TestLogger.h
   COMPILE_OPTIONS
     ${test_logger_compile_options}
@@ -105,6 +103,8 @@ add_unittest_framework_library(
     libc.hdr.stdint_proxy
     libc.src.__support.big_int
     libc.src.__support.c_string
+    libc.src.__support.CPP.functional
+    libc.src.__support.CPP.nullptr_t
     libc.src.__support.CPP.string
     libc.src.__support.CPP.string_view
     libc.src.__support.CPP.type_traits
@@ -127,6 +127,7 @@ add_unittest_framework_library(
 if(LIBC_TEST_SUBPROCESS_TESTS)
   set(libc_death_test_deps
     libc.hdr.stdint_proxy
+    libc.src.__support.CPP.functional
     libc.src.__support.CPP.scope
     libc.src.__support.libc_assert
   )
@@ -161,6 +162,7 @@ else()
       ExecuteFunction.h
     DEPENDS
       libc.hdr.stdint_proxy
+      libc.src.__support.CPP.functional
   )
 endif()
 
@@ -170,17 +172,43 @@ set(libc_hermetic_test_support_deps
   libc.hdr.stdint_proxy
   libc.src.__support.libc_errno
 )
+
 if(LIBC_TARGET_OS_IS_BAREMETAL)
+  if(LIBC_TARGET_ARCHITECTURE_IS_ARM OR LIBC_TARGET_ARCHITECTURE_IS_AARCH64)
+    add_header_library(ArmAArch64BaremetalCommonTestUtils
+      HDRS
+        ArmAArch64BaremetalCommonTestUtils.h
+      DEPENDS
+        libc.hdr.stdint_proxy
+        libc.hdr.types.size_t
+        libc.hdr.types.ssize_t
+        libc.hdr.types.struct_timespec
+    )
+  endif()
   if(LIBC_TARGET_ARCHITECTURE_IS_ARM)
-    list(APPEND libc_hermetic_test_support_srcs ArmBaremetalTestUtils.cpp)
+    add_object_library(ArmBaremetalTestUtils
+      SRCS
+        ArmBaremetalTestUtils.cpp
+      DEPENDS
+        .ArmAArch64BaremetalCommonTestUtils
+        libc.hdr.stdint_proxy)
+    list(APPEND libc_hermetic_test_support_deps .ArmBaremetalTestUtils)
+  elseif(LIBC_TARGET_ARCHITECTURE_IS_AARCH64)
+    add_object_library(AArch64BaremetalTestUtils
+      SRCS
+        AArch64BaremetalTestUtils.cpp
+      DEPENDS
+        .ArmAArch64BaremetalCommonTestUtils
+        libc.hdr.stdint_proxy)
+    list(APPEND libc_hermetic_test_support_deps .AArch64BaremetalTestUtils)
   elseif(LIBC_TARGET_ARCHITECTURE_IS_HEXAGON)
     list(APPEND libc_hermetic_test_support_srcs HexagonBaremetalTestUtils.cpp)
+    list(APPEND libc_hermetic_test_support_deps
+      libc.hdr.types.size_t
+      libc.hdr.types.ssize_t
+      libc.hdr.types.struct_timespec
+    )
   endif()
-  list(APPEND libc_hermetic_test_support_deps
-    libc.hdr.types.size_t
-    libc.hdr.types.ssize_t
-    libc.hdr.types.struct_timespec
-  )
 endif()
 
 add_unittest_framework_library(
@@ -217,6 +245,7 @@ add_unittest_framework_library(
     .LibcTest
     .ErrnoCheckingTest
     .string_utils
+    libc.hdr.fenv_macros
     libc.src.__support.CPP.array
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.fpbits_str
@@ -232,6 +261,7 @@ add_unittest_framework_library(
     FPExceptMatcher.h
   DEPENDS
     .LibcTest
+    libc.src.__support.CPP.functional
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.fenv_impl
     libc.hdr.types.fenv_t
@@ -294,8 +324,8 @@ add_header_library(
   DEPENDS
     libc.src.__support.common
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.libc_errno
     libc.src.__support.StringUtil.error_to_string
-    libc.src.errno.errno
 )
 
 add_header_library(
@@ -304,8 +334,8 @@ add_header_library(
     ErrnoCheckingTest.h
   DEPENDS
     libc.src.__support.common
+    libc.src.__support.libc_errno
     libc.src.__support.macros.properties.architectures
-    libc.src.errno.errno
 )
 
 add_header_library(

@@ -553,6 +553,12 @@ TEST(FortranFeaturesTest, CamelCaseToLowerCaseHyphenated) {
   EXPECT_EQ(CamelCaseToLowerCaseHyphenated(
                 EnumToString(UsageWarning::NonVolatilePointerToVolatile)),
       "non-volatile-pointer-to-volatile");
+  EXPECT_EQ(CamelCaseToLowerCaseHyphenated(
+                EnumToString(UsageWarning::UndelimitedNamelistCharacter)),
+      "undelimited-namelist-character");
+  EXPECT_EQ(CamelCaseToLowerCaseHyphenated(
+                EnumToString(UsageWarning::DefaultInitNullPointer)),
+      "default-init-null-pointer");
 }
 
 TEST(FortranFeaturesTest, HintLanguageControlFlag) {

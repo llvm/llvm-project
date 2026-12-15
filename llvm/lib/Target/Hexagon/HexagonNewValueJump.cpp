@@ -20,11 +20,12 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "llvm/InitializePasses.h"
 #include "Hexagon.h"
 #include "HexagonInstrInfo.h"
 #include "HexagonRegisterInfo.h"
 #include "HexagonSubtarget.h"
+#include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineBranchProbabilityInfo.h"
@@ -38,10 +39,10 @@
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/IR/DebugLoc.h"
+#include "llvm/InitializePasses.h"
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/BranchProbability.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
@@ -55,15 +56,6 @@ using namespace llvm;
 #define DEBUG_TYPE "hexagon-nvj"
 
 STATISTIC(NumNVJGenerated, "Number of New Value Jump Instructions created");
-
-static cl::opt<int> DbgNVJCount("nvj-count", cl::init(-1), cl::Hidden,
-    cl::desc("Maximum number of predicated jumps to be converted to "
-    "New Value Jump"));
-
-static cl::opt<bool> DisableNewValueJumps("disable-nvjump", cl::Hidden,
-                                          cl::desc("Disable New Value Jumps"));
-
-extern cl::opt<bool> DisablePacketizer;
 
 namespace {
 
@@ -175,6 +167,8 @@ static bool canBeFeederToNewValueJump(const HexagonInstrInfo *QII,
       for (MachineBasicBlock::iterator localBegin = localII; localBegin != end;
            ++localBegin) {
         if (localBegin == skip)
+          continue;
+        if (localBegin->isDebugInstr())
           continue;
         // Check for Subregisters too.
         if (localBegin->modifiesRegister(Reg, TRI) ||
@@ -450,18 +444,18 @@ bool HexagonNewValueJump::runOnMachineFunction(MachineFunction &MF) {
   // If we move NewValueJump before register allocation we'll need live variable
   // analysis here too.
 
-  QII = static_cast<const HexagonInstrInfo *>(MF.getSubtarget().getInstrInfo());
-  QRI = static_cast<const HexagonRegisterInfo *>(
-      MF.getSubtarget().getRegisterInfo());
+  const auto &HST = MF.getSubtarget<HexagonSubtarget>();
+  QII = static_cast<const HexagonInstrInfo *>(HST.getInstrInfo());
+  QRI = static_cast<const HexagonRegisterInfo *>(HST.getRegisterInfo());
   MBPI = &getAnalysis<MachineBranchProbabilityInfoWrapperPass>().getMBPI();
 
   // New value jumps require the feeder instruction to be in the same packet.
   // If packetization is disabled, we cannot generate new value jumps.
-  if (DisableNewValueJumps || DisablePacketizer ||
-      !MF.getSubtarget<HexagonSubtarget>().useNewValueJumps())
+  const auto &CLOpts = HST.getCLOpts();
+  if (!CLOpts.nvjump || !CLOpts.enable_packetizer || !HST.useNewValueJumps())
     return false;
 
-  int nvjCount = DbgNVJCount;
+  int nvjCount = CLOpts.nvj_count;
   int nvjGenerated = 0;
 
   // Loop through all the bb's of the function
@@ -666,6 +660,44 @@ bool HexagonNewValueJump::runOnMachineFunction(MachineFunction &MF) {
           TransferKills(*cmpPos);
           bool MO1IsKill = cmpPos->killsRegister(cmpReg1, QRI);
           bool MO2IsKill = isSecondOpReg && cmpPos->killsRegister(cmpOp2, QRI);
+
+          // The feeder moves down to the jump. Debug values between them that
+          // read its register would precede it, so set them undef. Entry values
+          // do not depend on the register and are kept. No copies: the
+          // packetizer needs the feeder next to the jump.
+          for (auto I = std::next(MI.getIterator());
+               I != jmpInstr->getIterator(); ++I)
+            if (I->isDebugValue() && !I->isDebugEntryValue() &&
+                I->readsRegister(feederReg, QRI))
+              I->setDebugValueUndef();
+
+          // The compare is removed, so the predicate it defines is no longer
+          // written. Debug values that read it after the compare are stale.
+          // Set them undef in the rest of the block, and in the blocks after
+          // it, until the predicate is written again or a call may clobber it.
+          auto UndefPredicateReaders = [&](MachineBasicBlock::iterator Begin,
+                                           MachineBasicBlock &Blk) {
+            for (auto I = Begin; I != Blk.end(); ++I) {
+              if (I->isDebugValue() && !I->isDebugEntryValue() &&
+                  I->readsRegister(predReg, QRI))
+                I->setDebugValueUndef();
+              else if (!I->isDebugInstr() &&
+                       (I->isCall() || (I->modifiesRegister(predReg, QRI) &&
+                                        !QII->isPredicated(*I))))
+                return true;
+            }
+            return false;
+          };
+          SmallVector<MachineBasicBlock *, 4> Todo;
+          SmallPtrSet<MachineBasicBlock *, 8> Visited;
+          if (!UndefPredicateReaders(std::next(cmpInstr->getIterator()), *MBB))
+            Todo.append(MBB->succ_begin(), MBB->succ_end());
+          while (!Todo.empty()) {
+            MachineBasicBlock *Next = Todo.pop_back_val();
+            if (Visited.insert(Next).second &&
+                !UndefPredicateReaders(Next->begin(), *Next))
+              Todo.append(Next->succ_begin(), Next->succ_end());
+          }
 
           MBB->splice(jmpPos, MI.getParent(), MI);
           MBB->splice(jmpPos, MI.getParent(), cmpInstr);

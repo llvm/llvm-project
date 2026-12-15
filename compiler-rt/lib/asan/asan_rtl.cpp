@@ -55,6 +55,15 @@ static void AsanDie() {
   WaitForDebugger(flags()->sleep_before_dying, "before dying");
 
   if (flags()->unmap_shadow_on_exit) {
+#if SANITIZER_AIX && SANITIZER_WORDSIZE == 64
+    UnmapOrDie((void*)kHighShadowBeg, kHighShadowEnd - kHighShadowBeg);
+    UnmapOrDie((void*)kMidShadowBeg, kMidShadowEnd - kMidShadowBeg);
+
+    UnmapOrDie((void*)kMid2ShadowBeg, kMid2ShadowEnd - kMid2ShadowBeg);
+    UnmapOrDie((void*)kMid3ShadowBeg, kMid3ShadowEnd - kMid3ShadowBeg);
+
+    UnmapOrDie((void*)kLowShadowBeg, kLowShadowEnd - kLowShadowBeg);
+#else
     if (kMidMemBeg) {
       UnmapOrDie((void*)kLowShadowBeg, kMidMemBeg - kLowShadowBeg);
       UnmapOrDie((void*)kMidMemEnd, kHighShadowEnd - kMidMemEnd);
@@ -62,6 +71,7 @@ static void AsanDie() {
       if (kHighShadowEnd)
         UnmapOrDie((void*)kLowShadowBeg, kHighShadowEnd - kLowShadowBeg);
     }
+#endif
   }
 }
 
@@ -85,7 +95,11 @@ bool AsanInited() {
 bool replace_intrin_cached;
 
 #if !ASAN_FIXED_MAPPING
+#  if !(SANITIZER_AIX && SANITIZER_WORDSIZE == 64)
 uptr kHighMemEnd, kMidMemBeg, kMidMemEnd;
+#  else
+uptr kHighMemEnd;
+#  endif
 #endif
 
 // -------------------------- Misc ---------------- {{{1
@@ -158,18 +172,22 @@ ASAN_REPORT_ERROR_N(store, true)
 
 extern "C" NOINLINE INTERFACE_ATTRIBUTE void
 __asan_report_assume_dereferenceable(uptr addr, uptr size) {
-  if (__asan_region_is_poisoned(addr, size)) {
-    GET_CALLER_PC_BP_SP;
-    ReportAssumeDereferenceableError(pc, bp, sp, addr, size, true);
-  }
+  if (LIKELY(FastCheckForUnpoisonedRegion(addr, size)))
+    return;
+  if (LIKELY(!__asan_region_is_poisoned(addr, size)))
+    return;
+  GET_CALLER_PC_BP_SP;
+  ReportAssumeDereferenceableError(pc, bp, sp, addr, size, true);
 }
 
 extern "C" NOINLINE INTERFACE_ATTRIBUTE void
 __asan_report_assume_dereferenceable_noabort(uptr addr, uptr size) {
-  if (__asan_region_is_poisoned(addr, size)) {
-    GET_CALLER_PC_BP_SP;
-    ReportAssumeDereferenceableError(pc, bp, sp, addr, size, false);
-  }
+  if (LIKELY(FastCheckForUnpoisonedRegion(addr, size)))
+    return;
+  if (LIKELY(!__asan_region_is_poisoned(addr, size)))
+    return;
+  GET_CALLER_PC_BP_SP;
+  ReportAssumeDereferenceableError(pc, bp, sp, addr, size, false);
 }
 
 #define ASAN_MEMORY_ACCESS_CALLBACK_BODY(type, is_write, size, exp_arg, fatal) \
@@ -212,55 +230,73 @@ ASAN_MEMORY_ACCESS_CALLBACK(store, true, 16)
 extern "C"
 NOINLINE INTERFACE_ATTRIBUTE
 void __asan_loadN(uptr addr, uptr size) {
-  if ((addr = __asan_region_is_poisoned(addr, size))) {
-    GET_CALLER_PC_BP_SP;
-    ReportGenericError(pc, bp, sp, addr, false, size, 0, true);
-  }
+  if (LIKELY(FastCheckForUnpoisonedRegion(addr, size)))
+    return;
+  addr = __asan_region_is_poisoned(addr, size);
+  if (LIKELY(!addr))
+    return;
+  GET_CALLER_PC_BP_SP;
+  ReportGenericError(pc, bp, sp, addr, false, size, 0, true);
 }
 
 extern "C"
 NOINLINE INTERFACE_ATTRIBUTE
 void __asan_exp_loadN(uptr addr, uptr size, u32 exp) {
-  if ((addr = __asan_region_is_poisoned(addr, size))) {
-    GET_CALLER_PC_BP_SP;
-    ReportGenericError(pc, bp, sp, addr, false, size, exp, true);
-  }
+  if (LIKELY(FastCheckForUnpoisonedRegion(addr, size)))
+    return;
+  addr = __asan_region_is_poisoned(addr, size);
+  if (LIKELY(!addr))
+    return;
+  GET_CALLER_PC_BP_SP;
+  ReportGenericError(pc, bp, sp, addr, false, size, exp, true);
 }
 
 extern "C"
 NOINLINE INTERFACE_ATTRIBUTE
 void __asan_loadN_noabort(uptr addr, uptr size) {
-  if ((addr = __asan_region_is_poisoned(addr, size))) {
-    GET_CALLER_PC_BP_SP;
-    ReportGenericError(pc, bp, sp, addr, false, size, 0, false);
-  }
+  if (LIKELY(FastCheckForUnpoisonedRegion(addr, size)))
+    return;
+  addr = __asan_region_is_poisoned(addr, size);
+  if (LIKELY(!addr))
+    return;
+  GET_CALLER_PC_BP_SP;
+  ReportGenericError(pc, bp, sp, addr, false, size, 0, false);
 }
 
 extern "C"
 NOINLINE INTERFACE_ATTRIBUTE
 void __asan_storeN(uptr addr, uptr size) {
-  if ((addr = __asan_region_is_poisoned(addr, size))) {
-    GET_CALLER_PC_BP_SP;
-    ReportGenericError(pc, bp, sp, addr, true, size, 0, true);
-  }
+  if (LIKELY(FastCheckForUnpoisonedRegion(addr, size)))
+    return;
+  addr = __asan_region_is_poisoned(addr, size);
+  if (LIKELY(!addr))
+    return;
+  GET_CALLER_PC_BP_SP;
+  ReportGenericError(pc, bp, sp, addr, true, size, 0, true);
 }
 
 extern "C"
 NOINLINE INTERFACE_ATTRIBUTE
 void __asan_exp_storeN(uptr addr, uptr size, u32 exp) {
-  if ((addr = __asan_region_is_poisoned(addr, size))) {
-    GET_CALLER_PC_BP_SP;
-    ReportGenericError(pc, bp, sp, addr, true, size, exp, true);
-  }
+  if (LIKELY(FastCheckForUnpoisonedRegion(addr, size)))
+    return;
+  addr = __asan_region_is_poisoned(addr, size);
+  if (LIKELY(!addr))
+    return;
+  GET_CALLER_PC_BP_SP;
+  ReportGenericError(pc, bp, sp, addr, true, size, exp, true);
 }
 
 extern "C"
 NOINLINE INTERFACE_ATTRIBUTE
 void __asan_storeN_noabort(uptr addr, uptr size) {
-  if ((addr = __asan_region_is_poisoned(addr, size))) {
-    GET_CALLER_PC_BP_SP;
-    ReportGenericError(pc, bp, sp, addr, true, size, 0, false);
-  }
+  if (LIKELY(FastCheckForUnpoisonedRegion(addr, size)))
+    return;
+  addr = __asan_region_is_poisoned(addr, size);
+  if (LIKELY(!addr))
+    return;
+  GET_CALLER_PC_BP_SP;
+  ReportGenericError(pc, bp, sp, addr, true, size, 0, false);
 }
 
 // Force the linker to keep the symbols for various ASan interface functions.
@@ -403,7 +439,10 @@ void PrintAddressSpaceLayout() {
   CHECK(ASAN_SHADOW_SCALE >= 3 && ASAN_SHADOW_SCALE <= 7);
   if (kMidMemBeg)
     CHECK(kMidShadowBeg > kLowShadowEnd &&
+// On AIX 64-bit, we have a highly customized memory layout.
+#if !SANITIZER_AIX || SANITIZER_WORDSIZE != 64
           kMidMemBeg > kMidShadowEnd &&
+#endif
           kHighShadowBeg > kMidMemEnd);
 }
 

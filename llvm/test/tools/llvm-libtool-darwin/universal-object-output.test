@@ -73,9 +73,10 @@
 # RUN: llvm-lipo -info %t.lib | \
 # RUN:   FileCheck %s --check-prefix=ARCHS-CPU -DFILE=%t.lib
 
-# ARCHS-CPU: Architectures in the fat file: [[FILE]] are: ppc armv6
+# ARCHS-CPU: Architectures in the fat file: [[FILE]] are: armv6 ppc
 
 --- !mach-o
+IsLittleEndian:  true
 FileHeader:
   magic:           0xFEEDFACE
   cputype:         [[TYPE]]

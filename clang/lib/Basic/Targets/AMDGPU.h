@@ -41,42 +41,18 @@ class LLVM_LIBRARY_VISIBILITY AMDGPUTargetInfo final : public TargetInfo {
   /// Whether having image instructions.
   bool HasImage = false;
 
-  /// Explicit xnack/sramecc target-id feature settings from the command line,
-  /// e.g. gfx908:xnack+:sramecc-. "Unsupported" means the feature was not
-  /// specified (or is not a valid target-id modifier for the processor).
-  llvm::AMDGPU::TargetIDSetting XnackSetting =
-      llvm::AMDGPU::TargetIDSetting::Unsupported;
-  llvm::AMDGPU::TargetIDSetting SramEccSetting =
-      llvm::AMDGPU::TargetIDSetting::Unsupported;
-
-  bool hasFP64() const { return getTriple().isAMDGCN(); }
+  /// Target ID is device name followed by optional feature name postfixed
+  /// by plus or minus sign delimitted by colon, e.g. gfx908:xnack+:sramecc-.
+  /// If the target ID contains feature+, map it to true.
+  /// If the target ID contains feature-, map it to false.
+  /// If the target ID does not contain a feature (default), do not map it.
+  llvm::StringMap<bool> OffloadArchFeatures;
+  std::string TargetID;
 
   /// Has fast fma f32
   bool hasFastFMAF() const {
-    return getTriple().isAMDGCN() &&
-           llvm::AMDGPU::getFeatureBitset(GPUKind).test(
-               llvm::AMDGPU::FEAT_FAST_FMAF);
-  }
-
-  /// Has fast fma f64
-  bool hasFastFMA() const { return getTriple().isAMDGCN(); }
-
-  bool hasFMAF() const {
-    return getTriple().isAMDGCN() ||
-           llvm::AMDGPU::getFeatureBitsetR600(GPUKind).test(
-               llvm::AMDGPU::R600_FEAT_FMAF);
-  }
-
-  bool hasFullRateDenormalsF32() const {
-    return getTriple().isAMDGCN() &&
-           llvm::AMDGPU::getFeatureBitset(GPUKind).test(
-               llvm::AMDGPU::FEAT_FAST_DENORMAL_F32);
-  }
-
-  bool hasLDEXPF() const { return getTriple().isAMDGCN(); }
-
-  static bool isR600(const llvm::Triple &TT) {
-    return TT.getArch() == llvm::Triple::r600;
+    return llvm::AMDGPU::getFeatureBitset(GPUKind).test(
+        llvm::AMDGPU::FEAT_FAST_FMAF);
   }
 
   bool hasFlatSupport() const {
@@ -98,8 +74,6 @@ public:
               const TargetInfo *Aux) override;
 
   uint64_t getPointerWidthV(LangAS AS) const override {
-    if (isR600(getTriple()))
-      return 32;
     unsigned TargetAS = getTargetAddressSpace(AS);
 
     if (TargetAS == llvm::AMDGPUAS::PRIVATE_ADDRESS ||
@@ -126,11 +100,7 @@ public:
             toTargetAddressSpace(B) != llvm::AMDGPUAS::REGION_ADDRESS);
   }
 
-  uint64_t getMaxPointerWidth() const override {
-    return getTriple().isAMDGCN() ? 64 : 32;
-  }
-
-  bool hasBFloat16Type() const override { return getTriple().isAMDGCN(); }
+  uint64_t getMaxPointerWidth() const override { return 64; }
 
   std::string_view getClobbers() const override { return ""; }
 
@@ -180,6 +150,13 @@ public:
     if (S == "DA" || S == "DB") {
       Name++;
       Info.setRequiresImmediate();
+      return true;
+    }
+
+    // "RF" - flat memory operand (flat_load / flat_store address).
+    if (S == "RF") {
+      Name++;
+      Info.setAllowsMemory();
       return true;
     }
 
@@ -241,7 +218,7 @@ public:
   std::string convertConstraint(const char *&Constraint) const override {
 
     StringRef S(Constraint);
-    if (S == "DA" || S == "DB") {
+    if (S == "DA" || S == "DB" || S == "RF") {
       return std::string("^") + std::string(Constraint++, 2);
     }
 
@@ -269,25 +246,17 @@ public:
   }
 
   bool isValidCPUName(StringRef Name) const override {
-    if (getTriple().isAMDGCN()) {
-      return llvm::AMDGPU::isCPUValidForSubArch(getTriple().getSubArch(),
-                                                Name) &&
-             !llvm::AMDGPU::isPseudoTarget(Name);
-    }
-    return llvm::AMDGPU::parseArchR600(Name) != llvm::AMDGPU::GK_NONE;
+    return llvm::AMDGPU::isCPUValidForSubArch(getTriple().getSubArch(), Name) &&
+           !llvm::AMDGPU::isPseudoTarget(Name);
   }
 
   void fillValidCPUList(SmallVectorImpl<StringRef> &Values) const override;
 
   bool setCPU(StringRef Name) override {
-    if (getTriple().isAMDGCN()) {
-      GPUKind = llvm::AMDGPU::parseArchAMDGCN(Name);
-      return llvm::AMDGPU::isCPUValidForSubArch(getTriple().getSubArch(),
-                                                GPUKind) &&
-             !llvm::AMDGPU::isPseudoTarget(GPUKind);
-    }
-    GPUKind = llvm::AMDGPU::parseArchR600(Name);
-    return GPUKind != llvm::AMDGPU::GK_NONE;
+    GPUKind = llvm::AMDGPU::parseArchAMDGCN(Name);
+    return llvm::AMDGPU::isCPUValidForSubArch(getTriple().getSubArch(),
+                                              GPUKind) &&
+           !llvm::AMDGPU::isPseudoTarget(GPUKind);
   }
 
   void setSupportedOpenCLOpts() override {
@@ -299,50 +268,44 @@ public:
     Opts["__cl_clang_non_portable_kernel_param_types"] = true;
     Opts["__cl_clang_bitfields"] = true;
 
-    bool IsAMDGCN = getTriple().isAMDGCN();
+    Opts["cl_khr_fp64"] = true;
+    Opts["__opencl_c_fp64"] = true;
 
-    Opts["cl_khr_fp64"] = hasFP64();
-    Opts["__opencl_c_fp64"] = hasFP64();
+    Opts["cl_khr_byte_addressable_store"] = true;
+    Opts["cl_khr_global_int32_base_atomics"] = true;
+    Opts["cl_khr_global_int32_extended_atomics"] = true;
+    Opts["cl_khr_local_int32_base_atomics"] = true;
+    Opts["cl_khr_local_int32_extended_atomics"] = true;
 
-    if (IsAMDGCN || GPUKind >= llvm::AMDGPU::GK_CEDAR) {
-      Opts["cl_khr_byte_addressable_store"] = true;
-      Opts["cl_khr_global_int32_base_atomics"] = true;
-      Opts["cl_khr_global_int32_extended_atomics"] = true;
-      Opts["cl_khr_local_int32_base_atomics"] = true;
-      Opts["cl_khr_local_int32_extended_atomics"] = true;
+    Opts["cl_khr_fp16"] = true;
+    Opts["cl_khr_int64_base_atomics"] = true;
+    Opts["cl_khr_int64_extended_atomics"] = true;
+    Opts["cl_khr_mipmap_image"] = true;
+    Opts["cl_khr_mipmap_image_writes"] = true;
+    Opts["cl_khr_subgroups"] = true;
+    Opts["cl_amd_media_ops"] = true;
+    Opts["cl_amd_media_ops2"] = true;
+
+    // FIXME: Check subtarget for image support.
+    Opts["__opencl_c_images"] = true;
+    Opts["__opencl_c_3d_image_writes"] = true;
+    Opts["__opencl_c_read_write_images"] = true;
+    Opts["cl_khr_3d_image_writes"] = true;
+    Opts["__opencl_c_program_scope_global_variables"] = true;
+    Opts["__opencl_c_atomic_order_acq_rel"] = true;
+    Opts["__opencl_c_atomic_order_seq_cst"] = true;
+    Opts["__opencl_c_atomic_scope_device"] = true;
+    Opts["__opencl_c_atomic_scope_all_devices"] = true;
+    Opts["__opencl_c_work_group_collective_functions"] = true;
+
+    if (hasFlatSupport()) {
+      Opts["__opencl_c_generic_address_space"] = true;
+      Opts["__opencl_c_device_enqueue"] = true;
+      Opts["__opencl_c_pipes"] = true;
     }
 
-    if (IsAMDGCN) {
-      Opts["cl_khr_fp16"] = true;
-      Opts["cl_khr_int64_base_atomics"] = true;
-      Opts["cl_khr_int64_extended_atomics"] = true;
-      Opts["cl_khr_mipmap_image"] = true;
-      Opts["cl_khr_mipmap_image_writes"] = true;
-      Opts["cl_khr_subgroups"] = true;
-      Opts["cl_amd_media_ops"] = true;
-      Opts["cl_amd_media_ops2"] = true;
-
-      // FIXME: Check subtarget for image support.
-      Opts["__opencl_c_images"] = true;
-      Opts["__opencl_c_3d_image_writes"] = true;
-      Opts["__opencl_c_read_write_images"] = true;
-      Opts["cl_khr_3d_image_writes"] = true;
-      Opts["__opencl_c_program_scope_global_variables"] = true;
-      Opts["__opencl_c_atomic_order_acq_rel"] = true;
-      Opts["__opencl_c_atomic_order_seq_cst"] = true;
-      Opts["__opencl_c_atomic_scope_device"] = true;
-      Opts["__opencl_c_atomic_scope_all_devices"] = true;
-      Opts["__opencl_c_work_group_collective_functions"] = true;
-
-      if (hasFlatSupport()) {
-        Opts["__opencl_c_generic_address_space"] = true;
-        Opts["__opencl_c_device_enqueue"] = true;
-        Opts["__opencl_c_pipes"] = true;
-      }
-
-      if (getTriple().getEnvironment() == llvm::Triple::LLVM) {
-        Opts["cl_khr_subgroup_extended_types"] = true;
-      }
+    if (getTriple().getEnvironment() == llvm::Triple::LLVM) {
+      Opts["cl_khr_subgroup_extended_types"] = true;
     }
   }
 
@@ -461,8 +424,8 @@ public:
   bool handleTargetFeatures(std::vector<std::string> &Features,
                             DiagnosticsEngine &Diags) override {
     HasFullBFloat16 = true;
-    const llvm::AMDGPU::AMDGPUFeatureBitset &ArchFeatures =
-        llvm::AMDGPU::getFeatureBitset(GPUKind);
+    auto TargetIDFeatures =
+        getAllPossibleTargetIDFeatures(getTriple(), getArchNameAMDGCN(GPUKind));
     for (const auto &F : Features) {
       assert(F.front() == '+' || F.front() == '-');
       if (F == "+wavefrontsize64")
@@ -473,27 +436,18 @@ public:
         CUMode = false;
       else if (F == "+image-insts")
         HasImage = true;
-      llvm::AMDGPU::TargetIDSetting Setting =
-          F.front() == '+' ? llvm::AMDGPU::TargetIDSetting::On
-                           : llvm::AMDGPU::TargetIDSetting::Off;
+      bool IsOn = F.front() == '+';
       StringRef Name = StringRef(F).drop_front();
-      // xnack and sramecc are valid target-id modifiers only when the processor
-      // supports on/off modes for them.
-      if (Name == "xnack" &&
-          ArchFeatures.test(llvm::AMDGPU::FEAT_XNACK_ON_OFF_MODES))
-        XnackSetting = Setting;
-      else if (Name == "sramecc" &&
-               ArchFeatures.test(llvm::AMDGPU::FEAT_SRAMECC_ON_OFF_MODES))
-        SramEccSetting = Setting;
+      if (!llvm::is_contained(TargetIDFeatures, Name))
+        continue;
+      assert(!OffloadArchFeatures.contains(Name));
+      OffloadArchFeatures[Name] = IsOn;
     }
     return true;
   }
 
   bool isProcessorName(StringRef Name) const override {
-    llvm::AMDGPU::GPUKind NameKind = getTriple().isAMDGCN()
-                                         ? llvm::AMDGPU::parseArchAMDGCN(Name)
-                                         : llvm::AMDGPU::parseArchR600(Name);
-    return NameKind == GPUKind;
+    return llvm::AMDGPU::parseArchAMDGCN(Name) == GPUKind;
   }
 
   bool hasHIPImageSupport() const override { return HasImage; }
