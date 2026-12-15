@@ -2651,7 +2651,7 @@ The AMDGPU backend implements the following LLVM IR intrinsics.
 * - llvm.amdgcn.ubfe
   - Extracts a bitfield from the first operand and zero-extends it.
     The second operand is the bit offset of the field and the third operand is its width in bits.
-    Only the low 5 bits of the offset are used, so an offset of 32 or more wraps around.
+    Only the low 5 bits of the offset are used for an i32 operand, and the low 6 bits for an i64 operand, so an offset that is not less than the bit width wraps around.
 * - llvm.amdgcn.sbfe
   - Similar to `llvm.amdgcn.ubfe`, but sign-extends the bitfield.
 * - llvm.amdgcn.sched.barrier
