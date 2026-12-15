@@ -34240,8 +34240,8 @@ static SDValue LowerPDEPPEXT(SDValue Op, const X86Subtarget &Subtarget,
   // Slow scalar PDEP is custom-lowered. Try the shared single-bit expansion,
   // but keep the native instruction for other inputs and minsize.
   if (!IsMinSize && Op.getOpcode() == ISD::PDEP)
-    if (SDValue Expanded = DAG.getTargetLoweringInfo().expandPDEP(
-            Op.getNode(), DAG, /*AllowFullExpansion=*/false))
+    if (SDValue Expanded =
+            DAG.getTargetLoweringInfo().expandSingleBitPDEP(Op.getNode(), DAG))
       return Expanded;
   return Op;
 }
