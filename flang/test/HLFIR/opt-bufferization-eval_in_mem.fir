@@ -250,3 +250,36 @@ func.func @_QPnegative_test_volatile(%arg0: !fir.ref<!fir.array<10xf32>> {fir.bi
 // CHECK:         fir.save_result {{.*}} to %[[T]]#1
 // CHECK:         %[[EXPR:.*]] = hlfir.as_expr %[[T]]#0
 // CHECK:         hlfir.assign %[[EXPR]] to %[[X]]#0 : !hlfir.expr<10xf32>, !fir.ref<!fir.array<10xf32>, volatile>
+
+// Same as above, with a contiguous assumed-shape volatile x, so the LHS of
+// the assign is a !fir.box with volatile. Without volatile, the temporary would
+// be removed (the _QF uniq_name lets alias analysis prove _QPfoo cannot access x).
+func.func @_QPnegative_test_volatile_box(%arg0: !fir.box<!fir.array<?xf32>> {fir.bindc_name = "x", fir.contiguous}) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %c10 = arith.constant 10 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.box_addr %arg0 : (!fir.box<!fir.array<?xf32>>) -> !fir.ref<!fir.array<?xf32>>
+  %2:3 = fir.box_dims %arg0, %c0 : (!fir.box<!fir.array<?xf32>>, index) -> (index, index, index)
+  %3 = fir.shape_shift %c1, %2#1 : (index, index) -> !fir.shapeshift<1>
+  %4 = fir.volatile_cast %1 : (!fir.ref<!fir.array<?xf32>>) -> !fir.ref<!fir.array<?xf32>, volatile>
+  %5:2 = hlfir.declare %4(%3) dummy_scope %0 arg 1 uniq_name("_QFnegative_test_volatile_boxEx") fortran_attrs<contiguous, volatile> : (!fir.ref<!fir.array<?xf32>, volatile>, !fir.shapeshift<1>, !fir.dscope) -> (!fir.box<!fir.array<?xf32>, volatile>, !fir.ref<!fir.array<?xf32>, volatile>)
+  %6 = fir.shape %c10 : (index) -> !fir.shape<1>
+  %7 = hlfir.eval_in_mem shape %6 : (!fir.shape<1>) -> !hlfir.expr<10xf32> {
+  ^bb0(%arg1: !fir.ref<!fir.array<10xf32>>):
+    %8 = fir.call @_QPfoo() fastmath<contract> : () -> !fir.array<10xf32>
+    fir.save_result %8 to %arg1(%6) : !fir.array<10xf32>, !fir.ref<!fir.array<10xf32>>, !fir.shape<1>
+  }
+  hlfir.assign %7 to %5#0 : !hlfir.expr<10xf32>, !fir.box<!fir.array<?xf32>, volatile>
+  hlfir.destroy %7 : !hlfir.expr<10xf32>
+  return
+}
+
+// CHECK-LABEL: func.func @_QPnegative_test_volatile_box(
+// CHECK:         %[[TMP:.*]] = fir.alloca !fir.array<10xf32> <{bindc_name = ".tmp.expr_result"}>
+// CHECK:         %[[X:.*]]:2 = hlfir.declare {{.*}}uniq_name("_QFnegative_test_volatile_boxEx")
+// CHECK:         %[[T:.*]]:2 = hlfir.declare %[[TMP]]
+// CHECK:         fir.call @_QPfoo()
+// CHECK:         fir.save_result {{.*}} to %[[T]]#1
+// CHECK:         %[[EXPR:.*]] = hlfir.as_expr %[[T]]#0
+// CHECK:         hlfir.assign %[[EXPR]] to %[[X]]#0 : !hlfir.expr<10xf32>, !fir.box<!fir.array<?xf32>, volatile>
