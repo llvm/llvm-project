@@ -738,6 +738,36 @@ static mlir::Value emitCXXNewAllocSize(CIRGenFunction &cgf, const CXXNewExpr *e,
   return size;
 }
 
+/// Add to \p attrs the attributes of a call to \p calleeDecl, which \p
+/// calleePtr declares, that depend on it being a replaceable global allocation
+/// function.
+static void addReplaceableAllocationAttrs(CIRGenFunction &cgf,
+                                          const FunctionDecl *calleeDecl,
+                                          cir::FuncOp calleePtr,
+                                          mlir::NamedAttrList &attrs) {
+  /// C++1y [expr.new]p10:
+  ///   [In a new-expression,] an implementation is allowed to omit a call
+  ///   to a replaceable global allocation function.
+  ///
+  /// We model such elidable calls with the 'builtin' attribute.
+  if (!calleeDecl->isReplaceableGlobalAllocationFunction() || !calleePtr)
+    return;
+
+  if (cir::hasUnitAttr(calleePtr, cir::UnitAttrKind::NoBuiltin))
+    cgf.getBuilder().setUnitAttr(attrs, cir::UnitAttrKind::Builtin);
+
+  // A sane operator new does not read or write accessible memory.
+  if (cgf.cgm.getCodeGenOpts().AssumeSaneOperatorNew &&
+      calleeDecl->getDeclName().isAnyOperatorNew()) {
+    // FIXME: inaccessiblemem could cause issues if LTO makes the
+    // previously inaccessible memory accessible after linking.
+    attrs.set(cir::CIRDialect::getMemoryEffectsAttrName(),
+              cir::MemoryEffectsAttr::inaccessibleOrErrnoMemOnly(
+                  &cgf.getMLIRContext(), cir::ModRefInfo::ModRef,
+                  cir::ModRefInfo::Mod));
+  }
+}
+
 /// Emit a call to an operator new or operator delete function, as implicitly
 /// created by new-expressions and delete-expressions.
 static RValue emitNewDeleteCall(CIRGenFunction &cgf,
@@ -752,28 +782,41 @@ static RValue emitNewDeleteCall(CIRGenFunction &cgf,
       cgf.cgm.getTypes().arrangeFreeFunctionCall(args, calleeType), callee,
       ReturnValueSlot(), args, /*isMustTail=*/false, &callOrTryCall);
 
-  /// C++1y [expr.new]p10:
-  ///   [In a new-expression,] an implementation is allowed to omit a call
-  ///   to a replaceable global allocation function.
-  ///
-  /// We model such elidable calls with the 'builtin' attribute.
-  if (calleeDecl->isReplaceableGlobalAllocationFunction() && calleePtr) {
-    if (cir::hasUnitAttr(calleePtr, cir::UnitAttrKind::NoBuiltin))
-      cir::setUnitAttr(callOrTryCall, cir::UnitAttrKind::Builtin);
-
-    // A sane operator new does not read or write accessible memory.
-    if (cgf.cgm.getCodeGenOpts().AssumeSaneOperatorNew &&
-        calleeDecl->getDeclName().isAnyOperatorNew()) {
-      // FIXME: inaccessiblemem could cause issues if LTO makes the
-      // previously inaccessible memory accessible after linking.
-      callOrTryCall.setMemoryEffectsAttr(
-          cir::MemoryEffectsAttr::inaccessibleOrErrnoMemOnly(
-              callOrTryCall->getContext(), cir::ModRefInfo::ModRef,
-              cir::ModRefInfo::Mod));
-    }
-  }
+  mlir::NamedAttrList allocationAttrs;
+  addReplaceableAllocationAttrs(cgf, calleeDecl, calleePtr, allocationAttrs);
+  for (const mlir::NamedAttribute &attr : allocationAttrs)
+    callOrTryCall->setAttr(attr.getName(), attr.getValue());
 
   return rv;
+}
+
+/// Emit the allocation of an array, which is a cir.new_array, as the call to
+/// the allocation function \p calleeDecl would be emitted by
+/// emitNewDeleteCall, with the same operands and attributes.
+static mlir::Value emitNewArrayAllocation(CIRGenFunction &cgf,
+                                          const FunctionDecl *calleeDecl,
+                                          const FunctionProtoType *calleeType,
+                                          const CallArgList &args) {
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+  mlir::Location loc = cgf.getLoc(*cgf.currSrcLoc);
+  cir::FuncOp calleePtr = cgf.cgm.getAddrOfFunction(calleeDecl);
+  CIRGenCallee callee =
+      CIRGenCallee::forDirect(calleePtr, GlobalDecl(calleeDecl));
+  CIRGenFunction::CallGenInfo call = cgf.getCallGenInfo(
+      *cgf.currSrcLoc,
+      cgf.cgm.getTypes().arrangeFreeFunctionCall(args, calleeType), callee,
+      args);
+
+  addReplaceableAllocationAttrs(cgf, calleeDecl, calleePtr, call.attrs);
+
+  // The operation has the attributes of the call that is made when it is
+  // lowered.
+  auto newArray =
+      builder.createNewArrayOp(loc, calleePtr, call.operands, call.attrs,
+                               call.argAttrs, call.retAttrs, call.callingConv);
+  if (call.inlineKind)
+    newArray.setInlineKind(*call.inlineKind);
+  return newArray.getAllocation();
 }
 
 RValue CIRGenFunction::emitNewOrDeleteBuiltinCall(const FunctionProtoType *type,
@@ -1664,8 +1707,12 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
     // FIXME: Why do we not pass a CalleeDecl here?
     emitCallArgs(allocatorArgs, allocatorType, e->placement_arguments(),
                  AbstractCallee(), paramsToSkip);
+    // The allocation of an array is done by cir.new_array.
     RValue rv =
-        emitNewDeleteCall(*this, allocator, allocatorType, allocatorArgs);
+        e->isArray()
+            ? RValue::get(emitNewArrayAllocation(*this, allocator,
+                                                 allocatorType, allocatorArgs))
+            : emitNewDeleteCall(*this, allocator, allocatorType, allocatorArgs);
 
     // Set !heapallocsite metadata on the call to operator new.
     assert(!cir::MissingFeatures::generateDebugInfo());

@@ -793,6 +793,30 @@ LogicalResult cir::DeleteArrayOp::verify() {
 }
 
 //===----------------------------------------------------------------------===//
+// NewArrayOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult
+cir::NewArrayOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
+  auto fn =
+      symbolTable.lookupNearestSymbolFrom<cir::FuncOp>(*this, getCalleeAttr());
+  if (!fn)
+    return emitOpError("'")
+           << getCalleeAttr() << "' does not reference a valid "
+           << "function";
+
+  cir::FuncType fnType = fn.getFunctionType();
+  if (fnType.getNumInputs() != getNumOperands() ||
+      !llvm::equal(fnType.getInputs(), getOperandTypes()))
+    return emitOpError("operand types must match the parameters of '")
+           << getCalleeAttr() << "'";
+  if (fnType.getReturnType() != getAllocation().getType())
+    return emitOpError("result type must match the return type of '")
+           << getCalleeAttr() << "'";
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // AssumeOp
 //===----------------------------------------------------------------------===//
 

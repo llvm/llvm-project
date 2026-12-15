@@ -2152,6 +2152,25 @@ public:
     return RValue::get(call->getResult(0));
   }
 
+  /// All of the 'basic' information (translated operands, attributes, etc)
+  /// of a call.
+  struct CallGenInfo {
+    llvm::SmallVector<mlir::Value, 16> operands;
+    mlir::NamedAttrList attrs;
+    std::vector<mlir::NamedAttrList> argAttrs;
+    mlir::NamedAttrList retAttrs;
+    cir::CallingConv callingConv;
+    /// The function that is called, which may be a pointer to one.
+    mlir::Operation *calleePtr = nullptr;
+    /// Whether the call is to be inlined or not, by the statement it is in.
+    std::optional<cir::InlineKind> inlineKind;
+  };
+
+  CallGenInfo getCallGenInfo(SourceRange clangLoc,
+                             const CIRGenFunctionInfo &funcInfo,
+                             const CIRGenCallee &callee,
+                             const CallArgList &args);
+
   RValue emitCall(const CIRGenFunctionInfo &funcInfo,
                   const CIRGenCallee &callee, ReturnValueSlot returnValue,
                   const CallArgList &args, cir::CIRCallOpInterface *callOp,
