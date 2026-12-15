@@ -2191,3 +2191,12 @@ namespace DtorReturn {
   static_assert(nested() == 6651);
 }
 #endif
+
+namespace ArrayCXXConstructExprZeroInit {
+  struct X { int n; };
+  struct A {
+    constexpr A() : data() {}
+    X data[2];
+  };
+  constexpr A a;
+}
