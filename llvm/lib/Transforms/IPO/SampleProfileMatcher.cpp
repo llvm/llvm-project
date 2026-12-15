@@ -16,6 +16,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Demangle/Demangle.h"
+#include "llvm/IR/InstIterator.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/Transforms/Utils/LongestCommonSequence.h"
@@ -28,57 +29,61 @@ using namespace sampleprof;
 STATISTIC(NumDirectProfileMatch,
           "Number of functions matched by demangled basename");
 
-namespace llvm {
+using InlineSiteKey = std::pair<const DILocation *, const DISubprogram *>;
 
+static InlineSiteKey getInlineSiteKey(const DILocation *Frame) {
+  return {Frame->getInlinedAt(), Frame->getScope()->getSubprogram()};
+}
 
-} // end namespace llvm
+std::optional<std::pair<LineLocation, FunctionId>>
+SampleProfileMatcher::getIRAnchor(const Instruction &I, const DILocation &DIL) {
+  LineLocation Loc(0, 0);
+  if (FunctionSamples::ProfileIsProbeBased) {
+    auto Probe = extractProbe(I);
+    if (!Probe)
+      return std::nullopt;
+    Loc = LineLocation(Probe->Id, 0);
+  } else {
+    // TODO: Line-number profiles currently supply only callsite anchors.
+    // Collect non-call locations too when matching supports them.
+    if (!isa<CallBase>(I) || isa<IntrinsicInst>(I))
+      return std::nullopt;
+    Loc = FunctionSamples::getCallSiteIdentifier(&DIL,
+                                                 FunctionSamples::ProfileIsFS);
+  }
+  StringRef Callee;
+  if (const auto *CB = dyn_cast<CallBase>(&I); CB && !isa<IntrinsicInst>(I))
+    Callee = CB->getCalledFunction()
+                 ? FunctionSamples::getCanonicalFnName(*CB->getCalledFunction())
+                 : UnknownIndirectCallee;
+  return std::make_pair(Loc, FunctionId(Callee));
+}
 
-void SampleProfileMatcher::findIRAnchors(
-    const Function &F, AnchorMap *OuterAnchors,
-    function_ref<void(StringRef, LineLocation, FunctionId)> AddInlineAnchor)
-    const {
-  DenseSet<std::pair<const DILocation *, const DISubprogram *>> Seen;
-  for (const BasicBlock &BB : F) {
-    for (const Instruction &I : BB) {
-      const DILocation *DIL = I.getDebugLoc();
-      if (!DIL || (!OuterAnchors && !DIL->getInlinedAt()))
-        continue;
-      std::optional<PseudoProbe> Probe;
-      if (FunctionSamples::ProfileIsProbeBased) {
-        Probe = extractProbe(I);
-        if (!Probe)
-          continue;
-      } else if (!isa<CallBase>(I) || isa<IntrinsicInst>(I)) {
-        continue;
+void SampleProfileMatcher::findIRAnchors(const Function &F,
+                                         AnchorMap &IRAnchors) const {
+  DenseSet<InlineSiteKey> Seen;
+  for (const Instruction &I : instructions(F)) {
+    const DILocation *DIL = I.getDebugLoc();
+    if (!DIL)
+      continue;
+    auto Anchor = getIRAnchor(I, *DIL);
+    if (!Anchor)
+      continue;
+    // Flatten an inline chain to the callsite in F. Each shared link needs
+    // to contribute its outer anchor only once.
+    while (const DILocation *Callsite = DIL->getInlinedAt()) {
+      if (!Seen.insert(getInlineSiteKey(DIL)).second)
+        break;
+      if (!Callsite->getInlinedAt()) {
+        FunctionSamples::InlineCallSite Site(*DIL);
+        *Anchor = {
+            Site.Location,
+            FunctionId(FunctionSamples::getCanonicalFnName(Site.CalleeName))};
       }
-      StringRef Callee;
-      if (const auto *CB = dyn_cast<CallBase>(&I); CB && !isa<IntrinsicInst>(I))
-        Callee =
-            CB->getCalledFunction()
-                ? FunctionSamples::getCanonicalFnName(*CB->getCalledFunction())
-                : UnknownIndirectCallee;
-      LineLocation Loc = FunctionSamples::ProfileIsProbeBased
-                             ? LineLocation(Probe->Id, 0)
-                             : FunctionSamples::getCallSiteIdentifier(
-                                   DIL, FunctionSamples::ProfileIsFS);
-      // Record anchors in each frame's own coordinates, not just the outermost
-      // caller. Shared inline-chain links need to be visited only once.
-      while (const DILocation *Callsite = DIL->getInlinedAt()) {
-        const DISubprogram *SP = DIL->getScope()->getSubprogram();
-        StringRef Name = FunctionSamples::getCanonicalFnName(
-            DIL->getSubprogramLinkageName());
-        if (AddInlineAnchor)
-          AddInlineAnchor(Name, Loc, FunctionId(Callee));
-        if (!Seen.insert({Callsite, SP}).second)
-          break;
-        Callee = Name;
-        DIL = Callsite;
-        Loc = FunctionSamples::getCallSiteIdentifier(
-            DIL, FunctionSamples::ProfileIsFS);
-      }
-      if (OuterAnchors && !DIL->getInlinedAt())
-        OuterAnchors->emplace(Loc, FunctionId(Callee));
+      DIL = Callsite;
     }
+    if (!DIL->getInlinedAt())
+      IRAnchors.insert(*Anchor);
   }
 }
 
@@ -430,7 +435,7 @@ void SampleProfileMatcher::runOnFunction(Function &F) {
     return;
 
   AnchorMap IRAnchors;
-  findIRAnchors(F, &IRAnchors);
+  findIRAnchors(F, IRAnchors);
   // Anchors for profile. It's a map from callsite location to a set of callee
   // name.
   AnchorMap ProfileAnchors;
@@ -960,7 +965,7 @@ bool SampleProfileMatcher::functionMatchesProfileHelper(
   }
 
   AnchorMap IRAnchors;
-  findIRAnchors(IRFunc, &IRAnchors);
+  findIRAnchors(IRFunc, IRAnchors);
   AnchorMap ProfileAnchors;
   findProfileAnchors(*FSForMatching, ProfileAnchors);
 
@@ -1045,6 +1050,51 @@ void SampleProfileMatcher::UpdateWithSalvagedProfiles() {
   Reader.setFuncNameToProfNameMap(*FuncNameToProfNameMap);
 }
 
+void SampleProfileMatcher::collectInlineFrameAnchors(
+    const Function &F, const DenseSet<uint64_t> &CandidateGUIDs,
+    StringMap<InlineFrameAnchors> &Frames) const {
+  // Many instructions share an inline site. Cache its owning anchor map (or
+  // null for a non-candidate), so only a new site needs a full frame walk.
+  DenseMap<InlineSiteKey, AnchorMap *> Sites;
+  for (const Instruction &I : instructions(F)) {
+    const DILocation *DIL = I.getDebugLoc();
+    if (!DIL || !DIL->getInlinedAt())
+      continue;
+    auto Anchor = getIRAnchor(I, *DIL);
+    if (!Anchor)
+      continue;
+    if (auto It = Sites.find(getInlineSiteKey(DIL)); It != Sites.end()) {
+      if (It->second)
+        It->second->insert(*Anchor);
+      continue;
+    }
+
+    AnchorMap *Owner = nullptr;
+    auto Chain = FunctionSamples::getInlineFrames(DIL);
+    unsigned Depth = 0;
+    for (const DILocation *Frame : llvm::reverse(Chain)) {
+      ++Depth;
+      auto [It, NewSite] = Sites.try_emplace(getInlineSiteKey(Frame), nullptr);
+      if (NewSite) {
+        FunctionSamples::InlineCallSite Site(*Frame);
+        StringRef Name = FunctionSamples::getCanonicalFnName(Site.CalleeName);
+        // The call to this inlinee belongs to its caller's coordinates.
+        if (Owner)
+          Owner->emplace(Site.Location, FunctionId(Name));
+        if (CandidateGUIDs.contains(FunctionId(Name).getHashCode())) {
+          auto &Info = Frames[Name];
+          Info.MinDepth = std::min(Info.MinDepth, Depth);
+          It->second = &Info.Anchors;
+        }
+      }
+      Owner = It->second;
+    }
+    // The instruction's own probe belongs to the innermost frame.
+    if (Owner)
+      Owner->insert(*Anchor);
+  }
+}
+
 void SampleProfileMatcher::matchInlinedFunctions(
     ArrayRef<Function *> Functions) {
   // Call-graph matching may load additional profiles. Select candidates after
@@ -1069,20 +1119,24 @@ void SampleProfileMatcher::matchInlinedFunctions(
   if (CandidateGUIDs.empty())
     return;
 
-  StringMap<AnchorMap> InlineAnchors;
-  auto AddAnchor = [&](StringRef Name, LineLocation Loc, FunctionId Callee) {
-    if (CandidateGUIDs.contains(FunctionId(Name).getHashCode()))
-      InlineAnchors[Name].emplace(Loc, Callee);
-  };
-  // An unprofiled caller can contain a candidate. Collect only inline anchors,
-  // not an outer map that the caller cannot use.
+  StringMap<InlineFrameAnchors> Frames;
   for (const Function *F : Functions)
     if (!skipProfileForFunction(*F))
-      findIRAnchors(*F, /*OuterAnchors=*/nullptr, AddAnchor);
+      collectInlineFrameAnchors(*F, CandidateGUIDs, Frames);
 
-  for (const auto &Entry : InlineAnchors) {
-    StringRef Name = Entry.getKey();
-    const auto &IRAnchors = Entry.getValue();
+  // A function can occur at several depths. Visit its shallowest occurrence
+  // first; break ties by name rather than relying on hash-table iteration.
+  SmallVector<const StringMapEntry<InlineFrameAnchors> *> Ordered;
+  for (const auto &Frame : Frames)
+    Ordered.push_back(&Frame);
+  llvm::sort(Ordered, [](const auto *A, const auto *B) {
+    if (A->second.MinDepth != B->second.MinDepth)
+      return A->second.MinDepth < B->second.MinDepth;
+    return A->getKey() < B->getKey();
+  });
+  for (const auto *Frame : Ordered) {
+    StringRef Name = Frame->getKey();
+    const auto &IRAnchors = Frame->second.Anchors;
     const auto *FS = getFlattenedSamplesFor(FunctionId(Name));
     assert(FS && "an inline candidate must have a flattened profile");
     AnchorMap ProfileAnchors;
@@ -1098,6 +1152,8 @@ void SampleProfileMatcher::matchInlinedFunctions(
         if (auto It = Names.find(Callee.getHashCode()); It != Names.end())
           Callee = It->second;
     }
+    // This frame already has a profile. Remap its locations without trying
+    // to discover new function-name pairs after ordinary call-graph matching.
     runStaleProfileMatching(Name, IRAnchors, ProfileAnchors,
                             getIRToProfileLocationMap(*FS),
                             /*RunCFGMatching=*/true, /*RunCGMatching=*/false);

@@ -19,6 +19,8 @@
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/Transforms/Utils/SampleProfileLoaderBaseImpl.h"
+#include <limits>
+#include <optional>
 
 namespace llvm {
 
@@ -165,9 +167,16 @@ private:
                              AnchorList &FilteredIRAnchorsList,
                              AnchorList &FilteredProfileAnchorList);
   void runOnFunction(Function &F);
-  void findIRAnchors(const Function &F, AnchorMap *OuterAnchors,
-                     function_ref<void(StringRef, LineLocation, FunctionId)>
-                         AddInlineAnchor = nullptr) const;
+  static std::optional<std::pair<LineLocation, FunctionId>>
+  getIRAnchor(const Instruction &I, const DILocation &DIL);
+  void findIRAnchors(const Function &F, AnchorMap &IRAnchors) const;
+  struct InlineFrameAnchors {
+    AnchorMap Anchors;
+    unsigned MinDepth = std::numeric_limits<unsigned>::max();
+  };
+  void collectInlineFrameAnchors(const Function &F,
+                                 const DenseSet<uint64_t> &CandidateGUIDs,
+                                 StringMap<InlineFrameAnchors> &Frames) const;
   void matchInlinedFunctions(ArrayRef<Function *> Functions);
   void findProfileAnchors(const FunctionSamples &FS,
                           AnchorMap &ProfileAnchors) const;

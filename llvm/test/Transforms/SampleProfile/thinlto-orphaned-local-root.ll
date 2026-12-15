@@ -147,14 +147,22 @@
 ; MIDDLE-NOT: Run stale profile matching for
 ; MIDDLE: Callsite with callee:S is matched from 3 to 2
 
-;; In an MD5 profile, R and S have no surviving IR symbols. Each needs its own
-;; map: IR probe 3 in R and IR probe 4 in S both refer to profile probe 2.
+;; In an MD5 profile, R and S have no surviving IR symbols. Match R before
+;; its inlinee S: IR probe 3 in R and IR probe 4 in S both map to profile probe 2.
 ; RUN: %{merge} --use-md5 %t/prof-chain.txt -o %t/prof-chain.md5
 ; RUN: %{post} %t/two-stale.ll -sample-profile-file=%t/prof-chain.md5 -salvage-stale-profile \
 ; RUN:   %if asserts %{ -debug-only=sample-profile-matcher %} 2>&1 \
 ; RUN:   | FileCheck %s --check-prefix=CHAIN %if asserts %{ --check-prefix=TWO %}
-; TWO-DAG: Callsite with callee:S is matched from 3 to 2
-; TWO-DAG: Callsite with callee:ext is matched from 4 to 2
+; TWO: Callsite with callee:S is matched from 3 to 2
+; TWO: Callsite with callee:ext is matched from 4 to 2
+
+;; G -> Q -> R -> S puts R at depth 2 and S at depth 3. A later probe in
+;; G -> S -> R puts S at depth 1 and R still at depth 2. Match S first.
+; RUN: %if asserts %{ cat %t/post-min-depth.ll %t/stale-r.ll %t/stale-s.ll %t/common.ll | \
+; RUN:   %{post} - -sample-profile-file=%t/prof-chain.txt -salvage-stale-profile -debug-only=sample-profile-matcher 2>&1 \
+; RUN:   | FileCheck %s --check-prefix=MIN-DEPTH %}
+; MIN-DEPTH: Callsite with callee:ext is matched from 4 to 2
+; MIN-DEPTH: Callsite with callee:S is matched from 3 to 2
 
 ; POST-OFF-NOT: 'ext' inlined into 'G'
 ; POST-ON: remark: a.c:2:0: 'ext' inlined into 'G' to match profiling context with (cost=always): preinliner
@@ -381,3 +389,16 @@ define i64 @G(i64 %n) #0 !dbg !5 !guid !14 {
 !39 = !DILocation(line: 4, scope: !41, inlinedAt: !37)
 !40 = !{i64 551554382388837469, i64 10, !"S"}
 !41 = !DILexicalBlockFile(scope: !21, file: !1, discriminator: 186646567)
+
+;--- post-min-depth.ll
+define i64 @G(i64 %n) #0 !dbg !5 !guid !14 {
+  %r = call i64 @ext(i64 %n), !dbg !43
+  call void @llvm.pseudoprobe(i64 9084449867242398177, i64 1, i32 0, i64 -1), !dbg !45
+  ret i64 %r
+}
+
+!llvm.pseudo_probe_desc = !{!30}
+!42 = distinct !DILocation(line: 2, scope: !36, inlinedAt: !29)
+!43 = !DILocation(line: 4, scope: !41, inlinedAt: !42)
+!44 = distinct !DILocation(line: 4, scope: !25, inlinedAt: !7)
+!45 = !DILocation(line: 2, scope: !9, inlinedAt: !44)
