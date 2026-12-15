@@ -14,7 +14,6 @@
 #include "flang/Parser/provenance.h"
 #include "flang/Parser/source.h"
 #include "llvm/Support/raw_ostream.h"
-#include <string_view>
 
 namespace Fortran::parser {
 
@@ -137,6 +136,7 @@ void Parsing::EmitPreprocessedSource(
   bool ompConditionalLine{false};
   bool inContinuation{false};
   bool lineWasBlankBefore{true};
+  bool atStatementStart{true};
   bool inIncludeLine{false};
   const AllSources &allSources{allCooked().allSources()};
   // We need to know the current directive in order to provide correct
@@ -146,8 +146,7 @@ void Parsing::EmitPreprocessedSource(
   // 5-character implementation-defined extension sentinel "$ompx".
   std::string directive;
   bool inDirectiveSentinelRegion{false};
-  const CharBlock cookedChars{cooked().AsCharBlock()};
-  for (const char &atChar : cookedChars) {
+  for (const char &atChar : cooked().AsCharBlock()) {
     char ch{atChar};
     if (ch == '\n') {
       out << '\n'; // TODO: DOS CR-LF line ending if necessary
@@ -156,6 +155,7 @@ void Parsing::EmitPreprocessedSource(
       ompConditionalLine = false;
       inContinuation = false;
       lineWasBlankBefore = true;
+      atStatementStart = true;
       inIncludeLine = false;
       ++sourceLine;
       directive.clear();
@@ -184,6 +184,7 @@ void Parsing::EmitPreprocessedSource(
         inDirective = true;
         inDirectiveSentinel = true;
         inDirectiveSentinelRegion = true;
+        atStatementStart = false;
       } else if (inDirective && !ompConditionalLine &&
           inDirectiveSentinelRegion) {
         if (IsLetter(ch) || ch == '$' || ch == '@') {
@@ -195,6 +196,9 @@ void Parsing::EmitPreprocessedSource(
           if (directive == "$"s) {
             ompConditionalLine = true;
           }
+          // A conditional compilation line can hold an INCLUDE line.
+          atStatementStart = directive == "$"s || directive == "@acc"s ||
+              directive == "@cuf"s;
         }
       }
 
@@ -223,19 +227,11 @@ void Parsing::EmitPreprocessedSource(
         sourcePath = &*position->path;
         sourceLine = position->line;
       }
-      if (lineWasBlankBefore && ch != ' ' && !inDirective) {
-        // An INCLUDE line shall not be continued (F'2023 6.4).
-        static constexpr std::string_view include{"include"};
-        std::string_view rest{
-            &atChar, static_cast<std::size_t>(cookedChars.end() - &atChar)};
-        if (rest.substr(0, include.size()) == include) {
-          rest.remove_prefix(include.size());
-          if (!rest.empty() && rest.front() == ' ') {
-            rest.remove_prefix(1);
-          }
-          inIncludeLine =
-              !rest.empty() && (rest.front() == '"' || rest.front() == '\'');
-        }
+      if (atStatementStart && ch != ' ') {
+        // An INCLUDE line shall not be continued (F2023 6.4 p4).
+        inIncludeLine =
+            Prescanner::IsIncludeLineText(&atChar, false).has_value();
+        atStatementStart = false;
       }
       if (column > 72 && !inIncludeLine) {
         // Wrap long lines in a portable fashion that works in both
