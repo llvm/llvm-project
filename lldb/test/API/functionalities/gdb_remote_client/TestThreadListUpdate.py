@@ -1,8 +1,8 @@
 """
 Test how lldb updates its thread list from one stop to the next. The first stop
 reply lists threads 1, 2 and 3, and the second lists threads 4, 3 and 1. lldb
-should keep threads 1 and 3 with their index IDs, drop thread 2, and add thread
-4 with a new index ID.
+should keep threads 1 and 3 with their index IDs, drop thread 2, add thread 4
+with a new index ID, and list the threads in index ID order.
 """
 
 import lldb
@@ -46,3 +46,6 @@ class TestThreadListUpdate(GDBRemoteTestBase):
         self.assertEqual(after[3], before[3])
         self.assertGreater(after[4], max(before.values()))
         self.assertFalse(process.GetThreadByID(2).IsValid())
+        # The stub reported the threads as 4, 3 and 1, but the thread list is in
+        # index ID order.
+        self.assertEqual([thread.GetThreadID() for thread in process], [1, 3, 4])

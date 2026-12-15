@@ -1791,6 +1791,8 @@ bool ProcessGDBRemote::DoUpdateThreadList(ThreadList &old_thread_list,
   for (const ThreadSP &thread_sp : old_thread_list.Threads())
     old_threads.try_emplace(thread_sp->GetProtocolID(), thread_sp);
 
+  std::vector<ThreadSP> threads;
+  threads.reserve(num_thread_ids);
   for (size_t i = 0; i < num_thread_ids; ++i) {
     lldb::tid_t tid = m_thread_ids[i];
     ThreadSP thread_sp;
@@ -1807,8 +1809,17 @@ bool ProcessGDBRemote::DoUpdateThreadList(ThreadList &old_thread_list,
     }
 
     SetThreadPc(thread_sp, i);
-    new_thread_list.AddThreadSortedByIndexID(thread_sp);
+    threads.push_back(std::move(thread_sp));
   }
+
+  // A thread list keeps its threads in index ID order. Sort the threads once
+  // and append them, since inserting each thread in that order would shift the
+  // list for every thread that the stub does not report in index ID order.
+  llvm::stable_sort(threads, [](const ThreadSP &lhs, const ThreadSP &rhs) {
+    return lhs->GetIndexID() < rhs->GetIndexID();
+  });
+  for (const ThreadSP &thread_sp : threads)
+    new_thread_list.AddThread(thread_sp);
 
   // The old threads that are left are not in new_thread_list. Remove their IDs
   // from the internal ID table.
