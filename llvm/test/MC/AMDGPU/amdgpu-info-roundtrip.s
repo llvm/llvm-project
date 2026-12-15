@@ -68,13 +68,18 @@ addr_taken_func:
 		.amdgpu_typeid "vi"
 	.end_amdgpu_info
 
+// An older block without an occupancy must not gain a zero-valued field.
+	.amdgpu_info legacy
+		.amdgpu_private_segment_size 12
+	.end_amdgpu_info
+
 // ASM: .amdgpu_info my_kernel
 // ASM: .amdgpu_flags 31
 // ASM: .amdgpu_num_sgpr 33
 // ASM: .amdgpu_num_vgpr 32
 // ASM: .amdgpu_num_agpr 4
 // ASM: .amdgpu_private_segment_size 0
-// ASM: .amdgpu_occupancy 4
+// ASM-NEXT: .amdgpu_occupancy 4
 // ASM: .amdgpu_use lds_var
 // ASM: .amdgpu_call helper
 // ASM: .amdgpu_indirect_call "vi"
@@ -86,7 +91,7 @@ addr_taken_func:
 // ASM: .amdgpu_num_vgpr 10
 // ASM-NOT: .amdgpu_num_agpr
 // ASM: .amdgpu_private_segment_size 16
-// ASM: .amdgpu_occupancy 8
+// ASM-NEXT: .amdgpu_occupancy 8
 // ASM: .amdgpu_call extern_func
 // ASM: .end_amdgpu_info
 
@@ -96,9 +101,13 @@ addr_taken_func:
 // ASM: .amdgpu_num_vgpr 4
 // ASM-NOT: .amdgpu_num_agpr
 // ASM: .amdgpu_private_segment_size 0
-// ASM: .amdgpu_occupancy 10
+// ASM-NEXT: .amdgpu_occupancy 10
 // ASM: .amdgpu_typeid "vi"
 // ASM: .end_amdgpu_info
+
+// ASM: .amdgpu_info legacy
+// ASM: .amdgpu_private_segment_size 12
+// ASM-NEXT: .end_amdgpu_info
 
 // OBJ: Section {
 // OBJ:   Name: .amdgpu.info
@@ -106,6 +115,15 @@ addr_taken_func:
 // OBJ:   Flags [
 // OBJ:     SHF_EXCLUDE
 // OBJ:   ]
+// INFO_OCCUPANCY has tag 11, length 4 and a little-endian u32 payload.
+// OBJ: SectionData (
+// OBJ: 0B040400 0000
+// OBJ: 0B04 08000000
+// OBJ: 0B040A00
+// OBJ-NEXT: {{[[:xdigit:]]+}}: 0000
+// The last block ends with the private segment size.
+// OBJ: 06040C00 0000 |
+// OBJ-NEXT: )
 // OBJ: }
 
 // The string pool backs INFO_INDIRECT_CALL / INFO_TYPEID payloads. It is an

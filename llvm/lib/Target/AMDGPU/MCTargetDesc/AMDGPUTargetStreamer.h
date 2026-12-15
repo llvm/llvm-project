@@ -35,7 +35,7 @@ struct FuncInfo {
   uint32_t NumArchVGPR = 0;
   uint32_t NumAccVGPR = 0;
   uint32_t PrivateSegmentSize = 0;
-  uint32_t Occupancy = 0;
+  uint32_t Occupancy = 0; // Zero if .amdgpu_occupancy was omitted.
   bool UsesHalfSIMDMode = false;
   bool UsesAlternateWaveSize = false;
   bool UsesVCC = false;

@@ -42,6 +42,16 @@ void llvm::verifyAMDGPUModuleFlag(VerifierSupport &VS, const MDString *ID,
                                   Module::ModFlagBehavior MFB,
                                   const MDNode *Op) {
   StringRef FlagName = ID->getString();
+  if (FlagName == "amdgpu_abi_waves_per_eu") {
+    Check(MFB == Module::Error,
+          "'" + FlagName + "' module flag must use 'error' merge behaviour");
+    ConstantInt *Value =
+        mdconst::dyn_extract_or_null<ConstantInt>(Op->getOperand(2));
+    Check(Value && Value->getType()->isIntegerTy(32),
+          "'" + FlagName + "' module flag must have a constant i32 value");
+    return;
+  }
+
   if (!FlagName.consume_front("amdgpu."))
     return;
 
