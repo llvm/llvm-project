@@ -185,7 +185,6 @@ void populateCIRPreLoweringPasses(OpPassManager &pm) {
   pm.addPass(createHoistAllocasPass());
   pm.addPass(createCIRFlattenCFGPass());
   pm.addPass(createCIREHABILoweringPass());
-  pm.addPass(createGotoSolverPass());
   pm.addPass(createCIRFoldGotoDispatchPass());
   pm.addPass(createCIRFoldEmptyBranchesPass());
   pm.addNestedPass<cir::FuncOp>(createCIRForwardReturnSlotPass());

@@ -60,30 +60,19 @@ void multiple_pre_case_labels() {
 // CIR:    cir.yield
 // CIR:  }
 
-// LLVMCIR-LABEL: define{{.*}} @_Z24multiple_pre_case_labelsv
-// LLVMCIR:   switch i32 1, label %[[END:.*]] [
-// LLVMCIR:     i32 1, label %[[CASE1:.*]]
-// LLVMCIR:   ]
-// LLVMCIR: [[LABEL1:.*]]:
-// LLVMCIR:   br label %[[CASE1]]
-// LLVMCIR: [[CASE1]]:
-// LLVMCIR:   br label %[[END]]
-// LLVMCIR: [[END]]:
-// LLVMCIR:   ret void
-
-// OGCG-LABEL: define{{.*}} @_Z24multiple_pre_case_labelsv
-// OGCG:   switch i32 1, label %[[END:.*]] [
-// OGCG:     i32 1, label %[[CASE1:.*]]
-// OGCG:   ]
-// OGCG: [[LABEL1:.*]]:{{.*}}; No predecessors!
-// OGCG:   br label %[[LABEL2:.*]]
-// OGCG: [[LABEL2]]:
-// OGCG:   br label %[[CASE1]]
-// OGCG: [[CASE1]]:
-// OGCG:   br label %[[END]]
-// OGCG: [[END]]:
-// OGCG:   ret void
-// OGCG: }
+// LLVM-LABEL: define{{.*}} @_Z24multiple_pre_case_labelsv
+// LLVM:   switch i32 1, label %[[END:.*]] [
+// LLVM:     i32 1, label %[[CASE1:.*]]
+// LLVM:   ]
+// LLVM: [[LABEL1:.*]]:{{.*}}; No predecessors!
+// LLVM:   br label %[[LABEL2:.*]]
+// LLVM: [[LABEL2]]:
+// LLVM:   br label %[[CASE1]]
+// LLVM: [[CASE1]]:
+// LLVM:   br label %[[END]]
+// LLVM: [[END]]:
+// LLVM:   ret void
+// LLVM: }
 
 void pre_case_goto() {
   switch (1) {

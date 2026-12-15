@@ -2127,9 +2127,8 @@ def CIR_IndirectGotoOp : CIR_Op<"indirect_goto", [Terminator]> {
     void-pointer value of a `goto *expr;` (the GNU computed-goto extension).
     Like `cir.goto`, it is symbolic: it references no successor block, so it is
     valid inside any region even before `FlattenCFG` merges nested scopes.
-    `GotoSolver` runs after `FlattenCFG` and rewrites each `cir.indirect_goto`
-    into a `cir.br` to a shared block holding a `cir.indirect_br` over every
-    address-taken label.
+    `cir-goto-elimination` rewrites each `cir.indirect_goto` into a branch to a
+    shared block holding a `cir.indirect_br` over every address-taken label.
 
     Example:
 

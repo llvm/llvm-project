@@ -37,6 +37,10 @@
 // At the start of the region, after its allocas, a dispatch on the slot sends
 // the goto on toward the label. No structured op is flattened.
 //
+// A computed goto becomes a goto to one block that branches on the address
+// with `cir.indirect_br`. No `cir.goto` or `cir.indirect_goto` survives the
+// pass; one it cannot route, which Sema rejects, is an error.
+//
 // It is a module pass: whether a label's address is taken depends on
 // `cir.global` and `cir.const` attributes anywhere in the module, which a
 // function pass may not read. The functions are then processed in parallel.
@@ -86,7 +90,7 @@ enum class RegionExit {
 } // namespace
 
 /// Returns how to leave `region` on the way out of it, or std::nullopt if a
-/// goto cannot leave it yet.
+/// goto cannot leave it.
 static std::optional<RegionExit> getRegionExit(Region &region) {
   Operation *op = region.getParentOp();
   if (isa<cir::SwitchOp>(op))
@@ -285,6 +289,12 @@ static bool canBranchTo(Operation *op) {
   return true;
 }
 
+/// Returns the first op of `block` that is not an alloca.
+static Block::iterator getFirstNonAlloca(Block &block) {
+  return llvm::find_if(block,
+                       [](Operation &op) { return !isa<cir::AllocaOp>(op); });
+}
+
 /// Makes `region` leave only from a final block that does nothing but yield,
 /// as if, scope, ternary and try regions must, and returns that block. The
 /// region's yields, which a case region may have in any block, branch to it
@@ -322,6 +332,10 @@ struct Jump {
   Block *dest;
   SmallVector<Region *, 4> exitedRegions;
   SmallVector<Region *, 4> enteredRegions;
+  /// The loop whose step the goto leaves for the loop's own body. The goto
+  /// stays in the loop: the condition, which runs after the step, yields true
+  /// for it.
+  cir::LoopOpInterface reenteredLoop = nullptr;
 };
 
 /// Routes gotos through a destination slot. Each op a goto leaves is followed
@@ -331,7 +345,7 @@ struct Jump {
 class GotoRewriter {
 public:
   /// Routes gotos whose code keeps its allocas in `scope`, the entry block of
-  /// the function or of an OpenMP region.
+  /// the function or of an OpenMP or OpenACC region.
   GotoRewriter(Block &scope, IRRewriter &rewriter)
       : scope(scope), rewriter(rewriter),
         s32Type(cir::IntType::get(rewriter.getContext(), 32,
@@ -484,9 +498,7 @@ GotoRewriter::getOrCreateDispatchAtEntry(Region &region) {
   // The dispatch goes after the entry block's allocas, so they dominate
   // everything a goto reaches in the region.
   Block *entry = &region.front();
-  auto firstNonAlloca = llvm::find_if(
-      *entry, [](Operation &op) { return !isa<cir::AllocaOp>(op); });
-  dispatch.cont = rewriter.splitBlock(entry, firstNonAlloca);
+  dispatch.cont = rewriter.splitBlock(entry, getFirstNonAlloca(*entry));
   dispatch.dispatchBlock = entry;
   return dispatch;
 }
@@ -605,16 +617,22 @@ void GotoRewriter::rewrite(MutableArrayRef<Jump> jumps) {
   // must end up before the block a goto enters through, never inside it.
   llvm::SetVector<Operation *> exitedOwners;
   for (Jump &jump : jumps) {
+    cir::LoopOpInterface reentered = jump.reenteredLoop;
     for (Region *region : jump.exitedRegions) {
-      exitedOwners.insert(getRegionOwner(*region));
+      Operation *owner = getRegionOwner(*region);
+      if (owner != reentered)
+        exitedOwners.insert(owner);
       if (cir::LoopOpInterface loop = getSteppedLoop(*region))
         getOrCreateDispatchAtEntry(loop.getCond());
     }
   }
   createDispatchesAfter(exitedOwners.getArrayRef());
   for (Jump &jump : jumps) {
+    cir::LoopOpInterface reentered = jump.reenteredLoop;
     for (Region *region : jump.enteredRegions) {
-      getOrCreatePreBlock(getRegionOwner(*region));
+      Operation *owner = getRegionOwner(*region);
+      if (owner != reentered)
+        getOrCreatePreBlock(owner);
       getOrCreateDispatchAtEntry(*region);
       if (auto loop = dyn_cast<cir::LoopOpInterface>(region->getParentOp());
           loop && !isa<cir::DoWhileOp>(loop))
@@ -627,6 +645,7 @@ void GotoRewriter::rewrite(MutableArrayRef<Jump> jumps) {
     Location loc = jump.gotoOp.getLoc();
     ArrayRef<Region *> exited = jump.exitedRegions;
     ArrayRef<Region *> entered = jump.enteredRegions;
+    cir::LoopOpInterface reentered = jump.reenteredLoop;
 
     // Takes the goto on from the closest region holding both it and the
     // label: into the first entered region, or straight to the label.
@@ -640,9 +659,12 @@ void GotoRewriter::rewrite(MutableArrayRef<Jump> jumps) {
     };
 
     // After each op the goto leaves, either leave the next region out or go
-    // on inward.
+    // on inward. A goto that stays in its loop never gets past it.
     for (size_t level = 0, e = exited.size(); level != e; ++level) {
-      Dispatch &dispatch = getDispatchAfter(getRegionOwner(*exited[level]));
+      Operation *owner = getRegionOwner(*exited[level]);
+      if (owner == reentered)
+        continue;
+      Dispatch &dispatch = getDispatchAfter(owner);
       addCase(dispatch, id, [&] {
         if (level + 1 == e)
           continueInward();
@@ -652,9 +674,11 @@ void GotoRewriter::rewrite(MutableArrayRef<Jump> jumps) {
     }
 
     // A goto that leaves a loop's step runs its condition next, which then
-    // yields false so that the loop ends.
+    // yields false so that the loop ends, unless the goto goes back into the
+    // loop's body.
     for (Region *region : exited) {
-      if (cir::LoopOpInterface loop = getSteppedLoop(*region)) {
+      cir::LoopOpInterface loop = getSteppedLoop(*region);
+      if (loop && loop != reentered) {
         addCase(getOrCreateDispatchAtEntry(loop.getCond()), id, [&] {
           Value exit = cir::ConstantOp::create(
               rewriter, loc, cir::BoolAttr::get(rewriter.getContext(), false));
@@ -721,7 +745,8 @@ struct GotoEliminationPass
   using GotoEliminationBase::GotoEliminationBase;
 
   void runOnOperation() override;
-  void runOnFunction(cir::FuncOp func, ArrayRef<StringAttr> attrLabels);
+  LogicalResult runOnFunction(cir::FuncOp func,
+                              ArrayRef<StringAttr> attrLabels);
   void normalizeComputedGotos(cir::FuncOp func, IRRewriter &rewriter,
                               ArrayRef<StringAttr> attrLabels,
                               llvm::StringSet<> &labelNames,
@@ -766,21 +791,8 @@ static unsigned eraseRoutedLabels(cir::FuncOp func, RewriterBase &rewriter,
   return erased.size();
 }
 
-/// Whether `op` is nested in an op of another dialect below the op that holds
-/// its allocas, such as an OpenACC construct or an OpenMP worksharing loop.
-/// The slot in the alloca scope can't be shared with such regions: some run on
-/// several threads, others on another device.
-static bool isInForeignOp(Operation *op) {
-  Operation *scopeOp = cir::getAllocaScopeBlock(op)->getParentOp();
-  for (Operation *parent = op->getParentOp(); parent != scopeOp;
-       parent = parent->getParentOp())
-    if (!isa<cir::CIRDialect>(parent->getDialect()))
-      return true;
-  return false;
-}
-
 /// Returns the regions a goto from `from` to a label in `to` leaves and
-/// enters, or std::nullopt if one of them cannot be left or entered yet.
+/// enters, or std::nullopt if one of them cannot be left or entered.
 /// `branchable` keeps canBranchTo's answers across the gotos of a function:
 /// planning changes no op it inspects.
 static std::optional<Jump>
@@ -792,10 +804,12 @@ planJump(cir::GotoOp gotoOp, Block *dest,
       it->second = canBranchTo(op);
     return it->second;
   };
-  // Sema keeps a goto and its label in one OpenMP region.
-  if (isInForeignOp(gotoOp) || isInForeignOp(&dest->front()) ||
-      cir::getAllocaScopeBlock(gotoOp) !=
-          cir::getAllocaScopeBlock(&dest->front()))
+  // Sema keeps a goto and its label in one OpenMP region or OpenACC compute
+  // construct, so they share the block that holds their allocas, and with it a
+  // slot. Ops of other dialects in between, such as a worksharing loop, keep
+  // their allocas there too.
+  if (cir::getAllocaScopeBlock(gotoOp) !=
+      cir::getAllocaScopeBlock(&dest->front()))
     return std::nullopt;
 
   // The label's regions, innermost first, up to the function body.
@@ -807,7 +821,7 @@ planJump(cir::GotoOp gotoOp, Block *dest,
       break;
   }
 
-  Jump jump{gotoOp, dest, {}, {}};
+  Jump jump{gotoOp, dest, {}, {}, nullptr};
   Region *region = gotoOp->getParentRegion();
   auto *common = llvm::find(labelRegions, region);
   while (common == labelRegions.end()) {
@@ -826,14 +840,11 @@ planJump(cir::GotoOp gotoOp, Block *dest,
   }
   if (!jump.enteredRegions.empty() && !canBranchToCached(&dest->front()))
     return std::nullopt;
-  // The condition of a loop whose step the goto leaves yields false for the
-  // goto's id, so the goto cannot enter that loop again.
-  for (Region *exited : jump.exitedRegions)
-    if (cir::LoopOpInterface loop = getSteppedLoop(*exited))
-      if (llvm::any_of(jump.enteredRegions, [&](Region *entered) {
-            return entered->getParentOp() == loop;
-          }))
-        return std::nullopt;
+  if (!jump.exitedRegions.empty() && !jump.enteredRegions.empty()) {
+    cir::LoopOpInterface loop = getSteppedLoop(*jump.exitedRegions.back());
+    if (loop && jump.enteredRegions.front()->getParentOp() == loop)
+      jump.reenteredLoop = loop;
+  }
   return jump;
 }
 
@@ -941,12 +952,9 @@ static void hoistPreCaseCode(cir::FuncOp func, IRRewriter &rewriter,
       Block *caseBlock = firstCase->getBlock();
       rewriter.splitBlock(caseBlock, firstCase->getIterator());
       preBlocks.push_back(caseBlock);
-      Region &caseRegion = firstCase.getCaseRegion();
-      Block &entry = caseRegion.front();
-      Operation *firstNonAlloca = &*llvm::find_if(
-          entry, [](Operation &op) { return !isa<cir::AllocaOp>(op); });
-      caseLabel = labelBefore(firstNonAlloca, rewriter, labelNames, nextLabel,
-                              "__case.entry");
+      Block &entry = firstCase.getCaseRegion().front();
+      caseLabel = labelBefore(&*getFirstNonAlloca(entry), rewriter, labelNames,
+                              nextLabel, "__case.entry");
     }
 
     // Leaving the switch from the hoisted code goes to the exit label; falling
@@ -1047,6 +1055,78 @@ static void normalizeNestedCases(cir::FuncOp func, IRRewriter &rewriter,
   }
 }
 
+/// Replaces the `cir.yield` ops through which `caseRegion` falls into the op
+/// after its case with branches to `dest`.
+static void redirectFallthroughs(Region &caseRegion, Block *dest,
+                                 RewriterBase &rewriter) {
+  for (Block &block : caseRegion) {
+    if (auto yield = dyn_cast<cir::YieldOp>(block.getTerminator())) {
+      rewriter.setInsertionPoint(yield);
+      rewriter.replaceOpWithNewOp<cir::BrOp>(yield, dest);
+    }
+  }
+}
+
+/// Gives the code of each case that no value selects and that holds a label
+/// that a goto names or whose address is taken a place a goto can enter. Such a
+/// case is an empty GNU range, or a default whose switch's other cases cover
+/// every value; only the case before it falls into it. Its code is appended to
+/// that case, or, in the first case, becomes code before the first case, which
+/// hoistPreCaseCode moves out of the switch.
+static void mergeUnselectableCases(cir::FuncOp func, IRRewriter &rewriter,
+                                   ArrayRef<StringAttr> attrLabels) {
+  llvm::DenseSet<StringAttr> named = collectNamedLabels(func, attrLabels);
+  SmallVector<cir::CaseOp> cases;
+  func.walk([&](cir::CaseOp caseOp) { cases.push_back(caseOp); });
+
+  // Backwards, so that a case that gets a label this way is merged in turn.
+  for (cir::CaseOp caseOp : llvm::reverse(cases)) {
+    auto switchOp = dyn_cast<cir::SwitchOp>(caseOp->getParentOp());
+    if (!switchOp || getSteeringValue(switchOp, caseOp))
+      continue;
+    bool hasLabel = caseOp
+                        .walk([&](cir::LabelOp label) {
+                          return named.contains(label.getLabelAttr())
+                                     ? WalkResult::interrupt()
+                                     : WalkResult::advance();
+                        })
+                        .wasInterrupted();
+    if (!hasLabel)
+      continue;
+    // Code before the case that is not a case of its own; leave it.
+    auto prev = dyn_cast_if_present<cir::CaseOp>(caseOp->getPrevNode());
+    Block *block = caseOp->getBlock();
+    if (!prev && (caseOp->getPrevNode() || !block->isEntryBlock()))
+      continue;
+
+    Region &region = caseOp.getCaseRegion();
+    Block *entry = &region.front();
+    OpBuilder::InsertionGuard guard(rewriter);
+    if (prev) {
+      // The case before falls into the code, which keeps falling into the op
+      // after the case. Allocas go to the entry block, which a goto passes.
+      Region &into = prev.getCaseRegion();
+      redirectFallthroughs(into, entry, rewriter);
+      Block::iterator firstNonAlloca = getFirstNonAlloca(into.front());
+      for (auto alloca :
+           llvm::make_early_inc_range(entry->getOps<cir::AllocaOp>()))
+        if (!alloca.isDynamic())
+          rewriter.moveOpBefore(alloca, &into.front(), firstNonAlloca);
+      rewriter.inlineRegionBefore(region, into, into.end());
+    } else {
+      // Nothing falls into the first case. Its code goes before the op after
+      // it, where it is code before the first case.
+      Block *rest =
+          rewriter.splitBlock(block, std::next(caseOp->getIterator()));
+      redirectFallthroughs(region, rest, rewriter);
+      rewriter.inlineRegionBefore(region, rest);
+      rewriter.setInsertionPointToEnd(block);
+      cir::BrOp::create(rewriter, caseOp.getLoc(), entry);
+    }
+    rewriter.eraseOp(caseOp);
+  }
+}
+
 /// Rewrites the `cir.indirect_goto` ops of `func` into branches to one block
 /// that takes the address as an argument and branches on it with
 /// `cir.indirect_br`, as classic codegen's single `indirectgoto` block does.
@@ -1088,22 +1168,27 @@ void GotoEliminationPass::normalizeComputedGotos(
     return;
   }
 
-  // Sema keeps a computed goto and the labels it may reach in one OpenMP
-  // region; a foreign op in between can't share the slot.
+  // Sema keeps a computed goto and the labels it may reach in one OpenMP or
+  // OpenACC region, which holds the address slot.
   SmallVector<cir::LabelOp> targets;
   for (StringAttr name : taken)
     targets.push_back(labels.lookup(name));
   Block *scope = cir::getAllocaScopeBlock(indirectGotos.front());
   auto isRoutable = [&](Operation *op) {
-    return op && !isInForeignOp(op) && cir::getAllocaScopeBlock(op) == scope;
+    return op && cir::getAllocaScopeBlock(op) == scope;
   };
   if (!llvm::all_of(indirectGotos, isRoutable) ||
       !llvm::all_of(targets, isRoutable))
     return;
 
+  // The dispatch goes in the closest region that holds every target, but not
+  // in a switch body outside its cases, which control can neither enter nor
+  // leave a case for.
   SmallVector<Block *> targetBlocks = llvm::map_to_vector(
       targets, [](cir::LabelOp label) { return label->getBlock(); });
   Region *region = getCommonRegion(targetBlocks);
+  while (isa<cir::SwitchOp>(region->getParentOp()))
+    region = region->getParentOp()->getParentRegion();
   SmallVector<Location> gotoLocs = llvm::map_to_vector(
       indirectGotos, [](cir::IndirectGotoOp op) { return op.getLoc(); });
   Location loc = FusedLoc::get(func.getContext(), gotoLocs);
@@ -1189,23 +1274,40 @@ void GotoEliminationPass::runOnOperation() {
   cir::AttrBlockAddressLabels attrLabels =
       cir::collectAttrBlockAddressLabels(module);
   SmallVector<cir::FuncOp> funcs(module.getOps<cir::FuncOp>());
-  parallelForEach(&getContext(), funcs, [&](cir::FuncOp func) {
-    ArrayRef<StringAttr> funcAttrLabels;
-    auto it = attrLabels.find(func.getSymName());
-    if (it != attrLabels.end())
-      funcAttrLabels = it->second.getArrayRef();
-    runOnFunction(func, funcAttrLabels);
-  });
+  LogicalResult result =
+      failableParallelForEach(&getContext(), funcs, [&](cir::FuncOp func) {
+        ArrayRef<StringAttr> funcAttrLabels;
+        auto it = attrLabels.find(func.getSymName());
+        if (it != attrLabels.end())
+          funcAttrLabels = it->second.getArrayRef();
+        return runOnFunction(func, funcAttrLabels);
+      });
+  if (failed(result))
+    signalPassFailure();
 }
 
-void GotoEliminationPass::runOnFunction(cir::FuncOp func,
-                                        ArrayRef<StringAttr> attrLabels) {
+LogicalResult
+GotoEliminationPass::runOnFunction(cir::FuncOp func,
+                                   ArrayRef<StringAttr> attrLabels) {
   IRRewriter rewriter(func.getContext());
   {
+    // Only labels, jumps and cases nested below their switch give the pass
+    // work.
     llvm::StringSet<> labelNames;
-    func.walk([&](cir::LabelOp label) { labelNames.insert(label.getLabel()); });
+    bool hasJumps = false;
+    func.walk([&](Operation *op) {
+      if (auto label = dyn_cast<cir::LabelOp>(op))
+        labelNames.insert(label.getLabel());
+      else if (auto caseOp = dyn_cast<cir::CaseOp>(op))
+        hasJumps |= !isa<cir::SwitchOp>(caseOp->getParentOp());
+      else
+        hasJumps |= isa<cir::GotoOp, cir::IndirectGotoOp>(op);
+    });
+    if (labelNames.empty() && !hasJumps)
+      return success();
     unsigned nextLabel = 0;
     normalizeNestedCases(func, rewriter, labelNames, nextLabel);
+    mergeUnselectableCases(func, rewriter, attrLabels);
     hoistPreCaseCode(func, rewriter, attrLabels, labelNames, nextLabel);
     normalizeComputedGotos(func, rewriter, attrLabels, labelNames, nextLabel);
   }
@@ -1215,24 +1317,25 @@ void GotoEliminationPass::runOnFunction(cir::FuncOp func,
     labels.try_emplace(label.getLabelAttr(), label);
   });
   SmallVector<cir::GotoOp> gotos;
-  func.walk([&](cir::GotoOp gotoOp) { gotos.push_back(gotoOp); });
-
   llvm::DenseSet<StringAttr> routed;
-  // Each OpenMP region that holds its own allocas gets its own slot.
+  func.walk([&](cir::GotoOp gotoOp) {
+    gotos.push_back(gotoOp);
+    routed.insert(gotoOp.getLabelAttr());
+  });
+
+  // Each OpenMP or OpenACC region that holds its own allocas gets its own slot.
   llvm::MapVector<Block *, SmallVector<Jump>> jumpsByScope;
   llvm::DenseMap<Operation *, bool> branchable;
   for (cir::GotoOp gotoOp : gotos) {
     Block *dest = labels.lookup(gotoOp.getLabelAttr())->getBlock();
     if (dest->getParent() == gotoOp->getParentRegion()) {
-      routed.insert(gotoOp.getLabelAttr());
       rewriter.setInsertionPoint(gotoOp);
       rewriter.replaceOpWithNewOp<cir::BrOp>(gotoOp, dest);
       ++numSameRegionGotos;
       continue;
     }
-    // A goto this cannot route yet is left for GotoSolver.
+    // A goto this cannot route is reported below.
     if (std::optional<Jump> jump = planJump(gotoOp, dest, branchable)) {
-      routed.insert(gotoOp.getLabelAttr());
       if (jump->enteredRegions.empty())
         ++numOutwardGotos;
       else
@@ -1249,6 +1352,18 @@ void GotoEliminationPass::runOnFunction(cir::FuncOp func,
 
   if (!routed.empty())
     numErasedLabels += eraseRoutedLabels(func, rewriter, routed, attrLabels);
+
+  // Nothing after this pass handles a symbolic jump.
+  WalkResult leftover = func.walk([](Operation *op) {
+    if (isa<cir::GotoOp>(op))
+      op->emitOpError("cannot be routed to its label");
+    else if (isa<cir::IndirectGotoOp>(op))
+      op->emitOpError("cannot be routed to its labels");
+    else
+      return WalkResult::advance();
+    return WalkResult::interrupt();
+  });
+  return failure(leftover.wasInterrupted());
 }
 
 std::unique_ptr<Pass> mlir::createGotoEliminationPass() {

@@ -3,6 +3,7 @@
 // RUN:   | FileCheck %s
 
 !s32i = !cir.int<s, 32>
+!u8i = !cir.int<u, 8>
 !void = !cir.void
 
 cir.func private @g()
@@ -423,28 +424,6 @@ cir.func @takes_const() -> !cir.ptr<!void> {
   cir.return %0 : !cir.ptr<!void>
 }
 
-// No value enters an empty GNU case range, so a goto into one stays.
-// CHECK-LABEL: cir.func @into_empty_range(
-// CHECK-NOT:     goto_dest_slot
-// CHECK:         cir.goto "l"
-// CHECK:         cir.label "l"
-cir.func @into_empty_range(%arg0: !s32i, %arg1: !cir.bool) {
-  cir.if %arg1 {
-    cir.goto "l"
-  }
-  cir.switch(%arg0 : !s32i) {
-    cir.case(range, [#cir.int<5> : !s32i, #cir.int<3> : !s32i]) {
-      cir.br ^bb1
-    ^bb1:
-      cir.label "l"
-      cir.call @g() : () -> ()
-      cir.break
-    }
-    cir.yield
-  }
-  cir.return
-}
-
 // An OpenMP region that holds its own allocas gets its own slot: the
 // function's slot can't be shared with code that runs on several threads.
 // CHECK-LABEL: cir.func @in_omp_parallel(
@@ -468,6 +447,66 @@ cir.func @in_omp_parallel(%arg0: !cir.bool) {
       cir.yield
     }
     omp.terminator
+  }
+  cir.return
+}
+
+// An OpenMP op that holds no allocas of its own, such as a worksharing loop,
+// shares the slot of the region around it, like the allocas that HoistAllocas
+// moves out of it.
+// CHECK-LABEL: cir.func @in_omp_wsloop(
+// CHECK:         omp.parallel {
+// CHECK-NEXT:      %[[SLOT:.*]] = cir.alloca "__goto_dest_slot" {{.*}} goto_dest_slot
+// CHECK:           omp.loop_nest
+// CHECK:             cir.store %{{.*}}, %[[SLOT]]
+// CHECK:             cir.load %[[SLOT]]
+// CHECK-NOT:     cir.goto
+// CHECK:         omp.terminator
+cir.func @in_omp_wsloop(%arg0: !cir.bool, %arg1: !s32i) {
+  %bound = builtin.unrealized_conversion_cast %arg1 : !s32i to i32
+  omp.parallel {
+    omp.wsloop {
+      omp.loop_nest (%iv) : i32 = (%bound) to (%bound) step (%bound) {
+        cir.scope {
+          cir.if %arg0 {
+            cir.goto "l"
+          }
+          cir.call @g() : () -> ()
+          cir.br ^bb1
+        ^bb1:
+          cir.label "l"
+          cir.yield
+        }
+        omp.yield
+      }
+    }
+    omp.terminator
+  }
+  cir.return
+}
+
+// A goto inside an OpenACC compute region routes through a slot in that
+// region, which runs on the device.
+// CHECK-LABEL: cir.func @in_acc_parallel(
+// CHECK-NEXT:    acc.parallel {
+// CHECK-NEXT:      %[[SLOT:.*]] = cir.alloca "__goto_dest_slot" {{.*}} goto_dest_slot
+// CHECK:           cir.store %{{.*}}, %[[SLOT]]
+// CHECK:           cir.load %[[SLOT]]
+// CHECK-NOT:     cir.goto
+// CHECK:         acc.yield
+cir.func @in_acc_parallel(%arg0: !cir.bool) {
+  acc.parallel {
+    cir.scope {
+      cir.if %arg0 {
+        cir.goto "l"
+      }
+      cir.call @g() : () -> ()
+      cir.br ^bb1
+    ^bb1:
+      cir.label "l"
+      cir.yield
+    }
+    acc.yield
   }
   cir.return
 }
@@ -573,10 +612,31 @@ cir.func @out_of_ternary(%arg0: !cir.bool) -> !s32i {
   cir.return %2 : !s32i
 }
 
-// A goto from a loop's step into the same loop's body would need its
-// condition to yield both false and true for one id, so it stays.
+// A goto from a loop's step into the loop's own body stays in the loop: the
+// condition, which runs after the step, yields true for it, and the body's
+// dispatch takes it on.
 // CHECK-LABEL: cir.func @step_into_body(
-// CHECK:         cir.goto "in"
+// CHECK:         cir.for : cond {
+// CHECK:           cir.switch.flat {{.*}}, ^[[NORMAL:bb[0-9]+]] [
+// CHECK-NEXT:        1: ^[[ENTER:bb[0-9]+]]
+// CHECK:           ^[[ENTER]]:
+// CHECK-NEXT:        %[[TRUE:.*]] = cir.const #true
+// CHECK-NEXT:        cir.br ^[[COND:bb[0-9]+]](%[[TRUE]] : !cir.bool)
+// CHECK:           ^[[COND]](%[[C:.*]]: !cir.bool):
+// CHECK-NEXT:        cir.condition(%[[C]])
+// CHECK:         } body {
+// CHECK:           cir.switch.flat {{.*}} [
+// CHECK-NEXT:        1:
+// CHECK:           cir.scope {
+// CHECK:             cir.switch.flat {{.*}} [
+// CHECK-NEXT:          1:
+// CHECK:         } step {
+// CHECK:           cir.if %arg0 {
+// CHECK-NEXT:        %[[ID:.*]] = cir.const #cir.int<1> : !s32i
+// CHECK-NEXT:        cir.store %[[ID]]
+// CHECK:           cir.yield
+// CHECK-NEXT:    }
+// CHECK-NOT:     cir.goto
 cir.func @step_into_body(%arg0: !cir.bool) {
   cir.for : cond {
     cir.condition(%arg0)
@@ -598,30 +658,149 @@ cir.func @step_into_body(%arg0: !cir.bool) {
   cir.return
 }
 
-// A goto under an OpenMP op that does not hold its own allocas, such as a
-// worksharing loop, would share the parallel region's slot across threads,
-// so it stays.
-// CHECK-LABEL: cir.func @in_omp_wsloop(
-// CHECK:         cir.goto "l"
-cir.func @in_omp_wsloop(%arg0: !cir.bool, %arg1: !s32i) {
-  %bound = builtin.unrealized_conversion_cast %arg1 : !s32i to i32
-  omp.parallel {
-    omp.wsloop {
-      omp.loop_nest (%iv) : i32 = (%bound) to (%bound) step (%bound) {
-        cir.scope {
-          cir.if %arg0 {
-            cir.goto "l"
-          }
-          cir.call @g() : () -> ()
-          cir.br ^bb1
-        ^bb1:
-          cir.label "l"
-          cir.yield
-        }
-        omp.yield
-      }
+// No value selects an empty GNU case range, but the case before it falls
+// into it. Its code joins that case, which a goto can enter.
+// CHECK-LABEL: cir.func @into_empty_range(
+// CHECK:         cir.switch(%{{.*}} : !s32i) {
+// CHECK-NEXT:      cir.case(equal, [#cir.int<1> : !s32i]) {
+// CHECK:             cir.switch.flat {{.*}}, ^[[NORMAL:bb[0-9]+]] [
+// CHECK-NEXT:          1: ^[[GOTO:bb[0-9]+]]
+// CHECK:           ^[[GOTO]]:
+// CHECK:             cir.br ^[[L:bb[0-9]+]]
+// CHECK:           ^[[NORMAL]]:
+// CHECK-NEXT:        cir.call @g()
+// CHECK-NEXT:        cir.br ^[[FALL:bb[0-9]+]]
+// CHECK:           ^[[FALL]]:
+// CHECK-NEXT:        cir.br ^[[L]]
+// CHECK:           ^[[L]]:
+// CHECK-NEXT:        cir.call @g()
+// CHECK-NEXT:        cir.break
+// CHECK-NEXT:      }
+// CHECK-NEXT:      cir.yield
+// CHECK-NOT:     cir.goto
+cir.func @into_empty_range(%arg0: !s32i, %arg1: !cir.bool) {
+  cir.if %arg1 {
+    cir.goto "l"
+  }
+  cir.switch(%arg0 : !s32i) {
+    cir.case(equal, [#cir.int<1> : !s32i]) {
+      cir.call @g() : () -> ()
+      cir.yield
     }
-    omp.terminator
+    cir.case(range, [#cir.int<5> : !s32i, #cir.int<3> : !s32i]) {
+      cir.br ^bb1
+    ^bb1:
+      cir.label "l"
+      cir.call @g() : () -> ()
+      cir.break
+    }
+    cir.yield
+  }
+  cir.return
+}
+
+// The same holds for a default when the other cases cover every value.
+// CHECK-LABEL: cir.func @into_covered_default(
+// CHECK:         cir.switch(%{{.*}} : !u8i) {
+// CHECK-NEXT:      cir.case(range, [#cir.int<0> : !u8i, #cir.int<255> : !u8i]) {
+// CHECK-NOT:       cir.case
+// CHECK:             cir.call @g()
+// CHECK-NEXT:        cir.br
+// CHECK-NOT:       cir.case
+// CHECK:             cir.call @g()
+// CHECK-NEXT:        cir.break
+// CHECK-NEXT:      }
+// CHECK-NEXT:      cir.yield
+// CHECK-NOT:     cir.goto
+cir.func @into_covered_default(%arg0: !u8i, %arg1: !cir.bool) {
+  cir.if %arg1 {
+    cir.goto "l"
+  }
+  cir.switch(%arg0 : !u8i) {
+    cir.case(range, [#cir.int<0> : !u8i, #cir.int<255> : !u8i]) {
+      cir.call @g() : () -> ()
+      cir.yield
+    }
+    cir.case(default, []) {
+      cir.br ^bb1
+    ^bb1:
+      cir.label "l"
+      cir.call @g() : () -> ()
+      cir.break
+    }
+    cir.yield
+  }
+  cir.return
+}
+
+// Nothing falls into a first case that no value selects. Its code moves out
+// of the switch with the code before the first case, and falls into the
+// next case through a goto.
+// CHECK-LABEL: cir.func @into_first_empty_range(
+// CHECK:         cir.call @g()
+// CHECK-NEXT:    cir.br ^[[FALL:bb[0-9]+]]
+// CHECK:       ^[[FALL]]:
+// CHECK-NEXT:    %[[ID:.*]] = cir.const #cir.int<2> : !s32i
+// CHECK-NEXT:    cir.store %[[ID]]
+// CHECK-NEXT:    %[[STEER:.*]] = cir.const #cir.int<1> : !s32i
+// CHECK-NEXT:    cir.br ^[[PRE:bb[0-9]+]](%[[STEER]] : !s32i)
+// CHECK:       ^[[PRE]](%[[V:.*]]: !s32i):
+// CHECK-NEXT:    cir.switch(%[[V]] : !s32i) {
+// CHECK-NEXT:      cir.case(equal, [#cir.int<1> : !s32i]) {
+// CHECK-NOT:     cir.goto
+cir.func @into_first_empty_range(%arg0: !s32i, %arg1: !cir.bool) {
+  cir.if %arg1 {
+    cir.goto "l"
+  }
+  cir.switch(%arg0 : !s32i) {
+    cir.case(range, [#cir.int<5> : !s32i, #cir.int<3> : !s32i]) {
+      cir.br ^bb1
+    ^bb1:
+      cir.label "l"
+      cir.call @g() : () -> ()
+      cir.yield
+    }
+    cir.case(equal, [#cir.int<1> : !s32i]) {
+      cir.call @g() : () -> ()
+      cir.break
+    }
+    cir.yield
+  }
+  cir.return
+}
+
+// Code in a switch body runs only in its cases, so the indirect branch for
+// labels in two cases of one switch goes after the switch. A goto from each
+// label's stub enters its case.
+// CHECK-LABEL: cir.func @computed_into_cases(
+// CHECK:         cir.switch
+// CHECK:         cir.indirect_br %{{.*}} : !cir.ptr<!void>, [
+// CHECK-NEXT:      ^[[A:bb[0-9]+]],
+// CHECK-NEXT:      ^[[B:bb[0-9]+]]
+// CHECK:       ^[[A]]:
+// CHECK-NEXT:    cir.label "a"
+// CHECK:       ^[[B]]:
+// CHECK-NEXT:    cir.label "b"
+// CHECK-NOT:     cir.goto
+cir.func @computed_into_cases(%arg0: !s32i, %arg1: !cir.ptr<!void>) {
+  cir.switch(%arg0 : !s32i) {
+    cir.case(equal, [#cir.int<1> : !s32i]) {
+      cir.indirect_goto %arg1 : !cir.ptr<!void>
+    ^bb1:
+      cir.label "a"
+      %0 = cir.block_address <@computed_into_cases, "a"> : !cir.ptr<!void>
+      cir.call @g() : () -> ()
+      cir.break
+    }
+    cir.case(equal, [#cir.int<2> : !s32i]) {
+      cir.br ^bb1
+    ^bb1:
+      cir.label "b"
+      %0 = cir.block_address <@computed_into_cases, "b"> : !cir.ptr<!void>
+      cir.call @g() : () -> ()
+      cir.break
+    }
+    cir.yield
   }
   cir.return
 }

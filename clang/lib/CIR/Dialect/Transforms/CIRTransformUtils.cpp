@@ -8,6 +8,7 @@
 
 #include "clang/CIR/Dialect/Transforms/CIRTransformUtils.h"
 
+#include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "clang/CIR/Dialect/IR/CIRDataLayout.h"
 #include "clang/CIR/Dialect/IR/CIRTypes.h"
@@ -145,9 +146,11 @@ mlir::Block *cir::getAllocaScopeBlock(mlir::Operation *op) {
   while (true) {
     mlir::Operation *parentOp = region->getParentOp();
     // Hoisting out of these ops breaks the isolated-from-above requirement of
-    // omp.teams and changes privatization semantics.
+    // omp.teams, changes privatization semantics, or moves device locals of an
+    // OpenACC compute region to the host.
     if (parentOp->hasTrait<mlir::OpTrait::IsIsolatedFromAbove>() ||
-        mlir::isa<mlir::omp::OutlineableOpenMPOpInterface>(parentOp))
+        mlir::isa<mlir::omp::OutlineableOpenMPOpInterface,
+                  mlir::acc::OffloadRegionOpInterface>(parentOp))
       return &region->front();
     region = parentOp->getParentRegion();
   }
