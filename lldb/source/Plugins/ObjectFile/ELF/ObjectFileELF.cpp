@@ -10,8 +10,10 @@
 
 #include <algorithm>
 #include <cassert>
+#include <map>
 #include <optional>
 #include <unordered_map>
+#include <utility>
 
 #include "lldb/Core/Debugger.h"
 #include "lldb/Core/Module.h"
@@ -837,22 +839,23 @@ uint32_t ObjectFileELF::GetAddressByteSize() const {
 }
 
 AddressClass ObjectFileELF::GetAddressClass(addr_t file_addr) {
-  Symtab *symtab = GetSymtab();
-  if (!symtab)
+  ModuleSP module_sp(GetModule());
+  if (!module_sp)
     return AddressClass::eUnknown;
 
-  // The address class is determined based on the symtab. Ask it from the
-  // object file what contains the symtab information.
-  ObjectFile *symtab_objfile = symtab->GetObjectFile();
-  if (symtab_objfile != nullptr && symtab_objfile != this)
-    return symtab_objfile->GetAddressClass(file_addr);
+  // The module's main object file parses the symbols, so it has the classes.
+  ObjectFile *module_obj_file = module_sp->GetObjectFile();
+  if (module_obj_file && module_obj_file != this)
+    return module_obj_file->GetAddressClass(file_addr);
 
   auto res = ObjectFile::GetAddressClass(file_addr);
   if (res != AddressClass::eCode)
     return res;
 
-  auto ub = m_address_class_map.upper_bound(file_addr);
-  if (ub == m_address_class_map.begin()) {
+  const std::shared_ptr<const FileAddressToAddressClassMap> address_class_map =
+      GetAddressClassMap();
+  auto ub = address_class_map->upper_bound(file_addr);
+  if (ub == address_class_map->begin()) {
     // No entry in the address class map before the address. Return default
     // address class for an address in a code section.
     return AddressClass::eCode;
@@ -862,6 +865,184 @@ AddressClass ObjectFileELF::GetAddressClass(addr_t file_addr) {
   --ub;
 
   return ub->second;
+}
+
+void ObjectFileELF::ClearSymtab() {
+  ObjectFile::ClearSymtab();
+  // The next symbol table might come from another file, so reset the main
+  // object file's map too, as GetAddressClass() uses that one.
+  ResetAddressClassMap();
+  if (ModuleSP module_sp = GetModule())
+    if (auto *module_obj_file =
+            llvm::dyn_cast_or_null<ObjectFileELF>(module_sp->GetObjectFile()))
+      if (module_obj_file != this)
+        module_obj_file->ResetAddressClassMap();
+}
+
+std::shared_ptr<const ObjectFileELF::FileAddressToAddressClassMap>
+ObjectFileELF::GetAddressClassMap() {
+  {
+    std::lock_guard<std::mutex> guard(m_address_class_map_mutex);
+    if (m_address_class_map_sp)
+      return m_address_class_map_sp;
+  }
+  auto address_class_map = std::make_shared<FileAddressToAddressClassMap>();
+  ModuleSP module_sp = GetModule();
+  if (!module_sp)
+    return address_class_map;
+  // Only these architectures get address classes from their symbols, see
+  // ParseSymbols(). For the others the empty map will do, so skip the lock.
+  const ArchSpec arch = GetArchitecture();
+  if (!arch.IsValid() || !(arch.GetMachine() == llvm::Triple::arm ||
+                           arch.GetMachine() == llvm::Triple::aarch64 ||
+                           arch.GetTriple().isRISCV() || arch.IsMIPS())) {
+    std::lock_guard<std::mutex> guard(m_address_class_map_mutex);
+    if (!m_address_class_map_sp)
+      m_address_class_map_sp = address_class_map;
+    return m_address_class_map_sp;
+  }
+  // SymbolVendorELF changes the module's sections under its mutex. Recheck, as
+  // another thread might have built the map while this one waited.
+  std::lock_guard<std::recursive_mutex> module_guard(module_sp->GetMutex());
+  {
+    std::lock_guard<std::mutex> guard(m_address_class_map_mutex);
+    if (m_address_class_map_sp)
+      return m_address_class_map_sp;
+  }
+  *address_class_map = BuildAddressClassMap(*module_sp);
+  std::lock_guard<std::mutex> guard(m_address_class_map_mutex);
+  m_address_class_map_sp = address_class_map;
+  return address_class_map;
+}
+
+/// Like std::map::merge(): \a to keeps its class for an address in both.
+static void MergeAddressClasses(std::map<addr_t, AddressClass> &to,
+                                std::map<addr_t, AddressClass> &&from) {
+  if (to.empty())
+    to = std::move(from);
+  else
+    to.merge(from);
+}
+
+void ObjectFileELF::ResetAddressClassMap() {
+  std::lock_guard<std::mutex> guard(m_address_class_map_mutex);
+  m_address_class_map_sp.reset();
+  m_parsed_address_classes.reset();
+}
+
+void ObjectFileELF::KeepParsedAddressClasses(
+    FileAddressToAddressClassMap address_classes) {
+  std::lock_guard<std::mutex> guard(m_address_class_map_mutex);
+  if (!m_address_class_map_sp)
+    m_parsed_address_classes = std::move(address_classes);
+}
+
+ObjectFileELF::FileAddressToAddressClassMap
+ObjectFileELF::BuildAddressClassMap(Module &module) {
+  FileAddressToAddressClassMap address_class_map;
+  std::optional<FileAddressToAddressClassMap> parsed_address_classes;
+  {
+    std::lock_guard<std::mutex> guard(m_address_class_map_mutex);
+    parsed_address_classes =
+        std::exchange(m_parsed_address_classes, std::nullopt);
+  }
+
+  const ArchSpec arch = GetArchitecture();
+  SectionList *section_list = module.GetSectionList();
+  if (!section_list)
+    return address_class_map;
+
+  if (parsed_address_classes) {
+    address_class_map = std::move(*parsed_address_classes);
+    AddEntryPointAddressClass(arch, address_class_map);
+    return address_class_map;
+  }
+
+  // The symbols came from the index cache, so scan the symbol tables.
+  address_class_map =
+      ParseModuleSymbolTables(/*symbol_table=*/nullptr, *section_list).second;
+  AddEntryPointAddressClass(arch, address_class_map);
+  return address_class_map;
+}
+
+std::pair<unsigned, ObjectFileELF::FileAddressToAddressClassMap>
+ObjectFileELF::ParseModuleSymbolTables(Symtab *symbol_table,
+                                       SectionList &section_list) {
+  unsigned num_symbols = 0;
+  FileAddressToAddressClassMap address_classes;
+
+  // Sharable objects and dynamic executables usually have 2 distinct symbol
+  // tables, one named ".symtab", and the other ".dynsym". The dynsym is a
+  // smaller version of the symtab that only contains global symbols. The
+  // information found in the dynsym is therefore also found in the symtab,
+  // while the reverse is not necessarily true.
+  Section *symtab =
+      section_list.FindSectionByType(eSectionTypeELFSymbolTable, true).get();
+  if (symtab) {
+    auto [num_symtab_symbols, symtab_address_classes] =
+        ParseSymbolTable(symbol_table, num_symbols, symtab);
+    num_symbols += num_symtab_symbols;
+    MergeAddressClasses(address_classes, std::move(symtab_address_classes));
+  }
+
+  // The symtab section is non-allocable and can be stripped, while the
+  // .dynsym section which should always be always be there. To support the
+  // minidebuginfo case we parse .dynsym when there's a .gnu_debuginfo
+  // section, no matter if .symtab was already parsed or not. This is because
+  // minidebuginfo normally removes the .symtab symbols which have their
+  // matching .dynsym counterparts.
+  if (!symtab || GetSectionList()->FindSectionByName(".gnu_debugdata")) {
+    Section *dynsym =
+        section_list.FindSectionByType(eSectionTypeELFDynamicSymbols, true)
+            .get();
+    if (dynsym) {
+      auto [num_dynsym_symbols, dynsym_address_classes] =
+          ParseSymbolTable(symbol_table, num_symbols, dynsym);
+      num_symbols += num_dynsym_symbols;
+      MergeAddressClasses(address_classes, std::move(dynsym_address_classes));
+    } else {
+      // Try and read the dynamic symbol table from the .dynamic section.
+      uint32_t dynamic_num_symbols = 0;
+      std::optional<DataExtractor> symtab_data =
+          GetDynsymDataFromDynamic(dynamic_num_symbols);
+      std::optional<DataExtractor> strtab_data = GetDynstrData();
+      if (symtab_data && strtab_data) {
+        auto [num_dynamic_symbols, dynamic_address_classes] = ParseSymbols(
+            symbol_table, num_symbols, &section_list, dynamic_num_symbols,
+            symtab_data.value(), strtab_data.value());
+        num_symbols += num_dynamic_symbols;
+        MergeAddressClasses(address_classes,
+                            std::move(dynamic_address_classes));
+      }
+    }
+  }
+  return {num_symbols, std::move(address_classes)};
+}
+
+void ObjectFileELF::AddEntryPointAddressClass(
+    const ArchSpec &arch, FileAddressToAddressClassMap &address_class_map) {
+  // Expression evaluation sets a breakpoint at the entry point. The symbol
+  // table's flag says whether one of the object file's own symbols contains it.
+  // It is saved in the cache, so the answer doesn't depend on whether the
+  // symbols were parsed or came from the cache.
+  if (CalculateType() == eTypeExecutable) {
+    Address entry_point_addr = GetEntryPointAddress();
+    if (entry_point_addr.IsValid() && entry_point_addr.IsSectionOffset()) {
+      const addr_t entry_point_file_addr = entry_point_addr.GetFileAddress();
+      Symtab *lldb_symtab = GetSymtab();
+      const bool entry_point_has_non_synthetic_symbol =
+          lldb_symtab && lldb_symtab->EntryPointHasNonSyntheticSymbol();
+      // A Thumb entry point has its low bit set.
+      if (!entry_point_has_non_synthetic_symbol) {
+        if (arch.GetMachine() == llvm::Triple::arm &&
+            (entry_point_file_addr & 1))
+          address_class_map[entry_point_file_addr - 1] =
+              AddressClass::eCodeAlternateISA;
+        else
+          address_class_map[entry_point_file_addr] = AddressClass::eCode;
+      }
+    }
+  }
 }
 
 size_t ObjectFileELF::SectionIndex(const SectionHeaderCollIter &I) {
@@ -2315,9 +2496,7 @@ ObjectFileELF::ParseSymbols(Symtab *symtab, user_id_t start_id,
                             const DataExtractor &strtab_data) {
   ELFSymbol symbol;
   lldb::offset_t offset = 0;
-  // The changes these symbols would make to the class map. We will also update
-  // m_address_class_map but need to tell the caller what changed because the
-  // caller may be another object file.
+  // Returned rather than kept, as the caller may be another object file.
   FileAddressToAddressClassMap address_class_map;
 
   static constexpr llvm::StringLiteral text_section_name(".text");
@@ -2595,6 +2774,9 @@ ObjectFileELF::ParseSymbols(Symtab *symtab, user_id_t start_id,
       }
     }
 
+    if (!symtab)
+      continue;
+
     // symbol_value_offset may contain 0 for ARM symbols or -1 for THUMB
     // symbols. See above for more details.
     uint64_t symbol_value = symbol.st_value + symbol_value_offset;
@@ -2687,7 +2869,6 @@ ObjectFileELF::ParseSymbols(Symtab *symtab, user_id_t start_id,
     symtab->AddSymbol(dc_symbol);
   }
 
-  m_address_class_map.merge(address_class_map);
   return {i, address_class_map};
 }
 
@@ -2713,14 +2894,7 @@ ObjectFileELF::ParseSymbolTable(Symtab *symbol_table, user_id_t start_id,
     // do the parsing.
     ObjectFileELF *obj_file_elf =
         static_cast<ObjectFileELF *>(symtab->GetObjectFile());
-    auto [num_symbols, address_class_map] =
-        obj_file_elf->ParseSymbolTable(symbol_table, start_id, symtab);
-
-    // The other object file returned the changes it made to its address
-    // class map, make the same changes to ours.
-    m_address_class_map.merge(address_class_map);
-
-    return {num_symbols, address_class_map};
+    return obj_file_elf->ParseSymbolTable(symbol_table, start_id, symtab);
   }
 
   // Get section list for this object file.
@@ -3294,52 +3468,10 @@ void ObjectFileELF::ParseSymtab(Symtab &lldb_symtab) {
   if (!section_list)
     return;
 
-  uint64_t symbol_id = 0;
-
-  // Sharable objects and dynamic executables usually have 2 distinct symbol
-  // tables, one named ".symtab", and the other ".dynsym". The dynsym is a
-  // smaller version of the symtab that only contains global symbols. The
-  // information found in the dynsym is therefore also found in the symtab,
-  // while the reverse is not necessarily true.
-  Section *symtab =
-      section_list->FindSectionByType(eSectionTypeELFSymbolTable, true).get();
-  if (symtab) {
-    auto [num_symbols, address_class_map] =
-        ParseSymbolTable(&lldb_symtab, symbol_id, symtab);
-    m_address_class_map.merge(address_class_map);
-    symbol_id += num_symbols;
-  }
-
-  // The symtab section is non-allocable and can be stripped, while the
-  // .dynsym section which should always be always be there. To support the
-  // minidebuginfo case we parse .dynsym when there's a .gnu_debuginfo
-  // section, nomatter if .symtab was already parsed or not. This is because
-  // minidebuginfo normally removes the .symtab symbols which have their
-  // matching .dynsym counterparts.
-  if (!symtab || GetSectionList()->FindSectionByName(".gnu_debugdata")) {
-    Section *dynsym =
-        section_list->FindSectionByType(eSectionTypeELFDynamicSymbols, true)
-            .get();
-    if (dynsym) {
-      auto [num_symbols, address_class_map] =
-          ParseSymbolTable(&lldb_symtab, symbol_id, dynsym);
-      symbol_id += num_symbols;
-      m_address_class_map.merge(address_class_map);
-    } else {
-      // Try and read the dynamic symbol table from the .dynamic section.
-      uint32_t dynamic_num_symbols = 0;
-      std::optional<DataExtractor> symtab_data =
-          GetDynsymDataFromDynamic(dynamic_num_symbols);
-      std::optional<DataExtractor> strtab_data = GetDynstrData();
-      if (symtab_data && strtab_data) {
-        auto [num_symbols_parsed, address_class_map] = ParseSymbols(
-            &lldb_symtab, symbol_id, section_list, dynamic_num_symbols,
-            symtab_data.value(), strtab_data.value());
-        symbol_id += num_symbols_parsed;
-        m_address_class_map.merge(address_class_map);
-      }
-    }
-  }
+  auto [num_symbols, address_classes] =
+      ParseModuleSymbolTables(&lldb_symtab, *section_list);
+  uint64_t symbol_id = num_symbols;
+  KeepParsedAddressClasses(std::move(address_classes));
 
   // DT_JMPREL
   //      If present, this entry's d_ptr member holds the address of
@@ -3383,6 +3515,18 @@ void ObjectFileELF::ParseSymtab(Symtab &lldb_symtab) {
     bool is_valid_entry_point =
         entry_point_addr.IsValid() && entry_point_addr.IsSectionOffset();
     addr_t entry_point_file_addr = entry_point_addr.GetFileAddress();
+    if (is_valid_entry_point) {
+      // Synthetic symbols, like eh_frame's, don't count, see
+      // SetEntryPointHasNonSyntheticSymbol().
+      bool entry_point_has_non_synthetic_symbol = false;
+      lldb_symtab.ForEachSymbolContainingFileAddress(
+          entry_point_file_addr, [&](Symbol *symbol) {
+            entry_point_has_non_synthetic_symbol = !symbol->IsSynthetic();
+            return !entry_point_has_non_synthetic_symbol;
+          });
+      lldb_symtab.SetEntryPointHasNonSyntheticSymbol(
+          entry_point_has_non_synthetic_symbol);
+    }
     if (is_valid_entry_point && !lldb_symtab.FindSymbolContainingFileAddress(
                                     entry_point_file_addr)) {
       uint64_t symbol_id = lldb_symtab.GetNumSymbols();
@@ -3404,18 +3548,9 @@ void ObjectFileELF::ParseSymtab(Symtab &lldb_symtab) {
           /*size_is_valid=*/false,
           /*contains_linker_annotations=*/false,
           /*flags=*/0);
-      // When the entry point is arm thumb we need to explicitly set its
-      // class address to reflect that. This is important because expression
-      // evaluation relies on correctly setting a breakpoint at this
-      // address.
-      if (arch.GetMachine() == llvm::Triple::arm &&
-          (entry_point_file_addr & 1)) {
+      // A Thumb entry point has its low bit set.
+      if (arch.GetMachine() == llvm::Triple::arm && (entry_point_file_addr & 1))
         symbol.GetAddressRef().Slide(-1);
-        m_address_class_map[entry_point_file_addr - 1] =
-            AddressClass::eCodeAlternateISA;
-      } else {
-        m_address_class_map[entry_point_file_addr] = AddressClass::eCode;
-      }
       lldb_symtab.AddSymbol(symbol);
     }
   }

@@ -1,0 +1,120 @@
+# REQUIRES: arm
+
+# An ELF executable's Arm and Thumb address classes don't depend on whether its
+# symbol table was parsed or loaded from the index cache. Each executable has
+# Arm code at 0x8074 and Thumb code at 0x8080, which is also its entry point
+# (0x8081), and no $a or $t mapping symbols. In entry-in-symbol, the Thumb
+# function's symbol says that 0x8080 is Thumb code. In entry-not-in-symbol, no
+# symbol contains the entry point, so lldb makes a symbol for it, and the entry
+# point's own address class says so.
+
+# RUN: split-file %s %t.dir
+# RUN: yaml2obj %t.dir/entry-in-symbol.yaml -o %t.dir/entry-in-symbol
+# RUN: yaml2obj %t.dir/entry-not-in-symbol.yaml -o %t.dir/entry-not-in-symbol
+# RUN: rm -rf %t.cache
+
+# RUN: %lldb -b -o "settings set symbols.lldb-index-cache.path %t.cache" \
+# RUN:   -o "settings set symbols.lldb-index-cache.type.symtab true" \
+# RUN:   -o "target create %t.dir/entry-in-symbol" \
+# RUN:   -o "disassemble -s 0x8074 -e 0x8086" \
+# RUN:   -o "image lookup -a 0x8081" \
+# RUN:   -o "statistics dump" \
+# RUN:   | FileCheck %s --check-prefixes=CHECK,SYMBOL,PARSED
+# RUN: %lldb -b -o "settings set symbols.lldb-index-cache.path %t.cache" \
+# RUN:   -o "settings set symbols.lldb-index-cache.type.symtab true" \
+# RUN:   -o "target create %t.dir/entry-in-symbol" \
+# RUN:   -o "disassemble -s 0x8074 -e 0x8086" \
+# RUN:   -o "image lookup -a 0x8081" \
+# RUN:   -o "statistics dump" \
+# RUN:   | FileCheck %s --check-prefixes=CHECK,SYMBOL,CACHED
+
+# RUN: %lldb -b -o "settings set symbols.lldb-index-cache.path %t.cache" \
+# RUN:   -o "settings set symbols.lldb-index-cache.type.symtab true" \
+# RUN:   -o "target create %t.dir/entry-not-in-symbol" \
+# RUN:   -o "disassemble -s 0x8074 -e 0x8086" \
+# RUN:   -o "image lookup -a 0x8081" \
+# RUN:   -o "statistics dump" \
+# RUN:   | FileCheck %s --check-prefixes=CHECK,NOSYMBOL,PARSED
+# RUN: %lldb -b -o "settings set symbols.lldb-index-cache.path %t.cache" \
+# RUN:   -o "settings set symbols.lldb-index-cache.type.symtab true" \
+# RUN:   -o "target create %t.dir/entry-not-in-symbol" \
+# RUN:   -o "disassemble -s 0x8074 -e 0x8086" \
+# RUN:   -o "image lookup -a 0x8081" \
+# RUN:   -o "statistics dump" \
+# RUN:   | FileCheck %s --check-prefixes=CHECK,NOSYMBOL,CACHED
+
+# CHECK: (lldb) disassemble -s 0x8074 -e 0x8086
+# CHECK-NEXT: {{.*}}`arm_func:
+# CHECK-NEXT: {{.*}}[0x8074] <+0>: mov    r0, #42
+# CHECK-NEXT: {{.*}}[0x8078] <+4>: mov    r7, #1
+# CHECK-NEXT: {{.*}}[0x807c] <+8>: svc    #0x0
+# CHECK-EMPTY:
+# SYMBOL-NEXT: {{.*}}`thumb_func:
+# NOSYMBOL-NEXT: {{.*}}`___lldb_unnamed_symbol_8080:
+# CHECK-NEXT: {{.*}}[0x8080] <+0>: movs   r0, #0x2a
+# CHECK-NEXT: {{.*}}[0x8082] <+2>: movs   r7, #0x1
+# CHECK-NEXT: {{.*}}[0x8084] <+4>: svc    #0x0
+
+# CHECK: (lldb) image lookup -a 0x8081
+# SYMBOL: Summary: {{.*}}`thumb_func + 1
+# NOSYMBOL: Summary: {{.*}}`___lldb_unnamed_symbol_8080 + 1
+
+# CHECK: (lldb) statistics dump
+# PARSED: "symbolTableParsedFromObjectFile": true
+# CACHED: "symbolTableLoadedFromCache": true
+
+#--- entry-in-symbol.yaml
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS32
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_ARM
+  Flags:           [ EF_ARM_SOFT_FLOAT, EF_ARM_EABI_VER5 ]
+  Entry:           0x8081
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x8074
+    AddressAlign:    0x4
+    Content:         2A00A0E30170A0E3000000EF2A20012700DF
+Symbols:
+  - Name:            arm_func
+    Type:            STT_FUNC
+    Section:         .text
+    Value:           0x8074
+    Size:            0xC
+    Binding:         STB_GLOBAL
+  - Name:            thumb_func
+    Type:            STT_FUNC
+    Section:         .text
+    Value:           0x8081
+    Size:            0x6
+    Binding:         STB_GLOBAL
+...
+
+#--- entry-not-in-symbol.yaml
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS32
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_ARM
+  Flags:           [ EF_ARM_SOFT_FLOAT, EF_ARM_EABI_VER5 ]
+  Entry:           0x8081
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x8074
+    AddressAlign:    0x4
+    Content:         2A00A0E30170A0E3000000EF2A20012700DF
+Symbols:
+  - Name:            arm_func
+    Type:            STT_FUNC
+    Section:         .text
+    Value:           0x8074
+    Size:            0xC
+    Binding:         STB_GLOBAL
+...
