@@ -16,6 +16,7 @@
 ; CHECK: Run stale profile matching for baz
 ; CHECK: Function:_ZN1b10block_onlyEv matches profile:_ZN1a10block_onlyEv
 ; CHECK: (1/3) of functions' profile are matched and (55/81) of samples are reused by call graph matching.
+; CHECK: (2/2) of callsites and (54/55) of samples are recovered by stale profile matching.
 ; CHECK: '_ZN1b10block_onlyEv' inlined into 'main' to match profiling context {{.*}} at callsite baz:1:3.2 @ _ZN1b3fooEv:2:3.3 @ main:2:7.5;
 ; CHECK: '_ZN1b10block_onlyEv' inlined into 'main' to match profiling context {{.*}} at callsite baz:1:3.2 @ main:3:7.6;
 

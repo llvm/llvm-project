@@ -504,8 +504,10 @@ void SampleProfileMatcher::runMatchingWithAnchors(StringRef FuncName,
   runStaleProfileMatching(FuncName, IRAnchors, ProfileAnchors,
                           IRToProfileLocationMap, RunCFGMatching,
                           RunCGMatching);
-  // Find and update callsite match states after matching.
-  if (RunCFGMatching && RecordStates)
+  // Find and update callsite match states after matching. Even if only call
+  // graph matching is run (e.g. the checksum matches), callsites whose callee
+  // is renamed may be recovered, so the states also need to be updated.
+  if ((RunCFGMatching || RunCGMatching) && RecordStates)
     recordCallsiteMatchStates(StatesKey, IRAnchors, ProfileAnchors,
                               &IRToProfileLocationMap);
 }
@@ -656,11 +658,10 @@ void SampleProfileMatcher::recordCallsiteMatchStates(
     if (It == ProfileAnchors.end())
       continue;
     const auto &ProfCalleeId = It->second;
-    // In the post-match phase, the callee may also be the inlined code of a
-    // renamed function matched to the profile callee by its base name.
+    // In the post-match phase, the callee may also be renamed and recovered by
+    // call graph matching.
     if (anchorsMatch(IRCalleeId, ProfCalleeId) ||
-        (IsPostMatch &&
-         inlinedCalleeMatchesProfile(IRCalleeId, ProfCalleeId))) {
+        (IsPostMatch && calleeMatchesProfile(IRCalleeId, ProfCalleeId))) {
       auto It = CallsiteMatchStates.find(ProfileLoc);
       if (It == CallsiteMatchStates.end())
         CallsiteMatchStates.try_emplace(ProfileLoc, MatchState::InitialMatch);
@@ -720,12 +721,13 @@ void SampleProfileMatcher::countMismatchedFuncSamples(const FunctionSamples &FS,
       countMismatchedFuncSamples(CS.second, false);
 }
 
-void SampleProfileMatcher::countMismatchedCallsiteSamples(
-    const FunctionSamples &FS) {
+uint64_t
+SampleProfileMatcher::countMismatchedCallsiteSamples(const FunctionSamples &FS,
+                                                     bool UnderRecovered) {
   auto It = FuncCallsiteMatchStates.find(FS.getFuncName());
   // Skip it if no mismatched callsite or this is an external function.
   if (It == FuncCallsiteMatchStates.end() || It->second.empty())
-    return;
+    return 0;
   const auto &CallsiteMatchStates = It->second;
 
   auto findMatchState = [&](const LineLocation &Loc) {
@@ -735,12 +737,18 @@ void SampleProfileMatcher::countMismatchedCallsiteSamples(
     return It->second;
   };
 
+  // The mismatched samples counted in the inline tree of FS.
+  uint64_t Mismatched = 0;
   auto AttributeMismatchedSamples = [&](const enum MatchState &State,
                                         uint64_t Samples) {
-    if (isMismatchState(State))
+    if (isMismatchState(State)) {
       MismatchedCallsiteSamples += Samples;
-    else if (State == MatchState::RecoveredMismatch)
+      Mismatched += Samples;
+    } else if (State == MatchState::RecoveredMismatch && !UnderRecovered) {
+      // Below a recovered callsite, the samples are already counted as
+      // recovered at it.
       RecoveredCallsiteSamples += Samples;
+    }
   };
 
   // The non-inlined callsites are saved in the body samples of function
@@ -754,20 +762,29 @@ void SampleProfileMatcher::countMismatchedCallsiteSamples(
     uint64_t CallsiteSamples = 0;
     for (const auto &CS : I.second)
       CallsiteSamples += CS.second.getTotalSamples();
-    AttributeMismatchedSamples(State, CallsiteSamples);
 
-    // The samples of the whole inline tree have been attributed to the current
-    // callsite if it's mismatched or recovered, skip the lower level inlinees
-    // to avoid counting the samples repeatedly.
-    if (isMismatchState(State) || State == MatchState::RecoveredMismatch)
+    // The samples of the whole inline tree are mismatched at a mismatched
+    // callsite, skip the lower level inlinees.
+    if (isMismatchState(State)) {
+      AttributeMismatchedSamples(State, CallsiteSamples);
       continue;
+    }
 
     // When the current level of inlined call site matches the profiled call
     // site, we need to go deeper along the inline tree to count mismatches from
-    // lower level inlinees.
+    // lower level inlinees. Below a recovered callsite, the samples of its
+    // inline tree are recovered except those still mismatched deeper, which
+    // are counted as mismatched instead.
+    bool Recovered = State == MatchState::RecoveredMismatch;
+    uint64_t MismatchedBelow = 0;
     for (const auto &CS : I.second)
-      countMismatchedCallsiteSamples(CS.second);
+      MismatchedBelow += countMismatchedCallsiteSamples(
+          CS.second, UnderRecovered || Recovered);
+    Mismatched += MismatchedBelow;
+    if (Recovered && !UnderRecovered)
+      RecoveredCallsiteSamples += CallsiteSamples - MismatchedBelow;
   }
+  return Mismatched;
 }
 
 void SampleProfileMatcher::countMismatchCallsites(const FunctionSamples &FS) {
@@ -974,10 +991,18 @@ StringRef SampleProfileMatcher::getBaseName(StringRef FName) {
   return It->second;
 }
 
-bool SampleProfileMatcher::inlinedCalleeMatchesProfile(
+bool SampleProfileMatcher::calleeMatchesProfile(
     const FunctionId &IRCalleeName, const FunctionId &ProfCalleeName) const {
+  // The inlined code of a new function matched by its base name.
   auto I = InlinedFuncToProfileNameMap.find(IRCalleeName);
-  return I != InlinedFuncToProfileNameMap.end() && I->second == ProfCalleeName;
+  if (I != InlinedFuncToProfileNameMap.end())
+    return I->second == ProfCalleeName;
+  // A new function without a profile matched by call graph matching.
+  auto F = FunctionsWithoutProfile.find(IRCalleeName);
+  if (F == FunctionsWithoutProfile.end())
+    return false;
+  auto R = FuncToProfileNameMap.find(F->second);
+  return R != FuncToProfileNameMap.end() && R->second == ProfCalleeName;
 }
 
 bool SampleProfileMatcher::inlinedFunctionMatchesProfile(

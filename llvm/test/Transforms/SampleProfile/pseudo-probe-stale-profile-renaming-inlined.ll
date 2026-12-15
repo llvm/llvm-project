@@ -12,6 +12,7 @@
 
 ; CHECK: Inlined callee _ZN1b3fooEv matches profile:_ZN1a3fooEv [basename: foo]
 ; CHECK: (1/3) of functions' profile are matched and (55/81) of samples are reused by call graph matching.
+; CHECK: (2/2) of callsites and (54/55) of samples are recovered by stale profile matching.
 
 ; CHECK-LABEL: define dso_local void @test_noninline()
 ; CHECK-NOT: call void @baz()

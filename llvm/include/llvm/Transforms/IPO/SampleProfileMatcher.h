@@ -224,8 +224,12 @@ private:
   // Count the number of mismatched or recovered callsites.
   void countMismatchCallsites(const FunctionSamples &FS);
   // Count the samples of mismatched or recovered callsites for top-level
-  // function and all inlinees.
-  void countMismatchedCallsiteSamples(const FunctionSamples &FS);
+  // function and all inlinees, each sample once. \p UnderRecovered is true
+  // below a recovered callsite, whose inline tree samples are counted as
+  // recovered except those mismatched below it. Returns the mismatched samples
+  // counted in the inline tree of \p FS.
+  uint64_t countMismatchedCallsiteSamples(const FunctionSamples &FS,
+                                          bool UnderRecovered = false);
   void computeAndReportProfileStaleness();
   void UpdateWithSalvagedProfiles();
 
@@ -268,10 +272,10 @@ private:
   bool inlinedFunctionMatchesProfile(const FunctionId &IRFuncName,
                                      const FunctionId &ProfFuncName,
                                      bool FindMatchedProfileOnly);
-  // Check if the IR callee is the inlined code of a new function which has
-  // been matched to the profile callee by its base name.
-  bool inlinedCalleeMatchesProfile(const FunctionId &IRCalleeName,
-                                   const FunctionId &ProfCalleeName) const;
+  // Check if the IR callee is a new function, or the inlined code of one,
+  // which has been matched to the profile callee by call graph matching.
+  bool calleeMatchesProfile(const FunctionId &IRCalleeName,
+                            const FunctionId &ProfCalleeName) const;
   // Return the demangled base name of \p FName, cached.
   StringRef getBaseName(StringRef FName);
   // Find functions that don't show in the profile or profile symbol list,
