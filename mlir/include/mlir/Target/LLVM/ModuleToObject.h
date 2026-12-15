@@ -63,7 +63,8 @@ protected:
   /// remarks through MLIR.
   virtual void setupLLVMContext(llvm::LLVMContext &llvmContext);
 
-  /// Hook for computing the Datalayout
+  /// Hook for setting the data layout and the target triple of the module.
+  /// `translateToLLVMIR` calls it before it translates any operation.
   virtual void setDataLayoutAndTriple(llvm::Module &module);
 
   /// Hook for loading bitcode files, returns std::nullopt on failure.
@@ -103,7 +104,8 @@ protected:
       SmallVector<std::unique_ptr<llvm::Module>> &llvmModules,
       bool failureOnError = true);
 
-  /// Translates the operation to LLVM IR.
+  /// Translates the operation to LLVM IR, with the data layout and the target
+  /// triple set by `setDataLayoutAndTriple`.
   std::unique_ptr<llvm::Module>
   translateToLLVMIR(llvm::LLVMContext &llvmContext);
 

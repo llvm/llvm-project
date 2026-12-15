@@ -9,6 +9,7 @@
 #ifndef MLIR_TARGET_LLVMIR_EXPORT_H
 #define MLIR_TARGET_LLVMIR_EXPORT_H
 
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/VirtualFileSystemFwd.h"
 #include <memory>
@@ -29,11 +30,14 @@ class Operation;
 /// An optional \p fs can be provided to avoid direct filesystem access (e.g.,
 /// to comply with the IO sandbox in clang -cc1). When null, the real filesystem
 /// is used.
-std::unique_ptr<llvm::Module>
-translateModuleToLLVMIR(Operation *module, llvm::LLVMContext &llvmContext,
-                        llvm::StringRef name = "LLVMDialectModule",
-                        bool disableVerification = false,
-                        llvm::vfs::FileSystem *fs = nullptr);
+/// An optional \p configureModule callback is called on the LLVM IR module
+/// before any operation is translated. It can set the data layout and the
+/// target triple the translation must use, overriding the ones of `module`.
+std::unique_ptr<llvm::Module> translateModuleToLLVMIR(
+    Operation *module, llvm::LLVMContext &llvmContext,
+    llvm::StringRef name = "LLVMDialectModule",
+    bool disableVerification = false, llvm::vfs::FileSystem *fs = nullptr,
+    llvm::function_ref<void(llvm::Module &)> configureModule = {});
 } // namespace mlir
 
 #endif // MLIR_TARGET_LLVMIR_EXPORT_H

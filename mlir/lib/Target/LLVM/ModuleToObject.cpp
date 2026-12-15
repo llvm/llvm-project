@@ -147,7 +147,12 @@ LogicalResult ModuleToObject::loadBitcodeFilesFromList(
 
 std::unique_ptr<llvm::Module>
 ModuleToObject::translateToLLVMIR(llvm::LLVMContext &llvmContext) {
-  return translateModuleToLLVMIR(&getOperation(), llvmContext);
+  // Translate with the data layout of the target: the translation computes
+  // sizes and offsets from it.
+  return translateModuleToLLVMIR(
+      &getOperation(), llvmContext, "LLVMDialectModule",
+      /*disableVerification=*/false, /*fs=*/nullptr,
+      [this](llvm::Module &llvmModule) { setDataLayoutAndTriple(llvmModule); });
 }
 
 LogicalResult
@@ -262,7 +267,6 @@ std::optional<SmallVector<char, 0>> ModuleToObject::run() {
     getOperation().emitError() << "Failed creating the llvm::Module.";
     return std::nullopt;
   }
-  setDataLayoutAndTriple(*llvmModule);
 
   if (initialLlvmIRCallback)
     initialLlvmIRCallback(*llvmModule);
