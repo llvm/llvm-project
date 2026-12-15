@@ -229,8 +229,11 @@ void combined_target_parallel_for() {
 // LLVM-HOST:         call void (ptr, i32, ptr, ...) @__kmpc_fork_call(ptr {{.*}}, i32 0, ptr @[[OUTLINED:[^)]+]])
 
 // The worksharing-loop body: CIR and OGCG lower the loop through different
-// runtime APIs here, but both call during() once per iteration and end
-// with a barrier.
+// runtime APIs here, but both call during() once per iteration. CIR marks
+// the parallel region as combined, since its body is only the worksharing
+// loop, and so omits the loop-end barrier, which the implicit barrier at the
+// end of the parallel region makes redundant. OGCG keeps the barrier for
+// this nested form.
 // LLVM-HOST-CIR:       define internal void @[[OUTLINED]](
 // LLVM-HOST-CIR:         store i32 0, ptr %[[LB:.*]], align 4
 // LLVM-HOST-CIR-NEXT:    store i32 9, ptr %[[UB:.*]], align 4
@@ -245,7 +248,7 @@ void combined_target_parallel_for() {
 // LLVM-HOST-CIR-NEXT:    br i1 %[[LOOP_CMP]], label %[[LOOP_BODY:[^,]+]], label %[[LOOP_EXIT:[^ ,]+]]
 // LLVM-HOST-CIR:       {{^}}[[LOOP_EXIT]]:
 // LLVM-HOST-CIR-NEXT:    call void @__kmpc_for_static_fini(ptr {{.*}}, i32 %[[TID]])
-// LLVM-HOST-CIR:         call void @__kmpc_barrier(ptr {{.*}}, i32 %{{.*}})
+// LLVM-HOST-CIR-NOT:     call void @__kmpc_barrier
 // LLVM-HOST-CIR:       {{^}}[[LOOP_BODY]]:
 // LLVM-HOST-CIR:         call void @during(i32
 // LLVM-HOST-CIR:         %[[NEXT]] = add nuw i32 %[[IV]], 1
@@ -301,7 +304,7 @@ void combined_target_parallel_for() {
 // LLVM-HOST-CIR-NEXT:    br i1 %[[LOOP_CMP2]], label %[[LOOP_BODY2:[^,]+]], label %[[LOOP_EXIT2:[^ ,]+]]
 // LLVM-HOST-CIR:       {{^}}[[LOOP_EXIT2]]:
 // LLVM-HOST-CIR-NEXT:    call void @__kmpc_for_static_fini(ptr {{.*}}, i32 %[[TID3]])
-// LLVM-HOST-CIR:         call void @__kmpc_barrier(ptr {{.*}}, i32 %{{.*}})
+// LLVM-HOST-CIR-NOT:     call void @__kmpc_barrier
 // LLVM-HOST-CIR:       {{^}}[[LOOP_BODY2]]:
 // LLVM-HOST-CIR:         call void @during(i32
 // LLVM-HOST-CIR:         %[[NEXT2]] = add nuw i32 %[[IV2]], 1
@@ -310,7 +313,7 @@ void combined_target_parallel_for() {
 // barrier after this combined construct's worksharing loop: since the
 // loop is the entire body of the parallel region, the implicit join at
 // the end of the parallel region already synchronizes the threads. CIR
-// doesn't yet apply that optimization, so it emits one either way.
+// omits it for both forms.
 // LLVM-HOST-OGCG:       define internal void @[[OUTLINED2]](
 // LLVM-HOST-OGCG:         store i32 0, ptr %[[OMP_LB2:.*]], align 4
 // LLVM-HOST-OGCG-NEXT:    store i32 9, ptr %[[OMP_UB2:.*]], align 4
