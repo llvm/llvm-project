@@ -2535,13 +2535,6 @@ bool tools::isObjCAutoRefCount(const ArgList &Args) {
   return Args.hasFlag(options::OPT_fobjc_arc, options::OPT_fno_objc_arc, false);
 }
 
-bool tools::isSYCLRelocatableDeviceCode(const Compilation &C) {
-  if (const Arg *A = C.getInputArgs().getLastArg(options::OPT_fgpu_rdc,
-                                                 options::OPT_fno_gpu_rdc))
-    return A->getOption().matches(options::OPT_fgpu_rdc);
-  return !C.hasIGCATarget();
-}
-
 enum class LibGccType { UnspecifiedLibGcc, StaticLibGcc, SharedLibGcc };
 
 static LibGccType getLibGccType(const ToolChain &TC, const Driver &D,

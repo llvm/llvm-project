@@ -4233,6 +4233,10 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
       C.isOffloadingHostKind(Action::OFK_HIP) &&
       !Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc, false);
 
+  bool SYCLNoRDC =
+      C.isOffloadingHostKind(Action::OFK_SYCL) &&
+      !Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc, false);
+
   bool HIPRelocatableObj =
       C.isOffloadingHostKind(Action::OFK_HIP) &&
       Args.hasFlag(options::OPT_fhip_emit_relocatable,
@@ -4407,10 +4411,6 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
 
   if (OffloadActions.empty())
     return HostAction;
-
-  // getOffloadArchs above recorded the IGCA targets this decision needs.
-  bool SYCLNoRDC = C.isOffloadingHostKind(Action::OFK_SYCL) &&
-                   !tools::isSYCLRelocatableDeviceCode(C);
 
   OffloadAction::DeviceDependences DDep;
   if (!UsesLLVMOffloading && C.isOffloadingHostKind(Action::OFK_Cuda) &&

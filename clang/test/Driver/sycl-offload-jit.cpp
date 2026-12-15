@@ -1,9 +1,9 @@
 /// Perform several driver tests for SYCL offloading for JIT
 
-/// Check the phases graph with -fsycl. Use of -fsycl enables offload
-// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl %s 2>&1 \
+/// Check the phases graph with -fsycl -fgpu-rdc.
+// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl -fgpu-rdc %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-PHASES %s
-// RUN: %clang_cl -ccc-print-phases --target=x86_64-pc-windows-msvc -fsycl -- %s 2>&1 \
+// RUN: %clang_cl -ccc-print-phases --target=x86_64-pc-windows-msvc -fsycl -fgpu-rdc -- %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-PHASES %s
 // CHK-PHASES: 0: input, "[[INPUT:.+\.cpp]]", c++, (host-sycl)
 // CHK-PHASES-NEXT: 1: preprocessor, {0}, c++-cpp-output, (host-sycl)
@@ -71,85 +71,38 @@
 // CHK-S-DEVICE-BC: "-cc1"{{.*}} "-fsycl-is-device" {{.*}} "-emit-llvm-bc"
 // CHK-S-DEVICE-BC-SAME: "-o" "{{[^"]*}}.bc"
 
-/// Check that SYCL compilation defaults to relocatable device code (-fgpu-rdc
-/// is passed to both the device and the host -cc1 invocation) and that
-/// -fno-gpu-rdc disables it.
+/// Check that SYCL compilation defaults to non-relocatable device code, as for
+/// CUDA and HIP, and that -fgpu-rdc passes -fgpu-rdc to both the device and the
+/// host -cc1 invocation.
 // RUN: %clang -### -fsycl -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-SYCL-RDC,CHK-SYCL-RDC-HOST %s
-// RUN: %clang -### -fsycl -fgpu-rdc -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-SYCL-RDC,CHK-SYCL-RDC-HOST %s
+// RUN:   | FileCheck -check-prefix=CHK-SYCL-NORDC %s
 // RUN: %clang -### -fsycl -fno-gpu-rdc -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-SYCL-NORDC %s
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=igca_30r,xe-bmg-g21 -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-SYCL-NORDC %s
+// RUN: %clang -### -fsycl -fgpu-rdc -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-SYCL-RDC,CHK-SYCL-RDC-HOST %s
+// RUN: %clang -### -fsycl -fno-gpu-rdc -fgpu-rdc -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-SYCL-RDC,CHK-SYCL-RDC-HOST %s
 // CHK-SYCL-RDC: "-cc1"{{.*}} "-fsycl-is-device" {{.*}} "-fgpu-rdc"
 // CHK-SYCL-RDC-HOST: "-cc1"{{.*}} "-fsycl-is-host" {{.*}} "-fgpu-rdc"
 // CHK-SYCL-NORDC-NOT: "-fgpu-rdc"
+// CHK-SYCL-NORDC: clang-linker-wrapper{{.*}} "--emit-fatbin-only"
+// CHK-SYCL-NORDC: "-cc1"{{.*}} "-fsycl-is-host" {{.*}} "-foffload-include-binary"
+// CHK-SYCL-NORDC-NOT: "-fgpu-rdc"
 
-/// With --offload-arch for an Intel GPU, e.g. a device name, a numeric name, an
-/// IGCA target or several of them, the default is not relocatable, as for CUDA
-/// and HIP: the device code of each file is linked when it is compiled and goes
-/// into the host object with -foffload-include-binary. -fgpu-rdc keeps it
-/// relocatable.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-arch=xe-mtl-u -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-ARCH-NORDC %s
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-arch=xe_12.60.7 -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-ARCH-NORDC %s
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-arch=igca_30r,xe-bmg-g21 -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-ARCH-NORDC %s
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=igca_30r \
-// RUN:   -c %s 2>&1 | FileCheck -check-prefix=CHK-ARCH-NORDC %s
-// CHK-ARCH-NORDC-NOT: "-fgpu-rdc"
-// CHK-ARCH-NORDC: clang-linker-wrapper{{.*}} "--emit-fatbin-only"
-// CHK-ARCH-NORDC: "-cc1"{{.*}} "-fsycl-is-host" {{.*}} "-foffload-include-binary"
-// CHK-ARCH-NORDC-NOT: "-fgpu-rdc"
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-arch=xe-mtl-u -fgpu-rdc -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-SYCL-RDC,CHK-SYCL-RDC-HOST %s
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-arch=xe-mtl-u -fno-gpu-rdc -fgpu-rdc -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-SYCL-RDC,CHK-SYCL-RDC-HOST %s
-
-/// --offload-arch for another vendor, e.g. sm_80, keeps the relocatable
-/// default.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -foffload-via-llvm \
-// RUN:   --offload-arch=sm_80 -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-SYCL-RDC %s
-
-/// --no-offload-arch applies in order: a removed Intel GPU doesn't count, and
-/// an Intel GPU that is left still selects the non-relocatable default.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-arch=xe-pvc --no-offload-arch=all -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-SYCL-RDC,CHK-SYCL-RDC-HOST %s
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-arch=xe-pvc --no-offload-arch=xe-pvc -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-SYCL-RDC,CHK-SYCL-RDC-HOST %s
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-arch=xe-pvc,xe-bmg-g21 --no-offload-arch=xe-pvc -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-ARCH-NORDC %s
-/// xe-arl-u is an alias of xe-mtl-u; removing it keeps xe-mtl-u.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-arch=xe-mtl-u,xe-arl-u --no-offload-arch=xe-arl-u -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-ARCH-NORDC %s
-
-/// -Xarch_device -fno-gpu-rdc and -Xarch_device -fgpu-rdc decide for the
-/// device compilation.
+/// -Xarch_device -fgpu-rdc decides for the device compilation.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fsycl-device-only \
-// RUN:   -Xarch_device -fno-gpu-rdc -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-SYCL-NORDC %s
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fsycl-device-only \
-// RUN:   --offload-arch=igca_30r -Xarch_device -fgpu-rdc -c %s 2>&1 \
+// RUN:   -Xarch_device -fgpu-rdc -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-SYCL-RDC %s
 
 /// -S also works with the non-relocatable default.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-arch=igca_30r -S %s 2>&1 \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -S %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-S-DEVICE-BC %s
 
 /// Check the phases graph in non-RDC mode.
-// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc %s 2>&1 \
+// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-PHASES-NORDC %s
 // CHK-PHASES-NORDC: 6: backend, {5}, ir, (device-sycl)
 // CHK-PHASES-NORDC-NEXT: 7: offload, "device-sycl (spirv64-unknown-unknown)" {6}, ir
@@ -179,8 +132,10 @@
 // RUN:   --offload-targets=nvptx64-nvidia-cuda -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-NVPTX %s
 // CHK-NVPTX: error: invalid or unsupported offload target: 'nvptx64-nvidia-cuda'
+/// Non-RDC SYCL device code for NVIDIA GPUs crashes the driver for now, so
+/// this check uses -fgpu-rdc.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -foffload-via-llvm \
-// RUN:   --offload-arch=sm_80 -c %s 2>&1 \
+// RUN:   --offload-arch=sm_80 -fgpu-rdc -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-NVPTX-VIA-LLVM %s
 // CHK-NVPTX-VIA-LLVM-NOT: error:
 // CHK-NVPTX-VIA-LLVM: "-cc1" "-triple" "nvptx64-nvidia-cuda-llvm"
@@ -288,13 +243,14 @@
 // RUN:   | FileCheck -check-prefix=CHK-SPLIT-INVALID %s
 // CHK-SPLIT-INVALID: error: invalid value 'bogus' in '-fsycl-device-image-split='
 
-/// Check -fsycl-device-image-split is unused when not linking (e.g. -c).
-// RUN: %clang -### -c --target=x86_64-unknown-linux-gnu -fsycl -fsycl-device-image-split=kernel %s 2>&1 \
+/// Check -fsycl-device-image-split is unused with -fgpu-rdc when not linking
+/// (e.g. -c).
+// RUN: %clang -### -c --target=x86_64-unknown-linux-gnu -fsycl -fgpu-rdc -fsycl-device-image-split=kernel %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-SPLIT-UNUSED %s
 // CHK-SPLIT-UNUSED: warning: argument unused during compilation: '-fsycl-device-image-split=kernel'
 
 /// In non-RDC mode the split does happen while compiling.
-// RUN: %clang -### -c --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
+// RUN: %clang -### -c --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   -fsycl-device-image-split=kernel %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-SPLIT-KERNEL %s \
 // RUN:     --implicit-check-not='argument unused during compilation'
