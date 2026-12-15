@@ -358,14 +358,12 @@ int main(int, char**) {
       }
 
       {
-        auto compare = maybe_throw(tokens[5], [](int x, int y) -> bool { return x < y; });
-
         // max_element(first, last)
         assert_non_throwing([=, &policy] { (void)std::max_element(policy, std::move(first1), std::move(last1)); });
 
         // max_element(first, last, comp)
         assert_non_throwing([=, &policy] {
-          (void)std::max_element(policy, std::move(first1), std::move(last1), compare);
+          (void)std::max_element(policy, std::move(first1), std::move(last1), pred);
         });
 
         // min_element(first, last)
@@ -373,7 +371,7 @@ int main(int, char**) {
 
         // min_element(first, last, comp)
         assert_non_throwing([=, &policy] {
-          (void)std::min_element(policy, std::move(first1), std::move(last1), compare);
+          (void)std::min_element(policy, std::move(first1), std::move(last1), pred);
         });
 
         // minmax_element(first, last)
@@ -381,13 +379,11 @@ int main(int, char**) {
 
         // minmax_element(first, last, comp)
         assert_non_throwing([=, &policy] {
-          (void)std::minmax_element(policy, std::move(first1), std::move(last1), compare);
+          (void)std::minmax_element(policy, std::move(first1), std::move(last1), pred);
         });
       }
 
       {
-        auto compare = maybe_throw(tokens[5], [](int x, int y) -> bool { return x < y; });
-
         // merge(first1, last1, first2, last2, dest)
         assert_non_throwing([=, &policy] {
           (void)std::merge(
@@ -397,19 +393,11 @@ int main(int, char**) {
         // merge(first1, last1, first2, last2, dest, comp)
         assert_non_throwing([=, &policy] {
           (void)std::merge(
-              policy,
-              std::move(first1),
-              std::move(last1),
-              std::move(first2),
-              std::move(last2),
-              std::move(dest),
-              compare);
+              policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), std::move(dest), pred);
         });
       }
 
       {
-        auto compare = maybe_throw(tokens[5], [](int x, int y) -> bool { return x < y; });
-
         // mismatch(first1, last1, first2)
         assert_non_throwing([=, &policy] {
           (void)std::mismatch(policy, std::move(first1), std::move(last1), std::move(first2));
@@ -422,13 +410,12 @@ int main(int, char**) {
 
         // mismatch(first1, last1, first2, pred)
         assert_non_throwing([=, &policy] {
-          (void)std::mismatch(policy, std::move(first1), std::move(last1), std::move(first2), compare);
+          (void)std::mismatch(policy, std::move(first1), std::move(last1), std::move(first2), pred);
         });
 
         // mismatch(first1, last1, first2, last2, pred)
         assert_non_throwing([=, &policy] {
-          (void)std::mismatch(
-              policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), compare);
+          (void)std::mismatch(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), pred);
         });
       }
 
@@ -523,8 +510,6 @@ int main(int, char**) {
       }
 
       {
-        auto compare = maybe_throw(tokens[5], [](int x, int y) -> bool { return x == y; });
-
         // search(first1, last1, first2, last2)
         assert_non_throwing([=, &policy] {
           (void)std::search(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2));
@@ -532,7 +517,7 @@ int main(int, char**) {
 
         // search(first1, last1, first2, last2, pred)
         assert_non_throwing([=, &policy] {
-          (void)std::search(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), compare);
+          (void)std::search(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), pred);
         });
       }
 
@@ -547,36 +532,32 @@ int main(int, char**) {
       }
 
       {
-        auto compare = maybe_throw(tokens[5], [](int x, int y) -> bool { return x < y; });
-
         // sort(first, last)
         assert_non_throwing([=, &policy] { (void)std::sort(policy, std::move(first1), std::move(last1)); });
 
         // sort(first, last, comp)
-        assert_non_throwing([=, &policy] { (void)std::sort(policy, std::move(first1), std::move(last1), compare); });
+        assert_non_throwing([=, &policy] { (void)std::sort(policy, std::move(first1), std::move(last1), pred); });
 
         // stable_sort(first, last)
         assert_non_throwing([=, &policy] { (void)std::stable_sort(policy, std::move(first1), std::move(last1)); });
 
         // stable_sort(first, last, comp)
         assert_non_throwing([=, &policy] {
-          (void)std::stable_sort(policy, std::move(first1), std::move(last1), compare);
+          (void)std::stable_sort(policy, std::move(first1), std::move(last1), pred);
         });
 
         // is_sorted(first, last)
         assert_non_throwing([=, &policy] { (void)std::is_sorted(policy, std::move(first1), std::move(last1)); });
 
         // is_sorted(first, last, comp)
-        assert_non_throwing([=, &policy] {
-          (void)std::is_sorted(policy, std::move(first1), std::move(last1), compare);
-        });
+        assert_non_throwing([=, &policy] { (void)std::is_sorted(policy, std::move(first1), std::move(last1), pred); });
 
         // is_sorted_until(first, last)
         assert_non_throwing([=, &policy] { (void)std::is_sorted_until(policy, std::move(first1), std::move(last1)); });
 
         // is_sorted_until(first, last, comp)
         assert_non_throwing([=, &policy] {
-          (void)std::is_sorted_until(policy, std::move(first1), std::move(last1), compare);
+          (void)std::is_sorted_until(policy, std::move(first1), std::move(last1), pred);
         });
       }
 
@@ -729,8 +710,6 @@ int main(int, char**) {
       }
 
       {
-        auto compare = maybe_throw(tokens[5], [](int x, int y) -> bool { return x < y; });
-
         // includes(first1, last1, first2, last2)
         assert_non_throwing([=, &policy] {
           (void)std::includes(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2));
@@ -738,14 +717,11 @@ int main(int, char**) {
 
         // includes(first1, last1, first2, last2, pred)
         assert_non_throwing([=, &policy] {
-          (void)std::includes(
-              policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), compare);
+          (void)std::includes(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), pred);
         });
       }
 
       {
-        auto compare = maybe_throw(tokens[5], [](int x, int y) -> bool { return x < y; });
-
         // set_difference(first1, last1, first2, last2, dest)
         assert_non_throwing([=, &policy] {
           (void)std::set_difference(
@@ -755,19 +731,11 @@ int main(int, char**) {
         // set_difference(first1, last1, first2, last2, dest, pred)
         assert_non_throwing([=, &policy] {
           (void)std::set_difference(
-              policy,
-              std::move(first1),
-              std::move(last1),
-              std::move(first2),
-              std::move(last2),
-              std::move(dest),
-              compare);
+              policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), std::move(dest), pred);
         });
       }
 
       {
-        auto compare = maybe_throw(tokens[5], [](int x, int y) -> bool { return x < y; });
-
         // set_symmetric_difference(first1, last1, first2, last2, dest)
         assert_non_throwing([=, &policy] {
           (void)std::set_symmetric_difference(
@@ -777,19 +745,11 @@ int main(int, char**) {
         // set_symmetric_difference(first1, last1, first2, last2, dest, pred)
         assert_non_throwing([=, &policy] {
           (void)std::set_symmetric_difference(
-              policy,
-              std::move(first1),
-              std::move(last1),
-              std::move(first2),
-              std::move(last2),
-              std::move(dest),
-              compare);
+              policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), std::move(dest), pred);
         });
       }
 
       {
-        auto compare = maybe_throw(tokens[5], [](int x, int y) -> bool { return x < y; });
-
         // set_intersection(first1, last1, first2, last2, dest)
         assert_non_throwing([=, &policy] {
           (void)std::set_intersection(
@@ -799,19 +759,11 @@ int main(int, char**) {
         // set_intersection(first1, last1, first2, last2, dest, pred)
         assert_non_throwing([=, &policy] {
           (void)std::set_intersection(
-              policy,
-              std::move(first1),
-              std::move(last1),
-              std::move(first2),
-              std::move(last2),
-              std::move(dest),
-              compare);
+              policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), std::move(dest), pred);
         });
       }
 
       {
-        auto compare = maybe_throw(tokens[5], [](int x, int y) -> bool { return x < y; });
-
         // set_union(first1, last1, first2, last2, dest)
         assert_non_throwing([=, &policy] {
           (void)std::set_union(
@@ -821,13 +773,7 @@ int main(int, char**) {
         // set_union(first1, last1, first2, last2, dest, pred)
         assert_non_throwing([=, &policy] {
           (void)std::set_union(
-              policy,
-              std::move(first1),
-              std::move(last1),
-              std::move(first2),
-              std::move(last2),
-              std::move(dest),
-              compare);
+              policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), std::move(dest), pred);
         });
       }
 
