@@ -6,7 +6,7 @@ target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i6
 target triple = "aarch64"
 
 define dso_local i32 @test(ptr noundef %p1, i32 noundef %s_p1, ptr noundef %p2, i32 noundef %s_p2) #0 {
-; CHECK-O3-LABEL: define dso_local i32 @test(
+; CHECK-O3-LABEL: define dso_local range(i32 0, -2147483648) i32 @test(
 ; CHECK-O3-SAME: ptr nofree noundef readonly captures(none) [[P1:%.*]], i32 noundef [[S_P1:%.*]], ptr nofree noundef readonly captures(none) [[P2:%.*]], i32 noundef [[S_P2:%.*]]) local_unnamed_addr #[[ATTR0:[0-9]+]] {
 ; CHECK-O3-NEXT:  [[ENTRY:.*:]]
 ; CHECK-O3-NEXT:    [[IDX_EXT8:%.*]] = sext i32 [[S_P2]] to i64
@@ -186,7 +186,7 @@ define dso_local i32 @test(ptr noundef %p1, i32 noundef %s_p1, ptr noundef %p2, 
 ; CHECK-O3-NEXT:    [[OP_RDX_15:%.*]] = add i32 [[TMP127]], [[OP_RDX_14]]
 ; CHECK-O3-NEXT:    ret i32 [[OP_RDX_15]]
 ;
-; CHECK-LTO-LABEL: define dso_local i32 @test(
+; CHECK-LTO-LABEL: define dso_local range(i32 0, -2147483648) i32 @test(
 ; CHECK-LTO-SAME: ptr nofree noundef readonly captures(none) [[P1:%.*]], i32 noundef [[S_P1:%.*]], ptr nofree noundef readonly captures(none) [[P2:%.*]], i32 noundef [[S_P2:%.*]]) local_unnamed_addr #[[ATTR0:[0-9]+]] {
 ; CHECK-LTO-NEXT:  [[ENTRY:.*:]]
 ; CHECK-LTO-NEXT:    [[IDX_EXT8:%.*]] = sext i32 [[S_P2]] to i64

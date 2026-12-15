@@ -280,7 +280,7 @@ define void @loop_with_header_2(i32 %x) {
 ; CHECK-NEXT:    br i1 [[C_1]], label [[LOOP_BODY]], label [[EXIT:%.*]]
 ; CHECK:       loop.body:
 ; CHECK-NEXT:    call void @use(i1 true)
-; CHECK-NEXT:    [[IV_NEXT]] = add nsw i32 [[IV]], 1
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i32 [[IV]], 1
 ; CHECK-NEXT:    br label [[LOOP_HEADER]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void
@@ -453,7 +453,7 @@ define ptr @wobble(ptr %arg, i32 %arg1) align 2 {
 ; CHECK-NEXT:    [[TMP28:%.*]] = icmp eq i32 [[TMP27]], [[TMP3]]
 ; CHECK-NEXT:    br i1 [[TMP28]], label [[BB31]], label [[BB29]]
 ; CHECK:       bb29:
-; CHECK-NEXT:    [[TMP30]] = add nsw i32 [[TMP11]], 1
+; CHECK-NEXT:    [[TMP30]] = add nuw nsw i32 [[TMP11]], 1
 ; CHECK-NEXT:    br label [[BB8]]
 ; CHECK:       bb31:
 ; CHECK-NEXT:    [[TMP32:%.*]] = phi ptr [ [[TMP17]], [[BB23]] ], [ [[TMP17]], [[BB25]] ], [ [[TMP9]], [[BB8]] ]
@@ -661,11 +661,10 @@ define void @widen_nonneg_counter(i32 %n) {
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[T_1:%.*]] = icmp sge i32 [[IV]], 0
-; CHECK-NEXT:    call void @use(i1 [[T_1]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    [[C_1:%.*]] = icmp eq i32 [[IV]], 5
 ; CHECK-NEXT:    call void @use(i1 [[C_1]])
-; CHECK-NEXT:    [[IV_NEXT]] = add nsw i32 [[IV]], 1
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i32 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp slt i32 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[EC]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
@@ -697,12 +696,11 @@ define void @widen_doubling_guarded() {
 ; CHECK-NEXT:    [[SMALL:%.*]] = icmp sle i32 [[COUNT]], 16
 ; CHECK-NEXT:    br i1 [[SMALL]], label [[DOUBLE:%.*]], label [[LATCH]]
 ; CHECK:       double:
-; CHECK-NEXT:    [[COUNT_2:%.*]] = shl nsw i32 [[COUNT]], 1
+; CHECK-NEXT:    [[COUNT_2:%.*]] = shl nuw nsw i32 [[COUNT]], 1
 ; CHECK-NEXT:    br label [[LATCH]]
 ; CHECK:       latch:
 ; CHECK-NEXT:    [[COUNT_NEXT]] = phi i32 [ [[COUNT_2]], [[DOUBLE]] ], [ [[COUNT]], [[LOOP]] ]
-; CHECK-NEXT:    [[T_1:%.*]] = icmp sgt i32 [[COUNT_NEXT]], 0
-; CHECK-NEXT:    call void @use(i1 [[T_1]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    [[C_1:%.*]] = call i1 @cond()
 ; CHECK-NEXT:    br i1 [[C_1]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
@@ -737,8 +735,7 @@ define void @widen_negative_start(i32 %n) {
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ -10, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[T_1:%.*]] = icmp sge i32 [[IV]], -10
-; CHECK-NEXT:    call void @use(i1 [[T_1]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    [[C_1:%.*]] = icmp sge i32 [[IV]], 0
 ; CHECK-NEXT:    call void @use(i1 [[C_1]])
 ; CHECK-NEXT:    [[IV_NEXT]] = add nsw i32 [[IV]], 1
@@ -770,8 +767,7 @@ define void @widen_negative_upper_bound() {
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ -100, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LATCH:%.*]] ]
-; CHECK-NEXT:    [[T_1:%.*]] = icmp slt i32 [[IV]], 0
-; CHECK-NEXT:    call void @use(i1 [[T_1]])
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    [[EC:%.*]] = icmp slt i32 [[IV]], -5
 ; CHECK-NEXT:    br i1 [[EC]], label [[LATCH]], label [[EXIT:%.*]]
 ; CHECK:       latch:
@@ -804,10 +800,8 @@ define void @widen_count_down() {
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 100, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LATCH:%.*]] ]
-; CHECK-NEXT:    [[T_1:%.*]] = icmp sle i32 [[IV]], 100
-; CHECK-NEXT:    call void @use(i1 [[T_1]])
-; CHECK-NEXT:    [[T_2:%.*]] = icmp sge i32 [[IV]], 0
-; CHECK-NEXT:    call void @use(i1 [[T_2]])
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    [[EC:%.*]] = icmp sgt i32 [[IV]], 0
 ; CHECK-NEXT:    br i1 [[EC]], label [[LATCH]], label [[EXIT:%.*]]
 ; CHECK:       latch:
