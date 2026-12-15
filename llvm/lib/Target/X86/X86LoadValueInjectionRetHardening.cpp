@@ -70,8 +70,14 @@ static bool runX86LoadValueInjectionRetHardening(MachineFunction &MF) {
   bool Modified = false;
   for (auto &MBB : MF) {
     for (auto MBBI = MBB.begin(); MBBI != MBB.end(); ++MBBI) {
-      if (MBBI->getOpcode() != X86::RET64)
+      switch (MBBI->getOpcode()) {
+      default:
         continue;
+      case X86::RET64:
+      case X86::CATCHRET:
+      case X86::CLEANUPRET:
+        break;
+      }
 
       unsigned ClobberReg = TRI->findDeadScratchReg(MBB, MBBI);
       if (ClobberReg != X86::NoRegister) {

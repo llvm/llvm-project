@@ -4,7 +4,6 @@
 declare void @may_throw()
 declare i32 @__CxxFrameHandler3(...)
 
-; FIXME: X86LoadValueInjectionRetHardening does not harden CATCHRET.
 define void @test_catchret() #0 personality ptr @__CxxFrameHandler3 {
 ; CHECK-LABEL: test_catchret:
 ; CHECK:       # %bb.0: # %entry
@@ -56,7 +55,9 @@ define void @test_catchret() #0 personality ptr @__CxxFrameHandler3 {
 ; CHECK-NEXT:    addq $32, %rsp
 ; CHECK-NEXT:    popq %rbp
 ; CHECK-NEXT:    .seh_endepilogue
-; CHECK-NEXT:    retq # CATCHRET
+; CHECK-NEXT:    popq %rcx
+; CHECK-NEXT:    lfence
+; CHECK-NEXT:    jmpq *%rcx
 ; CHECK-NEXT:  .Lfunc_end0:
 ; CHECK-NEXT:    .seh_handlerdata
 ; CHECK-NEXT:    .long $cppxdata$test_catchret@IMGREL
@@ -78,7 +79,6 @@ exit:
   ret void
 }
 
-; FIXME: X86LoadValueInjectionRetHardening does not harden CLEANUPRET.
 define void @test_cleanupret() #0 personality ptr @__CxxFrameHandler3 {
 ; CHECK-LABEL: test_cleanupret:
 ; CHECK:       # %bb.0: # %entry
@@ -127,7 +127,9 @@ define void @test_cleanupret() #0 personality ptr @__CxxFrameHandler3 {
 ; CHECK-NEXT:    addq $32, %rsp
 ; CHECK-NEXT:    popq %rbp
 ; CHECK-NEXT:    .seh_endepilogue
-; CHECK-NEXT:    retq # CLEANUPRET
+; CHECK-NEXT:    popq %rax
+; CHECK-NEXT:    lfence
+; CHECK-NEXT:    jmpq *%rax
 ; CHECK-NEXT:  .Lfunc_end1:
 ; CHECK-NEXT:    .seh_handlerdata
 ; CHECK-NEXT:    .text

@@ -68,7 +68,6 @@ body:             |
 
 ...
 ---
-# FIXME: X86ReturnThunks does not lower CATCHRET to __x86_return_thunk.
 name:            test_catchret
 tracksRegLiveness: true
 body:             |
@@ -85,7 +84,7 @@ body:             |
   ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   $rax = LEA64r $rip, 0, $noreg, %bb.1, $noreg
-  ; CHECK-NEXT:   CATCHRET %bb.1, %bb.0
+  ; CHECK-NEXT:   TAILJMPd &__x86_return_thunk, implicit $esp, implicit $ssp
   bb.0:
     successors: %bb.1, %bb.2
     JMP_1 %bb.1
@@ -100,7 +99,6 @@ body:             |
 
 ...
 ---
-# FIXME: X86ReturnThunks does not lower CLEANUPRET to __x86_return_thunk.
 name:            test_cleanupret
 tracksRegLiveness: true
 body:             |
@@ -111,7 +109,7 @@ body:             |
   ; CHECK-NEXT:   TAILJMPd &__x86_return_thunk, implicit $esp, implicit $ssp
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1 (landing-pad, ehfunclet-entry, cleanup-funclet-entry):
-  ; CHECK-NEXT:   CLEANUPRET
+  ; CHECK-NEXT:   TAILJMPd &__x86_return_thunk, implicit $esp, implicit $ssp
   bb.0:
     successors: %bb.1
     RET64

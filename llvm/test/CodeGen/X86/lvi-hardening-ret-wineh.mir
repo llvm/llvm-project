@@ -19,7 +19,6 @@
   attributes #0 = { "target-features"="+lvi-cfi" }
 ...
 ---
-# FIXME: X86LoadValueInjectionRetHardening does not harden CATCHRET.
 name:            test_catchret
 tracksRegLiveness: true
 body:             |
@@ -38,7 +37,9 @@ body:             |
   ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   $rax = LEA64r $rip, 0, $noreg, %bb.1, $noreg
-  ; CHECK-NEXT:   CATCHRET %bb.1, %bb.0
+  ; CHECK-NEXT:   $rcx = frame-destroy POP64r implicit-def $rsp, implicit $rsp
+  ; CHECK-NEXT:   LFENCE
+  ; CHECK-NEXT:   JMP64r $rcx
   bb.0:
     successors: %bb.1, %bb.2
     JMP_1 %bb.1
@@ -52,7 +53,6 @@ body:             |
     CATCHRET %bb.1, %bb.0
 ...
 ---
-# FIXME: X86LoadValueInjectionRetHardening does not harden CLEANUPRET.
 name:            test_cleanupret
 tracksRegLiveness: true
 body:             |
@@ -65,7 +65,9 @@ body:             |
   ; CHECK-NEXT:   JMP64r $rax
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1 (landing-pad, ehfunclet-entry, cleanup-funclet-entry):
-  ; CHECK-NEXT:   CLEANUPRET
+  ; CHECK-NEXT:   $rax = frame-destroy POP64r implicit-def $rsp, implicit $rsp
+  ; CHECK-NEXT:   LFENCE
+  ; CHECK-NEXT:   JMP64r $rax
   bb.0:
     successors: %bb.1
     RET64
@@ -74,8 +76,6 @@ body:             |
     CLEANUPRET
 ...
 ---
-# FIXME: X86LoadValueInjectionRetHardening does not harden CATCHRET/CLEANUPRET
-# when no scratch register is available.
 name:            test_no_scratch_reg
 tracksRegLiveness: true
 callsEHReturn:   true
@@ -95,9 +95,13 @@ body:             |
   ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   $rax = LEA64r $rip, 0, $noreg, %bb.1, $noreg
+  ; CHECK-NEXT:   SHL64mi $rsp, 1, $noreg, 0, $noreg, 0, implicit-def dead $eflags
+  ; CHECK-NEXT:   LFENCE
   ; CHECK-NEXT:   CATCHRET %bb.1, %bb.0
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.3 (landing-pad, ehfunclet-entry, cleanup-funclet-entry):
+  ; CHECK-NEXT:   SHL64mi $rsp, 1, $noreg, 0, $noreg, 0, implicit-def dead $eflags
+  ; CHECK-NEXT:   LFENCE
   ; CHECK-NEXT:   CLEANUPRET
   bb.0:
     successors: %bb.1, %bb.2, %bb.3

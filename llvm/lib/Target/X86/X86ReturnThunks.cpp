@@ -75,9 +75,11 @@ static bool runX86ReturnThunks(MachineFunction &MF) {
   SmallVector<MachineInstr *, 16> Rets;
 
   for (MachineBasicBlock &MBB : MF)
-    for (MachineInstr &Term : MBB.terminators())
-      if (Term.getOpcode() == RetOpc)
+    for (MachineInstr &Term : MBB.terminators()) {
+      unsigned Opc = Term.getOpcode();
+      if (Opc == RetOpc || Opc == X86::CATCHRET || Opc == X86::CLEANUPRET)
         Rets.push_back(&Term);
+    }
 
   bool IndCS =
       MF.getFunction().getParent()->getModuleFlag("indirect_branch_cs_prefix");

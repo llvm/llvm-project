@@ -6,7 +6,6 @@
 declare void @may_throw()
 declare i32 @__CxxFrameHandler3(...)
 
-; FIXME: X86ReturnThunks does not lower CATCHRET to __x86_return_thunk.
 define void @test_catchret() fn_ret_thunk_extern personality ptr @__CxxFrameHandler3 {
 ; X64-LABEL: test_catchret:
 ; X64:       # %bb.0: # %entry
@@ -56,7 +55,7 @@ define void @test_catchret() fn_ret_thunk_extern personality ptr @__CxxFrameHand
 ; X64-NEXT:    addq $32, %rsp
 ; X64-NEXT:    popq %rbp
 ; X64-NEXT:    .seh_endepilogue
-; X64-NEXT:    retq # CATCHRET
+; X64-NEXT:    jmp __x86_return_thunk # TAILCALL
 ; X64-NEXT:  .Lfunc_end0:
 ; X64-NEXT:    .seh_handlerdata
 ; X64-NEXT:    .long $cppxdata$test_catchret@IMGREL
@@ -114,7 +113,7 @@ define void @test_catchret() fn_ret_thunk_extern personality ptr @__CxxFrameHand
 ; X64-V2-NEXT:    .seh_unwindv2start
 ; X64-V2-NEXT:    popq %rbp
 ; X64-V2-NEXT:    .seh_endepilogue
-; X64-V2-NEXT:    retq # CATCHRET
+; X64-V2-NEXT:    jmp __x86_return_thunk # TAILCALL
 ; X64-V2-NEXT:  .Lfunc_end0:
 ; X64-V2-NEXT:    .seh_handlerdata
 ; X64-V2-NEXT:    .long $cppxdata$test_catchret@IMGREL
@@ -166,7 +165,7 @@ define void @test_catchret() fn_ret_thunk_extern personality ptr @__CxxFrameHand
 ; X86-NEXT:    calll _may_throw
 ; X86-NEXT:    movl $LBB0_3, %eax
 ; X86-NEXT:    popl %ebp
-; X86-NEXT:    retl # CATCHRET
+; X86-NEXT:    jmp ___x86_return_thunk # TAILCALL
 ; X86-NEXT:  Lfunc_end0:
 entry:
   invoke void @may_throw()
@@ -184,7 +183,6 @@ exit:
   ret void
 }
 
-; FIXME: X86ReturnThunks does not lower CLEANUPRET to __x86_return_thunk.
 define void @test_cleanupret() fn_ret_thunk_extern personality ptr @__CxxFrameHandler3 {
 ; X64-LABEL: test_cleanupret:
 ; X64:       # %bb.0: # %entry
@@ -231,7 +229,7 @@ define void @test_cleanupret() fn_ret_thunk_extern personality ptr @__CxxFrameHa
 ; X64-NEXT:    addq $32, %rsp
 ; X64-NEXT:    popq %rbp
 ; X64-NEXT:    .seh_endepilogue
-; X64-NEXT:    retq # CLEANUPRET
+; X64-NEXT:    jmp __x86_return_thunk # TAILCALL
 ; X64-NEXT:  .Lfunc_end1:
 ; X64-NEXT:    .seh_handlerdata
 ; X64-NEXT:    .text
@@ -285,7 +283,7 @@ define void @test_cleanupret() fn_ret_thunk_extern personality ptr @__CxxFrameHa
 ; X64-V2-NEXT:    .seh_unwindv2start
 ; X64-V2-NEXT:    popq %rbp
 ; X64-V2-NEXT:    .seh_endepilogue
-; X64-V2-NEXT:    retq # CLEANUPRET
+; X64-V2-NEXT:    jmp __x86_return_thunk # TAILCALL
 ; X64-V2-NEXT:  .Lfunc_end1:
 ; X64-V2-NEXT:    .seh_handlerdata
 ; X64-V2-NEXT:    .text
@@ -328,7 +326,7 @@ define void @test_cleanupret() fn_ret_thunk_extern personality ptr @__CxxFrameHa
 ; X86-NEXT:    addl $12, %ebp
 ; X86-NEXT:    calll _may_throw
 ; X86-NEXT:    popl %ebp
-; X86-NEXT:    retl # CLEANUPRET
+; X86-NEXT:    jmp ___x86_return_thunk # TAILCALL
 ; X86-NEXT:  Lfunc_end1:
 entry:
   invoke void @may_throw()
