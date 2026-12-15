@@ -1904,9 +1904,9 @@ TypeSP DWARFASTParserClang::ParseStructureLikeDIE(
   TypeSystemClang::TemplateParameterInfos template_param_infos;
   if (ParseTemplateParameterInfos(die, template_param_infos)) {
     clang::ClassTemplateDecl *class_template_decl =
-        m_ast.ParseClassTemplateDecl(
-            containing_decl_ctx, GetOwningClangModule(die), attrs.name,
-            tag_decl_kind, template_param_infos);
+        m_ast.ParseClassTemplateDecl(containing_decl_ctx,
+                                     GetOwningClangModule(die), attrs.name,
+                                     tag_decl_kind, template_param_infos);
     if (!class_template_decl) {
       if (log) {
         dwarf->GetObjectFile()->GetModule()->LogMessage(
