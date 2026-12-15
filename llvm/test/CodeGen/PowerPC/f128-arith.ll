@@ -460,11 +460,11 @@ define dso_local void @qpNAbs(ptr nocapture readonly %a, ptr nocapture %res) {
 ;
 ; CHECK-PPC64-LABEL: qpNAbs:
 ; CHECK-PPC64:       # %bb.0: # %entry
-; CHECK-PPC64-NEXT:    ld r5, 8(r3)
-; CHECK-PPC64-NEXT:    ld r3, 0(r3)
-; CHECK-PPC64-NEXT:    std r5, 8(r4)
+; CHECK-PPC64-NEXT:    ld r6, 8(r3)
 ; CHECK-PPC64-NEXT:    li r5, -1
+; CHECK-PPC64-NEXT:    ld r3, 0(r3)
 ; CHECK-PPC64-NEXT:    rldimi r3, r5, 63, 0
+; CHECK-PPC64-NEXT:    std r6, 8(r4)
 ; CHECK-PPC64-NEXT:    std r3, 0(r4)
 ; CHECK-PPC64-NEXT:    blr
 entry:

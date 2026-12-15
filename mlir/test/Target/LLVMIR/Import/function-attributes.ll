@@ -361,6 +361,14 @@ define void @section_func() section ".section.name" {
   ret void
 }
 
+; // -----
+
+; CHECK-LABEL: @partitioned_func
+; CHECK-SAME: attributes {partition = "part2"}
+define void @partitioned_func() partition "part2" {
+  ret void
+}
+
 // -----
 
 ; CHECK-LABEL: local_unnamed_addr @local_unnamed_addr_func

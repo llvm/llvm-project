@@ -12,7 +12,7 @@ define void @split_store_align1(float %x, ptr %p) {
 ; CHECK-NEXT:    [[Z2:%.*]] = zext i32 [[B]] to i64
 ; CHECK-NEXT:    [[O:%.*]] = or i64 [[S]], [[Z2]]
 ; CHECK-NEXT:    store i32 [[B]], ptr [[P:%.*]], align 1
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[P]], i32 1
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[P]], i32 4
 ; CHECK-NEXT:    store i32 0, ptr [[TMP3]], align 1
 ; CHECK-NEXT:    ret void
 ;
@@ -33,7 +33,7 @@ define void @split_store_align2(float %x, ptr %p) {
 ; CHECK-NEXT:    [[Z2:%.*]] = zext i32 [[B]] to i64
 ; CHECK-NEXT:    [[O:%.*]] = or i64 [[S]], [[Z2]]
 ; CHECK-NEXT:    store i32 [[B]], ptr [[P:%.*]], align 2
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[P]], i32 1
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[P]], i32 4
 ; CHECK-NEXT:    store i32 0, ptr [[TMP3]], align 2
 ; CHECK-NEXT:    ret void
 ;
@@ -54,7 +54,7 @@ define void @split_store_align8(float %x, ptr %p) {
 ; CHECK-NEXT:    [[Z2:%.*]] = zext i32 [[B]] to i64
 ; CHECK-NEXT:    [[O:%.*]] = or i64 [[S]], [[Z2]]
 ; CHECK-NEXT:    store i32 [[B]], ptr [[P:%.*]], align 8
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[P]], i32 1
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[P]], i32 4
 ; CHECK-NEXT:    store i32 0, ptr [[TMP3]], align 4
 ; CHECK-NEXT:    ret void
 ;
