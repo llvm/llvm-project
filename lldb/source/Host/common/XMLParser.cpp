@@ -63,7 +63,6 @@ private:
   size_t m_pos = 0;
   std::vector<llvm::StringRef> m_open;
 
-  // Scratch buffers reused across elements to avoid per-element allocations.
   llvm::SmallVector<Attribute, 8> m_attributes;
   std::string m_attribute_buffer;
   llvm::StringRef m_pending_text;
@@ -488,8 +487,6 @@ llvm::Error Parser::ParseAttValue(size_t &buffer_offset) {
     return MakeError("expected a quoted attribute value");
   char quote = m_text[m_pos++];
 
-  // Append the normalized value to m_attribute_buffer. Only its offset is
-  // returned since the buffer may still grow.
   buffer_offset = m_attribute_buffer.size();
   while (true) {
     if (AtEnd())
@@ -518,7 +515,6 @@ llvm::Error Parser::ParseStartTag() {
     return error;
   m_attributes.clear();
   m_attribute_buffer.clear();
-  // Attribute indices and m_attribute_buffer offsets of their values.
   llvm::SmallVector<std::pair<size_t, size_t>, 4> buffered_values;
   llvm::StringSet<> names;
   bool is_empty;
@@ -551,8 +547,6 @@ llvm::Error Parser::ParseStartTag() {
     m_attributes.push_back({name, {}});
   }
 
-  // m_attribute_buffer is complete, so its values can now be referenced. Each
-  // value extends to the next buffered value, or to the end of the buffer.
   for (size_t i = 0; i < buffered_values.size(); ++i) {
     size_t end = i + 1 < buffered_values.size() ? buffered_values[i + 1].second
                                                 : m_attribute_buffer.size();
