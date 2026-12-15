@@ -316,6 +316,8 @@ end subroutine
 ! CHECK-LABEL: func.func @_QPloc_of_internal_dummy()
 ! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_internal_dummyEa") fortran_attrs<target>
 ! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_internal_dummyEunrelated") :
+! CHECK-LABEL: func.func private @_QFloc_of_internal_dummyPset_ptr(
+! CHECK-SAME: %arg0: !fir.ref<i32> {fir.bindc_name = "v", fir.target}
 
 subroutine loc_of_statement_function_dummy()
   integer :: a(10), unrelated, v, pointee
@@ -354,6 +356,11 @@ end subroutine
 ! CHECK-LABEL: func.func @_QPloc_of_forwarded_dummy()
 ! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_forwarded_dummyEa") fortran_attrs<target>
 ! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_forwarded_dummyEunrelated") :
+! CHECK-LABEL: func.func private @_QFloc_of_forwarded_dummyPforward(
+! CHECK-SAME: %arg0: !fir.ref<i32> {fir.bindc_name = "v", fir.target}
+! CHECK-SAME: %arg1: !fir.ref<i32> {fir.bindc_name = "other"}
+! CHECK-LABEL: func.func private @_QFloc_of_forwarded_dummyPset_ptr(
+! CHECK-SAME: %arg0: !fir.ref<i32> {fir.bindc_name = "v", fir.target}
 
 subroutine loc_of_vector_subscripted_actuals()
   integer :: a(10), b(10), pointee

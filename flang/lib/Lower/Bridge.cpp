@@ -6729,8 +6729,17 @@ private:
     auto mapPassedEntity = [&](const auto arg, bool isResult = false) {
       // Count only actual source-level dummy arguments (not results or
       // host assoc tuples)
-      if (!isResult && arg.entity.has_value())
+      if (!isResult && arg.entity.has_value()) {
         argPosition++;
+        // Visible Cray pointer targets are collected after functions are
+        // declared. Mark the dummy here so it is not assumed to be nocapture.
+        if (isVisibleCrayPointerTarget(arg.entity->get())) {
+          auto blockArg = mlir::cast<mlir::BlockArgument>(arg.firArgument);
+          builder->getFunction().setArgAttr(blockArg.getArgNumber(),
+                                            fir::getTargetAttrName(),
+                                            builder->getUnitAttr());
+        }
+      }
 
       if (arg.passBy == PassBy::AddressAndLength) {
         if (callee.characterize().IsBindC())
