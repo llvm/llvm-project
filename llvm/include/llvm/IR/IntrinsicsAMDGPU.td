@@ -72,13 +72,8 @@ let TargetPrefix = "r600" in {
 
 defm int_r600_read_ngroups : AMDGPUReadPreloadRegisterIntrinsic_xyz_named
                              <"__builtin_r600_read_ngroups">;
-defm int_r600_read_tgid : AMDGPUReadPreloadRegisterIntrinsic_xyz_named
-                          <"__builtin_r600_read_tgid">;
 
 defm int_r600_read_local_size : AMDGPUReadPreloadRegisterIntrinsic_xyz;
-defm int_r600_read_tidig
-    : AMDGPUReadPreloadRegisterIntrinsic_xyz_named<
-          "__builtin_r600_read_tidig", [Range<RetIndex, 0, 1024>]>;
 } // End TargetPrefix = "r600"
 
 let TargetPrefix = "amdgcn" in {
@@ -3149,24 +3144,6 @@ def int_amdgcn_fdot2_f32_bf16 :
     [ImmArg<ArgIndex<3>>]
   >;
 
-// f32 %r = llvm.amdgcn.fdot2c.f32.bf16(v2bf16 %a, v2bf16 %b, f32 %c, i1 %clamp)
-//   %r = %a[0] * %b[0] + %a[1] * %b[1] + c
-// TODO: This actually is similar to llvm.amdgcn.fdot2 intrinsics which produces
-// v_dot2c_f32_f16 on gfx942. Maybe we can consolidate these.
-
-def int_amdgcn_fdot2c_f32_bf16 :
-  ClangBuiltin<"__builtin_amdgcn_fdot2c_f32_bf16">,
-  PureIntrinsic<
-    [llvm_float_ty], // %r
-    [
-      llvm_v2bf16_ty, // %a
-      llvm_v2bf16_ty, // %b
-      llvm_float_ty, // %c
-      llvm_i1_ty     // %clamp
-    ],
-    [ImmArg<ArgIndex<3>>]
-  >;
-
 let TargetFeatures = "dot2-insts" in {
 // i32 %r = llvm.amdgcn.sdot2(v2i16 %a, v2i16 %b, i32 %c, i1 %clamp)
 //   %r = %a[0] * %b[0] + %a[1] * %b[1] + %c
@@ -3983,11 +3960,8 @@ let TargetFeatures = "gfx1251-gemm-insts" in {
   def int_amdgcn_wmma_f64_16x16x4_f64       : AMDGPUWmmaIntrinsicModsAll<llvm_anyfloat_ty, llvm_anyfloat_ty>;
 } // End TargetFeatures = "gfx1251-gemm-insts"
 
-let TargetFeatures = "gfx1250-insts" in {
-  def int_amdgcn_wmma_f32_16x16x4_f32       : AMDGPUWmmaIntrinsicModsC<llvm_anyfloat_ty, llvm_anyfloat_ty>;
-} // End TargetFeatures = "gfx1250-insts"
-
 let TargetFeatures = "wmma-n16-insts" in {
+  def int_amdgcn_wmma_f32_16x16x4_f32       : AMDGPUWmmaIntrinsicModsC<llvm_anyfloat_ty, llvm_anyfloat_ty>;
   def int_amdgcn_wmma_f32_16x16x32_bf16     : AMDGPUWmmaIntrinsicModsC<llvm_anyfloat_ty, llvm_anyfloat_ty>;
   def int_amdgcn_wmma_f32_16x16x32_f16      : AMDGPUWmmaIntrinsicModsC<llvm_anyfloat_ty, llvm_anyfloat_ty>;
   def int_amdgcn_wmma_f16_16x16x32_f16      : AMDGPUWmmaIntrinsicModsC<llvm_anyfloat_ty, llvm_anyfloat_ty>;

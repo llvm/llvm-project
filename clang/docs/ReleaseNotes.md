@@ -183,6 +183,12 @@ features cannot lower the translation-unit ABI level;
   for homogeneous aggregate classification.
   `-fclang-abi-compat=23` restores the previous behavior. (#GH218799)
 
+- On 32-bit PowerPC SVR4 targets, `_Complex` arguments and return values are
+  now passed in general-purpose registers, as GCC does, instead of through a
+  pointer to a copy. This fixes calls between Clang- and GCC-compiled code,
+  such as calls to `csqrtf` in libm.
+  `-fclang-abi-compat=23` restores the previous behavior. (#GH56023)
+
 - On Windows targets using the Microsoft record layout, `#pragma pack` no longer
   reduces the alignment of fields of vector type (e.g. `__m128`) or of x87
   80-bit `long double` (with `-mlong-double-80`), including when such fields
@@ -466,6 +472,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   be detected by watching the directories or by comparing their modification
   times.
 
+- Clang now uses more precise type information for virtual calls on targets
+  using the Itanium C++ ABI, taking the static type of the object in the call
+  expression into account where possible. This can improve devirtualization
+  when `-fwhole-program-vtables` or `-fdevirtualize-speculatively` is used.
+
 ### New Compiler Flags
 
 - Added `--[no-]offload-embed-virtual-arch` for device offloading, which
@@ -481,6 +492,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   consumer's working directory when loading the PCH, allowing a build tree
   to be moved without rewriting paths. Paths outside the working directory
   remain absolute. This option cannot be combined with `--relocatable-pch`.
+
+- New option `-fimplicit-modules-validation-key=<key>` makes an implicitly
+  built module out of date when it is validated with different keys than it was
+  built with. When targeting Darwin, the driver adds a key for the SDK's
+  `SystemVersion.plist`, so implicitly built modules are rebuilt when the SDK
+  is updated in place.
 
 - New option `-fmodules-validate-directory-dependencies` makes an implicitly
   built module out of date when a header is added to a directory it enumerated,
@@ -1104,6 +1121,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed an assertion failure in `-Wsign-compare` when a negated or complemented vector of unsigned integers was compared against a signed constant. (#GH203575)
 - Fixed a crash when comparing vectors of `_BitInt` wider than 128 bits. (#GH200665)
 - Fixed an assertion failure when a constant statement expression that declares a variable is used as a bound of an OpenMP loop. A statement expression in a bound of a non-rectangular loop is now diagnosed. (#GH153987)
+- Fixed a crash, and on some targets a miscompile, when a variable captured by copy in an OpenMP region
+  compiled with debug information has a type that the target ABI does not pass as a single value of that
+  type, such as `_Complex int` on PowerPC64 (two registers) and SystemZ (indirectly) or `_BitInt(33)` on
+  x86-64 (widened to 64 bits). (#GH147288)
 - Fixed a bug where a bit-field accessed as the result of a statement expression
   (e.g. `({ s.b; })`) was not subject to integer promotion, unlike an ordinary
   bit-field access. (#GH221542)
@@ -1379,6 +1400,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed merging of lambdas across modules in the case where neither lambda is
   imported from an AST file. (#GH214560)
 
+- Fixed a bug where qualifiers (such as `volatile`) were dropped during
+  derived-to-base conversions for pointer (`->`) and qualified (`Base::`)
+  member accesses. (#GH245523)
+
 - Fixed a crash when a non-type template parameter of reference type is bound
   to a subobject and is used in a context that requires an implicit conversion.
   (#GH215900)
@@ -1499,6 +1524,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Fixed a bug where Clang could ignore lambda constraints in return-type
   requirements.
+
+- Fixed crashes with lambdas in default arguments and `noexcept` specifiers of
+  functions with `auto` parameters. (#GH48768, #GH232874, #GH233102)
 
 - Fixed a crash when the operand of `__builtin_addressof` is an overload set.
   A function template specialization such as `f<int>` is now resolved like the
@@ -1664,6 +1692,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 #### X86 Support
 
 - Support `AVX10_V2_AUX` ISA (`-mavx10v2aux`).
+- Support `AVX10.3` ISA (`-mavx10.3`), including the `VPINTERLEAVE`
+  intrinsics.
 - `__FLT_EVAL_METHOD__` is now 0 instead of 2 when SSE is disabled and float
   and double are not evaluated in x87 registers: when x87 is also disabled, for
   example with `-mno-sse -mno-x87`, `-mgeneral-regs-only` or `-march=lakemont`,
@@ -1774,12 +1804,6 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   CUDA device code. Previously these were silently ignored, potentially causing
   link-time failures. `dynamic_cast<void*>` is still allowed because it does not
   use RTTI.
-
-- In CUDA and HIP, explicitly deleted functions (`= delete`) now follow the
-  usual host/device targeting rules. An unannotated deleted member can hide a
-  matching host member introduced by `using` or override a deleted host virtual
-  function. A device call can select a `__device__` overload even when an
-  unannotated deleted overload is an exact match for the arguments.
 
 #### CUDA Support
 
@@ -2123,6 +2147,11 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 
 - Optimization remarks for a loop associated with an OpenMP loop directive now
   point at the loop instead of the `#pragma omp` line.
+- Fixed a crash on a call to a function whose `declare variant` names a
+  variant with an invalid declaration.
+- On a target device, a `declare variant` with `adjust_args` using
+  `need_device_ptr` or `need_device_addr` is no longer used to replace a call,
+  as required by OpenMP 6.0.
 
 ### SYCL Support
 
@@ -2138,6 +2167,12 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   `-Xarch_igca_40r --no-offload-embed-virtual-arch`; it then applies to all
   Intel GPUs of that IGCA target. Don't use `--no-offload-embed-virtual-arch`
   if the program sets specialization constants to non-default values.
+- SYCL now supports non-relocatable device code with `-fno-gpu-rdc`. The device
+  code of each translation unit is finalized at compile time and embedded into
+  the host object file, so no device code linking is done when the object file is
+  linked. Device code can only call functions defined in the
+  same translation unit in this mode. Only a single SYCL offload target is
+  supported currently.
 
 #### Improvements
 

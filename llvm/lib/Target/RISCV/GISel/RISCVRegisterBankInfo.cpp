@@ -14,6 +14,7 @@
 #include "MCTargetDesc/RISCVMCTargetDesc.h"
 #include "RISCVSubtarget.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
+#include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/RegisterBank.h"
 #include "llvm/CodeGen/RegisterBankInfo.h"
@@ -109,6 +110,9 @@ enum ValueMappingIdx {
 } // namespace llvm
 
 using namespace llvm;
+
+// Mapping ID for instructions that need applyMappingImpl.
+static const unsigned CustomMappingID = 1;
 
 RISCVRegisterBankInfo::RISCVRegisterBankInfo(unsigned HwMode)
     : RISCVGenRegisterBankInfo(HwMode) {}
@@ -277,6 +281,7 @@ RISCVRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
   unsigned GPRSize = Subtarget.getXLen();
 
   unsigned NumOperands = MI.getNumOperands();
+  unsigned MappingID = DefaultMappingID;
   const ValueMapping *GPRValueMapping =
       &RISCV::ValueMappings[GPRSize == 64 ? RISCV::GPRB64Idx
                                           : RISCV::GPRB32Idx];
@@ -623,13 +628,45 @@ RISCVRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
                                             .getKnownMinValue());
 
     LLT ScalarTy = MRI.getType(MI.getOperand(1).getReg());
-    MachineInstr *DefMI = MRI.getVRegDef(MI.getOperand(1).getReg());
-    if ((GPRSize == 32 && ScalarTy.getSizeInBits() == 64) ||
-        onlyDefinesFP(*DefMI, MRI, TRI)) {
-      assert(MF.getSubtarget<RISCVSubtarget>().hasStdExtD());
-      OpdsMapping[1] = getFPValueMapping(ScalarTy.getSizeInBits());
-    } else
+    unsigned ScalarSize = ScalarTy.getSizeInBits();
+    Register ScalarReg = MI.getOperand(1).getReg();
+    // The bank of the scalar is decided by how it is produced, not by its type.
+    // A 64-bit scalar on RV32 doesn't fit in a GPR, so it must be an FPR.
+    // An FPR scalar can only use vfmv.v.f if the vector extensions support FP
+    // at that SEW. Otherwise, move it to a GPR and use vmv.v.x.
+    const RegisterBank *ScalarRB = getRegBank(ScalarReg, MRI, TRI);
+    bool HasVectorFP = (ScalarSize == 16 && Subtarget.hasVInstructionsF16()) ||
+                       (ScalarSize == 32 && Subtarget.hasVInstructionsF32()) ||
+                       (ScalarSize == 64 && Subtarget.hasVInstructionsF64());
+    if ((GPRSize == 32 && ScalarSize == 64) ||
+        (ScalarRB == &RISCV::FPRBRegBank && HasVectorFP)) {
+      assert(hasFPRFor(Subtarget, ScalarSize) && "Expected an FPR for scalar");
+      OpdsMapping[1] = getFPValueMapping(ScalarSize);
+    } else {
+      assert(ScalarSize <= GPRSize && "Scalar can't be wider than XLen");
       OpdsMapping[1] = GPRValueMapping;
+      // vmv.v.x reads a full GPR, so scalars narrower than XLen are any
+      // extended in applyMappingImpl.
+      if (ScalarSize < GPRSize)
+        MappingID = CustomMappingID;
+    }
+    break;
+  }
+  case RISCV::G_VMV_S_X_VL: {
+    // Operands: dst, passthru, scalar, VL.
+    unsigned VecSize = MRI.getType(MI.getOperand(0).getReg())
+                           .getSizeInBits()
+                           .getKnownMinValue();
+    OpdsMapping[0] = OpdsMapping[1] = getVRBValueMapping(VecSize);
+    OpdsMapping[2] = GPRValueMapping;
+    OpdsMapping[3] = GPRValueMapping;
+    // vmv.s.x reads a full GPR, so scalars narrower than XLen are any
+    // extended in applyMappingImpl.
+    unsigned ScalarSize =
+        MRI.getType(MI.getOperand(2).getReg()).getSizeInBits();
+    assert(ScalarSize <= GPRSize && "Scalar can't be wider than XLen");
+    if (ScalarSize < GPRSize)
+      MappingID = CustomMappingID;
     break;
   }
   case TargetOpcode::G_EXTRACT_VECTOR_ELT: {
@@ -701,6 +738,45 @@ RISCVRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
     break;
   }
 
-  return getInstructionMapping(DefaultMappingID, /*Cost=*/1,
+  return getInstructionMapping(MappingID, /*Cost=*/1,
                                getOperandsMapping(OpdsMapping), NumOperands);
+}
+
+void RISCVRegisterBankInfo::applyMappingImpl(
+    MachineIRBuilder &Builder, const OperandsMapper &OpdMapper) const {
+  MachineInstr &MI = OpdMapper.getMI();
+  MachineRegisterInfo &MRI = OpdMapper.getMRI();
+
+  switch (MI.getOpcode()) {
+  case TargetOpcode::G_SPLAT_VECTOR:
+  case RISCV::G_VMV_S_X_VL: {
+    applyDefaultMapping(OpdMapper);
+
+    unsigned XLen = MI.getMF()->getSubtarget<RISCVSubtarget>().getXLen();
+    LLT XLenTy = LLT::integer(XLen);
+    // The scalar is operand 1 of G_SPLAT_VECTOR and operand 2 of G_VMV_S_X_VL.
+    unsigned ScalarIdx = MI.getOpcode() == TargetOpcode::G_SPLAT_VECTOR ? 1 : 2;
+    MachineOperand &ScalarOp = MI.getOperand(ScalarIdx);
+    Register ScalarReg = ScalarOp.getReg();
+
+    // The legalizer widens constants to XLen and truncates them. Use the wide
+    // value directly rather than truncating and extending it again.
+    MachineInstr *DefMI = MRI.getVRegDef(ScalarReg);
+    if (DefMI->getOpcode() == TargetOpcode::G_TRUNC &&
+        MRI.getType(DefMI->getOperand(1).getReg()) == XLenTy) {
+      ScalarOp.setReg(DefMI->getOperand(1).getReg());
+      if (MRI.use_empty(ScalarReg))
+        DefMI->eraseFromParent();
+      return;
+    }
+
+    Builder.setInstrAndDebugLoc(MI);
+    auto Ext = Builder.buildAnyExt(XLenTy, ScalarReg);
+    MRI.setRegBank(Ext.getReg(0), getRegBank(RISCV::GPRBRegBankID));
+    ScalarOp.setReg(Ext.getReg(0));
+    return;
+  }
+  default:
+    llvm_unreachable("Unexpected opcode for custom mapping");
+  }
 }
