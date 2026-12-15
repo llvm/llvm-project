@@ -1737,27 +1737,27 @@ set(files
   __cxx03/wchar.h
   )
 
-configure_file("__config_site.in" "${LIBCXX_GENERATED_INCLUDE_TARGET_DIR}/__config_site" @ONLY)
-configure_file("${LIBCXX_ASSERTION_HANDLER_FILE}" "${LIBCXX_GENERATED_INCLUDE_DIR}/__assertion_handler" COPYONLY)
+configure_file("__config_site.in" "${RUNTIMES_GENERATED_INCLUDE_TARGET_DIR}/c++/v1/__config_site" @ONLY)
+configure_file("${LIBCXX_ASSERTION_HANDLER_FILE}" "${RUNTIMES_GENERATED_INCLUDE_DIR}/c++/v1/__assertion_handler" COPYONLY)
 
 # We generate the main modulemap file so that we can include __config_site in it. When using a target-specific
 # include directory, give it its own modulemap.
 if (LLVM_ENABLE_PER_TARGET_RUNTIME_DIR)
-  configure_file("target.modulemap" "${LIBCXX_GENERATED_INCLUDE_TARGET_DIR}/module.modulemap" COPYONLY)
+  configure_file("target.modulemap" "${RUNTIMES_GENERATED_INCLUDE_TARGET_DIR}/c++/v1/module.modulemap" COPYONLY)
 else()
   set(LIBCXX_CONFIG_SITE_MODULE_ENTRY "textual header \"__config_site\"")
 endif()
-configure_file("module.modulemap.in" "${LIBCXX_GENERATED_INCLUDE_DIR}/module.modulemap" @ONLY)
+configure_file("module.modulemap.in" "${RUNTIMES_GENERATED_INCLUDE_DIR}/c++/v1/module.modulemap" @ONLY)
 
-set(_all_includes "${LIBCXX_GENERATED_INCLUDE_TARGET_DIR}/__config_site"
-                  "${LIBCXX_GENERATED_INCLUDE_DIR}/__assertion_handler"
-                  "${LIBCXX_GENERATED_INCLUDE_DIR}/module.modulemap")
+set(_all_includes "${RUNTIMES_GENERATED_INCLUDE_TARGET_DIR}/c++/v1/__config_site"
+                  "${RUNTIMES_GENERATED_INCLUDE_DIR}/c++/v1/__assertion_handler"
+                  "${RUNTIMES_GENERATED_INCLUDE_DIR}/c++/v1/module.modulemap")
 if (LLVM_ENABLE_PER_TARGET_RUNTIME_DIR)
-  list(APPEND _all_includes "${LIBCXX_GENERATED_INCLUDE_TARGET_DIR}/module.modulemap")
+  list(APPEND _all_includes "${RUNTIMES_GENERATED_INCLUDE_TARGET_DIR}/c++/v1/module.modulemap")
 endif()
 foreach(f ${files})
   set(src "${CMAKE_CURRENT_SOURCE_DIR}/${f}")
-  set(dst "${LIBCXX_GENERATED_INCLUDE_DIR}/${f}")
+  set(dst "${RUNTIMES_GENERATED_INCLUDE_DIR}/c++/v1/${f}")
   add_custom_command(OUTPUT ${dst}
     DEPENDS ${src}
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${src} ${dst}
@@ -1767,12 +1767,12 @@ endforeach()
 
 # Generate the IWYU mapping. This depends on all header files but it's also considered as an
 # "include" for dependency tracking.
-add_custom_command(OUTPUT "${LIBCXX_GENERATED_INCLUDE_DIR}/libcxx.imp"
-  COMMAND "${Python3_EXECUTABLE}" "${LIBCXX_SOURCE_DIR}/utils/generate_iwyu_mapping.py" "-o" "${LIBCXX_GENERATED_INCLUDE_DIR}/libcxx.imp"
+add_custom_command(OUTPUT "${RUNTIMES_GENERATED_INCLUDE_DIR}/c++/v1/libcxx.imp"
+  COMMAND "${Python3_EXECUTABLE}" "${LIBCXX_SOURCE_DIR}/utils/generate_iwyu_mapping.py" "-o" "${RUNTIMES_GENERATED_INCLUDE_DIR}/c++/v1/libcxx.imp"
   DEPENDS "${LIBCXX_SOURCE_DIR}/utils/libcxx/header_information.py"
   COMMENT "Generate the mapping file for include-what-you-use"
 )
-list(APPEND _all_includes "${LIBCXX_GENERATED_INCLUDE_DIR}/libcxx.imp")
+list(APPEND _all_includes "${RUNTIMES_GENERATED_INCLUDE_DIR}/c++/v1/libcxx.imp")
 
 add_custom_target(generate-cxx-headers ALL DEPENDS ${_all_includes})
 
@@ -1781,13 +1781,13 @@ target_link_libraries(cxx-headers INTERFACE runtimes-libc-headers libcxx-abi-hea
 add_dependencies(cxx-headers generate-cxx-headers)
 # It's important that the arch directory be included first so that its header files
 # which interpose on the default include dir be included instead of the default ones.
-target_include_directories(cxx-headers INTERFACE ${LIBCXX_GENERATED_INCLUDE_TARGET_DIR}
-                                                 ${LIBCXX_GENERATED_INCLUDE_DIR})
+target_include_directories(cxx-headers INTERFACE "${RUNTIMES_GENERATED_INCLUDE_TARGET_DIR}/c++/v1"
+                                                 "${RUNTIMES_GENERATED_INCLUDE_DIR}/c++/v1")
 
 # Make sure to map the generated include directory back to libc++'s actual source directory when generating
 # debug information. Otherwise, the debug information will refer to generated headers which are created during
 # the build and generally not persistent.
-target_add_compile_flags_if_supported(cxx-headers INTERFACE "-fdebug-prefix-map=${LIBCXX_GENERATED_INCLUDE_DIR}=${LIBCXX_SOURCE_DIR}/include")
+target_add_compile_flags_if_supported(cxx-headers INTERFACE "-fdebug-prefix-map=${RUNTIMES_GENERATED_INCLUDE_DIR}/c++/v1=${LIBCXX_SOURCE_DIR}/include")
 
 if (LIBCXX_INSTALL_HEADERS)
   foreach(file ${files})
@@ -1800,33 +1800,33 @@ if (LIBCXX_INSTALL_HEADERS)
   endforeach()
 
   # Install the generated __config_site file to the per-target include dir.
-  install(FILES "${LIBCXX_GENERATED_INCLUDE_TARGET_DIR}/__config_site"
-    DESTINATION "${LIBCXX_INSTALL_INCLUDE_TARGET_DIR}"
+  install(FILES "${RUNTIMES_GENERATED_INCLUDE_TARGET_DIR}/c++/v1/__config_site"
+    DESTINATION "${RUNTIMES_INSTALL_INCLUDE_TARGET_DIR}/c++/v1"
     PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
     COMPONENT cxx-headers)
 
   # Install the generated __assertion_handler file to the generic include dir.
-  install(FILES "${LIBCXX_GENERATED_INCLUDE_DIR}/__assertion_handler"
+  install(FILES "${RUNTIMES_GENERATED_INCLUDE_DIR}/c++/v1/__assertion_handler"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/c++/v1"
     PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
     COMPONENT cxx-headers)
 
   # Install the generated IWYU file to the generic include dir.
-  install(FILES "${LIBCXX_GENERATED_INCLUDE_DIR}/libcxx.imp"
+  install(FILES "${RUNTIMES_GENERATED_INCLUDE_DIR}/c++/v1/libcxx.imp"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/c++/v1"
     PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
     COMPONENT cxx-headers)
 
   # Install the generated modulemap file to the generic include dir.
-  install(FILES "${LIBCXX_GENERATED_INCLUDE_DIR}/module.modulemap"
+  install(FILES "${RUNTIMES_GENERATED_INCLUDE_DIR}/c++/v1/module.modulemap"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/c++/v1"
     PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
     COMPONENT cxx-headers)
 
   # Install the per-target modulemap when we use per-target include dirs.
   if (LLVM_ENABLE_PER_TARGET_RUNTIME_DIR)
-    install(FILES "${LIBCXX_GENERATED_INCLUDE_TARGET_DIR}/module.modulemap"
-      DESTINATION "${LIBCXX_INSTALL_INCLUDE_TARGET_DIR}"
+    install(FILES "${RUNTIMES_GENERATED_INCLUDE_TARGET_DIR}/c++/v1/module.modulemap"
+      DESTINATION "${RUNTIMES_INSTALL_INCLUDE_TARGET_DIR}/c++/v1"
       PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
       COMPONENT cxx-headers)
   endif()

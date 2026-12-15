@@ -136,13 +136,7 @@ set(RUNTIMES_hexagon-unknown-linux-musl_COMPILER_RT_INSTALL_LIBRARY_DIR
 
 # libc++/libcxxabi/libunwind headers and libraries -> sysroot.
 # Paths are relative to CMAKE_INSTALL_PREFIX (the host toolchain root).
-set(RUNTIMES_hexagon-unknown-linux-musl_LIBCXX_INSTALL_LIBRARY_DIR
-    "target/hexagon-unknown-linux-musl/usr/lib" CACHE STRING "")
-set(RUNTIMES_hexagon-unknown-linux-musl_LIBCXX_INSTALL_INCLUDE_TARGET_DIR
-    "target/hexagon-unknown-linux-musl/usr/include/c++/v1" CACHE STRING "")
-set(RUNTIMES_hexagon-unknown-linux-musl_LIBCXXABI_INSTALL_LIBRARY_DIR
-    "target/hexagon-unknown-linux-musl/usr/lib" CACHE STRING "")
-set(RUNTIMES_hexagon-unknown-linux-musl_LIBUNWIND_INSTALL_LIBRARY_DIR
+set(RUNTIMES_hexagon-unknown-linux-musl_RUNTIMES_INSTALL_LIBRARY_DIR
     "target/hexagon-unknown-linux-musl/usr/lib" CACHE STRING "")
 set(RUNTIMES_hexagon-unknown-linux-musl_LIBUNWIND_INSTALL_INCLUDE_DIR
     "target/hexagon-unknown-linux-musl/usr/include" CACHE STRING "")
