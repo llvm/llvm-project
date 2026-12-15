@@ -89,7 +89,7 @@ MCDwarfLineStr::MCDwarfLineStr(MCContext &Ctx) {
 // a line entry made for it is made.
 //
 void MCDwarfLineEntry::make(MCStreamer *MCOS, MCSection *Section) {
-  if (!MCOS->getContext().getDwarfLocSeen())
+  if (!MCOS->getContext().getDwarfLocSeen() || MCOS->getContext().getDwarfLocSection() != Section)
     return;
 
   // Create a symbol at in the current section for use in the line entry.
