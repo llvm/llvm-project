@@ -40,10 +40,15 @@ void ControlFlowSink::runOnOperation() {
     SmallVector<Region *> regionsToSink;
     // Get the regions are that known to be executed at most once.
     getSinglyExecutedRegionsToSink(branch, regionsToSink);
-    // Sink side-effect free operations.
+    // Sink ops that are safe to execute only where they are needed: memory
+    // effect free, and either not modeling speculatability or reporting
+    // themselves as speculatable.
     numSunk = controlFlowSink(
         regionsToSink, domInfo,
-        [](Operation *op, Region *) { return isMemoryEffectFree(op); },
+        [](Operation *op, Region *) {
+          return isMemoryEffectFree(op) &&
+                 (!isa<ConditionallySpeculatable>(op) || isSpeculatable(op));
+        },
         [](Operation *op, Region *region) {
           // Move the operation to the beginning of the region's entry block.
           // This guarantees the preservation of SSA dominance of all of the

@@ -425,7 +425,7 @@ static ValueObjectSP GetValObjFromIntRegs(Thread &thread,
                                        byte_order, error)) {
         value.SetBytes(heap_data_up.release(), byte_size);
         return ValueObjectConstResult::Create(
-            thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+            thread.GetStackFrameAtIndex(0).get(), value, "");
       }
     }
     break;
@@ -446,7 +446,7 @@ static ValueObjectSP GetValObjFromIntRegs(Thread &thread,
 
   value.SetValueType(Value::ValueType::Scalar);
   return_valobj_sp = ValueObjectConstResult::Create(
-      thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+      thread.GetStackFrameAtIndex(0).get(), value, "");
   return return_valobj_sp;
 }
 
@@ -470,7 +470,7 @@ static ValueObjectSP GetValObjFromFPRegs(Thread &thread,
       return return_valobj_sp;
     value.SetValueType(Value::ValueType::Scalar);
     return ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
-                                          value, ConstString(""));
+                                          value, "");
   }
   // we should never reach this, but if we do, use the integer registers
   return GetValObjFromIntRegs(thread, reg_ctx, machine, type_flags, byte_size);
@@ -507,7 +507,7 @@ ValueObjectSP ABISysV_loongarch::GetReturnValueObjectSimple(
     value.GetScalar() = reg_ctx->ReadRegisterAsUnsigned(reg_info_a0, 0);
     value.SetValueType(Value::ValueType::Scalar);
     return ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
-                                          value, ConstString(""));
+                                          value, "");
   }
   if (compiler_type.IsRealFloatingPointType()) {
     return_valobj_sp =

@@ -379,6 +379,11 @@ size_t TypeSystemClike::GetIndexOfChildMemberWithName(
   return 0;
 }
 
+#ifndef NDEBUG
+LLVM_DUMP_METHOD void
+TypeSystemClike::dump(lldb::opaque_compiler_type_t type) const {}
+#endif
+
 bool TypeSystemClike::DumpTypeValue(
     lldb::opaque_compiler_type_t type, Stream &s, lldb::Format format,
     const DataExtractor &data, lldb::offset_t data_offset,

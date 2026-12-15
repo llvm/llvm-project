@@ -2217,6 +2217,14 @@ def TrivialABI : InheritableAttr {
   let SimpleHandler = 1;
 }
 
+def StructuralType : InheritableAttr {
+  let Spellings = [GCC<"structural_type", /*allowInC=*/0>];
+  let Subjects = SubjectList<[CXXRecord]>;
+  let Documentation = [StructuralTypeDocs];
+  let LangOpts = [CPlusPlus];
+  let SimpleHandler = 1;
+}
+
 def MaxFieldAlignment : InheritableAttr {
   // This attribute has no spellings as it is only ever created implicitly.
   let Spellings = [];

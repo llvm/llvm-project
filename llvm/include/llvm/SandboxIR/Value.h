@@ -59,6 +59,7 @@ public:
   UserUseIterator() = default;
   value_type operator*() const { return Use; }
   LLVM_ABI UserUseIterator &operator++();
+  LLVM_ABI UserUseIterator operator++(int);
   bool operator==(const UserUseIterator &Other) const {
     return Use == Other.Use;
   }
@@ -189,6 +190,7 @@ protected:
   // expose metadata in sandboxir.
   friend class Region;
   friend class ScoreBoard; // Needs access to `Val` for the instruction cost.
+  friend class VecUtils;   // For `Val`.
   friend class ConstantDataArray; // For `Val`
   friend class ConstantDataVector; // For `Val`
 

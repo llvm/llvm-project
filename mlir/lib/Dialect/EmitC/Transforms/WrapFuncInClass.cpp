@@ -17,6 +17,7 @@
 #include "mlir/Transforms/WalkPatternRewriteDriver.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/Support/FormatVariadic.h"
 
 using namespace mlir;
@@ -34,7 +35,7 @@ struct WrapFuncInClassPass
   void runOnOperation() override {
     mlir::ModuleOp moduleOp = getOperation();
 
-    DenseMap<FuncOp, llvm::DenseSet<GlobalOp>> globalsUsedByFuncs;
+    DenseMap<FuncOp, llvm::SetVector<GlobalOp>> globalsUsedByFuncs;
 
     SymbolTableCollection symbolTable;
     moduleOp.walk([&globalsUsedByFuncs, &symbolTable](FuncOp funcOp) {
@@ -70,7 +71,7 @@ class WrapFuncInClass : public OpRewritePattern<FuncOp> {
 public:
   WrapFuncInClass(
       MLIRContext *context, StringRef funcName, StringRef classNameFormat,
-      const DenseMap<FuncOp, llvm::DenseSet<GlobalOp>> &globalsToMove)
+      const DenseMap<FuncOp, llvm::SetVector<GlobalOp>> &globalsToMove)
       : OpRewritePattern<FuncOp>(context), funcName(funcName),
         classNameFormat(classNameFormat), globalsToMove(globalsToMove) {}
 
@@ -162,12 +163,12 @@ private:
 
   /// Map of FuncOp and the GlobalOps it uses which need to be moved into the
   /// ClassOp wrapper.
-  DenseMap<FuncOp, llvm::DenseSet<GlobalOp>> globalsToMove;
+  DenseMap<FuncOp, llvm::SetVector<GlobalOp>> globalsToMove;
 };
 
 void mlir::emitc::populateWrapFuncInClass(
     RewritePatternSet &patterns, StringRef funcName, StringRef classNameFormat,
-    DenseMap<FuncOp, DenseSet<GlobalOp>> &globalsToMove) {
+    DenseMap<FuncOp, SetVector<GlobalOp>> &globalsToMove) {
   patterns.add<WrapFuncInClass>(patterns.getContext(), funcName,
                                 classNameFormat, globalsToMove);
 }

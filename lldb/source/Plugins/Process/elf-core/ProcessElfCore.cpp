@@ -21,6 +21,7 @@
 #include "lldb/Target/Target.h"
 #include "lldb/Target/UnixSignals.h"
 #include "lldb/Utility/DataBufferHeap.h"
+#include "lldb/Utility/DataEncoder.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
 #include "lldb/Utility/State.h"
@@ -1003,6 +1004,30 @@ llvm::Error ProcessElfCore::parseNetBSDNotes(llvm::ArrayRef<CoreNote> notes) {
   return llvm::Error::success();
 }
 
+/// On 64-bit platforms, each OpenBSD auxv entry is two 64-bit words, but the
+/// id is a 32-bit value in the first 4 bytes of the first word, followed by 4
+/// bytes of padding. AuxVector reads the id as the whole 64-bit word, like
+/// Elf64_auxv_t, which only gives the right value on little-endian platforms,
+/// so convert the entries.
+static DataExtractor ConvertOpenBSDAuxv(const DataExtractor &data) {
+  if (data.GetAddressByteSize() != 8)
+    return DataExtractor(data);
+
+  DataEncoder encoder(data.GetByteOrder(), data.GetAddressByteSize());
+  lldb::offset_t offset = 0;
+  while (data.ValidOffsetForDataOfSize(offset, 16)) {
+    uint32_t id = data.GetU32(&offset);
+    offset += 4;
+    uint64_t value = data.GetU64(&offset);
+    encoder.AppendU64(id);
+    encoder.AppendU64(value);
+  }
+
+  lldb::DataBufferSP buffer_sp = encoder.GetDataBuffer();
+  return DataExtractor(buffer_sp, data.GetByteOrder(),
+                       data.GetAddressByteSize());
+}
+
 llvm::Error ProcessElfCore::parseOpenBSDNotes(llvm::ArrayRef<CoreNote> notes) {
   ThreadData thread_data = {};
   for (const auto &note : notes) {
@@ -1016,7 +1041,7 @@ llvm::Error ProcessElfCore::parseOpenBSDNotes(llvm::ArrayRef<CoreNote> notes) {
       ParseOpenBSDProcInfo(thread_data, note.data);
       break;
     case OPENBSD::NT_AUXV:
-      m_auxv = note.data;
+      m_auxv = ConvertOpenBSDAuxv(note.data);
       break;
     case OPENBSD::NT_REGS:
       thread_data.gpregset = note.data;

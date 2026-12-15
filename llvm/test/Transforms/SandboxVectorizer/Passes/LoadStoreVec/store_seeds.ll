@@ -376,6 +376,52 @@ define void @load_store_vec_constants_CFP_vector(ptr %ptr) {
   ret void
 }
 
+define void @same_operand_load(ptr %gep0) {
+; CHECK-LABEL: define void @same_operand_load(
+; CHECK-SAME: ptr [[GEP0:%.*]]) {
+; CHECK-NEXT:    [[LD:%.*]] = load i32, ptr [[GEP0]], align 4
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr i32, ptr [[GEP0]], i32 1
+; CHECK-NEXT:    store i32 [[LD]], ptr [[GEP0]], align 4, !sandboxvec [[META19:![0-9]+]]
+; CHECK-NEXT:    store i32 [[LD]], ptr [[GEP1]], align 4, !sandboxvec [[META19]]
+; CHECK-NEXT:    ret void
+;
+  %ld = load i32, ptr %gep0
+  %gep1 = getelementptr i32, ptr %gep0, i32 1
+  store i32 %ld, ptr %gep0
+  store i32 %ld, ptr %gep1
+  ret void
+}
+
+define void @same_operand_arg(ptr %gep0, i32 %arg) {
+; CHECK-LABEL: define void @same_operand_arg(
+; CHECK-SAME: ptr [[GEP0:%.*]], i32 [[ARG:%.*]]) {
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr i32, ptr [[GEP0]], i32 1
+; CHECK-NEXT:    store i32 [[ARG]], ptr [[GEP0]], align 4, !sandboxvec [[META20:![0-9]+]]
+; CHECK-NEXT:    store i32 [[ARG]], ptr [[GEP1]], align 4, !sandboxvec [[META20]]
+; CHECK-NEXT:    ret void
+;
+  %gep1 = getelementptr i32, ptr %gep0, i32 1
+  store i32 %arg, ptr %gep0
+  store i32 %arg, ptr %gep1
+  ret void
+}
+
+define void @operands_mixed(ptr %gep0, i32 %arg) {
+; CHECK-LABEL: define void @operands_mixed(
+; CHECK-SAME: ptr [[GEP0:%.*]], i32 [[ARG:%.*]]) {
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr i32, ptr [[GEP0]], i32 1
+; CHECK-NEXT:    [[LD:%.*]] = load i32, ptr [[GEP0]], align 4
+; CHECK-NEXT:    store i32 [[LD]], ptr [[GEP0]], align 4, !sandboxvec [[META21:![0-9]+]]
+; CHECK-NEXT:    store i32 [[ARG]], ptr [[GEP1]], align 4, !sandboxvec [[META21]]
+; CHECK-NEXT:    ret void
+;
+  %gep1 = getelementptr i32, ptr %gep0, i32 1
+  %ld = load i32, ptr %gep0
+  store i32 %ld, ptr %gep0
+  store i32 %arg, ptr %gep1
+  ret void
+}
+
 ;.
 ; CHECK: [[META0]] = distinct !{!"sandboxregion"}
 ; CHECK: [[META1]] = distinct !{!"sandboxregion"}
@@ -396,4 +442,7 @@ define void @load_store_vec_constants_CFP_vector(ptr %ptr) {
 ; CHECK: [[META16]] = distinct !{!"sandboxregion"}
 ; CHECK: [[META17]] = distinct !{!"sandboxregion"}
 ; CHECK: [[META18]] = distinct !{!"sandboxregion"}
+; CHECK: [[META19]] = distinct !{!"sandboxregion"}
+; CHECK: [[META20]] = distinct !{!"sandboxregion"}
+; CHECK: [[META21]] = distinct !{!"sandboxregion"}
 ;.

@@ -87,6 +87,9 @@ bool isCXXABIAttributeLegal(const mlir::TypeConverter &tc,
           [&tc](mlir::TypeAttr ta) { return tc.isLegal(ta.getValue()); })
       .Case<cir::ConstPtrAttr>(
           [&tc](cir::ConstPtrAttr cpa) { return tc.isLegal(cpa.getType()); })
+      .Case<cir::VTableOffsetAttr>([&tc](cir::VTableOffsetAttr voa) {
+        return tc.isLegal(voa.getType());
+      })
       .Case<cir::CXXCtorAttr>(
           [&tc](cir::CXXCtorAttr ca) { return tc.isLegal(ca.getType()); })
       .Case<cir::CXXDtorAttr>(
@@ -175,6 +178,12 @@ mlir::Attribute rewriteAttribute(const mlir::TypeConverter &tc,
         return cir::ConstPtrAttr::get(tc.convertType(cpa.getType()),
                                       cpa.getValue());
       })
+      .Case<cir::VTableOffsetAttr>([&tc, ctx](cir::VTableOffsetAttr voa) {
+        return cir::VTableOffsetAttr::get(
+            ctx,
+            mlir::cast<cir::VTableEntryType>(tc.convertType(voa.getType())),
+            voa.getValue());
+      })
       .Case<cir::CXXCtorAttr>([&tc](cir::CXXCtorAttr ca) {
         return cir::CXXCtorAttr::get(tc.convertType(ca.getType()),
                                      ca.getCtorKind(), ca.getIsTrivial());
@@ -219,7 +228,8 @@ mlir::Attribute rewriteAttribute(const mlir::TypeConverter &tc,
       })
       .Case<cir::GlobalOffsetAttr>([&tc](cir::GlobalOffsetAttr goa) {
         return cir::GlobalOffsetAttr::get(tc.convertType(goa.getType()),
-                                          goa.getSymbol(), goa.getOffset());
+                                          goa.getSymbol(), goa.getOffset(),
+                                          goa.getInbounds());
       })
       .Case<cir::VTableAttr>([&tc, ctx](cir::VTableAttr vta) {
         return cir::VTableAttr::get(
@@ -514,7 +524,7 @@ static mlir::TypedAttr lowerInitialValue(const LowerModule *lowerModule,
 
     if (auto goa = mlir::dyn_cast_if_present<cir::GlobalOffsetAttr>(initVal))
       return cir::GlobalOffsetAttr::get(convertedTy, goa.getSymbol(),
-                                        goa.getOffset());
+                                        goa.getOffset(), goa.getInbounds());
 
     if (auto blockAddr =
             mlir::dyn_cast_if_present<cir::BlockAddrInfoAttr>(initVal)) {

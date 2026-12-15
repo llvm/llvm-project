@@ -1197,10 +1197,6 @@ static bool shouldJustCallCheckers(const Stmt *S, VisitKind K) {
   case Stmt::DeclRefExprClass:
     return false;
 
-  // Checkers are called manually with custom logic in this case
-  case Stmt::DeclStmtClass:
-    return false;
-
   // FIXME: These do not call checkers
   // (ConstructInitList)
   case Stmt::InitListExprClass:

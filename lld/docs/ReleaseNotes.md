@@ -41,10 +41,17 @@ from the [LLVM releases web site](https://llvm.org/releases/).
 
 ### COFF Improvements
 
+* `lld-link` now emits the PDB FIXUP stream when linking with
+  `/debug /debugtype:cv,fixup` or `/debug /profile`. The stream is present even
+  when there are no fixup records, and can be inspected with
+  `llvm-pdbutil dump --fixups`.
+
 ### MinGW Improvements
 
 ### MachO Improvements
 
+* `-objc_category_merging` now implies `--check-category-conflicts`, reporting
+  conflicting Objective-C category and class methods.
 * Added `--pass-plugin-arg=<plugin>,<arg>`, as in ELF.
 * `__objc_stubs` entries are now ordered by the priority of the sections that
   call them, so that stubs reached from prioritized code are laid out together.

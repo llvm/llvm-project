@@ -64,7 +64,8 @@ static bool legalizeInteger(Instruction &I,
     unsigned Shift = Ty->getBitWidth() - Width;
     auto *ContextI = dyn_cast<Instruction>(R);
     if (Ext == IntegerExtension::Sign &&
-        computeNumSignBits(R, I.getDataLayout(), nullptr, ContextI) <= Shift)
+        computeNumSignBits(R, SimplifyQuery(I.getDataLayout(), ContextI)) <=
+            Shift)
       R = B.CreateAShr(B.CreateShl(R, Shift), Shift);
     if (Ext == IntegerExtension::Zero &&
         !MaskedValueIsZero(R, APInt::getBitsSetFrom(Ty->getBitWidth(), Width),

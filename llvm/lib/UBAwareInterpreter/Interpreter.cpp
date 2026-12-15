@@ -1424,10 +1424,120 @@ public:
     return IsZeroPoison ? AnyValue::poison() : AnyValue(APInt(RetBW, Length));
   }
 
+  static std::optional<size_t> getVPVectorLength(const AnyValue &EVL,
+                                                 size_t NumLanes) {
+    if (EVL.isPoison() || EVL.asInteger().ugt(NumLanes))
+      return std::nullopt;
+    return EVL.asInteger().getZExtValue();
+  }
+
+  AnyValue callVPArithmetic(CallBase &CB, ArrayRef<AnyValue> Args) {
+    Intrinsic::ID IID = CB.getIntrinsicID();
+    const auto &Vec = Args[0].asAggregate();
+    const AnyValue &EVL = Args[3];
+    const auto Length = getVPVectorLength(EVL, Vec.size());
+
+    unsigned Opcode = *VPIntrinsic::getFunctionalOpcodeForVP(IID);
+    const auto &RHS = Args[1].asAggregate();
+    std::vector<AnyValue> Res(Vec.size(), AnyValue::poison());
+    const size_t Limit = Length.value_or(Vec.size());
+    for (size_t I = 0; I != Limit; ++I) {
+      BooleanKind Mask =
+          EVL.isPoison() ? BooleanKind::Poison : getMaskLane(Args[2], I);
+      if (Mask == BooleanKind::False)
+        continue;
+      AnyValue Lane = computeDivRem(Opcode, Vec[I], RHS[I]);
+      if (hasProgramExited())
+        break;
+      if (Length && Mask == BooleanKind::True)
+        Res[I] = std::move(Lane);
+    }
+    return std::move(Res);
+  }
+
+  AnyValue callVPReduction(CallBase &CB, ArrayRef<AnyValue> Args) {
+    const auto &Vec = Args[1].asAggregate();
+    const auto Length = getVPVectorLength(Args[3], Vec.size());
+    if (!Length)
+      return AnyValue::poison();
+
+    Type *RetTy = CB.getType();
+    FastMathFlags FMF = CB.getFastMathFlagsOrNone();
+    std::vector<AnyValue> Active;
+    for (size_t I = 0; I != *Length; ++I) {
+      switch (getMaskLane(Args[2], I)) {
+      case BooleanKind::False:
+        break;
+      case BooleanKind::True:
+        Active.push_back(Vec[I]);
+        break;
+      case BooleanKind::Poison:
+        return AnyValue::poison();
+      }
+    }
+    Intrinsic::ID IID =
+        *VPIntrinsic::getFunctionalIntrinsicIDForVP(CB.getIntrinsicID());
+    FastMathFlags InputFMF = FMF;
+    if (IID != Intrinsic::vector_reduce_fadd &&
+        IID != Intrinsic::vector_reduce_fmul)
+      InputFMF.setNoSignedZeros(false);
+    if (Active.empty() && (*Length == 0 || RetTy->isIntegerTy() ||
+                           IID == Intrinsic::vector_reduce_fadd ||
+                           IID == Intrinsic::vector_reduce_fmul)) {
+      if (RetTy->isIntegerTy())
+        return Args[0];
+      AnyValue Start = handleFMFFlags(Args[0], InputFMF, /*IsInput=*/true);
+      if (Start.isPoison())
+        return Start;
+      const auto DenormMode = getCurrentDenormalMode(RetTy);
+      APFloat Result = handleDenormal(Start.asFloat(), DenormMode.Input,
+                                      /*IsInput=*/true);
+      Result = handleDenormal(Result, DenormMode.Output, /*IsInput=*/false);
+      return handleFMFFlags(Result, InputFMF, /*IsInput=*/false);
+    }
+
+    if (IID == Intrinsic::vector_reduce_fadd ||
+        IID == Intrinsic::vector_reduce_fmul) {
+      AnyValue ReduceArgs[] = {Args[0], AnyValue(std::move(Active))};
+      return callVectorReduction(RetTy, FMF, IID, ReduceArgs);
+    }
+    if (RetTy->isIntegerTy()) {
+      Active.push_back(Args[0]);
+      AnyValue Vector(std::move(Active));
+      return callVectorReduction(RetTy, FMF, IID, {Vector});
+    }
+
+    if (Active.empty()) {
+      const fltSemantics &Sem = RetTy->getFltSemantics();
+      const bool IsMax = IID == Intrinsic::vector_reduce_fmax ||
+                         IID == Intrinsic::vector_reduce_fmaximum;
+      const bool IsMinMaxNum = IID == Intrinsic::vector_reduce_fmax ||
+                               IID == Intrinsic::vector_reduce_fmin;
+      APFloat Neutral = IsMinMaxNum && !FMF.noNaNs()
+                            ? APFloat::getQNaN(Sem, IsMax)
+                        : FMF.noInfs() ? APFloat::getLargest(Sem, IsMax)
+                                       : APFloat::getInf(Sem, IsMax);
+      Active.emplace_back(std::move(Neutral));
+    }
+
+    // Reduce the vector before combining with start, as in the LangRef
+    // expansion. This also preserves the existing sNaN reduction handling.
+    AnyValue Vector(std::move(Active));
+    AnyValue Reduced = callVectorReduction(RetTy, FMF, IID, {Vector});
+    return visitFPBinOpWithResult(
+        RetTy, InputFMF, Reduced, Args[0],
+        [&](const APFloat &LHS, const APFloat &RHS) -> APFloat {
+          return applyFPMinMax(IID, LHS, RHS, FMF.noSignedZeros());
+        });
+  }
+
   AnyValue callIntrinsic(CallBase &CB, ArrayRef<AnyValue> Args) {
     Intrinsic::ID IID = CB.getIntrinsicID();
     Type *RetTy = CB.getType();
     const FastMathFlags FMF = CB.getFastMathFlagsOrNone();
+
+    if (VPReductionIntrinsic::isVPReduction(IID))
+      return callVPReduction(CB, Args);
 
     switch (IID) {
     case Intrinsic::assume:
@@ -2152,6 +2262,29 @@ public:
       return countTrailingZeroElements(RetTy, Vec, Args[1].asInteger().isOne(),
                                        Vec.size());
     }
+    case Intrinsic::vp_cttz_elts: {
+      const auto &Vec = Args[0].asAggregate();
+      const auto Length = getVPVectorLength(Args[3], Vec.size());
+      if (!Length)
+        return AnyValue::getPoisonValue(Ctx, RetTy);
+      auto MaskedVec = Vec;
+      const AnyValue Zero(
+          APInt(CB.getArgOperand(0)->getType()->getScalarSizeInBits(), 0));
+      for (size_t I = 0; I != *Length; ++I) {
+        switch (getMaskLane(Args[2], I)) {
+        case BooleanKind::False:
+          MaskedVec[I] = Zero;
+          break;
+        case BooleanKind::True:
+          break;
+        case BooleanKind::Poison:
+          MaskedVec[I] = AnyValue::poison();
+          break;
+        }
+      }
+      return countTrailingZeroElements(RetTy, MaskedVec,
+                                       Args[1].asInteger().isOne(), *Length);
+    }
     case Intrinsic::experimental_get_vector_length: {
       auto *VFC = cast<ConstantInt>(CB.getArgOperand(1));
       auto *ScalableC = cast<ConstantInt>(CB.getArgOperand(2));
@@ -2277,6 +2410,13 @@ public:
     case Intrinsic::experimental_vector_histogram_umax:
     case Intrinsic::experimental_vector_histogram_umin:
       return callExperimentalVectorHistogramIntrinsic(CB, Args, IID);
+
+    case Intrinsic::vp_sdiv:
+    case Intrinsic::vp_srem:
+    case Intrinsic::vp_udiv:
+    case Intrinsic::vp_urem:
+      return callVPArithmetic(CB, Args);
+
     default:
       Handler.onUnrecognizedInstruction(CB);
       setFailed();

@@ -14,6 +14,7 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_FILE_LINUX_FILE_H
 #define LLVM_LIBC_SRC___SUPPORT_FILE_LINUX_FILE_H
 
+#include "hdr/errno_macros.h"
 #include "hdr/func/free.h"
 #include "hdr/stdio_macros.h"
 #include "hdr/types/off_t.h"
