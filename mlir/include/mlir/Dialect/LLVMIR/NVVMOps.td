@@ -647,7 +647,7 @@ def NVVM_MBarrierInvalOp : NVVM_VoidIntrinsicOp<"mbarrier.inval",
 
 def NVVM_MBarrierCheckLayoutOp :
     NVVM_SingleResultIntrinsicOp<"mbarrier.check_layout",
-                                 [NVVMRequiresSM<90>]> {
+                 [NVVMRequiresSM<90>, MemoryEffects<[MemRead]>]> {
   let summary = "MBarrier Check-Layout Operation";
   let description = [{
     The `nvvm.mbarrier.check_layout` operation tests whether the *mbarrier
