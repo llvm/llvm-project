@@ -1586,18 +1586,15 @@ Address CIRGenFunction::getAddressOfBaseClass(
   return value;
 }
 
-// TODO(cir): this can be shared with LLVM codegen.
 bool CIRGenFunction::shouldEmitVTableTypeCheckedLoad(const CXXRecordDecl *rd) {
-  assert(!cir::MissingFeatures::hiddenVisibility());
   if (!cgm.getCodeGenOpts().WholeProgramVTables)
     return false;
 
-  if (cgm.getCodeGenOpts().VirtualFunctionElimination)
-    return true;
-
   assert(!cir::MissingFeatures::sanitizers());
+  if (!cgm.hasHiddenLTOVisibility(rd))
+    return false;
 
-  return false;
+  return cgm.getCodeGenOpts().VirtualFunctionElimination;
 }
 
 mlir::Value CIRGenFunction::getVTablePtr(mlir::Location loc, Address thisAddr,

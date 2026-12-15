@@ -3117,6 +3117,24 @@ def CIR_TypeMetadataArrayAttr
     : CIR_TypedArrayAttrBase<CIR_TypeMetadataAttr,
                              "array of cir.type_metadata attributes">;
 
+//===----------------------------------------------------------------------===//
+// VCallVisibilityAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_VCallVisibility : CIR_I32Enum<"VCallVisibility", "vcall visibility", [
+  I32EnumCase<"LinkageUnit", 1, "linkage_unit">,
+  I32EnumCase<"TranslationUnit", 2, "translation_unit">
+]>;
+
+def CIR_VCallVisibilityAttr
+    : CIR_EnumAttr<CIR_VCallVisibility, "vcall_visibility"> {
+  let summary = "LLVM !vcall_visibility of a vtable";
+  let description = [{
+    Lowered to the `!vcall_visibility` metadata of a vtable. Public visibility
+    is expressed by the absence of the attribute.
+  }];
+}
+
 include "clang/CIR/Dialect/IR/CIROpenCLAttrs.td"
 include "clang/CIR/Dialect/IR/CIRCUDAAttrs.td"
 include "clang/CIR/Dialect/IR/CIRTBAAAttrs.td"

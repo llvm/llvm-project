@@ -17,6 +17,7 @@
 #include "mlir/IR/Types.h"
 #include "clang/AST/VTTBuilder.h"
 #include "clang/AST/VTableBuilder.h"
+#include "clang/CodeGenUtils/ClassUtils.h"
 #include "llvm/ADT/SmallVector.h"
 
 using namespace llvm;
@@ -1226,6 +1227,18 @@ void CIRGenModule::emitVTableTypeMetadata(const CXXRecordDecl *rd,
   if (!entries.empty())
     vtable.setTypeMetadataAttr(builder.getArrayAttr(entries));
 
-  // TODO(cir): !vcall_visibility.
-  assert(!cir::MissingFeatures::vtableEmitMetadata());
+  if (codeGenOpts.VirtualFunctionElimination ||
+      codeGenOpts.WholeProgramVTables) {
+    llvm::DenseSet<const CXXRecordDecl *> visited;
+    llvm::GlobalObject::VCallVisibility typeVis =
+        CodeGenUtils::getVCallVisibilityLevel(rd, codeGenOpts, getTriple(),
+                                              visited);
+    if (typeVis != llvm::GlobalObject::VCallVisibilityPublic)
+      vtable.setVcallVisibilityAttr(cir::VCallVisibilityAttr::get(
+          &getMLIRContext(), static_cast<cir::VCallVisibility>(typeVis)));
+  }
+}
+
+bool CIRGenModule::hasHiddenLTOVisibility(const CXXRecordDecl *rd) const {
+  return CodeGenUtils::hasHiddenLTOVisibility(rd, codeGenOpts, getTriple());
 }
