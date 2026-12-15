@@ -188,7 +188,7 @@ func.func @muli_only_rhs_scale_group(%lhs: vector<64xi8>, %rhs: vector<64xi8>,
 
 func.func @muli_vector_length(%lhs: vector<32xi8>, %rhs: vector<32xi8>,
     %acc: !x86.amx.tile<16x16xi32>) {
-  // expected-error@+1 {{'x86.ace.tile_muli' op operand #0 must be vector of 8-bit signless integer values of length 64}}
+  // expected-error@+1 {{'x86.ace.tile_muli' op operand #0 must be fixed-length vector of 8-bit signless integer values of length 64 of ranks 1}}
   %0 = x86.ace.tile_muli %lhs zext, %rhs, %acc
     : vector<32xi8>, vector<32xi8>, !x86.amx.tile<16x16xi32>
   return
