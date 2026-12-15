@@ -19,6 +19,7 @@
 #include <new>
 #include <vector>
 
+#include "copyprof/copyprof_flags.h"
 #include "copyprof/copyprof_report.h"
 #include "copyprof/copyprof_report_backend.h"
 #include "copyprof/copyprof_report_buffer.h"
@@ -33,12 +34,14 @@
 namespace __copyprof {
 namespace {
 
+using ::testing::ElementsAre;
 using ::testing::ElementsAreArray;
 using ::testing::UnorderedElementsAreArray;
 
 // Records which buffers were flushed and how many times `Finalize` was called.
 struct BackendLog {
   std::vector<const ReportBuffer*> flushed_buffers;
+  std::vector<usize> flushed_copy_sizes;
   int num_finalize_calls = 0;
 };
 
@@ -64,8 +67,17 @@ class TestBackend final : public ReportBackend {
   }
 
   void Flush(const ReportBuffer* buffer) override {
-    if (log_ != nullptr)
-      log_->flushed_buffers.push_back(buffer);
+    if (log_ == nullptr)
+      return;
+    log_->flushed_buffers.push_back(buffer);
+    const char* data = buffer->data();
+    const usize pos = buffer->pos();
+    for (usize offset = 0; offset + sizeof(CopyProfReport) <= pos;
+         offset += sizeof(CopyProfReport)) {
+      const auto* report =
+          reinterpret_cast<const CopyProfReport*>(data + offset);
+      log_->flushed_copy_sizes.push_back(report->copy_num_bytes);
+    }
   }
   void Finalize() override {
     if (log_ != nullptr)
@@ -246,6 +258,28 @@ TEST_F(CopyProfReportSinkTest, BatchBuffersDoNotOverlap) {
   ReturnReportBuffer(first);
   ReturnReportBuffer(second);
   DisableBackgroundFlushing();
+}
+
+TEST_F(CopyProfReportSinkTest, ObjSizeThresholdIsInclusive) {
+  const usize threshold = static_cast<usize>(flags()->obj_size_threshold);
+  ASSERT_GT(threshold, 0u);
+  EnableBackgroundFlushing(TestBackend::Create(&log_));
+
+  auto thread_func = +[](void* arg) -> void* {
+    const usize t = *static_cast<const usize*>(arg);
+    GET_CURRENT_PC_BP;
+    LogCopyProfReport(pc, bp, /*obj_size=*/t - 1, /*did_allocate=*/true);
+    LogCopyProfReport(pc, bp, /*obj_size=*/t, /*did_allocate=*/true);
+    LogCopyProfReport(pc, bp, /*obj_size=*/t + 1, /*did_allocate=*/true);
+    return nullptr;
+  };
+  pthread_t thread;
+  usize arg = threshold;
+  ASSERT_EQ(pthread_create(&thread, /*attr=*/nullptr, thread_func, &arg), 0);
+  ASSERT_EQ(pthread_join(thread, /*retval=*/nullptr), 0);
+  DisableBackgroundFlushing();
+
+  EXPECT_THAT(log_.flushed_copy_sizes, ElementsAre(threshold, threshold + 1));
 }
 
 }  // namespace

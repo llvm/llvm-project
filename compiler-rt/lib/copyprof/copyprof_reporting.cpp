@@ -71,7 +71,7 @@ void EnsureInitialized(PerThreadReportState& state) {
 
 bool SkipReport(const PerThreadReportState& state, usize obj_size,
                 bool did_allocate) {
-  return (obj_size <= state.obj_size_threshold) ||
+  return (obj_size < state.obj_size_threshold) ||
          (state.must_allocate && !did_allocate);
 }
 

@@ -1,9 +1,9 @@
 // RUN: %clangxx_copyprof -O0 %s -o %t
-// RUN: %env_copyprof_opts=must_allocate=1:obj_size_threshold=47 %run %t 2>&1 | FileCheck %s --implicit-check-not="[copyprof] Destroyed unnecessary copy"
+// RUN: %env_copyprof_opts=must_allocate=1:obj_size_threshold=48 %run %t 2>&1 | FileCheck %s --implicit-check-not="[copyprof] Destroyed unnecessary copy"
 // RUN: %clangxx_copyprof -O1 %s -o %t
-// RUN: %env_copyprof_opts=must_allocate=1:obj_size_threshold=47 %run %t 2>&1 | FileCheck %s --implicit-check-not="[copyprof] Destroyed unnecessary copy"
+// RUN: %env_copyprof_opts=must_allocate=1:obj_size_threshold=48 %run %t 2>&1 | FileCheck %s --implicit-check-not="[copyprof] Destroyed unnecessary copy"
 // RUN: %clangxx_copyprof -O2 %s -o %t
-// RUN: %env_copyprof_opts=must_allocate=1:obj_size_threshold=47 %run %t 2>&1 | FileCheck %s --implicit-check-not="[copyprof] Destroyed unnecessary copy"
+// RUN: %env_copyprof_opts=must_allocate=1:obj_size_threshold=48 %run %t 2>&1 | FileCheck %s --implicit-check-not="[copyprof] Destroyed unnecessary copy"
 
 #include <cstddef>
 #include <cstdint>
@@ -49,7 +49,7 @@ struct AllocatingObject {
 private:
   std::unique_ptr<char[]> data_;
   size_t len_;
-  // Pad to 24 bytes so size exceeds the default static threshold.
+  // Pad to 24 bytes so size meets the default static threshold.
   size_t reserved_ = 0;
 };
 static_assert(sizeof(AllocatingObject) == 24);
@@ -108,7 +108,7 @@ struct NonAllocatingObject {
 static_assert(sizeof(NonAllocatingObject) == 64);
 
 void ReportUnnecessaryCopy() {
-  // With obj_size_threshold=47, objects > 47 bytes should be reported.
+  // With obj_size_threshold=48, objects >= 48 bytes should be reported.
   AllocatingObject small_alloc(32);
   AllocatingObject large_alloc(48);
 
@@ -135,14 +135,14 @@ void NoReportTooSmall() {
   small_alloc = tiny_alloc;
 }
 
-void NoReportAtThreshold() {
-  // With obj_size_threshold=47, objects <= 47 bytes must not be reported.
-  AllocatingObject at_threshold(47);
-  AllocatingObject copy = at_threshold;
+void NoReportBelowThreshold() {
+  // With obj_size_threshold=48, objects < 48 bytes must not be reported.
+  AllocatingObject below_threshold(47);
+  AllocatingObject copy = below_threshold;
 }
 
 void NoReportNonAllocating() {
-  // Exceeds obj_size_threshold=47, but performs no heap allocation so
+  // Meets obj_size_threshold=48, but performs no heap allocation so
   // `must_allocate=1` must suppress the report.
   NonAllocatingObject orig;
   NonAllocatingObject copy = orig;
@@ -194,7 +194,7 @@ int main() {
   ReportUnnecessaryCopy();
   ReportUnnecessaryCopyAssignment();
   NoReportTooSmall();
-  NoReportAtThreshold();
+  NoReportBelowThreshold();
   NoReportNonAllocating();
   NoReportWhenHeapModified();
   TestPreciseTracking();

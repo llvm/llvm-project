@@ -18,9 +18,9 @@
 // COPYPROF_FLAG(Type, Name, DefaultValue, Description)
 // See COMMON_FLAG in sanitizer_flags.inc for more details.
 
-COPYPROF_FLAG(int, obj_size_threshold, 16,
+COPYPROF_FLAG(int, obj_size_threshold, 24,
               "Only report copies of objects whose transitive size in bytes is "
-              "strictly larger than the threshold.")
+              "at least the threshold.")
 COPYPROF_FLAG(
     bool, must_allocate, true,
     "Only report copies of objects that allocated memory when copied.")
