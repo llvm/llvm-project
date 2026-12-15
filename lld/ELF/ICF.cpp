@@ -299,7 +299,7 @@ bool ICF<ELFT>::constantEq(const InputSection *secA, Relocs<RelTy> ra,
     if (!x)
       return false;
     auto *y = cast<MergeInputSection>(db->section);
-    if (x->getParent() != y->getParent())
+    if (x->mergedSec != y->mergedSec)
       return false;
 
     auto offA = getMergeOffset(*da, getAddend(ctx, *secA, *rai));

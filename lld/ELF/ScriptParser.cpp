@@ -657,7 +657,7 @@ SectionClassDesc *ScriptParser::readSectionClassDescription() {
       if (!isd->classRef.empty())
         setError("section class '" + name + "' references class '" +
                  isd->classRef + "'");
-      desc->sc.commands.push_back(isd);
+      desc->commands.push_back(isd);
     }
   }
   return desc;

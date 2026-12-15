@@ -80,8 +80,7 @@ public:
     Spill,
     EHFrame,
     Merge,
-    // OutputSection::anchor, which symbols relative to the output section use.
-    Anchor,
+    Anchor, // OutputSection::anchor
   };
 
   struct ObjMsg {
@@ -143,8 +142,7 @@ public:
   mutable bool compressed = false;
 
   // The output section this section is assigned to, or the placeholder of a
-  // section class. .eh_frame and merge sections are combined into a synthetic
-  // section, whose parent is what counts: see getOutputSection().
+  // section class. For .eh_frame and merge sections, use getOutputSection().
   OutputSection *parent = nullptr;
 
   // Section index of the relocation section if exists.
@@ -338,7 +336,6 @@ public:
 
   // The synthetic section that holds the merged contents.
   SyntheticSection *mergedSec = nullptr;
-  SyntheticSection *getParent() const { return mergedSec; }
 
 private:
   void splitStrings(StringRef s, size_t size);
@@ -378,9 +375,6 @@ public:
   // rather than a single large blob of data.
   SmallVector<EhSectionPiece, 0> cies, fdes;
 
-  // The synthetic .eh_frame section, or null before combineEhSections.
-  SyntheticSection *ehFrame = nullptr;
-  SyntheticSection *getParent() const { return ehFrame; }
   uint64_t getParentOffset(uint64_t offset) const;
 
   // Preprocessed relocations in uniform format to avoid REL/RELA/CREL
@@ -405,9 +399,7 @@ public:
                StringRef name);
 
   static bool classof(const InputSectionBase *s) {
-    return s->kind() == InputSectionBase::Regular ||
-           s->kind() == InputSectionBase::Synthetic ||
-           s->kind() == InputSectionBase::Spill;
+    return s->kind() == Regular || s->kind() == Synthetic || s->kind() == Spill;
   }
 
   // Write this section to a mmap'ed file, assuming Buf is pointing to

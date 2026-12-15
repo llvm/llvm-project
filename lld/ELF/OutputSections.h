@@ -115,7 +115,7 @@ public:
   // that wasn't needed). This is needed for orphan placement.
   bool hasInputSections = false;
 
-  // SectionClass::placeholder.
+  // SectionClassDesc::placeholder.
   bool isClass = false;
 
   // The output section description is specified between DATA_SEGMENT_ALIGN and
@@ -161,22 +161,16 @@ struct OutputDesc final : SectionCommand {
 // This represents a CLASS(class_name) { ... } that can be referenced by output
 // section descriptions. If referenced more than once, the sections can be
 // spilled to the next reference like --enable-non-contiguous-regions.
-struct SectionClass final {
+struct SectionClassDesc final : SectionCommand {
   // The parent of input sections that no output section has taken yet.
   OutputSection placeholder;
   SmallVector<InputSectionDescription *, 0> commands;
   bool assigned = false;
 
-  SectionClass(Ctx &ctx, StringRef name) : placeholder(ctx, name, 0, 0) {
+  SectionClassDesc(Ctx &ctx, StringRef name)
+      : SectionCommand(ClassKind), placeholder(ctx, name, 0, 0) {
     placeholder.isClass = true;
   }
-};
-
-struct SectionClassDesc : SectionCommand {
-  SectionClass sc;
-
-  SectionClassDesc(Ctx &ctx, StringRef name)
-      : SectionCommand(ClassKind), sc(ctx, name) {}
 
   static bool classof(const SectionCommand *c) { return c->kind == ClassKind; }
 };

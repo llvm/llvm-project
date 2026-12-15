@@ -296,7 +296,6 @@ uint64_t elf::getHeaderSize(Ctx &ctx) {
 }
 
 void OutputSection::sort(llvm::function_ref<int(InputSectionBase *s)> order) {
-  assert(anchor.isLive());
   for (SectionCommand *b : commands)
     if (auto *isd = dyn_cast<InputSectionDescription>(b))
       sortByOrder(isd->sections, order);

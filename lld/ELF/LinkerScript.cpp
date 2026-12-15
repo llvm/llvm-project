@@ -695,13 +695,13 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
       Err(ctx) << "undefined section class '" << cmd->classRef << "'";
       return ret;
     }
-    if (!scd->sc.assigned) {
+    if (!scd->assigned) {
       Err(ctx) << "section class '" << cmd->classRef << "' referenced by '"
                << outCmd.name << "' before class definition";
       return ret;
     }
 
-    for (InputSectionDescription *isd : scd->sc.commands) {
+    for (InputSectionDescription *isd : scd->commands) {
       for (InputSectionBase *sec : isd->sectionBases) {
         if (!flagsMatch(sec))
           continue;
@@ -882,18 +882,18 @@ void LinkerScript::processSectionCommands() {
         osec->sectionIndex = i++;
       }
     } else if (auto *sc = dyn_cast<SectionClassDesc>(base)) {
-      for (InputSectionDescription *isd : sc->sc.commands) {
+      for (InputSectionDescription *isd : sc->commands) {
         isd->sectionBases =
-            computeInputSections(isd, ctx.inputSections, sc->sc.placeholder);
+            computeInputSections(isd, ctx.inputSections, sc->placeholder);
         for (InputSectionBase *s : isd->sectionBases) {
           // A section class containing a section with different parent isn't
           // necessarily an error due to --enable-non-contiguous-regions. Such
           // sections all become potential spills when the class is referenced.
           if (!s->parent)
-            s->parent = &sc->sc.placeholder;
+            s->parent = &sc->placeholder;
         }
       }
-      sc->sc.assigned = true;
+      sc->assigned = true;
     }
   }
 
@@ -938,7 +938,7 @@ void LinkerScript::processSectionCommands() {
   // Input sections cannot have a section class parent past this point; they
   // must have been assigned to an output section.
   for (const auto &[_, sc] : sectionClasses) {
-    for (InputSectionDescription *isd : sc->sc.commands) {
+    for (InputSectionDescription *isd : sc->commands) {
       for (InputSectionBase *sec : isd->sectionBases) {
         if (sec->parent && sec->parent->isClass) {
           Err(ctx) << "section class '" << sec->parent->name
@@ -1113,8 +1113,7 @@ void LinkerScript::addOrphanSections() {
       } else {
         if (OutputDesc *osd = addInputSec(ctx, map, s, name))
           v.push_back(osd);
-        assert(isa<MergeInputSection>(s) ||
-               s->getOutputSection()->sectionIndex == UINT32_MAX);
+        assert(s->parent->sectionIndex == UINT32_MAX);
       }
     }
   };
@@ -1151,8 +1150,8 @@ void LinkerScript::addOrphanSections() {
           // is created before the output section for .rela.text.foo.
           // .eh_frame input sections are placed through the synthetic
           // EhFrameSection.
-          if (auto *eh = dyn_cast<EhInputSection>(relocated))
-            relocated = eh->getParent();
+          if (isa<EhInputSection>(relocated))
+            relocated = ctx.in.ehFrame.get();
           add(relocated);
         }
     }

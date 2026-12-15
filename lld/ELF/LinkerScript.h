@@ -34,7 +34,6 @@ class InputSectionBase;
 class OutputSection;
 class ThunkSection;
 struct OutputDesc;
-struct SectionClass;
 struct SectionClassDesc;
 
 // This represents an r-value in the linker script.

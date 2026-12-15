@@ -124,9 +124,8 @@ removeEmptyPTLoad(Ctx &ctx, SmallVector<std::unique_ptr<PhdrEntry>, 0> &phdrs) {
   phdrs.erase(it, phdrs.end());
 }
 
-static Defined *addOptionalRegular(Ctx &ctx, StringRef name,
-                                   InputSectionBase *sec, uint64_t val,
-                                   uint8_t stOther = STV_HIDDEN) {
+static Defined *addOptionalRegular(Ctx &ctx, StringRef name, OutputSection *sec,
+                                   uint64_t val, uint8_t stOther = STV_HIDDEN) {
   Symbol *s = ctx.symtab->find(name);
   if (!s || s->isDefined() || s->isCommon())
     return nullptr;
@@ -134,7 +133,7 @@ static Defined *addOptionalRegular(Ctx &ctx, StringRef name,
   ctx.synthesizedSymbols.push_back(s);
   s->resolve(ctx, Defined{ctx.internalFile, StringRef(), STB_GLOBAL, stOther,
                           STT_NOTYPE, val,
-                          /*size=*/0, sec});
+                          /*size=*/0, sec ? &sec->anchor : nullptr});
   s->isUsedInRegularObj = true;
   return cast<Defined>(s);
 }
@@ -208,18 +207,18 @@ void elf::addReservedSymbols(Ctx &ctx) {
   // this symbol unconditionally even when using a linker script, which
   // differs from the behavior implemented by GNU linker which only define
   // this symbol if ELF headers are in the memory mapped segment.
-  addOptionalRegular(ctx, "__ehdr_start", &ctx.out.elfHeader->anchor, 0,
+  addOptionalRegular(ctx, "__ehdr_start", ctx.out.elfHeader.get(), 0,
                      STV_HIDDEN);
 
   // __executable_start is not documented, but the expectation of at
   // least the Android libc is that it points to the ELF header.
-  addOptionalRegular(ctx, "__executable_start", &ctx.out.elfHeader->anchor, 0,
+  addOptionalRegular(ctx, "__executable_start", ctx.out.elfHeader.get(), 0,
                      STV_HIDDEN);
 
   // __dso_handle symbol is passed to cxa_finalize as a marker to identify
   // each DSO. The address of the symbol doesn't matter as long as they are
   // different in different DSOs, so we chose the start address of the DSO.
-  addOptionalRegular(ctx, "__dso_handle", &ctx.out.elfHeader->anchor, 0,
+  addOptionalRegular(ctx, "__dso_handle", ctx.out.elfHeader.get(), 0,
                      STV_HIDDEN);
 
   // If linker script do layout we do not need to create any standard symbols.
@@ -227,7 +226,7 @@ void elf::addReservedSymbols(Ctx &ctx) {
     return;
 
   auto add = [&](StringRef s, int64_t pos) {
-    return addOptionalRegular(ctx, s, &ctx.out.elfHeader->anchor, pos,
+    return addOptionalRegular(ctx, s, ctx.out.elfHeader.get(), pos,
                               STV_DEFAULT);
   };
 
@@ -818,10 +817,10 @@ template <class ELFT> void Writer<ELFT>::addRelIpltSymbols() {
   // .rela.dyn will be present in the output.
   std::string name = ctx.arg.isRela ? "__rela_iplt_start" : "__rel_iplt_start";
   ctx.sym.relaIpltStart =
-      addOptionalRegular(ctx, name, &ctx.out.elfHeader->anchor, 0, STV_HIDDEN);
+      addOptionalRegular(ctx, name, ctx.out.elfHeader.get(), 0, STV_HIDDEN);
   name.replace(name.size() - 5, 5, "end");
   ctx.sym.relaIpltEnd =
-      addOptionalRegular(ctx, name, &ctx.out.elfHeader->anchor, 0, STV_HIDDEN);
+      addOptionalRegular(ctx, name, ctx.out.elfHeader.get(), 0, STV_HIDDEN);
 }
 
 static bool updateRelIpltSymbols(Ctx &ctx) {
@@ -884,18 +883,18 @@ template <class ELFT> void Writer<ELFT>::setReservedSymbolSections() {
   if (last) {
     // _edata points to the end of the last non-large mapped initialized
     // section.
-    OutputSection *edata = nullptr;
+    InputSectionBase *edata = nullptr;
     for (OutputSection *os : ctx.outputSections) {
       if (os->type != SHT_NOBITS && !isLarge(os))
-        edata = os;
+        edata = &os->anchor;
       if (os == last->lastSec)
         break;
     }
 
     if (ctx.sym.edata1)
-      ctx.sym.edata1->section = edata ? &edata->anchor : nullptr;
+      ctx.sym.edata1->section = edata;
     if (ctx.sym.edata2)
-      ctx.sym.edata2->section = edata ? &edata->anchor : nullptr;
+      ctx.sym.edata2->section = edata;
 
     // _end is the first location after the uninitialized data region.
     if (ctx.sym.end1)
@@ -1874,8 +1873,8 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
       if (!ctx.arg.shared) {
         OutputSection *sec = findSection(ctx, ".sdata");
         addOptionalRegular(ctx, "__global_pointer$",
-                           sec ? &sec->anchor : &ctx.out.elfHeader->anchor,
-                           0x800, STV_DEFAULT);
+                           sec ? sec : ctx.out.elfHeader.get(), 0x800,
+                           STV_DEFAULT);
         // Set riscvGlobalPointer to be used by the optional global pointer
         // relaxation.
         if (ctx.arg.relaxGP) {
@@ -2285,13 +2284,13 @@ template <class ELFT> void Writer<ELFT>::addStartEndSymbols() {
   // correct.
   auto define = [=](StringRef start, StringRef end, OutputSection *os) {
     if (os) {
-      Defined *startSym = addOptionalRegular(ctx, start, &os->anchor, 0);
-      Defined *stopSym = addOptionalRegular(ctx, end, &os->anchor, -1);
+      Defined *startSym = addOptionalRegular(ctx, start, os, 0);
+      Defined *stopSym = addOptionalRegular(ctx, end, os, -1);
       if (startSym || stopSym)
         os->usedInExpression = true;
     } else {
-      addOptionalRegular(ctx, start, &ctx.out.elfHeader->anchor, 0);
-      addOptionalRegular(ctx, end, &ctx.out.elfHeader->anchor, 0);
+      addOptionalRegular(ctx, start, ctx.out.elfHeader.get(), 0);
+      addOptionalRegular(ctx, end, ctx.out.elfHeader.get(), 0);
     }
   };
 
@@ -2316,12 +2315,10 @@ void Writer<ELFT>::addStartStopSymbols(OutputSection &osec) {
   if (!isValidCIdentifier(s))
     return;
   StringSaver &ss = ctx.saver;
-  Defined *startSym =
-      addOptionalRegular(ctx, ss.save("__start_" + s), &osec.anchor, 0,
-                         ctx.arg.zStartStopVisibility);
-  Defined *stopSym =
-      addOptionalRegular(ctx, ss.save("__stop_" + s), &osec.anchor, -1,
-                         ctx.arg.zStartStopVisibility);
+  Defined *startSym = addOptionalRegular(ctx, ss.save("__start_" + s), &osec, 0,
+                                         ctx.arg.zStartStopVisibility);
+  Defined *stopSym = addOptionalRegular(ctx, ss.save("__stop_" + s), &osec, -1,
+                                        ctx.arg.zStartStopVisibility);
   if (startSym || stopSym)
     osec.usedInExpression = true;
 }

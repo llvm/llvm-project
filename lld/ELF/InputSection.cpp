@@ -62,8 +62,7 @@ InputSectionBase::InputSectionBase(InputFile *file, StringRef name,
       keepUnique(0), nopFiller(0), content_(data.data()), size(data.size()) {
   // In order to reduce memory allocation, we assume that mergeable and
   // .eh_frame sections are smaller than 4 GiB.
-  if ((sectionKind == InputSectionBase::Merge ||
-       sectionKind == InputSectionBase::EHFrame) &&
+  if ((sectionKind == Merge || sectionKind == EHFrame) &&
       content().size() > UINT32_MAX)
     ErrAlways(getCtx()) << this << ": section too large";
 
@@ -211,13 +210,13 @@ uint64_t InputSectionBase::getOffset(uint64_t offset) const {
     // discarded due to GC/ICF. We should compute the output section offset.
     const EhInputSection *es = cast<EhInputSection>(this);
     if (!es->content().empty())
-      if (InputSection *isec = es->getParent())
+      if (InputSection *isec = getCtx().in.ehFrame.get())
         return isec->outSecOff + es->getParentOffset(offset);
     return offset;
   }
   case Merge:
     const MergeInputSection *ms = cast<MergeInputSection>(this);
-    if (InputSection *isec = ms->getParent())
+    if (InputSection *isec = ms->mergedSec)
       return isec->outSecOff + ms->getParentOffset(offset);
     return ms->getParentOffset(offset);
   }
@@ -230,17 +229,17 @@ uint64_t InputSectionBase::getVA(uint64_t offset) const {
 }
 
 uint64_t InputSectionBase::getRelocVA(uint64_t offset) const {
-  if (auto *es = dyn_cast<EhInputSection>(this))
-    return es->getParent()->getVA(offset);
+  if (isa<EhInputSection>(this))
+    return getCtx().in.ehFrame->getVA(offset);
   return getVA(offset);
 }
 
 OutputSection *InputSectionBase::getOutputSection() const {
   const InputSectionBase *sec = this;
   if (auto *ms = dyn_cast<MergeInputSection>(this))
-    sec = ms->getParent();
-  else if (auto *eh = dyn_cast<EhInputSection>(this))
-    sec = eh->getParent();
+    sec = ms->mergedSec;
+  else if (isa<EhInputSection>(this))
+    sec = getCtx().in.ehFrame.get();
   return sec ? sec->parent : nullptr;
 }
 
@@ -390,8 +389,7 @@ const ELFSyncStream &elf::operator<<(const ELFSyncStream &s,
 PotentialSpillSection::PotentialSpillSection(const InputSectionBase &source,
                                              InputSectionDescription &isd)
     : InputSection(source.file, source.name, source.type, source.flags,
-                   source.addralign, source.addralign, {},
-                   InputSectionBase::Spill),
+                   source.addralign, source.addralign, {}, Spill),
       isd(&isd) {}
 
 InputSection::InputSection(InputFile *f, StringRef name, uint32_t type,
@@ -1518,8 +1516,7 @@ MergeInputSection::MergeInputSection(Ctx &ctx, StringRef name, uint32_t type,
                                      ArrayRef<uint8_t> data)
     : InputSectionBase(ctx.internalFile, name, type, flags, /*link=*/0,
                        /*info=*/0,
-                       /*addralign=*/entsize, entsize, data,
-                       InputSectionBase::Merge) {}
+                       /*addralign=*/entsize, entsize, data, Merge) {}
 
 // This function is called after we obtain a complete list of input sections
 // that need to be linked. This is responsible to split section contents
