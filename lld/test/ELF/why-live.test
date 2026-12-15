@@ -236,6 +236,7 @@ test_exported:
 # RUN: ld.lld b.o --threads=1 --gc-sections --why-live="*" | FileCheck %s --check-prefix=STAR --match-full-lines
 # STAR-NOT:  {{.}}
 # STAR:      live symbol: b.o:(_start) (entry point)
+# STAR-NEXT: live symbol: <internal>:(__ehdr_start) (no section)
 # STAR-NEXT: live symbol: b.o:(b.s) (no section)
 # STAR-NEXT: live symbol: b.o:(str1)
 # STAR-NEXT: >>> referenced by: b.o:(.alloc)
@@ -257,6 +258,7 @@ _start:
 
 .section .alloc,"a"
   lea str1(%rip), %rax
+  lea __ehdr_start(%rip), %rax
 
 .section .nonalloc
   .long .nonalloc

@@ -32,7 +32,6 @@ class InputFile;
 class InputSection;
 class InputSectionBase;
 class OutputSection;
-class SectionBase;
 class ThunkSection;
 struct OutputDesc;
 struct SectionClass;
@@ -40,7 +39,7 @@ struct SectionClassDesc;
 
 // This represents an r-value in the linker script.
 struct ExprValue {
-  ExprValue(SectionBase *sec, bool forceAbsolute, uint64_t val,
+  ExprValue(InputSectionBase *sec, bool forceAbsolute, uint64_t val,
             const Twine &loc)
       : sec(sec), val(val), forceAbsolute(forceAbsolute), loc(loc.str()) {}
 
@@ -52,7 +51,7 @@ struct ExprValue {
   uint64_t getSectionOffset() const;
 
   // If a value is relative to a section, it has a non-null Sec.
-  SectionBase *sec;
+  InputSectionBase *sec;
 
   uint64_t val;
   uint64_t alignment = 1;
@@ -332,7 +331,8 @@ class LinkerScript final {
   void collectSectionCandidates();
   SmallVector<InputSectionBase *, 0>
   computeInputSections(const InputSectionDescription *,
-                       ArrayRef<InputSectionBase *>, const SectionBase &outCmd);
+                       ArrayRef<InputSectionBase *>,
+                       const OutputSection &outCmd);
 
   SmallVector<InputSectionBase *, 0> createInputSectionList(OutputSection &cmd);
 

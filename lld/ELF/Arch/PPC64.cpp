@@ -391,7 +391,7 @@ static bool tryRelaxPPC64TocIndirection(Ctx &ctx, const Relocation &rel,
 
   Defined *d;
   int64_t addend;
-  auto *tocISB = cast<InputSectionBase>(defSym->section);
+  auto *tocISB = defSym->section;
   std::tie(d, addend) =
       ctx.arg.isLE ? getRelaTocSymAndAddend<ELF64LE>(tocISB, rel.addend)
                    : getRelaTocSymAndAddend<ELF64BE>(tocISB, rel.addend);

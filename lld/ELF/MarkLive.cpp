@@ -116,7 +116,7 @@ void MarkLive<ELFT, TrackWhyLive>::resolveReloc(InputSectionBase &sec,
   }
 
   if (auto *d = dyn_cast<Defined>(sym)) {
-    auto *relSec = dyn_cast_or_null<InputSectionBase>(d->section);
+    auto *relSec = d->section;
     if (!relSec)
       return;
 
@@ -261,7 +261,7 @@ void MarkLive<ELFT, TrackWhyLive>::printWhyLive(Symbol *s) const {
   // Skip dead symbols. A symbol is dead if it belongs to a dead section or if
   // it refers to a dead mergeable section piece.
   if (auto *d = dyn_cast<Defined>(s)) {
-    if (auto *sec = dyn_cast_or_null<InputSectionBase>(d->section)) {
+    if (auto *sec = d->section) {
       if (!sec->isLive())
         return;
 
@@ -293,7 +293,8 @@ void MarkLive<ELFT, TrackWhyLive>::printWhyLive(Symbol *s) const {
       // unreferenced symbol in a live section or a symbol with no section.
       InputSectionBase *sec = nullptr;
       if (auto *d = dyn_cast<Defined>(std::get<Symbol *>(cur)))
-        sec = dyn_cast_or_null<InputSectionBase>(d->section);
+        if (d->section && d->section->kind() != InputSectionBase::Anchor)
+          sec = d->section;
       reason = sec ? LiveReason{sec, "in live section"}
                    : LiveReason{std::nullopt, "no section"};
     }
@@ -324,7 +325,7 @@ void MarkLive<ELFT, TrackWhyLive>::printWhyLive(Symbol *s) const {
 template <class ELFT, bool TrackWhyLive>
 void MarkLive<ELFT, TrackWhyLive>::markSymbol(Symbol *sym, StringRef reason) {
   if (auto *d = dyn_cast_or_null<Defined>(sym))
-    if (auto *isec = dyn_cast_or_null<InputSectionBase>(d->section))
+    if (auto *isec = d->section)
       enqueue(isec, d->value, sym, {std::nullopt, reason});
 }
 
@@ -516,7 +517,7 @@ void MarkLive<ELFT, TrackWhyLive>::visit(
     if (!sym.hasFlag(USED))
       sym.setFlags(USED);
     if (auto *d = dyn_cast<Defined>(&sym)) {
-      auto *relSec = dyn_cast_or_null<InputSectionBase>(d->section);
+      auto *relSec = d->section;
       if (!relSec)
         return;
       if (auto *ms = dyn_cast<MergeInputSection>(relSec)) {

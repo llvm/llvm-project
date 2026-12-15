@@ -103,7 +103,7 @@ InputSection *elf::createInterpSection(Ctx &ctx) {
 
 Defined *elf::addSyntheticLocal(Ctx &ctx, StringRef name, uint8_t type,
                                 uint64_t value, uint64_t size,
-                                SectionBase &section) {
+                                InputSectionBase &section) {
   Defined *s = makeDefined(section.file, name, STB_LOCAL, STV_DEFAULT, type,
                            value, size, &section);
   if (ctx.in.symTab)
@@ -3730,7 +3730,7 @@ template <class ELFT> bool VersionNeedSection<ELFT>::isNeeded() const {
 }
 
 void MergeSyntheticSection::addSection(MergeInputSection *ms) {
-  ms->parent = this;
+  ms->mergedSec = this;
   sections.push_back(ms);
   assert(addralign == ms->addralign || !(ms->flags & SHF_STRINGS));
   addralign = std::max(addralign, ms->addralign);
@@ -3934,7 +3934,7 @@ void elf::combineEhSections(Ctx &ctx) {
   llvm::TimeTraceScope timeScope("Combine EH sections");
   for (EhInputSection *sec : ctx.ehInputSections) {
     EhFrameSection &eh = *ctx.in.ehFrame;
-    sec->parent = &eh;
+    sec->ehFrame = &eh;
     eh.addralign = std::max(eh.addralign, sec->addralign);
     eh.sections.push_back(sec);
     llvm::append_range(eh.dependentSections, sec->dependentSections);
@@ -3945,7 +3945,7 @@ void elf::combineEhSections(Ctx &ctx) {
   llvm::erase_if(ctx.inputSections, [&](InputSectionBase *s) {
     if (!s->isLive())
       return false;
-    return s->kind() == SectionBase::Regular &&
+    return s->kind() == InputSectionBase::Regular &&
            ctx.in.armExidx->addSection(cast<InputSection>(s));
   });
 }

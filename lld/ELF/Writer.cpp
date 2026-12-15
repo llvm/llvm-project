@@ -124,8 +124,9 @@ removeEmptyPTLoad(Ctx &ctx, SmallVector<std::unique_ptr<PhdrEntry>, 0> &phdrs) {
   phdrs.erase(it, phdrs.end());
 }
 
-static Defined *addOptionalRegular(Ctx &ctx, StringRef name, SectionBase *sec,
-                                   uint64_t val, uint8_t stOther = STV_HIDDEN) {
+static Defined *addOptionalRegular(Ctx &ctx, StringRef name,
+                                   InputSectionBase *sec, uint64_t val,
+                                   uint8_t stOther = STV_HIDDEN) {
   Symbol *s = ctx.symtab->find(name);
   if (!s || s->isDefined() || s->isCommon())
     return nullptr;
@@ -199,7 +200,7 @@ void elf::addReservedSymbols(Ctx &ctx) {
 
     s->resolve(ctx, Defined{ctx.internalFile, StringRef(), STB_GLOBAL,
                             STV_HIDDEN, STT_NOTYPE, gotOff, /*size=*/0,
-                            ctx.out.elfHeader.get()});
+                            &ctx.out.elfHeader->anchor});
     ctx.sym.globalOffsetTable = cast<Defined>(s);
   }
 
@@ -207,18 +208,18 @@ void elf::addReservedSymbols(Ctx &ctx) {
   // this symbol unconditionally even when using a linker script, which
   // differs from the behavior implemented by GNU linker which only define
   // this symbol if ELF headers are in the memory mapped segment.
-  addOptionalRegular(ctx, "__ehdr_start", ctx.out.elfHeader.get(), 0,
+  addOptionalRegular(ctx, "__ehdr_start", &ctx.out.elfHeader->anchor, 0,
                      STV_HIDDEN);
 
   // __executable_start is not documented, but the expectation of at
   // least the Android libc is that it points to the ELF header.
-  addOptionalRegular(ctx, "__executable_start", ctx.out.elfHeader.get(), 0,
+  addOptionalRegular(ctx, "__executable_start", &ctx.out.elfHeader->anchor, 0,
                      STV_HIDDEN);
 
   // __dso_handle symbol is passed to cxa_finalize as a marker to identify
   // each DSO. The address of the symbol doesn't matter as long as they are
   // different in different DSOs, so we chose the start address of the DSO.
-  addOptionalRegular(ctx, "__dso_handle", ctx.out.elfHeader.get(), 0,
+  addOptionalRegular(ctx, "__dso_handle", &ctx.out.elfHeader->anchor, 0,
                      STV_HIDDEN);
 
   // If linker script do layout we do not need to create any standard symbols.
@@ -226,7 +227,7 @@ void elf::addReservedSymbols(Ctx &ctx) {
     return;
 
   auto add = [&](StringRef s, int64_t pos) {
-    return addOptionalRegular(ctx, s, ctx.out.elfHeader.get(), pos,
+    return addOptionalRegular(ctx, s, &ctx.out.elfHeader->anchor, pos,
                               STV_DEFAULT);
   };
 
@@ -239,7 +240,8 @@ void elf::addReservedSymbols(Ctx &ctx) {
   ctx.sym.edata2 = add("_edata", -1);
 }
 
-static void demoteDefined(Defined &sym, DenseMap<SectionBase *, size_t> &map) {
+static void demoteDefined(Defined &sym,
+                          DenseMap<InputSectionBase *, size_t> &map) {
   if (map.empty())
     for (auto [i, sec] : llvm::enumerate(sym.file->getSections()))
       map.try_emplace(sec, i);
@@ -266,7 +268,7 @@ static void demoteSymbolsAndComputeIsPreemptible(Ctx &ctx) {
   ArrayRef<Symbol *> syms = ctx.symtab->getSymbols();
   constexpr size_t chunkSize = 4096;
   parallelFor(0, (syms.size() + chunkSize - 1) / chunkSize, [&](size_t c) {
-    DenseMap<InputFile *, DenseMap<SectionBase *, size_t>> sectionIndexMap;
+    DenseMap<InputFile *, DenseMap<InputSectionBase *, size_t>> sectionIndexMap;
     size_t begin = c * chunkSize;
     for (Symbol *sym :
          syms.slice(begin, std::min(chunkSize, syms.size() - begin))) {
@@ -436,7 +438,7 @@ static bool shouldKeepInSymtab(Ctx &ctx, const Defined &sym) {
 bool elf::includeInSymtab(Ctx &ctx, const Symbol &b) {
   if (auto *d = dyn_cast<Defined>(&b)) {
     // Always include absolute symbols.
-    SectionBase *sec = d->section;
+    InputSectionBase *sec = d->section;
     if (!sec)
       return true;
     assert(sec->isLive());
@@ -458,7 +460,7 @@ static void demoteAndCopyLocalSymbols(Ctx &ctx) {
   auto symsVec =
       std::make_unique<SmallVector<Symbol *, 0>[]>(ctx.objectFiles.size());
   parallelForFineGrained(ctx.objectFiles.size(), [&](size_t i) {
-    DenseMap<SectionBase *, size_t> sectionIndexMap;
+    DenseMap<InputSectionBase *, size_t> sectionIndexMap;
     for (Symbol *b : ctx.objectFiles[i]->getLocalSymbols()) {
       assert(b->isLocal() && "should have been caught in initializeSymbols()");
       auto *dr = dyn_cast<Defined>(b);
@@ -532,7 +534,8 @@ template <class ELFT> void Writer<ELFT>::addSectionSymbols() {
     // start of the output section and isec.
     ctx.in.symTab->addSymbol(makeDefined(isec->file, "", STB_LOCAL,
                                          /*stOther=*/0, STT_SECTION,
-                                         /*value=*/0, /*size=*/0, &osec));
+                                         /*value=*/0, /*size=*/0,
+                                         &osec.anchor));
   }
 }
 
@@ -815,17 +818,17 @@ template <class ELFT> void Writer<ELFT>::addRelIpltSymbols() {
   // .rela.dyn will be present in the output.
   std::string name = ctx.arg.isRela ? "__rela_iplt_start" : "__rel_iplt_start";
   ctx.sym.relaIpltStart =
-      addOptionalRegular(ctx, name, ctx.out.elfHeader.get(), 0, STV_HIDDEN);
+      addOptionalRegular(ctx, name, &ctx.out.elfHeader->anchor, 0, STV_HIDDEN);
   name.replace(name.size() - 5, 5, "end");
   ctx.sym.relaIpltEnd =
-      addOptionalRegular(ctx, name, ctx.out.elfHeader.get(), 0, STV_HIDDEN);
+      addOptionalRegular(ctx, name, &ctx.out.elfHeader->anchor, 0, STV_HIDDEN);
 }
 
 static bool updateRelIpltSymbols(Ctx &ctx) {
   if (ctx.sym.relaIpltStart) {
     auto &dyn = getIRelativeSection(ctx);
     if (dyn.isNeeded()) {
-      SectionBase *oldSec = ctx.sym.relaIpltEnd->section;
+      InputSectionBase *oldSec = ctx.sym.relaIpltEnd->section;
       uint64_t oldVal = ctx.sym.relaIpltEnd->value;
       ctx.sym.relaIpltStart->section = &dyn;
       ctx.sym.relaIpltEnd->section = &dyn;
@@ -873,9 +876,9 @@ template <class ELFT> void Writer<ELFT>::setReservedSymbolSections() {
     // _etext is the first location after the last non-large section in a
     // read-only loadable segment. .text and .ltext may share a segment.
     if (ctx.sym.etext1)
-      ctx.sym.etext1->section = lastRO;
+      ctx.sym.etext1->section = &lastRO->anchor;
     if (ctx.sym.etext2)
-      ctx.sym.etext2->section = lastRO;
+      ctx.sym.etext2->section = &lastRO->anchor;
   }
 
   if (last) {
@@ -890,22 +893,23 @@ template <class ELFT> void Writer<ELFT>::setReservedSymbolSections() {
     }
 
     if (ctx.sym.edata1)
-      ctx.sym.edata1->section = edata;
+      ctx.sym.edata1->section = edata ? &edata->anchor : nullptr;
     if (ctx.sym.edata2)
-      ctx.sym.edata2->section = edata;
+      ctx.sym.edata2->section = edata ? &edata->anchor : nullptr;
 
     // _end is the first location after the uninitialized data region.
     if (ctx.sym.end1)
-      ctx.sym.end1->section = last->lastSec;
+      ctx.sym.end1->section = &last->lastSec->anchor;
     if (ctx.sym.end2)
-      ctx.sym.end2->section = last->lastSec;
+      ctx.sym.end2->section = &last->lastSec->anchor;
   }
 
   if (ctx.sym.bss) {
     // On RISC-V, set __bss_start to the start of .sbss if present.
     OutputSection *sbss =
         ctx.arg.emachine == EM_RISCV ? findSection(ctx, ".sbss") : nullptr;
-    ctx.sym.bss->section = sbss ? sbss : findSection(ctx, ".bss");
+    OutputSection *bss = sbss ? sbss : findSection(ctx, ".bss");
+    ctx.sym.bss->section = bss ? &bss->anchor : nullptr;
   }
 
   // Setup MIPS _gp_disp/__gnu_local_gp symbols which should
@@ -915,7 +919,7 @@ template <class ELFT> void Writer<ELFT>::setReservedSymbolSections() {
     // and use this address to calculate default _gp value.
     for (OutputSection *os : ctx.outputSections) {
       if (os->flags & SHF_MIPS_GPREL) {
-        ctx.sym.mipsGp->section = os;
+        ctx.sym.mipsGp->section = &os->anchor;
         ctx.sym.mipsGp->value = 0x7ff0;
         break;
       }
@@ -1153,8 +1157,8 @@ static DenseMap<const InputSectionBase *, int> buildSectionOrder(Ctx &ctx) {
       maybeWarnUnorderableSymbol(ctx, sym);
 
       if (auto *d = dyn_cast<Defined>(sym)) {
-        if (auto *sec = dyn_cast_or_null<InputSectionBase>(d->section)) {
-          int &priority = sectionOrder[cast<InputSectionBase>(sec)];
+        if (auto *sec = d->section) {
+          int &priority = sectionOrder[sec];
           priority = std::min(priority, ent->priority);
         }
       }
@@ -1694,11 +1698,7 @@ static void fixSymbolsAfterShrinking(Ctx &ctx) {
       if (!def)
         return;
 
-      const SectionBase *sec = def->section;
-      if (!sec)
-        return;
-
-      const InputSectionBase *inputSec = dyn_cast<InputSectionBase>(sec);
+      const InputSectionBase *inputSec = def->section;
       if (!inputSec || !inputSec->bytesDropped)
         return;
 
@@ -1874,8 +1874,8 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
       if (!ctx.arg.shared) {
         OutputSection *sec = findSection(ctx, ".sdata");
         addOptionalRegular(ctx, "__global_pointer$",
-                           sec ? sec : ctx.out.elfHeader.get(), 0x800,
-                           STV_DEFAULT);
+                           sec ? &sec->anchor : &ctx.out.elfHeader->anchor,
+                           0x800, STV_DEFAULT);
         // Set riscvGlobalPointer to be used by the optional global pointer
         // relaxation.
         if (ctx.arg.relaxGP) {
@@ -2285,13 +2285,13 @@ template <class ELFT> void Writer<ELFT>::addStartEndSymbols() {
   // correct.
   auto define = [=](StringRef start, StringRef end, OutputSection *os) {
     if (os) {
-      Defined *startSym = addOptionalRegular(ctx, start, os, 0);
-      Defined *stopSym = addOptionalRegular(ctx, end, os, -1);
+      Defined *startSym = addOptionalRegular(ctx, start, &os->anchor, 0);
+      Defined *stopSym = addOptionalRegular(ctx, end, &os->anchor, -1);
       if (startSym || stopSym)
         os->usedInExpression = true;
     } else {
-      addOptionalRegular(ctx, start, ctx.out.elfHeader.get(), 0);
-      addOptionalRegular(ctx, end, ctx.out.elfHeader.get(), 0);
+      addOptionalRegular(ctx, start, &ctx.out.elfHeader->anchor, 0);
+      addOptionalRegular(ctx, end, &ctx.out.elfHeader->anchor, 0);
     }
   };
 
@@ -2316,10 +2316,12 @@ void Writer<ELFT>::addStartStopSymbols(OutputSection &osec) {
   if (!isValidCIdentifier(s))
     return;
   StringSaver &ss = ctx.saver;
-  Defined *startSym = addOptionalRegular(ctx, ss.save("__start_" + s), &osec, 0,
-                                         ctx.arg.zStartStopVisibility);
-  Defined *stopSym = addOptionalRegular(ctx, ss.save("__stop_" + s), &osec, -1,
-                                        ctx.arg.zStartStopVisibility);
+  Defined *startSym =
+      addOptionalRegular(ctx, ss.save("__start_" + s), &osec.anchor, 0,
+                         ctx.arg.zStartStopVisibility);
+  Defined *stopSym =
+      addOptionalRegular(ctx, ss.save("__stop_" + s), &osec.anchor, -1,
+                         ctx.arg.zStartStopVisibility);
   if (startSym || stopSym)
     osec.usedInExpression = true;
 }
