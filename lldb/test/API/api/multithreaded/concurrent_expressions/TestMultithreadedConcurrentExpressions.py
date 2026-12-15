@@ -11,6 +11,7 @@ from lldbsuite.test.lldbtest import *
 # clang-cl does not support throw or catch (llvm.org/pr24538)
 @skipIfWindows
 @skipIfHostIncompatibleWithTarget
+@skipIfTsan  # Exposes several races that are not ignored yet.
 class MultithreadedConcurrentExpressionsTestCase(TestBase):
     SHARED_BUILD_TESTCASE = False
     NO_DEBUG_INFO_TESTCASE = True

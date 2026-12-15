@@ -163,9 +163,9 @@
 /// With multiple architectures the packaged binary holds an entry per
 /// architecture, and a single fat binary is expected to reach the host.
 // RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=generic --offload-arch=xe-bmg-g21 \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pvc --offload-arch=xe-bmg-g21 \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-PHASES-NORDC-ARCHS %s
-// CHK-PHASES-NORDC-ARCHS: 7: offload, "device-sycl (spirv64-unknown-unknown:generic)" {6}, ir
+// CHK-PHASES-NORDC-ARCHS: 7: offload, "device-sycl (spirv64-unknown-unknown:igca_20ca)" {6}, ir
 // CHK-PHASES-NORDC-ARCHS: 12: offload, "device-sycl (spirv64-unknown-unknown:igca_40r)" {11}, ir
 // CHK-PHASES-NORDC-ARCHS-NEXT: 13: llvm-offload-binary, {7, 12}, image, (device-sycl)
 // CHK-PHASES-NORDC-ARCHS-NEXT: 14: clang-linker-wrapper, {13}, sycl-fatbin, (device-sycl)
@@ -185,32 +185,20 @@
 // CHK-NVPTX-VIA-LLVM-NOT: error:
 // CHK-NVPTX-VIA-LLVM: "-cc1" "-triple" "nvptx64-nvidia-cuda-llvm"
 
-/// Multiple device triples are not supported today in non-RDC mode.
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
-// RUN:   --offload-targets=spirv64-unknown-unknown,spirv32-unknown-unknown -c %s 2>&1 \
+/// Non-RDC mode supports several device triples: each triple gets its own
+/// device compile, and all device images go into one fat binary.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
+// RUN:   --offload-targets=spirv64-unknown-unknown,spirv64-intel -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-NORDC-MULTI-TRIPLE %s
-// CHK-NORDC-MULTI-TRIPLE: error: '-fno-gpu-rdc' is not supported with multiple SYCL offloading targets
+// CHK-NORDC-MULTI-TRIPLE-NOT: error:
+// CHK-NORDC-MULTI-TRIPLE-DAG: "-cc1" "-triple" "spirv64-intel"{{.*}} "-fsycl-is-device"
+// CHK-NORDC-MULTI-TRIPLE-DAG: "-cc1" "-triple" "spirv64-unknown-unknown"{{.*}} "-fsycl-is-device"
+// CHK-NORDC-MULTI-TRIPLE: llvm-offload-binary"
+// CHK-NORDC-MULTI-TRIPLE-SAME: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,
+// CHK-NORDC-MULTI-TRIPLE-SAME: "--image=file={{[^"]*}},triple=spirv64-intel,
+// CHK-NORDC-MULTI-TRIPLE: clang-linker-wrapper"{{.*}} "--emit-fatbin-only"
+// CHK-NORDC-MULTI-TRIPLE: "-cc1"{{.*}} "-fsycl-is-host" {{.*}} "-foffload-include-binary"
 
-/// With --offload-arch, several device triples need -fgpu-rdc.
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown,spirv32-unknown-unknown \
-// RUN:   --offload-arch=igca_30r -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-ARCH-MULTI-TRIPLE %s
-// CHK-ARCH-MULTI-TRIPLE: error: '--offload-arch' with multiple SYCL offloading targets needs '-fgpu-rdc'
-/// The error is reported once, also with two input files.
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown,spirv32-unknown-unknown \
-// RUN:   --offload-arch=igca_30r -c %s %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-ARCH-MULTI-TRIPLE-ONCE %s
-// CHK-ARCH-MULTI-TRIPLE-ONCE-COUNT-1: error: '--offload-arch' with multiple SYCL offloading targets needs '-fgpu-rdc'
-// CHK-ARCH-MULTI-TRIPLE-ONCE-NOT: error:
-/// Linking object files compiles no device code, so there is no error.
-// RUN: touch %t.o
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown,spirv32-unknown-unknown \
-// RUN:   --offload-arch=igca_30r %t.o 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-ARCH-MULTI-TRIPLE-LINK %s
-// CHK-ARCH-MULTI-TRIPLE-LINK-NOT: error:
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fgpu-rdc \
 // RUN:   --offload-targets=spirv64-unknown-unknown,spirv32-unknown-unknown \
 // RUN:   --offload-arch=igca_30r -c %s 2>&1 \

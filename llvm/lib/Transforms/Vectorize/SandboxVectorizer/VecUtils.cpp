@@ -198,7 +198,7 @@ void VecUtils::DeadInstructionMorgue::collectPotentiallyDeadInstrs(
   }
 }
 
-template void
+template LLVM_EXPORT_TEMPLATE void
     VecUtils::DeadInstructionMorgue::collectPotentiallyDeadInstrs<Value>(
         BndlRef<Value *>);
 template LLVM_EXPORT_TEMPLATE void

@@ -62,12 +62,12 @@ void foo(int arg) {
   // CK1-32-DAG:  [[FPBPGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[TASK_WITH_PRIVATES]], i32 8
   // CK1-64-DAG:  [[FPBPGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[TASK_WITH_PRIVATES]], i64 0
   // CK1-DAG:     call void @llvm.memcpy.p0.p0.i{{32|64}}(ptr align {{4|8}} [[FPBPGEP]], ptr align {{4|8}} [[BP:%.+]], i{{32|64}} {{4|8}}, i1 false)
-  // CK1-DAG:     [[BPGEP:%.+]] = getelementptr inbounds [1 x ptr], ptr [[BP]], i32 0, i32 0
+  // CK1-DAG:     [[BPGEP:%.+]] = getelementptr inbounds i8, ptr [[BP]], {{i32|i64}} 0
   // CK1-DAG:     store ptr @gc, ptr [[BPGEP]], align
   // CK1-32-DAG:  [[FPPGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[TASK_WITH_PRIVATES]], i32 12
   // CK1-64-DAG:  [[FPPGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[TASK_WITH_PRIVATES]], i64 8
   // CK1-DAG:     call void @llvm.memcpy.p0.p0.i{{32|64}}(ptr align {{4|8}} [[FPPGEP]], ptr align {{4|8}} [[P:%.+]], i{{32|64}} {{4|8}}, i1 false)
-  // CK1-DAG:     [[PGEP:%.+]] = getelementptr inbounds [1 x ptr], ptr [[P]], i32 0, i32 0
+  // CK1-DAG:     [[PGEP:%.+]] = getelementptr inbounds i8, ptr [[P]], {{i32|i64}} 0
   // CK1-DAG:     store ptr @gc, ptr [[PGEP]], align
   // CK1-32-DAG:  [[FPSZGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[TASK_WITH_PRIVATES]], i32 0
   // CK1-64-DAG:  [[FPSZGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[TASK_WITH_PRIVATES]], i64 16
@@ -86,8 +86,8 @@ void foo(int arg) {
   // CK1: [[IFTHEN]]
   // CK1-DAG: call void @__tgt_target_data_begin_mapper(ptr @{{.+}}, i64 4, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZE02]], ptr [[MTYPE02]]{{.+}}, ptr null)
 
-  // CK1-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK1-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+  // CK1-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK1-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
   // CK1-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK1-DAG: store ptr [[VAR0]], ptr [[P0]]
   // CK1: br label %[[IFEND:[^,]+]]
@@ -106,9 +106,9 @@ void foo(int arg) {
   // Region 03
   // CK1-DAG: call void @__tgt_target_data_begin_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[S:%[^,]+]], ptr [[MTYPE03]]{{.+}}, ptr null)
 
-  // CK1-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK1-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
-  // CK1-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 0
+  // CK1-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK1-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
+  // CK1-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0
   // CK1-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK1-DAG: store ptr [[VAR0]], ptr [[P0]]
   // CK1-DAG: store i64 [[CSVAL0:%[^,]+]], ptr [[S0]]
@@ -130,16 +130,16 @@ void foo(int arg) {
 
   // CK1-DAG: call void @__tgt_target_data_begin_mapper(ptr @{{.+}}, i64 -1, i32 2, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZE04]], ptr [[MTYPE04]]{{.*}}, ptr null)
 
-  // CK1-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK1-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+  // CK1-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK1-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
   // CK1-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK1-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
   // CK1-DAG: [[VAR0]] = load ptr, ptr getelementptr inbounds nuw (i8, ptr @gb, i{{64|32}} {{8|4}})
   // CK1-DAG: [[SEC0]] = getelementptr inbounds nuw i8, ptr [[SEC00:%.+]], i{{.*}} 0
   // CK1-DAG: [[SEC00]] = load ptr, ptr getelementptr inbounds nuw (i8, ptr @gb, i{{64|32}} {{8|4}})
 
-  // CK1-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-  // CK1-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+  // CK1-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} {{4|8}}
+  // CK1-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} {{4|8}}
   // CK1-DAG: store ptr getelementptr inbounds nuw (i8, ptr @gb, i{{64|32}} {{8|4}}), ptr [[BP1]]
   // CK1-DAG: store ptr [[SEC0]], ptr [[P1]]
 
@@ -154,9 +154,9 @@ void foo(int arg) {
   // Region 05
   // CK1-DAG: call void @__tgt_target_data_begin_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[S:%[^,]+]], ptr [[MTYPE05]]{{.+}}, ptr null)
 
-  // CK1-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK1-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
-  // CK1-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 0
+  // CK1-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK1-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
+  // CK1-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0
   // CK1-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK1-DAG: store ptr [[VAR0]], ptr [[P0]]
   // CK1-DAG: store i64 [[CSVAL0:%[^,]+]], ptr [[S0]]
@@ -174,9 +174,9 @@ void foo(int arg) {
   // Region 06
   // CK1-DAG: call void @__tgt_target_data_begin_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[S:%[^,]+]], ptr [[MTYPE06]]{{.+}}, ptr null)
 
-  // CK1-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK1-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
-  // CK1-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 0
+  // CK1-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK1-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
+  // CK1-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0
   // CK1-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK1-DAG: store ptr [[VAR0]], ptr [[P0]]
   // CK1-DAG: store i64 [[CSVAL0:%[^,]+]], ptr [[S0]]
@@ -241,9 +241,9 @@ void foo(int arg) {
   // Region 00
   // CK1A-DAG: call void @__tgt_target_data_begin_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[S:%[^,]+]], ptr [[MTYPE00]]{{.+}})
 
-  // CK1A-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK1A-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
-  // CK1A-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 0
+  // CK1A-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK1A-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
+  // CK1A-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0
   // CK1A-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK1A-DAG: store ptr [[VAR0]], ptr [[P0]]
   // CK1A-DAG: store i64 [[CSVAL0:%[^,]+]], ptr [[S0]]
@@ -261,9 +261,9 @@ void foo(int arg) {
   // Region 01
   // CK1A-DAG: call void @__tgt_target_data_begin_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[S:%[^,]+]], ptr [[MTYPE01]]{{.+}})
 
-  // CK1A-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK1A-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
-  // CK1A-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 0
+  // CK1A-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK1A-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
+  // CK1A-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0
   // CK1A-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK1A-DAG: store ptr [[VAR0]], ptr [[P0]]
   // CK1A-DAG: store i64 [[CSVAL0:%[^,]+]], ptr [[S0]]
@@ -327,8 +327,8 @@ int bar(int arg){
 // CK2-DAG: [[DEV]] = sext i32 [[DEVi32:%[^,]+]] to i64
 // CK2-DAG: [[DEVi32]] = load i32, ptr %{{[^,]+}},
 
-// CK2-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK2-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK2-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK2-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK2-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK2-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
 // CK2-DAG: [[VAR0]] = load ptr, ptr [[VAR00:%[^,]+]]
@@ -339,8 +339,8 @@ int bar(int arg){
 // CK2-64-DAG: [[SEC000]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
 // CK2-32-DAG: [[SEC000]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i32 4
 
-// CK2-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK2-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK2-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} {{4|8}}
+// CK2-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} {{4|8}}
 // CK2-DAG: store ptr [[VAR00]], ptr [[BP1]]
 // CK2-DAG: store ptr [[SEC0]], ptr [[P1]]
 
@@ -476,8 +476,8 @@ int bar(int arg){
 // CK5-DAG: [[DEV]] = sext i32 [[DEVi32:%[^,]+]] to i64
 // CK5-DAG: [[DEVi32]] = load i32, ptr %{{[^,]+}},
 
-// CK5-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK5-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK5-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK5-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK5-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK5-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
 // CK5-DAG: [[VAR0]] = load ptr, ptr [[VAR00:%[^,]+]]
@@ -488,8 +488,8 @@ int bar(int arg){
 // CK5-64-DAG: [[SEC000]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
 // CK5-32-DAG: [[SEC000]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i32 4
 
-// CK5-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK5-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK5-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} {{4|8}}
+// CK5-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} {{4|8}}
 // CK5-DAG: store ptr [[VAR00]], ptr [[BP1]]
 // CK5-DAG: store ptr [[SEC0]], ptr [[P1]]
 

@@ -129,9 +129,6 @@ provide SYCL header paths and the SYCL runtime library for linking.
 
 In this mode, device code can only call `SYCL_EXTERNAL` functions that are
 defined in the same translation unit, and `__CLANG_RDC__` is not defined.
-Non-relocatable device code supports only one SYCL offload target. To use
-`--offload-arch` with several SYCL offload targets, pass `-fgpu-rdc`.
-
 With `-fgpu-rdc`, the object file keeps the SYCL device code as LLVM IR, which
 is linked when the program is linked. LLVM IR is not guaranteed to be
 compatible between compiler releases, so such object files should be linked

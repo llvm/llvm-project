@@ -81,16 +81,15 @@ TypeAndOrName ItaniumABIRuntime::FindTypeInfoWithClangVTable(
                "{0:x}: Found __clang_vtable at {1:x} for '{2}' which is not a "
                "CXXClassType. Ignoring",
                in_value.GetPointerValue().address, valobj->GetLoadAddress(),
-               type_sp->GetQualifiedName().AsCString(""));
+               type_sp->GetQualifiedName());
       continue;
     }
 
     LLDB_LOG(log,
              "{0:x}: static-type = '{1}' has dynamic type: uid={2:x}, "
              "type-name='{3}'",
-             in_value.GetPointerValue().address,
-             in_value.GetTypeName().AsCString(""), type_sp->GetID(),
-             type_sp->GetName().GetCString());
+             in_value.GetPointerValue().address, in_value.GetTypeName(),
+             type_sp->GetID(), type_sp->GetName());
 
     return TypeAndOrName(type_sp);
   }
@@ -138,7 +137,7 @@ TypeAndOrName ItaniumABIRuntime::FindTypeInfoWithDemangling(
                 "0x%16.16" PRIx64
                 ": static-type = '%s' has vtable symbol '%s'\n",
                 in_value.GetPointerValue().address,
-                in_value.GetTypeName().GetCString(), symbol_name.str().c_str());
+                in_value.GetTypeName().c_str(), symbol_name.str().c_str());
 
       // We are a C++ class, that's good.  Get the class name and look it
       // up:
@@ -163,8 +162,8 @@ TypeAndOrName ItaniumABIRuntime::FindTypeInfoWithDemangling(
                   ": static-type = '%s' has dynamic type: uid={0x%" PRIx64
                   "}, type-name='%s'\n",
                   in_value.GetPointerValue().address,
-                  in_value.GetTypeName().AsCString(""), type_sp->GetID(),
-                  type_sp->GetName().GetCString());
+                  in_value.GetTypeName().c_str(), type_sp->GetID(),
+                  type_sp->GetName().c_str());
         type_info.SetTypeSP(std::move(type_sp));
       }
       return type_info;

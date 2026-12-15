@@ -12,8 +12,8 @@ define void @interleave6_i64(ptr %out, <2 x i64> %a, <2 x i64> %b, <2 x i64> %c,
 ; NEON-NEXT:    zip1 v2.2d, v2.2d, v3.2d
 ; NEON-NEXT:    zip1 v0.2d, v0.2d, v1.2d
 ; NEON-NEXT:    stp q7, q6, [x0, #64]
-; NEON-NEXT:    stp q4, q16, [x0, #32]
 ; NEON-NEXT:    stp q0, q2, [x0]
+; NEON-NEXT:    stp q4, q16, [x0, #32]
 ; NEON-NEXT:    ret
 ;
 ; FIXED-SVE-LABEL: interleave6_i64:
@@ -31,8 +31,8 @@ define void @interleave6_i64(ptr %out, <2 x i64> %a, <2 x i64> %b, <2 x i64> %c,
 ; FIXED-SVE-NEXT:    zip1 z2.d, z2.d, z3.d
 ; FIXED-SVE-NEXT:    zip1 z0.d, z0.d, z1.d
 ; FIXED-SVE-NEXT:    stp q7, q6, [x0, #64]
-; FIXED-SVE-NEXT:    stp q4, q16, [x0, #32]
 ; FIXED-SVE-NEXT:    stp q0, q2, [x0]
+; FIXED-SVE-NEXT:    stp q4, q16, [x0, #32]
 ; FIXED-SVE-NEXT:    ret
   %result = call <12 x i64> @llvm.vector.interleave6.v12i64(<2 x i64> %a, <2 x i64> %b, <2 x i64> %c, <2 x i64> %d, <2 x i64> %e, <2 x i64> %f)
   store <12 x i64> %result, ptr %out, align 16
@@ -52,8 +52,8 @@ define void @interleave8_i64(ptr %out, <2 x i64> %a, <2 x i64> %b, <2 x i64> %c,
 ; NEON-NEXT:    zip1 v0.2d, v0.2d, v1.2d
 ; NEON-NEXT:    stp q17, q16, [x0, #96]
 ; NEON-NEXT:    stp q4, q6, [x0, #32]
-; NEON-NEXT:    stp q19, q18, [x0, #64]
 ; NEON-NEXT:    stp q0, q2, [x0]
+; NEON-NEXT:    stp q19, q18, [x0, #64]
 ; NEON-NEXT:    ret
 ;
 ; FIXED-SVE-LABEL: interleave8_i64:
@@ -76,8 +76,8 @@ define void @interleave8_i64(ptr %out, <2 x i64> %a, <2 x i64> %b, <2 x i64> %c,
 ; FIXED-SVE-NEXT:    zip1 z0.d, z0.d, z1.d
 ; FIXED-SVE-NEXT:    stp q17, q16, [x0, #96]
 ; FIXED-SVE-NEXT:    stp q4, q6, [x0, #32]
-; FIXED-SVE-NEXT:    stp q19, q18, [x0, #64]
 ; FIXED-SVE-NEXT:    stp q0, q2, [x0]
+; FIXED-SVE-NEXT:    stp q19, q18, [x0, #64]
 ; FIXED-SVE-NEXT:    ret
   %result = call <16 x i64> @llvm.vector.interleave8.v16i64(<2 x i64> %a, <2 x i64> %b, <2 x i64> %c, <2 x i64> %d, <2 x i64> %e, <2 x i64> %f, <2 x i64> %g, <2 x i64> %h)
   store <16 x i64> %result, ptr %out, align 16
@@ -192,8 +192,8 @@ define void @interleave6_v4i64(ptr %out, <4 x i64> %a, <4 x i64> %b, <4 x i64> %
 ; NEON-NEXT:    zip1 v0.2d, v0.2d, v2.2d
 ; NEON-NEXT:    stp q7, q3, [x0, #64]
 ; NEON-NEXT:    stp q21, q20, [x0, #160]
-; NEON-NEXT:    stp q5, q16, [x0, #32]
 ; NEON-NEXT:    stp q0, q1, [x0]
+; NEON-NEXT:    stp q5, q16, [x0, #32]
 ; NEON-NEXT:    ret
 ;
 ; FIXED-SVE-LABEL: interleave6_v4i64:
@@ -225,8 +225,8 @@ define void @interleave6_v4i64(ptr %out, <4 x i64> %a, <4 x i64> %b, <4 x i64> %
 ; FIXED-SVE-NEXT:    zip1 z0.d, z0.d, z2.d
 ; FIXED-SVE-NEXT:    stp q16, q22, [x0, #128]
 ; FIXED-SVE-NEXT:    stp q1, q5, [x0, #32]
-; FIXED-SVE-NEXT:    stp q21, q20, [x0, #160]
 ; FIXED-SVE-NEXT:    stp q0, q3, [x0]
+; FIXED-SVE-NEXT:    stp q21, q20, [x0, #160]
 ; FIXED-SVE-NEXT:    ret
   %result = call <24 x i64> @llvm.vector.interleave6.v24i64(<4 x i64> %a, <4 x i64> %b, <4 x i64> %c, <4 x i64> %d, <4 x i64> %e, <4 x i64> %f)
   store <24 x i64> %result, ptr %out, align 16
@@ -262,8 +262,8 @@ define void @interleave8_v4i64(ptr %out, <4 x i64> %a, <4 x i64> %b, <4 x i64> %
 ; NEON-NEXT:    zip1 v4.2d, v4.2d, v6.2d
 ; NEON-NEXT:    stp q25, q22, [x0, #224]
 ; NEON-NEXT:    stp q3, q1, [x0, #32]
-; NEON-NEXT:    stp q5, q16, [x0, #64]
 ; NEON-NEXT:    stp q0, q4, [x0]
+; NEON-NEXT:    stp q5, q16, [x0, #64]
 ; NEON-NEXT:    ret
 ;
 ; FIXED-SVE-LABEL: interleave8_v4i64:
@@ -300,10 +300,10 @@ define void @interleave8_v4i64(ptr %out, <4 x i64> %a, <4 x i64> %b, <4 x i64> %
 ; FIXED-SVE-NEXT:    zip1 z3.d, z21.d, z20.d
 ; FIXED-SVE-NEXT:    zip1 z7.d, z24.d, z23.d
 ; FIXED-SVE-NEXT:    stp q1, q5, [x0, #64]
-; FIXED-SVE-NEXT:    stp q17, q16, [x0, #160]
-; FIXED-SVE-NEXT:    stp q7, q3, [x0, #32]
-; FIXED-SVE-NEXT:    stp q25, q22, [x0, #224]
 ; FIXED-SVE-NEXT:    stp q0, q4, [x0]
+; FIXED-SVE-NEXT:    stp q7, q3, [x0, #32]
+; FIXED-SVE-NEXT:    stp q17, q16, [x0, #160]
+; FIXED-SVE-NEXT:    stp q25, q22, [x0, #224]
 ; FIXED-SVE-NEXT:    ret
   %result = call <32 x i64> @llvm.vector.interleave8.v32i64(<4 x i64> %a, <4 x i64> %b, <4 x i64> %c, <4 x i64> %d, <4 x i64> %e, <4 x i64> %f, <4 x i64> %g, <4 x i64> %h)
   store <32 x i64> %result, ptr %out, align 16
@@ -561,9 +561,9 @@ define void @deinterleave5_i64(ptr %p, ptr %out) {
 ; FIXED-SVE-NEXT:    zip1 z1.d, z1.d, z2.d
 ; FIXED-SVE-NEXT:    insr z5.d, x8
 ; FIXED-SVE-NEXT:    zip1 z0.d, z0.d, z4.d
+; FIXED-SVE-NEXT:    str q1, [x1]
 ; FIXED-SVE-NEXT:    stp q3, q6, [x1, #48]
 ; FIXED-SVE-NEXT:    stp q5, q0, [x1, #16]
-; FIXED-SVE-NEXT:    str q1, [x1]
 ; FIXED-SVE-NEXT:    ret
   %input = load <10 x i64>, ptr %p, align 16
   %result = call { <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } @llvm.vector.deinterleave5.v10i64(<10 x i64> %input)
@@ -585,10 +585,10 @@ define void @deinterleave7_i64(ptr %p, ptr %out) {
 ; NEON-NEXT:    mov v4.d[1], v5.d[1]
 ; NEON-NEXT:    ext v5.16b, v7.16b, v5.16b, #8
 ; NEON-NEXT:    mov v7.d[1], v1.d[1]
+; NEON-NEXT:    str q2, [x1]
 ; NEON-NEXT:    stp q5, q4, [x1, #48]
 ; NEON-NEXT:    stp q6, q7, [x1, #16]
 ; NEON-NEXT:    stp q0, q3, [x1, #80]
-; NEON-NEXT:    str q2, [x1]
 ; NEON-NEXT:    ret
 ;
 ; FIXED-SVE-LABEL: deinterleave7_i64:
@@ -644,18 +644,18 @@ define void @interleave5_i32(ptr %out, <2 x i32> %a, <2 x i32> %b, <2 x i32> %c,
 ; FIXED-SVE-LABEL: interleave5_i32:
 ; FIXED-SVE:       // %bb.0:
 ; FIXED-SVE-NEXT:    // kill: def $d0 killed $d0 def $z0
-; FIXED-SVE-NEXT:    mov z6.s, z0.s[1]
+; FIXED-SVE-NEXT:    mov z5.s, z0.s[1]
 ; FIXED-SVE-NEXT:    // kill: def $d2 killed $d2 def $z2
 ; FIXED-SVE-NEXT:    // kill: def $d1 killed $d1 def $z1
 ; FIXED-SVE-NEXT:    // kill: def $d4 killed $d4 def $z4
 ; FIXED-SVE-NEXT:    // kill: def $d3 killed $d3 def $z3
-; FIXED-SVE-NEXT:    zip1 z5.s, z2.s, z3.s
+; FIXED-SVE-NEXT:    zip1 z6.s, z2.s, z3.s
 ; FIXED-SVE-NEXT:    ptrue p0.s, vl2
 ; FIXED-SVE-NEXT:    zip1 z0.s, z0.s, z1.s
 ; FIXED-SVE-NEXT:    trn2 z1.s, z1.s, z2.s
 ; FIXED-SVE-NEXT:    trn2 z3.s, z3.s, z4.s
-; FIXED-SVE-NEXT:    zip1 z2.s, z4.s, z6.s
-; FIXED-SVE-NEXT:    splice z0.s, p0, z0.s, z5.s
+; FIXED-SVE-NEXT:    zip1 z2.s, z4.s, z5.s
+; FIXED-SVE-NEXT:    splice z0.s, p0, z0.s, z6.s
 ; FIXED-SVE-NEXT:    str d3, [x0, #32]
 ; FIXED-SVE-NEXT:    splice z2.s, p0, z2.s, z1.s
 ; FIXED-SVE-NEXT:    stp q0, q2, [x0]
@@ -703,9 +703,9 @@ define void @deinterleave5_i32(ptr %p, ptr %out) {
 ; FIXED-SVE-NEXT:    zip1 z2.s, z2.s, z4.s
 ; FIXED-SVE-NEXT:    insr z5.s, w8
 ; FIXED-SVE-NEXT:    zip1 z0.s, z0.s, z6.s
+; FIXED-SVE-NEXT:    str d2, [x1, #16]
 ; FIXED-SVE-NEXT:    stp d0, d3, [x1]
 ; FIXED-SVE-NEXT:    stp d5, d1, [x1, #24]
-; FIXED-SVE-NEXT:    str d2, [x1, #16]
 ; FIXED-SVE-NEXT:    ret
   %input = load <10 x i32>, ptr %p, align 8
   %result = call { <2 x i32>, <2 x i32>, <2 x i32>, <2 x i32>, <2 x i32> } @llvm.vector.deinterleave5.v10i32(<10 x i32> %input)
@@ -817,8 +817,8 @@ define void @interleave7_i32(ptr %out, <2 x i32> %a, <2 x i32> %b, <2 x i32> %c,
 ; NEON-NEXT:    mov v1.d[1], v2.d[0]
 ; NEON-NEXT:    mov v4.d[1], v3.d[0]
 ; NEON-NEXT:    str d0, [x0, #48]
-; NEON-NEXT:    stp q4, q16, [x0, #16]
 ; NEON-NEXT:    str q1, [x0]
+; NEON-NEXT:    stp q4, q16, [x0, #16]
 ; NEON-NEXT:    ret
 ;
 ; FIXED-SVE-LABEL: interleave7_i32:
@@ -843,8 +843,8 @@ define void @interleave7_i32(ptr %out, <2 x i32> %a, <2 x i32> %b, <2 x i32> %c,
 ; FIXED-SVE-NEXT:    trn2 z2.s, z5.s, z6.s
 ; FIXED-SVE-NEXT:    splice z1.s, p0, z1.s, z3.s
 ; FIXED-SVE-NEXT:    str d2, [x0, #48]
-; FIXED-SVE-NEXT:    stp q1, q17, [x0, #16]
 ; FIXED-SVE-NEXT:    str q0, [x0]
+; FIXED-SVE-NEXT:    stp q1, q17, [x0, #16]
 ; FIXED-SVE-NEXT:    ret
   %result = call <14 x i32> @llvm.vector.interleave7.v14i32(<2 x i32> %a, <2 x i32> %b, <2 x i32> %c, <2 x i32> %d, <2 x i32> %e, <2 x i32> %f, <2 x i32> %g)
   store <14 x i32> %result, ptr %out, align 8
@@ -902,11 +902,11 @@ define void @deinterleave7_i32(ptr %p, ptr %out) {
 ; FIXED-SVE-NEXT:    insr z3.s, w8
 ; FIXED-SVE-NEXT:    fmov w8, s18
 ; FIXED-SVE-NEXT:    zip1 z0.s, z0.s, z7.s
+; FIXED-SVE-NEXT:    str d2, [x1, #16]
 ; FIXED-SVE-NEXT:    insr z5.s, w8
 ; FIXED-SVE-NEXT:    stp d4, d17, [x1, #40]
 ; FIXED-SVE-NEXT:    stp d1, d3, [x1]
 ; FIXED-SVE-NEXT:    stp d5, d0, [x1, #24]
-; FIXED-SVE-NEXT:    str d2, [x1, #16]
 ; FIXED-SVE-NEXT:    ret
   %input = load <14 x i32>, ptr %p, align 8
   %result = call { <2 x i32>, <2 x i32>, <2 x i32>, <2 x i32>, <2 x i32>, <2 x i32>, <2 x i32> } @llvm.vector.deinterleave7.v14i32(<14 x i32> %input)
@@ -1255,16 +1255,16 @@ define void @deinterleave4_i64(ptr %p, ptr %out) {
 ; NEON-LABEL: deinterleave4_i64:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ld4 { v0.2d, v1.2d, v2.2d, v3.2d }, [x0]
-; NEON-NEXT:    stp q2, q3, [x1, #32]
 ; NEON-NEXT:    stp q0, q1, [x1]
+; NEON-NEXT:    stp q2, q3, [x1, #32]
 ; NEON-NEXT:    ret
 ;
 ; FIXED-SVE-LABEL: deinterleave4_i64:
 ; FIXED-SVE:       // %bb.0:
 ; FIXED-SVE-NEXT:    ptrue p0.d, vl2
 ; FIXED-SVE-NEXT:    ld4d { z0.d - z3.d }, p0/z, [x0]
-; FIXED-SVE-NEXT:    stp q2, q3, [x1, #32]
 ; FIXED-SVE-NEXT:    stp q0, q1, [x1]
+; FIXED-SVE-NEXT:    stp q2, q3, [x1, #32]
 ; FIXED-SVE-NEXT:    ret
   %input = load <8 x i64>, ptr %p, align 16
   %result = call { <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } @llvm.vector.deinterleave4.v8i64(<8 x i64> %input)

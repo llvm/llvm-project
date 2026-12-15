@@ -1070,9 +1070,10 @@ static TripleSet inferOffloadToolchains(Compilation &C,
 
     llvm::Triple Triple =
         OffloadArchToTriple(C.getDefaultToolChain().getTriple(), ID);
-    // For SYCL, compile an Intel GPU or CPU, an IGCA target or "generic" for
-    // SPIR-V: spirv64-unknown-unknown on a 64-bit host, spirv32-unknown-unknown
-    // otherwise.
+    // For SYCL, use SPIR-V: spirv64-unknown-unknown on a 64-bit host,
+    // spirv32-unknown-unknown otherwise. Invalid values, e.g. "generic" or an
+    // Intel CPU name, get SPIR-V too, so that getCanonicalArchString reports
+    // them with the SYCL error.
     if (Kind == Action::OFK_SYCL && (ID.isIntel() || ID.isGeneric()))
       Triple = getSYCLDefaultTriple(C.getDefaultToolChain().getTriple());
     if (UsesLLVMOffloading)
@@ -1243,7 +1244,6 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
       C.addOffloadDeviceToolChain(&TC, Kind);
     }
   }
-
 }
 
 bool Driver::loadZOSCustomizationFile(llvm::cl::ExpansionContext &ExpCtx) {
@@ -3779,25 +3779,6 @@ void Driver::BuildActions(Compilation &C, DerivedArgList &Args,
     }
   }
 
-  // Non-RDC SYCL device code is finalized by a clang-linker-wrapper job
-  // bound to one device toolchain, so only one SYCL target can be requested
-  // for now. This restriction might be relaxed in future updates. Check it
-  // here, once the IGCA targets from --offload-arch are known.
-  if (C.isOffloadingHostKind(Action::OFK_SYCL)) {
-    auto TCRange = C.getOffloadToolChains<Action::OFK_SYCL>();
-    if (std::distance(TCRange.first, TCRange.second) > 1 &&
-        !tools::isSYCLRelocatableDeviceCode(C)) {
-      // Name -fno-gpu-rdc if the user gave it; otherwise --offload-arch made
-      // the device code non-relocatable.
-      if (const Arg *RDCArg =
-              C.getInputArgs().getLastArg(options::OPT_fno_gpu_rdc))
-        Diag(clang::diag::err_drv_sycl_no_rdc_multiple_targets)
-            << RDCArg->getAsString(C.getInputArgs());
-      else
-        Diag(clang::diag::err_drv_sycl_offload_arch_multiple_targets);
-    }
-  }
-
   // Add a link action if necessary.
   if (!LinkerInputs.empty()) {
     Action *LA;
@@ -4021,10 +4002,12 @@ static StringRef getCanonicalArchString(Compilation &C,
         << "IGCA" << ArchStr;
     return StringRef();
   } else if (Kind == Action::OFK_SYCL && isPlainSPIRV(Triple) &&
-             !ArchStr.empty() && !Arch.isIntel() && !Arch.isGeneric()) {
-    // A SYCL device on a plain SPIR-V target is an Intel GPU or CPU, an IGCA
-    // target or "generic". Reject anything else, as for CUDA and HIP, rather
-    // than build for a device that does not exist.
+             !ArchStr.empty() && !Arch.isIntelGPUPhysicalDevice() &&
+             !Arch.isIntelGPUVirtualArch()) {
+    // A SYCL device on a plain SPIR-V target is an Intel GPU or an IGCA
+    // target. Reject anything else, as for CUDA and HIP. This includes
+    // "generic" and an Intel CPU: --offload-arch supports only GPUs for SYCL,
+    // and -fsycl without --offload-arch already builds generic SPIR-V.
     C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
         << "SYCL" << ArchStr;
     noteValidIntelGPUNames(C.getDriver());
