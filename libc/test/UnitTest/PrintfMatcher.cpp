@@ -47,6 +47,11 @@ namespace {
     tlog << #lm << "\n\tbit width: :" << bw;                                   \
     break
 
+void display_ptr(const void *ptr) {
+  tlog << "\tpointer value: "
+       << int_to_hex<uintptr_t>(reinterpret_cast<uintptr_t>(ptr)) << "\n";
+}
+
 template <typename CharT> void display_impl(FormatSection<CharT> form) {
   tlog << "Raw String (len " << form.raw_string.size() << "): \"";
   cpp::string raw_string_utf8;
@@ -98,19 +103,15 @@ template <typename CharT> void display_impl(FormatSection<CharT> form) {
     }
     tlog << "\n";
     tlog << "\tconversion name: " << conv_name_utf8 << "\n";
-    auto print_ptr = [&](const void *ptr) {
-      tlog << "\tpointer value: "
-           << int_to_hex<uintptr_t>(reinterpret_cast<uintptr_t>(ptr)) << "\n";
-    };
     switch (form.conv_name) {
     case CharT{'n'}:
-      print_ptr(get_ptr<'n'>(form));
+      display_ptr(get_ptr<'n'>(form));
       break;
     case CharT{'p'}:
-      print_ptr(get_ptr<'p'>(form));
+      display_ptr(get_ptr<'p'>(form));
       break;
     case CharT{'s'}:
-      print_ptr(get_ptr<'s'>(form));
+      display_ptr(get_ptr<'s'>(form));
       break;
     case CharT{'%'}:
       break;

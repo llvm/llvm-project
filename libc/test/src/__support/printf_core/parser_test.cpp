@@ -641,16 +641,30 @@ TYPED_TEST(LlvmLibcPrintfParserTest, IndexModeWriteIntArg) {
 
 TYPED_TEST(LlvmLibcPrintfParserTest, IndexModePointerGapCheck) {
   using CharT = TypeParam;
-  LIBC_NAMESPACE::printf_core::FormatSection<CharT> format_arr[10];
-  const CharT *str = ENCODED(CharT, "%2$p");
   const int val = 0;
-  const void *arg2 = &val;
-  evaluate(format_arr, str, 1, arg2);
+  const void *ptr = &val;
 
-  LIBC_NAMESPACE::printf_core::FormatSection<CharT> expected;
-  expected.has_conv = false;
-  expected.raw_string = {str, 4};
-  ASSERT_PFORMAT_EQ(expected, format_arr[0]);
+  {
+    LIBC_NAMESPACE::printf_core::FormatSection<CharT> format_arr[10];
+    const CharT *str = ENCODED(CharT, "%2$p");
+    evaluate(format_arr, str, 1, ptr);
+
+    LIBC_NAMESPACE::printf_core::FormatSection<CharT> expected;
+    expected.has_conv = false;
+    expected.raw_string = {str, 4};
+    ASSERT_PFORMAT_EQ(expected, format_arr[0]);
+  }
+
+  {
+    LIBC_NAMESPACE::printf_core::FormatSection<CharT> format_arr[10];
+    const CharT *str = ENCODED(CharT, "%1$*3$p");
+    evaluate(format_arr, str, ptr, 0, 8);
+
+    LIBC_NAMESPACE::printf_core::FormatSection<CharT> expected;
+    expected.has_conv = false;
+    expected.raw_string = {str, 7};
+    ASSERT_PFORMAT_EQ(expected, format_arr[0]);
+  }
 }
 
 TYPED_TEST(LlvmLibcPrintfParserTest, IndexModeTenArgsRandom) {
@@ -849,3 +863,39 @@ TYPED_TEST(LlvmLibcPrintfParserTest, DoublePercentIsAllowedInvalidIndex) {
 }
 
 #endif // LIBC_COPT_PRINTF_DISABLE_INDEX_MODE
+
+TYPED_TEST(LlvmLibcPrintfParserTest, FormatSectionPointerAccessorsAndEquality) {
+  using CharT = TypeParam;
+  int n1 = 0;
+  int n2 = 0;
+  const int p1 = 1;
+  const int p2 = 2;
+  const CharT *s1 = ENCODED(CharT, "abc");
+  const CharT *s2 = ENCODED(CharT, "xyz");
+
+  FormatSection<CharT> a = {};
+  FormatSection<CharT> b = {};
+  a.has_conv = true;
+  b.has_conv = true;
+
+  set_ptr<'n'>(a, &n1);
+  set_ptr<'n'>(b, &n1);
+  EXPECT_EQ(get_ptr<'n'>(a), static_cast<void *>(&n1));
+  EXPECT_TRUE(a == b);
+  set_ptr<'n'>(b, &n2);
+  EXPECT_FALSE(a == b);
+
+  set_ptr<'p'>(a, &p1);
+  set_ptr<'p'>(b, &p1);
+  EXPECT_EQ(get_ptr<'p'>(a), static_cast<const void *>(&p1));
+  EXPECT_TRUE(a == b);
+  set_ptr<'p'>(b, &p2);
+  EXPECT_FALSE(a == b);
+
+  set_ptr<'s'>(a, s1);
+  set_ptr<'s'>(b, s1);
+  EXPECT_EQ(get_ptr<'s'>(a), static_cast<const void *>(s1));
+  EXPECT_TRUE(a == b);
+  set_ptr<'s'>(b, s2);
+  EXPECT_FALSE(a == b);
+}

@@ -26,7 +26,7 @@ namespace printf_core {
 
 template <OverflowMode mode, typename CharT>
 LIBC_INLINE int convert_strerror(Writer<mode, CharT> *writer,
-                                 FormatSection<CharT> to_conv) {
+                                 const FormatSection<CharT> &to_conv) {
   const int error_num = static_cast<int>(to_conv.conv_val_raw);
 
   // The %m conversion takes no arguments passes the result of strerror(errno)
@@ -53,13 +53,14 @@ LIBC_INLINE int convert_strerror(Writer<mode, CharT> *writer,
   // libc implementations.
 
   auto errno_name = try_get_errno_name(error_num);
-  // if there's a name available, use it.
-  if (errno_name)
+  // If there's a name available, use it.
+  if (errno_name.has_value())
     return convert_string(writer, to_conv, errno_name->data());
 
   // Otherwise, do an int conversion.
-  to_conv.conv_name = CharT{'d'};
-  return convert_int(writer, to_conv);
+  FormatSection<CharT> int_conv = to_conv;
+  int_conv.conv_name = CharT{'d'};
+  return convert_int(writer, int_conv);
 }
 
 } // namespace printf_core
