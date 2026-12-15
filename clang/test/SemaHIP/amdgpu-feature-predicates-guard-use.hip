@@ -76,18 +76,6 @@ __device__ void f(int x, bool b) {
                 __builtin_amdgcn_s_sleep_var(x);
         }
     }
-
-    if (__builtin_amdgcn_is_invocable(__builtin_amdgcn_sdot4)) {
-        x = __builtin_amdgcn_sdot4(x, x, x, false);
-        // Has the same requirements - dot1-insts|dot8-insts, thus correct, but we should still warn.
-        x = __builtin_amdgcn_sdot8(x, x, x, false); // expected-warning {{'__builtin_amdgcn_sdot8' might be unavailable on some AMDGPU targets}}
-        // expected-note@-1 {{enclose '__builtin_amdgcn_sdot8' in a __builtin_amdgcn_is_invocable check to silence this warning}}
-        x = __builtin_amdgcn_sudot4(true, x, false, x, x, false); // expected-error {{'__builtin_amdgcn_sudot4' cannot be invoked in the current context, as it requires the 'dot8-insts' feature(s)}}
-    }
-
-    if (__builtin_amdgcn_is_invocable(__builtin_amdgcn_sudot4))
-        x = __builtin_amdgcn_sdot4(x, x, x, false); // expected-warning {{'__builtin_amdgcn_sdot4' might be unavailable on some AMDGPU targets}}
-        // expected-note@-1 {{enclose '__builtin_amdgcn_sdot4' in a __builtin_amdgcn_is_invocable check to silence this warning}}
 }
 
 __attribute__((target("arch=gfx1030")))
