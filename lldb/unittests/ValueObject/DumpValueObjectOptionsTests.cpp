@@ -240,7 +240,11 @@ TEST_F(ValueObjectMockProcessTest, UninitializedReference) {
   CompilerType int_ptr_type =
       m_type_system->GetBasicType(eBasicTypeInt).GetPointerType();
   ExecutionContextScope *exe_scope = m_exe_ctx.GetBestExecutionContextScope();
-  auto make_pointer = [&](uint32_t value) {
+  // The type system targets the host, so the value must be host pointer sized.
+  // Otherwise reading the value reads past the end of the data.
+  ASSERT_EQ(llvm::expectedToOptional(int_ptr_type.GetByteSize(exe_scope)),
+            sizeof(uintptr_t));
+  auto make_pointer = [&](uintptr_t value) {
     DataExtractor data(&value, sizeof(value), endian::InlHostByteOrder(),
                        sizeof(value));
     return ValueObjectConstResult::Create(exe_scope, int_ptr_type, "test_var",
