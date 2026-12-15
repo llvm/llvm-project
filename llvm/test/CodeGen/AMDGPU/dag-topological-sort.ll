@@ -137,27 +137,15 @@ define float @fadd_of_two_fmas_mul1_not_contract(float %a, float %b, float %c, f
 ; multiply by 2.0 has already been canonicalized to (fadd x, x) when its user is
 ; visited, so the fma is created by a target combine.
 define float @fadd_of_fmul_two_of_fmul_const(float %x, float %y) {
-; DEFAULT-LABEL: fadd_of_fmul_two_of_fmul_const:
-; DEFAULT:       ; %bb.0:
-; DEFAULT-NEXT:    s_wait_loadcnt_dscnt 0x0
-; DEFAULT-NEXT:    s_wait_expcnt 0x0
-; DEFAULT-NEXT:    s_wait_samplecnt 0x0
-; DEFAULT-NEXT:    s_wait_bvhcnt 0x0
-; DEFAULT-NEXT:    s_wait_kmcnt 0x0
-; DEFAULT-NEXT:    v_fmamk_f32 v0, v0, 0x40c00000, v1
-; DEFAULT-NEXT:    s_setpc_b64 s[30:31]
-;
-; TOPOLOGICAL-LABEL: fadd_of_fmul_two_of_fmul_const:
-; TOPOLOGICAL:       ; %bb.0:
-; TOPOLOGICAL-NEXT:    s_wait_loadcnt_dscnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_expcnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_samplecnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_bvhcnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_kmcnt 0x0
-; TOPOLOGICAL-NEXT:    v_mul_f32_e32 v0, 0x40400000, v0
-; TOPOLOGICAL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; TOPOLOGICAL-NEXT:    v_fma_f32 v0, 2.0, v0, v1
-; TOPOLOGICAL-NEXT:    s_setpc_b64 s[30:31]
+; CHECK-LABEL: fadd_of_fmul_two_of_fmul_const:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
+; CHECK-NEXT:    s_wait_expcnt 0x0
+; CHECK-NEXT:    s_wait_samplecnt 0x0
+; CHECK-NEXT:    s_wait_bvhcnt 0x0
+; CHECK-NEXT:    s_wait_kmcnt 0x0
+; CHECK-NEXT:    v_fmamk_f32 v0, v0, 0x40c00000, v1
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %mul = fmul float %x, 3.0
   %two = fmul contract float %mul, 2.0
   %add = fadd reassoc contract float %two, %y
@@ -165,27 +153,15 @@ define float @fadd_of_fmul_two_of_fmul_const(float %x, float %y) {
 }
 
 define float @fadd_of_fmul_two_of_fmul_const_commuted(float %x, float %y) {
-; DEFAULT-LABEL: fadd_of_fmul_two_of_fmul_const_commuted:
-; DEFAULT:       ; %bb.0:
-; DEFAULT-NEXT:    s_wait_loadcnt_dscnt 0x0
-; DEFAULT-NEXT:    s_wait_expcnt 0x0
-; DEFAULT-NEXT:    s_wait_samplecnt 0x0
-; DEFAULT-NEXT:    s_wait_bvhcnt 0x0
-; DEFAULT-NEXT:    s_wait_kmcnt 0x0
-; DEFAULT-NEXT:    v_fmamk_f32 v0, v0, 0x40c00000, v1
-; DEFAULT-NEXT:    s_setpc_b64 s[30:31]
-;
-; TOPOLOGICAL-LABEL: fadd_of_fmul_two_of_fmul_const_commuted:
-; TOPOLOGICAL:       ; %bb.0:
-; TOPOLOGICAL-NEXT:    s_wait_loadcnt_dscnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_expcnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_samplecnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_bvhcnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_kmcnt 0x0
-; TOPOLOGICAL-NEXT:    v_mul_f32_e32 v0, 0x40400000, v0
-; TOPOLOGICAL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; TOPOLOGICAL-NEXT:    v_fma_f32 v0, 2.0, v0, v1
-; TOPOLOGICAL-NEXT:    s_setpc_b64 s[30:31]
+; CHECK-LABEL: fadd_of_fmul_two_of_fmul_const_commuted:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
+; CHECK-NEXT:    s_wait_expcnt 0x0
+; CHECK-NEXT:    s_wait_samplecnt 0x0
+; CHECK-NEXT:    s_wait_bvhcnt 0x0
+; CHECK-NEXT:    s_wait_kmcnt 0x0
+; CHECK-NEXT:    v_fmamk_f32 v0, v0, 0x40c00000, v1
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %mul = fmul float %x, 3.0
   %two = fmul contract float %mul, 2.0
   %add = fadd reassoc contract float %y, %two
@@ -193,27 +169,15 @@ define float @fadd_of_fmul_two_of_fmul_const_commuted(float %x, float %y) {
 }
 
 define float @fsub_of_fmul_two_of_fmul_const(float %x, float %y) {
-; DEFAULT-LABEL: fsub_of_fmul_two_of_fmul_const:
-; DEFAULT:       ; %bb.0:
-; DEFAULT-NEXT:    s_wait_loadcnt_dscnt 0x0
-; DEFAULT-NEXT:    s_wait_expcnt 0x0
-; DEFAULT-NEXT:    s_wait_samplecnt 0x0
-; DEFAULT-NEXT:    s_wait_bvhcnt 0x0
-; DEFAULT-NEXT:    s_wait_kmcnt 0x0
-; DEFAULT-NEXT:    v_fma_f32 v0, v0, 0x40c00000, -v1
-; DEFAULT-NEXT:    s_setpc_b64 s[30:31]
-;
-; TOPOLOGICAL-LABEL: fsub_of_fmul_two_of_fmul_const:
-; TOPOLOGICAL:       ; %bb.0:
-; TOPOLOGICAL-NEXT:    s_wait_loadcnt_dscnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_expcnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_samplecnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_bvhcnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_kmcnt 0x0
-; TOPOLOGICAL-NEXT:    v_mul_f32_e32 v0, 0x40400000, v0
-; TOPOLOGICAL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; TOPOLOGICAL-NEXT:    v_fma_f32 v0, v0, 2.0, -v1
-; TOPOLOGICAL-NEXT:    s_setpc_b64 s[30:31]
+; CHECK-LABEL: fsub_of_fmul_two_of_fmul_const:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
+; CHECK-NEXT:    s_wait_expcnt 0x0
+; CHECK-NEXT:    s_wait_samplecnt 0x0
+; CHECK-NEXT:    s_wait_bvhcnt 0x0
+; CHECK-NEXT:    s_wait_kmcnt 0x0
+; CHECK-NEXT:    v_fma_f32 v0, v0, 0x40c00000, -v1
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %mul = fmul float %x, 3.0
   %two = fmul contract float %mul, 2.0
   %sub = fsub reassoc contract float %two, %y
@@ -221,27 +185,15 @@ define float @fsub_of_fmul_two_of_fmul_const(float %x, float %y) {
 }
 
 define float @fsub_from_fmul_two_of_fmul_const(float %x, float %y) {
-; DEFAULT-LABEL: fsub_from_fmul_two_of_fmul_const:
-; DEFAULT:       ; %bb.0:
-; DEFAULT-NEXT:    s_wait_loadcnt_dscnt 0x0
-; DEFAULT-NEXT:    s_wait_expcnt 0x0
-; DEFAULT-NEXT:    s_wait_samplecnt 0x0
-; DEFAULT-NEXT:    s_wait_bvhcnt 0x0
-; DEFAULT-NEXT:    s_wait_kmcnt 0x0
-; DEFAULT-NEXT:    v_fmamk_f32 v0, v0, 0xc0c00000, v1
-; DEFAULT-NEXT:    s_setpc_b64 s[30:31]
-;
-; TOPOLOGICAL-LABEL: fsub_from_fmul_two_of_fmul_const:
-; TOPOLOGICAL:       ; %bb.0:
-; TOPOLOGICAL-NEXT:    s_wait_loadcnt_dscnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_expcnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_samplecnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_bvhcnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_kmcnt 0x0
-; TOPOLOGICAL-NEXT:    v_mul_f32_e32 v0, 0x40400000, v0
-; TOPOLOGICAL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; TOPOLOGICAL-NEXT:    v_fma_f32 v0, -2.0, v0, v1
-; TOPOLOGICAL-NEXT:    s_setpc_b64 s[30:31]
+; CHECK-LABEL: fsub_from_fmul_two_of_fmul_const:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
+; CHECK-NEXT:    s_wait_expcnt 0x0
+; CHECK-NEXT:    s_wait_samplecnt 0x0
+; CHECK-NEXT:    s_wait_bvhcnt 0x0
+; CHECK-NEXT:    s_wait_kmcnt 0x0
+; CHECK-NEXT:    v_fmamk_f32 v0, v0, 0xc0c00000, v1
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %mul = fmul float %x, 3.0
   %two = fmul contract float %mul, 2.0
   %sub = fsub reassoc contract float %y, %two
@@ -250,24 +202,14 @@ define float @fsub_from_fmul_two_of_fmul_const(float %x, float %y) {
 
 ; x * 2.0 - x should be folded to x.
 define float @fsub_of_fmul_two_and_self(float %x) {
-; DEFAULT-LABEL: fsub_of_fmul_two_and_self:
-; DEFAULT:       ; %bb.0:
-; DEFAULT-NEXT:    s_wait_loadcnt_dscnt 0x0
-; DEFAULT-NEXT:    s_wait_expcnt 0x0
-; DEFAULT-NEXT:    s_wait_samplecnt 0x0
-; DEFAULT-NEXT:    s_wait_bvhcnt 0x0
-; DEFAULT-NEXT:    s_wait_kmcnt 0x0
-; DEFAULT-NEXT:    s_setpc_b64 s[30:31]
-;
-; TOPOLOGICAL-LABEL: fsub_of_fmul_two_and_self:
-; TOPOLOGICAL:       ; %bb.0:
-; TOPOLOGICAL-NEXT:    s_wait_loadcnt_dscnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_expcnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_samplecnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_bvhcnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_kmcnt 0x0
-; TOPOLOGICAL-NEXT:    v_fma_f32 v0, v0, 2.0, -v0
-; TOPOLOGICAL-NEXT:    s_setpc_b64 s[30:31]
+; CHECK-LABEL: fsub_of_fmul_two_and_self:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
+; CHECK-NEXT:    s_wait_expcnt 0x0
+; CHECK-NEXT:    s_wait_samplecnt 0x0
+; CHECK-NEXT:    s_wait_bvhcnt 0x0
+; CHECK-NEXT:    s_wait_kmcnt 0x0
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %two = fmul contract float %x, 2.0
   %sub = fsub reassoc contract float %two, %x
   ret float %sub
