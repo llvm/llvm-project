@@ -44,11 +44,8 @@ define amdgpu_kernel void @k_direct(ptr addrspace(1) %p) #2 {
   ret void
 }
 
-;; Scenario 2 (no maximum / sentinel) is not tested here because it requires
-;; the sentinel codegen (AGPRAllocAttr) to interpret "0,1024" as half split.
-
-;; ===========================================================================
-;; Scenario 3 (no room): the shared callee is reached from a kernel with 16
+===========================================================================
+;; Scenario 2 (no room): the shared callee is reached from a kernel with 16
 ;; AGPRs and a kernel with none, so it must stay below the lower boundary.
 ;;   noroom_kernel_agpr16 : TotalNumVgprs = 112 + 16 = 128 <= 128
 ;;   noroom_kernel_noagpr : TotalNumVgprs = 112           <= 128
@@ -83,7 +80,7 @@ define amdgpu_kernel void @noroom_kernel_noagpr(ptr addrspace(1) %p) #7 {
 }
 
 ;; ===========================================================================
-;; Scenario 4 (room): both kernels reserve AGPRs; the shared callee takes the
+;; Scenario 3 (room): both kernels reserve AGPRs; the shared callee takes the
 ;; larger reservation.
 ;;   room_kernel_agpr16 : TotalNumVgprs = 112 + 16 = 128 <= 128
 ;;   room_kernel_agpr12 : TotalNumVgprs = 112 + 12 = 124 <= 128
