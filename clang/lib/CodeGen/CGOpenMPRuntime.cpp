@@ -360,7 +360,7 @@ public:
       : CGOpenMPRegionInfo(CS, TaskgraphOutlinedRegion, CodeGen,
                            llvm::omp::OMPD_taskgraph, false) {}
 
-  const VarDecl *getThreadIDVariable() const override { return 0; }
+  const VarDecl *getThreadIDVariable() const override { return nullptr; }
 
   /// Get the name of the capture helper.
   StringRef getHelperName() const override { return "taskgraph.omp_outlined."; }
@@ -2329,7 +2329,14 @@ void CGOpenMPRuntime::emitTaskgraphCall(CodeGenFunction &CGF,
                                                         CapturedArgsPtr);
   };
   RegionCodeGenTy RCG(CodeGen);
-  RCG(CGF);
+
+  // A taskgraph region is also a taskgroup region, unless the nogroup clause
+  // is present.  At the moment we're not parsing the nogroup argument, and even
+  // when we do OpenMP 6.0 requires it to be TRUE for this case.
+  if (D.getSingleClause<OMPNogroupClause>())
+    RCG(CGF);
+  else
+    emitTaskgroupRegion(CGF, RCG, Loc);
 }
 
 void CGOpenMPRuntime::emitTaskgroupRegion(CodeGenFunction &CGF,

@@ -7067,8 +7067,6 @@ StmtResult SemaOpenMP::ActOnOpenMPExecutableDirective(
     Res = ActOnOpenMPTaskwaitDirective(ClausesWithImplicit, StartLoc, EndLoc);
     break;
   case OMPD_taskgraph:
-    assert(AStmt &&
-           "Associated statement required for 'omp taskgraph' directive");
     Res = ActOnOpenMPTaskgraphDirective(ClausesWithImplicit, AStmt, StartLoc,
                                         EndLoc);
     break;
@@ -12552,7 +12550,7 @@ SemaOpenMP::ActOnOpenMPTaskgraphDirective(ArrayRef<OMPClause *> Clauses,
                                           Stmt *AStmt, SourceLocation StartLoc,
                                           SourceLocation EndLoc) {
   llvm::omp::Version OMPVersion = getLangOpts().getOpenMPVersion();
-  if (!OMPVersion || OMPVersion < 60) {
+  if (OMPVersion < 60) {
     Diag(StartLoc, diag::err_omp_unexpected_directive)
         << 1 << getOpenMPDirectiveName(OMPD_taskgraph, OMPVersion);
     return StmtError();
