@@ -57,3 +57,12 @@ gpu.module @test {
     return
   }
 }
+
+// -----
+gpu.module @test {
+  func.func @vector_reduction_with_acc(%v: vector<4xf32>, %acc: f32) -> f32 {
+    // expected-error@+1 {{vector.reduction only supports lane layout propagation}}
+    %sum = vector.reduction <add>, %v, %acc : vector<4xf32> into f32
+    return %sum : f32
+  }
+}

@@ -494,6 +494,12 @@ void LayoutPropagation::visitVectorReductionOp(vector::ReductionOp reduction,
   if (!uArch)
     return;
 
+  if (layoutKind != xegpu::LayoutKind::Lane) {
+    markFailure(reduction,
+                "vector.reduction only supports lane layout propagation");
+    return;
+  }
+
   auto requiredResLayoutAttr =
       xegpu::setupReductionResultLayout(layoutKind, sourceTy, uArch);
   results[0] = requiredResLayoutAttr;
