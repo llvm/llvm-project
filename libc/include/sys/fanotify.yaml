@@ -1,0 +1,22 @@
+header: sys/fanotify.h
+standards:
+  - linux
+public_includes:
+  # Kernel UAPI header provides the fanotify constants, event/response structs,
+  # and helper macros without colliding with LLVM-libc types or macros.
+  - linux/fanotify.h
+macros: []
+types: []
+enums: []
+objects: []
+functions:
+  - name: fanotify_mark
+    standards:
+      - linux
+    return_type: int
+    arguments:
+      - type: int
+      - type: unsigned int
+      - type: uint64_t
+      - type: int
+      - type: const char *

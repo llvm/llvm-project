@@ -1,0 +1,24 @@
+add_libc_testsuite(libc-sys-fanotify-tests)
+
+add_libc_test(
+  fanotify_mark_test
+  SUITE
+    libc-sys-fanotify-tests
+  SRCS
+    fanotify_mark_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.fcntl_macros
+    libc.hdr.stdint_proxy
+    libc.hdr.sys_stat_macros
+    libc.include.sys_syscall
+    libc.src.__support.CPP.scope
+    libc.src.__support.libc_errno
+    libc.src.fcntl.open
+    libc.src.sys.fanotify.fanotify_mark
+    libc.src.unistd.close
+    libc.src.unistd.syscall
+    libc.src.unistd.unlink
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
+)
