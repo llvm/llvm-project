@@ -3055,8 +3055,7 @@ TargetLoweringObjectFileGOFF::getStaticXtorSection(unsigned Priority) const {
   const GOFF::ESDRmode Rmode =
       Is64Bit ? GOFF::ESD_RMODE_64 : GOFF::ESD_RMODE_31;
   MCSectionGOFF *SInit = Ctx.getGOFFSection(
-      SectionKind::getMetadata(),
-      GOFF::getSInitClass(Is64Bit),
+      SectionKind::getMetadata(), GOFF::getSInitClass(Is64Bit),
       GOFF::EDAttr{false, false, Rmode, GOFF::ESD_NS_Parts,
                    GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Merge,
                    GOFF::ESD_LB_Initial, GOFF::ESD_RQ_0,
