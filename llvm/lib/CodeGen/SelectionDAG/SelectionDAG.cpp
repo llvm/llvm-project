@@ -3536,6 +3536,10 @@ KnownBits SelectionDAG::computeKnownBits(SDValue Op, const APInt &DemandedElts,
     }
     break;
   }
+  case ISD::VECTOR_SHUFFLE_VAR:
+    // Every result element is a source element or poison.
+    Known = computeKnownBits(Op.getOperand(0), Depth + 1);
+    break;
   case ISD::VSCALE: {
     const Function &F = getMachineFunction().getFunction();
     const APInt &Multiplier = Op.getConstantOperandAPInt(0);
@@ -5764,21 +5768,25 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
   unsigned Opcode = Op.getOpcode();
   unsigned NumElts = DemandedElts.getBitWidth();
 
-  // Early out for FREEZE / constant.
-  if (Opcode == ISD::FREEZE || isIntOrFPConstant(Op))
-    return true;
-
-  if (Depth >= MaxRecursionDepth)
-    return false; // Limit search depth.
-
+  // Early out for always never undef/poison opcodes + constants.
   switch (Opcode) {
+  case ISD::FREEZE:
   case ISD::CONDCODE:
   case ISD::VALUETYPE:
   case ISD::FrameIndex:
   case ISD::TargetFrameIndex:
   case ISD::CopyFromReg:
     return true;
+  default:
+    if (isIntOrFPConstant(Op))
+      return true;
+    break;
+  }
 
+  if (Depth >= MaxRecursionDepth)
+    return false; // Limit search depth.
+
+  switch (Opcode) {
   case ISD::POISON:
     return !includesPoison(Kind);
 
@@ -5985,6 +5993,8 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
   case ISD::ADD:
   case ISD::SUB:
   case ISD::MUL:
+  case ISD::MULHS:
+  case ISD::MULHU:
   case ISD::SADDSAT:
   case ISD::UADDSAT:
   case ISD::SSUBSAT:

@@ -14,6 +14,7 @@
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/TargetParser/SubtargetFeature.h"
+#include <functional>
 
 using namespace llvm;
 using namespace llvm::object;
@@ -22,8 +23,12 @@ static Error parseFailed(const Twine &Msg) {
   return make_error<GenericBinaryError>(Msg.str(), object_error::parse_failed);
 }
 
-static bool readIsOutOfBounds(StringRef Buffer, const char *Src, size_t Size) {
-  return !Src || Size > static_cast<size_t>(Buffer.end() - Src);
+static bool readIsOutOfBounds(StringRef Buffer, const char *Src,
+                              uint64_t Size) {
+  // std::less is well-defined for pointers that do not point into Buffer.
+  std::less<const char *> Less;
+  return !Src || Less(Src, Buffer.begin()) || Less(Buffer.end(), Src) ||
+         Size > static_cast<uint64_t>(Buffer.end() - Src);
 }
 
 template <typename T, bool FixEndianness = true>
@@ -102,7 +107,14 @@ Error DXContainer::parseDXILHeader(dxbc::PartType PT, StringRef Part) {
   dxbc::ProgramHeader Header;
   if (Error Err = readStruct(Part, Current, Header))
     return Err;
-  Current += offsetof(dxbc::ProgramHeader, Bitcode) + Header.Bitcode.Offset;
+  // The bitcode offset is relative to the start of the bitcode header.
+  uint64_t BitcodeStart = offsetof(dxbc::ProgramHeader, Bitcode) +
+                          static_cast<uint64_t>(Header.Bitcode.Offset);
+  if (readIsOutOfBounds(Part, Current, BitcodeStart + Header.Bitcode.Size))
+    return parseFailed(
+        formatv("{0} bitcode extends beyond the bounds of the part",
+                dxbc::getProgramPartName(IsDebug)));
+  Current += BitcodeStart;
   DXIL.emplace(std::make_pair(Header, Current));
   return Error::success();
 }
@@ -176,15 +188,18 @@ Error DirectX::Signature::initialize(StringRef Part) {
   dxbc::ProgramSignatureHeader SigHeader;
   if (Error Err = readStruct(Part, Part.begin(), SigHeader))
     return Err;
-  size_t Size = sizeof(dxbc::ProgramSignatureElement) * SigHeader.ParamCount;
+  uint64_t Size = static_cast<uint64_t>(sizeof(dxbc::ProgramSignatureElement)) *
+                  SigHeader.ParamCount;
 
-  if (Part.size() < Size + SigHeader.FirstParamOffset)
+  if (readIsOutOfBounds(Part, Part.begin(), Size + SigHeader.FirstParamOffset))
     return parseFailed("Signature parameters extend beyond the part boundary");
 
-  Parameters.Data = Part.substr(SigHeader.FirstParamOffset, Size);
+  size_t ParamBytes = static_cast<size_t>(Size);
+  Parameters.Data = Part.substr(SigHeader.FirstParamOffset, ParamBytes);
 
-  StringTableOffset = SigHeader.FirstParamOffset + static_cast<uint32_t>(Size);
-  StringTable = Part.substr(SigHeader.FirstParamOffset + Size);
+  StringTableOffset =
+      SigHeader.FirstParamOffset + static_cast<uint32_t>(ParamBytes);
+  StringTable = Part.substr(SigHeader.FirstParamOffset + ParamBytes);
 
   for (const auto &Param : Parameters) {
     if (Param.NameOffset < StringTableOffset)
@@ -239,7 +254,7 @@ static Expected<size_t> parseNames(StringRef Section,
 
   if (Names.Parameters.Flags)
     return parseFailed("SRCI Names header flags must be zero");
-  if (Current + Names.Parameters.EntriesSizeInBytes > Section.end())
+  if (readIsOutOfBounds(Section, Current, Names.Parameters.EntriesSizeInBytes))
     return parseFailed(
         "SRCI Names section content ends beyond the section boundary");
 
@@ -249,10 +264,11 @@ static Expected<size_t> parseNames(StringRef Section,
     if (Error Err = readStruct(Section, Current, Entry.Parameters))
       return Err;
 
-    const char *Next = Current + Entry.Parameters.AlignedSizeInBytes;
-    if (Next > Section.end())
+    if (readIsOutOfBounds(Section, Current,
+                          Entry.Parameters.AlignedSizeInBytes))
       return parseFailed(
           formatv("SRCI Names entry {0} ends beyond the section boundary", I));
+    const char *Next = Current + Entry.Parameters.AlignedSizeInBytes;
     if (Entry.Parameters.Flags)
       return parseFailed(formatv("SRCI Names entry {0} flags must be zero", I));
 
@@ -281,10 +297,11 @@ parseUncompressedContentsEntries(StringRef Entries,
     if (Error Err = readStruct(Entries, Current, Entry.Parameters))
       return Err;
 
-    const char *Next = Current + Entry.Parameters.AlignedSizeInBytes;
-    if (Next > Entries.end())
+    if (readIsOutOfBounds(Entries, Current,
+                          Entry.Parameters.AlignedSizeInBytes))
       return parseFailed(formatv(
           "SRCI Contents entry {0} ends beyond the section boundary", I));
+    const char *Next = Current + Entry.Parameters.AlignedSizeInBytes;
     if (Entry.Parameters.Flags)
       return parseFailed(
           formatv("SRCI Contents entry {0} flags must be zero", I));
@@ -379,12 +396,14 @@ parseContents(StringRef Section, mcdxbc::SourceInfo::SourceContents &Contents) {
   size_t BytesRead = sizeof(Contents.Parameters);
   Current += BytesRead;
 
-  if (Section.begin() + Contents.Parameters.EntriesSizeInBytes > Section.end())
+  if (readIsOutOfBounds(Section, Section.begin(),
+                        Contents.Parameters.EntriesSizeInBytes))
     return parseFailed(
         formatv("SRCI Contents section ends beyond the section boundary"));
   if (Contents.Parameters.Flags)
     return parseFailed("SRCI Contents header flags must be zero");
-  if (Current + Contents.Parameters.EntriesSizeInBytes > Section.end())
+  if (readIsOutOfBounds(Section, Current,
+                        Contents.Parameters.EntriesSizeInBytes))
     return parseFailed(
         formatv("SRCI Contents entries end beyond the section boundary"));
 
@@ -404,7 +423,7 @@ static Expected<size_t> parseArgs(StringRef Section,
 
   if (Args.Parameters.Flags)
     return parseFailed("SRCI Args header flags must be zero");
-  if (Current + Args.Parameters.SizeInBytes > Section.end())
+  if (readIsOutOfBounds(Section, Current, Args.Parameters.SizeInBytes))
     return parseFailed(
         formatv("SRCI Args entries end beyond the section boundary", Section));
 
@@ -484,7 +503,7 @@ Error DXContainer::parseSourceInfo(StringRef Part) {
 
     StringRef SectionName =
         dxbc::SourceInfo::getSectionName(SectionHeader.Type);
-    if (Current + SectionHeader.AlignedSizeInBytes > Part.end())
+    if (readIsOutOfBounds(Part, Current, SectionHeader.AlignedSizeInBytes))
       return parseFailed(
           formatv("SRCI section {0} (#{1}) extends beyond the part boundary",
                   SectionName, Section));
@@ -662,8 +681,10 @@ void DXContainer::PartIterator::updateIteratorImpl(const uint32_t Offset) {
   // Offsets are validated during parsing, so all offsets in the container are
   // valid and contain enough readable data to read a header.
   cantFail(readStruct(Buffer, Current, IteratorState.Part));
+  // Part data that runs past the end of the file is truncated to the file, as
+  // it is when the parts are parsed.
   IteratorState.Data =
-      StringRef(Current + sizeof(dxbc::PartHeader), IteratorState.Part.Size);
+      Buffer.substr(Offset + sizeof(dxbc::PartHeader), IteratorState.Part.Size);
   IteratorState.Offset = Offset;
 }
 
@@ -720,11 +741,10 @@ Error DirectX::PSVRuntimeInfo::parse(uint16_t ShaderKind) {
     return Err;
   Current += sizeof(uint32_t);
 
-  StringRef PSVInfoData = Data.substr(sizeof(uint32_t), Size);
-
-  if (PSVInfoData.size() < Size)
+  if (readIsOutOfBounds(Data, Current, Size))
     return parseFailed(
         "Pipeline state data extends beyond the bounds of the part");
+  StringRef PSVInfoData = Data.substr(sizeof(uint32_t), Size);
 
   using namespace dxbc::PSV;
 
@@ -775,13 +795,13 @@ Error DirectX::PSVRuntimeInfo::parse(uint16_t ShaderKind) {
       return Err;
     Current += sizeof(uint32_t);
 
-    size_t BindingDataSize =
-        static_cast<size_t>(Resources.Stride) * ResourceCount;
-    Resources.Data = Data.substr(Current - Data.begin(), BindingDataSize);
-
-    if (Resources.Data.size() < BindingDataSize)
+    uint64_t BindingDataSize =
+        static_cast<uint64_t>(Resources.Stride) * ResourceCount;
+    if (readIsOutOfBounds(Data, Current, BindingDataSize))
       return parseFailed(
           "Resource binding data extends beyond the bounds of the part");
+    Resources.Data = Data.substr(Current - Data.begin(),
+                                 static_cast<size_t>(BindingDataSize));
 
     Current += BindingDataSize;
   } else
@@ -802,6 +822,8 @@ Error DirectX::PSVRuntimeInfo::parse(uint16_t ShaderKind) {
   if (StringTableSize % 4 != 0)
     return parseFailed("String table misaligned");
   Current += sizeof(uint32_t);
+  if (readIsOutOfBounds(Data, Current, StringTableSize))
+    return parseFailed("String table extends beyond the bounds of the part");
   StringTable = StringRef(Current, StringTableSize);
 
   Current += StringTableSize;
@@ -834,20 +856,24 @@ Error DirectX::PSVRuntimeInfo::parse(uint16_t ShaderKind) {
     SigOutputElements.Stride = SigPatchOrPrimElements.Stride =
         SigInputElements.Stride;
 
-    if (Data.end() - Current <
-        (ptrdiff_t)(ElementCount * SigInputElements.Stride))
+    if (readIsOutOfBounds(Data, Current,
+                          static_cast<uint64_t>(ElementCount) *
+                              SigInputElements.Stride))
       return parseFailed(
           "Signature elements extend beyond the size of the part");
 
-    size_t InputSize = SigInputElements.Stride * InputCount;
+    size_t InputSize =
+        static_cast<size_t>(SigInputElements.Stride) * InputCount;
     SigInputElements.Data = Data.substr(Current - Data.begin(), InputSize);
     Current += InputSize;
 
-    size_t OutputSize = SigOutputElements.Stride * OutputCount;
+    size_t OutputSize =
+        static_cast<size_t>(SigOutputElements.Stride) * OutputCount;
     SigOutputElements.Data = Data.substr(Current - Data.begin(), OutputSize);
     Current += OutputSize;
 
-    size_t PSize = SigPatchOrPrimElements.Stride * PatchOrPrimCount;
+    size_t PSize =
+        static_cast<size_t>(SigPatchOrPrimElements.Stride) * PatchOrPrimCount;
     SigPatchOrPrimElements.Data = Data.substr(Current - Data.begin(), PSize);
     Current += PSize;
   }

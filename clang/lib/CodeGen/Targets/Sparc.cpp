@@ -77,7 +77,13 @@ ABIArgInfo SparcV8ABIInfo::classifyReturnType(QualType Ty) const {
     if (VT->getElementType()->isRealFloatingType() || Size > 64)
       return getNaturalAlignIndirect(Ty, getDataLayout().getAllocaAddrSpace());
 
-    // Return smaller integer vectors via float registers.
+    // Return smaller integer vectors via float registers. A vector of less
+    // than 4 bytes goes in the low bits of %f0, as in GCC, which the backend
+    // does for the vector type itself. Coercing it to a float would put it in
+    // the high bits instead.
+    if (Size < 32)
+      return ABIArgInfo::getDirect();
+
     llvm::Type *FloatTy = llvm::Type::getFloatTy(getVMContext());
     llvm::Type *DoubleTy = llvm::Type::getDoubleTy(getVMContext());
     llvm::Type *CoerceTy = Size <= 32 ? FloatTy : DoubleTy;
