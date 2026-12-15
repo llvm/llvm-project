@@ -91,8 +91,8 @@ FunctionClassification classify(TypeRange argTypes, Type returnType,
 ///   sret_after_this:     BoolAttr.  Whether an indirect return places the
 ///                        sret parameter after 'this'.  Defaults to false.
 ///
-/// For kind = "indirect_aliased": the same keys as "indirect" except byval,
-/// inreg, and sret_after_this, which it rejects.
+/// For kind = "indirect_aliased": indirect_align and indirect_addr_space, as
+/// for "indirect".  It rejects byval.
 ///
 /// For kind = "ignore" / "expand": no extra keys.
 ///

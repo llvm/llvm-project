@@ -137,29 +137,6 @@ bool isKnownArgKey(StringRef key) {
   return false;
 }
 
-FailureOr<bool>
-parseOptionalBool(DictionaryAttr argDict, StringRef key,
-                  function_ref<InFlightDiagnostic()> emitError) {
-  Attribute raw = argDict.get(key);
-  if (!raw)
-    return false;
-  auto attr = dyn_cast<BoolAttr>(raw);
-  if (!attr) {
-    emitError() << "'" << key << "' must be a BoolAttr";
-    return failure();
-  }
-  return attr.getValue();
-}
-
-LogicalResult rejectKeyForKind(DictionaryAttr argDict, StringRef kind,
-                               StringRef key,
-                               function_ref<InFlightDiagnostic()> emitError) {
-  if (!argDict.get(key))
-    return success();
-  emitError() << "kind='" << kind << "' does not take '" << key << "'";
-  return failure();
-}
-
 /// Parse a single ArgClassification dictionary.  Returns failure on
 /// any error (with the diagnostic emitted via \p emitError).
 FailureOr<ArgClassification>
@@ -183,8 +160,6 @@ parseOne(DictionaryAttr argDict, function_ref<InFlightDiagnostic()> emitError) {
   StringRef kind = kindAttr.getValue();
 
   if (kind == "direct") {
-    if (failed(rejectKeyForKind(argDict, kind, "sret_after_this", emitError)))
-      return failure();
     Type coerced;
     if (auto t = argDict.getAs<TypeAttr>("coerced_type"))
       coerced = t.getValue();
@@ -197,19 +172,15 @@ parseOne(DictionaryAttr argDict, function_ref<InFlightDiagnostic()> emitError) {
       }
       align = llvm::Align(da.getInt());
     }
-    FailureOr<bool> inReg = parseOptionalBool(argDict, "inreg", emitError);
-    if (failed(inReg))
-      return failure();
     auto c = ArgClassification::getDirect(coerced, /*offset=*/0, align);
     if (auto cf = argDict.getAs<BoolAttr>("can_flatten"))
       c.canFlatten = cf.getValue();
-    c.inReg = *inReg;
+    if (auto ir = argDict.getAs<BoolAttr>("inreg"))
+      c.inReg = ir.getValue();
     return c;
   }
 
   if (kind == "extend") {
-    if (failed(rejectKeyForKind(argDict, kind, "sret_after_this", emitError)))
-      return failure();
     auto coerced = argDict.getAs<TypeAttr>("coerced_type");
     if (!coerced) {
       emitError() << "kind='extend' requires 'coerced_type' TypeAttr";
@@ -218,11 +189,9 @@ parseOne(DictionaryAttr argDict, function_ref<InFlightDiagnostic()> emitError) {
     bool signExt = false;
     if (auto se = argDict.getAs<BoolAttr>("sign_extend"))
       signExt = se.getValue();
-    FailureOr<bool> inReg = parseOptionalBool(argDict, "inreg", emitError);
-    if (failed(inReg))
-      return failure();
     auto c = ArgClassification::getExtend(coerced.getValue(), signExt);
-    c.inReg = *inReg;
+    if (auto ir = argDict.getAs<BoolAttr>("inreg"))
+      c.inReg = ir.getValue();
     return c;
   }
 
@@ -248,41 +217,30 @@ parseOne(DictionaryAttr argDict, function_ref<InFlightDiagnostic()> emitError) {
       addrSpace = as.getInt();
     }
     if (kind == "indirect_aliased") {
-      if (failed(rejectKeyForKind(argDict, kind, "byval", emitError)) ||
-          failed(rejectKeyForKind(argDict, kind, "inreg", emitError)) ||
-          failed(rejectKeyForKind(argDict, kind, "sret_after_this", emitError)))
+      if (argDict.get("byval")) {
+        emitError() << "kind='indirect_aliased' does not take 'byval'";
         return failure();
+      }
       return ArgClassification::getIndirectAliased(llvm::Align(align.getInt()),
                                                    addrSpace);
     }
     bool byVal = true;
     if (auto bv = argDict.getAs<BoolAttr>("byval"))
       byVal = bv.getValue();
-    FailureOr<bool> inReg = parseOptionalBool(argDict, "inreg", emitError);
-    if (failed(inReg))
-      return failure();
-    FailureOr<bool> sretAfterThis =
-        parseOptionalBool(argDict, "sret_after_this", emitError);
-    if (failed(sretAfterThis))
-      return failure();
     auto c = ArgClassification::getIndirect(llvm::Align(align.getInt()), byVal,
                                             addrSpace);
-    c.inReg = *inReg;
-    c.sretAfterThis = *sretAfterThis;
+    if (auto ir = argDict.getAs<BoolAttr>("inreg"))
+      c.inReg = ir.getValue();
+    if (auto sat = argDict.getAs<BoolAttr>("sret_after_this"))
+      c.sretAfterThis = sat.getValue();
     return c;
   }
 
   if (kind == "ignore") {
-    if (failed(rejectKeyForKind(argDict, kind, "inreg", emitError)) ||
-        failed(rejectKeyForKind(argDict, kind, "sret_after_this", emitError)))
-      return failure();
     return ArgClassification::getIgnore();
   }
 
   if (kind == "expand") {
-    if (failed(rejectKeyForKind(argDict, kind, "inreg", emitError)) ||
-        failed(rejectKeyForKind(argDict, kind, "sret_after_this", emitError)))
-      return failure();
     ArgClassification c;
     c.kind = ArgKind::Expand;
     return c;
