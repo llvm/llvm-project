@@ -61,6 +61,13 @@ public:
     return builtin_types.Get(kind);
   }
 
+  /// Return the builtin kind for a \p bit_size wide value of \p encoding.
+  std::optional<BuiltinKind>
+  GetBuiltinKindForEncodingAndBitSize(lldb::Encoding encoding,
+                                      size_t bit_size) const {
+    return builtin_types.KindForEncodingAndBitSize(encoding, bit_size);
+  }
+
   /// The canonical builtin type whose spelling is \p name (e.g. "unsigned
   /// long"), or std::nullopt if no builtin is spelled that way.
   std::optional<BuiltinType *> GetBuiltinTypeByName(llvm::StringRef name) {

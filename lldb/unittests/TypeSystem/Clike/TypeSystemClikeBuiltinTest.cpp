@@ -58,3 +58,27 @@ TEST_F(TypeSystemClikeBuiltinTest, Classification) {
   EXPECT_TRUE(ts->SupportsLanguage(lldb::eLanguageTypeC99));
   EXPECT_FALSE(ts->SupportsLanguage(lldb::eLanguageTypeSwift));
 }
+
+TEST_F(TypeSystemClikeBuiltinTest, GetBasicTypeFromAST) {
+  CompilerType ulong = ts->GetBasicTypeFromAST(lldb::eBasicTypeUnsignedLong);
+  EXPECT_EQ(ulong.GetTypeName(), "unsigned long");
+  EXPECT_EQ(ulong.GetBasicTypeEnumeration(), lldb::eBasicTypeUnsignedLong);
+  EXPECT_FALSE(ts->GetBasicTypeFromAST(lldb::eBasicTypeInvalid));
+}
+
+TEST_F(TypeSystemClikeBuiltinTest, GetBuiltinTypeByName) {
+  EXPECT_EQ(ts->GetBuiltinTypeByName("unsigned short").GetTypeName(),
+            "unsigned short");
+  EXPECT_FALSE(ts->GetBuiltinTypeByName("not_a_builtin"));
+}
+
+TEST_F(TypeSystemClikeBuiltinTest, GetBuiltinTypeForEncodingAndBitSize) {
+  CompilerType i32 =
+      ts->GetBuiltinTypeForEncodingAndBitSize(lldb::eEncodingSint, 32);
+  EXPECT_EQ(i32.GetTypeName(), "int");
+  CompilerType f64 =
+      ts->GetBuiltinTypeForEncodingAndBitSize(lldb::eEncodingIEEE754, 64);
+  EXPECT_EQ(f64.GetTypeName(), "double");
+  EXPECT_FALSE(
+      ts->GetBuiltinTypeForEncodingAndBitSize(lldb::eEncodingIEEE754, 24));
+}

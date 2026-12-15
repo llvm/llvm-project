@@ -506,6 +506,13 @@ TypeSystemClike::GetTypeBitAlign(lldb::opaque_compiler_type_t type,
   return t ? t->GetAlignmentInBits() : std::nullopt;
 }
 
+CompilerType TypeSystemClike::GetBuiltinTypeByName(llvm::StringRef name) {
+  if (std::optional<clike::BuiltinType *> bt =
+          m_context.GetBuiltinTypeByName(name))
+    return GetCompilerType(*bt);
+  return CompilerType();
+}
+
 CompilerType TypeSystemClike::GetBasicTypeFromAST(lldb::BasicType basic_type) {
   std::optional<clike::BuiltinKind> kind =
       clike::KnownBuiltinTypes::KindForBasicType(basic_type);
@@ -517,7 +524,11 @@ CompilerType TypeSystemClike::GetBasicTypeFromAST(lldb::BasicType basic_type) {
 CompilerType
 TypeSystemClike::GetBuiltinTypeForEncodingAndBitSize(lldb::Encoding encoding,
                                                      size_t bit_size) {
-  return CompilerType();
+  std::optional<clike::BuiltinKind> kind =
+      m_context.GetBuiltinKindForEncodingAndBitSize(encoding, bit_size);
+  if (!kind)
+    return CompilerType();
+  return GetCompilerType(m_context.GetBuiltinType(*kind));
 }
 
 bool TypeSystemClike::IsBeingDefined(lldb::opaque_compiler_type_t type) {
