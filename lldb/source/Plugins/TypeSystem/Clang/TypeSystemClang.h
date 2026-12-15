@@ -1189,7 +1189,7 @@ public:
 
   clang::ClassTemplateDecl *ParseClassTemplateDecl(
       clang::DeclContext *decl_ctx, OptionalClangModuleID owning_module,
-      const char *parent_name, int tag_decl_kind,
+      llvm::StringRef parent_name, int tag_decl_kind,
       const TypeSystemClang::TemplateParameterInfos &template_param_infos);
 
   clang::BlockDecl *CreateBlockDeclaration(clang::DeclContext *ctx,

@@ -3012,7 +3012,7 @@ static Error addSelfRelocations(LinkGraph &G) {
 namespace llvm::orc::run_program_sps_ci {
 struct RunProgram {
   static constexpr SymbolNameSpec Name =
-      SymbolNameSpec::c("__orc_rt_run_program_wrapper");
+      SymbolNameSpec::c("orc_rt_ci_sps_run_program");
   using SPSSig = int64_t(shared::SPSString, shared::SPSString,
                          shared::SPSSequence<shared::SPSString>);
 };
@@ -3051,7 +3051,7 @@ static Expected<ExecutorSymbolDef> getEntryPoint(Session &S) {
     else
       return EP.takeError();
     LLVM_DEBUG({
-      dbgs() << "(called via __orc_rt_run_program_wrapper at "
+      dbgs() << "(called via __orc_rt_ci_sps_run_program at "
              << formatv("{0:x16}", EntryPoint.getAddress()) << ")\n";
     });
   }

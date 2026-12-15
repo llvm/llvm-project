@@ -121,10 +121,6 @@ bool mlirTypeIsADynamicType(MlirType type) {
   return llvm::isa<mlir::DynamicType>(unwrap(type));
 }
 
-MlirTypeID mlirDynamicTypeGetTypeID() {
-  return wrap(mlir::DynamicType::getTypeID());
-}
-
 MlirType mlirDynamicTypeGet(MlirDynamicTypeDefinition typeDef,
                             MlirAttribute *attrs, intptr_t numAttrs) {
   llvm::SmallVector<mlir::Attribute> attributes;
@@ -171,10 +167,6 @@ mlirExtensibleDialectLookupAttrDefinition(MlirDialect dialect,
 
 bool mlirAttributeIsADynamicAttr(MlirAttribute attr) {
   return llvm::isa<mlir::DynamicAttr>(unwrap(attr));
-}
-
-MlirTypeID mlirDynamicAttrGetTypeID(void) {
-  return wrap(mlir::DynamicAttr::getTypeID());
 }
 
 MlirAttribute mlirDynamicAttrGet(MlirDynamicAttrDefinition attrDef,
