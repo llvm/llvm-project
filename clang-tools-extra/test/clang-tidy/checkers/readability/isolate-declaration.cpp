@@ -267,7 +267,7 @@ void complex_typedefs() {
   // CHECK-MESSAGES: [[@LINE-1]]:3: warning: multiple declarations in a single statement reduces readability
   // CHECK-FIXES: IntPtr intptr_array1[2];
   // CHECK-FIXES: IntPtr intptr_array2[4] = {nullptr, nullptr, nullptr, nullptr};
-
+  
   ArrayType arraytype1, arraytype2 = {1}, arraytype3;
   // CHECK-MESSAGES: [[@LINE-1]]:3: warning: multiple declarations in a single statement reduces readability
   // CHECK-FIXES: ArrayType arraytype1;
@@ -373,6 +373,32 @@ void complex_typedefs() {
   // CHECK-FIXES: const char *literal2 = "empty";
   // CHECK-FIXES: const char literal3[] = "three";
   // clang-format on
+}
+
+void coincide_decl(){
+  using SomeVar = int;
+  {
+    SomeVar SomeVar,OtherVar;
+    // CHECK-MESSAGES: [[@LINE-1]]:5: warning: multiple declarations in a single statement reduces readability
+    // CHECK-FIXES: SomeVar SomeVar,OtherVar;
+  }
+  {
+    TemplatedType<SomeVar> SomeVar,OtherVar;
+    // CHECK-MESSAGES: [[@LINE-1]]:5: warning: multiple declarations in a single statement reduces readability
+    // CHECK-FIXES: TemplatedType<SomeVar> SomeVar,OtherVar;
+  }
+  typedef int SomeOthVar;
+  {
+    SomeOthVar SomeOthVar,OtherVar;
+    // CHECK-MESSAGES: [[@LINE-1]]:5: warning: multiple declarations in a single statement reduces readability
+    // CHECK-FIXES: SomeOthVar SomeOthVar,OtherVar;
+  }
+  {
+    TemplatedType<SomeOthVar> SomeOthVar,OtherVar;
+    // CHECK-MESSAGES: [[@LINE-1]]:5: warning: multiple declarations in a single statement reduces readability
+    // CHECK-FIXES: TemplatedType<SomeOthVar> SomeOthVar,OtherVar;
+  }
+  // here we only emit warning no fixIt transformation occur to prevent buggy fixits.
 }
 
 void g() try {
