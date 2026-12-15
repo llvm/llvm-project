@@ -407,23 +407,24 @@ TEST(DependencyScanningWorkerFilesystem, ConcurrentSameFilenameDeduplicates) {
   DependencyScanningService Service({});
 
   constexpr unsigned NumWorkers = 16;
-  auto Results = runConcurrentWorkers<llvm::ErrorOr<EntryRef>>(
-      Service, TracingFS, NumWorkers, std::error_code{},
-      [&](DependencyScanningWorkerFilesystem &W, unsigned) {
-        return W.getOrCreateFileSystemEntry(TmpFile.path());
-      });
+  auto Results =
+      runConcurrentWorkers<llvm::ErrorOr<const CachedFileSystemEntry &>>(
+          Service, TracingFS, NumWorkers, std::error_code{},
+          [&](DependencyScanningWorkerFilesystem &W, unsigned) {
+            return W.getOrCreateFileSystemEntry(TmpFile.path());
+          });
 
   EXPECT_EQ(TracingFS->NumStatusCalls.load(), 1u);
   EXPECT_EQ(TracingFS->NumOpenFileForReadCalls.load(), 1u);
 
   // All workers must have observed the same underlying entry.
   ASSERT_TRUE(Results[0]);
-  llvm::sys::fs::UniqueID FirstUID = Results[0]->getStatus().getUniqueID();
-  const char *FirstContents = Results[0]->getContents().data();
+  llvm::sys::fs::UniqueID FirstUID = Results[0]->getUniqueID();
+  const char *FirstContents = Results[0]->getOriginalContents().data();
   for (unsigned I = 0; I < NumWorkers; ++I) {
     ASSERT_TRUE(Results[I]) << "worker " << I << " failed";
-    EXPECT_EQ(Results[I]->getStatus().getUniqueID(), FirstUID);
-    EXPECT_EQ(Results[I]->getContents().data(), FirstContents);
+    EXPECT_EQ(Results[I]->getUniqueID(), FirstUID);
+    EXPECT_EQ(Results[I]->getOriginalContents().data(), FirstContents);
   }
 }
 
@@ -447,13 +448,14 @@ TEST(DependencyScanningWorkerFilesystem,
   DependencyScanningService Service({});
 
   constexpr unsigned NumWorkers = 16;
-  auto Results = runConcurrentWorkers<llvm::ErrorOr<EntryRef>>(
-      Service, TracingFS, NumWorkers, std::error_code{},
-      [&](DependencyScanningWorkerFilesystem &W, unsigned I) {
-        llvm::StringRef Path = (I % 2 == 0) ? llvm::StringRef(RealPath)
-                                            : llvm::StringRef(AliasPath);
-        return W.getOrCreateFileSystemEntry(Path);
-      });
+  auto Results =
+      runConcurrentWorkers<llvm::ErrorOr<const CachedFileSystemEntry &>>(
+          Service, TracingFS, NumWorkers, std::error_code{},
+          [&](DependencyScanningWorkerFilesystem &W, unsigned I) {
+            llvm::StringRef Path = (I % 2 == 0) ? llvm::StringRef(RealPath)
+                                                : llvm::StringRef(AliasPath);
+            return W.getOrCreateFileSystemEntry(Path);
+          });
 
   // Each filename's slot dedupes its own stats; with two filenames we expect
   // at most two stats. The UID slot then collapses the actual reads.
@@ -461,10 +463,10 @@ TEST(DependencyScanningWorkerFilesystem,
   EXPECT_EQ(TracingFS->NumOpenFileForReadCalls.load(), 1u);
 
   ASSERT_TRUE(Results[0]);
-  llvm::sys::fs::UniqueID FirstUID = Results[0]->getStatus().getUniqueID();
+  llvm::sys::fs::UniqueID FirstUID = Results[0]->getUniqueID();
   for (unsigned I = 0; I < NumWorkers; ++I) {
     ASSERT_TRUE(Results[I]) << "worker " << I << " failed";
-    EXPECT_EQ(Results[I]->getStatus().getUniqueID(), FirstUID);
+    EXPECT_EQ(Results[I]->getUniqueID(), FirstUID);
   }
 }
 #endif // !_WIN32
