@@ -441,8 +441,8 @@ public:
   /// Device global variable entries info.
   class OffloadEntryInfoDeviceGlobalVar final : public OffloadEntryInfo {
     /// Type of the global variable.
-    int64_t VarSize;
-    GlobalValue::LinkageTypes Linkage;
+    int64_t VarSize = 0;
+    GlobalValue::LinkageTypes Linkage = GlobalValue::ExternalLinkage;
     const std::string VarName;
 
   public:
@@ -540,9 +540,7 @@ public:
   /// not have an effect on \p M (see initialize)
   OpenMPIRBuilder(Module &M)
       : M(M), Builder(M), OffloadInfoManager(this), T(M.getTargetTriple()),
-        IsFinalized(false) {
-    Builder.disableGEPCanonicalization();
-  }
+        IsFinalized(false) {}
   LLVM_ABI ~OpenMPIRBuilder();
 
   class AtomicInfo : public llvm::AtomicInfo {
@@ -2064,11 +2062,17 @@ private:
   /// \param ReductionInfos Array type containing the ReductionOps.
   /// \param ScanRedInfo    Pointer to the ScanInfo objected created using
   ///                       `ScanInfoInitialize`.
+  /// \param NoWait         Whether the enclosing worksharing construct has a
+  ///                       `nowait` clause. The barrier that keeps the shared
+  ///                       scan buffer alive until every thread has finished
+  ///                       reading it is always emitted; only the
+  ///                       end-of-construct barrier after the masked region is
+  ///                       skipped when \p NoWait is set.
   ///
   /// \return error if any produced, else return success.
   Error emitScanBasedDirectiveFinalsIR(
       ArrayRef<llvm::OpenMPIRBuilder::ReductionInfo> ReductionInfos,
-      ScanInfo *ScanInfo);
+      ScanInfo *ScanInfo, bool NoWait = false);
 
   /// This function emits a helper that gathers Reduce lists from the first
   /// lane of every active warp to lanes in the first warp.
@@ -3404,12 +3408,16 @@ public:
   /// \param ReductionInfos Array type containing the ReductionOps.
   /// \param ScanRedInfo    Pointer to the ScanInfo objected created using
   ///                       `ScanInfoInitialize`.
+  /// \param NoWait         Whether the enclosing worksharing construct has a
+  ///                       `nowait` clause. Only the end-of-construct barrier
+  ///                       emitted after freeing the shared scan buffer is
+  ///                       elided; barriers required for correctness are kept.
   ///
   /// \returns The insertion position *after* the masked.
   LLVM_ABI InsertPointOrErrorTy emitScanReduction(
       const LocationDescription &Loc,
       ArrayRef<llvm::OpenMPIRBuilder::ReductionInfo> ReductionInfos,
-      ScanInfo *ScanRedInfo);
+      ScanInfo *ScanRedInfo, bool NoWait = false);
 
   /// This directive split and directs the control flow to input phase
   ///  blocks or scan phase blocks based on 1. whether input loop or scan loop
@@ -4204,6 +4212,11 @@ public:
     Type *ElemTy = nullptr;
     bool IsSigned = false;
     bool IsVolatile = false;
+    /// Alignment of the memory \p Var points to. Only createAtomicCompare
+    /// uses it so far. When unset, IRBuilder defaults a load or store to the
+    /// ABI alignment of the accessed IR type, and a cmpxchg or atomicrmw to
+    /// that type's store size.
+    MaybeAlign Alignment = std::nullopt;
   };
 
   /// Emit atomic Read for : V = X --- Only Scalar data types.

@@ -1373,6 +1373,14 @@ std::optional<std::int64_t> fir::ArrayCoorOp::getViewOffset(mlir::OpResult) {
   return std::nullopt;
 }
 
+mlir::Speculation::Speculatability fir::ArrayCoorOp::getSpeculatability() {
+  const mlir::Type refTy = getMemref().getType();
+  if (fir::isa_ref_type(refTy))
+    return mlir::Speculation::Speculatable;
+  return mayBeAbsentBox(getMemref()) ? mlir::Speculation::NotSpeculatable
+                                     : mlir::Speculation::Speculatable;
+}
+
 //===----------------------------------------------------------------------===//
 // BoxAddrOp
 //===----------------------------------------------------------------------===//

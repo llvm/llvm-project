@@ -990,6 +990,10 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
       getActionDefinitionsBuilder({G_FSIN, G_FCOS}).customFor({F32, F64});
   auto &FDIVActions = getActionDefinitionsBuilder(G_FDIV).customFor({F32, F64});
 
+  // There is no sincos instruction; always split it into separate sin and cos,
+  // which are then legalized by the rules for G_FSIN/G_FCOS above.
+  getActionDefinitionsBuilder(G_FSINCOS).scalarize(0).lower();
+
   if (ST.has16BitInsts()) {
     if (ST.hasVOP3PInsts()) {
       FPOpActions.legalFor({F16, V2F16});
@@ -8818,6 +8822,8 @@ bool AMDGPULegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
         MI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_FLAT_ID);
   case Intrinsic::amdgcn_wave_id:
     return legalizeArchitectedSGPRRead(MI, B, AMDGPU::TTMP8, 25, 5);
+  case Intrinsic::amdgcn_dispatch_index:
+    return legalizeArchitectedSGPRRead(MI, B, AMDGPU::TTMP8, 0, 25);
   case Intrinsic::amdgcn_lds_kernel_id:
     return legalizePreloadedArgIntrin(MI, MRI, B,
                                       AMDGPUFunctionArgInfo::LDS_KERNEL_ID);

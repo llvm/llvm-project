@@ -9,6 +9,7 @@
 #include "llvm/IR/Metadata.h"
 #include "../lib/IR/LLVMContextImpl.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DIBuilder.h"
@@ -19,6 +20,7 @@
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/ModuleSlotTracker.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/IR/Type.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/Support/CommandLine.h"
@@ -1456,9 +1458,10 @@ TEST_F(DILocationTest, Merge) {
     // If PickMergedSourceLocation is enabled, when one source location is null
     // we should return the valid location.
     const char *Pick[] = {"prog", "-pick-merged-source-locations"};
-    ASSERT_TRUE(cl::parseCommandLineOptions(Context.getLibraryOptions(), Pick,
-                                            "", &nulls()));
-    auto *A = DILocation::get(Context, 2, 7, N);
+    cl::LibraryOptionsContext Options;
+    ASSERT_TRUE(cl::parseCommandLineOptions(Options, Pick, "", &nulls()));
+    LLVMContext PickMergedContext(&Options);
+    auto *A = DILocation::get(PickMergedContext, 2, 7, N);
     auto *M1 = DILocation::getMergedLocation(A, nullptr);
     ASSERT_NE(nullptr, M1);
     EXPECT_EQ(2u, M1->getLine());
@@ -1470,9 +1473,6 @@ TEST_F(DILocationTest, Merge) {
     EXPECT_EQ(2u, M2->getLine());
     EXPECT_EQ(7u, M2->getColumn());
     EXPECT_EQ(N, M2->getScope());
-    const char *NoPick[] = {"prog", "-pick-merged-source-locations=false"};
-    ASSERT_TRUE(cl::parseCommandLineOptions(Context.getLibraryOptions(), NoPick,
-                                            "", &nulls()));
   }
 
 #define EXPECT_ATOM(Loc, Group, Rank)                                          \
@@ -5609,6 +5609,25 @@ TEST_F(FunctionAttachmentTest, EntryCount) {
   auto Count = F->getEntryCount();
   EXPECT_TRUE(Count.has_value());
   EXPECT_EQ(12304u, *Count);
+}
+
+TEST_F(FunctionAttachmentTest, SelfImportHintsUnchanged) {
+  Function *F = getFunction("foo");
+  mergeSampleProfileImports(*F, *F);
+  EXPECT_EQ(nullptr, F->getMetadata(LLVMContext::MD_prof));
+
+  DenseSet<GlobalValue::GUID> Imports = {101, 102};
+  for (uint64_t Count : {uint64_t(0), uint64_t(17), uint64_t(-1)}) {
+    F->setEntryCount(Count, &Imports);
+    MDNode *Before = F->getMetadata(LLVMContext::MD_prof);
+    auto BeforeCount = F->getEntryCount();
+
+    mergeSampleProfileImports(*F, *F);
+
+    EXPECT_EQ(Before, F->getMetadata(LLVMContext::MD_prof));
+    EXPECT_EQ(BeforeCount, F->getEntryCount());
+    EXPECT_EQ(Imports, F->getImportGUIDs());
+  }
 }
 
 TEST_F(FunctionAttachmentTest, SubprogramAttachment) {

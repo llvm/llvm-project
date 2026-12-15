@@ -3300,24 +3300,25 @@ readPubNamesAndTypes(Ctx &ctx, const LLDDwarfObj<ELFT> &obj,
   for (const LLDDWARFSection *pub : {&pubNames, &pubTypes}) {
     DWARFDataExtractor data(obj, *pub, ELFT::Endianness == endianness::little,
                             ELFT::Is64Bits ? 8 : 4);
-    DWARFDebugPubTable table;
-    table.extract(data, /*GnuStyle=*/true, [&](Error e) {
-      Warn(ctx) << pub->sec << ": " << std::move(e);
-    });
-    for (const DWARFDebugPubTable::Set &set : table.getData()) {
-      // The value written into the constant pool is kind << 24 | cuIndex. As we
-      // don't know how many compilation units precede this object to compute
-      // cuIndex, we compute (kind << 24 | cuIndexInThisObject) instead, and add
-      // the number of preceding compilation units later.
-      uint32_t i = llvm::partition_point(cus,
-                                         [&](GdbIndexSection::CuEntry cu) {
-                                           return cu.cuOffset < set.Offset;
-                                         }) -
-                   cus.begin();
-      for (const DWARFDebugPubTable::Entry &ent : set.Entries)
-        ret.push_back({{ent.Name, computeGdbHash(ent.Name)},
-                       (ent.Descriptor.toBits() << 24) | i});
-    }
+    // The value written into the constant pool is kind << 24 | cuIndex. As we
+    // don't know how many compilation units precede this object to compute
+    // cuIndex, we compute (kind << 24 | cuIndexInThisObject) instead, and add
+    // the number of preceding compilation units later.
+    uint32_t i = 0;
+    DWARFDebugPubTable::parse(
+        data, /*GnuStyle=*/true,
+        [&](const DWARFDebugPubTable::SetHeader &set) {
+          i = llvm::partition_point(cus,
+                                    [&](GdbIndexSection::CuEntry cu) {
+                                      return cu.cuOffset < set.Offset;
+                                    }) -
+              cus.begin();
+        },
+        [&](const DWARFDebugPubTable::Entry &ent) {
+          ret.push_back({{ent.Name, computeGdbHash(ent.Name)},
+                         uint32_t(ent.Descriptor.toBits()) << 24 | i});
+        },
+        [&](Error e) { Warn(ctx) << pub->sec << ": " << std::move(e); });
   }
   return ret;
 }
