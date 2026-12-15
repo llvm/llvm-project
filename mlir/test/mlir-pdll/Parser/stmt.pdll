@@ -204,3 +204,135 @@ Pattern {
     replace root with op<my_dialect.foo>;
   };
 }
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// TakeRegionStmt
+//===----------------------------------------------------------------------===//
+
+// CHECK: Module
+// CHECK: `-TakeRegionStmt
+// CHECK:   |-DeclRefExpr {{.*}} Type<Region>
+// CHECK:   | `-VariableDecl {{.*}} Name<region> Type<Region>
+// CHECK:   `-DeclRefExpr {{.*}} Type<Op>
+// CHECK:     `-VariableDecl {{.*}} Name<root> Type<Op>
+Constraint GetRegion(op: Op) -> Region;
+Pattern {
+  let root: Op;
+  let region = GetRegion(root);
+  rewrite root with {
+    take_region region before root;
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// MoveBlockStmt
+//===----------------------------------------------------------------------===//
+
+// CHECK: Module
+// CHECK: `-MoveBlockStmt
+// CHECK:   |-DeclRefExpr {{.*}} Type<Block>
+// CHECK:   | `-VariableDecl {{.*}} Name<block> Type<Block>
+// CHECK:   `-DeclRefExpr {{.*}} Type<Region>
+// CHECK:     `-VariableDecl {{.*}} Name<region> Type<Region>
+Constraint GetRegion(op: Op) -> Region;
+Constraint GetBlock(op: Op) -> Block;
+Pattern {
+  let root: Op;
+  let block = GetBlock(root);
+  let region = GetRegion(root);
+  rewrite root with {
+    move_block block before region;
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// TakeRegionStmt
+//===----------------------------------------------------------------------===//
+
+// CHECK: Module
+// CHECK: `-TakeRegionStmt
+// CHECK:   |-DeclRefExpr {{.*}} Type<Op>
+// CHECK:   `-DeclRefExpr {{.*}} Type<Op>
+Pattern {
+  rewrite root: Op with {
+    let dest: Op;
+    take_region root before dest;
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// MoveBlockStmt
+//===----------------------------------------------------------------------===//
+
+// CHECK: Module
+// CHECK: `-MoveBlockStmt
+// CHECK:   |-DeclRefExpr {{.*}} Type<Op>
+// CHECK:   `-DeclRefExpr {{.*}} Type<Op>
+Pattern {
+  rewrite root: Op with {
+    let dest: Op;
+    move_block root before dest;
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// Contextual keywords
+//===----------------------------------------------------------------------===//
+
+// `take_region`, `move_block`, and `before` may be used as names.
+// CHECK: Module
+// CHECK: |-UserConstraintDecl {{.*}} Name<take_region>
+// CHECK: `-PatternDecl
+// CHECK:   |-LetStmt
+// CHECK:   | `-VariableDecl {{.*}} Name<move_block>
+// CHECK:   |-LetStmt
+// CHECK:   | `-VariableDecl {{.*}} Name<before>
+// CHECK:   |-CallExpr
+// CHECK:   `-RewriteStmt
+// CHECK:       `-TakeRegionStmt
+Constraint take_region(op: Op);
+Pattern {
+  let move_block = op<test.op> {take_region = attr<"1">} {};
+  let before = op<test.before>;
+  take_region(move_block);
+  rewrite before with {
+    take_region move_block before before;
+  };
+}
+
+// -----
+
+// `_` starting an inline variable expression after a contextual keyword.
+// CHECK: Module
+// CHECK: `-PatternDecl
+// CHECK:   `-RewriteStmt
+// CHECK:     `-CompoundStmt
+// CHECK:       `-TakeRegionStmt
+Pattern {
+  rewrite root: Op with {
+    take_region _: Op before root;
+  };
+}
+
+// -----
+
+// `Rewrite` lambda bodies accept `take_region` and `move_block`.
+// CHECK: Module
+// CHECK: |-UserRewriteDecl {{.*}} Name<MoveIt>
+// CHECK: | `-CompoundStmt
+// CHECK: |   `-TakeRegionStmt
+// CHECK: `-UserRewriteDecl {{.*}} Name<MoveBlk>
+// CHECK:   `-CompoundStmt
+// CHECK:     `-MoveBlockStmt
+Rewrite MoveIt(s: Op, d: Op) => take_region s before d;
+Rewrite MoveBlk(s: Block, d: Block) => move_block s before d;

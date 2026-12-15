@@ -41,7 +41,7 @@ Rewrite Foo() -> Attr => op<my_dialect.foo>;
 
 // -----
 
-// CHECK: expected `Rewrite` lambda body to contain a single expression or an operation rewrite statement; such as `erase`, `replace`, or `rewrite`
+// CHECK: expected `Rewrite` lambda body to contain a single expression or a rewrite statement, such as `erase`, `replace`, `rewrite`, `take_region`, or `move_block`
 Rewrite Foo() => let foo = op<my_dialect.foo>;
 
 // -----
