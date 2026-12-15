@@ -7740,29 +7740,19 @@ struct AMDGPUUnsafeFPAtomicsUpgradeVisitor
 };
 } // namespace
 
-AttributeSet llvm::UpgradeRetOnlyCaptures(LLVMContext &C,
-                                          AttributeSet ParamAttrs,
-                                          Type *RetTy) {
-  if (RetTy->isPointerTy())
-    return ParamAttrs;
-  // Nothing is returned, so nothing can be captured through the return value.
-  if (RetTy->isVoidTy())
-    return AttributeFuncs::dropRetOnlyCaptureComponents(C, ParamAttrs, RetTy);
+// Older versions of LLVM could leave `captures(ret: ...)` on a parameter of a
+// function or call site that does not return a pointer.
+static bool hasRetOnlyCaptures(AttributeSet Attrs) {
+  CaptureInfo CI = Attrs.getCaptureInfo();
+  return capturesAnything(CI.getRetComponents() & ~CI.getOtherComponents());
+}
 
-  // A non-pointer return can still carry the pointer (e.g. via insertvalue or
-  // ptrtoint), so return-only components cannot be dropped. Fold them into the
-  // other components instead, which only widens the attribute.
-  CaptureInfo CI = ParamAttrs.getCaptureInfo();
-  if (capturesNothing(CI.getRetComponents() & ~CI.getOtherComponents()))
-    return ParamAttrs;
-  CaptureComponents CC = CI.getOtherComponents() | CI.getRetComponents();
-  AttrBuilder B(C, ParamAttrs);
-  // captures(address, provenance) is the default; drop the attribute entirely.
-  if (CC == CaptureComponents::All)
-    B.removeAttribute(Attribute::Captures);
-  else
-    B.addCapturesAttr(CaptureInfo(CC));
-  return AttributeSet::get(C, B);
+void llvm::UpgradeRetOnlyCaptures(CallBase &CB) {
+  if (CB.getFunctionType()->getReturnType()->isPointerTy())
+    return;
+  for (unsigned ArgNo = 0, E = CB.arg_size(); ArgNo != E; ++ArgNo)
+    if (hasRetOnlyCaptures(CB.getParamAttributes(ArgNo)))
+      CB.removeParamAttr(ArgNo, Attribute::Captures);
 }
 
 void llvm::UpgradeFunctionAttributes(Function &F) {
@@ -7780,21 +7770,10 @@ void llvm::UpgradeFunctionAttributes(Function &F) {
     Arg.removeAttrs(
         AttributeFuncs::typeIncompatible(Arg.getType(), Arg.getAttributes()));
 
-  // Older versions of LLVM could leave `captures(ret: ...)` on a parameter of
-  // a function that does not return a pointer.
-  if (!F.getReturnType()->isPointerTy() &&
-      F.getAttributes().hasAttrSomewhere(Attribute::Captures)) {
-    LLVMContext &Ctx = F.getContext();
-    for (unsigned ArgNo = 0, E = F.arg_size(); ArgNo != E; ++ArgNo) {
-      AttributeList AL = F.getAttributes();
-      AttributeSet ParamAttrs = AL.getParamAttrs(ArgNo);
-      AttributeSet NewAttrs =
-          UpgradeRetOnlyCaptures(Ctx, ParamAttrs, F.getReturnType());
-      if (NewAttrs != ParamAttrs)
-        F.setAttributes(AL.setAttributesAtIndex(
-            Ctx, AttributeList::FirstArgIndex + ArgNo, NewAttrs));
-    }
-  }
+  if (!F.getReturnType()->isPointerTy())
+    for (Argument &Arg : F.args())
+      if (hasRetOnlyCaptures(Arg.getAttributes()))
+        Arg.removeAttr(Attribute::Captures);
 
   bool AddingAttrs = false, RemovingAttrs = false;
   AttrBuilder AttrsToAdd(F.getContext());

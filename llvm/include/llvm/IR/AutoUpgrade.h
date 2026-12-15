@@ -20,13 +20,11 @@
 
 namespace llvm {
   class AttrBuilder;
-  class AttributeSet;
   class CallBase;
   class Constant;
   class Function;
   class Instruction;
   class GlobalVariable;
-  class LLVMContext;
   class MDNode;
   class Module;
   class StringRef;
@@ -89,11 +87,9 @@ namespace llvm {
   /// Correct any IR that is relying on old function attribute behavior.
   LLVM_ABI void UpgradeFunctionAttributes(Function &F);
 
-  /// Upgrade `captures(ret: ...)` in \p ParamAttrs for a non-pointer \p RetTy:
-  /// drop return-only components if void, else fold them into other captures.
-  LLVM_ABI AttributeSet UpgradeRetOnlyCaptures(LLVMContext &C,
-                                               AttributeSet ParamAttrs,
-                                               Type *RetTy);
+  /// Drop `captures` from the arguments of \p CB if it has return-only
+  /// components but \p CB does not return a pointer.
+  LLVM_ABI void UpgradeRetOnlyCaptures(CallBase &CB);
 
   /// If the given TBAA tag uses the scalar TBAA format, create a new node
   /// corresponding to the upgrade to the struct-path aware TBAA format.
