@@ -106,7 +106,7 @@ CompilerType ValueObjectVariable::GetCompilerTypeImpl() {
 std::string ValueObjectVariable::GetTypeName() {
   Type *var_type = m_variable_sp->GetType();
   if (var_type)
-    return var_type->GetName().GetString();
+    return var_type->GetName();
   return {};
 }
 
@@ -120,7 +120,7 @@ std::string ValueObjectVariable::GetDisplayTypeName() {
 std::string ValueObjectVariable::GetQualifiedTypeName() {
   Type *var_type = m_variable_sp->GetType();
   if (var_type)
-    return var_type->GetQualifiedName().GetString();
+    return var_type->GetQualifiedName();
   return {};
 }
 

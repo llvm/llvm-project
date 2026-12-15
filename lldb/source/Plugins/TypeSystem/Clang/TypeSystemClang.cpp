@@ -8881,11 +8881,12 @@ void TypeSystemClang::DumpFromSymbolFile(Stream &s,
   for (size_t i = 0; i < ntypes; ++i) {
     TypeSP type = type_list.GetTypeAtIndex(i);
 
+    std::string type_name = type->GetName();
     if (!symbol_name.empty())
-      if (symbol_name != type->GetName().GetStringRef())
+      if (symbol_name != type_name)
         continue;
 
-    s << type->GetName() << "\n";
+    s << type_name << "\n";
 
     CompilerType full_type = type->GetFullCompilerType();
     if (clang::TagDecl *tag_decl = GetAsTagDecl(full_type)) {
@@ -9308,7 +9309,7 @@ void TypeSystemClang::DumpTypeName(const CompilerType &type) {
 
 clang::ClassTemplateDecl *TypeSystemClang::ParseClassTemplateDecl(
     clang::DeclContext *decl_ctx, OptionalClangModuleID owning_module,
-    const char *parent_name, int tag_decl_kind,
+    llvm::StringRef parent_name, int tag_decl_kind,
     const TypeSystemClang::TemplateParameterInfos &template_param_infos) {
   if (template_param_infos.IsValid()) {
     std::string template_basename(parent_name);
