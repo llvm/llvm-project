@@ -885,3 +885,48 @@ declare <4 x i32> @llvm.smin.v4i32(<4 x i32>, <4 x i32>)
 declare <4 x i32> @llvm.smax.v4i32(<4 x i32>, <4 x i32>)
 declare <16 x i8> @llvm.wasm.narrow.signed.v16i8.v8i16(<8 x i16>, <8 x i16>)
 declare <8 x i16> @llvm.wasm.narrow.signed.v8i16.v4i32(<4 x i32>, <4 x i32>)
+
+; Sixteen arithmetic shift bits are enough to sign-extend an i16 result;
+; fifteen leave one bit that needs an unsigned narrow and mask.
+define <8 x i16> @trunc_ashr_i32_i16_exact(<8 x i32> %a, ptr %out) {
+; CHECK-LABEL: trunc_ashr_i32_i16_exact:
+; CHECK-NOT: v128.and
+; CHECK: i16x8.narrow_i32x4_s
+  %shifted = ashr <8 x i32> %a, splat (i32 16)
+  store <8 x i32> %shifted, ptr %out
+  %result = trunc <8 x i32> %shifted to <8 x i16>
+  ret <8 x i16> %result
+}
+
+define <8 x i16> @trunc_ashr_i32_i16_below(<8 x i32> %a, ptr %out) {
+; CHECK-LABEL: trunc_ashr_i32_i16_below:
+; CHECK: v128.and
+; CHECK: i16x8.narrow_i32x4_u
+  %shifted = ashr <8 x i32> %a, splat (i32 15)
+  store <8 x i32> %shifted, ptr %out
+  %result = trunc <8 x i32> %shifted to <8 x i16>
+  ret <8 x i16> %result
+}
+
+; Exercise signed narrowing from a 256-bit i64 vector through v4i32.
+define <4 x i16> @trunc_ashr_i64_i16(<4 x i64> %a, ptr %out) {
+; CHECK-LABEL: trunc_ashr_i64_i16:
+; CHECK-NOT: v128.and
+; CHECK: i16x8.narrow_i32x4_s
+  %shifted = ashr <4 x i64> %a, splat (i64 48)
+  store <4 x i64> %shifted, ptr %out
+  %result = trunc <4 x i64> %shifted to <4 x i16>
+  ret <4 x i16> %result
+}
+
+; Bounds inside the signed i8 range must remain before a signed narrow.
+define <16 x i8> @narrow_s_stricter_bounds(<8 x i16> %a, <8 x i16> %b) {
+; CHECK-LABEL: narrow_s_stricter_bounds:
+; CHECK: i16x8.min_s
+; CHECK: i16x8.max_s
+; CHECK: i8x16.narrow_i16x8_s
+  %upper = call <8 x i16> @llvm.smin.v8i16(<8 x i16> %a, <8 x i16> splat (i16 126))
+  %lower = call <8 x i16> @llvm.smax.v8i16(<8 x i16> %b, <8 x i16> splat (i16 -127))
+  %result = call <16 x i8> @llvm.wasm.narrow.signed.v16i8.v8i16(<8 x i16> %upper, <8 x i16> %lower)
+  ret <16 x i8> %result
+}
