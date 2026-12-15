@@ -29,7 +29,7 @@ define internal void @leaf_hivgpr(ptr addrspace(1) %p) #1 {
   ret void
 }
 
-attributes #1 = { "amdgpu-agpr-alloc"="0" }
+attributes #1 = { "amdgpu-agpr-alloc"="0,16" }
 
 ; CHECK-LABEL: k_indirect:
 ; CHECK: .amdhsa_accum_offset 112
@@ -40,8 +40,6 @@ attributes #1 = { "amdgpu-agpr-alloc"="0" }
 define amdgpu_kernel void @k_indirect(ptr %fp, ptr addrspace(1) %p) #2 {
   %is.agpr16 = icmp eq ptr %fp, @leaf_agpr16
   br i1 %is.agpr16, label %call.agpr16, label %call.hivgpr
-
-attributes #2 = { "amdgpu-agpr-alloc"="16" "amdgpu-waves-per-eu"="4,4" }
 
 call.agpr16:
   call void @leaf_agpr16(ptr addrspace(1) %p)
@@ -55,5 +53,5 @@ exit:
   ret void
 }
 
-
+attributes #2 = { "amdgpu-agpr-alloc"="16" }
 
