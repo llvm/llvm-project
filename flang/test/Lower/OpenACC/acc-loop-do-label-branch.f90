@@ -175,76 +175,19 @@ subroutine internal_and_external_label(a, n)
   !$acc end serial
 end subroutine
 
-! The same rules apply to the DO of a combined construct. A branch from inside
-! the loop restarts it.
-! CHECK-LABEL: func.func @_QPcombined_internal(
-! CHECK:         acc.serial combined(loop)
-! CHECK:           acc.loop combined(serial)
-! CHECK:             cf.br ^[[HEAD:bb[0-9]+]]
-! CHECK:           ^[[HEAD]]:{{.*}}2 preds
-! CHECK:             cf.br ^[[HEAD]]
-subroutine combined_internal(a, n)
-  integer :: a(4), i, n
-  !$acc serial loop seq copy(a, n)
-10 do i = 1, 4
-    a(i) = a(i) + i
-    if (i == 3 .and. n == 0) then
-      n = 1
-      goto 10
-    end if
-  end do
-end subroutine
-
-! A branch from before a combined construct to the label of its DO statement
-! enters the construct. (This branches into a compute construct, which OpenACC
-! does not allow, but it must not crash the compiler.)
-! CHECK-LABEL: func.func @_QPcombined_external(
-! CHECK:         cf.cond_br %{{.*}}, ^[[SKIP:bb[0-9]+]], ^[[ASSIGN:bb[0-9]+]]
-! CHECK:         ^[[SKIP]]:
-! CHECK-NEXT:      cf.br ^[[ENTRY:bb[0-9]+]]
-! CHECK:         ^[[ASSIGN]]:
-! CHECK:           cf.br ^[[ENTRY]]
-! CHECK:         ^[[ENTRY]]:
-! CHECK:           acc.parallel combined(loop)
-subroutine combined_external(a, k)
-  integer :: a(4), i, k
-  if (k > 0) goto 10
-  a(1) = 5
-  !$acc parallel loop copy(a)
-10 do i = 1, 4
-    a(i) = a(i) + i
-  end do
-end subroutine
-
-! An assigned GOTO whose ASSIGNed label is the label of an `!$acc loop` DO
-! statement dispatches to the loop construct, as the other branch forms do.
-! CHECK-LABEL: func.func @_QPassigned_goto(
-! CHECK:         acc.serial
-! CHECK:           fir.select %{{.*}} : i32 [10, ^[[LOOP:bb[0-9]+]], unit, ^[[ERR:bb[0-9]+]]]
-! CHECK:         ^[[ERR]]:
-! CHECK:           fir.call @_FortranAReportFatalUserError
-! CHECK:         ^[[LOOP]]:
-! CHECK:           acc.loop
-subroutine assigned_goto(a)
-  integer :: a(4), i, target_label
-  !$acc serial copy(a)
-  assign 10 to target_label
-  goto target_label
-  a(1) = 5
-  !$acc loop seq
-10 do i = 1, 4
-    a(i) = a(i) + i
-  end do
-  !$acc end serial
-end subroutine
-
 ! An arithmetic IF whose zero branch is the label of an `!$acc loop` DO
-! statement enters the loop construct for a zero value.
+! statement enters the loop construct for a zero value. The negative and
+! positive branches both reach the assignment.
 ! CHECK-LABEL: func.func @_QParithmetic_if(
 ! CHECK:         acc.serial
-! CHECK:           cf.cond_br
-! CHECK:           cf.cond_br
-! CHECK:         acc.loop
+! CHECK:           cf.cond_br %{{.*}}, ^[[ASSIGN:bb[0-9]+]], ^[[SECOND:bb[0-9]+]]
+! CHECK:         ^[[SECOND]]:
+! CHECK:           cf.cond_br %{{.*}}, ^[[ASSIGN]], ^[[LOOP:bb[0-9]+]]
+! CHECK:         ^[[ASSIGN]]:
+! CHECK:           hlfir.assign
+! CHECK-NEXT:      cf.br ^[[LOOP]]
+! CHECK:         ^[[LOOP]]:
+! CHECK:           acc.loop
 subroutine arithmetic_if(a, k)
   integer :: a(4), i, k
   !$acc serial copy(a) copyin(k)
@@ -255,4 +198,50 @@ subroutine arithmetic_if(a, k)
     a(i) = a(i) + i
   end do
   !$acc end serial
+end subroutine
+
+! The err=, end= and eor= branches of an I/O statement reach the loop
+! construct, and normal completion reaches the assignment. (This only checks
+! the lowering; it is not meant to be executed on a device.)
+! CHECK-LABEL: func.func @_QPio_specifiers(
+! CHECK:         acc.serial
+! CHECK:           fir.select %{{.*}} : index [-2, ^[[LOOP:bb[0-9]+]], -1, ^[[LOOP]], 0, ^[[ASSIGN:bb[0-9]+]], unit, ^[[LOOP]]]
+! CHECK:         ^[[ASSIGN]]:
+! CHECK:           hlfir.assign
+! CHECK-NEXT:      cf.br ^[[LOOP]]
+! CHECK:         ^[[LOOP]]:
+! CHECK:           acc.loop
+subroutine io_specifiers(a, u)
+  integer :: a(4), i, u, k
+  !$acc serial copy(a)
+  read (u, '(i2)', advance='no', err=10, end=10, eor=10) k
+  a(1) = k
+  !$acc loop seq
+10 do i = 1, 4
+    a(i) = a(i) + i
+  end do
+  !$acc end serial
+end subroutine
+
+! An alternate return reaches the loop construct, and a normal return reaches
+! the assignment.
+! CHECK-LABEL: func.func @_QPalt_return(
+! CHECK:         fir.select %{{.*}} : index [1, ^[[LOOP:bb[0-9]+]], unit, ^[[ASSIGN:bb[0-9]+]]]
+! CHECK:       ^[[ASSIGN]]:
+! CHECK:         hlfir.assign
+! CHECK-NEXT:    cf.br ^[[LOOP]]
+! CHECK:       ^[[LOOP]]:
+! CHECK:         acc.loop
+subroutine alt_return(a)
+  integer :: a(4), i
+  interface
+    subroutine q(*)
+    end subroutine
+  end interface
+  call q(*10)
+  a(1) = 5
+  !$acc loop seq
+10 do i = 1, 4
+    a(i) = a(i) + i
+  end do
 end subroutine

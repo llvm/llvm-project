@@ -2495,11 +2495,7 @@ private:
       for (auto &label : labelSetIter->second) {
         const auto evalIter = labelEvalMap.find(label);
         assert(evalIter != labelEvalMap.end() && "assigned goto label missing");
-        // The label of an `!$acc loop` DO statement stands in for the loop
-        // construct, whose block is the one to branch to.
-        const Fortran::lower::pft::Evaluation &target =
-            Fortran::lower::pft::resolveBranchTarget(*evalIter->second, eval);
-        if (target.block) {            // non-format statement
+        if (evalIter->second->block) { // non-format statement
           valueList.push_back(label);  // label as an integer
           labelList.push_back(label);
         }
@@ -6593,18 +6589,10 @@ private:
     // from unstructured to structured code, unstructuredContext is true,
     // which accounts for the possibility that the structured code could be
     // a target that starts a new block.
-    if (unstructuredContext) {
-      if (eval.isConstruct() && eval.lowerAsStructured()) {
-        // An OpenACC loop construct is a directive in the lexical chain and,
-        // since a label on its DO statement is a label of the construct, can be
-        // a branch target in its own right, besides its first nested statement.
-        if (eval.isA<Fortran::parser::OpenACCConstruct>())
-          maybeStartBlock(eval.block);
-        maybeStartBlock(eval.getFirstNestedEvaluation().block);
-      } else {
-        maybeStartBlock(eval.block);
-      }
-    }
+    if (unstructuredContext)
+      maybeStartBlock(eval.isConstruct() && eval.lowerAsStructured()
+                          ? eval.getFirstNestedEvaluation().block
+                          : eval.block);
 
     if (eval.skipNextLowering) {
       eval.skipNextLowering = false;

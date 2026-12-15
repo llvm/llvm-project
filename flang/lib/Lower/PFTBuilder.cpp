@@ -1157,8 +1157,7 @@ private:
               lower::pft::Evaluation *target{iter->second};
               assert(target && "missing branch target evaluation");
               if (semanticsContext.IsRecordedBranchTarget(target->position))
-                markBranchTarget(
-                    eval, lower::pft::resolveBranchTarget(*target, eval));
+                markBranchTarget(eval, *target);
             };
             for (const auto &label : std::get<std::list<parser::Label>>(s.t))
               markIfBranchTarget(label);
@@ -3100,7 +3099,7 @@ Fortran::lower::pft::Evaluation &Fortran::lower::pft::resolveBranchTarget(
     const Fortran::lower::pft::Evaluation &source) {
   namespace parser = Fortran::parser;
   // The target must be the DO statement of the outermost DoConstruct directly
-  // attached to an OpenACC loop or combined loop construct.
+  // attached to an OpenACC loop construct.
   if (!target.isA<parser::NonLabelDoStmt>())
     return target;
   Fortran::lower::pft::Evaluation *doConstruct = target.parentConstruct;
@@ -3111,9 +3110,7 @@ Fortran::lower::pft::Evaluation &Fortran::lower::pft::resolveBranchTarget(
   if (!construct || &construct->getFirstNestedEvaluation() != doConstruct)
     return target;
   const auto *acc = construct->getIf<parser::OpenACCConstruct>();
-  if (!acc ||
-      !(std::holds_alternative<parser::OpenACCLoopConstruct>(acc->u) ||
-        std::holds_alternative<parser::OpenACCCombinedConstruct>(acc->u)))
+  if (!acc || !std::holds_alternative<parser::OpenACCLoopConstruct>(acc->u))
     return target;
   // A branch from inside the construct restarts the loop at its DO statement.
   for (const Fortran::lower::pft::Evaluation *p = &source; p;
