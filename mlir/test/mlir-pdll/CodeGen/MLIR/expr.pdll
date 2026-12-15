@@ -156,3 +156,262 @@ Pattern RangeExpr {
 // CHECK: %[[TYPE:.*]] = type : i32
 // CHECK: operation({{.*}}) -> (%[[TYPE]] : !pdl.type)
 Pattern TypeExpr => erase op<> -> (type<"i32">);
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// OperationExpr with attached Region
+//===----------------------------------------------------------------------===//
+
+// CHECK: pdl.pattern @OperationWithRegion
+// CHECK: %[[OUTER:.*]] = operation "my_dialect.outer"
+// CHECK: %[[REGION:.*]] = region 0 of %[[OUTER]]
+// CHECK: %[[BLOCK:.*]] = block 0 of %[[REGION]]
+// CHECK: %[[INNER:.*]] = operation "my_dialect.inner"
+// CHECK-SAME: in %[[BLOCK]]
+Pattern OperationWithRegion {
+  erase op<my_dialect.outer> {
+    op<my_dialect.inner>;
+  };
+}
+
+// -----
+
+// CHECK: pdl.pattern @OperationWithBlockArgs
+// CHECK: %[[LOOP:.*]] = operation "my_dialect.loop"
+// CHECK: %[[REGION:.*]] = region 0 of %[[LOOP]]
+// CHECK: %[[BLOCK:.*]] = block 0 of %[[REGION]] args(1)
+// CHECK: %[[IV:.*]] = block_arg 0 of %[[BLOCK]]
+// CHECK: %[[BODY:.*]] = operation "my_dialect.body"
+// CHECK-SAME: in %[[BLOCK]]
+Pattern OperationWithBlockArgs {
+  erase op<my_dialect.loop> {
+    ^(iv: Value): {
+      op<my_dialect.body>;
+    }
+  };
+}
+
+// -----
+
+// CHECK: pdl.pattern @OperationWithVariadicBlockArgs
+// CHECK: %[[LOOP:.*]] = operation "my_dialect.loop"
+// CHECK: %[[REGION:.*]] = region 0 of %[[LOOP]]
+// CHECK: %[[BLOCK:.*]] = block 0 of %[[REGION]] args(at_least 1)
+// CHECK: %[[IV:.*]] = block_arg 0 of %[[BLOCK]]
+// CHECK: %[[REST:.*]] = block_args 1 of %[[BLOCK]] -> !pdl.range<value>
+// CHECK: %[[BODY:.*]] = operation "my_dialect.body"
+// CHECK-SAME: in %[[BLOCK]]
+Pattern OperationWithVariadicBlockArgs {
+  erase op<my_dialect.loop> {
+    ^(iv: Value, rest: ValueRange): {
+      op<my_dialect.body>;
+    }
+  };
+}
+
+// -----
+
+// CHECK: pdl.pattern @OperationWithAllBlockArgs
+// CHECK: %[[LOOP:.*]] = operation "my_dialect.loop"
+// CHECK: %[[REGION:.*]] = region 0 of %[[LOOP]]
+// CHECK-NOT: args
+// CHECK: %[[BLOCK:.*]] = block 0 of %[[REGION]]
+// CHECK-NOT: args
+// CHECK: %[[ALL:.*]] = block_args 0 of %[[BLOCK]] -> !pdl.range<value>
+// CHECK: %[[BODY:.*]] = operation "my_dialect.body"
+// CHECK-SAME: in %[[BLOCK]]
+Pattern OperationWithAllBlockArgs {
+  erase op<my_dialect.loop> {
+    ^(allArgs: ValueRange): {
+      op<my_dialect.body>;
+    }
+  };
+}
+
+// -----
+
+// CHECK: pdl.pattern @OperationWithEmptyBlockArgs
+// CHECK: %[[OP:.*]] = operation "my_dialect.zero_args"
+// CHECK: %[[REGION:.*]] = region 0 of %[[OP]]
+// CHECK: %[[BLOCK:.*]] = block 0 of %[[REGION]] args(0)
+Pattern OperationWithEmptyBlockArgs {
+  erase op<my_dialect.zero_args> {
+    ^(): {
+      op<my_dialect.body>;
+    }
+  };
+}
+
+// -----
+
+// CHECK: pdl.pattern @OperationWithTypedBlockArg
+// CHECK: %[[OP:.*]] = operation "my_dialect.typed_loop"
+// CHECK: %[[REGION:.*]] = region 0 of %[[OP]]
+// CHECK: %[[BLOCK:.*]] = block 0 of %[[REGION]]
+// CHECK: %[[TY:.*]] = type : i32
+// CHECK: %[[IV:.*]] = block_arg 0 of %[[BLOCK]] : %[[TY]]
+Pattern OperationWithTypedBlockArg {
+  erase op<my_dialect.typed_loop> {
+    ^(iv: Value<type<"i32">>): {
+      op<my_dialect.body>(iv);
+    }
+  };
+}
+
+// -----
+
+// Blocks without an argument list don't constrain the argument count, and
+// written blocks and regions only need to exist.
+// CHECK: pdl.pattern @OperationWithUnconstrainedBlocks
+// CHECK: %[[OP:.*]] = operation "my_dialect.multi"
+// CHECK: %[[REGION:.*]] = region 0 of %[[OP]]
+// CHECK-NOT: args
+// CHECK: block 0 of %[[REGION]]
+// CHECK-NOT: args
+// CHECK: block 1 of %[[REGION]]
+// CHECK-NOT: args
+// CHECK: region 1 of %[[OP]]
+// CHECK-NOT: empty
+// CHECK: erase
+Pattern OperationWithUnconstrainedBlocks {
+  erase op<my_dialect.multi> {
+    ^: {}
+    ^: { op<my_dialect.body>; }
+  } {
+    op<my_dialect.other>;
+  };
+}
+
+// -----
+
+// `{}` is an empty region, `_` places no constraint on a region.
+// `{}` is an empty region, and trailing `_` enforces region existence.
+// CHECK: pdl.pattern @OperationWithEmptyRegion
+// CHECK: %[[OP:.*]] = operation "my_dialect.if"
+// CHECK-NOT: region 0
+// CHECK: region 1 of %[[OP]] empty
+// CHECK: region 2 of %[[OP]]
+// CHECK-NOT: empty
+// CHECK-NOT: region
+// CHECK: rewrite
+Pattern OperationWithEmptyRegion {
+  erase op<my_dialect.if> _ {} _;
+}
+
+// -----
+
+// Operations bound to variables before the operation they are nested in are
+// generated after the region navigation of that operation.
+// CHECK: pdl.pattern @LetBoundChild
+// CHECK: %[[OUTER:.*]] = operation "my_dialect.outer"
+// CHECK: %[[REGION:.*]] = region 0 of %[[OUTER]]
+// CHECK: %[[BLOCK:.*]] = block 0 of %[[REGION]]
+// CHECK: %[[INNER:.*]] = operation "my_dialect.inner"{{.*}} in %[[BLOCK]]
+// CHECK: %[[RES:.*]] = result 0 of %[[INNER]]
+// CHECK: operation "my_dialect.user"(%[[RES]] : !pdl.value){{.*}} in %[[BLOCK]]
+// CHECK: apply_native_constraint "Check"(%[[INNER]] : !pdl.operation)
+Constraint Check(op: Op);
+Pattern LetBoundChild {
+  let inner = op<my_dialect.inner> -> (type<"i32">);
+  Check(inner);
+  let user = op<my_dialect.user>(inner.0);
+  let outer = op<my_dialect.outer> { user; inner; };
+  erase outer;
+}
+
+// -----
+
+// CHECK: pdl.pattern @InlineVariableChild
+// CHECK: %[[OUTER:.*]] = operation "my_dialect.outer"
+// CHECK: %[[BLOCK:.*]] = block 0 of
+// CHECK: %[[TERM:.*]] = operation "my_dialect.term"{{.*}} in %[[BLOCK]]
+// CHECK: rewrite %[[OUTER]]
+// CHECK:   erase %[[TERM]]
+Pattern InlineVariableChild {
+  let outer = op<my_dialect.outer> { term: Op<my_dialect.term>; };
+  rewrite outer with { erase term; };
+}
+
+// -----
+
+// Operations created in a rewrite get one empty region per `{}`.
+// CHECK: pdl.pattern @RewriteRegions
+// CHECK: rewrite
+// CHECK:   operation "my_dialect.new"{{.*}} regions(2)
+Pattern RewriteRegions {
+  replace op<my_dialect.old> with op<my_dialect.new> -> () {} {};
+}
+
+// -----
+
+// Operations created as part of a `replace` of a non-root operation are
+// inserted before the replaced operation. Replacing the root needs no anchor.
+// CHECK: pdl.pattern @ReplaceInPlace
+// CHECK: %[[ROOT:.*]] = operation "my_dialect.root"
+// CHECK: %[[TERM:.*]] = operation "my_dialect.term"
+// CHECK: rewrite %[[ROOT]]
+// CHECK:   %[[INNER:.*]] = operation "my_dialect.inner"{{.*}} before %[[TERM]]
+// CHECK:   %[[RES:.*]] = results of %[[INNER]]
+// CHECK:   %[[NEW:.*]] = operation "my_dialect.new"(%[[RES]] : !pdl.range<value>){{.*}} before %[[TERM]]
+// CHECK:   replace %[[TERM]] with %[[NEW]]
+// CHECK:   %[[A:.*]] = operation "my_dialect.a"{{.*}} before %[[TERM2:[^ ]*]]
+// CHECK:   %[[B:.*]] = operation "my_dialect.b"{{.*}} before %[[TERM2]]
+// CHECK:   replace %[[TERM2]] with(
+// CHECK:   %[[ROOT_NEW:.*]] = operation "my_dialect.root_new"
+// CHECK-NOT: before
+// CHECK:   replace %[[ROOT]] with %[[ROOT_NEW]]
+Pattern ReplaceInPlace {
+  let root = op<my_dialect.root> {
+    term: Op<my_dialect.term>;
+    term2: Op<my_dialect.term2>;
+  };
+  rewrite root with {
+    replace term with op<my_dialect.new>(op<my_dialect.inner> -> (type<"i32">));
+    replace term2 with (op<my_dialect.a> -> (type<"i32">).0,
+                        op<my_dialect.b> -> (type<"i32">).0);
+    replace root with op<my_dialect.root_new> -> ();
+  };
+}
+
+// -----
+
+// Block arguments referenced by a sibling operation generated before the
+// block's owning operation must be generated on demand as `pdl.block_arg`.
+// CHECK: pdl.pattern @SiblingBlockArgUse
+// CHECK: %[[OUTER:.*]] = operation "test.outer"
+// CHECK: %[[OUTER_R:.*]] = region 0 of %[[OUTER]]
+// CHECK: %[[OUTER_B:.*]] = block 0 of %[[OUTER_R]]
+// CHECK: %[[INNER:.*]] = operation "test.inner"{{.*}} in %[[OUTER_B]]
+// CHECK: %[[INNER_R:.*]] = region 0 of %[[INNER]]
+// CHECK: %[[INNER_B:.*]] = block 0 of %[[INNER_R]]
+// CHECK: %[[IV:.*]] = block_arg 0 of %[[INNER_B]]
+// CHECK: operation "test.user"(%[[IV]] : !pdl.value){{.*}} in %[[OUTER_B]]
+Pattern SiblingBlockArgUse {
+  let inner = op<test.inner> { ^(iv: Value): {} };
+  let user = op<test.user>(iv);
+  let outer = op<test.outer> { user; inner; };
+  erase outer;
+}
+
+// -----
+
+// A block argument type constraint referencing an operation nested in a later
+// sibling block must still attach `in %block` to that operation.
+// CHECK: pdl.pattern @BlockArgTypeFromSiblingBlock
+// CHECK: %[[OUTER:.*]] = operation "test.outer"
+// CHECK: %[[R:.*]] = region 0 of %[[OUTER]]
+// CHECK: %[[B0:.*]] = block 0 of %[[R]]
+// CHECK: %[[B1:.*]] = block 1 of %[[R]]
+// CHECK: %[[INNER:.*]] = operation "test.inner"{{.*}} in %[[B1]]
+// CHECK: %[[TY:.*]] = apply_native_constraint "GetType"(%[[INNER]] : !pdl.operation) : !pdl.type
+// CHECK: block_arg 0 of %[[B0]] : %[[TY]]
+Constraint GetType(op: Op) -> Type;
+Pattern BlockArgTypeFromSiblingBlock {
+  let inner = op<test.inner>;
+  let outer = op<test.outer> {
+    ^(iv: Value<GetType(inner)>): {}
+    ^bb1: { inner; }
+  };
+  erase outer;
+}

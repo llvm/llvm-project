@@ -1,0 +1,256 @@
+// RUN: mlir-pdll %s -I %S -split-input-file -x mlir | FileCheck %s
+
+//===----------------------------------------------------------------------===//
+// TestTakeRegion: Region-to-Region transfer via native constraint extraction
+//===----------------------------------------------------------------------===//
+
+// CHECK: pdl.pattern @TestTakeRegion
+// CHECK: %[[SRC_OP:.*]] = operation "test.src_op"
+// CHECK: %[[SRC_R:.*]] = apply_native_constraint "GetRegion"(%[[SRC_OP]]
+// CHECK: %[[DEST_OP:.*]] = operation "test.dest_op"
+// CHECK: %[[DEST_R:.*]] = apply_native_constraint "GetRegion"(%[[DEST_OP]]
+// CHECK: %[[ROOT:.*]] = operation "test.root"
+// CHECK: rewrite %[[ROOT]]
+// CHECK:   take_region %[[SRC_R]] before %[[DEST_R]]
+
+Constraint GetRegion(op: Op) -> Region;
+
+Pattern TestTakeRegion {
+  let srcOp = op<test.src_op> -> (type<"i32">);
+  let srcR = GetRegion(srcOp);
+  let destOp = op<test.dest_op>(srcOp.0) -> (type<"i32">);
+  let destR = GetRegion(destOp);
+  let root = op<test.root>(destOp.0);
+  rewrite root with {
+    take_region srcR before destR;
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// TestMoveBlock: Block-to-Block move via native constraint extraction
+//===----------------------------------------------------------------------===//
+
+// CHECK: pdl.pattern @TestMoveBlock
+// CHECK: %[[SRC_OP:.*]] = operation "test.src_op"
+// CHECK: %[[SRC_B:.*]] = apply_native_constraint "GetBlock"(%[[SRC_OP]]
+// CHECK: %[[DEST_OP:.*]] = operation "test.dest_op"
+// CHECK: %[[DEST_B:.*]] = apply_native_constraint "GetBlock"(%[[DEST_OP]]
+// CHECK: rewrite %[[SRC_OP]]
+// CHECK:   move_block %[[SRC_B]] before %[[DEST_B]]
+
+Constraint GetBlock(op: Op) -> Block;
+
+Pattern TestMoveBlock {
+  let srcOp = op<test.src_op> -> (type<"i32">);
+  let srcB = GetBlock(srcOp);
+  let destOp = op<test.dest_op>(srcOp.0);
+  let destB = GetBlock(destOp);
+  rewrite srcOp with {
+    move_block srcB before destB;
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// TakeRegionStmt - Auto-coercion from Op to Region
+//
+// When take_region operands are Op-typed, the codegen auto-inserts
+// pdl.region ops to coerce them to !pdl.region. For matched operations these
+// are emitted in the matcher.
+//===----------------------------------------------------------------------===//
+
+// CHECK: pdl.pattern @TakeRegionStmt
+// CHECK:   %[[ROOT:.*]] = operation "test.root"
+// CHECK:   %[[DEST:.*]] = operation "test.dest"
+// CHECK:   %[[SRC_R:.*]] = region 0 of %[[ROOT]]
+// CHECK:   %[[DST_R:.*]] = region 0 of %[[DEST]]
+// CHECK:   rewrite %[[ROOT]]
+// CHECK:     take_region %[[SRC_R]] before %[[DST_R]]
+Pattern TakeRegionStmt {
+  let root = op<test.root> -> (type<"i32">);
+  let dest = op<test.dest>(root.0);
+  rewrite root with {
+    take_region root before dest;
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// MoveBlockStmt - Auto-coercion from Op to Block
+//
+// When move_block operands are Op-typed, the codegen auto-inserts
+// pdl.region + pdl.block ops to coerce them to !pdl.block. For matched
+// operations these are emitted in the matcher.
+//===----------------------------------------------------------------------===//
+
+// CHECK: pdl.pattern @MoveBlockStmt
+// CHECK:   %[[SRC:.*]] = operation "test.src"
+// CHECK:   %[[DEST:.*]] = operation "test.dest"
+// CHECK:   %[[SRC_R:.*]] = region 0 of %[[SRC]]
+// CHECK:   %[[SRC_B:.*]] = block 0 of %[[SRC_R]]
+// CHECK:   %[[DST_R:.*]] = region 0 of %[[DEST]]
+// CHECK:   %[[DST_B:.*]] = block 0 of %[[DST_R]]
+// CHECK:   rewrite %[[SRC]]
+// CHECK:     move_block %[[SRC_B]] before %[[DST_B]]
+Pattern MoveBlockStmt {
+  let src = op<test.src> -> (type<"i32">);
+  let dest = op<test.dest>(src.0);
+  rewrite src with {
+    move_block src before dest;
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// CrossContextBlockRef - Named block from match used in rewrite
+//
+// A named block (^body) matched in the match section can be referenced
+// in the rewrite section. The codegen should use the real pdl::BlockOp
+// value from the match context rather than creating a placeholder.
+//===----------------------------------------------------------------------===//
+
+// CHECK: pdl.pattern @CrossContextBlockRef
+// CHECK:   %[[OUTER:.*]] = operation "test.outer"
+// CHECK:   %[[REGION:.*]] = region 0 of %[[OUTER]]
+// CHECK:   %[[BLOCK:.*]] = block 0 of %[[REGION]]
+// CHECK:   %[[DEST:.*]] = operation "test.dest"
+// CHECK:   %[[DST_R:.*]] = region 0 of %[[DEST]]
+// CHECK:   %[[DST_B:.*]] = block 0 of %[[DST_R]]
+// CHECK:   rewrite %[[OUTER]]
+// CHECK:     move_block %[[BLOCK]] before %[[DST_B]]
+Pattern CrossContextBlockRef {
+  let outer = op<test.outer> -> (type<"i32">) {
+    ^body: {
+      op<test.inner>;
+    }
+  };
+  let dest = op<test.dest>(outer.0);
+  rewrite outer with {
+    move_block ^body before dest;
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// TakeRegionIntoNewOp - `take_region` into an operation created in the rewrite
+//===----------------------------------------------------------------------===//
+
+// CHECK: pdl.pattern @TakeRegionIntoNewOp
+// CHECK:   %[[ROOT:.*]] = operation "test.root"
+// CHECK:   %[[SRC_R:.*]] = region 0 of %[[ROOT]]
+// CHECK:   rewrite %[[ROOT]]
+// CHECK:     %[[NEW:.*]] = operation "test.wrapper"{{.*}} regions(1)
+// CHECK:     %[[DST_R:.*]] = region 0 of %[[NEW]]
+// CHECK:     take_region %[[SRC_R]] before %[[DST_R]]
+// CHECK:     replace %[[ROOT]] with %[[NEW]]
+Pattern TakeRegionIntoNewOp {
+  let root = op<test.root>;
+  rewrite root with {
+    let wrapper = op<test.wrapper> -> () {};
+    take_region root before wrapper;
+    replace root with wrapper;
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// ReuseRegionNavigation - Op operands reuse the matched region and block
+//===----------------------------------------------------------------------===//
+
+// CHECK: pdl.pattern @ReuseRegionNavigation
+// CHECK:   %[[ROOT:.*]] = operation "test.root"
+// CHECK:   %[[R:.*]] = region 0 of %[[ROOT]]
+// CHECK:   %[[B:.*]] = block 0 of %[[R]]
+// CHECK:   %[[DEST:.*]] = operation "test.dest"
+// CHECK:   %[[DST_R:.*]] = region 0 of %[[DEST]]
+// CHECK:   %[[DST_B:.*]] = block 0 of %[[DST_R]]
+// CHECK-NOT: region 0 of
+// CHECK:   rewrite %[[ROOT]]
+// CHECK:     move_block %[[B]] before %[[DST_B]]
+// CHECK:     take_region %[[R]] before %[[DST_R]]
+Pattern ReuseRegionNavigation {
+  let root = op<test.root> -> (type<"i32">) { ^: {} };
+  let dest = op<test.dest>(root.0);
+  rewrite root with {
+    move_block root before dest;
+    take_region root before dest;
+    move_block root before dest;
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// InlineRewriteLambdaBlockLabel - inline Rewrite lambda capturing a block label
+//===----------------------------------------------------------------------===//
+
+// CHECK: pdl.pattern @InlineRewriteLambdaBlockLabel
+// CHECK:   %[[OUTER:.*]] = operation "test.outer"
+// CHECK:   %[[R:.*]] = region 0 of %[[OUTER]]
+// CHECK:   %[[BB:.*]] = block 0 of %[[R]]
+// CHECK:   %[[DST:.*]] = operation "test.dst"
+// CHECK:   %[[DST_R:.*]] = region 0 of %[[DST]]
+// CHECK:   %[[DST_B:.*]] = block 0 of %[[DST_R]]
+// CHECK:   rewrite %[[OUTER]]
+// CHECK:     move_block %[[BB]] before %[[DST_B]]
+Pattern InlineRewriteLambdaBlockLabel {
+  let outer = op<test.outer> -> (type<"i32">) { ^bb: {} };
+  let dst = op<test.dst>(outer.0);
+  rewrite outer with {
+    Rewrite() { move_block ^bb before dst; }();
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// RewriteLambdaMoveStmt - Rewrite lambda body with take_region
+//===----------------------------------------------------------------------===//
+
+// CHECK: pdl.pattern @RewriteLambdaMoveStmt
+// CHECK:   %[[SRC:.*]] = operation "test.src"
+// CHECK:   %[[DST:.*]] = operation "test.dst"
+// CHECK:   %[[SRC_R:.*]] = region 0 of %[[SRC]]
+// CHECK:   %[[DST_R:.*]] = region 0 of %[[DST]]
+// CHECK:   rewrite %[[SRC]]
+// CHECK:     take_region %[[SRC_R]] before %[[DST_R]]
+Rewrite MoveIt(s: Op, d: Op) => take_region s before d;
+Pattern RewriteLambdaMoveStmt {
+  let src = op<test.src> -> (type<"i32">);
+  let dst = op<test.dst>(src.0);
+  rewrite src with {
+    MoveIt(src, dst);
+  };
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// MoveBlockRegionOperand - `move_block` with a `Region` operand
+//===----------------------------------------------------------------------===//
+
+// CHECK: pdl.pattern @MoveBlockRegionOperand
+// CHECK:   %[[SRC:.*]] = operation "test.src"
+// CHECK:   %[[SRC_R:.*]] = apply_native_constraint "GetRegion"(%[[SRC]] : !pdl.operation) : !pdl.region
+// CHECK:   %[[DST:.*]] = operation "test.dst"
+// CHECK:   %[[SRC_B:.*]] = block 0 of %[[SRC_R]]
+// CHECK:   %[[DST_R:.*]] = region 0 of %[[DST]]
+// CHECK:   %[[DST_B:.*]] = block 0 of %[[DST_R]]
+// CHECK:   rewrite %[[SRC]]
+// CHECK:     move_block %[[SRC_B]] before %[[DST_B]]
+Constraint GetRegion(op: Op) -> Region;
+Pattern MoveBlockRegionOperand {
+  let src = op<test.src> -> (type<"i32">);
+  let srcRegion: Region = GetRegion(src);
+  let dst = op<test.dst>(src.0);
+  rewrite src with {
+    move_block srcRegion before dst;
+  };
+}
