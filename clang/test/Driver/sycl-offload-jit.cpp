@@ -67,6 +67,8 @@
 // RUN:   | FileCheck -check-prefixes=CHK-S-DEVICE-BC,CHK-S-HOST-ASM %s
 // RUN: %clang -### -fsycl -fno-gpu-rdc -S %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-S-DEVICE-BC,CHK-S-HOST-ASM %s
+// RUN: %clang -### -fsycl -S -emit-llvm %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-S-DEVICE-BC,CHK-S-HOST-LL %s
 // RUN: %clang -### -fsycl -fno-gpu-rdc -S -emit-llvm %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-S-DEVICE-BC,CHK-S-HOST-LL %s
 // CHK-S-DEVICE-BC: "-cc1"{{.*}} "-fsycl-is-device" {{.*}} "-emit-llvm-bc"
