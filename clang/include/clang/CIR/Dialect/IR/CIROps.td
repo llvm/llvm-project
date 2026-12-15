@@ -5222,6 +5222,7 @@ def CIR_LLVMIntrinsicCallOp : CIR_Op<"call_llvm_intrinsic"> {
 //===----------------------------------------------------------------------===//
 
 def CIR_NewArrayOp : CIR_Op<"new_array", [
+  AllTypesMatch<["allocation_size", "elements_size", "total_elements"]>,
   DeclareOpInterfaceMethods<SymbolUserOpInterface>
 ]> {
   let summary = "Allocate memory for an array";
@@ -5229,24 +5230,47 @@ def CIR_NewArrayOp : CIR_Op<"new_array", [
     The `cir.new_array` operation allocates memory for an array. This represents
     a `new T[n]` expression.
 
-    The `callee` attribute specifies the operator `new` function to call. The
-    `args` are passed onto this function to perform the allocation.
+    - `num_elements` is `N`, with any integer type. For `new T[N][M]` it is
+      the outer `N` only.
+    - `element_size` and `element_align` are the size and alignment of `T`.
+    - `base_elements_per_element` is `M` (or the product of the inner
+      dimensions) for `new T[N][M]`.
+    - `min_elements` is the number of elements in the initializer, if any. If
+      there are fewer than this many elements, the allocation fails.
+    - `element_dtor` is the destructor of `T`, if it has one.
+    - `sized_delete` is set if the usual `operator delete[]` takes
+      the size.
+    - `callee` is the `operator new[]` to call. It is passed the size, then the
+      alignment if `pass_alignment` is set, then `args`. Without a `callee`,
+      the only argument is the allocation, as for placement `new (p) T[N]`.
+    - `sanitize_alignment` is set when alignment is being sanitized.
 
-    The result of this operation is a pointer to the allocation.
-
-    The other attributes of this are passed directly onto the call to the
-    callee function.
+    The results are the allocation, the size allocated, the size of the
+    elements, and the number of base elements (`N` times
+    `base_elements_per_element`).
 
     Example:
 
-    ```
-    %0 = cir.new_array @_Znam(%size) : (!u64i) -> !cir.ptr<!void>
+    ```mlir
+    %alloc, %size, %elts_size, %total = cir.new_array %n : !u64i
+        callee(@_Znam) -> !cir.ptr<!void>, !u64i
+        <{element_size = 4, element_align = 4}>
     ```
   }];
 
   let arguments = (ins
-    FlatSymbolRefAttr:$callee,
+    CIR_AnyIntType:$num_elements,
+    OptionalAttr<FlatSymbolRefAttr>:$callee,
     Variadic<CIR_AnyType>:$args,
+    I64Attr:$element_size,
+    CIR_AlignmentAttr:$element_align,
+    OptionalAttr<I64Attr>:$base_elements_per_element,
+    OptionalAttr<I64Attr>:$min_elements,
+    OptionalAttr<FlatSymbolRefAttr>:$element_dtor,
+    UnitProp:$sized_delete,
+    UnitProp:$pass_alignment,
+    UnitProp:$sanitize_alignment,
+    // The remaining attributes are passed on to the call to `callee`.
     UnitAttr:$nothrow,
     UnitAttr:$nounwind,
     UnitAttr:$willreturn,
@@ -5258,13 +5282,22 @@ def CIR_NewArrayOp : CIR_Op<"new_array", [
       :$calling_conv
   );
 
-  let results = (outs CIR_PointerType:$allocation);
+  let results = (outs
+    CIR_PointerType:$allocation,
+    CIR_AnyIntType:$allocation_size,
+    CIR_AnyIntType:$elements_size,
+    CIR_AnyIntType:$total_elements
+  );
 
   let assemblyFormat = [{
-    $callee `(` $args `)` `:` functional-type($args, $allocation)
+    $num_elements `:` type($num_elements)
+    (`callee` `(` $callee^ `)`)?
+    (`args` `(` $args^ `:` type($args) `)`)?
+    `->` qualified(type($allocation)) `,` type($allocation_size)
     prop-dict attr-dict
   }];
 
+  let hasVerifier = 1;
   let hasLLVMLowering = false;
   let hasCXXABILowering = true;
 }

@@ -42,9 +42,8 @@ void g() {
 // The allocation of an array is cir.new_array, which has the callee, the
 // operands, and the attributes that the call to the allocation function has.
 // CIR-BEFORE-LABEL: cir.func{{.*}}@_Z1gv
-// CIR-BEFORE:         %[[SIZE:.*]] = cir.const #cir.int<288> : !u64i
-// CIR-BEFORE:         %[[ALIGN:.*]] = cir.const #cir.int<32> : !u64i
-// CIR-BEFORE:         cir.new_array @_ZnamSt11align_val_t(%[[SIZE]], %[[ALIGN]]) : (!u64i, !u64i) -> !cir.ptr<!void> <memory_effects = {{.*}}, arg_attrs = [{llvm.noundef}, {llvm.allocalign, llvm.noundef}], res_attrs = [{llvm.align = 32 : i64, llvm.noalias, llvm.nonnull, llvm.noundef}]> {allocsize = array<i32: 0>, builtin}
+// CIR-BEFORE:         %[[COUNT:.*]] = cir.const #cir.int<3> : !u64i
+// CIR-BEFORE:         cir.new_array %[[COUNT]] : !u64i callee(@_ZnamSt11align_val_t) -> !cir.ptr<!void>, !u64i <pass_alignment, element_size = 96, element_align = 32, memory_effects = {{.*}}, arg_attrs = [{llvm.noundef}, {llvm.allocalign, llvm.noundef}], res_attrs = [{llvm.noalias, llvm.nonnull, llvm.noundef}]> {allocsize = array<i32: 0>, builtin}
 
 // CIR-LABEL: cir.func{{.*}}@_Z1gv
 // CIR:         cir.call @_ZnamSt11align_val_t({{.*}}){{.*}}: (!u64i {llvm.noundef}, !u64i {llvm.allocalign, llvm.noundef}) -> (!cir.ptr<!void> {llvm.align = 32 : i64, llvm.noalias, llvm.nonnull, llvm.noundef})

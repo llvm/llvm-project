@@ -453,289 +453,15 @@ static CharUnits calculateCookiePadding(CIRGenFunction &cgf,
   return cgf.cgm.getCXXABI().getArrayCookieSize(e);
 }
 
-static mlir::Value emitCXXNewAllocSize(CIRGenFunction &cgf, const CXXNewExpr *e,
-                                       unsigned minElements,
-                                       mlir::Value &numElements,
-                                       mlir::Value &sizeWithoutCookie) {
-  QualType type = e->getAllocatedType();
-  mlir::Location loc = cgf.getLoc(e->getSourceRange());
-
-  if (!e->isArray()) {
-    CharUnits typeSize = cgf.getContext().getTypeSizeInChars(type);
-    sizeWithoutCookie = cgf.getBuilder().getConstant(
-        loc, cir::IntAttr::get(cgf.sizeTy, typeSize.getQuantity()));
-    return sizeWithoutCookie;
-  }
-
-  // The width of size_t.
-  unsigned sizeWidth = cgf.cgm.getDataLayout().getTypeSizeInBits(cgf.sizeTy);
-
-  // The number of elements can be have an arbitrary integer type;
-  // essentially, we need to multiply it by a constant factor, add a
-  // cookie size, and verify that the result is representable as a
-  // size_t.  That's just a gloss, though, and it's wrong in one
-  // important way: if the count is negative, it's an error even if
-  // the cookie size would bring the total size >= 0.
-  //
-  // If the array size is constant, Sema will have prevented negative
-  // values.
-
-  // Compute the constant factor.
-  llvm::APInt arraySizeMultiplier(sizeWidth, 1);
-  while (const ConstantArrayType *cat =
-             cgf.getContext().getAsConstantArrayType(type)) {
-    type = cat->getElementType();
-    arraySizeMultiplier *= cat->getSize();
-  }
-
-  CharUnits typeSize = cgf.getContext().getTypeSizeInChars(type);
-  llvm::APInt typeSizeMultiplier(sizeWidth, typeSize.getQuantity());
-  typeSizeMultiplier *= arraySizeMultiplier;
-
-  // Figure out the cookie size.
-  llvm::APInt cookieSize(sizeWidth,
-                         calculateCookiePadding(cgf, e).getQuantity());
-
-  // This will be a size_t.
-  mlir::Value size;
-
-  // Emit the array size expression.
-  // We multiply the size of all dimensions for NumElements.
-  // e.g for 'int[2][3]', ElemType is 'int' and NumElements is 6.
-  const Expr *arraySize = *e->getArraySize();
-  mlir::Attribute constNumElements =
-      ConstantEmitter(cgf.cgm, &cgf)
-          .tryEmitAbstract(arraySize, arraySize->getType());
-  if (constNumElements) {
-    // Get an APInt from the constant
-    auto numEltsAttr = mlir::cast<cir::IntAttr>(constNumElements);
-    const llvm::APInt &count = numEltsAttr.getValue();
-
-    [[maybe_unused]] unsigned numElementsWidth = count.getBitWidth();
-    bool hasAnyOverflow = false;
-
-    // The equivalent code in CodeGen/CGExprCXX.cpp handles these cases as
-    // overflow, but that should never happen. The size argument is implicitly
-    // cast to a size_t, so it can never be negative and numElementsWidth will
-    // always equal sizeWidth. However, sometimes in operator-new, it seems that
-    // `numElements` might remain an 'int', so we have to support smaller than
-    // that.  We immediately do the zextOrTrunc below (which should really only
-    // do zext, since our assert handles the trunc), but it will make sure the
-    // width is correct.
-    assert(!(numEltsAttr.isSigned() && count.isNegative()) &&
-           "Expected non-negative array size");
-    assert(numElementsWidth <= sizeWidth &&
-           "Expected a size_t array size constant");
-
-    // Okay, compute a count at the right width.
-    llvm::APInt adjustedCount = count.zextOrTrunc(sizeWidth);
-
-    // Scale numElements by that.  This might overflow, but we don't
-    // care because it only overflows if allocationSize does too, and
-    // if that overflows then we shouldn't use this.
-    // This emits a constant that may not be used, but we can't tell here
-    // whether it will be needed or not.
-    numElements =
-        cgf.getBuilder().getConstInt(loc, adjustedCount * arraySizeMultiplier);
-
-    // Compute the size before cookie, and track whether it overflowed.
-    bool overflow;
-    llvm::APInt allocationSize =
-        adjustedCount.umul_ov(typeSizeMultiplier, overflow);
-    hasAnyOverflow |= overflow;
-
-    // Add in the cookie, and check whether it's overflowed.
-    if (cookieSize != 0) {
-      // Save the current size without a cookie.  This shouldn't be
-      // used if there was overflow
-      sizeWithoutCookie = cgf.getBuilder().getConstInt(
-          loc, allocationSize.zextOrTrunc(sizeWidth));
-
-      allocationSize = allocationSize.uadd_ov(cookieSize, overflow);
-      hasAnyOverflow |= overflow;
-    }
-
-    // On overflow, produce a -1 so operator new will fail
-    if (hasAnyOverflow) {
-      size =
-          cgf.getBuilder().getConstInt(loc, llvm::APInt::getAllOnes(sizeWidth));
-    } else {
-      size = cgf.getBuilder().getConstInt(loc, allocationSize);
-    }
-  } else {
-    // Create a value for the variable number of elements
-    numElements = cgf.emitScalarExpr(*e->getArraySize());
-    auto numElementsType = mlir::cast<cir::IntType>(numElements.getType());
-    unsigned numElementsWidth = numElementsType.getWidth();
-
-    // The number of elements can have an arbitrary integer type;
-    // essentially, we need to multiply it by a constant factor, add a
-    // cookie size, and verify that the result is representable as a
-    // size_t.  That's just a gloss, though, and it's wrong in one
-    // important way: if the count is negative, it's an error even if
-    // the cookie size would bring the total size >= 0.
-    bool isSigned =
-        (*e->getArraySize())->getType()->isSignedIntegerOrEnumerationType();
-
-    // There are up to five conditions we need to test for:
-    // 1) if isSigned, we need to check whether numElements is negative;
-    // 2) if numElementsWidth > sizeWidth, we need to check whether
-    //    numElements is larger than something representable in size_t;
-    // 3) if minElements > 0, we need to check whether numElements is smaller
-    //    than that.
-    // 4) we need to compute
-    //      sizeWithoutCookie := numElements * typeSizeMultiplier
-    //    and check whether it overflows; and
-    // 5) if we need a cookie, we need to compute
-    //      size := sizeWithoutCookie + cookieSize
-    //    and check whether it overflows.
-
-    mlir::Value hasOverflow;
-
-    // If numElementsWidth > sizeWidth, then one way or another, we're
-    // going to have to do a comparison for (2), and this happens to
-    // take care of (1), too.
-    if (numElementsWidth > sizeWidth) {
-      llvm::APInt threshold =
-          llvm::APInt::getOneBitSet(numElementsWidth, sizeWidth);
-
-      // Use an unsigned comparison regardless of the sign of numElements.
-      mlir::Value unsignedNumElements = numElements;
-      if (isSigned)
-        unsignedNumElements = cgf.getBuilder().createIntCast(
-            numElements, cgf.getBuilder().getUIntNTy(numElementsWidth));
-
-      mlir::Value thresholdV =
-          cgf.getBuilder().getConstInt(loc, threshold, /*isUnsigned=*/true);
-      hasOverflow = cgf.getBuilder().createCompare(
-          loc, cir::CmpOpKind::ge, unsignedNumElements, thresholdV);
-      numElements = cgf.getBuilder().createIntCast(
-          unsignedNumElements, mlir::cast<cir::IntType>(cgf.sizeTy));
-
-      // Otherwise, if we're signed, we want to sext up to size_t.
-    } else if (isSigned) {
-      if (numElementsWidth < sizeWidth)
-        numElements = cgf.getBuilder().createIntCast(
-            numElements, cgf.getBuilder().getSIntNTy(sizeWidth));
-
-      // If there's a non-1 type size multiplier, then we can do the
-      // signedness check at the same time as we do the multiply
-      // because a negative number times anything will cause an
-      // unsigned overflow.  Otherwise, we have to do it here. But at
-      // least in this case, we can subsume the >= minElements check.
-      if (typeSizeMultiplier == 1)
-        hasOverflow = cgf.getBuilder().createCompare(
-            loc, cir::CmpOpKind::lt, numElements,
-            cgf.getBuilder().getConstInt(loc, numElements.getType(),
-                                         minElements));
-
-      numElements = cgf.getBuilder().createIntCast(
-          numElements, mlir::cast<cir::IntType>(cgf.sizeTy));
-
-      // Otherwise, zext up to size_t if necessary.
-    } else if (numElementsWidth < sizeWidth) {
-      numElements = cgf.getBuilder().createIntCast(
-          numElements, mlir::cast<cir::IntType>(cgf.sizeTy));
-    }
-
-    assert(numElements.getType() == cgf.sizeTy);
-
-    if (minElements) {
-      // Don't allow allocation of fewer elements than we have initializers.
-      if (!hasOverflow) {
-        mlir::Value minElementsV = cgf.getBuilder().getConstInt(
-            loc, llvm::APInt(sizeWidth, minElements));
-        hasOverflow = cgf.getBuilder().createCompare(loc, cir::CmpOpKind::lt,
-                                                     numElements, minElementsV);
-      } else if (numElementsWidth > sizeWidth) {
-        // The other existing overflow subsumes this check.
-        // We do an unsigned comparison, since any signed value < -1 is
-        // taken care of either above or below.
-        mlir::Value minElementsV = cgf.getBuilder().getConstInt(
-            loc, llvm::APInt(sizeWidth, minElements));
-        hasOverflow = cgf.getBuilder().createOr(
-            loc, hasOverflow,
-            cgf.getBuilder().createCompare(loc, cir::CmpOpKind::lt, numElements,
-                                           minElementsV));
-      }
-    }
-
-    size = numElements;
-
-    // Multiply by the type size if necessary.  This multiplier
-    // includes all the factors for nested arrays.
-    //
-    // This step also causes numElements to be scaled up by the
-    // nested-array factor if necessary.  Overflow on this computation
-    // can be ignored because the result shouldn't be used if
-    // allocation fails.
-    if (typeSizeMultiplier != 1) {
-      mlir::Value tsmV = cgf.getBuilder().getConstInt(loc, typeSizeMultiplier);
-      auto mulOp = cir::MulOverflowOp::create(
-          cgf.getBuilder(), loc, mlir::cast<cir::IntType>(cgf.sizeTy), size,
-          tsmV);
-
-      if (hasOverflow)
-        hasOverflow =
-            cgf.getBuilder().createOr(loc, hasOverflow, mulOp.getOverflow());
-      else
-        hasOverflow = mulOp.getOverflow();
-
-      size = mulOp.getResult();
-
-      // Also scale up numElements by the array size multiplier.
-      if (arraySizeMultiplier != 1) {
-        // If the base element type size is 1, then we can re-use the
-        // multiply we just did.
-        if (typeSize.isOne()) {
-          assert(arraySizeMultiplier == typeSizeMultiplier);
-          numElements = size;
-
-          // Otherwise we need a separate multiply.
-        } else {
-          mlir::Value asmV =
-              cgf.getBuilder().getConstInt(loc, arraySizeMultiplier);
-          numElements = cgf.getBuilder().createMul(loc, numElements, asmV);
-        }
-      }
-    } else {
-      // numElements doesn't need to be scaled.
-      assert(arraySizeMultiplier == 1);
-    }
-
-    // Add in the cookie size if necessary.
-    if (cookieSize != 0) {
-      sizeWithoutCookie = size;
-      mlir::Value cookieSizeV = cgf.getBuilder().getConstInt(loc, cookieSize);
-      auto addOp = cir::AddOverflowOp::create(
-          cgf.getBuilder(), loc, mlir::cast<cir::IntType>(cgf.sizeTy), size,
-          cookieSizeV);
-
-      if (hasOverflow)
-        hasOverflow =
-            cgf.getBuilder().createOr(loc, hasOverflow, addOp.getOverflow());
-      else
-        hasOverflow = addOp.getOverflow();
-
-      size = addOp.getResult();
-    }
-
-    // If we had any possibility of dynamic overflow, make a select to
-    // overwrite 'size' with an all-ones value, which should cause
-    // operator new to throw.
-    if (hasOverflow) {
-      mlir::Value allOnes =
-          cgf.getBuilder().getConstInt(loc, llvm::APInt::getAllOnes(sizeWidth));
-      size = cgf.getBuilder().createSelect(loc, hasOverflow, allOnes, size);
-    }
-  }
-
-  if (cookieSize == 0)
-    sizeWithoutCookie = size;
-  else
-    assert(sizeWithoutCookie && "didn't set sizeWithoutCookie?");
-
-  return size;
+/// The size to allocate for the (non-array) new-expression \p e.
+static mlir::Value emitCXXNewAllocSize(CIRGenFunction &cgf,
+                                       const CXXNewExpr *e) {
+  assert(!e->isArray() && "arrays are allocated by cir.new_array");
+  CharUnits typeSize =
+      cgf.getContext().getTypeSizeInChars(e->getAllocatedType());
+  return cgf.getBuilder().getConstant(
+      cgf.getLoc(e->getSourceRange()),
+      cir::IntAttr::get(cgf.sizeTy, typeSize.getQuantity()));
 }
 
 /// Add to \p attrs the attributes of a call to \p calleeDecl, which \p
@@ -790,13 +516,14 @@ static RValue emitNewDeleteCall(CIRGenFunction &cgf,
   return rv;
 }
 
-/// Emit the allocation of an array, which is a cir.new_array, as the call to
-/// the allocation function \p calleeDecl would be emitted by
-/// emitNewDeleteCall, with the same operands and attributes.
-static mlir::Value emitNewArrayAllocation(CIRGenFunction &cgf,
-                                          const FunctionDecl *calleeDecl,
-                                          const FunctionProtoType *calleeType,
-                                          const CallArgList &args) {
+/// Emit a cir.new_array that calls \p calleeDecl. The first \p numImplicitArgs
+/// of \p args are the size and alignment, which are placeholders because they
+/// aren't known until the C++ ABI is lowered, so they are not operands.
+static cir::NewArrayOp
+emitNewArrayOp(CIRGenFunction &cgf, const FunctionDecl *calleeDecl,
+               const FunctionProtoType *calleeType, const CallArgList &args,
+               unsigned numImplicitArgs, mlir::Value count,
+               uint64_t elementSize, uint64_t elementAlign) {
   CIRGenBuilderTy &builder = cgf.getBuilder();
   mlir::Location loc = cgf.getLoc(*cgf.currSrcLoc);
   cir::FuncOp calleePtr = cgf.cgm.getAddrOfFunction(calleeDecl);
@@ -810,13 +537,97 @@ static mlir::Value emitNewArrayAllocation(CIRGenFunction &cgf,
   addReplaceableAllocationAttrs(cgf, calleeDecl, calleePtr, call.attrs);
 
   // The operation has the attributes of the call that is made when it is
-  // lowered.
-  auto newArray =
-      builder.createNewArrayOp(loc, calleePtr, call.operands, call.attrs,
-                               call.argAttrs, call.retAttrs, call.callingConv);
+  // lowered, which is passed the size and the alignment first.
+  llvm::SmallVector<mlir::Value> operands(
+      llvm::drop_begin(call.operands, numImplicitArgs));
+  auto newArray = builder.createNewArrayOp(
+      loc, calleePtr.getFunctionType().getReturnType(), cgf.sizeTy, count,
+      calleePtr, operands, elementSize, elementAlign, call.attrs, call.argAttrs,
+      call.retAttrs, call.callingConv);
   if (call.inlineKind)
     newArray.setInlineKind(*call.inlineKind);
-  return newArray.getAllocation();
+  return newArray;
+}
+
+/// Get the number of base elements, and their size, that the initializer of
+/// the array new-expression \p e needs, which are the results of \p newArray,
+/// except that they are constants for a constant number of elements \p count,
+/// which the initializer emits less code for.
+static void getNewArrayCounts(CIRGenFunction &cgf, const CXXNewExpr *e,
+                              cir::NewArrayOp newArray, mlir::Value count,
+                              mlir::Value &numElements,
+                              mlir::Value &sizeWithoutCookie) {
+  auto constCount = count.getDefiningOp<cir::ConstantOp>();
+  if (!constCount || !e->hasInitializer()) {
+    numElements = newArray.getTotalElements();
+    sizeWithoutCookie = newArray.getElementsSize();
+    return;
+  }
+
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+  mlir::Location loc = cgf.getLoc(e->getSourceRange());
+  llvm::APInt scaled =
+      mlir::cast<cir::IntAttr>(constCount.getValue())
+          .getValue()
+          .zextOrTrunc(mlir::cast<cir::IntType>(cgf.sizeTy).getWidth()) *
+      newArray.getBaseElementsPerElement().value_or(1);
+  numElements = builder.getConstInt(loc, scaled);
+  sizeWithoutCookie =
+      builder.getConstInt(loc, scaled * newArray.getElementSize());
+}
+
+/// Set the attributes of the cir.new_array \p newArray, for the array
+/// new-expression \p e, that the C++ ABI decides the layout of the allocation
+/// from.
+static void setNewArrayAttrs(CIRGenFunction &cgf, const CXXNewExpr *e,
+                             cir::NewArrayOp newArray) {
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+  QualType elementType =
+      cgf.getContext().getBaseElementType(e->getAllocatedType());
+
+  // The reserved placement operator new[] has no array cookie.
+  if (!e->getOperatorNew()->isReservedGlobalPlacementOperator()) {
+    // The element's destructor, which is run when the array is deleted.
+    if (elementType.isDestructedType()) {
+      if (const auto *rd = elementType->getAsCXXRecordDecl()) {
+        cir::FuncOp dtorFn = cgf.cgm.getAddrOfCXXStructor(
+            GlobalDecl(rd->getDestructor(), Dtor_Complete));
+        newArray.setElementDtorAttr(mlir::FlatSymbolRefAttr::get(dtorFn));
+      }
+    }
+    newArray.setSizedDelete(e->doesUsualArrayDeleteWantSize());
+    newArray.setPassAlignment(e->passAlignment());
+  }
+
+  // For 'new T[n][m]', each element is a T[m], which has m base elements.
+  if (const auto *cat = dyn_cast_or_null<ConstantArrayType>(
+          e->getAllocatedType()->getAsArrayTypeUnsafe())) {
+    newArray.setBaseElementsPerElementAttr(builder.getI64IntegerAttr(
+        cgf.getContext().getConstantArrayElementCount(cat)));
+  }
+
+  // If there is a brace-initializer, cannot allocate fewer elements than inits.
+  unsigned minElements = 0;
+  if (e->hasInitializer()) {
+    const Expr *init = e->getInitializer();
+    const InitListExpr *ile = dyn_cast<InitListExpr>(init);
+    const CXXParenListInitExpr *cplie = dyn_cast<CXXParenListInitExpr>(init);
+    const Expr *ignoreParen = init->IgnoreParenImpCasts();
+    if ((ile && ile->isStringLiteralInit()) ||
+        isa<StringLiteral>(ignoreParen) || isa<ObjCEncodeExpr>(ignoreParen)) {
+      minElements =
+          cast<ConstantArrayType>(init->getType()->getAsArrayTypeUnsafe())
+              ->getSize()
+              .getZExtValue();
+    } else if (ile || cplie) {
+      minElements = ile ? ile->getNumInits() : cplie->getInitExprs().size();
+    }
+  }
+  if (minElements)
+    newArray.setMinElementsAttr(builder.getI64IntegerAttr(minElements));
+
+  assert(!cir::MissingFeatures::sanitizers());
+  newArray.setSanitizeAlignment(cgf.sanOpts.has(SanitizerKind::Alignment));
 }
 
 RValue CIRGenFunction::emitNewOrDeleteBuiltinCall(const FunctionProtoType *type,
@@ -1623,28 +1434,39 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
   // 1. Build a call to the allocation function.
   FunctionDecl *allocator = e->getOperatorNew();
 
-  // If there is a brace-initializer, cannot allocate fewer elements than inits.
-  unsigned minElements = 0;
-  if (e->isArray() && e->hasInitializer()) {
-    const Expr *init = e->getInitializer();
-    const InitListExpr *ile = dyn_cast<InitListExpr>(init);
-    const CXXParenListInitExpr *cplie = dyn_cast<CXXParenListInitExpr>(init);
-    const Expr *ignoreParen = init->IgnoreParenImpCasts();
-    if ((ile && ile->isStringLiteralInit()) ||
-        isa<StringLiteral>(ignoreParen) || isa<ObjCEncodeExpr>(ignoreParen)) {
-      minElements =
-          cast<ConstantArrayType>(init->getType()->getAsArrayTypeUnsafe())
-              ->getSize()
-              .getZExtValue();
-    } else if (ile || cplie) {
-      minElements = ile ? ile->getNumInits() : cplie->getInitExprs().size();
-    }
-  }
+  mlir::Location newLoc = getLoc(e->getSourceRange());
+  bool isReservedPlacement = allocator->isReservedGlobalPlacementOperator();
 
+  // The number of base elements, and the size of them, as the initializer
+  // needs them, and the size to allocate.
   mlir::Value numElements = nullptr;
   mlir::Value allocSizeWithoutCookie = nullptr;
-  mlir::Value allocSize = emitCXXNewAllocSize(
-      *this, e, minElements, numElements, allocSizeWithoutCookie);
+  mlir::Value allocSize = nullptr;
+
+  // The number of elements of an array, as written.
+  mlir::Value count = nullptr;
+  if (e->isArray()) {
+    const Expr *arraySize = *e->getArraySize();
+    if (mlir::Attribute constCount = ConstantEmitter(cgm, this).tryEmitAbstract(
+            arraySize, arraySize->getType()))
+      count = builder.getConstant(newLoc, mlir::cast<cir::IntAttr>(constCount));
+    else
+      count = emitScalarExpr(arraySize);
+  }
+
+  // The array cookie, if the array has one, is stored by this function, so it
+  // needs to know whether there is one and how large it is.
+  CharUnits cookieSize = calculateCookiePadding(*this, e);
+
+  // The size and the alignment that the allocation function is passed are
+  // placeholders for an array, as they are known when cir.new_array is lowered.
+  auto sizeIntTy = mlir::cast<cir::IntType>(sizeTy);
+  if (!e->isArray()) {
+    allocSize = emitCXXNewAllocSize(*this, e);
+    allocSizeWithoutCookie = allocSize;
+  } else if (!isReservedPlacement) {
+    allocSize = builder.getConstInt(newLoc, sizeIntTy, 0);
+  }
   CharUnits allocAlign = getContext().getTypeAlignInChars(allocType);
 
   // Emit the allocation call.
@@ -1665,6 +1487,19 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
     if (baseInfo.getAlignmentSource() != AlignmentSource::Decl)
       allocation = allocation.withAlignment(allocAlign);
 
+    // The number of elements, and their size, that the initializer needs are
+    // those of a cir.new_array that has no function to call.
+    if (e->isArray()) {
+      cir::NewArrayOp newArray = builder.createNewArrayOp(
+          newLoc, allocation.getPointer().getType(), sizeTy, count,
+          cir::FuncOp(), allocation.getPointer(),
+          getContext().getTypeSizeInChars(allocType).getQuantity(),
+          getContext().getTypeAlignInChars(allocType).getQuantity());
+      setNewArrayAttrs(*this, e, newArray);
+      getNewArrayCounts(*this, e, newArray, count, numElements,
+                        allocSizeWithoutCookie);
+    }
+
     // Set up allocatorArgs for the call to operator delete if it's not
     // the reserved global operator.
     if (e->getOperatorDelete() &&
@@ -1682,12 +1517,13 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
     allocatorArgs.add(RValue::get(allocSize), sizeType);
     ++paramsToSkip;
 
-    if (allocSize != allocSizeWithoutCookie) {
+    if (!cookieSize.isZero()) {
       CharUnits cookieAlign = getSizeAlign(); // FIXME: Ask the ABI.
       allocAlign = std::max(allocAlign, cookieAlign);
     }
 
     // The allocation alignment may be passed as the second argument.
+    mlir::Value alignPlaceholder;
     if (e->passAlignment()) {
       // The alignment is always the second positional argument to a
       // C++17 aligned allocation function -- right after the size.
@@ -1698,8 +1534,13 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
       QualType alignValType = sizeType;
       if (allocatorType->getNumParams() > indexOfAlignArg)
         alignValType = allocatorType->getParamType(indexOfAlignArg);
-      cir::ConstantOp align = builder.getAlignment(
-          getLoc(*currSrcLoc), convertType(alignValType), allocAlign);
+      mlir::Value align;
+      if (e->isArray())
+        align = alignPlaceholder = builder.getConstInt(
+            getLoc(*currSrcLoc), convertType(alignValType), 0);
+      else
+        align = builder.getAlignment(getLoc(*currSrcLoc),
+                                     convertType(alignValType), allocAlign);
       allocatorArgs.add(RValue::get(align), alignValType);
       ++paramsToSkip;
     }
@@ -1707,12 +1548,32 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
     // FIXME: Why do we not pass a CalleeDecl here?
     emitCallArgs(allocatorArgs, allocatorType, e->placement_arguments(),
                  AbstractCallee(), paramsToSkip);
-    // The allocation of an array is done by cir.new_array.
-    RValue rv =
-        e->isArray()
-            ? RValue::get(emitNewArrayAllocation(*this, allocator,
-                                                 allocatorType, allocatorArgs))
-            : emitNewDeleteCall(*this, allocator, allocatorType, allocatorArgs);
+
+    mlir::Value allocPtr;
+    if (e->isArray()) {
+      // The allocation of an array is done by cir.new_array, which makes the
+      // allocation function's size and alignment arguments when it is lowered.
+      cir::NewArrayOp newArray = emitNewArrayOp(
+          *this, allocator, allocatorType, allocatorArgs, paramsToSkip, count,
+          getContext().getTypeSizeInChars(allocType).getQuantity(),
+          getContext().getTypeAlignInChars(allocType).getQuantity());
+      setNewArrayAttrs(*this, e, newArray);
+
+      // The placeholders are not operands of the operation.
+      if (allocSize.use_empty())
+        allocSize.getDefiningOp()->erase();
+      if (alignPlaceholder && alignPlaceholder.use_empty())
+        alignPlaceholder.getDefiningOp()->erase();
+
+      allocSize = newArray.getAllocationSize();
+      getNewArrayCounts(*this, e, newArray, count, numElements,
+                        allocSizeWithoutCookie);
+      allocPtr = newArray.getAllocation();
+    } else {
+      allocPtr =
+          emitNewDeleteCall(*this, allocator, allocatorType, allocatorArgs)
+              .getValue();
+    }
 
     // Set !heapallocsite metadata on the call to operator new.
     assert(!cir::MissingFeatures::generateDebugInfo());
@@ -1731,7 +1592,6 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
           allocationAlign, getContext().toCharUnitsFromBits(allocatorAlign));
     }
 
-    mlir::Value allocPtr = rv.getValue();
     allocation = Address(
         allocPtr, mlir::cast<cir::PointerType>(allocPtr.getType()).getPointee(),
         allocationAlign);
@@ -1787,7 +1647,7 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
                                    getLoc(e->getSourceRange()), "__new_result");
     }
 
-    if (allocSize != allocSizeWithoutCookie) {
+    if (!cookieSize.isZero()) {
       assert(e->isArray());
       allocation = cgm.getCXXABI().initializeArrayCookie(
           *this, allocation, numElements, e, allocType);

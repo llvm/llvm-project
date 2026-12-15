@@ -63,27 +63,6 @@ mlir::Value CIRGenBuilderTy::getArrayElement(mlir::Location arrayLocBegin,
   return createPtrStride(arrayLocEnd, basePtr, idx, flags);
 }
 
-cir::ConstantOp CIRGenBuilderTy::getConstInt(mlir::Location loc,
-                                             llvm::APSInt intVal) {
-  bool isSigned = intVal.isSigned();
-  unsigned width = intVal.getBitWidth();
-  cir::IntType t = isSigned ? getSIntNTy(width) : getUIntNTy(width);
-  return getConstInt(loc, t,
-                     isSigned ? intVal.getSExtValue() : intVal.getZExtValue());
-}
-
-cir::ConstantOp CIRGenBuilderTy::getConstInt(mlir::Location loc,
-                                             llvm::APInt intVal,
-                                             bool isUnsigned) {
-  return getConstInt(loc, llvm::APSInt(intVal, isUnsigned));
-}
-
-cir::ConstantOp CIRGenBuilderTy::getConstInt(mlir::Location loc, mlir::Type t,
-                                             uint64_t c) {
-  assert(mlir::isa<cir::IntType>(t) && "expected cir::IntType");
-  return cir::ConstantOp::create(*this, loc, cir::IntAttr::get(t, c));
-}
-
 cir::ConstantOp
 clang::CIRGen::CIRGenBuilderTy::getConstFP(mlir::Location loc, mlir::Type t,
                                            llvm::APFloat fpVal) {

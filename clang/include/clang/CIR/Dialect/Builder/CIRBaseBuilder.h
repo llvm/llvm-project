@@ -16,6 +16,7 @@
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/Dialect/IR/CIRTypes.h"
 #include "clang/CIR/MissingFeatures.h"
+#include "llvm/ADT/APSInt.h"
 #include "llvm/ADT/BitmaskEnum.h"
 #include "llvm/IR/FPEnv.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -82,6 +83,23 @@ public:
   cir::ConstantOp getConstantInt(mlir::Location loc, mlir::Type ty,
                                  int64_t value) {
     return getConstant(loc, cir::IntAttr::get(ty, value));
+  }
+
+  cir::ConstantOp getConstInt(mlir::Location loc, llvm::APSInt intVal) {
+    bool isSigned = intVal.isSigned();
+    unsigned width = intVal.getBitWidth();
+    cir::IntType t = isSigned ? getSIntNTy(width) : getUIntNTy(width);
+    return getConstant(loc, cir::IntAttr::get(t, intVal));
+  }
+
+  cir::ConstantOp getConstInt(mlir::Location loc, llvm::APInt intVal,
+                              bool isUnsigned = true) {
+    return getConstInt(loc, llvm::APSInt(intVal, isUnsigned));
+  }
+
+  cir::ConstantOp getConstInt(mlir::Location loc, mlir::Type t, uint64_t c) {
+    assert(mlir::isa<cir::IntType>(t) && "expected cir::IntType");
+    return cir::ConstantOp::create(*this, loc, cir::IntAttr::get(t, c));
   }
 
   mlir::Value getSignedInt(mlir::Location loc, int64_t val, unsigned numBits) {
@@ -674,18 +692,27 @@ public:
   /// Create the allocation of an array, which is made by a call to the
   /// allocation function \p callee.
   cir::NewArrayOp
-  createNewArrayOp(mlir::Location loc, cir::FuncOp callee,
-                   mlir::ValueRange operands,
+  createNewArrayOp(mlir::Location loc, mlir::Type allocationTy,
+                   mlir::Type sizeTy, mlir::Value numElements,
+                   cir::FuncOp callee, mlir::ValueRange operands,
+                   uint64_t elementSize, uint64_t elementAlign,
                    llvm::ArrayRef<mlir::NamedAttribute> attrs = {},
                    llvm::ArrayRef<mlir::NamedAttrList> argAttrs = {},
                    llvm::ArrayRef<mlir::NamedAttribute> resAttrs = {},
                    cir::CallingConv callingConv = cir::CallingConv::C) {
     auto op = cir::NewArrayOp::create(
-        *this, loc, callee.getFunctionType().getReturnType(),
-        mlir::FlatSymbolRefAttr::get(callee), operands, /*nothrow=*/nullptr,
-        /*nounwind=*/nullptr, /*willreturn=*/nullptr, /*inline_kind=*/nullptr,
+        *this, loc, allocationTy, sizeTy, sizeTy, sizeTy, numElements,
+        callee ? mlir::FlatSymbolRefAttr::get(callee)
+               : mlir::FlatSymbolRefAttr(),
+        operands, getI64IntegerAttr(elementSize),
+        getI64IntegerAttr(elementAlign),
+        /*base_elements_per_element=*/nullptr, /*min_elements=*/nullptr,
+        /*element_dtor=*/nullptr, /*sized_delete=*/false,
+        /*pass_alignment=*/false, /*sanitize_alignment=*/false,
+        /*nothrow=*/nullptr, /*nounwind=*/nullptr,
+        /*willreturn=*/nullptr, /*inline_kind=*/nullptr,
         /*memory_effects=*/nullptr, /*arg_attrs=*/nullptr,
-        /*res_attrs=*/nullptr);
+        /*res_attrs=*/nullptr, /*calling_conv=*/nullptr);
     setCallAttrs(op, attrs, argAttrs, resAttrs, callingConv);
     return op;
   }

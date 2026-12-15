@@ -1,13 +1,12 @@
 // RUN: cir-opt %s -verify-diagnostics -split-input-file
 
 !void = !cir.void
-!u32i = !cir.int<u, 32>
 !u64i = !cir.int<u, 64>
 
 module {
-  cir.func @bad_new_array_unknown_callee(%size: !u64i) {
+  cir.func @bad_new_array_unknown_callee(%count: !u64i) {
     // expected-error@+1 {{'@_Znam' does not reference a valid function}}
-    %0 = cir.new_array @_Znam(%size) : (!u64i) -> !cir.ptr<!void>
+    %0:4 = cir.new_array %count : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u64i <{element_size = 4, element_align = 4}>
     cir.return
   }
 }
@@ -21,9 +20,10 @@ module {
 module {
   cir.func private @_Znam(!u64i) -> !cir.ptr<!void>
 
-  cir.func @bad_new_array_operand_type(%size: !u32i) {
+  cir.func @bad_new_array_size_type(%count: !u64i) {
+    // The size is passed to the function as its first argument.
     // expected-error@+1 {{operand types must match the parameters of '@_Znam'}}
-    %0 = cir.new_array @_Znam(%size) : (!u32i) -> !cir.ptr<!void>
+    %0:4 = cir.new_array %count : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u32i <{element_size = 4, element_align = 4}>
     cir.return
   }
 }
@@ -36,9 +36,9 @@ module {
 module {
   cir.func private @_Znam(!u64i) -> !cir.ptr<!void>
 
-  cir.func @bad_new_array_operand_count(%size: !u64i) {
+  cir.func @bad_new_array_operand_count(%count: !u64i) {
     // expected-error@+1 {{operand types must match the parameters of '@_Znam'}}
-    %0 = cir.new_array @_Znam(%size, %size) : (!u64i, !u64i) -> !cir.ptr<!void>
+    %0:4 = cir.new_array %count : !u64i callee(@_Znam) args(%count : !u64i) -> !cir.ptr<!void>, !u64i <{element_size = 4, element_align = 4}>
     cir.return
   }
 }
@@ -52,9 +52,66 @@ module {
 module {
   cir.func private @_Znam(!u64i) -> !cir.ptr<!void>
 
-  cir.func @bad_new_array_result_type(%size: !u64i) {
+  cir.func @bad_new_array_result_type(%count: !u64i) {
     // expected-error@+1 {{result type must match the return type of '@_Znam'}}
-    %0 = cir.new_array @_Znam(%size) : (!u64i) -> !cir.ptr<!u8i>
+    %0:4 = cir.new_array %count : !u64i callee(@_Znam) -> !cir.ptr<!u8i>, !u64i <{element_size = 4, element_align = 4}>
+    cir.return
+  }
+}
+
+// -----
+
+!void = !cir.void
+!u64i = !cir.int<u, 64>
+
+module {
+  cir.func private @_Znam(!u64i) -> !cir.ptr<!void>
+
+  cir.func @bad_new_array_alignment_param(%count: !u64i) {
+    // The function must take the alignment, if it is to be passed.
+    // expected-error@+1 {{operand types must match the parameters of '@_Znam'}}
+    %0:4 = cir.new_array %count : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u64i <{element_size = 4, element_align = 4, pass_alignment}>
+    cir.return
+  }
+}
+
+// -----
+
+!void = !cir.void
+!u64i = !cir.int<u, 64>
+
+module {
+  cir.func @bad_new_array_placement_no_args(%count: !u64i) {
+    // expected-error@+1 {{without a 'callee', must have the allocation as the only argument}}
+    %0:4 = cir.new_array %count : !u64i -> !cir.ptr<!void>, !u64i <{element_size = 4, element_align = 4}>
+    cir.return
+  }
+}
+
+// -----
+
+!void = !cir.void
+!u8i = !cir.int<u, 8>
+!u64i = !cir.int<u, 64>
+
+module {
+  cir.func @bad_new_array_placement_arg_type(%count: !u64i, %buf: !cir.ptr<!u8i>) {
+    // expected-error@+1 {{without a 'callee', must have the allocation as the only argument}}
+    %0:4 = cir.new_array %count : !u64i args(%buf : !cir.ptr<!u8i>) -> !cir.ptr<!void>, !u64i <{element_size = 4, element_align = 4}>
+    cir.return
+  }
+}
+
+// -----
+
+!void = !cir.void
+!u64i = !cir.int<u, 64>
+
+module {
+  cir.func @bad_new_array_placement_cookie(%count: !u64i, %buf: !cir.ptr<!void>) {
+    // The reserved placement operator new[] has no array cookie.
+    // expected-error@+1 {{without a 'callee', must not have 'pass_alignment', 'element_dtor' or 'sized_delete'}}
+    %0:4 = cir.new_array %count : !u64i args(%buf : !cir.ptr<!void>) -> !cir.ptr<!void>, !u64i <{element_size = 4, element_align = 4, sized_delete}>
     cir.return
   }
 }

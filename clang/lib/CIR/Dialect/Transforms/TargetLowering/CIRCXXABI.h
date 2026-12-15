@@ -138,6 +138,12 @@ public:
   lowerVTableGetTypeInfo(cir::VTableGetTypeInfoOp op,
                          mlir::OpBuilder &builder) const = 0;
 
+  /// The size of the array cookie of an array whose element type has the
+  /// alignment \p elementAlign. Only called when a cookie is required.
+  clang::CharUnits getArrayCookieSize(clang::CharUnits elementAlign) const {
+    return getArrayCookieSizeImpl(elementAlign);
+  }
+
   /// Read the array cookie for a dynamically-allocated array whose first
   /// element is at \p elementPtr. \p elementAlign is the element type's
   /// preferred alignment in bytes. Returns the number of elements, the original

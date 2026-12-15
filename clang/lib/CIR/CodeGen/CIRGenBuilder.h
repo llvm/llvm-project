@@ -332,13 +332,6 @@ public:
   cir::DoubleType getDoubleTy() { return typeCache.doubleTy; }
   cir::MFloat8Type getMFloat8Ty() { return typeCache.mFloat8Ty; }
 
-  cir::ConstantOp getConstInt(mlir::Location loc, llvm::APSInt intVal);
-
-  cir::ConstantOp getConstInt(mlir::Location loc, llvm::APInt intVal,
-                              bool isUnsigned = true);
-
-  cir::ConstantOp getConstInt(mlir::Location loc, mlir::Type t, uint64_t c);
-
   cir::ConstantOp getConstFP(mlir::Location loc, mlir::Type t,
                              llvm::APFloat fpVal);
 

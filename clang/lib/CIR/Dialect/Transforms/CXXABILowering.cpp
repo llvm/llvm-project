@@ -10,6 +10,7 @@
 #include "RecordTypeConverter.h"
 #include "TargetLowering/LowerModule.h"
 
+#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/Dialect/OpenACC/OpenACCOpsDialect.h.inc"
 #include "mlir/Dialect/OpenMP/OpenMPOpsDialect.h.inc"
 #include "mlir/IR/PatternMatch.h"
@@ -800,17 +801,379 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
   return mlir::success();
 }
 
+/// Compute the size to allocate for the array that \p op allocates, with room
+/// for a cookie of \p cookiePadding bytes, if it has one. \p numElements is
+/// the number of elements of \p op, which is replaced with the total number of
+/// base elements, and \p sizeWithoutCookie is set to the size of the elements.
+/// Those are only made if they are used.
+static mlir::Value emitNewArraySize(cir::NewArrayOp op,
+                                    mlir::Value &numElements,
+                                    mlir::Value &sizeWithoutCookie,
+                                    clang::CharUnits cookiePadding,
+                                    mlir::ConversionPatternRewriter &rewriter) {
+  CIRBaseBuilderTy builder(rewriter);
+  mlir::Location loc = op.getLoc();
+  auto sizeTy = mlir::cast<cir::IntType>(op.getAllocationSize().getType());
+  unsigned minElements = op.getMinElements().value_or(0);
+
+  // The width of size_t.
+  unsigned sizeWidth = sizeTy.getWidth();
+
+  // The number of elements can be have an arbitrary integer type;
+  // essentially, we need to multiply it by a constant factor, add a
+  // cookie size, and verify that the result is representable as a
+  // size_t.  That's just a gloss, though, and it's wrong in one
+  // important way: if the count is negative, it's an error even if
+  // the cookie size would bring the total size >= 0.
+  //
+  // If the array size is constant, Sema will have prevented negative
+  // values.
+
+  // The constant factor.
+  llvm::APInt arraySizeMultiplier(sizeWidth,
+                                  op.getBaseElementsPerElement().value_or(1));
+
+  llvm::APInt typeSizeMultiplier(sizeWidth, op.getElementSize());
+  typeSizeMultiplier *= arraySizeMultiplier;
+
+  // Figure out the cookie size.
+  llvm::APInt cookieSize(sizeWidth, cookiePadding.getQuantity());
+
+  // This will be a size_t.
+  mlir::Value size;
+
+  // The total number of elements is only made if something uses it.
+  bool needNumElements = !op.getTotalElements().use_empty();
+
+  if (auto constNumElements = numElements.getDefiningOp<cir::ConstantOp>()) {
+    // Get an APInt from the constant
+    auto numEltsAttr = mlir::cast<cir::IntAttr>(constNumElements.getValue());
+    const llvm::APInt &count = numEltsAttr.getValue();
+
+    [[maybe_unused]] unsigned numElementsWidth = count.getBitWidth();
+    bool hasAnyOverflow = false;
+
+    // The equivalent code in CodeGen/CGExprCXX.cpp handles these cases as
+    // overflow, but that should never happen. The size argument is implicitly
+    // cast to a size_t, so it can never be negative and numElementsWidth will
+    // always equal sizeWidth. However, sometimes in operator-new, it seems that
+    // `numElements` might remain an 'int', so we have to support smaller than
+    // that.  We immediately do the zextOrTrunc below (which should really only
+    // do zext, since our assert handles the trunc), but it will make sure the
+    // width is correct.
+    assert(!(numEltsAttr.isSigned() && count.isNegative()) &&
+           "Expected non-negative array size");
+    assert(numElementsWidth <= sizeWidth &&
+           "Expected a size_t array size constant");
+
+    // Only its value is needed, so remove it if nothing else uses it.
+    if (constNumElements->hasOneUse())
+      rewriter.eraseOp(constNumElements);
+
+    // Okay, compute a count at the right width.
+    llvm::APInt adjustedCount = count.zextOrTrunc(sizeWidth);
+
+    // Scale numElements by that.  This might overflow, but we don't
+    // care because it only overflows if allocationSize does too, and
+    // if that overflows then we shouldn't use this.
+    if (needNumElements)
+      numElements =
+          builder.getConstInt(loc, adjustedCount * arraySizeMultiplier);
+
+    // Compute the size before cookie, and track whether it overflowed.
+    bool overflow;
+    llvm::APInt allocationSize =
+        adjustedCount.umul_ov(typeSizeMultiplier, overflow);
+    hasAnyOverflow |= overflow;
+
+    // Add in the cookie, and check whether it's overflowed.
+    if (cookieSize != 0) {
+      // Save the current size without a cookie.  This shouldn't be
+      // used if there was overflow
+      if (!op.getElementsSize().use_empty())
+        sizeWithoutCookie =
+            builder.getConstInt(loc, allocationSize.zextOrTrunc(sizeWidth));
+
+      allocationSize = allocationSize.uadd_ov(cookieSize, overflow);
+      hasAnyOverflow |= overflow;
+    }
+
+    // On overflow, produce a -1 so operator new will fail
+    if (hasAnyOverflow) {
+      size = builder.getConstInt(loc, llvm::APInt::getAllOnes(sizeWidth));
+    } else {
+      size = builder.getConstInt(loc, allocationSize);
+    }
+  } else {
+    auto numElementsType = mlir::cast<cir::IntType>(numElements.getType());
+    unsigned numElementsWidth = numElementsType.getWidth();
+
+    // The number of elements can have an arbitrary integer type;
+    // essentially, we need to multiply it by a constant factor, add a
+    // cookie size, and verify that the result is representable as a
+    // size_t.  That's just a gloss, though, and it's wrong in one
+    // important way: if the count is negative, it's an error even if
+    // the cookie size would bring the total size >= 0.
+    bool isSigned = numElementsType.isSigned();
+
+    // There are up to five conditions we need to test for:
+    // 1) if isSigned, we need to check whether numElements is negative;
+    // 2) if numElementsWidth > sizeWidth, we need to check whether
+    //    numElements is larger than something representable in size_t;
+    // 3) if minElements > 0, we need to check whether numElements is smaller
+    //    than that.
+    // 4) we need to compute
+    //      sizeWithoutCookie := numElements * typeSizeMultiplier
+    //    and check whether it overflows; and
+    // 5) if we need a cookie, we need to compute
+    //      size := sizeWithoutCookie + cookieSize
+    //    and check whether it overflows.
+
+    mlir::Value hasOverflow;
+
+    // If numElementsWidth > sizeWidth, then one way or another, we're
+    // going to have to do a comparison for (2), and this happens to
+    // take care of (1), too.
+    if (numElementsWidth > sizeWidth) {
+      llvm::APInt threshold =
+          llvm::APInt::getOneBitSet(numElementsWidth, sizeWidth);
+
+      // Use an unsigned comparison regardless of the sign of numElements.
+      mlir::Value unsignedNumElements = numElements;
+      if (isSigned)
+        unsignedNumElements = builder.createIntCast(
+            numElements, builder.getUIntNTy(numElementsWidth));
+
+      mlir::Value thresholdV =
+          builder.getConstInt(loc, threshold, /*isUnsigned=*/true);
+      hasOverflow = builder.createCompare(loc, cir::CmpOpKind::ge,
+                                          unsignedNumElements, thresholdV);
+      numElements = builder.createIntCast(unsignedNumElements, sizeTy);
+
+      // Otherwise, if we're signed, we want to sext up to size_t.
+    } else if (isSigned) {
+      if (numElementsWidth < sizeWidth)
+        numElements =
+            builder.createIntCast(numElements, builder.getSIntNTy(sizeWidth));
+
+      // If there's a non-1 type size multiplier, then we can do the
+      // signedness check at the same time as we do the multiply
+      // because a negative number times anything will cause an
+      // unsigned overflow.  Otherwise, we have to do it here. But at
+      // least in this case, we can subsume the >= minElements check.
+      if (typeSizeMultiplier == 1)
+        hasOverflow = builder.createCompare(
+            loc, cir::CmpOpKind::lt, numElements,
+            builder.getConstInt(loc, numElements.getType(), minElements));
+
+      numElements = builder.createIntCast(numElements, sizeTy);
+
+      // Otherwise, zext up to size_t if necessary.
+    } else if (numElementsWidth < sizeWidth) {
+      numElements = builder.createIntCast(numElements, sizeTy);
+    }
+
+    assert(numElements.getType() == sizeTy);
+
+    if (minElements) {
+      // Don't allow allocation of fewer elements than we have initializers.
+      if (!hasOverflow) {
+        mlir::Value minElementsV =
+            builder.getConstInt(loc, llvm::APInt(sizeWidth, minElements));
+        hasOverflow = builder.createCompare(loc, cir::CmpOpKind::lt,
+                                            numElements, minElementsV);
+      } else if (numElementsWidth > sizeWidth) {
+        // The other existing overflow subsumes this check.
+        // We do an unsigned comparison, since any signed value < -1 is
+        // taken care of either above or below.
+        mlir::Value minElementsV =
+            builder.getConstInt(loc, llvm::APInt(sizeWidth, minElements));
+        hasOverflow =
+            builder.createOr(loc, hasOverflow,
+                             builder.createCompare(loc, cir::CmpOpKind::lt,
+                                                   numElements, minElementsV));
+      }
+    }
+
+    size = numElements;
+
+    // Multiply by the type size if necessary.  This multiplier
+    // includes all the factors for nested arrays.
+    //
+    // This step also causes numElements to be scaled up by the
+    // nested-array factor if necessary.  Overflow on this computation
+    // can be ignored because the result shouldn't be used if
+    // allocation fails.
+    if (typeSizeMultiplier != 1) {
+      mlir::Value tsmV = builder.getConstInt(loc, typeSizeMultiplier);
+      auto mulOp = cir::MulOverflowOp::create(builder, loc, sizeTy, size, tsmV);
+
+      if (hasOverflow)
+        hasOverflow = builder.createOr(loc, hasOverflow, mulOp.getOverflow());
+      else
+        hasOverflow = mulOp.getOverflow();
+
+      size = mulOp.getResult();
+
+      // Also scale up numElements by the array size multiplier.
+      if (needNumElements && arraySizeMultiplier != 1) {
+        // If the base element type size is 1, then we can re-use the
+        // multiply we just did.
+        if (op.getElementSize() == 1) {
+          assert(arraySizeMultiplier == typeSizeMultiplier);
+          numElements = size;
+
+          // Otherwise we need a separate multiply.
+        } else {
+          mlir::Value asmV = builder.getConstInt(loc, arraySizeMultiplier);
+          numElements = builder.createMul(loc, numElements, asmV);
+        }
+      }
+    } else {
+      // numElements doesn't need to be scaled.
+      assert(arraySizeMultiplier == 1);
+    }
+
+    // Add in the cookie size if necessary.
+    if (cookieSize != 0) {
+      sizeWithoutCookie = size;
+      mlir::Value cookieSizeV = builder.getConstInt(loc, cookieSize);
+      auto addOp =
+          cir::AddOverflowOp::create(builder, loc, sizeTy, size, cookieSizeV);
+
+      if (hasOverflow)
+        hasOverflow = builder.createOr(loc, hasOverflow, addOp.getOverflow());
+      else
+        hasOverflow = addOp.getOverflow();
+
+      size = addOp.getResult();
+    }
+
+    // If we had any possibility of dynamic overflow, make a select to
+    // overwrite 'size' with an all-ones value, which should cause
+    // operator new to throw.
+    if (hasOverflow) {
+      mlir::Value allOnes =
+          builder.getConstInt(loc, llvm::APInt::getAllOnes(sizeWidth));
+      size = builder.createSelect(loc, hasOverflow, allOnes, size);
+    }
+  }
+
+  if (cookieSize == 0)
+    sizeWithoutCookie = size;
+
+  return size;
+}
+
+/// If \p call is passed a constant power of two as the alignment of what it
+/// allocates, raise the `align` of the pointer that it returns to it. CIRGen
+/// does this for calls that it emits with the constant, but the alignment that
+/// the allocation of an array is passed is not known then.
+static void raiseAllocAlignReturnAlign(cir::CallOp call,
+                                       mlir::PatternRewriter &rewriter) {
+  mlir::ArrayAttr argAttrs = call.getArgAttrsAttr();
+  if (!argAttrs)
+    return;
+  for (auto [idx, attr] : llvm::enumerate(argAttrs)) {
+    auto dict = mlir::dyn_cast<mlir::DictionaryAttr>(attr);
+    if (!dict ||
+        !dict.contains(mlir::LLVM::LLVMDialect::getAllocAlignAttrName()))
+      continue;
+    auto constant = call.getArgOperands()[idx].getDefiningOp<cir::ConstantOp>();
+    auto alignAttr =
+        constant ? mlir::dyn_cast<cir::IntAttr>(constant.getValue()) : nullptr;
+    if (!alignAttr || alignAttr.getUInt() <= 1 ||
+        !llvm::isPowerOf2_64(alignAttr.getUInt()))
+      return;
+
+    mlir::NamedAttrList retAttrs;
+    mlir::ArrayAttr resAttrs = call.getResAttrsAttr();
+    uint64_t align = alignAttr.getUInt();
+    if (resAttrs && !resAttrs.empty()) {
+      auto oldDict = mlir::cast<mlir::DictionaryAttr>(resAttrs[0]);
+      retAttrs = oldDict;
+      if (auto oldAlign = oldDict.getAs<mlir::IntegerAttr>(
+              mlir::LLVM::LLVMDialect::getAlignAttrName()))
+        align = std::max<uint64_t>(align, oldAlign.getInt());
+    }
+    retAttrs.set(mlir::LLVM::LLVMDialect::getAlignAttrName(),
+                 rewriter.getI64IntegerAttr(align));
+    rewriter.modifyOpInPlace(call, [&] {
+      call.setResAttrsAttr(rewriter.getArrayAttr(
+          {retAttrs.getDictionary(rewriter.getContext())}));
+    });
+    return;
+  }
+}
+
 mlir::LogicalResult CIRNewArrayOpABILowering::matchAndRewrite(
     cir::NewArrayOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
+  mlir::Location loc = op.getLoc();
+  const CIRCXXABI &cxxABI = lowerModule->getCXXABI();
+  mlir::DataLayout dl(op->getParentOfType<mlir::ModuleOp>());
+
+  auto sizeTy = mlir::cast<cir::IntType>(op.getAllocationSize().getType());
+
+  // The ABI decides how large the array cookie is, if the allocation has one,
+  // which it does if the array's deletion needs to know the number of elements.
+  // The reserved placement operator new[], which has no callee, never has one.
+  bool isPlacement = !op.getCalleeAttr();
+  bool hasCookie = op.getElementDtorAttr() || op.getSizedDelete();
+  clang::CharUnits elementAlign =
+      clang::CharUnits::fromQuantity(op.getElementAlign());
+  clang::CharUnits cookiePadding;
+  if (hasCookie)
+    cookiePadding = cxxABI.getArrayCookieSize(elementAlign);
+
+  mlir::Value numElements = adaptor.getNumElements();
+  mlir::Value sizeWithoutCookie;
+  mlir::Value size = emitNewArraySize(op, numElements, sizeWithoutCookie,
+                                      cookiePadding, rewriter);
+
+  // The sizes that nothing uses are not made.
+  if (!sizeWithoutCookie)
+    sizeWithoutCookie = size;
+  if (op.getTotalElements().use_empty())
+    numElements = size;
+
+  // The allocation is aligned for the element, and for the cookie, which is a
+  // size_t. FIXME: Ask the ABI.
+  clang::CharUnits allocAlign = elementAlign;
+  if (hasCookie)
+    allocAlign = std::max(allocAlign, clang::CharUnits::fromQuantity(
+                                          dl.getTypeABIAlignment(sizeTy)));
+
+  // A placement allocation is the pointer that it is passed.
+  if (isPlacement) {
+    rewriter.replaceOp(
+        op, {adaptor.getArgs().front(), size, sizeWithoutCookie, numElements});
+    return mlir::success();
+  }
+
   // The allocation is a call to the allocation function, which has the
-  // attributes of this operation.
+  // attributes of this operation, and is passed the size, and the alignment.
+  auto callee = mlir::SymbolTable::lookupNearestSymbolFrom<cir::FuncOp>(
+      op, op.getCalleeAttr());
+  llvm::SmallVector<mlir::Value> operands{size};
+  if (op.getPassAlignment())
+    operands.push_back(cir::ConstantOp::create(
+        rewriter, loc,
+        cir::IntAttr::get(callee.getFunctionType().getInputs()[1],
+                          allocAlign.getQuantity())));
+  llvm::append_range(operands, adaptor.getArgs());
   mlir::Type allocationTy =
       getTypeConverter()->convertType(op.getAllocation().getType());
-  auto call = cir::CallOp::create(rewriter, op.getLoc(), op.getCalleeAttr(),
-                                  allocationTy, adaptor.getArgs());
-  call->setAttrs(op->getAttrDictionary());
-  rewriter.replaceOp(op, call.getResult());
+  auto call = cir::CallOp::create(rewriter, loc, op.getCalleeAttr(),
+                                  allocationTy, operands);
+  cir::copyCallAttrs(op, call);
+
+  // FIXME: Classic skips this when sanitizing for alignment.
+  if (op.getPassAlignment() && !op.getSanitizeAlignment())
+    raiseAllocAlignReturnAlign(call, rewriter);
+
+  rewriter.replaceOp(op,
+                     {call.getResult(), size, sizeWithoutCookie, numElements});
   return mlir::success();
 }
 

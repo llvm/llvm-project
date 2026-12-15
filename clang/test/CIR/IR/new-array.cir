@@ -2,31 +2,60 @@
 // RUN: cir-opt %s | cir-opt | FileCheck %s
 
 !void = !cir.void
+!u32i = !cir.int<u, 32>
 !u64i = !cir.int<u, 64>
+!s32i = !cir.int<s, 32>
 
 module {
   cir.func private @_Znam(!u64i) -> !cir.ptr<!void>
   cir.func private @_ZnamSt11align_val_t(!u64i, !u64i) -> !cir.ptr<!void>
+  cir.func private @dtor(!cir.ptr<!s32i>)
 
   // CHECK-LABEL: cir.func @new_array
-  // CHECK:         cir.new_array @_Znam(%{{.*}}) : (!u64i) -> !cir.ptr<!void>
-  cir.func @new_array(%size: !u64i) -> !cir.ptr<!void> {
-    %0 = cir.new_array @_Znam(%size) : (!u64i) -> !cir.ptr<!void>
-    cir.return %0 : !cir.ptr<!void>
+  // CHECK:         cir.new_array %{{.*}} : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u64i <element_size = 4, element_align = 4>
+  cir.func @new_array(%count: !u64i) -> !cir.ptr<!void> {
+    %0:4 = cir.new_array %count : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u64i <{element_size = 4, element_align = 4}>
+    cir.return %0#0 : !cir.ptr<!void>
+  }
+
+  // The number of elements may have any integer type.
+  // CHECK-LABEL: cir.func @new_array_count_type
+  // CHECK:         cir.new_array %{{.*}} : !s32i callee(@_Znam)
+  cir.func @new_array_count_type(%count: !s32i) -> !cir.ptr<!void> {
+    %0:4 = cir.new_array %count : !s32i callee(@_Znam) -> !cir.ptr<!void>, !u64i <{element_size = 4, element_align = 4}>
+    cir.return %0#0 : !cir.ptr<!void>
   }
 
   // CHECK-LABEL: cir.func @new_array_aligned
-  // CHECK:         cir.new_array @_ZnamSt11align_val_t(%{{.*}}, %{{.*}}) : (!u64i, !u64i) -> !cir.ptr<!void>
-  cir.func @new_array_aligned(%size: !u64i, %align: !u64i) -> !cir.ptr<!void> {
-    %0 = cir.new_array @_ZnamSt11align_val_t(%size, %align) : (!u64i, !u64i) -> !cir.ptr<!void>
-    cir.return %0 : !cir.ptr<!void>
+  // CHECK:         cir.new_array %{{.*}} : !u64i callee(@_ZnamSt11align_val_t) -> !cir.ptr<!void>, !u64i <pass_alignment, element_size = 96, element_align = 32>
+  cir.func @new_array_aligned(%count: !u64i) -> !cir.ptr<!void> {
+    %0:4 = cir.new_array %count : !u64i callee(@_ZnamSt11align_val_t) -> !cir.ptr<!void>, !u64i <{element_size = 96, element_align = 32, pass_alignment}>
+    cir.return %0#0 : !cir.ptr<!void>
+  }
+
+  // The facts that the C++ ABI decides the layout of the allocation from.
+  // CHECK-LABEL: cir.func @new_array_facts
+  // CHECK:         cir.new_array %{{.*}} : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u64i <sized_delete, element_size = 4, element_align = 4, base_elements_per_element = 3, min_elements = 2, element_dtor = @dtor>
+  cir.func @new_array_facts(%count: !u64i) -> !cir.ptr<!void> {
+    %0:4 = cir.new_array %count : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u64i
+        <{element_size = 4, element_align = 4, base_elements_per_element = 3,
+          min_elements = 2, element_dtor = @dtor, sized_delete}>
+    cir.return %0#0 : !cir.ptr<!void>
   }
 
   // The attributes are those of the call.
   // CHECK-LABEL: cir.func @new_array_attrs
-  // CHECK:         cir.new_array @_Znam(%{{.*}}) : (!u64i) -> !cir.ptr<!void> <nothrow, res_attrs = [{llvm.noalias, llvm.nonnull}]> {builtin}
-  cir.func @new_array_attrs(%size: !u64i) -> !cir.ptr<!void> {
-    %0 = cir.new_array @_Znam(%size) : (!u64i) -> !cir.ptr<!void> <{nothrow, res_attrs = [{llvm.noalias, llvm.nonnull}]}> {builtin}
-    cir.return %0 : !cir.ptr<!void>
+  // CHECK:         cir.new_array %{{.*}} : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u64i <element_size = 4, element_align = 4, nothrow, res_attrs = [{llvm.noalias, llvm.nonnull}]> {builtin}
+  cir.func @new_array_attrs(%count: !u64i) -> !cir.ptr<!void> {
+    %0:4 = cir.new_array %count : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u64i <{nothrow, res_attrs = [{llvm.noalias, llvm.nonnull}], element_size = 4, element_align = 4}> {builtin}
+    cir.return %0#0 : !cir.ptr<!void>
+  }
+
+  // Without a callee, the allocation is the pointer that is passed.
+  // CHECK-LABEL: cir.func @new_array_placement
+  // CHECK:         cir.new_array %{{.*}} : !u64i args(%{{.*}} : !cir.ptr<!void>) -> !cir.ptr<!void>, !u64i <element_size = 4, element_align = 4>
+  cir.func @new_array_placement(%count: !u64i, %buf: !cir.ptr<!void>) -> !cir.ptr<!void> {
+    %0:4 = cir.new_array %count : !u64i args(%buf : !cir.ptr<!void>) -> !cir.ptr<!void>, !u64i <{element_size = 4, element_align = 4}>
+    cir.return %0#0 : !cir.ptr<!void>
   }
 }

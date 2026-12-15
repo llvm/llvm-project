@@ -1,39 +1,252 @@
 // RUN: cir-opt %s -cir-cxxabi-lowering -o - | FileCheck %s
 
 !void = !cir.void
+!s32i = !cir.int<s, 32>
+!u32i = !cir.int<u, 32>
 !u64i = !cir.int<u, 64>
+!u128i = !cir.int<u, 128>
 
 module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
   cir.func private @_Znam(!u64i) -> !cir.ptr<!void>
   cir.func private @_ZnamSt11align_val_t(!u64i, !u64i) -> !cir.ptr<!void>
+  cir.func private @dtor(!cir.ptr<!s32i>)
 
-  // The allocation is a call to the allocation function.
-  // CHECK-LABEL: cir.func @new_array
-  // CHECK-SAME:    (%[[SIZE:.*]]: !u64i)
+  // The size is the number of elements times the size of an element, and the
+  // allocation is a call to the allocation function.
+  // CHECK-LABEL: cir.func @const_count
   // CHECK-NOT:     cir.new_array
-  // CHECK:         %[[PTR:.*]] = cir.call @_Znam(%[[SIZE]])
+  // CHECK:         %[[SIZE:.*]] = cir.const #cir.int<40> : !u64i
+  // CHECK-NEXT:    %[[PTR:.*]] = cir.call @_Znam(%[[SIZE]])
   // CHECK-NEXT:    cir.return %[[PTR]]
-  cir.func @new_array(%size: !u64i) -> !cir.ptr<!void> {
-    %0 = cir.new_array @_Znam(%size) : (!u64i) -> !cir.ptr<!void>
-    cir.return %0 : !cir.ptr<!void>
+  cir.func @const_count() -> !cir.ptr<!void> {
+    %count = cir.const #cir.int<10> : !u64i
+    %0:4 = cir.new_array %count : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u64i
+        <{element_size = 4, element_align = 4}>
+    cir.return %0#0 : !cir.ptr<!void>
   }
 
-  // CHECK-LABEL: cir.func @new_array_aligned
-  // CHECK-SAME:    (%[[SIZE:.*]]: !u64i, %[[ALIGN:.*]]: !u64i)
-  // CHECK-NOT:     cir.new_array
-  // CHECK:         %[[PTR:.*]] = cir.call @_ZnamSt11align_val_t(%[[SIZE]], %[[ALIGN]])
-  // CHECK-NEXT:    cir.return %[[PTR]]
-  cir.func @new_array_aligned(%size: !u64i, %align: !u64i) -> !cir.ptr<!void> {
-    %0 = cir.new_array @_ZnamSt11align_val_t(%size, %align) : (!u64i, !u64i) -> !cir.ptr<!void>
-    cir.return %0 : !cir.ptr<!void>
+  // The size of an element is that of a base element, times the number of
+  // them in each element.
+  // CHECK-LABEL: cir.func @const_count_multiplier
+  // CHECK:         %[[SIZE:.*]] = cir.const #cir.int<120> : !u64i
+  // CHECK-NEXT:    cir.call @_Znam(%[[SIZE]])
+  cir.func @const_count_multiplier() -> !cir.ptr<!void> {
+    %count = cir.const #cir.int<10> : !u64i
+    %0:4 = cir.new_array %count : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u64i
+        <{element_size = 4, element_align = 4, base_elements_per_element = 3}>
+    cir.return %0#0 : !cir.ptr<!void>
+  }
+
+  // A size that does not fit in a size_t is the largest one, so that the
+  // allocation fails.
+  // CHECK-LABEL: cir.func @const_count_overflow
+  // CHECK:         %[[SIZE:.*]] = cir.const #cir.int<18446744073709551615> : !u64i
+  // CHECK-NEXT:    cir.call @_Znam(%[[SIZE]])
+  cir.func @const_count_overflow() -> !cir.ptr<!void> {
+    %count = cir.const #cir.int<4611686018427387904> : !u64i
+    %0:4 = cir.new_array %count : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u64i
+        <{element_size = 8, element_align = 8}>
+    cir.return %0#0 : !cir.ptr<!void>
+  }
+
+  // The array cookie, that has the number of elements, is room that is
+  // allocated before the elements, in the Itanium C++ ABI.
+  // CHECK-LABEL: cir.func @const_count_cookie
+  // CHECK:         %[[SIZE:.*]] = cir.const #cir.int<48> : !u64i
+  // CHECK-NEXT:    cir.call @_Znam(%[[SIZE]])
+  cir.func @const_count_cookie() -> !cir.ptr<!void> {
+    %count = cir.const #cir.int<10> : !u64i
+    %0:4 = cir.new_array %count : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u64i
+        <{element_size = 4, element_align = 4, element_dtor = @dtor}>
+    cir.return %0#0 : !cir.ptr<!void>
+  }
+
+  // The size of the elements does not have the cookie.
+  // CHECK-LABEL: cir.func @const_count_cookie_elements_size
+  // CHECK-SAME:    (%[[OUT:.*]]: !cir.ptr<!u64i>)
+  // CHECK:         %[[ELTS:.*]] = cir.const #cir.int<40> : !u64i
+  // CHECK:         %[[SIZE:.*]] = cir.const #cir.int<48> : !u64i
+  // CHECK:         cir.store{{.*}} %[[SIZE]], %[[OUT]]
+  // CHECK:         cir.store{{.*}} %[[ELTS]], %[[OUT]]
+  cir.func @const_count_cookie_elements_size(%out: !cir.ptr<!u64i>) {
+    %count = cir.const #cir.int<10> : !u64i
+    %0:4 = cir.new_array %count : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u64i
+        <{element_size = 4, element_align = 4, sized_delete}>
+    cir.store %0#1, %out : !u64i, !cir.ptr<!u64i>
+    cir.store %0#2, %out : !u64i, !cir.ptr<!u64i>
+    cir.return
+  }
+
+  // The number of elements is that of the base elements.
+  // CHECK-LABEL: cir.func @const_count_total
+  // CHECK:         %[[TOTAL:.*]] = cir.const #cir.int<30> : !u64i
+  // CHECK:         cir.return %[[TOTAL]]
+  cir.func @const_count_total() -> !u64i {
+    %count = cir.const #cir.int<10> : !u64i
+    %0:4 = cir.new_array %count : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u64i
+        <{element_size = 4, element_align = 4, base_elements_per_element = 3}>
+    cir.return %0#3 : !u64i
+  }
+
+  // The size of a number of elements that is not a constant is checked to fit
+  // in a size_t, as it is multiplied by the size of an element.
+  // CHECK-LABEL: cir.func @dynamic_count
+  // CHECK-SAME:    (%[[COUNT:.*]]: !u64i)
+  // CHECK:         %[[FOUR:.*]] = cir.const #cir.int<4> : !u64i
+  // CHECK:         %[[MUL:.*]], %[[OVERFLOW:.*]] = cir.mul.overflow %[[COUNT]], %[[FOUR]] : !u64i -> !u64i
+  // CHECK:         %[[ONES:.*]] = cir.const #cir.int<18446744073709551615> : !u64i
+  // CHECK:         %[[SIZE:.*]] = cir.select if %[[OVERFLOW]] then %[[ONES]] else %[[MUL]]
+  // CHECK:         cir.call @_Znam(%[[SIZE]])
+  cir.func @dynamic_count(%count: !u64i) -> !cir.ptr<!void> {
+    %0:4 = cir.new_array %count : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u64i
+        <{element_size = 4, element_align = 4}>
+    cir.return %0#0 : !cir.ptr<!void>
+  }
+
+  // A number of elements that is a narrower integer is extended first.
+  // CHECK-LABEL: cir.func @dynamic_count_narrow
+  // CHECK-SAME:    (%[[COUNT:.*]]: !u32i)
+  // CHECK:         %[[WIDE:.*]] = cir.cast integral %[[COUNT]] : !u32i -> !u64i
+  // CHECK:         cir.mul.overflow %[[WIDE]],
+  cir.func @dynamic_count_narrow(%count: !u32i) -> !cir.ptr<!void> {
+    %0:4 = cir.new_array %count : !u32i callee(@_Znam) -> !cir.ptr<!void>, !u64i
+        <{element_size = 4, element_align = 4}>
+    cir.return %0#0 : !cir.ptr<!void>
+  }
+
+  // A negative number of elements is a size that overflows. The elements are
+  // one byte, so the multiplication cannot tell.
+  // CHECK-LABEL: cir.func @dynamic_count_signed
+  // CHECK-SAME:    (%[[COUNT:.*]]: !s32i)
+  // CHECK:         %[[SEXT:.*]] = cir.cast integral %[[COUNT]] : !s32i -> !s64i
+  // CHECK:         %[[ZERO:.*]] = cir.const #cir.int<0> : !s64i
+  // CHECK:         %[[NEG:.*]] = cir.cmp lt %[[SEXT]], %[[ZERO]]
+  // CHECK:         %[[SIZE_T:.*]] = cir.cast integral %[[SEXT]] : !s64i -> !u64i
+  // CHECK:         %[[ONES:.*]] = cir.const #cir.int<18446744073709551615> : !u64i
+  // CHECK:         %[[SIZE:.*]] = cir.select if %[[NEG]] then %[[ONES]] else %[[SIZE_T]]
+  // CHECK:         cir.call @_Znam(%[[SIZE]])
+  cir.func @dynamic_count_signed(%count: !s32i) -> !cir.ptr<!void> {
+    %0:4 = cir.new_array %count : !s32i callee(@_Znam) -> !cir.ptr<!void>, !u64i
+        <{element_size = 1, element_align = 1}>
+    cir.return %0#0 : !cir.ptr<!void>
+  }
+
+  // A number of elements that is wider than a size_t must be less than 2^64.
+  // CHECK-LABEL: cir.func @dynamic_count_wide
+  // CHECK-SAME:    (%[[COUNT:.*]]: !u128i)
+  // CHECK:         %[[LIMIT:.*]] = cir.const #cir.int<18446744073709551616> : !u128i
+  // CHECK:         %[[TOO_BIG:.*]] = cir.cmp ge %[[COUNT]], %[[LIMIT]]
+  // CHECK:         %[[NARROW:.*]] = cir.cast integral %[[COUNT]] : !u128i -> !u64i
+  // CHECK:         cir.mul.overflow %[[NARROW]],
+  cir.func @dynamic_count_wide(%count: !u128i) -> !cir.ptr<!void> {
+    %0:4 = cir.new_array %count : !u128i callee(@_Znam) -> !cir.ptr<!void>, !u64i
+        <{element_size = 4, element_align = 4}>
+    cir.return %0#0 : !cir.ptr<!void>
+  }
+
+  // An initializer that has more elements than are allocated makes a size that
+  // fails.
+  // CHECK-LABEL: cir.func @dynamic_count_min_elements
+  // CHECK-SAME:    (%[[COUNT:.*]]: !u64i)
+  // CHECK:         %[[MIN:.*]] = cir.const #cir.int<3> : !u64i
+  // CHECK:         %[[TOO_FEW:.*]] = cir.cmp lt %[[COUNT]], %[[MIN]]
+  // CHECK:         %[[MUL:.*]], %[[OVERFLOW:.*]] = cir.mul.overflow %[[COUNT]],
+  // CHECK:         %[[ANY:.*]] = cir.or %[[TOO_FEW]], %[[OVERFLOW]]
+  // CHECK:         cir.select if %[[ANY]]
+  cir.func @dynamic_count_min_elements(%count: !u64i) -> !cir.ptr<!void> {
+    %0:4 = cir.new_array %count : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u64i
+        <{element_size = 4, element_align = 4, min_elements = 3}>
+    cir.return %0#0 : !cir.ptr<!void>
+  }
+
+  // The cookie is added to the size, which is also checked to fit, and the
+  // size of the elements is the one that does not have it.
+  // CHECK-LABEL: cir.func @dynamic_count_cookie
+  // CHECK-SAME:    (%[[COUNT:.*]]: !u64i, %[[OUT:.*]]: !cir.ptr<!u64i>)
+  // CHECK:         %[[MUL:.*]], %[[MUL_OVERFLOW:.*]] = cir.mul.overflow %[[COUNT]],
+  // CHECK:         %[[COOKIE:.*]] = cir.const #cir.int<8> : !u64i
+  // CHECK:         %[[ADD:.*]], %[[ADD_OVERFLOW:.*]] = cir.add.overflow %[[MUL]], %[[COOKIE]]
+  // CHECK:         %[[ANY:.*]] = cir.or %[[MUL_OVERFLOW]], %[[ADD_OVERFLOW]]
+  // CHECK:         %[[SIZE:.*]] = cir.select if %[[ANY]] then %{{.*}} else %[[ADD]]
+  // CHECK:         cir.call @_Znam(%[[SIZE]])
+  // CHECK:         cir.store{{.*}} %[[SIZE]], %[[OUT]]
+  // CHECK:         cir.store{{.*}} %[[MUL]], %[[OUT]]
+  // CHECK:         cir.store{{.*}} %[[COUNT]], %[[OUT]]
+  cir.func @dynamic_count_cookie(%count: !u64i, %out: !cir.ptr<!u64i>) {
+    %0:4 = cir.new_array %count : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u64i
+        <{element_size = 4, element_align = 4, element_dtor = @dtor}>
+    cir.store %0#1, %out : !u64i, !cir.ptr<!u64i>
+    cir.store %0#2, %out : !u64i, !cir.ptr<!u64i>
+    cir.store %0#3, %out : !u64i, !cir.ptr<!u64i>
+    cir.return
+  }
+
+  // The alignment of the allocation is passed to the function that takes it,
+  // which is that of the element.
+  // CHECK-LABEL: cir.func @aligned
+  // CHECK:         %[[SIZE:.*]] = cir.const #cir.int<960> : !u64i
+  // CHECK-NEXT:    %[[ALIGN:.*]] = cir.const #cir.int<32> : !u64i
+  // CHECK-NEXT:    cir.call @_ZnamSt11align_val_t(%[[SIZE]], %[[ALIGN]])
+  cir.func @aligned() -> !cir.ptr<!void> {
+    %count = cir.const #cir.int<10> : !u64i
+    %0:4 = cir.new_array %count : !u64i callee(@_ZnamSt11align_val_t) -> !cir.ptr<!void>, !u64i
+        <{element_size = 96, element_align = 32, pass_alignment}>
+    cir.return %0#0 : !cir.ptr<!void>
+  }
+
+  // The result of an allocation function that is passed its alignment is
+  // aligned to it.
+  // CHECK-LABEL: cir.func @aligned_result
+  // CHECK:         cir.call @_ZnamSt11align_val_t({{.*}}) : (!u64i, !u64i {llvm.allocalign}) -> (!cir.ptr<!void> {llvm.align = 32 : i64})
+  cir.func @aligned_result() -> !cir.ptr<!void> {
+    %count = cir.const #cir.int<10> : !u64i
+    %0:4 = cir.new_array %count : !u64i callee(@_ZnamSt11align_val_t) -> !cir.ptr<!void>, !u64i
+        <{arg_attrs = [{}, {llvm.allocalign}], element_size = 96, element_align = 32, pass_alignment}>
+    cir.return %0#0 : !cir.ptr<!void>
+  }
+
+  // CHECK-LABEL: cir.func @aligned_result_sanitized
+  // CHECK:         cir.call @_ZnamSt11align_val_t({{.*}}) : (!u64i, !u64i {llvm.allocalign}) -> !cir.ptr<!void>
+  cir.func @aligned_result_sanitized() -> !cir.ptr<!void> {
+    %count = cir.const #cir.int<10> : !u64i
+    %0:4 = cir.new_array %count : !u64i callee(@_ZnamSt11align_val_t) -> !cir.ptr<!void>, !u64i
+        <{arg_attrs = [{}, {llvm.allocalign}], element_size = 96, element_align = 32, pass_alignment, sanitize_alignment}>
+    cir.return %0#0 : !cir.ptr<!void>
   }
 
   // The call has the attributes of the operation.
-  // CHECK-LABEL: cir.func @new_array_attrs
+  // CHECK-LABEL: cir.func @attrs
   // CHECK-NOT:     cir.new_array
   // CHECK:         cir.call @_Znam(%{{.*}}) nothrow {{.*}}{builtin} : (!u64i) -> (!cir.ptr<!void> {llvm.noalias, llvm.nonnull})
-  cir.func @new_array_attrs(%size: !u64i) -> !cir.ptr<!void> {
-    %0 = cir.new_array @_Znam(%size) : (!u64i) -> !cir.ptr<!void> <{nothrow, res_attrs = [{llvm.noalias, llvm.nonnull}]}> {builtin}
-    cir.return %0 : !cir.ptr<!void>
+  cir.func @attrs(%count: !u64i) -> !cir.ptr<!void> {
+    %0:4 = cir.new_array %count : !u64i callee(@_Znam) -> !cir.ptr<!void>, !u64i
+        <{nothrow, res_attrs = [{llvm.noalias, llvm.nonnull}], element_size = 4, element_align = 4}> {builtin}
+    cir.return %0#0 : !cir.ptr<!void>
+  }
+
+  // The allocation is the pointer that a placement is passed, which is not
+  // called, and has no cookie.
+  // CHECK-LABEL: cir.func @placement
+  // CHECK-SAME:    (%[[BUF:.*]]: !cir.ptr<!void>)
+  // CHECK-NOT:     cir.new_array
+  // CHECK-NOT:     cir.call
+  // CHECK:         cir.return %[[BUF]]
+  cir.func @placement(%buf: !cir.ptr<!void>) -> !cir.ptr<!void> {
+    %count = cir.const #cir.int<10> : !u64i
+    %0:4 = cir.new_array %count : !u64i args(%buf : !cir.ptr<!void>) -> !cir.ptr<!void>, !u64i
+        <{element_size = 4, element_align = 4}>
+    cir.return %0#0 : !cir.ptr<!void>
+  }
+
+  // The size of the elements of a placement, which is all of what its count
+  // allows, fails like that of an allocation.
+  // CHECK-LABEL: cir.func @placement_overflow
+  // CHECK:         %[[ONES:.*]] = cir.const #cir.int<18446744073709551615> : !u64i
+  // CHECK:         cir.return %[[ONES]]
+  cir.func @placement_overflow(%buf: !cir.ptr<!void>) -> !u64i {
+    %count = cir.const #cir.int<4611686018427387904> : !u64i
+    %0:4 = cir.new_array %count : !u64i args(%buf : !cir.ptr<!void>) -> !cir.ptr<!void>, !u64i
+        <{element_size = 8, element_align = 8}>
+    cir.return %0#2 : !u64i
   }
 }

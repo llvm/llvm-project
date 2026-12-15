@@ -220,6 +220,22 @@ void cir::removeUnitAttr(mlir::NamedAttrList &attrs, UnitAttrKind kind) {
   attrs.erase(CIRDialect::getAttrName(kind));
 }
 
+void cir::copyCallAttrs(mlir::Operation *source, cir::CallOp target) {
+  llvm::ArrayRef<mlir::StringAttr> targetAttrNames =
+      target->getRegisteredInfo()->getAttributeNames();
+  source->getName().walkInherentAttrs(
+      source, [&](llvm::StringRef name, mlir::Attribute &attr) {
+        mlir::StringAttr nameAttr =
+            mlir::StringAttr::get(source->getContext(), name);
+        if (name != CIRDialect::getCalleeAttrName() &&
+            llvm::is_contained(targetAttrNames, nameAttr))
+          target->setInherentAttr(nameAttr, attr);
+      });
+  for (mlir::NamedAttribute attr : source->getDiscardableAttrs())
+    if (!target->hasDiscardableAttr(attr.getName()))
+      target->setDiscardableAttr(attr.getName(), attr.getValue());
+}
+
 static bool isOpenCLVersionAttrName(StringRef attrName) {
   return attrName == CIRDialect::getOpenCLVersionAttrName() ||
          attrName == CIRDialect::getOpenCLCXXVersionAttrName() ||
@@ -796,8 +812,26 @@ LogicalResult cir::DeleteArrayOp::verify() {
 // NewArrayOp
 //===----------------------------------------------------------------------===//
 
+LogicalResult cir::NewArrayOp::verify() {
+  // Without a function to call, the allocation is the pointer that is passed,
+  // which has no array cookie.
+  if (!getCalleeAttr()) {
+    if (getArgs().size() != 1 ||
+        getArgs().front().getType() != getAllocation().getType())
+      return emitOpError("without a 'callee', must have the allocation as the "
+                         "only argument");
+    if (getPassAlignment() || getElementDtorAttr() || getSizedDelete())
+      return emitOpError("without a 'callee', must not have 'pass_alignment', "
+                         "'element_dtor' or 'sized_delete'");
+  }
+  return success();
+}
+
 LogicalResult
 cir::NewArrayOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
+  if (!getCalleeAttr())
+    return success();
+
   auto fn =
       symbolTable.lookupNearestSymbolFrom<cir::FuncOp>(*this, getCalleeAttr());
   if (!fn)
@@ -805,11 +839,19 @@ cir::NewArrayOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
            << getCalleeAttr() << "' does not reference a valid "
            << "function";
 
+  // The function is passed the size, and the alignment, before the arguments.
+  // The alignment may have any integer type, as the function declares it.
   cir::FuncType fnType = fn.getFunctionType();
-  if (fnType.getNumInputs() != getNumOperands() ||
-      !llvm::equal(fnType.getInputs(), getOperandTypes()))
+  unsigned numImplicitArgs = getPassAlignment() ? 2 : 1;
+  ArrayRef<mlir::Type> inputs = fnType.getInputs();
+  if (inputs.size() != numImplicitArgs + getArgs().size() ||
+      inputs.front() != getAllocationSize().getType() ||
+      !llvm::equal(inputs.drop_front(numImplicitArgs), getArgs().getTypes()))
     return emitOpError("operand types must match the parameters of '")
            << getCalleeAttr() << "'";
+  if (getPassAlignment() && !mlir::isa<cir::IntType>(inputs[1]))
+    return emitOpError("the alignment parameter of '")
+           << getCalleeAttr() << "' must be an integer";
   if (fnType.getReturnType() != getAllocation().getType())
     return emitOpError("result type must match the return type of '")
            << getCalleeAttr() << "'";

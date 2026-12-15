@@ -150,6 +150,12 @@ void removeUnitAttr(mlir::Operation *op, UnitAttrKind kind);
 
 /// Remove the unit attribute \p kind from \p attrs, if present.
 void removeUnitAttr(mlir::NamedAttrList &attrs, UnitAttrKind kind);
+
+/// Copy the call attributes of \p source, a call or an operation that is
+/// lowered to one, to the call \p target. Only the attributes that \p target
+/// also has are copied, and not the callee. Discardable attributes that
+/// \p target already has take precedence over those of \p source.
+void copyCallAttrs(mlir::Operation *source, cir::CallOp target);
 } // namespace cir
 
 #endif // CLANG_CIR_DIALECT_IR_CIRDIALECT_H
