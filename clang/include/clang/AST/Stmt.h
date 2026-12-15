@@ -1043,6 +1043,8 @@ protected:
     unsigned ConstructionKind : 3;
     LLVM_PREFERRED_TYPE(bool)
     unsigned IsImmediateEscalating : 1;
+    LLVM_PREFERRED_TYPE(bool)
+    unsigned IsDeferredArgMove : 1;
 
     SourceLocation Loc;
   };

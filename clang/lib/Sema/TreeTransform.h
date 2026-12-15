@@ -16232,6 +16232,12 @@ ExprResult TreeTransform<Derived>::TransformDependentScopeDeclRefExpr(
 template<typename Derived>
 ExprResult
 TreeTransform<Derived>::TransformCXXConstructExpr(CXXConstructExpr *E) {
+  // Unwrap synthesized deferred-arg-move wrappers so GatherArgumentsForCall /
+  // operator builders can re-synthesize them if still needed after transform.
+  if (E->isDeferredArgMove())
+    return getDerived().TransformInitializer(E->getArg(0),
+                                             /*DirectInit*/ false);
+
   // CXXConstructExprs other than for list-initialization and
   // CXXTemporaryObjectExpr are always implicit, so when we have
   // a 1-argument construction we just transform that argument.

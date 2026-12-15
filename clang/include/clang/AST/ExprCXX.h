@@ -1622,6 +1622,16 @@ public:
   bool isElidable() const { return CXXConstructExprBits.Elidable; }
   void setElidable(bool E) { CXXConstructExprBits.Elidable = E; }
 
+  /// Whether this construction is a synthesized move/copy from a materialized
+  /// argument temporary that must be deferred until immediately before the
+  /// call (e.g. for Win32 inalloca calls containing coroutine suspend points).
+  bool isDeferredArgMove() const {
+    return CXXConstructExprBits.IsDeferredArgMove;
+  }
+  void setDeferredArgMove(bool V) {
+    CXXConstructExprBits.IsDeferredArgMove = V;
+  }
+
   /// Whether the referred constructor was resolved from
   /// an overloaded set having size greater than 1.
   bool hadMultipleCandidates() const {

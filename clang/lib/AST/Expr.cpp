@@ -3253,6 +3253,11 @@ Expr *Expr::IgnoreUnlessSpelledInSource() {
 
 bool Expr::isDefaultArgument() const {
   const Expr *E = this;
+  if (const auto *BTE = dyn_cast<CXXBindTemporaryExpr>(E))
+    E = BTE->getSubExpr();
+  if (const auto *CE = dyn_cast<CXXConstructExpr>(E);
+      CE && CE->isDeferredArgMove() && CE->getNumArgs() > 0)
+    E = CE->getArg(0)->IgnoreImpCasts();
   if (const MaterializeTemporaryExpr *M = dyn_cast<MaterializeTemporaryExpr>(E))
     E = M->getSubExpr();
 

@@ -1894,6 +1894,8 @@ void TextNodeDumper::VisitCXXConstructExpr(const CXXConstructExpr *Node) {
     OS << " zeroing";
   if (Node->isImmediateEscalating())
     OS << " immediate-escalating";
+  if (Node->isDeferredArgMove())
+    OS << " deferred-arg-move";
 }
 
 void TextNodeDumper::VisitCXXBindTemporaryExpr(
