@@ -92,3 +92,27 @@ Pattern TestCstAndRewrite {
     erase root;
   };
 }
+
+// -----
+
+// Check that Region and Block types map to ::mlir::Region * and ::mlir::Block *.
+// CHECK: static ::llvm::LogicalResult TestRegionBlockCstPDLFn(::mlir::PatternRewriter &rewriter, ::mlir::Region * r, ::mlir::Block * b) {
+// CHECK: static void TestRegionBlockRewritePDLFn(::mlir::PatternRewriter &rewriter, ::mlir::Region * r, ::mlir::Block * b) {
+
+Constraint GetRegionNative(op: Op) -> Region;
+Constraint GetBlockNative(op: Op) -> Block;
+Constraint TestRegionBlockCst(r: Region, b: Block) [{
+  return success();
+}];
+Rewrite TestRegionBlockRewrite(r: Region, b: Block) [{}];
+
+Pattern TestRegionBlockCPPGen {
+  let root = op<test.region_op>;
+  let r = GetRegionNative(root);
+  let b = GetBlockNative(root);
+  TestRegionBlockCst(r, b);
+  rewrite root with {
+    TestRegionBlockRewrite(r, b);
+    erase root;
+  };
+}
