@@ -127,7 +127,6 @@ provide SYCL header paths and the SYCL runtime library for linking.
 
 In this mode, device code can only call `SYCL_EXTERNAL` functions that are
 defined in the same translation unit, and `__CLANG_RDC__` is not defined.
-`-fno-gpu-rdc` is not supported with multiple SYCL offload targets currently.
 
 ## Relocatable linking
 

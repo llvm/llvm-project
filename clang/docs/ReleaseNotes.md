@@ -2181,8 +2181,8 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   code of each translation unit is finalized at compile time and embedded into
   the host object file, so no device code linking is done when the object file is
   linked. Device code can only call functions defined in the
-  same translation unit in this mode. Only a single SYCL offload target is
-  supported currently.
+  same translation unit in this mode. Several SYCL offload targets are
+  supported, e.g. `--offload-targets=spirv64-unknown-unknown,spirv64-intel`.
 
 #### Improvements
 

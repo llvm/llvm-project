@@ -110,11 +110,19 @@
 // CHK-NVPTX-VIA-LLVM-NOT: error:
 // CHK-NVPTX-VIA-LLVM: "-cc1" "-triple" "nvptx64-nvidia-cuda-llvm"
 
-/// Multiple device triples are not supported today in non-RDC mode.
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
-// RUN:   --offload-targets=spirv64-unknown-unknown,spirv32-unknown-unknown -c %s 2>&1 \
+/// Non-RDC mode supports several device triples: each triple gets its own
+/// device compile, and all device images go into one fat binary.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
+// RUN:   --offload-targets=spirv64-unknown-unknown,spirv64-intel -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-NORDC-MULTI-TRIPLE %s
-// CHK-NORDC-MULTI-TRIPLE: error: '-fno-gpu-rdc' is not supported with multiple SYCL offloading targets
+// CHK-NORDC-MULTI-TRIPLE-NOT: error:
+// CHK-NORDC-MULTI-TRIPLE-DAG: "-cc1" "-triple" "spirv64-intel"{{.*}} "-fsycl-is-device"
+// CHK-NORDC-MULTI-TRIPLE-DAG: "-cc1" "-triple" "spirv64-unknown-unknown"{{.*}} "-fsycl-is-device"
+// CHK-NORDC-MULTI-TRIPLE: llvm-offload-binary"
+// CHK-NORDC-MULTI-TRIPLE-SAME: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,
+// CHK-NORDC-MULTI-TRIPLE-SAME: "--image=file={{[^"]*}},triple=spirv64-intel,
+// CHK-NORDC-MULTI-TRIPLE: clang-linker-wrapper"{{.*}} "--emit-fatbin-only"
+// CHK-NORDC-MULTI-TRIPLE: "-cc1"{{.*}} "-fsycl-is-host" {{.*}} "-foffload-include-binary"
 
 /// Multiple device triples are supported in RDC mode.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fgpu-rdc \

@@ -1244,20 +1244,6 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
       C.addOffloadDeviceToolChain(&TC, Kind);
     }
   }
-
-  // Non-RDC SYCL device code is finalized by a clang-linker-wrapper job
-  // bound to one device toolchain, so only one SYCL target can be requested
-  // for now. This restriction might be relaxed in future updates.
-  if (Kinds.contains(Action::OFK_SYCL)) {
-    const Arg *RDCArg = C.getInputArgs().getLastArg(options::OPT_fgpu_rdc,
-                                                    options::OPT_fno_gpu_rdc);
-    if (RDCArg && RDCArg->getOption().matches(options::OPT_fno_gpu_rdc)) {
-      auto TCRange = C.getOffloadToolChains<Action::OFK_SYCL>();
-      if (std::distance(TCRange.first, TCRange.second) > 1)
-        Diag(clang::diag::err_drv_sycl_no_rdc_multiple_targets)
-            << RDCArg->getAsString(C.getInputArgs());
-    }
-  }
 }
 
 bool Driver::loadZOSCustomizationFile(llvm::cl::ExpansionContext &ExpCtx) {
