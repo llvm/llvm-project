@@ -34,11 +34,10 @@ public:
                 uint64_t val) const override;
   RelExpr getRelExpr(RelType type, const Symbol &s,
                      const uint8_t *loc) const override;
-  template <class RelTy>
-  void scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+  void scanSectionImpl(InputSectionBase &sec, ArrayRef<ELF64LE::Rela> rels,
                        unsigned shard);
   void scanSection(InputSectionBase &sec, unsigned shard) override {
-    elf::scanSection1<ELF64LE>(*this, sec, shard);
+    elf::scanSection1(*this, sec, shard);
   }
   RelType getDynRel(RelType type) const override;
   int64_t getImplicitAddend(const uint8_t *buf, RelType type) const override;
@@ -205,13 +204,12 @@ RelExpr AMDGPU::getRelExpr(RelType type, const Symbol &s,
   }
 }
 
-template <class RelTy>
-void AMDGPU::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
-                             unsigned shard) {
+void AMDGPU::scanSectionImpl(InputSectionBase &sec,
+                             ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
   for (auto it = rels.begin(); it != rels.end(); ++it) {
-    const RelTy &rel = *it;
+    const ELF64LE::Rela &rel = *it;
     uint32_t symIdx = rel.getSymbol(false);
     Symbol &sym = sec.file->getSymbol(symIdx);
     uint64_t offset = rel.r_offset;
@@ -219,7 +217,7 @@ void AMDGPU::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
     if (sym.isUndefined() && symIdx != 0 &&
         rs.maybeReportUndefined(cast<Undefined>(sym), offset))
       continue;
-    int64_t addend = rs.getAddend(rel, type);
+    int64_t addend = rel.r_addend;
     RelExpr expr;
     switch (type) {
     case R_AMDGPU_NONE:

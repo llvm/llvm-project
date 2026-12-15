@@ -793,6 +793,30 @@ LogicalResult cir::DeleteArrayOp::verify() {
 }
 
 //===----------------------------------------------------------------------===//
+// NewArrayOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult
+cir::NewArrayOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
+  auto fn =
+      symbolTable.lookupNearestSymbolFrom<cir::FuncOp>(*this, getCalleeAttr());
+  if (!fn)
+    return emitOpError("'")
+           << getCalleeAttr() << "' does not reference a valid "
+           << "function";
+
+  cir::FuncType fnType = fn.getFunctionType();
+  if (fnType.getNumInputs() != getNumOperands() ||
+      !llvm::equal(fnType.getInputs(), getOperandTypes()))
+    return emitOpError("operand types must match the parameters of '")
+           << getCalleeAttr() << "'";
+  if (fnType.getReturnType() != getAllocation().getType())
+    return emitOpError("result type must match the return type of '")
+           << getCalleeAttr() << "'";
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // AssumeOp
 //===----------------------------------------------------------------------===//
 
@@ -4779,6 +4803,28 @@ LogicalResult cir::InsertMemberOp::verify() {
     return emitError() << "member type mismatch";
   // The op trait already checks that the types of $result and $record match.
   return mlir::success();
+}
+
+//===----------------------------------------------------------------------===//
+// TupleExtractOp and TupleInsertOp Definitions
+//===----------------------------------------------------------------------===//
+
+static LogicalResult verifyTupleIndex(mlir::Operation *op,
+                                      cir::SveTupleType tupleTy,
+                                      uint64_t index) {
+  if (index >= tupleTy.getNumVectors())
+    return op->emitOpError()
+           << "index " << index << " is out of range for a tuple of "
+           << tupleTy.getNumVectors() << " vectors";
+  return mlir::success();
+}
+
+LogicalResult cir::TupleExtractOp::verify() {
+  return verifyTupleIndex(*this, getTuple().getType(), getIndex());
+}
+
+LogicalResult cir::TupleInsertOp::verify() {
+  return verifyTupleIndex(*this, getTuple().getType(), getIndex());
 }
 
 //===----------------------------------------------------------------------===//
