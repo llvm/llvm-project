@@ -82,12 +82,27 @@ LIBC_ALWAYS_INLINE double exp2(double x) {
   int hi = static_cast<int32_t>(k_bits >> 19) >> (13 + EXP_N_BITS);
   unsigned idx = static_cast<unsigned>(k_bits >> 32) & EXP_MASK;
 
-  double dx = fputil::sub_multiply(x, kd, EXP_SCALE_INV); // exact
+  double dx = fputil::sub_multiply(x, kd, EXP_SCALE_INV);
 
 #ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
   double u = dx * LOG_2_DD.hi;
   return exp2_eval(x, u, hi, idx, /*is_exp2=*/true);
 #else // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+  // dx is exact, except in one case. For x just below 2^-8, x * 2^7 is just
+  // below 0.5, so k should be 0. But k_biased is rounded to a multiple of
+  // 2^-32 before the mask (note 4 above ROUND_BIAS in exp_utils.h), so k = 1
+  // is possible when x > 2^-8 - 2^-38. Then dx = x - 2^-7 is not exact: x is
+  // a multiple of 2^-61, while |dx| > 2^-8 is rounded to a multiple of 2^-60.
+  // That rounding error is larger than EXP2_ERR_D allows, so use k = 0 and
+  // dx = x for x in [2^-8 - 2^-29, 2^-8) instead.
+  constexpr uint64_t NEAR_2_M8_START = 0x3f6f'ffff'0000'0000ULL; // 0x1.fffffp-9
+  constexpr uint64_t NEAR_2_M8_STOP = 0x3f70'0000'0000'0000ULL;  // 2^-8
+  if (LIBC_UNLIKELY(x_u - NEAR_2_M8_START < NEAR_2_M8_STOP - NEAR_2_M8_START)) {
+    hi = 0;
+    idx = 0;
+    dx = x;
+  }
+
 #ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
   DoubleDouble u = fputil::exact_mult(dx, LOG_2_DD.hi);
   u.lo = fputil::multiply_add(dx, LOG_2_DD.lo, u.lo);
