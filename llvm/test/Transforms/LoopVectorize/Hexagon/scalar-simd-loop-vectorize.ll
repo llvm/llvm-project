@@ -415,24 +415,20 @@ define void @test_f32_add(ptr noalias %a, ptr noalias %b, ptr noalias %c, i32 %n
 ;
 ; CHECK-V83-AUDIO-LABEL: define void @test_f32_add(
 ; CHECK-V83-AUDIO-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]], i32 [[N:%.*]]) #[[ATTR0]] {
-; CHECK-V83-AUDIO-NEXT:  [[ENTRY:.*:]]
-; CHECK-V83-AUDIO-NEXT:    br label %[[VECTOR_PH:.*]]
-; CHECK-V83-AUDIO:       [[VECTOR_PH]]:
+; CHECK-V83-AUDIO-NEXT:  [[VECTOR_PH:.*]]:
 ; CHECK-V83-AUDIO-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK-V83-AUDIO:       [[VECTOR_BODY]]:
 ; CHECK-V83-AUDIO-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-V83-AUDIO-NEXT:    [[TMP0:%.*]] = getelementptr inbounds float, ptr [[A]], i32 [[INDEX]]
 ; CHECK-V83-AUDIO-NEXT:    [[TMP1:%.*]] = getelementptr inbounds float, ptr [[B]], i32 [[INDEX]]
 ; CHECK-V83-AUDIO-NEXT:    [[TMP2:%.*]] = getelementptr inbounds float, ptr [[C]], i32 [[INDEX]]
-; CHECK-V83-AUDIO-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x float>, ptr [[TMP0]], align 4
-; CHECK-V83-AUDIO-NEXT:    [[WIDE_LOAD1:%.*]] = load <2 x float>, ptr [[TMP1]], align 4
-; CHECK-V83-AUDIO-NEXT:    [[TMP3:%.*]] = fadd <2 x float> [[WIDE_LOAD]], [[WIDE_LOAD1]]
-; CHECK-V83-AUDIO-NEXT:    store <2 x float> [[TMP3]], ptr [[TMP2]], align 4
-; CHECK-V83-AUDIO-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 2
+; CHECK-V83-AUDIO-NEXT:    [[VAL_A:%.*]] = load float, ptr [[TMP0]], align 4
+; CHECK-V83-AUDIO-NEXT:    [[VAL_B:%.*]] = load float, ptr [[TMP1]], align 4
+; CHECK-V83-AUDIO-NEXT:    [[SUM:%.*]] = fadd float [[VAL_A]], [[VAL_B]]
+; CHECK-V83-AUDIO-NEXT:    store float [[SUM]], ptr [[TMP2]], align 4
+; CHECK-V83-AUDIO-NEXT:    [[INDEX_NEXT]] = add nuw nsw i32 [[INDEX]], 1
 ; CHECK-V83-AUDIO-NEXT:    [[TMP4:%.*]] = icmp eq i32 [[INDEX_NEXT]], 16
-; CHECK-V83-AUDIO-NEXT:    br i1 [[TMP4]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
-; CHECK-V83-AUDIO:       [[MIDDLE_BLOCK]]:
-; CHECK-V83-AUDIO-NEXT:    br label %[[FOR_END:.*]]
+; CHECK-V83-AUDIO-NEXT:    br i1 [[TMP4]], label %[[FOR_END:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
 ; CHECK-V83-AUDIO:       [[FOR_END]]:
 ; CHECK-V83-AUDIO-NEXT:    ret void
 ;
@@ -483,5 +479,6 @@ for.end:
 ; CHECK-V83-AUDIO: [[LOOP3]] = distinct !{[[LOOP3]], [[META1]], [[META2]]}
 ; CHECK-V83-AUDIO: [[LOOP4]] = distinct !{[[LOOP4]], [[META1]], [[META2]]}
 ; CHECK-V83-AUDIO: [[LOOP5]] = distinct !{[[LOOP5]], [[META1]], [[META2]]}
-; CHECK-V83-AUDIO: [[LOOP6]] = distinct !{[[LOOP6]], [[META1]], [[META2]]}
+; CHECK-V83-AUDIO: [[LOOP6]] = distinct !{[[LOOP6]], [[META7:![0-9]+]]}
+; CHECK-V83-AUDIO: [[META7]] = !{!"llvm.loop.vectorize.enable"}
 ;.

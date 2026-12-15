@@ -3035,7 +3035,6 @@ bool HexagonInstrInfo::isValidAutoIncImm(const EVT VT, int Offset) const {
     case MVT::v4i8:
     case MVT::v4i16:
     case MVT::v8i8:
-    case MVT::v2f32:
       return isInt<4>(Count);
     // For HVX vectors the auto-inc is s3
     case MVT::v64i8:

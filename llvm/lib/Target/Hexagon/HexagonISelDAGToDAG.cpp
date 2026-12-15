@@ -109,7 +109,6 @@ void HexagonDAGToDAGISel::SelectIndexedLoad(LoadSDNode *LD, const SDLoc &dl) {
     break;
   case MVT::i64:
   case MVT::f64:
-  case MVT::v2f32:
   case MVT::v2i32:
   case MVT::v4i16:
   case MVT::v8i8:
@@ -517,7 +516,6 @@ void HexagonDAGToDAGISel::SelectIndexedStore(StoreSDNode *ST, const SDLoc &dl) {
     break;
   case MVT::i64:
   case MVT::f64:
-  case MVT::v2f32:
   case MVT::v2i32:
   case MVT::v4i16:
   case MVT::v8i8:
