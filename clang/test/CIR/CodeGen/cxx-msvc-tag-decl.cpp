@@ -7,7 +7,7 @@
 // RUN:   --implicit-check-not='@"?count@Config@@2HA"' \
 // RUN:   --implicit-check-not='@"?version@Config@@2HB"'
 // RUN: %clang_cc1 -triple x86_64-pc-windows-msvc -std=c++17 -emit-llvm %s -o %t.ll
-// RUN: FileCheck --input-file=%t.ll %s --check-prefix=OGCG \
+// RUN: FileCheck --input-file=%t.ll %s --check-prefix=LLVM \
 // RUN:   --implicit-check-not='@"?count@Config@@2HA"' \
 // RUN:   --implicit-check-not='@"?version@Config@@2HB"'
 // RUN: %clang_cc1 -triple x86_64-pc-windows-msvc -std=c++17 -fms-extensions -fclangir -emit-cir -verify -DEMIT_EXPORTED %s -o - \
@@ -70,20 +70,6 @@ int get_version() {
 
 // LLVM-LABEL: define dso_local noundef i32 @"?get_version@@YAHXZ"()
 // LLVM:         ret i32 3
-
-// OGCG: @"?scale@Config@@2NA" = linkonce_odr dso_local global double 2.500000e+00, comdat, align 8
-
-// OGCG-LABEL: define dso_local noundef i32 @"?get_x@@YAHPEAUPoint@@@Z"(ptr noundef %{{.*}})
-// OGCG:         %[[X:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
-// OGCG:         %[[X_VAL:.*]] = load i32, ptr %[[X]], align 4
-// OGCG:         ret i32 %[[X_VAL]]
-
-// OGCG-LABEL: define dso_local noundef double @"?get_scale@@YANXZ"()
-// OGCG:         %[[SCALE:.*]] = load double, ptr @"?scale@Config@@2NA", align 8
-// OGCG:         ret double %[[SCALE]]
-
-// OGCG-LABEL: define dso_local noundef i32 @"?get_version@@YAHXZ"()
-// OGCG:         ret i32 3
 
 #ifdef EMIT_EXPORTED
 template <typename T>
