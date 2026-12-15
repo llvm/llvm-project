@@ -18,31 +18,39 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/IR/ConstantRange.h"
 
+#include <cstdint>
 #include <optional>
+#include <utility>
 
 using namespace mlir;
 using namespace mlir::NVVM;
 
-/// Infer the result ranges for the NVVM SpecialRangeableRegisterOp that might
-/// have ConstantRangeAttr.
-static void nvvmInferResultRanges(std::optional<LLVM::ConstantRangeAttr> range,
-                                  Value result,
-                                  ArrayRef<::mlir::ConstantIntRanges> argRanges,
-                                  SetIntRangeFn setResultRanges) {
+/// Infer the result ranges for the NVVM SpecialRangeableRegisterOp from its
+/// optional ConstantRangeAttr or an optional intrinsic default range.
+static void nvvmInferResultRanges(
+    std::optional<LLVM::ConstantRangeAttr> range, Value result,
+    SetIntRangeFn setResultRanges,
+    std::optional<std::pair<uint32_t, uint32_t>> defaultRange) {
+  std::optional<llvm::ConstantRange> valueRange;
   if (range) {
     // ConstantRange uses a half-open interval of bit patterns, whereas
     // ConstantIntRanges uses inclusive signed and unsigned bounds. Derive
     // each interpretation separately to handle wrapping and sign boundaries.
-    llvm::ConstantRange valueRange(range->getLower(), range->getUpper());
-    if (!valueRange.isEmptySet()) {
-      setResultRanges(result,
-                      {valueRange.getUnsignedMin(), valueRange.getUnsignedMax(),
-                       valueRange.getSignedMin(), valueRange.getSignedMax()});
-      return;
-    }
+    llvm::ConstantRange attrRange(range->getLower(), range->getUpper());
+    // ConstantIntRanges cannot represent an empty set. Conservatively fall back
+    // to the full range rather than deriving invalid inclusive bounds.
+    if (!attrRange.isEmptySet())
+      valueRange = attrRange;
+  } else if (defaultRange) {
+    valueRange = llvm::ConstantRange(APInt(32, defaultRange->first),
+                                     APInt(32, defaultRange->second));
   }
-  // ConstantIntRanges cannot represent an empty set. Conservatively fall back
-  // to the full range rather than deriving invalid inclusive bounds.
+  if (valueRange) {
+    setResultRanges(result,
+                    {valueRange->getUnsignedMin(), valueRange->getUnsignedMax(),
+                     valueRange->getSignedMin(), valueRange->getSignedMax()});
+    return;
+  }
   setResultRanges(result, IntegerValueRange::getMaxRange(result).getValue());
 }
 
