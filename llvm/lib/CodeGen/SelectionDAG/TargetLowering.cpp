@@ -11859,8 +11859,7 @@ SDValue TargetLowering::expandMaskedBinOp(SDNode *N, SelectionDAG &DAG) const {
   // Disabled lanes produce poison without undefined behavior, so substitute 1
   // for their divisor. Freeze the mask so that a poison mask lane selects
   // either 1 or the original divisor, which then has undefined behavior only
-  // where the unmasked operation would. The freeze folds away when the mask is
-  // known not to be poison, e.g. a mask frozen before PromoteTargetBoolean.
+  // where the unmasked operation would.
   SDValue Mask = DAG.getFreeze(N->getOperand(2));
   SDValue SafeDivisor =
       DAG.getSelect(DL, VT, Mask, N->getOperand(1), DAG.getConstant(1, DL, VT));
