@@ -580,6 +580,66 @@ static unsigned getXqciloWideOpcode(unsigned Opc) {
   }
 }
 
+static bool isMemoryAccessCompressible(const RISCVSubtarget &ST,
+                                       const MachineInstr &MI, int64_t Lo12) {
+  if (Lo12 < 0 || !RISCV::GPRCRegClass.contains(MI.getOperand(0).getReg()))
+    return false;
+
+  switch (MI.getOpcode()) {
+  default:
+    return false;
+  case RISCV::QC_E_LW:
+  case RISCV::QC_E_SW:
+  case RISCV::PseudoCCQC_E_LW:
+    return ST.hasStdExtZca() && isShiftedUInt<5, 2>(Lo12);
+  case RISCV::QC_E_LBU:
+  case RISCV::QC_E_SB:
+  case RISCV::PseudoCCQC_E_LBU:
+    return ST.hasStdExtZcb() && isUInt<2>(Lo12);
+  case RISCV::QC_E_LH:
+  case RISCV::QC_E_LHU:
+  case RISCV::QC_E_SH:
+  case RISCV::PseudoCCQC_E_LH:
+  case RISCV::PseudoCCQC_E_LHU:
+    return ST.hasStdExtZcb() && isShiftedUInt<1, 1>(Lo12);
+  }
+}
+
+static std::optional<int64_t> getXqciloWideOffset(const RISCVSubtarget &ST,
+                                                  const MachineInstr &MI,
+                                                  Register FrameReg,
+                                                  int64_t Val) {
+  assert(!isInt<26>(Val) && "Expected an offset beyond simm26 range");
+
+  // Depending on how far the offset exceeds the simm26 range, the candidates
+  // are: addi + 6-byte lw/sw [10-byte] -> c.addi4spn + 6-byte lw/sw [8-byte]
+  // lui + c.add + 4-byte lw/sw [10-byte] -> lui + c.add + 2-byte lw/sw [8-byte]
+  // The combos on the rhs are preferred over the lhs combos since they
+  // are smaller in size. And, between the combos on either side, the one
+  // with fewer instructions is preferred.
+  int64_t Imm26 = Val < 0 ? minIntN(26) : maxIntN(26);
+  int64_t Adj = Val - Imm26;
+
+  // Aligning the adjust to 4 bytes increases the chances of addi getting
+  // compressed to c.addi4spn. Here c.addi cannot be generated because
+  // one of the src registers will almost always be either fp or sp and
+  // c.addi cannot have either of them as dest register.
+  if (Adj > 0 && isInt<12>(alignTo(Adj, 4)))
+    Adj = alignTo(Adj, 4);
+
+  bool IsAddiCompressible = ST.hasStdExtZca() && FrameReg == RISCV::X2 &&
+                            Adj > 0 && isShiftedUInt<8, 2>(Adj);
+
+  if (IsAddiCompressible)
+    return Val - Adj;
+  if (isMemoryAccessCompressible(ST, MI, SignExtend64<12>(Val)))
+    return std::nullopt;
+  if (isInt<12>(Adj))
+    return Val - Adj;
+
+  return std::nullopt;
+}
+
 bool RISCVRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
                                             int SPAdj, unsigned FIOperandNum,
                                             RegScavenger *RS) const {
@@ -647,8 +707,17 @@ bool RISCVRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
       MI.getOperand(FIOperandNum + 1).ChangeToImmediate(Lo26);
       Offset = StackOffset::get((uint64_t)Val - (uint64_t)Lo26,
                                 Offset.getScalable());
-    } else if (Opc == RISCV::QC_E_ADDI || RISCVInstrInfo::isBaseQCLoad(MI) ||
-               RISCVInstrInfo::isBaseQCStore(MI)) {
+    } else if (RISCVInstrInfo::isXqciloLoad(MI) ||
+               RISCVInstrInfo::isXqciloStore(MI) ||
+               RISCVInstrInfo::isPredicatedXqciloLoad(MI)) {
+      int64_t Imm =
+          isInt<26>(Val)
+              ? Val
+              : getXqciloWideOffset(ST, MI, FrameReg, Val).value_or(Lo12);
+      MI.getOperand(FIOperandNum + 1).ChangeToImmediate(Imm);
+      Offset =
+          StackOffset::get((uint64_t)Val - (uint64_t)Imm, Offset.getScalable());
+    } else if (Opc == RISCV::QC_E_ADDI) {
       MI.getOperand(FIOperandNum + 1).ChangeToImmediate(Lo26);
       Offset = StackOffset::get((uint64_t)Val - (uint64_t)Lo26,
                                 Offset.getScalable());

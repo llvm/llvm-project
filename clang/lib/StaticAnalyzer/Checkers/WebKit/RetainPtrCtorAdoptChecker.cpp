@@ -8,7 +8,7 @@
 
 #include "ASTUtils.h"
 #include "PtrTypesSemantics.h"
-#include "clang/AST/RecursiveASTVisitor.h"
+#include "clang/AST/DynamicRecursiveASTVisitor.h"
 #include "clang/Analysis/DomainSpecific/CocoaConventions.h"
 #include "clang/Analysis/RetainSummaryManager.h"
 #include "clang/Basic/SourceManager.h"
@@ -46,64 +46,61 @@ public:
     // The calls to checkAST* from AnalysisConsumer don't
     // visit template instantiations or lambda classes. We
     // want to visit those, so we make our own RecursiveASTVisitor.
-    struct LocalVisitor : public RecursiveASTVisitor<LocalVisitor> {
+    struct LocalVisitor : DynamicRecursiveASTVisitor {
       const RetainPtrCtorAdoptChecker *Checker;
       Decl *DeclWithIssue{nullptr};
-
-      using Base = RecursiveASTVisitor<LocalVisitor>;
 
       explicit LocalVisitor(const RetainPtrCtorAdoptChecker *Checker)
           : Checker(Checker) {
         assert(Checker);
+        ShouldVisitTemplateInstantiations = true;
+        ShouldVisitImplicitCode = false;
       }
 
-      bool shouldVisitTemplateInstantiations() const { return true; }
-      bool shouldVisitImplicitCode() const { return false; }
-
-      bool TraverseDecl(Decl *D) {
+      bool TraverseDecl(Decl *D) override {
         llvm::SaveAndRestore SavedDecl(DeclWithIssue);
         if (D && (isa<FunctionDecl>(D) || isa<ObjCMethodDecl>(D)))
           DeclWithIssue = D;
-        return Base::TraverseDecl(D);
+        return DynamicRecursiveASTVisitor::TraverseDecl(D);
       }
 
-      bool TraverseClassTemplateDecl(ClassTemplateDecl *CTD) {
+      bool TraverseClassTemplateDecl(ClassTemplateDecl *CTD) override {
         if (isRetainPtrOrOSPtr(safeGetName(CTD)))
           return true; // Skip the contents of RetainPtr.
-        return Base::TraverseClassTemplateDecl(CTD);
+        return DynamicRecursiveASTVisitor::TraverseClassTemplateDecl(CTD);
       }
 
-      bool VisitTypedefDecl(TypedefDecl *TD) {
+      bool VisitTypedefDecl(TypedefDecl *TD) override {
         Checker->RTC.visitTypedef(TD);
         return true;
       }
 
-      bool VisitCallExpr(const CallExpr *CE) {
+      bool VisitCallExpr(CallExpr *CE) override {
         Checker->visitCallExpr(CE, DeclWithIssue);
         return true;
       }
 
-      bool VisitCXXConstructExpr(const CXXConstructExpr *CE) {
+      bool VisitCXXConstructExpr(CXXConstructExpr *CE) override {
         Checker->visitConstructExpr(CE, DeclWithIssue);
         return true;
       }
 
-      bool VisitObjCMessageExpr(const ObjCMessageExpr *ObjCMsgExpr) {
+      bool VisitObjCMessageExpr(ObjCMessageExpr *ObjCMsgExpr) override {
         Checker->visitObjCMessageExpr(ObjCMsgExpr, DeclWithIssue);
         return true;
       }
 
-      bool VisitReturnStmt(const ReturnStmt *RS) {
+      bool VisitReturnStmt(ReturnStmt *RS) override {
         Checker->visitReturnStmt(RS, DeclWithIssue);
         return true;
       }
 
-      bool VisitVarDecl(const VarDecl *VD) {
+      bool VisitVarDecl(VarDecl *VD) override {
         Checker->visitVarDecl(VD);
         return true;
       }
 
-      bool VisitBinaryOperator(const BinaryOperator *BO) {
+      bool VisitBinaryOperator(BinaryOperator *BO) override {
         Checker->visitBinaryOperator(BO);
         return true;
       }

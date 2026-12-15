@@ -116,11 +116,11 @@ static Value peelZeroOffsetViews(Value memref) {
     auto view = dyn_cast<fir::FortranObjectViewOpInterface>(defOp);
     // Marshal-like fir.convert has its own dedicated path.
     // fir.volatile_cast may change volatility, don't peel past it.
-    if (!view || isMarshalLike(defOp) || isa<fir::VolatileCastOp>(defOp) ||
-        view.getViewOffset(result) != 0)
+    if (!view || isMarshalLike(defOp) || isa<fir::VolatileCastOp>(defOp))
       break;
     Value source = view.getViewSource(result);
-    if (!sameAccessedElementType(memref.getType(), source.getType()))
+    if (!source || view.getViewOffset(result) != 0 ||
+        !sameAccessedElementType(memref.getType(), source.getType()))
       break;
     memref = source;
   }

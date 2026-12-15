@@ -1,3 +1,4 @@
+; NOTE: Do not autogenerate. Check the ordered pass pipeline at each optimization level.
 ; RUN: llc -enable-new-pm -mtriple=amdgpu7.00--amdhsa -O0 -print-pipeline-passes=tree < %s 2>&1 \
 ; RUN:   | FileCheck -check-prefix=GCN-O0 %s
 
@@ -45,7 +46,7 @@
 ; GCN-O0-NEXT:     amdgpu-unify-divergent-exit-nodes
 ; GCN-O0-NEXT:     fix-irreducible
 ; GCN-O0-NEXT:     unify-loop-exits
-; GCN-O0-NEXT:     StructurizeCFGPass
+; GCN-O0-NEXT:     structurizecfg<skip-uniform-regions>
 ; GCN-O0-NEXT:     amdgpu-annotate-uniform
 ; GCN-O0-NEXT:     si-annotate-control-flow
 ; GCN-O0-NEXT:     amdgpu-rewrite-undef-for-phi
@@ -171,7 +172,7 @@
 ; GCN-O2-NEXT:     amdgpu-unify-divergent-exit-nodes
 ; GCN-O2-NEXT:     fix-irreducible
 ; GCN-O2-NEXT:     unify-loop-exits
-; GCN-O2-NEXT:     StructurizeCFGPass
+; GCN-O2-NEXT:     structurizecfg<skip-uniform-regions>
 ; GCN-O2-NEXT:     amdgpu-annotate-uniform
 ; GCN-O2-NEXT:     si-annotate-control-flow
 ; GCN-O2-NEXT:     amdgpu-rewrite-undef-for-phi
@@ -359,7 +360,7 @@
 ; GCN-O3-NEXT:     amdgpu-unify-divergent-exit-nodes
 ; GCN-O3-NEXT:     fix-irreducible
 ; GCN-O3-NEXT:     unify-loop-exits
-; GCN-O3-NEXT:     StructurizeCFGPass
+; GCN-O3-NEXT:     structurizecfg<skip-uniform-regions>
 ; GCN-O3-NEXT:     amdgpu-annotate-uniform
 ; GCN-O3-NEXT:     si-annotate-control-flow
 ; GCN-O3-NEXT:     amdgpu-rewrite-undef-for-phi

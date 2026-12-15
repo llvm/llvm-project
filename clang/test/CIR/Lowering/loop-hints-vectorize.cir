@@ -1,0 +1,134 @@
+// RUN: cir-translate %s -cir-to-llvmir --disable-cc-lowering | FileCheck %s
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options = #cir.lowering_options<
+    exceptions = false, threadsafe_statics = false, cuda = false,
+    cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
+    gpu_rdc = false, openmp = false, openmp_is_target_device = false,
+    clang_abi_compat = 0, long_double_size = 64, enable_noundef_attrs = true,
+    no_trapping_math = false, ssp_buffer_size = 0>} {
+
+  // The vectorize hint is on, off, or not there. Only when it is on is
+  // vectorization enabled, and when it is off, it is disabled, which is
+  // different from there not being a hint.
+
+  // CHECK-LABEL: define void @vectorize_on(
+  // CHECK: br label %{{.*}}, !llvm.loop ![[ON:[0-9]+]]
+  cir.func @vectorize_on() {
+    cir.br ^bb1
+  ^bb1:
+    cir.br ^bb1 loop_id distinct[0]<> loop_hints < vectorize_enable = true>
+  }
+
+  // CHECK-LABEL: define void @vectorize_off(
+  // CHECK: br label %{{.*}}, !llvm.loop ![[OFF:[0-9]+]]
+  cir.func @vectorize_off() {
+    cir.br ^bb1
+  ^bb1:
+    cir.br ^bb1 loop_id distinct[1]<> loop_hints < vectorize_enable = false>
+  }
+
+  // The other hints of the loop are still applied, after vectorization is
+  // disabled, and the properties of the loop are kept.
+  // CHECK-LABEL: define void @vectorize_off_unroll(
+  // CHECK: br label %{{.*}}, !llvm.loop ![[OFF_UNROLL:[0-9]+]]
+  cir.func @vectorize_off_unroll() {
+    cir.br ^bb1
+  ^bb1:
+    cir.br ^bb1 loop_id distinct[2]<> loop_hints < must_progress vectorize_enable = false unroll_count = 4>
+  }
+
+  // A hint that is not there does not disable anything.
+  // CHECK-LABEL: define void @no_vectorize(
+  // CHECK: br label %{{.*}}, !llvm.loop ![[NO_VECTORIZE:[0-9]+]]
+  cir.func @no_vectorize() {
+    cir.br ^bb1
+  ^bb1:
+    cir.br ^bb1 loop_id distinct[3]<> loop_hints < must_progress unroll_count = 4>
+  }
+
+  // A vectorize width of 1 and an unroll count: the loop is already vectorized
+  // as far as the unroller is concerned, so the main node has `isvectorized`
+  // and the unroll count.
+  // CHECK-LABEL: define void @width_1_unroll(
+  // CHECK: br label %{{.*}}, !llvm.loop ![[WIDTH_1_UNROLL:[0-9]+]]
+  cir.func @width_1_unroll() {
+    cir.br ^bb1
+  ^bb1:
+    cir.br ^bb1 loop_id distinct[4]<> loop_hints < must_progress vectorize_width = 1 unroll_count = 4>
+  }
+
+  // Vectorization happens on the loops that distribution creates, which is
+  // why it goes into the follow-up of the distribution.
+  // CHECK-LABEL: define void @distribute_vectorize(
+  // CHECK: br label %{{.*}}, !llvm.loop ![[DISTRIBUTE_VECTORIZE:[0-9]+]]
+  cir.func @distribute_vectorize() {
+    cir.br ^bb1
+  ^bb1:
+    cir.br ^bb1 loop_id distinct[5]<> loop_hints < must_progress vectorize_enable = true distribute = true>
+  }
+
+  // The unroll count applies to the outer loop that is left after jamming.
+  // CHECK-LABEL: define void @jam_unroll(
+  // CHECK: br label %{{.*}}, !llvm.loop ![[JAM_UNROLL:[0-9]+]]
+  cir.func @jam_unroll() {
+    cir.br ^bb1
+  ^bb1:
+    cir.br ^bb1 loop_id distinct[6]<> loop_hints < must_progress unroll_count = 4 unroll_and_jam_count = 2>
+  }
+
+  // Pipelining happens after the unrolling, so it is in its follow-up.
+  // CHECK-LABEL: define void @unroll_pipeline(
+  // CHECK: br label %{{.*}}, !llvm.loop ![[UNROLL_PIPELINE:[0-9]+]]
+  cir.func @unroll_pipeline() {
+    cir.br ^bb1
+  ^bb1:
+    cir.br ^bb1 loop_id distinct[7]<> loop_hints < must_progress unroll_count = 4 pipeline_initiation_interval = 3>
+  }
+
+  // The hints of the inner loop of a jam, with `isvectorized`.
+  // CHECK-LABEL: define void @jam_inner_vectorized(
+  // CHECK: br label %{{.*}}, !llvm.loop ![[JAM_INNER_VECTORIZED:[0-9]+]]
+  cir.func @jam_inner_vectorized() {
+    cir.br ^bb1
+  ^bb1:
+    cir.br ^bb1 loop_id distinct[8]<> loop_hints < must_progress unroll_and_jam_count = 2 unroll_and_jam_inner = #cir.loop_hint< unroll_count = 4 vectorized>>
+  }
+
+  // The back edge of a do-while loop is the conditional branch of its latch.
+  // CHECK-LABEL: define void @do_while_latch(
+  // CHECK: br i1 %{{.*}}, label %{{.*}}, label %{{.*}}, !llvm.loop ![[LATCH:[0-9]+]]
+  cir.func @do_while_latch(%c: !cir.bool) {
+    cir.br ^bb1
+  ^bb1:
+    cir.brcond %c ^bb1, ^bb2 loop_id distinct[9]<> loop_hints < must_progress unroll_count = 4>
+  ^bb2:
+    cir.return
+  }
+}
+
+// CHECK: ![[ON]] = distinct !{![[ON]], ![[VECTORIZE_ENABLE:[0-9]+]]}
+// CHECK: ![[VECTORIZE_ENABLE]] = !{!"llvm.loop.vectorize.enable"}
+// CHECK: ![[OFF]] = distinct !{![[OFF]], ![[VECTORIZE_DISABLE:[0-9]+]]}
+// CHECK: ![[VECTORIZE_DISABLE]] = !{!"llvm.loop.vectorize.disable"}
+// CHECK: ![[OFF_UNROLL]] = distinct !{![[OFF_UNROLL]], ![[MUSTPROGRESS:[0-9]+]], ![[VECTORIZE_DISABLE]], ![[UNROLL_COUNT_4:[0-9]+]]}
+// CHECK: ![[MUSTPROGRESS]] = !{!"llvm.loop.mustprogress"}
+// CHECK: ![[UNROLL_COUNT_4]] = !{!"llvm.loop.unroll.count", i32 4}
+// The loop with no vectorize hint has no vectorize node at all.
+// CHECK: ![[NO_VECTORIZE]] = distinct !{![[NO_VECTORIZE]], ![[MUSTPROGRESS]], ![[UNROLL_COUNT_4]]}
+// CHECK: ![[WIDTH_1_UNROLL]] = distinct !{![[WIDTH_1_UNROLL]], ![[MUSTPROGRESS]], ![[ISVECTORIZED:[0-9]+]], ![[VECTORIZE_WIDTH_1:[0-9]+]], ![[UNROLL_COUNT_4]]}
+// CHECK: ![[ISVECTORIZED]] = !{!"llvm.loop.isvectorized", i32 1}
+// CHECK: ![[VECTORIZE_WIDTH_1]] = !{!"llvm.loop.vectorize.width", i32 1}
+// CHECK: ![[DISTRIBUTE_VECTORIZE]] = distinct !{![[DISTRIBUTE_VECTORIZE]], ![[MUSTPROGRESS]], ![[DISTRIBUTE_ENABLE:[0-9]+]], ![[DISTRIBUTE_FOLLOWUP:[0-9]+]]}
+// CHECK: ![[DISTRIBUTE_ENABLE]] = !{!"llvm.loop.distribute.enable"}
+// CHECK: ![[DISTRIBUTE_FOLLOWUP]] = !{!"llvm.loop.distribute.followup_all", ![[MUSTPROGRESS]], ![[VECTORIZE_ENABLE]]}
+// CHECK: ![[JAM_UNROLL]] = distinct !{![[JAM_UNROLL]], ![[MUSTPROGRESS]], ![[JAM_COUNT_2:[0-9]+]], ![[JAM_FOLLOWUP_OUTER:[0-9]+]]}
+// CHECK: ![[JAM_COUNT_2]] = !{!"llvm.loop.unroll_and_jam.count", i32 2}
+// CHECK: ![[JAM_FOLLOWUP_OUTER]] = !{!"llvm.loop.unroll_and_jam.followup_outer", ![[MUSTPROGRESS]], ![[UNROLL_COUNT_4]], ![[JAM_DISABLE:[0-9]+]]}
+// CHECK: ![[JAM_DISABLE]] = !{!"llvm.loop.unroll_and_jam.disable"}
+// CHECK: ![[UNROLL_PIPELINE]] = distinct !{![[UNROLL_PIPELINE]], ![[MUSTPROGRESS]], ![[UNROLL_COUNT_4]], ![[UNROLL_FOLLOWUP:[0-9]+]]}
+// CHECK: ![[UNROLL_FOLLOWUP]] = !{!"llvm.loop.unroll.followup_all", ![[MUSTPROGRESS]], ![[UNROLL_DISABLE:[0-9]+]], ![[PIPELINE_INTERVAL_3:[0-9]+]]}
+// CHECK: ![[UNROLL_DISABLE]] = !{!"llvm.loop.unroll.disable"}
+// CHECK: ![[PIPELINE_INTERVAL_3]] = !{!"llvm.loop.pipeline.initiationinterval", i32 3}
+// CHECK: ![[JAM_INNER_VECTORIZED]] = distinct !{![[JAM_INNER_VECTORIZED]], ![[MUSTPROGRESS]], ![[JAM_COUNT_2]], ![[JAM_FOLLOWUP_INNER:[0-9]+]]}
+// CHECK: ![[JAM_FOLLOWUP_INNER]] = !{!"llvm.loop.unroll_and_jam.followup_inner", ![[ISVECTORIZED]], ![[UNROLL_COUNT_4]]}
+// CHECK: ![[LATCH]] = distinct !{![[LATCH]], ![[MUSTPROGRESS]], ![[UNROLL_COUNT_4]]}

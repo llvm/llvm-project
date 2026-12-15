@@ -25,13 +25,8 @@
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/LLVMContext.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Target/TargetMachine.h"
-
-namespace llvm {
-extern cl::opt<bool> ReuseFrameIndexVals;
-}
 
 using namespace llvm;
 
@@ -458,7 +453,8 @@ bool ThumbRegisterInfo::rewriteFrameIndex(MachineBasicBlock::iterator II,
 
       // In case FrameReg is a high register, move it to a low reg to ensure it
       // can be used as an operand.
-      if (ARM::hGPRRegClass.contains(FrameReg) && FrameReg != ARM::SP) {
+      if (FrameReg.isPhysical() && ARM::hGPRRegClass.contains(FrameReg) &&
+          FrameReg != ARM::SP) {
         DestReg = MF.getRegInfo().createVirtualRegister(&ARM::tGPRRegClass);
         BuildMI(MBB, II, dl, TII.get(ARM::tMOVr), DestReg)
             .addReg(FrameReg)

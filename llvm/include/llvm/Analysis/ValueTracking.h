@@ -33,7 +33,6 @@ class Operator;
 class AddOperator;
 class AssumptionCache;
 class DominatorTree;
-class GEPOperator;
 class WithOverflowInst;
 struct KnownBits;
 class KnownFPClass;
@@ -115,6 +114,19 @@ LLVM_ABI void adjustKnownFPClassForSelectArm(KnownFPClass &Known, Value *Cond,
                                              const SimplifyQuery &Q,
                                              unsigned Depth = 0);
 
+/// Choose the value to analyze for the incoming use \p U of \p PHI, avoiding
+/// recursion back into \p PHI. \p ValOut is normally the incoming value, but if
+/// that is a select or two-operand phi with \p PHI as one of its values, the
+/// other value is used instead. \p CtxIOut is set to the context instruction to
+/// use when analyzing \p ValOut. If \p PhiOut is non-null, it is set to the phi
+/// whose incoming block is terminated by \p CtxIOut.
+///
+/// If the incoming value is \p PHI itself, \p ValOut is set to \p PHI and the
+/// other outputs are left unchanged.
+LLVM_ABI void breakSelfRecursivePHI(const Use *U, const PHINode *PHI,
+                                    Value *&ValOut, Instruction *&CtxIOut,
+                                    const PHINode **PhiOut = nullptr);
+
 enum class NoCommonBitsSetResult {
   /// Not known to have no common set bits.
   Unknown,
@@ -141,14 +153,6 @@ LLVM_ABI bool haveNoCommonBitsSet(const WithCache<const Value *> &LHSCache,
 /// of two when defined. Supports values with integer or pointer type and
 /// vectors of integers. If 'OrZero' is set, then return true if the given
 /// value is either a power of two or zero.
-LLVM_ABI bool isKnownToBeAPowerOfTwo(const Value *V, const DataLayout &DL,
-                                     bool OrZero = false,
-                                     AssumptionCache *AC = nullptr,
-                                     const Instruction *CtxI = nullptr,
-                                     const DominatorTree *DT = nullptr,
-                                     bool UseInstrInfo = true,
-                                     unsigned Depth = 0);
-
 LLVM_ABI bool isKnownToBeAPowerOfTwo(const Value *V, bool OrZero,
                                      const SimplifyQuery &Q,
                                      unsigned Depth = 0);
@@ -266,13 +270,6 @@ LLVM_ABI KnownFPClass computeKnownFPClass(const Value *V,
                                           FPClassTest InterestedClasses,
                                           const SimplifyQuery &SQ,
                                           unsigned Depth = 0);
-
-LLVM_ABI KnownFPClass computeKnownFPClass(
-    const Value *V, const DataLayout &DL,
-    FPClassTest InterestedClasses = fcAllFlags,
-    const TargetLibraryInfo *TLI = nullptr, AssumptionCache *AC = nullptr,
-    const Instruction *CtxI = nullptr, const DominatorTree *DT = nullptr,
-    bool UseInstrInfo = true, unsigned Depth = 0);
 
 /// Wrapper to account for known fast math flags at the use instruction.
 LLVM_ABI KnownFPClass computeKnownFPClass(

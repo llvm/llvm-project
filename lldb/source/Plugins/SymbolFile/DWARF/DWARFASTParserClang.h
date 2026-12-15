@@ -41,16 +41,16 @@ class SymbolFileDWARF;
 
 struct ParsedDWARFTypeAttributes;
 
-class DWARFASTParserClang : public lldb_private::plugin::dwarf::DWARFASTParser {
+class DWARFASTParserClang
+    : public llvm::RTTIExtends<DWARFASTParserClang,
+                               lldb_private::plugin::dwarf::DWARFASTParser> {
 public:
   DWARFASTParserClang(lldb_private::TypeSystemClang &ast);
 
   ~DWARFASTParserClang() override;
 
   // LLVM RTTI support
-  static bool classof(const DWARFASTParser *Parser) {
-    return Parser->GetKind() == Kind::DWARFASTParserClang;
-  }
+  static char ID;
 
   // DWARFASTParser interface.
   lldb::TypeSP

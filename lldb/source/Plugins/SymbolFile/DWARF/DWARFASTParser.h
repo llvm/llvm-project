@@ -11,10 +11,11 @@
 
 #include "DWARFDefines.h"
 #include "lldb/Core/PluginInterface.h"
-#include "lldb/Symbol/SymbolFile.h"
 #include "lldb/Symbol/CompilerDecl.h"
 #include "lldb/Symbol/CompilerDeclContext.h"
+#include "lldb/Symbol/SymbolFile.h"
 #include "lldb/lldb-enumerations.h"
+#include "llvm/Support/ExtensibleRTTI.h"
 #include <optional>
 
 namespace lldb_private {
@@ -27,10 +28,11 @@ namespace dwarf {
 class DWARFDIE;
 class SymbolFileDWARF;
 
-class DWARFASTParser {
+class DWARFASTParser
+    : public llvm::RTTIExtends<DWARFASTParser, llvm::RTTIRoot> {
 public:
-  enum class Kind { DWARFASTParserClang, DWARFASTParserFortran };
-  DWARFASTParser(Kind kind) : m_kind(kind) {}
+  /// LLVM RTTI support
+  static char ID;
 
   virtual ~DWARFASTParser() = default;
 
@@ -69,11 +71,6 @@ public:
   static lldb::AccessType GetAccessTypeFromDWARF(uint32_t dwarf_accessibility);
 
   static DWARFDIE GetAnnotation(const DWARFDIE &die, llvm::StringRef name);
-
-  Kind GetKind() const { return m_kind; }
-
-private:
-  const Kind m_kind;
 };
 } // namespace dwarf
 } // namespace lldb_private::plugin

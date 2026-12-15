@@ -400,7 +400,12 @@ struct AllocaScopeOpLowering
                   ConversionPatternRewriter &rewriter) const override {
     OpBuilder::InsertionGuard guard(rewriter);
     Location loc = allocaScopeOp.getLoc();
+    SmallVector<Type> convertedTypes;
+    if (failed(getTypeConverter()->convertTypes(allocaScopeOp.getResultTypes(),
+                                                convertedTypes))) {
 
+      return failure();
+    }
     // Split the current block before the AllocaScopeOp to create the inlining
     // point.
     auto *currentBlock = rewriter.getInsertionBlock();
@@ -411,9 +416,8 @@ struct AllocaScopeOpLowering
       continueBlock = remainingOpsBlock;
     } else {
       continueBlock = rewriter.createBlock(
-          remainingOpsBlock, allocaScopeOp.getResultTypes(),
-          SmallVector<Location>(allocaScopeOp->getNumResults(),
-                                allocaScopeOp.getLoc()));
+          remainingOpsBlock, convertedTypes,
+          SmallVector<Location>(convertedTypes.size(), loc));
       LLVM::BrOp::create(rewriter, loc, ValueRange(), remainingOpsBlock);
     }
 
@@ -432,8 +436,15 @@ struct AllocaScopeOpLowering
     rewriter.setInsertionPointToEnd(afterBody);
     auto returnOp =
         cast<memref::AllocaScopeReturnOp>(afterBody->getTerminator());
+
+    SmallVector<Value> returningOps;
+    if (failed(
+            rewriter.getRemappedValues(returnOp.getResults(), returningOps))) {
+      return failure();
+    }
+
     auto branchOp = rewriter.replaceOpWithNewOp<LLVM::BrOp>(
-        returnOp, returnOp.getResults(), continueBlock);
+        returnOp, returningOps, continueBlock);
 
     // Insert stack restore before jumping out the body of the region.
     rewriter.setInsertionPoint(branchOp);

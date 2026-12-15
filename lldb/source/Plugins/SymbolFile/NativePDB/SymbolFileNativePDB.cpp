@@ -587,24 +587,27 @@ lldb::FunctionSP SymbolFileNativePDB::CreateFunction(PdbCompilandSymId func_id,
                    "Failed to deserialize ProcSym record: {0}");
     return nullptr;
   }
-  if (proc.FunctionType == TypeIndex::None())
-    return nullptr;
-  TypeSP func_type = GetOrCreateType(proc.FunctionType);
-  if (!func_type)
-    return nullptr;
 
-  PdbTypeSymId sig_id(proc.FunctionType, false);
+  TypeSP func_type;
+  uint64_t func_type_uid = LLDB_INVALID_UID;
+  if (!proc.FunctionType.isNoneType()) {
+    func_type = GetOrCreateType(proc.FunctionType);
+    PdbTypeSymId sig_id(proc.FunctionType, false);
+    if (func_type)
+      func_type_uid = toOpaqueUid(sig_id);
+  }
 
   std::optional<llvm::StringRef> mangled_opt = FindMangledSymbol(
       SegmentOffset(proc.Segment, proc.CodeOffset), proc.FunctionType);
   Mangled mangled(mangled_opt.value_or(proc.Name));
 
   FunctionSP func_sp = std::make_shared<Function>(
-      &comp_unit, toOpaqueUid(func_id), toOpaqueUid(sig_id), mangled,
-      func_type.get(), func_addr,
-      AddressRanges{AddressRange(func_addr, sol.length)});
+      &comp_unit, toOpaqueUid(func_id), func_type_uid, mangled, func_type.get(),
+      func_addr, AddressRanges{AddressRange(func_addr, sol.length)});
 
   comp_unit.AddFunction(func_sp);
+  if (!func_type)
+    return func_sp;
 
   auto ts_or_err = GetTypeSystemForLanguage(comp_unit.GetLanguage());
   if (auto err = ts_or_err.takeError())
@@ -1280,11 +1283,12 @@ lldb::LanguageType SymbolFileNativePDB::ParseLanguage(CompileUnit &comp_unit) {
   return TranslateLanguage(item->m_compile_opts->getLanguage());
 }
 
-void SymbolFileNativePDB::AddSymbols(Symtab &symtab) {
+bool SymbolFileNativePDB::AddOrModifySymbols(Symtab &symtab) {
+  const size_t num_symbols = symtab.GetNumSymbols();
   auto *section_list =
       m_objfile_sp->GetModule()->GetObjectFile()->GetSectionList();
   if (!section_list)
-    return;
+    return false;
 
   llvm::DenseMap<lldb::addr_t, llvm::SmallVector<uint32_t, 1>> symbols_by_addr;
   for (uint32_t i = 0, n = symtab.GetNumSymbols(); i < n; ++i) {
@@ -1387,6 +1391,9 @@ void SymbolFileNativePDB::AddSymbols(Symtab &symtab) {
   }
 
   finish_last_symbol(nullptr);
+  // Only the symbols added here are resized, so nothing changed unless
+  // symbols were added.
+  return symtab.GetNumSymbols() > num_symbols;
 }
 
 size_t SymbolFileNativePDB::ParseFunctions(CompileUnit &comp_unit) {
@@ -2836,6 +2843,9 @@ size_t SymbolFileNativePDB::ParseVariablesForBlock(PdbCompilandSymId block_id) {
                      "Failed to deserialize ProcSym record: {0}");
       return 0;
     }
+    if (proc.FunctionType.isNoneType())
+      break;
+
     CVType signature = m_index->tpi().getType(proc.FunctionType);
     if (signature.kind() == LF_PROCEDURE) {
       ProcedureRecord sig;
@@ -3008,6 +3018,9 @@ SymbolFileNativePDB::GetDeclContextContainingUID(lldb::user_id_t uid) {
 }
 
 Type *SymbolFileNativePDB::ResolveTypeUID(lldb::user_id_t type_uid) {
+  if (type_uid == LLDB_INVALID_UID)
+    return nullptr;
+
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
   auto iter = m_types.find(type_uid);
   // lldb should not be passing us non-sensical type uids.  the only way it

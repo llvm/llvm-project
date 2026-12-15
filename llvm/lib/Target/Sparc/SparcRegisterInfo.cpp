@@ -24,8 +24,7 @@ using namespace llvm;
 #define GET_REGINFO_TARGET_DESC
 #include "SparcGenRegisterInfo.inc"
 
-SparcRegisterInfo::SparcRegisterInfo(const SparcSubtarget &STI)
-    : SparcGenRegisterInfo(SP::O7), Is64Bit(STI.is64Bit()) {}
+SparcRegisterInfo::SparcRegisterInfo() : SparcGenRegisterInfo(SP::O7) {}
 
 const MCPhysReg*
 SparcRegisterInfo::getCalleeSavedRegs(const MachineFunction *MF) const {

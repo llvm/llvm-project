@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Analysis/TypeMetadataUtils.h"
+#include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/Instructions.h"
@@ -40,10 +41,9 @@ findCallsAtConstantOffset(SmallVectorImpl<DevirtCallSite> &DevirtCalls,
     if (isa<BitCastInst>(User)) {
       findCallsAtConstantOffset(DevirtCalls, HasNonCallUses, User, Offset, CI,
                                 DT);
-    } else if (auto *CI = dyn_cast<CallInst>(User)) {
-      DevirtCalls.push_back({Offset, *CI});
-    } else if (auto *II = dyn_cast<InvokeInst>(User)) {
-      DevirtCalls.push_back({Offset, *II});
+    } else if (auto *CB = dyn_cast<CallBase>(User); CB && CB->isCallee(&U)) {
+      // A call that passes FPtr as an argument is not a virtual call.
+      DevirtCalls.push_back({Offset, *CB});
     } else if (HasNonCallUses) {
       *HasNonCallUses = true;
     }
@@ -238,6 +238,29 @@ llvm::getFunctionAtVTableOffset(GlobalVariable *GV, uint64_t Offset,
     return std::pair<Function *, Constant *>(nullptr, nullptr);
 
   return std::pair<Function *, Constant *>(Fn, C);
+}
+
+// NOTE: this function only handles absolute pointer slots, not relative ones.
+bool llvm::isNullVTableSlot(GlobalVariable *GV, uint64_t Offset, Module &M) {
+  if (!GV->isConstant() || !GV->hasDefinitiveInitializer())
+    return false;
+
+  const DataLayout &DL = M.getDataLayout();
+  Type *FnPtrTy = PointerType::get(M.getContext(), DL.getProgramAddressSpace());
+  Constant *Init = GV->getInitializer();
+
+  TypeSize InitSize = DL.getTypeAllocSize(Init->getType());
+  TypeSize PtrSize = DL.getTypeStoreSize(FnPtrTy);
+  if (InitSize.isScalable() || PtrSize.isScalable())
+    return false;
+  uint64_t InitBytes = InitSize.getFixedValue();
+  uint64_t PtrBytes = PtrSize.getFixedValue();
+  if (Offset > InitBytes || InitBytes - Offset < PtrBytes ||
+      Offset > std::numeric_limits<int64_t>::max())
+    return false;
+
+  Constant *C = ConstantFoldLoadFromConst(Init, FnPtrTy, APInt(64, Offset), DL);
+  return C && C->isNullValue();
 }
 
 static void replaceRelativePointerUserWithZero(User *U) {

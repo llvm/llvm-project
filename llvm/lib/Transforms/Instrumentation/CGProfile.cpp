@@ -91,6 +91,14 @@ static bool runCGProfilePass(Module &M, FunctionAnalysisManager &FAM,
   return addModuleFlags(M, Counts);
 }
 
+void CGProfilePass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<CGProfilePass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (InLTO)
+    OS << "<in-lto-post-link>";
+}
+
 PreservedAnalyses CGProfilePass::run(Module &M, ModuleAnalysisManager &MAM) {
   FunctionAnalysisManager &FAM =
       MAM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();

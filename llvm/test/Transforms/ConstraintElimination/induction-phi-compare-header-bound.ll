@@ -513,6 +513,437 @@ exit:
   ret void
 }
 
+; %iv cannot wrap before exiting, so %iv u>= %start.
+define void @header_tested_ult_start_lower_bound(i8 %start, i8 %n) {
+; CHECK-LABEL: define void @header_tested_ult_start_lower_bound(
+; CHECK-SAME: i8 [[START:%.*]], i8 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    [[T_1:%.*]] = icmp uge i8 [[IV]], [[START]]
+; CHECK-NEXT:    call void @use(i1 [[T_1]])
+; CHECK-NEXT:    [[C_1:%.*]] = icmp sge i8 [[IV]], [[START]]
+; CHECK-NEXT:    call void @use(i1 [[C_1]])
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[IV]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_LATCH]], label %[[EXIT:.*]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    [[F_1:%.*]] = icmp ult i8 [[IV]], [[START]]
+; CHECK-NEXT:    call void @use(i1 [[F_1]])
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i8 [[IV]], 1
+; CHECK-NEXT:    br label %[[LOOP_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[T_2:%.*]] = icmp uge i8 [[IV]], [[START]]
+; CHECK-NEXT:    call void @use(i1 [[T_2]])
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i8 [ %start, %entry ], [ %iv.next, %loop.latch ]
+  %t.1 = icmp uge i8 %iv, %start
+  call void @use(i1 %t.1)
+  %c.1 = icmp sge i8 %iv, %start
+  call void @use(i1 %c.1)
+  %cmp = icmp ult i8 %iv, %n
+  br i1 %cmp, label %loop.latch, label %exit
+
+loop.latch:
+  %f.1 = icmp ult i8 %iv, %start
+  call void @use(i1 %f.1)
+  %iv.next = add i8 %iv, 1
+  br label %loop.header
+
+exit:
+  %t.2 = icmp uge i8 %iv, %start
+  call void @use(i1 %t.2)
+  ret void
+}
+
+define void @latch_tested_ult_start_lower_bound(i8 %start, i8 %n) {
+; CHECK-LABEL: define void @latch_tested_ult_start_lower_bound(
+; CHECK-SAME: i8 [[START:%.*]], i8 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    [[T_1:%.*]] = icmp uge i8 [[IV]], [[START]]
+; CHECK-NEXT:    call void @use(i1 [[T_1]])
+; CHECK-NEXT:    br label %[[LOOP_LATCH]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    [[IV_NEXT]] = add i8 [[IV]], 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[IV]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_HEADER]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i8 [ %start, %entry ], [ %iv.next, %loop.latch ]
+  %t.1 = icmp uge i8 %iv, %start
+  call void @use(i1 %t.1)
+  br label %loop.latch
+
+loop.latch:
+  %iv.next = add i8 %iv, 1
+  %cmp = icmp ult i8 %iv, %n
+  br i1 %cmp, label %loop.header, label %exit
+
+exit:
+  ret void
+}
+
+define void @header_tested_uge_start_lower_bound(i8 %start, i8 %n) {
+; CHECK-LABEL: define void @header_tested_uge_start_lower_bound(
+; CHECK-SAME: i8 [[START:%.*]], i8 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    [[T_1:%.*]] = icmp uge i8 [[IV]], [[START]]
+; CHECK-NEXT:    call void @use(i1 [[T_1]])
+; CHECK-NEXT:    [[CMP:%.*]] = icmp uge i8 [[IV]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[EXIT:.*]], label %[[LOOP_LATCH]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i8 [[IV]], 1
+; CHECK-NEXT:    br label %[[LOOP_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i8 [ %start, %entry ], [ %iv.next, %loop.latch ]
+  %t.1 = icmp uge i8 %iv, %start
+  call void @use(i1 %t.1)
+  %cmp = icmp uge i8 %iv, %n
+  br i1 %cmp, label %exit, label %loop.latch
+
+loop.latch:
+  %iv.next = add i8 %iv, 1
+  br label %loop.header
+
+exit:
+  ret void
+}
+
+define void @header_tested_samesign_ult_start_lower_bound(i8 %start, i8 %n) {
+; CHECK-LABEL: define void @header_tested_samesign_ult_start_lower_bound(
+; CHECK-SAME: i8 [[START:%.*]], i8 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    [[T_1:%.*]] = icmp uge i8 [[IV]], [[START]]
+; CHECK-NEXT:    call void @use(i1 [[T_1]])
+; CHECK-NEXT:    [[T_2:%.*]] = icmp sge i8 [[IV]], [[START]]
+; CHECK-NEXT:    call void @use(i1 [[T_2]])
+; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ult i8 [[IV]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_LATCH]], label %[[EXIT:.*]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i8 [[IV]], 1
+; CHECK-NEXT:    br label %[[LOOP_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i8 [ %start, %entry ], [ %iv.next, %loop.latch ]
+  %t.1 = icmp uge i8 %iv, %start
+  call void @use(i1 %t.1)
+  %t.2 = icmp sge i8 %iv, %start
+  call void @use(i1 %t.2)
+  %cmp = icmp samesign ult i8 %iv, %n
+  br i1 %cmp, label %loop.latch, label %exit
+
+loop.latch:
+  %iv.next = add i8 %iv, 1
+  br label %loop.header
+
+exit:
+  ret void
+}
+
+define void @dom_block_tested_ult(i8 %n, i1 %c) {
+; CHECK-LABEL: define void @dom_block_tested_ult(
+; CHECK-SAME: i8 [[N:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    [[C_1:%.*]] = icmp ule i8 [[IV]], [[N]]
+; CHECK-NEXT:    call void @use(i1 [[C_1]])
+; CHECK-NEXT:    br i1 [[C]], label %[[LOOP_BODY:.*]], label %[[EXIT:.*]]
+; CHECK:       [[LOOP_BODY]]:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[IV]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_LATCH]], label %[[EXIT]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i8 [[IV]], 1
+; CHECK-NEXT:    br label %[[LOOP_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i8 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %c.1 = icmp ule i8 %iv, %n
+  call void @use(i1 %c.1)
+  br i1 %c, label %loop.body, label %exit
+
+loop.body:
+  %cmp = icmp ult i8 %iv, %n
+  br i1 %cmp, label %loop.latch, label %exit
+
+loop.latch:
+  %iv.next = add i8 %iv, 1
+  br label %loop.header
+
+exit:
+  ret void
+}
+
+define void @dom_block_tested_ne(i8 %n, i1 %c) {
+; CHECK-LABEL: define void @dom_block_tested_ne(
+; CHECK-SAME: i8 [[N:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    [[C_1:%.*]] = icmp ule i8 [[IV]], [[N]]
+; CHECK-NEXT:    call void @use(i1 [[C_1]])
+; CHECK-NEXT:    br i1 [[C]], label %[[LOOP_BODY:.*]], label %[[EXIT:.*]]
+; CHECK:       [[LOOP_BODY]]:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i8 [[IV]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_LATCH]], label %[[EXIT]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    [[C_2:%.*]] = icmp ult i8 [[IV]], [[N]]
+; CHECK-NEXT:    call void @use(i1 [[C_2]])
+; CHECK-NEXT:    [[IV_NEXT]] = add i8 [[IV]], 1
+; CHECK-NEXT:    br label %[[LOOP_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i8 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %c.1 = icmp ule i8 %iv, %n
+  call void @use(i1 %c.1)
+  br i1 %c, label %loop.body, label %exit
+
+loop.body:
+  %cmp = icmp ne i8 %iv, %n
+  br i1 %cmp, label %loop.latch, label %exit
+
+loop.latch:
+  %c.2 = icmp ult i8 %iv, %n
+  call void @use(i1 %c.2)
+  %iv.next = add i8 %iv, 1
+  br label %loop.header
+
+exit:
+  ret void
+}
+
+define void @dom_block_tested_postinc_ult(i8 %n, i1 %c) {
+; CHECK-LABEL: define void @dom_block_tested_postinc_ult(
+; CHECK-SAME: i8 [[N:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[PRE:%.*]] = icmp ugt i8 [[N]], 0
+; CHECK-NEXT:    br i1 [[PRE]], label %[[LOOP_HEADER:.*]], label %[[EXIT:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    [[C_1:%.*]] = icmp ult i8 [[IV]], [[N]]
+; CHECK-NEXT:    call void @use(i1 [[C_1]])
+; CHECK-NEXT:    br i1 [[C]], label %[[LOOP_BODY:.*]], label %[[EXIT]]
+; CHECK:       [[LOOP_BODY]]:
+; CHECK-NEXT:    [[IV_NEXT]] = add i8 [[IV]], 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_LATCH]], label %[[EXIT]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    br label %[[LOOP_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %pre = icmp ugt i8 %n, 0
+  br i1 %pre, label %loop.header, label %exit
+
+loop.header:
+  %iv = phi i8 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %c.1 = icmp ult i8 %iv, %n
+  call void @use(i1 %c.1)
+  br i1 %c, label %loop.body, label %exit
+
+loop.body:
+  %iv.next = add i8 %iv, 1
+  %cmp = icmp ult i8 %iv.next, %n
+  br i1 %cmp, label %loop.latch, label %exit
+
+loop.latch:
+  br label %loop.header
+
+exit:
+  ret void
+}
+
+; %exit is also reached from a later exiting block.
+define void @dom_block_tested_postinc_ne_exit_use(i8 %n, i8 %k) {
+; CHECK-LABEL: define void @dom_block_tested_postinc_ne_exit_use(
+; CHECK-SAME: i8 [[N:%.*]], i8 [[K:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[PRE:%.*]] = icmp ugt i8 [[N]], 0
+; CHECK-NEXT:    br i1 [[PRE]], label %[[LOOP_HEADER:.*]], label %[[EXIT_2:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    br label %[[LOOP_BODY:.*]]
+; CHECK:       [[LOOP_BODY]]:
+; CHECK-NEXT:    [[IV_NEXT]] = add i8 [[IV]], 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i8 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_THEN:.*]], label %[[EXIT:.*]]
+; CHECK:       [[LOOP_THEN]]:
+; CHECK-NEXT:    [[E:%.*]] = icmp eq i8 [[IV]], [[K]]
+; CHECK-NEXT:    br i1 [[E]], label %[[EXIT]], label %[[LOOP_LATCH]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    br label %[[LOOP_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[C_1:%.*]] = icmp ule i8 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    call void @use(i1 [[C_1]])
+; CHECK-NEXT:    ret void
+; CHECK:       [[EXIT_2]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %pre = icmp ugt i8 %n, 0
+  br i1 %pre, label %loop.header, label %exit.2
+
+loop.header:
+  %iv = phi i8 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  br label %loop.body
+
+loop.body:
+  %iv.next = add i8 %iv, 1
+  %cmp = icmp ne i8 %iv.next, %n
+  br i1 %cmp, label %loop.then, label %exit
+
+loop.then:
+  %e = icmp eq i8 %iv, %k
+  br i1 %e, label %exit, label %loop.latch
+
+loop.latch:
+  br label %loop.header
+
+exit:
+  %c.1 = icmp ule i8 %iv.next, %n
+  call void @use(i1 %c.1)
+  ret void
+
+exit.2:
+  ret void
+}
+
+define void @dom_block_tested_ne_decrement(i8 %start, i8 %n, i1 %c) {
+; CHECK-LABEL: define void @dom_block_tested_ne_decrement(
+; CHECK-SAME: i8 [[START:%.*]], i8 [[N:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[PRE:%.*]] = icmp ule i8 [[N]], [[START]]
+; CHECK-NEXT:    br i1 [[PRE]], label %[[LOOP_HEADER:.*]], label %[[EXIT:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    br i1 [[C]], label %[[LOOP_BODY:.*]], label %[[EXIT]]
+; CHECK:       [[LOOP_BODY]]:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i8 [[IV]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_LATCH]], label %[[EXIT]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    [[C_1:%.*]] = icmp ugt i8 [[IV]], [[N]]
+; CHECK-NEXT:    call void @use(i1 [[C_1]])
+; CHECK-NEXT:    [[IV_NEXT]] = add i8 [[IV]], -1
+; CHECK-NEXT:    br label %[[LOOP_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %pre = icmp ule i8 %n, %start
+  br i1 %pre, label %loop.header, label %exit
+
+loop.header:
+  %iv = phi i8 [ %start, %entry ], [ %iv.next, %loop.latch ]
+  br i1 %c, label %loop.body, label %exit
+
+loop.body:
+  %cmp = icmp ne i8 %iv, %n
+  br i1 %cmp, label %loop.latch, label %exit
+
+loop.latch:
+  %c.1 = icmp ugt i8 %iv, %n
+  call void @use(i1 %c.1)
+  %iv.next = add i8 %iv, -1
+  br label %loop.header
+
+exit:
+  ret void
+}
+
+define void @dom_block_after_subloop_tested_ult(i8 %n, i8 %m) {
+; CHECK-LABEL: define void @dom_block_after_subloop_tested_ult(
+; CHECK-SAME: i8 [[N:%.*]], i8 [[M:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]
+; CHECK:       [[OUTER_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
+; CHECK-NEXT:    [[C_1:%.*]] = icmp ule i8 [[IV]], [[N]]
+; CHECK-NEXT:    call void @use(i1 [[C_1]])
+; CHECK-NEXT:    br label %[[INNER:.*]]
+; CHECK:       [[INNER]]:
+; CHECK-NEXT:    [[J:%.*]] = phi i8 [ 0, %[[OUTER_HEADER]] ], [ [[J_NEXT:%.*]], %[[INNER]] ]
+; CHECK-NEXT:    [[J_NEXT]] = add i8 [[J]], 1
+; CHECK-NEXT:    [[INNER_CMP:%.*]] = icmp ult i8 [[J_NEXT]], [[M]]
+; CHECK-NEXT:    br i1 [[INNER_CMP]], label %[[INNER]], label %[[OUTER_BODY:.*]]
+; CHECK:       [[OUTER_BODY]]:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[IV]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[OUTER_LATCH]], label %[[EXIT:.*]]
+; CHECK:       [[OUTER_LATCH]]:
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i8 [[IV]], 1
+; CHECK-NEXT:    br label %[[OUTER_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %iv = phi i8 [ 0, %entry ], [ %iv.next, %outer.latch ]
+  %c.1 = icmp ule i8 %iv, %n
+  call void @use(i1 %c.1)
+  br label %inner
+
+inner:
+  %j = phi i8 [ 0, %outer.header ], [ %j.next, %inner ]
+  %j.next = add i8 %j, 1
+  %inner.cmp = icmp ult i8 %j.next, %m
+  br i1 %inner.cmp, label %inner, label %outer.body
+
+outer.body:
+  %cmp = icmp ult i8 %iv, %n
+  br i1 %cmp, label %outer.latch, label %exit
+
+outer.latch:
+  %iv.next = add i8 %iv, 1
+  br label %outer.header
+
+exit:
+  ret void
+}
+
 define void @neg_header_tested_ult_start_only_unsigned_below(i8 %start, i8 %n) {
 ; CHECK-LABEL: define void @neg_header_tested_ult_start_only_unsigned_below(
 ; CHECK-SAME: i8 [[START:%.*]], i8 [[N:%.*]]) {
@@ -594,6 +1025,7 @@ exit:
   ret void
 }
 
+; %iv + 1 may wrap to 0, which passes the compare.
 define void @neg_header_tested_postinc_ult_start_unknown(i8 %start, i8 %n) {
 ; CHECK-LABEL: define void @neg_header_tested_postinc_ult_start_unknown(
 ; CHECK-SAME: i8 [[START:%.*]], i8 [[N:%.*]]) {
@@ -603,6 +1035,8 @@ define void @neg_header_tested_postinc_ult_start_unknown(i8 %start, i8 %n) {
 ; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
 ; CHECK-NEXT:    [[C_1:%.*]] = icmp ult i8 [[IV]], [[N]]
 ; CHECK-NEXT:    call void @use(i1 [[C_1]])
+; CHECK-NEXT:    [[C_2:%.*]] = icmp uge i8 [[IV]], [[START]]
+; CHECK-NEXT:    call void @use(i1 [[C_2]])
 ; CHECK-NEXT:    [[IV_NEXT]] = add i8 [[IV]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[IV_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_LATCH]], label %[[EXIT:.*]]
@@ -618,6 +1052,8 @@ loop.header:
   %iv = phi i8 [ %start, %entry ], [ %iv.next, %loop.latch ]
   %c.1 = icmp ult i8 %iv, %n
   call void @use(i1 %c.1)
+  %c.2 = icmp uge i8 %iv, %start
+  call void @use(i1 %c.2)
   %iv.next = add i8 %iv, 1
   %cmp = icmp ult i8 %iv.next, %n
   br i1 %cmp, label %loop.latch, label %exit
@@ -667,15 +1103,17 @@ exit:
 }
 
 ; The step is 2, so iv can step past %n.
-define void @neg_header_tested_ult_step_2(i8 %n) {
+define void @neg_header_tested_ult_step_2(i8 %start, i8 %n) {
 ; CHECK-LABEL: define void @neg_header_tested_ult_step_2(
-; CHECK-SAME: i8 [[N:%.*]]) {
+; CHECK-SAME: i8 [[START:%.*]], i8 [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; CHECK:       [[LOOP_HEADER]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
 ; CHECK-NEXT:    [[C_1:%.*]] = icmp ule i8 [[IV]], [[N]]
 ; CHECK-NEXT:    call void @use(i1 [[C_1]])
+; CHECK-NEXT:    [[C_2:%.*]] = icmp uge i8 [[IV]], [[START]]
+; CHECK-NEXT:    call void @use(i1 [[C_2]])
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[IV]], [[N]]
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_LATCH]], label %[[EXIT:.*]]
 ; CHECK:       [[LOOP_LATCH]]:
@@ -688,9 +1126,11 @@ entry:
   br label %loop.header
 
 loop.header:
-  %iv = phi i8 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %iv = phi i8 [ %start, %entry ], [ %iv.next, %loop.latch ]
   %c.1 = icmp ule i8 %iv, %n
   call void @use(i1 %c.1)
+  %c.2 = icmp uge i8 %iv, %start
+  call void @use(i1 %c.2)
   %cmp = icmp ult i8 %iv, %n
   br i1 %cmp, label %loop.latch, label %exit
 
@@ -814,8 +1254,8 @@ exit:
   ret void
 }
 
-define void @neg_compare_in_middle_block(i8 %n, i1 %c) {
-; CHECK-LABEL: define void @neg_compare_in_middle_block(
+define void @neg_non_dom_block_tested_ult(i8 %n, i1 %c) {
+; CHECK-LABEL: define void @neg_non_dom_block_tested_ult(
 ; CHECK-SAME: i8 [[N:%.*]], i1 [[C:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
@@ -823,12 +1263,12 @@ define void @neg_compare_in_middle_block(i8 %n, i1 %c) {
 ; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
 ; CHECK-NEXT:    [[C_1:%.*]] = icmp ule i8 [[IV]], [[N]]
 ; CHECK-NEXT:    call void @use(i1 [[C_1]])
-; CHECK-NEXT:    br i1 [[C]], label %[[LOOP_BODY:.*]], label %[[EXIT:.*]]
+; CHECK-NEXT:    br i1 [[C]], label %[[LOOP_BODY:.*]], label %[[LOOP_LATCH]]
 ; CHECK:       [[LOOP_BODY]]:
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[IV]], [[N]]
-; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_LATCH]], label %[[EXIT]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_LATCH]], label %[[EXIT:.*]]
 ; CHECK:       [[LOOP_LATCH]]:
-; CHECK-NEXT:    [[IV_NEXT]] = add nuw i8 [[IV]], 1
+; CHECK-NEXT:    [[IV_NEXT]] = add i8 [[IV]], 1
 ; CHECK-NEXT:    br label %[[LOOP_HEADER]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -840,7 +1280,7 @@ loop.header:
   %iv = phi i8 [ 0, %entry ], [ %iv.next, %loop.latch ]
   %c.1 = icmp ule i8 %iv, %n
   call void @use(i1 %c.1)
-  br i1 %c, label %loop.body, label %exit
+  br i1 %c, label %loop.body, label %loop.latch
 
 loop.body:
   %cmp = icmp ult i8 %iv, %n

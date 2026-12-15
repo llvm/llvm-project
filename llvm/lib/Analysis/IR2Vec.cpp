@@ -168,8 +168,13 @@ Embedding SymbolicEmbedder::computeEmbeddings(const Instruction &I) const {
   // Currently, we always (re)compute the embeddings for symbolic embedder.
   // This is cheaper than caching the vectors.
   Embedding ArgEmb(Dimension, 0);
-  for (const auto &Op : I.operands())
+  for (const auto &Op : I.operands()) {
+    // TODO(#247449): Metadata operands are not part of the vocabulary yet;
+    // skip them.
+    if (isa<MetadataAsValue>(Op))
+      continue;
     ArgEmb += Vocab[*Op];
+  }
   auto InstVector =
       Vocab[I.getOpcode()] + Vocab[I.getType()->getTypeID()] + ArgEmb;
   if (const auto *IC = dyn_cast<CmpInst>(&I))
@@ -187,6 +192,10 @@ Embedding FlowAwareEmbedder::computeEmbeddings(const Instruction &I) const {
   // For now, we treat them like other instructions
   Embedding ArgEmb(Dimension, 0);
   for (const auto &Op : I.operands()) {
+    // TODO(#247449): Metadata operands are not part of the vocabulary yet;
+    // skip them.
+    if (isa<MetadataAsValue>(Op))
+      continue;
     // If the operand is defined elsewhere, we use its embedding
     if (const auto *DefInst = dyn_cast<Instruction>(Op)) {
       auto DefIt = InstVecMap.find(DefInst);
@@ -352,6 +361,8 @@ Vocabulary::OperandKind Vocabulary::getOperandKind(const Value *Op) {
     return OperandKind::PointerID;
   if (isa<Constant>(Op))
     return OperandKind::ConstantID;
+  if (isa<BasicBlock>(Op))
+    return OperandKind::LabelID;
   return OperandKind::VariableID;
 }
 
@@ -414,7 +425,7 @@ VocabStorage Vocabulary::createDummyVocabForTest(unsigned Dim) {
   // Create sections for opcodes, types, operands, and predicates
   // Order must match Vocabulary::Section enum
   std::vector<std::vector<Embedding>> Sections;
-  Sections.reserve(4);
+  Sections.reserve(static_cast<unsigned>(Section::MaxSections));
 
   // Opcodes section
   std::vector<Embedding> OpcodeSec;
@@ -567,7 +578,8 @@ VocabStorage Vocabulary::buildVocabStorage(const VocabMap &OpcVocab,
 
   // Create section-based storage instead of flat vocabulary
   // Order must match Vocabulary::Section enum
-  std::vector<std::vector<Embedding>> Sections(4);
+  std::vector<std::vector<Embedding>> Sections(
+      static_cast<unsigned>(Section::MaxSections));
   Sections[static_cast<unsigned>(Section::Opcodes)] =
       std::move(NumericOpcodeEmbeddings); // Section::Opcodes
   Sections[static_cast<unsigned>(Section::CanonicalTypes)] =

@@ -54,8 +54,8 @@
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/InstIterator.h"
+#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Module.h"
-#include "llvm/InitializePasses.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
@@ -109,42 +109,6 @@ DependenceAnalysis::run(Function &F, FunctionAnalysisManager &FAM) {
 }
 
 AnalysisKey DependenceAnalysis::Key;
-
-INITIALIZE_PASS_BEGIN(DependenceAnalysisWrapperPass, "da",
-                      "Dependence Analysis", true, true)
-INITIALIZE_PASS_DEPENDENCY(LoopInfoWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(ScalarEvolutionWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(AAResultsWrapperPass)
-INITIALIZE_PASS_END(DependenceAnalysisWrapperPass, "da", "Dependence Analysis",
-                    true, true)
-
-char DependenceAnalysisWrapperPass::ID = 0;
-
-DependenceAnalysisWrapperPass::DependenceAnalysisWrapperPass()
-    : FunctionPass(ID) {}
-
-FunctionPass *llvm::createDependenceAnalysisWrapperPass() {
-  return new DependenceAnalysisWrapperPass();
-}
-
-bool DependenceAnalysisWrapperPass::runOnFunction(Function &F) {
-  auto &AA = getAnalysis<AAResultsWrapperPass>().getAAResults();
-  auto &SE = getAnalysis<ScalarEvolutionWrapperPass>().getSE();
-  auto &LI = getAnalysis<LoopInfoWrapperPass>().getLoopInfo();
-  info.reset(new DependenceInfo(&F, &AA, &SE, &LI));
-  return false;
-}
-
-DependenceInfo &DependenceAnalysisWrapperPass::getDI() const { return *info; }
-
-void DependenceAnalysisWrapperPass::releaseMemory() { info.reset(); }
-
-void DependenceAnalysisWrapperPass::getAnalysisUsage(AnalysisUsage &AU) const {
-  AU.setPreservesAll();
-  AU.addRequiredTransitive<AAResultsWrapperPass>();
-  AU.addRequiredTransitive<ScalarEvolutionWrapperPass>();
-  AU.addRequiredTransitive<LoopInfoWrapperPass>();
-}
 
 namespace {
 
@@ -284,11 +248,12 @@ static void dumpExampleDependence(raw_ostream &OS, DependenceInfo *DA,
   }
 }
 
-void DependenceAnalysisWrapperPass::print(raw_ostream &OS,
-                                          const Module *) const {
-  dumpExampleDependence(
-      OS, info.get(), getAnalysis<ScalarEvolutionWrapperPass>().getSE(),
-      getAnalysis<LoopInfoWrapperPass>().getLoopInfo(), false);
+void DependenceAnalysisPrinterPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<DependenceAnalysisPrinterPass> *>(this)
+      ->printPipeline(OS, MapClassName2PassName);
+  if (NormalizeResults)
+    OS << "<normalized-results>";
 }
 
 PreservedAnalyses
@@ -503,20 +468,48 @@ void Dependence::dumpImp(raw_ostream &OS, bool IsSameSD) const {
   OS << "]";
 }
 
+/// Drop alias scopes that are only valid within a single loop iteration.
+static MDNode *
+adjustAliasScopeList(MDNode *ScopeList,
+                     const SmallPtrSetImpl<const MDNode *> &LoopAliasScopes) {
+  if (!ScopeList || LoopAliasScopes.empty())
+    return ScopeList;
+
+  // For the sake of simplicity, drop the whole scope list if any scope is
+  // iteration-local.
+  if (any_of(ScopeList->operands(), [&](Metadata *Scope) {
+        return LoopAliasScopes.contains(cast<MDNode>(Scope));
+      }))
+    return nullptr;
+
+  return ScopeList;
+}
+
+// Location is spanned accross iteration
+// and single iteration alias scope are dropped
+static MemoryLocation
+adjustLoc(MemoryLocation Loc,
+          const SmallPtrSetImpl<const MDNode *> &LoopAliasScopes) {
+  MemoryLocation Adj = MemoryLocation::getBeforeOrAfter(Loc.Ptr, Loc.AATags);
+  Adj.AATags.Scope = adjustAliasScopeList(Adj.AATags.Scope, LoopAliasScopes);
+  Adj.AATags.NoAlias =
+      adjustAliasScopeList(Adj.AATags.NoAlias, LoopAliasScopes);
+  return Adj;
+}
+
 // Returns NoAlias/MayAliass/MustAlias for two memory locations based upon their
 // underlaying objects. If LocA and LocB are known to not alias (for any reason:
 // tbaa, non-overlapping regions etc), then it is known there is no dependency.
 // Otherwise the underlying objects are checked to see if they point to
 // different identifiable objects.
-static AliasResult underlyingObjectsAlias(AAResults *AA, const DataLayout &DL,
-                                          const MemoryLocation &LocA,
-                                          const MemoryLocation &LocB) {
-  // Check the original locations (minus size) for noalias, which can happen for
-  // tbaa, incompatible underlying object locations, etc.
-  MemoryLocation LocAS =
-      MemoryLocation::getBeforeOrAfter(LocA.Ptr, LocA.AATags);
-  MemoryLocation LocBS =
-      MemoryLocation::getBeforeOrAfter(LocB.Ptr, LocB.AATags);
+static AliasResult
+underlyingObjectsAlias(AAResults *AA, const DataLayout &DL,
+                       const MemoryLocation &LocA, const MemoryLocation &LocB,
+                       const SmallPtrSetImpl<const MDNode *> &LoopAliasScopes) {
+
+  MemoryLocation LocAS = adjustLoc(LocA, LoopAliasScopes);
+  MemoryLocation LocBS = adjustLoc(LocB, LoopAliasScopes);
+
   BatchAAResults BAA(*AA);
   BAA.enableCrossIterationMode();
 
@@ -2592,6 +2585,33 @@ bool DependenceInfo::invalidate(Function &F, const PreservedAnalyses &PA,
          Inv.invalidate<LoopAnalysis>(F, PA);
 }
 
+void DependenceInfo::updateLoopAliasScopes(const Loop *L) {
+  if (!L || !AlreadyCheckedLoops.insert(L).second)
+    return;
+
+  Function *DeclFn = F->getParent()
+                         ? F->getParent()->getFunction(Intrinsic::getName(
+                               Intrinsic::experimental_noalias_scope_decl))
+                         : nullptr;
+  // No decls in this module. Parent loops cannot add any either.
+  if (!DeclFn || DeclFn->use_empty())
+    return;
+
+  for (BasicBlock *BB : L->blocks()) {
+    // Subloop blocks belong to the inner loop. Scan them when that loop
+    // is updated. The parent walk below picks up a decl between two loops.
+    if (LI->getLoopFor(BB) != L)
+      continue;
+    for (const Instruction &I : *BB) {
+      if (const auto *Decl = dyn_cast<NoAliasScopeDeclInst>(&I)) {
+        for (Metadata *Op : Decl->getScopeList()->operands())
+          LoopAliasScopes.insert(cast<MDNode>(Op));
+      }
+    }
+  }
+  updateLoopAliasScopes(L->getParentLoop());
+}
+
 // depends -
 // Returns NULL if there is no dependence.
 // Otherwise, return a Dependence with as many details as possible.
@@ -2623,7 +2643,11 @@ DependenceInfo::depends(Instruction *Src, Instruction *Dst,
   const MemoryLocation &DstLoc = MemoryLocation::get(Dst);
   const MemoryLocation &SrcLoc = MemoryLocation::get(Src);
 
-  switch (underlyingObjectsAlias(AA, F->getDataLayout(), DstLoc, SrcLoc)) {
+  updateLoopAliasScopes(LI->getLoopFor(Src->getParent()));
+  updateLoopAliasScopes(LI->getLoopFor(Dst->getParent()));
+
+  switch (underlyingObjectsAlias(AA, F->getDataLayout(), DstLoc, SrcLoc,
+                                 LoopAliasScopes)) {
   case AliasResult::MayAlias:
   case AliasResult::PartialAlias:
     // cannot analyse objects if we don't understand their aliasing.

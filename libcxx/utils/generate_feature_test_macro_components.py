@@ -3,7 +3,6 @@
 import os
 from builtins import range
 from dataclasses import dataclass
-from functools import reduce
 from typing import (
     Any,
     Dict,
@@ -99,6 +98,31 @@ feature_test_macros = [
             "headers": ["memory"],
         },
         {
+            "name": "__cpp_lib_algorithm_default_value_type",
+            "values": {"c++26": 202603},
+            "headers": [
+                "algorithm",
+                "deque",
+                "forward_list",
+                "list",
+                "memory",
+                "ranges",
+                "string",
+                "vector",
+            ],
+            "unimplemented": True,
+        },
+        {
+            "name": "__cpp_lib_algorithm_iterator_requirements",
+            "values": {"c++23": 202207},
+            "headers": [
+                "algorithm",
+                "memory",
+                "numeric",
+            ],
+            "unimplemented": True,
+        },
+        {
             "name": "__cpp_lib_aligned_accessor",
             "values": {"c++26": 202411},
             "headers": ["mdspan"],
@@ -134,8 +158,17 @@ feature_test_macros = [
             "headers": ["any"],
         },
         {
+            "name": "__cpp_lib_any_view",
+            "values": {"c++29": 202611},
+            "headers": ["ranges"],
+            "unimplemented": True,
+        },
+        {
             "name": "__cpp_lib_apply",
-            "values": {"c++17": 201603},
+            "values": {
+                "c++17": 201603,
+                # "c++26": 202506,  # P1317R2: Remove return type deduction in std::apply
+            },
             "headers": ["tuple"],
         },
         {
@@ -189,8 +222,17 @@ feature_test_macros = [
         },
         {
             "name": "__cpp_lib_atomic_min_max",
-            "values": {"c++26": 202403}, # P0493R5: Atomic minimum/maximum
+            "values": {
+                "c++26": 202403,  # P0493R5 Atomic minimum/maximum
+                # "c++26": 202506,  # P3008R6 Atomic floating-point min/max
+            },
             "headers": ["atomic"],
+        },
+        {
+            "name": "__cpp_lib_atomic_reductions",
+            "values": {"c++26": 202506},
+            "headers": ["atomic"],
+            "unimplemented": True,
         },
         {
             "name": "__cpp_lib_atomic_ref",
@@ -318,6 +360,12 @@ feature_test_macros = [
             "headers": ["algorithm"],
         },
         {
+            "name": "__cpp_lib_clmul",
+            "values": {"c++29": 202611},
+            "headers": ["numeric"],
+            "unimplemented": True,
+        },
+        {
             "name": "__cpp_lib_common_reference",
             "values": {"c++20": 202302},
             "headers": ["type_traits"],
@@ -417,6 +465,12 @@ feature_test_macros = [
             "headers": ["flat_set"],
         },
         {
+            "name": "__cpp_lib_constexpr_format",
+            "values": {"c++26": 202511},
+            "headers": ["format"],
+            "unimplemented": True,
+        },
+        {
             "name": "__cpp_lib_constexpr_forward_list",
             "values": {"c++26": 202502},
             "headers": ["forward_list"],
@@ -449,7 +503,11 @@ feature_test_macros = [
         },
         {
             "name": "__cpp_lib_constexpr_memory",
-            "values": {"c++20": 201811, "c++23": 202202},
+            "values": {
+                "c++20": 201811,
+                "c++23": 202202,
+                # "c++26": 202506,  # P3037R6 constexpr std::shared_ptr and friends
+            },
             "headers": ["memory"],
         },
         {
@@ -483,7 +541,10 @@ feature_test_macros = [
         },
         {
             "name": "__cpp_lib_constexpr_string",
-            "values": {"c++20": 201907},
+            "values": {
+                "c++20": 201907,
+                # "c++26": 202511,  # P3391R2: constexpr std::format
+            },
             "headers": ["string"],
         },
         {
@@ -549,7 +610,10 @@ feature_test_macros = [
         },
         {
             "name": "__cpp_lib_contracts",
-            "values": {"c++26": 202502},
+            "values": {
+                "c++26": 202502,
+                # c++26: 202611,  # P4451R2: Early Adoption of an Always-Enforced Label
+            },
             "headers": ["contracts"],
             "unimplemented": True,
         },
@@ -563,6 +627,14 @@ feature_test_macros = [
             "name": "__cpp_lib_coroutine",
             "values": {"c++20": 201902},
             "headers": ["coroutine"],
+        },
+        {
+            "name": "__cpp_lib_counting_scope",
+            "values": {
+                "c++26": 202506  # P3149R11 async_scope - Creating scopes for non-sequential concurrency
+            },
+            "headers": ["execution"],
+            "unimplemented": True,
         },
         {
             "name": "__cpp_lib_debugging",
@@ -610,6 +682,15 @@ feature_test_macros = [
                 "unordered_set",
                 "vector",
             ],
+        },
+        {
+            "name": "__cpp_lib_exception_ptr_cast",
+            "values": {
+                "c++26": 202506,
+                # "c++26": 202603,  # P3981R2: Better return types in std::inplace_vector and std::exception_ptr_cast
+            },
+            "headers": ["exception"],
+            "unimplemented": True,
         },
         {
             "name": "__cpp_lib_exchange_function",
@@ -669,7 +750,10 @@ feature_test_macros = [
         },
         {
             "name": "__cpp_lib_format_path",
-            "values": {"c++26": 202403},  # P2845R8: Formatting of std::filesystem::path
+            "values": {
+                "c++26": 202403,  # P2845R8 Formatting of std::filesystem::path
+                # "c++26": 202506,  # P2319R5 Prevent path presentation problems
+            },
             "headers": ["filesystem"],
             "unimplemented": True,
         },
@@ -786,6 +870,12 @@ feature_test_macros = [
             "name": "__cpp_lib_generate_random",
             "values": {"c++26": 202403}, # P1068R11: Vector API for random number generation
             "headers": ["random"],
+            "unimplemented": True,
+        },
+        {
+            "name": "__cpp_lib_generator",
+            "values": {"c++23": 202207},
+            "headers": ["generator"],
             "unimplemented": True,
         },
         {
@@ -925,8 +1015,9 @@ feature_test_macros = [
         {
             "name": "__cpp_lib_hazard_pointer",
             "values": {
-                "c++26": 202306,  # P2530R3 Hazard Pointers for C++26
-                # "c++29": 202606,  # P3428R4 Hazard Pointer Batches
+                "c++26": 202306,  # P2530R3: Hazard Pointers for C++26
+                # "c++29": 202606,  # P3428R4: Hazard Pointer Batches
+                # "c++29": 202611,  # P3427R9: Hazard Pointer Synchronous Reclamation
             },
             "headers": ["hazard_pointer"],
             "unimplemented": True,
@@ -960,7 +1051,11 @@ feature_test_macros = [
         },
         {
             "name": "__cpp_lib_inplace_vector",
-            "values": {"c++26": 202406},  # P0843R14 inplace_vector
+            "values": {
+                "c++26": 202406,  # P0843R14 inplace_vector
+                "c++26": 202603,  # P4022R0: Remove try_append_range from inplace_vector for now
+                #                 # P3981R2: Better return types in std::inplace_vector and std::exception_ptr_cast
+            },
             "headers": ["inplace_vector"],
             "unimplemented": True,
         },
@@ -1062,6 +1157,12 @@ feature_test_macros = [
             "headers": ["type_traits"],
         },
         {
+            "name": "__cpp_lib_is_structural",
+            "values": {"c++26": 202603},
+            "headers": ["meta", "type_traits"],
+            "unimplemented": True,
+        },
+        {
             "name": "__cpp_lib_is_sufficiently_aligned",
             "values": {"c++26": 202411},
             "headers": ["memory"],
@@ -1112,6 +1213,7 @@ feature_test_macros = [
                 "c++26": 202311  # P1673 A free function linear algebra interface based on the BLAS
                 # "c++26": 202411  # P3222R0 Fix C++26 by adding transposed special cases for P2642 layouts
                 # "c++26": 202411  # P3050R2 Fix C++26 by optimizing linalg::conjugated for noncomplex value types
+                # "c++26": 202511  # P3371R5 Fix C++26 by making the rank-1, rank-2, rank-k, and rank-2k updates consistent with the BLAS
             },
             "headers": ["linalg"],
             "unimplemented": True,
@@ -1239,12 +1341,19 @@ feature_test_macros = [
             "headers": ["iterator"],
         },
         {
+            "name": "__cpp_lib_observable_checkpoint",
+            "values": {"c++26": 202506},
+            "headers": ["utility"],
+            "unimplemented": True,
+        },
+        {
             "name": "__cpp_lib_optional",
             "values": {
                 "c++17": 201606,
                 "c++20": 202106,  # P2231R1 Missing constexpr in std::optional and std::variant
                 "c++23": 202110,  # P0798R8 Monadic operations for std::optional + LWG3621 Remove feature-test macro __cpp_lib_monadic_optional
                 "c++26": 202506,  # P2988R12: std::optional<T&>
+                # "c++29": 202611,  # P4189R0: get()ing the pointer from optional
             },
             "headers": ["optional"],
         },
@@ -1265,8 +1374,17 @@ feature_test_macros = [
         },
         {
             "name": "__cpp_lib_parallel_algorithm",
-            "values": {"c++17": 201603},
+            "values": {
+                "c++17": 201603
+                # "c++26": 202506,  # P3179R9 Parallel Range Algorithms
+            },
             "headers": ["algorithm", "numeric"],
+            "unimplemented": True,
+        },
+        {
+            "name": "__cpp_lib_parallel_scheduler",
+            "values": {"c++26": 202506},  # P2079R10 Parallel scheduler
+            "headers": ["execution"],
             "unimplemented": True,
         },
         {
@@ -1353,6 +1471,12 @@ feature_test_macros = [
             "unimplemented": True,
         },
         {
+            "name": "__cpp_lib_ranges_cartesian_product",
+            "values": {"c++23": 202207},
+            "headers": ["ranges"],
+            "unimplemented": True,
+        },
+        {
             "name": "__cpp_lib_ranges_chunk",
             "values": {"c++23": 202202},
             "headers": ["ranges"],
@@ -1377,6 +1501,14 @@ feature_test_macros = [
             "name": "__cpp_lib_ranges_enumerate",
             "values": {"c++23": 202302},
             "headers": ["ranges"],
+        },
+        {
+            "name": "__cpp_lib_ranges_filter",
+            "values": {
+                "c++26": 202603,  # P3725R3: Filter View Extensions for Safer Use, Rev 3
+            },
+            "headers": ["ranges"],
+            "unimplemented": True,
         },
         {
             "name": "__cpp_lib_ranges_find_last",
@@ -1411,6 +1543,12 @@ feature_test_macros = [
         {
             "name": "__cpp_lib_ranges_reserve_hint",
             "values": {"c++26": 202502},
+            "headers": ["ranges"],
+            "unimplemented": True,
+        },
+        {
+            "name": "__cpp_lib_ranges_slice",
+            "values": {"c++29": 202611},
             "headers": ["ranges"],
             "unimplemented": True,
         },
@@ -1510,7 +1648,10 @@ feature_test_macros = [
         },
         {
             "name": "__cpp_lib_senders",
-            "values": {"c++26": 202406},  # P2300R10 std::execution
+            "values": {
+                "c++26": 202406,  # P2300R10 std::execution
+                # "c++26": 202506,  # P3570R2 optional variants in sender/receiver
+            },
             "headers": ["execution"],
             "unimplemented": True,
         },
@@ -1546,8 +1687,13 @@ feature_test_macros = [
         {
             "name": "__cpp_lib_simd",
             "values": {
-                "c++26": 202606
-            },  # P3319R6 Add an iota object for simd (and more)
+                "c++26": 202411,  # P1928R15: std::simd — merge data-parallel types from the Parallelism TS 2
+                # "c++26": 202506,  # P2876R3: Proposal to extend std::simd with more constructors and accessors
+                #                   # P3480R6: std::simd is a range
+                # "c++26": 202603,  # P4012R1: Value-preserving consteval broadcast to simd::vec
+                #                   # P3690R1: Consistency fix: Make simd reductions SIMD-generic
+                # "c++29": 202606,  # P3319R6 Add an iota object for simd (and more)
+            },
             "headers": ["simd"],
             "unimplemented": True,
         },
@@ -1561,6 +1707,12 @@ feature_test_macros = [
             "unimplemented": True,
         },
         {
+            "name": "__cpp_lib_simd_clmul",
+            "values": {"c++29": 202611},
+            "headers": ["simd"],
+            "unimplemented": True,
+        },
+        {
             "name": "__cpp_lib_simd_complex",
             "values": {"c++29": 202502},  # P3793R2 Better shifting
             "headers": ["simd"],
@@ -1569,8 +1721,9 @@ feature_test_macros = [
         {
             "name": "__cpp_lib_simd_permutations",
             "values": {
-                "c++26": 202606
-            },  # P3319R6 Add an iota object for simd (and more)
+                "c++26": 202506,  # P3480R6 std::simd is a range
+                # "c++29": 202606,  # P3319R6 Add an iota object for simd (and more)
+            },
             "headers": ["simd"],
             "unimplemented": True,
         },
@@ -1630,6 +1783,18 @@ feature_test_macros = [
             "unimplemented": True,
         },
         {
+            "name": "__cpp_lib_start_lifetime",
+            "values": {"c++26": 202603},
+            "headers": ["memory"],
+            "unimplemented": True,
+        },
+        {
+            "name": "__cpp_lib_start_lifetime_as",
+            "values": {"c++23": 202207},
+            "headers": ["memory"],
+            "unimplemented": True,
+        },
+        {
             "name": "__cpp_lib_starts_ends_with",
             "values": {"c++20": 201711},
             "headers": ["string", "string_view"],
@@ -1638,6 +1803,18 @@ feature_test_macros = [
             "name": "__cpp_lib_stdatomic_h",
             "values": {"c++23": 202011},
             "headers": ["stdatomic.h"],
+        },
+        {
+            "name": "__cpp_lib_stdbit_h",
+            "values": {"c++23": 202603},
+            "headers": ["stdbit.h"],
+            "unimplemented": True,
+        },
+        {
+            "name": "__cpp_lib_stdckdint_h",
+            "values": {"c++23": 202603},
+            "headers": ["stdckdint.h"],
+            "unimplemented": True,
         },
         {
             "name": "__cpp_lib_string_contains",
@@ -1669,10 +1846,24 @@ feature_test_macros = [
             "headers": ["string", "string_view"],
         },
         {
+            "name": "__cpp_lib_structural_types",
+            "values": {"c++26": 202611},
+            "headers": [
+                "optional",
+                "span",
+                "string_view",
+                "tuple",
+                "variant",
+            ],
+            "unimplemented": True,
+        },
+        {
             "name": "__cpp_lib_submdspan",
             "values": {
-                "c++26": 202306, # P2630R4: submdspan
-                # "c++26": 202403, # P2642R6: Padded mdspan layouts
+                "c++26": 202306,  # P2630R4: submdspan
+                # "c++26": 202403,  # P2642R6: Padded mdspan layouts
+                # "c++26": 202511,  # P3663R3: Future-proof submdspan_mapping
+                # "c++26": 202603,  # P3982R2: Split strided_slice into extent_slice and range_slice for C++26
             },
             "headers": ["mdspan"],
             "unimplemented": True,
@@ -1683,6 +1874,12 @@ feature_test_macros = [
             "headers": ["syncstream"],
             "test_suite_guard": "!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_SYNCSTREAM",
             "libcxx_guard": "_LIBCPP_HAS_EXPERIMENTAL_SYNCSTREAM",
+        },
+        {
+            "name": "__cpp_lib_task",
+            "values": {"c++26": 202506},
+            "headers": ["execution"],
+            "unimplemented": True,
         },
         {
             "name": "__cpp_lib_text_encoding",
@@ -2241,51 +2438,20 @@ def produce_tests():
 """
 
 
-def make_widths(grid):
-    widths = []
-    for i in range(0, len(grid[0])):
-        cell_width = 2 + max(
-            reduce(lambda x, y: x + y, [[len(row[i])] for row in grid], [])
-        )
-        widths += [cell_width]
-    return widths
+def create_table(grid):
+    widths = [max(len(row[column]) for row in grid) for column in range(len(grid[0]))]
 
-
-def create_table(grid, indent):
-    indent_str = " " * indent
-    col_widths = make_widths(grid)
-    result = [indent_str + add_divider(col_widths, 2)]
-    header_flag = 2
-    for row_i in range(0, len(grid)):
-        row = grid[row_i]
-        line = indent_str + " ".join(
-            [pad_cell(row[i], col_widths[i]) for i in range(0, len(row))]
+    def format_row(row):
+        return (
+            "| "
+            + " | ".join(cell.ljust(widths[i]) for i, cell in enumerate(row))
+            + " |"
         )
-        result.append(line.rstrip())
-        if row_i == len(grid) - 1:
-            header_flag = 2
-        if row[0].startswith("**"):
-            header_flag += 1
-        separator = indent_str + add_divider(col_widths, header_flag)
-        result.append(separator.rstrip())
-        header_flag = 0
+
+    result = [format_row(grid[0])]
+    result.append("| " + " | ".join("-" * width for width in widths) + " |")
+    result.extend(format_row(row) for row in grid[1:])
     return "\n".join(result)
-
-
-def add_divider(widths, header_flag):
-    if header_flag == 3:
-        return "=".join(["=" * w for w in widths])
-    if header_flag == 2:
-        return " ".join(["=" * w for w in widths])
-    if header_flag == 1:
-        return "-".join(["-" * w for w in widths])
-    else:
-        return " ".join(["-" * w for w in widths])
-
-
-def pad_cell(s, length, left_align=True):
-    padding = (length - len(s)) * " "
-    return s + padding
 
 
 def get_status_table():
@@ -2295,44 +2461,42 @@ def get_status_table():
         for tc in feature_test_macros:
             if std not in tc["values"].keys():
                 continue
-            value = "``%sL``" % tc["values"][std]
+            value = "`%sL`" % tc["values"][std]
             if "unimplemented" in tc.keys():
                 value = "*unimplemented*"
-            table += [["``%s``" % tc["name"], value]]
+            table += [["`%s`" % tc["name"], value]]
     return table
 
 
 def produce_docs():
-    doc_str = """.. _FeatureTestMacroTable:
+    doc_str = """(featuretestmacrotable)=
 
-==========================
-Feature Test Macro Support
-==========================
+# Feature Test Macro Support
 
-.. contents::
-   :local:
+:::{{contents}}
+:local: true
+:::
 
-Overview
-========
+## Overview
 
 This file documents the feature test macros currently supported by libc++.
 
-.. _feature-status:
+(feature-status)=
 
-Status
-======
+## Status
 
-.. table:: Current Status
-    :name: feature-status-table
-    :widths: auto
+:::{{table}} Current Status
+:name: feature-status-table
+:widths: auto
 
 {status_tables}
+:::
 
 """.format(
-        status_tables=create_table(get_status_table(), 4)
+        status_tables=create_table(get_status_table())
     )
 
-    table_doc_path = os.path.join(docs_path, "FeatureTestMacroTable.rst")
+    table_doc_path = os.path.join(docs_path, "FeatureTestMacroTable.md")
     with open(table_doc_path, "w", newline="\n") as f:
         f.write(doc_str)
 

@@ -103,7 +103,7 @@ define <16 x i8> @pdep_v16i8(<16 x i8> %val, <16 x i8> %mask) nounwind {
 ; AVX2-NEXT:    vpand %xmm2, %xmm6, %xmm6
 ; AVX2-NEXT:    vpxor %xmm6, %xmm5, %xmm5
 ; AVX2-NEXT:    vpsubb %xmm4, %xmm1, %xmm4
-; AVX2-NEXT:    vpor %xmm5, %xmm4, %xmm4
+; AVX2-NEXT:    vpor %xmm4, %xmm5, %xmm4
 ; AVX2-NEXT:    vpxor %xmm3, %xmm4, %xmm3
 ; AVX2-NEXT:    vpaddb %xmm3, %xmm3, %xmm4
 ; AVX2-NEXT:    vpxor %xmm4, %xmm3, %xmm4
@@ -165,7 +165,7 @@ define <16 x i8> @pdep_v16i8(<16 x i8> %val, <16 x i8> %mask) nounwind {
 ; AVX512-NEXT:    vpternlogq {{.*#+}} xmm4 = xmm3 ^ (xmm4 & xmm5)
 ; AVX512-NEXT:    vpsubb %xmm2, %xmm1, %xmm2
 ; AVX512-NEXT:    vpcmpeqd %xmm3, %xmm3, %xmm3
-; AVX512-NEXT:    vpternlogq {{.*#+}} xmm3 = xmm3 ^ (xmm2 | xmm4)
+; AVX512-NEXT:    vpternlogq {{.*#+}} xmm3 = xmm3 ^ (xmm4 | xmm2)
 ; AVX512-NEXT:    vpaddb %xmm3, %xmm3, %xmm2
 ; AVX512-NEXT:    vpxor %xmm2, %xmm3, %xmm2
 ; AVX512-NEXT:    vpaddb %xmm2, %xmm2, %xmm6

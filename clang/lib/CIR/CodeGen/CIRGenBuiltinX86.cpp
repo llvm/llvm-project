@@ -233,9 +233,11 @@ static mlir::Value emitX86Round(CIRGenFunction &cgf, unsigned builtinID,
   };
 
   if (isScalar) {
-    mlir::Value valAt0 = builder.createExtractElement(loc, ops[1], 0);
+    mlir::Value valAt0 =
+        builder.createExtractElement(loc, ops[1], builder.getUInt64Ty(), 0);
     mlir::Value roundedAt0 = emitRoundOp(valAt0);
-    return builder.createInsertElement(loc, ops[0], roundedAt0, 0);
+    return builder.createInsertElement(loc, ops[0], roundedAt0,
+                                       builder.getUInt64Ty(), 0);
   }
 
   return emitRoundOp(ops[0]);
@@ -409,7 +411,8 @@ static mlir::Value getMaskZeroBitAsBool(CIRGenBuilderTy &builder,
   mlir::Value maskVec = builder.createBitcast(mask, maskVecTy);
 
   // Extract bit 0 from the mask vector
-  mlir::Value bit0 = builder.createExtractElement(loc, maskVec, uint64_t(0));
+  mlir::Value bit0 =
+      builder.createExtractElement(loc, maskVec, builder.getUInt64Ty(), 0);
 
   // Convert i1 to bool for select
   auto boolTy = cir::BoolType::get(builder.getContext());
@@ -619,10 +622,8 @@ static mlir::Value emitVecInsert(CIRGenBuilderTy &builder, mlir::Location loc,
       indexOp.getDefiningOp<cir::ConstantOp>().getIntValue().getZExtValue();
 
   index &= numElts - 1;
-
-  cir::ConstantOp indexVal = builder.getUInt64(index, loc);
-
-  return cir::VecInsertOp::create(builder, loc, vec, value, indexVal);
+  return builder.createInsertElement(loc, vec, value, builder.getUInt64Ty(),
+                                     index);
 }
 
 static mlir::Value emitX86FunnelShift(CIRGenBuilderTy &builder,
@@ -1280,6 +1281,19 @@ mlir::Value CIRGenFunction::emitX86MSVCIntrin(MSVCIntrin builtinID,
     return builder.createCast(loc, cir::CastKind::bool_to_int, notZero,
                               resultType);
   }
+  case MSVCIntrin::_CopyDoubleFromInt64:
+  case MSVCIntrin::_CopyFloatFromInt32:
+  case MSVCIntrin::_CopyInt32FromFloat:
+  case MSVCIntrin::_CopyInt64FromDouble:
+  case MSVCIntrin::_CountLeadingOnes:
+  case MSVCIntrin::_CountLeadingZeros:
+  case MSVCIntrin::_CountOneBits:
+  case MSVCIntrin::_CountTrailingZeros:
+  case MSVCIntrin::_InterlockedAdd:
+  case MSVCIntrin::_InterlockedAdd_acq:
+  case MSVCIntrin::_InterlockedAdd_rel:
+  case MSVCIntrin::_InterlockedAdd_nf:
+  case MSVCIntrin::__prefetch:
   case MSVCIntrin::_InterlockedAnd:
   case MSVCIntrin::_InterlockedExchange:
   case MSVCIntrin::_InterlockedExchangeAdd:
@@ -1450,17 +1464,13 @@ CIRGenFunction::emitX86BuiltinExpr(unsigned builtinID, const CallExpr *expr) {
   case X86::BI__builtin_ia32_vec_ext_v8si:
   case X86::BI__builtin_ia32_vec_ext_v4di: {
     unsigned numElts = cast<cir::VectorType>(ops[0].getType()).getFixedSize();
-
     uint64_t index = getZExtIntValueFromConstOp(ops[1]);
     index &= numElts - 1;
 
-    cir::ConstantOp indexVal =
-        builder.getUInt64(index, getLoc(expr->getExprLoc()));
-
     // These builtins exist so we can ensure the index is an ICE and in range.
     // Otherwise we could just do this in the header file.
-    return cir::VecExtractOp::create(builder, getLoc(expr->getExprLoc()),
-                                     ops[0], indexVal);
+    return builder.createExtractElement(getLoc(expr->getExprLoc()), ops[0],
+                                        builder.getUInt64Ty(), index);
   }
   case X86::BI__builtin_ia32_vec_set_v4hi:
   case X86::BI__builtin_ia32_vec_set_v16qi:
@@ -2426,7 +2436,7 @@ CIRGenFunction::emitX86BuiltinExpr(unsigned builtinID, const CallExpr *expr) {
 
     if (builtinID == X86::BI__builtin_ia32_movntsd ||
         builtinID == X86::BI__builtin_ia32_movntss)
-      src = builder.createExtractElement(loc, ops[1], 0);
+      src = builder.createExtractElement(loc, ops[1], builder.getUInt64Ty(), 0);
 
     cir::StoreOp so =
         builder.createStore(loc, src, dest,
@@ -2485,12 +2495,13 @@ CIRGenFunction::emitX86BuiltinExpr(unsigned builtinID, const CallExpr *expr) {
   case X86::BI__builtin_ia32_selectsd_128: {
     mlir::Location loc = getLoc(expr->getExprLoc());
     mlir::Value scalar1 =
-        builder.createExtractElement(loc, ops[1], uint64_t(0));
+        builder.createExtractElement(loc, ops[1], builder.getUInt64Ty(), 0);
     mlir::Value scalar2 =
-        builder.createExtractElement(loc, ops[2], uint64_t(0));
+        builder.createExtractElement(loc, ops[2], builder.getUInt64Ty(), 0);
     mlir::Value result =
         emitX86ScalarSelect(builder, loc, ops[0], scalar1, scalar2);
-    return builder.createInsertElement(loc, ops[1], result, uint64_t(0));
+    return builder.createInsertElement(loc, ops[1], result,
+                                       builder.getUInt64Ty(), 0);
   }
   case X86::BI__builtin_ia32_cmpb128_mask:
   case X86::BI__builtin_ia32_cmpb256_mask:

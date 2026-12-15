@@ -538,7 +538,11 @@ void ELFWriter::computeSymbolTable(const RevGroupMapTy &RevGroupMap) {
     bool Local = Symbol.getBinding() == ELF::STB_LOCAL;
     assert(Local || !Symbol.isTemporary());
 
-    if (Symbol.isAbsolute()) {
+    if (Symbol.getType() == ELF::STT_SPARC_REGISTER) {
+      // A SPARC register symbol is undefined and holds the register number as
+      // its value.
+      MSD.SectionIndex = ELF::SHN_UNDEF;
+    } else if (Symbol.isAbsolute()) {
       MSD.SectionIndex = ELF::SHN_ABS;
     } else if (Symbol.isCommon()) {
       auto Shndx = Symbol.getIndex();
@@ -571,8 +575,9 @@ void ELFWriter::computeSymbolTable(const RevGroupMapTy &RevGroupMap) {
     // .debug_line) of an empty name may be referenced by relocations due to
     // linker relaxation. Rename them to ".L0 " to match the gas fake label name
     // and allow ld/objcopy --discard-locals to discard such symbols.
+    // A SPARC register symbol for a scratch register has an empty name.
     StringRef Name = Symbol.getName();
-    if (Name.empty())
+    if (Name.empty() && Symbol.getType() != ELF::STT_SPARC_REGISTER)
       Name = ".L0 ";
 
     // Sections have their own string table

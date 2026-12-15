@@ -7,9 +7,11 @@
 //===----------------------------------------------------------------------===//
 
 #include "MCTargetDesc/SparcFixupKinds.h"
+#include "MCTargetDesc/SparcMCAsmInfo.h"
 #include "MCTargetDesc/SparcMCTargetDesc.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/MC/MCAsmBackend.h"
+#include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCELFObjectWriter.h"
 #include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCObjectWriter.h"
@@ -72,8 +74,20 @@ static unsigned adjustFixupValue(unsigned Kind, uint64_t Value) {
   case ELF::R_SPARC_LM22:
     return (Value >> 10) & 0x3fffff;
 
+  case ELF::R_SPARC_22:
+    return Value & 0x3fffff;
+
   case Sparc::fixup_sparc_13:
     return Value & 0x1fff;
+
+  case ELF::R_SPARC_11:
+    return Value & 0x7ff;
+
+  case ELF::R_SPARC_10:
+    return Value & 0x3ff;
+
+  case ELF::R_SPARC_7:
+    return Value & 0x7f;
 
   case ELF::R_SPARC_5:
     return Value & 0x1f;
@@ -86,6 +100,8 @@ static unsigned adjustFixupValue(unsigned Kind, uint64_t Value) {
   case ELF::R_SPARC_GOT10:
     return Value & 0x3ff;
 
+  case ELF::R_SPARC_H34:
+    return (Value >> 12) & 0x3fffff;
   case ELF::R_SPARC_H44:
     return (Value >> 22) & 0x3fffff;
   case ELF::R_SPARC_M44:
@@ -212,6 +228,18 @@ MCFixupKindInfo SparcAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
   case ELF::R_SPARC_PC10:
     Info = {"", 22, 10, 0};
     break;
+  case ELF::R_SPARC_7:
+    Info = {"", 25, 7, 0};
+    break;
+  case ELF::R_SPARC_10:
+    Info = {"", 22, 10, 0};
+    break;
+  case ELF::R_SPARC_11:
+    Info = {"", 21, 11, 0};
+    break;
+  case ELF::R_SPARC_22:
+    Info = {"", 10, 22, 0};
+    break;
   case ELF::R_SPARC_PC22:
     Info = {"", 10, 22, 0};
     break;
@@ -261,6 +289,26 @@ void SparcAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
   maybeAddReloc(F, Fixup, Target, Value, IsResolved);
   if (!IsResolved)
     return;
+
+  // A data relocation specifier asks for a relocation. Like GNU as, reject
+  // one whose operand folds to a constant instead of writing the constant.
+  switch (Target.getSpecifier()) {
+  case ELF::R_SPARC_DISP8:
+  case ELF::R_SPARC_DISP16:
+  case ELF::R_SPARC_DISP32:
+  case ELF::R_SPARC_DISP64:
+  case ELF::R_SPARC_PLT32:
+  case ELF::R_SPARC_PLT64:
+  case ELF::R_SPARC_TLS_DTPOFF32:
+  case ELF::R_SPARC_TLS_DTPOFF64:
+    getContext().reportError(
+        Fixup.getLoc(), "%" + Sparc::getSpecifierName(Target.getSpecifier()) +
+                            " cannot be applied to a constant");
+    return;
+  default:
+    break;
+  }
+
   Value = adjustFixupValue(Fixup.getKind(), Value);
 
   unsigned NumBytes = getFixupKindNumBytes(Fixup.getKind());
