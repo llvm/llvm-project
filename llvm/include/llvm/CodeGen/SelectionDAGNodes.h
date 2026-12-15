@@ -545,8 +545,9 @@ BEGIN_TWO_BYTE_PACK()
     uint16_t HasDebugValue : 1;
     uint16_t IsMemIntrinsic : 1;
     uint16_t IsDivergent : 1;
+    uint16_t IsInCombinerPruningList : 1;
   };
-  enum { NumSDNodeBits = 3 };
+  enum { NumSDNodeBits = 4 };
 
   class ConstantSDNodeBitfields {
     friend class ConstantSDNode;
@@ -802,6 +803,16 @@ public:
 
   /// Set worklist index for DAGCombiner
   void setCombinerWorklistIndex(int Index) { CombinerWorklistIndex = Index; }
+
+  /// Get whether this node is in the pruning list of DAGCombiner
+  bool isInCombinerPruningList() const {
+    return SDNodeBits.IsInCombinerPruningList;
+  }
+
+  /// Set whether this node is in the pruning list of DAGCombiner
+  void setInCombinerPruningList(bool InList) {
+    SDNodeBits.IsInCombinerPruningList = InList;
+  }
 
   /// Get visited state for ScheduleDAGSDNodes::BuildSchedUnits.
   bool getSchedulerWorklistVisited() const { return SchedulerWorklistVisited; }
@@ -1473,7 +1484,8 @@ public:
   /// function should only be used to compute a FoldingSetNodeID value.
   /// The HasDebugValue bit is masked out because CSE map needs to match
   /// nodes with debug info with nodes without debug info. Same is about
-  /// isDivergent bit.
+  /// isDivergent bit. The IsInCombinerPruningList bit is masked out because it
+  /// changes while the node is in the CSE map.
   unsigned getRawSubclassData() const {
     uint16_t Data;
     union {
@@ -1483,6 +1495,7 @@ public:
     memcpy(&RawSDNodeBits, &this->RawSDNodeBits, sizeof(this->RawSDNodeBits));
     SDNodeBits.HasDebugValue = 0;
     SDNodeBits.IsDivergent = false;
+    SDNodeBits.IsInCombinerPruningList = false;
     memcpy(&Data, &RawSDNodeBits, sizeof(RawSDNodeBits));
     return Data;
   }
