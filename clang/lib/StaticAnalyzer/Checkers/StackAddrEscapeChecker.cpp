@@ -384,11 +384,8 @@ private:
   bool VisitBlockDataRegionCaptures(const BlockDataRegion *BDR) {
     for (auto Var : BDR->referenced_vars()) {
       SVal Val = Ctxt.getState()->getSVal(Var.getCapturedRegion());
-      const MemRegion *Region = Val.getAsRegion();
-      if (Region) {
-        SaveIfStack(Region);
+      if (const MemRegion *Region = Val.getAsRegion())
         VisitMemRegion(Region);
-      }
     }
 
     return false;
