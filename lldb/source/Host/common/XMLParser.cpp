@@ -168,6 +168,10 @@ bool Parser::SkipSpace() {
 }
 
 uint32_t Parser::PeekCodePoint(unsigned &length) const {
+  if (!AtEnd() && static_cast<unsigned char>(m_text[m_pos]) < 0x80) {
+    length = 1;
+    return m_text[m_pos];
+  }
   const auto *start =
       reinterpret_cast<const llvm::UTF8 *>(m_text.data() + m_pos);
   const llvm::UTF8 *source = start;
@@ -204,12 +208,16 @@ llvm::Error Parser::Decode(llvm::StringRef input) {
   while (source != end) {
     m_pos = source - begin;
     llvm::UTF32 c;
-    if (llvm::convertUTF8Sequence(&source, end, &c, llvm::strictConversion) !=
-        llvm::conversionOK)
+    if (*source < 0x80) {
+      c = *source++;
+      has_cr |= c == '\r';
+    } else if (llvm::convertUTF8Sequence(&source, end, &c,
+                                         llvm::strictConversion) !=
+               llvm::conversionOK) {
       return MakeError("invalid UTF-8 input");
+    }
     if (!IsChar(c))
       return MakeError("invalid character U+" + llvm::utohexstr(c));
-    has_cr |= c == '\r';
   }
   m_pos = 0;
 

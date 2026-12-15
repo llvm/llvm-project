@@ -309,7 +309,7 @@ OutlinedHashTreeRecord::createInMemory(const unsigned char *BlockBase,
   }
   if (NumBlocks != NumNodes || !Covered.all())
     return malformed("outlined hash tree blocks do not match the blob header");
-  return Tree;
+  return std::move(Tree);
 }
 
 Expected<std::unique_ptr<MutableOutlinedHashTree>>
@@ -320,7 +320,7 @@ OutlinedHashTreeRecord::createInMemory(std::unique_ptr<OutlinedHashTree> Tree) {
   // a fresh one so the caller gets the concrete mutable type back.
   auto InMemory = std::make_unique<MutableOutlinedHashTree>();
   *InMemory->getRoot() = std::move(Tree->Root);
-  return InMemory;
+  return std::move(InMemory);
 }
 
 void OutlinedHashTreeRecord::serializeYAML(yaml::Output &YOS) const {
