@@ -102,24 +102,30 @@ addConstantsToTrack(MachineFunction &MF, SPIRVGlobalRegistry *GR,
             }
           }
           if (Const->getType()->isTargetExtTy()) {
-            // remember association so that we can restore it when assign types
             MachineInstr *SrcMI = MRI.getVRegDef(SrcReg);
-            if (SrcMI)
-              GR->add(Const, SrcMI);
             if (SrcMI && (SrcMI->getOpcode() == TargetOpcode::G_CONSTANT ||
                           SrcMI->getOpcode() == TargetOpcode::G_IMPLICIT_DEF))
               TargetExtConstTypes[SrcMI] = Const->getType();
             if (Const->isNullValue()) {
-              MachineBasicBlock &DepMBB = MF.front();
-              MachineIRBuilder MIB(DepMBB, DepMBB.getFirstNonPHI());
-              SPIRVTypeInst ExtType = GR->getOrCreateSPIRVType(
-                  Const->getType(), MIB, SPIRV::AccessQualifier::ReadWrite,
-                  true);
               assert(SrcMI && "Expected source instruction to be valid");
-              SrcMI->setDesc(STI.getInstrInfo()->get(SPIRV::OpConstantNull));
-              SrcMI->addOperand(MachineOperand::CreateReg(
-                  GR->getSPIRVTypeID(ExtType), false));
+              // A poison of the same type can share SrcMI and replace its
+              // record, so SrcMI may already be rewritten.
+              if (SrcMI->getOpcode() != SPIRV::OpConstantNull) {
+                MachineBasicBlock &DepMBB = MF.front();
+                MachineIRBuilder MIB(DepMBB, DepMBB.getFirstNonPHI());
+                SPIRVTypeInst ExtType = GR->getOrCreateSPIRVType(
+                    Const->getType(), MIB, SPIRV::AccessQualifier::ReadWrite,
+                    true);
+                SrcMI->setDesc(STI.getInstrInfo()->get(SPIRV::OpConstantNull));
+                SrcMI->addOperand(MachineOperand::CreateReg(
+                    GR->getSPIRVTypeID(ExtType), false));
+              }
             }
+            // Remember the association to restore it when assigning types. Do
+            // it after the rewrite above, since a lookup drops a record whose
+            // instruction changed.
+            if (SrcMI)
+              GR->add(Const, SrcMI);
           }
         } else {
           RegsAlreadyAddedToDT[&MI] = Reg;
