@@ -443,8 +443,8 @@ public:
 
   /// \returns the pressure that recede(\p MI) would leave in CurPressure,
   /// without changing the tracker. Used for speculative bottom-up queries.
-  /// Early-clobber defs are ignored since recede() only folds them into
-  /// MaxPressure, which this does not compute.
+  /// Early-clobber defs are treated like regular defs since recede() only
+  /// folds them into MaxPressure, which is not computed here.
   GCNRegPressure bumpUpwardPressure(const MachineInstr &MI) const;
 
   /// \p returns whether the tracker's state after receding MI corresponds

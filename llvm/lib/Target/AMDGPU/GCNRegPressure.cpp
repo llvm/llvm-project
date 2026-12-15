@@ -654,8 +654,9 @@ GCNUpwardRPTracker::bumpUpwardPressure(const MachineInstr &MI) const {
   if (MI.isDebugInstr())
     return CurPressure;
 
-  // Live masks of the registers MI touches, as recede() would leave them in
-  // LiveRegs. Registers not in the map keep their mask from LiveRegs.
+  // Live masks of the registers MI defines, as recede() would leave them in
+  // LiveRegs before adding the uses. Registers not in the map keep their mask
+  // from LiveRegs.
   SmallDenseMap<Register, LaneBitmask, 8> NewMasks;
   auto GetLiveMask = [&](Register Reg) {
     auto NI = NewMasks.find(Reg);
@@ -681,9 +682,7 @@ GCNUpwardRPTracker::bumpUpwardPressure(const MachineInstr &MI) const {
   for (const VRegMaskOrUnit &U : RegUses) {
     Register Reg = U.VRegOrUnit.asVirtualReg();
     LaneBitmask PrevMask = GetLiveMask(Reg);
-    LaneBitmask LiveMask = PrevMask | U.LaneMask;
-    RP.inc(Reg, PrevMask, LiveMask, *MRI);
-    NewMasks[Reg] = LiveMask;
+    RP.inc(Reg, PrevMask, PrevMask | U.LaneMask, *MRI);
   }
   return RP;
 }
