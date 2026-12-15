@@ -113,13 +113,12 @@ static_assert(
                               min_allocator<std::pair<const Static, int>>>::value,
     "");
 
-// LWG4159: uses_allocator<NH, A> is false_type for each node handle type NH and any type A.
+// LWG4159: uses_allocator_v<NH, A> is false for each node handle type NH and any type A.
 template <class Container>
 constexpr bool node_type_does_not_use_allocator =
-    std::is_base_of_v<std::false_type,
-                      std::uses_allocator<typename Container::node_type, typename Container::allocator_type>> &&
-    std::is_base_of_v<std::false_type, std::uses_allocator<typename Container::node_type, std::allocator<char>>> &&
-    std::is_base_of_v<std::false_type, std::uses_allocator<typename Container::node_type, int>>;
+    !std::uses_allocator_v<typename Container::node_type, typename Container::allocator_type> &&
+    !std::uses_allocator_v<typename Container::node_type, std::allocator<char>> &&
+    !std::uses_allocator_v<typename Container::node_type, int>;
 
 static_assert(node_type_does_not_use_allocator<std::map<int, int>>);
 static_assert(node_type_does_not_use_allocator<std::multimap<int, int>>);
@@ -197,15 +196,16 @@ TEST_CONSTEXPR_CXX26 bool test() {
 }
 
 // LWG4159: an allocator that performs uses-allocator construction does not pass itself to a node handle.
+template <class Container>
 void test_uses_allocator_construction() {
-  using NH    = std::set<int>::node_type;
+  using NH    = typename Container::node_type;
   using Alloc = std::scoped_allocator_adaptor<std::allocator<std::pair<const int, NH>>>;
 
-  std::set<int> s;
-  s.insert(8);
+  Container c;
+  c.emplace();
   std::map<int, NH, std::less<int>, Alloc> m;
-  m.emplace(1, s.extract(8));
-  assert(m.begin()->second.value() == 8);
+  m.emplace(1, c.extract(c.begin()));
+  assert(!m.begin()->second.empty());
 }
 
 int main(int, char**) {
@@ -213,6 +213,13 @@ int main(int, char**) {
 #if TEST_STD_VER >= 26
   static_assert(test());
 #endif
-  test_uses_allocator_construction();
+  test_uses_allocator_construction<std::map<int, int>>();
+  test_uses_allocator_construction<std::multimap<int, int>>();
+  test_uses_allocator_construction<std::set<int>>();
+  test_uses_allocator_construction<std::multiset<int>>();
+  test_uses_allocator_construction<std::unordered_map<int, int>>();
+  test_uses_allocator_construction<std::unordered_multimap<int, int>>();
+  test_uses_allocator_construction<std::unordered_set<int>>();
+  test_uses_allocator_construction<std::unordered_multiset<int>>();
   return 0;
 }
