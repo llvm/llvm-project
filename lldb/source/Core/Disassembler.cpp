@@ -1342,9 +1342,8 @@ InstructionList::GetIndexOfInstructionAtAddress(const Address &address) {
   return index;
 }
 
-uint32_t
-InstructionList::GetIndexOfInstructionAtLoadAddress(lldb::addr_t load_addr,
-                                                    Target &target) {
+uint32_t InstructionList::GetIndexOfInstructionAtLoadAddress(
+    const ProcessAddress &load_addr, Target &target) {
   Address address;
   address.SetLoadAddress(load_addr, &target);
   return GetIndexOfInstructionAtAddress(address);
