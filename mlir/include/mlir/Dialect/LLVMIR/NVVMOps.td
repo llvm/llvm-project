@@ -5091,7 +5091,8 @@ def NVVM_GriddepcontrolOp : NVVM_Op<"griddepcontrol", []> {
 def NVVM_MapaOp: NVVM_Op<"mapa",
   [InputAddressIsCombinationOf<["a", "res"],
     [[LLVM_PointerShared, LLVM_PointerSharedCluster], [LLVM_PointerGeneric, LLVM_PointerGeneric]],
-    "Valid address-space check(or mapping) for mapa Op">, NVVMRequiresSM<90>]> {
+    "Valid address-space check(or mapping) for mapa Op">, NVVMRequiresSM<90>,
+   Pure]> {
   let partition = NVVM_DataMovementPartition;
   let results = (outs AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerSharedCluster]>:$res);
   let arguments = (ins AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerShared]>:$a, I32:$b);
