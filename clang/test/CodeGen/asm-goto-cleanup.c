@@ -421,3 +421,35 @@ int vla_unreachable_fallthrough(int n) {
 L:
   return out;
 }
+
+// Jumping backward to a label inside the same VLA scope without outputs must
+// not split the indirect edge or emit llvm.stackrestore along it.
+// CHECK-LABEL: define dso_local void @vla_backward_same_scope(
+// CHECK-SAME: i32 noundef [[N:%.*]]) #[[ATTR0]] {
+// CHECK-NEXT:  [[ENTRY:.*:]]
+// CHECK-NEXT:    [[N_ADDR:%.*]] = alloca i32, align 4
+// CHECK-NEXT:    [[SAVED_STACK:%.*]] = alloca ptr, align 8
+// CHECK-NEXT:    [[__VLA_EXPR0:%.*]] = alloca i64, align 8
+// CHECK-NEXT:    store i32 [[N]], ptr [[N_ADDR]], align 4
+// CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[N_ADDR]], align 4
+// CHECK-NEXT:    [[TMP1:%.*]] = zext i32 [[TMP0]] to i64
+// CHECK-NEXT:    [[TMP2:%.*]] = call ptr @llvm.stacksave.p0()
+// CHECK-NEXT:    store ptr [[TMP2]], ptr [[SAVED_STACK]], align 8
+// CHECK-NEXT:    [[VLA:%.*]] = alloca i32, i64 [[TMP1]], align 16
+// CHECK-NEXT:    store i64 [[TMP1]], ptr [[__VLA_EXPR0]], align 8
+// CHECK-NEXT:    br label %[[L:.*]]
+// CHECK:       [[L]]:
+// CHECK-NEXT:    call void @use(ptr noundef [[VLA]])
+// CHECK-NEXT:    callbr void asm sideeffect "jmp ${0:l}", "!i,~{dirflag},~{fpsr},~{flags}"() #[[ATTR3]]
+// CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[L]]], !srcloc [[META8:![0-9]+]]
+// CHECK:       [[ASM_FALLTHROUGH]]:
+// CHECK-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[SAVED_STACK]], align 8
+// CHECK-NEXT:    call void @llvm.stackrestore.p0(ptr [[TMP3]])
+// CHECK-NEXT:    ret void
+//
+void vla_backward_same_scope(int n) {
+  int vla[n];
+L:
+  use(vla);
+  asm volatile goto("jmp %l[L]" : : : : L);
+}
