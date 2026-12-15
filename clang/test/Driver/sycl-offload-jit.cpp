@@ -107,7 +107,7 @@
 /// With multiple architectures the packaged binary holds an entry per
 /// architecture, and a single fat binary is expected to reach the host.
 // RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pvc --offload-arch=xe-bmg-g21 \
+// RUN:   --offload-arch=xe-pvc --offload-arch=xe-bmg-g21 \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-PHASES-NORDC-ARCHS %s
 // CHK-PHASES-NORDC-ARCHS: 7: offload, "device-sycl (spirv64-unknown-unknown:igca_20ca)" {6}, ir
 // CHK-PHASES-NORDC-ARCHS: 12: offload, "device-sycl (spirv64-unknown-unknown:igca_40r)" {11}, ir
@@ -119,36 +119,12 @@
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=sm_80 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-NVPTX %s
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=nvptx64-nvidia-cuda -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-NVPTX %s
 // CHK-NVPTX: error: invalid or unsupported offload target: 'nvptx64-nvidia-cuda'
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -foffload-via-llvm \
 // RUN:   --offload-arch=sm_80 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-NVPTX-VIA-LLVM %s
 // CHK-NVPTX-VIA-LLVM-NOT: error:
 // CHK-NVPTX-VIA-LLVM: "-cc1" "-triple" "nvptx64-nvidia-cuda-llvm"
-
-/// Multiple device triples are not supported today in non-RDC mode.
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
-// RUN:   --offload-targets=spirv64-unknown-unknown,spirv32-unknown-unknown -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-NORDC-MULTI-TRIPLE %s
-// CHK-NORDC-MULTI-TRIPLE: error: '-fno-gpu-rdc' is not supported with multiple SYCL offloading targets
-
-/// Multiple device triples are supported in RDC mode.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fgpu-rdc \
-// RUN:   --offload-targets=spirv64-unknown-unknown,spirv32-unknown-unknown -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-RDC-MULTI-TRIPLE %s
-// CHK-RDC-MULTI-TRIPLE-NOT: error:
-// CHK-RDC-MULTI-TRIPLE: "-cc1" "-triple" "spirv32-unknown-unknown"{{.*}} "-fsycl-is-device"
-// CHK-RDC-MULTI-TRIPLE: "-cc1" "-triple" "spirv64-unknown-unknown"{{.*}} "-fsycl-is-device"
-
-/// A single target repeated is one target.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
-// RUN:   --offload-targets=spirv64-unknown-unknown,spirv64-unknown-unknown -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-NORDC-DUP-TRIPLE %s
-// CHK-NORDC-DUP-TRIPLE-NOT: error:
-// CHK-NORDC-DUP-TRIPLE: clang-linker-wrapper{{.*}} "--emit-fatbin-only"
 
 /// Check that in non-RDC mode clang-linker-wrapper finalizes the packaged
 /// device images into a fat binary rather than a host object, and that the
@@ -237,16 +213,16 @@
 // RUN:   | FileCheck -check-prefix=CHK-INCOMPATIBILITY %s -DINCOMPATOPT=-static-libstdc++
 // CHK-INCOMPATIBILITY: error: invalid argument '[[INCOMPATOPT]]' not allowed with '-fsycl'
 
-/// --offload-targets is deprecated for SYCL; --offload-arch selects the device
-/// code instead.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+/// SYCL rejects --offload-targets, also with an alias; --offload-arch selects
+/// the device code instead.
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-OFFLOAD-TARGETS-DEPRECATED %s
-// CHK-OFFLOAD-TARGETS-DEPRECATED: warning: argument '--offload-targets=spirv64-unknown-unknown' is deprecated, use '--offload-arch' instead
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-arch=xe-mtl-u -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-NO-DEPRECATED %s
+// RUN:   | FileCheck -check-prefix=CHK-OFFLOAD-TARGETS -DOPT=--offload-targets=spirv64-unknown-unknown %s
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload=spirv64-unknown-unknown -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-OFFLOAD-TARGETS -DOPT=--offload=spirv64-unknown-unknown %s
+// CHK-OFFLOAD-TARGETS: error: invalid argument '[[OPT]]' not allowed with '-fsycl'
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fopenmp \
 // RUN:   --offload-targets=x86_64-unknown-linux-gnu -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-NO-DEPRECATED %s
-// CHK-NO-DEPRECATED-NOT: is deprecated
+// RUN:   | FileCheck -check-prefix=CHK-OPENMP-OFFLOAD-TARGETS %s
+// CHK-OPENMP-OFFLOAD-TARGETS-NOT: error:

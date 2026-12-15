@@ -3,7 +3,7 @@
 /// A device job is named after the IGCA target of an Intel GPU, e.g. igca_40r
 /// for xe-bmg-g21.
 // RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-bmg-g21 \
+// RUN:   --offload-arch=xe-bmg-g21 \
 // RUN:   --offload-arch=xe-dg2 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-SYCL %s
 // CHK-SYCL-DAG: offload, "device-sycl (spirv64-unknown-unknown:igca_40r)"
@@ -12,7 +12,7 @@
 /// A device name, an alias and a numeric name of the same device result in one
 /// device image for its IGCA target, with all names kept as given.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u \
+// RUN:   --offload-arch=xe-mtl-u \
 // RUN:   --offload-arch=xe-arl-u --offload-arch=xe_12.70.0 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-AS-GIVEN %s
 // CHK-AS-GIVEN: llvm-offload-binary" "-o" "{{[^"]*}}" "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-arl-u,code=xe-mtl-u,code=xe_12.70.0"{{$}}
@@ -87,8 +87,8 @@
 // CHK-EXTRACT-SAME: "--should-extract=igca_30r"
 // CHK-EXTRACT-NOT: --should-extract=
 
-/// Without --offload-targets, an Intel GPU (by name or numeric name) or an IGCA
-/// target picks SPIR-V of the host's width.
+/// An Intel GPU (by name or numeric name) or an IGCA target picks SPIR-V of the
+/// host's width.
 // RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-pvc --offload-arch=xe-bmg-g21 \
 // RUN:   --offload-arch=igca_20ca --offload-arch=xe_12.60.7 \
@@ -123,41 +123,23 @@
 // CHK-CUDA: error: unsupported CUDA gpu architecture: xe-pvc
 // CHK-CUDA-NOT: note: valid Intel GPU names
 
-/// On a plain SPIR-V target, a SYCL device must be an Intel GPU or an IGCA
-/// target (e.g. igca_20ca). A note lists the Intel GPU names, so the user can
-/// see what to type instead.
+/// For SYCL, a device must be an Intel GPU or an IGCA target (e.g. igca_20ca).
+/// A note lists the Intel GPU names, so the user can see what to type instead.
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pcv -c %s 2>&1 \
+// RUN:   --offload-arch=xe-pcv -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH %s
-// CHK-BAD-ARCH: error: unsupported SYCL gpu architecture: xe-pcv
+// CHK-BAD-ARCH: error: unsupported offload gpu architecture: xe-pcv
 // CHK-BAD-ARCH-NEXT: note: valid Intel GPU names are: {{.*}}xe-pvc{{.*}}xe-dg2{{.*}}xe-arl-u
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=bmg_g21 -c %s 2>&1 \
+// RUN:   --offload-arch=bmg_g21 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH-OLD %s
-// CHK-BAD-ARCH-OLD: error: unsupported SYCL gpu architecture: bmg_g21
+// CHK-BAD-ARCH-OLD: error: unsupported offload gpu architecture: bmg_g21
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe_12.60. -c %s 2>&1 \
+// RUN:   --offload-arch=xe_12.60. -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH-NUM %s
-// CHK-BAD-ARCH-NUM: error: unsupported SYCL gpu architecture: xe_12.60.
-
-/// A GPU from another vendor is not a SYCL device on a plain SPIR-V target.
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=sm_80 -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-OTHER-VENDOR -DARCH=sm_80 %s
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=gfx906 -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-OTHER-VENDOR -DARCH=gfx906 %s
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=gfx90a:xnack+ -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-OTHER-VENDOR -DARCH=gfx90a:xnack+ %s
-// CHK-OTHER-VENDOR: error: unsupported SYCL gpu architecture: [[ARCH]]
-// CHK-OTHER-VENDOR-NOT: llvm-offload-binary
+// CHK-BAD-ARCH-NUM: error: unsupported offload gpu architecture: xe_12.60.
 
 /// A numeric name names no device unless the list has its GPU IP version.
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe_40.11.0 -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH-UNLISTED %s
-// CHK-BAD-ARCH-UNLISTED: error: unsupported SYCL gpu architecture: xe_40.11.0
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe_40.11.0 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH-UNLISTED-INFER %s
@@ -179,61 +161,19 @@
 // CHK-CUDA-VIA-LLVM: error: unsupported offload gpu architecture: sm_999
 // CHK-CUDA-VIA-LLVM-NOT: note: valid Intel GPU names
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pvc:garbage -c %s 2>&1 \
+// RUN:   --offload-arch=xe-pvc:garbage -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH-SUFFIX %s
-// CHK-BAD-ARCH-SUFFIX: error: unsupported SYCL gpu architecture: xe-pvc:garbage
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=generic:foo -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-BAD-GENERIC %s
+// CHK-BAD-ARCH-SUFFIX: error: unsupported offload gpu architecture: xe-pvc:garbage
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=generic:foo -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-GENERIC %s
 // CHK-BAD-GENERIC: error: unsupported SYCL gpu architecture: generic:foo
 
-/// As for CUDA and HIP, --no-offload-arch is checked too when the target is
-/// given.
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pvc \
-// RUN:   --no-offload-arch=foo -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-BAD-NO-ARCH %s
-// CHK-BAD-NO-ARCH: error: unsupported SYCL gpu architecture: foo
-
-/// Only a plain SPIR-V target is checked.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-intel --offload-arch=foo -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-NOT-CHECKED %s
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-amdhsa --offload-arch=foo -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-NOT-CHECKED %s
-// CHK-NOT-CHECKED-NOT: error:
-
-/// An Intel name needs a plain SPIR-V target.
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-intel --offload-arch=xe-pvc -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-NOT-PLAIN -DARCH=xe-pvc -DTRIPLE=spirv64-intel %s
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-amd-amdhsa --offload-arch=xe-pvc -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-NOT-PLAIN -DARCH=xe-pvc -DTRIPLE=spirv64-amd-amdhsa %s
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-amdhsa --offload-arch=xe-pvc -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-NOT-PLAIN -DARCH=xe-pvc -DTRIPLE=spirv64-unknown-amdhsa %s
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-intel --offload-arch=graniterapids -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-NOT-PLAIN -DARCH=graniterapids -DTRIPLE=spirv64-intel %s
-// CHK-NOT-PLAIN: error: the target architecture '[[ARCH]]' is not supported by the target '[[TRIPLE]]'
-
 /// --offload-arch supports only GPUs for SYCL, so "generic" and an Intel CPU
-/// are rejected, with or without --offload-targets. -fsycl without
-/// --offload-arch builds generic SPIR-V.
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=generic \
-// RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-NOT-GPU -DARCH=generic %s
+/// are rejected. -fsycl without --offload-arch builds generic SPIR-V.
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=generic -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-NOT-GPU -DARCH=generic %s
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=graniterapids \
-// RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-NOT-GPU -DARCH=graniterapids %s
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=graniterapids -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-NOT-GPU -DARCH=graniterapids %s

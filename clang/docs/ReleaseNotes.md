@@ -554,12 +554,6 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Deprecated Compiler Flags
 
-- `--offload-targets` is deprecated for SYCL. Use `--offload-arch` instead:
-  an IGCA target, e.g. `--offload-arch=igca_30r`, for just-in-time
-  compilation, or a device name, e.g. `--offload-arch=xe-mtl-u`, for
-  ahead-of-time compilation. Without `--offload-arch`, `-fsycl` compiles SPIR-V
-  for just-in-time compilation on any SPIR-V device, as before.
-
 ### Modified Compiler Flags
 
 - All options of the `-fzero-call-used-regs` compiler flag are now allowed on RISC-V.
@@ -590,6 +584,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   functions.
 
 ### Removed Compiler Flags
+
+- `--offload-targets` is no longer accepted with `-fsycl`. Use `--offload-arch`
+  instead: an IGCA target, e.g. `--offload-arch=igca_30r`, for just-in-time
+  compilation, or a device name, e.g. `--offload-arch=xe-mtl-u`, for
+  ahead-of-time compilation. Without `--offload-arch`, `-fsycl` compiles SPIR-V
+  for just-in-time compilation on any SPIR-V device, as before.
 
 ### Attribute Changes in Clang
 

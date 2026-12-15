@@ -1165,14 +1165,16 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
   // explicitly specified we will infer them based on the offloading language
   // and requested architectures.
   TripleSet Triples;
-  if (const Arg *A =
-          C.getInputArgs().getLastArg(options::OPT_offload_targets_EQ)) {
-    // SYCL doesn't need --offload-targets: --offload-arch covers JIT with an
-    // IGCA target, e.g. igca_30r, and AOT with a device name, e.g. xe-mtl-u.
-    if (IsSYCL)
-      Diag(clang::diag::warn_drv_deprecated_arg)
-          << A->getAsString(C.getInputArgs()) << /*hasReplacement=*/true
-          << "--offload-arch";
+  const Arg *A = C.getInputArgs().getLastArg(options::OPT_offload_targets_EQ);
+  // SYCL doesn't need --offload-targets: --offload-arch covers JIT with an
+  // IGCA target, e.g. igca_30r, and AOT with a device name, e.g. xe-mtl-u.
+  // After the error, infer the SYCL triples as if the option wasn't given.
+  if (A && IsSYCL) {
+    Diag(clang::diag::err_drv_argument_not_allowed_with)
+        << A->getAsString(C.getInputArgs()) << "-fsycl";
+    A = nullptr;
+  }
+  if (A) {
     std::vector<std::string> ArgValues =
         C.getInputArgs().getAllArgValues(options::OPT_offload_targets_EQ);
     for (llvm::StringRef Target : ArgValues) {
