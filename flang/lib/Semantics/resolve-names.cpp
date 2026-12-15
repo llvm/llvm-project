@@ -5955,8 +5955,8 @@ bool SubprogramVisitor::BeginMpSubprogram(const parser::Name &name) {
     SetScope(DEREF(symbol->scope()));
     symbol->get<SubprogramDetails>().set_isInterface(false);
     name.symbol = symbol;
-    // F'2023 8.7: the default mapping for module subprogram is that in
-    // the host scoping unit.
+    // F2023 8.7 p3: the default mapping for a module subprogram is that of
+    // its host scoping unit.
     FreeRules();
     set_inheritFromParent(true);
   } else {
