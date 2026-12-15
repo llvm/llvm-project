@@ -509,8 +509,6 @@ private:
     MachineBasicBlock *MBB = nullptr;
     /// Index of previous region in the block, if any.
     unsigned Prev = NoRegion;
-    /// Index of next region in the block, if any.
-    unsigned Next = NoRegion;
 
     RematRegion(RegionBoundaries &Bounds) : Bounds(Bounds) {}
   };
