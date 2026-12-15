@@ -121,7 +121,7 @@ CompilerType ValueObjectMemory::GetCompilerTypeImpl() {
 
 std::string ValueObjectMemory::GetTypeName() {
   if (m_type_sp)
-    return m_type_sp->GetName().GetString();
+    return m_type_sp->GetName();
   return m_compiler_type.GetTypeName();
 }
 

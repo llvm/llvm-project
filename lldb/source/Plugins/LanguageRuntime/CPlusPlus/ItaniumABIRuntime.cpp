@@ -81,7 +81,7 @@ TypeAndOrName ItaniumABIRuntime::FindTypeInfoWithClangVTable(
                "{0:x}: Found __clang_vtable at {1:x} for '{2}' which is not a "
                "CXXClassType. Ignoring",
                in_value.GetPointerValue().address, valobj->GetLoadAddress(),
-               type_sp->GetQualifiedName().AsCString(""));
+               type_sp->GetQualifiedName());
       continue;
     }
 
@@ -89,7 +89,7 @@ TypeAndOrName ItaniumABIRuntime::FindTypeInfoWithClangVTable(
              "{0:x}: static-type = '{1}' has dynamic type: uid={2:x}, "
              "type-name='{3}'",
              in_value.GetPointerValue().address, in_value.GetTypeName(),
-             type_sp->GetID(), type_sp->GetName().GetCString());
+             type_sp->GetID(), type_sp->GetName());
 
     return TypeAndOrName(type_sp);
   }
@@ -163,7 +163,7 @@ TypeAndOrName ItaniumABIRuntime::FindTypeInfoWithDemangling(
                   "}, type-name='%s'\n",
                   in_value.GetPointerValue().address,
                   in_value.GetTypeName().c_str(), type_sp->GetID(),
-                  type_sp->GetName().GetCString());
+                  type_sp->GetName().c_str());
         type_info.SetTypeSP(std::move(type_sp));
       }
       return type_info;
