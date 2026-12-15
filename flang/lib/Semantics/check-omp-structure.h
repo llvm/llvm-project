@@ -235,6 +235,7 @@ public:
   void Enter(const parser::OmpClause::Looprange &x);
   void Enter(const parser::OmpClause::Map &x);
   void Enter(const parser::OmpClause::Message &x);
+  void Enter(const parser::OmpClause::NoOpenmp &x);
   void Enter(const parser::OmpClause::NoParallelism &clause);
   void Enter(const parser::OmpClause::NumTeams &x);
   void Enter(const parser::OmpClause::NumThreads &x);
@@ -416,6 +417,7 @@ private:
       llvm::omp::Directive id, const parser::OmpDirectiveSpecification &spec);
   void CheckDirectiveInDoConcurrent(parser::CharBlock source,
       llvm::omp::Directive id, const parser::OmpDirectiveSpecification &spec);
+  void CheckNoOpenMPAssumption(const parser::OmpDirectiveName &dirName);
   void AddClauses(llvm::iterator_range<ClauseIterator> beginClauses,
       llvm::iterator_range<ClauseIterator> endClauses);
   void CheckCoindexedArguments(const parser::OmpDirectiveSpecification &);
@@ -533,6 +535,8 @@ private:
   void CheckOrderedDependClause(std::optional<std::int64_t> orderedValue);
   void CheckReductionArraySection(
       const parser::OmpObjectList &ompObjectList, llvm::omp::Clause clauseId);
+  void CheckReductionStorageOverlap(
+      llvm::ArrayRef<const parser::OmpClause *> reductionClauses);
   void CheckArraySection(const parser::ArrayElement &arrayElement,
       const parser::Name &name, const llvm::omp::Clause clause);
   void CheckArraySectionStrides(const parser::DataRef &, llvm::omp::Clause);

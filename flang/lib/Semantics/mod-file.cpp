@@ -1669,7 +1669,17 @@ llvm::raw_ostream &PutAttr(llvm::raw_ostream &os, Attr attr) {
 
 llvm::raw_ostream &PutType(llvm::raw_ostream &os, const DeclTypeSpec &type) {
   CheckWritableType(type);
-  return PutLower(os, type.AsFortran());
+  // Character literals in type parameter values keep their case.
+  // AsFortran() writes them with parser::QuoteCharacterLiteral(), which
+  // quotes them with '"' and doubles each '"' within them.
+  bool inLiteral{false};
+  for (char c : type.AsFortran()) {
+    if (c == '"') {
+      inLiteral = !inLiteral;
+    }
+    os << (inLiteral ? c : parser::ToLowerCaseLetter(c));
+  }
+  return os;
 }
 
 llvm::raw_ostream &PutLower(llvm::raw_ostream &os, std::string_view str) {

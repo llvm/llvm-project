@@ -4418,6 +4418,8 @@ void Verifier::visitCallBase(CallBase &Call) {
       // If the imm-arg is an integer and also has a range attached,
       // check if the given value is within the range.
       if (Call.paramHasAttr(i, Attribute::Range)) {
+        Check(!Attrs.hasParamAttr(i, Attribute::Range),
+              "range for immarg cannot be specified at call-site", Call);
         if (auto *CI = dyn_cast<ConstantInt>(ArgVal)) {
           const ConstantRange &CR =
               Call.getParamAttr(i, Attribute::Range).getValueAsConstantRange();

@@ -160,19 +160,19 @@ def vmodff : RuntimeLibcallImpl<MODF_V4F32>;
 // CHECK-NEXT: };
 // CHECK-EMPTY:
 // CHECK-NEXT: static AttributeSet getLibcallImplFnAttributes(LLVMContext &C,
-// CHECK-NEXT:     RTLIB::LibcallImpl Impl, bool MathErrno) {
+// CHECK-NEXT:     RTLIB::RuntimeSymbol Impl, bool MathErrno) {
 // CHECK-NEXT:   return getLibcallFnAttributeSet(C, MathErrno
 // CHECK-NEXT:       ? LibcallImplAttrIDs[Impl].FnAttrSetID
 // CHECK-NEXT:       : LibcallImplAttrIDs[Impl].NoMathErrnoFnAttrSetID);
 // CHECK-NEXT: }
 // CHECK-EMPTY:
 // CHECK-NEXT: static AttributeSet getLibcallImplRetAttributes(LLVMContext &C,
-// CHECK-NEXT:     RTLIB::LibcallImpl Impl) {
+// CHECK-NEXT:     RTLIB::RuntimeSymbol Impl) {
 // CHECK-NEXT:   return getLibcallArgAttributeSet(C, LibcallImplAttrIDs[Impl].RetAttrSetID);
 // CHECK-NEXT: }
 // CHECK-EMPTY:
 // CHECK-NEXT: static ArrayRef<LibcallArgAttrs>
-// CHECK-NEXT: getLibcallImplArgAttributes(RTLIB::LibcallImpl Impl) {
+// CHECK-NEXT: getLibcallImplArgAttributes(RTLIB::RuntimeSymbol Impl) {
 // CHECK-NEXT:   auto [Start, Size] =
 // CHECK-NEXT:       LibcallArgAttrSeqs[LibcallImplAttrIDs[Impl].ArgAttrSeqID];
 // CHECK-NEXT:   return ArrayRef(LibcallArgAttrTable).slice(Start, Size);

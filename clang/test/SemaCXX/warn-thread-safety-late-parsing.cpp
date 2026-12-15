@@ -3,9 +3,10 @@
 // prototype, it may do so only under -fexperimental-late-parse-attributes;
 // without it, that forward reference is an error.
 //
-// RUN: %clang_cc1 -fexperimental-late-parse-attributes -fsyntax-only -verify=both -Wthread-safety -std=c++20 %s
-// RUN: %clang_cc1 -fsyntax-only -verify=both,early -Wthread-safety -std=c++20 %s
-// RUN: %clang_cc1 -fdelayed-template-parsing -fsyntax-only -verify=both,early -Wthread-safety -std=c++20 %s
+// RUN: %clang_cc1 -fexperimental-late-parse-attributes -fsyntax-only -verify=both,late -Wthread-safety -std=c++23 -fblocks %s
+// RUN: %clang_cc1 -fexperimental-late-parse-attributes -fsyntax-only -verify=both,late,cxx26 -Wthread-safety -std=c++26 -fblocks -fopenmp %s
+// RUN: %clang_cc1 -fsyntax-only -verify=both,early -Wthread-safety -std=c++23 -fblocks %s
+// RUN: %clang_cc1 -fdelayed-template-parsing -fsyntax-only -verify=both,early -Wthread-safety -std=c++23 -fblocks %s
 
 #define RELEASE(...)  __attribute__((release_capability(__VA_ARGS__)))
 #define REQUIRES(...) __attribute__((requires_capability(__VA_ARGS__)))
@@ -134,3 +135,28 @@ struct ShadowsMember {
   Mutex own;
   void later(void (*release)(int) RELEASE(own), Mutex *own);
 };
+
+// Block-scope declarations in lambdas/blocks have an outer semantic context;
+// late-parsing their attributes must not trigger context-switch assertions.
+int block_scope_default_arg(int = [] { void f(Mutex *m) RELEASE(m); return 0; }());
+void block_scope_decls() {
+  (void)[] {
+    void nf(Mutex *m) RELEASE(({ void inner(Mutex *m2) RELEASE(m2); m; }));
+#if __cplusplus > 202302L
+    void pf(Mutex *m) RELEASE(({ auto [...xs] = Holder{}; m; })); // cxx26-error{{pack declaration outside of template}}
+#endif
+    (void)^{ void bf1(Mutex *m) RELEASE(m, global_mu); };
+  };
+  (void)[](auto *...ms) {
+    void f(Mutex *m) RELEASE(m);
+    void g(Mutex *m) RELEASE(ms); // both-error{{expression contains unexpanded parameter pack 'ms'}}
+  };
+  (void)[](this auto) { void f(Mutex *m) RELEASE(m); };
+  (void)^{ void bf2(Mutex *m) RELEASE(m, global_mu); };
+}
+template <typename T> void block_scope_in_template() {
+  [](auto) { void f(Mutex *m) RELEASE(m); }(T());
+}
+template void block_scope_in_template<int>();
+auto generic_lambda_pointee =
+    [](auto, void (*)(Mutex *r) RELEASE(r)) {}; // late-error{{'release_capability' attribute in a template cannot name pointee function parameter 'r'}}

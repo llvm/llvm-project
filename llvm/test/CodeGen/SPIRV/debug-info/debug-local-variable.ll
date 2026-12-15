@@ -3,25 +3,25 @@
 
 ; A function parameter and a local variable.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32T:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[PATH:%[0-9]+]] = OpString "{{[/\\]}}src{{[/\\]}}debug-local-variable.c"
-; CHECK-DAG: [[FNNAME:%[0-9]+]] = OpString "add_one"
-; CHECK-DAG: [[INTNAME:%[0-9]+]] = OpString "int"
-; CHECK-DAG: [[VALUE:%[0-9]+]] = OpString "value"
-; CHECK-DAG: [[RESULT:%[0-9]+]] = OpString "result"
-; The trailing anchors keep e.g. [[C1]] from binding to "OpConstant %3 100".
-; CHECK-DAG: [[C0:%[0-9]+]] = OpConstant [[I32T]] 0{{ *$}}
-; CHECK-DAG: [[C1:%[0-9]+]] = OpConstant [[I32T]] 1{{ *$}}
-; CHECK-DAG: [[C7:%[0-9]+]] = OpConstant [[I32T]] 7{{ *$}}
-; CHECK-DAG: [[C11:%[0-9]+]] = OpConstant [[I32T]] 11{{ *$}}
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH]]
-; CHECK-DAG: [[INT:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeBasic [[INTNAME]] {{.*}} [[C0]]
-; CHECK-DAG: [[DF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[FNNAME]] {{.*}} [[DS]] {{.*}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32T:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PATH:]] = OpString "{{[/\\]}}src{{[/\\]}}debug-local-variable.c"
+; CHECK-DAG: %[[#FNNAME:]] = OpString "add_one"
+; CHECK-DAG: %[[#INTNAME:]] = OpString "int"
+; CHECK-DAG: %[[#VALUE:]] = OpString "value"
+; CHECK-DAG: %[[#RESULT:]] = OpString "result"
+; The trailing anchors keep e.g. %[[#C1]] from binding to "OpConstant %3 100".
+; CHECK-DAG: %[[#C0:]] = OpConstant %[[#I32T]] 0{{ *$}}
+; CHECK-DAG: %[[#C1:]] = OpConstant %[[#I32T]] 1{{ *$}}
+; CHECK-DAG: %[[#C7:]] = OpConstant %[[#I32T]] 7{{ *$}}
+; CHECK-DAG: %[[#C11:]] = OpConstant %[[#I32T]] 11{{ *$}}
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH]]
+; CHECK-DAG: %[[#INT:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeBasic %[[#INTNAME]] {{.*}} %[[#C0]]
+; CHECK-DAG: %[[#DF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#FNNAME]] {{.*}} %[[#DS]] {{.*}}
 
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[VALUE]] [[INT]] [[DS]] [[C7]] [[C0]] [[DF]] [[C0]] [[C1]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[RESULT]] [[INT]] [[DS]] [[C11]] [[C0]] [[DF]] [[C0]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#VALUE]] %[[#INT]] %[[#DS]] %[[#C7]] %[[#C0]] %[[#DF]] %[[#C0]] %[[#C1]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#RESULT]] %[[#INT]] %[[#DS]] %[[#C11]] %[[#C0]] %[[#DF]] %[[#C0]]
 
 target triple = "spirv64-unknown-unknown"
 
