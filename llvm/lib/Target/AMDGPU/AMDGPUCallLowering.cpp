@@ -217,6 +217,7 @@ struct FormalArgHandler : public AMDGPUIncomingArgHandler {
       : AMDGPUIncomingArgHandler(B, MRI) {}
 
   void markPhysRegUsed(unsigned PhysReg) override {
+    MIRBuilder.getMRI()->addLiveIn(PhysReg);
     MIRBuilder.getMBB().addLiveIn(PhysReg);
   }
 };
@@ -648,6 +649,7 @@ bool AMDGPUCallLowering::lowerFormalArgumentsKernel(
 
   TLI.allocateSpecialEntryInputVGPRs(CCInfo, MF, *TRI, *Info);
   TLI.allocateSystemSGPRs(CCInfo, MF, *Info, F.getCallingConv(), false);
+  TLI.allocateFrameRegs(MF, *Info);
   return true;
 }
 
@@ -830,8 +832,10 @@ bool AMDGPUCallLowering::lowerFormalArguments(
   uint64_t StackSize = Assigner.StackSize;
 
   // Start adding system SGPRs.
-  if (IsEntryFunc)
+  if (IsEntryFunc) {
     TLI.allocateSystemSGPRs(CCInfo, MF, *Info, CC, IsGraphics);
+    TLI.allocateFrameRegs(MF, *Info);
+  }
 
   // When we tail call, we need to check if the callee's arguments will fit on
   // the caller's stack. So, whenever we lower formal arguments, we should keep
@@ -1493,6 +1497,19 @@ bool AMDGPUCallLowering::lowerTailCall(
   handleImplicitCallArguments(MIRBuilder, MIB, ST, *FuncInfo, CalleeCC,
                               ImplicitArgRegs);
 
+  // Chain callees take over the whole stack, so they expect the stack base
+  // rather than the current SP. This is 0, unless we reserve scratch for CWSR,
+  // in which case the FP already holds it.
+  if (IsChainCall && FuncInfo->isBottomOfStack()) {
+    const LLT I32 = LLT::integer(32);
+    Register StackBase =
+        ST.getFrameLowering()->mayReserveScratchForCWSR(MF)
+            ? MIRBuilder.buildCopy(I32, FuncInfo->getFrameOffsetReg()).getReg(0)
+            : MIRBuilder.buildConstant(I32, 0).getReg(0);
+    MIRBuilder.buildCopy(Register(AMDGPU::SGPR32), StackBase);
+    MIB.addReg(AMDGPU::SGPR32, RegState::Implicit);
+  }
+
   // If we have -tailcallopt, we need to adjust the stack. We'll do the call
   // sequence start and end here.
   if (!IsSibCall) {
@@ -1733,6 +1750,17 @@ bool AMDGPUCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
   handleImplicitCallArguments(MIRBuilder, MIB, ST, *MFI, Info.CallConv,
                               ImplicitArgRegs);
 
+  // Callees expect the stack pointer in s32, but entry functions may keep
+  // theirs in a different register.
+  Register SPReg = MFI->getStackPtrOffsetReg();
+  assert(SPReg != AMDGPU::SP_REG && "Unexpected SP value");
+  bool HasRelocatedSP = SPReg != AMDGPU::SGPR32;
+  if (HasRelocatedSP) {
+    auto SP = MIRBuilder.buildCopy(LLT::integer(32), SPReg);
+    MIRBuilder.buildCopy(Register(AMDGPU::SGPR32), SP);
+    MIB.addReg(AMDGPU::SGPR32, RegState::Implicit);
+  }
+
   // Get a count of how many bytes are to be pushed on the stack.
   unsigned NumBytes = CCInfo.getStackSize();
 
@@ -1751,6 +1779,14 @@ bool AMDGPUCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
 
   // Now we can add the actual call instruction to the correct position.
   MIRBuilder.insertInstr(MIB);
+
+  // The relocated SP might land in a register that's clobbered by the call.
+  // Make sure to restore it from s32 if that's the case.
+  if (HasRelocatedSP && MachineOperand::clobbersPhysReg(Mask, SPReg)) {
+    MIB.addDef(AMDGPU::SGPR32, RegState::Implicit);
+    auto SP = MIRBuilder.buildCopy(LLT::integer(32), Register(AMDGPU::SGPR32));
+    MIRBuilder.buildCopy(SPReg, SP);
+  }
 
   // Finally we can copy the returned value back into its virtual-register. In
   // symmetry with the arguments, the physical register must be an

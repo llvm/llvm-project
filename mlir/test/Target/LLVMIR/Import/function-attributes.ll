@@ -361,6 +361,14 @@ define void @section_func() section ".section.name" {
   ret void
 }
 
+; // -----
+
+; CHECK-LABEL: @partitioned_func
+; CHECK-SAME: attributes {partition = "part2"}
+define void @partitioned_func() partition "part2" {
+  ret void
+}
+
 // -----
 
 ; CHECK-LABEL: local_unnamed_addr @local_unnamed_addr_func
@@ -475,6 +483,12 @@ declare void @nounwind_attribute() nounwind
 ; CHECK-LABEL: @willreturn_attribute
 ; CHECK-SAME: attributes {will_return}
 declare void @willreturn_attribute() willreturn
+
+// -----
+
+; CHECK-LABEL: @strictfp_attribute
+; CHECK-SAME: attributes {strictfp}
+declare void @strictfp_attribute() strictfp
 
 // -----
 

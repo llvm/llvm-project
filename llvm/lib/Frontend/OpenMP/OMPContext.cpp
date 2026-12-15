@@ -16,6 +16,7 @@
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSwitch.h"
+#include "llvm/Frontend/OpenMP/OMP.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Triple.h"
@@ -25,6 +26,42 @@
 
 using namespace llvm;
 using namespace omp;
+
+SmallVector<TraitProperty, 8> llvm::omp::getConstructTraits(Directive Kind) {
+  SmallVector<TraitProperty, 8> Traits;
+  for (Directive Leaf : getLeafConstructsOrSelf(Kind)) {
+    // Only executable directives with an associated block or loop are
+    // constructs that can enclose code.
+    if (getDirectiveCategory(Leaf) != Category::Executable ||
+        getDirectiveAssociation(Leaf) == Association::None)
+      continue;
+    switch (Leaf) {
+    case OMPD_target:
+      Traits.push_back(TraitProperty::construct_target_target);
+      break;
+    case OMPD_teams:
+      Traits.push_back(TraitProperty::construct_teams_teams);
+      break;
+    case OMPD_parallel:
+      Traits.push_back(TraitProperty::construct_parallel_parallel);
+      break;
+    case OMPD_for:
+    case OMPD_do:
+      Traits.push_back(TraitProperty::construct_for_for);
+      break;
+    case OMPD_simd:
+      Traits.push_back(TraitProperty::construct_simd_simd);
+      break;
+    case OMPD_dispatch:
+      Traits.push_back(TraitProperty::construct_dispatch_dispatch);
+      break;
+    default:
+      Traits.push_back(TraitProperty::invalid);
+      break;
+    }
+  }
+  return Traits;
+}
 
 OMPContext::OMPContext(bool IsDeviceCompilation, Triple TargetTriple,
                        Triple TargetOffloadTriple, int DeviceNum) {
@@ -170,6 +207,12 @@ static bool isStrictSubset(const VariantMatchInfo &VMI0,
   for (unsigned Bit : VMI0.RequiredTraits.set_bits())
     if (!VMI1.RequiredTraits.test(Bit))
       return false;
+  // Different ISA names share a trait, so compare them as well.
+  if (!llvm::all_of(VMI0.ISATraits,
+                    [&](const VariantMatchInfo::ISATrait &Trait) {
+                      return llvm::is_contained(VMI1.ISATraits, Trait);
+                    }))
+    return false;
   if (!isOrderedSubset<TraitProperty>(VMI0.ConstructTraits,
                                       VMI1.ConstructTraits))
     return false;
@@ -178,16 +221,13 @@ static bool isStrictSubset(const VariantMatchInfo &VMI0,
   // With the same traits, only a repeated construct makes VMI0 strict.
   if (VMI0.ConstructTraits.size() == VMI1.ConstructTraits.size())
     return false;
-  // Different conditions or ISA names share a trait, so they can't be compared.
+  // Different conditions share a trait, so they can't be compared.
   for (TraitProperty Property :
        {TraitProperty::user_condition_true, TraitProperty::user_condition_false,
         TraitProperty::user_condition_unknown})
     if (VMI0.RequiredTraits.test(unsigned(Property)))
       return false;
-  return llvm::all_of(VMI0.ISATraits,
-                      [&](const VariantMatchInfo::ISATrait &Trait) {
-                        return llvm::is_contained(VMI1.ISATraits, Trait);
-                      });
+  return true;
 }
 
 static int
@@ -386,9 +426,11 @@ static APInt getVariantMatchScore(const VariantMatchInfo &VMI,
   };
   for (unsigned Bit : VMI.RequiredTraits.set_bits()) {
     TraitProperty Property = TraitProperty(Bit);
-    // Construct scores use ordered positions below. kind(any) is treated as
-    // if no kind selector were specified.
+    // Construct scores use ordered positions below, and unknown properties
+    // their UnknownTraits entries. kind(any) is treated as if no kind selector
+    // were specified.
     if (getOpenMPContextTraitSetForProperty(Property) == TraitSet::construct ||
+        Property == TraitProperty::invalid ||
         Property == TraitProperty::device_kind_any ||
         Property == TraitProperty::target_device_kind_any)
       continue;
@@ -396,6 +438,8 @@ static APInt getVariantMatchScore(const VariantMatchInfo &VMI,
     AddSelectorScore(getOpenMPContextTraitSelectorForProperty(Property),
                      It == VMI.ScoreMap.end() ? nullptr : &It->second);
   }
+  for (const VariantMatchInfo::UnknownTrait &Trait : VMI.UnknownTraits)
+    AddSelectorScore(Trait.Selector, Trait.Score ? &*Trait.Score : nullptr);
 
   assert(VMI.ConstructTraits.size() >= ConstructMatches.size() &&
          "Mismatch in the construct traits!");

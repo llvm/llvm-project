@@ -18,7 +18,6 @@
 
 namespace llvm {
 class HexagonTargetMachine;
-class ImmutablePass;
 class ModulePass;
 class PassRegistry;
 class FunctionPass;
@@ -26,8 +25,10 @@ class Pass;
 
 extern char &HexagonCopyHoistingID;
 extern char &HexagonExpandCondsetsID;
+extern char &HexagonMergeActivateWeightID;
 extern char &HexagonTfrCleanupID;
 extern char &HexagonLiveVariablesID;
+void initializeHexagonAccVariableExpansionLegacyPass(PassRegistry &);
 void initializeHexagonAlignGlobalArraysPass(PassRegistry &);
 void initializeHexagonAsmPrinterPass(PassRegistry &);
 void initializeHexagonBitSimplifyPass(PassRegistry &);
@@ -45,6 +46,7 @@ void initializeHLXExpandPseudosPass(PassRegistry &);
 void initializeHexagonGenMemAbsolutePass(PassRegistry &);
 void initializeHexagonGenMuxPass(PassRegistry &);
 void initializeHexagonGlobalSchedulerPass(PassRegistry &);
+void initializeHexagonGlobalSchedulerV2Pass(PassRegistry &);
 void initializeHexagonHardwareLoopsPass(PassRegistry &);
 void initializeHexagonHVXSaveRemarkPass(PassRegistry &);
 void initializeHexagonLiveVariablesPass(PassRegistry &);
@@ -53,6 +55,8 @@ void initializeHexagonLoopAlignPass(PassRegistry &);
 void initializeHexagonLoopReschedulingPass(PassRegistry &);
 void initializeHexagonLowerHLXPairAllocasPass(PassRegistry &);
 void initializeHexagonMaskPass(PassRegistry &);
+void initializeHexagonMergeActivateWeightPass(PassRegistry &);
+void initializeHexagonMergeActivateWeight2Pass(PassRegistry &);
 void initializeHexagonNewValueJumpPass(PassRegistry &);
 void initializeHexagonOptAddrModePass(PassRegistry &);
 void initializeHexagonPacketizerPass(PassRegistry &);
@@ -82,6 +86,7 @@ Pass *createHexagonVectorLoopCarriedReuseLegacyPass();
 
 ModulePass *createHexagonAlignGlobalArrays(bool ReduceRodataSize);
 
+FunctionPass *createHexagonAccVariableExpansionLegacyPass();
 FunctionPass *createHexagonBitSimplify();
 FunctionPass *createHexagonBranchRelaxation();
 FunctionPass *createHexagonCallFrameInformation();
@@ -100,6 +105,7 @@ FunctionPass *createHexagonGenMemAbsolute();
 FunctionPass *createHexagonGenMux();
 FunctionPass *createHexagonGenPredicate();
 FunctionPass *createHexagonGlobalScheduler();
+FunctionPass *createHexagonGlobalSchedulerV2();
 FunctionPass *createHexagonHardwareLoops();
 FunctionPass *createHexagonHVXSaveRemark();
 FunctionPass *createHexagonISelDag(HexagonTargetMachine &TM,
@@ -108,6 +114,8 @@ FunctionPass *createHexagonLoopAlign();
 FunctionPass *createHexagonLoopRescheduling();
 FunctionPass *createHexagonLowerHLXPairAllocas();
 FunctionPass *createHexagonMask();
+FunctionPass *createHexagonMergeActivateWeight();
+FunctionPass *createHexagonMergeActivateWeight2();
 FunctionPass *createHexagonNewValueJump();
 FunctionPass *createHexagonOptAddrMode();
 FunctionPass *createHexagonOptimizeSZextends();

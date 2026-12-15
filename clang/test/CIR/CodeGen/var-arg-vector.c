@@ -33,7 +33,7 @@ v4f take_16(int count, ...) {
 // the advance start from the rounded pointer.
 // CIR:           %[[OVERFLOW_B:.+]] = cir.cast bitcast %{{.+}} : !cir.ptr<!void> -> !cir.ptr<!u8i>
 // CIR:           %[[BUMP:.+]] = cir.const #cir.int<15> : !s32i
-// CIR:           %[[UNALIGNED:.+]] = cir.ptr_stride %[[OVERFLOW_B]], %[[BUMP]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
+// CIR:           %[[UNALIGNED:.+]] = cir.ptr_stride inbounds %[[OVERFLOW_B]], %[[BUMP]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
 // CIR:           %[[MASK:.+]] = cir.const #cir.int<-16> : !s64i
 // CIR:           %[[ALIGNED:.+]] = cir.ptr_mask %[[UNALIGNED]], %[[MASK]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
 // CIR:           %[[STRIDE:.+]] = cir.const #cir.int<16> : !s32i
@@ -51,7 +51,8 @@ v4f take_16(int count, ...) {
 // OGCG:    %[[RSA:.+]] = load ptr, ptr %{{.+}}, align 16
 // LLVMCIR:      %[[FP64:.+]] = zext i32 %[[FP_OFFSET]] to i64
 // LLVMCIR:      %[[REG_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i64 %[[FP64]]
-// OGCG:         %[[REG_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i32 %[[FP_OFFSET]]
+// OGCG:         %[[FP64:.+]] = sext i32 %[[FP_OFFSET]] to i64
+// OGCG:         %[[REG_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i64 %[[FP64]]
 // LLVM:         add i32 %[[FP_OFFSET]], 16
 // LLVM:         %[[ALIGNED:.+]] = call ptr @llvm.ptrmask.p0.i64(ptr %{{.+}}, i64 -16)
 // LLVM:         %[[MEM_NEXT:.+]] = getelementptr i8, ptr %[[ALIGNED]], i{{32|64}} 16
@@ -76,7 +77,7 @@ v8f take_32(int count, ...) {
 // CIR:         %[[OVERFLOW_P:.+]] = cir.get_member %{{.+}}[2] {name = "overflow_arg_area"}
 // CIR:         %[[OVERFLOW:.+]] = cir.load %[[OVERFLOW_P]] : !cir.ptr<!cir.ptr<!void>>, !cir.ptr<!void>
 // CIR:         %[[OVERFLOW_B:.+]] = cir.cast bitcast %[[OVERFLOW]] : !cir.ptr<!void> -> !cir.ptr<!u8i>
-// CIR:         %[[UNALIGNED:.+]] = cir.ptr_stride %[[OVERFLOW_B]], %{{.+}} : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
+// CIR:         %[[UNALIGNED:.+]] = cir.ptr_stride inbounds %[[OVERFLOW_B]], %{{.+}} : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
 // CIR:         %[[MASK:.+]] = cir.const #cir.int<-32> : !s64i
 // CIR:         %[[ALIGNED:.+]] = cir.ptr_mask %[[UNALIGNED]], %[[MASK]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
 // CIR:         %[[STRIDE:.+]] = cir.const #cir.int<32> : !s32i

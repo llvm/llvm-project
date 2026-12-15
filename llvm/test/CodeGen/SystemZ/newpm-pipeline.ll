@@ -46,7 +46,7 @@
 ; O0-NEXT:     systemz-long-branch
 ; O0-NEXT:     funclet-layout
 ; O0-NEXT:     remove-loads-into-fake-uses
-; O0-NEXT:     StackMapLivenessPass
+; O0-NEXT:     stackmap-liveness
 ; O0-NEXT:     live-debug-values
 ; O0-NEXT:     machine-sanmd
 ; O0-NEXT:     stack-frame-layout
@@ -123,6 +123,7 @@
 ; O3-NEXT:     machine-scheduler
 ; O3-NEXT:     greedy<all>
 ; O3-NEXT:     virt-reg-rewriter
+; O3-NEXT:     regalloc-scoring
 ; O3-NEXT:     stack-slot-coloring
 ; O3-NEXT:     systemz-post-rewrite
 ; O3-NEXT:     machine-cp
@@ -148,7 +149,7 @@
 ; O3-NEXT:     postmisched
 ; O3-NEXT:     funclet-layout
 ; O3-NEXT:     remove-loads-into-fake-uses
-; O3-NEXT:     StackMapLivenessPass
+; O3-NEXT:     stackmap-liveness
 ; O3-NEXT:     live-debug-values
 ; O3-NEXT:     machine-sanmd
 ; O3-NEXT:     stack-frame-layout
