@@ -1196,6 +1196,64 @@ exit:
   ret i16 %res
 }
 
+define i64 @uncountable_exit_with_extra_induction_unknown_invalid_step(ptr dereferenceable(80) noalias %array, ptr align 4 dereferenceable(80) readonly %pred, i64 %j.step) !dbg !82 {
+; CHECK-DEBUG-LABEL: LV: Checking a loop in 'uncountable_exit_with_extra_induction_unknown_invalid_step'
+; CHECK-DEBUG:       LV: Not vectorizing: Early exit loop with side effects has an induction with potentially invalid step.
+; CHECK-DEBUG:       LV: Vectorization is not possible. Failed to create any vector VPlans.
+; CHECK-REMARK:      foo.c:370:3: loop not vectorized: Early exit loop with side effects has an induction with potentially invalid step
+entry:
+  br label %for.body, !dbg !83
+
+for.body:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.inc ]
+  %j = phi i64 [ 100, %entry ], [ %j.next, %for.inc ]
+  %st.addr = getelementptr inbounds nuw i32, ptr %array, i64 %iv
+  %j.trunc = trunc i64 %j to i32
+  store i32 %j.trunc, ptr %st.addr, align 4
+  %ee.addr = getelementptr inbounds nuw i32, ptr %pred, i64 %iv
+  %ee.val = load i32, ptr %ee.addr, align 4
+  %ee.cond = icmp sgt i32 %ee.val, 500
+  br i1 %ee.cond, label %exit, label %for.inc, !dbg !83
+
+for.inc:
+  %j.next = add nuw nsw i64 %j, %j.step
+  %iv.next = add nuw nsw i64 %iv, 1
+  %counted.cond = icmp eq i64 %iv.next, 20
+  br i1 %counted.cond, label %exit, label %for.body, !dbg !83
+
+exit:
+  %res = phi i64 [ %j, %for.body ], [ %j.next, %for.inc ]
+  ret i64 %res
+}
+
+define i64 @uncountable_exit_with_extra_induction_unknown_valid_step(ptr dereferenceable(80) noalias %array, ptr align 4 dereferenceable(80) readonly %pred, i64 noundef %j.step) !dbg !84 {
+; CHECK-DEBUG-LABEL: LV: Checking a loop in 'uncountable_exit_with_extra_induction_unknown_valid_step'
+; CHECK-DEBUG:       LV: VPlan created successfully. Loop can be vectorized.
+entry:
+  br label %for.body, !dbg !85
+
+for.body:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.inc ]
+  %j = phi i64 [ 100, %entry ], [ %j.next, %for.inc ]
+  %st.addr = getelementptr inbounds nuw i32, ptr %array, i64 %iv
+  %j.trunc = trunc i64 %j to i32
+  store i32 %j.trunc, ptr %st.addr, align 4
+  %ee.addr = getelementptr inbounds nuw i32, ptr %pred, i64 %iv
+  %ee.val = load i32, ptr %ee.addr, align 4
+  %ee.cond = icmp sgt i32 %ee.val, 500
+  br i1 %ee.cond, label %exit, label %for.inc, !dbg !85
+
+for.inc:
+  %j.next = add nuw nsw i64 %j, %j.step
+  %iv.next = add nuw nsw i64 %iv, 1
+  %counted.cond = icmp eq i64 %iv.next, 20
+  br i1 %counted.cond, label %exit, label %for.body, !dbg !85
+
+exit:
+  %res = phi i64 [ %j, %for.body ], [ %j.next, %for.inc ]
+  ret i64 %res
+}
+
 declare void @init_mem(ptr, i64);
 declare i64 @get_an_unknown_offset();
 
@@ -1267,4 +1325,8 @@ declare i64 @get_an_unknown_offset();
 !79 = !DILocation(line: 350, column: 3, scope: !78)
 !80 = distinct !DISubprogram(name: "uncountable_exit_with_reduction_phi_before_iv", scope: !2, file: !2, line: 360, type: !3, isLocal: false, isDefinition: true, scopeLine: 360, flags: DIFlagPrototyped, isOptimized: true, unit: !1000, retainedNodes: !4)
 !81 = !DILocation(line: 360, column: 3, scope: !80)
+!82 = distinct !DISubprogram(name: "uncountable_exit_with_extra_induction_unknown_invalid_step", scope: !2, file: !2, line: 370, type: !3, isLocal: false, isDefinition: true, scopeLine: 370, flags: DIFlagPrototyped, isOptimized: true, unit: !1000, retainedNodes: !4)
+!83 = !DILocation(line: 370, column: 3, scope: !82)
+!84 = distinct !DISubprogram(name: "uncountable_exit_with_extra_induction_unknown_valid_step", scope: !2, file: !2, line: 380, type: !3, isLocal: false, isDefinition: true, scopeLine: 380, flags: DIFlagPrototyped, isOptimized: true, unit: !1000, retainedNodes: !4)
+!85 = !DILocation(line: 380, column: 3, scope: !84)
 !1000 = distinct !DICompileUnit(language: DW_LANG_C99, producer: "clang", file: !2, isOptimized: true, flags: "-O2", splitDebugFilename: "abc.debug", emissionKind: 2)
