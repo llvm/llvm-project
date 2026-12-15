@@ -323,6 +323,10 @@ RawComment *ASTContext::getRawCommentNoCacheImpl(
   // comment and declaration.
   if (Text.find_last_of(";{}#@") != StringRef::npos)
     return nullptr;
+  // Enumerators are separated by commas,
+  // so a comma indicates that the comment belongs to a preceding enumerator.
+  if (isa_and_nonnull<EnumConstantDecl>(D) && Text.find(',') != StringRef::npos)
+    return nullptr;
 
   return CommentBeforeDecl;
 }
