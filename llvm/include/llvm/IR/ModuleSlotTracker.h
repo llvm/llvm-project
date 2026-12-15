@@ -114,9 +114,7 @@ public:
   void collectMDNodes(MachineMDNodeListType &L) const;
 
   /// Return whether a debug location should be printed inline instead of by ID.
-  virtual bool shouldPrintDebugLocationInline(const DILocation *) const {
-    return false;
-  }
+  virtual bool shouldPrintDebugLocationInline(DebugLoc) const { return false; }
 };
 
 } // end namespace llvm

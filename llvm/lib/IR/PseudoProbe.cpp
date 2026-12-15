@@ -19,11 +19,10 @@
 
 using namespace llvm;
 
-static std::optional<PseudoProbe>
-extractProbeFromDiscriminator(const DILocation *DIL) {
+static std::optional<PseudoProbe> extractProbeFromDiscriminator(DebugLoc DIL) {
   if (DIL) {
-    auto Discriminator = DIL->getDiscriminator();
-    if (DILocation::isPseudoProbeDiscriminator(Discriminator)) {
+    auto Discriminator = DIL.getDiscriminator();
+    if (DebugLoc::isPseudoProbeDiscriminator(Discriminator)) {
       PseudoProbe Probe;
       Probe.Id =
           PseudoProbeDwarfDiscriminator::extractProbeIndex(Discriminator);
@@ -61,7 +60,7 @@ std::optional<PseudoProbe> llvm::extractProbe(const Instruction &Inst) {
                    (float)PseudoProbeFullDistributionFactor;
     Probe.Discriminator = 0;
     if (const DebugLoc &DLoc = Inst.getDebugLoc())
-      Probe.Discriminator = DLoc->getDiscriminator();
+      Probe.Discriminator = DLoc.getDiscriminator();
     return Probe;
   }
 
@@ -84,9 +83,9 @@ void llvm::setProbeDistributionFactor(Instruction &Inst, float Factor) {
       II->replaceUsesOfWith(II->getFactor(), Builder.getInt64(IntFactor));
   } else if (isa<CallBase>(&Inst) && !isa<IntrinsicInst>(&Inst)) {
     if (const DebugLoc &DLoc = Inst.getDebugLoc()) {
-      const DILocation *DIL = DLoc;
-      auto Discriminator = DIL->getDiscriminator();
-      if (DILocation::isPseudoProbeDiscriminator(Discriminator)) {
+      DebugLoc DIL = DLoc;
+      auto Discriminator = DIL.getDiscriminator();
+      if (DebugLoc::isPseudoProbeDiscriminator(Discriminator)) {
         auto Index =
             PseudoProbeDwarfDiscriminator::extractProbeIndex(Discriminator);
         auto Type =
@@ -103,7 +102,7 @@ void llvm::setProbeDistributionFactor(Instruction &Inst, float Factor) {
           IntFactor *= Factor;
         uint32_t V = PseudoProbeDwarfDiscriminator::packProbeData(
             Index, Type, Attr, IntFactor, DwarfBaseDiscriminator);
-        DIL = DIL->cloneWithDiscriminator(V);
+        DIL = DIL.cloneWithDiscriminator(V);
         Inst.setDebugLoc(DIL);
       }
     }

@@ -96,7 +96,7 @@ void DroppedVariableStatsIR::registerCallbacks(
 void DroppedVariableStatsIR::visitEveryInstruction(unsigned &DroppedCount,
                                                    VarID Var) {
   for (const auto &I : instructions(Func)) {
-    auto *DbgLoc = I.getDebugLoc().get();
+    auto DbgLoc = I.getDebugLoc().get();
     if (!DbgLoc)
       continue;
     if (updateDroppedCount(DbgLoc, Var, DroppedCount))

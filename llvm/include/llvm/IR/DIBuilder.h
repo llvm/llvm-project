@@ -1168,7 +1168,7 @@ namespace llvm {
     /// \param DL          Debug info location.
     /// \param InsertAtEnd Location for the new record.
     LLVM_ABI DbgRecord *insertDeclare(Value *Storage, DILocalVariable *VarInfo,
-                                      DIExpression *Expr, const DILocation *DL,
+                                      DIExpression *Expr, DebugLoc DL,
                                       BasicBlock *InsertAtEnd);
 
     /// Insert a new #dbg_assign record.
@@ -1188,8 +1188,7 @@ namespace llvm {
     LLVM_ABI DbgRecord *insertDbgAssign(Instruction *LinkedInstr, Value *Val,
                                         DILocalVariable *SrcVar,
                                         DIExpression *ValExpr, Value *Addr,
-                                        DIExpression *AddrExpr,
-                                        const DILocation *DL);
+                                        DIExpression *AddrExpr, DebugLoc DL);
 
     /// Insert a new #dbg_declare record.
     /// \param Storage      llvm::Value of the variable
@@ -1199,7 +1198,7 @@ namespace llvm {
     /// \param InsertPt     Location for the new record.
     LLVM_ABI DbgRecord *insertDeclare(llvm::Value *Storage,
                                       DILocalVariable *VarInfo,
-                                      DIExpression *Expr, const DILocation *DL,
+                                      DIExpression *Expr, DebugLoc DL,
                                       InsertPosition InsertPt);
 
     /// Insert a new #dbg_declare_value record.
@@ -1210,15 +1209,14 @@ namespace llvm {
     /// \param InsertPt     Location for the new record.
     LLVM_ABI DbgRecord *insertDeclareValue(Value *Storage,
                                            DILocalVariable *VarInfo,
-                                           DIExpression *Expr,
-                                           const DILocation *DL,
+                                           DIExpression *Expr, DebugLoc DL,
                                            InsertPosition InsertPt);
 
     /// Insert a new #dbg_label record.
     /// \param LabelInfo    Label's debug info descriptor.
     /// \param DL           Debug info location.
     /// \param InsertPt     Location for the new record.
-    LLVM_ABI DbgRecord *insertLabel(DILabel *LabelInfo, const DILocation *DL,
+    LLVM_ABI DbgRecord *insertLabel(DILabel *LabelInfo, DebugLoc DL,
                                     InsertPosition InsertPt);
 
     /// Insert a new #dbg_value record.
@@ -1229,7 +1227,7 @@ namespace llvm {
     /// \param InsertPt     Location for the new record.
     LLVM_ABI DbgRecord *insertDbgValue(llvm::Value *Val,
                                        DILocalVariable *VarInfo,
-                                       DIExpression *Expr, const DILocation *DL,
+                                       DIExpression *Expr, DebugLoc DL,
                                        InsertPosition InsertPt);
 
     /// Replace the vtable holder in the given type.
