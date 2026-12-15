@@ -998,6 +998,55 @@ static SDValue getLowSubvectorMaskCompare(SDValue V,
   return Src;
 }
 
+// Return \p V with each of the compares it is made of ANDed with \p Mask, so
+// that every one of them can use the mask as its write-mask. V can only be
+// combined from compares by AND, OR and XOR, and a compare can't have other
+// users. Returns an empty value otherwise.
+static SDValue pushMaskIntoCompares(SDValue V, SDValue Mask, SelectionDAG &DAG,
+                                    const X86Subtarget *Subtarget,
+                                    unsigned Depth = 0) {
+  if (!V.hasOneUse() || Depth > 4 || V->getNumValues() != 1)
+    return SDValue();
+
+  if (isLegalMaskCompare(V.getNode(), Subtarget))
+    return DAG.getNode(ISD::AND, SDLoc(V), V.getValueType(), V, Mask);
+
+  switch (V.getOpcode()) {
+  case ISD::OR:
+  case ISD::XOR: {
+    SDValue Op0 =
+        pushMaskIntoCompares(V.getOperand(0), Mask, DAG, Subtarget, Depth + 1);
+    if (!Op0)
+      return SDValue();
+    SDValue Op1 =
+        pushMaskIntoCompares(V.getOperand(1), Mask, DAG, Subtarget, Depth + 1);
+    if (!Op1)
+      return SDValue();
+    return DAG.getNode(V.getOpcode(), SDLoc(V), V.getValueType(), Op0, Op1);
+  }
+  case ISD::AND:
+    // Masking one operand is enough, and lets the other compare use it.
+    if (SDValue Op0 = pushMaskIntoCompares(V.getOperand(0), Mask, DAG,
+                                           Subtarget, Depth + 1))
+      return DAG.getNode(ISD::AND, SDLoc(V), V.getValueType(), Op0,
+                         V.getOperand(1));
+    if (SDValue Op1 = pushMaskIntoCompares(V.getOperand(1), Mask, DAG,
+                                           Subtarget, Depth + 1))
+      return DAG.getNode(ISD::AND, SDLoc(V), V.getValueType(), V.getOperand(0),
+                         Op1);
+    return SDValue();
+  case ISD::INSERT_SUBVECTOR:
+    // A compare inserted into zeros already has them in its other elements.
+    if (ISD::isBuildVectorAllZeros(V.getOperand(0)) &&
+        isNullConstant(V.getOperand(2)) &&
+        isLegalMaskCompare(V.getOperand(1).getNode(), Subtarget))
+      return V;
+    return SDValue();
+  default:
+    return SDValue();
+  }
+}
+
 void X86DAGToDAGISel::PreprocessISelDAG() {
   bool MadeChange = false;
   for (SelectionDAG::allnodes_iterator I = CurDAG->allnodes_begin(),
@@ -1434,6 +1483,31 @@ void X86DAGToDAGISel::PreprocessISelDAG() {
       if (!VT.isVectorOf(MVT::i1))
         break;
       assert(Subtarget->hasAVX512() && "Mask vectors need AVX512");
+
+      // AND of a constant mask with a combination of compares: mask each of
+      // the compares instead. DAGCombine would undo this by factoring out the
+      // AND again.
+      for (unsigned OpNo : {0, 1}) {
+        SDValue Mask = N->getOperand(OpNo);
+        SDValue Bits = Mask;
+        if (Bits.getOpcode() == ISD::EXTRACT_SUBVECTOR &&
+            isNullConstant(Bits.getOperand(1)))
+          Bits = Bits.getOperand(0);
+        if (Bits.getOpcode() != ISD::BITCAST ||
+            !isa<ConstantSDNode>(Bits.getOperand(0)))
+          continue;
+        SDValue Res = pushMaskIntoCompares(N->getOperand(1 - OpNo), Mask,
+                                           *CurDAG, Subtarget);
+        if (!Res)
+          continue;
+        --I;
+        CurDAG->ReplaceAllUsesOfValueWith(SDValue(N, 0), Res);
+        ++I;
+        MadeChange = true;
+        break;
+      }
+      if (N->use_empty())
+        continue;
 
       // Isel already folds this AND, or relies on its upper bits being zero.
       if (isMaskZeroExtended(N))

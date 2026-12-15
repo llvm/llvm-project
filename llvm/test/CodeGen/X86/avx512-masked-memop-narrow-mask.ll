@@ -149,3 +149,202 @@ define void @store_v8i8(ptr %p, <8 x i8> %x) {
   call void @llvm.masked.store.v8i8.p0(<8 x i8> %x, ptr %p, <8 x i1> %m)
   ret void
 }
+
+; The mask is a combination of compares: every compare can take the write-mask.
+define void @store_or_of_compares(ptr %p, ptr %q, ptr %r) {
+; CHECK-LABEL: store_or_of_compares:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vmovd {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; CHECK-NEXT:    vmovd {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; CHECK-NEXT:    movw $15, %ax
+; CHECK-NEXT:    kmovd %eax, %k1
+; CHECK-NEXT:    vpcmpnleub %xmm1, %xmm0, %k0 {%k1}
+; CHECK-NEXT:    vmovd {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; CHECK-NEXT:    vpcmpltub %xmm1, %xmm0, %k1 {%k1}
+; CHECK-NEXT:    korw %k1, %k0, %k1
+; CHECK-NEXT:    vmovdqu8 %xmm1, (%rdi) {%k1}
+; CHECK-NEXT:    retq
+  %a = load <4 x i8>, ptr %p
+  %b = load <4 x i8>, ptr %q
+  %c = icmp ugt <4 x i8> %a, %b
+  %d = load <4 x i8>, ptr %r
+  %e = icmp ult <4 x i8> %a, %d
+  %m = or <4 x i1> %c, %e
+  call void @llvm.masked.store.v4i8.p0(<4 x i8> %d, ptr %p, <4 x i1> %m)
+  ret void
+}
+
+define void @store_and_of_compares(ptr %p, ptr %q, ptr %r) {
+; CHECK-LABEL: store_and_of_compares:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vmovd {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; CHECK-NEXT:    vmovd {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; CHECK-NEXT:    movw $15, %ax
+; CHECK-NEXT:    kmovd %eax, %k1
+; CHECK-NEXT:    vpcmpnleub %xmm1, %xmm0, %k1 {%k1}
+; CHECK-NEXT:    vmovd {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; CHECK-NEXT:    vpcmpltub %xmm1, %xmm0, %k1 {%k1}
+; CHECK-NEXT:    vmovdqu8 %xmm1, (%rdi) {%k1}
+; CHECK-NEXT:    retq
+  %a = load <4 x i8>, ptr %p
+  %b = load <4 x i8>, ptr %q
+  %c = icmp ugt <4 x i8> %a, %b
+  %d = load <4 x i8>, ptr %r
+  %e = icmp ult <4 x i8> %a, %d
+  %m = and <4 x i1> %c, %e
+  call void @llvm.masked.store.v4i8.p0(<4 x i8> %d, ptr %p, <4 x i1> %m)
+  ret void
+}
+
+define void @store_xor_of_compares(ptr %p, ptr %q, ptr %r) {
+; CHECK-LABEL: store_xor_of_compares:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vmovd {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; CHECK-NEXT:    vmovd {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; CHECK-NEXT:    movw $15, %ax
+; CHECK-NEXT:    kmovd %eax, %k1
+; CHECK-NEXT:    vpcmpnleub %xmm1, %xmm0, %k0 {%k1}
+; CHECK-NEXT:    vmovd {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; CHECK-NEXT:    vpcmpltub %xmm1, %xmm0, %k1 {%k1}
+; CHECK-NEXT:    kxorw %k1, %k0, %k1
+; CHECK-NEXT:    vmovdqu8 %xmm1, (%rdi) {%k1}
+; CHECK-NEXT:    retq
+  %a = load <4 x i8>, ptr %p
+  %b = load <4 x i8>, ptr %q
+  %c = icmp ugt <4 x i8> %a, %b
+  %d = load <4 x i8>, ptr %r
+  %e = icmp ult <4 x i8> %a, %d
+  %m = xor <4 x i1> %c, %e
+  call void @llvm.masked.store.v4i8.p0(<4 x i8> %d, ptr %p, <4 x i1> %m)
+  ret void
+}
+
+define void @store_nested_compares(ptr %p, <4 x i8> %a, <4 x i8> %b, <4 x i8> %c) {
+; CHECK-LABEL: store_nested_compares:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movw $15, %ax
+; CHECK-NEXT:    kmovd %eax, %k1
+; CHECK-NEXT:    vpcmpnleub %xmm1, %xmm0, %k2 {%k1}
+; CHECK-NEXT:    vpcmpeqb %xmm2, %xmm1, %k0 {%k1}
+; CHECK-NEXT:    vpcmpltub %xmm2, %xmm0, %k1 {%k2}
+; CHECK-NEXT:    korw %k0, %k1, %k1
+; CHECK-NEXT:    vmovdqu8 %xmm0, (%rdi) {%k1}
+; CHECK-NEXT:    retq
+  %c1 = icmp ugt <4 x i8> %a, %b
+  %c2 = icmp ult <4 x i8> %a, %c
+  %c3 = icmp eq <4 x i8> %b, %c
+  %m1 = and <4 x i1> %c1, %c2
+  %m = or <4 x i1> %m1, %c3
+  call void @llvm.masked.store.v4i8.p0(<4 x i8> %a, ptr %p, <4 x i1> %m)
+  ret void
+}
+
+define void @store_compares_of_different_widths(ptr %p, <4 x i8> %a, <4 x i8> %b, <4 x i32> %c, <4 x i32> %d) {
+; CHECK-LABEL: store_compares_of_different_widths:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movw $15, %ax
+; CHECK-NEXT:    kmovd %eax, %k1
+; CHECK-NEXT:    vpcmpnleub %xmm1, %xmm0, %k0 {%k1}
+; CHECK-NEXT:    vpcmpltud %xmm3, %xmm2, %k1
+; CHECK-NEXT:    korw %k1, %k0, %k1
+; CHECK-NEXT:    vmovdqu8 %xmm0, (%rdi) {%k1}
+; CHECK-NEXT:    retq
+  %c1 = icmp ugt <4 x i8> %a, %b
+  %c2 = icmp ult <4 x i32> %c, %d
+  %m = or <4 x i1> %c1, %c2
+  call void @llvm.masked.store.v4i8.p0(<4 x i8> %a, ptr %p, <4 x i1> %m)
+  ret void
+}
+
+define void @store_or_of_compares_v2i32(ptr %p, <2 x i32> %a, <2 x i32> %b, <2 x i32> %c) {
+; CHECK-LABEL: store_or_of_compares_v2i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movb $3, %al
+; CHECK-NEXT:    kmovd %eax, %k1
+; CHECK-NEXT:    vpcmpnleud %xmm1, %xmm0, %k0 {%k1}
+; CHECK-NEXT:    vpcmpltud %xmm2, %xmm0, %k1 {%k1}
+; CHECK-NEXT:    korw %k1, %k0, %k1
+; CHECK-NEXT:    vmovdqu32 %xmm0, (%rdi) {%k1}
+; CHECK-NEXT:    retq
+  %c1 = icmp ugt <2 x i32> %a, %b
+  %c2 = icmp ult <2 x i32> %a, %c
+  %m = or <2 x i1> %c1, %c2
+  call void @llvm.masked.store.v2i32.p0(<2 x i32> %a, ptr %p, <2 x i1> %m)
+  ret void
+}
+
+define i8 @compressstore_or_of_compares_popcnt(ptr %p, <4 x i8> %a, <4 x i8> %b, <4 x i8> %c) {
+; CHECK-LABEL: compressstore_or_of_compares_popcnt:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movw $15, %ax
+; CHECK-NEXT:    kmovd %eax, %k1
+; CHECK-NEXT:    vpcmpnleub %xmm1, %xmm0, %k0 {%k1}
+; CHECK-NEXT:    vpcmpltub %xmm2, %xmm0, %k1 {%k1}
+; CHECK-NEXT:    korw %k1, %k0, %k1
+; CHECK-NEXT:    vpcompressb %xmm0, (%rdi) {%k1}
+; CHECK-NEXT:    kmovw %k1, %eax
+; CHECK-NEXT:    popcntl %eax, %eax
+; CHECK-NEXT:    # kill: def $al killed $al killed $eax
+; CHECK-NEXT:    retq
+  %c1 = icmp ugt <4 x i8> %a, %b
+  %c2 = icmp ult <4 x i8> %a, %c
+  %m = or <4 x i1> %c1, %c2
+  call void @llvm.masked.compressstore.v4i8(<4 x i8> %a, ptr %p, <4 x i1> %m)
+  %i = bitcast <4 x i1> %m to i4
+  %n = call i4 @llvm.ctpop.i4(i4 %i)
+  %r = zext i4 %n to i8
+  ret i8 %r
+}
+
+define <4 x i8> @load_store_shared_or_mask(ptr %p, ptr %q, <4 x i8> %a, <4 x i8> %b, <4 x i8> %c) {
+; CHECK-LABEL: load_store_shared_or_mask:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movw $15, %ax
+; CHECK-NEXT:    kmovd %eax, %k1
+; CHECK-NEXT:    vpcmpnleub %xmm1, %xmm0, %k0 {%k1}
+; CHECK-NEXT:    vpcmpltub %xmm2, %xmm0, %k1 {%k1}
+; CHECK-NEXT:    korw %k1, %k0, %k1
+; CHECK-NEXT:    vmovdqu8 (%rdi), %xmm0 {%k1}
+; CHECK-NEXT:    vmovdqu8 %xmm0, (%rsi) {%k1}
+; CHECK-NEXT:    retq
+  %c1 = icmp ugt <4 x i8> %a, %b
+  %c2 = icmp ult <4 x i8> %a, %c
+  %m = or <4 x i1> %c1, %c2
+  %v = call <4 x i8> @llvm.masked.load.v4i8.p0(ptr %p, <4 x i1> %m, <4 x i8> %a)
+  call void @llvm.masked.store.v4i8.p0(<4 x i8> %v, ptr %q, <4 x i1> %m)
+  ret <4 x i8> %v
+}
+
+; Not every part of the mask is a compare, so this stays as it was.
+define void @store_or_of_compare_and_argument(ptr %p, <4 x i8> %a, <4 x i8> %b, <4 x i1> %m2) {
+; CHECK-LABEL: store_or_of_compare_and_argument:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpslld $31, %xmm2, %xmm2
+; CHECK-NEXT:    vpmovd2m %xmm2, %k0
+; CHECK-NEXT:    vpcmpnleub %xmm1, %xmm0, %k1
+; CHECK-NEXT:    korw %k0, %k1, %k0
+; CHECK-NEXT:    kshiftlw $12, %k0, %k0
+; CHECK-NEXT:    kshiftrw $12, %k0, %k1
+; CHECK-NEXT:    vmovdqu8 %xmm0, (%rdi) {%k1}
+; CHECK-NEXT:    retq
+  %c = icmp ugt <4 x i8> %a, %b
+  %m = or <4 x i1> %c, %m2
+  call void @llvm.masked.store.v4i8.p0(<4 x i8> %a, ptr %p, <4 x i1> %m)
+  ret void
+}
+
+; But a single compare is enough for an AND.
+define void @store_and_of_compare_and_argument(ptr %p, <4 x i8> %a, <4 x i8> %b, <4 x i1> %m2) {
+; CHECK-LABEL: store_and_of_compare_and_argument:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpslld $31, %xmm2, %xmm2
+; CHECK-NEXT:    vpxor %xmm3, %xmm3, %xmm3
+; CHECK-NEXT:    vpcmpnleub %xmm1, %xmm0, %k1
+; CHECK-NEXT:    vpcmpgtd %xmm2, %xmm3, %k1 {%k1}
+; CHECK-NEXT:    vmovdqu8 %xmm0, (%rdi) {%k1}
+; CHECK-NEXT:    retq
+  %c = icmp ugt <4 x i8> %a, %b
+  %m = and <4 x i1> %c, %m2
+  call void @llvm.masked.store.v4i8.p0(<4 x i8> %a, ptr %p, <4 x i1> %m)
+  ret void
+}
