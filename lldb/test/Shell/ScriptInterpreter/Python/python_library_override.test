@@ -1,0 +1,7 @@
+# The variable only applies when LLDB loads Python at runtime.
+# REQUIRES: dynamic-scriptinterpreters
+
+# RUN: env LLDB_PYTHON_LIBRARY=%t.missing not %lldb -b -o 'script 1' 2>&1 \
+# RUN:   | FileCheck %s -DPATH=%t.missing
+
+# CHECK: Python scripting is unavailable: LLDB_PYTHON_LIBRARY: could not load '[[PATH]]'

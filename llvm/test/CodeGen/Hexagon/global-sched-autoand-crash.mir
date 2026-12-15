@@ -1,6 +1,6 @@
 # Should not crash with assertion `!NodePtr->isKnownSentinel()
 
-# RUN: llc -mtriple=hexagon -run-pass global-schedV2 %s -o /dev/null
+# RUN: llc -enable-global-sched=true -mtriple=hexagon -run-pass global-schedV2 %s -o /dev/null
 
 --- |
   define i1 @_ZNK12_GLOBAL__N_115ScatterTestBaseIliE6verifyEv(i1 %ret.040, i32 %0) {

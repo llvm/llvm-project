@@ -132,3 +132,14 @@ cir.func @multiply_elt_mismatch(%arg0: !cir.matrix<2 x 3 x !cir.float>, %arg1: !
   %0 = cir.matrix.multiply %arg0, %arg1 : (!cir.matrix<2 x 3 x !cir.float>, !cir.matrix<3 x 4 x !cir.double>) -> !cir.matrix<2 x 4 x !cir.float>
   cir.return
 }
+
+// -----
+
+!u32i = !cir.int<u, 32>
+!u64i = !cir.int<u, 64>
+
+cir.func @extract_row_col_type_mismatch(%mat: !cir.matrix<3 x 3 x !cir.float>, %r: !u32i, %c: !u64i) {
+  // expected-error@+1 {{'cir.matrix.extract' op failed to verify that all of {rowIdx, columnIdx} have same type}}
+  %row = cir.matrix.extract %mat[%r : !u32i] [%c : !u64i] : !cir.matrix<3 x 3 x !cir.float>
+  cir.return
+}

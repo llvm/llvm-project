@@ -43,6 +43,7 @@
 #include "llvm/Support/BlockFrequency.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/InstructionCost.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <cassert>
 #include <cstddef>
 #include <functional>
@@ -73,21 +74,6 @@ class LoopVectorizationCostModel;
 struct VPCostContext;
 
 using VPlanPtr = std::unique_ptr<VPlan>;
-
-/// \enum UncountableExitStyle
-/// Different methods of handling early exits.
-///
-enum class UncountableExitStyle {
-  /// No side effects to worry about, so we can process any uncountable exits
-  /// in the loop and branch either to the middle block if the trip count was
-  /// reached, or an early exitblock to determine which exit was taken.
-  ReadOnly,
-  /// All memory operations other than the load(s) required to determine whether
-  /// an uncountable exit occurre will be masked based on that condition. If an
-  /// uncountable exit is taken, then all lanes before the exiting lane will
-  /// complete, leaving just the final lane to execute in the scalar tail.
-  MaskedHandleExitInScalarLoop,
-};
 
 /// VPBlockBase is the building block of the Hierarchical Control-Flow Graph.
 /// A VPBlockBase can be either a VPBasicBlock or a VPRegionBlock.
@@ -981,12 +967,6 @@ public:
 
   LLVM_ABI_FOR_TEST FastMathFlags getFastMathFlagsOrNone() const;
 
-  /// Set the fast-math flags to \p FMFs.
-  void setFastMathFlags(FastMathFlags FMFs) {
-    assert(hasFastMathFlags() && "recipe doesn't have fast-math flags");
-    getFMFsRef() = FMFs;
-  }
-
   bool hasNoUnsignedWrap() const {
     switch (OpType) {
     case OperationType::OverflowingBinOp:
@@ -1182,7 +1162,7 @@ public:
   /// Adds metatadata that can be preserved from the original instruction
   /// \p I.
   VPIRMetadata(Instruction &I) {
-    getMetadataToPropagate(&I, Metadata);
+    getMetadataForVectorization(&I, Metadata);
     // Retain the branch weights of terminators. They are used to compute the
     // frequencies with which the blocks of the original loop execute. Also
     // retain !prof on selects.
@@ -1468,7 +1448,8 @@ private:
   /// An optional name that can be used for the generated IR instruction.
   std::string Name;
 
-  /// Whether this VPInstruction produces a single scalar value.
+  /// Whether this VPInstruction produces a single scalar value, using only the
+  /// first lane of its operands.
   const bool GeneratesSingleScalar;
 
   /// Returns true if we can generate a single scalar, either because the recipe
@@ -1607,7 +1588,8 @@ public:
   /// e.g. by performing a reduction or extracting a lane.
   bool isVectorToScalar() const;
 
-  /// Returns true if the recipe produces a single scalar value.
+  /// Returns true if the recipe produces a single scalar value, using only the
+  /// first lane of its operands.
   bool doesGenerateSingleScalar() const { return GeneratesSingleScalar; }
 
   /// Returns the symbolic name assigned to the VPInstruction.
@@ -1741,7 +1723,7 @@ protected:
 /// A recipe to wrap on original IR instruction not to be modified during
 /// execution, except for PHIs. PHIs are modeled via the VPIRPhi subclass.
 /// Expect PHIs, VPIRInstructions cannot have any operands.
-class VPIRInstruction : public VPRecipeBase {
+class LLVM_ABI_FOR_TEST VPIRInstruction : public VPRecipeBase {
   Instruction &I;
 
 protected:
@@ -1755,7 +1737,7 @@ public:
 
   /// Create a new VPIRPhi for \p \I, if it is a PHINode, otherwise create a
   /// VPIRInstruction.
-  LLVM_ABI_FOR_TEST static VPIRInstruction *create(Instruction &I);
+  static VPIRInstruction *create(Instruction &I);
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPIRInstructionSC)
 
@@ -1769,8 +1751,8 @@ public:
   void execute(VPTransformState &State) override;
 
   /// Return the cost of this VPIRInstruction.
-  LLVM_ABI_FOR_TEST InstructionCost
-  computeCost(ElementCount VF, VPCostContext &Ctx) const override;
+  InstructionCost computeCost(ElementCount VF,
+                              VPCostContext &Ctx) const override;
 
   Instruction &getInstruction() const { return I; }
 
@@ -2273,7 +2255,7 @@ public:
     if (UV) {
       setUnderlyingValue(UV);
       [[maybe_unused]] SmallVector<std::pair<unsigned, MDNode *>> Metadata;
-      getMetadataToPropagate(UV, Metadata);
+      getMetadataForVectorization(UV, Metadata);
       assert(Metadata.empty() && "unexpected metadata on GEP");
     }
   }
@@ -3081,6 +3063,12 @@ public:
     return Idx == 0 ? getOperand(0) : getOperand(Idx * 2 - isNormalized());
   }
 
+  /// Returns an iterator range over the incoming values.
+  auto incoming_values() const {
+    return map_range(index_range(0, getNumIncomingValues()),
+                     [this](size_t Idx) { return getIncomingValue(Idx); });
+  }
+
   /// Return mask number \p Idx.
   VPValue *getMask(unsigned Idx) const {
     assert((Idx > 0 || !isNormalized()) && "First index has no mask!");
@@ -3092,6 +3080,18 @@ public:
     assert((Idx > 0 || !isNormalized()) && "First index has no mask!");
     assert(V->getScalarType()->isIntegerTy(1) && "Mask must be an i1 (vector)");
     Idx == 0 ? setOperand(1, V) : setOperand(Idx * 2 + !isNormalized(), V);
+  }
+
+  /// Returns an iterator range over the masks.
+  auto masks() const {
+    return map_range(index_range(0, getNumIncomingValues()),
+                     [this](size_t Idx) { return getMask(Idx); });
+  }
+
+  /// Returns an iterator range over pairs of incoming values and corresponding
+  /// masks. Only works on non-normalized blends.
+  auto incoming_values_and_masks() const {
+    return zip_equal(incoming_values(), masks());
   }
 
   void execute(VPTransformState &State) override {
@@ -3824,6 +3824,9 @@ public:
     // TODO: Compute accurate cost after retiring the legacy cost model.
     return 0;
   }
+
+  /// Returns true if the recipe only uses scalars of operand \p Op.
+  bool usesScalars(const VPValue *Op) const override;
 
 protected:
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
@@ -5163,6 +5166,11 @@ public:
   }
 
   bool hasVF(ElementCount VF) const { return VFs.count(VF); }
+
+  /// Returns the number of original iterations the vector region processes per
+  /// unrolled part for \p VF.
+  ElementCount getEffectiveVF(ElementCount VF) const;
+
   bool hasScalableVF() const {
     return any_of(VFs, [](ElementCount VF) { return VF.isScalable(); });
   }

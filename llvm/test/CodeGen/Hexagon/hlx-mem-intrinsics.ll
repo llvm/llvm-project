@@ -1,5 +1,5 @@
 ; RUN: llc -march=hexagon -mcpu=hexagonv85 -mattr=+hlx -enable-global-sched=false < %s | FileCheck %s
-; RUN: llc -march=hexagon -mcpu=hexagonv85 -mattr=+hlx < %s | FileCheck %s --check-prefix=GS
+; RUN: llc -enable-global-sched=true -march=hexagon -mcpu=hexagonv85 -mattr=+hlx < %s | FileCheck %s --check-prefix=GS
 
 ; Verify that the HLX load/store memory intrinsics select through the
 ; LX_L16b_pseudo / LX_S16b_pseudo pseudos and are expanded (after

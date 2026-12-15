@@ -12,7 +12,7 @@ define void @vec_reduce_add_v32i8(ptr %src, ptr %dst) nounwind {
 ; LA32-NEXT:    xvhaddw.q.d $xr0, $xr0, $xr0
 ; LA32-NEXT:    xvpermi.d $xr1, $xr0, 2
 ; LA32-NEXT:    xvadd.d $xr0, $xr1, $xr0
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 0
+; LA32-NEXT:    movfr2gr.s $a0, $fa0
 ; LA32-NEXT:    st.b $a0, $a1, 0
 ; LA32-NEXT:    ret
 ;
@@ -25,7 +25,7 @@ define void @vec_reduce_add_v32i8(ptr %src, ptr %dst) nounwind {
 ; LA64-NEXT:    xvhaddw.q.d $xr0, $xr0, $xr0
 ; LA64-NEXT:    xvpermi.d $xr1, $xr0, 2
 ; LA64-NEXT:    xvadd.d $xr0, $xr1, $xr0
-; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 0
+; LA64-NEXT:    movfr2gr.d $a0, $fa0
 ; LA64-NEXT:    st.b $a0, $a1, 0
 ; LA64-NEXT:    ret
   %v = load <32 x i8>, ptr %src
@@ -43,7 +43,7 @@ define void @vec_reduce_add_v16i16(ptr %src, ptr %dst) nounwind {
 ; LA32-NEXT:    xvhaddw.q.d $xr0, $xr0, $xr0
 ; LA32-NEXT:    xvpermi.d $xr1, $xr0, 2
 ; LA32-NEXT:    xvadd.d $xr0, $xr1, $xr0
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 0
+; LA32-NEXT:    movfr2gr.s $a0, $fa0
 ; LA32-NEXT:    st.h $a0, $a1, 0
 ; LA32-NEXT:    ret
 ;
@@ -55,7 +55,7 @@ define void @vec_reduce_add_v16i16(ptr %src, ptr %dst) nounwind {
 ; LA64-NEXT:    xvhaddw.q.d $xr0, $xr0, $xr0
 ; LA64-NEXT:    xvpermi.d $xr1, $xr0, 2
 ; LA64-NEXT:    xvadd.d $xr0, $xr1, $xr0
-; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 0
+; LA64-NEXT:    movfr2gr.d $a0, $fa0
 ; LA64-NEXT:    st.h $a0, $a1, 0
 ; LA64-NEXT:    ret
   %v = load <16 x i16>, ptr %src
@@ -82,7 +82,7 @@ define void @vec_reduce_add_v8i32(ptr %src, ptr %dst) nounwind {
 ; LA64-NEXT:    xvhaddw.q.d $xr0, $xr0, $xr0
 ; LA64-NEXT:    xvpermi.d $xr1, $xr0, 2
 ; LA64-NEXT:    xvadd.d $xr0, $xr1, $xr0
-; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 0
+; LA64-NEXT:    movfr2gr.d $a0, $fa0
 ; LA64-NEXT:    st.w $a0, $a1, 0
 ; LA64-NEXT:    ret
   %v = load <8 x i32>, ptr %src
@@ -98,10 +98,10 @@ define void @vec_reduce_add_v4i64(ptr %src, ptr %dst) nounwind {
 ; LA32-NEXT:    xvpermi.q $xr1, $xr0, 1
 ; LA32-NEXT:    vadd.d $vr0, $vr0, $vr1
 ; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 3
-; LA32-NEXT:    vpickve2gr.w $a2, $vr0, 1
+; LA32-NEXT:    movfrh2gr.s $a2, $fa0
 ; LA32-NEXT:    add.w $a0, $a2, $a0
 ; LA32-NEXT:    vpickve2gr.w $a2, $vr0, 2
-; LA32-NEXT:    vpickve2gr.w $a3, $vr0, 0
+; LA32-NEXT:    movfr2gr.s $a3, $fa0
 ; LA32-NEXT:    add.w $a2, $a3, $a2
 ; LA32-NEXT:    sltu $a3, $a2, $a3
 ; LA32-NEXT:    add.w $a0, $a0, $a3

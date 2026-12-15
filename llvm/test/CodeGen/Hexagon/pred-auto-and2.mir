@@ -1,4 +1,4 @@
-# RUN: llc -march=hexagon -run-pass=global-schedV2 -verify-machineinstrs %s -o - | FileCheck %s
+# RUN: llc -enable-global-sched=true -march=hexagon -run-pass=global-schedV2 -verify-machineinstrs %s -o - | FileCheck %s
 
 # CHECK: renamable $p0 = C4_cmplte renamable $r0, killed renamable $r2
 # CHECK-NEXT: $p0 = C2_cmpeqi killed renamable $r0, 0

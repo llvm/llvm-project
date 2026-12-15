@@ -1,7 +1,7 @@
 # Reduced from a C function with debug info.
 # This test case verifies that instructions are not merged into debug instructions.
 
-# RUN: llc -march=hexagon -mcpu=hexagonv73 -run-pass=global-schedV2 -o - %s | FileCheck %s
+# RUN: llc -enable-global-sched=true -march=hexagon -mcpu=hexagonv73 -run-pass=global-schedV2 -o - %s | FileCheck %s
 
 # CHECK: bb.1.if.then:
 # CHECK: BUNDLE

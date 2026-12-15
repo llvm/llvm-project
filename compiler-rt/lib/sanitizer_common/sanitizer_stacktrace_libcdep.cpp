@@ -157,8 +157,9 @@ void BufferedStackTrace::Unwind(u32 max_depth, uptr pc, uptr bp, void *context,
     else
       UnwindSlow(pc, max_depth);
     // If there are too few frames, the program may be built with
-    // -fno-asynchronous-unwind-tables. Fall back to fast unwinder below.
-    if (size > 2 || size >= max_depth)
+    // -fno-asynchronous-unwind-tables. Fall back to fast unwinder below,
+    // unless it cannot work on this target.
+    if (size > 2 || size >= max_depth || !SANITIZER_CAN_FAST_UNWIND)
       return;
 #else
     UNREACHABLE("slow unwind requested but not available");
