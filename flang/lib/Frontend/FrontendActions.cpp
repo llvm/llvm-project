@@ -844,6 +844,11 @@ void CodeGenAction::generateLLVMIR() {
     return;
   }
 
+  // Use the input file as the module's source file name instead of the
+  // generic "FIRModule".
+  if (!getCurrentInput().isEmpty())
+    llvmModule->setSourceFileName(getCurrentFile());
+
   // Set PIC/PIE level LLVM module flags.
   if (opts.PICLevel > 0) {
     llvmModule->setPICLevel(static_cast<llvm::PICLevel::Level>(opts.PICLevel));
