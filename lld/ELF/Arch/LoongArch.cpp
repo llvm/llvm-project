@@ -37,13 +37,10 @@ public:
   RelExpr getRelExpr(RelType type, const Symbol &s,
                      const uint8_t *loc) const override;
   bool usesOnlyLowPageBits(RelType type) const override;
-  template <class RelTy>
-  void scanSectionImpl(InputSectionBase &, Relocs<RelTy>, unsigned shard);
+  void scanSectionImpl(InputSectionBase &, ArrayRef<ELF64LE::Rela>,
+                       unsigned shard);
   void scanSection(InputSectionBase &sec, unsigned shard) override {
-    if (ctx.arg.is64)
-      elf::scanSection1<ELF64LE>(*this, sec, shard);
-    else
-      elf::scanSection1<ELF32LE>(*this, sec, shard);
+    elf::scanSection1(*this, sec, shard);
   }
   void relocate(uint8_t *loc, const Relocation &rel,
                 uint64_t val) const override;
@@ -493,9 +490,8 @@ bool LoongArch::usesOnlyLowPageBits(RelType type) const {
   }
 }
 
-template <class RelTy>
-void LoongArch::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
-                                unsigned shard) {
+void LoongArch::scanSectionImpl(InputSectionBase &sec,
+                                ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
   for (auto it = rels.begin(); it != rels.end(); ++it) {
@@ -506,7 +502,7 @@ void LoongArch::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
     if (sym.isUndefined() && symIndex != 0 &&
         rs.maybeReportUndefined(cast<Undefined>(sym), offset))
       continue;
-    int64_t addend = rs.getAddend(*it, type);
+    int64_t addend = it->r_addend;
     RelExpr expr;
     // Relocation types that only need a RelExpr set `expr` and break out of
     // the switch to reach rs.process(). Types that need special handling

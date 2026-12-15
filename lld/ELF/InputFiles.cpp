@@ -983,6 +983,7 @@ void ObjFile<ELFT>::initializeSections(const llvm::object::ELFFile<ELFT> &obj) {
                        << ": multiple relocation sections to one section are "
                           "not supported";
       s->relSecIdx = i;
+      s->implicitAddends = sec.sh_type == SHT_REL;
 
       // Relocation sections are usually removed from the output, so return
       // `nullptr` for the normal case. However, if -r or --emit-relocs is
