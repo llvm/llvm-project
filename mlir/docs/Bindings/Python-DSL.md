@@ -1,4 +1,4 @@
-# MLIR DSL
+# MLIR Python DSL
 
 [TOC]
 
