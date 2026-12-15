@@ -66,7 +66,6 @@ libc_support_library(
         "//libc/hdr/types:size_t",
         "//libc/include:llvm_libc_types_size_t",
         "//libc/src/__support:common",
-        "//libc/src/__support:math_extras",
         "//libc/src/__support/CPP:algorithm",
         "//libc/src/__support/CPP:array",
         "//libc/src/__support/CPP:bit",

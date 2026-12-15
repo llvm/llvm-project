@@ -25,8 +25,7 @@
 #elif defined(LIBC_TARGET_ARCH_IS_ARM) && defined(LIBC_TARGET_CPU_HAS_MVE) &&  \
     LIBC_HAS_VECTOR_TYPE
 #include "src/string/memory_utils/generic/inline_memcmp.h"
-// An MVE vector has 16 bytes.
-#define LIBC_SRC_STRING_MEMORY_UTILS_MEMCMP inline_memcmp_clang_vector<16>
+#define LIBC_SRC_STRING_MEMORY_UTILS_MEMCMP inline_memcmp_clang_vector
 #elif defined(LIBC_TARGET_ARCH_IS_AARCH64)
 #include "src/string/memory_utils/aarch64/inline_memcmp.h"
 #define LIBC_SRC_STRING_MEMORY_UTILS_MEMCMP inline_memcmp_aarch64_dispatch

@@ -47,7 +47,6 @@ add_header_library(
     libc.src.__support.macros.properties.architectures
     libc.src.__support.macros.properties.compiler
     libc.src.__support.macros.properties.cpu_features
-    libc.src.__support.math_extras
 )
 
 add_header_library(
