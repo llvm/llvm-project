@@ -8,10 +8,6 @@ define hidden <4 x i32> @i8_narrow_i8(<4 x i32> noundef %0, <4 x i32> noundef %1
 ; CHECK:         .functype i8_narrow_i8 (v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 0
-; CHECK-NEXT:    i16x8.extend_low_i8x16_s
-; CHECK-NEXT:    local.get 0
-; CHECK-NEXT:    i16x8.extend_high_i8x16_s
-; CHECK-NEXT:    i8x16.narrow_i16x8_s
 ; CHECK-NEXT:    # fallthrough-return
   %3 = bitcast <4 x i32> %0 to <16 x i8>
   %4 = shufflevector <16 x i8> %3, <16 x i8> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
@@ -28,10 +24,6 @@ define hidden <4 x i32> @i16_narrow_i16(<4 x i32> noundef %0, <4 x i32> noundef 
 ; CHECK:         .functype i16_narrow_i16 (v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 0
-; CHECK-NEXT:    i32x4.extend_low_i16x8_s
-; CHECK-NEXT:    local.get 0
-; CHECK-NEXT:    i32x4.extend_high_i16x8_s
-; CHECK-NEXT:    i16x8.narrow_i32x4_s
 ; CHECK-NEXT:    # fallthrough-return
   %3 = bitcast <4 x i32> %0 to <8 x i16>
   %4 = shufflevector <8 x i16> %3, <8 x i16> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
@@ -128,10 +120,6 @@ define hidden <4 x i32> @u8_narrow_u8(<4 x i32> noundef %0, <4 x i32> noundef %1
 ; CHECK:         .functype u8_narrow_u8 (v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 0
-; CHECK-NEXT:    i16x8.extend_low_i8x16_u
-; CHECK-NEXT:    local.get 0
-; CHECK-NEXT:    i16x8.extend_high_i8x16_u
-; CHECK-NEXT:    i8x16.narrow_i16x8_u
 ; CHECK-NEXT:    # fallthrough-return
   %3 = bitcast <4 x i32> %0 to <16 x i8>
   %4 = shufflevector <16 x i8> %3, <16 x i8> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
@@ -148,10 +136,6 @@ define hidden <4 x i32> @u16_narrow_u16(<4 x i32> noundef %0, <4 x i32> noundef 
 ; CHECK:         .functype u16_narrow_u16 (v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 0
-; CHECK-NEXT:    i32x4.extend_low_i16x8_u
-; CHECK-NEXT:    local.get 0
-; CHECK-NEXT:    i32x4.extend_high_i16x8_u
-; CHECK-NEXT:    i16x8.narrow_i32x4_u
 ; CHECK-NEXT:    # fallthrough-return
   %3 = bitcast <4 x i32> %0 to <8 x i16>
   %4 = shufflevector <8 x i16> %3, <8 x i16> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>

@@ -1204,12 +1204,6 @@ unsigned WebAssemblyTargetLowering::ComputeNumSignBitsForTargetNode(
   switch (Op.getOpcode()) {
   default:
     break;
-  case WebAssemblyISD::EXTEND_LOW_U:
-  case WebAssemblyISD::EXTEND_HIGH_U: {
-    // We know the high half, of each destination vector element, will be sign.
-    SDValue SrcOp = Op.getOperand(0);
-    return SrcOp.getSimpleValueType().getScalarSizeInBits();
-  }
   case WebAssemblyISD::EXTEND_LOW_S:
   case WebAssemblyISD::EXTEND_HIGH_S: {
     SDValue SrcOp = Op.getOperand(0);
@@ -1224,19 +1218,6 @@ unsigned WebAssemblyTargetLowering::ComputeNumSignBitsForTargetNode(
         DAG.ComputeNumSignBits(SrcOp, SrcDemandedElts, Depth + 1);
     return std::min(DstBits, DstBits - SrcBits + InputSignBits);
   }
-  case WebAssemblyISD::VEC_SHR_S:
-  case WebAssemblyISD::VEC_SHR_U:
-    if (auto *Shift = dyn_cast<ConstantSDNode>(Op.getOperand(1))) {
-      unsigned BitWidth = Op.getScalarValueSizeInBits();
-      unsigned ShiftVal = Shift->getZExtValue() % BitWidth;
-      if (Op.getOpcode() == WebAssemblyISD::VEC_SHR_U)
-        return std::max(1u, ShiftVal);
-
-      unsigned InputSignBits =
-          DAG.ComputeNumSignBits(Op.getOperand(0), DemandedElts, Depth + 1);
-      return std::min(BitWidth, InputSignBits + ShiftVal);
-    }
-    break;
   }
   return 1;
 }
@@ -2337,6 +2318,12 @@ SDValue WebAssemblyTargetLowering::LowerIntrinsic(SDValue Op,
     assert(Op.getOpcode() == ISD::INTRINSIC_WO_CHAIN &&
            "Unexpected chain on narrow intrinsic");
     return DAG.getNode(WebAssemblyISD::NARROW_S, DL, Op.getValueType(),
+                       Op.getOperand(1), Op.getOperand(2));
+
+  case Intrinsic::wasm_narrow_unsigned:
+    assert(Op.getOpcode() == ISD::INTRINSIC_WO_CHAIN &&
+           "Unexpected chain on narrow intrinsic");
+    return DAG.getNode(WebAssemblyISD::NARROW_U, DL, Op.getValueType(),
                        Op.getOperand(1), Op.getOperand(2));
 
   case Intrinsic::wasm_lsda: {
@@ -4246,11 +4233,99 @@ static SDValue performMinMaxF128Combine(SDNode *N, SelectionDAG &DAG) {
   }
 }
 
-static SDValue performNarrowCombine(SDNode *N) {
-  if (N->getOperand(0).getOpcode() == WebAssemblyISD::EXTEND_LOW_U &&
-      N->getOperand(1).getOpcode() == WebAssemblyISD::EXTEND_HIGH_U &&
-      N->getOperand(0)->getOperand(0) == N->getOperand(1)->getOperand(0))
-    return N->getOperand(0)->getOperand(0);
+// A signed narrow also absorbs looser clamps. Exact is needed when converting
+// a masked unsigned narrow to a signed narrow, which requires exact bounds.
+static SDValue stripRedundantNarrowClamp(SDValue V, unsigned ResultBits,
+                                         bool Exact = false) {
+  if (V.getOpcode() != ISD::SMIN && V.getOpcode() != ISD::SMAX)
+    return SDValue();
+
+  APInt C;
+  if (!ISD::isConstantSplatVector(V.getOperand(1), C))
+    return SDValue();
+
+  const int64_t Min = -(int64_t(1) << (ResultBits - 1));
+  const int64_t Max = (int64_t(1) << (ResultBits - 1)) - 1;
+  int64_t Value = C.getSExtValue();
+  bool Upper = V.getOpcode() == ISD::SMIN;
+  int64_t Bound = Upper ? Max : Min;
+  if (Exact ? Value != Bound : (Upper ? Value < Bound : Value > Bound))
+    return SDValue();
+
+  return V.getOperand(0);
+}
+
+// Signed saturation followed by a masked truncation is equivalent to a signed
+// narrow, even though the truncation is represented by NARROW_U in the DAG.
+static SDValue matchSignedSaturatingTruncate(SDValue V, unsigned ResultBits) {
+  if (V.getOpcode() != ISD::AND)
+    return SDValue();
+
+  APInt Mask;
+  if (!ISD::isConstantSplatVector(V.getOperand(1), Mask) ||
+      Mask != APInt::getLowBitsSet(Mask.getBitWidth(), ResultBits))
+    return SDValue();
+
+  SDValue Outer = V.getOperand(0);
+  SDValue Inner = stripRedundantNarrowClamp(Outer, ResultBits, true);
+  if (!Inner || Inner.getOpcode() !=
+                    (Outer.getOpcode() == ISD::SMIN ? ISD::SMAX : ISD::SMIN))
+    return SDValue();
+
+  return stripRedundantNarrowClamp(Inner, ResultBits, true);
+}
+
+static SDValue performNarrowCombine(SDNode *N, SelectionDAG &DAG) {
+  switch (N->getOpcode()) {
+  default:
+    llvm_unreachable("expected narrow_s or narrow_u");
+  case WebAssemblyISD::NARROW_U: {
+    if (N->getOperand(0).getOpcode() == WebAssemblyISD::EXTEND_LOW_U &&
+        N->getOperand(1).getOpcode() == WebAssemblyISD::EXTEND_HIGH_U &&
+        N->getOperand(0)->getOperand(0) == N->getOperand(1)->getOperand(0))
+      return N->getOperand(0)->getOperand(0);
+
+    unsigned ResultBits = N->getValueType(0).getScalarSizeInBits();
+    SDValue Lo = matchSignedSaturatingTruncate(N->getOperand(0), ResultBits);
+    SDValue Hi = matchSignedSaturatingTruncate(N->getOperand(1), ResultBits);
+    if (Lo && Hi)
+      return DAG.getNode(WebAssemblyISD::NARROW_S, SDLoc(N), N->getValueType(0),
+                         Lo, Hi);
+    break;
+  }
+  case WebAssemblyISD::NARROW_S: {
+    if (N->getOperand(0).getOpcode() == WebAssemblyISD::EXTEND_LOW_S &&
+        N->getOperand(1).getOpcode() == WebAssemblyISD::EXTEND_HIGH_S &&
+        N->getOperand(0)->getOperand(0) == N->getOperand(1)->getOperand(0))
+      return N->getOperand(0)->getOperand(0);
+
+    unsigned ResultBits = N->getValueType(0).getScalarSizeInBits();
+    SDValue Ops[2] = {N->getOperand(0), N->getOperand(1)};
+    for (SDValue &Op : Ops) {
+      SDValue OriginalOp = Op;
+      if (SDValue Stripped = stripRedundantNarrowClamp(Op, ResultBits))
+        Op = Stripped;
+      // Only an i16-to-i8 narrow can absorb clamps before an inner
+      // i32-to-i16 signed narrow.
+      if (ResultBits != 8 || Op.getOpcode() != WebAssemblyISD::NARROW_S)
+        continue;
+      // Avoid duplicating the inner narrow if it or a stripped outer clamp
+      // has another user.
+      if (!Op.hasOneUse() || (Op != OriginalOp && !OriginalOp.hasOneUse()))
+        continue;
+      SDValue InnerLo = stripRedundantNarrowClamp(Op.getOperand(0), 8);
+      SDValue InnerHi = stripRedundantNarrowClamp(Op.getOperand(1), 8);
+      if (InnerLo || InnerHi)
+        Op = DAG.getNode(WebAssemblyISD::NARROW_S, SDLoc(Op), Op.getValueType(),
+                         InnerLo ? InnerLo : Op.getOperand(0),
+                         InnerHi ? InnerHi : Op.getOperand(1));
+    }
+    if (Ops[0] != N->getOperand(0) || Ops[1] != N->getOperand(1))
+      return DAG.getNode(WebAssemblyISD::NARROW_S, SDLoc(N), N->getValueType(0),
+                         Ops);
+    break;
+  }
+  }
   return SDValue();
 }
 
@@ -4300,6 +4375,7 @@ WebAssemblyTargetLowering::PerformDAGCombine(SDNode *N,
   case ISD::FMAXIMUMNUM:
     return performMinMaxF128Combine(N, DCI.DAG);
   case WebAssemblyISD::NARROW_U:
-    return performNarrowCombine(N);
+  case WebAssemblyISD::NARROW_S:
+    return performNarrowCombine(N, DCI.DAG);
   }
 }
