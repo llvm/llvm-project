@@ -3461,6 +3461,10 @@ void SITargetLowering::allocateFrameRegs(MachineFunction &MF,
          "inputs can't cover all the SGPRs");
   Info.setStackPtrOffsetReg(*It);
   Info.setFrameOffsetReg(*std::next(It));
+  assert((AMDGPU::isShader(MF.getFunction().getCallingConv()) ||
+          (Info.getStackPtrOffsetReg() == AMDGPU::SGPR32 &&
+           Info.getFrameOffsetReg() == AMDGPU::SGPR33)) &&
+         "only shaders can relocate SP/FP");
 }
 
 static void reservePrivateMemoryRegs(const TargetMachine &TM,
