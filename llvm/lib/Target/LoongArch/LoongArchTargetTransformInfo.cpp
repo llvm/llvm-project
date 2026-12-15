@@ -150,12 +150,17 @@ LoongArchTTIImpl::enableMemCmpExpansion(bool OptSize, bool IsZeroCmp) const {
   Options.NumLoadsPerBlock = IsZeroCmp ? Options.MaxNumLoads : 1;
   Options.AllowOverlappingLoads = true;
 
-  // TODO: Support for vectors.
+  if (IsZeroCmp && ST->hasExtLSX()) {
+    if (ST->hasExtLASX())
+      Options.LoadSizes.push_back(32);
+    Options.LoadSizes.push_back(16);
+  }
+
   if (ST->is64Bit()) {
-    Options.LoadSizes = {8, 4, 2, 1};
+    Options.LoadSizes.append({8, 4, 2, 1});
     Options.AllowedTailExpansions = {3, 5, 6};
   } else {
-    Options.LoadSizes = {4, 2, 1};
+    Options.LoadSizes.append({4, 2, 1});
     Options.AllowedTailExpansions = {3};
   }
 
@@ -573,4 +578,22 @@ InstructionCost LoongArchTTIImpl::getPartialReductionCost(
   return BaseT::getPartialReductionCost(Opcode, InputTypeA, InputTypeB,
                                         AccumType, VF, OpAExtend, OpBExtend,
                                         BinOp, CostKind, FMF);
+}
+
+bool LoongArchTTIImpl::shouldTreatInstructionLikeSelect(
+    const Instruction *I) const {
+  if (ST->getCLOpts().or_like_select) {
+    // For the binary operators (e.g. or) we need to be more careful than
+    // selects, here we only transform them if they are already at a natural
+    // break point in the code - the end of a block with an unconditional
+    // terminator.
+    if (I->getOpcode() == Instruction::Or &&
+        isa<UncondBrInst>(I->getNextNode()))
+      return true;
+
+    if (I->getOpcode() == Instruction::Add ||
+        I->getOpcode() == Instruction::Sub)
+      return true;
+  }
+  return BaseT::shouldTreatInstructionLikeSelect(I);
 }

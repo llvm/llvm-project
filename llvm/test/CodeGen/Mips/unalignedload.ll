@@ -225,7 +225,6 @@ define void @bar2() nounwind {
 ; MIPS1-PSX-NEXT:    lw $1, %got(s4)($gp)
 ; MIPS1-PSX-NEXT:    nop
 ; MIPS1-PSX-NEXT:    lwl $4, 3($1)
-; MIPS1-PSX-NEXT:    nop
 ; MIPS1-PSX-NEXT:    lwr $4, 0($1)
 ; MIPS1-PSX-NEXT:    lbu $2, 4($1)
 ; MIPS1-PSX-NEXT:    lbu $3, 5($1)
