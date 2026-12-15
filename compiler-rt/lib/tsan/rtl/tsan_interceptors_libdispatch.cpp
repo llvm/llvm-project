@@ -467,16 +467,13 @@ TSAN_INTERCEPTOR(void, dispatch_block_notify, dispatch_block_t block,
   if (!block || !q || !notification_block)
     return REAL(dispatch_block_notify)(block, q, notification_block);
 
-  // Store as `void *` so `block` is released before `notification_block()`
-  // rather than held until `heap_block` is disposed.
+  // We capture `block` directly, so that it stays alive until the `Acquire`
   SCOPED_TSAN_INTERCEPTOR_USER_CALLBACK_START();
-  void* sync_block = (void*)Block_copy(block);
   dispatch_block_t heap_block = Block_copy(^(void) {
     {
       SCOPED_INTERCEPTOR_RAW(dispatch_block_notify_callback);
-      Acquire(thr, pc, (uptr)sync_block);
+      Acquire(thr, pc, (uptr)block);
     }
-    Block_release((dispatch_block_t)sync_block);
     notification_block();
   });
   SCOPED_TSAN_INTERCEPTOR_USER_CALLBACK_END();
