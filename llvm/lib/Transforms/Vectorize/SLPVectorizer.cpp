@@ -2317,13 +2317,14 @@ public:
   }
 
   /// Check if the value is vectorized in the tree.
-  bool isVectorized(const Value *V) const {
+  bool isVectorized(const Value *V, ArrayRef<unsigned> ErasedNodes = {}) const {
     assert(V && "V cannot be nullptr.");
     if (isReassocScalarVectorized(V))
       return true;
     return any_of(getTreeEntries(V), [&](const TreeEntry *E) {
       return !Shared.DeletedNodes.contains(E) &&
-             !Shared.TransformedToGatherNodes.contains(E);
+             !Shared.TransformedToGatherNodes.contains(E) &&
+             !is_contained(ErasedNodes, E->Idx);
     });
   }
 
@@ -2498,8 +2499,11 @@ private:
   /// loop header PHIs that are affine recurrences differing only by constants,
   /// and either the PHIs or their backedge values are vectorized. Both hide
   /// the recurrences from SCEV, so LSR can no longer rewrite them in terms of
-  /// a single induction variable.
-  InstructionCost getLostLSRBenefit(const TreeEntry &TE) const;
+  /// a single induction variable. When \p ErasedNodes is non-empty, \p TE is
+  /// evaluated as a gather and entries in \p ErasedNodes are treated as no
+  /// longer vectorized.
+  InstructionCost getLostLSRBenefit(const TreeEntry &TE,
+                                    ArrayRef<unsigned> ErasedNodes = {}) const;
 
   /// Checks if \p I is not deleted, not part of the tree and not used by the
   /// ignored users of the tree. A copyable lane is also the operand of its
@@ -17769,7 +17773,9 @@ BoUpSLP::getGatherNodeCost(const TreeEntry *E, Type *ScalarTy,
   return Cost;
 }
 
-InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE) const {
+InstructionCost
+BoUpSLP::getLostLSRBenefit(const TreeEntry &TE,
+                           ArrayRef<unsigned> ErasedNodes) const {
   if (!TE.hasState() || TE.getOpcode() != Instruction::PHI ||
       TE.getMainOp()->getNumOperands() > MaxPHINumOperands)
     return InstructionCost::getInvalid();
@@ -17784,9 +17790,10 @@ InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE) const {
   // A PHI node turned into a gather still loses the benefit, if its backedge
   // values are vectorized and become extracts. If the PHIs are vectorized in
   // another node, the benefit is accounted there.
-  if (TE.isGather() || Shared.TransformedToGatherNodes.contains(&TE)) {
+  if (TE.isGather() || Shared.TransformedToGatherNodes.contains(&TE) ||
+      !ErasedNodes.empty()) {
     auto IsVectorized = [&](Value *V) {
-      return isa<Instruction>(V) && isVectorized(V);
+      return isa<Instruction>(V) && isVectorized(V, ErasedNodes);
     };
     if (any_of(make_isa_range<Instruction>(TE.Scalars), IsVectorized) ||
         none_of(make_isa_range<PHINode>(TE.Scalars), [&](PHINode *PN) {
@@ -21397,6 +21404,9 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     // The fmuls, priced as fused into their vectorized fadd/fsub users, stay
     // scalar and unfused in the gathered form.
     GatherCost += getUnfusedFMulsPenalty(*TE);
+    if (InstructionCost LSRBenefit = getLostLSRBenefit(*TE, Nodes);
+        LSRBenefit.isValid())
+      GatherCost += LSRBenefit;
     GatherCost *= Scale;
     // Erase subtree if it is non-profitable.
     // Skip, if the struct call in the subtree is still reused by the
