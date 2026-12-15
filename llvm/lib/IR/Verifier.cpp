@@ -4418,6 +4418,8 @@ void Verifier::visitCallBase(CallBase &Call) {
       // If the imm-arg is an integer and also has a range attached,
       // check if the given value is within the range.
       if (Call.paramHasAttr(i, Attribute::Range)) {
+        Check(!Attrs.hasParamAttr(i, Attribute::Range),
+              "range for immarg cannot be specified at call-site", Call);
         if (auto *CI = dyn_cast<ConstantInt>(ArgVal)) {
           const ConstantRange &CR =
               Call.getParamAttr(i, Attribute::Range).getValueAsConstantRange();
@@ -7559,28 +7561,13 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
 
     Check(Call.paramHasAttr(0, Attribute::ElementType),
           "Intrinsic first parameter is missing an ElementType attribute",
-          &Call);
+          &Call, Call.getOperand(0));
 
     Type *T = Call.getParamAttr(0, Attribute::ElementType).getValueAsType();
     for (unsigned I = 1; I < Call.arg_size(); ++I) {
       Value *Index = Call.getOperand(I);
-      auto *CI = dyn_cast<ConstantInt>(Index);
-      Check(Index->getType()->isIntegerTy(),
-            "Index operand type must be an integer", &Call);
-
-      if (auto *AT = dyn_cast<ArrayType>(T)) {
-        T = AT->getElementType();
-      } else if (auto *ST = dyn_cast<StructType>(T)) {
-        Check(CI, "Indexing into a struct requires a constant int", &Call);
-        Check(CI->getZExtValue() < ST->getNumElements(),
-              "Indexing in a struct should be inbounds", &Call);
-        T = ST->getElementType(CI->getZExtValue());
-      } else if (auto *VT = dyn_cast<VectorType>(T)) {
-        T = VT->getElementType();
-      } else {
-        CheckFailed("Reached a non-composite type with more indices to process",
-                    &Call);
-      }
+      T = StructuredGEPInst::getTypeAtIndex(T, Index);
+      Check(T, "Invalid index for structured gep", &Call, Index);
     }
     break;
   }

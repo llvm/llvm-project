@@ -537,6 +537,7 @@ int64_t MIPS<ELFT>::getImplicitAddend(const uint8_t *buf, RelType type) const {
   case R_MIPS_NONE:
   case R_MIPS_JUMP_SLOT:
   case R_MIPS_JALR:
+  case R_MICROMIPS_JALR:
     // These relocations are defined as not having an implicit addend.
     return 0;
   default:
