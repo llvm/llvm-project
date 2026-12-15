@@ -61,6 +61,19 @@ multiclass X86SchedWritePair<SchedRead ReadAfter = ReadAfterLd> {
   }
 }
 
+// Multiclass that produces a linked pair of SchedWrites, each falling back to
+// the matching SchedWrite of another pair.
+multiclass X86SchedWritePairFallback<X86FoldableSchedWrite Fallback,
+                                     SchedRead ReadAfter = ReadAfterLd> {
+  // Register-Memory operation.
+  def Ld : SchedWriteFallback<Fallback.Folded>;
+  // Register-Register operation.
+  def NAME : X86FoldableSchedWrite, SchedWriteFallback<Fallback> {
+    let Folded = !cast<SchedWrite>(NAME#"Ld");
+    let ReadAfterFold = ReadAfter;
+  }
+}
+
 // Helpers to mark SchedWrites as unsupported.
 multiclass X86WriteResUnsupported<SchedWrite SchedRW> {
   let Unsupported = 1 in {
@@ -392,9 +405,16 @@ defm WriteVarShuffle  : X86SchedWritePair<ReadAfterVecLd>;  // Vector variable s
 defm WriteVarShuffleX : X86SchedWritePair<ReadAfterVecXLd>; // Vector variable shuffles (XMM).
 defm WriteVarShuffleY : X86SchedWritePair<ReadAfterVecYLd>; // Vector variable shuffles (YMM).
 defm WriteVarShuffleZ : X86SchedWritePair<ReadAfterVecYLd>; // Vector variable shuffles (ZMM).
-defm WriteBlend  : X86SchedWritePair<ReadAfterVecXLd>; // Vector blends.
-defm WriteBlendY : X86SchedWritePair<ReadAfterVecYLd>; // Vector blends (YMM).
-defm WriteBlendZ : X86SchedWritePair<ReadAfterVecYLd>; // Vector blends (ZMM).
+defm WritePack  : X86SchedWritePair<ReadAfterVecXLd>; // Vector packs.
+defm WritePackX : X86SchedWritePair<ReadAfterVecYLd>; // Vector packs (XMM).
+defm WritePackY : X86SchedWritePair<ReadAfterVecYLd>; // Vector packs (YMM).
+defm WritePackZ : X86SchedWritePair<ReadAfterVecYLd>; // Vector packs (ZMM).
+defm WritePBLENDX : X86SchedWritePairFallback<WriteShuffleX, ReadAfterVecXLd>; // Vector blends (XMM).
+defm WritePBLENDY : X86SchedWritePairFallback<WriteShuffleY, ReadAfterVecYLd>; // Vector blends (YMM).
+defm WritePBLENDDX : X86SchedWritePairFallback<WritePBLENDX, ReadAfterVecXLd>; // Vector PBLENDD (XMM).
+defm WritePBLENDDY : X86SchedWritePairFallback<WritePBLENDY, ReadAfterVecYLd>; // Vector PBLENDD (YMM).
+defm WritePBLENDWX : X86SchedWritePairFallback<WritePBLENDX, ReadAfterVecXLd>; // Vector PBLENDW (XMM).
+defm WritePBLENDWY : X86SchedWritePairFallback<WritePBLENDY, ReadAfterVecYLd>; // Vector PBLENDW (YMM).
 defm WriteVarBlend  : X86SchedWritePair<ReadAfterVecXLd>; // Vector variable blends.
 defm WriteVarBlendY : X86SchedWritePair<ReadAfterVecYLd>; // Vector variable blends (YMM).
 defm WriteVarBlendZ : X86SchedWritePair<ReadAfterVecYLd>; // Vector variable blends (ZMM).
@@ -690,8 +710,12 @@ def SchedWriteShuffle
 def SchedWriteVarShuffle
  : X86SchedWriteWidths<WriteVarShuffle, WriteVarShuffleX,
                        WriteVarShuffleY, WriteVarShuffleZ>;
-def SchedWriteBlend
- : X86SchedWriteWidths<WriteBlend, WriteBlend, WriteBlendY, WriteBlendZ>;
+def SchedWritePack
+ : X86SchedWriteWidths<WritePack, WritePackX, WritePackY, WritePackZ>;
+def SchedWritePBLENDD
+ : X86SchedWriteWidths<WritePBLENDDX, WritePBLENDDX, WritePBLENDDY, WritePBLENDDY>;
+def SchedWritePBLENDW
+ : X86SchedWriteWidths<WritePBLENDWX, WritePBLENDWX, WritePBLENDWY, WritePBLENDWY>;
 def SchedWriteVarBlend
  : X86SchedWriteWidths<WriteVarBlend, WriteVarBlend,
                        WriteVarBlendY, WriteVarBlendZ>;

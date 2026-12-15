@@ -15,9 +15,7 @@
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
 #include "mlir/Dialect/LLVMIR/LLVMAttrs.h"
 #include "mlir/Dialect/LLVMIR/NVVMRequiresSMTraits.h"
-#include "mlir/IR/DialectImplementation.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/ADT/TypeSwitch.h"
 #include <optional>
 
 using namespace mlir;
@@ -124,24 +122,16 @@ LogicalResult NVVMTargetAttr::verifyTarget(Operation *gpuModule) {
                      "NVVM target attribute must be attached to a GPU module");
   }
 
-  std::optional<unsigned> targetFullSmVersion =
-      NVVMCheckSMVersion::getTargetFullSmVersionFromStr(getChip());
-  if (!targetFullSmVersion)
+  llvm::NVPTX::GPUKind targetArch = parseTargetArch(getChip());
+  if (targetArch == llvm::NVPTX::GK_NONE)
     return emitError(gpuModule->getLoc())
            << "invalid NVVM target chip \"" << getChip()
-           << "\", expected sm_<version>[a|f]";
-
-  if (!NVVMCheckSMVersion::isMinimumSMVersion(*targetFullSmVersion)) {
-    return emitError(gpuModule->getLoc(),
-                     "Minimum NVVM target SM version is sm_20");
-  }
+           << "\", expected a known sm_<version>[a|f] architecture";
 
   if (gpuModuleOp
           ->walk([&](Operation *op) {
             if (auto reqOp = llvm::dyn_cast<NVVM::RequiresSMInterface>(op)) {
-              const NVVMCheckSMVersion requirement =
-                  reqOp.getRequiredMinSMVersion();
-              if (!requirement.isCompatibleWith(*targetFullSmVersion)) {
+              if (!reqOp.getSupportedArchs().test(targetArch)) {
                 op->emitOpError() << "is not supported on " << getChip();
                 return WalkResult::interrupt();
               }
@@ -156,14 +146,3 @@ LogicalResult NVVMTargetAttr::verifyTarget(Operation *gpuModule) {
 
 #define GET_ATTRDEF_CLASSES
 #include "mlir/Dialect/LLVMIR/NVVMOpsAttributes.cpp.inc"
-
-//===----------------------------------------------------------------------===//
-// NVVMDialect attribute registration
-//===----------------------------------------------------------------------===//
-
-void NVVMDialect::registerAttributes() {
-  addAttributes<
-#define GET_ATTRDEF_LIST
-#include "mlir/Dialect/LLVMIR/NVVMOpsAttributes.cpp.inc"
-      >();
-}

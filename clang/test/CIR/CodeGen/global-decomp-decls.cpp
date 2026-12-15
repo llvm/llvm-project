@@ -31,7 +31,7 @@ auto [t1, t2, t3] = t;
 const auto & [t11, t12, t13] = getT<Type>();
 
 // CIR: cir.global external @_ZDC3t113t123t13E = #cir.ptr<null> : !cir.ptr<!rec_Type>
-// CIR: cir.func internal private @__cxx_global_var_init{{.*}}() {
+// CIR: cir.func internal private @__cxx_global_var_init{{.*}}(){{.*}} {
 // CIR:   %[[COERCE:.*]] = cir.alloca "coerce" {{.*}} : !cir.ptr<!rec_anon_struct>
 // CIR:   %[[SB:.*]] = cir.get_global @_ZDC3t113t123t13E : !cir.ptr<!cir.ptr<!rec_Type>>
 // CIR:   %[[SB_REF:.*]] = cir.get_global @_ZGRDC3t113t123t13E_ : !cir.ptr<!rec_Type>
@@ -53,7 +53,7 @@ DtorType dt;
 auto [dt1, dt2, dt3] = dt;
 
 // CIR: cir.global external @_ZDC3dt13dt23dt3E = #cir.zero : !rec_DtorType
-// CIR: cir.func internal private @__cxx_global_var_init{{.*}}() {
+// CIR: cir.func internal private @__cxx_global_var_init{{.*}}(){{.*}} {
 // CIR:   %[[SB:.*]] = cir.get_global @_ZDC3dt13dt23dt3E : !cir.ptr<!rec_DtorType>
 // CIR:   %[[DT:.*]] = cir.get_global @dt : !cir.ptr<!rec_DtorType>
 // CIR:   cir.copy %[[DT]] align(4) to %[[SB]] align(4) : !cir.ptr<!rec_DtorType>
@@ -98,11 +98,11 @@ extern "C" int use() {
   // CIR:  cir.get_member %[[LOAD_GLOB]][2] {name = "c"} : !cir.ptr<!rec_Type> -> !cir.ptr<!s32i>
 
   // LLVM: %[[LOAD_REF:.*]] = load ptr, ptr @_ZDC3t113t123t13E, align 8
-  // LLVM: getelementptr {{.*}}%struct.Type, ptr %[[LOAD_REF]], i32 0, i32 0
+  // LLVM: getelementptr {{.*}}i8, ptr %[[LOAD_REF]], i64 0
   // LLVM: %[[LOAD_REF:.*]] = load ptr, ptr @_ZDC3t113t123t13E, align 8
-  // LLVM: getelementptr {{.*}}%struct.Type, ptr %[[LOAD_REF]], i32 0, i32 1
+  // LLVM: getelementptr {{.*}}i8, ptr %[[LOAD_REF]], i64 4
   // LLVM: %[[LOAD_REF:.*]] = load ptr, ptr @_ZDC3t113t123t13E, align 8
-  // LLVM: etelementptr {{.*}}%struct.Type, ptr %[[LOAD_REF]], i32 0, i32 2
+  // LLVM: etelementptr {{.*}}i8, ptr %[[LOAD_REF]], i64 8
 
   // CIR:  %[[GET_GLOB:.*]] = cir.get_global @_ZDC3dt13dt23dt3E : !cir.ptr<!rec_DtorType>
   // CIR:  cir.get_member %[[GET_GLOB]][0] {name = "a"} : !cir.ptr<!rec_DtorType> -> !cir.ptr<!s32i>

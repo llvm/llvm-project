@@ -22,7 +22,7 @@
 #include "llvm/IR/Module.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/ProfileData/PGOCtxProfReader.h"
-#include "llvm/Support/CommandLine.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
 #include <deque>
@@ -33,19 +33,6 @@
 using namespace llvm;
 
 namespace llvm {
-
-cl::opt<std::string>
-    UseCtxProfile("use-ctx-profile", cl::init(""), cl::Hidden,
-                  cl::desc("Use the specified contextual profile file"));
-
-static cl::opt<CtxProfAnalysisPrinterPass::PrintMode> PrintLevel(
-    "ctx-profile-printer-level",
-    cl::init(CtxProfAnalysisPrinterPass::PrintMode::YAML), cl::Hidden,
-    cl::values(clEnumValN(CtxProfAnalysisPrinterPass::PrintMode::Everything,
-                          "everything", "print everything - most verbose"),
-               clEnumValN(CtxProfAnalysisPrinterPass::PrintMode::YAML, "yaml",
-                          "just the yaml representation of the profile")),
-    cl::desc("Verbosity level of the contextual profile printer pass."));
 
 class ProfileAnnotatorImpl final {
   friend class ProfileAnnotator;
@@ -259,15 +246,13 @@ class ProfileAnnotatorImpl final {
   bool allNonColdSelectsHaveProfile() const {
     for (const auto &BB : F) {
       if (getBBInfo(BB).getCount() > 0) {
-        for (const auto &I : BB) {
-          if (const auto *SI = dyn_cast<SelectInst>(&I)) {
-            if (const auto *Inst = CtxProfAnalysis::getSelectInstrumentation(
-                    *const_cast<SelectInst *>(SI))) {
-              auto Index = Inst->getIndex()->getZExtValue();
-              assert(Index < Counters.size());
-              if (Counters[Index] == 0)
-                return false;
-            }
+        for (const auto &SI : make_isa_range<SelectInst>(BB)) {
+          if (const auto *Inst = CtxProfAnalysis::getSelectInstrumentation(
+                  const_cast<SelectInst &>(SI))) {
+            auto Index = Inst->getIndex()->getZExtValue();
+            assert(Index < Counters.size());
+            if (Counters[Index] == 0)
+              return false;
           }
         }
       }
@@ -417,19 +402,20 @@ bool ProfileAnnotator::getOutgoingBranchWeights(
 AnalysisKey CtxProfAnalysis::Key;
 
 CtxProfAnalysis::CtxProfAnalysis(std::optional<StringRef> Profile)
-    : Profile([&]() -> std::optional<StringRef> {
-        if (Profile)
-          return *Profile;
-        if (UseCtxProfile.getNumOccurrences())
-          return UseCtxProfile;
-        return std::nullopt;
-      }()) {}
+    : Profile(Profile) {}
+
+StringRef CtxProfAnalysis::getUseCtxProfile(
+    const cl::LibraryOptionsContext &LibraryOptions) {
+  return LibraryOptions.get<AnalysisOptions>().use_ctx_profile.value_or("");
+}
 
 PGOContextualProfile CtxProfAnalysis::run(Module &M,
                                           ModuleAnalysisManager &MAM) {
-  if (!Profile)
+  std::optional<StringRef> Path =
+      Profile ? Profile : getAnalysisOptions(M).use_ctx_profile;
+  if (!Path)
     return {};
-  ErrorOr<std::unique_ptr<MemoryBuffer>> MB = MemoryBuffer::getFile(*Profile);
+  ErrorOr<std::unique_ptr<MemoryBuffer>> MB = MemoryBuffer::getFile(*Path);
   if (auto EC = MB.getError()) {
     M.getContext().emitError("could not open contextual profile file: " +
                              EC.message());
@@ -519,7 +505,7 @@ PGOContextualProfile CtxProfAnalysis::run(Module &M,
 }
 
 CtxProfAnalysisPrinterPass::CtxProfAnalysisPrinterPass(raw_ostream &OS)
-    : OS(OS), Mode(PrintLevel) {}
+    : OS(OS) {}
 
 PreservedAnalyses CtxProfAnalysisPrinterPass::run(Module &M,
                                                   ModuleAnalysisManager &MAM) {
@@ -529,7 +515,8 @@ PreservedAnalyses CtxProfAnalysisPrinterPass::run(Module &M,
     return PreservedAnalyses::all();
   }
 
-  if (Mode == PrintMode::Everything) {
+  const CtxProfPrintMode Mode = getAnalysisOptions(M).ctx_profile_printer_level;
+  if (Mode == CtxProfPrintMode::Everything) {
     OS << "Function Info:\n";
     for (const auto &[Guid, FuncInfo] : C.FuncInfo)
       OS << Guid << " : " << FuncInfo.Name
@@ -537,11 +524,11 @@ PreservedAnalyses CtxProfAnalysisPrinterPass::run(Module &M,
          << ". MaxCallsiteID: " << FuncInfo.NextCallsiteIndex << "\n";
   }
 
-  if (Mode == PrintMode::Everything)
+  if (Mode == CtxProfPrintMode::Everything)
     OS << "\nCurrent Profile:\n";
   convertCtxProfToYaml(OS, C.profiles());
   OS << "\n";
-  if (Mode == PrintMode::YAML)
+  if (Mode == CtxProfPrintMode::YAML)
     return PreservedAnalyses::all();
 
   OS << "\nFlat Profile:\n";
@@ -569,10 +556,9 @@ InstrProfCallsite *CtxProfAnalysis::getCallsiteInstrumentation(CallBase &CB) {
 }
 
 InstrProfIncrementInst *CtxProfAnalysis::getBBInstrumentation(BasicBlock &BB) {
-  for (auto &I : BB)
-    if (auto *Incr = dyn_cast<InstrProfIncrementInst>(&I))
-      if (!isa<InstrProfIncrementInstStep>(&I))
-        return Incr;
+  for (auto &Incr : make_isa_range<InstrProfIncrementInst>(BB))
+    if (!isa<InstrProfIncrementInstStep>(Incr))
+      return &Incr;
   return nullptr;
 }
 

@@ -29,7 +29,7 @@ Base::~Base() { some_function(); }
 // LLVM-LABEL: define{{.*}} void @_ZN4BaseD2Ev(
 // LLVM:        %[[THIS_ADDR:.*]] = alloca ptr
 // LLVM:        %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// LLVMCIR-NEXT:store ptr getelementptr inbounds nuw (i8, ptr @_ZTV4Base, i64 16), ptr %[[THIS]]
+// LLVMCIR-NEXT:store ptr getelementptr inbounds nuw inrange(-16, 16) (i8, ptr @_ZTV4Base, i64 16), ptr %[[THIS]]
 // OGCG-NEXT:   store ptr getelementptr inbounds inrange(-16, 16) (i8, ptr @_ZTV4Base, i64 16), ptr %[[THIS]]
 // LLVM-NEXT:   call void @_Z13some_functionv()
 // LLVM-NEXT:   ret void
@@ -58,7 +58,7 @@ Derived::~Derived() { some_function(); }
 // LLVM-LABEL: define{{.*}} void @_ZN7DerivedD2Ev(
 // LLVM:        %[[THIS_ADDR:.*]] = alloca ptr
 // LLVM:        %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// LLVMCIR:     store ptr getelementptr inbounds nuw (i8, ptr @_ZTV7Derived, i64 16), ptr %[[THIS]]
+// LLVMCIR:     store ptr getelementptr inbounds nuw inrange(-16, 16) (i8, ptr @_ZTV7Derived, i64 16), ptr %[[THIS]]
 // OGCG:        store ptr getelementptr inbounds inrange(-16, 16) (i8, ptr @_ZTV7Derived, i64 16), ptr %[[THIS]]
 // LLVM-NEXT:   call void @_Z13some_functionv()
 // LLVM:        call void @_ZN4BaseD2Ev(ptr {{.*}}%[[THIS]])
@@ -168,10 +168,10 @@ MultiBase::~MultiBase() { some_function(); }
 // LLVM-LABEL: define{{.*}} void @_ZN9MultiBaseD2Ev(
 // LLVM:        %[[THIS_ADDR:.*]] = alloca ptr
 // LLVM:        %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// LLVMCIR:     store ptr getelementptr inbounds nuw (i8, ptr @_ZTV9MultiBase, i64 16), ptr %[[THIS]]
+// LLVMCIR:     store ptr getelementptr inbounds nuw inrange(-16, 16) (i8, ptr @_ZTV9MultiBase, i64 16), ptr %[[THIS]]
 // OGCG:        store ptr getelementptr inbounds inrange(-16, 16) (i8, ptr @_ZTV9MultiBase, i64 16), ptr %[[THIS]]
 // LLVM:        %[[FATHER_ADDR:.*]] = getelementptr {{.*}}i8, ptr %[[THIS]], i{{32|64}} 8
-// LLVMCIR:     store ptr getelementptr inbounds nuw (i8, ptr @_ZTV9MultiBase, i64 48), ptr %[[FATHER_ADDR]]
+// LLVMCIR:     store ptr getelementptr inbounds nuw inrange(-16, 16) (i8, ptr @_ZTV9MultiBase, i64 48), ptr %[[FATHER_ADDR]]
 // OGCG:        store ptr getelementptr inbounds inrange(-16, 16) (i8, ptr @_ZTV9MultiBase, i64 48), ptr %[[FATHER_ADDR]]
 // LLVM:        call void @_Z13some_functionv()
 // LLVM:        call void @_ZN6FatherD2Ev(ptr {{.*}})
