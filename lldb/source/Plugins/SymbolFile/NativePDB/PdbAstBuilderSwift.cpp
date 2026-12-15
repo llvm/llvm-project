@@ -12,12 +12,16 @@
 #include "SymbolFileNativePDB.h"
 
 #include "Plugins/TypeSystem/Swift/TypeSystemSwiftTypeRef.h"
+#include "lldb/Core/Module.h"
 #include "lldb/Symbol/ObjectFile.h"
 #include "lldb/Utility/LLDBAssert.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
 
+#include "llvm/ADT/StringMap.h"
 #include "llvm/DebugInfo/CodeView/CVTypeVisitor.h"
+#include "llvm/DebugInfo/CodeView/SymbolDeserializer.h"
+#include "llvm/DebugInfo/CodeView/SymbolRecordHelpers.h"
 #include "llvm/DebugInfo/CodeView/TypeDeserializer.h"
 #include "llvm/DebugInfo/CodeView/TypeVisitorCallbacks.h"
 #include "llvm/DebugInfo/PDB/Native/TpiStream.h"
@@ -115,6 +119,8 @@ CompilerType PdbAstBuilderSwift::CreateType(PdbTypeSymId type,
     }
     if (cr.hasUniqueName()) {
       decorated = cr.UniqueName;
+    } else if (swift::Demangle::isSwiftSymbol(cr.Name)) {
+      decorated = cr.Name;
     } else {
       auto unwrapped = MaybeUnwrapBoundGeneric(cr, tpi);
       if (!unwrapped) {
@@ -159,6 +165,16 @@ CompilerType PdbAstBuilderSwift::CreateType(PdbTypeSymId type,
   return m_swift_ts.GetTypeFromMangledTypename(ConstString(decorated));
 }
 
+SymbolFileNativePDB *PdbAstBuilderSwift::GetSymbolFile() {
+  SymbolFile *sym_file = m_swift_ts.GetSymbolFile();
+  auto *pdb = sym_file ? llvm::dyn_cast<SymbolFileNativePDB>(
+                             sym_file->GetBackingSymbolFile())
+                       : nullptr;
+  lldbassert(pdb &&
+             "PdbAstBuilderSwift called from outside NativePDB context.");
+  return pdb;
+}
+
 CompilerType PdbAstBuilderSwift::GetOrCreateType(PdbTypeSymId type) {
   if (type.index.isNoneType())
     return {};
@@ -167,12 +183,9 @@ CompilerType PdbAstBuilderSwift::GetOrCreateType(PdbTypeSymId type) {
   if (auto iter = m_uid_to_type.find(uid); iter != m_uid_to_type.end())
     return iter->second;
 
-  auto *pdb = llvm::dyn_cast<SymbolFileNativePDB>(
-      m_swift_ts.GetSymbolFile()->GetBackingSymbolFile());
-  if (!pdb) {
-    lldbassert(false && "PdbAstBuilderSwift called from outside NativePDB context.");
+  SymbolFileNativePDB *pdb = GetSymbolFile();
+  if (!pdb)
     return {};
-  }
   PdbIndex &index = pdb->GetIndex();
   PdbTypeSymId best_type = GetBestPossibleDecl(type, index.tpi());
 
@@ -187,4 +200,125 @@ CompilerType PdbAstBuilderSwift::GetOrCreateType(PdbTypeSymId type) {
 void PdbAstBuilderSwift::Dump(Stream &stream, llvm::StringRef filter,
                               bool show_color) {
   m_swift_ts.Dump(stream.AsRawOstream(), filter, show_color);
+}
+
+// See CodeViewDebug::emitImportedModules.
+bool PdbAstBuilderSwift::ParseImportedModules(
+    PdbCompilandId cu_id, std::vector<SourceModule> &imported_modules) {
+  SymbolFileNativePDB *pdb = GetSymbolFile();
+  if (!pdb)
+    return false;
+  CompilandIndexItem *cci =
+      pdb->GetIndex().compilands().GetCompiland(cu_id.modi);
+  if (!cci)
+    return false;
+
+  Log *log = GetLog(LLDBLog::Symbols);
+  std::vector<llvm::StringRef> names;
+  llvm::StringMap<llvm::StringRef> include_paths;
+  unsigned depth = 0;
+  for (const CVSymbol &sym : cci->m_debug_stream.getSymbolArray()) {
+    if (symbolOpensScope(sym.kind())) {
+      ++depth;
+      continue;
+    }
+    if (symbolEndsScope(sym.kind())) {
+      if (!depth) {
+        pdb->GetObjectFile()->GetModule()->ReportError(
+            "unbalanced scope end in the symbols of compile unit {0}",
+            cu_id.modi);
+        return false;
+      }
+      --depth;
+      continue;
+    }
+    if (depth)
+      continue;
+    if (sym.kind() == S_UNAMESPACE) {
+      UsingNamespaceSym ns(SymbolRecordKind::UsingNamespaceSym);
+      if (llvm::Error err =
+              SymbolDeserializer::deserializeAs<UsingNamespaceSym>(sym, ns)) {
+        LLDB_LOG_ERROR(log, std::move(err),
+                       "Failed to deserialize S_UNAMESPACE: {0}");
+        continue;
+      }
+      names.push_back(ns.Name);
+    } else if (sym.kind() == S_ENVBLOCK) {
+      EnvBlockSym env(SymbolRecordKind::EnvBlockSym);
+      if (llvm::Error err =
+              SymbolDeserializer::deserializeAs<EnvBlockSym>(sym, env)) {
+        LLDB_LOG_ERROR(log, std::move(err),
+                       "Failed to deserialize S_ENVBLOCK: {0}");
+        continue;
+      }
+      for (size_t i = 0; i + 1 < env.Fields.size(); i += 2) {
+        llvm::StringRef key = env.Fields[i];
+        if (key.consume_front("include-path."))
+          include_paths[key] = env.Fields[i + 1];
+      }
+    }
+  }
+
+  for (llvm::StringRef name : names) {
+    SourceModule module;
+    llvm::SmallVector<llvm::StringRef, 4> components;
+    name.split(components, "::");
+    for (llvm::StringRef component : components)
+      module.path.push_back(ConstString(component));
+    auto path = include_paths.find(name);
+    if (path != include_paths.end())
+      module.search_path = ConstString(path->second);
+    imported_modules.push_back(std::move(module));
+  }
+  return true;
+}
+
+static swift::Demangle::NodePointer
+FindSwiftModuleNode(swift::Demangle::NodePointer node) {
+  if (!node)
+    return nullptr;
+  if (node->getKind() == swift::Demangle::Node::Kind::Module)
+    return node;
+  for (swift::Demangle::NodePointer child : *node)
+    if (swift::Demangle::NodePointer module = FindSwiftModuleNode(child))
+      return module;
+  return nullptr;
+}
+
+// TypeSystemSwiftTypeRef::GetSwiftModuleFor keys expression contexts on it.
+std::vector<CompilerContext>
+PdbAstBuilderSwift::GetCompilerContextForUID(PdbCompilandSymId id) {
+  std::vector<CompilerContext> context;
+  SymbolFileNativePDB *pdb = GetSymbolFile();
+  if (!pdb)
+    return context;
+  CVSymbol sym = pdb->GetIndex().ReadSymbolRecord(id);
+  if (sym.kind() != S_GPROC32 && sym.kind() != S_LPROC32)
+    return context;
+  ProcSym proc(static_cast<SymbolRecordKind>(sym.kind()));
+  if (llvm::Error err = SymbolDeserializer::deserializeAs<ProcSym>(sym, proc)) {
+    LLDB_LOG_ERROR(GetLog(LLDBLog::Symbols), std::move(err),
+                   "Failed to deserialize ProcSym record: {0}");
+    return context;
+  }
+
+  // `a::Foo::bar`, or the mangled name when there is no display name.
+  llvm::StringRef name = proc.Name;
+  llvm::StringRef module_name;
+  llvm::StringRef base_name = name;
+  swift::Demangle::Context demangle_ctx;
+  if (swift::Demangle::isSwiftSymbol(name)) {
+    if (swift::Demangle::NodePointer module =
+            FindSwiftModuleNode(demangle_ctx.demangleSymbolAsNode(name)))
+      if (module->hasText())
+        module_name = module->getText();
+  } else if (name.contains("::")) {
+    module_name = name.split("::").first;
+    base_name = name.rsplit("::").second;
+  }
+  if (module_name.empty())
+    return context;
+  context.emplace_back(CompilerContextKind::Module, ConstString(module_name));
+  context.emplace_back(CompilerContextKind::Function, ConstString(base_name));
+  return context;
 }
