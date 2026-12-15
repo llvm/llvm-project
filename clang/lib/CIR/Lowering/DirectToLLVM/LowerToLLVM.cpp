@@ -2375,18 +2375,13 @@ mlir::LogicalResult CIRToLLVMGetElementOpLowering::matchAndRewrite(
   return mlir::failure();
 }
 
-// Build the byte-offset constant for a base/derived class adjustment. Classic
-// codegen uses ptrdiff_t, or i32 for base offsets with relative vtables.
+// Build a byte-offset constant for a base/derived class adjustment, using the
+// index width of the result pointer's address space.
 static mlir::Value createClassOffsetConstant(
     mlir::ConversionPatternRewriter &rewriter, mlir::Location loc,
-    const mlir::DataLayout &dataLayout, int64_t value, bool useI32 = false) {
-  unsigned width = 32;
-  if (!useI32)
-    width = dataLayout
-                .getTypeIndexBitwidth(
-                    mlir::LLVM::LLVMPointerType::get(rewriter.getContext()))
-                .value_or(64);
-  mlir::Type indexTy = rewriter.getIntegerType(width);
+    const mlir::DataLayout &dataLayout, mlir::Type ptrTy, int64_t value) {
+  mlir::Type indexTy = rewriter.getIntegerType(
+      dataLayout.getTypeIndexBitwidth(ptrTy).value_or(64));
   return mlir::LLVM::ConstantOp::create(
       rewriter, loc, indexTy, rewriter.getIntegerAttr(indexTy, value));
 }
@@ -2407,11 +2402,9 @@ mlir::LogicalResult CIRToLLVMBaseClassAddrOpLowering::matchAndRewrite(
 
   mlir::Location loc = baseClassOp.getLoc();
   mlir::Value offset = createClassOffsetConstant(
-      rewriter, loc, dataLayout,
-      static_cast<int64_t>(adaptor.getOffset().getZExtValue()),
-      relativeVTables);
-  mlir::Type byteType = mlir::IntegerType::get(resultType.getContext(), 8,
-                                               mlir::IntegerType::Signless);
+      rewriter, loc, dataLayout, resultType,
+      static_cast<int64_t>(adaptor.getOffset().getZExtValue()));
+  mlir::Type byteType = rewriter.getI8Type();
   if (baseClassOp.getAssumeNotNull()) {
     rewriter.replaceOpWithNewOp<mlir::LLVM::GEPOp>(
         baseClassOp, resultType, byteType, derivedAddr, offset,
@@ -2446,10 +2439,9 @@ mlir::LogicalResult CIRToLLVMDerivedClassAddrOpLowering::matchAndRewrite(
     return mlir::success();
   }
   mlir::Location loc = derivedClassOp.getLoc();
-  mlir::Value offset =
-      createClassOffsetConstant(rewriter, loc, dataLayout, offsetVal);
-  mlir::Type byteType = mlir::IntegerType::get(resultType.getContext(), 8,
-                                               mlir::IntegerType::Signless);
+  mlir::Value offset = createClassOffsetConstant(rewriter, loc, dataLayout,
+                                                 resultType, offsetVal);
+  mlir::Type byteType = rewriter.getI8Type();
   if (derivedClassOp.getAssumeNotNull()) {
     rewriter.replaceOpWithNewOp<mlir::LLVM::GEPOp>(
         derivedClassOp, resultType, byteType, baseAddr, offset,
@@ -6203,9 +6195,6 @@ void ConvertCIRToLLVMPass::runOnOperation() {
 #include "clang/CIR/Dialect/IR/CIRLowering.inc"
 #undef GET_LLVM_LOWERING_PATTERNS_LIST
       >(converter, patterns.getContext(), dl, symbolTables);
-  patterns.add<CIRToLLVMBaseClassAddrOpLowering>(
-      converter, patterns.getContext(), dl, symbolTables,
-      usesRelativeVTables(module));
   // Patterns reading replaced symbols take the pre-conversion type map.
   patterns
       .add<CIRToLLVMVTableAddrPointOpLowering, CIRToLLVMVTTAddrPointOpLowering>(
