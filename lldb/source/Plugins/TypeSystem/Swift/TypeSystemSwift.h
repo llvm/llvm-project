@@ -49,7 +49,8 @@ public:
     FixedValueBuffer = 1,
     IsMarkerProtocol = 1 << 1,
     IsForeignReferenceType = 1 << 2,
-    IsClassConstrainedProtocol = 1 << 3
+    IsClassConstrainedProtocol = 1 << 3,
+    IsCFType = 1 << 4
   };
   TypePayloadSwift() = default;
 
@@ -82,6 +83,11 @@ public:
   bool IsClassConstrainedProtocol() {
     return m_flags.Test(
         llvm::to_underlying(Options::IsClassConstrainedProtocol));
+  }
+  /// \return whether this is an imported Core Foundation type, which is a
+  /// class in Swift but a pointer to a struct in the Clang debug info.
+  bool IsCFType() {
+    return m_flags.Test(llvm::to_underlying(Options::IsCFType));
   }
 
 private:
@@ -190,6 +196,11 @@ public:
   /// semantics. Such a type is mangled like a C struct.
   static bool IsForeignReferenceType(CompilerType type);
   virtual bool IsForeignReferenceType(lldb::opaque_compiler_type_t type) = 0;
+  /// \return whether \p type is an imported Core Foundation type. Swift
+  /// imports these as classes, but LLDB presents values of them like the
+  /// pointers their Clang types are.
+  static bool IsCFType(CompilerType type);
+  virtual bool IsCFType(lldb::opaque_compiler_type_t type) = 0;
   virtual bool IsErrorType(lldb::opaque_compiler_type_t type,
                            const ExecutionContext *exe_ctx) = 0;
   virtual CompilerType GetErrorType(swift::Mangle::ManglingFlavor flavor) = 0;

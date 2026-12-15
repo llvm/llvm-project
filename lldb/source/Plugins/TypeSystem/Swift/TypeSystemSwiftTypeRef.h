@@ -352,6 +352,7 @@ public:
   /// \p mangled_name as having reference semantics.
   bool IsForeignReferenceType(ConstString mangled_name);
   bool IsForeignReferenceType(lldb::opaque_compiler_type_t type) override;
+  bool IsCFType(lldb::opaque_compiler_type_t type) override;
   /// Remove the marker protocols from every existential in \p node.
   /// Marker protocols are compile-time concepts only and the reflection
   /// context does not expect them as input. An existential that loses a
@@ -683,6 +684,17 @@ protected:
                          llvm::ArrayRef<CompilerContext> decl_context,
                          bool ignore_modules);
 
+  struct ResolvedTypeAlias {
+    /// The Swift type the alias resolves to.
+    swift::Demangle::NodePointer swift_type = nullptr;
+    /// The Clang type the alias resolves to, if it is a Clang typedef.
+    CompilerType clang_type;
+    /// Whether the Swift debug info marks the alias as a CF type. Swift
+    /// imports CF types as classes, while their Clang type is a pointer to a
+    /// struct. Never set when resolving with \c prefer_clang_types.
+    bool is_cf_type = false;
+  };
+
   /// Resolve a type alias node and return a demangle tree for the
   /// resolved type. If the type alias resolves to a Clang type, return
   /// a Clang CompilerType.
@@ -690,11 +702,10 @@ protected:
   /// \param prefer_clang_types if this is true, type aliases in the
   ///                           __C module are resolved as Clang types.
   ///
-  std::pair<swift::Demangle::NodePointer, CompilerType>
-  ResolveTypeAlias(swift::Demangle::Demangler &dem,
-                   swift::Demangle::NodePointer node,
-                   swift::Mangle::ManglingFlavor flavor,
-                   bool prefer_clang_types = false);
+  ResolvedTypeAlias ResolveTypeAlias(swift::Demangle::Demangler &dem,
+                                     swift::Demangle::NodePointer node,
+                                     swift::Mangle::ManglingFlavor flavor,
+                                     bool prefer_clang_types = false);
 
   uint32_t CollectTypeInfo(swift::Demangle::Demangler &dem,
                            swift::Demangle::NodePointer node,

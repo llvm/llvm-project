@@ -299,6 +299,10 @@ bool SwiftUserExpression::ScanContext(DiagnosticManager &diagnostic_manager,
 
   if (info.type_flags.AllSet(lldb::eTypeIsSwift | lldb::eTypeInstanceIsPointer))
     m_is_class |= info.type_flags.Test(lldb::eTypeIsClass);
+  // Swift imports CF types as classes, but their type info describes the
+  // pointer that their Clang type is.
+  if (!m_is_class)
+    m_is_class = TypeSystemSwift::IsCFType(info.type);
 
   // Handle weak self.
 
