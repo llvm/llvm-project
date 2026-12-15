@@ -972,6 +972,9 @@ def ConvertMathToEmitC  : Pass<"convert-math-to-emitc"> {
     This pass converts supported Math ops to `call_opaque` ops targeting libc/libm
     functions. Unlike convert-math-to-funcs pass, converting to `call_opaque` ops
     allows to overload the same function with different argument types.
+    When run on a module, the pass adds the math header for the selected
+    language when a lowering emits a standard math call. Calls inside an
+    `emitc.file` add the header to that file.
   }];
   let dependentDialects = ["emitc::EmitCDialect"];
   let options = [
