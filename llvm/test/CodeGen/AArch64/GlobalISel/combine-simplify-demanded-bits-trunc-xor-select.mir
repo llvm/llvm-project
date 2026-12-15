@@ -307,6 +307,39 @@ body: |
     RET_ReallyLR implicit $w0
 ...
 
+# Only the low 4 bits of %t are demanded, so the G_AND under the inner G_TRUNC
+# goes away and bits 16-31 of %t are no longer zero. The nuw on the outer
+# G_TRUNC no longer holds and must be dropped.
+---
+name: trunc_drops_user_poison_flags
+legalized: true
+body: |
+  bb.0:
+    liveins: $x0
+
+    ; CHECK-LABEL: name: trunc_drops_user_poison_flags
+    ; CHECK: liveins: $x0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: %x:_(i64) = COPY $x0
+    ; CHECK-NEXT: %t:_(i32) = G_TRUNC %x(i64)
+    ; CHECK-NEXT: %u:_(i16) = G_TRUNC %t(i32)
+    ; CHECK-NEXT: %mask:_(i16) = G_CONSTANT i16 15
+    ; CHECK-NEXT: %r:_(i16) = G_AND %u, %mask
+    ; CHECK-NEXT: %res:_(i32) = G_ANYEXT %r(i16)
+    ; CHECK-NEXT: $w0 = COPY %res(i32)
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %x:_(i64) = COPY $x0
+    %byte:_(i64) = G_CONSTANT i64 255
+    %m:_(i64) = G_AND %x, %byte
+    %t:_(i32) = G_TRUNC %m(i64)
+    %u:_(i16) = nuw G_TRUNC %t(i32)
+    %mask:_(i16) = G_CONSTANT i16 15
+    %r:_(i16) = G_AND %u, %mask
+    %res:_(i32) = G_ANYEXT %r(i16)
+    $w0 = COPY %res(i32)
+    RET_ReallyLR implicit $w0
+...
+
 ---
 name: select_known_bits_intersection
 legalized: true
