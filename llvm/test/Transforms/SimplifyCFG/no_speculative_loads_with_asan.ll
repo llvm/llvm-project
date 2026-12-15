@@ -74,8 +74,8 @@ return:                                           ; preds = %entry, %if.then
   ret i32 %retval
 }
 
-define i32 @TestBsan(i32 %cond) nounwind readonly uwtable sanitize_borrow {
-; CHECK-LABEL: @TestBsan(
+define i32 @TestBorsan(i32 %cond) nounwind readonly uwtable sanitize_borrow {
+; CHECK-LABEL: @TestBorsan(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TOBOOL:%.*]] = icmp eq i32 [[COND:%.*]], 0
 ; CHECK-NEXT:    br i1 [[TOBOOL]], label [[RETURN:%.*]], label [[IF_THEN:%.*]]

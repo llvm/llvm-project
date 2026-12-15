@@ -424,12 +424,13 @@ static bool hasDistinctMetadataIntrinsic(const Function &F) {
 }
 
 static bool isBorrowSanitizedFunction(const Function &F) {
-  // Post-BorrowSanitizer functions pass &F into __bsan_validate_params(&F, ...)
-  // for boundary checks; merging them breaks caller/callee identity matching.
+  // Post-BorrowSanitizer functions pass &F into
+  // __borsan_validate_params(&F, ...) for boundary checks; merging them breaks
+  // caller/callee identity matching.
   for (const User *U : F.users()) {
     if (const auto *CB = dyn_cast<CallBase>(U)) {
       if (const Function *Callee = CB->getCalledFunction()) {
-        if (Callee->getName() == "__bsan_validate_params")
+        if (Callee->getName() == "__borsan_validate_params")
           return true;
       }
     }

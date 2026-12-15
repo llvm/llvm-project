@@ -56,8 +56,8 @@ define i32 @cmp_hwasan(ptr nocapture readonly %x, ptr nocapture readonly %y) san
   ret i32 %call
 }
 
-define i32 @cmp_bsan(ptr nocapture readonly %x, ptr nocapture readonly %y) sanitize_borrow {
-; CHECK-LABEL: define i32 @cmp_bsan(
+define i32 @cmp_borsan(ptr nocapture readonly %x, ptr nocapture readonly %y) sanitize_borrow {
+; CHECK-LABEL: define i32 @cmp_borsan(
 ; CHECK-SAME: ptr readonly captures(none) [[X:%.*]], ptr readonly captures(none) [[Y:%.*]]) #[[ATTR5:[0-9]+]] {
 ; CHECK-NEXT:    [[CALL:%.*]] = tail call i32 @memcmp(ptr [[X]], ptr [[Y]], i64 4)
 ; CHECK-NEXT:    ret i32 [[CALL]]
