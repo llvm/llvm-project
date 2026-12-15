@@ -3756,9 +3756,7 @@ protected:
 
   DelayedBreakpointCache m_delayed_breakpoints;
   std::recursive_mutex m_delayed_breakpoints_mutex;
-  /// The number of active BreakpointUpdateBatch objects. Guarded by
-  /// m_delayed_breakpoints_mutex.
-  uint32_t m_breakpoint_batch_depth = 0;
+  uint32_t m_breakpoint_batch_count = 0;
 
   llvm::Error FlushDelayedBreakpoints();
 
