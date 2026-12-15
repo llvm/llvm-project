@@ -7755,6 +7755,22 @@ void llvm::UpgradeFunctionAttributes(Function &F) {
     Arg.removeAttrs(
         AttributeFuncs::typeIncompatible(Arg.getType(), Arg.getAttributes()));
 
+  // Older versions of LLVM could leave `captures(ret: ...)` on a parameter of
+  // a function that does not return a pointer.
+  if (!F.getReturnType()->isPointerTy() &&
+      F.getAttributes().hasAttrSomewhere(Attribute::Captures)) {
+    LLVMContext &Ctx = F.getContext();
+    for (unsigned ArgNo = 0, E = F.arg_size(); ArgNo != E; ++ArgNo) {
+      AttributeList AL = F.getAttributes();
+      AttributeSet ParamAttrs = AL.getParamAttrs(ArgNo);
+      AttributeSet NewAttrs = AttributeFuncs::dropRetOnlyCaptureComponents(
+          Ctx, ParamAttrs, F.getReturnType());
+      if (NewAttrs != ParamAttrs)
+        F.setAttributes(AL.setAttributesAtIndex(
+            Ctx, AttributeList::FirstArgIndex + ArgNo, NewAttrs));
+    }
+  }
+
   bool AddingAttrs = false, RemovingAttrs = false;
   AttrBuilder AttrsToAdd(F.getContext());
   AttributeMask AttrsToRemove;

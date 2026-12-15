@@ -7385,6 +7385,21 @@ Error BitcodeReader::materialize(GlobalValue *GV) {
                                         CI->getArgOperand(ArgNo)->getType(),
                                         CI->getParamAttributes(ArgNo)));
 
+      // "Upgrade" older bitcode: drop the return-only components of
+      // `captures(ret: ...)` on a call site that does not return a pointer.
+      Type *CallRetTy = CI->getFunctionType()->getReturnType();
+      if (!CallRetTy->isPointerTy() &&
+          CI->getAttributes().hasAttrSomewhere(Attribute::Captures)) {
+        for (unsigned ArgNo = 0; ArgNo < CI->arg_size(); ++ArgNo) {
+          AttributeSet ParamAttrs = CI->getParamAttributes(ArgNo);
+          AttributeSet NewAttrs = AttributeFuncs::dropRetOnlyCaptureComponents(
+              Context, ParamAttrs, CallRetTy);
+          if (NewAttrs != ParamAttrs)
+            CI->setAttributes(CI->getAttributes().setAttributesAtIndex(
+                Context, AttributeList::FirstArgIndex + ArgNo, NewAttrs));
+        }
+      }
+
       // Upgrade intrinsics.
       if (Function *OldFn = CI->getCalledFunction()) {
         auto It = UpgradedIntrinsics.find(OldFn);
