@@ -12,7 +12,7 @@ func.func @x(%arr : !fir.ref<!fir.array<10xf32>>) {
     %3 = fir.coordinate_of %arr, %iv : (!fir.ref<!fir.array<10xf32>>, index) -> !fir.ref<f32>
   // CHECK: %[[reg10:.*]] = load float, ptr
     %4 = fir.load %3 : !fir.ref<f32>
-  // CHECK: %[[reg11:.*]] = getelementptr [10 x float], ptr
+  // CHECK: %[[reg11:.*]] = getelementptr [4 x i8], ptr
     %5 = fir.coordinate_of %a, %iv : (!fir.ref<!fir.array<10xf32>>, index) -> !fir.ref<f32>
   // CHECK: store float %[[reg10]], ptr %[[reg11]]
     fir.store %4 to %5 : !fir.ref<f32>

@@ -560,11 +560,6 @@ struct VectorInlinerInterface : public DialectInlinerInterface {
 } // namespace
 
 void VectorDialect::initialize() {
-  addOperations<
-#define GET_OP_LIST
-#include "mlir/Dialect/Vector/IR/VectorOps.cpp.inc"
-      >();
-
   addInterfaces<VectorInlinerInterface>();
 
   declarePromisedInterfaces<memref::IndexedAccessOpInterface, LoadOp, StoreOp,
@@ -656,6 +651,13 @@ LogicalResult MultiDimReductionOp::verify() {
                          << " is incompatible with source type "
                          << getSourceVectorType();
 
+  // Verify supported reduction kind.
+  Type eltType = getSourceVectorType().getElementType();
+  if (!isSupportedCombiningKind(getKind(), eltType))
+    return emitOpError("unsupported reduction type ")
+           << eltType << " for kind '" << stringifyCombiningKind(getKind())
+           << "'";
+
   return success();
 }
 
@@ -695,15 +697,11 @@ struct ElideUnitDimsInMultiDimReduction
 
     // Vector mask setup.
     OpBuilder::InsertionGuard guard(rewriter);
-    Operation *rootOp;
+    Operation *rootOp = getMaskingOpOrSelf(reductionOp);
+    rewriter.setInsertionPoint(rootOp);
     Value mask;
-    if (reductionOp.isMasked()) {
-      rewriter.setInsertionPoint(reductionOp.getMaskingOp());
-      rootOp = reductionOp.getMaskingOp();
+    if (reductionOp.isMasked())
       mask = reductionOp.getMaskingOp().getMask();
-    } else {
-      rootOp = reductionOp;
-    }
 
     Location loc = reductionOp.getLoc();
     Value acc = reductionOp.getAcc();
@@ -854,17 +852,11 @@ struct ElideSingleElementReduction : public OpRewritePattern<ReductionOp> {
                                 PatternRewriter &rewriter) const override {
     // Vector mask setup.
     OpBuilder::InsertionGuard guard(rewriter);
-    auto maskableOp =
-        cast<vector::MaskableOpInterface>(reductionOp.getOperation());
-    Operation *rootOp;
+    Operation *rootOp = getMaskingOpOrSelf(reductionOp);
+    rewriter.setInsertionPoint(rootOp);
     Value mask;
-    if (maskableOp.isMasked()) {
-      rewriter.setInsertionPoint(maskableOp.getMaskingOp());
-      rootOp = maskableOp.getMaskingOp();
-      mask = maskableOp.getMaskingOp().getMask();
-    } else {
-      rootOp = reductionOp;
-    }
+    if (reductionOp.isMasked())
+      mask = reductionOp.getMaskingOp().getMask();
 
     auto vectorType = reductionOp.getSourceVectorType();
     if (vectorType.getRank() != 0 && vectorType.getDimSize(0) != 1)
@@ -1421,6 +1413,8 @@ ContractionOp::getDefaultUnrollTargetShape() {
 ///    %e = vector.contract %a, %b, %d: ...
 /// ```
 ///
+/// The contract must have the `add` kind.
+///
 /// Return null if the canonicalization does not apply.
 // TODO: This should be a folding of Add into Contract in core but while they
 // live in different dialects, it is not possible without unnatural
@@ -1436,16 +1430,19 @@ struct CanonicalizeContractAdd : public OpRewritePattern<AddOpType> {
       vector::ContractionOp contractionOp =
           dyn_cast_or_null<vector::ContractionOp>(
               maybeContraction.getDefiningOp());
-      if (!contractionOp)
+      if (!contractionOp || !contractionOp.isAddKind())
         return vector::ContractionOp();
       if (auto maybeZero = dyn_cast_or_null<arith::ConstantOp>(
               contractionOp.getAcc().getDefiningOp())) {
         if (maybeZero.getValue() ==
             rewriter.getZeroAttr(contractionOp.getAcc().getType())) {
-          IRMapping bvm;
-          bvm.map(contractionOp.getAcc(), otherOperand);
+          // Replace only the accumulator. An input may use the same zero
+          // value.
           auto newContraction =
-              cast<vector::ContractionOp>(rewriter.clone(*contractionOp, bvm));
+              cast<vector::ContractionOp>(rewriter.clone(*contractionOp));
+          rewriter.modifyOpInPlace(newContraction, [&]() {
+            newContraction.getAccMutable().set(otherOperand);
+          });
           rewriter.replaceOp(addOp, newContraction.getResult());
           return newContraction;
         }
@@ -5266,6 +5263,10 @@ verifyTransferOp(VectorTransferOpInterface op, ShapedType shapedType,
   DataLayout dataLayout = DataLayout::closest(op);
   if (auto vectorElementType = llvm::dyn_cast<VectorType>(elementType)) {
     // Memref or tensor has vector element type.
+    if (vectorElementType.getElementType() != vectorType.getElementType())
+      return op->emitOpError(
+          "requires source and vector element types to match");
+
     unsigned sourceVecSize =
         dataLayout.getTypeSizeInBits(vectorElementType.getElementType()) *
         vectorElementType.getShape().back();
@@ -5292,6 +5293,10 @@ verifyTransferOp(VectorTransferOpInterface op, ShapedType shapedType,
       return op->emitOpError("does not support masks with vector element type");
   } else {
     // Memref or tensor has scalar element type.
+    if (elementType != vectorType.getElementType())
+      return op->emitOpError(
+          "requires source and vector element types to match");
+
     unsigned minorSize =
         vectorType.getRank() == 0 ? 1 : vectorType.getShape().back();
     unsigned resultVecSize =
@@ -6048,7 +6053,8 @@ static LogicalResult foldReadInitWrite(TransferWriteOp write,
   if (read.hasOutOfBoundsDim() || write.hasOutOfBoundsDim())
     return failure();
   // Masked transfers have padding/select semantics and are not identity folds.
-  if (read.getMask() || write.getMask())
+  // This includes a write under an enclosing vector.mask.
+  if (read.getMask() || write.getMask() || write.isMasked())
     return failure();
   // Tensor types must be the same.
   if (read.getBase().getType() != rankedTensorType)
@@ -6220,8 +6226,11 @@ public:
 /// ```mlir
 ///   %0 = tensor.extract_slice %iter_arg[%iv0, %iv1] [%sz0, %sz1] [1, 1]
 ///        : tensor<27x37xf32> to tensor<?x?xf32>
-///   %1 = vector.transfer_write %vec, %0[%c0, %c0]
-///        : vector<8x16xf32>, tensor<?x?xf32>
+///   %m = vector.create_mask %sz0, %sz1 : vector<8x16xi1>
+///   %1 = vector.mask %m {
+///     vector.transfer_write %vec, %0[%c0, %c0] {in_bounds = [true, true]}
+///         : vector<8x16xf32>, tensor<?x?xf32>
+///   } : vector<8x16xi1> -> tensor<?x?xf32>
 ///   %r = tensor.insert_slice %1 into %iter_arg[%iv0, %iv1] [%sz0, %sz1] [1, 1]
 ///        : tensor<?x?xf32> into tensor<27x37xf32>
 /// ```
@@ -6247,6 +6256,11 @@ public:
     if (insertOp.getSourceType().getRank() != transferOp.getTransferRank()) {
       return rewriter.notifyMatchFailure(insertOp,
                                          "use-def chain is rank-reducing");
+    }
+    if (extractOp.getSourceType().getRank() !=
+        extractOp.getResultType().getRank()) {
+      return rewriter.notifyMatchFailure(
+          insertOp, "ExtractSliceOp result rank differs from source rank");
     }
 
     // Fail if tensor::ExtractSliceOp has non-zero offset.
@@ -6289,8 +6303,7 @@ public:
     }
 
     // Swap the tensor::ExtractSliceOp in front of the vector::TransferWriteOp.
-    // Set all in_bounds to false and let the folder infer them.
-    SmallVector<bool> newInBounds(vectorShape.size(), false);
+    SmallVector<bool> newInBounds(vectorShape.size(), true);
     auto newExtractOp = tensor::ExtractSliceOp::create(
         rewriter, extractOp.getLoc(), insertOp.getSourceType(),
         insertOp.getDest(), insertOp.getMixedOffsets(),
@@ -6300,8 +6313,14 @@ public:
         newExtractOp.getResult(), transferOp.getIndices(),
         transferOp.getPermutationMapAttr(),
         rewriter.getBoolArrayAttr(newInBounds));
+    // The slice can be smaller than the vector, so mask off the lanes past it.
+    VectorType maskType = inferTransferOpMaskType(
+        transferOp.getVectorType(), transferOp.getPermutationMap());
+    Value mask = CreateMaskOp::create(rewriter, transferOp.getLoc(), maskType,
+                                      insertOp.getMixedSizes());
+    Operation *maskedOp = maskOperation(rewriter, newTransferWriteOp, mask);
     rewriter.modifyOpInPlace(insertOp, [&]() {
-      insertOp.getSourceMutable().assign(newTransferWriteOp.getResult());
+      insertOp.getSourceMutable().assign(maskedOp->getResult(0));
     });
     return success();
   }
@@ -6341,16 +6360,20 @@ static void printBoolAttr(OpAsmPrinter &printer, Operation *, BoolAttr attr) {
   printer.printAttribute(attr);
 }
 
-static LogicalResult verifyLoadStoreMemRefLayout(Operation *op,
-                                                 VectorType vecTy,
-                                                 MemRefType memRefTy) {
+bool vector::isValidLoadStoreMemRefLayout(VectorType vecTy,
+                                          MemRefType memRefTy) {
   // If rank==0 or size==1 it's equivalent to scalar load/store, so we don't
   // need any strides limitations.
   if (!vecTy.isScalable() &&
       (vecTy.getRank() == 0 || vecTy.getNumElements() == 1))
-    return success();
+    return true;
+  return memRefTy.isLastDimUnitStride();
+}
 
-  if (!memRefTy.isLastDimUnitStride())
+static LogicalResult verifyLoadStoreMemRefLayout(Operation *op,
+                                                 VectorType vecTy,
+                                                 MemRefType memRefTy) {
+  if (!isValidLoadStoreMemRefLayout(vecTy, memRefTy))
     return op->emitOpError("most minor memref dim must have unit stride");
   return success();
 }
@@ -6687,11 +6710,16 @@ public:
   using Base::Base;
   LogicalResult matchAndRewrite(GatherOp op,
                                 PatternRewriter &rewriter) const override {
-    if (!isa<MemRefType>(op.getBase().getType()))
+    auto memRefTy = dyn_cast<MemRefType>(op.getBase().getType());
+    if (!memRefTy)
       return rewriter.notifyMatchFailure(op, "base must be of memref type");
 
     if (failed(isZeroBasedContiguousSeq(op.getIndices())))
       return failure();
+
+    if (!isValidLoadStoreMemRefLayout(op.getVectorType(), memRefTy))
+      return rewriter.notifyMatchFailure(
+          op, "most minor memref dim must have unit stride");
 
     rewriter.replaceOpWithNewOp<MaskedLoadOp>(op, op.getType(), op.getBase(),
                                               op.getOffsets(), op.getMask(),
@@ -6786,11 +6814,16 @@ public:
                                 PatternRewriter &rewriter) const override {
     // Fold only for memrefs: the replacement uses maskedstore, which does not
     // support tensor bases. Tensor cases intentionally bail out.
-    if (!isa<MemRefType>(op.getBase().getType()))
+    auto memRefTy = dyn_cast<MemRefType>(op.getBase().getType());
+    if (!memRefTy)
       return failure();
 
     if (failed(isZeroBasedContiguousSeq(op.getIndices())))
       return failure();
+
+    if (!isValidLoadStoreMemRefLayout(op.getVectorType(), memRefTy))
+      return rewriter.notifyMatchFailure(
+          op, "most minor memref dim must have unit stride");
 
     rewriter.replaceOpWithNewOp<MaskedStoreOp>(
         op, op.getBase(), op.getOffsets(), op.getMask(), op.getValueToStore());
@@ -8338,17 +8371,27 @@ LogicalResult MaskOp::verify() {
                      [](Type t) { return llvm::isa<VectorType>(t); }) > 1)
     return emitOpError("multiple vector results not supported");
 
-  // Mask checks.
-  Type expectedMaskType = maskableOp.getExpectedMaskType();
-  if (getMask().getType() != expectedMaskType)
-    return emitOpError("expects a ")
-           << expectedMaskType << " mask for the maskable operation";
-
+  // TODO: Remove once https://github.com/llvm/llvm-project/issues/239511 is
+  // completed
   auto transferOp =
       dyn_cast<VectorTransferOpInterface>(maskableOp.getOperation());
   if (transferOp && transferOp.getMask())
     return emitOpError(
         "doesn't expect a mask operand for the masked transfer operation");
+
+  // TODO: This does not belong here, but there is just no good way to mask
+  // transfer Ops with vector elements. Instead, cnsider removing support for
+  // vector elements in XFer ops.
+  if (transferOp &&
+      isa<VectorType>(transferOp.getShapedType().getElementType()))
+    return emitOpError("does not support masking a transfer operation on a "
+                       "source with vector element type");
+
+  // Mask checks.
+  Type expectedMaskType = maskableOp.getExpectedMaskType();
+  if (getMask().getType() != expectedMaskType)
+    return emitOpError("expects a ")
+           << expectedMaskType << " mask for the maskable operation";
 
   // Passthru checks.
   Value passthru = getPassthru();
@@ -8785,6 +8828,13 @@ Operation *mlir::vector::maskOperation(OpBuilder &builder,
   return MaskOp::create(builder, maskableOp->getLoc(),
                         maskableOp->getResultTypes(), mask, maskableOp,
                         createMaskOpRegion);
+}
+
+Operation *mlir::vector::getMaskingOpOrSelf(Operation *op) {
+  auto maskableOp = dyn_cast<MaskableOpInterface>(op);
+  if (maskableOp && maskableOp.isMasked())
+    return maskableOp.getMaskingOp();
+  return op;
 }
 
 /// Creates a vector select operation that picks values from `newValue` or

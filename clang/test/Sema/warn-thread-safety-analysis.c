@@ -315,8 +315,34 @@ void test_fp_ops(struct FPOps *ops) {
 }
 
 void test_fp_ops_fail(struct FPOps *ops) {
-  ops->a = 42; // expected-warning {{writing variable 'a' requires holding mutex '&FPOps::mu' exclusively}}
-  ops->requires_mu(); // expected-warning {{calling function 'requires_mu' requires holding mutex '&FPOps::mu' exclusively}}
+  ops->a = 42; // expected-warning {{writing variable 'a' requires holding mutex 'ops->mu' exclusively}}
+  ops->requires_mu(); // expected-warning {{calling function 'requires_mu' requires holding mutex 'ops->mu' exclusively}}
+}
+
+// '&mu' names the mutex of the same object, as 'mu' does; C has no
+// pointer-to-member syntax, so it is not the wildcard '&FPOps::mu' is in C++.
+void test_fp_ops_other(struct FPOps *ops, struct FPOps *other) {
+  other->lock();
+  ops->a = 42; // expected-warning {{writing variable 'a' requires holding mutex 'ops->mu' exclusively}} \
+               // expected-note {{found near match 'other->mu'}}
+  ops->requires_mu(); // expected-warning {{calling function 'requires_mu' requires holding mutex 'ops->mu' exclusively}} \
+                      // expected-note {{found near match 'other->mu'}}
+  other->unlock();
+}
+
+// The object may be reached without a pointer, and the field may be called
+// through an explicit dereference.
+void test_fp_ops_value(struct FPOps foo, struct FPOps *ops) {
+  foo.lock();
+  foo.a = 42;
+  (*ops->lock)();
+  ops->a = 42;
+  (*foo.unlock)();
+  foo.a = 42; // expected-warning {{writing variable 'a' requires holding mutex 'foo.mu' exclusively}} \
+              // expected-note {{found near match 'ops->mu'}}
+  foo.requires_mu(); // expected-warning {{calling function 'requires_mu' requires holding mutex 'foo.mu' exclusively}} \
+                     // expected-note {{found near match 'ops->mu'}}
+  ops->unlock();
 }
 
 // An attribute on a member of an anonymous struct/union may name a field of
@@ -344,7 +370,7 @@ struct AnonMembers {
   int h GUARDED_BY(deep);
   union { struct Mutex um; };
   union { int i GUARDED_BY(um); };
-  int j GUARDED_BY(&um); // the wildcard, any object's um
+  int j GUARDED_BY(&um); // this object's um, as for i
   struct Mutex after ACQUIRED_AFTER(inner);
 };
 
@@ -367,10 +393,11 @@ void test_anon_members(struct AnonMembers *s, struct AnonMembers *other) {
   s->j = 10;
   mutex_unlock(&s->um);
   mutex_exclusive_lock(&other->um);
-  s->j = 10;
+  s->j = 10; // expected-warning {{writing variable 'j' requires holding mutex 's->um' exclusively}} \
+             // expected-note {{found near match 'other->um'}}
   mutex_unlock(&other->um);
   mutex_exclusive_lock(&other->mu);
-  s->j = 10; // expected-warning {{writing variable 'j' requires holding mutex '&AnonMembers::um' exclusively}}
+  s->j = 10; // expected-warning {{writing variable 'j' requires holding mutex 's->um' exclusively}}
   s->a = 1; // expected-warning {{writing variable 'a' requires holding mutex 's->mu' exclusively}} \
             // expected-note {{found near match 'other->mu'}}
   s->e = 5; // expected-warning {{writing variable 'e' requires holding mutex 's->inner' exclusively}}
@@ -702,6 +729,19 @@ void late_param_other(void (*release)(struct Mutex *) UNLOCK_FUNCTION(mu),
   release(mu);
 } // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
 #endif
+
+// Without arguments, an attribute on a function pointer field refers to the
+// object the field is called through, as it refers to 'this' on a method.
+struct LOCKABLE Node {
+  void (*lock)(void) EXCLUSIVE_LOCK_FUNCTION();
+  void (*unlock)(void) UNLOCK_FUNCTION();
+};
+
+void test_node(struct Node *n, struct Node *other) {
+  n->lock();
+  other->unlock(); // expected-warning {{releasing mutex 'other' that was not held}}
+  n->unlock();
+}
 
 // Test unusual trylock patterns
 void do_some_work(void);

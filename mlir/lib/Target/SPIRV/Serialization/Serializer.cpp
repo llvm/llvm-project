@@ -310,6 +310,9 @@ static std::string getDecorationName(StringRef attrName) {
     return "CacheControlLoadINTEL";
   if (attrName == "cache_control_store_intel")
     return "CacheControlStoreINTEL";
+  // convertToCamelFromSnakeCase will not capitalize "KHR".
+  if (attrName == "per_vertex_khr")
+    return "PerVertexKHR";
 
   return llvm::convertToCamelFromSnakeCase(attrName, /*capitalizeFirst=*/true);
 }
@@ -384,7 +387,9 @@ LogicalResult Serializer::processDecorationAttr(Location loc, uint32_t resultID,
   case spirv::Decoration::Binding:
   case spirv::Decoration::DescriptorSet:
   case spirv::Decoration::Location:
+  case spirv::Decoration::SpecId:
   case spirv::Decoration::Index:
+  case spirv::Decoration::InputAttachmentIndex:
   case spirv::Decoration::Offset:
   case spirv::Decoration::XfbBuffer:
   case spirv::Decoration::XfbStride:
@@ -409,8 +414,10 @@ LogicalResult Serializer::processDecorationAttr(Location loc, uint32_t resultID,
            << stringifyDecoration(decoration);
   case spirv::Decoration::Aliased:
   case spirv::Decoration::AliasedPointer:
+  case spirv::Decoration::Centroid:
   case spirv::Decoration::Flat:
   case spirv::Decoration::NonReadable:
+  case spirv::Decoration::NonUniform:
   case spirv::Decoration::NonWritable:
   case spirv::Decoration::NoPerspective:
   case spirv::Decoration::NoSignedWrap:
@@ -425,6 +432,7 @@ LogicalResult Serializer::processDecorationAttr(Location loc, uint32_t resultID,
   case spirv::Decoration::CPacked:
   case spirv::Decoration::Invariant:
   case spirv::Decoration::Patch:
+  case spirv::Decoration::PerVertexKHR:
   case spirv::Decoration::Coherent:
   case spirv::Decoration::Volatile:
   case spirv::Decoration::SaturatedConversion:
@@ -667,6 +675,13 @@ LogicalResult Serializer::prepareBasicType(
     return success();
   }
 
+  if (isa<::mlir::MXI8Type>(type)) {
+    typeEnum = spirv::Opcode::OpTypeFloat;
+    operands.push_back(8);
+    operands.push_back(static_cast<uint32_t>(spirv::FPEncoding::MXInt8EXT));
+    return success();
+  }
+
   if (auto floatType = dyn_cast<FloatType>(type)) {
     typeEnum = spirv::Opcode::OpTypeFloat;
     operands.push_back(floatType.getWidth());
@@ -681,6 +696,18 @@ LogicalResult Serializer::prepareBasicType(
       operands.push_back(
           static_cast<uint32_t>(spirv::FPEncoding::Float8E5M2EXT));
     }
+    if (isa<Float4E2M1FNType>(floatType))
+      operands.push_back(
+          static_cast<uint32_t>(spirv::FPEncoding::Float4E2M1EXT));
+    if (isa<Float6E2M3FNType>(floatType))
+      operands.push_back(
+          static_cast<uint32_t>(spirv::FPEncoding::Float6E2M3EXT));
+    if (isa<Float6E3M2FNType>(floatType))
+      operands.push_back(
+          static_cast<uint32_t>(spirv::FPEncoding::Float6E3M2EXT));
+    if (isa<Float8E8M0FNUType>(floatType))
+      operands.push_back(
+          static_cast<uint32_t>(spirv::FPEncoding::Float8UnsignedE8M0EXT));
 
     return success();
   }
@@ -1039,7 +1066,8 @@ uint32_t Serializer::prepareConstant(Location loc, Type constType,
   // This is a composite literal. We need to handle each component separately
   // and then emit an OpConstantComposite for the whole.
 
-  if (auto id = getConstantID(valueAttr)) {
+  std::pair<Attribute, Type> valueTypePair{valueAttr, constType};
+  if (auto id = getConstantCompositeID(valueTypePair)) {
     return id;
   }
 
@@ -1067,7 +1095,7 @@ uint32_t Serializer::prepareConstant(Location loc, Type constType,
     return 0;
   }
 
-  constIDMap[valueAttr] = resultID;
+  constCompositeIDMap[valueTypePair] = resultID;
   return resultID;
 }
 
@@ -1358,10 +1386,12 @@ uint32_t Serializer::prepareConstantFp(Location loc, FloatAttr floatAttr,
     } words = llvm::bit_cast<DoubleWord>(value.convertToDouble());
     encodeInstructionInto(typesGlobalValues, opcode,
                           {typeID, resultID, words.word1, words.word2});
-  } else if (llvm::is_contained({&APFloat::IEEEhalf(), &APFloat::BFloat(),
-                                 &APFloat::Float8E4M3FN(),
-                                 &APFloat::Float8E5M2()},
-                                semantics)) {
+  } else if (llvm::is_contained(
+                 {&APFloat::IEEEhalf(), &APFloat::BFloat(),
+                  &APFloat::Float8E4M3FN(), &APFloat::Float8E5M2(),
+                  &APFloat::Float4E2M1FN(), &APFloat::Float6E2M3FN(),
+                  &APFloat::Float6E3M2FN(), &APFloat::Float8E8M0FNU()},
+                 semantics)) {
     uint32_t word =
         static_cast<uint32_t>(value.bitcastToAPInt().getZExtValue());
     encodeInstructionInto(typesGlobalValues, opcode, {typeID, resultID, word});

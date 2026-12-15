@@ -1865,69 +1865,33 @@ void CGOpenMPRuntime::registerVTableOffloadEntry(llvm::GlobalVariable *VTable,
 void CGOpenMPRuntime::emitAndRegisterVTable(CodeGenModule &CGM,
                                             CXXRecordDecl *CXXRecord,
                                             const VarDecl *VD) {
+  assert(CXXRecord && CXXRecord->isCompleteDefinition() &&
+         CXXRecord->isDynamicClass() && "expected a dynamic class");
   // Register C++ VTable to OpenMP Offload Entry if it's a new
   // CXXRecordDecl.
-  if (CXXRecord && CXXRecord->hasDefinition() && CXXRecord->isDynamicClass() &&
-      !CGM.getOpenMPRuntime().VTableDeclMap.contains(CXXRecord)) {
-    auto Res = CGM.getOpenMPRuntime().VTableDeclMap.try_emplace(CXXRecord, VD);
-    if (Res.second) {
-      CGM.EmitVTable(CXXRecord);
-      CodeGenVTables VTables = CGM.getVTables();
-      llvm::GlobalVariable *VTablesAddr = VTables.GetAddrOfVTable(CXXRecord);
-      assert(VTablesAddr && "Expected non-null VTable address");
-      // Must set VTables to weak since we're emitting them in multiple TUs now
-      if (VTablesAddr->hasExternalLinkage())
-        VTablesAddr->setLinkage(llvm::GlobalValue::WeakODRLinkage);
-      CGM.getOpenMPRuntime().registerVTableOffloadEntry(VTablesAddr, VD);
-      // Emit VTable for all the fields containing dynamic CXXRecord
-      for (const FieldDecl *Field : CXXRecord->fields()) {
-        if (CXXRecordDecl *RecordDecl = Field->getType()->getAsCXXRecordDecl())
-          emitAndRegisterVTable(CGM, RecordDecl, VD);
-      }
-      // Emit VTable for all dynamic parent class
-      for (CXXBaseSpecifier &Base : CXXRecord->bases()) {
-        if (CXXRecordDecl *BaseDecl = Base.getType()->getAsCXXRecordDecl())
-          emitAndRegisterVTable(CGM, BaseDecl, VD);
-      }
-    }
-  }
+  if (!CGM.getOpenMPRuntime().VTableDeclMap.try_emplace(CXXRecord, VD).second)
+    return;
+  CGM.EmitVTable(CXXRecord);
+  CodeGenVTables VTables = CGM.getVTables();
+  llvm::GlobalVariable *VTablesAddr = VTables.GetAddrOfVTable(CXXRecord);
+  assert(VTablesAddr && "Expected non-null VTable address");
+  // Must set VTables to weak since we're emitting them in multiple TUs now
+  if (VTablesAddr->hasExternalLinkage())
+    VTablesAddr->setLinkage(llvm::GlobalValue::WeakODRLinkage);
+  CGM.getOpenMPRuntime().registerVTableOffloadEntry(VTablesAddr, VD);
 }
 
 void CGOpenMPRuntime::registerVTable(const OMPExecutableDirective &D) {
   // Register VTable by scanning through the map clause of OpenMP target region.
-  // Get CXXRecordDecl and VarDecl from Expr.
-  auto GetVTableDecl = [](const Expr *E) {
-    QualType VDTy = E->getType();
-    CXXRecordDecl *CXXRecord = nullptr;
-    if (const auto *RefType = VDTy->getAs<LValueReferenceType>())
-      VDTy = RefType->getPointeeType();
-    if (VDTy->isPointerType())
-      CXXRecord = VDTy->getPointeeType()->getAsCXXRecordDecl();
-    else
-      CXXRecord = VDTy->getAsCXXRecordDecl();
-
-    const VarDecl *VD = nullptr;
-    if (auto *DRE = dyn_cast<DeclRefExpr>(E)) {
-      // Handle BindingDecls by redirecting to their DecompositionDecl.
-      if (auto *BD = dyn_cast<BindingDecl>(DRE->getDecl()))
-        VD = cast<VarDecl>(BD->getDecomposedDecl());
-      else
-        VD = cast<VarDecl>(DRE->getDecl());
-    } else if (auto *MRE = dyn_cast<MemberExpr>(E)) {
-      if (auto *BaseDRE = dyn_cast<DeclRefExpr>(MRE->getBase())) {
-        if (auto *BaseVD = dyn_cast<VarDecl>(BaseDRE->getDecl()))
-          VD = BaseVD;
-      }
-    }
-    return std::pair<CXXRecordDecl *, const VarDecl *>(CXXRecord, VD);
-  };
-  // Collect VTable from OpenMP map clause.
   for (const auto *C : D.getClausesOfKind<OMPMapClause>()) {
     for (const auto *E : C->varlist()) {
-      auto DeclPair = GetVTableDecl(E);
-      // Ensure VD is not null
-      if (DeclPair.second)
-        emitAndRegisterVTable(CGM, DeclPair.first, DeclPair.second);
+      const auto Decls = OMPMapClause::getVTableDecl(E);
+      const VarDecl *VD = Decls.second;
+      if (!VD)
+        continue;
+      OMPMapClause::forEachOffloadVTable(Decls.first, [&](CXXRecordDecl *RD) {
+        emitAndRegisterVTable(CGM, RD, VD);
+      });
     }
   }
 }
@@ -2921,8 +2885,7 @@ void CGOpenMPRuntime::emitNumThreadsClause(
   if (!CGF.HaveInsertPoint())
     return;
   llvm::SmallVector<llvm::Value *, 4> Args(
-      {emitUpdateLocation(CGF, Loc), getThreadID(CGF, Loc),
-       CGF.Builder.CreateIntCast(NumThreads, CGF.Int32Ty, /*isSigned*/ true)});
+      {emitUpdateLocation(CGF, Loc), getThreadID(CGF, Loc), NumThreads});
   // Build call __kmpc_push_num_threads(&loc, global_tid, num_threads)
   // or __kmpc_push_num_threads_strict(&loc, global_tid, num_threads, severity,
   // messsage) if strict modifier is used.
@@ -2952,17 +2915,48 @@ void CGOpenMPRuntime::emitProcBindClause(CodeGenFunction &CGF,
 }
 
 void CGOpenMPRuntime::emitFlush(CodeGenFunction &CGF, ArrayRef<const Expr *>,
-                                SourceLocation Loc, llvm::AtomicOrdering AO) {
-  if (CGF.CGM.getLangOpts().OpenMPIRBuilder) {
-    OMPBuilder.createFlush(CGF.Builder);
-  } else {
-    if (!CGF.HaveInsertPoint())
-      return;
-    // Build call void __kmpc_flush(ident_t *loc)
-    CGF.EmitRuntimeCall(OMPBuilder.getOrCreateRuntimeFunction(
-                            CGM.getModule(), OMPRTL___kmpc_flush),
-                        emitUpdateLocation(CGF, Loc));
+                                SourceLocation Loc, llvm::AtomicOrdering AO,
+                                llvm::AtomicScope Scope) {
+  // The OpenMPIRBuilder emits a fence on a GPU, so GPUs always use it.
+  if (CGF.CGM.getLangOpts().OpenMPIRBuilder || isGPU()) {
+    OMPBuilder.createFlush(CGF.Builder, AO, Scope);
+    return;
   }
+  if (!CGF.HaveInsertPoint())
+    return;
+  // This is the host lowering of OpenMPIRBuilder::emitFlush, but with the
+  // source location from emitUpdateLocation, as for clang's other host
+  // runtime calls.
+  // A flush with a list is a strong flush, which is treated as seq_cst.
+  switch (AO) {
+  case llvm::AtomicOrdering::NotAtomic:
+  case llvm::AtomicOrdering::SequentiallyConsistent:
+    AO = llvm::AtomicOrdering::SequentiallyConsistent;
+    if (Scope == llvm::AtomicScope::Device) {
+      // Build call void __kmpc_flush(ident_t *loc)
+      CGF.EmitRuntimeCall(OMPBuilder.getOrCreateRuntimeFunction(
+                              CGM.getModule(), OMPRTL___kmpc_flush),
+                          emitUpdateLocation(CGF, Loc));
+      return;
+    }
+    break;
+  case llvm::AtomicOrdering::Acquire:
+  case llvm::AtomicOrdering::Release:
+  case llvm::AtomicOrdering::AcquireRelease:
+    break;
+  default:
+    llvm_unreachable("Unexpected atomic ordering");
+  }
+  // Build call void __kmpc_flush_explicit(ident_t *loc, kmp_int32 order,
+  // kmp_int32 scope), where order is an __ATOMIC_* value and scope is a
+  // __MEMORY_SCOPE_* value.
+  llvm::Value *Args[] = {
+      emitUpdateLocation(CGF, Loc),
+      CGF.Builder.getInt32(static_cast<unsigned>(llvm::toCABI(AO))),
+      CGF.Builder.getInt32(static_cast<unsigned>(Scope))};
+  CGF.EmitRuntimeCall(OMPBuilder.getOrCreateRuntimeFunction(
+                          CGM.getModule(), OMPRTL___kmpc_flush_explicit),
+                      Args);
 }
 
 namespace {
@@ -3934,9 +3928,17 @@ getPointerAndSize(CodeGenFunction &CGF, const Expr *E) {
                  dyn_cast<ArraySectionExpr>(E->IgnoreParenImpCasts())) {
     LValue UpAddrLVal = CGF.EmitArraySectionExpr(ASE, /*IsLowerBound=*/false);
     Address UpAddrAddress = UpAddrLVal.getAddress();
-    llvm::Value *UpAddr = CGF.Builder.CreateConstGEP1_32(
-        UpAddrAddress.getElementType(), UpAddrAddress.emitRawPointer(CGF),
-        /*Idx0=*/1);
+    llvm::Value *UpAddr;
+    // The address holds the innermost element of a variable length array
+    // element; step over the whole element, whose size is a run time value.
+    if (UpAddrLVal.getType()->isVariableArrayType())
+      UpAddr =
+          CGF.Builder.CreateGEP(CGF.Int8Ty, UpAddrAddress.emitRawPointer(CGF),
+                                CGF.getTypeSize(UpAddrLVal.getType()));
+    else
+      UpAddr = CGF.Builder.CreateConstGEP1_32(UpAddrAddress.getElementType(),
+                                              UpAddrAddress.emitRawPointer(CGF),
+                                              /*Idx0=*/1);
     SizeVal = CGF.Builder.CreatePtrDiff(UpAddr, Addr, "", /*IsNUW=*/true);
   } else {
     SizeVal = CGF.getTypeSize(Ty);
@@ -4039,7 +4041,7 @@ CGOpenMPRuntime::emitTaskInit(CodeGenFunction &CGF, SourceLocation Loc,
       C.getCanonicalTagType(KmpTaskTWithPrivatesQTyRD);
   QualType KmpTaskTWithPrivatesPtrQTy =
       C.getPointerType(KmpTaskTWithPrivatesQTy);
-  llvm::Type *KmpTaskTWithPrivatesPtrTy = CGF.Builder.getPtrTy(0);
+  llvm::Type *KmpTaskTWithPrivatesPtrTy = CGF.DefaultPtrTy;
   llvm::Value *KmpTaskTWithPrivatesTySize =
       CGF.getTypeSize(KmpTaskTWithPrivatesQTy);
   QualType SharedsPtrTy = C.getPointerType(SharedsTy);
@@ -6848,7 +6850,6 @@ llvm::Value *CGOpenMPRuntime::emitNumTeamsForTargetDirective(
   assert(!CGF.getLangOpts().OpenMPIsTargetDevice &&
          "Clauses associated with the teams directive expected to be emitted "
          "only for the host!");
-  CGBuilderTy &Bld = CGF.Builder;
   int32_t MinNT = -1, MaxNT = -1;
   const Expr *NumTeams =
       getNumTeamsExprForTargetDirective(CGF, D, MinNT, MaxNT);
@@ -6860,10 +6861,7 @@ llvm::Value *CGOpenMPRuntime::emitNumTeamsForTargetDirective(
       const auto *CS = D.getInnermostCapturedStmt();
       CGOpenMPInnerExprInfo CGInfo(CGF, *CS);
       CodeGenFunction::CGCapturedStmtRAII CapInfoRAII(CGF, &CGInfo);
-      llvm::Value *NumTeamsVal = CGF.EmitScalarExpr(NumTeams,
-                                                  /*IgnoreResultAssign*/ true);
-      return Bld.CreateIntCast(NumTeamsVal, CGF.Int32Ty,
-                             /*isSigned=*/true);
+      return CGF.EmitScalarExpr(NumTeams, /*IgnoreResultAssign=*/true);
     }
     case OMPD_target_teams:
     case OMPD_target_teams_distribute:
@@ -6871,10 +6869,7 @@ llvm::Value *CGOpenMPRuntime::emitNumTeamsForTargetDirective(
     case OMPD_target_teams_distribute_parallel_for:
     case OMPD_target_teams_distribute_parallel_for_simd: {
       CodeGenFunction::RunCleanupsScope NumTeamsScope(CGF);
-      llvm::Value *NumTeamsVal = CGF.EmitScalarExpr(NumTeams,
-                                                  /*IgnoreResultAssign*/ true);
-      return Bld.CreateIntCast(NumTeamsVal, CGF.Int32Ty,
-                             /*isSigned=*/true);
+      return CGF.EmitScalarExpr(NumTeams, /*IgnoreResultAssign=*/true);
     }
     default:
       break;
@@ -7183,8 +7178,6 @@ llvm::Value *CGOpenMPRuntime::emitNumThreadsForTargetDirective(
   if (ThreadLimitExpr) {
     ThreadLimitVal =
         CGF.EmitScalarExpr(ThreadLimitExpr, /*IgnoreResultAssign=*/true);
-    ThreadLimitVal = CGF.Builder.CreateIntCast(ThreadLimitVal, CGF.Int32Ty,
-                                               /*isSigned=*/false);
   }
 
   // Generate the num teams expression.
@@ -7192,8 +7185,6 @@ llvm::Value *CGOpenMPRuntime::emitNumThreadsForTargetDirective(
     NumThreadsVal = CGF.Builder.getInt32(UpperBound);
   } else if (NT) {
     NumThreadsVal = CGF.EmitScalarExpr(NT, /*IgnoreResultAssign=*/true);
-    NumThreadsVal = CGF.Builder.CreateIntCast(NumThreadsVal, CGF.Int32Ty,
-                                              /*isSigned=*/false);
   } else if (ThreadLimitVal) {
     // If we do not have a num threads value but a thread limit, replace the
     // former with the latter. We know handled the thread limit expression.
@@ -8456,8 +8447,24 @@ private:
           dyn_cast<OMPArrayShapingExpr>(I->getAssociatedExpression());
       const auto *UO = dyn_cast<UnaryOperator>(I->getAssociatedExpression());
       const auto *BO = dyn_cast<BinaryOperator>(I->getAssociatedExpression());
+      // A non-contiguous section of a shaped array is based on the shaped
+      // pointer. The attach pointer provides it, except after pointer
+      // arithmetic (e.g. `([n])(p + 10)`), which the attach pointer skips.
+      if (OAShE && Next != CE && IsNonContiguous) {
+        if (!BP.isValid() ||
+            isa<BinaryOperator>(OAShE->getBase()->IgnoreParenImpCasts()))
+          BP = Address(CGF.EmitScalarExpr(OAShE->getBase()),
+                       CGF.ConvertTypeForMem(
+                           OAShE->getBase()->getType()->getPointeeType()),
+                       CGF.getContext().getTypeAlignInChars(
+                           OAShE->getBase()->getType()));
+        continue;
+      }
+      // An array shaping expression maps the shaped storage only as the whole
+      // list item; as the base of array sections it just reinterprets the
+      // pointer.
       bool IsPointer =
-          OAShE ||
+          (OAShE && Next == CE) ||
           (OASE && ArraySectionExpr::getBaseOriginalType(OASE)
                        .getCanonicalType()
                        ->isAnyPointerType()) ||
@@ -8752,13 +8759,33 @@ private:
     MapValuesArrayTy CurCounts;
     MapValuesArrayTy CurStrides = {llvm::ConstantInt::get(CGF.CGM.Int64Ty, 1)};
     MapValuesArrayTy DimSizes{llvm::ConstantInt::get(CGF.CGM.Int64Ty, 1)};
-    uint64_t ElementTypeSize;
+    llvm::Value *ElementTypeSize = nullptr;
+
+    // The attach pointer or the array shaping expression and everything past
+    // it belong to the base, not to dimensions of the sectioned array.
+    auto ArrayDimsEnd = llvm::find_if(
+        Components,
+        [AttachPtrExpr](
+            const OMPClauseMappableExprCommon::MappableComponent &Component) {
+          const Expr *E = Component.getAssociatedExpression();
+          return (AttachPtrExpr && E == AttachPtrExpr) ||
+                 isa<OMPArrayShapingExpr>(E);
+        });
+    auto ArrayDimComponents =
+        llvm::make_range(Components.begin(), ArrayDimsEnd);
+    // Only array sections and subscripts add a dimension.
+    unsigned NumArrayDims = llvm::count_if(
+        ArrayDimComponents,
+        [](const OMPClauseMappableExprCommon::MappableComponent &Component) {
+          return isa<ArraySectionExpr, ArraySubscriptExpr>(
+              Component.getAssociatedExpression());
+        });
 
     // Collect Size information for each dimension and get the element size as
     // the first Stride. For example, for `int arr[10][10]`, the DimSizes
     // should be [10, 10] and the first stride is 4 btyes.
     for (const OMPClauseMappableExprCommon::MappableComponent &Component :
-         Components) {
+         ArrayDimComponents) {
       const Expr *AssocExpr = Component.getAssociatedExpression();
       const auto *OASE = dyn_cast<ArraySectionExpr>(AssocExpr);
 
@@ -8769,10 +8796,11 @@ private:
       auto *CAT = Context.getAsConstantArrayType(Ty);
       auto *VAT = Context.getAsVariableArrayType(Ty);
 
-      // We need all the dimension size except for the last dimension.
-      assert((VAT || CAT || &Component == &*Components.begin()) &&
-             "Should be either ConstantArray or VariableArray if not the "
-             "first Component");
+      // We need all the dimension size except for the last dimension. A
+      // pointer base (e.g. 'int (*u)[y][z]') is only the outermost dimension,
+      // which needs no size either.
+      assert((VAT || CAT || Ty->isAnyPointerType()) &&
+             "Should be either ConstantArray, VariableArray or a pointer");
 
       // Get element size if CurCounts is empty.
       if (CurCounts.empty()) {
@@ -8805,15 +8833,17 @@ private:
           // level of indirection.
           if (&Component != &*Components.begin())
             ElementType = ElementType->getPointeeOrArrayElementType();
-          ElementTypeSize =
-              Context.getTypeSizeInChars(ElementType).getQuantity();
-          CurCounts.push_back(
-              llvm::ConstantInt::get(CGF.Int64Ty, ElementTypeSize));
+          // The element may be a variable length array (a section of fewer
+          // dimensions than the array), whose size is a run time value.
+          ElementTypeSize = CGF.Builder.CreateIntCast(
+              CGF.getTypeSize(QualType(ElementType, 0)), CGF.Int64Ty,
+              /*isSigned=*/false);
+          CurCounts.push_back(ElementTypeSize);
         }
       }
       // Get dimension value except for the last dimension since we don't need
       // it.
-      if (DimSizes.size() < Components.size() - 1) {
+      if (DimSizes.size() < NumArrayDims) {
         if (CAT)
           DimSizes.push_back(
               llvm::ConstantInt::get(CGF.Int64Ty, CAT->getZExtSize()));
@@ -8827,8 +8857,8 @@ private:
     // Skip the dummy dimension since we have already have its information.
     auto *DI = DimSizes.begin() + 1;
     // Product of dimension.
-    llvm::Value *DimProd =
-        llvm::ConstantInt::get(CGF.CGM.Int64Ty, ElementTypeSize);
+    assert(ElementTypeSize && "Element size of the section is not known");
+    llvm::Value *DimProd = ElementTypeSize;
 
     // Collect info for non-contiguous. Notice that offset, count, and stride
     // are only meaningful for array-section, so we insert a null for anything
@@ -8838,7 +8868,7 @@ private:
     // count, and stride are the same as the number of non-contiguous
     // declaration in target update to/from clause.
     for (const OMPClauseMappableExprCommon::MappableComponent &Component :
-         Components) {
+         ArrayDimComponents) {
       const Expr *AssocExpr = Component.getAssociatedExpression();
 
       if (const auto *AE = dyn_cast<ArraySubscriptExpr>(AssocExpr)) {
@@ -11222,11 +11252,8 @@ emitClauseForBareTargetDirective(CodeGenFunction &CGF,
   assert(!C->varlist_empty() &&
          "ompx_bare requires explicit num_teams and thread_limit");
   CodeGenFunction::RunCleanupsScope Scope(CGF);
-  for (auto *E : C->varlist()) {
-    llvm::Value *V = CGF.EmitScalarExpr(E);
-    Values.push_back(
-        CGF.Builder.CreateIntCast(V, CGF.Int32Ty, /*isSigned=*/true));
-  }
+  for (auto *E : C->varlist())
+    Values.push_back(CGF.EmitScalarExpr(E));
 }
 
 static void emitTargetCallKernelLaunch(
@@ -11606,6 +11633,8 @@ void CGOpenMPRuntime::scanForTargetRegionsFunctions(const Stmt *S,
   if (const auto *MD = dyn_cast<OMPMetaDirective>(S)) {
     for (const Stmt *V : MD->variants())
       scanForTargetRegionsFunctions(V, ParentName);
+    if (const Stmt *Shared = MD->getSharedStmt())
+      scanForTargetRegionsFunctions(Shared, ParentName);
     return;
   }
 
@@ -11959,16 +11988,10 @@ void CGOpenMPRuntime::emitNumTeamsClause(CodeGenFunction &CGF,
   llvm::Value *RTLoc = emitUpdateLocation(CGF, Loc);
 
   llvm::Value *NumTeamsVal =
-      NumTeams
-          ? CGF.Builder.CreateIntCast(CGF.EmitScalarExpr(NumTeams),
-                                      CGF.CGM.Int32Ty, /* isSigned = */ true)
-          : CGF.Builder.getInt32(0);
+      NumTeams ? CGF.EmitScalarExpr(NumTeams) : CGF.Builder.getInt32(0);
 
   llvm::Value *ThreadLimitVal =
-      ThreadLimit
-          ? CGF.Builder.CreateIntCast(CGF.EmitScalarExpr(ThreadLimit),
-                                      CGF.CGM.Int32Ty, /* isSigned = */ true)
-          : CGF.Builder.getInt32(0);
+      ThreadLimit ? CGF.EmitScalarExpr(ThreadLimit) : CGF.Builder.getInt32(0);
 
   // Build call __kmpc_push_num_teamss(&loc, global_tid, num_teams, thread_limit)
   llvm::Value *PushNumTeamsArgs[] = {RTLoc, getThreadID(CGF, Loc), NumTeamsVal,
@@ -11983,10 +12006,7 @@ void CGOpenMPRuntime::emitThreadLimitClause(CodeGenFunction &CGF,
                                             SourceLocation Loc) {
   llvm::Value *RTLoc = emitUpdateLocation(CGF, Loc);
   llvm::Value *ThreadLimitVal =
-      ThreadLimit
-          ? CGF.Builder.CreateIntCast(CGF.EmitScalarExpr(ThreadLimit),
-                                      CGF.CGM.Int32Ty, /* isSigned = */ true)
-          : CGF.Builder.getInt32(0);
+      ThreadLimit ? CGF.EmitScalarExpr(ThreadLimit) : CGF.Builder.getInt32(0);
 
   // Build call __kmpc_set_thread_limit(&loc, global_tid, thread_limit)
   llvm::Value *ThreadLimitArgs[] = {RTLoc, getThreadID(CGF, Loc),
@@ -12813,6 +12833,23 @@ void CGOpenMPRuntime::emitOutlinedFunctionCall(
   emitCall(CGF, Loc, OutlinedFn, Args);
 }
 
+void CGOpenMPRuntime::emitOutlinedFunctionCall(CodeGenFunction &CGF,
+                                               SourceLocation Loc,
+                                               llvm::Function *OutlinedFn,
+                                               const CGFunctionInfo &FnInfo,
+                                               const CallArgList &Args) const {
+  assert(Loc.isValid() && "Outlined function call location must be valid.");
+  assert(Args.size() == FnInfo.arg_size() &&
+         "Outlined function argument count mismatch.");
+  auto DL = ApplyDebugLocation::CreateDefaultArtificial(CGF, Loc);
+  llvm::CallBase *Call = nullptr;
+  CGF.EmitCall(FnInfo, CGCallee::forDirect(OutlinedFn), ReturnValueSlot(), Args,
+               &Call);
+  // As in emitCall(): the call does not unwind if the callee does not.
+  if (OutlinedFn->doesNotThrow())
+    Call->setDoesNotThrow();
+}
+
 void CGOpenMPRuntime::emitFunctionProlog(CodeGenFunction &CGF, const Decl *D) {
   if (const auto *FD = dyn_cast<FunctionDecl>(D))
     if (OMPDeclareTargetDeclAttr::isDeclareTargetDeclaration(FD))
@@ -13219,7 +13256,6 @@ class LastprivateConditionalRefChecker final
   StringRef UniqueDeclName;
   LValue IVLVal;
   llvm::Function *FoundFn = nullptr;
-  SourceLocation Loc;
 
 public:
   bool VisitDeclRefExpr(const DeclRefExpr *E) {
@@ -13644,8 +13680,8 @@ Address CGOpenMPSIMDRuntime::getAddrOfArtificialThreadPrivate(
 
 void CGOpenMPSIMDRuntime::emitFlush(CodeGenFunction &CGF,
                                     ArrayRef<const Expr *> Vars,
-                                    SourceLocation Loc,
-                                    llvm::AtomicOrdering AO) {
+                                    SourceLocation Loc, llvm::AtomicOrdering AO,
+                                    llvm::AtomicScope Scope) {
   llvm_unreachable("Not supported in SIMD-only mode");
 }
 

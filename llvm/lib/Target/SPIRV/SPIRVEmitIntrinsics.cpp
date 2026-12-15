@@ -448,6 +448,8 @@ class SPIRVEmitIntrinsicsImpl
 
   Instruction *buildLogicalAccessChainFromGEP(GetElementPtrInst &GEP);
 
+  Value *truncateGEPIndex(Value *Idx, Type *IdxTy, IRBuilder<> &B);
+
 public:
   SPIRVEmitIntrinsicsImpl(const SPIRVTargetMachine &TM) : TM(TM) {}
   Instruction *visitInstruction(Instruction &I) { return &I; }
@@ -492,10 +494,11 @@ bool isConvergenceIntrinsic(const Instruction *I) {
 }
 
 bool expectIgnoredInIRTranslation(const Instruction *I) {
-  return match(I, m_AnyIntrinsic<Intrinsic::invariant_start,
-                                 Intrinsic::spv_resource_handlefrombinding,
-                                 Intrinsic::spv_resource_getbasepointer,
-                                 Intrinsic::spv_resource_getpointer>());
+  return match(I,
+               m_AnyIntrinsic<Intrinsic::invariant_start,
+                              Intrinsic::spv_resource_handlefrombinding_mdname,
+                              Intrinsic::spv_resource_getbasepointer,
+                              Intrinsic::spv_resource_getpointer>());
 }
 
 // Returns the source pointer from `I` ignoring intermediate ptrcast.
@@ -958,9 +961,15 @@ Expected<bool> SPIRVEmitIntrinsicsImpl::walkLogicalAccessChain(
         "Cannot lower byte addressing with an unsized type for Logical SPIR-V");
 
   Value *Operand = *GEP.idx_begin();
-  if (ConstantInt *CI = dyn_cast<ConstantInt>(Operand))
-    return walkLogicalAccessChainConstant(
-        CurType, CI->getZExtValue() * Multiplier, OnLiteralIndexing);
+  if (isa<ConstantInt>(Operand)) {
+    // The byte offset wraps at the width of the GEP index type.
+    const DataLayout &DL = CurrF->getDataLayout();
+    APInt Offset(DL.getIndexSizeInBits(GEP.getPointerAddressSpace()), 0);
+    [[maybe_unused]] bool IsConstant = GEP.accumulateConstantOffset(DL, Offset);
+    assert(IsConstant && "a constant index must give a constant offset");
+    return walkLogicalAccessChainConstant(CurType, Offset.getZExtValue(),
+                                          OnLiteralIndexing);
+  }
 
   return walkLogicalAccessChainDynamic(CurType, Operand, Multiplier,
                                        OnLiteralIndexing, OnDynamicIndexing);
@@ -975,6 +984,20 @@ void SPIRVEmitIntrinsicsImpl::recordAccessChainError(GetElementPtrInst &GEP,
                         GEP.getFunction()->getName() + "')"));
 }
 
+// Returns Idx truncated to IdxTy, the GEP index type, if Idx is wider. A GEP
+// uses only the low bits of a wider index, while an access chain uses all of
+// them. Both sign-extend a narrower index, so this returns Idx unchanged when
+// it is not wider.
+Value *SPIRVEmitIntrinsicsImpl::truncateGEPIndex(Value *Idx, Type *IdxTy,
+                                                 IRBuilder<> &B) {
+  if (Idx->getType()->getScalarSizeInBits() <= IdxTy->getScalarSizeInBits())
+    return Idx;
+  Value *Trunc = B.CreateTrunc(Idx, IdxTy);
+  if (auto *TruncI = dyn_cast<Instruction>(Trunc))
+    insertAssignTypeIntrs(TruncI, B);
+  return Trunc;
+}
+
 Instruction *SPIRVEmitIntrinsicsImpl::buildLogicalAccessChainFromGEP(
     GetElementPtrInst &GEP) {
   if (InvalidGEPs.contains(&GEP))
@@ -987,14 +1010,15 @@ Instruction *SPIRVEmitIntrinsicsImpl::buildLogicalAccessChainFromGEP(
   std::vector<Value *> Indices;
   Indices.push_back(ConstantInt::get(
       IntegerType::getInt32Ty(CurrF->getContext()), 0, /* Signed= */ false));
+  Type *IdxTy = DL.getIndexType(GEP.getPointerOperandType());
   auto Result = walkLogicalAccessChain(
       GEP,
-      [&Indices, &B](Type *EltType, uint64_t Index) {
-        Indices.push_back(
-            ConstantInt::get(B.getInt64Ty(), Index, /* Signed= */ false));
+      [&Indices, IdxTy](Type *EltType, uint64_t Index) {
+        Indices.push_back(ConstantInt::get(IdxTy, Index, /* Signed= */ false));
       },
-      [&Indices, &B, &DL, this](Type *EltType, Value *Offset,
-                                uint64_t Multiplier) {
+      [&Indices, &B, &DL, IdxTy, this](Type *EltType, Value *Offset,
+                                       uint64_t Multiplier) {
+        Offset = truncateGEPIndex(Offset, IdxTy, B);
         Value *Index = nullptr;
         uint32_t EltTypeSize = DL.getTypeSizeInBits(EltType) / 8;
         assert(Multiplier != 0);
@@ -1200,8 +1224,8 @@ Type *SPIRVEmitIntrinsicsImpl::deduceElementTypeHelper(
       auto *HandleType = cast<TargetExtType>(II->getOperand(0)->getType());
       if (HandleType->getTargetExtName() == "spirv.Image" ||
           HandleType->getTargetExtName() == "spirv.SignedImage") {
-        for (User *U : II->users()) {
-          Ty = cast<Instruction>(U)->getAccessType();
+        for (Instruction *U : II->users()) {
+          Ty = U->getAccessType();
           if (Ty)
             break;
         }
@@ -1235,8 +1259,11 @@ Type *SPIRVEmitIntrinsicsImpl::deduceElementTypeHelper(
       if (AsArgIt != ResTypeByArg.end())
         Ty = deduceElementTypeHelper(CI->getArgOperand(AsArgIt->second),
                                      Visited, UnknownElemTypeI8);
-      else if (Type *KnownRetTy = GR->findDeducedElementType(CalledF))
-        Ty = KnownRetTy;
+      // CalledF is a pointer to a function, so its deduced element type is its
+      // function type. The pointee type of the pointer it returns is stored
+      // separately, as its return type.
+      else if (const TypedPointerType *KnownRetTy = GR->findReturnType(CalledF))
+        Ty = KnownRetTy->getElementType();
     }
   }
 
@@ -1476,12 +1503,15 @@ bool SPIRVEmitIntrinsicsImpl::deduceOperandElementTypeFunctionRet(
     Instruction *I, SmallPtrSetImpl<Instruction *> *IncompleteRets,
     const SmallPtrSetImpl<Value *> *AskOps, bool IsPostprocessing,
     Type *&KnownElemTy, Value *Op, Function *F) {
-  KnownElemTy = GR->findDeducedElementType(F);
-  if (KnownElemTy)
+  // F is a pointer to a function, so its deduced element type is its function
+  // type. The pointee type of the pointer it returns is stored separately, as
+  // its return type.
+  if (const TypedPointerType *RetTy = GR->findReturnType(F)) {
+    KnownElemTy = RetTy->getElementType();
     return false;
+  }
   if (Type *OpElemTy = GR->findDeducedElementType(Op)) {
     OpElemTy = normalizeType(OpElemTy, CanUseAnyVectorRank);
-    GR->addDeducedElementType(F, OpElemTy);
     GR->addReturnType(
         F, TypedPointerType::get(OpElemTy,
                                  getPointerAddressSpace(F->getReturnType())));
@@ -1502,7 +1532,7 @@ bool SPIRVEmitIntrinsicsImpl::deduceOperandElementTypeFunctionRet(
     }
     // Non-recursive update of types in the function uncomplete returns.
     // This may happen just once per a function, the latch is a pair of
-    // findDeducedElementType(F) / addDeducedElementType(F, ...).
+    // findReturnType(F) / addReturnType(F, ...).
     // With or without the latch it is a non-recursive call due to
     // IncompleteRets set to nullptr in this call.
     if (IncompleteRets)
@@ -1924,15 +1954,22 @@ void SPIRVEmitIntrinsicsImpl::insertCompositeAggregateArms(Instruction *I,
   }
 }
 
+// Return null of the target type if V is `addrspacecast(null)`.
+static ConstantPointerNull *foldNullAddrSpaceCast(Value *V) {
+  if (auto *CE = dyn_cast<ConstantExpr>(V);
+      CE && CE->getOpcode() == Instruction::AddrSpaceCast &&
+      isa<ConstantPointerNull>(CE->getOperand(0)))
+    return ConstantPointerNull::get(cast<PointerType>(CE->getType()));
+  return nullptr;
+}
+
 // Lower a constant aggregate member to null in the target address space
 // if it's `addrspacecast(null)`, and nested `undef/poison` because they're
 // missed in `preprocessUndefsAndPoisons()`.
 Value *SPIRVEmitIntrinsicsImpl::lowerCompositeMember(Value *Op, IRBuilder<> &B,
                                                      bool HasPoisonExt) {
-  if (auto *CE = dyn_cast<ConstantExpr>(Op);
-      CE && CE->getOpcode() == Instruction::AddrSpaceCast &&
-      isa<ConstantPointerNull>(CE->getOperand(0)))
-    return ConstantPointerNull::get(cast<PointerType>(CE->getType()));
+  if (ConstantPointerNull *Null = foldNullAddrSpaceCast(Op))
+    return Null;
   if (isa<UndefValue>(Op))
     if (Value *Repl = lowerUndefOrPoison(Op, B, HasPoisonExt))
       return Repl;
@@ -2098,6 +2135,17 @@ Instruction *SPIRVEmitIntrinsicsImpl::visitCallInst(CallInst &Call) {
 // Use a tip about rounding mode to create a decoration.
 void SPIRVEmitIntrinsicsImpl::useRoundingMode(ConstrainedFPIntrinsic *FPI,
                                               IRBuilder<> &B) {
+  // FPRoundingMode on OpFDiv and the OpenCL sqrt requires
+  // SPV_INTEL_rounded_divide_sqrt and an IEEE 754 type (half, float, double).
+  if (FPI->getIntrinsicID() == Intrinsic::experimental_constrained_fdiv ||
+      FPI->getIntrinsicID() == Intrinsic::experimental_constrained_sqrt) {
+    Type *ElemTy = FPI->getType()->getScalarType();
+    if (!TM.getSubtargetImpl(*CurrF)->canUseExtension(
+            SPIRV::Extension::SPV_INTEL_rounded_divide_sqrt) ||
+        !(ElemTy->isHalfTy() || ElemTy->isFloatTy() || ElemTy->isDoubleTy()))
+      return;
+  }
+
   std::optional<RoundingMode> RM = FPI->getRoundingMode();
   if (!RM.has_value())
     return;
@@ -2259,7 +2307,9 @@ SPIRVEmitIntrinsicsImpl::visitGetElementPtrInst(GetElementPtrInst &I) {
     return NewI;
   }
 
-  if (TM.getSubtargetImpl()->isLogicalSPIRV() && !isFirstIndexZero(&I)) {
+  bool IsLogical = TM.getSubtargetImpl()->isLogicalSPIRV();
+  Type *IdxTy = CurrF->getDataLayout().getIndexType(I.getPointerOperandType());
+  if (IsLogical && !isFirstIndexZero(&I)) {
     // Logical SPIR-V cannot use the OpPtrAccessChain instruction. If the first
     // index of the GEP is not 0, then we need to try to adjust it.
     //
@@ -2278,10 +2328,10 @@ SPIRVEmitIntrinsicsImpl::visitGetElementPtrInst(GetElementPtrInst &I) {
     if (auto *ArrTy = dyn_cast<ArrayType>(DeducedPointeeTy)) {
       if (ArrTy->getElementType() == SrcElemTy) {
         SmallVector<Value *> NewIndices;
-        Type *FirstIdxType = I.getOperand(1)->getType();
-        NewIndices.push_back(ConstantInt::get(FirstIdxType, 0));
         for (Value *Idx : I.indices())
-          NewIndices.push_back(Idx);
+          NewIndices.push_back(truncateGEPIndex(Idx, IdxTy, B));
+        NewIndices.insert(NewIndices.begin(),
+                          ConstantInt::get(NewIndices.front()->getType(), 0));
 
         SmallVector<Type *, 2> Types = {I.getType(), I.getPointerOperandType()};
         SmallVector<Value *, 4> Args;
@@ -2300,7 +2350,9 @@ SPIRVEmitIntrinsicsImpl::visitGetElementPtrInst(GetElementPtrInst &I) {
   SmallVector<Type *, 2> Types = {I.getType(), I.getOperand(0)->getType()};
   SmallVector<Value *, 4> Args;
   Args.push_back(B.getInt1(I.isInBounds()));
-  llvm::append_range(Args, I.operands());
+  Args.push_back(I.getPointerOperand());
+  for (Value *Idx : I.indices())
+    Args.push_back(IsLogical ? truncateGEPIndex(Idx, IdxTy, B) : Idx);
   Instruction *NewI =
       B.CreateIntrinsicWithoutFolding(Intrinsic::spv_gep, {Types}, {Args});
   replaceAllUsesWithAndErase(B, &I, NewI);
@@ -2614,6 +2666,8 @@ void SPIRVEmitIntrinsicsImpl::insertPtrCastOrAssignTypeInstr(Instruction *I,
       // However, we may have assumptions about the formal argument's type and
       // may have a need to insert a ptr cast for the actual parameter of this
       // call.
+      if (OpIdx >= CalledF->arg_size())
+        continue;
       Argument *CalledArg = CalledF->getArg(OpIdx);
       if (!GR->findDeducedElementType(CalledArg))
         continue;
@@ -2820,7 +2874,7 @@ Instruction *SPIRVEmitIntrinsicsImpl::visitLoadInst(LoadInst &I) {
   SmallVector<Value *, 4> Args = {I.getPointerOperand(), B.getInt16(Flags)};
   if (!I.isAtomic()) {
     IntrinsicId = Intrinsic::spv_load;
-    Args.push_back(B.getInt32(I.getAlign().value()));
+    Args.push_back(B.getInt32(getMemoryAccessAlignment(I.getAlign())));
   } else {
     IntrinsicId = Intrinsic::spv_atomic_load;
     Args.push_back(B.getInt8(static_cast<uint8_t>(I.getOrdering())));
@@ -2860,7 +2914,7 @@ Instruction *SPIRVEmitIntrinsicsImpl::visitStoreInst(StoreInst &I) {
                                   B.getInt16(Flags)};
   if (!I.isAtomic()) {
     IntrinsicId = Intrinsic::spv_store;
-    Args.push_back(B.getInt32(I.getAlign().value()));
+    Args.push_back(B.getInt32(getMemoryAccessAlignment(I.getAlign())));
   } else {
     IntrinsicId = Intrinsic::spv_atomic_store;
     Args.push_back(B.getInt8(static_cast<uint8_t>(I.getOrdering())));
@@ -3158,12 +3212,14 @@ void SPIRVEmitIntrinsicsImpl::processGlobalValue(GlobalVariable &GV,
   // by llvm IR general logic.
   deduceElementTypeHelper(&GV, false);
 
+  const SPIRVSubtarget *STI = TM.getSubtargetImpl();
   Constant *Init = nullptr;
-  if (hasInitializer(&GV)) {
+  if (hasInitializer(&GV, *STI)) {
     Init = GV.getInitializer();
+    if (ConstantPointerNull *Null = foldNullAddrSpaceCast(Init))
+      Init = Null;
     Value *InitOp = Init;
     if (isa<UndefValue>(Init) && Init->getType()->isAggregateType()) {
-      const SPIRVSubtarget *STI = TM.getSubtargetImpl();
       bool UsePoison =
           isa<PoisonValue>(Init) &&
           STI->canUseExtension(SPIRV::Extension::SPV_KHR_poison_freeze);
@@ -3670,10 +3726,11 @@ Type *SPIRVEmitIntrinsicsImpl::deduceFunParamElementType(
 
   SmallPtrSet<Value *, 0> Visited;
   SmallVector<std::pair<Function *, unsigned>> Lookup;
-  // search in function's call sites
+  // search in function's call sites, i.e. calls whose callee is F, not calls
+  // that pass F as an argument
   for (User *U : F->users()) {
     CallInst *CI = dyn_cast<CallInst>(U);
-    if (!CI || OpIdx >= CI->arg_size())
+    if (!CI || CI->getCalledOperand() != F || OpIdx >= CI->arg_size())
       continue;
     Value *OpArg = CI->getArgOperand(OpIdx);
     if (!isPointerTy(OpArg->getType()))
@@ -3745,10 +3802,11 @@ void SPIRVEmitIntrinsicsImpl::processParamTypesByFunHeader(Function *F,
       GR->buildAssignPtr(B, ElemTy, Arg);
       continue;
     }
-    // search in function's call sites
+    // search in function's call sites, i.e. calls whose callee is F, not calls
+    // that pass F as an argument
     for (User *U : F->users()) {
       CallInst *CI = dyn_cast<CallInst>(U);
-      if (!CI || OpIdx >= CI->arg_size())
+      if (!CI || CI->getCalledOperand() != F || OpIdx >= CI->arg_size())
         continue;
       Value *OpArg = CI->getArgOperand(OpIdx);
       if (!isPointerTy(OpArg->getType()))
@@ -3918,11 +3976,13 @@ void SPIRVEmitIntrinsicsImpl::applyDemangledPtrArgTypes(IRBuilder<> &B) {
         if (!Ref)
           continue;
         Function *RefF = Ref->getCalledFunction();
+        // RefF is a pointer to a function, so its deduced element type is its
+        // function type. The pointee type of the pointer it returns is stored
+        // separately, as its return type.
         if (!RefF || !isPointerTy(RefF->getReturnType()) ||
-            GR->findDeducedElementType(RefF))
+            GR->findReturnType(RefF))
           continue;
         ElemTy = normalizeType(ElemTy, CanUseAnyVectorRank);
-        GR->addDeducedElementType(RefF, ElemTy);
         GR->addReturnType(
             RefF, TypedPointerType::get(
                       ElemTy, getPointerAddressSpace(RefF->getReturnType())));

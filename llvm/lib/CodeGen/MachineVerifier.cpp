@@ -80,7 +80,6 @@
 #include "llvm/Support/ModRef.h"
 #include "llvm/Support/Mutex.h"
 #include "llvm/Support/raw_ostream.h"
-#include "llvm/Target/TargetMachine.h"
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
@@ -136,7 +135,6 @@ struct MachineVerifier {
   raw_ostream &OS;
   const char *Banner;
   const MachineFunction *MF = nullptr;
-  const TargetMachine *TM = nullptr;
   const TargetInstrInfo *TII = nullptr;
   const TargetRegisterInfo *TRI = nullptr;
   const MachineRegisterInfo *MRI = nullptr;
@@ -472,7 +470,6 @@ void MachineVerifier::verifyProperties(const MachineFunction &MF) {
 
 bool MachineVerifier::verify(const MachineFunction &MF) {
   this->MF = &MF;
-  TM = &MF.getTarget();
   TII = MF.getSubtarget().getInstrInfo();
   TRI = MF.getSubtarget().getRegisterInfo();
   RBI = MF.getSubtarget().getRegBankInfo();
@@ -2319,6 +2316,22 @@ void MachineVerifier::verifyPreISelGenericInstruction(const MachineInstr *MI) {
     if (DstTy.isPointerOrPointerVector())
       report("Generic smin/smax/umin/umax does not support pointer operands",
              MI);
+    break;
+  }
+  case TargetOpcode::G_SMULL:
+  case TargetOpcode::G_UMULL: {
+    LLT DstTy = MRI->getType(MI->getOperand(0).getReg());
+    LLT Src1Ty = MRI->getType(MI->getOperand(1).getReg());
+    LLT Src2Ty = MRI->getType(MI->getOperand(2).getReg());
+
+    if (!DstTy.isIntegerOrIntegerVector() || !Src1Ty.isIntegerOrIntegerVector())
+      report("mull must operate on integer types", MI);
+    if (Src1Ty != Src2Ty)
+      report("mull must operate on the same input types", MI);
+    verifyVectorElementMatch(DstTy, Src1Ty, MI);
+
+    if (DstTy.getScalarSizeInBits() != Src1Ty.getScalarSizeInBits() * 2)
+      report("mull must extend to twice the input size", MI);
     break;
   }
   default:

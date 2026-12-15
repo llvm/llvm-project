@@ -40,6 +40,18 @@ void HexagonMCChecker::init() {
   // Initialize read-only registers set.
   ReadOnly.insert(Hexagon::PC);
   ReadOnly.insert(Hexagon::C9_8);
+  ReadOnly.insert(Hexagon::UPMUCNT0);
+  ReadOnly.insert(Hexagon::UPMUCNT1);
+  ReadOnly.insert(Hexagon::UPMUCNT2);
+  ReadOnly.insert(Hexagon::UPMUCNT3);
+  ReadOnly.insert(Hexagon::UPMUCNT4);
+  ReadOnly.insert(Hexagon::UPMUCNT5);
+  ReadOnly.insert(Hexagon::UPMUCNT6);
+  ReadOnly.insert(Hexagon::UPMUCNT7);
+  ReadOnly.insert(Hexagon::C21_20);
+  ReadOnly.insert(Hexagon::C23_22);
+  ReadOnly.insert(Hexagon::C25_24);
+  ReadOnly.insert(Hexagon::C27_26);
 
   // Figure out the loop-registers definitions.
   if (HexagonMCInstrInfo::isInnerLoop(MCB)) {
@@ -377,9 +389,30 @@ bool HexagonMCChecker::checkCOFMax1() {
 }
 
 bool HexagonMCChecker::checkSlots() {
-  if (HexagonMCInstrInfo::slotsConsumed(MCII, STI, MCB) >
-      HexagonMCInstrInfo::packetSizeSlots(STI)) {
-    reportError("invalid instruction packet: out of slots");
+  unsigned const SlotsConsumed =
+      HexagonMCInstrInfo::slotsConsumed(MCII, STI, MCB);
+  unsigned const SlotsAvailable = HexagonMCInstrInfo::packetSizeSlots(STI);
+  if (SlotsConsumed > SlotsAvailable) {
+    reportError("invalid instruction packet: out of slots: only " +
+                Twine(SlotsAvailable) + " slots are available in a packet");
+    // Point at each instruction that consumes a slot, mirroring the accounting
+    // in HexagonMCInstrInfo::slotsConsumed, so the notes sum to the slot count
+    // reported above.
+    for (auto const &I : HexagonMCInstrInfo::bundleInstructions(MCB)) {
+      MCInst const &Inst = *I.getInst();
+      if (!HexagonMCInstrInfo::requiresSlot(STI, Inst))
+        continue;
+      if (HexagonMCInstrInfo::isDuplex(MCII, Inst)) {
+        // The duplex wrapper MCInst has no source location of its own, so point
+        // at its first sub-instruction instead. A duplex packs two
+        // sub-instructions, so it uses two of the packet's slots. The source
+        // line and caret printed for the note identify the instruction.
+        MCInst const &SubInst0 = *Inst.getOperand(0).getInst();
+        reportNote(SubInst0.getLoc(),
+                   "this duplex packs 2 sub-instructions and uses 2 slots");
+      } else
+        reportNote(Inst.getLoc(), "this instruction uses 1 slot");
+    }
     return false;
   }
   return true;
@@ -847,36 +880,49 @@ bool HexagonMCChecker::checkLegalVecRegPair() {
 }
 
 bool HexagonMCChecker::checkHVXRestrictions() {
-  bool PacketHasVS3SRC = false;
-  MCInst U;
+  const MCInst *VS3SRC = nullptr;
   bool PacketHasNonUnaryALU = false;
   bool PacketHasVP = false;
+  bool PacketHasAnotherVS = false;
   for (const auto &I : HexagonMCInstrInfo::bundleInstructions(MCII, MCB)) {
-    if (HexagonMCInstrInfo::isHVXVS3SRC(MCII, I)) {
-      U = I;
-      PacketHasVS3SRC = true;
+    if (!VS3SRC && HexagonMCInstrInfo::isHVXVS3SRC(MCII, I)) {
+      VS3SRC = &I;
+      continue; // Do not count itself as the other VS.
     }
     if (HexagonMCInstrInfo::isHVXALU2SRC(MCII, I))
       PacketHasNonUnaryALU = true;
     if (HexagonMCInstrInfo::getType(MCII, I) == HexagonII::TypeCVI_VP)
       PacketHasVP = true;
+    // V79 allows a shift to execute on the permute resource. If this happens
+    // the same 3SRC restriction must be checked against that shift.
+    if (HexagonMCInstrInfo::getType(MCII, I) == HexagonII::TypeCVI_VS)
+      PacketHasAnotherVS = true;
   }
-  if (!PacketHasVS3SRC)
+  if (!VS3SRC)
     return true;
-  bool ret = !PacketHasNonUnaryALU && !PacketHasVP;
+  bool ret = !PacketHasNonUnaryALU && !PacketHasVP && !PacketHasAnotherVS;
   if (!ret) {
     reportError("invalid instruction packet: HVX resource use violation");
     if (PacketHasNonUnaryALU)
-      reportNote(U.getLoc(), "This instruction cannot be paired with an HVX "
-                             "non-unary instruction");
+      reportNote(VS3SRC->getLoc(),
+                 "This instruction cannot be paired with an HVX "
+                 "non-unary instruction");
     if (PacketHasVP)
-      reportNote(U.getLoc(), "This instruction cannot be paired with an HVX "
-                             "permute instruction");
+      reportNote(VS3SRC->getLoc(),
+                 "This instruction cannot be paired with an HVX "
+                 "permute instruction");
+    if (PacketHasAnotherVS)
+      reportNote(VS3SRC->getLoc(),
+                 "This instruction cannot be paired with another HVX "
+                 "shift instruction");
     for (const auto &I : HexagonMCInstrInfo::bundleInstructions(MCII, MCB)) {
       if (HexagonMCInstrInfo::isHVXALU2SRC(MCII, I))
         reportNote(I.getLoc(), "HVX non-unary instruction");
       if (HexagonMCInstrInfo::getType(MCII, I) == HexagonII::TypeCVI_VP)
         reportNote(I.getLoc(), "HVX permute instruction");
+      if (HexagonMCInstrInfo::getType(MCII, I) == HexagonII::TypeCVI_VS &&
+          &I != VS3SRC)
+        reportNote(I.getLoc(), "another HVX shift instruction");
     }
   }
   return ret;

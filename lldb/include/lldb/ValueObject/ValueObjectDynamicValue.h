@@ -37,11 +37,11 @@ public:
 
   llvm::Expected<uint64_t> GetByteSize() override;
 
-  ConstString GetTypeName() override;
+  std::string GetTypeName() override;
 
-  ConstString GetQualifiedTypeName() override;
+  std::string GetQualifiedTypeName() override;
 
-  ConstString GetDisplayTypeName() override;
+  std::string GetDisplayTypeName() override;
 
   llvm::Expected<uint32_t> CalculateNumChildren(uint32_t max) override;
 

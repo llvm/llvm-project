@@ -255,7 +255,7 @@ def ParallelOp : OpenMP_Op<"parallel", traits = [
   let hasRegionVerifier = 1;
 }
 
-def TerminatorOp : OpenMP_Op<"terminator", [Terminator, Pure]> {
+def TerminatorOp : OpenMP_Op<"terminator", [Terminator, Pure, RegionBranchTerminatorOpInterface]> {
   let summary = "terminator for OpenMP regions";
   let description = [{
     A terminator operation for regions that appear in the body of OpenMP
@@ -1075,12 +1075,14 @@ def DistributeOp : OpenMP_Op<"distribute", traits = [
 def TaskOp : OpenMP_Op<"task", traits = [
     AttrSizedOperandSegments, AutomaticAllocationScope,
     DeclareOpInterfaceMethods<ComposableOpInterface>,
-    OutlineableOpenMPOpInterface
+    OutlineableOpenMPOpInterface,
+    DeclareOpInterfaceMethods<MemoryEffectsOpInterface>,
+    RecursiveMemoryEffects
   ], clauses = [
     OpenMP_AffinityClause, OpenMP_AllocateClause, OpenMP_DependClause,
     OpenMP_FinalClause, OpenMP_IfClause,
-    OpenMP_InReductionClauseSkip<assemblyFormat = true>,
-    OpenMP_MergeableClause, OpenMP_PriorityClause, OpenMP_PrivateClause,
+    OpenMP_InReductionClauseSkip<assemblyFormat = true, boundedRecipeEffects = true>,
+    OpenMP_MergeableClause, OpenMP_PriorityClause, OpenMP_PrivateClauseSkip<boundedRecipeEffects = true>,
     OpenMP_ThreadsetClause, OpenMP_UntiedClause, OpenMP_DetachClause
   ], singleRegion = true> {
   let summary = "task construct";
@@ -1110,7 +1112,7 @@ def TaskOp : OpenMP_Op<"task", traits = [
     custom<InReductionPrivateRegion>(
         $region, $in_reduction_vars, type($in_reduction_vars),
         $in_reduction_byref, $in_reduction_syms, $private_vars,
-        type($private_vars), $private_syms, $private_needs_barrier) attr-dict
+        type($private_vars), $private_syms, $private_needs_barrier) prop-dict attr-dict
   }];
 
   let hasVerifier = 1;
@@ -1550,7 +1552,8 @@ def MapInfoOp : OpenMP_Op<"map.info", [AttrSizedOperandSegments]> {
 //===---------------------------------------------------------------------===//
 
 def TargetDataOp: OpenMP_Op<"target_data", traits = [
-    AttrSizedOperandSegments, DeclareOpInterfaceMethods<ComposableOpInterface>
+    AttrSizedOperandSegments, DeclareOpInterfaceMethods<ComposableOpInterface>,
+    DeclareOpInterfaceMethods<RegionBranchOpInterface>
   ], clauses = [
     OpenMP_DeviceClause, OpenMP_IfClause, OpenMP_MapClause,
     OpenMP_UseDeviceAddrClause, OpenMP_UseDevicePtrClause
@@ -1713,8 +1716,10 @@ def TargetUpdateOp: OpenMP_Op<"target_update", traits = [
 
 def TargetOp : OpenMP_Op<"target", traits = [
     AttrSizedOperandSegments, BlockArgOpenMPOpInterface,
-    DeclareOpInterfaceMethods<ComposableOpInterface>, IsolatedFromAbove,
-    OutlineableOpenMPOpInterface
+    DeclareOpInterfaceMethods<ComposableOpInterface>,
+    DeclareOpInterfaceMethods<RegionBranchOpInterface,
+      ["getEntrySuccessorOperands", "getSuccessorInputs"]>,
+    IsolatedFromAbove, OutlineableOpenMPOpInterface
   ], clauses = [
     // TODO: Complete clause list (defaultmap, uses_allocators).
     OpenMP_AllocateClause, OpenMP_DependClause, OpenMP_DeviceClause,
@@ -1850,6 +1855,11 @@ def CriticalOp : OpenMP_Op<"critical", [
   }];
 
   let arguments = (ins OptionalAttr<FlatSymbolRefAttr>:$name);
+
+  let builders = [
+    OpBuilder<(ins "FlatSymbolRefAttr":$name,
+      "function_ref<void(OpBuilder &, Location)>":$bodyBuilder)>
+  ];
 
   let assemblyFormat = [{
     (`(` $name^ `)`)? $region attr-dict
@@ -2194,7 +2204,8 @@ def AtomicCompareOp : OpenMP_Op<"atomic.compare", traits = [
 //===----------------------------------------------------------------------===//
 
 def ThreadprivateOp : OpenMP_Op<"threadprivate",
-                                [AllTypesMatch<["sym_addr", "tls_addr"]>]> {
+                                [AllTypesMatch<["sym_addr", "tls_addr"]>,
+                                DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
   let summary = "threadprivate directive";
   let description = [{
     The threadprivate directive specifies that variables are replicated, with

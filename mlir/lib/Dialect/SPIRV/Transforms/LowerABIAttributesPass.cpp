@@ -24,12 +24,8 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include "llvm/Support/FormatVariadic.h"
 
-namespace mlir {
-namespace spirv {
 #define GEN_PASS_DEF_SPIRVLOWERABIATTRIBUTESPASS
 #include "mlir/Dialect/SPIRV/Transforms/Passes.h.inc"
-} // namespace spirv
-} // namespace mlir
 
 using namespace mlir;
 
@@ -137,8 +133,7 @@ getInterfaceVariables(mlir::FunctionOpInterface funcOp,
     // Starting with version 1.4, the interface's storage classes are all
     // storage classes used in declaring all global variables referenced by the
     // entry point’s call tree."
-    const spirv::StorageClass storageClass =
-        cast<spirv::PointerType>(var.getType()).getStorageClass();
+    const spirv::StorageClass storageClass = var.storageClass();
     if ((targetEnvAttr && targetEnv.getVersion() >= spirv::Version::V_1_4) ||
         (llvm::is_contained(
             {spirv::StorageClass::Input, spirv::StorageClass::Output},

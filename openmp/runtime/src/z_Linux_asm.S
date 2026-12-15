@@ -142,6 +142,15 @@ KMP_PREFIX_UNDERSCORE(\proc):
 	.globl KMP_PREFIX_UNDERSCORE($0)
 KMP_PREFIX_UNDERSCORE($0):
 .endmacro
+
+.macro KMP_CFI_DEF_OFFSET sz
+.endmacro
+.macro KMP_CFI_OFFSET reg, sz
+.endmacro
+.macro KMP_CFI_RESTORE reg
+.endmacro
+.macro KMP_CFI_DEF reg, sz
+.endmacro
 # elif KMP_OS_WINDOWS
 #  define KMP_PREFIX_UNDERSCORE(x) x  // no extra underscore for Windows/ARM64 symbols
 // Format labels so that they don't override function names in gdb's backtraces
@@ -159,6 +168,15 @@ KMP_PREFIX_UNDERSCORE($0):
 	ALIGN 2
 	.globl KMP_PREFIX_UNDERSCORE(\proc)
 KMP_PREFIX_UNDERSCORE(\proc):
+.endm
+
+.macro KMP_CFI_DEF_OFFSET sz
+.endm
+.macro KMP_CFI_OFFSET reg, sz
+.endm
+.macro KMP_CFI_RESTORE reg
+.endm
+.macro KMP_CFI_DEF reg, sz
 .endm
 # else // KMP_OS_DARWIN || KMP_OS_WINDOWS
 #  define KMP_PREFIX_UNDERSCORE(x) x  // no extra underscore for Linux* OS symbols
@@ -186,6 +204,19 @@ KMP_PREFIX_UNDERSCORE(\proc):
 	.globl KMP_PREFIX_UNDERSCORE(\proc)
 KMP_PREFIX_UNDERSCORE(\proc):
 	.cfi_startproc
+.endm
+
+.macro KMP_CFI_DEF_OFFSET sz
+	.cfi_def_cfa_offset	\sz
+.endm
+.macro KMP_CFI_OFFSET reg, sz
+	.cfi_offset	\reg,\sz
+.endm
+.macro KMP_CFI_RESTORE reg
+	.cfi_restore	\reg
+.endm
+.macro KMP_CFI_DEF reg, sz
+	.cfi_def_cfa	\reg,\sz
 .endm
 # endif // KMP_OS_DARWIN
 
@@ -219,6 +250,12 @@ KMP_PREFIX_UNDERSCORE(\proc):
 #  define PAC_FLAG GNU_PROPERTY_AARCH64_FEATURE_1_PAC
 # else
 #  define PAC_FLAG 0
+# endif
+
+# if PAC_FLAG != 0 && !KMP_OS_DARWIN && !KMP_OS_WINDOWS
+#  define KMP_CFI_NEGATE_RA_STATE .cfi_negate_ra_state
+# else
+#  define KMP_CFI_NEGATE_RA_STATE
 # endif
 
 # if (BTI_FLAG | PAC_FLAG) != 0
@@ -1367,12 +1404,23 @@ __tid = 8
 	.text
 	PROC __kmp_invoke_microtask
 	PACBTI_C
+	KMP_CFI_NEGATE_RA_STATE
 
 # if OMPT_SUPPORT
 	stp	x19, x20, [sp, #-16]!
+	KMP_CFI_DEF_OFFSET 16
+	KMP_CFI_OFFSET x19, -16
+	KMP_CFI_OFFSET x20, -8
+#  define KMP_FRAME_SIZE 32
+# else
+#  define KMP_FRAME_SIZE 16
 # endif
 	stp	x29, x30, [sp, #-16]!
+	KMP_CFI_DEF_OFFSET KMP_FRAME_SIZE
+	KMP_CFI_OFFSET x29, -KMP_FRAME_SIZE
+	KMP_CFI_OFFSET x30, -KMP_FRAME_SIZE+8
 	mov	x29, sp
+	KMP_CFI_DEF x29, KMP_FRAME_SIZE
 
 	orr	w9, wzr, #1
 	add	w9, w9, w3, lsr #1
@@ -1426,11 +1474,19 @@ KMP_LABEL(kmp_1):
 	orr	w0, wzr, #1
 	mov	sp, x29
 	ldp	x29, x30, [sp], #16
+	KMP_CFI_DEF sp, KMP_FRAME_SIZE-16
+	KMP_CFI_RESTORE x29
+	KMP_CFI_RESTORE x30
 # if OMPT_SUPPORT
 	str	KMP_PTR_REG(zr), [x19]
 	ldp	x19, x20, [sp], #16
+	KMP_CFI_DEF_OFFSET 0
+	KMP_CFI_RESTORE x19
+	KMP_CFI_RESTORE x20
 # endif
+# undef KMP_FRAME_SIZE
 	PACBTI_RET
+	KMP_CFI_NEGATE_RA_STATE
 	ret
 
 	DEBUG_INFO __kmp_invoke_microtask
@@ -1498,12 +1554,32 @@ __tid = 8
 
 // -- Begin __kmp_invoke_microtask
 // mark_begin;
+# if !KMP_OS_DARWIN && !KMP_OS_WINDOWS
+	// EHABI is used for unwinding, so like the compilers do, only put the
+	// CFI in .debug_frame for debuggers.
+	.cfi_sections	.debug_frame
+# endif
 	.text
 	PROC __kmp_invoke_microtask
+# if !KMP_OS_DARWIN && !KMP_OS_WINDOWS
+	.fnstart
+	.save	{r4-r11,lr}
+	.pad	#4
+# endif
 
 	// Pushing one extra register (r3) to keep the stack aligned
 	// for when we call pkfn below
 	push	{r3-r11,lr}
+	KMP_CFI_DEF_OFFSET 10*4
+	KMP_CFI_OFFSET lr, -4
+	KMP_CFI_OFFSET r11, -8
+	KMP_CFI_OFFSET r10, -12
+	KMP_CFI_OFFSET r9, -16
+	KMP_CFI_OFFSET r8, -20
+	KMP_CFI_OFFSET r7, -24
+	KMP_CFI_OFFSET r6, -28
+	KMP_CFI_OFFSET r5, -32
+	KMP_CFI_OFFSET r4, -36
 	// Load p_argv and &exit_frame
 	ldr	r4, [sp, #10*4]
 # if OMPT_SUPPORT
@@ -1517,7 +1593,11 @@ __tid = 8
 # define FP r11
 # define FPOFF 8*4
 #endif
+# if !KMP_OS_DARWIN && !KMP_OS_WINDOWS
+	.setfp	FP, sp, #FPOFF
+# endif
 	add	FP, sp, #FPOFF
+	KMP_CFI_DEF FP, 10*4-FPOFF
 # if OMPT_SUPPORT
 	mov	r10, r5
 	str	FP, [r10]
@@ -1572,6 +1652,7 @@ KMP_LABEL(kmp_1):
 
 	sub	r4, FP, #FPOFF
 	mov	sp, r4
+	KMP_CFI_DEF sp, 10*4
 # undef FP
 # undef FPOFF
 
@@ -1580,6 +1661,9 @@ KMP_LABEL(kmp_1):
 	str	r1, [r10]
 # endif
 	pop	{r3-r11,pc}
+# if !KMP_OS_DARWIN && !KMP_OS_WINDOWS
+	.fnend
+# endif
 
 	DEBUG_INFO __kmp_invoke_microtask
 // -- End  __kmp_invoke_microtask
@@ -1988,12 +2072,13 @@ __kmp_invoke_microtask:
 
 	// First, save ra and fp
 	addi	sp, sp, -16
+	.cfi_def_cfa_offset	16
 	sd	ra, 8(sp)
 	sd	fp, 0(sp)
-	addi	fp, sp, 16
-	.cfi_def_cfa	fp, 0
 	.cfi_offset	ra, -8
 	.cfi_offset	fp, -16
+	addi	fp, sp, 16
+	.cfi_def_cfa	fp, 0
 
 	// Compute the dynamic stack size:
 	//
@@ -2084,9 +2169,13 @@ __kmp_invoke_microtask:
 	addi	a0, zero, 1
 
 	addi	sp, fp, -16
+	.cfi_def_cfa	sp, 16
 	ld	fp, 0(sp)
 	ld	ra, 8(sp)
+	.cfi_restore	fp
+	.cfi_restore	ra
 	addi	sp, sp, 16
+	.cfi_def_cfa_offset	0
 	ret
 .Lfunc_end0:
 	.size	__kmp_invoke_microtask, .Lfunc_end0-__kmp_invoke_microtask
@@ -2152,12 +2241,13 @@ __kmp_invoke_microtask:
 
 	// First, save ra and fp
 	addi.d	$sp, $sp, -16
+	.cfi_def_cfa_offset	16
 	st.d	$ra, $sp, 8
 	st.d	$fp, $sp, 0
-	addi.d	$fp, $sp, 16
-	.cfi_def_cfa	22, 0
 	.cfi_offset	1, -8
 	.cfi_offset	22, -16
+	addi.d	$fp, $sp, 16
+	.cfi_def_cfa	22, 0
 
 	// Compute the dynamic stack size:
 	//
@@ -2242,9 +2332,13 @@ __kmp_invoke_microtask:
 	addi.d	$a0, $zero, 1
 
 	addi.d	$sp, $fp, -16
+	.cfi_def_cfa	3, 16
 	ld.d	$fp, $sp, 0
 	ld.d	$ra, $sp, 8
+	.cfi_restore	22
+	.cfi_restore	1
 	addi.d	$sp, $sp, 16
+	.cfi_def_cfa_offset	0
 	jr $ra
 .Lfunc_end0:
 	.size	__kmp_invoke_microtask, .Lfunc_end0-__kmp_invoke_microtask
@@ -2597,6 +2691,196 @@ __kmp_invoke_microtask:
 // -- End  __kmp_invoke_microtask
 
 #endif /* KMP_ARCH_S390X */
+
+#if KMP_ARCH_SPARC32 || KMP_ARCH_SPARC64
+
+//------------------------------------------------------------------------
+//
+// typedef void (*microtask_t)(int *gtid, int *tid, ...);
+//
+// int __kmp_invoke_microtask(microtask_t pkfn, int gtid, int tid, int argc,
+//                            void *p_argv[]
+// #if OMPT_SUPPORT
+//                            ,
+//                            void **exit_frame_ptr
+// #endif
+//                            ) {
+// #if OMPT_SUPPORT
+//   *exit_frame_ptr = OMPT_GET_FRAME_ADDRESS(0);
+// #endif
+//
+//   (*pkfn)(&gtid, &tid, argv[0], ...);
+//
+//   return 1;
+// }
+//
+// Parameters (after the save):
+//   %i0: pkfn
+//   %i1: gtid
+//   %i2: tid
+//   %i3: argc
+//   %i4: p_argv
+//   %i5: exit_frame_ptr
+//
+// Locals:
+//   __gtid: gtid param stored at %fp + BIAS - 4 so can pass &gtid to pkfn
+//   __tid: tid param stored at %fp + BIAS - 8 so can pass &tid to pkfn
+//
+// Temp. registers:
+//
+//  %g1: used to calculate the dynamic stack size
+//  %l0: used as temporary for number of remaining pkfn parms
+//  %l1: used to traverse p_argv array
+//  %l2: used to traverse the outgoing stack argument area
+//  %l3: used as temporary for stack arguments
+//
+// return: %o0 (always 1/TRUE)
+//
+// The first six arguments are passed in %o0-%o5. Since &gtid and &tid
+// take up two of them, at most four p_argv entries are passed in
+// registers and the rest are passed on the stack.
+//
+// SPARC V8 (32-bit): the minimal frame is the 64 byte register window save
+// area, the 4 byte hidden struct return slot and the 24 byte argument dump
+// area for %o0-%o5. Stack arguments start at %sp + 92. The stack is 8 byte
+// aligned.
+//
+// SPARC V9 (64-bit): the minimal frame is the 128 byte register window save
+// area and the 48 byte argument dump area for %o0-%o5. Stack arguments start
+// at %sp + BIAS + 176. %sp and %fp are biased by 2047 and the stack is 16 byte
+// aligned.
+
+# if KMP_ARCH_SPARC64
+#  define KMP_SPARC_BIAS 2047
+#  define KMP_SPARC_PTR_SIZE 8
+#  define KMP_SPARC_PTR_SHIFT 3
+#  define KMP_SPARC_STACK_ARGS 176
+#  define KMP_SPARC_STACK_ALIGN 16
+#  define KMP_SPARC_LDPTR ldx
+#  define KMP_SPARC_STPTR stx
+# else
+#  define KMP_SPARC_BIAS 0
+#  define KMP_SPARC_PTR_SIZE 4
+#  define KMP_SPARC_PTR_SHIFT 2
+#  define KMP_SPARC_STACK_ARGS 92
+#  define KMP_SPARC_STACK_ALIGN 8
+#  define KMP_SPARC_LDPTR ld
+#  define KMP_SPARC_STPTR st
+# endif
+
+__gtid = KMP_SPARC_BIAS - 4
+__tid = KMP_SPARC_BIAS - 8
+
+// -- Begin __kmp_invoke_microtask
+// mark_begin;
+	.text
+	.globl	__kmp_invoke_microtask
+	.p2align	2
+	.type	__kmp_invoke_microtask,@function
+__kmp_invoke_microtask:
+	.cfi_startproc
+
+	// Compute the dynamic stack size:
+	//
+	// - We need the minimal frame (KMP_SPARC_STACK_ARGS bytes)
+	// - We need 8 bytes for storing 'gtid' and 'tid', so we can pass them by
+	//   reference
+	// - We need KMP_SPARC_PTR_SIZE bytes for each argument that cannot be
+	//   passed to the 'pkfn' function by register. Given that we have 6 of
+	//   such registers (%o0-%o5) and two + 'argc' arguments (consider &gtid
+	//   and &tid), we need to reserve max(0, argc - 4) * KMP_SPARC_PTR_SIZE
+	//   extra bytes
+	//
+	// The total is then rounded up to the stack alignment.
+
+	sra	%o3, 0, %g1
+	add	%g1, -4, %g1
+	cmp	%g1, 0
+	bl,a	.L_kmp_0
+	 mov	0, %g1
+.L_kmp_0:
+	sll	%g1, KMP_SPARC_PTR_SHIFT, %g1
+	add	%g1, KMP_SPARC_STACK_ARGS + 8 + KMP_SPARC_STACK_ALIGN - 1, %g1
+	and	%g1, -KMP_SPARC_STACK_ALIGN, %g1
+	sub	%g0, %g1, %g1
+	save	%sp, %g1, %sp
+	.cfi_def_cfa_register 30
+	.cfi_window_save
+	.cfi_register 15, 31
+
+#if OMPT_SUPPORT
+	// Save frame pointer into exit_frame
+	add	%fp, KMP_SPARC_BIAS, %l0
+	KMP_SPARC_STPTR	%l0, [%i5]
+#endif
+
+	// Prepare arguments for the pkfn function (first 6 using %o0-%o5)
+
+	st	%i1, [%fp + __gtid]
+	st	%i2, [%fp + __tid]
+
+	add	%fp, __gtid, %o0
+	add	%fp, __tid, %o1
+
+	cmp	%i3, 0
+	ble	.L_kmp_2
+	 nop
+	KMP_SPARC_LDPTR	[%i4 + 0 * KMP_SPARC_PTR_SIZE], %o2
+
+	cmp	%i3, 1
+	ble	.L_kmp_2
+	 nop
+	KMP_SPARC_LDPTR	[%i4 + 1 * KMP_SPARC_PTR_SIZE], %o3
+
+	cmp	%i3, 2
+	ble	.L_kmp_2
+	 nop
+	KMP_SPARC_LDPTR	[%i4 + 2 * KMP_SPARC_PTR_SIZE], %o4
+
+	cmp	%i3, 3
+	ble	.L_kmp_2
+	 nop
+	KMP_SPARC_LDPTR	[%i4 + 3 * KMP_SPARC_PTR_SIZE], %o5
+
+	cmp	%i3, 4
+	ble	.L_kmp_2
+	 nop
+
+	// Prepare any additional argument passed through the stack
+	add	%i3, -4, %l0
+	add	%i4, 4 * KMP_SPARC_PTR_SIZE, %l1
+	add	%sp, KMP_SPARC_BIAS + KMP_SPARC_STACK_ARGS, %l2
+.L_kmp_1:
+	KMP_SPARC_LDPTR	[%l1], %l3
+	KMP_SPARC_STPTR	%l3, [%l2]
+	add	%l1, KMP_SPARC_PTR_SIZE, %l1
+	subcc	%l0, 1, %l0
+	bne	.L_kmp_1
+	 add	%l2, KMP_SPARC_PTR_SIZE, %l2
+
+.L_kmp_2:
+	// Call pkfn function
+	call	%i0
+	 nop
+
+	// Restore stack and return 1
+	ret
+	 restore %g0, 1, %o0
+.Lfunc_end0:
+	.size	__kmp_invoke_microtask, .Lfunc_end0-__kmp_invoke_microtask
+	.cfi_endproc
+
+// -- End  __kmp_invoke_microtask
+
+# undef KMP_SPARC_BIAS
+# undef KMP_SPARC_PTR_SIZE
+# undef KMP_SPARC_PTR_SHIFT
+# undef KMP_SPARC_STACK_ARGS
+# undef KMP_SPARC_STACK_ALIGN
+# undef KMP_SPARC_LDPTR
+# undef KMP_SPARC_STPTR
+
+#endif /* KMP_ARCH_SPARC32 || KMP_ARCH_SPARC64 */
 
 #if KMP_ARCH_ARM || KMP_ARCH_MIPS || KMP_ARCH_PPC || KMP_ARCH_AARCH64_32 || KMP_ARCH_SPARC32
 #ifndef KMP_PREFIX_UNDERSCORE
