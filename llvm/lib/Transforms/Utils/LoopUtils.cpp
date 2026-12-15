@@ -517,7 +517,6 @@ bool llvm::isAlmostDeadIV(PHINode *PN, BasicBlock *LatchBlock, Value *Cond) {
   return true;
 }
 
-
 bool llvm::hasDeletableLoopExits(const Loop *L, const LoopInfo &LI) {
   if (!L->getLoopPreheader() || !L->hasDedicatedExits())
     return false;
