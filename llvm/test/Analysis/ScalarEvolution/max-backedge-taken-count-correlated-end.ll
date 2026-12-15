@@ -138,3 +138,76 @@ loop:
 exit:
   ret void
 }
+
+define void @lt_ptr_end_is_start_plus_guarded_n(ptr %base, i64 %n) {
+; CHECK-LABEL: 'lt_ptr_end_is_start_plus_guarded_n'
+; CHECK-NEXT:  Determining loop execution counts for: @lt_ptr_end_is_start_plus_guarded_n
+; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + (-1 * (ptrtoaddr ptr %base to i64)) + ((1 + (ptrtoaddr ptr %base to i64)) umax ((ptrtoaddr ptr %base to i64) + %n)))
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 126
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + (-1 * (ptrtoaddr ptr %base to i64)) + ((1 + (ptrtoaddr ptr %base to i64)) umax ((ptrtoaddr ptr %base to i64) + %n)))
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
+;
+entry:
+  %end = getelementptr inbounds nuw i8, ptr %base, i64 %n
+  %n.minus.1 = add i64 %n, -1
+  %guard = icmp ult i64 %n.minus.1, 127
+  br i1 %guard, label %loop, label %exit
+
+loop:
+  %iv = phi ptr [ %base, %entry ], [ %iv.next, %loop ]
+  %iv.next = getelementptr inbounds nuw i8, ptr %iv, i64 1
+  store i8 0, ptr %iv, align 1
+  %c = icmp ult ptr %iv.next, %end
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+define void @lt_ptr_end_is_start_plus_guarded_n_may_be_zero(ptr %base, i64 %n) {
+; CHECK-LABEL: 'lt_ptr_end_is_start_plus_guarded_n_may_be_zero'
+; CHECK-NEXT:  Determining loop execution counts for: @lt_ptr_end_is_start_plus_guarded_n_may_be_zero
+; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + (-1 * (ptrtoaddr ptr %base to i64)) + ((1 + (ptrtoaddr ptr %base to i64)) umax ((ptrtoaddr ptr %base to i64) + %n)))
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 -1
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + (-1 * (ptrtoaddr ptr %base to i64)) + ((1 + (ptrtoaddr ptr %base to i64)) umax ((ptrtoaddr ptr %base to i64) + %n)))
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
+;
+entry:
+  %end = getelementptr inbounds nuw i8, ptr %base, i64 %n
+  %guard = icmp ult i64 %n, 128
+  br i1 %guard, label %loop, label %exit
+
+loop:
+  %iv = phi ptr [ %base, %entry ], [ %iv.next, %loop ]
+  %iv.next = getelementptr inbounds nuw i8, ptr %iv, i64 1
+  store i8 0, ptr %iv, align 1
+  %c = icmp ult ptr %iv.next, %end
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+define void @gt_end_is_start_minus_guarded_n(i64 %a, i64 %n) {
+; CHECK-LABEL: 'gt_end_is_start_minus_guarded_n'
+; CHECK-NEXT:  Determining loop execution counts for: @gt_end_is_start_minus_guarded_n
+; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + (-1 * ((-1 + %a) umin ((-1 * %n) + %a))) + %a)
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 126
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + (-1 * ((-1 + %a) umin ((-1 * %n) + %a))) + %a)
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
+;
+entry:
+  %end = sub i64 %a, %n
+  %n.minus.1 = add i64 %n, -1
+  %guard = icmp ult i64 %n.minus.1, 127
+  br i1 %guard, label %loop, label %exit
+
+loop:
+  %iv = phi i64 [ %a, %entry ], [ %iv.next, %loop ]
+  %iv.next = sub i64 %iv, 1
+  %c = icmp ugt i64 %iv.next, %end
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
+}
