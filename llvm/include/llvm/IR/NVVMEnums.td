@@ -24,6 +24,24 @@ class NVVMEnumCase<string name, int value> {
   string AsmName = !tolower(name);
 }
 
+class NVVMTMARedOpCase<string name, int value> : NVVMEnumCase<name, value>;
+
+def NVVMTMARedOpAdd : NVVMTMARedOpCase<"ADD", 0>;
+def NVVMTMARedOpMin : NVVMTMARedOpCase<"MIN", 1>;
+def NVVMTMARedOpMax : NVVMTMARedOpCase<"MAX", 2>;
+def NVVMTMARedOpInc : NVVMTMARedOpCase<"INC", 3>;
+def NVVMTMARedOpDec : NVVMTMARedOpCase<"DEC", 4>;
+def NVVMTMARedOpAnd : NVVMTMARedOpCase<"AND", 5>;
+def NVVMTMARedOpOr  : NVVMTMARedOpCase<"OR",  6>;
+def NVVMTMARedOpXor : NVVMTMARedOpCase<"XOR", 7>;
+
+// !instances orders records by name; sort the cases by value instead.
+defvar NVVMTMAReductionOps = !sort(op, !instances<NVVMTMARedOpCase>(), op.Value);
+
+assert !empty(!listremove(!range(!size(NVVMTMAReductionOps)),
+                          !foreach(op, NVVMTMAReductionOps, op.Value))),
+       "TMA reduction encodings must be unique and contiguous from zero";
+
 // C++ generation declarations. LLVM_ENUMS_GEN is defined only by the
 // llvm_enums_gen run that generates NVVMEnums.inc. Backends that run
 // -gen-searchable-tables over IntrinsicsNVVM.td must not see them, and MLIR
@@ -31,6 +49,27 @@ class NVVMEnumCase<string name, int value> {
 #ifdef LLVM_ENUMS_GEN
 
 include "llvm/TableGen/SearchableTable.td"
+
+def TMAReductionOp : GenericEnum {
+  let FilterClass = "NVVMTMARedOpCase";
+  let NameField = "Name";
+  let ValueField = "Value";
+  let UnderlyingType = "uint8_t";
+  let Scoped = true;
+}
+
+def TMAReductionOpTable : GenericTable {
+  let FilterClass = "NVVMTMARedOpCase";
+  let CppTypeName = "TMAReductionOpInfo";
+  let Fields = ["Value", "AsmName"];
+  let PrimaryKey = ["Value"];
+  let PrimaryKeyName = "lookupTMAReductionOp";
+}
+
+def lookupTMAReductionOpByAsmName : SearchIndex {
+  let Table = TMAReductionOpTable;
+  let Key = ["AsmName"];
+}
 
 #endif // LLVM_ENUMS_GEN
 

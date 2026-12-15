@@ -5,6 +5,7 @@ add_llvm_component_library(LLVMNVPTXDesc
   NVPTXTargetStreamer.cpp
 
   LINK_COMPONENTS
+  Core
   MC
   NVPTXInfo
   Support
