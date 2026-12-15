@@ -11,10 +11,6 @@ from lldbsuite.test import lldbutil
 
 class StepAvoidsNoDebugTestCase(TestBase):
     @add_test_categories(["pyapi"])
-    @expectedFailureAll(
-        archs=["aarch64"], oslist=["windows"], bugnumber="llvm.org/pr56292",
-        debug_info=["dwarf", "dwo"]
-    )
     def test_step_out_with_python(self):
         """Test stepping out using avoid-no-debug."""
         self.build()
@@ -29,10 +25,6 @@ class StepAvoidsNoDebugTestCase(TestBase):
         archs=["i386"],
         oslist=no_match(["freebsd"]),
         bugnumber="llvm.org/pr28549",
-    )
-    @expectedFailureAll(
-        archs=["aarch64"], oslist=["windows"], bugnumber="llvm.org/pr56292",
-        debug_info=["dwarf", "dwo"]
     )
     @expectedFailureAll(archs=["arm64e"])
     @skipIfWasm  # steps past no-debug code stop on the wrong line
@@ -50,10 +42,6 @@ class StepAvoidsNoDebugTestCase(TestBase):
         archs=["i386"],
         oslist=no_match(["freebsd"]),
         bugnumber="llvm.org/pr28549",
-    )
-    @expectedFailureAll(
-        archs=["aarch64"], oslist=["windows"], bugnumber="llvm.org/pr56292",
-        debug_info=["dwarf", "dwo"]
     )
     @expectedFailureAll(archs=["arm64e"])
     @skipIfWasm  # steps past no-debug code stop on the wrong line
@@ -115,7 +103,12 @@ class StepAvoidsNoDebugTestCase(TestBase):
         )
 
     def do_step_over_past_nodebug(self):
-        self.thread.StepOver()
+        # You can't be guaranteed that there won't be a line table entry for the concluding
+        # } of called_from_nodebug_actual, so we have to just keep stepping till we AREN'T
+        # in this function anymore.
+        func_name = self.thread.frames[0].name
+        while self.thread.frames[0].name == func_name:
+            self.thread.StepOver()
         self.hit_correct_line(
             "intermediate_return_value = called_from_nodebug_actual(some_value)"
         )
@@ -131,7 +124,12 @@ class StepAvoidsNoDebugTestCase(TestBase):
         )
 
     def do_step_in_past_nodebug(self):
-        self.thread.StepInto()
+        # You can't be guaranteed that there won't be a line table entry for the concluding
+        # } of called_from_nodebug_actual, so we have to just keep stepping till we AREN'T
+        # in this function anymore.
+        func_name = self.thread.frames[0].name
+        while self.thread.frames[0].name == func_name:
+            self.thread.StepInto()
         self.hit_correct_line(
             "intermediate_return_value = called_from_nodebug_actual(some_value)"
         )

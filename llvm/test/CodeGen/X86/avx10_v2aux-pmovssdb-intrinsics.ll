@@ -31,6 +31,44 @@ define <16 x i8> @test_int_x86_avx10_pmovssdb_512(<16 x i32> %a) {
   ret <16 x i8> %ret
 }
 
+define <16 x i8> @test_int_x86_avx10_pmovssdb_128_zero_upper(<4 x i32> %a) nounwind {
+; CHECK-LABEL: test_int_x86_avx10_pmovssdb_128_zero_upper:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpmovssdb %xmm0, %xmm0 # encoding: [0x62,0xf2,0x7e,0x08,0x41,0xc0]
+; CHECK-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
+  %c = tail call <16 x i8> @llvm.x86.avx10.mask.pmovss.db.128(<4 x i32> %a, <16 x i8> zeroinitializer, i8 -1)
+  %r = shufflevector <16 x i8> %c, <16 x i8> <i8 0, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison>, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16>
+  ret <16 x i8> %r
+}
+
+define <16 x i8> @test_int_x86_avx10_pmovssdb_256_zero_upper(<8 x i32> %a) nounwind {
+; CHECK-LABEL: test_int_x86_avx10_pmovssdb_256_zero_upper:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpmovssdb %ymm0, %xmm0 # encoding: [0x62,0xf2,0x7e,0x28,0x41,0xc0]
+; CHECK-NEXT:    vzeroupper # encoding: [0xc5,0xf8,0x77]
+; CHECK-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
+  %c = tail call <16 x i8> @llvm.x86.avx10.mask.pmovss.db.256(<8 x i32> %a, <16 x i8> zeroinitializer, i8 -1)
+  %r = shufflevector <16 x i8> %c, <16 x i8> <i8 0, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison>, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16>
+  ret <16 x i8> %r
+}
+
+define <16 x i8> @test_int_x86_avx10_mask_pmovssdb_128_zero_upper(<16 x i8> %passthru, <4 x i32> %a, i8 %mask) nounwind {
+; X64-LABEL: test_int_x86_avx10_mask_pmovssdb_128_zero_upper:
+; X64:       # %bb.0:
+; X64-NEXT:    kmovd %edi, %k1 # encoding: [0xc5,0xfb,0x92,0xcf]
+; X64-NEXT:    vpmovssdb %xmm1, %xmm0 {%k1} # encoding: [0x62,0xf2,0x7e,0x09,0x41,0xc8]
+; X64-NEXT:    retq # encoding: [0xc3]
+;
+; X86-LABEL: test_int_x86_avx10_mask_pmovssdb_128_zero_upper:
+; X86:       # %bb.0:
+; X86-NEXT:    kmovb {{[0-9]+}}(%esp), %k1 # encoding: [0xc5,0xf9,0x90,0x4c,0x24,0x04]
+; X86-NEXT:    vpmovssdb %xmm1, %xmm0 {%k1} # encoding: [0x62,0xf2,0x7e,0x09,0x41,0xc8]
+; X86-NEXT:    retl # encoding: [0xc3]
+  %c = tail call <16 x i8> @llvm.x86.avx10.mask.pmovss.db.128(<4 x i32> %a, <16 x i8> %passthru, i8 %mask)
+  %r = shufflevector <16 x i8> %c, <16 x i8> <i8 0, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison>, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16, i32 16>
+  ret <16 x i8> %r
+}
+
 declare <16 x i8> @llvm.x86.avx10.mask.pmovss.db.128(<4 x i32>, <16 x i8>, i8)
 declare <16 x i8> @llvm.x86.avx10.mask.pmovss.db.256(<8 x i32>, <16 x i8>, i8)
 declare <16 x i8> @llvm.x86.avx10.mask.pmovss.db.512(<16 x i32>, <16 x i8>, i16)

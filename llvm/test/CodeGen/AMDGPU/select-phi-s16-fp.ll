@@ -14,7 +14,8 @@ define void @phi_vec1half_to_f32_with_const_folding(ptr addrspace(1) %dst) #0 {
 ; CHECK:       ; %bb.0: ; %entry
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; CHECK-NEXT:    s_mov_b32 s4, 0
-; CHECK-NEXT:  ; %bb.1: ; %bb
+; CHECK-NEXT:    s_branch .LBB0_1
+; CHECK-NEXT:  .LBB0_1: ; %bb
 ; CHECK-NEXT:    s_mov_b32 s11, 0xf000
 ; CHECK-NEXT:    s_mov_b32 s10, 0
 ; CHECK-NEXT:    s_mov_b32 s8, s10
@@ -47,7 +48,8 @@ define void @phi_vec1half_to_f32(ptr addrspace(1) %src, ptr addrspace(1) %dst) #
 ; CHECK-NEXT:    s_mov_b32 s4, s6
 ; CHECK-NEXT:    s_mov_b32 s5, s6
 ; CHECK-NEXT:    buffer_load_ushort v0, v[0:1], s[4:7], 0 addr64
-; CHECK-NEXT:  ; %bb.1: ; %bb
+; CHECK-NEXT:    s_branch .LBB1_1
+; CHECK-NEXT:  .LBB1_1: ; %bb
 ; CHECK-NEXT:    s_mov_b32 s7, 0xf000
 ; CHECK-NEXT:    s_mov_b32 s6, 0
 ; CHECK-NEXT:    s_mov_b32 s4, s6
@@ -83,7 +85,8 @@ define void @phi_vec1bf16_to_f32(ptr addrspace(1) %src, ptr addrspace(1) %dst) #
 ; CHECK-NEXT:    v_and_b32_e64 v0, v0, s4
 ; CHECK-NEXT:    s_mov_b32 s4, 16
 ; CHECK-NEXT:    v_lshlrev_b32_e64 v0, s4, v0
-; CHECK-NEXT:  ; %bb.1: ; %bb
+; CHECK-NEXT:    s_branch .LBB2_1
+; CHECK-NEXT:  .LBB2_1: ; %bb
 ; CHECK-NEXT:    v_mul_f32_e64 v0, 1.0, v0
 ; CHECK-NEXT:    s_mov_b32 s4, 16
 ; CHECK-NEXT:    v_lshrrev_b32_e64 v0, s4, v0
@@ -112,7 +115,8 @@ define void @phi_vec1bf16_to_f32_with_const_folding(ptr addrspace(1) %dst) #0 {
 ; CHECK:       ; %bb.0: ; %entry
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; CHECK-NEXT:    s_mov_b32 s4, 0
-; CHECK-NEXT:  ; %bb.1: ; %bb
+; CHECK-NEXT:    s_branch .LBB3_1
+; CHECK-NEXT:  .LBB3_1: ; %bb
 ; CHECK-NEXT:    v_mul_f32_e64 v2, 1.0, s4
 ; CHECK-NEXT:    s_mov_b32 s4, 16
 ; CHECK-NEXT:    v_lshrrev_b32_e32 v2, s4, v2

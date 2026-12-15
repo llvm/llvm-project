@@ -56,7 +56,6 @@ static bool dependsOnLocalPhi(const Loop *L, const Value *Cond,
 
 AMDGPUTTIImpl::AMDGPUTTIImpl(const AMDGPUTargetMachine *TM, const Function &F)
     : BaseT(TM, F.getDataLayout()), CLOpts(TM->getCLOpts()),
-      TargetTriple(F.getParent()->getTargetTriple()),
       ST(static_cast<const GCNSubtarget *>(TM->getSubtargetImpl(F))),
       TLI(ST->getTargetLowering()) {}
 
@@ -524,10 +523,22 @@ static bool isFusedFMul(const SITargetLowering &TLI, Type *Ty,
          canFuseFMulWithFAddSub(TLI, Ty, FMul, Outer);
 }
 
+static bool hasFAbsSourceOperand(const Instruction *I) {
+  using namespace PatternMatch;
+  if (!I)
+    return false;
+  return any_of(I->operands(), [](const Value *Op) {
+    // neg is a source modifier as well, so look through a single-use one.
+    match(Op, m_OneUse(m_FNeg(m_Value(Op))));
+    return match(Op, m_OneUse(m_FAbs(m_Value())));
+  });
+}
+
 InstructionCost GCNTTIImpl::getArithmeticInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
     TTI::OperandValueInfo Op1Info, TTI::OperandValueInfo Op2Info,
-    ArrayRef<const Value *> Args, const Instruction *CtxI) const {
+    ArrayRef<const Value *> Args, const Instruction *CtxI,
+    const TargetLibraryInfo *TLibInfo, ArrayRef<const Value *> Scalars) const {
 
   // Legalize the type.
   std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(Ty);
@@ -539,6 +550,16 @@ InstructionCost GCNTTIImpl::getArithmeticInstrCost(
     LT.second.getVectorNumElements() : 1;
 
   MVT::SimpleValueType SLT = LT.second.getScalarType().SimpleTy;
+
+  // A vector operation has a property of its context instruction only if all
+  // non-poison lanes satisfy Pred.
+  auto AllLanes = [&](function_ref<bool(const Value *)> Pred) {
+    if (!CtxI || CtxI->getOpcode() != Opcode || !Pred(CtxI))
+      return false;
+    return all_of(Scalars, [&](const Value *V) {
+      return !V || isa<PoisonValue>(V) || V == CtxI || Pred(V);
+    });
+  };
 
   switch (ISD) {
   case ISD::SHL:
@@ -587,25 +608,31 @@ InstructionCost GCNTTIImpl::getArithmeticInstrCost(
     // fmul(b,c) supposing the fadd|fsub will get estimated cost for the whole
     // fused operation. A vector fmul priced with a scalar context fuses with
     // the scalar fadd|fsub only when it is emitted lane by lane.
-    if (CtxI && CtxI->hasOneUse() &&
+    if (CtxI &&
         (CtxI->getType() == Ty ||
-         getMaximumVF(Ty->getScalarSizeInBits(), Opcode) == 1)) {
-      const auto *FAddSub = dyn_cast<BinaryOperator>(*CtxI->user_begin());
-      if (FAddSub &&
-          (FAddSub->getOpcode() == Instruction::FAdd ||
-           FAddSub->getOpcode() == Instruction::FSub) &&
-          isFusedFMul(*TLI, Ty, CtxI, FAddSub))
-        return TargetTransformInfo::TCC_Free;
-    }
+         getMaximumVF(Ty->getScalarSizeInBits(), Opcode) == 1) &&
+        AllLanes([&](const Value *V) {
+          const auto *FMul = dyn_cast<Instruction>(V);
+          if (!FMul || FMul->getOpcode() != Opcode || !FMul->hasOneUse())
+            return false;
+          const auto *FAddSub = dyn_cast<BinaryOperator>(*FMul->user_begin());
+          return FAddSub &&
+                 (FAddSub->getOpcode() == Instruction::FAdd ||
+                  FAddSub->getOpcode() == Instruction::FSub) &&
+                 isFusedFMul(*TLI, Ty, FMul, FAddSub);
+        }))
+      return TargetTransformInfo::TCC_Free;
     [[fallthrough]];
   case ISD::FADD:
-  case ISD::FSUB:
-    if (ST->hasAnyPackedFP32Ops() && SLT == MVT::f32)
+  case ISD::FSUB: {
+    // An fabs source unpacks f32/f64 packed math; the abs itself is then free.
+    bool Unpacked = hasFAbsSourceOperand(CtxI);
+    if (ST->hasAnyPackedFP32Ops() && SLT == MVT::f32 && !Unpacked)
       NElts = (NElts + 1) / 2;
     if (ST->hasBF16PackedInsts() && SLT == MVT::bf16)
       NElts = (NElts + 1) / 2;
     if (SLT == MVT::f64) {
-      if (ST->hasAnyPackedFP64Ops())
+      if (ST->hasAnyPackedFP64Ops() && !Unpacked)
         NElts = (NElts + 1) / 2;
       return LT.first * NElts * get64BitInstrCost(CostKind);
     }
@@ -616,6 +643,7 @@ InstructionCost GCNTTIImpl::getArithmeticInstrCost(
     if (SLT == MVT::f32 || SLT == MVT::f16 || SLT == MVT::bf16)
       return LT.first * NElts * getFullRateInstrCost();
     break;
+  }
   case ISD::FDIV:
   case ISD::FREM:
     // FIXME: frem should be handled separately. The fdiv in it is most of it,
@@ -649,7 +677,10 @@ InstructionCost GCNTTIImpl::getArithmeticInstrCost(
       return LT.first * Cost * NElts;
     }
 
-    if (SLT == MVT::f32 && (CtxI && CtxI->hasApproxFunc())) {
+    if (SLT == MVT::f32 && AllLanes([&](const Value *V) {
+          const auto *FPMO = dyn_cast<FPMathOperator>(V);
+          return !FPMO || FPMO->getOpcode() != Opcode || FPMO->hasApproxFunc();
+        })) {
       // Fast unsafe fdiv lowering:
       // f32 rcp
       // f32 fmul
@@ -679,7 +710,7 @@ InstructionCost GCNTTIImpl::getArithmeticInstrCost(
   }
 
   return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                       Args, CtxI);
+                                       Args, CtxI, TLibInfo, Scalars);
 }
 
 // Return true if there's a potential benefit from using v2f16/v2i16
@@ -868,14 +899,27 @@ GCNTTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
   MVT::SimpleValueType SLT = LT.second.getScalarType().SimpleTy;
   unsigned NElts = LT.second.isVector() ? LT.second.getVectorNumElements() : 1;
 
+  // An fabs source unpacks f32/f64 packed math; the abs itself is then free.
+  bool Unpacked = false;
+  switch (IID) {
+  case Intrinsic::fma:
+  case Intrinsic::fmuladd:
+  case Intrinsic::minimumnum:
+  case Intrinsic::maximumnum:
+    Unpacked = hasFAbsSourceOperand(ICA.getInst());
+    break;
+  default:
+    break;
+  }
+
   if ((ST->hasVOP3PInsts() &&
        (SLT == MVT::f16 || SLT == MVT::i16 ||
         (SLT == MVT::bf16 && ST->hasBF16PackedInsts()))) ||
-      (ST->hasAnyPackedFP64Ops() && SLT == MVT::f64) ||
+      (ST->hasAnyPackedFP64Ops() && SLT == MVT::f64 && !Unpacked) ||
       (ST->hasAnyPackedU64Ops() && SLT == MVT::i64)) {
     NElts = (NElts + 1) / 2;
   } else if (SLT == MVT::f32) {
-    bool HasPk2FP32Op = ST->hasAnyPackedFP32Ops() &&
+    bool HasPk2FP32Op = ST->hasAnyPackedFP32Ops() && !Unpacked &&
                         IID != Intrinsic::minimumnum &&
                         IID != Intrinsic::maximumnum;
     NElts = HasPk2FP32Op ? (NElts + 1) / 2 : NElts;
@@ -1494,11 +1538,13 @@ bool GCNTTIImpl::isAlwaysUniform(const Value *V) const {
   // size is a power of 2. Note, however, if the X dimension's maximum
   // size is a power of 2 < the wavefront size, division by the wavefront
   // size is guaranteed to yield 0, so this is also a no-reset case.
-  bool XDimDoesntResetWithinWaves = false;
-  if (auto *I = dyn_cast<Instruction>(V)) {
-    const Function *F = I->getFunction();
-    XDimDoesntResetWithinWaves = ST->hasWavefrontsEvenlySplittingXDim(*F);
-  }
+  //
+  // Only query this lazily: it does a metadata lookup and this function is
+  // called for every value by uniformity analysis.
+  auto XDimDoesntResetWithinWaves = [&]() {
+    const auto *I = dyn_cast<Instruction>(V);
+    return I && ST->hasWavefrontsEvenlySplittingXDim(*I->getFunction());
+  };
   using namespace llvm::PatternMatch;
   uint64_t C;
   auto MatchTidXCall = m_Intrinsic<Intrinsic::amdgcn_workitem_id_x>();
@@ -1508,7 +1554,7 @@ bool GCNTTIImpl::isAlwaysUniform(const Value *V) const {
   auto MaybeMaskedCastTidX =
       m_CombineOr(m_c_And(MaybeCastTidX, m_Constant()), MaybeCastTidX);
   if (match(V, m_LShr(MaybeMaskedCastTidX, m_ConstantInt(C))))
-    return C >= ST->getWavefrontSizeLog2() && XDimDoesntResetWithinWaves;
+    return C >= ST->getWavefrontSizeLog2() && XDimDoesntResetWithinWaves();
 
   Constant *Mask;
   if (match(V, m_c_And(
@@ -1516,7 +1562,7 @@ bool GCNTTIImpl::isAlwaysUniform(const Value *V) const {
                    m_Constant(Mask)))) {
     return computeKnownBits(Mask, DL).countMinTrailingZeros() >=
                ST->getWavefrontSizeLog2() &&
-           XDimDoesntResetWithinWaves;
+           XDimDoesntResetWithinWaves();
   }
 
   const ExtractValueInst *ExtValue = dyn_cast<ExtractValueInst>(V);
@@ -1805,6 +1851,18 @@ InstructionCost GCNTTIImpl::getShuffleCost(
                                SubTp);
 }
 
+/// Whether \p Op is a value plus a constant that selection folds into the
+/// 16-bit offset of a ds_bpermute/ds_permute. \p Scale is 4 for a wave shuffle
+/// lane index, which is multiplied by 4 to form the address, and 1 otherwise.
+static bool isFoldableDSPermuteIndex(Value *Op, unsigned Scale) {
+  using namespace PatternMatch;
+  const APInt *C;
+  if (!match(Op, m_AddLike(m_Value(), m_APInt(C))))
+    return false;
+  // The offset is unsigned, so this also rejects negative constants.
+  return C->ule(UINT16_MAX / Scale);
+}
+
 /// Whether it is profitable to sink the operands of an
 /// Instruction I to the basic block of I.
 /// This helps using several modifiers (like abs and neg) more often.
@@ -1823,6 +1881,29 @@ bool GCNTTIImpl::isProfitableToSinkOperands(Instruction *I,
       Ops.push_back(&I->getOperandUse(I->getOperand(0) == FMul ? 0 : 1));
   }
 
+  // ds_bpermute/ds_permute fold a constant offset from their address, but
+  // selection only sees it in the same block. Sink "value + constant" indices,
+  // e.g. ones that LICM hoisted out of a loop.
+  if (auto *II = dyn_cast<IntrinsicInst>(I)) {
+    switch (II->getIntrinsicID()) {
+    case Intrinsic::amdgcn_wave_shuffle:
+      // Lowered to ds_bpermute with the lane index times 4 as the address,
+      // unless the wave64 lowering through permlane64 is needed.
+      if (ST->supportsWaveWideBPermute() &&
+          isFoldableDSPermuteIndex(II->getArgOperand(1), 4))
+        Ops.push_back(&II->getArgOperandUse(1));
+      break;
+    case Intrinsic::amdgcn_ds_bpermute:
+    case Intrinsic::amdgcn_ds_permute:
+    case Intrinsic::amdgcn_ds_bpermute_fi_b32:
+      if (isFoldableDSPermuteIndex(II->getArgOperand(0), 1))
+        Ops.push_back(&II->getArgOperandUse(0));
+      break;
+    default:
+      break;
+    }
+  }
+
   for (auto &Op : I->operands()) {
     // Ensure we are not already sinking this operand.
     if (any_of(Ops, [&](Use *U) { return U->get() == Op.get(); }))
@@ -1835,21 +1916,18 @@ bool GCNTTIImpl::isProfitableToSinkOperands(Instruction *I,
       continue;
     }
 
-    // Check for zero-cost multiple use InsertElement/ExtractElement
-    // instructions
-    if (Instruction *OpInst = dyn_cast<Instruction>(Op.get())) {
-      if (OpInst->getType()->isVectorTy() && OpInst->getNumOperands() > 1) {
-        Instruction *VecOpInst = dyn_cast<Instruction>(OpInst->getOperand(0));
-        if (VecOpInst && VecOpInst->hasOneUse())
-          continue;
+    // Check for zero-cost multiple use InsertElement instructions. Shuffles are
+    // handled below.
+    if (auto *OpInst = dyn_cast<InsertElementInst>(Op.get())) {
+      Instruction *VecOpInst = dyn_cast<Instruction>(OpInst->getOperand(0));
+      if (VecOpInst && VecOpInst->hasOneUse())
+        continue;
 
-        if (getVectorInstrCost(OpInst->getOpcode(), OpInst->getType(),
-                               TTI::TCK_RecipThroughput, 0,
-                               OpInst->getOperand(0),
-                               OpInst->getOperand(1)) == 0) {
-          Ops.push_back(&Op);
-          continue;
-        }
+      if (getVectorInstrCost(OpInst->getOpcode(), OpInst->getType(),
+                             TTI::TCK_RecipThroughput, 0, OpInst->getOperand(0),
+                             OpInst->getOperand(1)) == 0) {
+        Ops.push_back(&Op);
+        continue;
       }
     }
 
@@ -1880,6 +1958,12 @@ bool GCNTTIImpl::isProfitableToSinkOperands(Instruction *I,
 
       if (Shuffle->isReverse() || Shuffle->isZeroEltSplat() ||
           Shuffle->isSingleSource()) {
+        // Sink the insertelement of a scalar splat along with the shuffle, so
+        // that isel sees the scalar and can fold it as a splat operand.
+        if (Shuffle->isZeroEltSplat() &&
+            match(Shuffle->getOperand(0),
+                  m_InsertElt(m_Value(), m_Value(), m_ZeroInt())))
+          Ops.push_back(&Shuffle->getOperandUse(0));
         Ops.push_back(&Op);
         continue;
       }

@@ -7,7 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "Plugins/Process/Utility/HistoryThread.h"
-#include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
+#include "Plugins/TypeSystem/common/CStructTypeBuilder.h"
 #include "lldb/Breakpoint/StoppointCallbackContext.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/ModuleSpec.h"
@@ -276,7 +276,7 @@ void SystemRuntimeMacOSX::ReadLibdispatchOffsetsAddress() {
   if (m_dispatch_queue_offsets_addr != LLDB_INVALID_ADDRESS)
     return;
 
-  static ConstString g_dispatch_queue_offsets_symbol_name(
+  static constexpr llvm::StringLiteral g_dispatch_queue_offsets_symbol_name(
       "dispatch_queue_offsets");
   const Symbol *dispatch_queue_offsets_symbol = nullptr;
 
@@ -332,7 +332,7 @@ void SystemRuntimeMacOSX::ReadLibpthreadOffsetsAddress() {
   if (m_libpthread_layout_offsets_addr != LLDB_INVALID_ADDRESS)
     return;
 
-  static ConstString g_libpthread_layout_offsets_symbol_name(
+  static constexpr llvm::StringLiteral g_libpthread_layout_offsets_symbol_name(
       "pthread_layout_offsets");
   const Symbol *libpthread_layout_offsets_symbol = nullptr;
 
@@ -380,7 +380,7 @@ void SystemRuntimeMacOSX::ReadLibdispatchTSDIndexesAddress() {
   if (m_dispatch_tsd_indexes_addr != LLDB_INVALID_ADDRESS)
     return;
 
-  static ConstString g_libdispatch_tsd_indexes_symbol_name(
+  static constexpr llvm::StringLiteral g_libdispatch_tsd_indexes_symbol_name(
       "dispatch_tsd_indexes");
   const Symbol *libdispatch_tsd_indexes_symbol = nullptr;
 
@@ -423,29 +423,36 @@ void SystemRuntimeMacOSX::ReadLibdispatchTSDIndexes() {
         }
 #endif
 
-    TypeSystemClangSP scratch_ts_sp =
-        ScratchTypeSystemClang::GetForTarget(m_process->GetTarget());
+    auto type_system_or_err =
+        m_process->GetTarget().GetScratchTypeSystemForLanguage(eLanguageTypeC);
+    if (!type_system_or_err) {
+      LLDB_LOG_ERROR(GetLog(LLDBLog::SystemRuntime),
+                     type_system_or_err.takeError(),
+                     "Couldn't get a scratch type system: {0}");
+      return;
+    }
+    lldb::TypeSystemSP scratch_ts_sp = *type_system_or_err;
+    if (!scratch_ts_sp)
+      return;
     if (m_dispatch_tsd_indexes_addr != LLDB_INVALID_ADDRESS) {
       CompilerType uint16 =
           scratch_ts_sp->GetBuiltinTypeForEncodingAndBitSize(eEncodingUint, 16);
-      CompilerType dispatch_tsd_indexes_s = scratch_ts_sp->CreateRecordType(
-          nullptr, OptionalClangModuleID(), "__lldb_dispatch_tsd_indexes_s",
-          llvm::to_underlying(clang::TagTypeKind::Struct),
-          lldb::eLanguageTypeC);
-
-      TypeSystemClang::StartTagDeclarationDefinition(dispatch_tsd_indexes_s);
-      TypeSystemClang::AddFieldToRecordType(dispatch_tsd_indexes_s,
-                                            "dti_version", uint16, 0);
-      TypeSystemClang::AddFieldToRecordType(dispatch_tsd_indexes_s,
-                                            "dti_queue_index", uint16, 0);
-      TypeSystemClang::AddFieldToRecordType(dispatch_tsd_indexes_s,
-                                            "dti_voucher_index", uint16, 0);
-      TypeSystemClang::AddFieldToRecordType(dispatch_tsd_indexes_s,
-                                            "dti_qos_class_index", uint16, 0);
-      TypeSystemClang::CompleteTagDeclarationDefinition(dispatch_tsd_indexes_s);
+      CStructTypeBuilder builder(scratch_ts_sp,
+                                 "__lldb_dispatch_tsd_indexes_s");
+      builder.AddField("dti_version", uint16);
+      builder.AddField("dti_queue_index", uint16);
+      builder.AddField("dti_voucher_index", uint16);
+      builder.AddField("dti_qos_class_index", uint16);
+      llvm::Expected<CompilerType> dispatch_tsd_indexes_s = builder.Finish();
+      if (!dispatch_tsd_indexes_s) {
+        LLDB_LOG_ERROR(GetLog(LLDBLog::SystemRuntime),
+                       dispatch_tsd_indexes_s.takeError(),
+                       "Couldn't create __lldb_dispatch_tsd_indexes_s: {0}");
+        return;
+      }
 
       ProcessStructReader struct_reader(m_process, m_dispatch_tsd_indexes_addr,
-                                        dispatch_tsd_indexes_s);
+                                        *dispatch_tsd_indexes_s);
 
       m_libdispatch_tsd_indexes.dti_version =
           struct_reader.GetField<uint16_t>("dti_version");
@@ -629,8 +636,9 @@ bool SystemRuntimeMacOSX::BacktraceRecordingHeadersInitialized() {
   if (!module_sp)
     return false;
 
-  static ConstString introspection_dispatch_queue_info_version(
-      "__introspection_dispatch_queue_info_version");
+  static constexpr llvm::StringLiteral
+      introspection_dispatch_queue_info_version(
+          "__introspection_dispatch_queue_info_version");
   SymbolContextList sc_list;
   module_sp->FindSymbolsWithNameAndType(
       introspection_dispatch_queue_info_version, eSymbolTypeData, sc_list);
@@ -642,8 +650,9 @@ bool SystemRuntimeMacOSX::BacktraceRecordingHeadersInitialized() {
   }
   sc_list.Clear();
 
-  static ConstString introspection_dispatch_queue_info_data_offset(
-      "__introspection_dispatch_queue_info_data_offset");
+  static constexpr llvm::StringLiteral
+      introspection_dispatch_queue_info_data_offset(
+          "__introspection_dispatch_queue_info_data_offset");
   module_sp->FindSymbolsWithNameAndType(
       introspection_dispatch_queue_info_data_offset, eSymbolTypeData, sc_list);
   if (!sc_list.IsEmpty()) {
@@ -654,7 +663,7 @@ bool SystemRuntimeMacOSX::BacktraceRecordingHeadersInitialized() {
   }
   sc_list.Clear();
 
-  static ConstString introspection_dispatch_item_info_version(
+  static constexpr llvm::StringLiteral introspection_dispatch_item_info_version(
       "__introspection_dispatch_item_info_version");
   module_sp->FindSymbolsWithNameAndType(
       introspection_dispatch_item_info_version, eSymbolTypeData, sc_list);
@@ -666,8 +675,9 @@ bool SystemRuntimeMacOSX::BacktraceRecordingHeadersInitialized() {
   }
   sc_list.Clear();
 
-  static ConstString introspection_dispatch_item_info_data_offset(
-      "__introspection_dispatch_item_info_data_offset");
+  static constexpr llvm::StringLiteral
+      introspection_dispatch_item_info_data_offset(
+          "__introspection_dispatch_item_info_data_offset");
   module_sp->FindSymbolsWithNameAndType(
       introspection_dispatch_item_info_data_offset, eSymbolTypeData, sc_list);
   if (!sc_list.IsEmpty()) {

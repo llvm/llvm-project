@@ -1170,11 +1170,8 @@ public:
 
     // scanReachableSymbols is expensive, so we use a single visitor for all
     // roots
-    SmallVector<const MemRegion *, 10> Regions;
+    SmallVector<const MemRegion *, 10> Regions = llvm::to_vector<10>(Roots);
     EscapeTrackedCallback Visitor(State);
-    for (const MemRegion *R : Roots) {
-      Regions.push_back(R);
-    }
     State->scanReachableSymbols(Regions, Visitor);
     return Visitor.State;
   }
@@ -1230,11 +1227,11 @@ bool MallocChecker::isFreeingOwnershipAttrCall(const CallEvent &Call) {
 
 bool MallocChecker::isFreeingOwnershipAttrCall(const FunctionDecl *Func) {
   if (Func->hasAttrs()) {
-    for (const auto *I : Func->specific_attrs<OwnershipAttr>()) {
+    auto IsFreeing = [](const OwnershipAttr *I) {
       OwnershipAttr::OwnershipKind OwnKind = I->getOwnKind();
-      if (OwnKind == OwnershipAttr::Takes || OwnKind == OwnershipAttr::Holds)
-        return true;
-    }
+      return OwnKind == OwnershipAttr::Takes || OwnKind == OwnershipAttr::Holds;
+    };
+    return llvm::any_of(Func->specific_attrs<OwnershipAttr>(), IsFreeing);
   }
   return false;
 }
@@ -1253,12 +1250,10 @@ bool MallocChecker::isAllocatingOwnershipAttrCall(const CallEvent &Call) {
 }
 
 bool MallocChecker::isAllocatingOwnershipAttrCall(const FunctionDecl *Func) {
-  for (const auto *I : Func->specific_attrs<OwnershipAttr>()) {
-    if (I->getOwnKind() == OwnershipAttr::Returns)
-      return true;
-  }
-
-  return false;
+  auto IsAllocating = [](const OwnershipAttr *I) {
+    return I->getOwnKind() == OwnershipAttr::Returns;
+  };
+  return llvm::any_of(Func->specific_attrs<OwnershipAttr>(), IsAllocating);
 }
 
 bool MallocChecker::isMemCall(const CallEvent &Call) const {
@@ -3422,8 +3417,7 @@ ProgramStateRef MallocChecker::handleSmartPointerRelatedCalls(
 
   // Escape symbols reachable from smart pointer fields
   if (!SmartPtrFieldRoots.empty()) {
-    SmallVector<const MemRegion *, 8> SmartPtrFieldRootsVec(
-        SmartPtrFieldRoots.begin(), SmartPtrFieldRoots.end());
+    auto SmartPtrFieldRootsVec = llvm::to_vector<8>(SmartPtrFieldRoots);
     State = EscapeTrackedCallback::EscapeTrackedRegionsReachableFrom(
         SmartPtrFieldRootsVec, State);
   }
@@ -3925,13 +3919,21 @@ ProgramStateRef MallocChecker::checkPointerEscapeAux(
       return State;
   }
 
+  // In most allocation families an escape can only lead to releasing memory if
+  // a pointer to non-const escaped or a pointer (to const) escaped to a call
+  // that is heuristically suspected to cast away or ignore constness.
+  // FIXME: 'argumentsMayEscape' is poorly named and used only in this checker;
+  // its implementation should be moved to this file.
+  bool MayReleaseAnyFamily =
+      !IsConstPointerEscape || (Call && Call->argumentsMayEscape());
+
   for (SymbolRef sym : Escaped) {
     if (EscapingSymbol && EscapingSymbol != sym)
       continue;
 
     if (const RefState *RS = State->get<RegionState>(sym))
       if (RS->isAllocated())
-        if (!IsConstPointerEscape || checkIfNewOrNewArrayFamily(RS))
+        if (MayReleaseAnyFamily || checkIfNewOrNewArrayFamily(RS))
           State = State->set<RegionState>(sym, RefState::getEscaped(RS));
   }
   return State;

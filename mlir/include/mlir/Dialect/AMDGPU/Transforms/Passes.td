@@ -15,7 +15,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def AmdgpuEmulateAtomicsPass : Pass<"amdgpu-emulate-atomics"> {
+class AMDGPUPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::amdgpu";
+}
+
+def AmdgpuEmulateAtomicsPass : AMDGPUPass<"amdgpu-emulate-atomics"> {
   let summary = "Emulate atomic operations the target does not support";
   let description = [{
     This pass rewrites any AMDGPU-specific atomic operation that the target does
@@ -40,7 +45,7 @@ def AmdgpuEmulateAtomicsPass : Pass<"amdgpu-emulate-atomics"> {
   ];
 }
 
-def AmdgpuResolveStridedMetadataPass : Pass<"amdgpu-resolve-strided-metadata"> {
+def AmdgpuResolveStridedMetadataPass : AMDGPUPass<"amdgpu-resolve-strided-metadata"> {
   let summary = "Resolve memref.extract_strided_metadata on AMDGPU ops";
   let description = [{
     This pass rrewrites `memref.extract_strided_metadata` operations
@@ -60,7 +65,7 @@ def AmdgpuResolveStridedMetadataPass : Pass<"amdgpu-resolve-strided-metadata"> {
   ];
 }
 
-def AmdgpuMaskedloadToLoadPass : Pass<"amdgpu-maskedload-to-load"> {
+def AmdgpuMaskedloadToLoadPass : AMDGPUPass<"amdgpu-maskedload-to-load"> {
   let summary = "Lower the operations from the vector maskedload to vector load";
   let description = [{
     This pass creates a transfer read op lowering optimization. The lowering

@@ -1176,9 +1176,9 @@ defm : PdWriteResXMMPair<WritePackX,         [PdFPU1, PdFPXBR], 2>;
 defm : PdWriteResYMMPair<WritePackY,         [PdFPU1, PdFPXBR], 2, [2, 2]>;
 defm : X86WriteResPairUnsupported<WritePackZ>;
 
-defm : PdWriteResXMMPair<WriteBlend,         [PdFPU23, PdFPMAL], 2>;
-defm : X86WriteResPairUnsupported<WriteBlendY>;
-defm : X86WriteResPairUnsupported<WriteBlendZ>;
+defm : PdWriteResXMMPair<WritePBLENDWX,      [PdFPU23, PdFPMAL], 2>;
+defm : X86WriteResPairUnsupported<WritePBLENDY>;
+defm : X86WriteResPairUnsupported<WritePBLENDDX>;
 
 defm : PdWriteResXMMPair<WriteVarBlend,      [PdFPU1, PdFPXBR], 2>;
 defm : X86WriteResPairUnsupported<WriteVarBlendY>;

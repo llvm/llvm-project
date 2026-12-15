@@ -76,7 +76,8 @@ void FunctionPropertiesInfo::updateForBB(const BasicBlock &BB,
       StoreInstCount += Direction;
     }
   }
-  TotalInstructionCount += Direction * BB.size();
+  size_t BBSize = BB.size();
+  TotalInstructionCount += Direction * BBSize;
 
   if (DetailedOpts) {
     const AnalysisOptions &Opts = *DetailedOpts;
@@ -95,10 +96,9 @@ void FunctionPropertiesInfo::updateForBB(const BasicBlock &BB,
     else if (BB.hasNPredecessorsOrMore(3))
       BasicBlocksWithMoreThanTwoPredecessors += Direction;
 
-    if (TotalInstructionCount > Opts.big_basic_block_instruction_threshold)
+    if (BBSize > Opts.big_basic_block_instruction_threshold)
       BigBasicBlocks += Direction;
-    else if (TotalInstructionCount >
-             Opts.medium_basic_block_instruction_threshold)
+    else if (BBSize > Opts.medium_basic_block_instruction_threshold)
       MediumBasicBlocks += Direction;
     else
       SmallBasicBlocks += Direction;
@@ -139,7 +139,7 @@ void FunctionPropertiesInfo::updateForBB(const BasicBlock &BB,
         IntegerInstructionCount += Direction;
 
       if (isa<IntrinsicInst>(I))
-        ++IntrinsicCount;
+        IntrinsicCount += Direction;
 
       if (const auto *Call = dyn_cast<CallInst>(&I)) {
         if (Call->doesNotReturn())
@@ -363,6 +363,14 @@ FunctionPropertiesPrinterPass::run(Function &F, FunctionAnalysisManager &AM) {
   return PreservedAnalyses::all();
 }
 
+void FunctionPropertiesStatisticsPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<FunctionPropertiesStatisticsPass> *>(this)
+      ->printPipeline(OS, MapClassName2PassName);
+  if (IsPreOptimization)
+    OS << "<pre-opt>";
+}
+
 PreservedAnalyses
 FunctionPropertiesStatisticsPass::run(Function &F,
                                       FunctionAnalysisManager &FAM) {
@@ -406,8 +414,8 @@ FunctionPropertiesUpdater::FunctionPropertiesUpdater(
   // The users of the value returned by call instruction can change
   // leading to the change in embeddings being computed, when used.
   // We conservatively add the BBs with such uses to LikelyToChangeBBs.
-  for (const auto *User : CB.users())
-    CallUsers.insert(dyn_cast<Instruction>(User)->getParent());
+  for (const Instruction *User : CB.users())
+    CallUsers.insert(User->getParent());
   // CallSiteBB can be removed from CallUsers if present, it's taken care
   // separately.
   CallUsers.erase(&CallSiteBB);

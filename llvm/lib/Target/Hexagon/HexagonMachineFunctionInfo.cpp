@@ -25,7 +25,7 @@ HexagonMachineFunctionInfo::HexagonMachineFunctionInfo(
       LastNamedArgFrameIndex(Other.LastNamedArgFrameIndex),
       HasClobberLR(Other.HasClobberLR), HasEHReturn(Other.HasEHReturn),
       MaxVTCMCallFrameSize(Other.MaxVTCMCallFrameSize),
-      PacketInfo(Other.PacketInfo) {
+      OutgoingArgAlign(Other.OutgoingArgAlign), PacketInfo(Other.PacketInfo) {
   DenseMap<int, int> ClonedIndices;
   const MachineFrameInfo &OtherMFI = Other.VTCMFrameInfo;
   for (int I = OtherMFI.getObjectIndexBegin(), E = OtherMFI.getObjectIndexEnd();
@@ -68,7 +68,8 @@ static yaml::StringValue regToString(Register Reg,
 yaml::HexagonFunctionInfo::HexagonFunctionInfo(
     const llvm::HexagonMachineFunctionInfo &MFI, const TargetRegisterInfo &TRI)
     : StackAlignBaseReg(regToString(MFI.getStackAlignBaseReg(), TRI)),
-      MaxVTCMCallFrameSize(MFI.getMaxVTCMCallFrameSize()) {}
+      MaxVTCMCallFrameSize(MFI.getMaxVTCMCallFrameSize()),
+      OutgoingArgAlign(MFI.getOutgoingArgAlign()) {}
 
 void yaml::HexagonFunctionInfo::mappingImpl(yaml::IO &YamlIO) {
   MappingTraits<HexagonFunctionInfo>::mapping(YamlIO, *this);
@@ -77,4 +78,5 @@ void yaml::HexagonFunctionInfo::mappingImpl(yaml::IO &YamlIO) {
 void HexagonMachineFunctionInfo::initializeBaseYamlFields(
     const yaml::HexagonFunctionInfo &YamlMFI) {
   MaxVTCMCallFrameSize = YamlMFI.MaxVTCMCallFrameSize;
+  OutgoingArgAlign = YamlMFI.OutgoingArgAlign;
 }
