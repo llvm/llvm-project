@@ -7137,8 +7137,8 @@ static void DbgGatherSalvagableDVI(
         if (DbgVal.isKillLocation())
           continue;
 
-        // If none of the location ops is a non-alloca instruction, LSR cannot
-        // erase it, so this debug record will never need salvaging.
+        // Non-instructions cannot be erased by LSR, and allocas are always SCEVUnknown
+        // so they cannot be salvaged if erased.
         if (llvm::none_of(DbgVal.location_ops(), [](Value *LocOp) {
               return isa_and_nonnull<Instruction>(LocOp) &&
                      !isa<AllocaInst>(LocOp);
