@@ -315,13 +315,12 @@ define float @test_fma_norm_to_subnorm_rz_ftz_f() {
 ;###############################################################
 ;#                    FMA(NaN, 1.0, 0.0)                       #
 ;###############################################################
-; Tests FMA with NaN input to verify that the instruction is preserved
-; since the result would be NaN. The instruction should not be folded.
+; Preserve the f64 quiet NaN when folding. Leave f32 and smaller NaN results
+; unfolded for target-specific handling.
 
 define double @test_fma_nan_rm_d() {
 ; CHECK-LABEL: define double @test_fma_nan_rm_d() {
-; CHECK-NEXT:    [[RES:%.*]] = call double @llvm.nvvm.fma.f64(double +qnan, double 1.000000e+00, double 0.000000e+00, /* rnd=rm */ i32 3)
-; CHECK-NEXT:    ret double [[RES]]
+; CHECK-NEXT:    ret double +qnan
 ;
   %res = call double @llvm.nvvm.fma.f64(double +qnan, double 1.0, double 0.0, /* rnd=rm */ i32 3)
   ret double %res
@@ -329,8 +328,7 @@ define double @test_fma_nan_rm_d() {
 
 define double @test_fma_nan_rn_d() {
 ; CHECK-LABEL: define double @test_fma_nan_rn_d() {
-; CHECK-NEXT:    [[RES:%.*]] = call double @llvm.nvvm.fma.f64(double +qnan, double 1.000000e+00, double 0.000000e+00, /* rnd=rn */ i32 1)
-; CHECK-NEXT:    ret double [[RES]]
+; CHECK-NEXT:    ret double +qnan
 ;
   %res = call double @llvm.nvvm.fma.f64(double +qnan, double 1.0, double 0.0, /* rnd=rn */ i32 1)
   ret double %res
@@ -338,8 +336,7 @@ define double @test_fma_nan_rn_d() {
 
 define double @test_fma_nan_rp_d() {
 ; CHECK-LABEL: define double @test_fma_nan_rp_d() {
-; CHECK-NEXT:    [[RES:%.*]] = call double @llvm.nvvm.fma.f64(double +qnan, double 1.000000e+00, double 0.000000e+00, /* rnd=rp */ i32 2)
-; CHECK-NEXT:    ret double [[RES]]
+; CHECK-NEXT:    ret double +qnan
 ;
   %res = call double @llvm.nvvm.fma.f64(double +qnan, double 1.0, double 0.0, /* rnd=rp */ i32 2)
   ret double %res
@@ -347,8 +344,7 @@ define double @test_fma_nan_rp_d() {
 
 define double @test_fma_nan_rz_d() {
 ; CHECK-LABEL: define double @test_fma_nan_rz_d() {
-; CHECK-NEXT:    [[RES:%.*]] = call double @llvm.nvvm.fma.f64(double +qnan, double 1.000000e+00, double 0.000000e+00, /* rnd=rz */ i32 0)
-; CHECK-NEXT:    ret double [[RES]]
+; CHECK-NEXT:    ret double +qnan
 ;
   %res = call double @llvm.nvvm.fma.f64(double +qnan, double 1.0, double 0.0, /* rnd=rz */ i32 0)
   ret double %res

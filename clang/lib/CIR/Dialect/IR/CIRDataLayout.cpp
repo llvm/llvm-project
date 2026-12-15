@@ -90,6 +90,9 @@ uint64_t CIRDataLayout::getTypeLanguageAlignment(mlir::Type ty) const {
           [&](auto elementsTy) -> uint64_t {
             return getTypeLanguageAlignment(elementsTy.getElementType());
           })
+      .Case([&](cir::SveTupleType tupleTy) -> uint64_t {
+        return getTypeLanguageAlignment(tupleTy.getVectorType());
+      })
       .Case([&](cir::BitFieldType bitFieldTy) -> uint64_t {
         if (mlir::Type storage = bitFieldTy.getStorageType())
           return getTypeLanguageAlignment(storage);

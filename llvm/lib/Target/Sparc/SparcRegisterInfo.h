@@ -39,7 +39,18 @@ struct SparcRegisterInfo : public SparcGenRegisterInfo {
 
   Register getFrameRegister(const MachineFunction &MF) const override;
 
+  const TargetRegisterClass *
+  getScratchRegClass(const MachineFunction &MF) const;
+
   bool requiresRegisterScavenging(const MachineFunction &MF) const override {
+    return true;
+  }
+
+  bool requiresFrameIndexScavenging(const MachineFunction &MF) const override {
+    return true;
+  }
+
+  bool shouldCompactSlotIndexes(const MachineFunction &MF) const override {
     return true;
   }
 };

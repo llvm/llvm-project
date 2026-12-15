@@ -60,6 +60,7 @@
 #include <optional>
 
 using namespace llvm;
+using namespace PatternMatch;
 
 #define DEBUG_TYPE "x86tti"
 
@@ -68,7 +69,6 @@ using namespace llvm;
 // X86 cost model.
 //
 //===----------------------------------------------------------------------===//
-
 using CostKindTblEntry = CostTblEntryT<CostKindCosts>;
 using TypeConversionCostKindTblEntry = TypeConversionCostTblEntryT<CostKindCosts>;
 
@@ -772,8 +772,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
   bool VarDivToFP = IsDivRem && !Op2Info.isConstant() &&
                     (!IsStrictFP || ST->useAVX512Regs());
 
-  // i64 needs the qq converts, which are AVX512DQ only. Two tables because the
-  // lowering picks by operand value and not by type.
+  // i64 needs the qq converts, which are AVX512DQ only.
   static const CostKindTblEntry AVX512DQExactVarDivCostTable[] = {
     { ISD::UDIV, MVT::v2i64,  {   5 } }, // cvt+divpd sequence
     { ISD::SDIV, MVT::v2i64,  {   5 } },
@@ -787,6 +786,21 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::SDIV, MVT::v8i64,  {  16 } },
     { ISD::UREM, MVT::v8i64,  {  16 } },
     { ISD::SREM, MVT::v8i64,  {  16 } },
+  };
+
+  static const CostKindTblEntry AVX512DQUniformVarDivCostTable[] = {
+    { ISD::UDIV, MVT::v2i64,  {   9 } }, // cvt+divsd sequence
+    { ISD::SDIV, MVT::v2i64,  {   9 } },
+    { ISD::UREM, MVT::v2i64,  {   9 } },
+    { ISD::SREM, MVT::v2i64,  {   9 } },
+    { ISD::UDIV, MVT::v4i64,  {   9 } },
+    { ISD::SDIV, MVT::v4i64,  {   9 } },
+    { ISD::UREM, MVT::v4i64,  {   9 } },
+    { ISD::SREM, MVT::v4i64,  {   9 } },
+    { ISD::UDIV, MVT::v8i64,  {  13 } },
+    { ISD::SDIV, MVT::v8i64,  {  17 } },
+    { ISD::UREM, MVT::v8i64,  {  13 } },
+    { ISD::SREM, MVT::v8i64,  {  17 } },
   };
 
   static const CostKindTblEntry AVX512DQVarDivCostTable[] = {
@@ -814,7 +828,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     const DataLayout &DL = CtxI->getDataLayout();
     auto Fits = [&](const Value *V) {
       if (IsSignedDiv)
-        return ComputeNumSignBits(V, DL, /*AC=*/nullptr, CtxI) + Mantissa >
+        return computeNumSignBits(V, SimplifyQuery(DL, CtxI)) + Mantissa >
                EltBits;
       return computeKnownBits(V, DL, /*AC=*/nullptr, CtxI)
                  .countMaxActiveBits() <= Mantissa;
@@ -833,13 +847,18 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     bool ExactFPDiv =
         OperandsFit(APFloat::semanticsPrecision(APFloat::IEEEdouble()));
 
-    // Only the reciprocal chain multiplies, so only it is vpmullq gated.
-    bool SlowMultiply =
-        !ExactFPDiv && LT.second == MVT::v2i64 && ST->isPMULLQSlow();
+    // Only the reciprocal chain multiplies, so only it is vpmullq gated. A
+    // uniform divisor takes its reciprocal from a scalar divide, which wins on
+    // throughput even where vpmullq is slow.
+    bool SlowMultiply = !ExactFPDiv && LT.second == MVT::v2i64 &&
+                        ST->isPMULLQSlow() && !Op2Info.isUniform();
 
     if (!SlowMultiply) {
-      ArrayRef<CostKindTblEntry> Tbl =
-          ExactFPDiv ? AVX512DQExactVarDivCostTable : AVX512DQVarDivCostTable;
+      ArrayRef<CostKindTblEntry> Tbl = AVX512DQVarDivCostTable;
+      if (ExactFPDiv)
+        Tbl = AVX512DQExactVarDivCostTable;
+      else if (Op2Info.isUniform())
+        Tbl = AVX512DQUniformVarDivCostTable;
       if (const auto *Entry = CostTableLookup(Tbl, ISD, LT.second))
         if (auto KindCost = Entry->Cost[CostKind])
           return LT.first * *KindCost;
@@ -1586,6 +1605,19 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::FDIV, MVT::v2f64,   { 14, 20, 1, 1 } }, // vdivpd
     { ISD::FDIV, MVT::v4f64,   { 28, 35, 1, 3 } }, // vdivpd
   };
+
+  // Targets with fast 256-bit vector division use lower costs than the
+  // generic AVX2 table. This must be checked before the generic AVX2 lookup.
+  static const CostKindTblEntry AVX2FastVectorFP256CostTable[] = {
+    { ISD::FDIV, MVT::v8f32,   {  7, 13, 1, 1 } }, // vdivps
+    { ISD::FDIV, MVT::v4f64,   { 14, 20, 1, 1 } }, // vdivpd
+  };
+
+  if (ST->hasAVX2() && ST->hasFastVectorFP256())
+    if (const auto *Entry =
+            CostTableLookup(AVX2FastVectorFP256CostTable, ISD, LT.second))
+      if (auto KindCost = Entry->Cost[CostKind])
+        return LT.first * *KindCost;
 
   // Look for AVX2 lowering tricks for custom cases.
   if (ST->hasAVX2())
@@ -3858,6 +3890,27 @@ InstructionCost X86TTIImpl::getCmpSelInstrCost(
   if (!(ValTy->isIntOrIntVectorTy() || ValTy->isFPOrFPVectorTy()))
     return BaseT::getCmpSelInstrCost(Opcode, ValTy, CondTy, VecPred, CostKind,
                                      Op1Info, Op2Info, I);
+  Value *X;
+  // Subtracting one sets the borrow flag when the input is zero.
+  // The select uses that flag, so no separate comparison is needed.
+  if (I && CostKind == TTI::TCK_RecipThroughput &&
+      (ValTy->isIntegerTy(32) || (ValTy->isIntegerTy(64) && ST->is64Bit())) &&
+      VecPred == CmpInst::ICMP_EQ && CondTy && CondTy->isIntegerTy(1) &&
+      match(I, m_OneUse(m_SpecificICmp(VecPred, m_Value(X), m_Zero()))) &&
+      X->getType() == ValTy) {
+    const Instruction *Select, *Decr;
+    if (match(*I->user_begin(),
+              m_Instruction(
+                  Select,
+                  m_Select(m_Specific(I), m_Value(),
+                           m_Instruction(
+                               Decr, m_OneUse(m_CombineOr(
+                                         m_Add(m_Specific(X), m_AllOnes()),
+                                         m_Sub(m_Specific(X), m_One()))))))) &&
+        Select->getParent() == I->getParent() &&
+        Decr->getParent() == I->getParent())
+      return TTI::TCC_Free;
+  }
 
   // Legalize the type.
   std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(ValTy);
@@ -4524,6 +4577,10 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
     { X86ISD::VROTLI,  MVT::v4i32,   {  1,  3,  1,  1 } },
     { X86ISD::VROTLI,  MVT::v8i16,   {  1,  3,  1,  1 } },
     { X86ISD::VROTLI,  MVT::v16i8,   {  1,  3,  1,  1 } },
+  };
+  static const CostKindTblEntry AVX2FastVectorFP256CostTable[] = {
+    { ISD::FSQRT, MVT::v8f32,   {  7, 15, 1, 1 } }, // vsqrtps
+    { ISD::FSQRT, MVT::v4f64,   { 14, 21, 1, 1 } }, // vsqrtpd
   };
   static const CostKindTblEntry AVX2CostTbl[] = {
     { ISD::ABS,        MVT::v2i64,   {  2,  4,  3,  5 } }, // VBLENDVPD(X,VPSUBQ(0,X),X)
@@ -5361,6 +5418,12 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
 
     if (ST->hasXOP())
       if (const auto *Entry = CostTableLookup(XOPCostTbl, ISD, MTy))
+        if (auto KindCost = Entry->Cost[CostKind])
+          return adjustTableCost(Entry->ISD, *KindCost, LT, ICA.getFlags());
+
+    if (ST->hasFastVectorFP256())
+      if (const auto *Entry =
+              CostTableLookup(AVX2FastVectorFP256CostTable, ISD, MTy))
         if (auto KindCost = Entry->Cost[CostKind])
           return adjustTableCost(Entry->ISD, *KindCost, LT, ICA.getFlags());
 
@@ -7732,7 +7795,8 @@ X86TTIImpl::enableMemCmpExpansion(bool OptSize, bool IsZeroCmp) const {
     const unsigned PreferredWidth = ST->getPreferVectorWidth();
     if (PreferredWidth >= 512 && ST->hasAVX512())
       Options.LoadSizes.push_back(64);
-    if (PreferredWidth >= 256 && ST->hasAVX()) Options.LoadSizes.push_back(32);
+    if (ST->useLight256BitInstructions() && ST->hasAVX())
+      Options.LoadSizes.push_back(32);
     if (PreferredWidth >= 128 && ST->hasSSE2()) Options.LoadSizes.push_back(16);
   }
   if (ST->is64Bit()) {
@@ -8376,6 +8440,44 @@ bool X86TTIImpl::isProfitableToSinkOperands(Instruction *I,
     }
 
     return !Ops.empty();
+  }
+
+  unsigned Opc = I->getOpcode();
+  if (Opc == Instruction::Call)
+    switch (cast<CallInst>(I)->getIntrinsicID()) {
+    case Intrinsic::masked_udiv:
+      Opc = Instruction::UDiv;
+      break;
+    case Intrinsic::masked_sdiv:
+      Opc = Instruction::SDiv;
+      break;
+    case Intrinsic::masked_urem:
+      Opc = Instruction::URem;
+      break;
+    case Intrinsic::masked_srem:
+      Opc = Instruction::SRem;
+      break;
+    default:
+      break;
+    }
+
+  switch (Opc) {
+  case Instruction::UDiv:
+  case Instruction::SDiv:
+  case Instruction::URem:
+  case Instruction::SRem:
+    // A uniform divisor needs only one scalar divide, so sink the splat.
+    if (VTy->getElementType()->isIntegerTy(64) && ST->hasDQI() &&
+        ST->useAVX512Regs() &&
+        match(I->getOperand(1),
+              m_Shuffle(m_InsertElt(m_Value(), m_Value(), m_ZeroInt()),
+                        m_Value(), m_ZeroMask()))) {
+      Use &Shuf = I->getOperandUse(1);
+      Ops.push_back(&cast<Instruction>(Shuf)->getOperandUse(0));
+      Ops.push_back(&Shuf);
+      return true;
+    }
+    break;
   }
 
   // A uniform shift amount in a vector shift or funnel shift may be much

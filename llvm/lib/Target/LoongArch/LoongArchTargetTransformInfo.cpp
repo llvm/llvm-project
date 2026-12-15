@@ -26,9 +26,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "loongarchtti"
 
-static cl::opt<bool> EnableOrLikeSelectOpt("enable-loongarch-or-like-select",
-                                           cl::init(true), cl::Hidden);
-
 using CostKindTblEntry = CostTblEntryT<CostKindCosts>;
 
 TypeSize LoongArchTTIImpl::getRegisterBitWidth(
@@ -585,7 +582,7 @@ InstructionCost LoongArchTTIImpl::getPartialReductionCost(
 
 bool LoongArchTTIImpl::shouldTreatInstructionLikeSelect(
     const Instruction *I) const {
-  if (EnableOrLikeSelectOpt) {
+  if (ST->getCLOpts().or_like_select) {
     // For the binary operators (e.g. or) we need to be more careful than
     // selects, here we only transform them if they are already at a natural
     // break point in the code - the end of a block with an unconditional
