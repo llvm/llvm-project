@@ -128,7 +128,6 @@ public:
     ImmTyInstOffset,
     ImmTyOffset0,
     ImmTyOffset1,
-    ImmTySMEMOffsetMod,
     ImmTyCPol,
     ImmTyTFE,
     ImmTyIsAsync,
@@ -373,7 +372,6 @@ public:
   bool isR128A16() const { return isImmTy(ImmTyR128A16); }
   bool isOff() const { return isToken() && getToken() == "off"; }
   bool isExpTgt() const { return isImmTy(ImmTyExpTgt); }
-  bool isSMEMOffsetMod() const { return isImmTy(ImmTySMEMOffsetMod); }
   bool isFlatOffset() const {
     return isImmTy(ImmTyOffset) || isImmTy(ImmTyInstOffset);
   }
@@ -879,7 +877,6 @@ public:
     case ImmTyInstOffset: OS << "InstOffset"; break;
     case ImmTyOffset0: OS << "Offset0"; break;
     case ImmTyOffset1: OS << "Offset1"; break;
-    case ImmTySMEMOffsetMod: OS << "SMEMOffsetMod"; break;
     case ImmTyCPol: OS << "CPol"; break;
     case ImmTyIndexKey8bit: OS << "index_key"; break;
     case ImmTyIndexKey16bit: OS << "index_key"; break;
@@ -4626,7 +4623,7 @@ SMLoc AMDGPUAsmParser::getSMEMOffsetLoc(const OperandVector &Operands) const {
   // Start with second operand because SMEM Offset cannot be dst or src0.
   for (unsigned i = 2, e = Operands.size(); i != e; ++i) {
     AMDGPUOperand &Op = ((AMDGPUOperand &)*Operands[i]);
-    if (Op.isSMEMOffset() || Op.isSMEMOffsetMod())
+    if (Op.isSMEMOffset() || Op.isImmTy(AMDGPUOperand::ImmTyOffset))
       return Op.getStartLoc();
   }
   return getLoc();
