@@ -197,6 +197,7 @@ set(x86_files
   avx10_2niintrin.h
   avx10_2satcvtdsintrin.h
   avx10_2satcvtintrin.h
+  avx10_3intrin.h
   avx2intrin.h
   avx512bf16intrin.h
   avx512bitalgintrin.h
