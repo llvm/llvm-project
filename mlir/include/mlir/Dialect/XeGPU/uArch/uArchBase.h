@@ -14,6 +14,7 @@
 #ifndef MLIR_DIALECT_XEGPU_UARCH_UARCHBASE_H
 #define MLIR_DIALECT_XEGPU_UARCH_UARCHBASE_H
 
+#include <array>
 #include <cassert>
 #include <optional>
 #include <tuple>
@@ -22,6 +23,7 @@
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/TypeUtilities.h"
 #include "mlir/IR/Types.h"
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
@@ -96,8 +98,7 @@ protected:
 //
 // Unlike the supported block shapes, none of these limits are common across
 // architectures, so only the layout is defined here; the values are supplied by
-// the concrete uArch, see IntelGpuXe2.h and IntelGpuXe3p.h. All quantities are
-// in bytes.
+// the concrete uArch. All quantities are in bytes.
 struct BlockIOMemoryRestrictions {
   // Required alignment of the base address of the 2D region.
   int32_t baseAddressAlignmentBytes;
@@ -114,50 +115,57 @@ struct BlockIOMemoryRestrictions {
   int32_t basePitchAlignmentBytes;
 };
 
-struct uArch {
-  enum class Kind {
-    // Xe2 family
-    Xe2_First,
-    PVC = Xe2_First,
-    BMG,
-    Xe2_Last = BMG,
-    // Xe3p family
-    Xe3p_First,
-    CRI = Xe3p_First,
-    Xe3p_Last = CRI
-  };
-
-  // Constructor
-  uArch(Kind kind, llvm::ArrayRef<const Instruction *> instructionRegistry)
-      : kind(kind) {
-    for (const Instruction *instr : instructionRegistry)
-      this->instructionRegistry[instr->getInstructionKind()] = instr;
+struct uArch final {
+  /// Construct a target microarchitecture description from fixed hardware
+  /// parameters and supported instructions.
+  uArch(llvm::StringRef chipName, int subgroupSize,
+        unsigned generalPackedFormatBitSize,
+        BlockIOMemoryRestrictions blockIORestrictions,
+        llvm::ArrayRef<const Instruction *> instructions)
+      : chipName(chipName), subgroupSize(subgroupSize),
+        generalPackedFormatBitSize(generalPackedFormatBitSize),
+        blockIORestrictions(blockIORestrictions) {
+    for (const auto *inst : instructions) {
+      size_t index = static_cast<size_t>(inst->getInstructionKind());
+      assert(index < kNumInstructionKinds && "Invalid instruction kind");
+      instructionRegistry[index] = inst;
+    }
   }
-  virtual ~uArch() = default;
-  Kind getKind() const { return kind; }
 
-  virtual int getSubgroupSize() const = 0;
-  virtual unsigned getGeneralPackedFormatBitSize() const = 0;
-  // Restrictions on the base address / width / pitch of the 2D memory region
-  // accessed by the subgroup 2D block instructions.
-  virtual const BlockIOMemoryRestrictions &
-  getBlockIOMemoryRestrictions() const = 0;
+  /// Canonical `ocloc -device` product name, e.g. "bmg-g21".
+  llvm::StringRef getChipName() const { return chipName; }
 
+  /// Subgroup width in lanes.
+  int getSubgroupSize() const { return subgroupSize; }
+
+  /// General packed format size in bits.
+  unsigned getGeneralPackedFormatBitSize() const {
+    return generalPackedFormatBitSize;
+  }
+
+  /// Memory alignment and size restrictions for 2D block IO operations.
+  const BlockIOMemoryRestrictions &getBlockIOMemoryRestrictions() const {
+    return blockIORestrictions;
+  }
+
+  /// Returns the descriptor for `instKind`, or nullptr if unsupported.
   const Instruction *getInstruction(InstructionKind instKind) const {
-    auto it = instructionRegistry.find(instKind);
-    assert(it != instructionRegistry.end() &&
-           "Instruction not found in registry");
-    return it->second;
+    return instructionRegistry[static_cast<size_t>(instKind)];
   }
 
-  bool isSupportedInstruction(InstructionKind instr) const {
-    return instructionRegistry.contains(instr);
+  /// Returns true if `instKind` is supported by this uArch.
+  bool isSupportedInstruction(InstructionKind instKind) const {
+    return getInstruction(instKind) != nullptr;
   }
 
-protected:
-  Kind kind;
-  llvm::SmallDenseMap<InstructionKind, const Instruction *, 32>
-      instructionRegistry;
+private:
+  llvm::StringRef chipName;
+  int subgroupSize;
+  unsigned generalPackedFormatBitSize;
+  BlockIOMemoryRestrictions blockIORestrictions;
+  static constexpr size_t kNumInstructionKinds =
+      static_cast<size_t>(InstructionKind::LoadGather) + 1;
+  std::array<const Instruction *, kNumInstructionKinds> instructionRegistry{};
 };
 
 //===----------------------------------------------------------------------===//

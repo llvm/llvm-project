@@ -346,3 +346,17 @@ gpu.module @test_kernel [#xevm.target<chip = "pvc">] {
     gpu.return
   }
 }
+
+// -----
+
+// Chunk load_matrix lowering requires a supported target uArch.
+
+gpu.module @test_kernel [#xevm.target<chip = "mtl">] {
+  gpu.func @load_matrix_unsupported_target(%arg0: memref<4096xi8, 3>) -> vector<4xf32> {
+    %0 = xegpu.create_mem_desc %arg0 : memref<4096xi8, 3> -> !xegpu.mem_desc<32x32xf32>
+    %c0 = arith.constant 0 : index
+    // expected-error@+1 {{failed to legalize operation 'xegpu.load_matrix' that was explicitly marked illegal}}
+    %1 = xegpu.load_matrix %0[%c0, %c0] : !xegpu.mem_desc<32x32xf32>, index, index -> vector<4xf32>
+    gpu.return %1 : vector<4xf32>
+  }
+}

@@ -13,6 +13,7 @@
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/OpDefinition.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/StringRef.h"
 #include <functional>
 #include <optional>
 
@@ -97,10 +98,13 @@ Value createVectorWithShapeFromValues(OpBuilder &builder, Location loc,
                                       ValueRange values,
                                       ArrayRef<int64_t> shape);
 
-/// Retrieves the chip string from the XeVM target attribute of the parent
-/// GPU module operation. Returns the chip identifier if found, or nullopt
-/// if no GPU module parent or XeVM target attribute exists.
-std::optional<std::string> getChipStr(Operation *op);
+/// Returns the context-owned XeVM chip name for a GPU module or an operation
+/// inside one, or std::nullopt if there is no module or XeVM target.
+std::optional<llvm::StringRef> getChipStr(Operation *op);
+
+/// Returns the module's capability profile, or nullptr for an absent or
+/// unsupported XeVM target.
+const uArch::uArch *getUArch(Operation *op);
 
 /// Returns the number of subgroups the kernel enclosing `op` runs, derived from
 /// the `known_block_size` of its parent `gpu.func`. Fails when there is no such

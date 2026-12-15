@@ -14,23 +14,21 @@
 #ifndef MLIR_DIALECT_XEGPU_UARCH_UARCHCOMMON_H
 #define MLIR_DIALECT_XEGPU_UARCH_UARCHCOMMON_H
 
-#include "IntelGpuXe2.h"
-#include "IntelGpuXe3p.h"
+#include "mlir/Dialect/XeGPU/uArch/uArchBase.h"
+#include "llvm/ADT/StringRef.h"
 
 namespace mlir {
 namespace xegpu {
 namespace uArch {
+/// Returns the uArch of an `ocloc -device` product name (e.g. "pvc", "bmg",
+/// "bmg-g21", "ptl-h", "cri"), or nullptr for unsupported targets. Matching is
+/// case-insensitive and accepts '-' or '_' separators. Aliases resolve to the
+/// canonical product, e.g. "nvl-h" to "nvl-u".
+const uArch *getUArch(llvm::StringRef chipName);
 
-inline const uArch *getUArch(llvm::StringRef archName) {
-  if (archName.equals_insensitive("pvc"))
-    return PVCuArch::getInstance();
-  if (archName.equals_insensitive("bmg"))
-    return BMGuArch::getInstance();
-  if (archName.equals_insensitive("cri"))
-    return CRIuArch::getInstance();
-  return nullptr;
-}
-
+/// Returns the uArch of a packed GPU IP version, or nullptr for unsupported
+/// devices.
+const uArch *getUArch(uint32_t ipVersion);
 } // namespace uArch
 } // namespace xegpu
 } // namespace mlir
