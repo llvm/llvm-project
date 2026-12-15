@@ -30196,8 +30196,8 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
 
   bool NeedSWGuardedCall =
       MF.getInfo<RISCVMachineFunctionInfo>()->hasCFProtectionBranch() &&
-      (IsDirectCall && getTargetMachine().getCodeModel() == CodeModel::Large ||
-       !IsDirectCall && hasNoCfCheck);
+      ((IsDirectCall && getTargetMachine().getCodeModel() == CodeModel::Large) ||
+       (!IsDirectCall && hasNoCfCheck));
 
   // Use special pseudo for returns_twice calls (e.g., setjmp) when
   // cf-protection-branch is enabled, to ensure LPAD is inserted after the call.
