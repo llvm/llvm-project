@@ -26,11 +26,8 @@ class MCRegisterClass;
 using TargetRegisterClass = MCRegisterClass;
 
 class MipsRegisterInfo : public MipsGenRegisterInfo {
-private:
-  const bool ArePtrs64bit;
-
 public:
-  explicit MipsRegisterInfo(const MipsSubtarget &STI);
+  MipsRegisterInfo();
 
   /// Get PIC indirect call register
   static unsigned getPICCallReg();
@@ -45,6 +42,10 @@ public:
   static const uint32_t *getMips16RetHelperMask();
 
   BitVector getReservedRegs(const MachineFunction &MF) const override;
+
+  bool shouldCompactSlotIndexes(const MachineFunction &MF) const override {
+    return true;
+  }
 
   /// Stack Frame Processing Methods
   bool eliminateFrameIndex(MachineBasicBlock::iterator II,

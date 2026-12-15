@@ -536,3 +536,60 @@ define <4 x i64> @insert_i64_two_elts_of_low_subvector(<4 x i64> %x, i64 %s) {
   %i1 = insertelement <4 x i64> %i0, i64 %s, i32 1
   ret <4 x i64> %i1
 }
+
+; PR248928 - ensure we freeze/zero-extend i8/i16 before vmovd into zero subvector.
+define <32 x i8> @insert_i8_poison_into_zero_hi_subvector(i32 %c, <16 x i8> %lo) {
+; AVX-LABEL: insert_i8_poison_into_zero_hi_subvector:
+; AVX:       # %bb.0:
+; AVX-NEXT:    # kill: def $xmm0 killed $xmm0 def $ymm0
+; AVX-NEXT:    bsrl %edi, %eax
+; AVX-NEXT:    xorl $31, %eax
+; AVX-NEXT:    movzbl %al, %eax
+; AVX-NEXT:    vmovd %eax, %xmm1
+; AVX-NEXT:    vinsertf128 $1, %xmm1, %ymm0, %ymm0
+; AVX-NEXT:    retq
+;
+; AVX2-LABEL: insert_i8_poison_into_zero_hi_subvector:
+; AVX2:       # %bb.0:
+; AVX2-NEXT:    # kill: def $xmm0 killed $xmm0 def $ymm0
+; AVX2-NEXT:    bsrl %edi, %eax
+; AVX2-NEXT:    xorl $31, %eax
+; AVX2-NEXT:    movzbl %al, %eax
+; AVX2-NEXT:    vmovd %eax, %xmm1
+; AVX2-NEXT:    vinserti128 $1, %xmm1, %ymm0, %ymm0
+; AVX2-NEXT:    retq
+  %z = call i32 @llvm.ctlz.i32(i32 %c, i1 true)
+  %t = trunc nuw nsw i32 %z to i8
+  %v0 = shufflevector <16 x i8> %lo, <16 x i8> zeroinitializer, <32 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15, i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23, i32 24, i32 25, i32 26, i32 27, i32 28, i32 29, i32 30, i32 31>
+  %v1 = insertelement <32 x i8> %v0, i8 %t, i32 16
+  ret <32 x i8> %v1
+}
+
+define <16 x i16> @insert_i16_poison_into_zero_hi_subvector(i32 %c, <8 x i16> %lo) {
+; AVX-LABEL: insert_i16_poison_into_zero_hi_subvector:
+; AVX:       # %bb.0:
+; AVX-NEXT:    # kill: def $xmm0 killed $xmm0 def $ymm0
+; AVX-NEXT:    bsrl %edi, %eax
+; AVX-NEXT:    xorl $31, %eax
+; AVX-NEXT:    movzwl %ax, %eax
+; AVX-NEXT:    vmovd %eax, %xmm1
+; AVX-NEXT:    vinsertf128 $1, %xmm1, %ymm0, %ymm0
+; AVX-NEXT:    retq
+;
+; AVX2-LABEL: insert_i16_poison_into_zero_hi_subvector:
+; AVX2:       # %bb.0:
+; AVX2-NEXT:    # kill: def $xmm0 killed $xmm0 def $ymm0
+; AVX2-NEXT:    bsrl %edi, %eax
+; AVX2-NEXT:    xorl $31, %eax
+; AVX2-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; AVX2-NEXT:    vmovd %eax, %xmm2
+; AVX2-NEXT:    vpbroadcastw %xmm2, %ymm2
+; AVX2-NEXT:    vpblendw {{.*#+}} ymm1 = ymm2[0],ymm1[1,2,3,4,5,6,7],ymm2[8],ymm1[9,10,11,12,13,14,15]
+; AVX2-NEXT:    vpblendd {{.*#+}} ymm0 = ymm0[0,1,2,3],ymm1[4,5,6,7]
+; AVX2-NEXT:    retq
+  %z = call i32 @llvm.ctlz.i32(i32 %c, i1 true)
+  %t = trunc nuw nsw i32 %z to i16
+  %v0 = shufflevector <8 x i16> %lo, <8 x i16> zeroinitializer, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+  %v1 = insertelement <16 x i16> %v0, i16 %t, i32 8
+  ret <16 x i16> %v1
+}

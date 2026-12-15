@@ -679,9 +679,9 @@ module attributes {transform.with_named_sequence} {
 #map1 = affine_map<(d0, d1, d2) -> (d2, d1)>
 #map2 = affine_map<(d0, d1, d2) -> (d0, d1)>
 
-// The loop result feeds an epilogue instead of a plain store, so it is
-// buffered on the stack and rematerialized. The initial accumulator is still
-// read through a subview.
+// The unary truncf epilogue is fused into the loop nest. Subview-use is not
+// safe for the write-back as non-overlapping accesses cannot be guaranteed for
+// %C and %D.
 func.func @amx_bf16_flat_truncf_result(%A: memref<?x?xbf16>, %B: memref<?x?xbf16>, %C: memref<?x?xf32>, %D: memref<?x?xbf16>,
                                        %m: index, %n: index, %k_start: index, %k_end: index) {
   %c32 = arith.constant 32 : index
@@ -707,11 +707,12 @@ func.func @amx_bf16_flat_truncf_result(%A: memref<?x?xbf16>, %B: memref<?x?xbf16
 // CHECK-SAME:    %[[A:.+]]: memref<?x?xbf16>, %[[B:.+]]: memref<?x?xbf16>, %[[C:.+]]: memref<?x?xf32>, %[[D:.+]]: memref<?x?xbf16>,
 // CHECK-SAME:    %[[M:.+]]: index, %[[N:.+]]: index, %[[K_START:.+]]: index, %[[K_END:.+]]: index)
 // CHECK-DAG:     %[[C0:.+]] = arith.constant 0 : index
+// CHECK-DAG:     %[[C16:.+]] = arith.constant 16 : index
 // CHECK-DAG:     %[[C32:.+]] = arith.constant 32 : index
 // CHECK-DAG:     %[[C64:.+]] = arith.constant 64 : index
 // CHECK-DAG:     %[[C96:.+]] = arith.constant 96 : index
 // CHECK-DAG:     %[[ACC_IN:.+]] = memref.subview %[[C]][%[[M]], %[[N]]] [64, 96] [1, 1]
-// CHECK-DAG:     %[[BUF:.+]] = memref.alloca() : memref<64x96xf32>
+// CHECK-DAG:     %[[BUF:.+]] = memref.alloca() : memref<64x96xbf16>
 // CHECK-NOT:     vector.transfer_write
 // CHECK:         scf.for %[[IV_M:.+]] = %[[C0]] to %[[C64]] step %[[C32]] {
 // CHECK:           scf.for %[[IV_N:.+]] = %[[C0]] to %[[C96]] step %[[C32]] {
@@ -719,14 +720,109 @@ func.func @amx_bf16_flat_truncf_result(%A: memref<?x?xbf16>, %B: memref<?x?xbf16
 // CHECK-COUNT-4:     vector.transfer_read %[[IN_VIEW]]{{.*}} vector<16x16xf32>
 // CHECK:             %[[RES:.+]]:4 = scf.for
 // CHECK:             %[[OUT_VIEW:.+]] = memref.subview %[[BUF]][%[[IV_M]], %[[IV_N]]] [32, 32] [1, 1]
-// CHECK-COUNT-4:     vector.transfer_write %[[RES]]#{{[0-3]}}, %[[OUT_VIEW]]
+// CHECK:             %[[T0:.+]] = arith.truncf %[[RES]]#0 : vector<16x16xf32> to vector<16x16xbf16>
+// CHECK:             vector.transfer_write %[[T0]], %[[OUT_VIEW]][%[[C0]], %[[C0]]]
+// CHECK:             %[[T1:.+]] = arith.truncf %[[RES]]#1 : vector<16x16xf32> to vector<16x16xbf16>
+// CHECK:             vector.transfer_write %[[T1]], %[[OUT_VIEW]][%[[C0]], %[[C16]]]
+// CHECK:             %[[T2:.+]] = arith.truncf %[[RES]]#2 : vector<16x16xf32> to vector<16x16xbf16>
+// CHECK:             vector.transfer_write %[[T2]], %[[OUT_VIEW]][%[[C16]], %[[C0]]]
+// CHECK:             %[[T3:.+]] = arith.truncf %[[RES]]#3 : vector<16x16xf32> to vector<16x16xbf16>
+// CHECK:             vector.transfer_write %[[T3]], %[[OUT_VIEW]][%[[C16]], %[[C16]]]
 // CHECK:           }
 // CHECK:         }
-// CHECK:         %[[ACC_RES:.+]] = vector.transfer_read %[[BUF]][%[[C0]], %[[C0]]], {{.*}} vector<64x96xf32>
-// CHECK:         %[[TRUNC:.+]] = arith.truncf %[[ACC_RES]]
-// CHECK:         vector.transfer_write %[[TRUNC]], %[[D]][%[[M]], %[[N]]]
+// CHECK-NOT:     arith.truncf
+// CHECK:         %[[ACC_RES:.+]] = vector.transfer_read %[[BUF]][%[[C0]], %[[C0]]], {{.*}} vector<64x96xbf16>
+// CHECK:         vector.transfer_write %[[ACC_RES]], %[[D]][%[[M]], %[[N]]]
 
 // NANO-LABEL: func.func @amx_bf16_flat_truncf_result(
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_multi_level_unroll_for_amx
+    } : !transform.any_op
+    transform.yield
+  }
+
+  transform.named_sequence @__transform_nano(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_multi_level_unroll_for_amx
+      transform.apply_patterns.x86.vector_contract_to_amx_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+#map = affine_map<(d0, d1, d2, d3) -> (d0, d2, d3)>
+#map1 = affine_map<(d0, d1, d2, d3) -> (d2, d1, d3)>
+#map2 = affine_map<(d0, d1, d2, d3) -> (d0, d1)>
+
+// Zero-initialized accumulator with a longer unary integer epilogue that
+// narrows the element type. The epilogue is fused and the result written
+// through a view.
+func.func @amx_int8_vnni_two_op_epi(%A: memref<?x?x4xi8>, %B: memref<?x?x4xi8>, %C: memref<?x?xi8>,
+                                             %m: index, %n: index, %k_start: index, %k_end: index) {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %c0_i8 = arith.constant 0 : i8
+  %c = arith.constant dense<0> : vector<64x32xi32>
+  %res = scf.for %k = %k_start to %k_end step %c16 iter_args(%acc = %c) -> (vector<64x32xi32>) {
+    %a = vector.transfer_read %A[%m, %k, %c0], %c0_i8 {in_bounds = [true, true, true]} : memref<?x?x4xi8>, vector<64x16x4xi8>
+    %b = vector.transfer_read %B[%k, %n, %c0], %c0_i8 {in_bounds = [true, true, true]} : memref<?x?x4xi8>, vector<16x32x4xi8>
+    %d = vector.contract {
+      indexing_maps = [#map, #map1, #map2],
+      iterator_types = ["parallel", "parallel", "reduction", "reduction"],
+      kind = #vector.kind<add>}
+      %a, %b, %acc : vector<64x16x4xi8>, vector<16x32x4xi8> into vector<64x32xi32>
+    scf.yield %d : vector<64x32xi32>
+  }
+  %pop = math.ctpop %res : vector<64x32xi32>
+  %trunc = arith.trunci %pop : vector<64x32xi32> to vector<64x32xi8>
+  vector.transfer_write %trunc, %C[%m, %n] {in_bounds = [true, true]} : vector<64x32xi8>, memref<?x?xi8>
+  func.return
+}
+
+// CHECK-LABEL: func.func @amx_int8_vnni_two_op_epi(
+// CHECK-SAME:    %[[A:.+]]: memref<?x?x4xi8>, %[[B:.+]]: memref<?x?x4xi8>, %[[C:.+]]: memref<?x?xi8>,
+// CHECK-SAME:    %[[M:.+]]: index, %[[N:.+]]: index, %[[K_START:.+]]: index, %[[K_END:.+]]: index)
+// CHECK-DAG:     %[[C0:.+]] = arith.constant 0 : index
+// CHECK-DAG:     %[[C16:.+]] = arith.constant 16 : index
+// CHECK-DAG:     %[[C32:.+]] = arith.constant 32 : index
+// CHECK-DAG:     %[[C64:.+]] = arith.constant 64 : index
+// CHECK-DAG:     %[[ZERO:.+]] = arith.constant dense<0> : vector<16x16xi32>
+// CHECK-NOT:     memref.alloca
+// CHECK:         %[[ACC_BUF:.+]] = memref.subview %[[C]][%[[M]], %[[N]]] [64, 32] [1, 1]
+// CHECK-NOT:     vector.transfer_read
+// CHECK:         scf.for %[[IV_M:.+]] = %[[C0]] to %[[C64]] step %[[C32]] {
+// CHECK:           %[[RES:.+]]:4 = scf.for %[[IV_K:.+]] = %[[K_START]] to %[[K_END]] step %[[C16]]
+// CHECK-SAME:        iter_args(%{{.+}} = %[[ZERO]], %{{.+}} = %[[ZERO]], %{{.+}} = %[[ZERO]], %{{.+}} = %[[ZERO]])
+// CHECK-COUNT-4:     vector.contract {{.*}} {x86_vcmlu_native_shape = array<i64: 16, 16, 16, 4>} : vector<16x16x4xi8>, vector<16x16x4xi8> into vector<16x16xi32>
+// CHECK:             scf.yield
+// CHECK:           }
+// CHECK:           %[[ACC_VIEW:.+]] = memref.subview %[[ACC_BUF]][%[[IV_M]], 0] [32, 32] [1, 1]
+// CHECK:           %[[P0:.+]] = math.ctpop %[[RES]]#0 : vector<16x16xi32>
+// CHECK:           %[[T0:.+]] = arith.trunci %[[P0]] : vector<16x16xi32> to vector<16x16xi8>
+// CHECK:           vector.transfer_write %[[T0]], %[[ACC_VIEW]][%[[C0]], %[[C0]]]
+// CHECK:           %[[P1:.+]] = math.ctpop %[[RES]]#1 : vector<16x16xi32>
+// CHECK:           %[[T1:.+]] = arith.trunci %[[P1]] : vector<16x16xi32> to vector<16x16xi8>
+// CHECK:           vector.transfer_write %[[T1]], %[[ACC_VIEW]][%[[C0]], %[[C16]]]
+// CHECK:           %[[P2:.+]] = math.ctpop %[[RES]]#2 : vector<16x16xi32>
+// CHECK:           %[[T2:.+]] = arith.trunci %[[P2]] : vector<16x16xi32> to vector<16x16xi8>
+// CHECK:           vector.transfer_write %[[T2]], %[[ACC_VIEW]][%[[C16]], %[[C0]]]
+// CHECK:           %[[P3:.+]] = math.ctpop %[[RES]]#3 : vector<16x16xi32>
+// CHECK:           %[[T3:.+]] = arith.trunci %[[P3]] : vector<16x16xi32> to vector<16x16xi8>
+// CHECK:           vector.transfer_write %[[T3]], %[[ACC_VIEW]][%[[C16]], %[[C16]]]
+// CHECK:         }
+// CHECK-NOT:     math.ctpop
+// CHECK-NOT:     arith.trunci
+// CHECK-NOT:     vector.transfer_write
+// CHECK:         return
+
+// NANO-LABEL: func.func @amx_int8_vnni_two_op_epi(
 
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
@@ -829,55 +925,80 @@ module attributes {transform.with_named_sequence} {
 
 // The initial read and the final write target the same memref but at different
 // offsets, so the regions partially overlap. Writing the result tiles through
-// a view would clobber initial values not yet read by later M/N iterations, so
+// a view would clobber initial values not yet read by later M iterations, so
 // the initial value is still read via a subview, but the result goes through a
 // stack buffer and the original write remains.
-func.func @amx_bf16_flat_acc_partial_overlap(%A: memref<?x?xbf16>, %B: memref<?x?xbf16>, %C: memref<?x?xf32>,
-                                             %m: index, %n: index, %k_start: index, %k_end: index) {
+func.func @amx_bf16_flat_acc_partial_overlap_m(%A: memref<?x?xbf16>, %B: memref<?x?xbf16>, %C: memref<?x?xf32>,
+                                               %m: index, %n: index, %k_start: index, %k_end: index) {
   %c32 = arith.constant 32 : index
   %c0_0 = arith.constant 0.0 : bf16
   %c0_0_f32 = arith.constant 0.0 : f32
   %m_off = arith.addi %m, %c32 : index
-  %c = vector.transfer_read %C[%m, %n], %c0_0_f32 {in_bounds = [true, true]} : memref<?x?xf32>, vector<64x96xf32>
-  %res = scf.for %k = %k_start to %k_end step %c32 iter_args(%acc = %c) -> (vector<64x96xf32>) {
+  %c = vector.transfer_read %C[%m, %n], %c0_0_f32 {in_bounds = [true, true]} : memref<?x?xf32>, vector<64x32xf32>
+  %res = scf.for %k = %k_start to %k_end step %c32 iter_args(%acc = %c) -> (vector<64x32xf32>) {
     %a = vector.transfer_read %A[%m, %k], %c0_0 {in_bounds = [true, true]} : memref<?x?xbf16>, vector<64x32xbf16>
-    %b = vector.transfer_read %B[%k, %n], %c0_0 {in_bounds = [true, true]} : memref<?x?xbf16>, vector<32x96xbf16>
+    %b = vector.transfer_read %B[%k, %n], %c0_0 {in_bounds = [true, true]} : memref<?x?xbf16>, vector<32x32xbf16>
     %d = vector.contract {
       indexing_maps = [#map, #map1, #map2],
       iterator_types = ["parallel", "parallel", "reduction"],
       kind = #vector.kind<add>}
-      %a, %b, %acc : vector<64x32xbf16>, vector<32x96xbf16> into vector<64x96xf32>
-    scf.yield %d : vector<64x96xf32>
+      %a, %b, %acc : vector<64x32xbf16>, vector<32x32xbf16> into vector<64x32xf32>
+    scf.yield %d : vector<64x32xf32>
   }
-  vector.transfer_write %res, %C[%m_off, %n] {in_bounds = [true, true]} : vector<64x96xf32>, memref<?x?xf32>
+  vector.transfer_write %res, %C[%m_off, %n] {in_bounds = [true, true]} : vector<64x32xf32>, memref<?x?xf32>
   func.return
 }
 
-// CHECK-LABEL: func.func @amx_bf16_flat_acc_partial_overlap(
+// CHECK-LABEL: func.func @amx_bf16_flat_acc_partial_overlap_m(
 // CHECK-SAME:    %[[A:.+]]: memref<?x?xbf16>, %[[B:.+]]: memref<?x?xbf16>, %[[C:.+]]: memref<?x?xf32>,
 // CHECK-SAME:    %[[M:.+]]: index, %[[N:.+]]: index, %[[K_START:.+]]: index, %[[K_END:.+]]: index)
 // CHECK-DAG:     %[[C0:.+]] = arith.constant 0 : index
 // CHECK-DAG:     %[[C32:.+]] = arith.constant 32 : index
 // CHECK-DAG:     %[[C64:.+]] = arith.constant 64 : index
-// CHECK-DAG:     %[[C96:.+]] = arith.constant 96 : index
 // CHECK-DAG:     %[[M_OFF:.+]] = arith.addi %[[M]], %[[C32]]
-// CHECK-DAG:     %[[ACC_IN:.+]] = memref.subview %[[C]][%[[M]], %[[N]]] [64, 96] [1, 1]
-// CHECK-DAG:     %[[BUF:.+]] = memref.alloca() : memref<64x96xf32>
+// CHECK-DAG:     %[[ACC_IN:.+]] = memref.subview %[[C]][%[[M]], %[[N]]] [64, 32] [1, 1]
+// CHECK-DAG:     %[[BUF:.+]] = memref.alloca() : memref<64x32xf32>
 // CHECK-NOT:     memref.subview %[[C]]
 // CHECK-NOT:     vector.transfer_write
 // CHECK:         scf.for %[[IV_M:.+]] = %[[C0]] to %[[C64]] step %[[C32]] {
-// CHECK:           scf.for %[[IV_N:.+]] = %[[C0]] to %[[C96]] step %[[C32]] {
-// CHECK:             %[[IN_VIEW:.+]] = memref.subview %[[ACC_IN]][%[[IV_M]], %[[IV_N]]] [32, 32] [1, 1]
-// CHECK-COUNT-4:     vector.transfer_read %[[IN_VIEW]]{{.*}} vector<16x16xf32>
-// CHECK:             %[[RES:.+]]:4 = scf.for
-// CHECK:             %[[OUT_VIEW:.+]] = memref.subview %[[BUF]][%[[IV_M]], %[[IV_N]]] [32, 32] [1, 1]
-// CHECK-COUNT-4:     vector.transfer_write %[[RES]]#{{[0-3]}}, %[[OUT_VIEW]]
-// CHECK:           }
+// CHECK:           %[[IN_VIEW:.+]] = memref.subview %[[ACC_IN]][%[[IV_M]], 0] [32, 32] [1, 1]
+// CHECK-COUNT-4:   vector.transfer_read %[[IN_VIEW]]{{.*}} vector<16x16xf32>
+// CHECK:           %[[RES:.+]]:4 = scf.for
+// CHECK:           %[[OUT_VIEW:.+]] = memref.subview %[[BUF]][%[[IV_M]], 0] [32, 32] [1, 1]
+// CHECK-COUNT-4:   vector.transfer_write %[[RES]]#{{[0-3]}}, %[[OUT_VIEW]]
 // CHECK:         }
-// CHECK:         %[[ACC_RES:.+]] = vector.transfer_read %[[BUF]][%[[C0]], %[[C0]]], {{.*}} vector<64x96xf32>
-// CHECK:         vector.transfer_write %[[ACC_RES]], %[[C]][%[[M_OFF]], %[[N]]] {{.*}} : vector<64x96xf32>, memref<?x?xf32>
+// CHECK:         %[[ACC_RES:.+]] = vector.transfer_read %[[BUF]][%[[C0]], %[[C0]]], {{.*}} vector<64x32xf32>
+// CHECK:         vector.transfer_write %[[ACC_RES]], %[[C]][%[[M_OFF]], %[[N]]] {{.*}} : vector<64x32xf32>, memref<?x?xf32>
 
-// NANO-LABEL: func.func @amx_bf16_flat_acc_partial_overlap(
+// NANO-LABEL: func.func @amx_bf16_flat_acc_partial_overlap_m(
+
+// Multiple register tiles in N alone also require the stack buffer.
+func.func @amx_bf16_flat_acc_partial_overlap_n(%A: memref<?x?xbf16>, %B: memref<?x?xbf16>, %C: memref<?x?xf32>,
+                                               %m: index, %n: index, %k_start: index, %k_end: index) {
+  %c32 = arith.constant 32 : index
+  %c0_0 = arith.constant 0.0 : bf16
+  %c0_0_f32 = arith.constant 0.0 : f32
+  %n_off = arith.addi %n, %c32 : index
+  %c = vector.transfer_read %C[%m, %n], %c0_0_f32 {in_bounds = [true, true]} : memref<?x?xf32>, vector<32x64xf32>
+  %res = scf.for %k = %k_start to %k_end step %c32 iter_args(%acc = %c) -> (vector<32x64xf32>) {
+    %a = vector.transfer_read %A[%m, %k], %c0_0 {in_bounds = [true, true]} : memref<?x?xbf16>, vector<32x32xbf16>
+    %b = vector.transfer_read %B[%k, %n], %c0_0 {in_bounds = [true, true]} : memref<?x?xbf16>, vector<32x64xbf16>
+    %d = vector.contract {
+      indexing_maps = [#map, #map1, #map2],
+      iterator_types = ["parallel", "parallel", "reduction"],
+      kind = #vector.kind<add>}
+      %a, %b, %acc : vector<32x32xbf16>, vector<32x64xbf16> into vector<32x64xf32>
+    scf.yield %d : vector<32x64xf32>
+  }
+  vector.transfer_write %res, %C[%m, %n_off] {in_bounds = [true, true]} : vector<32x64xf32>, memref<?x?xf32>
+  func.return
+}
+
+// CHECK-LABEL: func.func @amx_bf16_flat_acc_partial_overlap_n(
+// CHECK:         memref.alloca() : memref<32x64xf32>
+// CHECK:         vector.transfer_write {{.*}} : vector<32x64xf32>, memref<?x?xf32>
+
+// NANO-LABEL: func.func @amx_bf16_flat_acc_partial_overlap_n(
 
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
@@ -1148,8 +1269,8 @@ module attributes {transform.with_named_sequence} {
 #map2 = affine_map<(d0, d1, d2) -> (d0, d1)>
 
 // The original shape equals the register tile shape, so the M-N loop nest has
-// a single iteration and folds away.
-func.func @amx_bf16_flat_single_reg_tile(%A: memref<?x?xbf16>, %B: memref<?x?xbf16>, %C: memref<?x?xf32>,
+// a single iteration and folds away. The result can use a different buffer.
+func.func @amx_bf16_flat_single_reg_tile(%A: memref<?x?xbf16>, %B: memref<?x?xbf16>, %C: memref<?x?xf32>, %D: memref<?x?xf32>,
                                          %m: index, %n: index, %k_start: index, %k_end: index) {
   %c32 = arith.constant 32 : index
   %c0_0 = arith.constant 0.0 : bf16
@@ -1165,18 +1286,19 @@ func.func @amx_bf16_flat_single_reg_tile(%A: memref<?x?xbf16>, %B: memref<?x?xbf
       %a, %b, %acc : vector<32x32xbf16>, vector<32x32xbf16> into vector<32x32xf32>
     scf.yield %d : vector<32x32xf32>
   }
-  vector.transfer_write %res, %C[%m, %n] {in_bounds = [true, true]} : vector<32x32xf32>, memref<?x?xf32>
+  vector.transfer_write %res, %D[%m, %n] {in_bounds = [true, true]} : vector<32x32xf32>, memref<?x?xf32>
   func.return
 }
 
 // CHECK-LABEL: func.func @amx_bf16_flat_single_reg_tile(
-// CHECK-SAME:    %[[A:.+]]: memref<?x?xbf16>, %[[B:.+]]: memref<?x?xbf16>, %[[C:.+]]: memref<?x?xf32>,
+// CHECK-SAME:    %[[A:.+]]: memref<?x?xbf16>, %[[B:.+]]: memref<?x?xbf16>, %[[C:.+]]: memref<?x?xf32>, %[[D:.+]]: memref<?x?xf32>,
 // CHECK-SAME:    %[[M:.+]]: index, %[[N:.+]]: index, %[[K_START:.+]]: index, %[[K_END:.+]]: index)
 // CHECK-DAG:     %[[C0:.+]] = arith.constant 0 : index
 // CHECK-DAG:     %[[C16:.+]] = arith.constant 16 : index
 // CHECK-DAG:     %[[C32:.+]] = arith.constant 32 : index
+// CHECK-DAG:     %[[ACC_VIEW:.+]] = memref.subview %[[C]][%[[M]], %[[N]]] [32, 32] [1, 1]
+// CHECK-DAG:     %[[OUT_VIEW:.+]] = memref.subview %[[D]][%[[M]], %[[N]]] [32, 32] [1, 1]
 // CHECK-NOT:     memref.alloca
-// CHECK:         %[[ACC_VIEW:.+]] = memref.subview %[[C]][%[[M]], %[[N]]] [32, 32] [1, 1]
 // CHECK-NOT:     memref.subview %[[ACC_VIEW]]
 // CHECK:         %[[ACC0:.+]] = vector.transfer_read %[[ACC_VIEW]][%[[C0]], %[[C0]]], {{.*}} vector<16x16xf32>
 // CHECK:         %[[ACC1:.+]] = vector.transfer_read %[[ACC_VIEW]][%[[C0]], %[[C16]]], {{.*}} vector<16x16xf32>
@@ -1194,10 +1316,10 @@ func.func @amx_bf16_flat_single_reg_tile(%A: memref<?x?xbf16>, %B: memref<?x?xbf
 // CHECK-COUNT-4:   vector.contract {{.*}} {x86_vcmlu_native_shape = array<i64: 16, 16, 32>} : vector<16x32xbf16>, vector<32x16xbf16> into vector<16x16xf32>
 // CHECK:           scf.yield
 // CHECK:         }
-// CHECK:         vector.transfer_write %[[RES]]#0, %[[ACC_VIEW]][%[[C0]], %[[C0]]]
-// CHECK:         vector.transfer_write %[[RES]]#1, %[[ACC_VIEW]][%[[C0]], %[[C16]]]
-// CHECK:         vector.transfer_write %[[RES]]#2, %[[ACC_VIEW]][%[[C16]], %[[C0]]]
-// CHECK:         vector.transfer_write %[[RES]]#3, %[[ACC_VIEW]][%[[C16]], %[[C16]]]
+// CHECK:         vector.transfer_write %[[RES]]#0, %[[OUT_VIEW]][%[[C0]], %[[C0]]]
+// CHECK:         vector.transfer_write %[[RES]]#1, %[[OUT_VIEW]][%[[C0]], %[[C16]]]
+// CHECK:         vector.transfer_write %[[RES]]#2, %[[OUT_VIEW]][%[[C16]], %[[C0]]]
+// CHECK:         vector.transfer_write %[[RES]]#3, %[[OUT_VIEW]][%[[C16]], %[[C16]]]
 // CHECK-NOT:     vector.transfer_read
 // CHECK-NOT:     vector.transfer_write
 // CHECK:         return
@@ -1229,12 +1351,15 @@ module attributes {transform.with_named_sequence} {
 #map1 = affine_map<(d0, d1, d2, d3) -> (d2, d1, d3)>
 #map2 = affine_map<(d0, d1, d2, d3) -> (d0, d1)>
 
+// All four accumulator slices are read before any result is written, so a
+// shifted, overlapping result view is safe for a single register tile.
 func.func @amx_bf16_vnni_single_reg_tile(%A: memref<?x?x2xbf16>, %B: memref<?x?x2xbf16>, %C: memref<?x?xf32>,
                                          %m: index, %n: index, %k_start: index, %k_end: index) {
   %c0 = arith.constant 0 : index
   %c16 = arith.constant 16 : index
   %c0_0 = arith.constant 0.0 : bf16
   %c0_0_f32 = arith.constant 0.0 : f32
+  %n_off = arith.addi %n, %c16 : index
   %c = vector.transfer_read %C[%m, %n], %c0_0_f32 {in_bounds = [true, true]} : memref<?x?xf32>, vector<32x32xf32>
   %res = scf.for %k = %k_start to %k_end step %c16 iter_args(%acc = %c) -> (vector<32x32xf32>) {
     %a = vector.transfer_read %A[%m, %k, %c0], %c0_0 {in_bounds = [true, true, true]} : memref<?x?x2xbf16>, vector<32x16x2xbf16>
@@ -1246,7 +1371,7 @@ func.func @amx_bf16_vnni_single_reg_tile(%A: memref<?x?x2xbf16>, %B: memref<?x?x
       %a, %b, %acc : vector<32x16x2xbf16>, vector<16x32x2xbf16> into vector<32x32xf32>
     scf.yield %d : vector<32x32xf32>
   }
-  vector.transfer_write %res, %C[%m, %n] {in_bounds = [true, true]} : vector<32x32xf32>, memref<?x?xf32>
+  vector.transfer_write %res, %C[%m, %n_off] {in_bounds = [true, true]} : vector<32x32xf32>, memref<?x?xf32>
   func.return
 }
 
@@ -1255,8 +1380,10 @@ func.func @amx_bf16_vnni_single_reg_tile(%A: memref<?x?x2xbf16>, %B: memref<?x?x
 // CHECK-SAME:    %[[M:.+]]: index, %[[N:.+]]: index, %[[K_START:.+]]: index, %[[K_END:.+]]: index)
 // CHECK-DAG:     %[[C0:.+]] = arith.constant 0 : index
 // CHECK-DAG:     %[[C16:.+]] = arith.constant 16 : index
+// CHECK-DAG:     %[[N_OFF:.+]] = arith.addi %[[N]], %[[C16]]
+// CHECK-DAG:     %[[ACC_VIEW:.+]] = memref.subview %[[C]][%[[M]], %[[N]]] [32, 32] [1, 1]
+// CHECK-DAG:     %[[OUT_VIEW:.+]] = memref.subview %[[C]][%[[M]], %[[N_OFF]]] [32, 32] [1, 1]
 // CHECK-NOT:     memref.alloca
-// CHECK:         %[[ACC_VIEW:.+]] = memref.subview %[[C]][%[[M]], %[[N]]] [32, 32] [1, 1]
 // CHECK-NOT:     memref.subview %[[ACC_VIEW]]
 // CHECK:         %[[ACC0:.+]] = vector.transfer_read %[[ACC_VIEW]][%[[C0]], %[[C0]]], {{.*}} vector<16x16xf32>
 // CHECK:         %[[ACC1:.+]] = vector.transfer_read %[[ACC_VIEW]][%[[C0]], %[[C16]]], {{.*}} vector<16x16xf32>
@@ -1274,10 +1401,10 @@ func.func @amx_bf16_vnni_single_reg_tile(%A: memref<?x?x2xbf16>, %B: memref<?x?x
 // CHECK-COUNT-4:   vector.contract {{.*}} {x86_vcmlu_native_shape = array<i64: 16, 16, 16, 2>} : vector<16x16x2xbf16>, vector<16x16x2xbf16> into vector<16x16xf32>
 // CHECK:           scf.yield
 // CHECK:         }
-// CHECK:         vector.transfer_write %[[RES]]#0, %[[ACC_VIEW]][%[[C0]], %[[C0]]]
-// CHECK:         vector.transfer_write %[[RES]]#1, %[[ACC_VIEW]][%[[C0]], %[[C16]]]
-// CHECK:         vector.transfer_write %[[RES]]#2, %[[ACC_VIEW]][%[[C16]], %[[C0]]]
-// CHECK:         vector.transfer_write %[[RES]]#3, %[[ACC_VIEW]][%[[C16]], %[[C16]]]
+// CHECK:         vector.transfer_write %[[RES]]#0, %[[OUT_VIEW]][%[[C0]], %[[C0]]]
+// CHECK:         vector.transfer_write %[[RES]]#1, %[[OUT_VIEW]][%[[C0]], %[[C16]]]
+// CHECK:         vector.transfer_write %[[RES]]#2, %[[OUT_VIEW]][%[[C16]], %[[C0]]]
+// CHECK:         vector.transfer_write %[[RES]]#3, %[[OUT_VIEW]][%[[C16]], %[[C16]]]
 // CHECK-NOT:     vector.transfer_read
 // CHECK-NOT:     vector.transfer_write
 // CHECK:         return
@@ -2099,6 +2226,313 @@ func.func @negative_blocked_lhs_k_offset(%A: memref<?x?x32x96xbf16>, %B: memref<
 
 // NANO-LABEL: func.func @negative_blocked_lhs_k_offset(
 // NANO:         vector.contract
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_multi_level_unroll_for_amx
+    } : !transform.any_op
+    transform.yield
+  }
+
+  transform.named_sequence @__transform_nano(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_multi_level_unroll_for_amx
+      transform.apply_patterns.x86.vector_contract_to_amx_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+#map = affine_map<(d0, d1, d2, d3) -> (d0, d2, d3)>
+#map1 = affine_map<(d0, d1, d2, d3) -> (d2, d1, d3)>
+#map2 = affine_map<(d0, d1, d2, d3) -> (d0, d1)>
+
+// The binary arith.addf ends the fusable epilogue chain after math.exp, so the
+// fused result is buffered on the stack and rematerialized for the addf.
+func.func @negative_epilogue_binary_op(%A: memref<?x?x2xbf16>, %B: memref<?x?x2xbf16>, %C: memref<?x?xf32>,
+                                       %bias: memref<?x?xf32>,
+                                       %m: index, %n: index, %k_start: index, %k_end: index) {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %c0_0 = arith.constant 0.0 : bf16
+  %c0_0_f32 = arith.constant 0.0 : f32
+  %c = vector.transfer_read %C[%m, %n], %c0_0_f32 {in_bounds = [true, true]} : memref<?x?xf32>, vector<64x32xf32>
+  %res = scf.for %k = %k_start to %k_end step %c16 iter_args(%acc = %c) -> (vector<64x32xf32>) {
+    %a = vector.transfer_read %A[%m, %k, %c0], %c0_0 {in_bounds = [true, true, true]} : memref<?x?x2xbf16>, vector<64x16x2xbf16>
+    %b = vector.transfer_read %B[%k, %n, %c0], %c0_0 {in_bounds = [true, true, true]} : memref<?x?x2xbf16>, vector<16x32x2xbf16>
+    %d = vector.contract {
+      indexing_maps = [#map, #map1, #map2],
+      iterator_types = ["parallel", "parallel", "reduction", "reduction"],
+      kind = #vector.kind<add>}
+      %a, %b, %acc : vector<64x16x2xbf16>, vector<16x32x2xbf16> into vector<64x32xf32>
+    scf.yield %d : vector<64x32xf32>
+  }
+  %exp = math.exp %res : vector<64x32xf32>
+  %bv = vector.transfer_read %bias[%m, %n], %c0_0_f32 {in_bounds = [true, true]} : memref<?x?xf32>, vector<64x32xf32>
+  %sum = arith.addf %exp, %bv : vector<64x32xf32>
+  vector.transfer_write %sum, %C[%m, %n] {in_bounds = [true, true]} : vector<64x32xf32>, memref<?x?xf32>
+  func.return
+}
+
+// CHECK-LABEL: func.func @negative_epilogue_binary_op(
+// CHECK-SAME:    %[[A:.+]]: memref<?x?x2xbf16>, %[[B:.+]]: memref<?x?x2xbf16>, %[[C:.+]]: memref<?x?xf32>, %[[BIAS:.+]]: memref<?x?xf32>,
+// CHECK-SAME:    %[[M:.+]]: index, %[[N:.+]]: index, %[[K_START:.+]]: index, %[[K_END:.+]]: index)
+// CHECK-DAG:     %[[C0:.+]] = arith.constant 0 : index
+// CHECK-DAG:     %[[C16:.+]] = arith.constant 16 : index
+// CHECK-DAG:     %[[C32:.+]] = arith.constant 32 : index
+// CHECK-DAG:     %[[C64:.+]] = arith.constant 64 : index
+// CHECK-DAG:     %[[ACC_IN:.+]] = memref.subview %[[C]][%[[M]], %[[N]]] [64, 32] [1, 1]
+// CHECK-DAG:     %[[BUF:.+]] = memref.alloca() : memref<64x32xf32>
+// CHECK-NOT:     vector.transfer_write
+// CHECK:         scf.for %[[IV_M:.+]] = %[[C0]] to %[[C64]] step %[[C32]] {
+// CHECK:           %[[IN_VIEW:.+]] = memref.subview %[[ACC_IN]][%[[IV_M]], 0] [32, 32] [1, 1]
+// CHECK-COUNT-4:   vector.transfer_read %[[IN_VIEW]]{{.*}} vector<16x16xf32>
+// CHECK:           %[[RES:.+]]:4 = scf.for %[[IV_K:.+]] = %[[K_START]] to %[[K_END]] step %[[C16]]
+// CHECK-COUNT-4:     vector.contract {{.*}} {x86_vcmlu_native_shape = array<i64: 16, 16, 16, 2>} : vector<16x16x2xbf16>, vector<16x16x2xbf16> into vector<16x16xf32>
+// CHECK:             scf.yield
+// CHECK:           }
+// CHECK:           %[[OUT_VIEW:.+]] = memref.subview %[[BUF]][%[[IV_M]], 0] [32, 32] [1, 1]
+// CHECK:           %[[E0:.+]] = math.exp %[[RES]]#0 : vector<16x16xf32>
+// CHECK:           vector.transfer_write %[[E0]], %[[OUT_VIEW]][%[[C0]], %[[C0]]]
+// CHECK:           %[[E1:.+]] = math.exp %[[RES]]#1 : vector<16x16xf32>
+// CHECK:           vector.transfer_write %[[E1]], %[[OUT_VIEW]][%[[C0]], %[[C16]]]
+// CHECK:           %[[E2:.+]] = math.exp %[[RES]]#2 : vector<16x16xf32>
+// CHECK:           vector.transfer_write %[[E2]], %[[OUT_VIEW]][%[[C16]], %[[C0]]]
+// CHECK:           %[[E3:.+]] = math.exp %[[RES]]#3 : vector<16x16xf32>
+// CHECK:           vector.transfer_write %[[E3]], %[[OUT_VIEW]][%[[C16]], %[[C16]]]
+// CHECK:         }
+// CHECK-NOT:     math.exp
+// CHECK:         %[[ACC_RES:.+]] = vector.transfer_read %[[BUF]][%[[C0]], %[[C0]]], {{.*}} vector<64x32xf32>
+// CHECK:         %[[BV:.+]] = vector.transfer_read %[[BIAS]][%[[M]], %[[N]]]
+// CHECK:         %[[SUM:.+]] = arith.addf %[[ACC_RES]], %[[BV]] : vector<64x32xf32>
+// CHECK:         vector.transfer_write %[[SUM]], %[[C]][%[[M]], %[[N]]] {{.*}} : vector<64x32xf32>, memref<?x?xf32>
+
+// NANO-LABEL: func.func @negative_epilogue_binary_op(
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_multi_level_unroll_for_amx
+    } : !transform.any_op
+    transform.yield
+  }
+
+  transform.named_sequence @__transform_nano(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_multi_level_unroll_for_amx
+      transform.apply_patterns.x86.vector_contract_to_amx_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+#map = affine_map<(d0, d1, d2) -> (d0, d2)>
+#map1 = affine_map<(d0, d1, d2) -> (d2, d1)>
+#map2 = affine_map<(d0, d1, d2) -> (d0, d1)>
+
+// The absf result has two users, so the epilogue chain ends there: only the
+// absf is fused.
+func.func @negative_epilogue_multiple_users(%A: memref<?x?xbf16>, %B: memref<?x?xbf16>, %C: memref<?x?xf32>,
+                                            %D: memref<?x?xf32>, %E: memref<?x?xf32>,
+                                            %m: index, %n: index, %k_start: index, %k_end: index) {
+  %c32 = arith.constant 32 : index
+  %c0_0 = arith.constant 0.0 : bf16
+  %c0_0_f32 = arith.constant 0.0 : f32
+  %c = vector.transfer_read %C[%m, %n], %c0_0_f32 {in_bounds = [true, true]} : memref<?x?xf32>, vector<64x32xf32>
+  %res = scf.for %k = %k_start to %k_end step %c32 iter_args(%acc = %c) -> (vector<64x32xf32>) {
+    %a = vector.transfer_read %A[%m, %k], %c0_0 {in_bounds = [true, true]} : memref<?x?xbf16>, vector<64x32xbf16>
+    %b = vector.transfer_read %B[%k, %n], %c0_0 {in_bounds = [true, true]} : memref<?x?xbf16>, vector<32x32xbf16>
+    %d = vector.contract {
+      indexing_maps = [#map, #map1, #map2],
+      iterator_types = ["parallel", "parallel", "reduction"],
+      kind = #vector.kind<add>}
+      %a, %b, %acc : vector<64x32xbf16>, vector<32x32xbf16> into vector<64x32xf32>
+    scf.yield %d : vector<64x32xf32>
+  }
+  %abs = math.absf %res : vector<64x32xf32>
+  %sin = math.sin %abs : vector<64x32xf32>
+  %cos = math.cos %abs : vector<64x32xf32>
+  vector.transfer_write %sin, %D[%m, %n] {in_bounds = [true, true]} : vector<64x32xf32>, memref<?x?xf32>
+  vector.transfer_write %cos, %E[%m, %n] {in_bounds = [true, true]} : vector<64x32xf32>, memref<?x?xf32>
+  func.return
+}
+
+// CHECK-LABEL: func.func @negative_epilogue_multiple_users(
+// CHECK-SAME:    %[[A:[^:]+]]: memref<?x?xbf16>, %[[B:[^:]+]]: memref<?x?xbf16>, %[[C:[^:]+]]: memref<?x?xf32>,
+// CHECK-SAME:    %[[D:[^:]+]]: memref<?x?xf32>, %[[E:[^:]+]]: memref<?x?xf32>,
+// CHECK-SAME:    %[[M:[^:]+]]: index, %[[N:[^:]+]]: index, %{{.+}}: index, %{{.+}}: index)
+// CHECK-DAG:     %[[C0:.+]] = arith.constant 0 : index
+// CHECK-DAG:     %[[C16:.+]] = arith.constant 16 : index
+// CHECK-DAG:     %[[BUF:.+]] = memref.alloca() : memref<64x32xf32>
+// CHECK-NOT:     math.sin
+// CHECK-NOT:     math.cos
+// CHECK:         scf.for
+// CHECK:           %[[RES:.+]]:4 = scf.for
+// CHECK:           }
+// CHECK:           %[[OUT_VIEW:.+]] = memref.subview %[[BUF]]
+// CHECK:           %[[ABS0:.+]] = math.absf %[[RES]]#0 : vector<16x16xf32>
+// CHECK:           vector.transfer_write %[[ABS0]], %[[OUT_VIEW]][%[[C0]], %[[C0]]]
+// CHECK:           %[[ABS1:.+]] = math.absf %[[RES]]#1 : vector<16x16xf32>
+// CHECK:           vector.transfer_write %[[ABS1]], %[[OUT_VIEW]][%[[C0]], %[[C16]]]
+// CHECK:           %[[ABS2:.+]] = math.absf %[[RES]]#2 : vector<16x16xf32>
+// CHECK:           vector.transfer_write %[[ABS2]], %[[OUT_VIEW]][%[[C16]], %[[C0]]]
+// CHECK:           %[[ABS3:.+]] = math.absf %[[RES]]#3 : vector<16x16xf32>
+// CHECK:           vector.transfer_write %[[ABS3]], %[[OUT_VIEW]][%[[C16]], %[[C16]]]
+// CHECK:         }
+// CHECK-NOT:     math.absf
+// CHECK:         %[[ACC_RES:.+]] = vector.transfer_read %[[BUF]][%[[C0]], %[[C0]]], {{.*}} vector<64x32xf32>
+// CHECK:         %[[SIN:.+]] = math.sin %[[ACC_RES]] : vector<64x32xf32>
+// CHECK:         %[[COS:.+]] = math.cos %[[ACC_RES]] : vector<64x32xf32>
+// CHECK:         vector.transfer_write %[[SIN]], %[[D]][%[[M]], %[[N]]]
+// CHECK:         vector.transfer_write %[[COS]], %[[E]][%[[M]], %[[N]]]
+
+// NANO-LABEL: func.func @negative_epilogue_multiple_users(
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_multi_level_unroll_for_amx
+    } : !transform.any_op
+    transform.yield
+  }
+
+  transform.named_sequence @__transform_nano(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_multi_level_unroll_for_amx
+      transform.apply_patterns.x86.vector_contract_to_amx_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+#map = affine_map<(d0, d1, d2) -> (d0, d2)>
+#map1 = affine_map<(d0, d1, d2) -> (d2, d1)>
+#map2 = affine_map<(d0, d1, d2) -> (d0, d1)>
+
+// A transpose is not elementwise, so it cannot be fused.
+func.func @negative_epilogue_transpose(%A: memref<?x?xbf16>, %B: memref<?x?xbf16>, %C: memref<?x?xf32>,
+                                       %m: index, %n: index, %k_start: index, %k_end: index) {
+  %c32 = arith.constant 32 : index
+  %c0_0 = arith.constant 0.0 : bf16
+  %c0_0_f32 = arith.constant 0.0 : f32
+  %c = vector.transfer_read %C[%m, %n], %c0_0_f32 {in_bounds = [true, true]} : memref<?x?xf32>, vector<64x64xf32>
+  %res = scf.for %k = %k_start to %k_end step %c32 iter_args(%acc = %c) -> (vector<64x64xf32>) {
+    %a = vector.transfer_read %A[%m, %k], %c0_0 {in_bounds = [true, true]} : memref<?x?xbf16>, vector<64x32xbf16>
+    %b = vector.transfer_read %B[%k, %n], %c0_0 {in_bounds = [true, true]} : memref<?x?xbf16>, vector<32x64xbf16>
+    %d = vector.contract {
+      indexing_maps = [#map, #map1, #map2],
+      iterator_types = ["parallel", "parallel", "reduction"],
+      kind = #vector.kind<add>}
+      %a, %b, %acc : vector<64x32xbf16>, vector<32x64xbf16> into vector<64x64xf32>
+    scf.yield %d : vector<64x64xf32>
+  }
+  %t = vector.transpose %res, [1, 0] : vector<64x64xf32> to vector<64x64xf32>
+  vector.transfer_write %t, %C[%m, %n] {in_bounds = [true, true]} : vector<64x64xf32>, memref<?x?xf32>
+  func.return
+}
+
+// CHECK-LABEL: func.func @negative_epilogue_transpose(
+// CHECK-SAME:    %[[A:[^:]+]]: memref<?x?xbf16>, %[[B:[^:]+]]: memref<?x?xbf16>, %[[C:[^:]+]]: memref<?x?xf32>,
+// CHECK-SAME:    %[[M:[^:]+]]: index, %[[N:[^:]+]]: index, %{{.+}}: index, %{{.+}}: index)
+// CHECK-DAG:     %[[C0:.+]] = arith.constant 0 : index
+// CHECK-DAG:     %[[BUF:.+]] = memref.alloca() : memref<64x64xf32>
+// CHECK-NOT:     vector.transpose
+// CHECK:         scf.for
+// CHECK:           scf.for
+// CHECK:             %[[RES:.+]]:4 = scf.for
+// CHECK:             }
+// CHECK:             %[[OUT_VIEW:.+]] = memref.subview %[[BUF]]
+// CHECK-COUNT-4:     vector.transfer_write %[[RES]]#{{[0-3]}}, %[[OUT_VIEW]]
+// CHECK:           }
+// CHECK:         }
+// CHECK:         %[[ACC_RES:.+]] = vector.transfer_read %[[BUF]][%[[C0]], %[[C0]]], {{.*}} vector<64x64xf32>
+// CHECK:         %[[T:.+]] = vector.transpose %[[ACC_RES]], [1, 0] : vector<64x64xf32> to vector<64x64xf32>
+// CHECK:         vector.transfer_write %[[T]], %[[C]][%[[M]], %[[N]]]
+
+// NANO-LABEL: func.func @negative_epilogue_transpose(
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_multi_level_unroll_for_amx
+    } : !transform.any_op
+    transform.yield
+  }
+
+  transform.named_sequence @__transform_nano(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_multi_level_unroll_for_amx
+      transform.apply_patterns.x86.vector_contract_to_amx_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+#map = affine_map<(d0, d1, d2) -> (d0, d2)>
+#map1 = affine_map<(d0, d1, d2) -> (d2, d1)>
+#map2 = affine_map<(d0, d1, d2) -> (d0, d1)>
+
+// The epilogue op is in a different block than the accumulation loop, so it
+// cannot be fused.
+func.func @negative_epilogue_other_block(%A: memref<?x?xbf16>, %B: memref<?x?xbf16>, %C: memref<?x?xf32>,
+                                         %m: index, %n: index, %k_start: index, %k_end: index, %cond: i1) {
+  %c32 = arith.constant 32 : index
+  %c0_0 = arith.constant 0.0 : bf16
+  %c0_0_f32 = arith.constant 0.0 : f32
+  %c = vector.transfer_read %C[%m, %n], %c0_0_f32 {in_bounds = [true, true]} : memref<?x?xf32>, vector<64x32xf32>
+  %res = scf.for %k = %k_start to %k_end step %c32 iter_args(%acc = %c) -> (vector<64x32xf32>) {
+    %a = vector.transfer_read %A[%m, %k], %c0_0 {in_bounds = [true, true]} : memref<?x?xbf16>, vector<64x32xbf16>
+    %b = vector.transfer_read %B[%k, %n], %c0_0 {in_bounds = [true, true]} : memref<?x?xbf16>, vector<32x32xbf16>
+    %d = vector.contract {
+      indexing_maps = [#map, #map1, #map2],
+      iterator_types = ["parallel", "parallel", "reduction"],
+      kind = #vector.kind<add>}
+      %a, %b, %acc : vector<64x32xbf16>, vector<32x32xbf16> into vector<64x32xf32>
+    scf.yield %d : vector<64x32xf32>
+  }
+  scf.if %cond {
+    %abs = math.absf %res : vector<64x32xf32>
+    vector.transfer_write %abs, %C[%m, %n] {in_bounds = [true, true]} : vector<64x32xf32>, memref<?x?xf32>
+  }
+  func.return
+}
+
+// CHECK-LABEL: func.func @negative_epilogue_other_block(
+// CHECK-SAME:    %[[A:[^:]+]]: memref<?x?xbf16>, %[[B:[^:]+]]: memref<?x?xbf16>, %[[C:[^:]+]]: memref<?x?xf32>,
+// CHECK-SAME:    %[[M:[^:]+]]: index, %[[N:[^:]+]]: index, %{{.+}}: index, %{{.+}}: index, %[[COND:[^:]+]]: i1)
+// CHECK-DAG:     %[[C0:.+]] = arith.constant 0 : index
+// CHECK-DAG:     %[[BUF:.+]] = memref.alloca() : memref<64x32xf32>
+// CHECK-NOT:     math.absf
+// CHECK:         scf.for
+// CHECK:           %[[RES:.+]]:4 = scf.for
+// CHECK:           }
+// CHECK:           %[[OUT_VIEW:.+]] = memref.subview %[[BUF]]
+// CHECK-COUNT-4:   vector.transfer_write %[[RES]]#{{[0-3]}}, %[[OUT_VIEW]]
+// CHECK:         }
+// CHECK:         %[[ACC_RES:.+]] = vector.transfer_read %[[BUF]][%[[C0]], %[[C0]]], {{.*}} vector<64x32xf32>
+// CHECK:         scf.if %[[COND]] {
+// CHECK:           %[[ABS:.+]] = math.absf %[[ACC_RES]] : vector<64x32xf32>
+// CHECK:           vector.transfer_write %[[ABS]], %[[C]][%[[M]], %[[N]]]
+// CHECK:         }
+
+// NANO-LABEL: func.func @negative_epilogue_other_block(
 
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {

@@ -435,4 +435,20 @@ TEST(PWMAFunction, unionLexMinWithDivs) {
 
     EXPECT_TRUE(func1.unionLexMin(func2).isEqual(result));
   }
+
+  // The functions share a division.
+  {
+    PWMAFunction func1 = parsePWMAF({
+        {"(x) : (x >= 0, x <= 10)", "(x) -> (x floordiv 2)"},
+    });
+
+    PWMAFunction func2 = parsePWMAF({
+        {"(x) : (x >= 0, x <= 10)", "(x) -> (x floordiv 2 + 1)"},
+    });
+
+    EXPECT_TRUE(func1.unionLexMin(func2).isEqual(func1));
+    EXPECT_TRUE(func2.unionLexMin(func1).isEqual(func1));
+    EXPECT_TRUE(func1.unionLexMax(func2).isEqual(func2));
+    EXPECT_TRUE(func2.unionLexMax(func1).isEqual(func2));
+  }
 }

@@ -75,8 +75,15 @@ const AssertionDialogAvoider assertion_dialog_avoider{};
 // atomic_is_lock_free.pass.cpp needs this VS 2015 Update 2 fix.
 #  define _ENABLE_ATOMIC_ALIGNMENT_FIX
 
-// Restore features that are removed in C++20.
-#  define _HAS_FEATURES_REMOVED_IN_CXX20 1
+// Restore some features that are removed in C++20.
+#  define _HAS_DEPRECATED_ADAPTOR_TYPEDEFS 1
+#  define _HAS_DEPRECATED_IS_LITERAL_TYPE 1
+#  define _HAS_DEPRECATED_NEGATORS 1
+#  define _HAS_DEPRECATED_RAW_STORAGE_ITERATOR 1
+#  define _HAS_DEPRECATED_RESULT_OF 1
+#  define _HAS_DEPRECATED_SHARED_PTR_UNIQUE 1
+#  define _HAS_DEPRECATED_TEMPORARY_BUFFER 1
+#  define _HAS_DEPRECATED_UNCAUGHT_EXCEPTION 1
 
 // Silence warnings about the unspecified complex<non-floating-point>
 #  define _SILENCE_NONFLOATING_COMPLEX_DEPRECATION_WARNING

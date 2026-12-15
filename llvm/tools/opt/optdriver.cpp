@@ -43,6 +43,7 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/PluginLoader.h"
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Support/SystemUtils.h"
@@ -458,10 +459,9 @@ optMain(int argc, char **argv,
   // Register the Target and CPU printer for --version.
   cl::AddExtraVersionPrinter(sys::printDefaultTargetAndDetectedCPU);
 
-  LLVMContext Context;
+  cl::LibraryOptionsContext LibraryOptions;
   if (!cl::parseCommandLineOptions(
-          Context.getLibraryOptions(), codegen::getToolOptions(),
-          ArrayRef(argv, argc),
+          LibraryOptions, codegen::getToolOptions(), ArrayRef(argv, argc),
           "llvm .bc -> .bc modular optimizer and analysis printer\n",
           &errs())) {
     // Unpinned pass names are not options; point `opt -passname` users to
@@ -476,6 +476,7 @@ optMain(int argc, char **argv,
       printPassNameSyntaxError();
     return 1;
   }
+  LLVMContext Context(&LibraryOptions);
 
   SmallVector<PassPluginLibraryInfo, 0> Extensions;
   for (const std::string &Path : PassPlugins) {
@@ -652,7 +653,8 @@ optMain(int argc, char **argv,
   // Manually assign GUIDs -- updateVCallVisibilityInModule accesses GUIDs, and
   // there's no way to specify it in the pass pipeline since this runs before
   // any pass given on the command line.
-  if (hasWholeProgramVisibility(/*WholeProgramVisibilityEnabledInLTO=*/false))
+  if (hasWholeProgramVisibility(Context.getLibraryOptions(),
+                                /*WholeProgramVisibilityEnabledInLTO=*/false))
     AssignGUIDPass::runOnModule(*M);
 
   // Enable testing of whole program devirtualization on this module by invoking

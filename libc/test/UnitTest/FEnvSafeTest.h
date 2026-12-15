@@ -23,6 +23,7 @@ namespace testing {
 // (aka `FPState`) perturbed from its initial state.
 class FEnvSafeTest : public ErrnoCheckingTest {
 public:
+  void SetUp() override;
   void TearDown() override;
 
 protected:
@@ -78,14 +79,14 @@ protected:
   // This explicitly resets back to the "before" state captured in SetUp().
   // TearDown() always does this, but should_be_unchanged controls whether
   // it also causes test failures if a test fails to restore it.
-  void restore_fenv() { check.restore(); }
+  void restore_fenv() { set_fenv(before); }
 
 private:
   void get_fenv(fenv_t &fenv);
   void set_fenv(const fenv_t &fenv);
   void expect_fenv_eq(const fenv_t &before_fenv, const fenv_t &after_fenv);
 
-  CheckFEnv check{this};
+  fenv_t before{};
 
   // TODO: Many tests fail if this is true. It needs to be figured out whether
   // the state should be preserved by each library function under test, and

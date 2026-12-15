@@ -688,7 +688,6 @@ void AtomicExpandImpl::expandElementwiseAtomicRMW(AtomicRMWInst *AI) {
   Value *Val = AI->getValOperand();
 
   ReplacementIRBuilder Builder(AI, *DL);
-  Builder.disableGEPCanonicalization();
   IntegerType *IdxTy =
       DL->getIndexType(AI->getContext(), AI->getPointerAddressSpace());
 
@@ -825,7 +824,7 @@ bool AtomicExpandImpl::expandAtomicLoadToCmpXchg(LoadInst *LI) {
   bool NeedBitcast = Ty->isFloatingPointTy() || Ty->isVectorTy();
   Type *CmpXchgTy = Ty;
   if (NeedBitcast)
-    CmpXchgTy = Builder.getIntNTy(Ty->getPrimitiveSizeInBits());
+    CmpXchgTy = getCorrespondingIntegerType(Ty, *DL);
   Constant *DummyVal = Constant::getNullValue(CmpXchgTy);
 
   AtomicCmpXchgInst *Pair = Builder.CreateAtomicCmpXchg(
@@ -835,7 +834,7 @@ bool AtomicExpandImpl::expandAtomicLoadToCmpXchg(LoadInst *LI) {
   Pair->setVolatile(LI->isVolatile());
   Value *Loaded = Builder.CreateExtractValue(Pair, 0, "loaded");
   if (NeedBitcast)
-    Loaded = Builder.CreateBitCast(Loaded, Ty);
+    Loaded = Builder.CreateBitPreservingCastChain(*DL, Loaded, Ty);
 
   LI->replaceAllUsesWith(Loaded);
   LI->eraseFromParent();
@@ -907,9 +906,10 @@ static void createCmpXchgInstFun(IRBuilderBase &Builder, Value *Addr,
   assert(!OrigTy->isPointerTy());
   bool NeedBitcast = OrigTy->isFloatingPointTy() || OrigTy->isVectorTy();
   if (NeedBitcast) {
-    IntegerType *IntTy = Builder.getIntNTy(OrigTy->getPrimitiveSizeInBits());
-    NewVal = Builder.CreateBitCast(NewVal, IntTy);
-    Loaded = Builder.CreateBitCast(Loaded, IntTy);
+    const DataLayout &DL = Builder.GetInsertBlock()->getDataLayout();
+    IntegerType *IntTy = Builder.getIntNTy(DL.getTypeSizeInBits(OrigTy));
+    NewVal = Builder.CreateBitPreservingCastChain(DL, NewVal, IntTy);
+    Loaded = Builder.CreateBitPreservingCastChain(DL, Loaded, IntTy);
   }
 
   AtomicCmpXchgInst *Pair = Builder.CreateAtomicCmpXchg(
@@ -922,8 +922,10 @@ static void createCmpXchgInstFun(IRBuilderBase &Builder, Value *Addr,
   Success = Builder.CreateExtractValue(Pair, 1, "success");
   NewLoaded = Builder.CreateExtractValue(Pair, 0, "newloaded");
 
-  if (NeedBitcast)
-    NewLoaded = Builder.CreateBitCast(NewLoaded, OrigTy);
+  if (NeedBitcast) {
+    const DataLayout &DL = Builder.GetInsertBlock()->getDataLayout();
+    NewLoaded = Builder.CreateBitPreservingCastChain(DL, NewLoaded, OrigTy);
+  }
 }
 
 void AtomicExpandImpl::expandAtomicSubToAdd(AtomicRMWInst *AI) {

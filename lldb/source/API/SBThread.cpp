@@ -16,6 +16,7 @@
 #include "lldb/API/SBFrame.h"
 #include "lldb/API/SBFrameList.h"
 #include "lldb/API/SBProcess.h"
+#include "lldb/API/SBStopReturnValue.h"
 #include "lldb/API/SBStream.h"
 #include "lldb/API/SBStructuredData.h"
 #include "lldb/API/SBSymbolContext.h"
@@ -42,6 +43,7 @@
 #include "lldb/Utility/Instrumentation.h"
 #include "lldb/Utility/State.h"
 #include "lldb/Utility/Stream.h"
+#include "lldb/Utility/StringPool.h"
 #include "lldb/Utility/StructuredData.h"
 #include "lldb/ValueObject/ValueObject.h"
 #include "lldb/lldb-enumerations.h"
@@ -54,7 +56,8 @@ using namespace lldb_private;
 const char *SBThread::GetBroadcasterClassName() {
   LLDB_INSTRUMENT();
 
-  return ConstString(Thread::GetStaticBroadcasterClass()).AsCString(nullptr);
+  return StringPool::GetSystemPool().InternNonEmpty(
+      Thread::GetStaticBroadcasterClass());
 }
 
 // Constructors
@@ -327,6 +330,17 @@ SBValue SBThread::GetStopErrorValue() {
   return SBValue();
 }
 
+SBStopReturnValue SBThread::GetStopReturnValueInfo() {
+  LLDB_INSTRUMENT_VA(this);
+
+  ThreadPlanReturnValue return_value = GetStopReturnValueImpl(m_opaque_sp);
+  if (auto *returned = std::get_if<ReturnedValue>(&return_value))
+    return SBStopReturnValue(returned->valobj_sp, /*is_error_return=*/false);
+  if (auto *thrown = std::get_if<ThrownError>(&return_value))
+    return SBStopReturnValue(thrown->valobj_sp, /*is_error_return=*/true);
+  return SBStopReturnValue();
+}
+
 void SBThread::SetThread(const ThreadSP &lldb_object_sp) {
   m_opaque_sp->SetThreadSP(lldb_object_sp);
 }
@@ -376,7 +390,8 @@ const char *SBThread::GetName() const {
   if (!exe_ctx->HasThreadScope())
     return nullptr;
 
-  return ConstString(exe_ctx->GetThreadPtr()->GetName()).GetCString();
+  return GetDebuggerStringPool(exe_ctx->GetTargetRef())
+      .Intern(exe_ctx->GetThreadPtr()->GetName());
 }
 
 const char *SBThread::GetQueueName() const {
@@ -392,7 +407,8 @@ const char *SBThread::GetQueueName() const {
   if (!exe_ctx->HasThreadScope())
     return nullptr;
 
-  return ConstString(exe_ctx->GetThreadPtr()->GetQueueName()).GetCString();
+  return GetDebuggerStringPool(exe_ctx->GetTargetRef())
+      .Intern(exe_ctx->GetThreadPtr()->GetQueueName());
 }
 
 lldb::queue_id_t SBThread::GetQueueID() const {
