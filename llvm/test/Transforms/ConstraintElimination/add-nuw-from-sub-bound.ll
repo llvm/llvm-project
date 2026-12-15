@@ -248,7 +248,7 @@ define i64 @add_nsw_of_lshr_of_sub_nuw_maybe_undef(i64 %z, i64 %y) {
 ; CHECK-SAME: i64 [[Z:%.*]], i64 [[Y:%.*]]) {
 ; CHECK-NEXT:    [[D:%.*]] = sub nuw i64 [[Z]], [[Y]]
 ; CHECK-NEXT:    [[Q:%.*]] = lshr i64 [[D]], 1
-; CHECK-NEXT:    [[A:%.*]] = add nsw i64 [[Q]], [[Y]]
+; CHECK-NEXT:    [[A:%.*]] = add nuw nsw i64 [[Q]], [[Y]]
 ; CHECK-NEXT:    ret i64 [[A]]
 ;
   %d = sub nuw i64 %z, %y
@@ -276,7 +276,7 @@ define i64 @add_nsw_of_lshr_of_sub_nuw_poison_operand(i64 %z) {
 ; CHECK-SAME: i64 [[Z:%.*]]) {
 ; CHECK-NEXT:    [[D:%.*]] = sub nuw i64 [[Z]], poison
 ; CHECK-NEXT:    [[Q:%.*]] = lshr i64 [[D]], 1
-; CHECK-NEXT:    [[A:%.*]] = add nuw nsw i64 [[Q]], poison
+; CHECK-NEXT:    [[A:%.*]] = add nsw i64 [[Q]], poison
 ; CHECK-NEXT:    ret i64 [[A]]
 ;
   %d = sub nuw i64 %z, poison

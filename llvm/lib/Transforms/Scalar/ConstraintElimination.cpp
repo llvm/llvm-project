@@ -645,8 +645,9 @@ static bool isBoundedByNoWrapSub(Value *X, Value *Y, ConstraintInfo &Info) {
                  m_Value(SDiv, m_SDiv(BoundingSub, m_StrictlyPositive())))))
     return false;
 
-  // Each use of an undef Y may see a different value.
-  if (!isGuaranteedNotToBeUndef(Y))
+  // Give up if Y is an undef or poison constant.
+  bool IsUndefOrPoisonConstant = isa<UndefValue>(Y);
+  if (IsUndefOrPoisonConstant)
     return false;
 
   if (!isKnownNoWrap(D, Info, /*Signed=*/false))
