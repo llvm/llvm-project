@@ -9,15 +9,15 @@
 ; clang describes an OpenCL __local or a HIP __shared__ variable with a
 ; DIGlobalVariable, which takes the DebugGlobalVariable path instead.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[NAME:%[0-9]+]] = OpString "shared"
-; CHECK-DAG: [[STORAGE:%[0-9]+]] = OpVariable {{%[0-9]+}} Workgroup
-; CHECK-DAG: [[VAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[NAME]]
-; CHECK-DAG: [[EXPR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugExpression{{ *$}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#NAME:]] = OpString "shared"
+; CHECK-DAG: %[[#STORAGE:]] = OpVariable %[[#]] Workgroup
+; CHECK-DAG: %[[#VAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#NAME]]
+; CHECK-DAG: %[[#EXPR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugExpression{{ *$}}
 
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugDeclare [[VAR]] [[STORAGE]] [[EXPR]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugDeclare %[[#VAR]] %[[#STORAGE]] %[[#EXPR]]
 
 target triple = "spirv64-unknown-unknown"
 

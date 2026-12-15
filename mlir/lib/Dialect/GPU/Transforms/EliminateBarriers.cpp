@@ -29,10 +29,8 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/DebugLog.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_GPUELIMINATEBARRIERS
 #include "mlir/Dialect/GPU/Transforms/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::gpu;
