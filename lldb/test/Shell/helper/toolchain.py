@@ -2,9 +2,11 @@ import os
 import itertools
 import platform
 import re
+import shutil
 import subprocess
 import sys
 
+import lit.TestRunner
 import lit.util
 from lit.formats import ShTest
 from lit.llvm import llvm_config
@@ -85,6 +87,19 @@ class ShTestLldb(ShTest):
         )
 
     def execute(self, test, litConfig):
+        # Give each test an LLDB index cache of its own, which every program
+        # that the test runs uses as its default, so that what one test caches,
+        # like the system libraries' Bloom filters, doesn't change what another
+        # one does. lit doesn't empty the Output directory that it is in, so
+        # empty it before each run of the test, reruns of flaky tests included.
+        _, tmp_base = lit.TestRunner.getTempPaths(test)
+        index_cache = tmp_base + ".lldb-index-cache"
+        test.config.environment["LLDB_DEFAULT_INDEX_CACHE_DIR"] = index_cache
+
+        def run_with_empty_index_cache():
+            shutil.rmtree(index_cache, ignore_errors=True)
+            return ShTest.execute(self, test, litConfig)
+
         # Run each Shell test in a separate directory (on remote).
 
         # Find directory change command in %lldb substitution.
@@ -114,9 +129,7 @@ class ShTestLldb(ShTest):
                         cmd.replace(args_def, args_unique),
                     )
                 break
-        return lldbflakes.execute_with_reruns(
-            test, lambda: ShTest.execute(self, test, litConfig)
-        )
+        return lldbflakes.execute_with_reruns(test, run_with_empty_index_cache)
 
 
 def use_lldb_substitutions(config):
