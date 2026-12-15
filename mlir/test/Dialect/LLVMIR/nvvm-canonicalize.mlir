@@ -18,3 +18,16 @@ llvm.func @mulf_commutative(%arg0 : f32) -> f32 {
   %0 = nvvm.mulf %cst, %arg0 rnd = <rz> : f32
   llvm.return %0 : f32
 }
+
+// -----
+
+// nvvm.mapa is side-effect free (lowers to an IntrNoMem intrinsic), so an
+// unused result should be erased.
+// CHECK-LABEL: @mapa_unused_dce
+llvm.func @mapa_unused_dce(%a : !llvm.ptr, %a_shared : !llvm.ptr<3>, %b : i32) {
+  // CHECK-NOT: nvvm.mapa
+  %0 = nvvm.mapa %a, %b : !llvm.ptr -> !llvm.ptr
+  %1 = nvvm.mapa %a_shared, %b : !llvm.ptr<3> -> !llvm.ptr<7>
+  // CHECK: llvm.return
+  llvm.return
+}
