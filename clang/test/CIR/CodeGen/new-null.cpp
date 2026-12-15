@@ -48,15 +48,24 @@ S *test_nothrow_new() {
 // LLVM:   %[[CMP:.*]] = icmp ne ptr %[[ALLOC]], null
 // LLVM:   br i1 %[[CMP]], label %[[NOT_NULL:.*]], label %[[IS_NULL:.*]]
 // LLVM: [[NOT_NULL]]:
+// LLVM:   store ptr %[[ALLOC]], ptr %[[SLOT:.*]],
 // LLVM:   invoke void @_ZN1SC1Ev({{.*}} %[[ALLOC]])
-// LLVM:     to label {{.*}} unwind label %[[LPAD:.*]]
+// LLVM:     to label %[[OK:.*]] unwind label %[[LPAD:.*]]
+// LLVM: [[OK]]:
+// LLVM:   br label %[[SUCCESS:.*]]
 // LLVM: [[LPAD]]:
 // LLVM:   landingpad { ptr, i32 }
 // LLVM:     cleanup
 // LLVM:   call void @_ZdlPvRKSt9nothrow_t(ptr allocptr noundef %[[ALLOC]], ptr noundef nonnull align 1 dereferenceable(1) @nothrow)
 // LLVM:   resume
+// LLVM: [[SUCCESS]]:
+// LLVM:   %[[LOADED:.*]] = load ptr, ptr %[[SLOT]],
+// LLVM:   br label %[[CONT:.*]]
 // LLVM: [[IS_NULL]]:
-// LLVM:   phi ptr [ null, %[[IS_NULL]] ], [ %{{.*}}, %{{.*}} ]
+// LLVM-NEXT: br label %[[CONT]]
+// LLVM: [[CONT]]:
+// LLVM-NEXT: %[[RESULT:.*]] = phi ptr [ null, %[[IS_NULL]] ], [ %[[LOADED]], %[[SUCCESS]] ]
+// LLVM:   ret ptr %[[RESULT]]
 
 // OGCG: define {{.*}} ptr @_Z16test_nothrow_newv() {{.*}}personality ptr @__gxx_personality_v0
 // OGCG:   %[[ALLOC:.*]] = call {{.*}} ptr @_ZnwmRKSt9nothrow_t(i64 noundef 4, {{.*}})
@@ -103,9 +112,17 @@ int *test_nothrow_new_init() {
 // LLVM:   %[[CMP:.*]] = icmp ne ptr %[[ALLOC]], null
 // LLVM:   br i1 %[[CMP]], label %[[NOT_NULL:.*]], label %[[IS_NULL:.*]]
 // LLVM: [[NOT_NULL]]:
+// LLVM:   store ptr %[[ALLOC]], ptr %[[SLOT:.*]],
 // LLVM:   store i32 42, ptr %[[ALLOC]], align 4
+// LLVM:   br label %[[SUCCESS:.*]]
+// LLVM: [[SUCCESS]]:
+// LLVM:   %[[LOADED:.*]] = load ptr, ptr %[[SLOT]],
+// LLVM:   br label %[[CONT:.*]]
 // LLVM: [[IS_NULL]]:
-// LLVM:   phi ptr [ null, %[[IS_NULL]] ], [ %{{.*}}, %{{.*}} ]
+// LLVM-NEXT: br label %[[CONT]]
+// LLVM: [[CONT]]:
+// LLVM-NEXT: %[[RESULT:.*]] = phi ptr [ null, %[[IS_NULL]] ], [ %[[LOADED]], %[[SUCCESS]] ]
+// LLVM:   ret ptr %[[RESULT]]
 
 // OGCG: define {{.*}} ptr @_Z21test_nothrow_new_initv()
 // OGCG:   %[[ALLOC:.*]] = call {{.*}} ptr @_ZnwmRKSt9nothrow_t(i64 noundef 4, {{.*}})
@@ -176,18 +193,28 @@ U *test_nothrow_new_temp() {
 // LLVM:   store i8 0, ptr %[[TMP_ACTIVE:.*]]
 // LLVM:   br i1 %[[CMP]], label %[[NOT_NULL:.*]], label %[[IS_NULL:.*]]
 // LLVM: [[NOT_NULL]]:
+// LLVM:   store ptr %[[ALLOC]], ptr %[[SLOT:.*]],
 // LLVM:   invoke void @_Z5makeTv(ptr {{.*}} sret(%struct.T) {{.*}} %[[TMP]])
 // LLVM:           to label %[[INVOKE_CONT:.*]] unwind label %[[LPAD:.*]]
 // LLVM: [[INVOKE_CONT]]:
 // LLVM:   store i8 1, ptr %[[TMP_ACTIVE]]
 // LLVM:   invoke {{.*}} @_ZN1TcviEv(ptr {{.*}} %[[TMP]])
 // LLVM:   invoke void @_ZN1UC1Ei(ptr {{.*}} %[[ALLOC]], i32 {{.*}})
+// LLVM:           to label %[[OK:.*]] unwind label %[[LPAD]]
+// LLVM: [[OK]]:
+// LLVM:   br label %[[SUCCESS:.*]]
 // LLVM: [[LPAD]]:
 // LLVM:   landingpad { ptr, i32 }
 // LLVM:          cleanup
 // LLVM:   call void @_ZdlPvRKSt9nothrow_t(ptr allocptr noundef %[[ALLOC]], ptr noundef nonnull align 1 dereferenceable(1) @nothrow)
+// LLVM: [[SUCCESS]]:
+// LLVM:   %[[LOADED:.*]] = load ptr, ptr %[[SLOT]],
+// LLVM:   br label %[[CONT:.*]]
 // LLVM: [[IS_NULL]]:
-// LLVM:   phi ptr [ null, %[[IS_NULL]] ], [ %{{.*}}, %{{.*}} ]
+// LLVM-NEXT: br label %[[CONT]]
+// LLVM: [[CONT]]:
+// LLVM-NEXT: %[[RESULT:.*]] = phi ptr [ null, %[[IS_NULL]] ], [ %[[LOADED]], %[[SUCCESS]] ]
+// LLVM:   store ptr %[[RESULT]],
 // LLVM:   %[[TMP_I8:.*]] = load i8, ptr %[[TMP_ACTIVE]]
 // LLVM:   %[[TMP_IS_ACTIVE:.*]] = trunc i8 %[[TMP_I8]] to i1
 // LLVM:   br i1 %[[TMP_IS_ACTIVE]], label %[[DO_TMP_DTOR:.*]], label %[[SKIP_TMP_DTOR:.*]]
@@ -299,6 +326,7 @@ U *test_nothrow_new_nested_temps() {
 // LLVM:   store i8 0, ptr %[[OUTER_ACTIVE:.*]]
 // LLVM:   br i1 %[[CMP]], label %[[NOT_NULL:.*]], label %[[IS_NULL:.*]]
 // LLVM: [[NOT_NULL]]:
+// LLVM:   store ptr %[[ALLOC]], ptr %[[SLOT:.*]],
 // LLVM:   invoke void @_Z10makeInnerTv(ptr {{.*}} sret(%struct.InnerT) {{.*}} %[[INNER_TMP]])
 // LLVM:           to label %[[INNER_CONT:.*]] unwind label %[[LPAD:.*]]
 // LLVM: [[INNER_CONT]]:
@@ -312,12 +340,21 @@ U *test_nothrow_new_nested_temps() {
 // LLVM:   store i8 1, ptr %[[OUTER_ACTIVE]]
 // LLVM:   invoke {{.*}} @_ZN6OuterTcviEv(ptr {{.*}} %[[OUTER_TMP]])
 // LLVM:   invoke void @_ZN1UC1Ei(ptr {{.*}} %[[ALLOC]], i32 {{.*}})
+// LLVM:           to label %[[OK:.*]] unwind label %[[LPAD]]
+// LLVM: [[OK]]:
+// LLVM:   br label %[[SUCCESS:.*]]
 // LLVM: [[LPAD]]:
 // LLVM:   landingpad { ptr, i32 }
 // LLVM:          cleanup
 // LLVM:   call void @_ZdlPvRKSt9nothrow_t(ptr allocptr noundef %[[ALLOC]], ptr noundef nonnull align 1 dereferenceable(1) @nothrow)
+// LLVM: [[SUCCESS]]:
+// LLVM:   %[[LOADED:.*]] = load ptr, ptr %[[SLOT]],
+// LLVM:   br label %[[CONT:.*]]
 // LLVM: [[IS_NULL]]:
-// LLVM:   phi ptr [ null, %[[IS_NULL]] ], [ %{{.*}}, %{{.*}} ]
+// LLVM-NEXT: br label %[[CONT]]
+// LLVM: [[CONT]]:
+// LLVM-NEXT: %[[RESULT:.*]] = phi ptr [ null, %[[IS_NULL]] ], [ %[[LOADED]], %[[SUCCESS]] ]
+// LLVM:   store ptr %[[RESULT]],
 // LLVM:   %[[OUTER_I8:.*]] = load i8, ptr %[[OUTER_ACTIVE]]
 // LLVM:   %[[OUTER_IS_ACTIVE:.*]] = trunc i8 %[[OUTER_I8]] to i1
 // LLVM:   br i1 %[[OUTER_IS_ACTIVE]], label %[[DO_OUTER_DTOR:.*]], label %[[SKIP_OUTER_DTOR:.*]]

@@ -1727,10 +1727,12 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
   else
     elementTy = convertTypeForMem(allocType);
 
-  mlir::Location loc = getLoc(e->getSourceRange());
   cir::PointerType resultTy =
       builder.getPointerTo(elementTy, allocation.getAddressSpace());
 
+  // Lambda that emits the init sequence: cleanup setup, cookie init,
+  // bitcast + initializer, and cleanup deactivation.
+  //
   // \p conditional is non-null when this new-expression is null-checked.
   // ConditionalEvaluation is activated only around emitNewInitializer so that
   // temporaries created there get conditional cleanups, while the operator
@@ -1746,9 +1748,10 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
                             allocatorArgs);
       operatorDeleteCleanup = ehStack.stable_begin();
       cleanupDominator =
-          cir::UnreachableOp::create(builder, loc).getOperation();
-      resultPtr = createTempAlloca(resultTy, allocation.getAlignment(), loc,
-                                   "__new_result");
+          cir::UnreachableOp::create(builder, getLoc(e->getSourceRange()))
+              .getOperation();
+      resultPtr = createTempAlloca(resultTy, allocation.getAlignment(),
+                                   getLoc(e->getSourceRange()), "__new_result");
     }
 
     Address elements = allocation;
@@ -1758,12 +1761,14 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
           *this, allocation, numElements, e, allocType);
     }
 
-    Address result = builder.createElementBitCast(loc, elements, elementTy);
+    Address result = builder.createElementBitCast(getLoc(e->getSourceRange()),
+                                                  elements, elementTy);
 
     // Store the result pointer before initialization so that it is available
     // after leaving the cleanup scope.
     if (resultPtr.isValid())
-      builder.createStore(loc, result.getPointer(), resultPtr);
+      builder.createStore(getLoc(e->getSourceRange()), result.getPointer(),
+                          resultPtr);
 
     // Passing pointer through launder.invariant.group to avoid propagation of
     // vptrs information which may be included in previous type. To not break
@@ -1772,7 +1777,9 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
     if (cgm.getCodeGenOpts().StrictVTablePointers &&
         allocator->isReservedGlobalPlacementOperator()) {
       mlir::Value laundered =
-          cir::LaunderOp::create(builder, loc, result.getPointer()).getResult();
+          cir::LaunderOp::create(builder, getLoc(e->getSourceRange()),
+                                 result.getPointer())
+              .getResult();
       result = result.withPointer(laundered);
     }
 
@@ -1790,7 +1797,9 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
     if (useNewDeleteCleanup) {
       deactivateCleanupBlock(operatorDeleteCleanup, cleanupDominator);
       cleanupDominator->erase();
-      return builder.createLoad(loc, resultPtr).getResult();
+      cir::LoadOp loadResult =
+          builder.createLoad(getLoc(e->getSourceRange()), resultPtr);
+      result = result.withPointer(loadResult.getResult());
     }
     return result.getPointer();
   };
@@ -1802,6 +1811,7 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
   // The success arm yields the initialized pointer, which may have been
   // adjusted for an array cookie inside that arm.
   mlir::Value isNotNull = builder.createPtrIsNotNull(allocation.getPointer());
+  mlir::Location loc = getLoc(e->getSourceRange());
   ConditionalEvaluation eval(*this, loc);
   cir::TernaryOp result = cir::TernaryOp::create(
       builder, loc, isNotNull,
