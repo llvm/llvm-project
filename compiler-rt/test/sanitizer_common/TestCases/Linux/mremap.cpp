@@ -170,6 +170,24 @@ static void test_mremap_dontunmap_text(size_t page_size) {
   assert(munmap(dst, page_size) == 0);
 }
 
+// Read-only data in an executable segment, so TSan maps its shadow read-only.
+__attribute__((section(".text"), used))
+const char text_padding[2 * 65536] = {1};
+
+// MREMAP_FIXED moving a writable mapping over a page of .text.
+static void test_mremap_fixed_over_text(size_t page_size) {
+  char *dst =
+      (char *)(((uintptr_t)text_padding + page_size - 1) & ~(page_size - 1));
+  assert(dst + page_size <= text_padding + sizeof(text_padding));
+  char *src = (char *)mmap(nullptr, page_size, PROT_READ | PROT_WRITE,
+                           MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  assert(src != MAP_FAILED);
+  char *res = (char *)mremap(src, page_size, page_size,
+                             MREMAP_MAYMOVE | MREMAP_FIXED, dst);
+  assert(res == dst);
+  memset(res, 0x11, page_size);
+}
+
 struct ShrinkExpandParams {
   char *buf;
   size_t page_size;
@@ -296,6 +314,7 @@ int main(int argc, char **argv) {
   test_mremap_move(page_size, 64 * 1024, 256 * 1024);
   test_mremap_dontunmap(page_size);
   test_mremap_dontunmap_text(page_size);
+  test_mremap_fixed_over_text(page_size);
   test_mremap_shrink_and_expand(page_size);
 
   fprintf(stderr, "DONE\n");

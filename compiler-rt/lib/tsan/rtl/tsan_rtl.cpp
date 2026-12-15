@@ -579,7 +579,15 @@ void UnmapShadow(ThreadState* thr, uptr addr, uptr size) {
   // should clear the whole shadow range, including the tail shadow
   // while addr + size % kShadowCell != 0.
   uptr rounded_size_shadow = RoundUp(addr + size, kShadowCell) - addr;
-  DontNeedShadowFor(addr, rounded_size_shadow);
+  // Remap instead of MADV_DONTNEED: shadow of .text may be the read-only
+  // MapRodata file mapping, and the range can be reused for writable memory.
+  const uptr page_size = GetPageSizeCached();
+  uptr shadow_beg = RoundUpTo((uptr)MemToShadow(addr), page_size);
+  uptr shadow_end =
+      RoundDownTo((uptr)MemToShadow(addr + rounded_size_shadow), page_size);
+  if (shadow_beg < shadow_end &&
+      !MmapFixedSuperNoReserve(shadow_beg, shadow_end - shadow_beg))
+    Die();
   ScopedGlobalProcessor sgp;
   SlotLocker locker(thr, true);
   uptr rounded_size_meta = RoundUp(addr + size, kMetaShadowCell) - addr;
