@@ -53,3 +53,7 @@
 .globl _main
 _main:
   ret
+
+.section __DATA,__mod_init_func,mod_init_funcs
+.p2align 3
+.quad _main
