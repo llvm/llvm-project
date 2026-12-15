@@ -140,6 +140,14 @@ def __builtin_amdgcn_grid_size_z : AMDGPUBuiltin<"unsigned int()", [Const]> {
   let Documentation = [DocABIGridSizeZ];
 }
 
+def __builtin_amdgcn_wave_id : AMDGPUBuiltin<"unsigned int()", [Const], "architected-sgprs"> {
+  let Documentation = [DocABIWaveId];
+}
+
+def __builtin_amdgcn_dispatch_index : AMDGPUBuiltin<"unsigned int()", [Const], "architected-sgprs"> {
+  let Documentation = [DocABIDispatchIndex];
+}
+
 def __builtin_amdgcn_mbcnt_hi : AMDGPUBuiltin<"unsigned int(unsigned int, unsigned int)", [Const]>;
 def __builtin_amdgcn_mbcnt_lo : AMDGPUBuiltin<"unsigned int(unsigned int, unsigned int)", [Const]>;
 
@@ -523,6 +531,9 @@ def __builtin_amdgcn_permlane16 : AMDGPUBuiltin<"unsigned int(unsigned int, unsi
 def __builtin_amdgcn_permlanex16 : AMDGPUBuiltin<"unsigned int(unsigned int, unsigned int, unsigned int, unsigned int, _Constant bool, _Constant bool)", [Const], "gfx10-insts">;
 def __builtin_amdgcn_mov_dpp8 : AMDGPUBuiltin<"unsigned int(unsigned int, _Constant unsigned int)", [Const, CustomTypeChecking], "gfx10-insts">;
 def __builtin_amdgcn_s_ttracedata_imm : AMDGPUBuiltin<"void(_Constant short)", [], "gfx10-insts">;
+def __builtin_amdgcn_s_wait_idle : AMDGPUBuiltin<"void()", [], "gfx10-insts"> {
+  let Documentation = [DocSWaitIdle];
+}
 
 //===----------------------------------------------------------------------===//
 // Raytracing builtins.
@@ -670,23 +681,6 @@ def __builtin_amdgcn_wave_reduce_fadd_f64 : AMDGPUBuiltin<"double(double, _Const
 def __builtin_amdgcn_wave_reduce_fsub_f64 : AMDGPUBuiltin<"double(double, _Constant int32_t)", [Const]>;
 def __builtin_amdgcn_wave_reduce_fmin_f64 : AMDGPUBuiltin<"double(double, _Constant int32_t)", [Const]>;
 def __builtin_amdgcn_wave_reduce_fmax_f64 : AMDGPUBuiltin<"double(double, _Constant int32_t)", [Const]>;
-
-//===----------------------------------------------------------------------===//
-// R600-NI only builtins.
-//===----------------------------------------------------------------------===//
-
-def __builtin_r600_implicitarg_ptr : AMDGPUBuiltin<"unsigned char address_space<7> *()", [Const]>;
-
-def __builtin_r600_read_tgid_x : AMDGPUBuiltin<"unsigned int()", [Const]>;
-def __builtin_r600_read_tgid_y : AMDGPUBuiltin<"unsigned int()", [Const]>;
-def __builtin_r600_read_tgid_z : AMDGPUBuiltin<"unsigned int()", [Const]>;
-
-def __builtin_r600_read_tidig_x : AMDGPUBuiltin<"unsigned int()", [Const]>;
-def __builtin_r600_read_tidig_y : AMDGPUBuiltin<"unsigned int()", [Const]>;
-def __builtin_r600_read_tidig_z : AMDGPUBuiltin<"unsigned int()", [Const]>;
-
-def __builtin_r600_recipsqrt_ieee : AMDGPUBuiltin<"double(double)", [Const]>;
-def __builtin_r600_recipsqrt_ieeef : AMDGPUBuiltin<"float(float)", [Const]>;
 
 //===----------------------------------------------------------------------===//
 // MFMA builtins.

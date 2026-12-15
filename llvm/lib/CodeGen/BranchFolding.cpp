@@ -27,6 +27,7 @@
 #include "llvm/CodeGen/Analysis.h"
 #include "llvm/CodeGen/BranchFoldingPass.h"
 #include "llvm/CodeGen/MBFIWrapper.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineBranchProbabilityInfo.h"
 #include "llvm/CodeGen/MachineDominators.h"
@@ -191,6 +192,7 @@ void BranchFolder::RemoveDeadBlock(MachineBasicBlock *MBB) {
     MLI->removeBlock(MBB);
   MF->erase(MBB);
   EHScopeMembership.erase(MBB);
+  TailMergeBlockGroups.erase(MBB);
 }
 
 bool BranchFolder::OptimizeFunction(MachineFunction &MF,
@@ -352,6 +354,22 @@ static bool haveSamePseudoProbeContext(const MachineInstr &MI1,
   return MI1.getDebugLoc().isSameSourceLocation(MI2.getDebugLoc());
 }
 
+// A probe needs real code in its block to provide a sampling location. Do not
+// rely on forwarding branches, meta instructions, or non-call pseudos: these
+// can disappear without providing such a location. Calls include call pseudos
+// that expand to real instructions.
+static bool hasProbesWithoutRealCode(MachineBasicBlock::iterator Begin,
+                                     MachineBasicBlock::iterator End) {
+  bool HasProbe = false;
+  for (MachineInstr &MI : make_range(Begin, End)) {
+    HasProbe |= MI.isPseudoProbe();
+    if (MI.isCall() ||
+        (!MI.isPseudo() && !MI.isMetaInstruction() && !MI.isBranch()))
+      return false;
+  }
+  return HasProbe;
+}
+
 /// Iterate backwards from the given iterator \p I, towards the beginning of the
 /// block. If a MI satisfying 'countsAsInstruction' is found, return an iterator
 /// pointing to that MI. If no such MI is found, return the end iterator.
@@ -385,8 +403,15 @@ static unsigned ComputeCommonTailLength(MachineBasicBlock *MBB1,
     MBBI2 = skipBackwardPastNonInstructions(MBBI2, MBB2);
     if (MBBI1 == MBB1->end() || MBBI2 == MBB2->end())
       break;
+    if (!haveSamePseudoProbeContext(*MBBI1, *MBBI2)) {
+      // Keep the contexts separate, but allow the matched suffix to be shared
+      // when extracting it leaves real code beside the probes in both blocks.
+      if (TailLen && (hasProbesWithoutRealCode(MBB1->begin(), I1) ||
+                      hasProbesWithoutRealCode(MBB2->begin(), I2)))
+        return 0;
+      break;
+    }
     if (!MBBI1->isIdenticalTo(*MBBI2) ||
-        !haveSamePseudoProbeContext(*MBBI1, *MBBI2) ||
         // FIXME: This check is dubious. It's used to get around a problem where
         // people incorrectly expect inline asm directives to remain in the same
         // relative order. This is untenable because normal compiler
@@ -402,6 +427,12 @@ static unsigned ComputeCommonTailLength(MachineBasicBlock *MBB1,
     I1 = MBBI1;
     I2 = MBBI2;
   }
+
+  // Sharing a tail that contains probes but no real code can leave those
+  // probes in an empty or branch-only block. The two suffixes match apart
+  // from skipped debug and CFI instructions, so checking one is sufficient.
+  if (TailLen && hasProbesWithoutRealCode(I1, MBB1->end()))
+    return 0;
 
   return TailLen;
 }
@@ -709,13 +740,13 @@ unsigned BranchFolder::ComputeSameTails(unsigned CurHash,
   for (MPIterator CurMPIter = std::prev(MergePotentials.end()),
                   B = MergePotentials.begin();
        CurMPIter != B && CurMPIter->getHash() == CurHash; --CurMPIter) {
+    unsigned Group = TailMergeBlockGroups.lookup(CurMPIter->getBlock());
     for (MPIterator I = std::prev(CurMPIter); I->getHash() == CurHash; --I) {
       unsigned CommonTailLen;
-      if (ProfitableToMerge(CurMPIter->getBlock(), I->getBlock(),
-                            MinCommonTailLength,
-                            CommonTailLen, TrialBBI1, TrialBBI2,
-                            SuccBB, PredBB,
-                            EHScopeMembership,
+      if (Group == TailMergeBlockGroups.lookup(I->getBlock()) &&
+          ProfitableToMerge(CurMPIter->getBlock(), I->getBlock(),
+                            MinCommonTailLength, CommonTailLen, TrialBBI1,
+                            TrialBBI2, SuccBB, PredBB, EHScopeMembership,
                             AfterBlockPlacement, MBBFreqInfo, PSI)) {
         if (CommonTailLen > maxCommonTailLength) {
           SameTails.clear();
@@ -794,6 +825,8 @@ bool BranchFolder::CreateCommonTailOnlyBlock(MachineBasicBlock *&PredBB,
     return false;
   }
 
+  if (unsigned Group = TailMergeBlockGroups.lookup(MBB))
+    TailMergeBlockGroups[newMBB] = Group;
   SameTails[commonTailIndex].setBlock(newMBB);
   SameTails[commonTailIndex].setTailStartPos(newMBB->begin());
 
@@ -1062,6 +1095,9 @@ bool BranchFolder::TailMergeBlocks(MachineFunction &MF) {
   bool MadeChange = false;
   if (!EnableTailMerge)
     return MadeChange;
+
+  TailMergeBlockGroups.clear();
+  TII->getTailMergeBlockGroups(MF, TailMergeBlockGroups);
 
   // First find blocks with no successors.
   // Block placement may create new tail merging opportunities for these blocks.
@@ -2133,6 +2169,12 @@ bool BranchFolder::HoistCommonCodeInSuccs(MachineBasicBlock *MBB) {
   }
 
   if (!HasDups)
+    return false;
+
+  // Tail merging may have left these prefixes as the only real code beside
+  // distinct probes. Hoisting them would strand the probes, allowing branch
+  // cleanup or dangling-probe removal to discard the contexts.
+  if (hasProbesWithoutRealCode(TIB, TIE) || hasProbesWithoutRealCode(FIB, FIE))
     return false;
 
   // Hoist the instructions from [T.begin, TIB) and then delete [F.begin, FIB).

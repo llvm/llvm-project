@@ -930,6 +930,41 @@ uppercase version of the name of the pass definition in tablegen.
 The default constructors are also defined and expect the name of the actual pass
 class to be equal to the name defined in tablegen.
 
+By default, the generated code is placed in the scope the generated file is
+included in, which is why the examples above include it inside of `namespace
+foo`. A pass may instead specify its namespace with the `cppNamespace` field,
+in which case the generated code places itself in that namespace and must be
+included at global scope:
+
+```tablegen
+def MyPass : Pass<"my-pass", "ModuleOp"> {
+  let cppNamespace = "::foo";
+  ...
+}
+```
+
+```c++
+// Passes.h
+
+#define GEN_PASS_DECL
+#define GEN_PASS_REGISTRATION
+#include "Passes.h.inc"
+
+// MyPass.cpp
+
+#define GEN_PASS_DEF_MYPASS
+#include "Passes.h.inc"
+
+struct MyPass : foo::impl::MyPassBase<MyPass> {
+  using MyPassBase::MyPassBase;
+};
+```
+
+The registration of the whole group of passes, `registerGroupPasses`, is placed
+in the innermost namespace enclosing the namespaces of all passes of the group,
+e.g. `foo` for passes in `foo::a` and `foo::b`. If there is no such namespace,
+it is placed in the scope the generated file is included in.
+
 Using the `gen-pass-doc` generator, markdown documentation for each of the
 passes can be generated. See [Passes.md](Passes.md) for example output of real
 MLIR passes.
@@ -958,6 +993,10 @@ contains the following fields:
     -   A code block used to create a default instance of the pass.
         Specifying it will disable the constructors auto-generation for the
         pass. This is a legacy option, it is not advised to use it.
+*   `cppNamespace`
+    -   The C++ namespace the generated code for the pass is placed in, e.g.
+        `::mlir::foo`. If empty, the generated code is placed in the scope the
+        generated file is included in.
 
 #### Options
 
@@ -1506,3 +1545,34 @@ module {
   }
 #-}
 ```
+
+### Reproducer Generation Without a Crash
+
+A reproducer can also be generated unconditionally, before each run of a pass
+manager, via `PassManager::enableReproducerGeneration` or via the command line
+flag `mlir-generate-reproducer`. This is useful to extract the input and the
+pipeline of a compiler that embeds MLIR, so that it can be replayed with
+`mlir-opt -run-reproducer`. The reproducer has the same form as a crash
+reproducer and contains the IR before any pass was run. The run fails if the
+reproducer cannot be written.
+
+A process may run several pass managers, or the same one several times:
+
+*   When given a filename, the first reproducer written to this filename in the
+    process overwrites the file. The following ones are written to
+    `<filename>.1`, `<filename>.2`, etc. Numbered files that already exist are
+    never overwritten, they are skipped instead: remove the files left by a
+    previous invocation to get consecutive numbers.
+*   When given `-`, the reproducers are written to stdout, separated by the
+    `// -----` split marker. They can be replayed together with
+    `mlir-opt --split-input-file -run-reproducer`. Redirect the regular output
+    of the tool elsewhere, as it would otherwise be interleaved with the
+    reproducers.
+
+A `ReproducerStreamFactory` can be provided instead of a filename.
+`makeReproducerStreamFactory` creates a factory writing every reproducer to a
+given stream, separated by split markers. Copies of this factory share their
+state and can be installed on multiple pass managers.
+
+A pass that isn't registered has no name in the textual pipeline: a warning is
+emitted when the pipeline contains one, as the reproducer won't replay as-is.

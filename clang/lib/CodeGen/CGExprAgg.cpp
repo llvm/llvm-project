@@ -1089,6 +1089,7 @@ void AggExprEmitter::VisitCastExpr(CastExpr *E) {
   case CK_BuiltinFnToFnPtr:
   case CK_ZeroToOCLOpaqueType:
   case CK_MatrixCast:
+  case CK_CoopMatrixCast:
   case CK_HLSLVectorTruncation:
   case CK_HLSLMatrixTruncation:
   case CK_IntToOCLSampler:
@@ -1271,7 +1272,7 @@ void AggExprEmitter::VisitBinCmp(const BinaryOperator *E) {
 }
 
 void AggExprEmitter::VisitTypeTraitExpr(const TypeTraitExpr *E) {
-  assert(E->isStoredAsComparisonResult() &&
+  assert(E->isStoredAsStrongOrdering() &&
          "expected a strong_ordering type trait with a stored value");
 
   const ComparisonCategoryInfo &CmpInfo =

@@ -20,7 +20,6 @@ namespace llvm {
 class MCSymbol;
 class MCSymbolWasm;
 class StringRef;
-class raw_ostream;
 
 /// This represents a section on wasm.
 class MCSectionWasm final : public MCSection {
@@ -49,7 +48,6 @@ class MCSectionWasm final : public MCSection {
 
   // The storage of Name is owned by MCContext's WasmUniquingMap.
   friend class MCContext;
-  friend class MCAsmInfoWasm;
   MCSectionWasm(StringRef Name, SectionKind K, unsigned SegmentFlags,
                 const MCSymbolWasm *Group, unsigned UniqueID, MCSymbol *Begin)
       : MCSection(Name, K.isText(), /*IsVirtual=*/false, Begin),

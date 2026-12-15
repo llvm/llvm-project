@@ -44,7 +44,7 @@ define <2 x half> @fmul_constant_op1(<2 x float> %x) {
 ; CHECK-NEXT:    [[R:%.*]] = fptrunc <2 x float> [[BO]] to <2 x half>
 ; CHECK-NEXT:    ret <2 x half> [[R]]
 ;
-  %bo = fmul reassoc <2 x float> %x, <float 0x47efffffe0000000, float 0.5>
+  %bo = fmul reassoc <2 x float> %x, <float f0x7F7FFFFF, float 0.5>
   %r = fptrunc <2 x float> %bo to <2 x half>
   ret <2 x half> %r
 }
