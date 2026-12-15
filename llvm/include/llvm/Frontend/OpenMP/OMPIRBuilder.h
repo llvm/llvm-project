@@ -3174,8 +3174,13 @@ public:
       /// segment's components are MEMBER_OF it (with ChildMapperFn, the child
       /// mapper's entries are instead entries of their own inside it): their
       /// Type must then carry no MEMBER_OF bits, the index being only known at
-      /// runtime. Like the combined entry of a structure, the parent carries
-      /// the PRESENT and OMPX_HOLD bits of Type. After the loop, if AttachPtr
+      /// runtime. The parent and the components are pointee storage, pushed
+      /// with HasAttachPtr like the combined entry of a pointee block and its
+      /// members in Clang (see emitUserDefinedMapper). Like that combined
+      /// entry, the parent also carries the PRESENT and OMPX_HOLD bits of the
+      /// segment's own Type; modifiers of the outer map are applied to it and
+      /// to the components at runtime as for any pointee storage (see
+      /// PropagatePresentToPointeeStorage). After the loop, if AttachPtr
       /// is set, an ATTACH entry (AttachPtr, PointeeParentBegin,
       /// AttachPtrSize) is pushed under the same condition so the runtime
       /// points the device copy of the pointer (or descriptor, for

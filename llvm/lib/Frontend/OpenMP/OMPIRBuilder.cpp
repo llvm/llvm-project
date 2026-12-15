@@ -11077,18 +11077,22 @@ Expected<Function *> OpenMPIRBuilder::emitUserDefinedMapper(
             OpenMPOffloadMappingFlags::OMP_MAP_PTR_AND_OBJ);
 
     Value *MemberMapType;
-    if (RuntimeMemberOf) {
-      assert(!(RawType & MemberOfMask) &&
-             "runtime MEMBER_OF with compile-time MEMBER_OF bits");
-      MemberMapType = Builder.CreateNUWAdd(OriMapType, RuntimeMemberOf);
-    } else if (PreserveMemberOfFlags || (RawType & AttachBit) ||
-               HasAttachPtrFlag) {
+    if (PreserveMemberOfFlags || (RawType & AttachBit) || HasAttachPtrFlag) {
       if (RawType & MemberOfMask)
         MemberMapType = Builder.CreateNUWAdd(OriMapType, ShiftedPreviousSize);
       else
         MemberMapType = OriMapType;
     } else {
       MemberMapType = Builder.CreateNUWAdd(OriMapType, ShiftedPreviousSize);
+    }
+    // Pointee storage grouped under a parent whose index is only known at
+    // runtime: like the HasAttachPtr entries above it is not a member of the
+    // mapped variable, but is MEMBER_OF that parent.
+    if (RuntimeMemberOf) {
+      assert(HasAttachPtrFlag && !(RawType & MemberOfMask) &&
+             "runtime MEMBER_OF is only for pointee storage without "
+             "compile-time MEMBER_OF bits");
+      MemberMapType = Builder.CreateNUWAdd(OriMapType, RuntimeMemberOf);
     }
 
     // Combine the map type inherited from user-defined mapper with that
@@ -11297,6 +11301,14 @@ Expected<Function *> OpenMPIRBuilder::emitUserDefinedMapper(
       return ChildMapperFn.takeError();
     // Skipping a component moves the components after it down by one, so
     // neither it nor a component after it may be the parent of another.
+    // E.g. for the Fortran mapper (a ALLOCATABLE, b not)
+    //   declare mapper(t :: v) map(v%b) map(iterator(i=1:n): v%a(i))
+    // the statically-known components are
+    //   [0] v (partial parent)
+    //   [1] v%b, MEMBER_OF(1)
+    //   [2] v%a's descriptor, MEMBER_OF(1), only if n > 0
+    // and [2] is pushed with the parent of the elements and the ATTACH entry
+    // of its DynamicSegment, so the list item maps nothing when n == 0.
     Value *Cond = Info->ComponentConds.lookup(I);
     assert([&] {
       if (!Cond)

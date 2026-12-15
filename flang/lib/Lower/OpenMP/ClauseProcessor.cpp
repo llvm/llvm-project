@@ -2203,8 +2203,9 @@ void ClauseProcessor::processMapObjectsWithIterator(
         bool isDescriptorArray =
             semantics::IsAllocatableOrObjectPointer(object.sym()) &&
             object.sym()->owner().IsDerivedType();
-        // In v%s(i)%a(1:2) each iteration selects the array, and so the
-        // descriptor, of another element of v%s.
+        // In v%s(i)%a(1:2), with s an array of a derived type whose component
+        // a is ALLOCATABLE or POINTER, each element v%s(i) has its own
+        // descriptor v%s(i)%a, so each iteration selects a different one.
         bool hasIteratedDescriptor =
             isDescriptorArray &&
             arrayBaseUsesIterator(*analysis.arrayRef, objectRanges);

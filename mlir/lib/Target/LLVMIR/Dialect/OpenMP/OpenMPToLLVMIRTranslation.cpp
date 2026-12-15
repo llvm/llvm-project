@@ -9785,10 +9785,9 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
       // the variable's component.
       if (!info.isPointee)
         ompBuilder->setCorrectMemberOfFlag(mapType, iteratedMemberOf);
-      bool hasAttachPtr =
-          info.isPointee ||
-          (mapType & llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_ATTACH) !=
-              llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_NONE;
+      // HasAttachPtr marks storage reached through an attach pointer: the
+      // pointee elements, attached to their descriptor below.
+      bool hasAttachPtr = info.isPointee;
 
       combinedInfo.DynamicSegments.push_back(MapInfosTy::DynamicSegment{
           info.iterInfo.getTotalTrips(), {}, mapType, hasAttachPtr});
