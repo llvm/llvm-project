@@ -172,6 +172,13 @@ openmp_mod_path = get_resource_module_intrinsic_dir("omp_lib.mod")
 if openmp_mod_path and openmp_mod_path != intrinsics_mod_path:
     flang_driver_search_args += [f"-fintrinsic-modules-path={openmp_mod_path}"]
 
+openacc_mod_path = get_resource_module_intrinsic_dir("openacc.mod")
+if openacc_mod_path and openacc_mod_path not in (
+    intrinsics_mod_path,
+    openmp_mod_path,
+):
+    flang_driver_search_args += [f"-fintrinsic-modules-path={openacc_mod_path}"]
+
 
 # If intrinsic modules are not available, disable tests unless they are marked as 'module-independent'.
 config.available_features.add("module-independent")
@@ -190,6 +197,11 @@ else:
     lit_config.warning(
         f"OpenMP modules found not in driver default paths: OpenMP tests disabled; Use FLANG_TEST_ENABLE_OPENMP=ON to force-enable"
     )
+
+# Determine if the OpenACC runtime built its module (enable OpenACC tests
+# that need it via REQUIRES in test file)
+if openacc_mod_path:
+    config.available_features.add("openacc_runtime")
 
 
 lit_config.note(f"using flang: {config.flang_exe}")
