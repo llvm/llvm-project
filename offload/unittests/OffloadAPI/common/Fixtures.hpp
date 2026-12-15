@@ -468,40 +468,16 @@ inline DeviceSetsVec groupedCompatibleDevices() {
   return Res;
 }
 
-struct DeviceDesc {
-  ol_device_handle_t Handle;
-  size_t Index;
-  std::string Name;
-
-  std::string displayName() const {
-    return "#" + std::to_string(Index) + " (" + Name + ")";
-  }
-};
-
-inline std::string getDeviceProductName(ol_device_handle_t Device) {
-  size_t Size = 0;
-  if (olGetDeviceInfoSize(Device, OL_DEVICE_INFO_PRODUCT_NAME, &Size))
-    return "unknown";
-  std::vector<char> Name(Size + 1, '\0');
-  if (olGetDeviceInfo(Device, OL_DEVICE_INFO_PRODUCT_NAME, Size, Name.data()))
-    return "unknown";
-  return Name.data();
-}
-
 // Each device paired with the next one, wrapping around from the last device
 // to the first: (#0, #1), (#1, #2), ..., (#N-1, #0).
-inline std::vector<std::pair<DeviceDesc, DeviceDesc>>
-allAdjacentDevicePairs(const std::vector<ol_device_handle_t> &Devices) {
-  std::vector<std::pair<DeviceDesc, DeviceDesc>> Res;
+inline std::vector<std::pair<TestEnvironment::Device, TestEnvironment::Device>>
+allAdjacentDevicePairs(const DevicesVec &Devices) {
+  std::vector<std::pair<TestEnvironment::Device, TestEnvironment::Device>> Res;
   if (Devices.size() < 2)
     return Res;
 
-  std::vector<DeviceDesc> Descs;
   for (size_t I = 0; I < Devices.size(); ++I)
-    Descs.push_back({Devices[I], I, getDeviceProductName(Devices[I])});
-
-  for (size_t I = 0; I < Descs.size(); ++I)
-    Res.push_back({Descs[I], Descs[(I + 1) % Descs.size()]});
+    Res.push_back({Devices[I], Devices[(I + 1) % Devices.size()]});
   return Res;
 }
 
