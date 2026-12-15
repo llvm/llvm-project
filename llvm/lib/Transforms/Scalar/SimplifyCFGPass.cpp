@@ -29,6 +29,7 @@
 #include "llvm/Analysis/CFG.h"
 #include "llvm/Analysis/GlobalsModRef.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
+#include "llvm/Analysis/UniformityAnalysis.h"
 #include "llvm/IR/Attributes.h"
 #include "llvm/IR/CFG.h"
 #include "llvm/IR/Instructions.h"
@@ -241,6 +242,8 @@ static void applyCommandLineOverridesToOptions(const ScalarOptions &Opts,
                                                SimplifyCFGOptions &Options) {
   if (Opts.bonus_inst_threshold)
     Options.BonusInstThreshold = *Opts.bonus_inst_threshold;
+  if (Opts.switch_to_select_inst_threshold)
+    Options.SwitchToSelectInstThreshold = *Opts.switch_to_select_inst_threshold;
   Options.ForwardSwitchCondToPhi =
       valueOr(Opts.forward_switch_cond, Options.ForwardSwitchCondToPhi);
   Options.ConvertSwitchRangeToICmp =
@@ -278,6 +281,8 @@ void SimplifyCFGPass::printPipeline(
      << "switch-to-arithmetic;";
   OS << (Options.ConvertSwitchToLookupTable ? "" : "no-")
      << "switch-to-lookup;";
+  OS << "switch-to-select-inst-threshold="
+     << Options.SwitchToSelectInstThreshold << ';';
   OS << (Options.NeedCanonicalLoop ? "" : "no-") << "keep-loops;";
   OS << (Options.HoistCommonInsts ? "" : "no-") << "hoist-common-insts;";
   OS << (Options.HoistLoadsStoresWithCondFaulting ? "" : "no-")
@@ -294,6 +299,9 @@ PreservedAnalyses SimplifyCFGPass::run(Function &F,
                                        FunctionAnalysisManager &AM) {
   auto &TTI = AM.getResult<TargetIRAnalysis>(F);
   Options.AC = &AM.getResult<AssumptionAnalysis>(F);
+  Options.UI = nullptr;
+  if (TTI.hasBranchDivergence(&F))
+    Options.UI = &AM.getResult<UniformityInfoAnalysis>(F);
   if (!simplifyFunctionCFG(F, TTI, Options))
     return PreservedAnalyses::all();
   // If we removed some blocks, update block numbers to keep dense numbering.
@@ -320,11 +328,16 @@ struct CFGSimplifyPass : public FunctionPass {
 
     Options.AC = &getAnalysis<AssumptionCacheTracker>().getAssumptionCache(F);
     auto &TTI = getAnalysis<TargetTransformInfoWrapperPass>().getTTI(F);
+    Options.UI = nullptr;
+    if (TTI.hasBranchDivergence(&F))
+      Options.UI =
+          &getAnalysis<UniformityInfoWrapperPass>().getUniformityInfo();
     return simplifyFunctionCFG(F, TTI, Options);
   }
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.addRequired<AssumptionCacheTracker>();
     AU.addRequired<TargetTransformInfoWrapperPass>();
+    AU.addRequired<UniformityInfoWrapperPass>();
     AU.addPreserved<GlobalsAAWrapperPass>();
   }
 };
@@ -335,6 +348,7 @@ INITIALIZE_PASS_BEGIN(CFGSimplifyPass, "simplifycfg", "Simplify the CFG", false,
                       false)
 INITIALIZE_PASS_DEPENDENCY(TargetTransformInfoWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(AssumptionCacheTracker)
+INITIALIZE_PASS_DEPENDENCY(UniformityInfoWrapperPass)
 INITIALIZE_PASS_END(CFGSimplifyPass, "simplifycfg", "Simplify the CFG", false,
                     false)
 
