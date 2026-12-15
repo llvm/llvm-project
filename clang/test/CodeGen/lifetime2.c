@@ -126,6 +126,32 @@ l1:
   return;
 }
 
+// FIXME: Jumping out of the block via the asm goto indirect edge goes directly
+// to %l1 and skips @llvm.lifetime.end.p0 in %asm.fallthrough. The indirect
+// edge should be split so that it branches through the cleanup block before
+// reaching %l1.
+// CHECK-LABEL: @asm_goto_exits_scope
+// O2-NEXT: entry:
+// O2-NEXT:   %x = alloca i8, align 1
+// O2-NEXT:   call void @llvm.lifetime.start.p0(ptr %x)
+// O2-NEXT:   %call = call {{.*}}i32 @bar(ptr {{.*}}%x, i32 {{.*}}1)
+// O2-NEXT:   callbr void asm sideeffect "", "!i{{.*}}"() #{{[0-9]+}}
+// O2-NEXT:           to label %asm.fallthrough [label %l1], !srcloc !{{[0-9]+}}
+// O2:      asm.fallthrough:
+// O2-NEXT:   call void @llvm.lifetime.end.p0(ptr %x)
+// O2-NEXT:   br label %l1
+// O2:      l1:
+// O2-NEXT:   ret void
+void asm_goto_exits_scope(void) {
+  {
+    char x;
+    bar(&x, 1);
+    __asm__ goto("" : : : : l1);
+  }
+l1:
+  return;
+}
+
 extern void foo2(int p);
 
 // O2-LABEL: @jump_backward_over_declaration(
