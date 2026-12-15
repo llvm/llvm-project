@@ -1753,12 +1753,10 @@ bool RISCVLegalizerInfo::legalizeInsertVectorElt(MachineInstr &MI,
   }
   Register Res = SmallerTy ? MRI.createGenericVirtualRegister(VecTy) : Dst;
 
-  // vmv.s.x reads an XLEN-wide scalar and writes element 0. It is only selected
-  // for types that fit in one vector register, so for a register group it is
-  // done on the low LMUL=1 part.
+  // vmv.s.x writes element 0. It is only selected for types that fit in one
+  // vector register, so for a register group it is done on the low LMUL=1
+  // part. Narrow scalars are any extended to XLen in RegBankSelect.
   Register Elt = IVE.getElementReg();
-  if (MRI.getType(Elt).getSizeInBits() < STI.getXLen())
-    Elt = MIB.buildAnyExt(XLenTy, Elt).getReg(0);
   LLT LMUL1Ty = getLMUL1Ty(VecTy);
   bool IsLMUL1 =
       !TypeSize::isKnownGT(VecTy.getSizeInBits(), LMUL1Ty.getSizeInBits());
