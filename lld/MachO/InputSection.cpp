@@ -65,12 +65,13 @@ void lld::macho::addInputSection(InputSection *inputSection) {
     case ConcatInputRouting::InitOffsets:
       in.initOffsets->addInput(isec);
       return;
-    case ConcatInputRouting::ConcatOutput:
+    case ConcatInputRouting::ConcatOutput: {
       isec->outSecOff = inputSectionsOrder++;
       auto *osec = ConcatOutputSection::getOrCreateForInput(isec);
       isec->parent = osec;
       inputSections.push_back(isec);
       break;
+    }
     }
   } else if (auto *isec = dyn_cast<CStringInputSection>(inputSection)) {
     bool useSectionName = config->separateCstringLiteralSections ||

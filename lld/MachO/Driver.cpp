@@ -1629,12 +1629,11 @@ static void gatherChunk(ArrayRef<InputFile *> files, GatherChunk &chunk) {
 static void gatherInputSections() {
   TimeTraceScope timeScope("Gathering input sections");
   ArrayRef<InputFile *> files = inputFiles.getArrayRef();
-  if (files.empty())
-    return;
 
+  // Over-partition (2x thread count) to load-balance uneven input file sizes
+  // while keeping per-chunk merge overhead small.
   size_t numChunks = std::min<size_t>(
-      files.size(),
-      std::max<size_t>(1, parallel::strategy.compute_thread_count() * 2));
+      files.size(), parallel::strategy.compute_thread_count() * 2);
   std::vector<GatherChunk> chunks(numChunks);
   parallelFor(0, numChunks, [&](size_t c) {
     size_t begin = files.size() * c / numChunks;
