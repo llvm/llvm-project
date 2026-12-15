@@ -305,8 +305,7 @@ body:             |
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $x10
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr = COPY $x11
     ; CHECK-NEXT: [[PABDSUMU_B:%[0-9]+]]:gpr = PABDSUMU_B [[COPY]], [[COPY1]]
-    ; CHECK-NEXT: [[ADDIW:%[0-9]+]]:gpr = ADDIW [[PABDSUMU_B]], 0
-    ; CHECK-NEXT: $x10 = COPY [[ADDIW]]
+    ; CHECK-NEXT: $x10 = COPY [[PABDSUMU_B]]
     ; CHECK-NEXT: PseudoRET
     %0:gpr = COPY $x10
     %1:gpr = COPY $x11
