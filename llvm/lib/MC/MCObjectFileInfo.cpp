@@ -583,7 +583,7 @@ void MCObjectFileInfo::initGOFFMCObjectFileInfo(const Triple &T) {
       GOFF::SDAttr{GOFF::ESD_TA_Rent, GOFF::ESD_BSC_Section});
 
   MCSectionGOFF *ADAEDSection = Ctx->getGOFFSection(
-      SectionKind::getMetadata(), Is64Bit ? GOFF::CLASS_WSA : GOFF::CLASS_WSA32,
+      SectionKind::getMetadata(), GOFF::getWSAClass(Is64Bit),
       GOFF::EDAttr{false, false, Rmode, GOFF::ESD_NS_Parts,
                    GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Merge,
                    GOFF::ESD_LB_Deferred, GOFF::ESD_RQ_1, 0},
@@ -596,7 +596,7 @@ void MCObjectFileInfo::initGOFFMCObjectFileInfo(const Triple &T) {
       ADAEDSection);
 
   TextSection = Ctx->getGOFFSection(
-      SectionKind::getText(), Is64Bit ? GOFF::CLASS_CODE : GOFF::CLASS_CODE32,
+      SectionKind::getText(), GOFF::getCodeClass(Is64Bit),
       GOFF::EDAttr{true, false, Rmode, GOFF::ESD_NS_NormalName,
                    GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Concatenate,
                    GOFF::ESD_LB_Initial, GOFF::ESD_RQ_0, 0},
@@ -604,8 +604,7 @@ void MCObjectFileInfo::initGOFFMCObjectFileInfo(const Triple &T) {
   TextSection->setAlignment(Align(8)); // Doubleword
 
   MCSectionGOFF *PPA2ListEDSection = Ctx->getGOFFSection(
-      SectionKind::getMetadata(),
-      Is64Bit ? GOFF::CLASS_PPA2 : GOFF::CLASS_PPA2_32,
+      SectionKind::getMetadata(), GOFF::getPPA2Class(Is64Bit),
       GOFF::EDAttr{true, false, Rmode, GOFF::ESD_NS_Parts,
                    GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Merge,
                    GOFF::ESD_LB_Initial, GOFF::ESD_RQ_0, 0},

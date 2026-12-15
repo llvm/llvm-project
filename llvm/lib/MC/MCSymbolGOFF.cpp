@@ -24,7 +24,7 @@ MCSectionGOFF *MCSymbolGOFF::getSectionForCommonSymbol(MCContext &Ctx,
       GOFF::SDAttr{GOFF::ESD_TA_Unspecified, GOFF::ESD_BSC_Unspecified});
 
   MCSectionGOFF *ED = Ctx.getGOFFSection(
-      SectionKind::getMetadata(), Is64Bit ? GOFF::CLASS_WSA : GOFF::CLASS_WSA32,
+      SectionKind::getMetadata(), GOFF::getWSAClass(Is64Bit),
       GOFF::EDAttr{false, false, Rmode, GOFF::ESD_NS_Parts,
                    GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Merge,
                    GOFF::ESD_LB_Deferred, GOFF::ESD_RQ_0, 0},
