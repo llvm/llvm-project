@@ -175,8 +175,11 @@ public:
 /// bitcast of the other.
 class MergeFunctions {
 public:
-  MergeFunctions(const IPOOptions &Opts, FunctionAnalysisManager &FAM)
-      : Opts(Opts), FnTree(FunctionNodeCmp(&GlobalNumbers)), FAM(FAM) {}
+  MergeFunctions(const IPOOptions &Opts, FunctionAnalysisManager &FAM,
+                 bool CompareNoMergeDebugLocs)
+      : Opts(Opts), CompareNoMergeDebugLocs(CompareNoMergeDebugLocs),
+        FnTree(FunctionNodeCmp(&GlobalNumbers, CompareNoMergeDebugLocs)),
+        FAM(FAM) {}
 
   template <typename FuncContainer> bool run(FuncContainer &Functions);
   DenseMap<Function *, Function *> runOnFunctions(ArrayRef<Function *> Funcs);
@@ -185,20 +188,24 @@ public:
 
 private:
   const IPOOptions &Opts;
+  const bool CompareNoMergeDebugLocs;
 
   // The function comparison operator is provided here so that FunctionNodes do
   // not need to become larger with another pointer.
   class FunctionNodeCmp {
     GlobalNumberState* GlobalNumbers;
+    bool CompareNoMergeDebugLocs;
 
   public:
-    FunctionNodeCmp(GlobalNumberState* GN) : GlobalNumbers(GN) {}
+    FunctionNodeCmp(GlobalNumberState *GN, bool CompareNoMergeDebugLocs)
+        : GlobalNumbers(GN), CompareNoMergeDebugLocs(CompareNoMergeDebugLocs) {}
 
     bool operator()(const FunctionNode &LHS, const FunctionNode &RHS) const {
       // Order first by hashes, then full function comparison.
       if (LHS.getHash() != RHS.getHash())
         return LHS.getHash() < RHS.getHash();
-      FunctionComparator FCmp(LHS.getFunc(), RHS.getFunc(), GlobalNumbers);
+      FunctionComparator FCmp(LHS.getFunc(), RHS.getFunc(), GlobalNumbers,
+                              CompareNoMergeDebugLocs);
       return FCmp.compare() < 0;
     }
   };
@@ -299,23 +306,39 @@ private:
 };
 } // end anonymous namespace
 
-PreservedAnalyses MergeFunctionsPass::run(Module &M,
-                                          ModuleAnalysisManager &AM) {
-  if (!MergeFunctionsPass::runOnModule(M, AM))
-    return PreservedAnalyses::all();
-  return PreservedAnalyses::none();
-}
-
 SmallPtrSet<GlobalValue *, 4> &MergeFunctions::getUsed() { return Used; }
 
-bool MergeFunctionsPass::runOnModule(Module &M, ModuleAnalysisManager &AM) {
+static bool runOnModuleImpl(Module &M, ModuleAnalysisManager &AM,
+                            bool CompareNoMergeDebugLocs) {
   auto &FAM = AM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
-  MergeFunctions MF(getIPOOptions(M), FAM);
+  const IPOOptions &Opts = getIPOOptions(M);
+  MergeFunctions MF(Opts, FAM,
+                    CompareNoMergeDebugLocs ||
+                        Opts.mergefunc_compare_nomerge_debug_locs);
   SmallVector<GlobalValue *, 4> UsedV;
   collectUsedGlobalVariables(M, UsedV, /*CompilerUsed=*/false);
   collectUsedGlobalVariables(M, UsedV, /*CompilerUsed=*/true);
   MF.getUsed().insert_range(UsedV);
   return MF.run(M);
+}
+
+PreservedAnalyses MergeFunctionsPass::run(Module &M,
+                                          ModuleAnalysisManager &AM) {
+  if (!runOnModuleImpl(M, AM, CompareNoMergeDebugLocs))
+    return PreservedAnalyses::all();
+  return PreservedAnalyses::none();
+}
+
+void MergeFunctionsPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<detail::PassInfoMixin<MergeFunctionsPass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (CompareNoMergeDebugLocs)
+    OS << "<compare-nomerge-debug-locs>";
+}
+
+bool MergeFunctionsPass::runOnModule(Module &M, ModuleAnalysisManager &AM) {
+  return runOnModuleImpl(M, AM, /*CompareNoMergeDebugLocs=*/false);
 }
 
 DenseMap<Function *, Function *>
@@ -326,7 +349,8 @@ MergeFunctionsPass::runOnFunctions(ArrayRef<Function *> Funcs,
 
   Module &M = *Funcs.front()->getParent();
   auto &FAM = AM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
-  MergeFunctions MF(getIPOOptions(M), FAM);
+  const IPOOptions &Opts = getIPOOptions(M);
+  MergeFunctions MF(Opts, FAM, Opts.mergefunc_compare_nomerge_debug_locs);
   return MF.runOnFunctions(Funcs);
 }
 
@@ -347,8 +371,12 @@ bool MergeFunctions::doFunctionalCheck(std::vector<WeakTrackingVH> &Worklist) {
            ++J, ++j) {
         Function *F1 = cast<Function>(*I);
         Function *F2 = cast<Function>(*J);
-        int Res1 = FunctionComparator(F1, F2, &GlobalNumbers).compare();
-        int Res2 = FunctionComparator(F2, F1, &GlobalNumbers).compare();
+        int Res1 =
+            FunctionComparator(F1, F2, &GlobalNumbers, CompareNoMergeDebugLocs)
+                .compare();
+        int Res2 =
+            FunctionComparator(F2, F1, &GlobalNumbers, CompareNoMergeDebugLocs)
+                .compare();
 
         // If F1 <= F2, then F2 >= F1, otherwise report failure.
         if (Res1 != -Res2) {
@@ -368,8 +396,12 @@ bool MergeFunctions::doFunctionalCheck(std::vector<WeakTrackingVH> &Worklist) {
             continue;
 
           Function *F3 = cast<Function>(*K);
-          int Res3 = FunctionComparator(F1, F3, &GlobalNumbers).compare();
-          int Res4 = FunctionComparator(F2, F3, &GlobalNumbers).compare();
+          int Res3 = FunctionComparator(F1, F3, &GlobalNumbers,
+                                        CompareNoMergeDebugLocs)
+                         .compare();
+          int Res4 = FunctionComparator(F2, F3, &GlobalNumbers,
+                                        CompareNoMergeDebugLocs)
+                         .compare();
 
           bool Transitive = true;
 
@@ -403,12 +435,22 @@ bool MergeFunctions::doFunctionalCheck(std::vector<WeakTrackingVH> &Worklist) {
 }
 #endif
 
-/// Check whether \p F has an intrinsic which references
-/// distinct metadata as an operand. The most common
-/// instance of this would be CFI checks for function-local types.
-static bool hasDistinctMetadataIntrinsic(const Function &F) {
+/// Check whether \p F has an instruction that must not be merged: a call
+/// marked `nomerge`, or an intrinsic which references distinct metadata as an
+/// operand, most commonly a CFI check for a function-local type. With
+/// \p CompareNoMergeDebugLocs, a `nomerge` call is mergeable unless it lacks a
+/// location in a function with debug info, where its line comes from the
+/// preceding instruction.
+static bool hasUnmergeableInstruction(const Function &F,
+                                      bool CompareNoMergeDebugLocs) {
   for (const BasicBlock &BB : F) {
     for (const Instruction &I : BB) {
+      const auto *CB = dyn_cast<CallBase>(&I);
+      if (CB && CB->cannotMerge() &&
+          (!CompareNoMergeDebugLocs ||
+           (!CB->getDebugLoc() && F.getSubprogram())))
+        return true;
+
       if (!isa<IntrinsicInst>(&I))
         continue;
 
@@ -424,13 +466,13 @@ static bool hasDistinctMetadataIntrinsic(const Function &F) {
 }
 
 /// Check whether \p F is eligible for function merging.
-static bool isEligibleForMerging(Function &F) {
+static bool isEligibleForMerging(Function &F, bool CompareNoMergeDebugLocs) {
   // Oracle functions of llvm.speculative.load may only be referenced by
   // llvm.speculative.load, so they can neither become thunks nor be called.
   return !F.isDeclaration() && !F.hasAvailableExternallyLinkage() &&
          !F.hasFnAttribute(Attribute::NoIPA) &&
          !F.hasFnAttribute("oracle-function") &&
-         !hasDistinctMetadataIntrinsic(F);
+         !hasUnmergeableInstruction(F, CompareNoMergeDebugLocs);
 }
 
 inline Function *asPtr(Function *Fn) { return Fn; }
@@ -444,7 +486,7 @@ template <typename FuncContainer> bool MergeFunctions::run(FuncContainer &M) {
   std::vector<std::pair<stable_hash, Function *>> HashedFuncs;
   for (auto &Func : M) {
     Function *FuncPtr = asPtr(Func);
-    if (isEligibleForMerging(*FuncPtr)) {
+    if (isEligibleForMerging(*FuncPtr, CompareNoMergeDebugLocs)) {
       HashedFuncs.push_back({StructuralHash(*FuncPtr), FuncPtr});
     }
   }
@@ -1212,7 +1254,8 @@ void MergeFunctions::mergeTwoFunctions(Function *F, Function *G) {
 void MergeFunctions::replaceFunctionInTree(const FunctionNode &FN,
                                            Function *G) {
   Function *F = FN.getFunc();
-  assert(FunctionComparator(F, G, &GlobalNumbers).compare() == 0 &&
+  assert(FunctionComparator(F, G, &GlobalNumbers, CompareNoMergeDebugLocs)
+                 .compare() == 0 &&
          "The two functions must be equal");
 
   auto I = FNodesInTree.find(F);

@@ -159,3 +159,6 @@
 
 ; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='function(loop(loop-unroll-full,loop-unroll-full<>,loop-unroll-full<O3;only-when-forced;forget-scev>,loop-unroll-full<prepare-for-lto>,loop-unroll-full<no-only-when-forced;no-forget-scev;no-prepare-for-lto;O1>))' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-50
 ; CHECK-50: function(loop(loop-unroll-full<O2>,loop-unroll-full<O2>,loop-unroll-full<only-when-forced;forget-scev;O3>,loop-unroll-full<prepare-for-lto;O2>,loop-unroll-full<O1>))
+
+; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='mergefunc,mergefunc<compare-nomerge-debug-locs>' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-51
+; CHECK-51: mergefunc,mergefunc<compare-nomerge-debug-locs>

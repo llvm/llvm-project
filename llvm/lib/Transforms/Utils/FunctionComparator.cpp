@@ -22,6 +22,7 @@
 #include "llvm/IR/Constant.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DataLayout.h"
+#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/GlobalValue.h"
@@ -280,6 +281,51 @@ int FunctionComparator::cmpOperandBundlesSchema(const CallBase &LCS,
   }
 
   return 0;
+}
+
+int FunctionComparator::cmpDIFiles(const DIFile *L, const DIFile *R) const {
+  if (L == R)
+    return 0;
+  if (!L)
+    return -1;
+  if (!R)
+    return 1;
+  if (int Res = cmpMem(L->getFilename(), R->getFilename()))
+    return Res;
+  return cmpMem(L->getDirectory(), R->getDirectory());
+}
+
+/// Compare what \p L and \p R symbolize to: the file, line, and column at
+/// each inlining depth, and the inlined subprograms. FnL's and FnR's own
+/// subprograms compare equal.
+int FunctionComparator::cmpDILocations(const DILocation *L,
+                                       const DILocation *R) const {
+  for (; L && R; L = L->getInlinedAt(), R = R->getInlinedAt()) {
+    if (int Res = cmpNumbers(L->getLine(), R->getLine()))
+      return Res;
+    if (int Res = cmpNumbers(L->getColumn(), R->getColumn()))
+      return Res;
+    if (int Res = cmpDIFiles(L->getFile(), R->getFile()))
+      return Res;
+
+    const DISubprogram *SPL = L->getScope()->getSubprogram();
+    const DISubprogram *SPR = R->getScope()->getSubprogram();
+    bool OwnL = SPL == FnL->getSubprogram();
+    bool OwnR = SPR == FnR->getSubprogram();
+    if (int Res = cmpNumbers(OwnL, OwnR))
+      return Res;
+    if (OwnL || SPL == SPR)
+      continue;
+    if (int Res = cmpMem(SPL->getLinkageName(), SPR->getLinkageName()))
+      return Res;
+    if (int Res = cmpMem(SPL->getName(), SPR->getName()))
+      return Res;
+    if (int Res = cmpNumbers(SPL->getLine(), SPR->getLine()))
+      return Res;
+    if (int Res = cmpDIFiles(SPL->getFile(), SPR->getFile()))
+      return Res;
+  }
+  return cmpNumbers(L != nullptr, R != nullptr);
 }
 
 /// Constants comparison:
@@ -736,6 +782,18 @@ int FunctionComparator::cmpOperations(const Instruction *L,
       if (int Res = cmpNumbers(CI->getTailCallKind(),
                                cast<CallInst>(R)->getTailCallKind()))
         return Res;
+    // Key on cannotMerge() itself, so the order stays transitive when it
+    // comes from the callee.
+    if (CompareNoMergeDebugLocs) {
+      bool NoMergeL = CBL->cannotMerge();
+      if (int Res = cmpNumbers(NoMergeL, CBR->cannotMerge()))
+        return Res;
+      if (NoMergeL) {
+        if (int Res = cmpDILocations(CBL->getDebugLoc().get(),
+                                     CBR->getDebugLoc().get()))
+          return Res;
+      }
+    }
     return cmpMDNode(L->getMetadata(LLVMContext::MD_range),
                      R->getMetadata(LLVMContext::MD_range));
   }

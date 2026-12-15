@@ -91,6 +91,10 @@ public:
   /// Tuning option to enable/disable function merging.
   std::optional<bool> MergeFunctions;
 
+  /// Tuning option to merge functions containing `nomerge` calls whose debug
+  /// locations match. This lets debug info affect code generation.
+  bool MergeFunctionsCompareNoMergeDebugLocs = false;
+
   /// Tuning option to override the default inliner threshold.
   int InlinerThreshold = -1;
 
