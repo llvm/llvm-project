@@ -2589,6 +2589,57 @@ chunk of source data is copied to the destination.
 
 For more information, refer [PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-cp-async-bulk).
 
+#### '`llvm.nvvm.cp.async.bulk.shared.cta.to.global.relaxed`'
+
+##### Syntax:
+
+```llvm
+declare void @llvm.nvvm.cp.async.bulk.shared.cta.to.global.relaxed(ptr addrspace(1) %dst, ptr addrspace(3) %src, i32 %size, i64 %ch, i1 %flag_ch, i32 %flag_scope)
+declare void @llvm.nvvm.cp.async.bulk.shared.cta.to.global.bytemask.relaxed(ptr addrspace(1) %dst, ptr addrspace(3) %src, i32 %size, i64 %ch, i1 %flag_ch, i16 %mask, i32 %flag_scope)
+```
+
+##### Overview:
+
+The '`@llvm.nvvm.cp.async.bulk.shared.cta.to.global.relaxed`' intrinsic
+corresponds to the
+`cp.async.bulk.relaxed.<scope>.global.shared::cta.bulk_group{.L2::cache_hint}{.cp_mask}.b128`
+family of PTX instructions. These instructions initiate an asynchronous copy of
+bulk data from shared::cta to global memory, like the weak variant above.
+Unlike the weak variant, the copy accesses memory with naturally-aligned strong
+memory operations with element-wise atomic size specified by the `.b128` type
+(implicit) and thread scope specified by `%flag_scope`; this does not make the
+whole transfer atomic, nor is the copy complete when the instruction is
+issued. The `.relaxed` variants require PTX ISA 9.3 or later and `sm_90a`,
+`sm_100f`, or `sm_110f` or later in the same family; the `.cp_mask` modifier of
+the `.bytemask` variant additionally requires `sm_100` or higher.
+
+- The trailing `%flag_ch` and `%flag_scope` arguments control the cache-hint
+  modifier and the scope of the relaxed memory ordering semantics. They must be
+  compile-time constants.
+- The argument denoted by `i1 %flag_ch`, when set, indicates a valid cache_hint
+  (`i64 %ch`) and generates the `.L2::cache_hint` variant of the PTX
+  instruction. `%ch` is used only when the hint is enabled; the cache policy is
+  a performance hint and not a memory-ordering control.
+- The `i32 %flag_scope` argument takes values within the range \[0, 4) and selects
+  the `.scope` qualifier of the PTX instruction:
+
+| Value | `flag_scope` |
+|-------|--------------|
+|   0   | `.cta`       |
+|   1   | `.cluster`   |
+|   2   | `.gpu`       |
+|   3   | `.sys`       |
+
+- For the `.bytemask.relaxed` variant, the 16-bit wide `%mask` operand is a
+  runtime value; each bit controls whether the corresponding byte within each
+  16-byte wide chunk of source data is copied to the destination.
+- The 32-bit operand `%size` specifies the amount of memory to be copied
+  (in bytes) and it must be a multiple of 16. Both `%dst` and `%src` must be
+  16-byte aligned and neither range may overflow its state space. These are PTX
+  preconditions, not checks performed by the IR verifier.
+
+For more information, refer [PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-cp-async-bulk).
+
 #### '`llvm.nvvm.cp.async.bulk.shared.cta.to.cluster`'
 
 ##### Syntax:

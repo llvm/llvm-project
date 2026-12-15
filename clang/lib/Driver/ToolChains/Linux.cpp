@@ -182,7 +182,7 @@ static StringRef getOSLibDir(const llvm::Triple &Triple, const ArgList &Args) {
     // lib32 directory has a special meaning on MIPS targets.
     // It contains N32 ABI binaries. Use this folder if produce
     // code for N32 ABI only.
-    if (tools::mips::hasMipsAbiArg(Args, "n32"))
+    if (Triple.isABIN32() || tools::mips::hasMipsAbiArg(Args, "n32"))
       return "lib32";
     return Triple.isArch32Bit() ? "lib" : "lib64";
   }
@@ -902,6 +902,11 @@ void Linux::AddCudaIncludeArgs(const ArgList &DriverArgs,
 void Linux::AddHIPIncludeArgs(const ArgList &DriverArgs,
                               ArgStringList &CC1Args) const {
   RocmInstallation->AddHIPIncludeArgs(DriverArgs, CC1Args);
+}
+
+void Linux::AddHIPIncludeArgsLate(const ArgList &DriverArgs,
+                                  ArgStringList &CC1Args) const {
+  RocmInstallation->AddHIPIncludeArgsLate(DriverArgs, CC1Args);
 }
 
 void Linux::addOffloadRTLibs(unsigned ActiveKinds, const ArgList &Args,
