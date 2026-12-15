@@ -1541,8 +1541,8 @@ define <2 x i8> @vector_to_vector_cast(<16 x i1> %arg) nounwind {
 define <32 x i1> @bitmask_v32i8_split(<32 x i8> %a, <32 x i8> %b) {
 ; CHECK-LABEL: bitmask_v32i8_split:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    adrp x9, .LCPI21_0
 ; CHECK-NEXT:    cmeq v1.16b, v1.16b, v3.16b
+; CHECK-NEXT:    adrp x9, .LCPI21_0
 ; CHECK-NEXT:    cmeq v0.16b, v0.16b, v2.16b
 ; CHECK-NEXT:    ldr q2, [x9, :lo12:.LCPI21_0]
 ; CHECK-NEXT:    and v1.16b, v1.16b, v2.16b
@@ -1627,17 +1627,17 @@ define void @example.safeAdd(ptr %0, ptr %1, ptr %2) {
 ; CHECK-BE:       // %bb.0: // %Entry
 ; CHECK-BE-NEXT:    add x8, x1, #16
 ; CHECK-BE-NEXT:    ld1 { v3.16b }, [x1]
-; CHECK-BE-NEXT:    ld1 { v0.16b }, [x2]
+; CHECK-BE-NEXT:    ld1 { v1.16b }, [x2]
 ; CHECK-BE-NEXT:    ld1 { v2.16b }, [x8]
 ; CHECK-BE-NEXT:    add x8, x2, #16
-; CHECK-BE-NEXT:    ld1 { v1.16b }, [x8]
+; CHECK-BE-NEXT:    ld1 { v0.16b }, [x8]
 ; CHECK-BE-NEXT:    adrp x8, .LCPI22_0
 ; CHECK-BE-NEXT:    add x8, x8, :lo12:.LCPI22_0
-; CHECK-BE-NEXT:    add v0.16b, v3.16b, v0.16b
+; CHECK-BE-NEXT:    add v1.16b, v3.16b, v1.16b
 ; CHECK-BE-NEXT:    ld1 { v4.16b }, [x8]
-; CHECK-BE-NEXT:    add v1.16b, v2.16b, v1.16b
-; CHECK-BE-NEXT:    cmhi v3.16b, v3.16b, v0.16b
-; CHECK-BE-NEXT:    cmhi v2.16b, v2.16b, v1.16b
+; CHECK-BE-NEXT:    add v0.16b, v2.16b, v0.16b
+; CHECK-BE-NEXT:    cmhi v3.16b, v3.16b, v1.16b
+; CHECK-BE-NEXT:    cmhi v2.16b, v2.16b, v0.16b
 ; CHECK-BE-NEXT:    and v3.16b, v3.16b, v4.16b
 ; CHECK-BE-NEXT:    and v2.16b, v2.16b, v4.16b
 ; CHECK-BE-NEXT:    addp v3.16b, v3.16b, v3.16b
@@ -1655,8 +1655,8 @@ define void @example.safeAdd(ptr %0, ptr %1, ptr %2) {
 ; CHECK-BE-NEXT:    b.ne .LBB22_2
 ; CHECK-BE-NEXT:  // %bb.1: // %Else
 ; CHECK-BE-NEXT:    add x8, x0, #16
-; CHECK-BE-NEXT:    st1 { v0.16b }, [x0]
-; CHECK-BE-NEXT:    st1 { v1.16b }, [x8]
+; CHECK-BE-NEXT:    st1 { v1.16b }, [x0]
+; CHECK-BE-NEXT:    st1 { v0.16b }, [x8]
 ; CHECK-BE-NEXT:    ret
 ; CHECK-BE-NEXT:  .LBB22_2: // %Then
 ; CHECK-BE-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill

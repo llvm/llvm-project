@@ -42,7 +42,7 @@ _LIBCPP_PUSH_MACROS
 // ========
 //
 // There are currently 3 different backends:
-// - `default` ("one-liners") backend (`backends/default.h`).
+// - `composition` ("one-liners") backend (`backends/composition.h`).
 //   It only reframes the calls in terms of other more general functions, e.g. `std::generate(std::execution::par, ...)`
 //   is reframed in terms of `std::for_each(std::execution::par, ...)`.
 // - `serial` backend (`backends/serial.h`).
@@ -60,9 +60,9 @@ _LIBCPP_PUSH_MACROS
 // There are 2 backend configurations. Backends are listed in priority order: an algorithm is dispatched to the first
 // backend in the list that implements it.
 // - On platforms with support for threading:
-//   `statpart`, `default`, `serial`.
+//   `statpart`, `composition`, `serial`.
 // - Otherwise, when threading is not available:
-//   `serial`, `default`.
+//   `serial`, `composition`.
 
 #if _LIBCPP_STD_VER >= 17
 
@@ -72,15 +72,16 @@ namespace __pstl {
 template <class... _Backends>
 struct __backend_configuration;
 
-struct __default_backend_tag;
+struct __composition_backend_tag;
 struct __serial_backend_tag;
 struct __statpart_backend_tag;
 
 #  if _LIBCPP_HAS_THREADS
 using __current_configuration _LIBCPP_NODEBUG =
-    __backend_configuration<__statpart_backend_tag, __default_backend_tag, __serial_backend_tag>;
+    __backend_configuration<__statpart_backend_tag, __composition_backend_tag, __serial_backend_tag>;
 #  else // ...New vendors can add parallel backends here...
-using __current_configuration _LIBCPP_NODEBUG = __backend_configuration<__serial_backend_tag, __default_backend_tag>;
+using __current_configuration _LIBCPP_NODEBUG =
+    __backend_configuration<__serial_backend_tag, __composition_backend_tag>;
 #  endif
 
 template <class _Backend, class _ExecutionPolicy>

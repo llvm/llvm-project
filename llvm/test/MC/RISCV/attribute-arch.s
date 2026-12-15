@@ -357,44 +357,44 @@
 .attribute arch, "rv32i_smcntrpmf1p0"
 # CHECK: attribute      5, "rv32i2p1_smcntrpmf1p0"
 
-.attribute arch, "rv32i_smcsps0p20"
-# CHECK: attribute      5, "rv32i2p1_smcsps0p20"
+.attribute arch, "rv32i_smcsps0p21"
+# CHECK: attribute      5, "rv32i2p1_smcsps0p21"
 
-.attribute arch, "rv32i_sscsps0p20"
-# CHECK: attribute      5, "rv32i2p1_smcsps0p20_sscsps0p20"
+.attribute arch, "rv32i_sscsps0p21"
+# CHECK: attribute      5, "rv32i2p1_smcsps0p21_sscsps0p21"
 
 .attribute arch, "rv32i_smepmp1p0"
 # CHECK: attribute      5, "rv32i2p1_smepmp1p0"
 
-.attribute arch, "rv32i_smidctrl0p20"
-# CHECK: attribute      5, "rv32i2p1_smaia1p0_smcsrind1p0_smidctrl0p20"
+.attribute arch, "rv32i_smidctrl0p21"
+# CHECK: attribute      5, "rv32i2p1_smaia1p0_smcsrind1p0_smidctrl0p21"
 
-.attribute arch, "rv32i_ssidctrl0p20"
-# CHECK: attribute      5, "rv32i2p1_ssaia1p0_sscsrind1p0_ssidctrl0p20"
+.attribute arch, "rv32i_ssidctrl0p21"
+# CHECK: attribute      5, "rv32i2p1_ssaia1p0_sscsrind1p0_ssidctrl0p21"
 
-.attribute arch, "rv32i_smijt0p20"
-# CHECK: attribute      5, "rv32i2p1_smijt0p20"
+.attribute arch, "rv32i_smijt0p21"
+# CHECK: attribute      5, "rv32i2p1_smijt0p21"
 
-.attribute arch, "rv32i_ssijt0p20"
-# CHECK: attribute      5, "rv32i2p1_ssijt0p20"
+.attribute arch, "rv32i_ssijt0p21"
+# CHECK: attribute      5, "rv32i2p1_ssijt0p21"
 
-.attribute arch, "rv32i_smehv0p20"
-# CHECK: attribute      5, "rv32i2p1_smehv0p20_smijt0p20"
+.attribute arch, "rv32i_smehv0p21"
+# CHECK: attribute      5, "rv32i2p1_smehv0p21_smijt0p21"
 
-.attribute arch, "rv32i_ssehv0p20"
-# CHECK: attribute      5, "rv32i2p1_ssehv0p20_ssijt0p20"
+.attribute arch, "rv32i_ssehv0p21"
+# CHECK: attribute      5, "rv32i2p1_ssehv0p21_ssijt0p21"
 
-.attribute arch, "rv32i_smip0p20"
-# CHECK: attribute      5, "rv32i2p1_smip0p20"
+.attribute arch, "rv32i_smip0p21"
+# CHECK: attribute      5, "rv32i2p1_smip0p21"
 
-.attribute arch, "rv32i_ssip0p20"
-# CHECK: attribute      5, "rv32i2p1_ssip0p20"
+.attribute arch, "rv32i_ssip0p21"
+# CHECK: attribute      5, "rv32i2p1_ssip0p21"
 
-.attribute arch, "rv32i_smnip0p20"
-# CHECK: attribute      5, "rv32i2p1_smaia1p0_smcsrind1p0_smidctrl0p20_smnip0p20"
+.attribute arch, "rv32i_smnip0p21"
+# CHECK: attribute      5, "rv32i2p1_smaia1p0_smcsrind1p0_smidctrl0p21_smnip0p21"
 
-.attribute arch, "rv32i_ssnip0p20"
-# CHECK: attribute      5, "rv32i2p1_ssaia1p0_sscsrind1p0_ssidctrl0p20_ssnip0p20"
+.attribute arch, "rv32i_ssnip0p21"
+# CHECK: attribute      5, "rv32i2p1_ssaia1p0_sscsrind1p0_ssidctrl0p21_ssnip0p21"
 
 .attribute arch, "rv32i_smpmpdeleg1p0"
 # CHECK: attribute      5, "rv32i2p1_smcsrind1p0_smpmpdeleg1p0_sscsrind1p0_sspmp1p0"

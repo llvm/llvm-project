@@ -45,9 +45,6 @@ public:
   };
 
 private:
-  /// Parallel outlined function work for workers to execute.
-  llvm::SmallVector<llvm::Function *, 16> Work;
-
   struct EntryFunctionState {
     SourceLocation Loc;
   };
@@ -329,6 +326,7 @@ public:
 
   /// Emits call of the outlined function with the provided arguments,
   /// translating these arguments to correct target-specific arguments.
+  using CGOpenMPRuntime::emitOutlinedFunctionCall;
   void
   emitOutlinedFunctionCall(CodeGenFunction &CGF, SourceLocation Loc,
                            llvm::FunctionCallee OutlinedFn,

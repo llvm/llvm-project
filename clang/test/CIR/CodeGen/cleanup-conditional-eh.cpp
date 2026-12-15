@@ -1022,7 +1022,7 @@ void new_expr(bool b) { use_new(new Foo(b ? h(Obj{'x'}) : 0), g()); }
 // CIR-NEXT:    } cleanup eh {
 // CIR-NEXT:      %[[IS_ACTIVE:.*]] = cir.load {{.*}} %[[ACTIVE]] : !cir.ptr<!cir.bool>, !cir.bool
 // CIR-NEXT:      cir.if %[[IS_ACTIVE]] {
-// CIR-NEXT:        cir.call @_ZdlPvm(%[[PTR]], %{{.*}})
+// CIR-NEXT:        cir.call @_ZdlPvm(%[[PTR]], %{{.*}}) nothrow {builtin} : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 
 // LLVM-LABEL: define {{.*}} void @_Z8new_exprb(
 // LLVM:         invoke void @_ZN3ObjC1Ec(ptr {{.*}} %[[TMP:.*]], i8 {{.*}} 120)
