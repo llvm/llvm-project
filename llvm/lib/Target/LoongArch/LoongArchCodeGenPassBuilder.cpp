@@ -130,7 +130,7 @@ void LoongArchCodeGenPassBuilder::addMachineLateOptimization(
 }
 
 void LoongArchCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
-  if (getOptLevel() != CodeGenOptLevel::None)
+  if (getOptLevel() >= CodeGenOptLevel::Default)
     addMachineFunctionPass(LoongArchPostRAFoldLoadOffsetPass(), PMW);
   addMachineFunctionPass(BranchRelaxationPass(), PMW);
 }
