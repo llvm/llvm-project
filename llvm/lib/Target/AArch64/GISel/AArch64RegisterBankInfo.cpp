@@ -15,6 +15,7 @@
 #include "AArch64ExpandImm.h"
 #include "AArch64RegisterInfo.h"
 #include "AArch64Subtarget.h"
+#include "GISel/AArch64GlobalISelUtils.h"
 #include "MCTargetDesc/AArch64MCTargetDesc.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/STLExtras.h"
@@ -639,7 +640,8 @@ bool AArch64RegisterBankInfo::hasFPConstraints(const MachineInstr &MI,
                                                const AArch64RegisterInfo &TRI,
                                                unsigned Depth) const {
   unsigned Op = MI.getOpcode();
-  if (Op == TargetOpcode::G_INTRINSIC && isFPIntrinsic(MRI, MI))
+  if (Op == TargetOpcode::G_INTRINSIC &&
+      AArch64GISelUtils::isFPIntrinsic(MRI, MI))
     return true;
 
   // Do we have an explicit floating point instruction?
