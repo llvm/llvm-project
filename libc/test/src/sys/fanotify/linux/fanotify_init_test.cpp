@@ -52,7 +52,10 @@ TEST_F(LlvmLibcFanotifyInitTest, Basic) {
 }
 
 TEST_F(LlvmLibcFanotifyInitTest, InvalidEventFlags) {
+  // Restricted sandboxes (e.g. seccomp), older kernels without CAP_SYS_ADMIN,
+  // and QEMU user-mode emulation may reject fanotify_init before validating
+  // event_f_flags.
   ASSERT_THAT(LIBC_NAMESPACE::fanotify_init(FAN_CLASS_NOTIF | FAN_REPORT_FID,
                                             O_ACCMODE),
-              Fails(EINVAL));
+              Fails(any_of(EINVAL, EPERM, ENOSYS)));
 }
