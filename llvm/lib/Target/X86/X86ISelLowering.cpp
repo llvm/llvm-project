@@ -8734,6 +8734,38 @@ static int getUnderlyingExtractedFromVec(SDValue &ExtractedFromVec,
   return Idx;
 }
 
+/// Returns true if element \p Idx of vector \p V is known to be UNDEF/POISON.
+static bool isUndefVectorElt(SDValue V, unsigned Idx, unsigned Depth = 0) {
+  if (V.isUndef())
+    return true;
+  if (Depth >= SelectionDAG::MaxRecursionDepth)
+    return false;
+  switch (V.getOpcode()) {
+  case ISD::SCALAR_TO_VECTOR:
+    return Idx != 0;
+  case ISD::INSERT_VECTOR_ELT: {
+    auto *InsIdx = dyn_cast<ConstantSDNode>(V.getOperand(2));
+    if (!InsIdx)
+      return false;
+    if (InsIdx->getAPIntValue() == Idx)
+      return V.getOperand(1).isUndef();
+    return isUndefVectorElt(V.getOperand(0), Idx, Depth + 1);
+  }
+  case ISD::BITCAST: {
+    // An element of a bitcast from wider elements is a part of one of them.
+    EVT SrcVT = V.getOperand(0).getValueType();
+    unsigned NumElts = V.getValueType().getVectorNumElements();
+    if (!SrcVT.isFixedLengthVector() ||
+        NumElts % SrcVT.getVectorNumElements() != 0)
+      return false;
+    unsigned Scale = NumElts / SrcVT.getVectorNumElements();
+    return isUndefVectorElt(V.getOperand(0), Idx / Scale, Depth + 1);
+  }
+  default:
+    return false;
+  }
+}
+
 static SDValue buildFromShuffleMostly(SDValue Op, const SDLoc &DL,
                                       SelectionDAG &DAG) {
   MVT VT = Op.getSimpleValueType();
@@ -8771,6 +8803,10 @@ static SDValue buildFromShuffleMostly(SDValue Op, const SDLoc &DL,
     if (!isa<ConstantSDNode>(ExtIdx))
       return SDValue();
     int Idx = getUnderlyingExtractedFromVec(ExtractedFromVec, ExtIdx);
+
+    // An UNDEF/POISON element needs neither a shuffle source nor an insert.
+    if (Idx >= 0 && isUndefVectorElt(ExtractedFromVec, Idx))
+      continue;
 
     // Quit if extracted from vector of different type.
     if (ExtractedFromVec.getValueType() != VT)
@@ -9932,7 +9968,12 @@ X86TargetLowering::LowerBUILD_VECTOR(SDValue Op, SelectionDAG &DAG) const {
     return SDValue();
   }
 
-  // If element VT is < 32 bits, convert it to inserts into a zero vector.
+  // If element VT is < 32 bits, convert it to a shuffle with few inserts or to
+  // inserts into a zero vector.
+  if ((EVTBits == 8 && NumElems == 16) || (EltVT == MVT::i16 && NumElems == 8))
+    if (SDValue Sh = buildFromShuffleMostly(Op, dl, DAG))
+      return Sh;
+
   if (EVTBits == 8 && NumElems == 16)
     if (SDValue V = LowerBuildVectorv16i8(Op, dl, NonZeroMask, NumNonZero,
                                           NumZero, DAG, Subtarget))
@@ -22712,6 +22753,9 @@ X86TargetLowering::LowerFP_TO_INT_SAT(SDValue Op, SelectionDAG &DAG) const {
   MVT DstVT = Op.getSimpleValueType();
   MVT TmpVT = DstVT;
   EVT SatVT = cast<VTSDNode>(Op.getOperand(1))->getVT();
+  unsigned SatWidth = SatVT.getScalarSizeInBits();
+  unsigned DstWidth = DstVT.getScalarSizeInBits();
+  unsigned TmpWidth = TmpVT.getScalarSizeInBits();
 
   if (Subtarget.hasAVX10_2() && SrcVT.isVector() &&
       SrcVT.getVectorElementType() == MVT::bf16 && SatVT == MVT::i8) {
@@ -22721,16 +22765,76 @@ X86TargetLowering::LowerFP_TO_INT_SAT(SDValue Op, SelectionDAG &DAG) const {
     return DAG.getNode(ISD::TRUNCATE, dl, DstVT, Res);
   }
 
+  if (!IsSigned && Subtarget.hasAVX512() && SatWidth <= 64) {
+    if (SrcVT == MVT::bf16 || (SrcVT == MVT::f16 && !Subtarget.hasFP16()))
+      return DAG.getNode(Op.getOpcode(), dl, DstVT,
+                         DAG.getNode(ISD::FP_EXTEND, dl, MVT::f32, Src),
+                         Op.getOperand(1));
+  }
+
   // This code is only for floats and doubles. Fall back to generic code for
   // anything else.
   if (!isScalarFPTypeInSSEReg(SrcVT) || isBF16orSoftF16(SrcVT, Subtarget))
     return SDValue();
 
-  unsigned SatWidth = SatVT.getScalarSizeInBits();
-  unsigned DstWidth = DstVT.getScalarSizeInBits();
-  unsigned TmpWidth = TmpVT.getScalarSizeInBits();
   assert(SatWidth <= DstWidth && SatWidth <= TmpWidth &&
          "Expected saturation width smaller than result width");
+
+  // For unsigned saturating conversions with AVX-512, clamp negative numbers
+  // and NaN to +0.0 via non-commutative PSEUDO_FMAX.
+  if (!IsSigned && Subtarget.hasAVX512() && SatWidth <= 64) {
+    SDValue ZeroFP = DAG.getConstantFP(0.0, dl, SrcVT);
+    SDValue Clamped = DAG.getNode(ISD::PSEUDO_FMAX, dl, SrcVT, Src, ZeroFP);
+    MVT VecSrcVT = SrcVT == MVT::f16   ? MVT::v8f16
+                   : SrcVT == MVT::f64 ? MVT::v2f64
+                                       : MVT::v4f32;
+    SDValue VecSrc = DAG.getNode(ISD::SCALAR_TO_VECTOR, dl, VecSrcVT, Clamped);
+
+    // On AVX-512, VCVTT*2USI natively saturates values >= UINT_MAX to UINT_MAX.
+    if (SatWidth == 32 || (SatWidth == 64 && Subtarget.is64Bit())) {
+      MVT SatIntVT = MVT::getIntegerVT(SatWidth);
+      SDValue Cvt = DAG.getNode(X86ISD::CVTTS2UI, dl, SatIntVT, VecSrc);
+      return DAG.getZExtOrTrunc(Cvt, dl, DstVT);
+    }
+
+    // For SatWidth < 32 or 32 < SatWidth < 64, use vector conversion and
+    // saturating truncation (VTRUNCUS) or unsigned min (UMIN) with VLX.
+    if (Subtarget.hasVLX()) {
+      bool IsFP16 = SrcVT == MVT::f16 && Subtarget.hasFP16();
+      bool IsDQI =
+          (SrcVT == MVT::f32 || SrcVT == MVT::f64) && Subtarget.hasDQI();
+      if (IsFP16 || IsDQI) {
+        MVT CvtVT = MVT::Other;
+        bool UseVTruncUS = false;
+        if (IsFP16 && SatWidth <= 16) {
+          CvtVT = MVT::v8i16;
+          UseVTruncUS = SatWidth == 8 && Subtarget.hasBWI();
+        } else if (SatWidth < 32) {
+          CvtVT = MVT::v4i32;
+          UseVTruncUS = IsDQI && (SatWidth == 8 || SatWidth == 16);
+        } else if (SatWidth < 64 && Subtarget.is64Bit()) {
+          CvtVT = MVT::v2i64;
+        }
+
+        if (CvtVT != MVT::Other) {
+          SDValue Val = DAG.getNode(X86ISD::CVTTP2UI, dl, CvtVT, VecSrc);
+          MVT EltVT = CvtVT.getVectorElementType();
+          if (UseVTruncUS) {
+            EltVT = MVT::getIntegerVT(SatWidth);
+            MVT TruncVT = MVT::getVectorVT(EltVT, 128 / SatWidth);
+            Val = DAG.getNode(X86ISD::VTRUNCUS, dl, TruncVT, Val);
+          } else if (SatWidth < EltVT.getSizeInBits()) {
+            APInt MaxVal =
+                APInt::getLowBitsSet(EltVT.getSizeInBits(), SatWidth);
+            Val = DAG.getNode(ISD::UMIN, dl, CvtVT, Val,
+                              DAG.getConstant(MaxVal, dl, CvtVT));
+          }
+          SDValue Res = DAG.getExtractVectorElt(dl, EltVT, Val, 0);
+          return DAG.getZExtOrTrunc(Res, dl, DstVT);
+        }
+      }
+    }
+  }
 
   // Promote result of FP_TO_*INT to at least 32 bits.
   if (TmpWidth < 32) {
@@ -45393,6 +45497,19 @@ bool X86TargetLowering::SimplifyDemandedVectorEltsForTargetNode(
     }
     break;
   }
+  case X86ISD::PINSRB:
+  case X86ISD::PINSRW: {
+    // The inserted element is not taken from the vector operand.
+    unsigned Idx = Op.getConstantOperandVal(2);
+    assert(Idx < DemandedElts.getBitWidth() && "Out of range insertion index");
+    APInt DemandedVecElts = DemandedElts;
+    DemandedVecElts.clearBit(Idx);
+    APInt VecUndef, VecZero;
+    if (SimplifyDemandedVectorElts(Op.getOperand(0), DemandedVecElts, VecUndef,
+                                   VecZero, TLO, Depth + 1))
+      return true;
+    break;
+  }
   case X86ISD::PSADBW: {
     APInt LHSUndef, LHSZero;
     APInt RHSUndef, RHSZero;
@@ -64197,8 +64314,8 @@ static SDValue combineEXTEND_VECTOR_INREG(SDNode *N, SelectionDAG &DAG,
                                  ? ISD::SEXTLOAD
                                  : ISD::ZEXTLOAD;
       EVT MemVT = VT.changeVectorElementType(*DAG.getContext(), SVT);
-      if (TLI.isLoadLegal(VT, MemVT, Ld->getAlign(), Ld->getAddressSpace(), Ext,
-                          false)) {
+      if (TLI.isLoadLegal(VT, MemVT, Ld->getAlign(), Ld->getAddressSpace(),
+                          Ext)) {
         SDValue Load = DAG.getExtLoad(
             Ext, DL, VT, Ld->getChain(), Ld->getBasePtr(), Ld->getPointerInfo(),
             MemVT, Ld->getBaseAlign(), Ld->getMemOperand()->getFlags());

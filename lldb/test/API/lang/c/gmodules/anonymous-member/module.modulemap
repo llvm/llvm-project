@@ -1,0 +1,4 @@
+module AnonMembers {
+  header "anon.h"
+  export *
+}

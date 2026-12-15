@@ -789,15 +789,14 @@ def _usingLLDBServerOnWindows():
     in-process Win32 ``windows`` process plugin.
 
     The choice is controlled by the ``LLDB_USE_LLDB_SERVER`` environment
-    variable: unset/off selects the default in-process plugin, on selects
-    the gdb-remote path through ``lldb-server``.
+    variable: off selects the in-process plugin, on selects the gdb-remote
+    path through ``lldb-server``. Like ProcessWindows, lldb-server is used when
+    the variable is unset.
     """
-    return os.environ.get("LLDB_USE_LLDB_SERVER", "").lower() in (
-        "on",
-        "yes",
-        "1",
-        "true",
-    )
+    use_lldb_server = os.environ.get("LLDB_USE_LLDB_SERVER")
+    if use_lldb_server is None:
+        return True
+    return use_lldb_server.lower() in ("on", "yes", "1", "true")
 
 
 def expectedFailureWindowsAndLLDBServer(bugnumber=None, archs=None):
@@ -1541,6 +1540,12 @@ def is_running_under_asan():
     return None
 
 
+def is_running_under_tsan():
+    if "TSAN_OPTIONS" in os.environ:
+        return "TSAN unsupported"
+    return None
+
+
 def is_running_under_mte():
     if configuration.mte_enabled:
         return "MTE unsupported"
@@ -1596,6 +1601,11 @@ def skipUnlessCompilerSupports(flag):
 def skipIfAsan(func):
     """Skip this test if the environment is set up to run LLDB *itself* under ASAN."""
     return skipTestIfFn(is_running_under_asan)(func)
+
+
+def skipIfTsan(func):
+    """Skip this test if the environment is set up to run LLDB *itself* under TSAN."""
+    return skipTestIfFn(is_running_under_tsan)(func)
 
 
 def skipUnlessAArch64MTELinuxCompiler(func):
@@ -1661,10 +1671,6 @@ def skipIfCurlSupportMissing(func):
 
 def skipIfCursesSupportMissing(func):
     return _get_bool_config_skip_if_decorator("curses")(func)
-
-
-def skipIfXmlSupportMissing(func):
-    return _get_bool_config_skip_if_decorator("xml")(func)
 
 
 def skipIfEditlineSupportMissing(func):
@@ -1779,7 +1785,7 @@ def skipUnlessTargetIsHost(func):
     return skipTestIfFn(check_arch_match)(func)
 
 
-def skipIfNoFortranCompiler(func):
+def requiresFortranCompiler(func):
     """Skip the test case if a Fortran compiler is not available."""
 
     def check_for_fortran_compiler():

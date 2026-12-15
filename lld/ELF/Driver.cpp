@@ -3055,10 +3055,11 @@ static void readSecurityNotes(Ctx &ctx) {
   auto report = [&](ReportPolicy policy) -> ELFSyncStream {
     return {ctx, toDiagLevel(policy)};
   };
-  auto reportUnless = [&](ReportPolicy policy, bool cond) -> ELFSyncStream {
-    if (cond)
-      return {ctx, DiagLevel::None};
-    return {ctx, toDiagLevel(policy)};
+  auto reportMissing = [&](ReportPolicy policy, bool has, ELFFileBase *f,
+                           StringRef option, StringRef property) {
+    if (!has && policy != ReportPolicy::None)
+      report(policy) << f << ": " << option << ": file does not have "
+                     << property << " property";
   };
 
   // We start with a mask with all bits set, unless we have no true object
@@ -3071,41 +3072,27 @@ static void readSecurityNotes(Ctx &ctx) {
   for (ELFFileBase *f : ctx.objectFiles) {
     uint32_t features = f->andFeatures;
 
-    reportUnless(ctx.arg.zBtiReport,
-                 features & GNU_PROPERTY_AARCH64_FEATURE_1_BTI)
-        << f << ": " << ctx.arg.zBtiReportSource
-        << ": file does not have "
-           "GNU_PROPERTY_AARCH64_FEATURE_1_BTI property";
-
-    reportUnless(ctx.arg.zGcsReport,
-                 features & GNU_PROPERTY_AARCH64_FEATURE_1_GCS)
-        << f << ": " << ctx.arg.zGcsReportSource
-        << ": file does not have "
-           "GNU_PROPERTY_AARCH64_FEATURE_1_GCS property";
-
-    reportUnless(ctx.arg.zCetReport, features & GNU_PROPERTY_X86_FEATURE_1_IBT)
-        << f
-        << ": -z cet-report: file does not have "
-           "GNU_PROPERTY_X86_FEATURE_1_IBT property";
-
-    reportUnless(ctx.arg.zCetReport,
-                 features & GNU_PROPERTY_X86_FEATURE_1_SHSTK)
-        << f
-        << ": -z cet-report: file does not have "
-           "GNU_PROPERTY_X86_FEATURE_1_SHSTK property";
+    reportMissing(
+        ctx.arg.zBtiReport, features & GNU_PROPERTY_AARCH64_FEATURE_1_BTI, f,
+        ctx.arg.zBtiReportSource, "GNU_PROPERTY_AARCH64_FEATURE_1_BTI");
+    reportMissing(
+        ctx.arg.zGcsReport, features & GNU_PROPERTY_AARCH64_FEATURE_1_GCS, f,
+        ctx.arg.zGcsReportSource, "GNU_PROPERTY_AARCH64_FEATURE_1_GCS");
+    reportMissing(ctx.arg.zCetReport, features & GNU_PROPERTY_X86_FEATURE_1_IBT,
+                  f, "-z cet-report", "GNU_PROPERTY_X86_FEATURE_1_IBT");
+    reportMissing(ctx.arg.zCetReport,
+                  features & GNU_PROPERTY_X86_FEATURE_1_SHSTK, f,
+                  "-z cet-report", "GNU_PROPERTY_X86_FEATURE_1_SHSTK");
 
     if (ctx.arg.emachine == EM_RISCV) {
-      reportUnless(ctx.arg.zZicfilpUnlabeledReport,
-                   features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED)
-          << f
-          << ": -z zicfilp-unlabeled-report: file does not have "
-             "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED property";
-
-      reportUnless(ctx.arg.zZicfilpFuncSigReport,
-                   features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG)
-          << f
-          << ": -z zicfilp-func-sig-report: file does not have "
-             "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG property";
+      reportMissing(ctx.arg.zZicfilpUnlabeledReport,
+                    features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED, f,
+                    "-z zicfilp-unlabeled-report",
+                    "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED");
+      reportMissing(ctx.arg.zZicfilpFuncSigReport,
+                    features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG, f,
+                    "-z zicfilp-func-sig-report",
+                    "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG");
 
       if ((features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED) &&
           (features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG))
@@ -3114,11 +3101,9 @@ static void readSecurityNotes(Ctx &ctx) {
                     "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED and "
                     "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG";
 
-      reportUnless(ctx.arg.zZicfissReport,
-                   features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_SS)
-          << f
-          << ": -z zicfiss-report: file does not have "
-             "GNU_PROPERTY_RISCV_FEATURE_1_CFI_SS property";
+      reportMissing(ctx.arg.zZicfissReport,
+                    features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_SS, f,
+                    "-z zicfiss-report", "GNU_PROPERTY_RISCV_FEATURE_1_CFI_SS");
 
       if (ctx.arg.zZicfilp == ZicfilpPolicy::Unlabeled &&
           (features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG))
@@ -3219,14 +3204,14 @@ static void readSecurityNotes(Ctx &ctx) {
   // either `warning` or `error`.
   if (ctx.arg.andFeatures & GNU_PROPERTY_AARCH64_FEATURE_1_GCS)
     for (SharedFile *f : ctx.sharedFiles)
-      reportUnless(ctx.arg.zGcsReportDynamic,
-                   f->andFeatures & GNU_PROPERTY_AARCH64_FEATURE_1_GCS)
-          << f
-          << ": GCS is required by -z gcs, but this shared library lacks the "
-             "necessary property note. The "
-          << "dynamic loader might not enable GCS or refuse to load the "
-             "program unless all shared library "
-          << "dependencies have the GCS marking.";
+      if (!(f->andFeatures & GNU_PROPERTY_AARCH64_FEATURE_1_GCS))
+        report(ctx.arg.zGcsReportDynamic)
+            << f
+            << ": GCS is required by -z gcs, but this shared library lacks the "
+               "necessary property note. The "
+            << "dynamic loader might not enable GCS or refuse to load the "
+               "program unless all shared library "
+            << "dependencies have the GCS marking.";
 }
 
 // Objects that support Dynamic Debugging contain an ELF Dynamic Debugging

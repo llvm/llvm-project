@@ -184,7 +184,7 @@ public:
   uint8_t nopFiller : 1;
 
   // Whether the relocation section is SHT_REL, whose addends are in the
-  // section contents. relas() leaves their r_addend 0.
+  // section contents.
   LLVM_PREFERRED_TYPE(bool)
   uint8_t implicitAddends : 1;
 
@@ -242,6 +242,7 @@ public:
 
   // Return the relocations of this section in the ELF64LE RELA layout: in
   // place for an ELF64LE SHT_RELA section, otherwise decoded into `storage`.
+  // r_addend is 0 for SHT_REL relocations.
   ArrayRef<llvm::object::ELF64LE::Rela>
   relas(llvm::SmallVectorImpl<llvm::object::ELF64LE::Rela> &storage) const;
 

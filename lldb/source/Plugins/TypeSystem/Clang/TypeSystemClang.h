@@ -1209,6 +1209,14 @@ public:
                                             const char *name,
                                             clang::QualType type);
 
+  /// Returns true if the given ASTContext was fully initialized and can be
+  /// used to create arbitrary types and expressions.
+  static bool IsValidAST(const clang::ASTContext &ast) {
+    // ASTContext::InitBuiltinTypes initializes all builtin types at once, so
+    // checking any of them is enough.
+    return !ast.VoidPtrTy.isNull();
+  }
+
   static lldb::opaque_compiler_type_t
   GetOpaqueCompilerType(clang::ASTContext *ast, lldb::BasicType basic_type);
 
