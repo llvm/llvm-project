@@ -7562,7 +7562,6 @@ bool llvm::UpgradeModuleFlags(Module &M) {
       if (auto *Value =
               mdconst::dyn_extract_or_null<ConstantInt>(Op->getOperand(2));
           Value && Value->getType()->isIntegerTy(32)) {
-        Type *Int64Ty = Type::getInt64Ty(M.getContext());
         Metadata *Ops[3] = {
             Op->getOperand(0), Op->getOperand(1),
             ConstantAsMetadata::get(ConstantInt::get(
