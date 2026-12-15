@@ -56,3 +56,18 @@ define i64 @udiv_i128_by_i64_assume(i128 %x, i64 %y) nounwind {
   %t = trunc i128 %d to i64
   ret i64 %t
 }
+
+define i128 @udiv_i128_fits(i128 %x, i128 %y) nounwind {
+; CHECK-LABEL: udiv_i128_fits:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pushq %rax
+; CHECK-NEXT:    callq __udivti3@PLT
+; CHECK-NEXT:    popq %rcx
+; CHECK-NEXT:    retq
+  %ys = lshr i128 %y, 64
+  %xc = icmp ugt i128 %x, %ys
+  call void @llvm.assume(i1 %xc)
+
+  %d = udiv i128 %x, %y
+  ret i128 %d
+}

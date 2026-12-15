@@ -676,7 +676,8 @@ bool CodeGenPrepare::_run(Function &F) {
   return EverMadeChange;
 }
 
-/// Expand a 2N-bit udiv and/or urem of X by N-bit Y.
+/// Try expand a 2N-bit udiv and/or urem of X by N-bit Y. Return true if the
+/// expansion was done.
 ///
 ///   if (XH u< YL) {           // quotient fits in N bits
 ///     {QL, R} = divrem(XH:XL, YL)
@@ -717,10 +718,6 @@ static bool expandWideUDivRemPair(BinaryOperator *Div, BinaryOperator *Rem,
   auto Split = [&](Value *V) {
     return std::make_pair(B.CreateTrunc(B.CreateLShr(V, HalfBits), HalfTy),
                           B.CreateTrunc(V, HalfTy));
-  };
-  auto Combine = [&](Value *Hi, Value *Lo) {
-    return B.CreateOr(B.CreateShl(B.CreateZExt(Hi, WideTy), HalfBits),
-                      B.CreateZExt(Lo, WideTy));
   };
 
   auto EmitTwoStep = [&](Value *XH, Value *XL, Value *YL) {
@@ -772,7 +769,8 @@ static bool expandWideUDivRemPair(BinaryOperator *Div, BinaryOperator *Rem,
   }
 
   if (Div) {
-    Value *Q = Combine(QH, QL);
+    Value *Q = B.CreateOr(B.CreateShl(B.CreateZExt(QH, WideTy), HalfBits),
+                          B.CreateZExt(QL, WideTy));
     Q->takeName(Div);
     Div->replaceAllUsesWith(Q);
     Div->eraseFromParent();
