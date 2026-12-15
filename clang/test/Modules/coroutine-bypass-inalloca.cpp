@@ -4,7 +4,7 @@
 // RUN: %clang_cc1 -std=c++20 -triple i686-pc-windows-msvc -Wno-coroutines-unsupported-target \
 // RUN:   -emit-reduced-module-interface -o %t/m.pcm %t/m.cppm
 // RUN: %clang_cc1 -std=c++20 -triple i686-pc-windows-msvc -Wno-coroutines-unsupported-target \
-// RUN:   -fmodule-file=m=%t/m.pcm -fsyntax-only -verify %t/use.cpp
+// RUN:   -fmodule-file=m=%t/m.pcm -emit-llvm -O2 -o - %t/use.cpp | FileCheck %s
 
 //--- m.cppm
 export module m;
@@ -46,8 +46,8 @@ export struct task {
 export struct Noisy {
   int val;
   Noisy(int v);
-  Noisy(const Noisy&) = delete;
-  Noisy(Noisy&& o) noexcept;
+  Noisy(const Noisy &) = delete;
+  Noisy(Noisy &&o) noexcept;
   ~Noisy();
 };
 
@@ -64,8 +64,13 @@ export inline task my_task() {
 }
 
 //--- use.cpp
-// expected-no-diagnostics
 import m;
 void use() {
   my_task();
 }
+
+// Ensure the deserialized inline coroutine emits a local inalloca alloca
+// inside the resume function rather than hoisting argmem into the coro frame.
+// CHECK-LABEL: define internal void @"?my_task@@YA?AUtask@@XZ.resume"(
+// CHECK: alloca inalloca <{ %struct.Noisy, %struct.Noisy }>, align 4
+// CHECK: call void @"?consume_two@@YAXUNoisy@@0@Z"(ptr nonnull inalloca(<{ %struct.Noisy, %struct.Noisy }>) align 4 %

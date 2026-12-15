@@ -30,7 +30,6 @@
 #include "clang/AST/DeclObjC.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/RecordLayout.h"
-#include "clang/AST/RecursiveASTVisitor.h"
 #include "clang/Basic/CodeGenOptions.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/CodeGen/CGFunctionInfo.h"
@@ -4773,15 +4772,19 @@ static void emitWriteback(CodeGenFunction &CGF,
     CGF.EmitBlock(contBB);
 }
 
-static void deactivateArgCleanupsBeforeCall(CodeGenFunction &CGF,
-                                            const CallArgList &CallArgs) {
-  ArrayRef<CallArgList::CallArgCleanup> Cleanups =
-      CallArgs.getCleanupsToDeactivate();
+static void
+deactivateArgCleanups(CodeGenFunction &CGF,
+                      ArrayRef<CallArgList::CallArgCleanup> Cleanups) {
   // Iterate in reverse to increase the likelihood of popping the cleanup.
   for (const auto &I : llvm::reverse(Cleanups)) {
     CGF.DeactivateCleanupBlock(I.Cleanup, I.IsActiveIP);
     I.IsActiveIP->eraseFromParent();
   }
+}
+
+static void deactivateArgCleanupsBeforeCall(CodeGenFunction &CGF,
+                                            const CallArgList &CallArgs) {
+  deactivateArgCleanups(CGF, CallArgs.getCleanupsToDeactivate());
 }
 
 static const Expr *maybeGetUnaryAddrOfOperand(const Expr *E) {
@@ -5129,48 +5132,19 @@ void CodeGenFunction::EmitCallArgs(
       std::swap(Args.back(), *(&Args.back() - 1));
   };
 
-  SmallVector<const CoroutineSuspendParameterBypassExpr *, 4>
-      BypassesToPreEvaluate;
-  if (isCoroutine() && hasInAllocaArgs(CGM, ExplicitCC, ArgTypes)) {
-    for (const Expr *A : ArgRange) {
-      if (auto *Bypass = dyn_cast<CoroutineSuspendParameterBypassExpr>(A)) {
-        BypassesToPreEvaluate.push_back(Bypass);
-      }
-    }
-  }
-
-  SmallVector<std::unique_ptr<OpaqueValueMapping>, 4> Mappings;
-  if (!BypassesToPreEvaluate.empty()) {
-    if (LeftToRight) {
-      for (const CoroutineSuspendParameterBypassExpr *Bypass :
-           BypassesToPreEvaluate) {
-        const auto *MTE = cast<MaterializeTemporaryExpr>(Bypass->getSubExpr());
-        LValue LV = EmitMaterializeTemporaryExpr(MTE);
-        const OpaqueValueExpr *OVE =
-            OpaqueValueExpr::findInCopyConstruct(Bypass->getMoveExpr());
-        assert(OVE && "OVE not found in MoveExpr");
-        Mappings.push_back(
-            std::make_unique<OpaqueValueMapping>(*this, OVE, LV));
-      }
-    } else {
-      for (int i = BypassesToPreEvaluate.size() - 1; i >= 0; --i) {
-        const CoroutineSuspendParameterBypassExpr *Bypass =
-            BypassesToPreEvaluate[i];
-        const auto *MTE = cast<MaterializeTemporaryExpr>(Bypass->getSubExpr());
-        LValue LV = EmitMaterializeTemporaryExpr(MTE);
-        const OpaqueValueExpr *OVE =
-            OpaqueValueExpr::findInCopyConstruct(Bypass->getMoveExpr());
-        assert(OVE && "OVE not found in MoveExpr");
-        Mappings.push_back(
-            std::make_unique<OpaqueValueMapping>(*this, OVE, LV));
-      }
-    }
-  }
-
+  // Insert a stack save if we're going to need any inalloca args, unless
+  // inalloca allocation is deferred to EmitCall (for coroutine calls whose
+  // argument evaluation may suspend).
   if (hasInAllocaArgs(CGM, ExplicitCC, ArgTypes)) {
-    assert(getTarget().getTriple().getArch() == llvm::Triple::x86 &&
-           "inalloca only supported on x86");
-    Args.allocateArgumentMemory(*this);
+    bool DeferInAlloca =
+        isCoroutine() && llvm::any_of(ArgRange, [](const Expr *A) {
+          return isa<CoroutineSuspendParameterBypassExpr>(A);
+        });
+    if (!DeferInAlloca) {
+      assert(getTarget().getTriple().getArch() == llvm::Triple::x86 &&
+             "inalloca only supported on x86");
+      Args.allocateArgumentMemory(*this);
+    }
   }
 
   // Evaluate each argument in the appropriate order.
@@ -5290,13 +5264,12 @@ void CodeGenFunction::EmitCallArg(CallArgList &args, const Expr *E,
     return;
   }
 
-  bool IsBypassed = false;
-  const Expr *MoveExpr = nullptr;
-  const Expr *SubExpr = E;
-  if (auto *Bypass = dyn_cast<CoroutineSuspendParameterBypassExpr>(E)) {
-    IsBypassed = true;
-    MoveExpr = Bypass->getMoveExpr();
-    SubExpr = Bypass->getSubExpr();
+  if (const auto *Bypass = dyn_cast<CoroutineSuspendParameterBypassExpr>(E)) {
+    const auto *MTE = cast<MaterializeTemporaryExpr>(Bypass->getSubExpr());
+    LValue LV = EmitMaterializeTemporaryExpr(MTE);
+    args.addUncopiedAggregate(LV, type);
+    args.back().setMoveExpr(Bypass->getMoveExpr());
+    return;
   }
 
   assert(type->isReferenceType() == E->isGLValue() &&
@@ -5304,23 +5277,10 @@ void CodeGenFunction::EmitCallArg(CallArgList &args, const Expr *E,
 
   if (E->isGLValue()) {
     assert(E->getObjectKind() == OK_Ordinary);
-    RValue RV = EmitReferenceBindingToExpr(SubExpr);
-    args.add(RV, type);
-    if (IsBypassed)
-      args.back().setMoveExpr(MoveExpr);
-    return;
+    return args.add(EmitReferenceBindingToExpr(E), type);
   }
 
   bool HasAggregateEvalKind = hasAggregateEvaluationKind(type);
-
-  if (IsBypassed && HasAggregateEvalKind) {
-    const OpaqueValueExpr *OVE = OpaqueValueExpr::findInCopyConstruct(MoveExpr);
-    assert(OVE && "OVE not found in MoveExpr");
-    LValue LV = getOrCreateOpaqueLValueMapping(OVE);
-    args.addUncopiedAggregate(LV, type);
-    args.back().setMoveExpr(MoveExpr);
-    return;
-  }
 
   // In the Microsoft C++ ABI, aggregate arguments are destructed by the callee.
   // However, we still have to push an EH-only cleanup in case we unwind before
@@ -5342,7 +5302,7 @@ void CodeGenFunction::EmitCallArg(CallArgList &args, const Expr *E,
     if (DestroyedInCallee)
       Slot.setExternallyDestructed();
 
-    EmitAggExpr(SubExpr, Slot);
+    EmitAggExpr(E, Slot);
     RValue RV = Slot.asRValue();
     args.add(RV, type);
 
@@ -5361,21 +5321,19 @@ void CodeGenFunction::EmitCallArg(CallArgList &args, const Expr *E,
   }
 
   if (HasAggregateEvalKind) {
-    auto *ICE = dyn_cast<ImplicitCastExpr>(SubExpr);
+    auto *ICE = dyn_cast<ImplicitCastExpr>(E);
     if (ICE && ICE->getCastKind() == CK_LValueToRValue &&
         ICE->getSubExpr()->getType().getAddressSpace() !=
             LangAS::hlsl_constant &&
         !type->isArrayParameterType() && !type.isNonTrivialToPrimitiveCopy()) {
-      LValue L = EmitLValue(cast<CastExpr>(SubExpr)->getSubExpr());
+      LValue L = EmitLValue(cast<CastExpr>(E)->getSubExpr());
       assert(L.isSimple());
       args.addUncopiedAggregate(L, type);
       return;
     }
   }
 
-  args.add(EmitAnyExprToTemp(SubExpr), type);
-  if (IsBypassed)
-    args.back().setMoveExpr(MoveExpr);
+  args.add(EmitAnyExprToTemp(E), type);
 }
 
 QualType CodeGenFunction::getVarArgType(const Expr *Arg) {
@@ -5731,36 +5689,32 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
   // If we're using inalloca, insert the allocation after the stack save.
   // FIXME: Do this earlier rather than hacking it in here!
   RawAddress ArgMemory = RawAddress::invalid();
+  llvm::CallInst *DeferredStackBase = nullptr;
   if (llvm::StructType *ArgStruct = CallInfo.getArgStruct()) {
     const llvm::DataLayout &DL = CGM.getDataLayout();
+    auto Align = CallInfo.getArgStructAlignment();
     llvm::Instruction *IP = CallArgs.getStackBase();
     llvm::AllocaInst *AI;
     if (IP) {
-      if (llvm::Instruction *Next = IP->getNextNode()) {
-        AI = new llvm::AllocaInst(ArgStruct, DL.getAllocaAddrSpace(), "argmem",
-                                  Next->getIterator());
-      } else {
-        AI = new llvm::AllocaInst(ArgStruct, DL.getAllocaAddrSpace(), "argmem",
-                                  IP->getParent());
-      }
+      IP = IP->getNextNode();
+      AI = new llvm::AllocaInst(ArgStruct, DL.getAllocaAddrSpace(), "argmem",
+                                IP->getIterator());
+    } else if (isCoroutine()) {
+      DeferredStackBase = Builder.CreateStackSave("inalloca.save");
+      AI = Builder.Insert(new llvm::AllocaInst(ArgStruct,
+                                               DL.getAllocaAddrSpace(), nullptr,
+                                               Align.getAsAlign(), "argmem"));
+      AI->setMetadata(llvm::LLVMContext::MD_coro_outside_frame,
+                      llvm::MDNode::get(CGM.getLLVMContext(), {}));
     } else {
       AI = CreateTempAlloca(ArgStruct, "argmem");
     }
-    auto Align = CallInfo.getArgStructAlignment();
     AI->setAlignment(Align.getAsAlign());
     AI->setUsedWithInAlloca(true);
-    if (isCoroutine()) {
-      AI->setMetadata(llvm::LLVMContext::MD_coro_outside_frame,
-                      llvm::MDNode::get(CGM.getLLVMContext(), {}));
-    }
     assert(AI->isUsedWithInAlloca() && !AI->isStaticAlloca());
     ArgMemory = RawAddress(AI, ArgStruct, Align);
-    if (isCoroutine()) {
-      CGBuilderTy::InsertPoint SavedIP = Builder.saveIP();
-      Builder.SetInsertPoint(AI->getParent(), std::next(AI->getIterator()));
+    if (DeferredStackBase)
       EmitLifetimeStart(AI);
-      Builder.restoreIP(SavedIP);
-    }
   }
 
   ClangToLLVMArgMapping IRFunctionArgs(CGM.getContext(), CallInfo);
@@ -5821,6 +5775,8 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
   // markers that need to be ended right after the call.
   SmallVector<CallLifetimeEnd, 2> CallLifetimeEndAfterCall;
 
+  SmallVector<std::pair<const CallArg *, unsigned>, 4> DeferredInAllocaMoves;
+
   // Translate all of the arguments as necessary to match the IR lowering.
   assert(CallInfo.arg_size() == CallArgs.size() &&
          "Mismatch between function signature & arguments.");
@@ -5845,31 +5801,23 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
     case ABIArgInfo::InAlloca: {
       assert(NumIRArgs == 0);
       assert(getTarget().getTriple().getArch() == llvm::Triple::x86);
-      if (I->isAggregate()) {
-        if (I->isBypassed()) {
-          Address Addr = Address::invalid();
-          if (!ArgInfo.getInAllocaIndirect()) {
-            Addr = Builder.CreateStructGEP(ArgMemory,
-                                           ArgInfo.getInAllocaFieldIndex());
-          } else {
-            Addr = CreateMemTempWithoutCast(info_it->type,
-                                            "inalloca.indirect.tmp");
-          }
-          AggValueSlot Slot = AggValueSlot::forAddr(
-              Addr, I->Ty.getQualifiers(), AggValueSlot::IsDestructed,
-              AggValueSlot::DoesNotNeedGCBarriers, AggValueSlot::IsNotAliased,
-              AggValueSlot::DoesNotOverlap);
-          OpaqueValueMapping OVM(
-              *this, OpaqueValueExpr::findInCopyConstruct(I->getMoveExpr()),
-              I->getKnownLValue());
-          EmitAggExpr(I->getMoveExpr(), Slot);
-          if (ArgInfo.getInAllocaIndirect()) {
-            Address ArgSlot = Builder.CreateStructGEP(
-                ArgMemory, ArgInfo.getInAllocaFieldIndex());
-            Builder.CreateStore(Addr.emitRawPointer(*this), ArgSlot);
-          }
-          break;
+      if (I->isBypassed()) {
+        DeferredInAllocaMoves.push_back({&*I, ArgInfo.getInAllocaFieldIndex()});
+      } else if (I->isAggregate() && !CallArgs.isUsingInAlloca()) {
+        Address ArgSlot =
+            Builder.CreateStructGEP(ArgMemory, ArgInfo.getInAllocaFieldIndex());
+        if (ArgInfo.getInAllocaIndirect()) {
+          RawAddress Addr = I->hasLValue()
+                                ? I->getKnownLValue().getAddress()
+                                : I->getKnownRValue().getAggregateAddress();
+          Builder.CreateStore(Addr.getPointer(), ArgSlot);
+        } else {
+          assert(!isInAllocaArgument(CGM.getCXXABI(), I->Ty) &&
+                 "non-trivial inalloca record must be bypassed");
+          ArgSlot = ArgSlot.withElementType(ConvertTypeForMem(I->Ty));
+          I->copyInto(*this, ArgSlot);
         }
+      } else if (I->isAggregate()) {
         RawAddress Addr = I->hasLValue()
                               ? I->getKnownLValue().getAddress()
                               : I->getKnownRValue().getAggregateAddress();
@@ -6246,6 +6194,30 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
   const CGCallee &ConcreteCallee = Callee.prepareConcreteCallee(*this);
   llvm::Value *CalleePtr = ConcreteCallee.getFunctionPointer();
 
+  // Emit deferred inalloca move constructions right-to-left (matching MS ABI
+  // left-to-right callee destruction) with EH cleanups if a later move throws.
+  SmallVector<CallArgList::CallArgCleanup, 4> DeferredCleanupsToDeactivate;
+  for (const auto &[Arg, FieldIdx] : llvm::reverse(DeferredInAllocaMoves)) {
+    Address Addr = Builder.CreateStructGEP(ArgMemory, FieldIdx);
+    AggValueSlot Slot = AggValueSlot::forAddr(
+        Addr, Arg->Ty.getQualifiers(), AggValueSlot::IsDestructed,
+        AggValueSlot::DoesNotNeedGCBarriers, AggValueSlot::IsNotAliased,
+        AggValueSlot::DoesNotOverlap);
+    OpaqueValueMapping OVM(
+        *this, OpaqueValueExpr::findInCopyConstruct(Arg->getMoveExpr()),
+        Arg->getKnownLValue());
+    EmitAggExpr(Arg->getMoveExpr(), Slot);
+    if (const auto *RD = Arg->Ty->getAsCXXRecordDecl();
+        RD && RD->hasNonTrivialDestructor()) {
+      pushFullExprCleanup<DestroyUnpassedArg>(NormalAndEHCleanup, Addr,
+                                              Arg->Ty);
+      llvm::Instruction *IsActive =
+          Builder.CreateFlagLoad(llvm::Constant::getNullValue(Int8PtrTy));
+      DeferredCleanupsToDeactivate.push_back(
+          {EHStack.stable_begin(), IsActive});
+    }
+  }
+
   // If we're using inalloca, set up that argument.
   if (ArgMemory.isValid()) {
     llvm::Value *Arg = ArgMemory.getPointer();
@@ -6301,6 +6273,8 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
 
   // Deactivate any cleanups that we're supposed to do immediately before
   // the call.
+  if (!DeferredCleanupsToDeactivate.empty())
+    deactivateArgCleanups(*this, DeferredCleanupsToDeactivate);
   if (!CallArgs.getCleanupsToDeactivate().empty())
     deactivateArgCleanupsBeforeCall(*this, CallArgs);
 
@@ -6668,7 +6642,8 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
   // The stack cleanup for inalloca arguments has to run out of the normal
   // lexical order, so deactivate it and run it manually here.
   CallArgs.freeArgumentMemory(*this);
-  if (isCoroutine() && ArgMemory.isValid()) {
+  if (DeferredStackBase) {
+    Builder.CreateStackRestore(DeferredStackBase);
     EmitLifetimeEnd(ArgMemory.getPointer());
   }
 

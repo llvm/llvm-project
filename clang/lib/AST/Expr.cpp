@@ -3224,6 +3224,8 @@ Expr *Expr::IgnoreUnlessSpelledInSource() {
 
 bool Expr::isDefaultArgument() const {
   const Expr *E = this;
+  if (const auto *Bypass = dyn_cast<CoroutineSuspendParameterBypassExpr>(E))
+    E = Bypass->getSubExpr();
   if (const MaterializeTemporaryExpr *M = dyn_cast<MaterializeTemporaryExpr>(E))
     E = M->getSubExpr();
 

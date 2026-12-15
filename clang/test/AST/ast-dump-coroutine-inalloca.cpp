@@ -47,19 +47,21 @@ struct task {
   };
 };
 
-void consume(Noisy x); // passed by inalloca
+void consume(Noisy x, int y, int &z);
 
-task test() {
-  consume(co_await Awaiter{});
+task test(int &r) {
+  consume(co_await Awaiter{}, 42, r);
 }
 
 // CHECK:      CallExpr {{.*}} 'void'
-// CHECK-NEXT: | |-ImplicitCastExpr {{.*}} 'void (*)(Noisy)' <FunctionToPointerDecay>
-// CHECK-NEXT: | | `-DeclRefExpr {{.*}} 'void (Noisy)' lvalue Function {{.*}} 'consume'
-// CHECK-NEXT: | `-CoroutineSuspendParameterBypassExpr {{.*}} 'Noisy'
-// CHECK-NEXT: |   |-bypass_sub_expr: MaterializeTemporaryExpr {{.*}} 'Noisy' xvalue
-// CHECK:          `-bypass_move_expr: CXXBindTemporaryExpr {{.*}} 'Noisy'
-// CHECK-NEXT:       `-CXXConstructExpr {{.*}} 'Noisy' 'void (Noisy &&) __attribute__((thiscall)) noexcept'
-// CHECK-NEXT:         `-OpaqueValueExpr {{.*}} 'Noisy' xvalue
-// CHECK-NEXT:           `-MaterializeTemporaryExpr {{.*}} 'Noisy' xvalue
-// CHECK-NEXT:             `-CoawaitExpr {{.*}} 'Noisy'
+// CHECK-NEXT: |-ImplicitCastExpr {{.*}} 'void (*)(Noisy, int, int &)' <FunctionToPointerDecay>
+// CHECK-NEXT: | `-DeclRefExpr {{.*}} 'void (Noisy, int, int &)' lvalue Function {{.*}} 'consume'
+// CHECK-NEXT: |-CoroutineSuspendParameterBypassExpr {{.*}} 'Noisy'
+// CHECK-NEXT: | |-bypass_sub_expr: MaterializeTemporaryExpr {{.*}} 'Noisy' xvalue
+// CHECK:      | `-bypass_move_expr: CXXBindTemporaryExpr {{.*}} 'Noisy'
+// CHECK-NEXT: |   `-CXXConstructExpr {{.*}} 'Noisy' 'void (Noisy &&) __attribute__((thiscall)) noexcept'
+// CHECK-NEXT: |     `-OpaqueValueExpr {{.*}} 'Noisy' xvalue
+// CHECK-NEXT: |       `-MaterializeTemporaryExpr {{.*}} 'Noisy' xvalue
+// CHECK-NEXT: |         `-CoawaitExpr {{.*}} 'Noisy'
+// CHECK:      |-IntegerLiteral {{.*}} 'int' 42
+// CHECK-NEXT: `-DeclRefExpr {{.*}} 'int' lvalue ParmVar {{.*}} 'r' 'int &'
