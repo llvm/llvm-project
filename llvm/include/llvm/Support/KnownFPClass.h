@@ -64,8 +64,8 @@ enum class FPClassMask : unsigned {
 };
 
 /// KnownFPClass is guaranteed to support the following types:
-/// - Binary IEEE: fp16, bf16, fp32, fp64, fp128
-/// - Others: x86_fp80
+/// - Binary IEEE: fp16, fp32, fp64, fp128
+/// - Others: bf16, x86_fp80
 ///
 /// Other types may not be supported and can produce incorrect analysis.
 /// Unsupported types include, but are not limited to:
