@@ -29,11 +29,10 @@ if("level_zero" IN_LIST LIBOMPTARGET_PLUGINS_TO_BUILD)
     "target triple = \"spirv64-intel\"\n"
     "!llvm.module.flags = !{!0}\n"
     "!0 = !{i32 7, !\"spirv-dynamic-local-memory\", i32 1}\n")
-  # Clang assembles the IR and adds the data layout of the target.
   add_custom_command(
     OUTPUT ${OFFLOAD_SPIRV_FLAGS_BC}
-    COMMAND ${CMAKE_CXX_COMPILER} --target=spirv64-intel -c -emit-llvm
-            ${spirv_flags_ll} -o ${OFFLOAD_SPIRV_FLAGS_BC}
+    COMMAND ${CMAKE_CXX_COMPILER} --driver-mode=gcc --target=spirv64-intel
+            -c -emit-llvm ${spirv_flags_ll} -o ${OFFLOAD_SPIRV_FLAGS_BC}
     DEPENDS ${spirv_flags_ll}
   )
   add_custom_target(OffloadSPIRVFlags DEPENDS ${OFFLOAD_SPIRV_FLAGS_BC})
