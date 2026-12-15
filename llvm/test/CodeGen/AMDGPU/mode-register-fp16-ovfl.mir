@@ -166,8 +166,9 @@ body: |
     S_ENDPGM 0, implicit $vgpr4
 ...
 ---
-# The FP16_OVFL requirement of the f32 op combines with the rounding and
-# FP16_OVFL requirement of the f64 op, so the default mode needs no setreg.
+# The f64 op's requirement combines with the f32 op's, so no setreg goes
+# between them. Phase 1 does not know the entry rounding mode, so it also
+# resets DP_ROUND.
 name: f64_after_f32
 body: |
   bb.0:
@@ -175,16 +176,20 @@ body: |
     ; CHECK-LABEL: name: f64_after_f32
     ; CHECK: liveins: $vgpr0, $vgpr1, $vgpr2, $vgpr3, $sgpr30_sgpr31
     ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: S_SETREG_IMM32_B32 1, 1473, implicit-def $mode, implicit $mode
+    ; CHECK-NEXT: $vgpr6 = V_CVT_PK_FP8_F32_fake16_e64 0, $vgpr0, 0, $vgpr1, undef $vgpr6, 0, implicit $mode, implicit $exec
+    ; CHECK-NEXT: S_SETREG_IMM32_B32 0, 2177, implicit-def $mode, implicit $mode
+    ; CHECK-NEXT: S_SETREG_IMM32_B32 0, 1473, implicit-def $mode, implicit $mode
     ; CHECK-NEXT: $vgpr4 = V_MUL_F32_e32 $vgpr0, $vgpr1, implicit $mode, implicit $exec
     ; CHECK-NEXT: $vgpr0_vgpr1 = V_ADD_F64_pseudo_e64 0, $vgpr0_vgpr1, 0, $vgpr2_vgpr3, 0, 0, implicit $mode, implicit $exec
-    ; CHECK-NEXT: S_SETPC_B64_return $sgpr30_sgpr31, implicit $vgpr4, implicit $vgpr0_vgpr1
+    ; CHECK-NEXT: S_SETPC_B64_return $sgpr30_sgpr31, implicit $vgpr4, implicit $vgpr0_vgpr1, implicit $vgpr6
+    $vgpr6 = V_CVT_PK_FP8_F32_sat_fake16_e64 0, $vgpr0, 0, $vgpr1, undef $vgpr6, 0, implicit $mode, implicit $exec
     $vgpr4 = V_MUL_F32_e32 $vgpr0, $vgpr1, implicit $mode, implicit $exec
     $vgpr0_vgpr1 = V_ADD_F64_pseudo_e64 0, $vgpr0_vgpr1, 0, $vgpr2_vgpr3, 0, 0, implicit $mode, implicit $exec
-    S_SETPC_B64_return $sgpr30_sgpr31, implicit $vgpr4, implicit $vgpr0_vgpr1
+    S_SETPC_B64_return $sgpr30_sgpr31, implicit $vgpr4, implicit $vgpr0_vgpr1, implicit $vgpr6
 ...
 ---
-# An explicit set from the program is cleared before the FP instruction,
-# as for the rounding mode.
+# Without a saturating conversion, the pass leaves the bit alone.
 name: explicit_set_without_conversion
 body: |
   bb.0:
@@ -193,12 +198,27 @@ body: |
     ; CHECK: liveins: $vgpr1, $vgpr2, $sgpr30_sgpr31
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: S_SETREG_IMM32_B32 1, 1473, implicit-def $mode, implicit $mode
-    ; CHECK-NEXT: S_SETREG_IMM32_B32 0, 1473, implicit-def $mode, implicit $mode
     ; CHECK-NEXT: $vgpr2 = V_MUL_F32_e32 $vgpr2, $vgpr1, implicit $mode, implicit $exec
     ; CHECK-NEXT: S_SETPC_B64_return $sgpr30_sgpr31, implicit $vgpr2
     S_SETREG_IMM32_B32 1, 1473, implicit-def $mode, implicit $mode
     $vgpr2 = V_MUL_F32_e32 $vgpr2, $vgpr1, implicit $mode, implicit $exec
     S_SETPC_B64_return $sgpr30_sgpr31, implicit $vgpr2
+...
+---
+# Setting the bit by hand makes the builtin conversion saturate. Keep it.
+name: builtin_without_conversion
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1, $sgpr30_sgpr31
+    ; CHECK-LABEL: name: builtin_without_conversion
+    ; CHECK: liveins: $vgpr0, $vgpr1, $sgpr30_sgpr31
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: S_SETREG_IMM32_B32 1, 1473, implicit-def $mode, implicit $mode
+    ; CHECK-NEXT: $vgpr4 = V_CVT_PK_FP8_F32_fake16_e64 0, $vgpr0, 0, $vgpr1, undef $vgpr4, 0, implicit $mode, implicit $exec
+    ; CHECK-NEXT: S_SETPC_B64_return $sgpr30_sgpr31, implicit $vgpr4
+    S_SETREG_IMM32_B32 1, 1473, implicit-def $mode, implicit $mode
+    $vgpr4 = V_CVT_PK_FP8_F32_fake16_e64 0, $vgpr0, 0, $vgpr1, undef $vgpr4, 0, implicit $mode, implicit $exec
+    S_SETPC_B64_return $sgpr30_sgpr31, implicit $vgpr4
 ...
 ---
 # The program wrote the bit itself, so the return does not restore it.
@@ -221,4 +241,45 @@ body: |
     $vgpr2 = V_MUL_F32_e32 $vgpr2, $vgpr1, implicit $mode, implicit $exec
     $vgpr5 = V_CVT_PK_FP8_F32_sat_fake16_e64 0, $vgpr0, 0, $vgpr1, undef $vgpr5, 0, implicit $mode, implicit $exec
     S_SETPC_B64_return $sgpr30_sgpr31, implicit $vgpr4, implicit $vgpr5, implicit $vgpr2
+...
+---
+# The unknown value is forced on for the conversion and off for the FP op.
+name: unknown_set_with_conversion
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1, $vgpr2, $sgpr0, $sgpr30_sgpr31
+    ; CHECK-LABEL: name: unknown_set_with_conversion
+    ; CHECK: liveins: $vgpr0, $vgpr1, $vgpr2, $sgpr0, $sgpr30_sgpr31
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: S_SETREG_B32 $sgpr0, 1473, implicit-def $mode, implicit $mode
+    ; CHECK-NEXT: S_SETREG_IMM32_B32 1, 1473, implicit-def $mode, implicit $mode
+    ; CHECK-NEXT: $vgpr4 = V_CVT_PK_FP8_F32_fake16_e64 0, $vgpr0, 0, $vgpr1, undef $vgpr4, 0, implicit $mode, implicit $exec
+    ; CHECK-NEXT: S_SETREG_IMM32_B32 0, 1473, implicit-def $mode, implicit $mode
+    ; CHECK-NEXT: $vgpr2 = V_MUL_F32_e32 $vgpr2, $vgpr1, implicit $mode, implicit $exec
+    ; CHECK-NEXT: S_SETPC_B64_return $sgpr30_sgpr31, implicit $vgpr4, implicit $vgpr2
+    S_SETREG_B32 $sgpr0, 1473, implicit-def $mode, implicit $mode
+    $vgpr4 = V_CVT_PK_FP8_F32_sat_fake16_e64 0, $vgpr0, 0, $vgpr1, undef $vgpr4, 0, implicit $mode, implicit $exec
+    $vgpr2 = V_MUL_F32_e32 $vgpr2, $vgpr1, implicit $mode, implicit $exec
+    S_SETPC_B64_return $sgpr30_sgpr31, implicit $vgpr4, implicit $vgpr2
+...
+---
+# The pass owns the bit in a function with a saturating conversion, so the
+# bit the program set for the builtin conversion is cleared. Not supported.
+name: builtin_with_conversion
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1, $sgpr30_sgpr31
+    ; CHECK-LABEL: name: builtin_with_conversion
+    ; CHECK: liveins: $vgpr0, $vgpr1, $sgpr30_sgpr31
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: S_SETREG_IMM32_B32 1, 1473, implicit-def $mode, implicit $mode
+    ; CHECK-NEXT: S_SETREG_IMM32_B32 0, 1473, implicit-def $mode, implicit $mode
+    ; CHECK-NEXT: $vgpr4 = V_CVT_PK_FP8_F32_fake16_e64 0, $vgpr0, 0, $vgpr1, undef $vgpr4, 0, implicit $mode, implicit $exec
+    ; CHECK-NEXT: S_SETREG_IMM32_B32 1, 1473, implicit-def $mode, implicit $mode
+    ; CHECK-NEXT: $vgpr5 = V_CVT_PK_FP8_F32_fake16_e64 0, $vgpr0, 0, $vgpr1, undef $vgpr5, 0, implicit $mode, implicit $exec
+    ; CHECK-NEXT: S_SETPC_B64_return $sgpr30_sgpr31, implicit $vgpr4, implicit $vgpr5
+    S_SETREG_IMM32_B32 1, 1473, implicit-def $mode, implicit $mode
+    $vgpr4 = V_CVT_PK_FP8_F32_fake16_e64 0, $vgpr0, 0, $vgpr1, undef $vgpr4, 0, implicit $mode, implicit $exec
+    $vgpr5 = V_CVT_PK_FP8_F32_sat_fake16_e64 0, $vgpr0, 0, $vgpr1, undef $vgpr5, 0, implicit $mode, implicit $exec
+    S_SETPC_B64_return $sgpr30_sgpr31, implicit $vgpr4, implicit $vgpr5
 ...

@@ -11276,7 +11276,7 @@ SDValue SITargetLowering::lowerToFP8(SDValue Op, bool IsBF8, bool IsE5M3,
   assert((!ResVT.isVector() || ResVT == MVT::v2i8) &&
          "only the v2i8 vector result is custom lowered");
 
-  // E5M3 always clamps, so only the OCP formats have a saturating form.
+  // E5M3 always saturates, so the flag only matters for the OCP formats.
   const bool Saturate = !IsE5M3 && Op.getConstantOperandVal(3) != 0;
 
   if (IsF16) {
@@ -11293,9 +11293,8 @@ SDValue SITargetLowering::lowerToFP8(SDValue Op, bool IsBF8, bool IsE5M3,
   unsigned Opc = IsBF8    ? AMDGPUISD::CVT_PK_BF8_F32
                  : IsE5M3 ? AMDGPUISD::CVT_PK_FP8_F32_E5M3
                           : AMDGPUISD::CVT_PK_FP8_F32;
-  if (Saturate) {
+  if (Saturate)
     Opc = IsBF8 ? AMDGPUISD::CVT_PK_BF8_F32_SAT : AMDGPUISD::CVT_PK_FP8_F32_SAT;
-  }
   SDValue PoisonI32 = DAG.getPOISON(MVT::i32);
   SDValue WordSel = DAG.getTargetConstant(0, SL, MVT::i1);
 
@@ -11342,9 +11341,8 @@ SITargetLowering::LowerCONVERT_TO_ARBITRARY_FP(SDValue Op,
   const bool Saturate = !IsE5M3 && Op.getConstantOperandVal(3) != 0;
   const bool IsStrictFP = DAG.getMachineFunction().getFunction().hasFnAttribute(
       Attribute::StrictFP);
-  if (Saturate && (!Subtarget->hasFP8ConversionOvflSat() || IsStrictFP)) {
+  if (Saturate && (!Subtarget->hasFP8ConversionOvflSat() || IsStrictFP))
     return SDValue();
-  }
 
   EVT SrcEltVT = Op.getOperand(0).getValueType().getScalarType();
   // The f32 form is built here rather than by a tablegen pattern because the

@@ -8,7 +8,7 @@
 /// \file
 /// This pass inserts changes to the Mode register settings as required.
 /// It deals with the Double Precision Floating Point rounding mode setting
-/// and, on targets with saturating FP8/BF8 conversions, the FP16_OVFL bit.
+/// and, in functions with saturating FP8/BF8 conversions, the FP16_OVFL bit.
 ///
 //===----------------------------------------------------------------------===//
 //
@@ -133,7 +133,7 @@ public:
   bool AnyNonDefaultMode = false;
   bool AnyWritesTrackedMode = false;
 
-  // Set on targets with conversions that need FP16_OVFL set. Every other
+  // Set in functions with conversions that need FP16_OVFL set. Every other
   // instruction that reads the Mode register then needs FP16_OVFL clear.
   bool TrackFP16Ovfl = false;
 
@@ -198,6 +198,15 @@ static std::optional<unsigned> getFP16OvflRealOpc(unsigned Opc) {
   const AMDGPU::FP16OvflSatMappingInfo *Info =
       AMDGPU::getFP16OvflSatMappingInfo(Opc);
   return Info ? std::optional<unsigned>(Info->RealOpcode) : std::nullopt;
+}
+
+// True if MF has a conversion that needs FP16_OVFL set.
+static bool hasFP16OvflConv(const MachineFunction &MF) {
+  return any_of(MF, [](const MachineBasicBlock &MBB) {
+    return any_of(MBB, [](const MachineInstr &MI) {
+      return getFP16OvflRealOpc(MI.getOpcode()).has_value();
+    });
+  });
 }
 
 // The opcodes for which getInstructionMode below returns a non-default Status.
@@ -572,9 +581,9 @@ bool SIModeRegister::run(MachineFunction &MF) {
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   const SIInstrInfo *TII = ST.getInstrInfo();
 
-  // Phase 1 needs this before its first instruction, so ask the target
-  // instead of scanning the function.
-  TrackFP16Ovfl = ST.hasFP8ConversionOvflSat();
+  // Elsewhere the program owns the bit, e.g. sets it for the builtin
+  // conversions, so leave it alone.
+  TrackFP16Ovfl = ST.hasFP8ConversionOvflSat() && hasFP16OvflConv(MF);
   if (TrackFP16Ovfl) {
     DefaultStatus =
         DefaultStatus.merge(Status(AMDGPU::Hwreg::FP16_OVFL_MASK, 0));
