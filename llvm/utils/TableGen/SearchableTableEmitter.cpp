@@ -57,6 +57,7 @@ struct GenericEnum {
   std::string PreprocessorGuard;
   MapVector<const Record *, Entry> Entries;
   std::string UnderlyingType;
+  bool Scoped = false;
 
   const Entry *getEntry(const Record *Def) const {
     auto II = Entries.find(Def);
@@ -148,10 +149,22 @@ private:
       if (!Entry)
         PrintFatalError(Loc,
                         Twine("Entry for field '") + Field.Name + "' is null");
+      if (Field.Enum->Scoped)
+        return (Twine(Field.Enum->Name) + "::" + Entry->Name).str();
       return Entry->Name.str();
     }
     PrintFatalError(Loc, Twine("invalid field type for field '") + Field.Name +
                              "'; expected: bit, bits, string, or code");
+  }
+
+  // Representation of a key value in index tables and lookup functions, where
+  // enum keys are stored and passed as unsigned.
+  std::string searchableRepresentation(SMLoc Loc, const GenericField &Field,
+                                       const Init *I) {
+    std::string Repr = primaryRepresentation(Loc, Field, I);
+    if (Field.Enum && Field.Enum->Scoped)
+      return "static_cast<unsigned>(" + Repr + ")";
+    return Repr;
   }
 
   const CodeGenIntrinsic &getIntrinsic(const Init *I) {
@@ -333,7 +346,10 @@ void SearchableTableEmitter::emitGenericEnum(const GenericEnum &Enum,
                                              raw_ostream &OS) {
   emitIfdef((Twine("GET_") + Enum.PreprocessorGuard + "_DECL").str(), OS);
 
-  OS << "enum " << Enum.Name;
+  OS << "enum ";
+  if (Enum.Scoped)
+    OS << "class ";
+  OS << Enum.Name;
   if (!Enum.UnderlyingType.empty())
     OS << " : " << Enum.UnderlyingType;
   OS << " {\n";
@@ -394,7 +410,7 @@ void SearchableTableEmitter::emitLookupFunction(const GenericTable &Table,
       ListSeparator LS;
       for (const auto &Field : Index.Fields) {
         const Init *Value = EntryRec->getValueInit(Field.Name);
-        std::string Repr = primaryRepresentation(Index.Loc, Field, Value);
+        std::string Repr = searchableRepresentation(Index.Loc, Field, Value);
         if (isa<StringRecTy>(Field.RecType)) {
           // TODO: if most strings are lower-case already, we can save space by
           // converting all strings to lower case instead. If strings are not
@@ -436,9 +452,9 @@ void SearchableTableEmitter::emitLookupFunction(const GenericTable &Table,
 
   if (Index.EarlyOut || IsContiguous) {
     const GenericField &Field = Index.Fields[0];
-    std::string FirstRepr = primaryRepresentation(
+    std::string FirstRepr = searchableRepresentation(
         Index.Loc, Field, IndexRows[0]->getValueInit(Field.Name));
-    std::string LastRepr = primaryRepresentation(
+    std::string LastRepr = searchableRepresentation(
         Index.Loc, Field, IndexRows.back()->getValueInit(Field.Name));
     std::string TS =
         searchableFieldType(Table, Index, Field, TypeInStaticStruct);
@@ -552,6 +568,8 @@ void SearchableTableEmitter::emitLookupFunction(const GenericTable &Table,
       OS << " ||\n      Key." << Field.Name << " != ";
       if (isa<StringRecTy>(Field.RecType))
         OS << Table.Name << "Strings[Idx->" << Field.Name << "]";
+      else if (IsPrimary && Field.Enum && Field.Enum->Scoped)
+        OS << "static_cast<unsigned>(Idx->" << Field.Name << ")";
       else
         OS << "Idx->" << Field.Name;
     }
@@ -891,6 +909,7 @@ void SearchableTableEmitter::run(raw_ostream &OS) {
     auto Enum = std::make_unique<GenericEnum>();
     Enum->Name = EnumRec->getName().str();
     Enum->PreprocessorGuard = EnumRec->getName().str();
+    Enum->Scoped = EnumRec->getValueAsBit("Scoped");
 
     StringRef FilterClass = EnumRec->getValueAsString("FilterClass");
     Enum->Class = Records.getClass(FilterClass);

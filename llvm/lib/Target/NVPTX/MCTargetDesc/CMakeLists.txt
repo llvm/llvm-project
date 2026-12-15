@@ -12,4 +12,7 @@ add_llvm_component_library(LLVMNVPTXDesc
 
   ADD_TO_COMPONENT
   NVPTX
+
+  DEPENDS
+  llvm_enums_gen
   )

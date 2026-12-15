@@ -28,3 +28,13 @@ llvm_tablegen(IntrinsicsXCore.h -gen-intrinsic-enums -intrinsic-prefix=xcore)
 llvm_tablegen(IntrinsicsVE.h -gen-intrinsic-enums -intrinsic-prefix=ve)
 llvm_tablegen(IntrinsicsPISA.h -gen-intrinsic-enums -intrinsic-prefix=pisa)
 add_public_tablegen_target(intrinsics_gen)
+
+# Enums and lookup tables generated from <Target>Enums.td files. Each target
+# gets its own .inc so that changing one target's enums does not rebuild the
+# users of another's. LLVM_ENUMS_GEN enables the generation declarations in
+# the .td file; other includers (intrinsics, MLIR) only see the records.
+set(TABLEGEN_OUTPUT)
+set(LLVM_TABLEGEN_PROJECT LLVM)
+set(LLVM_TARGET_DEFINITIONS NVVMEnums.td)
+llvm_tablegen(NVVMEnums.inc -gen-searchable-tables -DLLVM_ENUMS_GEN)
+add_public_tablegen_target(llvm_enums_gen)

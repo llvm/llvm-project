@@ -144,6 +144,8 @@
 //   * llvm.nvvm.barrier0.and        --> llvm.nvvm.barrier.cta.red.and.aligned.all(0, z)
 //   * llvm.nvvm.barrier0.or         --> llvm.nvvm.barrier.cta.red.or.aligned.all(0, z)
 
+include "llvm/IR/NVVMEnums.td"
+
 def llvm_global_ptr_ty  : LLVMQualPointerType<1>;         // (global)ptr
 def llvm_shared_ptr_ty  : LLVMQualPointerType<3>;         // (shared)ptr
 def llvm_constant_ptr_ty: LLVMQualPointerType<4>;         // (const)ptr

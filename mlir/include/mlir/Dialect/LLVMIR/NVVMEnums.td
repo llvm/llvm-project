@@ -14,6 +14,7 @@
 #ifndef NVVMIR_ENUMS
 #define NVVMIR_ENUMS
 
+include "llvm/IR/NVVMEnums.td"
 include "mlir/Dialect/LLVMIR/LLVMInterfaces.td"
 include "mlir/Dialect/LLVMIR/NVVMDialect.td"
 include "mlir/Dialect/Ptr/IR/MemorySpaceInterfaces.td"
