@@ -653,7 +653,7 @@ bool Thread::SetupToStepOverBreakpointIfNeeded(RunDirection direction) {
     lldb::RegisterContextSP reg_ctx_sp(GetRegisterContext());
     ProcessSP process_sp(GetProcess());
     if (reg_ctx_sp && process_sp && direction == eRunForward) {
-      const addr_t thread_pc = reg_ctx_sp->GetPC();
+      const ProcessAddress thread_pc = reg_ctx_sp->GetPCProcessAddress();
       BreakpointSiteSP bp_site_sp =
           process_sp->GetBreakpointSiteList().FindByAddress(thread_pc);
       // If we're at a BreakpointSite which we have either
@@ -811,8 +811,9 @@ bool Thread::ShouldStop(Event *event_ptr) {
               ", pc = 0x%16.16" PRIx64
               ", should_stop = 0 (ignore since no stop reason)",
               __FUNCTION__, GetID(), GetProtocolID(),
-              GetRegisterContext() ? GetRegisterContext()->GetPC()
-                                   : LLDB_INVALID_ADDRESS);
+              GetRegisterContext()
+                  ? GetRegisterContext()->GetPCProcessAddress().GetValue()
+                  : LLDB_INVALID_ADDRESS);
     return false;
   }
 
@@ -824,8 +825,9 @@ bool Thread::ShouldStop(Event *event_ptr) {
               "Thread::%s(%p) for tid = 0x%4.4" PRIx64 " 0x%4.4" PRIx64
               ", pc = 0x%16.16" PRIx64,
               __FUNCTION__, static_cast<void *>(this), GetID(), GetProtocolID(),
-              GetRegisterContext() ? GetRegisterContext()->GetPC()
-                                   : LLDB_INVALID_ADDRESS);
+              GetRegisterContext()
+                  ? GetRegisterContext()->GetPCProcessAddress().GetValue()
+                  : LLDB_INVALID_ADDRESS);
     LLDB_LOGF(log, "^^^^^^^^ Thread::ShouldStop Begin ^^^^^^^^");
     StreamString s;
     s.IndentMore();
@@ -1429,7 +1431,7 @@ ThreadPlanSP Thread::QueueThreadPlanForRunToAddress(bool abort_other_plans,
 }
 
 ThreadPlanSP Thread::QueueThreadPlanForStepUntil(
-    bool abort_other_plans, llvm::ArrayRef<addr_t> address_list,
+    bool abort_other_plans, llvm::ArrayRef<ProcessAddress> address_list,
     bool stop_other_threads, uint32_t frame_idx, Status &status) {
   ThreadPlanSP thread_plan_sp = std::make_shared<ThreadPlanStepUntil>(
       *this, address_list, stop_other_threads, frame_idx);
@@ -2290,7 +2292,7 @@ bool Thread::IsStillAtLastBreakpointHit() {
       uint64_t value = m_stop_info_sp->GetValue();
       lldb::RegisterContextSP reg_ctx_sp(GetRegisterContext());
       if (reg_ctx_sp) {
-        lldb::addr_t pc = reg_ctx_sp->GetPC();
+        ProcessAddress pc = reg_ctx_sp->GetPCProcessAddress();
         BreakpointSiteSP bp_site_sp =
             GetProcess()->GetBreakpointSiteList().FindByAddress(pc);
         if (bp_site_sp && static_cast<break_id_t>(value) == bp_site_sp->GetID())

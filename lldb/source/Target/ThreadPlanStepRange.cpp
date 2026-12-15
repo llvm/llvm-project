@@ -99,7 +99,8 @@ bool ThreadPlanStepRange::InRange() {
   Log *log = GetLog(LLDBLog::Step);
   bool ret_value = false;
   Thread &thread = GetThread();
-  lldb::addr_t pc_load_addr = thread.GetRegisterContext()->GetPC();
+  ProcessAddress pc_load_addr =
+      thread.GetRegisterContext()->GetPCProcessAddress();
 
   size_t num_ranges = m_address_ranges.size();
   for (size_t i = 0; i < num_ranges; i++) {
@@ -157,8 +158,8 @@ bool ThreadPlanStepRange::InRange() {
                       "stepping through that range: %s",
                       s.GetData());
           }
-        } else if (new_context.line_entry.range.GetBaseAddress().GetLoadAddress(
-                       &GetTarget()) != pc_load_addr) {
+        } else if (new_context.line_entry.range.GetBaseAddress()
+                       .GetProcessAddress(&GetTarget()) != pc_load_addr) {
           // Another thing that sometimes happens here is that we step out of
           // one line into the MIDDLE of another line.  So far I mostly see
           // this due to bugs in the debug information. But we probably don't
@@ -186,13 +187,15 @@ bool ThreadPlanStepRange::InRange() {
   }
 
   if (!ret_value && log)
-    LLDB_LOGF(log, "Step range plan out of range to 0x%" PRIx64, pc_load_addr);
+    LLDB_LOGF(log, "Step range plan out of range to 0x%" PRIx64,
+              pc_load_addr.GetValue());
 
   return ret_value;
 }
 
 bool ThreadPlanStepRange::InSymbol() {
-  lldb::addr_t cur_pc = GetThread().GetRegisterContext()->GetPC();
+  ProcessAddress cur_pc =
+      GetThread().GetRegisterContext()->GetPCProcessAddress();
   if (m_addr_context.function != nullptr) {
     AddressRange unused_range;
     return m_addr_context.function->GetRangeContainingLoadAddress(
@@ -290,7 +293,7 @@ bool ThreadPlanStepRange::StopOthers() {
 }
 
 InstructionList *ThreadPlanStepRange::GetInstructionsForAddress(
-    lldb::addr_t addr, size_t &range_index, size_t &insn_offset) {
+    const ProcessAddress &addr, size_t &range_index, size_t &insn_offset) {
   size_t num_ranges = m_address_ranges.size();
   for (size_t i = 0; i < num_ranges; i++) {
     if (m_address_ranges[i].ContainsLoadAddress(addr, &GetTarget())) {
@@ -374,8 +377,9 @@ bool ThreadPlanStepRange::SetNextBranchBreakpoint() {
 
   // clear the m_found_calls, we'll rediscover it for this range.
   m_found_calls = false;
-  
-  lldb::addr_t cur_addr = GetThread().GetRegisterContext()->GetPC();
+
+  ProcessAddress cur_addr =
+      GetThread().GetRegisterContext()->GetPCProcessAddress();
   // Find the current address in our address ranges, and fetch the disassembly
   // if we haven't already:
   size_t pc_index;
@@ -581,7 +585,8 @@ bool ThreadPlanStepRange::IsPlanStale() {
     // check that we are in the same symbol.
     if (!InRange()) {
       // Set plan Complete when we reach next instruction just after the range
-      lldb::addr_t addr = GetThread().GetRegisterContext()->GetPC() - 1;
+      const ProcessAddress addr =
+          GetThread().GetRegisterContext()->GetPCProcessAddress() - 1;
       size_t num_ranges = m_address_ranges.size();
       for (size_t i = 0; i < num_ranges; i++) {
         bool in_range = 

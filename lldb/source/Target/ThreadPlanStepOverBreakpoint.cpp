@@ -32,7 +32,7 @@ ThreadPlanStepOverBreakpoint::ThreadPlanStepOverBreakpoint(Thread &thread)
       m_defer_reenable_breakpoint_site(false)
 
 {
-  m_breakpoint_addr = thread.GetRegisterContext()->GetPC();
+  m_breakpoint_addr = thread.GetRegisterContext()->GetPCProcessAddress();
   m_breakpoint_site_id =
       thread.GetProcess()->GetBreakpointSiteList().FindIDByAddress(
           m_breakpoint_addr);
@@ -43,7 +43,7 @@ ThreadPlanStepOverBreakpoint::~ThreadPlanStepOverBreakpoint() = default;
 void ThreadPlanStepOverBreakpoint::GetDescription(
     Stream *s, lldb::DescriptionLevel level) {
   s->Printf("Single stepping past breakpoint site %" PRIu64 " at 0x%" PRIx64,
-            m_breakpoint_site_id, (uint64_t)m_breakpoint_addr);
+            m_breakpoint_site_id, m_breakpoint_addr.GetValue());
 }
 
 bool ThreadPlanStepOverBreakpoint::ValidatePlan(Stream *error) { return true; }
@@ -78,13 +78,14 @@ bool ThreadPlanStepOverBreakpoint::DoPlanExplainsStop(Event *event_ptr) {
         // Be careful, however, as we may have "seen a breakpoint under the PC
         // because we stopped without changing the PC, in which case we do want
         // to re-claim this stop so we'll try again.
-        lldb::addr_t pc_addr = GetThread().GetRegisterContext()->GetPC();
+        ProcessAddress pc_addr =
+            GetThread().GetRegisterContext()->GetPCProcessAddress();
 
         if (pc_addr == m_breakpoint_addr) {
           LLDB_LOGF(log,
                     "Got breakpoint stop reason but pc: 0x%" PRIx64
                     "hasn't changed.",
-                    pc_addr);
+                    pc_addr.GetValue());
           return true;
         }
 
@@ -138,7 +139,8 @@ bool ThreadPlanStepOverBreakpoint::WillStop() {
 void ThreadPlanStepOverBreakpoint::DidPop() { ReenableBreakpointSite(); }
 
 bool ThreadPlanStepOverBreakpoint::MischiefManaged() {
-  lldb::addr_t pc_addr = GetThread().GetRegisterContext()->GetPC();
+  ProcessAddress pc_addr =
+      GetThread().GetRegisterContext()->GetPCProcessAddress();
 
   if (pc_addr == m_breakpoint_addr) {
     // If we are still at the PC of our breakpoint, then for some reason we
@@ -188,5 +190,6 @@ bool ThreadPlanStepOverBreakpoint::ShouldAutoContinue(Event *event_ptr) {
 }
 
 bool ThreadPlanStepOverBreakpoint::IsPlanStale() {
-  return GetThread().GetRegisterContext()->GetPC() != m_breakpoint_addr;
+  return GetThread().GetRegisterContext()->GetPCProcessAddress() !=
+         m_breakpoint_addr;
 }

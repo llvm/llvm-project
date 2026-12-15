@@ -635,7 +635,9 @@ bool ThreadList::WillResume(RunDirection &direction) {
     // and group them by breakpoint address. This optimization allows us to
     // step multiple threads over the same breakpoint with minimal breakpoint
     // swaps, only the last thread in each group will re-enable the breakpoint.
-    llvm::DenseMap<lldb::addr_t, llvm::SmallVector<ThreadSP>> breakpoint_groups;
+    std::map<std::pair<lldb::addr_space_t, lldb::addr_t>,
+             llvm::SmallVector<ThreadSP>>
+        breakpoint_groups;
     bool found_run_before_public_stop = false;
 
     for (pos = m_threads.begin(); pos != end; ++pos) {
@@ -658,8 +660,9 @@ bool ThreadList::WillResume(RunDirection &direction) {
               current_plan->GetKind() == ThreadPlan::eKindStepOverBreakpoint) {
             ThreadPlanStepOverBreakpoint *bp_plan =
                 static_cast<ThreadPlanStepOverBreakpoint *>(current_plan);
-            lldb::addr_t bp_addr = bp_plan->GetBreakpointLoadAddress();
-            breakpoint_groups[bp_addr].push_back(thread_sp);
+            breakpoint_groups[bp_plan->GetBreakpointLoadAddress()
+                                  .GetSpaceAndValue()]
+                .push_back(thread_sp);
           }
 
           thread_to_run = thread_sp;
@@ -682,7 +685,8 @@ bool ThreadList::WillResume(RunDirection &direction) {
       // only be re-enabled when ALL threads have finished stepping over it.
       // Also collect threads for batched vCont if multiple threads at same BP.
       for (auto &group : breakpoint_groups) {
-        lldb::addr_t bp_addr = group.first;
+        const ProcessAddress bp_addr =
+            ProcessAddress::CreateFromSpaceAndValue(group.first);
         llvm::SmallVector<ThreadSP> &threads = group.second;
 
         if (threads.size() > 1) {
@@ -956,10 +960,13 @@ ThreadList::ExpressionExecutionThreadPusher::ExpressionExecutionThreadPusher(
   }
 }
 
-void ThreadList::RegisterThreadSteppingOverBreakpoint(addr_t breakpoint_addr,
-                                                      lldb::tid_t tid) {
+void ThreadList::RegisterThreadSteppingOverBreakpoint(
+    const ProcessAddress &breakpoint_process_addr, lldb::tid_t tid) {
   std::lock_guard<std::recursive_mutex> guard(GetMutex());
-  m_threads_stepping_over_bp[breakpoint_addr].insert(tid);
+  const std::pair<lldb::addr_space_t, lldb::addr_t> breakpoint_key =
+      breakpoint_process_addr.GetSpaceAndValue();
+  const addr_t breakpoint_addr = breakpoint_process_addr.GetValue();
+  m_threads_stepping_over_bp[breakpoint_key].insert(tid);
 
   Log *log = GetLog(LLDBLog::Step);
   LLDB_LOGF(
@@ -967,16 +974,18 @@ void ThreadList::RegisterThreadSteppingOverBreakpoint(addr_t breakpoint_addr,
       "ThreadList::%s: Registered thread 0x%" PRIx64
       " stepping over breakpoint at 0x%" PRIx64 " (now %zu threads)",
       __FUNCTION__, tid, breakpoint_addr,
-      static_cast<size_t>(m_threads_stepping_over_bp[breakpoint_addr].size()));
+      static_cast<size_t>(m_threads_stepping_over_bp[breakpoint_key].size()));
 }
 
-void ThreadList::ThreadFinishedSteppingOverBreakpoint(addr_t breakpoint_addr,
-                                                      lldb::tid_t tid) {
+void ThreadList::ThreadFinishedSteppingOverBreakpoint(
+    const ProcessAddress &breakpoint_process_addr, lldb::tid_t tid) {
   std::lock_guard<std::recursive_mutex> guard(GetMutex());
 
   Log *log = GetLog(LLDBLog::Step);
 
-  auto it = m_threads_stepping_over_bp.find(breakpoint_addr);
+  const addr_t breakpoint_addr = breakpoint_process_addr.GetValue();
+  auto it = m_threads_stepping_over_bp.find(
+      breakpoint_process_addr.GetSpaceAndValue());
   if (it == m_threads_stepping_over_bp.end()) {
     // No threads registered for this breakpoint, re-enable directly.
     LLDB_LOGF(log,
@@ -985,7 +994,8 @@ void ThreadList::ThreadFinishedSteppingOverBreakpoint(addr_t breakpoint_addr,
               " but no threads were registered, re-enabling directly",
               __FUNCTION__, tid, breakpoint_addr);
     if (BreakpointSiteSP bp_site_sp =
-            m_process.GetBreakpointSiteList().FindByAddress(breakpoint_addr))
+            m_process.GetBreakpointSiteList().FindByAddress(
+                breakpoint_process_addr))
       m_process.EnableBreakpointSite(bp_site_sp.get());
     return;
   }
@@ -1008,7 +1018,8 @@ void ThreadList::ThreadFinishedSteppingOverBreakpoint(addr_t breakpoint_addr,
               __FUNCTION__, breakpoint_addr);
 
     if (BreakpointSiteSP bp_site_sp =
-            m_process.GetBreakpointSiteList().FindByAddress(breakpoint_addr))
+            m_process.GetBreakpointSiteList().FindByAddress(
+                breakpoint_process_addr))
       m_process.EnableBreakpointSite(bp_site_sp.get());
 
     // Clean up the entry.

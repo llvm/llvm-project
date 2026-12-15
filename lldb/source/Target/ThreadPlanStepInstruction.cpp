@@ -38,7 +38,7 @@ ThreadPlanStepInstruction::~ThreadPlanStepInstruction() = default;
 
 void ThreadPlanStepInstruction::SetUpState() {
   Thread &thread = GetThread();
-  m_instruction_addr = thread.GetRegisterContext()->GetPC(0);
+  m_instruction_addr = thread.GetRegisterContext()->GetPCProcessAddress(0);
   StackFrameSP start_frame_sp(thread.GetStackFrameAtIndex(0));
   m_stack_id = start_frame_sp->GetStackID();
 
@@ -67,7 +67,8 @@ void ThreadPlanStepInstruction::GetDescription(Stream *s,
     PrintFailureIfAny();
   } else {
     s->PutCString("Stepping one instruction past ");
-    DumpAddress(s->AsRawOstream(), m_instruction_addr, sizeof(addr_t));
+    DumpAddress(s->AsRawOstream(), m_instruction_addr.GetValue(),
+                sizeof(addr_t));
     if (!m_start_has_symbol)
       s->PutCString(" which has no symbol");
 
@@ -101,15 +102,19 @@ bool ThreadPlanStepInstruction::IsPlanStale() {
   StackID cur_frame_id = thread.GetStackFrameAtIndex(0)->GetStackID();
   if (cur_frame_id == m_stack_id) {
     // Set plan Complete when we reach next instruction
-    uint64_t pc = thread.GetRegisterContext()->GetPC(0);
+    const ProcessAddress pc =
+        thread.GetRegisterContext()->GetPCProcessAddress(0);
     uint32_t max_opcode_size =
         GetTarget().GetArchitecture().GetMaximumOpcodeByteSize();
-    bool next_instruction_reached = (pc > m_instruction_addr) &&
-        (pc <= m_instruction_addr + max_opcode_size);
+    bool next_instruction_reached =
+        pc.GetAddressSpace() == m_instruction_addr.GetAddressSpace() &&
+        (pc.GetValue() > m_instruction_addr.GetValue()) &&
+        (pc.GetValue() <= m_instruction_addr.GetValue() + max_opcode_size);
     if (next_instruction_reached) {
       SetPlanComplete();
     }
-    return (thread.GetRegisterContext()->GetPC(0) != m_instruction_addr);
+    return (thread.GetRegisterContext()->GetPCProcessAddress(0) !=
+            m_instruction_addr);
   } else if (cur_frame_id.IsYoungerThan(m_stack_id, m_process)) {
     // If the current frame is younger than the start frame and we are stepping
     // over, then we need to continue, but if we are doing just one step, we're
@@ -139,7 +144,8 @@ bool ThreadPlanStepInstruction::ShouldStop(Event *event_ptr) {
 
     if (cur_frame_zero_id == m_stack_id ||
         m_stack_id.IsYoungerThan(cur_frame_zero_id, m_process)) {
-      if (thread.GetRegisterContext()->GetPC(0) != m_instruction_addr) {
+      if (thread.GetRegisterContext()->GetPCProcessAddress(0) !=
+          m_instruction_addr) {
         if (--m_iteration_count <= 0) {
           SetPlanComplete();
           return true;
@@ -178,13 +184,15 @@ bool ThreadPlanStepInstruction::ShouldStop(Event *event_ptr) {
           if (log) {
             StreamString s;
             s.PutCString("Stepped in to: ");
-            addr_t stop_addr =
-                thread.GetStackFrameAtIndex(0)->GetRegisterContext()->GetPC();
-            DumpAddress(s.AsRawOstream(), stop_addr,
+            ProcessAddress stop_addr = thread.GetStackFrameAtIndex(0)
+                                           ->GetRegisterContext()
+                                           ->GetPCProcessAddress();
+            DumpAddress(s.AsRawOstream(), stop_addr.GetValue(),
                         GetTarget().GetArchitecture().GetAddressByteSize());
             s.PutCString(" stepping out to: ");
-            addr_t return_addr = return_frame->GetRegisterContext()->GetPC();
-            DumpAddress(s.AsRawOstream(), return_addr,
+            ProcessAddress return_addr =
+                return_frame->GetRegisterContext()->GetPCProcessAddress();
+            DumpAddress(s.AsRawOstream(), return_addr.GetValue(),
                         GetTarget().GetArchitecture().GetAddressByteSize());
             LLDB_LOGF(log, "%s.", s.GetData());
           }
@@ -213,7 +221,8 @@ bool ThreadPlanStepInstruction::ShouldStop(Event *event_ptr) {
       }
     }
   } else {
-    lldb::addr_t pc_addr = thread.GetRegisterContext()->GetPC(0);
+    const ProcessAddress pc_addr =
+        thread.GetRegisterContext()->GetPCProcessAddress(0);
     if (pc_addr != m_instruction_addr) {
       if (--m_iteration_count <= 0) {
         SetPlanComplete();
