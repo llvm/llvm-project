@@ -3875,13 +3875,6 @@ def AllocA : GNULibBuiltin<"stdlib.h"> {
   let AddBuiltinPrefixedAlias = 1;
 }
 
-// POSIX stdlib.h
-
-def PtsNameR : GNULibBuiltin<"stdlib.h"> {
-  let Spellings = ["ptsname_r"];
-  let Prototype = "int(int, char*, size_t)";
-}
-
 // POSIX malloc.h
 
 def MemAlign : GNULibBuiltin<"malloc.h"> {
@@ -3986,28 +3979,10 @@ def StrnCaseCmp : GNULibBuiltin<"strings.h"> {
   let RequiresUndef = 1;
 }
 
-// POSIX unistd.h
-
 def GNU_Exit : GNULibBuiltin<"unistd.h"> {
   let Spellings = ["_exit"];
   let Attributes = [NoReturn];
   let Prototype = "void(int)";
-}
-
-def GetLoginR : GNULibBuiltin<"unistd.h"> {
-  let Spellings = ["getlogin_r"];
-  let Prototype = "int(char*, size_t)";
-}
-
-def TtyNameR : GNULibBuiltin<"unistd.h"> {
-  let Spellings = ["ttyname_r"];
-  let Prototype = "int(int, char*, size_t)";
-}
-
-def ConfStr : GNULibBuiltin<"unistd.h"> {
-  let Spellings = ["confstr"];
-  let Attributes = [NoThrow];
-  let Prototype = "size_t(int, char*, size_t)";
 }
 
 def VFork : LibBuiltin<"unistd.h"> {
@@ -4038,6 +4013,21 @@ def RecvFrom : LibBuiltin<"sys/socket.h"> {
   let Attributes = [IgnoreSignature];
   // ssize_t(int, void*, size_t, int, struct sockaddr*, socklen_t*);
   // types are target-specific
+  let Prototype = "";
+}
+
+def Send : LibBuiltin<"sys/socket.h"> {
+  let Spellings = ["send"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, const void*, size_t, int); ssize_t is target-specific
+  let Prototype = "";
+}
+
+def SendTo : LibBuiltin<"sys/socket.h"> {
+  let Spellings = ["sendto"];
+  let Attributes = [IgnoreSignature];
+  // ssize_t(int, const void*, size_t, int, const struct sockaddr*, socklen_t);
+  // ssize_t, struct sockaddr, and socklen_t are target-specific
   let Prototype = "";
 }
 

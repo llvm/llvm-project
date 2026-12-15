@@ -9,7 +9,11 @@ add_mlir_dialect_library(MLIRComplexDialect
   MLIRComplexOpsIncGen
   MLIRComplexAttributesIncGen
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRConvertToLLVMInterface>"
+  "$<COMPILE_ONLY:MLIRTransformUtils>"
+  PUBLIC
   MLIRArithDialect
   MLIRDialect
   MLIRInferTypeOpInterface
