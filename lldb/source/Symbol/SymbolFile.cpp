@@ -180,9 +180,14 @@ Symtab *SymbolFileCommon::GetSymtab(bool can_create) {
       // might already be using the symbol table. Lock it after the module's
       // mutex, as loading deferred symbols does; see Symtab::GetMutex().
       std::lock_guard<std::recursive_mutex> symtab_guard(m_symtab->GetMutex());
+      // GetNumSymbols() of a deferred symbol table is the count recorded in
+      // its cache file, which loading the symbols may not reproduce. So only
+      // compare counts if AddOrModifySymbols() didn't load the symbols.
+      const bool was_loaded = m_symtab->AreSymbolsLoaded();
       const size_t num_symbols = m_symtab->GetNumSymbols();
       const bool changed = AddOrModifySymbols(*m_symtab);
-      const bool added = m_symtab->GetNumSymbols() > num_symbols;
+      const bool added = (was_loaded || !m_symtab->AreSymbolsLoaded()) &&
+                         m_symtab->GetNumSymbols() > num_symbols;
       assert((changed || !added) &&
              "AddOrModifySymbols added symbols but reported no change");
       if (changed || added)

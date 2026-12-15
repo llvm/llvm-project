@@ -190,7 +190,9 @@ class DebugIndexCacheTestcase(TestBase):
         self.assertTrue(target, VALID_TARGET)
         module = target.GetModuleAtIndex(0)
         self.assertTrue(module.IsValid())
-        module.GetNumSymbols()
+        # GetNumSymbols() doesn't load the symbols when the index cache has a
+        # Bloom filter for them, but looking at a symbol does.
+        module.GetSymbolAtIndex(0)
         self.assertEqual(module.GetSymtabState(), lldb.eSymtabStateLoadedFromCache)
         self.expect("image list -F -b", patterns=[r"\] C main\.o"])
 

@@ -323,6 +323,10 @@ public:
   /// taking all the necessary locks and finalizing the symbol table when the
   /// symbol table does get parsed.
   ///
+  /// The symbols may not be loaded yet (see Symtab::AreSymbolsLoaded()): the
+  /// first Symtab method that needs them loads them. Don't call such a method
+  /// with only the symbol table's mutex locked, see Symtab::GetMutex().
+  ///
   /// \return
   ///     The symbol table for this object file.
   Symtab *GetSymtab(bool can_create = true);
@@ -795,6 +799,23 @@ public:
   /// are none. Symtab's cache keys include it, see Symtab::GetCacheKey().
   virtual uint32_t GetSymtabSourcesHash() { return 0; }
 
+  /// Call this after the files that ParseSymtab() parses symbols from change
+  /// (see GetSymtabSourcesHash()), e.g. after SymbolVendorELF adds a separate
+  /// debug file's symbol table section. A symbol table whose loading was
+  /// deferred by a Bloom filter for the old files, even one that another
+  /// thread is creating in GetSymtab(), switches to the new files' filter or
+  /// loads the symbols now; see Symtab::SymtabSourcesChanged().
+  ///
+  /// This locks the module's mutex. Don't call it with the symbol table's
+  /// mutex locked unless the module's mutex is locked too.
+  void SymtabSourcesChanged();
+
+  /// Incremented by each call to SymtabSourcesChanged(). A cache key made after
+  /// reading this is for the files that the symbols come from at that point.
+  uint32_t GetSymtabSourcesGeneration() const {
+    return m_symtab_sources_generation;
+  }
+
   /// Returns true if the plug-in relocates this file's sections using its
   /// symbol table, as ObjectFileELF does for a relocatable file (see
   /// RelocateSection()). Loading such a file's symbols isn't deferred.
@@ -837,6 +858,9 @@ protected:
   /// Owned. Atomic because GetSymtab(/*can_create=*/false) reads it without
   /// synchronizing with the llvm::once_flag below.
   std::atomic<lldb_private::Symtab *> m_symtab = nullptr;
+  /// Incremented by SymtabSourcesChanged(); GetSymtab() uses it to detect a
+  /// change while it decides whether to defer loading the symbols.
+  std::atomic<uint32_t> m_symtab_sources_generation = 0;
   /// We need a llvm::once_flag that we can use to avoid locking the module
   /// lock and deadlocking LLDB. See comments in ObjectFile::GetSymtab() for
   /// the full details. We also need to be able to clear the symbol table, so we

@@ -683,6 +683,15 @@ Makes programs 10x faster by doing Special New Thing.
 * The pre-DIL implementation of `frame variable` has been removed, together with
   the `target.experimental.use-DIL` setting that selected it. Path expressions
   are now always evaluated by the Data Inspection Language (DIL).
+* LLDB now caches a Bloom filter of the names in each module's symbol table in
+  the LLDB index cache (`symbols.lldb-index-cache.type.bloom-filter`, on by
+  default). When a module's filter is cached, LLDB doesn't load the module's
+  symbol table until something needs it: a name lookup only does if the filter
+  says that the module might have the name. On systems with many libraries, like
+  macOS/iOS, attaching to a process can be several times faster, and uses far
+  less memory, for a small cost in on-disk Bloom filter caching. Until the
+  symbols are loaded, a name lookup doesn't find a module's undefined symbols,
+  other than weak ones.
 
 #### SBAPI
 

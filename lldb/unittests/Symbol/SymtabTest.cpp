@@ -23,6 +23,7 @@
 #include "lldb/Core/Module.h"
 #include "lldb/Core/ModuleList.h"
 #include "lldb/Core/PluginManager.h"
+#include "lldb/Core/Section.h"
 #include "lldb/Host/FileSystem.h"
 #include "lldb/Host/HostInfo.h"
 #include "lldb/Symbol/CompileUnit.h"
@@ -32,6 +33,8 @@
 #include "lldb/Utility/DataEncoder.h"
 #include "lldb/Utility/DataExtractor.h"
 #include "lldb/Utility/Endian.h"
+#include "lldb/Utility/LLDBLog.h"
+#include "lldb/Utility/Log.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallString.h"
@@ -40,6 +43,7 @@
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Format.h"
+#include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -941,6 +945,69 @@ std::string MakeSharedLibraryYaml(uint32_t num_functions) {
   return MakeSharedLibraryYaml(names);
 }
 
+/// Uses \a symtab in one of the ways that need its symbols, chosen by \a way,
+/// to find function_<i>. Returns what went wrong, or an empty string.
+std::string UseSymtab(Module &module, Symtab &symtab, int way, uint32_t i,
+                      size_t num_symbols) {
+  const ConstString name("function_" + std::to_string(i));
+  const Symbol *symbol = nullptr;
+  switch (way) {
+  case 0: // A name lookup, which checks the Bloom filter first.
+    symbol = symtab.FindFirstSymbolWithNameAndType(
+        name, eSymbolTypeAny, Symtab::eDebugAny, Symtab::eVisibilityAny);
+    break;
+  case 1: // A name lookup through the module, which locks the module's mutex
+          // while it gets the symbol table.
+    symbol = module.FindFirstSymbolWithNameAndType(name);
+    break;
+  case 2: {
+    std::vector<uint32_t> indexes;
+    symtab.AppendSymbolIndexesWithName(name, indexes);
+    if (indexes.size() == 1)
+      symbol = symtab.SymbolAtIndex(indexes[0]);
+    break;
+  }
+  case 3:
+    symbol = symtab.FindSymbolContainingFileAddress(0x1000 + 16 * i + 4);
+    break;
+  case 4:   // Every symbol by index, locking nothing. It skips GetNumSymbols(),
+            // which would wait for a load in progress, to check that
+            // SymbolAtIndex() waits too.
+  case 5: { // Every symbol by index, locking the module's mutex and then the
+            // symbol table's mutex, as GetMutex() says to.
+    std::unique_lock<std::recursive_mutex> module_guard, symtab_guard;
+    size_t count = num_symbols;
+    if (way == 5) {
+      module_guard = std::unique_lock<std::recursive_mutex>(module.GetMutex());
+      symtab_guard = std::unique_lock<std::recursive_mutex>(symtab.GetMutex());
+      // While loading is deferred, this is the number of symbols that the
+      // Bloom filter's cache file recorded. The loop must see all of them.
+      count = symtab.GetNumSymbols();
+      if (count != num_symbols)
+        return "GetNumSymbols() returned " + std::to_string(count);
+    }
+    for (size_t idx = 0; idx < count; ++idx) {
+      const Symbol *s = symtab.SymbolAtIndex(idx);
+      if (!s)
+        return "no symbol at index " + std::to_string(idx);
+      if (s->GetName() == name)
+        symbol = s;
+    }
+    break;
+  }
+  }
+  if (!symbol)
+    return "way " + std::to_string(way) + " didn't find " + name.GetString();
+  if (symbol->GetName() != name)
+    return "way " + std::to_string(way) + " found " +
+           symbol->GetName().GetString() + " instead of " + name.GetString();
+  // Loading the symbols more than once would add every symbol again.
+  if (symtab.GetNumSymbols() != num_symbols)
+    return "GetNumSymbols() returned " +
+           std::to_string(symtab.GetNumSymbols()) + " after loading";
+  return "";
+}
+
 /// A temporary object file from YAML, with an index cache of its own, so that
 /// no other test's cache files are involved. It restores the settings when it
 /// is destroyed.
@@ -1037,6 +1104,9 @@ protected:
     return llvm::Error::success();
   }
 
+  /// The index cache directory.
+  const std::string &GetCacheDir() const { return m_cache_dir; }
+
   size_t m_num_symbols = 0;
 
 private:
@@ -1059,6 +1129,9 @@ private:
 /// MakeSharedLibraryYaml(), whose index cache has the object file's Bloom
 /// filter in it. SymtabTest::SetUp() turns Bloom filters off: this turns them
 /// on, and restores the setting when it is destroyed.
+///
+/// The modules that MakeModule() makes find the Bloom filter and defer loading
+/// their symbols.
 class DeferredSymbolsFile : public CachedSymbolsFile {
 public:
   /// With \a cache_symbol_tables, the symbol table cache is enabled too, so
@@ -1115,13 +1188,616 @@ public:
     return llvm::Error::success();
   }
 
+  /// Returns a new module for the library, which finds the Bloom filter in the
+  /// cache and defers loading its symbols. Returns null if it didn't defer
+  /// them.
+  ModuleSP MakeModule() const {
+    ModuleSP module_sp = CachedSymbolsFile::MakeModule();
+    ObjectFile *objfile = module_sp->GetObjectFile();
+    Symtab *symtab = objfile ? objfile->GetSymtab() : nullptr;
+    if (!symtab || symtab->AreSymbolsLoaded())
+      return nullptr;
+    return module_sp;
+  }
+
   bool HasBloomFilterFile() const { return HasCacheFile("-bloomfilter-"); }
+
+  /// Returns the sorted paths of the cache files whose names contain \a kind.
+  std::vector<std::string> GetCacheFilePaths(llvm::StringRef kind) const {
+    std::vector<std::string> paths;
+    std::error_code error;
+    for (llvm::sys::fs::recursive_directory_iterator it(GetCacheDir(), error),
+         end;
+         !error && it != end; it.increment(error))
+      if (llvm::sys::path::filename(it->path()).contains(kind))
+        paths.push_back(it->path());
+    llvm::sort(paths);
+    return paths;
+  }
+
+  /// Changes the number of symbols that the Bloom filter's cache file
+  /// recorded, as in a filter that is out of date.
+  llvm::Error SetRecordedNumSymbols(uint32_t num_symbols) const {
+    return EditBloomFilterFile([&](std::string &bytes) -> llvm::Error {
+      // The version, then the number of symbols, in the host's byte order.
+      if (bytes.size() < 8)
+        return llvm::createStringError("the Bloom filter file is too short");
+      std::memcpy(bytes.data() + 4, &num_symbols, sizeof(num_symbols));
+      return llvm::Error::success();
+    });
+  }
+
+  /// Changes the flags that the Bloom filter's cache file recorded, as in a
+  /// filter that is out of date. Bit 0 is whether there is a debug map, bit 1
+  /// whether there are source files, bit 2 whether function starts are missing
+  /// and bit 3 whether a symbol contains the entry point, see
+  /// kSymtabFlagHasDebugMap and the others in Symtab.cpp.
+  llvm::Error SetRecordedFlags(uint32_t flags) const {
+    return EditBloomFilterFile([&](std::string &bytes) -> llvm::Error {
+      // The version, the number of symbols, then the flags, in the host's
+      // byte order.
+      if (bytes.size() < 12)
+        return llvm::createStringError("the Bloom filter file is too short");
+      std::memcpy(bytes.data() + 8, &flags, sizeof(flags));
+      return llvm::Error::success();
+    });
+  }
+
+private:
+  llvm::Expected<std::string> GetBloomFilterFilePath() const {
+    std::error_code error;
+    for (llvm::sys::fs::recursive_directory_iterator it(GetCacheDir(), error),
+         end;
+         !error && it != end; it.increment(error))
+      if (llvm::StringRef(it->path()).contains("-bloomfilter-"))
+        return it->path();
+    return llvm::createStringError("no Bloom filter file in the cache");
+  }
+
+public:
+  /// Reads the Bloom filter's cache file, calls \a edit with its bytes, and
+  /// writes them back if they changed.
+  llvm::Error EditBloomFilterFile(
+      llvm::function_ref<llvm::Error(std::string &bytes)> edit) const {
+    llvm::Expected<std::string> path = GetBloomFilterFilePath();
+    if (!path)
+      return path.takeError();
+    auto buffer = llvm::MemoryBuffer::getFile(*path);
+    if (!buffer)
+      return llvm::errorCodeToError(buffer.getError());
+    const std::string original = (*buffer)->getBuffer().str();
+    buffer->reset();
+    std::string bytes = original;
+    if (llvm::Error error = edit(bytes))
+      return error;
+    if (bytes == original)
+      return llvm::Error::success();
+    std::error_code error;
+    llvm::raw_fd_ostream out(*path, error);
+    if (error)
+      return llvm::errorCodeToError(error);
+    out << bytes;
+    return llvm::Error::success();
+  }
 
 private:
   bool m_saved_bloom_filter = false;
   bool m_enabled_bloom_filter = false;
 };
 } // namespace
+
+// A lookup only loads deferred symbols if the filter of an index that it
+// searches might have the name, so a full name lookup of a C++ method name or
+// an ObjC selector doesn't load them.
+TEST_F(SymtabTest, TestOnlyTheSearchedNameIndexesFiltersAreChecked) {
+  // Needed for the method names and selectors in the name indexes.
+  SubsystemRAII<CPlusPlusLanguage, ObjCLanguage> languages;
+  DeferredSymbolsFile file;
+  const std::vector<std::string> names = {"_ZN1A6methodEv", "c_function",
+                                          "-[A selector:]"};
+  ASSERT_THAT_ERROR(file.Create(names), llvm::Succeeded());
+  auto find = [](Symtab &symtab, const char *name, uint32_t name_type_mask) {
+    SymbolContextList sc_list;
+    symtab.FindFunctionSymbols(ConstString(name), name_type_mask, sc_list);
+    return sc_list.GetSize();
+  };
+
+  // Each part loads the symbols, so each needs a new deferred module.
+  {
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp);
+    Symtab &symtab = *module_sp->GetObjectFile()->GetSymtab();
+    EXPECT_EQ(symtab.FindFirstSymbolWithNameAndType(
+                  ConstString("method"), eSymbolTypeAny, Symtab::eDebugAny,
+                  Symtab::eVisibilityAny),
+              nullptr);
+    EXPECT_EQ(find(symtab, "method", eFunctionNameTypeFull), 0u);
+    EXPECT_EQ(find(symtab, "selector:", eFunctionNameTypeFull), 0u);
+    EXPECT_FALSE(symtab.AreSymbolsLoaded());
+
+    EXPECT_EQ(find(symtab, "method", eFunctionNameTypeMethod), 1u);
+    EXPECT_TRUE(symtab.AreSymbolsLoaded());
+  }
+  {
+    // A base name lookup searches the full name index too, and "c_function" is
+    // only a full name.
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp);
+    Symtab &symtab = *module_sp->GetObjectFile()->GetSymtab();
+    EXPECT_EQ(find(symtab, "selector:", eFunctionNameTypeBase), 0u);
+    EXPECT_FALSE(symtab.AreSymbolsLoaded());
+    EXPECT_EQ(find(symtab, "c_function", eFunctionNameTypeBase), 1u);
+    EXPECT_TRUE(symtab.AreSymbolsLoaded());
+  }
+  {
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp);
+    Symtab &symtab = *module_sp->GetObjectFile()->GetSymtab();
+    EXPECT_EQ(find(symtab, "method", eFunctionNameTypeSelector), 0u);
+    EXPECT_FALSE(symtab.AreSymbolsLoaded());
+    EXPECT_EQ(find(symtab, "selector:", eFunctionNameTypeSelector), 1u);
+    EXPECT_TRUE(symtab.AreSymbolsLoaded());
+  }
+}
+
+// Module::FindFunctions() picks the names to look up and the indexes to search,
+// and so the Bloom filters to check, through Module::LookupInfo: for
+// "ns::A::method" it looks up the base name "method", for example. Whatever it
+// picks, a deferred module must find what a loaded one finds.
+TEST_F(SymtabTest, TestModuleFunctionLookupsWhenDeferred) {
+  SubsystemRAII<CPlusPlusLanguage, ObjCLanguage> languages;
+  DeferredSymbolsFile file;
+  const std::vector<std::string> names = {"_ZN2ns1A6methodEv",
+                                          "_ZN2ns8functionEi", "c_function",
+                                          "-[A selector:]", "+[A classMethod]"};
+  ASSERT_THAT_ERROR(file.Create(names), llvm::Succeeded());
+  struct Lookup {
+    const char *name;
+    FunctionNameType type;
+    bool present;
+  };
+  const Lookup lookups[] = {
+      {"method", eFunctionNameTypeAuto, true},
+      {"A::method", eFunctionNameTypeAuto, true},
+      {"ns::A::method", eFunctionNameTypeAuto, true},
+      {"_ZN2ns1A6methodEv", eFunctionNameTypeAuto, true},
+      {"function", eFunctionNameTypeAuto, true},
+      {"ns::function", eFunctionNameTypeAuto, true},
+      {"c_function", eFunctionNameTypeAuto, true},
+      {"selector:", eFunctionNameTypeAuto, true},
+      {"-[A selector:]", eFunctionNameTypeAuto, true},
+      {"classMethod", eFunctionNameTypeAuto, true},
+      {"+[A classMethod]", eFunctionNameTypeAuto, true},
+      {"method", eFunctionNameTypeMethod, true},
+      {"function", eFunctionNameTypeBase, true},
+      {"c_function", eFunctionNameTypeFull, true},
+      {"selector:", eFunctionNameTypeSelector, true},
+      {"_ZN2ns1A6methodEv", eFunctionNameTypeFull, true},
+      {"B::method", eFunctionNameTypeAuto, false},
+      {"other::function", eFunctionNameTypeAuto, false},
+      {"-[B selector:]", eFunctionNameTypeAuto, false},
+      {"no_such_function", eFunctionNameTypeAuto, false},
+  };
+  ModuleFunctionSearchOptions options;
+  options.include_symbols = true;
+  options.include_inlines = false;
+  auto find = [&](Module &module, const Lookup &lookup) {
+    SymbolContextList sc_list;
+    module.FindFunctions(ConstString(lookup.name), CompilerDeclContext(),
+                         lookup.type, options, sc_list);
+    return sc_list.GetSize();
+  };
+
+  ModuleSP loaded_module_sp = file.MakeModule();
+  ASSERT_TRUE(loaded_module_sp);
+  loaded_module_sp->GetObjectFile()->GetSymtab()->LoadSymbolsIfDeferred();
+  for (const Lookup &lookup : lookups) {
+    SCOPED_TRACE(llvm::formatv("{0}, name type mask {1:x}", lookup.name,
+                               uint32_t(lookup.type))
+                     .str());
+    const size_t expected = find(*loaded_module_sp, lookup);
+    if (lookup.present)
+      EXPECT_GT(expected, 0u);
+    else
+      EXPECT_EQ(expected, 0u);
+    // A lookup may load the symbols, so each one gets a new deferred module.
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+    EXPECT_EQ(find(*module_sp, lookup), expected);
+  }
+  ModuleSP module_sp = file.MakeModule();
+  ASSERT_TRUE(module_sp);
+  EXPECT_EQ(
+      find(*module_sp, {"no_such_function", eFunctionNameTypeAuto, false}), 0u);
+  EXPECT_FALSE(module_sp->GetObjectFile()->GetSymtab()->AreSymbolsLoaded());
+}
+
+// ELF symbol names can have a version, as in foo@@VERS_1.0, and the name
+// indexes have them without it too.
+TEST_F(SymtabTest, TestVersionedELFNameLookupsWhenDeferred) {
+  SubsystemRAII<CPlusPlusLanguage> languages;
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.Create(std::vector<std::string>{
+                        "versioned_function@@VERS_1.0", "old_function@VERS_0.9",
+                        "_ZN2ns8versionedEv@VERS_1.0"}),
+                    llvm::Succeeded());
+  const char *names[] = {"versioned_function",
+                         "versioned_function@@VERS_1.0",
+                         "old_function",
+                         "old_function@VERS_0.9",
+                         "_ZN2ns8versionedEv",
+                         "_ZN2ns8versionedEv@VERS_1.0",
+                         "versioned",
+                         "ns::versioned",
+                         "versioned_function@@VERS_2.0"};
+  ModuleFunctionSearchOptions options;
+  options.include_symbols = true;
+  options.include_inlines = false;
+  auto find_functions = [&](Module &module, const char *name) {
+    SymbolContextList sc_list;
+    module.FindFunctions(ConstString(name), CompilerDeclContext(),
+                         eFunctionNameTypeAuto, options, sc_list);
+    return sc_list.GetSize();
+  };
+  // The file addresses of the symbols that a symbol name lookup finds.
+  auto find_symbols = [](Module &module, const char *name) {
+    Symtab &symtab = *module.GetObjectFile()->GetSymtab();
+    std::vector<uint32_t> indexes;
+    symtab.AppendSymbolIndexesWithNameAndType(ConstString(name), eSymbolTypeAny,
+                                              indexes);
+    std::vector<addr_t> addresses;
+    for (uint32_t index : indexes)
+      addresses.push_back(symtab.SymbolAtIndex(index)->GetFileAddress());
+    return addresses;
+  };
+
+  ModuleSP loaded_module_sp = file.MakeModule();
+  ASSERT_TRUE(loaded_module_sp);
+  loaded_module_sp->GetObjectFile()->GetSymtab()->LoadSymbolsIfDeferred();
+  for (const char *name :
+       {"versioned_function", "old_function", "_ZN2ns8versionedEv"}) {
+    SCOPED_TRACE(name);
+    EXPECT_GT(find_functions(*loaded_module_sp, name), 0u);
+    EXPECT_EQ(find_symbols(*loaded_module_sp, name).size(), 1u);
+  }
+  for (const char *name : names) {
+    SCOPED_TRACE(name);
+    const size_t expected_functions = find_functions(*loaded_module_sp, name);
+    const std::vector<addr_t> expected_symbols =
+        find_symbols(*loaded_module_sp, name);
+    // A lookup may load the symbols, so each one gets a new deferred module.
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+    EXPECT_EQ(find_functions(*module_sp, name), expected_functions);
+    module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+    EXPECT_EQ(find_symbols(*module_sp, name), expected_symbols);
+  }
+}
+
+// Synthetic symbol names, like the one ObjectFileELF makes for an executable's
+// entry point if no symbol contains it, are made from their addresses on demand
+// and aren't in the Bloom filters. So a lookup of one can't be ruled out, and
+// loads deferred symbols, even if there is no symbol at that address.
+TEST_F(SymtabTest, TestSyntheticSymbolNameLookupLoadsTheSymbols) {
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.CreateFromYaml(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_X86_64
+  Entry:           0x0000000000000042
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x0000000000000020
+    Size:            0x0000000000000040
+Symbols:
+  - Name:            named_function
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x0000000000000020
+    Size:            0x0000000000000010
+...
+)"),
+                    llvm::Succeeded());
+  auto find = [](Symtab &symtab, llvm::StringRef name) {
+    return symtab.FindFirstSymbolWithNameAndType(
+        ConstString(name), eSymbolTypeAny, Symtab::eDebugAny,
+        Symtab::eVisibilityAny);
+  };
+
+  std::string synthetic_name;
+  {
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    symtab->LoadSymbolsIfDeferred();
+    Symbol *entry_symbol = symtab->FindSymbolAtFileAddress(0x42);
+    ASSERT_NE(entry_symbol, nullptr);
+    ASSERT_TRUE(entry_symbol->IsSyntheticWithAutoGeneratedName());
+    synthetic_name = entry_symbol->GetName().GetString();
+    ASSERT_TRUE(llvm::StringRef(synthetic_name)
+                    .starts_with(Symbol::GetSyntheticSymbolPrefix()));
+  }
+
+  for (bool exists : {true, false}) {
+    SCOPED_TRACE(exists ? "a symbol at the address" : "no symbol there");
+    const std::string name =
+        exists ? synthetic_name
+               : (Symbol::GetSyntheticSymbolPrefix() + "dead").str();
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    Symbol *symbol = find(*symtab, name);
+    EXPECT_EQ(symbol != nullptr, exists);
+    EXPECT_TRUE(symtab->AreSymbolsLoaded());
+  }
+
+  ModuleSP module_sp = file.MakeModule();
+  ASSERT_TRUE(module_sp);
+  Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+  EXPECT_EQ(find(*symtab, "no_such_function"), nullptr);
+  EXPECT_FALSE(symtab->AreSymbolsLoaded());
+}
+
+namespace {
+class SymbolFileLoadingSymbols : public SymbolFileSymtab {
+public:
+  using SymbolFileSymtab::SymbolFileSymtab;
+  bool AddOrModifySymbols(Symtab &symtab) override {
+    symtab.LoadSymbolsIfDeferred();
+    return false;
+  }
+};
+} // namespace
+
+// A Bloom filter whose recorded number of symbols doesn't match the loaded
+// symbols, e.g. one built by an LLDB that parses the file differently, is
+// replaced when they are loaded, or every later session would use it again.
+TEST_F(SymtabTest, TestOutOfDateBloomFilterIsReplaced) {
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.Create(10), llvm::Succeeded());
+  const size_t num_symbols = file.GetNumSymbols();
+  ASSERT_GT(num_symbols, 1u);
+  ASSERT_THAT_ERROR(file.SetRecordedNumSymbols(num_symbols - 1),
+                    llvm::Succeeded());
+  {
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+    ObjectFile *objfile = module_sp->GetObjectFile();
+    EXPECT_EQ(objfile->GetSymtab()->GetNumSymbols(), num_symbols - 1);
+    // Loading finds one more symbol than the filter recorded, which the symbol
+    // file didn't add.
+    SymbolFileLoadingSymbols symbol_file(objfile->shared_from_this());
+    Symtab *symtab = symbol_file.GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    EXPECT_TRUE(symtab->AreSymbolsLoaded());
+    EXPECT_EQ(symtab->GetNumSymbols(), num_symbols);
+    EXPECT_FALSE(symtab->GetState() & eSymtabStateSymbolFileAddedSymbols);
+    // The new filter is saved once the name indexes are built.
+    symtab->PreloadSymbols();
+  }
+  ModuleSP module_sp = file.MakeModule();
+  ASSERT_TRUE(module_sp) << "the new filter should defer loading the symbols";
+  EXPECT_EQ(module_sp->GetObjectFile()->GetSymtab()->GetNumSymbols(),
+            num_symbols);
+}
+
+// SaveToCache() loads deferred symbols first, and Decode() refuses to add
+// symbols to a symbol table whose symbols are deferred, as loading them would
+// add them again.
+TEST_F(SymtabTest, TestCacheMethodsRespectDeferral) {
+  DeferredSymbolsFile file(/*cache_symbol_tables=*/true);
+  ASSERT_THAT_ERROR(file.Create(10), llvm::Succeeded());
+  const size_t num_symbols = file.GetNumSymbols();
+
+  ModuleSP saved_module_sp = file.MakeModule();
+  ASSERT_TRUE(saved_module_sp)
+      << "loading the symbols should have been deferred";
+  Symtab *saved = saved_module_sp->GetObjectFile()->GetSymtab();
+  saved->SaveToCache();
+  EXPECT_TRUE(saved->AreSymbolsLoaded());
+  EXPECT_EQ(saved->GetNumSymbols(), num_symbols);
+  // SaveToCache() built the name indexes, which Encode() needs.
+  DataEncoder encoder(endian::InlHostByteOrder(), /*addr_size=*/8);
+  ASSERT_TRUE(saved->Encode(encoder));
+  const llvm::ArrayRef<uint8_t> bytes = encoder.GetData();
+
+  ModuleSP module_sp = file.MakeModule();
+  ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+  Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+  DataExtractor data(bytes.data(), bytes.size(), endian::InlHostByteOrder(),
+                     /*addr_size=*/8);
+  offset_t offset = 0;
+  EXPECT_FALSE(symtab->Decode(data, &offset));
+  EXPECT_FALSE(symtab->AreSymbolsLoaded());
+  symtab->LoadSymbolsIfDeferred();
+  EXPECT_EQ(symtab->GetNumSymbols(), num_symbols);
+}
+
+// A Bloom filter cache file that can't be decoded doesn't defer loading the
+// symbols. That includes one with another version, which only corruption gives,
+// as the versions are in the cache key too. The file is removed, as
+// SetCachedData() never replaces a file, so that a new one is saved once the
+// name indexes are built.
+TEST_F(SymtabTest, TestUndecodableBloomFilterIsReplaced) {
+  // Each removal is logged, with the reason.
+  SubsystemRAII<LLDBLogChannel> log_channel;
+  std::string log_text;
+  ASSERT_THAT_ERROR(
+      Log::EnableLogChannel(std::make_shared<CallbackLogHandler>(
+                                [](const char *message, void *baton) {
+                                  *static_cast<std::string *>(baton) += message;
+                                },
+                                &log_text),
+                            0, "lldb", {"symbol"}),
+      llvm::Succeeded());
+  llvm::scope_exit disable_log(
+      [] { llvm::consumeError(Log::DisableLogChannel("lldb", {"symbol"})); });
+  // Sets the uint32_t at \a offset in the host's byte order, which the file
+  // uses, to \a get_value(its value).
+  auto edit_u32 =
+      [](std::string &bytes, size_t offset,
+         std::function<uint32_t(uint32_t)> get_value) -> llvm::Error {
+    if (offset == std::string::npos || bytes.size() < offset + 4)
+      return llvm::createStringError("the Bloom filter file is too short");
+    uint32_t value;
+    std::memcpy(&value, bytes.data() + offset, sizeof(value));
+    value = get_value(value);
+    std::memcpy(bytes.data() + offset, &value, sizeof(value));
+    return llvm::Error::success();
+  };
+  // Each encoded filter starts with "BLMF", its format version, its number of
+  // hashes and its number of words, see BloomFilter::Encode().
+  auto first_filter = [](const std::string &bytes) {
+    return bytes.find("BLMF");
+  };
+  auto plus = [](size_t offset, size_t n) {
+    return offset == std::string::npos ? offset : offset + n;
+  };
+  struct Corruption {
+    const char *what;
+    std::function<llvm::Error(std::string &)> edit;
+  };
+  const Corruption corruptions[] = {
+      {"the cache file's version",
+       [&](std::string &bytes) -> llvm::Error {
+         return edit_u32(bytes, 0, [](uint32_t v) { return v + 1; });
+       }},
+      {"a truncated header",
+       [](std::string &bytes) -> llvm::Error {
+         bytes.resize(6);
+         return llvm::Error::success();
+       }},
+      {"a filter's identifier",
+       [&](std::string &bytes) -> llvm::Error {
+         const size_t offset = first_filter(bytes);
+         if (offset == std::string::npos)
+           return llvm::createStringError("no filter in the file");
+         bytes[offset + 3] = 'X';
+         return llvm::Error::success();
+       }},
+      {"a filter's format version",
+       [&](std::string &bytes) -> llvm::Error {
+         return edit_u32(bytes, plus(first_filter(bytes), 4),
+                         [](uint32_t v) { return v + 1; });
+       }},
+      {"a filter with no hashes",
+       [&](std::string &bytes) -> llvm::Error {
+         return edit_u32(bytes, plus(first_filter(bytes), 8),
+                         [](uint32_t) { return 0u; });
+       }},
+      {"a filter with too many words",
+       [&](std::string &bytes) -> llvm::Error {
+         return edit_u32(bytes, plus(first_filter(bytes), 12),
+                         [](uint32_t) { return UINT32_MAX; });
+       }},
+      {"a truncated filter",
+       [](std::string &bytes) -> llvm::Error {
+         if (bytes.size() < 8)
+           return llvm::createStringError("the Bloom filter file is too short");
+         bytes.resize(bytes.size() - 8);
+         return llvm::Error::success();
+       }},
+  };
+  for (const Corruption &corruption : corruptions) {
+    SCOPED_TRACE(corruption.what);
+    DeferredSymbolsFile file;
+    ASSERT_THAT_ERROR(file.Create(10), llvm::Succeeded());
+    ASSERT_THAT_ERROR(file.EditBloomFilterFile(corruption.edit),
+                      llvm::Succeeded());
+    log_text.clear();
+    {
+      auto module_sp =
+          std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+      Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+      ASSERT_NE(symtab, nullptr);
+      EXPECT_TRUE(symtab->AreSymbolsLoaded())
+          << "the filter should not defer loading the symbols";
+      EXPECT_EQ(symtab->GetNumSymbols(), file.GetNumSymbols());
+      EXPECT_FALSE(file.HasBloomFilterFile())
+          << "the filter should have been removed";
+      EXPECT_TRUE(llvm::StringRef(log_text).contains(
+          "removing it so that it is replaced"))
+          << log_text;
+      // The new filter is saved once the name indexes are built.
+      symtab->PreloadSymbols();
+      EXPECT_TRUE(file.HasBloomFilterFile());
+    }
+    EXPECT_TRUE(file.MakeModule())
+        << "the new filter should defer loading the symbols";
+  }
+}
+
+// While loading is deferred, the flags that the Bloom filter's cache file
+// recorded answer HasDebugMap(), HasSourceFiles() and
+// HasFunctionStarts(). Like the number of symbols, they are checked when
+// the symbols are loaded, and a filter whose flags don't match is replaced.
+TEST_F(SymtabTest, TestBloomFilterWithWrongFlagsIsReplaced) {
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.Create(10), llvm::Succeeded());
+  const size_t num_symbols = file.GetNumSymbols();
+  // An ELF shared library has no debug map, record that it has one.
+  ASSERT_THAT_ERROR(file.SetRecordedFlags(1u << 0), llvm::Succeeded());
+  {
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    // Until the symbols are loaded, the flags come from the file.
+    EXPECT_TRUE(symtab->HasDebugMap());
+    EXPECT_EQ(symtab->GetNumSymbols(), num_symbols);
+    symtab->LoadSymbolsIfDeferred();
+    EXPECT_FALSE(symtab->HasDebugMap());
+    EXPECT_EQ(symtab->GetNumSymbols(), num_symbols);
+    // The new filter is saved once the name indexes are built.
+    symtab->PreloadSymbols();
+  }
+  ModuleSP module_sp = file.MakeModule();
+  ASSERT_TRUE(module_sp) << "the new filter should defer loading the symbols";
+  Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+  EXPECT_FALSE(symtab->AreSymbolsLoaded());
+  EXPECT_FALSE(symtab->HasDebugMap());
+}
+
+// A filter that is out of date is removed from the cache that it was loaded
+// from, not from the one that the settings name when the symbols are loaded:
+// if the cache's path changes, or Bloom filters are turned off, in between,
+// the next session with the old settings would use it again.
+TEST_F(SymtabTest, TestOutOfDateBloomFilterIsRemovedFromItsOwnCache) {
+  for (bool turn_off_bloom_filters : {false, true}) {
+    SCOPED_TRACE(turn_off_bloom_filters ? "Bloom filters turned off"
+                                        : "another cache path");
+    DeferredSymbolsFile file;
+    ASSERT_THAT_ERROR(file.Create(10), llvm::Succeeded());
+    // An ELF shared library has no debug map, record that it has one.
+    ASSERT_THAT_ERROR(file.SetRecordedFlags(1u << 0), llvm::Succeeded());
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+
+    ModuleListProperties &properties =
+        ModuleList::GetGlobalModuleListProperties();
+    llvm::SmallString<128> other_dir;
+    ASSERT_FALSE(llvm::sys::fs::createUniqueDirectory("lldb-other-index-cache",
+                                                      other_dir));
+    llvm::scope_exit remove_other_dir(
+        [&] { llvm::sys::fs::remove_directories(other_dir); });
+    if (turn_off_bloom_filters)
+      properties.SetLLDBIndexCacheTypeBloomFilter(false);
+    else
+      properties.SetLLDBIndexCachePath(FileSpec(other_dir));
+    // The settings are restored when file is destroyed.
+    symtab->LoadSymbolsIfDeferred();
+    EXPECT_FALSE(file.HasBloomFilterFile())
+        << "the filter should have been removed from the cache it came from";
+  }
+}
 
 namespace {
 /// A symbol file that adds a symbol, and checks from another thread whether
@@ -1356,6 +2032,188 @@ LinkEditData:
 ...
 )";
 
+// A Mach-O dylib whose symbol table has a debug map (an N_OSO entry) and source
+// files (N_SO entries).
+constexpr llvm::StringLiteral kMachODebugMapYAML = R"(
+--- !mach-o
+IsLittleEndian:  true
+FileHeader:
+  magic:           0xFEEDFACF
+  cputype:         0x100000C
+  cpusubtype:      0x0
+  filetype:        0x6
+  ncmds:           5
+  sizeofcmds:      352
+  flags:           0x200085
+  reserved:        0x0
+LoadCommands:
+  - cmd:             LC_SEGMENT_64
+    cmdsize:         152
+    segname:         __TEXT
+    vmaddr:          0x100000000
+    vmsize:          0x4000
+    fileoff:         0
+    filesize:        0x4000
+    maxprot:         5
+    initprot:        5
+    nsects:          1
+    flags:           0
+    Sections:
+      - sectname:        __text
+        segname:         __TEXT
+        addr:            0x100003F00
+        size:            32
+        offset:          0x3F00
+        align:           2
+        reloff:          0x0
+        nreloc:          0
+        flags:           0x80000400
+        reserved1:       0x0
+        reserved2:       0x0
+        reserved3:       0x0
+        content:         C0035FD6C0035FD6C0035FD6C0035FD6C0035FD6C0035FD6C0035FD6C0035FD6
+  - cmd:             LC_SEGMENT_64
+    cmdsize:         72
+    segname:         __LINKEDIT
+    vmaddr:          0x100004000
+    vmsize:          0x4000
+    fileoff:         0x4000
+    filesize:        200
+    maxprot:         1
+    initprot:        1
+    nsects:          0
+    flags:           0
+  - cmd:             LC_SYMTAB
+    cmdsize:         24
+    symoff:          16384
+    nsyms:           8
+    stroff:          16512
+    strsize:         72
+  - cmd:             LC_DYSYMTAB
+    cmdsize:         80
+    ilocalsym:       0
+    nlocalsym:       4
+    iextdefsym:      4
+    nextdefsym:      4
+    iundefsym:       8
+    nundefsym:       0
+    tocoff:          0
+    ntoc:            0
+    modtaboff:       0
+    nmodtab:         0
+    extrefsymoff:    0
+    nextrefsyms:     0
+    indirectsymoff:  0
+    nindirectsyms:   0
+    extreloff:       0
+    nextrel:         0
+    locreloff:       0
+    nlocrel:         0
+  - cmd:             LC_UUID
+    cmdsize:         24
+    uuid:            3C1F7A2E-9B4D-4E6A-8F21-5D0C7B9E1A44
+LinkEditData:
+  NameList:
+    - n_strx:          38
+      n_type:          0x64
+      n_sect:          0
+      n_desc:          0
+      n_value:         0
+    - n_strx:          44
+      n_type:          0x64
+      n_sect:          0
+      n_desc:          0
+      n_value:         0
+    - n_strx:          51
+      n_type:          0x66
+      n_sect:          3
+      n_desc:          1
+      n_value:         0
+    - n_strx:          1
+      n_type:          0x64
+      n_sect:          1
+      n_desc:          0
+      n_value:         0x100003F20
+    - n_strx:          2
+      n_type:          0xF
+      n_sect:          1
+      n_desc:          16
+      n_value:         0x100000000
+    - n_strx:          22
+      n_type:          0xF
+      n_sect:          1
+      n_desc:          0
+      n_value:         0x100003F00
+    - n_strx:          28
+      n_type:          0xF
+      n_sect:          1
+      n_desc:          0
+      n_value:         0x100003F08
+    - n_strx:          33
+      n_type:          0xF
+      n_sect:          1
+      n_desc:          0
+      n_value:         0x100003F10
+  StringTable:
+    - ' '
+    - __mh_execute_header
+    - _main
+    - _foo
+    - _bar
+    - '/tmp/'
+    - main.c
+    - '/tmp/main.o'
+    - ''
+    - ''
+    - ''
+    - ''
+    - ''
+    - ''
+    - ''
+    - ''
+    - ''
+...
+)";
+
+// While loading the symbols is deferred, HasDebugMap() and HasSourceFiles()
+// answer with what the Bloom filter's cache file recorded, which must match the
+// loaded symbols. SymbolFileDWARFDebugMap only looks for the .o files if
+// HasDebugMap() says there is a debug map, so with a wrong answer, a binary
+// without a dSYM would have no debug info.
+TEST_F(SymtabTest, TestDeferredDebugMapAndSourceFiles) {
+  struct Case {
+    const char *what;
+    std::string yaml;
+    bool has_debug_map;
+    bool has_source_files;
+  };
+  const Case cases[] = {
+      {"Mach-O with a debug map", kMachODebugMapYAML.str(), true, true},
+      {"ELF without either", MakeSharedLibraryYaml(/*num_functions=*/3), false,
+       false},
+  };
+  for (const Case &c : cases) {
+    for (bool cache_symbol_tables : {false, true}) {
+      SCOPED_TRACE(llvm::formatv("{0}, {1}", c.what,
+                                 cache_symbol_tables ? "symbol table cache"
+                                                     : "no symbol table cache")
+                       .str());
+      DeferredSymbolsFile file(cache_symbol_tables);
+      ASSERT_THAT_ERROR(file.CreateFromYaml(c.yaml), llvm::Succeeded());
+      ModuleSP module_sp = file.MakeModule();
+      ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+      Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+      EXPECT_EQ(symtab->HasDebugMap(), c.has_debug_map);
+      EXPECT_EQ(symtab->HasSourceFiles(), c.has_source_files);
+      EXPECT_FALSE(symtab->AreSymbolsLoaded());
+      symtab->LoadSymbolsIfDeferred();
+      EXPECT_EQ(symtab->HasDebugMap(), c.has_debug_map);
+      EXPECT_EQ(symtab->HasSourceFiles(), c.has_source_files);
+      EXPECT_EQ(symtab->GetNumSymbols(), file.GetNumSymbols());
+    }
+  }
+}
+
 // ObjectFileMachO reads the re-exported libraries from the load commands, as
 // the symbols aren't parsed when they come from the symbol table cache.
 // Symbol::ResolveReExportedSymbol() needs them.
@@ -1382,6 +2240,34 @@ TEST_F(SymtabTest, TestMachOReExportedLibrariesDontNeedTheSymbols) {
   }
 }
 
+// ObjectFileMachO reads the re-exported libraries from the load commands, as
+// the symbols aren't parsed while loading them is deferred, or when they come
+// from the symbol table cache. Symbol::ResolveReExportedSymbol() needs them
+// after a name lookup that the Bloom filter rules out without loading anything.
+TEST_F(SymtabTest, TestMachOReExportedLibrariesDontNeedTheSymbolsWhenDeferred) {
+  for (bool cache_symbol_tables : {false, true}) {
+    SCOPED_TRACE(cache_symbol_tables ? "symbol table cache" : "deferred");
+    DeferredSymbolsFile file(cache_symbol_tables);
+    ASSERT_THAT_ERROR(file.CreateFromYaml(kMachODylibYAML.str()),
+                      llvm::Succeeded());
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+    ObjectFile *objfile = module_sp->GetObjectFile();
+    Symtab *symtab = objfile->GetSymtab();
+    if (cache_symbol_tables) {
+      symtab->LoadSymbolsIfDeferred();
+      EXPECT_TRUE(symtab->GetState() & eSymtabStateLoadedFromCache);
+    }
+    FileSpecList reexported = objfile->GetReExportedLibraries();
+    ASSERT_EQ(reexported.GetSize(), 2u);
+    EXPECT_EQ(reexported.GetFileSpecAtIndex(0).GetPath(/*denormalize=*/false),
+              "/usr/lib/libreexported.dylib");
+    // Like the other dependent libraries, without an @rpath directory.
+    EXPECT_EQ(reexported.GetFileSpecAtIndex(1).GetPath(), "libother.dylib");
+    EXPECT_EQ(symtab->AreSymbolsLoaded(), cache_symbol_tables);
+  }
+}
+
 // ObjectFileMachO doesn't allow assembly emulation unwind plans for a stripped
 // binary without function starts. That is found when the symbols are parsed,
 // and saved with them, so it is known when they come from the symbol table
@@ -1401,6 +2287,110 @@ TEST_F(SymtabTest, TestMachOHasFunctionStartsIsSavedWithTheSymbols) {
               cache_symbol_tables);
     EXPECT_FALSE(symtab->HasFunctionStarts());
     EXPECT_FALSE(objfile->AllowAssemblyEmulationUnwindPlans());
+  }
+}
+
+// ObjectFileMachO doesn't allow assembly emulation unwind plans for a stripped
+// binary without function starts. That is found when the symbols are parsed,
+// and saved with them, so it is known while loading them is deferred and when
+// they come from the symbol table cache.
+TEST_F(SymtabTest,
+       TestMachOHasFunctionStartsIsSavedWithTheSymbolsWhenDeferred) {
+  for (bool cache_symbol_tables : {false, true}) {
+    SCOPED_TRACE(cache_symbol_tables ? "symbol table cache" : "deferred");
+    DeferredSymbolsFile file(cache_symbol_tables);
+    ASSERT_THAT_ERROR(file.CreateFromYaml(kMachODylibYAML.str()),
+                      llvm::Succeeded());
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+    ObjectFile *objfile = module_sp->GetObjectFile();
+    Symtab *symtab = objfile->GetSymtab();
+    // The Bloom filter's cache file knows, without loading the symbols.
+    EXPECT_FALSE(objfile->AllowAssemblyEmulationUnwindPlans());
+    EXPECT_FALSE(symtab->AreSymbolsLoaded());
+    // And so do the symbols, wherever they come from.
+    symtab->LoadSymbolsIfDeferred();
+    EXPECT_EQ((symtab->GetState() & eSymtabStateLoadedFromCache) != 0,
+              cache_symbol_tables);
+    EXPECT_FALSE(symtab->HasFunctionStarts());
+    EXPECT_FALSE(objfile->AllowAssemblyEmulationUnwindPlans());
+  }
+}
+
+// A Mach-O binary has function starts if it has LC_FUNCTION_STARTS or eh_frame,
+// whether the symbols are parsed, come from the symbol table cache, or are
+// deferred. Without them, ObjectFileMachO assumes that a user process binary
+// was stripped and doesn't allow assembly emulation unwind plans, but not other
+// kinds of binaries, like raw images: kernels, kexts and bare board binaries
+// may not have function starts.
+TEST_F(SymtabTest, TestMachOFunctionStartsAndAssemblyEmulation) {
+  auto replace_once = [](std::string &yaml, llvm::StringRef from,
+                         llvm::StringRef to) {
+    size_t pos = yaml.find(from.str());
+    ASSERT_NE(pos, std::string::npos) << from.str();
+    yaml.replace(pos, from.size(), to.str());
+  };
+  // The dylib with an LC_FUNCTION_STARTS for its first two functions, before
+  // the symbol table in __LINKEDIT.
+  std::string with_function_starts = kMachODylibYAML.str();
+  replace_once(with_function_starts, "ncmds:           7",
+               "ncmds:           8");
+  replace_once(with_function_starts, "sizeofcmds:      456",
+               "sizeofcmds:      472");
+  replace_once(with_function_starts, "filesize:        104",
+               "filesize:        112");
+  replace_once(with_function_starts, "symoff:          16384",
+               "symoff:          16392");
+  replace_once(with_function_starts, "stroff:          16448",
+               "stroff:          16456");
+  replace_once(with_function_starts, "    strsize:         40\n",
+               "    strsize:         40\n"
+               "  - cmd:             LC_FUNCTION_STARTS\n"
+               "    cmdsize:         16\n"
+               "    dataoff:         16384\n"
+               "    datasize:        8\n");
+  replace_once(with_function_starts, "LinkEditData:\n",
+               "LinkEditData:\n  FunctionStarts:  [ 0x3F00, 0x3F08 ]\n");
+  // The dylib without them as a raw image (MH_PRELOAD).
+  std::string raw_image = kMachODylibYAML.str();
+  replace_once(raw_image, "filetype:        0x6", "filetype:        0x5");
+
+  struct TestCase {
+    const char *name;
+    std::string yaml;
+    bool has_function_starts;
+    bool allow_assembly_emulation;
+  };
+  const TestCase test_cases[] = {
+      {"user binary without function starts", kMachODylibYAML.str(), false,
+       false},
+      {"user binary with function starts", with_function_starts, true, true},
+      {"raw image without function starts", raw_image, false, true},
+  };
+  for (const TestCase &test_case : test_cases) {
+    for (bool cache_symbol_tables : {false, true}) {
+      SCOPED_TRACE(std::string(test_case.name) + (cache_symbol_tables
+                                                      ? ", symbol table cache"
+                                                      : ", deferred"));
+      DeferredSymbolsFile file(cache_symbol_tables);
+      ASSERT_THAT_ERROR(file.CreateFromYaml(test_case.yaml), llvm::Succeeded());
+      ModuleSP module_sp = file.MakeModule();
+      ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+      ObjectFile *objfile = module_sp->GetObjectFile();
+      Symtab *symtab = objfile->GetSymtab();
+      ASSERT_NE(symtab, nullptr);
+      // The Bloom filter's cache file knows, without loading the symbols.
+      EXPECT_FALSE(symtab->AreSymbolsLoaded());
+      EXPECT_EQ(symtab->HasFunctionStarts(), test_case.has_function_starts);
+      EXPECT_EQ(objfile->AllowAssemblyEmulationUnwindPlans(),
+                test_case.allow_assembly_emulation);
+      symtab->LoadSymbolsIfDeferred();
+      EXPECT_EQ((symtab->GetState() & eSymtabStateLoadedFromCache) != 0,
+                cache_symbol_tables);
+      EXPECT_EQ(symtab->HasFunctionStarts(), test_case.has_function_starts);
+      EXPECT_EQ(objfile->AllowAssemblyEmulationUnwindPlans(),
+                test_case.allow_assembly_emulation);
+    }
   }
 }
 
@@ -1577,6 +2567,156 @@ TEST_F(SymtabTest, TestELFAddressClassesDontNeedParsedSymbols) {
   }
 }
 
+// The same for a module that deferred loading its symbols, which address
+// lookups then load.
+TEST_F(SymtabTest, TestELFAddressClassesDontNeedParsedSymbolsWhenDeferred) {
+  auto check = [](Module &module) {
+    ObjectFile *objfile = module.GetObjectFile();
+    EXPECT_EQ(objfile->GetAddressClass(0x1004), AddressClass::eCode);
+    EXPECT_EQ(objfile->GetAddressClass(0x1014),
+              AddressClass::eCodeAlternateISA);
+    EXPECT_EQ(objfile->GetAddressClass(0x1024), AddressClass::eData);
+  };
+  for (bool cache_symbol_tables : {false, true}) {
+    SCOPED_TRACE(cache_symbol_tables ? "symbol table cache" : "deferred");
+    DeferredSymbolsFile file(cache_symbol_tables);
+    ASSERT_THAT_ERROR(file.CreateFromYaml(kArmELFYAML.str()),
+                      llvm::Succeeded());
+    // Deferred, then loaded by the address lookups in check(), from the
+    // symbol table cache if it is enabled.
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+    check(*module_sp);
+    EXPECT_EQ((module_sp->GetObjectFile()->GetSymtab()->GetState() &
+               eSymtabStateLoadedFromCache) != 0,
+              cache_symbol_tables);
+  }
+}
+
+/// A 32-bit Arm ELF executable whose Thumb entry point, 0x1011, is in a
+/// function of its own only if \a has_entry_symbol. other_function is there so
+/// that the symbol table has a name to put in a Bloom filter.
+static std::string MakeThumbExecutableYaml(bool has_entry_symbol) {
+  return std::string(R"(--- !ELF
+FileHeader:
+  Class:           ELFCLASS32
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_ARM
+  Entry:           0x1011
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x4
+    Size:            0x30
+Symbols:
+  - Name:            other_function
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1020
+    Size:            0x10
+)") +
+         (has_entry_symbol ? R"(  - Name:            thumb_start
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1011
+    Size:            0x10
+)"
+                           : "") +
+         "...\n";
+}
+
+namespace {
+/// A symbol file that adds a symbol, which isn't synthetic, over the entry
+/// point of MakeThumbExecutableYaml()'s executable.
+class SymbolFileAddingEntryPointSymbol : public SymbolFileSymtab {
+public:
+  using SymbolFileSymtab::SymbolFileSymtab;
+  bool AddOrModifySymbols(Symtab &symtab) override {
+    SectionSP text_sp =
+        m_objfile_sp->GetModule()->GetSectionList()->FindSectionByName(
+            ConstString(".text"));
+    symtab.AddSymbol(Symbol(
+        /*symID=*/1000, "symbol_file_function", eSymbolTypeCode,
+        /*external=*/true, /*is_debug=*/false, /*is_trampoline=*/false,
+        /*is_artificial=*/false, text_sp, /*offset=*/0x10, /*size=*/0x20,
+        /*size_is_valid=*/true, /*contains_linker_annotations=*/false,
+        /*flags=*/0));
+    return true;
+  }
+};
+} // namespace
+
+// An executable's entry point gets its address class, here the Thumb one, only
+// if none of the object file's own symbols contains it, which is decided when
+// the symbols are parsed and saved with them. Symbols that a symbol file adds
+// later, like Breakpad's PUBLIC records, don't count, whether it adds them
+// before or after the address classes are built.
+TEST_F(SymtabTest, TestEntryPointAddressClassIgnoresSymbolFileSymbols) {
+  enum Mode { eParsed, eDeferred, eDeferredWithSymtabCache };
+  for (bool has_entry_symbol : {false, true}) {
+    for (Mode mode : {eParsed, eDeferred, eDeferredWithSymtabCache}) {
+      for (bool symbol_file_first : {false, true}) {
+        SCOPED_TRACE(llvm::formatv("entry symbol: {0}, mode: {1}, symbol file "
+                                   "first: {2}",
+                                   has_entry_symbol, int(mode),
+                                   symbol_file_first)
+                         .str());
+        DeferredSymbolsFile file(mode == eDeferredWithSymtabCache);
+        ASSERT_THAT_ERROR(
+            file.CreateFromYaml(MakeThumbExecutableYaml(has_entry_symbol)),
+            llvm::Succeeded());
+        ModuleSP module_sp;
+        if (mode == eParsed) {
+          // The file has a Bloom filter by now, which would defer the symbols.
+          ModuleListProperties &properties =
+              ModuleList::GetGlobalModuleListProperties();
+          properties.SetLLDBIndexCacheTypeBloomFilter(false);
+          module_sp =
+              std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+          module_sp->GetObjectFile()->GetSymtab();
+          properties.SetLLDBIndexCacheTypeBloomFilter(true);
+        } else {
+          module_sp = file.MakeModule();
+          ASSERT_TRUE(module_sp)
+              << "loading the symbols should have been deferred";
+        }
+        ObjectFile *objfile = module_sp->GetObjectFile();
+        Symtab *symtab = objfile->GetSymtab();
+        ASSERT_NE(symtab, nullptr);
+        // The Bloom filter's cache file has it, without loading the symbols.
+        EXPECT_EQ(symtab->EntryPointHasNonSyntheticSymbol(), has_entry_symbol);
+        EXPECT_EQ(symtab->AreSymbolsLoaded(), mode == eParsed);
+
+        auto check_address_class = [&] {
+          EXPECT_EQ(objfile->GetAddressClass(0x1014),
+                    AddressClass::eCodeAlternateISA);
+          EXPECT_EQ(symtab->EntryPointHasNonSyntheticSymbol(),
+                    has_entry_symbol);
+        };
+        auto add_symbol_file_symbols = [&] {
+          SymbolFileAddingEntryPointSymbol symbol_file(
+              objfile->shared_from_this());
+          ASSERT_NE(symbol_file.GetSymtab(), nullptr);
+          EXPECT_TRUE(symtab->GetState() & eSymtabStateSymbolFileAddedSymbols);
+        };
+        if (symbol_file_first) {
+          add_symbol_file_symbols();
+          check_address_class();
+        } else {
+          check_address_class();
+          add_symbol_file_symbols();
+          check_address_class();
+        }
+      }
+    }
+  }
+}
+
 constexpr llvm::StringLiteral kBigEndianELFYAML = R"(
 --- !ELF
 FileHeader:
@@ -1622,6 +2762,25 @@ TEST_F(SymtabTest, TestSymbolTableCacheUsesTheHostsByteOrder) {
             nullptr);
 }
 
+// The same for a module that deferred loading its symbols.
+TEST_F(SymtabTest, TestSymbolTableCacheUsesTheHostsByteOrderWhenDeferred) {
+  DeferredSymbolsFile file(/*cache_symbol_tables=*/true);
+  ASSERT_THAT_ERROR(file.CreateFromYaml(kBigEndianELFYAML.str()),
+                    llvm::Succeeded());
+  ModuleSP module_sp = file.MakeModule();
+  ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_EQ(objfile->GetByteOrder(), eByteOrderBig);
+  Symtab *symtab = objfile->GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+  symtab->LoadSymbolsIfDeferred();
+  EXPECT_TRUE(symtab->GetState() & eSymtabStateLoadedFromCache);
+  EXPECT_NE(symtab->FindFirstSymbolWithNameAndType(
+                ConstString("big_endian_function"), eSymbolTypeCode,
+                Symtab::eDebugAny, Symtab::eVisibilityAny),
+            nullptr);
+}
+
 // The Bloom filters are built from the name indexes, which loading the symbols
 // doesn't build, so the filters aren't saved until something, like a name
 // lookup, builds the indexes.
@@ -1645,6 +2804,14 @@ TEST_F(SymtabTest, TestBloomFilterIsSavedWhenTheNameIndexesAreBuilt) {
               nullptr);
     EXPECT_TRUE(file.HasBloomFilterFile());
   }
+  ModuleSP module_sp = file.MakeModule();
+  ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+  Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+  EXPECT_EQ(symtab->GetNumSymbols(), file.GetNumSymbols());
+  EXPECT_NE(symtab->FindFirstSymbolWithNameAndType(
+                ConstString("function_7"), eSymbolTypeAny, Symtab::eDebugAny,
+                Symtab::eVisibilityAny),
+            nullptr);
 }
 
 // The filter is saved to the cache that the settings name when the name indexes
@@ -1740,6 +2907,8 @@ Sections:
       EXPECT_EQ(file.GetNumSymbols(), c.num_symbols);
       EXPECT_FALSE(file.HasBloomFilterFile());
       EXPECT_EQ(file.HasSymtabFile(), cache_symbol_tables && c.has_names);
+      EXPECT_FALSE(file.MakeModule())
+          << "there should be no filter to defer with";
     }
   }
 }
@@ -1890,6 +3059,7 @@ TEST_F(SymtabTest, TestBloomFilterIsNotSavedAfterSymbolsAreAdded) {
                 Symtab::eDebugAny, Symtab::eVisibilityAny),
             nullptr);
   EXPECT_FALSE(file.HasBloomFilterFile());
+  EXPECT_FALSE(file.MakeModule()) << "there should be no filter to defer with";
 }
 
 // The same goes for a symbol file that changes symbols in place: the filters
@@ -1917,6 +3087,30 @@ TEST_F(SymtabTest, TestBloomFilterIsNotSavedAfterSymbolsAreChanged) {
                                                    Symtab::eVisibilityAny),
             nullptr);
   EXPECT_FALSE(file.HasBloomFilterFile());
+  EXPECT_FALSE(file.MakeModule()) << "there should be no filter to defer with";
+}
+
+// A deferred symbol table can outlive its module, through a reference to its
+// object file. A name lookup then loads no symbols, as the module is gone, and
+// finds nothing.
+TEST_F(SymtabTest, TestNameLookupAfterTheModuleIsGone) {
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.Create(10), llvm::Succeeded());
+  ModuleSP module_sp = file.MakeModule();
+  ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+  ObjectFileSP objfile_sp = module_sp->GetObjectFile()->shared_from_this();
+  Symtab *symtab = objfile_sp->GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+  module_sp.reset();
+  ASSERT_FALSE(objfile_sp->GetModule());
+
+  // The Bloom filter has function_0, so this loads the symbols.
+  EXPECT_EQ(symtab->FindFirstSymbolWithNameAndType(
+                ConstString("function_0"), eSymbolTypeAny, Symtab::eDebugAny,
+                Symtab::eVisibilityAny),
+            nullptr);
+  EXPECT_TRUE(symtab->AreSymbolsLoaded());
+  EXPECT_EQ(symtab->GetNumSymbols(), 0u);
 }
 
 // A pending filter is for the symbols and the flags that the symbol table had
@@ -2090,6 +3284,583 @@ TEST_F(SymtabTest, TestSeparateDebugFileHasItsOwnCacheKeys) {
   EXPECT_NE(find_internal_function(*symtab), nullptr);
 }
 
+// On ELF, a separate debug file's .symtab replaces the module's, see
+// SymbolVendorELF, as does the .symtab in a .gnu_debugdata section if LLDB can
+// decompress it. So the cache keys of the symbol table and of its Bloom filter
+// say which file the symbols come from, or a Bloom filter built before the
+// debug file was found would rule out the names that only the debug file has.
+TEST_F(SymtabTest, TestSeparateDebugFileHasItsOwnCacheKeysWhenDeferred) {
+  SubsystemRAII<SymbolLocatorDefault, SymbolVendorELF> plugins;
+  // A stripped library, whose Bloom filter is cached without a debug file.
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.CreateFromYaml(kStrippedLibraryYAML.str()),
+                    llvm::Succeeded());
+  ModuleSP stripped_sp = file.MakeModule();
+  ASSERT_TRUE(stripped_sp) << "loading the symbols should have been deferred";
+  Symtab *stripped_symtab = stripped_sp->GetObjectFile()->GetSymtab();
+
+  llvm::Expected<TestFile> debug_file =
+      TestFile::fromYaml(kStrippedLibraryDebugFileYAML);
+  ASSERT_THAT_EXPECTED(debug_file, llvm::Succeeded());
+  llvm::Expected<llvm::sys::fs::TempFile> debug_temp_file =
+      debug_file->writeToTemporaryFile();
+  ASSERT_THAT_EXPECTED(debug_temp_file, llvm::Succeeded());
+  llvm::Expected<std::string> debug_path = KeepTempFile(*debug_temp_file);
+  ASSERT_THAT_EXPECTED(debug_path, llvm::Succeeded());
+  llvm::scope_exit remove_debug_file(
+      [&] { llvm::sys::fs::remove(*debug_path); });
+  auto make_module_with_debug_file = [&] {
+    ModuleSpec spec{FileSpec(file.GetPath())};
+    spec.GetSymbolFileSpec() = FileSpec(*debug_path);
+    return std::make_shared<Module>(spec);
+  };
+  auto find_internal_function = [](Symtab &symtab) {
+    return symtab.FindFirstSymbolWithNameAndType(
+        ConstString("internal_function"), eSymbolTypeAny, Symtab::eDebugAny,
+        Symtab::eVisibilityAny);
+  };
+
+  // Module::GetSymtab() finds the debug file before the symbols are parsed.
+  ModuleSP module_sp = make_module_with_debug_file();
+  Symtab *symtab = module_sp->GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+  EXPECT_NE(symtab->GetCacheKey(), stripped_symtab->GetCacheKey());
+  EXPECT_NE(symtab->GetBloomFilterCacheKey(),
+            stripped_symtab->GetBloomFilterCacheKey());
+  // So the stripped library's Bloom filter doesn't defer loading the symbols,
+  // and the local function is found.
+  EXPECT_TRUE(symtab->AreSymbolsLoaded());
+  EXPECT_NE(find_internal_function(*symtab), nullptr);
+
+  // The next module with the debug file uses the Bloom filter built with it.
+  module_sp = make_module_with_debug_file();
+  symtab = module_sp->GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+  EXPECT_FALSE(symtab->AreSymbolsLoaded());
+  EXPECT_NE(find_internal_function(*symtab), nullptr);
+}
+
+// Something can call ObjectFile::GetSymtab() before Module::GetSymbolFile()
+// finds the debug file, so loading is deferred with the stripped library's
+// Bloom filter, which lacks the debug file's names. When SymbolVendorELF adds
+// the debug file's .symtab, the symbol table switches to the filter built with
+// the debug file, or loads the symbols from it if there isn't one yet.
+TEST_F(SymtabTest, TestFindingTheDebugFileWhileDeferredChangesTheFilter) {
+  SubsystemRAII<SymbolLocatorDefault, SymbolVendorELF> plugins;
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.CreateFromYaml(kStrippedLibraryYAML.str()),
+                    llvm::Succeeded());
+  llvm::Expected<TestFile> debug_file =
+      TestFile::fromYaml(kStrippedLibraryDebugFileYAML);
+  ASSERT_THAT_EXPECTED(debug_file, llvm::Succeeded());
+  llvm::Expected<llvm::sys::fs::TempFile> debug_temp_file =
+      debug_file->writeToTemporaryFile();
+  ASSERT_THAT_EXPECTED(debug_temp_file, llvm::Succeeded());
+  llvm::Expected<std::string> debug_path = KeepTempFile(*debug_temp_file);
+  ASSERT_THAT_EXPECTED(debug_path, llvm::Succeeded());
+  llvm::scope_exit remove_debug_file(
+      [&] { llvm::sys::fs::remove(*debug_path); });
+  auto find_internal_function = [](Symtab &symtab) {
+    return symtab.FindFirstSymbolWithNameAndType(
+        ConstString("internal_function"), eSymbolTypeAny, Symtab::eDebugAny,
+        Symtab::eVisibilityAny);
+  };
+  // Makes a module that finds the debug file only after its object file's
+  // symbol table was made, and so deferred with the stripped library's filter.
+  auto make_module = [&](ModuleSP &module_sp) -> Symtab * {
+    ModuleSpec spec{FileSpec(file.GetPath())};
+    spec.GetSymbolFileSpec() = FileSpec(*debug_path);
+    module_sp = std::make_shared<Module>(spec);
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    EXPECT_TRUE(symtab && !symtab->AreSymbolsLoaded())
+        << "the stripped library's filter should defer loading the symbols";
+    if (!symtab)
+      return nullptr;
+    const std::string stripped_key = symtab->GetBloomFilterCacheKey();
+    EXPECT_NE(module_sp->GetSymbolFile(), nullptr);
+    EXPECT_NE(symtab->GetBloomFilterCacheKey(), stripped_key);
+    EXPECT_EQ(module_sp->GetObjectFile()->GetSymtab(), symtab);
+    return symtab;
+  };
+
+  size_t num_symbols = 0;
+  {
+    // There is no filter for the debug file yet, so finding it loads the
+    // symbols from it.
+    ModuleSP module_sp;
+    Symtab *symtab = make_module(module_sp);
+    ASSERT_NE(symtab, nullptr);
+    EXPECT_TRUE(symtab->AreSymbolsLoaded());
+    EXPECT_NE(find_internal_function(*symtab), nullptr);
+    num_symbols = symtab->GetNumSymbols();
+  }
+  // The name lookup saved the debug file's filter, which finding the debug file
+  // now switches to.
+  ModuleSP module_sp;
+  Symtab *symtab = make_module(module_sp);
+  ASSERT_NE(symtab, nullptr);
+  EXPECT_FALSE(symtab->AreSymbolsLoaded());
+  EXPECT_EQ(symtab->GetNumSymbols(), num_symbols);
+  EXPECT_NE(find_internal_function(*symtab), nullptr);
+  EXPECT_TRUE(symtab->AreSymbolsLoaded());
+}
+
+// SymbolVendorELF can add the debug file's .symtab on one thread while another
+// is in ObjectFile::GetSymtab(), after the stripped library's Bloom filter was
+// chosen and before the symbol table is set. Then SymtabSourcesChanged() finds
+// no symbol table to tell, so GetSymtab() must notice itself. To make that
+// happen on one thread, what SymbolVendorELF does runs from the log message
+// that LoadBloomFilterFromCache() writes once it has chosen the filter.
+TEST_F(SymtabTest, TestDebugFileFoundWhileTheSymbolTableIsCreated) {
+  SubsystemRAII<SymbolLocatorDefault, SymbolVendorELF, LLDBLogChannel> plugins;
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.CreateFromYaml(kStrippedLibraryYAML.str()),
+                    llvm::Succeeded());
+  llvm::Expected<TestFile> debug_file =
+      TestFile::fromYaml(kStrippedLibraryDebugFileYAML);
+  ASSERT_THAT_EXPECTED(debug_file, llvm::Succeeded());
+  llvm::Expected<llvm::sys::fs::TempFile> debug_temp_file =
+      debug_file->writeToTemporaryFile();
+  ASSERT_THAT_EXPECTED(debug_temp_file, llvm::Succeeded());
+  llvm::Expected<std::string> debug_path = KeepTempFile(*debug_temp_file);
+  ASSERT_THAT_EXPECTED(debug_path, llvm::Succeeded());
+  llvm::scope_exit remove_debug_file(
+      [&] { llvm::sys::fs::remove(*debug_path); });
+  const FileSpec debug_spec(*debug_path);
+
+  struct Hook {
+    ModuleSP module_sp;
+    ObjectFileSP debug_objfile_sp;
+    bool armed = false;
+    int num_runs = 0;
+  } hook;
+  // Adds the debug file's .symtab to the module's sections, or replaces the
+  // module's with it, as SymbolVendorELF does, the first time that the filter
+  // is chosen after the hook is armed.
+  auto run_hook = [](const char *message, void *baton) {
+    Hook &hook = *static_cast<Hook *>(baton);
+    if (!hook.armed ||
+        !llvm::StringRef(message).contains("loaded the Bloom filter for"))
+      return;
+    hook.armed = false;
+    ++hook.num_runs;
+    // On a thread of its own, like SymbolVendorELF: this thread holds the new
+    // symbol table's mutex, and the module's mutex isn't locked inside it.
+    std::thread([&hook] {
+      std::lock_guard<std::recursive_mutex> guard(hook.module_sp->GetMutex());
+      SectionSP symtab_section_sp =
+          hook.debug_objfile_sp->GetSectionList()->FindSectionByType(
+              eSectionTypeELFSymbolTable, true);
+      ASSERT_TRUE(symtab_section_sp);
+      SectionList *module_sections = hook.module_sp->GetSectionList();
+      if (SectionSP module_symtab_section_sp =
+              module_sections->FindSectionByType(eSectionTypeELFSymbolTable,
+                                                 true))
+        module_sections->ReplaceSection(module_symtab_section_sp,
+                                        symtab_section_sp);
+      else
+        module_sections->AddSection(symtab_section_sp);
+      hook.module_sp->GetObjectFile()->SymtabSourcesChanged();
+    }).join();
+  };
+  ASSERT_THAT_ERROR(Log::EnableLogChannel(
+                        std::make_shared<CallbackLogHandler>(run_hook, &hook),
+                        LLDB_LOG_OPTION_VERBOSE, "lldb", {"symbol"}),
+                    llvm::Succeeded());
+  llvm::scope_exit disable_log(
+      [] { llvm::consumeError(Log::DisableLogChannel("lldb", {"symbol"})); });
+
+  auto find_internal_function = [](Symtab &symtab) {
+    return symtab.FindFirstSymbolWithNameAndType(
+        ConstString("internal_function"), eSymbolTypeAny, Symtab::eDebugAny,
+        Symtab::eVisibilityAny);
+  };
+  // Makes a module and its debug file's object file, and creates the module's
+  // symbol table with the hook armed.
+  auto make_symtab = [&]() -> Symtab * {
+    hook.module_sp =
+        std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+    ObjectFile *objfile = hook.module_sp->GetObjectFile();
+    if (!objfile)
+      return nullptr;
+    DataExtractorSP data_sp;
+    lldb::offset_t data_offset = 0;
+    hook.debug_objfile_sp = ObjectFile::FindPlugin(
+        hook.module_sp, &debug_spec, 0,
+        FileSystem::Instance().GetByteSize(debug_spec), data_sp, data_offset);
+    if (!hook.debug_objfile_sp)
+      return nullptr;
+    hook.debug_objfile_sp->SetType(ObjectFile::eTypeDebugInfo);
+    hook.armed = true;
+    hook.num_runs = 0;
+    Symtab *symtab = objfile->GetSymtab();
+    EXPECT_EQ(hook.num_runs, 1)
+        << "the stripped library's filter should have been chosen";
+    return symtab;
+  };
+
+  size_t num_symbols = 0;
+  {
+    // There is no filter for the debug file yet, so the symbols are loaded
+    // from it.
+    Symtab *symtab = make_symtab();
+    ASSERT_NE(symtab, nullptr);
+    EXPECT_TRUE(symtab->AreSymbolsLoaded());
+    EXPECT_NE(find_internal_function(*symtab), nullptr);
+    num_symbols = symtab->GetNumSymbols();
+  }
+  // Now there is, and the symbol table switches to it.
+  Symtab *symtab = make_symtab();
+  ASSERT_NE(symtab, nullptr);
+  EXPECT_FALSE(symtab->AreSymbolsLoaded());
+  EXPECT_EQ(symtab->GetNumSymbols(), num_symbols);
+  EXPECT_NE(find_internal_function(*symtab), nullptr);
+  EXPECT_TRUE(symtab->AreSymbolsLoaded());
+}
+
+namespace {
+/// Makes a module's sections have a separate debug file's .symtab, and tells
+/// the object file, as SymbolVendorELF does when it finds the debug file.
+class DebugFileSwapper {
+public:
+  DebugFileSwapper() = default;
+  DebugFileSwapper(const DebugFileSwapper &) = delete;
+  DebugFileSwapper &operator=(const DebugFileSwapper &) = delete;
+  ~DebugFileSwapper() {
+    if (!m_path.empty())
+      llvm::sys::fs::remove(m_path);
+  }
+
+  /// Writes kStrippedLibraryDebugFileYAML's file.
+  llvm::Error Init() {
+    llvm::Expected<TestFile> file =
+        TestFile::fromYaml(kStrippedLibraryDebugFileYAML);
+    if (!file)
+      return file.takeError();
+    llvm::Expected<llvm::sys::fs::TempFile> temp_file =
+        file->writeToTemporaryFile();
+    if (!temp_file)
+      return temp_file.takeError();
+    llvm::Expected<std::string> path = KeepTempFile(*temp_file);
+    if (!path)
+      return path.takeError();
+    m_path = std::move(*path);
+    return llvm::Error::success();
+  }
+
+  /// The debug file's object file for \a module_sp.
+  ObjectFileSP MakeObjectFile(const ModuleSP &module_sp) const {
+    const FileSpec debug_spec(m_path);
+    DataExtractorSP data_sp;
+    lldb::offset_t data_offset = 0;
+    ObjectFileSP objfile_sp = ObjectFile::FindPlugin(
+        module_sp, &debug_spec, 0,
+        FileSystem::Instance().GetByteSize(debug_spec), data_sp, data_offset);
+    if (objfile_sp)
+      objfile_sp->SetType(ObjectFile::eTypeDebugInfo);
+    return objfile_sp;
+  }
+
+  /// Adds the debug file's .symtab to the module's sections, or replaces the
+  /// module's, without telling the object file. Locks the module's mutex.
+  static void SwapSections(Module &module, ObjectFile &debug_objfile) {
+    std::lock_guard<std::recursive_mutex> guard(module.GetMutex());
+    SectionSP symtab_section_sp =
+        debug_objfile.GetSectionList()->FindSectionByType(
+            eSectionTypeELFSymbolTable, true);
+    ASSERT_TRUE(symtab_section_sp);
+    SectionList *module_sections = module.GetSectionList();
+    if (SectionSP module_symtab_section_sp = module_sections->FindSectionByType(
+            eSectionTypeELFSymbolTable, true))
+      module_sections->ReplaceSection(module_symtab_section_sp,
+                                      symtab_section_sp);
+    else
+      module_sections->AddSection(symtab_section_sp);
+  }
+
+  /// SwapSections(), then ObjectFile::SymtabSourcesChanged(), on a thread of
+  /// its own like SymbolVendorELF's, so that a thread that holds a symbol
+  /// table's mutex doesn't lock the module's inside it.
+  static void Swap(const ModuleSP &module_sp, ObjectFileSP debug_objfile_sp) {
+    std::thread([module_sp, debug_objfile_sp] {
+      SwapSections(*module_sp, *debug_objfile_sp);
+      module_sp->GetObjectFile()->SymtabSourcesChanged();
+    }).join();
+  }
+
+private:
+  std::string m_path;
+};
+
+/// Calls \a action once, on the thread that writes it, for the first message
+/// logged to the symbol channel that contains \a needle.
+class LogTrigger {
+public:
+  LogTrigger(llvm::StringRef needle, std::function<void()> action)
+      : m_needle(needle), m_action(std::move(action)) {}
+  LogTrigger(const LogTrigger &) = delete;
+  LogTrigger &operator=(const LogTrigger &) = delete;
+  ~LogTrigger() {
+    if (m_enabled)
+      llvm::consumeError(Log::DisableLogChannel("lldb", {"symbol"}));
+  }
+
+  llvm::Error Enable() {
+    llvm::Error error = Log::EnableLogChannel(
+        std::make_shared<CallbackLogHandler>(&LogTrigger::Callback, this), 0,
+        "lldb", {"symbol"});
+    m_enabled = !error;
+    return error;
+  }
+
+  int GetNumRuns() const { return m_num_runs; }
+
+private:
+  static void Callback(const char *message, void *baton) {
+    LogTrigger &trigger = *static_cast<LogTrigger *>(baton);
+    if (trigger.m_num_runs ||
+        !llvm::StringRef(message).contains(trigger.m_needle))
+      return;
+    ++trigger.m_num_runs;
+    trigger.m_action();
+  }
+
+  std::string m_needle;
+  std::function<void()> m_action;
+  int m_num_runs = 0;
+  bool m_enabled = false;
+};
+} // namespace
+
+// SymbolVendorELF can add a separate debug file's .symtab while another thread
+// is parsing the stripped library's symbols, which then might be from either.
+// Neither the symbols nor their Bloom filter may be saved: their cache keys,
+// which are made after the parse, would be those of the debug file.
+TEST_F(SymtabTest, TestFilesChangingWhileLoadingTheSymbolsSavesNothing) {
+  SubsystemRAII<SymbolLocatorDefault, SymbolVendorELF, LLDBLogChannel> plugins;
+  for (bool cache_symbol_tables : {false, true}) {
+    SCOPED_TRACE(cache_symbol_tables ? "symbol table cache" : "no cache");
+    DeferredSymbolsFile file(cache_symbol_tables);
+    ASSERT_THAT_ERROR(file.CreateFromYaml(kStrippedLibraryYAML.str(),
+                                          /*build_name_indexes=*/false,
+                                          /*load_first_module=*/false),
+                      llvm::Succeeded());
+    DebugFileSwapper swapper;
+    ASSERT_THAT_ERROR(swapper.Init(), llvm::Succeeded());
+    {
+      auto module_sp =
+          std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+      ObjectFileSP debug_objfile_sp = swapper.MakeObjectFile(module_sp);
+      ASSERT_TRUE(debug_objfile_sp);
+      LogTrigger trigger("parsing the full symbol table", [&] {
+        DebugFileSwapper::Swap(module_sp, debug_objfile_sp);
+      });
+      ASSERT_THAT_ERROR(trigger.Enable(), llvm::Succeeded());
+      Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+      ASSERT_NE(symtab, nullptr);
+      EXPECT_EQ(trigger.GetNumRuns(), 1);
+      EXPECT_TRUE(symtab->AreSymbolsLoaded());
+      // Building the name indexes would save the filter.
+      symtab->PreloadSymbols();
+    }
+    EXPECT_FALSE(file.HasSymtabFile());
+    EXPECT_FALSE(file.HasBloomFilterFile());
+
+    // Without a change, they are saved.
+    {
+      auto module_sp =
+          std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+      Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+      ASSERT_NE(symtab, nullptr);
+      symtab->PreloadSymbols();
+    }
+    EXPECT_EQ(file.HasSymtabFile(), cache_symbol_tables);
+    EXPECT_TRUE(file.HasBloomFilterFile());
+  }
+}
+
+// The same, when the files change after the parse, while the name indexes that
+// the cache files need are built: their keys are made after that.
+TEST_F(SymtabTest, TestFilesChangingWhileSavingTheSymbolTableSavesNothing) {
+  SubsystemRAII<SymbolLocatorDefault, SymbolVendorELF, LLDBLogChannel> plugins;
+  DeferredSymbolsFile file(/*cache_symbol_tables=*/true);
+  ASSERT_THAT_ERROR(file.CreateFromYaml(kStrippedLibraryYAML.str(),
+                                        /*build_name_indexes=*/false,
+                                        /*load_first_module=*/false),
+                    llvm::Succeeded());
+  DebugFileSwapper swapper;
+  ASSERT_THAT_ERROR(swapper.Init(), llvm::Succeeded());
+  {
+    auto module_sp =
+        std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+    ObjectFileSP debug_objfile_sp = swapper.MakeObjectFile(module_sp);
+    ASSERT_TRUE(debug_objfile_sp);
+    LogTrigger trigger("Symtab: saving the symbol table", [&] {
+      DebugFileSwapper::Swap(module_sp, debug_objfile_sp);
+    });
+    ASSERT_THAT_ERROR(trigger.Enable(), llvm::Succeeded());
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    EXPECT_EQ(trigger.GetNumRuns(), 1);
+    EXPECT_TRUE(symtab->AreSymbolsLoaded());
+    symtab->PreloadSymbols();
+  }
+  EXPECT_FALSE(file.HasSymtabFile());
+  EXPECT_FALSE(file.HasBloomFilterFile());
+}
+
+// If the files that a deferred symbol table's symbols come from change, but
+// ObjectFile::SymtabSourcesChanged() is still waiting for a mutex that the
+// calling thread holds, the symbol table's Bloom filter might be for the other
+// files, so a name lookup on the calling thread must load the symbols rather
+// than trust the filter.
+TEST_F(SymtabTest, TestNameLookupWhileSourcesChangedIsWaitingLoadsTheSymbols) {
+  SubsystemRAII<SymbolLocatorDefault, SymbolVendorELF> plugins;
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.CreateFromYaml(kStrippedLibraryYAML.str()),
+                    llvm::Succeeded());
+  DebugFileSwapper swapper;
+  ASSERT_THAT_ERROR(swapper.Init(), llvm::Succeeded());
+  ModuleSP module_sp = file.MakeModule();
+  ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  Symtab *symtab = objfile->GetSymtab();
+  ObjectFileSP debug_objfile_sp = swapper.MakeObjectFile(module_sp);
+  ASSERT_TRUE(debug_objfile_sp);
+  ASSERT_FALSE(symtab->AreSymbolsLoaded());
+
+  const Symbol *found = nullptr;
+  bool generation_changed = false;
+  std::thread changer;
+  {
+    // The caller's thread holds the module's mutex, so the other thread's
+    // SymtabSourcesChanged() can raise the generation but not do more.
+    std::unique_lock<std::recursive_mutex> module_guard(module_sp->GetMutex());
+    DebugFileSwapper::SwapSections(*module_sp, *debug_objfile_sp);
+    const uint32_t generation = objfile->GetSymtabSourcesGeneration();
+    changer = std::thread([&] { objfile->SymtabSourcesChanged(); });
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (objfile->GetSymtabSourcesGeneration() == generation &&
+           std::chrono::steady_clock::now() < deadline)
+      std::this_thread::yield();
+    generation_changed = objfile->GetSymtabSourcesGeneration() != generation;
+    // Only the debug file's .symtab has this name.
+    found = symtab->FindFirstSymbolWithNameAndType(
+        ConstString("internal_function"), eSymbolTypeAny, Symtab::eDebugAny,
+        Symtab::eVisibilityAny);
+    EXPECT_TRUE(symtab->AreSymbolsLoaded());
+  }
+  changer.join();
+  EXPECT_TRUE(generation_changed);
+  EXPECT_NE(found, nullptr);
+}
+
+// If the files that the symbols come from change without
+// ObjectFile::SymtabSourcesChanged(), a deferred load loads symbols that don't
+// match what its Bloom filter recorded. That filter is right for the files that
+// it was built from, so it is kept, as is any filter for the files that the
+// symbols come from now: their cache keys say which files they are for.
+TEST_F(SymtabTest, TestFiltersForOtherSourcesAreKept) {
+  SubsystemRAII<SymbolLocatorDefault, SymbolVendorELF> plugins;
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.CreateFromYaml(kStrippedLibraryYAML.str()),
+                    llvm::Succeeded());
+  llvm::Expected<TestFile> debug_file =
+      TestFile::fromYaml(kStrippedLibraryDebugFileYAML);
+  ASSERT_THAT_EXPECTED(debug_file, llvm::Succeeded());
+  llvm::Expected<llvm::sys::fs::TempFile> debug_temp_file =
+      debug_file->writeToTemporaryFile();
+  ASSERT_THAT_EXPECTED(debug_temp_file, llvm::Succeeded());
+  llvm::Expected<std::string> debug_path = KeepTempFile(*debug_temp_file);
+  ASSERT_THAT_EXPECTED(debug_path, llvm::Succeeded());
+  llvm::scope_exit remove_debug_file(
+      [&] { llvm::sys::fs::remove(*debug_path); });
+  const FileSpec debug_spec(*debug_path);
+  // Adds the debug file's symbol table section to the module's sections, as
+  // SymbolVendorELF would, but without telling the symbol table. Returns the
+  // debug file's object file, which must outlive the module's use of it.
+  auto add_debug_symtab = [&](ModuleSP module_sp) -> ObjectFileSP {
+    DataExtractorSP data_sp;
+    lldb::offset_t data_offset = 0;
+    ObjectFileSP debug_objfile_sp = ObjectFile::FindPlugin(
+        module_sp, &debug_spec, 0,
+        FileSystem::Instance().GetByteSize(debug_spec), data_sp, data_offset);
+    if (!debug_objfile_sp)
+      return nullptr;
+    debug_objfile_sp->SetType(ObjectFile::eTypeDebugInfo);
+    SectionSP symtab_section_sp =
+        debug_objfile_sp->GetSectionList()->FindSectionByType(
+            eSectionTypeELFSymbolTable, true);
+    if (!symtab_section_sp)
+      return nullptr;
+    SectionList *sections = module_sp->GetSectionList();
+    if (SectionSP old_section_sp =
+            sections->FindSectionByType(eSectionTypeELFSymbolTable, true))
+      sections->ReplaceSection(old_section_sp, symtab_section_sp);
+    else
+      sections->AddSection(symtab_section_sp);
+    return debug_objfile_sp;
+  };
+  auto find_internal_function = [](Symtab &symtab) {
+    return symtab.FindFirstSymbolWithNameAndType(
+        ConstString("internal_function"), eSymbolTypeAny, Symtab::eDebugAny,
+        Symtab::eVisibilityAny);
+  };
+
+  // A filter for the library with its debug file, next to the stripped
+  // library's: this module has the debug file's symbol table before its
+  // symbol table is made.
+  {
+    auto module_sp =
+        std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+    ObjectFileSP debug_objfile_sp = add_debug_symtab(module_sp);
+    ASSERT_TRUE(debug_objfile_sp);
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    EXPECT_TRUE(symtab->AreSymbolsLoaded())
+        << "there should be no filter for the debug file yet";
+    EXPECT_NE(find_internal_function(*symtab), nullptr);
+  }
+  const std::vector<std::string> paths =
+      file.GetCacheFilePaths("-bloomfilter-");
+  ASSERT_EQ(paths.size(), 2u);
+  auto get_ids = [](const std::vector<std::string> &paths) {
+    std::vector<llvm::sys::fs::UniqueID> ids;
+    for (const std::string &path : paths) {
+      llvm::sys::fs::UniqueID id;
+      EXPECT_FALSE(llvm::sys::fs::getUniqueID(path, id)) << path;
+      ids.push_back(id);
+    }
+    return ids;
+  };
+  const std::vector<llvm::sys::fs::UniqueID> ids = get_ids(paths);
+
+  // A module whose symbols are deferred with the stripped library's filter,
+  // and that gets the debug file's symbol table afterwards.
+  auto module_sp =
+      std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_NE(objfile, nullptr);
+  Symtab *symtab = objfile->GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+  ASSERT_FALSE(symtab->AreSymbolsLoaded());
+  const size_t recorded_num_symbols = symtab->GetNumSymbols();
+  ObjectFileSP debug_objfile_sp = add_debug_symtab(module_sp);
+  ASSERT_TRUE(debug_objfile_sp);
+
+  // Loading the symbols parses the debug file's symbol table, which doesn't
+  // match what the stripped library's filter recorded.
+  symtab->LoadSymbolsIfDeferred();
+  EXPECT_NE(symtab->GetNumSymbols(), recorded_num_symbols);
+  EXPECT_NE(find_internal_function(*symtab), nullptr);
+  // A replaced filter would be saved when the name indexes are built.
+  symtab->PreloadSymbols();
+  EXPECT_EQ(file.GetCacheFilePaths("-bloomfilter-"), paths);
+  EXPECT_EQ(get_ids(file.GetCacheFilePaths("-bloomfilter-")), ids)
+      << "neither filter should have been removed and saved again";
+}
+
 // Symtab::LoadSymbols() times the parse. An object file plug-in that timed its
 // ParseSymtab() too would count it twice, more than loading the symbols took.
 TEST_F(SymtabTest, TestSymtabParseTimeIsCountedOnce) {
@@ -2108,6 +3879,71 @@ TEST_F(SymtabTest, TestSymtabParseTimeIsCountedOnce) {
   ASSERT_GE(symtab->GetNumSymbols(), 20000u);
   EXPECT_GT(module_sp->GetSymtabParseTime().get().count(), 0.0);
   EXPECT_LE(module_sp->GetSymtabParseTime().get().count(), elapsed.count());
+}
+
+// Many threads use a deferred symbol table at once, in each of the ways that
+// load the symbols. Exactly one of them must load the symbols, the others must
+// wait for it and then see all of them, and nothing may deadlock.
+TEST_F(SymtabTest, TestConcurrentDeferredLoad) {
+  constexpr uint32_t kNumFunctions = 5000;
+  constexpr int kNumThreads = 8;
+  constexpr int kNumRounds = 10;
+
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.Create(kNumFunctions), llvm::Succeeded());
+  const size_t num_symbols = file.GetNumSymbols();
+  ASSERT_GE(num_symbols, kNumFunctions);
+
+  // The threads keep this and the module alive, so that if they deadlock, the
+  // test can fail rather than hang.
+  struct Shared {
+    std::mutex mutex;
+    std::condition_variable cv;
+    bool start = false;
+    int finished = 0;
+    std::vector<std::string> errors;
+  };
+
+  for (int round = 0; round < kNumRounds; ++round) {
+    SCOPED_TRACE("round " + std::to_string(round));
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+
+    auto shared = std::make_shared<Shared>();
+    shared->errors.resize(kNumThreads);
+    for (int t = 0; t < kNumThreads; ++t) {
+      const uint32_t i = (t * 613 + round * 97) % kNumFunctions;
+      std::thread([shared, module_sp, symtab, t, i, num_symbols]() mutable {
+        {
+          std::unique_lock<std::mutex> lock(shared->mutex);
+          shared->cv.wait(lock, [&] { return shared->start; });
+        }
+        std::string error =
+            UseSymtab(*module_sp, *symtab, t % 6, i, num_symbols);
+        // Let go of the module before saying that this thread is finished, so
+        // that the module is gone once the round is over.
+        module_sp.reset();
+        std::lock_guard<std::mutex> lock(shared->mutex);
+        shared->errors[t] = std::move(error);
+        ++shared->finished;
+        shared->cv.notify_all();
+      }).detach();
+    }
+
+    std::unique_lock<std::mutex> lock(shared->mutex);
+    shared->start = true;
+    shared->cv.notify_all();
+    ASSERT_TRUE(shared->cv.wait_for(lock, std::chrono::seconds(60), [&] {
+      return shared->finished == kNumThreads;
+    })) << "threads using the deferred symbol table deadlocked";
+    for (int t = 0; t < kNumThreads; ++t)
+      EXPECT_EQ(shared->errors[t], "") << "thread " << t;
+    lock.unlock();
+
+    EXPECT_TRUE(symtab->AreSymbolsLoaded());
+    EXPECT_EQ(symtab->GetNumSymbols(), num_symbols);
+  }
 }
 
 TEST_F(SymtabTest, TestDecodeCStringMaps) {
@@ -3819,5 +5655,107 @@ TEST_F(SymtabTest, TestBloomFilterIsNotSavedIfLanguagePluginsChangeBeforeIt) {
     ASSERT_NE(symtab, nullptr);
     symtab->PreloadSymbols();
     EXPECT_TRUE(file.HasBloomFilterFile());
+  }
+}
+
+// A deferred symbol table's Bloom filter was made for the language plug-ins
+// that were enabled when it was chosen. If they change before the symbols are
+// loaded, the name indexes would have other names than the filter, so name
+// lookups load the symbols instead of trusting it. Plug-ins that are the same
+// again don't.
+TEST_F(SymtabTest, TestLanguagePluginsChangingWhileDeferredLoadsTheSymbols) {
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.Create(10), llvm::Succeeded());
+  auto lookup_unknown_name = [](Symtab &symtab) {
+    SymbolContextList sc_list;
+    symtab.FindFunctionSymbols(ConstString("no_such_function"),
+                               eFunctionNameTypeFull, sc_list);
+    EXPECT_EQ(sc_list.GetSize(), 0u);
+  };
+
+  {
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp);
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    ASSERT_FALSE(symtab->AreSymbolsLoaded());
+    ASSERT_TRUE(PluginManager::RegisterPlugin("symtab-test-language-a", "",
+                                              CreateNoLanguageA));
+    ASSERT_TRUE(PluginManager::UnregisterPlugin(CreateNoLanguageA));
+    lookup_unknown_name(*symtab);
+    EXPECT_FALSE(symtab->AreSymbolsLoaded());
+  }
+  {
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp);
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    ASSERT_FALSE(symtab->AreSymbolsLoaded());
+    ASSERT_TRUE(PluginManager::RegisterPlugin("symtab-test-language-a", "",
+                                              CreateNoLanguageA));
+    llvm::scope_exit unregister(
+        [] { PluginManager::UnregisterPlugin(CreateNoLanguageA); });
+    lookup_unknown_name(*symtab);
+    EXPECT_TRUE(symtab->AreSymbolsLoaded());
+  }
+}
+
+// The same for the settings that users have: "plugin enable" and "plugin
+// disable" change the enabled language plug-ins without registering any.
+TEST_F(SymtabTest, TestEnablingLanguagePluginsWhileDeferredLoadsTheSymbols) {
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.Create(10), llvm::Succeeded());
+  auto lookup_unknown_name = [](Symtab &symtab) {
+    SymbolContextList sc_list;
+    symtab.FindFunctionSymbols(ConstString("no_such_function"),
+                               eFunctionNameTypeFull, sc_list);
+    EXPECT_EQ(sc_list.GetSize(), 0u);
+  };
+  // A disabled plug-in is not in the set that the filter was made for.
+  constexpr llvm::StringLiteral kName = "symtab-test-language-a";
+  ASSERT_TRUE(PluginManager::RegisterPlugin(kName, "", CreateNoLanguageA));
+  llvm::scope_exit unregister(
+      [] { PluginManager::UnregisterPlugin(CreateNoLanguageA); });
+  ASSERT_TRUE(PluginManager::SetLanguagePluginEnabled(kName, false));
+
+  {
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp);
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    ASSERT_FALSE(symtab->AreSymbolsLoaded());
+    // Enabled and disabled again: the same plug-ins as the filter's.
+    ASSERT_TRUE(PluginManager::SetLanguagePluginEnabled(kName, true));
+    ASSERT_TRUE(PluginManager::SetLanguagePluginEnabled(kName, false));
+    lookup_unknown_name(*symtab);
+    EXPECT_FALSE(symtab->AreSymbolsLoaded());
+  }
+  {
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp);
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    ASSERT_FALSE(symtab->AreSymbolsLoaded());
+    ASSERT_TRUE(PluginManager::SetLanguagePluginEnabled(kName, true));
+    ASSERT_EQ(file.GetCacheFilePaths("-bloomfilter-").size(), 1u);
+    lookup_unknown_name(*symtab);
+    EXPECT_TRUE(symtab->AreSymbolsLoaded());
+    // The load saves a filter for the plug-ins that are enabled now.
+    EXPECT_EQ(file.GetCacheFilePaths("-bloomfilter-").size(), 2u);
+  }
+  // Disabling a plug-in that the filter was made with changes the set too.
+  ASSERT_TRUE(PluginManager::SetLanguagePluginEnabled(kName, true));
+  DeferredSymbolsFile file_with_plugin;
+  ASSERT_THAT_ERROR(file_with_plugin.Create(10), llvm::Succeeded());
+  {
+    ModuleSP module_sp = file_with_plugin.MakeModule();
+    ASSERT_TRUE(module_sp);
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    ASSERT_FALSE(symtab->AreSymbolsLoaded());
+    ASSERT_TRUE(PluginManager::SetLanguagePluginEnabled(kName, false));
+    lookup_unknown_name(*symtab);
+    EXPECT_TRUE(symtab->AreSymbolsLoaded());
+    EXPECT_EQ(file_with_plugin.GetCacheFilePaths("-bloomfilter-").size(), 2u);
   }
 }
