@@ -1158,7 +1158,7 @@ DILexicalBlock *DIBuilder::createLexicalBlock(DIScope *Scope, DIFile *File,
 }
 
 DbgRecord *DIBuilder::insertDeclare(Value *Storage, DILocalVariable *VarInfo,
-                                    DIExpression *Expr, const DILocation *DL,
+                                    DIExpression *Expr, DebugLoc DL,
                                     BasicBlock *InsertAtEnd) {
   // If this block already has a terminator then insert this record before
   // the terminator. Otherwise, put it at the end of the block.
@@ -1171,8 +1171,7 @@ DbgRecord *DIBuilder::insertDeclare(Value *Storage, DILocalVariable *VarInfo,
 DbgRecord *DIBuilder::insertDbgAssign(Instruction *LinkedInstr, Value *Val,
                                       DILocalVariable *SrcVar,
                                       DIExpression *ValExpr, Value *Addr,
-                                      DIExpression *AddrExpr,
-                                      const DILocation *DL) {
+                                      DIExpression *AddrExpr, DebugLoc DL) {
   auto *Link = cast_or_null<DIAssignID>(
       LinkedInstr->getMetadata(LLVMContext::MD_DIAssignID));
   assert(Link && "Linked instruction must have DIAssign metadata attached");
@@ -1187,7 +1186,7 @@ DbgRecord *DIBuilder::insertDbgAssign(Instruction *LinkedInstr, Value *Val,
 }
 
 DbgRecord *DIBuilder::insertDbgValue(Value *Val, DILocalVariable *VarInfo,
-                                     DIExpression *Expr, const DILocation *DL,
+                                     DIExpression *Expr, DebugLoc DL,
                                      InsertPosition InsertPt) {
   DbgVariableRecord *DVR =
       DbgVariableRecord::createDbgVariableRecord(Val, VarInfo, Expr, DL);
@@ -1196,11 +1195,11 @@ DbgRecord *DIBuilder::insertDbgValue(Value *Val, DILocalVariable *VarInfo,
 }
 
 DbgRecord *DIBuilder::insertDeclare(Value *Storage, DILocalVariable *VarInfo,
-                                    DIExpression *Expr, const DILocation *DL,
+                                    DIExpression *Expr, DebugLoc DL,
                                     InsertPosition InsertPt) {
   assert(VarInfo && "empty or invalid DILocalVariable* passed to dbg.declare");
   assert(DL && "Expected debug loc");
-  assert(DL->getScope()->getSubprogram() ==
+  assert(DL.getScope()->getSubprogram() ==
              VarInfo->getScope()->getSubprogram() &&
          "Expected matching subprograms");
 
@@ -1212,13 +1211,12 @@ DbgRecord *DIBuilder::insertDeclare(Value *Storage, DILocalVariable *VarInfo,
 
 DbgRecord *DIBuilder::insertDeclareValue(Value *Storage,
                                          DILocalVariable *VarInfo,
-                                         DIExpression *Expr,
-                                         const DILocation *DL,
+                                         DIExpression *Expr, DebugLoc DL,
                                          InsertPosition InsertPt) {
   assert(VarInfo &&
          "empty or invalid DILocalVariable* passed to dbg.declare_value");
   assert(DL && "Expected debug loc");
-  assert(DL->getScope()->getSubprogram() ==
+  assert(DL.getScope()->getSubprogram() ==
              VarInfo->getScope()->getSubprogram() &&
          "Expected matching subprograms");
 
@@ -1240,11 +1238,11 @@ void DIBuilder::insertDbgVariableRecord(DbgVariableRecord *DVR,
   BB->insertDbgRecordBefore(DVR, InsertPt);
 }
 
-DbgRecord *DIBuilder::insertLabel(DILabel *LabelInfo, const DILocation *DL,
+DbgRecord *DIBuilder::insertLabel(DILabel *LabelInfo, DebugLoc DL,
                                   InsertPosition InsertPt) {
   assert(LabelInfo && "empty or invalid DILabel* passed to dbg.label");
   assert(DL && "Expected debug loc");
-  assert(DL->getScope()->getSubprogram() ==
+  assert(DL.getScope()->getSubprogram() ==
              LabelInfo->getScope()->getSubprogram() &&
          "Expected matching subprograms");
 

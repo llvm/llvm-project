@@ -3106,7 +3106,7 @@ static void combineFPFusedMultiply(MachineInstr &Root, MachineInstr &Prev,
   unsigned FusedOpc = getFPFusedMultiplyOpcode(Root.getOpcode(), Pattern);
   uint32_t IntersectedFlags = Root.getFlags() & Prev.getFlags();
   DebugLoc MergedLoc =
-      DILocation::getMergedLocation(Root.getDebugLoc(), Prev.getDebugLoc());
+      DebugLoc::getMergedLocation(Root.getDebugLoc(), Prev.getDebugLoc());
 
   MachineInstrBuilder MIB = BuildMI(*MF, MergedLoc, TII->get(FusedOpc), DstReg)
                                 .addReg(Mul1.getReg())

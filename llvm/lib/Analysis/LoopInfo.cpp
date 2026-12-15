@@ -693,7 +693,7 @@ Loop::LocRange Loop::getLocRange() const {
     // We use the first DebugLoc in the header as the start location of the loop
     // and if there is a second DebugLoc in the header we use it as end location
     // of the loop.
-    for (auto *L :
+    for (auto L :
          make_isa_range<DILocation>(llvm::drop_begin(LoopID->operands()))) {
       if (!Start)
         Start = DebugLoc::getFromMDNode(L);

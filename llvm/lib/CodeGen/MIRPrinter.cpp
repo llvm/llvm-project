@@ -953,7 +953,7 @@ static void printMI(raw_ostream &OS, MFPrintState &State,
   if (PrintLocations) {
     if (const DebugLoc &DL = MI.getDebugLoc()) {
       OS << LS << "debug-location ";
-      DL->printAsOperand(OS, State.MST);
+      DL.printAsOperand(OS, State.MST);
     }
   }
 
