@@ -4,14 +4,15 @@
 
 void use(int *);
 
-// FIXME: Jumping forward out of a VLA scope without outputs jumps directly to
-// %L and omits @llvm.stackrestore.p0 along the indirect edge.
+// Jumping forward out of a VLA scope without outputs must run llvm.stackrestore
+// along the indirect edge.
 // CHECK-LABEL: define dso_local void @vla_forward(
 // CHECK-SAME: i32 noundef [[N:%.*]]) #[[ATTR0:[0-9]+]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
 // CHECK-NEXT:    [[N_ADDR:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    [[SAVED_STACK:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[__VLA_EXPR0:%.*]] = alloca i64, align 8
+// CHECK-NEXT:    [[CLEANUP_DEST_SLOT:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    store i32 [[N]], ptr [[N_ADDR]], align 4
 // CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[N_ADDR]], align 4
 // CHECK-NEXT:    [[TMP1:%.*]] = zext i32 [[TMP0]] to i64
@@ -21,13 +22,27 @@ void use(int *);
 // CHECK-NEXT:    store i64 [[TMP1]], ptr [[__VLA_EXPR0]], align 8
 // CHECK-NEXT:    call void @use(ptr noundef [[VLA]])
 // CHECK-NEXT:    callbr void asm sideeffect "jmp ${0:l}", "!i,~{dirflag},~{fpsr},~{flags}"() #[[ATTR3:[0-9]+]]
-// CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[L:.*]]], !srcloc [[META1:![0-9]+]]
+// CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[L_SPLIT:.*]]], !srcloc [[META1:![0-9]+]]
 // CHECK:       [[ASM_FALLTHROUGH]]:
+// CHECK-NEXT:    store i32 0, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP:.*]]
+// CHECK:       [[CLEANUP]]:
 // CHECK-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[SAVED_STACK]], align 8
 // CHECK-NEXT:    call void @llvm.stackrestore.p0(ptr [[TMP3]])
+// CHECK-NEXT:    [[CLEANUP_DEST:%.*]] = load i32, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    switch i32 [[CLEANUP_DEST]], label %[[UNREACHABLE:.*]] [
+// CHECK-NEXT:      i32 0, label %[[CLEANUP_CONT:.*]]
+// CHECK-NEXT:      i32 2, label %[[L:.*]]
+// CHECK-NEXT:    ]
+// CHECK:       [[CLEANUP_CONT]]:
 // CHECK-NEXT:    br label %[[L]]
 // CHECK:       [[L]]:
 // CHECK-NEXT:    ret void
+// CHECK:       [[L_SPLIT]]:
+// CHECK-NEXT:    store i32 2, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP]]
+// CHECK:       [[UNREACHABLE]]:
+// CHECK-NEXT:    unreachable
 //
 void vla_forward(int n) {
   {
@@ -38,8 +53,8 @@ void vla_forward(int n) {
 L:;
 }
 
-// FIXME: Jumping forward out of a VLA scope with a register output stores the
-// output in %L.split, then branches directly to %L without @llvm.stackrestore.p0.
+// Jumping forward out of a VLA scope with a register output must store the
+// output before running llvm.stackrestore.
 // CHECK-LABEL: define dso_local i32 @vla_output(
 // CHECK-SAME: i32 noundef [[N:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
@@ -47,6 +62,7 @@ L:;
 // CHECK-NEXT:    [[OUT:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    [[SAVED_STACK:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[__VLA_EXPR0:%.*]] = alloca i64, align 8
+// CHECK-NEXT:    [[CLEANUP_DEST_SLOT:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    store i32 [[N]], ptr [[N_ADDR]], align 4
 // CHECK-NEXT:    store i32 0, ptr [[OUT]], align 4
 // CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[N_ADDR]], align 4
@@ -60,15 +76,27 @@ L:;
 // CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[L_SPLIT:.*]]], !srcloc [[META2:![0-9]+]]
 // CHECK:       [[ASM_FALLTHROUGH]]:
 // CHECK-NEXT:    store i32 [[TMP3]], ptr [[OUT]], align 4
+// CHECK-NEXT:    store i32 0, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP:.*]]
+// CHECK:       [[CLEANUP]]:
 // CHECK-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[SAVED_STACK]], align 8
 // CHECK-NEXT:    call void @llvm.stackrestore.p0(ptr [[TMP4]])
-// CHECK-NEXT:    br label %[[L:.*]]
+// CHECK-NEXT:    [[CLEANUP_DEST:%.*]] = load i32, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    switch i32 [[CLEANUP_DEST]], label %[[UNREACHABLE:.*]] [
+// CHECK-NEXT:      i32 0, label %[[CLEANUP_CONT:.*]]
+// CHECK-NEXT:      i32 2, label %[[L:.*]]
+// CHECK-NEXT:    ]
+// CHECK:       [[CLEANUP_CONT]]:
+// CHECK-NEXT:    br label %[[L]]
 // CHECK:       [[L]]:
 // CHECK-NEXT:    [[TMP5:%.*]] = load i32, ptr [[OUT]], align 4
 // CHECK-NEXT:    ret i32 [[TMP5]]
 // CHECK:       [[L_SPLIT]]:
 // CHECK-NEXT:    store i32 [[TMP3]], ptr [[OUT]], align 4
-// CHECK-NEXT:    br label %[[L]]
+// CHECK-NEXT:    store i32 2, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP]]
+// CHECK:       [[UNREACHABLE]]:
+// CHECK-NEXT:    unreachable
 //
 int vla_output(int n) {
   int out = 0;
@@ -81,8 +109,7 @@ L:
   return out;
 }
 
-// FIXME: Jumping forward out of a VLA scope with multiple register outputs
-// omits @llvm.stackrestore.p0 in %L.split.
+// Jumping forward out of a VLA scope with multiple register outputs.
 // CHECK-LABEL: define dso_local i32 @vla_multi_output(
 // CHECK-SAME: i32 noundef [[N:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
@@ -91,6 +118,7 @@ L:
 // CHECK-NEXT:    [[B:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    [[SAVED_STACK:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[__VLA_EXPR0:%.*]] = alloca i64, align 8
+// CHECK-NEXT:    [[CLEANUP_DEST_SLOT:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    store i32 [[N]], ptr [[N_ADDR]], align 4
 // CHECK-NEXT:    store i32 0, ptr [[A]], align 4
 // CHECK-NEXT:    store i32 0, ptr [[B]], align 4
@@ -108,9 +136,18 @@ L:
 // CHECK-NEXT:    [[ASMRESULT1:%.*]] = extractvalue { i32, i32 } [[TMP3]], 1
 // CHECK-NEXT:    store i32 [[ASMRESULT]], ptr [[A]], align 4
 // CHECK-NEXT:    store i32 [[ASMRESULT1]], ptr [[B]], align 4
+// CHECK-NEXT:    store i32 0, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP:.*]]
+// CHECK:       [[CLEANUP]]:
 // CHECK-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[SAVED_STACK]], align 8
 // CHECK-NEXT:    call void @llvm.stackrestore.p0(ptr [[TMP4]])
-// CHECK-NEXT:    br label %[[L:.*]]
+// CHECK-NEXT:    [[CLEANUP_DEST:%.*]] = load i32, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    switch i32 [[CLEANUP_DEST]], label %[[UNREACHABLE:.*]] [
+// CHECK-NEXT:      i32 0, label %[[CLEANUP_CONT:.*]]
+// CHECK-NEXT:      i32 2, label %[[L:.*]]
+// CHECK-NEXT:    ]
+// CHECK:       [[CLEANUP_CONT]]:
+// CHECK-NEXT:    br label %[[L]]
 // CHECK:       [[L]]:
 // CHECK-NEXT:    [[TMP5:%.*]] = load i32, ptr [[A]], align 4
 // CHECK-NEXT:    [[TMP6:%.*]] = load i32, ptr [[B]], align 4
@@ -121,7 +158,10 @@ L:
 // CHECK-NEXT:    [[ASMRESULT3:%.*]] = extractvalue { i32, i32 } [[TMP3]], 1
 // CHECK-NEXT:    store i32 [[ASMRESULT2]], ptr [[A]], align 4
 // CHECK-NEXT:    store i32 [[ASMRESULT3]], ptr [[B]], align 4
-// CHECK-NEXT:    br label %[[L]]
+// CHECK-NEXT:    store i32 2, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP]]
+// CHECK:       [[UNREACHABLE]]:
+// CHECK-NEXT:    unreachable
 //
 int vla_multi_output(int n) {
   int a = 0, b = 0;
@@ -134,8 +174,8 @@ L:
   return a + b;
 }
 
-// FIXME: Jumping backward out of a VLA scope to a label before the VLA jumps
-// directly to %L and omits @llvm.stackrestore.p0.
+// Jumping backward out of a VLA scope to a label before the VLA must run
+// llvm.stackrestore along the indirect edge.
 // CHECK-LABEL: define dso_local void @vla_backward(
 // CHECK-SAME: i32 noundef [[N:%.*]], i32 noundef [[C:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
@@ -143,6 +183,7 @@ L:
 // CHECK-NEXT:    [[C_ADDR:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    [[SAVED_STACK:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[__VLA_EXPR0:%.*]] = alloca i64, align 8
+// CHECK-NEXT:    [[CLEANUP_DEST_SLOT:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    store i32 [[N]], ptr [[N_ADDR]], align 4
 // CHECK-NEXT:    store i32 [[C]], ptr [[C_ADDR]], align 4
 // CHECK-NEXT:    br label %[[L:.*]]
@@ -153,7 +194,7 @@ L:
 // CHECK-NEXT:    [[CMP:%.*]] = icmp sle i32 [[TMP0]], 0
 // CHECK-NEXT:    br i1 [[CMP]], label %[[IF_THEN:.*]], label %[[IF_END:.*]]
 // CHECK:       [[IF_THEN]]:
-// CHECK-NEXT:    br label %[[RETURN:.*]]
+// CHECK-NEXT:    br label %[[CLEANUP_CONT:.*]]
 // CHECK:       [[IF_END]]:
 // CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[N_ADDR]], align 4
 // CHECK-NEXT:    [[TMP2:%.*]] = zext i32 [[TMP1]] to i64
@@ -163,13 +204,25 @@ L:
 // CHECK-NEXT:    store i64 [[TMP2]], ptr [[__VLA_EXPR0]], align 8
 // CHECK-NEXT:    call void @use(ptr noundef [[VLA]])
 // CHECK-NEXT:    callbr void asm sideeffect "jmp ${0:l}", "!i,~{dirflag},~{fpsr},~{flags}"() #[[ATTR3]]
-// CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[L]]], !srcloc [[META4:![0-9]+]]
+// CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[L_SPLIT:.*]]], !srcloc [[META4:![0-9]+]]
 // CHECK:       [[ASM_FALLTHROUGH]]:
+// CHECK-NEXT:    store i32 0, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP:.*]]
+// CHECK:       [[CLEANUP]]:
 // CHECK-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[SAVED_STACK]], align 8
 // CHECK-NEXT:    call void @llvm.stackrestore.p0(ptr [[TMP4]])
-// CHECK-NEXT:    br label %[[RETURN]]
-// CHECK:       [[RETURN]]:
+// CHECK-NEXT:    [[CLEANUP_DEST:%.*]] = load i32, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    switch i32 [[CLEANUP_DEST]], label %[[UNREACHABLE:.*]] [
+// CHECK-NEXT:      i32 0, label %[[CLEANUP_CONT]]
+// CHECK-NEXT:      i32 2, label %[[L]]
+// CHECK-NEXT:    ]
+// CHECK:       [[CLEANUP_CONT]]:
 // CHECK-NEXT:    ret void
+// CHECK:       [[L_SPLIT]]:
+// CHECK-NEXT:    store i32 2, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP]]
+// CHECK:       [[UNREACHABLE]]:
+// CHECK-NEXT:    unreachable
 //
 void vla_backward(int n, int c) {
 L:
@@ -180,14 +233,15 @@ L:
   asm volatile goto("jmp %l[L]" : : : : L);
 }
 
-// FIXME: Mixed labels: jumping to 'inside' stays in the VLA scope, while
-// jumping to 'outside' exits the VLA scope but omits @llvm.stackrestore.p0.
+// Mixed labels: jumping to 'inside' stays in the VLA scope (no stackrestore),
+// while jumping to 'outside' exits the VLA scope (runs stackrestore).
 // CHECK-LABEL: define dso_local void @vla_mixed_labels(
 // CHECK-SAME: i32 noundef [[N:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
 // CHECK-NEXT:    [[N_ADDR:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    [[SAVED_STACK:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[__VLA_EXPR0:%.*]] = alloca i64, align 8
+// CHECK-NEXT:    [[CLEANUP_DEST_SLOT:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    store i32 [[N]], ptr [[N_ADDR]], align 4
 // CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[N_ADDR]], align 4
 // CHECK-NEXT:    [[TMP1:%.*]] = zext i32 [[TMP0]] to i64
@@ -197,16 +251,32 @@ L:
 // CHECK-NEXT:    store i64 [[TMP1]], ptr [[__VLA_EXPR0]], align 8
 // CHECK-NEXT:    call void @use(ptr noundef [[VLA]])
 // CHECK-NEXT:    callbr void asm sideeffect "jmp ${1:l}", "!i,!i,~{dirflag},~{fpsr},~{flags}"() #[[ATTR3]]
-// CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[INSIDE:.*]], label %[[OUTSIDE:.*]]], !srcloc [[META5:![0-9]+]]
+// CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[INSIDE_SPLIT:.*]], label %[[OUTSIDE_SPLIT:.*]]], !srcloc [[META5:![0-9]+]]
 // CHECK:       [[ASM_FALLTHROUGH]]:
-// CHECK-NEXT:    br label %[[INSIDE]]
+// CHECK-NEXT:    br label %[[INSIDE:.*]]
 // CHECK:       [[INSIDE]]:
 // CHECK-NEXT:    call void @use(ptr noundef [[VLA]])
+// CHECK-NEXT:    store i32 0, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP:.*]]
+// CHECK:       [[CLEANUP]]:
 // CHECK-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[SAVED_STACK]], align 8
 // CHECK-NEXT:    call void @llvm.stackrestore.p0(ptr [[TMP3]])
+// CHECK-NEXT:    [[CLEANUP_DEST:%.*]] = load i32, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    switch i32 [[CLEANUP_DEST]], label %[[UNREACHABLE:.*]] [
+// CHECK-NEXT:      i32 0, label %[[CLEANUP_CONT:.*]]
+// CHECK-NEXT:      i32 3, label %[[OUTSIDE:.*]]
+// CHECK-NEXT:    ]
+// CHECK:       [[CLEANUP_CONT]]:
 // CHECK-NEXT:    br label %[[OUTSIDE]]
 // CHECK:       [[OUTSIDE]]:
 // CHECK-NEXT:    ret void
+// CHECK:       [[INSIDE_SPLIT]]:
+// CHECK-NEXT:    br label %[[INSIDE]]
+// CHECK:       [[OUTSIDE_SPLIT]]:
+// CHECK-NEXT:    store i32 3, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP]]
+// CHECK:       [[UNREACHABLE]]:
+// CHECK-NEXT:    unreachable
 //
 void vla_mixed_labels(int n) {
   {
@@ -219,8 +289,8 @@ void vla_mixed_labels(int n) {
 outside:;
 }
 
-// FIXME: Nested VLA scopes: jumping to 'inner_exit' or 'outer_exit' jumps
-// directly to the target and omits the enclosing @llvm.stackrestore.p0 cleanups.
+// Nested VLA scopes: jumping to 'inner_exit' runs only the inner stackrestore,
+// while jumping to 'outer_exit' runs both inner and outer stackrestores.
 // CHECK-LABEL: define dso_local void @vla_nested(
 // CHECK-SAME: i32 noundef [[N:%.*]], i32 noundef [[M:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
@@ -230,6 +300,7 @@ outside:;
 // CHECK-NEXT:    [[__VLA_EXPR0:%.*]] = alloca i64, align 8
 // CHECK-NEXT:    [[SAVED_STACK1:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[__VLA_EXPR1:%.*]] = alloca i64, align 8
+// CHECK-NEXT:    [[CLEANUP_DEST_SLOT:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    store i32 [[N]], ptr [[N_ADDR]], align 4
 // CHECK-NEXT:    store i32 [[M]], ptr [[M_ADDR]], align 4
 // CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[N_ADDR]], align 4
@@ -247,18 +318,44 @@ outside:;
 // CHECK-NEXT:    store i64 [[TMP4]], ptr [[__VLA_EXPR1]], align 8
 // CHECK-NEXT:    call void @use(ptr noundef [[VLA2]])
 // CHECK-NEXT:    callbr void asm sideeffect "jmp ${1:l}", "!i,!i,~{dirflag},~{fpsr},~{flags}"() #[[ATTR3]]
-// CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[INNER_EXIT:.*]], label %[[OUTER_EXIT:.*]]], !srcloc [[META6:![0-9]+]]
+// CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[INNER_EXIT_SPLIT:.*]], label %[[OUTER_EXIT_SPLIT:.*]]], !srcloc [[META6:![0-9]+]]
 // CHECK:       [[ASM_FALLTHROUGH]]:
+// CHECK-NEXT:    store i32 0, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP:.*]]
+// CHECK:       [[CLEANUP]]:
 // CHECK-NEXT:    [[TMP6:%.*]] = load ptr, ptr [[SAVED_STACK1]], align 8
 // CHECK-NEXT:    call void @llvm.stackrestore.p0(ptr [[TMP6]])
+// CHECK-NEXT:    [[CLEANUP_DEST:%.*]] = load i32, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    switch i32 [[CLEANUP_DEST]], label %[[CLEANUP3:.*]] [
+// CHECK-NEXT:      i32 0, label %[[CLEANUP_CONT:.*]]
+// CHECK-NEXT:      i32 2, label %[[INNER_EXIT:.*]]
+// CHECK-NEXT:    ]
+// CHECK:       [[CLEANUP_CONT]]:
 // CHECK-NEXT:    br label %[[INNER_EXIT]]
 // CHECK:       [[INNER_EXIT]]:
 // CHECK-NEXT:    call void @use(ptr noundef [[VLA]])
+// CHECK-NEXT:    store i32 0, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP3]]
+// CHECK:       [[CLEANUP3]]:
 // CHECK-NEXT:    [[TMP7:%.*]] = load ptr, ptr [[SAVED_STACK]], align 8
 // CHECK-NEXT:    call void @llvm.stackrestore.p0(ptr [[TMP7]])
+// CHECK-NEXT:    [[CLEANUP_DEST4:%.*]] = load i32, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    switch i32 [[CLEANUP_DEST4]], label %[[UNREACHABLE:.*]] [
+// CHECK-NEXT:      i32 0, label %[[CLEANUP_CONT5:.*]]
+// CHECK-NEXT:      i32 3, label %[[OUTER_EXIT:.*]]
+// CHECK-NEXT:    ]
+// CHECK:       [[CLEANUP_CONT5]]:
 // CHECK-NEXT:    br label %[[OUTER_EXIT]]
 // CHECK:       [[OUTER_EXIT]]:
 // CHECK-NEXT:    ret void
+// CHECK:       [[INNER_EXIT_SPLIT]]:
+// CHECK-NEXT:    store i32 2, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP]]
+// CHECK:       [[OUTER_EXIT_SPLIT]]:
+// CHECK-NEXT:    store i32 3, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP]]
+// CHECK:       [[UNREACHABLE]]:
+// CHECK-NEXT:    unreachable
 //
 void vla_nested(int n, int m) {
   {
@@ -275,8 +372,7 @@ void vla_nested(int n, int m) {
 outer_exit:;
 }
 
-// FIXME: Unreachable fallthrough: %L.split stores the output and branches
-// directly to %L, omitting @llvm.stackrestore.p0 entirely.
+// Unreachable fallthrough: cleanup entry merges into L.split after output store.
 // CHECK-LABEL: define dso_local i32 @vla_unreachable_fallthrough(
 // CHECK-SAME: i32 noundef [[N:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
@@ -284,6 +380,7 @@ outer_exit:;
 // CHECK-NEXT:    [[OUT:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    [[SAVED_STACK:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[__VLA_EXPR0:%.*]] = alloca i64, align 8
+// CHECK-NEXT:    [[CLEANUP_DEST_SLOT:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    store i32 [[N]], ptr [[N_ADDR]], align 4
 // CHECK-NEXT:    store i32 0, ptr [[OUT]], align 4
 // CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[N_ADDR]], align 4
@@ -300,10 +397,18 @@ outer_exit:;
 // CHECK-NEXT:    unreachable
 // CHECK:       [[L_SPLIT]]:
 // CHECK-NEXT:    store i32 [[TMP3]], ptr [[OUT]], align 4
-// CHECK-NEXT:    br label %[[L:.*]]
+// CHECK-NEXT:    store i32 2, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[SAVED_STACK]], align 8
+// CHECK-NEXT:    call void @llvm.stackrestore.p0(ptr [[TMP4]])
+// CHECK-NEXT:    [[CLEANUP_DEST:%.*]] = load i32, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    switch i32 [[CLEANUP_DEST]], label %[[UNREACHABLE:.*]] [
+// CHECK-NEXT:      i32 2, label %[[L:.*]]
+// CHECK-NEXT:    ]
 // CHECK:       [[L]]:
-// CHECK-NEXT:    [[TMP4:%.*]] = load i32, ptr [[OUT]], align 4
-// CHECK-NEXT:    ret i32 [[TMP4]]
+// CHECK-NEXT:    [[TMP5:%.*]] = load i32, ptr [[OUT]], align 4
+// CHECK-NEXT:    ret i32 [[TMP5]]
+// CHECK:       [[UNREACHABLE]]:
+// CHECK-NEXT:    unreachable
 //
 int vla_unreachable_fallthrough(int n) {
   int out = 0;

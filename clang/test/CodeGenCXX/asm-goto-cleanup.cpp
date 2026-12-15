@@ -9,37 +9,53 @@ struct Tmp {
 
 void use(int *);
 
-// FIXME: Full-expression temporary destructor in asm goto operand only runs on
-// %asm.fallthrough and is skipped along the indirect edge to %L.
+// Full-expression temporary destructor in asm goto operand must run on both
+// fallthrough and indirect edges.
 // CHECK-LABEL: define dso_local void @_Z8tmp_dtorv(
 // CHECK-SAME: ) #[[ATTR0:[0-9]+]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
 // CHECK-NEXT:    [[REF_TMP:%.*]] = alloca [[STRUCT_TMP:%.*]], align 4
+// CHECK-NEXT:    [[CLEANUP_DEST_SLOT:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
 // CHECK-NEXT:    store i32 1, ptr [[X]], align 4
 // CHECK-NEXT:    [[X1:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
 // CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[X1]], align 4
 // CHECK-NEXT:    callbr void asm sideeffect "jmp ${1:l}", "r,!i,~{dirflag},~{fpsr},~{flags}"(i32 [[TMP0]]) #[[ATTR4:[0-9]+]]
-// CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[L:.*]]], !srcloc [[META1:![0-9]+]]
+// CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[L_SPLIT:.*]]], !srcloc [[META1:![0-9]+]]
 // CHECK:       [[ASM_FALLTHROUGH]]:
+// CHECK-NEXT:    store i32 0, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP:.*]]
+// CHECK:       [[CLEANUP]]:
 // CHECK-NEXT:    call void @_ZN3TmpD1Ev(ptr noundef nonnull align 4 dead_on_return(4) dereferenceable(4) [[REF_TMP]]) #[[ATTR4]]
+// CHECK-NEXT:    [[CLEANUP_DEST:%.*]] = load i32, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    switch i32 [[CLEANUP_DEST]], label %[[UNREACHABLE:.*]] [
+// CHECK-NEXT:      i32 0, label %[[CLEANUP_CONT:.*]]
+// CHECK-NEXT:      i32 2, label %[[L:.*]]
+// CHECK-NEXT:    ]
+// CHECK:       [[CLEANUP_CONT]]:
 // CHECK-NEXT:    br label %[[L]]
 // CHECK:       [[L]]:
 // CHECK-NEXT:    ret void
+// CHECK:       [[L_SPLIT]]:
+// CHECK-NEXT:    store i32 2, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP]]
+// CHECK:       [[UNREACHABLE]]:
+// CHECK-NEXT:    unreachable
 //
 void tmp_dtor() {
   asm volatile goto("jmp %l[L]" : : "r"(Tmp{1}.x) : : L);
 L:;
 }
 
-// FIXME: Conditional temporary destructor in asm goto operand only runs on
-// %asm.fallthrough and is skipped along the indirect edge to %L.
+// Conditional temporary destructor in asm goto operand must run conditionally
+// on both fallthrough and indirect edges.
 // CHECK-LABEL: define dso_local void @_Z13cond_tmp_dtorb(
 // CHECK-SAME: i1 noundef [[COND:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
 // CHECK-NEXT:    [[COND_ADDR:%.*]] = alloca i8, align 1
 // CHECK-NEXT:    [[REF_TMP:%.*]] = alloca [[STRUCT_TMP:%.*]], align 4
 // CHECK-NEXT:    [[CLEANUP_COND:%.*]] = alloca i1, align 1
+// CHECK-NEXT:    [[CLEANUP_DEST_SLOT:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    [[STOREDV:%.*]] = zext i1 [[COND]] to i8
 // CHECK-NEXT:    store i8 [[STOREDV]], ptr [[COND_ADDR]], align 1
 // CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[COND_ADDR]], align 1
@@ -58,25 +74,39 @@ L:;
 // CHECK:       [[COND_END]]:
 // CHECK-NEXT:    [[COND2:%.*]] = phi i32 [ [[TMP1]], %[[COND_TRUE]] ], [ 0, %[[COND_FALSE]] ]
 // CHECK-NEXT:    callbr void asm sideeffect "jmp ${1:l}", "r,!i,~{dirflag},~{fpsr},~{flags}"(i32 [[COND2]]) #[[ATTR4]]
-// CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[L:.*]]], !srcloc [[META2:![0-9]+]]
+// CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[L_SPLIT:.*]]], !srcloc [[META2:![0-9]+]]
 // CHECK:       [[ASM_FALLTHROUGH]]:
+// CHECK-NEXT:    store i32 0, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP:.*]]
+// CHECK:       [[CLEANUP]]:
 // CHECK-NEXT:    [[CLEANUP_IS_ACTIVE:%.*]] = load i1, ptr [[CLEANUP_COND]], align 1
 // CHECK-NEXT:    br i1 [[CLEANUP_IS_ACTIVE]], label %[[CLEANUP_ACTION:.*]], label %[[CLEANUP_DONE:.*]]
 // CHECK:       [[CLEANUP_ACTION]]:
 // CHECK-NEXT:    call void @_ZN3TmpD1Ev(ptr noundef nonnull align 4 dead_on_return(4) dereferenceable(4) [[REF_TMP]]) #[[ATTR4]]
 // CHECK-NEXT:    br label %[[CLEANUP_DONE]]
 // CHECK:       [[CLEANUP_DONE]]:
+// CHECK-NEXT:    [[CLEANUP_DEST:%.*]] = load i32, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    switch i32 [[CLEANUP_DEST]], label %[[UNREACHABLE:.*]] [
+// CHECK-NEXT:      i32 0, label %[[CLEANUP_CONT:.*]]
+// CHECK-NEXT:      i32 2, label %[[L:.*]]
+// CHECK-NEXT:    ]
+// CHECK:       [[CLEANUP_CONT]]:
 // CHECK-NEXT:    br label %[[L]]
 // CHECK:       [[L]]:
 // CHECK-NEXT:    ret void
+// CHECK:       [[L_SPLIT]]:
+// CHECK-NEXT:    store i32 2, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP]]
+// CHECK:       [[UNREACHABLE]]:
+// CHECK-NEXT:    unreachable
 //
 void cond_tmp_dtor(bool cond) {
   asm volatile goto("jmp %l[L]" : : "r"(cond ? Tmp{1}.x : 0) : : L);
 L:;
 }
 
-// FIXME: Jumping out of a VLA scope inside an outer C++ destructor scope jumps
-// directly to %L and omits @llvm.stackrestore.p0 along the indirect edge.
+// Jumping out of a VLA scope inside an outer C++ destructor scope must run
+// llvm.stackrestore on the indirect edge without prematurely destroying 't'.
 // CHECK-LABEL: define dso_local void @_Z21vla_inside_outer_dtori(
 // CHECK-SAME: i32 noundef [[N:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
@@ -84,6 +114,7 @@ L:;
 // CHECK-NEXT:    [[T:%.*]] = alloca [[STRUCT_TMP:%.*]], align 4
 // CHECK-NEXT:    [[SAVED_STACK:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[__VLA_EXPR0:%.*]] = alloca i64, align 8
+// CHECK-NEXT:    [[CLEANUP_DEST_SLOT:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    store i32 [[N]], ptr [[N_ADDR]], align 4
 // CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[T]], i64 0
 // CHECK-NEXT:    store i32 1, ptr [[X]], align 4
@@ -95,14 +126,28 @@ L:;
 // CHECK-NEXT:    store i64 [[TMP1]], ptr [[__VLA_EXPR0]], align 8
 // CHECK-NEXT:    call void @_Z3usePi(ptr noundef [[VLA]])
 // CHECK-NEXT:    callbr void asm sideeffect "jmp ${0:l}", "!i,~{dirflag},~{fpsr},~{flags}"() #[[ATTR4]]
-// CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[L:.*]]], !srcloc [[META3:![0-9]+]]
+// CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[L_SPLIT:.*]]], !srcloc [[META3:![0-9]+]]
 // CHECK:       [[ASM_FALLTHROUGH]]:
+// CHECK-NEXT:    store i32 0, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP:.*]]
+// CHECK:       [[CLEANUP]]:
 // CHECK-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[SAVED_STACK]], align 8
 // CHECK-NEXT:    call void @llvm.stackrestore.p0(ptr [[TMP3]])
+// CHECK-NEXT:    [[CLEANUP_DEST:%.*]] = load i32, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    switch i32 [[CLEANUP_DEST]], label %[[UNREACHABLE:.*]] [
+// CHECK-NEXT:      i32 0, label %[[CLEANUP_CONT:.*]]
+// CHECK-NEXT:      i32 2, label %[[L:.*]]
+// CHECK-NEXT:    ]
+// CHECK:       [[CLEANUP_CONT]]:
 // CHECK-NEXT:    br label %[[L]]
 // CHECK:       [[L]]:
 // CHECK-NEXT:    call void @_ZN3TmpD1Ev(ptr noundef nonnull align 4 dead_on_return(4) dereferenceable(4) [[T]]) #[[ATTR4]]
 // CHECK-NEXT:    ret void
+// CHECK:       [[L_SPLIT]]:
+// CHECK-NEXT:    store i32 2, ptr [[CLEANUP_DEST_SLOT]], align 4
+// CHECK-NEXT:    br label %[[CLEANUP]]
+// CHECK:       [[UNREACHABLE]]:
+// CHECK-NEXT:    unreachable
 //
 void vla_inside_outer_dtor(int n) {
   Tmp t{1};

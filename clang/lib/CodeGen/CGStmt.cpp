@@ -29,7 +29,6 @@
 #include "clang/Basic/TargetInfo.h"
 #include "clang/CodeGenUtils/StmtUtils.h"
 #include "llvm/ADT/ArrayRef.h"
-#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/IR/Assumptions.h"
@@ -2922,47 +2921,54 @@ void AsmConstraintsInfo::EmitAsmStmt() {
       FTy, AsmString, Constraints, HasSideEffect,
       /* IsAlignStack */ false, AsmDialect, HasUnwindClobber);
   std::vector<llvm::Value *> RegResults;
-  llvm::CallBrInst *CBR;
-  llvm::DenseMap<llvm::BasicBlock *, SmallVector<llvm::Value *, 4>>
-      CBRRegResults;
 
   if (IsGCCAsmGoto) {
     if (CGF.HaveInsertPoint() && !CGF.Bypasses.isAlwaysBypassed()) {
       CGF.emitBypassedVarInitsForSource(&S);
       CGF.BypassingForwardJumps.push_back({Builder.GetInsertBlock(), &S});
     }
-    CBR = Builder.CreateCallBr(IA, DefaultDest, IndirectDests, Args);
+    llvm::CallBrInst *CBR =
+        Builder.CreateCallBr(IA, DefaultDest, IndirectDests, Args);
     CGF.EmitBlock(DefaultDest);
     UpdateAsmCallInst(*CBR, HasSideEffect,
                       /*HasUnwindClobber=*/false, CGF.InNoMergeAttributedStmt,
                       CGF.InNoConvergentAttributedStmt, RegResults);
+    EmitAsmStores(RegResults);
 
     // Because we are emitting code top to bottom, we don't have enough
     // information at this point to know precisely whether we have a critical
-    // edge. If we have outputs, split all indirect destinations.
-    if (!RegResults.empty()) {
-      unsigned I = 0;
-      for (llvm::BasicBlock *Dest : CBR->getIndirectDests()) {
-        llvm::Twine SynthName = Dest->getName() + ".split";
-        llvm::BasicBlock *SynthBB = CGF.createBasicBlock(SynthName);
-        llvm::IRBuilderBase::InsertPointGuard IPG(Builder);
-        Builder.SetInsertPoint(SynthBB);
+    // edge. Split indirect destinations if we have outputs to store or active
+    // cleanups (such as VLA stackrestore) that may need to run along the edge.
+    for (auto [I, E] : llvm::enumerate(cast<GCCAsmStmt>(S).labels())) {
+      CodeGenFunction::JumpDest Dest = CGF.getJumpDestForLabel(E->getLabel());
+      if (RegResults.empty() && CGF.isObviouslyBranchWithoutCleanups(Dest))
+        continue;
 
+      llvm::Twine SynthName = Dest.getBlock()->getName() + ".split";
+      llvm::BasicBlock *SynthBB = CGF.createBasicBlock(SynthName);
+      llvm::IRBuilderBase::InsertPointGuard IPG(Builder);
+      Builder.ClearInsertionPoint();
+      CGF.EmitBlock(SynthBB);
+
+      if (!RegResults.empty()) {
+        SmallVector<llvm::Value *, 4> IndirectRegResults;
         if (ResultRegTypes.size() == 1) {
-          CBRRegResults[SynthBB].push_back(CBR);
+          IndirectRegResults.push_back(CBR);
         } else {
-          for (unsigned J = 0, E = ResultRegTypes.size(); J != E; ++J) {
-            llvm::Value *Tmp = Builder.CreateExtractValue(CBR, J, "asmresult");
-            CBRRegResults[SynthBB].push_back(Tmp);
-          }
+          for (unsigned J = 0, JE = ResultRegTypes.size(); J != JE; ++J)
+            IndirectRegResults.push_back(
+                Builder.CreateExtractValue(CBR, J, "asmresult"));
         }
-
-        CGF.EmitBranch(Dest);
-        CGF.EmitBlock(SynthBB);
-        CBR->setIndirectDest(I++, SynthBB);
+        EmitAsmStores(IndirectRegResults);
       }
+
+      CGF.EmitBranchThroughCleanup(Dest);
+      CBR->setIndirectDest(I, SynthBB);
     }
-  } else if (HasUnwindClobber) {
+    return;
+  }
+
+  if (HasUnwindClobber) {
     llvm::CallBase *Result = CGF.EmitCallOrInvoke(IA, Args, "");
     UpdateAsmCallInst(*Result, HasSideEffect,
                       /*HasUnwindClobber=*/true, CGF.InNoMergeAttributedStmt,
@@ -2976,17 +2982,6 @@ void AsmConstraintsInfo::EmitAsmStmt() {
   }
 
   EmitAsmStores(RegResults);
-
-  // If this is an asm goto with outputs, repeat EmitAsmStores, but with a
-  // different insertion point; one for each indirect destination and with
-  // CBRRegResults rather than RegResults.
-  if (IsGCCAsmGoto && !CBRRegResults.empty()) {
-    for (llvm::BasicBlock *Succ : CBR->getIndirectDests()) {
-      llvm::IRBuilderBase::InsertPointGuard IPG(Builder);
-      Builder.SetInsertPoint(--(Succ->end()));
-      EmitAsmStores(CBRRegResults[Succ]);
-    }
-  }
 }
 
 /// Gather and validate the output and input constraints for the given inline
