@@ -1591,17 +1591,13 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     if (P->getNumIncomingValues() == 0)
       break;
 
-    // Otherwise take the unions of the known bit sets of the operands,
-    // taking conservative care to avoid excessive recursion. Cap the
-    // recursion to two levels, because we don't want to waste time spinning
-    // around in loops. We need at least depth 2 to detect known sign bits. A
-    // phi with a single incoming value is just a copy, so don't clamp the
-    // depth for it.
-    const unsigned PhiRecursionLimit = MaxAnalysisRecursionDepth - 2;
+    // Limit multi-input PHIs to two levels, enough to detect known sign
+    // bits. A single-input PHI is just a copy, even when an outer PHI has
+    // already limited the search.
     unsigned NewDepth = P->getNumIncomingValues() == 1
                             ? Depth + 1
-                            : std::max(Depth + 1, PhiRecursionLimit);
-    if (NewDepth <= PhiRecursionLimit) {
+                            : MaxAnalysisRecursionDepth - 2;
+    if (Depth < NewDepth) {
       // Skip if every incoming value references to ourself.
       if (isa_and_nonnull<UndefValue>(P->hasConstantValue()))
         break;

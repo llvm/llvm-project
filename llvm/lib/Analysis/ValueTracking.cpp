@@ -2128,11 +2128,8 @@ static void computeKnownBitsFromOperator(const Operator *I,
     if (P->getNumIncomingValues() == 0)
       break;
 
-    // Otherwise take the unions of the known bit sets of the operands,
-    // taking conservative care to avoid excessive recursion. Limit recursion
-    // to 2 levels, so that search complexity is limited to number of
-    // operands^2. A phi with a single incoming value is just a copy, so don't
-    // clamp the depth for it.
+    // Limit recursion through multi-input PHIs to one level. A single-input
+    // PHI, such as a loop exit PHI in LCSSA, is just a copy.
     unsigned NewDepth =
         P->getNumIncomingValues() == 1
             ? Depth + 1
@@ -2160,8 +2157,6 @@ static void computeKnownBitsFromOperator(const Operator *I,
 
         Known2 = KnownBits(BitWidth);
 
-        // TODO: See if we can base recursion limiter on number of incoming phi
-        // edges so we don't overly clamp analysis.
         computeKnownBits(IncValue, DemandedElts, Known2, RecQ, NewDepth);
 
         // See if we can further use a conditional branch into the phi
