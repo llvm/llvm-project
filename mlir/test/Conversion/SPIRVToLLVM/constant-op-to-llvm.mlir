@@ -113,3 +113,19 @@ spirv.func @null_constant() "None" {
   %2 = spirv.Constant #spirv.null : !spirv.struct<(i32, !spirv.ptr<f32, Function>)>
   spirv.Return
 }
+
+//===----------------------------------------------------------------------===//
+// spirv.SpecConstantOperation
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: @spec_constant_operation
+spirv.func @spec_constant_operation() -> i16 "None" {
+  // CHECK: %[[C:.*]] = llvm.mlir.constant(-1 : i32) : i32
+  // CHECK: %[[EXT:.*]] = llvm.sext %[[C]] : i32 to i64
+  // CHECK: %[[TRUNC:.*]] = llvm.trunc %[[EXT]] : i64 to i16
+  // CHECK: llvm.return %[[TRUNC]] : i16
+  %0 = spirv.Constant -1 : i32
+  %1 = spirv.SpecConstantOperation wraps "spirv.SConvert"(%0) : (i32) -> i64
+  %2 = spirv.SpecConstantOperation wraps "spirv.UConvert"(%1) : (i64) -> i16
+  spirv.ReturnValue %2 : i16
+}

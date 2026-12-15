@@ -69,7 +69,6 @@
 ; GCN-O0-NEXT:      Cycle Info Analysis
 ; GCN-O0-NEXT:      Uniformity Analysis
 ; GCN-O0-NEXT:      Post-Dominator Tree Construction
-; GCN-O0-NEXT:      Dominance Frontier Construction
 ; GCN-O0-NEXT:      Detect single entry single exit regions
 ; GCN-O0-NEXT:      Structurize control flow
 ; GCN-O0-NEXT:      Cycle Info Analysis
@@ -111,6 +110,7 @@
 ; GCN-O0-NEXT:        Slot index numbering
 ; GCN-O0-NEXT:        Live Interval Analysis
 ; GCN-O0-NEXT:        SI Whole Quad Mode
+; GCN-O0-NEXT:        AMDGPU PreRA Hazard Recognizer
 ; GCN-O0-NEXT:        AMDGPU Pre-RA Long Branch Reg
 ; GCN-O0-NEXT:        Machine Register Class Info Analysis
 ; GCN-O0-NEXT:        Fast Register Allocator
@@ -259,11 +259,12 @@
 ; GCN-O1-NEXT:      Basic Alias Analysis (stateless AA impl)
 ; GCN-O1-NEXT:      Function Alias Analysis Results
 ; GCN-O1-NEXT:      Natural Loop Information
-; GCN-O1-NEXT:      Code sinking
+; GCN-O1-NEXT:      Post-Dominator Tree Construction
 ; GCN-O1-NEXT:      Cycle Info Analysis
 ; GCN-O1-NEXT:      Uniformity Analysis
+; GCN-O1-NEXT:      Code sinking
+; GCN-O1-NEXT:      Uniformity Analysis
 ; GCN-O1-NEXT:      AMDGPU IR late optimizations
-; GCN-O1-NEXT:      Post-Dominator Tree Construction
 ; GCN-O1-NEXT:      Uniformity Analysis
 ; GCN-O1-NEXT:      Unify divergent function exit nodes
 ; GCN-O1-NEXT:      Dominator Tree Construction
@@ -274,7 +275,6 @@
 ; GCN-O1-NEXT:      Cycle Info Analysis
 ; GCN-O1-NEXT:      Uniformity Analysis
 ; GCN-O1-NEXT:      Post-Dominator Tree Construction
-; GCN-O1-NEXT:      Dominance Frontier Construction
 ; GCN-O1-NEXT:      Detect single entry single exit regions
 ; GCN-O1-NEXT:      Structurize control flow
 ; GCN-O1-NEXT:      Hoist zero-cost conditional values
@@ -359,6 +359,7 @@
 ; GCN-O1-NEXT:        Machine Instruction Scheduler
 ; GCN-O1-NEXT:        SI Whole Quad Mode
 ; GCN-O1-NEXT:        SI optimize exec mask operations pre-RA
+; GCN-O1-NEXT:        AMDGPU PreRA Hazard Recognizer
 ; GCN-O1-NEXT:        AMDGPU Pre-RA Long Branch Reg
 ; GCN-O1-NEXT:        Machine Cycle Info Analysis
 ; GCN-O1-NEXT:        Machine Block Frequency Analysis
@@ -575,11 +576,12 @@
 ; GCN-O1-OPTS-NEXT:      Basic Alias Analysis (stateless AA impl)
 ; GCN-O1-OPTS-NEXT:      Function Alias Analysis Results
 ; GCN-O1-OPTS-NEXT:      Natural Loop Information
-; GCN-O1-OPTS-NEXT:      Code sinking
+; GCN-O1-OPTS-NEXT:      Post-Dominator Tree Construction
 ; GCN-O1-OPTS-NEXT:      Cycle Info Analysis
 ; GCN-O1-OPTS-NEXT:      Uniformity Analysis
+; GCN-O1-OPTS-NEXT:      Code sinking
+; GCN-O1-OPTS-NEXT:      Uniformity Analysis
 ; GCN-O1-OPTS-NEXT:      AMDGPU IR late optimizations
-; GCN-O1-OPTS-NEXT:      Post-Dominator Tree Construction
 ; GCN-O1-OPTS-NEXT:      Uniformity Analysis
 ; GCN-O1-OPTS-NEXT:      Unify divergent function exit nodes
 ; GCN-O1-OPTS-NEXT:      Dominator Tree Construction
@@ -590,7 +592,6 @@
 ; GCN-O1-OPTS-NEXT:      Cycle Info Analysis
 ; GCN-O1-OPTS-NEXT:      Uniformity Analysis
 ; GCN-O1-OPTS-NEXT:      Post-Dominator Tree Construction
-; GCN-O1-OPTS-NEXT:      Dominance Frontier Construction
 ; GCN-O1-OPTS-NEXT:      Detect single entry single exit regions
 ; GCN-O1-OPTS-NEXT:      Structurize control flow
 ; GCN-O1-OPTS-NEXT:      Hoist zero-cost conditional values
@@ -683,6 +684,7 @@
 ; GCN-O1-OPTS-NEXT:        AMDGPU Pre-RA optimizations
 ; GCN-O1-OPTS-NEXT:        SI Whole Quad Mode
 ; GCN-O1-OPTS-NEXT:        SI optimize exec mask operations pre-RA
+; GCN-O1-OPTS-NEXT:        AMDGPU PreRA Hazard Recognizer
 ; GCN-O1-OPTS-NEXT:        AMDGPU Pre-RA Long Branch Reg
 ; GCN-O1-OPTS-NEXT:        Machine Cycle Info Analysis
 ; GCN-O1-OPTS-NEXT:        Machine Block Frequency Analysis
@@ -902,11 +904,12 @@
 ; GCN-O2-NEXT:      Basic Alias Analysis (stateless AA impl)
 ; GCN-O2-NEXT:      Function Alias Analysis Results
 ; GCN-O2-NEXT:      Natural Loop Information
-; GCN-O2-NEXT:      Code sinking
+; GCN-O2-NEXT:      Post-Dominator Tree Construction
 ; GCN-O2-NEXT:      Cycle Info Analysis
 ; GCN-O2-NEXT:      Uniformity Analysis
+; GCN-O2-NEXT:      Code sinking
+; GCN-O2-NEXT:      Uniformity Analysis
 ; GCN-O2-NEXT:      AMDGPU IR late optimizations
-; GCN-O2-NEXT:      Post-Dominator Tree Construction
 ; GCN-O2-NEXT:      Uniformity Analysis
 ; GCN-O2-NEXT:      Unify divergent function exit nodes
 ; GCN-O2-NEXT:      Dominator Tree Construction
@@ -917,7 +920,6 @@
 ; GCN-O2-NEXT:      Cycle Info Analysis
 ; GCN-O2-NEXT:      Uniformity Analysis
 ; GCN-O2-NEXT:      Post-Dominator Tree Construction
-; GCN-O2-NEXT:      Dominance Frontier Construction
 ; GCN-O2-NEXT:      Detect single entry single exit regions
 ; GCN-O2-NEXT:      Structurize control flow
 ; GCN-O2-NEXT:      Hoist zero-cost conditional values
@@ -1012,6 +1014,7 @@
 ; GCN-O2-NEXT:        SI Whole Quad Mode
 ; GCN-O2-NEXT:        SI optimize exec mask operations pre-RA
 ; GCN-O2-NEXT:        SI Form memory clauses
+; GCN-O2-NEXT:        AMDGPU PreRA Hazard Recognizer
 ; GCN-O2-NEXT:        AMDGPU Pre-RA Long Branch Reg
 ; GCN-O2-NEXT:        Machine Cycle Info Analysis
 ; GCN-O2-NEXT:        Machine Block Frequency Analysis
@@ -1246,11 +1249,12 @@
 ; GCN-O3-NEXT:      Basic Alias Analysis (stateless AA impl)
 ; GCN-O3-NEXT:      Function Alias Analysis Results
 ; GCN-O3-NEXT:      Natural Loop Information
-; GCN-O3-NEXT:      Code sinking
+; GCN-O3-NEXT:      Post-Dominator Tree Construction
 ; GCN-O3-NEXT:      Cycle Info Analysis
 ; GCN-O3-NEXT:      Uniformity Analysis
+; GCN-O3-NEXT:      Code sinking
+; GCN-O3-NEXT:      Uniformity Analysis
 ; GCN-O3-NEXT:      AMDGPU IR late optimizations
-; GCN-O3-NEXT:      Post-Dominator Tree Construction
 ; GCN-O3-NEXT:      Uniformity Analysis
 ; GCN-O3-NEXT:      Unify divergent function exit nodes
 ; GCN-O3-NEXT:      Dominator Tree Construction
@@ -1261,7 +1265,6 @@
 ; GCN-O3-NEXT:      Cycle Info Analysis
 ; GCN-O3-NEXT:      Uniformity Analysis
 ; GCN-O3-NEXT:      Post-Dominator Tree Construction
-; GCN-O3-NEXT:      Dominance Frontier Construction
 ; GCN-O3-NEXT:      Detect single entry single exit regions
 ; GCN-O3-NEXT:      Structurize control flow
 ; GCN-O3-NEXT:      Hoist zero-cost conditional values
@@ -1356,6 +1359,7 @@
 ; GCN-O3-NEXT:        SI Whole Quad Mode
 ; GCN-O3-NEXT:        SI optimize exec mask operations pre-RA
 ; GCN-O3-NEXT:        SI Form memory clauses
+; GCN-O3-NEXT:        AMDGPU PreRA Hazard Recognizer
 ; GCN-O3-NEXT:        AMDGPU Pre-RA Long Branch Reg
 ; GCN-O3-NEXT:        Machine Cycle Info Analysis
 ; GCN-O3-NEXT:        Machine Block Frequency Analysis

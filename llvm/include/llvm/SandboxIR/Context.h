@@ -245,7 +245,7 @@ public:
   /// Clears function-level state.
   void clear();
 
-  cl::LibraryOptionsContext &getLibraryOptions() const {
+  const cl::LibraryOptionsContext &getLibraryOptions() const {
     return LLVMCtx.getLibraryOptions();
   }
   Tracker &getTracker() { return IRTracker; }

@@ -19,12 +19,8 @@
 #include "mlir/IR/TypeUtilities.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace mlir {
-namespace vector {
 #define GEN_PASS_DEF_LOWERVECTORMULTIREDUCTION
 #include "mlir/Dialect/Vector/Transforms/Passes.h.inc"
-} // namespace vector
-} // namespace mlir
 
 #define DEBUG_TYPE "vector-multi-reduction"
 
