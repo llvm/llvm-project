@@ -530,7 +530,7 @@ mlir::affine::getAccessRelation(const AffineValueMap &accessValueMap,
   domainRel.mergeLocalVars(rel);
   rel.append(domainRel);
 
-  rel.convertVarKind(VarKind::SetDim, 0, accessValueMap.getNumDims() + inserts,
+  rel.convertVarKind(VarKind::SetDim, 0, domain.getNumDimVars(),
                      VarKind::Domain);
 
   return success();
