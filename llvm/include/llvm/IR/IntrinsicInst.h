@@ -1733,8 +1733,10 @@ public:
 
   Type *getResultElementType() const {
     Type *CurrentType = getBaseType();
-    for (unsigned I = 0; I < getNumIndices(); I++)
+    for (unsigned I = 0; I < getNumIndices(); I++) {
       CurrentType = getTypeAtIndex(CurrentType, getIndexOperand(I));
+      assert(CurrentType && "SGEP has invalid index");
+    }
     return CurrentType;
   }
 };

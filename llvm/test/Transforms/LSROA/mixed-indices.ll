@@ -13,8 +13,8 @@ define i32 @test_mixed_indices() {
 ;
 entry:
   %tmp = call elementtype({ i32, i32 }) ptr @llvm.structured.alloca.p0()
-  %p0 = call ptr (ptr, ...) @llvm.structured.gep(ptr elementtype({ i32, i32 }) %tmp, i32 0)
-  %p1 = call ptr (ptr, ...) @llvm.structured.gep(ptr elementtype({ i32, i32 }) %tmp, i64 0)
+  %p0 = call ptr (ptr, ...) @llvm.structured.gep(ptr elementtype([ 2 x i32 ]) %tmp, i32 0)
+  %p1 = call ptr (ptr, ...) @llvm.structured.gep(ptr elementtype([ 2 x i32 ]) %tmp, i64 0)
   store i32 42, ptr %p0
   %a = load i32, ptr %p1
   ret i32 %a
