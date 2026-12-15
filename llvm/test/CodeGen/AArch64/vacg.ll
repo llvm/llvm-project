@@ -547,8 +547,7 @@ define <4 x i32> @gt_f32_const_dup(float %a) {
 ; CHECK-SD:       // %bb.0: // %entry
 ; CHECK-SD-NEXT:    fmov s1, #4.00000000
 ; CHECK-SD-NEXT:    facgt s0, s0, s1
-; CHECK-SD-NEXT:    fmov w8, s0
-; CHECK-SD-NEXT:    dup v0.4s, w8
+; CHECK-SD-NEXT:    dup v0.4s, v0.s[0]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: gt_f32_const_dup:
@@ -574,8 +573,7 @@ define <2 x i64> @gt_f64_const_dup(double %a) {
 ; CHECK-SD:       // %bb.0: // %entry
 ; CHECK-SD-NEXT:    fmov d1, #4.00000000
 ; CHECK-SD-NEXT:    facgt d0, d0, d1
-; CHECK-SD-NEXT:    fmov x8, d0
-; CHECK-SD-NEXT:    dup v0.2d, x8
+; CHECK-SD-NEXT:    dup v0.2d, v0.d[0]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: gt_f64_const_dup:
