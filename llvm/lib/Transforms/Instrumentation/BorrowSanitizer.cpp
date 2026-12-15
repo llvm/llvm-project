@@ -7,7 +7,7 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// This file is a part of BorrowSanitizer, a detector of Rust aliasing
+/// This file is a part of BorrowSanitizer (BorSan), a detector of Rust aliasing
 /// violations under Tree Borrows.
 ///
 /// BorrowSanitizer tracks two-word pointer provenance (a borrow tag and an
