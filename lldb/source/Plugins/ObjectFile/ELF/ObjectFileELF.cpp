@@ -1003,9 +1003,14 @@ ObjectFileELF::ParseModuleSymbolTables(Symtab *symbol_table,
     } else {
       // Try and read the dynamic symbol table from the .dynamic section.
       uint32_t dynamic_num_symbols = 0;
+      bool read_failed = false;
       std::optional<DataExtractor> symtab_data =
-          GetDynsymDataFromDynamic(dynamic_num_symbols);
+          GetDynsymDataFromDynamic(dynamic_num_symbols, &read_failed);
       std::optional<DataExtractor> strtab_data = GetDynstrData();
+      // Only a memory module can be incomplete, see Symtab::SetIsIncomplete().
+      if (symbol_table && IsInMemory() &&
+          (read_failed || (symtab_data && !strtab_data)))
+        symbol_table->SetIsIncomplete(true);
       if (symtab_data && strtab_data) {
         auto [num_dynamic_symbols, dynamic_address_classes] = ParseSymbols(
             symbol_table, num_symbols, &section_list, dynamic_num_symbols,
@@ -2537,14 +2542,21 @@ ObjectFileELF::ParseSymbols(Symtab *symtab, user_id_t start_id,
   // used to accelerate the process.
   std::unordered_map<lldb::SectionSP, lldb::SectionSP> section_map;
 
+  // Only a memory module can be incomplete, see Symtab::SetIsIncomplete().
+  const bool can_be_incomplete = symtab && IsInMemory();
   unsigned i;
   for (i = 0; i < num_symbols; ++i) {
-    if (!symbol.Parse(symtab_data, &offset))
+    if (!symbol.Parse(symtab_data, &offset)) {
+      if (can_be_incomplete)
+        symtab->SetIsIncomplete(true);
       break;
+    }
 
     // A missing or unterminated name reads as empty.
-    llvm::StringRef symbol_name =
-        strtab_data.PeekCStr(symbol.st_name).value_or("");
+    std::optional<llvm::StringRef> name = strtab_data.PeekCStr(symbol.st_name);
+    if (!name && can_be_incomplete)
+      symtab->SetIsIncomplete(true);
+    llvm::StringRef symbol_name = name.value_or("");
 
     // Skip local symbols starting with ".L" because these are compiler
     // generated local labels used for internal purposes (e.g. debugging,
@@ -2920,11 +2932,19 @@ ObjectFileELF::ParseSymbolTable(Symtab *symbol_table, user_id_t start_id,
     if (HasEntrySize(*symtab_hdr, *symtab) &&
         ReadSectionData(symtab, symtab_data) &&
         ReadSectionData(strtab, strtab_data)) {
+      // The sections of a memory module are read out of the process, which can
+      // return less than the section's size.
+      if (symbol_table && IsInMemory() &&
+          (symtab_data.GetByteSize() < symtab->GetFileSize() ||
+           strtab_data.GetByteSize() < strtab->GetFileSize()))
+        symbol_table->SetIsIncomplete(true);
       size_t num_symbols = symtab_data.GetByteSize() / symtab_hdr->sh_entsize;
 
       return ParseSymbols(symbol_table, start_id, section_list, num_symbols,
                           symtab_data, strtab_data);
     }
+    if (symbol_table && IsInMemory())
+      symbol_table->SetIsIncomplete(true);
   }
 
   return {0, {}};
@@ -4400,7 +4420,8 @@ std::optional<lldb_private::DataExtractor> ObjectFileELF::GetDynamicData() {
   return std::nullopt;
 }
 
-std::optional<uint32_t> ObjectFileELF::GetNumSymbolsFromDynamicHash() {
+std::optional<uint32_t>
+ObjectFileELF::GetNumSymbolsFromDynamicHash(bool *read_failed) {
   const ELFDynamic *hash = FindDynamicSymbol(DT_HASH);
   if (hash == nullptr)
     return std::nullopt;
@@ -4417,10 +4438,13 @@ std::optional<uint32_t> ObjectFileELF::GetNumSymbolsFromDynamicHash() {
     return data->GetU32(&offset);
   }
 
+  if (read_failed)
+    *read_failed = true;
   return std::nullopt;
 }
 
-std::optional<uint32_t> ObjectFileELF::GetNumSymbolsFromDynamicGnuHash() {
+std::optional<uint32_t>
+ObjectFileELF::GetNumSymbolsFromDynamicGnuHash(bool *read_failed) {
   const ELFDynamic *gnu_hash = FindDynamicSymbol(DT_GNU_HASH);
   if (gnu_hash == nullptr)
     return std::nullopt;
@@ -4471,12 +4495,18 @@ std::optional<uint32_t> ObjectFileELF::GetNumSymbolsFromDynamicGnuHash() {
             if (chain_entry & 1)
               break;
           } else {
+            if (read_failed)
+              *read_failed = true;
             break;
           }
         }
         num_symbols = last_symbol;
       }
+    } else if (read_failed) {
+      *read_failed = true;
     }
+  } else if (read_failed) {
+    *read_failed = true;
   }
   if (num_symbols > 0)
     return num_symbols;
@@ -4485,7 +4515,8 @@ std::optional<uint32_t> ObjectFileELF::GetNumSymbolsFromDynamicGnuHash() {
 }
 
 std::optional<DataExtractor>
-ObjectFileELF::GetDynsymDataFromDynamic(uint32_t &num_symbols) {
+ObjectFileELF::GetDynsymDataFromDynamic(uint32_t &num_symbols,
+                                        bool *read_failed) {
   // Every ELF file which represents an executable or shared library has
   // mandatory .dynamic entries. The DT_SYMTAB value contains a pointer to the
   // symbol table, and DT_SYMENT contains the size of a symbol table entry.
@@ -4505,13 +4536,24 @@ ObjectFileELF::GetDynsymDataFromDynamic(uint32_t &num_symbols) {
   if (symtab == nullptr || syment == nullptr)
     return std::nullopt;
 
-  if (std::optional<uint32_t> syms = GetNumSymbolsFromDynamicHash())
+  // An unreadable DT_HASH only matters if DT_GNU_HASH gives no count either.
+  bool hash_read_failed = false;
+  if (std::optional<uint32_t> syms =
+          GetNumSymbolsFromDynamicHash(&hash_read_failed))
     num_symbols = *syms;
-  else if (std::optional<uint32_t> syms = GetNumSymbolsFromDynamicGnuHash())
+  else if (std::optional<uint32_t> syms =
+               GetNumSymbolsFromDynamicGnuHash(read_failed))
     num_symbols = *syms;
-  else
+  else {
+    if (hash_read_failed && read_failed)
+      *read_failed = true;
     return std::nullopt;
+  }
   if (num_symbols == 0)
     return std::nullopt;
-  return ReadDataFromDynamic(symtab, syment->d_val * num_symbols);
+  std::optional<DataExtractor> data =
+      ReadDataFromDynamic(symtab, syment->d_val * num_symbols);
+  if (!data && read_failed)
+    *read_failed = true;
+  return data;
 }

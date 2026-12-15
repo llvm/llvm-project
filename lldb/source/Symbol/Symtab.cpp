@@ -1211,6 +1211,14 @@ constexpr uint32_t kSymtabFlagHasSourceFiles = 1u << 1;
 constexpr uint32_t kSymtabFlagHasFunctionStarts = 1u << 2;
 constexpr uint32_t kSymtabFlagEntryPointHasNonSyntheticSymbol = 1u << 3;
 
+FileSpec Symtab::GetFileSpecForLog() const {
+  if (const FileSpec &file_spec = m_objfile->GetFileSpec())
+    return file_spec;
+  if (ModuleSP module_sp = m_objfile->GetModule())
+    return module_sp->GetFileSpec();
+  return FileSpec();
+}
+
 void Symtab::SaveToCache() {
   Module::LLDBIndexType type = Module::LLDBIndexType::eLLDBIndexTypeSymtab;
   if (m_objfile->IsInMemory()) {
@@ -1223,6 +1231,14 @@ void Symtab::SaveToCache() {
   DataFileCache *cache = Module::GetIndexCache(type);
   if (!cache)
     return; // Caching is not enabled.
+
+  if (m_incomplete) {
+    LLDB_LOG(GetLog(LLDBLog::Symbols | LLDBLog::Modules),
+             "Symtab: not saving the symbol table of {0} to the index cache, "
+             "the object file couldn't read all of it",
+             GetFileSpecForLog());
+    return;
+  }
 
   // Init the name indexes so we can cache them as well.
   InitNameIndexes();
