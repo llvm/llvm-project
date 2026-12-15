@@ -378,11 +378,14 @@ struct VectorTypeBreakdown {
 };
 } // namespace
 
-// Use a legal intermediate vector only if its bit width matches the ABI type.
-// E.g. promote <4 x i63> to <4 x i64>, then bitcast to <8 x i32>.
+// When the ABI splits a promoted element across registers, keep the padding
+// in each element. For example, <4 x i63> uses <4 x i64> on the value side
+// and <8 x i32> on the ABI side of the bitcast.
 static EVT getBitcastCompatibleLegalBreakdown(SelectionDAG &DAG, EVT ValueVT,
                                               EVT ABIVectorVT) {
-  if (ValueVT.isScalableVector())
+  if (ValueVT.isScalableVector() ||
+      ValueVT.getScalarSizeInBits() <= ABIVectorVT.getScalarSizeInBits() ||
+      ValueVT.getSizeInBits() == ABIVectorVT.getSizeInBits())
     return ABIVectorVT;
 
   EVT LegalVectorVT =
@@ -410,8 +413,9 @@ static SDValue getCopyFromPartsVector(SelectionDAG &DAG, const SDLoc &DL,
 
   // Handle a multi-element vector.
   if (NumParts > 1) {
-    auto [IntermediateVT, NumIntermediates, RegisterVT, NumRegs] =
-        VectorTypeBreakdown(DAG, ValueVT, CallConv);
+    VectorTypeBreakdown Breakdown(DAG, ValueVT, CallConv);
+    const auto &[IntermediateVT, NumIntermediates, RegisterVT, NumRegs] =
+        Breakdown;
 
     ensureMatchedVecRegParts(NumRegs, NumParts, RegisterVT, PartVT);
     assert(RegisterVT.getSizeInBits() ==
@@ -439,17 +443,17 @@ static SDValue getCopyFromPartsVector(SelectionDAG &DAG, const SDLoc &DL,
 
     // Build a vector with BUILD_VECTOR or CONCAT_VECTORS from the
     // intermediate operands.
-    EVT BuiltVectorTy =
-        IntermediateVT.isVector()
-            ? EVT::getVectorVT(
-                  *DAG.getContext(), IntermediateVT.getScalarType(),
-                  IntermediateVT.getVectorElementCount() * NumParts)
-            : EVT::getVectorVT(*DAG.getContext(),
-                               IntermediateVT.getScalarType(),
-                               NumIntermediates);
+    EVT BuiltVectorTy = Breakdown.getVectorType(*DAG.getContext());
     Val = DAG.getNode(IntermediateVT.isVector() ? ISD::CONCAT_VECTORS
                                                 : ISD::BUILD_VECTOR,
                       DL, BuiltVectorTy, Ops);
+
+    // Regroup the ABI parts before truncating each promoted element.
+    if (CallConv) {
+      EVT LegalVT =
+          getBitcastCompatibleLegalBreakdown(DAG, ValueVT, BuiltVectorTy);
+      Val = DAG.getBitcast(LegalVT, Val);
+    }
   }
 
   // There is now one part, held in Val.  Correct it to match ValueVT.
@@ -748,7 +752,6 @@ static void getCopyToPartsVector(SelectionDAG &DAG, const SDLoc &DL,
   EVT ValueVT = Val.getValueType();
   assert(ValueVT.isVector() && "Not a vector");
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
-  const bool IsABIRegCopy = CallConv.has_value();
 
   if (NumParts == 1) {
     EVT PartEVT = PartVT;
@@ -829,11 +832,10 @@ static void getCopyToPartsVector(SelectionDAG &DAG, const SDLoc &DL,
   assert(IntermediateVT.isScalableVector() == ValueVT.isScalableVector() &&
          "Mixing scalable and fixed vectors when copying in parts");
 
-  EVT ABIBuiltVectorTy = Breakdown.getVectorType(*DAG.getContext());
-  EVT BuiltVectorTy = ABIBuiltVectorTy;
-  if (IsABIRegCopy)
-    BuiltVectorTy =
-        getBitcastCompatibleLegalBreakdown(DAG, ValueVT, ABIBuiltVectorTy);
+  EVT PartsVT = Breakdown.getVectorType(*DAG.getContext());
+  EVT BuiltVectorTy =
+      CallConv ? getBitcastCompatibleLegalBreakdown(DAG, ValueVT, PartsVT)
+               : PartsVT;
 
   if (ValueVT == BuiltVectorTy) {
     // Nothing to do.
@@ -857,8 +859,7 @@ static void getCopyToPartsVector(SelectionDAG &DAG, const SDLoc &DL,
 
   assert(Val.getValueType() == BuiltVectorTy && "Unexpected vector value type");
 
-  if (BuiltVectorTy != ABIBuiltVectorTy)
-    Val = DAG.getNode(ISD::BITCAST, DL, ABIBuiltVectorTy, Val);
+  Val = DAG.getBitcast(PartsVT, Val);
 
   // Split the vector into intermediate operands.
   SmallVector<SDValue, 8> Ops(NumIntermediates);

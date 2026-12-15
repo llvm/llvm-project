@@ -45,6 +45,19 @@ define <4 x i63> @v4i63_const() {
   ret <4 x i63> <i63 4611686018427387903, i63 1, i63 2305843009213693952, i63 9223372036854775807>
 }
 
+; Each i33 occupies two registers, so bit 32 of the second lane is in v3.
+define i32 @v2i33_second_high(<2 x i33> %v) {
+; CHECK-LABEL: v2i33_second_high:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_and_b32_e32 v0, 1, v3
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %elt = extractelement <2 x i33> %v, i32 1
+  %shift = lshr i33 %elt, 32
+  %hi = trunc i33 %shift to i32
+  ret i32 %hi
+}
+
 declare <4 x i63> @callee_v4i63()
 
 ; UTC_ARGS: --disable
@@ -52,9 +65,23 @@ define <4 x i63> @call_v4i63() {
 ; CHECK-LABEL: call_v4i63:
 ; CHECK:       ; %bb.0:
 ; CHECK:       s_swappc_b64
+; CHECK-NOT:   v_mov_b32
 ; CHECK:       s_setpc_b64 s[30:31]
   %v = call <4 x i63> @callee_v4i63()
   ret <4 x i63> %v
+}
+
+; The high 31 bits of the last returned element are in v7.
+define i32 @call_v4i63_last_high() {
+; CHECK-LABEL: call_v4i63_last_high:
+; CHECK:       s_swappc_b64
+; CHECK:       v_and_b32_e32 v0, 0x7fffffff, v7
+; CHECK:       s_setpc_b64 s[30:31]
+  %v = call <4 x i63> @callee_v4i63()
+  %elt = extractelement <4 x i63> %v, i32 3
+  %shift = lshr i63 %elt, 32
+  %hi = trunc i63 %shift to i32
+  ret i32 %hi
 }
 ; UTC_ARGS: --enable
 
