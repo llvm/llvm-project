@@ -1,0 +1,33 @@
+// Test that the REPL enables C++ interop by default, so that modules built
+// with C++ interop and C++ Clang modules can be imported, and that
+// symbols.swift-enable-cxx-interop=false still disables it.
+// REQUIRES: swift
+
+// RUN: rm -rf %t && mkdir %t
+// RUN: %target-swiftc -cxx-interoperability-mode=default -emit-library \
+// RUN:   %S/Inputs/CxxInteropLib.swift -module-name CxxInteropLib \
+// RUN:   -emit-module-path %t/CxxInteropLib.swiftmodule \
+// RUN:   -o %t/%target-shared-library-prefixCxxInteropLib%target-shared-library-suffix
+
+// RUN: %lldb --repl="-I%t -L%t -lCxxInteropLib -I%S/Inputs/CxxInterop" \
+// RUN:   < %s 2>&1 | FileCheck %s --check-prefix=ON
+// RUN: %lldb -O "settings set symbols.swift-enable-cxx-interop false" \
+// RUN:   --repl="-I%t -L%t -lCxxInteropLib" < %s 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=OFF
+
+import CxxInteropLib
+// OFF: module 'CxxInteropLib' was built with C++ interoperability enabled, but current compilation does not enable C++ interoperability
+
+cxxInteropLibAnswer()
+// ON: $R0: Int = 42
+
+import CxxTypes
+
+let pair = CxxPair(3, 4)
+// ON: pair: CxxPair = {
+// ON-NEXT:   first = 3
+// ON-NEXT:   second = 4
+// ON-NEXT: }
+
+pair.sum()
+// ON: $R1: CInt = 7

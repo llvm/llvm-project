@@ -1,0 +1,21 @@
+// Test that printing a C++ class template specialization in the REPL does not
+// assert in SwiftASTContext::IsImportedType. Its contents are not checked:
+// without DWARF for the C++ standard library, the REPL cannot format it.
+// REQUIRES: swift
+
+// RuntimeDyldCOFFX86_64::generateRelocationStub resolves the .xdata reference
+// to __CxxFrameHandler3 before lldb maps the sections into the inferior and
+// caches a stale image base, so lldb aborts with "IMAGE_REL_AMD64_ADDR32NB
+// relocation requires an ordered section layout".
+// UNSUPPORTED: system-windows
+
+// RUN: %lldb --repl="-I%S/Inputs/CxxInterop" < %s 2>&1 | FileCheck %s
+
+import CxxTypes
+
+let vec = makeVector()
+// CHECK: vec:
+
+// The REPL is still alive.
+1 + 1
+// CHECK: $R0: Int = 2
