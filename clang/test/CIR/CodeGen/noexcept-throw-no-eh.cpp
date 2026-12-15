@@ -15,7 +15,7 @@ void noexcept_throw() noexcept { throw 1; }
 
 // CIR-LABEL: cir.func {{.*}}@_Z14noexcept_throwv()
 // CIR-NOT:     cir.try
-// CIR:         cir.throw %{{.*}} : !cir.ptr<!s32i>, @_ZTIi
+// CIR:         cir.throw %{{.*}} : !cir.ptr<!s32i> type_info @_ZTIi
 // CIR-NEXT:    cir.unreachable
 
 // LLVM-LABEL: define dso_local void @_Z14noexcept_throwv() #{{[0-9]+}} {
