@@ -30,7 +30,7 @@ using BBInfoVector = SmallVectorImpl<BasicBlockInfo>;
 ///
 /// @param Alignment alignment
 /// @param KnownBits Number of known low offset bits.
-inline unsigned UnknownPadding(Align Alignment, unsigned KnownBits) {
+inline uint64_t UnknownPadding(Align Alignment, unsigned KnownBits) {
   if (KnownBits < Log2(Alignment))
     return Alignment.value() - (1ull << KnownBits);
   return 0;
@@ -86,9 +86,10 @@ struct BasicBlockInfo {
 
   /// Compute the offset immediately following this block.  If Align is
   /// specified, return the offset the successor block will get if it has
-  /// this alignment.
-  unsigned postOffset(Align Alignment = Align(1)) const {
-    unsigned PO = Offset + Size;
+  /// this alignment. This is not truncated to the width of Offset, so an
+  /// offset which does not fit can be diagnosed.
+  uint64_t postOffset(Align Alignment = Align(1)) const {
+    uint64_t PO = uint64_t(Offset) + Size;
     const Align PA = std::max(PostAlign, Alignment);
     if (PA == Align(1))
       return PO;
@@ -113,6 +114,15 @@ private:
   bool isThumb = false;
   const ARMBaseInstrInfo *TII = nullptr;
   SmallVector<BasicBlockInfo, 8> BBInfo;
+
+  /// The largest block offset or size computed that does not fit in the
+  /// 32-bit fields of BasicBlockInfo, or 0 if they all fit.
+  uint64_t OverflowedOffset = 0;
+
+  void noteOffset(uint64_t Offset) {
+    if (!isUInt<32>(Offset))
+      OverflowedOffset = std::max(OverflowedOffset, Offset);
+  }
 
 public:
   ARMBasicBlockUtils(MachineFunction &MF) : MF(MF) {
@@ -148,7 +158,15 @@ public:
     BBInfo.insert(BBInfo.begin() + BBNum, BBI);
   }
 
-  void clear() { BBInfo.clear(); }
+  void clear() {
+    BBInfo.clear();
+    OverflowedOffset = 0;
+  }
+
+  /// If the layout of the function did not fit in 32-bit block offsets, return
+  /// the largest offset computed, otherwise 0. The stored offsets are not
+  /// meaningful if this is non-zero.
+  uint64_t getOverflowedOffset() const { return OverflowedOffset; }
 
   BBInfoVector &getBBInfo() { return BBInfo; }
 

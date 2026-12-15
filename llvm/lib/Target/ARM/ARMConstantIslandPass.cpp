@@ -23,6 +23,7 @@
 #include "Utils/ARMBaseInfo.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringRef.h"
@@ -39,6 +40,7 @@
 #include "llvm/Config/llvm-config.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DebugLoc.h"
+#include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/Compiler.h"
@@ -247,6 +249,7 @@ namespace {
                           bool DoDump = false);
     bool isWaterInRange(unsigned UserOffset, MachineBasicBlock *Water,
                         CPUser &U, unsigned &Growth);
+    bool reportOffsetOverflow();
     bool fixupImmediateBr(ImmBranch &Br);
     bool fixupConditionalBr(ImmBranch &Br);
     bool fixupUnconditionalBr(ImmBranch &Br);
@@ -365,10 +368,35 @@ static bool AlignBlocks(MachineFunction *MF, const ARMSubtarget *STI) {
   return Changed;
 }
 
+/// Report an error if the function is too large for its layout to be tracked
+/// with 32-bit block offsets. Returns true if it is.
+bool ARMConstantIslands::reportOffsetOverflow() {
+  uint64_t Offset = BBUtils->getOverflowedOffset();
+  if (!Offset)
+    return false;
+
+  const Function &F = MF->getFunction();
+  F.getContext().diagnose(DiagnosticInfoResourceLimit(
+      F, "function size", Offset, UINT32_MAX, DS_Error));
+  return true;
+}
+
 bool ARMConstantIslands::runOnMachineFunction(MachineFunction &mf) {
   MF = &mf;
   MCP = mf.getConstantPool();
   BBUtils = std::make_unique<ARMBasicBlockUtils>(mf);
+
+  llvm::scope_exit ClearState([this]() {
+    BBUtils->clear();
+    WaterList.clear();
+    CPUsers.clear();
+    CPEntries.clear();
+    JumpTableEntryIndices.clear();
+    JumpTableUserIndices.clear();
+    ImmBranches.clear();
+    PushPopMIs.clear();
+    T2JumpTables.clear();
+  });
 
   LLVM_DEBUG(dbgs() << "***** ARMConstantIslands: "
                     << MCP->getConstants().size() << " CP entries, aligned to "
@@ -448,6 +476,9 @@ bool ARMConstantIslands::runOnMachineFunction(MachineFunction &mf) {
     }
   }
 
+  if (reportOffsetOverflow())
+    return true;
+
   /// Remove dead constant pool entries.
   MadeChange |= removeUnusedCPEntries();
 
@@ -481,6 +512,9 @@ bool ARMConstantIslands::runOnMachineFunction(MachineFunction &mf) {
       report_fatal_error("Branch Fix Up pass failed to converge!");
     LLVM_DEBUG(dumpBBs());
 
+    if (reportOffsetOverflow())
+      return true;
+
     if (!CPChange && !BRChange)
       break;
     MadeChange = true;
@@ -511,16 +545,6 @@ bool ARMConstantIslands::runOnMachineFunction(MachineFunction &mf) {
   }
 
   LLVM_DEBUG(dbgs() << '\n'; dumpBBs());
-
-  BBUtils->clear();
-  WaterList.clear();
-  CPUsers.clear();
-  CPEntries.clear();
-  JumpTableEntryIndices.clear();
-  JumpTableUserIndices.clear();
-  ImmBranches.clear();
-  PushPopMIs.clear();
-  T2JumpTables.clear();
 
   return MadeChange;
 }
@@ -1149,7 +1173,8 @@ bool ARMConstantIslands::isCPEntryInRange(MachineInstr *MI, unsigned UserOffset,
              << " max delta=" << MaxDisp
              << format(" insn address=%#x", UserOffset) << " in "
              << printMBBReference(*MI->getParent()) << ": "
-             << format("%#x-%x\t", BBI.Offset, BBI.postOffset()) << *MI
+             << format("%#x-%x\t", BBI.Offset, unsigned(BBI.postOffset()))
+             << *MI
              << format("CPE address=%#x offset=%+d: ", CPEOffset,
                        int(CPEOffset - UserOffset));
     });
@@ -1427,8 +1452,8 @@ void ARMConstantIslands::createNewWater(unsigned CPUserIndex,
     // following UserMI so that the loop which searches for the split point
     // iterates at least once.
     BaseInsertOffset =
-        std::max(UserBBI.postOffset() - UPad - 8,
-                 UserOffset + TII->getInstSizeInBytes(*UserMI) + 1);
+        std::max<unsigned>(UserBBI.postOffset() - UPad - 8,
+                           UserOffset + TII->getInstSizeInBytes(*UserMI) + 1);
     // If the CP is referenced(ie, UserOffset) is in first four instructions
     // after IT, this recalculated BaseInsertOffset could be in the middle of
     // an IT block. If it is, change the BaseInsertOffset to just after the
