@@ -114,7 +114,8 @@ public:
 } // end anonymous namespace
 
 bool XtensaPassConfig::addInstSelector() {
-  addPass(createXtensaISelDag(getXtensaTargetMachine(), getOptLevel()));
+  addPass(
+      createXtensaISelDagLegacyPass(getXtensaTargetMachine(), getOptLevel()));
   return false;
 }
 

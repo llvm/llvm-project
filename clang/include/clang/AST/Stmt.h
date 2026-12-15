@@ -75,6 +75,7 @@ enum class CXXNewInitializationStyle;
 enum class PredefinedIdentKind;
 enum class SourceLocIdentKind;
 enum class StringLiteralKind;
+enum class TypeTraitReturnType;
 
 //===----------------------------------------------------------------------===//
 // AST classes for statements.
@@ -992,14 +993,8 @@ protected:
     LLVM_PREFERRED_TYPE(TypeTrait)
     unsigned Kind : 8;
 
-    LLVM_PREFERRED_TYPE(bool)
-    unsigned IsBooleanTypeTrait : 1;
-
-    LLVM_PREFERRED_TYPE(bool)
-    unsigned IsComparisonResult : 1;
-
-    LLVM_PREFERRED_TYPE(bool)
-    unsigned IsStringLiteral : 1;
+    LLVM_PREFERRED_TYPE(TypeTraitReturnType)
+    unsigned ReturnType : 2;
 
     /// If this expression is a non value-dependent boolean trait,
     /// this indicates whether the trait evaluated true or false.

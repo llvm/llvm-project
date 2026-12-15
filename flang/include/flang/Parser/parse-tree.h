@@ -5021,10 +5021,12 @@ struct OmpMessageClause {
   WRAPPER_CLASS_BOILERPLATE(OmpMessageClause, Expr);
 };
 
-// Ref: [5.2: 214]
+// Ref: [5.2:214], [6.0:365]
 //
-// no_openmp_clause -> NO_OPENMP
-EMPTY_CLASS(OmpNoOpenMPClause);
+// no_openmp_clause -> NO_OPENMP[(can_assume)]
+struct OmpNoOpenMPClause {
+  WRAPPER_CLASS_BOILERPLATE(OmpNoOpenMPClause, ScalarLogicalConstantExpr);
+};
 
 // Ref: [5.2: 214]
 //
@@ -5924,6 +5926,12 @@ struct OpenACCCacheConstruct {
   std::tuple<Verbatim, AccObjectListWithModifier> t;
 };
 
+struct OpenACCPrefetchConstruct {
+  TUPLE_CLASS_BOILERPLATE(OpenACCPrefetchConstruct);
+  CharBlock source;
+  std::tuple<Verbatim, AccObjectList> t;
+};
+
 struct OpenACCWaitConstruct {
   TUPLE_CLASS_BOILERPLATE(OpenACCWaitConstruct);
   CharBlock source;
@@ -6054,7 +6062,8 @@ struct OpenACCConstruct {
   UNION_CLASS_BOILERPLATE(OpenACCConstruct);
   std::variant<OpenACCBlockConstruct, OpenACCCombinedConstruct,
       OpenACCLoopConstruct, OpenACCStandaloneConstruct, OpenACCCacheConstruct,
-      OpenACCWaitConstruct, OpenACCAtomicConstruct, OpenACCEndConstruct>
+      OpenACCPrefetchConstruct, OpenACCWaitConstruct, OpenACCAtomicConstruct,
+      OpenACCEndConstruct>
       u;
 };
 

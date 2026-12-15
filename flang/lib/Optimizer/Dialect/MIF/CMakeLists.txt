@@ -15,9 +15,6 @@ add_flang_library(MIFDialect
   AsmPrinter
   Remarks
 
-  MLIR_DEPS
-  MLIRIR
-
   MLIR_LIBS
   MLIRIR
   MLIRTargetLLVMIRExport
