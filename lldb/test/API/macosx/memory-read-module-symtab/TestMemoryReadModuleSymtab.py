@@ -249,7 +249,9 @@ class MemoryReadModuleSymtabTestCase(TestBase):
         target, process = self.attach_to_process(pid)
         exe_module = target.FindModule(exe_filespec)
         self.assertTrue(exe_module.IsValid())
-        self.assertEqual(exe_module.GetSymtabState(), lldb.eSymtabStateNone)
+        self.assertEqual(
+            exe_module.GetSymtabState(), lldb.eSymtabStateHasCachedBloomFilter
+        )
         self.remove_symtab_cache_file(cache_dir)
         process.Detach()
         self.assertEqual(exe_module.FindSymbols("main").GetSize(), 0)

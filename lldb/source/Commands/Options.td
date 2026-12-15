@@ -1813,7 +1813,8 @@ let Command = "target modules list" in {
         Desc<"Display state about the symbol table with optional width: "
              "C if it was read from the index cache, F if it was parsed from "
              "the object file, W if it was written to the index cache, S if "
-             "a symbol file added or updated symbols, - if none of these "
+             "a symbol file added or updated symbols, B if a Bloom filter of "
+             "its symbol names is in the index cache, - if none of these "
              "apply.">;
   def target_modules_list_pointer : Option<"pointer", "p">,
                                     Group<1>,

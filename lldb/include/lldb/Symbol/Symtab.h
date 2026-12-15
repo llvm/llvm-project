@@ -633,6 +633,9 @@ private:
   friend class ObjectFile;
 
   void SetStateFlags(lldb::SymtabState state) { m_state.fetch_or(state); }
+  void ClearStateFlags(lldb::SymtabState state) {
+    m_state.fetch_and(~static_cast<uint32_t>(state));
+  }
 
   /// Load the Bloom filters from the index cache and, if they are valid, defer
   /// loading the symbols until something needs them. Returns true if it did.

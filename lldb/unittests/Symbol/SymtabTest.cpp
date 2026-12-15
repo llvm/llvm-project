@@ -2978,6 +2978,110 @@ TEST_F(SymtabTest, TestBloomFilterIsSavedToTheCacheSetWhenItIsSaved) {
   }
 }
 
+// The symbol table's state says whether a Bloom filter of its names is in the
+// index cache: after this session saves it, and when a later one loads it, even
+// once loading the symbols has dropped the filter from memory.
+TEST_F(SymtabTest, TestHasCachedBloomFilterState) {
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.Create(10, /*build_name_indexes=*/false),
+                    llvm::Succeeded());
+  EXPECT_FALSE(file.HasBloomFilterFile());
+  {
+    // There is no filter yet, so the module loads its symbols straight away.
+    auto module_sp =
+        std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    EXPECT_TRUE(symtab->AreSymbolsLoaded());
+    EXPECT_FALSE(symtab->GetState() & eSymtabStateHasCachedBloomFilter);
+    // A name lookup builds the name indexes, and that saves the filter.
+    EXPECT_NE(symtab->FindFirstSymbolWithNameAndType(
+                  ConstString("function_3"), eSymbolTypeAny, Symtab::eDebugAny,
+                  Symtab::eVisibilityAny),
+              nullptr);
+    EXPECT_TRUE(file.HasBloomFilterFile());
+    EXPECT_TRUE(symtab->GetState() & eSymtabStateHasCachedBloomFilter);
+  }
+  ModuleSP module_sp = file.MakeModule();
+  ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+  Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+  EXPECT_FALSE(symtab->AreSymbolsLoaded());
+  EXPECT_TRUE(symtab->GetState() & eSymtabStateHasCachedBloomFilter);
+  // The filter is still in the cache after loading the symbols.
+  symtab->LoadSymbolsIfDeferred();
+  EXPECT_TRUE(symtab->AreSymbolsLoaded());
+  EXPECT_TRUE(symtab->GetState() & eSymtabStateHasCachedBloomFilter);
+  EXPECT_TRUE(file.HasBloomFilterFile());
+}
+
+// A session that finds the filter in the cache when it would save one, because
+// another LLDB saved it first, reports it too.
+TEST_F(SymtabTest, TestHasCachedBloomFilterStateWhenAnotherSessionSavedIt) {
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.Create(10, /*build_name_indexes=*/false),
+                    llvm::Succeeded());
+  auto module_sp =
+      std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+  Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+  EXPECT_FALSE(file.HasBloomFilterFile());
+  {
+    // The other session saves the filter while this one hasn't built its name
+    // indexes yet.
+    auto other_sp =
+        std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+    Symtab *other = other_sp->GetObjectFile()->GetSymtab();
+    ASSERT_NE(other, nullptr);
+    other->PreloadSymbols();
+    EXPECT_TRUE(file.HasBloomFilterFile());
+  }
+  EXPECT_FALSE(symtab->GetState() & eSymtabStateHasCachedBloomFilter);
+  symtab->PreloadSymbols();
+  EXPECT_TRUE(symtab->GetState() & eSymtabStateHasCachedBloomFilter);
+}
+
+// A filter that is out of date is removed from the cache, and the state stops
+// saying that there is one until the new one is saved.
+TEST_F(SymtabTest, TestHasCachedBloomFilterStateWhenTheFilterIsRemoved) {
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.Create(10), llvm::Succeeded());
+  const size_t num_symbols = file.GetNumSymbols();
+  ASSERT_THAT_ERROR(file.SetRecordedNumSymbols(num_symbols - 1),
+                    llvm::Succeeded());
+  ModuleSP module_sp = file.MakeModule();
+  ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  Symtab *symtab = objfile->GetSymtab();
+  EXPECT_TRUE(symtab->GetState() & eSymtabStateHasCachedBloomFilter);
+  // Loading finds one more symbol than the filter recorded.
+  SymbolFileLoadingSymbols symbol_file(objfile->shared_from_this());
+  symtab = symbol_file.GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+  EXPECT_TRUE(symtab->AreSymbolsLoaded());
+  EXPECT_FALSE(file.HasBloomFilterFile());
+  EXPECT_FALSE(symtab->GetState() & eSymtabStateHasCachedBloomFilter);
+  // The new filter is saved once the name indexes are built.
+  symtab->PreloadSymbols();
+  EXPECT_TRUE(file.HasBloomFilterFile());
+  EXPECT_TRUE(symtab->GetState() & eSymtabStateHasCachedBloomFilter);
+}
+
+// Without Bloom filters, the state never says that there is one.
+TEST_F(SymtabTest, TestNoCachedBloomFilterStateWithoutBloomFilters) {
+  CachedSymbolsFile file;
+  ASSERT_THAT_ERROR(file.CreateFromYaml(MakeSharedLibraryYaml(10)),
+                    llvm::Succeeded());
+  ModuleSP module_sp = file.MakeModule();
+  Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+  EXPECT_NE(symtab->FindFirstSymbolWithNameAndType(
+                ConstString("function_3"), eSymbolTypeAny, Symtab::eDebugAny,
+                Symtab::eVisibilityAny),
+            nullptr);
+  EXPECT_FALSE(file.HasCacheFile("-bloomfilter-"));
+  EXPECT_FALSE(symtab->GetState() & eSymtabStateHasCachedBloomFilter);
+}
+
 // Bloom filters without names would rule out every name, even in a later
 // session that can read symbols that this one couldn't, so they aren't saved.
 // That includes a symbol table with only undefined symbols that aren't weak,
@@ -3506,7 +3610,11 @@ TEST_F(SymtabTest, TestFindingTheDebugFileWhileDeferredChangesTheFilter) {
     Symtab *symtab = make_module(module_sp);
     ASSERT_NE(symtab, nullptr);
     EXPECT_TRUE(symtab->AreSymbolsLoaded());
+    // The stripped library's filter was dropped, and there is no filter for the
+    // debug file until the name indexes are built.
+    EXPECT_FALSE(symtab->GetState() & eSymtabStateHasCachedBloomFilter);
     EXPECT_NE(find_internal_function(*symtab), nullptr);
+    EXPECT_TRUE(symtab->GetState() & eSymtabStateHasCachedBloomFilter);
     num_symbols = symtab->GetNumSymbols();
   }
   // The name lookup saved the debug file's filter, which finding the debug file
@@ -3515,6 +3623,7 @@ TEST_F(SymtabTest, TestFindingTheDebugFileWhileDeferredChangesTheFilter) {
   Symtab *symtab = make_module(module_sp);
   ASSERT_NE(symtab, nullptr);
   EXPECT_FALSE(symtab->AreSymbolsLoaded());
+  EXPECT_TRUE(symtab->GetState() & eSymtabStateHasCachedBloomFilter);
   EXPECT_EQ(symtab->GetNumSymbols(), num_symbols);
   EXPECT_NE(find_internal_function(*symtab), nullptr);
   EXPECT_TRUE(symtab->AreSymbolsLoaded());

@@ -1,0 +1,80 @@
+# "image list --symtab-state-flags" shows a B for a module whose Bloom filter is
+# in the index cache: after the session that saves it, and in a later session
+# that defers loading the module's symbols, before and after they are loaded.
+
+# RUN: split-file %s %t.dir
+# RUN: yaml2obj %t.dir/lib.yaml -o %t.so
+# RUN: rm -rf %t.cache
+# RUN: %lldb -b -o "settings set symbols.lldb-index-cache.path %t.cache" \
+# RUN:   -o "settings set symbols.lldb-index-cache.type.symtab true" \
+# RUN:   -o "target create %t.so" \
+# RUN:   -o "image list --symtab-state-flags --fullpath" \
+# RUN:   | FileCheck %s --check-prefix=SAVED
+# RUN: %lldb -b -o "settings set symbols.lldb-index-cache.path %t.cache" \
+# RUN:   -o "settings set symbols.lldb-index-cache.type.symtab true" \
+# RUN:   -o "target create %t.so" \
+# RUN:   -o "image list --symtab-state-flags --fullpath" \
+# RUN:   -o "image lookup -n second_function" \
+# RUN:   -o "image list --symtab-state-flags --fullpath" \
+# RUN:   | FileCheck %s --check-prefix=LOADED
+
+# Without Bloom filters there is no B.
+# RUN: rm -rf %t.cache
+# RUN: %lldb -b -o "settings set symbols.lldb-index-cache.path %t.cache" \
+# RUN:   -o "settings set symbols.lldb-index-cache.type.symtab true" \
+# RUN:   -o "settings set symbols.lldb-index-cache.type.bloom-filter false" \
+# RUN:   -o "target create %t.so" \
+# RUN:   -o "image list --symtab-state-flags --fullpath" \
+# RUN:   | FileCheck %s --check-prefix=OFF
+
+# The symbols were parsed (F), written to the symbol table cache (W), and the
+# filter was saved (B).
+# SAVED: (lldb) image list --symtab-state-flags --fullpath
+# SAVED-NEXT: [ 0] FWB {{.*}}.so
+
+# The symbols aren't loaded yet, only the filter is, and then the symbols are
+# loaded from the symbol table cache (C), which doesn't remove the filter.
+# LOADED: (lldb) image list --symtab-state-flags --fullpath
+# LOADED-NEXT: [ 0] B {{.*}}.so
+# LOADED: (lldb) image lookup -n second_function
+# LOADED: 1 match found
+# LOADED: (lldb) image list --symtab-state-flags --fullpath
+# LOADED-NEXT: [ 0] CB {{.*}}.so
+
+# OFF: (lldb) image list --symtab-state-flags --fullpath
+# OFF-NEXT: [ 0] FW {{.*}}.so
+
+#--- lib.yaml
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_DYN
+  Machine:         EM_X86_64
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x10
+    Size:            0x30
+Symbols:
+  - Name:            first_function
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1000
+    Size:            0x10
+  - Name:            second_function
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1010
+    Size:            0x10
+  - Name:            third_function
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1020
+    Size:            0x10
+...

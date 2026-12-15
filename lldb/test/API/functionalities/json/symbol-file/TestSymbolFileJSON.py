@@ -102,7 +102,9 @@ class TargetSymbolsFileJSON(TestBase):
         self.assertFalse(
             unstripped_module.GetSymtabState() & lldb.eSymtabStateSymbolFileAddedSymbols
         )
-        self.expect("image list -F -b stripped.out", patterns=[r"\] FS stripped\.out"])
+        self.expect(
+            "image list -F -b stripped.out", patterns=[r"\] FSB? stripped\.out"]
+        )
 
         self.runCmd("statistics dump --all-targets")
         stats = json.loads(self.res.GetOutput())
