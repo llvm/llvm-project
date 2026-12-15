@@ -1217,6 +1217,7 @@ invoke.cont:                                      ; preds = %if.then
   ret i32 %call
 
 for.inc:                                          ; preds = %for.body
+  call void asm sideeffect "", ""()
   %inc = add nsw i32 %i.0, 1
   br label %for.cond
 
