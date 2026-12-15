@@ -23,6 +23,7 @@
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
+#include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/Support/MathExtras.h"
 #include <cassert>
 #include <optional>
@@ -46,7 +47,7 @@ private:
 
   bool foldOffset(Register OrigReg, int64_t InitOffset,
                   const MachineRegisterInfo &MRI,
-                  DenseMap<MachineInstr *, int64_t> &MemUsers,
+                  DenseMap<MachineInstr *, int64_t> &FoldableInstrs,
                   SmallVectorImpl<Register> &MovedRegs);
 };
 
@@ -60,7 +61,12 @@ public:
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
+    AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 
   StringRef getPassName() const override {
@@ -285,10 +291,10 @@ bool LoongArchFoldMemOffsetImpl::run() {
 
       for (const Register Reg : MovedRegs) {
         MRI.markUsesInDebugValueAsUndef(Reg);
-        for (MachineInstr &UseMI : MRI.use_nodbg_instructions(Reg)) {
-          UseMI.clearFlag(MachineInstr::MIFlag::NoUWrap);
-          UseMI.clearFlag(MachineInstr::MIFlag::NoSWrap);
-        }
+        if (MachineInstr *DefMI = MRI.getVRegDef(Reg))
+          DefMI->dropDebugNumber();
+        for (MachineInstr &UseMI : MRI.use_nodbg_instructions(Reg))
+          UseMI.clearFlags(MachineInstr::getPoisonGeneratingFlags());
       }
 
       for (auto &[MemMI, NewOffset] : FoldableInstrs)
