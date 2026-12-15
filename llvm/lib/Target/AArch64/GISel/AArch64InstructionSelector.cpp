@@ -2636,7 +2636,7 @@ bool AArch64InstructionSelector::select(MachineInstr &I) {
 
   switch (Opcode) {
   case TargetOpcode::G_INTRINSIC:
-    if (isFPIntrinsic(MRI, I))
+    if (!isFPIntrinsic(MRI, I))
       break;
     [[fallthrough]];
   case AArch64::G_SLI:
