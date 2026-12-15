@@ -18,6 +18,8 @@
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
 
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/DebugInfo/CodeView/CVTypeVisitor.h"
 #include "llvm/DebugInfo/CodeView/SymbolDeserializer.h"
@@ -202,7 +204,14 @@ void PdbAstBuilderSwift::Dump(Stream &stream, llvm::StringRef filter,
   m_swift_ts.Dump(stream.AsRawOstream(), filter, show_color);
 }
 
-// See CodeViewDebug::emitImportedModules.
+// Swift emits the private discriminator of a file, `_` and 32 hex digits, as a
+// namespace, and CodeView describes namespaces like imported modules.
+static bool IsSwiftPrivateDiscriminator(llvm::StringRef name) {
+  return name.size() == 33 && name.consume_front("_") &&
+         llvm::all_of(name, [](char c) { return llvm::isHexDigit(c); });
+}
+
+// See CodeViewDebug::emitNamespaces.
 bool PdbAstBuilderSwift::ParseImportedModules(
     PdbCompilandId cu_id, std::vector<SourceModule> &imported_modules) {
   SymbolFileNativePDB *pdb = GetSymbolFile();
@@ -242,7 +251,8 @@ bool PdbAstBuilderSwift::ParseImportedModules(
                        "Failed to deserialize S_UNAMESPACE: {0}");
         continue;
       }
-      names.push_back(ns.Name);
+      if (!IsSwiftPrivateDiscriminator(ns.Name))
+        names.push_back(ns.Name);
     } else if (sym.kind() == S_ENVBLOCK) {
       EnvBlockSym env(SymbolRecordKind::EnvBlockSym);
       if (llvm::Error err =
