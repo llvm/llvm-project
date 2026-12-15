@@ -984,6 +984,8 @@ add_header_library(
   HDRS
     msgctl.h
   DEPENDS
+    libc.hdr.sys_ipc_macros
+    libc.hdr.sys_msg_macros
     libc.hdr.types.struct_msqid_ds
     libc.src.__support.OSUtil.osutil
     libc.src.__support.common
