@@ -262,11 +262,23 @@ void MergedLoadStoreMotion::sinkStoresAndGEPs(BasicBlock *BB, StoreInst *S0,
   S0->mergeDIAssignID(S1);
 
   // Insert bitcast for conflicting typed stores (or just use original value if
-  // same type).
-  IRBuilder<> Builder(S0);
-  auto Cast = Builder.CreateBitOrPointerCast(S0->getValueOperand(),
-                                             S1->getValueOperand()->getType());
-  S0->setOperand(0, Cast);
+  // same type). Poison propagates per scalar element, so casting from a type
+  // with narrower elements to one with wider elements (e.g. <8 x i8> -> i64)
+  // would turn a partially-poison value into a fully-poison one. To avoid that,
+  // cast to the type with the narrower scalar elements instead.
+  Type *Ty0 = S0->getValueOperand()->getType();
+  Type *Ty1 = S1->getValueOperand()->getType();
+  const DataLayout &DL = S0->getDataLayout();
+  if (Ty0 != Ty1 && DL.getTypeSizeInBits(Ty0->getScalarType()) <
+                        DL.getTypeSizeInBits(Ty1->getScalarType())) {
+    IRBuilder<> Builder(S1);
+    S1->setOperand(0,
+                   Builder.CreateBitOrPointerCast(S1->getValueOperand(), Ty0));
+  } else {
+    IRBuilder<> Builder(S0);
+    S0->setOperand(0,
+                   Builder.CreateBitOrPointerCast(S0->getValueOperand(), Ty1));
+  }
 
   // Create the new store to be inserted at the join point.
   StoreInst *SNew = cast<StoreInst>(S0->clone());
