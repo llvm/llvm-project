@@ -55,7 +55,6 @@ define double @uitofp_f64_i32(i32 %a) {
 ; MIPS3-NEXT:    daddiu $1, $1, -1
 ; MIPS3-NEXT:    and $1, $4, $1
 ; MIPS3-NEXT:    dmtc1 $1, $f0
-; MIPS3-NEXT:    nop
 ; MIPS3-NEXT:    jr $ra
 ; MIPS3-NEXT:    cvt.d.l $f0, $f0
 ;
@@ -130,7 +129,6 @@ define double @strict_uitofp_f64_i32(i32 %a) #0 {
 ; MIPS3-NEXT:    daddiu $1, $1, -1
 ; MIPS3-NEXT:    and $1, $4, $1
 ; MIPS3-NEXT:    dmtc1 $1, $f0
-; MIPS3-NEXT:    nop
 ; MIPS3-NEXT:    jr $ra
 ; MIPS3-NEXT:    cvt.d.l $f0, $f0
 ;
