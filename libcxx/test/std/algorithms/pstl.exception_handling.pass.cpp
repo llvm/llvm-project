@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-// UNSUPPORTED: c++03, c++11, c++14
+// REQUIRES: std-at-least-c++17
 // UNSUPPORTED: no-exceptions
 // `check_assertion.h` requires Unix headers and regex support.
 // REQUIRES: has-unix-headers
@@ -95,9 +95,9 @@ int main(int, char**) {
         };
       };
 
-      {
-        auto pred = maybe_throw(tokens[5], [](int x) -> bool { return x % 2 == 0; });
+      auto pred = maybe_throw(tokens[5], [](auto...) -> bool { return false; });
 
+      {
         // all_of(first, last, pred)
         assert_non_throwing([=, &policy] { (void)std::all_of(policy, std::move(first1), std::move(last1), pred); });
 
@@ -119,8 +119,6 @@ int main(int, char**) {
       }
 
       {
-        auto pred = maybe_throw(tokens[5], [](int x) -> bool { return x % 2 == 0; });
-
         // copy_if(first, last, dest, pred)
         assert_non_throwing([=, &policy] {
           (void)std::copy_if(policy, std::move(first1), std::move(last1), std::move(dest), pred);
@@ -128,8 +126,6 @@ int main(int, char**) {
       }
 
       {
-        auto pred = maybe_throw(tokens[5], [](int x) -> bool { return x % 2 == 0; });
-
         // count(first, last, val)
         assert_non_throwing([=, &policy] { (void)std::count(policy, std::move(first1), std::move(last1), val); });
 
@@ -146,16 +142,14 @@ int main(int, char**) {
       }
 
       {
-        auto binary_pred = maybe_throw(tokens[5], [](int x, int y) -> bool { return x == y; });
-
         // equal(first1, last1, first2)
         assert_non_throwing([=, &policy] {
           (void)std::equal(policy, std::move(first1), std::move(last1), std::move(first2));
         });
 
-        // equal(first1, last1, first2, binary_pred)
+        // equal(first1, last1, first2, pred)
         assert_non_throwing([=, &policy] {
-          (void)std::equal(policy, std::move(first1), std::move(last1), std::move(first2), binary_pred);
+          (void)std::equal(policy, std::move(first1), std::move(last1), std::move(first2), pred);
         });
 
         // equal(first1, last1, first2, last2)
@@ -163,10 +157,9 @@ int main(int, char**) {
           (void)std::equal(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2));
         });
 
-        // equal(first1, last1, first2, last2, binary_pred)
+        // equal(first1, last1, first2, last2, pred)
         assert_non_throwing([=, &policy] {
-          (void)std::equal(
-              policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), binary_pred);
+          (void)std::equal(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), pred);
         });
       }
 
@@ -179,8 +172,6 @@ int main(int, char**) {
       }
 
       {
-        auto pred = maybe_throw(tokens[5], [](int x) -> bool { return x % 2 == 0; });
-
         // find(first, last, val)
         assert_non_throwing([=, &policy] { (void)std::find(policy, std::move(first1), std::move(last1), val); });
 
@@ -194,8 +185,6 @@ int main(int, char**) {
       }
 
       {
-        auto pred = maybe_throw(tokens[5], [](int x, int y) -> bool { return x == y; });
-
         // find_end(first1, last1, first2, last2)
         assert_non_throwing([=, &policy] {
           (void)std::find_end(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2));
@@ -208,8 +197,6 @@ int main(int, char**) {
       }
 
       {
-        auto pred = maybe_throw(tokens[5], [](int x, int y) -> bool { return x == y; });
-
         // find_first_of(first1, last1, first2, last2)
         assert_non_throwing([=, &policy] {
           (void)std::find_first_of(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2));
@@ -243,8 +230,6 @@ int main(int, char**) {
       }
 
       {
-        auto pred = maybe_throw(tokens[5], [](int, int) -> bool { return true; });
-
         // lexicographical_compare(first1, last1, first2, last2)
         assert_non_throwing([=, &policy] {
           (void)std::lexicographical_compare(
@@ -352,8 +337,6 @@ int main(int, char**) {
       }
 
       {
-        auto pred = maybe_throw(tokens[5], [](int x) -> bool { return x % 2 == 0; });
-
         // is_partitioned(first, last, pred)
         assert_non_throwing([=, &policy] {
           (void)std::is_partitioned(policy, std::move(first1), std::move(last1), pred);
@@ -450,8 +433,6 @@ int main(int, char**) {
       }
 
       {
-        auto pred = maybe_throw(tokens[5], [](int x, int y) -> bool { return x == y; });
-
         // adjacent_find(first, last)
         assert_non_throwing([=, &policy] { (void)std::adjacent_find(policy, std::move(first1), std::move(last1)); });
 
@@ -484,8 +465,6 @@ int main(int, char**) {
       }
 
       {
-        auto pred = maybe_throw(tokens[5], [](int x) -> bool { return x % 2 == 0; });
-
         // remove(first, last, val)
         assert_non_throwing([=, &policy] { (void)std::remove(policy, std::move(first1), std::move(last1), val); });
 
@@ -504,8 +483,6 @@ int main(int, char**) {
       }
 
       {
-        auto pred = maybe_throw(tokens[5], [](int x) -> bool { return x % 2 == 0; });
-
         // replace_if(first, last, pred, val)
         assert_non_throwing([=, &policy] {
           (void)std::replace_if(policy, std::move(first1), std::move(last1), pred, val);
@@ -560,8 +537,6 @@ int main(int, char**) {
       }
 
       {
-        auto pred = maybe_throw(tokens[5], [](int x, int y) -> bool { return x == y; });
-
         // search_n(first, last, n, val)
         assert_non_throwing([=, &policy] { (void)std::search_n(policy, std::move(first1), std::move(last1), 1, 1); });
 
@@ -857,8 +832,6 @@ int main(int, char**) {
       }
 
       {
-        auto pred = maybe_throw(tokens[5], [](int x, int y) -> bool { return x == y; });
-
         // unique(first, last)
         assert_non_throwing([=, &policy] { (void)std::unique(policy, std::move(first1), std::move(last1)); });
 
