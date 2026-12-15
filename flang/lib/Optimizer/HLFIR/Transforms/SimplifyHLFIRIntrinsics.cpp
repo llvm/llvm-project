@@ -3533,10 +3533,10 @@ static void genTransferCopy(mlir::Location loc, fir::FirOpBuilder &builder,
 
 /// Inline TRANSFER with a scalar MOLD and no SIZE when the storage size of
 /// SOURCE is a compile time constant.
-/// Trivial results are loaded from SOURCE storage when it is big enough and
-/// suitably aligned, or from a temporary otherwise. Other results are
-/// evaluated with an hlfir.eval_in_mem, so that the storage of the LHS can
-/// be used directly when the result is assigned.
+/// Trivial results without alignment requirement are loaded from SOURCE
+/// storage when it is big enough, other trivial results are loaded from a
+/// temporary. Other results are evaluated with an hlfir.eval_in_mem, so that
+/// the storage of the LHS can be used directly when the result is assigned.
 class TransferScalarConversion
     : public mlir::OpRewritePattern<hlfir::TransferOp> {
 public:
@@ -3583,9 +3583,10 @@ public:
         rewriter.replaceOp(transfer, value);
         return mlir::success();
       }
-      bool canLoadFromSource = source.isVariable() &&
-                               sourceSize >= resultSize &&
-                               sourceAlign >= resultAlign;
+      // Storage association can make SOURCE storage less aligned than its
+      // type.
+      bool canLoadFromSource =
+          source.isVariable() && sourceSize >= resultSize && resultAlign == 1;
       if (!canLoadFromSource && !allowNewSideEffects)
         return rewriter.notifyMatchFailure(transfer, "a temporary is required");
       mlir::Value sourceAddr = genTransferSourceAddress(loc, builder, source);

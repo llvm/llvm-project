@@ -35,7 +35,9 @@ func.func @test_scalar_char_padded(%source: !fir.ref<i32>, %mold: !fir.ref<!fir.
 // SE:            %[[DB:.*]] = fir.convert %[[MEM]] : (!fir.ref<!fir.char<1,8>>) -> !fir.ref<!fir.array<4xi8>>
 // SE:            fir.copy %[[SB]] to %[[DB]] no_overlap : !fir.ref<!fir.array<4xi8>>, !fir.ref<!fir.array<4xi8>>
 
-// Trivial result loaded directly from SOURCE storage.
+// Trivial result that is not loaded directly from SOURCE storage even if the
+// SOURCE type is aligned enough: storage association can make SOURCE storage
+// less aligned than its type.
 func.func @test_scalar_trivial_aligned(%source: !fir.ref<f64>) -> i64 {
   %mold = arith.constant 0 : i64
   %0 = hlfir.transfer %source, %mold : (!fir.ref<f64>, i64) -> i64
@@ -43,9 +45,26 @@ func.func @test_scalar_trivial_aligned(%source: !fir.ref<f64>) -> i64 {
 }
 // ALL-LABEL: func.func @test_scalar_trivial_aligned(
 // ALL-SAME:    %[[SOURCE:.*]]: !fir.ref<f64>) -> i64 {
-// ALL:         %[[CAST:.*]] = fir.convert %[[SOURCE]] : (!fir.ref<f64>) -> !fir.ref<i64>
-// ALL:         %[[RES:.*]] = fir.load %[[CAST]] : !fir.ref<i64>
-// ALL:         return %[[RES]] : i64
+// NOSE:        hlfir.transfer
+// SE:          %[[TMP:.*]] = fir.alloca i64
+// SE:          %[[SB:.*]] = fir.convert %[[SOURCE]] : (!fir.ref<f64>) -> !fir.ref<!fir.array<8xi8>>
+// SE:          %[[DB:.*]] = fir.convert %[[TMP]] : (!fir.ref<i64>) -> !fir.ref<!fir.array<8xi8>>
+// SE:          fir.copy %[[SB]] to %[[DB]] no_overlap : !fir.ref<!fir.array<8xi8>>, !fir.ref<!fir.array<8xi8>>
+// SE:          %[[RES:.*]] = fir.load %[[TMP]] : !fir.ref<i64>
+// SE:          return %[[RES]] : i64
+
+// Trivial result without alignment requirement loaded directly from SOURCE
+// storage.
+func.func @test_scalar_trivial_byte(%source: !fir.ref<f64>) -> i8 {
+  %mold = arith.constant 0 : i8
+  %0 = hlfir.transfer %source, %mold : (!fir.ref<f64>, i8) -> i8
+  return %0 : i8
+}
+// ALL-LABEL: func.func @test_scalar_trivial_byte(
+// ALL-SAME:    %[[SOURCE:.*]]: !fir.ref<f64>) -> i8 {
+// ALL:         %[[CAST:.*]] = fir.convert %[[SOURCE]] : (!fir.ref<f64>) -> !fir.ref<i8>
+// ALL:         %[[RES:.*]] = fir.load %[[CAST]] : !fir.ref<i8>
+// ALL:         return %[[RES]] : i8
 
 // Trivial result that cannot be loaded from SOURCE storage because
 // it may not be aligned.
