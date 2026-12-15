@@ -12632,8 +12632,6 @@ struct AAInvariantLoadPointerImpl
     // A pointer is invariant if all of its underlying objects are invariant,
     // and nothing writes through the pointer itself.
     const auto IsInvariant = [&](const Value &Obj) {
-      if (!Obj.getType()->isPointerTy())
-        return true;
       if (&Obj == &getAssociatedValue())
         return isInvariantRoot();
       const auto *IsInvariantLoadPointer =
@@ -12642,6 +12640,8 @@ struct AAInvariantLoadPointerImpl
       return IsInvariantLoadPointer &&
              IsInvariantLoadPointer->isAssumedInvariant();
     };
+    // Early exit: a position without a function scope (e.g., a global) is never
+    // an invariant root.
     if (!getAnchorScope() || !hasNoEffectLoads(A))
       return indicatePessimisticFixpoint();
     const auto *AUO = A.getOrCreateAAFor<AAUnderlyingObjects>(

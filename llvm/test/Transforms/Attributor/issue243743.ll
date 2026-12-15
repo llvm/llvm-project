@@ -199,10 +199,10 @@ define void @store_then_load(i32 %x) {
   ret void
 }
 
-; Same in a kernel, whose argument is known to be constrained. The GEP is
-; assumed dead while its load is simplified to the stored value, so its set of
-; underlying objects is empty at first; local invariance must not become known
-; from that.
+; Same in a kernel, where a noalias argument can be an invariant root. The GEP
+; is assumed dead while its load is simplified to the stored value, so its set
+; of underlying objects is empty at first; that must not prove the load
+; invariant.
 define spir_kernel void @kernel_store_then_load(ptr noalias %p, i32 %x) {
 ; CHECK-LABEL: define spir_kernel void @kernel_store_then_load(
 ; CHECK-SAME: ptr noalias nofree noundef nonnull align 4 captures(none) dereferenceable(4) [[P:%.*]], i32 [[X:%.*]]) {
