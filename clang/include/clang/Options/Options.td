@@ -3799,6 +3799,12 @@ def fimplicit_modules_lock_timeout_EQ : Joined<["-"], "fimplicit-modules-lock-ti
   MetaVarName<"<seconds>">,
   HelpText<"Time to wait on an implicit module lock before timing out">,
   MarshallingInfoInt<FrontendOpts<"ImplicitModulesLockTimeoutSeconds">, "90">;
+def fimplicit_modules_validation_key_EQ : Joined<["-"], "fimplicit-modules-validation-key=">,
+  Flags<[NoXarchOption]>, Visibility<[ClangOption, CLOption, CC1Option]>,
+  MetaVarName<"<key>">,
+  HelpText<"Treat an implicitly built module as out of date when it is validated "
+           "with different keys than it was built with">,
+  MarshallingInfoStringVector<HeaderSearchOpts<"ImplicitModulesValidationKeys">>;
 
 defm skip_odr_check_in_gmf : BoolOption<"f", "skip-odr-check-in-gmf",
   LangOpts<"SkipODRCheckInGMF">, DefaultFalse,
@@ -7625,6 +7631,8 @@ def mavx10_1 : Flag<["-"], "mavx10.1">, Group<m_x86_Features_Group>;
 def mno_avx10_1 : Flag<["-"], "mno-avx10.1">, Group<m_x86_Features_Group>;
 def mavx10_2 : Flag<["-"], "mavx10.2">, Group<m_x86_Features_Group>;
 def mno_avx10_2 : Flag<["-"], "mno-avx10.2">, Group<m_x86_Features_Group>;
+def mavx10_3 : Flag<["-"], "mavx10.3">, Group<m_x86_Features_Group>;
+def mno_avx10_3 : Flag<["-"], "mno-avx10.3">, Group<m_x86_Features_Group>;
 def mavx10v2aux : Flag<["-"], "mavx10v2aux">, Group<m_x86_Features_Group>;
 def mno_avx10v2aux : Flag<["-"], "mno-avx10v2aux">, Group<m_x86_Features_Group>;
 def mavx2 : Flag<["-"], "mavx2">, Group<m_x86_Features_Group>;

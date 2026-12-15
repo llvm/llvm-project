@@ -4782,6 +4782,28 @@ LogicalResult cir::InsertMemberOp::verify() {
 }
 
 //===----------------------------------------------------------------------===//
+// TupleExtractOp and TupleInsertOp Definitions
+//===----------------------------------------------------------------------===//
+
+static LogicalResult verifyTupleIndex(mlir::Operation *op,
+                                      cir::SveTupleType tupleTy,
+                                      uint64_t index) {
+  if (index >= tupleTy.getNumVectors())
+    return op->emitOpError()
+           << "index " << index << " is out of range for a tuple of "
+           << tupleTy.getNumVectors() << " vectors";
+  return mlir::success();
+}
+
+LogicalResult cir::TupleExtractOp::verify() {
+  return verifyTupleIndex(*this, getTuple().getType(), getIndex());
+}
+
+LogicalResult cir::TupleInsertOp::verify() {
+  return verifyTupleIndex(*this, getTuple().getType(), getIndex());
+}
+
+//===----------------------------------------------------------------------===//
 // VecCreateOp
 //===----------------------------------------------------------------------===//
 

@@ -719,17 +719,18 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
   // call the delete operator on the exception path.
   mlir::FlatSymbolRefAttr dtorFn = op.getElementDtorAttr();
 
-  // Make sure the calls and the callees agree on calling convention.
-  auto getCalleeCallingConv = [&](mlir::FlatSymbolRefAttr callee) {
-    if (auto fn =
-            mlir::SymbolTable::lookupNearestSymbolFrom<cir::FuncOp>(op, callee))
-      return fn.getCallingConv();
-    return cir::CallingConv::C;
-  };
-
   auto deleteFnOp =
       mlir::SymbolTable::lookupNearestSymbolFrom<cir::FuncOp>(op, deleteFn);
   assert(deleteFnOp && "operator delete[] must be declared");
+
+  // Some ABIs return 'this' for their destructors, so make sure we get the
+  // return type correctly.
+  cir::FuncOp dtorFnOp;
+  if (dtorFn) {
+    dtorFnOp =
+        mlir::SymbolTable::lookupNearestSymbolFrom<cir::FuncOp>(op, dtorFn);
+    assert(dtorFnOp && "element destructor must be declared");
+  }
 
   cir::CleanupKind cleanupKind =
       op.getDtorMayThrow() ? cir::CleanupKind::All : cir::CleanupKind::Normal;
@@ -744,8 +745,9 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
                 mlir::Value arg =
                     bb.getInsertionBlock()->addArgument(ptrTy, ll);
                 auto dtorCall = cir::CallOp::create(
-                    bb, ll, dtorFn, cir::VoidType(), mlir::ValueRange{arg});
-                dtorCall.setCallingConv(getCalleeCallingConv(dtorFn));
+                    bb, ll, dtorFn, dtorFnOp.getFunctionType().getReturnType(),
+                    mlir::ValueRange{arg});
+                dtorCall.setCallingConv(dtorFnOp.getCallingConv());
                 if (!op.getDtorMayThrow())
                   dtorCall.setNothrowAttr(bb.getUnitAttr());
                 cir::YieldOp::create(bb, ll);
