@@ -287,6 +287,12 @@ public:
   using AliasCacheT = SmallDenseMap<LocPair, CacheEntry, 8>;
   AliasCacheT AliasCache;
 
+  /// Cache for the sizes of identified objects, rounded up to their alignment.
+  /// Owned by BatchAAResults in batch mode, null otherwise.
+  using ObjectSizeCacheT =
+      SmallDenseMap<const Value *, std::optional<TypeSize>, 4>;
+  ObjectSizeCacheT *AlignedObjectSizeCache = nullptr;
+
   CaptureAnalysis *CA;
 
   /// Query depth used to distinguish recursive queries.
@@ -623,13 +629,15 @@ class BatchAAResults {
   AAResults &AA;
   AAQueryInfo AAQI;
   SimpleCaptureAnalysis SimpleCA;
+  AAQueryInfo::ObjectSizeCacheT AlignedObjectSizeCache;
 
   friend class BatchAACrossIterationScope;
 
 public:
-  BatchAAResults(AAResults &AAR) : AA(AAR), AAQI(AAR, &SimpleCA) {}
-  BatchAAResults(AAResults &AAR, CaptureAnalysis *CA)
-      : AA(AAR), AAQI(AAR, CA) {}
+  BatchAAResults(AAResults &AAR) : BatchAAResults(AAR, &SimpleCA) {}
+  BatchAAResults(AAResults &AAR, CaptureAnalysis *CA) : AA(AAR), AAQI(AAR, CA) {
+    AAQI.AlignedObjectSizeCache = &AlignedObjectSizeCache;
+  }
 
   AliasResult alias(const MemoryLocation &LocA, const MemoryLocation &LocB) {
     return AA.alias(LocA, LocB, AAQI);

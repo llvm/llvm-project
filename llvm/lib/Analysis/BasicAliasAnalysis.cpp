@@ -139,13 +139,13 @@ static TypeSize getMinimalExtentFrom(const Value &V,
   return TypeSize::getFixed(DerefBytes);
 }
 
-/// Returns true if we can prove that the object specified by V is smaller than
-/// the minimal extent accessed from OtherV with size OtherSize. Bails out early
-/// unless the root object is passed as the first parameter.
-static bool isObjectSmallerThan(const Value *V, const Value &OtherV,
-                                LocationSize OtherSize, const DataLayout &DL,
-                                const TargetLibraryInfo &TLI,
-                                bool NullIsValidLoc) {
+/// Returns the size of the object specified by V, rounded up to its alignment,
+/// for use in isObjectSmallerThan(). Returns std::nullopt unless the root
+/// object is passed as V.
+static std::optional<TypeSize>
+getAlignedObjectSize(const Value *V, const DataLayout &DL,
+                     const TargetLibraryInfo &TLI, bool NullIsValidLoc,
+                     AAQueryInfo &AAQI) {
   // Note that the meanings of the "object" are slightly different in the
   // following contexts:
   //    c1: llvm::getObjectSize()
@@ -167,12 +167,25 @@ static bool isObjectSmallerThan(const Value *V, const Value &OtherV,
   // parameter, the call to isIdentifiedObject() makes isObjectSmallerThan()
   // bail out early.
   if (!isIdentifiedObject(V))
-    return false;
+    return std::nullopt;
 
   // This function needs to use the aligned object size because we allow
   // reads a bit past the end given sufficient alignment.
-  std::optional<TypeSize> ObjectSize = getObjectSize(V, DL, TLI, NullIsValidLoc,
-                                                     /*RoundToAlign*/ true);
+  if (AAQI.AlignedObjectSizeCache) {
+    auto [It, Inserted] = AAQI.AlignedObjectSizeCache->try_emplace(V);
+    if (Inserted)
+      It->second =
+          getObjectSize(V, DL, TLI, NullIsValidLoc, /*RoundToAlign=*/true);
+    return It->second;
+  }
+  return getObjectSize(V, DL, TLI, NullIsValidLoc, /*RoundToAlign=*/true);
+}
+
+/// Returns true if we can prove that an object of size ObjectSize is smaller
+/// than the minimal extent accessed from OtherV with size OtherSize.
+static bool isObjectSmallerThan(std::optional<TypeSize> ObjectSize,
+                                const Value &OtherV, LocationSize OtherSize,
+                                const DataLayout &DL, bool NullIsValidLoc) {
   if (!ObjectSize)
     return false;
 
@@ -1669,9 +1682,21 @@ AliasResult BasicAAResult::aliasCheck(const Value *V1, LocationSize V1Size,
   // If the size of one access is larger than the entire object on the other
   // side, then we know such behavior is undefined and can assume no alias.
   bool NullIsValidLocation = NullPointerIsDefined(&F);
-  if (isObjectSmallerThan(O2, *V1, V1Size, DL, TLI, NullIsValidLocation) ||
-      isObjectSmallerThan(O1, *V2, V2Size, DL, TLI, NullIsValidLocation))
-    return AliasResult::NoAlias;
+  if (O1 == O2) {
+    std::optional<TypeSize> ObjectSize =
+        getAlignedObjectSize(O1, DL, TLI, NullIsValidLocation, AAQI);
+    if (isObjectSmallerThan(ObjectSize, *V1, V1Size, DL, NullIsValidLocation) ||
+        isObjectSmallerThan(ObjectSize, *V2, V2Size, DL, NullIsValidLocation))
+      return AliasResult::NoAlias;
+  } else {
+    if (isObjectSmallerThan(
+            getAlignedObjectSize(O2, DL, TLI, NullIsValidLocation, AAQI), *V1,
+            V1Size, DL, NullIsValidLocation) ||
+        isObjectSmallerThan(
+            getAlignedObjectSize(O1, DL, TLI, NullIsValidLocation, AAQI), *V2,
+            V2Size, DL, NullIsValidLocation))
+      return AliasResult::NoAlias;
+  }
 
   if (Opts.basic_aa_separate_storage) {
     for (AssumptionCache::ResultElem &Elem : AC.assumptionsFor(O1)) {
