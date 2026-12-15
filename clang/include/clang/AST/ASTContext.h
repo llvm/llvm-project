@@ -846,6 +846,11 @@ private:
 
   const TargetInfo *Target = nullptr;
   const TargetInfo *AuxTarget = nullptr;
+
+  /// getIntWidth() of each builtin integral type indexed by (k - bool)
+  uint8_t BuiltinIntegerWidths[BuiltinType::Int128 - BuiltinType::Bool + 1] =
+      {};
+
   mutable llvm::DenseMap<std::pair<llvm::StringRef, unsigned>,
                          std::unique_ptr<llvm::StringMap<bool>>>
       FunctionFeatureMaps;
