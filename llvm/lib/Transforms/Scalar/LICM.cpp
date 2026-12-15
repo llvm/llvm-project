@@ -14,10 +14,10 @@
 //
 // Hoisting operations out of loops is a canonicalization transform.  It
 // enables and simplifies subsequent optimizations in the middle-end.
-// Rematerialization of hoisted instructions to reduce register pressure is the
-// responsibility of the back-end, which has more accurate information about
-// register pressure and also handles other optimizations than LICM that
-// increase live-ranges.
+// LICM can sink preheader instructions unused in the loop to reduce the
+// number of values live across it. General rematerialization remains the
+// responsibility of the back end, which has more accurate register pressure
+// information.
 //
 // This pass uses alias analysis for two purposes:
 //
@@ -96,6 +96,8 @@ class LPMUpdater;
 #define DEBUG_TYPE "licm"
 
 STATISTIC(NumSunk, "Number of instructions sunk out of loop");
+STATISTIC(NumSunkFromPreheader,
+          "Number of instructions sunk from preheader to exit block");
 STATISTIC(NumHoisted, "Number of instructions hoisted out of loop");
 STATISTIC(NumMovedLoads, "Number of load insts hoisted or sunk");
 STATISTIC(NumMovedCalls, "Number of call insts hoisted or sunk");
@@ -164,6 +166,10 @@ static void eraseInstruction(Instruction &I, const LICMDependencies &Deps);
 
 static void moveInstructionBefore(Instruction &I, BasicBlock::iterator Dest,
                                   const LICMDependencies &Deps);
+
+static bool
+sinkUnusedInvariantsFromPreheaderToExit(Loop *L, const LICMDependencies &Deps,
+                                        SinkAndHoistLICMFlags &Flags);
 
 static void foreachMemoryAccess(MemorySSA *MSSA, Loop *L,
                                 function_ref<void(Instruction *)> Fn);
@@ -437,6 +443,9 @@ bool LoopInvariantCodeMotion::runOnLoop(Loop *L, const LICMDependencies &Deps,
   if (Preheader)
     Changed |= hoistRegion(Deps.DT.getNode(L->getHeader()), Deps, L, Flags,
                            LoopNestMode, LicmAllowSpeculation);
+
+  // Hoisting can change which preheader values are still used in the loop.
+  Changed |= sinkUnusedInvariantsFromPreheaderToExit(L, Deps, Flags);
 
   // Now that all loop invariants have been removed from the loop, promote any
   // memory references to scalars that we can.
@@ -1198,6 +1207,198 @@ static void moveInstructionBefore(Instruction &I, BasicBlock::iterator Dest,
                            MemorySSA::BeforeTerminator);
   if (Deps.SE)
     Deps.SE->forgetBlockAndLoopDispositions(&I);
+}
+
+/// A PHI uses each operand on its incoming edge.
+static const BasicBlock *getUseBlock(const Use &U) {
+  auto *UserI = cast<Instruction>(U.getUser());
+  if (auto *PN = dyn_cast<PHINode>(UserI))
+    return PN->getIncomingBlock(U);
+  return UserI->getParent();
+}
+
+/// Sinking \p I to the exit would leave a use in the loop or an unsunk
+/// preheader user without a dominating definition.
+static bool
+hasBlockingUser(const Instruction &I, const Loop &L,
+                const SmallPtrSetImpl<Instruction *> &SinkCandidates) {
+  return llvm::any_of(I.uses(), [&](const Use &U) {
+    const BasicBlock *UseBB = getUseBlock(U);
+    return L.contains(UseBB) ||
+           (UseBB == I.getParent() &&
+            !SinkCandidates.contains(cast<Instruction>(U.getUser())));
+  });
+}
+
+/// Estimate the net change in live values across \p L for the whole set,
+/// since candidates can share operands.
+static bool
+isProfitableToSink(const SmallPtrSetImpl<Instruction *> &SinkCandidates,
+                   const Loop &L, const BasicBlock &Preheader,
+                   const BasicBlock &ExitBlock, const DominatorTree &DT) {
+  const BasicBlock *ExitSucc = ExitBlock.getSingleSuccessor();
+  auto IsLiveAcross = [&](const Value *V) {
+    const auto *I = dyn_cast<Instruction>(V);
+    const BasicBlock *DefBB = I ? I->getParent() : nullptr;
+
+    // Many loops can share an external operand. Bound the work per operand
+    // without making the decision depend on use-list order.
+    constexpr unsigned MaxUsesToCheck = 32;
+    if (DefBB != &Preheader && V->hasNUsesOrMore(MaxUsesToCheck + 1))
+      return false;
+
+    // Ignore uses after redefinition and conservatively ignore preheader
+    // uses even if an outer loop can reach the preheader again.
+    return llvm::any_of(V->uses(), [&](const Use &U) {
+      const BasicBlock *UseBB = getUseBlock(U);
+      return UseBB != &Preheader && UseBB != DefBB &&
+             DT.isReachableFromEntry(UseBB) &&
+             (DT.dominates(L.getHeader(), UseBB) || UseBB == ExitSucc);
+    });
+  };
+
+  unsigned NumNoLongerLive = 0;
+  unsigned NumNewlyLive = 0;
+  SmallPtrSet<Value *, 16> VisitedOps;
+  for (Instruction *I : SinkCandidates) {
+    if (IsLiveAcross(I))
+      ++NumNoLongerLive;
+    for (Value *Op : I->operands()) {
+      auto *OpI = dyn_cast<Instruction>(Op);
+      if ((OpI || isa<Argument>(Op)) && !SinkCandidates.contains(OpI) &&
+          VisitedOps.insert(Op).second && !IsLiveAcross(Op))
+        ++NumNewlyLive;
+    }
+  }
+  LLVM_DEBUG(dbgs() << "LICM preheader sinking: " << NumNoLongerLive
+                    << " no longer live, " << NumNewlyLive << " newly live\n");
+  return NumNewlyLive < NumNoLongerLive;
+}
+
+/// A load can cross arbitrary MemoryDefs only if its value cannot change
+/// and its storage cannot be freed.
+static bool readsImmutableMemory(const Instruction &I, AAResults &AA) {
+  auto *LI = dyn_cast<LoadInst>(&I);
+  if (!LI)
+    return false;
+  const Value *Ptr = LI->getPointerOperand();
+  return !isModSet(AA.getModRefInfoMask(Ptr)) &&
+         !getUnderlyingObject(Ptr)->canBeFreed();
+}
+
+/// Sink preheader instructions to the exit if doing so reduces the number
+/// of values live across \p L.
+static bool
+sinkUnusedInvariantsFromPreheaderToExit(Loop *L, const LICMDependencies &Deps,
+                                        SinkAndHoistLICMFlags &Flags) {
+  // Require a dedicated exit. A catchswitch has no insertion point, and
+  // other EH pads may use a preheader value before the insertion point.
+  BasicBlock *Preheader = L->getLoopPreheader();
+  BasicBlock *ExitBlock = L->getExitBlock();
+  if (!Preheader || !ExitBlock || ExitBlock->isEHPad() ||
+      !L->hasDedicatedExits())
+    return false;
+
+  MemorySSA *MSSA = Deps.MSSAU.getMemorySSA();
+
+  // A memory read stays in the preheader if a MemoryDef follows it in the
+  // preheader or occurs in the loop, because such an instruction may modify or
+  // free the memory that is read.
+  bool MayBeClobbered = llvm::any_of(L->blocks(), [&](const BasicBlock *BB) {
+    const auto *Defs = MSSA->getBlockDefs(BB);
+    return Defs && llvm::any_of(*Defs, IsaPred<MemoryDef>);
+  });
+
+  SmallPtrSet<Instruction *, 16> SinkCandidates;
+
+  // Walk the preheader backwards, so that all preheader users of an
+  // instruction have already been classified when it is considered.
+  for (Instruction &I : llvm::reverse(llvm::drop_end(*Preheader))) {
+    if (isa<PHINode>(I))
+      break;
+
+    // Even an instruction that no longer writes memory may still have a
+    // MemoryDef. Keep it in place and treat it as a clobber for earlier reads.
+    MemoryAccess *MA = MSSA->getMemoryAccess(&I);
+    if (isa_and_nonnull<MemoryDef>(MA)) {
+      MayBeClobbered = true;
+      continue;
+    }
+
+    if (I.mayHaveSideEffects())
+      continue;
+
+    if (hasBlockingUser(I, *L, SinkCandidates))
+      continue;
+
+    // Even a non-pad exit can be in a different funclet. Moving a call
+    // across that boundary would require updating its "funclet" bundle.
+    // Query colors only for calls, as they are computed on demand.
+    if (isa<CallInst>(I)) {
+      const auto &BlockColors = Deps.SafetyInfo.getBlockColors();
+      if (!BlockColors.empty() && !llvm::equal(BlockColors.lookup(Preheader),
+                                               BlockColors.lookup(ExitBlock)))
+        continue;
+    }
+
+    // Also check !invariant.load and invariant.start loads: their value cannot
+    // change, but the memory may be freed before the exit block.
+    if (MA && MayBeClobbered && !readsImmutableMemory(I, Deps.AA))
+      continue;
+
+    if (!isa<LoadInst>(I) &&
+        !canSinkOrHoistInst(I, Deps, L, /*TargetExecutesOncePerLoop=*/true,
+                            Flags))
+      continue;
+
+    SinkCandidates.insert(&I);
+  }
+
+  if (SinkCandidates.empty() ||
+      !isProfitableToSink(SinkCandidates, *L, *Preheader, *ExitBlock, Deps.DT))
+    return false;
+
+  BasicBlock::iterator InsertPt = ExitBlock->getFirstInsertionPt();
+  SmallVector<Value *, 16> SunkInsts;
+  MemoryAccess *ExitDef = nullptr;
+
+  for (Instruction &I : llvm::make_early_inc_range(llvm::reverse(*Preheader))) {
+    if (!SinkCandidates.contains(&I))
+      continue;
+
+    LLVM_DEBUG(dbgs() << "LICM sinking from preheader to "
+                      << ExitBlock->getNameOrAsOperand() << ": " << I << "\n");
+    ++NumSunkFromPreheader;
+
+    // Moving a capture may invalidate the cached earliest escapes.
+    Deps.EEA.insertPotentialCapture(&I);
+    Deps.SafetyInfo.removeInstruction(&I);
+    Deps.SafetyInfo.insertInstructionTo(&I, ExitBlock);
+    I.moveBefore(*ExitBlock, InsertPt);
+    I.dropLocation();
+    InsertPt = I.getIterator();
+    SunkInsts.push_back(&I);
+
+    // All moved MemoryUses share the same reaching definition at the exit.
+    // Reuse it to avoid quadratic work in moveToPlace().
+    if (auto *OldMU = cast_or_null<MemoryUse>(MSSA->getMemoryAccess(&I))) {
+      if (!ExitDef) {
+        Deps.MSSAU.moveToPlace(OldMU, ExitBlock, MemorySSA::Beginning);
+        ExitDef = OldMU->getDefiningAccess();
+      } else {
+        // A stale MemoryUse may no longer need a replacement.
+        Deps.MSSAU.removeMemoryAccess(OldMU);
+        Deps.MSSAU.createMemoryAccessInBB(&I, ExitDef, ExitBlock,
+                                          MemorySSA::Beginning,
+                                          /*CreationMustSucceed=*/false);
+      }
+    }
+  }
+
+  if (Deps.SE)
+    Deps.SE->forgetValues(SunkInsts);
+
+  return true;
 }
 
 static Instruction *sinkThroughTriviallyReplaceablePHI(
