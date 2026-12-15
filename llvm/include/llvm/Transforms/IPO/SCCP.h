@@ -34,12 +34,29 @@ class Module;
 /// additional setters and then pass it to IPSCCP.
 struct IPSCCPOptions {
   bool AllowFuncSpec;
+  /// Only do what FunctionSpecialization needs: solve, specialize and fold the
+  /// new clones, the callers of removed functions and the callers of clones
+  /// with a constant return value. Skip all other IR rewriting, as the module
+  /// was already simplified by an earlier full IPSCCP run. Constants derived
+  /// from branch conditions (PredicateInfo) are not used.
+  bool FuncSpecOnly = false;
 
   IPSCCPOptions(bool AllowFuncSpec = true) : AllowFuncSpec(AllowFuncSpec) {}
 
   /// Enables or disables Specialization of Functions.
   IPSCCPOptions &setFuncSpec(bool FuncSpec) {
     AllowFuncSpec = FuncSpec;
+    return *this;
+  }
+
+  /// Enables or disables the FunctionSpecialization-only mode. Enabling it
+  /// also enables function specialization; disabling it leaves that setting
+  /// unchanged. Results are not those of a full IPSCCP: only the new clones and
+  /// the callers described at FuncSpecOnly are rewritten.
+  IPSCCPOptions &setFuncSpecOnly(bool Only) {
+    FuncSpecOnly = Only;
+    if (Only)
+      AllowFuncSpec = true;
     return *this;
   }
 };
@@ -56,6 +73,8 @@ public:
   LLVM_ABI PreservedAnalyses run(Module &M, ModuleAnalysisManager &AM);
 
   bool isFuncSpecEnabled() const { return Options.AllowFuncSpec; }
+
+  bool isFuncSpecOnly() const { return Options.FuncSpecOnly; }
 
   LLVM_ABI void
   printPipeline(raw_ostream &OS,

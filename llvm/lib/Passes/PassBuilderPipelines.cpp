@@ -1112,8 +1112,12 @@ ModulePassManager PassBuilder::buildModuleSimplificationPipeline(
   // and prior to optimizing globals.
   // FIXME: This position in the pipeline hasn't been carefully considered in
   // years, it should be re-analyzed.
-  MPM.addPass(
-      IPSCCPPass(IPSCCPOptions(/*AllowFuncSpec=*/!isLTOPreLink(Phase))));
+  // FuncSpec at O3 non-LTO is deferred to after buildInlinerPipeline
+  // where LoopRotate and SROA expose better specialization opportunities.
+  const bool LateFuncSpec =
+      Level == OptimizationLevel::O3 && Phase == ThinOrFullLTOPhase::None;
+  MPM.addPass(IPSCCPPass(
+      IPSCCPOptions(/*AllowFuncSpec=*/!isLTOPreLink(Phase) && !LateFuncSpec)));
 
   // Attach metadata to indirect call sites indicating the set of functions
   // they may target at run-time. This should follow IPSCCP.
@@ -1229,6 +1233,12 @@ ModulePassManager PassBuilder::buildModuleSimplificationPipeline(
     MPM.addPass(buildModuleInlinerPipeline(Level, Phase));
   else
     MPM.addPass(buildInlinerPipeline(Level, Phase));
+
+  // Run only FunctionSpecialization after the inliner pipeline where
+  // LoopRotate and SROA expose better specialization opportunities. The full
+  // IPSCCP has already run above, so skip its other rewrites.
+  if (LateFuncSpec)
+    MPM.addPass(IPSCCPPass(IPSCCPOptions().setFuncSpecOnly(true)));
 
   // Remove any dead arguments exposed by cleanups, constant folding globals,
   // and argument promotion.

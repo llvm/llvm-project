@@ -101,17 +101,24 @@ static void findReturnsToZap(Function &F,
   }
 }
 
-static bool runIPSCCP(
-    Module &M, const DataLayout &DL, FunctionAnalysisManager *FAM,
-    std::function<const TargetLibraryInfo &(Function &)> GetTLI,
-    std::function<TargetTransformInfo &(Function &)> GetTTI,
-    std::function<AssumptionCache &(Function &)> GetAC,
-    std::function<DominatorTree &(Function &)> GetDT,
-    std::function<BlockFrequencyInfo &(Function &)> GetBFI,
-    bool IsFuncSpecEnabled) {
+static bool
+runIPSCCP(Module &M, const DataLayout &DL, FunctionAnalysisManager *FAM,
+          std::function<const TargetLibraryInfo &(Function &)> GetTLI,
+          std::function<TargetTransformInfo &(Function &)> GetTTI,
+          std::function<AssumptionCache &(Function &)> GetAC,
+          std::function<DominatorTree &(Function &)> GetDT,
+          std::function<BlockFrequencyInfo &(Function &)> GetBFI,
+          bool IsFuncSpecEnabled, bool IsFuncSpecOnly) {
+  assert((!IsFuncSpecOnly || IsFuncSpecEnabled) &&
+         "FuncSpec-only mode requires FuncSpec");
   SCCPSolver Solver(DL, GetTLI, M.getContext());
   FunctionSpecializer Specializer(Solver, M, FAM, GetBFI, GetTLI, GetTTI,
                                   GetAC);
+
+  // FuncSpec-only mode: the solve only serves FuncSpec, so skip it when no
+  // function can be a candidate.
+  if (IsFuncSpecOnly && !Specializer.mayHaveCandidates())
+    return false;
 
   // Loop over all functions, marking arguments to those with their addresses
   // taken or that are external as overdefined.
@@ -119,9 +126,13 @@ static bool runIPSCCP(
     if (F.isDeclaration())
       continue;
 
-    DominatorTree &DT = GetDT(F);
-    AssumptionCache &AC = GetAC(F);
-    Solver.addPredicateInfo(F, DT, AC);
+    // PredicateInfo is not needed: an earlier full IPSCCP already simplified
+    // the rest of the module.
+    if (!IsFuncSpecOnly) {
+      DominatorTree &DT = GetDT(F);
+      AssumptionCache &AC = GetAC(F);
+      Solver.addPredicateInfo(F, DT, AC);
+    }
 
     // Determine if we can track the function's return values. If so, add the
     // function to the solver's set of return-tracked functions.
@@ -154,11 +165,29 @@ static bool runIPSCCP(
   // Solve for constants.
   Solver.solveWhileResolvedUndefsIn(M);
 
+  // Only FuncSpec-only mode needs these, to detect IR changes made by
+  // specialization.
+  size_t NumGlobalsBefore = IsFuncSpecOnly ? M.global_size() : 0;
+  size_t NumFunctionsBefore = IsFuncSpecOnly ? M.size() : 0;
   if (IsFuncSpecEnabled) {
     unsigned MaxIters = getIPOOptions(M).funcspec_max_iters;
     for (unsigned Iters = 0; Iters < MaxIters && Specializer.run(); ++Iters)
       ;
   }
+
+  // The callers of dead functions need their dead call sites removed before
+  // the functions are. The callers of clones with a constant return value need
+  // the call results folded.
+  SmallPtrSet<Function *, 8> CallersToRewrite;
+  if (IsFuncSpecOnly)
+    for (Function &F : M) {
+      if (Specializer.isDeadFunction(&F) ||
+          (Specializer.isSpecialization(&F) &&
+           Specializer.mayHaveConstantReturn(&F)))
+        for (User *U : F.users())
+          if (auto *I = dyn_cast<Instruction>(U))
+            CallersToRewrite.insert(I->getFunction());
+    }
 
   // Iterate over all of the instructions in the module, replacing them with
   // constants if we have found them to be of constant values.
@@ -173,6 +202,13 @@ static bool runIPSCCP(
       MadeChanges = true;
       continue;
     }
+
+    // In FuncSpec-only mode, rewrite only the specialized clones and the
+    // callers collected above; the rest of the module was already simplified
+    // by an earlier IPSCCP run.
+    if (IsFuncSpecOnly && !Specializer.isSpecialization(&F) &&
+        !CallersToRewrite.contains(&F))
+      continue;
 
     SmallVector<BasicBlock *, 512> BlocksToErase;
 
@@ -255,6 +291,13 @@ static bool runIPSCCP(
         DTU.deleteBB(DeadBB);
 
     Solver.removeSSACopies(F);
+  }
+
+  if (IsFuncSpecOnly) {
+    // Specialization adds clones and promotes constant stack values to new
+    // globals, which are IR changes even if nothing else was rewritten.
+    return MadeChanges || M.size() != NumFunctionsBefore ||
+           M.global_size() != NumGlobalsBefore;
   }
 
   // If we inferred constant or undef return values for a function, we replaced
@@ -366,7 +409,9 @@ void IPSCCPPass::printPipeline(
     raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
   static_cast<PassInfoMixin<IPSCCPPass> *>(this)->printPipeline(
       OS, MapClassName2PassName);
-  if (!Options.AllowFuncSpec)
+  if (Options.FuncSpecOnly)
+    OS << "<func-spec-only>";
+  else if (!Options.AllowFuncSpec)
     OS << "<no-func-spec>";
 }
 
@@ -389,9 +434,8 @@ PreservedAnalyses IPSCCPPass::run(Module &M, ModuleAnalysisManager &AM) {
     return FAM.getResult<BlockFrequencyAnalysis>(F);
   };
 
-
   if (!runIPSCCP(M, DL, &FAM, GetTLI, GetTTI, GetAC, GetDT, GetBFI,
-                 isFuncSpecEnabled()))
+                 isFuncSpecEnabled(), isFuncSpecOnly()))
     return PreservedAnalyses::all();
 
   PreservedAnalyses PA;

@@ -267,6 +267,14 @@ public:
 
   LLVM_ABI bool run();
 
+  /// Returns false only if run() cannot find a candidate. True does not
+  /// mean run() will specialize anything.
+  LLVM_ABI bool mayHaveCandidates();
+
+  /// Returns true if the return value of the specialization \p F is not
+  /// overdefined, so that its call sites may be foldable.
+  LLVM_ABI bool mayHaveConstantReturn(Function *F);
+
   InstCostVisitor getInstCostVisitorFor(Function *F) {
     auto &TTI = GetTTI(*F);
     return InstCostVisitor(Opts, GetBFI, F, M.getDataLayout(), TTI, Solver);
@@ -274,7 +282,16 @@ public:
 
   bool isDeadFunction(Function *F) { return DeadFunctions.contains(F); }
 
+  bool isSpecialization(Function *F) { return Specializations.contains(F); }
+
 private:
+  bool requiresMinSize(const Function &F) const;
+
+  void analyzeFunction(Function &F, CodeMetrics &Metrics);
+
+  bool isTooSmallOrNotDuplicatable(const Function &F,
+                                   const CodeMetrics &Metrics) const;
+
   Constant *getPromotableAlloca(AllocaInst *Alloca, CallInst *Call);
 
   /// A constant stack value is an AllocaInst that has a single constant

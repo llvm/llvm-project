@@ -604,6 +604,74 @@ static unsigned getCostValue(const Cost &C) {
   return static_cast<unsigned>(Value);
 }
 
+// The candidate conditions that do not depend on solver state.
+static bool isStaticallyViable(const Function &F) {
+  return !F.isDeclaration() && !F.arg_empty() && !F.isInterposable() &&
+         !F.hasFnAttribute(Attribute::NoDuplicate) && !F.hasOptSize() &&
+         !F.hasFnAttribute(Attribute::AlwaysInline);
+}
+
+// When specializing literal constants is enabled, always require functions to
+// be larger than -funcspec-min-function-size, to prevent excessive
+// specialization.
+bool FunctionSpecializer::requiresMinSize(const Function &F) const {
+  return !Opts.funcspec_force &&
+         (Opts.funcspec_for_literal_constant || !F.isNoInline());
+}
+
+void FunctionSpecializer::analyzeFunction(Function &F, CodeMetrics &Metrics) {
+  SmallPtrSet<const Value *, 32> EphValues;
+  CodeMetrics::collectEphemeralValues(&F, &GetAC(F), EphValues);
+  for (BasicBlock &BB : F)
+    Metrics.analyzeBasicBlock(&BB, GetTTI(F), EphValues);
+}
+
+// If the code metrics reveal that we shouldn't duplicate the function, or if
+// the code size implies that this function is easy to get inlined, then we
+// shouldn't specialize it.
+bool FunctionSpecializer::isTooSmallOrNotDuplicatable(
+    const Function &F, const CodeMetrics &Metrics) const {
+  return Metrics.notDuplicatable || !Metrics.NumInsts.isValid() ||
+         (requiresMinSize(F) &&
+          Metrics.NumInsts < Opts.funcspec_min_function_size);
+}
+
+// Checks the necessary conditions of run()'s candidate checks.
+bool FunctionSpecializer::mayHaveCandidates() {
+  for (Function &F : M) {
+    if (!isStaticallyViable(F))
+      continue;
+
+    if (none_of(F.users(), [&F](User *U) {
+          return (isa<CallInst>(U) || isa<InvokeInst>(U)) &&
+                 cast<CallBase>(U)->getCalledFunction() == &F;
+        }))
+      continue;
+
+    if (!requiresMinSize(F))
+      return true;
+
+    CodeMetrics Metrics;
+    analyzeFunction(F, Metrics);
+    if (!isTooSmallOrNotDuplicatable(F, Metrics))
+      return true;
+  }
+  return false;
+}
+
+/// Returns true if the return value of \p F is not overdefined, so the call
+/// sites of \p F may be foldable. Always false for void functions.
+bool FunctionSpecializer::mayHaveConstantReturn(Function *F) {
+  if (F->getReturnType()->isVoidTy())
+    return false;
+  if (auto *STy = dyn_cast<StructType>(F->getReturnType()))
+    return Solver.isStructLatticeConstant(F, STy);
+  auto It = Solver.getTrackedRetVals().find(F);
+  assert(It != Solver.getTrackedRetVals().end() &&
+         "Return value ought to be tracked");
+  return !SCCPSolver::isOverdefined(It->second);
+}
+
 /// Attempt to specialize functions in the module to enable constant
 /// propagation across function boundaries.
 ///
@@ -620,25 +688,10 @@ bool FunctionSpecializer::run() {
     auto [It, Inserted] = FunctionMetrics.try_emplace(&F);
     CodeMetrics &Metrics = It->second;
     //Analyze the function.
-    if (Inserted) {
-      SmallPtrSet<const Value *, 32> EphValues;
-      CodeMetrics::collectEphemeralValues(&F, &GetAC(F), EphValues);
-      for (BasicBlock &BB : F)
-        Metrics.analyzeBasicBlock(&BB, GetTTI(F), EphValues);
-    }
+    if (Inserted)
+      analyzeFunction(F, Metrics);
 
-    // When specializing literal constants is enabled, always require functions
-    // to be larger than -funcspec-min-function-size, to prevent excessive
-    // specialization.
-    const bool RequireMinSize =
-        !Opts.funcspec_force &&
-        (Opts.funcspec_for_literal_constant || !F.isNoInline());
-
-    // If the code metrics reveal that we shouldn't duplicate the function,
-    // or if the code size implies that this function is easy to get inlined,
-    // then we shouldn't specialize it.
-    if (Metrics.notDuplicatable || !Metrics.NumInsts.isValid() ||
-        (RequireMinSize && Metrics.NumInsts < Opts.funcspec_min_function_size))
+    if (isTooSmallOrNotDuplicatable(F, Metrics))
       continue;
 
     // When specialization on literal constants is disabled, only consider
@@ -771,19 +824,8 @@ bool FunctionSpecializer::run() {
   }
 
   for (Function *F : Clones) {
-    if (F->getReturnType()->isVoidTy())
+    if (!mayHaveConstantReturn(F))
       continue;
-    if (F->getReturnType()->isStructTy()) {
-      auto *STy = cast<StructType>(F->getReturnType());
-      if (!Solver.isStructLatticeConstant(F, STy))
-        continue;
-    } else {
-      auto It = Solver.getTrackedRetVals().find(F);
-      assert(It != Solver.getTrackedRetVals().end() &&
-             "Return value ought to be tracked");
-      if (SCCPSolver::isOverdefined(It->second))
-        continue;
-    }
     for (User *U : F->users()) {
       if (auto *CS = dyn_cast<CallBase>(U)) {
         //The user instruction does not call our function.
@@ -978,16 +1020,7 @@ bool FunctionSpecializer::findSpecializations(Function *F, unsigned FuncSize,
 }
 
 bool FunctionSpecializer::isCandidateFunction(Function *F) {
-  if (F->isDeclaration() || F->arg_empty())
-    return false;
-
-  if (F->isInterposable())
-    return false;
-
-  if (F->hasFnAttribute(Attribute::NoDuplicate))
-    return false;
-
-  if (F->hasOptSize())
+  if (!isStaticallyViable(*F))
     return false;
 
   // Do not specialize the cloned function again.
@@ -1001,10 +1034,6 @@ bool FunctionSpecializer::isCandidateFunction(Function *F) {
   // Exit if the function is not executable. There's no point in specializing
   // a dead function.
   if (!Solver.isBlockExecutable(&F->getEntryBlock()))
-    return false;
-
-  // It wastes time to specialize a function which would get inlined finally.
-  if (F->hasFnAttribute(Attribute::AlwaysInline))
     return false;
 
   LLVM_DEBUG(dbgs() << "FnSpecialization: Try function: " << F->getName()
