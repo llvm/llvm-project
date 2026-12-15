@@ -1317,6 +1317,17 @@ Expected<SimplifyCFGOptions> parseSimplifyCFGOptions(StringRef Params) {
                 .str(),
             inconvertibleErrorCode());
       Result.bonusInstThreshold(BonusInstThreshold.getSExtValue());
+    } else if (Enable &&
+               ParamName.consume_front("switch-to-select-inst-threshold=")) {
+      unsigned Threshold;
+      if (ParamName.getAsInteger(0, Threshold))
+        return make_error<StringError>(
+            formatv("invalid argument to SimplifyCFG pass "
+                    "switch-to-select-inst-threshold parameter: '{}'",
+                    ParamName)
+                .str(),
+            inconvertibleErrorCode());
+      Result.switchToSelectInstThreshold(Threshold);
     } else {
       return make_error<StringError>(
           formatv("invalid SimplifyCFG pass parameter '{}'", ParamName).str(),
