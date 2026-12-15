@@ -457,22 +457,12 @@ define <1 x i64> @llround_v1i64_v1f32(<1 x float> %x) nounwind {
 declare <1 x i64> @llvm.llround.v1i64.v1f32(<1 x float>)
 
 define <2 x i64> @llround_v2i64_v2f32(<2 x float> %x) nounwind {
-; CHECK-SD-LABEL: llround_v2i64_v2f32:
-; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-SD-NEXT:    mov s1, v0.s[1]
-; CHECK-SD-NEXT:    fcvtas x8, s0
-; CHECK-SD-NEXT:    fcvtas x9, s1
-; CHECK-SD-NEXT:    fmov d0, x8
-; CHECK-SD-NEXT:    mov v0.d[1], x9
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: llround_v2i64_v2f32:
-; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    frinta v0.2s, v0.2s
-; CHECK-GI-NEXT:    fcvtl v0.2d, v0.2s
-; CHECK-GI-NEXT:    fcvtzs v0.2d, v0.2d
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: llround_v2i64_v2f32:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    frinta v0.2s, v0.2s
+; CHECK-NEXT:    fcvtl v0.2d, v0.2s
+; CHECK-NEXT:    fcvtzs v0.2d, v0.2d
+; CHECK-NEXT:    ret
   %a = call <2 x i64> @llvm.llround.v2i64.v2f32(<2 x float> %x)
   ret <2 x i64> %a
 }
@@ -482,16 +472,12 @@ define <4 x i64> @llround_v4i64_v4f32(<4 x float> %x) nounwind {
 ; CHECK-SD-LABEL: llround_v4i64_v4f32:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    mov d1, v0.d[1]
-; CHECK-SD-NEXT:    mov s3, v0.s[1]
-; CHECK-SD-NEXT:    fcvtas x9, s0
-; CHECK-SD-NEXT:    mov s2, v1.s[1]
-; CHECK-SD-NEXT:    fcvtas x8, s1
-; CHECK-SD-NEXT:    fcvtas x11, s3
-; CHECK-SD-NEXT:    fmov d0, x9
-; CHECK-SD-NEXT:    fcvtas x10, s2
-; CHECK-SD-NEXT:    fmov d1, x8
-; CHECK-SD-NEXT:    mov v0.d[1], x11
-; CHECK-SD-NEXT:    mov v1.d[1], x10
+; CHECK-SD-NEXT:    frinta v0.2s, v0.2s
+; CHECK-SD-NEXT:    frinta v1.2s, v1.2s
+; CHECK-SD-NEXT:    fcvtl v0.2d, v0.2s
+; CHECK-SD-NEXT:    fcvtl v1.2d, v1.2s
+; CHECK-SD-NEXT:    fcvtzs v0.2d, v0.2d
+; CHECK-SD-NEXT:    fcvtzs v1.2d, v1.2d
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: llround_v4i64_v4f32:
@@ -512,26 +498,18 @@ define <8 x i64> @llround_v8i64_v8f32(<8 x float> %x) nounwind {
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    mov d2, v0.d[1]
 ; CHECK-SD-NEXT:    mov d3, v1.d[1]
-; CHECK-SD-NEXT:    mov s4, v0.s[1]
-; CHECK-SD-NEXT:    mov s7, v1.s[1]
-; CHECK-SD-NEXT:    fcvtas x9, s0
-; CHECK-SD-NEXT:    fcvtas x12, s1
-; CHECK-SD-NEXT:    mov s5, v2.s[1]
-; CHECK-SD-NEXT:    mov s6, v3.s[1]
-; CHECK-SD-NEXT:    fcvtas x8, s2
-; CHECK-SD-NEXT:    fcvtas x10, s3
-; CHECK-SD-NEXT:    fcvtas x11, s4
-; CHECK-SD-NEXT:    fcvtas x15, s7
-; CHECK-SD-NEXT:    fmov d0, x9
-; CHECK-SD-NEXT:    fmov d2, x12
-; CHECK-SD-NEXT:    fcvtas x13, s5
-; CHECK-SD-NEXT:    fcvtas x14, s6
-; CHECK-SD-NEXT:    fmov d1, x8
-; CHECK-SD-NEXT:    fmov d3, x10
-; CHECK-SD-NEXT:    mov v0.d[1], x11
-; CHECK-SD-NEXT:    mov v2.d[1], x15
-; CHECK-SD-NEXT:    mov v1.d[1], x13
-; CHECK-SD-NEXT:    mov v3.d[1], x14
+; CHECK-SD-NEXT:    frinta v0.2s, v0.2s
+; CHECK-SD-NEXT:    frinta v1.2s, v1.2s
+; CHECK-SD-NEXT:    frinta v2.2s, v2.2s
+; CHECK-SD-NEXT:    frinta v3.2s, v3.2s
+; CHECK-SD-NEXT:    fcvtl v0.2d, v0.2s
+; CHECK-SD-NEXT:    fcvtl v4.2d, v1.2s
+; CHECK-SD-NEXT:    fcvtl v2.2d, v2.2s
+; CHECK-SD-NEXT:    fcvtl v3.2d, v3.2s
+; CHECK-SD-NEXT:    fcvtzs v0.2d, v0.2d
+; CHECK-SD-NEXT:    fcvtzs v1.2d, v2.2d
+; CHECK-SD-NEXT:    fcvtzs v2.2d, v4.2d
+; CHECK-SD-NEXT:    fcvtzs v3.2d, v3.2d
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: llround_v8i64_v8f32:
@@ -555,51 +533,34 @@ declare <8 x i64> @llvm.llround.v8i64.v8f32(<8 x float>)
 define <16 x i64> @llround_v16i64_v16f32(<16 x float> %x) nounwind {
 ; CHECK-SD-LABEL: llround_v16i64_v16f32:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    mov d4, v0.d[1]
-; CHECK-SD-NEXT:    mov d5, v1.d[1]
+; CHECK-SD-NEXT:    mov d4, v1.d[1]
+; CHECK-SD-NEXT:    mov d5, v0.d[1]
 ; CHECK-SD-NEXT:    mov d6, v2.d[1]
-; CHECK-SD-NEXT:    mov d16, v3.d[1]
-; CHECK-SD-NEXT:    mov s7, v0.s[1]
-; CHECK-SD-NEXT:    fcvtas x8, s0
-; CHECK-SD-NEXT:    mov s17, v1.s[1]
-; CHECK-SD-NEXT:    mov s18, v3.s[1]
-; CHECK-SD-NEXT:    fcvtas x9, s1
-; CHECK-SD-NEXT:    fcvtas x10, s4
-; CHECK-SD-NEXT:    fcvtas x12, s6
-; CHECK-SD-NEXT:    mov s19, v5.s[1]
-; CHECK-SD-NEXT:    fcvtas x14, s16
-; CHECK-SD-NEXT:    fcvtas x11, s5
-; CHECK-SD-NEXT:    mov s0, v4.s[1]
-; CHECK-SD-NEXT:    mov s4, v2.s[1]
-; CHECK-SD-NEXT:    mov s6, v6.s[1]
-; CHECK-SD-NEXT:    mov s20, v16.s[1]
-; CHECK-SD-NEXT:    fcvtas x13, s7
-; CHECK-SD-NEXT:    fcvtas x0, s18
-; CHECK-SD-NEXT:    fmov d1, x10
-; CHECK-SD-NEXT:    fcvtas x10, s2
-; CHECK-SD-NEXT:    fmov d5, x12
-; CHECK-SD-NEXT:    fcvtas x12, s3
-; CHECK-SD-NEXT:    fmov d7, x14
-; CHECK-SD-NEXT:    fcvtas x14, s19
-; CHECK-SD-NEXT:    fmov d16, x11
-; CHECK-SD-NEXT:    fcvtas x15, s0
-; CHECK-SD-NEXT:    fcvtas x11, s17
-; CHECK-SD-NEXT:    fcvtas x16, s4
-; CHECK-SD-NEXT:    fcvtas x17, s6
-; CHECK-SD-NEXT:    fcvtas x18, s20
-; CHECK-SD-NEXT:    fmov d0, x8
-; CHECK-SD-NEXT:    fmov d2, x9
-; CHECK-SD-NEXT:    fmov d4, x10
-; CHECK-SD-NEXT:    fmov d6, x12
-; CHECK-SD-NEXT:    mov v16.d[1], x14
-; CHECK-SD-NEXT:    mov v1.d[1], x15
-; CHECK-SD-NEXT:    mov v0.d[1], x13
-; CHECK-SD-NEXT:    mov v2.d[1], x11
-; CHECK-SD-NEXT:    mov v4.d[1], x16
-; CHECK-SD-NEXT:    mov v5.d[1], x17
-; CHECK-SD-NEXT:    mov v7.d[1], x18
-; CHECK-SD-NEXT:    mov v6.d[1], x0
-; CHECK-SD-NEXT:    mov v3.16b, v16.16b
+; CHECK-SD-NEXT:    mov d7, v3.d[1]
+; CHECK-SD-NEXT:    frinta v0.2s, v0.2s
+; CHECK-SD-NEXT:    frinta v1.2s, v1.2s
+; CHECK-SD-NEXT:    frinta v2.2s, v2.2s
+; CHECK-SD-NEXT:    frinta v3.2s, v3.2s
+; CHECK-SD-NEXT:    frinta v5.2s, v5.2s
+; CHECK-SD-NEXT:    frinta v4.2s, v4.2s
+; CHECK-SD-NEXT:    frinta v6.2s, v6.2s
+; CHECK-SD-NEXT:    frinta v7.2s, v7.2s
+; CHECK-SD-NEXT:    fcvtl v0.2d, v0.2s
+; CHECK-SD-NEXT:    fcvtl v1.2d, v1.2s
+; CHECK-SD-NEXT:    fcvtl v16.2d, v2.2s
+; CHECK-SD-NEXT:    fcvtl v18.2d, v3.2s
+; CHECK-SD-NEXT:    fcvtl v5.2d, v5.2s
+; CHECK-SD-NEXT:    fcvtl v17.2d, v4.2s
+; CHECK-SD-NEXT:    fcvtl v19.2d, v6.2s
+; CHECK-SD-NEXT:    fcvtl v7.2d, v7.2s
+; CHECK-SD-NEXT:    fcvtzs v0.2d, v0.2d
+; CHECK-SD-NEXT:    fcvtzs v2.2d, v1.2d
+; CHECK-SD-NEXT:    fcvtzs v4.2d, v16.2d
+; CHECK-SD-NEXT:    fcvtzs v6.2d, v18.2d
+; CHECK-SD-NEXT:    fcvtzs v1.2d, v5.2d
+; CHECK-SD-NEXT:    fcvtzs v3.2d, v17.2d
+; CHECK-SD-NEXT:    fcvtzs v5.2d, v19.2d
+; CHECK-SD-NEXT:    fcvtzs v7.2d, v7.2d
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: llround_v16i64_v16f32:
@@ -633,78 +594,70 @@ declare <16 x i64> @llvm.llround.v16i64.v16f32(<16 x float>)
 define <32 x i64> @llround_v32i64_v32f32(<32 x float> %x) nounwind {
 ; CHECK-SD-LABEL: llround_v32i64_v32f32:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    mov s16, v0.s[1]
-; CHECK-SD-NEXT:    mov s17, v1.s[1]
-; CHECK-SD-NEXT:    fcvtas x10, s0
-; CHECK-SD-NEXT:    fcvtas x12, s1
-; CHECK-SD-NEXT:    mov d0, v0.d[1]
+; CHECK-SD-NEXT:    mov d16, v7.d[1]
+; CHECK-SD-NEXT:    mov d17, v6.d[1]
+; CHECK-SD-NEXT:    frinta v7.2s, v7.2s
+; CHECK-SD-NEXT:    mov d18, v5.d[1]
+; CHECK-SD-NEXT:    frinta v6.2s, v6.2s
+; CHECK-SD-NEXT:    mov d19, v4.d[1]
+; CHECK-SD-NEXT:    mov d22, v3.d[1]
+; CHECK-SD-NEXT:    frinta v5.2s, v5.2s
+; CHECK-SD-NEXT:    mov d20, v0.d[1]
+; CHECK-SD-NEXT:    frinta v21.2s, v1.2s
 ; CHECK-SD-NEXT:    mov d1, v1.d[1]
-; CHECK-SD-NEXT:    fcvtas x9, s16
-; CHECK-SD-NEXT:    mov s16, v2.s[1]
-; CHECK-SD-NEXT:    fcvtas x11, s17
-; CHECK-SD-NEXT:    mov s17, v3.s[1]
-; CHECK-SD-NEXT:    stp x10, x9, [x8]
-; CHECK-SD-NEXT:    fcvtas x9, s16
-; CHECK-SD-NEXT:    mov s16, v4.s[1]
-; CHECK-SD-NEXT:    fcvtas x10, s2
-; CHECK-SD-NEXT:    stp x12, x11, [x8, #32]
-; CHECK-SD-NEXT:    fcvtas x11, s17
-; CHECK-SD-NEXT:    mov s17, v5.s[1]
-; CHECK-SD-NEXT:    fcvtas x12, s3
-; CHECK-SD-NEXT:    mov d2, v2.d[1]
-; CHECK-SD-NEXT:    mov d3, v3.d[1]
-; CHECK-SD-NEXT:    stp x10, x9, [x8, #64]
-; CHECK-SD-NEXT:    fcvtas x9, s16
-; CHECK-SD-NEXT:    mov s16, v6.s[1]
-; CHECK-SD-NEXT:    fcvtas x10, s4
-; CHECK-SD-NEXT:    stp x12, x11, [x8, #96]
-; CHECK-SD-NEXT:    fcvtas x11, s17
-; CHECK-SD-NEXT:    mov s17, v7.s[1]
-; CHECK-SD-NEXT:    fcvtas x12, s5
-; CHECK-SD-NEXT:    mov d4, v4.d[1]
-; CHECK-SD-NEXT:    stp x10, x9, [x8, #128]
-; CHECK-SD-NEXT:    fcvtas x9, s16
-; CHECK-SD-NEXT:    mov s16, v0.s[1]
-; CHECK-SD-NEXT:    fcvtas x10, s6
-; CHECK-SD-NEXT:    stp x12, x11, [x8, #160]
-; CHECK-SD-NEXT:    fcvtas x11, s17
-; CHECK-SD-NEXT:    mov s17, v1.s[1]
-; CHECK-SD-NEXT:    fcvtas x12, s7
-; CHECK-SD-NEXT:    mov d6, v6.d[1]
-; CHECK-SD-NEXT:    mov d7, v7.d[1]
-; CHECK-SD-NEXT:    stp x10, x9, [x8, #192]
-; CHECK-SD-NEXT:    fcvtas x9, s16
-; CHECK-SD-NEXT:    mov s16, v2.s[1]
-; CHECK-SD-NEXT:    fcvtas x10, s0
-; CHECK-SD-NEXT:    mov d0, v5.d[1]
-; CHECK-SD-NEXT:    stp x12, x11, [x8, #224]
-; CHECK-SD-NEXT:    fcvtas x11, s17
-; CHECK-SD-NEXT:    mov s5, v3.s[1]
-; CHECK-SD-NEXT:    fcvtas x12, s1
-; CHECK-SD-NEXT:    mov s1, v4.s[1]
-; CHECK-SD-NEXT:    stp x10, x9, [x8, #16]
-; CHECK-SD-NEXT:    fcvtas x9, s16
-; CHECK-SD-NEXT:    fcvtas x10, s2
-; CHECK-SD-NEXT:    mov s2, v0.s[1]
-; CHECK-SD-NEXT:    stp x12, x11, [x8, #48]
-; CHECK-SD-NEXT:    fcvtas x11, s5
-; CHECK-SD-NEXT:    fcvtas x12, s3
-; CHECK-SD-NEXT:    mov s3, v6.s[1]
-; CHECK-SD-NEXT:    stp x10, x9, [x8, #80]
-; CHECK-SD-NEXT:    fcvtas x9, s1
-; CHECK-SD-NEXT:    fcvtas x10, s4
-; CHECK-SD-NEXT:    mov s1, v7.s[1]
-; CHECK-SD-NEXT:    stp x12, x11, [x8, #112]
-; CHECK-SD-NEXT:    fcvtas x11, s2
-; CHECK-SD-NEXT:    fcvtas x12, s0
-; CHECK-SD-NEXT:    stp x10, x9, [x8, #144]
-; CHECK-SD-NEXT:    fcvtas x9, s3
-; CHECK-SD-NEXT:    fcvtas x10, s6
-; CHECK-SD-NEXT:    stp x12, x11, [x8, #176]
-; CHECK-SD-NEXT:    fcvtas x11, s1
-; CHECK-SD-NEXT:    fcvtas x12, s7
-; CHECK-SD-NEXT:    stp x10, x9, [x8, #208]
-; CHECK-SD-NEXT:    stp x12, x11, [x8, #240]
+; CHECK-SD-NEXT:    mov d23, v2.d[1]
+; CHECK-SD-NEXT:    frinta v16.2s, v16.2s
+; CHECK-SD-NEXT:    frinta v17.2s, v17.2s
+; CHECK-SD-NEXT:    fcvtl v7.2d, v7.2s
+; CHECK-SD-NEXT:    frinta v18.2s, v18.2s
+; CHECK-SD-NEXT:    fcvtl v6.2d, v6.2s
+; CHECK-SD-NEXT:    frinta v19.2s, v19.2s
+; CHECK-SD-NEXT:    frinta v4.2s, v4.2s
+; CHECK-SD-NEXT:    frinta v22.2s, v22.2s
+; CHECK-SD-NEXT:    frinta v3.2s, v3.2s
+; CHECK-SD-NEXT:    fcvtl v5.2d, v5.2s
+; CHECK-SD-NEXT:    frinta v2.2s, v2.2s
+; CHECK-SD-NEXT:    frinta v23.2s, v23.2s
+; CHECK-SD-NEXT:    fcvtl v16.2d, v16.2s
+; CHECK-SD-NEXT:    fcvtl v17.2d, v17.2s
+; CHECK-SD-NEXT:    fcvtzs v7.2d, v7.2d
+; CHECK-SD-NEXT:    fcvtl v18.2d, v18.2s
+; CHECK-SD-NEXT:    fcvtzs v6.2d, v6.2d
+; CHECK-SD-NEXT:    fcvtl v19.2d, v19.2s
+; CHECK-SD-NEXT:    frinta v1.2s, v1.2s
+; CHECK-SD-NEXT:    fcvtl v4.2d, v4.2s
+; CHECK-SD-NEXT:    fcvtl v3.2d, v3.2s
+; CHECK-SD-NEXT:    fcvtzs v5.2d, v5.2d
+; CHECK-SD-NEXT:    frinta v0.2s, v0.2s
+; CHECK-SD-NEXT:    fcvtl v2.2d, v2.2s
+; CHECK-SD-NEXT:    fcvtzs v16.2d, v16.2d
+; CHECK-SD-NEXT:    fcvtzs v17.2d, v17.2d
+; CHECK-SD-NEXT:    fcvtzs v4.2d, v4.2d
+; CHECK-SD-NEXT:    fcvtl v1.2d, v1.2s
+; CHECK-SD-NEXT:    fcvtzs v3.2d, v3.2d
+; CHECK-SD-NEXT:    fcvtl v0.2d, v0.2s
+; CHECK-SD-NEXT:    fcvtzs v2.2d, v2.2d
+; CHECK-SD-NEXT:    stp q6, q17, [x8, #192]
+; CHECK-SD-NEXT:    frinta v6.2s, v20.2s
+; CHECK-SD-NEXT:    fcvtl v17.2d, v23.2s
+; CHECK-SD-NEXT:    stp q7, q16, [x8, #224]
+; CHECK-SD-NEXT:    fcvtl v7.2d, v22.2s
+; CHECK-SD-NEXT:    fcvtzs v16.2d, v18.2d
+; CHECK-SD-NEXT:    fcvtzs v18.2d, v19.2d
+; CHECK-SD-NEXT:    fcvtzs v1.2d, v1.2d
+; CHECK-SD-NEXT:    fcvtzs v0.2d, v0.2d
+; CHECK-SD-NEXT:    fcvtl v6.2d, v6.2s
+; CHECK-SD-NEXT:    stp q5, q16, [x8, #160]
+; CHECK-SD-NEXT:    fcvtzs v7.2d, v7.2d
+; CHECK-SD-NEXT:    fcvtl v5.2d, v21.2s
+; CHECK-SD-NEXT:    stp q4, q18, [x8, #128]
+; CHECK-SD-NEXT:    fcvtzs v16.2d, v17.2d
+; CHECK-SD-NEXT:    fcvtzs v4.2d, v6.2d
+; CHECK-SD-NEXT:    stp q3, q7, [x8, #96]
+; CHECK-SD-NEXT:    fcvtzs v3.2d, v5.2d
+; CHECK-SD-NEXT:    stp q2, q16, [x8, #64]
+; CHECK-SD-NEXT:    stp q0, q4, [x8]
+; CHECK-SD-NEXT:    stp q3, q1, [x8, #32]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: llround_v32i64_v32f32:
@@ -774,127 +727,51 @@ define <1 x i64> @llround_v1i64_v1f64(<1 x double> %x) nounwind {
 declare <1 x i64> @llvm.llround.v1i64.v1f64(<1 x double>)
 
 define <2 x i64> @llround_v2i64_v2f64(<2 x double> %x) nounwind {
-; CHECK-SD-LABEL: llround_v2i64_v2f64:
-; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    mov d1, v0.d[1]
-; CHECK-SD-NEXT:    fcvtas d0, d0
-; CHECK-SD-NEXT:    fcvtas x8, d1
-; CHECK-SD-NEXT:    mov v0.d[1], x8
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: llround_v2i64_v2f64:
-; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    fcvtas v0.2d, v0.2d
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: llround_v2i64_v2f64:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    fcvtas v0.2d, v0.2d
+; CHECK-NEXT:    ret
   %a = call <2 x i64> @llvm.llround.v2i64.v2f64(<2 x double> %x)
   ret <2 x i64> %a
 }
 declare <2 x i64> @llvm.llround.v2i64.v2f64(<2 x double>)
 
 define <4 x i64> @llround_v4i64_v4f64(<4 x double> %x) nounwind {
-; CHECK-SD-LABEL: llround_v4i64_v4f64:
-; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    mov d2, v0.d[1]
-; CHECK-SD-NEXT:    mov d3, v1.d[1]
-; CHECK-SD-NEXT:    fcvtas d0, d0
-; CHECK-SD-NEXT:    fcvtas d1, d1
-; CHECK-SD-NEXT:    fcvtas x8, d2
-; CHECK-SD-NEXT:    fcvtas x9, d3
-; CHECK-SD-NEXT:    mov v0.d[1], x8
-; CHECK-SD-NEXT:    mov v1.d[1], x9
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: llround_v4i64_v4f64:
-; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    fcvtas v0.2d, v0.2d
-; CHECK-GI-NEXT:    fcvtas v1.2d, v1.2d
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: llround_v4i64_v4f64:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    fcvtas v0.2d, v0.2d
+; CHECK-NEXT:    fcvtas v1.2d, v1.2d
+; CHECK-NEXT:    ret
   %a = call <4 x i64> @llvm.llround.v4i64.v4f64(<4 x double> %x)
   ret <4 x i64> %a
 }
 declare <4 x i64> @llvm.llround.v4i64.v4f64(<4 x double>)
 
 define <8 x i64> @llround_v8i64_v8f64(<8 x double> %x) nounwind {
-; CHECK-SD-LABEL: llround_v8i64_v8f64:
-; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    mov d4, v1.d[1]
-; CHECK-SD-NEXT:    mov d5, v0.d[1]
-; CHECK-SD-NEXT:    mov d6, v2.d[1]
-; CHECK-SD-NEXT:    mov d7, v3.d[1]
-; CHECK-SD-NEXT:    fcvtas d0, d0
-; CHECK-SD-NEXT:    fcvtas d1, d1
-; CHECK-SD-NEXT:    fcvtas d2, d2
-; CHECK-SD-NEXT:    fcvtas d3, d3
-; CHECK-SD-NEXT:    fcvtas x8, d5
-; CHECK-SD-NEXT:    fcvtas x9, d4
-; CHECK-SD-NEXT:    fcvtas x10, d6
-; CHECK-SD-NEXT:    fcvtas x11, d7
-; CHECK-SD-NEXT:    mov v0.d[1], x8
-; CHECK-SD-NEXT:    mov v1.d[1], x9
-; CHECK-SD-NEXT:    mov v2.d[1], x10
-; CHECK-SD-NEXT:    mov v3.d[1], x11
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: llround_v8i64_v8f64:
-; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    fcvtas v0.2d, v0.2d
-; CHECK-GI-NEXT:    fcvtas v1.2d, v1.2d
-; CHECK-GI-NEXT:    fcvtas v2.2d, v2.2d
-; CHECK-GI-NEXT:    fcvtas v3.2d, v3.2d
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: llround_v8i64_v8f64:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    fcvtas v0.2d, v0.2d
+; CHECK-NEXT:    fcvtas v1.2d, v1.2d
+; CHECK-NEXT:    fcvtas v2.2d, v2.2d
+; CHECK-NEXT:    fcvtas v3.2d, v3.2d
+; CHECK-NEXT:    ret
   %a = call <8 x i64> @llvm.llround.v8i64.v8f64(<8 x double> %x)
   ret <8 x i64> %a
 }
 declare <8 x i64> @llvm.llround.v8i64.v8f64(<8 x double>)
 
 define <16 x i64> @llround_v16f64(<16 x double> %x) nounwind {
-; CHECK-SD-LABEL: llround_v16f64:
-; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    mov d16, v0.d[1]
-; CHECK-SD-NEXT:    mov d17, v1.d[1]
-; CHECK-SD-NEXT:    mov d18, v2.d[1]
-; CHECK-SD-NEXT:    mov d19, v3.d[1]
-; CHECK-SD-NEXT:    mov d20, v4.d[1]
-; CHECK-SD-NEXT:    mov d21, v5.d[1]
-; CHECK-SD-NEXT:    mov d22, v6.d[1]
-; CHECK-SD-NEXT:    fcvtas d0, d0
-; CHECK-SD-NEXT:    fcvtas d1, d1
-; CHECK-SD-NEXT:    fcvtas d2, d2
-; CHECK-SD-NEXT:    fcvtas d3, d3
-; CHECK-SD-NEXT:    fcvtas d4, d4
-; CHECK-SD-NEXT:    fcvtas x8, d16
-; CHECK-SD-NEXT:    mov d16, v7.d[1]
-; CHECK-SD-NEXT:    fcvtas x9, d17
-; CHECK-SD-NEXT:    fcvtas x10, d18
-; CHECK-SD-NEXT:    fcvtas x11, d19
-; CHECK-SD-NEXT:    fcvtas x12, d20
-; CHECK-SD-NEXT:    fcvtas x13, d21
-; CHECK-SD-NEXT:    fcvtas x14, d22
-; CHECK-SD-NEXT:    fcvtas d5, d5
-; CHECK-SD-NEXT:    fcvtas d6, d6
-; CHECK-SD-NEXT:    fcvtas d7, d7
-; CHECK-SD-NEXT:    fcvtas x15, d16
-; CHECK-SD-NEXT:    mov v0.d[1], x8
-; CHECK-SD-NEXT:    mov v1.d[1], x9
-; CHECK-SD-NEXT:    mov v2.d[1], x10
-; CHECK-SD-NEXT:    mov v3.d[1], x11
-; CHECK-SD-NEXT:    mov v4.d[1], x12
-; CHECK-SD-NEXT:    mov v5.d[1], x13
-; CHECK-SD-NEXT:    mov v6.d[1], x14
-; CHECK-SD-NEXT:    mov v7.d[1], x15
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: llround_v16f64:
-; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    fcvtas v0.2d, v0.2d
-; CHECK-GI-NEXT:    fcvtas v1.2d, v1.2d
-; CHECK-GI-NEXT:    fcvtas v2.2d, v2.2d
-; CHECK-GI-NEXT:    fcvtas v3.2d, v3.2d
-; CHECK-GI-NEXT:    fcvtas v4.2d, v4.2d
-; CHECK-GI-NEXT:    fcvtas v5.2d, v5.2d
-; CHECK-GI-NEXT:    fcvtas v6.2d, v6.2d
-; CHECK-GI-NEXT:    fcvtas v7.2d, v7.2d
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: llround_v16f64:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    fcvtas v0.2d, v0.2d
+; CHECK-NEXT:    fcvtas v1.2d, v1.2d
+; CHECK-NEXT:    fcvtas v2.2d, v2.2d
+; CHECK-NEXT:    fcvtas v3.2d, v3.2d
+; CHECK-NEXT:    fcvtas v4.2d, v4.2d
+; CHECK-NEXT:    fcvtas v5.2d, v5.2d
+; CHECK-NEXT:    fcvtas v6.2d, v6.2d
+; CHECK-NEXT:    fcvtas v7.2d, v7.2d
+; CHECK-NEXT:    ret
   %a = call <16 x i64> @llvm.llround.v16i64.v16f64(<16 x double> %x)
   ret <16 x i64> %a
 }
@@ -903,75 +780,35 @@ declare <16 x i64> @llvm.llround.v16i64.v16f64(<16 x double>)
 define <32 x i64> @llround_v32f64(<32 x double> %x) nounwind {
 ; CHECK-SD-LABEL: llround_v32f64:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    ldp q16, q17, [sp]
-; CHECK-SD-NEXT:    ldp q20, q21, [sp, #32]
-; CHECK-SD-NEXT:    mov d18, v16.d[1]
-; CHECK-SD-NEXT:    mov d19, v17.d[1]
-; CHECK-SD-NEXT:    fcvtas x10, d16
-; CHECK-SD-NEXT:    mov d22, v20.d[1]
-; CHECK-SD-NEXT:    mov d16, v21.d[1]
-; CHECK-SD-NEXT:    fcvtas x12, d17
-; CHECK-SD-NEXT:    fcvtas x9, d18
-; CHECK-SD-NEXT:    fcvtas x11, d19
-; CHECK-SD-NEXT:    ldp q18, q19, [sp, #64]
-; CHECK-SD-NEXT:    str x12, [x8, #144]
-; CHECK-SD-NEXT:    fcvtas x12, d21
-; CHECK-SD-NEXT:    mov d17, v18.d[1]
-; CHECK-SD-NEXT:    stp x10, x9, [x8, #128]
-; CHECK-SD-NEXT:    fcvtas x9, d22
-; CHECK-SD-NEXT:    mov d22, v19.d[1]
-; CHECK-SD-NEXT:    fcvtas x10, d20
-; CHECK-SD-NEXT:    str x11, [x8, #152]
-; CHECK-SD-NEXT:    fcvtas x11, d16
-; CHECK-SD-NEXT:    ldp q16, q20, [sp, #96]
-; CHECK-SD-NEXT:    mov d21, v16.d[1]
-; CHECK-SD-NEXT:    stp x10, x9, [x8, #160]
-; CHECK-SD-NEXT:    fcvtas x9, d17
-; CHECK-SD-NEXT:    fcvtas x10, d18
-; CHECK-SD-NEXT:    mov d17, v20.d[1]
-; CHECK-SD-NEXT:    stp x12, x11, [x8, #176]
-; CHECK-SD-NEXT:    fcvtas x11, d22
-; CHECK-SD-NEXT:    fcvtas x12, d19
-; CHECK-SD-NEXT:    mov d18, v0.d[1]
-; CHECK-SD-NEXT:    stp x10, x9, [x8, #192]
-; CHECK-SD-NEXT:    fcvtas x9, d21
-; CHECK-SD-NEXT:    fcvtas x10, d16
-; CHECK-SD-NEXT:    mov d16, v1.d[1]
-; CHECK-SD-NEXT:    stp x12, x11, [x8, #208]
-; CHECK-SD-NEXT:    fcvtas x11, d17
-; CHECK-SD-NEXT:    fcvtas x12, d20
-; CHECK-SD-NEXT:    mov d17, v2.d[1]
-; CHECK-SD-NEXT:    stp x10, x9, [x8, #224]
-; CHECK-SD-NEXT:    fcvtas x9, d18
-; CHECK-SD-NEXT:    fcvtas x10, d0
-; CHECK-SD-NEXT:    mov d0, v3.d[1]
-; CHECK-SD-NEXT:    stp x12, x11, [x8, #240]
-; CHECK-SD-NEXT:    fcvtas x11, d16
-; CHECK-SD-NEXT:    fcvtas x12, d1
-; CHECK-SD-NEXT:    mov d1, v4.d[1]
-; CHECK-SD-NEXT:    stp x10, x9, [x8]
-; CHECK-SD-NEXT:    fcvtas x9, d17
-; CHECK-SD-NEXT:    fcvtas x10, d2
-; CHECK-SD-NEXT:    mov d2, v5.d[1]
-; CHECK-SD-NEXT:    stp x12, x11, [x8, #16]
-; CHECK-SD-NEXT:    fcvtas x11, d0
-; CHECK-SD-NEXT:    fcvtas x12, d3
-; CHECK-SD-NEXT:    mov d0, v6.d[1]
-; CHECK-SD-NEXT:    stp x10, x9, [x8, #32]
-; CHECK-SD-NEXT:    fcvtas x9, d1
-; CHECK-SD-NEXT:    fcvtas x10, d4
-; CHECK-SD-NEXT:    mov d1, v7.d[1]
-; CHECK-SD-NEXT:    stp x12, x11, [x8, #48]
-; CHECK-SD-NEXT:    fcvtas x11, d2
-; CHECK-SD-NEXT:    fcvtas x12, d5
-; CHECK-SD-NEXT:    stp x10, x9, [x8, #64]
-; CHECK-SD-NEXT:    fcvtas x9, d0
-; CHECK-SD-NEXT:    fcvtas x10, d6
-; CHECK-SD-NEXT:    stp x12, x11, [x8, #80]
-; CHECK-SD-NEXT:    fcvtas x11, d1
-; CHECK-SD-NEXT:    fcvtas x12, d7
-; CHECK-SD-NEXT:    stp x10, x9, [x8, #96]
-; CHECK-SD-NEXT:    stp x12, x11, [x8, #112]
+; CHECK-SD-NEXT:    ldp q17, q16, [sp, #96]
+; CHECK-SD-NEXT:    fcvtas v7.2d, v7.2d
+; CHECK-SD-NEXT:    ldp q19, q18, [sp, #64]
+; CHECK-SD-NEXT:    fcvtas v6.2d, v6.2d
+; CHECK-SD-NEXT:    ldp q21, q20, [sp, #32]
+; CHECK-SD-NEXT:    fcvtas v5.2d, v5.2d
+; CHECK-SD-NEXT:    fcvtas v16.2d, v16.2d
+; CHECK-SD-NEXT:    fcvtas v17.2d, v17.2d
+; CHECK-SD-NEXT:    fcvtas v4.2d, v4.2d
+; CHECK-SD-NEXT:    fcvtas v18.2d, v18.2d
+; CHECK-SD-NEXT:    fcvtas v19.2d, v19.2d
+; CHECK-SD-NEXT:    fcvtas v3.2d, v3.2d
+; CHECK-SD-NEXT:    fcvtas v20.2d, v20.2d
+; CHECK-SD-NEXT:    fcvtas v21.2d, v21.2d
+; CHECK-SD-NEXT:    fcvtas v2.2d, v2.2d
+; CHECK-SD-NEXT:    fcvtas v1.2d, v1.2d
+; CHECK-SD-NEXT:    fcvtas v0.2d, v0.2d
+; CHECK-SD-NEXT:    stp q5, q6, [x8, #80]
+; CHECK-SD-NEXT:    str q16, [x8, #240]
+; CHECK-SD-NEXT:    ldp q22, q16, [sp]
+; CHECK-SD-NEXT:    stp q3, q4, [x8, #48]
+; CHECK-SD-NEXT:    stp q20, q19, [x8, #176]
+; CHECK-SD-NEXT:    fcvtas v16.2d, v16.2d
+; CHECK-SD-NEXT:    stp q1, q2, [x8, #16]
+; CHECK-SD-NEXT:    stp q18, q17, [x8, #208]
+; CHECK-SD-NEXT:    fcvtas v17.2d, v22.2d
+; CHECK-SD-NEXT:    str q0, [x8]
+; CHECK-SD-NEXT:    stp q16, q21, [x8, #144]
+; CHECK-SD-NEXT:    stp q7, q17, [x8, #112]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: llround_v32f64:

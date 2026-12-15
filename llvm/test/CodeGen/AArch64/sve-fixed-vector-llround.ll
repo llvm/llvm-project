@@ -30,18 +30,15 @@ declare <2 x i64> @llvm.llround.v2i64.v2f16(<2 x half>)
 define <4 x i64> @llround_v4i64_v4f16(<4 x half> %x) nounwind {
 ; CHECK-LABEL: llround_v4i64_v4f16:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NEXT:    mov h1, v0.h[2]
-; CHECK-NEXT:    mov h2, v0.h[3]
-; CHECK-NEXT:    mov h3, v0.h[1]
-; CHECK-NEXT:    fcvtas x9, h0
-; CHECK-NEXT:    fcvtas x8, h1
-; CHECK-NEXT:    fcvtas x10, h2
-; CHECK-NEXT:    fcvtas x11, h3
-; CHECK-NEXT:    fmov d0, x9
-; CHECK-NEXT:    fmov d1, x8
-; CHECK-NEXT:    mov v0.d[1], x11
-; CHECK-NEXT:    mov v1.d[1], x10
+; CHECK-NEXT:    frinta v0.4h, v0.4h
+; CHECK-NEXT:    ptrue p0.d, vl4
+; CHECK-NEXT:    uunpklo z0.s, z0.h
+; CHECK-NEXT:    uunpklo z0.d, z0.s
+; CHECK-NEXT:    fcvtzs z0.d, p0/m, z0.h
+; CHECK-NEXT:    movprfx z1, z0
+; CHECK-NEXT:    ext z1.b, z1.b, z0.b, #16
+; CHECK-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; CHECK-NEXT:    // kill: def $q1 killed $q1 killed $z1
 ; CHECK-NEXT:    ret
   %a = call <4 x i64> @llvm.llround.v4i64.v4f16(<4 x half> %x)
   ret <4 x i64> %a
@@ -52,28 +49,24 @@ define <8 x i64> @llround_v8i64_v8f16(<8 x half> %x) nounwind {
 ; CHECK-LABEL: llround_v8i64_v8f16:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    mov d1, v0.d[1]
-; CHECK-NEXT:    mov h3, v0.h[2]
-; CHECK-NEXT:    mov h4, v0.h[1]
-; CHECK-NEXT:    mov h5, v0.h[3]
-; CHECK-NEXT:    fcvtas x8, h0
-; CHECK-NEXT:    mov h2, v1.h[2]
-; CHECK-NEXT:    mov h6, v1.h[3]
-; CHECK-NEXT:    mov h7, v1.h[1]
-; CHECK-NEXT:    fcvtas x10, h1
-; CHECK-NEXT:    fcvtas x11, h3
-; CHECK-NEXT:    fcvtas x12, h4
-; CHECK-NEXT:    fcvtas x13, h5
-; CHECK-NEXT:    fmov d0, x8
-; CHECK-NEXT:    fcvtas x9, h2
-; CHECK-NEXT:    fcvtas x14, h6
-; CHECK-NEXT:    fcvtas x15, h7
-; CHECK-NEXT:    fmov d2, x10
-; CHECK-NEXT:    fmov d1, x11
-; CHECK-NEXT:    mov v0.d[1], x12
-; CHECK-NEXT:    fmov d3, x9
-; CHECK-NEXT:    mov v2.d[1], x15
-; CHECK-NEXT:    mov v1.d[1], x13
-; CHECK-NEXT:    mov v3.d[1], x14
+; CHECK-NEXT:    frinta v0.4h, v0.4h
+; CHECK-NEXT:    ptrue p0.d, vl4
+; CHECK-NEXT:    frinta v1.4h, v1.4h
+; CHECK-NEXT:    uunpklo z0.s, z0.h
+; CHECK-NEXT:    uunpklo z1.s, z1.h
+; CHECK-NEXT:    uunpklo z0.d, z0.s
+; CHECK-NEXT:    uunpklo z1.d, z1.s
+; CHECK-NEXT:    fcvtzs z0.d, p0/m, z0.h
+; CHECK-NEXT:    movprfx z2, z1
+; CHECK-NEXT:    fcvtzs z2.d, p0/m, z1.h
+; CHECK-NEXT:    movprfx z1, z0
+; CHECK-NEXT:    ext z1.b, z1.b, z0.b, #16
+; CHECK-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; CHECK-NEXT:    // kill: def $q1 killed $q1 killed $z1
+; CHECK-NEXT:    movprfx z3, z2
+; CHECK-NEXT:    ext z3.b, z3.b, z2.b, #16
+; CHECK-NEXT:    // kill: def $q2 killed $q2 killed $z2
+; CHECK-NEXT:    // kill: def $q3 killed $q3 killed $z3
 ; CHECK-NEXT:    ret
   %a = call <8 x i64> @llvm.llround.v8i64.v8f16(<8 x half> %x)
   ret <8 x i64> %a
@@ -83,52 +76,43 @@ declare <8 x i64> @llvm.llround.v8i64.v8f16(<8 x half>)
 define <16 x i64> @llround_v16i64_v16f16(<16 x half> %x) nounwind {
 ; CHECK-LABEL: llround_v16i64_v16f16:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov d2, v1.d[1]
-; CHECK-NEXT:    mov d3, v0.d[1]
-; CHECK-NEXT:    mov h4, v1.h[2]
-; CHECK-NEXT:    mov h5, v1.h[1]
-; CHECK-NEXT:    mov h6, v0.h[3]
-; CHECK-NEXT:    mov h16, v0.h[2]
-; CHECK-NEXT:    fcvtas x13, h1
-; CHECK-NEXT:    mov h1, v1.h[3]
-; CHECK-NEXT:    fcvtas x18, h0
-; CHECK-NEXT:    mov h7, v2.h[2]
-; CHECK-NEXT:    fcvtas x8, h4
-; CHECK-NEXT:    mov h4, v3.h[2]
-; CHECK-NEXT:    fcvtas x9, h5
-; CHECK-NEXT:    mov h5, v0.h[1]
-; CHECK-NEXT:    fcvtas x10, h6
-; CHECK-NEXT:    mov h6, v2.h[3]
-; CHECK-NEXT:    fcvtas x11, h2
-; CHECK-NEXT:    fcvtas x14, h3
-; CHECK-NEXT:    mov h17, v2.h[1]
-; CHECK-NEXT:    fcvtas x16, h16
-; CHECK-NEXT:    fmov d0, x18
-; CHECK-NEXT:    fcvtas x12, h7
-; CHECK-NEXT:    mov h7, v3.h[3]
-; CHECK-NEXT:    mov h3, v3.h[1]
-; CHECK-NEXT:    fcvtas x15, h4
-; CHECK-NEXT:    fcvtas x0, h5
-; CHECK-NEXT:    fmov d5, x8
-; CHECK-NEXT:    fcvtas x17, h6
-; CHECK-NEXT:    fmov d6, x11
-; CHECK-NEXT:    fmov d2, x14
-; CHECK-NEXT:    fmov d4, x13
-; CHECK-NEXT:    fcvtas x11, h7
-; CHECK-NEXT:    fcvtas x14, h3
-; CHECK-NEXT:    fmov d7, x12
-; CHECK-NEXT:    fmov d3, x15
-; CHECK-NEXT:    fcvtas x12, h17
-; CHECK-NEXT:    fcvtas x15, h1
-; CHECK-NEXT:    fmov d1, x16
-; CHECK-NEXT:    mov v0.d[1], x0
-; CHECK-NEXT:    mov v4.d[1], x9
-; CHECK-NEXT:    mov v7.d[1], x17
-; CHECK-NEXT:    mov v2.d[1], x14
-; CHECK-NEXT:    mov v3.d[1], x11
-; CHECK-NEXT:    mov v1.d[1], x10
-; CHECK-NEXT:    mov v6.d[1], x12
-; CHECK-NEXT:    mov v5.d[1], x15
+; CHECK-NEXT:    mov d2, v0.d[1]
+; CHECK-NEXT:    mov d3, v1.d[1]
+; CHECK-NEXT:    frinta v0.4h, v0.4h
+; CHECK-NEXT:    frinta v1.4h, v1.4h
+; CHECK-NEXT:    ptrue p0.d, vl4
+; CHECK-NEXT:    frinta v2.4h, v2.4h
+; CHECK-NEXT:    frinta v3.4h, v3.4h
+; CHECK-NEXT:    uunpklo z0.s, z0.h
+; CHECK-NEXT:    uunpklo z1.s, z1.h
+; CHECK-NEXT:    uunpklo z2.s, z2.h
+; CHECK-NEXT:    uunpklo z3.s, z3.h
+; CHECK-NEXT:    uunpklo z0.d, z0.s
+; CHECK-NEXT:    uunpklo z1.d, z1.s
+; CHECK-NEXT:    uunpklo z2.d, z2.s
+; CHECK-NEXT:    uunpklo z3.d, z3.s
+; CHECK-NEXT:    fcvtzs z0.d, p0/m, z0.h
+; CHECK-NEXT:    movprfx z4, z1
+; CHECK-NEXT:    fcvtzs z4.d, p0/m, z1.h
+; CHECK-NEXT:    fcvtzs z2.d, p0/m, z2.h
+; CHECK-NEXT:    movprfx z6, z3
+; CHECK-NEXT:    fcvtzs z6.d, p0/m, z3.h
+; CHECK-NEXT:    movprfx z1, z0
+; CHECK-NEXT:    ext z1.b, z1.b, z0.b, #16
+; CHECK-NEXT:    movprfx z5, z4
+; CHECK-NEXT:    ext z5.b, z5.b, z4.b, #16
+; CHECK-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; CHECK-NEXT:    // kill: def $q4 killed $q4 killed $z4
+; CHECK-NEXT:    // kill: def $q1 killed $q1 killed $z1
+; CHECK-NEXT:    movprfx z3, z2
+; CHECK-NEXT:    ext z3.b, z3.b, z2.b, #16
+; CHECK-NEXT:    movprfx z7, z6
+; CHECK-NEXT:    ext z7.b, z7.b, z6.b, #16
+; CHECK-NEXT:    // kill: def $q2 killed $q2 killed $z2
+; CHECK-NEXT:    // kill: def $q5 killed $q5 killed $z5
+; CHECK-NEXT:    // kill: def $q6 killed $q6 killed $z6
+; CHECK-NEXT:    // kill: def $q3 killed $q3 killed $z3
+; CHECK-NEXT:    // kill: def $q7 killed $q7 killed $z7
 ; CHECK-NEXT:    ret
   %a = call <16 x i64> @llvm.llround.v16i64.v16f16(<16 x half> %x)
   ret <16 x i64> %a
@@ -138,123 +122,58 @@ declare <16 x i64> @llvm.llround.v16i64.v16f16(<16 x half>)
 define <32 x i64> @llround_v32i64_v32f16(<32 x half> %x) nounwind {
 ; CHECK-LABEL: llround_v32i64_v32f16:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov d4, v0.d[1]
-; CHECK-NEXT:    mov d6, v3.d[1]
-; CHECK-NEXT:    mov d5, v1.d[1]
-; CHECK-NEXT:    mov d17, v2.d[1]
-; CHECK-NEXT:    fcvtas x2, h1
-; CHECK-NEXT:    ptrue p0.d, vl2
-; CHECK-NEXT:    ptrue p1.d, vl4
-; CHECK-NEXT:    mov h7, v4.h[2]
-; CHECK-NEXT:    mov h16, v4.h[3]
-; CHECK-NEXT:    mov h18, v4.h[1]
-; CHECK-NEXT:    fcvtas x14, h4
-; CHECK-NEXT:    mov h4, v6.h[2]
-; CHECK-NEXT:    mov h19, v5.h[2]
-; CHECK-NEXT:    mov h20, v5.h[3]
-; CHECK-NEXT:    fcvtas x12, h5
-; CHECK-NEXT:    mov h5, v5.h[1]
-; CHECK-NEXT:    fcvtas x18, h6
-; CHECK-NEXT:    fcvtas x15, h7
-; CHECK-NEXT:    fcvtas x9, h16
-; CHECK-NEXT:    mov h7, v17.h[2]
-; CHECK-NEXT:    fcvtas x10, h18
-; CHECK-NEXT:    mov h16, v17.h[3]
-; CHECK-NEXT:    mov h18, v1.h[2]
-; CHECK-NEXT:    fcvtas x17, h4
-; CHECK-NEXT:    fcvtas x16, h19
-; CHECK-NEXT:    mov h19, v17.h[1]
-; CHECK-NEXT:    fcvtas x11, h20
-; CHECK-NEXT:    mov h20, v6.h[3]
-; CHECK-NEXT:    fcvtas x13, h5
-; CHECK-NEXT:    fmov d4, x14
-; CHECK-NEXT:    fcvtas x14, h7
-; CHECK-NEXT:    fmov d5, x15
-; CHECK-NEXT:    fcvtas x0, h16
-; CHECK-NEXT:    fcvtas x15, h17
-; CHECK-NEXT:    mov h6, v6.h[1]
-; CHECK-NEXT:    mov h7, v1.h[3]
-; CHECK-NEXT:    fmov d16, x17
-; CHECK-NEXT:    fcvtas x17, h18
-; CHECK-NEXT:    mov h17, v2.h[2]
-; CHECK-NEXT:    fcvtas x1, h19
-; CHECK-NEXT:    mov h18, v1.h[1]
-; CHECK-NEXT:    mov h19, v2.h[3]
-; CHECK-NEXT:    fmov d1, x18
-; CHECK-NEXT:    fcvtas x18, h20
-; CHECK-NEXT:    fcvtas x3, h6
-; CHECK-NEXT:    mov h6, v3.h[2]
-; CHECK-NEXT:    mov v5.d[1], x9
-; CHECK-NEXT:    mov x9, #24 // =0x18
-; CHECK-NEXT:    fcvtas x4, h7
-; CHECK-NEXT:    fmov d7, x17
-; CHECK-NEXT:    fcvtas x17, h17
-; CHECK-NEXT:    mov h17, v2.h[1]
-; CHECK-NEXT:    fcvtas x5, h18
-; CHECK-NEXT:    fmov d18, x2
-; CHECK-NEXT:    fcvtas x2, h2
-; CHECK-NEXT:    fcvtas x6, h19
-; CHECK-NEXT:    mov h2, v3.h[3]
-; CHECK-NEXT:    mov h19, v3.h[1]
-; CHECK-NEXT:    mov v16.d[1], x18
-; CHECK-NEXT:    mov v1.d[1], x3
-; CHECK-NEXT:    fcvtas x18, h6
-; CHECK-NEXT:    fcvtas x3, h3
-; CHECK-NEXT:    fmov d6, x17
-; CHECK-NEXT:    fcvtas x17, h17
-; CHECK-NEXT:    mov h17, v0.h[2]
-; CHECK-NEXT:    fmov d3, x2
-; CHECK-NEXT:    mov v7.d[1], x4
-; CHECK-NEXT:    mov v18.d[1], x5
-; CHECK-NEXT:    fcvtas x2, h2
-; CHECK-NEXT:    mov h2, v0.h[3]
-; CHECK-NEXT:    fcvtas x7, h19
-; CHECK-NEXT:    fmov d19, x18
-; CHECK-NEXT:    splice z1.d, p0, z1.d, z16.d
-; CHECK-NEXT:    mov h16, v0.h[1]
-; CHECK-NEXT:    fcvtas x18, h17
-; CHECK-NEXT:    fmov d17, x3
-; CHECK-NEXT:    mov v6.d[1], x6
-; CHECK-NEXT:    mov v3.d[1], x17
-; CHECK-NEXT:    splice z18.d, p0, z18.d, z7.d
-; CHECK-NEXT:    fmov d7, x15
-; CHECK-NEXT:    mov v19.d[1], x2
-; CHECK-NEXT:    fcvtas x17, h2
-; CHECK-NEXT:    fmov d2, x16
-; CHECK-NEXT:    mov v17.d[1], x7
-; CHECK-NEXT:    fcvtas x16, h0
-; CHECK-NEXT:    fmov d0, x12
-; CHECK-NEXT:    fcvtas x12, h16
-; CHECK-NEXT:    fmov d16, x14
-; CHECK-NEXT:    mov v7.d[1], x1
-; CHECK-NEXT:    splice z3.d, p0, z3.d, z6.d
-; CHECK-NEXT:    fmov d6, x18
-; CHECK-NEXT:    mov v2.d[1], x11
-; CHECK-NEXT:    mov v0.d[1], x13
-; CHECK-NEXT:    mov v4.d[1], x10
-; CHECK-NEXT:    splice z17.d, p0, z17.d, z19.d
-; CHECK-NEXT:    fmov d19, x16
-; CHECK-NEXT:    mov v16.d[1], x0
-; CHECK-NEXT:    mov v6.d[1], x17
-; CHECK-NEXT:    mov v19.d[1], x12
-; CHECK-NEXT:    splice z0.d, p0, z0.d, z2.d
-; CHECK-NEXT:    splice z4.d, p0, z4.d, z5.d
-; CHECK-NEXT:    st1d { z17.d }, p1, [x8, x9, lsl #3]
-; CHECK-NEXT:    mov x9, #16 // =0x10
-; CHECK-NEXT:    splice z7.d, p0, z7.d, z16.d
-; CHECK-NEXT:    st1d { z3.d }, p1, [x8, x9, lsl #3]
-; CHECK-NEXT:    mov x9, #8 // =0x8
-; CHECK-NEXT:    st1d { z18.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    mov d4, v3.d[1]
+; CHECK-NEXT:    mov d5, v2.d[1]
 ; CHECK-NEXT:    mov x9, #28 // =0x1c
-; CHECK-NEXT:    st1d { z1.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    mov d6, v1.d[1]
+; CHECK-NEXT:    frinta v3.4h, v3.4h
+; CHECK-NEXT:    mov d7, v0.d[1]
+; CHECK-NEXT:    frinta v2.4h, v2.4h
+; CHECK-NEXT:    frinta v1.4h, v1.4h
+; CHECK-NEXT:    frinta v0.4h, v0.4h
+; CHECK-NEXT:    ptrue p0.d, vl4
+; CHECK-NEXT:    frinta v4.4h, v4.4h
+; CHECK-NEXT:    frinta v5.4h, v5.4h
+; CHECK-NEXT:    frinta v6.4h, v6.4h
+; CHECK-NEXT:    uunpklo z3.s, z3.h
+; CHECK-NEXT:    frinta v7.4h, v7.4h
+; CHECK-NEXT:    uunpklo z2.s, z2.h
+; CHECK-NEXT:    uunpklo z1.s, z1.h
+; CHECK-NEXT:    uunpklo z0.s, z0.h
+; CHECK-NEXT:    uunpklo z4.s, z4.h
+; CHECK-NEXT:    uunpklo z5.s, z5.h
+; CHECK-NEXT:    uunpklo z6.s, z6.h
+; CHECK-NEXT:    uunpklo z3.d, z3.s
+; CHECK-NEXT:    uunpklo z7.s, z7.h
+; CHECK-NEXT:    uunpklo z2.d, z2.s
+; CHECK-NEXT:    uunpklo z1.d, z1.s
+; CHECK-NEXT:    uunpklo z0.d, z0.s
+; CHECK-NEXT:    uunpklo z4.d, z4.s
+; CHECK-NEXT:    uunpklo z5.d, z5.s
+; CHECK-NEXT:    uunpklo z6.d, z6.s
+; CHECK-NEXT:    fcvtzs z3.d, p0/m, z3.h
+; CHECK-NEXT:    uunpklo z7.d, z7.s
+; CHECK-NEXT:    fcvtzs z2.d, p0/m, z2.h
+; CHECK-NEXT:    fcvtzs z1.d, p0/m, z1.h
+; CHECK-NEXT:    fcvtzs z0.d, p0/m, z0.h
+; CHECK-NEXT:    fcvtzs z4.d, p0/m, z4.h
+; CHECK-NEXT:    fcvtzs z5.d, p0/m, z5.h
+; CHECK-NEXT:    fcvtzs z6.d, p0/m, z6.h
+; CHECK-NEXT:    fcvtzs z7.d, p0/m, z7.h
+; CHECK-NEXT:    st1d { z4.d }, p0, [x8, x9, lsl #3]
+; CHECK-NEXT:    mov x9, #24 // =0x18
+; CHECK-NEXT:    st1d { z3.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #20 // =0x14
-; CHECK-NEXT:    splice z19.d, p0, z19.d, z6.d
-; CHECK-NEXT:    st1d { z7.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z5.d }, p0, [x8, x9, lsl #3]
+; CHECK-NEXT:    mov x9, #16 // =0x10
+; CHECK-NEXT:    st1d { z2.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #12 // =0xc
-; CHECK-NEXT:    st1d { z0.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z6.d }, p0, [x8, x9, lsl #3]
+; CHECK-NEXT:    mov x9, #8 // =0x8
+; CHECK-NEXT:    st1d { z1.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #4 // =0x4
-; CHECK-NEXT:    st1d { z4.d }, p1, [x8, x9, lsl #3]
-; CHECK-NEXT:    st1d { z19.d }, p1, [x8]
+; CHECK-NEXT:    st1d { z7.d }, p0, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z0.d }, p0, [x8]
 ; CHECK-NEXT:    ret
   %a = call <32 x i64> @llvm.llround.v32i64.v32f16(<32 x half> %x)
   ret <32 x i64> %a
@@ -276,12 +195,9 @@ declare <1 x i64> @llvm.llround.v1i64.v1f32(<1 x float>)
 define <2 x i64> @llround_v2i64_v2f32(<2 x float> %x) nounwind {
 ; CHECK-LABEL: llround_v2i64_v2f32:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NEXT:    mov s1, v0.s[1]
-; CHECK-NEXT:    fcvtas x8, s0
-; CHECK-NEXT:    fcvtas x9, s1
-; CHECK-NEXT:    fmov d0, x8
-; CHECK-NEXT:    mov v0.d[1], x9
+; CHECK-NEXT:    frinta v0.2s, v0.2s
+; CHECK-NEXT:    fcvtl v0.2d, v0.2s
+; CHECK-NEXT:    fcvtzs v0.2d, v0.2d
 ; CHECK-NEXT:    ret
   %a = call <2 x i64> @llvm.llround.v2i64.v2f32(<2 x float> %x)
   ret <2 x i64> %a
@@ -291,17 +207,14 @@ declare <2 x i64> @llvm.llround.v2i64.v2f32(<2 x float>)
 define <4 x i64> @llround_v4i64_v4f32(<4 x float> %x) nounwind {
 ; CHECK-LABEL: llround_v4i64_v4f32:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov s1, v0.s[2]
-; CHECK-NEXT:    mov s2, v0.s[3]
-; CHECK-NEXT:    mov s3, v0.s[1]
-; CHECK-NEXT:    fcvtas x9, s0
-; CHECK-NEXT:    fcvtas x8, s1
-; CHECK-NEXT:    fcvtas x10, s2
-; CHECK-NEXT:    fcvtas x11, s3
-; CHECK-NEXT:    fmov d0, x9
-; CHECK-NEXT:    fmov d1, x8
-; CHECK-NEXT:    mov v0.d[1], x11
-; CHECK-NEXT:    mov v1.d[1], x10
+; CHECK-NEXT:    frinta v0.4s, v0.4s
+; CHECK-NEXT:    ptrue p0.d, vl4
+; CHECK-NEXT:    uunpklo z0.d, z0.s
+; CHECK-NEXT:    fcvtzs z0.d, p0/m, z0.s
+; CHECK-NEXT:    movprfx z1, z0
+; CHECK-NEXT:    ext z1.b, z1.b, z0.b, #16
+; CHECK-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; CHECK-NEXT:    // kill: def $q1 killed $q1 killed $z1
 ; CHECK-NEXT:    ret
   %a = call <4 x i64> @llvm.llround.v4i64.v4f32(<4 x float> %x)
   ret <4 x i64> %a
@@ -311,28 +224,22 @@ declare <4 x i64> @llvm.llround.v4i64.v4f32(<4 x float>)
 define <8 x i64> @llround_v8i64_v8f32(<8 x float> %x) nounwind {
 ; CHECK-LABEL: llround_v8i64_v8f32:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov s2, v1.s[2]
-; CHECK-NEXT:    mov s3, v0.s[2]
-; CHECK-NEXT:    mov s4, v0.s[1]
-; CHECK-NEXT:    mov s5, v1.s[3]
-; CHECK-NEXT:    mov s6, v1.s[1]
-; CHECK-NEXT:    mov s7, v0.s[3]
-; CHECK-NEXT:    fcvtas x8, s0
-; CHECK-NEXT:    fcvtas x10, s1
-; CHECK-NEXT:    fcvtas x9, s2
-; CHECK-NEXT:    fcvtas x11, s3
-; CHECK-NEXT:    fcvtas x12, s4
-; CHECK-NEXT:    fcvtas x13, s5
-; CHECK-NEXT:    fcvtas x14, s6
-; CHECK-NEXT:    fcvtas x15, s7
-; CHECK-NEXT:    fmov d0, x8
-; CHECK-NEXT:    fmov d2, x10
-; CHECK-NEXT:    fmov d3, x9
-; CHECK-NEXT:    fmov d1, x11
-; CHECK-NEXT:    mov v0.d[1], x12
-; CHECK-NEXT:    mov v2.d[1], x14
-; CHECK-NEXT:    mov v1.d[1], x15
-; CHECK-NEXT:    mov v3.d[1], x13
+; CHECK-NEXT:    frinta v1.4s, v1.4s
+; CHECK-NEXT:    frinta v0.4s, v0.4s
+; CHECK-NEXT:    ptrue p0.d, vl4
+; CHECK-NEXT:    uunpklo z1.d, z1.s
+; CHECK-NEXT:    uunpklo z0.d, z0.s
+; CHECK-NEXT:    movprfx z2, z1
+; CHECK-NEXT:    fcvtzs z2.d, p0/m, z1.s
+; CHECK-NEXT:    fcvtzs z0.d, p0/m, z0.s
+; CHECK-NEXT:    movprfx z1, z0
+; CHECK-NEXT:    ext z1.b, z1.b, z0.b, #16
+; CHECK-NEXT:    movprfx z3, z2
+; CHECK-NEXT:    ext z3.b, z3.b, z2.b, #16
+; CHECK-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; CHECK-NEXT:    // kill: def $q2 killed $q2 killed $z2
+; CHECK-NEXT:    // kill: def $q1 killed $q1 killed $z1
+; CHECK-NEXT:    // kill: def $q3 killed $q3 killed $z3
 ; CHECK-NEXT:    ret
   %a = call <8 x i64> @llvm.llround.v8i64.v8f32(<8 x float> %x)
   ret <8 x i64> %a
@@ -342,50 +249,37 @@ declare <8 x i64> @llvm.llround.v8i64.v8f32(<8 x float>)
 define <16 x i64> @llround_v16i64_v16f32(<16 x float> %x) nounwind {
 ; CHECK-LABEL: llround_v16i64_v16f32:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov s4, v3.s[2]
-; CHECK-NEXT:    mov s5, v2.s[2]
-; CHECK-NEXT:    mov s7, v1.s[2]
-; CHECK-NEXT:    mov s6, v2.s[1]
-; CHECK-NEXT:    mov s16, v3.s[3]
-; CHECK-NEXT:    fcvtas x8, s3
-; CHECK-NEXT:    fcvtas x10, s2
-; CHECK-NEXT:    mov s17, v0.s[1]
-; CHECK-NEXT:    mov s18, v1.s[3]
-; CHECK-NEXT:    fcvtas x14, s1
-; CHECK-NEXT:    mov s1, v1.s[1]
-; CHECK-NEXT:    mov s3, v3.s[1]
-; CHECK-NEXT:    fcvtas x9, s4
-; CHECK-NEXT:    mov s4, v0.s[2]
-; CHECK-NEXT:    fcvtas x11, s5
-; CHECK-NEXT:    mov s5, v0.s[3]
-; CHECK-NEXT:    mov s2, v2.s[3]
-; CHECK-NEXT:    fcvtas x13, s7
-; CHECK-NEXT:    fcvtas x12, s6
-; CHECK-NEXT:    fmov d6, x8
-; CHECK-NEXT:    fcvtas x17, s16
-; CHECK-NEXT:    fcvtas x16, s1
-; CHECK-NEXT:    fcvtas x18, s3
-; CHECK-NEXT:    fcvtas x15, s4
-; CHECK-NEXT:    fmov d7, x9
-; CHECK-NEXT:    fcvtas x9, s0
-; CHECK-NEXT:    fcvtas x8, s5
-; CHECK-NEXT:    fmov d5, x11
-; CHECK-NEXT:    fcvtas x11, s17
-; CHECK-NEXT:    fmov d4, x10
-; CHECK-NEXT:    fcvtas x10, s18
-; CHECK-NEXT:    fcvtas x0, s2
-; CHECK-NEXT:    fmov d3, x13
-; CHECK-NEXT:    fmov d2, x14
-; CHECK-NEXT:    mov v6.d[1], x18
-; CHECK-NEXT:    fmov d1, x15
-; CHECK-NEXT:    fmov d0, x9
-; CHECK-NEXT:    mov v7.d[1], x17
-; CHECK-NEXT:    mov v4.d[1], x12
-; CHECK-NEXT:    mov v2.d[1], x16
-; CHECK-NEXT:    mov v3.d[1], x10
-; CHECK-NEXT:    mov v5.d[1], x0
-; CHECK-NEXT:    mov v0.d[1], x11
-; CHECK-NEXT:    mov v1.d[1], x8
+; CHECK-NEXT:    frinta v1.4s, v1.4s
+; CHECK-NEXT:    frinta v0.4s, v0.4s
+; CHECK-NEXT:    frinta v3.4s, v3.4s
+; CHECK-NEXT:    frinta v2.4s, v2.4s
+; CHECK-NEXT:    ptrue p0.d, vl4
+; CHECK-NEXT:    uunpklo z1.d, z1.s
+; CHECK-NEXT:    uunpklo z0.d, z0.s
+; CHECK-NEXT:    uunpklo z3.d, z3.s
+; CHECK-NEXT:    uunpklo z4.d, z2.s
+; CHECK-NEXT:    movprfx z2, z1
+; CHECK-NEXT:    fcvtzs z2.d, p0/m, z1.s
+; CHECK-NEXT:    fcvtzs z0.d, p0/m, z0.s
+; CHECK-NEXT:    movprfx z6, z3
+; CHECK-NEXT:    fcvtzs z6.d, p0/m, z3.s
+; CHECK-NEXT:    fcvtzs z4.d, p0/m, z4.s
+; CHECK-NEXT:    movprfx z1, z0
+; CHECK-NEXT:    ext z1.b, z1.b, z0.b, #16
+; CHECK-NEXT:    movprfx z3, z2
+; CHECK-NEXT:    ext z3.b, z3.b, z2.b, #16
+; CHECK-NEXT:    movprfx z7, z6
+; CHECK-NEXT:    ext z7.b, z7.b, z6.b, #16
+; CHECK-NEXT:    movprfx z5, z4
+; CHECK-NEXT:    ext z5.b, z5.b, z4.b, #16
+; CHECK-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; CHECK-NEXT:    // kill: def $q2 killed $q2 killed $z2
+; CHECK-NEXT:    // kill: def $q4 killed $q4 killed $z4
+; CHECK-NEXT:    // kill: def $q6 killed $q6 killed $z6
+; CHECK-NEXT:    // kill: def $q1 killed $q1 killed $z1
+; CHECK-NEXT:    // kill: def $q3 killed $q3 killed $z3
+; CHECK-NEXT:    // kill: def $q7 killed $q7 killed $z7
+; CHECK-NEXT:    // kill: def $q5 killed $q5 killed $z5
 ; CHECK-NEXT:    ret
   %a = call <16 x i64> @llvm.llround.v16i64.v16f32(<16 x float> %x)
   ret <16 x i64> %a
@@ -395,121 +289,46 @@ declare <16 x i64> @llvm.llround.v16i64.v16f32(<16 x float>)
 define <32 x i64> @llround_v32i64_v32f32(<32 x float> %x) nounwind {
 ; CHECK-LABEL: llround_v32i64_v32f32:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    str x19, [sp, #-16]! // 8-byte Folded Spill
-; CHECK-NEXT:    mov s16, v0.s[2]
-; CHECK-NEXT:    mov s17, v0.s[3]
-; CHECK-NEXT:    mov s18, v0.s[1]
-; CHECK-NEXT:    mov s19, v1.s[2]
-; CHECK-NEXT:    mov s21, v4.s[3]
-; CHECK-NEXT:    fcvtas x2, s4
-; CHECK-NEXT:    fcvtas x15, s0
-; CHECK-NEXT:    mov s0, v1.s[1]
-; CHECK-NEXT:    fcvtas x5, s5
-; CHECK-NEXT:    fcvtas x7, s6
-; CHECK-NEXT:    mov s20, v1.s[3]
-; CHECK-NEXT:    fcvtas x13, s1
-; CHECK-NEXT:    fcvtas x16, s16
-; CHECK-NEXT:    fcvtas x9, s17
-; CHECK-NEXT:    mov s16, v2.s[2]
-; CHECK-NEXT:    mov s17, v2.s[3]
-; CHECK-NEXT:    fcvtas x10, s18
-; CHECK-NEXT:    fcvtas x17, s19
-; CHECK-NEXT:    mov s18, v4.s[2]
-; CHECK-NEXT:    mov s19, v3.s[2]
-; CHECK-NEXT:    fcvtas x12, s0
-; CHECK-NEXT:    fmov d0, x15
-; CHECK-NEXT:    fcvtas x15, s21
-; CHECK-NEXT:    fcvtas x11, s20
-; CHECK-NEXT:    fcvtas x18, s16
-; CHECK-NEXT:    mov s16, v4.s[1]
-; CHECK-NEXT:    mov s4, v7.s[2]
-; CHECK-NEXT:    fcvtas x14, s17
-; CHECK-NEXT:    mov s17, v5.s[2]
-; CHECK-NEXT:    mov s20, v3.s[3]
-; CHECK-NEXT:    fcvtas x0, s18
-; CHECK-NEXT:    fcvtas x1, s19
-; CHECK-NEXT:    mov s19, v6.s[2]
-; CHECK-NEXT:    mov s18, v5.s[3]
-; CHECK-NEXT:    mov s5, v5.s[1]
-; CHECK-NEXT:    ptrue p0.d, vl2
-; CHECK-NEXT:    fcvtas x3, s16
-; CHECK-NEXT:    fcvtas x19, s4
-; CHECK-NEXT:    mov s4, v7.s[3]
-; CHECK-NEXT:    fmov d1, x16
-; CHECK-NEXT:    fcvtas x16, s20
-; CHECK-NEXT:    ptrue p1.d, vl4
-; CHECK-NEXT:    fmov d16, x0
-; CHECK-NEXT:    fcvtas x0, s17
-; CHECK-NEXT:    mov s17, v6.s[3]
-; CHECK-NEXT:    fcvtas x6, s19
-; CHECK-NEXT:    mov s6, v6.s[1]
-; CHECK-NEXT:    fcvtas x4, s18
-; CHECK-NEXT:    mov s18, v7.s[1]
-; CHECK-NEXT:    fmov d19, x2
-; CHECK-NEXT:    fcvtas x2, s7
-; CHECK-NEXT:    mov v16.d[1], x15
-; CHECK-NEXT:    fcvtas x15, s2
-; CHECK-NEXT:    mov s2, v2.s[1]
-; CHECK-NEXT:    fmov d7, x0
-; CHECK-NEXT:    fcvtas x0, s5
-; CHECK-NEXT:    fmov d5, x5
-; CHECK-NEXT:    fcvtas x5, s17
-; CHECK-NEXT:    fmov d17, x6
-; CHECK-NEXT:    fcvtas x6, s6
-; CHECK-NEXT:    fmov d6, x7
-; CHECK-NEXT:    fcvtas x7, s4
-; CHECK-NEXT:    fmov d4, x19
-; CHECK-NEXT:    fcvtas x19, s18
-; CHECK-NEXT:    fmov d18, x2
-; CHECK-NEXT:    fcvtas x2, s3
-; CHECK-NEXT:    mov s3, v3.s[1]
-; CHECK-NEXT:    mov v7.d[1], x4
-; CHECK-NEXT:    mov v5.d[1], x0
-; CHECK-NEXT:    mov v17.d[1], x5
-; CHECK-NEXT:    mov v6.d[1], x6
-; CHECK-NEXT:    mov v19.d[1], x3
-; CHECK-NEXT:    mov v4.d[1], x7
-; CHECK-NEXT:    mov v1.d[1], x9
+; CHECK-NEXT:    frinta v7.4s, v7.4s
+; CHECK-NEXT:    frinta v6.4s, v6.4s
 ; CHECK-NEXT:    mov x9, #28 // =0x1c
-; CHECK-NEXT:    mov v18.d[1], x19
-; CHECK-NEXT:    mov v0.d[1], x10
-; CHECK-NEXT:    fcvtas x0, s3
-; CHECK-NEXT:    fmov d3, x17
-; CHECK-NEXT:    fcvtas x17, s2
-; CHECK-NEXT:    splice z5.d, p0, z5.d, z7.d
-; CHECK-NEXT:    fmov d7, x1
-; CHECK-NEXT:    splice z6.d, p0, z6.d, z17.d
-; CHECK-NEXT:    fmov d17, x2
-; CHECK-NEXT:    fmov d2, x18
-; CHECK-NEXT:    splice z19.d, p0, z19.d, z16.d
-; CHECK-NEXT:    fmov d16, x15
-; CHECK-NEXT:    splice z18.d, p0, z18.d, z4.d
-; CHECK-NEXT:    fmov d4, x13
-; CHECK-NEXT:    mov v7.d[1], x16
-; CHECK-NEXT:    mov v3.d[1], x11
-; CHECK-NEXT:    splice z0.d, p0, z0.d, z1.d
-; CHECK-NEXT:    mov v17.d[1], x0
-; CHECK-NEXT:    mov v2.d[1], x14
-; CHECK-NEXT:    mov v16.d[1], x17
-; CHECK-NEXT:    mov v4.d[1], x12
-; CHECK-NEXT:    st1d { z18.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    frinta v5.4s, v5.4s
+; CHECK-NEXT:    frinta v4.4s, v4.4s
+; CHECK-NEXT:    frinta v3.4s, v3.4s
+; CHECK-NEXT:    frinta v2.4s, v2.4s
+; CHECK-NEXT:    ptrue p0.d, vl4
+; CHECK-NEXT:    frinta v1.4s, v1.4s
+; CHECK-NEXT:    frinta v0.4s, v0.4s
+; CHECK-NEXT:    uunpklo z7.d, z7.s
+; CHECK-NEXT:    uunpklo z6.d, z6.s
+; CHECK-NEXT:    uunpklo z5.d, z5.s
+; CHECK-NEXT:    uunpklo z4.d, z4.s
+; CHECK-NEXT:    uunpklo z3.d, z3.s
+; CHECK-NEXT:    uunpklo z2.d, z2.s
+; CHECK-NEXT:    uunpklo z1.d, z1.s
+; CHECK-NEXT:    uunpklo z0.d, z0.s
+; CHECK-NEXT:    fcvtzs z7.d, p0/m, z7.s
+; CHECK-NEXT:    fcvtzs z6.d, p0/m, z6.s
+; CHECK-NEXT:    fcvtzs z5.d, p0/m, z5.s
+; CHECK-NEXT:    fcvtzs z4.d, p0/m, z4.s
+; CHECK-NEXT:    fcvtzs z3.d, p0/m, z3.s
+; CHECK-NEXT:    fcvtzs z2.d, p0/m, z2.s
+; CHECK-NEXT:    fcvtzs z1.d, p0/m, z1.s
+; CHECK-NEXT:    fcvtzs z0.d, p0/m, z0.s
+; CHECK-NEXT:    st1d { z7.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #24 // =0x18
-; CHECK-NEXT:    st1d { z6.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z6.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #20 // =0x14
-; CHECK-NEXT:    st1d { z5.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z5.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #16 // =0x10
-; CHECK-NEXT:    splice z17.d, p0, z17.d, z7.d
-; CHECK-NEXT:    st1d { z19.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z4.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #12 // =0xc
-; CHECK-NEXT:    splice z16.d, p0, z16.d, z2.d
-; CHECK-NEXT:    splice z4.d, p0, z4.d, z3.d
-; CHECK-NEXT:    st1d { z17.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z3.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #8 // =0x8
-; CHECK-NEXT:    st1d { z16.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z2.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #4 // =0x4
-; CHECK-NEXT:    st1d { z4.d }, p1, [x8, x9, lsl #3]
-; CHECK-NEXT:    st1d { z0.d }, p1, [x8]
-; CHECK-NEXT:    ldr x19, [sp], #16 // 8-byte Folded Reload
+; CHECK-NEXT:    st1d { z1.d }, p0, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z0.d }, p0, [x8]
 ; CHECK-NEXT:    ret
   %a = call <32 x i64> @llvm.llround.v32i64.v32f32(<32 x float> %x)
   ret <32 x i64> %a
@@ -529,10 +348,7 @@ declare <1 x i64> @llvm.llround.v1i64.v1f64(<1 x double>)
 define <2 x i64> @llround_v2i64_v2f64(<2 x double> %x) nounwind {
 ; CHECK-LABEL: llround_v2i64_v2f64:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov d1, v0.d[1]
-; CHECK-NEXT:    fcvtas d0, d0
-; CHECK-NEXT:    fcvtas x8, d1
-; CHECK-NEXT:    mov v0.d[1], x8
+; CHECK-NEXT:    fcvtas v0.2d, v0.2d
 ; CHECK-NEXT:    ret
   %a = call <2 x i64> @llvm.llround.v2i64.v2f64(<2 x double> %x)
   ret <2 x i64> %a
@@ -542,14 +358,17 @@ declare <2 x i64> @llvm.llround.v2i64.v2f64(<2 x double>)
 define <4 x i64> @llround_v4i64_v4f64(<4 x double> %x) nounwind {
 ; CHECK-LABEL: llround_v4i64_v4f64:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov d2, v1.d[1]
-; CHECK-NEXT:    mov d3, v0.d[1]
-; CHECK-NEXT:    fcvtas d1, d1
-; CHECK-NEXT:    fcvtas d0, d0
-; CHECK-NEXT:    fcvtas x8, d2
-; CHECK-NEXT:    fcvtas x9, d3
-; CHECK-NEXT:    mov v0.d[1], x9
-; CHECK-NEXT:    mov v1.d[1], x8
+; CHECK-NEXT:    ptrue p0.d, vl2
+; CHECK-NEXT:    // kill: def $q0 killed $q0 def $z0
+; CHECK-NEXT:    // kill: def $q1 killed $q1 def $z1
+; CHECK-NEXT:    splice z0.d, p0, z0.d, z1.d
+; CHECK-NEXT:    ptrue p0.d, vl4
+; CHECK-NEXT:    frinta z0.d, p0/m, z0.d
+; CHECK-NEXT:    fcvtzs z0.d, p0/m, z0.d
+; CHECK-NEXT:    movprfx z1, z0
+; CHECK-NEXT:    ext z1.b, z1.b, z0.b, #16
+; CHECK-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; CHECK-NEXT:    // kill: def $q1 killed $q1 killed $z1
 ; CHECK-NEXT:    ret
   %a = call <4 x i64> @llvm.llround.v4i64.v4f64(<4 x double> %x)
   ret <4 x i64> %a
@@ -559,22 +378,26 @@ declare <4 x i64> @llvm.llround.v4i64.v4f64(<4 x double>)
 define <8 x i64> @llround_v8i64_v8f64(<8 x double> %x) nounwind {
 ; CHECK-LABEL: llround_v8i64_v8f64:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov d4, v3.d[1]
-; CHECK-NEXT:    mov d5, v2.d[1]
-; CHECK-NEXT:    mov d6, v0.d[1]
-; CHECK-NEXT:    mov d7, v1.d[1]
-; CHECK-NEXT:    fcvtas d3, d3
-; CHECK-NEXT:    fcvtas d0, d0
-; CHECK-NEXT:    fcvtas d2, d2
-; CHECK-NEXT:    fcvtas d1, d1
-; CHECK-NEXT:    fcvtas x8, d4
-; CHECK-NEXT:    fcvtas x9, d5
-; CHECK-NEXT:    fcvtas x10, d6
-; CHECK-NEXT:    fcvtas x11, d7
-; CHECK-NEXT:    mov v0.d[1], x10
-; CHECK-NEXT:    mov v2.d[1], x9
-; CHECK-NEXT:    mov v3.d[1], x8
-; CHECK-NEXT:    mov v1.d[1], x11
+; CHECK-NEXT:    ptrue p0.d, vl2
+; CHECK-NEXT:    // kill: def $q2 killed $q2 def $z2
+; CHECK-NEXT:    // kill: def $q0 killed $q0 def $z0
+; CHECK-NEXT:    // kill: def $q3 killed $q3 def $z3
+; CHECK-NEXT:    // kill: def $q1 killed $q1 def $z1
+; CHECK-NEXT:    splice z0.d, p0, z0.d, z1.d
+; CHECK-NEXT:    splice z2.d, p0, z2.d, z3.d
+; CHECK-NEXT:    ptrue p0.d, vl4
+; CHECK-NEXT:    frinta z2.d, p0/m, z2.d
+; CHECK-NEXT:    frinta z0.d, p0/m, z0.d
+; CHECK-NEXT:    fcvtzs z2.d, p0/m, z2.d
+; CHECK-NEXT:    fcvtzs z0.d, p0/m, z0.d
+; CHECK-NEXT:    movprfx z1, z0
+; CHECK-NEXT:    ext z1.b, z1.b, z0.b, #16
+; CHECK-NEXT:    movprfx z3, z2
+; CHECK-NEXT:    ext z3.b, z3.b, z2.b, #16
+; CHECK-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; CHECK-NEXT:    // kill: def $q2 killed $q2 killed $z2
+; CHECK-NEXT:    // kill: def $q1 killed $q1 killed $z1
+; CHECK-NEXT:    // kill: def $q3 killed $q3 killed $z3
 ; CHECK-NEXT:    ret
   %a = call <8 x i64> @llvm.llround.v8i64.v8f64(<8 x double> %x)
   ret <8 x i64> %a
@@ -584,38 +407,44 @@ declare <8 x i64> @llvm.llround.v8i64.v8f64(<8 x double>)
 define <16 x i64> @llround_v16f64(<16 x double> %x) nounwind {
 ; CHECK-LABEL: llround_v16f64:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov d16, v7.d[1]
-; CHECK-NEXT:    mov d17, v6.d[1]
-; CHECK-NEXT:    mov d18, v4.d[1]
-; CHECK-NEXT:    mov d19, v3.d[1]
-; CHECK-NEXT:    mov d20, v2.d[1]
-; CHECK-NEXT:    mov d21, v1.d[1]
-; CHECK-NEXT:    mov d22, v0.d[1]
-; CHECK-NEXT:    fcvtas d7, d7
-; CHECK-NEXT:    fcvtas d1, d1
-; CHECK-NEXT:    fcvtas d0, d0
-; CHECK-NEXT:    fcvtas d4, d4
-; CHECK-NEXT:    fcvtas d3, d3
-; CHECK-NEXT:    fcvtas x8, d16
-; CHECK-NEXT:    mov d16, v5.d[1]
-; CHECK-NEXT:    fcvtas x9, d17
-; CHECK-NEXT:    fcvtas x10, d18
-; CHECK-NEXT:    fcvtas x11, d19
-; CHECK-NEXT:    fcvtas x12, d20
-; CHECK-NEXT:    fcvtas x13, d21
-; CHECK-NEXT:    fcvtas x14, d22
-; CHECK-NEXT:    fcvtas d2, d2
-; CHECK-NEXT:    fcvtas d6, d6
-; CHECK-NEXT:    fcvtas d5, d5
-; CHECK-NEXT:    fcvtas x15, d16
-; CHECK-NEXT:    mov v7.d[1], x8
-; CHECK-NEXT:    mov v3.d[1], x11
-; CHECK-NEXT:    mov v4.d[1], x10
-; CHECK-NEXT:    mov v0.d[1], x14
-; CHECK-NEXT:    mov v1.d[1], x13
-; CHECK-NEXT:    mov v2.d[1], x12
-; CHECK-NEXT:    mov v6.d[1], x9
-; CHECK-NEXT:    mov v5.d[1], x15
+; CHECK-NEXT:    ptrue p0.d, vl2
+; CHECK-NEXT:    // kill: def $q6 killed $q6 def $z6
+; CHECK-NEXT:    // kill: def $q4 killed $q4 def $z4
+; CHECK-NEXT:    // kill: def $q2 killed $q2 def $z2
+; CHECK-NEXT:    // kill: def $q0 killed $q0 def $z0
+; CHECK-NEXT:    // kill: def $q7 killed $q7 def $z7
+; CHECK-NEXT:    // kill: def $q5 killed $q5 def $z5
+; CHECK-NEXT:    // kill: def $q3 killed $q3 def $z3
+; CHECK-NEXT:    // kill: def $q1 killed $q1 def $z1
+; CHECK-NEXT:    splice z0.d, p0, z0.d, z1.d
+; CHECK-NEXT:    splice z2.d, p0, z2.d, z3.d
+; CHECK-NEXT:    splice z4.d, p0, z4.d, z5.d
+; CHECK-NEXT:    splice z6.d, p0, z6.d, z7.d
+; CHECK-NEXT:    ptrue p0.d, vl4
+; CHECK-NEXT:    frinta z2.d, p0/m, z2.d
+; CHECK-NEXT:    frinta z0.d, p0/m, z0.d
+; CHECK-NEXT:    frinta z4.d, p0/m, z4.d
+; CHECK-NEXT:    frinta z6.d, p0/m, z6.d
+; CHECK-NEXT:    fcvtzs z2.d, p0/m, z2.d
+; CHECK-NEXT:    fcvtzs z0.d, p0/m, z0.d
+; CHECK-NEXT:    fcvtzs z4.d, p0/m, z4.d
+; CHECK-NEXT:    fcvtzs z6.d, p0/m, z6.d
+; CHECK-NEXT:    movprfx z1, z0
+; CHECK-NEXT:    ext z1.b, z1.b, z0.b, #16
+; CHECK-NEXT:    movprfx z3, z2
+; CHECK-NEXT:    ext z3.b, z3.b, z2.b, #16
+; CHECK-NEXT:    movprfx z5, z4
+; CHECK-NEXT:    ext z5.b, z5.b, z4.b, #16
+; CHECK-NEXT:    movprfx z7, z6
+; CHECK-NEXT:    ext z7.b, z7.b, z6.b, #16
+; CHECK-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; CHECK-NEXT:    // kill: def $q2 killed $q2 killed $z2
+; CHECK-NEXT:    // kill: def $q4 killed $q4 killed $z4
+; CHECK-NEXT:    // kill: def $q6 killed $q6 killed $z6
+; CHECK-NEXT:    // kill: def $q1 killed $q1 killed $z1
+; CHECK-NEXT:    // kill: def $q3 killed $q3 killed $z3
+; CHECK-NEXT:    // kill: def $q5 killed $q5 killed $z5
+; CHECK-NEXT:    // kill: def $q7 killed $q7 killed $z7
 ; CHECK-NEXT:    ret
   %a = call <16 x i64> @llvm.llround.v16i64.v16f64(<16 x double> %x)
   ret <16 x i64> %a
@@ -625,99 +454,59 @@ declare <16 x i64> @llvm.llround.v16i64.v16f64(<16 x double>)
 define <32 x i64> @llround_v32f64(<32 x double> %x) nounwind {
 ; CHECK-LABEL: llround_v32f64:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov d16, v1.d[1]
-; CHECK-NEXT:    mov d17, v3.d[1]
-; CHECK-NEXT:    mov d18, v2.d[1]
-; CHECK-NEXT:    mov d19, v5.d[1]
-; CHECK-NEXT:    ldp q25, q26, [sp, #64]
-; CHECK-NEXT:    mov d20, v4.d[1]
-; CHECK-NEXT:    ldp q28, q29, [sp, #96]
-; CHECK-NEXT:    ldp q21, q22, [sp, #32]
-; CHECK-NEXT:    fcvtas d1, d1
-; CHECK-NEXT:    fcvtas x10, d16
-; CHECK-NEXT:    fcvtas x11, d17
-; CHECK-NEXT:    fcvtas x9, d18
-; CHECK-NEXT:    ldp q16, q17, [sp]
-; CHECK-NEXT:    mov d18, v7.d[1]
-; CHECK-NEXT:    fcvtas x12, d19
-; CHECK-NEXT:    mov d19, v6.d[1]
-; CHECK-NEXT:    fcvtas x13, d20
-; CHECK-NEXT:    mov d20, v25.d[1]
-; CHECK-NEXT:    mov d24, v22.d[1]
-; CHECK-NEXT:    mov d27, v21.d[1]
-; CHECK-NEXT:    mov d23, v17.d[1]
-; CHECK-NEXT:    mov v1.d[1], x10
-; CHECK-NEXT:    fcvtas d21, d21
-; CHECK-NEXT:    fcvtas x14, d18
-; CHECK-NEXT:    mov d18, v26.d[1]
-; CHECK-NEXT:    fcvtas d17, d17
-; CHECK-NEXT:    fcvtas x15, d19
-; CHECK-NEXT:    mov d19, v29.d[1]
-; CHECK-NEXT:    fcvtas d7, d7
-; CHECK-NEXT:    fcvtas x2, d20
-; CHECK-NEXT:    mov d20, v16.d[1]
-; CHECK-NEXT:    fcvtas x17, d24
-; CHECK-NEXT:    fcvtas x16, d23
-; CHECK-NEXT:    mov d23, v28.d[1]
-; CHECK-NEXT:    fcvtas d24, d25
-; CHECK-NEXT:    fcvtas x0, d18
-; CHECK-NEXT:    fcvtas d18, d22
-; CHECK-NEXT:    fcvtas d22, d29
-; CHECK-NEXT:    fcvtas x1, d19
-; CHECK-NEXT:    fcvtas d19, d26
-; CHECK-NEXT:    fcvtas x18, d27
-; CHECK-NEXT:    fcvtas x10, d20
-; CHECK-NEXT:    mov d20, v0.d[1]
-; CHECK-NEXT:    fcvtas d16, d16
-; CHECK-NEXT:    fcvtas x3, d23
-; CHECK-NEXT:    fcvtas d23, d28
-; CHECK-NEXT:    fcvtas d6, d6
-; CHECK-NEXT:    mov v24.d[1], x2
-; CHECK-NEXT:    fcvtas d5, d5
-; CHECK-NEXT:    fcvtas d4, d4
-; CHECK-NEXT:    mov v22.d[1], x1
-; CHECK-NEXT:    mov v19.d[1], x0
-; CHECK-NEXT:    fcvtas d3, d3
-; CHECK-NEXT:    mov v18.d[1], x17
-; CHECK-NEXT:    mov v21.d[1], x18
-; CHECK-NEXT:    ptrue p0.d, vl2
-; CHECK-NEXT:    mov v23.d[1], x3
-; CHECK-NEXT:    fcvtas d2, d2
-; CHECK-NEXT:    fcvtas d0, d0
-; CHECK-NEXT:    mov v16.d[1], x10
-; CHECK-NEXT:    fcvtas x10, d20
-; CHECK-NEXT:    mov v17.d[1], x16
-; CHECK-NEXT:    mov v7.d[1], x14
-; CHECK-NEXT:    mov v6.d[1], x15
-; CHECK-NEXT:    mov v5.d[1], x12
-; CHECK-NEXT:    mov v4.d[1], x13
-; CHECK-NEXT:    splice z24.d, p0, z24.d, z19.d
-; CHECK-NEXT:    mov v3.d[1], x11
-; CHECK-NEXT:    splice z23.d, p0, z23.d, z22.d
-; CHECK-NEXT:    mov v2.d[1], x9
+; CHECK-NEXT:    ldp q17, q16, [sp, #96]
+; CHECK-NEXT:    ptrue p1.d, vl2
+; CHECK-NEXT:    ldp q19, q18, [sp, #64]
+; CHECK-NEXT:    ptrue p0.d, vl4
+; CHECK-NEXT:    // kill: def $q6 killed $q6 def $z6
+; CHECK-NEXT:    // kill: def $q7 killed $q7 def $z7
+; CHECK-NEXT:    // kill: def $q4 killed $q4 def $z4
+; CHECK-NEXT:    // kill: def $q5 killed $q5 def $z5
+; CHECK-NEXT:    // kill: def $q2 killed $q2 def $z2
+; CHECK-NEXT:    // kill: def $q0 killed $q0 def $z0
+; CHECK-NEXT:    // kill: def $q3 killed $q3 def $z3
+; CHECK-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; CHECK-NEXT:    mov x9, #28 // =0x1c
-; CHECK-NEXT:    splice z21.d, p0, z21.d, z18.d
-; CHECK-NEXT:    ptrue p1.d, vl4
-; CHECK-NEXT:    mov v0.d[1], x10
-; CHECK-NEXT:    splice z16.d, p0, z16.d, z17.d
-; CHECK-NEXT:    splice z6.d, p0, z6.d, z7.d
-; CHECK-NEXT:    splice z4.d, p0, z4.d, z5.d
-; CHECK-NEXT:    st1d { z23.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    splice z17.d, p1, z17.d, z16.d
+; CHECK-NEXT:    ldp q20, q16, [sp, #32]
+; CHECK-NEXT:    splice z19.d, p1, z19.d, z18.d
+; CHECK-NEXT:    ldp q21, q18, [sp]
+; CHECK-NEXT:    splice z6.d, p1, z6.d, z7.d
+; CHECK-NEXT:    splice z4.d, p1, z4.d, z5.d
+; CHECK-NEXT:    splice z2.d, p1, z2.d, z3.d
+; CHECK-NEXT:    splice z20.d, p1, z20.d, z16.d
+; CHECK-NEXT:    splice z0.d, p1, z0.d, z1.d
+; CHECK-NEXT:    splice z21.d, p1, z21.d, z18.d
+; CHECK-NEXT:    frinta z17.d, p0/m, z17.d
+; CHECK-NEXT:    frinta z19.d, p0/m, z19.d
+; CHECK-NEXT:    frinta z6.d, p0/m, z6.d
+; CHECK-NEXT:    frinta z4.d, p0/m, z4.d
+; CHECK-NEXT:    frinta z2.d, p0/m, z2.d
+; CHECK-NEXT:    frinta z20.d, p0/m, z20.d
+; CHECK-NEXT:    frinta z0.d, p0/m, z0.d
+; CHECK-NEXT:    frinta z21.d, p0/m, z21.d
+; CHECK-NEXT:    fcvtzs z17.d, p0/m, z17.d
+; CHECK-NEXT:    fcvtzs z19.d, p0/m, z19.d
+; CHECK-NEXT:    fcvtzs z6.d, p0/m, z6.d
+; CHECK-NEXT:    fcvtzs z4.d, p0/m, z4.d
+; CHECK-NEXT:    fcvtzs z2.d, p0/m, z2.d
+; CHECK-NEXT:    fcvtzs z20.d, p0/m, z20.d
+; CHECK-NEXT:    fcvtzs z0.d, p0/m, z0.d
+; CHECK-NEXT:    fcvtzs z21.d, p0/m, z21.d
+; CHECK-NEXT:    st1d { z17.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #24 // =0x18
-; CHECK-NEXT:    splice z2.d, p0, z2.d, z3.d
-; CHECK-NEXT:    st1d { z24.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z19.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #20 // =0x14
-; CHECK-NEXT:    splice z0.d, p0, z0.d, z1.d
-; CHECK-NEXT:    st1d { z21.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z20.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #16 // =0x10
-; CHECK-NEXT:    st1d { z16.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z21.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #12 // =0xc
-; CHECK-NEXT:    st1d { z6.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z6.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #8 // =0x8
-; CHECK-NEXT:    st1d { z4.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z4.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #4 // =0x4
-; CHECK-NEXT:    st1d { z2.d }, p1, [x8, x9, lsl #3]
-; CHECK-NEXT:    st1d { z0.d }, p1, [x8]
+; CHECK-NEXT:    st1d { z2.d }, p0, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z0.d }, p0, [x8]
 ; CHECK-NEXT:    ret
   %a = call <32 x i64> @llvm.llround.v32i64.v16f64(<32 x double> %x)
   ret <32 x i64> %a
