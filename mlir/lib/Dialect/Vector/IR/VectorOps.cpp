@@ -7884,7 +7884,8 @@ public:
 /// only permutes within these groups.
 ///
 /// Groups are either contiguous sequences of 1s, or non-1s (1-element groups).
-/// A scalable `[1]` has runtime size `vscale`, so it is a non-1.
+/// A scalable `[1]` has runtime size `vscale`, so it is treated as a non-unit
+/// dim.
 /// Consider broadcasting 4x1x1x7 to 2x3x4x5x6x7. This is equivalent to
 /// broadcasting from 1x1x4x1x1x7.
 ///                   ^^^ ^ ^^^ ^

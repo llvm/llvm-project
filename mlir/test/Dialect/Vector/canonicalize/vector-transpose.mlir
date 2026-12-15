@@ -173,8 +173,10 @@ func.func @broadcast_transpose_scalable(%arg0 : vector<1x[4]xi8>) -> vector<3x2x
 // Scalable 1 dimensions (i.e. [1]) should be treated as non-unit dimensions
 // (hence no folding).
 // CHECK-LABEL: negative_broadcast_transpose_scalable_unit
-//       CHECK:  vector.broadcast
-//       CHECK:  vector.transpose
+//  CHECK-SAME:  %[[ARG:.*]]:
+//       CHECK:  %[[BCT:.*]] = vector.broadcast %[[ARG]]
+//       CHECK:  %[[TRP:.*]] = vector.transpose %[[BCT]], [1, 0]
+//       CHECK:  return %[[TRP]] : vector<[1]x4xi8>
 func.func @negative_broadcast_transpose_scalable_unit(%arg0 : vector<[1]xi8>) -> vector<[1]x4xi8> {
   %0 = vector.broadcast %arg0 : vector<[1]xi8> to vector<4x[1]xi8>
   %1 = vector.transpose %0, [1, 0] : vector<4x[1]xi8> to vector<[1]x4xi8>
@@ -186,8 +188,10 @@ func.func @negative_broadcast_transpose_scalable_unit(%arg0 : vector<[1]xi8>) ->
 // As above, but the source is directly broadcastable to the transposed type,
 // so the fold would silently drop the transpose.
 // CHECK-LABEL: negative_broadcast_transpose_scalable_units
-//       CHECK:  vector.broadcast
-//       CHECK:  vector.transpose
+//  CHECK-SAME:  %[[ARG:.*]]:
+//       CHECK:  %[[BCT:.*]] = vector.broadcast %[[ARG]]
+//       CHECK:  %[[TRP:.*]] = vector.transpose %[[BCT]], [0, 2, 1]
+//       CHECK:  return %[[TRP]] : vector<2x[1]x[1]xi8>
 func.func @negative_broadcast_transpose_scalable_units(%arg0 : vector<[1]x[1]xi8>) -> vector<2x[1]x[1]xi8> {
   %0 = vector.broadcast %arg0 : vector<[1]x[1]xi8> to vector<2x[1]x[1]xi8>
   %1 = vector.transpose %0, [0, 2, 1] : vector<2x[1]x[1]xi8> to vector<2x[1]x[1]xi8>
