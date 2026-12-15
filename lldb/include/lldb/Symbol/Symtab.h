@@ -17,6 +17,8 @@
 #include "llvm/Support/Error.h"
 #include <array>
 #include <atomic>
+#include <chrono>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -370,6 +372,22 @@ public:
   void LoadSymbolsIfDeferred(const char *caller = __builtin_FUNCTION()) {
     EnsureSymbolsLoaded(caller);
   }
+
+  /// A thread pool worker (Debugger::GetThreadPool()) that waits for a module's
+  /// mutex to load its deferred symbols for 60 seconds (240 in builds with
+  /// assertions) has probably deadlocked with a thread that holds the mutex
+  /// while it waits for the worker, see Module::GetMutex(). A watchdog thread
+  /// reports the module in the logs and as a warning to every debugger. Builds
+  /// with assertions then call llvm::report_fatal_error(); other builds let the
+  /// worker wait.
+  ///
+  /// For tests: wait for \a timeout instead, and call \a handler with the
+  /// description, on the watchdog thread, instead of reporting it.
+  /// ResetDeferredLoadDeadlockCheckForTesting() restores the defaults.
+  static void SetDeferredLoadDeadlockCheckForTesting(
+      std::chrono::milliseconds timeout,
+      std::function<void(llvm::StringRef message)> handler);
+  static void ResetDeferredLoadDeadlockCheckForTesting();
 
   /// Accessors for the bool that indicates if the debug info index was loaded
   /// from, or saved to the module index cache.
