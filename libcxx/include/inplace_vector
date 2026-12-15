@@ -202,13 +202,13 @@ _LIBCPP_PUSH_MACROS
 #    include <__ranges/container_compatible_range.h>
 #    include <__ranges/from_range.h>
 #    include <__ranges/size.h>
+#    include <__type_traits/is_destructible.h>
 #    include <__type_traits/is_nothrow_assignable.h>
 #    include <__type_traits/is_nothrow_constructible.h>
 #    include <__type_traits/is_swappable.h>
 #    include <__type_traits/is_trivially_assignable.h>
 #    include <__type_traits/is_trivially_constructible.h>
 #    include <__type_traits/is_trivially_copyable.h>
-#    include <__type_traits/is_trivially_destructible.h>
 #    include <__utility/exception_guard.h>
 #    include <__utility/forward.h>
 #    include <__utility/in_place.h>
