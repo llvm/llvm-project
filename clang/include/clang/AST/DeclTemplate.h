@@ -994,6 +994,7 @@ protected:
 
 public:
   friend class ASTDeclReader;
+  friend class ASTDeclUnmerger;
   friend class ASTDeclWriter;
 
   /// Load any lazily-loaded specializations from the external source.
@@ -1082,17 +1083,6 @@ public:
 
   spec_iterator spec_end() const {
     return makeSpecIterator(getSpecializations(), true);
-  }
-
-  /// Return whether this function template is an abbreviated function template,
-  /// e.g. `void foo(auto x)` or `template<typename T> void foo(auto x)`
-  bool isAbbreviated() const {
-    // Since the invented template parameters generated from 'auto' parameters
-    // are either appended to the end of the explicit template parameter list or
-    // form a new template parameter list, we can simply observe the last
-    // parameter to determine if such a thing happened.
-    const TemplateParameterList *TPL = getTemplateParameters();
-    return TPL->getParam(TPL->size() - 1)->isImplicit();
   }
 
   /// Merge \p Prev with our RedeclarableTemplateDecl::Common.
@@ -3088,6 +3078,7 @@ protected:
 
 public:
   friend class ASTDeclReader;
+  friend class ASTDeclUnmerger;
   friend class ASTDeclWriter;
 
   /// Load any lazily-loaded specializations from the external source.

@@ -1259,13 +1259,28 @@ static bool isSystemInstr(const MachineInstr &MI) {
 }
 
 bool HexagonPacketizerList::hasDeadDependence(const MachineInstr &I,
-                                              const MachineInstr &J) {
+                                              const MachineInstr &J,
+                                              bool UseDAGComplementCheck) {
   // The dependence graph may not include edges between dead definitions,
   // so without extra checks, we could end up packetizing two instruction
   // defining the same (dead) register.
   if (I.isCall() || J.isCall())
     return false;
-  if (HII->isPredicated(I) || HII->isPredicated(J))
+  // Two instructions that both (dead-)define the same register may legally
+  // share a packet only if they are complementary-predicated; otherwise the
+  // packet would define the register more than once, which is illegal. A
+  // blanket bail-out on any predication would miss the case where only one of
+  // the instructions is predicated (e.g. a conditional def packetized with an
+  // unconditional def of the same register).
+  //
+  // Deciding complementarity reliably requires the scheduling DAG, because a
+  // predicate-setter between the two definitions can promote one of them to
+  // .new form and break the complement (see arePredicatesComplements). That
+  // state is only available in the VLIW packetizer; the global scheduler must
+  // stay conservative and treat any overlapping dead definition as a conflict.
+  if (UseDAGComplementCheck && HII->isPredicated(I) && HII->isPredicated(J) &&
+      arePredicatesComplements(const_cast<MachineInstr &>(I),
+                               const_cast<MachineInstr &>(J)))
     return false;
 
   BitVector DeadDefs(Hexagon::NUM_TARGET_REGS);
@@ -1393,7 +1408,8 @@ bool HexagonPacketizerList::isLegalToPacketizeTogether(SUnit *SUI, SUnit *SUJ) {
   if (cannotCoexist(I, J))
     return false;
 
-  Dependence = hasDeadDependence(I, J) || hasControlDependence(I, J);
+  Dependence = hasDeadDependence(I, J, /*UseDAGComplementCheck=*/true) ||
+               hasControlDependence(I, J);
   if (Dependence)
     return false;
 
@@ -1832,6 +1848,16 @@ HexagonPacketizerList::addToPacket(MachineInstr &MI) {
   bool ExtMI = HII->isExtended(MI) || HII->isConstExtended(MI);
   bool Good = true;
 
+  // If MI's offset was changed to packetize it with a post-increment, restore
+  // it when MI starts a new packet. The original offset may not need an
+  // extender.
+  auto UndoChangedOffset = [&]() {
+    if (ChangedOffset == INT64_MAX)
+      return;
+    undoChangedOffset(MI);
+    ExtMI = HII->isExtended(MI) || HII->isConstExtended(MI);
+  };
+
   if (GlueToNewValueJump) {
     MachineInstr &NvjMI = *++MII;
     // We need to put both instructions in the same packet: MI and NvjMI.
@@ -1854,6 +1880,7 @@ HexagonPacketizerList::addToPacket(MachineInstr &MI) {
 
     if (!Good) {
       endPacket(MBB, MI);
+      UndoChangedOffset();
       assert(ResourceTracker->canReserveResources(MI));
       ResourceTracker->reserveResources(MI);
       if (ExtMI) {
@@ -1881,8 +1908,10 @@ HexagonPacketizerList::addToPacket(MachineInstr &MI) {
       useCalleesSP(MI);
       GlueAllocframeStore = false;
     }
+    UndoChangedOffset();
     ResourceTracker->reserveResources(MI);
-    reserveResourcesForConstExt();
+    if (ExtMI)
+      reserveResourcesForConstExt();
   }
 
   CurrentPacketMIs.push_back(&MI);

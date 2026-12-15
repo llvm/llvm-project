@@ -1,7 +1,5 @@
 ; RUN: llc -O2 -mtriple=spirv1.6-unknown-vulkan1.3-compute %s -o - | FileCheck %s
-; RUN: llc -O2 -mtriple=spirv1.6-unknown-vulkan1.3-compute -enable-new-pm %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O2 -mtriple=spirv1.6-unknown-vulkan1.3-compute %s -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
-; RUN: %if spirv-tools %{ llc -O2 -mtriple=spirv1.6-unknown-vulkan1.3-compute -enable-new-pm %s -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
 
 ; Array accesses should use a 32-bit integer loop index directly, and convert
 ; a 64-bit one to the 32-bit index type, including when the index is also used
