@@ -203,6 +203,31 @@ func.func @test_array_split(%source: !fir.ref<!fir.array<2x3xf64>>, %mold: !fir.
 // SE:            %[[VAL:.*]] = fir.load %[[TMP]] : !fir.ref<i32>
 // ALL:           hlfir.yield_element %[[VAL]] : i32
 
+// Contiguous SOURCE with a descriptor: the base address from fir.box_addr is
+// converted to a reference to an array of result elements.
+func.func @test_array_split_contiguous_box(%arg0: !fir.box<!fir.array<?xf64>>, %mold: !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<?xi32> {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1:2 = hlfir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFtest_array_split_contiguous_boxEsource") fortran_attrs<contiguous> : (!fir.box<!fir.array<?xf64>>, !fir.dscope) -> (!fir.box<!fir.array<?xf64>>, !fir.box<!fir.array<?xf64>>)
+  %2 = hlfir.transfer %1#0, %mold : (!fir.box<!fir.array<?xf64>>, !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<?xi32>
+  return %2 : !hlfir.expr<?xi32>
+}
+// ALL-LABEL: func.func @test_array_split_contiguous_box(
+// ALL-DAG:     %[[C1:.*]] = arith.constant 1 : index
+// SE:          %[[TMP:.*]] = fir.alloca i32
+// ALL:         %[[SOURCE:.*]]:2 = hlfir.declare {{.*}}fortran_attrs<contiguous>
+// ALL:         %[[BASE:.*]] = fir.box_addr %[[SOURCE]]#1 : (!fir.box<!fir.array<?xf64>>) -> !fir.ref<!fir.array<?xf64>>
+// ALL:         %[[VIEW:.*]] = fir.convert %[[BASE]] : (!fir.ref<!fir.array<?xf64>>) -> !fir.ref<!fir.array<?xi32>>
+// ALL:         hlfir.elemental %{{.*}} unordered : (!fir.shape<1>) -> !hlfir.expr<?xi32> {
+// ALL:         ^bb0(%[[I:.*]]: index):
+// ALL:           %[[LIN:.*]] = arith.subi %[[I]], %[[C1]] overflow<nsw, nuw> : index
+// ALL:           %[[ADDR:.*]] = fir.coordinate_of %[[VIEW]], %[[LIN]] : (!fir.ref<!fir.array<?xi32>>, index) -> !fir.ref<i32>
+// ALL:           %[[BYTES:.*]] = fir.convert %[[ADDR]] : (!fir.ref<i32>) -> !fir.ref<!fir.array<4xi8>>
+// NOSE:          %[[VAL:.*]] = hlfir.transfer %[[BYTES]], %{{.*}} : (!fir.ref<!fir.array<4xi8>>, i32) -> i32
+// SE:            %[[TMPBYTES:.*]] = fir.convert %[[TMP]] : (!fir.ref<i32>) -> !fir.ref<!fir.array<4xi8>>
+// SE:            fir.copy %[[BYTES]] to %[[TMPBYTES]] no_overlap : !fir.ref<!fir.array<4xi8>>, !fir.ref<!fir.array<4xi8>>
+// SE:            %[[VAL:.*]] = fir.load %[[TMP]] : !fir.ref<i32>
+// ALL:           hlfir.yield_element %[[VAL]] : i32
+
 // Numeric sequence type SOURCE that may be storage associated at an address
 // that is not aligned for its components: the result elements are not loaded
 // with the alignment of their type.
