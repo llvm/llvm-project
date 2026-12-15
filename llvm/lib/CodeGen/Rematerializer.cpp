@@ -406,7 +406,6 @@ bool Rematerializer::analyze() {
     });
     unsigned PrevIdx = RegionIndices.front().first;
     for (const auto &[RegionIdx, _] : drop_begin(RegionIndices)) {
-      Regions[PrevIdx].Next = RegionIdx;
       Regions[RegionIdx].Prev = PrevIdx;
       PrevIdx = RegionIdx;
     }
