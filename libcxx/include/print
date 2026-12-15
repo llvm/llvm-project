@@ -56,7 +56,7 @@ namespace std {
 
 _LIBCPP_BEGIN_NAMESPACE_STD
 
-#    if _LIBCPP_HAS_C_STREAMS && defined(_WIN32)
+#    ifdef _WIN32
 _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 _LIBCPP_EXPORTED_FROM_ABI bool __is_windows_terminal(FILE* __stream);
 
@@ -73,7 +73,7 @@ _LIBCPP_EXPORTED_FROM_ABI bool __is_windows_terminal(FILE* __stream);
 _LIBCPP_EXPORTED_FROM_ABI void __write_to_windows_console(FILE* __stream, wstring_view __view);
 #      endif // _LIBCPP_HAS_WIDE_CHARACTERS
 _LIBCPP_END_EXPLICIT_ABI_ANNOTATIONS
-#    endif   // _LIBCPP_HAS_C_STREAMS && defined(_WIN32)
+#    endif   // _WIN32
 
 #    if _LIBCPP_HAS_UNICODE
 // This is the code to transcode UTF-8 to UTF-16. This is used on
@@ -190,24 +190,19 @@ inline constexpr bool __use_unicode_execution_charset = _MSVC_EXECUTION_CHARACTE
 inline constexpr bool __use_unicode_execution_charset = true;
 #    endif
 
-} // namespace __print
-
-// Everything below operates on C streams.
-#    if _LIBCPP_HAS_C_STREAMS
-
-namespace __print {
-
-#      ifdef _WIN32
+#    ifdef _WIN32
 inline bool __is_terminal([[maybe_unused]] FILE* __stream) {
   // The macro _LIBCPP_TESTING_PRINT_IS_TERMINAL is used to change
   // the behavior in the test. This is not part of the public API.
-#        ifdef _LIBCPP_TESTING_PRINT_IS_TERMINAL
+#      ifdef _LIBCPP_TESTING_PRINT_IS_TERMINAL
   return _LIBCPP_TESTING_PRINT_IS_TERMINAL(__stream);
-#        else
+#      else
   return std::__is_windows_terminal(__stream);
-#        endif
+#      endif
 }
-#      endif // _WIN32
+#    endif // _WIN32
+
+#    if _LIBCPP_HAS_C_STREAMS
 
 [[noreturn]] inline void __handle_output_error(FILE* __stream) {
   if (std::feof(__stream))
@@ -295,8 +290,11 @@ inline void __output_unicode([[maybe_unused]] FILE* __stream, string_view __text
 }
 
 #      endif // _LIBCPP_HAS_UNICODE
+#    endif   // _LIBCPP_HAS_C_STREAMS
 
 } // namespace __print
+
+#    if _LIBCPP_HAS_C_STREAMS
 
 template <class... _Args>
 _LIBCPP_ALWAYS_INLINE void

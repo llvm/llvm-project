@@ -115,6 +115,9 @@ option(LIBCXX_ENABLE_C_STREAMS
    providing C streams, i.e. FILE and related utilities. When C streams are not
    supported, standard stream objects like std::cout, <fstream> and parts of <print>
    are not provided." ON)
+if (WIN32 AND NOT LIBCXX_ENABLE_C_STREAMS)
+  message(FATAL_ERROR "C Streams cannot be disabled on Windows.")
+endif()
 option(LIBCXX_ENABLE_UNICODE
   "Whether to include support for Unicode in the library. Disabling Unicode can
    be useful when porting to platforms that don't support UTF-8 encoding (e.g.
