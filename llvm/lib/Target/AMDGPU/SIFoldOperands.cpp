@@ -2214,6 +2214,8 @@ bool SIFoldOperandsImpl::tryFuseThreeOpSharedConstants(MachineInstr &MI) {
       Fused.add(*MO);
   }
 
+  // No register holds the inner result after fusion.
+  MRI->markUsesInDebugValueAsUndef(M->Inner->getOperand(0).getReg());
   M->Inner->eraseFromParent();
   MI.eraseFromParent();
   return true;
