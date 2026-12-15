@@ -133,7 +133,7 @@ cir::RecordType getFlattenedCoercedType(const ArgClassification &ac,
     recTy = getUnionFlattenType(unionTy, dl);
   else if (auto structTy = dyn_cast_if_present<cir::StructType>(recTy))
     recTy = getStructFlattenType(structTy);
-  if (!recTy || !recTy.isStruct() || recTy.getMembers().empty())
+  if (!recTy || recTy.getMembers().empty())
     return {};
   return recTy;
 }
@@ -181,9 +181,7 @@ mlir::LogicalResult buildNewArgTypes(
       // Flatten the struct into one wire argument per field.  The
       // reassembly in the callee body and the decomposition at the call
       // site are handled by insertArgCoercion and rewriteCallSite.
-      auto recTy = cast<cir::RecordType>(origTy);
-      assert(recTy.isStruct() &&
-             "Expand classification requires a struct type, not a union");
+      auto recTy = cast<cir::StructType>(origTy);
       assert(!recTy.getMembers().empty() &&
              "Expand classification requires at least one struct field");
       llvm::append_range(newArgTypes, recTy.getMembers());
@@ -330,7 +328,7 @@ mlir::ArrayAttr updateArgAttrs(mlir::MLIRContext *ctx, mlir::ModuleOp module,
     } else if (ac.kind == ArgKind::Expand) {
       // An expanded record has no attributes classic CodeGen would copy to its
       // fields, so each field gets an empty dict.
-      auto recTy = cast<cir::RecordType>(origArgTypes[oldIdx]);
+      auto recTy = cast<cir::StructType>(origArgTypes[oldIdx]);
       newArgAttrs.append(recTy.getNumElements(), builder.getDictionaryAttr({}));
     } else if (ac.kind == ArgKind::Extend) {
       // An extended value has no undefined bits.  This covers a transparent
@@ -1281,9 +1279,7 @@ insertArgCoercion(mlir::FunctionOpInterface funcOp,
       // Replace it with N scalar args (one per field) and store each field
       // directly into the parameter's own alloca.
       mlir::BlockArgument origArg = entry.getArgument(blockArgIdx);
-      auto recTy = cast<cir::RecordType>(origArg.getType());
-      assert(recTy.isStruct() &&
-             "Expand classification requires a struct type, not a union");
+      auto recTy = cast<cir::StructType>(origArg.getType());
       unsigned numFields = recTy.getNumElements();
       assert(numFields > 0 &&
              "Expand classification requires at least one struct field");
@@ -2135,7 +2131,7 @@ mlir::LogicalResult CIRABIRewriteContext::rewriteFunctionDefinition(
         if (cir::RecordType flatTy = getFlattenedCoercedType(ac, dl))
           blockArgIdx += flatTy.getNumElements();
         else if (ac.kind == ArgKind::Expand)
-          blockArgIdx += cast<cir::RecordType>(oldArgTypes[i]).getNumElements();
+          blockArgIdx += cast<cir::StructType>(oldArgTypes[i]).getNumElements();
         else
           ++blockArgIdx;
       }
@@ -2357,9 +2353,7 @@ CIRABIRewriteContext::rewriteCallSite(mlir::Operation *callOp,
     } else if (ac.kind == ArgKind::Expand) {
       // Decompose the struct value into its constituent scalar fields and
       // pass each as a separate argument.
-      auto recTy = cast<cir::RecordType>(arg.getType());
-      assert(recTy.isStruct() &&
-             "Expand classification requires a struct type, not a union");
+      auto recTy = cast<cir::StructType>(arg.getType());
       emitStructFieldArgs(builder, call.getLoc(), arg, recTy, newArgs,
                           deadRecordLoads);
     } else if ((ac.kind == ArgKind::Direct && ac.coercedType &&

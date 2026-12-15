@@ -65,13 +65,16 @@ static CIRGenCXXABI *createCXXABI(CIRGenModule &cgm) {
   case TargetCXXABI::GenericAArch64:
   case TargetCXXABI::AppleARM64:
   case TargetCXXABI::GenericARM:
+  case TargetCXXABI::iOS:
+  case TargetCXXABI::WatchOS:
   case TargetCXXABI::Fuchsia:
+    // CreateCIRGenItaniumCXXABI switches also based on the CXXABIKind to get
+    // the correct ABI type, which will be a sub-class of CIRGenCXXABI (or more
+    // correctly, CIRGenItaniuMCXXABI).
     return CreateCIRGenItaniumCXXABI(cgm);
   case TargetCXXABI::Microsoft:
     return CreateCIRGenMicrosoftCXXABI(cgm);
 
-  case TargetCXXABI::iOS:
-  case TargetCXXABI::WatchOS:
   case TargetCXXABI::GenericMIPS:
   case TargetCXXABI::WebAssembly:
   case TargetCXXABI::XL:
@@ -4324,6 +4327,24 @@ void CIRGenModule::release() {
     getModule()->setAttr(
         cir::CIRDialect::getModuleFramePointerAttrName(),
         cir::FramePointerKindAttr::get(&getMLIRContext(), *kind));
+
+  // Lowered to the "Code Model" and "Large Data Threshold" module flags, which
+  // classic codegen sets with setCodeModel and setLargeDataThreshold.
+  if (std::optional<cir::CodeModel> codeModel =
+          cir::symbolizeCodeModel(getCodeGenOpts().CodeModel)) {
+    getModule()->setAttr(
+        cir::CIRDialect::getCodeModelAttrName(),
+        cir::CodeModelAttr::get(&getMLIRContext(), *codeModel));
+
+    if ((*codeModel == cir::CodeModel::Medium ||
+         *codeModel == cir::CodeModel::Large) &&
+        astContext.getTargetInfo().getTriple().getArch() ==
+            llvm::Triple::x86_64) {
+      getModule()->setAttr(
+          cir::CIRDialect::getLargeDataThresholdAttrName(),
+          builder.getI64IntegerAttr(getCodeGenOpts().LargeDataThreshold));
+    }
+  }
 
   if (!recordLayoutEntries.empty())
     getModule()->setAttr(

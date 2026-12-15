@@ -1894,8 +1894,8 @@ define <2 x i64> @clmul_v2i64_vx(<2 x i64> %a, i64 %b) nounwind {
 ; RV32-LABEL: clmul_v2i64_vx:
 ; RV32:       # %bb.0:
 ; RV32-NEXT:    addi sp, sp, -16
-; RV32-NEXT:    sw a1, 12(sp)
 ; RV32-NEXT:    sw a0, 8(sp)
+; RV32-NEXT:    sw a1, 12(sp)
 ; RV32-NEXT:    addi a0, sp, 8
 ; RV32-NEXT:    lui a1, 69905
 ; RV32-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
@@ -2034,8 +2034,8 @@ define <2 x i64> @clmul_v2i64_vx(<2 x i64> %a, i64 %b) nounwind {
 ; RV32ZVBC-LABEL: clmul_v2i64_vx:
 ; RV32ZVBC:       # %bb.0:
 ; RV32ZVBC-NEXT:    addi sp, sp, -16
-; RV32ZVBC-NEXT:    sw a1, 12(sp)
 ; RV32ZVBC-NEXT:    sw a0, 8(sp)
+; RV32ZVBC-NEXT:    sw a1, 12(sp)
 ; RV32ZVBC-NEXT:    addi a0, sp, 8
 ; RV32ZVBC-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
 ; RV32ZVBC-NEXT:    vlse64.v v9, (a0), zero
@@ -2052,8 +2052,8 @@ define <2 x i64> @clmul_v2i64_vx(<2 x i64> %a, i64 %b) nounwind {
 ; RV32ZVBC32E-LABEL: clmul_v2i64_vx:
 ; RV32ZVBC32E:       # %bb.0:
 ; RV32ZVBC32E-NEXT:    addi sp, sp, -16
-; RV32ZVBC32E-NEXT:    sw a1, 12(sp)
 ; RV32ZVBC32E-NEXT:    sw a0, 8(sp)
+; RV32ZVBC32E-NEXT:    sw a1, 12(sp)
 ; RV32ZVBC32E-NEXT:    addi a0, sp, 8
 ; RV32ZVBC32E-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
 ; RV32ZVBC32E-NEXT:    vlse64.v v9, (a0), zero

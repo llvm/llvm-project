@@ -25,6 +25,7 @@ define amdgpu_gs i32 @vgpr16_copyto_sgpr() {
 ; CHECK-NEXT:    s_mov_b32 s0, 2
 ; CHECK-NEXT:    s_branch .LBB0_3
 ; CHECK-NEXT:  .LBB0_3:
+; CHECK-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; CHECK-NEXT:    ; return to shader part epilog
 entry:
   %ptr = load <4 x float>, ptr addrspace(3) @lds, align 4

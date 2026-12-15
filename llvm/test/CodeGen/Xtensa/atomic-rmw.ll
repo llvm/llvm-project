@@ -6005,17 +6005,17 @@ define i16 @atomicrmw_max_i16_monotonic(ptr %a, i16 %b) nounwind {
 ; XTENSA-NEXT:    callx8 a8
 ; XTENSA-NEXT:    slli a8, a3, 16
 ; XTENSA-NEXT:    srai a6, a8, 16
-; XTENSA-NEXT:    l32r a5, .LCPI90_2
+; XTENSA-NEXT:    l32r a5, .LCPI90_1
+; XTENSA-NEXT:    l32r a4, .LCPI90_2
 ; XTENSA-NEXT:    j .LBB90_2
 ; XTENSA-NEXT:  .LBB90_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB90_2 Depth=1
-; XTENSA-NEXT:    l32r a9, .LCPI90_1
-; XTENSA-NEXT:    and a12, a8, a9
+; XTENSA-NEXT:    and a12, a8, a5
 ; XTENSA-NEXT:    addi a11, a1, 12
 ; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    or a13, a7, a7
 ; XTENSA-NEXT:    or a14, a7, a7
-; XTENSA-NEXT:    callx8 a5
+; XTENSA-NEXT:    callx8 a4
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB90_4
@@ -6042,51 +6042,50 @@ define i16 @atomicrmw_max_i16_monotonic(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI90_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
-; XTENSA-ATOMIC-NEXT:    l32i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    slli a11, a3, 16
-; XTENSA-ATOMIC-NEXT:    srai a11, a11, 16
-; XTENSA-ATOMIC-NEXT:    movi a12, 0
-; XTENSA-ATOMIC-NEXT:    movi a13, 1
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    slli a12, a3, 16
+; XTENSA-ATOMIC-NEXT:    srai a12, a12, 16
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB90_2
 ; XTENSA-ATOMIC-NEXT:  .LBB90_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB90_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a15
-; XTENSA-ATOMIC-NEXT:    beqi a7, 1, .LBB90_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB90_6
 ; XTENSA-ATOMIC-NEXT:  .LBB90_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a14
-; XTENSA-ATOMIC-NEXT:    slli a15, a7, 16
-; XTENSA-ATOMIC-NEXT:    srai a6, a15, 16
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    bge a11, a6, .LBB90_4
+; XTENSA-ATOMIC-NEXT:    srl a7, a15
+; XTENSA-ATOMIC-NEXT:    slli a6, a7, 16
+; XTENSA-ATOMIC-NEXT:    srai a5, a6, 16
+; XTENSA-ATOMIC-NEXT:    or a6, a3, a3
+; XTENSA-ATOMIC-NEXT:    bge a12, a5, .LBB90_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB90_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a6, a7, a7
 ; XTENSA-ATOMIC-NEXT:  .LBB90_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB90_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a7, .LCPI90_0
-; XTENSA-ATOMIC-NEXT:    and a15, a15, a7
+; XTENSA-ATOMIC-NEXT:    and a7, a6, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a15, a15
-; XTENSA-ATOMIC-NEXT:    and a7, a14, a9
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a15
-; XTENSA-ATOMIC-NEXT:    wsr a14, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a15, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a7, a13, a13
-; XTENSA-ATOMIC-NEXT:    beq a15, a14, .LBB90_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB90_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB90_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a7, a12, a12
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB90_1
 ; XTENSA-ATOMIC-NEXT:  .LBB90_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a15
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw max ptr %a, i16 %b monotonic
   ret i16 %res
@@ -6102,18 +6101,18 @@ define i16 @atomicrmw_max_i16_acquire(ptr %a, i16 %b) nounwind {
 ; XTENSA-NEXT:    callx8 a8
 ; XTENSA-NEXT:    slli a8, a3, 16
 ; XTENSA-NEXT:    srai a6, a8, 16
+; XTENSA-NEXT:    l32r a5, .LCPI91_1
 ; XTENSA-NEXT:    movi a7, 2
-; XTENSA-NEXT:    l32r a5, .LCPI91_2
+; XTENSA-NEXT:    l32r a4, .LCPI91_2
 ; XTENSA-NEXT:    j .LBB91_2
 ; XTENSA-NEXT:  .LBB91_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB91_2 Depth=1
-; XTENSA-NEXT:    l32r a9, .LCPI91_1
-; XTENSA-NEXT:    and a12, a8, a9
+; XTENSA-NEXT:    and a12, a8, a5
 ; XTENSA-NEXT:    addi a11, a1, 12
 ; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    or a13, a7, a7
 ; XTENSA-NEXT:    or a14, a7, a7
-; XTENSA-NEXT:    callx8 a5
+; XTENSA-NEXT:    callx8 a4
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB91_4
@@ -6140,51 +6139,50 @@ define i16 @atomicrmw_max_i16_acquire(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI91_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
-; XTENSA-ATOMIC-NEXT:    l32i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    slli a11, a3, 16
-; XTENSA-ATOMIC-NEXT:    srai a11, a11, 16
-; XTENSA-ATOMIC-NEXT:    movi a12, 0
-; XTENSA-ATOMIC-NEXT:    movi a13, 1
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    slli a12, a3, 16
+; XTENSA-ATOMIC-NEXT:    srai a12, a12, 16
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB91_2
 ; XTENSA-ATOMIC-NEXT:  .LBB91_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB91_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a15
-; XTENSA-ATOMIC-NEXT:    beqi a7, 1, .LBB91_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB91_6
 ; XTENSA-ATOMIC-NEXT:  .LBB91_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a14
-; XTENSA-ATOMIC-NEXT:    slli a15, a7, 16
-; XTENSA-ATOMIC-NEXT:    srai a6, a15, 16
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    bge a11, a6, .LBB91_4
+; XTENSA-ATOMIC-NEXT:    srl a7, a15
+; XTENSA-ATOMIC-NEXT:    slli a6, a7, 16
+; XTENSA-ATOMIC-NEXT:    srai a5, a6, 16
+; XTENSA-ATOMIC-NEXT:    or a6, a3, a3
+; XTENSA-ATOMIC-NEXT:    bge a12, a5, .LBB91_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB91_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a6, a7, a7
 ; XTENSA-ATOMIC-NEXT:  .LBB91_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB91_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a7, .LCPI91_0
-; XTENSA-ATOMIC-NEXT:    and a15, a15, a7
+; XTENSA-ATOMIC-NEXT:    and a7, a6, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a15, a15
-; XTENSA-ATOMIC-NEXT:    and a7, a14, a9
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a15
-; XTENSA-ATOMIC-NEXT:    wsr a14, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a15, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a7, a13, a13
-; XTENSA-ATOMIC-NEXT:    beq a15, a14, .LBB91_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB91_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB91_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a7, a12, a12
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB91_1
 ; XTENSA-ATOMIC-NEXT:  .LBB91_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a15
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    memw
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw max ptr %a, i16 %b acquire
@@ -6195,25 +6193,27 @@ define i16 @atomicrmw_max_i16_release(ptr %a, i16 %b) nounwind {
 ; XTENSA-LABEL: atomicrmw_max_i16_release:
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    entry a1, 48
+; XTENSA-NEXT:    or a6, a3, a3
+; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    movi a7, 0
 ; XTENSA-NEXT:    l32r a8, .LCPI92_0
-; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    s32i a10, a1, 8 # 4-byte Folded Spill
 ; XTENSA-NEXT:    or a11, a7, a7
 ; XTENSA-NEXT:    callx8 a8
-; XTENSA-NEXT:    slli a8, a3, 16
+; XTENSA-NEXT:    slli a8, a6, 16
 ; XTENSA-NEXT:    srai a5, a8, 16
+; XTENSA-NEXT:    l32r a4, .LCPI92_1
 ; XTENSA-NEXT:    movi a6, 3
-; XTENSA-NEXT:    l32r a4, .LCPI92_2
+; XTENSA-NEXT:    l32r a2, .LCPI92_2
 ; XTENSA-NEXT:    j .LBB92_2
 ; XTENSA-NEXT:  .LBB92_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB92_2 Depth=1
-; XTENSA-NEXT:    l32r a9, .LCPI92_1
-; XTENSA-NEXT:    and a12, a8, a9
+; XTENSA-NEXT:    and a12, a8, a4
 ; XTENSA-NEXT:    addi a11, a1, 12
-; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    l32i a10, a1, 8 # 4-byte Folded Reload
 ; XTENSA-NEXT:    or a13, a6, a6
 ; XTENSA-NEXT:    or a14, a7, a7
-; XTENSA-NEXT:    callx8 a4
+; XTENSA-NEXT:    callx8 a2
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB92_4
@@ -6240,52 +6240,51 @@ define i16 @atomicrmw_max_i16_release(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI92_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
 ; XTENSA-ATOMIC-NEXT:    memw
-; XTENSA-ATOMIC-NEXT:    l32i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    slli a11, a3, 16
-; XTENSA-ATOMIC-NEXT:    srai a11, a11, 16
-; XTENSA-ATOMIC-NEXT:    movi a12, 0
-; XTENSA-ATOMIC-NEXT:    movi a13, 1
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    slli a12, a3, 16
+; XTENSA-ATOMIC-NEXT:    srai a12, a12, 16
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB92_2
 ; XTENSA-ATOMIC-NEXT:  .LBB92_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB92_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a15
-; XTENSA-ATOMIC-NEXT:    beqi a7, 1, .LBB92_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB92_6
 ; XTENSA-ATOMIC-NEXT:  .LBB92_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a14
-; XTENSA-ATOMIC-NEXT:    slli a15, a7, 16
-; XTENSA-ATOMIC-NEXT:    srai a6, a15, 16
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    bge a11, a6, .LBB92_4
+; XTENSA-ATOMIC-NEXT:    srl a7, a15
+; XTENSA-ATOMIC-NEXT:    slli a6, a7, 16
+; XTENSA-ATOMIC-NEXT:    srai a5, a6, 16
+; XTENSA-ATOMIC-NEXT:    or a6, a3, a3
+; XTENSA-ATOMIC-NEXT:    bge a12, a5, .LBB92_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB92_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a6, a7, a7
 ; XTENSA-ATOMIC-NEXT:  .LBB92_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB92_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a7, .LCPI92_0
-; XTENSA-ATOMIC-NEXT:    and a15, a15, a7
+; XTENSA-ATOMIC-NEXT:    and a7, a6, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a15, a15
-; XTENSA-ATOMIC-NEXT:    and a7, a14, a9
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a15
-; XTENSA-ATOMIC-NEXT:    wsr a14, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a15, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a7, a13, a13
-; XTENSA-ATOMIC-NEXT:    beq a15, a14, .LBB92_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB92_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB92_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a7, a12, a12
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB92_1
 ; XTENSA-ATOMIC-NEXT:  .LBB92_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a15
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw max ptr %a, i16 %b release
   ret i16 %res
@@ -6295,25 +6294,27 @@ define i16 @atomicrmw_max_i16_acq_rel(ptr %a, i16 %b) nounwind {
 ; XTENSA-LABEL: atomicrmw_max_i16_acq_rel:
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    entry a1, 48
+; XTENSA-NEXT:    or a7, a3, a3
+; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    movi a11, 0
 ; XTENSA-NEXT:    l32r a8, .LCPI93_0
-; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    s32i a10, a1, 8 # 4-byte Folded Spill
 ; XTENSA-NEXT:    callx8 a8
-; XTENSA-NEXT:    slli a8, a3, 16
+; XTENSA-NEXT:    slli a8, a7, 16
 ; XTENSA-NEXT:    srai a5, a8, 16
+; XTENSA-NEXT:    l32r a4, .LCPI93_1
 ; XTENSA-NEXT:    movi a7, 4
 ; XTENSA-NEXT:    movi a6, 2
-; XTENSA-NEXT:    l32r a4, .LCPI93_2
+; XTENSA-NEXT:    l32r a2, .LCPI93_2
 ; XTENSA-NEXT:    j .LBB93_2
 ; XTENSA-NEXT:  .LBB93_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB93_2 Depth=1
-; XTENSA-NEXT:    l32r a9, .LCPI93_1
-; XTENSA-NEXT:    and a12, a8, a9
+; XTENSA-NEXT:    and a12, a8, a4
 ; XTENSA-NEXT:    addi a11, a1, 12
-; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    l32i a10, a1, 8 # 4-byte Folded Reload
 ; XTENSA-NEXT:    or a13, a7, a7
 ; XTENSA-NEXT:    or a14, a6, a6
-; XTENSA-NEXT:    callx8 a4
+; XTENSA-NEXT:    callx8 a2
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB93_4
@@ -6340,52 +6341,51 @@ define i16 @atomicrmw_max_i16_acq_rel(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI93_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
 ; XTENSA-ATOMIC-NEXT:    memw
-; XTENSA-ATOMIC-NEXT:    l32i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    slli a11, a3, 16
-; XTENSA-ATOMIC-NEXT:    srai a11, a11, 16
-; XTENSA-ATOMIC-NEXT:    movi a12, 0
-; XTENSA-ATOMIC-NEXT:    movi a13, 1
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    slli a12, a3, 16
+; XTENSA-ATOMIC-NEXT:    srai a12, a12, 16
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB93_2
 ; XTENSA-ATOMIC-NEXT:  .LBB93_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB93_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a15
-; XTENSA-ATOMIC-NEXT:    beqi a7, 1, .LBB93_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB93_6
 ; XTENSA-ATOMIC-NEXT:  .LBB93_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a14
-; XTENSA-ATOMIC-NEXT:    slli a15, a7, 16
-; XTENSA-ATOMIC-NEXT:    srai a6, a15, 16
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    bge a11, a6, .LBB93_4
+; XTENSA-ATOMIC-NEXT:    srl a7, a15
+; XTENSA-ATOMIC-NEXT:    slli a6, a7, 16
+; XTENSA-ATOMIC-NEXT:    srai a5, a6, 16
+; XTENSA-ATOMIC-NEXT:    or a6, a3, a3
+; XTENSA-ATOMIC-NEXT:    bge a12, a5, .LBB93_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB93_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a6, a7, a7
 ; XTENSA-ATOMIC-NEXT:  .LBB93_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB93_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a7, .LCPI93_0
-; XTENSA-ATOMIC-NEXT:    and a15, a15, a7
+; XTENSA-ATOMIC-NEXT:    and a7, a6, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a15, a15
-; XTENSA-ATOMIC-NEXT:    and a7, a14, a9
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a15
-; XTENSA-ATOMIC-NEXT:    wsr a14, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a15, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a7, a13, a13
-; XTENSA-ATOMIC-NEXT:    beq a15, a14, .LBB93_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB93_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB93_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a7, a12, a12
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB93_1
 ; XTENSA-ATOMIC-NEXT:  .LBB93_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a15
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    memw
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw max ptr %a, i16 %b acq_rel
@@ -6402,18 +6402,18 @@ define i16 @atomicrmw_max_i16_seq_cst(ptr %a, i16 %b) nounwind {
 ; XTENSA-NEXT:    callx8 a8
 ; XTENSA-NEXT:    slli a8, a3, 16
 ; XTENSA-NEXT:    srai a6, a8, 16
+; XTENSA-NEXT:    l32r a5, .LCPI94_1
 ; XTENSA-NEXT:    movi a7, 5
-; XTENSA-NEXT:    l32r a5, .LCPI94_2
+; XTENSA-NEXT:    l32r a4, .LCPI94_2
 ; XTENSA-NEXT:    j .LBB94_2
 ; XTENSA-NEXT:  .LBB94_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB94_2 Depth=1
-; XTENSA-NEXT:    l32r a9, .LCPI94_1
-; XTENSA-NEXT:    and a12, a8, a9
+; XTENSA-NEXT:    and a12, a8, a5
 ; XTENSA-NEXT:    addi a11, a1, 12
 ; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    or a13, a7, a7
 ; XTENSA-NEXT:    or a14, a7, a7
-; XTENSA-NEXT:    callx8 a5
+; XTENSA-NEXT:    callx8 a4
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB94_4
@@ -6440,52 +6440,51 @@ define i16 @atomicrmw_max_i16_seq_cst(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI94_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
 ; XTENSA-ATOMIC-NEXT:    memw
-; XTENSA-ATOMIC-NEXT:    l32i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    slli a11, a3, 16
-; XTENSA-ATOMIC-NEXT:    srai a11, a11, 16
-; XTENSA-ATOMIC-NEXT:    movi a12, 0
-; XTENSA-ATOMIC-NEXT:    movi a13, 1
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    slli a12, a3, 16
+; XTENSA-ATOMIC-NEXT:    srai a12, a12, 16
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB94_2
 ; XTENSA-ATOMIC-NEXT:  .LBB94_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB94_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a15
-; XTENSA-ATOMIC-NEXT:    beqi a7, 1, .LBB94_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB94_6
 ; XTENSA-ATOMIC-NEXT:  .LBB94_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a14
-; XTENSA-ATOMIC-NEXT:    slli a15, a7, 16
-; XTENSA-ATOMIC-NEXT:    srai a6, a15, 16
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    bge a11, a6, .LBB94_4
+; XTENSA-ATOMIC-NEXT:    srl a7, a15
+; XTENSA-ATOMIC-NEXT:    slli a6, a7, 16
+; XTENSA-ATOMIC-NEXT:    srai a5, a6, 16
+; XTENSA-ATOMIC-NEXT:    or a6, a3, a3
+; XTENSA-ATOMIC-NEXT:    bge a12, a5, .LBB94_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB94_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a6, a7, a7
 ; XTENSA-ATOMIC-NEXT:  .LBB94_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB94_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a7, .LCPI94_0
-; XTENSA-ATOMIC-NEXT:    and a15, a15, a7
+; XTENSA-ATOMIC-NEXT:    and a7, a6, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a15, a15
-; XTENSA-ATOMIC-NEXT:    and a7, a14, a9
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a15
-; XTENSA-ATOMIC-NEXT:    wsr a14, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a15, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a7, a13, a13
-; XTENSA-ATOMIC-NEXT:    beq a15, a14, .LBB94_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB94_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB94_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a7, a12, a12
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB94_1
 ; XTENSA-ATOMIC-NEXT:  .LBB94_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a15
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    memw
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw max ptr %a, i16 %b seq_cst
@@ -6503,17 +6502,17 @@ define i16 @atomicrmw_min_i16_monotonic(ptr %a, i16 %b) nounwind {
 ; XTENSA-NEXT:    callx8 a8
 ; XTENSA-NEXT:    slli a8, a3, 16
 ; XTENSA-NEXT:    srai a6, a8, 16
-; XTENSA-NEXT:    l32r a5, .LCPI95_2
+; XTENSA-NEXT:    l32r a5, .LCPI95_1
+; XTENSA-NEXT:    l32r a4, .LCPI95_2
 ; XTENSA-NEXT:    j .LBB95_2
 ; XTENSA-NEXT:  .LBB95_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB95_2 Depth=1
-; XTENSA-NEXT:    l32r a9, .LCPI95_1
-; XTENSA-NEXT:    and a12, a8, a9
+; XTENSA-NEXT:    and a12, a8, a5
 ; XTENSA-NEXT:    addi a11, a1, 12
 ; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    or a13, a7, a7
 ; XTENSA-NEXT:    or a14, a7, a7
-; XTENSA-NEXT:    callx8 a5
+; XTENSA-NEXT:    callx8 a4
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB95_4
@@ -6540,51 +6539,50 @@ define i16 @atomicrmw_min_i16_monotonic(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI95_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
-; XTENSA-ATOMIC-NEXT:    l32i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    slli a11, a3, 16
-; XTENSA-ATOMIC-NEXT:    srai a11, a11, 16
-; XTENSA-ATOMIC-NEXT:    movi a12, 0
-; XTENSA-ATOMIC-NEXT:    movi a13, 1
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    slli a12, a3, 16
+; XTENSA-ATOMIC-NEXT:    srai a12, a12, 16
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB95_2
 ; XTENSA-ATOMIC-NEXT:  .LBB95_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB95_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a15
-; XTENSA-ATOMIC-NEXT:    beqi a7, 1, .LBB95_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB95_6
 ; XTENSA-ATOMIC-NEXT:  .LBB95_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a14
-; XTENSA-ATOMIC-NEXT:    slli a15, a7, 16
-; XTENSA-ATOMIC-NEXT:    srai a6, a15, 16
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    blt a11, a6, .LBB95_4
+; XTENSA-ATOMIC-NEXT:    srl a7, a15
+; XTENSA-ATOMIC-NEXT:    slli a6, a7, 16
+; XTENSA-ATOMIC-NEXT:    srai a5, a6, 16
+; XTENSA-ATOMIC-NEXT:    or a6, a3, a3
+; XTENSA-ATOMIC-NEXT:    blt a12, a5, .LBB95_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB95_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a6, a7, a7
 ; XTENSA-ATOMIC-NEXT:  .LBB95_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB95_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a7, .LCPI95_0
-; XTENSA-ATOMIC-NEXT:    and a15, a15, a7
+; XTENSA-ATOMIC-NEXT:    and a7, a6, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a15, a15
-; XTENSA-ATOMIC-NEXT:    and a7, a14, a9
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a15
-; XTENSA-ATOMIC-NEXT:    wsr a14, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a15, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a7, a13, a13
-; XTENSA-ATOMIC-NEXT:    beq a15, a14, .LBB95_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB95_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB95_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a7, a12, a12
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB95_1
 ; XTENSA-ATOMIC-NEXT:  .LBB95_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a15
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw min ptr %a, i16 %b monotonic
   ret i16 %res
@@ -6600,18 +6598,18 @@ define i16 @atomicrmw_min_i16_acquire(ptr %a, i16 %b) nounwind {
 ; XTENSA-NEXT:    callx8 a8
 ; XTENSA-NEXT:    slli a8, a3, 16
 ; XTENSA-NEXT:    srai a6, a8, 16
+; XTENSA-NEXT:    l32r a5, .LCPI96_1
 ; XTENSA-NEXT:    movi a7, 2
-; XTENSA-NEXT:    l32r a5, .LCPI96_2
+; XTENSA-NEXT:    l32r a4, .LCPI96_2
 ; XTENSA-NEXT:    j .LBB96_2
 ; XTENSA-NEXT:  .LBB96_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB96_2 Depth=1
-; XTENSA-NEXT:    l32r a9, .LCPI96_1
-; XTENSA-NEXT:    and a12, a8, a9
+; XTENSA-NEXT:    and a12, a8, a5
 ; XTENSA-NEXT:    addi a11, a1, 12
 ; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    or a13, a7, a7
 ; XTENSA-NEXT:    or a14, a7, a7
-; XTENSA-NEXT:    callx8 a5
+; XTENSA-NEXT:    callx8 a4
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB96_4
@@ -6638,51 +6636,50 @@ define i16 @atomicrmw_min_i16_acquire(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI96_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
-; XTENSA-ATOMIC-NEXT:    l32i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    slli a11, a3, 16
-; XTENSA-ATOMIC-NEXT:    srai a11, a11, 16
-; XTENSA-ATOMIC-NEXT:    movi a12, 0
-; XTENSA-ATOMIC-NEXT:    movi a13, 1
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    slli a12, a3, 16
+; XTENSA-ATOMIC-NEXT:    srai a12, a12, 16
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB96_2
 ; XTENSA-ATOMIC-NEXT:  .LBB96_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB96_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a15
-; XTENSA-ATOMIC-NEXT:    beqi a7, 1, .LBB96_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB96_6
 ; XTENSA-ATOMIC-NEXT:  .LBB96_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a14
-; XTENSA-ATOMIC-NEXT:    slli a15, a7, 16
-; XTENSA-ATOMIC-NEXT:    srai a6, a15, 16
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    blt a11, a6, .LBB96_4
+; XTENSA-ATOMIC-NEXT:    srl a7, a15
+; XTENSA-ATOMIC-NEXT:    slli a6, a7, 16
+; XTENSA-ATOMIC-NEXT:    srai a5, a6, 16
+; XTENSA-ATOMIC-NEXT:    or a6, a3, a3
+; XTENSA-ATOMIC-NEXT:    blt a12, a5, .LBB96_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB96_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a6, a7, a7
 ; XTENSA-ATOMIC-NEXT:  .LBB96_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB96_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a7, .LCPI96_0
-; XTENSA-ATOMIC-NEXT:    and a15, a15, a7
+; XTENSA-ATOMIC-NEXT:    and a7, a6, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a15, a15
-; XTENSA-ATOMIC-NEXT:    and a7, a14, a9
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a15
-; XTENSA-ATOMIC-NEXT:    wsr a14, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a15, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a7, a13, a13
-; XTENSA-ATOMIC-NEXT:    beq a15, a14, .LBB96_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB96_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB96_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a7, a12, a12
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB96_1
 ; XTENSA-ATOMIC-NEXT:  .LBB96_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a15
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    memw
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw min ptr %a, i16 %b acquire
@@ -6693,25 +6690,27 @@ define i16 @atomicrmw_min_i16_release(ptr %a, i16 %b) nounwind {
 ; XTENSA-LABEL: atomicrmw_min_i16_release:
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    entry a1, 48
+; XTENSA-NEXT:    or a6, a3, a3
+; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    movi a7, 0
 ; XTENSA-NEXT:    l32r a8, .LCPI97_0
-; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    s32i a10, a1, 8 # 4-byte Folded Spill
 ; XTENSA-NEXT:    or a11, a7, a7
 ; XTENSA-NEXT:    callx8 a8
-; XTENSA-NEXT:    slli a8, a3, 16
+; XTENSA-NEXT:    slli a8, a6, 16
 ; XTENSA-NEXT:    srai a5, a8, 16
+; XTENSA-NEXT:    l32r a4, .LCPI97_1
 ; XTENSA-NEXT:    movi a6, 3
-; XTENSA-NEXT:    l32r a4, .LCPI97_2
+; XTENSA-NEXT:    l32r a2, .LCPI97_2
 ; XTENSA-NEXT:    j .LBB97_2
 ; XTENSA-NEXT:  .LBB97_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB97_2 Depth=1
-; XTENSA-NEXT:    l32r a9, .LCPI97_1
-; XTENSA-NEXT:    and a12, a8, a9
+; XTENSA-NEXT:    and a12, a8, a4
 ; XTENSA-NEXT:    addi a11, a1, 12
-; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    l32i a10, a1, 8 # 4-byte Folded Reload
 ; XTENSA-NEXT:    or a13, a6, a6
 ; XTENSA-NEXT:    or a14, a7, a7
-; XTENSA-NEXT:    callx8 a4
+; XTENSA-NEXT:    callx8 a2
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB97_4
@@ -6738,52 +6737,51 @@ define i16 @atomicrmw_min_i16_release(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI97_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
 ; XTENSA-ATOMIC-NEXT:    memw
-; XTENSA-ATOMIC-NEXT:    l32i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    slli a11, a3, 16
-; XTENSA-ATOMIC-NEXT:    srai a11, a11, 16
-; XTENSA-ATOMIC-NEXT:    movi a12, 0
-; XTENSA-ATOMIC-NEXT:    movi a13, 1
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    slli a12, a3, 16
+; XTENSA-ATOMIC-NEXT:    srai a12, a12, 16
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB97_2
 ; XTENSA-ATOMIC-NEXT:  .LBB97_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB97_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a15
-; XTENSA-ATOMIC-NEXT:    beqi a7, 1, .LBB97_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB97_6
 ; XTENSA-ATOMIC-NEXT:  .LBB97_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a14
-; XTENSA-ATOMIC-NEXT:    slli a15, a7, 16
-; XTENSA-ATOMIC-NEXT:    srai a6, a15, 16
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    blt a11, a6, .LBB97_4
+; XTENSA-ATOMIC-NEXT:    srl a7, a15
+; XTENSA-ATOMIC-NEXT:    slli a6, a7, 16
+; XTENSA-ATOMIC-NEXT:    srai a5, a6, 16
+; XTENSA-ATOMIC-NEXT:    or a6, a3, a3
+; XTENSA-ATOMIC-NEXT:    blt a12, a5, .LBB97_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB97_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a6, a7, a7
 ; XTENSA-ATOMIC-NEXT:  .LBB97_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB97_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a7, .LCPI97_0
-; XTENSA-ATOMIC-NEXT:    and a15, a15, a7
+; XTENSA-ATOMIC-NEXT:    and a7, a6, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a15, a15
-; XTENSA-ATOMIC-NEXT:    and a7, a14, a9
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a15
-; XTENSA-ATOMIC-NEXT:    wsr a14, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a15, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a7, a13, a13
-; XTENSA-ATOMIC-NEXT:    beq a15, a14, .LBB97_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB97_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB97_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a7, a12, a12
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB97_1
 ; XTENSA-ATOMIC-NEXT:  .LBB97_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a15
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw min ptr %a, i16 %b release
   ret i16 %res
@@ -6793,25 +6791,27 @@ define i16 @atomicrmw_min_i16_acq_rel(ptr %a, i16 %b) nounwind {
 ; XTENSA-LABEL: atomicrmw_min_i16_acq_rel:
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    entry a1, 48
+; XTENSA-NEXT:    or a7, a3, a3
+; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    movi a11, 0
 ; XTENSA-NEXT:    l32r a8, .LCPI98_0
-; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    s32i a10, a1, 8 # 4-byte Folded Spill
 ; XTENSA-NEXT:    callx8 a8
-; XTENSA-NEXT:    slli a8, a3, 16
+; XTENSA-NEXT:    slli a8, a7, 16
 ; XTENSA-NEXT:    srai a5, a8, 16
+; XTENSA-NEXT:    l32r a4, .LCPI98_1
 ; XTENSA-NEXT:    movi a7, 4
 ; XTENSA-NEXT:    movi a6, 2
-; XTENSA-NEXT:    l32r a4, .LCPI98_2
+; XTENSA-NEXT:    l32r a2, .LCPI98_2
 ; XTENSA-NEXT:    j .LBB98_2
 ; XTENSA-NEXT:  .LBB98_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB98_2 Depth=1
-; XTENSA-NEXT:    l32r a9, .LCPI98_1
-; XTENSA-NEXT:    and a12, a8, a9
+; XTENSA-NEXT:    and a12, a8, a4
 ; XTENSA-NEXT:    addi a11, a1, 12
-; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    l32i a10, a1, 8 # 4-byte Folded Reload
 ; XTENSA-NEXT:    or a13, a7, a7
 ; XTENSA-NEXT:    or a14, a6, a6
-; XTENSA-NEXT:    callx8 a4
+; XTENSA-NEXT:    callx8 a2
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB98_4
@@ -6838,52 +6838,51 @@ define i16 @atomicrmw_min_i16_acq_rel(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI98_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
 ; XTENSA-ATOMIC-NEXT:    memw
-; XTENSA-ATOMIC-NEXT:    l32i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    slli a11, a3, 16
-; XTENSA-ATOMIC-NEXT:    srai a11, a11, 16
-; XTENSA-ATOMIC-NEXT:    movi a12, 0
-; XTENSA-ATOMIC-NEXT:    movi a13, 1
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    slli a12, a3, 16
+; XTENSA-ATOMIC-NEXT:    srai a12, a12, 16
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB98_2
 ; XTENSA-ATOMIC-NEXT:  .LBB98_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB98_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a15
-; XTENSA-ATOMIC-NEXT:    beqi a7, 1, .LBB98_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB98_6
 ; XTENSA-ATOMIC-NEXT:  .LBB98_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a14
-; XTENSA-ATOMIC-NEXT:    slli a15, a7, 16
-; XTENSA-ATOMIC-NEXT:    srai a6, a15, 16
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    blt a11, a6, .LBB98_4
+; XTENSA-ATOMIC-NEXT:    srl a7, a15
+; XTENSA-ATOMIC-NEXT:    slli a6, a7, 16
+; XTENSA-ATOMIC-NEXT:    srai a5, a6, 16
+; XTENSA-ATOMIC-NEXT:    or a6, a3, a3
+; XTENSA-ATOMIC-NEXT:    blt a12, a5, .LBB98_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB98_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a6, a7, a7
 ; XTENSA-ATOMIC-NEXT:  .LBB98_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB98_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a7, .LCPI98_0
-; XTENSA-ATOMIC-NEXT:    and a15, a15, a7
+; XTENSA-ATOMIC-NEXT:    and a7, a6, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a15, a15
-; XTENSA-ATOMIC-NEXT:    and a7, a14, a9
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a15
-; XTENSA-ATOMIC-NEXT:    wsr a14, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a15, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a7, a13, a13
-; XTENSA-ATOMIC-NEXT:    beq a15, a14, .LBB98_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB98_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB98_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a7, a12, a12
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB98_1
 ; XTENSA-ATOMIC-NEXT:  .LBB98_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a15
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    memw
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw min ptr %a, i16 %b acq_rel
@@ -6900,18 +6899,18 @@ define i16 @atomicrmw_min_i16_seq_cst(ptr %a, i16 %b) nounwind {
 ; XTENSA-NEXT:    callx8 a8
 ; XTENSA-NEXT:    slli a8, a3, 16
 ; XTENSA-NEXT:    srai a6, a8, 16
+; XTENSA-NEXT:    l32r a5, .LCPI99_1
 ; XTENSA-NEXT:    movi a7, 5
-; XTENSA-NEXT:    l32r a5, .LCPI99_2
+; XTENSA-NEXT:    l32r a4, .LCPI99_2
 ; XTENSA-NEXT:    j .LBB99_2
 ; XTENSA-NEXT:  .LBB99_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB99_2 Depth=1
-; XTENSA-NEXT:    l32r a9, .LCPI99_1
-; XTENSA-NEXT:    and a12, a8, a9
+; XTENSA-NEXT:    and a12, a8, a5
 ; XTENSA-NEXT:    addi a11, a1, 12
 ; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    or a13, a7, a7
 ; XTENSA-NEXT:    or a14, a7, a7
-; XTENSA-NEXT:    callx8 a5
+; XTENSA-NEXT:    callx8 a4
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB99_4
@@ -6938,52 +6937,51 @@ define i16 @atomicrmw_min_i16_seq_cst(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI99_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
 ; XTENSA-ATOMIC-NEXT:    memw
-; XTENSA-ATOMIC-NEXT:    l32i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    slli a11, a3, 16
-; XTENSA-ATOMIC-NEXT:    srai a11, a11, 16
-; XTENSA-ATOMIC-NEXT:    movi a12, 0
-; XTENSA-ATOMIC-NEXT:    movi a13, 1
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    slli a12, a3, 16
+; XTENSA-ATOMIC-NEXT:    srai a12, a12, 16
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB99_2
 ; XTENSA-ATOMIC-NEXT:  .LBB99_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB99_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a15
-; XTENSA-ATOMIC-NEXT:    beqi a7, 1, .LBB99_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB99_6
 ; XTENSA-ATOMIC-NEXT:  .LBB99_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a14
-; XTENSA-ATOMIC-NEXT:    slli a15, a7, 16
-; XTENSA-ATOMIC-NEXT:    srai a6, a15, 16
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    blt a11, a6, .LBB99_4
+; XTENSA-ATOMIC-NEXT:    srl a7, a15
+; XTENSA-ATOMIC-NEXT:    slli a6, a7, 16
+; XTENSA-ATOMIC-NEXT:    srai a5, a6, 16
+; XTENSA-ATOMIC-NEXT:    or a6, a3, a3
+; XTENSA-ATOMIC-NEXT:    blt a12, a5, .LBB99_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB99_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a6, a7, a7
 ; XTENSA-ATOMIC-NEXT:  .LBB99_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB99_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a7, .LCPI99_0
-; XTENSA-ATOMIC-NEXT:    and a15, a15, a7
+; XTENSA-ATOMIC-NEXT:    and a7, a6, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a15, a15
-; XTENSA-ATOMIC-NEXT:    and a7, a14, a9
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a15
-; XTENSA-ATOMIC-NEXT:    wsr a14, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a15, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a7, a13, a13
-; XTENSA-ATOMIC-NEXT:    beq a15, a14, .LBB99_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB99_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB99_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a7, a12, a12
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB99_1
 ; XTENSA-ATOMIC-NEXT:  .LBB99_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a15
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    memw
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw min ptr %a, i16 %b seq_cst
@@ -6999,30 +6997,30 @@ define i16 @atomicrmw_umax_i16_monotonic(ptr %a, i16 %b) nounwind {
 ; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    or a11, a7, a7
 ; XTENSA-NEXT:    callx8 a8
-; XTENSA-NEXT:    l32r a6, .LCPI100_2
+; XTENSA-NEXT:    l32r a6, .LCPI100_1
+; XTENSA-NEXT:    and a5, a3, a6
+; XTENSA-NEXT:    l32r a4, .LCPI100_2
 ; XTENSA-NEXT:    j .LBB100_2
 ; XTENSA-NEXT:  .LBB100_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB100_2 Depth=1
-; XTENSA-NEXT:    and a12, a9, a8
+; XTENSA-NEXT:    and a12, a8, a6
 ; XTENSA-NEXT:    addi a11, a1, 12
 ; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    or a13, a7, a7
 ; XTENSA-NEXT:    or a14, a7, a7
-; XTENSA-NEXT:    callx8 a6
+; XTENSA-NEXT:    callx8 a4
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB100_4
 ; XTENSA-NEXT:  .LBB100_2: # %atomicrmw.start
 ; XTENSA-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-NEXT:    l32r a8, .LCPI100_1
-; XTENSA-NEXT:    and a11, a3, a8
 ; XTENSA-NEXT:    s16i a10, a1, 12
-; XTENSA-NEXT:    and a12, a10, a8
-; XTENSA-NEXT:    or a9, a3, a3
-; XTENSA-NEXT:    bgeu a11, a12, .LBB100_1
+; XTENSA-NEXT:    and a9, a10, a6
+; XTENSA-NEXT:    or a8, a3, a3
+; XTENSA-NEXT:    bgeu a5, a9, .LBB100_1
 ; XTENSA-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB100_2 Depth=1
-; XTENSA-NEXT:    or a9, a10, a10
+; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    j .LBB100_1
 ; XTENSA-NEXT:  .LBB100_4: # %atomicrmw.end
 ; XTENSA-NEXT:    or a2, a10, a10
@@ -7036,49 +7034,48 @@ define i16 @atomicrmw_umax_i16_monotonic(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI100_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
-; XTENSA-ATOMIC-NEXT:    l32i a13, a10, 0
-; XTENSA-ATOMIC-NEXT:    movi a11, 0
-; XTENSA-ATOMIC-NEXT:    movi a12, 1
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    and a12, a3, a9
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB100_2
 ; XTENSA-ATOMIC-NEXT:  .LBB100_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB100_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a13, a14, a14
-; XTENSA-ATOMIC-NEXT:    beqi a15, 1, .LBB100_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB100_6
 ; XTENSA-ATOMIC-NEXT:  .LBB100_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a14, .LCPI100_0
-; XTENSA-ATOMIC-NEXT:    and a6, a3, a14
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a13
-; XTENSA-ATOMIC-NEXT:    and a5, a7, a14
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    bgeu a6, a5, .LBB100_4
+; XTENSA-ATOMIC-NEXT:    srl a6, a15
+; XTENSA-ATOMIC-NEXT:    and a5, a6, a9
+; XTENSA-ATOMIC-NEXT:    or a7, a3, a3
+; XTENSA-ATOMIC-NEXT:    bgeu a12, a5, .LBB100_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB100_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a6
 ; XTENSA-ATOMIC-NEXT:  .LBB100_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB100_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    and a14, a15, a14
+; XTENSA-ATOMIC-NEXT:    and a7, a7, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a14, a14
-; XTENSA-ATOMIC-NEXT:    and a15, a13, a9
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a14
-; XTENSA-ATOMIC-NEXT:    wsr a13, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a15, a12, a12
-; XTENSA-ATOMIC-NEXT:    beq a14, a13, .LBB100_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB100_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB100_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a11, a11
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB100_1
 ; XTENSA-ATOMIC-NEXT:  .LBB100_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a14
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw umax ptr %a, i16 %b monotonic
   ret i16 %res
@@ -7092,31 +7089,31 @@ define i16 @atomicrmw_umax_i16_acquire(ptr %a, i16 %b) nounwind {
 ; XTENSA-NEXT:    l32r a8, .LCPI101_0
 ; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    callx8 a8
+; XTENSA-NEXT:    l32r a6, .LCPI101_1
+; XTENSA-NEXT:    and a5, a3, a6
 ; XTENSA-NEXT:    movi a7, 2
-; XTENSA-NEXT:    l32r a6, .LCPI101_2
+; XTENSA-NEXT:    l32r a4, .LCPI101_2
 ; XTENSA-NEXT:    j .LBB101_2
 ; XTENSA-NEXT:  .LBB101_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB101_2 Depth=1
-; XTENSA-NEXT:    and a12, a9, a8
+; XTENSA-NEXT:    and a12, a8, a6
 ; XTENSA-NEXT:    addi a11, a1, 12
 ; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    or a13, a7, a7
 ; XTENSA-NEXT:    or a14, a7, a7
-; XTENSA-NEXT:    callx8 a6
+; XTENSA-NEXT:    callx8 a4
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB101_4
 ; XTENSA-NEXT:  .LBB101_2: # %atomicrmw.start
 ; XTENSA-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-NEXT:    l32r a8, .LCPI101_1
-; XTENSA-NEXT:    and a11, a3, a8
 ; XTENSA-NEXT:    s16i a10, a1, 12
-; XTENSA-NEXT:    and a12, a10, a8
-; XTENSA-NEXT:    or a9, a3, a3
-; XTENSA-NEXT:    bgeu a11, a12, .LBB101_1
+; XTENSA-NEXT:    and a9, a10, a6
+; XTENSA-NEXT:    or a8, a3, a3
+; XTENSA-NEXT:    bgeu a5, a9, .LBB101_1
 ; XTENSA-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB101_2 Depth=1
-; XTENSA-NEXT:    or a9, a10, a10
+; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    j .LBB101_1
 ; XTENSA-NEXT:  .LBB101_4: # %atomicrmw.end
 ; XTENSA-NEXT:    or a2, a10, a10
@@ -7130,49 +7127,48 @@ define i16 @atomicrmw_umax_i16_acquire(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI101_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
-; XTENSA-ATOMIC-NEXT:    l32i a13, a10, 0
-; XTENSA-ATOMIC-NEXT:    movi a11, 0
-; XTENSA-ATOMIC-NEXT:    movi a12, 1
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    and a12, a3, a9
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB101_2
 ; XTENSA-ATOMIC-NEXT:  .LBB101_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB101_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a13, a14, a14
-; XTENSA-ATOMIC-NEXT:    beqi a15, 1, .LBB101_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB101_6
 ; XTENSA-ATOMIC-NEXT:  .LBB101_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a14, .LCPI101_0
-; XTENSA-ATOMIC-NEXT:    and a6, a3, a14
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a13
-; XTENSA-ATOMIC-NEXT:    and a5, a7, a14
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    bgeu a6, a5, .LBB101_4
+; XTENSA-ATOMIC-NEXT:    srl a6, a15
+; XTENSA-ATOMIC-NEXT:    and a5, a6, a9
+; XTENSA-ATOMIC-NEXT:    or a7, a3, a3
+; XTENSA-ATOMIC-NEXT:    bgeu a12, a5, .LBB101_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB101_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a6
 ; XTENSA-ATOMIC-NEXT:  .LBB101_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB101_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    and a14, a15, a14
+; XTENSA-ATOMIC-NEXT:    and a7, a7, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a14, a14
-; XTENSA-ATOMIC-NEXT:    and a15, a13, a9
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a14
-; XTENSA-ATOMIC-NEXT:    wsr a13, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a15, a12, a12
-; XTENSA-ATOMIC-NEXT:    beq a14, a13, .LBB101_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB101_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB101_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a11, a11
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB101_1
 ; XTENSA-ATOMIC-NEXT:  .LBB101_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a14
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    memw
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw umax ptr %a, i16 %b acquire
@@ -7183,36 +7179,38 @@ define i16 @atomicrmw_umax_i16_release(ptr %a, i16 %b) nounwind {
 ; XTENSA-LABEL: atomicrmw_umax_i16_release:
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    entry a1, 48
+; XTENSA-NEXT:    or a6, a3, a3
+; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    movi a7, 0
 ; XTENSA-NEXT:    l32r a8, .LCPI102_0
-; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    s32i a10, a1, 8 # 4-byte Folded Spill
 ; XTENSA-NEXT:    or a11, a7, a7
 ; XTENSA-NEXT:    callx8 a8
+; XTENSA-NEXT:    l32r a5, .LCPI102_1
+; XTENSA-NEXT:    and a4, a6, a5
 ; XTENSA-NEXT:    movi a6, 3
-; XTENSA-NEXT:    l32r a5, .LCPI102_2
+; XTENSA-NEXT:    l32r a2, .LCPI102_2
 ; XTENSA-NEXT:    j .LBB102_2
 ; XTENSA-NEXT:  .LBB102_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB102_2 Depth=1
-; XTENSA-NEXT:    and a12, a9, a8
+; XTENSA-NEXT:    and a12, a8, a5
 ; XTENSA-NEXT:    addi a11, a1, 12
-; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    l32i a10, a1, 8 # 4-byte Folded Reload
 ; XTENSA-NEXT:    or a13, a6, a6
 ; XTENSA-NEXT:    or a14, a7, a7
-; XTENSA-NEXT:    callx8 a5
+; XTENSA-NEXT:    callx8 a2
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB102_4
 ; XTENSA-NEXT:  .LBB102_2: # %atomicrmw.start
 ; XTENSA-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-NEXT:    l32r a8, .LCPI102_1
-; XTENSA-NEXT:    and a11, a3, a8
 ; XTENSA-NEXT:    s16i a10, a1, 12
-; XTENSA-NEXT:    and a12, a10, a8
-; XTENSA-NEXT:    or a9, a3, a3
-; XTENSA-NEXT:    bgeu a11, a12, .LBB102_1
+; XTENSA-NEXT:    and a9, a10, a5
+; XTENSA-NEXT:    or a8, a3, a3
+; XTENSA-NEXT:    bgeu a4, a9, .LBB102_1
 ; XTENSA-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB102_2 Depth=1
-; XTENSA-NEXT:    or a9, a10, a10
+; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    j .LBB102_1
 ; XTENSA-NEXT:  .LBB102_4: # %atomicrmw.end
 ; XTENSA-NEXT:    or a2, a10, a10
@@ -7226,50 +7224,49 @@ define i16 @atomicrmw_umax_i16_release(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI102_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
 ; XTENSA-ATOMIC-NEXT:    memw
-; XTENSA-ATOMIC-NEXT:    l32i a13, a10, 0
-; XTENSA-ATOMIC-NEXT:    movi a11, 0
-; XTENSA-ATOMIC-NEXT:    movi a12, 1
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    and a12, a3, a9
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB102_2
 ; XTENSA-ATOMIC-NEXT:  .LBB102_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB102_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a13, a14, a14
-; XTENSA-ATOMIC-NEXT:    beqi a15, 1, .LBB102_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB102_6
 ; XTENSA-ATOMIC-NEXT:  .LBB102_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a14, .LCPI102_0
-; XTENSA-ATOMIC-NEXT:    and a6, a3, a14
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a13
-; XTENSA-ATOMIC-NEXT:    and a5, a7, a14
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    bgeu a6, a5, .LBB102_4
+; XTENSA-ATOMIC-NEXT:    srl a6, a15
+; XTENSA-ATOMIC-NEXT:    and a5, a6, a9
+; XTENSA-ATOMIC-NEXT:    or a7, a3, a3
+; XTENSA-ATOMIC-NEXT:    bgeu a12, a5, .LBB102_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB102_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a6
 ; XTENSA-ATOMIC-NEXT:  .LBB102_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB102_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    and a14, a15, a14
+; XTENSA-ATOMIC-NEXT:    and a7, a7, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a14, a14
-; XTENSA-ATOMIC-NEXT:    and a15, a13, a9
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a14
-; XTENSA-ATOMIC-NEXT:    wsr a13, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a15, a12, a12
-; XTENSA-ATOMIC-NEXT:    beq a14, a13, .LBB102_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB102_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB102_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a11, a11
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB102_1
 ; XTENSA-ATOMIC-NEXT:  .LBB102_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a14
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw umax ptr %a, i16 %b release
   ret i16 %res
@@ -7279,36 +7276,38 @@ define i16 @atomicrmw_umax_i16_acq_rel(ptr %a, i16 %b) nounwind {
 ; XTENSA-LABEL: atomicrmw_umax_i16_acq_rel:
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    entry a1, 48
+; XTENSA-NEXT:    or a7, a3, a3
+; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    movi a11, 0
 ; XTENSA-NEXT:    l32r a8, .LCPI103_0
-; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    s32i a10, a1, 8 # 4-byte Folded Spill
 ; XTENSA-NEXT:    callx8 a8
+; XTENSA-NEXT:    l32r a5, .LCPI103_1
+; XTENSA-NEXT:    and a4, a7, a5
 ; XTENSA-NEXT:    movi a7, 4
 ; XTENSA-NEXT:    movi a6, 2
-; XTENSA-NEXT:    l32r a5, .LCPI103_2
+; XTENSA-NEXT:    l32r a2, .LCPI103_2
 ; XTENSA-NEXT:    j .LBB103_2
 ; XTENSA-NEXT:  .LBB103_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB103_2 Depth=1
-; XTENSA-NEXT:    and a12, a9, a8
+; XTENSA-NEXT:    and a12, a8, a5
 ; XTENSA-NEXT:    addi a11, a1, 12
-; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    l32i a10, a1, 8 # 4-byte Folded Reload
 ; XTENSA-NEXT:    or a13, a7, a7
 ; XTENSA-NEXT:    or a14, a6, a6
-; XTENSA-NEXT:    callx8 a5
+; XTENSA-NEXT:    callx8 a2
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB103_4
 ; XTENSA-NEXT:  .LBB103_2: # %atomicrmw.start
 ; XTENSA-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-NEXT:    l32r a8, .LCPI103_1
-; XTENSA-NEXT:    and a11, a3, a8
 ; XTENSA-NEXT:    s16i a10, a1, 12
-; XTENSA-NEXT:    and a12, a10, a8
-; XTENSA-NEXT:    or a9, a3, a3
-; XTENSA-NEXT:    bgeu a11, a12, .LBB103_1
+; XTENSA-NEXT:    and a9, a10, a5
+; XTENSA-NEXT:    or a8, a3, a3
+; XTENSA-NEXT:    bgeu a4, a9, .LBB103_1
 ; XTENSA-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB103_2 Depth=1
-; XTENSA-NEXT:    or a9, a10, a10
+; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    j .LBB103_1
 ; XTENSA-NEXT:  .LBB103_4: # %atomicrmw.end
 ; XTENSA-NEXT:    or a2, a10, a10
@@ -7322,50 +7321,49 @@ define i16 @atomicrmw_umax_i16_acq_rel(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI103_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
 ; XTENSA-ATOMIC-NEXT:    memw
-; XTENSA-ATOMIC-NEXT:    l32i a13, a10, 0
-; XTENSA-ATOMIC-NEXT:    movi a11, 0
-; XTENSA-ATOMIC-NEXT:    movi a12, 1
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    and a12, a3, a9
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB103_2
 ; XTENSA-ATOMIC-NEXT:  .LBB103_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB103_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a13, a14, a14
-; XTENSA-ATOMIC-NEXT:    beqi a15, 1, .LBB103_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB103_6
 ; XTENSA-ATOMIC-NEXT:  .LBB103_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a14, .LCPI103_0
-; XTENSA-ATOMIC-NEXT:    and a6, a3, a14
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a13
-; XTENSA-ATOMIC-NEXT:    and a5, a7, a14
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    bgeu a6, a5, .LBB103_4
+; XTENSA-ATOMIC-NEXT:    srl a6, a15
+; XTENSA-ATOMIC-NEXT:    and a5, a6, a9
+; XTENSA-ATOMIC-NEXT:    or a7, a3, a3
+; XTENSA-ATOMIC-NEXT:    bgeu a12, a5, .LBB103_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB103_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a6
 ; XTENSA-ATOMIC-NEXT:  .LBB103_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB103_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    and a14, a15, a14
+; XTENSA-ATOMIC-NEXT:    and a7, a7, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a14, a14
-; XTENSA-ATOMIC-NEXT:    and a15, a13, a9
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a14
-; XTENSA-ATOMIC-NEXT:    wsr a13, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a15, a12, a12
-; XTENSA-ATOMIC-NEXT:    beq a14, a13, .LBB103_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB103_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB103_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a11, a11
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB103_1
 ; XTENSA-ATOMIC-NEXT:  .LBB103_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a14
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    memw
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw umax ptr %a, i16 %b acq_rel
@@ -7380,31 +7378,31 @@ define i16 @atomicrmw_umax_i16_seq_cst(ptr %a, i16 %b) nounwind {
 ; XTENSA-NEXT:    l32r a8, .LCPI104_0
 ; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    callx8 a8
+; XTENSA-NEXT:    l32r a6, .LCPI104_1
+; XTENSA-NEXT:    and a5, a3, a6
 ; XTENSA-NEXT:    movi a7, 5
-; XTENSA-NEXT:    l32r a6, .LCPI104_2
+; XTENSA-NEXT:    l32r a4, .LCPI104_2
 ; XTENSA-NEXT:    j .LBB104_2
 ; XTENSA-NEXT:  .LBB104_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB104_2 Depth=1
-; XTENSA-NEXT:    and a12, a9, a8
+; XTENSA-NEXT:    and a12, a8, a6
 ; XTENSA-NEXT:    addi a11, a1, 12
 ; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    or a13, a7, a7
 ; XTENSA-NEXT:    or a14, a7, a7
-; XTENSA-NEXT:    callx8 a6
+; XTENSA-NEXT:    callx8 a4
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB104_4
 ; XTENSA-NEXT:  .LBB104_2: # %atomicrmw.start
 ; XTENSA-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-NEXT:    l32r a8, .LCPI104_1
-; XTENSA-NEXT:    and a11, a3, a8
 ; XTENSA-NEXT:    s16i a10, a1, 12
-; XTENSA-NEXT:    and a12, a10, a8
-; XTENSA-NEXT:    or a9, a3, a3
-; XTENSA-NEXT:    bgeu a11, a12, .LBB104_1
+; XTENSA-NEXT:    and a9, a10, a6
+; XTENSA-NEXT:    or a8, a3, a3
+; XTENSA-NEXT:    bgeu a5, a9, .LBB104_1
 ; XTENSA-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB104_2 Depth=1
-; XTENSA-NEXT:    or a9, a10, a10
+; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    j .LBB104_1
 ; XTENSA-NEXT:  .LBB104_4: # %atomicrmw.end
 ; XTENSA-NEXT:    or a2, a10, a10
@@ -7418,50 +7416,49 @@ define i16 @atomicrmw_umax_i16_seq_cst(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI104_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
 ; XTENSA-ATOMIC-NEXT:    memw
-; XTENSA-ATOMIC-NEXT:    l32i a13, a10, 0
-; XTENSA-ATOMIC-NEXT:    movi a11, 0
-; XTENSA-ATOMIC-NEXT:    movi a12, 1
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    and a12, a3, a9
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB104_2
 ; XTENSA-ATOMIC-NEXT:  .LBB104_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB104_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a13, a14, a14
-; XTENSA-ATOMIC-NEXT:    beqi a15, 1, .LBB104_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB104_6
 ; XTENSA-ATOMIC-NEXT:  .LBB104_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a14, .LCPI104_0
-; XTENSA-ATOMIC-NEXT:    and a6, a3, a14
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a13
-; XTENSA-ATOMIC-NEXT:    and a5, a7, a14
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    bgeu a6, a5, .LBB104_4
+; XTENSA-ATOMIC-NEXT:    srl a6, a15
+; XTENSA-ATOMIC-NEXT:    and a5, a6, a9
+; XTENSA-ATOMIC-NEXT:    or a7, a3, a3
+; XTENSA-ATOMIC-NEXT:    bgeu a12, a5, .LBB104_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB104_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a6
 ; XTENSA-ATOMIC-NEXT:  .LBB104_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB104_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    and a14, a15, a14
+; XTENSA-ATOMIC-NEXT:    and a7, a7, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a14, a14
-; XTENSA-ATOMIC-NEXT:    and a15, a13, a9
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a14
-; XTENSA-ATOMIC-NEXT:    wsr a13, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a15, a12, a12
-; XTENSA-ATOMIC-NEXT:    beq a14, a13, .LBB104_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB104_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB104_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a11, a11
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB104_1
 ; XTENSA-ATOMIC-NEXT:  .LBB104_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a14
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    memw
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw umax ptr %a, i16 %b seq_cst
@@ -7477,30 +7474,30 @@ define i16 @atomicrmw_umin_i16_monotonic(ptr %a, i16 %b) nounwind {
 ; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    or a11, a7, a7
 ; XTENSA-NEXT:    callx8 a8
-; XTENSA-NEXT:    l32r a6, .LCPI105_2
+; XTENSA-NEXT:    l32r a6, .LCPI105_1
+; XTENSA-NEXT:    and a5, a3, a6
+; XTENSA-NEXT:    l32r a4, .LCPI105_2
 ; XTENSA-NEXT:    j .LBB105_2
 ; XTENSA-NEXT:  .LBB105_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB105_2 Depth=1
-; XTENSA-NEXT:    and a12, a9, a8
+; XTENSA-NEXT:    and a12, a8, a6
 ; XTENSA-NEXT:    addi a11, a1, 12
 ; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    or a13, a7, a7
 ; XTENSA-NEXT:    or a14, a7, a7
-; XTENSA-NEXT:    callx8 a6
+; XTENSA-NEXT:    callx8 a4
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB105_4
 ; XTENSA-NEXT:  .LBB105_2: # %atomicrmw.start
 ; XTENSA-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-NEXT:    l32r a8, .LCPI105_1
-; XTENSA-NEXT:    and a11, a3, a8
 ; XTENSA-NEXT:    s16i a10, a1, 12
-; XTENSA-NEXT:    and a12, a10, a8
-; XTENSA-NEXT:    or a9, a3, a3
-; XTENSA-NEXT:    bltu a11, a12, .LBB105_1
+; XTENSA-NEXT:    and a9, a10, a6
+; XTENSA-NEXT:    or a8, a3, a3
+; XTENSA-NEXT:    bltu a5, a9, .LBB105_1
 ; XTENSA-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB105_2 Depth=1
-; XTENSA-NEXT:    or a9, a10, a10
+; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    j .LBB105_1
 ; XTENSA-NEXT:  .LBB105_4: # %atomicrmw.end
 ; XTENSA-NEXT:    or a2, a10, a10
@@ -7514,49 +7511,48 @@ define i16 @atomicrmw_umin_i16_monotonic(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI105_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
-; XTENSA-ATOMIC-NEXT:    l32i a13, a10, 0
-; XTENSA-ATOMIC-NEXT:    movi a11, 0
-; XTENSA-ATOMIC-NEXT:    movi a12, 1
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    and a12, a3, a9
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB105_2
 ; XTENSA-ATOMIC-NEXT:  .LBB105_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB105_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a13, a14, a14
-; XTENSA-ATOMIC-NEXT:    beqi a15, 1, .LBB105_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB105_6
 ; XTENSA-ATOMIC-NEXT:  .LBB105_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a14, .LCPI105_0
-; XTENSA-ATOMIC-NEXT:    and a6, a3, a14
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a13
-; XTENSA-ATOMIC-NEXT:    and a5, a7, a14
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    bltu a6, a5, .LBB105_4
+; XTENSA-ATOMIC-NEXT:    srl a6, a15
+; XTENSA-ATOMIC-NEXT:    and a5, a6, a9
+; XTENSA-ATOMIC-NEXT:    or a7, a3, a3
+; XTENSA-ATOMIC-NEXT:    bltu a12, a5, .LBB105_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB105_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a6
 ; XTENSA-ATOMIC-NEXT:  .LBB105_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB105_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    and a14, a15, a14
+; XTENSA-ATOMIC-NEXT:    and a7, a7, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a14, a14
-; XTENSA-ATOMIC-NEXT:    and a15, a13, a9
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a14
-; XTENSA-ATOMIC-NEXT:    wsr a13, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a15, a12, a12
-; XTENSA-ATOMIC-NEXT:    beq a14, a13, .LBB105_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB105_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB105_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a11, a11
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB105_1
 ; XTENSA-ATOMIC-NEXT:  .LBB105_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a14
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw umin ptr %a, i16 %b monotonic
   ret i16 %res
@@ -7570,31 +7566,31 @@ define i16 @atomicrmw_umin_i16_acquire(ptr %a, i16 %b) nounwind {
 ; XTENSA-NEXT:    l32r a8, .LCPI106_0
 ; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    callx8 a8
+; XTENSA-NEXT:    l32r a6, .LCPI106_1
+; XTENSA-NEXT:    and a5, a3, a6
 ; XTENSA-NEXT:    movi a7, 2
-; XTENSA-NEXT:    l32r a6, .LCPI106_2
+; XTENSA-NEXT:    l32r a4, .LCPI106_2
 ; XTENSA-NEXT:    j .LBB106_2
 ; XTENSA-NEXT:  .LBB106_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB106_2 Depth=1
-; XTENSA-NEXT:    and a12, a9, a8
+; XTENSA-NEXT:    and a12, a8, a6
 ; XTENSA-NEXT:    addi a11, a1, 12
 ; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    or a13, a7, a7
 ; XTENSA-NEXT:    or a14, a7, a7
-; XTENSA-NEXT:    callx8 a6
+; XTENSA-NEXT:    callx8 a4
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB106_4
 ; XTENSA-NEXT:  .LBB106_2: # %atomicrmw.start
 ; XTENSA-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-NEXT:    l32r a8, .LCPI106_1
-; XTENSA-NEXT:    and a11, a3, a8
 ; XTENSA-NEXT:    s16i a10, a1, 12
-; XTENSA-NEXT:    and a12, a10, a8
-; XTENSA-NEXT:    or a9, a3, a3
-; XTENSA-NEXT:    bltu a11, a12, .LBB106_1
+; XTENSA-NEXT:    and a9, a10, a6
+; XTENSA-NEXT:    or a8, a3, a3
+; XTENSA-NEXT:    bltu a5, a9, .LBB106_1
 ; XTENSA-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB106_2 Depth=1
-; XTENSA-NEXT:    or a9, a10, a10
+; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    j .LBB106_1
 ; XTENSA-NEXT:  .LBB106_4: # %atomicrmw.end
 ; XTENSA-NEXT:    or a2, a10, a10
@@ -7608,49 +7604,48 @@ define i16 @atomicrmw_umin_i16_acquire(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI106_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
-; XTENSA-ATOMIC-NEXT:    l32i a13, a10, 0
-; XTENSA-ATOMIC-NEXT:    movi a11, 0
-; XTENSA-ATOMIC-NEXT:    movi a12, 1
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    and a12, a3, a9
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB106_2
 ; XTENSA-ATOMIC-NEXT:  .LBB106_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB106_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a13, a14, a14
-; XTENSA-ATOMIC-NEXT:    beqi a15, 1, .LBB106_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB106_6
 ; XTENSA-ATOMIC-NEXT:  .LBB106_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a14, .LCPI106_0
-; XTENSA-ATOMIC-NEXT:    and a6, a3, a14
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a13
-; XTENSA-ATOMIC-NEXT:    and a5, a7, a14
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    bltu a6, a5, .LBB106_4
+; XTENSA-ATOMIC-NEXT:    srl a6, a15
+; XTENSA-ATOMIC-NEXT:    and a5, a6, a9
+; XTENSA-ATOMIC-NEXT:    or a7, a3, a3
+; XTENSA-ATOMIC-NEXT:    bltu a12, a5, .LBB106_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB106_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a6
 ; XTENSA-ATOMIC-NEXT:  .LBB106_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB106_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    and a14, a15, a14
+; XTENSA-ATOMIC-NEXT:    and a7, a7, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a14, a14
-; XTENSA-ATOMIC-NEXT:    and a15, a13, a9
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a14
-; XTENSA-ATOMIC-NEXT:    wsr a13, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a15, a12, a12
-; XTENSA-ATOMIC-NEXT:    beq a14, a13, .LBB106_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB106_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB106_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a11, a11
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB106_1
 ; XTENSA-ATOMIC-NEXT:  .LBB106_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a14
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    memw
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw umin ptr %a, i16 %b acquire
@@ -7661,36 +7656,38 @@ define i16 @atomicrmw_umin_i16_release(ptr %a, i16 %b) nounwind {
 ; XTENSA-LABEL: atomicrmw_umin_i16_release:
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    entry a1, 48
+; XTENSA-NEXT:    or a6, a3, a3
+; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    movi a7, 0
 ; XTENSA-NEXT:    l32r a8, .LCPI107_0
-; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    s32i a10, a1, 8 # 4-byte Folded Spill
 ; XTENSA-NEXT:    or a11, a7, a7
 ; XTENSA-NEXT:    callx8 a8
+; XTENSA-NEXT:    l32r a5, .LCPI107_1
+; XTENSA-NEXT:    and a4, a6, a5
 ; XTENSA-NEXT:    movi a6, 3
-; XTENSA-NEXT:    l32r a5, .LCPI107_2
+; XTENSA-NEXT:    l32r a2, .LCPI107_2
 ; XTENSA-NEXT:    j .LBB107_2
 ; XTENSA-NEXT:  .LBB107_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB107_2 Depth=1
-; XTENSA-NEXT:    and a12, a9, a8
+; XTENSA-NEXT:    and a12, a8, a5
 ; XTENSA-NEXT:    addi a11, a1, 12
-; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    l32i a10, a1, 8 # 4-byte Folded Reload
 ; XTENSA-NEXT:    or a13, a6, a6
 ; XTENSA-NEXT:    or a14, a7, a7
-; XTENSA-NEXT:    callx8 a5
+; XTENSA-NEXT:    callx8 a2
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB107_4
 ; XTENSA-NEXT:  .LBB107_2: # %atomicrmw.start
 ; XTENSA-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-NEXT:    l32r a8, .LCPI107_1
-; XTENSA-NEXT:    and a11, a3, a8
 ; XTENSA-NEXT:    s16i a10, a1, 12
-; XTENSA-NEXT:    and a12, a10, a8
-; XTENSA-NEXT:    or a9, a3, a3
-; XTENSA-NEXT:    bltu a11, a12, .LBB107_1
+; XTENSA-NEXT:    and a9, a10, a5
+; XTENSA-NEXT:    or a8, a3, a3
+; XTENSA-NEXT:    bltu a4, a9, .LBB107_1
 ; XTENSA-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB107_2 Depth=1
-; XTENSA-NEXT:    or a9, a10, a10
+; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    j .LBB107_1
 ; XTENSA-NEXT:  .LBB107_4: # %atomicrmw.end
 ; XTENSA-NEXT:    or a2, a10, a10
@@ -7704,50 +7701,49 @@ define i16 @atomicrmw_umin_i16_release(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI107_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
 ; XTENSA-ATOMIC-NEXT:    memw
-; XTENSA-ATOMIC-NEXT:    l32i a13, a10, 0
-; XTENSA-ATOMIC-NEXT:    movi a11, 0
-; XTENSA-ATOMIC-NEXT:    movi a12, 1
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    and a12, a3, a9
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB107_2
 ; XTENSA-ATOMIC-NEXT:  .LBB107_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB107_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a13, a14, a14
-; XTENSA-ATOMIC-NEXT:    beqi a15, 1, .LBB107_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB107_6
 ; XTENSA-ATOMIC-NEXT:  .LBB107_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a14, .LCPI107_0
-; XTENSA-ATOMIC-NEXT:    and a6, a3, a14
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a13
-; XTENSA-ATOMIC-NEXT:    and a5, a7, a14
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    bltu a6, a5, .LBB107_4
+; XTENSA-ATOMIC-NEXT:    srl a6, a15
+; XTENSA-ATOMIC-NEXT:    and a5, a6, a9
+; XTENSA-ATOMIC-NEXT:    or a7, a3, a3
+; XTENSA-ATOMIC-NEXT:    bltu a12, a5, .LBB107_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB107_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a6
 ; XTENSA-ATOMIC-NEXT:  .LBB107_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB107_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    and a14, a15, a14
+; XTENSA-ATOMIC-NEXT:    and a7, a7, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a14, a14
-; XTENSA-ATOMIC-NEXT:    and a15, a13, a9
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a14
-; XTENSA-ATOMIC-NEXT:    wsr a13, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a15, a12, a12
-; XTENSA-ATOMIC-NEXT:    beq a14, a13, .LBB107_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB107_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB107_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a11, a11
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB107_1
 ; XTENSA-ATOMIC-NEXT:  .LBB107_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a14
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw umin ptr %a, i16 %b release
   ret i16 %res
@@ -7757,36 +7753,38 @@ define i16 @atomicrmw_umin_i16_acq_rel(ptr %a, i16 %b) nounwind {
 ; XTENSA-LABEL: atomicrmw_umin_i16_acq_rel:
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    entry a1, 48
+; XTENSA-NEXT:    or a7, a3, a3
+; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    movi a11, 0
 ; XTENSA-NEXT:    l32r a8, .LCPI108_0
-; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    s32i a10, a1, 8 # 4-byte Folded Spill
 ; XTENSA-NEXT:    callx8 a8
+; XTENSA-NEXT:    l32r a5, .LCPI108_1
+; XTENSA-NEXT:    and a4, a7, a5
 ; XTENSA-NEXT:    movi a7, 4
 ; XTENSA-NEXT:    movi a6, 2
-; XTENSA-NEXT:    l32r a5, .LCPI108_2
+; XTENSA-NEXT:    l32r a2, .LCPI108_2
 ; XTENSA-NEXT:    j .LBB108_2
 ; XTENSA-NEXT:  .LBB108_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB108_2 Depth=1
-; XTENSA-NEXT:    and a12, a9, a8
+; XTENSA-NEXT:    and a12, a8, a5
 ; XTENSA-NEXT:    addi a11, a1, 12
-; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    l32i a10, a1, 8 # 4-byte Folded Reload
 ; XTENSA-NEXT:    or a13, a7, a7
 ; XTENSA-NEXT:    or a14, a6, a6
-; XTENSA-NEXT:    callx8 a5
+; XTENSA-NEXT:    callx8 a2
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB108_4
 ; XTENSA-NEXT:  .LBB108_2: # %atomicrmw.start
 ; XTENSA-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-NEXT:    l32r a8, .LCPI108_1
-; XTENSA-NEXT:    and a11, a3, a8
 ; XTENSA-NEXT:    s16i a10, a1, 12
-; XTENSA-NEXT:    and a12, a10, a8
-; XTENSA-NEXT:    or a9, a3, a3
-; XTENSA-NEXT:    bltu a11, a12, .LBB108_1
+; XTENSA-NEXT:    and a9, a10, a5
+; XTENSA-NEXT:    or a8, a3, a3
+; XTENSA-NEXT:    bltu a4, a9, .LBB108_1
 ; XTENSA-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB108_2 Depth=1
-; XTENSA-NEXT:    or a9, a10, a10
+; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    j .LBB108_1
 ; XTENSA-NEXT:  .LBB108_4: # %atomicrmw.end
 ; XTENSA-NEXT:    or a2, a10, a10
@@ -7800,50 +7798,49 @@ define i16 @atomicrmw_umin_i16_acq_rel(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI108_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
 ; XTENSA-ATOMIC-NEXT:    memw
-; XTENSA-ATOMIC-NEXT:    l32i a13, a10, 0
-; XTENSA-ATOMIC-NEXT:    movi a11, 0
-; XTENSA-ATOMIC-NEXT:    movi a12, 1
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    and a12, a3, a9
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB108_2
 ; XTENSA-ATOMIC-NEXT:  .LBB108_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB108_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a13, a14, a14
-; XTENSA-ATOMIC-NEXT:    beqi a15, 1, .LBB108_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB108_6
 ; XTENSA-ATOMIC-NEXT:  .LBB108_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a14, .LCPI108_0
-; XTENSA-ATOMIC-NEXT:    and a6, a3, a14
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a13
-; XTENSA-ATOMIC-NEXT:    and a5, a7, a14
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    bltu a6, a5, .LBB108_4
+; XTENSA-ATOMIC-NEXT:    srl a6, a15
+; XTENSA-ATOMIC-NEXT:    and a5, a6, a9
+; XTENSA-ATOMIC-NEXT:    or a7, a3, a3
+; XTENSA-ATOMIC-NEXT:    bltu a12, a5, .LBB108_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB108_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a6
 ; XTENSA-ATOMIC-NEXT:  .LBB108_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB108_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    and a14, a15, a14
+; XTENSA-ATOMIC-NEXT:    and a7, a7, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a14, a14
-; XTENSA-ATOMIC-NEXT:    and a15, a13, a9
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a14
-; XTENSA-ATOMIC-NEXT:    wsr a13, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a15, a12, a12
-; XTENSA-ATOMIC-NEXT:    beq a14, a13, .LBB108_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB108_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB108_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a11, a11
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB108_1
 ; XTENSA-ATOMIC-NEXT:  .LBB108_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a14
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    memw
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw umin ptr %a, i16 %b acq_rel
@@ -7858,31 +7855,31 @@ define i16 @atomicrmw_umin_i16_seq_cst(ptr %a, i16 %b) nounwind {
 ; XTENSA-NEXT:    l32r a8, .LCPI109_0
 ; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    callx8 a8
+; XTENSA-NEXT:    l32r a6, .LCPI109_1
+; XTENSA-NEXT:    and a5, a3, a6
 ; XTENSA-NEXT:    movi a7, 5
-; XTENSA-NEXT:    l32r a6, .LCPI109_2
+; XTENSA-NEXT:    l32r a4, .LCPI109_2
 ; XTENSA-NEXT:    j .LBB109_2
 ; XTENSA-NEXT:  .LBB109_1: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB109_2 Depth=1
-; XTENSA-NEXT:    and a12, a9, a8
+; XTENSA-NEXT:    and a12, a8, a6
 ; XTENSA-NEXT:    addi a11, a1, 12
 ; XTENSA-NEXT:    or a10, a2, a2
 ; XTENSA-NEXT:    or a13, a7, a7
 ; XTENSA-NEXT:    or a14, a7, a7
-; XTENSA-NEXT:    callx8 a6
+; XTENSA-NEXT:    callx8 a4
 ; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    l16ui a10, a1, 12
 ; XTENSA-NEXT:    bnez a8, .LBB109_4
 ; XTENSA-NEXT:  .LBB109_2: # %atomicrmw.start
 ; XTENSA-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-NEXT:    l32r a8, .LCPI109_1
-; XTENSA-NEXT:    and a11, a3, a8
 ; XTENSA-NEXT:    s16i a10, a1, 12
-; XTENSA-NEXT:    and a12, a10, a8
-; XTENSA-NEXT:    or a9, a3, a3
-; XTENSA-NEXT:    bltu a11, a12, .LBB109_1
+; XTENSA-NEXT:    and a9, a10, a6
+; XTENSA-NEXT:    or a8, a3, a3
+; XTENSA-NEXT:    bltu a5, a9, .LBB109_1
 ; XTENSA-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-NEXT:    # in Loop: Header=BB109_2 Depth=1
-; XTENSA-NEXT:    or a9, a10, a10
+; XTENSA-NEXT:    or a8, a10, a10
 ; XTENSA-NEXT:    j .LBB109_1
 ; XTENSA-NEXT:  .LBB109_4: # %atomicrmw.end
 ; XTENSA-NEXT:    or a2, a10, a10
@@ -7896,50 +7893,49 @@ define i16 @atomicrmw_umin_i16_seq_cst(ptr %a, i16 %b) nounwind {
 ; XTENSA-ATOMIC-NEXT:    and a8, a8, a9
 ; XTENSA-ATOMIC-NEXT:    l32r a9, .LCPI109_0
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a9, a9
-; XTENSA-ATOMIC-NEXT:    movi a10, -1
-; XTENSA-ATOMIC-NEXT:    xor a9, a9, a10
-; XTENSA-ATOMIC-NEXT:    movi a10, -4
-; XTENSA-ATOMIC-NEXT:    and a10, a2, a10
+; XTENSA-ATOMIC-NEXT:    sll a10, a9
+; XTENSA-ATOMIC-NEXT:    movi a11, -1
+; XTENSA-ATOMIC-NEXT:    xor a10, a10, a11
+; XTENSA-ATOMIC-NEXT:    movi a11, -4
+; XTENSA-ATOMIC-NEXT:    and a11, a2, a11
 ; XTENSA-ATOMIC-NEXT:    memw
-; XTENSA-ATOMIC-NEXT:    l32i a13, a10, 0
-; XTENSA-ATOMIC-NEXT:    movi a11, 0
-; XTENSA-ATOMIC-NEXT:    movi a12, 1
+; XTENSA-ATOMIC-NEXT:    l32i a15, a11, 0
+; XTENSA-ATOMIC-NEXT:    and a12, a3, a9
+; XTENSA-ATOMIC-NEXT:    movi a13, 0
+; XTENSA-ATOMIC-NEXT:    movi a14, 1
 ; XTENSA-ATOMIC-NEXT:    j .LBB109_2
 ; XTENSA-ATOMIC-NEXT:  .LBB109_1: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB109_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a13, a14, a14
-; XTENSA-ATOMIC-NEXT:    beqi a15, 1, .LBB109_6
+; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    beqi a6, 1, .LBB109_6
 ; XTENSA-ATOMIC-NEXT:  .LBB109_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-ATOMIC-NEXT:    l32r a14, .LCPI109_0
-; XTENSA-ATOMIC-NEXT:    and a6, a3, a14
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a7, a13
-; XTENSA-ATOMIC-NEXT:    and a5, a7, a14
-; XTENSA-ATOMIC-NEXT:    or a15, a3, a3
-; XTENSA-ATOMIC-NEXT:    bltu a6, a5, .LBB109_4
+; XTENSA-ATOMIC-NEXT:    srl a6, a15
+; XTENSA-ATOMIC-NEXT:    and a5, a6, a9
+; XTENSA-ATOMIC-NEXT:    or a7, a3, a3
+; XTENSA-ATOMIC-NEXT:    bltu a12, a5, .LBB109_4
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB109_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a7, a7
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a6
 ; XTENSA-ATOMIC-NEXT:  .LBB109_4: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB109_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    and a14, a15, a14
+; XTENSA-ATOMIC-NEXT:    and a7, a7, a9
 ; XTENSA-ATOMIC-NEXT:    ssl a8
-; XTENSA-ATOMIC-NEXT:    sll a14, a14
-; XTENSA-ATOMIC-NEXT:    and a15, a13, a9
-; XTENSA-ATOMIC-NEXT:    or a14, a15, a14
-; XTENSA-ATOMIC-NEXT:    wsr a13, scompare1
-; XTENSA-ATOMIC-NEXT:    s32c1i a14, a10, 0
-; XTENSA-ATOMIC-NEXT:    or a15, a12, a12
-; XTENSA-ATOMIC-NEXT:    beq a14, a13, .LBB109_1
+; XTENSA-ATOMIC-NEXT:    sll a7, a7
+; XTENSA-ATOMIC-NEXT:    and a6, a15, a10
+; XTENSA-ATOMIC-NEXT:    or a7, a6, a7
+; XTENSA-ATOMIC-NEXT:    wsr a15, scompare1
+; XTENSA-ATOMIC-NEXT:    s32c1i a7, a11, 0
+; XTENSA-ATOMIC-NEXT:    or a6, a14, a14
+; XTENSA-ATOMIC-NEXT:    beq a7, a15, .LBB109_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.5: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB109_2 Depth=1
-; XTENSA-ATOMIC-NEXT:    or a15, a11, a11
+; XTENSA-ATOMIC-NEXT:    or a6, a13, a13
 ; XTENSA-ATOMIC-NEXT:    j .LBB109_1
 ; XTENSA-ATOMIC-NEXT:  .LBB109_6: # %atomicrmw.end
 ; XTENSA-ATOMIC-NEXT:    ssr a8
-; XTENSA-ATOMIC-NEXT:    srl a2, a14
+; XTENSA-ATOMIC-NEXT:    srl a2, a7
 ; XTENSA-ATOMIC-NEXT:    memw
 ; XTENSA-ATOMIC-NEXT:    retw
   %res = atomicrmw umin ptr %a, i16 %b seq_cst

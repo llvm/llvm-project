@@ -6,13 +6,13 @@
 //
 //===----------------------------------------------------------------------===//
 
-// UNSUPPORTED: c++03, c++11, c++14, c++17, c++20, c++23
+// REQUIRES: std-at-least-c++26
 
 // <type_traits>
 
 // template<class U = void, class T>
 //   consteval bool is_within_lifetime(const T* p) noexcept;
-// Mandates: static_cast<const volatile U*>(p) is well-formed.
+// Mandates: static_cast<const volatile U*>(p) is well-formed. T is an object type or cv void.
 
 // LWG4138 <https://cplusplus.github.io/LWG/issue4138>
 // std::is_within_lifetime shouldn't work when a function type is

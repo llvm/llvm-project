@@ -19155,6 +19155,28 @@ isNonNegativeIntegerValue(Expr *&ValExpr, Sema &SemaRef, OpenMPClauseKind CKind,
   return true;
 }
 
+/// Convert a validated OpenMP spatial count to the runtime type.
+static bool convertOpenMPSpatialCountToInt32(Expr *&ValExpr, Sema &SemaRef) {
+  if (ValExpr->isTypeDependent() || ValExpr->isValueDependent() ||
+      ValExpr->isInstantiationDependent())
+    return true;
+
+  // The OpenMP integer check may diagnose a non-integral expression while
+  // leaving it in place so other diagnostics can still be produced. Avoid a
+  // second, unrelated diagnostic from the runtime type conversion.
+  if (!ValExpr->getType()->isIntegralOrUnscopedEnumerationType())
+    return true;
+
+  QualType Int32Ty =
+      getIntTypeForBitwidthOrBitInt(SemaRef.Context, 32, /*Signed=*/true);
+  ExprResult Res = SemaRef.PerformImplicitConversion(
+      ValExpr, Int32Ty, AssignmentAction::Converting);
+  if (Res.isInvalid())
+    return false;
+  ValExpr = Res.get();
+  return true;
+}
+
 static std::string getListOfPossibleValues(OpenMPClauseKind K, unsigned First,
                                            unsigned Last,
                                            ArrayRef<unsigned> Exclude = {}) {
@@ -19233,6 +19255,10 @@ OMPClause *SemaOpenMP::ActOnOpenMPNumThreadsClause(
         << getOpenMPClauseName(OMPC_num_threads) << "6.0";
     return nullptr;
   }
+
+  for (Expr *&ValExpr : Vars)
+    if (!convertOpenMPSpatialCountToInt32(ValExpr, SemaRef))
+      return nullptr;
 
   OpenMPDirectiveKind DKind = DSAStack->getCurrentDirective();
   OpenMPDirectiveKind CaptureRegion = getOpenMPCaptureRegionForClause(
@@ -26744,6 +26770,13 @@ OMPClause *SemaOpenMP::ActOnOpenMPNumTeamsClause(
     }
   }
 
+  for (Expr *&ValExpr : Vars)
+    if (!convertOpenMPSpatialCountToInt32(ValExpr, SemaRef))
+      return nullptr;
+  if (Modifier == OMPC_NUMTEAMS_lower_bound &&
+      !convertOpenMPSpatialCountToInt32(ModifierExpr, SemaRef))
+    return nullptr;
+
   OpenMPDirectiveKind DKind = DSAStack->getCurrentDirective();
   OpenMPDirectiveKind CaptureRegion = getOpenMPCaptureRegionForClause(
       DKind, OMPC_num_teams, getLangOpts().getOpenMPVersion());
@@ -26793,6 +26826,10 @@ OMPClause *SemaOpenMP::ActOnOpenMPThreadLimitClause(
       return nullptr;
     ModifierExpr = Res.get();
   }
+
+  for (Expr *&ValExpr : Vars)
+    if (!convertOpenMPSpatialCountToInt32(ValExpr, SemaRef))
+      return nullptr;
 
   OpenMPDirectiveKind DKind = DSAStack->getCurrentDirective();
   OpenMPDirectiveKind CaptureRegion = getOpenMPCaptureRegionForClause(

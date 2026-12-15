@@ -5167,10 +5167,10 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     The `dtor_may_throw` unit property, when present, indicates that the
     element destructor may throw exceptions.
 
-    The `element_align` attribute gives the element type's preferred
-    alignment in bytes, which should be the same value the corresponding `new[]`
-    uses to size its array cookie. It is required when the operation has
-    an `element_dtor` or the `delete_params` takes an allocation size.
+    The `element_align` attribute gives the element type's alignment in bytes,
+    as the C++ ABI uses it to size the array cookie. It must be the same value
+    the corresponding `new[]` used. It is required when the operation has an
+    `element_dtor` or the `delete_params` takes an allocation size.
   }];
 
   let arguments = (ins
