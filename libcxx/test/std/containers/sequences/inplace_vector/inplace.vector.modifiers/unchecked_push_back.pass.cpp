@@ -11,51 +11,59 @@
 
 // <inplace_vector>
 
-// template<class... Args>
-//   constexpr reference unchecked_emplace_back(Args&&... args);
 // constexpr reference unchecked_push_back(const T& x);
 // constexpr reference unchecked_push_back(T&& x);
 
 #include <cassert>
+#include <concepts>
 #include <inplace_vector>
 #include <utility>
 
 #include "../common.h"
+
+#include "copy_move_types.h"
 #include "MoveOnly.h"
 #include "test_macros.h"
-
-struct A {
-  int i;
-  int j;
-
-  constexpr A(int ii, int jj) : i(ii), j(jj) {}
-};
 
 constexpr bool test() {
   {
     std::inplace_vector<int, 3> c;
     int value = 1;
-    ASSERT_SAME_TYPE(int&, decltype(c.unchecked_push_back(value)));
-    ASSERT_SAME_TYPE(int&, decltype(c.unchecked_push_back(1)));
-    int& r1 = c.unchecked_push_back(value);
+
+    std::same_as<int&> decltype(auto) r1 = c.unchecked_push_back(value);
     assert(&r1 == &c.back());
-    int& r2 = c.unchecked_push_back(2);
+
+    std::same_as<int&> decltype(auto) r2 = c.unchecked_push_back(2);
     assert(&r2 == &c.back());
+
     assert_inplace_vector_equal(c, {1, 2});
   }
+
   if (!TEST_IS_CONSTANT_EVALUATED || TEST_INPLACE_VECTOR_NONTRIVIAL_CONSTEXPR) {
-    std::inplace_vector<A, 2> c;
-    ASSERT_SAME_TYPE(A&, decltype(c.unchecked_emplace_back(1, 2)));
-    A& r = c.unchecked_emplace_back(1, 2);
-    assert(&r == &c.back());
-    assert(c[0].i == 1);
-    assert(c[0].j == 2);
-  }
-  if (!TEST_IS_CONSTANT_EVALUATED || TEST_INPLACE_VECTOR_NONTRIVIAL_CONSTEXPR) {
-    std::inplace_vector<MoveOnly, 1> c;
-    MoveOnly& r = c.unchecked_push_back(MoveOnly(1));
-    assert(&r == &c.back());
-    assert(c[0].get() == 1);
+    {
+      std::inplace_vector<MoveOnly, 1> c;
+      std::same_as<MoveOnly&> decltype(auto) r = c.unchecked_push_back(MoveOnly(1));
+      assert(&r == &c.back());
+      assert(c[0].get() == 1);
+    }
+
+    {
+      TracedCopyMove tracer{};
+      std::inplace_vector<TracedCopyMove, 4> c;
+
+      std::same_as<TracedCopyMove&> decltype(auto) r = c.unchecked_push_back(tracer);
+      assert(r->constCopy == 1);
+
+      std::same_as<TracedCopyMove&> decltype(auto) r2 = c.unchecked_push_back(r);
+      assert(r2->constCopy == 2);
+
+      // T&& overload
+      std::same_as<TracedCopyMove&> decltype(auto) r3 = c.unchecked_push_back(std::move(tracer));
+      assert(r3->nonConstMove == 1);
+
+      auto r4 = c.unchecked_push_back(std::move(r3));
+      assert(r3->nonConstMove == 2);
+    }
   }
 
   return true;
@@ -64,6 +72,35 @@ constexpr bool test() {
 int main(int, char**) {
   test();
   static_assert(test());
+
+#ifndef TEST_HAS_NO_EXCEPTIONS
+  ThrowingValue::reset();
+  {
+    std::inplace_vector<ThrowingValue, 4> c{ThrowingValue(1)};
+
+    ThrowingValue::throw_after = 0;
+    try {
+      (void)c.unchecked_push_back(ThrowingValue(2));
+      assert(false);
+    } catch (int) {
+      ThrowingValue::reset();
+      assert_inplace_vector_equal(c, {ThrowingValue(1)});
+    }
+
+    try {
+      ThrowingValue val(2);
+      ThrowingValue::throw_after = 0;
+      (void)c.unchecked_push_back(std::move(val));
+      assert(false);
+    } catch (int) {
+      ThrowingValue::reset();
+      assert_inplace_vector_equal(c, {ThrowingValue(1)});
+    }
+  }
+
+  assert(ThrowingValue::alive == 0);
+  ThrowingValue::reset();
+#endif
 
   return 0;
 }

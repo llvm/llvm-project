@@ -20,13 +20,29 @@
 #include "test_macros.h"
 
 constexpr bool test() {
-  std::inplace_vector<int, 4> c{1, 2, 3};
-  c.pop_back();
-  assert_inplace_vector_equal(c, {1, 2});
-  c.pop_back();
-  assert_inplace_vector_equal(c, {1});
-  c.pop_back();
-  assert(c.empty());
+  {
+    std::inplace_vector<int, 1> c{1};
+    c.pop_back();
+    assert(c.empty());
+  }
+
+  {
+    std::inplace_vector<int, 2> c{1, 2};
+    c.pop_back();
+    assert_inplace_vector_equal(c, {1});
+    c.pop_back();
+    assert(c.empty());
+  }
+
+  {
+    std::inplace_vector<int, 4> c{1, 2, 3};
+    c.pop_back();
+    assert_inplace_vector_equal(c, {1, 2});
+    c.pop_back();
+    assert_inplace_vector_equal(c, {1});
+    c.pop_back();
+    assert(c.empty());
+  }
 
   return true;
 }
