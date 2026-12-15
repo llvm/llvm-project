@@ -21,7 +21,7 @@ OffloadArch OffloadArch::CudaDefault() {
 }
 
 OffloadArch OffloadArch::HIPDefault() {
-  return getAMDGPU(llvm::AMDGPU::parseArchAMDGCN("gfx906"));
+  return getAMDGCNSPIRV();
 }
 
 OffloadArch OffloadArch::getIntelIGCA(llvm::IntelGPU::IGCATarget T) {

@@ -1098,7 +1098,7 @@ static TripleSet inferOffloadToolchains(Compilation &C,
 
   // Infer the default target triple if no specific architectures are given.
   if (Archs.empty() && Kind == Action::OFK_HIP) {
-    Triples.insert(llvm::Triple(llvm::Triple::amdgpu, llvm::Triple::NoSubArch,
+    Triples.insert(llvm::Triple(llvm::Triple::spirv64, llvm::Triple::NoSubArch,
                                 llvm::Triple::AMD, llvm::Triple::AMDHSA));
   } else if (Archs.empty() && Kind == Action::OFK_Cuda) {
     llvm::Triple::ArchType Arch =
@@ -4137,9 +4137,7 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
                                            ? OffloadArch::getUnused()
                                            : OffloadArch::CudaDefault()));
     } else if (Kind == Action::OFK_HIP) {
-      Archs.insert(OffloadArchToString(TC.getTriple().isSPIRV()
-                                           ? OffloadArch::getGeneric()
-                                           : OffloadArch::HIPDefault()));
+      Archs.insert(OffloadArchToString(OffloadArch::getGeneric()));
     } else if (Kind == Action::OFK_SYCL) {
       Archs.insert(StringRef());
     } else if (Kind == Action::OFK_OpenMP) {

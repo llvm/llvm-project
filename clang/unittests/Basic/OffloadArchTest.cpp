@@ -98,7 +98,7 @@ TEST(OffloadArchTest, VirtualArch) {
 
 TEST(OffloadArchTest, Defaults) {
   EXPECT_EQ(OffloadArchToString(OffloadArch::CudaDefault()), "sm_52");
-  EXPECT_EQ(OffloadArchToString(OffloadArch::HIPDefault()), "gfx906");
+  EXPECT_EQ(OffloadArchToString(OffloadArch::HIPDefault()), "amdgcnspirv");
 }
 
 // Every AMDGPU gfx OffloadArch must round-trip through its subarch and
