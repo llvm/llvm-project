@@ -56,7 +56,8 @@ RISCVMachineFunctionInfo::RISCVMachineFunctionInfo(const Function &F,
                F.getParent()->getModuleFlag("probe-stack")))
     ProbeKind = PS->getString();
   if (ProbeKind.size()) {
-    StackProbeSize = ProbeSize;
+    if (ProbeKind == "inline-asm")
+      StackProbeSize = ProbeSize;
   }
 }
 
