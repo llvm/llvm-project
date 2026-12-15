@@ -14,19 +14,53 @@ define float @fpext_half_ieee(half %x) nounwind {
 }
 
 define float @fpext_half_preservesign(half %x) nounwind denormal_fpenv(ieee|preservesign) {
-; CHECK-LABEL: fpext_half_preservesign:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    vcvtph2ps %xmm0, %xmm0
-; CHECK-NEXT:    retq
+; F16C-LABEL: fpext_half_preservesign:
+; F16C:       # %bb.0:
+; F16C-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm1
+; F16C-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
+; F16C-NEXT:    vpaddw %xmm2, %xmm1, %xmm1
+; F16C-NEXT:    vpminuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %xmm2
+; F16C-NEXT:    vpcmpeqw %xmm2, %xmm1, %xmm1
+; F16C-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm2
+; F16C-NEXT:    vpblendvb %xmm1, %xmm2, %xmm0, %xmm0
+; F16C-NEXT:    vcvtph2ps %xmm0, %xmm0
+; F16C-NEXT:    retq
+;
+; AVX512-LABEL: fpext_half_preservesign:
+; AVX512:       # %bb.0:
+; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm1
+; AVX512-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
+; AVX512-NEXT:    vpaddw %xmm2, %xmm1, %xmm1
+; AVX512-NEXT:    vpcmpltuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %k1
+; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm1
+; AVX512-NEXT:    vmovdqu16 %xmm1, %xmm0 {%k1}
+; AVX512-NEXT:    vcvtph2ps %xmm0, %xmm0
+; AVX512-NEXT:    retq
   %r = fpext half %x to float
   ret float %r
 }
 
 define float @fpext_half_positivezero(half %x) nounwind denormal_fpenv(ieee|positivezero) {
-; CHECK-LABEL: fpext_half_positivezero:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    vcvtph2ps %xmm0, %xmm0
-; CHECK-NEXT:    retq
+; F16C-LABEL: fpext_half_positivezero:
+; F16C:       # %bb.0:
+; F16C-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm1
+; F16C-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
+; F16C-NEXT:    vpaddw %xmm2, %xmm1, %xmm1
+; F16C-NEXT:    vpminuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %xmm2
+; F16C-NEXT:    vpcmpeqw %xmm2, %xmm1, %xmm1
+; F16C-NEXT:    vpandn %xmm0, %xmm1, %xmm0
+; F16C-NEXT:    vcvtph2ps %xmm0, %xmm0
+; F16C-NEXT:    retq
+;
+; AVX512-LABEL: fpext_half_positivezero:
+; AVX512:       # %bb.0:
+; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm1
+; AVX512-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
+; AVX512-NEXT:    vpaddw %xmm2, %xmm1, %xmm1
+; AVX512-NEXT:    vpcmpnltuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %k1
+; AVX512-NEXT:    vmovdqu16 %xmm0, %xmm0 {%k1} {z}
+; AVX512-NEXT:    vcvtph2ps %xmm0, %xmm0
+; AVX512-NEXT:    retq
   %r = fpext half %x to float
   ret float %r
 }
@@ -41,11 +75,30 @@ define float @fpext_half_dynamic(half %x) nounwind denormal_fpenv(ieee|dynamic) 
 }
 
 define double @fpext_half_f64_preservesign(half %x) nounwind denormal_fpenv(ieee|preservesign) {
-; CHECK-LABEL: fpext_half_f64_preservesign:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    vcvtph2ps %xmm0, %xmm0
-; CHECK-NEXT:    vcvtss2sd %xmm0, %xmm0, %xmm0
-; CHECK-NEXT:    retq
+; F16C-LABEL: fpext_half_f64_preservesign:
+; F16C:       # %bb.0:
+; F16C-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm1
+; F16C-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
+; F16C-NEXT:    vpaddw %xmm2, %xmm1, %xmm1
+; F16C-NEXT:    vpminuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %xmm2
+; F16C-NEXT:    vpcmpeqw %xmm2, %xmm1, %xmm1
+; F16C-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm2
+; F16C-NEXT:    vpblendvb %xmm1, %xmm2, %xmm0, %xmm0
+; F16C-NEXT:    vcvtph2ps %xmm0, %xmm0
+; F16C-NEXT:    vcvtss2sd %xmm0, %xmm0, %xmm0
+; F16C-NEXT:    retq
+;
+; AVX512-LABEL: fpext_half_f64_preservesign:
+; AVX512:       # %bb.0:
+; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm1
+; AVX512-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
+; AVX512-NEXT:    vpaddw %xmm2, %xmm1, %xmm1
+; AVX512-NEXT:    vpcmpltuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %k1
+; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm1
+; AVX512-NEXT:    vmovdqu16 %xmm1, %xmm0 {%k1}
+; AVX512-NEXT:    vcvtph2ps %xmm0, %xmm0
+; AVX512-NEXT:    vcvtss2sd %xmm0, %xmm0, %xmm0
+; AVX512-NEXT:    retq
   %r = fpext half %x to double
   ret double %r
 }
@@ -60,47 +113,120 @@ define <8 x float> @fpext_v8half_ieee(<8 x half> %x) nounwind {
 }
 
 define <4 x float> @fpext_v4half_preservesign(<4 x half> %x) nounwind denormal_fpenv(ieee|preservesign) {
-; CHECK-LABEL: fpext_v4half_preservesign:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    vcvtph2ps %xmm0, %xmm0
-; CHECK-NEXT:    retq
+; F16C-LABEL: fpext_v4half_preservesign:
+; F16C:       # %bb.0:
+; F16C-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm1
+; F16C-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
+; F16C-NEXT:    vpaddw %xmm2, %xmm1, %xmm1
+; F16C-NEXT:    vpminuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %xmm2
+; F16C-NEXT:    vpcmpeqw %xmm2, %xmm1, %xmm1
+; F16C-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm2
+; F16C-NEXT:    vpblendvb %xmm1, %xmm2, %xmm0, %xmm0
+; F16C-NEXT:    vcvtph2ps %xmm0, %xmm0
+; F16C-NEXT:    retq
+;
+; AVX512-LABEL: fpext_v4half_preservesign:
+; AVX512:       # %bb.0:
+; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm1
+; AVX512-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
+; AVX512-NEXT:    vpaddw %xmm2, %xmm1, %xmm1
+; AVX512-NEXT:    vpcmpltuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %k1
+; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm1
+; AVX512-NEXT:    vmovdqu16 %xmm1, %xmm0 {%k1}
+; AVX512-NEXT:    vcvtph2ps %xmm0, %xmm0
+; AVX512-NEXT:    retq
   %r = fpext <4 x half> %x to <4 x float>
   ret <4 x float> %r
 }
 
 define <8 x float> @fpext_v8half_preservesign(<8 x half> %x) nounwind denormal_fpenv(ieee|preservesign) {
-; CHECK-LABEL: fpext_v8half_preservesign:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    vcvtph2ps %xmm0, %ymm0
-; CHECK-NEXT:    retq
+; F16C-LABEL: fpext_v8half_preservesign:
+; F16C:       # %bb.0:
+; F16C-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm1
+; F16C-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
+; F16C-NEXT:    vpaddw %xmm2, %xmm1, %xmm1
+; F16C-NEXT:    vpminuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %xmm2
+; F16C-NEXT:    vpcmpeqw %xmm2, %xmm1, %xmm1
+; F16C-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm2
+; F16C-NEXT:    vpblendvb %xmm1, %xmm2, %xmm0, %xmm0
+; F16C-NEXT:    vcvtph2ps %xmm0, %ymm0
+; F16C-NEXT:    retq
+;
+; AVX512-LABEL: fpext_v8half_preservesign:
+; AVX512:       # %bb.0:
+; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm1
+; AVX512-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
+; AVX512-NEXT:    vpaddw %xmm2, %xmm1, %xmm1
+; AVX512-NEXT:    vpcmpltuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %k1
+; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm1
+; AVX512-NEXT:    vmovdqu16 %xmm1, %xmm0 {%k1}
+; AVX512-NEXT:    vcvtph2ps %xmm0, %ymm0
+; AVX512-NEXT:    retq
   %r = fpext <8 x half> %x to <8 x float>
   ret <8 x float> %r
 }
 
 define float @cvt_fp16_preservesign(i16 %x) nounwind denormal_fpenv(ieee|preservesign) {
-; CHECK-LABEL: cvt_fp16_preservesign:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    vmovd %edi, %xmm0
-; CHECK-NEXT:    vcvtph2ps %xmm0, %xmm0
-; CHECK-NEXT:    retq
+; F16C-LABEL: cvt_fp16_preservesign:
+; F16C:       # %bb.0:
+; F16C-NEXT:    vmovd %edi, %xmm0
+; F16C-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm1
+; F16C-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
+; F16C-NEXT:    vpaddw %xmm2, %xmm1, %xmm1
+; F16C-NEXT:    vpminuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %xmm2
+; F16C-NEXT:    vpcmpeqw %xmm2, %xmm1, %xmm1
+; F16C-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm2
+; F16C-NEXT:    vpblendvb %xmm1, %xmm2, %xmm0, %xmm0
+; F16C-NEXT:    vcvtph2ps %xmm0, %xmm0
+; F16C-NEXT:    retq
+;
+; AVX512-LABEL: cvt_fp16_preservesign:
+; AVX512:       # %bb.0:
+; AVX512-NEXT:    vmovd %edi, %xmm0
+; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm1
+; AVX512-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
+; AVX512-NEXT:    vpaddw %xmm2, %xmm1, %xmm1
+; AVX512-NEXT:    vpcmpltuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %k1
+; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm1
+; AVX512-NEXT:    vmovdqu16 %xmm1, %xmm0 {%k1}
+; AVX512-NEXT:    vcvtph2ps %xmm0, %xmm0
+; AVX512-NEXT:    retq
   %r = call float @llvm.convert.from.fp16.f32(i16 %x)
   ret float %r
 }
 
 define float @strict_fpext_half_preservesign(half %x) nounwind strictfp denormal_fpenv(ieee|preservesign) {
-; CHECK-LABEL: strict_fpext_half_preservesign:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    vpextrw $0, %xmm0, %eax
-; CHECK-NEXT:    movzwl %ax, %eax
-; CHECK-NEXT:    vmovd %eax, %xmm0
-; CHECK-NEXT:    vcvtph2ps %xmm0, %xmm0
-; CHECK-NEXT:    retq
+; F16C-LABEL: strict_fpext_half_preservesign:
+; F16C:       # %bb.0:
+; F16C-NEXT:    vpextrw $0, %xmm0, %eax
+; F16C-NEXT:    movzwl %ax, %eax
+; F16C-NEXT:    vmovd %eax, %xmm0
+; F16C-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm1
+; F16C-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
+; F16C-NEXT:    vpaddw %xmm2, %xmm1, %xmm1
+; F16C-NEXT:    vpminuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %xmm2
+; F16C-NEXT:    vpcmpeqw %xmm2, %xmm1, %xmm1
+; F16C-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm2
+; F16C-NEXT:    vpblendvb %xmm1, %xmm2, %xmm0, %xmm0
+; F16C-NEXT:    vcvtph2ps %xmm0, %xmm0
+; F16C-NEXT:    retq
+;
+; AVX512-LABEL: strict_fpext_half_preservesign:
+; AVX512:       # %bb.0:
+; AVX512-NEXT:    vpextrw $0, %xmm0, %eax
+; AVX512-NEXT:    movzwl %ax, %eax
+; AVX512-NEXT:    vmovd %eax, %xmm0
+; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm1
+; AVX512-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
+; AVX512-NEXT:    vpaddw %xmm2, %xmm1, %xmm1
+; AVX512-NEXT:    vpcmpltuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %k1
+; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm1
+; AVX512-NEXT:    vmovdqu16 %xmm1, %xmm0 {%k1}
+; AVX512-NEXT:    vcvtph2ps %xmm0, %xmm0
+; AVX512-NEXT:    retq
   %r = call float @llvm.experimental.constrained.fpext.f32.f16(half %x, metadata !"fpexcept.strict")
   ret float %r
 }
 
 declare float @llvm.convert.from.fp16.f32(i16)
 declare float @llvm.experimental.constrained.fpext.f32.f16(half, metadata)
-;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
-; AVX512: {{.*}}
-; F16C: {{.*}}
