@@ -1698,14 +1698,14 @@ define amdgpu_cs void @cs_to_chain_many_sgprs(<35 x i32> inreg %a, <3 x i32> %b)
 ; GISEL-GFX11:       ; %bb.0:
 ; GISEL-GFX11-NEXT:    v_dual_mov_b32 v3, 7 :: v_dual_mov_b32 v8, v0
 ; GISEL-GFX11-NEXT:    v_dual_mov_b32 v9, v1 :: v_dual_mov_b32 v10, v2
-; GISEL-GFX11-NEXT:    s_mov_b32 s33, 0
+; GISEL-GFX11-NEXT:    s_mov_b32 s36, 0
 ; GISEL-GFX11-NEXT:    s_mov_b32 s38, chain_callee_35@abs32@lo
+; GISEL-GFX11-NEXT:    scratch_store_b32 off, v3, s36 dlc
+; GISEL-GFX11-NEXT:    s_waitcnt_vscnt null, 0x0
 ; GISEL-GFX11-NEXT:    s_mov_b32 s39, chain_callee_35@abs32@hi
 ; GISEL-GFX11-NEXT:    s_mov_b32 s35, s32
 ; GISEL-GFX11-NEXT:    s_mov_b32 s36, s33
 ; GISEL-GFX11-NEXT:    s_mov_b32 s37, s34
-; GISEL-GFX11-NEXT:    scratch_store_b32 off, v3, s33 dlc
-; GISEL-GFX11-NEXT:    s_waitcnt_vscnt null, 0x0
 ; GISEL-GFX11-NEXT:    s_mov_b32 s32, 0
 ; GISEL-GFX11-NEXT:    s_mov_b32 exec_lo, -1
 ; GISEL-GFX11-NEXT:    s_setpc_b64 s[38:39]
@@ -1719,20 +1719,20 @@ define amdgpu_cs void @cs_to_chain_many_sgprs(<35 x i32> inreg %a, <3 x i32> %b)
 ; GISEL-GFX10-NEXT:    v_mov_b32_e32 v8, v0
 ; GISEL-GFX10-NEXT:    v_mov_b32_e32 v9, v1
 ; GISEL-GFX10-NEXT:    v_mov_b32_e32 v10, v2
-; GISEL-GFX10-NEXT:    s_mov_b32 s33, 0
+; GISEL-GFX10-NEXT:    s_mov_b32 s37, 0
 ; GISEL-GFX10-NEXT:    s_mov_b32 s38, chain_callee_35@abs32@lo
 ; GISEL-GFX10-NEXT:    s_mov_b32 s39, chain_callee_35@abs32@hi
 ; GISEL-GFX10-NEXT:    s_mov_b32 s36, s33
-; GISEL-GFX10-NEXT:    s_mov_b32 s37, s34
 ; GISEL-GFX10-NEXT:    s_waitcnt lgkmcnt(0)
 ; GISEL-GFX10-NEXT:    s_bitset0_b32 s103, 21
 ; GISEL-GFX10-NEXT:    s_add_u32 s100, s100, s35
 ; GISEL-GFX10-NEXT:    s_addc_u32 s101, s101, 0
 ; GISEL-GFX10-NEXT:    s_mov_b32 s35, s32
+; GISEL-GFX10-NEXT:    buffer_store_dword v3, off, s[100:103], s37
+; GISEL-GFX10-NEXT:    s_waitcnt_vscnt null, 0x0
+; GISEL-GFX10-NEXT:    s_mov_b32 s37, s34
 ; GISEL-GFX10-NEXT:    s_mov_b64 s[48:49], s[100:101]
 ; GISEL-GFX10-NEXT:    s_mov_b64 s[50:51], s[102:103]
-; GISEL-GFX10-NEXT:    buffer_store_dword v3, off, s[100:103], s33
-; GISEL-GFX10-NEXT:    s_waitcnt_vscnt null, 0x0
 ; GISEL-GFX10-NEXT:    s_mov_b32 s32, 0
 ; GISEL-GFX10-NEXT:    s_mov_b32 exec_lo, -1
 ; GISEL-GFX10-NEXT:    s_setpc_b64 s[38:39]
@@ -1741,15 +1741,15 @@ define amdgpu_cs void @cs_to_chain_many_sgprs(<35 x i32> inreg %a, <3 x i32> %b)
 ; DAGISEL-GFX11:       ; %bb.0:
 ; DAGISEL-GFX11-NEXT:    v_dual_mov_b32 v3, 7 :: v_dual_mov_b32 v8, v0
 ; DAGISEL-GFX11-NEXT:    v_dual_mov_b32 v9, v1 :: v_dual_mov_b32 v10, v2
-; DAGISEL-GFX11-NEXT:    s_mov_b32 s33, 0
-; DAGISEL-GFX11-NEXT:    s_mov_b32 s35, s32
+; DAGISEL-GFX11-NEXT:    s_mov_b32 s36, 0
 ; DAGISEL-GFX11-NEXT:    s_mov_b32 s39, chain_callee_35@abs32@hi
+; DAGISEL-GFX11-NEXT:    scratch_store_b32 off, v3, s36 dlc
+; DAGISEL-GFX11-NEXT:    s_waitcnt_vscnt null, 0x0
 ; DAGISEL-GFX11-NEXT:    s_mov_b32 s38, chain_callee_35@abs32@lo
 ; DAGISEL-GFX11-NEXT:    s_mov_b32 s36, s33
+; DAGISEL-GFX11-NEXT:    s_mov_b32 s35, s32
+; DAGISEL-GFX11-NEXT:    s_mov_b32 s32, 0
 ; DAGISEL-GFX11-NEXT:    s_mov_b32 s37, s34
-; DAGISEL-GFX11-NEXT:    s_mov_b32 s35, 0
-; DAGISEL-GFX11-NEXT:    scratch_store_b32 off, v3, s33 dlc
-; DAGISEL-GFX11-NEXT:    s_waitcnt_vscnt null, 0x0
 ; DAGISEL-GFX11-NEXT:    s_mov_b32 exec_lo, -1
 ; DAGISEL-GFX11-NEXT:    s_setpc_b64 s[38:39]
 ;
@@ -1762,21 +1762,21 @@ define amdgpu_cs void @cs_to_chain_many_sgprs(<35 x i32> inreg %a, <3 x i32> %b)
 ; DAGISEL-GFX10-NEXT:    v_mov_b32_e32 v8, v0
 ; DAGISEL-GFX10-NEXT:    v_mov_b32_e32 v9, v1
 ; DAGISEL-GFX10-NEXT:    v_mov_b32_e32 v10, v2
-; DAGISEL-GFX10-NEXT:    s_mov_b32 s33, 0
+; DAGISEL-GFX10-NEXT:    s_mov_b32 s37, 0
 ; DAGISEL-GFX10-NEXT:    s_mov_b32 s39, chain_callee_35@abs32@hi
 ; DAGISEL-GFX10-NEXT:    s_mov_b32 s38, chain_callee_35@abs32@lo
 ; DAGISEL-GFX10-NEXT:    s_mov_b32 s36, s33
-; DAGISEL-GFX10-NEXT:    s_mov_b32 s37, s34
 ; DAGISEL-GFX10-NEXT:    s_waitcnt lgkmcnt(0)
 ; DAGISEL-GFX10-NEXT:    s_bitset0_b32 s103, 21
 ; DAGISEL-GFX10-NEXT:    s_add_u32 s100, s100, s35
 ; DAGISEL-GFX10-NEXT:    s_addc_u32 s101, s101, 0
 ; DAGISEL-GFX10-NEXT:    s_mov_b32 s35, s32
+; DAGISEL-GFX10-NEXT:    buffer_store_dword v3, off, s[100:103], s37
+; DAGISEL-GFX10-NEXT:    s_waitcnt_vscnt null, 0x0
+; DAGISEL-GFX10-NEXT:    s_mov_b32 s37, s34
 ; DAGISEL-GFX10-NEXT:    s_mov_b64 s[48:49], s[100:101]
 ; DAGISEL-GFX10-NEXT:    s_mov_b64 s[50:51], s[102:103]
-; DAGISEL-GFX10-NEXT:    s_mov_b32 s35, 0
-; DAGISEL-GFX10-NEXT:    buffer_store_dword v3, off, s[100:103], s33
-; DAGISEL-GFX10-NEXT:    s_waitcnt_vscnt null, 0x0
+; DAGISEL-GFX10-NEXT:    s_mov_b32 s32, 0
 ; DAGISEL-GFX10-NEXT:    s_mov_b32 exec_lo, -1
 ; DAGISEL-GFX10-NEXT:    s_setpc_b64 s[38:39]
   %slot = alloca i32, addrspace(5)
