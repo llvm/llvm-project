@@ -2,11 +2,11 @@
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv-unknown-vulkan %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan1.3-compute %s -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
 
-; CHECK-DAG: [[FLOAT:%[0-9]+]] = OpTypeFloat 32
-; CHECK-DAG: [[VEC2FLOAT:%[0-9]+]] = OpTypeVector [[FLOAT]] 2
-; CHECK: OpLoad [[VEC2FLOAT]]
-; CHECK: OpCompositeExtract [[FLOAT]]
-; CHECK: OpCompositeConstruct [[VEC2FLOAT]]
+; CHECK-DAG: %[[#FLOAT:]] = OpTypeFloat 32
+; CHECK-DAG: %[[#VEC2FLOAT:]] = OpTypeVector %[[#FLOAT]] 2
+; CHECK: OpLoad %[[#VEC2FLOAT]]
+; CHECK: OpCompositeExtract %[[#FLOAT]]
+; CHECK: OpCompositeConstruct %[[#VEC2FLOAT]]
 
 ; // M1[0][0]
 ; IRCHECK: [[M1ROWZero:%[0-9]+]] = call ptr addrspace(10) (i1, ptr addrspace(10), ...) @llvm.spv.gep.p10.p10(i1 false, ptr addrspace(10) @M1, i32 0, i32 0)
