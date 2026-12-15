@@ -94,6 +94,7 @@ public:
 
   void add(Type type) {
     if (auto functionType = dyn_cast<FunctionType>(type)) {
+      pushExts<Extension::SPV_INTEL_function_pointers>();
       for (Type t : llvm::concat<const Type>(functionType.getInputs(),
                                              functionType.getResults()))
         add(t);
@@ -164,6 +165,7 @@ public:
 
   void add(Type type) {
     if (auto functionType = dyn_cast<FunctionType>(type)) {
+      pushCaps<Capability::FunctionPointersINTEL>();
       for (Type t : llvm::concat<const Type>(functionType.getInputs(),
                                              functionType.getResults()))
         add(t);
