@@ -72,6 +72,8 @@ const CXXRecordDecl *Expr::getBestDynamicClassType() const {
   QualType DerivedType = E->getType();
   if (const PointerType *PTy = DerivedType->getAs<PointerType>())
     DerivedType = PTy->getPointeeType();
+  else if (const auto *BTy = DerivedType->getAs<BorrowType>())
+    DerivedType = BTy->getPointeeType();
 
   while (const ArrayType *ATy = DerivedType->getAsArrayTypeUnsafe())
     DerivedType = ATy->getElementType();

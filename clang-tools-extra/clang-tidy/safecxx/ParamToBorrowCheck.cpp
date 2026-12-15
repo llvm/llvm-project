@@ -79,9 +79,9 @@ void ParamToBorrowCheck::onEndOfTranslationUnit() {
   UnresolvedNames.clear();
 }
 
-/// The nearest parent of \p E that isn't an implicit cast, and in \p Child
-/// that parent's operand that holds \p E. A variable's initializer has the
-/// variable as its parent.
+/// The nearest parent of \p E that isn't an implicit cast or a 'mut' marker
+/// ('mut p->f()' marks 'p'), and in \p Child that parent's operand that holds
+/// \p E. A variable's initializer has the variable as its parent.
 static DynTypedNode parentOf(const Expr *E, ASTContext &Ctx,
                              const Expr *&Child) {
   Child = E;
@@ -93,7 +93,30 @@ static DynTypedNode parentOf(const Expr *E, ASTContext &Ctx,
       Child = Cast;
       continue;
     }
+    if (const auto *Mut = Parents[0].get<ParenExpr>();
+        Mut && Mut->isSafeCxxMut()) {
+      Child = Mut;
+      continue;
+    }
     return Parents[0];
+  }
+}
+
+/// Whether \p E is part of an expression with errors. Sema recovers from an
+/// error such as a non-const member call without 'mut' with a RecoveryExpr
+/// that hides the call, so ExprMutationAnalyzer would miss the write.
+static bool inExprWithErrors(const Expr *E, ASTContext &Ctx) {
+  const Expr *Cur = E;
+  while (true) {
+    if (Cur->containsErrors())
+      return true;
+    DynTypedNodeList Parents = Ctx.getParents(*Cur);
+    if (Parents.size() != 1)
+      return false;
+    const auto *Parent = Parents[0].get<Expr>();
+    if (!Parent)
+      return false;
+    Cur = Parent;
   }
 }
 
@@ -310,12 +333,15 @@ void ParamToBorrowCheck::checkFunction(const FunctionDecl *FD) {
     // Uses that would alias the borrow where the borrow checker can't follow
     // it keep the reference or pointer: its address, a returned reference, a
     // reference bound to it, a lambda capture. A pointer is converted only if
-    // every use dereferences it.
+    // every use dereferences it. A use in an expression with errors can't be
+    // analyzed; the parameter is left for a later run, after the compiler's
+    // fix-its have removed the errors.
     bool Keep = false;
     SmallVector<FixItHint, 8> Fixes;
     for (const DeclRefExpr *Use : Uses) {
       if (Use->getBeginLoc().isMacroID() ||
-          Use->refersToEnclosingVariableOrCapture()) {
+          Use->refersToEnclosingVariableOrCapture() ||
+          inExprWithErrors(Use, Ctx)) {
         Keep = true;
         break;
       }
@@ -355,19 +381,25 @@ void ParamToBorrowCheck::checkFunction(const FunctionDecl *FD) {
           Lexer::findNextToken(Use->getEndLoc(), SM, LO);
       if (Next && Next->is(tok::period))
         continue;
-      bool Arrow = Next && Next->is(tok::arrow);
-      if (Arrow || isPostfixOperand(Parent, Child)) {
-        SourceLocation End =
-            Lexer::getLocForEndOfToken(Use->getEndLoc(), 0, SM, LO);
-        if (End.isInvalid()) {
-          Keep = true;
-          break;
-        }
-        Fixes.push_back(FixItHint::CreateInsertion(Use->getBeginLoc(), "(*"));
-        Fixes.push_back(FixItHint::CreateInsertion(End, ")"));
-      } else {
-        Fixes.push_back(FixItHint::CreateInsertion(Use->getBeginLoc(), "*"));
+      // The parameter's name is replaced rather than prefixed: a compiler
+      // fix-it applied in the same clang-tidy run may insert 'cpy ' or
+      // 'mut ' at the same offset, and an insertion next to a replacement
+      // goes before it ('cpy *p'), while two insertions at one offset are
+      // applied in an order that can put the keyword inside ('*cpy p').
+      CharSourceRange Name =
+          CharSourceRange::getTokenRange(Use->getSourceRange());
+      StringRef Spelling = Lexer::getSourceText(Name, SM, LO);
+      if (Spelling.empty()) {
+        Keep = true;
+        break;
       }
+      bool Arrow = Next && Next->is(tok::arrow);
+      if (Arrow || isPostfixOperand(Parent, Child))
+        Fixes.push_back(
+            FixItHint::CreateReplacement(Name, ("(*" + Spelling + ")").str()));
+      else
+        Fixes.push_back(
+            FixItHint::CreateReplacement(Name, ("*" + Spelling).str()));
     }
     if (Keep)
       continue;
