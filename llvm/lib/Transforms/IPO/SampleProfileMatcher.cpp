@@ -651,6 +651,16 @@ void SampleProfileMatcher::computeAndReportProfileStaleness() {
         continue;
       NumCallGraphRecoveredProfiledFunc++;
     }
+    // A cloned profile is a top-level profile named after the IR function. Its
+    // samples are counted through Reader.getSamplesFor(F) below, with the same
+    // skip rules as other functions.
+    for (const Function *F : FuncsWithClonedProfile) {
+      CallGraphRecoveredProfiles.insert(
+          FunctionId(FunctionSamples::getCanonicalFnName(F->getName())));
+      if (GlobalValue::isAvailableExternallyLinkage(F->getLinkage()))
+        continue;
+      NumCallGraphRecoveredProfiledFunc++;
+    }
   }
 
   // Count profile mismatches for profile staleness report.
@@ -820,6 +830,7 @@ SampleProfileMatcher::recordMatchedStaleProfile(Function *IRFunc,
 
     FuncProfileMatchCache[{IRFunc, ProfFuncName}] = false;
     FunctionsWithoutProfile.erase(NewProfId);
+    FuncsWithClonedProfile.insert(IRFunc);
 
     LLVM_DEBUG(dbgs() << "Function:" << IRFunc->getName()
                       << " encounters conflicting profile matchings, "
@@ -933,7 +944,13 @@ void SampleProfileMatcher::matchFunctionsWithoutProfileByBasename() {
     if (!OrphanFunc)
       continue;
 
+    FunctionId OrigProfId = ProfId;
     ProfId = recordMatchedStaleProfile(OrphanFunc, ProfId);
+    // A clone was created if the returned profile differs. Otherwise the match
+    // was recorded only if OrphanFunc is now in FuncToProfileNameMap; orphans
+    // already in it were skipped when building OrphansByBaseName.
+    if (ProfId == OrigProfId && !FuncToProfileNameMap.contains(OrphanFunc))
+      continue;
     MatchCount++;
     LLVM_DEBUG(dbgs() << "Direct basename match: " << OrphanFunc->getName()
                       << " (IR) -> " << ProfId << " (Profile)"

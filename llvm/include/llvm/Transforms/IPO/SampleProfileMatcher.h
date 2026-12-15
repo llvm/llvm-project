@@ -80,6 +80,12 @@ class SampleProfileMatcher {
   // profile matching and resolve multiple IR functions being mapped to a single
   // profile.
   DenseMap<FunctionId, const Function *> ProfileNameToFuncMap;
+  // IR functions that got a cloned top-level profile, named after the IR
+  // function, because the profile they matched had already been matched to
+  // another IR function. These are not in FuncToProfileNameMap, and are only
+  // tracked so the profile staleness report counts them as recovered by call
+  // graph matching.
+  DenseSet<const Function *> FuncsWithClonedProfile;
 
   // A map pointer to the FuncNameToProfNameMap in SampleProfileLoader,
   // which maps the function name to the matched profile name. This is used
