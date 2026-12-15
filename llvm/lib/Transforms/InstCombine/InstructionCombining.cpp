@@ -522,9 +522,10 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         }
 
         // Does "B op C" simplify?
-        Value *V;
-        if ((V = simplifyBinOp(Opcode, B, C, SQ.getWithInstruction(&I))) ||
-            (V = FoldSelectsAcrossBinOp(*Op0, B, C))) {
+        Value *V = simplifyBinOp(Opcode, B, C, SQ.getWithInstruction(&I));
+        if (!V)
+          V = FoldSelectsAcrossBinOp(*Op0, B, C);
+        if (V) {
           // It simplifies to V.  Form "A op V".
           replaceOperand(I, 0, A);
           replaceOperand(I, 1, V);
@@ -564,9 +565,10 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         }
 
         // Does "A op B" simplify?
-        Value *V;
-        if ((V = simplifyBinOp(Opcode, A, B, SQ.getWithInstruction(&I))) ||
-            (V = FoldSelectsAcrossBinOp(*Op1, A, B))) {
+        Value *V = simplifyBinOp(Opcode, A, B, SQ.getWithInstruction(&I));
+        if (!V)
+          V = FoldSelectsAcrossBinOp(*Op1, A, B);
+        if (V) {
           // It simplifies to V.  Form "V op C".
           replaceOperand(I, 0, V);
           replaceOperand(I, 1, C);
@@ -602,9 +604,10 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         }
 
         // Does "C op A" simplify?
-        Value *V;
-        if ((V = simplifyBinOp(Opcode, C, A, SQ.getWithInstruction(&I))) ||
-            (V = FoldSelectsAcrossBinOp(*Op0, A, C))) {
+        Value *V = simplifyBinOp(Opcode, C, A, SQ.getWithInstruction(&I));
+        if (!V)
+          V = FoldSelectsAcrossBinOp(*Op0, A, C);
+        if (V) {
           // Form "V op B".
           replaceOperand(I, 0, V);
           replaceOperand(I, 1, B);
@@ -632,9 +635,10 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         }
 
         // Does "C op A" simplify?
-        Value *V;
-        if ((V = simplifyBinOp(Opcode, C, A, SQ.getWithInstruction(&I))) ||
-            (V = FoldSelectsAcrossBinOp(*Op1, A, C))) {
+        Value *V = simplifyBinOp(Opcode, C, A, SQ.getWithInstruction(&I));
+        if (!V)
+          V = FoldSelectsAcrossBinOp(*Op1, A, C);
+        if (V) {
           // Form "B op V".
           replaceOperand(I, 0, B);
           replaceOperand(I, 1, V);
