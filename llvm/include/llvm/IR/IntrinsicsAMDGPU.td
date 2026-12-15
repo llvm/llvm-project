@@ -3086,6 +3086,7 @@ def int_amdgcn_cvt_scalef32_pk32_fp6_f32 : AMDGPUCvtScaleF32ToNarrowIntrinsic<ll
 
 // f32 %r = llvm.amdgcn.fdot2(v2f16 %a, v2f16 %b, f32 %c, i1 %clamp)
 //   %r = %a[0] * %b[0] + %a[1] * %b[1] + %c
+let TargetFeatures = "dot10-insts" in
 def int_amdgcn_fdot2 :
   ClangBuiltin<"__builtin_amdgcn_fdot2">,
   PureIntrinsic<
@@ -3099,6 +3100,7 @@ def int_amdgcn_fdot2 :
     [ImmArg<ArgIndex<3>>]
   >;
 
+let TargetFeatures = "dot9-insts" in {
 // f16 %r = llvm.amdgcn.fdot2.f16.f16(v2f16 %a, v2f16 %b, f16 %c)
 //   %r = %a[0] * %b[0] + %a[1] * %b[1] + %c
 def int_amdgcn_fdot2_f16_f16 :
@@ -3124,9 +3126,11 @@ def int_amdgcn_fdot2_bf16_bf16 :
       llvm_bfloat_ty    // %c
     ]
   >;
+} // End TargetFeatures = "dot9-insts"
 
 // f32 %r = llvm.amdgcn.fdot2.f32.bf16(v2bf16 %a, v2bf16 %b, f32 %c, i1 %clamp)
 //   %r = %a[0] * %b[0] + %a[1] * %b[1] + %c
+let TargetFeatures = "dot12-insts" in
 def int_amdgcn_fdot2_f32_bf16 :
   ClangBuiltin<"__builtin_amdgcn_fdot2_f32_bf16">,
   PureIntrinsic<
@@ -3140,24 +3144,7 @@ def int_amdgcn_fdot2_f32_bf16 :
     [ImmArg<ArgIndex<3>>]
   >;
 
-// f32 %r = llvm.amdgcn.fdot2c.f32.bf16(v2bf16 %a, v2bf16 %b, f32 %c, i1 %clamp)
-//   %r = %a[0] * %b[0] + %a[1] * %b[1] + c
-// TODO: This actually is similar to llvm.amdgcn.fdot2 intrinsics which produces
-// v_dot2c_f32_f16 on gfx942. Maybe we can consolidate these.
-
-def int_amdgcn_fdot2c_f32_bf16 :
-  ClangBuiltin<"__builtin_amdgcn_fdot2c_f32_bf16">,
-  PureIntrinsic<
-    [llvm_float_ty], // %r
-    [
-      llvm_v2bf16_ty, // %a
-      llvm_v2bf16_ty, // %b
-      llvm_float_ty, // %c
-      llvm_i1_ty     // %clamp
-    ],
-    [ImmArg<ArgIndex<3>>]
-  >;
-
+let TargetFeatures = "dot2-insts" in {
 // i32 %r = llvm.amdgcn.sdot2(v2i16 %a, v2i16 %b, i32 %c, i1 %clamp)
 //   %r = %a[0] * %b[0] + %a[1] * %b[1] + %c
 def int_amdgcn_sdot2 :
@@ -3187,9 +3174,11 @@ def int_amdgcn_udot2 :
     ],
     [ImmArg<ArgIndex<3>>]
   >;
+} // End TargetFeatures = "dot2-insts"
 
 // i32 %r = llvm.amdgcn.sdot4(v4i8 (as i32) %a, v4i8 (as i32) %b, i32 %c, i1 %clamp)
 //   %r = %a[0] * %b[0] + %a[1] * %b[1] + %a[2] * %b[2] + %a[3] * %b[3] + %c
+let TargetFeatures = "dot1-insts|dot8-insts" in
 def int_amdgcn_sdot4 :
   ClangBuiltin<"__builtin_amdgcn_sdot4">,
   PureIntrinsic<
@@ -3205,6 +3194,7 @@ def int_amdgcn_sdot4 :
 
 // u32 %r = llvm.amdgcn.udot4(v4u8 (as u32) %a, v4u8 (as u32) %b, u32 %c, i1 %clamp)
 //   %r = %a[0] * %b[0] + %a[1] * %b[1] + %a[2] * %b[2] + %a[3] * %b[3] + %c
+let TargetFeatures = "dot7-insts" in
 def int_amdgcn_udot4 :
   ClangBuiltin<"__builtin_amdgcn_udot4">,
   PureIntrinsic<
@@ -3242,6 +3232,7 @@ def int_amdgcn_sudot4 :
 // i32 %r = llvm.amdgcn.sdot8(v8i4 (as i32) %a, v8i4 (as i32) %b, i32 %c, i1 %clamp)
 //   %r = %a[0] * %b[0] + %a[1] * %b[1] + %a[2] * %b[2] + %a[3] * %b[3] +
 //        %a[4] * %b[4] + %a[5] * %b[5] + %a[6] * %b[6] + %a[7] * %b[7] + %c
+let TargetFeatures = "dot1-insts|dot8-insts" in
 def int_amdgcn_sdot8 :
   ClangBuiltin<"__builtin_amdgcn_sdot8">,
   PureIntrinsic<
@@ -3258,6 +3249,7 @@ def int_amdgcn_sdot8 :
 // u32 %r = llvm.amdgcn.udot8(v8u4 (as u32) %a, v8u4 (as u32) %b, u32 %c, i1 %clamp)
 //   %r = %a[0] * %b[0] + %a[1] * %b[1] + %a[2] * %b[2] + %a[3] * %b[3] +
 //        %a[4] * %b[4] + %a[5] * %b[5] + %a[6] * %b[6] + %a[7] * %b[7] + %c
+let TargetFeatures = "dot7-insts" in
 def int_amdgcn_udot8 :
   ClangBuiltin<"__builtin_amdgcn_udot8">,
   PureIntrinsic<
@@ -3306,10 +3298,12 @@ class AMDGPU8bitFloatDot4Intrinsic :
     ]
   >;
 
+let TargetFeatures = "dot11-insts" in {
 def int_amdgcn_dot4_f32_fp8_bf8 : AMDGPU8bitFloatDot4Intrinsic;
 def int_amdgcn_dot4_f32_bf8_fp8 : AMDGPU8bitFloatDot4Intrinsic;
 def int_amdgcn_dot4_f32_fp8_fp8 : AMDGPU8bitFloatDot4Intrinsic;
 def int_amdgcn_dot4_f32_bf8_bf8 : AMDGPU8bitFloatDot4Intrinsic;
+} // End TargetFeatures = "dot11-insts"
 
 //===----------------------------------------------------------------------===//
 // gfx908 intrinsics
@@ -3966,11 +3960,8 @@ let TargetFeatures = "gfx1251-gemm-insts" in {
   def int_amdgcn_wmma_f64_16x16x4_f64       : AMDGPUWmmaIntrinsicModsAll<llvm_anyfloat_ty, llvm_anyfloat_ty>;
 } // End TargetFeatures = "gfx1251-gemm-insts"
 
-let TargetFeatures = "gfx1250-insts" in {
-  def int_amdgcn_wmma_f32_16x16x4_f32       : AMDGPUWmmaIntrinsicModsC<llvm_anyfloat_ty, llvm_anyfloat_ty>;
-} // End TargetFeatures = "gfx1250-insts"
-
 let TargetFeatures = "wmma-n16-insts" in {
+  def int_amdgcn_wmma_f32_16x16x4_f32       : AMDGPUWmmaIntrinsicModsC<llvm_anyfloat_ty, llvm_anyfloat_ty>;
   def int_amdgcn_wmma_f32_16x16x32_bf16     : AMDGPUWmmaIntrinsicModsC<llvm_anyfloat_ty, llvm_anyfloat_ty>;
   def int_amdgcn_wmma_f32_16x16x32_f16      : AMDGPUWmmaIntrinsicModsC<llvm_anyfloat_ty, llvm_anyfloat_ty>;
   def int_amdgcn_wmma_f16_16x16x32_f16      : AMDGPUWmmaIntrinsicModsC<llvm_anyfloat_ty, llvm_anyfloat_ty>;

@@ -1851,8 +1851,7 @@ static size_t LookupTypeInModule(Target *target,
       TypeSP typedefed_type_sp(typedef_type_sp->GetTypedefType());
       while (typedefed_type_sp) {
         strm.EOL();
-        strm.Printf("     typedef '%s': ",
-                    typedef_type_sp->GetName().GetCString());
+        strm.Printf("     typedef '%s': ", typedef_type_sp->GetName().c_str());
         typedefed_type_sp->GetFullCompilerType();
         typedefed_type_sp->GetDescription(&strm, eDescriptionLevelFull, true,
                                           target);
@@ -1895,8 +1894,7 @@ static size_t LookupTypeHere(Target *target, CommandInterpreter &interpreter,
     TypeSP typedefed_type_sp(typedef_type_sp->GetTypedefType());
     while (typedefed_type_sp) {
       strm.EOL();
-      strm.Printf("     typedef '%s': ",
-                  typedef_type_sp->GetName().GetCString());
+      strm.Printf("     typedef '%s': ", typedef_type_sp->GetName().c_str());
       typedefed_type_sp->GetFullCompilerType();
       typedefed_type_sp->GetDescription(&strm, eDescriptionLevelFull, true,
                                         target);

@@ -462,3 +462,25 @@ body:             |
     PseudoRET implicit $v8m8
 
 ...
+---
+name:            splat_load_nxv1f64
+legalized:       true
+regBankSelected: false
+tracksRegLiveness: true
+body:             |
+  bb.1:
+    liveins: $x10
+    ; CHECK-LABEL: name: splat_load_nxv1f64
+    ; CHECK: liveins: $x10
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gprb(p0) = COPY $x10
+    ; CHECK-NEXT: [[LOAD:%[0-9]+]]:fprb(f64) = G_LOAD [[COPY]](p0) :: (load (f64))
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 1 x f64>) = G_SPLAT_VECTOR [[LOAD]](f64)
+    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 1 x f64>)
+    ; CHECK-NEXT: PseudoRET implicit $v8
+    %1:_(p0) = COPY $x10
+    %2:_(f64) = G_LOAD %1(p0) :: (load (f64))
+    %0:_(<vscale x 1 x f64>) = G_SPLAT_VECTOR %2(f64)
+    $v8 = COPY %0(<vscale x 1 x f64>)
+    PseudoRET implicit $v8
+...
