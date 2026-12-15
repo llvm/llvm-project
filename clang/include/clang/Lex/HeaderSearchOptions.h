@@ -110,6 +110,10 @@ public:
   /// The directory used for the module cache.
   std::string ModuleCachePath;
 
+  /// Opaque keys that an implicitly built module records and is validated
+  /// against, in order.
+  std::vector<std::string> ImplicitModulesValidationKeys;
+
   /// The directory used for a user build.
   std::string ModuleUserBuildPath;
 
@@ -150,6 +154,13 @@ public:
   /// modulemap files to have working directory relative paths.
   LLVM_PREFERRED_TYPE(bool)
   unsigned ModuleFileHomeIsCwd : 1;
+
+  /// Serialize precompiled header input paths relative to the current working
+  /// directory. Relative paths resolve against the consumer's working
+  /// directory; unlike relocatable PCHs, no base directory is stored or
+  /// re-rooted at load.
+  LLVM_PREFERRED_TYPE(bool)
+  unsigned PCHBaseDirIsCwd : 1;
 
   /// Also search for prebuilt implicit modules in the prebuilt module cache
   /// path.
@@ -299,9 +310,10 @@ public:
   HeaderSearchOptions(StringRef _Sysroot = "/")
       : Sysroot(_Sysroot), ModuleFormat("raw"), DisableModuleHash(false),
         ImplicitModuleMaps(false), ModuleMapFileHomeIsCwd(false),
-        ModuleFileHomeIsCwd(false), EnablePrebuiltImplicitModules(false),
-        UseBuiltinIncludes(true), UseStandardSystemIncludes(true),
-        UseStandardCXXIncludes(true), UseLibcxx(false), Verbose(false),
+        ModuleFileHomeIsCwd(false), PCHBaseDirIsCwd(false),
+        EnablePrebuiltImplicitModules(false), UseBuiltinIncludes(true),
+        UseStandardSystemIncludes(true), UseStandardCXXIncludes(true),
+        UseLibcxx(false), Verbose(false),
         ModulesValidateOncePerBuildSession(false),
         ModulesValidateSystemHeaders(false),
         ModulesForceValidateUserHeaders(true),

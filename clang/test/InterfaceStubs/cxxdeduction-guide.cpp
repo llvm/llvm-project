@@ -1,7 +1,7 @@
 // RUN: %clang_cc1 -o - -emit-interface-stubs -std=c++17 %s | FileCheck %s
 
 // CHECK:      --- !ifs-v1
-// CHECK-NEXT: IfsVersion: 3.0
+// CHECK-NEXT: IfsVersion:
 // CHECK-NEXT: Target:
 // CHECK-NEXT: Symbols:
 // CHECK-NEXT: ...

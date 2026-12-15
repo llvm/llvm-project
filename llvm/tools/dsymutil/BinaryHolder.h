@@ -29,6 +29,7 @@
 
 namespace llvm {
 namespace dsymutil {
+class LinkDiagnostics;
 
 /// The BinaryHolder class is responsible for creating and owning
 /// ObjectFiles and their underlying MemoryBuffers. It differs from a simple
@@ -39,14 +40,15 @@ public:
   using TimestampTy = sys::TimePoint<std::chrono::seconds>;
 
   struct Options {
-    Options(bool Verbose = false, bool Warn = true)
-        : Verbose(Verbose), Warn(Warn) {}
-    bool Verbose;
-    bool Warn;
+    LinkDiagnostics &Diagnostics;
+    bool Verbose = false;
+    bool Warn = true;
   };
 
   BinaryHolder(IntrusiveRefCntPtr<vfs::FileSystem> VFS,
-               BinaryHolder::Options Opts = {});
+               BinaryHolder::Options Opts);
+
+  LinkDiagnostics &diagnostics() const { return Opts.Diagnostics; }
 
   // Forward declarations for friend declaration.
   class ObjectEntry;
@@ -65,7 +67,7 @@ public:
   public:
     /// Load the given object binary in memory.
     Error load(IntrusiveRefCntPtr<vfs::FileSystem> VFS, StringRef Filename,
-               TimestampTy Timestamp, BinaryHolder::Options = {});
+               TimestampTy Timestamp, BinaryHolder::Options);
 
     /// Access all owned ObjectFiles.
     std::vector<const object::ObjectFile *> getObjects() const;
@@ -117,11 +119,11 @@ public:
 
     /// Load the given object binary in memory.
     Error load(IntrusiveRefCntPtr<vfs::FileSystem> VFS, StringRef Filename,
-               TimestampTy Timestamp, BinaryHolder::Options = {});
+               TimestampTy Timestamp, BinaryHolder::Options);
 
     Expected<const ObjectEntry &> getObjectEntry(StringRef Filename,
                                                  TimestampTy Timestamp,
-                                                 BinaryHolder::Options = {});
+                                                 BinaryHolder::Options);
 
   private:
     std::vector<std::unique_ptr<object::Archive>> Archives;

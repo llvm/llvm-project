@@ -46,8 +46,8 @@ llvm.func @parallel_mixed_task_first(%x: !llvm.ptr, %y: !llvm.ptr) {
 // CHECK: %[[ARR:.*]] = alloca [1 x %kmp_taskred_input_t]
 // CHECK: store i32 {{[01]}}, ptr %[[X:.*]],
 // CHECK: store i32 {{[01]}}, ptr %[[Y:.*]],
-// CHECK: %[[ITEM:.*]] = getelementptr inbounds [1 x %kmp_taskred_input_t], ptr %[[ARR]], i32 0, i32 0
-// CHECK: %[[SHARED:.*]] = getelementptr inbounds nuw %kmp_taskred_input_t, ptr %[[ITEM]], i32 0, i32 0
+// CHECK: %[[ITEM:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
+// CHECK: %[[SHARED:.*]] = getelementptr inbounds nuw i8, ptr %[[ITEM]], i64 0
 // CHECK-NEXT: store ptr %[[X]], ptr %[[SHARED]],
 // CHECK: store ptr @__omp_taskred_mod_add_i32.red.init,
 // CHECK: store ptr @__omp_taskred_mod_add_i32.red.comb,
@@ -103,8 +103,8 @@ llvm.func @parallel_mixed_default_first(%x: !llvm.ptr, %y: !llvm.ptr) {
 // CHECK: %[[ARR:.*]] = alloca [1 x %kmp_taskred_input_t]
 // CHECK: store i32 {{[01]}}, ptr %[[X:.*]],
 // CHECK: store i32 {{[01]}}, ptr %[[Y:.*]],
-// CHECK: %[[ITEM:.*]] = getelementptr inbounds [1 x %kmp_taskred_input_t], ptr %[[ARR]], i32 0, i32 0
-// CHECK: %[[SHARED:.*]] = getelementptr inbounds nuw %kmp_taskred_input_t, ptr %[[ITEM]], i32 0, i32 0
+// CHECK: %[[ITEM:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
+// CHECK: %[[SHARED:.*]] = getelementptr inbounds nuw i8, ptr %[[ITEM]], i64 0
 // CHECK-NEXT: store ptr %[[Y]], ptr %[[SHARED]],
 // CHECK: store ptr @__omp_taskred_mod_add_i32.red.init,
 // CHECK: store ptr @__omp_taskred_mod_add_i32.red.comb,
@@ -165,8 +165,8 @@ llvm.func @wsloop_mixed_task_first(%x: !llvm.ptr, %y: !llvm.ptr) {
 // CHECK: %[[ARR:.*]] = alloca [1 x %kmp_taskred_input_t]
 // CHECK: store i32 {{[01]}}, ptr %[[X:.*]],
 // CHECK: store i32 {{[01]}}, ptr %[[Y:.*]],
-// CHECK: %[[ITEM:.*]] = getelementptr inbounds [1 x %kmp_taskred_input_t], ptr %[[ARR]], i32 0, i32 0
-// CHECK: %[[SHARED:.*]] = getelementptr inbounds nuw %kmp_taskred_input_t, ptr %[[ITEM]], i32 0, i32 0
+// CHECK: %[[ITEM:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
+// CHECK: %[[SHARED:.*]] = getelementptr inbounds nuw i8, ptr %[[ITEM]], i64 0
 // CHECK-NEXT: store ptr %[[X]], ptr %[[SHARED]],
 // CHECK: store ptr @__omp_taskred_mod_add_i32.red.init,
 // CHECK: store ptr @__omp_taskred_mod_add_i32.red.comb,
@@ -227,8 +227,8 @@ llvm.func @wsloop_mixed_default_first(%x: !llvm.ptr, %y: !llvm.ptr) {
 // CHECK: %[[ARR:.*]] = alloca [1 x %kmp_taskred_input_t]
 // CHECK: store i32 {{[01]}}, ptr %[[X:.*]],
 // CHECK: store i32 {{[01]}}, ptr %[[Y:.*]],
-// CHECK: %[[ITEM:.*]] = getelementptr inbounds [1 x %kmp_taskred_input_t], ptr %[[ARR]], i32 0, i32 0
-// CHECK: %[[SHARED:.*]] = getelementptr inbounds nuw %kmp_taskred_input_t, ptr %[[ITEM]], i32 0, i32 0
+// CHECK: %[[ITEM:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
+// CHECK: %[[SHARED:.*]] = getelementptr inbounds nuw i8, ptr %[[ITEM]], i64 0
 // CHECK-NEXT: store ptr %[[Y]], ptr %[[SHARED]],
 // CHECK: store ptr @__omp_taskred_mod_add_i32.red.init,
 // CHECK: store ptr @__omp_taskred_mod_add_i32.red.comb,
@@ -288,8 +288,8 @@ llvm.func @sections_mixed_task_first(%x: !llvm.ptr, %y: !llvm.ptr) {
 // CHECK: %[[ARR:.*]] = alloca [1 x %kmp_taskred_input_t]
 // CHECK: store i32 {{[01]}}, ptr %[[X:.*]],
 // CHECK: store i32 {{[01]}}, ptr %[[Y:.*]],
-// CHECK: %[[ITEM:.*]] = getelementptr inbounds [1 x %kmp_taskred_input_t], ptr %[[ARR]], i32 0, i32 0
-// CHECK: %[[SHARED:.*]] = getelementptr inbounds nuw %kmp_taskred_input_t, ptr %[[ITEM]], i32 0, i32 0
+// CHECK: %[[ITEM:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
+// CHECK: %[[SHARED:.*]] = getelementptr inbounds nuw i8, ptr %[[ITEM]], i64 0
 // CHECK-NEXT: store ptr %[[X]], ptr %[[SHARED]],
 // CHECK: store ptr @__omp_taskred_mod_add_i32.red.init,
 // CHECK: store ptr @__omp_taskred_mod_add_i32.red.comb,
@@ -349,8 +349,8 @@ llvm.func @sections_mixed_default_first(%x: !llvm.ptr, %y: !llvm.ptr) {
 // CHECK: %[[ARR:.*]] = alloca [1 x %kmp_taskred_input_t]
 // CHECK: store i32 {{[01]}}, ptr %[[X:.*]],
 // CHECK: store i32 {{[01]}}, ptr %[[Y:.*]],
-// CHECK: %[[ITEM:.*]] = getelementptr inbounds [1 x %kmp_taskred_input_t], ptr %[[ARR]], i32 0, i32 0
-// CHECK: %[[SHARED:.*]] = getelementptr inbounds nuw %kmp_taskred_input_t, ptr %[[ITEM]], i32 0, i32 0
+// CHECK: %[[ITEM:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
+// CHECK: %[[SHARED:.*]] = getelementptr inbounds nuw i8, ptr %[[ITEM]], i64 0
 // CHECK-NEXT: store ptr %[[Y]], ptr %[[SHARED]],
 // CHECK: store ptr @__omp_taskred_mod_add_i32.red.init,
 // CHECK: store ptr @__omp_taskred_mod_add_i32.red.comb,

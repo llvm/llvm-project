@@ -20,6 +20,8 @@
 #include "llvm/CodeGen/LivePhysRegs.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
+#include "llvm/CodeGen/MachinePassManager.h"
+#include "llvm/IR/Analysis.h"
 
 using namespace llvm;
 
@@ -28,136 +30,22 @@ using namespace llvm;
 
 namespace {
 
-class LoongArchExpandAtomicPseudo : public MachineFunctionPass {
+class LoongArchExpandAtomicPseudoLegacy : public MachineFunctionPass {
 public:
-  const LoongArchInstrInfo *TII;
   static char ID;
 
-  LoongArchExpandAtomicPseudo() : MachineFunctionPass(ID) {}
+  LoongArchExpandAtomicPseudoLegacy() : MachineFunctionPass(ID) {}
 
   bool runOnMachineFunction(MachineFunction &MF) override;
 
   StringRef getPassName() const override {
     return LoongArch_EXPAND_ATOMIC_PSEUDO_NAME;
   }
-
-private:
-  bool expandMBB(MachineBasicBlock &MBB);
-  bool expandMI(MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-                MachineBasicBlock::iterator &NextMBBI);
-  bool expandAtomicBinOp(MachineBasicBlock &MBB,
-                         MachineBasicBlock::iterator MBBI, AtomicRMWInst::BinOp,
-                         bool IsMasked, int Width,
-                         MachineBasicBlock::iterator &NextMBBI);
-  bool expandAtomicMinMaxOp(MachineBasicBlock &MBB,
-                            MachineBasicBlock::iterator MBBI,
-                            AtomicRMWInst::BinOp, bool IsMasked, int Width,
-                            MachineBasicBlock::iterator &NextMBBI);
-  bool expandAtomicCmpXchg(MachineBasicBlock &MBB,
-                           MachineBasicBlock::iterator MBBI, bool IsMasked,
-                           int Width, MachineBasicBlock::iterator &NextMBBI);
-  bool expandAtomicCmpXchg128(MachineBasicBlock &MBB,
-                              MachineBasicBlock::iterator,
-                              MachineBasicBlock::iterator &NextMBBI);
 };
 
-char LoongArchExpandAtomicPseudo::ID = 0;
+} // end namespace
 
-bool LoongArchExpandAtomicPseudo::runOnMachineFunction(MachineFunction &MF) {
-  TII =
-      static_cast<const LoongArchInstrInfo *>(MF.getSubtarget().getInstrInfo());
-  bool Modified = false;
-  for (auto &MBB : MF)
-    Modified |= expandMBB(MBB);
-  return Modified;
-}
-
-bool LoongArchExpandAtomicPseudo::expandMBB(MachineBasicBlock &MBB) {
-  bool Modified = false;
-
-  MachineBasicBlock::iterator MBBI = MBB.begin(), E = MBB.end();
-  while (MBBI != E) {
-    MachineBasicBlock::iterator NMBBI = std::next(MBBI);
-    Modified |= expandMI(MBB, MBBI, NMBBI);
-    MBBI = NMBBI;
-  }
-
-  return Modified;
-}
-
-bool LoongArchExpandAtomicPseudo::expandMI(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-    MachineBasicBlock::iterator &NextMBBI) {
-  switch (MBBI->getOpcode()) {
-  case LoongArch::PseudoMaskedAtomicSwap32:
-    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Xchg, true, 32,
-                             NextMBBI);
-  case LoongArch::PseudoAtomicSwap32:
-    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Xchg, false, 32,
-                             NextMBBI);
-  case LoongArch::PseudoMaskedAtomicLoadAdd32:
-    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Add, true, 32, NextMBBI);
-  case LoongArch::PseudoMaskedAtomicLoadSub32:
-    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Sub, true, 32, NextMBBI);
-  case LoongArch::PseudoAtomicLoadNand32:
-    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Nand, false, 32,
-                             NextMBBI);
-  case LoongArch::PseudoAtomicLoadNand64:
-    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Nand, false, 64,
-                             NextMBBI);
-  case LoongArch::PseudoMaskedAtomicLoadNand32:
-    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Nand, true, 32,
-                             NextMBBI);
-  case LoongArch::PseudoAtomicLoadAdd32:
-    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Add, false, 32,
-                             NextMBBI);
-  case LoongArch::PseudoAtomicLoadSub32:
-    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Sub, false, 32,
-                             NextMBBI);
-  case LoongArch::PseudoAtomicLoadAnd32:
-    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::And, false, 32,
-                             NextMBBI);
-  case LoongArch::PseudoAtomicLoadOr32:
-    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Or, false, 32, NextMBBI);
-  case LoongArch::PseudoAtomicLoadXor32:
-    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Xor, false, 32,
-                             NextMBBI);
-  case LoongArch::PseudoAtomicLoadUMax32:
-    return expandAtomicMinMaxOp(MBB, MBBI, AtomicRMWInst::UMax, false, 32,
-                                NextMBBI);
-  case LoongArch::PseudoAtomicLoadUMin32:
-    return expandAtomicMinMaxOp(MBB, MBBI, AtomicRMWInst::UMin, false, 32,
-                                NextMBBI);
-  case LoongArch::PseudoAtomicLoadMax32:
-    return expandAtomicMinMaxOp(MBB, MBBI, AtomicRMWInst::Max, false, 32,
-                                NextMBBI);
-  case LoongArch::PseudoAtomicLoadMin32:
-    return expandAtomicMinMaxOp(MBB, MBBI, AtomicRMWInst::Min, false, 32,
-                                NextMBBI);
-  case LoongArch::PseudoMaskedAtomicLoadUMax32:
-    return expandAtomicMinMaxOp(MBB, MBBI, AtomicRMWInst::UMax, true, 32,
-                                NextMBBI);
-  case LoongArch::PseudoMaskedAtomicLoadUMin32:
-    return expandAtomicMinMaxOp(MBB, MBBI, AtomicRMWInst::UMin, true, 32,
-                                NextMBBI);
-  case LoongArch::PseudoCmpXchg32:
-    return expandAtomicCmpXchg(MBB, MBBI, false, 32, NextMBBI);
-  case LoongArch::PseudoCmpXchg64:
-    return expandAtomicCmpXchg(MBB, MBBI, false, 64, NextMBBI);
-  case LoongArch::PseudoCmpXchg128:
-  case LoongArch::PseudoCmpXchg128Acquire:
-    return expandAtomicCmpXchg128(MBB, MBBI, NextMBBI);
-  case LoongArch::PseudoMaskedCmpXchg32:
-    return expandAtomicCmpXchg(MBB, MBBI, true, 32, NextMBBI);
-  case LoongArch::PseudoMaskedAtomicLoadMax32:
-    return expandAtomicMinMaxOp(MBB, MBBI, AtomicRMWInst::Max, true, 32,
-                                NextMBBI);
-  case LoongArch::PseudoMaskedAtomicLoadMin32:
-    return expandAtomicMinMaxOp(MBB, MBBI, AtomicRMWInst::Min, true, 32,
-                                NextMBBI);
-  }
-  return false;
-}
+char LoongArchExpandAtomicPseudoLegacy::ID = 0;
 
 static void doAtomicBinOpExpansion(const LoongArchInstrInfo *TII,
                                    MachineInstr &MI, DebugLoc DL,
@@ -315,10 +203,11 @@ static void doMaskedAtomicBinOpExpansion(
       .addMBB(LoopMBB);
 }
 
-bool LoongArchExpandAtomicPseudo::expandAtomicBinOp(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-    AtomicRMWInst::BinOp BinOp, bool IsMasked, int Width,
-    MachineBasicBlock::iterator &NextMBBI) {
+static bool expandAtomicBinOp(MachineBasicBlock &MBB,
+                              MachineBasicBlock::iterator MBBI,
+                              AtomicRMWInst::BinOp BinOp, bool IsMasked,
+                              int Width, MachineBasicBlock::iterator &NextMBBI,
+                              const LoongArchInstrInfo *TII) {
   MachineInstr &MI = *MBBI;
   DebugLoc DL = MI.getDebugLoc();
 
@@ -364,10 +253,12 @@ static void insertSext(const LoongArchInstrInfo *TII, DebugLoc DL,
       .addReg(ShamtReg);
 }
 
-bool LoongArchExpandAtomicPseudo::expandAtomicMinMaxOp(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-    AtomicRMWInst::BinOp BinOp, bool IsMasked, int Width,
-    MachineBasicBlock::iterator &NextMBBI) {
+static bool expandAtomicMinMaxOp(MachineBasicBlock &MBB,
+                                 MachineBasicBlock::iterator MBBI,
+                                 AtomicRMWInst::BinOp BinOp, bool IsMasked,
+                                 int Width,
+                                 MachineBasicBlock::iterator &NextMBBI,
+                                 const LoongArchInstrInfo *TII) {
   assert(Width == 32 && "Should never need to expand masked 64-bit operations");
 
   MachineInstr &MI = *MBBI;
@@ -496,9 +387,11 @@ bool LoongArchExpandAtomicPseudo::expandAtomicMinMaxOp(
   return true;
 }
 
-bool LoongArchExpandAtomicPseudo::expandAtomicCmpXchg(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI, bool IsMasked,
-    int Width, MachineBasicBlock::iterator &NextMBBI) {
+static bool expandAtomicCmpXchg(MachineBasicBlock &MBB,
+                                MachineBasicBlock::iterator MBBI, bool IsMasked,
+                                int Width,
+                                MachineBasicBlock::iterator &NextMBBI,
+                                const LoongArchInstrInfo *TII) {
   MachineInstr &MI = *MBBI;
   DebugLoc DL = MI.getDebugLoc();
   MachineFunction *MF = MBB.getParent();
@@ -636,9 +529,121 @@ bool LoongArchExpandAtomicPseudo::expandAtomicCmpXchg(
   return true;
 }
 
-bool LoongArchExpandAtomicPseudo::expandAtomicCmpXchg128(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-    MachineBasicBlock::iterator &NextMBBI) {
+static bool expandAtomicBinOp128(MachineBasicBlock &MBB,
+                                 MachineBasicBlock::iterator MBBI,
+                                 AtomicRMWInst::BinOp BinOp,
+                                 MachineBasicBlock::iterator &NextMBBI,
+                                 const LoongArchInstrInfo *TII) {
+  MachineInstr &MI = *MBBI;
+  DebugLoc DL = MI.getDebugLoc();
+  MachineFunction *MF = MBB.getParent();
+  auto LoopMBB = MF->CreateMachineBasicBlock(MBB.getBasicBlock());
+  auto DoneMBB = MF->CreateMachineBasicBlock(MBB.getBasicBlock());
+
+  // Insert new MBBs.
+  MF->insert(++MBB.getIterator(), LoopMBB);
+  MF->insert(++LoopMBB->getIterator(), DoneMBB);
+
+  // Set up successors and transfer remaining instructions to DoneMBB.
+  LoopMBB->addSuccessor(LoopMBB);
+  LoopMBB->addSuccessor(DoneMBB);
+  DoneMBB->splice(DoneMBB->end(), &MBB, MI, MBB.end());
+  DoneMBB->transferSuccessors(&MBB);
+  MBB.addSuccessor(LoopMBB);
+
+  Register DestLoReg = MI.getOperand(0).getReg();
+  Register DestHiReg = MI.getOperand(1).getReg();
+  Register ScratchLoReg = MI.getOperand(2).getReg();
+  Register ScratchHiReg = MI.getOperand(3).getReg();
+  Register AddrReg = MI.getOperand(4).getReg();
+  Register ValLoReg = MI.getOperand(5).getReg();
+  Register ValHiReg = MI.getOperand(6).getReg();
+
+  auto BuildOp = [&](unsigned Opc, Register Rd, Register Rj, Register Rk) {
+    BuildMI(LoopMBB, DL, TII->get(Opc), Rd).addReg(Rj).addReg(Rk);
+  };
+
+  // The LD.D must not be satisfied before the LL.D. Use the same load-load
+  // barrier as the i128 cmpxchg loop, which is unnecessary with LD_SEQ_SA.
+  //
+  // .loop:
+  //   ll.d dest_lo, (addr)
+  //   dbar 0x700 (if !ld-seq-sa)
+  //   ld.d dest_hi, (addr), 8
+  //   binop scratch_lo, scratch_hi, dest_lo, dest_hi, val_lo, val_hi
+  //   sc.q scratch_lo, scratch_hi, (addr)
+  //   beqz scratch_lo, loop
+  BuildMI(LoopMBB, DL, TII->get(LoongArch::LL_D), DestLoReg)
+      .addReg(AddrReg)
+      .addImm(0);
+  if (!MF->getSubtarget<LoongArchSubtarget>().hasLD_SEQ_SA())
+    BuildMI(LoopMBB, DL, TII->get(LoongArch::DBAR)).addImm(0x700);
+  BuildMI(LoopMBB, DL, TII->get(LoongArch::LD_D), DestHiReg)
+      .addReg(AddrReg)
+      .addImm(8);
+  Register StoreHiReg = ScratchHiReg;
+  switch (BinOp) {
+  default:
+    llvm_unreachable("Unexpected AtomicRMW BinOp");
+  case AtomicRMWInst::Xchg:
+    BuildOp(LoongArch::OR, ScratchLoReg, ValLoReg, LoongArch::R0);
+    StoreHiReg = ValHiReg;
+    break;
+  case AtomicRMWInst::Add:
+    // lo = dest_lo + val_lo; hi = dest_hi + val_hi + (lo < dest_lo)
+    BuildOp(LoongArch::ADD_D, ScratchLoReg, DestLoReg, ValLoReg);
+    BuildOp(LoongArch::SLTU, ScratchHiReg, ScratchLoReg, DestLoReg);
+    BuildOp(LoongArch::ADD_D, ScratchHiReg, ScratchHiReg, DestHiReg);
+    BuildOp(LoongArch::ADD_D, ScratchHiReg, ScratchHiReg, ValHiReg);
+    break;
+  case AtomicRMWInst::Sub:
+    // lo = dest_lo - val_lo; hi = dest_hi - (dest_lo < val_lo) - val_hi
+    BuildOp(LoongArch::SLTU, ScratchHiReg, DestLoReg, ValLoReg);
+    BuildOp(LoongArch::SUB_D, ScratchLoReg, DestLoReg, ValLoReg);
+    BuildOp(LoongArch::SUB_D, ScratchHiReg, DestHiReg, ScratchHiReg);
+    BuildOp(LoongArch::SUB_D, ScratchHiReg, ScratchHiReg, ValHiReg);
+    break;
+  case AtomicRMWInst::And:
+    BuildOp(LoongArch::AND, ScratchLoReg, DestLoReg, ValLoReg);
+    BuildOp(LoongArch::AND, ScratchHiReg, DestHiReg, ValHiReg);
+    break;
+  case AtomicRMWInst::Or:
+    BuildOp(LoongArch::OR, ScratchLoReg, DestLoReg, ValLoReg);
+    BuildOp(LoongArch::OR, ScratchHiReg, DestHiReg, ValHiReg);
+    break;
+  case AtomicRMWInst::Xor:
+    BuildOp(LoongArch::XOR, ScratchLoReg, DestLoReg, ValLoReg);
+    BuildOp(LoongArch::XOR, ScratchHiReg, DestHiReg, ValHiReg);
+    break;
+  case AtomicRMWInst::Nand:
+    // val is already inverted: ~(dest & v) = ~v | ~dest
+    BuildOp(LoongArch::ORN, ScratchLoReg, ValLoReg, DestLoReg);
+    BuildOp(LoongArch::ORN, ScratchHiReg, ValHiReg, DestHiReg);
+    break;
+  }
+  BuildMI(LoopMBB, DL, TII->get(LoongArch::SC_Q), ScratchLoReg)
+      .addReg(ScratchLoReg)
+      .addReg(StoreHiReg)
+      .addReg(AddrReg);
+  BuildMI(LoopMBB, DL, TII->get(LoongArch::BEQ))
+      .addReg(ScratchLoReg)
+      .addReg(LoongArch::R0)
+      .addMBB(LoopMBB);
+
+  NextMBBI = MBB.end();
+  MI.eraseFromParent();
+
+  LivePhysRegs LiveRegs;
+  computeAndAddLiveIns(LiveRegs, *LoopMBB);
+  computeAndAddLiveIns(LiveRegs, *DoneMBB);
+
+  return true;
+}
+
+static bool expandAtomicCmpXchg128(MachineBasicBlock &MBB,
+                                   MachineBasicBlock::iterator MBBI,
+                                   MachineBasicBlock::iterator &NextMBBI,
+                                   const LoongArchInstrInfo *TII) {
   MachineInstr &MI = *MBBI;
   DebugLoc DL = MI.getDebugLoc();
   MachineFunction *MF = MBB.getParent();
@@ -663,35 +668,45 @@ bool LoongArchExpandAtomicPseudo::expandAtomicCmpXchg128(
   DoneMBB->transferSuccessors(&MBB);
   MBB.addSuccessor(LoopHeadMBB);
 
-  Register DestLoReg = MI.getOperand(0).getReg();
-  Register DestHiReg = MI.getOperand(1).getReg();
+  Register DestReg = MI.getOperand(0).getReg();
+  Register FccReg = MI.getOperand(1).getReg();
   Register ScratchReg = MI.getOperand(2).getReg();
-  Register AddrReg = MI.getOperand(3).getReg();
-  Register CmpValLoReg = MI.getOperand(4).getReg();
-  Register CmpValHiReg = MI.getOperand(5).getReg();
+  Register VTmpReg = MI.getOperand(3).getReg();
+  Register AddrReg = MI.getOperand(4).getReg();
+  Register CmpValReg = MI.getOperand(5).getReg();
   Register NewValLoReg = MI.getOperand(6).getReg();
   Register NewValHiReg = MI.getOperand(7).getReg();
 
+  // LL.D only reads the low half. Read the whole value with a single VLD,
+  // which is single-copy atomic, so the value returned on a comparison failure
+  // is never torn and no SC.Q is needed to validate it. The VLD must not be
+  // satisfied before the LL.D: otherwise it could see a value older than the
+  // one the LL.D reservation was taken on, and the SC.Q could still succeed.
+  // Both read the same address, so this only needs a same-address load-load
+  // barrier, which is unnecessary with LD_SEQ_SA.
+  //
   // .loophead:
-  //   ll.d res_lo, (addr)
-  //   dbar acquire
-  //   ld.d res_hi, (addr), 8
-  //   bne dest_lo, cmpval_lo, tail
-  //   bne dest_hi, cmpval_hi, tail
-  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::LL_D), DestLoReg)
+  //   ll.d scratch, (addr)
+  //   dbar 0x700 (if !ld-seq-sa)
+  //   vld dest, (addr)
+  //   vxor.v vtmp, dest, cmpval
+  //   vseteqz.v fcc, vtmp
+  //   bceqz fcc, tail
+  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::LL_D), ScratchReg)
       .addReg(AddrReg)
       .addImm(0);
-  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::DBAR)).addImm(0b10100);
-  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::LD_D), DestHiReg)
+  if (!MF->getSubtarget<LoongArchSubtarget>().hasLD_SEQ_SA())
+    BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::DBAR)).addImm(0x700);
+  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::VLD), DestReg)
       .addReg(AddrReg)
-      .addImm(8);
-  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::BNE))
-      .addReg(DestLoReg)
-      .addReg(CmpValLoReg)
-      .addMBB(TailMBB);
-  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::BNE))
-      .addReg(DestHiReg)
-      .addReg(CmpValHiReg)
+      .addImm(0);
+  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::VXOR_V), VTmpReg)
+      .addReg(DestReg)
+      .addReg(CmpValReg);
+  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::VSETEQZ_V), FccReg)
+      .addReg(VTmpReg);
+  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::BCEQZ))
+      .addReg(FccReg)
       .addMBB(TailMBB);
   // .looptail:
   //   move scratch, newval_lo
@@ -741,15 +756,139 @@ bool LoongArchExpandAtomicPseudo::expandAtomicCmpXchg128(
   return true;
 }
 
-} // end namespace
+static bool expandMI(MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
+                     MachineBasicBlock::iterator &NextMBBI,
+                     const LoongArchInstrInfo *TII) {
+  switch (MBBI->getOpcode()) {
+  case LoongArch::PseudoMaskedAtomicSwap32:
+    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Xchg, true, 32, NextMBBI,
+                             TII);
+  case LoongArch::PseudoAtomicSwap32:
+    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Xchg, false, 32,
+                             NextMBBI, TII);
+  case LoongArch::PseudoMaskedAtomicLoadAdd32:
+    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Add, true, 32, NextMBBI,
+                             TII);
+  case LoongArch::PseudoMaskedAtomicLoadSub32:
+    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Sub, true, 32, NextMBBI,
+                             TII);
+  case LoongArch::PseudoAtomicLoadNand32:
+    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Nand, false, 32,
+                             NextMBBI, TII);
+  case LoongArch::PseudoAtomicLoadNand64:
+    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Nand, false, 64,
+                             NextMBBI, TII);
+  case LoongArch::PseudoMaskedAtomicLoadNand32:
+    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Nand, true, 32, NextMBBI,
+                             TII);
+  case LoongArch::PseudoAtomicLoadAdd32:
+    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Add, false, 32, NextMBBI,
+                             TII);
+  case LoongArch::PseudoAtomicLoadSub32:
+    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Sub, false, 32, NextMBBI,
+                             TII);
+  case LoongArch::PseudoAtomicLoadAnd32:
+    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::And, false, 32, NextMBBI,
+                             TII);
+  case LoongArch::PseudoAtomicLoadOr32:
+    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Or, false, 32, NextMBBI,
+                             TII);
+  case LoongArch::PseudoAtomicLoadXor32:
+    return expandAtomicBinOp(MBB, MBBI, AtomicRMWInst::Xor, false, 32, NextMBBI,
+                             TII);
+  case LoongArch::PseudoAtomicLoadUMax32:
+    return expandAtomicMinMaxOp(MBB, MBBI, AtomicRMWInst::UMax, false, 32,
+                                NextMBBI, TII);
+  case LoongArch::PseudoAtomicLoadUMin32:
+    return expandAtomicMinMaxOp(MBB, MBBI, AtomicRMWInst::UMin, false, 32,
+                                NextMBBI, TII);
+  case LoongArch::PseudoAtomicLoadMax32:
+    return expandAtomicMinMaxOp(MBB, MBBI, AtomicRMWInst::Max, false, 32,
+                                NextMBBI, TII);
+  case LoongArch::PseudoAtomicLoadMin32:
+    return expandAtomicMinMaxOp(MBB, MBBI, AtomicRMWInst::Min, false, 32,
+                                NextMBBI, TII);
+  case LoongArch::PseudoMaskedAtomicLoadUMax32:
+    return expandAtomicMinMaxOp(MBB, MBBI, AtomicRMWInst::UMax, true, 32,
+                                NextMBBI, TII);
+  case LoongArch::PseudoMaskedAtomicLoadUMin32:
+    return expandAtomicMinMaxOp(MBB, MBBI, AtomicRMWInst::UMin, true, 32,
+                                NextMBBI, TII);
+  case LoongArch::PseudoCmpXchg32:
+    return expandAtomicCmpXchg(MBB, MBBI, false, 32, NextMBBI, TII);
+  case LoongArch::PseudoCmpXchg64:
+    return expandAtomicCmpXchg(MBB, MBBI, false, 64, NextMBBI, TII);
+  case LoongArch::PseudoCmpXchg128:
+  case LoongArch::PseudoCmpXchg128Acquire:
+    return expandAtomicCmpXchg128(MBB, MBBI, NextMBBI, TII);
+  case LoongArch::PseudoAtomicSwap128:
+    return expandAtomicBinOp128(MBB, MBBI, AtomicRMWInst::Xchg, NextMBBI, TII);
+  case LoongArch::PseudoAtomicLoadAdd128:
+    return expandAtomicBinOp128(MBB, MBBI, AtomicRMWInst::Add, NextMBBI, TII);
+  case LoongArch::PseudoAtomicLoadSub128:
+    return expandAtomicBinOp128(MBB, MBBI, AtomicRMWInst::Sub, NextMBBI, TII);
+  case LoongArch::PseudoAtomicLoadAnd128:
+    return expandAtomicBinOp128(MBB, MBBI, AtomicRMWInst::And, NextMBBI, TII);
+  case LoongArch::PseudoAtomicLoadOr128:
+    return expandAtomicBinOp128(MBB, MBBI, AtomicRMWInst::Or, NextMBBI, TII);
+  case LoongArch::PseudoAtomicLoadXor128:
+    return expandAtomicBinOp128(MBB, MBBI, AtomicRMWInst::Xor, NextMBBI, TII);
+  case LoongArch::PseudoAtomicLoadNand128:
+    return expandAtomicBinOp128(MBB, MBBI, AtomicRMWInst::Nand, NextMBBI, TII);
+  case LoongArch::PseudoMaskedCmpXchg32:
+    return expandAtomicCmpXchg(MBB, MBBI, true, 32, NextMBBI, TII);
+  case LoongArch::PseudoMaskedAtomicLoadMax32:
+    return expandAtomicMinMaxOp(MBB, MBBI, AtomicRMWInst::Max, true, 32,
+                                NextMBBI, TII);
+  case LoongArch::PseudoMaskedAtomicLoadMin32:
+    return expandAtomicMinMaxOp(MBB, MBBI, AtomicRMWInst::Min, true, 32,
+                                NextMBBI, TII);
+  }
+  return false;
+}
 
-INITIALIZE_PASS(LoongArchExpandAtomicPseudo, "loongarch-expand-atomic-pseudo",
+static bool expandMBB(MachineBasicBlock &MBB, const LoongArchInstrInfo *TII) {
+  bool Modified = false;
+
+  MachineBasicBlock::iterator MBBI = MBB.begin(), E = MBB.end();
+  while (MBBI != E) {
+    MachineBasicBlock::iterator NMBBI = std::next(MBBI);
+    Modified |= expandMI(MBB, MBBI, NMBBI, TII);
+    MBBI = NMBBI;
+  }
+
+  return Modified;
+}
+
+static bool expandAtomicPseudo(MachineFunction &MF) {
+  const LoongArchInstrInfo *TII =
+      static_cast<const LoongArchInstrInfo *>(MF.getSubtarget().getInstrInfo());
+  bool Modified = false;
+  for (auto &MBB : MF)
+    Modified |= expandMBB(MBB, TII);
+  return Modified;
+}
+
+bool LoongArchExpandAtomicPseudoLegacy::runOnMachineFunction(
+    MachineFunction &MF) {
+  return expandAtomicPseudo(MF);
+}
+
+PreservedAnalyses
+LoongArchExpandAtomicPseudoPass::run(MachineFunction &MF,
+                                     MachineFunctionAnalysisManager &MFAM) {
+  return expandAtomicPseudo(MF) ? getMachineFunctionPassPreservedAnalyses()
+                                : PreservedAnalyses::all();
+}
+
+INITIALIZE_PASS(LoongArchExpandAtomicPseudoLegacy,
+                "loongarch-expand-atomic-pseudo",
                 LoongArch_EXPAND_ATOMIC_PSEUDO_NAME, false, false)
 
 namespace llvm {
 
-FunctionPass *createLoongArchExpandAtomicPseudoPass() {
-  return new LoongArchExpandAtomicPseudo();
+FunctionPass *createLoongArchExpandAtomicPseudoLegacyPass() {
+  return new LoongArchExpandAtomicPseudoLegacy();
 }
 
 } // end namespace llvm

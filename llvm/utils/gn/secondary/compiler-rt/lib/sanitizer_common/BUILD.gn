@@ -87,6 +87,7 @@ source_set("sources") {
     "sanitizer_mac.cpp",
     "sanitizer_mac.h",
     "sanitizer_mac_libcdep.cpp",
+    "sanitizer_mem_inline.h",
     "sanitizer_mutex.cpp",
     "sanitizer_mutex.h",
     "sanitizer_netbsd.cpp",
@@ -210,17 +211,6 @@ source_set("sancov_runtime_thunk") {
   if (current_os == "win") {
     cflags += [ "-Zl" ]
   }
-}
-
-# Libc functions stubs. These sources should be linked instead of
-# SANITIZER_LIBCDEP_SOURCES when sanitizer_common library must not depend on
-# libc. This is currently unreferenced and exists to make
-# sync_source_lists_from_cmake happy.
-source_set("nolibc_sources") {
-  configs -= [ "//llvm/utils/gn/build:llvm_code" ]
-  configs += [ "//llvm/utils/gn/build:crt_code" ]
-  deps = [ "//llvm/utils/gn/build/libs/pthread" ]
-  sources = [ "sanitizer_common_nolibc.cpp" ]
 }
 
 # This currently unreferenced and exists to make

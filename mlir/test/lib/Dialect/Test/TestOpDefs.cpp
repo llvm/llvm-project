@@ -8,6 +8,7 @@
 
 #include "TestDialect.h"
 #include "TestOps.h"
+#include "TestTypesCore.h"
 #include "mlir/Dialect/Bufferization/IR/Bufferization.h"
 #include "mlir/Dialect/Tensor/IR/Tensor.h"
 #include "mlir/IR/Verifier.h"
@@ -48,6 +49,18 @@ void OverriddenSymbolVisibilityOp::setVisibility(
 
   emitOpError("cannot change visibility of symbol to ")
       << getVisibilityString(visibility);
+}
+
+//===----------------------------------------------------------------------===//
+// TestAllocBufferOp
+//===----------------------------------------------------------------------===//
+
+std::optional<Operation *> TestAllocBufferOp::buildDealloc(OpBuilder &builder,
+                                                           Value alloc) {
+  if (!isa<BaseMemRefType, TestMemrefType>(alloc.getType()))
+    return std::nullopt;
+  return TestDeallocBufferOp::create(builder, alloc.getLoc(), alloc)
+      .getOperation();
 }
 
 //===----------------------------------------------------------------------===//
@@ -2217,8 +2230,7 @@ bool TestOwningAccess::loadsFrom(const MemorySlot &slot) {
 }
 
 bool TestOwningAccess::storesTo(const MemorySlot &slot) {
-  PromotableMemOpInterface access = getOwnedAccess(*this);
-  return access && access.storesTo(slot);
+  return ownsWrappedBlockingUses() && getOwnedAccess(*this).storesTo(slot);
 }
 
 Value TestOwningAccess::getStored(const MemorySlot &slot, OpBuilder &builder,

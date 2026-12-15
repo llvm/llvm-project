@@ -35,7 +35,9 @@ struct Bfloat16ConversionChecker
       FloatType x = x_bits.get_val();
 
       const BFloat16 libc_bfloat{x};
-      const BFloat16 mpfr_bfloat = MPFRNumber(x).as<BFloat16>();
+      const BFloat16 mpfr_bfloat =
+          MPFRNumber(x, mpfr::ExtraPrecision<float>::VALUE, rounding)
+              .as<BFloat16>();
 
       const bool correct =
           LIBC_NAMESPACE::testing::getMatcher<
@@ -58,7 +60,7 @@ constexpr uint32_t POS_START = 0x0000'0000U;
 constexpr uint32_t POS_STOP = 0x7f80'0000U;
 
 // Negative Range: [-Inf, 0];
-constexpr uint32_t NEG_START = 0xb000'0000U;
+constexpr uint32_t NEG_START = 0x8000'0000U;
 constexpr uint32_t NEG_STOP = 0xff80'0000U;
 
 TEST_F(LlvmLibcBfloat16FromFloatTest, PositiveRange) {

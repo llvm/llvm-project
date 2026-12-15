@@ -24,6 +24,7 @@
 #include "lldb/Core/Statusline.h"
 #include "lldb/Core/StructuredDataImpl.h"
 #include "lldb/Core/Telemetry.h"
+#include "lldb/Core/ThreadSafeDenseSet.h"
 #include "lldb/Core/UserSettingsController.h"
 #include "lldb/Host/HostThread.h"
 #include "lldb/Host/StreamFile.h"
@@ -49,8 +50,10 @@
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StableHashing.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/Compiler.h"
 #include "llvm/Support/DynamicLibrary.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/Threading.h"
@@ -430,7 +433,13 @@ public:
 
   /// The pool for strings handed out through the SB API that belong to this
   /// debugger.
-  StringPoolRef GetStringPool() const { return m_string_pool; }
+  StringPoolRef GetStringPool() const {
+#if LLVM_ADDRESS_SANITIZER_BUILD
+    return StringPoolRef(*m_debugger_string_pool);
+#else
+    return StringPool::GetSystemPool();
+#endif
+  }
 
   bool GetShowInlineDiagnostics() const;
 
@@ -622,6 +631,22 @@ public:
               std::optional<lldb::user_id_t> debugger_id = std::nullopt,
               std::once_flag *once = nullptr);
 
+  /// Report an error that may be a bug in LLDB.
+  ///
+  /// Like ReportError, but each debugger follows the error with a note
+  /// suggesting the 'bugreport' command, see ShouldSuggestBugReport.
+  static void
+  ReportInternalError(std::string message,
+                      std::optional<lldb::user_id_t> debugger_id = std::nullopt,
+                      std::once_flag *once = nullptr);
+
+  /// Returns true the first time this debugger sees \p failure while
+  /// diagnostics.suggest-bugreport is on.
+  bool ShouldSuggestBugReport(llvm::StringRef failure);
+
+  /// Writes the 'bugreport' note to \p strm if ShouldSuggestBugReport.
+  void SuggestBugReport(llvm::StringRef failure, Stream &strm);
+
   /// Report info events.
   ///
   /// Unlike warning and error events, info events are not broadcast but are
@@ -694,7 +719,6 @@ protected:
   friend class CommandInterpreter;
   friend class REPL;
   friend class Progress;
-  friend class ProgressManager;
   friend class Statusline;
 
   /// Report progress events.
@@ -734,7 +758,8 @@ protected:
 
   static void ReportDiagnosticImpl(lldb::Severity severity, std::string message,
                                    std::optional<lldb::user_id_t> debugger_id,
-                                   std::once_flag *once);
+                                   std::once_flag *once,
+                                   bool internal_error = false);
 
   void HandleDestroyCallback();
 
@@ -830,10 +855,18 @@ protected:
   /// Raised by FlushStatusLine to request a flush at the next redraw.
   std::atomic<bool> m_flush_statusline = false;
 
+  /// Hashes of the failures this debugger already suggested 'bugreport' for.
+  ThreadSafeDenseSet<llvm::stable_hash> m_suggested_bugreports;
+
   llvm::StringMap<std::weak_ptr<LogHandler>> m_stream_handlers;
   std::shared_ptr<CallbackLogHandler> m_callback_handler_sp;
   const std::string m_instance_name;
-  StringPoolRef m_string_pool;
+#if LLVM_ADDRESS_SANITIZER_BUILD
+  /// Only ASan builds free a debugger's strings with it, to catch clients that
+  /// hold on to them.
+  std::unique_ptr<StringPool> m_debugger_string_pool =
+      std::make_unique<StringPool>();
+#endif
   static LoadPluginCallbackType g_load_plugin_callback;
   typedef std::vector<llvm::sys::DynamicLibrary> LoadedPluginsList;
   LoadedPluginsList m_loaded_plugins;
@@ -843,6 +876,7 @@ protected:
   Broadcaster m_broadcaster;      ///< Public Debugger event broadcaster.
   lldb::ListenerSP m_forward_listener_sp;
   llvm::once_flag m_clear_once;
+  std::atomic<bool> m_cleared_script_interpreters = false;
   lldb::TargetSP m_dummy_target_sp;
 
   /// Bookkeeping for command line progress events.

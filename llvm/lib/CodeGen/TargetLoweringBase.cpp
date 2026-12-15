@@ -538,9 +538,10 @@ RTLIB::Libcall RTLIB::getUINTTOFP(EVT OpVT, EVT RetVT) {
 #define GET_RUNTIME_LIBCALL_FP_SELECTORS
 #include "llvm/IR/RuntimeLibcalls.inc"
 
-RTLIB::Libcall RTLIB::getOutlineAtomicHelper(const Libcall (&LC)[5][4],
+static RTLIB::Libcall getOutlineAtomicHelper(const RTLIB::Libcall (&LC)[5][4],
                                              AtomicOrdering Order,
                                              uint64_t MemSize) {
+  using namespace RTLIB;
   unsigned ModeN, ModelN;
   switch (MemSize) {
   case 1:
@@ -663,6 +664,15 @@ RTLIB::Libcall RTLIB::getSYNC(unsigned Opc, MVT VT) {
   return UNKNOWN_LIBCALL;
 }
 
+RTLIB::AtomicLibcall
+RTLIB::selectAtomicLibcall(const LibcallLoweringInfo &Libcalls, unsigned Opc,
+                           AtomicOrdering Order, MVT VT) {
+  LibcallImpl Impl = Libcalls.getLibcallImpl(getOUTLINE_ATOMIC(Opc, Order, VT));
+  if (Impl != Unsupported)
+    return {Impl, /*IsOutline=*/true};
+  return {Libcalls.getLibcallImpl(getSYNC(Opc, VT)), /*IsOutline=*/false};
+}
+
 RTLIB::Libcall RTLIB::getMEMCPY_ELEMENT_UNORDERED_ATOMIC(uint64_t ElementSize) {
   switch (ElementSize) {
   case 1:
@@ -719,6 +729,7 @@ TargetLoweringBase::TargetLoweringBase(const TargetMachine &tm,
                                        const TargetSubtargetInfo &STI)
     : TM(tm),
       RuntimeLibcallInfo(TM.getTargetTriple(), ExceptionHandling::Default,
+                         TM.getTargetTriple().getDefaultWCharSize(),
                          TM.getTargetTriple().getDefaultFloatABI(),
                          TM.getTargetTriple().getDefaultLongDoubleFormat(),
                          TM.Options.MCOptions.getABIName(), TM.Options.VecLib),
@@ -739,7 +750,6 @@ TargetLoweringBase::TargetLoweringBase(const TargetMachine &tm,
   EnableExtLdPromotion = false;
   StackPointerRegisterToSaveRestore = 0;
   BooleanContents = UndefinedBooleanContent;
-  BooleanFloatContents = UndefinedBooleanContent;
   BooleanVectorContents = UndefinedBooleanContent;
   SchedPreferenceInfo = Sched::ILP;
   GatherAllAliasesMaxDepth = 18;
@@ -777,8 +787,8 @@ void TargetLoweringBase::initActions() {
   // Let extending atomic loads be unsupported by default.
   for (MVT ValVT : MVT::all_valuetypes())
     for (MVT MemVT : MVT::all_valuetypes())
-      setAtomicLoadExtAction({ISD::SEXTLOAD, ISD::ZEXTLOAD}, ValVT, MemVT,
-                             Expand);
+      setAtomicLoadExtAction({ISD::EXTLOAD, ISD::SEXTLOAD, ISD::ZEXTLOAD},
+                             ValVT, MemVT, Expand);
 
   // We're somewhat special casing MVT::i2 and MVT::i4. Ideally we want to
   // remove this and targets should individually set these types if not legal.

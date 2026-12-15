@@ -9,6 +9,10 @@
   define void @trunc_s8_s32() { ret void }
   define void @trunc_s64_s128() { ret void }
   define void @trunc_s32_s128() { ret void }
+  define void @trunc_gpr8_fpr128() { ret void }
+  define void @trunc_gpr16_fpr128() { ret void }
+  define void @trunc_gpr32_fpr128() { ret void }
+  define void @trunc_gpr64_fpr128() { ret void }
 ...
 
 ---
@@ -16,9 +20,6 @@ name:            trunc_s32_s64
 legalized:       true
 regBankSelected: true
 
-registers:
-  - { id: 0, class: gpr }
-  - { id: 1, class: gpr }
 
 body:             |
   bb.0:
@@ -30,8 +31,8 @@ body:             |
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr64sp = COPY $x0
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr32sp = COPY [[COPY]].sub_32
     ; CHECK-NEXT: $w0 = COPY [[COPY1]]
-    %0(i64) = COPY $x0
-    %1(i32) = G_TRUNC %0
+    %0:gpr(i64) = COPY $x0
+    %1:gpr(i32) = G_TRUNC %0
     $w0 = COPY %1(i32)
 ...
 
@@ -40,9 +41,6 @@ name:            trunc_s8_s64
 legalized:       true
 regBankSelected: true
 
-registers:
-  - { id: 0, class: gpr }
-  - { id: 1, class: gpr }
 
 body:             |
   bb.0:
@@ -55,8 +53,8 @@ body:             |
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr32 = COPY [[COPY]].sub_32
     ; CHECK-NEXT: [[COPY2:%[0-9]+]]:gpr32all = COPY [[COPY1]]
     ; CHECK-NEXT: $w0 = COPY [[COPY2]]
-    %0(i64) = COPY $x0
-    %1(i8) = G_TRUNC %0
+    %0:gpr(i64) = COPY $x0
+    %1:gpr(i8) = G_TRUNC %0
     %2:gpr(i32) = G_ANYEXT %1
     $w0 = COPY %2(i32)
 ...
@@ -66,9 +64,6 @@ name:            trunc_s8_s32
 legalized:       true
 regBankSelected: true
 
-registers:
-  - { id: 0, class: gpr }
-  - { id: 1, class: gpr }
 
 body:             |
   bb.0:
@@ -80,8 +75,8 @@ body:             |
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr32 = COPY $w0
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr32all = COPY [[COPY]]
     ; CHECK-NEXT: $w0 = COPY [[COPY1]]
-    %0(i32) = COPY $w0
-    %1(i8) = G_TRUNC %0
+    %0:gpr(i32) = COPY $w0
+    %1:gpr(i8) = G_TRUNC %0
     %2:gpr(i32) = G_ANYEXT %1
     $w0 = COPY %2(i32)
 ...
@@ -90,9 +85,6 @@ body:             |
 name:            trunc_s64_s128
 legalized:       true
 regBankSelected: true
-registers:
-  - { id: 0, class: fpr }
-  - { id: 1, class: fpr }
 
 body:             |
   bb.0:
@@ -104,8 +96,8 @@ body:             |
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:fpr128 = COPY $q0
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:fpr64 = COPY [[COPY]].dsub
     ; CHECK-NEXT: $x0 = COPY [[COPY1]]
-    %0(i128) = COPY $q0
-    %1(i64) = G_TRUNC %0
+    %0:fpr(i128) = COPY $q0
+    %1:fpr(i64) = G_TRUNC %0
     $x0 = COPY %1(i64)
 ...
 
@@ -113,9 +105,6 @@ body:             |
 name:            trunc_s32_s128
 legalized:       true
 regBankSelected: true
-registers:
-  - { id: 0, class: fpr }
-  - { id: 1, class: fpr }
 
 body:             |
   bb.0:
@@ -127,7 +116,91 @@ body:             |
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:fpr128 = COPY $q0
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:fpr32 = COPY [[COPY]].ssub
     ; CHECK-NEXT: $w0 = COPY [[COPY1]]
-    %0(i128) = COPY $q0
-    %1(i32) = G_TRUNC %0
+    %0:fpr(i128) = COPY $q0
+    %1:fpr(i32) = G_TRUNC %0
     $w0 = COPY %1(i32)
+...
+
+---
+name:            trunc_gpr8_fpr128
+legalized:       true
+regBankSelected: true
+
+body:             |
+  bb.0:
+    liveins: $q0
+
+    ; CHECK-LABEL: name: trunc_gpr8_fpr128
+    ; CHECK: liveins: $q0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:fpr128 = COPY $q0
+    ; CHECK-NEXT: [[UMOVvi8_idx0_:%[0-9]+]]:gpr32 = UMOVvi8_idx0 [[COPY]], 0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr32all = COPY [[UMOVvi8_idx0_]]
+    ; CHECK-NEXT: $w0 = COPY [[COPY1]]
+    %0:fpr(i128) = COPY $q0
+    %1:gpr(i8) = G_TRUNC %0
+    %2:gpr(i32) = G_ANYEXT %1
+    $w0 = COPY %2(i32)
+...
+
+---
+name:            trunc_gpr16_fpr128
+legalized:       true
+regBankSelected: true
+
+body:             |
+  bb.0:
+    liveins: $q0
+
+    ; CHECK-LABEL: name: trunc_gpr16_fpr128
+    ; CHECK: liveins: $q0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:fpr128 = COPY $q0
+    ; CHECK-NEXT: [[UMOVvi16_idx0_:%[0-9]+]]:gpr32 = UMOVvi16_idx0 [[COPY]], 0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr32all = COPY [[UMOVvi16_idx0_]]
+    ; CHECK-NEXT: $w0 = COPY [[COPY1]]
+    %0:fpr(i128) = COPY $q0
+    %1:gpr(i16) = G_TRUNC %0
+    %2:gpr(i32) = G_ANYEXT %1
+    $w0 = COPY %2(i32)
+...
+
+---
+name:            trunc_gpr32_fpr128
+legalized:       true
+regBankSelected: true
+
+body:             |
+  bb.0:
+    liveins: $q0
+
+    ; CHECK-LABEL: name: trunc_gpr32_fpr128
+    ; CHECK: liveins: $q0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:fpr128 = COPY $q0
+    ; CHECK-NEXT: [[UMOVvi32_idx0_:%[0-9]+]]:gpr32 = UMOVvi32_idx0 [[COPY]], 0
+    ; CHECK-NEXT: $w0 = COPY [[UMOVvi32_idx0_]]
+    %0:fpr(i128) = COPY $q0
+    %1:gpr(i32) = G_TRUNC %0
+    $w0 = COPY %1(i32)
+...
+
+---
+name:            trunc_gpr64_fpr128
+legalized:       true
+regBankSelected: true
+
+body:             |
+  bb.0:
+    liveins: $q0
+
+    ; CHECK-LABEL: name: trunc_gpr64_fpr128
+    ; CHECK: liveins: $q0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:fpr128 = COPY $q0
+    ; CHECK-NEXT: [[UMOVvi64_idx0_:%[0-9]+]]:gpr64 = UMOVvi64_idx0 [[COPY]], 0
+    ; CHECK-NEXT: $x0 = COPY [[UMOVvi64_idx0_]]
+    %0:fpr(i128) = COPY $q0
+    %1:gpr(i64) = G_TRUNC %0
+    $x0 = COPY %1(i64)
 ...

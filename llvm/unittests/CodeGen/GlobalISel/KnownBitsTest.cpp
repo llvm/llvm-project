@@ -2096,7 +2096,7 @@ TEST_F(AMDGPUGISelMITest, TestKnownBitsSBFXOperandTypes) {
   if (!TM)
     GTEST_SKIP();
 
-  constexpr unsigned SrcBits = 8;
+  static constexpr unsigned SrcBits = 8;
   const LLT SrcTy = LLT::scalar(SrcBits);
   Register Unknown = Copies[0];
   GISelValueTracking Info(*MF);
@@ -2129,7 +2129,7 @@ TEST_F(AMDGPUGISelMITest, TestKnownBitsSBFXOperandTypes) {
       for (uint64_t W = 1; O + W <= SrcBits; ++W) {
         if (!isConsistent(WidthKnown, W))
           continue;
-        for (uint64_t S = 0; S != (1u << SrcBits); ++S) {
+        for (uint64_t S = 0; S != (uint64_t(1) << SrcBits); ++S) {
           if (!isConsistent(SrcKnown, S))
             continue;
           uint64_t Expected = ComputeSBFX(S, O, W);
@@ -2162,7 +2162,7 @@ TEST_F(AMDGPUGISelMITest, TestKnownBitsSBFXOperandTypes) {
             B.buildConstant(ParamTy, APInt(ParamBits, O)).getReg(0);
         Register Width =
             B.buildConstant(ParamTy, APInt(ParamBits, W)).getReg(0);
-        for (uint64_t S = 0; S != (1u << SrcBits); ++S) {
+        for (uint64_t S = 0; S != (uint64_t(1) << SrcBits); ++S) {
           Register Src = B.buildConstant(SrcTy, APInt(SrcBits, S)).getReg(0);
           Register Dst = B.buildSbfx(SrcTy, Src, Offset, Width).getReg(0);
           KnownBits Res = Info.getKnownBits(Dst);
@@ -2293,6 +2293,19 @@ TEST_F(AMDGPUGISelMITest, TestKnownBitsAssertAlign) {
 
    %assert_align16:_(s64) = G_ASSERT_ALIGN %val, 16
    %copy_assert_maxalign:_(s64) = COPY %assert_align16
+
+   %four:_(s64) = G_CONSTANT i64 4
+   %shl:_(s64) = G_SHL %val, %four
+   %assert_align_shl:_(s64) = G_ASSERT_ALIGN %shl, 4
+   %copy_assert_align_shl:_(s64) = COPY %assert_align_shl
+
+   %assert_align_nested:_(s64) = G_ASSERT_ALIGN %assert_align16, 4
+   %copy_assert_align_nested:_(s64) = COPY %assert_align_nested
+
+   %mask:_(s64) = G_CONSTANT i64 65534
+   %and:_(s64) = G_AND %val, %mask
+   %assert_align_and:_(s64) = G_ASSERT_ALIGN %and, 16
+   %copy_assert_align_and:_(s64) = COPY %assert_align_and
 )MIR";
   setUp(MIRString);
   if (!TM)
@@ -2321,6 +2334,19 @@ TEST_F(AMDGPUGISelMITest, TestKnownBitsAssertAlign) {
   CheckBits(3, NumSetupCopies + 2);
   CheckBits(4, NumSetupCopies + 3);
   CheckBits(5, NumSetupCopies + 4);
+
+  // Source is a G_SHL by 4 with more known low zeros than align 4 (4 > 2).
+  Res = GetKB(NumSetupCopies + 5);
+  EXPECT_EQ(4u, Res.Zero.countr_one());
+
+  // Source is a G_ASSERT_ALIGN with a larger alignment (16 > 4).
+  Res = GetKB(NumSetupCopies + 6);
+  EXPECT_EQ(4u, Res.Zero.countr_one());
+
+  // Source has fewer known low zeros (1 < 4), and its known high bits are kept.
+  Res = GetKB(NumSetupCopies + 7);
+  EXPECT_EQ(4u, Res.Zero.countr_one());
+  EXPECT_EQ(48u, Res.Zero.countl_one());
 }
 
 TEST_F(AArch64GISelMITest, TestKnownBitsUADDO) {
