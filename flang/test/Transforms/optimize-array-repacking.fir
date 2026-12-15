@@ -13,6 +13,12 @@
 //     real :: x(:,:)
 //   end subroutine inner_repack2
 // end module inner
+//
+// module types
+//   type t
+//     integer :: i
+//   end type t
+// end module types
 
 // subroutine test_explicit_shape_cst(x)
 //   real :: x(100)
@@ -531,6 +537,484 @@ func.func @_QPtest_allocatable_full_chain(%arg0: !fir.ref<!fir.box<!fir.heap<!fi
   return
 }
 
+// The first dimension is full, the second is partial.
+// subroutine test_full_dim_section(x, n, m)
+//   integer :: n, m
+//   real :: x(3, n)
+//   call repack(x(:, 1:m))
+// contains
+//   subroutine repack(x)
+//     real :: x(:,:)
+//   end subroutine repack
+// end subroutine test_full_dim_section
+//
+// CHECK-LABEL:   func.func @_QPtest_full_dim_section(
+// CHECK-NOT: fir.{{.*}}pack_array
+func.func @_QPtest_full_dim_section(%arg0: !fir.ref<!fir.array<3x?xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}, %arg2: !fir.ref<i32> {fir.bindc_name = "m"}) {
+  %c3 = arith.constant 3 : index
+  %c1 = arith.constant 1 : index
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg2 dummy_scope %0 arg 3 uniq_name("_QFtest_full_dim_sectionEm") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFtest_full_dim_sectionEn") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %3 = fir.load %2 : !fir.ref<i32>
+  %4 = fir.convert %3 : (i32) -> index
+  %5 = arith.maxsi %4, %c0 : index
+  %6 = fir.shape %c3, %5 : (index, index) -> !fir.shape<2>
+  %7 = fir.declare %arg0(%6) dummy_scope %0 arg 1 uniq_name("_QFtest_full_dim_sectionEx") : (!fir.ref<!fir.array<3x?xf32>>, !fir.shape<2>, !fir.dscope) -> !fir.ref<!fir.array<3x?xf32>>
+  %8 = fir.load %1 : !fir.ref<i32>
+  %9 = fir.convert %8 : (i32) -> index
+  %10 = fir.slice %c1, %c3, %c1, %c1, %9, %c1 : (index, index, index, index, index, index) -> !fir.slice<2>
+  %11 = fir.embox %7(%6) [%10] : (!fir.ref<!fir.array<3x?xf32>>, !fir.shape<2>, !fir.slice<2>) -> !fir.box<!fir.array<3x?xf32>>
+  %12 = fir.convert %11 : (!fir.box<!fir.array<3x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %13 = fir.dummy_scope : !fir.dscope
+  %14 = fir.pack_array %12 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %15 = fir.declare %14 dummy_scope %13 arg 1 uniq_name("_QFtest_full_dim_sectionFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %14 to %12 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// The scalar subscript selects a single element of the last dimension.
+// subroutine test_rank_reducing_section(x, n, k)
+//   integer :: n, k
+//   real :: x(3, n, 2)
+//   call repack(x(:, :, k))
+// contains
+//   subroutine repack(x)
+//     real :: x(:,:)
+//   end subroutine repack
+// end subroutine test_rank_reducing_section
+//
+// CHECK-LABEL:   func.func @_QPtest_rank_reducing_section(
+// CHECK-NOT: fir.{{.*}}pack_array
+func.func @_QPtest_rank_reducing_section(%arg0: !fir.ref<!fir.array<3x?x2xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}, %arg2: !fir.ref<i32> {fir.bindc_name = "k"}) {
+  %c2 = arith.constant 2 : index
+  %c3 = arith.constant 3 : index
+  %c1 = arith.constant 1 : index
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg2 dummy_scope %0 arg 3 uniq_name("_QFtest_rank_reducing_sectionEk") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFtest_rank_reducing_sectionEn") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %3 = fir.load %2 : !fir.ref<i32>
+  %4 = fir.convert %3 : (i32) -> index
+  %5 = arith.maxsi %4, %c0 : index
+  %6 = fir.shape %c3, %5, %c2 : (index, index, index) -> !fir.shape<3>
+  %7 = fir.declare %arg0(%6) dummy_scope %0 arg 1 uniq_name("_QFtest_rank_reducing_sectionEx") : (!fir.ref<!fir.array<3x?x2xf32>>, !fir.shape<3>, !fir.dscope) -> !fir.ref<!fir.array<3x?x2xf32>>
+  %8 = fir.load %1 : !fir.ref<i32>
+  %9 = fir.convert %8 : (i32) -> i64
+  %10 = fir.undefined index
+  %11 = fir.slice %c1, %c3, %c1, %c1, %5, %c1, %9, %10, %10 : (index, index, index, index, index, index, i64, index, index) -> !fir.slice<3>
+  %12 = fir.embox %7(%6) [%11] : (!fir.ref<!fir.array<3x?x2xf32>>, !fir.shape<3>, !fir.slice<3>) -> !fir.box<!fir.array<3x?xf32>>
+  %13 = fir.convert %12 : (!fir.box<!fir.array<3x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %14 = fir.dummy_scope : !fir.dscope
+  %15 = fir.pack_array %13 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %16 = fir.declare %15 dummy_scope %14 arg 1 uniq_name("_QFtest_rank_reducing_sectionFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %15 to %13 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// The triplet j:j selects a single element of the second dimension.
+// subroutine test_single_element_section(x, n, j)
+//   integer :: n, j
+//   real :: x(3, n, 4)
+//   call repack(x(:, j:j, 2))
+// contains
+//   subroutine repack(x)
+//     real :: x(:,:)
+//   end subroutine repack
+// end subroutine test_single_element_section
+//
+// CHECK-LABEL:   func.func @_QPtest_single_element_section(
+// CHECK-NOT: fir.{{.*}}pack_array
+func.func @_QPtest_single_element_section(%arg0: !fir.ref<!fir.array<3x?x4xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}, %arg2: !fir.ref<i32> {fir.bindc_name = "j"}) {
+  %c4 = arith.constant 4 : index
+  %c2 = arith.constant 2 : index
+  %c3 = arith.constant 3 : index
+  %c1 = arith.constant 1 : index
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg2 dummy_scope %0 arg 3 uniq_name("_QFtest_single_element_sectionEj") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFtest_single_element_sectionEn") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %3 = fir.load %2 : !fir.ref<i32>
+  %4 = fir.convert %3 : (i32) -> index
+  %5 = arith.maxsi %4, %c0 : index
+  %6 = fir.shape %c3, %5, %c4 : (index, index, index) -> !fir.shape<3>
+  %7 = fir.declare %arg0(%6) dummy_scope %0 arg 1 uniq_name("_QFtest_single_element_sectionEx") : (!fir.ref<!fir.array<3x?x4xf32>>, !fir.shape<3>, !fir.dscope) -> !fir.ref<!fir.array<3x?x4xf32>>
+  %8 = fir.load %1 : !fir.ref<i32>
+  %9 = fir.convert %8 : (i32) -> index
+  %10 = fir.undefined index
+  %11 = fir.slice %c1, %c3, %c1, %9, %9, %c1, %c2, %10, %10 : (index, index, index, index, index, index, index, index, index) -> !fir.slice<3>
+  %12 = fir.embox %7(%6) [%11] : (!fir.ref<!fir.array<3x?x4xf32>>, !fir.shape<3>, !fir.slice<3>) -> !fir.box<!fir.array<3x?xf32>>
+  %13 = fir.convert %12 : (!fir.box<!fir.array<3x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %14 = fir.dummy_scope : !fir.dscope
+  %15 = fir.pack_array %13 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %16 = fir.declare %15 dummy_scope %14 arg 1 uniq_name("_QFtest_single_element_sectionFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %15 to %13 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// The first dimension is full, with non-default lower bounds.
+// subroutine test_nondefault_lbs_section(x, n, m)
+//   integer :: n, m
+//   real :: x(0:4, -1:n)
+//   call repack(x(:, 1:m))
+// contains
+//   subroutine repack(x)
+//     real :: x(:,:)
+//   end subroutine repack
+// end subroutine test_nondefault_lbs_section
+//
+// CHECK-LABEL:   func.func @_QPtest_nondefault_lbs_section(
+// CHECK-NOT: fir.{{.*}}pack_array
+func.func @_QPtest_nondefault_lbs_section(%arg0: !fir.ref<!fir.array<5x?xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}, %arg2: !fir.ref<i32> {fir.bindc_name = "m"}) {
+  %c2 = arith.constant 2 : index
+  %c4 = arith.constant 4 : index
+  %c-1 = arith.constant -1 : index
+  %c5 = arith.constant 5 : index
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg2 dummy_scope %0 arg 3 uniq_name("_QFtest_nondefault_lbs_sectionEm") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFtest_nondefault_lbs_sectionEn") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %3 = fir.load %2 : !fir.ref<i32>
+  %4 = fir.convert %3 : (i32) -> index
+  %5 = arith.addi %4, %c2 : index
+  %6 = arith.maxsi %5, %c0 : index
+  %7 = fir.shape_shift %c0, %c5, %c-1, %6 : (index, index, index, index) -> !fir.shapeshift<2>
+  %8 = fir.declare %arg0(%7) dummy_scope %0 arg 1 uniq_name("_QFtest_nondefault_lbs_sectionEx") : (!fir.ref<!fir.array<5x?xf32>>, !fir.shapeshift<2>, !fir.dscope) -> !fir.ref<!fir.array<5x?xf32>>
+  %9 = fir.load %1 : !fir.ref<i32>
+  %10 = fir.convert %9 : (i32) -> index
+  %11 = fir.slice %c0, %c4, %c1, %c1, %10, %c1 : (index, index, index, index, index, index) -> !fir.slice<2>
+  %12 = fir.embox %8(%7) [%11] : (!fir.ref<!fir.array<5x?xf32>>, !fir.shapeshift<2>, !fir.slice<2>) -> !fir.box<!fir.array<5x?xf32>>
+  %13 = fir.convert %12 : (!fir.box<!fir.array<5x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %14 = fir.dummy_scope : !fir.dscope
+  %15 = fir.pack_array %13 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %16 = fir.declare %15 dummy_scope %14 arg 1 uniq_name("_QFtest_nondefault_lbs_sectionFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %15 to %13 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// The triplet 1:n selects the whole first dimension of extent max(n, 0).
+// subroutine test_explicit_full_dim_section(x, n, m)
+//   integer :: n, m
+//   real :: x(n, m)
+//   call repack(x(1:n, 2:3))
+// contains
+//   subroutine repack(x)
+//     real :: x(:,:)
+//   end subroutine repack
+// end subroutine test_explicit_full_dim_section
+//
+// CHECK-LABEL:   func.func @_QPtest_explicit_full_dim_section(
+// CHECK-NOT: fir.{{.*}}pack_array
+func.func @_QPtest_explicit_full_dim_section(%arg0: !fir.ref<!fir.array<?x?xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}, %arg2: !fir.ref<i32> {fir.bindc_name = "m"}) {
+  %c3 = arith.constant 3 : index
+  %c2 = arith.constant 2 : index
+  %c1 = arith.constant 1 : index
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg2 dummy_scope %0 arg 3 uniq_name("_QFtest_explicit_full_dim_sectionEm") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFtest_explicit_full_dim_sectionEn") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %3 = fir.load %2 : !fir.ref<i32>
+  %4 = fir.convert %3 : (i32) -> index
+  %5 = arith.maxsi %4, %c0 : index
+  %6 = fir.load %1 : !fir.ref<i32>
+  %7 = fir.convert %6 : (i32) -> index
+  %8 = arith.maxsi %7, %c0 : index
+  %9 = fir.shape %5, %8 : (index, index) -> !fir.shape<2>
+  %10 = fir.declare %arg0(%9) dummy_scope %0 arg 1 uniq_name("_QFtest_explicit_full_dim_sectionEx") : (!fir.ref<!fir.array<?x?xf32>>, !fir.shape<2>, !fir.dscope) -> !fir.ref<!fir.array<?x?xf32>>
+  %11 = fir.slice %c1, %4, %c1, %c2, %c3, %c1 : (index, index, index, index, index, index) -> !fir.slice<2>
+  %12 = fir.embox %10(%9) [%11] : (!fir.ref<!fir.array<?x?xf32>>, !fir.shape<2>, !fir.slice<2>) -> !fir.box<!fir.array<?x2xf32>>
+  %13 = fir.convert %12 : (!fir.box<!fir.array<?x2xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %14 = fir.dummy_scope : !fir.dscope
+  %15 = fir.pack_array %13 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %16 = fir.declare %15 dummy_scope %14 arg 1 uniq_name("_QFtest_explicit_full_dim_sectionFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %15 to %13 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// The triplet 0:n selects the whole first dimension of extent max(n + 1, 0).
+// subroutine test_explicit_bounds_section(x, n, m)
+//   integer :: n, m
+//   real :: x(0:n, m)
+//   call repack(x(0:n, 2:3))
+// contains
+//   subroutine repack(x)
+//     real :: x(:,:)
+//   end subroutine repack
+// end subroutine test_explicit_bounds_section
+//
+// CHECK-LABEL:   func.func @_QPtest_explicit_bounds_section(
+// CHECK-NOT: fir.{{.*}}pack_array
+func.func @_QPtest_explicit_bounds_section(%arg0: !fir.ref<!fir.array<?x?xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}, %arg2: !fir.ref<i32> {fir.bindc_name = "m"}) {
+  %c3 = arith.constant 3 : index
+  %c2 = arith.constant 2 : index
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg2 dummy_scope %0 arg 3 uniq_name("_QFtest_explicit_bounds_sectionEm") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFtest_explicit_bounds_sectionEn") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %3 = fir.load %2 : !fir.ref<i32>
+  %4 = fir.convert %3 : (i32) -> index
+  %5 = arith.addi %4, %c1 : index
+  %6 = arith.maxsi %5, %c0 : index
+  %7 = fir.load %1 : !fir.ref<i32>
+  %8 = fir.convert %7 : (i32) -> index
+  %9 = arith.maxsi %8, %c0 : index
+  %10 = fir.shape_shift %c0, %6, %c1, %9 : (index, index, index, index) -> !fir.shapeshift<2>
+  %11 = fir.declare %arg0(%10) dummy_scope %0 arg 1 uniq_name("_QFtest_explicit_bounds_sectionEx") : (!fir.ref<!fir.array<?x?xf32>>, !fir.shapeshift<2>, !fir.dscope) -> !fir.ref<!fir.array<?x?xf32>>
+  %12 = fir.slice %c0, %4, %c1, %c2, %c3, %c1 : (index, index, index, index, index, index) -> !fir.slice<2>
+  %13 = fir.embox %11(%10) [%12] : (!fir.ref<!fir.array<?x?xf32>>, !fir.shapeshift<2>, !fir.slice<2>) -> !fir.box<!fir.array<?x2xf32>>
+  %14 = fir.convert %13 : (!fir.box<!fir.array<?x2xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %15 = fir.dummy_scope : !fir.dscope
+  %16 = fir.pack_array %14 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %17 = fir.declare %16 dummy_scope %15 arg 1 uniq_name("_QFtest_explicit_bounds_sectionFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %16 to %14 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// The triplet l:u selects the whole first dimension of extent
+// max(u - l + 1, 0).
+// subroutine test_var_lb_explicit_bounds_section(x, l, u, m)
+//   integer :: l, u, m
+//   real :: x(l:u, m)
+//   call repack(x(l:u, 2:3))
+// contains
+//   subroutine repack(x)
+//     real :: x(:,:)
+//   end subroutine repack
+// end subroutine test_var_lb_explicit_bounds_section
+//
+// CHECK-LABEL:   func.func @_QPtest_var_lb_explicit_bounds_section(
+// CHECK-NOT: fir.{{.*}}pack_array
+func.func @_QPtest_var_lb_explicit_bounds_section(%arg0: !fir.ref<!fir.array<?x?xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i32> {fir.bindc_name = "l"}, %arg2: !fir.ref<i32> {fir.bindc_name = "u"}, %arg3: !fir.ref<i32> {fir.bindc_name = "m"}) {
+  %c3 = arith.constant 3 : index
+  %c2 = arith.constant 2 : index
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFtest_var_lb_explicit_bounds_sectionEl") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.declare %arg3 dummy_scope %0 arg 4 uniq_name("_QFtest_var_lb_explicit_bounds_sectionEm") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %3 = fir.declare %arg2 dummy_scope %0 arg 3 uniq_name("_QFtest_var_lb_explicit_bounds_sectionEu") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %4 = fir.load %1 : !fir.ref<i32>
+  %5 = fir.convert %4 : (i32) -> index
+  %6 = fir.load %3 : !fir.ref<i32>
+  %7 = fir.convert %6 : (i32) -> index
+  %8 = arith.subi %7, %5 : index
+  %9 = arith.addi %8, %c1 : index
+  %10 = arith.maxsi %9, %c0 : index
+  %11 = fir.load %2 : !fir.ref<i32>
+  %12 = fir.convert %11 : (i32) -> index
+  %13 = arith.maxsi %12, %c0 : index
+  %14 = fir.shape_shift %5, %10, %c1, %13 : (index, index, index, index) -> !fir.shapeshift<2>
+  %15 = fir.declare %arg0(%14) dummy_scope %0 arg 1 uniq_name("_QFtest_var_lb_explicit_bounds_sectionEx") : (!fir.ref<!fir.array<?x?xf32>>, !fir.shapeshift<2>, !fir.dscope) -> !fir.ref<!fir.array<?x?xf32>>
+  %16 = fir.slice %5, %7, %c1, %c2, %c3, %c1 : (index, index, index, index, index, index) -> !fir.slice<2>
+  %17 = fir.embox %15(%14) [%16] : (!fir.ref<!fir.array<?x?xf32>>, !fir.shapeshift<2>, !fir.slice<2>) -> !fir.box<!fir.array<?x2xf32>>
+  %18 = fir.convert %17 : (!fir.box<!fir.array<?x2xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %19 = fir.dummy_scope : !fir.dscope
+  %20 = fir.pack_array %18 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %21 = fir.declare %20 dummy_scope %19 arg 1 uniq_name("_QFtest_var_lb_explicit_bounds_sectionFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %20 to %18 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// The first dimension of the allocatable array is full.
+// subroutine test_allocatable_section(x)
+//   real, allocatable :: x(:,:)
+//   call repack(x(:, 2:3))
+// contains
+//   subroutine repack(x)
+//     real :: x(:,:)
+//   end subroutine repack
+// end subroutine test_allocatable_section
+//
+// CHECK-LABEL:   func.func @_QPtest_allocatable_section(
+// CHECK-NOT: fir.{{.*}}pack_array
+func.func @_QPtest_allocatable_section(%arg0: !fir.ref<!fir.box<!fir.heap<!fir.array<?x?xf32>>>> {fir.bindc_name = "x"}) {
+  %c3 = arith.constant 3 : index
+  %c2 = arith.constant 2 : index
+  %c1 = arith.constant 1 : index
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFtest_allocatable_sectionEx") fortran_attrs<allocatable> : (!fir.ref<!fir.box<!fir.heap<!fir.array<?x?xf32>>>>, !fir.dscope) -> !fir.ref<!fir.box<!fir.heap<!fir.array<?x?xf32>>>>
+  %2 = fir.load %1 : !fir.ref<!fir.box<!fir.heap<!fir.array<?x?xf32>>>>
+  %3:3 = fir.box_dims %2, %c0 : (!fir.box<!fir.heap<!fir.array<?x?xf32>>>, index) -> (index, index, index)
+  %4 = arith.addi %3#0, %3#1 : index
+  %5 = arith.subi %4, %c1 : index
+  %6 = fir.box_addr %2 : (!fir.box<!fir.heap<!fir.array<?x?xf32>>>) -> !fir.heap<!fir.array<?x?xf32>>
+  %7:3 = fir.box_dims %2, %c1 : (!fir.box<!fir.heap<!fir.array<?x?xf32>>>, index) -> (index, index, index)
+  %8 = fir.shape_shift %3#0, %3#1, %7#0, %7#1 : (index, index, index, index) -> !fir.shapeshift<2>
+  %9 = fir.slice %3#0, %5, %c1, %c2, %c3, %c1 : (index, index, index, index, index, index) -> !fir.slice<2>
+  %10 = fir.embox %6(%8) [%9] : (!fir.heap<!fir.array<?x?xf32>>, !fir.shapeshift<2>, !fir.slice<2>) -> !fir.box<!fir.array<?x2xf32>>
+  %11 = fir.convert %10 : (!fir.box<!fir.array<?x2xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %12 = fir.dummy_scope : !fir.dscope
+  %13 = fir.pack_array %11 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %14 = fir.declare %13 dummy_scope %12 arg 1 uniq_name("_QFtest_allocatable_sectionFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %13 to %11 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// The same as test_rank_reducing_section, with fir.rebox.
+// subroutine test_rebox_rank_reducing_section(x, n, k)
+//   integer :: n, k
+//   real :: x(3, n, 2)
+//   call repack(x, k)
+// contains
+//   subroutine repack(x, k)
+//     use inner
+//     integer :: k
+//     real :: x(:,:,:)
+//     call inner_repack2(x(:, :, k))
+//   end subroutine repack
+// end subroutine test_rebox_rank_reducing_section
+//
+// CHECK-LABEL:   func.func @_QPtest_rebox_rank_reducing_section(
+// CHECK-NOT: fir.{{.*}}pack_array
+func.func @_QPtest_rebox_rank_reducing_section(%arg0: !fir.ref<!fir.array<3x?x2xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}, %arg2: !fir.ref<i32> {fir.bindc_name = "k"}) {
+  %c1 = arith.constant 1 : index
+  %c2 = arith.constant 2 : index
+  %c3 = arith.constant 3 : index
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg2 dummy_scope %0 arg 3 uniq_name("_QFtest_rebox_rank_reducing_sectionEk") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFtest_rebox_rank_reducing_sectionEn") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %3 = fir.load %2 : !fir.ref<i32>
+  %4 = fir.convert %3 : (i32) -> index
+  %5 = arith.maxsi %4, %c0 : index
+  %6 = fir.shape %c3, %5, %c2 : (index, index, index) -> !fir.shape<3>
+  %7 = fir.declare %arg0(%6) dummy_scope %0 arg 1 uniq_name("_QFtest_rebox_rank_reducing_sectionEx") : (!fir.ref<!fir.array<3x?x2xf32>>, !fir.shape<3>, !fir.dscope) -> !fir.ref<!fir.array<3x?x2xf32>>
+  %8 = fir.embox %7(%6) : (!fir.ref<!fir.array<3x?x2xf32>>, !fir.shape<3>) -> !fir.box<!fir.array<3x?x2xf32>>
+  %9 = fir.convert %8 : (!fir.box<!fir.array<3x?x2xf32>>) -> !fir.box<!fir.array<?x?x?xf32>>
+  %10 = fir.dummy_scope : !fir.dscope
+  %11 = fir.declare %1 dummy_scope %10 arg 2 uniq_name("_QFtest_rebox_rank_reducing_sectionFrepackEk") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %12 = fir.pack_array %9 heap whole : (!fir.box<!fir.array<?x?x?xf32>>) -> !fir.box<!fir.array<?x?x?xf32>>
+  %13 = fir.declare %12 dummy_scope %10 arg 1 uniq_name("_QFtest_rebox_rank_reducing_sectionFrepackEx") : (!fir.box<!fir.array<?x?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?x?xf32>>
+  %14 = fir.rebox %13 : (!fir.box<!fir.array<?x?x?xf32>>) -> !fir.box<!fir.array<?x?x?xf32>>
+  %15:3 = fir.box_dims %14, %c0 : (!fir.box<!fir.array<?x?x?xf32>>, index) -> (index, index, index)
+  %16:3 = fir.box_dims %14, %c1 : (!fir.box<!fir.array<?x?x?xf32>>, index) -> (index, index, index)
+  %17 = fir.load %11 : !fir.ref<i32>
+  %18 = fir.convert %17 : (i32) -> i64
+  %19 = fir.undefined index
+  %20 = fir.slice %c1, %15#1, %c1, %c1, %16#1, %c1, %18, %19, %19 : (index, index, index, index, index, index, i64, index, index) -> !fir.slice<3>
+  %21 = fir.rebox %14 [%20] : (!fir.box<!fir.array<?x?x?xf32>>, !fir.slice<3>) -> !fir.box<!fir.array<?x?xf32>>
+  %22 = fir.dummy_scope : !fir.dscope
+  %23 = fir.pack_array %21 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %24 = fir.declare %23 dummy_scope %22 arg 1 uniq_name("_QMinnerFinner_repack2Ex") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %23 to %21 heap : !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %12 to %9 heap : !fir.box<!fir.array<?x?x?xf32>>
+  return
+}
+
+// A partial first dimension followed by a scalar subscript.
+// subroutine test_rebox_partial_scalar_section(x, n, k)
+//   integer :: n, k
+//   real :: x(3, n)
+//   call repack(x, k)
+// contains
+//   subroutine repack(x, k)
+//     use inner
+//     integer :: k
+//     real :: x(:,:)
+//     call inner_repack1(x(1:2, k))
+//   end subroutine repack
+// end subroutine test_rebox_partial_scalar_section
+//
+// CHECK-LABEL:   func.func @_QPtest_rebox_partial_scalar_section(
+// CHECK-NOT: fir.{{.*}}pack_array
+func.func @_QPtest_rebox_partial_scalar_section(%arg0: !fir.ref<!fir.array<3x?xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}, %arg2: !fir.ref<i32> {fir.bindc_name = "k"}) {
+  %c1 = arith.constant 1 : index
+  %c2 = arith.constant 2 : index
+  %c3 = arith.constant 3 : index
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg2 dummy_scope %0 arg 3 uniq_name("_QFtest_rebox_partial_scalar_sectionEk") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFtest_rebox_partial_scalar_sectionEn") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %3 = fir.load %2 : !fir.ref<i32>
+  %4 = fir.convert %3 : (i32) -> index
+  %5 = arith.maxsi %4, %c0 : index
+  %6 = fir.shape %c3, %5 : (index, index) -> !fir.shape<2>
+  %7 = fir.declare %arg0(%6) dummy_scope %0 arg 1 uniq_name("_QFtest_rebox_partial_scalar_sectionEx") : (!fir.ref<!fir.array<3x?xf32>>, !fir.shape<2>, !fir.dscope) -> !fir.ref<!fir.array<3x?xf32>>
+  %8 = fir.embox %7(%6) : (!fir.ref<!fir.array<3x?xf32>>, !fir.shape<2>) -> !fir.box<!fir.array<3x?xf32>>
+  %9 = fir.convert %8 : (!fir.box<!fir.array<3x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %10 = fir.dummy_scope : !fir.dscope
+  %11 = fir.declare %1 dummy_scope %10 arg 2 uniq_name("_QFtest_rebox_partial_scalar_sectionFrepackEk") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %12 = fir.pack_array %9 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %13 = fir.declare %12 dummy_scope %10 arg 1 uniq_name("_QFtest_rebox_partial_scalar_sectionFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  %14 = fir.rebox %13 : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %15 = fir.load %11 : !fir.ref<i32>
+  %16 = fir.convert %15 : (i32) -> i64
+  %17 = fir.undefined index
+  %18 = fir.slice %c1, %c2, %c1, %16, %17, %17 : (index, index, index, i64, index, index) -> !fir.slice<2>
+  %19 = fir.rebox %14 [%18] : (!fir.box<!fir.array<?x?xf32>>, !fir.slice<2>) -> !fir.box<!fir.array<2xf32>>
+  %20 = fir.convert %19 : (!fir.box<!fir.array<2xf32>>) -> !fir.box<!fir.array<?xf32>>
+  %21 = fir.dummy_scope : !fir.dscope
+  %22 = fir.pack_array %20 heap whole : (!fir.box<!fir.array<?xf32>>) -> !fir.box<!fir.array<?xf32>>
+  %23 = fir.declare %22 dummy_scope %21 arg 1 uniq_name("_QMinnerFinner_repack1Ex") : (!fir.box<!fir.array<?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?xf32>>
+  fir.unpack_array %22 to %20 heap : !fir.box<!fir.array<?xf32>>
+  fir.unpack_array %12 to %9 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// The section is not contiguous, but its innermost dimension is.
+// subroutine test_partial_inner_section_innermost(x, n)
+//   integer :: n
+//   real :: x(3, n)
+//   call repack(x(1:2, :))
+// contains
+//   subroutine repack(x)
+//     real :: x(:,:)
+//   end subroutine repack
+// end subroutine test_partial_inner_section_innermost
+//
+// CHECK-LABEL:   func.func @_QPtest_partial_inner_section_innermost(
+// CHECK-NOT: fir.{{.*}}pack_array
+func.func @_QPtest_partial_inner_section_innermost(%arg0: !fir.ref<!fir.array<3x?xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}) {
+  %c3 = arith.constant 3 : index
+  %c2 = arith.constant 2 : index
+  %c1 = arith.constant 1 : index
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFtest_partial_inner_section_innermostEn") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.load %1 : !fir.ref<i32>
+  %3 = fir.convert %2 : (i32) -> index
+  %4 = arith.maxsi %3, %c0 : index
+  %5 = fir.shape %c3, %4 : (index, index) -> !fir.shape<2>
+  %6 = fir.declare %arg0(%5) dummy_scope %0 arg 1 uniq_name("_QFtest_partial_inner_section_innermostEx") : (!fir.ref<!fir.array<3x?xf32>>, !fir.shape<2>, !fir.dscope) -> !fir.ref<!fir.array<3x?xf32>>
+  %7 = fir.slice %c1, %c2, %c1, %c1, %4, %c1 : (index, index, index, index, index, index) -> !fir.slice<2>
+  %8 = fir.embox %6(%5) [%7] : (!fir.ref<!fir.array<3x?xf32>>, !fir.shape<2>, !fir.slice<2>) -> !fir.box<!fir.array<2x?xf32>>
+  %9 = fir.convert %8 : (!fir.box<!fir.array<2x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %10 = fir.dummy_scope : !fir.dscope
+  %11 = fir.pack_array %9 heap innermost : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %12 = fir.declare %11 dummy_scope %10 arg 1 uniq_name("_QFtest_partial_inner_section_innermostFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %11 to %9 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// The actual argument is not polymorphic.
+// subroutine test_monomorphic_actual(x)
+//   use types
+//   type(t), allocatable :: x(:)
+//   call repack(x)
+// contains
+//   subroutine repack(x)
+//     type(t) :: x(:)
+//   end subroutine repack
+// end subroutine test_monomorphic_actual
+//
+// CHECK-LABEL:   func.func @_QPtest_monomorphic_actual(
+// CHECK-NOT: fir.{{.*}}pack_array
+func.func @_QPtest_monomorphic_actual(%arg0: !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>>> {fir.bindc_name = "x"}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFtest_monomorphic_actualEx") fortran_attrs<allocatable> : (!fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>>>, !fir.dscope) -> !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>>>
+  %2 = fir.load %1 : !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>>>
+  %3 = fir.rebox %2 : (!fir.box<!fir.heap<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>>) -> !fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
+  %4 = fir.dummy_scope : !fir.dscope
+  %5 = fir.pack_array %3 heap whole : (!fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>) -> !fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
+  %6 = fir.declare %5 dummy_scope %4 arg 1 uniq_name("_QFtest_monomorphic_actualFrepackEx") : (!fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>, !fir.dscope) -> !fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
+  fir.unpack_array %5 to %3 heap : !fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
+  return
+}
+
 // TODO: if both fir.pack_array have the same property,
 // then the second one is redundant, because the first
 // repack makes 'x' contiguous.
@@ -656,6 +1140,310 @@ func.func @_QPneg_test_pointer(%arg0: !fir.ref<!fir.box<!fir.ptr<!fir.array<?xf3
   %9 = fir.pack_array %7 heap whole : (!fir.box<!fir.array<?xf32>>) -> !fir.box<!fir.array<?xf32>>
   %10 = fir.declare %9 dummy_scope %8 uniq_name("_QFneg_test_pointerFrepackEx") : (!fir.box<!fir.array<?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?xf32>>
   fir.unpack_array %9 to %7 heap : !fir.box<!fir.array<?xf32>>
+  return
+}
+
+// A partial first dimension followed by a dimension with more than one element.
+// subroutine neg_test_partial_inner_section(x, n)
+//   integer :: n
+//   real :: x(3, n)
+//   call repack(x(1:2, :))
+// contains
+//   subroutine repack(x)
+//     real :: x(:,:)
+//   end subroutine repack
+// end subroutine neg_test_partial_inner_section
+//
+// CHECK-LABEL:   func.func @_QPneg_test_partial_inner_section(
+// CHECK: fir.pack_array
+// CHECK: fir.unpack_array
+func.func @_QPneg_test_partial_inner_section(%arg0: !fir.ref<!fir.array<3x?xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}) {
+  %c3 = arith.constant 3 : index
+  %c2 = arith.constant 2 : index
+  %c1 = arith.constant 1 : index
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFneg_test_partial_inner_sectionEn") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.load %1 : !fir.ref<i32>
+  %3 = fir.convert %2 : (i32) -> index
+  %4 = arith.maxsi %3, %c0 : index
+  %5 = fir.shape %c3, %4 : (index, index) -> !fir.shape<2>
+  %6 = fir.declare %arg0(%5) dummy_scope %0 arg 1 uniq_name("_QFneg_test_partial_inner_sectionEx") : (!fir.ref<!fir.array<3x?xf32>>, !fir.shape<2>, !fir.dscope) -> !fir.ref<!fir.array<3x?xf32>>
+  %7 = fir.slice %c1, %c2, %c1, %c1, %4, %c1 : (index, index, index, index, index, index) -> !fir.slice<2>
+  %8 = fir.embox %6(%5) [%7] : (!fir.ref<!fir.array<3x?xf32>>, !fir.shape<2>, !fir.slice<2>) -> !fir.box<!fir.array<2x?xf32>>
+  %9 = fir.convert %8 : (!fir.box<!fir.array<2x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %10 = fir.dummy_scope : !fir.dscope
+  %11 = fir.pack_array %9 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %12 = fir.declare %11 dummy_scope %10 arg 1 uniq_name("_QFneg_test_partial_inner_sectionFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %11 to %9 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// The same as neg_test_partial_inner_section, for an allocatable array.
+// subroutine neg_test_allocatable_partial_inner_section(x)
+//   real, allocatable :: x(:,:)
+//   call repack(x(1:2, :))
+// contains
+//   subroutine repack(x)
+//     real :: x(:,:)
+//   end subroutine repack
+// end subroutine neg_test_allocatable_partial_inner_section
+//
+// CHECK-LABEL:   func.func @_QPneg_test_allocatable_partial_inner_section(
+// CHECK: fir.pack_array
+// CHECK: fir.unpack_array
+func.func @_QPneg_test_allocatable_partial_inner_section(%arg0: !fir.ref<!fir.box<!fir.heap<!fir.array<?x?xf32>>>> {fir.bindc_name = "x"}) {
+  %c0 = arith.constant 0 : index
+  %c2 = arith.constant 2 : index
+  %c1 = arith.constant 1 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFneg_test_allocatable_partial_inner_sectionEx") fortran_attrs<allocatable> : (!fir.ref<!fir.box<!fir.heap<!fir.array<?x?xf32>>>>, !fir.dscope) -> !fir.ref<!fir.box<!fir.heap<!fir.array<?x?xf32>>>>
+  %2 = fir.load %1 : !fir.ref<!fir.box<!fir.heap<!fir.array<?x?xf32>>>>
+  %3:3 = fir.box_dims %2, %c1 : (!fir.box<!fir.heap<!fir.array<?x?xf32>>>, index) -> (index, index, index)
+  %4 = arith.addi %3#0, %3#1 : index
+  %5 = arith.subi %4, %c1 : index
+  %6 = fir.box_addr %2 : (!fir.box<!fir.heap<!fir.array<?x?xf32>>>) -> !fir.heap<!fir.array<?x?xf32>>
+  %7:3 = fir.box_dims %2, %c0 : (!fir.box<!fir.heap<!fir.array<?x?xf32>>>, index) -> (index, index, index)
+  %8 = fir.shape_shift %7#0, %7#1, %3#0, %3#1 : (index, index, index, index) -> !fir.shapeshift<2>
+  %9 = fir.slice %c1, %c2, %c1, %3#0, %5, %c1 : (index, index, index, index, index, index) -> !fir.slice<2>
+  %10 = fir.embox %6(%8) [%9] : (!fir.heap<!fir.array<?x?xf32>>, !fir.shapeshift<2>, !fir.slice<2>) -> !fir.box<!fir.array<2x?xf32>>
+  %11 = fir.convert %10 : (!fir.box<!fir.array<2x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %12 = fir.dummy_scope : !fir.dscope
+  %13 = fir.pack_array %11 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %14 = fir.declare %13 dummy_scope %12 arg 1 uniq_name("_QFneg_test_allocatable_partial_inner_sectionFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %13 to %11 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// A single element (i:i) of the first dimension followed by a dimension
+// with more than one element.
+// subroutine neg_test_single_element_inner_section(x, n, i)
+//   integer :: n, i
+//   real :: x(3, n)
+//   call repack(x(i:i, :))
+// contains
+//   subroutine repack(x)
+//     real :: x(:,:)
+//   end subroutine repack
+// end subroutine neg_test_single_element_inner_section
+//
+// CHECK-LABEL:   func.func @_QPneg_test_single_element_inner_section(
+// CHECK: fir.pack_array
+// CHECK: fir.unpack_array
+func.func @_QPneg_test_single_element_inner_section(%arg0: !fir.ref<!fir.array<3x?xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}, %arg2: !fir.ref<i32> {fir.bindc_name = "i"}) {
+  %c3 = arith.constant 3 : index
+  %c1 = arith.constant 1 : index
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg2 dummy_scope %0 arg 3 uniq_name("_QFneg_test_single_element_inner_sectionEi") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFneg_test_single_element_inner_sectionEn") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %3 = fir.load %2 : !fir.ref<i32>
+  %4 = fir.convert %3 : (i32) -> index
+  %5 = arith.maxsi %4, %c0 : index
+  %6 = fir.shape %c3, %5 : (index, index) -> !fir.shape<2>
+  %7 = fir.declare %arg0(%6) dummy_scope %0 arg 1 uniq_name("_QFneg_test_single_element_inner_sectionEx") : (!fir.ref<!fir.array<3x?xf32>>, !fir.shape<2>, !fir.dscope) -> !fir.ref<!fir.array<3x?xf32>>
+  %8 = fir.load %1 : !fir.ref<i32>
+  %9 = fir.convert %8 : (i32) -> index
+  %10 = fir.slice %9, %9, %c1, %c1, %5, %c1 : (index, index, index, index, index, index) -> !fir.slice<2>
+  %11 = fir.embox %7(%6) [%10] : (!fir.ref<!fir.array<3x?xf32>>, !fir.shape<2>, !fir.slice<2>) -> !fir.box<!fir.array<?x?xf32>>
+  %12 = fir.dummy_scope : !fir.dscope
+  %13 = fir.pack_array %11 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %14 = fir.declare %13 dummy_scope %12 arg 1 uniq_name("_QFneg_test_single_element_inner_sectionFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %13 to %11 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// A scalar subscript followed by a dimension with more than one element.
+// subroutine neg_test_scalar_middle_section(x, n, k)
+//   integer :: n, k
+//   real :: x(3, n, 2)
+//   call repack(x(:, k, :))
+// contains
+//   subroutine repack(x)
+//     real :: x(:,:)
+//   end subroutine repack
+// end subroutine neg_test_scalar_middle_section
+//
+// CHECK-LABEL:   func.func @_QPneg_test_scalar_middle_section(
+// CHECK: fir.pack_array
+// CHECK: fir.unpack_array
+func.func @_QPneg_test_scalar_middle_section(%arg0: !fir.ref<!fir.array<3x?x2xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}, %arg2: !fir.ref<i32> {fir.bindc_name = "k"}) {
+  %c2 = arith.constant 2 : index
+  %c3 = arith.constant 3 : index
+  %c1 = arith.constant 1 : index
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg2 dummy_scope %0 arg 3 uniq_name("_QFneg_test_scalar_middle_sectionEk") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFneg_test_scalar_middle_sectionEn") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %3 = fir.load %2 : !fir.ref<i32>
+  %4 = fir.convert %3 : (i32) -> index
+  %5 = arith.maxsi %4, %c0 : index
+  %6 = fir.shape %c3, %5, %c2 : (index, index, index) -> !fir.shape<3>
+  %7 = fir.declare %arg0(%6) dummy_scope %0 arg 1 uniq_name("_QFneg_test_scalar_middle_sectionEx") : (!fir.ref<!fir.array<3x?x2xf32>>, !fir.shape<3>, !fir.dscope) -> !fir.ref<!fir.array<3x?x2xf32>>
+  %8 = fir.load %1 : !fir.ref<i32>
+  %9 = fir.convert %8 : (i32) -> i64
+  %10 = fir.undefined index
+  %11 = fir.slice %c1, %c3, %c1, %9, %10, %10, %c1, %c2, %c1 : (index, index, index, i64, index, index, index, index, index) -> !fir.slice<3>
+  %12 = fir.embox %7(%6) [%11] : (!fir.ref<!fir.array<3x?x2xf32>>, !fir.shape<3>, !fir.slice<3>) -> !fir.box<!fir.array<3x2xf32>>
+  %13 = fir.convert %12 : (!fir.box<!fir.array<3x2xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %14 = fir.dummy_scope : !fir.dscope
+  %15 = fir.pack_array %13 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %16 = fir.declare %15 dummy_scope %14 arg 1 uniq_name("_QFneg_test_scalar_middle_sectionFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %15 to %13 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// A full first dimension followed by a dimension with a non-unit stride.
+// subroutine neg_test_strided_outer_section(x, n)
+//   integer :: n
+//   real :: x(3, n)
+//   call repack(x(:, 1:n:2))
+// contains
+//   subroutine repack(x)
+//     real :: x(:,:)
+//   end subroutine repack
+// end subroutine neg_test_strided_outer_section
+//
+// CHECK-LABEL:   func.func @_QPneg_test_strided_outer_section(
+// CHECK: fir.pack_array
+// CHECK: fir.unpack_array
+func.func @_QPneg_test_strided_outer_section(%arg0: !fir.ref<!fir.array<3x?xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}) {
+  %c2 = arith.constant 2 : index
+  %c3 = arith.constant 3 : index
+  %c1 = arith.constant 1 : index
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFneg_test_strided_outer_sectionEn") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.load %1 : !fir.ref<i32>
+  %3 = fir.convert %2 : (i32) -> index
+  %4 = arith.maxsi %3, %c0 : index
+  %5 = fir.shape %c3, %4 : (index, index) -> !fir.shape<2>
+  %6 = fir.declare %arg0(%5) dummy_scope %0 arg 1 uniq_name("_QFneg_test_strided_outer_sectionEx") : (!fir.ref<!fir.array<3x?xf32>>, !fir.shape<2>, !fir.dscope) -> !fir.ref<!fir.array<3x?xf32>>
+  %7 = fir.slice %c1, %c3, %c1, %c1, %3, %c2 : (index, index, index, index, index, index) -> !fir.slice<2>
+  %8 = fir.embox %6(%5) [%7] : (!fir.ref<!fir.array<3x?xf32>>, !fir.shape<2>, !fir.slice<2>) -> !fir.box<!fir.array<3x?xf32>>
+  %9 = fir.convert %8 : (!fir.box<!fir.array<3x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %10 = fir.dummy_scope : !fir.dscope
+  %11 = fir.pack_array %9 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %12 = fir.declare %11 dummy_scope %10 arg 1 uniq_name("_QFneg_test_strided_outer_sectionFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %11 to %9 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// The innermost dimension of the section is the second dimension of x,
+// which is not contiguous.
+// subroutine neg_test_scalar_inner_section_innermost(x, n)
+//   integer :: n
+//   real :: x(3, n, 2)
+//   call repack(x(1, :, :))
+// contains
+//   subroutine repack(x)
+//     real :: x(:,:)
+//   end subroutine repack
+// end subroutine neg_test_scalar_inner_section_innermost
+//
+// CHECK-LABEL:   func.func @_QPneg_test_scalar_inner_section_innermost(
+// CHECK: fir.pack_array
+// CHECK: fir.unpack_array
+func.func @_QPneg_test_scalar_inner_section_innermost(%arg0: !fir.ref<!fir.array<3x?x2xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}) {
+  %c3 = arith.constant 3 : index
+  %c2 = arith.constant 2 : index
+  %c1 = arith.constant 1 : index
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFneg_test_scalar_inner_section_innermostEn") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.load %1 : !fir.ref<i32>
+  %3 = fir.convert %2 : (i32) -> index
+  %4 = arith.maxsi %3, %c0 : index
+  %5 = fir.shape %c3, %4, %c2 : (index, index, index) -> !fir.shape<3>
+  %6 = fir.declare %arg0(%5) dummy_scope %0 arg 1 uniq_name("_QFneg_test_scalar_inner_section_innermostEx") : (!fir.ref<!fir.array<3x?x2xf32>>, !fir.shape<3>, !fir.dscope) -> !fir.ref<!fir.array<3x?x2xf32>>
+  %7 = fir.undefined index
+  %8 = fir.slice %c1, %7, %7, %c1, %4, %c1, %c1, %c2, %c1 : (index, index, index, index, index, index, index, index, index) -> !fir.slice<3>
+  %9 = fir.embox %6(%5) [%8] : (!fir.ref<!fir.array<3x?x2xf32>>, !fir.shape<3>, !fir.slice<3>) -> !fir.box<!fir.array<?x2xf32>>
+  %10 = fir.convert %9 : (!fir.box<!fir.array<?x2xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %11 = fir.dummy_scope : !fir.dscope
+  %12 = fir.pack_array %10 heap innermost : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %13 = fir.declare %12 dummy_scope %11 arg 1 uniq_name("_QFneg_test_scalar_inner_section_innermostFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %12 to %10 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// The same as neg_test_partial_inner_section, with fir.rebox. Only the
+// first repacking, of the whole array, is removed.
+// subroutine neg_test_rebox_partial_inner_section(x, n)
+//   integer :: n
+//   real :: x(3, n)
+//   call repack(x)
+// contains
+//   subroutine repack(x)
+//     use inner
+//     real :: x(:,:)
+//     call inner_repack2(x(1:2, :))
+//   end subroutine repack
+// end subroutine neg_test_rebox_partial_inner_section
+//
+// CHECK-LABEL:   func.func @_QPneg_test_rebox_partial_inner_section(
+// CHECK-NOT: fir.pack_array
+// CHECK: %[[SECTION:.*]] = fir.rebox %{{.*}} [%{{.*}}]
+// CHECK: %[[ACTUAL:.*]] = fir.convert %[[SECTION]]
+// CHECK: %[[PACK:.*]] = fir.pack_array %[[ACTUAL]]
+// CHECK-NOT: fir.pack_array
+// CHECK: fir.unpack_array %[[PACK]] to %[[ACTUAL]]
+// CHECK-NOT: fir.unpack_array
+func.func @_QPneg_test_rebox_partial_inner_section(%arg0: !fir.ref<!fir.array<3x?xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}) {
+  %c1 = arith.constant 1 : index
+  %c2 = arith.constant 2 : index
+  %c3 = arith.constant 3 : index
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFneg_test_rebox_partial_inner_sectionEn") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.load %1 : !fir.ref<i32>
+  %3 = fir.convert %2 : (i32) -> index
+  %4 = arith.maxsi %3, %c0 : index
+  %5 = fir.shape %c3, %4 : (index, index) -> !fir.shape<2>
+  %6 = fir.declare %arg0(%5) dummy_scope %0 arg 1 uniq_name("_QFneg_test_rebox_partial_inner_sectionEx") : (!fir.ref<!fir.array<3x?xf32>>, !fir.shape<2>, !fir.dscope) -> !fir.ref<!fir.array<3x?xf32>>
+  %7 = fir.embox %6(%5) : (!fir.ref<!fir.array<3x?xf32>>, !fir.shape<2>) -> !fir.box<!fir.array<3x?xf32>>
+  %8 = fir.convert %7 : (!fir.box<!fir.array<3x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %9 = fir.dummy_scope : !fir.dscope
+  %10 = fir.pack_array %8 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %11 = fir.declare %10 dummy_scope %9 arg 1 uniq_name("_QFneg_test_rebox_partial_inner_sectionFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  %12 = fir.rebox %11 : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %13:3 = fir.box_dims %12, %c1 : (!fir.box<!fir.array<?x?xf32>>, index) -> (index, index, index)
+  %14 = fir.slice %c1, %c2, %c1, %c1, %13#1, %c1 : (index, index, index, index, index, index) -> !fir.slice<2>
+  %15 = fir.rebox %12 [%14] : (!fir.box<!fir.array<?x?xf32>>, !fir.slice<2>) -> !fir.box<!fir.array<2x?xf32>>
+  %16 = fir.convert %15 : (!fir.box<!fir.array<2x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %17 = fir.dummy_scope : !fir.dscope
+  %18 = fir.pack_array %16 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %19 = fir.declare %18 dummy_scope %17 arg 1 uniq_name("_QMinnerFinner_repack2Ex") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %18 to %16 heap : !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %10 to %8 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// The elements of the dummy argument are apart by the size of
+// the dynamic type of the actual argument, which may be
+// an extension of t.
+// subroutine neg_test_polymorphic_actual(x)
+//   use types
+//   class(t), allocatable :: x(:)
+//   call repack(x)
+// contains
+//   subroutine repack(x)
+//     type(t) :: x(:)
+//   end subroutine repack
+// end subroutine neg_test_polymorphic_actual
+//
+// CHECK-LABEL:   func.func @_QPneg_test_polymorphic_actual(
+// CHECK: fir.pack_array
+// CHECK: fir.unpack_array
+func.func @_QPneg_test_polymorphic_actual(%arg0: !fir.ref<!fir.class<!fir.heap<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>>> {fir.bindc_name = "x"}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFneg_test_polymorphic_actualEx") fortran_attrs<allocatable> : (!fir.ref<!fir.class<!fir.heap<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>>>, !fir.dscope) -> !fir.ref<!fir.class<!fir.heap<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>>>
+  %2 = fir.load %1 : !fir.ref<!fir.class<!fir.heap<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>>>
+  %3 = fir.rebox %2 : (!fir.class<!fir.heap<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>>) -> !fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
+  %4 = fir.dummy_scope : !fir.dscope
+  %5 = fir.pack_array %3 heap whole : (!fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>) -> !fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
+  %6 = fir.declare %5 dummy_scope %4 arg 1 uniq_name("_QFneg_test_polymorphic_actualFrepackEx") : (!fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>, !fir.dscope) -> !fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
+  fir.unpack_array %5 to %3 heap : !fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
   return
 }
 

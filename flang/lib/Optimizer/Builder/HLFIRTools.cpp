@@ -1881,6 +1881,15 @@ bool hlfir::designatePreservesContinuity(hlfir::DesignateOp op) {
   return true;
 }
 
+/// Returns true if \p from is polymorphic and \p to is not.
+/// The elements of a non-polymorphic view of a polymorphic array
+/// have the size of the declared type, but they are apart by the size
+/// of the dynamic type, so the view may not be contiguous even if
+/// the array is.
+static bool isPolymorphicToMonomorphic(mlir::Type from, mlir::Type to) {
+  return fir::isPolymorphicType(from) && !fir::isPolymorphicType(to);
+}
+
 bool hlfir::isSimplyContiguous(mlir::Value base, bool checkWhole) {
   hlfir::Entity entity{base};
   if (entity.isSimplyContiguous())
@@ -1897,15 +1906,17 @@ bool hlfir::isSimplyContiguous(mlir::Value base, bool checkWhole) {
       })
       .Case([&](fir::ReboxOp op) {
         hlfir::Entity box{op.getBox()};
-        return fir::reboxPreservesContinuity(
+        return !isPolymorphicToMonomorphic(box.getType(), op.getType()) &&
+               fir::reboxPreservesContinuity(
                    op, box.mayHaveNonDefaultLowerBounds(), checkWhole) &&
                isSimplyContiguous(box, checkWhole);
       })
       .Case<fir::DeclareOp, hlfir::DeclareOp>([&](auto op) {
         return isSimplyContiguous(op.getMemref(), checkWhole);
       })
-      .Case(
-          [&](fir::ConvertOp op) { return isSimplyContiguous(op.getValue()); })
+      .Case([&](fir::ConvertOp op) {
+        return isSimplyContiguous(op.getValue(), checkWhole);
+      })
       .Default([](auto &&) { return false; });
 }
 

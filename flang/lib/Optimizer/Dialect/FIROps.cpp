@@ -41,6 +41,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/TypeSwitch.h"
+#include "llvm/Support/CheckedArithmetic.h"
 #include "llvm/Support/CommandLine.h"
 
 #include <type_traits>
@@ -2902,62 +2903,126 @@ static bool isBoxUb(mlir::Value box, std::int64_t dim, mlir::Value ub,
   return false;
 }
 
-/// Checks if the given \p sliceOp specifies a contiguous
-/// array slice. If \p checkWhole is true, then the check
+/// Returns the value of the integer constant \p value, if it fits
+/// into std::int64_t.
+static std::optional<std::int64_t> getInt64IfConstant(mlir::Value value) {
+  if (std::optional<llvm::APInt> cst = fir::getIntIfConstant(value))
+    return cst->trySExtValue();
+  return std::nullopt;
+}
+
+/// Returns true if \p a and \p b are known to be equal integer values.
+static bool isSameInteger(mlir::Value a, mlir::Value b) {
+  if (a == b)
+    return true;
+  std::optional<std::int64_t> cstA = getInt64IfConstant(a);
+  return cstA && cstA == getInt64IfConstant(b);
+}
+
+/// Splits \p value into a root value and a constant offset, looking
+/// through an addition or a subtraction of a constant.
+static std::pair<mlir::Value, std::int64_t>
+splitConstantOffset(mlir::Value value) {
+  if (auto add = value.getDefiningOp<mlir::arith::AddIOp>()) {
+    if (std::optional<std::int64_t> cst = getInt64IfConstant(add.getRhs()))
+      return {add.getLhs(), *cst};
+    if (std::optional<std::int64_t> cst = getInt64IfConstant(add.getLhs()))
+      return {add.getRhs(), *cst};
+  } else if (auto sub = value.getDefiningOp<mlir::arith::SubIOp>()) {
+    if (std::optional<std::int64_t> cst = getInt64IfConstant(sub.getRhs()))
+      if (std::optional<std::int64_t> neg =
+              llvm::checkedSub<std::int64_t>(0, *cst))
+        return {sub.getLhs(), *neg};
+  }
+  return {value, 0};
+}
+
+/// Returns C, if \p value is known to be equal to \p base + C.
+static std::optional<std::int64_t> getConstantOffset(mlir::Value value,
+                                                     mlir::Value base) {
+  if (std::optional<std::int64_t> cstValue = getInt64IfConstant(value))
+    if (std::optional<std::int64_t> cstBase = getInt64IfConstant(base))
+      return llvm::checkedSub(*cstValue, *cstBase);
+  auto [valueRoot, valueOffset] = splitConstantOffset(value);
+  auto [baseRoot, baseOffset] = splitConstantOffset(base);
+  if (!isSameInteger(valueRoot, baseRoot))
+    return std::nullopt;
+  return llvm::checkedSub(valueOffset, baseOffset);
+}
+
+/// Returns true if \p ub is known to be equal to \p lb + \p extent - 1.
+static bool isUpperBound(mlir::Value ub, mlir::Value lb, mlir::Value extent) {
+  auto [sum, offset] = splitConstantOffset(ub);
+  auto add = sum.getDefiningOp<mlir::arith::AddIOp>();
+  if (add && offset == -1 &&
+      ((isSameInteger(add.getLhs(), lb) &&
+        isSameInteger(add.getRhs(), extent)) ||
+       (isSameInteger(add.getLhs(), extent) &&
+        isSameInteger(add.getRhs(), lb))))
+    return true;
+  // The extent of an explicit-shape dimension may be computed as ub - lb + 1.
+  auto [diff, extentOffset] = splitConstantOffset(extent);
+  auto sub = diff.getDefiningOp<mlir::arith::SubIOp>();
+  if (sub && extentOffset == 1 && isSameInteger(sub.getLhs(), ub) &&
+      isSameInteger(sub.getRhs(), lb))
+    return true;
+  // With a constant lb, the computation may be folded.
+  std::optional<std::int64_t> cstLb = getInt64IfConstant(lb);
+  if (!cstLb)
+    return false;
+  std::optional<std::int64_t> ubOffset = getConstantOffset(ub, extent);
+  return ubOffset && ubOffset == llvm::checkedSub<std::int64_t>(*cstLb, 1);
+}
+
+/// Checks if the given \p sliceOp specifies a contiguous section
+/// of a contiguous array. If \p checkWhole is true, then the check
 /// is done for all dimensions, otherwise, only for the innermost
 /// dimension.
-/// The simplest way to prove that this is an contiguous slice
-/// is to check whether the slice stride(s) is 1.
-/// For more complex cases, extra information must be provided
-/// by the caller:
-///   * \p origBox - if not null, then the source array is represented
-///     with this !fir.box value. The box is used to recognize
-///     the full dimension slices, which are specified by the triplets
-///     computed from the dimensions' lower bounds and extents.
-///   * \p mayHaveNonDefaultLowerBounds may be set to false to indicate
-///     that the source entity has default lower bounds, so the full
-///     dimension slices computations may use 1 for the lower bound.
-static bool isContiguousArraySlice(fir::SliceOp sliceOp, bool checkWhole = true,
-                                   mlir::Value origBox = nullptr,
-                                   bool mayHaveNonDefaultLowerBounds = true) {
-  if (sliceOp.getFields().empty() && sliceOp.getSubstr().empty()) {
-    // TODO: generalize code for the triples analysis with
-    // hlfir::designatePreservesContinuity, especially when
-    // recognition of the whole dimension slices is added.
-    auto triples = sliceOp.getTriples();
-    assert((triples.size() % 3) == 0 && "invalid triples size");
-
-    // A slice with step=1 in the innermost dimension preserves
-    // the continuity of the array in the innermost dimension.
-    // If checkWhole is false, then check only the innermost slice triples.
-    std::size_t checkUpTo = checkWhole ? triples.size() : 3;
-    checkUpTo = std::min(checkUpTo, triples.size());
-    for (std::size_t i = 0; i < checkUpTo; i += 3) {
-      if (triples[i] != triples[i + 1]) {
-        // This is a section of the dimension. Only allow it
-        // to be the first triple, if the source of the slice
-        // is a boxed array. If it is a raw pointer, then
-        // the result will still be contiguous, as long as
-        // the strides are all ones.
-        // When origBox is not null, we must prove that the triple
-        // covers the whole dimension and the stride is one,
-        // before claiming contiguity for this dimension.
-        if (i != 0 && origBox) {
-          std::int64_t dim = i / 3;
-          if (!isBoxLb(origBox, dim, triples[i],
-                       mayHaveNonDefaultLowerBounds) ||
-              !isBoxUb(origBox, dim, triples[i + 1],
-                       mayHaveNonDefaultLowerBounds))
-            return false;
-        }
-        auto constantStep = fir::getIntIfConstant(triples[i + 2]);
-        if (!constantStep || !constantStep->isOne())
-          return false;
-      }
-    }
-    return true;
+/// \p isFullDimension(dim, lb, ub) returns true if the triplet
+/// lb:ub:1 selects all elements of the source array's dimension
+/// \p dim. It may conservatively return false.
+static bool isContiguousArraySlice(
+    fir::SliceOp sliceOp, bool checkWhole,
+    llvm::function_ref<bool(std::int64_t, mlir::Value, mlir::Value)>
+        isFullDimension) {
+  if (!sliceOp.getFields().empty() || !sliceOp.getSubstr().empty())
+    return false;
+  // TODO: generalize code for the triples analysis with
+  // hlfir::designatePreservesContinuity.
+  auto triples = sliceOp.getTriples();
+  assert((triples.size() % 3) == 0 && "invalid triples size");
+  auto isUnitStep = [&](std::size_t i) {
+    return getInt64IfConstant(triples[i + 2]) == 1;
+  };
+  // A scalar subscript has an undefined upper bound.
+  auto isScalarSubscript = [&](std::size_t i) {
+    return mlir::isa_and_nonnull<fir::UndefOp>(triples[i + 1].getDefiningOp());
+  };
+  if (!checkWhole) {
+    // A scalar subscript in the first dimension makes another dimension
+    // of the source array the innermost dimension of the section.
+    if (triples.empty())
+      return true;
+    if (isScalarSubscript(0))
+      return false;
+    return isSameInteger(triples[0], triples[1]) || isUnitStep(0);
   }
-  return false;
+  // The section is contiguous if its leading dimensions select all
+  // elements of the source array's dimensions, the next dimension,
+  // if any, selects a part of it with unit stride, and each remaining
+  // dimension selects a single element.
+  bool seenPartial = false;
+  for (std::size_t i = 0; i < triples.size(); i += 3) {
+    if (isScalarSubscript(i) || isSameInteger(triples[i], triples[i + 1])) {
+      seenPartial = true;
+      continue;
+    }
+    if (seenPartial || !isUnitStep(i))
+      return false;
+    if (!isFullDimension(i / 3, triples[i], triples[i + 1]))
+      seenPartial = true;
+  }
+  return true;
 }
 
 bool fir::isContiguousEmbox(fir::EmboxOp embox, bool checkWhole) {
@@ -2965,11 +3030,43 @@ bool fir::isContiguousEmbox(fir::EmboxOp embox, bool checkWhole) {
   if (!sliceArg)
     return true;
 
-  if (auto sliceOp =
-          mlir::dyn_cast_or_null<fir::SliceOp>(sliceArg.getDefiningOp()))
-    return isContiguousArraySlice(sliceOp, checkWhole);
+  auto sliceOp = mlir::dyn_cast_or_null<fir::SliceOp>(sliceArg.getDefiningOp());
+  if (!sliceOp)
+    return false;
 
-  return false;
+  // The shape operand provides the source array's lower bounds
+  // and extents for recognizing the full dimension triplets.
+  llvm::SmallVector<mlir::Value> origins;
+  llvm::SmallVector<mlir::Value> extents;
+  if (mlir::Value shape = embox.getShape()) {
+    if (auto shapeOp = shape.getDefiningOp<fir::ShapeOp>()) {
+      llvm::append_range(extents, shapeOp.getExtents());
+    } else if (auto shapeShiftOp = shape.getDefiningOp<fir::ShapeShiftOp>()) {
+      llvm::append_range(origins, shapeShiftOp.getOrigins());
+      llvm::append_range(extents, shapeShiftOp.getExtents());
+    }
+  }
+  auto isFullDimension = [&](std::int64_t dim, mlir::Value lb, mlir::Value ub) {
+    if (static_cast<std::size_t>(dim) >= extents.size())
+      return false;
+    if (origins.empty() ? getInt64IfConstant(lb) != 1
+                        : !isSameInteger(lb, origins[dim]))
+      return false;
+    mlir::Value extent = extents[dim];
+    if (isUpperBound(ub, lb, extent))
+      return true;
+    // The extent of an explicit-shape array may be computed as max(e, 0).
+    // If e is not positive, the array and its sections have no elements,
+    // so it is enough for the triplet to match the extent e.
+    if (auto max = extent.getDefiningOp<mlir::arith::MaxSIOp>()) {
+      if (getInt64IfConstant(max.getRhs()) == 0)
+        return isUpperBound(ub, lb, max.getLhs());
+      if (getInt64IfConstant(max.getLhs()) == 0)
+        return isUpperBound(ub, lb, max.getRhs());
+    }
+    return false;
+  };
+  return isContiguousArraySlice(sliceOp, checkWhole, isFullDimension);
 }
 
 std::optional<std::int64_t> fir::EmboxOp::getViewOffset(mlir::OpResult) {
@@ -6383,12 +6480,16 @@ bool fir::reboxPreservesContinuity(fir::ReboxOp rebox,
   if (!sliceArg)
     return true;
 
-  if (auto sliceOp =
-          mlir::dyn_cast_or_null<fir::SliceOp>(sliceArg.getDefiningOp()))
-    return isContiguousArraySlice(sliceOp, checkWhole, rebox.getBox(),
-                                  mayHaveNonDefaultLowerBounds);
+  auto sliceOp = mlir::dyn_cast_or_null<fir::SliceOp>(sliceArg.getDefiningOp());
+  if (!sliceOp)
+    return false;
 
-  return false;
+  mlir::Value box = rebox.getBox();
+  auto isFullDimension = [&](std::int64_t dim, mlir::Value lb, mlir::Value ub) {
+    return isBoxLb(box, dim, lb, mayHaveNonDefaultLowerBounds) &&
+           isBoxUb(box, dim, ub, mayHaveNonDefaultLowerBounds);
+  };
+  return isContiguousArraySlice(sliceOp, checkWhole, isFullDimension);
 }
 
 std::optional<int64_t> fir::getAllocaByteSize(fir::AllocaOp alloca,
