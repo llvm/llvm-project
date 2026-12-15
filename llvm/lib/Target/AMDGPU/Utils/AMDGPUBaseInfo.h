@@ -162,6 +162,14 @@ struct WMMAInstInfo {
   WMMAVariant CoExecVariant;
 };
 
+struct VOPCoexecClassInfo {
+  uint32_t Opcode;
+  uint8_t CoexecYounger;
+  uint8_t CoexecOlder;
+  uint8_t CoexecYounger64BitAndMul32;
+  uint8_t CoexecOlder64BitAndMul32;
+};
+
 #define GET_MIMGBaseOpcode_DECL
 #define GET_MIMGDim_DECL
 #define GET_MIMGEncoding_DECL
@@ -173,6 +181,7 @@ struct WMMAInstInfo {
 #define GET_isCvtScaleF32_F32F16ToF8F4Table_DECL
 #define GET_True16D16Table_DECL
 #define GET_WMMAInstInfoTable_DECL
+#define GET_VOPCoexecClassTable_DECL
 #include "AMDGPUGenSearchableTables.inc"
 
 using TargetIDSetting = AMDGPU::TargetIDSetting;
@@ -305,9 +314,9 @@ unsigned getNumWavesPerEUWithNumVGPRs(unsigned NumVGPRs, unsigned Granule,
 bool isSGPROccupancyLimited(const MCSubtargetInfo &STI);
 
 /// \returns SGPR-limited occupancy (waves per EU) for subtarget \p STI: the
-/// inverse of getMaxNumSGPRs(). Unlike getMaxNumSGPRs() the budget is not
-/// clamped to the addressable count, since the allocated count callers pass in
-/// can exceed it.
+/// inverse of getMaxNumSGPRs(). \p SGPRs can include VCC, FLAT_SCRATCH and
+/// XNACK_MASK, so it can exceed the addressable count. Counts above the
+/// maximum allocatable count (e.g. pre-RA pressure) saturate at that count.
 unsigned getOccupancyWithNumSGPRs(const MCSubtargetInfo &STI, unsigned SGPRs);
 
 /// \returns SGPR-limited occupancy computed from explicit budget parameters
@@ -547,6 +556,16 @@ bool getMUBUFIsBufferInv(unsigned Opc);
 
 LLVM_READONLY
 bool getMUBUFTfe(unsigned Opc);
+
+// The address-mode bits of a MUBUF or MTBUF pseudo instruction.
+LLVM_READONLY
+bool getBUFOffen(unsigned Opc);
+
+LLVM_READONLY
+bool getBUFIdxen(unsigned Opc);
+
+LLVM_READONLY
+bool getBUFAddr64(unsigned Opc);
 
 LLVM_READONLY
 bool getSMEMIsBuffer(unsigned Opc);

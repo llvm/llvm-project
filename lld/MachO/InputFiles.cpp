@@ -785,8 +785,8 @@ void ObjFile::parseRelocations(ArrayRef<SectionHeader> sectionHeaders,
 
 // ld64 never turns these labels into named atoms or symbol table entries.
 static bool shouldIgnoreLabel(const InputSection *isec, StringRef name) {
-  if (isCfStringSection(isec) || isClassRefsSection(isec) ||
-      isSelRefsSection(isec))
+  if (isCfStringSection(*isec) || isClassRefsSection(*isec) ||
+      isSelRefsSection(*isec))
     return true;
   if ((isa<WordLiteralInputSection>(isec) || isa<CStringInputSection>(isec)) &&
       isPrivateLabel(name))
@@ -864,7 +864,7 @@ static macho::Symbol *createDefined(const NList &sym, StringRef name,
         isPrivateExtern, sym.n_desc & REFERENCED_DYNAMICALLY,
         sym.n_desc & N_NO_DEAD_STRIP, isWeakDefCanBeHidden, isCold);
   }
-  bool includeInSymtab = !isPrivateLabel(name) && !isEhFrameSection(isec);
+  bool includeInSymtab = !isPrivateLabel(name) && !isEhFrameSection(*isec);
   auto *defined = make<Defined>(
       name, isec->getFile(), isec, value, size, sym.n_desc & N_WEAK_DEF,
       /*isExternal=*/false, /*isPrivateExtern=*/false, includeInSymtab,

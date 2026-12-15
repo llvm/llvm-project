@@ -25,6 +25,7 @@
 #include "llvm/CodeGen/LiveInterval.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/LiveRangeEdit.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -52,7 +53,9 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/Target/TargetMachine.h"
 #include <algorithm>
 #include <cassert>
 #include <iterator>
@@ -2606,6 +2609,13 @@ private:
   ///   %dst = COPY %src  <-- This value is a copy of a pruned value.
   bool isPrunedValue(unsigned ValNo, JoinVals &Other);
 
+  /// Number of analyzeValue() calls on this live range that are on the stack.
+  unsigned Depth = 0;
+
+  /// Limit on the analyzeValue() calls on the stack, counted over both live
+  /// ranges being joined.
+  unsigned MaxDepth = std::numeric_limits<unsigned>::max();
+
 public:
   JoinVals(LiveRange &LR, Register Reg, unsigned SubIdx, LaneBitmask LaneMask,
            SmallVectorImpl<VNInfo *> &newVNInfo, const CoalescerPair &cp,
@@ -2616,6 +2626,10 @@ public:
         NewVNInfo(newVNInfo), CP(cp), LIS(lis), Indexes(LIS->getSlotIndexes()),
         TRI(TRI), Assignments(LR.getNumValNums(), -1),
         Vals(LR.getNumValNums()) {}
+
+  /// Limit the recursion depth of mapValues(), which fails when a deeper
+  /// recursion is needed.
+  void setMaxDepth(unsigned Limit) { MaxDepth = Limit; }
 
   /// Analyze defs in LR and compute a value mapping in NewVNInfo.
   /// Returns false if any conflicts were impossible to resolve.
@@ -2769,6 +2783,15 @@ JoinVals::ConflictResolution JoinVals::analyzeValue(unsigned ValNo,
     V.WriteLanes = LaneBitmask::getAll();
     return CR_Keep;
   }
+
+  // Abandon the join when the recursion gets too deep. Marking the value as
+  // analyzed keeps computeAssignment() from analyzing it again.
+  if (Depth + Other.Depth >= MaxDepth) {
+    V.WriteLanes = LaneBitmask::getAll();
+    return CR_Impossible;
+  }
+
+  SaveAndRestore DepthScope(Depth, Depth + 1);
 
   // Get the instruction defining this value, compute the lanes written.
   const MachineInstr *DefMI = nullptr;
@@ -3368,6 +3391,7 @@ void JoinVals::pruneSubRegValues(
     SmallVectorImpl<std::pair<LaneBitmask, SlotIndex>> &PHIKills) {
   // Look for values being erased.
   bool DidPrune = false;
+  SmallPtrSet<LiveInterval::SubRange *, 4> PrunedSubRanges;
   for (unsigned i = 0, e = LR.getNumValNums(); i != e; ++i) {
     Val &V = Vals[i];
     // We should trigger in all cases in which eraseInstrs() does something.
@@ -3401,9 +3425,17 @@ void JoinVals::pruneSubRegValues(
         SmallVector<SlotIndex, 8> EndPoints;
         LIS->pruneValue(S, Def, &EndPoints);
         DidPrune = true;
-        // Mark value number as unused.
-        if (ValueOut->def == Def)
-          ValueOut->markUnused();
+
+        // We may need to eliminate the subrange if the copy introduced a live
+        // out undef value, or clean up dead defs if the value is removed.
+        if (ValueOut->isPHIDef() || ValueOut->def == Def)
+          ShrinkMask |= S.LaneMask;
+
+        // Remove the value number.
+        if (ValueOut->def == Def) {
+          S.removeValNo(ValueOut);
+          PrunedSubRanges.insert(&S);
+        }
 
         if (V.Identical && S.Query(OtherDef).valueOutOrDead()) {
           // If V is identical to V.OtherVNI (and S was live at OtherDef),
@@ -3414,11 +3446,6 @@ void JoinVals::pruneSubRegValues(
           for (SlotIndex Kill : ValuePHIKills)
             PHIKills.emplace_back(S.LaneMask, Kill);
         }
-
-        // We may need to eliminate the subrange if the copy introduced a live
-        // out undef value.
-        if (ValueOut->isPHIDef())
-          ShrinkMask |= S.LaneMask;
         continue;
       }
 
@@ -3436,6 +3463,10 @@ void JoinVals::pruneSubRegValues(
       }
     }
   }
+
+  for (LiveInterval::SubRange *S : PrunedSubRanges)
+    S->RenumberValues();
+
   if (DidPrune)
     LI.removeEmptySubRanges();
 }
@@ -3677,6 +3708,14 @@ RegisterCoalescer::joinVirtRegs(CoalescerPair &CP) {
                    NewVNInfo, CP, LIS, TRI, false, TrackSubRegLiveness);
   JoinVals LHSVals(LHS, CP.getDstReg(), CP.getDstIdx(), LaneBitmask::getNone(),
                    NewVNInfo, CP, LIS, TRI, false, TrackSubRegLiveness);
+
+  // An explicit command-line limit overrides the target's limit. Subrange
+  // joins stay unlimited because joinSubRegRanges() has no failure path.
+  unsigned MaxJoinDepth = Opts.register_coalescer_max_join_depth.value_or(
+      MF->getTarget().Options.RegisterCoalescerMaxJoinDepth);
+
+  RHSVals.setMaxDepth(MaxJoinDepth);
+  LHSVals.setMaxDepth(MaxJoinDepth);
 
   LLVM_DEBUG(dbgs() << "\t\tRHS = " << RHS << "\n\t\tLHS = " << LHS << '\n');
 

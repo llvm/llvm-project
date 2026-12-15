@@ -10,6 +10,7 @@ add_lldb_unittest(TargetTests
   MemoryTagMapTest.cpp
   ModuleCacheTest.cpp
   PathMappingListTest.cpp
+  ProcessLanguageRuntimeTest.cpp
   ProcessPropertiesTest.cpp
   ReExportedSymbolTest.cpp
   RegisterTypeBuilderClangTest.cpp

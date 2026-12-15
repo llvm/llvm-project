@@ -191,7 +191,7 @@ protected:
         idx_name.Printf("[%" PRIu64 "]", (uint64_t)idx);
 
         return parent.CreateChildValueObjectFromScalar(
-            m_process, scalar, desired_type, idx_name.GetString());
+            m_process, scalar, desired_type, idx_name.GetString().str());
       }
 
       void Clear() {
