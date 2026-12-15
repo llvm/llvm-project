@@ -7,26 +7,7 @@ define void @xvflogb_s(ptr %res, ptr %a) nounwind {
 ; CHECK-LABEL: xvflogb_s:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    xvld $xr0, $a1, 0
-; CHECK-NEXT:    xvbitclri.w $xr1, $xr0, 31
-; CHECK-NEXT:    xvsrli.w $xr2, $xr1, 23
-; CHECK-NEXT:    xvclz.w $xr3, $xr1
-; CHECK-NEXT:    xvrepli.w $xr4, -118
-; CHECK-NEXT:    xvsub.w $xr3, $xr4, $xr3
-; CHECK-NEXT:    xvrepli.w $xr4, -127
-; CHECK-NEXT:    xvadd.w $xr4, $xr2, $xr4
-; CHECK-NEXT:    xvseqi.w $xr2, $xr2, 0
-; CHECK-NEXT:    xvbitsel.v $xr2, $xr4, $xr3, $xr2
-; CHECK-NEXT:    xvffint.s.w $xr2, $xr2
-; CHECK-NEXT:    lu12i.w $a1, 522239
-; CHECK-NEXT:    ori $a1, $a1, 4095
-; CHECK-NEXT:    xvreplgr2vr.w $xr3, $a1
-; CHECK-NEXT:    xvslt.wu $xr3, $xr3, $xr0
-; CHECK-NEXT:    xvfsqrt.s $xr0, $xr0
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr2, $xr0, $xr3
-; CHECK-NEXT:    xvseqi.w $xr1, $xr1, 0
-; CHECK-NEXT:    lu12i.w $a1, -2048
-; CHECK-NEXT:    xvreplgr2vr.w $xr2, $a1
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr0, $xr2, $xr1
+; CHECK-NEXT:    xvflogb.s $xr0, $xr0
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -54,28 +35,7 @@ define void @xvflogb_d(ptr %res, ptr %a) nounwind {
 ; CHECK-LABEL: xvflogb_d:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    xvld $xr0, $a1, 0
-; CHECK-NEXT:    xvbitclri.d $xr1, $xr0, 63
-; CHECK-NEXT:    xvsrli.d $xr2, $xr1, 52
-; CHECK-NEXT:    xvclz.d $xr3, $xr1
-; CHECK-NEXT:    addi.w $a1, $zero, -1011
-; CHECK-NEXT:    xvreplgr2vr.d $xr4, $a1
-; CHECK-NEXT:    xvsub.d $xr3, $xr4, $xr3
-; CHECK-NEXT:    addi.w $a1, $zero, -1023
-; CHECK-NEXT:    xvreplgr2vr.d $xr4, $a1
-; CHECK-NEXT:    xvadd.d $xr4, $xr2, $xr4
-; CHECK-NEXT:    xvseqi.d $xr2, $xr2, 0
-; CHECK-NEXT:    xvbitsel.v $xr2, $xr4, $xr3, $xr2
-; CHECK-NEXT:    xvffint.d.l $xr2, $xr2
-; CHECK-NEXT:    addi.w $a1, $zero, -1
-; CHECK-NEXT:    lu52i.d $a1, $a1, 2046
-; CHECK-NEXT:    xvreplgr2vr.d $xr3, $a1
-; CHECK-NEXT:    xvslt.du $xr3, $xr3, $xr0
-; CHECK-NEXT:    xvfsqrt.d $xr0, $xr0
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr2, $xr0, $xr3
-; CHECK-NEXT:    xvseqi.d $xr1, $xr1, 0
-; CHECK-NEXT:    lu52i.d $a1, $zero, -1
-; CHECK-NEXT:    xvreplgr2vr.d $xr2, $a1
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr0, $xr2, $xr1
+; CHECK-NEXT:    xvflogb.d $xr0, $xr0
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -104,26 +64,7 @@ define void @xvflogb_s_and(ptr %res, ptr %a) nounwind {
 ; CHECK-LABEL: xvflogb_s_and:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    xvld $xr0, $a1, 0
-; CHECK-NEXT:    xvbitclri.w $xr1, $xr0, 31
-; CHECK-NEXT:    xvsrli.w $xr2, $xr1, 23
-; CHECK-NEXT:    xvclz.w $xr3, $xr1
-; CHECK-NEXT:    xvrepli.w $xr4, -118
-; CHECK-NEXT:    xvsub.w $xr3, $xr4, $xr3
-; CHECK-NEXT:    xvrepli.w $xr4, -127
-; CHECK-NEXT:    xvadd.w $xr4, $xr2, $xr4
-; CHECK-NEXT:    xvseqi.w $xr2, $xr2, 0
-; CHECK-NEXT:    xvbitsel.v $xr2, $xr4, $xr3, $xr2
-; CHECK-NEXT:    xvffint.s.w $xr2, $xr2
-; CHECK-NEXT:    lu12i.w $a1, 522239
-; CHECK-NEXT:    ori $a1, $a1, 4095
-; CHECK-NEXT:    xvreplgr2vr.w $xr3, $a1
-; CHECK-NEXT:    xvslt.wu $xr3, $xr3, $xr0
-; CHECK-NEXT:    xvfsqrt.s $xr0, $xr0
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr2, $xr0, $xr3
-; CHECK-NEXT:    xvseqi.w $xr1, $xr1, 0
-; CHECK-NEXT:    lu12i.w $a1, -2048
-; CHECK-NEXT:    xvreplgr2vr.w $xr2, $a1
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr0, $xr2, $xr1
+; CHECK-NEXT:    xvflogb.s $xr0, $xr0
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
