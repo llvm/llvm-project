@@ -175,15 +175,15 @@ DeallocationState::getMemrefWithUniqueOwnership(OpBuilder &builder,
 }
 
 FailureOr<Value> DeallocationState::buildClone(OpBuilder &builder,
-                                               Value memref) const {
+                                               Value buffer) const {
   std::optional<Value> clone =
       allocationOp.getInterface<AllocationOpInterface>()->buildClone(builder,
-                                                                     memref);
+                                                                     buffer);
   if (!clone)
-    return emitError(memref.getLoc())
-           << "the allocation operation builds no clone of a value of type "
-           << memref.getType();
-  assert(clone->getType() == memref.getType() &&
+    return emitError(buffer.getLoc())
+           << "unable to build a clone for a buffer of type "
+           << buffer.getType();
+  assert(clone->getType() == buffer.getType() &&
          "expected a clone of the type of the buffer");
   return *clone;
 }

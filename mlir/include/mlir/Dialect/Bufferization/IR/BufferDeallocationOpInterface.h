@@ -158,9 +158,9 @@ public:
   /// Returns the allocation operation whose results are owned.
   RegisteredOperationName getAllocationOp() const { return allocationOp; }
 
-  /// Builds a clone of `memref` with the `AllocationOpInterface::buildClone` of
-  /// the allocation operation. Fails with an error if it builds no clone.
-  FailureOr<Value> buildClone(OpBuilder &builder, Value memref) const;
+  /// Builds a clone of `buffer` with the `AllocationOpInterface::buildClone` of
+  /// the allocation operation. Returns failure if no clone could be built.
+  FailureOr<Value> buildClone(OpBuilder &builder, Value buffer) const;
 
   /// Given two basic blocks and the values passed via block arguments to the
   /// destination block, compute the list of MemRefs that have to be retained in

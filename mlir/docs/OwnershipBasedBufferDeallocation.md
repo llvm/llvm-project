@@ -399,6 +399,9 @@ buffer's type. Applying the ownership pass to the same function more than once,
 e.g., once for each of several allocation operations, is not supported. Each
 application assumes that it owns the buffers that calls return.
 
+TODO: Revisit the function boundary ABI to support mixed deallocation
+operations across function boundaries.
+
 The same lowering of the `bufferization.dealloc` operation is also part of the
 `-convert-bufferization-to-memref` conversion pass which also lowers all the
 other operations of the bufferization dialect.
