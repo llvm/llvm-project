@@ -2959,6 +2959,119 @@ static void parseInput(InputFile *file) {
   }
 }
 
+namespace {
+struct FoundLazy {
+  InputFile *file;
+  NameEntry *reason;
+};
+} // namespace
+
+static void loadLazyFile(InputFile *file, const NameEntry *reason,
+                         std::vector<InputFile *> &loaded) {
+  file->lazy = false;
+  for (NameEntry *entry : file->defs)
+    entry->claim(RankLoaded, file->position);
+  file->defs = {};
+  if (!isa<ArchiveFile>(file))
+    printArchiveMemberLoad(reason->name(), file);
+  loaded.push_back(file);
+}
+
+static void scanRefsForLazyOwners(InputFile *file, uint32_t index,
+                                  std::vector<FoundLazy> &found) {
+  for (NameEntry *entry : file->refs) {
+    if (!entry->referenced.load(std::memory_order_relaxed))
+      entry->referenced.store(true, std::memory_order_relaxed);
+    InputFile *owner = entry->owner();
+    if (!owner || !owner->lazy)
+      continue;
+    uint32_t cur = owner->discoveredBy.load(std::memory_order_relaxed);
+    while (index < cur) {
+      if (owner->discoveredBy.compare_exchange_weak(
+              cur, index, std::memory_order_relaxed)) {
+        found.push_back({owner, entry});
+        break;
+      }
+    }
+  }
+}
+
+static bool loadFoundLazyFiles(ArrayRef<std::vector<FoundLazy>> found,
+                               std::vector<InputFile *> &loaded) {
+  bool invalidated = false;
+  for (size_t i = 0; i < found.size(); ++i) {
+    for (const FoundLazy &f : found[i]) {
+      if (!f.file->lazy ||
+          f.file->discoveredBy.load(std::memory_order_relaxed) != i)
+        continue;
+      if (f.reason->owner() != f.file) {
+        f.file->discoveredBy.store(UINT32_MAX, std::memory_order_relaxed);
+        invalidated = true;
+      } else {
+        loadLazyFile(f.file, f.reason, loaded);
+      }
+    }
+  }
+  return invalidated;
+}
+
+static std::vector<InputFile *> markLiveArchiveMembers(
+    ArrayRef<InputFile *> files, ArrayRef<InputFile *> notLazy,
+    ArrayRef<NameEntry *> roots, std::vector<std::vector<NameEntry *>> &hits) {
+  TimeTraceScope timeScope("Mark live archive members");
+  std::vector<InputFile *> loaded;
+
+  for (NameEntry *entry : roots) {
+    entry->referenced.store(true, std::memory_order_relaxed);
+    InputFile *owner = entry->owner();
+    if (owner && owner->lazy)
+      loadLazyFile(owner, entry, loaded);
+  }
+  for (size_t i = 0; i < files.size(); ++i)
+    for (NameEntry *entry : hits[i])
+      if (files[i]->lazy && entry->owner() == files[i])
+        loadLazyFile(files[i], entry, loaded);
+  hits = {};
+
+  // Traverse references level by level in parallel, loading lazy files in
+  // deterministic order so -why_load output does not depend on thread timing.
+  std::vector<std::vector<FoundLazy>> found;
+  std::vector<InputFile *> level(notLazy.begin(), notLazy.end());
+  level.insert(level.end(), loaded.begin(), loaded.end());
+  while (!level.empty()) {
+    size_t numLoaded = loaded.size();
+    do {
+      found.assign(level.size(), {});
+      parallelFor(0, level.size(), [&](size_t i) {
+        scanRefsForLazyOwners(level[i], i, found[i]);
+      });
+    } while (loadFoundLazyFiles(found, loaded));
+
+    for (InputFile *file : level)
+      file->refs = {};
+    level.assign(loaded.begin() + numLoaded, loaded.end());
+  }
+
+  llvm::sort(incompatibleMembers, [](const auto &a, const auto &b) {
+    return a.first->position < b.first->position;
+  });
+  llvm::erase_if(incompatibleMembers, [&](const auto &member) {
+    InputFile *file = member.first;
+    for (NameEntry *entry : member.second) {
+      if (entry->referenced.load(std::memory_order_relaxed) &&
+          entry->ownerKey.load(std::memory_order_relaxed) <
+              packOwner(RankLive, UINT32_MAX) &&
+          (!entry->owner() || file->position < entry->owner()->position)) {
+        loadLazyFile(file, entry, loaded);
+        return true;
+      }
+    }
+    return false;
+  });
+
+  return loaded;
+}
+
 void macho::loadInputs() {
   while (!pendingInputs.empty() || !pendingRoots.empty()) {
     std::vector<InputFile *> files = std::move(pendingInputs);
@@ -2978,104 +3091,8 @@ void macho::loadInputs() {
     for (InputFile *file : files)
       if (!file->lazy)
         notLazy.push_back(file);
-    std::vector<InputFile *> loaded;
-    {
-      TimeTraceScope timeScope("Mark live archive members");
-      auto load = [&](InputFile *file, const NameEntry *reason) {
-        file->lazy = false;
-        for (NameEntry *entry : file->defs)
-          entry->claim(RankLoaded, file->position);
-        file->defs = {};
-        if (!isa<ArchiveFile>(file))
-          printArchiveMemberLoad(reason->name(), file);
-        loaded.push_back(file);
-      };
-
-      for (NameEntry *entry : roots) {
-        entry->referenced.store(true, std::memory_order_relaxed);
-        InputFile *owner = entry->owner();
-        if (owner && owner->lazy)
-          load(owner, entry);
-      }
-      for (size_t i = 0; i < files.size(); ++i)
-        for (NameEntry *entry : hits[i])
-          if (files[i]->lazy && entry->owner() == files[i])
-            load(files[i], entry);
-      hits = {};
-
-      // Traverse references level by level in parallel, loading lazy files in
-      // deterministic order so -why_load output does not depend on thread
-      // timing.
-      struct Found {
-        InputFile *file;
-        NameEntry *reason;
-      };
-      std::vector<std::vector<Found>> found;
-      std::vector<InputFile *> level = notLazy;
-      level.insert(level.end(), loaded.begin(), loaded.end());
-      while (!level.empty()) {
-        size_t numLoaded = loaded.size();
-        bool invalidated;
-        do {
-          found.assign(level.size(), {});
-          parallelFor(0, level.size(), [&](size_t i) {
-            InputFile *file = level[i];
-            uint32_t index = i;
-            for (NameEntry *entry : file->refs) {
-              if (!entry->referenced.load(std::memory_order_relaxed))
-                entry->referenced.store(true, std::memory_order_relaxed);
-              InputFile *owner = entry->owner();
-              if (!owner || !owner->lazy)
-                continue;
-              uint32_t cur =
-                  owner->discoveredBy.load(std::memory_order_relaxed);
-              while (index < cur) {
-                if (owner->discoveredBy.compare_exchange_weak(
-                        cur, index, std::memory_order_relaxed)) {
-                  found[i].push_back({owner, entry});
-                  break;
-                }
-              }
-            }
-          });
-
-          invalidated = false;
-          for (size_t i = 0; i < level.size(); ++i)
-            for (const Found &f : found[i])
-              if (f.file->lazy &&
-                  f.file->discoveredBy.load(std::memory_order_relaxed) == i) {
-                if (f.reason->owner() != f.file) {
-                  f.file->discoveredBy.store(UINT32_MAX,
-                                             std::memory_order_relaxed);
-                  invalidated = true;
-                } else {
-                  load(f.file, f.reason);
-                }
-              }
-        } while (invalidated);
-
-        for (InputFile *file : level)
-          file->refs = {};
-        level.assign(loaded.begin() + numLoaded, loaded.end());
-      }
-
-      llvm::sort(incompatibleMembers, [](const auto &a, const auto &b) {
-        return a.first->position < b.first->position;
-      });
-      llvm::erase_if(incompatibleMembers, [&](const auto &member) {
-        InputFile *file = member.first;
-        for (NameEntry *entry : member.second) {
-          if (entry->referenced.load(std::memory_order_relaxed) &&
-              entry->ownerKey.load(std::memory_order_relaxed) <
-                  packOwner(RankLive, UINT32_MAX) &&
-              (!entry->owner() || file->position < entry->owner()->position)) {
-            load(file, entry);
-            return true;
-          }
-        }
-        return false;
-      });
-    }
+    std::vector<InputFile *> loaded =
+        markLiveArchiveMembers(files, notLazy, roots, hits);
 
     // Parse non-lazy files first, then newly loaded lazy files, in input order.
     TimeTraceScope timeScope("Add symbols");
