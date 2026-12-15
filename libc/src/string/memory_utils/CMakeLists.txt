@@ -10,9 +10,9 @@ add_header_library(
     arm/common.h
     arm/inline_memcpy.h
     arm/inline_memset.h
-    arm/inline_memcmp.h
     generic/aligned_access.h
     generic/byte_per_byte.h
+    generic/inline_memcmp.h
     inline_bcmp.h
     inline_bzero.h
     inline_memcmp.h
@@ -47,6 +47,7 @@ add_header_library(
     libc.src.__support.macros.properties.architectures
     libc.src.__support.macros.properties.compiler
     libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.math_extras
 )
 
 add_header_library(

@@ -11,6 +11,7 @@
 
 #include "src/__support/macros/attributes.h"               // LIBC_INLINE
 #include "src/__support/macros/properties/architectures.h" // LIBC_TARGET_ARCH_IS_
+#include "src/__support/macros/properties/cpu_features.h" // LIBC_TARGET_CPU_HAS_
 #include "src/string/memory_utils/utils.h"                 // Ptr, CPtr
 
 #include <stddef.h> // size_t
@@ -21,9 +22,11 @@
 #elif defined(LIBC_TARGET_ARCH_IS_X86)
 #include "src/string/memory_utils/x86_64/inline_memcmp.h"
 #define LIBC_SRC_STRING_MEMORY_UTILS_MEMCMP inline_memcmp_x86
-#elif defined(LIBC_TARGET_ARCH_IS_ARM)
-#include "src/string/memory_utils/arm/inline_memcmp.h"
-#define LIBC_SRC_STRING_MEMORY_UTILS_MEMCMP inline_memcmp_arm
+#elif defined(LIBC_TARGET_ARCH_IS_ARM) && defined(LIBC_TARGET_CPU_HAS_MVE) &&  \
+    LIBC_HAS_VECTOR_TYPE
+#include "src/string/memory_utils/generic/inline_memcmp.h"
+// An MVE vector has 16 bytes.
+#define LIBC_SRC_STRING_MEMORY_UTILS_MEMCMP inline_memcmp_clang_vector<16>
 #elif defined(LIBC_TARGET_ARCH_IS_AARCH64)
 #include "src/string/memory_utils/aarch64/inline_memcmp.h"
 #define LIBC_SRC_STRING_MEMORY_UTILS_MEMCMP inline_memcmp_aarch64_dispatch
