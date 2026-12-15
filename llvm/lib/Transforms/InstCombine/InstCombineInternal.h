@@ -16,6 +16,7 @@
 #define LLVM_LIB_TRANSFORMS_INSTCOMBINE_INSTCOMBINEINTERNAL_H
 
 #include "InstCombineCLOptions.h"
+#include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/InstructionSimplify.h"
@@ -49,11 +50,9 @@ class BlockFrequencyInfo;
 class DataLayout;
 class DominatorTree;
 class GEPOperator;
-class GlobalVariable;
 class OptimizationRemarkEmitter;
 class ProfileSummaryInfo;
 class TargetLibraryInfo;
-class User;
 
 /// Enum to specify how shift operations should be evaluated in
 /// canEvaluateShifted.
@@ -806,6 +805,9 @@ public:
                                    const APInt &C);
   Instruction *foldICmpAddConstant(ICmpInst &Cmp, BinaryOperator *Add,
                                    const APInt &C);
+  Instruction *foldICmpAddLikeConstant(ICmpInst &Cmp, Value *X, const APInt &C2,
+                                       bool HasNUW, bool HasNSW,
+                                       const APInt &C);
   Instruction *foldICmpAndConstConst(ICmpInst &Cmp, BinaryOperator *And,
                                      const APInt &C1);
   Instruction *foldICmpAndShift(ICmpInst &Cmp, BinaryOperator *And,
@@ -908,7 +910,8 @@ class Negator final {
 
   const unsigned MaxDepth;
 
-  SmallDenseMap<Value *, Value *> NegationsCache;
+  // Negations of a value with and without nsw are cached separately.
+  SmallDenseMap<PointerIntPair<Value *, 1, bool>, Value *> NegationsCache;
 
   Negator(Module &M, const DominatorTree &DT, bool IsTrulyNegation,
           unsigned MaxDepth);

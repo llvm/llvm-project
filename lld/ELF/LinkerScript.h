@@ -317,6 +317,9 @@ class LinkerScript final {
   Ctx &ctx;
   SmallVector<std::unique_ptr<OutputDesc>, 0> descPool;
   llvm::DenseMap<llvm::CachedHashStringRef, OutputDesc *> nameToOutputSection;
+  // Indexes into ctx.inputSections of the live sections whose names match a
+  // pattern, in input order. Valid during processSectionCommands.
+  llvm::DenseMap<const SectionPattern *, SmallVector<uint32_t, 0>> candidates;
 
   StringRef getOutputSectionName(const InputSectionBase *s) const;
   void addSymbol(SymbolAssignment *cmd);
@@ -326,6 +329,7 @@ class LinkerScript final {
   void expandOutputSection(uint64_t size);
   void expandMemoryRegions(uint64_t size);
 
+  void collectSectionCandidates();
   SmallVector<InputSectionBase *, 0>
   computeInputSections(const InputSectionDescription *,
                        ArrayRef<InputSectionBase *>, const SectionBase &outCmd);

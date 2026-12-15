@@ -2457,6 +2457,87 @@ func.func @fold_tensor_cast_into_forall(
 
 // -----
 
+func.func @fold_tensor_cast_into_forall_static_slice_in_bounds(
+    %out: tensor<4xi32>) -> tensor<?xi32> {
+  %cst = arith.constant dense<[100500]> : tensor<1xi32>
+  %out_cast = tensor.cast %out : tensor<4xi32> to tensor<?xi32>
+  %result = scf.forall (%i) = (0) to (2) step (1)
+      shared_outs (%out_ = %out_cast) -> tensor<?xi32> {
+    scf.forall.in_parallel {
+      tensor.parallel_insert_slice %cst into %out_[3] [1] [1]
+        : tensor<1xi32> into tensor<?xi32>
+    }
+  }
+  func.return %result : tensor<?xi32>
+}
+// CHECK-LABEL: @fold_tensor_cast_into_forall_static_slice_in_bounds
+// CHECK-SAME:      %[[OUT:.*]]: tensor<4xi32>
+// CHECK:         %[[RES:.*]] = scf.forall {{.*}} shared_outs(%{{.*}} = %[[OUT]]) -> (tensor<4xi32>)
+// CHECK:           parallel_insert_slice {{.*}}[3] [1] [1]
+// CHECK-SAME:        : tensor<1xi32> into tensor<4xi32>
+// CHECK:         %[[CAST:.*]] = tensor.cast %[[RES]] : tensor<4xi32> to tensor<?xi32>
+// CHECK:         return %[[CAST]]
+
+// -----
+
+// Do not fold the cast if a parallel_insert_slice would be statically
+// out-of-bounds on the cast source: the op would not verify.
+
+func.func @do_not_fold_tensor_cast_into_forall_static_slice_out_of_bounds(
+    %out: tensor<4xi32>) -> tensor<?xi32> {
+  %cst = arith.constant dense<[100500]> : tensor<1xi32>
+  %out_cast = tensor.cast %out : tensor<4xi32> to tensor<?xi32>
+  %result = scf.forall (%i) = (0) to (2) step (1)
+      shared_outs (%out_ = %out_cast) -> tensor<?xi32> {
+    scf.forall.in_parallel {
+      tensor.parallel_insert_slice %cst into %out_[4] [1] [1]
+        : tensor<1xi32> into tensor<?xi32>
+    }
+  }
+  func.return %result : tensor<?xi32>
+}
+// CHECK-LABEL: @do_not_fold_tensor_cast_into_forall_static_slice_out_of_bounds
+// CHECK-SAME:      %[[OUT:.*]]: tensor<4xi32>
+// CHECK:         %[[CAST:.*]] = tensor.cast %[[OUT]] : tensor<4xi32> to tensor<?xi32>
+// CHECK:         %[[RES:.*]] = scf.forall {{.*}} shared_outs(%{{.*}} = %[[CAST]]) -> (tensor<?xi32>)
+// CHECK:           parallel_insert_slice {{.*}}[4] [1] [1]
+// CHECK-SAME:        : tensor<1xi32> into tensor<?xi32>
+// CHECK:         return %[[RES]]
+
+// -----
+
+// Only the output written by the out-of-bounds parallel_insert_slice keeps
+// its cast. The destinations are in a different order than the outputs.
+
+func.func @fold_tensor_cast_into_forall_one_slice_out_of_bounds(
+    %out0: tensor<4xi32>, %out1: tensor<4xi32>)
+    -> (tensor<?xi32>, tensor<?xi32>) {
+  %cst = arith.constant dense<[100500]> : tensor<1xi32>
+  %out0_cast = tensor.cast %out0 : tensor<4xi32> to tensor<?xi32>
+  %out1_cast = tensor.cast %out1 : tensor<4xi32> to tensor<?xi32>
+  %r0, %r1 = scf.forall (%i) = (0) to (2) step (1)
+      shared_outs (%o0 = %out0_cast, %o1 = %out1_cast)
+      -> (tensor<?xi32>, tensor<?xi32>) {
+    scf.forall.in_parallel {
+      tensor.parallel_insert_slice %cst into %o1[4] [1] [1]
+        : tensor<1xi32> into tensor<?xi32>
+      tensor.parallel_insert_slice %cst into %o0[3] [1] [1]
+        : tensor<1xi32> into tensor<?xi32>
+    }
+  }
+  func.return %r0, %r1 : tensor<?xi32>, tensor<?xi32>
+}
+// CHECK-LABEL: @fold_tensor_cast_into_forall_one_slice_out_of_bounds
+// CHECK-SAME:      %[[OUT0:.*]]: tensor<4xi32>, %[[OUT1:.*]]: tensor<4xi32>
+// CHECK:         %[[CAST1:.*]] = tensor.cast %[[OUT1]] : tensor<4xi32> to tensor<?xi32>
+// CHECK:         scf.forall {{.*}} shared_outs(%[[O0:.*]] = %[[OUT0]], %[[O1:.*]] = %[[CAST1]]) -> (tensor<4xi32>, tensor<?xi32>)
+// CHECK:           parallel_insert_slice {{.*}} into %[[O1]][4] [1] [1]
+// CHECK-SAME:        : tensor<1xi32> into tensor<?xi32>
+// CHECK:           parallel_insert_slice {{.*}} into %[[O0]][3] [1] [1]
+// CHECK-SAME:        : tensor<1xi32> into tensor<4xi32>
+
+// -----
+
 func.func @do_not_fold_tensor_cast_from_dynamic_to_static_type_into_forall(
     %in: tensor<?xi32>, %out: tensor<?xi32>) -> tensor<?xi32> {
   %cst = arith.constant dense<[100500]> : tensor<1xi32>

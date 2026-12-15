@@ -1820,12 +1820,12 @@ def OpenACC_ParallelOp
       OptionalAttr<DeviceTypeArrayAttr>:$waitOperandsDeviceType,
       OptionalAttr<BoolArrayAttr>:$hasWaitDevnum,
       OptionalAttr<DeviceTypeArrayAttr>:$waitOnly,
-      Variadic<IntOrIndex>:$numGangs,
+      Variadic<AnySignlessIntegerOrIndex>:$numGangs,
       OptionalAttr<DenseI32ArrayAttr>:$numGangsSegments,
       OptionalAttr<DeviceTypeArrayAttr>:$numGangsDeviceType,
-      Variadic<IntOrIndex>:$numWorkers,
+      Variadic<AnySignlessIntegerOrIndex>:$numWorkers,
       OptionalAttr<DeviceTypeArrayAttr>:$numWorkersDeviceType,
-      Variadic<IntOrIndex>:$vectorLength,
+      Variadic<AnySignlessIntegerOrIndex>:$vectorLength,
       OptionalAttr<DeviceTypeArrayAttr>:$vectorLengthDeviceType,
       Optional<I1>:$ifCond,
       Optional<I1>:$selfCond,
@@ -2181,12 +2181,12 @@ def OpenACC_KernelsOp
       OptionalAttr<DeviceTypeArrayAttr>:$waitOperandsDeviceType,
       OptionalAttr<BoolArrayAttr>:$hasWaitDevnum,
       OptionalAttr<DeviceTypeArrayAttr>:$waitOnly,
-      Variadic<IntOrIndex>:$numGangs,
+      Variadic<AnySignlessIntegerOrIndex>:$numGangs,
       OptionalAttr<DenseI32ArrayAttr>:$numGangsSegments,
       OptionalAttr<DeviceTypeArrayAttr>:$numGangsDeviceType,
-      Variadic<IntOrIndex>:$numWorkers,
+      Variadic<AnySignlessIntegerOrIndex>:$numWorkers,
       OptionalAttr<DeviceTypeArrayAttr>:$numWorkersDeviceType,
-      Variadic<IntOrIndex>:$vectorLength,
+      Variadic<AnySignlessIntegerOrIndex>:$vectorLength,
       OptionalAttr<DeviceTypeArrayAttr>:$vectorLengthDeviceType,
       Optional<I1>:$ifCond, Optional<I1>:$selfCond, UnitAttr:$selfAttr,
       Variadic<OpenACC_AnyPointerOrMappableType>:$reductionOperands,
@@ -2729,6 +2729,12 @@ def OpenACC_LoopOp
     corresponding `device_type` attributes must be updated to maintain
     consistency between operands and their target device types.
 
+    The `vectorStatic` and `vectorUnroll` attributes hold the chunk size and
+    the unroll factor of the `static` and `unroll` arguments of the `vector`
+    clause, and `seqUnroll` holds the unroll factor of the `unroll` argument
+    of the `seq` clause. Each has one value per entry of its `DeviceType`
+    attribute. A value of `-1` represents `*`, an implementation-defined size.
+
     The `unstructured` attribute indicates that the loops inside the OpenACC
     construct contain early exits and cannot be lowered to structured MLIR
     operations. When this flag is set, the acc.loop should have no induction
@@ -2743,13 +2749,13 @@ def OpenACC_LoopOp
       OptionalAttr<DenseBoolArrayAttr>:$inclusiveUpperbound,
       OptionalAttr<I64ArrayAttr>:$collapse,
       OptionalAttr<DeviceTypeArrayAttr>:$collapseDeviceType,
-      Variadic<IntOrIndex>:$gangOperands,
+      Variadic<AnySignlessIntegerOrIndex>:$gangOperands,
       OptionalAttr<GangArgTypeArrayAttr>:$gangOperandsArgType,
       OptionalAttr<DenseI32ArrayAttr>:$gangOperandsSegments,
       OptionalAttr<DeviceTypeArrayAttr>:$gangOperandsDeviceType,
-      Variadic<IntOrIndex>:$workerNumOperands,
+      Variadic<AnySignlessIntegerOrIndex>:$workerNumOperands,
       OptionalAttr<DeviceTypeArrayAttr>:$workerNumOperandsDeviceType,
-      Variadic<IntOrIndex>:$vectorOperands,
+      Variadic<AnySignlessIntegerOrIndex>:$vectorOperands,
       OptionalAttr<DeviceTypeArrayAttr>:$vectorOperandsDeviceType,
       OptionalAttr<DeviceTypeArrayAttr>:$seq,
       OptionalAttr<DeviceTypeArrayAttr>:$independent,
@@ -2764,6 +2770,12 @@ def OpenACC_LoopOp
       Variadic<OpenACC_AnyPointerOrMappableType>:$privateOperands,
       Variadic<OpenACC_AnyPointerOrMappableType>:$firstprivateOperands,
       Variadic<AnyType>:$reductionOperands,
+      OptionalAttr<I64ArrayAttr>:$vectorStatic,
+      OptionalAttr<DeviceTypeArrayAttr>:$vectorStaticDeviceType,
+      OptionalAttr<I64ArrayAttr>:$vectorUnroll,
+      OptionalAttr<DeviceTypeArrayAttr>:$vectorUnrollDeviceType,
+      OptionalAttr<I64ArrayAttr>:$seqUnroll,
+      OptionalAttr<DeviceTypeArrayAttr>:$seqUnrollDeviceType,
       OptionalAttr<OpenACC_CombinedConstructsAttr>:$combined,
       UnitAttr:$unstructured
   );
@@ -2821,6 +2833,18 @@ def OpenACC_LoopOp
     /// Return true if the op has the vector attribute for the given
     /// device_type.
     bool hasVector(mlir::acc::DeviceType deviceType);
+
+    /// Return the chunk size of the static argument of the vector clause for
+    /// the given device_type if present. `*` is returned as -1.
+    std::optional<int64_t>
+    getVectorStaticValue(mlir::acc::DeviceType deviceType);
+    /// Return the unroll factor of the unroll argument of the vector clause
+    /// for the given device_type if present. `*` is returned as -1.
+    std::optional<int64_t>
+    getVectorUnrollValue(mlir::acc::DeviceType deviceType);
+    /// Return the unroll factor of the unroll argument of the seq clause for
+    /// the given device_type if present. `*` is returned as -1.
+    std::optional<int64_t> getSeqUnrollValue(mlir::acc::DeviceType deviceType);
 
     /// Return the value of the worker clause if present.
     mlir::Value getWorkerValue();
@@ -2966,6 +2990,12 @@ def OpenACC_LoopOp
       | `independent` custom<DeviceTypeArrayAttr>($independent)
       | `auto_` custom<DeviceTypeArrayAttr>($auto_)
       | `unstructured` $unstructured
+      | `vectorStatic` `(` custom<ArrayAttr>($vectorStatic) `)`
+      | `vectorStaticDeviceType` `(` custom<ArrayAttr>($vectorStaticDeviceType) `)`
+      | `vectorUnroll` `(` custom<ArrayAttr>($vectorUnroll) `)`
+      | `vectorUnrollDeviceType` `(` custom<ArrayAttr>($vectorUnrollDeviceType) `)`
+      | `seqUnroll` `(` custom<ArrayAttr>($seqUnroll) `)`
+      | `seqUnrollDeviceType` `(` custom<ArrayAttr>($seqUnrollDeviceType) `)`
     )
     attr-dict-with-keyword
   }];
@@ -3013,6 +3043,12 @@ def OpenACC_LoopOp
           /*privateOperands=*/{},
           /*firstprivateOperands=*/{},
           /*reductionOperands=*/{},
+          /*vectorStatic=*/nullptr,
+          /*vectorStaticDeviceType=*/nullptr,
+          /*vectorUnroll=*/nullptr,
+          /*vectorUnrollDeviceType=*/nullptr,
+          /*seqUnroll=*/nullptr,
+          /*seqUnrollDeviceType=*/nullptr,
           /*combined=*/nullptr);
       }]
     >

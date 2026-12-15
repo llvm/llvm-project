@@ -177,7 +177,8 @@ struct VPlanTransforms {
   static void createInLoopReductionRecipes(VPlan &Plan, ElementCount MinVF);
 
   /// If a check is needed to guard executing the scalar epilogue loop, it will
-  /// be added to the middle block.
+  /// be added to the middle block. Must run after createLoopRegions and
+  /// foldTailByMasking.
   LLVM_ABI_FOR_TEST static void addMiddleCheck(VPlan &Plan);
 
   // Create a check in \p CheckBlock to see if the vector loop should be
@@ -252,11 +253,10 @@ struct VPlanTransforms {
                                        OptimizationRemarkEmitter *ORE,
                                        Loop *TheLoop);
 
-  /// Check if \p Plan contains any FMaxNum, FMinNum, FMaxSelectNoFMF or
-  /// FMinSelectNoFMF reductions. If they do, try to update the vector loop to
-  /// exit early if any input is NaN (or, for FMaxSelectNoFMF/FMinSelectNoFMF, a
-  /// signed zero that may change the result) and resume executing in the scalar
-  /// loop to handle them there. Return false if this attempt was unsuccessful.
+  /// Check if \p Plan contains any FMaxNum or FMinNum reductions. If they do,
+  /// try to update the vector loop to exit early if any input is NaN and resume
+  /// executing in the scalar loop to handle the NaNs there. Return false if
+  /// this attempt was unsuccessful.
   static bool handleMaxMinNumReductions(VPlan &Plan);
 
   /// Check if \p Plan contains any FindLast reductions. If it does, try to
@@ -319,8 +319,10 @@ struct VPlanTransforms {
   /// Materialize the abstract header mask of the loop region into concrete
   /// recipes: an active-lane-mask if \p UseActiveLaneMask (with a PHI if \p
   /// UseActiveLaneMaskForControlFlow), else (WideCanonicalIV icmp ule BTC).
-  static void materializeHeaderMask(VPlan &Plan, bool UseActiveLaneMask,
-                                    bool UseActiveLaneMaskForControlFlow);
+  /// LastActiveLane(HeaderMask) is replaced by BTC - CanonicalIV.
+  static void
+  materializeHeaderMaskAndLastActiveLane(VPlan &Plan, bool UseActiveLaneMask,
+                                         bool UseActiveLaneMaskForControlFlow);
 
   /// Insert truncates and extends for any truncated recipe. Redundant casts
   /// will be folded later.
@@ -408,13 +410,16 @@ struct VPlanTransforms {
 
   /// Update \p Plan to account for uncountable early exits by introducing
   /// appropriate branching logic in the latch that handles early exits and the
-  /// latch exit condition. Multiple exits are handled with a dispatch block
-  /// that determines which exit to take based on lane-by-lane semantics.
+  /// latch exit condition. Without stores, multiple uncountable exits are
+  /// handled with a dispatch block that determines which exit to take based on
+  /// lane-by-lane semantics. With stores, only a single uncountable exit is
+  /// supported: all memory ops except the load feeding the uncountable exit
+  /// condition are masked to the lanes before the first exiting lane, and the
+  /// scalar loop resumes at that lane.
   LLVM_ABI_FOR_TEST static bool
-  handleUncountableEarlyExits(VPlan &Plan, OptimizationRemarkEmitter *ORE,
-                              Loop *TheLoop, PredicatedScalarEvolution &PSE,
-                              DominatorTree &DT, AssumptionCache *AC,
-                              UncountableExitStyle Style);
+  handleUncountableExits(VPlan &Plan, OptimizationRemarkEmitter *ORE,
+                         Loop *TheLoop, PredicatedScalarEvolution &PSE,
+                         DominatorTree &DT, AssumptionCache *AC);
 
   /// Disconnect countable early exits from the loop.
   LLVM_ABI_FOR_TEST static void handleCountableEarlyExits(VPlan &Plan);
@@ -461,7 +466,8 @@ struct VPlanTransforms {
   /// removing dead edges to their successors. If \p OnlyLatches is true, only
   /// process loop latches. Returns true if incoming values from any phi-like
   /// recipe have been removed.
-  static bool removeBranchOnConst(VPlan &Plan, bool OnlyLatches = false);
+  LLVM_ABI_FOR_TEST static bool removeBranchOnConst(VPlan &Plan,
+                                                    bool OnlyLatches = false);
 
   /// Perform common-subexpression-elimination on \p Plan.
   static void cse(VPlan &Plan, const VPDominatorTree &VPDT);

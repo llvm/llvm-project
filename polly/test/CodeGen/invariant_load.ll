@@ -1,7 +1,7 @@
 ; RUN: opt %loadNPMPolly '-passes=polly<no-default-opts>' -plugin-arg=Polly,-polly-invariant-load-hoisting=true -S < %s | FileCheck %s
 ;
 ; CHECK-LABEL: polly.preload.begin:
-; CHECK-NEXT:    %polly.access.B = getelementptr i32, ptr %B, i64 0
+; CHECK-NEXT:    %polly.access.B = getelementptr i8, ptr %B, i64 0
 ; CHECK-NEXT:    %polly.access.B.load = load i32, ptr %polly.access.B
 ;
 ; CHECK-LABEL: polly.stmt.bb2:
