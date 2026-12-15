@@ -1055,7 +1055,7 @@ arrangeFreeFunctionLikeCall(CIRGenTypes &cgt, CIRGenModule &cgm,
     if (proto->isVariadic())
       required = RequiredArgs::getFromProtoWithExtraSlots(proto, 0);
   } else if (cgm.getTargetCIRGenInfo().isNoProtoCallVariadic(
-                 args, cast<FunctionNoProtoType>(fnType))) {
+                 cast<FunctionNoProtoType>(fnType))) {
     required = RequiredArgs(args.size());
   }
 
@@ -1319,7 +1319,8 @@ RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
                                 ReturnValueSlot returnValue,
                                 const CallArgList &args,
                                 cir::CIRCallOpInterface *callOp,
-                                bool isMustTail, SourceRange clangLoc) {
+                                bool isMustTail, SourceRange clangLoc,
+                                bool isDirectNoProtoCall) {
   QualType retTy = funcInfo.getReturnType();
   cir::FuncType cirFuncTy = getTypes().getFunctionType(funcInfo);
   mlir::Location loc = getLoc(clangLoc);
@@ -1506,16 +1507,48 @@ RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
       // FIXME(cir): This peephole optimization avoids indirect calls for
       // builtins. This should be fixed in the builtin declaration instead by
       // not emitting an unnecessary get_global in the first place.
-      mlir::Operation *globalOp = cgm.getGlobalValue(getGlobalOp.getName());
-      assert(globalOp && "undefined global function");
-      auto fnOp = cast<cir::FuncOp>(globalOp);
-      // Keep the call-site ellipsis even if a later declaration changes the
-      // signature of an unprototyped function.
-      if (fnOp.getNoProto() && cirFuncTy.isVarArg())
-        return nullptr;
-      return fnOp;
+      return cgm.lookupFuncOp(getGlobalOp.getName());
     }
     return nullptr;
+  };
+
+  // Match Classic's simplifyVariadicCallee for a known function reached
+  // through a variadic function pointer. Direct source calls without a
+  // prototype use the AST compatibility check below.
+  auto simplifyVariadicCallee = [&]() -> cir::FuncOp {
+    if (!cirFuncTy.isVarArg() || isDirectNoProtoCall || isMustTail)
+      return nullptr;
+
+    SmallVector<mlir::Operation *, 2> addressOps;
+    mlir::Operation *target = calleePtr;
+    while (auto cast = dyn_cast_if_present<cir::CastOp>(target)) {
+      if (cast.getKind() != cir::CastKind::bitcast)
+        return nullptr;
+      addressOps.push_back(cast);
+      target = cast.getSrc().getDefiningOp();
+    }
+    if (!target)
+      return nullptr;
+    cir::FuncOp fn = resolvedFuncOpFromGlobal(target);
+    if (!fn || fn.getAliasee() ||
+        fn.getCallingConv() != callingConv ||
+        fn->hasAttr(cir::CIRDialect::getNakedAttrName()))
+      return nullptr;
+
+    cir::FuncType fixedType = fn.getFunctionType();
+    if (fixedType.isVarArg() || fixedType.getNumInputs() != cirCallArgs.size() ||
+        fixedType.getInputs() != cirFuncTy.getInputs() ||
+        fixedType.getReturnType() != cirFuncTy.getReturnType())
+      return nullptr;
+
+    if (isa<cir::GetGlobalOp>(target))
+      addressOps.push_back(target);
+    for (mlir::Operation *op : addressOps) {
+      if (!op->use_empty())
+        break;
+      op->erase();
+    }
+    return fn;
   };
 
   cir::FuncType indirectFuncTy;
@@ -1529,16 +1562,32 @@ RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
   // disagree about a struct argument type. If that happens, we demote the
   // direct call to an indirect call through a function-pointer bitcast typed
   // at the call site.
-  if (cir::FuncOp candidate = resolvedFuncOpFromGlobal(calleePtr)) {
-    if (candidate.getFunctionType() == cirFuncTy) {
+  if (cir::FuncOp fixedCallee = simplifyVariadicCallee()) {
+    directFuncOp = fixedCallee;
+  } else if (cir::FuncOp candidate = resolvedFuncOpFromGlobal(calleePtr);
+             candidate && !(isa<cir::GetGlobalOp>(calleePtr) &&
+                            candidate.getNoProto() && cirFuncTy.isVarArg())) {
+    cir::FuncType candidateType = candidate.getFunctionType();
+    bool canRecoverNoProtoCall = isDirectNoProtoCall && calleeDecl &&
+                                 !isMustTail && !candidate.getAliasee();
+    const FunctionDecl *definition =
+        canRecoverNoProtoCall
+            ? cgm.getDefinitionForNoProtoCall(candidate, *calleeDecl)
+            : nullptr;
+    if ((!isDirectNoProtoCall && candidateType == cirFuncTy) ||
+        (definition && cgm.prepareDirectNoProtoCall(
+                           funcInfo, *definition, candidateType, loc,
+                           cirCallArgs))) {
       directFuncOp = candidate;
     } else {
-      mlir::Value addr = cir::GetGlobalOp::create(
-          builder, loc, cir::PointerType::get(candidate.getFunctionType()),
+      auto addr = cir::GetGlobalOp::create(
+          builder, loc, cir::PointerType::get(candidateType),
           candidate.getSymName());
+      if (canRecoverNoProtoCall && candidate.isDeclaration())
+        cgm.recordNoProtoCall(addr, funcInfo);
       indirectFuncTy = cirFuncTy;
-      indirectFuncVal =
-          builder.createBitcast(addr, cir::PointerType::get(cirFuncTy));
+      indirectFuncVal = builder.createBitcast(addr.getAddr(),
+                                              cir::PointerType::get(cirFuncTy));
     }
   } else {
     [[maybe_unused]] mlir::ValueTypeRange<mlir::ResultRange> resultTypes =

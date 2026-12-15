@@ -33,8 +33,7 @@ int call_noproto(void) { return noproto(42); }
 int noproto(int x) { return x; }
 
 // CIR: cir.func {{.*}}@call_noproto() -> !s32i cc(spir_function)
-// CIR:   %[[FN:.*]] = cir.get_global @noproto
-// CIR:   cir.call %[[FN]](%{{.*}}) cc(spir_function)
+// CIR:   cir.call @noproto(%{{.*}}) cc(spir_function) : (!s32i {{.*}}) -> !s32i
 // CIR: cir.func {{.*}}no_proto {{.*}}@noproto({{.*}}) -> !s32i cc(spir_function)
 
 // LLVM: define {{.*}}spir_func i32 @call_noproto(

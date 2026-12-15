@@ -41,7 +41,6 @@ bool isEmptyFieldForABI(const ASTContext &context, const FieldDecl *fd);
 /// pointer is neither a base nor a field.
 bool isEmptyRecordForABI(const ASTContext &context, QualType t);
 
-class CallArgList;
 class CIRGenFunction;
 
 class TargetCIRGenInfo {
@@ -133,8 +132,7 @@ public:
   ///   A foo(B, C, D, ...);
   /// may need to adjust the debugger-support code in Sema to do the
   /// right thing when calling a function with no know signature.
-  virtual bool isNoProtoCallVariadic(const CallArgList &args,
-                                     const FunctionNoProtoType *fnType) const;
+  virtual bool isNoProtoCallVariadic(const FunctionNoProtoType *fnType) const;
 
   /// Returns true if inlining the function call would produce incorrect code
   /// for the current target and should be ignored (even with the always_inline
