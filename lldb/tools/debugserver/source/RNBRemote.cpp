@@ -3263,9 +3263,9 @@ rnb_err_t RNBRemote::HandlePacket_M(const char *p) {
     return HandlePacket_ILLFORMED(__FILE__, __LINE__, p,
                                   "Uneven # of hex chars for data in M packet");
   }
-  if (datalen / 2 < length) {
-    return HandlePacket_ILLFORMED(__FILE__, __LINE__, p,
-                                  "Not enough data for the length in M packet");
+  if (datalen / 2 != length) {
+    return HandlePacket_ILLFORMED(
+        __FILE__, __LINE__, p, "Data bytes in M packet does not match length");
   }
 
   std::vector<uint8_t> buf(datalen / 2);
