@@ -915,7 +915,10 @@ filegroup(
 td_library(
     name = "NVVMOpsPyTdFiles",
     srcs = [],
-    includes = ["../include"],
+    includes = [
+        "../include",
+        "/mlir/nvvm_patch",
+    ],
     deps = [
         "//mlir:NVVMOpsTdFiles",
         "//mlir:OpBaseTdFiles",

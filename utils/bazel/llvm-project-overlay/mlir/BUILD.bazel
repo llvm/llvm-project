@@ -7011,14 +7011,26 @@ td_library(
     ],
 )
 
+expand_template(
+    name = "NVVMOps_td_gen",
+    out = "nvvm_patch/mlir/Dialect/LLVMIR/NVVMOps.td",
+    substitutions = {
+        "NVVMRequiresSM<100>": "NVVMRequiresSM<[SM100]>",
+    },
+    template = "include/mlir/Dialect/LLVMIR/NVVMOps.td",
+)
+
 td_library(
     name = "NVVMOpsTdFiles",
     srcs = [
         "include/mlir/Dialect/LLVMIR/NVVMDialect.td",
         "include/mlir/Dialect/LLVMIR/NVVMEnums.td",
-        "include/mlir/Dialect/LLVMIR/NVVMOps.td",
+        ":NVVMOps_td_gen",
     ],
-    includes = ["include"],
+    includes = [
+        "include",
+        "nvvm_patch",
+    ],
     deps = [
         ":BasicPtxBuilderIntTdFiles",
         ":GPUOpsTdFiles",
@@ -7117,7 +7129,7 @@ gentbl_cc_library(
         ],
     },
     tblgen = ":mlir-tblgen",
-    td_file = "include/mlir/Dialect/LLVMIR/NVVMOps.td",
+    td_file = ":NVVMOps_td_gen",
     deps = [":NVVMOpsTdFiles"],
 )
 
@@ -7125,7 +7137,7 @@ gentbl_cc_library(
     name = "NVVMConversionIncGen",
     tbl_outs = {"include/mlir/Dialect/LLVMIR/NVVMConversions.inc": ["-gen-llvmir-conversions"]},
     tblgen = ":mlir-tblgen",
-    td_file = "include/mlir/Dialect/LLVMIR/NVVMOps.td",
+    td_file = ":NVVMOps_td_gen",
     deps = [":NVVMOpsTdFiles"],
 )
 
@@ -7133,7 +7145,7 @@ gentbl_cc_library(
     name = "NVVMFromLLVMIRConversionsIncGen",
     tbl_outs = {"include/mlir/Dialect/LLVMIR/NVVMFromLLVMIRConversions.inc": ["-gen-intr-from-llvmir-conversions"]},
     tblgen = ":mlir-tblgen",
-    td_file = "include/mlir/Dialect/LLVMIR/NVVMOps.td",
+    td_file = ":NVVMOps_td_gen",
     deps = [":NVVMOpsTdFiles"],
 )
 
@@ -7141,7 +7153,7 @@ gentbl_cc_library(
     name = "NVVMConvertibleLLVMIRIntrinsicsIncGen",
     tbl_outs = {"include/mlir/Dialect/LLVMIR/NVVMConvertibleLLVMIRIntrinsics.inc": ["-gen-convertible-llvmir-intrinsics"]},
     tblgen = ":mlir-tblgen",
-    td_file = "include/mlir/Dialect/LLVMIR/NVVMOps.td",
+    td_file = ":NVVMOps_td_gen",
     deps = [":NVVMOpsTdFiles"],
 )
 
