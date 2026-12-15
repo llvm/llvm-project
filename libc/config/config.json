@@ -102,6 +102,10 @@
       "value": "element",
       "doc": "Selects the implementation for find-first-character-related functions: 'element', 'word', 'clang_vector', or 'arch_vector'."
     },
+    "LIBC_CONF_STRCMP_IMPL": {
+      "value": "element",
+      "doc": "Selects the implementation for strcmp: 'element' or 'clang_vector'."
+    },
     "LIBC_CONF_MEMSET_X86_USE_SOFTWARE_PREFETCHING": {
       "value": false,
       "doc": "Inserts prefetch for write instructions (PREFETCHW) for memset on x86 to recover performance when hardware prefetcher is disabled."
@@ -175,6 +179,10 @@
     "LIBC_ADD_NULL_CHECKS": {
       "value": true,
       "doc": "Add nullptr checks in the library's implementations to some functions for which passing nullptr is undefined behavior."
+    },
+    "LIBC_COPT_PROVIDE_GNU_ALIASES": {
+      "value": false,
+      "doc": "Provide GNU/glibc compatibility symbol aliases (such as __errno_location)."
     }
   },
   "wctype": {
@@ -203,6 +211,16 @@
     "LIBC_COPT_HARDENING_MODE": {
       "value": "LIBC_HARDENING_MODE_NONE",
       "doc": "Hardening mode for the library."
+    }
+  },
+  "locale": {
+    "LIBC_CONF_DEFAULT_LOCALE": {
+      "value": "C.UTF-8",
+      "doc": "The default locale for the C library. Options: 'C', 'POSIX', 'C.UTF-8', 'en_US.UTF-8'."
+    },
+    "LIBC_CONF_ENABLE_RUNTIME_LOCALE": {
+      "value": true,
+      "doc": "Enable runtime locale switching. Disable to bypass runtime locale objects and use hardcoded lookups for embedded builds."
     }
   }
 }

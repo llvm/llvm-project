@@ -9,17 +9,13 @@
 #ifndef MLIR_DIALECT_LLVMIR_TRANSFORMS_USEDEFAULTVISIBILITYPASS_H
 #define MLIR_DIALECT_LLVMIR_TRANSFORMS_USEDEFAULTVISIBILITYPASS_H
 
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMAttrs.h"
 
 namespace mlir {
 class Pass;
-
-namespace LLVM {
+} // namespace mlir
 
 #define GEN_PASS_DECL_LLVMUSEDEFAULTVISIBILITYPASS
 #include "mlir/Dialect/LLVMIR/Transforms/Passes.h.inc"
-
-} // namespace LLVM
-} // namespace mlir
 
 #endif // MLIR_DIALECT_LLVMIR_TRANSFORMS_USEDEFAULTVISIBILITYPASS_H

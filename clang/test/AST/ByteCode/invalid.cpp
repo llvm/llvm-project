@@ -160,7 +160,7 @@ namespace NamedLoops {
 
   bar: // both-error {{redefinition of label 'bar'}}
     do {
-      break bar; // both-error {{named 'break' is only supported in C2y}}
+      break bar; // both-warning {{named 'break' statement is a C++2d extension}}
     } while (0);
   }
 }
@@ -337,4 +337,13 @@ namespace PointerIntoInvalidRecord {
     } internal;
   } u;
   template int *foo<&u.baz>; // both-error {{non-type template argument is not a constant expression}}
+}
+
+namespace OpaquePtrPtrCast {
+  struct X {};
+  struct Y : X {};
+
+  constexpr struct Z {} z;
+  static_assert((X *)(Y *)&z != (X *)(Y *)&z, ""); // both-error {{not an integral constant expression}} \
+                                                   // both-note {{cast that performs the conversions of a reinterpret_cast is not allowed in a constant expression}}
 }

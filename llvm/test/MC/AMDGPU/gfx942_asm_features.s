@@ -11,6 +11,9 @@ global_load_dword v2, v[2:3], off sc0
 // GFX942: global_load_dword v2, v[2:3], off       ; encoding: [0x00,0x80,0x50,0xdc,0x02,0x00,0x7f,0x02]
 global_load_dword v2, v[2:3], off nosc0
 
+// GFX942: global_load_dword v2, v[2:3], off       ; encoding: [0x00,0x80,0x50,0xdc,0x02,0x00,0x7f,0x02]
+global_load_dword v2, v[2:3], off nolds
+
 // NOT-GFX942: :[[@LINE+2]]:{{[0-9]+}}: error: invalid operand for instruction
 // GFX942: global_load_dword v2, v[2:3], off sc1   ; encoding: [0x00,0x80,0x50,0xde,0x02,0x00,0x7f,0x02]
 global_load_dword v2, v[2:3], off sc1

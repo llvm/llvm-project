@@ -47,12 +47,14 @@ enum AArch64MachineCombinerPattern : unsigned {
   MULSUBW_OP2,
   MULADDWI_OP1,
   MULSUBWI_OP1,
+  MULADDWS_OP1,
   MULADDX_OP1,
   MULADDX_OP2,
   MULSUBX_OP1,
   MULSUBX_OP2,
   MULADDXI_OP1,
   MULSUBXI_OP1,
+  MULADDXS_OP1,
   // NEON integers vectors
   MULADDv8i8_OP1,
   MULADDv8i8_OP2,
@@ -194,6 +196,8 @@ public:
       InlineAsm::ConstraintCode C) const override {
     return &AArch64::GPR64spRegClass;
   }
+
+  bool canOccurInTerminatorSequence(const MachineInstr &MI) const override;
 
   unsigned getInstSizeInBytes(const MachineInstr &MI) const override;
 
@@ -436,8 +440,8 @@ public:
   bool
   reverseBranchCondition(SmallVectorImpl<MachineOperand> &Cond) const override;
   bool canInsertSelect(const MachineBasicBlock &, ArrayRef<MachineOperand> Cond,
-                       Register, Register, Register, int &, int &,
-                       int &) const override;
+                       Register, Register, Register,
+                       SelectExpansion &) const override;
   void insertSelect(MachineBasicBlock &MBB, MachineBasicBlock::iterator MI,
                     const DebugLoc &DL, Register DstReg,
                     ArrayRef<MachineOperand> Cond, Register TrueReg,
@@ -486,6 +490,9 @@ public:
   /// into a destination register.
   bool isAccumulationOpcode(unsigned Opcode) const override;
 
+  std::optional<FMAChainLinkInfo>
+  getFMAChainLinkInfo(const MachineInstr &MI) const override;
+
   /// Returns an opcode which defines the accumulator used by \P Opcode.
   unsigned getAccumulationStartOpcode(unsigned Opcode) const override;
 
@@ -518,14 +525,14 @@ public:
                                    bool OutlineFromLinkOnceODRs) const override;
   std::optional<std::unique_ptr<outliner::OutlinedFunction>>
   getOutliningCandidateInfo(
-      const MachineModuleInfo &MMI,
       std::vector<outliner::Candidate> &RepeatedSequenceLocs,
       unsigned MinRepeats) const override;
   void mergeOutliningCandidateAttributes(
       Function &F, std::vector<outliner::Candidate> &Candidates) const override;
-  outliner::InstrType getOutliningTypeImpl(const MachineModuleInfo &MMI,
-                                           MachineBasicBlock::iterator &MIT,
-                                           unsigned Flags) const override;
+  outliner::InstrType
+  getOutliningTypeImpl(function_ref<MachineFunction *(const Function &)> GetMF,
+                       MachineBasicBlock::iterator &MIT,
+                       unsigned Flags) const override;
   SmallVector<
       std::pair<MachineBasicBlock::iterator, MachineBasicBlock::iterator>>
   getOutlinableRanges(MachineBasicBlock &MBB, unsigned &Flags) const override;
@@ -555,6 +562,10 @@ public:
   /// Return true if the instructions is a SEH instruction used for unwinding
   /// on Windows.
   static bool isSEHInstruction(const MachineInstr &MI);
+
+  void getTailMergeBlockGroups(
+      const MachineFunction &MF,
+      DenseMap<const MachineBasicBlock *, unsigned> &Groups) const override;
 
   std::optional<RegImmPair> isAddImmediate(const MachineInstr &MI,
                                            Register Reg) const override;
@@ -617,6 +628,11 @@ protected:
   isCopyLikeInstrImpl(const MachineInstr &MI) const override;
 
 private:
+  /// Returns the size of \p MI, excluding the LFI deferred LR guard that may
+  /// be flushed before a control-flow instruction (added by
+  /// getInstSizeInBytes).
+  unsigned getInstSizeInBytesNoGuard(const MachineInstr &MI) const;
+
   /// Sets the offsets on outlined instructions in \p MBB which use SP
   /// so that they will be valid post-outlining.
   ///

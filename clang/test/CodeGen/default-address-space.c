@@ -35,7 +35,7 @@ void test3(void) {
 // CHECK: %[[a_addr:.*]] ={{.*}} addrspacecast{{.*}} %[[alloca]] to ptr
 // CHECK: store ptr %a, ptr %[[a_addr]]
 // CHECK: %[[r0:.*]] = load ptr, ptr %[[a_addr]]
-// CHECK: %[[arrayidx:.*]] = getelementptr inbounds i32, ptr %[[r0]]
+// CHECK: %[[arrayidx:.*]] = getelementptr inbounds i8, ptr %[[r0]]
 // CHECK: store i32 0, ptr %[[arrayidx]]
 void test4(int *a) {
   a[0] = 0;

@@ -108,8 +108,9 @@ const char *CodeGenDataSectNamePrefix[] = {
 
 } // namespace
 
-bool llvm::cgdata::thinLTOTwoRounds() {
-  return CGDataOptions::Global.codegen_data_thinlto_two_rounds;
+bool llvm::cgdata::thinLTOTwoRounds(
+    const cl::LibraryOptionsContext &LibraryOptions) {
+  return LibraryOptions.get<CGDataOptions>().codegen_data_thinlto_two_rounds;
 }
 
 namespace llvm {
@@ -130,25 +131,23 @@ std::string getCodeGenDataSectionName(CGDataSectKind CGSK,
   return SectName;
 }
 
-std::unique_ptr<CodeGenData> CodeGenData::Instance = nullptr;
-std::once_flag CodeGenData::OnceFlag;
-
-CodeGenData &CodeGenData::getInstance() {
-  std::call_once(CodeGenData::OnceFlag, []() {
-    Instance = std::unique_ptr<CodeGenData>(new CodeGenData());
-
-    const CGDataOptions &Opts = CGDataOptions::Global;
+CodeGenData &
+CodeGenData::getInstance(const cl::LibraryOptionsContext &LibraryOptions) {
+  static std::once_flag OnceFlag;
+  static CodeGenData Instance;
+  std::call_once(OnceFlag, [&]() {
+    const CGDataOptions &Opts = LibraryOptions.get<CGDataOptions>();
     if (Opts.codegen_data_generate || Opts.codegen_data_thinlto_two_rounds)
-      Instance->EmitCGData = true;
+      Instance.EmitCGData = true;
     else if (!Opts.codegen_data_use_path.empty()) {
       // Initialize the global CGData if the input file name is given.
       // We do not error-out when failing to parse the input file.
       // Instead, just emit an warning message and fall back as if no CGData
       // were available.
       auto FS = vfs::getRealFileSystem();
-      auto ReaderOrErr =
-          CodeGenDataReader::create(Opts.codegen_data_use_path, *FS,
-                                    Opts.indexed_codegen_data_lazy_loading);
+      auto ReaderOrErr = CodeGenDataReader::create(
+          LibraryOptions, Opts.codegen_data_use_path, *FS,
+          Opts.indexed_codegen_data_lazy_loading);
       if (Error E = ReaderOrErr.takeError()) {
         warn(std::move(E), Opts.codegen_data_use_path);
         return;
@@ -156,12 +155,12 @@ CodeGenData &CodeGenData::getInstance() {
       // Publish each CGData based on the data type in the header.
       auto Reader = ReaderOrErr->get();
       if (Reader->hasOutlinedHashTree())
-        Instance->publishOutlinedHashTree(Reader->releaseOutlinedHashTree());
+        Instance.publishOutlinedHashTree(Reader->releaseOutlinedHashTree());
       if (Reader->hasStableFunctionMap())
-        Instance->publishStableFunctionMap(Reader->releaseStableFunctionMap());
+        Instance.publishStableFunctionMap(Reader->releaseStableFunctionMap());
     }
   });
-  return *Instance;
+  return Instance;
 }
 
 namespace IndexedCGData {
@@ -177,18 +176,17 @@ Expected<Header> Header::readFromBuffer(const unsigned char *Curr) {
   if (H.Magic != IndexedCGData::Magic)
     return make_error<CGDataError>(cgdata_error::bad_magic);
   H.Version = endian::readNext<uint32_t, endianness::little, unaligned>(Curr);
-  if (H.Version > IndexedCGData::CGDataVersion::CurrentVersion)
+  if (H.Version != IndexedCGData::CGDataVersion::CurrentVersion)
     return make_error<CGDataError>(cgdata_error::unsupported_version);
   H.DataKind = endian::readNext<uint32_t, endianness::little, unaligned>(Curr);
 
-  static_assert(IndexedCGData::CGDataVersion::CurrentVersion == Version4,
+  static_assert(IndexedCGData::CGDataVersion::CurrentVersion == Version5,
                 "Please update the offset computation below if a new field has "
                 "been added to the header.");
   H.OutlinedHashTreeOffset =
       endian::readNext<uint64_t, endianness::little, unaligned>(Curr);
-  if (H.Version >= 2)
-    H.StableFunctionMapOffset =
-        endian::readNext<uint64_t, endianness::little, unaligned>(Curr);
+  H.StableFunctionMapOffset =
+      endian::readNext<uint64_t, endianness::little, unaligned>(Curr);
 
   return H;
 }
@@ -250,7 +248,9 @@ std::unique_ptr<Module> loadModuleForTwoRounds(BitcodeModule &OrigModule,
   return std::move(*RestoredModule);
 }
 
-Expected<stable_hash> mergeCodeGenData(ArrayRef<StringRef> ObjFiles) {
+Expected<stable_hash>
+mergeCodeGenData(const cl::LibraryOptionsContext &LibraryOptions,
+                 ArrayRef<StringRef> ObjFiles) {
   OutlinedHashTreeRecord GlobalOutlineRecord;
   StableFunctionMapRecord GlobalStableFunctionMapRecord;
   stable_hash CombinedHash = 0;
@@ -271,13 +271,14 @@ Expected<stable_hash> mergeCodeGenData(ArrayRef<StringRef> ObjFiles) {
       return E;
   }
 
-  GlobalStableFunctionMapRecord.finalize();
+  GlobalStableFunctionMapRecord.finalize(LibraryOptions);
 
   if (!GlobalOutlineRecord.empty())
-    cgdata::publishOutlinedHashTree(std::move(GlobalOutlineRecord.HashTree));
+    cgdata::publishOutlinedHashTree(LibraryOptions,
+                                    std::move(GlobalOutlineRecord.HashTree));
   if (!GlobalStableFunctionMapRecord.empty())
     cgdata::publishStableFunctionMap(
-        std::move(GlobalStableFunctionMapRecord.FunctionMap));
+        LibraryOptions, std::move(GlobalStableFunctionMapRecord.FunctionMap));
 
   return CombinedHash;
 }

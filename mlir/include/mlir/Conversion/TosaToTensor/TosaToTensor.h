@@ -17,10 +17,12 @@
 
 namespace mlir {
 class TypeConverter;
+} // namespace mlir
 
 #define GEN_PASS_DECL_TOSATOTENSORPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 namespace tosa {
 
 void populateTosaToTensorConversionPatterns(const TypeConverter &converter,
