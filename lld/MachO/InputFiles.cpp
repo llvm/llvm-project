@@ -1426,7 +1426,6 @@ template <class LP> void ObjFile::scan(std::vector<NameEntry *> &hits) {
   OwnerRank rank = lazy ? RankLazy : RankLive;
   bool claims = !incompatible && !builtFromBitcode;
   for (const NList &sym : nList) {
-    // TODO: Bound checking
     if (isDefined(sym)) {
       if (claims || incompatible) {
         NameEntry *entry =
