@@ -1496,34 +1496,6 @@ multiclass SIMDNarrow<Vec vec, bits<32> baseInst> {
 defm "" : SIMDNarrow<I16x8, 101>;
 defm "" : SIMDNarrow<I32x4, 133>;
 
-// NOTE: the saturating is actually signed, the truncation is unsigned, see
-// https://www.w3.org/TR/wasm-core-2/#-hrefop-narrowmathrmnarrowmathsfu_m-n-i
-multiclass UnsignedSaturatingTruncate<ValueType input, ValueType output,
-                                      Instruction narrow, int maxval> {
-  def : Pat<
-    (output (wasm_narrow_u
-      (smin (smax (input V128:$a), (splat_vector (i32 0))),
-            (splat_vector (i32 maxval))),
-      (smin (smax (input V128:$b), (splat_vector (i32 0))),
-            (splat_vector (i32 maxval)))
-    )),
-    (narrow V128:$a, V128:$b)
-  >;
-
-  def : Pat<
-    (output (wasm_narrow_u
-      (smax (smin (input V128:$a), (splat_vector (i32 maxval))),
-            (splat_vector (i32 0))),
-      (smax (smin (input V128:$b), (splat_vector (i32 maxval))),
-            (splat_vector (i32 0)))
-    )),
-    (narrow V128:$a, V128:$b)
-  >;
-}
-
-defm : UnsignedSaturatingTruncate<v8i16, v16i8, NARROW_U_I8x16, 0xFF>;
-defm : UnsignedSaturatingTruncate<v4i32, v8i16, NARROW_U_I16x8, 0xFFFF>;
-
 // Bitcasts are nops
 // Matching bitcast t1 to t1 causes strange errors, so avoid repeating types
 foreach t1 = AllVecs in

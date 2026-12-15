@@ -4233,10 +4233,8 @@ static SDValue performMinMaxF128Combine(SDNode *N, SelectionDAG &DAG) {
   }
 }
 
-// A signed narrow also absorbs looser clamps. Exact is needed when converting
-// a masked unsigned narrow to a signed narrow, which requires exact bounds.
-static SDValue stripRedundantNarrowClamp(SDValue V, unsigned ResultBits,
-                                         bool Exact = false) {
+static SDValue stripNarrowClamp(SDValue V, int64_t Min, int64_t Max,
+                                bool Exact) {
   if (V.getOpcode() != ISD::SMIN && V.getOpcode() != ISD::SMAX)
     return SDValue();
 
@@ -4244,8 +4242,6 @@ static SDValue stripRedundantNarrowClamp(SDValue V, unsigned ResultBits,
   if (!ISD::isConstantSplatVector(V.getOperand(1), C))
     return SDValue();
 
-  const int64_t Min = -(int64_t(1) << (ResultBits - 1));
-  const int64_t Max = (int64_t(1) << (ResultBits - 1)) - 1;
   int64_t Value = C.getSExtValue();
   bool Upper = V.getOpcode() == ISD::SMIN;
   int64_t Bound = Upper ? Max : Min;
@@ -4253,6 +4249,22 @@ static SDValue stripRedundantNarrowClamp(SDValue V, unsigned ResultBits,
     return SDValue();
 
   return V.getOperand(0);
+}
+
+// A complete saturation has one exact upper clamp and one exact lower clamp.
+static SDValue matchNarrowClampPair(SDValue V, int64_t Min, int64_t Max) {
+  SDValue Inner = stripNarrowClamp(V, Min, Max, true);
+  if (!Inner || Inner.getOpcode() == V.getOpcode())
+    return SDValue();
+
+  return stripNarrowClamp(Inner, Min, Max, true);
+}
+
+// A signed narrow also absorbs looser clamps.
+static SDValue stripRedundantNarrowClamp(SDValue V, unsigned ResultBits) {
+  const int64_t Min = -(int64_t(1) << (ResultBits - 1));
+  const int64_t Max = (int64_t(1) << (ResultBits - 1)) - 1;
+  return stripNarrowClamp(V, Min, Max, false);
 }
 
 // Signed saturation followed by a masked truncation is equivalent to a signed
@@ -4266,13 +4278,17 @@ static SDValue matchSignedSaturatingTruncate(SDValue V, unsigned ResultBits) {
       Mask != APInt::getLowBitsSet(Mask.getBitWidth(), ResultBits))
     return SDValue();
 
-  SDValue Outer = V.getOperand(0);
-  SDValue Inner = stripRedundantNarrowClamp(Outer, ResultBits, true);
-  if (!Inner || Inner.getOpcode() !=
-                    (Outer.getOpcode() == ISD::SMIN ? ISD::SMAX : ISD::SMIN))
-    return SDValue();
+  const int64_t Min = -(int64_t(1) << (ResultBits - 1));
+  const int64_t Max = (int64_t(1) << (ResultBits - 1)) - 1;
+  return matchNarrowClampPair(V.getOperand(0), Min, Max);
+}
 
-  return stripRedundantNarrowClamp(Inner, ResultBits, true);
+// An explicit clamp to the unsigned result range is redundant before NARROW_U.
+static SDValue matchUnsignedSaturatingTruncate(SDValue V, unsigned ResultBits) {
+  // NOTE: the saturating is actually signed, the truncation is unsigned, see
+  // https://www.w3.org/TR/wasm-core-2/#-hrefop-narrowmathrmnarrowmathsfu_m-n-i
+  const int64_t Max = (int64_t(1) << ResultBits) - 1;
+  return matchNarrowClampPair(V, 0, Max);
 }
 
 static SDValue performNarrowCombine(SDNode *N, SelectionDAG &DAG) {
@@ -4290,6 +4306,12 @@ static SDValue performNarrowCombine(SDNode *N, SelectionDAG &DAG) {
     SDValue Hi = matchSignedSaturatingTruncate(N->getOperand(1), ResultBits);
     if (Lo && Hi)
       return DAG.getNode(WebAssemblyISD::NARROW_S, SDLoc(N), N->getValueType(0),
+                         Lo, Hi);
+
+    Lo = matchUnsignedSaturatingTruncate(N->getOperand(0), ResultBits);
+    Hi = matchUnsignedSaturatingTruncate(N->getOperand(1), ResultBits);
+    if (Lo && Hi)
+      return DAG.getNode(WebAssemblyISD::NARROW_U, SDLoc(N), N->getValueType(0),
                          Lo, Hi);
     break;
   }

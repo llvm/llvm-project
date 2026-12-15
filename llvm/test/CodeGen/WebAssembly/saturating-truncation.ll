@@ -262,3 +262,58 @@ define <16 x i8> @multi_use_outer_clamp(<4 x i32> %a, <4 x i32> %b, <8 x i16> %p
   %r = call <16 x i8> @llvm.wasm.narrow.signed.v16i8.v8i16(<8 x i16> %clamped, <8 x i16> %pad)
   ret <16 x i8> %r
 }
+
+; Both signed clamp orderings can describe the unsigned saturation performed
+; by NARROW_U, even when the operands use different orderings.
+define <16 x i8> @mixed_unsigned_saturation(<8 x i16> %a, <8 x i16> %b) {
+; CHECK-LABEL: mixed_unsigned_saturation:
+; CHECK-NOT: i16x8.min_s
+; CHECK-NOT: i16x8.max_s
+; CHECK: i8x16.narrow_i16x8_u
+  %alo = call <8 x i16> @llvm.smax.v8i16(<8 x i16> %a, <8 x i16> zeroinitializer)
+  %ahi = call <8 x i16> @llvm.smin.v8i16(<8 x i16> %alo, <8 x i16> splat (i16 255))
+  %bhi = call <8 x i16> @llvm.smin.v8i16(<8 x i16> %b, <8 x i16> splat (i16 255))
+  %blo = call <8 x i16> @llvm.smax.v8i16(<8 x i16> %bhi, <8 x i16> zeroinitializer)
+  %r = call <16 x i8> @llvm.wasm.narrow.unsigned.v16i8.v8i16(<8 x i16> %ahi, <8 x i16> %blo)
+  ret <16 x i8> %r
+}
+
+; A tighter upper bound changes the result and must remain.
+define <16 x i8> @stricter_unsigned_saturation(<8 x i16> %a, <8 x i16> %b) {
+; CHECK-LABEL: stricter_unsigned_saturation:
+; CHECK: i16x8.min_s
+; CHECK: i8x16.narrow_i16x8_u
+  %alo = call <8 x i16> @llvm.smax.v8i16(<8 x i16> %a, <8 x i16> zeroinitializer)
+  %ahi = call <8 x i16> @llvm.smin.v8i16(<8 x i16> %alo, <8 x i16> splat (i16 254))
+  %blo = call <8 x i16> @llvm.smax.v8i16(<8 x i16> %b, <8 x i16> zeroinitializer)
+  %bhi = call <8 x i16> @llvm.smin.v8i16(<8 x i16> %blo, <8 x i16> splat (i16 255))
+  %r = call <16 x i8> @llvm.wasm.narrow.unsigned.v16i8.v8i16(<8 x i16> %ahi, <8 x i16> %bhi)
+  ret <16 x i8> %r
+}
+
+; Match opposite clamp orderings for i32 inputs as well as i16 inputs.
+define <8 x i16> @mixed_unsigned_saturation_i32(<4 x i32> %a, <4 x i32> %b) {
+; CHECK-LABEL: mixed_unsigned_saturation_i32:
+; CHECK-NOT: i32x4.min_s
+; CHECK-NOT: i32x4.max_s
+; CHECK: i16x8.narrow_i32x4_u
+  %alo = call <4 x i32> @llvm.smax.v4i32(<4 x i32> %a, <4 x i32> zeroinitializer)
+  %ahi = call <4 x i32> @llvm.smin.v4i32(<4 x i32> %alo, <4 x i32> splat (i32 65535))
+  %bhi = call <4 x i32> @llvm.smin.v4i32(<4 x i32> %b, <4 x i32> splat (i32 65535))
+  %blo = call <4 x i32> @llvm.smax.v4i32(<4 x i32> %bhi, <4 x i32> zeroinitializer)
+  %r = call <8 x i16> @llvm.wasm.narrow.unsigned.v8i16.v4i32(<4 x i32> %ahi, <4 x i32> %blo)
+  ret <8 x i16> %r
+}
+
+; A lower bound above zero changes the result and must remain.
+define <16 x i8> @stricter_unsigned_lower(<8 x i16> %a, <8 x i16> %b) {
+; CHECK-LABEL: stricter_unsigned_lower:
+; CHECK: i16x8.max_s
+; CHECK: i8x16.narrow_i16x8_u
+  %alo = call <8 x i16> @llvm.smax.v8i16(<8 x i16> %a, <8 x i16> splat (i16 1))
+  %ahi = call <8 x i16> @llvm.smin.v8i16(<8 x i16> %alo, <8 x i16> splat (i16 255))
+  %blo = call <8 x i16> @llvm.smax.v8i16(<8 x i16> %b, <8 x i16> zeroinitializer)
+  %bhi = call <8 x i16> @llvm.smin.v8i16(<8 x i16> %blo, <8 x i16> splat (i16 255))
+  %r = call <16 x i8> @llvm.wasm.narrow.unsigned.v16i8.v8i16(<8 x i16> %ahi, <8 x i16> %bhi)
+  ret <16 x i8> %r
+}
