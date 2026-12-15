@@ -56,6 +56,10 @@ class MemoryReadModuleSymtabTestCase(TestBase):
         module_file_glob = os.path.join(cache_dir, "llvmcache-a.out-*-headerbytes")
         self.assertEqual(len(glob.glob(module_file_glob)), 1)
 
+        # And its Bloom filter.
+        module_file_glob = os.path.join(cache_dir, "llvmcache-*a.out*-bloomfilter-*")
+        self.assertEqual(len(glob.glob(module_file_glob)), 1)
+
         # Check that we don't have a symtab for a system library.
         module_file_glob = os.path.join(
             cache_dir, "llvmcache-*libsystem_c.dylib*-symtab-*"
@@ -72,6 +76,22 @@ class MemoryReadModuleSymtabTestCase(TestBase):
             magic, _, _, _, _, sizeofcmds, _, _ = struct.unpack("<8I", f.read(32))
         self.assertEqual(magic, 0xFEEDFACF, "headerbytes is a mach_header_64")
         return 32 + sizeofcmds
+
+    def remove_symtab_cache_file(self, cache_dir):
+        paths = glob.glob(os.path.join(cache_dir, "llvmcache-*a.out*-symtab-*"))
+        self.assertEqual(len(paths), 1)
+        os.unlink(paths[0])
+
+    def detach_and_delete_target(self, target, process):
+        process.Detach()
+        self.dbg.DeleteTarget(target)
+        self.assertEqual(self.dbg.GetNumTargets(), 0)
+        self.dbg.MemoryPressureDetected()
+
+    def read_log(self, log_path):
+        self.runCmd("log disable lldb symbol")
+        with open(log_path) as f:
+            return f.read()
 
     def attach_to_process(self, pid):
         target = self.dbg.CreateTarget(None)
@@ -203,3 +223,42 @@ class MemoryReadModuleSymtabTestCase(TestBase):
                 "DataFileCache file."
                 % (read_start, read_end, linkedit_startaddr, linkedit_endaddr),
             )
+
+        # Third attach: without the symbol table in the cache, the memory
+        # module's symbols are read out of memory, and cached again, as soon as
+        # it is created rather than deferred until the process might not be
+        # readable any more.
+        del exe_module, exe_text, exe_linkedit
+        self.detach_and_delete_target(target, process)
+        self.remove_symtab_cache_file(cache_dir)
+        log_path = self.getBuildArtifact("symtab.log")
+        self.runCmd("log enable -f %s lldb symbol" % log_path)
+        target, process = self.attach_to_process(pid)
+        self.assertIn(
+            "not deferring loading the symbols of the memory module",
+            self.read_log(log_path),
+        )
+        self.confirm_datafilecache_dir_contents(cache_dir)
+
+        # Fourth attach: loading the symbols is deferred. If the symbol table's
+        # cache file goes away and the process can't be read when a lookup
+        # needs the symbols, there are none, and the empty symbol table isn't
+        # cached.
+        self.detach_and_delete_target(target, process)
+        self.runCmd("log enable -f %s lldb symbol" % log_path)
+        target, process = self.attach_to_process(pid)
+        exe_module = target.FindModule(exe_filespec)
+        self.assertTrue(exe_module.IsValid())
+        self.assertEqual(exe_module.GetSymtabState(), lldb.eSymtabStateNone)
+        self.remove_symtab_cache_file(cache_dir)
+        process.Detach()
+        self.assertEqual(exe_module.FindSymbols("main").GetSize(), 0)
+        self.assertEqual(
+            len(glob.glob(os.path.join(cache_dir, "llvmcache-*a.out*-symtab-*"))), 0
+        )
+        # The process is detached from but still there, so the memory reads
+        # fail, which the object file reports as an incomplete symbol table.
+        self.assertIn(
+            "to the index cache, the object file couldn't read all of it",
+            self.read_log(log_path),
+        )
