@@ -265,10 +265,9 @@ bool LoongArchFoldMemOffsetImpl::run() {
       if (!MI.getOperand(1).isReg() || !MI.getOperand(2).isImm())
         continue;
 
-      // Ignore LI.[WD]'s ADDI.W shape.
-      if (MI.getOperand(1).getReg() == LoongArch::R0)
-        continue;
-      if (!MI.getOperand(0).getReg().isVirtual())
+      // Only vregs are safely replaceable.
+      if (!MI.getOperand(0).getReg().isVirtual() ||
+          !MI.getOperand(1).getReg().isVirtual())
         continue;
 
       const int64_t Offset = MI.getOperand(2).getImm();
@@ -286,9 +285,9 @@ bool LoongArchFoldMemOffsetImpl::run() {
 
       for (const Register Reg : MovedRegs) {
         MRI.markUsesInDebugValueAsUndef(Reg);
-        if (MachineInstr *Def = MRI.getVRegDef(Reg)) {
-          Def->clearFlag(MachineInstr::MIFlag::NoUWrap);
-          Def->clearFlag(MachineInstr::MIFlag::NoSWrap);
+        for (MachineInstr &UseMI : MRI.use_nodbg_instructions(Reg)) {
+          UseMI.clearFlag(MachineInstr::MIFlag::NoUWrap);
+          UseMI.clearFlag(MachineInstr::MIFlag::NoSWrap);
         }
       }
 
