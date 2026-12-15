@@ -6253,6 +6253,10 @@ InstructionCost AArch64TTIImpl::getInterleavedMemoryOpCost(
       // less profitable than Fixed VF loaded store/load pairs + shuffles so
       // cost is inflated by the Factor to deter from using Scalable VF's over
       // Fixed if possible.
+      //
+      // Type Legalization cost is factored into MemCost.
+      // getMemoryOpCost can detect illegal types, and will apply an
+      // Invalid cost in such cases.
       return (Factor * MemCost) + (Factor * Log2_64(Factor));
     }
 

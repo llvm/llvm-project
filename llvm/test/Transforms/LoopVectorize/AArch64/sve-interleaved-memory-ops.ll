@@ -2,6 +2,7 @@
 ; REQUIRES: asserts
 ; RUN: opt -mtriple=aarch64 -mattr=+sve -passes=loop-vectorize -force-vector-width="vscale x 2" -force-vector-interleave=1 -enable-interleaved-mem-accesses -tail-folding-policy=dont-fold-tail -debug-only=loop-vectorize -disable-output < %s 2>&1 | FileCheck %s --check-prefix=VF2
 ; RUN: opt -mtriple=aarch64 -mattr=+sve -passes=loop-vectorize -force-vector-width="vscale x 4" -force-vector-interleave=1 -enable-interleaved-mem-accesses -tail-folding-policy=dont-fold-tail -debug-only=loop-vectorize -disable-output < %s 2>&1 | FileCheck %s --check-prefix=VF4
+; RUN: opt -mtriple=aarch64 -mattr=+sve -passes=loop-vectorize -force-vector-width="vscale x 8" -force-vector-interleave=1 -enable-interleaved-mem-accesses -tail-folding-policy=dont-fold-tail -debug-only=loop-vectorize -disable-output < %s 2>&1 | FileCheck %s --check-prefix=VF8
 
 ; Use scalar loops so LoopVectorize queries getInterleavedMemoryOpCost for
 ; complete factor-5/6/7/8 memory groups. Standalone vector.[de]interleaveN calls
@@ -18,6 +19,9 @@ define void @deinterleave5_i8(ptr noalias readonly %src, ptr noalias writeonly %
 ;
 ; VF4-LABEL: 'deinterleave5_i8'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 205, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave5_i8'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 405, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -60,6 +64,9 @@ define void @interleave5_i8(ptr noalias readonly %src, ptr noalias writeonly %ds
 ; VF4-LABEL: 'interleave5_i8'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 205, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave5_i8'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 405, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -100,6 +107,9 @@ define void @deinterleave5_i16(ptr noalias readonly %src, ptr noalias writeonly 
 ;
 ; VF4-LABEL: 'deinterleave5_i16'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 205, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave5_i16'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 405, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -142,6 +152,9 @@ define void @interleave5_i16(ptr noalias readonly %src, ptr noalias writeonly %d
 ; VF4-LABEL: 'interleave5_i16'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 205, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave5_i16'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 405, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -182,6 +195,9 @@ define void @deinterleave5_i32(ptr noalias readonly %src, ptr noalias writeonly 
 ;
 ; VF4-LABEL: 'deinterleave5_i32'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 205, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave5_i32'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 405, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -224,6 +240,9 @@ define void @interleave5_i32(ptr noalias readonly %src, ptr noalias writeonly %d
 ; VF4-LABEL: 'interleave5_i32'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 205, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave5_i32'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 405, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -264,6 +283,9 @@ define void @deinterleave5_i64(ptr noalias readonly %src, ptr noalias writeonly 
 ;
 ; VF4-LABEL: 'deinterleave5_i64'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 205, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave5_i64'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 405, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -306,6 +328,9 @@ define void @interleave5_i64(ptr noalias readonly %src, ptr noalias writeonly %d
 ; VF4-LABEL: 'interleave5_i64'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 205, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave5_i64'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 405, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -346,6 +371,9 @@ define void @deinterleave5_float(ptr noalias readonly %src, ptr noalias writeonl
 ;
 ; VF4-LABEL: 'deinterleave5_float'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 205, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave5_float'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 405, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -388,6 +416,9 @@ define void @interleave5_float(ptr noalias readonly %src, ptr noalias writeonly 
 ; VF4-LABEL: 'interleave5_float'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 205, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave5_float'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 405, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -428,6 +459,9 @@ define void @deinterleave5_double(ptr noalias readonly %src, ptr noalias writeon
 ;
 ; VF4-LABEL: 'deinterleave5_double'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 205, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave5_double'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 405, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -470,6 +504,9 @@ define void @interleave5_double(ptr noalias readonly %src, ptr noalias writeonly
 ; VF4-LABEL: 'interleave5_double'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 205, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave5_double'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 405, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -510,6 +547,9 @@ define void @deinterleave6_i8(ptr noalias readonly %src, ptr noalias writeonly %
 ;
 ; VF4-LABEL: 'deinterleave6_i8'
 ; VF4:  LV: Memory widening: InterleaveCost = 24, GatherScatterCost = 246, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave6_i8'
+; VF8:  LV: Memory widening: InterleaveCost = 36, GatherScatterCost = 486, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -556,6 +596,9 @@ define void @interleave6_i8(ptr noalias readonly %src, ptr noalias writeonly %ds
 ; VF4-LABEL: 'interleave6_i8'
 ; VF4:  LV: Memory widening: InterleaveCost = 24, GatherScatterCost = 246, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave6_i8'
+; VF8:  LV: Memory widening: InterleaveCost = 36, GatherScatterCost = 486, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -600,6 +643,9 @@ define void @deinterleave6_i16(ptr noalias readonly %src, ptr noalias writeonly 
 ;
 ; VF4-LABEL: 'deinterleave6_i16'
 ; VF4:  LV: Memory widening: InterleaveCost = 36, GatherScatterCost = 246, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave6_i16'
+; VF8:  LV: Memory widening: InterleaveCost = 60, GatherScatterCost = 486, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -646,6 +692,9 @@ define void @interleave6_i16(ptr noalias readonly %src, ptr noalias writeonly %d
 ; VF4-LABEL: 'interleave6_i16'
 ; VF4:  LV: Memory widening: InterleaveCost = 36, GatherScatterCost = 246, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave6_i16'
+; VF8:  LV: Memory widening: InterleaveCost = 60, GatherScatterCost = 486, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -690,6 +739,9 @@ define void @deinterleave6_i32(ptr noalias readonly %src, ptr noalias writeonly 
 ;
 ; VF4-LABEL: 'deinterleave6_i32'
 ; VF4:  LV: Memory widening: InterleaveCost = 60, GatherScatterCost = 246, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave6_i32'
+; VF8:  LV: Memory widening: InterleaveCost = 108, GatherScatterCost = 486, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -736,6 +788,9 @@ define void @interleave6_i32(ptr noalias readonly %src, ptr noalias writeonly %d
 ; VF4-LABEL: 'interleave6_i32'
 ; VF4:  LV: Memory widening: InterleaveCost = 60, GatherScatterCost = 246, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave6_i32'
+; VF8:  LV: Memory widening: InterleaveCost = 108, GatherScatterCost = 486, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -780,6 +835,9 @@ define void @deinterleave6_i64(ptr noalias readonly %src, ptr noalias writeonly 
 ;
 ; VF4-LABEL: 'deinterleave6_i64'
 ; VF4:  LV: Memory widening: InterleaveCost = 108, GatherScatterCost = 246, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave6_i64'
+; VF8:  LV: Memory widening: InterleaveCost = 204, GatherScatterCost = 486, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -826,6 +884,9 @@ define void @interleave6_i64(ptr noalias readonly %src, ptr noalias writeonly %d
 ; VF4-LABEL: 'interleave6_i64'
 ; VF4:  LV: Memory widening: InterleaveCost = 108, GatherScatterCost = 246, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave6_i64'
+; VF8:  LV: Memory widening: InterleaveCost = 204, GatherScatterCost = 486, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -870,6 +931,9 @@ define void @deinterleave6_float(ptr noalias readonly %src, ptr noalias writeonl
 ;
 ; VF4-LABEL: 'deinterleave6_float'
 ; VF4:  LV: Memory widening: InterleaveCost = 60, GatherScatterCost = 246, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave6_float'
+; VF8:  LV: Memory widening: InterleaveCost = 108, GatherScatterCost = 486, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -916,6 +980,9 @@ define void @interleave6_float(ptr noalias readonly %src, ptr noalias writeonly 
 ; VF4-LABEL: 'interleave6_float'
 ; VF4:  LV: Memory widening: InterleaveCost = 60, GatherScatterCost = 246, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave6_float'
+; VF8:  LV: Memory widening: InterleaveCost = 108, GatherScatterCost = 486, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -960,6 +1027,9 @@ define void @deinterleave6_double(ptr noalias readonly %src, ptr noalias writeon
 ;
 ; VF4-LABEL: 'deinterleave6_double'
 ; VF4:  LV: Memory widening: InterleaveCost = 108, GatherScatterCost = 246, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave6_double'
+; VF8:  LV: Memory widening: InterleaveCost = 204, GatherScatterCost = 486, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -1006,6 +1076,9 @@ define void @interleave6_double(ptr noalias readonly %src, ptr noalias writeonly
 ; VF4-LABEL: 'interleave6_double'
 ; VF4:  LV: Memory widening: InterleaveCost = 108, GatherScatterCost = 246, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave6_double'
+; VF8:  LV: Memory widening: InterleaveCost = 204, GatherScatterCost = 486, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -1050,6 +1123,9 @@ define void @deinterleave7_i8(ptr noalias readonly %src, ptr noalias writeonly %
 ;
 ; VF4-LABEL: 'deinterleave7_i8'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 287, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave7_i8'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 567, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -1100,6 +1176,9 @@ define void @interleave7_i8(ptr noalias readonly %src, ptr noalias writeonly %ds
 ; VF4-LABEL: 'interleave7_i8'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 287, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave7_i8'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 567, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -1148,6 +1227,9 @@ define void @deinterleave7_i16(ptr noalias readonly %src, ptr noalias writeonly 
 ;
 ; VF4-LABEL: 'deinterleave7_i16'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 287, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave7_i16'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 567, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -1198,6 +1280,9 @@ define void @interleave7_i16(ptr noalias readonly %src, ptr noalias writeonly %d
 ; VF4-LABEL: 'interleave7_i16'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 287, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave7_i16'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 567, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -1246,6 +1331,9 @@ define void @deinterleave7_i32(ptr noalias readonly %src, ptr noalias writeonly 
 ;
 ; VF4-LABEL: 'deinterleave7_i32'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 287, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave7_i32'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 567, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -1296,6 +1384,9 @@ define void @interleave7_i32(ptr noalias readonly %src, ptr noalias writeonly %d
 ; VF4-LABEL: 'interleave7_i32'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 287, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave7_i32'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 567, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -1344,6 +1435,9 @@ define void @deinterleave7_i64(ptr noalias readonly %src, ptr noalias writeonly 
 ;
 ; VF4-LABEL: 'deinterleave7_i64'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 287, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave7_i64'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 567, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -1394,6 +1488,9 @@ define void @interleave7_i64(ptr noalias readonly %src, ptr noalias writeonly %d
 ; VF4-LABEL: 'interleave7_i64'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 287, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave7_i64'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 567, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -1442,6 +1539,9 @@ define void @deinterleave7_float(ptr noalias readonly %src, ptr noalias writeonl
 ;
 ; VF4-LABEL: 'deinterleave7_float'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 287, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave7_float'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 567, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -1492,6 +1592,9 @@ define void @interleave7_float(ptr noalias readonly %src, ptr noalias writeonly 
 ; VF4-LABEL: 'interleave7_float'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 287, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave7_float'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 567, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -1540,6 +1643,9 @@ define void @deinterleave7_double(ptr noalias readonly %src, ptr noalias writeon
 ;
 ; VF4-LABEL: 'deinterleave7_double'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 287, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave7_double'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 567, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -1590,6 +1696,9 @@ define void @interleave7_double(ptr noalias readonly %src, ptr noalias writeonly
 ; VF4-LABEL: 'interleave7_double'
 ; VF4:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 287, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave7_double'
+; VF8:  LV: Memory widening: InterleaveCost = Invalid, GatherScatterCost = 567, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -1638,6 +1747,9 @@ define void @deinterleave8_i8(ptr noalias readonly %src, ptr noalias writeonly %
 ;
 ; VF4-LABEL: 'deinterleave8_i8'
 ; VF4:  LV: Memory widening: InterleaveCost = 40, GatherScatterCost = 328, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave8_i8'
+; VF8:  LV: Memory widening: InterleaveCost = 56, GatherScatterCost = 648, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -1692,6 +1804,9 @@ define void @interleave8_i8(ptr noalias readonly %src, ptr noalias writeonly %ds
 ; VF4-LABEL: 'interleave8_i8'
 ; VF4:  LV: Memory widening: InterleaveCost = 40, GatherScatterCost = 328, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave8_i8'
+; VF8:  LV: Memory widening: InterleaveCost = 56, GatherScatterCost = 648, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -1744,6 +1859,9 @@ define void @deinterleave8_i16(ptr noalias readonly %src, ptr noalias writeonly 
 ;
 ; VF4-LABEL: 'deinterleave8_i16'
 ; VF4:  LV: Memory widening: InterleaveCost = 56, GatherScatterCost = 328, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave8_i16'
+; VF8:  LV: Memory widening: InterleaveCost = 88, GatherScatterCost = 648, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -1798,6 +1916,9 @@ define void @interleave8_i16(ptr noalias readonly %src, ptr noalias writeonly %d
 ; VF4-LABEL: 'interleave8_i16'
 ; VF4:  LV: Memory widening: InterleaveCost = 56, GatherScatterCost = 328, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave8_i16'
+; VF8:  LV: Memory widening: InterleaveCost = 88, GatherScatterCost = 648, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -1850,6 +1971,9 @@ define void @deinterleave8_i32(ptr noalias readonly %src, ptr noalias writeonly 
 ;
 ; VF4-LABEL: 'deinterleave8_i32'
 ; VF4:  LV: Memory widening: InterleaveCost = 88, GatherScatterCost = 328, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave8_i32'
+; VF8:  LV: Memory widening: InterleaveCost = 152, GatherScatterCost = 648, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -1904,6 +2028,9 @@ define void @interleave8_i32(ptr noalias readonly %src, ptr noalias writeonly %d
 ; VF4-LABEL: 'interleave8_i32'
 ; VF4:  LV: Memory widening: InterleaveCost = 88, GatherScatterCost = 328, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave8_i32'
+; VF8:  LV: Memory widening: InterleaveCost = 152, GatherScatterCost = 648, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -1956,6 +2083,9 @@ define void @deinterleave8_i64(ptr noalias readonly %src, ptr noalias writeonly 
 ;
 ; VF4-LABEL: 'deinterleave8_i64'
 ; VF4:  LV: Memory widening: InterleaveCost = 152, GatherScatterCost = 328, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave8_i64'
+; VF8:  LV: Memory widening: InterleaveCost = 280, GatherScatterCost = 648, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -2010,6 +2140,9 @@ define void @interleave8_i64(ptr noalias readonly %src, ptr noalias writeonly %d
 ; VF4-LABEL: 'interleave8_i64'
 ; VF4:  LV: Memory widening: InterleaveCost = 152, GatherScatterCost = 328, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave8_i64'
+; VF8:  LV: Memory widening: InterleaveCost = 280, GatherScatterCost = 648, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -2062,6 +2195,9 @@ define void @deinterleave8_float(ptr noalias readonly %src, ptr noalias writeonl
 ;
 ; VF4-LABEL: 'deinterleave8_float'
 ; VF4:  LV: Memory widening: InterleaveCost = 88, GatherScatterCost = 328, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'deinterleave8_float'
+; VF8:  LV: Memory widening: InterleaveCost = 152, GatherScatterCost = 648, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
@@ -2116,6 +2252,9 @@ define void @interleave8_float(ptr noalias readonly %src, ptr noalias writeonly 
 ; VF4-LABEL: 'interleave8_float'
 ; VF4:  LV: Memory widening: InterleaveCost = 88, GatherScatterCost = 328, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'interleave8_float'
+; VF8:  LV: Memory widening: InterleaveCost = 152, GatherScatterCost = 648, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -2169,6 +2308,9 @@ define void @deinterleave8_double(ptr noalias readonly %src, ptr noalias writeon
 ; VF4-LABEL: 'deinterleave8_double'
 ; VF4:  LV: Memory widening: InterleaveCost = 152, GatherScatterCost = 328, ScalarizationCost = Invalid
 ;
+; VF8-LABEL: 'deinterleave8_double'
+; VF8:  LV: Memory widening: InterleaveCost = 280, GatherScatterCost = 648, ScalarizationCost = Invalid
+;
 entry:
   br label %loop
 
@@ -2221,6 +2363,9 @@ define void @interleave8_double(ptr noalias readonly %src, ptr noalias writeonly
 ;
 ; VF4-LABEL: 'interleave8_double'
 ; VF4:  LV: Memory widening: InterleaveCost = 152, GatherScatterCost = 328, ScalarizationCost = Invalid
+;
+; VF8-LABEL: 'interleave8_double'
+; VF8:  LV: Memory widening: InterleaveCost = 280, GatherScatterCost = 648, ScalarizationCost = Invalid
 ;
 entry:
   br label %loop
