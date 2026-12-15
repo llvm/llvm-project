@@ -2,7 +2,8 @@
 // RUN:   -fcf-protection=branch -mcf-branch-label-scheme=unlabeled \
 // RUN:   -emit-llvm -o - %s | FileCheck %s
 
-// calls through types annotated with nocf_check must become software guarded under cf-protection=branch even if the original type is not annotated.
+// calls through types annotated with nocf_check must become software guarded
+// under cf-protection=branch even if the original type is not annotated.
 
 using TypedFn = void (*)(int *);
 using CheckedFn = void (*)(void *);
