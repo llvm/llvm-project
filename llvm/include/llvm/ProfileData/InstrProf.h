@@ -253,8 +253,8 @@ struct InstrProfTargetPolicy {
   /// Counters must be externally visible so that the loader can bind them.
   bool RequiresExternalCounterLinkage = false;
 
-  /// Profile metadata that is only read back out of the object file, the data
-  /// records and coverage function records, must have local linkage.
+  /// Coverage function records, which are only read back out of the object
+  /// file, must have local linkage.
   bool RequiresLocalProfileMetadata = false;
 
   /// Section to place counters in, overriding the object-format default.

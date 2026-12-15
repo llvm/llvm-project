@@ -421,8 +421,9 @@ static void addPGOAndCoverageFlags(const ToolChain &TC, Compilation &C,
           << ProfileSampleUseArg->getSpelling() << TC.getTripleString();
   }
 
-  // BPF has no profiling runtime. Only -fprofile-instr-generate is supported;
-  // its counters are read back out of a BPF map.
+  // BPF has no profiling runtime. Of the instrumentation modes that write a
+  // raw profile, only -fprofile-instr-generate is supported; its counters are
+  // read back out of a BPF map.
   if (T.isBPF()) {
     Arg *MCDCArg = Args.getLastArg(options::OPT_fmcdc_coverage,
                                    options::OPT_fno_mcdc_coverage);

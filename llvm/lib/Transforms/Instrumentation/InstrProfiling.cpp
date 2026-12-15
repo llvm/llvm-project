@@ -2168,12 +2168,6 @@ void InstrLowerer::createDataVariable(InstrProfCntrInstBase *Inc) {
       Linkage = GlobalValue::ExternalLinkage;
     Visibility = GlobalValue::ProtectedVisibility;
   }
-  // Data records are only read back out of the object file, so they do not
-  // need to be global on targets that restrict what a global symbol may be.
-  if (Policy.RequiresLocalProfileMetadata) {
-    Linkage = GlobalValue::PrivateLinkage;
-    Visibility = GlobalValue::DefaultVisibility;
-  }
   // If the data variable is not referenced by code (if we don't emit
   // @llvm.instrprof.value.profile, NS will be 0), and the counter keeps the
   // data variable live under linker GC, the data variable can be private. This

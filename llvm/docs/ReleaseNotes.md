@@ -419,7 +419,8 @@ Makes programs 10x faster by doing Special New Thing.
 * Source-based code coverage (`-fprofile-instr-generate -fcoverage-mapping`)
   can now be used for BPF. Counters are placed in `.bss.prf_cnts`, which libbpf
   turns into a map that the counters can be read back from. This requires
-  debug info (`-g`). Other profile instrumentation modes are not supported.
+  debug info (`-g`). `-fprofile-generate`, `-fcs-profile-generate` and
+  `-fcoverage-mcdc` are rejected for BPF.
 
 ### Changes to the DirectX Backend
 
