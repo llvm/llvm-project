@@ -27,13 +27,16 @@
 #include "lldb/Symbol/Symtab.h"
 #include "lldb/Utility/DataEncoder.h"
 #include "lldb/Utility/DataExtractor.h"
+#include "lldb/Utility/Endian.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/Support/Endian.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
 
 #include <chrono>
 #include <condition_variable>
+#include <cstring>
 #include <future>
 #include <memory>
 #include <mutex>
@@ -635,6 +638,44 @@ FileHeader:
 }
 
 namespace {
+/// Returns the YAML for a linked ELF shared library with a global function for
+/// each of \a names, where names[i] is at 0x1000 + 16 * i.
+std::string MakeSharedLibraryYaml(llvm::ArrayRef<std::string> names) {
+  const size_t num_functions = names.size();
+  std::string yaml = R"(--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_DYN
+  Machine:         EM_X86_64
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x10
+    Size:            )" +
+                     std::to_string(16 * num_functions) +
+                     R"(
+Symbols:
+)";
+  for (size_t i = 0; i < num_functions; ++i)
+    yaml += "  - Name:    '" + names[i] +
+            "'\n    Type:    STT_FUNC\n    Section: .text\n"
+            "    Binding: STB_GLOBAL\n    Value:   " +
+            std::to_string(0x1000 + 16 * i) + "\n    Size:    16\n";
+  return yaml + "...\n";
+}
+
+/// Returns the YAML for a linked ELF shared library with \a num_functions
+/// global functions, where function_<i> is at 0x1000 + 16 * i.
+std::string MakeSharedLibraryYaml(uint32_t num_functions) {
+  std::vector<std::string> names;
+  for (uint32_t i = 0; i < num_functions; ++i)
+    names.push_back("function_" + std::to_string(i));
+  return MakeSharedLibraryYaml(names);
+}
+
 /// A temporary object file from YAML, with an index cache of its own, so that
 /// no other test's cache files are involved. It restores the settings when it
 /// is destroyed.
@@ -1165,6 +1206,132 @@ TEST_F(SymtabTest, TestELFAddressClassesDontNeedParsedSymbols) {
   }
 }
 
+constexpr llvm::StringLiteral kBigEndianELFYAML = R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2MSB
+  Type:            ET_DYN
+  Machine:         EM_PPC64
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x4
+    Size:            0x20
+Symbols:
+  - Name:            big_endian_function
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1000
+    Size:            0x20
+...
+)";
+
+// The symbol table cache file is LLDB's own data, so it is in the host's byte
+// order. Decoding it used to use the object file's, so on a little-endian host
+// a big-endian object file's cache file could never be decoded, and each
+// session removed it and saved it again.
+TEST_F(SymtabTest, TestSymbolTableCacheUsesTheHostsByteOrder) {
+  CachedSymbolsFile file;
+  ASSERT_THAT_ERROR(file.CreateFromYaml(kBigEndianELFYAML.str()),
+                    llvm::Succeeded());
+  ModuleSP module_sp = file.MakeModule();
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_NE(objfile, nullptr);
+  ASSERT_EQ(objfile->GetByteOrder(), eByteOrderBig);
+  Symtab *symtab = objfile->GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+  EXPECT_TRUE(symtab->GetState() & eSymtabStateLoadedFromCache);
+  EXPECT_NE(symtab->FindFirstSymbolWithNameAndType(
+                ConstString("big_endian_function"), eSymbolTypeCode,
+                Symtab::eDebugAny, Symtab::eVisibilityAny),
+            nullptr);
+}
+
+// A symbol file adds its symbols and then calls Finalize(), see
+// SymbolFileBreakpad::AddOrModifySymbols(). When the object file's symbols have
+// no names, no cache file is saved once they are parsed, so a save at that
+// Finalize() would save the symbol file's symbols under the object file's cache
+// key, and every later session would have them twice.
+TEST_F(SymtabTest, TestSymbolFileSymbolsArentSavedToTheSymtabCache) {
+  CachedSymbolsFile file;
+  ASSERT_THAT_ERROR(
+      file.CreateFromYaml(MakeSharedLibraryYaml(/*num_functions=*/0)),
+      llvm::Succeeded());
+  ASSERT_FALSE(file.HasSymtabFile());
+
+  auto module_sp =
+      std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_NE(objfile, nullptr);
+  Symtab *symtab = objfile->GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+  {
+    // As SymbolFileCommon::GetSymtab() does it.
+    std::lock_guard<std::recursive_mutex> module_guard(module_sp->GetMutex());
+    std::lock_guard<std::recursive_mutex> symtab_guard(symtab->GetMutex());
+    symtab->AddSymbol(Symbol(
+        /*symID=*/0, "symbol_file_function", eSymbolTypeCode,
+        /*external=*/true, /*is_debug=*/false, /*is_trampoline=*/false,
+        /*is_artificial=*/false, /*section_sp=*/SectionSP(),
+        /*value=*/0x1000, /*size=*/16, /*size_is_valid=*/true,
+        /*contains_linker_annotations=*/false, /*flags=*/0));
+    symtab->Finalize();
+  }
+  EXPECT_FALSE(file.HasSymtabFile());
+}
+
+// A truncated or corrupt symbol table cache file must fail to decode, so that
+// LoadFromCache() removes it, without crashing on the null that
+// DataExtractor::GetData() returns for data that ends early, or turning counts
+// that the rest of the data can't hold into huge allocations.
+TEST_F(SymtabTest, TestTruncatedSymtabCacheFileFailsToDecode) {
+  llvm::Expected<TestFile> file =
+      TestFile::fromYaml(MakeSharedLibraryYaml(/*num_functions=*/3));
+  ASSERT_THAT_EXPECTED(file, llvm::Succeeded());
+  auto module_sp = std::make_shared<Module>(file->moduleSpec());
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_NE(objfile, nullptr);
+  Symtab *symtab = objfile->GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+  // Encode() saves the name indexes, which this builds.
+  symtab->PreloadSymbols();
+  DataEncoder encoder(endian::InlHostByteOrder(), /*addr_size=*/8);
+  ASSERT_TRUE(symtab->Encode(encoder));
+  const llvm::ArrayRef<uint8_t> bytes = encoder.GetData();
+
+  auto decode = [&](llvm::ArrayRef<uint8_t> data_bytes) {
+    DataExtractor data(data_bytes.data(), data_bytes.size(),
+                       endian::InlHostByteOrder(), /*addr_size=*/8);
+    Symtab decoded(objfile);
+    offset_t offset = 0;
+    return decoded.Decode(data, &offset);
+  };
+  ASSERT_TRUE(decode(bytes));
+
+  for (size_t size = 0; size < bytes.size(); ++size)
+    EXPECT_FALSE(decode(bytes.take_front(size))) << "truncated to " << size;
+
+  // The number of symbols follows "SYMB", the version and the flags. The number
+  // of entries in a name index follows its "CMAP".
+  auto decode_with_huge_count = [&](llvm::StringRef identifier,
+                                    size_t count_offset) {
+    std::string copy(bytes.begin(), bytes.end());
+    const size_t pos = copy.find(identifier.str());
+    if (pos == std::string::npos)
+      return true;
+    const uint32_t huge = UINT32_MAX;
+    std::memcpy(copy.data() + pos + count_offset, &huge, sizeof(huge));
+    return decode(llvm::ArrayRef<uint8_t>(
+        reinterpret_cast<const uint8_t *>(copy.data()), copy.size()));
+  };
+  EXPECT_FALSE(decode_with_huge_count("SYMB", 4 + 4 + 4));
+  EXPECT_FALSE(decode_with_huge_count("CMAP", 4));
+}
+
 TEST_F(SymtabTest, TestDecodeCStringMaps) {
   // Symbol tables save out the symbols, but they also save out the symbol table
   // name indexes. These name indexes are a map of sorted ConstString + T pairs
@@ -1565,6 +1732,29 @@ LinkEditData:
                                                  Symtab::eDebugAny,
                                                  Symtab::eVisibilityAny);
   ASSERT_NE(symbol, nullptr);
+
+  // Lookups and building the Bloom filters use name index entries as symbol
+  // indexes without checking them, so a file with an out-of-range one can't be
+  // used.
+  std::vector<uint8_t> bad_bytes(std::begin(symtab_cache_bytes),
+                                 std::end(symtab_cache_bytes));
+  llvm::StringRef bad_str(reinterpret_cast<const char *>(bad_bytes.data()),
+                          bad_bytes.size());
+  const size_t cmap_offset = bad_str.find("CMAP");
+  ASSERT_NE(cmap_offset, llvm::StringRef::npos);
+  // After the identifier and the number of entries, the first entry's string
+  // table offset and then its value.
+  const size_t value_offset = cmap_offset + 4 + 4 + 4;
+  ASSERT_LE(value_offset + 4, bad_bytes.size());
+  llvm::support::endian::write32le(&bad_bytes[value_offset],
+                                   symtab.GetNumSymbols());
+  DataExtractor bad_data(bad_bytes.data(), bad_bytes.size(), eByteOrderLittle,
+                         8);
+  Symtab bad_symtab(objfile);
+  data_offset = 0;
+  EXPECT_FALSE(bad_symtab.Decode(bad_data, &data_offset));
+  // Nothing is left behind for the caller to parse the symbol table on top of.
+  EXPECT_EQ(bad_symtab.GetNumSymbols(), 0u);
 }
 
 TEST_F(SymtabTest, TestSymbolFileCreatedOnDemand) {
