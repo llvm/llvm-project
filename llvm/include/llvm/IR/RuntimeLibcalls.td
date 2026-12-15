@@ -3444,12 +3444,9 @@ foreach Ver = [ 8, 9 ] in {
 }
 
 foreach TypeStr = [ "store", "load" ] in {
-  foreach ExpStr = [ "exp_", "" ] in {
-    foreach EndingStr = [ "_noabort", "" ] in {
-      def ASAN_REPORT_#!toupper(ExpStr#TypeStr#"_n"#EndingStr)
-          : NoUnwindLibcall<Void, !if(!empty(ExpStr), [SizeT, SizeT],
-                                      [SizeT, SizeT, UInt32])>;
-    }
+  foreach EndingStr = [ "_noabort", "" ] in {
+    def ASAN_REPORT_#!toupper(TypeStr#"_n"#EndingStr)
+        : NoUnwindLibcall<Void, [SizeT, SizeT]>;
   }
 }
 
@@ -3469,15 +3466,10 @@ defset list<RuntimeLibcallImpl> AsanImpls = {
   def __asan_handle_no_return : RuntimeLibcallImpl<ASAN_HANDLE_NO_RETURN>;
 
   foreach TypeStr = [ "store", "load" ] in {
-    foreach ExpStr = [ "exp_", "" ] in {
-      foreach EndingStr = [ "_noabort", "" ] in {
-        // The runtime does not provide the exp variants of the noabort
-        // reports.
-        if !or(!empty(ExpStr), !empty(EndingStr)) then
-          def __asan_report_#ExpStr#TypeStr#"_n"#EndingStr
-              : RuntimeLibcallImpl<!cast<RuntimeLibcall>(
-                    "ASAN_REPORT_"#!toupper(ExpStr#TypeStr#"_n"#EndingStr))>;
-      }
+    foreach EndingStr = [ "_noabort", "" ] in {
+      def __asan_report_#TypeStr#"_n"#EndingStr
+          : RuntimeLibcallImpl<!cast<RuntimeLibcall>(
+                "ASAN_REPORT_"#!toupper(TypeStr#"_n"#EndingStr))>;
     }
   }
 }
@@ -3604,7 +3596,8 @@ defvar DefaultStackProtector = (add has__stack_chk_fail, has__stack_chk_guard,
 def isSafeStackArch : RuntimeLibcallAvailability<(any_of
     IsAArch64, IsARM, IsThumb, IsHexagon, IsRISCV, IsSPARC, IsX86,
     IsMIPS, IsLoongArch, IsVE, IsBPF, IsArchCSKY, IsArchArc, IsArchM68k,
-    IsArchXtensa, (all_of IsSystemZ, (not IsOSzOS)))>;
+    IsArchXtensa, (all_of IsSystemZ, (not IsOSzOS)),
+    (all_of IsPPC64, IsOSLinux))>;
 
 def isSafeStackPointerAddress : RuntimeLibcallAvailability<
     (all_of (any_of IsAArch64, IsARM, IsThumb, IsX86), IsAndroid)>;
@@ -5002,7 +4995,7 @@ def _Qp_dtoq : RuntimeLibcallImpl<FPEXT_F64_F128>;
 def _Qp_qtos : RuntimeLibcallImpl<FPROUND_F128_F32>;
 def _Qp_qtod : RuntimeLibcallImpl<FPROUND_F128_F64>;
 
-// SPARC32 && !Subtarget->useSoftFloat()
+// SPARC32, with and without soft-float
 def _Q_add : RuntimeLibcallImpl<ADD_F128>;
 def _Q_sub : RuntimeLibcallImpl<SUB_F128>;
 def _Q_mul : RuntimeLibcallImpl<MUL_F128>;
@@ -5017,7 +5010,7 @@ def _Q_dtoq : RuntimeLibcallImpl<FPEXT_F64_F128>;
 def _Q_qtos : RuntimeLibcallImpl<FPROUND_F128_F32>;
 def _Q_qtod : RuntimeLibcallImpl<FPROUND_F128_F64>;
 
-// SPARC32 && (Subtarget->hasHardQuad() || !Subtarget->useSoftFloat())
+// SPARC32
 def _Q_qtoll : RuntimeLibcallImpl<FPTOSINT_F128_I64>;
 def _Q_qtoull : RuntimeLibcallImpl<FPTOUINT_F128_I64>;
 def _Q_lltoq : RuntimeLibcallImpl<SINTTOFP_I64_F128>;

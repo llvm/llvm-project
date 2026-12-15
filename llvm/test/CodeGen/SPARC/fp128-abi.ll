@@ -44,9 +44,9 @@ define fp128 @f128_direct_spill(i32 %o0, i32 %o1, i32 %o2, i32 %o3, i32 %o4, i32
 ; SPARC32-LABEL: f128_direct_spill:
 ; SPARC32:       ! %bb.0:
 ; SPARC32-NEXT:    save %sp, -136, %sp
-; SPARC32-NEXT:    ld [%fp+96], %g2
-; SPARC32-NEXT:    ldd [%g2], %f0
-; SPARC32-NEXT:    ldd [%g2+8], %f2
+; SPARC32-NEXT:    ld [%fp+96], %g1
+; SPARC32-NEXT:    ldd [%g1], %f0
+; SPARC32-NEXT:    ldd [%g1+8], %f2
 ; SPARC32-NEXT:    ld [%fp+64], %l0
 ; SPARC32-NEXT:    mov %i5, %o5
 ; SPARC32-NEXT:    mov %i4, %o4

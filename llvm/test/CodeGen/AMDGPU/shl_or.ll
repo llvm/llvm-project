@@ -20,10 +20,16 @@ define amdgpu_ps float @shl_or(i32 %a, i32 %b, i32 %c) {
 ; GFX9-NEXT:    v_lshl_or_b32 v0, v0, v1, v2
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
-; GFX10P-LABEL: shl_or:
-; GFX10P:       ; %bb.0:
-; GFX10P-NEXT:    v_lshl_or_b32 v0, v0, v1, v2
-; GFX10P-NEXT:    ; return to shader part epilog
+; GFX10-LABEL: shl_or:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_lshl_or_b32 v0, v0, v1, v2
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: shl_or:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_lshl_or_b32 v0, v0, v1, v2
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %x = shl i32 %a, %b
   %result = or i32 %x, %c
   %bc = bitcast i32 %result to float
@@ -51,6 +57,7 @@ define amdgpu_ps float @shl_or_vgpr_c(i32 inreg %a, i32 inreg %b, i32 %c) {
 ; GFX11-LABEL: shl_or_vgpr_c:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_lshl_or_b32 v0, s0, s1, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %x = shl i32 %a, %b
   %result = or i32 %x, %c
@@ -70,10 +77,16 @@ define amdgpu_ps float @shl_or_vgpr_all2(i32 %a, i32 %b, i32 %c) {
 ; GFX9-NEXT:    v_lshl_or_b32 v0, v0, v1, v2
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
-; GFX10P-LABEL: shl_or_vgpr_all2:
-; GFX10P:       ; %bb.0:
-; GFX10P-NEXT:    v_lshl_or_b32 v0, v0, v1, v2
-; GFX10P-NEXT:    ; return to shader part epilog
+; GFX10-LABEL: shl_or_vgpr_all2:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_lshl_or_b32 v0, v0, v1, v2
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: shl_or_vgpr_all2:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_lshl_or_b32 v0, v0, v1, v2
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %x = shl i32 %a, %b
   %result = or i32 %c, %x
   %bc = bitcast i32 %result to float
@@ -100,6 +113,7 @@ define amdgpu_ps float @shl_or_vgpr_ac(i32 %a, i32 inreg %b, i32 %c) {
 ; GFX11-LABEL: shl_or_vgpr_ac:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_lshl_or_b32 v0, v0, s0, v1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %x = shl i32 %a, %b
   %result = or i32 %x, %c
@@ -119,10 +133,16 @@ define amdgpu_ps float @shl_or_vgpr_const(i32 %a, i32 %b) {
 ; GFX9-NEXT:    v_lshl_or_b32 v0, v0, v1, 6
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
-; GFX10P-LABEL: shl_or_vgpr_const:
-; GFX10P:       ; %bb.0:
-; GFX10P-NEXT:    v_lshl_or_b32 v0, v0, v1, 6
-; GFX10P-NEXT:    ; return to shader part epilog
+; GFX10-LABEL: shl_or_vgpr_const:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_lshl_or_b32 v0, v0, v1, 6
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: shl_or_vgpr_const:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_lshl_or_b32 v0, v0, v1, 6
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %x = shl i32 %a, %b
   %result = or i32 %x, 6
   %bc = bitcast i32 %result to float
@@ -141,10 +161,16 @@ define amdgpu_ps float @shl_or_vgpr_const2(i32 %a, i32 %b) {
 ; GFX9-NEXT:    v_lshl_or_b32 v0, v0, 6, v1
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
-; GFX10P-LABEL: shl_or_vgpr_const2:
-; GFX10P:       ; %bb.0:
-; GFX10P-NEXT:    v_lshl_or_b32 v0, v0, 6, v1
-; GFX10P-NEXT:    ; return to shader part epilog
+; GFX10-LABEL: shl_or_vgpr_const2:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_lshl_or_b32 v0, v0, 6, v1
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: shl_or_vgpr_const2:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_lshl_or_b32 v0, v0, 6, v1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %x = shl i32 %a, 6
   %result = or i32 %x, %b
   %bc = bitcast i32 %result to float
@@ -171,6 +197,7 @@ define amdgpu_ps float @shl_or_vgpr_const_scalar1(i32 inreg %a, i32 %b) {
 ; GFX11-LABEL: shl_or_vgpr_const_scalar1:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_lshl_or_b32 v0, s0, 6, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %x = shl i32 %a, 6
   %result = or i32 %x, %b
@@ -198,6 +225,7 @@ define amdgpu_ps float @shl_or_vgpr_const_scalar2(i32 %a, i32 inreg %b) {
 ; GFX11-LABEL: shl_or_vgpr_const_scalar2:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_lshl_or_b32 v0, v0, 6, s0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %x = shl i32 %a, 6
   %result = or i32 %x, %b
@@ -233,8 +261,19 @@ define amdgpu_ps <3 x float> @shl_or_shared_literals(<3 x i32> %a) {
 ; GFX10-NEXT:    v_lshl_or_b32 v1, s0, v1, 0x64006400
 ; GFX10-NEXT:    v_lshl_or_b32 v2, s0, v2, 0x64006400
 ; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: shl_or_shared_literals:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_mov_b32 s0, 0xf000f
+; GFX11-NEXT:    v_lshl_or_b32 v0, s0, v0, 0x64006400
+; GFX11-NEXT:    v_lshl_or_b32 v1, s0, v1, 0x64006400
+; GFX11-NEXT:    v_lshl_or_b32 v2, s0, v2, 0x64006400
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %x = shl <3 x i32> splat (i32 983055), %a
   %r = or <3 x i32> %x, splat (i32 1677747200)
   %f = bitcast <3 x i32> %r to <3 x float>
   ret <3 x float> %f
 }
+;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
+; GFX10P: {{.*}}
