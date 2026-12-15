@@ -950,8 +950,8 @@ def force_flat_namespace : Flag<["-"], "force_flat_namespace">,
     Group<grp_rare>;
 def segalign : Separate<["-"], "segalign">,
     MetaVarName<"<boundary>">,
-    HelpText<"Align all segments to hex <boundary>, which must be a power "
-             "of 2 of at least the page size">,
+    HelpText<"Align all segments to hex <boundary> (default: page size), "
+             "must be power of two multiple of the page size">,
     Group<grp_rare>;
 def sectalign : MultiArg<["-"], "sectalign", 3>,
     MetaVarName<"<segment> <section> <boundary>">,
