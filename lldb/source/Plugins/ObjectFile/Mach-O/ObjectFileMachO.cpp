@@ -4383,14 +4383,16 @@ ObjectFileMachO::FindLC_NOTEByName(std::string name) {
       if (!ReadMachOCommand(*m_data_nsp, offset, lc))
         break;
       if (lc.cmd == LC_NOTE) {
-        char data_owner[17];
-        m_data_nsp->CopyData(offset, 16, data_owner);
-        data_owner[16] = '\0';
+        char data_owner[17] = {};
+        if (m_data_nsp->CopyData(offset, 16, data_owner) != 16)
+          break;
         offset += 16;
 
         if (name == data_owner) {
-          offset_t payload_offset = m_data_nsp->GetU64_unchecked(&offset);
-          offset_t payload_size = m_data_nsp->GetU64_unchecked(&offset);
+          uint64_t payload_offset, payload_size;
+          if (!m_data_nsp->GetU64(&offset, &payload_offset, 1) ||
+              !m_data_nsp->GetU64(&offset, &payload_size, 1))
+            break;
           results.push_back({payload_offset, payload_size});
         }
       }
@@ -4413,8 +4415,10 @@ std::string ObjectFileMachO::GetIdentifierString() {
       offset_t payload_size = std::get<1>(lc_note);
       uint32_t version;
       if (m_data_nsp->GetU32(&payload_offset, &version, 1) != nullptr) {
-        if (version == 1) {
-          uint32_t strsize = payload_size - sizeof(uint32_t);
+        if (version == 1 && payload_size >= sizeof(uint32_t)) {
+          offset_t strsize = payload_size - sizeof(uint32_t);
+          if (!m_data_nsp->ValidOffsetForDataOfSize(payload_offset, strsize))
+            continue;
           std::string result(strsize, '\0');
           m_data_nsp->CopyData(payload_offset, strsize, result.data());
           LLDB_LOGF(log, "LC_NOTE 'kern ver str' found with text '%s'",
@@ -4459,8 +4463,9 @@ AddressableBits ObjectFileMachO::GetAddressableBits() {
       uint32_t version;
       if (m_data_nsp->GetU32(&payload_offset, &version, 1) != nullptr) {
         if (version == 3) {
-          uint32_t num_addr_bits =
-              m_data_nsp->GetU32_unchecked(&payload_offset);
+          uint32_t num_addr_bits;
+          if (!m_data_nsp->GetU32(&payload_offset, &num_addr_bits, 1))
+            continue;
           addressable_bits.SetAddressableBits(num_addr_bits);
           LLDB_LOGF(log,
                     "LC_NOTE 'addrable bits' v3 found, value %d "
@@ -4468,8 +4473,10 @@ AddressableBits ObjectFileMachO::GetAddressableBits() {
                     num_addr_bits);
         }
         if (version == 4) {
-          uint32_t lo_addr_bits = m_data_nsp->GetU32_unchecked(&payload_offset);
-          uint32_t hi_addr_bits = m_data_nsp->GetU32_unchecked(&payload_offset);
+          uint32_t lo_addr_bits, hi_addr_bits;
+          if (!m_data_nsp->GetU32(&payload_offset, &lo_addr_bits, 1) ||
+              !m_data_nsp->GetU32(&payload_offset, &hi_addr_bits, 1))
+            continue;
 
           if (lo_addr_bits == hi_addr_bits)
             addressable_bits.SetAddressableBits(lo_addr_bits);
@@ -5939,25 +5946,31 @@ ObjectFileMachO::GetCorefileAllImageInfos() {
               version, imgcount);
     payload_offset = entries_fileoff;
     for (uint32_t i = 0; i < imgcount; i++) {
+      if (!m_data_nsp->ValidOffsetForDataOfSize(payload_offset,
+                                                sizeof(image_entry)))
+        break;
       // Read the struct image_entry.
       offset_t filepath_offset = m_data_nsp->GetU64(&payload_offset);
       uuid_t uuid;
-      memcpy(&uuid, m_data_nsp->GetData(&payload_offset, sizeof(uuid_t)),
-             sizeof(uuid_t));
+      m_data_nsp->CopyData(payload_offset, sizeof(uuid_t), uuid);
+      payload_offset += sizeof(uuid_t);
       uint64_t load_address = m_data_nsp->GetU64(&payload_offset);
       offset_t seg_addrs_offset = m_data_nsp->GetU64(&payload_offset);
       uint32_t segment_count = m_data_nsp->GetU32(&payload_offset);
       uint32_t currently_executing = m_data_nsp->GetU32(&payload_offset);
 
       MachOCorefileImageEntry image_entry;
-      image_entry.filename =
-          (const char *)m_data_nsp->GetCStr(&filepath_offset);
+      if (const char *filepath = m_data_nsp->GetCStr(&filepath_offset))
+        image_entry.filename = filepath;
       image_entry.uuid = UUID(uuid, sizeof(uuid_t));
       image_entry.load_address = load_address;
       image_entry.currently_executing = currently_executing;
 
       offset_t seg_vmaddrs_offset = seg_addrs_offset;
       for (uint32_t j = 0; j < segment_count; j++) {
+        if (!m_data_nsp->ValidOffsetForDataOfSize(seg_vmaddrs_offset,
+                                                  sizeof(segment_vmaddr)))
+          break;
         char segname[17];
         m_data_nsp->CopyData(seg_vmaddrs_offset, 16, segname);
         segname[16] = '\0';
@@ -5982,13 +5995,17 @@ ObjectFileMachO::GetCorefileAllImageInfos() {
   for (auto lc_note : lc_notes) {
     offset_t payload_offset = std::get<0>(lc_note);
     uint32_t version = m_data_nsp->GetU32(&payload_offset);
-    if (version == 1) {
+    // The uuid, load address and slide that follow the version.
+    if (version == 1 && m_data_nsp->ValidOffsetForDataOfSize(
+                            payload_offset, sizeof(uuid_t) + 8 + 8)) {
       uuid_t uuid;
-      memcpy(&uuid, m_data_nsp->GetData(&payload_offset, sizeof(uuid_t)),
-             sizeof(uuid_t));
+      m_data_nsp->CopyData(payload_offset, sizeof(uuid_t), uuid);
+      payload_offset += sizeof(uuid_t);
       uint64_t load_address = m_data_nsp->GetU64(&payload_offset);
       uint64_t slide = m_data_nsp->GetU64(&payload_offset);
-      std::string filename = m_data_nsp->GetCStr(&payload_offset);
+      std::string filename;
+      if (const char *name = m_data_nsp->GetCStr(&payload_offset))
+        filename = name;
 
       MachOCorefileImageEntry image_entry;
       image_entry.filename = filename;
