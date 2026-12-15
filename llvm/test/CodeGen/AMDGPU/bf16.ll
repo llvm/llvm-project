@@ -7746,162 +7746,166 @@ define <32 x double> @global_extload_v32bf16_to_v32f64(ptr addrspace(1) %ptr) #0
 ; GCN-NEXT:    s_mov_b32 s4, s6
 ; GCN-NEXT:    s_mov_b32 s5, s6
 ; GCN-NEXT:    buffer_load_ushort v3, v[1:2], s[4:7], 0 addr64 offset:62
-; GCN-NEXT:    buffer_load_ushort v4, v[1:2], s[4:7], 0 addr64 offset:60
-; GCN-NEXT:    buffer_load_ushort v5, v[1:2], s[4:7], 0 addr64 offset:58
-; GCN-NEXT:    buffer_load_ushort v6, v[1:2], s[4:7], 0 addr64 offset:56
-; GCN-NEXT:    buffer_load_ushort v7, v[1:2], s[4:7], 0 addr64 offset:54
-; GCN-NEXT:    buffer_load_ushort v8, v[1:2], s[4:7], 0 addr64 offset:52
+; GCN-NEXT:    buffer_load_ushort v5, v[1:2], s[4:7], 0 addr64 offset:60
+; GCN-NEXT:    buffer_load_ushort v7, v[1:2], s[4:7], 0 addr64 offset:58
+; GCN-NEXT:    buffer_load_ushort v8, v[1:2], s[4:7], 0 addr64 offset:48
 ; GCN-NEXT:    buffer_load_ushort v9, v[1:2], s[4:7], 0 addr64 offset:50
-; GCN-NEXT:    buffer_load_ushort v10, v[1:2], s[4:7], 0 addr64 offset:48
-; GCN-NEXT:    buffer_load_ushort v11, v[1:2], s[4:7], 0 addr64 offset:46
-; GCN-NEXT:    buffer_load_ushort v12, v[1:2], s[4:7], 0 addr64 offset:44
-; GCN-NEXT:    buffer_load_ushort v13, v[1:2], s[4:7], 0 addr64 offset:42
-; GCN-NEXT:    buffer_load_ushort v14, v[1:2], s[4:7], 0 addr64 offset:40
-; GCN-NEXT:    buffer_load_ushort v15, v[1:2], s[4:7], 0 addr64 offset:38
-; GCN-NEXT:    buffer_load_ushort v16, v[1:2], s[4:7], 0 addr64 offset:36
-; GCN-NEXT:    buffer_load_ushort v17, v[1:2], s[4:7], 0 addr64 offset:34
-; GCN-NEXT:    buffer_load_ushort v18, v[1:2], s[4:7], 0 addr64 offset:32
-; GCN-NEXT:    buffer_load_ushort v19, v[1:2], s[4:7], 0 addr64
-; GCN-NEXT:    buffer_load_ushort v20, v[1:2], s[4:7], 0 addr64 offset:2
-; GCN-NEXT:    buffer_load_ushort v21, v[1:2], s[4:7], 0 addr64 offset:16
-; GCN-NEXT:    buffer_load_ushort v22, v[1:2], s[4:7], 0 addr64 offset:18
-; GCN-NEXT:    buffer_load_ushort v23, v[1:2], s[4:7], 0 addr64 offset:20
-; GCN-NEXT:    buffer_load_ushort v24, v[1:2], s[4:7], 0 addr64 offset:22
-; GCN-NEXT:    buffer_load_ushort v25, v[1:2], s[4:7], 0 addr64 offset:24
-; GCN-NEXT:    buffer_load_ushort v26, v[1:2], s[4:7], 0 addr64 offset:30
-; GCN-NEXT:    buffer_load_ushort v27, v[1:2], s[4:7], 0 addr64 offset:26
-; GCN-NEXT:    buffer_load_ushort v28, v[1:2], s[4:7], 0 addr64 offset:28
-; GCN-NEXT:    buffer_load_ushort v29, v[1:2], s[4:7], 0 addr64 offset:4
-; GCN-NEXT:    buffer_load_ushort v30, v[1:2], s[4:7], 0 addr64 offset:6
-; GCN-NEXT:    buffer_load_ushort v31, v[1:2], s[4:7], 0 addr64 offset:8
-; GCN-NEXT:    buffer_load_ushort v32, v[1:2], s[4:7], 0 addr64 offset:10
-; GCN-NEXT:    buffer_load_ushort v33, v[1:2], s[4:7], 0 addr64 offset:12
-; GCN-NEXT:    buffer_load_ushort v34, v[1:2], s[4:7], 0 addr64 offset:14
+; GCN-NEXT:    buffer_load_ushort v10, v[1:2], s[4:7], 0 addr64 offset:56
+; GCN-NEXT:    buffer_load_ushort v11, v[1:2], s[4:7], 0 addr64 offset:52
+; GCN-NEXT:    buffer_load_ushort v12, v[1:2], s[4:7], 0 addr64 offset:54
+; GCN-NEXT:    buffer_load_ushort v13, v[1:2], s[4:7], 0 addr64 offset:46
+; GCN-NEXT:    buffer_load_ushort v14, v[1:2], s[4:7], 0 addr64 offset:44
+; GCN-NEXT:    buffer_load_ushort v15, v[1:2], s[4:7], 0 addr64 offset:42
+; GCN-NEXT:    buffer_load_ushort v16, v[1:2], s[4:7], 0 addr64 offset:40
+; GCN-NEXT:    buffer_load_ushort v17, v[1:2], s[4:7], 0 addr64 offset:38
+; GCN-NEXT:    buffer_load_ushort v18, v[1:2], s[4:7], 0 addr64 offset:36
+; GCN-NEXT:    buffer_load_ushort v19, v[1:2], s[4:7], 0 addr64 offset:32
+; GCN-NEXT:    buffer_load_ushort v20, v[1:2], s[4:7], 0 addr64 offset:34
+; GCN-NEXT:    buffer_load_ushort v21, v[1:2], s[4:7], 0 addr64
+; GCN-NEXT:    buffer_load_ushort v22, v[1:2], s[4:7], 0 addr64 offset:2
 ; GCN-NEXT:    s_waitcnt vmcnt(14)
-; GCN-NEXT:    v_lshlrev_b32_e32 v1, 16, v3
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GCN-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:252
-; GCN-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:248
+; GCN-NEXT:    v_lshlrev_b32_e32 v3, 16, v3
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GCN-NEXT:    v_lshlrev_b32_e32 v5, 16, v5
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
+; GCN-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:252
+; GCN-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:248
 ; GCN-NEXT:    s_waitcnt expcnt(0)
-; GCN-NEXT:    v_lshlrev_b32_e32 v1, 16, v4
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GCN-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:244
-; GCN-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:240
+; GCN-NEXT:    v_lshlrev_b32_e32 v3, 16, v7
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GCN-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:244
+; GCN-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:240
+; GCN-NEXT:    s_waitcnt vmcnt(14) expcnt(0)
+; GCN-NEXT:    v_lshlrev_b32_e32 v5, 16, v10
+; GCN-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:236
+; GCN-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:232
 ; GCN-NEXT:    s_waitcnt expcnt(0)
-; GCN-NEXT:    v_lshlrev_b32_e32 v1, 16, v5
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GCN-NEXT:    v_lshlrev_b32_e32 v3, 16, v6
-; GCN-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:236
-; GCN-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:232
-; GCN-NEXT:    s_waitcnt expcnt(0)
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v3
-; GCN-NEXT:    v_lshlrev_b32_e32 v4, 16, v7
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[3:4], v4
-; GCN-NEXT:    v_lshlrev_b32_e32 v5, 16, v8
-; GCN-NEXT:    v_lshlrev_b32_e32 v6, 16, v9
-; GCN-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:228
-; GCN-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:224
-; GCN-NEXT:    s_waitcnt expcnt(0)
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v5
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[5:6], v6
-; GCN-NEXT:    v_lshlrev_b32_e32 v7, 16, v10
-; GCN-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:220
-; GCN-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:216
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[3:4], v5
+; GCN-NEXT:    v_lshlrev_b32_e32 v23, 16, v8
+; GCN-NEXT:    v_lshlrev_b32_e32 v7, 16, v9
+; GCN-NEXT:    v_lshlrev_b32_e32 v8, 16, v11
+; GCN-NEXT:    v_lshlrev_b32_e32 v5, 16, v12
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
+; GCN-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:228
+; GCN-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:224
 ; GCN-NEXT:    s_waitcnt expcnt(0)
 ; GCN-NEXT:    v_cvt_f64_f32_e32 v[3:4], v7
-; GCN-NEXT:    v_lshlrev_b32_e32 v8, 16, v11
-; GCN-NEXT:    v_lshlrev_b32_e32 v11, 16, v14
-; GCN-NEXT:    v_lshlrev_b32_e32 v9, 16, v12
-; GCN-NEXT:    v_lshlrev_b32_e32 v12, 16, v15
 ; GCN-NEXT:    v_cvt_f64_f32_e32 v[7:8], v8
-; GCN-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:212
-; GCN-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:208
-; GCN-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:204
-; GCN-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:200
+; GCN-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:220
+; GCN-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:216
+; GCN-NEXT:    buffer_store_dword v8, v0, s[0:3], 0 offen offset:212
+; GCN-NEXT:    buffer_store_dword v7, v0, s[0:3], 0 offen offset:208
+; GCN-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:204
+; GCN-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:200
+; GCN-NEXT:    buffer_load_ushort v11, v[1:2], s[4:7], 0 addr64 offset:24
+; GCN-NEXT:    buffer_load_ushort v9, v[1:2], s[4:7], 0 addr64 offset:26
+; GCN-NEXT:    s_waitcnt expcnt(2)
+; GCN-NEXT:    buffer_load_ushort v7, v[1:2], s[4:7], 0 addr64 offset:28
+; GCN-NEXT:    buffer_load_ushort v8, v[1:2], s[4:7], 0 addr64 offset:30
+; GCN-NEXT:    s_waitcnt vmcnt(14) expcnt(0)
+; GCN-NEXT:    v_lshlrev_b32_e32 v3, 16, v13
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[5:6], v23
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GCN-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:196
+; GCN-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:192
 ; GCN-NEXT:    s_waitcnt expcnt(0)
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[5:6], v11
-; GCN-NEXT:    v_lshlrev_b32_e32 v10, 16, v13
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v9
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[11:12], v12
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[9:10], v10
-; GCN-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:196
-; GCN-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:192
-; GCN-NEXT:    buffer_store_dword v8, v0, s[0:3], 0 offen offset:188
-; GCN-NEXT:    buffer_store_dword v7, v0, s[0:3], 0 offen offset:184
-; GCN-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:180
-; GCN-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:176
-; GCN-NEXT:    buffer_store_dword v10, v0, s[0:3], 0 offen offset:172
-; GCN-NEXT:    buffer_store_dword v9, v0, s[0:3], 0 offen offset:168
+; GCN-NEXT:    v_lshlrev_b32_e32 v5, 16, v14
+; GCN-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:188
+; GCN-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:184
+; GCN-NEXT:    s_waitcnt expcnt(0)
+; GCN-NEXT:    v_lshlrev_b32_e32 v3, 16, v15
+; GCN-NEXT:    buffer_load_ushort v10, v[1:2], s[4:7], 0 addr64 offset:4
+; GCN-NEXT:    buffer_load_ushort v12, v[1:2], s[4:7], 0 addr64 offset:6
+; GCN-NEXT:    buffer_load_ushort v13, v[1:2], s[4:7], 0 addr64 offset:8
+; GCN-NEXT:    buffer_load_ushort v14, v[1:2], s[4:7], 0 addr64 offset:10
+; GCN-NEXT:    buffer_load_ushort v15, v[1:2], s[4:7], 0 addr64 offset:22
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GCN-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:180
+; GCN-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:176
+; GCN-NEXT:    s_waitcnt expcnt(0)
+; GCN-NEXT:    v_lshlrev_b32_e32 v5, 16, v16
+; GCN-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:172
+; GCN-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:168
+; GCN-NEXT:    s_waitcnt expcnt(0)
+; GCN-NEXT:    v_lshlrev_b32_e32 v3, 16, v17
+; GCN-NEXT:    buffer_load_ushort v16, v[1:2], s[4:7], 0 addr64 offset:12
+; GCN-NEXT:    buffer_load_ushort v17, v[1:2], s[4:7], 0 addr64 offset:20
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
 ; GCN-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:164
-; GCN-NEXT:    s_waitcnt expcnt(3)
-; GCN-NEXT:    v_lshlrev_b32_e32 v1, 16, v16
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
 ; GCN-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:160
-; GCN-NEXT:    buffer_store_dword v12, v0, s[0:3], 0 offen offset:156
-; GCN-NEXT:    buffer_store_dword v11, v0, s[0:3], 0 offen offset:152
-; GCN-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:148
 ; GCN-NEXT:    s_waitcnt expcnt(0)
-; GCN-NEXT:    v_lshlrev_b32_e32 v2, 16, v17
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[2:3], v2
-; GCN-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:144
-; GCN-NEXT:    s_waitcnt expcnt(0)
-; GCN-NEXT:    v_lshlrev_b32_e32 v1, 16, v18
-; GCN-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:140
-; GCN-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:136
-; GCN-NEXT:    s_waitcnt expcnt(0)
+; GCN-NEXT:    v_lshlrev_b32_e32 v5, 16, v18
+; GCN-NEXT:    buffer_load_ushort v18, v[1:2], s[4:7], 0 addr64 offset:14
+; GCN-NEXT:    buffer_load_ushort v23, v[1:2], s[4:7], 0 addr64 offset:18
+; GCN-NEXT:    buffer_load_ushort v24, v[1:2], s[4:7], 0 addr64 offset:16
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GCN-NEXT:    v_lshlrev_b32_e32 v1, 16, v20
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
 ; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GCN-NEXT:    s_waitcnt vmcnt(14)
-; GCN-NEXT:    v_lshlrev_b32_e32 v6, 16, v26
+; GCN-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:156
+; GCN-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:152
+; GCN-NEXT:    s_waitcnt expcnt(1)
+; GCN-NEXT:    v_lshlrev_b32_e32 v4, 16, v19
+; GCN-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:148
+; GCN-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:144
+; GCN-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:140
+; GCN-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:136
+; GCN-NEXT:    s_waitcnt expcnt(0)
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v4
 ; GCN-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:132
 ; GCN-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:128
+; GCN-NEXT:    v_lshlrev_b32_e32 v3, 16, v21
+; GCN-NEXT:    v_lshlrev_b32_e32 v5, 16, v22
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GCN-NEXT:    s_waitcnt vmcnt(14)
+; GCN-NEXT:    v_lshlrev_b32_e32 v11, 16, v11
+; GCN-NEXT:    v_lshlrev_b32_e32 v9, 16, v9
+; GCN-NEXT:    v_lshlrev_b32_e32 v7, 16, v7
+; GCN-NEXT:    v_lshlrev_b32_e32 v6, 16, v8
 ; GCN-NEXT:    s_waitcnt expcnt(0)
 ; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v6
-; GCN-NEXT:    v_lshlrev_b32_e32 v8, 16, v28
 ; GCN-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:124
 ; GCN-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:120
 ; GCN-NEXT:    s_waitcnt expcnt(0)
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v8
-; GCN-NEXT:    v_lshlrev_b32_e32 v10, 16, v27
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v7
 ; GCN-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:116
 ; GCN-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:112
 ; GCN-NEXT:    s_waitcnt expcnt(0)
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v10
-; GCN-NEXT:    v_lshlrev_b32_e32 v12, 16, v25
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v9
 ; GCN-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:108
 ; GCN-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:104
 ; GCN-NEXT:    s_waitcnt expcnt(0)
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v12
-; GCN-NEXT:    v_lshlrev_b32_e32 v14, 16, v24
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v11
+; GCN-NEXT:    v_lshlrev_b32_e32 v8, 16, v10
+; GCN-NEXT:    v_lshlrev_b32_e32 v10, 16, v12
+; GCN-NEXT:    v_lshlrev_b32_e32 v12, 16, v13
+; GCN-NEXT:    v_lshlrev_b32_e32 v13, 16, v14
+; GCN-NEXT:    v_lshlrev_b32_e32 v14, 16, v15
 ; GCN-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:100
 ; GCN-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:96
 ; GCN-NEXT:    s_waitcnt expcnt(0)
 ; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v14
-; GCN-NEXT:    v_lshlrev_b32_e32 v15, 16, v23
+; GCN-NEXT:    s_waitcnt vmcnt(14)
+; GCN-NEXT:    v_lshlrev_b32_e32 v15, 16, v17
 ; GCN-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:92
 ; GCN-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:88
 ; GCN-NEXT:    s_waitcnt expcnt(0)
 ; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v15
-; GCN-NEXT:    v_lshlrev_b32_e32 v17, 16, v34
-; GCN-NEXT:    v_lshlrev_b32_e32 v15, 16, v22
+; GCN-NEXT:    v_lshlrev_b32_e32 v17, 16, v18
+; GCN-NEXT:    v_lshlrev_b32_e32 v15, 16, v23
 ; GCN-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:84
 ; GCN-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:80
 ; GCN-NEXT:    s_waitcnt expcnt(0)
 ; GCN-NEXT:    v_cvt_f64_f32_e32 v[1:2], v17
-; GCN-NEXT:    v_lshlrev_b32_e32 v17, 16, v21
+; GCN-NEXT:    v_lshlrev_b32_e32 v17, 16, v24
+; GCN-NEXT:    v_lshlrev_b32_e32 v19, 16, v16
 ; GCN-NEXT:    v_cvt_f64_f32_e32 v[15:16], v15
 ; GCN-NEXT:    v_cvt_f64_f32_e32 v[17:18], v17
-; GCN-NEXT:    v_lshlrev_b32_e32 v4, 16, v19
-; GCN-NEXT:    v_lshlrev_b32_e32 v5, 16, v20
-; GCN-NEXT:    v_lshlrev_b32_e32 v7, 16, v29
-; GCN-NEXT:    v_lshlrev_b32_e32 v9, 16, v30
-; GCN-NEXT:    v_lshlrev_b32_e32 v11, 16, v31
-; GCN-NEXT:    v_lshlrev_b32_e32 v13, 16, v32
-; GCN-NEXT:    v_lshlrev_b32_e32 v19, 16, v33
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[3:4], v4
 ; GCN-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[7:8], v7
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[9:10], v9
-; GCN-NEXT:    v_cvt_f64_f32_e32 v[11:12], v11
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[7:8], v8
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[9:10], v10
+; GCN-NEXT:    v_cvt_f64_f32_e32 v[11:12], v12
 ; GCN-NEXT:    v_cvt_f64_f32_e32 v[13:14], v13
 ; GCN-NEXT:    buffer_store_dword v16, v0, s[0:3], 0 offen offset:76
 ; GCN-NEXT:    buffer_store_dword v15, v0, s[0:3], 0 offen offset:72
@@ -7936,145 +7940,148 @@ define <32 x double> @global_extload_v32bf16_to_v32f64(ptr addrspace(1) %ptr) #0
 ; GFX7-NEXT:    s_mov_b32 s4, s6
 ; GFX7-NEXT:    s_mov_b32 s5, s6
 ; GFX7-NEXT:    buffer_load_ushort v3, v[1:2], s[4:7], 0 addr64 offset:62
-; GFX7-NEXT:    buffer_load_ushort v4, v[1:2], s[4:7], 0 addr64 offset:60
-; GFX7-NEXT:    buffer_load_ushort v5, v[1:2], s[4:7], 0 addr64 offset:58
-; GFX7-NEXT:    buffer_load_ushort v6, v[1:2], s[4:7], 0 addr64 offset:56
-; GFX7-NEXT:    buffer_load_ushort v7, v[1:2], s[4:7], 0 addr64 offset:54
-; GFX7-NEXT:    buffer_load_ushort v8, v[1:2], s[4:7], 0 addr64 offset:52
+; GFX7-NEXT:    buffer_load_ushort v5, v[1:2], s[4:7], 0 addr64 offset:60
+; GFX7-NEXT:    buffer_load_ushort v7, v[1:2], s[4:7], 0 addr64 offset:58
+; GFX7-NEXT:    buffer_load_ushort v8, v[1:2], s[4:7], 0 addr64 offset:48
 ; GFX7-NEXT:    buffer_load_ushort v9, v[1:2], s[4:7], 0 addr64 offset:50
-; GFX7-NEXT:    buffer_load_ushort v10, v[1:2], s[4:7], 0 addr64 offset:48
-; GFX7-NEXT:    buffer_load_ushort v11, v[1:2], s[4:7], 0 addr64 offset:46
-; GFX7-NEXT:    buffer_load_ushort v12, v[1:2], s[4:7], 0 addr64 offset:44
-; GFX7-NEXT:    buffer_load_ushort v13, v[1:2], s[4:7], 0 addr64 offset:42
-; GFX7-NEXT:    buffer_load_ushort v14, v[1:2], s[4:7], 0 addr64 offset:40
-; GFX7-NEXT:    buffer_load_ushort v15, v[1:2], s[4:7], 0 addr64 offset:38
-; GFX7-NEXT:    buffer_load_ushort v16, v[1:2], s[4:7], 0 addr64 offset:36
-; GFX7-NEXT:    buffer_load_ushort v17, v[1:2], s[4:7], 0 addr64 offset:34
-; GFX7-NEXT:    buffer_load_ushort v18, v[1:2], s[4:7], 0 addr64 offset:32
-; GFX7-NEXT:    buffer_load_ushort v19, v[1:2], s[4:7], 0 addr64
-; GFX7-NEXT:    buffer_load_ushort v20, v[1:2], s[4:7], 0 addr64 offset:2
-; GFX7-NEXT:    buffer_load_ushort v21, v[1:2], s[4:7], 0 addr64 offset:16
-; GFX7-NEXT:    buffer_load_ushort v22, v[1:2], s[4:7], 0 addr64 offset:18
-; GFX7-NEXT:    buffer_load_ushort v23, v[1:2], s[4:7], 0 addr64 offset:20
-; GFX7-NEXT:    buffer_load_ushort v24, v[1:2], s[4:7], 0 addr64 offset:22
-; GFX7-NEXT:    buffer_load_ushort v25, v[1:2], s[4:7], 0 addr64 offset:24
-; GFX7-NEXT:    buffer_load_ushort v26, v[1:2], s[4:7], 0 addr64 offset:30
-; GFX7-NEXT:    buffer_load_ushort v27, v[1:2], s[4:7], 0 addr64 offset:26
-; GFX7-NEXT:    buffer_load_ushort v28, v[1:2], s[4:7], 0 addr64 offset:28
-; GFX7-NEXT:    buffer_load_ushort v29, v[1:2], s[4:7], 0 addr64 offset:4
-; GFX7-NEXT:    buffer_load_ushort v30, v[1:2], s[4:7], 0 addr64 offset:6
-; GFX7-NEXT:    buffer_load_ushort v31, v[1:2], s[4:7], 0 addr64 offset:8
-; GFX7-NEXT:    buffer_load_ushort v32, v[1:2], s[4:7], 0 addr64 offset:10
-; GFX7-NEXT:    buffer_load_ushort v33, v[1:2], s[4:7], 0 addr64 offset:12
-; GFX7-NEXT:    buffer_load_ushort v34, v[1:2], s[4:7], 0 addr64 offset:14
+; GFX7-NEXT:    buffer_load_ushort v10, v[1:2], s[4:7], 0 addr64 offset:56
+; GFX7-NEXT:    buffer_load_ushort v11, v[1:2], s[4:7], 0 addr64 offset:52
+; GFX7-NEXT:    buffer_load_ushort v12, v[1:2], s[4:7], 0 addr64 offset:54
+; GFX7-NEXT:    buffer_load_ushort v13, v[1:2], s[4:7], 0 addr64 offset:46
+; GFX7-NEXT:    buffer_load_ushort v14, v[1:2], s[4:7], 0 addr64 offset:44
+; GFX7-NEXT:    buffer_load_ushort v15, v[1:2], s[4:7], 0 addr64 offset:42
+; GFX7-NEXT:    buffer_load_ushort v16, v[1:2], s[4:7], 0 addr64 offset:40
+; GFX7-NEXT:    buffer_load_ushort v17, v[1:2], s[4:7], 0 addr64 offset:38
+; GFX7-NEXT:    buffer_load_ushort v18, v[1:2], s[4:7], 0 addr64 offset:36
+; GFX7-NEXT:    buffer_load_ushort v19, v[1:2], s[4:7], 0 addr64 offset:32
+; GFX7-NEXT:    buffer_load_ushort v20, v[1:2], s[4:7], 0 addr64 offset:34
+; GFX7-NEXT:    buffer_load_ushort v21, v[1:2], s[4:7], 0 addr64
+; GFX7-NEXT:    buffer_load_ushort v22, v[1:2], s[4:7], 0 addr64 offset:2
 ; GFX7-NEXT:    s_waitcnt vmcnt(14)
-; GFX7-NEXT:    v_lshlrev_b32_e32 v1, 16, v3
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GFX7-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:252
-; GFX7-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:248
-; GFX7-NEXT:    v_lshlrev_b32_e32 v1, 16, v4
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GFX7-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:244
-; GFX7-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:240
-; GFX7-NEXT:    v_lshlrev_b32_e32 v1, 16, v5
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GFX7-NEXT:    v_lshlrev_b32_e32 v3, 16, v6
-; GFX7-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:236
-; GFX7-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:232
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v3
-; GFX7-NEXT:    v_lshlrev_b32_e32 v4, 16, v7
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[3:4], v4
-; GFX7-NEXT:    v_lshlrev_b32_e32 v5, 16, v8
-; GFX7-NEXT:    v_lshlrev_b32_e32 v6, 16, v9
-; GFX7-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:228
-; GFX7-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:224
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v5
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[5:6], v6
-; GFX7-NEXT:    v_lshlrev_b32_e32 v7, 16, v10
-; GFX7-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:220
-; GFX7-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:216
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[3:4], v7
+; GFX7-NEXT:    v_lshlrev_b32_e32 v3, 16, v3
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GFX7-NEXT:    v_lshlrev_b32_e32 v5, 16, v5
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
+; GFX7-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:252
+; GFX7-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:248
+; GFX7-NEXT:    v_lshlrev_b32_e32 v3, 16, v7
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GFX7-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:244
+; GFX7-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:240
+; GFX7-NEXT:    s_waitcnt vmcnt(14)
+; GFX7-NEXT:    v_lshlrev_b32_e32 v5, 16, v10
+; GFX7-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:236
+; GFX7-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:232
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[3:4], v5
+; GFX7-NEXT:    v_lshlrev_b32_e32 v23, 16, v8
+; GFX7-NEXT:    v_lshlrev_b32_e32 v7, 16, v9
 ; GFX7-NEXT:    v_lshlrev_b32_e32 v8, 16, v11
-; GFX7-NEXT:    v_lshlrev_b32_e32 v11, 16, v14
-; GFX7-NEXT:    v_lshlrev_b32_e32 v9, 16, v12
-; GFX7-NEXT:    v_lshlrev_b32_e32 v12, 16, v15
+; GFX7-NEXT:    v_lshlrev_b32_e32 v5, 16, v12
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
+; GFX7-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:228
+; GFX7-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:224
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[3:4], v7
 ; GFX7-NEXT:    v_cvt_f64_f32_e32 v[7:8], v8
-; GFX7-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:212
-; GFX7-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:208
-; GFX7-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:204
-; GFX7-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:200
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[5:6], v11
-; GFX7-NEXT:    v_lshlrev_b32_e32 v10, 16, v13
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v9
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[11:12], v12
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[9:10], v10
-; GFX7-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:196
-; GFX7-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:192
-; GFX7-NEXT:    buffer_store_dword v8, v0, s[0:3], 0 offen offset:188
-; GFX7-NEXT:    buffer_store_dword v7, v0, s[0:3], 0 offen offset:184
-; GFX7-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:180
-; GFX7-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:176
-; GFX7-NEXT:    buffer_store_dword v10, v0, s[0:3], 0 offen offset:172
-; GFX7-NEXT:    buffer_store_dword v9, v0, s[0:3], 0 offen offset:168
-; GFX7-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:164
-; GFX7-NEXT:    v_lshlrev_b32_e32 v1, 16, v16
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GFX7-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:160
-; GFX7-NEXT:    buffer_store_dword v12, v0, s[0:3], 0 offen offset:156
-; GFX7-NEXT:    buffer_store_dword v11, v0, s[0:3], 0 offen offset:152
-; GFX7-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:148
-; GFX7-NEXT:    v_lshlrev_b32_e32 v2, 16, v17
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[2:3], v2
-; GFX7-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:144
-; GFX7-NEXT:    v_lshlrev_b32_e32 v1, 16, v18
-; GFX7-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:140
-; GFX7-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:136
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
+; GFX7-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:220
+; GFX7-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:216
+; GFX7-NEXT:    buffer_store_dword v8, v0, s[0:3], 0 offen offset:212
+; GFX7-NEXT:    buffer_store_dword v7, v0, s[0:3], 0 offen offset:208
+; GFX7-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:204
+; GFX7-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:200
+; GFX7-NEXT:    buffer_load_ushort v11, v[1:2], s[4:7], 0 addr64 offset:24
+; GFX7-NEXT:    buffer_load_ushort v9, v[1:2], s[4:7], 0 addr64 offset:26
+; GFX7-NEXT:    buffer_load_ushort v7, v[1:2], s[4:7], 0 addr64 offset:28
+; GFX7-NEXT:    buffer_load_ushort v8, v[1:2], s[4:7], 0 addr64 offset:30
 ; GFX7-NEXT:    s_waitcnt vmcnt(14)
-; GFX7-NEXT:    v_lshlrev_b32_e32 v6, 16, v26
+; GFX7-NEXT:    v_lshlrev_b32_e32 v3, 16, v13
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[5:6], v23
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GFX7-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:196
+; GFX7-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:192
+; GFX7-NEXT:    v_lshlrev_b32_e32 v5, 16, v14
+; GFX7-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:188
+; GFX7-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:184
+; GFX7-NEXT:    v_lshlrev_b32_e32 v3, 16, v15
+; GFX7-NEXT:    buffer_load_ushort v10, v[1:2], s[4:7], 0 addr64 offset:4
+; GFX7-NEXT:    buffer_load_ushort v12, v[1:2], s[4:7], 0 addr64 offset:6
+; GFX7-NEXT:    buffer_load_ushort v13, v[1:2], s[4:7], 0 addr64 offset:8
+; GFX7-NEXT:    buffer_load_ushort v14, v[1:2], s[4:7], 0 addr64 offset:10
+; GFX7-NEXT:    buffer_load_ushort v15, v[1:2], s[4:7], 0 addr64 offset:22
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GFX7-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:180
+; GFX7-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:176
+; GFX7-NEXT:    v_lshlrev_b32_e32 v5, 16, v16
+; GFX7-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:172
+; GFX7-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:168
+; GFX7-NEXT:    v_lshlrev_b32_e32 v3, 16, v17
+; GFX7-NEXT:    buffer_load_ushort v16, v[1:2], s[4:7], 0 addr64 offset:12
+; GFX7-NEXT:    buffer_load_ushort v17, v[1:2], s[4:7], 0 addr64 offset:20
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
+; GFX7-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:164
+; GFX7-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:160
+; GFX7-NEXT:    v_lshlrev_b32_e32 v5, 16, v18
+; GFX7-NEXT:    buffer_load_ushort v18, v[1:2], s[4:7], 0 addr64 offset:14
+; GFX7-NEXT:    buffer_load_ushort v23, v[1:2], s[4:7], 0 addr64 offset:18
+; GFX7-NEXT:    buffer_load_ushort v24, v[1:2], s[4:7], 0 addr64 offset:16
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GFX7-NEXT:    v_lshlrev_b32_e32 v1, 16, v20
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
+; GFX7-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:156
+; GFX7-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:152
+; GFX7-NEXT:    v_lshlrev_b32_e32 v4, 16, v19
+; GFX7-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:148
+; GFX7-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:144
+; GFX7-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:140
+; GFX7-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:136
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v4
 ; GFX7-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:132
 ; GFX7-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:128
+; GFX7-NEXT:    v_lshlrev_b32_e32 v3, 16, v21
+; GFX7-NEXT:    v_lshlrev_b32_e32 v5, 16, v22
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GFX7-NEXT:    s_waitcnt vmcnt(14)
+; GFX7-NEXT:    v_lshlrev_b32_e32 v11, 16, v11
+; GFX7-NEXT:    v_lshlrev_b32_e32 v9, 16, v9
+; GFX7-NEXT:    v_lshlrev_b32_e32 v7, 16, v7
+; GFX7-NEXT:    v_lshlrev_b32_e32 v6, 16, v8
 ; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v6
-; GFX7-NEXT:    v_lshlrev_b32_e32 v8, 16, v28
 ; GFX7-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:124
 ; GFX7-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:120
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v8
-; GFX7-NEXT:    v_lshlrev_b32_e32 v10, 16, v27
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v7
 ; GFX7-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:116
 ; GFX7-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:112
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v10
-; GFX7-NEXT:    v_lshlrev_b32_e32 v12, 16, v25
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v9
 ; GFX7-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:108
 ; GFX7-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:104
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v12
-; GFX7-NEXT:    v_lshlrev_b32_e32 v14, 16, v24
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v11
+; GFX7-NEXT:    v_lshlrev_b32_e32 v8, 16, v10
+; GFX7-NEXT:    v_lshlrev_b32_e32 v10, 16, v12
+; GFX7-NEXT:    v_lshlrev_b32_e32 v12, 16, v13
+; GFX7-NEXT:    v_lshlrev_b32_e32 v13, 16, v14
+; GFX7-NEXT:    v_lshlrev_b32_e32 v14, 16, v15
 ; GFX7-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:100
 ; GFX7-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:96
 ; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v14
-; GFX7-NEXT:    v_lshlrev_b32_e32 v15, 16, v23
+; GFX7-NEXT:    s_waitcnt vmcnt(14)
+; GFX7-NEXT:    v_lshlrev_b32_e32 v15, 16, v17
 ; GFX7-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:92
 ; GFX7-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:88
 ; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v15
-; GFX7-NEXT:    v_lshlrev_b32_e32 v17, 16, v34
-; GFX7-NEXT:    v_lshlrev_b32_e32 v15, 16, v22
+; GFX7-NEXT:    v_lshlrev_b32_e32 v17, 16, v18
+; GFX7-NEXT:    v_lshlrev_b32_e32 v15, 16, v23
 ; GFX7-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:84
 ; GFX7-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:80
 ; GFX7-NEXT:    v_cvt_f64_f32_e32 v[1:2], v17
-; GFX7-NEXT:    v_lshlrev_b32_e32 v17, 16, v21
+; GFX7-NEXT:    v_lshlrev_b32_e32 v17, 16, v24
+; GFX7-NEXT:    v_lshlrev_b32_e32 v19, 16, v16
 ; GFX7-NEXT:    v_cvt_f64_f32_e32 v[15:16], v15
 ; GFX7-NEXT:    v_cvt_f64_f32_e32 v[17:18], v17
-; GFX7-NEXT:    v_lshlrev_b32_e32 v4, 16, v19
-; GFX7-NEXT:    v_lshlrev_b32_e32 v5, 16, v20
-; GFX7-NEXT:    v_lshlrev_b32_e32 v7, 16, v29
-; GFX7-NEXT:    v_lshlrev_b32_e32 v9, 16, v30
-; GFX7-NEXT:    v_lshlrev_b32_e32 v11, 16, v31
-; GFX7-NEXT:    v_lshlrev_b32_e32 v13, 16, v32
-; GFX7-NEXT:    v_lshlrev_b32_e32 v19, 16, v33
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[3:4], v4
 ; GFX7-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[7:8], v7
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[9:10], v9
-; GFX7-NEXT:    v_cvt_f64_f32_e32 v[11:12], v11
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[7:8], v8
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[9:10], v10
+; GFX7-NEXT:    v_cvt_f64_f32_e32 v[11:12], v12
 ; GFX7-NEXT:    v_cvt_f64_f32_e32 v[13:14], v13
 ; GFX7-NEXT:    buffer_store_dword v16, v0, s[0:3], 0 offen offset:76
 ; GFX7-NEXT:    buffer_store_dword v15, v0, s[0:3], 0 offen offset:72
@@ -8106,6 +8113,7 @@ define <32 x double> @global_extload_v32bf16_to_v32f64(ptr addrspace(1) %ptr) #0
 ; GFX8-NEXT:    buffer_store_dword v40, off, s[0:3], s32 offset:8 ; 4-byte Folded Spill
 ; GFX8-NEXT:    buffer_store_dword v41, off, s[0:3], s32 offset:4 ; 4-byte Folded Spill
 ; GFX8-NEXT:    buffer_store_dword v42, off, s[0:3], s32 ; 4-byte Folded Spill
+; GFX8-NEXT:    flat_load_ushort v37, v[1:2]
 ; GFX8-NEXT:    v_add_u32_e32 v3, vcc, 2, v1
 ; GFX8-NEXT:    v_addc_u32_e32 v4, vcc, 0, v2, vcc
 ; GFX8-NEXT:    v_add_u32_e32 v5, vcc, 4, v1
@@ -8138,27 +8146,27 @@ define <32 x double> @global_extload_v32bf16_to_v32f64(ptr addrspace(1) %ptr) #0
 ; GFX8-NEXT:    v_addc_u32_e32 v32, vcc, 0, v2, vcc
 ; GFX8-NEXT:    v_add_u32_e32 v33, vcc, 60, v1
 ; GFX8-NEXT:    v_addc_u32_e32 v34, vcc, 0, v2, vcc
-; GFX8-NEXT:    v_add_u32_e32 v35, vcc, 58, v1
-; GFX8-NEXT:    v_addc_u32_e32 v36, vcc, 0, v2, vcc
-; GFX8-NEXT:    flat_load_ushort v39, v[1:2]
+; GFX8-NEXT:    flat_load_ushort v38, v[31:32]
+; GFX8-NEXT:    flat_load_ushort v39, v[33:34]
+; GFX8-NEXT:    v_add_u32_e32 v31, vcc, 58, v1
+; GFX8-NEXT:    v_addc_u32_e32 v32, vcc, 0, v2, vcc
+; GFX8-NEXT:    v_add_u32_e32 v33, vcc, 56, v1
+; GFX8-NEXT:    v_addc_u32_e32 v34, vcc, 0, v2, vcc
 ; GFX8-NEXT:    flat_load_ushort v48, v[31:32]
 ; GFX8-NEXT:    flat_load_ushort v49, v[33:34]
-; GFX8-NEXT:    flat_load_ushort v50, v[35:36]
-; GFX8-NEXT:    v_add_u32_e32 v31, vcc, 56, v1
+; GFX8-NEXT:    v_add_u32_e32 v31, vcc, 54, v1
 ; GFX8-NEXT:    v_addc_u32_e32 v32, vcc, 0, v2, vcc
-; GFX8-NEXT:    v_add_u32_e32 v33, vcc, 54, v1
+; GFX8-NEXT:    v_add_u32_e32 v33, vcc, 50, v1
 ; GFX8-NEXT:    v_addc_u32_e32 v34, vcc, 0, v2, vcc
 ; GFX8-NEXT:    v_add_u32_e32 v35, vcc, 52, v1
 ; GFX8-NEXT:    v_addc_u32_e32 v36, vcc, 0, v2, vcc
-; GFX8-NEXT:    v_add_u32_e32 v37, vcc, 50, v1
-; GFX8-NEXT:    v_addc_u32_e32 v38, vcc, 0, v2, vcc
-; GFX8-NEXT:    flat_load_ushort v51, v[31:32]
+; GFX8-NEXT:    flat_load_ushort v50, v[31:32]
+; GFX8-NEXT:    flat_load_ushort v51, v[35:36]
 ; GFX8-NEXT:    flat_load_ushort v52, v[33:34]
-; GFX8-NEXT:    flat_load_ushort v53, v[35:36]
-; GFX8-NEXT:    flat_load_ushort v37, v[37:38]
 ; GFX8-NEXT:    v_add_u32_e32 v31, vcc, 48, v1
 ; GFX8-NEXT:    v_addc_u32_e32 v32, vcc, 0, v2, vcc
-; GFX8-NEXT:    flat_load_ushort v38, v[31:32]
+; GFX8-NEXT:    flat_load_ushort v53, v[31:32]
+; GFX8-NEXT:    flat_load_ushort v19, v[19:20]
 ; GFX8-NEXT:    v_add_u32_e32 v31, vcc, 46, v1
 ; GFX8-NEXT:    v_addc_u32_e32 v32, vcc, 0, v2, vcc
 ; GFX8-NEXT:    v_add_u32_e32 v33, vcc, 44, v1
@@ -8178,100 +8186,101 @@ define <32 x double> @global_extload_v32bf16_to_v32f64(ptr addrspace(1) %ptr) #0
 ; GFX8-NEXT:    v_addc_u32_e32 v32, vcc, 0, v2, vcc
 ; GFX8-NEXT:    v_add_u32_e32 v33, vcc, 34, v1
 ; GFX8-NEXT:    v_addc_u32_e32 v34, vcc, 0, v2, vcc
-; GFX8-NEXT:    flat_load_ushort v31, v[31:32]
-; GFX8-NEXT:    flat_load_ushort v32, v[33:34]
-; GFX8-NEXT:    flat_load_ushort v33, v[3:4]
+; GFX8-NEXT:    flat_load_ushort v41, v[3:4]
+; GFX8-NEXT:    flat_load_ushort v42, v[31:32]
+; GFX8-NEXT:    flat_load_ushort v33, v[33:34]
 ; GFX8-NEXT:    v_add_u32_e32 v3, vcc, 32, v1
 ; GFX8-NEXT:    v_addc_u32_e32 v4, vcc, 0, v2, vcc
+; GFX8-NEXT:    s_waitcnt vmcnt(14)
+; GFX8-NEXT:    v_lshlrev_b32_e32 v31, 16, v37
 ; GFX8-NEXT:    flat_load_ushort v34, v[5:6]
-; GFX8-NEXT:    flat_load_ushort v41, v[3:4]
+; GFX8-NEXT:    flat_load_ushort v37, v[3:4]
 ; GFX8-NEXT:    v_add_u32_e32 v1, vcc, 30, v1
 ; GFX8-NEXT:    v_addc_u32_e32 v2, vcc, 0, v2, vcc
-; GFX8-NEXT:    flat_load_ushort v42, v[1:2]
 ; GFX8-NEXT:    flat_load_ushort v7, v[7:8]
+; GFX8-NEXT:    flat_load_ushort v8, v[1:2]
 ; GFX8-NEXT:    flat_load_ushort v9, v[9:10]
-; GFX8-NEXT:    flat_load_ushort v11, v[11:12]
-; GFX8-NEXT:    flat_load_ushort v13, v[13:14]
-; GFX8-NEXT:    flat_load_ushort v15, v[15:16]
-; GFX8-NEXT:    flat_load_ushort v16, v[17:18]
 ; GFX8-NEXT:    flat_load_ushort v10, v[29:30]
-; GFX8-NEXT:    flat_load_ushort v17, v[19:20]
-; GFX8-NEXT:    flat_load_ushort v18, v[21:22]
-; GFX8-NEXT:    flat_load_ushort v19, v[23:24]
-; GFX8-NEXT:    flat_load_ushort v14, v[25:26]
+; GFX8-NEXT:    flat_load_ushort v11, v[11:12]
 ; GFX8-NEXT:    flat_load_ushort v12, v[27:28]
-; GFX8-NEXT:    s_waitcnt vmcnt(14)
-; GFX8-NEXT:    v_lshlrev_b32_e32 v1, 16, v39
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GFX8-NEXT:    v_lshlrev_b32_e32 v3, 16, v48
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
-; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:4
-; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen
-; GFX8-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:252
-; GFX8-NEXT:    v_lshlrev_b32_e32 v1, 16, v49
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GFX8-NEXT:    v_lshlrev_b32_e32 v4, 16, v50
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[4:5], v4
-; GFX8-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:248
-; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:244
-; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:240
-; GFX8-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:236
-; GFX8-NEXT:    v_lshlrev_b32_e32 v1, 16, v51
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GFX8-NEXT:    v_lshlrev_b32_e32 v3, 16, v52
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[5:6], v3
-; GFX8-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:232
-; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:228
-; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:224
-; GFX8-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:220
-; GFX8-NEXT:    v_lshlrev_b32_e32 v1, 16, v53
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GFX8-NEXT:    v_lshlrev_b32_e32 v3, 16, v37
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
-; GFX8-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:216
-; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:212
-; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:208
-; GFX8-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:204
+; GFX8-NEXT:    flat_load_ushort v13, v[13:14]
+; GFX8-NEXT:    flat_load_ushort v14, v[25:26]
+; GFX8-NEXT:    flat_load_ushort v15, v[15:16]
+; GFX8-NEXT:    flat_load_ushort v16, v[23:24]
+; GFX8-NEXT:    flat_load_ushort v17, v[17:18]
+; GFX8-NEXT:    flat_load_ushort v18, v[21:22]
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[31:32], v31
 ; GFX8-NEXT:    v_lshlrev_b32_e32 v1, 16, v38
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GFX8-NEXT:    v_lshlrev_b32_e32 v4, 16, v54
+; GFX8-NEXT:    v_lshlrev_b32_e32 v3, 16, v39
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GFX8-NEXT:    buffer_store_dword v32, v0, s[0:3], 0 offen offset:4
+; GFX8-NEXT:    buffer_store_dword v31, v0, s[0:3], 0 offen
+; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:252
+; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:248
+; GFX8-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:244
+; GFX8-NEXT:    v_lshlrev_b32_e32 v1, 16, v48
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
+; GFX8-NEXT:    s_waitcnt vmcnt(14)
+; GFX8-NEXT:    v_lshlrev_b32_e32 v4, 16, v49
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[4:5], v4
-; GFX8-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:200
+; GFX8-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:240
+; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:236
+; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:232
+; GFX8-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:228
+; GFX8-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:224
+; GFX8-NEXT:    v_lshlrev_b32_e32 v1, 16, v50
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
+; GFX8-NEXT:    v_lshlrev_b32_e32 v4, 16, v52
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[4:5], v4
+; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:220
+; GFX8-NEXT:    v_lshlrev_b32_e32 v2, 16, v51
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[2:3], v2
+; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:216
+; GFX8-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:212
+; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:208
+; GFX8-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:204
+; GFX8-NEXT:    v_lshlrev_b32_e32 v1, 16, v53
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
+; GFX8-NEXT:    v_lshlrev_b32_e32 v3, 16, v54
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[5:6], v3
+; GFX8-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:200
 ; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:196
 ; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:192
-; GFX8-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:188
+; GFX8-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:188
 ; GFX8-NEXT:    v_lshlrev_b32_e32 v1, 16, v55
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
 ; GFX8-NEXT:    v_lshlrev_b32_e32 v3, 16, v35
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[5:6], v3
-; GFX8-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:184
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GFX8-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:184
 ; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:180
 ; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:176
-; GFX8-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:172
+; GFX8-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:172
 ; GFX8-NEXT:    v_lshlrev_b32_e32 v1, 16, v36
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GFX8-NEXT:    v_lshlrev_b32_e32 v3, 16, v40
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
-; GFX8-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:168
+; GFX8-NEXT:    v_lshlrev_b32_e32 v4, 16, v40
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[4:5], v4
+; GFX8-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:168
 ; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:164
 ; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:160
-; GFX8-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:156
-; GFX8-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:152
-; GFX8-NEXT:    v_lshlrev_b32_e32 v1, 16, v31
+; GFX8-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:156
+; GFX8-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:152
+; GFX8-NEXT:    v_lshlrev_b32_e32 v3, 16, v41
+; GFX8-NEXT:    v_lshlrev_b32_e32 v1, 16, v42
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GFX8-NEXT:    v_lshlrev_b32_e32 v4, 16, v32
+; GFX8-NEXT:    v_lshlrev_b32_e32 v4, 16, v33
 ; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:148
 ; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:144
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v4
-; GFX8-NEXT:    s_waitcnt vmcnt(14)
-; GFX8-NEXT:    v_lshlrev_b32_e32 v6, 16, v41
+; GFX8-NEXT:    v_lshlrev_b32_e32 v6, 16, v37
 ; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:140
 ; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:136
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v6
-; GFX8-NEXT:    v_lshlrev_b32_e32 v8, 16, v42
+; GFX8-NEXT:    v_lshlrev_b32_e32 v8, 16, v8
 ; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:132
 ; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:128
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v8
+; GFX8-NEXT:    s_waitcnt vmcnt(14)
 ; GFX8-NEXT:    v_lshlrev_b32_e32 v10, 16, v10
 ; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:124
 ; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:120
@@ -8285,19 +8294,18 @@ define <32 x double> @global_extload_v32bf16_to_v32f64(ptr addrspace(1) %ptr) #0
 ; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:104
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v14
 ; GFX8-NEXT:    v_lshlrev_b32_e32 v20, 16, v15
-; GFX8-NEXT:    v_lshlrev_b32_e32 v15, 16, v19
+; GFX8-NEXT:    v_lshlrev_b32_e32 v15, 16, v16
 ; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:100
 ; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:96
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v15
-; GFX8-NEXT:    v_lshlrev_b32_e32 v15, 16, v18
 ; GFX8-NEXT:    v_lshlrev_b32_e32 v17, 16, v17
-; GFX8-NEXT:    v_lshlrev_b32_e32 v19, 16, v16
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[15:16], v15
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[17:18], v17
+; GFX8-NEXT:    v_lshlrev_b32_e32 v15, 16, v18
 ; GFX8-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:92
 ; GFX8-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:88
-; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v19
-; GFX8-NEXT:    v_lshlrev_b32_e32 v3, 16, v33
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[1:2], v17
+; GFX8-NEXT:    v_lshlrev_b32_e32 v17, 16, v19
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[15:16], v15
+; GFX8-NEXT:    v_cvt_f64_f32_e32 v[17:18], v17
 ; GFX8-NEXT:    v_lshlrev_b32_e32 v5, 16, v34
 ; GFX8-NEXT:    v_lshlrev_b32_e32 v7, 16, v7
 ; GFX8-NEXT:    v_lshlrev_b32_e32 v9, 16, v9
@@ -8340,161 +8348,172 @@ define <32 x double> @global_extload_v32bf16_to_v32f64(ptr addrspace(1) %ptr) #0
 ; GFX900:       ; %bb.0:
 ; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX900-NEXT:    global_load_ushort v3, v[1:2], off offset:62
-; GFX900-NEXT:    global_load_ushort v4, v[1:2], off offset:60
-; GFX900-NEXT:    global_load_ushort v5, v[1:2], off offset:58
-; GFX900-NEXT:    global_load_ushort v6, v[1:2], off offset:56
-; GFX900-NEXT:    global_load_ushort v7, v[1:2], off offset:54
-; GFX900-NEXT:    global_load_ushort v8, v[1:2], off offset:52
+; GFX900-NEXT:    global_load_ushort v5, v[1:2], off offset:60
+; GFX900-NEXT:    global_load_ushort v7, v[1:2], off offset:58
+; GFX900-NEXT:    global_load_ushort v8, v[1:2], off offset:48
 ; GFX900-NEXT:    global_load_ushort v9, v[1:2], off offset:50
-; GFX900-NEXT:    global_load_ushort v10, v[1:2], off offset:48
-; GFX900-NEXT:    global_load_ushort v11, v[1:2], off offset:46
-; GFX900-NEXT:    global_load_ushort v12, v[1:2], off offset:44
-; GFX900-NEXT:    global_load_ushort v13, v[1:2], off offset:42
-; GFX900-NEXT:    global_load_ushort v14, v[1:2], off offset:40
-; GFX900-NEXT:    global_load_ushort v15, v[1:2], off offset:38
-; GFX900-NEXT:    global_load_ushort v16, v[1:2], off offset:36
-; GFX900-NEXT:    global_load_ushort v17, v[1:2], off offset:34
-; GFX900-NEXT:    global_load_ushort v18, v[1:2], off offset:32
-; GFX900-NEXT:    global_load_ushort v19, v[1:2], off
-; GFX900-NEXT:    global_load_ushort v20, v[1:2], off offset:2
-; GFX900-NEXT:    global_load_ushort v21, v[1:2], off offset:16
-; GFX900-NEXT:    global_load_ushort v22, v[1:2], off offset:18
-; GFX900-NEXT:    global_load_ushort v23, v[1:2], off offset:20
-; GFX900-NEXT:    global_load_ushort v24, v[1:2], off offset:22
-; GFX900-NEXT:    global_load_ushort v25, v[1:2], off offset:24
-; GFX900-NEXT:    global_load_ushort v26, v[1:2], off offset:30
-; GFX900-NEXT:    global_load_ushort v27, v[1:2], off offset:26
-; GFX900-NEXT:    global_load_ushort v28, v[1:2], off offset:28
-; GFX900-NEXT:    global_load_ushort v29, v[1:2], off offset:4
-; GFX900-NEXT:    global_load_ushort v30, v[1:2], off offset:6
-; GFX900-NEXT:    global_load_ushort v31, v[1:2], off offset:8
-; GFX900-NEXT:    global_load_ushort v32, v[1:2], off offset:10
-; GFX900-NEXT:    global_load_ushort v33, v[1:2], off offset:12
-; GFX900-NEXT:    global_load_ushort v34, v[1:2], off offset:14
-; GFX900-NEXT:    s_waitcnt vmcnt(31)
-; GFX900-NEXT:    v_lshlrev_b32_e32 v1, 16, v3
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GFX900-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:252
-; GFX900-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:248
-; GFX900-NEXT:    s_waitcnt vmcnt(32)
-; GFX900-NEXT:    v_lshlrev_b32_e32 v1, 16, v4
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GFX900-NEXT:    s_waitcnt vmcnt(30)
-; GFX900-NEXT:    v_lshlrev_b32_e32 v3, 16, v6
-; GFX900-NEXT:    s_waitcnt vmcnt(29)
-; GFX900-NEXT:    v_lshlrev_b32_e32 v4, 16, v7
-; GFX900-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:244
-; GFX900-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:240
-; GFX900-NEXT:    v_lshlrev_b32_e32 v1, 16, v5
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GFX900-NEXT:    s_waitcnt vmcnt(30)
-; GFX900-NEXT:    v_lshlrev_b32_e32 v5, 16, v8
-; GFX900-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:236
-; GFX900-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:232
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[1:2], v3
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[3:4], v4
-; GFX900-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:228
-; GFX900-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:224
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[1:2], v5
-; GFX900-NEXT:    s_waitcnt vmcnt(33)
-; GFX900-NEXT:    v_lshlrev_b32_e32 v6, 16, v9
-; GFX900-NEXT:    s_waitcnt vmcnt(32)
-; GFX900-NEXT:    v_lshlrev_b32_e32 v7, 16, v10
-; GFX900-NEXT:    s_waitcnt vmcnt(31)
+; GFX900-NEXT:    global_load_ushort v10, v[1:2], off offset:56
+; GFX900-NEXT:    global_load_ushort v11, v[1:2], off offset:52
+; GFX900-NEXT:    global_load_ushort v12, v[1:2], off offset:54
+; GFX900-NEXT:    global_load_ushort v13, v[1:2], off offset:46
+; GFX900-NEXT:    global_load_ushort v14, v[1:2], off offset:44
+; GFX900-NEXT:    global_load_ushort v15, v[1:2], off offset:42
+; GFX900-NEXT:    global_load_ushort v16, v[1:2], off offset:40
+; GFX900-NEXT:    global_load_ushort v17, v[1:2], off offset:38
+; GFX900-NEXT:    global_load_ushort v18, v[1:2], off offset:36
+; GFX900-NEXT:    global_load_ushort v19, v[1:2], off offset:32
+; GFX900-NEXT:    global_load_ushort v20, v[1:2], off offset:34
+; GFX900-NEXT:    global_load_ushort v21, v[1:2], off
+; GFX900-NEXT:    global_load_ushort v22, v[1:2], off offset:2
+; GFX900-NEXT:    s_waitcnt vmcnt(17)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v3, 16, v3
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GFX900-NEXT:    s_waitcnt vmcnt(16)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v5, 16, v5
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
+; GFX900-NEXT:    s_waitcnt vmcnt(14)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v23, 16, v8
+; GFX900-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:252
+; GFX900-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:248
+; GFX900-NEXT:    v_lshlrev_b32_e32 v3, 16, v7
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GFX900-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:244
+; GFX900-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:240
+; GFX900-NEXT:    s_waitcnt vmcnt(16)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v5, 16, v10
+; GFX900-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:236
+; GFX900-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:232
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[3:4], v5
+; GFX900-NEXT:    v_lshlrev_b32_e32 v7, 16, v9
+; GFX900-NEXT:    s_waitcnt vmcnt(17)
 ; GFX900-NEXT:    v_lshlrev_b32_e32 v8, 16, v11
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[5:6], v6
-; GFX900-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:220
-; GFX900-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:216
+; GFX900-NEXT:    s_waitcnt vmcnt(16)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v5, 16, v12
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
+; GFX900-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:228
+; GFX900-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:224
 ; GFX900-NEXT:    v_cvt_f64_f32_e32 v[3:4], v7
 ; GFX900-NEXT:    v_cvt_f64_f32_e32 v[7:8], v8
-; GFX900-NEXT:    s_waitcnt vmcnt(32)
-; GFX900-NEXT:    v_lshlrev_b32_e32 v9, 16, v12
-; GFX900-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:212
-; GFX900-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:208
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[1:2], v9
-; GFX900-NEXT:    s_waitcnt vmcnt(33)
-; GFX900-NEXT:    v_lshlrev_b32_e32 v10, 16, v13
-; GFX900-NEXT:    s_waitcnt vmcnt(32)
-; GFX900-NEXT:    v_lshlrev_b32_e32 v11, 16, v14
-; GFX900-NEXT:    s_waitcnt vmcnt(31)
-; GFX900-NEXT:    v_lshlrev_b32_e32 v12, 16, v15
-; GFX900-NEXT:    s_waitcnt vmcnt(30)
-; GFX900-NEXT:    v_lshlrev_b32_e32 v13, 16, v16
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[9:10], v10
-; GFX900-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:204
-; GFX900-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:200
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[5:6], v11
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[11:12], v12
-; GFX900-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:196
-; GFX900-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:192
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[3:4], v13
-; GFX900-NEXT:    buffer_store_dword v8, v0, s[0:3], 0 offen offset:188
-; GFX900-NEXT:    buffer_store_dword v7, v0, s[0:3], 0 offen offset:184
-; GFX900-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:180
-; GFX900-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:176
-; GFX900-NEXT:    buffer_store_dword v10, v0, s[0:3], 0 offen offset:172
-; GFX900-NEXT:    buffer_store_dword v9, v0, s[0:3], 0 offen offset:168
+; GFX900-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:220
+; GFX900-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:216
+; GFX900-NEXT:    buffer_store_dword v8, v0, s[0:3], 0 offen offset:212
+; GFX900-NEXT:    buffer_store_dword v7, v0, s[0:3], 0 offen offset:208
+; GFX900-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:204
+; GFX900-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:200
+; GFX900-NEXT:    global_load_ushort v11, v[1:2], off offset:24
+; GFX900-NEXT:    global_load_ushort v9, v[1:2], off offset:26
+; GFX900-NEXT:    s_nop 0
+; GFX900-NEXT:    global_load_ushort v7, v[1:2], off offset:28
+; GFX900-NEXT:    global_load_ushort v8, v[1:2], off offset:30
+; GFX900-NEXT:    s_waitcnt vmcnt(27)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v3, 16, v13
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[5:6], v23
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GFX900-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:196
+; GFX900-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:192
+; GFX900-NEXT:    s_waitcnt vmcnt(28)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v5, 16, v14
+; GFX900-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:188
+; GFX900-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:184
+; GFX900-NEXT:    s_waitcnt vmcnt(29)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v3, 16, v15
+; GFX900-NEXT:    global_load_ushort v10, v[1:2], off offset:4
+; GFX900-NEXT:    global_load_ushort v12, v[1:2], off offset:6
+; GFX900-NEXT:    global_load_ushort v13, v[1:2], off offset:8
+; GFX900-NEXT:    global_load_ushort v14, v[1:2], off offset:10
+; GFX900-NEXT:    global_load_ushort v15, v[1:2], off offset:22
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GFX900-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:180
+; GFX900-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:176
+; GFX900-NEXT:    s_waitcnt vmcnt(35)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v5, 16, v16
+; GFX900-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:172
+; GFX900-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:168
+; GFX900-NEXT:    s_waitcnt vmcnt(36)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v3, 16, v17
+; GFX900-NEXT:    global_load_ushort v16, v[1:2], off offset:12
+; GFX900-NEXT:    global_load_ushort v17, v[1:2], off offset:20
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
 ; GFX900-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:164
 ; GFX900-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:160
-; GFX900-NEXT:    buffer_store_dword v12, v0, s[0:3], 0 offen offset:156
-; GFX900-NEXT:    buffer_store_dword v11, v0, s[0:3], 0 offen offset:152
-; GFX900-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:148
-; GFX900-NEXT:    s_waitcnt vmcnt(44)
-; GFX900-NEXT:    v_lshlrev_b32_e32 v1, 16, v17
+; GFX900-NEXT:    s_waitcnt vmcnt(39)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v5, 16, v18
+; GFX900-NEXT:    global_load_ushort v18, v[1:2], off offset:14
+; GFX900-NEXT:    global_load_ushort v23, v[1:2], off offset:18
+; GFX900-NEXT:    global_load_ushort v24, v[1:2], off offset:16
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GFX900-NEXT:    s_waitcnt vmcnt(40)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v1, 16, v20
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
 ; GFX900-NEXT:    v_cvt_f64_f32_e32 v[1:2], v1
-; GFX900-NEXT:    s_waitcnt vmcnt(43)
-; GFX900-NEXT:    v_lshlrev_b32_e32 v4, 16, v18
-; GFX900-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:144
+; GFX900-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:156
+; GFX900-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:152
+; GFX900-NEXT:    v_lshlrev_b32_e32 v4, 16, v19
+; GFX900-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:148
+; GFX900-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:144
 ; GFX900-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:140
 ; GFX900-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:136
 ; GFX900-NEXT:    v_cvt_f64_f32_e32 v[1:2], v4
-; GFX900-NEXT:    s_waitcnt vmcnt(38)
-; GFX900-NEXT:    v_lshlrev_b32_e32 v6, 16, v26
 ; GFX900-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:132
 ; GFX900-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:128
+; GFX900-NEXT:    s_waitcnt vmcnt(47)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v3, 16, v21
+; GFX900-NEXT:    s_waitcnt vmcnt(46)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v5, 16, v22
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
+; GFX900-NEXT:    s_waitcnt vmcnt(31)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v11, 16, v11
+; GFX900-NEXT:    s_waitcnt vmcnt(30)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v9, 16, v9
+; GFX900-NEXT:    s_waitcnt vmcnt(29)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v7, 16, v7
+; GFX900-NEXT:    s_waitcnt vmcnt(28)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v6, 16, v8
 ; GFX900-NEXT:    v_cvt_f64_f32_e32 v[1:2], v6
-; GFX900-NEXT:    s_waitcnt vmcnt(38)
-; GFX900-NEXT:    v_lshlrev_b32_e32 v8, 16, v28
 ; GFX900-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:124
 ; GFX900-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:120
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[1:2], v8
-; GFX900-NEXT:    v_lshlrev_b32_e32 v10, 16, v27
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[1:2], v7
 ; GFX900-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:116
 ; GFX900-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:112
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[1:2], v10
-; GFX900-NEXT:    v_lshlrev_b32_e32 v12, 16, v25
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[1:2], v9
 ; GFX900-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:108
 ; GFX900-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:104
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[1:2], v12
-; GFX900-NEXT:    v_lshlrev_b32_e32 v14, 16, v24
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[1:2], v11
+; GFX900-NEXT:    s_waitcnt vmcnt(29)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v8, 16, v10
+; GFX900-NEXT:    s_waitcnt vmcnt(28)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v10, 16, v12
+; GFX900-NEXT:    s_waitcnt vmcnt(27)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v12, 16, v13
+; GFX900-NEXT:    s_waitcnt vmcnt(26)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v13, 16, v14
+; GFX900-NEXT:    s_waitcnt vmcnt(25)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v14, 16, v15
 ; GFX900-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:100
 ; GFX900-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:96
 ; GFX900-NEXT:    v_cvt_f64_f32_e32 v[1:2], v14
-; GFX900-NEXT:    v_lshlrev_b32_e32 v15, 16, v23
+; GFX900-NEXT:    s_waitcnt vmcnt(21)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v15, 16, v17
 ; GFX900-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:92
 ; GFX900-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:88
 ; GFX900-NEXT:    v_cvt_f64_f32_e32 v[1:2], v15
-; GFX900-NEXT:    s_waitcnt vmcnt(42)
-; GFX900-NEXT:    v_lshlrev_b32_e32 v17, 16, v34
-; GFX900-NEXT:    v_lshlrev_b32_e32 v15, 16, v22
+; GFX900-NEXT:    s_waitcnt vmcnt(20)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v17, 16, v18
+; GFX900-NEXT:    s_waitcnt vmcnt(19)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v15, 16, v23
 ; GFX900-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:84
 ; GFX900-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:80
 ; GFX900-NEXT:    v_cvt_f64_f32_e32 v[1:2], v17
-; GFX900-NEXT:    v_lshlrev_b32_e32 v17, 16, v21
+; GFX900-NEXT:    s_waitcnt vmcnt(20)
+; GFX900-NEXT:    v_lshlrev_b32_e32 v17, 16, v24
+; GFX900-NEXT:    v_lshlrev_b32_e32 v19, 16, v16
 ; GFX900-NEXT:    v_cvt_f64_f32_e32 v[15:16], v15
 ; GFX900-NEXT:    v_cvt_f64_f32_e32 v[17:18], v17
-; GFX900-NEXT:    v_lshlrev_b32_e32 v3, 16, v19
-; GFX900-NEXT:    v_lshlrev_b32_e32 v5, 16, v20
-; GFX900-NEXT:    v_lshlrev_b32_e32 v7, 16, v29
-; GFX900-NEXT:    v_lshlrev_b32_e32 v9, 16, v30
-; GFX900-NEXT:    v_lshlrev_b32_e32 v11, 16, v31
-; GFX900-NEXT:    v_lshlrev_b32_e32 v13, 16, v32
-; GFX900-NEXT:    v_lshlrev_b32_e32 v19, 16, v33
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
 ; GFX900-NEXT:    v_cvt_f64_f32_e32 v[5:6], v5
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[7:8], v7
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[9:10], v9
-; GFX900-NEXT:    v_cvt_f64_f32_e32 v[11:12], v11
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[7:8], v8
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[9:10], v10
+; GFX900-NEXT:    v_cvt_f64_f32_e32 v[11:12], v12
 ; GFX900-NEXT:    v_cvt_f64_f32_e32 v[13:14], v13
 ; GFX900-NEXT:    buffer_store_dword v16, v0, s[0:3], 0 offen offset:76
 ; GFX900-NEXT:    buffer_store_dword v15, v0, s[0:3], 0 offen offset:72
