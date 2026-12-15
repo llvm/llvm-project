@@ -945,4 +945,37 @@ define void @contiguous_shuffle_select_v8i32(ptr %a, ptr %b, ptr %p) vscale_rang
   ret void
 }
 
+define void @contiguous_shuffle_select_v8i32_op_swapped(ptr %a, ptr %b, ptr %p) vscale_range(2,0) #0 {
+; CHECK-LABEL: contiguous_shuffle_select_v8i32_op_swapped:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ptrue p0.s, vl8
+; CHECK-NEXT:    ptrue p1.s, vl4
+; CHECK-NEXT:    ld1w { z0.s }, p0/z, [x0]
+; CHECK-NEXT:    ld1w { z1.s }, p0/z, [x1]
+; CHECK-NEXT:    mov z0.s, p1/m, z1.s
+; CHECK-NEXT:    st1w { z0.s }, p0, [x2]
+; CHECK-NEXT:    ret
+  %op1 = load <8 x i32>, ptr %a
+  %op2 = load <8 x i32>, ptr %b
+  %ret = shufflevector <8 x i32> %op1, <8 x i32> %op2, <8 x i32> <i32 8, i32 9, i32 10, i32 11, i32 4, i32 5, i32 6, i32 7>
+  store <8 x i32> %ret, ptr %p
+  ret void
+}
+
+define void @contiguous_shuffle_select_v4i32_streaming(ptr %a, ptr %b, ptr %p) vscale_range(2,0) "aarch64_pstate_sm_compatible" #0 {
+; CHECK-LABEL: contiguous_shuffle_select_v4i32_streaming:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ldr q0, [x1]
+; CHECK-NEXT:    ldr q1, [x0]
+; CHECK-NEXT:    mov z0.d, z0.d[1]
+; CHECK-NEXT:    zip1 z0.d, z1.d, z0.d
+; CHECK-NEXT:    str q0, [x2]
+; CHECK-NEXT:    ret
+  %op1 = load <4 x i32>, ptr %a
+  %op2 = load <4 x i32>, ptr %b
+  %ret = shufflevector <4 x i32> %op1, <4 x i32> %op2, <4 x i32> <i32 0, i32 1, i32 6, i32 7>
+  store <4 x i32> %ret, ptr %p
+  ret void
+}
+
 attributes #0 = { "target-features"="+sve" }
