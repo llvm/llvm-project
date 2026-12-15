@@ -9,6 +9,8 @@
 #include "mlir/IR/PatternMatch.h"
 #include "gtest/gtest.h"
 
+#include "llvm/Support/raw_ostream.h"
+
 #include <string>
 #include <vector>
 
@@ -98,3 +100,84 @@ TEST(AnOpRewritePatternTest, PatternFuncAttributes) {
             test::OpB::getOperationName());
 }
 } // end anonymous namespace
+
+#if MLIR_ENABLE_PDL_IN_PATTERNMATCH
+namespace {
+class TestPDLResultList : public PDLResultList {
+public:
+  TestPDLResultList() : PDLResultList(/*maxNumResults=*/4) {}
+  ArrayRef<PDLValue> getResults() const { return results; }
+};
+
+TEST(PDLValueTest, BlockAndRegion) {
+  Region region;
+  Block &block = region.emplaceBlock();
+
+  PDLValue blockVal(&block);
+  EXPECT_TRUE(static_cast<bool>(blockVal));
+  EXPECT_EQ(blockVal.getKind(), PDLValue::Kind::Block);
+  EXPECT_TRUE(blockVal.isa<Block *>());
+  EXPECT_FALSE(blockVal.isa<Region *>());
+  EXPECT_EQ(blockVal.cast<Block *>(), &block);
+  EXPECT_EQ(blockVal.dyn_cast<Block *>(), &block);
+  EXPECT_EQ(blockVal.dyn_cast<Region *>(), nullptr);
+
+  PDLValue regionVal(&region);
+  EXPECT_TRUE(static_cast<bool>(regionVal));
+  EXPECT_EQ(regionVal.getKind(), PDLValue::Kind::Region);
+  EXPECT_TRUE(regionVal.isa<Region *>());
+  EXPECT_FALSE(regionVal.isa<Block *>());
+  EXPECT_EQ(regionVal.cast<Region *>(), &region);
+  EXPECT_EQ(regionVal.dyn_cast<Region *>(), &region);
+  EXPECT_EQ(regionVal.dyn_cast<Block *>(), nullptr);
+
+  // Check printing of kinds and values.
+  std::string out;
+  llvm::raw_string_ostream os(out);
+  PDLValue::print(os, PDLValue::Kind::Block);
+  EXPECT_EQ(out, "Block");
+  out.clear();
+  PDLValue::print(os, PDLValue::Kind::Region);
+  EXPECT_EQ(out, "Region");
+  out.clear();
+  blockVal.print(os);
+  EXPECT_FALSE(out.empty());
+  out.clear();
+  regionVal.print(os);
+  EXPECT_FALSE(out.empty());
+
+  // Check PDLResultList::push_back.
+  TestPDLResultList resultList;
+  resultList.push_back(&block);
+  resultList.push_back(&region);
+  ASSERT_EQ(resultList.getResults().size(), 2u);
+  EXPECT_EQ(resultList.getResults()[0].dyn_cast<Block *>(), &block);
+  EXPECT_EQ(resultList.getResults()[1].dyn_cast<Region *>(), &region);
+
+  // Check ProcessPDLValue for Block * and Region *.
+  using detail::pdl_function_builder::ProcessPDLValue;
+  MLIRContext context;
+  PatternRewriter rewriter(&context);
+  auto errorFn = [](const Twine &) -> LogicalResult { return failure(); };
+  EXPECT_TRUE(succeeded(
+      ProcessPDLValue<Block *>::verifyAsArg(errorFn, blockVal, /*argIdx=*/0)));
+  EXPECT_TRUE(failed(ProcessPDLValue<Block *>::verifyAsArg(errorFn, PDLValue(),
+                                                           /*argIdx=*/0)));
+  EXPECT_EQ(ProcessPDLValue<Block *>::processAsArg(blockVal), &block);
+
+  EXPECT_TRUE(succeeded(ProcessPDLValue<Region *>::verifyAsArg(
+      errorFn, regionVal, /*argIdx=*/0)));
+  EXPECT_TRUE(failed(ProcessPDLValue<Region *>::verifyAsArg(errorFn, PDLValue(),
+                                                            /*argIdx=*/0)));
+  EXPECT_EQ(ProcessPDLValue<Region *>::processAsArg(regionVal), &region);
+
+  TestPDLResultList processedResults;
+  ProcessPDLValue<Block *>::processAsResult(rewriter, processedResults, &block);
+  ProcessPDLValue<Region *>::processAsResult(rewriter, processedResults,
+                                             &region);
+  ASSERT_EQ(processedResults.getResults().size(), 2u);
+  EXPECT_EQ(processedResults.getResults()[0].dyn_cast<Block *>(), &block);
+  EXPECT_EQ(processedResults.getResults()[1].dyn_cast<Region *>(), &region);
+}
+} // end anonymous namespace
+#endif // MLIR_ENABLE_PDL_IN_PATTERNMATCH

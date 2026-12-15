@@ -70,11 +70,9 @@ CompilerType ValueObjectRegisterSet::GetCompilerTypeImpl() {
   return CompilerType();
 }
 
-ConstString ValueObjectRegisterSet::GetTypeName() { return ConstString(); }
+std::string ValueObjectRegisterSet::GetTypeName() { return {}; }
 
-ConstString ValueObjectRegisterSet::GetQualifiedTypeName() {
-  return ConstString();
-}
+std::string ValueObjectRegisterSet::GetQualifiedTypeName() { return {}; }
 
 llvm::Expected<uint32_t>
 ValueObjectRegisterSet::CalculateNumChildren(uint32_t max) {
@@ -266,8 +264,8 @@ CompilerType ValueObjectRegister::GetCompilerTypeImpl() {
   return m_compiler_type;
 }
 
-ConstString ValueObjectRegister::GetTypeName() {
-  if (m_type_name.IsEmpty())
+std::string ValueObjectRegister::GetTypeName() {
+  if (m_type_name.empty())
     m_type_name = GetCompilerType().GetTypeName();
   return m_type_name;
 }

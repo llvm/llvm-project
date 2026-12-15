@@ -1,30 +1,30 @@
 ; RUN: llc -O0 -mtriple=spirv-unknown-vulkan-compute %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan-compute %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-DAG: %[[FLOAT:[0-9]+]] = OpTypeFloat 32
-; CHECK-DAG: %[[VEC4:[0-9]+]] = OpTypeVector %[[FLOAT]] 4
-; CHECK-DAG: %[[PTR_VEC4:[0-9]+]] = OpTypePointer Uniform %[[VEC4]]
-; CHECK-DAG: %[[INT:[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: %[[PTR_INT:[0-9]+]] = OpTypePointer Uniform %[[INT]]
-; CHECK-DAG: %[[CONST_4:[0-9]+]] = OpConstant %[[INT]] 4{{$}}
+; CHECK-DAG: %[[#FLOAT:]] = OpTypeFloat 32
+; CHECK-DAG: %[[#VEC4:]] = OpTypeVector %[[#FLOAT]] 4
+; CHECK-DAG: %[[#PTR_VEC4:]] = OpTypePointer Uniform %[[#VEC4]]
+; CHECK-DAG: %[[#INT:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PTR_INT:]] = OpTypePointer Uniform %[[#INT]]
+; CHECK-DAG: %[[#CONST_4:]] = OpConstant %[[#INT]] 4{{$}}
 
-; CHECK-DAG: %[[ARRAY:[0-9]+]] = OpTypeArray %[[VEC4]] %[[CONST_4]]
-; CHECK-DAG: %[[PTR_ARRAY:[0-9]+]] = OpTypePointer Uniform %[[ARRAY]]
+; CHECK-DAG: %[[#ARRAY:]] = OpTypeArray %[[#VEC4]] %[[#CONST_4]]
+; CHECK-DAG: %[[#PTR_ARRAY:]] = OpTypePointer Uniform %[[#ARRAY]]
 
-; CHECK-DAG: %[[STRUCT_INNER:[0-9]+]] = OpTypeStruct %[[ARRAY]] %[[INT]]
-; CHECK-DAG: %[[STRUCT_CBUFFER:[0-9]+]] = OpTypeStruct %[[STRUCT_INNER]]
-; CHECK-DAG: %[[PTR_CBUFFER:[0-9]+]] = OpTypePointer Uniform %[[STRUCT_CBUFFER]]
+; CHECK-DAG: %[[#STRUCT_INNER:]] = OpTypeStruct %[[#ARRAY]] %[[#INT]]
+; CHECK-DAG: %[[#STRUCT_CBUFFER:]] = OpTypeStruct %[[#STRUCT_INNER]]
+; CHECK-DAG: %[[#PTR_CBUFFER:]] = OpTypePointer Uniform %[[#STRUCT_CBUFFER]]
 
-; CHECK-DAG: OpDecorate %[[ARRAY]] ArrayStride 16
-; CHECK-DAG: OpMemberDecorate %[[STRUCT_INNER]] 0 Offset 0
-; CHECK-DAG: OpMemberDecorate %[[STRUCT_INNER]] 1 Offset 64
-; CHECK-DAG: OpMemberDecorate %[[STRUCT_CBUFFER]] 0 Offset 0
-; CHECK-DAG: OpDecorate %[[STRUCT_CBUFFER]] Block
+; CHECK-DAG: OpDecorate %[[#ARRAY]] ArrayStride 16
+; CHECK-DAG: OpMemberDecorate %[[#STRUCT_INNER]] 0 Offset 0
+; CHECK-DAG: OpMemberDecorate %[[#STRUCT_INNER]] 1 Offset 64
+; CHECK-DAG: OpMemberDecorate %[[#STRUCT_CBUFFER]] 0 Offset 0
+; CHECK-DAG: OpDecorate %[[#STRUCT_CBUFFER]] Block
 
-; CHECK-DAG: %[[ZERO:[0-9]+]] = OpConstant %[[INT]] 0{{$}}
-; CHECK-DAG: %[[ONE:[0-9]+]] = OpConstant %[[INT]] 1{{$}}
+; CHECK-DAG: %[[#ZERO:]] = OpConstant %[[#INT]] 0{{$}}
+; CHECK-DAG: %[[#ONE:]] = OpConstant %[[#INT]] 1{{$}}
 
-; CHECK: %[[CBUFFER:[0-9]+]] = OpVariable %[[PTR_CBUFFER]] Uniform
+; CHECK: %[[#CBUFFER:]] = OpVariable %[[#PTR_CBUFFER]] Uniform
 
 %__cblayout_MyCBuffer = type <{ [4 x <4 x float>], i32 }>
 
@@ -39,26 +39,26 @@ declare target("spirv.VulkanBuffer", %__cblayout_MyCBuffer, 2, 0) @llvm.spv.reso
 define void @main() #1 {
 entry:
 ; Get pointers to the two elements of the cbuffer
-; CHECK: %[[COPY:[0-9]+]] = OpCopyObject %[[PTR_CBUFFER]] %[[CBUFFER]]
-; CHECK: %[[PTR_ARRAY_ACCESS:[0-9]+]] = OpAccessChain %[[PTR_ARRAY]] %[[COPY]] %[[ZERO]] %[[ZERO]]
-; CHECK: %[[PTR_INT_ACCESS:[0-9]+]] = OpAccessChain %[[PTR_INT]] %[[COPY]] %[[ZERO]] %[[ONE]]
+; CHECK: %[[#COPY:]] = OpCopyObject %[[#PTR_CBUFFER]] %[[#CBUFFER]]
+; CHECK: %[[#PTR_ARRAY_ACCESS:]] = OpAccessChain %[[#PTR_ARRAY]] %[[#COPY]] %[[#ZERO]] %[[#ZERO]]
+; CHECK: %[[#PTR_INT_ACCESS:]] = OpAccessChain %[[#PTR_INT]] %[[#COPY]] %[[#ZERO]] %[[#ONE]]
   %MyCBuffer.cb_h.i.i = tail call target("spirv.VulkanBuffer", %__cblayout_MyCBuffer, 2, 0) @llvm.spv.resource.handlefrombinding.tspirv.VulkanBuffer_s___cblayout_MyCBuffers_2_0t(i32 0, i32 0, i32 1, i32 0, ptr nonnull @MyCBuffer.str)
   store target("spirv.VulkanBuffer", %__cblayout_MyCBuffer, 2, 0) %MyCBuffer.cb_h.i.i, ptr @MyCBuffer.cb, align 8
 
   %0 = tail call target("spirv.VulkanBuffer", [0 x <4 x float>], 12, 1) @llvm.spv.resource.handlefrombinding.tspirv.VulkanBuffer_a0v4f32_12_1t(i32 0, i32 0, i32 1, i32 0, ptr nonnull @.str)
 
-; CHECK: %[[VAL_INT:[0-9]+]] = OpLoad %[[INT]] %[[PTR_INT_ACCESS]]
+; CHECK: %[[#VAL_INT:]] = OpLoad %[[#INT]] %[[#PTR_INT_ACCESS]]
   %1 = load i32, ptr addrspace(12) @index, align 4
 
   %idxprom.i = sext i32 %1 to i64
 
-; CHECK: %[[PTR_ELEM:[0-9]+]] = OpInBoundsAccessChain %[[PTR_VEC4]] %[[PTR_ARRAY_ACCESS]] %[[VAL_INT]]
+; CHECK: %[[#PTR_ELEM:]] = OpInBoundsAccessChain %[[#PTR_VEC4]] %[[#PTR_ARRAY_ACCESS]] %[[#VAL_INT]]
   %arrayidx.i = getelementptr inbounds <4 x float>, ptr addrspace(12) @colors, i64 %idxprom.i
 
-; CHECK: %[[VAL_ELEM:[0-9]+]] = OpLoad %[[VEC4]] %[[PTR_ELEM]]
+; CHECK: %[[#VAL_ELEM:]] = OpLoad %[[#VEC4]] %[[#PTR_ELEM]]
   %2 = load <4 x float>, ptr addrspace(12) %arrayidx.i, align 16
 
-; CHECK: OpStore {{%[0-9]+}} %[[VAL_ELEM]]
+; CHECK: OpStore %[[#]] %[[#VAL_ELEM]]
   %3 = tail call noundef align 16 dereferenceable(16) ptr addrspace(11) @llvm.spv.resource.getpointer.p11.tspirv.VulkanBuffer_a0v4f32_12_1t(target("spirv.VulkanBuffer", [0 x <4 x float>], 12, 1) %0, i32 0)
   store <4 x float> %2, ptr addrspace(11) %3, align 16
   ret void
