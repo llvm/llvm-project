@@ -516,3 +516,14 @@ bb2:
   %z = call i32 @llvm.abs.i32(i32 %x, i1 true)
   ret i32 %z
 }
+
+; The range attribute on the is_int_min_poison flag only admits the old value
+; (false), so it must be dropped when the flag is set to true.
+define i32 @abs_flag_with_range_attr(i32 range(i32 -5, 5) %x) {
+; CHECK-LABEL: @abs_flag_with_range_attr(
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.abs.i32(i32 [[X:%.*]], i1 true)
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %r = call i32 @llvm.abs.i32(i32 %x, i1 range(i1 0, 1) false)
+  ret i32 %r
+}

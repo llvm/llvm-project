@@ -631,6 +631,9 @@ bool CVPImpl::processAbsIntrinsic(IntrinsicInst *II) {
   if (!IsIntMinPoison && !Range.contains(IntMin)) {
     ++NumNSW;
     ++NumSubNSW;
+    // Drop a range attribute on the flag: it describes the old value (false)
+    // and may not admit the new one, which would make the IR invalid.
+    II->removeParamAttr(1, Attribute::Range);
     II->setArgOperand(1, ConstantInt::getTrue(II->getContext()));
     return true;
   }
