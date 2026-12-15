@@ -23,8 +23,7 @@
 #include <cstddef>
 #include <iostream>
 
-// Longest input is "0xff.0xff.0xff.0xff" plus the terminating null byte.
-static constexpr size_t MAX_INPUT_SIZE = 20;
+static constexpr size_t MAX_INPUT_SIZE = sizeof("0xff.0xff.0xff.0xff");
 
 // Writes `part` in `base` with the prefix which selects that base, and returns
 // the position after the last character written.
