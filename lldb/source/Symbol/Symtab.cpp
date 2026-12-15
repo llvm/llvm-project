@@ -72,12 +72,11 @@ uint32_t Symtab::AddSymbol(const Symbol &symbol) {
   // Clients should grab the mutex from this symbol table and lock it manually
   // when calling this function to avoid performance issues.
   uint32_t symbol_idx = m_symbols.size();
-  auto &name_to_index = GetNameToSymbolIndexMap(lldb::eFunctionNameTypeNone);
-  name_to_index.Clear();
+  if (m_name_indexes_computed)
+    ClearNameIndexes();
   m_file_addr_to_index.Clear();
   m_symbols.push_back(symbol);
   m_file_addr_to_index_computed = false;
-  m_name_indexes_computed = false;
   if (symbol.GetType() == eSymbolTypeSourceFile)
     m_has_source_files = true;
   return symbol_idx;
@@ -140,6 +139,19 @@ bool Symtab::EntryPointHasNonSyntheticSymbol() const {
 void Symtab::SectionFileAddressesChanged() {
   m_file_addr_to_index.Clear();
   m_file_addr_to_index_computed = false;
+}
+
+void Symtab::SetSymbolFileAddedSymbols() {
+  std::lock_guard<std::recursive_mutex> guard(m_mutex);
+  SetStateFlags(lldb::eSymtabStateSymbolFileAddedSymbols);
+  if (m_name_indexes_computed)
+    ClearNameIndexes();
+}
+
+void Symtab::ClearNameIndexes() {
+  for (auto &pair : m_name_to_symbol_indices)
+    pair.second.Clear();
+  m_name_indexes_computed = false;
 }
 
 void Symtab::Dump(Stream *s, Target *target, SortOrder sort_order,
