@@ -6,29 +6,18 @@ define void @countdown(i64 %n, ptr %a, ptr %b, ptr %c, ptr %d, ptr %e, ptr %f) {
 ; CHECK-LABEL: countdown:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    cmp x0, #2
-; CHECK-NEXT:    b.lo .LBB0_3
-; CHECK-NEXT:  // %bb.1: // %loop.preheader
-; CHECK-NEXT:    lsl x14, x0, #3
-; CHECK-NEXT:    mov x8, xzr
-; CHECK-NEXT:    neg x15, x0
-; CHECK-NEXT:    add x9, x6, x14
-; CHECK-NEXT:    add x10, x5, x14
-; CHECK-NEXT:    add x11, x4, x14
-; CHECK-NEXT:    add x12, x3, x14
-; CHECK-NEXT:    add x13, x2, x14
-; CHECK-NEXT:    add x14, x1, x14
-; CHECK-NEXT:  .LBB0_2: // %loop
+; CHECK-NEXT:    b.lo .LBB0_2
+; CHECK-NEXT:  .LBB0_1: // %loop
 ; CHECK-NEXT:    // =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    str xzr, [x14, x8, lsl #3]
-; CHECK-NEXT:    str xzr, [x13, x8, lsl #3]
-; CHECK-NEXT:    str xzr, [x12, x8, lsl #3]
-; CHECK-NEXT:    str xzr, [x11, x8, lsl #3]
-; CHECK-NEXT:    str xzr, [x10, x8, lsl #3]
-; CHECK-NEXT:    str xzr, [x9, x8, lsl #3]
-; CHECK-NEXT:    sub x8, x8, #1
-; CHECK-NEXT:    cmp x15, x8
-; CHECK-NEXT:    b.ne .LBB0_2
-; CHECK-NEXT:  .LBB0_3: // %exit
+; CHECK-NEXT:    str xzr, [x1, x0, lsl #3]
+; CHECK-NEXT:    str xzr, [x2, x0, lsl #3]
+; CHECK-NEXT:    str xzr, [x3, x0, lsl #3]
+; CHECK-NEXT:    str xzr, [x4, x0, lsl #3]
+; CHECK-NEXT:    str xzr, [x5, x0, lsl #3]
+; CHECK-NEXT:    str xzr, [x6, x0, lsl #3]
+; CHECK-NEXT:    subs x0, x0, #1
+; CHECK-NEXT:    b.hi .LBB0_1
+; CHECK-NEXT:  .LBB0_2: // %exit
 ; CHECK-NEXT:    ret
 entry:
   %enter = icmp ugt i64 %n, 1

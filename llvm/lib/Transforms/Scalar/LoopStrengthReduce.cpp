@@ -2638,6 +2638,11 @@ IVStrideUse *LSRInstance::OptimizeIndexedLoopExit(ICmpInst *Cond,
       End = Pre.CreateAdd(End, Step->getValue());
   } else {
     const SCEV *Limit = AR->evaluateAtIteration(Count, SE);
+    // With many foldable addresses, keep a shared countdown index rather
+    // than risking separate pointer IVs for a different exit test.
+    if (UseIndex && NumGEPs >= 6 && Step->getAPInt().isAllOnes() &&
+        Limit->isOne())
+      return &CondUse;
     if (!UseIndex)
       Limit = SE.getAddExpr(Limit, Step);
     unsigned Budget = UseIndex ? 0 : SCEVCheapExpansionBudget.getValue();
