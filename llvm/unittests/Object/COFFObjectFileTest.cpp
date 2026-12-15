@@ -11,8 +11,11 @@
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Testing/Support/Error.h"
+#include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include <cstddef>
 #include <optional>
+#include <string>
 #include <vector>
 
 using namespace llvm;
@@ -376,4 +379,224 @@ TEST(COFFObjectFileTest, HybridSectionPastEndOfFile) {
   std::unique_ptr<MemoryBuffer> Native = (*ObjOrErr)->stripHybridSection();
   ASSERT_TRUE(Native);
   EXPECT_EQ(Native->getBufferSize(), FileSize - sizeof(Payload));
+}
+
+TEST(COFFObjectFileTest, TruncatedPE32PlusHeader) {
+  // There is room for a PE32 optional header, but not for the larger PE32+
+  // header announced by the magic number.
+  std::vector<uint8_t> Buf(OptionalHeaderOffset + sizeof(pe32_header));
+  writePEHeaders(Buf, COFF::IMAGE_FILE_MACHINE_AMD64, 0, 0);
+  auto *OH = reinterpret_cast<pe32_header *>(Buf.data() + OptionalHeaderOffset);
+  OH->Magic = COFF::PE32Header::PE32_PLUS;
+  EXPECT_THAT_EXPECTED(createObject(Buf), FailedWithMessage(EOFMessage));
+}
+
+TEST(COFFObjectFileTest, LoadConfigLargerThanFile) {
+  // The load config directory covers only the Size field of the structure,
+  // and that field claims more bytes than are left in the file.
+  constexpr uint32_t ConfigOffset =
+      0x100 - offsetof(coff_load_configuration64, CHPEMetadataPointer);
+  static_assert(ConfigOffset >= sizeof(uint32_t), "no room for the Size field");
+  coff_section Sec = makeSection(".rdata", 0x1000, 0x100, 0x200, 0x100);
+  std::vector<uint8_t> Buf =
+      makePE32PlusImage(COFF::IMAGE_FILE_MACHINE_AMD64, Sec, 0x300);
+  setDataDirectory(Buf, COFF::LOAD_CONFIG_TABLE, 0x1000 + ConfigOffset,
+                   sizeof(uint32_t));
+  *reinterpret_cast<support::ulittle32_t *>(Buf.data() + 0x200 + ConfigOffset) =
+      sizeof(coff_load_configuration64);
+  EXPECT_THAT_EXPECTED(createObject(Buf), FailedWithMessage(EOFMessage));
+}
+
+TEST(COFFObjectFileTest, DelayImportTableSmallerThanEntry) {
+  // A 16-byte delay import table at the end of the file holds no complete
+  // 32-byte descriptor.
+  coff_section Sec = makeSection(".didat", 0x1000, 0x100, 0x200, 0x100);
+  std::vector<uint8_t> Buf =
+      makePE32PlusImage(COFF::IMAGE_FILE_MACHINE_AMD64, Sec, 0x300);
+  writeBytes(Buf, 0x200, StringRef("a.dll", 6));
+  setDataDirectory(Buf, COFF::DELAY_IMPORT_DESCRIPTOR, 0x10F0, 16);
+  delay_import_directory_table_entry Entry = {};
+  Entry.Name = 0x1000;
+  memcpy(Buf.data() + 0x2F0, &Entry, 16);
+  Expected<std::unique_ptr<COFFObjectFile>> ObjOrErr = createObject(Buf);
+  ASSERT_THAT_EXPECTED(ObjOrErr, Succeeded());
+  unsigned NumEntries = 0;
+  for (const DelayImportDirectoryEntryRef &Dir :
+       (*ObjOrErr)->delay_import_directories()) {
+    StringRef Name;
+    if (Error E = Dir.getName(Name)) {
+      consumeError(std::move(E));
+      break;
+    }
+    ++NumEntries;
+  }
+  EXPECT_EQ(NumEntries, 0u);
+}
+
+TEST(COFFObjectFileTest, ImportTableSmallerThanEntry) {
+  // A 4-byte import table at the end of the file.
+  coff_section Sec = makeSection(".idata", 0x1000, 0x100, 0x200, 0x100);
+  std::vector<uint8_t> Buf =
+      makePE32PlusImage(COFF::IMAGE_FILE_MACHINE_AMD64, Sec, 0x300);
+  setDataDirectory(Buf, COFF::IMPORT_TABLE, 0x10FC, 4);
+  Expected<std::unique_ptr<COFFObjectFile>> ObjOrErr = createObject(Buf);
+  if (ObjOrErr)
+    EXPECT_EQ(std::distance((*ObjOrErr)->import_directory_begin(),
+                            (*ObjOrErr)->import_directory_end()),
+              0);
+  EXPECT_THAT_EXPECTED(ObjOrErr, FailedWithMessage(EOFMessage));
+}
+
+TEST(COFFObjectFileTest, ImportTableWithoutTerminator) {
+  // One import descriptor that ends at the end of the file, without the null
+  // descriptor that should follow it.
+  constexpr uint32_t DirOffset =
+      0x100 - sizeof(coff_import_directory_table_entry);
+  coff_section Sec = makeSection(".idata", 0x1000, 0x100, 0x200, 0x100);
+  std::vector<uint8_t> Buf =
+      makePE32PlusImage(COFF::IMAGE_FILE_MACHINE_AMD64, Sec, 0x300);
+  writeBytes(Buf, 0x200, StringRef("a.dll", 6));
+  setDataDirectory(Buf, COFF::IMPORT_TABLE, 0x1000 + DirOffset,
+                   sizeof(coff_import_directory_table_entry));
+  auto *Import = reinterpret_cast<coff_import_directory_table_entry *>(
+      Buf.data() + 0x200 + DirOffset);
+  Import->NameRVA = 0x1000;
+  Expected<std::unique_ptr<COFFObjectFile>> ObjOrErr = createObject(Buf);
+  ASSERT_THAT_EXPECTED(ObjOrErr, Succeeded());
+  unsigned NumEntries = 0;
+  for (const ImportDirectoryEntryRef &Dir : (*ObjOrErr)->import_directories()) {
+    StringRef Name;
+    EXPECT_THAT_ERROR(Dir.getName(Name), Succeeded());
+    EXPECT_EQ(Name, "a.dll");
+    ++NumEntries;
+  }
+  EXPECT_EQ(NumEntries, 1u);
+}
+
+TEST(COFFObjectFileTest, ImportLookupTableWithoutTerminator) {
+  // The import lookup table holds one entry that ends at the end of the file,
+  // without the null entry that should follow it.
+  coff_section Sec = makeSection(".idata", 0x1000, 0x100, 0x200, 0x100);
+  std::vector<uint8_t> Buf =
+      makePE32PlusImage(COFF::IMAGE_FILE_MACHINE_AMD64, Sec, 0x300);
+  setDataDirectory(Buf, COFF::IMPORT_TABLE, 0x1000,
+                   2 * sizeof(coff_import_directory_table_entry));
+  auto *Import =
+      reinterpret_cast<coff_import_directory_table_entry *>(Buf.data() + 0x200);
+  Import->ImportLookupTableRVA = 0x10F8;
+  Import->NameRVA = 0x1080;
+  writeBytes(Buf, 0x280, StringRef("a.dll", 6));
+  *reinterpret_cast<support::ulittle64_t *>(Buf.data() + 0x2F8) =
+      0x8000000000000001ULL; // Import by ordinal 1.
+  Expected<std::unique_ptr<COFFObjectFile>> ObjOrErr = createObject(Buf);
+  ASSERT_THAT_EXPECTED(ObjOrErr, Succeeded());
+  unsigned NumEntries = 0;
+  for (const ImportDirectoryEntryRef &Dir : (*ObjOrErr)->import_directories()) {
+    EXPECT_EQ(std::distance(Dir.lookup_table_begin(), Dir.lookup_table_end()),
+              1);
+    ++NumEntries;
+  }
+  EXPECT_EQ(NumEntries, 1u);
+}
+
+TEST(COFFObjectFileTest, DebugDataPastEndOfFile) {
+  // The CodeView record of the debug directory lies in the part of .rdata
+  // that is missing from the file.
+  coff_section Sec = makeSection(".rdata", 0x1000, 0x200, 0x200, 0x200);
+  std::vector<uint8_t> Buf =
+      makePE32PlusImage(COFF::IMAGE_FILE_MACHINE_AMD64, Sec, 0x300);
+  setDataDirectory(Buf, COFF::DEBUG_DIRECTORY, 0x1000, sizeof(debug_directory));
+  auto *Debug = reinterpret_cast<debug_directory *>(Buf.data() + 0x200);
+  Debug->Type = COFF::IMAGE_DEBUG_TYPE_CODEVIEW;
+  Debug->SizeOfData = 0x40;
+  Debug->AddressOfRawData = 0x1100;
+  Debug->PointerToRawData = 0x300;
+  Expected<std::unique_ptr<COFFObjectFile>> ObjOrErr = createObject(Buf);
+  ASSERT_THAT_EXPECTED(ObjOrErr, Succeeded());
+  const codeview::DebugInfo *PDBInfo = nullptr;
+  StringRef PDBFileName;
+  EXPECT_THAT_ERROR((*ObjOrErr)->getDebugPDBInfo(PDBInfo, PDBFileName),
+                    FailedWithMessage(EOFMessage));
+}
+
+TEST(COFFObjectFileTest, ExportTableSmallerThanHeader) {
+  // A 4-byte export table at the end of the file.
+  coff_section Sec = makeSection(".edata", 0x1000, 0x100, 0x200, 0x100);
+  std::vector<uint8_t> Buf =
+      makePE32PlusImage(COFF::IMAGE_FILE_MACHINE_AMD64, Sec, 0x300);
+  setDataDirectory(Buf, COFF::EXPORT_TABLE, 0x10FC, 4);
+  Expected<std::unique_ptr<COFFObjectFile>> ObjOrErr = createObject(Buf);
+  if (ObjOrErr)
+    EXPECT_EQ(std::distance((*ObjOrErr)->export_directory_begin(),
+                            (*ObjOrErr)->export_directory_end()),
+              0);
+  EXPECT_THAT_EXPECTED(ObjOrErr, FailedWithMessage(EOFMessage));
+}
+
+TEST(COFFObjectFileTest, ExportAddressTablePastEndOfFile) {
+  // Two exports, but only the first export address table entry is in the
+  // file.
+  coff_section Sec = makeSection(".edata", 0x1000, 0x100, 0x200, 0x100);
+  std::vector<uint8_t> Buf =
+      makePE32PlusImage(COFF::IMAGE_FILE_MACHINE_AMD64, Sec, 0x300);
+  setDataDirectory(Buf, COFF::EXPORT_TABLE, 0x1000,
+                   sizeof(export_directory_table_entry));
+  auto *Export =
+      reinterpret_cast<export_directory_table_entry *>(Buf.data() + 0x200);
+  Export->AddressTableEntries = 2;
+  Export->ExportAddressTableRVA = 0x10FC;
+  auto *Addr =
+      reinterpret_cast<export_address_table_entry *>(Buf.data() + 0x2FC);
+  Addr->ExportRVA = 0x1000;
+  Expected<std::unique_ptr<COFFObjectFile>> ObjOrErr = createObject(Buf);
+  ASSERT_THAT_EXPECTED(ObjOrErr, Succeeded());
+  unsigned NumValid = 0, NumInvalid = 0;
+  for (const ExportDirectoryEntryRef &Exp : (*ObjOrErr)->export_directories()) {
+    uint32_t RVA;
+    if (Error E = Exp.getExportRVA(RVA)) {
+      consumeError(std::move(E));
+      ++NumInvalid;
+    } else {
+      EXPECT_EQ(RVA, 0x1000u);
+      ++NumValid;
+    }
+  }
+  EXPECT_EQ(NumValid, 1u);
+  EXPECT_EQ(NumInvalid, 1u);
+}
+
+TEST(COFFObjectFileTest, ExportNamePointerTablePastEndOfFile) {
+  // Two named exports, but only the first name pointer is in the file.
+  coff_section Sec = makeSection(".edata", 0x1000, 0x100, 0x200, 0x100);
+  std::vector<uint8_t> Buf =
+      makePE32PlusImage(COFF::IMAGE_FILE_MACHINE_AMD64, Sec, 0x300);
+  setDataDirectory(Buf, COFF::EXPORT_TABLE, 0x1000,
+                   sizeof(export_directory_table_entry));
+  auto *Export =
+      reinterpret_cast<export_directory_table_entry *>(Buf.data() + 0x200);
+  Export->AddressTableEntries = 2;
+  Export->NumberOfNamePointers = 2;
+  Export->ExportAddressTableRVA = 0x1080;
+  Export->OrdinalTableRVA = 0x1090;
+  Export->NamePointerRVA = 0x10FC;
+  auto *Ordinals = reinterpret_cast<support::ulittle16_t *>(Buf.data() + 0x290);
+  Ordinals[0] = 0;
+  Ordinals[1] = 1;
+  writeBytes(Buf, 0x2A0, StringRef("f", 2));
+  *reinterpret_cast<support::ulittle32_t *>(Buf.data() + 0x2FC) = 0x10A0;
+  Expected<std::unique_ptr<COFFObjectFile>> ObjOrErr = createObject(Buf);
+  ASSERT_THAT_EXPECTED(ObjOrErr, Succeeded());
+  SmallVector<std::string, 2> Names;
+  unsigned NumInvalid = 0;
+  for (const ExportDirectoryEntryRef &Exp : (*ObjOrErr)->export_directories()) {
+    StringRef Name;
+    if (Error E = Exp.getSymbolName(Name)) {
+      consumeError(std::move(E));
+      ++NumInvalid;
+    } else {
+      Names.push_back(Name.str());
+    }
+  }
+  EXPECT_THAT(Names, testing::ElementsAre("f"));
+  EXPECT_EQ(NumInvalid, 1u);
 }
