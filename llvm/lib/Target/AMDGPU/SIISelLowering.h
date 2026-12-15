@@ -132,12 +132,10 @@ private:
   SDValue lowerToFP8(SDValue Op, bool IsBF8, bool IsE5M3,
                      SelectionDAG &DAG) const;
 
-  // The raw.tbuffer and struct.tbuffer intrinsics have two offset args: offset
-  // (the offset that is included in bounds checking and swizzling, to be split
-  // between the instruction's voffset and immoffset fields) and soffset (the
-  // offset that is excluded from bounds checking and swizzling, to go in the
-  // instruction's soffset field).  This function takes the first kind of
-  // offset and figures out how to split it between voffset and immoffset.
+  // Split the first offset of raw.(t)buffer and struct.(t)buffer intrinsics
+  // between the instruction's voffset and immoffset fields. The intrinsics'
+  // soffset argument goes in the instruction's soffset field. See the
+  // implementation for the GFX9 raw-mode bounds check.
   std::pair<SDValue, SDValue> splitBufferOffsets(SDValue Offset,
                                                  SelectionDAG &DAG) const;
 
@@ -326,9 +324,10 @@ public:
 
 private:
   /// Returns true if the first real instruction in MBB is 8 bytes and could
-  /// be split by a 32-byte fetch window boundary. Used on GFX950 to avoid
-  /// instruction fetch delays.
-  bool needsFetchWindowAlignment(const MachineBasicBlock &MBB) const;
+  /// be split by a 32-byte fetch window boundary when MBB is aligned to
+  /// \p PrefAlign. Used on GFX950 to avoid instruction fetch delays.
+  bool needsFetchWindowAlignment(const MachineBasicBlock &MBB,
+                                 Align PrefAlign) const;
 
   // Analyze a combined offset from an amdgcn_s_buffer_load intrinsic and store
   // the three offsets (voffset, soffset and instoffset) into the SDValue[3]

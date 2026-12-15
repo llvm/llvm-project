@@ -39,7 +39,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // CIR-AFTER-CXXABI-NOT:     nothrow
 // CIR-AFTER-CXXABI:       }
 // CIR-AFTER-CXXABI:     } cleanup all {
-// CIR-AFTER-CXXABI:       cir.call @_ZdaPvm({{.*}}) nothrow
+// CIR-AFTER-CXXABI:       cir.call @_ZdaPvm({{.*}}) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR-AFTER-CXXABI:     }
 // CIR-AFTER-CXXABI:   }
 
@@ -99,7 +99,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // CIR:       %[[ARRAY_SIZE:.*]] = cir.mul %[[ELEM_SIZE]], %[[NUM_ELEM]]
 // CIR:       %[[COOKIE_SIZE:.*]] = cir.const #cir.int<8> : !u64i
 // CIR:       %[[TOTAL_SIZE:.*]] = cir.add %[[ARRAY_SIZE]], %[[COOKIE_SIZE]]
-// CIR:       cir.call @_ZdaPvm(%[[VOID_PTR]], %[[TOTAL_SIZE]]) nothrow
+// CIR:       cir.call @_ZdaPvm(%[[VOID_PTR]], %[[TOTAL_SIZE]]) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR:       cir.yield
 // CIR:     }
 // CIR:   }
@@ -117,7 +117,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // LLVM: [[NOTNULL]]:
 // LLVM:   %[[ALLOC_PTR:.*]] = getelementptr inbounds i8, ptr %[[PTR]], i64 -8
 // LLVM:   %[[NUM_ELEM:.*]] = load i64, ptr %[[ALLOC_PTR]]
-// LLVM:   %[[ARR_END:.*]] = getelementptr inbounds %struct.ThrowingDtor, ptr %[[PTR]], i64 %[[NUM_ELEM]]
+// LLVM:   %[[ARR_END:.*]] = getelementptr inbounds [4 x i8], ptr %[[PTR]], i64 %[[NUM_ELEM]]
 // LLVM:   %[[NOT_EMPTY:.*]] = icmp ne ptr %[[ARR_END]], %[[PTR]]
 // LLVM:   br i1 %[[NOT_EMPTY]], label %[[DESTROY:[^,]+]], label %[[CALL_DELETE_NORMAL:[^ ]+]]
 //
@@ -138,7 +138,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // back to __array_idx, invoke dtor(prev). On unwind, go to LPAD.
 // LLVM: [[BODY]]:
 // LLVM:   %[[BODY_LOAD:.*]] = load ptr, ptr %[[ARR_IDX]]
-// LLVM:   %[[BODY_PREV:.*]] = getelementptr inbounds %struct.ThrowingDtor, ptr %[[BODY_LOAD]], i64 -1
+// LLVM:   %[[BODY_PREV:.*]] = getelementptr inbounds i8, ptr %[[BODY_LOAD]], i64 -4
 // LLVM:   store ptr %[[BODY_PREV]], ptr %[[ARR_IDX]]
 // LLVM:   invoke void @_ZN12ThrowingDtorD1Ev(ptr %[[BODY_PREV]])
 // LLVM:           to label %{{.*}} unwind label %[[LPAD:[^ ]+]]
@@ -173,7 +173,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // dtor(prev). On a *second* throw, unwind to terminate.lpad.
 // LLVM: [[CL_BODY]]:
 // LLVM:   %[[CL_LOAD:.*]] = load ptr, ptr %[[ARR_IDX]]
-// LLVM:   %[[CL_PREV:.*]] = getelementptr inbounds %struct.ThrowingDtor, ptr %[[CL_LOAD]], i64 -1
+// LLVM:   %[[CL_PREV:.*]] = getelementptr inbounds i8, ptr %[[CL_LOAD]], i64 -4
 // LLVM:   store ptr %[[CL_PREV]], ptr %[[ARR_IDX]]
 // LLVM:   invoke void @_ZN12ThrowingDtorD1Ev(ptr %[[CL_PREV]])
 // LLVM:           to label %{{.*}} unwind label %[[TERMINATE_LPAD:[^ ]+]]
@@ -190,7 +190,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // LLVM: [[CALL_DELETE_NORMAL]]:
 // LLVM:   %[[NORMAL_ARRAY_SIZE:.*]] = mul i64 4, %[[NUM_ELEM]]
 // LLVM:   %[[NORMAL_TOTAL_SIZE:.*]] = add i64 %[[NORMAL_ARRAY_SIZE]], 8
-// LLVM:   call void @_ZdaPvm(ptr %[[ALLOC_PTR]], i64 %[[NORMAL_TOTAL_SIZE]])
+// LLVM:   call void @_ZdaPvm(ptr allocptr noundef %[[ALLOC_PTR]], i64 noundef %[[NORMAL_TOTAL_SIZE]])
 //
 // EH-side delete + resume: the exn/sel are PHI'd one more time as
 // FlattenCFG joins the cleanup-loop exit blocks; then total size is
@@ -200,7 +200,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // LLVM:   %[[RESUME_SEL:.*]] = phi i32 [ %{{.*}}, %{{.*}} ]
 // LLVM:   %[[EH_ARRAY_SIZE:.*]] = mul i64 4, %[[NUM_ELEM]]
 // LLVM:   %[[EH_TOTAL_SIZE:.*]] = add i64 %[[EH_ARRAY_SIZE]], 8
-// LLVM:   call void @_ZdaPvm(ptr %[[ALLOC_PTR]], i64 %[[EH_TOTAL_SIZE]])
+// LLVM:   call void @_ZdaPvm(ptr allocptr noundef %[[ALLOC_PTR]], i64 noundef %[[EH_TOTAL_SIZE]])
 // LLVM:   %[[RESUME_VAL:.*]] = insertvalue { ptr, i32 } poison, ptr %[[RESUME_EXN]], 0
 // LLVM:   %[[RESUME_VAL2:.*]] = insertvalue { ptr, i32 } %[[RESUME_VAL]], i32 %[[RESUME_SEL]], 1
 // LLVM:   resume { ptr, i32 } %[[RESUME_VAL2]]
@@ -216,14 +216,14 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // OGCG: [[DELETE_NOTNULL]]:
 // OGCG:   %[[ALLOC_PTR:.*]] = getelementptr inbounds i8, ptr %[[PTR]], i64 -8
 // OGCG:   %[[NUM_ELEM:.*]] = load i64, ptr %[[ALLOC_PTR]]
-// OGCG:   %[[ARR_END:.*]] = getelementptr inbounds %struct.ThrowingDtor, ptr %[[PTR]], i64 %[[NUM_ELEM]]
+// OGCG:   %[[ARR_END:.*]] = getelementptr inbounds [4 x i8], ptr %[[PTR]], i64 %[[NUM_ELEM]]
 // OGCG:   %[[ISEMPTY:.*]] = icmp eq ptr %[[PTR]], %[[ARR_END]]
 // OGCG:   br i1 %[[ISEMPTY]], label %[[DONE8:[^,]+]], label %[[BODY:[^ ]+]]
 //
 // Body loop: phi-based reverse iteration.
 // OGCG: [[BODY]]:
 // OGCG:   %[[ELT_PAST:.*]] = phi ptr [ %[[ARR_END]], %[[DELETE_NOTNULL]] ], [ %[[ELT:.*]], %[[INV_CONT:[^ ]+]] ]
-// OGCG:   %[[ELT]] = getelementptr inbounds %struct.ThrowingDtor, ptr %[[ELT_PAST]], i64 -1
+// OGCG:   %[[ELT]] = getelementptr inbounds i8, ptr %[[ELT_PAST]], i64 -4
 // OGCG:   invoke void @_ZN12ThrowingDtorD1Ev(ptr {{.*}}%[[ELT]])
 // OGCG:           to label %[[INV_CONT]] unwind label %[[LPAD:[^ ]+]]
 //
@@ -235,7 +235,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // OGCG: [[DONE8]]:
 // OGCG:   %[[NORMAL_ARRAY_SIZE:.*]] = mul i64 4, %[[NUM_ELEM]]
 // OGCG:   %[[NORMAL_TOTAL_SIZE:.*]] = add i64 %[[NORMAL_ARRAY_SIZE]], 8
-// OGCG:   call void @_ZdaPvm(ptr {{.*}}%[[ALLOC_PTR]], i64 {{.*}}%[[NORMAL_TOTAL_SIZE]])
+// OGCG:   call void @_ZdaPvm(ptr allocptr noundef %[[ALLOC_PTR]], i64 noundef %[[NORMAL_TOTAL_SIZE]])
 // OGCG:   br label %[[DELETE_END]]
 //
 // OGCG: [[DELETE_END]]:
@@ -254,7 +254,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // throw.
 // OGCG: [[BODY2]]:
 // OGCG:   %[[ELT_PAST3:.*]] = phi ptr [ %[[ELT]], %[[LPAD]] ], [ %[[ELT4:.*]], %[[INV_CONT5:[^ ]+]] ]
-// OGCG:   %[[ELT4]] = getelementptr inbounds %struct.ThrowingDtor, ptr %[[ELT_PAST3]], i64 -1
+// OGCG:   %[[ELT4]] = getelementptr inbounds i8, ptr %[[ELT_PAST3]], i64 -4
 // OGCG:   invoke void @_ZN12ThrowingDtorD1Ev(ptr {{.*}}%[[ELT4]])
 // OGCG:           to label %[[INV_CONT5]] unwind label %[[TERMINATE_LPAD:[^ ]+]]
 //
@@ -266,7 +266,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // OGCG: [[DONE6]]:
 // OGCG:   %[[EH_ARRAY_SIZE:.*]] = mul i64 4, %[[NUM_ELEM]]
 // OGCG:   %[[EH_TOTAL_SIZE:.*]] = add i64 %[[EH_ARRAY_SIZE]], 8
-// OGCG:   call void @_ZdaPvm(ptr {{.*}}%[[ALLOC_PTR]], i64 {{.*}}%[[EH_TOTAL_SIZE]])
+// OGCG:   call void @_ZdaPvm(ptr allocptr noundef %[[ALLOC_PTR]], i64 noundef %[[EH_TOTAL_SIZE]])
 // OGCG:   br label %[[EH_RESUME:[^ ]+]]
 //
 // OGCG: [[EH_RESUME]]:

@@ -31,4 +31,19 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
   cir.func @ptx_kernel_func() cc(ptx_kernel) {
     cir.return
   }
+
+  // MLIR: llvm.func aarch64_vectorcallcc @aarch64_vpcs_func()
+  // LLVM: define aarch64_vector_pcs void @aarch64_vpcs_func()
+  cir.func @aarch64_vpcs_func() cc(aarch64_vector_pcs) {
+    cir.return
+  }
+
+  // MLIR: llvm.func @call_aarch64_vpcs()
+  // MLIR:   llvm.call aarch64_vectorcallcc @aarch64_vpcs_func()
+  // LLVM: define void @call_aarch64_vpcs()
+  // LLVM:   call aarch64_vector_pcs void @aarch64_vpcs_func()
+  cir.func @call_aarch64_vpcs() {
+    cir.call @aarch64_vpcs_func() cc(aarch64_vector_pcs) : () -> ()
+    cir.return
+  }
 }

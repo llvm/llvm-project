@@ -12,14 +12,8 @@
 #include "mlir/Dialect/Vector/Transforms/VectorTransforms.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 
-namespace mlir {
-namespace vector {
-
 #define GEN_PASS_DEF_ELIMINATEVECTORMASKS
 #include "mlir/Dialect/Vector/Transforms/Passes.h.inc"
-
-} // namespace vector
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::vector;
