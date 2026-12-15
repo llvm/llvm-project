@@ -341,6 +341,76 @@ bool AArch64_MC::isFpOrNEON(const MCInst &MI, const MCInstrInfo *MCII) {
   return llvm::any_of(MI, IsFPR);
 }
 
+bool AArch64_MC::isA53AccumulatingMAC(unsigned Opc) {
+  switch (Opc) {
+  case AArch64::MADDWrrr:
+  case AArch64::MSUBWrrr:
+  case AArch64::SMADDLrrr:
+  case AArch64::UMADDLrrr:
+  case AArch64::SMSUBLrrr:
+  case AArch64::UMSUBLrrr:
+    return true;
+  }
+  return false;
+}
+
+unsigned AArch64_MC::getA53MACForwardingSlots(const MCInstrDesc &Desc) {
+  switch (Desc.getOpcode()) {
+  case AArch64::MADDWrrr:
+  case AArch64::MADDXrrr:
+  case AArch64::MSUBWrrr:
+  case AArch64::MSUBXrrr:
+  case AArch64::SMADDLrrr:
+  case AArch64::UMADDLrrr:
+  case AArch64::SMSUBLrrr:
+  case AArch64::UMSUBLrrr:
+  case AArch64::SMULHrr:
+  case AArch64::UMULHrr:
+  case AArch64::BFMWri:
+  case AArch64::BFMXri:
+    return 2;
+  }
+  ArrayRef<MCOperandInfo> Ops = Desc.operands();
+  auto IsReg = [&](unsigned I) {
+    return I < Ops.size() && Ops[I].OperandType == MCOI::OPERAND_REGISTER;
+  };
+  if (!Desc.mayLoad() && !Desc.mayStore()) {
+    // A 128-bit SIMD operation, but not a move from or to a general register.
+    bool Any = false;
+    for (unsigned I = 0, E = Ops.size(); I != E; ++I) {
+      if (!IsReg(I))
+        continue;
+      if (Ops[I].RegClass != AArch64::FPR128RegClassID)
+        return 1;
+      Any = true;
+    }
+    return Any ? 2 : 1;
+  }
+  // A pair load or a load with write-back defines two registers, a store with
+  // write-back one.
+  if (Desc.getNumDefs() >= 2 || (Desc.mayStore() && Desc.getNumDefs() >= 1))
+    return 2;
+  // A pair store names two data registers of one class before the base.
+  if (Desc.mayStore() && IsReg(0) && IsReg(1) &&
+      Ops[0].RegClass == Ops[1].RegClass)
+    return 2;
+  for (unsigned I = 0, E = Ops.size(); I != E; ++I) {
+    if (!IsReg(I))
+      continue;
+    switch (Ops[I].RegClass) {
+    case AArch64::FPR128RegClassID:
+    case AArch64::DDRegClassID:
+    case AArch64::DDDRegClassID:
+    case AArch64::DDDDRegClassID:
+    case AArch64::QQRegClassID:
+    case AArch64::QQQRegClassID:
+    case AArch64::QQQQRegClassID:
+      return 2;
+    }
+  }
+  return 1;
+}
+
 static MCRegisterInfo *createAArch64MCRegisterInfo(const Triple &Triple) {
   MCRegisterInfo *X = new MCRegisterInfo();
   InitAArch64MCRegisterInfo(X, AArch64::LR);

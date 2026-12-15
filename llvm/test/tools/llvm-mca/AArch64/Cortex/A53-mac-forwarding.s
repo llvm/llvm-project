@@ -187,12 +187,12 @@ madd	x0, x0, x2, x3
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      100
-# CHECK-NEXT: Total Cycles:      203
+# CHECK-NEXT: Total Cycles:      302
 # CHECK-NEXT: Total uOps:        100
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.49
-# CHECK-NEXT: IPC:               0.49
+# CHECK-NEXT: uOps Per Cycle:    0.33
+# CHECK-NEXT: IPC:               0.33
 # CHECK-NEXT: Block RThroughput: 1.0
 
 # CHECK:      [11] Code Region - madd-w-multiplicand
