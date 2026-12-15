@@ -5,8 +5,8 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -emit-llvm %s -o %t.ll
 // RUN: FileCheck --input-file=%t.ll %s --check-prefixes=OGCG,LLVM
 
-// Only 'atomic update', which is the default when no clause is given, is
-// implemented. Other atomic kinds are in not-yet-implemented.c.
+// Atomic read and update are implemented. Update is the default when no clause
+// is given. Other atomic kinds are in not-yet-implemented.c.
 
 int counter;
 float fvalue;
@@ -17,6 +17,21 @@ int arr[4];
 struct S { int a; int b; } s;
 
 int side_effect(void);
+
+// CIR-LABEL: cir.func {{.*}}@atomic_read()
+// CIR:         %[[READ_V:.*]] = cir.alloca "v" align(4) : !cir.ptr<!s32i>
+// CIR:         %[[READ_X:.*]] = cir.get_global @counter : !cir.ptr<!s32i>
+// CIR:         omp.atomic.read %[[READ_V]] = %[[READ_X]] : !cir.ptr<!s32i>, !cir.ptr<!s32i>, !s32i
+//
+// LLVM-LABEL: define {{.*}}i32 @atomic_read()
+// LLVM:         [[READ_VALUE:%.*]] = load atomic i32, ptr @counter monotonic, align 4
+// LLVM:         store i32 [[READ_VALUE]], ptr %{{.*}}, align 4
+int atomic_read(void) {
+  int v;
+#pragma omp atomic read
+  v = counter;
+  return v;
+}
 
 // CIR-LABEL: cir.func {{.*}}@increment()
 // CIR:         omp.atomic.update %{{.*}} : !cir.ptr<!s32i> {
