@@ -775,7 +775,7 @@ def F : JoinedOrSeparate<["-"], "F">, Flags<[RenderJoined]>,
   Visibility<[ClangOption, CC1Option, FlangOption]>,
     HelpText<"Add directory to framework include search path">,
     HelpTextForVariants<[FlangOption],
-      "Add directory to framework search path for linking on Darwin">;
+      "Add directory to framework search path when linking on Darwin">;
 def G : JoinedOrSeparate<["-"], "G">, Flags<[NoXarchOption, TargetSpecific]>,
   Group<m_Group>,
     MetaVarName<"<size>">, HelpText<"Put objects of at most <size> bytes "
