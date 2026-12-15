@@ -789,15 +789,14 @@ def _usingLLDBServerOnWindows():
     in-process Win32 ``windows`` process plugin.
 
     The choice is controlled by the ``LLDB_USE_LLDB_SERVER`` environment
-    variable: unset/off selects the default in-process plugin, on selects
-    the gdb-remote path through ``lldb-server``.
+    variable: off selects the in-process plugin, on selects the gdb-remote
+    path through ``lldb-server``. Like ProcessWindows, lldb-server is used when
+    the variable is unset.
     """
-    return os.environ.get("LLDB_USE_LLDB_SERVER", "").lower() in (
-        "on",
-        "yes",
-        "1",
-        "true",
-    )
+    use_lldb_server = os.environ.get("LLDB_USE_LLDB_SERVER")
+    if use_lldb_server is None:
+        return True
+    return use_lldb_server.lower() in ("on", "yes", "1", "true")
 
 
 def expectedFailureWindowsAndLLDBServer(bugnumber=None, archs=None):
@@ -1672,10 +1671,6 @@ def skipIfCurlSupportMissing(func):
 
 def skipIfCursesSupportMissing(func):
     return _get_bool_config_skip_if_decorator("curses")(func)
-
-
-def skipIfXmlSupportMissing(func):
-    return _get_bool_config_skip_if_decorator("xml")(func)
 
 
 def skipIfEditlineSupportMissing(func):
