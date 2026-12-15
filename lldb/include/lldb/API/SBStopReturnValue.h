@@ -15,7 +15,18 @@ class StopReturnValueImpl;
 
 namespace lldb {
 
-/// What the function a thread stepped out of returned or threw.
+/// The value a function produced when the user stepped out of it, either a
+/// normal return value or an error return.
+///
+/// Error returns are for languages where a function hands an error back to
+/// its caller through a channel separate from its normal return value, such
+/// as Swift's `throws`. They are not C++ or Objective-C exceptions: an
+/// exception that unwinds through a function is not reported as that
+/// function's error return.
+///
+/// LLDB currently only gathers this when the user explicitly steps out of a
+/// function (e.g. with `thread step-out`). It is not gathered when a step-in
+/// or step-over leaves a function.
 class LLDB_API SBStopReturnValue {
 public:
   SBStopReturnValue();
@@ -26,26 +37,27 @@ public:
 
   const SBStopReturnValue &operator=(const lldb::SBStopReturnValue &rhs);
 
-  /// False if the thread didn't stop because it stepped out of a function, or
-  /// if the function neither returned nor threw a value LLDB could find.
+  /// False if the thread didn't stop because the user stepped out of a
+  /// function, or if LLDB couldn't find the function's return value or error
+  /// return.
   explicit operator bool() const;
 
   bool IsValid() const;
 
-  /// Get the value the function returned or threw.
+  /// Get the function's return value or error return.
   ///
   /// If LLDB found the value but couldn't reconstruct it, the error is
   /// reported by the returned value's SBValue::GetError.
   SBValue GetValue() const;
 
-  /// Return true if the value is an error the function threw rather than a
-  /// value it returned.
-  bool IsThrownError() const;
+  /// Return true if the value is an error return rather than a normal return
+  /// value.
+  bool IsErrorReturn() const;
 
 private:
   friend class SBThread;
 
-  SBStopReturnValue(const lldb::ValueObjectSP &valobj_sp, bool is_thrown_error);
+  SBStopReturnValue(const lldb::ValueObjectSP &valobj_sp, bool is_error_return);
 
   // This unique pointer is made in the constructor and is always valid.
   std::unique_ptr<StopReturnValueImpl> m_opaque_up;

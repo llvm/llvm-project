@@ -26,11 +26,11 @@ SBStopReturnValue::SBStopReturnValue()
 }
 
 SBStopReturnValue::SBStopReturnValue(const ValueObjectSP &valobj_sp,
-                                     bool is_thrown_error)
+                                     bool is_error_return)
     : SBStopReturnValue() {
   if (!valobj_sp)
     return;
-  if (is_thrown_error)
+  if (is_error_return)
     m_opaque_up->m_return_value = ThrownError{valobj_sp};
   else
     m_opaque_up->m_return_value = ReturnedValue{valobj_sp};
@@ -74,7 +74,7 @@ SBValue SBStopReturnValue::GetValue() const {
   return SBValue();
 }
 
-bool SBStopReturnValue::IsThrownError() const {
+bool SBStopReturnValue::IsErrorReturn() const {
   LLDB_INSTRUMENT_VA(this);
 
   return std::holds_alternative<ThrownError>(m_opaque_up->m_return_value);

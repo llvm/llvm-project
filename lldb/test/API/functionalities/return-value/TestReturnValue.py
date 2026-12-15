@@ -75,7 +75,7 @@ class ReturnValueTestCase(TestBase):
         self.assertFalse(return_value_info)
         self.assertFalse(return_value_info.IsValid())
         self.assertFalse(return_value_info.GetValue().IsValid())
-        self.assertFalse(return_value_info.IsThrownError())
+        self.assertFalse(return_value_info.IsErrorReturn())
 
         # inner_sint returns the variable value, so capture that here:
         in_int = thread.GetFrameAtIndex(0).FindVariable("value").GetValueAsSigned(error)
@@ -102,7 +102,7 @@ class ReturnValueTestCase(TestBase):
         return_value_info = thread.GetStopReturnValueInfo()
         self.assertTrue(return_value_info)
         self.assertTrue(return_value_info.IsValid())
-        self.assertFalse(return_value_info.IsThrownError())
+        self.assertFalse(return_value_info.IsErrorReturn())
         ret_int = return_value_info.GetValue().GetValueAsSigned(error)
         self.assertSuccess(error)
         self.assertEqual(in_int, ret_int)

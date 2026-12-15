@@ -335,9 +335,9 @@ SBStopReturnValue SBThread::GetStopReturnValueInfo() {
 
   ThreadPlanReturnValue return_value = GetStopReturnValueImpl(m_opaque_sp);
   if (auto *returned = std::get_if<ReturnedValue>(&return_value))
-    return SBStopReturnValue(returned->valobj_sp, /*is_thrown_error=*/false);
+    return SBStopReturnValue(returned->valobj_sp, /*is_error_return=*/false);
   if (auto *thrown = std::get_if<ThrownError>(&return_value))
-    return SBStopReturnValue(thrown->valobj_sp, /*is_thrown_error=*/true);
+    return SBStopReturnValue(thrown->valobj_sp, /*is_error_return=*/true);
   return SBStopReturnValue();
 }
 
