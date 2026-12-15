@@ -58,8 +58,14 @@ public:
 
   // Returns true if A and B may be live simultaneously or false if they are
   // guaranteed to have disjoint lifetimes.
-  LLVM_ABI bool lifetimeIntersects(Value *A, Value *B) {
+  bool lifetimeIntersects(Value *A, Value *B) {
     return ValueLiveness.at(A).anyCommon(ValueLiveness.at(B));
+  }
+
+  // Returns a bitmap that contains 1 for each basic block the value is live in.
+  // Indexed by basic block number.
+  BitVector &liveInBlocks(Value *V) {
+    return ValueLiveness.at(V);
   }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
