@@ -579,16 +579,10 @@ def Zn4Write3OpsLEA : SchedWriteRes<[Zn4ALU0123]> {
 }
 
 // On Znver4, a slow LEA is either a 3Ops LEA (base, index, offset),
-// or an LEA with a `Scale` value different than 1.
 def Zn4SlowLEAPredicate : MCSchedPredicate<
   CheckAny<[
     // A 3-operand LEA (base, index, offset).
     IsThreeOperandsLEAFn,
-    // An LEA with a "Scale" different than 1.
-    CheckAll<[
-      CheckIsImmOperand<2>,
-      CheckNot<CheckImmOperand<2, 1>>
-    ]>
   ]>
 >;
 
@@ -1170,10 +1164,8 @@ defm : Zn4WriteResXMMPair<WritePack, [Zn4FPFMisc12], 2, [1], 1>;  // Vector shuf
 defm : Zn4WriteResXMMPair<WritePackX, [Zn4FPFMisc12], 2, [1], 1>; // Vector shuffles (XMM).
 defm : Zn4WriteResYMMPair<WritePackY, [Zn4FPFMisc12], 2, [1], 1>; // Vector shuffles (YMM).
 defm : Zn4WriteResZMMPair<WritePackZ, [Zn4FPFMisc12], 2, [2], 1>; // Vector shuffles (ZMM).
-defm : Zn4WriteResXMMPair<WritePBLENDDX, [Zn4FPVMisc0123], 1, [1], 1>; // Vector blends (XMM).
-defm : Zn4WriteResYMMPair<WritePBLENDDY, [Zn4FPVMisc0123], 1, [1], 1>; // Vector blends (YMM).
-defm : Zn4WriteResXMMPair<WritePBLENDWX, [Zn4FPVMisc0123], 1, [1], 1>; // Vector blends (XMM).
-defm : Zn4WriteResYMMPair<WritePBLENDWY, [Zn4FPVMisc0123], 1, [1], 1>; // Vector blends (YMM).
+defm : Zn4WriteResXMMPair<WritePBLENDX, [Zn4FPVMisc0123], 1, [1], 1>; // Vector blends (XMM).
+defm : Zn4WriteResYMMPair<WritePBLENDY, [Zn4FPVMisc0123], 1, [1], 1>; // Vector blends (YMM).
 defm : Zn4WriteResXMMPair<WriteVarBlend, [Zn4FPVMul01], 1, [1], 1>; // Vector variable blends.
 defm : Zn4WriteResYMMPair<WriteVarBlendY, [Zn4FPVMul01], 1, [1], 1>; // Vector variable blends (YMM).
 defm : Zn4WriteResZMMPair<WriteVarBlendZ, [Zn4FPVMul01], 1, [2], 1>; // Vector variable blends (ZMM).

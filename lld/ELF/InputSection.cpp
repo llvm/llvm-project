@@ -157,10 +157,10 @@ static void decodeRelas(const InputSectionBase &sec,
     for (const auto &r : rels.crels)
       add(r.r_offset, r.r_symidx, r.r_type, r.r_addend);
   } else if (rels.areRelocsRel()) {
-    for (const typename ELFT::Rel &r : rels.rels)
+    for (const auto &r : rels.rels)
       add(r.r_offset, r.getSymbol(isMips64EL), r.getType(isMips64EL), 0);
   } else {
-    for (const typename ELFT::Rela &r : rels.relas)
+    for (const auto &r : rels.relas)
       add(r.r_offset, r.getSymbol(isMips64EL), r.getType(isMips64EL),
           r.r_addend);
   }

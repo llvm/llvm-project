@@ -984,8 +984,10 @@ add_header_library(
   HDRS
     setdomainname.h
   DEPENDS
+    libc.hdr.errno_macros
     libc.hdr.types.size_t
     libc.include.sys_syscall
+    libc.src.__support.CPP.limits
     libc.src.__support.OSUtil.osutil
     libc.src.__support.common
     libc.src.__support.error_or
