@@ -148,6 +148,7 @@ ParseResult ForEachOp::parse(OpAsmParser &parser, OperationState &result) {
   // Parse the loop variable followed by type.
   OpAsmParser::Argument loopVariable;
   OpAsmParser::UnresolvedOperand operandInfo;
+  SMLoc loopVarLoc = parser.getCurrentLocation();
   if (parser.parseArgument(loopVariable, /*allowType=*/true) ||
       parser.parseKeyword("in", " after loop variable") ||
       // Parse the operand (value range).
@@ -155,8 +156,10 @@ ParseResult ForEachOp::parse(OpAsmParser &parser, OperationState &result) {
     return failure();
 
   // Resolve the operand.
-  Type rangeType = pdl::RangeType::get(loopVariable.type);
-  if (parser.resolveOperand(operandInfo, rangeType, result.operands))
+  Type rangeType =
+      parser.getChecked<pdl::RangeType>(loopVarLoc, loopVariable.type);
+  if (!rangeType ||
+      parser.resolveOperand(operandInfo, rangeType, result.operands))
     return failure();
 
   // Parse the body region.
@@ -189,8 +192,8 @@ LogicalResult ForEachOp::verify() {
   // Verify that the loop variable and the operand (value range)
   // have compatible types.
   BlockArgument arg = getLoopVariable();
-  Type rangeType = pdl::RangeType::get(arg.getType());
-  if (rangeType != getValues().getType())
+  if (cast<pdl::RangeType>(getValues().getType()).getElementType() !=
+      arg.getType())
     return emitOpError("operand must be a range of loop variable type");
 
   return success();
@@ -224,6 +227,15 @@ void FuncOp::print(OpAsmPrinter &p) {
 }
 
 //===----------------------------------------------------------------------===//
+// pdl_interp::GetBlockArgumentsOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult GetBlockArgumentsOp::verify() {
+  return pdl::verifyValueGroupResultType(*this, getIndex().has_value(),
+                                         getType());
+}
+
+//===----------------------------------------------------------------------===//
 // pdl_interp::GetValueTypeOp
 //===----------------------------------------------------------------------===//
 
@@ -242,9 +254,9 @@ static ParseResult parseRangeType(OpAsmParser &p, TypeRange argumentTypes,
                                   Type &resultType) {
   // If arguments were provided, infer the result type from the argument list.
   if (!argumentTypes.empty()) {
-    resultType =
-        pdl::RangeType::get(pdl::getRangeElementTypeOrSelf(argumentTypes[0]));
-    return success();
+    resultType = p.getChecked<pdl::RangeType>(
+        pdl::getRangeElementTypeOrSelf(argumentTypes[0]));
+    return success(static_cast<bool>(resultType));
   }
   // Otherwise, parse the type as a trailing type.
   return p.parseColonType(resultType);
