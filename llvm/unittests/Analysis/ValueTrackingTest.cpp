@@ -1073,6 +1073,8 @@ TEST(ValueTracking, propagatesPoison) {
       {true, "call float @llvm.maxnum.f32(float %fx, float %fy)", 0},
       {true, "call float @llvm.minimum.f32(float %fx, float %fy)", 0},
       {true, "call float @llvm.maximum.f32(float %fx, float %fy)", 0},
+      {true, "call float @llvm.minimumnum.f32(float %fx, float %fy)", 0},
+      {true, "call float @llvm.maximumnum.f32(float %fx, float %fy)", 0},
       {false, "call float @llvm.copysign.f32(float %fx, float %fy)", 0},
       {true, "call float @llvm.floor.f32(float %fx)", 0},
       {true, "call float @llvm.ceil.f32(float %fx)", 0},
