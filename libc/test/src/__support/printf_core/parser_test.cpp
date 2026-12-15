@@ -14,6 +14,7 @@
 #include "src/__support/CPP/bit.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/CPP/type_traits.h"
+#include "src/__support/CPP/utility.h"
 #include "src/__support/arg_list.h"
 #include "src/__support/macros/properties/types.h"
 #include "src/__support/printf_core/core_structs.h"
@@ -25,6 +26,7 @@
 #include "test/UnitTest/PrintfMatcher.h"
 #include "test/UnitTest/Test.h"
 
+using LIBC_NAMESPACE::cpp::declval;
 using LIBC_NAMESPACE::cpp::string_view;
 using LIBC_NAMESPACE::internal::ArgList;
 using LIBC_NAMESPACE::printf_core::FormatSection;
@@ -39,8 +41,15 @@ struct CanSetPtr : LIBC_NAMESPACE::cpp::false_type {};
 template <char Conv, typename PtrT>
 struct CanSetPtr<Conv, PtrT,
                  LIBC_NAMESPACE::cpp::void_t<decltype(set_ptr<Conv>(
-                     *static_cast<FormatSection<char> *>(nullptr),
-                     *static_cast<PtrT *>(nullptr)))>>
+                     declval<FormatSection<char> &>(), declval<PtrT>()))>>
+    : LIBC_NAMESPACE::cpp::true_type {};
+
+template <char Conv, typename = void>
+struct CanGetPtr : LIBC_NAMESPACE::cpp::false_type {};
+
+template <char Conv>
+struct CanGetPtr<Conv, LIBC_NAMESPACE::cpp::void_t<decltype(get_ptr<Conv>(
+                           declval<const FormatSection<char> &>()))>>
     : LIBC_NAMESPACE::cpp::true_type {};
 
 static_assert(CanSetPtr<'n', int *>::value);
@@ -59,17 +68,18 @@ static_assert(CanSetPtr<'s', const char *>::value);
 static_assert(CanSetPtr<'s', const void *>::value);
 static_assert(CanSetPtr<'s', decltype(nullptr)>::value);
 
+static_assert(!CanSetPtr<'d', void *>::value);
+static_assert(!CanSetPtr<'d', const void *>::value);
+static_assert(!CanGetPtr<'d'>::value);
+
 static_assert(LIBC_NAMESPACE::cpp::is_same_v<
-              decltype(get_ptr<'n'>(
-                  *static_cast<const FormatSection<char> *>(nullptr))),
+              decltype(get_ptr<'n'>(declval<const FormatSection<char> &>())),
               void *>);
 static_assert(LIBC_NAMESPACE::cpp::is_same_v<
-              decltype(get_ptr<'p'>(
-                  *static_cast<const FormatSection<char> *>(nullptr))),
+              decltype(get_ptr<'p'>(declval<const FormatSection<char> &>())),
               const void *>);
 static_assert(LIBC_NAMESPACE::cpp::is_same_v<
-              decltype(get_ptr<'s'>(
-                  *static_cast<const FormatSection<char> *>(nullptr))),
+              decltype(get_ptr<'s'>(declval<const FormatSection<char> &>())),
               const void *>);
 
 } // namespace
@@ -601,8 +611,7 @@ TYPED_TEST(LlvmLibcPrintfParserTest, IndexModePointerArg) {
 
   expected1.has_conv = true;
   expected1.raw_string = {str + 4, 4};
-  expected1.conv_val_raw =
-      static_cast<LIBC_NAMESPACE::fputil::FPBits<double>::StorageType>(arg1);
+  expected1.conv_val_raw = arg1;
   expected1.conv_name = ENCODED(CharT, 'd');
   ASSERT_PFORMAT_EQ(expected1, format_arr[1]);
 }
@@ -624,8 +633,7 @@ TYPED_TEST(LlvmLibcPrintfParserTest, IndexModeWriteIntArg) {
 
   expected1.has_conv = true;
   expected1.raw_string = {str + 4, 4};
-  expected1.conv_val_raw =
-      static_cast<LIBC_NAMESPACE::fputil::FPBits<double>::StorageType>(arg1);
+  expected1.conv_val_raw = arg1;
   expected1.conv_name = ENCODED(CharT, 'd');
   ASSERT_PFORMAT_EQ(expected1, format_arr[1]);
 }

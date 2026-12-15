@@ -317,14 +317,14 @@ public:
 #endif // LIBC_COPT_PRINTF_DISABLE_STRERROR
 #ifndef LIBC_COPT_PRINTF_DISABLE_WRITE_INT
       case (CharT{'n'}):
-        write_ptr_arg<'n', void *>(section, conv_index);
+        write_ptr_arg<'n'>(section, conv_index);
         break;
 #endif // LIBC_COPT_PRINTF_DISABLE_WRITE_INT
       case (CharT{'p'}):
-        write_ptr_arg<'p', const void *>(section, conv_index);
+        write_ptr_arg<'p'>(section, conv_index);
         break;
       case (CharT{'s'}):
-        write_ptr_arg<'s', const void *>(section, conv_index);
+        write_ptr_arg<'s'>(section, conv_index);
         break;
       default:
         // if the conversion is undefined, change this to a raw section.
@@ -446,9 +446,11 @@ private:
   }
 
   // write_ptr_arg reads a pointer argument and stores it in section for Conv.
-  template <char Conv, typename PtrT>
+  // Always inline to avoid out-of-line per-conversion wrappers.
+  template <char Conv>
   LIBC_ALWAYS_INLINE void write_ptr_arg(FormatSection<CharT> &section,
                                         [[maybe_unused]] size_t conv_index) {
+    using PtrT = ConvPtrType<Conv>;
 #ifndef LIBC_COPT_PRINTF_DISABLE_INDEX_MODE
     if (auto ptr = get_arg_value<PtrT>(conv_index); ptr.has_value())
       set_ptr<Conv>(section, *ptr);

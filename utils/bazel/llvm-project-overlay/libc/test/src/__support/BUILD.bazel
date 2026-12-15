@@ -145,6 +145,7 @@ libc_test(
         "//libc/src/__support/CPP:bit",
         "//libc/src/__support/CPP:string_view",
         "//libc/src/__support/CPP:type_traits",
+        "//libc/src/__support/CPP:utility",
         "//libc/src/__support/macros/properties:types",
         "//libc/src/__support/printf_core:printf_core_structs",
         "//libc/src/__support/printf_core:printf_parser",
@@ -169,6 +170,7 @@ libc_test(
     srcs = ["printf_core/converter_test.cpp"],
     deps = [
         "//libc/hdr:errno_macros",
+        "//libc/hdr/types:size_t",
         "//libc/src/__support:arg_list",
         "//libc/src/__support/CPP:string_view",
         "//libc/src/__support/printf_core:printf_converter",

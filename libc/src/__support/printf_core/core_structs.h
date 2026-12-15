@@ -91,15 +91,26 @@ struct FormatOptions {
 
 template <typename CharT> struct FormatSection;
 
-template <char Conv>
-using ConvPtrType = cpp::conditional_t<Conv == 'n', void *, const void *>;
+template <char Conv> struct ConvPtr;
+template <> struct ConvPtr<'n'> {
+  using type = void *;
+};
+template <> struct ConvPtr<'p'> {
+  using type = const void *;
+};
+template <> struct ConvPtr<'s'> {
+  using type = const void *;
+};
+
+template <char Conv> using ConvPtrType = typename ConvPtr<Conv>::type;
 
 template <char Conv, typename CharT>
 LIBC_INLINE constexpr void set_ptr(FormatSection<CharT> &sec,
                                    ConvPtrType<Conv> ptr);
 
 template <char Conv, typename CharT>
-LIBC_INLINE ConvPtrType<Conv> get_ptr(const FormatSection<CharT> &sec);
+LIBC_INLINE constexpr ConvPtrType<Conv>
+get_ptr(const FormatSection<CharT> &sec);
 
 template <typename CharT> struct FormatSection : FormatOptions {
 private:
@@ -119,7 +130,8 @@ public:
                                             ConvPtrType<Conv> ptr);
 
   template <char Conv, typename C>
-  friend LIBC_INLINE ConvPtrType<Conv> get_ptr(const FormatSection<C> &sec);
+  friend LIBC_INLINE constexpr ConvPtrType<Conv>
+  get_ptr(const FormatSection<C> &sec);
 
   // This operator is only used for testing and should be automatically
   // optimized out for release builds.
@@ -145,11 +157,12 @@ public:
   }
 };
 
+// Updates conv_name for the stored pointer while intentionally preserving
+// has_conv so earlier parse errors (e.g., index-mode width/precision) remain
+// invalid.
 template <char Conv, typename CharT>
 LIBC_INLINE constexpr void set_ptr(FormatSection<CharT> &sec,
                                    ConvPtrType<Conv> ptr) {
-  static_assert(Conv == 'n' || Conv == 'p' || Conv == 's',
-                "Only %n, %p, and %s store pointers.");
   sec.conv_name = CharT{Conv};
   if constexpr (Conv == 'n')
     sec.conv_val_ptr = ptr;
@@ -158,9 +171,8 @@ LIBC_INLINE constexpr void set_ptr(FormatSection<CharT> &sec,
 }
 
 template <char Conv, typename CharT>
-LIBC_INLINE ConvPtrType<Conv> get_ptr(const FormatSection<CharT> &sec) {
-  static_assert(Conv == 'n' || Conv == 'p' || Conv == 's',
-                "Only %n, %p, and %s store pointers.");
+LIBC_INLINE constexpr ConvPtrType<Conv>
+get_ptr(const FormatSection<CharT> &sec) {
   LIBC_ASSERT(sec.has_conv && sec.conv_name == CharT{Conv});
   if constexpr (Conv == 'n')
     return sec.conv_val_ptr;

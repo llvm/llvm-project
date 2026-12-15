@@ -13,6 +13,7 @@
 
 #include "hdr/errno_macros.h"
 #include "hdr/stdint_proxy.h"
+#include "hdr/types/size_t.h"
 #include "src/__support/printf_core/converter.h"
 #include "src/__support/printf_core/core_structs.h"
 #include "src/__support/printf_core/writer.h"
@@ -606,7 +607,7 @@ TYPED_TEST(LlvmLibcTypedPrintfConverterTest, WriteIntConversion) {
   FormatSection<CharT> raw_section;
   raw_section.has_conv = false;
   raw_section.raw_string = ENCODED(CharT, "abc");
-  EXPECT_EQ(LIBC_NAMESPACE::printf_core::convert(&writer, raw_section),
+  ASSERT_EQ(LIBC_NAMESPACE::printf_core::convert(&writer, raw_section),
             LIBC_NAMESPACE::printf_core::WRITE_OK);
 
   int written = -1;
@@ -660,6 +661,7 @@ TYPED_TEST(LlvmLibcTypedPrintfConverterTest, StrerrorConversion) {
 
     wb.buff[wb.buff_cur] = ENCODED(CharT, '\0');
     EXPECT_STREQ(str, ENCODED(CharT, "Success"));
+    EXPECT_EQ(writer.get_chars_written(), size_t{7});
   }
 
   {
@@ -678,6 +680,7 @@ TYPED_TEST(LlvmLibcTypedPrintfConverterTest, StrerrorConversion) {
 
     wb.buff[wb.buff_cur] = ENCODED(CharT, '\0');
     EXPECT_STREQ(str, ENCODED(CharT, "ERANGE"));
+    EXPECT_EQ(writer.get_chars_written(), size_t{6});
   }
 
   {
@@ -696,6 +699,7 @@ TYPED_TEST(LlvmLibcTypedPrintfConverterTest, StrerrorConversion) {
 
     wb.buff[wb.buff_cur] = ENCODED(CharT, '\0');
     EXPECT_STREQ(str, ENCODED(CharT, "-9999"));
+    EXPECT_EQ(writer.get_chars_written(), size_t{5});
   }
 }
 #endif // LIBC_COPT_PRINTF_DISABLE_STRERROR

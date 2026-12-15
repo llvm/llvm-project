@@ -98,15 +98,25 @@ template <typename CharT> void display_impl(FormatSection<CharT> form) {
     }
     tlog << "\n";
     tlog << "\tconversion name: " << conv_name_utf8 << "\n";
-    if (conv_name_utf8 == "n" || conv_name_utf8 == "p" ||
-        conv_name_utf8 == "s") {
-      const void *ptr = conv_name_utf8 == "n"   ? get_ptr<'n'>(form)
-                        : conv_name_utf8 == "p" ? get_ptr<'p'>(form)
-                                                : get_ptr<'s'>(form);
+    auto print_ptr = [&](const void *ptr) {
       tlog << "\tpointer value: "
            << int_to_hex<uintptr_t>(reinterpret_cast<uintptr_t>(ptr)) << "\n";
-    } else if (conv_name_utf8 != "%") {
+    };
+    switch (form.conv_name) {
+    case CharT{'n'}:
+      print_ptr(get_ptr<'n'>(form));
+      break;
+    case CharT{'p'}:
+      print_ptr(get_ptr<'p'>(form));
+      break;
+    case CharT{'s'}:
+      print_ptr(get_ptr<'s'>(form));
+      break;
+    case CharT{'%'}:
+      break;
+    default:
       tlog << "\tvalue: " << int_to_hex(form.conv_val_raw) << "\n";
+      break;
     }
   }
 }

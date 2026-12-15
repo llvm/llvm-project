@@ -57,7 +57,7 @@ LIBC_INLINE int convert_strerror(Writer<mode, CharT> *writer,
   if (errno_name)
     return convert_string(writer, to_conv, errno_name->data());
 
-  // else do an int conversion
+  // Otherwise, do an int conversion.
   to_conv.conv_name = CharT{'d'};
   return convert_int(writer, to_conv);
 }
