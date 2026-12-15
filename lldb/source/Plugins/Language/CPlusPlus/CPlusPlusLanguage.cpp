@@ -2466,7 +2466,8 @@ bool CPlusPlusLanguage::IsCategoryApplicable(
   if (category_language != lldb::eLanguageTypeC_plus_plus)
     return Language::IsCategoryApplicable(category_language, valobj_language);
   return Language::LanguageIsC(valobj_language) ||
-         valobj_language == lldb::eLanguageTypeC_plus_plus;
+         valobj_language == lldb::eLanguageTypeC_plus_plus ||
+         valobj_language == lldb::eLanguageTypeRust;
 }
 
 #define LLDB_OPTIONS_expression_cplusplus
@@ -2629,7 +2630,11 @@ bool CPlusPlusLanguage::IsNilReference(ValueObject &valobj) {
     return false;
   bool canReadValue = true;
   bool isZero = valobj.GetValueAsUnsigned(0, &canReadValue) == 0;
-  return canReadValue && isZero;
+  if (!canReadValue || !isZero)
+    return false;
+  // In an address space with a non-zero flat aperture base, target pointer 0
+  // maps to a valid non-zero load address rather than nullptr.
+  return valobj.GetPointerValue().address == 0;
 }
 
 bool CPlusPlusLanguage::IsSourceFile(llvm::StringRef file_path) const {

@@ -108,6 +108,13 @@ bool RISCVPushPopOptImpl::usePopRet(MachineBasicBlock::iterator &MBBI,
   for (unsigned i = FirstNonDeclaredOp; i < MBBI->getNumOperands(); ++i)
     PopRetBuilder.add(MBBI->getOperand(i));
 
+  for (auto I = std::next(MBBI); I != NextI;) {
+    if (I->isCFIInstruction())
+      I = I->eraseFromParent();
+    else
+      ++I;
+  }
+
   MBBI->eraseFromParent();
   NextI->eraseFromParent();
   return true;
@@ -178,11 +185,21 @@ bool RISCVPushPopOptImpl::runOnMachineFunction(MachineFunction &MF) {
         RetMBBI == MBB.begin())
       continue;
 
-    // The previous instruction should be a POP.
-    auto PopMBBI = prev_nodbg(RetMBBI, MBB.begin());
-    if (isPop(PopMBBI->getOpcode()) &&
-        PopMBBI->getFlag(MachineInstr::FrameDestroy))
-      Modified |= usePopRet(PopMBBI, RetMBBI, adjustRetVal(PopMBBI));
+    // Skip CFI and debug instructions between POP and RET to find the POP.
+    auto PopMBBI = RetMBBI;
+    while (PopMBBI != MBB.begin()) {
+      --PopMBBI;
+
+      if (PopMBBI->isCFIInstruction() || PopMBBI->isDebugInstr() ||
+          PopMBBI->isPseudoProbe())
+        continue;
+
+      if (isPop(PopMBBI->getOpcode()) &&
+          PopMBBI->getFlag(MachineInstr::FrameDestroy))
+        Modified |= usePopRet(PopMBBI, RetMBBI, adjustRetVal(PopMBBI));
+
+      break;
+    }
   }
 
   return Modified;

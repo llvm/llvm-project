@@ -70,6 +70,9 @@ body: |
     ; RV64I-ZCMP-NEXT: $x18 = IMPLICIT_DEF
     ; RV64I-ZCMP-NEXT: $x19 = IMPLICIT_DEF
     ; RV64I-ZCMP-NEXT: frame-destroy CM_POP 8, 0, implicit-def $x2, implicit $x2, implicit-def $x1, implicit-def $x8, implicit-def $x9, implicit-def $x18, implicit-def $x19
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x18
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x19
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION def_cfa_offset 0
     ; RV64I-ZCMP-NEXT: PseudoRET
     ;
     ; RV64I-FP-LABEL: name: csr_modified
@@ -297,6 +300,20 @@ body: |
     ; RV64I-ZCMP-NEXT: frame-setup CFI_INSTRUCTION offset $x26, -16
     ; RV64I-ZCMP-NEXT: frame-setup CFI_INSTRUCTION offset $x27, -8
     ; RV64I-ZCMP-NEXT: frame-destroy CM_POP 15, 0, implicit-def $x2, implicit $x2, implicit-def $x1, implicit-def $x8, implicit-def $x9, implicit-def $x18, implicit-def $x19, implicit-def $x20, implicit-def $x21, implicit-def $x22, implicit-def $x23, implicit-def $x24, implicit-def $x25, implicit-def $x26, implicit-def $x27
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x1
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x8
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x9
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x18
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x19
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x20
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x21
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x22
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x23
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x24
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x25
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x26
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x27
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION def_cfa_offset 0
     ; RV64I-ZCMP-NEXT: PseudoRET
     ;
     ; RV64I-FP-LABEL: name: calls_unwind_init
@@ -573,6 +590,10 @@ body: |
     ; RV64I-ZCMP-NEXT: $x18 = IMPLICIT_DEF
     ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION def_cfa $x2, 32
     ; RV64I-ZCMP-NEXT: frame-destroy CM_POP 7, 0, implicit-def $x2, implicit $x2, implicit-def $x1, implicit-def $x8, implicit-def $x9, implicit-def $x18
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x1
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x8
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x18
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION def_cfa_offset 0
     ; RV64I-ZCMP-NEXT: PseudoRET
     ;
     ; RV64I-FP-LABEL: name: fp_forces_ra_fp
@@ -706,6 +727,11 @@ body: |
     ; RV64I-ZCMP-NEXT: $x2 = frame-destroy ADDI $x8, -64
     ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION def_cfa $x2, 64
     ; RV64I-ZCMP-NEXT: frame-destroy CM_POP 7, 32, implicit-def $x2, implicit $x2, implicit-def $x1, implicit-def $x8, implicit-def $x9, implicit-def $x18
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x1
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x8
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x9
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x18
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION def_cfa_offset 0
     ; RV64I-ZCMP-NEXT: PseudoRET
     ;
     ; RV64I-FP-LABEL: name: bp_saves_x9
@@ -829,6 +855,9 @@ body: |
     ; RV64I-ZCMP-NEXT: frame-setup CFI_INSTRUCTION offset $x27, -8
     ; RV64I-ZCMP-NEXT: $x26 = IMPLICIT_DEF
     ; RV64I-ZCMP-NEXT: frame-destroy CM_POP 15, 0, implicit-def $x2, implicit $x2, implicit-def $x1, implicit-def $x8, implicit-def $x9, implicit-def $x18, implicit-def $x19, implicit-def $x20, implicit-def $x21, implicit-def $x22, implicit-def $x23, implicit-def $x24, implicit-def $x25, implicit-def $x26, implicit-def $x27
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x26
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x27
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION def_cfa_offset 0
     ; RV64I-ZCMP-NEXT: PseudoRET
     ;
     ; RV64I-FP-LABEL: name: zcmp_x26_forces_x27
@@ -987,6 +1016,17 @@ body: |
     ; RV64I-ZCMP-NEXT: $x26 = IMPLICIT_DEF
     ; RV64I-ZCMP-NEXT: $x27 = IMPLICIT_DEF
     ; RV64I-ZCMP-NEXT: frame-destroy CM_POP 15, 0, implicit-def $x2, implicit $x2, implicit-def $x1, implicit-def $x8, implicit-def $x9, implicit-def $x18, implicit-def $x19, implicit-def $x20, implicit-def $x21, implicit-def $x22, implicit-def $x23, implicit-def $x24, implicit-def $x25, implicit-def $x26, implicit-def $x27
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x18
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x19
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x20
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x21
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x22
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x23
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x24
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x25
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x26
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION restore $x27
+    ; RV64I-ZCMP-NEXT: frame-destroy CFI_INSTRUCTION def_cfa_offset 0
     ; RV64I-ZCMP-NEXT: PseudoRET
     ;
     ; RV64I-FP-LABEL: name: save_restore_libcall

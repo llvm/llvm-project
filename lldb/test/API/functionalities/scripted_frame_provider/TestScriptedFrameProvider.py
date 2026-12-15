@@ -1327,8 +1327,9 @@ class ScriptedFrameProviderTestCase(TestBase):
         )
 
     def test_incremental_fetch_synthetic_frame_identity(self):
-        """Test that incrementally fetched PC-less synthetic frames each get a
-        unique StackID so they resolve to the correct frame."""
+        """Test that incrementally fetched synthetic frames with neither a PC
+        nor a CFA each get a unique StackID so they resolve to the correct
+        frame."""
         self.build()
         target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "Break here", lldb.SBFileSpec(self.source), only_one_thread=False
@@ -1339,15 +1340,18 @@ class ScriptedFrameProviderTestCase(TestBase):
 
         error = lldb.SBError()
         target.RegisterScriptedFrameProvider(
-            "test_frame_providers.PythonSourceFrameProvider",
+            "test_frame_providers.NoCFAFrameProvider",
             lldb.SBStructuredData(),
             error,
         )
         self.assertSuccess(error)
 
         # Fetch frames one at a time to trigger separate FetchFramesUpTo calls.
-        frame0 = thread.GetFrameAtIndex(0)
-        frame1 = thread.GetFrameAtIndex(1)
+        names = ["compute_fibonacci", "process_data", "main"]
+        frames = [thread.GetFrameAtIndex(idx) for idx in range(len(names))]
 
-        self.assertEqual(frame0.GetFunctionName(), "compute_fibonacci")
-        self.assertEqual(frame1.GetFunctionName(), "process_data")
+        for idx, (frame, name) in enumerate(zip(frames, names)):
+            self.assertTrue(frame.IsValid())
+            self.assertEqual(frame.GetPC(), lldb.LLDB_INVALID_ADDRESS)
+            self.assertEqual(frame.GetCFA(), idx)
+            self.assertEqual(frame.GetFunctionName(), name)
