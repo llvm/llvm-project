@@ -346,7 +346,7 @@ ExprDependence clang::computeDependence(CXXBindTemporaryExpr *E) {
 
 ExprDependence
 clang::computeDependence(CoroutineSuspendParameterBypassExpr *E) {
-  return E->getMoveExpr()->getDependence();
+  return E->getSubExpr()->getDependence() | E->getMoveExpr()->getDependence();
 }
 
 ExprDependence clang::computeDependence(CXXScalarValueInitExpr *E) {

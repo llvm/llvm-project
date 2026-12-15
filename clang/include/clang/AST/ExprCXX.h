@@ -5552,19 +5552,28 @@ public:
   }
 };
 
-/// Represents a temporary that needs to be pre-evaluated in a coroutine
-/// because it is passed to a call that contains suspend points, and we
-/// want to delay inalloca allocation until after all suspends.
+/// Represents an argument that is materialized into a temporary in the
+/// coroutine frame so that its move/copy into a Win32 inalloca stack slot can
+/// be deferred until after all coroutine suspend points in the call arguments.
 class CoroutineSuspendParameterBypassExpr : public Expr {
   friend class ASTStmtReader;
 
-  Stmt *SubExpr = nullptr;
-  Stmt *MoveExpr = nullptr;
+  enum { SUB_EXPR, MOVE_EXPR, NUM_SUBEXPRS };
+
+  /// - SubExprs[SUB_EXPR]: the original argument expression materialized into
+  ///   a temporary that is evaluated during normal argument evaluation
+  ///   (potentially across suspend points) and lives in the coroutine frame.
+  /// - SubExprs[MOVE_EXPR]: the implicit move/copy construction (taking an
+  ///   OpaqueValueExpr bound to SubExprs[SUB_EXPR]) that CodeGen defers until
+  ///   all arguments have been evaluated and the inalloca stack slot has been
+  ///   allocated right before the call.
+  Stmt *SubExprs[NUM_SUBEXPRS] = {nullptr, nullptr};
 
   CoroutineSuspendParameterBypassExpr(Expr *SubExpr, Expr *MoveExpr)
       : Expr(CoroutineSuspendParameterBypassExprClass, MoveExpr->getType(),
-             MoveExpr->getValueKind(), MoveExpr->getObjectKind()),
-        SubExpr(SubExpr), MoveExpr(MoveExpr) {
+             MoveExpr->getValueKind(), MoveExpr->getObjectKind()) {
+    SubExprs[SUB_EXPR] = SubExpr;
+    SubExprs[MOVE_EXPR] = MoveExpr;
     setDependence(computeDependence(this));
   }
 
@@ -5575,29 +5584,35 @@ public:
   static CoroutineSuspendParameterBypassExpr *
   Create(const ASTContext &C, Expr *SubExpr, Expr *MoveExpr);
 
-  Expr *getSubExpr() { return cast<Expr>(SubExpr); }
-  const Expr *getSubExpr() const { return cast<Expr>(SubExpr); }
-  void setSubExpr(Expr *E) { SubExpr = E; }
+  /// Returns the materialized temporary holding the evaluated argument in the
+  /// coroutine frame across suspend points.
+  Expr *getSubExpr() { return cast<Expr>(SubExprs[SUB_EXPR]); }
+  const Expr *getSubExpr() const { return cast<Expr>(SubExprs[SUB_EXPR]); }
+  void setSubExpr(Expr *E) { SubExprs[SUB_EXPR] = E; }
 
-  Expr *getMoveExpr() { return cast<Expr>(MoveExpr); }
-  const Expr *getMoveExpr() const { return cast<Expr>(MoveExpr); }
-  void setMoveExpr(Expr *E) { MoveExpr = E; }
+  /// Returns the implicit move/copy construction from an OpaqueValueExpr bound
+  /// to getSubExpr() into the final inalloca parameter slot.
+  Expr *getMoveExpr() { return cast<Expr>(SubExprs[MOVE_EXPR]); }
+  const Expr *getMoveExpr() const { return cast<Expr>(SubExprs[MOVE_EXPR]); }
+  void setMoveExpr(Expr *E) { SubExprs[MOVE_EXPR] = E; }
 
   SourceLocation getBeginLoc() const LLVM_READONLY {
-    return SubExpr->getBeginLoc();
+    return SubExprs[SUB_EXPR]->getBeginLoc();
   }
   SourceLocation getEndLoc() const LLVM_READONLY {
-    return MoveExpr->getEndLoc();
+    return SubExprs[MOVE_EXPR]->getEndLoc();
   }
 
   static bool classof(const Stmt *T) {
     return T->getStmtClass() == CoroutineSuspendParameterBypassExprClass;
   }
 
-  child_range children() { return child_range(&MoveExpr, &MoveExpr + 1); }
+  child_range children() {
+    return child_range(SubExprs, SubExprs + NUM_SUBEXPRS);
+  }
 
   const_child_range children() const {
-    return const_child_range(&MoveExpr, &MoveExpr + 1);
+    return const_child_range(SubExprs, SubExprs + NUM_SUBEXPRS);
   }
 };
 
