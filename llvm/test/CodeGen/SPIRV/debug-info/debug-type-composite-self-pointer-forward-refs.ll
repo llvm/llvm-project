@@ -1,31 +1,31 @@
 ; RUN: llc --spirv-ext=+SPV_KHR_non_semantic_info -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --check-prefix=CHECK-SPIRV --implicit-check-not=DebugTypeMember
 ; RUN: %if spirv-tools %{ llc --spirv-ext=+SPV_KHR_non_semantic_info -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
-; RUN: llc --spirv-ext=+SPV_KHR_non_semantic_info,+SPV_KHR_relaxed_extended_instruction --spirv-debug-scope-forward-refs=true -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --check-prefix=FWD
-; RUN: %if spirv-tools %{ llc --spirv-ext=+SPV_KHR_non_semantic_info,+SPV_KHR_relaxed_extended_instruction --spirv-debug-scope-forward-refs=true -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
+; RUN: llc --spirv-ext=+SPV_KHR_non_semantic_info,+SPV_KHR_relaxed_extended_instruction -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --check-prefix=FWD
+; RUN: %if spirv-tools %{ llc --spirv-ext=+SPV_KHR_non_semantic_info,+SPV_KHR_relaxed_extended_instruction -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
 ; struct S { int x; struct S *next; };
 ;
 ; Without SPV_KHR_relaxed_extended_instruction the back edge is in progress
 ; while S is open, so S lists only member x, and member next is not emitted.
-; With the extension and -spirv-debug-scope-forward-refs, the pointer is
-; OpExtInstWithForwardRefsKHR naming S, and both members are emitted.
+; With the extension, the pointer is OpExtInstWithForwardRefsKHR naming S, and
+; both members are emitted.
 
-; CHECK-SPIRV: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-SPIRV-DAG: [[void:%[0-9]+]] = OpTypeVoid
-; CHECK-SPIRV-DAG: [[str_S:%[0-9]+]] = OpString "S"
-; CHECK-SPIRV-DAG: [[str_x:%[0-9]+]] = OpString "x"
-; CHECK-SPIRV: [[mem_x:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeMember [[str_x]]
-; CHECK-SPIRV: [[comp:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeComposite [[str_S]] {{.*}} [[mem_x]]{{$}}
-; CHECK-SPIRV: OpExtInst [[void]] [[ext]] DebugTypePointer [[comp]]
+; CHECK-SPIRV: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-SPIRV-DAG: %[[#void:]] = OpTypeVoid
+; CHECK-SPIRV-DAG: %[[#str_S:]] = OpString "S"
+; CHECK-SPIRV-DAG: %[[#str_x:]] = OpString "x"
+; CHECK-SPIRV: %[[#mem_x:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeMember %[[#str_x]]
+; CHECK-SPIRV: %[[#comp:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeComposite %[[#str_S]] {{.*}} %[[#mem_x]]{{$}}
+; CHECK-SPIRV: OpExtInst %[[#void]] %[[#ext]] DebugTypePointer %[[#comp]]
 
 ; FWD: OpExtension "SPV_KHR_relaxed_extended_instruction"
-; FWD: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; FWD-DAG: [[void:%[0-9]+]] = OpTypeVoid
-; FWD-DAG: [[str_S:%[0-9]+]] = OpString "S"
-; FWD-DAG: [[str_next:%[0-9]+]] = OpString "next"
-; FWD: [[ptr:%[0-9]+]] = OpExtInstWithForwardRefsKHR [[void]] [[ext]] DebugTypePointer [[comp:%[0-9]+]]
-; FWD: [[mem_next:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeMember [[str_next]] [[ptr]]
-; FWD: [[comp]] = OpExtInst [[void]] [[ext]] DebugTypeComposite [[str_S]] {{.*}} [[mem_next]]
+; FWD: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; FWD-DAG: %[[#void:]] = OpTypeVoid
+; FWD-DAG: %[[#str_S:]] = OpString "S"
+; FWD-DAG: %[[#str_next:]] = OpString "next"
+; FWD: %[[#ptr:]] = OpExtInstWithForwardRefsKHR %[[#void]] %[[#ext]] DebugTypePointer %[[#comp:]]
+; FWD: %[[#mem_next:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeMember %[[#str_next]] %[[#ptr]]
+; FWD: %[[#comp]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeComposite %[[#str_S]] {{.*}} %[[#mem_next]]
 
 define spir_func void @test() !dbg !6 {
 entry:

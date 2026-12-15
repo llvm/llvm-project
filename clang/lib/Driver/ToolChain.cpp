@@ -48,7 +48,6 @@
 #include "llvm/TargetParser/AArch64TargetParser.h"
 #include "llvm/TargetParser/AMDGPUTargetParser.h"
 #include "llvm/TargetParser/RISCVISAInfo.h"
-#include "llvm/TargetParser/TargetParser.h"
 #include "llvm/TargetParser/Triple.h"
 #include <cassert>
 #include <cstddef>
@@ -440,8 +439,13 @@ static void getRISCVMultilibFlags(const Driver &D, const llvm::Triple &Triple,
   // Canonicalize arch for easier matching
   auto ISAInfo = llvm::RISCVISAInfo::parseArchString(
       Arch, /*EnableExperimentalExtensions*/ true);
-  if (!llvm::errorToBool(ISAInfo.takeError()))
+  if (ISAInfo)
     Result.push_back("-march=" + (*ISAInfo)->toString());
+  else
+    handleAllErrors(ISAInfo.takeError(), [&](llvm::StringError &ErrMsg) {
+      D.Diag(diag::err_drv_invalid_riscv_arch_name)
+          << Arch << ErrMsg.getMessage();
+    });
 
   Result.push_back(("-mabi=" + riscv::getRISCVABI(Args, Triple)).str());
 
@@ -1575,6 +1579,10 @@ void ToolChain::addClangTargetOptions(
 void ToolChain::addClangCC1ASTargetOptions(const ArgList &Args,
                                            ArgStringList &CC1ASArgs) const {}
 
+void ToolChain::addImplicitModulesValidationKeys(const ArgList &DriverArgs,
+                                                 ArgStringList &CC1Args) const {
+}
+
 void ToolChain::addClangWarningOptions(ArgStringList &CC1Args) const {}
 
 void ToolChain::addProfileRTLibs(const llvm::opt::ArgList &Args,
@@ -1594,7 +1602,9 @@ ToolChain::RuntimeLibType ToolChain::GetRuntimeLibType(
   StringRef LibName = A ? A->getValue() : CLANG_DEFAULT_RTLIB;
 
   // Only use "platform" in tests to override CLANG_DEFAULT_RTLIB!
-  if (LibName == "compiler-rt")
+  if (LibName == "none")
+    runtimeLibType = ToolChain::RLT_None;
+  else if (LibName == "compiler-rt")
     runtimeLibType = ToolChain::RLT_CompilerRT;
   else if (LibName == "libgcc")
     runtimeLibType = ToolChain::RLT_Libgcc;
@@ -1623,7 +1633,9 @@ ToolChain::UnwindLibType ToolChain::GetUnwindLibType(
     unwindLibType = ToolChain::UNW_None;
   else if (LibName == "platform" || LibName == "") {
     ToolChain::RuntimeLibType RtLibType = GetRuntimeLibType(Args);
-    if (RtLibType == ToolChain::RLT_CompilerRT) {
+    if (RtLibType == ToolChain::RLT_None)
+      unwindLibType = ToolChain::UNW_None;
+    else if (RtLibType == ToolChain::RLT_CompilerRT) {
       if (getTriple().isAndroid() || getTriple().isOSAIX() ||
           getTriple().isOSSerenity())
         unwindLibType = ToolChain::UNW_CompilerRT;
@@ -1954,6 +1966,9 @@ void ToolChain::AddCudaIncludeArgs(const ArgList &DriverArgs,
 
 void ToolChain::AddHIPIncludeArgs(const ArgList &DriverArgs,
                                   ArgStringList &CC1Args) const {}
+
+void ToolChain::AddHIPIncludeArgsLate(const ArgList &DriverArgs,
+                                      ArgStringList &CC1Args) const {}
 
 void ToolChain::addSYCLIncludeArgs(const ArgList &DriverArgs,
                                    ArgStringList &CC1Args) const {}

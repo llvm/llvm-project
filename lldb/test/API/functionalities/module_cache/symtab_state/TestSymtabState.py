@@ -29,9 +29,9 @@ class SymtabStateTestCase(TestBase):
         # only test in this file.
         self.cache_dir = os.path.join(self.getBuildDir(), "lldb-module-cache")
         self.runCmd(
-            'settings set symbols.lldb-index-cache-path "%s"' % (self.cache_dir)
+            'settings set symbols.lldb-index-cache.path "%s"' % (self.cache_dir)
         )
-        self.runCmd("settings set symbols.enable-lldb-index-cache true")
+        self.runCmd("settings set symbols.lldb-index-cache.type.symtab true")
         self.build()
 
         target = self.createTestTarget(load_dependent_modules=False)
@@ -51,10 +51,31 @@ class SymtabStateTestCase(TestBase):
         del main_module
         self.dbg.DeleteTarget(target)
         del target
-        lldb.SBModule.GarbageCollectAllocatedModules()
+        state = self.get_symtab_state_in_new_target()
+        self.assertTrue(state & lldb.eSymtabStateLoadedFromCache)
 
+        # A cache file that can't be decoded must be replaced, not left in
+        # place where it would keep the symbol table from ever being cached.
+        cache_file = self.get_module_cache_files("a.out")[0]
+        with open(cache_file, "r+b") as f:
+            f.truncate(os.path.getsize(cache_file) // 2)
+        state = self.get_symtab_state_in_new_target()
+        self.assertTrue(state & lldb.eSymtabStateParsedFromObjectFile)
+        self.assertTrue(state & lldb.eSymtabStateSavedToCache)
+        state = self.get_symtab_state_in_new_target()
+        self.assertTrue(state & lldb.eSymtabStateLoadedFromCache)
+
+    def get_symtab_state_in_new_target(self):
+        """
+        Return the main module's symtab state from a newly created target,
+        after releasing the modules of any previous target.
+        """
+        lldb.SBModule.GarbageCollectAllocatedModules()
         target = self.createTestTarget(load_dependent_modules=False)
         main_module = target.GetModuleAtIndex(0)
         self.assertTrue(main_module.IsValid())
         main_module.GetNumSymbols()
-        self.assertTrue(main_module.GetSymtabState() & lldb.eSymtabStateLoadedFromCache)
+        state = main_module.GetSymtabState()
+        del main_module
+        self.dbg.DeleteTarget(target)
+        return state

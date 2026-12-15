@@ -80,6 +80,7 @@ set(hexagon_files
   hexagon_types.h
   hlx_hexagon_protos.h
   hvx_hexagon_protos.h
+  hmx_hexagon_protos.h
   )
 
 set(hip_files
@@ -97,6 +98,7 @@ set(hlsl_subdir_files
   hlsl/hlsl_basic_types.h
   hlsl/hlsl_alias_intrinsics.h
   hlsl/hlsl_compat_overloads.h
+  hlsl/hlsl_debugging.h
   hlsl/hlsl_intrinsic_helpers.h
   hlsl/hlsl_intrinsics.h
   hlsl/hlsl_detail.h
@@ -170,6 +172,7 @@ set(webassembly_files
 
 set(x86_files
 # Intrinsics
+  acev1intrin.h
   adcintrin.h
   adxintrin.h
   ammintrin.h
@@ -194,6 +197,7 @@ set(x86_files
   avx10_2niintrin.h
   avx10_2satcvtdsintrin.h
   avx10_2satcvtintrin.h
+  avx10_3intrin.h
   avx2intrin.h
   avx512bf16intrin.h
   avx512bitalgintrin.h

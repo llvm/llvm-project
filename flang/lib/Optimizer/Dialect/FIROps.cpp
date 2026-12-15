@@ -22,6 +22,8 @@
 #include "flang/Optimizer/Support/Utils.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenACC/OpenACCUtils.h"
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
@@ -321,8 +323,11 @@ bool fir::mayBeAbsentBox(mlir::Value val) {
 
     if (auto viewIface =
             mlir::dyn_cast<fir::FortranObjectViewOpInterface>(defOp)) {
-      val = viewIface.getViewSource(mlir::cast<mlir::OpResult>(val));
-      continue;
+      if (mlir::Value source =
+              viewIface.getViewSource(mlir::cast<mlir::OpResult>(val))) {
+        val = source;
+        continue;
+      }
     }
     break;
   }
@@ -1368,6 +1373,14 @@ std::optional<std::int64_t> fir::ArrayCoorOp::getViewOffset(mlir::OpResult) {
   return std::nullopt;
 }
 
+mlir::Speculation::Speculatability fir::ArrayCoorOp::getSpeculatability() {
+  const mlir::Type refTy = getMemref().getType();
+  if (fir::isa_ref_type(refTy))
+    return mlir::Speculation::Speculatable;
+  return mayBeAbsentBox(getMemref()) ? mlir::Speculation::NotSpeculatable
+                                     : mlir::Speculation::Speculatable;
+}
+
 //===----------------------------------------------------------------------===//
 // BoxAddrOp
 //===----------------------------------------------------------------------===//
@@ -1504,6 +1517,11 @@ struct FoldBoxEleSize : public mlir::OpRewritePattern<fir::BoxEleSizeOp> {
 void fir::BoxEleSizeOp::getCanonicalizationPatterns(
     mlir::RewritePatternSet &results, mlir::MLIRContext *context) {
   results.insert<FoldBoxEleSize>(context);
+}
+
+mlir::Speculation::Speculatability fir::BoxEleSizeOp::getSpeculatability() {
+  return mayBeAbsentBox(getVal()) ? mlir::Speculation::NotSpeculatable
+                                  : mlir::Speculation::Speculatable;
 }
 
 //===----------------------------------------------------------------------===//
@@ -1777,6 +1795,15 @@ llvm::LogicalResult fir::CharConvertOp::verify() {
   if (inTy.getFKind() == outTy.getFKind())
     return emitOpError("buffers must have different KIND values");
   return mlir::success();
+}
+
+void fir::CharConvertOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  stored.push_back(
+      {{fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents,
+        &getFromMutable(),
+        {}},
+       {fir::StoreLocation{&getToMutable()}}});
 }
 
 //===----------------------------------------------------------------------===//
@@ -2305,10 +2332,13 @@ static mlir::Value getAliasedSlotPointer(mlir::Value value) {
       mlir::dyn_cast<fir::FortranObjectViewOpInterface>(result.getOwner());
   if (!view)
     return {};
+  mlir::Value source = view.getViewSource(result);
+  if (!source)
+    return {};
   std::optional<std::int64_t> offset = view.getViewOffset(result);
   if (!offset || *offset != 0)
     return {};
-  return view.getViewSource(result);
+  return source;
 }
 
 /// Checks whether a write to the slot reached through `pointer` dominates every
@@ -4537,15 +4567,17 @@ llvm::LogicalResult fir::SaveResultOp::verify() {
   return mlir::success();
 }
 
+void fir::SaveResultOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  stored.push_back({{fir::StoredSourceKind::Operand, &getValueMutable(), {}},
+                    {fir::StoreLocation{&getMemrefMutable()}}});
+}
+
 //===----------------------------------------------------------------------===//
 // IntegralSwitchTerminator
 //===----------------------------------------------------------------------===//
 static constexpr llvm::StringRef getCompareOffsetAttr() {
   return "compare_operand_offsets";
-}
-
-static constexpr llvm::StringRef getTargetOffsetAttr() {
-  return "target_operand_offsets";
 }
 
 template <typename OpT>
@@ -4571,7 +4603,8 @@ static llvm::LogicalResult verifyIntegralSwitchTerminator(OpT op) {
 
 static mlir::ParseResult parseIntegralSwitchTerminator(
     mlir::OpAsmParser &parser, mlir::OperationState &result,
-    llvm::StringRef casesAttr, llvm::StringRef operandSegmentAttr) {
+    llvm::StringRef casesAttr, llvm::StringRef operandSegmentAttr,
+    mlir::StringAttr targetOffsetAttr) {
   mlir::OpAsmParser::UnresolvedOperand selector;
   mlir::Type type;
   if (fir::parseSelector(parser, result, selector, type))
@@ -4610,7 +4643,7 @@ static mlir::ParseResult parseIntegralSwitchTerminator(
   }
   result.addAttribute(operandSegmentAttr,
                       bld.getDenseI32ArrayAttr({1, 0, sumArgs}));
-  result.addAttribute(getTargetOffsetAttr(), bld.getDenseI32ArrayAttr(argOffs));
+  result.addAttribute(targetOffsetAttr, bld.getDenseI32ArrayAttr(argOffs));
   return mlir::success();
 }
 
@@ -4636,7 +4669,7 @@ static void printIntegralSwitchTerminator(OpT op, mlir::OpAsmPrinter &p) {
   p << ']';
   p.printOptionalAttrDict(op->getDiscardableAttrDictionary().getValue(),
                           {op.getCasesAttr(), getCompareOffsetAttr(),
-                           getTargetOffsetAttr(),
+                           op.getTargetOperandOffsetsAttrName(),
                            op.getOperandSegmentSizeAttr()});
 }
 
@@ -4650,8 +4683,9 @@ llvm::LogicalResult fir::SelectOp::verify() {
 
 mlir::ParseResult fir::SelectOp::parse(mlir::OpAsmParser &parser,
                                        mlir::OperationState &result) {
-  return parseIntegralSwitchTerminator(parser, result, getCasesAttr(),
-                                       getOperandSegmentSizeAttr());
+  return parseIntegralSwitchTerminator(
+      parser, result, getCasesAttr(), getOperandSegmentSizeAttr(),
+      getTargetOperandOffsetsAttrName(result.name));
 }
 
 void fir::SelectOp::print(mlir::OpAsmPrinter &p) {
@@ -4670,10 +4704,7 @@ static A getSubOperands(unsigned pos, A allArgs, mlir::DenseI32ArrayAttr ranges,
 
 static mlir::MutableOperandRange
 getMutableSuccessorOperands(unsigned pos, mlir::MutableOperandRange operands,
-                            llvm::StringRef offsetAttr) {
-  mlir::Operation *owner = operands.getOwner();
-  mlir::NamedAttribute targetOffsetAttr =
-      *owner->getAttrDictionary().getNamed(offsetAttr);
+                            mlir::NamedAttribute targetOffsetAttr) {
   return getSubOperands(
       pos, operands,
       mlir::cast<mlir::DenseI32ArrayAttr>(targetOffsetAttr.getValue()),
@@ -4691,14 +4722,14 @@ fir::SelectOp::getCompareOperands(llvm::ArrayRef<mlir::Value>, unsigned) {
 
 mlir::SuccessorOperands fir::SelectOp::getSuccessorOperands(unsigned oper) {
   return mlir::SuccessorOperands(::getMutableSuccessorOperands(
-      oper, getTargetArgsMutable(), getTargetOffsetAttr()));
+      oper, getTargetArgsMutable(),
+      {getTargetOperandOffsetsAttrName(), getTargetOperandOffsetsAttr()}));
 }
 
 std::optional<llvm::ArrayRef<mlir::Value>>
 fir::SelectOp::getSuccessorOperands(llvm::ArrayRef<mlir::Value> operands,
                                     unsigned oper) {
-  auto a =
-      (*this)->getAttrOfType<mlir::DenseI32ArrayAttr>(getTargetOffsetAttr());
+  auto a = getTargetOperandOffsetsAttr();
   auto segments = (*this)->getAttrOfType<mlir::DenseI32ArrayAttr>(
       getOperandSegmentSizeAttr());
   return {getSubOperands(oper, getSubOperands(2, operands, segments), a)};
@@ -4706,17 +4737,14 @@ fir::SelectOp::getSuccessorOperands(llvm::ArrayRef<mlir::Value> operands,
 
 std::optional<mlir::ValueRange>
 fir::SelectOp::getSuccessorOperands(mlir::ValueRange operands, unsigned oper) {
-  auto a =
-      (*this)->getAttrOfType<mlir::DenseI32ArrayAttr>(getTargetOffsetAttr());
+  auto a = getTargetOperandOffsetsAttr();
   auto segments = (*this)->getAttrOfType<mlir::DenseI32ArrayAttr>(
       getOperandSegmentSizeAttr());
   return {getSubOperands(oper, getSubOperands(2, operands, segments), a)};
 }
 
 unsigned fir::SelectOp::targetOffsetSize() {
-  return (*this)
-      ->getAttrOfType<mlir::DenseI32ArrayAttr>(getTargetOffsetAttr())
-      .size();
+  return getTargetOperandOffsets().size();
 }
 
 //===----------------------------------------------------------------------===//
@@ -4752,14 +4780,14 @@ fir::SelectCaseOp::getCompareOperands(mlir::ValueRange operands,
 
 mlir::SuccessorOperands fir::SelectCaseOp::getSuccessorOperands(unsigned oper) {
   return mlir::SuccessorOperands(::getMutableSuccessorOperands(
-      oper, getTargetArgsMutable(), getTargetOffsetAttr()));
+      oper, getTargetArgsMutable(),
+      {getTargetOperandOffsetsAttrName(), getTargetOperandOffsetsAttr()}));
 }
 
 std::optional<llvm::ArrayRef<mlir::Value>>
 fir::SelectCaseOp::getSuccessorOperands(llvm::ArrayRef<mlir::Value> operands,
                                         unsigned oper) {
-  auto a =
-      (*this)->getAttrOfType<mlir::DenseI32ArrayAttr>(getTargetOffsetAttr());
+  auto a = getTargetOperandOffsetsAttr();
   auto segments = (*this)->getAttrOfType<mlir::DenseI32ArrayAttr>(
       getOperandSegmentSizeAttr());
   return {getSubOperands(oper, getSubOperands(2, operands, segments), a)};
@@ -4768,8 +4796,7 @@ fir::SelectCaseOp::getSuccessorOperands(llvm::ArrayRef<mlir::Value> operands,
 std::optional<mlir::ValueRange>
 fir::SelectCaseOp::getSuccessorOperands(mlir::ValueRange operands,
                                         unsigned oper) {
-  auto a =
-      (*this)->getAttrOfType<mlir::DenseI32ArrayAttr>(getTargetOffsetAttr());
+  auto a = getTargetOperandOffsetsAttr();
   auto segments = (*this)->getAttrOfType<mlir::DenseI32ArrayAttr>(
       getOperandSegmentSizeAttr());
   return {getSubOperands(oper, getSubOperands(2, operands, segments), a)};
@@ -4846,7 +4873,7 @@ mlir::ParseResult fir::SelectCaseOp::parse(mlir::OpAsmParser &parser,
                       bld.getDenseI32ArrayAttr({1, offSize, toffSize}));
   result.addAttribute(getCompareOffsetAttr(),
                       bld.getDenseI32ArrayAttr(argOffs));
-  result.addAttribute(getTargetOffsetAttr(),
+  result.addAttribute(getTargetOperandOffsetsAttrName(result.name),
                       bld.getDenseI32ArrayAttr(targOffs));
   return mlir::success();
 }
@@ -4876,8 +4903,8 @@ void fir::SelectCaseOp::print(mlir::OpAsmPrinter &p) {
   p << ']';
   p.printOptionalAttrDict(
       getOperation()->getDiscardableAttrDictionary().getValue(),
-      {getCasesAttr(), getCompareOffsetAttr(), getTargetOffsetAttr(),
-       getOperandSegmentSizeAttr()});
+      {getCasesAttr(), getCompareOffsetAttr(),
+       getTargetOperandOffsetsAttrName(), getOperandSegmentSizeAttr()});
 }
 
 unsigned fir::SelectCaseOp::compareOffsetSize() {
@@ -4887,9 +4914,7 @@ unsigned fir::SelectCaseOp::compareOffsetSize() {
 }
 
 unsigned fir::SelectCaseOp::targetOffsetSize() {
-  return (*this)
-      ->getAttrOfType<mlir::DenseI32ArrayAttr>(getTargetOffsetAttr())
-      .size();
+  return getTargetOperandOffsets().size();
 }
 
 void fir::SelectCaseOp::build(mlir::OpBuilder &builder,
@@ -4937,7 +4962,7 @@ void fir::SelectCaseOp::build(mlir::OpBuilder &builder,
   }
   result.addAttribute(getOperandSegmentSizeAttr(),
                       builder.getDenseI32ArrayAttr({1, operSize, sumArgs}));
-  result.addAttribute(getTargetOffsetAttr(),
+  result.addAttribute(getTargetOperandOffsetsAttrName(result.name),
                       builder.getDenseI32ArrayAttr(argOffs));
   result.addAttributes(attributes);
 }
@@ -5008,8 +5033,9 @@ llvm::LogicalResult fir::SelectRankOp::verify() {
 
 mlir::ParseResult fir::SelectRankOp::parse(mlir::OpAsmParser &parser,
                                            mlir::OperationState &result) {
-  return parseIntegralSwitchTerminator(parser, result, getCasesAttr(),
-                                       getOperandSegmentSizeAttr());
+  return parseIntegralSwitchTerminator(
+      parser, result, getCasesAttr(), getOperandSegmentSizeAttr(),
+      getTargetOperandOffsetsAttrName(result.name));
 }
 
 void fir::SelectRankOp::print(mlir::OpAsmPrinter &p) {
@@ -5028,14 +5054,14 @@ fir::SelectRankOp::getCompareOperands(llvm::ArrayRef<mlir::Value>, unsigned) {
 
 mlir::SuccessorOperands fir::SelectRankOp::getSuccessorOperands(unsigned oper) {
   return mlir::SuccessorOperands(::getMutableSuccessorOperands(
-      oper, getTargetArgsMutable(), getTargetOffsetAttr()));
+      oper, getTargetArgsMutable(),
+      {getTargetOperandOffsetsAttrName(), getTargetOperandOffsetsAttr()}));
 }
 
 std::optional<llvm::ArrayRef<mlir::Value>>
 fir::SelectRankOp::getSuccessorOperands(llvm::ArrayRef<mlir::Value> operands,
                                         unsigned oper) {
-  auto a =
-      (*this)->getAttrOfType<mlir::DenseI32ArrayAttr>(getTargetOffsetAttr());
+  auto a = getTargetOperandOffsetsAttr();
   auto segments = (*this)->getAttrOfType<mlir::DenseI32ArrayAttr>(
       getOperandSegmentSizeAttr());
   return {getSubOperands(oper, getSubOperands(2, operands, segments), a)};
@@ -5044,17 +5070,14 @@ fir::SelectRankOp::getSuccessorOperands(llvm::ArrayRef<mlir::Value> operands,
 std::optional<mlir::ValueRange>
 fir::SelectRankOp::getSuccessorOperands(mlir::ValueRange operands,
                                         unsigned oper) {
-  auto a =
-      (*this)->getAttrOfType<mlir::DenseI32ArrayAttr>(getTargetOffsetAttr());
+  auto a = getTargetOperandOffsetsAttr();
   auto segments = (*this)->getAttrOfType<mlir::DenseI32ArrayAttr>(
       getOperandSegmentSizeAttr());
   return {getSubOperands(oper, getSubOperands(2, operands, segments), a)};
 }
 
 unsigned fir::SelectRankOp::targetOffsetSize() {
-  return (*this)
-      ->getAttrOfType<mlir::DenseI32ArrayAttr>(getTargetOffsetAttr())
-      .size();
+  return getTargetOperandOffsets().size();
 }
 
 //===----------------------------------------------------------------------===//
@@ -5073,14 +5096,14 @@ fir::SelectTypeOp::getCompareOperands(llvm::ArrayRef<mlir::Value>, unsigned) {
 
 mlir::SuccessorOperands fir::SelectTypeOp::getSuccessorOperands(unsigned oper) {
   return mlir::SuccessorOperands(::getMutableSuccessorOperands(
-      oper, getTargetArgsMutable(), getTargetOffsetAttr()));
+      oper, getTargetArgsMutable(),
+      {getTargetOperandOffsetsAttrName(), getTargetOperandOffsetsAttr()}));
 }
 
 std::optional<llvm::ArrayRef<mlir::Value>>
 fir::SelectTypeOp::getSuccessorOperands(llvm::ArrayRef<mlir::Value> operands,
                                         unsigned oper) {
-  auto a =
-      (*this)->getAttrOfType<mlir::DenseI32ArrayAttr>(getTargetOffsetAttr());
+  auto a = getTargetOperandOffsetsAttr();
   auto segments = (*this)->getAttrOfType<mlir::DenseI32ArrayAttr>(
       getOperandSegmentSizeAttr());
   return {getSubOperands(oper, getSubOperands(2, operands, segments), a)};
@@ -5089,8 +5112,7 @@ fir::SelectTypeOp::getSuccessorOperands(llvm::ArrayRef<mlir::Value> operands,
 std::optional<mlir::ValueRange>
 fir::SelectTypeOp::getSuccessorOperands(mlir::ValueRange operands,
                                         unsigned oper) {
-  auto a =
-      (*this)->getAttrOfType<mlir::DenseI32ArrayAttr>(getTargetOffsetAttr());
+  auto a = getTargetOperandOffsetsAttr();
   auto segments = (*this)->getAttrOfType<mlir::DenseI32ArrayAttr>(
       getOperandSegmentSizeAttr());
   return {getSubOperands(oper, getSubOperands(2, operands, segments), a)};
@@ -5137,14 +5159,13 @@ mlir::ParseResult fir::SelectTypeOp::parse(mlir::OpAsmParser &parser,
   }
   result.addAttribute(fir::SelectTypeOp::getOperandSegmentSizeAttr(),
                       bld.getDenseI32ArrayAttr({1, 0, offSize}));
-  result.addAttribute(getTargetOffsetAttr(), bld.getDenseI32ArrayAttr(argOffs));
+  result.addAttribute(getTargetOperandOffsetsAttrName(result.name),
+                      bld.getDenseI32ArrayAttr(argOffs));
   return mlir::success();
 }
 
 unsigned fir::SelectTypeOp::targetOffsetSize() {
-  return (*this)
-      ->getAttrOfType<mlir::DenseI32ArrayAttr>(getTargetOffsetAttr())
-      .size();
+  return getTargetOperandOffsets().size();
 }
 
 void fir::SelectTypeOp::print(mlir::OpAsmPrinter &p) {
@@ -5163,7 +5184,8 @@ void fir::SelectTypeOp::print(mlir::OpAsmPrinter &p) {
   p << ']';
   p.printOptionalAttrDict(
       getOperation()->getDiscardableAttrDictionary().getValue(),
-      {getCasesAttr(), getCompareOffsetAttr(), getTargetOffsetAttr(),
+      {getCasesAttr(), getCompareOffsetAttr(),
+       getTargetOperandOffsetsAttrName(),
        fir::SelectTypeOp::getOperandSegmentSizeAttr()});
 }
 
@@ -5220,7 +5242,7 @@ void fir::SelectTypeOp::build(mlir::OpBuilder &builder,
   }
   result.addAttribute(getOperandSegmentSizeAttr(),
                       builder.getDenseI32ArrayAttr({1, 0, sumArgs}));
-  result.addAttribute(getTargetOffsetAttr(),
+  result.addAttribute(getTargetOperandOffsetsAttrName(result.name),
                       builder.getDenseI32ArrayAttr(argOffs));
   result.addAttributes(attributes);
 }
@@ -5475,6 +5497,12 @@ void fir::StoreOp::getEffects(
   addVolatileMemoryEffects({getMemref().getType()}, effects);
 }
 
+void fir::StoreOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  stored.push_back({{fir::StoredSourceKind::Operand, &getValueMutable(), {}},
+                    {fir::StoreLocation{&getMemrefMutable()}}});
+}
+
 //===----------------------------------------------------------------------===//
 // PrefetchOp
 //===----------------------------------------------------------------------===//
@@ -5584,6 +5612,15 @@ void fir::CopyOp::getEffects(
                        mlir::SideEffects::DefaultResource::get());
   addVolatileMemoryEffects({getDestination().getType(), getSource().getType()},
                            effects);
+}
+
+void fir::CopyOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  stored.push_back(
+      {{fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents,
+        &getSourceMutable(),
+        {}},
+       {fir::StoreLocation{&getDestinationMutable()}}});
 }
 
 //===----------------------------------------------------------------------===//
@@ -6589,6 +6626,12 @@ void fir::IsContiguousBoxOp::getCanonicalizationPatterns(
   patterns.add<SimplifyIsContiguousBoxOp>(context);
 }
 
+mlir::Speculation::Speculatability
+fir::IsContiguousBoxOp::getSpeculatability() {
+  return mayBeAbsentBox(getBox()) ? mlir::Speculation::NotSpeculatable
+                                  : mlir::Speculation::Speculatable;
+}
+
 //===----------------------------------------------------------------------===//
 // BoxTotalElementsOp
 //===----------------------------------------------------------------------===//
@@ -6624,6 +6667,12 @@ mlir::LogicalResult SimplifyBoxTotalElementsOp::matchAndRewrite(
 void fir::BoxTotalElementsOp::getCanonicalizationPatterns(
     mlir::RewritePatternSet &patterns, mlir::MLIRContext *context) {
   patterns.add<SimplifyBoxTotalElementsOp>(context);
+}
+
+mlir::Speculation::Speculatability
+fir::BoxTotalElementsOp::getSpeculatability() {
+  return mayBeAbsentBox(getBox()) ? mlir::Speculation::NotSpeculatable
+                                  : mlir::Speculation::Speculatable;
 }
 
 //===----------------------------------------------------------------------===//

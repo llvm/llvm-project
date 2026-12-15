@@ -29,7 +29,7 @@ struct S {
 // MIN-NEXT:    call void @__ubsan_handle_cfi_check_fail_minimal_abort() #[[ATTR3:[0-9]+]], !nosanitize [[META1]]
 // MIN-NEXT:    unreachable, !nosanitize [[META1]]
 // MIN:       [[CONT]]:
-// MIN-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 0
+// MIN-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 0
 // MIN-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[VFN]], align 8
 // MIN-NEXT:    call void [[TMP2]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]])
 // MIN-NEXT:    ret void
@@ -50,7 +50,7 @@ struct S {
 // TRAP_CUTOFF-NEXT:    call void @llvm.ubsantrap(i8 2) #[[ATTR4:[0-9]+]], !nosanitize [[META1]]
 // TRAP_CUTOFF-NEXT:    unreachable, !nosanitize [[META1]]
 // TRAP_CUTOFF:       [[CONT]]:
-// TRAP_CUTOFF-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 0
+// TRAP_CUTOFF-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 0
 // TRAP_CUTOFF-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[VFN]], align 8
 // TRAP_CUTOFF-NEXT:    call void [[TMP5]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]])
 // TRAP_CUTOFF-NEXT:    ret void
@@ -68,7 +68,7 @@ struct S {
 // XDSO_TRAP-NEXT:    call void @__cfi_slowpath(i64 -7568795971037593456, ptr [[VTABLE]]) #[[ATTR5:[0-9]+]], !nosanitize [[META2]]
 // XDSO_TRAP-NEXT:    br label %[[CFI_CONT]], !nosanitize [[META2]]
 // XDSO_TRAP:       [[CFI_CONT]]:
-// XDSO_TRAP-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 0
+// XDSO_TRAP-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 0
 // XDSO_TRAP-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[VFN]], align 8
 // XDSO_TRAP-NEXT:    call void [[TMP2]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]])
 // XDSO_TRAP-NEXT:    ret void
@@ -86,7 +86,7 @@ struct S {
 // SPEC_TRAP-NEXT:    call void @llvm.ubsantrap(i8 2) #[[ATTR3:[0-9]+]], !nosanitize [[META1]]
 // SPEC_TRAP-NEXT:    unreachable, !nosanitize [[META1]]
 // SPEC_TRAP:       [[CONT]]:
-// SPEC_TRAP-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 0
+// SPEC_TRAP-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 0
 // SPEC_TRAP-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[VFN]], align 8
 // SPEC_TRAP-NEXT:    call void [[TMP2]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]])
 // SPEC_TRAP-NEXT:    ret void
@@ -104,7 +104,7 @@ extern "C" void test(S *s) {
 // TRAP_CUTOFF: attributes #[[ATTR1:[0-9]+]] = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }
 // TRAP_CUTOFF: attributes #[[ATTR2:[0-9]+]] = { nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: readwrite) }
 // TRAP_CUTOFF: attributes #[[ATTR3:[0-9]+]] = { cold noreturn nounwind memory(inaccessiblemem: write) }
-// TRAP_CUTOFF: attributes #[[ATTR4]] = { nomerge noreturn nounwind }
+// TRAP_CUTOFF: attributes #[[ATTR4]] = { nomerge }
 //.
 // XDSO_TRAP: attributes #[[ATTR0]] = { mustprogress noinline nounwind optnone "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
 // XDSO_TRAP: attributes #[[ATTR1:[0-9]+]] = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }
@@ -112,12 +112,12 @@ extern "C" void test(S *s) {
 // XDSO_TRAP: attributes #[[ATTR3:[0-9]+]] = { cold noreturn nounwind memory(inaccessiblemem: write) }
 // XDSO_TRAP: attributes #[[ATTR4:[0-9]+]] = { noinline nounwind "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
 // XDSO_TRAP: attributes #[[ATTR5]] = { nounwind }
-// XDSO_TRAP: attributes #[[ATTR6:[0-9]+]] = { nomerge noreturn nounwind }
+// XDSO_TRAP: attributes #[[ATTR6:[0-9]+]] = { nomerge }
 //.
 // SPEC_TRAP: attributes #[[ATTR0]] = { mustprogress noinline nounwind optnone "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
 // SPEC_TRAP: attributes #[[ATTR1:[0-9]+]] = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }
 // SPEC_TRAP: attributes #[[ATTR2:[0-9]+]] = { cold noreturn nounwind memory(inaccessiblemem: write) }
-// SPEC_TRAP: attributes #[[ATTR3]] = { nomerge noreturn nounwind }
+// SPEC_TRAP: attributes #[[ATTR3]] = { nomerge }
 //.
 // MIN: [[META0:![0-9]+]] = !{!"{{.*}}clang version {{.*}}"}
 // MIN: [[META1]] = !{}

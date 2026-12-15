@@ -22,6 +22,7 @@
 #include "Writer.h"
 #include "lld/Common/CommonLinkerContext.h"
 #include "lld/Common/Strings.h"
+#include "llvm/ADT/RadixTree.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/BinaryFormat/ELF.h"
@@ -612,7 +613,13 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
     for (const SectionPattern &pat : cmd->sectionPatterns) {
       size_t sizeBeforeCurrPat = ret.size();
 
-      for (size_t i = 0, e = sections.size(); i != e; ++i) {
+      std::optional<ArrayRef<uint32_t>> cands;
+      if (sections.data() == ctx.inputSections.data())
+        if (auto it = candidates.find(&pat); it != candidates.end())
+          cands = it->second;
+      for (size_t j = 0, e = cands ? cands->size() : sections.size(); j != e;
+           ++j) {
+        size_t i = cands ? (*cands)[j] : j;
         // Skip if the section is dead, has been matched by a previous input
         // section description with non-contiguous regions disabled, or has been
         // matched by a previous pattern in this input section description.
@@ -631,7 +638,7 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
           continue;
 
         // Check the name early to improve performance in the common case.
-        if (!pat.sectionPat.match(sec->name))
+        if (!cands && !pat.sectionPat.match(sec->name))
           continue;
 
         if (!cmd->matchesFile(*sec->file) || pat.excludesFile(*sec->file) ||
@@ -774,6 +781,40 @@ LinkerScript::createInputSectionList(OutputSection &outCmd) {
   return ret;
 }
 
+// Collect the candidates of section patterns in output section descriptions. A
+// glob with no literal prefix would be tried on every section, so skip it.
+void LinkerScript::collectSectionCandidates() {
+  // Keyed by the literal prefix, which is the whole name for an exact pattern.
+  RadixTree<
+      StringRef,
+      SmallVector<
+          std::pair<const SectionPattern *, const SingleStringMatcher *>, 0>>
+      matchers;
+  for (SectionCommand *cmd : sectionCommands)
+    if (auto *osd = dyn_cast<OutputDesc>(cmd))
+      for (SectionCommand *subCmd : osd->osec.commands)
+        if (auto *isd = dyn_cast<InputSectionDescription>(subCmd))
+          for (const SectionPattern &pat : isd->sectionPatterns) {
+            ArrayRef<SingleStringMatcher> pats = pat.sectionPat.getPatterns();
+            if (llvm::any_of(pats, [](auto &p) { return p.prefix().empty(); }))
+              continue;
+            candidates[&pat];
+            for (const SingleStringMatcher &p : pats)
+              matchers.emplace(p.prefix()).first->second.emplace_back(&pat, &p);
+          }
+  if (candidates.empty())
+    return;
+
+  for (auto [i, sec] : llvm::enumerate(ctx.inputSections)) {
+    if (!sec->isLive())
+      continue;
+    for (auto &[prefix, pats] : matchers.find_prefixes(sec->name))
+      for (auto [pat, p] : pats)
+        if (p->match(sec->name))
+          candidates[pat].push_back(i);
+  }
+}
+
 // Create output sections described by SECTIONS commands.
 void LinkerScript::processSectionCommands() {
   auto process = [this](OutputSection *osec) {
@@ -817,6 +858,8 @@ void LinkerScript::processSectionCommands() {
     return true;
   };
 
+  collectSectionCandidates();
+
   // Process OVERWRITE_SECTIONS first so that it can overwrite the main script
   // or orphans.
   if (ctx.arg.enableNonContiguousRegions && !overwriteSections.empty())
@@ -855,6 +898,8 @@ void LinkerScript::processSectionCommands() {
       sc->sc.assigned = true;
     }
   }
+
+  candidates.clear();
 
   // Check that input sections cannot spill into or out of INSERT,
   // since the semantics are nebulous. This is also true for OVERWRITE_SECTIONS,
