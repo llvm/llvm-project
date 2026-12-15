@@ -19,12 +19,36 @@ _g:
   add x1, x1, _d1@PAGEOFF
   ret
 
+_x:
+  bl _z1
+  bl _z2
+  ret
+
+_y:
+  bl _z2
+  bl _z1
+  ret
+
+_z1:
+  mov w0, #8
+  ret
+
+_z2:
+  mov w0, #100
+.alt_entry _z2_alt
+_z2_alt:
+  ret
+
 # CHECK-LABEL: <_main>:
 _main:
 # CHECK-NEXT: bl 0x[[#%x,]] <_f>
   bl _f
 # CHECK-NEXT: bl 0x[[#%x,]] <_g>
   bl _g
+# CHECK-NEXT: bl 0x[[#%x,]] <_x>
+  bl _x
+# CHECK-NEXT: bl 0x[[#%x,]] <_y>
+  bl _y
   ret
 
 .data

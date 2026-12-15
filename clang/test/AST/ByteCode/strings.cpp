@@ -53,4 +53,7 @@ constexpr int strMinus() {
 static_assert(strMinus() == 0, ""); // both-error {{not an integral constant expression}} \
                                     // both-note {{in call to}}
 
-
+constexpr const char *p = getStr();
+constexpr const char *q = getStr();
+static_assert(p == q); // both-error {{not an integral constant expression}} \
+                       // both-note {{comparison of addresses of potentially overlapping literals has unspecified value}}

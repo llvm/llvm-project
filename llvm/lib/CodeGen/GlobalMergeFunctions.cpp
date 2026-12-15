@@ -632,7 +632,7 @@ bool GlobalMergeFuncPassWrapper::runOnModule(Module &M) {
 }
 
 PreservedAnalyses GlobalMergeFuncPass::run(Module &M,
-                                           AnalysisManager<Module> &AM) {
+                                           ModuleAnalysisManager &MAM) {
   bool Changed = GlobalMergeFunc(ImportSummary).run(M);
   return Changed ? PreservedAnalyses::none() : PreservedAnalyses::all();
 }

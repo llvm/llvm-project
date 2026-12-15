@@ -183,6 +183,12 @@ features cannot lower the translation-unit ABI level;
   for homogeneous aggregate classification.
   `-fclang-abi-compat=23` restores the previous behavior. (#GH218799)
 
+- On 32-bit PowerPC SVR4 targets, `_Complex` arguments and return values are
+  now passed in general-purpose registers, as GCC does, instead of through a
+  pointer to a copy. This fixes calls between Clang- and GCC-compiled code,
+  such as calls to `csqrtf` in libm.
+  `-fclang-abi-compat=23` restores the previous behavior. (#GH56023)
+
 - On Windows targets using the Microsoft record layout, `#pragma pack` no longer
   reduces the alignment of fields of vector type (e.g. `__m128`) or of x87
   80-bit `long double` (with `-mlong-double-80`), including when such fields
@@ -486,6 +492,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   consumer's working directory when loading the PCH, allowing a build tree
   to be moved without rewriting paths. Paths outside the working directory
   remain absolute. This option cannot be combined with `--relocatable-pch`.
+
+- New option `-fimplicit-modules-validation-key=<key>` makes an implicitly
+  built module out of date when it is validated with different keys than it was
+  built with. When targeting Darwin, the driver adds a key for the SDK's
+  `SystemVersion.plist`, so implicitly built modules are rebuilt when the SDK
+  is updated in place.
 
 - New option `-fmodules-validate-directory-dependencies` makes an implicitly
   built module out of date when a header is added to a directory it enumerated,
@@ -1069,6 +1081,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed USR generation for declarations whose signature mentions a class-type
   non-type template parameter. (#GH212351)
 - Fixed an assertion caused by Microsoft integer literals exceeding the maximum value. (#GH212504)
+- Fixed an assertion failure when `#pragma omp atomic compare` used an equality comparison on a `long double` on x86-64, whose 80-bit value is stored in 16 bytes. The padding bytes no longer take part in the comparison. The atomic operation now uses the alignment of `x` instead of assuming the natural alignment of its type, so `atomic compare` on an `x` whose alignment is smaller than the size of the access, such as a packed member or a `double` on 32-bit x86, may now need libatomic. (#GH140080)
+- Fixed `#pragma omp atomic compare capture` with an equality comparison storing `e` instead of `d` into `v` when `v = x` follows the update, and storing -1 into a signed `r`. `#pragma omp atomic compare` on a `volatile` `x` now emits volatile atomic accesses.
 - Fixed an assertion failure when a value of a Unicode character type (`char8_t`, `char16_t`, `char32_t`) was implicitly splatted to a vector of the same element type, e.g. when comparing an `ext_vector_type` of `char32_t` with one of its elements. (#GH202317)
 - Fixed a crash when checking scalar type with excess braces. (#GH69213), (#GH137845), (#GH198767), (#GH207566), (#GH106180)
 - Fixed an assertion failure when a global variable in a non-default address space, such as one declared with `__seg_gs`, is mapped into an OpenMP `target` region. (#GH140069)
@@ -1512,8 +1526,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Fixed a bug where Clang could ignore lambda constraints in return-type
   requirements.
-  
-- Fixed a crash with generic lambdas in default arguments of functions with `auto` parameters. (#GH48768)
+
+- Fixed crashes with lambdas in default arguments and `noexcept` specifiers of
+  functions with `auto` parameters. (#GH48768, #GH232874, #GH233102)
 
 - Fixed a crash when the operand of `__builtin_addressof` is an overload set.
   A function template specialization such as `f<int>` is now resolved like the
@@ -1674,11 +1689,21 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `clang-dxc` and HLSL support are now enabled by default, following the
   promotion of the DirectX backend to an official LLVM target.
 
+#### Hexagon Support
+
+- The HMX extensions (Hexagon Matrix eXtensions) are now supported, up to
+  the version 85. HMX is used to accelerate machine learning workloads by
+  implementing matrix multiplication and convolution operations. HMX can
+  be programmed using builtins/intrinsics/inline assembly blocks.
+  HMX is enabled with the `-mhmx` command line option or the `+hmx` feature.
+
 #### NVPTX Support
 
 #### X86 Support
 
 - Support `AVX10_V2_AUX` ISA (`-mavx10v2aux`).
+- Support `AVX10.3` ISA (`-mavx10.3`), including the `VPINTERLEAVE`
+  intrinsics.
 - `__FLT_EVAL_METHOD__` is now 0 instead of 2 when SSE is disabled and float
   and double are not evaluated in x87 registers: when x87 is also disabled, for
   example with `-mno-sse -mno-x87`, `-mgeneral-regs-only` or `-march=lakemont`,
@@ -1789,12 +1814,6 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   CUDA device code. Previously these were silently ignored, potentially causing
   link-time failures. `dynamic_cast<void*>` is still allowed because it does not
   use RTTI.
-
-- In CUDA and HIP, explicitly deleted functions (`= delete`) now follow the
-  usual host/device targeting rules. An unannotated deleted member can hide a
-  matching host member introduced by `using` or override a deleted host virtual
-  function. A device call can select a `__device__` overload even when an
-  unannotated deleted overload is an exact match for the arguments.
 
 #### CUDA Support
 

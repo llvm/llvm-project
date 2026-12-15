@@ -91,6 +91,11 @@ static llvm::cl::opt<bool> OptHostSupportsJit("host-supports-jit",
                                               llvm::cl::Hidden);
 static llvm::cl::opt<bool> OptHostJitTriple("host-jit-triple",
                                             llvm::cl::Hidden);
+static llvm::cl::opt<std::string> HistoryFile(
+    "history-file",
+    llvm::cl::desc("Path to the file where command history is stored "
+                   "(default: ~/.clang-repl-history)"),
+    llvm::cl::value_desc("path"));
 static llvm::cl::list<std::string> OptInputs(llvm::cl::Positional,
                                              llvm::cl::desc("[code to run]"));
 
@@ -404,7 +409,7 @@ int main(int argc, const char **argv) {
   }
 
   if (OptInputs.empty()) {
-    llvm::LineEditor LE("clang-repl");
+    llvm::LineEditor LE("clang-repl", HistoryFile);
     std::string Input;
     LE.setListCompleter(ReplListCompleter(CB, *Interp));
     while (std::optional<std::string> Line = LE.readLine()) {

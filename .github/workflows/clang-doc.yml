@@ -17,6 +17,7 @@ on:
       - reopened
       - closed
     paths:
+      - 'clang-tools-extra/clang-doc/**'
       - '.github/workflows/clang-doc.yml'
   schedule:
     - cron: '30 1 * * *'
