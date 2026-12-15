@@ -35,11 +35,12 @@ llvm::Expected<std::vector<lldb::addr_t>> ThreadWasm::GetWasmCallStack() {
 }
 
 lldb::addr_t ThreadWasm::GetConcreteFramePC(uint32_t concrete_frame_idx) {
-  lldb::addr_t cfa, pc;
+  lldb::addr_t cfa;
+  ProcessAddress pc;
   bool behaves_like_zeroth_frame;
   if (GetUnwinder().GetFrameInfoAtIndex(concrete_frame_idx, cfa, pc,
                                         behaves_like_zeroth_frame))
-    return pc;
+    return pc.GetValue();
   return LLDB_INVALID_ADDRESS;
 }
 

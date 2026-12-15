@@ -18,7 +18,10 @@ class CommandObjectIterateOverThreads : public CommandObjectParsed {
 
   class UniqueStack {
   public:
-    UniqueStack(std::stack<lldb::addr_t> stack_frames, uint32_t thread_index_id)
+    /// The address space a frame's pc is in, and the pc.
+    typedef std::pair<lldb::addr_space_t, lldb::addr_t> FrameAddress;
+
+    UniqueStack(std::stack<FrameAddress> stack_frames, uint32_t thread_index_id)
         : m_stack_frames(stack_frames) {
       m_thread_index_ids.push_back(thread_index_id);
     }
@@ -45,7 +48,7 @@ class CommandObjectIterateOverThreads : public CommandObjectParsed {
     // perspective, we only care about m_stack_frames so we keep our std::set
     // sorted.
     mutable std::vector<uint32_t> m_thread_index_ids;
-    std::stack<lldb::addr_t> m_stack_frames;
+    std::stack<FrameAddress> m_stack_frames;
   };
 
 public:

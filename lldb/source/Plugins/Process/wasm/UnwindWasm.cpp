@@ -69,7 +69,7 @@ uint32_t UnwindWasm::GetVisibleFrameCount() {
 }
 
 bool UnwindWasm::DoGetFrameInfoAtIndex(uint32_t frame_idx, lldb::addr_t &cfa,
-                                       lldb::addr_t &pc,
+                                       ProcessAddress &pc,
                                        bool &behaves_like_zeroth_frame) {
   if (m_frames.size() == 0)
     DoGetFrameCount();
