@@ -4514,10 +4514,17 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
       F.HeaderFileInfoTableData = Blob.data();
       F.LocalNumHeaderFileInfos = Record[1];
       if (Record[0]) {
-        F.HeaderFileInfoTable = HeaderFileInfoLookupTable::Create(
+        auto *Table = HeaderFileInfoLookupTable::Create(
             (const unsigned char *)F.HeaderFileInfoTableData + Record[0],
+            (const unsigned char *)F.HeaderFileInfoTableData + sizeof(uint32_t),
             (const unsigned char *)F.HeaderFileInfoTableData,
             HeaderFileInfoTrait(*this, F));
+        F.HeaderFileInfoTable = Table;
+        if (!Table->isEmpty()) {
+          HeaderFileInfoModules.push_back(&F);
+          TotalHeaderFileInfoEntries += Table->getNumEntries();
+          MissingHeaderFileInfos.clear();
+        }
 
         PP.getHeaderSearchInfo().SetExternalSource(this);
         if (!PP.getHeaderSearchInfo().getExternalLookup())
@@ -7337,20 +7344,40 @@ namespace {
 
   /// Visitor used to search for information about a header file.
   class HeaderFileInfoVisitor {
-  FileEntryRef FE;
+    FileEntryRef FE;
+    HeaderFileInfoTrait::internal_key_type KeyNoTS;
+    unsigned HashNoTS;
+    std::optional<unsigned> HashWithTS;
+    const llvm::SmallPtrSetImpl<ModuleFile *> *Candidates;
     std::optional<HeaderFileInfo> HFI;
 
   public:
-    explicit HeaderFileInfoVisitor(FileEntryRef FE) : FE(FE) {}
+    explicit HeaderFileInfoVisitor(
+        FileEntryRef FE,
+        const llvm::SmallPtrSetImpl<ModuleFile *> *Candidates = nullptr)
+        : FE(FE), KeyNoTS{FE.getSize(), 0, FE.getName(), /*Imported=*/false},
+          HashNoTS(HeaderFileInfoTrait::ComputeHash(KeyNoTS)),
+          Candidates(Candidates) {}
 
     bool operator()(ModuleFile &M) {
-      HeaderFileInfoLookupTable *Table
-        = static_cast<HeaderFileInfoLookupTable *>(M.HeaderFileInfoTable);
-      if (!Table)
+      if (Candidates && !Candidates->contains(&M))
+        return false;
+
+      HeaderFileInfoLookupTable *Table =
+          static_cast<HeaderFileInfoLookupTable *>(M.HeaderFileInfoTable);
+      if (!Table || Table->isEmpty())
         return false;
 
       // Look in the on-disk hash table for an entry for this file name.
-      HeaderFileInfoLookupTable::iterator Pos = Table->find(FE);
+      HeaderFileInfoLookupTable::iterator Pos = [&]() {
+        if (!M.HasTimestamps)
+          return Table->find_hashed(KeyNoTS, HashNoTS);
+        HeaderFileInfoTrait::internal_key_type Key = KeyNoTS;
+        Key.ModTime = FE.getModificationTime();
+        if (!HashWithTS)
+          HashWithTS = HeaderFileInfoTrait::ComputeHash(Key);
+        return Table->find_hashed(Key, *HashWithTS);
+      }();
       if (Pos == Table->end())
         return false;
 
@@ -7364,11 +7391,90 @@ namespace {
 } // namespace
 
 HeaderFileInfo ASTReader::GetHeaderFileInfo(FileEntryRef FE) {
+  if (HeaderFileInfoModules.empty())
+    return HeaderFileInfo();
+
+  const FileEntry *Entry = &FE.getFileEntry();
+  if (MissingHeaderFileInfos.contains(Entry))
+    return HeaderFileInfo();
+
+  if (HeaderFileInfoModules.size() == 1) {
+    HeaderFileInfoVisitor Visitor(FE);
+    if (Visitor(*HeaderFileInfoModules[0]))
+      return *Visitor.getHeaderFileInfo();
+    MissingHeaderFileInfos.insert(Entry);
+    return HeaderFileInfo();
+  }
+
+  // Lazily build a file-size -> ModuleFile* index once repeated scans over the
+  // module graph outweigh a single sequential pass over the table payloads.
+  // Each module probe incurs multiple random cache misses while indexing reads
+  // each table sequentially, so weight each probe as 4 indexed entries.
+  bool UseIndex = NumIndexedHeaderFileInfoModules > 0;
+  if (!UseIndex && ModuleMgr.size() > 8 &&
+      HeaderFileInfoScanProbes * 4 >= TotalHeaderFileInfoEntries)
+    UseIndex = true;
+
+  if (UseIndex) {
+    if (NumIndexedHeaderFileInfoModules < HeaderFileInfoModules.size()) {
+      if (NumIndexedHeaderFileInfoModules == 0)
+        HeaderFileInfoBySize.reserve(TotalHeaderFileInfoEntries);
+      for (unsigned I = NumIndexedHeaderFileInfoModules,
+                    E = HeaderFileInfoModules.size();
+           I != E; ++I) {
+        ModuleFile *M = HeaderFileInfoModules[I];
+        auto *Table =
+            static_cast<HeaderFileInfoLookupTable *>(M->HeaderFileInfoTable);
+        for (auto KI = Table->key_begin(), KE = Table->key_end(); KI != KE;
+             ++KI) {
+          const unsigned char *Ptr = KI.getItem();
+          (void)HeaderFileInfoTrait::ReadKeyDataLength(Ptr);
+          uint64_t Size = llvm::support::endian::read<
+              uint64_t, llvm::endianness::little>(Ptr);
+          auto &Mods = HeaderFileInfoBySize[Size];
+          if (Mods.empty() || Mods.back() != M)
+            Mods.push_back(M);
+        }
+      }
+      NumIndexedHeaderFileInfoModules = HeaderFileInfoModules.size();
+    }
+
+    auto It = HeaderFileInfoBySize.find(static_cast<uint64_t>(FE.getSize()));
+    if (It == HeaderFileInfoBySize.end()) {
+      MissingHeaderFileInfos.insert(Entry);
+      return HeaderFileInfo();
+    }
+
+    // Copy candidates before invoking the visitor, since ReadData may trigger
+    // callbacks or re-entrant lookups.
+    if (It->second.size() == 1) {
+      ModuleFile *Only = It->second.front();
+      HeaderFileInfoVisitor Visitor(FE);
+      if (Visitor(*Only))
+        return *Visitor.getHeaderFileInfo();
+      MissingHeaderFileInfos.insert(Entry);
+      return HeaderFileInfo();
+    }
+
+    // Preserve exact ModuleManager::visit ordering and import pruning when
+    // multiple module files contain a header of the same size.
+    llvm::SmallPtrSet<ModuleFile *, 8> CandidateSet(It->second.begin(),
+                                                    It->second.end());
+    HeaderFileInfoVisitor Visitor(FE, &CandidateSet);
+    ModuleMgr.visit(Visitor);
+    if (std::optional<HeaderFileInfo> HFI = Visitor.getHeaderFileInfo())
+      return *HFI;
+    MissingHeaderFileInfos.insert(Entry);
+    return HeaderFileInfo();
+  }
+
+  HeaderFileInfoScanProbes += ModuleMgr.size();
   HeaderFileInfoVisitor Visitor(FE);
   ModuleMgr.visit(Visitor);
   if (std::optional<HeaderFileInfo> HFI = Visitor.getHeaderFileInfo())
-      return *HFI;
+    return *HFI;
 
+  MissingHeaderFileInfos.insert(Entry);
   return HeaderFileInfo();
 }
 
