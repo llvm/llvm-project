@@ -586,9 +586,11 @@ static void convertCallSiteObjects(yaml::MachineFunction &YMF,
     for (auto *CalleeTypeId : CallSiteInfo.CalleeTypeIds) {
       YmlCS.CalleeTypeIds.push_back(CalleeTypeId->getZExtValue());
     }
-    // Get the callees.
-    for (const Function *Callee : CallSiteInfo.Callees)
-      YmlCS.Callees.emplace_back(Callee->getName().str());
+    // Get the callees. An unnamed callee is printed as its slot number.
+    for (const Function *Callee : CallSiteInfo.Callees) {
+      raw_string_ostream OS(YmlCS.Callees.emplace_back().Value);
+      Callee->printAsOperand(OS, /*PrintType=*/false, MST);
+    }
     Entries.push_back(
         {{MBB.getNumber(), CallLocation.Offset}, std::move(YmlCS)});
   }

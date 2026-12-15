@@ -3,8 +3,11 @@
 
 # The call site info keeps the callees of an indirect call with or without
 # -emit-call-site-info, and they move with the call when a pass replaces it.
+# The callees are global value references, so an unnamed callee is referenced
+# by its slot number.
 
 --- |
+  declare void @0()
   declare void @callee_a()
   declare void @callee_b()
 
@@ -14,21 +17,22 @@
   }
 
   define void @tail_call(ptr %fp) {
-    tail call void %fp(), !callees !0
+    tail call void %fp(), !callees !1
     ret void
   }
 
-  !0 = !{ptr @callee_a, ptr @callee_b}
+  !0 = !{ptr @callee_a, ptr @0}
+  !1 = !{ptr @callee_a, ptr @callee_b}
 ...
 ---
 # CHECK-LABEL: name: call{{$}}
 # CHECK: callSites:
 # CHECK-NEXT: - { bb: '%bb.0', offset: 0, fwdArgRegs: [], callees:
-# CHECK-NEXT: [ callee_a, callee_b ] }
+# CHECK-NEXT: [ '@callee_a', '@0' ] }
 # CHECK: CALL64r
 name: call
 callSites:
-  - { bb: '%bb.0', offset: 0, callees: [ callee_a, callee_b ] }
+  - { bb: '%bb.0', offset: 0, callees: [ '@callee_a', '@0' ] }
 body: |
   bb.0:
     liveins: $rdi
@@ -39,11 +43,11 @@ body: |
 # CHECK-LABEL: name: tail_call
 # CHECK: callSites:
 # CHECK-NEXT: - { bb: '%bb.0', offset: 0, fwdArgRegs: [], callees:
-# CHECK-NEXT: [ callee_a, callee_b ] }
+# CHECK-NEXT: [ '@callee_a', '@callee_b' ] }
 # CHECK: TAILJMPr64
 name: tail_call
 callSites:
-  - { bb: '%bb.0', offset: 0, callees: [ callee_a, callee_b ] }
+  - { bb: '%bb.0', offset: 0, callees: [ '@callee_a', '@callee_b' ] }
 body: |
   bb.0:
     liveins: $rdi

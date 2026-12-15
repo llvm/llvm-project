@@ -1,24 +1,65 @@
-# RUN: not llc -mtriple=x86_64-- -passes=no-op-machine-function %s -o - 2>&1 | FileCheck %s
-# CHECK: [[@LINE+16]]:42: use of undefined function 'missing'
+# RUN: split-file %s %t
+
+;--- undefined.mir
+# RUN: not llc -mtriple=x86_64 -passes=no-op-machine-function -filetype=null %t/undefined.mir 2>&1 | FileCheck %t/undefined.mir --check-prefix=UNDEFINED
 --- |
-  define void @callee() {
-    ret void
-  }
-
   define void @caller(ptr %fp) {
-    call void %fp(), !callees !0
+    call void %fp()
     ret void
   }
-
-  !0 = !{ptr @callee}
 ...
 ---
 name: caller
 callSites:
-  - { bb: '%bb.0', offset: 0, callees: [ missing ] }
+  # UNDEFINED: [[@LINE+1]]:43: use of undefined global value '@missing'
+  - { bb: '%bb.0', offset: 0, callees: [ '@missing' ] }
 body: |
   bb.0:
     liveins: $rdi
     CALL64r killed renamable $rdi, csr_64, implicit $rsp, implicit $ssp
-    RET 0
+    RET64
+...
+
+;--- not-function.mir
+# RUN: not llc -mtriple=x86_64 -passes=no-op-machine-function -filetype=null %t/not-function.mir 2>&1 | FileCheck %t/not-function.mir --check-prefix=NOT-FUNCTION
+--- |
+  @gv = global i32 0
+
+  define void @caller(ptr %fp) {
+    call void %fp()
+    ret void
+  }
+...
+---
+name: caller
+callSites:
+  # NOT-FUNCTION: [[@LINE+1]]:43: expected an IR function reference
+  - { bb: '%bb.0', offset: 0, callees: [ '@gv' ] }
+body: |
+  bb.0:
+    liveins: $rdi
+    CALL64r killed renamable $rdi, csr_64, implicit $rsp, implicit $ssp
+    RET64
+...
+
+;--- not-global.mir
+# RUN: not llc -mtriple=x86_64 -passes=no-op-machine-function -filetype=null %t/not-global.mir 2>&1 | FileCheck %t/not-global.mir --check-prefix=NOT-GLOBAL
+--- |
+  declare void @callee()
+
+  define void @caller(ptr %fp) {
+    call void %fp()
+    ret void
+  }
+...
+---
+name: caller
+callSites:
+  # NOT-GLOBAL: [[@LINE+1]]:42: expected a global value
+  - { bb: '%bb.0', offset: 0, callees: [ callee ] }
+body: |
+  bb.0:
+    liveins: $rdi
+    CALL64r killed renamable $rdi, csr_64, implicit $rsp, implicit $ssp
+    RET64
 ...
