@@ -49,3 +49,17 @@ llvm.func @query_cancel(%response: i128) {
   llvm.call @use(%a, %b) : (i1, i1) -> ()
   llvm.return
 }
+
+// -----
+
+llvm.func @use(i32, i32)
+
+// CHECK-LABEL: llvm.func @query_first_cta_id_x
+llvm.func @query_first_cta_id_x(%response: i128) {
+  // CHECK: %[[X:.*]] = nvvm.clusterlaunchcontrol.query.cancel query = get_first_cta_id_x
+  // CHECK-NEXT: llvm.call @use(%[[X]], %[[X]]) : (i32, i32) -> ()
+  %a = nvvm.clusterlaunchcontrol.query.cancel query = get_first_cta_id_x, %response : i32
+  %b = nvvm.clusterlaunchcontrol.query.cancel query = get_first_cta_id_x, %response : i32
+  llvm.call @use(%a, %b) : (i32, i32) -> ()
+  llvm.return
+}
