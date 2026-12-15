@@ -528,3 +528,10 @@ namespace OpaqueArrayIndex {
                                                     // both-note {{cannot refer to element 1844}}
 
 }
+
+namespace ArrayOfUnknownBound {
+  struct Y { int a; };
+  extern Y yarr[];
+  constexpr Y *p = yarr;
+  constexpr int *q = &p->a;
+}

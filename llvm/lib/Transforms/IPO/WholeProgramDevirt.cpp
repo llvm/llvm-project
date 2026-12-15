@@ -73,9 +73,7 @@
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/BasicAliasAnalysis.h"
 #include "llvm/Analysis/BlockFrequencyInfo.h"
-#include "llvm/Analysis/ModuleSummaryAnalysis.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
-#include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/Analysis/TypeMetadataUtils.h"
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
@@ -548,12 +546,14 @@ struct DevirtModule {
       std::vector<VTableBits> &Bits,
       DenseMap<Metadata *, std::set<TypeMemberInfo>> &TypeIdMap);
 
-  bool tryFindVirtualCallTargets(
-      std::vector<VirtualCallTarget> &TargetsForSlot,
-      const std::set<TypeMemberInfo> &TypeMemberInfos, uint64_t ByteOffset,
-      ModuleSummaryIndex *ExportSummary, bool &HasPublicTarget);
+  bool
+  tryFindVirtualCallTargets(std::vector<VirtualCallTarget> &TargetsForSlot,
+                            const std::set<TypeMemberInfo> &TypeMemberInfos,
+                            uint64_t ByteOffset,
+                            ModuleSummaryIndex *ExportSummary,
+                            bool SkipNullSlots, bool &HasPublicTarget);
 
-  void applySingleImplDevirt(VTableSlotInfo &SlotInfo, Constant *TheFn,
+  void applySingleImplDevirt(VTableSlotInfo &SlotInfo, GlobalValue *TheFn,
                              bool HasPublicTarget, bool &IsExported);
   bool trySingleImplDevirt(ModuleSummaryIndex *ExportSummary,
                            MutableArrayRef<VirtualCallTarget> TargetsForSlot,
@@ -717,17 +717,13 @@ PreservedAnalyses WholeProgramDevirtPass::run(Module &M,
     return ChangedPA;
   }
 
-  // FIXME: The state of a run should not be kept in the pass. A more resilient
-  // design would create an object in run() that holds the values the run
-  // needs, such as the module, the analyses and the summaries.
-  std::optional<ModuleSummaryIndex> Index;
   ModuleSummaryIndex *Export = ExportSummary;
-  if (!ExportSummary && !ImportSummary && DevirtualizeSpeculatively) {
-    // Build the ExportSummary from the module.
-    ProfileSummaryInfo PSI(M);
-    Index.emplace(buildModuleSummaryIndex(M, nullptr, &PSI));
-    Export = &*Index;
+  if (Export && !Export->hasThinLTOModules()) {
+    if (Export->partiallySplitLTOUnits())
+      return PreservedAnalyses::all();
+    Export = nullptr;
   }
+
   if (!DevirtModule(M, MAM, Export, ImportSummary, DevirtualizeSpeculatively)
            .run())
     return PreservedAnalyses::all();
@@ -1048,7 +1044,8 @@ void DevirtModule::buildTypeIdentifierMap(
 bool DevirtModule::tryFindVirtualCallTargets(
     std::vector<VirtualCallTarget> &TargetsForSlot,
     const std::set<TypeMemberInfo> &TypeMemberInfos, uint64_t ByteOffset,
-    ModuleSummaryIndex *ExportSummary, bool &HasPublicTarget) {
+    ModuleSummaryIndex *ExportSummary, bool SkipNullSlots,
+    bool &HasPublicTarget) {
   HasPublicTarget = false;
 
   for (const TypeMemberInfo &TM : TypeMemberInfos) {
@@ -1072,8 +1069,15 @@ bool DevirtModule::tryFindVirtualCallTargets(
     std::tie(Fn, C) =
         getFunctionAtVTableOffset(TM.Bits->GV, TM.Offset + ByteOffset, M);
 
-    if (!Fn)
+    if (!Fn) {
+      // When SkipNullSlots is true, calling a null pointer is UB, so a null
+      // slot does not provide a call target. Rust uses null for the drop
+      // slot of types without drop glue.
+      if (SkipNullSlots &&
+          isNullVTableSlot(TM.Bits->GV, TM.Offset + ByteOffset, M))
+        continue;
       return false;
+    }
 
     if (FunctionsToSkip.match(Fn->getName()))
       return false;
@@ -1184,11 +1188,12 @@ bool DevirtIndex::tryFindVirtualCallTargets(
 }
 
 void DevirtModule::applySingleImplDevirt(VTableSlotInfo &SlotInfo,
-                                         Constant *TheFn, bool HasPublicTarget,
+                                         GlobalValue *TheFn,
+                                         bool HasPublicTarget,
                                          bool &IsExported) {
   // Don't devirtualize function if we're told to skip it
   // in -wholeprogramdevirt-skip.
-  if (FunctionsToSkip.match(TheFn->stripPointerCasts()->getName()))
+  if (FunctionsToSkip.match(TheFn->getName()))
     return;
   auto Apply = [&](CallSiteInfo &CSInfo) {
     for (auto &&VCallSite : CSInfo.CallSites) {
@@ -1200,8 +1205,7 @@ void DevirtModule::applySingleImplDevirt(VTableSlotInfo &SlotInfo,
         continue;
 
       if (RemarksEnabled)
-        VCallSite.emitRemark("single-impl",
-                             TheFn->stripPointerCasts()->getName(), OREGetter);
+        VCallSite.emitRemark("single-impl", TheFn->getName(), OREGetter);
       NumSingleImpl++;
       auto &CB = VCallSite.CB;
       assert(!CB.getCalledFunction() && "devirtualizing direct call?");
@@ -1240,7 +1244,7 @@ void DevirtModule::applySingleImplDevirt(VTableSlotInfo &SlotInfo,
         if (ValueData.empty() || TotalCount == 0) {
           Weights = MDB.createLikelyBranchWeights();
         } else {
-          GlobalValue::GUID TargetGUID = cast<GlobalValue>(TheFn)->getGUID();
+          GlobalValue::GUID TargetGUID = TheFn->getGUID();
           auto It = llvm::find_if(ValueData, [&](const InstrProfValueData &VD) {
             return VD.Value == TargetGUID;
           });
@@ -2331,20 +2335,19 @@ void DevirtModule::importResolution(VTableSlot Slot, VTableSlotInfo &SlotInfo) {
     assert(!Res.SingleImplName.empty());
     // The type of the function in the declaration is irrelevant because every
     // call site will cast it to the correct type.
-    Value *SingleImplVal =
-        M.getOrInsertFunction(Res.SingleImplName,
-                              Type::getVoidTy(M.getContext()))
-            .getCallee();
-    if (auto *A = dyn_cast<GlobalAlias>(SingleImplVal->stripPointerCasts()))
+    GlobalValue *SingleImplVal =
+        cast<GlobalValue>(M.getOrInsertFunction(Res.SingleImplName,
+                                                Type::getVoidTy(M.getContext()))
+                              .getCallee());
+    if (auto *A = dyn_cast<GlobalAlias>(SingleImplVal))
       if (!A->isInterposable() && !A->getAliaseeObject()->isInterposable())
         SingleImplVal = A->getAliaseeObject();
-    Constant *SingleImpl = cast<Constant>(SingleImplVal);
 
     // This is the import phase so we should not be exporting anything.
     bool IsExported = false;
     bool IsSpeculative =
         Res.TheKind == WholeProgramDevirtResolution::Speculative;
-    applySingleImplDevirt(SlotInfo, SingleImpl, IsSpeculative, IsExported);
+    applySingleImplDevirt(SlotInfo, SingleImplVal, IsSpeculative, IsExported);
     assert(!IsExported);
   }
 
@@ -2584,10 +2587,33 @@ bool DevirtModule::run() {
                      cast<MDString>(S.first.TypeID)->getString())
                  .WPDRes[S.first.ByteOffset];
 
+    // Whether a null slot may be a call target for a caller of this slot.
+    // Callers in other modules are not visible here, so be conservative.
+    static constexpr auto NullSlotMayBeTarget = [](const CallSiteInfo &CSI) {
+      return CSI.isExported() ||
+             any_of(CSI.CallSites, [](const VirtualCallSite &VCS) {
+               // A relative slot of 0 does not hold a null pointer.
+               auto *Load = dyn_cast<CallBase>(
+                   VCS.CB.getCalledOperand()->stripPointerCasts());
+               if (Load && Load->getIntrinsicID() == Intrinsic::load_relative)
+                 return true;
+               return NullPointerIsDefined(VCS.CB.getFunction(),
+                                           VCS.CB.getCalledOperand()
+                                               ->getType()
+                                               ->getPointerAddressSpace());
+             });
+    };
+
+    // Whether a NULL slot indicates that there is no valid call target.
+    bool SkipNullSlots = !NullSlotMayBeTarget(S.second.CSInfo) &&
+                         none_of(S.second.ConstCSInfo, [&](auto &P) {
+                           return NullSlotMayBeTarget(P.second);
+                         });
+
     bool HasPublicTarget = true;
     if (tryFindVirtualCallTargets(TargetsForSlot, TypeMemberInfos,
                                   S.first.ByteOffset, ExportSummary,
-                                  HasPublicTarget)) {
+                                  SkipNullSlots, HasPublicTarget)) {
       bool SingleImplDevirt = trySingleImplDevirt(
           ExportSummary, TargetsForSlot, S.second, Res, HasPublicTarget);
       if (!SingleImplDevirt && !HasPublicTarget) {

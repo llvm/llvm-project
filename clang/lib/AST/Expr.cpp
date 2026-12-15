@@ -338,6 +338,8 @@ ConstantExpr::ConstantExpr(Expr *SubExpr, ConstantResultStorageKind StorageKind,
 
   if (StorageKind == ConstantResultStorageKind::APValue)
     ::new (getTrailingObjects<APValue>()) APValue();
+  else if (StorageKind == ConstantResultStorageKind::Int64)
+    ::new (getTrailingObjects<uint64_t>()) uint64_t(0);
 }
 
 ConstantExpr *ConstantExpr::Create(const ASTContext &Context, Expr *E,
@@ -368,6 +370,8 @@ ConstantExpr::ConstantExpr(EmptyShell Empty,
 
   if (StorageKind == ConstantResultStorageKind::APValue)
     ::new (getTrailingObjects<APValue>()) APValue();
+  else if (StorageKind == ConstantResultStorageKind::Int64)
+    ::new (getTrailingObjects<uint64_t>()) uint64_t(0);
 }
 
 ConstantExpr *ConstantExpr::CreateEmpty(const ASTContext &Context,
@@ -3899,9 +3903,14 @@ bool Expr::HasSideEffects(const ASTContext &Ctx,
         return true;
     break;
 
-  case GenericSelectionExprClass:
-    return cast<GenericSelectionExpr>(this)->getResultExpr()->HasSideEffects(
-        Ctx, IncludePossibleEffects);
+  case GenericSelectionExprClass: {
+    const auto *GSE = cast<GenericSelectionExpr>(this);
+    // There is no result expression when the selection is result-dependent,
+    // e.g. because the controlling expression contains errors.
+    if (GSE->isResultDependent())
+      return IncludePossibleEffects;
+    return GSE->getResultExpr()->HasSideEffects(Ctx, IncludePossibleEffects);
+  }
 
   case ChooseExprClass:
     return cast<ChooseExpr>(this)->getChosenSubExpr()->HasSideEffects(

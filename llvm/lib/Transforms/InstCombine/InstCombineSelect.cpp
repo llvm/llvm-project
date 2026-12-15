@@ -1862,31 +1862,6 @@ Instruction *InstCombinerImpl::foldSelectValueEquivalence(SelectInst &Sel,
   if (!FalseInst)
     return nullptr;
 
-  // InstSimplify already performed this fold if it was possible subject to
-  // current poison-generating flags. Check whether dropping poison-generating
-  // flags enables the transform.
-
-  // Try each equivalence substitution possibility.
-  // We have an 'EQ' comparison, so the select's false value will propagate.
-  // Example:
-  // (X == 42) ? 43 : (X + 1) --> (X == 42) ? (X + 1) : (X + 1) --> X + 1
-  SmallVector<Instruction *> DropFlags;
-  if ((CanReplaceCmpLHSWithRHS &&
-       simplifyWithOpReplaced(FalseVal, CmpLHS, CmpRHS, SQ,
-                              /* AllowRefinement */ false,
-                              &DropFlags) == TrueVal) ||
-      (CanReplaceCmpRHSWithLHS &&
-       simplifyWithOpReplaced(FalseVal, CmpRHS, CmpLHS, SQ,
-                              /* AllowRefinement */ false,
-                              &DropFlags) == TrueVal)) {
-    for (Instruction *I : DropFlags) {
-      I->dropPoisonGeneratingAnnotations();
-      Worklist.add(I);
-    }
-
-    return replaceInstUsesWith(Sel, FalseVal);
-  }
-
   Constant *CmpC;
   if (FalseVal->getType()->isIntOrIntVectorTy(1) &&
       match(FalseVal, m_NUWTrunc(m_Specific(CmpLHS))) &&
@@ -4752,9 +4727,16 @@ Instruction *InstCombinerImpl::visitSelectInst(SelectInst &SI) {
   if (auto *FPMO = dyn_cast_if_present<FPMathOperator>(&SI))
     FMF = FPMO->getFastMathFlags();
 
-  if (Value *V = simplifySelectInst(CondVal, TrueVal, FalseVal, FMF,
-                                    SQ.getWithInstruction(&SI)))
+  SmallVector<Instruction *> DropAnnotations;
+  if (Value *V =
+          simplifySelectInst(CondVal, TrueVal, FalseVal, FMF,
+                             SQ.getWithInstruction(&SI), &DropAnnotations)) {
+    for (Instruction *I : DropAnnotations) {
+      I->dropPoisonGeneratingAnnotations();
+      addToWorklist(I);
+    }
     return replaceInstUsesWith(SI, V);
+  }
 
   if (Instruction *I = canonicalizeSelectToShuffle(SI))
     return I;

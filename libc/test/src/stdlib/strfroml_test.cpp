@@ -1,13 +1,20 @@
-//===-- Unittests for strfroml --------------------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Unit tests for strfroml.
+///
+//===----------------------------------------------------------------------===//
 
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/macros/properties/architectures.h"
+#include "src/__support/macros/properties/types.h"
+#include "src/__support/sign.h"
 #include "src/stdlib/strfroml.h"
 #include "test/UnitTest/ErrnoCheckingTest.h"
 #include "test/UnitTest/ErrnoSetterMatcher.h"
@@ -207,6 +214,71 @@ TEST_F(LlvmLibcStrfromlTest, InfNanValues) {
   result = LIBC_NAMESPACE::strfroml(buff, 10, "%A", -nan);
   EXPECT_STREQ_LEN(result, buff, "-NAN");
 }
+
+#if defined(LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80)
+TEST_F(LlvmLibcStrfromlTest, X86Float80PseudoInfAndUnnormal) {
+  using FPBits = LIBC_NAMESPACE::fputil::FPBits<long double>;
+  using StorageType = FPBits::StorageType;
+  using LIBC_NAMESPACE::Sign;
+
+  const long double POS_INF = FPBits::inf(Sign::POS).get_val();
+  const long double NEG_INF = FPBits::inf(Sign::NEG).get_val();
+  const long double POS_PSEUDO_INF =
+      FPBits::create_value(Sign::POS, StorageType(0x7FFF), StorageType(0))
+          .get_val();
+  const long double NEG_PSEUDO_INF =
+      FPBits::create_value(Sign::NEG, StorageType(0x7FFF), StorageType(0))
+          .get_val();
+  const long double POS_UNNORMAL =
+      FPBits::create_value(Sign::POS, StorageType(0x3FFF), StorageType(0))
+          .get_val();
+  const long double NEG_UNNORMAL =
+      FPBits::create_value(Sign::NEG, StorageType(0x3FFF), StorageType(0))
+          .get_val();
+
+  constexpr const char *LOWER_FMTS[] = {"%f", "%e", "%g", "%a"};
+  constexpr const char *UPPER_FMTS[] = {"%F", "%E", "%G", "%A"};
+  char buff[16];
+
+  for (const char *fmt : LOWER_FMTS) {
+    EXPECT_STREQ_LEN(LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, POS_INF),
+                     buff, "inf");
+    EXPECT_STREQ_LEN(LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, NEG_INF),
+                     buff, "-inf");
+    EXPECT_STREQ_LEN(
+        LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, POS_PSEUDO_INF), buff,
+        "nan");
+    EXPECT_STREQ_LEN(
+        LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, NEG_PSEUDO_INF), buff,
+        "-nan");
+    EXPECT_STREQ_LEN(
+        LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, POS_UNNORMAL), buff,
+        "nan");
+    EXPECT_STREQ_LEN(
+        LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, NEG_UNNORMAL), buff,
+        "-nan");
+  }
+
+  for (const char *fmt : UPPER_FMTS) {
+    EXPECT_STREQ_LEN(LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, POS_INF),
+                     buff, "INF");
+    EXPECT_STREQ_LEN(LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, NEG_INF),
+                     buff, "-INF");
+    EXPECT_STREQ_LEN(
+        LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, POS_PSEUDO_INF), buff,
+        "NAN");
+    EXPECT_STREQ_LEN(
+        LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, NEG_PSEUDO_INF), buff,
+        "-NAN");
+    EXPECT_STREQ_LEN(
+        LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, POS_UNNORMAL), buff,
+        "NAN");
+    EXPECT_STREQ_LEN(
+        LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, NEG_UNNORMAL), buff,
+        "-NAN");
+  }
+}
+#endif // LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
 
 // https://github.com/llvm/llvm-project/issues/166795
 TEST_F(LlvmLibcStrfromlTest, ResultOverflow) {
