@@ -200,7 +200,7 @@ bool IVUsers::AddUsersIfInteresting(Instruction *I) {
     if (LI->getLoopFor(User->getParent()) != L) {
       auto *PN = dyn_cast<PHINode>(User);
       if ((PN && !isLCSSAPhi(PN, LI, I)) || Processed.count(User) ||
-           !AddUsersIfInteresting(User)) {
+          !AddUsersIfInteresting(User)) {
         LLVM_DEBUG(dbgs() << "FOUND USER in other loop: " << *User << '\n'
                           << "   OF SCEV: " << *ISE << '\n');
         AddUserToIVUsers = true;
