@@ -1060,7 +1060,7 @@ void ObjFile<ELFT>::initializeSections(const llvm::object::ELFFile<ELFT> &obj) {
     // discarded.
     InputSection *isec = cast<InputSection>(this->sections[i]);
     linkSec->dependentSections.push_back(isec);
-    if (!isa<InputSection>(linkSec))
+    if (!linkSec->isDirect())
       ErrAlways(ctx)
           << "a section " << isec->name
           << " with SHF_LINK_ORDER should not refer a non-regular section: "
