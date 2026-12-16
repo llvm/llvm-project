@@ -18,6 +18,7 @@ struct A {
 // CHECK: define linkonce_odr noundef i32 @_ZN1A1fEiPi(
 // CHECK:   tail call noundef i32 @0(
 
-// At -O0 every function is optnone, which implies noipa, so they're not merged.
+// MergeFunctions is not scheduled at -O0 (and functions at -O0 are optnone,
+// which implies noipa), so they're not merged.
 // O0: define linkonce_odr noundef i32 @_ZN1A1fEiPi(
 // O0: define linkonce_odr noundef i32 @_ZN1A1gEiPi(
