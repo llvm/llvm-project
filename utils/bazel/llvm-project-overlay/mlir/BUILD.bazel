@@ -11461,6 +11461,7 @@ cc_library(
     deps = [
         ":ArithDialect",
         ":ArithUtils",
+        ":CallOpInterfaces",
         ":ComplexDialect",
         ":DataLayoutInterfaces",
         ":DialectUtils",
@@ -11478,6 +11479,7 @@ cc_library(
         ":OpenACCTypeInterfacesIncGen",
         ":SCFDialect",
         ":SCFUtils",
+        ":SideEffectInterfaces",
         ":Support",
         ":TransformUtils",
         ":ValueBoundsOpInterface",

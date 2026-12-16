@@ -70,9 +70,12 @@ void OutputSection::writeHeaderTo(typename ELFT::Shdr *shdr) {
 
 OutputSection::OutputSection(Ctx &ctx, StringRef name, uint32_t type,
                              uint64_t flags)
-    : SectionBase(Output, ctx.internalFile, name, type, flags, /*link=*/0,
-                  /*info=*/0, /*addralign=*/1, /*entsize=*/0),
-      ctx(ctx) {}
+    : ctx(ctx), name(name), flags(flags), type(type),
+      anchor(ctx.internalFile, name, /*type=*/0, /*flags=*/0, /*link=*/0,
+             /*info=*/0, /*addralign=*/1, /*entsize=*/0, {},
+             InputSectionBase::Anchor) {
+  anchor.parent = this;
+}
 
 uint64_t OutputSection::getLMA() const {
   return ptLoad ? addr + ptLoad->lmaOffset : addr;
@@ -104,7 +107,6 @@ static bool canMergeToProgbits(Ctx &ctx, unsigned type) {
 // 2. Add the InputSection to the InputSectionDescription::sections.
 // 3. Call commitSection(isec).
 void OutputSection::recordSection(InputSectionBase *isec) {
-  partition = isec->partition;
   isec->parent = this;
   if (commands.empty() || !isa<InputSectionDescription>(commands.back()))
     commands.push_back(make<InputSectionDescription>(""));
@@ -294,7 +296,6 @@ uint64_t elf::getHeaderSize(Ctx &ctx) {
 }
 
 void OutputSection::sort(llvm::function_ref<int(InputSectionBase *s)> order) {
-  assert(isLive());
   for (SectionCommand *b : commands)
     if (auto *isd = dyn_cast<InputSectionDescription>(b))
       sortByOrder(isd->sections, order);
@@ -637,7 +638,7 @@ encodeOneCrel(Ctx &ctx, raw_svector_ostream &os,
   if (sym.type == STT_SECTION) {
     auto *d = dyn_cast<Defined>(&sym);
     if (d) {
-      SectionBase *section = d->section;
+      InputSectionBase *section = d->section;
       assert(section->isLive());
       addend = sym.getVA(ctx, addend) - section->getOutputSection()->addr;
     } else {
