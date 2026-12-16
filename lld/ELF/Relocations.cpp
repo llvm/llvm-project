@@ -731,7 +731,7 @@ static void addRelativeReloc(Ctx &ctx, InputSectionBase &isec,
     relrDyn = ctx.in.relrAuthDyn.get();
   if (sym.isTagged())
     relrDyn = nullptr;
-  if (relrDyn && isec.addralign >= 2 && offsetInSec % 2 == 0) {
+  if (relrDyn && isec.p2align >= 1 && offsetInSec % 2 == 0) {
     relrDyn->addRelativeReloc<concurrent>(isec, offsetInSec, sym, addend, type,
                                           expr, shard);
     return;

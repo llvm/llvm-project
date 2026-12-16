@@ -1014,9 +1014,9 @@ void ObjFile<ELFT>::initializeSections(const llvm::object::ELFFile<ELFT> &obj) {
       // simply handle such sections as non-mergeable ones. Degrading like this
       // is acceptable because section merging is optional.
       if (auto *ms = dyn_cast<MergeInputSection>(s)) {
-        s = makeThreadLocal<InputSection>(ms->file, ms->name, ms->type,
-                                          ms->flags, ms->addralign, ms->entsize,
-                                          ms->contentMaybeDecompress());
+        s = makeThreadLocal<InputSection>(
+            ms->file, ms->name, ms->type, ms->flags, ms->addralign(),
+            ms->entsize, ms->contentMaybeDecompress());
         sections[info] = s;
       }
 
@@ -1167,22 +1167,22 @@ static void readGnuProperty(Ctx &ctx, const InputSection &sec,
     // Read one NOTE record.
     auto *nhdr = reinterpret_cast<const Elf_Nhdr *>(data.data());
     if (data.size() < sizeof(Elf_Nhdr) ||
-        data.size() < nhdr->getSize(sec.addralign))
+        data.size() < nhdr->getSize(sec.addralign()))
       return void(err(data.data()) << "data is too short");
 
     Elf_Note note(*nhdr);
     if (nhdr->n_type != NT_GNU_PROPERTY_TYPE_0 || note.getName() != "GNU") {
-      data = data.slice(nhdr->getSize(sec.addralign));
+      data = data.slice(nhdr->getSize(sec.addralign()));
       continue;
     }
 
     // Read a body of a NOTE record, which consists of type-length-value fields.
-    ArrayRef<uint8_t> desc = note.getDesc(sec.addralign);
+    ArrayRef<uint8_t> desc = note.getDesc(sec.addralign());
     const uint8_t *base = sec.content().data();
     parseGnuPropertyNote<ELFT>(ctx, f, featureAndType, desc, base, &data);
 
     // Go to next NOTE record to look for more FEATURE_1_AND descriptions.
-    data = data.slice(nhdr->getSize(sec.addralign));
+    data = data.slice(nhdr->getSize(sec.addralign()));
   }
 }
 

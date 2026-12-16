@@ -75,7 +75,7 @@ InputSectionBase::InputSectionBase(InputFile *file, StringRef name,
     Err(getCtx()) << this << ": sh_addralign is not a power of 2";
     v = 1;
   }
-  this->addralign = v;
+  setAddralign(v);
 
   // If SHF_COMPRESSED is set, parse the header. The legacy .zdebug format is no
   // longer supported.
@@ -108,7 +108,7 @@ InputSectionBase::InputSectionBase(ObjFile<ELFT> &file,
   // We might want to relax this in the future.
   if (hdr.sh_addralign > UINT32_MAX) {
     Err(getCtx()) << &file << ": section sh_addralign is too large";
-    addralign = 1;
+    setAddralign(1);
   }
 }
 
@@ -310,7 +310,7 @@ void InputSectionBase::parseCompressedHeader(Ctx &ctx) {
     return;
   }
 
-  addralign = std::max<uint32_t>(hdr->ch_addralign, 1);
+  setAddralign(std::max<uint32_t>(hdr->ch_addralign, 1));
   // SHF_ALLOC sections are read via content() and use jumpInstrMod/relaxAux,
   // which overlap compressedSize. Decompress now.
   if (flags & SHF_ALLOC) {
@@ -422,7 +422,7 @@ const ELFSyncStream &elf::operator<<(const ELFSyncStream &s,
 PotentialSpillSection::PotentialSpillSection(const InputSectionBase &source,
                                              InputSectionDescription &isd)
     : InputSection(source.file, source.name, source.type, source.flags,
-                   source.addralign, source.addralign, {}, Spill),
+                   source.addralign(), source.addralign(), {}, Spill),
       isd(&isd) {}
 
 InputSection::InputSection(InputFile *f, StringRef name, uint32_t type,
@@ -1377,7 +1377,7 @@ template <class ELFT> void InputSection::writeTo(Ctx &ctx, uint8_t *buf) {
 }
 
 void InputSection::replace(InputSection *other) {
-  addralign = std::max(addralign, other->addralign);
+  p2align = std::max(p2align, other->p2align);
 
   other->repl = repl;
   other->markDead();

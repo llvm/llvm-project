@@ -1507,7 +1507,7 @@ static void randomizeSectionPadding(Ctx &ctx) {
         for (InputSection *isec : isd->sections) {
           // Probability of inserting padding is 1 in 16.
           if (g() % 16 == 0)
-            tmp.push_back(make<PaddingSection>(ctx, isec->addralign, os));
+            tmp.push_back(make<PaddingSection>(ctx, isec->addralign(), os));
           tmp.push_back(isec);
         }
         isd->sections = std::move(tmp);
@@ -2734,7 +2734,7 @@ template <class ELFT> void Writer<ELFT>::setPhdrs() {
       p->p_memsz = p->p_filesz;
       p->p_offset = first->offset + ctx.in.armExidx->outSecOff;
       p->p_vaddr = first->addr + ctx.in.armExidx->outSecOff;
-      p->p_align = ctx.in.armExidx->addralign;
+      p->p_align = ctx.in.armExidx->addralign();
       if (!p->hasLMA)
         p->p_paddr = first->getLMA() + ctx.in.armExidx->outSecOff;
       return;

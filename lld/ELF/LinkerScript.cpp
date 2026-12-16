@@ -531,7 +531,7 @@ static void sortSections(MutableArrayRef<InputSectionBase *> vec,
     // ">" is not a mistake. Sections with larger alignments are placed
     // before sections with smaller alignments in order to reduce the
     // amount of padding necessary. This is compatible with GNU.
-    return a->addralign > b->addralign;
+    return a->p2align > b->p2align;
   };
   auto nameComparator = [](InputSectionBase *a, InputSectionBase *b) {
     return a->name < b->name;
@@ -850,7 +850,7 @@ void LinkerScript::processSectionCommands() {
     if (osec->subalignExpr) {
       uint32_t subalign = osec->subalignExpr().getValue();
       for (InputSectionBase *s : v)
-        s->addralign = subalign;
+        s->setAddralign(subalign);
     }
 
     return true;
@@ -1384,7 +1384,7 @@ bool LinkerScript::assignOffsets(OutputSection *sec) {
       // If synthesized ALIGN may be needed, call maybeSynthesizeAlign and
       // disable the default handling if the return value is true.
       if (!(synthesizeAlign && ctx.target->synthesizeAlign(dot, isec)))
-        dot = alignToPowerOf2(dot, isec->addralign);
+        dot = alignToPowerOf2(dot, isec->addralign());
       isec->outSecOff = dot - sec->addr;
       dot += isec->getSize();
 
@@ -1765,7 +1765,7 @@ bool LinkerScript::spillSections() {
         spilledInputSections.insert(isec);
         *llvm::find(spill->isd->sections, spill) = isec;
         isec->parent = spill->parent;
-        isec->addralign = spill->addralign;
+        isec->p2align = spill->p2align;
 
         // Record the (potential) reduction in the region's end position.
         osec->memRegion->curPos -= isec->getSize();
