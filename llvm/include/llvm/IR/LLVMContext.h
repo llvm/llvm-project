@@ -26,6 +26,7 @@
 
 namespace llvm {
 
+class DbgMarker;
 class DiagnosticInfo;
 enum DiagnosticSeverity : char;
 class Function;
@@ -95,7 +96,7 @@ public:
   /// operand bundle tags without comparing strings. Keep this in sync with
   /// LLVMContext::LLVMContext().
   enum : unsigned {
-#define ATTR(Name, Str) OB_##Name,
+#define ATTR(Name, Str, Properties) OB_##Name,
 #include "llvm/IR/BundleAttributes.def"
     OB_deopt,                  // "deopt"
     OB_funclet,                // "funclet"
@@ -379,6 +380,13 @@ public:
 private:
   // Module needs access to the add/removeModule methods.
   friend class Module;
+
+  // For DbgMarkerTable.
+  friend class Instruction;
+  friend class LLVMContextImpl;
+
+  /// LLVMContextImpl::DbgMarkers.data(), for inline marker lookup.
+  DbgMarker **DbgMarkerTable = nullptr;
 
   /// addModule - Register a module as being instantiated in this context.  If
   /// the context is deleted, the module will be deleted as well.
