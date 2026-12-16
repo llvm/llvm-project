@@ -31,7 +31,13 @@
 #   ldr q, str q of it                   4
 #   ldp q, fadd .4s using the second     7
 #   2 ldr q post-indexed, chained base   6
+#   2 ld1 q post-indexed, chained base   8
 #   2 str q post-indexed, chained base   4
+#   2 ld1 2q post-indexed, chained base  12
+#   2 ld4 .4s post-indexed, chained base 20
+#   2 st1 2q post-indexed, chained base   8
+#   ldr q post-indexed, sub of the base  4
+#   ld1 q post-indexed, sub of the base  5
 #   4 fmla .4s + 4 fadd .4s              12
 #
 # In the last region every fadd waits for the results of the fmlas issued
@@ -159,9 +165,39 @@ ldr q16, [x0], #16
 ldr q17, [x0], #-16
 # LLVM-MCA-END
 
+# LLVM-MCA-BEGIN ld1-q-post
+ld1 {v16.2d}, [x0], #16
+ld1 {v17.2d}, [x0], #16
+# LLVM-MCA-END
+
 # LLVM-MCA-BEGIN str-q-post
 str q16, [x0], #16
 str q17, [x0], #-16
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ld1-2q-post
+ld1 {v16.2d, v17.2d}, [x0], #32
+ld1 {v18.2d, v19.2d}, [x0], #32
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ld4-post
+ld4 {v16.4s, v17.4s, v18.4s, v19.4s}, [x0], #64
+ld4 {v20.4s, v21.4s, v22.4s, v23.4s}, [x0], #64
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN st1-2q-post
+st1 {v16.2d, v17.2d}, [x0], #32
+st1 {v18.2d, v19.2d}, [x0], #32
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ldr-q-post-sub
+ldr q16, [x0], #16
+sub x0, x0, #16
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ld1-q-post-sub
+ld1 {v16.2d}, [x0], #16
+sub x0, x0, #16
 # LLVM-MCA-END
 
 # LLVM-MCA-BEGIN fmla-fadd
@@ -487,7 +523,7 @@ fadd v23.4s, v1.4s, v2.4s
 # CHECK-NEXT: IPC:               0.25
 # CHECK-NEXT: Block RThroughput: 2.0
 
-# CHECK:      [26] Code Region - str-q-post
+# CHECK:      [26] Code Region - ld1-q-post
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
@@ -499,7 +535,79 @@ fadd v23.4s, v1.4s, v2.4s
 # CHECK-NEXT: IPC:               0.25
 # CHECK-NEXT: Block RThroughput: 2.0
 
-# CHECK:      [27] Code Region - fmla-fadd
+# CHECK:      [27] Code Region - str-q-post
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      801
+# CHECK-NEXT: Total uOps:        400
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.50
+# CHECK-NEXT: IPC:               0.25
+# CHECK-NEXT: Block RThroughput: 2.0
+
+# CHECK:      [28] Code Region - ld1-2q-post
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      1001
+# CHECK-NEXT: Total uOps:        400
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.40
+# CHECK-NEXT: IPC:               0.20
+# CHECK-NEXT: Block RThroughput: 4.0
+
+# CHECK:      [29] Code Region - ld4-post
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      1601
+# CHECK-NEXT: Total uOps:        400
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.25
+# CHECK-NEXT: IPC:               0.12
+# CHECK-NEXT: Block RThroughput: 10.0
+
+# CHECK:      [30] Code Region - st1-2q-post
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      801
+# CHECK-NEXT: Total uOps:        400
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.50
+# CHECK-NEXT: IPC:               0.25
+# CHECK-NEXT: Block RThroughput: 2.0
+
+# CHECK:      [31] Code Region - ldr-q-post-sub
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      401
+# CHECK-NEXT: Total uOps:        300
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.75
+# CHECK-NEXT: IPC:               0.50
+# CHECK-NEXT: Block RThroughput: 1.5
+
+# CHECK:      [32] Code Region - ld1-q-post-sub
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      401
+# CHECK-NEXT: Total uOps:        300
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.75
+# CHECK-NEXT: IPC:               0.50
+# CHECK-NEXT: Block RThroughput: 1.5
+
+# CHECK:      [33] Code Region - fmla-fadd
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      800
