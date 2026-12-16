@@ -91,6 +91,31 @@ static constexpr VMEMID toVMEMID(MCRegUnit RU) {
   return static_cast<unsigned>(RU);
 }
 
+// VALU pipelines whose VA_VDST decrements are in order among themselves in
+// expert scheduling mode. NoVALUPipe stands for an unknown pipeline.
+enum VALUPipe : uint8_t {
+  NoVALUPipe,
+  CoreVALUPipe,
+  DPMACCPipe,
+  TransPipe,
+  XDLPipe,
+  NumVALUPipes
+};
+
+static VALUPipe getVALUPipe(HWEvents E) {
+  if (E == HWEvents::VGPR_XDL_READ || E == HWEvents::VGPR_XDL_WRITE)
+    return XDLPipe;
+  if (E == HWEvents::VGPR_TRANS_READ || E == HWEvents::VGPR_TRANS_WRITE)
+    return TransPipe;
+  if (E == HWEvents::VGPR_DPMACC_READ || E == HWEvents::VGPR_DPMACC_WRITE)
+    return DPMACCPipe;
+  return CoreVALUPipe;
+}
+
+static bool isVAVDSTCounter(AMDGPU::InstCounterType T) {
+  return T == AMDGPU::VA_VDST_RD || T == AMDGPU::VA_VDST_WR;
+}
+
 } // namespace
 
 namespace {
@@ -522,11 +547,14 @@ private:
     return It != VMem.end() ? It->second.Scores[T] : 0;
   }
 
-  // Number of ordered XDL writes issued after the VA_VDST write tracked for
-  // TID. Only meaningful while that write is pending.
-  unsigned getNumOrderedXDLsAfterWrite(VMEMID TID) const {
-    return std::min(OrderedXDLCount - VMem.at(TID).OrderedXDLCountAtWrite,
-                    getLimit(AMDGPU::VA_VDST_WR) - 1);
+  // Number of VALU instructions issued after the one that set TID's score
+  // for VA_VDST counter T, that decrement VA_VDST after it. Only meaningful
+  // while that score is pending.
+  unsigned getNumOrderedAfter(VMEMID TID, AMDGPU::InstCounterType T) const {
+    const VMEMInfo &Info = VMem.at(TID);
+    unsigned I = T == AMDGPU::VA_VDST_WR;
+    return std::min(OrderedCount[I][Info.Pipe[I]] - Info.OrderedCountAtScore[I],
+                    getLimit(T) - 1);
   }
 
 public:
@@ -701,7 +729,9 @@ private:
   unsigned getWaitForScore(AMDGPU::InstCounterType T, unsigned Score) const;
   void determineWaitForScore(AMDGPU::InstCounterType T, unsigned Score,
                              AMDGPU::Waitcnt &Wait) const;
-  void determineWaitForVAVDSTWrite(VMEMID ID, AMDGPU::Waitcnt &Wait) const;
+  void determineWaitForVAVDST(AMDGPU::InstCounterType T, VMEMID ID,
+                              AMDGPU::Waitcnt &Wait) const;
+  void retireVAVDSTCoveredBy(AMDGPU::InstCounterType T, unsigned Count);
 
   static bool mergeScore(const MergeInfo &M, unsigned &Score,
                          unsigned OtherScore);
@@ -738,12 +768,8 @@ private:
     if (Reg == AMDGPU::SCC) {
       SCCScore = Val;
     } else if (TRI.isVectorRegister(Context->MRI, Reg)) {
-      for (MCRegUnit RU : regunits(Reg)) {
-        auto &Info = VMem[toVMEMID(RU)];
-        Info.Scores[T] = Val;
-        if (T == AMDGPU::VA_VDST_WR)
-          Info.OrderedXDLCountAtWrite = OrderedXDLCount;
-      }
+      for (MCRegUnit RU : regunits(Reg))
+        VMem[toVMEMID(RU)].Scores[T] = Val;
     } else if (TRI.isSGPRReg(Context->MRI, Reg)) {
       for (MCRegUnit RU : regunits(Reg))
         SGPRs[RU].get(T) = Val;
@@ -773,9 +799,11 @@ private:
   unsigned LastXcntOnlyVmem = 0;
   // Remember the last GDS operation.
   unsigned LastGDS = 0;
-  // Number of VA_VDST ordered XDL writes issued so far. Only differences
-  // between values are meaningful, so unsigned wraparound is harmless.
-  unsigned OrderedXDLCount = 0;
+  // For VA_VDST_RD and VA_VDST_WR, and per VALU pipeline, the number of VALU
+  // instructions issued so far that decrement VA_VDST after every earlier
+  // instruction of that pipeline: its own instructions and ordered XDL writes.
+  // NoVALUPipe counts only the latter. Only differences are meaningful.
+  unsigned OrderedCount[2][NumVALUPipes] = {};
 
   // The score tracking logic is fragmented as follows:
   // - VMem: VGPR RegUnits and LDS DMA IDs, see the VMEMID encoding.
@@ -793,9 +821,10 @@ private:
   struct VMEMInfo {
     // Scores for all instruction counters. Zero-initialized.
     CounterValueArray Scores{};
-    // OrderedXDLCount when the VA_VDST_WR score was set. Every ordered XDL
-    // write issued since then remains outstanding while this write is pending.
-    unsigned OrderedXDLCountAtWrite = 0;
+    // For VA_VDST_RD and VA_VDST_WR: the pipeline of the instruction that set
+    // the score, and OrderedCount[][Pipe] at that point.
+    VALUPipe Pipe[2] = {NoVALUPipe, NoVALUPipe};
+    unsigned OrderedCountAtScore[2] = {};
     // For VGPRs, we need to track an additional fine-grained set of pending
     // events.
     HWEvents VGPRPendingEvents;
@@ -938,11 +967,17 @@ void WaitcntBrackets::updateByEvent(HWEvents E, MachineInstr &Inst) {
   PendingEvents |= E;
   setScoreUB(T, CurrScore);
 
-  // Count this write before recording its own destination, so the
-  // destination does not count itself. A VOP3PX2 WMMA counts once even though
-  // it increments VA_VDST twice: only its WMMA half is an ordered XDL write.
-  if (E == HWEvents::VGPR_XDL_WRITE && Context->TII.isVAVDSTOrderedXDL(Inst))
-    ++OrderedXDLCount;
+  // Count this instruction before recording its own operands, so they do not
+  // count it. A VOP3PX2 WMMA counts once even though it increments VA_VDST
+  // twice, which only under-counts.
+  const VALUPipe Pipe = getVALUPipe(E);
+  if (isVAVDSTCounter(T)) {
+    bool IsOrderedXDL =
+        Pipe == XDLPipe && Context->TII.isVAVDSTOrderedXDL(Inst);
+    for (unsigned P = 0; P != NumVALUPipes; ++P)
+      if (P == Pipe || IsOrderedXDL)
+        ++OrderedCount[T == AMDGPU::VA_VDST_WR][P];
+  }
 
   const SIRegisterInfo &TRI = Context->TRI;
   const MachineRegisterInfo &MRI = Context->MRI;
@@ -1053,8 +1088,17 @@ void WaitcntBrackets::updateByEvent(HWEvents E, MachineInstr &Inst) {
       if (T == AMDGPU::VM_VSRC && Op.isDef())
         continue;
 
-      if (TRI.isVectorRegister(Context->MRI, Op.getReg()))
-        setScoreByOperand(Op, T, CurrScore);
+      if (!TRI.isVectorRegister(Context->MRI, Op.getReg()))
+        continue;
+      setScoreByOperand(Op, T, CurrScore);
+      if (T == AMDGPU::VM_VSRC)
+        continue;
+      for (MCRegUnit RU : regunits(Op.getReg())) {
+        VMEMInfo &Info = VMem[toVMEMID(RU)];
+        Info.Pipe[T == AMDGPU::VA_VDST_WR] = Pipe;
+        Info.OrderedCountAtScore[T == AMDGPU::VA_VDST_WR] =
+            OrderedCount[T == AMDGPU::VA_VDST_WR][Pipe];
+      }
     }
   } else /* LGKM_CNT || EXP_CNT || VS_CNT || NUM_INST_CNTS */ {
     // Match the score to the destination registers.
@@ -1457,18 +1501,35 @@ void WaitcntBrackets::determineWaitForScore(AMDGPU::InstCounterType T,
   Wait.add(T, getWaitForScore(T, ScoreToWait));
 }
 
-void WaitcntBrackets::determineWaitForVAVDSTWrite(VMEMID ID,
-                                                  AMDGPU::Waitcnt &Wait) const {
-  unsigned Count =
-      getWaitForScore(AMDGPU::VA_VDST_WR, getVMemScore(ID, AMDGPU::VA_VDST_WR));
+void WaitcntBrackets::determineWaitForVAVDST(AMDGPU::InstCounterType T,
+                                             VMEMID ID,
+                                             AMDGPU::Waitcnt &Wait) const {
+  unsigned Count = getWaitForScore(T, getVMemScore(ID, T));
   if (Count == ~0u)
     return;
 
-  // The ordered-XDL count is a wait bound independent of exact event-class
+  // The ordered count is a wait bound independent of exact event-class
   // ordering. Combine the bounds for this register unit before Wait.add()
   // takes the minimum across all required register-unit dependencies.
-  Wait.add(AMDGPU::VA_VDST_WR,
-           std::max(Count, getNumOrderedXDLsAfterWrite(ID)));
+  Wait.add(T, std::max(Count, getNumOrderedAfter(ID, T)));
+}
+
+// A wait leaving Count outstanding on an out-of-order VA_VDST counter does not
+// move the lower bound, but every dependency that needs a wait of at least
+// Count is now complete. Drop those so later uses do not wait for them again.
+void WaitcntBrackets::retireVAVDSTCoveredBy(AMDGPU::InstCounterType T,
+                                            unsigned Count) {
+  bool Retired = false;
+  for (auto &[ID, Info] : VMem) {
+    unsigned Score = Info.Scores[T];
+    if (Score > getScoreLB(T) && Score <= getScoreUB(T) &&
+        getNumOrderedAfter(ID, T) >= Count) {
+      Info.Scores[T] = 0;
+      Retired = true;
+    }
+  }
+  if (Retired)
+    purgeEmptyTrackingData();
 }
 
 AMDGPU::Waitcnt
@@ -1549,8 +1610,8 @@ MCRegister WaitcntBrackets::determineVGPR16Dependency(const MachineInstr &MI,
 
   AMDGPU::Waitcnt Wait;
   for (MCRegUnit RU : regunits(OtherHalf)) {
-    if (T == AMDGPU::VA_VDST_WR)
-      determineWaitForVAVDSTWrite(toVMEMID(RU), Wait);
+    if (isVAVDSTCounter(T))
+      determineWaitForVAVDST(T, toVMEMID(RU), Wait);
     else
       determineWaitForScore(T, getVMemScore(toVMEMID(RU), T), Wait);
   }
@@ -1583,8 +1644,8 @@ void WaitcntBrackets::determineWaitForPhysReg(AMDGPU::InstCounterType T,
     if (IsVGPR)
       Reg = determineVGPR16Dependency(MI, T, Reg);
     for (MCRegUnit RU : regunits(Reg)) {
-      if (IsVGPR && T == AMDGPU::VA_VDST_WR) {
-        determineWaitForVAVDSTWrite(toVMEMID(RU), Wait);
+      if (IsVGPR && isVAVDSTCounter(T)) {
+        determineWaitForVAVDST(T, toVMEMID(RU), Wait);
       } else {
         determineWaitForScore(
             T, IsVGPR ? getVMemScore(toVMEMID(RU), T) : getSGPRScore(RU, T),
@@ -1637,8 +1698,11 @@ void WaitcntBrackets::applyWaitcnt(AMDGPU::InstCounterType T, unsigned Count) {
   if (Count >= UB)
     return;
   if (Count != 0) {
-    if (counterOutOfOrder(T))
+    if (counterOutOfOrder(T)) {
+      if (isVAVDSTCounter(T))
+        retireVAVDSTCoveredBy(T, Count);
       return;
+    }
     setScoreLB(T, std::max(getScoreLB(T), UB - Count));
   } else {
     setScoreLB(T, UB);
@@ -3032,20 +3096,26 @@ bool WaitcntBrackets::merge(const WaitcntBrackets &Other) {
 
     for (auto &[RegID, Info] : VMem) {
       unsigned OtherScore = Other.getVMemScore(RegID, T);
-      if (T == AMDGPU::VA_VDST_WR) {
-        // A fence count is usable only when every path carrying the dependency
-        // has at least that many later ordered XDL writes. Keep this path's
-        // OrderedXDLCount and rebase each write onto it.
-        bool MyPending = Info.Scores[T] > M.OldLB;
-        bool OtherPending = OtherScore > M.OtherLB;
-        unsigned MyCount = MyPending ? getNumOrderedXDLsAfterWrite(RegID) : 0;
-        unsigned OtherCount =
-            OtherPending ? Other.getNumOrderedXDLsAfterWrite(RegID) : 0;
-        unsigned NewCount = MyPending && OtherPending
-                                ? std::min(MyCount, OtherCount)
-                                : (MyPending ? MyCount : OtherCount);
-        StrictDom |= MyPending && NewCount < MyCount;
-        Info.OrderedXDLCountAtWrite = OrderedXDLCount - NewCount;
+      bool MyPending = Info.Scores[T] > M.OldLB;
+      bool OtherPending = OtherScore > M.OtherLB;
+      if (isVAVDSTCounter(T) && (MyPending || OtherPending)) {
+        // An ordered count is usable only if it holds on every path carrying
+        // the dependency. Keep this path's OrderedCount and rebase each score
+        // onto it. If the paths disagree on the pipeline, each path's own count
+        // still holds, but only ordered XDL count from here on.
+        unsigned I = T == AMDGPU::VA_VDST_WR;
+        VALUPipe MyPipe = Info.Pipe[I];
+        unsigned MyCount = MyPending ? getNumOrderedAfter(RegID, T) : ~0u;
+        VALUPipe NewPipe = MyPending ? MyPipe : Other.VMem.at(RegID).Pipe[I];
+        unsigned NewCount = MyCount;
+        if (OtherPending) {
+          NewCount = std::min(NewCount, Other.getNumOrderedAfter(RegID, T));
+          if (Other.VMem.at(RegID).Pipe[I] != NewPipe)
+            NewPipe = NoVALUPipe;
+        }
+        StrictDom |= MyPending && (NewCount < MyCount || NewPipe != MyPipe);
+        Info.Pipe[I] = NewPipe;
+        Info.OrderedCountAtScore[I] = OrderedCount[I][NewPipe] - NewCount;
       }
       StrictDom |= mergeScore(M, Info.Scores[T], OtherScore);
     }
