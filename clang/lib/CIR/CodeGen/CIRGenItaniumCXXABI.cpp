@@ -1408,9 +1408,8 @@ CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc, QualType ty,
   gv.setGlobalVisibility(globalVisibility);
   assert(!cir::MissingFeatures::setDLLStorageClass());
   cgm.setPartition(gv);
-  cgm.setDSOLocal(static_cast<mlir::Operation *>(gv));
-
   CIRGenModule::setInitializer(gv, init);
+  cgm.setDSOLocal(static_cast<mlir::Operation *>(gv));
   return builder.getGlobalViewAttr(builder.getUInt8PtrTy(), gv);
 }
 

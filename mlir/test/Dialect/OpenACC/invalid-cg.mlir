@@ -217,3 +217,21 @@ func.func @nested_kernel_environment() {
   }
   return
 }
+
+// -----
+
+func.func @reduction_destroy_yield_value(%arg0: memref<i32>) {
+  // expected-error@+1 {{'acc.reduction_destroy' op region must be terminated by acc.yield with no operands}}
+  acc.reduction_destroy %arg0 : memref<i32> {
+    acc.yield %arg0 : memref<i32>
+  }
+  return
+}
+
+// -----
+
+func.func @reduction_destroy_empty_region(%arg0: memref<i32>) {
+  // expected-error@+1 {{'acc.reduction_destroy' op region #0 ('region') failed to verify constraint: region with 1 blocks}}
+  "acc.reduction_destroy"(%arg0) ({}) : (memref<i32>) -> ()
+  return
+}
