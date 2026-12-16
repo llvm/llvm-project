@@ -1,3 +1,8 @@
+// This test checks that the happens-before modeling for `dispatch_block_wait`
+// and `dispatch_block_notify` is not too strong (e.g., on a timed-out wait or
+// between concurrent notify callbacks). If it were, TSan would incorrectly fail
+// to report these data races.
+
 // RUN: %clang_tsan %s -o %t
 // RUN: %deflake %run %t 2>&1 | FileCheck %s
 

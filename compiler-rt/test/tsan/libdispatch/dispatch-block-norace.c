@@ -1,3 +1,8 @@
+// This test checks that a happens-before relationship is observed between the
+// execution of a block created by `dispatch_block_create*` and a subsequent
+// `dispatch_block_wait` or `dispatch_block_notify` callback. Failing to model
+// this would result in a false positive data race report.
+
 // RUN: %clang_tsan %s -o %t
 // RUN: %run %t 2>&1 | FileCheck %s --implicit-check-not='ThreadSanitizer'
 
