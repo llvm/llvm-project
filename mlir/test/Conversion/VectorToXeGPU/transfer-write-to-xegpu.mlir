@@ -523,9 +523,9 @@ gpu.func @store_masked_out_of_bounds(%vec: vector<8x16xf32>,
 
 // -----
 // The tile of a tiled loop, written at index 0 of a subview sized by the tile,
-// with the mask as an operand of the transfer.
+// with a mask of the same sizes.
 gpu.module @xevm_module {
-gpu.func @store_masked_operand_tile(%vec: vector<8x16xf32>,
+gpu.func @store_masked_tile(%vec: vector<8x16xf32>,
     %source: memref<?x?xf32>, %i: index, %j: index) {
   %c0 = arith.constant 0 : index
   %c1 = arith.constant 1 : index
@@ -536,21 +536,25 @@ gpu.func @store_masked_operand_tile(%vec: vector<8x16xf32>,
   %tile = memref.subview %source[%i, %j] [%sz0, %sz1] [1, 1]
     : memref<?x?xf32> to memref<?x?xf32, strided<[?, 1], offset: ?>>
   %mask = vector.create_mask %sz0, %sz1 : vector<8x16xi1>
-  vector.transfer_write %vec, %tile[%c0, %c0], %mask {in_bounds = [true, true]}
-    : vector<8x16xf32>, memref<?x?xf32, strided<[?, 1], offset: ?>>
+  vector.mask %mask {
+    vector.transfer_write %vec, %tile[%c0, %c0] {in_bounds = [true, true]}
+      : vector<8x16xf32>, memref<?x?xf32, strided<[?, 1], offset: ?>>
+  } : vector<8x16xi1>
   gpu.return
 }
 
-// STORE-ND-LABEL:  @store_masked_operand_tile(
+// STORE-ND-LABEL:  @store_masked_tile(
 // STORE-ND-SAME:   %[[VEC:.+]]: vector<8x16xf32>,
 // STORE-ND:        %[[TILE:.+]] = memref.subview
+// STORE-ND-NOT:    vector.mask
 // STORE-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[TILE]]
 // STORE-ND-SAME:     -> !xegpu.tensor_desc<8x16xf32>{{$}}
 // STORE-ND:        xegpu.store_nd %[[VEC]], %[[DESC]][0, 0]
-// STORE-ND-NOT:    vector.transfer_write
+// STORE-ND-NOT:    vector.mask
 
-// STORE-SCATTER-LABEL:  @store_masked_operand_tile(
-// STORE-SCATTER:        vector.transfer_write {{.*}}, %{{.+}} {
+// STORE-SCATTER-LABEL:  @store_masked_tile(
+// STORE-SCATTER:        vector.mask
+// STORE-SCATTER:          vector.transfer_write
 }
 
 // -----

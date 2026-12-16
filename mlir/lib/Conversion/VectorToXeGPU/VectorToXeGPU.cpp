@@ -135,15 +135,17 @@ static bool isSupportedBlockShape(const xegpu::uArch::uArch *uArch,
          fitsBlockShapes(/*hasTransform=*/true);
 }
 
-// Checks the properties every transfer lowering relies on. A masked transfer
-// is rejected unless `allowMask` is set, in which case the caller takes over
-// checking that the mask is one it can lower (see getBoundaryMask).
+// Checks the properties every transfer lowering relies on. A transfer with a
+// mask operand is rejected. So is a transfer wrapped in a `vector.mask` op,
+// unless `allowMaskingOp` is set, in which case the caller checks that it can
+// lower the mask (see getDroppableMask).
 static LogicalResult transferPreconditions(PatternRewriter &rewriter,
                                            VectorTransferOpInterface xferOp,
-                                           bool allowMask = false) {
-  if (!allowMask &&
-      (xferOp.getMask() ||
-       cast<vector::MaskableOpInterface>(xferOp.getOperation()).isMasked()))
+                                           bool allowMaskingOp = false) {
+  if (xferOp.getMask())
+    return rewriter.notifyMatchFailure(xferOp, "Mask operand is not supported");
+  if (!allowMaskingOp &&
+      cast<vector::MaskableOpInterface>(xferOp.getOperation()).isMasked())
     return rewriter.notifyMatchFailure(xferOp,
                                        "Masked transfer is not supported");
 
@@ -195,48 +197,48 @@ static LogicalResult transferPreconditions(PatternRewriter &rewriter,
   return success();
 }
 
-// The mask of a masked transfer, in either of its two forms, and the op a
-// lowering of the transfer has to replace.
+// The `vector.mask` op wrapping a transfer, if there is one, and how its mask
+// lines up with the memref.
 struct TransferMask {
-  // The mask, or null if the transfer is not masked.
-  Value mask;
-  // The `vector.mask` op wrapping the transfer, if the mask comes from one.
+  // The `vector.mask` op wrapping the transfer, or null if it is not masked.
   vector::MaskingOpInterface maskingOp;
-  // The memref dimension each dimension of `mask` covers. Both forms of the
-  // mask have the vector's dimensions in the order the memref has them (see
-  // vector::inferTransferOpMaskType).
-  SmallVector<unsigned> memrefDims;
+  // The memref dimension each mask dimension covers.
+  SmallVector<unsigned> maskDimToMemrefDim;
 
-  // Returns the op whose results the lowering replaces: the transfer itself,
-  // or the `vector.mask` op wrapping it.
-  Operation *getRoot(VectorTransferOpInterface xferOp) {
+  // Returns the mask, or null if the transfer is not masked.
+  Value getMask() { return maskingOp ? maskingOp.getMask() : Value(); }
+
+  // Returns the op the lowering replaces: the `vector.mask` op if there is
+  // one, otherwise the transfer itself.
+  Operation *getOpToReplace(VectorTransferOpInterface xferOp) {
     return maskingOp ? maskingOp.getOperation() : xferOp.getOperation();
   }
 };
 
+// Returns the `vector.mask` op wrapping `xferOp`, if any, together with the
+// memref dimension each of its mask dimensions covers.
 static TransferMask getTransferMask(VectorTransferOpInterface xferOp) {
   TransferMask result;
   auto maskableOp = cast<vector::MaskableOpInterface>(xferOp.getOperation());
-  if (maskableOp.isMasked()) {
-    result.maskingOp = maskableOp.getMaskingOp();
-    result.mask = result.maskingOp.getMask();
-  } else {
-    result.mask = xferOp.getMask();
-  }
-  if (!result.mask)
+  if (!maskableOp.isMasked())
     return result;
+  result.maskingOp = maskableOp.getMaskingOp();
 
-  // A broadcast result names no memref dimension and has no mask dimension.
+  // Broadcast results (constant 0) read no memref dimension and have no mask
+  // dimension. The mask lists the remaining dimensions in memref order, hence
+  // the sort.
   for (AffineExpr expr : xferOp.getPermutationMap().getResults())
     if (auto dim = dyn_cast<AffineDimExpr>(expr))
-      result.memrefDims.push_back(dim.getPosition());
-  llvm::sort(result.memrefDims);
+      result.maskDimToMemrefDim.push_back(dim.getPosition());
+  llvm::sort(result.maskDimToMemrefDim);
   return result;
 }
 
-// Returns the number of leading lanes the mask `mask` enables along each of its
-// dimensions, or failure if `mask` is not a box of leading lanes this can tell.
-static FailureOr<SmallVector<OpFoldResult>> getMaskSizes(Value mask) {
+// Returns, for each mask dimension, how many leading lanes `mask` enables.
+// Only masks that enable a leading box of lanes are recognized:
+// vector.create_mask, vector.constant_mask, and an all-true constant. Returns
+// failure for any other mask.
+static FailureOr<SmallVector<OpFoldResult>> getMaskEnabledSizes(Value mask) {
   auto maskTy = cast<VectorType>(mask.getType());
   if (auto createMask = mask.getDefiningOp<vector::CreateMaskOp>())
     return getAsOpFoldResult(createMask.getOperands());
@@ -250,22 +252,21 @@ static FailureOr<SmallVector<OpFoldResult>> getMaskSizes(Value mask) {
   return failure();
 }
 
-// Returns true if `mask` leaves enabled every lane of `xferOp` that is within
-// the bounds of its memref.
+// Returns true if the mask of `xferMask` enables every lane of `xferOp` that
+// is within the bounds of its memref.
 //
-// A boundary-checked nd block access does on its own what such a mask asks of
-// the transfer: it accesses the in-bounds lanes, and it neither reads nor
-// writes the out-of-bounds ones, which a load fills with zero. So the mask can
-// be dropped - as long as every lane it disables is out of bounds, since an nd
-// access cannot skip a lane that is in bounds. The lanes it enables need no
-// check: by the transfer's contract, an enabled lane is in bounds (or, while
-// `in_bounds` still exists, padded like a masked-off one if it is not).
+// This is the condition for replacing the mask with the boundary check of an
+// nd block access. The boundary check accesses every in-bounds lane and skips
+// every out-of-bounds one (a load fills them with zero). It cannot skip an
+// in-bounds lane, so the mask must not disable one. Enabled lanes need no
+// check: the transfer guarantees they are in bounds, or, while `in_bounds`
+// exists, pads them like disabled lanes.
 //
-// The lanes of a vector dimension that are in bounds are the first
-// `dim(d) - indices[d]` of them, for the memref dimension `d` it covers. A mask
-// enabling the first `size` lanes keeps all of them enabled if `size` is at
-// least that many, or at least the extent of the dimension. This is typically
-// a mask built from the bounds themselves:
+// For a mask dimension covering memref dimension `d`, the in-bounds lanes are
+// the first `dim(d) - indices[d]`, and the mask enables the first
+// `numEnabled`. The dimension is fine if `numEnabled` covers the whole
+// dimension, or, as proven by ValueBounds, at least the in-bounds lanes. This
+// is typically a mask computed from the bounds:
 //
 //   %n = memref.dim %src, %c1
 //   %r = arith.subi %n, %j
@@ -276,55 +277,57 @@ static FailureOr<SmallVector<OpFoldResult>> getMaskSizes(Value mask) {
 //   } : vector<8x16xi1> -> vector<8x16xf32>
 //
 // or, after tiling, a mask sized by the tile of a subview read at index 0.
-static bool masksOnlyOutOfBoundsLanes(VectorTransferOpInterface xferOp,
-                                      const TransferMask &xferMask) {
-  FailureOr<SmallVector<OpFoldResult>> sizes = getMaskSizes(xferMask.mask);
-  if (failed(sizes))
+static bool enablesAllInBoundsLanes(VectorTransferOpInterface xferOp,
+                                    TransferMask &xferMask) {
+  Value mask = xferMask.getMask();
+  FailureOr<SmallVector<OpFoldResult>> enabledSizes = getMaskEnabledSizes(mask);
+  if (failed(enabledSizes))
     return false;
 
   using VBCS = ValueBoundsConstraintSet;
-  ArrayRef<int64_t> maskShape =
-      cast<VectorType>(xferMask.mask.getType()).getShape();
+  ArrayRef<int64_t> maskShape = cast<VectorType>(mask.getType()).getShape();
   MLIRContext *ctx = xferOp.getContext();
   AffineExpr d0, d1;
   bindDims(ctx, d0, d1);
-  AffineMap subMap = AffineMap::get(2, 0, d0 - d1);
-  for (auto [size, extent, memrefDim] :
-       llvm::zip_equal(*sizes, maskShape, xferMask.memrefDims)) {
-    // A dimension the mask fully enables masks no lane off.
-    std::optional<int64_t> constSize = getConstantIntValue(size);
-    if (constSize && *constSize >= extent)
+  AffineMap diffMap = AffineMap::get(2, 0, d0 - d1);
+  for (auto [numEnabled, dimSize, memrefDim] :
+       llvm::zip_equal(*enabledSizes, maskShape, xferMask.maskDimToMemrefDim)) {
+    // The mask enables the whole dimension, so it disables no lane.
+    std::optional<int64_t> constNumEnabled = getConstantIntValue(numEnabled);
+    if (constNumEnabled && *constNumEnabled >= dimSize)
       continue;
-    VBCS::Variable inBoundsLanes(
-        subMap, {VBCS::Variable(xferOp.getBase(), memrefDim),
-                 VBCS::Variable(xferOp.getIndices()[memrefDim])});
-    if (!VBCS::compare(VBCS::Variable(size), VBCS::GE, inBoundsLanes))
+    VBCS::Variable numInBoundsLanes(
+        diffMap, {VBCS::Variable(xferOp.getBase(), memrefDim),
+                  VBCS::Variable(xferOp.getIndices()[memrefDim])});
+    if (!VBCS::compare(VBCS::Variable(numEnabled), VBCS::GE, numInBoundsLanes))
       return false;
   }
   return true;
 }
 
-// Returns the mask of `xferOp` if a boundary-checked nd block access can stand
-// in for it, a null mask if `xferOp` is not masked, and failure otherwise. See
-// masksOnlyOutOfBoundsLanes.
+// Returns the `vector.mask` op wrapping `xferOp` if the boundary check of an
+// nd block access can replace its mask, a null op if `xferOp` is not masked,
+// and failure otherwise.
 //
-// The masked-off lanes of a read take its padding, or the passthru of the
-// `vector.mask` op wrapping it. An nd load fills the out-of-bounds lanes with
-// zero instead, so the padding has to be zero (or poison, which leaves them
-// "don't care"), and there must be no passthru.
+// Two things must hold:
+//  - Same lanes: the mask disables only out-of-bounds lanes (see
+//    enablesAllInBoundsLanes).
+//  - Same values: the disabled lanes of a read take its padding, or the
+//    passthru of the `vector.mask` op, while an nd load fills them with zero.
+//    So the padding must be zero or poison, and there must be no passthru.
 static FailureOr<TransferMask>
-getBoundaryMask(PatternRewriter &rewriter, VectorTransferOpInterface xferOp) {
+getDroppableMask(PatternRewriter &rewriter, VectorTransferOpInterface xferOp) {
   TransferMask xferMask = getTransferMask(xferOp);
-  if (!xferMask.mask)
+  if (!xferMask.maskingOp)
     return xferMask;
-  if (xferMask.maskingOp && xferMask.maskingOp.hasPassthru())
+  if (xferMask.maskingOp.hasPassthru())
     return rewriter.notifyMatchFailure(
         xferOp, "vector.mask with a passthru is not supported");
   if (auto readOp = dyn_cast<vector::TransferReadOp>(xferOp.getOperation()))
     if (!isZeroOrPoisonPadding(readOp.getPadding()))
       return rewriter.notifyMatchFailure(
           xferOp, "Masked read needs a zero or poison padding");
-  if (!masksOnlyOutOfBoundsLanes(xferOp, xferMask))
+  if (!enablesAllInBoundsLanes(xferOp, xferMask))
     return rewriter.notifyMatchFailure(
         xferOp, "Mask may disable lanes that are in bounds");
   return xferMask;
@@ -1063,7 +1066,8 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
                                 PatternRewriter &rewriter) const override {
     Location loc = readOp.getLoc();
 
-    if (failed(transferPreconditions(rewriter, readOp, /*allowMask=*/true)))
+    if (failed(
+            transferPreconditions(rewriter, readOp, /*allowMaskingOp=*/true)))
       return failure();
 
     // Broadcast maps are rewritten away by the transfer_read legalization that
@@ -1073,18 +1077,18 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
           readOp, "Broadcast permutation map must be legalized first");
 
     // A masked read is only lowered to an nd block load, whose boundary check
-    // takes the place of the mask (see getBoundaryMask).
-    FailureOr<TransferMask> xferMask = getBoundaryMask(rewriter, readOp);
+    // takes the place of the mask (see getDroppableMask).
+    FailureOr<TransferMask> xferMask = getDroppableMask(rewriter, readOp);
     if (failed(xferMask))
       return failure();
-    bool isMasked = static_cast<bool>(xferMask->mask);
-    Operation *rootOp = xferMask->getRoot(readOp);
+    bool isMasked = static_cast<bool>(xferMask->maskingOp);
+    Operation *opToReplace = xferMask->getOpToReplace(readOp);
     // The replacement goes in front of the vector.mask op, not into its body.
-    rewriter.setInsertionPoint(rootOp);
+    rewriter.setInsertionPoint(opToReplace);
 
     auto readMemTy = cast<MemRefType>(readOp.getShapedType());
     VectorType loadedVecTy = readOp.getVectorType();
-    bool isOutOfBounds = readOp.hasOutOfBoundsDim() || isMasked;
+    bool needsBoundaryCheck = readOp.hasOutOfBoundsDim() || isMasked;
     // Check if the memref has address space 3 (shared local memory)
     bool isSharedMemory = xegpu::XeGPUDialect::isSharedMemory(readMemTy);
     // Handle the SLM case.
@@ -1102,7 +1106,7 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
       if (isMasked)
         return rewriter.notifyMatchFailure(
             readOp, "Masked access is not supported for SLM loads");
-      if (isOutOfBounds)
+      if (needsBoundaryCheck)
         return rewriter.notifyMatchFailure(
             readOp, "Out-of-bounds access is not supported for SLM loads");
 
@@ -1164,8 +1168,7 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
     bool canLowerToLoadNd =
         loadedVecTy.getRank() > 1 &&
         (readMap.isMinorIdentity() || isTransposeLoad) &&
-        is2DBlockLoadable(readOp, descShape,
-                          /*needsBoundaryCheck=*/isOutOfBounds,
+        is2DBlockLoadable(readOp, descShape, needsBoundaryCheck,
                           /*hasTranspose=*/needsTransposedBlockLoad);
 
     if (canLowerToLoadNd) {
@@ -1175,7 +1178,7 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
         loadedVecTy = VectorType::get(descShape, elementType);
       auto descType = xegpu::TensorDescType::get(
           descShape, elementType, /*array_length=*/1,
-          /*boundary_check=*/isOutOfBounds, xegpu::MemorySpace::Global);
+          /*boundary_check=*/needsBoundaryCheck, xegpu::MemorySpace::Global);
       auto [src, indices] = convertMemrefAndOffsetsToTargetRank(
           rewriter, loc, readOp.getBase(),
           getAsOpFoldResult(readOp.getIndices()), loadedVecTy.getRank());
@@ -1200,7 +1203,7 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
         loadedOp = vector::TransposeOp::create(rewriter, loc,
                                                loadedOp->getResult(0), perm);
       }
-      rewriter.replaceOp(rootOp, loadedOp);
+      rewriter.replaceOp(opToReplace, loadedOp);
       return success();
     }
 
@@ -1224,18 +1227,19 @@ struct TransferWriteLowering
                                 PatternRewriter &rewriter) const override {
     Location loc = writeOp.getLoc();
 
-    if (failed(transferPreconditions(rewriter, writeOp, /*allowMask=*/true)))
+    if (failed(
+            transferPreconditions(rewriter, writeOp, /*allowMaskingOp=*/true)))
       return failure();
 
     // A masked write is only lowered to an nd block store, whose boundary
-    // check takes the place of the mask (see getBoundaryMask).
-    FailureOr<TransferMask> xferMask = getBoundaryMask(rewriter, writeOp);
+    // check takes the place of the mask (see getDroppableMask).
+    FailureOr<TransferMask> xferMask = getDroppableMask(rewriter, writeOp);
     if (failed(xferMask))
       return failure();
-    bool isMasked = static_cast<bool>(xferMask->mask);
-    Operation *rootOp = xferMask->getRoot(writeOp);
+    bool isMasked = static_cast<bool>(xferMask->maskingOp);
+    Operation *opToReplace = xferMask->getOpToReplace(writeOp);
     // The replacement goes in front of the vector.mask op, not into its body.
-    rewriter.setInsertionPoint(rootOp);
+    rewriter.setInsertionPoint(opToReplace);
 
     // Perform common data transfer checks.
     VectorType vecTy = writeOp.getVectorType();
@@ -1322,7 +1326,7 @@ struct TransferWriteLowering
           /*l1_hint=*/hint,
           /*l2_hint=*/hint, /*l3_hint=*/hint,
           /*layout=*/nullptr);
-      rewriter.replaceOp(rootOp, storeOp);
+      rewriter.replaceOp(opToReplace, storeOp);
       return success();
     }
 

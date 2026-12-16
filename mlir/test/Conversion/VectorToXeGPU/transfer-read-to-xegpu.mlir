@@ -1093,33 +1093,6 @@ gpu.func @load_masked_tile(%source: memref<?x?xf32>,
 }
 
 // -----
-// The same with the mask as an operand of the transfer.
-gpu.module @xevm_module {
-gpu.func @load_masked_operand(%source: memref<64x?xf32>,
-    %i: index, %j: index) -> vector<8x16xf32> {
-  %c1 = arith.constant 1 : index
-  %c8 = arith.constant 8 : index
-  %cst = arith.constant 0.0 : f32
-  %dim = memref.dim %source, %c1 : memref<64x?xf32>
-  %rem = arith.subi %dim, %j : index
-  %mask = vector.create_mask %c8, %rem : vector<8x16xi1>
-  %0 = vector.transfer_read %source[%i, %j], %cst, %mask
-    {in_bounds = [true, true]} : memref<64x?xf32>, vector<8x16xf32>
-  gpu.return %0 : vector<8x16xf32>
-}
-
-// LOAD-ND-LABEL:  @load_masked_operand(
-// LOAD-ND-SAME:   %[[SRC:.+]]: memref<64x?xf32>, %[[I:.+]]: index, %[[J:.+]]: index
-// LOAD-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[SRC]]
-// LOAD-ND-SAME:     -> !xegpu.tensor_desc<8x16xf32>{{$}}
-// LOAD-ND:        %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[I]], %[[J]]]{{.*}}-> vector<8x16xf32>
-// LOAD-ND:        return %[[VEC]]
-
-// LOAD-GATHER-LABEL:  @load_masked_operand(
-// LOAD-GATHER:        vector.transfer_read {{.*}}, %{{.+}}, %{{.+}} {
-}
-
-// -----
 // The mask of a transposing read has the dimensions in memref order, not in
 // vector order: the 16 columns of the vector read the outer memref dimension,
 // the one that can run out of bounds, so its bound is the first size of the
