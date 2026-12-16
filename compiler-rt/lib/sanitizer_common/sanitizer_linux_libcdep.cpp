@@ -497,7 +497,7 @@ static int CollectStaticTlsBlocks(struct dl_phdr_info *info, size_t size,
   }
   for (unsigned i = 0; i != info->dlpi_phnum; ++i)
     if (info->dlpi_phdr[i].p_type == PT_TLS) {
-      static_cast<InternalMmapVector<TlsBlock> *>(data)->push_back(
+      static_cast<InternalMmapVector<TlsBlock>*>(data)->push_back(
           TlsBlock{begin, begin + info->dlpi_phdr[i].p_memsz,
                    Max<uptr>(info->dlpi_phdr[i].p_align, 1), tls_modid});
       break;
