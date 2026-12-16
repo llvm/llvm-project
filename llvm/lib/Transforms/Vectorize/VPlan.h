@@ -2088,9 +2088,10 @@ public:
   Type *getAccessType(ElementCount VF) const;
 
   /// Helper function for computing the cost of vector memory intrinsic.
-  static InstructionCost computeMemIntrinsicCost(Intrinsic::ID IID, Type *Ty,
-                                                 bool IsMasked, Align Alignment,
-                                                 VPCostContext &Ctx);
+  static InstructionCost
+  computeMemIntrinsicCost(Intrinsic::ID IID, Type *Ty, bool IsMasked,
+                          Align Alignment, VPCostContext &Ctx,
+                          const Value *StrideVal = nullptr);
 
   /// Return the cost of this vector memory intrinsic.
   InstructionCost computeCost(ElementCount VF,
