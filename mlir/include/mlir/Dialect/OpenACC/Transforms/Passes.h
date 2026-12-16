@@ -72,19 +72,20 @@ void populateACCHostFallbackPatterns(RewritePatternSet &patterns,
                                      bool enableLoopConversion = true);
 
 //===----------------------------------------------------------------------===//
-// ACCParallelDimAssignment helpers
+// Parallel Dimension Assignment helpers
 //===----------------------------------------------------------------------===//
 
 /// Assigns parallel dimensions (`acc.par_dims`) and launch widths
 /// (`acc.par_width`) for a single `acc.compute_region`. Returns failure if the
 /// parallel plan fails verification.
-LogicalResult assignParallelDims(
-    ComputeRegionOp region, RewriterBase &rewriter,
-    const ParallelPlanOptions &parallelOptions,
-    const LaunchPlanOptions &launchOptions, OpenACCSupport &accSupport,
-    llvm::ArrayRef<GPUParallelDimAttr> withheldDims = {},
-    HostValueHoistFn hoistHostValues = {}, LaunchSeedFn seedWidths = {},
-    bool verifyNesting = true);
+LogicalResult
+assignParallelDims(ComputeRegionOp region, RewriterBase &rewriter,
+                   const ParallelPlanOptions &parallelOptions,
+                   const LaunchPlanOptions &launchOptions,
+                   OpenACCSupport &accSupport,
+                   llvm::ArrayRef<GPUParallelDimAttr> withheldDims = {},
+                   HostValueHoistFn hoistHostValues = {},
+                   LaunchSeedFn seedWidths = {}, bool verifyNesting = true);
 } // namespace acc
 } // namespace mlir
 
