@@ -35,6 +35,8 @@
 #include <__algorithm/set_intersection.h>
 #include <__algorithm/set_symmetric_difference.h>
 #include <__algorithm/set_union.h>
+#include <__algorithm/shift_left.h>
+#include <__algorithm/shift_right.h>
 #include <__algorithm/stable_partition.h>
 #include <__algorithm/stable_sort.h>
 #include <__algorithm/swap_ranges.h>
@@ -623,6 +625,28 @@ struct __unique_copy<__serial_backend_tag, _ExecutionPolicy> {
     return std::unique_copy(std::move(__first), std::move(__last), std::move(__result), std::move(__predicate));
   }
 };
+
+#  if _LIBCPP_STD_VER >= 20
+
+template <class _ExecutionPolicy>
+struct __shift_left<__serial_backend_tag, _ExecutionPolicy> {
+  template <class _Policy, class _ForwardIterator, class _Distance>
+  optional<_ForwardIterator>
+  operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, _Distance __n) const noexcept {
+    return std::shift_left(std::move(__first), std::move(__last), __n);
+  }
+};
+
+template <class _ExecutionPolicy>
+struct __shift_right<__serial_backend_tag, _ExecutionPolicy> {
+  template <class _Policy, class _ForwardIterator, class _Distance>
+  optional<_ForwardIterator>
+  operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, _Distance __n) const noexcept {
+    return std::shift_right(std::move(__first), std::move(__last), __n);
+  }
+};
+
+#  endif // _LIBCPP_STD_VER >= 20
 
 } // namespace __pstl
 _LIBCPP_END_NAMESPACE_STD

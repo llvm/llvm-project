@@ -104,6 +104,8 @@ The following table shows which algorithms can run in parallel if the
 | std::set_intersection | ❌ |
 | std::set_symmetric_difference | ❌ |
 | std::set_union | ❌ |
+| std::shift_left | ❌ |
+| std::shift_right | ❌ |
 | std::sort | ✅ |
 | std::stable_partition | ❌ |
 | std::stable_sort | ✅ |

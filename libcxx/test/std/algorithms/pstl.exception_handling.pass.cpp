@@ -545,6 +545,11 @@ int main(int, char**) {
         });
       }
 
+#if TEST_STD_VER >= 20
+      assert_non_throwing([=, &policy] { (void)std::shift_left(policy, std::move(first1), std::move(last1), n); });
+      assert_non_throwing([=, &policy] { (void)std::shift_right(policy, std::move(first1), std::move(last1), n); });
+#endif
+
       {
         auto compare = maybe_throw(tokens[5], [](int x, int y) -> bool { return x == y; });
 

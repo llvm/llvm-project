@@ -47,6 +47,7 @@ C++20
 ^^^^^
 
 - P0528R3: The Curious Case of Padding Bits, Featuring Atomic Compare-and-Exchange (`Github <https://llvm.org/PR76180>`__)
+- P0769R2: Add shift to ``<algorithm>`` (execution policy overloads guarded by ``-fexperimental-library``, `Github <https://llvm.org/PR104095>`__)
 
 C++23
 ^^^^^
