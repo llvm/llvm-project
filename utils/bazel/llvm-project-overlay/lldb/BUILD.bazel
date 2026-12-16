@@ -1042,6 +1042,20 @@ apple_genrule(
     ],
 )
 
+# The launcher behind `process launch --tty` on macOS.
+cc_binary(
+    name = "darwin-debug",
+    srcs = ["tools/darwin-debug/darwin-debug.cpp"],
+    # Like CMake, add an ExecExtraSuspend segment. debugserver looks for it to
+    # know that this process execs a target that starts suspended, so it must
+    # resume twice.
+    linkopts = ["-Wl,-sectcreate,ExecExtraSuspend,ExecExtraSuspend,/dev/null"],
+    target_compatible_with = select({
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
 cc_binary(
     name = "lldb-argdumper",
     srcs = glob(["tools/argdumper/*.cpp"]),
