@@ -116,8 +116,9 @@ public:
   uint32_t type;
   uint32_t link;
   uint32_t info;
-  uint32_t addralign;
   uint32_t entsize;
+  // log2 of sh_addralign.
+  uint8_t p2align;
 
   Kind sectionKind;
   // 0 (dead) or 1 (live).
@@ -167,6 +168,9 @@ public:
   // has already mapped .eh_frame offsets to the merged output section, so they
   // must not be translated a second time.
   uint64_t getRelocVA(uint64_t offset) const;
+
+  uint32_t addralign() const { return uint32_t(1) << p2align; }
+  void setAddralign(uint32_t v) { p2align = llvm::Log2_32(v); }
 
   bool isLive() const { return partition != 0; }
   void markLive() { partition = 1; }

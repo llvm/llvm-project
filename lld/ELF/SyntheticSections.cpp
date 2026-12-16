@@ -810,7 +810,7 @@ void MipsGotSection::build() {
       for (SectionCommand *cmd : os->commands) {
         if (auto *isd = dyn_cast<InputSectionDescription>(cmd))
           for (InputSection *isec : isd->sections) {
-            uint64_t off = alignToPowerOf2(secSize, isec->addralign);
+            uint64_t off = alignToPowerOf2(secSize, isec->addralign());
             secSize = off + isec->getSize();
           }
       }
@@ -2166,7 +2166,7 @@ template <class ELFT> void SymbolTableSection::writeToImpl(uint8_t *buf) {
       // When -r is specified, a COMMON symbol is not allocated. Its st_shndx
       // holds SHN_COMMON and st_value holds the alignment.
       eSym->st_shndx = SHN_COMMON;
-      eSym->st_value = commonSec->addralign;
+      eSym->st_value = commonSec->addralign();
       eSym->st_size = cast<Defined>(sym)->size;
     } else {
       const uint32_t shndx = getSymSectionIndex(sym);
@@ -2452,7 +2452,7 @@ PltSection::PltSection(Ctx &ctx)
   // On PowerPC, this section contains lazy symbol resolvers.
   if (ctx.arg.emachine == EM_PPC64) {
     name = ".glink";
-    addralign = 4;
+    setAddralign(4);
   }
 
   // On x86 when IBT is enabled, this section contains the second PLT (lazy
@@ -2516,7 +2516,7 @@ IpltSection::IpltSection(Ctx &ctx)
 
   if (ctx.arg.emachine == EM_PPC || ctx.arg.emachine == EM_PPC64) {
     name = ".glink";
-    addralign = 4;
+    setAddralign(4);
   }
 }
 
@@ -2549,7 +2549,7 @@ void IpltSection::addSymbols() {
 
 PPC32GlinkSection::PPC32GlinkSection(Ctx &ctx) : PltSection(ctx) {
   name = ".glink";
-  addralign = 4;
+  setAddralign(4);
 }
 
 void PPC32GlinkSection::writeTo(uint8_t *buf) {
@@ -3740,8 +3740,8 @@ template <class ELFT> bool VersionNeedSection<ELFT>::isNeeded() const {
 void MergeSyntheticSection::addSection(MergeInputSection *ms) {
   ms->mergedSec = this;
   sections.push_back(ms);
-  assert(addralign == ms->addralign || !(ms->flags & SHF_STRINGS));
-  addralign = std::max(addralign, ms->addralign);
+  assert(p2align == ms->p2align || !(ms->flags & SHF_STRINGS));
+  p2align = std::max(p2align, ms->p2align);
 }
 
 MergeTailSection::MergeTailSection(Ctx &ctx, StringRef name, uint32_t type,
@@ -3794,7 +3794,7 @@ struct MergeRefs {
 void MergeNoTailSection::finalizeContents() {
   // Initializes string table builders.
   for (size_t i = 0; i < numShards; ++i)
-    shards.emplace_back(StringTableBuilder::RAW, llvm::Align(addralign));
+    shards.emplace_back(StringTableBuilder::RAW, llvm::Align(addralign()));
 
   // Process the sections in waves of about waveSize pieces to bound the memory
   // used by MergeRefs (24 bytes per piece, ~100 MiB per wave). Cut each wave
@@ -3884,7 +3884,7 @@ void MergeNoTailSection::finalizeContents() {
   for (size_t i = 0; i < numShards; ++i) {
     shards[i].finalizeInOrder();
     if (shards[i].getSize() > 0)
-      off = alignToPowerOf2(off, addralign);
+      off = alignToPowerOf2(off, addralign());
     shardOffsets[i] = off;
     off += shards[i].getSize();
   }
@@ -3942,7 +3942,7 @@ void elf::combineEhSections(Ctx &ctx) {
   llvm::TimeTraceScope timeScope("Combine EH sections");
   for (EhInputSection *sec : ctx.ehInputSections) {
     EhFrameSection &eh = *ctx.in.ehFrame;
-    eh.addralign = std::max(eh.addralign, sec->addralign);
+    eh.p2align = std::max(eh.p2align, sec->p2align);
     eh.sections.push_back(sec);
     llvm::append_range(eh.dependentSections, sec->dependentSections);
   }
@@ -4244,8 +4244,8 @@ bool ThunkSection::assignOffsets() {
   uint64_t off = 0;
   bool changed = false;
   for (Thunk *t : thunks) {
-    if (t->alignment > addralign) {
-      addralign = t->alignment;
+    if (t->alignment > addralign()) {
+      setAddralign(t->alignment);
       changed = true;
     }
     off = alignToPowerOf2(off, t->alignment);
