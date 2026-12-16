@@ -110,7 +110,7 @@ class ROCDL_NamedType<string name> {
 }
 
 class ROCDL_ConcreteVector<Type elem, int length> :
-  FixedVectorOfLengthAndType<[length], [elem]>,
+  FixedVectorOfRankAndLengthAndType<[1], [length], [elem]>,
   BuildableType<
     "::mlir::VectorType::get({" # length # "} ,"
       # elem.builderCall # ")">,
@@ -377,9 +377,8 @@ def ROCDLBarrier : LLVM_PointerInAddressSpace<15>;
 // backend selects across subtargets.
 def ROCDL_BufferAtomicIntType : AnyTypeOf<[I32, I64]>;
 def ROCDL_BufferAtomicSwapType : AnyTypeOf<[I32, I64, F32]>;
-def ROCDL_BufferAtomicFaddType : AnyTypeOf<[F32, F64,
-  FixedVectorOfRankAndLengthAndType<[1], [2], [F16]>,
-  FixedVectorOfRankAndLengthAndType<[1], [2], [BF16]>]>;
+def ROCDL_BufferAtomicFaddType : AnyTypeOf<[F32, F64, ROCDL_V2F16Type,
+                                            ROCDL_V2BF16Type]>;
 def ROCDL_BufferAtomicFMinMaxType : AnyTypeOf<[F32, F64]>;
 
 // Immediates of the s_getreg/s_setreg (16-bit) and s_sendmsg_rtn (8-bit)
@@ -970,8 +969,8 @@ def ROCDL_SMemrealtimeOp : ROCDL_ConcreteNonMemIntrOp<"s.memrealtime", [], 1> {
   let description = [{
     Read the 64-bit real-time counter using `s_memrealtime`. The counter runs
     at a constant frequency, independent of the shader clock. `s_memrealtime`
-    is only available up to gfx10; later targets read the counter with
-    `rocdl.s.sendmsg.rtn` and the `MSG_RTN_GET_REALTIME` message.
+    is only available on gfx8 through gfx10; gfx11 and later read the counter
+    with `rocdl.s.sendmsg.rtn` and the `MSG_RTN_GET_REALTIME` message.
 
     Example:
     ```mlir
@@ -1203,9 +1202,16 @@ def ROCDL_smfmac_f32_32x32x64_fp8_fp8 : ROCDL_Smfmac_IntrOp<"smfmac.f32.32x32x64
 //===---------------------------------------------------------------------===//
 // WMMA intrinsics
 
+// Most (S)WMMA intrinsics declare `b` with the type of `a`, `c` with the type
+// of the result, or both, instead of overloading them. Mismatched types would
+// produce an ill-typed intrinsic call.
+defvar ROCDL_WMMA_ABMatch = [AllTypesMatch<["a", "b"]>];
+defvar ROCDL_WMMA_CDMatch = [AllTypesMatch<["c", "res"]>];
+defvar ROCDL_WMMA_ABCDMatch = !listconcat(ROCDL_WMMA_ABMatch, ROCDL_WMMA_CDMatch);
+
 let partition = ROCDL_WmmaPartition in {
 class ROCDL_WMMA_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<mnemonic,
-    [0], [0], [], 1, 0, 0, 0, [], []>,
+    [0], [0], ROCDL_WMMA_ABCDMatch, 1, 0, 0, 0, [], []>,
   Arguments<(ins
              LLVM_ScalarOrVectorOf<AB>:$a,
              LLVM_ScalarOrVectorOf<AB>:$b,
@@ -1226,9 +1232,8 @@ class ROCDL_WMMA_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<mnemon
   }];
 }
 
-class ROCDL_WMMA_Opsel_IntrOp<string mnemonic, Type AB, Type CD,
-                              list<Trait> traits = []> : ROCDL_IntrOp<mnemonic,
-    [0], [1], traits, 1, 0, 0, 0, [3], ["opsel"]>,
+class ROCDL_WMMA_Opsel_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<mnemonic,
+    [0], [1], ROCDL_WMMA_ABCDMatch, 1, 0, 0, 0, [3], ["opsel"]>,
   Arguments<(ins
              LLVM_ScalarOrVectorOf<AB>:$a,
              LLVM_ScalarOrVectorOf<AB>:$b,
@@ -1250,12 +1255,10 @@ class ROCDL_WMMA_Opsel_IntrOp<string mnemonic, Type AB, Type CD,
   }];
 }
 
-// The tied variants (gfx11 only) of the opsel WMMAs. As in the LLVM intrinsic,
-// `b` has the type of `a` and the result has the type of `c`. `exampleType` is
-// the element type used in the documentation example.
+// The tied variants (gfx11 only) of the opsel WMMAs. `exampleType` is the
+// element type used in the documentation example.
 class ROCDL_WMMA_Opsel_Tied_IntrOp<string mnemonic, Type ABCD, string exampleType> :
-    ROCDL_WMMA_Opsel_IntrOp<mnemonic, ABCD, ABCD,
-                            [AllTypesMatch<["a", "b"]>, AllTypesMatch<["c", "res"]>]> {
+    ROCDL_WMMA_Opsel_IntrOp<mnemonic, ABCD, ABCD> {
   defvar vecType = "vector<16x" # exampleType # ">";
   let description = [{
     Wave Matrix Multiply-Accumulate (WMMA) with output operand selection, with
@@ -1272,7 +1275,7 @@ class ROCDL_WMMA_Opsel_Tied_IntrOp<string mnemonic, Type ABCD, string exampleTyp
 }
 
 class ROCDL_WMMA_IU_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<mnemonic,
-    [0], [1], [], 1, 0, 0, 0, [0, 2, 5], ["signA", "signB", "clamp"]>,
+    [0], [1], ROCDL_WMMA_ABCDMatch, 1, 0, 0, 0, [0, 2, 5], ["signA", "signB", "clamp"]>,
   Arguments<(ins
              DefaultValuedAttr<I1Attr, "0">:$signA,
              LLVM_ScalarOrVectorOf<AB>:$a,
@@ -1299,7 +1302,7 @@ class ROCDL_WMMA_IU_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<mne
 }
 
 class ROCDL_WMMA_ModsAll_Reuse_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<mnemonic,
-    [0], [1], [], 1, 0, 0, 0, [0, 2, 4, 6, 7], ["signA", "signB","modC","reuseA","reuseB"]>,
+    [0], [1], ROCDL_WMMA_ABCDMatch, 1, 0, 0, 0, [0, 2, 4, 6, 7], ["signA", "signB","modC","reuseA","reuseB"]>,
   Arguments<(ins
              DefaultValuedAttr<I1Attr, "0">:$signA,
              LLVM_ScalarOrVectorOf<AB>:$a,
@@ -1328,7 +1331,7 @@ class ROCDL_WMMA_ModsAll_Reuse_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL
 }
 
 class ROCDL_WMMA_ModsC_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<mnemonic,
-    [0], [0], [], 1, 0, 0, 0, [2, 4, 5], ["modC","reuseA","reuseB"]>,
+    [0], [0], ROCDL_WMMA_ABCDMatch, 1, 0, 0, 0, [2, 4, 5], ["modC","reuseA","reuseB"]>,
   Arguments<(ins
              LLVM_ScalarOrVectorOf<AB>:$a,
              LLVM_ScalarOrVectorOf<AB>:$b,
@@ -1355,7 +1358,7 @@ class ROCDL_WMMA_ModsC_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<
 }
 
 class ROCDL_WMMA_ModsC_Diff_IntrOp<string mnemonic, Type AB, Type C, Type D> : ROCDL_IntrOp<mnemonic,
-    [0], [0, 3], [], 1, 0, 0, 0, [2, 4, 5], ["modC","reuseA","reuseB"]>,
+    [0], [0, 3], ROCDL_WMMA_ABMatch, 1, 0, 0, 0, [2, 4, 5], ["modC","reuseA","reuseB"]>,
   Arguments<(ins
              LLVM_ScalarOrVectorOf<AB>:$a,
              LLVM_ScalarOrVectorOf<AB>:$b,
@@ -1382,7 +1385,7 @@ class ROCDL_WMMA_ModsC_Diff_IntrOp<string mnemonic, Type AB, Type C, Type D> : R
 }
 
 class ROCDL_WMMA_ModsABClamp_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<mnemonic,
-    [0], [1], [], 1, 0, 0, 0, [0, 2, 5, 6, 7], ["signA", "signB", "reuseA","reuseB", "clamp"]>,
+    [0], [1], ROCDL_WMMA_ABCDMatch, 1, 0, 0, 0, [0, 2, 5, 6, 7], ["signA", "signB", "reuseA","reuseB", "clamp"]>,
   Arguments<(ins
              DefaultValuedAttr<I1Attr, "0">:$signA,
              LLVM_ScalarOrVectorOf<AB>:$a,
@@ -1413,7 +1416,7 @@ class ROCDL_WMMA_ModsABClamp_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_I
 // Overloaded operands: [1, 3] refers to LLVM intrinsic parameter positions where
 // A is at position 1 and B is at position 3 (after format parameters).
 class ROCDL_WMMA_Scale_IntrOp<string mnemonic, Type AB, Type CD, Type ScaleExpTy> : ROCDL_IntrOp<mnemonic,
-    [0], [1, 3], [], 1, 0, 0, 0, [0, 2, 4, 6, 7, 9, 10, 12, 13],
+    [0], [1, 3], ROCDL_WMMA_CDMatch, 1, 0, 0, 0, [0, 2, 4, 6, 7, 9, 10, 12, 13],
     ["fmtA", "fmtB", "modC", "scaleAType", "fmtScaleA",
      "scaleBType", "fmtScaleB", "reuseA", "reuseB"]>,
   Arguments<(ins
@@ -1464,7 +1467,7 @@ class ROCDL_WMMA_Scale_IntrOp<string mnemonic, Type AB, Type CD, Type ScaleExpTy
 }
 
 class ROCDL_WMMA_Scale_F4_IntrOp<string mnemonic, Type AB, Type CD, Type ScaleExpTy> : ROCDL_IntrOp<mnemonic,
-    [0], [0, 1], [], 1, 0, 0, 0, [2, 4, 5, 7, 8, 10, 11],
+    [0], [0, 1], ROCDL_WMMA_CDMatch, 1, 0, 0, 0, [2, 4, 5, 7, 8, 10, 11],
     ["modC", "scaleAType", "fmtScaleA",
      "scaleBType", "fmtScaleB", "reuseA", "reuseB"]>,
   Arguments<(ins
@@ -1682,7 +1685,7 @@ def ROCDL_dot4_f32_bf8_bf8 : ROCDL_Dot_NoClamp_IntrOp<"dot4.f32.bf8.bf8",
 
 let partition = ROCDL_WmmaPartition in {
 class ROCDL_SWMMAC_V0_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<mnemonic,
-    [0], [0, 1, 3], [], 1, 0, 0, 0, [], []>,
+    [0], [0, 1, 3], ROCDL_WMMA_CDMatch, 1, 0, 0, 0, [], []>,
   Arguments<(ins
              LLVM_VectorOf<AB>:$a,
              LLVM_VectorOf<AB>:$b,
@@ -1695,7 +1698,7 @@ class ROCDL_SWMMAC_V0_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<m
 }
 
 class ROCDL_SWMMAC_V1_IntrOp<string mnemonic, Type A, Type B, Type CD> : ROCDL_IntrOp<mnemonic,
-    [0], [0, 1, 3], [], 1, 0, 0, 0, [], []>,
+    [0], [0, 1, 3], ROCDL_WMMA_CDMatch, 1, 0, 0, 0, [], []>,
   Arguments<(ins
              LLVM_ScalarOrVectorOf<A>:$a,
              LLVM_ScalarOrVectorOf<B>:$b,
@@ -1708,7 +1711,7 @@ class ROCDL_SWMMAC_V1_IntrOp<string mnemonic, Type A, Type B, Type CD> : ROCDL_I
 }
 
 class ROCDL_SWMMAC_V1_Reuse_IntrOp<string mnemonic, Type A, Type B, Type CD> : ROCDL_IntrOp<mnemonic,
-    [0], [0, 1, 3], [], 1, 0, 0, 0, [4, 5], ["reuseA", "reuseB"]>,
+    [0], [0, 1, 3], ROCDL_WMMA_CDMatch, 1, 0, 0, 0, [4, 5], ["reuseA", "reuseB"]>,
   Arguments<(ins
              LLVM_ScalarOrVectorOf<A>:$a,
              LLVM_ScalarOrVectorOf<B>:$b,
@@ -1724,7 +1727,7 @@ class ROCDL_SWMMAC_V1_Reuse_IntrOp<string mnemonic, Type A, Type B, Type CD> : R
 }
 
 class ROCDL_SWMMAC_IU_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<mnemonic,
-    [0], [1, 3, 5], [], 1, 0, 0, 0, [0, 2, 6], ["signA", "signB", "clamp"]>,
+    [0], [1, 3, 5], ROCDL_WMMA_CDMatch, 1, 0, 0, 0, [0, 2, 6], ["signA", "signB", "clamp"]>,
   Arguments<(ins
              DefaultValuedAttr<I1Attr, "0">:$signA,
              LLVM_ScalarOrVectorOf<AB>:$a,
@@ -1740,7 +1743,7 @@ class ROCDL_SWMMAC_IU_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<m
 }
 
 class ROCDL_SWMMAC_ModsAB_IntrOp<string mnemonic, Type AB, Type C, Type D> : ROCDL_IntrOp<mnemonic,
-    [0], [1, 3, 5], [], 1, 0, 0, 0, [0, 2, 6, 7], ["signA", "signB", "reuseA", "reuseB"]>,
+    [0], [1, 3, 5], ROCDL_WMMA_CDMatch, 1, 0, 0, 0, [0, 2, 6, 7], ["signA", "signB", "reuseA", "reuseB"]>,
   Arguments<(ins
              DefaultValuedAttr<I1Attr, "0">:$signA,
              LLVM_ScalarOrVectorOf<AB>:$a,
@@ -1757,7 +1760,7 @@ class ROCDL_SWMMAC_ModsAB_IntrOp<string mnemonic, Type AB, Type C, Type D> : ROC
 }
 
 class ROCDL_SWMMAC_ModsABClamp_IntrOp<string mnemonic, Type AB, Type C, Type D> : ROCDL_IntrOp<mnemonic,
-    [0], [1, 3, 5], [], 1, 0, 0, 0, [0, 2, 6, 7, 8], ["signA", "signB", "reuseA", "reuseB", "clamp"]>,
+    [0], [1, 3, 5], ROCDL_WMMA_CDMatch, 1, 0, 0, 0, [0, 2, 6, 7, 8], ["signA", "signB", "reuseA", "reuseB", "clamp"]>,
   Arguments<(ins
              DefaultValuedAttr<I1Attr, "0">:$signA,
              LLVM_ScalarOrVectorOf<AB>:$a,
@@ -2580,10 +2583,9 @@ foreach bitsVal = [32, 64, 128] in {
     let arguments = !con(args, baseArgs);
     // The backend only selects i32 and vectors of i32.
     defvar numI32 = !div(bitsVal, 32);
-    let results = (outs !if(!eq(numI32, 1), I32,
-                            FixedVectorOfRankAndLengthAndType<[1], [numI32], [I32]>):$res);
-    defvar exampleType = !if(!eq(numI32, 1), "i32",
-                             "vector<" # !cast<string>(numI32) # "xi32>");
+    defvar vecType = ROCDL_ConcreteVector<I32, numI32>;
+    let results = (outs !if(!eq(numI32, 1), I32, vecType):$res);
+    defvar exampleType = !if(!eq(numI32, 1), "i32", vecType.typeName);
     let assemblyFormat = [{
       $globalPtr `,` custom<CachePolicy>($cpol) `,` $mask
       prop-dict attr-dict `:` qualified(type($globalPtr)) `->` type($res)

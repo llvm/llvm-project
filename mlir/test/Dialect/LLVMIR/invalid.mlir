@@ -2827,6 +2827,126 @@ llvm.func @rocdl_wmma_tied_c_res_mismatch(%a : vector<16xi16>, %c : vector<8xi16
 }
 
 // -----
+
+llvm.func @rocdl_wmma_c_res_mismatch(%a : vector<16xf16>, %c : vector<8xf32>) {
+  // expected-error@+1 {{'rocdl.wmma.f32.16x16x16.f16' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.wmma.f32.16x16x16.f16 %a, %a, %c : (vector<16xf16>, vector<16xf16>, vector<8xf32>) -> vector<4xf32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_opsel_ab_mismatch(%a : vector<16xf16>, %b : vector<8xf16>) {
+  // expected-error@+1 {{'rocdl.wmma.f16.16x16x16.f16' op failed to verify that all of {a, b} have same type}}
+  %0 = rocdl.wmma.f16.16x16x16.f16 %a, %b, %a : (vector<16xf16>, vector<8xf16>, vector<16xf16>) -> vector<16xf16>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_iu_ab_mismatch(%a : vector<4xi32>, %b : vector<2xi32>, %c : vector<8xi32>) {
+  // expected-error@+1 {{'rocdl.wmma.i32.16x16x16.iu8' op failed to verify that all of {a, b} have same type}}
+  %0 = rocdl.wmma.i32.16x16x16.iu8 %a, %b, %c : (vector<4xi32>, vector<2xi32>, vector<8xi32>) -> vector<8xi32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_modsc_ab_mismatch(%a : vector<16xf16>, %b : vector<8xf16>, %c : vector<8xf32>) {
+  // expected-error@+1 {{'rocdl.wmma.f32.16x16x32.f16' op failed to verify that all of {a, b} have same type}}
+  %0 = rocdl.wmma.f32.16x16x32.f16 %a, %b, %c, modC = none : (vector<16xf16>, vector<8xf16>, vector<8xf32>) -> vector<8xf32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_modsc_diff_ab_mismatch(%a : vector<16xbf16>, %b : vector<8xbf16>, %c : vector<8xf32>) {
+  // expected-error@+1 {{'rocdl.wmma.bf16f32.16x16x32.bf16' op failed to verify that all of {a, b} have same type}}
+  %0 = rocdl.wmma.bf16f32.16x16x32.bf16 %a, %b, %c, modC = none : (vector<16xbf16>, vector<8xbf16>, vector<8xf32>) -> vector<8xbf16>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_modsabclamp_c_res_mismatch(%a : vector<8xi32>, %c : vector<8xi32>) {
+  // expected-error@+1 {{'rocdl.wmma.i32.16x16x64.iu8' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.wmma.i32.16x16x64.iu8 %a, %a, %c : (vector<8xi32>, vector<8xi32>, vector<8xi32>) -> vector<4xi32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_scale_c_res_mismatch(%a : vector<16xi32>, %c : vector<4xf32>, %s : i32) {
+  // expected-error@+1 {{'rocdl.wmma.scale.f32.16x16x128.f8f6f4' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.wmma.scale.f32.16x16x128.f8f6f4 %a, %a, %c, %s, %s, fmtA = fp8_e4m3, fmtB = fp8_e4m3, modC = none, scaleAType = row0, fmtScaleA = e8, scaleBType = row0, fmtScaleB = e8 : (vector<16xi32>, vector<16xi32>, vector<4xf32>, i32, i32) -> vector<8xf32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_scale_f4_c_res_mismatch(%a : vector<16xi32>, %b : vector<8xi32>, %c : vector<8xf32>, %s : i32) {
+  // expected-error@+1 {{'rocdl.wmma.scale.f32.32x16x128.f4' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.wmma.scale.f32.32x16x128.f4 %a, %b, %c, %s, %s, modC = none, scaleAType = row0, fmtScaleA = e8, scaleBType = row0, fmtScaleB = e8 : (vector<16xi32>, vector<8xi32>, vector<8xf32>, i32, i32) -> vector<16xf32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_swmmac_c_res_mismatch(%a : vector<8xf16>, %b : vector<16xf16>, %c : vector<8xf32>, %index : i32) {
+  // expected-error@+1 {{'rocdl.swmmac.f32.16x16x32.f16' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.swmmac.f32.16x16x32.f16 %a, %b, %c, %index : (vector<8xf16>, vector<16xf16>, vector<8xf32>, i32) -> vector<4xf32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_swmmac_v1_c_res_mismatch(%a : vector<2xi32>, %b : vector<4xi32>, %c : vector<8xf32>, %index : i32) {
+  // expected-error@+1 {{'rocdl.swmmac.f32.16x16x32.fp8.fp8' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.swmmac.f32.16x16x32.fp8.fp8 %a, %b, %c, %index : (vector<2xi32>, vector<4xi32>, vector<8xf32>, i32) -> vector<4xf32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_swmmac_v1_reuse_c_res_mismatch(%a : vector<8xi32>, %b : vector<16xi32>, %c : vector<8xf32>, %index : i32) {
+  // expected-error@+1 {{'rocdl.swmmac.f32.16x16x128.fp8.fp8' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.swmmac.f32.16x16x128.fp8.fp8 %a, %b, %c, %index : (vector<8xi32>, vector<16xi32>, vector<8xf32>, i32) -> vector<4xf32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_swmmac_iu_c_res_mismatch(%a : vector<2xi32>, %b : vector<4xi32>, %c : vector<8xi32>, %index : i32) {
+  // expected-error@+1 {{'rocdl.swmmac.i32.16x16x32.iu8' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.swmmac.i32.16x16x32.iu8 %a, %b, %c, %index : (vector<2xi32>, vector<4xi32>, vector<8xi32>, i32) -> vector<4xi32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_swmmac_modsab_c_res_mismatch(%a : vector<16xf16>, %b : vector<32xf16>, %c : vector<8xf32>, %index : i32) {
+  // expected-error@+1 {{'rocdl.swmmac.f32.16x16x64.f16' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.swmmac.f32.16x16x64.f16 %a, %b, %c, %index : (vector<16xf16>, vector<32xf16>, vector<8xf32>, i32) -> vector<4xf32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_swmmac_modsabclamp_c_res_mismatch(%a : vector<8xi32>, %b : vector<16xi32>, %c : vector<8xi32>, %index : i32) {
+  // expected-error@+1 {{'rocdl.swmmac.i32.16x16x128.iu8' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.swmmac.i32.16x16x128.iu8 %a, %b, %c, %index : (vector<8xi32>, vector<16xi32>, vector<8xi32>, i32) -> vector<4xi32>
+  llvm.return
+}
+
+// -----
+
+func.func @rocdl_mfma_multidim_vector(%a : vector<2x2xf16>, %c : vector<4xf32>) {
+  // expected-error@+1 {{'rocdl.mfma.f32.16x16x16f16' op operand #0 must be fixed-length vector of 16-bit float values of length 4 of ranks 1, but got 'vector<2x2xf16>'}}
+  %0 = rocdl.mfma.f32.16x16x16f16 %a, %a, %c, 0, 0, none : (vector<2x2xf16>, vector<2x2xf16>, vector<4xf32>) -> vector<4xf32>
+  return
+}
+
+// -----
 #tbaa_root = #llvm.tbaa_root<id = "Simple C++ TBAA">
 #tbaa_type_desc = #llvm.tbaa_type_desc<id = "omnipotent char", members = {<#tbaa_root, 0>}>
 #tbaa_type_desc1 = #llvm.tbaa_type_desc<id = "int", members = {<#tbaa_type_desc, 0>}>
