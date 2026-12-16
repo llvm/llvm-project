@@ -997,8 +997,8 @@ define ptr @escaped_malloc_returned_internal(i64 %n) {
   ret ptr %r
 }
 
-; The call returns an allocation that did not escape, so noalias would be
-; correct, but it is not inferred through the returned argument.
+; The call returns %p, which is still accessible to the caller, so it must not
+; be noalias even though the allocation did not escape.
 define ptr @malloc_returned(i64 %n) {
 ; CHECK-LABEL: define {{[^@]+}}@malloc_returned
 ; CHECK-SAME: (i64 [[N:%.*]]) {
