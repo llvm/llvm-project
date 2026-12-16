@@ -68,6 +68,14 @@ public:
   /// `}`, `,`) do not make a pattern non-literal.
   LLVM_ABI std::optional<std::string> asLiteral() const;
 
+  /// \returns \p true if \p Pat contains no metacharacters at all, so that a
+  /// pattern created from it matches exactly the string \p Pat. Unlike
+  /// `asLiteral`, escapes are treated as metacharacters, which makes this a
+  /// cheap test that needs no `GlobPattern` object. In slash-agnostic mode
+  /// slashes count as metacharacters.
+  LLVM_ABI static bool isPlainLiteral(StringRef Pat,
+                                      bool SlashAgnostic = false);
+
   // Returns true for glob pattern "*". Can be used to avoid expensive
   // preparation/acquisition of the input for match().
   bool isTrivialMatchAll() const {

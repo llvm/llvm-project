@@ -489,6 +489,13 @@ private:
     const unsigned char *getItem() const {
       return Ptr + (NumItemsInBucketLeft ? 0 : 2) + sizeof(hash_value_type);
     }
+
+    /// Get the hash of the current item's key, as stored in the table.
+    hash_value_type getHash() const {
+      using namespace llvm::support;
+      return endian::read<hash_value_type, llvm::endianness::little>(
+          getItem() - sizeof(hash_value_type));
+    }
   };
 
 public:

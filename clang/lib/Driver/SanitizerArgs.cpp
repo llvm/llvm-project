@@ -212,13 +212,16 @@ static void validateSpecialCaseListFormat(const Driver &D,
                                           std::vector<std::string> &SCLFiles,
                                           unsigned MalformedSCLErrorDiagID,
                                           bool DiagnoseErrors) {
-  if (SCLFiles.empty())
+  // Parsing the lists here serves only to report malformed files, so skip it
+  // when diagnostics are suppressed; SanitizerArgs is rebuilt for every job
+  // and only the first construction diagnoses.
+  if (SCLFiles.empty() || !DiagnoseErrors)
     return;
 
   std::string BLError;
   std::unique_ptr<llvm::SpecialCaseList> SCL(
       llvm::SpecialCaseList::create(SCLFiles, D.getVFS(), BLError));
-  if (!SCL && DiagnoseErrors)
+  if (!SCL)
     D.Diag(MalformedSCLErrorDiagID) << BLError;
 }
 

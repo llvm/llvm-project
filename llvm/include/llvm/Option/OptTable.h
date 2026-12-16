@@ -223,6 +223,9 @@ private:
     return OptionInfos[id - 1];
   }
 
+  /// Option::matches walks alias and group chains directly over the table.
+  friend class Option;
+
   StringTable::Offset getHelpTextOffset(const Info &I,
                                         Visibility VisibilityMask) const {
     for (const HelpTextVariant *V =

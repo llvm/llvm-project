@@ -97,8 +97,22 @@ public:
     return DiagToSection.contains(DiagId);
   }
 
+  /// Forget cached per-file results, e.g. because the source manager (and
+  /// hence the meaning of its FileIDs) changed.
+  void clearCache() {
+    CachedSM = nullptr;
+    FileResults.clear();
+  }
+
 private:
   llvm::DenseMap<diag::kind, const Section *> DiagToSection;
+
+  /// Whether a section suppresses diagnostics in a file. The presumed file
+  /// name of a location without #line directives in its file is the same for
+  /// every location in that file, so the (comparatively expensive) glob match
+  /// of the section against it only needs to run once per file and section.
+  mutable const SourceManager *CachedSM = nullptr;
+  mutable llvm::DenseMap<std::pair<const Section *, FileID>, bool> FileResults;
 };
 
 DiagnosticsEngine::DiagnosticsEngine(IntrusiveRefCntPtr<DiagnosticIDs> diags,
@@ -146,7 +160,12 @@ bool DiagnosticsEngine::popMappings(SourceLocation Loc) {
   return true;
 }
 
-void DiagnosticsEngine::ResetPragmas() { DiagStatesByLoc.clear(/*Soft=*/true); }
+void DiagnosticsEngine::ResetPragmas() {
+  DiagStatesByLoc.clear(/*Soft=*/true);
+  // The source manager is being reset, so its FileIDs are about to be reused.
+  if (DiagSuppressionMapping)
+    DiagSuppressionMapping->clearCache();
+}
 
 void DiagnosticsEngine::Reset(bool soft /*=false*/) {
   ErrorOccurred = false;
@@ -599,18 +618,51 @@ bool DiagnosticsEngine::WarningsSpecialCaseList::isDiagSuppressed(
   const Section *DiagSection = DiagToSection.lookup(DiagId);
   if (!DiagSection)
     return false;
-  PresumedLoc PLoc = SM.getPresumedLoc(DiagLoc);
-  if (!PLoc.isValid())
+
+  auto MatchesFile = [&](StringRef Filename) {
+    StringRef F = llvm::sys::path::remove_leading_dotslash(Filename);
+    unsigned LastSup = DiagSection->getLastMatch("src", F, "");
+    if (LastSup == 0)
+      return false;
+    unsigned LastEmit = DiagSection->getLastMatch("src", F, "emit");
+    return LastSup > LastEmit;
+  };
+
+  // Presumed locations are always for expansion points.
+  FileIDAndOffset LocInfo = SM.getDecomposedExpansionLoc(DiagLoc);
+  bool Invalid = false;
+  const SrcMgr::SLocEntry &Entry = SM.getSLocEntry(LocInfo.first, &Invalid);
+  if (Invalid || !Entry.isFile())
     return false;
+  const SrcMgr::FileInfo &FI = Entry.getFile();
 
-  StringRef F = llvm::sys::path::remove_leading_dotslash(PLoc.getFilename());
+  // With #line directives the presumed file name depends on the location
+  // within the file; let getPresumedLoc() work it out.
+  if (FI.hasLineDirectives()) {
+    PresumedLoc PLoc = SM.getPresumedLoc(DiagLoc);
+    return PLoc.isValid() && MatchesFile(PLoc.getFilename());
+  }
 
-  unsigned LastSup = DiagSection->getLastMatch("src", F, "");
-  if (LastSup == 0)
-    return false;
+  if (CachedSM != &SM) {
+    CachedSM = &SM;
+    FileResults.clear();
+  }
+  std::pair<const Section *, FileID> Key(DiagSection, LocInfo.first);
+  if (auto It = FileResults.find(Key); It != FileResults.end())
+    return It->second;
 
-  unsigned LastEmit = DiagSection->getLastMatch("src", F, "emit");
-  return LastSup > LastEmit;
+  // Mirror getPresumedLoc(): it fails (and nothing is suppressed) when the
+  // file's buffer cannot be read, and otherwise reports the file entry's name
+  // or, for memory buffers, the buffer identifier.
+  const SrcMgr::ContentCache &C = FI.getContentCache();
+  bool Result = false;
+  if (auto Buffer = C.getBufferOrNone(SM.getDiagnostics(), SM.getFileManager()))
+    Result = MatchesFile(C.OrigEntry ? C.OrigEntry->getName()
+                                     : Buffer->getBufferIdentifier());
+  // Insert only now: reading the buffer may report a diagnostic, which can
+  // re-enter this function and grow the map.
+  FileResults.try_emplace(Key, Result);
+  return Result;
 }
 
 DiagStateSystemClass

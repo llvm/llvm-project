@@ -13,6 +13,10 @@
 #include "llvm/Support/GlobPattern.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Errc.h"
+#include <string_view>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 using namespace llvm;
 
@@ -20,6 +24,39 @@ static constexpr char PrefixMetacharacters[] = "?*[{\\";
 static constexpr char SuffixMetacharacters[] = "?*[]{}\\";
 static constexpr char PrefixMetacharactersWithSlash[] = "?*[{\\/";
 static constexpr char SuffixMetacharactersWithSlash[] = "?*[]{}\\/";
+
+namespace {
+/// A set of characters with a constant-time membership test. Scanning a
+/// pattern with this is much cheaper than `StringRef::find_first_of`, which
+/// builds a `std::bitset` on every call.
+struct CharSet {
+  bool Chars[256] = {};
+  constexpr CharSet(const char *S) {
+    for (; *S; ++S)
+      Chars[static_cast<unsigned char>(*S)] = true;
+  }
+  constexpr bool contains(char C) const {
+    return Chars[static_cast<unsigned char>(C)];
+  }
+  size_t findFirstIn(StringRef S) const {
+    for (size_t I = 0, E = S.size(); I != E; ++I)
+      if (contains(S[I]))
+        return I;
+    return StringRef::npos;
+  }
+  size_t findLastIn(StringRef S) const {
+    for (size_t I = S.size(); I != 0; --I)
+      if (contains(S[I - 1]))
+        return I - 1;
+    return StringRef::npos;
+  }
+};
+} // namespace
+
+static constexpr CharSet PrefixMetas(PrefixMetacharacters);
+static constexpr CharSet SuffixMetas(SuffixMetacharacters);
+static constexpr CharSet PrefixMetasWithSlash(PrefixMetacharactersWithSlash);
+static constexpr CharSet SuffixMetasWithSlash(SuffixMetacharactersWithSlash);
 
 // Expands character ranges and returns a bitmap.
 // For example, "a-cf-hz" is expanded to "abcfghz".
@@ -138,11 +175,10 @@ parseBraceExpansions(StringRef S, std::optional<size_t> MaxSubPatterns) {
 }
 
 static StringRef maxPlainSubstring(StringRef S, bool SlashAgnostic) {
-  const char *Metas =
-      SlashAgnostic ? PrefixMetacharactersWithSlash : PrefixMetacharacters;
+  const CharSet &Metas = SlashAgnostic ? PrefixMetasWithSlash : PrefixMetas;
   StringRef Best;
   while (!S.empty()) {
-    size_t PrefixSize = S.find_first_of(Metas);
+    size_t PrefixSize = Metas.findFirstIn(S);
     if (PrefixSize == std::string::npos)
       PrefixSize = S.size();
 
@@ -189,13 +225,11 @@ Expected<GlobPattern> GlobPattern::create(StringRef S,
   Pat.SlashAgnostic = SlashAgnostic;
   Pat.Pattern = S;
 
-  const char *PrefixMetas =
-      SlashAgnostic ? PrefixMetacharactersWithSlash : PrefixMetacharacters;
-  const char *SuffixMetas =
-      SlashAgnostic ? SuffixMetacharactersWithSlash : SuffixMetacharacters;
+  const CharSet &PrefixSet = SlashAgnostic ? PrefixMetasWithSlash : PrefixMetas;
+  const CharSet &SuffixSet = SlashAgnostic ? SuffixMetasWithSlash : SuffixMetas;
 
   // Store the prefix that does not contain any metacharacter.
-  Pat.PrefixSize = S.find_first_of(PrefixMetas);
+  Pat.PrefixSize = PrefixSet.findFirstIn(S);
   if (Pat.PrefixSize == std::string::npos) {
     Pat.PrefixSize = S.size();
     return Pat;
@@ -203,7 +237,7 @@ Expected<GlobPattern> GlobPattern::create(StringRef S,
   S = S.substr(Pat.PrefixSize);
 
   // Just in case we stop on unmatched opening brackets.
-  size_t SuffixStart = S.find_last_of(SuffixMetas);
+  size_t SuffixStart = SuffixSet.findLastIn(S);
   assert(SuffixStart != std::string::npos);
   if (S[SuffixStart] == '\\')
     ++SuffixStart;
@@ -211,6 +245,16 @@ Expected<GlobPattern> GlobPattern::create(StringRef S,
     ++SuffixStart;
   Pat.SuffixSize = S.size() - SuffixStart;
   S = S.substr(0, SuffixStart);
+
+  // Brace expansion needs a copy of the pattern per expansion. Skip it when
+  // there is nothing to expand, which is the common case.
+  if (!MaxSubPatterns || !S.contains('{')) {
+    auto SubGlobOrErr = SubGlobPattern::create(S, SlashAgnostic);
+    if (!SubGlobOrErr)
+      return SubGlobOrErr.takeError();
+    Pat.SubGlobs.push_back(std::move(*SubGlobOrErr));
+    return Pat;
+  }
 
   SmallVector<std::string, 1> SubPats;
   if (auto Err = parseBraceExpansions(S, MaxSubPatterns).moveInto(SubPats))
@@ -223,6 +267,40 @@ Expected<GlobPattern> GlobPattern::create(StringRef S,
   }
 
   return Pat;
+}
+
+bool GlobPattern::isPlainLiteral(StringRef Pat, bool SlashAgnostic) {
+  const CharSet &Metas = SlashAgnostic ? PrefixMetasWithSlash : PrefixMetas;
+#if defined(__SSE2__)
+  // Large special case lists run this over every pattern they contain, so
+  // check 16 bytes at a time for the five prefix metacharacters (and '/' when
+  // it counts as one) instead of looking each byte up in the table.
+  static_assert(std::string_view(PrefixMetacharacters) == "?*[{\\",
+                "vector path must test exactly the prefix metacharacters");
+  const char *P = Pat.data();
+  size_t N = Pat.size();
+  if (N >= 16) {
+    const __m128i Question = _mm_set1_epi8('?');
+    const __m128i Star = _mm_set1_epi8('*');
+    const __m128i Bracket = _mm_set1_epi8('[');
+    const __m128i Brace = _mm_set1_epi8('{');
+    const __m128i Backslash = _mm_set1_epi8('\\');
+    const __m128i Slash = _mm_set1_epi8(SlashAgnostic ? '/' : '\\');
+    for (; N >= 16; P += 16, N -= 16) {
+      __m128i V = _mm_loadu_si128(reinterpret_cast<const __m128i *>(P));
+      __m128i Hit = _mm_or_si128(
+          _mm_or_si128(_mm_cmpeq_epi8(V, Question), _mm_cmpeq_epi8(V, Star)),
+          _mm_or_si128(_mm_cmpeq_epi8(V, Bracket), _mm_cmpeq_epi8(V, Brace)));
+      Hit = _mm_or_si128(Hit, _mm_or_si128(_mm_cmpeq_epi8(V, Backslash),
+                                           _mm_cmpeq_epi8(V, Slash)));
+      if (_mm_movemask_epi8(Hit))
+        return false;
+    }
+  }
+  return Metas.findFirstIn(StringRef(P, N)) == StringRef::npos;
+#else
+  return Metas.findFirstIn(Pat) == StringRef::npos;
+#endif
 }
 
 std::optional<std::string> GlobPattern::asLiteral() const {

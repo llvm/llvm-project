@@ -150,17 +150,56 @@ static bool isInput(const ArrayRef<StringRef> &Prefixes, StringRef Arg) {
 }
 
 /// \returns Matched size. 0 means no match.
+/// If the NUL-terminated string at \p CStr is a prefix of \p Str, return its
+/// length, otherwise StringRef::npos. Unlike `Str.starts_with(StringRef(CStr))`
+/// this stops at the first mismatching byte instead of first measuring the
+/// whole table string with strlen.
+static size_t matchCStringPrefix(const char *CStr, StringRef Str) {
+  size_t I = 0;
+  for (; CStr[I] != '\0'; ++I)
+    if (I == Str.size() || Str[I] != CStr[I])
+      return StringRef::npos;
+  return I;
+}
+
 static unsigned matchOption(const StringTable &StrTable,
                             ArrayRef<StringTable::Offset> PrefixesTable,
                             const OptTable::Info *I, StringRef Str,
                             bool IgnoreCase) {
+  if (!IgnoreCase) {
+    // The parse loop below calls this for every option between the lower
+    // bound and the first match, so avoid the strlen calls hidden in
+    // `StringRef` construction. The table stores each option as its first
+    // prefix followed by its name, so the first prefix is checked directly
+    // against the prefixed name; other prefixes only need the name part.
+    const char *PrefixedName = StrTable.getCString(I->PrefixedNameOffset);
+    ArrayRef<StringTable::Offset> PrefixOffsets =
+        I->getPrefixOffsets(PrefixesTable);
+    if (PrefixOffsets.empty())
+      return 0;
+    if (size_t Len = matchCStringPrefix(PrefixedName, Str);
+        Len != StringRef::npos)
+      return Len;
+    if (PrefixOffsets.size() == 1)
+      return 0;
+    const char *Name = PrefixedName + StrTable[PrefixOffsets[0]].size();
+    for (auto PrefixOffset : PrefixOffsets.drop_front()) {
+      StringRef Prefix = StrTable[PrefixOffset];
+      if (!Str.starts_with(Prefix))
+        continue;
+      if (size_t Len = matchCStringPrefix(Name, Str.substr(Prefix.size()));
+          Len != StringRef::npos)
+        return Prefix.size() + Len;
+    }
+    return 0;
+  }
+
   StringRef Name = I->getName(StrTable, PrefixesTable);
   for (auto PrefixOffset : I->getPrefixOffsets(PrefixesTable)) {
     StringRef Prefix = StrTable[PrefixOffset];
     if (Str.starts_with(Prefix)) {
       StringRef Rest = Str.substr(Prefix.size());
-      bool Matched = IgnoreCase ? Rest.starts_with_insensitive(Name)
-                                : Rest.starts_with(Name);
+      bool Matched = Rest.starts_with_insensitive(Name);
       if (Matched)
         return Prefix.size() + Name.size();
     }
