@@ -3206,6 +3206,7 @@ bool AMDGPUInstructionSelector::selectDebuggingEnabledBranch(
           AMDGPU::Hwreg::getDebuggingEnabledHwregImm(STI))
     return false;
 
+  // Fusion moves the debugging-state observation to the branch.
   bool HasInterveningOperation = any_of(
       make_range(std::next(GetReg->getIterator()), I.getIterator()),
       [](const MachineInstr &Between) {
