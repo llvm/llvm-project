@@ -35,7 +35,7 @@ define i32 @prog(ptr %ctx) section "struct_ops/prog" {
 ; CHECK-NEXT:    %[[I:.*]] = ptrtoint ptr %p to i64
 ; CHECK-NEXT:    %[[REL:.*]] = sub i64 %[[I]], 1
 ; CHECK-NEXT:    %[[MIN:.*]] = call i64 @llvm.umin.i64(i64 %[[REL]], i64 2)
-; CHECK-NEXT:    %[[SLOT:.*]] = getelementptr inbounds ptr, ptr getelementptr inbounds (i8, ptr @__bpf_func_table, i64 8), i64 %[[MIN]]
+; CHECK-NEXT:    %[[SLOT:.*]] = getelementptr inbounds [8 x i8], ptr getelementptr inbounds (i8, ptr @__bpf_func_table, i64 8), i64 %[[MIN]]
 ; CHECK-NEXT:    %[[FN:.*]] = load ptr, ptr %[[SLOT]]
 ; CHECK-NEXT:    %r = call i32 %[[FN]](ptr %ctx)
   %p = load ptr, ptr %ctx

@@ -5,7 +5,7 @@
 ; just needs to be a unique local symbol.
 ; PR36885
 ; The stub symbol should have pointer-size (8 byte) alignment.
-; CHECK:      .data
+; CHECK:      .section .data.rel.ro,"aw",@progbits
 ; CHECK-NEXT: .p2align 3
 ; CHECK-NEXT: .L.Lstr.DW.stub:
 ; CHECK-NEXT: .quad   .Lstr

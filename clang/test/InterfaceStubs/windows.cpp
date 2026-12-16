@@ -7,7 +7,7 @@
 // CHECK-CC1-NEXT: ?helloWindowsMsvc@@YAHXZ
 
 // CHECK-IFS: --- !ifs-v1
-// CHECK-IFS: IfsVersion: 3.0
+// CHECK-IFS: IfsVersion:
 // CHECK-IFS: Target:
 // CHECK-IFS: Symbols:
 // CHECK-IFS:   - { Name: '?helloWindowsMsvc@@YAHXZ', Type: Func }

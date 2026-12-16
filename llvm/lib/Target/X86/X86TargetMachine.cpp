@@ -99,7 +99,7 @@ extern "C" LLVM_C_ABI void LLVMInitializeX86Target() {
   initializeX86WinEHUnwindV2LegacyPass(PR);
   initializeX86PreLegalizerCombinerLegacyPass(PR);
   initializeX86PostLegalizerCombinerLegacyPass(PR);
-  initializeX86WinEHUnwindV3Pass(PR);
+  initializeX86WinEHUnwindV3LegacyPass(PR);
 }
 
 static std::unique_ptr<TargetLoweringObjectFile> createTLOF(const Triple &TT) {
@@ -220,6 +220,7 @@ X86TargetMachine::getSubtargetImpl(const Function &F) const {
   Attrs.PreferVecWidth = FnAttrs.getAttribute("prefer-vector-width");
   Attrs.MinLegalVecWidth = FnAttrs.getAttribute("min-legal-vector-width");
   Attrs.SoftFloat = FnAttrs.getAttribute("use-soft-float");
+  Attrs.StackAlignOverride = M->getOverrideStackAlignment();
 
   if (const X86Subtarget *ST = LastSubtarget.lookup(FnAttrs, M, Attrs))
     return ST;
@@ -265,6 +266,9 @@ X86TargetMachine::getSubtargetImpl(const Function &F) const {
     }
   }
 
+  if (Attrs.StackAlignOverride)
+    raw_svector_ostream(Key) << 's' << Attrs.StackAlignOverride;
+
   // Add CPU to the Key.
   Key += CPU;
 
@@ -293,10 +297,10 @@ X86TargetMachine::getSubtargetImpl(const Function &F) const {
 
   auto &I = SubtargetMap[Key];
   if (!I) {
-    I = std::make_unique<X86Subtarget>(
-        TargetTriple, CPU, TuneCPU, FS, *this,
-        MaybeAlign(F.getParent()->getOverrideStackAlignment()),
-        PreferVectorWidthOverride, RequiredVectorWidth);
+    I = std::make_unique<X86Subtarget>(TargetTriple, CPU, TuneCPU, FS, *this,
+                                       MaybeAlign(Attrs.StackAlignOverride),
+                                       PreferVectorWidthOverride,
+                                       RequiredVectorWidth);
   }
   LastSubtarget.set(FnAttrs, M, Attrs, I.get());
   return I.get();
@@ -591,11 +595,6 @@ void X86PassConfig::addPreEmitPass2() {
   addPass(createX86IndirectThunksLegacyPass());
   addPass(createX86ReturnThunksLegacyPass());
 
-  // Insert extra int3 instructions after trailing call instructions to avoid
-  // issues in the unwinder.
-  if (TT.isOSWindows() && TT.isX86_64())
-    addPass(createX86AvoidTrailingCallLegacyPass());
-
   // Verify basic block incoming and outgoing cfa offset and register values and
   // correct CFA calculation rule where needed by inserting appropriate CFI
   // instructions. CFIInstrInserter self-skips targets that do not use DWARF
@@ -627,11 +626,16 @@ void X86PassConfig::addPreEmitPass2() {
              M->getFunction("objc_unsafeClaimAutoreleasedReturnValue")));
   }));
 
+  // Insert call padding after layout and bundle expansion, before the unwind
+  // passes inspect the final instructions.
+  if (TT.isOSWindowsOrUEFI() && TT.isX86_64())
+    addPass(createX86AvoidTrailingCallLegacyPass());
+
   // Analyzes and emits pseudos to support Win x64 Unwind V2. This pass must run
   // after all real instructions have been added to the epilog.
   if (TT.isOSWindows() && TT.isX86_64()) {
     addPass(createX86WinEHUnwindV2LegacyPass());
-    addPass(createX86WinEHUnwindV3Pass());
+    addPass(createX86WinEHUnwindV3LegacyPass());
   }
 }
 

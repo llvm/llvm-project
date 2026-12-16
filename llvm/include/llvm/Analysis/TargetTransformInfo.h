@@ -854,16 +854,6 @@ public:
   /// \name Scalar Target Information
   /// @{
 
-  /// Flags indicating the kind of support for population count.
-  ///
-  /// Compared to the SW implementation, HW support is supposed to
-  /// significantly boost the performance when the population is dense, and it
-  /// may or may not degrade performance if the population is sparse. A HW
-  /// support is considered as "Fast" if it can outperform, or is on a par
-  /// with, SW implementation when the population is sparse; otherwise, it is
-  /// considered as "Slow".
-  enum PopcntSupportKind { PSK_Software, PSK_SlowHardware, PSK_FastHardware };
-
   /// Return true if the specified immediate is legal add immediate, that
   /// is the target has add instructions which can add a register with the
   /// immediate without having to materialize the immediate into a register.
@@ -1291,9 +1281,6 @@ public:
                                                unsigned AddressSpace = 0,
                                                Align Alignment = Align(1),
                                                unsigned *Fast = nullptr) const;
-
-  /// Return hardware support for population count.
-  LLVM_ABI PopcntSupportKind getPopcntSupport(unsigned IntTyWidthInBit) const;
 
   /// Return true if the hardware has a fast square-root instruction.
   LLVM_ABI bool haveFastSqrt(Type *Ty) const;
@@ -1766,18 +1753,18 @@ public:
       TTI::VectorInstrContext VIC = TTI::VectorInstrContext::None) const;
 
   /// \return The expected cost of vector Insert and Extract.
-  /// Use -1 to indicate that there is no information on the index value.
   /// This is used when the instruction is not available; a typical use
   /// case is to provision the cost of vectorization/scalarization in
   /// vectorizer passes.
   /// \param ScalarUserAndIdx encodes the information about extracts from a
   /// vector with 'Scalar' being the value being extracted,'User' being the user
   /// of the extract(nullptr if user is not known before vectorization) and
-  /// 'Idx' being the extract lane.
+  /// 'Idx' being the extract lane. The Scalar and Index parameters must
+  /// correspond to at least one entry in ScalarUserAndIdx.
   LLVM_ABI InstructionCost getVectorInstrCost(
       unsigned Opcode, Type *Val, TTI::TargetCostKind CostKind, unsigned Index,
       Value *Scalar,
-      ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+      ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
       TTI::VectorInstrContext VIC = TTI::VectorInstrContext::None) const;
 
   /// \return The expected cost of vector Insert and Extract.
@@ -1804,6 +1791,32 @@ public:
   /// provision the cost of vectorization/scalarization in vectorizer passes.
   LLVM_ABI InstructionCost getInsertExtractValueCost(
       unsigned Opcode, TTI::TargetCostKind CostKind) const;
+
+  /// \return The expected cost of a bitinsert of a value of type \p Val into a
+  /// byte value of type \p Base. \p OffsetInfo describes the offset operand.
+  /// \p Args, which may be empty, holds the instruction operands
+  /// values so the TTI can analyze those values searching for special
+  /// cases or optimizations based on those values.
+  /// \p CtxI is the original context instruction, if one exists, to
+  /// provide even more information.
+  LLVM_ABI InstructionCost getBitInsertCost(Type *Base, Type *Val,
+                                            TTI::TargetCostKind CostKind,
+                                            TTI::OperandValueInfo OffsetInfo,
+                                            ArrayRef<const Value *> Args,
+                                            const Instruction *CtxI) const;
+
+  /// \return The expected cost of a bitextract of a value of type \p Dst from
+  /// a byte value of type \p Src. \p OffsetInfo describes the offset operand.
+  /// \p Args, which may be empty, holds the instruction operands
+  /// values so the TTI can analyze those values searching for special
+  /// cases or optimizations based on those values.
+  /// \p CtxI is the original context instruction, if one exists, to
+  /// provide even more information.
+  LLVM_ABI InstructionCost getBitExtractCost(Type *Dst, Type *Src,
+                                             TTI::TargetCostKind CostKind,
+                                             TTI::OperandValueInfo OffsetInfo,
+                                             ArrayRef<const Value *> Args,
+                                             const Instruction *CtxI) const;
 
   /// \return The cost of replication shuffle of \p VF elements typed \p EltTy
   /// \p ReplicationFactor times.

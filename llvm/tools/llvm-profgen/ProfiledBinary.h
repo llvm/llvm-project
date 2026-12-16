@@ -342,6 +342,10 @@ class ProfiledBinary {
   // Function name to probe frame map for top-level outlined functions.
   StringMap<MCDecodedPseudoProbeInlineTree *> TopLevelProbeFrameMap;
 
+  // Indirect call probes by (function GUID, probe index), from the decoded
+  // functions. Filled by decodePseudoProbe when pre-inliner ICP checks are on.
+  DenseSet<std::pair<uint64_t, uint32_t>> IndirectCallProbes;
+
   bool UseFSDiscriminator = false;
 
   // Whether we need to symbolize all instructions to get function context size.
@@ -444,6 +448,9 @@ public:
   ///   3. Pseudo probe related sections, used by probe-based profile
   ///   generation.
   void load(StringRef TripleStr = "");
+
+  /// Symbolize a data address and return the DIGlobal info.
+  DIGlobal symbolizeData(uint64_t Address);
 
   /// Symbolize an address and return the symbol name. The returned StringRef is
   /// owned by this ProfiledBinary object.
@@ -702,6 +709,12 @@ public:
   }
   const MCPseudoProbeFuncDesc *getFuncDescForGUID(uint64_t GUID) {
     return ProbeDecoder.getFuncDescForGUID(GUID);
+  }
+
+  // Returns whether a decoded copy of function \p GUID has an indirect call
+  // probe with index \p Index. The probe itself need not have samples.
+  bool isIndirectCallProbe(uint64_t GUID, uint32_t Index) const {
+    return IndirectCallProbes.contains({GUID, Index});
   }
 
   const MCPseudoProbeFuncDesc *

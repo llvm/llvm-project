@@ -13,6 +13,7 @@
 #include "HexagonSubtarget.h"
 #include "HexagonInstrInfo.h"
 #include "HexagonRegisterInfo.h"
+#include "HexagonTargetMachine.h"
 #include "MCTargetDesc/HexagonMCTargetDesc.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
@@ -26,7 +27,7 @@
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/GlobalValue.h"
 #include "llvm/IR/IntrinsicsHexagon.h"
-#include "llvm/Support/CommandLine.h"
+#include "llvm/Option/LibraryOptions.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Target/TargetMachine.h"
 #include <algorithm>
@@ -41,41 +42,13 @@ using namespace llvm;
 #define GET_SUBTARGETINFO_TARGET_DESC
 #include "HexagonGenSubtargetInfo.inc"
 
-static cl::opt<bool> EnableBSBSched("enable-bsb-sched", cl::Hidden,
-                                    cl::init(true));
-
-static cl::opt<bool> EnableTCLatencySched("enable-tc-latency-sched", cl::Hidden,
-                                          cl::init(false));
-
-static cl::opt<bool>
-    EnableDotCurSched("enable-cur-sched", cl::Hidden, cl::init(true),
-                      cl::desc("Enable the scheduler to generate .cur"));
-
-static cl::opt<bool>
-    DisableHexagonMISched("disable-hexagon-misched", cl::Hidden,
-                          cl::desc("Disable Hexagon MI Scheduling"));
-
-static cl::opt<bool> OverrideLongCalls(
-    "hexagon-long-calls", cl::Hidden,
-    cl::desc("If present, forces/disables the use of long calls"));
-
-static cl::opt<bool>
-    EnablePredicatedCalls("hexagon-pred-calls", cl::Hidden,
-                          cl::desc("Consider calls to be predicable"));
-
-static cl::opt<bool> SchedPredsCloser("sched-preds-closer", cl::Hidden,
-                                      cl::init(true));
-
-static cl::opt<bool> SchedRetvalOptimization("sched-retval-optimization",
-                                             cl::Hidden, cl::init(true));
-
-static cl::opt<bool> EnableCheckBankConflict(
-    "hexagon-check-bank-conflict", cl::Hidden, cl::init(true),
-    cl::desc("Enable checking for cache bank conflicts"));
+#define OPTIONS_STRUCT_DEFS
+#include "HexagonOptions.inc"
 
 HexagonSubtarget::HexagonSubtarget(const Triple &TT, StringRef CPU,
                                    StringRef FS, const TargetMachine &TM)
     : HexagonGenSubtargetInfo(TT, CPU, /*TuneCPU*/ CPU, FS),
+      CLOpts(static_cast<const HexagonTargetMachine &>(TM).getCLOpts()),
       OptLevel(TM.getOptLevel()),
       CPUString(std::string(Hexagon_MC::selectHexagonCPU(CPU))),
       TargetTriple(TT), InstrInfo(initializeSubtargetDependencies(CPU, FS)),
@@ -96,6 +69,7 @@ HexagonSubtarget::initializeSubtargetDependencies(StringRef CPU, StringRef FS) {
 
   UseHVX128BOps = false;
   UseHVX64BOps = false;
+  UseScalarSIMD = CLOpts.enable_hexagon_scalar_vectorization;
   UseAudioOps = false;
   UseLongCalls = false;
 
@@ -167,15 +141,14 @@ HexagonSubtarget::initializeSubtargetDependencies(StringRef CPU, StringRef FS) {
     LLVM_DEBUG(
         dbgs() << "Behavior is undefined for simultaneous qfloat and ieee hvx codegen...");
 
-  if (OverrideLongCalls.getPosition())
-    UseLongCalls = OverrideLongCalls;
+  UseLongCalls = valueOr(CLOpts.long_calls, UseLongCalls);
 
-  UseBSBScheduling = hasV60Ops() && EnableBSBSched;
+  UseBSBScheduling = hasV60Ops() && valueOr(CLOpts.bsb_sched, true);
 
   if (isTinyCore()) {
     // Tiny core has a single thread, so back-to-back scheduling is enabled by
     // default.
-    if (!EnableBSBSched.getPosition())
+    if (CLOpts.bsb_sched == BoolOrDefault::Default)
       UseBSBScheduling = false;
   }
 
@@ -512,6 +485,8 @@ void HexagonSubtarget::CallMutation::apply(ScheduleDAGInstrs *DAGInstrs) {
   DenseMap<unsigned, SUnit *> LastVRegUse;
   auto &TRI = *DAG->MF.getSubtarget().getRegisterInfo();
   auto &HII = *DAG->MF.getSubtarget<HexagonSubtarget>().getInstrInfo();
+  const HexagonOptions &CLOpts =
+      DAG->MF.getSubtarget<HexagonSubtarget>().getCLOpts();
 
   // Currently we only catch the situation when compare gets scheduled
   // before preceding call.
@@ -523,8 +498,9 @@ void HexagonSubtarget::CallMutation::apply(ScheduleDAGInstrs *DAGInstrs) {
     else if (DAG->SUnits[su].getInstr()->isCompare() && LastSequentialCall)
       DAG->addEdge(&DAG->SUnits[su], SDep(LastSequentialCall, SDep::Barrier));
     // Look for call and tfri* instructions.
-    else if (SchedPredsCloser && LastSequentialCall && su > 1 && su < e-1 &&
-             shouldTFRICallBind(HII, DAG->SUnits[su], DAG->SUnits[su+1]))
+    else if (CLOpts.sched_preds_closer && LastSequentialCall && su > 1 &&
+             su < e - 1 &&
+             shouldTFRICallBind(HII, DAG->SUnits[su], DAG->SUnits[su + 1]))
       DAG->addEdge(&DAG->SUnits[su], SDep(&DAG->SUnits[su-1], SDep::Barrier));
     // Prevent redundant register copies due to reads and writes of physical
     // registers. The original motivation for this was the code generated
@@ -540,7 +516,7 @@ void HexagonSubtarget::CallMutation::apply(ScheduleDAGInstrs *DAGInstrs) {
     // needed. This code inserts a Barrier dependence between 3 & 4 to prevent
     // this.
     // The code below checks for all the physical registers, not just R0/D0/V0.
-    else if (SchedRetvalOptimization) {
+    else if (CLOpts.sched_retval_optimization) {
       const MachineInstr *MI = DAG->SUnits[su].getInstr();
       if (MI->isCopy() && MI->getOperand(1).getReg().isPhysical()) {
         // %vregX = COPY %r0
@@ -587,13 +563,35 @@ struct BankAddr {
 
 // Decompose a scalar load into a BankAddr. Handles the base + offset form,
 // with either an immediate (memw(Rs+#s11)) or a global address
-// (memw(Rs+##sym)) as the offset, and the shifted-register + global form
-// (memw(Rt<<#u2+##sym)).
+// (memw(Rs+##sym)) as the offset, the shifted-register + global form
+// (memw(Rt<<#u2+##sym)), and the post-increment form with an immediate
+// increment (memw(Rx++#s4) and memw(Rx++#s4:circ(Mu))).
 static std::optional<BankAddr> getBankAddr(const MachineInstr &MI,
                                            const HexagonInstrInfo &HII) {
-  if (!MI.mayLoad() || MI.mayStore() || HII.isMemOp(MI) ||
-      HII.isPostIncrement(MI) || HII.isHLXVec(MI))
+  if (!MI.mayLoad() || MI.mayStore() || HII.isMemOp(MI) || HII.isHLXVec(MI))
     return std::nullopt;
+
+  // A post-increment load reads from the base register before the update,
+  // so its address is the base with a zero offset. Loads in the same packet
+  // also see the old value of the base register, so they can be compared
+  // against it. Only the immediate-increment forms are handled. This
+  // excludes the bit-reversed form (memw(Rx++Mu:brev)), whose address is
+  // not the value of Rx.
+  if (HII.isPostIncrement(MI)) {
+    if (!HII.isPostIncWithImmOffset(MI))
+      return std::nullopt;
+    unsigned BasePos, OffsetPos;
+    if (!HII.getBaseAndOffsetPosition(MI, BasePos, OffsetPos))
+      return std::nullopt;
+    const MachineOperand &BaseOp = MI.getOperand(BasePos);
+    if (!BaseOp.isReg() || BaseOp.getSubReg() != 0)
+      return std::nullopt;
+    BankAddr A;
+    A.Base = BaseOp.getReg();
+    A.Size = HII.getMemAccessSize(MI);
+    return A;
+  }
+
   unsigned AddrMode = HII.getAddrMode(MI);
   if (AddrMode != HexagonII::BaseImmOffset &&
       AddrMode != HexagonII::BaseLongOffset)
@@ -664,8 +662,8 @@ static bool haveComparableSyms(const BankAddr &A0, const BankAddr &A1,
 bool HexagonSubtarget::mayHaveBankConflict(const MachineInstr &MI0,
                                            const MachineInstr &MI1,
                                            const HexagonInstrInfo &HII,
-                                           bool IgnoreSameLine) {
-  if (!EnableCheckBankConflict)
+                                           bool IgnoreSameLine) const {
+  if (!CLOpts.check_bank_conflict)
     return false;
   std::optional<BankAddr> A0 = getBankAddr(MI0, HII);
   // Skip accesses as large as the L1 cache line.
@@ -706,7 +704,8 @@ bool HexagonSubtarget::mayHaveBankConflict(const MachineInstr &MI0,
 }
 
 void HexagonSubtarget::BankConflictMutation::apply(ScheduleDAGInstrs *DAG) {
-  if (!EnableCheckBankConflict)
+  const auto &HST = DAG->MF.getSubtarget<HexagonSubtarget>();
+  if (!HST.getCLOpts().check_bank_conflict)
     return;
 
   const auto &HII = static_cast<const HexagonInstrInfo&>(*DAG->TII);
@@ -723,8 +722,8 @@ void HexagonSubtarget::BankConflictMutation::apply(ScheduleDAGInstrs *DAG) {
       SUnit &S1 = DAG->SUnits[j];
       // Use the conservative check here: the edge only guides the scheduler,
       // and the packetizer decides whether the loads can share a packet.
-      if (!mayHaveBankConflict(*S0.getInstr(), *S1.getInstr(), HII,
-                               /*IgnoreSameLine=*/false))
+      if (!HST.mayHaveBankConflict(*S0.getInstr(), *S1.getInstr(), HII,
+                                   /*IgnoreSameLine=*/false))
         continue;
       // The loads likely conflict: add an artificial edge and set extra
       // latency.
@@ -843,7 +842,7 @@ void HexagonSubtarget::adjustSchedDependency(
   // Try to schedule uses near definitions to generate .cur.
   ExclSrc.clear();
   ExclDst.clear();
-  if (EnableDotCurSched && QII->isToBeScheduledASAP(*SrcInst, *DstInst) &&
+  if (CLOpts.cur_sched && QII->isToBeScheduledASAP(*SrcInst, *DstInst) &&
       isBestZeroLatency(Src, Dst, QII, ExclSrc, ExclDst)) {
     Dep.setLatency(0);
     return;
@@ -868,20 +867,15 @@ void HexagonSubtarget::getSMSMutations(
   Mutations.push_back(std::make_unique<UsrOverflowMutation>());
   Mutations.push_back(std::make_unique<HVXMemLatencyMutation>());
   Mutations.push_back(std::make_unique<HMXActivateWeightMutation>());
+  Mutations.push_back(std::make_unique<HLXPseudoMutation>());
 }
 
 // Pin the vtable to this file.
 void HexagonSubtarget::anchor() {}
 
-bool HexagonSubtarget::enableMachineScheduler() const {
-  if (DisableHexagonMISched.getNumOccurrences())
-    return !DisableHexagonMISched;
-  return true;
-}
+bool HexagonSubtarget::enableMachineScheduler() const { return CLOpts.misched; }
 
-bool HexagonSubtarget::usePredicatedCalls() const {
-  return EnablePredicatedCalls;
-}
+bool HexagonSubtarget::usePredicatedCalls() const { return CLOpts.pred_calls; }
 
 int HexagonSubtarget::updateLatency(MachineInstr &SrcInst,
                                     MachineInstr &DstInst, bool IsArtificial,
@@ -925,16 +919,15 @@ void HexagonSubtarget::restoreLatency(SUnit *Src, SUnit *Dst) const {
     for (unsigned OpNum = 0; OpNum < DstI->getNumOperands(); OpNum++) {
       const MachineOperand &MO = DstI->getOperand(OpNum);
       if (MO.isReg() && MO.isUse() && MO.getReg() == DepR) {
-        std::optional<unsigned> Latency = InstrInfo.getOperandLatency(
+        std::optional<unsigned> OpLatency = InstrInfo.getOperandLatency(
             &InstrItins, *SrcI, DefIdx, *DstI, OpNum);
 
         // For some instructions (ex: COPY), we might end up with < 0 latency
         // as they don't have any Itinerary class associated with them.
-        if (!Latency)
-          Latency = 0;
         bool IsArtificial = I.isArtificial();
-        Latency = updateLatency(*SrcI, *DstI, IsArtificial, *Latency);
-        I.setLatency(*Latency);
+        int Latency =
+            updateLatency(*SrcI, *DstI, IsArtificial, OpLatency.value_or(0));
+        I.setLatency(Latency);
       }
     }
 

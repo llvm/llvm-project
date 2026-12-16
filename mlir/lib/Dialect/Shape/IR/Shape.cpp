@@ -127,10 +127,6 @@ struct ShapeInlinerInterface : public DialectInlinerInterface {
 } // namespace
 
 void ShapeDialect::initialize() {
-  addOperations<
-#define GET_OP_LIST
-#include "mlir/Dialect/Shape/IR/ShapeOps.cpp.inc"
-      >();
   addInterfaces<ShapeInlinerInterface>();
   // Allow unknown operations during prototyping and testing. As the dialect is
   // still evolving it makes it simple to start with an unregistered ops and
@@ -1140,13 +1136,11 @@ OpFoldResult DivOp::fold(FoldAdaptor adaptor) {
   if (!rhs || rhs.getValue().isZero())
     return nullptr;
 
-  // Division in APInt does not follow floor(lhs, rhs) when the result is
-  // negative. Rather, APInt rounds toward zero.
-  APInt quotient, remainder;
-  APInt::sdivrem(lhs.getValue(), rhs.getValue(), quotient, remainder);
-  if (quotient.isNegative() && !remainder.isZero()) {
-    quotient -= 1;
-  }
+  // shape.div rounds toward negative infinity. Don't fold on overflow.
+  bool overflow = false;
+  APInt quotient = lhs.getValue().sfloordiv_ov(rhs.getValue(), overflow);
+  if (overflow)
+    return nullptr;
 
   Type indexTy = IndexType::get(getContext());
   return IntegerAttr::get(indexTy, quotient);
