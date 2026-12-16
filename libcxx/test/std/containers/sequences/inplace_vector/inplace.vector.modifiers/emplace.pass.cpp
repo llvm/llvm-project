@@ -124,7 +124,7 @@ constexpr bool test_sad() {
     }
   }
   // Let n be the value of size() before this call for the append_range overload, and distance(begin, position) otherwise.
-  // ... Otherwise, if an exception is thrown, then size() ≥ n and elements in the range begin() + [0, n) are not modified
+  // ... Otherwise, if an exception is thrown, then size() >= n and elements in the range begin() + [0, n) are not modified
   {
     using C   = std::inplace_vector<ThrowingValue, 8>;
     auto list = {ThrowingValue(1), ThrowingValue(2), ThrowingValue(3)};
