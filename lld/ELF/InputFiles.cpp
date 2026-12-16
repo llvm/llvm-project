@@ -435,13 +435,13 @@ static void addDependentLibrary(Ctx &ctx, StringRef specifier,
 // Record the membership of a section group so that in the garbage collection
 // pass, section group members are kept or discarded as a unit.
 template <class ELFT>
-static void handleSectionGroup(Ctx &ctx, ArrayRef<InputSectionBase *> sections,
+static void handleSectionGroup(Ctx &ctx, ArrayRef<InputSection *> sections,
                                ArrayRef<typename ELFT::Word> entries) {
   bool hasAlloc = false;
   for (uint32_t index : entries.slice(1)) {
     if (index >= sections.size())
       return;
-    if (InputSectionBase *s = sections[index])
+    if (InputSection *s = sections[index])
       if (s != ctx.discardedSec && s->flags & SHF_ALLOC)
         hasAlloc = true;
   }
@@ -454,10 +454,10 @@ static void handleSectionGroup(Ctx &ctx, ArrayRef<InputSectionBase *> sections,
 
   // Connect the members in a circular doubly-linked list via
   // nextInSectionGroup.
-  InputSectionBase *head;
-  InputSectionBase *prev = nullptr;
+  InputSection *head;
+  InputSection *prev = nullptr;
   for (uint32_t index : entries.slice(1)) {
-    InputSectionBase *s = sections[index];
+    InputSection *s = sections[index];
     if (!s || s == ctx.discardedSec)
       continue;
     if (prev)
@@ -1004,7 +1004,7 @@ void ObjFile<ELFT>::initializeSections(const llvm::object::ELFFile<ELFT> &obj) {
       // We handle that situation gracefully by discarding dangling relocation
       // sections.
       const uint32_t info = sec.sh_info;
-      InputSectionBase *s = getRelocTarget(i, info);
+      InputSection *s = getRelocTarget(i, info);
       if (!s)
         continue;
 
@@ -1047,7 +1047,7 @@ void ObjFile<ELFT>::initializeSections(const llvm::object::ELFFile<ELFT> &obj) {
     if (!sec.sh_link || !(sec.sh_flags & SHF_LINK_ORDER))
       continue;
 
-    InputSectionBase *linkSec = nullptr;
+    InputSection *linkSec = nullptr;
     if (sec.sh_link < size)
       linkSec = this->sections[sec.sh_link];
     if (!linkSec) {
@@ -1058,7 +1058,7 @@ void ObjFile<ELFT>::initializeSections(const llvm::object::ELFFile<ELFT> &obj) {
 
     // A SHF_LINK_ORDER section is discarded if its linked-to section is
     // discarded.
-    InputSection *isec = cast<InputSection>(this->sections[i]);
+    InputSection *isec = this->sections[i];
     linkSec->dependentSections.push_back(isec);
     if (!linkSec->isDirect())
       ErrAlways(ctx)
@@ -1187,9 +1187,9 @@ static void readGnuProperty(Ctx &ctx, const InputSection &sec,
 }
 
 template <class ELFT>
-InputSectionBase *ObjFile<ELFT>::getRelocTarget(uint32_t idx, uint32_t info) {
+InputSection *ObjFile<ELFT>::getRelocTarget(uint32_t idx, uint32_t info) {
   if (info < this->sections.size()) {
-    InputSectionBase *target = this->sections[info];
+    InputSection *target = this->sections[info];
 
     // Strictly speaking, a relocation section must be included in the
     // group of the section it relocates. However, LLVM 3.3 and earlier
@@ -1209,9 +1209,9 @@ InputSectionBase *ObjFile<ELFT>::getRelocTarget(uint32_t idx, uint32_t info) {
 // The function may be called concurrently for different input files. For
 // allocation, prefer makeThreadLocal which does not require holding a lock.
 template <class ELFT>
-InputSectionBase *ObjFile<ELFT>::createInputSection(uint32_t idx,
-                                                    const Elf_Shdr &sec,
-                                                    StringRef name) {
+InputSection *ObjFile<ELFT>::createInputSection(uint32_t idx,
+                                                const Elf_Shdr &sec,
+                                                StringRef name) {
   if (name.starts_with(".n")) {
     // The GNU linker uses .note.GNU-stack section as a marker indicating
     // that the code in the object file does not expect that the stack is
@@ -1451,7 +1451,7 @@ template <class ELFT> void ObjFile<ELFT>::initSectionsAndLocalSyms() {
       ErrAlways(ctx) << this << ": non-local symbol (" << i
                      << ") found at index < .symtab's sh_info (" << end << ")";
 
-    InputSectionBase *sec = sections[secIdx];
+    InputSection *sec = sections[secIdx];
     uint8_t type = eSym.getType();
     if (type == STT_FILE)
       sourceFile = CHECK2(eSym.getName(stringTable), this);
@@ -1518,7 +1518,7 @@ template <class ELFT> void ObjFile<ELFT>::postParse() {
       Err(ctx) << this << ": invalid section index: " << secIdx;
       continue;
     }
-    InputSectionBase *sec = sections[secIdx];
+    InputSection *sec = sections[secIdx];
     if (sec == discarded) {
       if (sym.traced) {
         printTraceSymbol(Undefined{this, sym.getName(), sym.binding,

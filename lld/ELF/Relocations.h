@@ -22,7 +22,6 @@ class Defined;
 class Undefined;
 class Symbol;
 class InputSection;
-class InputSectionBase;
 class OutputSection;
 class RelocationBaseSection;
 
@@ -135,7 +134,7 @@ struct JumpInstrMod {
   unsigned size;
 };
 
-void printLocation(ELFSyncStream &s, InputSectionBase &sec, const Symbol &sym,
+void printLocation(ELFSyncStream &s, InputSection &sec, const Symbol &sym,
                    uint64_t off);
 
 // This function writes undefined symbol diagnostics to an internal buffer.
@@ -144,7 +143,7 @@ void printLocation(ELFSyncStream &s, InputSectionBase &sec, const Symbol &sym,
 void scanRelocations(Ctx &ctx);
 void checkNoCrossRefs(Ctx &ctx);
 void reportUndefinedSymbols(Ctx &);
-bool maybeReportUndefined(Ctx &, Undefined &sym, InputSectionBase &sec,
+bool maybeReportUndefined(Ctx &, Undefined &sym, InputSection &sec,
                           uint64_t offset);
 void postScanRelocations(Ctx &ctx);
 void addGotEntry(Ctx &ctx, Symbol &sym);
@@ -194,7 +193,7 @@ private:
   // a relocation back to its original non-Thunk target, and restore the
   // original addend, so we cannot fold offset + addend. A nested pair is used
   // because DenseMapInfo is not specialized for std::tuple.
-  llvm::DenseMap<std::pair<std::pair<InputSectionBase *, uint64_t>, int64_t>,
+  llvm::DenseMap<std::pair<std::pair<InputSection *, uint64_t>, int64_t>,
                  SmallVector<std::unique_ptr<Thunk>, 0>>
       thunkedSymbolsBySectionAndAddend;
   llvm::DenseMap<std::pair<Symbol *, int64_t>,
@@ -216,7 +215,7 @@ private:
   // Landling pads are alternative entry points for destinations that need
   // to be reached via thunks that use indirect branches. A destination
   // needs at most one landing pad as that can be reused by all callers.
-  llvm::DenseMap<std::pair<std::pair<InputSectionBase *, uint64_t>, int64_t>,
+  llvm::DenseMap<std::pair<std::pair<InputSection *, uint64_t>, int64_t>,
                  std::unique_ptr<Thunk>>
       landingPadsBySectionAndAddend;
 
