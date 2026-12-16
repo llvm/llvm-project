@@ -202,6 +202,7 @@ public:
   LLVM_ABI bool hasRequiresUnifiedAddress() const;
   LLVM_ABI bool hasRequiresUnifiedSharedMemory() const;
   LLVM_ABI bool hasRequiresDynamicAllocators() const;
+  LLVM_ABI bool hasRequiresSelfMaps() const;
 
   /// Returns requires directive clauses as flags compatible with those expected
   /// by libomptarget.
@@ -241,6 +242,7 @@ public:
   LLVM_ABI void setHasRequiresUnifiedAddress(bool Value);
   LLVM_ABI void setHasRequiresUnifiedSharedMemory(bool Value);
   LLVM_ABI void setHasRequiresDynamicAllocators(bool Value);
+  LLVM_ABI void setHasRequiresSelfMaps(bool Value);
 
 private:
   /// Flags for specifying which requires directive clauses are present.
