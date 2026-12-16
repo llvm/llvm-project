@@ -24,8 +24,8 @@ class InputSection;
 struct LLDDWARFSection final : public llvm::DWARFSection {
   InputSectionBase *sec = nullptr;
   // The relocations of sec, decoded once because find looks up each value.
-  llvm::SmallVector<llvm::object::ELF64LE::Rela, 0> relaStorage;
-  ArrayRef<llvm::object::ELF64LE::Rela> relas;
+  llvm::SmallVector<Rela, 0> relaStorage;
+  ArrayRef<Rela> relas;
 };
 
 template <class ELFT> class LLDDwarfObj final : public llvm::DWARFObject {

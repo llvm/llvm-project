@@ -1155,7 +1155,7 @@ bool RISCV::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
         break;
       }
     }
-  } else if (sec->addralign >= 4) {
+  } else if (sec->addralign() >= 4) {
     // If the alignment is > 4, synthesize an ALIGN unless an ALIGN relocation
     // at offset 0 already guarantees `addralign`. Note: A weaker ALIGN at
     // offset 0 from older assemblers do not suppress synthesis (e.g.
@@ -1165,12 +1165,12 @@ bool RISCV::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
       if (rel.r_offset != 0 || rel.getType(false) != R_RISCV_ALIGN)
         return false;
       return !sec->implicitAddends &&
-             uint64_t(rel.r_addend) >= sec->addralign - 2;
+             uint64_t(rel.r_addend) >= sec->addralign() - 2;
     });
     if (!covered) {
       synthesizedAligns.emplace_back(dot - baseSec->getVA(),
-                                     sec->addralign - 2);
-      dot += sec->addralign - 2;
+                                     sec->addralign() - 2);
+      dot += sec->addralign() - 2;
       return true;
     }
   }

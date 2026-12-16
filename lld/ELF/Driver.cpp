@@ -1012,7 +1012,7 @@ static void readCallGraph(Ctx &ctx, MemoryBufferRef mb) {
     maybeWarnUnorderableSymbol(ctx, sym);
 
     if (Defined *dr = dyn_cast_or_null<Defined>(sym))
-      return dyn_cast_or_null<InputSectionBase>(dr->section);
+      return dr->section;
     return nullptr;
   };
 
@@ -1103,8 +1103,8 @@ template <class ELFT> static void readCallGraphsFromObjectFiles(Ctx &ctx) {
       if (!fromSym || !toSym)
         continue;
 
-      auto *from = dyn_cast_or_null<InputSectionBase>(fromSym->section);
-      auto *to = dyn_cast_or_null<InputSectionBase>(toSym->section);
+      auto *from = fromSym->section;
+      auto *to = toSym->section;
       if (from && to)
         ctx.arg.callGraphProfile[{from, to}] += cgpe.cgp_weight;
     }
@@ -2697,7 +2697,7 @@ static void markAddrsig(bool icfSafe, Symbol *s) {
   // We don't need to keep text sections unique under --icf=all even if they
   // are address-significant.
   if (auto *d = dyn_cast_or_null<Defined>(s))
-    if (auto *sec = dyn_cast_or_null<InputSectionBase>(d->section))
+    if (auto *sec = d->section)
       if (icfSafe || !(sec->flags & SHF_EXECINSTR))
         sec->keepUnique = true;
 }
@@ -2714,8 +2714,7 @@ static void findKeepUniqueSections(Ctx &ctx, opt::InputArgList &args) {
       Warn(ctx) << "could not find symbol " << name << " to keep unique";
       continue;
     }
-    if (auto *sec = dyn_cast<InputSectionBase>(d->section))
-      sec->keepUnique = true;
+    d->section->keepUnique = true;
   }
 
   // --icf=all --ignore-data-address-equality means that we can ignore
@@ -3625,7 +3624,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
   // ICF runs after processSectionCommands() so that we know the output sections.
   if (ctx.arg.icf != ICFLevel::None) {
     findKeepUniqueSections<ELFT>(ctx, args);
-    doIcf<ELFT>(ctx);
+    doIcf(ctx);
   }
 
   // Read the callgraph now that we know what was gced or icfed

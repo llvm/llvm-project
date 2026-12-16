@@ -219,7 +219,8 @@ public:
     return getRawShdrs<ELFT>()[&sec - elfShdrs];
   }
 
-  // llvm::object::ELFFile helpers that take an element of getELFShdrs().
+  // Wrappers of llvm::object::ELFFile functions. `sec` is an element of
+  // getELFShdrs().
   Expected<StringRef> getSectionStringTable() const;
   Expected<StringRef> getSectionName(const llvm::object::ELF64LE::Shdr &sec,
                                      StringRef shstrtab) const;

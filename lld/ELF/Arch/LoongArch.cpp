@@ -982,7 +982,7 @@ bool LoongArch::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
         break;
       }
     }
-  } else if (sec->addralign > 4) {
+  } else if (sec->addralign() > 4) {
     // If the alignment is > 4, synthesize an ALIGN unless an ALIGN relocation
     // at offset 0 already guarantees `addralign`. Note: A weaker ALIGN at
     // offset 0 from older assemblers do not suppress synthesis (e.g.
@@ -992,12 +992,12 @@ bool LoongArch::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
       if (rel.r_offset != 0 || rel.getType(false) != R_LARCH_ALIGN)
         return false;
       return !sec->implicitAddends &&
-             uint64_t(rel.r_addend) >= sec->addralign - 4;
+             uint64_t(rel.r_addend) >= sec->addralign() - 4;
     });
     if (!covered) {
       synthesizedAligns.emplace_back(dot - baseSec->getVA(),
-                                     sec->addralign - 4);
-      dot += sec->addralign - 4;
+                                     sec->addralign() - 4);
+      dot += sec->addralign() - 4;
       return true;
     }
   }

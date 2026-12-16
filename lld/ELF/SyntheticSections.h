@@ -50,7 +50,7 @@ public:
   bool isNeeded() const override { return isLive() && !sections.empty(); }
   size_t getSize() const override { return size; }
 
-  static bool classof(const SectionBase *d) {
+  static bool classof(const InputSectionBase *d) {
     return SyntheticSection::classof(d) && d->name == ".eh_frame";
   }
 
@@ -174,7 +174,7 @@ public:
   bool isNeeded() const override { return size != 0; }
   size_t getSize() const override { return size; }
 
-  static bool classof(const SectionBase *s) {
+  static bool classof(const InputSectionBase *s) {
     return isa<SyntheticSection>(s) && cast<SyntheticSection>(s)->bss;
   }
 };
@@ -1166,7 +1166,7 @@ public:
   void finalizeContents() override;
   InputSection *getLinkOrderDep() const;
 
-  static bool classof(const SectionBase *sec) {
+  static bool classof(const InputSectionBase *sec) {
     return sec->kind() == InputSectionBase::Synthetic &&
            sec->type == llvm::ELF::SHT_ARM_EXIDX;
   }
@@ -1315,7 +1315,8 @@ template <typename ELFT> void writeEhdr(Ctx &, uint8_t *buf);
 template <typename ELFT> void writePhdrs(Ctx &, uint8_t *buf);
 
 Defined *addSyntheticLocal(Ctx &ctx, StringRef name, uint8_t type,
-                           uint64_t value, uint64_t size, SectionBase &section);
+                           uint64_t value, uint64_t size,
+                           InputSectionBase &section);
 
 void addVerneed(Ctx &, Symbol &ss);
 

@@ -586,6 +586,7 @@ Expected<StringRef> ELFFileBase::getSectionName(const ELF64LE::Shdr &sec,
   uint32_t off = sec.sh_name;
   if (LLVM_LIKELY(off && off < shstrtab.size()))
     return StringRef(shstrtab.data() + off);
+  // The section is unnamed, or sh_name is invalid.
   return invokeOnKind(*this, [&](auto e) {
     using ELFT = decltype(e);
     return getObj<ELFT>().getSectionName(getRawShdr<ELFT>(sec), shstrtab);
@@ -599,6 +600,7 @@ ELFFileBase::getSectionContents(const ELF64LE::Shdr &sec) const {
                   size <= mb.getBufferSize() - off))
     return ArrayRef<uint8_t>(
         reinterpret_cast<const uint8_t *>(mb.getBufferStart()) + off, size);
+  // Report the error.
   return invokeOnKind(*this, [&](auto e) {
     using ELFT = decltype(e);
     return getObj<ELFT>().getSectionContents(getRawShdr<ELFT>(sec));
@@ -609,13 +611,17 @@ Expected<ArrayRef<ELF64LE::Word>>
 ELFFileBase::getSectionWords(const ELF64LE::Shdr &sec) const {
   uint64_t off = sec.sh_offset, size = sec.sh_size;
   // Section groups are numerous. Avoid constructing an ELFFile for each.
-  if (LLVM_LIKELY(ekind == ELF64LEKind && sec.sh_type == SHT_GROUP &&
-                  sec.sh_entsize == 4 && size % 4 == 0 &&
-                  off <= mb.getBufferSize() &&
-                  size <= mb.getBufferSize() - off))
-    return ArrayRef(
-        reinterpret_cast<const ELF64LE::Word *>(mb.getBufferStart() + off),
-        size / 4);
+  if (LLVM_LIKELY(sec.sh_type == SHT_GROUP && sec.sh_entsize == 4 &&
+                  size % 4 == 0 && off <= mb.getBufferSize() &&
+                  size <= mb.getBufferSize() - off)) {
+    const char *p = mb.getBufferStart() + off;
+    if (ekind == ELF64LEKind || ekind == ELF32LEKind)
+      return ArrayRef(reinterpret_cast<const ELF64LE::Word *>(p), size / 4);
+    auto *out = makeThreadLocalN<ELF64LE::Word>(size / 4);
+    llvm::copy(ArrayRef(reinterpret_cast<const ELF64BE::Word *>(p), size / 4),
+               out);
+    return ArrayRef(out, size / 4);
+  }
   return invokeOnKind(*this, [&](auto e) -> Expected<ArrayRef<ELF64LE::Word>> {
     using ELFT = decltype(e);
     const ELFFile<ELFT> obj = getObj<ELFT>();
@@ -864,6 +870,10 @@ bool ObjFile::shouldMerge(const Elf_Shdr &sec, StringRef name) {
   if (sec.sh_size == 0)
     return false;
 
+  // Merging would lose the order required by sh_link.
+  if (sec.sh_flags & SHF_LINK_ORDER)
+    return false;
+
   // Check for sh_entsize. The ELF spec is not clear about the zero
   // sh_entsize. It says that "the member [sh_entsize] contains 0 if
   // the section does not hold a table of fixed-size entries". We know
@@ -1044,9 +1054,9 @@ void ObjFile::initializeSections() {
       // simply handle such sections as non-mergeable ones. Degrading like this
       // is acceptable because section merging is optional.
       if (auto *ms = dyn_cast<MergeInputSection>(s)) {
-        s = makeThreadLocal<InputSection>(ms->file, ms->name, ms->type,
-                                          ms->flags, ms->addralign, ms->entsize,
-                                          ms->contentMaybeDecompress());
+        s = makeThreadLocal<InputSection>(
+            ms->file, ms->name, ms->type, ms->flags, ms->addralign(),
+            ms->entsize, ms->contentMaybeDecompress());
         sections[info] = s;
       }
 
@@ -1196,22 +1206,22 @@ static void readGnuProperty(Ctx &ctx, const InputSection &sec, ObjFile &f) {
     // Read one NOTE record.
     auto *nhdr = reinterpret_cast<const Elf_Nhdr *>(data.data());
     if (data.size() < sizeof(Elf_Nhdr) ||
-        data.size() < nhdr->getSize(sec.addralign))
+        data.size() < nhdr->getSize(sec.addralign()))
       return void(err(data.data()) << "data is too short");
 
     Elf_Note note(*nhdr);
     if (nhdr->n_type != NT_GNU_PROPERTY_TYPE_0 || note.getName() != "GNU") {
-      data = data.slice(nhdr->getSize(sec.addralign));
+      data = data.slice(nhdr->getSize(sec.addralign()));
       continue;
     }
 
     // Read a body of a NOTE record, which consists of type-length-value fields.
-    ArrayRef<uint8_t> desc = note.getDesc(sec.addralign);
+    ArrayRef<uint8_t> desc = note.getDesc(sec.addralign());
     const uint8_t *base = sec.content().data();
     parseGnuPropertyNote<ELFT>(ctx, f, featureAndType, desc, base, &data);
 
     // Go to next NOTE record to look for more FEATURE_1_AND descriptions.
-    data = data.slice(nhdr->getSize(sec.addralign));
+    data = data.slice(nhdr->getSize(sec.addralign()));
   }
 }
 
