@@ -143,14 +143,14 @@ define i16 @test_bitextract_b87(b87 %src, i32 %off) {
 ; ARM-NEXT:    sub sp, sp, #32
 ; ARM-NEXT:    mov r12, #0
 ; ARM-NEXT:    bfc r2, #23, #9
+; ARM-NEXT:    stm sp, {r0, r1, r2}
+; ARM-NEXT:    ubfx r0, r3, #5, #2
+; ARM-NEXT:    mov r1, sp
 ; ARM-NEXT:    str r12, [sp, #28]
 ; ARM-NEXT:    str r12, [sp, #24]
 ; ARM-NEXT:    str r12, [sp, #20]
 ; ARM-NEXT:    str r12, [sp, #16]
 ; ARM-NEXT:    str r12, [sp, #12]
-; ARM-NEXT:    stm sp, {r0, r1, r2}
-; ARM-NEXT:    ubfx r0, r3, #5, #2
-; ARM-NEXT:    mov r1, sp
 ; ARM-NEXT:    ldr r2, [r1, r0, lsl #2]
 ; ARM-NEXT:    add r0, r1, r0, lsl #2
 ; ARM-NEXT:    and r1, r3, #31
@@ -169,13 +169,13 @@ define i16 @test_bitextract_b87(b87 %src, i32 %off) {
 ; THUMB-M-NEXT:    mov.w r12, #0
 ; THUMB-M-NEXT:    strd r0, r1, [sp]
 ; THUMB-M-NEXT:    ubfx r0, r3, #5, #2
-; THUMB-M-NEXT:    str.w r12, [sp, #28]
-; THUMB-M-NEXT:    strd r12, r12, [sp, #20]
 ; THUMB-M-NEXT:    bfc r2, #23, #9
-; THUMB-M-NEXT:    strd r12, r12, [sp, #12]
+; THUMB-M-NEXT:    str.w r12, [sp, #28]
 ; THUMB-M-NEXT:    mov r1, sp
-; THUMB-M-NEXT:    str r2, [sp, #8]
+; THUMB-M-NEXT:    strd r12, r12, [sp, #20]
 ; THUMB-M-NEXT:    and r3, r3, #31
+; THUMB-M-NEXT:    strd r12, r12, [sp, #12]
+; THUMB-M-NEXT:    str r2, [sp, #8]
 ; THUMB-M-NEXT:    ldr.w r2, [r1, r0, lsl #2]
 ; THUMB-M-NEXT:    add.w r0, r1, r0, lsl #2
 ; THUMB-M-NEXT:    eor r1, r3, #31
@@ -193,12 +193,12 @@ define i16 @test_bitextract_b87(b87 %src, i32 %off) {
 ; THUMB-A-NEXT:    sub sp, #32
 ; THUMB-A-NEXT:    mov.w r12, #0
 ; THUMB-A-NEXT:    bfc r2, #23, #9
-; THUMB-A-NEXT:    str.w r12, [sp, #28]
-; THUMB-A-NEXT:    strd r12, r12, [sp, #20]
-; THUMB-A-NEXT:    strd r12, r12, [sp, #12]
 ; THUMB-A-NEXT:    stm.w sp, {r0, r1, r2}
 ; THUMB-A-NEXT:    ubfx r0, r3, #5, #2
 ; THUMB-A-NEXT:    mov r1, sp
+; THUMB-A-NEXT:    str.w r12, [sp, #28]
+; THUMB-A-NEXT:    strd r12, r12, [sp, #20]
+; THUMB-A-NEXT:    strd r12, r12, [sp, #12]
 ; THUMB-A-NEXT:    ldr.w r2, [r1, r0, lsl #2]
 ; THUMB-A-NEXT:    add.w r0, r1, r0, lsl #2
 ; THUMB-A-NEXT:    and r1, r3, #31
@@ -224,12 +224,12 @@ define i32 @test_bitextract_b128(b128 %src, i32 %off) {
 ; ARM-NEXT:    sub sp, sp, #32
 ; ARM-NEXT:    ldr r12, [sp, #40]
 ; ARM-NEXT:    mov lr, #0
+; ARM-NEXT:    stm sp, {r0, r1, r2, r3, lr}
+; ARM-NEXT:    mov r1, sp
+; ARM-NEXT:    ubfx r0, r12, #5, #2
 ; ARM-NEXT:    str lr, [sp, #28]
 ; ARM-NEXT:    str lr, [sp, #24]
 ; ARM-NEXT:    str lr, [sp, #20]
-; ARM-NEXT:    stm sp, {r0, r1, r2, r3, lr}
-; ARM-NEXT:    ubfx r0, r12, #5, #2
-; ARM-NEXT:    mov r1, sp
 ; ARM-NEXT:    ldr r2, [r1, r0, lsl #2]
 ; ARM-NEXT:    add r0, r1, r0, lsl #2
 ; ARM-NEXT:    and r1, r12, #31
@@ -246,11 +246,11 @@ define i32 @test_bitextract_b128(b128 %src, i32 %off) {
 ; THUMB-M-NEXT:    .pad #32
 ; THUMB-M-NEXT:    sub sp, #32
 ; THUMB-M-NEXT:    mov.w r12, #0
-; THUMB-M-NEXT:    str.w r12, [sp, #28]
-; THUMB-M-NEXT:    strd r12, r12, [sp, #20]
 ; THUMB-M-NEXT:    stm.w sp, {r0, r1, r2, r3, r12}
 ; THUMB-M-NEXT:    mov r2, sp
 ; THUMB-M-NEXT:    ldr r0, [sp, #32]
+; THUMB-M-NEXT:    str.w r12, [sp, #28]
+; THUMB-M-NEXT:    strd r12, r12, [sp, #20]
 ; THUMB-M-NEXT:    ubfx r1, r0, #5, #2
 ; THUMB-M-NEXT:    and r0, r0, #31
 ; THUMB-M-NEXT:    ldr.w r3, [r2, r1, lsl #2]
@@ -272,11 +272,11 @@ define i32 @test_bitextract_b128(b128 %src, i32 %off) {
 ; THUMB-A-NEXT:    sub sp, #32
 ; THUMB-A-NEXT:    ldr.w r12, [sp, #40]
 ; THUMB-A-NEXT:    mov.w lr, #0
+; THUMB-A-NEXT:    stm.w sp, {r0, r1, r2, r3, lr}
+; THUMB-A-NEXT:    mov r1, sp
+; THUMB-A-NEXT:    ubfx r0, r12, #5, #2
 ; THUMB-A-NEXT:    str.w lr, [sp, #28]
 ; THUMB-A-NEXT:    strd lr, lr, [sp, #20]
-; THUMB-A-NEXT:    stm.w sp, {r0, r1, r2, r3, lr}
-; THUMB-A-NEXT:    ubfx r0, r12, #5, #2
-; THUMB-A-NEXT:    mov r1, sp
 ; THUMB-A-NEXT:    ldr.w r2, [r1, r0, lsl #2]
 ; THUMB-A-NEXT:    add.w r0, r1, r0, lsl #2
 ; THUMB-A-NEXT:    and r1, r12, #31
@@ -301,12 +301,14 @@ define i32 @test_bitextract_b231(b231 %src, i32 %off) {
 ; ARM-NEXT:    sub sp, sp, #64
 ; ARM-NEXT:    add lr, sp, #92
 ; ARM-NEXT:    ldr r4, [sp, #104]
-; ARM-NEXT:    mov r7, #0
 ; ARM-NEXT:    ldr r12, [sp, #88]
+; ARM-NEXT:    mov r7, #0
 ; ARM-NEXT:    ldm lr, {r5, r6, lr}
 ; ARM-NEXT:    stm sp, {r0, r1, r2, r3, r12}
 ; ARM-NEXT:    and r0, lr, #127
 ; ARM-NEXT:    mov r1, sp
+; ARM-NEXT:    str r0, [sp, #28]
+; ARM-NEXT:    ubfx r0, r4, #5, #3
 ; ARM-NEXT:    str r7, [sp, #60]
 ; ARM-NEXT:    str r7, [sp, #56]
 ; ARM-NEXT:    str r7, [sp, #52]
@@ -317,8 +319,6 @@ define i32 @test_bitextract_b231(b231 %src, i32 %off) {
 ; ARM-NEXT:    str r7, [sp, #32]
 ; ARM-NEXT:    str r6, [sp, #24]
 ; ARM-NEXT:    str r5, [sp, #20]
-; ARM-NEXT:    str r0, [sp, #28]
-; ARM-NEXT:    ubfx r0, r4, #5, #3
 ; ARM-NEXT:    ldr r2, [r1, r0, lsl #2]
 ; ARM-NEXT:    add r0, r1, r0, lsl #2
 ; ARM-NEXT:    and r1, r4, #31
@@ -376,13 +376,13 @@ define i32 @test_bitextract_b231(b231 %src, i32 %off) {
 ; THUMB-A-NEXT:    stm.w sp, {r0, r1, r2, r3, r12}
 ; THUMB-A-NEXT:    and r0, lr, #127
 ; THUMB-A-NEXT:    mov r1, sp
+; THUMB-A-NEXT:    str r0, [sp, #28]
+; THUMB-A-NEXT:    ubfx r0, r4, #5, #3
 ; THUMB-A-NEXT:    strd r7, r7, [sp, #56]
 ; THUMB-A-NEXT:    strd r7, r7, [sp, #48]
 ; THUMB-A-NEXT:    strd r7, r7, [sp, #40]
 ; THUMB-A-NEXT:    strd r7, r7, [sp, #32]
 ; THUMB-A-NEXT:    strd r5, r6, [sp, #20]
-; THUMB-A-NEXT:    str r0, [sp, #28]
-; THUMB-A-NEXT:    ubfx r0, r4, #5, #3
 ; THUMB-A-NEXT:    ldr.w r2, [r1, r0, lsl #2]
 ; THUMB-A-NEXT:    add.w r0, r1, r0, lsl #2
 ; THUMB-A-NEXT:    and r1, r4, #31
@@ -906,17 +906,17 @@ define b128 @test_bitinsert_b128_var(b128 %base, i32 %val, i32 %off) {
 ; THUMB-A-NEXT:    ldrd r10, r9, [r4, #4]
 ; THUMB-A-NEXT:    ldr r3, [r4, #12]
 ; THUMB-A-NEXT:    mov.w r4, #-1
-; THUMB-A-NEXT:    str r4, [sp, #64]
-; THUMB-A-NEXT:    lsrs r4, r0, #1
-; THUMB-A-NEXT:    str r3, [sp] @ 4-byte Spill
-; THUMB-A-NEXT:    lsl.w r5, r10, lr
 ; THUMB-A-NEXT:    strd r6, r6, [sp, #56]
 ; THUMB-A-NEXT:    strd r6, r6, [sp, #48]
 ; THUMB-A-NEXT:    eor r6, lr, #31
+; THUMB-A-NEXT:    str r4, [sp, #64]
+; THUMB-A-NEXT:    lsrs r4, r0, #1
+; THUMB-A-NEXT:    lsl.w r5, r10, lr
 ; THUMB-A-NEXT:    lsrs r4, r6
 ; THUMB-A-NEXT:    orr.w r11, r5, r4
 ; THUMB-A-NEXT:    add r5, sp, #48
 ; THUMB-A-NEXT:    adds r5, #16
+; THUMB-A-NEXT:    str r3, [sp] @ 4-byte Spill
 ; THUMB-A-NEXT:    subs r5, r5, r7
 ; THUMB-A-NEXT:    ldrd r7, r4, [r5]
 ; THUMB-A-NEXT:    ldrd r0, r12, [r5, #8]
@@ -1786,14 +1786,14 @@ define b123 @test_bitinsert_b123_var(b123 %base, i32 %val, i32 %off) {
 ; THUMB-A-NEXT:    mov.w r6, #-1
 ; THUMB-A-NEXT:    str r6, [sp, #64]
 ; THUMB-A-NEXT:    eor r6, lr, #31
-; THUMB-A-NEXT:    str r3, [sp] @ 4-byte Spill
-; THUMB-A-NEXT:    lsl.w r5, r10, lr
 ; THUMB-A-NEXT:    strd r7, r7, [sp, #56]
+; THUMB-A-NEXT:    lsl.w r5, r10, lr
 ; THUMB-A-NEXT:    strd r7, r7, [sp, #48]
 ; THUMB-A-NEXT:    lsrs r7, r0, #1
 ; THUMB-A-NEXT:    lsrs r7, r6
 ; THUMB-A-NEXT:    orr.w r11, r5, r7
 ; THUMB-A-NEXT:    add r7, sp, #48
+; THUMB-A-NEXT:    str r3, [sp] @ 4-byte Spill
 ; THUMB-A-NEXT:    adds r7, #16
 ; THUMB-A-NEXT:    subs r4, r7, r4
 ; THUMB-A-NEXT:    ldrd r7, r5, [r4]
@@ -2405,15 +2405,15 @@ define b128 @test_bitinsert_val_b123_into_b128_var(b128 %base, b123 %val, i32 %o
 ; THUMB-A-NEXT:    strd r4, r4, [sp, #64]
 ; THUMB-A-NEXT:    and r4, r9, #31
 ; THUMB-A-NEXT:    eor r6, r4, #31
-; THUMB-A-NEXT:    str r3, [sp] @ 4-byte Spill
 ; THUMB-A-NEXT:    strd r5, r5, [sp, #56]
-; THUMB-A-NEXT:    lsl.w r7, r10, r4
 ; THUMB-A-NEXT:    strd r5, r5, [sp, #48]
 ; THUMB-A-NEXT:    lsrs r5, r0, #1
 ; THUMB-A-NEXT:    lsrs r5, r6
+; THUMB-A-NEXT:    lsl.w r7, r10, r4
 ; THUMB-A-NEXT:    orr.w r9, r7, r5
 ; THUMB-A-NEXT:    add r5, sp, #48
 ; THUMB-A-NEXT:    adds r5, #16
+; THUMB-A-NEXT:    str r3, [sp] @ 4-byte Spill
 ; THUMB-A-NEXT:    sub.w r7, r5, r11
 ; THUMB-A-NEXT:    ldrd r11, r5, [r7]
 ; THUMB-A-NEXT:    ldrd r0, r12, [r7, #8]

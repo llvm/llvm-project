@@ -152,8 +152,6 @@ def : WriteRes<WriteBitTestSetImmLd, [SPRPort01]> {
 defm : X86WriteRes<WriteBitTestSetRegLd, [SPRPort00_01_05_06_11, SPRPort00_06, SPRPort01, SPRPort01_05_11], 17, [3, 2, 1, 2], 8>;
 defm : SPRWriteResPair<WritePBLENDDX, [SPRPort00_01_05], 1, [1], 1, 7>;
 defm : SPRWriteResPair<WritePBLENDDY, [SPRPort00_01_05], 1, [1], 1, 8>;
-defm : SPRWriteResPair<WritePBLENDWX, [SPRPort01_05], 1, [1], 1, 7>;
-defm : SPRWriteResPair<WritePBLENDWY, [SPRPort01_05], 1, [1], 1, 8>;
 defm : SPRWriteResPair<WriteCLMul, [SPRPort05], 3, [1], 1, 7>;
 defm : SPRWriteResPair<WriteCMOV, [SPRPort00_06], 1, [1], 1, 6>;
 defm : X86WriteRes<WriteCMPXCHG, [SPRPort00_01_05_06_11, SPRPort00_06], 3, [3, 2], 5>;

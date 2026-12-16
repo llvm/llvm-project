@@ -163,7 +163,7 @@ public:
   TypeNameSpecifierImpl(lldb::TypeSP type)
       : m_match_type(lldb::eFormatterMatchExact) {
     if (type) {
-      m_type.m_type_name = std::string(type->GetName().GetStringRef());
+      m_type.m_type_name = type->GetName();
       m_type.m_compiler_type = type->GetForwardCompilerType();
     }
   }
