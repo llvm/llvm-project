@@ -818,6 +818,7 @@ bool CodeGenPrepare::eliminateMostlyEmptyBlocks(Function &F, bool &ResetLI) {
       for (PHINode &P : llvm::make_early_inc_range(Block.phis())) {
         if (Value *V = P.hasConstantValue()) {
           P.replaceAllUsesWith(V);
+          KnownNonDeadPHIs.erase(&P);
           P.eraseFromParent();
           ++NumPHIsElim;
           MadeChange = true;
