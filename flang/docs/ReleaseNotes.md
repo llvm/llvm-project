@@ -170,6 +170,10 @@ page](https://llvm.org/releases/).
   and the extension `denormal`, or `none` to disable halting. See the Flang
   command line reference for the supported targets and details.
 
+- Added the gfortran-compatible `-fmax-errors=<N>` flag, which stops reporting
+  diagnostics after `<N>` errors. `0` means no limit. If `-Wfatal-errors` is
+  also given, the smaller limit applies.
+
 - Added `-gz` and `-gz=<format>` flags to enable compression of DWARF debug
   sections. Supported formats are `zlib`, `zstd`, and `none`.
 
