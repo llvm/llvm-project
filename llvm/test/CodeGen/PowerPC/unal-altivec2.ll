@@ -9,7 +9,7 @@ entry:
 
 vector.body:                                      ; preds = %vector.body, %entry
 ; CHECK-LABEL: @foo
-; CHECK: lvsl
+; CHECK: lxvw4x
 ; CHECK: blr
   %index = phi i64 [ 0, %entry ], [ %index.next.15, %vector.body ]
   %0 = getelementptr inbounds float, ptr %y, i64 %index
