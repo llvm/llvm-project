@@ -20,11 +20,27 @@
 
 #if TEST_STD_VER < 14
 
+#  ifdef __cpp_lib_constexpr_inplace_vector
+#    error "__cpp_lib_constexpr_inplace_vector should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_inplace_vector
+#    error "__cpp_lib_hardened_inplace_vector should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_inplace_vector
 #    error "__cpp_lib_inplace_vector should not be defined before c++26"
 #  endif
 
 #elif TEST_STD_VER == 14
+
+#  ifdef __cpp_lib_constexpr_inplace_vector
+#    error "__cpp_lib_constexpr_inplace_vector should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_inplace_vector
+#    error "__cpp_lib_hardened_inplace_vector should not be defined before c++26"
+#  endif
 
 #  ifdef __cpp_lib_inplace_vector
 #    error "__cpp_lib_inplace_vector should not be defined before c++26"
@@ -32,11 +48,27 @@
 
 #elif TEST_STD_VER == 17
 
+#  ifdef __cpp_lib_constexpr_inplace_vector
+#    error "__cpp_lib_constexpr_inplace_vector should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_inplace_vector
+#    error "__cpp_lib_hardened_inplace_vector should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_inplace_vector
 #    error "__cpp_lib_inplace_vector should not be defined before c++26"
 #  endif
 
 #elif TEST_STD_VER == 20
+
+#  ifdef __cpp_lib_constexpr_inplace_vector
+#    error "__cpp_lib_constexpr_inplace_vector should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_inplace_vector
+#    error "__cpp_lib_hardened_inplace_vector should not be defined before c++26"
+#  endif
 
 #  ifdef __cpp_lib_inplace_vector
 #    error "__cpp_lib_inplace_vector should not be defined before c++26"
@@ -44,11 +76,45 @@
 
 #elif TEST_STD_VER == 23
 
+#  ifdef __cpp_lib_constexpr_inplace_vector
+#    error "__cpp_lib_constexpr_inplace_vector should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_inplace_vector
+#    error "__cpp_lib_hardened_inplace_vector should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_inplace_vector
 #    error "__cpp_lib_inplace_vector should not be defined before c++26"
 #  endif
 
 #elif TEST_STD_VER == 26
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_inplace_vector
+#      error "__cpp_lib_constexpr_inplace_vector should be defined in c++26"
+#    endif
+#    if __cpp_lib_constexpr_inplace_vector != 202502L
+#      error "__cpp_lib_constexpr_inplace_vector should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_inplace_vector
+#      error "__cpp_lib_constexpr_inplace_vector should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_inplace_vector
+#      error "__cpp_lib_hardened_inplace_vector should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_inplace_vector != 202502L
+#      error "__cpp_lib_hardened_inplace_vector should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_inplace_vector
+#      error "__cpp_lib_hardened_inplace_vector should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
 
 #  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_INPLACE_VECTOR
 #    ifndef __cpp_lib_inplace_vector
@@ -64,6 +130,32 @@
 #  endif
 
 #elif TEST_STD_VER > 26
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_inplace_vector
+#      error "__cpp_lib_constexpr_inplace_vector should be defined in c++29"
+#    endif
+#    if __cpp_lib_constexpr_inplace_vector != 202502L
+#      error "__cpp_lib_constexpr_inplace_vector should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_inplace_vector
+#      error "__cpp_lib_constexpr_inplace_vector should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_inplace_vector
+#      error "__cpp_lib_hardened_inplace_vector should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_inplace_vector != 202502L
+#      error "__cpp_lib_hardened_inplace_vector should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_inplace_vector
+#      error "__cpp_lib_hardened_inplace_vector should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
 
 #  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_INPLACE_VECTOR
 #    ifndef __cpp_lib_inplace_vector

@@ -240,7 +240,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_constexpr_flat_set`                         | `202502L`       |
 | `__cpp_lib_constexpr_format`                           | *unimplemented* |
 | `__cpp_lib_constexpr_forward_list`                     | `202502L`       |
-| `__cpp_lib_constexpr_inplace_vector`                   | `202603L`       |
+| `__cpp_lib_constexpr_inplace_vector`                   | *unimplemented* |
 | `__cpp_lib_constexpr_list`                             | `202502L`       |
 | `__cpp_lib_constexpr_map`                              | `202502L`       |
 | `__cpp_lib_constexpr_new`                              | `202406L`       |
