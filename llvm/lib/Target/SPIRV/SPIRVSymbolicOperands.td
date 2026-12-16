@@ -421,6 +421,7 @@ defm SPV_INTEL_device_barrier : ExtensionOperand<147, [EnvOpenCL]>;
 defm SPV_INTEL_rounded_divide_sqrt : ExtensionOperand<148, [EnvOpenCL]>;
 defm SPV_INTEL_sigmoid : ExtensionOperand<149, [EnvOpenCL]>;
 defm SPV_EXT_float8 : ExtensionOperand<150, [EnvVulkan, EnvOpenCL]>;
+defm SPV_EXT_ocp_microscaling_types : ExtensionOperand<151, [EnvVulkan, EnvOpenCL]>;
 
 //===----------------------------------------------------------------------===//
 // Multiclass used to define Capabilities enum values and at the same time
@@ -682,6 +683,7 @@ defm LongVectorEXT : CapabilityOperand<5425, 0, 0, [SPV_EXT_long_vector], []>;
 defm SigmoidINTEL : CapabilityOperand<6167, 0, 0, [SPV_INTEL_sigmoid], []>;
 defm Float8EXT : CapabilityOperand<4212, 0, 0, [SPV_EXT_float8], []>;
 defm Float8CooperativeMatrixEXT : CapabilityOperand<4213, 0, 0, [SPV_EXT_float8], [Float8EXT, CooperativeMatrixKHR]>;
+defm Float4EXT : CapabilityOperand<4229, 0, 0, [SPV_EXT_ocp_microscaling_types], []>;
 
 //===----------------------------------------------------------------------===//
 // Multiclass used to define SourceLanguage enum values and at the same time
@@ -2159,6 +2161,7 @@ multiclass FPEncodingOperand<bits<32> value, list<Extension> reqExtensions>{
 defm BFloat16KHR : FPEncodingOperand<0, [SPV_KHR_bfloat16]>;
 defm Float8E4M3EXT : FPEncodingOperand<4214, [SPV_EXT_float8]>;
 defm Float8E5M2EXT : FPEncodingOperand<4215, [SPV_EXT_float8]>;
+defm Float4E2M1EXT : FPEncodingOperand<4225, [SPV_EXT_ocp_microscaling_types]>;
 
 def PackedVectorFormats : GenericEnum, Operand<i32> {
   let FilterClass = "PackedVectorFormats";

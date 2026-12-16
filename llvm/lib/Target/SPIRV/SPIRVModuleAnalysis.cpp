@@ -1888,6 +1888,13 @@ void addInstrRequirements(const MachineInstr &MI,
                               "SPV_EXT_float8");
       Reqs.addExtension(SPIRV::Extension::SPV_EXT_float8);
       Reqs.addCapability(SPIRV::Capability::Float8EXT);
+    } else if (BitWidth == 4) {
+      if (!ST.canUseExtension(SPIRV::Extension::SPV_EXT_ocp_microscaling_types))
+        reportFatalUsageError("OpTypeFloat type with a 4-bit encoding "
+                              "requires the following SPIR-V extension: "
+                              "SPV_EXT_ocp_microscaling_types");
+      Reqs.addExtension(SPIRV::Extension::SPV_EXT_ocp_microscaling_types);
+      Reqs.addCapability(SPIRV::Capability::Float4EXT);
     }
     break;
   }

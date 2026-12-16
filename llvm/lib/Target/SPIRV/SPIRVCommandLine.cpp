@@ -120,6 +120,7 @@ constexpr EnumStringDef<SPIRV::Extension::Extension> SPIRVExtensionDefs[] = {
     ENTRY(SPV_KHR_poison_freeze)
     ENTRY(SPV_KHR_untyped_pointers)
     ENTRY(SPV_EXT_long_vector)
+    ENTRY(SPV_EXT_ocp_microscaling_types)
     ENTRY(SPV_KHR_quad_control)
     ENTRY(SPV_KHR_compute_shader_derivatives)
     ENTRY(SPV_KHR_relaxed_extended_instruction)
