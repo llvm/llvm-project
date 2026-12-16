@@ -16,9 +16,9 @@ int main() {
   // Carve every thread's stack out of a single mapping. glibc adds no guard
   // pages to user-provided stacks, so all the threads' stack pointers are in
   // the same memory region.
-  char *stacks = static_cast<char *>(
-      mmap(nullptr, num_threads * stack_size, PROT_READ | PROT_WRITE,
-           MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
+  char *stacks = static_cast<char *>(mmap(nullptr, num_threads * stack_size,
+                                          PROT_READ | PROT_WRITE,
+                                          MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
 
   pthread_t threads[num_threads];
   for (int i = 0; i < num_threads; ++i) {

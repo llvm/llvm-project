@@ -599,7 +599,7 @@ Status MinidumpFileBuilder::FixThreadStacks() {
   FlushBufferToDisk();
   m_core_file->SeekFromStart(m_thread_list_start);
   for (auto &[_, threads] : m_threads_by_range_end) {
-    for (const auto& thread : threads) {
+    for (const auto &thread : threads) {
       // The thread objects will get a new memory descriptor added
       // When we are emitting the memory list and then we write it here
       size_t bytes_to_write = sizeof(llvm::minidump::Thread);
@@ -607,7 +607,8 @@ Status MinidumpFileBuilder::FixThreadStacks() {
       error = m_core_file->Write(&thread, bytes_written);
       if (error.Fail() || bytes_to_write != bytes_written) {
         error = Status::FromErrorStringWithFormat(
-            "Wrote incorrect number of bytes to minidump file. (written %zd/%zd)",
+            "Wrote incorrect number of bytes to minidump file. (written "
+            "%zd/%zd)",
             bytes_written, bytes_to_write);
         return error;
       }
@@ -1077,7 +1078,7 @@ MinidumpFileBuilder::AddMemoryList_32(std::vector<CoreFileMemoryRange> &ranges,
     descriptors.push_back(descriptor);
     auto it = m_threads_by_range_end.find(end);
     if (it != m_threads_by_range_end.end()) {
-      for (auto &thread : it->second) { 
+      for (auto &thread : it->second) {
         thread.Stack = descriptor;
       }
     }
