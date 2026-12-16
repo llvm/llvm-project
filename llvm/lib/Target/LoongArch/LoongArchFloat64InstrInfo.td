@@ -71,6 +71,7 @@ def FRECIPE_D : FP_ALU_2R<0x01147800, FPR64>,
                 Sched<[WriteFRECIPE, ReadFRECIPE]>;
 def FRSQRTE_D : FP_ALU_2R<0x01148800, FPR64>,
                 Sched<[WriteFRSQRTE, ReadFRSQRTE]>;
+let Predicates = [HasBasicD, IsLA64] in
 def FSCALEB_D : FP_ALU_3R<0x01110000, FPR64>,
                 Sched<[WriteFSCALEB, ReadFSCALEB, ReadFSCALEB]>;
 def FLOGB_D   : FP_ALU_2R<0x01142800, FPR64>,
@@ -345,6 +346,10 @@ def : RegRegLdPat<load, FLDX_D, f64>;
 
 defm : StPat<store, FST_D, FPR64, f64>;
 def : RegRegStPat<store, FSTX_D, FPR64, f64>;
+
+let Predicates = [HasBasicD, IsLA64] in
+def : Pat<(loongarch_fscaleb FPR64:$src, FPR64:$exp),
+          (FSCALEB_D FPR64:$src, FPR64:$exp)>;
 
 /// FP conversion operations
 
