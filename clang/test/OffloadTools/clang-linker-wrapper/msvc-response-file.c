@@ -29,7 +29,8 @@
 // RUN: not clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --save-temps --linker-flavor=gnu --linker-path=%t.dir/ld.lld %t.o \
 // RUN:   '-rpath' '\\server\share\tbb12.lib' 'my file.lib' \
-// RUN:   '-rpath' '\\server\my share\' '$HOME.lib' @%t.dir/filler.rsp
+// RUN:   '-rpath' '\\server\my share\' 'a"b.lib' '$HOME.lib' \
+// RUN:   @%t.dir/filler.rsp
 // RUN: FileCheck %s --check-prefix=GNU --input-file=%t.dir/response.rsp
 
-// GNU: "-rpath" "\\\\server\\share\\tbb12.lib" "my file.lib" "-rpath" "\\\\server\\my share\\" "\$HOME.lib" "-filleraaa
+// GNU: "-rpath" "\\\\server\\share\\tbb12.lib" "my file.lib" "-rpath" "\\\\server\\my share\\" "a\"b.lib" "\$HOME.lib" "-filleraaa

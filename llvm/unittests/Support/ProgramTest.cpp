@@ -723,15 +723,17 @@ TEST(ProgramTest, PrintWindowsArg) {
   EXPECT_EQ("foo.lib", printWindowsArgToString("foo.lib"));
   EXPECT_EQ("/nodefaultlib", printWindowsArgToString("/nodefaultlib"));
 
+  // Spaces and empty arguments get quoted.
+  EXPECT_EQ(R"("my file.lib")", printWindowsArgToString("my file.lib"));
+  EXPECT_EQ(R"("")", printWindowsArgToString(""));
+
   // A backslash is doubled only before a double quote or at the end.
   EXPECT_EQ(R"("\\server\share\x.lib")",
             printWindowsArgToString(R"(\\server\share\x.lib)"));
-  EXPECT_EQ(R"("my file.lib")", printWindowsArgToString("my file.lib"));
   EXPECT_EQ(R"("-libpath:C:\Program Files\\")",
             printWindowsArgToString(R"(-libpath:C:\Program Files\)"));
   EXPECT_EQ(R"("a\"b")", printWindowsArgToString(R"(a"b)"));
   EXPECT_EQ(R"("a\\\"b")", printWindowsArgToString(R"(a\"b)"));
-  EXPECT_EQ(R"("")", printWindowsArgToString(""));
 
   // cl::TokenizeWindowsCommandLine ends an argument at a carriage return.
   EXPECT_EQ("\"a\rb\"", printWindowsArgToString("a\rb"));
