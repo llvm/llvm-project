@@ -80,6 +80,22 @@ define ptx_kernel void @written_scalar_ptr(ptr byval(%struct.Out) align 8 %o) {
   ret void
 }
 
+; memset overwrites the byval param, so the reloaded pointer must not be
+; marked global.
+define ptx_kernel void @memset_param(ptr byval(%struct.Out) align 8 %o) {
+; CHECK-LABEL: define ptx_kernel void @memset_param(
+; CHECK-SAME: ptr byval([[STRUCT_OUT:%.*]]) align 8 [[O:%.*]]) {
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr [[O]], i8 0, i64 16, i1 false)
+; CHECK-NEXT:    [[Q:%.*]] = load ptr, ptr [[O]], align 8
+; CHECK-NEXT:    store float 1.000000e+00, ptr [[Q]], align 4
+; CHECK-NEXT:    ret void
+;
+  call void @llvm.memset.p0.i64(ptr %o, i8 0, i64 16, i1 false)
+  %q = load ptr, ptr %o, align 8
+  store float 1.000000e+00, ptr %q, align 4
+  ret void
+}
+
 ; Same <2 x i64> pattern as @grid_constant_vec_i64, but the param is not
 ; grid_constant and escapes into a call that may write it: not marked.
 declare void @escape(ptr)

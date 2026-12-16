@@ -80,7 +80,7 @@ static bool byValParamMayBeWritten(const Argument &Arg) {
     const auto *I = dyn_cast<Instruction>(U->getUser());
     if (!I)
       return true;
-    if (isa<LoadInst>(I) || I->isLifetimeStartOrEnd())
+    if (isa<LoadInst>(I))
       continue;
     if (isa<GetElementPtrInst, BitCastInst, AddrSpaceCastInst, PHINode,
             SelectInst>(I)) {
@@ -93,8 +93,9 @@ static bool byValParamMayBeWritten(const Argument &Arg) {
       return true;
     }
     if (const auto *II = dyn_cast<IntrinsicInst>(I))
-      if (II->getType()->getPointerAddressSpace() ==
-          ADDRESS_SPACE_ENTRY_PARAM) {
+      if (II->getType()->isPtrOrPtrVectorTy() &&
+          II->getType()->getPointerAddressSpace() ==
+              ADDRESS_SPACE_ENTRY_PARAM) {
         PushUses(II);
         continue;
       }
