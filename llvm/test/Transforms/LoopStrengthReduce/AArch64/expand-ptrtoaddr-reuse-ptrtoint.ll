@@ -18,14 +18,9 @@ define i64 @expand_reuses_existing_ptrtoint(ptr %begin, ptr %end, ptr %cap) {
 ; CHECK-NEXT:    [[TMP4:%.*]] = add i64 [[TMP3]], 8
 ; CHECK-NEXT:    br label %[[COUNT:.*]]
 ; CHECK:       [[COUNT]]:
-; CHECK-NEXT:    [[P:%.*]] = phi ptr [ [[BEGIN]], %[[COUNT_PH]] ], [ [[PN:%.*]], %[[COUNT]] ]
-; CHECK-NEXT:    [[PN]] = getelementptr inbounds nuw i8, ptr [[P]], i64 8
-; CHECK-NEXT:    [[D:%.*]] = icmp eq ptr [[PN]], [[END]]
-; CHECK-NEXT:    br i1 [[D]], label %[[DONE_LOOPEXIT:.*]], label %[[COUNT]]
-; CHECK:       [[DONE_LOOPEXIT]]:
 ; CHECK-NEXT:    br label %[[DONE]]
 ; CHECK:       [[DONE]]:
-; CHECK-NEXT:    [[USED:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[TMP4]], %[[DONE_LOOPEXIT]] ]
+; CHECK-NEXT:    [[USED:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[TMP4]], %[[COUNT]] ]
 ; CHECK-NEXT:    [[CAPI:%.*]] = ptrtoint ptr [[CAP]] to i64
 ; CHECK-NEXT:    [[ENDI:%.*]] = ptrtoint ptr [[END]] to i64
 ; CHECK-NEXT:    [[SLACK:%.*]] = sub i64 [[CAPI]], [[ENDI]]
