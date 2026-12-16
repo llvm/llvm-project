@@ -59,7 +59,7 @@ public:
 
     void insert(GlobalDeclID ID) {
       // Just use a linear scan unless we have more than a few IDs.
-      if (Found.empty() && !Data.empty()) {
+      if (Found.empty()) {
         if (Data.size() <= 4) {
           for (auto I : Data)
             if (I == ID)
@@ -120,6 +120,14 @@ public:
     return Key.getHash();
   }
 
+  /// The hash MultiOnDiskHashTable uses for its merged table, which must be
+  /// the one llvm::DenseMapInfo computes for the key. Here that is the same as
+  /// the hash stored in the on-disk tables, so it needs no recomputation.
+  static hash_value_type MergedTableHash(const internal_key_type &Key,
+                                         hash_value_type OnDiskHash) {
+    return OnDiskHash;
+  }
+
   static internal_key_type GetInternalKey(const external_key_type &Name) {
     return Name;
   }
@@ -148,6 +156,13 @@ public:
 
   static hash_value_type ComputeHash(const internal_key_type &Key);
   static internal_key_type GetInternalKey(const external_key_type &Key);
+
+  /// See ASTDeclContextNameLookupTrait::MergedTableHash. The on-disk hash is
+  /// not the DenseMapInfo hash for this key type.
+  static hash_value_type MergedTableHash(const internal_key_type &Key,
+                                         hash_value_type OnDiskHash) {
+    return llvm::DenseMapInfo<internal_key_type>::getHashValue(Key);
+  }
 
   internal_key_type ReadKey(const unsigned char *d, unsigned);
 
@@ -181,7 +196,7 @@ public:
 
     void insert(LazySpecializationInfo Info) {
       // Just use a linear scan unless we have more than a few IDs.
-      if (Found.empty() && !Data.empty()) {
+      if (Found.empty()) {
         if (Data.size() <= 4) {
           for (auto I : Data)
             if (I == Info)
@@ -218,6 +233,13 @@ public:
 
   static internal_key_type GetInternalKey(const external_key_type &Name) {
     return Name;
+  }
+
+  /// See ASTDeclContextNameLookupTrait::MergedTableHash. The on-disk hash is
+  /// not the DenseMapInfo hash for this key type.
+  static hash_value_type MergedTableHash(const internal_key_type &Key,
+                                         hash_value_type OnDiskHash) {
+    return llvm::DenseMapInfo<internal_key_type>::getHashValue(Key);
   }
 
   static std::pair<unsigned, unsigned>
@@ -408,7 +430,7 @@ private:
 
 /// The on-disk hash table used for known header files.
 using HeaderFileInfoLookupTable =
-    llvm::OnDiskChainedHashTable<HeaderFileInfoTrait>;
+    llvm::OnDiskIterableChainedHashTable<HeaderFileInfoTrait>;
 
 } // namespace reader
 

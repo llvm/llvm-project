@@ -4561,7 +4561,12 @@ void ASTReader::loadDeclUpdateRecords(PendingUpdateRecord &Record) {
   }
 
   // Load the pending visible updates for this decl context, if it has any.
-  if (auto I = PendingVisibleUpdates.find(ID);
+  // Only declaration contexts can have visible updates, and the maps are often
+  // empty; checking that first avoids several hash lookups per declaration.
+  bool IsDeclContext = isa<DeclContext>(D);
+  if (auto I = IsDeclContext && !PendingVisibleUpdates.empty()
+                   ? PendingVisibleUpdates.find(ID)
+                   : PendingVisibleUpdates.end();
       I != PendingVisibleUpdates.end()) {
     auto VisibleUpdates = std::move(I->second);
     PendingVisibleUpdates.erase(I);
@@ -4574,7 +4579,9 @@ void ASTReader::loadDeclUpdateRecords(PendingUpdateRecord &Record) {
     DC->setHasExternalVisibleStorage(true);
   }
 
-  if (auto I = PendingModuleLocalVisibleUpdates.find(ID);
+  if (auto I = IsDeclContext && !PendingModuleLocalVisibleUpdates.empty()
+                   ? PendingModuleLocalVisibleUpdates.find(ID)
+                   : PendingModuleLocalVisibleUpdates.end();
       I != PendingModuleLocalVisibleUpdates.end()) {
     auto ModuleLocalVisibleUpdates = std::move(I->second);
     PendingModuleLocalVisibleUpdates.erase(I);
@@ -4589,7 +4596,10 @@ void ASTReader::loadDeclUpdateRecords(PendingUpdateRecord &Record) {
     DC->setHasExternalVisibleStorage(true);
   }
 
-  if (auto I = TULocalUpdates.find(ID); I != TULocalUpdates.end()) {
+  if (auto I = IsDeclContext && !TULocalUpdates.empty()
+                   ? TULocalUpdates.find(ID)
+                   : TULocalUpdates.end();
+      I != TULocalUpdates.end()) {
     auto Updates = std::move(I->second);
     TULocalUpdates.erase(I);
 
@@ -4602,7 +4612,7 @@ void ASTReader::loadDeclUpdateRecords(PendingUpdateRecord &Record) {
   }
 
   // Load any pending related decls.
-  if (D->isCanonicalDecl()) {
+  if (!RelatedDeclsMap.empty() && D->isCanonicalDecl()) {
     if (auto IT = RelatedDeclsMap.find(ID); IT != RelatedDeclsMap.end()) {
       for (auto LID : IT->second)
         GetDecl(LID);
@@ -4611,7 +4621,12 @@ void ASTReader::loadDeclUpdateRecords(PendingUpdateRecord &Record) {
   }
 
   // Load the pending specializations update for this decl, if it has any.
-  if (auto I = PendingSpecializationsUpdates.find(ID);
+  // Only templates (the canonical declaration of a class, function or variable
+  // template, see ASTWriter's RegisterTemplateSpecialization) have them.
+  bool IsTemplate = isa<RedeclarableTemplateDecl>(D);
+  if (auto I = IsTemplate && !PendingSpecializationsUpdates.empty()
+                   ? PendingSpecializationsUpdates.find(ID)
+                   : PendingSpecializationsUpdates.end();
       I != PendingSpecializationsUpdates.end()) {
     auto SpecializationUpdates = std::move(I->second);
     PendingSpecializationsUpdates.erase(I);
@@ -4620,8 +4635,10 @@ void ASTReader::loadDeclUpdateRecords(PendingUpdateRecord &Record) {
       AddSpecializations(D, Update.Data, *Update.Mod, /*IsPartial=*/false);
   }
 
-  // Load the pending specializations update for this decl, if it has any.
-  if (auto I = PendingPartialSpecializationsUpdates.find(ID);
+  // Load the pending partial specializations update for this decl, if any.
+  if (auto I = IsTemplate && !PendingPartialSpecializationsUpdates.empty()
+                   ? PendingPartialSpecializationsUpdates.find(ID)
+                   : PendingPartialSpecializationsUpdates.end();
       I != PendingPartialSpecializationsUpdates.end()) {
     auto SpecializationUpdates = std::move(I->second);
     PendingPartialSpecializationsUpdates.erase(I);

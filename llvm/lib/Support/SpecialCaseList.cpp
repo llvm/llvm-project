@@ -14,6 +14,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Support/SpecialCaseList.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/RadixTree.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
@@ -22,7 +23,6 @@
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/GlobPattern.h"
-#include "llvm/Support/LineIterator.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Regex.h"
@@ -41,6 +41,20 @@
 namespace llvm {
 
 namespace {
+
+/// Equivalent to `Line.trim()`, but without building a character set on every
+/// call; lines in large lists rarely have any whitespace to strip.
+StringRef trimLine(StringRef Line) {
+  auto IsSpace = [](char C) {
+    return C == ' ' || C == '\t' || C == '\n' || C == '\v' || C == '\f' ||
+           C == '\r';
+  };
+  while (!Line.empty() && IsSpace(Line.front()))
+    Line = Line.drop_front();
+  while (!Line.empty() && IsSpace(Line.back()))
+    Line = Line.drop_back();
+  return Line;
+}
 
 // Lagacy v1 matcher.
 class RegexMatcher {
@@ -69,16 +83,44 @@ public:
 
 private:
   struct Glob {
-    Glob(StringRef Name, unsigned LineNo, GlobPattern &&Pattern)
-        : Name(Name), LineNo(LineNo), Pattern(std::move(Pattern)) {}
+    Glob(StringRef Name, unsigned LineNo, unsigned Order, GlobPattern &&Pattern)
+        : Name(Name), LineNo(LineNo), Order(Order),
+          Pattern(std::move(Pattern)) {}
     StringRef Name;
     unsigned LineNo;
+    /// Position among all patterns inserted into this matcher, literals
+    /// included. When several patterns match, the latest one wins.
+    unsigned Order;
     GlobPattern Pattern;
+  };
+
+  /// A pattern without metacharacters matches exactly one string, and a
+  /// pattern of the form `prefix*` (with no other metacharacters) matches any
+  /// string starting with that prefix. Together these are the vast majority of
+  /// entries in large lists, so they are kept out of `Globs` and matched
+  /// without compiling a `GlobPattern`: literals by hash lookup and prefixes by
+  /// a walk over a radix tree that needs no per-pattern match.
+  struct SimplePattern {
+    StringRef Name;
+    unsigned LineNo;
+    unsigned Order;
   };
 
   void LazyInit() const;
 
-  std::vector<GlobMatcher::Glob> Globs;
+  std::vector<Glob> Globs;
+  std::vector<SimplePattern> Literals;
+  std::vector<SimplePattern> Prefixes;
+  unsigned NumPatterns = 0;
+
+  /// Maps each literal to the index in `Literals` of its latest occurrence.
+  mutable DenseMap<StringRef, unsigned> LiteralIndex;
+
+  /// Maps each prefix to the indices in `Prefixes` of the patterns with that
+  /// prefix, in insertion order.
+  mutable RadixTree<iterator_range<StringRef::const_iterator>,
+                    SmallVector<int, 1>>
+      PrefixToPattern;
 
   mutable RadixTree<iterator_range<StringRef::const_iterator>,
                     RadixTree<iterator_range<StringRef::const_reverse_iterator>,
@@ -163,11 +205,21 @@ Error GlobMatcher::insert(StringRef Pattern, unsigned LineNumber,
   if (Pattern.empty())
     return createStringError(errc::invalid_argument, "Supplied glob was blank");
 
+  if (GlobPattern::isPlainLiteral(Pattern, SlashAgnostic)) {
+    Literals.push_back({Pattern, LineNumber, NumPatterns++});
+    return Error::success();
+  }
+  if (Pattern.size() > 1 && Pattern.back() == '*' &&
+      GlobPattern::isPlainLiteral(Pattern.drop_back(), SlashAgnostic)) {
+    Prefixes.push_back({Pattern, LineNumber, NumPatterns++});
+    return Error::success();
+  }
+
   auto Res =
       GlobPattern::create(Pattern, /*MaxSubPatterns=*/1024, SlashAgnostic);
   if (auto Err = Res.takeError())
     return Err;
-  Globs.emplace_back(Pattern, LineNumber, std::move(Res.get()));
+  Globs.emplace_back(Pattern, LineNumber, NumPatterns++, std::move(Res.get()));
   return Error::success();
 }
 
@@ -175,6 +227,16 @@ void GlobMatcher::LazyInit() const {
   if (LLVM_LIKELY(Initialized))
     return;
   Initialized = true;
+
+  LiteralIndex.reserve(Literals.size());
+  for (const auto &[Idx, L] : enumerate(Literals))
+    LiteralIndex[L.Name] = Idx;
+
+  for (const auto &[Idx, P] : enumerate(Prefixes)) {
+    auto &V = PrefixToPattern.emplace(P.Name.drop_back()).first->second;
+    V.emplace_back(Idx);
+  }
+
   for (const auto &[Idx, G] : enumerate(Globs)) {
     StringRef Prefix = G.Pattern.prefix();
     StringRef Suffix = G.Pattern.suffix();
@@ -201,16 +263,42 @@ void GlobMatcher::LazyInit() const {
 unsigned GlobMatcher::match(StringRef Query) const {
   LazyInit();
 
+  // Insertion order and line number of the best match so far. Among all
+  // matching patterns the one inserted last wins.
   int Best = -1;
+  unsigned BestLineNo = 0;
+
+  if (!Literals.empty()) {
+    auto It = LiteralIndex.find(Query);
+    if (It != LiteralIndex.end()) {
+      const SimplePattern &L = Literals[It->second];
+      Best = L.Order;
+      BestLineNo = L.LineNo;
+    }
+  }
+
+  if (!PrefixToPattern.empty()) {
+    // Every prefix reached by `find_prefixes` matches; within one prefix the
+    // last inserted pattern wins.
+    for (const auto &[_, V] : PrefixToPattern.find_prefixes(Query)) {
+      const SimplePattern &P = Prefixes[V.back()];
+      if (Best < static_cast<int>(P.Order)) {
+        Best = P.Order;
+        BestLineNo = P.LineNo;
+      }
+    }
+  }
+
   if (!PrefixSuffixToGlob.empty()) {
     for (const auto &[_, SToGlob] : PrefixSuffixToGlob.find_prefixes(Query)) {
       for (const auto &[_, V] : SToGlob.find_prefixes(reverse(Query))) {
         for (int Idx : reverse(V)) {
-          if (Best > Idx)
-            break;
           const GlobMatcher::Glob &G = Globs[Idx];
+          if (Best > static_cast<int>(G.Order))
+            break;
           if (G.Pattern.match(Query)) {
-            Best = Idx;
+            Best = G.Order;
+            BestLineNo = G.LineNo;
             // As soon as we find a match in the vector, we can break for this
             // vector, since the globs are already sorted by priority within the
             // prefix group. However, we continue searching other prefix groups
@@ -228,11 +316,12 @@ unsigned GlobMatcher::match(StringRef Query) const {
     for (StringRef Q = Query; !Q.empty(); Q = Q.drop_front()) {
       for (const auto &[_, V] : SubstrToGlob.find_prefixes(Q)) {
         for (int Idx : reverse(V)) {
-          if (Best > Idx)
-            break;
           const GlobMatcher::Glob &G = Globs[Idx];
+          if (Best > static_cast<int>(G.Order))
+            break;
           if (G.Pattern.match(Query)) {
-            Best = Idx;
+            Best = G.Order;
+            BestLineNo = G.LineNo;
             // As soon as we find a match in the vector, we can break for this
             // vector, since the globs are already sorted by priority within the
             // prefix group. However, we continue searching other prefix groups
@@ -243,13 +332,19 @@ unsigned GlobMatcher::match(StringRef Query) const {
       }
     }
   }
-  return Best < 0 ? 0 : Globs[Best].LineNo;
+  return BestLineNo;
 }
 
 StringRef GlobMatcher::findRule(unsigned LineNo) const {
   for (const auto &G : Globs)
     if (G.LineNo == LineNo)
       return G.Name;
+  for (const auto &L : Literals)
+    if (L.LineNo == LineNo)
+      return L.Name;
+  for (const auto &P : Prefixes)
+    if (P.LineNo == LineNo)
+      return P.Name;
   llvm_unreachable("`findRule` should be called only with correct `LineNo`");
   return {};
 }
@@ -440,10 +535,31 @@ bool SpecialCaseList::parse(unsigned FileIdx, const MemoryBuffer *MB,
   // path. We may need parametrization in constructor in future.
   constexpr StringRef PathPrefixes[] = {"src", "!src", "mainfile", "source"};
 
-  for (line_iterator LineIt(*MB, /*SkipBlanks=*/true, /*CommentMarker=*/'#');
-       !LineIt.is_at_eof(); LineIt++) {
-    unsigned LineNo = LineIt.line_number();
-    StringRef Line = LineIt->trim();
+  // Consecutive entries almost always share their prefix and category, so
+  // remember the matcher of the previous entry instead of looking it up again.
+  Section::SectionImpl *LastImpl = nullptr;
+  StringRef LastPrefix, LastCategory;
+  Matcher *LastMatcher = nullptr;
+
+  // Walk the buffer line by line. Like `line_iterator` with blank skipping and
+  // '#' as the comment marker: a NUL byte ends the input, "\r\n" and "\n" both
+  // end a line, and empty lines and lines starting with '#' are skipped while
+  // still counting towards the line number.
+  StringRef Rest = MB->getBuffer();
+  Rest = Rest.substr(0, Rest.find('\0'));
+  for (unsigned LineNo = 1; !Rest.empty(); ++LineNo) {
+    size_t EOL = Rest.find('\n');
+    StringRef Line = Rest.substr(0, EOL);
+    if (EOL == StringRef::npos) {
+      Rest = StringRef();
+    } else {
+      Rest = Rest.substr(EOL + 1);
+      Line.consume_back("\r");
+    }
+    if (Line.empty() || Line.front() == '#')
+      continue;
+
+    Line = trimLine(Line);
     if (Line.empty())
       continue;
 
@@ -481,18 +597,24 @@ bool SpecialCaseList::parse(unsigned FileIdx, const MemoryBuffer *MB,
       return false;
     }
 
-    QueryOptions QOpts;
-    QOpts.UseGlobs = UseGlobs;
-    if (llvm::is_contained(PathPrefixes, Prefix)) {
-      QOpts.RemoveDotSlash = RemoveDotSlash;
-      QOpts.WarnDotSlashMatch = WarnDotSlash;
-      QOpts.SlashAgnostic = SlashAgnostic;
-    }
-
     auto [Pattern, Category] = Postfix.split("=");
-    auto [It, _] = CurrentImpl->Entries[Prefix].try_emplace(Category, QOpts);
+    if (!LastMatcher || CurrentImpl != LastImpl || Prefix != LastPrefix ||
+        Category != LastCategory) {
+      QueryOptions QOpts;
+      QOpts.UseGlobs = UseGlobs;
+      if (llvm::is_contained(PathPrefixes, Prefix)) {
+        QOpts.RemoveDotSlash = RemoveDotSlash;
+        QOpts.WarnDotSlashMatch = WarnDotSlash;
+        QOpts.SlashAgnostic = SlashAgnostic;
+      }
+      auto [It, _] = CurrentImpl->Entries[Prefix].try_emplace(Category, QOpts);
+      LastImpl = CurrentImpl;
+      LastPrefix = Prefix;
+      LastCategory = Category;
+      LastMatcher = &It->second;
+    }
     Pattern = Pattern.copy(StrAlloc);
-    if (auto Err = It->second.insert(Pattern, LineNo)) {
+    if (auto Err = LastMatcher->insert(Pattern, LineNo)) {
       Error =
           (Twine("malformed ") + (UseGlobs ? "glob" : "regex") + " in line " +
            Twine(LineNo) + ": '" + Pattern + "': " + toString(std::move(Err)))
