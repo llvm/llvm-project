@@ -227,7 +227,7 @@ KnownFPClass KnownFPClass::canonicalize(const KnownFPClass &KnownSrc,
 }
 
 KnownFPClass KnownFPClass::itofp(bool IsSigned, FPClassTest InterestedClasses,
-                                 function_ref<KnownBits(void)> ComputeKnownBits,
+                                 function_ref<KnownBits()> ComputeKnownBits,
                                  const fltSemantics &FltSemantics) {
   KnownFPClass Known;
 
