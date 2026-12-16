@@ -695,13 +695,6 @@ struct WorkshareLoopRuntime {
     return mapping::getNumberOfBlocksInKernel();
   }
   static uint32_t getMaxTeamThreads() { return mapping::getMaxTeamThreads(); }
-
-  static uint32_t getLevel() { return icv::Level; }
-  static uint32_t getActiveLevel() { return icv::ActiveLevel; }
-  static ParallelRegionFnTy getParallelRegionFn() {
-    return state::ParallelRegionFn;
-  }
-  static uint32_t getParallelTeamSize() { return state::ParallelTeamSize; }
 };
 
 } // namespace ompx
@@ -712,16 +705,30 @@ struct WorkshareLoopRuntime {
       IdentTy *, void (*fn)(TY, void *), void *arg, TY num_iters,              \
       TY num_threads, TY block_chunk, TY thread_chunk,                         \
       uint8_t one_iteration_per_thread) {                                      \
+    ASSERT(icv::Level == 1, "Bad distribute");                                 \
+    ASSERT(icv::ActiveLevel == 1, "Bad distribute");                           \
+    ASSERT(state::ParallelRegionFn == nullptr, "Bad distribute");              \
     ompx::StaticLoopChunker<TY, ompx::WorkshareLoopRuntime>::DistributeFor(    \
         fn, arg, num_iters, num_threads, block_chunk, thread_chunk,            \
         one_iteration_per_thread);                                             \
+    ASSERT(icv::Level == 1, "Bad distribute");                                 \
+    ASSERT(icv::ActiveLevel == 1, "Bad distribute");                           \
+    ASSERT(state::ParallelRegionFn == nullptr, "Bad distribute");              \
   }                                                                            \
   [[gnu::flatten, clang::always_inline]] void                                  \
   __kmpc_distribute_static_loop##BW(IdentTy *, void (*fn)(TY, void *),         \
                                     void *arg, TY num_iters, TY block_chunk,   \
                                     uint8_t one_iteration_per_thread) {        \
+    ASSERT(icv::Level == 0, "Bad distribute");                                 \
+    ASSERT(icv::ActiveLevel == 0, "Bad distribute");                           \
+    ASSERT(state::ParallelRegionFn == nullptr, "Bad distribute");              \
+    ASSERT(state::ParallelTeamSize == 1, "Bad distribute");                    \
     ompx::StaticLoopChunker<TY, ompx::WorkshareLoopRuntime>::Distribute(       \
         fn, arg, num_iters, block_chunk, one_iteration_per_thread);            \
+    ASSERT(icv::Level == 0, "Bad distribute");                                 \
+    ASSERT(icv::ActiveLevel == 0, "Bad distribute");                           \
+    ASSERT(state::ParallelRegionFn == nullptr, "Bad distribute");              \
+    ASSERT(state::ParallelTeamSize == 1, "Bad distribute");                    \
   }                                                                            \
   [[gnu::flatten, clang::always_inline]] void __kmpc_for_static_loop##BW(      \
       IdentTy *, void (*fn)(TY, void *), void *arg, TY num_iters,              \

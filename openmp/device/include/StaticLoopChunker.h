@@ -23,8 +23,7 @@
 namespace ompx {
 
 /// Static loop scheduling with queries supplied by Runtime.
-/// The adapter provides thread and block IDs, team dimensions, and access to
-/// the execution state.
+/// The adapter provides thread and block IDs and team dimensions.
 template <typename Ty, typename Runtime> class StaticLoopChunker {
 
   /// Generic loop nest that handles block and/or thread distribution in the
@@ -158,11 +157,6 @@ public:
   /// over all loop iterations/chunks.
   static void Distribute(void (*LoopBody)(Ty, void *), void *Arg, Ty NumIters,
                          Ty BlockChunk, uint8_t OneIterationPerThread) {
-    ASSERT(Runtime::getLevel() == 0, "Bad distribute");
-    ASSERT(Runtime::getActiveLevel() == 0, "Bad distribute");
-    ASSERT(Runtime::getParallelRegionFn() == nullptr, "Bad distribute");
-    ASSERT(Runtime::getParallelTeamSize() == 1, "Bad distribute");
-
     ASSERT(NumIters >= 0, "Bad iteration count");
     ASSERT(BlockChunk >= 0, "Bad block count");
 
@@ -191,11 +185,6 @@ public:
     else
       NormalizedLoopNestNoChunk(LoopBody, Arg, NumBlocks, BId, NumThreads, TId,
                                 NumIters, OneIterationPerThread);
-
-    ASSERT(Runtime::getLevel() == 0, "Bad distribute");
-    ASSERT(Runtime::getActiveLevel() == 0, "Bad distribute");
-    ASSERT(Runtime::getParallelRegionFn() == nullptr, "Bad distribute");
-    ASSERT(Runtime::getParallelTeamSize() == 1, "Bad distribute");
   }
 
   /// Worksharing `distribute parallel for`-loop.
@@ -211,10 +200,6 @@ public:
   static void DistributeFor(void (*LoopBody)(Ty, void *), void *Arg,
                             Ty NumIters, Ty NumThreads, Ty BlockChunk,
                             Ty ThreadChunk, uint8_t OneIterationPerThread) {
-    ASSERT(Runtime::getLevel() == 1, "Bad distribute");
-    ASSERT(Runtime::getActiveLevel() == 1, "Bad distribute");
-    ASSERT(Runtime::getParallelRegionFn() == nullptr, "Bad distribute");
-
     ASSERT(NumIters >= 0, "Bad iteration count");
     ASSERT(BlockChunk >= 0, "Bad block count");
     ASSERT(ThreadChunk >= 0, "Bad thread count");
@@ -253,10 +238,6 @@ public:
     else
       NormalizedLoopNestNoChunk(LoopBody, Arg, NumBlocks, BId, NumThreads, TId,
                                 NumIters, OneIterationPerThread);
-
-    ASSERT(Runtime::getLevel() == 1, "Bad distribute");
-    ASSERT(Runtime::getActiveLevel() == 1, "Bad distribute");
-    ASSERT(Runtime::getParallelRegionFn() == nullptr, "Bad distribute");
   }
 };
 

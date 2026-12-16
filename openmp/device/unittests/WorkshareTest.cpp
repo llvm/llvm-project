@@ -41,12 +41,6 @@ struct MockWorkshareRuntime {
   static uint32_t getBlockIdInKernel() { return BlockId; }
   static uint32_t getNumberOfBlocksInKernel() { return NumTeams; }
   static uint32_t getMaxTeamThreads() { return TeamThreads; }
-
-  // Simulate an active parallel region with no pending parallel work.
-  static uint32_t getLevel() { return 1; }
-  static uint32_t getActiveLevel() { return 1; }
-  static auto getParallelRegionFn() { return nullptr; }
-  static uint32_t getParallelTeamSize() { return TeamThreads; }
 };
 
 template <typename Ty> class WorkshareTest : public testing::Test {};
