@@ -1911,6 +1911,14 @@ Instruction *InstCombinerImpl::FoldOpIntoSelect(Instruction &Op, SelectInst *SI,
 
   SelectInst *NewSel = SelectInst::Create(SI->getCondition(), NewTV, NewFV);
 
+  // The select replaces Op's result, so preserve its no-NaN/no-Inf guarantees.
+  // nsz on Op does not imply that the sign of its zero result is insignificant.
+  if (isa<FPMathOperator>(NewSel)) {
+    FastMathFlags FMF = Op.getFastMathFlagsOrNone();
+    NewSel->setHasNoNaNs(FMF.noNaNs());
+    NewSel->setHasNoInfs(FMF.noInfs());
+  }
+
   // Preserve metadata that remains valid for the transformed select including
   // source location information.
   NewSel->copyMetadata(*SI,
@@ -3632,8 +3640,9 @@ Instruction *InstCombinerImpl::visitGetElementPtrInst(GetElementPtrInst &GEP) {
     }
   }
 
-  // nusw + nneg -> nuw
+  // nusw implies nuw if both index and scale are nneg.
   if (GEP.hasNoUnsignedSignedWrap() && !GEP.hasNoUnsignedWrap() &&
+      isIntN(IdxWidth - 1, TyAllocSize) &&
       isKnownNonNegative(Idx, SQ.getWithInstruction(&GEP))) {
     GEP.setNoWrapFlags(GEP.getNoWrapFlags() | GEPNoWrapFlags::noUnsignedWrap());
     return &GEP;
@@ -3795,8 +3804,7 @@ isAllocSiteRemovable(Instruction *AI, SmallVectorImpl<Instruction *> &Users,
                  Alignment->isPowerOf2() && Size->urem(*Alignment).isZero();
         };
         auto *CB = dyn_cast<CallBase>(AI);
-        if (CB &&
-            TLI.getLibFunc(*CB->getCalledFunction()) == LibFunc_aligned_alloc &&
+        if (CB && TLI.getLibFunc(*CB) == LibFunc_aligned_alloc &&
             TLI.has(LibFunc_aligned_alloc) && !AlignmentAndSizeKnownValid(CB))
           return std::nullopt;
         Users.emplace_back(I);
@@ -6240,16 +6248,16 @@ void InstCombiner::computeBackEdges() {
 }
 
 static bool combineInstructionsOverFunction(
-    Function &F, InstructionWorklist &Worklist, AliasAnalysis *AA,
-    AssumptionCache &AC, TargetLibraryInfo &TLI, TargetTransformInfo &TTI,
-    DominatorTree &DT, OptimizationRemarkEmitter &ORE, BlockFrequencyInfo *BFI,
-    BranchProbabilityInfo *BPI, ProfileSummaryInfo *PSI,
-    const InstCombineOptions &Opts) {
+    Function &F, AliasAnalysis *AA, AssumptionCache &AC, TargetLibraryInfo &TLI,
+    TargetTransformInfo &TTI, DominatorTree &DT, OptimizationRemarkEmitter &ORE,
+    BlockFrequencyInfo *BFI, BranchProbabilityInfo *BPI,
+    ProfileSummaryInfo *PSI, const InstCombineOptions &Opts) {
   auto &DL = F.getDataLayout();
   bool VerifyFixpoint = Opts.VerifyFixpoint &&
                         !F.hasFnAttribute("instcombine-no-verify-fixpoint");
 
   ReversePostOrderTraversal<BasicBlock *> RPOT(&F.front());
+  InstructionWorklist Worklist(F);
 
   // Lower dbg.declare intrinsics otherwise their value may be clobbered
   // by instcombiner.
@@ -6343,8 +6351,8 @@ PreservedAnalyses InstCombinePass::run(Function &F,
       &AM.getResult<BlockFrequencyAnalysis>(F) : nullptr;
   auto *BPI = AM.getCachedResult<BranchProbabilityAnalysis>(F);
 
-  if (!combineInstructionsOverFunction(F, Worklist, AA, AC, TLI, TTI, DT, ORE,
-                                       BFI, BPI, PSI, Options)) {
+  if (!combineInstructionsOverFunction(F, AA, AC, TLI, TTI, DT, ORE, BFI, BPI,
+                                       PSI, Options)) {
     // No changes, all analyses are preserved.
     LRT.update(&ID, /*Changed=*/false);
     return PreservedAnalyses::all();
@@ -6396,8 +6404,8 @@ bool InstructionCombiningPass::runOnFunction(Function &F) {
           getAnalysisIfAvailable<BranchProbabilityInfoWrapperPass>())
     BPI = &WrapperPass->getBPI();
 
-  return combineInstructionsOverFunction(F, Worklist, AA, AC, TLI, TTI, DT, ORE,
-                                         BFI, BPI, PSI, InstCombineOptions());
+  return combineInstructionsOverFunction(F, AA, AC, TLI, TTI, DT, ORE, BFI, BPI,
+                                         PSI, InstCombineOptions());
 }
 
 char InstructionCombiningPass::ID = 0;

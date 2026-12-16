@@ -14,6 +14,7 @@
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
+#include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclOpenMP.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprOpenMP.h"
@@ -180,6 +181,7 @@ const OMPClauseWithPreInit *OMPClauseWithPreInit::get(const OMPClause *C) {
   case OMPC_self_maps:
   case OMPC_at:
   case OMPC_severity:
+  case OMPC_memscope:
   case OMPC_device_type:
   case OMPC_match:
   case OMPC_nontemporal:
@@ -285,6 +287,7 @@ const OMPClauseWithPostUpdate *OMPClauseWithPostUpdate::get(const OMPClause *C) 
   case OMPC_self_maps:
   case OMPC_at:
   case OMPC_severity:
+  case OMPC_memscope:
   case OMPC_message:
   case OMPC_device_type:
   case OMPC_match:
@@ -1279,6 +1282,56 @@ OMPMapClause::CreateEmpty(const ASTContext &C,
   return Clause;
 }
 
+std::pair<CXXRecordDecl *, const VarDecl *>
+OMPMapClause::getVTableDecl(const Expr *E) {
+  assert(E && "expected non-null map expression");
+  QualType VDTy = E->getType();
+  CXXRecordDecl *CXXRecord = nullptr;
+  if (const auto *RefType = VDTy->getAs<LValueReferenceType>())
+    VDTy = RefType->getPointeeType();
+  if (VDTy->isPointerType())
+    CXXRecord = VDTy->getPointeeType()->getAsCXXRecordDecl();
+  else
+    CXXRecord = VDTy->getAsCXXRecordDecl();
+
+  const VarDecl *VD = nullptr;
+  if (const auto *DRE = dyn_cast<DeclRefExpr>(E)) {
+    // Handle BindingDecls by redirecting to their DecompositionDecl.
+    if (const auto *BD = dyn_cast<BindingDecl>(DRE->getDecl()))
+      VD = BD->getDecomposedDecl();
+    else
+      VD = dyn_cast<VarDecl>(DRE->getDecl());
+  } else if (const auto *MRE = dyn_cast<MemberExpr>(E)) {
+    if (const auto *BaseDRE = dyn_cast<DeclRefExpr>(MRE->getBase()))
+      VD = dyn_cast<VarDecl>(BaseDRE->getDecl());
+  }
+  return {CXXRecord, VD};
+}
+
+static void
+forEachOffloadVTableImpl(CXXRecordDecl *RD,
+                         llvm::SmallPtrSetImpl<const CXXRecordDecl *> &Visited,
+                         llvm::function_ref<void(CXXRecordDecl *)> Fn) {
+  if (!RD)
+    return;
+  RD = RD->getDefinition();
+  if (!RD || !RD->isCompleteDefinition() || !RD->isDynamicClass() ||
+      !Visited.insert(RD).second)
+    return;
+  Fn(RD);
+  for (const FieldDecl *Field : RD->fields())
+    forEachOffloadVTableImpl(Field->getType()->getAsCXXRecordDecl(), Visited,
+                             Fn);
+  for (const CXXBaseSpecifier &Base : RD->bases())
+    forEachOffloadVTableImpl(Base.getType()->getAsCXXRecordDecl(), Visited, Fn);
+}
+
+void OMPMapClause::forEachOffloadVTable(
+    CXXRecordDecl *RD, llvm::function_ref<void(CXXRecordDecl *)> Fn) {
+  llvm::SmallPtrSet<const CXXRecordDecl *, 8> Visited;
+  forEachOffloadVTableImpl(RD, Visited, Fn);
+}
+
 OMPToClause *OMPToClause::Create(
     const ASTContext &C, const OMPVarListLocTy &Locs, ArrayRef<Expr *> Vars,
     ArrayRef<ValueDecl *> Declarations,
@@ -2178,6 +2231,12 @@ void OMPClausePrinter::VisitOMPAtClause(OMPAtClause *Node) {
 void OMPClausePrinter::VisitOMPSeverityClause(OMPSeverityClause *Node) {
   OS << "severity("
      << getOpenMPSimpleClauseTypeName(OMPC_severity, Node->getSeverityKind())
+     << ")";
+}
+
+void OMPClausePrinter::VisitOMPMemscopeClause(OMPMemscopeClause *Node) {
+  OS << "memscope("
+     << getOpenMPSimpleClauseTypeName(OMPC_memscope, Node->getMemscopeKind())
      << ")";
 }
 

@@ -707,25 +707,25 @@ define signext i128 @shl_i128(i128 signext %a, i128 signext %b) {
 ; MMR3-NEXT:    andi $3, $3, 12
 ; MMR3-NEXT:    addiur1sp $4, 0
 ; MMR3-NEXT:    addu16 $4, $4, $3
-; MMR3-NEXT:    lw16 $6, 8($4)
-; MMR3-NEXT:    lw16 $7, 4($4)
-; MMR3-NEXT:    andi16 $5, $2, 31
-; MMR3-NEXT:    sllv $16, $7, $5
-; MMR3-NEXT:    srl16 $2, $6, 1
-; MMR3-NEXT:    xori $1, $5, 31
+; MMR3-NEXT:    lw16 $5, 8($4)
+; MMR3-NEXT:    lw16 $6, 4($4)
+; MMR3-NEXT:    andi16 $7, $2, 31
+; MMR3-NEXT:    sllv $16, $6, $7
+; MMR3-NEXT:    srl16 $2, $5, 1
+; MMR3-NEXT:    xori $1, $7, 31
 ; MMR3-NEXT:    srlv $3, $2, $1
 ; MMR3-NEXT:    lw16 $2, 0($4)
-; MMR3-NEXT:    sllv $17, $2, $5
-; MMR3-NEXT:    srl16 $2, $7, 1
+; MMR3-NEXT:    sllv $17, $2, $7
+; MMR3-NEXT:    srl16 $2, $6, 1
 ; MMR3-NEXT:    srlv $2, $2, $1
 ; MMR3-NEXT:    or16 $2, $17
 ; MMR3-NEXT:    or16 $3, $16
-; MMR3-NEXT:    sllv $6, $6, $5
-; MMR3-NEXT:    lw16 $7, 12($4)
-; MMR3-NEXT:    srl16 $4, $7, 1
+; MMR3-NEXT:    sllv $5, $5, $7
+; MMR3-NEXT:    lw16 $6, 12($4)
+; MMR3-NEXT:    srl16 $4, $6, 1
 ; MMR3-NEXT:    srlv $4, $4, $1
-; MMR3-NEXT:    or16 $4, $6
-; MMR3-NEXT:    sllv $5, $7, $5
+; MMR3-NEXT:    or16 $4, $5
+; MMR3-NEXT:    sllv $5, $6, $7
 ; MMR3-NEXT:    lwp $16, 32($sp)
 ; MMR3-NEXT:    addiusp 40
 ; MMR3-NEXT:    jrc $ra

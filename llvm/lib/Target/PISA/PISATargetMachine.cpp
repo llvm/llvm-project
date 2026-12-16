@@ -65,7 +65,6 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializePISATarget() {
   initializePISAInsertLifetimeStartPass(PR);
   initializePISAMarkConvergentNoMergePass(PR);
   initializePISAScopeSelectorPass(PR);
-  initializePISAVerifyTypesPass(PR);
   initializePISAKernelByValArgsLoweringLegacyPass(PR);
   initializePISALayoutPass(PR);
 }
@@ -168,6 +167,7 @@ public:
       : TargetPassConfig(TM, PM) {
     disablePass(&GCLoweringID);
     disablePass(&ShadowStackGCLoweringID);
+    disablePass(&GCMachineCodeAnalysisID);
     disablePass(&XRayInstrumentationID);
   }
 
@@ -183,9 +183,6 @@ public:
   void addPreRegBankSelect() override;
   bool addRegBankSelect() override;
   bool addGlobalInstructionSelect() override;
-  FunctionPass *createTargetRegisterAllocator(bool) override { return nullptr; }
-  void addRegAssignAndRewriteFast() override {}
-  void addRegAssignAndRewriteOptimized() override {}
   void addPreRegAlloc() override;
   void addPostRegAlloc() override;
   void addPreEmitPass() override;
@@ -213,20 +210,10 @@ void PISAPassConfig::addIRPasses() {
   // A temporary solution to prevent divergent barrier calls.
   addPass(createPISALayoutPass());
 
-  // Disable passes that assume physical registers exist.
+  // Disable post-RA passes not desired by PISA.
   disablePass(&PrologEpilogCodeInserterID);
-  disablePass(&MachineLateInstrsCleanupID);
-  disablePass(&MachineCopyPropagationID);
   disablePass(&TailDuplicateLegacyID);
-  disablePass(&StackMapLivenessID);
   disablePass(&LiveDebugValuesID);
-  disablePass(&PostRAMachineSinkingID);
-  disablePass(&PostRASchedulerID);
-  disablePass(&FuncletLayoutID);
-  disablePass(&PatchableFunctionID);
-  disablePass(&ShrinkWrapID);
-  disablePass(&RemoveLoadsIntoFakeUsesID);
-  disablePass(&GCMachineCodeAnalysisID);
 }
 
 void PISAPassConfig::addISelPrepare() {
@@ -236,7 +223,6 @@ void PISAPassConfig::addISelPrepare() {
 
 bool PISAPassConfig::addIRTranslator() {
   addPass(new IRTranslatorLegacy(getOptLevel()));
-  addPass(createPISAVerifyTypesPass());
   addPass(createPISAReplaceIntrinsicsPass());
   return false;
 }
@@ -245,13 +231,11 @@ void PISAPassConfig::addPreLegalizeMachineIR() {
   if (getOptLevel() != CodeGenOptLevel::None) {
     addPass(createPISALegalizePredicatesPass());
     addPass(createPISAPreLegalizerCombiner());
-    addPass(createPISAVerifyTypesPass());
   }
 }
 
 bool PISAPassConfig::addLegalizeMachineIR() {
   addPass(new LegalizerLegacy());
-  addPass(createPISAVerifyTypesPass());
   return false;
 }
 
@@ -259,7 +243,6 @@ void PISAPassConfig::addPreRegBankSelect() {
   if (getOptLevel() != CodeGenOptLevel::None) {
     addPass(&MachineCSELegacyID);
     addPass(createPISAPostLegalizerCombiner());
-    addPass(createPISAVerifyTypesPass());
   }
 }
 
@@ -275,7 +258,6 @@ bool PISAPassConfig::addGlobalInstructionSelect() {
   if (getOptLevel() != CodeGenOptLevel::None)
     addPass(&MachineCSELegacyID);
 
-  addPass(createPISAVerifyTypesPass());
   addPass(new InstructionSelectLegacy(getOptLevel()));
   addPass(createPISAScopeSelectorPass());
   addPass(createPISACacheHintSelectorPass());
