@@ -1315,7 +1315,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
   case Instruction::UIToFP: {
     Known = KnownFPClass::itofp(
         Op->getOpcode() == Instruction::SIToFP, InterestedClasses,
-        [&Op, DemandedElts, &Q, Depth]() {
+        [&]() {
           return computeKnownBits(Op->getOperand(0), DemandedElts, Q,
                                   Depth + 1);
         },

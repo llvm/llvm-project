@@ -6374,9 +6374,8 @@ KnownFPClass SelectionDAG::computeKnownFPClass(SDValue Op,
   case ISD::UINT_TO_FP: {
     Known = KnownFPClass::itofp(
         Op.getOpcode() == ISD::SINT_TO_FP, InterestedClasses,
-        [&Op, DemandedElts, Depth, this]() {
-          return this->computeKnownBits(Op.getOperand(0), DemandedElts,
-                                        Depth + 1);
+        [&]() {
+          return computeKnownBits(Op.getOperand(0), DemandedElts, Depth + 1);
         },
         Op.getValueType().getScalarType().getFltSemantics());
     break;
