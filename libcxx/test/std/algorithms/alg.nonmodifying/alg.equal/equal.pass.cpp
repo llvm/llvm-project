@@ -145,15 +145,24 @@ TEST_CONSTEXPR_CXX20 void test_vector_bool() {
 }
 
 TEST_CONSTEXPR_CXX20 bool test() {
-  types::for_each_in_cartesian_square(types::cpp17_input_iterator_list<int*>(), Test<int>());
-  types::for_each_in_cartesian_square(types::cpp17_input_iterator_list<char*>(), Test<char>());
-  types::for_each_in_cartesian_square(types::cpp17_input_iterator_list<AddressCompare*>(), Test<AddressCompare>());
+  using int_iterators = types::cpp17_input_iterator_list<int*>;
+  types::for_each_in_cartesian_product(int_iterators(), int_iterators(), Test<int>());
+
+  using char_iterators = types::cpp17_input_iterator_list<char*>;
+  types::for_each_in_cartesian_product(char_iterators(), char_iterators(), Test<char>());
+
+  using address_compare_iterators = types::cpp17_input_iterator_list<AddressCompare*>;
+  types::for_each_in_cartesian_product(
+      address_compare_iterators(), address_compare_iterators(), Test<AddressCompare>());
 
   types::for_each(types::integral_types(), TestNarrowingEqualTo());
 
 #if TEST_STD_VER >= 20
-  types::for_each_in_cartesian_square(
-      types::cpp17_input_iterator_list<trivially_equality_comparable*>(), Test<trivially_equality_comparable>());
+  using trivially_equality_comparable_iterators = types::cpp17_input_iterator_list<trivially_equality_comparable*>;
+  types::for_each_in_cartesian_product(
+      trivially_equality_comparable_iterators(),
+      trivially_equality_comparable_iterators(),
+      Test<trivially_equality_comparable>());
 #endif
 
   { // Test vector<bool>::iterator optimization
@@ -271,9 +280,13 @@ int main(int, char**) {
   static_assert(test());
 #endif
 
-  types::for_each_in_cartesian_square(types::integer_types(), TestTypes());
-  types::for_each_in_cartesian_square(types::as_pointers<types::cv_qualified_versions<int> >(), Test<int>());
-  types::for_each_in_cartesian_square(types::as_pointers<types::cv_qualified_versions<char> >(), Test<char>());
+  types::for_each_in_cartesian_product(types::integer_types(), types::integer_types(), TestTypes());
+
+  using pointers_to_cv_ints = types::as_pointers<types::cv_qualified_versions<int> >;
+  types::for_each_in_cartesian_product(pointers_to_cv_ints(), pointers_to_cv_ints(), Test<int>());
+
+  using pointers_to_cv_chars = types::as_pointers<types::cv_qualified_versions<char> >;
+  types::for_each_in_cartesian_product(pointers_to_cv_chars(), pointers_to_cv_chars(), Test<char>());
 
   {
     Derived d;
