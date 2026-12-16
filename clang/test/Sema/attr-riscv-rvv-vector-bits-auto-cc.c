@@ -1,10 +1,10 @@
-// All riscv_rvv_vector_bits types in one signature must imply the same
-// ABI_VLEN (N / LMUL, or lanes * R for a mask).
-
 // RUN: %clang_cc1 -triple riscv64-none-linux-gnu \
 // RUN:   -target-feature +f -target-feature +d -target-feature +zve64d \
 // RUN:   -ffreestanding -fsyntax-only -verify -mvscale-min=2 -mvscale-max=2 \
 // RUN:   %s
+
+// All riscv_rvv_vector_bits types in one signature must imply the same
+// ABI_VLEN (N / LMUL, or lanes * R for a mask).
 
 typedef __rvv_int32m1_t  vint32m1_t;
 typedef __rvv_int32m2_t  vint32m2_t;
@@ -55,6 +55,9 @@ typedef __rvv_int32m4_t vint32m4_t;
 typedef vint32m4_t m4_64 __attribute__((riscv_rvv_vector_bits(64))); // ABI=16
 
 void bad_abi_16(m4_64 a); // expected-error {{'m4_64' (vector of 2 'int' values) implies an ABI VLEN of 16, which 'riscv_vls_cc' does not support; the ABI VLEN must be at least 32}}
+
+// Only the first error is reported.
+m4_64 bad_abi_16_twice(m4_64 a, m1_64 b); // expected-error {{'m4_64' (vector of 2 'int' values) implies an ABI VLEN of 16, which 'riscv_vls_cc' does not support; the ABI VLEN must be at least 32}}
 
 __attribute__((riscv_vls_cc(64))) void ok_explicit_64(m1_64 a);
 

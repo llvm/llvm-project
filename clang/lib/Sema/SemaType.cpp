@@ -2806,6 +2806,9 @@ QualType Sema::BuildFunctionType(QualType T,
   if (Invalid)
     return QualType();
 
+  if (!Context.getTargetInfo().getTriple().isRISCV())
+    return Context.getFunctionType(T, ParamTypes, EPI);
+
   // An instantiated signature picks its implied riscv_vls_cc here.
   FunctionProtoType::ExtProtoInfo NewEPI = EPI;
   NewEPI.ExtInfo = EPI.ExtInfo.withCallingConv(RISCV().getImpliedVLSCallingConv(

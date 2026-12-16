@@ -1,13 +1,13 @@
-// A riscv_rvv_vector_bits typedef implies riscv_vls_cc(ABI_VLEN), with
-// ABI_VLEN = N / LMUL, or lanes * R for a mask. At the fixed VLEN (128) the
-// standard calling convention is kept.
-
 // RUN: %clang_cc1 -triple riscv64-none-linux-gnu \
 // RUN:   -target-feature +f -target-feature +d -target-feature +zve64d \
 // RUN:   -mvscale-min=2 -mvscale-max=2 \
 // RUN:   -O1 -emit-llvm -o - %s | FileCheck %s
 
 // REQUIRES: riscv-registered-target
+
+// A riscv_rvv_vector_bits typedef implies riscv_vls_cc(ABI_VLEN), with
+// ABI_VLEN = N / LMUL, or lanes * R for a mask. At the fixed VLEN (128) the
+// standard calling convention is kept.
 
 #include <riscv_vector.h>
 

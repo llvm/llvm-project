@@ -1710,32 +1710,28 @@ CallingConv SemaRISCV::getImpliedVLSCallingConv(CallingConv CC, QualType RetTy,
                            ? VScale->first * llvm::RISCV::RVVBitsPerBlock
                            : 0;
 
+  // Collect the ABI_VLEN of Ty. Return false after reporting an error.
   SmallVector<uint64_t, 2> ABIVLens;
-  bool Invalid = false;
   auto Scan = [&](QualType Ty) {
     if (Ty.isNull() || Ty->isDependentType())
-      return;
+      return true;
     QualType VecTy = getRVVFixedLengthArgType(Context, Ty);
     if (VecTy.isNull())
-      return;
+      return true;
     std::optional<uint64_t> ABIVLen =
         getRVVFixedLengthImpliedABIVLen(Context, VecTy);
     if (!ABIVLen)
-      return;
+      return true;
     if (*ABIVLen < 32) {
       Diag(Loc, diag::err_riscv_vls_cc_unsupported_abi_vlen)
           << VecTy << unsigned(*ABIVLen);
-      Invalid = true;
-      return;
+      return false;
     }
     if (!llvm::is_contained(ABIVLens, *ABIVLen))
       ABIVLens.push_back(*ABIVLen);
+    return true;
   };
-  Scan(RetTy);
-  for (QualType ParamTy : ParamTys)
-    Scan(ParamTy);
-
-  if (Invalid || ABIVLens.empty())
+  if (!Scan(RetTy) || !llvm::all_of(ParamTys, Scan) || ABIVLens.empty())
     return CC;
   if (ABIVLens.size() > 1) {
     Diag(Loc, diag::err_riscv_vls_cc_inconsistent_abi_vlen)

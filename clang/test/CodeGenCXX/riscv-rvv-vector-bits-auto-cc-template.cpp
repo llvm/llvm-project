@@ -1,5 +1,3 @@
-// An instantiated template picks the implied riscv_vls_cc and its ABI tag.
-
 // RUN: %clang_cc1 -triple riscv64-none-linux-gnu %s -emit-llvm -o - \
 // RUN:   -target-feature +f -target-feature +d -target-feature +zve64d \
 // RUN:   -mvscale-min=2 -mvscale-max=2 | FileCheck %s --check-prefixes=CHECK,FIXED
@@ -8,6 +6,8 @@
 // RUN:   -target-feature +zvl128b | FileCheck %s --check-prefixes=CHECK,ZVL
 
 // REQUIRES: riscv-registered-target
+
+// An instantiated template picks the implied riscv_vls_cc and its ABI tag.
 
 #include <riscv_vector.h>
 
