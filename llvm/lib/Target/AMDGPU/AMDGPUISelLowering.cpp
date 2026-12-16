@@ -70,21 +70,12 @@ KnownBits AMDGPUTargetLowering::computeKnownBitsForMul24(
                         SelfMultiply);
 }
 
-static KnownBits computeKnownBitsForMulHi24(const KnownBits &LHSKnown,
-                                            const KnownBits &RHSKnown,
-                                            bool IsSigned, bool SelfMultiply) {
-  // The generic multiply-high helpers treat the operands as independent.
-  if (SelfMultiply) {
-    KnownBits Product = AMDGPUTargetLowering::computeKnownBitsForMul24(
-        LHSKnown, RHSKnown, 64, IsSigned, SelfMultiply);
-    return Product.extractBits(32, 32);
-  }
-
-  KnownBits LHS24 = LHSKnown.trunc(24);
-  KnownBits RHS24 = RHSKnown.trunc(24);
-  if (IsSigned)
-    return KnownBits::mulhs(LHS24.sext(32), RHS24.sext(32));
-  return KnownBits::mulhu(LHS24.zext(32), RHS24.zext(32));
+KnownBits AMDGPUTargetLowering::computeKnownBitsForMulHi24(
+    const KnownBits &LHSKnown, const KnownBits &RHSKnown, unsigned BitWidth,
+    bool IsSigned, bool SelfMultiply) {
+  KnownBits Product = computeKnownBitsForMul24(LHSKnown, RHSKnown, 2 * BitWidth,
+                                               IsSigned, SelfMultiply);
+  return Product.extractBits(BitWidth, BitWidth);
 }
 
 AMDGPUTargetLowering::AMDGPUTargetLowering(const TargetMachine &TM,
@@ -6254,13 +6245,13 @@ void AMDGPUTargetLowering::computeKnownBitsForTargetNode(
           Depth + 1);
 
     bool IsSigned = Opc == AMDGPUISD::MUL_I24 || Opc == AMDGPUISD::MULHI_I24;
+    unsigned BitWidth = Op.getScalarValueSizeInBits();
     if (Opc == AMDGPUISD::MULHI_I24 || Opc == AMDGPUISD::MULHI_U24) {
-      Known = computeKnownBitsForMulHi24(LHSKnown, RHSKnown, IsSigned,
+      Known = computeKnownBitsForMulHi24(LHSKnown, RHSKnown, BitWidth, IsSigned,
                                          SelfMultiply);
       break;
     }
-    Known = computeKnownBitsForMul24(LHSKnown, RHSKnown,
-                                     Op.getScalarValueSizeInBits(), IsSigned,
+    Known = computeKnownBitsForMul24(LHSKnown, RHSKnown, BitWidth, IsSigned,
                                      SelfMultiply);
     break;
   }
@@ -6446,6 +6437,10 @@ unsigned AMDGPUTargetLowering::computeNumSignBitsForTargetInstr(
   case AMDGPU::G_AMDGPU_BUFFER_LOAD_USHORT:
   case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_USHORT:
     return 16;
+  case AMDGPU::G_INTRINSIC:
+    return cast<GIntrinsic>(MI)->getIntrinsicID() == Intrinsic::amdgcn_mulhi_i24
+               ? 17
+               : 1;
   case AMDGPU::G_AMDGPU_SMED3:
   case AMDGPU::G_AMDGPU_UMED3: {
     auto [Dst, Src0, Src1, Src2] = MI->getFirst4Regs();

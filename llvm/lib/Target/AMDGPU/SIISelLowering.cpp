@@ -21158,7 +21158,9 @@ void SITargetLowering::computeKnownBitsForTargetInstr(
       break;
     }
     case Intrinsic::amdgcn_mul_u24:
-    case Intrinsic::amdgcn_mul_i24: {
+    case Intrinsic::amdgcn_mul_i24:
+    case Intrinsic::amdgcn_mulhi_u24:
+    case Intrinsic::amdgcn_mulhi_i24: {
       Register LHS = MI->getOperand(2).getReg();
       Register RHS = MI->getOperand(3).getReg();
 
@@ -21178,8 +21180,16 @@ void SITargetLowering::computeKnownBitsForTargetInstr(
       if (SelfMultiply)
         SelfMultiply &= isGuaranteedNotToBeUndef(LHS, MRI, Depth + 1);
 
-      Known = computeKnownBitsForMul24(LHSKnown, RHSKnown, Known.getBitWidth(),
-                                       IID == Intrinsic::amdgcn_mul_i24,
+      bool IsSigned = IID == Intrinsic::amdgcn_mul_i24 ||
+                      IID == Intrinsic::amdgcn_mulhi_i24;
+      unsigned BitWidth = Known.getBitWidth();
+      if (IID == Intrinsic::amdgcn_mulhi_i24 ||
+          IID == Intrinsic::amdgcn_mulhi_u24) {
+        Known = computeKnownBitsForMulHi24(LHSKnown, RHSKnown, BitWidth,
+                                           IsSigned, SelfMultiply);
+        break;
+      }
+      Known = computeKnownBitsForMul24(LHSKnown, RHSKnown, BitWidth, IsSigned,
                                        SelfMultiply);
       break;
     }
