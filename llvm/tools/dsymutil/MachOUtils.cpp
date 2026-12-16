@@ -575,7 +575,8 @@ bool generateDsymCompanion(
   }
 
   // Write the load command for the __DWARF segment.
-  if (!createDwarfSegment(MCAsm, DwarfVMAddr, DwarfSegmentStart,
+  if (NumDwarfSections &&
+      !createDwarfSegment(MCAsm, DwarfVMAddr, DwarfSegmentStart,
                           DwarfSegmentSize, NumDwarfSections, Writer,
                           AllowSectionHeaderOffsetOverflow, Diagnostics))
     return false;
