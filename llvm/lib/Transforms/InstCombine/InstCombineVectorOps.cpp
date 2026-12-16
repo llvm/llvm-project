@@ -3202,6 +3202,7 @@ Instruction *InstCombinerImpl::visitShuffleVectorInst(ShuffleVectorInst &SVI) {
       }
     for (BitCastInst *BC : BCs) {
       unsigned BegIdx = Mask.front();
+      Value *Src = V;
       Type *TgtTy = BC->getDestTy();
       unsigned TgtElemBitWidth = DL.getTypeSizeInBits(TgtTy);
       if (!TgtElemBitWidth)
@@ -3220,8 +3221,8 @@ Instruction *InstCombinerImpl::visitShuffleVectorInst(ShuffleVectorInst &SVI) {
         SmallVector<int, 16> ShuffleMask(SrcNumElems, -1);
         for (unsigned I = 0, E = MaskElems, Idx = BegIdx; I != E; ++Idx, ++I)
           ShuffleMask[I] = Idx;
-        V = Builder.CreateShuffleVector(V, ShuffleMask,
-                                        SVI.getName() + ".extract");
+        Src = Builder.CreateShuffleVector(V, ShuffleMask,
+                                          SVI.getName() + ".extract");
         BegIdx = 0;
       }
       unsigned SrcElemsPerTgtElem = TgtElemBitWidth / SrcElemBitWidth;
@@ -3229,7 +3230,8 @@ Instruction *InstCombinerImpl::visitShuffleVectorInst(ShuffleVectorInst &SVI) {
       BegIdx /= SrcElemsPerTgtElem;
       auto [It, Inserted] = NewBCs.try_emplace(CastSrcTy);
       if (Inserted)
-        It->second = Builder.CreateBitCast(V, CastSrcTy, SVI.getName() + ".bc");
+        It->second =
+            Builder.CreateBitCast(Src, CastSrcTy, SVI.getName() + ".bc");
       auto *Ext = Builder.CreateExtractElement(It->second, BegIdx,
                                                SVI.getName() + ".extract");
       // The shufflevector isn't being replaced: the bitcast that used it
