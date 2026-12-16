@@ -82,14 +82,17 @@ llvm::calculateRegAllocScore(const MachineFunction &MF,
       },
       [&](const MachineInstr &MI) {
         return MF.getSubtarget().getInstrInfo()->isReMaterializable(MI);
+      },
+      [&](const MachineInstr &MI) {
+        return MF.getSubtarget().getInstrInfo()->isSpillOrReloadViaReg(MI);
       });
 }
 
 RegAllocScore llvm::calculateRegAllocScore(
     const MachineFunction &MF,
     llvm::function_ref<double(const MachineBasicBlock &)> GetBBFreq,
-    llvm::function_ref<bool(const MachineInstr &)>
-        IsTriviallyRematerializable) {
+    llvm::function_ref<bool(const MachineInstr &)> IsTriviallyRematerializable,
+    llvm::function_ref<bool(const MachineInstr &)> IsSpillOrReloadViaReg) {
   RegAllocScore Total;
 
   for (const MachineBasicBlock &MBB : MF) {
@@ -100,7 +103,7 @@ RegAllocScore llvm::calculateRegAllocScore(
       if (MI.isDebugInstr() || MI.isKill() || MI.isInlineAsm()) {
         continue;
       }
-      if (MI.isCopy()) {
+      if (MI.isCopy() || IsSpillOrReloadViaReg(MI)) {
         MBBScore.onCopy(BlockFreqRelativeToEntrypoint);
       } else if (IsTriviallyRematerializable(MI)) {
         if (MI.getDesc().isAsCheapAsAMove()) {

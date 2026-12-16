@@ -1823,6 +1823,12 @@ public:
   Register isStoreToStackSlot(const MachineInstr &MI, int &FrameIndex,
                               TypeSize &MemBytes) const override;
 
+  bool isSpillOrReloadViaReg(const MachineInstr &MI) const override {
+    unsigned Opc = MI.getOpcode();
+    return Opc == AMDGPU::SI_SPILL_S32_TO_VGPR ||
+           Opc == AMDGPU::SI_RESTORE_S32_FROM_VGPR;
+  }
+
   unsigned getInstSizeInBytes(const MachineInstr &MI) const override;
 
   InstSizeVerifyMode
