@@ -877,7 +877,10 @@ public:
       return;
 
     // var_sp could be nullptr if valobj_sp is a result of a DIL expression.
-    if (var_sp) {
+    if (!var_sp) {
+      if (m_option_variable.show_scope)
+        s.PutCString("EVALUATED: ");
+    } else {
       switch (var_sp->GetScope()) {
       case eValueTypeVariableGlobal:
         if (m_option_variable.show_scope)
