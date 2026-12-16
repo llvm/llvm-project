@@ -113,6 +113,12 @@ static cl::opt<bool> PropagateSampleProfileImports(
     cl::desc("Propagate sample-profile import GUIDs from callee to caller "
              "during inlining"));
 
+static cl::opt<bool> DisableKeepingCalleeCountForAvailExternCallers(
+    "inline-disable-keep-callee-count-for-avail-extern-callers", cl::Hidden,
+    cl::init(false),
+    cl::desc("When inlining into an available_externally caller, "
+             "decrement the callee entry count as for any other caller"));
+
 static cl::opt<unsigned> InlinerAttributeWindow(
     "max-inst-checked-for-throw-during-inlining", cl::Hidden,
     cl::desc("the maximum number of instructions analyzed for may throw during "
@@ -2207,7 +2213,8 @@ static void updateCallProfile(Function *Callee, const ValueToValueMapTy &VMap,
   int64_t CallCount = std::min(CallSiteCount.value_or(0), CalleeEntryCount);
   // An available_externally caller is not emitted in this module, so inlining
   // into it must not decrement Callee's remaining out-of-line entry count.
-  if (TheCall.getCaller()->hasAvailableExternallyLinkage()) {
+  if (!DisableKeepingCalleeCountForAvailExternCallers &&
+      TheCall.getCaller()->hasAvailableExternallyLinkage()) {
     scaleClonedCallProfiles(VMap, static_cast<uint64_t>(CallCount),
                             CalleeEntryCount);
     return;
