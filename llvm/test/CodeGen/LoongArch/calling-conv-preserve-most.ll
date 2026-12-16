@@ -319,3 +319,51 @@ define void @preserve_mostcc4() nounwind {
   call void asm sideeffect "", "{r12},{r13},{r14},{r15},{r20},{r23},{r24}"(i32 %1, i32 %2, i32 %3, i32 %4, i32 %5, i32 %6, i32 %7)
   ret void
 }
+
+; The callee returns in R4, which a function returning void has to preserve,
+; so this is not a tail call.
+define preserve_mostcc void @preserve_mostcc5() nounwind {
+; LA32-LABEL: preserve_mostcc5:
+; LA32:       # %bb.0:
+; LA32-NEXT:    addi.w $sp, $sp, -16
+; LA32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
+; LA32-NEXT:    st.w $a0, $sp, 8 # 4-byte Folded Spill
+; LA32-NEXT:    st.w $a1, $sp, 4 # 4-byte Folded Spill
+; LA32-NEXT:    bl preserve_mostcc_ret_i64_func
+; LA32-NEXT:    ld.w $a1, $sp, 4 # 4-byte Folded Reload
+; LA32-NEXT:    ld.w $a0, $sp, 8 # 4-byte Folded Reload
+; LA32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
+; LA32-NEXT:    addi.w $sp, $sp, 16
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: preserve_mostcc5:
+; LA64:       # %bb.0:
+; LA64-NEXT:    addi.d $sp, $sp, -16
+; LA64-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
+; LA64-NEXT:    st.d $a0, $sp, 0 # 8-byte Folded Spill
+; LA64-NEXT:    pcaddu18i $ra, %call36(preserve_mostcc_ret_i64_func)
+; LA64-NEXT:    jirl $ra, $ra, 0
+; LA64-NEXT:    ld.d $a0, $sp, 0 # 8-byte Folded Reload
+; LA64-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
+; LA64-NEXT:    addi.d $sp, $sp, 16
+; LA64-NEXT:    ret
+  tail call preserve_mostcc i64 @preserve_mostcc_ret_i64_func()
+  ret void
+}
+
+; Tail calling a function with the same return type is fine.
+define preserve_mostcc i64 @preserve_mostcc6(i64 %x) nounwind {
+; LA32-LABEL: preserve_mostcc6:
+; LA32:       # %bb.0:
+; LA32-NEXT:    b preserve_mostcc_tail_call_callee
+;
+; LA64-LABEL: preserve_mostcc6:
+; LA64:       # %bb.0:
+; LA64-NEXT:    pcaddu18i $t8, %call36(preserve_mostcc_tail_call_callee)
+; LA64-NEXT:    jr $t8
+  %r = tail call preserve_mostcc i64 @preserve_mostcc_tail_call_callee(i64 %x)
+  ret i64 %r
+}
+
+declare preserve_mostcc i64 @preserve_mostcc_ret_i64_func()
+declare preserve_mostcc i64 @preserve_mostcc_tail_call_callee(i64)

@@ -41,7 +41,7 @@ define i32 @extractelt_add_v8i32(ptr %p) {
 ; LA64:       # %bb.0: # %entry
 ; LA64-NEXT:    xvld $xr0, $a0, 0
 ; LA64-NEXT:    xvaddi.wu $xr0, $xr0, 13
-; LA64-NEXT:    xvpickve2gr.w $a0, $xr0, 2
+; LA64-NEXT:    vpickve2gr.w $a0, $vr0, 2
 ; LA64-NEXT:    ret
 entry:
   %x = load <8 x i32>, ptr %p
@@ -55,8 +55,8 @@ define i64 @extractelt_add_v4i64(ptr %p) {
 ; LA32:       # %bb.0: # %entry
 ; LA32-NEXT:    xvld $xr0, $a0, 0
 ; LA32-NEXT:    xvaddi.du $xr0, $xr0, 12
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 2
-; LA32-NEXT:    xvpickve2gr.w $a1, $xr0, 3
+; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 2
+; LA32-NEXT:    vpickve2gr.w $a1, $vr0, 3
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: extractelt_add_v4i64:

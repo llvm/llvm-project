@@ -22,7 +22,8 @@ subroutine vec_ld_testi8(arg1, arg2, res)
   res = vec_ld(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i8, ptr %{{.*}}, align 1
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i8 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i8 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[call:.*]] = call <4 x i32> @llvm.ppc.altivec.lvx(ptr %[[addr]])
 ! LLVMIR: %[[bc:.*]] = bitcast <4 x i32> %[[call]] to <16 x i8>
 ! LLVMIR: store <16 x i8> %[[bc]], ptr %2, align 16
@@ -35,7 +36,8 @@ subroutine vec_ld_testi16(arg1, arg2, res)
   res = vec_ld(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i16, ptr %0, align 2
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i16 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i16 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[call:.*]] = call <4 x i32> @llvm.ppc.altivec.lvx(ptr %[[addr]])
 ! LLVMIR: %[[bc:.*]] = bitcast <4 x i32> %[[call]] to <8 x i16>
 ! LLVMIR: store <8 x i16> %[[bc]], ptr %2, align 16
@@ -48,7 +50,8 @@ subroutine vec_ld_testi32(arg1, arg2, res)
   res = vec_ld(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i32, ptr %0, align 4
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i32 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i32 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[bc:.*]] = call <4 x i32> @llvm.ppc.altivec.lvx(ptr %[[addr]])
 ! LLVMIR: store <4 x i32> %[[bc]], ptr %2, align 16
 end subroutine vec_ld_testi32
@@ -61,7 +64,8 @@ subroutine vec_ld_testf32(arg1, arg2, res)
 
 ! LLVMIR: %[[arg1:.*]] = load i64, ptr %0, align 8
 ! LLVMIR: %[[arg1i32:.*]] = trunc i64 %[[arg1]] to i32
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i32 %[[arg1i32]]
+! LLVMIR: %[[arg1i32_ext:.*]] = sext i32 %[[arg1i32]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1i32_ext]]
 ! LLVMIR: %[[call:.*]] = call <4 x i32> @llvm.ppc.altivec.lvx(ptr %[[addr]])
 ! LLVMIR: %[[bc:.*]] = bitcast <4 x i32> %[[call]] to <4 x float>
 ! LLVMIR: store <4 x float> %[[bc]], ptr %2, align 16
@@ -74,7 +78,8 @@ subroutine vec_ld_testu32(arg1, arg2, res)
   res = vec_ld(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i8, ptr %0, align 1
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i8 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i8 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[call:.*]] = call <4 x i32> @llvm.ppc.altivec.lvx(ptr %[[addr]])
 ! LLVMIR: store <4 x i32> %[[call]], ptr %2, align 16
 end subroutine vec_ld_testu32
@@ -87,7 +92,8 @@ subroutine vec_ld_testi32a(arg1, arg2, res)
   res = vec_ld(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i32, ptr %0, align 4
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i32 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i32 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[call:.*]] = call <4 x i32> @llvm.ppc.altivec.lvx(ptr %[[addr]])
 ! LLVMIR: store <4 x i32> %[[call]], ptr %2, align 16
 end subroutine vec_ld_testi32a
@@ -101,7 +107,8 @@ subroutine vec_ld_testf32av(arg1, arg2, res)
 
 ! LLVMIR: %[[arg1:.*]] = load i64, ptr %0, align 8
 ! LLVMIR: %[[arg1i32:.*]] = trunc i64 %[[arg1]] to i32
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i32 %[[arg1i32]]
+! LLVMIR: %[[arg1i32_ext:.*]] = sext i32 %[[arg1i32]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1i32_ext]]
 ! LLVMIR: %[[call:.*]] = call <4 x i32> @llvm.ppc.altivec.lvx(ptr %[[addr]])
 ! LLVMIR: %[[bc:.*]] = bitcast <4 x i32> %[[call]] to <4 x float>
 ! LLVMIR: store <4 x float> %[[bc]], ptr %2, align 16
@@ -115,7 +122,8 @@ subroutine vec_ld_testi32s(arg1, arg2, res)
   res = vec_ld(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i32, ptr %0, align 4
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i32 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i32 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[call:.*]] = call <4 x i32> @llvm.ppc.altivec.lvx(ptr %[[addr]])
 ! LLVMIR: %[[bc:.*]] = bitcast <4 x i32> %[[call]] to <4 x float>
 ! LLVMIR: store <4 x float> %[[bc]], ptr %2, align 16
@@ -133,7 +141,8 @@ subroutine vec_lde_testi8s(arg1, arg2, res)
   res = vec_lde(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i8, ptr %0, align 1
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i8 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i8 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[call:.*]] = call <16 x i8> @llvm.ppc.altivec.lvebx(ptr %[[addr]])
 ! LLVMIR: store <16 x i8> %[[call]], ptr %2, align 16
 end subroutine vec_lde_testi8s
@@ -146,7 +155,8 @@ subroutine vec_lde_testi16a(arg1, arg2, res)
   res = vec_lde(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i16, ptr %0, align 2
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i16 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i16 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[call:.*]] = call <8 x i16> @llvm.ppc.altivec.lvehx(ptr %[[addr]])
 ! LLVMIR: store <8 x i16> %[[call]], ptr %2, align 16
 end subroutine vec_lde_testi16a
@@ -159,7 +169,8 @@ subroutine vec_lde_testi32a(arg1, arg2, res)
   res = vec_lde(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i32, ptr %0, align 4
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i32 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i32 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[call:.*]] = call <4 x i32> @llvm.ppc.altivec.lvewx(ptr %[[addr]])
 ! LLVMIR: store <4 x i32> %[[call]], ptr %2, align 16
 end subroutine vec_lde_testi32a
@@ -189,7 +200,8 @@ subroutine vec_ldl_testi8(arg1, arg2, res)
   res = vec_ldl(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i8, ptr %{{.*}}, align 1
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i8 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i8 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[call:.*]] = call <4 x i32> @llvm.ppc.altivec.lvxl(ptr %[[addr]])
 ! LLVMIR: %[[bc:.*]] = bitcast <4 x i32> %[[call]] to <16 x i8>
 ! LLVMIR: store <16 x i8> %[[bc]], ptr %2, align 16
@@ -202,7 +214,8 @@ subroutine vec_ldl_testi16(arg1, arg2, res)
   res = vec_ldl(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i16, ptr %0, align 2
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i16 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i16 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[call:.*]] = call <4 x i32> @llvm.ppc.altivec.lvxl(ptr %[[addr]])
 ! LLVMIR: %[[bc:.*]] = bitcast <4 x i32> %[[call]] to <8 x i16>
 ! LLVMIR: store <8 x i16> %[[bc]], ptr %2, align 16
@@ -215,7 +228,8 @@ subroutine vec_ldl_testi32(arg1, arg2, res)
   res = vec_ldl(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i32, ptr %0, align 4
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i32 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i32 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[bc:.*]] = call <4 x i32> @llvm.ppc.altivec.lvxl(ptr %[[addr]])
 ! LLVMIR: store <4 x i32> %[[bc]], ptr %2, align 16
 end subroutine vec_ldl_testi32
@@ -241,7 +255,8 @@ subroutine vec_ldl_testu32(arg1, arg2, res)
   res = vec_ldl(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i8, ptr %0, align 1
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i8 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i8 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[call:.*]] = call <4 x i32> @llvm.ppc.altivec.lvxl(ptr %[[addr]])
 ! LLVMIR: store <4 x i32> %[[call]], ptr %2, align 16
 end subroutine vec_ldl_testu32
@@ -254,7 +269,8 @@ subroutine vec_ldl_testi32a(arg1, arg2, res)
   res = vec_ldl(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i32, ptr %0, align 4
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i32 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i32 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[call:.*]] = call <4 x i32> @llvm.ppc.altivec.lvxl(ptr %[[addr]])
 ! LLVMIR: store <4 x i32> %[[call]], ptr %2, align 16
 end subroutine vec_ldl_testi32a
@@ -281,7 +297,8 @@ subroutine vec_ldl_testi32s(arg1, arg2, res)
   res = vec_ldl(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i32, ptr %0, align 4
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i32 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i32 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[call:.*]] = call <4 x i32> @llvm.ppc.altivec.lvxl(ptr %[[addr]])
 ! LLVMIR: %[[bc:.*]] = bitcast <4 x i32> %[[call]] to <4 x float>
 ! LLVMIR: store <4 x float> %[[bc]], ptr %2, align 16
@@ -449,7 +466,8 @@ subroutine vec_lxv_testi8a(arg1, arg2, res)
   res = vec_lxv(arg1, arg2)
 
 ! LLVMIR_P9: %[[arg1:.*]] = load i8, ptr %0, align 1
-! LLVMIR_P9: %[[addr:.*]] = getelementptr i8, ptr %1, i8 %[[arg1]]
+! LLVMIR_P9: %[[arg1_ext:.*]] = sext i8 %[[arg1]] to i64
+! LLVMIR_P9: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR_P9: %[[ld:.*]] = load <16 x i8>, ptr %[[addr]], align 1
 ! LLVMIR_P9: store <16 x i8> %[[ld]], ptr %2, align 16
 end subroutine vec_lxv_testi8a
@@ -462,7 +480,8 @@ subroutine vec_lxv_testi16a(arg1, arg2, res)
   res = vec_lxv(arg1, arg2)
 
 ! LLVMIR_P9: %[[arg1:.*]] = load i16, ptr %0, align 2
-! LLVMIR_P9: %[[addr:.*]] = getelementptr i8, ptr %1, i16 %[[arg1]]
+! LLVMIR_P9: %[[arg1_ext:.*]] = sext i16 %[[arg1]] to i64
+! LLVMIR_P9: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR_P9: %[[ld:.*]] = load <8 x i16>, ptr %[[addr]], align 1
 ! LLVMIR_P9: store <8 x i16> %[[ld]], ptr %2, align 16
 end subroutine vec_lxv_testi16a
@@ -475,7 +494,8 @@ subroutine vec_lxv_testi32a(arg1, arg2, res)
   res = vec_lxv(arg1, arg2)
 
 ! LLVMIR_P9: %[[arg1:.*]] = load i32, ptr %0, align 4
-! LLVMIR_P9: %[[addr:.*]] = getelementptr i8, ptr %1, i32 %[[arg1]]
+! LLVMIR_P9: %[[arg1_ext:.*]] = sext i32 %[[arg1]] to i64
+! LLVMIR_P9: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR_P9: %[[ld:.*]] = load <4 x i32>, ptr %[[addr]], align 1
 ! LLVMIR_P9: store <4 x i32> %[[ld]], ptr %2, align 16
 end subroutine vec_lxv_testi32a
@@ -488,7 +508,8 @@ subroutine vec_lxv_testf32a(arg1, arg2, res)
   res = vec_lxv(arg1, arg2)
 
 ! LLVMIR_P9: %[[arg1:.*]] = load i16, ptr %0, align 2
-! LLVMIR_P9: %[[addr:.*]] = getelementptr i8, ptr %1, i16 %[[arg1]]
+! LLVMIR_P9: %[[arg1_ext:.*]] = sext i16 %[[arg1]] to i64
+! LLVMIR_P9: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR_P9: %[[ld:.*]] = load <4 x float>, ptr %[[addr]], align 1
 ! LLVMIR_P9: store <4 x float> %[[ld]], ptr %2, align 16
 end subroutine vec_lxv_testf32a
@@ -518,7 +539,8 @@ subroutine vec_xld2_testi8a(arg1, arg2, res)
   res = vec_xld2(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i8, ptr %0, align 1
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i8 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i8 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[ld:.*]] = call contract <2 x double> @llvm.ppc.vsx.lxvd2x(ptr %[[addr]])
 ! LLVMIR: %[[bc:.*]] = bitcast <2 x double> %[[ld]] to <16 x i8>
 ! LLVMIR: store <16 x i8> %[[bc]], ptr %2, align 16
@@ -532,7 +554,8 @@ subroutine vec_xld2_testi16(arg1, arg2, res)
   res = vec_xld2(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i32, ptr %0, align 4
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i32 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i32 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[ld:.*]] = call contract <2 x double> @llvm.ppc.vsx.lxvd2x(ptr %[[addr]])
 ! LLVMIR: %[[bc:.*]] = bitcast <2 x double> %[[ld]] to <8 x i16>
 ! LLVMIR: store <8 x i16> %[[bc]], ptr %2, align 16
@@ -546,7 +569,8 @@ subroutine vec_xld2_testi32a(arg1, arg2, res)
   res = vec_xld2(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i32, ptr %0, align 4
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i32 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i32 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[ld:.*]] = call contract <2 x double> @llvm.ppc.vsx.lxvd2x(ptr %[[addr]])
 ! LLVMIR: %[[bc:.*]] = bitcast <2 x double> %[[ld]] to <4 x i32>
 ! LLVMIR: store <4 x i32> %[[bc]], ptr %2, align 16
@@ -574,7 +598,8 @@ subroutine vec_xld2_testf32a(arg1, arg2, res)
   res = vec_xld2(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i16, ptr %0, align 2
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i16 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i16 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[ld:.*]] = call contract <2 x double> @llvm.ppc.vsx.lxvd2x(ptr %[[addr]])
 ! LLVMIR: %[[bc:.*]] = bitcast <2 x double> %[[ld]] to <4 x float>
 ! LLVMIR: store <4 x float> %[[bc]], ptr %2, align 16
@@ -605,7 +630,8 @@ subroutine vec_xl_testi8a(arg1, arg2, res)
   res = vec_xl(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i8, ptr %0, align 1
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i8 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i8 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[ld:.*]] = load <16 x i8>, ptr %[[addr]], align 1
 ! LLVMIR: store <16 x i8> %[[ld]], ptr %2, align 16
 end subroutine vec_xl_testi8a
@@ -618,7 +644,8 @@ subroutine vec_xl_testi16a(arg1, arg2, res)
   res = vec_xl(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i16, ptr %0, align 2
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i16 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i16 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[ld:.*]] = load <8 x i16>, ptr %[[addr]], align 1
 ! LLVMIR: store <8 x i16> %[[ld]], ptr %2, align 16
 end subroutine vec_xl_testi16a
@@ -631,7 +658,8 @@ subroutine vec_xl_testi32a(arg1, arg2, res)
   res = vec_xl(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i32, ptr %0, align 4
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i32 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i32 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[ld:.*]] = call <4 x i32> @llvm.ppc.vsx.lxvw4x(ptr %[[addr]])
 ! LLVMIR: store <4 x i32> %[[ld]], ptr %2, align 16
 end subroutine vec_xl_testi32a
@@ -658,7 +686,8 @@ subroutine vec_xl_testf32a(arg1, arg2, res)
   res = vec_xl(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i16, ptr %0, align 2
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i16 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i16 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[ld:.*]] = call <4 x i32> @llvm.ppc.vsx.lxvw4x(ptr %[[addr]])
 ! LLVMIR: %[[bc:.*]] = bitcast <4 x i32> %[[ld]] to <4 x float>
 ! LLVMIR: store <4 x float> %[[bc]], ptr %2, align 16
@@ -724,7 +753,8 @@ subroutine vec_xl_be_testi8a(arg1, arg2, res)
   res = vec_xl_be(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i8, ptr %0, align 1
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i8 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i8 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[ld:.*]] = load <16 x i8>, ptr %[[addr]], align 1
 ! LLVMIR-LE: %[[shff:.*]] = shufflevector <16 x i8> %[[ld]], <16 x i8> poison, <16 x i32> <i32 15, i32 14, i32 13, i32 12, i32 11, i32 10, i32 9, i32 8, i32 7, i32 6, i32 5, i32 4, i32 3, i32 2, i32 1, i32 0>
 ! LLVMIR-LE: store <16 x i8> %[[shff]], ptr %2, align 16
@@ -739,7 +769,8 @@ subroutine vec_xl_be_testi16a(arg1, arg2, res)
   res = vec_xl_be(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i16, ptr %0, align 2
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i16 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i16 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[ld:.*]] = load <8 x i16>, ptr %[[addr]], align 1
 ! LLVMIR-LE: %[[shff:.*]] = shufflevector <8 x i16> %[[ld]], <8 x i16> poison, <8 x i32> <i32 7, i32 6, i32 5, i32 4, i32 3, i32 2, i32 1, i32 0>
 ! LLVMIR-LE: store <8 x i16> %[[shff]], ptr %2, align 16
@@ -754,7 +785,8 @@ subroutine vec_xl_be_testi32a(arg1, arg2, res)
   res = vec_xl_be(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i32, ptr %0, align 4
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i32 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i32 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR:  %[[ld:.*]] = load <4 x i32>, ptr %[[addr]], align 1
 ! LLVMIR-LE:  %[[shff:.*]] = shufflevector <4 x i32> %[[ld]], <4 x i32> poison, <4 x i32> <i32 3, i32 2, i32 1, i32 0>
 ! LLVMIR-LE:  store <4 x i32> %[[shff]], ptr %2, align 16
@@ -784,7 +816,8 @@ subroutine vec_xl_be_testf32a(arg1, arg2, res)
   res = vec_xl_be(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i16, ptr %0, align 2
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i16 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i16 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR:  %[[ld:.*]] = load <4 x float>, ptr %[[addr]], align 1
 ! LLVMIR-LE:  %[[shff:.*]] = shufflevector <4 x float> %[[ld]], <4 x float> poison, <4 x i32> <i32 3, i32 2, i32 1, i32 0>
 ! LLVMIR-LE:  store <4 x float> %[[shff]], ptr %2, align 16
@@ -818,7 +851,8 @@ subroutine vec_xlw4_testi8a(arg1, arg2, res)
   res = vec_xlw4(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i8, ptr %0, align 1
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i8 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i8 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[ld:.*]] = call <4 x i32> @llvm.ppc.vsx.lxvw4x(ptr %[[addr]])
 ! LLVMIR: %[[res:.*]] = bitcast <4 x i32> %[[ld]] to <16 x i8>
 ! LLVMIR: store <16 x i8> %[[res]], ptr %2, align 16
@@ -832,7 +866,8 @@ subroutine vec_xlw4_testi16a(arg1, arg2, res)
   res = vec_xlw4(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i16, ptr %0, align 2
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i16 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i16 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[ld:.*]] = call <4 x i32> @llvm.ppc.vsx.lxvw4x(ptr %[[addr]])
 ! LLVMIR: %[[res:.*]] = bitcast <4 x i32> %[[ld]] to <8 x i16>
 ! LLVMIR: store <8 x i16> %[[res]], ptr %2, align 16
@@ -846,7 +881,8 @@ subroutine vec_xlw4_testu32a(arg1, arg2, res)
   res = vec_xlw4(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i32, ptr %0, align 4
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i32 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i32 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[ld:.*]] = call <4 x i32> @llvm.ppc.vsx.lxvw4x(ptr %[[addr]])
 ! LLVMIR: store <4 x i32> %[[ld]], ptr %2, align 16
 end subroutine vec_xlw4_testu32a
@@ -859,7 +895,8 @@ subroutine vec_xlw4_testf32a(arg1, arg2, res)
   res = vec_xlw4(arg1, arg2)
 
 ! LLVMIR: %[[arg1:.*]] = load i16, ptr %0, align 2
-! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i16 %[[arg1]]
+! LLVMIR: %[[arg1_ext:.*]] = sext i16 %[[arg1]] to i64
+! LLVMIR: %[[addr:.*]] = getelementptr i8, ptr %1, i64 %[[arg1_ext]]
 ! LLVMIR: %[[ld:.*]] = call <4 x i32> @llvm.ppc.vsx.lxvw4x(ptr %[[addr]])
 ! LLVMIR: %[[res:.*]] = bitcast <4 x i32> %[[ld]] to <4 x float>
 ! LLVMIR: store <4 x float> %[[res]], ptr %2, align 16
