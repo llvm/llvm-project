@@ -4129,9 +4129,10 @@ define void @store_factor2_swapped(ptr %ptr, <2 x i32> %v0, <2 x i32> %v1) {
 ;
 ; CHECK-GI-LABEL: store_factor2_swapped:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 killed $d0_d1 def $d0_d1
-; CHECK-GI-NEXT:    // kill: def $d1 killed $d1 killed $d0_d1 def $d0_d1
-; CHECK-GI-NEXT:    st2 { v0.2s, v1.2s }, [x0]
+; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECK-GI-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECK-GI-NEXT:    zip1 v0.4s, v1.4s, v0.4s
+; CHECK-GI-NEXT:    str q0, [x0]
 ; CHECK-GI-NEXT:    ret
   %interleaved.vec = shufflevector <2 x i32> %v0, <2 x i32> %v1, <4 x i32> <i32 2, i32 0, i32 3, i32 1>
   store <4 x i32> %interleaved.vec, ptr %ptr, align 4
@@ -4164,9 +4165,9 @@ define void @store_factor2_swapped_q(ptr %ptr, <4 x i32> %v0, <4 x i32> %v1) {
 ;
 ; CHECK-GI-LABEL: store_factor2_swapped_q:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    // kill: def $q0 killed $q0 killed $q0_q1 def $q0_q1
-; CHECK-GI-NEXT:    // kill: def $q1 killed $q1 killed $q0_q1 def $q0_q1
-; CHECK-GI-NEXT:    st2 { v0.4s, v1.4s }, [x0]
+; CHECK-GI-NEXT:    zip1 v2.4s, v1.4s, v0.4s
+; CHECK-GI-NEXT:    zip2 v0.4s, v1.4s, v0.4s
+; CHECK-GI-NEXT:    stp q2, q0, [x0]
 ; CHECK-GI-NEXT:    ret
   %interleaved.vec = shufflevector <4 x i32> %v0, <4 x i32> %v1, <8 x i32> <i32 4, i32 0, i32 5, i32 1, i32 6, i32 2, i32 7, i32 3>
   store <8 x i32> %interleaved.vec, ptr %ptr, align 4
@@ -4227,10 +4228,20 @@ define void @store_factor3_swapped(ptr %ptr, <8 x i32> %v0, <8 x i32> %v1) {
 ;
 ; CHECK-GI-LABEL: store_factor3_swapped:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    // kill: def $q0 killed $q0 killed $q0_q1_q2 def $q0_q1_q2
-; CHECK-GI-NEXT:    // kill: def $q1 killed $q1 killed $q0_q1_q2 def $q0_q1_q2
-; CHECK-GI-NEXT:    // kill: def $q2 killed $q2 killed $q0_q1_q2 def $q0_q1_q2
-; CHECK-GI-NEXT:    st3 { v0.4s, v1.4s, v2.4s }, [x0]
+; CHECK-GI-NEXT:    mov s3, v1.s[0]
+; CHECK-GI-NEXT:    mov s4, v0.s[1]
+; CHECK-GI-NEXT:    mov s5, v2.s[2]
+; CHECK-GI-NEXT:    mov v3.s[1], v0.s[0]
+; CHECK-GI-NEXT:    mov v4.s[1], v2.s[1]
+; CHECK-GI-NEXT:    mov v5.s[1], v1.s[3]
+; CHECK-GI-NEXT:    mov v3.s[2], v2.s[0]
+; CHECK-GI-NEXT:    mov v4.s[2], v1.s[2]
+; CHECK-GI-NEXT:    mov v5.s[2], v0.s[3]
+; CHECK-GI-NEXT:    mov v3.s[3], v1.s[1]
+; CHECK-GI-NEXT:    mov v4.s[3], v0.s[2]
+; CHECK-GI-NEXT:    mov v5.s[3], v2.s[3]
+; CHECK-GI-NEXT:    stp q3, q4, [x0]
+; CHECK-GI-NEXT:    str q5, [x0, #32]
 ; CHECK-GI-NEXT:    ret
   %interleaved.vec = shufflevector <8 x i32> %v0, <8 x i32> %v1, <12 x i32> <i32 4, i32 0, i32 8, i32 5, i32 1, i32 9, i32 6, i32 2, i32 10, i32 7, i32 3, i32 11>
   store <12 x i32> %interleaved.vec, ptr %ptr, align 4
@@ -4294,11 +4305,24 @@ define void @store_factor4_swapped(ptr %ptr, <8 x i32> %v0, <8 x i32> %v1) {
 ;
 ; CHECK-GI-LABEL: store_factor4_swapped:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    // kill: def $q0 killed $q0 killed $q0_q1_q2_q3 def $q0_q1_q2_q3
-; CHECK-GI-NEXT:    // kill: def $q1 killed $q1 killed $q0_q1_q2_q3 def $q0_q1_q2_q3
-; CHECK-GI-NEXT:    // kill: def $q2 killed $q2 killed $q0_q1_q2_q3 def $q0_q1_q2_q3
-; CHECK-GI-NEXT:    // kill: def $q3 killed $q3 killed $q0_q1_q2_q3 def $q0_q1_q2_q3
-; CHECK-GI-NEXT:    st4 { v0.4s, v1.4s, v2.4s, v3.4s }, [x0]
+; CHECK-GI-NEXT:    mov s4, v1.s[0]
+; CHECK-GI-NEXT:    mov s5, v1.s[1]
+; CHECK-GI-NEXT:    mov s6, v1.s[2]
+; CHECK-GI-NEXT:    mov s1, v1.s[3]
+; CHECK-GI-NEXT:    mov v4.s[1], v0.s[0]
+; CHECK-GI-NEXT:    mov v5.s[1], v0.s[1]
+; CHECK-GI-NEXT:    mov v6.s[1], v0.s[2]
+; CHECK-GI-NEXT:    mov v1.s[1], v0.s[3]
+; CHECK-GI-NEXT:    mov v4.s[2], v2.s[0]
+; CHECK-GI-NEXT:    mov v5.s[2], v2.s[1]
+; CHECK-GI-NEXT:    mov v6.s[2], v2.s[2]
+; CHECK-GI-NEXT:    mov v1.s[2], v2.s[3]
+; CHECK-GI-NEXT:    mov v4.s[3], v3.s[0]
+; CHECK-GI-NEXT:    mov v5.s[3], v3.s[1]
+; CHECK-GI-NEXT:    mov v6.s[3], v3.s[2]
+; CHECK-GI-NEXT:    mov v1.s[3], v3.s[3]
+; CHECK-GI-NEXT:    stp q4, q5, [x0]
+; CHECK-GI-NEXT:    stp q6, q1, [x0, #32]
 ; CHECK-GI-NEXT:    ret
   %interleaved.vec = shufflevector <8 x i32> %v0, <8 x i32> %v1, <16 x i32> <i32 4, i32 0, i32 8, i32 12, i32 5, i32 1, i32 9, i32 13, i32 6, i32 2, i32 10, i32 14, i32 7, i32 3, i32 11, i32 15>
   store <16 x i32> %interleaved.vec, ptr %ptr, align 4
