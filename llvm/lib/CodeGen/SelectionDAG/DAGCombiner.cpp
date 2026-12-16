@@ -2267,7 +2267,7 @@ SDValue DAGCombiner::visitTokenFactor(SDNode *N) {
 
   SmallVector<SDNode *, 8> TFs;     // List of token factors to visit.
   SmallVector<SDValue, 8> Ops;      // Ops for replacing token factor.
-  SmallPtrSet<SDNode*, 16> SeenOps;
+  SmallDenseMap<SDNode *, unsigned, 16> SeenOps; // Index in Ops of each node.
   bool Changed = false;             // If we should replace this token factor.
 
   // Start out with this token factor.
@@ -2309,7 +2309,7 @@ SDValue DAGCombiner::visitTokenFactor(SDNode *N) {
 
       default:
         // Only add if it isn't already in the list.
-        if (SeenOps.insert(Op.getNode()).second)
+        if (SeenOps.try_emplace(Op.getNode(), Ops.size()).second)
           Ops.push_back(Op);
         else
           Changed = true;
@@ -2344,13 +2344,12 @@ SDValue DAGCombiner::visitTokenFactor(SDNode *N) {
   auto AddToWorklist = [&](unsigned CurIdx, SDNode *Op, unsigned OpNumber) {
     // If this is an Op, we can remove the op from the list. Remark any
     // search associated with it as from the current OpNumber.
-    if (SeenOps.contains(Op)) {
+    auto SeenIt = SeenOps.find(Op);
+    if (SeenIt != SeenOps.end()) {
       Changed = true;
       DidPruneOps = true;
-      unsigned OrigOpNumber = 0;
-      while (OrigOpNumber < Ops.size() && Ops[OrigOpNumber].getNode() != Op)
-        OrigOpNumber++;
-      assert((OrigOpNumber != Ops.size()) &&
+      unsigned OrigOpNumber = SeenIt->second;
+      assert(Ops[OrigOpNumber].getNode() == Op &&
              "expected to find TokenFactor Operand");
       // Re-mark worklist from OrigOpNumber to OpNumber
       for (unsigned i = CurIdx + 1; i < Worklist.size(); ++i) {
