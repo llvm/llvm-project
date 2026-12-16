@@ -20,6 +20,42 @@ declare i8 @llvm.convert.to.arbitrary.fp.i8.f64(double, metadata, metadata, i1)
 ; Layout: sign(1) exp(5) mant(2), bias=15
 ; Supports: Inf, NaN, signed zero, denormals
 
+; Saturation clamps infinities even when the format supports them.
+define i8 @to_f8e5m2_inf_saturate() {
+; CHECK-LABEL: to_f8e5m2_inf_saturate:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_mov_b32_e32 v0, 0x7b
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %r = call i8 @llvm.convert.to.arbitrary.fp.i8.f32(float +inf, metadata !"Float8E5M2", metadata !"round.tonearest", i1 true)
+  ret i8 %r
+}
+
+; The low and high bytes hold the results for +Inf and -Inf, respectively.
+define i16 @to_f8e5m2_inf_v2f16_saturate() {
+; CHECK-LABEL: to_f8e5m2_inf_v2f16_saturate:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_mov_b32_e32 v0, 0xfb7b
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %r = call <2 x i8> @llvm.convert.to.arbitrary.fp.v2i8.v2f16(
+      <2 x half> <half +inf, half -inf>, metadata !"Float8E5M2", metadata !"round.tonearest", i1 true)
+  %bits = bitcast <2 x i8> %r to i16
+  ret i16 %bits
+}
+
+define i16 @to_f8e5m2_inf_v2f16() {
+; CHECK-LABEL: to_f8e5m2_inf_v2f16:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_mov_b32_e32 v0, 0xfc7c
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %r = call <2 x i8> @llvm.convert.to.arbitrary.fp.v2i8.v2f16(
+      <2 x half> <half +inf, half -inf>, metadata !"Float8E5M2", metadata !"round.tonearest", i1 false)
+  %bits = bitcast <2 x i8> %r to i16
+  ret i16 %bits
+}
+
 ; Float8E5M2 runtime arg test
 define i8 @to_f8e5m2_dynamic(float %x) {
 ; CHECK-LABEL: to_f8e5m2_dynamic:

@@ -10097,7 +10097,7 @@ SDValue TargetLowering::expandCONVERT_TO_ARBITRARY_FP(SDNode *Node,
       DAG.getNode(ISD::AND, dl, SetCCVT, ExpAtMax, MantExceedsMax);
   SDValue IsOverflow = DAG.getNode(ISD::OR, dl, SetCCVT, ExpOF, ExpMantOF);
 
-  // Build overflow result.
+  // Infinities and finite overflows have the same conversion result.
   SDValue OverflowResult;
 
   if (Saturate) {
@@ -10142,24 +10142,6 @@ SDValue TargetLowering::expandCONVERT_TO_ARBITRARY_FP(SDNode *Node,
     NaNResult = DAG.getPOISON(IntVT);
   }
 
-  // Inf handling.
-  SDValue InfResult;
-  if (DstNFBehavior == fltNonfiniteBehavior::IEEE754) {
-    // Produce signed infinity.
-    uint64_t InfBits = (uint64_t)DstExpMax << DstMant;
-    InfResult = DAG.getNode(ISD::OR, dl, IntVT, SignShifted,
-                            DAG.getConstant(InfBits, dl, IntVT));
-  } else if (Saturate) {
-    // Inf saturates to max finite.
-    uint64_t MaxFinite =
-        ((uint64_t)DstExpMaxNormal << DstMant) | DstMaxMantAtMaxExp;
-    InfResult = DAG.getNode(ISD::OR, dl, IntVT, SignShifted,
-                            DAG.getConstant(MaxFinite, dl, IntVT));
-  } else {
-    // No Inf and not saturating -> poison.
-    InfResult = DAG.getPOISON(IntVT);
-  }
-
   SDValue ZeroResult = SignShifted;
 
   // Final selection in an order: NaN takes priority, then Inf, then Zero.
@@ -10170,7 +10152,7 @@ SDValue TargetLowering::expandCONVERT_TO_ARBITRARY_FP(SDNode *Node,
 
   SDValue Result = FiniteResult;
   Result = DAG.getSelect(dl, IntVT, IsZero, ZeroResult, Result);
-  Result = DAG.getSelect(dl, IntVT, IsInf, InfResult, Result);
+  Result = DAG.getSelect(dl, IntVT, IsInf, OverflowResult, Result);
 
   // Negative values are unrepresentable in an unsigned format: clamp to zero
   // when saturating, poison otherwise so no select is needed. -0.0 is handled
