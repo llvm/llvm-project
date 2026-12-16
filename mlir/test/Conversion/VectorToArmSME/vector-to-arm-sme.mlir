@@ -150,6 +150,20 @@ func.func @transfer_read_2d_transpose_with_mask_f32(%src : memref<?x?xf32>, %mas
 
 // -----
 
+// CHECK-LABEL: @transfer_read_2d_transpose_masked_f32
+// CHECK-SAME:    %[[SRC:.*]]: memref<?x?xf32>, %[[MASK:.*]]: vector<[4]x[4]xi1>
+// CHECK-NOT:     vector.mask
+// CHECK:         arm_sme.tile_load %[[SRC]][{{.*}}], {{.*}}, %[[MASK]] layout<vertical> : memref<?x?xf32>, vector<[4]x[4]xf32>
+func.func @transfer_read_2d_transpose_masked_f32(%src : memref<?x?xf32>, %mask : vector<[4]x[4]xi1>) {
+  %c0 = arith.constant 0 : index
+  %pad = arith.constant 0.0 : f32
+  %0 = vector.mask %mask { vector.transfer_read %src[%c0, %c0], %pad {permutation_map = affine_map<(d0, d1) -> (d1, d0)>, in_bounds = [true, true]} : memref<?x?xf32>, vector<[4]x[4]xf32> } : vector<[4]x[4]xi1> -> vector<[4]x[4]xf32>
+  "prevent.dce"(%0) : (vector<[4]x[4]xf32>) -> ()
+  return
+}
+
+// -----
+
 // CHECK-LABEL: @transfer_read_2d_masked_i16
 // CHECK-SAME:    %[[SRC:.*]]: memref<?x?xi16>, %[[MASK:.*]]: vector<[8]x[8]xi1>
 // CHECK-NOT:     vector.mask
@@ -345,6 +359,20 @@ func.func @transfer_write_2d_transpose_i64(%vector : vector<[2]x[2]xi64>, %dest 
 func.func @transfer_write_2d_transpose_with_mask_bf16(%vector : vector<[8]x[8]xbf16>, %dest : memref<?x?xbf16>, %mask : vector<[8]x[8]xi1>) {
   %c0 = arith.constant 0 : index
   vector.transfer_write %vector, %dest[%c0, %c0], %mask {permutation_map = affine_map<(d0, d1) -> (d1, d0)>, in_bounds = [true, true]} : vector<[8]x[8]xbf16>, memref<?x?xbf16>
+  return
+}
+
+// -----
+
+// CHECK-LABEL: func.func @transfer_write_2d_transpose_masked_bf16(
+// CHECK-SAME:                                                     %[[VECTOR:.*]]: vector<[8]x[8]xbf16>,
+// CHECK-SAME:                                                     %[[DEST:.*]]: memref<?x?xbf16>,
+// CHECK-SAME:                                                     %[[MASK:.*]]: vector<[8]x[8]xi1>) {
+// CHECK-NOT:     vector.mask
+// CHECK:         arm_sme.tile_store %[[VECTOR]], %[[DEST]]{{\[}}%{{.*}}, %{{.*}}], %[[MASK]] layout<vertical> : memref<?x?xbf16>, vector<[8]x[8]xbf16>
+func.func @transfer_write_2d_transpose_masked_bf16(%vector : vector<[8]x[8]xbf16>, %dest : memref<?x?xbf16>, %mask : vector<[8]x[8]xi1>) {
+  %c0 = arith.constant 0 : index
+  vector.mask %mask { vector.transfer_write %vector, %dest[%c0, %c0] {permutation_map = affine_map<(d0, d1) -> (d1, d0)>, in_bounds = [true, true]} : vector<[8]x[8]xbf16>, memref<?x?xbf16> } : vector<[8]x[8]xi1>
   return
 }
 
