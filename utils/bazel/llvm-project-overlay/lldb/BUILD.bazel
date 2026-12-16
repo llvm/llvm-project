@@ -1048,6 +1048,24 @@ cc_binary(
     deps = ["//llvm:Support"],
 )
 
+# A developer tool that rewrites SB API sources in place to add the
+# LLDB_INSTRUMENT macros to their methods.
+cc_binary(
+    name = "lldb-instr",
+    srcs = ["tools/lldb-instr/Instrument.cpp"],
+    deps = [
+        "//clang:ast",
+        "//clang:basic",
+        "//clang:codegen",
+        "//clang:frontend",
+        "//clang:lex",
+        "//clang:rewrite",
+        "//clang:serialization",
+        "//clang:tooling",
+        "//llvm:Support",
+    ],
+)
+
 gentbl_cc_library(
     name = "lldb_server_opts_gen",
     strip_include_prefix = ".",
