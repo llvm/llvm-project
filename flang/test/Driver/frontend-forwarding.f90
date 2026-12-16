@@ -8,6 +8,11 @@
 ! RUN:     -fdefault-double-8 \
 ! RUN:     -fdefault-integer-8 \
 ! RUN:     -fdefault-real-8 \
+! RUN:     -fdisable-real-3 \
+! RUN:     -fdisable-real-10 \
+! RUN:     -fdisable-real-16 \
+! RUN:     -fdisable-integer-2 \
+! RUN:     -fdisable-integer-16 \
 ! RUN:     -flarge-sizes \
 ! RUN:     -fconvert=little-endian \
 ! RUN:     -ffp-contract=fast \
@@ -42,6 +47,11 @@
 ! CHECK: "-fdefault-double-8"
 ! CHECK: "-fdefault-integer-8"
 ! CHECK: "-fdefault-real-8"
+! CHECK: "-fdisable-real-3"
+! CHECK: "-fdisable-real-10"
+! CHECK: "-fdisable-real-16"
+! CHECK: "-fdisable-integer-2"
+! CHECK: "-fdisable-integer-16"
 ! CHECK: "-flarge-sizes"
 ! CHECK: "-ffp-contract=fast"
 ! CHECK: "-menable-no-nans"
