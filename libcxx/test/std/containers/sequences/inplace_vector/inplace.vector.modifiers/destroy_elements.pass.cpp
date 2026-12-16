@@ -23,13 +23,13 @@
 #include "../common.h"
 #include "test_macros.h"
 
-struct Tracker {
+struct Tracker2 {
   int* alive_;
 
-  constexpr explicit Tracker(int& alive) : alive_(&alive) { ++*alive_; }
-  constexpr Tracker(const Tracker& other) : alive_(other.alive_) { ++*alive_; }
-  constexpr Tracker& operator=(const Tracker&) = default;
-  constexpr ~Tracker() { --*alive_; }
+  constexpr explicit Tracker2(int& alive) : alive_(&alive) { ++*alive_; }
+  constexpr Tracker2(const Tracker2& other) : alive_(other.alive_) { ++*alive_; }
+  constexpr Tracker2& operator=(const Tracker2&) = default;
+  constexpr ~Tracker2() { --*alive_; }
 };
 
 struct NonTrivialDtor {
@@ -45,7 +45,7 @@ constexpr bool test() {
   if (!TEST_IS_CONSTANT_EVALUATED || TEST_INPLACE_VECTOR_NONTRIVIAL_CONSTEXPR) {
     int alive = 0;
     {
-      std::inplace_vector<Tracker, 8> c;
+      std::inplace_vector<Tracker2, 8> c;
       c.emplace_back(alive);
       c.emplace_back(alive);
       c.emplace_back(alive);

@@ -36,15 +36,10 @@ using InplaceVector = std::inplace_vector<T, 32>;
 template <class T>
 using SmallInplaceVector = std::inplace_vector<T, 8>;
 
-template <class T, class Expected>
-constexpr void assert_inplace_vector_equal(const T& c, const Expected& expected) {
-  assert(c.size() == std::ranges::size(expected));
-  assert(std::ranges::equal(c, expected));
-}
-
-template <class C, class T>
-constexpr void assert_inplace_vector_equal(const C& c, std::initializer_list<T> expected) {
-  assert(c.size() == expected.size());
+template <class C, typename R = std::initializer_list<std::ranges::range_value_t<C>>>
+  requires std::ranges::range<R>
+constexpr void assert_inplace_vector_equal(const C& c, R&& expected) {
+  assert(std::cmp_equal(c.size(), std::ranges::distance(expected)));
   assert(std::ranges::equal(c, expected));
 }
 
@@ -157,5 +152,41 @@ void assert_throws_bad_alloc(Func func) {
   }
 }
 #endif
+
+class TrackDestroys {
+public:
+  static inline size_t destroyed = 0;
+
+  TrackDestroys()                                = default;
+  TrackDestroys(const TrackDestroys&)            = default;
+  TrackDestroys& operator=(const TrackDestroys&) = default;
+  static void reset() { destroyed = 0; }
+
+  ~TrackDestroys() { destroyed++; }
+
+  friend bool operator==(const TrackDestroys&, const TrackDestroys&) = default;
+};
+
+struct Tracker {
+  int copy_assignments = 0;
+  int move_assignments = 0;
+};
+
+struct TrackedAssignment {
+  Tracker* tracker_;
+  TEST_CONSTEXPR_CXX14 explicit TrackedAssignment(Tracker* tracker) : tracker_(tracker) {}
+
+  TrackedAssignment(TrackedAssignment const&) = default;
+  TrackedAssignment(TrackedAssignment&&)      = default;
+
+  TEST_CONSTEXPR_CXX14 TrackedAssignment& operator=(TrackedAssignment const&) {
+    tracker_->copy_assignments++;
+    return *this;
+  }
+  TEST_CONSTEXPR_CXX14 TrackedAssignment& operator=(TrackedAssignment&&) {
+    tracker_->move_assignments++;
+    return *this;
+  }
+};
 
 #endif // TEST_STD_CONTAINERS_SEQUENCES_INPLACE_VECTOR_COMMON_H

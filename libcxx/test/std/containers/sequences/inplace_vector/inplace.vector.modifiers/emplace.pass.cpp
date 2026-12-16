@@ -19,6 +19,7 @@
 #include <inplace_vector>
 
 #include "../common.h"
+#include "copy_move_types.h"
 #include "test_macros.h"
 
 struct A {
@@ -59,7 +60,7 @@ constexpr bool test_happy(Args... args) {
       std::same_as<typename C::iterator> decltype(auto) i = c.emplace(c.begin() + 2, val * 3);
       assert(i == c.begin() + 2);
       assert(*i == val * 3);
-      assert_inplace_vector_equal(c, {val, val * 3, val, val});
+      assert_inplace_vector_equal(c, {val, val * 2, val * 3, val, val});
       assert(c.size() == c.capacity());
     }
   }
@@ -67,10 +68,10 @@ constexpr bool test_happy(Args... args) {
     using C = std::inplace_vector<T, 5>;
     C c{val};
 
-    for (int i = 1; i < c.capacity(); i++) {
+    for (int i = 1; i < static_cast<int>(c.capacity()); i++) {
       std::same_as<typename C::iterator> decltype(auto) j = c.emplace(c.end(), val * (i + 1));
-      assert(i == c.begin() + c.size());
-      assert(*i == val * (i + 1));
+      assert(j == c.begin() + (c.size() - 1));
+      assert(*j == val * (i + 1));
     }
 
     assert_inplace_vector_equal(c, {val, val * 2, val * 3, val * 4, val * 5});
@@ -118,6 +119,7 @@ constexpr bool test_sad() {
       c.emplace(c.begin() + 1, 4);
     } catch (int) {
       // threw during args... construction, strong exception guarantee
+      ThrowingValue::reset();
       assert_inplace_vector_equal(c, list);
     }
   }
@@ -173,14 +175,12 @@ constexpr bool test_sad() {
     auto sz  = std::distance(c.begin(), pos);
 
     try {
-      // special case, we threw at the end which is essentially emplace_back()
+      // we threw trying to emplace at the end, the entire vector should be the same
       c.emplace(pos, 4);
     } catch (int) {
       ThrowingValue::reset();
-      assert(c[0] == ThrowingValue(1));
-      assert(c[1] == ThrowingValue(2));
-      assert(c[2] == ThrowingValue(3));
       assert(c.size() >= sz);
+      assert_inplace_vector_equal(c, {ThrowingValue(1), ThrowingValue(2), ThrowingValue(3)});
     }
   }
 

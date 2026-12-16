@@ -52,17 +52,17 @@ constexpr bool test() {
       std::inplace_vector<TracedCopyMove, 4> c;
 
       std::same_as<TracedCopyMove&> decltype(auto) r = c.unchecked_push_back(tracer);
-      assert(r->constCopy == 1);
+      assert(r.constCopy == 1);
 
       std::same_as<TracedCopyMove&> decltype(auto) r2 = c.unchecked_push_back(r);
-      assert(r2->constCopy == 2);
+      assert(r2.constCopy == 2);
 
       // T&& overload
       std::same_as<TracedCopyMove&> decltype(auto) r3 = c.unchecked_push_back(std::move(tracer));
-      assert(r3->nonConstMove == 1);
+      assert(r3.nonConstMove == 1);
 
-      auto r4 = c.unchecked_push_back(std::move(r3));
-      assert(r3->nonConstMove == 2);
+      std::same_as<TracedCopyMove&> decltype(auto) r4 = c.unchecked_push_back(std::move(r3));
+      assert(r4.nonConstMove == 2);
     }
   }
 
@@ -83,7 +83,7 @@ int main(int, char**) {
       (void)c.unchecked_push_back(ThrowingValue(2));
       assert(false);
     } catch (int) {
-      ThrowingValue::reset();
+      ThrowingValue::throw_after = -1;
       assert_inplace_vector_equal(c, {ThrowingValue(1)});
     }
 
@@ -93,7 +93,7 @@ int main(int, char**) {
       (void)c.unchecked_push_back(std::move(val));
       assert(false);
     } catch (int) {
-      ThrowingValue::reset();
+      ThrowingValue::throw_after = -1;
       assert_inplace_vector_equal(c, {ThrowingValue(1)});
     }
   }

@@ -39,7 +39,7 @@ constexpr bool test() {
     std::same_as<std::optional<A&>> decltype(auto) r = c.try_emplace_back(int(i), double(i * 2));
     assert(r.has_value());
     assert(&(*r) == &c.back());
-    assert(r.get() == a);
+    assert(r.value() == a);
     assert(c.size() == i + 1);
     assert(c.front() == A(0, 0.0));
   }
@@ -75,10 +75,11 @@ int main(int, char**) {
     ThrowingValue::throw_after = 0;
     try {
       (void)c.try_emplace_back(5);
-      assert_inplace_vector_equal(c, {ThrowingValue(1), ThrowingValue(2), ThrowingValue(3), ThrowingValue(4)});
     } catch (int) {
       assert(false);
     }
+    ThrowingValue::reset();
+    assert_inplace_vector_equal(c, {ThrowingValue(1), ThrowingValue(2), ThrowingValue(3), ThrowingValue(4)});
   }
 #endif
 

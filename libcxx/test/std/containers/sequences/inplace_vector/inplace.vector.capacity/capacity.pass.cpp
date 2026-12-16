@@ -29,7 +29,7 @@ constexpr bool test() {
     using C = std::inplace_vector<int, 8>;
     ASSERT_NOEXCEPT(C::capacity());
     ASSERT_SAME_TYPE(C::size_type, decltype(C::capacity()));
-    assert(C::capacity() == 42);
+    assert(C::capacity() == 8);
   }
 
   return true;

@@ -14,10 +14,8 @@
 #include <cassert>
 #include <inplace_vector>
 
-#include "test_macros.h"
-
-TEST_CONSTINIT std::inplace_vector<int, 4> v1;
-TEST_CONSTINIT const std::inplace_vector<int, 4> v2;
+constinit std::inplace_vector<int, 4> v1;
+constinit const std::inplace_vector<int, 4> v2;
 
 int main(int, char**) {
   assert(v1.empty());

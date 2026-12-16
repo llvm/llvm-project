@@ -42,7 +42,7 @@ constexpr bool test() {
     A first(0, 0);
     std::inplace_vector<A, 5> c{first};
 
-    for (int i = 1; i < c.capacity(); i++) {
+    for (int i = 1; i < static_cast<int>(c.capacity()); i++) {
       std::same_as<A&> decltype(auto) r = c.emplace_back(i, i * 2);
       assert(&r == &c.back());
       assert(c.front() == first);

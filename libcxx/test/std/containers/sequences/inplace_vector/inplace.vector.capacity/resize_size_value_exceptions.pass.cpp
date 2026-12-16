@@ -31,7 +31,6 @@ int main(int, char**) {
 
   {
     std::inplace_vector<int, 4> c{1, 2, 3};
-    c.emplace_back(1);
     assert_throws_bad_alloc([&] { c.resize(5, -1); });
     assert(c.size() == 3);
     assert_inplace_vector_equal(c, {1, 2, 3});
@@ -50,20 +49,20 @@ int main(int, char**) {
       assert(false);
     } catch (int) {
       assert(c.size() == 2);
-      assert_inplace_vector_equal(c, {1, 2});
+      ThrowingValue::reset();
+      assert_inplace_vector_equal(c, {ThrowingValue(1), ThrowingValue(2)});
     }
 
     ThrowingValue::reset();
     {
-      std::inplace_vector<ThrowingValue, 1> c{};
+      std::inplace_vector<ThrowingValue, 1> c2{};
       ThrowingValue::throw_after = 0;
-      ThrowingValue value(8);
 
       try {
-        c.resize(1);
+        c2.resize(1);
         assert(false);
       } catch (int) {
-        assert(c.size() == 0);
+        assert(c2.size() == 0);
       }
     }
   }

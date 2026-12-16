@@ -47,6 +47,8 @@ struct ThrowingMove {
   }
 
   static inline bool throw_now = false;
+
+  bool operator==(const ThrowingMove&) const = default;
 };
 
 constexpr bool test() {

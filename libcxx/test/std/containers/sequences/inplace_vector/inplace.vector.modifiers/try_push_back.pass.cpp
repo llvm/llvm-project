@@ -32,7 +32,7 @@ struct TracerWithValue {
 
   constexpr TracerWithValue() : tracer(), value(0) {}
   constexpr TracerWithValue(const TracerWithValue& other) : tracer(other.tracer), value(1) {}
-  constexpr TracerWithValue(TracerWithValue&& other) : tracer(other.tracer), value(2) {}
+  constexpr TracerWithValue(TracerWithValue&& other) : tracer(std::move(other.tracer)), value(2) {}
 };
 
 constexpr bool test() {
@@ -43,8 +43,8 @@ constexpr bool test() {
       unsigned ii                                                 = i;
       std::same_as<std::optional<unsigned int&>> decltype(auto) v = c.try_push_back(ii);
       assert(v.has_value());
-      assert(&(*v) == &.c_back());
-      assert(v.get() == i);
+      assert(&(*v) == &c.back());
+      assert(v.value() == i);
     }
 
     assert_inplace_vector_equal(c, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
@@ -58,7 +58,7 @@ constexpr bool test() {
     {
       std::inplace_vector<TrivialMoveOnly, 10> c{};
 
-      for (unsigned i = 0; i < c.capacity(); i++) {
+      for (int i = 0; i < static_cast<int>(c.capacity()); i++) {
         TrivialMoveOnly thing(static_cast<int>(i));
         std::same_as<std::optional<TrivialMoveOnly&>> decltype(auto) v = c.try_push_back(std::move(thing));
         assert(v.has_value());
@@ -80,13 +80,13 @@ constexpr bool test() {
       // const T& overload
       std::same_as<std::optional<TracerWithValue&>> decltype(auto) r = c.try_push_back(tracer);
       assert(r.has_value());
-      assert(r->tracer->constCopy == 1);
+      assert(r->tracer.constCopy == 1);
       assert(r->value == 1);
 
       // T&& overload
       std::same_as<std::optional<TracerWithValue&>> decltype(auto) r2 = c.try_push_back(std::move(tracer));
       assert(r2.has_value());
-      assert(r2->tracer->nonConstMove == 1);
+      assert(r2->tracer.nonConstMove == 1);
       assert(r2->value == 2);
 
       std::same_as<std::optional<TracerWithValue&>> decltype(auto) r3 = c.try_push_back(tracer);
@@ -155,7 +155,8 @@ int main(int, char**) {
       auto r  = c.try_push_back(val);
       auto r2 = c.try_push_back(std::move(val));
       assert(!r);
-      assert(r2);
+      assert(!r2);
+      ThrowingValue::throw_after = -1;
 
       assert_inplace_vector_equal(c, {ThrowingValue(1), ThrowingValue(2), ThrowingValue(3), ThrowingValue(4)});
     } catch (int) {
