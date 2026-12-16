@@ -38,7 +38,6 @@ class CallOp;
 class InvokeOp;
 
 namespace detail {
-class DataLayoutImporter;
 class DebugImporter;
 class LoopAnnotationImporter;
 } // namespace detail
