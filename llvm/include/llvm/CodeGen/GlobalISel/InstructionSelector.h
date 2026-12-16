@@ -13,6 +13,7 @@
 #ifndef LLVM_CODEGEN_GLOBALISEL_INSTRUCTIONSELECTOR_H
 #define LLVM_CODEGEN_GLOBALISEL_INSTRUCTIONSELECTOR_H
 
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/CodeGen/GlobalISel/GIMatchTableExecutor.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -20,6 +21,7 @@
 
 namespace llvm {
 class GISelObserverWrapper;
+class RegisterBank;
 
 class LLVM_ABI InstructionSelector : public GIMatchTableExecutor {
 public:
@@ -47,6 +49,16 @@ public:
 protected:
   void renderFrameIndex(MachineInstrBuilder &MIB, const MachineInstr &MI,
                         int OpIdx) const;
+
+  /// Move the explicit, typed virtual register operands of \p I to \p RB
+  /// after register bank selection. Use copies are inserted before \p I and
+  /// rely on selection of their operands' instructions for register classes.
+  /// Def copies are inserted after \p I and selected with \p SelectDefCopy.
+  /// Return false if the callback fails.
+  bool
+  constrainToRegisterBank(MachineInstr &I, const RegisterBankInfo &RBI,
+                          const RegisterBank &RB,
+                          function_ref<bool(MachineInstr &)> SelectDefCopy);
 };
 } // namespace llvm
 
