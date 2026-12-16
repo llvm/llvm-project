@@ -595,11 +595,13 @@ OpFoldResult LLVM::GEPOp::fold(FoldAdaptor adaptor) {
   if (getInrangeAttr())
     return {};
 
-  // gep %x:T, 0 -> %x
-  if (getBase().getType() == getType() && indices.size() == 1)
-    if (auto integer = llvm::dyn_cast_or_null<IntegerAttr>(indices[0]))
-      if (integer.getValue().isZero())
-        return getBase();
+  // All-zero GEP is a no-op, unless it performs a vector splat.
+  if (getBase().getType() == getType() &&
+      llvm::all_of(indices, [](Attribute index) {
+        auto integer = llvm::dyn_cast_if_present<IntegerAttr>(index);
+        return integer && integer.getValue().isZero();
+      }))
+    return getBase();
 
   // Canonicalize any dynamic indices of constant value to constant indices.
   bool changed = false;
