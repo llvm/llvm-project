@@ -280,10 +280,6 @@ public:
       }
     }
 
-    funcOp.walk([&](scf::ForOp forOp) {
-      forOp->removeDiscardableAttr(acc::GPUParallelDimsAttr::name);
-    });
-
     LLVM_DEBUG(llvm::dbgs() << "Exit ACCParallelDimAssignment\n");
   }
 };
@@ -298,17 +294,9 @@ LogicalResult mlir::acc::assignParallelDims(
   ParallelNest nest(region.getOperation());
   ParallelPlan plan = planDefaultParallelism(region, nest, parallelOptions);
 
-  bool hasOutermostLoop =
-      llvm::any_of(nest.getLoops(), [](const ParallelNest::Loop &loop) {
-        return loop.getDepth() == 1;
-      });
-  if (hasOutermostLoop) {
-    if (auto funcOp = region->getParentOfType<FunctionOpInterface>()) {
-      funcOp.walk([&](scf::ForOp forOp) {
-        forOp->removeDiscardableAttr(GPUParallelDimsAttr::name);
-      });
-    }
-  }
+  region.walk([&](scf::ForOp forOp) {
+    forOp->removeDiscardableAttr(GPUParallelDimsAttr::name);
+  });
 
   if (verifyNesting &&
       failed(verifyParallelPlan(nest, plan, parallelOptions))) {
