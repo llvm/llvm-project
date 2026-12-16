@@ -594,10 +594,9 @@ define amdgpu_ps float @prefetch_and_load_b32(ptr addrspace(4) align 4 inreg %p)
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-SDAG-NEXT:    s_prefetch_data s[0:1], 0x0, null, 0
-; GFX1250-SDAG-NEXT:    s_wait_xcnt 0x0
-; GFX1250-SDAG-NEXT:    s_load_b32 s0, s[0:1], 0x0 nv
+; GFX1250-SDAG-NEXT:    s_load_b32 s2, s[0:1], 0x0 nv
 ; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v0, s2
 ; GFX1250-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-GISEL-LABEL: prefetch_and_load_b32:
@@ -607,26 +606,25 @@ define amdgpu_ps float @prefetch_and_load_b32(ptr addrspace(4) align 4 inreg %p)
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-NEXT:    s_prefetch_data s[0:1], 0x0, null, 0
-; GFX1250-GISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-GISEL-NEXT:    s_load_b32 s0, s[0:1], 0x0 nv
+; GFX1250-GISEL-NEXT:    s_load_b32 s2, s[0:1], 0x0 nv
 ; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v0, s2
 ; GFX1250-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GFX1310-SDAG-LABEL: prefetch_and_load_b32:
 ; GFX1310-SDAG:       ; %bb.0: ; %entry
 ; GFX1310-SDAG-NEXT:    s_prefetch_data s[0:1], 0x0, null, 0
-; GFX1310-SDAG-NEXT:    s_load_b32 s0, s[0:1], 0x0 nv
+; GFX1310-SDAG-NEXT:    s_load_b32 s2, s[0:1], 0x0 nv
 ; GFX1310-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX1310-SDAG-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1310-SDAG-NEXT:    v_mov_b32_e32 v0, s2
 ; GFX1310-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX1310-GISEL-LABEL: prefetch_and_load_b32:
 ; GFX1310-GISEL:       ; %bb.0: ; %entry
 ; GFX1310-GISEL-NEXT:    s_prefetch_data s[0:1], 0x0, null, 0
-; GFX1310-GISEL-NEXT:    s_load_b32 s0, s[0:1], 0x0 nv
+; GFX1310-GISEL-NEXT:    s_load_b32 s2, s[0:1], 0x0 nv
 ; GFX1310-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX1310-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1310-GISEL-NEXT:    v_mov_b32_e32 v0, s2
 ; GFX1310-GISEL-NEXT:    ; return to shader part epilog
 entry:
   tail call void @llvm.amdgcn.s.prefetch.data.p4(ptr addrspace(4) %p, i32 0)

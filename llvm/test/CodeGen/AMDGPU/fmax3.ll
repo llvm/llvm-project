@@ -201,24 +201,24 @@ define amdgpu_kernel void @test_fmax3_olt_0_f32(ptr addrspace(1) %out, ptr addrs
 ; GFX1250-NEXT:    s_load_b256 s[8:15], s[4:5], 0x24 nv
 ; GFX1250-NEXT:    s_mov_b32 s2, -1
 ; GFX1250-NEXT:    s_mov_b32 s3, 0x31016000
-; GFX1250-NEXT:    s_mov_b32 s6, s2
-; GFX1250-NEXT:    s_mov_b32 s7, s3
 ; GFX1250-NEXT:    s_mov_b32 s18, s2
 ; GFX1250-NEXT:    s_mov_b32 s19, s3
 ; GFX1250-NEXT:    s_mov_b32 s22, s2
 ; GFX1250-NEXT:    s_mov_b32 s23, s3
+; GFX1250-NEXT:    s_mov_b32 s26, s2
+; GFX1250-NEXT:    s_mov_b32 s27, s3
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    s_mov_b32 s4, s10
-; GFX1250-NEXT:    s_mov_b32 s5, s11
-; GFX1250-NEXT:    s_mov_b32 s16, s12
-; GFX1250-NEXT:    s_mov_b32 s17, s13
-; GFX1250-NEXT:    s_mov_b32 s20, s14
-; GFX1250-NEXT:    s_mov_b32 s21, s15
-; GFX1250-NEXT:    buffer_load_b32 v0, off, s[4:7], null scope:SCOPE_SYS
+; GFX1250-NEXT:    s_mov_b32 s16, s10
+; GFX1250-NEXT:    s_mov_b32 s17, s11
+; GFX1250-NEXT:    s_mov_b32 s20, s12
+; GFX1250-NEXT:    s_mov_b32 s21, s13
+; GFX1250-NEXT:    s_mov_b32 s24, s14
+; GFX1250-NEXT:    s_mov_b32 s25, s15
+; GFX1250-NEXT:    buffer_load_b32 v0, off, s[16:19], null scope:SCOPE_SYS
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-NEXT:    buffer_load_b32 v1, off, s[16:19], null scope:SCOPE_SYS
+; GFX1250-NEXT:    buffer_load_b32 v1, off, s[20:23], null scope:SCOPE_SYS
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-NEXT:    buffer_load_b32 v2, off, s[20:23], null scope:SCOPE_SYS
+; GFX1250-NEXT:    buffer_load_b32 v2, off, s[24:27], null scope:SCOPE_SYS
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    s_mov_b32 s0, s8
 ; GFX1250-NEXT:    s_mov_b32 s1, s9
@@ -425,24 +425,24 @@ define amdgpu_kernel void @test_fmax3_olt_1_f32(ptr addrspace(1) %out, ptr addrs
 ; GFX1250-NEXT:    s_load_b256 s[8:15], s[4:5], 0x24 nv
 ; GFX1250-NEXT:    s_mov_b32 s2, -1
 ; GFX1250-NEXT:    s_mov_b32 s3, 0x31016000
-; GFX1250-NEXT:    s_mov_b32 s6, s2
-; GFX1250-NEXT:    s_mov_b32 s7, s3
 ; GFX1250-NEXT:    s_mov_b32 s18, s2
 ; GFX1250-NEXT:    s_mov_b32 s19, s3
 ; GFX1250-NEXT:    s_mov_b32 s22, s2
 ; GFX1250-NEXT:    s_mov_b32 s23, s3
+; GFX1250-NEXT:    s_mov_b32 s26, s2
+; GFX1250-NEXT:    s_mov_b32 s27, s3
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    s_mov_b32 s4, s10
-; GFX1250-NEXT:    s_mov_b32 s5, s11
-; GFX1250-NEXT:    s_mov_b32 s16, s12
-; GFX1250-NEXT:    s_mov_b32 s17, s13
-; GFX1250-NEXT:    s_mov_b32 s20, s14
-; GFX1250-NEXT:    s_mov_b32 s21, s15
-; GFX1250-NEXT:    buffer_load_b32 v0, off, s[4:7], null scope:SCOPE_SYS
+; GFX1250-NEXT:    s_mov_b32 s16, s10
+; GFX1250-NEXT:    s_mov_b32 s17, s11
+; GFX1250-NEXT:    s_mov_b32 s20, s12
+; GFX1250-NEXT:    s_mov_b32 s21, s13
+; GFX1250-NEXT:    s_mov_b32 s24, s14
+; GFX1250-NEXT:    s_mov_b32 s25, s15
+; GFX1250-NEXT:    buffer_load_b32 v0, off, s[16:19], null scope:SCOPE_SYS
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-NEXT:    buffer_load_b32 v1, off, s[16:19], null scope:SCOPE_SYS
+; GFX1250-NEXT:    buffer_load_b32 v1, off, s[20:23], null scope:SCOPE_SYS
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-NEXT:    buffer_load_b32 v2, off, s[20:23], null scope:SCOPE_SYS
+; GFX1250-NEXT:    buffer_load_b32 v2, off, s[24:27], null scope:SCOPE_SYS
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    s_mov_b32 s0, s8
 ; GFX1250-NEXT:    s_mov_b32 s1, s9
@@ -747,24 +747,24 @@ define amdgpu_kernel void @test_fmax3_olt_0_f16(ptr addrspace(1) %out, ptr addrs
 ; GFX1250-TRUE16-NEXT:    s_load_b256 s[8:15], s[4:5], 0x24 nv
 ; GFX1250-TRUE16-NEXT:    s_mov_b32 s2, -1
 ; GFX1250-TRUE16-NEXT:    s_mov_b32 s3, 0x31016000
-; GFX1250-TRUE16-NEXT:    s_mov_b32 s6, s2
-; GFX1250-TRUE16-NEXT:    s_mov_b32 s7, s3
 ; GFX1250-TRUE16-NEXT:    s_mov_b32 s18, s2
 ; GFX1250-TRUE16-NEXT:    s_mov_b32 s19, s3
 ; GFX1250-TRUE16-NEXT:    s_mov_b32 s22, s2
 ; GFX1250-TRUE16-NEXT:    s_mov_b32 s23, s3
+; GFX1250-TRUE16-NEXT:    s_mov_b32 s26, s2
+; GFX1250-TRUE16-NEXT:    s_mov_b32 s27, s3
 ; GFX1250-TRUE16-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-TRUE16-NEXT:    s_mov_b32 s4, s10
-; GFX1250-TRUE16-NEXT:    s_mov_b32 s5, s11
-; GFX1250-TRUE16-NEXT:    s_mov_b32 s16, s12
-; GFX1250-TRUE16-NEXT:    s_mov_b32 s17, s13
-; GFX1250-TRUE16-NEXT:    s_mov_b32 s20, s14
-; GFX1250-TRUE16-NEXT:    s_mov_b32 s21, s15
-; GFX1250-TRUE16-NEXT:    buffer_load_d16_b16 v0, off, s[4:7], null scope:SCOPE_SYS
+; GFX1250-TRUE16-NEXT:    s_mov_b32 s16, s10
+; GFX1250-TRUE16-NEXT:    s_mov_b32 s17, s11
+; GFX1250-TRUE16-NEXT:    s_mov_b32 s20, s12
+; GFX1250-TRUE16-NEXT:    s_mov_b32 s21, s13
+; GFX1250-TRUE16-NEXT:    s_mov_b32 s24, s14
+; GFX1250-TRUE16-NEXT:    s_mov_b32 s25, s15
+; GFX1250-TRUE16-NEXT:    buffer_load_d16_b16 v0, off, s[16:19], null scope:SCOPE_SYS
 ; GFX1250-TRUE16-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-TRUE16-NEXT:    buffer_load_d16_hi_b16 v0, off, s[16:19], null scope:SCOPE_SYS
+; GFX1250-TRUE16-NEXT:    buffer_load_d16_hi_b16 v0, off, s[20:23], null scope:SCOPE_SYS
 ; GFX1250-TRUE16-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-TRUE16-NEXT:    buffer_load_d16_b16 v1, off, s[20:23], null scope:SCOPE_SYS
+; GFX1250-TRUE16-NEXT:    buffer_load_d16_b16 v1, off, s[24:27], null scope:SCOPE_SYS
 ; GFX1250-TRUE16-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-TRUE16-NEXT:    s_mov_b32 s0, s8
 ; GFX1250-TRUE16-NEXT:    s_mov_b32 s1, s9
@@ -781,24 +781,24 @@ define amdgpu_kernel void @test_fmax3_olt_0_f16(ptr addrspace(1) %out, ptr addrs
 ; GFX1250-FAKE16-NEXT:    s_load_b256 s[8:15], s[4:5], 0x24 nv
 ; GFX1250-FAKE16-NEXT:    s_mov_b32 s2, -1
 ; GFX1250-FAKE16-NEXT:    s_mov_b32 s3, 0x31016000
-; GFX1250-FAKE16-NEXT:    s_mov_b32 s6, s2
-; GFX1250-FAKE16-NEXT:    s_mov_b32 s7, s3
 ; GFX1250-FAKE16-NEXT:    s_mov_b32 s18, s2
 ; GFX1250-FAKE16-NEXT:    s_mov_b32 s19, s3
 ; GFX1250-FAKE16-NEXT:    s_mov_b32 s22, s2
 ; GFX1250-FAKE16-NEXT:    s_mov_b32 s23, s3
+; GFX1250-FAKE16-NEXT:    s_mov_b32 s26, s2
+; GFX1250-FAKE16-NEXT:    s_mov_b32 s27, s3
 ; GFX1250-FAKE16-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-FAKE16-NEXT:    s_mov_b32 s4, s10
-; GFX1250-FAKE16-NEXT:    s_mov_b32 s5, s11
-; GFX1250-FAKE16-NEXT:    s_mov_b32 s16, s12
-; GFX1250-FAKE16-NEXT:    s_mov_b32 s17, s13
-; GFX1250-FAKE16-NEXT:    s_mov_b32 s20, s14
-; GFX1250-FAKE16-NEXT:    s_mov_b32 s21, s15
-; GFX1250-FAKE16-NEXT:    buffer_load_u16 v0, off, s[4:7], null scope:SCOPE_SYS
+; GFX1250-FAKE16-NEXT:    s_mov_b32 s16, s10
+; GFX1250-FAKE16-NEXT:    s_mov_b32 s17, s11
+; GFX1250-FAKE16-NEXT:    s_mov_b32 s20, s12
+; GFX1250-FAKE16-NEXT:    s_mov_b32 s21, s13
+; GFX1250-FAKE16-NEXT:    s_mov_b32 s24, s14
+; GFX1250-FAKE16-NEXT:    s_mov_b32 s25, s15
+; GFX1250-FAKE16-NEXT:    buffer_load_u16 v0, off, s[16:19], null scope:SCOPE_SYS
 ; GFX1250-FAKE16-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-FAKE16-NEXT:    buffer_load_u16 v1, off, s[16:19], null scope:SCOPE_SYS
+; GFX1250-FAKE16-NEXT:    buffer_load_u16 v1, off, s[20:23], null scope:SCOPE_SYS
 ; GFX1250-FAKE16-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-FAKE16-NEXT:    buffer_load_u16 v2, off, s[20:23], null scope:SCOPE_SYS
+; GFX1250-FAKE16-NEXT:    buffer_load_u16 v2, off, s[24:27], null scope:SCOPE_SYS
 ; GFX1250-FAKE16-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-FAKE16-NEXT:    s_mov_b32 s0, s8
 ; GFX1250-FAKE16-NEXT:    s_mov_b32 s1, s9
@@ -1104,24 +1104,24 @@ define amdgpu_kernel void @test_fmax3_olt_1_f16(ptr addrspace(1) %out, ptr addrs
 ; GFX1250-TRUE16-NEXT:    s_load_b256 s[8:15], s[4:5], 0x24 nv
 ; GFX1250-TRUE16-NEXT:    s_mov_b32 s2, -1
 ; GFX1250-TRUE16-NEXT:    s_mov_b32 s3, 0x31016000
-; GFX1250-TRUE16-NEXT:    s_mov_b32 s6, s2
-; GFX1250-TRUE16-NEXT:    s_mov_b32 s7, s3
 ; GFX1250-TRUE16-NEXT:    s_mov_b32 s18, s2
 ; GFX1250-TRUE16-NEXT:    s_mov_b32 s19, s3
 ; GFX1250-TRUE16-NEXT:    s_mov_b32 s22, s2
 ; GFX1250-TRUE16-NEXT:    s_mov_b32 s23, s3
+; GFX1250-TRUE16-NEXT:    s_mov_b32 s26, s2
+; GFX1250-TRUE16-NEXT:    s_mov_b32 s27, s3
 ; GFX1250-TRUE16-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-TRUE16-NEXT:    s_mov_b32 s4, s10
-; GFX1250-TRUE16-NEXT:    s_mov_b32 s5, s11
-; GFX1250-TRUE16-NEXT:    s_mov_b32 s16, s12
-; GFX1250-TRUE16-NEXT:    s_mov_b32 s17, s13
-; GFX1250-TRUE16-NEXT:    s_mov_b32 s20, s14
-; GFX1250-TRUE16-NEXT:    s_mov_b32 s21, s15
-; GFX1250-TRUE16-NEXT:    buffer_load_d16_b16 v0, off, s[4:7], null scope:SCOPE_SYS
+; GFX1250-TRUE16-NEXT:    s_mov_b32 s16, s10
+; GFX1250-TRUE16-NEXT:    s_mov_b32 s17, s11
+; GFX1250-TRUE16-NEXT:    s_mov_b32 s20, s12
+; GFX1250-TRUE16-NEXT:    s_mov_b32 s21, s13
+; GFX1250-TRUE16-NEXT:    s_mov_b32 s24, s14
+; GFX1250-TRUE16-NEXT:    s_mov_b32 s25, s15
+; GFX1250-TRUE16-NEXT:    buffer_load_d16_b16 v0, off, s[16:19], null scope:SCOPE_SYS
 ; GFX1250-TRUE16-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-TRUE16-NEXT:    buffer_load_d16_hi_b16 v0, off, s[16:19], null scope:SCOPE_SYS
+; GFX1250-TRUE16-NEXT:    buffer_load_d16_hi_b16 v0, off, s[20:23], null scope:SCOPE_SYS
 ; GFX1250-TRUE16-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-TRUE16-NEXT:    buffer_load_d16_b16 v1, off, s[20:23], null scope:SCOPE_SYS
+; GFX1250-TRUE16-NEXT:    buffer_load_d16_b16 v1, off, s[24:27], null scope:SCOPE_SYS
 ; GFX1250-TRUE16-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-TRUE16-NEXT:    s_mov_b32 s0, s8
 ; GFX1250-TRUE16-NEXT:    s_mov_b32 s1, s9
@@ -1138,24 +1138,24 @@ define amdgpu_kernel void @test_fmax3_olt_1_f16(ptr addrspace(1) %out, ptr addrs
 ; GFX1250-FAKE16-NEXT:    s_load_b256 s[8:15], s[4:5], 0x24 nv
 ; GFX1250-FAKE16-NEXT:    s_mov_b32 s2, -1
 ; GFX1250-FAKE16-NEXT:    s_mov_b32 s3, 0x31016000
-; GFX1250-FAKE16-NEXT:    s_mov_b32 s6, s2
-; GFX1250-FAKE16-NEXT:    s_mov_b32 s7, s3
 ; GFX1250-FAKE16-NEXT:    s_mov_b32 s18, s2
 ; GFX1250-FAKE16-NEXT:    s_mov_b32 s19, s3
 ; GFX1250-FAKE16-NEXT:    s_mov_b32 s22, s2
 ; GFX1250-FAKE16-NEXT:    s_mov_b32 s23, s3
+; GFX1250-FAKE16-NEXT:    s_mov_b32 s26, s2
+; GFX1250-FAKE16-NEXT:    s_mov_b32 s27, s3
 ; GFX1250-FAKE16-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-FAKE16-NEXT:    s_mov_b32 s4, s10
-; GFX1250-FAKE16-NEXT:    s_mov_b32 s5, s11
-; GFX1250-FAKE16-NEXT:    s_mov_b32 s16, s12
-; GFX1250-FAKE16-NEXT:    s_mov_b32 s17, s13
-; GFX1250-FAKE16-NEXT:    s_mov_b32 s20, s14
-; GFX1250-FAKE16-NEXT:    s_mov_b32 s21, s15
-; GFX1250-FAKE16-NEXT:    buffer_load_u16 v0, off, s[4:7], null scope:SCOPE_SYS
+; GFX1250-FAKE16-NEXT:    s_mov_b32 s16, s10
+; GFX1250-FAKE16-NEXT:    s_mov_b32 s17, s11
+; GFX1250-FAKE16-NEXT:    s_mov_b32 s20, s12
+; GFX1250-FAKE16-NEXT:    s_mov_b32 s21, s13
+; GFX1250-FAKE16-NEXT:    s_mov_b32 s24, s14
+; GFX1250-FAKE16-NEXT:    s_mov_b32 s25, s15
+; GFX1250-FAKE16-NEXT:    buffer_load_u16 v0, off, s[16:19], null scope:SCOPE_SYS
 ; GFX1250-FAKE16-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-FAKE16-NEXT:    buffer_load_u16 v1, off, s[16:19], null scope:SCOPE_SYS
+; GFX1250-FAKE16-NEXT:    buffer_load_u16 v1, off, s[20:23], null scope:SCOPE_SYS
 ; GFX1250-FAKE16-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-FAKE16-NEXT:    buffer_load_u16 v2, off, s[20:23], null scope:SCOPE_SYS
+; GFX1250-FAKE16-NEXT:    buffer_load_u16 v2, off, s[24:27], null scope:SCOPE_SYS
 ; GFX1250-FAKE16-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-FAKE16-NEXT:    s_mov_b32 s0, s8
 ; GFX1250-FAKE16-NEXT:    s_mov_b32 s1, s9

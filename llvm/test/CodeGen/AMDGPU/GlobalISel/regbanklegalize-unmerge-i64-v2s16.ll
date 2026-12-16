@@ -8,10 +8,10 @@ define float @fpext_hi(ptr addrspace(4) inreg %p) {
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
 ; CHECK-NEXT:    s_load_b64 s[0:1], s[0:1], 0x0 nv
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_lshr_b32 s0, s0, 16
+; CHECK-NEXT:    s_lshr_b32 s2, s0, 16
 ; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_3)
-; CHECK-NEXT:    s_cvt_f32_f16 s0, s0
-; CHECK-NEXT:    v_mov_b32_e32 v0, s0
+; CHECK-NEXT:    s_cvt_f32_f16 s2, s2
+; CHECK-NEXT:    v_mov_b32_e32 v0, s2
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %x = load i64, ptr addrspace(4) %p
   %s = lshr i64 %x, 16

@@ -73,11 +73,11 @@ define amdgpu_kernel void @v_mqsad_u32_u8_inline_integer_immediate(ptr addrspace
 ; GFX13-SDAG:       ; %bb.0:
 ; GFX13-SDAG-NEXT:    s_clause 0x1
 ; GFX13-SDAG-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
-; GFX13-SDAG-NEXT:    s_load_b32 s4, s[4:5], 0x34 nv
+; GFX13-SDAG-NEXT:    s_load_b32 s6, s[4:5], 0x34 nv
 ; GFX13-SDAG-NEXT:    v_dual_mov_b32 v7, 10 :: v_dual_mov_b32 v8, 20
 ; GFX13-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-SDAG-NEXT:    v_dual_mov_b32 v9, 30 :: v_dual_mov_b32 v0, s2
-; GFX13-SDAG-NEXT:    v_dual_mov_b32 v1, s3 :: v_dual_mov_b32 v4, s4
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v1, s3 :: v_dual_mov_b32 v4, s6
 ; GFX13-SDAG-NEXT:    ;;#ASMSTART
 ; GFX13-SDAG-NEXT:    ; def v[2:3], use v[0:1]
 ; GFX13-SDAG-NEXT:    ;;#ASMEND
@@ -99,25 +99,24 @@ define amdgpu_kernel void @v_mqsad_u32_u8_inline_integer_immediate(ptr addrspace
 ; GFX13-GISEL:       ; %bb.0:
 ; GFX13-GISEL-NEXT:    s_clause 0x1
 ; GFX13-GISEL-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
-; GFX13-GISEL-NEXT:    s_load_b32 s4, s[4:5], 0x34 nv
-; GFX13-GISEL-NEXT:    s_mov_b32 s7, 40
-; GFX13-GISEL-NEXT:    s_mov_b32 s6, 30
-; GFX13-GISEL-NEXT:    s_mov_b32 s5, 20
+; GFX13-GISEL-NEXT:    s_load_b32 s6, s[4:5], 0x34 nv
+; GFX13-GISEL-NEXT:    s_mov_b32 s11, 40
+; GFX13-GISEL-NEXT:    s_mov_b32 s10, 30
+; GFX13-GISEL-NEXT:    s_mov_b32 s9, 20
+; GFX13-GISEL-NEXT:    s_mov_b32 s8, 10
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v8, s9 :: v_dual_mov_b32 v9, s10
 ; GFX13-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
-; GFX13-GISEL-NEXT:    v_mov_b32_e32 v4, s4
-; GFX13-GISEL-NEXT:    s_mov_b32 s4, 10
-; GFX13-GISEL-NEXT:    v_mov_b32_e32 v10, s7
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v7, s8 :: v_dual_mov_b32 v0, s2
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v1, s3 :: v_dual_mov_b32 v4, s6
 ; GFX13-GISEL-NEXT:    ;;#ASMSTART
 ; GFX13-GISEL-NEXT:    ; def v[2:3], use v[0:1]
 ; GFX13-GISEL-NEXT:    ;;#ASMEND
 ; GFX13-GISEL-NEXT:    ;;#ASMSTART
 ; GFX13-GISEL-NEXT:    v_mov_b32_e32 v4, v4
 ; GFX13-GISEL-NEXT:    ;;#ASMEND
-; GFX13-GISEL-NEXT:    v_dual_mov_b32 v9, s6 :: v_dual_mov_b32 v8, s5
-; GFX13-GISEL-NEXT:    v_dual_mov_b32 v7, s4 :: v_dual_mov_b32 v0, v2
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v10, s11 :: v_dual_mov_b32 v0, v2
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX13-GISEL-NEXT:    v_dual_mov_b32 v1, v3 :: v_dual_mov_b32 v6, v4
-; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-GISEL-NEXT:    v_mqsad_u32_u8 v[2:5], v[0:1], v6, v[7:10]
 ; GFX13-GISEL-NEXT:    v_mov_b32_e32 v6, 0
 ; GFX13-GISEL-NEXT:    ;;#ASMSTART
@@ -200,19 +199,19 @@ define amdgpu_kernel void @v_mqsad_u32_u8_non_immediate(ptr addrspace(1) %out, i
 ; GFX13:       ; %bb.0:
 ; GFX13-NEXT:    s_clause 0x2
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
-; GFX13-NEXT:    s_load_b32 s8, s[4:5], 0x34 nv
-; GFX13-NEXT:    s_load_b128 s[4:7], s[4:5], 0x44 nv
+; GFX13-NEXT:    s_load_b32 s6, s[4:5], 0x34 nv
+; GFX13-NEXT:    s_load_b128 s[8:11], s[4:5], 0x44 nv
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
-; GFX13-NEXT:    v_dual_mov_b32 v4, s8 :: v_dual_mov_b32 v10, s7
-; GFX13-NEXT:    v_dual_mov_b32 v9, s6 :: v_dual_mov_b32 v8, s5
+; GFX13-NEXT:    v_dual_mov_b32 v4, s6 :: v_dual_mov_b32 v7, s8
+; GFX13-NEXT:    v_dual_mov_b32 v8, s9 :: v_dual_mov_b32 v9, s10
 ; GFX13-NEXT:    ;;#ASMSTART
 ; GFX13-NEXT:    ; def v[2:3], use v[0:1]
 ; GFX13-NEXT:    ;;#ASMEND
 ; GFX13-NEXT:    ;;#ASMSTART
 ; GFX13-NEXT:    v_mov_b32_e32 v4, v4
 ; GFX13-NEXT:    ;;#ASMEND
-; GFX13-NEXT:    v_dual_mov_b32 v7, s4 :: v_dual_mov_b32 v0, v2
+; GFX13-NEXT:    v_dual_mov_b32 v10, s11 :: v_dual_mov_b32 v0, v2
 ; GFX13-NEXT:    v_dual_mov_b32 v1, v3 :: v_dual_mov_b32 v6, v4
 ; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-NEXT:    v_mqsad_u32_u8 v[2:5], v[0:1], v6, v[7:10]
@@ -299,10 +298,10 @@ define amdgpu_kernel void @v_mqsad_u32_u8_inline_fp_immediate(ptr addrspace(1) %
 ; GFX13-SDAG:       ; %bb.0:
 ; GFX13-SDAG-NEXT:    s_clause 0x1
 ; GFX13-SDAG-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
-; GFX13-SDAG-NEXT:    s_load_b32 s4, s[4:5], 0x34 nv
+; GFX13-SDAG-NEXT:    s_load_b32 s6, s[4:5], 0x34 nv
 ; GFX13-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-SDAG-NEXT:    v_dual_mov_b32 v8, 0 :: v_dual_mov_b32 v0, s2
-; GFX13-SDAG-NEXT:    v_dual_mov_b32 v1, s3 :: v_dual_mov_b32 v4, s4
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v1, s3 :: v_dual_mov_b32 v4, s6
 ; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX13-SDAG-NEXT:    v_dual_mov_b32 v7, 1.0 :: v_dual_mov_b32 v9, v8
 ; GFX13-SDAG-NEXT:    ;;#ASMSTART
@@ -325,25 +324,24 @@ define amdgpu_kernel void @v_mqsad_u32_u8_inline_fp_immediate(ptr addrspace(1) %
 ; GFX13-GISEL:       ; %bb.0:
 ; GFX13-GISEL-NEXT:    s_clause 0x1
 ; GFX13-GISEL-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
-; GFX13-GISEL-NEXT:    s_load_b32 s7, s[4:5], 0x34 nv
-; GFX13-GISEL-NEXT:    s_mov_b32 s5, 0
-; GFX13-GISEL-NEXT:    s_mov_b32 s4, 1.0
-; GFX13-GISEL-NEXT:    s_mov_b32 s6, s5
+; GFX13-GISEL-NEXT:    s_load_b32 s6, s[4:5], 0x34 nv
+; GFX13-GISEL-NEXT:    s_mov_b32 s9, 0
+; GFX13-GISEL-NEXT:    s_mov_b32 s8, 1.0
+; GFX13-GISEL-NEXT:    s_mov_b32 s10, s9
+; GFX13-GISEL-NEXT:    s_mov_b32 s11, s9
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v8, s9 :: v_dual_mov_b32 v9, s10
 ; GFX13-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
-; GFX13-GISEL-NEXT:    v_mov_b32_e32 v4, s7
-; GFX13-GISEL-NEXT:    s_mov_b32 s7, s5
-; GFX13-GISEL-NEXT:    v_dual_mov_b32 v9, s6 :: v_dual_mov_b32 v8, s5
-; GFX13-GISEL-NEXT:    v_mov_b32_e32 v10, s7
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v7, s8 :: v_dual_mov_b32 v0, s2
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v1, s3 :: v_dual_mov_b32 v4, s6
 ; GFX13-GISEL-NEXT:    ;;#ASMSTART
 ; GFX13-GISEL-NEXT:    ; def v[2:3], use v[0:1]
 ; GFX13-GISEL-NEXT:    ;;#ASMEND
 ; GFX13-GISEL-NEXT:    ;;#ASMSTART
 ; GFX13-GISEL-NEXT:    v_mov_b32_e32 v4, v4
 ; GFX13-GISEL-NEXT:    ;;#ASMEND
-; GFX13-GISEL-NEXT:    v_dual_mov_b32 v7, s4 :: v_dual_mov_b32 v0, v2
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v10, s11 :: v_dual_mov_b32 v0, v2
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX13-GISEL-NEXT:    v_dual_mov_b32 v1, v3 :: v_dual_mov_b32 v6, v4
-; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-GISEL-NEXT:    v_mqsad_u32_u8 v[2:5], v[0:1], v6, v[7:10]
 ; GFX13-GISEL-NEXT:    v_mov_b32_e32 v6, 0
 ; GFX13-GISEL-NEXT:    ;;#ASMSTART
@@ -431,22 +429,22 @@ define amdgpu_kernel void @v_mqsad_u32_u8_use_sgpr_vgpr(ptr addrspace(1) %out, i
 ; GFX13-NEXT:    s_clause 0x2
 ; GFX13-NEXT:    s_load_b64 s[6:7], s[4:5], 0x3c nv
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
-; GFX13-NEXT:    s_load_b32 s8, s[4:5], 0x34 nv
+; GFX13-NEXT:    s_load_b32 s12, s[4:5], 0x34 nv
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
-; GFX13-NEXT:    s_load_b128 s[4:7], s[6:7], 0x0
+; GFX13-NEXT:    s_load_b128 s[8:11], s[6:7], 0x0
 ; GFX13-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
 ; GFX13-NEXT:    ;;#ASMSTART
 ; GFX13-NEXT:    ; def v[2:3], use v[0:1]
 ; GFX13-NEXT:    ;;#ASMEND
-; GFX13-NEXT:    v_dual_mov_b32 v4, s8 :: v_dual_mov_b32 v0, v2
+; GFX13-NEXT:    v_dual_mov_b32 v4, s12 :: v_dual_mov_b32 v0, v2
 ; GFX13-NEXT:    ;;#ASMSTART
 ; GFX13-NEXT:    v_mov_b32_e32 v4, v4
 ; GFX13-NEXT:    ;;#ASMEND
 ; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_3) | instid1(VALU_DEP_1)
 ; GFX13-NEXT:    v_dual_mov_b32 v1, v3 :: v_dual_mov_b32 v6, v4
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
-; GFX13-NEXT:    v_dual_mov_b32 v10, s7 :: v_dual_mov_b32 v9, s6
-; GFX13-NEXT:    v_dual_mov_b32 v8, s5 :: v_dual_mov_b32 v7, s4
+; GFX13-NEXT:    v_dual_mov_b32 v7, s8 :: v_dual_mov_b32 v8, s9
+; GFX13-NEXT:    v_dual_mov_b32 v9, s10 :: v_dual_mov_b32 v10, s11
 ; GFX13-NEXT:    v_mqsad_u32_u8 v[2:5], v[0:1], v6, v[7:10]
 ; GFX13-NEXT:    v_mov_b32_e32 v6, 0
 ; GFX13-NEXT:    ;;#ASMSTART

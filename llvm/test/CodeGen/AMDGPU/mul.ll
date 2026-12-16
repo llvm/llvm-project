@@ -641,14 +641,14 @@ define amdgpu_kernel void @v_trunc_i64_mul_to_i32(ptr addrspace(1) %out, ptr add
 ; GFX13:       ; %bb.0: ; %entry
 ; GFX13-NEXT:    s_clause 0x1
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
-; GFX13-NEXT:    s_load_b64 s[4:5], s[4:5], 0x34 nv
+; GFX13-NEXT:    s_load_b64 s[6:7], s[4:5], 0x34 nv
 ; GFX13-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-NEXT:    v_lshlrev_b32_e32 v0, 3, v0
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    s_clause 0x1
 ; GFX13-NEXT:    global_load_b32 v1, v0, s[2:3]
-; GFX13-NEXT:    global_load_b32 v2, v0, s[4:5]
+; GFX13-NEXT:    global_load_b32 v2, v0, s[6:7]
 ; GFX13-NEXT:    s_mov_b32 s3, 0x31016000
 ; GFX13-NEXT:    s_mov_b32 s2, -1
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
@@ -787,9 +787,9 @@ define amdgpu_kernel void @mul64_sext_c(ptr addrspace(1) %out, i32 %in) {
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    s_ashr_i32 s3, s2, 31
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1250-NEXT:    s_mul_u64 s[4:5], s[2:3], 0x50
+; GFX1250-NEXT:    s_mul_u64 s[6:7], s[2:3], 0x50
 ; GFX1250-NEXT:    s_mov_b32 s3, 0x31016000
-; GFX1250-NEXT:    v_mov_b64_e32 v[0:1], s[4:5]
+; GFX1250-NEXT:    v_mov_b64_e32 v[0:1], s[6:7]
 ; GFX1250-NEXT:    s_mov_b32 s2, -1
 ; GFX1250-NEXT:    buffer_store_b64 v[0:1], off, s[0:3], null
 ; GFX1250-NEXT:    s_endpgm
@@ -800,9 +800,9 @@ define amdgpu_kernel void @mul64_sext_c(ptr addrspace(1) %out, i32 %in) {
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    s_ashr_i32 s3, s2, 31
 ; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX13-NEXT:    s_mul_u64 s[4:5], s[2:3], 0x50
+; GFX13-NEXT:    s_mul_u64 s[6:7], s[2:3], 0x50
 ; GFX13-NEXT:    s_mov_b32 s3, 0x31016000
-; GFX13-NEXT:    v_dual_mov_b32 v0, s4 :: v_dual_mov_b32 v1, s5
+; GFX13-NEXT:    v_dual_mov_b32 v0, s6 :: v_dual_mov_b32 v1, s7
 ; GFX13-NEXT:    s_mov_b32 s2, -1
 ; GFX13-NEXT:    buffer_store_b64 v[0:1], off, s[0:3], null
 ; GFX13-NEXT:    s_endpgm
@@ -919,9 +919,9 @@ define amdgpu_kernel void @mul64_zext_c(ptr addrspace(1) %out, i32 %in) {
 ; GFX1250-NEXT:    s_load_b96 s[0:2], s[4:5], 0x24 nv
 ; GFX1250-NEXT:    s_mov_b32 s3, 0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    s_mul_u64 s[4:5], s[2:3], 0x50
+; GFX1250-NEXT:    s_mul_u64 s[6:7], s[2:3], 0x50
 ; GFX1250-NEXT:    s_mov_b32 s3, 0x31016000
-; GFX1250-NEXT:    v_mov_b64_e32 v[0:1], s[4:5]
+; GFX1250-NEXT:    v_mov_b64_e32 v[0:1], s[6:7]
 ; GFX1250-NEXT:    s_mov_b32 s2, -1
 ; GFX1250-NEXT:    buffer_store_b64 v[0:1], off, s[0:3], null
 ; GFX1250-NEXT:    s_endpgm
@@ -931,9 +931,9 @@ define amdgpu_kernel void @mul64_zext_c(ptr addrspace(1) %out, i32 %in) {
 ; GFX13-NEXT:    s_load_b96 s[0:2], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_mov_b32 s3, 0
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
-; GFX13-NEXT:    s_mul_u64 s[4:5], s[2:3], 0x50
+; GFX13-NEXT:    s_mul_u64 s[6:7], s[2:3], 0x50
 ; GFX13-NEXT:    s_mov_b32 s3, 0x31016000
-; GFX13-NEXT:    v_dual_mov_b32 v0, s4 :: v_dual_mov_b32 v1, s5
+; GFX13-NEXT:    v_dual_mov_b32 v0, s6 :: v_dual_mov_b32 v1, s7
 ; GFX13-NEXT:    s_mov_b32 s2, -1
 ; GFX13-NEXT:    buffer_store_b64 v[0:1], off, s[0:3], null
 ; GFX13-NEXT:    s_endpgm
@@ -2135,9 +2135,9 @@ define amdgpu_kernel void @s_mul_i64(ptr addrspace(1) %out, i64 %a, i64 %b) noun
 ; GFX1250-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
 ; GFX1250-NEXT:    s_load_b64 s[6:7], s[4:5], 0x34 nv
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    s_mul_u64 s[4:5], s[2:3], s[6:7]
+; GFX1250-NEXT:    s_mul_u64 s[6:7], s[2:3], s[6:7]
 ; GFX1250-NEXT:    s_mov_b32 s3, 0x31016000
-; GFX1250-NEXT:    v_mov_b64_e32 v[0:1], s[4:5]
+; GFX1250-NEXT:    v_mov_b64_e32 v[0:1], s[6:7]
 ; GFX1250-NEXT:    s_mov_b32 s2, -1
 ; GFX1250-NEXT:    buffer_store_b64 v[0:1], off, s[0:3], null
 ; GFX1250-NEXT:    s_endpgm
@@ -2146,11 +2146,11 @@ define amdgpu_kernel void @s_mul_i64(ptr addrspace(1) %out, i64 %a, i64 %b) noun
 ; GFX13:       ; %bb.0: ; %entry
 ; GFX13-NEXT:    s_clause 0x1
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
-; GFX13-NEXT:    s_load_b64 s[4:5], s[4:5], 0x34 nv
+; GFX13-NEXT:    s_load_b64 s[6:7], s[4:5], 0x34 nv
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
-; GFX13-NEXT:    s_mul_u64 s[4:5], s[2:3], s[4:5]
+; GFX13-NEXT:    s_mul_u64 s[6:7], s[2:3], s[6:7]
 ; GFX13-NEXT:    s_mov_b32 s3, 0x31016000
-; GFX13-NEXT:    v_dual_mov_b32 v0, s4 :: v_dual_mov_b32 v1, s5
+; GFX13-NEXT:    v_dual_mov_b32 v0, s6 :: v_dual_mov_b32 v1, s7
 ; GFX13-NEXT:    s_mov_b32 s2, -1
 ; GFX13-NEXT:    buffer_store_b64 v[0:1], off, s[0:3], null
 ; GFX13-NEXT:    s_endpgm
@@ -2339,12 +2339,12 @@ define amdgpu_kernel void @v_mul_i64(ptr addrspace(1) %out, ptr addrspace(1) %ap
 ; GFX13:       ; %bb.0: ; %entry
 ; GFX13-NEXT:    s_clause 0x1
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
-; GFX13-NEXT:    s_load_b64 s[4:5], s[4:5], 0x34 nv
+; GFX13-NEXT:    s_load_b64 s[6:7], s[4:5], 0x34 nv
 ; GFX13-NEXT:    v_and_b32_e32 v4, 0x3ff, v0
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    s_clause 0x1
 ; GFX13-NEXT:    global_load_b64 v[0:1], v4, s[2:3] scale_offset
-; GFX13-NEXT:    global_load_b64 v[2:3], v4, s[4:5] scale_offset
+; GFX13-NEXT:    global_load_b64 v[2:3], v4, s[6:7] scale_offset
 ; GFX13-NEXT:    s_mov_b32 s3, 0x31016000
 ; GFX13-NEXT:    s_mov_b32 s2, -1
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
@@ -3126,39 +3126,38 @@ define amdgpu_kernel void @s_mul_i128(ptr addrspace(1) %out, [8 x i32], i128 %a,
 ; GFX1250-NEXT:    s_load_b128 s[0:3], s[4:5], 0x7c nv
 ; GFX1250-NEXT:    s_load_b128 s[8:11], s[4:5], 0x4c nv
 ; GFX1250-NEXT:    s_load_b64 s[12:13], s[4:5], 0x24 nv
-; GFX1250-NEXT:    s_mov_b64 s[6:7], 0xffffffff
-; GFX1250-NEXT:    s_wait_xcnt 0x0
-; GFX1250-NEXT:    s_mov_b32 s5, 0
+; GFX1250-NEXT:    s_mov_b64 s[14:15], 0xffffffff
+; GFX1250-NEXT:    s_mov_b32 s7, 0
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1250-NEXT:    s_mov_b32 s15, s5
-; GFX1250-NEXT:    s_mov_b32 s17, s5
-; GFX1250-NEXT:    s_mov_b32 s19, s5
-; GFX1250-NEXT:    s_mov_b32 s20, s5
+; GFX1250-NEXT:    s_mov_b32 s17, s7
+; GFX1250-NEXT:    s_mov_b32 s19, s7
+; GFX1250-NEXT:    s_mov_b32 s21, s7
+; GFX1250-NEXT:    s_mov_b32 s22, s7
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    s_mov_b32 s4, s0
-; GFX1250-NEXT:    s_and_b64 s[6:7], s[8:9], s[6:7]
-; GFX1250-NEXT:    s_mov_b32 s14, s9
-; GFX1250-NEXT:    s_mul_u64 s[22:23], s[6:7], s[4:5]
-; GFX1250-NEXT:    s_mul_u64 s[24:25], s[14:15], s[4:5]
-; GFX1250-NEXT:    s_mov_b32 s4, s23
-; GFX1250-NEXT:    s_mov_b32 s16, s1
-; GFX1250-NEXT:    s_mul_u64 s[2:3], s[2:3], s[8:9]
-; GFX1250-NEXT:    s_add_nc_u64 s[8:9], s[24:25], s[4:5]
+; GFX1250-NEXT:    s_mov_b32 s6, s0
+; GFX1250-NEXT:    s_and_b64 s[14:15], s[8:9], s[14:15]
+; GFX1250-NEXT:    s_mov_b32 s16, s9
+; GFX1250-NEXT:    s_mul_u64 s[24:25], s[14:15], s[6:7]
+; GFX1250-NEXT:    s_mul_u64 s[26:27], s[16:17], s[6:7]
+; GFX1250-NEXT:    s_mov_b32 s6, s25
+; GFX1250-NEXT:    s_mov_b32 s18, s1
 ; GFX1250-NEXT:    s_mul_u64 s[0:1], s[0:1], s[10:11]
-; GFX1250-NEXT:    s_mul_u64 s[6:7], s[6:7], s[16:17]
-; GFX1250-NEXT:    s_mov_b32 s4, s9
-; GFX1250-NEXT:    s_mov_b32 s9, s5
+; GFX1250-NEXT:    s_add_nc_u64 s[10:11], s[26:27], s[6:7]
+; GFX1250-NEXT:    s_mul_u64 s[2:3], s[2:3], s[8:9]
+; GFX1250-NEXT:    s_mul_u64 s[8:9], s[14:15], s[18:19]
+; GFX1250-NEXT:    s_mov_b32 s6, s11
+; GFX1250-NEXT:    s_mov_b32 s11, s7
 ; GFX1250-NEXT:    s_add_nc_u64 s[0:1], s[2:3], s[0:1]
-; GFX1250-NEXT:    s_add_nc_u64 s[2:3], s[6:7], s[8:9]
-; GFX1250-NEXT:    s_mul_u64 s[10:11], s[14:15], s[16:17]
-; GFX1250-NEXT:    s_mov_b32 s18, s3
-; GFX1250-NEXT:    s_mov_b32 s21, s2
-; GFX1250-NEXT:    s_add_nc_u64 s[2:3], s[4:5], s[18:19]
-; GFX1250-NEXT:    s_mov_b32 s23, s5
-; GFX1250-NEXT:    s_add_nc_u64 s[2:3], s[10:11], s[2:3]
-; GFX1250-NEXT:    s_or_b64 s[4:5], s[22:23], s[20:21]
+; GFX1250-NEXT:    s_add_nc_u64 s[2:3], s[8:9], s[10:11]
+; GFX1250-NEXT:    s_mul_u64 s[14:15], s[16:17], s[18:19]
+; GFX1250-NEXT:    s_mov_b32 s20, s3
+; GFX1250-NEXT:    s_mov_b32 s23, s2
+; GFX1250-NEXT:    s_add_nc_u64 s[2:3], s[6:7], s[20:21]
+; GFX1250-NEXT:    s_mov_b32 s25, s7
+; GFX1250-NEXT:    s_add_nc_u64 s[2:3], s[14:15], s[2:3]
+; GFX1250-NEXT:    s_or_b64 s[6:7], s[24:25], s[22:23]
 ; GFX1250-NEXT:    s_add_nc_u64 s[0:1], s[2:3], s[0:1]
-; GFX1250-NEXT:    v_dual_mov_b32 v0, s4 :: v_dual_mov_b32 v1, s5
+; GFX1250-NEXT:    v_dual_mov_b32 v0, s6 :: v_dual_mov_b32 v1, s7
 ; GFX1250-NEXT:    v_dual_mov_b32 v2, s0 :: v_dual_mov_b32 v3, s1
 ; GFX1250-NEXT:    s_mov_b32 s15, 0x31016000
 ; GFX1250-NEXT:    s_mov_b32 s14, -1
@@ -3170,43 +3169,43 @@ define amdgpu_kernel void @s_mul_i128(ptr addrspace(1) %out, [8 x i32], i128 %a,
 ; GFX13-NEXT:    s_clause 0x2
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x7c nv
 ; GFX13-NEXT:    s_load_b128 s[8:11], s[4:5], 0x4c nv
-; GFX13-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
-; GFX13-NEXT:    s_mov_b64 s[12:13], 0xffffffff
+; GFX13-NEXT:    s_load_b64 s[12:13], s[4:5], 0x24 nv
+; GFX13-NEXT:    s_mov_b64 s[14:15], 0xffffffff
 ; GFX13-NEXT:    s_mov_b32 s7, 0
 ; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX13-NEXT:    s_mov_b32 s15, s7
 ; GFX13-NEXT:    s_mov_b32 s17, s7
 ; GFX13-NEXT:    s_mov_b32 s19, s7
-; GFX13-NEXT:    s_mov_b32 s20, s7
+; GFX13-NEXT:    s_mov_b32 s21, s7
+; GFX13-NEXT:    s_mov_b32 s22, s7
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    s_mov_b32 s6, s0
-; GFX13-NEXT:    s_and_b64 s[12:13], s[8:9], s[12:13]
-; GFX13-NEXT:    s_mov_b32 s14, s9
-; GFX13-NEXT:    s_mul_u64 s[22:23], s[12:13], s[6:7]
+; GFX13-NEXT:    s_and_b64 s[14:15], s[8:9], s[14:15]
+; GFX13-NEXT:    s_mov_b32 s16, s9
 ; GFX13-NEXT:    s_mul_u64 s[24:25], s[14:15], s[6:7]
-; GFX13-NEXT:    s_mov_b32 s6, s23
-; GFX13-NEXT:    s_mov_b32 s16, s1
+; GFX13-NEXT:    s_mul_u64 s[26:27], s[16:17], s[6:7]
+; GFX13-NEXT:    s_mov_b32 s6, s25
+; GFX13-NEXT:    s_mov_b32 s18, s1
 ; GFX13-NEXT:    s_mul_u64 s[0:1], s[0:1], s[10:11]
-; GFX13-NEXT:    s_add_nc_u64 s[10:11], s[24:25], s[6:7]
+; GFX13-NEXT:    s_add_nc_u64 s[10:11], s[26:27], s[6:7]
 ; GFX13-NEXT:    s_mul_u64 s[2:3], s[2:3], s[8:9]
-; GFX13-NEXT:    s_mul_u64 s[8:9], s[12:13], s[16:17]
+; GFX13-NEXT:    s_mul_u64 s[8:9], s[14:15], s[18:19]
 ; GFX13-NEXT:    s_mov_b32 s6, s11
 ; GFX13-NEXT:    s_mov_b32 s11, s7
 ; GFX13-NEXT:    s_add_nc_u64 s[0:1], s[2:3], s[0:1]
 ; GFX13-NEXT:    s_add_nc_u64 s[2:3], s[8:9], s[10:11]
-; GFX13-NEXT:    s_mul_u64 s[12:13], s[14:15], s[16:17]
-; GFX13-NEXT:    s_mov_b32 s18, s3
-; GFX13-NEXT:    s_mov_b32 s21, s2
-; GFX13-NEXT:    s_add_nc_u64 s[2:3], s[6:7], s[18:19]
-; GFX13-NEXT:    s_mov_b32 s23, s7
-; GFX13-NEXT:    s_add_nc_u64 s[2:3], s[12:13], s[2:3]
-; GFX13-NEXT:    s_or_b64 s[6:7], s[22:23], s[20:21]
+; GFX13-NEXT:    s_mul_u64 s[14:15], s[16:17], s[18:19]
+; GFX13-NEXT:    s_mov_b32 s20, s3
+; GFX13-NEXT:    s_mov_b32 s23, s2
+; GFX13-NEXT:    s_add_nc_u64 s[2:3], s[6:7], s[20:21]
+; GFX13-NEXT:    s_mov_b32 s25, s7
+; GFX13-NEXT:    s_add_nc_u64 s[2:3], s[14:15], s[2:3]
+; GFX13-NEXT:    s_or_b64 s[6:7], s[24:25], s[22:23]
 ; GFX13-NEXT:    s_add_nc_u64 s[0:1], s[2:3], s[0:1]
 ; GFX13-NEXT:    v_dual_mov_b32 v0, s6 :: v_dual_mov_b32 v1, s7
 ; GFX13-NEXT:    v_dual_mov_b32 v2, s0 :: v_dual_mov_b32 v3, s1
-; GFX13-NEXT:    s_mov_b32 s7, 0x31016000
-; GFX13-NEXT:    s_mov_b32 s6, -1
-; GFX13-NEXT:    buffer_store_b128 v[0:3], off, s[4:7], null
+; GFX13-NEXT:    s_mov_b32 s15, 0x31016000
+; GFX13-NEXT:    s_mov_b32 s14, -1
+; GFX13-NEXT:    buffer_store_b128 v[0:3], off, s[12:15], null
 ; GFX13-NEXT:    s_endpgm
 ; GFX12-DEFSCHED-LABEL: s_mul_i128:
 ; GFX12-DEFSCHED:       ; %bb.0: ; %entry

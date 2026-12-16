@@ -2005,14 +2005,14 @@ define amdgpu_kernel void @amd_kernel_v5i8(<5 x i8> %arg0) {
 ; GFX1250-TRUE16-NEXT:    v_mov_b32_e32 v0, 0x6050400
 ; GFX1250-TRUE16-NEXT:    v_mov_b64_e32 v[2:3], 0
 ; GFX1250-TRUE16-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-TRUE16-NEXT:    s_bfe_u32 s4, s0, 0x80008
+; GFX1250-TRUE16-NEXT:    s_bfe_u32 s6, s0, 0x80008
 ; GFX1250-TRUE16-NEXT:    s_lshr_b32 s2, s0, 24
 ; GFX1250-TRUE16-NEXT:    s_lshr_b32 s3, s0, 16
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s0, s0, s0
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s4, s4, s4
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s6, s6, s6
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s3, s3, s3
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s2, s2, s2
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v5, s4, s0, v0
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v5, s6, s0, v0
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s0, s1, s1
 ; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(VALU_DEP_2)
 ; GFX1250-TRUE16-NEXT:    v_mov_b32_e32 v6, s0
@@ -2036,7 +2036,7 @@ define amdgpu_kernel void @amd_kernel_v5i8(<5 x i8> %arg0) {
 ; GFX1250-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-FAKE16-NEXT:    s_lshr_b32 s2, s0, 24
 ; GFX1250-FAKE16-NEXT:    s_bfe_u32 s3, s0, 0x80008
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s4, s0, s0
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s6, s0, s0
 ; GFX1250-FAKE16-NEXT:    s_lshr_b32 s0, s0, 16
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s2, s2, s2
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s0, s0, s0
@@ -2045,7 +2045,7 @@ define amdgpu_kernel void @amd_kernel_v5i8(<5 x i8> %arg0) {
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s0, s1, s1
 ; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
 ; GFX1250-FAKE16-NEXT:    v_mov_b32_e32 v6, s0
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v1, s3, s4, v0
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v1, s3, s6, v0
 ; GFX1250-FAKE16-NEXT:    v_and_b32_e32 v5, 0xffff, v1
 ; GFX1250-FAKE16-NEXT:    v_mov_b64_e32 v[0:1], 4
 ; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
@@ -2216,22 +2216,22 @@ define amdgpu_kernel void @amd_kernel_v8i8(<8 x i8> %arg0) {
 ; GFX1250-TRUE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-TRUE16-NEXT:    s_lshr_b32 s2, s0, 24
 ; GFX1250-TRUE16-NEXT:    s_lshr_b32 s3, s0, 16
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s4, s1, 24
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s5, s1, 16
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s4, s4, s4
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s5, s5, s5
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s6, s1, 24
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s7, s1, 16
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s6, s6, s6
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s7, s7, s7
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s3, s3, s3
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s2, s2, s2
-; GFX1250-TRUE16-NEXT:    s_bfe_u32 s6, s0, 0x80008
-; GFX1250-TRUE16-NEXT:    s_bfe_u32 s7, s1, 0x80008
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v4, s4, s5, v2
+; GFX1250-TRUE16-NEXT:    s_bfe_u32 s8, s0, 0x80008
+; GFX1250-TRUE16-NEXT:    s_bfe_u32 s9, s1, 0x80008
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v4, s6, s7, v2
 ; GFX1250-TRUE16-NEXT:    v_perm_b32 v5, s2, s3, v2
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s1, s1, s1
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s0, s0, s0
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s7, s7, s7
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s6, s6, s6
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v3, s7, s1, v2
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v2, s6, s0, v2
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s9, s9, s9
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s8, s8, s8
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v3, s9, s1, v2
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v2, s8, s0, v2
 ; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v3.h, v4.l
 ; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v2.h, v5.l
 ; GFX1250-TRUE16-NEXT:    global_store_b64 v[0:1], v[2:3], off
@@ -2246,23 +2246,23 @@ define amdgpu_kernel void @amd_kernel_v8i8(<8 x i8> %arg0) {
 ; GFX1250-FAKE16-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1250-FAKE16-NEXT:    v_mov_b32_e32 v0, 0x6050400
 ; GFX1250-FAKE16-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-FAKE16-NEXT:    s_bfe_u32 s6, s0, 0x80008
-; GFX1250-FAKE16-NEXT:    s_bfe_u32 s7, s1, 0x80008
+; GFX1250-FAKE16-NEXT:    s_bfe_u32 s8, s0, 0x80008
+; GFX1250-FAKE16-NEXT:    s_bfe_u32 s9, s1, 0x80008
 ; GFX1250-FAKE16-NEXT:    s_lshr_b32 s2, s0, 24
 ; GFX1250-FAKE16-NEXT:    s_lshr_b32 s3, s0, 16
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s4, s1, 24
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s5, s1, 16
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s6, s1, 24
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s7, s1, 16
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s1, s1, s1
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s0, s0, s0
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s9, s9, s9
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s8, s8, s8
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v1, s9, s1, v0
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v2, s8, s0, v0
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s7, s7, s7
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s6, s6, s6
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v1, s7, s1, v0
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v2, s6, s0, v0
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s5, s5, s5
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s4, s4, s4
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s3, s3, s3
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s2, s2, s2
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v3, s4, s5, v0
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v3, s6, s7, v0
 ; GFX1250-FAKE16-NEXT:    v_perm_b32 v4, s2, s3, v0
 ; GFX1250-FAKE16-NEXT:    v_and_b32_e32 v5, 0xffff, v1
 ; GFX1250-FAKE16-NEXT:    v_and_b32_e32 v2, 0xffff, v2
@@ -2534,45 +2534,45 @@ define amdgpu_kernel void @amd_kernel_v16i8(<16 x i8> %arg0) {
 ; GFX1250-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
 ; GFX1250-TRUE16-NEXT:    v_mov_b32_e32 v0, 0x6050400
 ; GFX1250-TRUE16-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s10, s3, 24
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s11, s3, 16
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s6, s1, 24
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s7, s1, 16
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s8, s2, 24
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s9, s2, 16
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s4, s0, 24
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s5, s0, 16
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s12, s3, 24
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s13, s3, 16
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s8, s1, 24
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s9, s1, 16
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s10, s2, 24
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s11, s2, 16
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s6, s0, 24
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s7, s0, 16
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s13, s13, s13
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s12, s12, s12
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s11, s11, s11
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s10, s10, s10
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s9, s9, s9
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s8, s8, s8
+; GFX1250-TRUE16-NEXT:    s_bfe_u32 s17, s3, 0x80008
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v1, s12, s13, v0
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s7, s7, s7
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s6, s6, s6
-; GFX1250-TRUE16-NEXT:    s_bfe_u32 s15, s3, 0x80008
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v1, s10, s11, v0
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s5, s5, s5
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s4, s4, s4
-; GFX1250-TRUE16-NEXT:    s_bfe_u32 s13, s1, 0x80008
-; GFX1250-TRUE16-NEXT:    s_bfe_u32 s14, s2, 0x80008
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v4, s8, s9, v0
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v5, s6, s7, v0
-; GFX1250-TRUE16-NEXT:    s_bfe_u32 s12, s0, 0x80008
+; GFX1250-TRUE16-NEXT:    s_bfe_u32 s15, s1, 0x80008
+; GFX1250-TRUE16-NEXT:    s_bfe_u32 s16, s2, 0x80008
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v4, s10, s11, v0
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v5, s8, s9, v0
+; GFX1250-TRUE16-NEXT:    s_bfe_u32 s14, s0, 0x80008
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s3, s3, s3
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s15, s15, s15
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v6, s4, s5, v0
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s17, s17, s17
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v6, s6, s7, v0
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s2, s2, s2
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s14, s14, s14
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s16, s16, s16
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s1, s1, s1
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s13, s13, s13
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v3, s15, s3, v0
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s15, s15, s15
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v3, s17, s3, v0
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s0, s0, s0
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s12, s12, s12
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v2, s14, s2, v0
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s14, s14, s14
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v2, s16, s2, v0
 ; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v3.h, v1.l
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v1, s13, s1, v0
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v1, s15, s1, v0
 ; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v2.h, v4.l
 ; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v1.h, v5.l
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v0, s12, s0, v0
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v0, s14, s0, v0
 ; GFX1250-TRUE16-NEXT:    v_mov_b64_e32 v[4:5], 0
 ; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v0.h, v6.l
 ; GFX1250-TRUE16-NEXT:    global_store_b128 v[4:5], v[0:3], off
@@ -2587,45 +2587,45 @@ define amdgpu_kernel void @amd_kernel_v16i8(<16 x i8> %arg0) {
 ; GFX1250-FAKE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
 ; GFX1250-FAKE16-NEXT:    v_mov_b32_e32 v0, 0x6050400
 ; GFX1250-FAKE16-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-FAKE16-NEXT:    s_bfe_u32 s13, s1, 0x80008
-; GFX1250-FAKE16-NEXT:    s_bfe_u32 s14, s2, 0x80008
-; GFX1250-FAKE16-NEXT:    s_bfe_u32 s15, s3, 0x80008
-; GFX1250-FAKE16-NEXT:    s_bfe_u32 s12, s0, 0x80008
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s6, s1, 24
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s7, s1, 16
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s8, s2, 24
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s9, s2, 16
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s10, s3, 24
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s11, s3, 16
+; GFX1250-FAKE16-NEXT:    s_bfe_u32 s15, s1, 0x80008
+; GFX1250-FAKE16-NEXT:    s_bfe_u32 s16, s2, 0x80008
+; GFX1250-FAKE16-NEXT:    s_bfe_u32 s17, s3, 0x80008
+; GFX1250-FAKE16-NEXT:    s_bfe_u32 s14, s0, 0x80008
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s8, s1, 24
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s9, s1, 16
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s10, s2, 24
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s11, s2, 16
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s12, s3, 24
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s13, s3, 16
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s3, s3, s3
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s2, s2, s2
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s1, s1, s1
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s17, s17, s17
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s16, s16, s16
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s15, s15, s15
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s14, s14, s14
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s13, s13, s13
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s4, s0, 24
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s5, s0, 16
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s6, s0, 24
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s7, s0, 16
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s0, s0, s0
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s14, s14, s14
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v1, s17, s3, v0
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v2, s16, s2, v0
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v5, s15, s1, v0
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v7, s14, s0, v0
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s13, s13, s13
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s12, s12, s12
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v1, s15, s3, v0
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v2, s14, s2, v0
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v5, s13, s1, v0
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v7, s12, s0, v0
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s11, s11, s11
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s10, s10, s10
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s9, s9, s9
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s8, s8, s8
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s7, s7, s7
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s6, s6, s6
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s5, s5, s5
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s4, s4, s4
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v3, s10, s11, v0
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v4, s8, s9, v0
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v3, s12, s13, v0
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v4, s10, s11, v0
 ; GFX1250-FAKE16-NEXT:    v_and_b32_e32 v1, 0xffff, v1
 ; GFX1250-FAKE16-NEXT:    v_and_b32_e32 v2, 0xffff, v2
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v6, s6, s7, v0
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v6, s8, s9, v0
 ; GFX1250-FAKE16-NEXT:    v_and_b32_e32 v5, 0xffff, v5
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v0, s4, s5, v0
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v0, s6, s7, v0
 ; GFX1250-FAKE16-NEXT:    v_and_b32_e32 v7, 0xffff, v7
 ; GFX1250-FAKE16-NEXT:    v_lshl_or_b32 v3, v3, 16, v1
 ; GFX1250-FAKE16-NEXT:    v_lshl_or_b32 v2, v4, 16, v2
@@ -3112,83 +3112,83 @@ define amdgpu_kernel void @amd_kernel_v32i8(<32 x i8> %arg0) {
 ; GFX1250-TRUE16-NEXT:    v_mov_b32_e32 v4, 0x6050400
 ; GFX1250-TRUE16-NEXT:    v_mov_b64_e32 v[10:11], 0
 ; GFX1250-TRUE16-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s18, s9, 24
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s19, s9, 16
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s22, s11, 24
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s23, s11, 16
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s4, s14, 24
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s5, s14, 16
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s24, s11, 24
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s25, s11, 16
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s24, s24, s24
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s25, s25, s25
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s20, s9, 24
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s21, s9, 16
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s6, s14, 24
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s7, s14, 16
+; GFX1250-TRUE16-NEXT:    s_bfe_u32 s33, s11, 0x80008
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v0, s24, s25, v4
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s22, s10, 24
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s23, s10, 16
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s21, s21, s21
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s20, s20, s20
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s11, s11, s11
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s33, s33, s33
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s7, s7, s7
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s6, s6, s6
+; GFX1250-TRUE16-NEXT:    s_bfe_u32 s31, s9, 0x80008
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s23, s23, s23
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s22, s22, s22
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s19, s19, s19
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s18, s18, s18
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s5, s5, s5
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s4, s4, s4
-; GFX1250-TRUE16-NEXT:    s_bfe_u32 s29, s9, 0x80008
-; GFX1250-TRUE16-NEXT:    s_bfe_u32 s30, s11, 0x80008
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v0, s22, s23, v4
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v5, s18, s19, v4
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s6, s15, 24
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s7, s15, 16
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s20, s10, 24
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s21, s10, 16
-; GFX1250-TRUE16-NEXT:    s_bfe_u32 s26, s14, 0x80008
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v8, s4, s5, v4
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v5, s20, s21, v4
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s16, s15, 24
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s17, s15, 16
+; GFX1250-TRUE16-NEXT:    s_bfe_u32 s28, s14, 0x80008
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v3, s33, s11, v4
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v8, s6, s7, v4
 ; GFX1250-TRUE16-NEXT:    s_lshr_b32 s0, s12, 24
 ; GFX1250-TRUE16-NEXT:    s_lshr_b32 s1, s12, 16
 ; GFX1250-TRUE16-NEXT:    s_lshr_b32 s2, s13, 24
 ; GFX1250-TRUE16-NEXT:    s_lshr_b32 s3, s13, 16
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s11, s11, s11
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s30, s30, s30
+; GFX1250-TRUE16-NEXT:    s_bfe_u32 s24, s10, 0x80008
+; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v3.h, v0.l
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v0, s22, s23, v4
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s9, s9, s9
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s29, s29, s29
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s21, s21, s21
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s20, s20, s20
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s7, s7, s7
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s6, s6, s6
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s4, s14, s14
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s26, s26, s26
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s16, s8, 24
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s17, s8, 16
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v3, s30, s11, v4
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v1, s29, s9, v4
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s31, s31, s31
+; GFX1250-TRUE16-NEXT:    s_bfe_u32 s30, s8, 0x80008
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s17, s17, s17
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s16, s16, s16
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s6, s14, s14
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s28, s28, s28
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s18, s8, 24
+; GFX1250-TRUE16-NEXT:    s_lshr_b32 s19, s8, 16
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s10, s10, s10
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s24, s24, s24
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v1, s31, s9, v4
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s3, s3, s3
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s2, s2, s2
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s1, s1, s1
 ; GFX1250-TRUE16-NEXT:    s_add_co_i32 s0, s0, s0
-; GFX1250-TRUE16-NEXT:    s_bfe_u32 s27, s15, 0x80008
-; GFX1250-TRUE16-NEXT:    s_bfe_u32 s22, s10, 0x80008
-; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v3.h, v0.l
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v0, s20, s21, v4
+; GFX1250-TRUE16-NEXT:    s_bfe_u32 s29, s15, 0x80008
 ; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v1.h, v5.l
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v5, s6, s7, v4
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v6, s26, s4, v4
-; GFX1250-TRUE16-NEXT:    s_bfe_u32 s24, s12, 0x80008
-; GFX1250-TRUE16-NEXT:    s_bfe_u32 s25, s13, 0x80008
-; GFX1250-TRUE16-NEXT:    s_bfe_u32 s28, s8, 0x80008
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s17, s17, s17
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s16, s16, s16
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s8, s8, s8
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s30, s30, s30
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v5, s16, s17, v4
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v6, s28, s6, v4
+; GFX1250-TRUE16-NEXT:    s_bfe_u32 s26, s12, 0x80008
+; GFX1250-TRUE16-NEXT:    s_bfe_u32 s27, s13, 0x80008
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v2, s24, s10, v4
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s19, s19, s19
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s18, s18, s18
 ; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v6.h, v8.l
 ; GFX1250-TRUE16-NEXT:    v_perm_b32 v8, s2, s3, v4
 ; GFX1250-TRUE16-NEXT:    v_perm_b32 v9, s0, s1, v4
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s10, s10, s10
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s22, s22, s22
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s6, s15, s15
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s27, s27, s27
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v12, s16, s17, v4
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s8, s8, s8
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s28, s28, s28
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s2, s13, s13
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s25, s25, s25
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s0, s12, s12
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s24, s24, s24
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v2, s22, s10, v4
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v7, s27, s6, v4
 ; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v2.h, v0.l
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v0, s28, s8, v4
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v0, s30, s8, v4
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s8, s15, s15
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s29, s29, s29
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v12, s18, s19, v4
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s2, s13, s13
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s27, s27, s27
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s0, s12, s12
+; GFX1250-TRUE16-NEXT:    s_add_co_i32 s26, s26, s26
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v7, s29, s8, v4
 ; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v7.h, v5.l
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v5, s25, s2, v4
-; GFX1250-TRUE16-NEXT:    v_perm_b32 v4, s24, s0, v4
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v5, s27, s2, v4
+; GFX1250-TRUE16-NEXT:    v_perm_b32 v4, s26, s0, v4
 ; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v5.h, v8.l
 ; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v4.h, v9.l
 ; GFX1250-TRUE16-NEXT:    v_mov_b64_e32 v[8:9], 16
@@ -3207,43 +3207,43 @@ define amdgpu_kernel void @amd_kernel_v32i8(<32 x i8> %arg0) {
 ; GFX1250-FAKE16-NEXT:    s_load_b256 s[8:15], s[4:5], 0x24 nv
 ; GFX1250-FAKE16-NEXT:    v_mov_b32_e32 v0, 0x6050400
 ; GFX1250-FAKE16-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-FAKE16-NEXT:    s_bfe_u32 s27, s11, 0x80008
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s22, s11, 24
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s23, s11, 16
+; GFX1250-FAKE16-NEXT:    s_bfe_u32 s29, s11, 0x80008
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s24, s11, 24
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s25, s11, 16
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s11, s11, s11
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s27, s27, s27
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s20, s10, 24
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v1, s27, s11, v0
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s29, s29, s29
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s22, s10, 24
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v1, s29, s11, v0
 ; GFX1250-FAKE16-NEXT:    s_bfe_u32 s11, s10, 0x80008
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s21, s10, 16
-; GFX1250-FAKE16-NEXT:    s_bfe_u32 s28, s9, 0x80008
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s23, s10, 16
+; GFX1250-FAKE16-NEXT:    s_bfe_u32 s30, s9, 0x80008
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s10, s10, s10
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s11, s11, s11
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s18, s9, 24
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s19, s9, 16
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s20, s9, 24
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s21, s9, 16
 ; GFX1250-FAKE16-NEXT:    v_perm_b32 v3, s11, s10, v0
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s9, s9, s9
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s28, s28, s28
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s30, s30, s30
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s25, s25, s25
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v5, s30, s9, v0
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s24, s24, s24
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s23, s23, s23
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v5, s28, s9, v0
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s22, s22, s22
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v2, s24, s25, v0
+; GFX1250-FAKE16-NEXT:    v_and_b32_e32 v1, 0xffff, v1
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v4, s22, s23, v0
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s21, s21, s21
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s20, s20, s20
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v2, s22, s23, v0
-; GFX1250-FAKE16-NEXT:    v_and_b32_e32 v1, 0xffff, v1
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v4, s20, s21, v0
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s19, s19, s19
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s18, s18, s18
 ; GFX1250-FAKE16-NEXT:    v_and_b32_e32 v6, 0xffff, v3
 ; GFX1250-FAKE16-NEXT:    s_bfe_u32 s10, s8, 0x80008
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v7, s18, s19, v0
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v7, s20, s21, v0
 ; GFX1250-FAKE16-NEXT:    v_and_b32_e32 v5, 0xffff, v5
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s16, s8, 24
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s17, s8, 16
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s18, s8, 24
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s19, s8, 16
 ; GFX1250-FAKE16-NEXT:    s_bfe_u32 s9, s15, 0x80008
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s8, s8, s8
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s10, s10, s10
-; GFX1250-FAKE16-NEXT:    s_bfe_u32 s26, s14, 0x80008
+; GFX1250-FAKE16-NEXT:    s_bfe_u32 s28, s14, 0x80008
 ; GFX1250-FAKE16-NEXT:    v_lshl_or_b32 v3, v2, 16, v1
 ; GFX1250-FAKE16-NEXT:    v_lshl_or_b32 v2, v4, 16, v6
 ; GFX1250-FAKE16-NEXT:    v_perm_b32 v4, s10, s8, v0
@@ -3252,39 +3252,39 @@ define amdgpu_kernel void @amd_kernel_v32i8(<32 x i8> %arg0) {
 ; GFX1250-FAKE16-NEXT:    v_lshl_or_b32 v1, v7, 16, v5
 ; GFX1250-FAKE16-NEXT:    v_perm_b32 v5, s9, s8, v0
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s8, s14, s14
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s26, s26, s26
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s4, s14, 24
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s5, s14, 16
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v7, s26, s8, v0
-; GFX1250-FAKE16-NEXT:    s_bfe_u32 s25, s13, 0x80008
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s5, s5, s5
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s4, s4, s4
-; GFX1250-FAKE16-NEXT:    s_bfe_u32 s24, s12, 0x80008
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v8, s4, s5, v0
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s4, s13, s13
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s25, s25, s25
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s28, s28, s28
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s6, s14, 24
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s7, s14, 16
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v7, s28, s8, v0
+; GFX1250-FAKE16-NEXT:    s_bfe_u32 s27, s13, 0x80008
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s7, s7, s7
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s6, s6, s6
+; GFX1250-FAKE16-NEXT:    s_bfe_u32 s26, s12, 0x80008
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v8, s6, s7, v0
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s6, s13, s13
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s27, s27, s27
 ; GFX1250-FAKE16-NEXT:    v_and_b32_e32 v9, 0xffff, v7
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v7, s25, s4, v0
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s4, s12, s12
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s24, s24, s24
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s6, s15, 24
-; GFX1250-FAKE16-NEXT:    s_lshr_b32 s7, s15, 16
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v11, s24, s4, v0
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v7, s27, s6, v0
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s6, s12, s12
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s26, s26, s26
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s16, s15, 24
+; GFX1250-FAKE16-NEXT:    s_lshr_b32 s17, s15, 16
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v11, s26, s6, v0
 ; GFX1250-FAKE16-NEXT:    s_lshr_b32 s0, s12, 24
 ; GFX1250-FAKE16-NEXT:    s_lshr_b32 s1, s12, 16
 ; GFX1250-FAKE16-NEXT:    s_lshr_b32 s2, s13, 24
 ; GFX1250-FAKE16-NEXT:    s_lshr_b32 s3, s13, 16
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s7, s7, s7
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s6, s6, s6
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s17, s17, s17
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s16, s16, s16
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s19, s19, s19
+; GFX1250-FAKE16-NEXT:    s_add_co_i32 s18, s18, s18
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s3, s3, s3
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s2, s2, s2
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s1, s1, s1
 ; GFX1250-FAKE16-NEXT:    s_add_co_i32 s0, s0, s0
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v6, s6, s7, v0
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v6, s16, s17, v0
 ; GFX1250-FAKE16-NEXT:    v_and_b32_e32 v5, 0xffff, v5
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v12, s16, s17, v0
+; GFX1250-FAKE16-NEXT:    v_perm_b32 v12, s18, s19, v0
 ; GFX1250-FAKE16-NEXT:    v_perm_b32 v10, s2, s3, v0
 ; GFX1250-FAKE16-NEXT:    v_and_b32_e32 v13, 0xffff, v7
 ; GFX1250-FAKE16-NEXT:    v_perm_b32 v0, s0, s1, v0

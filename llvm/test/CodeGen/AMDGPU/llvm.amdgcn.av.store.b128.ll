@@ -2422,11 +2422,11 @@ define amdgpu_kernel void @global_store_saddr_uniform_ptr_in_vgprs(i32 %voffset,
 ; GFX1250-ISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-ISEL-NEXT:    v_mov_b64_e32 v[2:3], s[2:3]
 ; GFX1250-ISEL-NEXT:    s_wait_dscnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s7, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s8, v1
 ; GFX1250-ISEL-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
-; GFX1250-ISEL-NEXT:    s_add_co_u32 s0, s4, s6
-; GFX1250-ISEL-NEXT:    s_add_co_ci_u32 s1, s5, 0
+; GFX1250-ISEL-NEXT:    s_add_co_u32 s0, s7, s6
+; GFX1250-ISEL-NEXT:    s_add_co_ci_u32 s1, s8, 0
 ; GFX1250-ISEL-NEXT:    global_store_b128 v4, v[0:3], s[0:1]
 ; GFX1250-ISEL-NEXT:    s_endpgm
 ;
@@ -2435,16 +2435,16 @@ define amdgpu_kernel void @global_store_saddr_uniform_ptr_in_vgprs(i32 %voffset,
 ; GFX1310-ISEL-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX1310-ISEL-NEXT:    s_clause 0x1
 ; GFX1310-ISEL-NEXT:    s_load_b128 s[0:3], s[4:5], 0x34 nv
-; GFX1310-ISEL-NEXT:    s_load_b32 s4, s[4:5], 0x24 nv
+; GFX1310-ISEL-NEXT:    s_load_b32 s6, s[4:5], 0x24 nv
 ; GFX1310-ISEL-NEXT:    ds_load_b64 v[0:1], v4
 ; GFX1310-ISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
 ; GFX1310-ISEL-NEXT:    s_wait_dscnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s6, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s7, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s8, v1
 ; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    s_add_co_u32 s0, s5, s4
-; GFX1310-ISEL-NEXT:    s_add_co_ci_u32 s1, s6, 0
+; GFX1310-ISEL-NEXT:    s_add_co_u32 s0, s7, s6
+; GFX1310-ISEL-NEXT:    s_add_co_ci_u32 s1, s8, 0
 ; GFX1310-ISEL-NEXT:    global_store_b128 v4, v[0:3], s[0:1]
 ; GFX1310-ISEL-NEXT:    s_endpgm
   %sbase = load ptr addrspace(1), ptr addrspace(3) @ptr.in.lds
@@ -2641,11 +2641,11 @@ define amdgpu_kernel void @global_store_saddr_uniform_ptr_in_vgprs_immoffset(i32
 ; GFX1250-ISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-ISEL-NEXT:    v_mov_b64_e32 v[2:3], s[2:3]
 ; GFX1250-ISEL-NEXT:    s_wait_dscnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s7, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s8, v1
 ; GFX1250-ISEL-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
-; GFX1250-ISEL-NEXT:    s_add_co_u32 s0, s4, s6
-; GFX1250-ISEL-NEXT:    s_add_co_ci_u32 s1, s5, 0
+; GFX1250-ISEL-NEXT:    s_add_co_u32 s0, s7, s6
+; GFX1250-ISEL-NEXT:    s_add_co_ci_u32 s1, s8, 0
 ; GFX1250-ISEL-NEXT:    global_store_b128 v4, v[0:3], s[0:1] offset:-120
 ; GFX1250-ISEL-NEXT:    s_endpgm
 ;
@@ -2654,16 +2654,16 @@ define amdgpu_kernel void @global_store_saddr_uniform_ptr_in_vgprs_immoffset(i32
 ; GFX1310-ISEL-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX1310-ISEL-NEXT:    s_clause 0x1
 ; GFX1310-ISEL-NEXT:    s_load_b128 s[0:3], s[4:5], 0x34 nv
-; GFX1310-ISEL-NEXT:    s_load_b32 s4, s[4:5], 0x24 nv
+; GFX1310-ISEL-NEXT:    s_load_b32 s6, s[4:5], 0x24 nv
 ; GFX1310-ISEL-NEXT:    ds_load_b64 v[0:1], v4
 ; GFX1310-ISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
 ; GFX1310-ISEL-NEXT:    s_wait_dscnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s6, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s7, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s8, v1
 ; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    s_add_co_u32 s0, s5, s4
-; GFX1310-ISEL-NEXT:    s_add_co_ci_u32 s1, s6, 0
+; GFX1310-ISEL-NEXT:    s_add_co_u32 s0, s7, s6
+; GFX1310-ISEL-NEXT:    s_add_co_ci_u32 s1, s8, 0
 ; GFX1310-ISEL-NEXT:    global_store_b128 v4, v[0:3], s[0:1] offset:-120 scope:SCOPE_SE
 ; GFX1310-ISEL-NEXT:    s_endpgm
   %sbase = load ptr addrspace(1), ptr addrspace(3) @ptr.in.lds

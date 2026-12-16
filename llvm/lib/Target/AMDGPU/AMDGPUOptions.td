@@ -331,8 +331,8 @@ defm : BoolField<"amdgpu-anti-hints-for-addr", "true",
   "Enable Anti-Hints for memory address operands and subsequent VGPR writes to avoid wait xcnt">;
 defm : BoolField<"amdgpu-anti-hints-for-va-vdst", "false",
   "Enable Anti-Hints for VA-VDST">;
-defm : EnumListField<"amdgpu-anti-hints-rules", "AMDGPU::AntiHintRule", "none,mfma-waw,mfma-war,wmma-war-ab,swmmac-war-index,wmma-waw,trans-war,mem-addr-war,va-vdst-war,all",
-  ["AMDGPU::AntiHintRule::None", "AMDGPU::AntiHintRule::MFMAWAW", "AMDGPU::AntiHintRule::MFMAWAR", "AMDGPU::AntiHintRule::WMMAWARAB", "AMDGPU::AntiHintRule::SWMMACWARIndex", "AMDGPU::AntiHintRule::WMMAWAW", "AMDGPU::AntiHintRule::TransWAR", "AMDGPU::AntiHintRule::MemAddrWAR", "AMDGPU::AntiHintRule::VAVdstWAR", "AMDGPU::AntiHintRule::All"],
+defm : EnumListField<"amdgpu-anti-hints-rules", "AMDGPU::AntiHintRule", "none,mfma-waw,mfma-war,wmma-war-ab,swmmac-war-index,wmma-waw,trans-war,mem-addr-war,scalar-addr-war,va-vdst-war,all",
+  ["AMDGPU::AntiHintRule::None", "AMDGPU::AntiHintRule::MFMAWAW", "AMDGPU::AntiHintRule::MFMAWAR", "AMDGPU::AntiHintRule::WMMAWARAB", "AMDGPU::AntiHintRule::SWMMACWARIndex", "AMDGPU::AntiHintRule::WMMAWAW", "AMDGPU::AntiHintRule::TransWAR", "AMDGPU::AntiHintRule::MemAddrWAR", "AMDGPU::AntiHintRule::ScalarAddrWAR", "AMDGPU::AntiHintRule::VAVdstWAR", "AMDGPU::AntiHintRule::All"],
   "Anti-hints rules to select">;
 defm : ValueField<"amdgpu-va-vdst-lookback-window", "unsigned", "32",
   "Lookback window for VA_VDST anti-hints">;

@@ -4390,8 +4390,16 @@ void SIRegisterInfo::filterAndSortForAntiHintedRegs(
     return;
 
   const MachineRegisterInfo &MRI = MF.getRegInfo();
-  assert(hasVectorRegisters(MRI.getRegClass(VirtReg)) &&
-         "SGPR anti-hints are not handled");
+  if (isSGPRClass(MRI.getRegClass(VirtReg))) {
+    // SGPRs do not limit occupancy from GFX10 on, so there is no budget to
+    // respect: just try the anti-hinted registers last.
+    if (!AMDGPU::IsaInfo::isSGPROccupancyLimited(ST))
+      std::stable_partition(CustomOrder.begin(), CustomOrder.end(),
+                            [&](MCPhysReg Reg) {
+                              return !isAntiHintedReg(Reg, AntiHintedRegUnits);
+                            });
+    return;
+  }
   unsigned NumVGPRs = 0;
   unsigned NumAGPRs = 0;
 

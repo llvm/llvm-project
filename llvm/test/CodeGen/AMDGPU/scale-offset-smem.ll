@@ -381,9 +381,9 @@ define amdgpu_ps float @s_load_b32_idxprom_range(ptr addrspace(4) align 4 inreg 
 ; GCN-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GCN-NEXT:    s_load_b32 s2, s[0:1], 0x0 nv
 ; GCN-NEXT:    s_wait_kmcnt 0x0
-; GCN-NEXT:    s_load_b32 s0, s[0:1], s2 offset:0x0 scale_offset nv
+; GCN-NEXT:    s_load_b32 s2, s[0:1], s2 offset:0x0 scale_offset nv
 ; GCN-NEXT:    s_wait_kmcnt 0x0
-; GCN-NEXT:    v_mov_b32_e32 v0, s0
+; GCN-NEXT:    v_mov_b32_e32 v0, s2
 ; GCN-NEXT:    ; return to shader part epilog
 entry:
   %idx = load i32, ptr addrspace(4) %p, align 4, !range !0
@@ -402,9 +402,9 @@ define amdgpu_ps float @s_load_b32_idxprom_range_ioffset(ptr addrspace(4) align 
 ; GCN-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GCN-NEXT:    s_load_b32 s2, s[0:1], 0x0 nv
 ; GCN-NEXT:    s_wait_kmcnt 0x0
-; GCN-NEXT:    s_load_b32 s0, s[0:1], s2 offset:0x40 scale_offset nv
+; GCN-NEXT:    s_load_b32 s2, s[0:1], s2 offset:0x40 scale_offset nv
 ; GCN-NEXT:    s_wait_kmcnt 0x0
-; GCN-NEXT:    v_mov_b32_e32 v0, s0
+; GCN-NEXT:    v_mov_b32_e32 v0, s2
 ; GCN-NEXT:    ; return to shader part epilog
 entry:
   %idx = load i32, ptr addrspace(4) %p, align 4, !range !0
@@ -426,9 +426,9 @@ define amdgpu_ps float @s_load_b8_idxprom_range_ioffset(ptr addrspace(4) align 4
 ; GCN-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GCN-NEXT:    s_load_b32 s2, s[0:1], 0x0 nv
 ; GCN-NEXT:    s_wait_kmcnt 0x0
-; GCN-NEXT:    s_load_u8 s0, s[0:1], s2 offset:0x10 nv
+; GCN-NEXT:    s_load_u8 s2, s[0:1], s2 offset:0x10 nv
 ; GCN-NEXT:    s_wait_kmcnt 0x0
-; GCN-NEXT:    v_mov_b32_e32 v0, s0
+; GCN-NEXT:    v_mov_b32_e32 v0, s2
 ; GCN-NEXT:    ; return to shader part epilog
 entry:
   %idx = load i32, ptr addrspace(4) %p, align 4, !range !0
@@ -450,9 +450,9 @@ define amdgpu_ps float @s_load_b16_idxprom_range(ptr addrspace(4) align 4 inreg 
 ; GCN-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GCN-NEXT:    s_load_b32 s2, s[0:1], 0x0 nv
 ; GCN-NEXT:    s_wait_kmcnt 0x0
-; GCN-NEXT:    s_load_u16 s0, s[0:1], s2 offset:0x0 scale_offset nv
+; GCN-NEXT:    s_load_u16 s2, s[0:1], s2 offset:0x0 scale_offset nv
 ; GCN-NEXT:    s_wait_kmcnt 0x0
-; GCN-NEXT:    v_mov_b32_e32 v0, s0
+; GCN-NEXT:    v_mov_b32_e32 v0, s2
 ; GCN-NEXT:    ; return to shader part epilog
 entry:
   %idx = load i32, ptr addrspace(4) %p, align 4, !range !0
@@ -473,9 +473,9 @@ define amdgpu_ps float @s_load_b16_idxprom_range_ioffset(ptr addrspace(4) align 
 ; GCN-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GCN-NEXT:    s_load_b32 s2, s[0:1], 0x0 nv
 ; GCN-NEXT:    s_wait_kmcnt 0x0
-; GCN-NEXT:    s_load_u16 s0, s[0:1], s2 offset:0x20 scale_offset nv
+; GCN-NEXT:    s_load_u16 s2, s[0:1], s2 offset:0x20 scale_offset nv
 ; GCN-NEXT:    s_wait_kmcnt 0x0
-; GCN-NEXT:    v_mov_b32_e32 v0, s0
+; GCN-NEXT:    v_mov_b32_e32 v0, s2
 ; GCN-NEXT:    ; return to shader part epilog
 entry:
   %idx = load i32, ptr addrspace(4) %p, align 4, !range !0
@@ -701,11 +701,11 @@ define amdgpu_ps <4 x float> @s_load_b128_idxprom_range_wrap(ptr addrspace(4) al
 ; SDAG-NEXT:    s_wait_kmcnt 0x0
 ; SDAG-NEXT:    s_lshl_b64 s[2:3], s[2:3], 4
 ; SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; SDAG-NEXT:    s_add_nc_u64 s[4:5], s[0:1], s[2:3]
-; SDAG-NEXT:    s_load_b128 s[0:3], s[4:5], 0x0 nv
+; SDAG-NEXT:    s_add_nc_u64 s[2:3], s[0:1], s[2:3]
+; SDAG-NEXT:    s_load_b128 s[4:7], s[2:3], 0x0 nv
 ; SDAG-NEXT:    s_wait_kmcnt 0x0
-; SDAG-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; SDAG-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; SDAG-NEXT:    v_dual_mov_b32 v0, s4 :: v_dual_mov_b32 v1, s5
+; SDAG-NEXT:    v_dual_mov_b32 v2, s6 :: v_dual_mov_b32 v3, s7
 ; SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: s_load_b128_idxprom_range_wrap:
@@ -719,12 +719,12 @@ define amdgpu_ps <4 x float> @s_load_b128_idxprom_range_wrap(ptr addrspace(4) al
 ; GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GISEL-NEXT:    s_lshl_b64 s[2:3], s[2:3], 4
 ; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GISEL-NEXT:    s_add_co_u32 s4, s0, s2
-; GISEL-NEXT:    s_add_co_ci_u32 s5, s1, s3
-; GISEL-NEXT:    s_load_b128 s[0:3], s[4:5], 0x0 nv
+; GISEL-NEXT:    s_add_co_u32 s2, s0, s2
+; GISEL-NEXT:    s_add_co_ci_u32 s3, s1, s3
+; GISEL-NEXT:    s_load_b128 s[4:7], s[2:3], 0x0 nv
 ; GISEL-NEXT:    s_wait_kmcnt 0x0
-; GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GISEL-NEXT:    v_dual_mov_b32 v0, s4 :: v_dual_mov_b32 v1, s5
+; GISEL-NEXT:    v_dual_mov_b32 v2, s6 :: v_dual_mov_b32 v3, s7
 ; GISEL-NEXT:    ; return to shader part epilog
 entry:
   %idx = load i32, ptr addrspace(4) %p, align 4, !range !2

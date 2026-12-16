@@ -63,13 +63,13 @@ define amdgpu_kernel void @perm_kernel(i32 %a, i32 %b, <2 x i32> %c, ptr %out) {
 ; GFX1310:       ; %bb.0:
 ; GFX1310-NEXT:    s_clause 0x1
 ; GFX1310-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
-; GFX1310-NEXT:    s_load_b64 s[4:5], s[4:5], 0x34 nv
+; GFX1310-NEXT:    s_load_b64 s[6:7], s[4:5], 0x34 nv
 ; GFX1310-NEXT:    s_wait_kmcnt 0x0
 ; GFX1310-NEXT:    v_dual_mov_b32 v2, 0 :: v_dual_mov_b32 v0, s2
 ; GFX1310-NEXT:    v_mov_b32_e32 v1, s3
 ; GFX1310-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1310-NEXT:    v_perm_pk16_b4_u4 v[0:1], s0, s1, v[0:1]
-; GFX1310-NEXT:    flat_store_b64 v2, v[0:1], s[4:5]
+; GFX1310-NEXT:    flat_store_b64 v2, v[0:1], s[6:7]
 ; GFX1310-NEXT:    s_endpgm
   %r = tail call <2 x i32> @llvm.amdgcn.perm.pk16.b4.u4(i32 %a, i32 %b, <2 x i32> %c)
   store <2 x i32> %r, ptr %out, align 8

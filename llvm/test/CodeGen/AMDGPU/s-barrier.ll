@@ -226,11 +226,11 @@ define amdgpu_kernel void @kernel1(ptr addrspace(1) %out, ptr addrspace(15) %in)
 ; GFX13-SDAG-NEXT:    s_barrier_wait -1
 ; GFX13-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-SDAG-NEXT:    s_swap_pc_i64 s[30:31], s[2:3]
-; GFX13-SDAG-NEXT:    s_get_pc_i64 s[2:3]
-; GFX13-SDAG-NEXT:    s_add_nc_u64 s[2:3], s[2:3], func2@gotpcrel+4
-; GFX13-SDAG-NEXT:    s_load_b64 s[2:3], s[2:3], 0x0 nv
+; GFX13-SDAG-NEXT:    s_get_pc_i64 s[12:13]
+; GFX13-SDAG-NEXT:    s_add_nc_u64 s[12:13], s[12:13], func2@gotpcrel+4
+; GFX13-SDAG-NEXT:    s_load_b64 s[12:13], s[12:13], 0x0 nv
 ; GFX13-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX13-SDAG-NEXT:    s_swap_pc_i64 s[30:31], s[2:3]
+; GFX13-SDAG-NEXT:    s_swap_pc_i64 s[30:31], s[12:13]
 ; GFX13-SDAG-NEXT:    s_get_barrier_state s0, -1
 ; GFX13-SDAG-NEXT:    s_endpgm
 ;
@@ -276,14 +276,14 @@ define amdgpu_kernel void @kernel1(ptr addrspace(1) %out, ptr addrspace(15) %in)
 ; GFX13-GISEL-NEXT:    s_barrier_wait -1
 ; GFX13-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-GISEL-NEXT:    s_swap_pc_i64 s[30:31], s[0:1]
-; GFX13-GISEL-NEXT:    s_get_pc_i64 s[0:1]
-; GFX13-GISEL-NEXT:    s_add_nc_u64 s[0:1], s[0:1], func2@gotpcrel+4
+; GFX13-GISEL-NEXT:    s_get_pc_i64 s[2:3]
+; GFX13-GISEL-NEXT:    s_add_nc_u64 s[2:3], s[2:3], func2@gotpcrel+4
 ; GFX13-GISEL-NEXT:    s_add_co_u32 s8, s12, 48
-; GFX13-GISEL-NEXT:    s_load_b64 s[0:1], s[0:1], 0x0 nv
+; GFX13-GISEL-NEXT:    s_load_b64 s[2:3], s[2:3], 0x0 nv
 ; GFX13-GISEL-NEXT:    s_add_co_ci_u32 s9, s13, 0
 ; GFX13-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX13-GISEL-NEXT:    s_swap_pc_i64 s[30:31], s[0:1]
-; GFX13-GISEL-NEXT:    s_get_barrier_state s0, -1
+; GFX13-GISEL-NEXT:    s_swap_pc_i64 s[30:31], s[2:3]
+; GFX13-GISEL-NEXT:    s_get_barrier_state s4, -1
 ; GFX13-GISEL-NEXT:    s_endpgm
     call void @llvm.amdgcn.s.barrier.init(ptr addrspace(15) @bar, i32 12)
     call void @llvm.amdgcn.s.barrier.init(ptr addrspace(15) %in, i32 9)

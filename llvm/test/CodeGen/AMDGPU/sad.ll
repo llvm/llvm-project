@@ -40,7 +40,7 @@ define amdgpu_kernel void @v_sad_u32_pat1(ptr addrspace(1) %out, i32 %a, i32 %b,
 ; GFX12-5-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-SDAG-NEXT:    s_clause 0x1
 ; GFX12-5-SDAG-NEXT:    s_load_b96 s[0:2], s[4:5], 0x2c nv
-; GFX12-5-SDAG-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-SDAG-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-SDAG-NEXT:    s_min_u32 s3, s0, s1
 ; GFX12-5-SDAG-NEXT:    s_max_u32 s0, s0, s1
@@ -49,7 +49,7 @@ define amdgpu_kernel void @v_sad_u32_pat1(ptr addrspace(1) %out, i32 %a, i32 %b,
 ; GFX12-5-SDAG-NEXT:    s_add_co_i32 s0, s0, s2
 ; GFX12-5-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX12-5-SDAG-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s0
-; GFX12-5-SDAG-NEXT:    global_store_b32 v0, v1, s[4:5]
+; GFX12-5-SDAG-NEXT:    global_store_b32 v0, v1, s[6:7]
 ; GFX12-5-SDAG-NEXT:    s_endpgm
 ;
 ; GFX12-5-GISEL-LABEL: v_sad_u32_pat1:
@@ -59,7 +59,7 @@ define amdgpu_kernel void @v_sad_u32_pat1(ptr addrspace(1) %out, i32 %a, i32 %b,
 ; GFX12-5-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-GISEL-NEXT:    s_clause 0x1
 ; GFX12-5-GISEL-NEXT:    s_load_b96 s[0:2], s[4:5], 0x2c nv
-; GFX12-5-GISEL-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX12-5-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-GISEL-NEXT:    s_max_u32 s3, s0, s1
@@ -69,7 +69,7 @@ define amdgpu_kernel void @v_sad_u32_pat1(ptr addrspace(1) %out, i32 %a, i32 %b,
 ; GFX12-5-GISEL-NEXT:    s_add_co_i32 s0, s0, s2
 ; GFX12-5-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v0, s0
-; GFX12-5-GISEL-NEXT:    global_store_b32 v1, v0, s[4:5]
+; GFX12-5-GISEL-NEXT:    global_store_b32 v1, v0, s[6:7]
 ; GFX12-5-GISEL-NEXT:    s_endpgm
   %icmp0 = icmp ugt i32 %a, %b
   %t0 = select i1 %icmp0, i32 %a, i32 %b
@@ -197,7 +197,7 @@ define amdgpu_kernel void @v_sad_u32_pat2(ptr addrspace(1) %out, i32 %a, i32 %b,
 ; GFX12-5-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-SDAG-NEXT:    s_clause 0x1
 ; GFX12-5-SDAG-NEXT:    s_load_b96 s[0:2], s[4:5], 0x2c nv
-; GFX12-5-SDAG-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-SDAG-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-SDAG-NEXT:    s_min_u32 s3, s1, s0
 ; GFX12-5-SDAG-NEXT:    s_max_u32 s0, s1, s0
@@ -206,7 +206,7 @@ define amdgpu_kernel void @v_sad_u32_pat2(ptr addrspace(1) %out, i32 %a, i32 %b,
 ; GFX12-5-SDAG-NEXT:    s_add_co_i32 s0, s0, s2
 ; GFX12-5-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX12-5-SDAG-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s0
-; GFX12-5-SDAG-NEXT:    global_store_b32 v0, v1, s[4:5]
+; GFX12-5-SDAG-NEXT:    global_store_b32 v0, v1, s[6:7]
 ; GFX12-5-SDAG-NEXT:    s_endpgm
 ;
 ; GFX12-5-GISEL-LABEL: v_sad_u32_pat2:
@@ -216,18 +216,18 @@ define amdgpu_kernel void @v_sad_u32_pat2(ptr addrspace(1) %out, i32 %a, i32 %b,
 ; GFX12-5-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-GISEL-NEXT:    s_clause 0x1
 ; GFX12-5-GISEL-NEXT:    s_load_b96 s[0:2], s[4:5], 0x2c nv
-; GFX12-5-GISEL-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX12-5-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-GISEL-NEXT:    s_sub_co_u32 s3, s1, s0
-; GFX12-5-GISEL-NEXT:    s_cselect_b32 s6, 1, 0
+; GFX12-5-GISEL-NEXT:    s_cselect_b32 s8, 1, 0
 ; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s0, s0, s1
-; GFX12-5-GISEL-NEXT:    s_cmp_lg_u32 s6, 0
+; GFX12-5-GISEL-NEXT:    s_cmp_lg_u32 s8, 0
 ; GFX12-5-GISEL-NEXT:    s_cselect_b32 s0, s0, s3
 ; GFX12-5-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
 ; GFX12-5-GISEL-NEXT:    s_add_co_i32 s0, s0, s2
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v0, s0
-; GFX12-5-GISEL-NEXT:    global_store_b32 v1, v0, s[4:5]
+; GFX12-5-GISEL-NEXT:    global_store_b32 v1, v0, s[6:7]
 ; GFX12-5-GISEL-NEXT:    s_endpgm
   %icmp0 = icmp ugt i32 %a, %b
   %sub0 = sub i32 %a, %b
@@ -296,7 +296,7 @@ define amdgpu_kernel void @v_sad_u32_multi_use_sub_pat1(ptr addrspace(1) %out, i
 ; GFX12-5-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-SDAG-NEXT:    s_clause 0x1
 ; GFX12-5-SDAG-NEXT:    s_load_b96 s[0:2], s[4:5], 0x2c nv
-; GFX12-5-SDAG-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-SDAG-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-SDAG-NEXT:    s_min_u32 s3, s0, s1
 ; GFX12-5-SDAG-NEXT:    s_max_u32 s0, s0, s1
@@ -308,7 +308,7 @@ define amdgpu_kernel void @v_sad_u32_multi_use_sub_pat1(ptr addrspace(1) %out, i
 ; GFX12-5-SDAG-NEXT:    v_mov_b32_e32 v2, s1
 ; GFX12-5-SDAG-NEXT:    scratch_store_b32 off, v1, s0 scope:SCOPE_SYS
 ; GFX12-5-SDAG-NEXT:    s_wait_storecnt 0x0
-; GFX12-5-SDAG-NEXT:    global_store_b32 v0, v2, s[4:5]
+; GFX12-5-SDAG-NEXT:    global_store_b32 v0, v2, s[6:7]
 ; GFX12-5-SDAG-NEXT:    s_endpgm
 ;
 ; GFX12-5-GISEL-LABEL: v_sad_u32_multi_use_sub_pat1:
@@ -318,7 +318,7 @@ define amdgpu_kernel void @v_sad_u32_multi_use_sub_pat1(ptr addrspace(1) %out, i
 ; GFX12-5-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-GISEL-NEXT:    s_clause 0x1
 ; GFX12-5-GISEL-NEXT:    s_load_b96 s[0:2], s[4:5], 0x2c nv
-; GFX12-5-GISEL-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v2, 0
 ; GFX12-5-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-GISEL-NEXT:    s_max_u32 s3, s0, s1
@@ -330,7 +330,7 @@ define amdgpu_kernel void @v_sad_u32_multi_use_sub_pat1(ptr addrspace(1) %out, i
 ; GFX12-5-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX12-5-GISEL-NEXT:    scratch_store_b32 off, v0, s0 scope:SCOPE_SYS
 ; GFX12-5-GISEL-NEXT:    s_wait_storecnt 0x0
-; GFX12-5-GISEL-NEXT:    global_store_b32 v2, v1, s[4:5]
+; GFX12-5-GISEL-NEXT:    global_store_b32 v2, v1, s[6:7]
 ; GFX12-5-GISEL-NEXT:    s_endpgm
   %icmp0 = icmp ugt i32 %a, %b
   %t0 = select i1 %icmp0, i32 %a, i32 %b
@@ -398,7 +398,7 @@ define amdgpu_kernel void @v_sad_u32_multi_use_add_pat1(ptr addrspace(1) %out, i
 ; GFX12-5-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-SDAG-NEXT:    s_clause 0x1
 ; GFX12-5-SDAG-NEXT:    s_load_b96 s[0:2], s[4:5], 0x2c nv
-; GFX12-5-SDAG-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-SDAG-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-SDAG-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX12-5-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-SDAG-NEXT:    s_min_u32 s3, s0, s1
@@ -410,7 +410,7 @@ define amdgpu_kernel void @v_sad_u32_multi_use_add_pat1(ptr addrspace(1) %out, i
 ; GFX12-5-SDAG-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX12-5-SDAG-NEXT:    scratch_store_b32 off, v0, s0 scope:SCOPE_SYS
 ; GFX12-5-SDAG-NEXT:    s_wait_storecnt 0x0
-; GFX12-5-SDAG-NEXT:    global_store_b32 v1, v0, s[4:5]
+; GFX12-5-SDAG-NEXT:    global_store_b32 v1, v0, s[6:7]
 ; GFX12-5-SDAG-NEXT:    s_endpgm
 ;
 ; GFX12-5-GISEL-LABEL: v_sad_u32_multi_use_add_pat1:
@@ -420,7 +420,7 @@ define amdgpu_kernel void @v_sad_u32_multi_use_add_pat1(ptr addrspace(1) %out, i
 ; GFX12-5-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-GISEL-NEXT:    s_clause 0x1
 ; GFX12-5-GISEL-NEXT:    s_load_b96 s[0:2], s[4:5], 0x2c nv
-; GFX12-5-GISEL-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX12-5-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-GISEL-NEXT:    s_max_u32 s3, s0, s1
@@ -432,7 +432,7 @@ define amdgpu_kernel void @v_sad_u32_multi_use_add_pat1(ptr addrspace(1) %out, i
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX12-5-GISEL-NEXT:    scratch_store_b32 off, v0, s0 scope:SCOPE_SYS
 ; GFX12-5-GISEL-NEXT:    s_wait_storecnt 0x0
-; GFX12-5-GISEL-NEXT:    global_store_b32 v1, v0, s[4:5]
+; GFX12-5-GISEL-NEXT:    global_store_b32 v1, v0, s[6:7]
 ; GFX12-5-GISEL-NEXT:    s_endpgm
   %icmp0 = icmp ugt i32 %a, %b
   %t0 = select i1 %icmp0, i32 %a, i32 %b
@@ -502,7 +502,7 @@ define amdgpu_kernel void @v_sad_u32_multi_use_max_pat1(ptr addrspace(1) %out, i
 ; GFX12-5-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-SDAG-NEXT:    s_clause 0x1
 ; GFX12-5-SDAG-NEXT:    s_load_b96 s[0:2], s[4:5], 0x2c nv
-; GFX12-5-SDAG-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-SDAG-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-SDAG-NEXT:    s_max_u32 s3, s0, s1
 ; GFX12-5-SDAG-NEXT:    s_min_u32 s0, s0, s1
@@ -513,7 +513,7 @@ define amdgpu_kernel void @v_sad_u32_multi_use_max_pat1(ptr addrspace(1) %out, i
 ; GFX12-5-SDAG-NEXT:    v_mov_b32_e32 v2, s0
 ; GFX12-5-SDAG-NEXT:    scratch_store_b32 off, v1, s0 scope:SCOPE_SYS
 ; GFX12-5-SDAG-NEXT:    s_wait_storecnt 0x0
-; GFX12-5-SDAG-NEXT:    global_store_b32 v0, v2, s[4:5]
+; GFX12-5-SDAG-NEXT:    global_store_b32 v0, v2, s[6:7]
 ; GFX12-5-SDAG-NEXT:    s_endpgm
 ;
 ; GFX12-5-GISEL-LABEL: v_sad_u32_multi_use_max_pat1:
@@ -523,7 +523,7 @@ define amdgpu_kernel void @v_sad_u32_multi_use_max_pat1(ptr addrspace(1) %out, i
 ; GFX12-5-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-GISEL-NEXT:    s_clause 0x1
 ; GFX12-5-GISEL-NEXT:    s_load_b96 s[0:2], s[4:5], 0x2c nv
-; GFX12-5-GISEL-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v2, 0
 ; GFX12-5-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-GISEL-NEXT:    s_max_u32 s3, s0, s1
@@ -535,7 +535,7 @@ define amdgpu_kernel void @v_sad_u32_multi_use_max_pat1(ptr addrspace(1) %out, i
 ; GFX12-5-GISEL-NEXT:    v_dual_mov_b32 v0, s3 :: v_dual_mov_b32 v1, s0
 ; GFX12-5-GISEL-NEXT:    scratch_store_b32 off, v0, s0 scope:SCOPE_SYS
 ; GFX12-5-GISEL-NEXT:    s_wait_storecnt 0x0
-; GFX12-5-GISEL-NEXT:    global_store_b32 v2, v1, s[4:5]
+; GFX12-5-GISEL-NEXT:    global_store_b32 v2, v1, s[6:7]
 ; GFX12-5-GISEL-NEXT:    s_endpgm
   %icmp0 = icmp ugt i32 %a, %b
   %t0 = select i1 %icmp0, i32 %a, i32 %b
@@ -606,7 +606,7 @@ define amdgpu_kernel void @v_sad_u32_multi_use_min_pat1(ptr addrspace(1) %out, i
 ; GFX12-5-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-SDAG-NEXT:    s_clause 0x1
 ; GFX12-5-SDAG-NEXT:    s_load_b96 s[0:2], s[4:5], 0x2c nv
-; GFX12-5-SDAG-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-SDAG-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-SDAG-NEXT:    s_min_u32 s3, s0, s1
 ; GFX12-5-SDAG-NEXT:    s_max_u32 s0, s0, s1
@@ -617,7 +617,7 @@ define amdgpu_kernel void @v_sad_u32_multi_use_min_pat1(ptr addrspace(1) %out, i
 ; GFX12-5-SDAG-NEXT:    v_mov_b32_e32 v2, s0
 ; GFX12-5-SDAG-NEXT:    scratch_store_b32 off, v1, s0 scope:SCOPE_SYS
 ; GFX12-5-SDAG-NEXT:    s_wait_storecnt 0x0
-; GFX12-5-SDAG-NEXT:    global_store_b32 v0, v2, s[4:5]
+; GFX12-5-SDAG-NEXT:    global_store_b32 v0, v2, s[6:7]
 ; GFX12-5-SDAG-NEXT:    s_endpgm
 ;
 ; GFX12-5-GISEL-LABEL: v_sad_u32_multi_use_min_pat1:
@@ -627,7 +627,7 @@ define amdgpu_kernel void @v_sad_u32_multi_use_min_pat1(ptr addrspace(1) %out, i
 ; GFX12-5-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-GISEL-NEXT:    s_clause 0x1
 ; GFX12-5-GISEL-NEXT:    s_load_b96 s[0:2], s[4:5], 0x2c nv
-; GFX12-5-GISEL-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v2, 0
 ; GFX12-5-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-GISEL-NEXT:    s_max_u32 s3, s0, s1
@@ -639,7 +639,7 @@ define amdgpu_kernel void @v_sad_u32_multi_use_min_pat1(ptr addrspace(1) %out, i
 ; GFX12-5-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX12-5-GISEL-NEXT:    scratch_store_b32 off, v0, s0 scope:SCOPE_SYS
 ; GFX12-5-GISEL-NEXT:    s_wait_storecnt 0x0
-; GFX12-5-GISEL-NEXT:    global_store_b32 v2, v1, s[4:5]
+; GFX12-5-GISEL-NEXT:    global_store_b32 v2, v1, s[6:7]
 ; GFX12-5-GISEL-NEXT:    s_endpgm
   %icmp0 = icmp ugt i32 %a, %b
   %t0 = select i1 %icmp0, i32 %a, i32 %b
@@ -713,19 +713,19 @@ define amdgpu_kernel void @v_sad_u32_multi_use_sub_pat2(ptr addrspace(1) %out, i
 ; GFX12-5-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-SDAG-NEXT:    s_clause 0x1
 ; GFX12-5-SDAG-NEXT:    s_load_b96 s[0:2], s[4:5], 0x2c nv
-; GFX12-5-SDAG-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-SDAG-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-SDAG-NEXT:    s_min_u32 s3, s1, s0
-; GFX12-5-SDAG-NEXT:    s_max_u32 s6, s1, s0
+; GFX12-5-SDAG-NEXT:    s_max_u32 s8, s1, s0
 ; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s0, s0, s1
-; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s3, s6, s3
+; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s3, s8, s3
 ; GFX12-5-SDAG-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s0
 ; GFX12-5-SDAG-NEXT:    s_add_co_i32 s1, s3, s2
 ; GFX12-5-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX12-5-SDAG-NEXT:    v_mov_b32_e32 v2, s1
 ; GFX12-5-SDAG-NEXT:    scratch_store_b32 off, v1, s0 scope:SCOPE_SYS
 ; GFX12-5-SDAG-NEXT:    s_wait_storecnt 0x0
-; GFX12-5-SDAG-NEXT:    global_store_b32 v0, v2, s[4:5]
+; GFX12-5-SDAG-NEXT:    global_store_b32 v0, v2, s[6:7]
 ; GFX12-5-SDAG-NEXT:    s_endpgm
 ;
 ; GFX12-5-GISEL-LABEL: v_sad_u32_multi_use_sub_pat2:
@@ -735,20 +735,20 @@ define amdgpu_kernel void @v_sad_u32_multi_use_sub_pat2(ptr addrspace(1) %out, i
 ; GFX12-5-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-GISEL-NEXT:    s_clause 0x1
 ; GFX12-5-GISEL-NEXT:    s_load_b96 s[0:2], s[4:5], 0x2c nv
-; GFX12-5-GISEL-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v2, 0
 ; GFX12-5-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-GISEL-NEXT:    s_sub_co_u32 s3, s1, s0
-; GFX12-5-GISEL-NEXT:    s_cselect_b32 s6, 1, 0
+; GFX12-5-GISEL-NEXT:    s_cselect_b32 s8, 1, 0
 ; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s0, s0, s1
-; GFX12-5-GISEL-NEXT:    s_cmp_lg_u32 s6, 0
+; GFX12-5-GISEL-NEXT:    s_cmp_lg_u32 s8, 0
 ; GFX12-5-GISEL-NEXT:    s_cselect_b32 s1, s0, s3
 ; GFX12-5-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
 ; GFX12-5-GISEL-NEXT:    s_add_co_i32 s1, s1, s2
 ; GFX12-5-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX12-5-GISEL-NEXT:    scratch_store_b32 off, v0, s0 scope:SCOPE_SYS
 ; GFX12-5-GISEL-NEXT:    s_wait_storecnt 0x0
-; GFX12-5-GISEL-NEXT:    global_store_b32 v2, v1, s[4:5]
+; GFX12-5-GISEL-NEXT:    global_store_b32 v2, v1, s[6:7]
 ; GFX12-5-GISEL-NEXT:    s_endpgm
   %icmp0 = icmp ugt i32 %a, %b
   %sub0 = sub i32 %a, %b
@@ -820,7 +820,7 @@ define amdgpu_kernel void @v_sad_u32_multi_use_select_pat2(ptr addrspace(1) %out
 ; GFX12-5-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-SDAG-NEXT:    s_clause 0x1
 ; GFX12-5-SDAG-NEXT:    s_load_b96 s[0:2], s[4:5], 0x2c nv
-; GFX12-5-SDAG-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-SDAG-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-SDAG-NEXT:    s_min_u32 s3, s1, s0
 ; GFX12-5-SDAG-NEXT:    s_max_u32 s0, s1, s0
@@ -832,7 +832,7 @@ define amdgpu_kernel void @v_sad_u32_multi_use_select_pat2(ptr addrspace(1) %out
 ; GFX12-5-SDAG-NEXT:    v_mov_b32_e32 v2, s1
 ; GFX12-5-SDAG-NEXT:    scratch_store_b32 off, v1, s0 scope:SCOPE_SYS
 ; GFX12-5-SDAG-NEXT:    s_wait_storecnt 0x0
-; GFX12-5-SDAG-NEXT:    global_store_b32 v0, v2, s[4:5]
+; GFX12-5-SDAG-NEXT:    global_store_b32 v0, v2, s[6:7]
 ; GFX12-5-SDAG-NEXT:    s_endpgm
 ;
 ; GFX12-5-GISEL-LABEL: v_sad_u32_multi_use_select_pat2:
@@ -842,20 +842,20 @@ define amdgpu_kernel void @v_sad_u32_multi_use_select_pat2(ptr addrspace(1) %out
 ; GFX12-5-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-GISEL-NEXT:    s_clause 0x1
 ; GFX12-5-GISEL-NEXT:    s_load_b96 s[0:2], s[4:5], 0x2c nv
-; GFX12-5-GISEL-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v2, 0
 ; GFX12-5-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-GISEL-NEXT:    s_sub_co_u32 s3, s1, s0
-; GFX12-5-GISEL-NEXT:    s_cselect_b32 s6, 1, 0
+; GFX12-5-GISEL-NEXT:    s_cselect_b32 s8, 1, 0
 ; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s0, s0, s1
-; GFX12-5-GISEL-NEXT:    s_cmp_lg_u32 s6, 0
+; GFX12-5-GISEL-NEXT:    s_cmp_lg_u32 s8, 0
 ; GFX12-5-GISEL-NEXT:    s_cselect_b32 s0, s0, s3
 ; GFX12-5-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
 ; GFX12-5-GISEL-NEXT:    s_add_co_i32 s1, s0, s2
 ; GFX12-5-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX12-5-GISEL-NEXT:    scratch_store_b32 off, v0, s0 scope:SCOPE_SYS
 ; GFX12-5-GISEL-NEXT:    s_wait_storecnt 0x0
-; GFX12-5-GISEL-NEXT:    global_store_b32 v2, v1, s[4:5]
+; GFX12-5-GISEL-NEXT:    global_store_b32 v2, v1, s[6:7]
 ; GFX12-5-GISEL-NEXT:    s_endpgm
   %icmp0 = icmp ugt i32 %a, %b
   %sub0 = sub i32 %a, %b
@@ -932,28 +932,28 @@ define amdgpu_kernel void @v_sad_u32_vector_pat1(ptr addrspace(1) %out, <4 x i32
 ; GFX12-5-SDAG-NEXT:    s_clause 0x2
 ; GFX12-5-SDAG-NEXT:    s_load_b256 s[8:15], s[4:5], 0x34 nv
 ; GFX12-5-SDAG-NEXT:    s_load_b128 s[0:3], s[4:5], 0x54 nv
-; GFX12-5-SDAG-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-SDAG-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX12-5-SDAG-NEXT:    s_min_u32 s6, s8, s12
-; GFX12-5-SDAG-NEXT:    s_max_u32 s7, s8, s12
-; GFX12-5-SDAG-NEXT:    s_min_u32 s8, s9, s13
+; GFX12-5-SDAG-NEXT:    s_min_u32 s16, s8, s12
+; GFX12-5-SDAG-NEXT:    s_max_u32 s8, s8, s12
+; GFX12-5-SDAG-NEXT:    s_min_u32 s12, s9, s13
 ; GFX12-5-SDAG-NEXT:    s_max_u32 s9, s9, s13
-; GFX12-5-SDAG-NEXT:    s_min_u32 s12, s10, s14
+; GFX12-5-SDAG-NEXT:    s_min_u32 s13, s10, s14
 ; GFX12-5-SDAG-NEXT:    s_max_u32 s10, s10, s14
-; GFX12-5-SDAG-NEXT:    s_min_u32 s13, s11, s15
+; GFX12-5-SDAG-NEXT:    s_min_u32 s14, s11, s15
 ; GFX12-5-SDAG-NEXT:    s_max_u32 s11, s11, s15
-; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s6, s7, s6
-; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s7, s9, s8
-; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s8, s11, s13
-; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s9, s10, s12
-; GFX12-5-SDAG-NEXT:    s_add_co_i32 s8, s8, s3
-; GFX12-5-SDAG-NEXT:    s_add_co_i32 s9, s9, s2
-; GFX12-5-SDAG-NEXT:    s_add_co_i32 s6, s6, s0
-; GFX12-5-SDAG-NEXT:    s_add_co_i32 s7, s7, s1
-; GFX12-5-SDAG-NEXT:    v_dual_mov_b32 v4, 0 :: v_dual_mov_b32 v0, s6
-; GFX12-5-SDAG-NEXT:    v_dual_mov_b32 v1, s7 :: v_dual_mov_b32 v2, s9
-; GFX12-5-SDAG-NEXT:    v_mov_b32_e32 v3, s8
-; GFX12-5-SDAG-NEXT:    global_store_b128 v4, v[0:3], s[4:5]
+; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s8, s8, s16
+; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s9, s9, s12
+; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s11, s11, s14
+; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s10, s10, s13
+; GFX12-5-SDAG-NEXT:    s_add_co_i32 s11, s11, s3
+; GFX12-5-SDAG-NEXT:    s_add_co_i32 s10, s10, s2
+; GFX12-5-SDAG-NEXT:    s_add_co_i32 s8, s8, s0
+; GFX12-5-SDAG-NEXT:    s_add_co_i32 s9, s9, s1
+; GFX12-5-SDAG-NEXT:    v_dual_mov_b32 v4, 0 :: v_dual_mov_b32 v0, s8
+; GFX12-5-SDAG-NEXT:    v_dual_mov_b32 v1, s9 :: v_dual_mov_b32 v2, s10
+; GFX12-5-SDAG-NEXT:    v_mov_b32_e32 v3, s11
+; GFX12-5-SDAG-NEXT:    global_store_b128 v4, v[0:3], s[6:7]
 ; GFX12-5-SDAG-NEXT:    s_endpgm
 ;
 ; GFX12-5-GISEL-LABEL: v_sad_u32_vector_pat1:
@@ -964,28 +964,28 @@ define amdgpu_kernel void @v_sad_u32_vector_pat1(ptr addrspace(1) %out, <4 x i32
 ; GFX12-5-GISEL-NEXT:    s_clause 0x2
 ; GFX12-5-GISEL-NEXT:    s_load_b256 s[8:15], s[4:5], 0x34 nv
 ; GFX12-5-GISEL-NEXT:    s_load_b128 s[0:3], s[4:5], 0x54 nv
-; GFX12-5-GISEL-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX12-5-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX12-5-GISEL-NEXT:    s_max_u32 s6, s8, s12
-; GFX12-5-GISEL-NEXT:    s_max_u32 s7, s9, s13
-; GFX12-5-GISEL-NEXT:    s_max_u32 s16, s10, s14
-; GFX12-5-GISEL-NEXT:    s_max_u32 s17, s11, s15
+; GFX12-5-GISEL-NEXT:    s_max_u32 s16, s8, s12
+; GFX12-5-GISEL-NEXT:    s_max_u32 s17, s9, s13
+; GFX12-5-GISEL-NEXT:    s_max_u32 s18, s10, s14
+; GFX12-5-GISEL-NEXT:    s_max_u32 s19, s11, s15
 ; GFX12-5-GISEL-NEXT:    s_min_u32 s8, s8, s12
 ; GFX12-5-GISEL-NEXT:    s_min_u32 s9, s9, s13
 ; GFX12-5-GISEL-NEXT:    s_min_u32 s10, s10, s14
 ; GFX12-5-GISEL-NEXT:    s_min_u32 s11, s11, s15
-; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s6, s6, s8
-; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s7, s7, s9
-; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s8, s16, s10
-; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s9, s17, s11
-; GFX12-5-GISEL-NEXT:    s_add_co_i32 s0, s6, s0
-; GFX12-5-GISEL-NEXT:    s_add_co_i32 s1, s7, s1
-; GFX12-5-GISEL-NEXT:    s_add_co_i32 s2, s8, s2
-; GFX12-5-GISEL-NEXT:    s_add_co_i32 s3, s9, s3
+; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s8, s16, s8
+; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s9, s17, s9
+; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s10, s18, s10
+; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s11, s19, s11
+; GFX12-5-GISEL-NEXT:    s_add_co_i32 s0, s8, s0
+; GFX12-5-GISEL-NEXT:    s_add_co_i32 s1, s9, s1
+; GFX12-5-GISEL-NEXT:    s_add_co_i32 s2, s10, s2
+; GFX12-5-GISEL-NEXT:    s_add_co_i32 s3, s11, s3
 ; GFX12-5-GISEL-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
 ; GFX12-5-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[2:3]
-; GFX12-5-GISEL-NEXT:    global_store_b128 v4, v[0:3], s[4:5]
+; GFX12-5-GISEL-NEXT:    global_store_b128 v4, v[0:3], s[6:7]
 ; GFX12-5-GISEL-NEXT:    s_endpgm
   %icmp0 = icmp ugt <4 x i32> %a, %b
   %t0 = select <4 x i1> %icmp0, <4 x i32> %a, <4 x i32> %b
@@ -1075,28 +1075,28 @@ define amdgpu_kernel void @v_sad_u32_vector_pat2(ptr addrspace(1) %out, <4 x i32
 ; GFX12-5-SDAG-NEXT:    s_clause 0x2
 ; GFX12-5-SDAG-NEXT:    s_load_b256 s[8:15], s[4:5], 0x34 nv
 ; GFX12-5-SDAG-NEXT:    s_load_b128 s[0:3], s[4:5], 0x54 nv
-; GFX12-5-SDAG-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-SDAG-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX12-5-SDAG-NEXT:    s_min_u32 s6, s8, s12
-; GFX12-5-SDAG-NEXT:    s_max_u32 s7, s8, s12
-; GFX12-5-SDAG-NEXT:    s_min_u32 s8, s9, s13
+; GFX12-5-SDAG-NEXT:    s_min_u32 s16, s8, s12
+; GFX12-5-SDAG-NEXT:    s_max_u32 s8, s8, s12
+; GFX12-5-SDAG-NEXT:    s_min_u32 s12, s9, s13
 ; GFX12-5-SDAG-NEXT:    s_max_u32 s9, s9, s13
-; GFX12-5-SDAG-NEXT:    s_min_u32 s12, s10, s14
+; GFX12-5-SDAG-NEXT:    s_min_u32 s13, s10, s14
 ; GFX12-5-SDAG-NEXT:    s_max_u32 s10, s10, s14
-; GFX12-5-SDAG-NEXT:    s_min_u32 s13, s11, s15
+; GFX12-5-SDAG-NEXT:    s_min_u32 s14, s11, s15
 ; GFX12-5-SDAG-NEXT:    s_max_u32 s11, s11, s15
-; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s6, s7, s6
-; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s7, s9, s8
-; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s8, s11, s13
-; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s9, s10, s12
-; GFX12-5-SDAG-NEXT:    s_add_co_i32 s8, s8, s3
-; GFX12-5-SDAG-NEXT:    s_add_co_i32 s9, s9, s2
-; GFX12-5-SDAG-NEXT:    s_add_co_i32 s6, s6, s0
-; GFX12-5-SDAG-NEXT:    s_add_co_i32 s7, s7, s1
-; GFX12-5-SDAG-NEXT:    v_dual_mov_b32 v4, 0 :: v_dual_mov_b32 v0, s6
-; GFX12-5-SDAG-NEXT:    v_dual_mov_b32 v1, s7 :: v_dual_mov_b32 v2, s9
-; GFX12-5-SDAG-NEXT:    v_mov_b32_e32 v3, s8
-; GFX12-5-SDAG-NEXT:    global_store_b128 v4, v[0:3], s[4:5]
+; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s8, s8, s16
+; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s9, s9, s12
+; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s11, s11, s14
+; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s10, s10, s13
+; GFX12-5-SDAG-NEXT:    s_add_co_i32 s11, s11, s3
+; GFX12-5-SDAG-NEXT:    s_add_co_i32 s10, s10, s2
+; GFX12-5-SDAG-NEXT:    s_add_co_i32 s8, s8, s0
+; GFX12-5-SDAG-NEXT:    s_add_co_i32 s9, s9, s1
+; GFX12-5-SDAG-NEXT:    v_dual_mov_b32 v4, 0 :: v_dual_mov_b32 v0, s8
+; GFX12-5-SDAG-NEXT:    v_dual_mov_b32 v1, s9 :: v_dual_mov_b32 v2, s10
+; GFX12-5-SDAG-NEXT:    v_mov_b32_e32 v3, s11
+; GFX12-5-SDAG-NEXT:    global_store_b128 v4, v[0:3], s[6:7]
 ; GFX12-5-SDAG-NEXT:    s_endpgm
 ;
 ; GFX12-5-GISEL-LABEL: v_sad_u32_vector_pat2:
@@ -1118,26 +1118,26 @@ define amdgpu_kernel void @v_sad_u32_vector_pat2(ptr addrspace(1) %out, <4 x i32
 ; GFX12-5-GISEL-NEXT:    s_cselect_b32 s18, 1, 0
 ; GFX12-5-GISEL-NEXT:    s_cmp_gt_u32 s11, s15
 ; GFX12-5-GISEL-NEXT:    s_cselect_b32 s19, 1, 0
-; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s4, s8, s12
-; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s5, s9, s13
-; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s20, s10, s14
-; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s21, s11, s15
+; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s20, s8, s12
+; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s21, s9, s13
+; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s22, s10, s14
+; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s23, s11, s15
 ; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s8, s12, s8
 ; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s9, s13, s9
 ; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s10, s14, s10
 ; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s11, s15, s11
 ; GFX12-5-GISEL-NEXT:    s_cmp_lg_u32 s16, 0
-; GFX12-5-GISEL-NEXT:    s_cselect_b32 s4, s4, s8
+; GFX12-5-GISEL-NEXT:    s_cselect_b32 s8, s20, s8
 ; GFX12-5-GISEL-NEXT:    s_cmp_lg_u32 s17, 0
-; GFX12-5-GISEL-NEXT:    s_cselect_b32 s5, s5, s9
+; GFX12-5-GISEL-NEXT:    s_cselect_b32 s9, s21, s9
 ; GFX12-5-GISEL-NEXT:    s_cmp_lg_u32 s18, 0
-; GFX12-5-GISEL-NEXT:    s_cselect_b32 s8, s20, s10
+; GFX12-5-GISEL-NEXT:    s_cselect_b32 s10, s22, s10
 ; GFX12-5-GISEL-NEXT:    s_cmp_lg_u32 s19, 0
-; GFX12-5-GISEL-NEXT:    s_cselect_b32 s9, s21, s11
-; GFX12-5-GISEL-NEXT:    s_add_co_i32 s0, s4, s0
-; GFX12-5-GISEL-NEXT:    s_add_co_i32 s1, s5, s1
-; GFX12-5-GISEL-NEXT:    s_add_co_i32 s2, s8, s2
-; GFX12-5-GISEL-NEXT:    s_add_co_i32 s3, s9, s3
+; GFX12-5-GISEL-NEXT:    s_cselect_b32 s11, s23, s11
+; GFX12-5-GISEL-NEXT:    s_add_co_i32 s0, s8, s0
+; GFX12-5-GISEL-NEXT:    s_add_co_i32 s1, s9, s1
+; GFX12-5-GISEL-NEXT:    s_add_co_i32 s2, s10, s2
+; GFX12-5-GISEL-NEXT:    s_add_co_i32 s3, s11, s3
 ; GFX12-5-GISEL-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
 ; GFX12-5-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[2:3]
 ; GFX12-5-GISEL-NEXT:    global_store_b128 v4, v[0:3], s[6:7]
@@ -1193,13 +1193,13 @@ define amdgpu_kernel void @v_sad_u32_i16_pat1(ptr addrspace(1) %out, i16 %a, i16
 ; GFX12-5-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-SDAG-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
 ; GFX12-5-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX12-5-SDAG-NEXT:    s_lshr_b32 s4, s2, 16
+; GFX12-5-SDAG-NEXT:    s_lshr_b32 s6, s2, 16
 ; GFX12-5-SDAG-NEXT:    s_and_b32 s2, s2, 0xffff
-; GFX12-5-SDAG-NEXT:    s_and_b32 s4, s4, 0xffff
+; GFX12-5-SDAG-NEXT:    s_and_b32 s6, s6, 0xffff
 ; GFX12-5-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
-; GFX12-5-SDAG-NEXT:    s_min_u32 s5, s2, s4
-; GFX12-5-SDAG-NEXT:    s_max_u32 s2, s2, s4
-; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s2, s2, s5
+; GFX12-5-SDAG-NEXT:    s_min_u32 s7, s2, s6
+; GFX12-5-SDAG-NEXT:    s_max_u32 s2, s2, s6
+; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s2, s2, s7
 ; GFX12-5-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
 ; GFX12-5-SDAG-NEXT:    s_add_co_i32 s2, s2, s3
 ; GFX12-5-SDAG-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s2
@@ -1214,12 +1214,12 @@ define amdgpu_kernel void @v_sad_u32_i16_pat1(ptr addrspace(1) %out, i16 %a, i16
 ; GFX12-5-GISEL-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX12-5-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX12-5-GISEL-NEXT:    s_lshr_b32 s4, s2, 16
+; GFX12-5-GISEL-NEXT:    s_lshr_b32 s6, s2, 16
 ; GFX12-5-GISEL-NEXT:    s_and_b32 s2, 0xffff, s2
 ; GFX12-5-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
-; GFX12-5-GISEL-NEXT:    s_max_u32 s5, s2, s4
-; GFX12-5-GISEL-NEXT:    s_min_u32 s2, s2, s4
-; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s2, s5, s2
+; GFX12-5-GISEL-NEXT:    s_max_u32 s7, s2, s6
+; GFX12-5-GISEL-NEXT:    s_min_u32 s2, s2, s6
+; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s2, s7, s2
 ; GFX12-5-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
 ; GFX12-5-GISEL-NEXT:    s_add_co_i32 s2, s2, s3
 ; GFX12-5-GISEL-NEXT:    v_mov_b16_e32 v0.l, s2
@@ -1318,20 +1318,20 @@ define amdgpu_kernel void @v_sad_u32_i16_pat2(ptr addrspace(1) %out) {
 ; GFX12-5-GISEL-NEXT:    global_load_u16 v3, v[0:1], off scope:SCOPE_SYS
 ; GFX12-5-GISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-5-GISEL-NEXT:    v_readfirstlane_b32 s2, v0
-; GFX12-5-GISEL-NEXT:    s_and_b32 s4, 0xffff, s2
+; GFX12-5-GISEL-NEXT:    s_and_b32 s6, 0xffff, s2
 ; GFX12-5-GISEL-NEXT:    v_readfirstlane_b32 s3, v2
-; GFX12-5-GISEL-NEXT:    s_and_b32 s5, 0xffff, s3
+; GFX12-5-GISEL-NEXT:    s_and_b32 s7, 0xffff, s3
 ; GFX12-5-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX12-5-GISEL-NEXT:    s_cmp_gt_u32 s4, s5
-; GFX12-5-GISEL-NEXT:    v_readfirstlane_b32 s5, v3
-; GFX12-5-GISEL-NEXT:    s_cselect_b32 s4, 1, 0
-; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s6, s2, s3
+; GFX12-5-GISEL-NEXT:    s_cmp_gt_u32 s6, s7
+; GFX12-5-GISEL-NEXT:    v_readfirstlane_b32 s7, v3
+; GFX12-5-GISEL-NEXT:    s_cselect_b32 s6, 1, 0
+; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s8, s2, s3
 ; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s2, s3, s2
-; GFX12-5-GISEL-NEXT:    s_cmp_lg_u32 s4, 0
+; GFX12-5-GISEL-NEXT:    s_cmp_lg_u32 s6, 0
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v3, 0
-; GFX12-5-GISEL-NEXT:    s_cselect_b32 s2, s6, s2
+; GFX12-5-GISEL-NEXT:    s_cselect_b32 s2, s8, s2
 ; GFX12-5-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX12-5-GISEL-NEXT:    s_add_co_i32 s2, s2, s5
+; GFX12-5-GISEL-NEXT:    s_add_co_i32 s2, s2, s7
 ; GFX12-5-GISEL-NEXT:    v_mov_b16_e32 v2.l, s2
 ; GFX12-5-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-GISEL-NEXT:    global_store_b16 v3, v2, s[0:1]
@@ -1393,12 +1393,12 @@ define amdgpu_kernel void @v_sad_u32_i8_pat1(ptr addrspace(1) %out, i8 %a, i8 %b
 ; GFX12-5-SDAG-NEXT:    s_load_b96 s[0:2], s[4:5], 0x24 nv
 ; GFX12-5-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-SDAG-NEXT:    s_and_b32 s3, s2, 0xff
-; GFX12-5-SDAG-NEXT:    s_bfe_u32 s4, s2, 0x80008
+; GFX12-5-SDAG-NEXT:    s_bfe_u32 s6, s2, 0x80008
 ; GFX12-5-SDAG-NEXT:    s_lshr_b32 s2, s2, 16
-; GFX12-5-SDAG-NEXT:    s_min_u32 s5, s3, s4
-; GFX12-5-SDAG-NEXT:    s_max_u32 s3, s3, s4
+; GFX12-5-SDAG-NEXT:    s_min_u32 s7, s3, s6
+; GFX12-5-SDAG-NEXT:    s_max_u32 s3, s3, s6
 ; GFX12-5-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s3, s3, s5
+; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s3, s3, s7
 ; GFX12-5-SDAG-NEXT:    s_add_co_i32 s2, s3, s2
 ; GFX12-5-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX12-5-SDAG-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s2
@@ -1414,13 +1414,13 @@ define amdgpu_kernel void @v_sad_u32_i8_pat1(ptr addrspace(1) %out, i8 %a, i8 %b
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX12-5-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-GISEL-NEXT:    s_lshr_b32 s3, s2, 8
-; GFX12-5-GISEL-NEXT:    s_and_b32 s4, s2, 0xff
+; GFX12-5-GISEL-NEXT:    s_and_b32 s6, s2, 0xff
 ; GFX12-5-GISEL-NEXT:    s_and_b32 s3, s3, 0xff
 ; GFX12-5-GISEL-NEXT:    s_lshr_b32 s2, s2, 16
-; GFX12-5-GISEL-NEXT:    s_max_u32 s5, s4, s3
-; GFX12-5-GISEL-NEXT:    s_min_u32 s3, s4, s3
+; GFX12-5-GISEL-NEXT:    s_max_u32 s7, s6, s3
+; GFX12-5-GISEL-NEXT:    s_min_u32 s3, s6, s3
 ; GFX12-5-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s3, s5, s3
+; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s3, s7, s3
 ; GFX12-5-GISEL-NEXT:    s_add_co_i32 s2, s3, s2
 ; GFX12-5-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v0, s2
@@ -1517,16 +1517,16 @@ define amdgpu_kernel void @v_sad_u32_i8_pat2(ptr addrspace(1) %out) {
 ; GFX12-5-GISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-5-GISEL-NEXT:    v_readfirstlane_b32 s2, v0
 ; GFX12-5-GISEL-NEXT:    v_readfirstlane_b32 s3, v2
-; GFX12-5-GISEL-NEXT:    v_readfirstlane_b32 s5, v3
+; GFX12-5-GISEL-NEXT:    v_readfirstlane_b32 s7, v3
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v3, 0
 ; GFX12-5-GISEL-NEXT:    s_cmp_gt_u32 s2, s3
-; GFX12-5-GISEL-NEXT:    s_cselect_b32 s4, 1, 0
-; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s6, s2, s3
+; GFX12-5-GISEL-NEXT:    s_cselect_b32 s6, 1, 0
+; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s8, s2, s3
 ; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s2, s3, s2
-; GFX12-5-GISEL-NEXT:    s_cmp_lg_u32 s4, 0
-; GFX12-5-GISEL-NEXT:    s_cselect_b32 s2, s6, s2
+; GFX12-5-GISEL-NEXT:    s_cmp_lg_u32 s6, 0
+; GFX12-5-GISEL-NEXT:    s_cselect_b32 s2, s8, s2
 ; GFX12-5-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX12-5-GISEL-NEXT:    s_add_co_i32 s2, s2, s5
+; GFX12-5-GISEL-NEXT:    s_add_co_i32 s2, s2, s7
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v2, s2
 ; GFX12-5-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-GISEL-NEXT:    global_store_b8 v3, v2, s[0:1]
@@ -1592,12 +1592,12 @@ define amdgpu_kernel void @s_sad_u32_i8_pat2(ptr addrspace(1) %out, i8 zeroext %
 ; GFX12-5-SDAG-NEXT:    s_load_b96 s[0:2], s[4:5], 0x24 nv
 ; GFX12-5-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-SDAG-NEXT:    s_and_b32 s3, s2, 0xff
-; GFX12-5-SDAG-NEXT:    s_bfe_u32 s4, s2, 0x80008
+; GFX12-5-SDAG-NEXT:    s_bfe_u32 s6, s2, 0x80008
 ; GFX12-5-SDAG-NEXT:    s_lshr_b32 s2, s2, 16
-; GFX12-5-SDAG-NEXT:    s_min_u32 s5, s3, s4
-; GFX12-5-SDAG-NEXT:    s_max_u32 s3, s3, s4
+; GFX12-5-SDAG-NEXT:    s_min_u32 s7, s3, s6
+; GFX12-5-SDAG-NEXT:    s_max_u32 s3, s3, s6
 ; GFX12-5-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s3, s3, s5
+; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s3, s3, s7
 ; GFX12-5-SDAG-NEXT:    s_add_co_i32 s2, s3, s2
 ; GFX12-5-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX12-5-SDAG-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s2
@@ -1613,15 +1613,15 @@ define amdgpu_kernel void @s_sad_u32_i8_pat2(ptr addrspace(1) %out, i8 zeroext %
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX12-5-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-GISEL-NEXT:    s_lshr_b32 s3, s2, 8
-; GFX12-5-GISEL-NEXT:    s_and_b32 s4, s2, 0xff
-; GFX12-5-GISEL-NEXT:    s_and_b32 s5, s3, 0xff
+; GFX12-5-GISEL-NEXT:    s_and_b32 s6, s2, 0xff
+; GFX12-5-GISEL-NEXT:    s_and_b32 s7, s3, 0xff
 ; GFX12-5-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX12-5-GISEL-NEXT:    s_cmp_gt_u32 s4, s5
-; GFX12-5-GISEL-NEXT:    s_cselect_b32 s4, 1, 0
-; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s5, s2, s3
+; GFX12-5-GISEL-NEXT:    s_cmp_gt_u32 s6, s7
+; GFX12-5-GISEL-NEXT:    s_cselect_b32 s6, 1, 0
+; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s7, s2, s3
 ; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s3, s3, s2
-; GFX12-5-GISEL-NEXT:    s_cmp_lg_u32 s4, 0
-; GFX12-5-GISEL-NEXT:    s_cselect_b32 s3, s5, s3
+; GFX12-5-GISEL-NEXT:    s_cmp_lg_u32 s6, 0
+; GFX12-5-GISEL-NEXT:    s_cselect_b32 s3, s7, s3
 ; GFX12-5-GISEL-NEXT:    s_lshr_b32 s2, s2, 16
 ; GFX12-5-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
 ; GFX12-5-GISEL-NEXT:    s_add_co_i32 s2, s3, s2
@@ -1679,17 +1679,17 @@ define amdgpu_kernel void @v_sad_u32_mismatched_operands_pat1(ptr addrspace(1) %
 ; GFX12-5-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-SDAG-NEXT:    s_clause 0x1
 ; GFX12-5-SDAG-NEXT:    s_load_b128 s[0:3], s[4:5], 0x2c nv
-; GFX12-5-SDAG-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-SDAG-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX12-5-SDAG-NEXT:    s_max_u32 s6, s0, s1
+; GFX12-5-SDAG-NEXT:    s_max_u32 s8, s0, s1
 ; GFX12-5-SDAG-NEXT:    s_cmp_le_u32 s0, s1
 ; GFX12-5-SDAG-NEXT:    s_cselect_b32 s0, s0, s3
 ; GFX12-5-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s0, s6, s0
+; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s0, s8, s0
 ; GFX12-5-SDAG-NEXT:    s_add_co_i32 s0, s0, s2
 ; GFX12-5-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX12-5-SDAG-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s0
-; GFX12-5-SDAG-NEXT:    global_store_b32 v0, v1, s[4:5]
+; GFX12-5-SDAG-NEXT:    global_store_b32 v0, v1, s[6:7]
 ; GFX12-5-SDAG-NEXT:    s_endpgm
 ;
 ; GFX12-5-GISEL-LABEL: v_sad_u32_mismatched_operands_pat1:
@@ -1699,18 +1699,18 @@ define amdgpu_kernel void @v_sad_u32_mismatched_operands_pat1(ptr addrspace(1) %
 ; GFX12-5-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-GISEL-NEXT:    s_clause 0x1
 ; GFX12-5-GISEL-NEXT:    s_load_b128 s[0:3], s[4:5], 0x2c nv
-; GFX12-5-GISEL-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX12-5-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX12-5-GISEL-NEXT:    s_max_u32 s6, s0, s1
+; GFX12-5-GISEL-NEXT:    s_max_u32 s8, s0, s1
 ; GFX12-5-GISEL-NEXT:    s_cmp_le_u32 s0, s1
 ; GFX12-5-GISEL-NEXT:    s_cselect_b32 s0, s0, s3
 ; GFX12-5-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s0, s6, s0
+; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s0, s8, s0
 ; GFX12-5-GISEL-NEXT:    s_add_co_i32 s0, s0, s2
 ; GFX12-5-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v0, s0
-; GFX12-5-GISEL-NEXT:    global_store_b32 v1, v0, s[4:5]
+; GFX12-5-GISEL-NEXT:    global_store_b32 v1, v0, s[6:7]
 ; GFX12-5-GISEL-NEXT:    s_endpgm
   %icmp0 = icmp ugt i32 %a, %b
   %t0 = select i1 %icmp0, i32 %a, i32 %b
@@ -1766,14 +1766,14 @@ define amdgpu_kernel void @v_sad_u32_mismatched_operands_pat2(ptr addrspace(1) %
 ; GFX12-5-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-SDAG-NEXT:    s_clause 0x1
 ; GFX12-5-SDAG-NEXT:    s_load_b128 s[0:3], s[4:5], 0x2c nv
-; GFX12-5-SDAG-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-SDAG-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-SDAG-NEXT:    s_sub_co_i32 s3, s0, s3
 ; GFX12-5-SDAG-NEXT:    v_sub_co_u32 v0, s0, s1, s0
 ; GFX12-5-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX12-5-SDAG-NEXT:    v_cndmask_b32_e64 v0, v0, s3, s0
 ; GFX12-5-SDAG-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_add_nc_u32 v0, s2, v0
-; GFX12-5-SDAG-NEXT:    global_store_b32 v1, v0, s[4:5]
+; GFX12-5-SDAG-NEXT:    global_store_b32 v1, v0, s[6:7]
 ; GFX12-5-SDAG-NEXT:    s_endpgm
 ;
 ; GFX12-5-GISEL-LABEL: v_sad_u32_mismatched_operands_pat2:
@@ -1783,18 +1783,18 @@ define amdgpu_kernel void @v_sad_u32_mismatched_operands_pat2(ptr addrspace(1) %
 ; GFX12-5-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX12-5-GISEL-NEXT:    s_clause 0x1
 ; GFX12-5-GISEL-NEXT:    s_load_b128 s[0:3], s[4:5], 0x2c nv
-; GFX12-5-GISEL-NEXT:    s_load_b64 s[4:5], s[4:5], 0x24 nv
+; GFX12-5-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX12-5-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-5-GISEL-NEXT:    s_sub_co_u32 s1, s1, s0
-; GFX12-5-GISEL-NEXT:    s_cselect_b32 s6, 1, 0
+; GFX12-5-GISEL-NEXT:    s_cselect_b32 s8, 1, 0
 ; GFX12-5-GISEL-NEXT:    s_sub_co_i32 s0, s0, s3
-; GFX12-5-GISEL-NEXT:    s_cmp_lg_u32 s6, 0
+; GFX12-5-GISEL-NEXT:    s_cmp_lg_u32 s8, 0
 ; GFX12-5-GISEL-NEXT:    s_cselect_b32 s0, s0, s1
 ; GFX12-5-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
 ; GFX12-5-GISEL-NEXT:    s_add_co_i32 s0, s0, s2
 ; GFX12-5-GISEL-NEXT:    v_mov_b32_e32 v0, s0
-; GFX12-5-GISEL-NEXT:    global_store_b32 v1, v0, s[4:5]
+; GFX12-5-GISEL-NEXT:    global_store_b32 v1, v0, s[6:7]
 ; GFX12-5-GISEL-NEXT:    s_endpgm
   %icmp0 = icmp ugt i32 %a, %b
   %sub0 = sub i32 %a, %d

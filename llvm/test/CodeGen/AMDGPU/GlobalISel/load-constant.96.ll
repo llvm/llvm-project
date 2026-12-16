@@ -956,24 +956,24 @@ define amdgpu_ps <3 x i32> @s_load_constant_v3i32_align1(ptr addrspace(4) inreg 
 ; GFX1250-NOUNALIGNED-NEXT:    s_load_u8 s12, s[0:1], 0xa nv
 ; GFX1250-NOUNALIGNED-NEXT:    s_load_u8 s13, s[0:1], 0x8 nv
 ; GFX1250-NOUNALIGNED-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s0, s2, 8
-; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s1, s3, 24
-; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s2, s4, 16
-; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s3, s5, 8
-; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s1, s1, s2
-; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s4, s6, 24
-; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s5, s7, 16
-; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s6, s8, 8
-; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s0, s0, s10
-; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s7, s9, 24
-; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s0, s1, s0
-; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s1, s12, 16
-; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s2, s3, s11
-; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s3, s4, s5
-; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s4, s6, s13
-; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s5, s7, s1
-; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s1, s3, s2
-; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s2, s5, s4
+; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s2, s2, 8
+; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s3, s3, 24
+; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s4, s4, 16
+; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s5, s5, 8
+; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s3, s3, s4
+; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s6, s6, 24
+; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s7, s7, 16
+; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s8, s8, 8
+; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s2, s2, s10
+; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s9, s9, 24
+; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s0, s3, s2
+; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s2, s12, 16
+; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s4, s5, s11
+; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s5, s6, s7
+; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s3, s8, s13
+; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s2, s9, s2
+; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s1, s5, s4
+; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s2, s2, s3
 ; GFX1250-NOUNALIGNED-NEXT:    ; return to shader part epilog
 ;
 ; GFX9-UNALIGNED-LABEL: s_load_constant_v3i32_align1:
@@ -1236,12 +1236,12 @@ define amdgpu_ps <3 x i32> @s_load_constant_v3i32_align2(ptr addrspace(4) inreg 
 ; GFX1250-NOUNALIGNED-NEXT:    s_load_u16 s6, s[0:1], 0x4 nv
 ; GFX1250-NOUNALIGNED-NEXT:    s_load_u16 s7, s[0:1], 0x8 nv
 ; GFX1250-NOUNALIGNED-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s0, s2, 16
-; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s1, s3, 16
-; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s2, s4, 16
-; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s0, s0, s5
-; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s1, s1, s6
-; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s2, s2, s7
+; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s2, s2, 16
+; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s3, s3, 16
+; GFX1250-NOUNALIGNED-NEXT:    s_lshl_b32 s4, s4, 16
+; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s0, s2, s5
+; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s1, s3, s6
+; GFX1250-NOUNALIGNED-NEXT:    s_or_b32 s2, s4, s7
 ; GFX1250-NOUNALIGNED-NEXT:    ; return to shader part epilog
 ;
 ; GFX9-UNALIGNED-LABEL: s_load_constant_v3i32_align2:
@@ -1628,20 +1628,19 @@ define amdgpu_ps <12 x i8> @s_load_constant_v12i8_align8(ptr addrspace(4) inreg 
 ; GFX1250-NEXT:    s_load_b96 s[0:2], s[4:5], 0x0 nv
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    s_lshr_b32 s3, s0, 8
-; GFX1250-NEXT:    s_lshr_b32 s5, s0, 16
-; GFX1250-NEXT:    s_lshr_b32 s6, s0, 24
-; GFX1250-NEXT:    s_lshr_b32 s7, s1, 8
+; GFX1250-NEXT:    s_lshr_b32 s6, s0, 16
+; GFX1250-NEXT:    s_lshr_b32 s7, s0, 24
 ; GFX1250-NEXT:    s_lshr_b32 s9, s1, 16
 ; GFX1250-NEXT:    s_lshr_b32 s10, s1, 24
 ; GFX1250-NEXT:    s_lshr_b32 s11, s2, 8
 ; GFX1250-NEXT:    s_lshr_b32 s12, s2, 16
 ; GFX1250-NEXT:    s_lshr_b32 s13, s2, 24
+; GFX1250-NEXT:    s_lshr_b32 s5, s1, 8
 ; GFX1250-NEXT:    s_mov_b32 s4, s1
 ; GFX1250-NEXT:    s_mov_b32 s8, s2
 ; GFX1250-NEXT:    s_mov_b32 s1, s3
-; GFX1250-NEXT:    s_mov_b32 s2, s5
-; GFX1250-NEXT:    s_mov_b32 s3, s6
-; GFX1250-NEXT:    s_mov_b32 s5, s7
+; GFX1250-NEXT:    s_mov_b32 s2, s6
+; GFX1250-NEXT:    s_mov_b32 s3, s7
 ; GFX1250-NEXT:    s_mov_b32 s6, s9
 ; GFX1250-NEXT:    s_mov_b32 s7, s10
 ; GFX1250-NEXT:    s_mov_b32 s9, s11
