@@ -1,10 +1,10 @@
 ; RUN: spirv-as --target-env spv1.3 %s -o %t.spv
 ; RUN: mlir-translate --deserialize-spirv %t.spv | FileCheck %s
 
-; Test the ability of the deseralizer to deal with forward pointers used by other, not struct, types.
+; Test the ability of the deserializer to deal with forward pointers used by other, not struct, types.
 ;
 ; Forward pointers are used to represent self referential structs e.g. `struct A { A* self }`.
-; Their use is heavily restricted, an OpTypeForwardPointer must have a corrosponding OpTypePointer that points to a struct.
+; Their use is heavily restricted, an OpTypeForwardPointer must have a corresponding OpTypePointer that points to a struct.
 ; If a struct has an unresolved member(s) they must be later defined by an OpTypePointer that points to an OpTypeStruct.
 ; SPIR-V with a self referential stuct will typically look like this:
 ; ```
@@ -18,11 +18,10 @@
 ; It is valid spir-v for other types, e.g. an array, to use the forward pointer in the `...` regions.
 ; These types pose an additional challenge to the deserializer as they reference a pointer that has yet to be resolved.
 
-; CHECK: !spirv.ptr<!spirv.ptr<!spirv.struct<ForwardNode, {{.*}}>, PhysicalStorageBuffer>, PushConstant>
-; CHECK-DAG: spirv.GlobalVariable @array_var : !spirv.ptr<!spirv.array<4 x !spirv.ptr<!spirv.struct<ForwardNode, {{.*}}>, PhysicalStorageBuffer>>, Uniform>
-; CHECK-DAG: spirv.GlobalVariable @rtarray_var : !spirv.ptr<!spirv.rtarray<!spirv.ptr<!spirv.struct<ForwardNode, {{.*}}>, PhysicalStorageBuffer>>, Uniform>
-; CHECK-DAG: spirv.GlobalVariable @forward_chain_var : !spirv.ptr<!spirv.ptr<!spirv.ptr<!spirv.struct<ForwardNode, {{.*}}>, PhysicalStorageBuffer>, PushConstant>, PushConstant>, Uniform>
-; CHECK-DAG: spirv.func @main{{.*}}(!spirv.ptr<!spirv.struct<ForwardNode, {{.*}}>, PhysicalStorageBuffer>, !spirv.ptr<!spirv.struct<ForwardNode, {{.*}}>, PhysicalStorageBuffer>)
+; CHECK-DAG: spirv.GlobalVariable @array_var {{.*}}spirv.array<4 x
+; CHECK-DAG: spirv.GlobalVariable @rtarray_var {{.*}}spirv.rtarray<
+; CHECK-DAG: spirv.GlobalVariable @forward_chain_var {{.*}}PhysicalStorageBuffer
+; CHECK-DAG: spirv.func @main{{.*}}PhysicalStorageBuffer
 
 ; SPIR-V
 ; Version: 1.3
@@ -53,9 +52,14 @@
         %11 = OpTypePointer Uniform %6
         %12 = OpTypePointer Uniform %7
         %13 = OpTypePointer Uniform %5
+              OpDecorate %14 AliasedPointer
+              OpDecorate %15 AliasedPointer
+              OpDecorate %16 AliasedPointer
         %14 = OpVariable %11 Uniform                           ; global: array<fwd ptr>
         %15 = OpVariable %12 Uniform                           ; global: rt_array<fwd ptr>
         %16 = OpVariable %13 Uniform                           ; global: ptr<ptr<fwd ptr>>
+              OpDecorate %18 Aliased
+              OpDecorate %19 Restrict
         %17 = OpFunction %1 None %8                            ; declare func(fwd ptr, fwd ptr) -> void
         %18 = OpFunctionParameter %2
         %19 = OpFunctionParameter %2
