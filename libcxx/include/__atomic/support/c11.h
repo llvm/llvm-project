@@ -34,66 +34,64 @@ struct __cxx_atomic_base_impl {
 #ifndef _LIBCPP_CXX03_LANG
   __cxx_atomic_base_impl() _NOEXCEPT = default;
 #else
-  __cxx_atomic_base_impl() _NOEXCEPT : __atomic_value_() {}
+  __cxx_atomic_base_impl() _NOEXCEPT : __value_() {}
 #endif // _LIBCPP_CXX03_LANG
 
   _LIBCPP_CONSTEXPR explicit __cxx_atomic_base_impl(_Tp __value) _NOEXCEPT
-      : __atomic_value_(std::__clear_padding_if_needed(__value)) {}
+      : __value_(std::__clear_padding_if_needed(__value)) {}
 
   void __init(_Tp __val) volatile _NOEXCEPT {
     std::__clear_padding_if_needed(__val);
-    __c11_atomic_init(std::addressof(__atomic_value_), __val);
+    __c11_atomic_init(std::addressof(__value_), __val);
   }
 
   void __init(_Tp __val) _NOEXCEPT {
     std::__clear_padding_if_needed(__val);
-    __c11_atomic_init(std::addressof(__atomic_value_), __val);
+    __c11_atomic_init(std::addressof(__value_), __val);
   }
 
   void __store(_Tp __val, memory_order __order) volatile _NOEXCEPT {
     std::__clear_padding_if_needed(__val);
-    __c11_atomic_store(std::addressof(__atomic_value_), __val, static_cast<__memory_order_underlying_t>(__order));
+    __c11_atomic_store(std::addressof(__value_), __val, static_cast<__memory_order_underlying_t>(__order));
   }
 
   void __store(_Tp __val, memory_order __order) _NOEXCEPT {
     std::__clear_padding_if_needed(__val);
-    __c11_atomic_store(std::addressof(__atomic_value_), __val, static_cast<__memory_order_underlying_t>(__order));
+    __c11_atomic_store(std::addressof(__value_), __val, static_cast<__memory_order_underlying_t>(__order));
   }
 
   _Tp __load(memory_order __order) const volatile _NOEXCEPT {
-    using __ptr_type = __remove_const_t<decltype(__atomic_value_)>*;
+    using __ptr_type = __remove_const_t<decltype(__value_)>*;
     return __c11_atomic_load(
-        const_cast<__ptr_type>(std::addressof(__atomic_value_)), static_cast<__memory_order_underlying_t>(__order));
+        const_cast<__ptr_type>(std::addressof(__value_)), static_cast<__memory_order_underlying_t>(__order));
   }
 
   _Tp __load(memory_order __order) const _NOEXCEPT {
-    using __ptr_type = __remove_const_t<decltype(__atomic_value_)>*;
+    using __ptr_type = __remove_const_t<decltype(__value_)>*;
     return __c11_atomic_load(
-        const_cast<__ptr_type>(std::addressof(__atomic_value_)), static_cast<__memory_order_underlying_t>(__order));
+        const_cast<__ptr_type>(std::addressof(__value_)), static_cast<__memory_order_underlying_t>(__order));
   }
 
   void __load_inplace(_Tp* __dst, memory_order __order) const volatile _NOEXCEPT {
-    using __ptr_type = __remove_const_t<decltype(__atomic_value_)>*;
+    using __ptr_type = __remove_const_t<decltype(__value_)>*;
     *__dst           = __c11_atomic_load(
-        const_cast<__ptr_type>(std::addressof(__atomic_value_)), static_cast<__memory_order_underlying_t>(__order));
+        const_cast<__ptr_type>(std::addressof(__value_)), static_cast<__memory_order_underlying_t>(__order));
   }
 
   void __load_inplace(_Tp* __dst, memory_order __order) const _NOEXCEPT {
-    using __ptr_type = __remove_const_t<decltype(__atomic_value_)>*;
+    using __ptr_type = __remove_const_t<decltype(__value_)>*;
     *__dst           = __c11_atomic_load(
-        const_cast<__ptr_type>(std::addressof(__atomic_value_)), static_cast<__memory_order_underlying_t>(__order));
+        const_cast<__ptr_type>(std::addressof(__value_)), static_cast<__memory_order_underlying_t>(__order));
   }
 
   _Tp __exchange(_Tp __value, memory_order __order) volatile _NOEXCEPT {
     std::__clear_padding_if_needed(__value);
-    return __c11_atomic_exchange(
-        std::addressof(__atomic_value_), __value, static_cast<__memory_order_underlying_t>(__order));
+    return __c11_atomic_exchange(std::addressof(__value_), __value, static_cast<__memory_order_underlying_t>(__order));
   }
 
   _Tp __exchange(_Tp __value, memory_order __order) _NOEXCEPT {
     std::__clear_padding_if_needed(__value);
-    return __c11_atomic_exchange(
-        std::addressof(__atomic_value_), __value, static_cast<__memory_order_underlying_t>(__order));
+    return __c11_atomic_exchange(std::addressof(__value_), __value, static_cast<__memory_order_underlying_t>(__order));
   }
 
   bool __compare_exchange_strong(
@@ -104,7 +102,7 @@ struct __cxx_atomic_base_impl {
         // Use always_inline since Clang fails to inline the lambda, even when the memory order is a constant
         [this, __success, __failure](_Tp* __expected_or_copy, _Tp __value_maybe_padding_cleared) _LIBCPP_ALWAYS_INLINE {
           return __c11_atomic_compare_exchange_strong(
-              std::addressof(this->__atomic_value_),
+              std::addressof(this->__value_),
               __expected_or_copy,
               __value_maybe_padding_cleared,
               static_cast<__memory_order_underlying_t>(__success),
@@ -119,7 +117,7 @@ struct __cxx_atomic_base_impl {
         __value,
         [this, __success, __failure](_Tp* __expected_or_copy, _Tp __value_maybe_padding_cleared) _LIBCPP_ALWAYS_INLINE {
           return __c11_atomic_compare_exchange_strong(
-              std::addressof(this->__atomic_value_),
+              std::addressof(this->__value_),
               __expected_or_copy,
               __value_maybe_padding_cleared,
               static_cast<__memory_order_underlying_t>(__success),
@@ -134,7 +132,7 @@ struct __cxx_atomic_base_impl {
         __value,
         [this, __success, __failure](_Tp* __expected_or_copy, _Tp __value_maybe_padding_cleared) _LIBCPP_ALWAYS_INLINE {
           return __c11_atomic_compare_exchange_weak(
-              std::addressof(this->__atomic_value_),
+              std::addressof(this->__value_),
               __expected_or_copy,
               __value_maybe_padding_cleared,
               static_cast<__memory_order_underlying_t>(__success),
@@ -148,7 +146,7 @@ struct __cxx_atomic_base_impl {
         __value,
         [this, __success, __failure](_Tp* __expected_or_copy, _Tp __value_maybe_padding_cleared) _LIBCPP_ALWAYS_INLINE {
           return __c11_atomic_compare_exchange_weak(
-              std::addressof(this->__atomic_value_),
+              std::addressof(this->__value_),
               __expected_or_copy,
               __value_maybe_padding_cleared,
               static_cast<__memory_order_underlying_t>(__success),
@@ -156,56 +154,54 @@ struct __cxx_atomic_base_impl {
         });
   }
 
-  _Tp __fetch_add(conditional<is_pointer<_Tp>::value, ptrdiff_t, _Tp>::type __delta,
+  _Tp __fetch_add(typename conditional<is_pointer<_Tp>::value, ptrdiff_t, _Tp>::type __delta,
                   memory_order __order) volatile _NOEXCEPT {
-    return __c11_atomic_fetch_add(
-        std::addressof(__atomic_value_), __delta, static_cast<__memory_order_underlying_t>(__order));
+    return __c11_atomic_fetch_add(std::addressof(__value_), __delta, static_cast<__memory_order_underlying_t>(__order));
   }
 
-  _Tp __fetch_add(conditional<is_pointer<_Tp>::value, ptrdiff_t, _Tp>::type __delta, memory_order __order) _NOEXCEPT {
-    return __c11_atomic_fetch_add(
-        std::addressof(__atomic_value_), __delta, static_cast<__memory_order_underlying_t>(__order));
+  _Tp __fetch_add(typename conditional<is_pointer<_Tp>::value, ptrdiff_t, _Tp>::type __delta,
+                  memory_order __order) _NOEXCEPT {
+    return __c11_atomic_fetch_add(std::addressof(__value_), __delta, static_cast<__memory_order_underlying_t>(__order));
   }
 
-  _Tp __fetch_sub(conditional<is_pointer<_Tp>::value, ptrdiff_t, _Tp>::type __delta,
+  _Tp __fetch_sub(typename conditional<is_pointer<_Tp>::value, ptrdiff_t, _Tp>::type __delta,
                   memory_order __order) volatile _NOEXCEPT {
-    return __c11_atomic_fetch_sub(
-        std::addressof(__atomic_value_), __delta, static_cast<__memory_order_underlying_t>(__order));
+    return __c11_atomic_fetch_sub(std::addressof(__value_), __delta, static_cast<__memory_order_underlying_t>(__order));
   }
 
-  _Tp __fetch_sub(conditional<is_pointer<_Tp>::value, ptrdiff_t, _Tp>::type __delta, memory_order __order) _NOEXCEPT {
-    return __c11_atomic_fetch_sub(
-        std::addressof(__atomic_value_), __delta, static_cast<__memory_order_underlying_t>(__order));
+  _Tp __fetch_sub(typename conditional<is_pointer<_Tp>::value, ptrdiff_t, _Tp>::type __delta,
+                  memory_order __order) _NOEXCEPT {
+    return __c11_atomic_fetch_sub(std::addressof(__value_), __delta, static_cast<__memory_order_underlying_t>(__order));
   }
 
   _Tp __fetch_and(_Tp __pattern, memory_order __order) volatile _NOEXCEPT {
     return __c11_atomic_fetch_and(
-        std::addressof(__atomic_value_), __pattern, static_cast<__memory_order_underlying_t>(__order));
+        std::addressof(__value_), __pattern, static_cast<__memory_order_underlying_t>(__order));
   }
 
   _Tp __fetch_and(_Tp __pattern, memory_order __order) _NOEXCEPT {
     return __c11_atomic_fetch_and(
-        std::addressof(__atomic_value_), __pattern, static_cast<__memory_order_underlying_t>(__order));
+        std::addressof(__value_), __pattern, static_cast<__memory_order_underlying_t>(__order));
   }
 
   _Tp __fetch_or(_Tp __pattern, memory_order __order) volatile _NOEXCEPT {
     return __c11_atomic_fetch_or(
-        std::addressof(__atomic_value_), __pattern, static_cast<__memory_order_underlying_t>(__order));
+        std::addressof(__value_), __pattern, static_cast<__memory_order_underlying_t>(__order));
   }
 
   _Tp __fetch_or(_Tp __pattern, memory_order __order) _NOEXCEPT {
     return __c11_atomic_fetch_or(
-        std::addressof(__atomic_value_), __pattern, static_cast<__memory_order_underlying_t>(__order));
+        std::addressof(__value_), __pattern, static_cast<__memory_order_underlying_t>(__order));
   }
 
   _Tp __fetch_xor(_Tp __pattern, memory_order __order) volatile _NOEXCEPT {
     return __c11_atomic_fetch_xor(
-        std::addressof(__atomic_value_), __pattern, static_cast<__memory_order_underlying_t>(__order));
+        std::addressof(__value_), __pattern, static_cast<__memory_order_underlying_t>(__order));
   }
 
   _Tp __fetch_xor(_Tp __pattern, memory_order __order) _NOEXCEPT {
     return __c11_atomic_fetch_xor(
-        std::addressof(__atomic_value_), __pattern, static_cast<__memory_order_underlying_t>(__order));
+        std::addressof(__value_), __pattern, static_cast<__memory_order_underlying_t>(__order));
   }
 
   _Tp __fetch_max(_Tp __val, memory_order __order) volatile _NOEXCEPT {
@@ -234,7 +230,7 @@ private:
   template <class _Self, class _Up = _Tp, __enable_if_t<!is_pointer<_Up>::value, int> = 0>
   static _Tp __fetch_max_impl(_Self&& __self, _Tp __val, memory_order __order) _NOEXCEPT {
     return __c11_atomic_fetch_max(
-        std::addressof(__self.__atomic_value_), __val, static_cast<__memory_order_underlying_t>(__order));
+        std::addressof(__self.__value_), __val, static_cast<__memory_order_underlying_t>(__order));
   }
 
   template <class _Self, class _Up = _Tp, __enable_if_t<is_pointer<_Up>::value, int> = 0>
@@ -250,7 +246,7 @@ private:
   template <class _Self, class _Up = _Tp, __enable_if_t<!is_pointer<_Up>::value, int> = 0>
   static _Tp __fetch_min_impl(_Self&& __self, _Tp __val, memory_order __order) _NOEXCEPT {
     return __c11_atomic_fetch_min(
-        std::addressof(__self.__atomic_value_), __val, static_cast<__memory_order_underlying_t>(__order));
+        std::addressof(__self.__value_), __val, static_cast<__memory_order_underlying_t>(__order));
   }
 
   template <class _Self, class _Up = _Tp, __enable_if_t<is_pointer<_Up>::value, int> = 0>
@@ -264,7 +260,7 @@ private:
   }
 
 public:
-  _Atomic(_Tp) __atomic_value_;
+  _Atomic(_Tp) __value_;
 };
 
 #define __cxx_atomic_is_lock_free(__s) __c11_atomic_is_lock_free(__s)

@@ -57,15 +57,14 @@ using namespace lldb_private::formatters;
 // 0x00007ffeefbff9b0:     std::__1::__atomic_base<int, false> = {
 // 0x00007ffeefbff9b0:       __atomic_impl_ = {
 // 0x00007ffeefbff9b0:         std::__1::__cxx_atomic_base_impl<int> = {
-// 0x00007ffeefbff9b0:           __atomic_value_ = 5
+// 0x00007ffeefbff9b0:           __value_ = 5
 //                }
 //          }
 //       }
 //    }
 //}
 //
-// In this case we need to obtain __atomic_value_. With GCC-style atomics the
-// innermost member is named __value_ instead.
+// In this case we need to obtain __value_.
 //
 // The below method covers all cases and returns the relevant member as a
 // ValueObjectSP
@@ -92,8 +91,8 @@ lldb_private::formatters::GetLibCxxAtomicValue(ValueObject &valobj) {
   if (!atomic_impl)
     return {};
 
-  if (ValueObjectSP atomic_value = GetFirstChildMemberWithName(
-          *atomic_impl, {"__atomic_value_", "__value_", "__a_value"}))
+  if (ValueObjectSP atomic_value =
+          GetFirstChildMemberWithName(*atomic_impl, {"__value_", "__a_value"}))
     return atomic_value;
 
   return atomic_impl;
