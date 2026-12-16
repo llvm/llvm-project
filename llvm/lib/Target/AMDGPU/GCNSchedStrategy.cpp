@@ -2243,9 +2243,10 @@ void GCNPostScheduleDAGMILive::schedule() {
   ScheduleDAGMI::schedule();
 }
 
-void GCNPostScheduleDAGMILive::finalizeSchedule() {
-  if (HasIGLPInstrs)
+void GCNPostScheduleDAGMILive::exitRegion() {
+  if (HasIGLPInstrs) {
     SavedMutations.swap(Mutations);
-
-  ScheduleDAGMI::finalizeSchedule();
+    HasIGLPInstrs = false;
+  }
+  ScheduleDAGMI::exitRegion();
 }
