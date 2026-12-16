@@ -48,6 +48,31 @@ __SVBool_t ret_svbool(__SVBool_t p) { return p; }
 __SVCount_t ret_svcount(__SVCount_t c) { return c; }
 // CHECK: define{{.*}} target("aarch64.svcount") @ret_svcount(target("aarch64.svcount") %{{.*}})
 
+// Arguments beyond Z0-Z7 and P0-P3 remain scalable vectors in LLVM IR. The
+// backend passes the excess arguments indirectly.
+
+void arg_many_sizeless(
+    __SVBool_t p0, __SVInt32_t z0, int i, __SVFloat32_t z1,
+    __SVInt32_t z2, __SVInt32_t z3, __SVInt32_t z4, __SVInt32_t z5,
+    __SVInt32_t z6, __SVInt32_t z7, __SVInt32_t z8, __SVBool_t p1,
+    __SVBool_t p2, __SVBool_t p3, __SVBool_t p4) {}
+// CHECK-LABEL: define{{.*}} void @arg_many_sizeless(
+// CHECK-SAME:  <vscale x 16 x i1> %{{[^,]+}},
+// CHECK-SAME:  <vscale x 4 x i32> %{{[^,]+}},
+// CHECK-SAME:  i32 noundef %{{[^,]+}},
+// CHECK-SAME:  <vscale x 4 x float> %{{[^,]+}},
+// CHECK-SAME:  <vscale x 4 x i32> %{{[^,]+}},
+// CHECK-SAME:  <vscale x 4 x i32> %{{[^,]+}},
+// CHECK-SAME:  <vscale x 4 x i32> %{{[^,]+}},
+// CHECK-SAME:  <vscale x 4 x i32> %{{[^,]+}},
+// CHECK-SAME:  <vscale x 4 x i32> %{{[^,]+}},
+// CHECK-SAME:  <vscale x 4 x i32> %{{[^,]+}},
+// CHECK-SAME:  <vscale x 4 x i32> %{{[^,]+}},
+// CHECK-SAME:  <vscale x 16 x i1> %{{[^,]+}},
+// CHECK-SAME:  <vscale x 16 x i1> %{{[^,]+}},
+// CHECK-SAME:  <vscale x 16 x i1> %{{[^,]+}},
+// CHECK-SAME:  <vscale x 16 x i1> %{{[^)]+}})
+
 // The fixed-length types are coerced to the sizeless type that occupies the
 // same register, so the element count of the coerced type depends only on the
 // element size, not on the vector length the type was declared with.

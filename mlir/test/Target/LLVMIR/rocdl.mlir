@@ -42,6 +42,9 @@ llvm.func @rocdl_special_regs() -> i32 {
   // CHECK: call range(i32 32, 65) i32 @llvm.amdgcn.wavefrontsize()
   %17 = rocdl.wavefrontsize range <i32, 32, 65> : i32
 
+  // CHECK: call i32 @llvm.amdgcn.dispatch.index()
+  %18 = rocdl.dispatch.index : i32
+
   llvm.return %1 : i32
 }
 
@@ -179,6 +182,13 @@ llvm.func @rocdl.swizzle(%src : i32) -> i32 {
   // CHECK: call i32 @llvm.amdgcn.ds.swizzle
   %offset = llvm.mlir.constant(100 : i32) : i32
   %0 = rocdl.ds_swizzle %src, %offset : (i32, i32) -> i32
+  llvm.return %0 : i32
+}
+
+llvm.func @rocdl.permute(%index : i32, %src : i32) -> i32 {
+  // CHECK-LABEL: rocdl.permute
+  // CHECK: call i32 @llvm.amdgcn.ds.permute(i32 %0, i32 %1)
+  %0 = rocdl.ds_permute %index, %src : (i32, i32) -> i32
   llvm.return %0 : i32
 }
 

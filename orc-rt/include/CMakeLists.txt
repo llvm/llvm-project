@@ -19,6 +19,7 @@ set(ORC_RT_HEADERS
     orc-rt/bedrock/ExecutorProcessInfo.h
     orc-rt/bedrock/InProcessControllerAccess.h
     orc-rt/bedrock/NativeDylibManager.h
+    orc-rt/bedrock/LoaderEngine.h
     orc-rt/bedrock/QueueingRunner.h
     orc-rt/bedrock/Service.h
     orc-rt/bedrock/Session.h
@@ -29,6 +30,7 @@ set(ORC_RT_HEADERS
     orc-rt/bedrock/sps/AllSPSCI.h
     orc-rt/bedrock/sps/CallSPSCI.h
     orc-rt/bedrock/sps/GDBJITRegistrarSPSCI.h
+    orc-rt/bedrock/sps/LoaderEngineSPSCI.h
     orc-rt/bedrock/sps/LookupInJITDylibSPS.h
     orc-rt/bedrock/sps/MemoryAccessSPSCI.h
     orc-rt/bedrock/sps/NativeDylibManagerSPSCI.h

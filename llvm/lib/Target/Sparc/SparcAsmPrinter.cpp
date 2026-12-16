@@ -217,9 +217,10 @@ void SparcAsmPrinter::LowerGETPCXAndEmitMCInsts(const MachineInstr *MI,
       MCOperand imm = MCOperand::createExpr(MCConstantExpr::create(32,
                                                                    OutContext));
       EmitSHL(*OutStreamer, MCRegOP, imm, MCRegOP, STI);
-      // Use register %o7 to load the lower 32 bits.
+      // Use register %o7 to load the lower 32 bits, with %lm as in
+      // makeAddress.
       MCOperand RegO7 = MCOperand::createReg(SP::O7);
-      emitHiLo(*OutStreamer, GOTLabel, ELF::R_SPARC_HI22, ELF::R_SPARC_LO10,
+      emitHiLo(*OutStreamer, GOTLabel, ELF::R_SPARC_LM22, ELF::R_SPARC_LO10,
                RegO7, OutContext, STI);
       EmitADD(*OutStreamer, MCRegOP, RegO7, MCRegOP, STI);
     }
@@ -281,6 +282,7 @@ MCOperand SparcAsmPrinter::lowerOperand(const MachineOperand &MO) const {
   case MachineOperand::MO_GlobalAddress:
   case MachineOperand::MO_BlockAddress:
   case MachineOperand::MO_ExternalSymbol:
+  case MachineOperand::MO_JumpTableIndex:
   case MachineOperand::MO_ConstantPoolIndex: {
     auto RelType = MO.getTargetFlags();
     const MCSymbol *Symbol = nullptr;
@@ -298,6 +300,9 @@ MCOperand SparcAsmPrinter::lowerOperand(const MachineOperand &MO) const {
       break;
     case MachineOperand::MO_ExternalSymbol:
       Symbol = GetExternalSymbolSymbol(MO.getSymbolName());
+      break;
+    case MachineOperand::MO_JumpTableIndex:
+      Symbol = GetJTISymbol(MO.getIndex());
       break;
     case MachineOperand::MO_ConstantPoolIndex:
       Symbol = GetCPISymbol(MO.getIndex());

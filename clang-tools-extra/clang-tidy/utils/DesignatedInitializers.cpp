@@ -105,8 +105,8 @@ private:
   bool IsArray = false;
   bool OneField = false; // e.g. std::array { T __elements[N]; }
   unsigned Index = 0;
-  CXXRecordDecl::base_class_const_iterator BasesIt;
-  CXXRecordDecl::base_class_const_iterator BasesEnd;
+  CXXRecordDecl::base_class_const_iterator BasesIt = nullptr;
+  CXXRecordDecl::base_class_const_iterator BasesEnd = nullptr;
   RecordDecl::field_iterator FieldsIt;
   RecordDecl::field_iterator FieldsEnd;
 };

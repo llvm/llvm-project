@@ -2630,7 +2630,11 @@ bool CPlusPlusLanguage::IsNilReference(ValueObject &valobj) {
     return false;
   bool canReadValue = true;
   bool isZero = valobj.GetValueAsUnsigned(0, &canReadValue) == 0;
-  return canReadValue && isZero;
+  if (!canReadValue || !isZero)
+    return false;
+  // In an address space with a non-zero flat aperture base, target pointer 0
+  // maps to a valid non-zero load address rather than nullptr.
+  return valobj.GetPointerValue().address == 0;
 }
 
 bool CPlusPlusLanguage::IsSourceFile(llvm::StringRef file_path) const {
