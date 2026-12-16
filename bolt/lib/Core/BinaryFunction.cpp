@@ -2417,27 +2417,25 @@ Error BinaryFunction::buildCFG(MCPlusBuilder::AllocatorIdTy AllocatorId) {
       // If this is the end of the block, then delay emitting any CFI
       // instructions into the next block.
       EmitPrecedingCFI = true;
-    } else {
-      // Add associated CFI instrs. We always add the CFI instruction that is
-      // located immediately after a non-terminating instruction, since the next
-      // CFI instruction reflects the change in state caused by the current
-      // instruction.
-      auto NextInstr = std::next(I);
-      uint64_t CFIOffset;
-      if (NextInstr != E)
-        CFIOffset = NextInstr->first;
-      else
-        CFIOffset = getSize();
-
-      // Note: this potentially invalidates instruction pointers/iterators.
-      addCFIPlaceholders(CFIOffset, InsertBB);
-      EmitPrecedingCFI = false;
-    }
-
-    if (IsBlockEnd) {
       PrevBB = InsertBB;
       InsertBB = nullptr;
+      continue;
     }
+
+    // Add associated CFI instrs. We always add the CFI instruction that is
+    // located immediately after a non-terminating instruction, since the next
+    // CFI instruction reflects the change in state caused by the current
+    // instruction.
+    auto NextInstr = std::next(I);
+    uint64_t CFIOffset;
+    if (NextInstr != E)
+      CFIOffset = NextInstr->first;
+    else
+      CFIOffset = getSize();
+
+    // Note: this potentially invalidates instruction pointers/iterators.
+    addCFIPlaceholders(CFIOffset, InsertBB);
+    EmitPrecedingCFI = false;
   }
   // Note that we can have extra CFI instructions after the last instruction in
   // the function. Compilers and assemblers can create them, but they don't
@@ -3227,6 +3225,8 @@ void BinaryFunction::normalizeCFIState() {
         }
       }
     }
+
+    CurBB->eraseLeadingCFIInstrs();
   }
 }
 

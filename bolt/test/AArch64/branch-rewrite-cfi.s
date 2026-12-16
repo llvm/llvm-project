@@ -18,7 +18,7 @@
 // OBJDUMP-EXE-NEXT: 10010: ret
 
 // EHFRAME-EXE:      0x10000: CFA=WSP
-// EHFRAME-EXE-NEXT: 0x1000c: CFA=WSP: W19=same
+// EHFRAME-EXE-NEXT: 0x1000c: CFA=WSP: W19=W19
 
 // OBJDUMP-BOLT-LABEL: 0000000000400000 <direct_branch>:
 // OBJDUMP-BOLT-NEXT: 400000: cbz     x0, 0x40000c
@@ -28,7 +28,7 @@
 // OBJDUMP-BOLT-NEXT: 400010: ret
 
 // EHFRAME-BOLT:      0x400000: CFA=WSP
-// EHFRAME-BOLT-NEXT: 0x40000c: CFA=WSP: W19=same
+// EHFRAME-BOLT-NEXT: 0x40000c: CFA=WSP: W19=W19
 
   .globl direct_branch
   .type direct_branch,@function
@@ -39,7 +39,7 @@ direct_branch:
   mov xzr, #0x1234
   b 2f
 1:
-  .cfi_same_value x19
+  .cfi_register x19, x19
   mov xzr, #0x1234
 2:
   ret
@@ -55,7 +55,7 @@ direct_branch:
 // OBJDUMP-EXE-NEXT: 10028: ret
 
 // EHFRAME-EXE:      0x10014: CFA=WSP
-// EHFRAME-EXE-NEXT: 0x10020: CFA=WSP: W19=same
+// EHFRAME-EXE-NEXT: 0x10020: CFA=WSP: W19=W19
 
 // OBJDUMP-BOLT-LABEL: 0000000000400014 <conditional_branch>:
 // OBJDUMP-BOLT-NEXT: 400014: cbz     x0, 0x400020
@@ -66,7 +66,7 @@ direct_branch:
 // OBJDUMP-BOLT-NEXT: 400028: ret
 
 // EHFRAME-BOLT:      0x400014: CFA=WSP
-// EHFRAME-BOLT-NEXT: 0x400020: CFA=WSP: W19=same
+// EHFRAME-BOLT-NEXT: 0x400020: CFA=WSP: W19=W19
 
   .globl conditional_branch
   .type conditional_branch,@function
@@ -76,7 +76,7 @@ conditional_branch:
   cbz x1, 1f
   b 2f
 0:
-  .cfi_same_value x19
+  .cfi_register x19, x19
   mov xzr, #0x1234
 1:
   mov xzr, #0x1234
@@ -93,7 +93,7 @@ conditional_branch:
 // OBJDUMP-EXE-NEXT: 1003c: ret
 
 // EHFRAME-EXE:      0x1002c: CFA=WSP
-// EHFRAME-EXE-NEXT: 0x10038: CFA=WSP: W19=same
+// EHFRAME-EXE-NEXT: 0x10038: CFA=WSP: W19=W19
 
 // OBJDUMP-BOLT-LABEL: 000000000040002c <conditional_branch_same_target>:
 // OBJDUMP-BOLT-NEXT: 40002c: cbz     x0, 0x400034
@@ -102,7 +102,7 @@ conditional_branch:
 // OBJDUMP-BOLT-NEXT: 400038: ret
 
 // EHFRAME-BOLT:      0x40002c: CFA=WSP
-// EHFRAME-BOLT-NEXT: 0x400034: CFA=WSP: W19=same
+// EHFRAME-BOLT-NEXT: 0x400034: CFA=WSP: W19=W19
 
   .globl conditional_branch_same_target
   .type conditional_branch_same_target,@function
@@ -112,7 +112,7 @@ conditional_branch_same_target:
   cbz x1, 1f
   b 1f
 0:
-  .cfi_same_value x19
+  .cfi_register x19, x19
   mov xzr, #0x1234
 1:
   ret
@@ -126,7 +126,7 @@ conditional_branch_same_target:
 // OBJDUMP-EXE-NEXT: 1004c: cbz     x1, 0x10044
 
 // EHFRAME-EXE:      0x10040: CFA=WSP
-// EHFRAME-EXE-NEXT: 0x10050: CFA=WSP: W19=same
+// EHFRAME-EXE-NEXT: 0x10050: CFA=WSP: W19=W19
 
 // OBJDUMP-BOLT-LABEL: 000000000040003c <conditional_branch_at_function_end>:
 // OBJDUMP-BOLT-NEXT: 40003c: cbz     x0, 0x400044
@@ -147,7 +147,7 @@ conditional_branch_at_function_end:
 1:
   mov xzr, #0x1234
   cbz x1, 0b
-  .cfi_same_value x19
+  .cfi_register x19, x19
   .cfi_endproc
   .size conditional_branch_at_function_end,.-conditional_branch_at_function_end
 
