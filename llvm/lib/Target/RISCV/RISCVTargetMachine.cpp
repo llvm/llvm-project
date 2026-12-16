@@ -72,6 +72,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeRISCVTarget() {
   initializeRISCVInsertVSETVLILegacyPass(*PR);
   initializeRISCVInsertReadWriteCSRLegacyPass(*PR);
   initializeRISCVInsertWriteVXRMLegacyPass(*PR);
+  initializeRISCVLandingPadSetupLegacyPass(*PR);
   initializeRISCVDAGToDAGISelLegacyPass(*PR);
   initializeRISCVMoveMergeLegacyPass(*PR);
   initializeRISCVPushPopOptLegacyPass(*PR);
@@ -139,6 +140,7 @@ RISCVTargetMachine::getSubtargetImpl(const Function &F) const {
   Attrs.TuneCPU = FnAttrs.getAttribute("tune-cpu");
   Attrs.FS = FnAttrs.getAttribute("target-features");
   Attrs.VScaleRange = FnAttrs.getAttribute(Attribute::VScaleRange);
+  Attrs.ABIName = getTargetABIName(*M);
 
   if (const RISCVSubtarget *ST = LastSubtarget.lookup(FnAttrs, M, Attrs))
     return ST;
@@ -190,12 +192,12 @@ RISCVTargetMachine::getSubtargetImpl(const Function &F) const {
 
   SmallString<512> Key;
   raw_svector_ostream(Key) << "RVVMin" << RVVBitsMin << "RVVMax" << RVVBitsMax
-                           << CPU << TuneCPU << FS;
+                           << CPU << TuneCPU << FS << Attrs.ABIName;
   auto &I = SubtargetMap[Key];
   if (!I) {
-    StringRef ABIName = getTargetABIName(*F.getParent());
-    I = std::make_unique<RISCVSubtarget>(
-        TargetTriple, CPU, TuneCPU, FS, ABIName, RVVBitsMin, RVVBitsMax, *this);
+    I = std::make_unique<RISCVSubtarget>(TargetTriple, CPU, TuneCPU, FS,
+                                         Attrs.ABIName, RVVBitsMin, RVVBitsMax,
+                                         *this);
   }
   LastSubtarget.set(FnAttrs, M, Attrs, I.get());
   return I.get();
@@ -358,8 +360,8 @@ public:
   void addPreSched2() override;
   void addMachineSSAOptimization() override;
   FunctionPass *createRVVRegAllocPass(bool Optimized);
-  bool addRegAssignAndRewriteFast() override;
-  bool addRegAssignAndRewriteOptimized() override;
+  void addRegAssignAndRewriteFast() override;
+  void addRegAssignAndRewriteOptimized() override;
   void addPreRegAlloc() override;
   void addPostRegAlloc() override;
   void addFastRegAlloc() override;
@@ -392,21 +394,21 @@ FunctionPass *RISCVPassConfig::createRVVRegAllocPass(bool Optimized) {
   return createFastRVVRegisterAllocator();
 }
 
-bool RISCVPassConfig::addRegAssignAndRewriteFast() {
+void RISCVPassConfig::addRegAssignAndRewriteFast() {
   addPass(createRVVRegAllocPass(false));
   addPass(createRISCVInsertVSETVLILegacyPass());
   if (TM->getOptLevel() != CodeGenOptLevel::None && CLOpts.enable_dead_defs)
     addPass(createRISCVDeadRegisterDefinitionsLegacyPass());
-  return TargetPassConfig::addRegAssignAndRewriteFast();
+  TargetPassConfig::addRegAssignAndRewriteFast();
 }
 
-bool RISCVPassConfig::addRegAssignAndRewriteOptimized() {
+void RISCVPassConfig::addRegAssignAndRewriteOptimized() {
   addPass(createRVVRegAllocPass(true));
   addPass(createVirtRegRewriter(false));
   addPass(createRISCVInsertVSETVLILegacyPass());
   if (TM->getOptLevel() != CodeGenOptLevel::None && CLOpts.enable_dead_defs)
     addPass(createRISCVDeadRegisterDefinitionsLegacyPass());
-  return TargetPassConfig::addRegAssignAndRewriteOptimized();
+  TargetPassConfig::addRegAssignAndRewriteOptimized();
 }
 
 void RISCVPassConfig::addIRPasses() {

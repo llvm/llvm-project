@@ -68,6 +68,19 @@ class MemoryHistoryTestCase(TestBase):
         self.run_to_breakpoint(target)
         self.check_traces()
 
+    def check_line_in_main(self, thread, line):
+        main_idx = -1
+        for idx in range(0, thread.num_frames):
+            if thread.frames[idx].line_entry.file.basename == "main.c":
+                main_idx = idx
+                break
+
+        self.assertNotEqual(
+            main_idx,
+            -1,
+        )
+        self.assertEqual(thread.frames[main_idx].line_entry.line, line)
+
     def compiler_rt_asan_tests(self):
         target = self.createTestTarget()
 
@@ -119,35 +132,18 @@ class MemoryHistoryTestCase(TestBase):
 
         history_thread = threads.GetThreadAtIndex(0)
         self.assertGreaterEqual(history_thread.num_frames, 2)
-        self.assertEqual(
-            history_thread.frames[1].GetLineEntry().GetFileSpec().GetFilename(),
-            "main.c",
-        )
-        self.assertEqual(
-            history_thread.frames[1].GetLineEntry().GetLine(), self.line_free
-        )
+
+        self.check_line_in_main(history_thread, self.line_free)
 
         history_thread = threads.GetThreadAtIndex(1)
         self.assertGreaterEqual(history_thread.num_frames, 2)
-        self.assertEqual(
-            history_thread.frames[1].GetLineEntry().GetFileSpec().GetFilename(),
-            "main.c",
-        )
-        self.assertEqual(
-            history_thread.frames[1].GetLineEntry().GetLine(), self.line_malloc
-        )
+        self.check_line_in_main(history_thread, self.line_malloc)
 
         # let's free the container (SBThreadCollection) and see if the
         # SBThreads still live
         threads = None
         self.assertGreaterEqual(history_thread.num_frames, 2)
-        self.assertEqual(
-            history_thread.frames[1].GetLineEntry().GetFileSpec().GetFilename(),
-            "main.c",
-        )
-        self.assertEqual(
-            history_thread.frames[1].GetLineEntry().GetLine(), self.line_malloc
-        )
+        self.check_line_in_main(history_thread, self.line_malloc)
 
         # ASan will break when a report occurs and we'll try the API then
         self.runCmd("continue")

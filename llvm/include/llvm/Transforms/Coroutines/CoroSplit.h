@@ -50,6 +50,10 @@ struct CoroSplitPass : RequiredPassInfoMixin<CoroSplitPass> {
                                  CGSCCAnalysisManager &AM, LazyCallGraph &CG,
                                  CGSCCUpdateResult &UR);
 
+  LLVM_ABI void
+  printPipeline(raw_ostream &OS,
+                function_ref<StringRef(StringRef)> MapClassName2PassName);
+
   // Generator for an ABI transformer
   BaseABITy CreateAndInitABI;
 

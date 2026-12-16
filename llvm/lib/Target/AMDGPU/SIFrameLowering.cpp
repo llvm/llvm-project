@@ -1120,6 +1120,7 @@ bool SIFrameLowering::isSupportedStackID(TargetStackID::Value ID) const {
   case TargetStackID::WasmLocal:
   case TargetStackID::ScalablePredicateVector:
   case TargetStackID::AvrAlign:
+  case TargetStackID::PISAShared:
     return false;
   }
   llvm_unreachable("Invalid TargetStackID::Value");
@@ -1539,9 +1540,9 @@ void SIFrameLowering::emitPrologue(MachineFunction &MF,
         .addImm((Alignment - 1) * getScratchScaleFactor(ST))
         .setMIFlag(MachineInstr::FrameSetup);
     auto And = BuildMI(MBB, MBBI, DL, TII->get(AMDGPU::S_AND_B32), FramePtrReg)
-        .addReg(FramePtrReg, RegState::Kill)
-        .addImm(-Alignment * getScratchScaleFactor(ST))
-        .setMIFlag(MachineInstr::FrameSetup);
+                   .addReg(FramePtrReg, RegState::Kill)
+                   .addImm(~(Alignment * getScratchScaleFactor(ST) - 1u))
+                   .setMIFlag(MachineInstr::FrameSetup);
     And->getOperand(3).setIsDead(); // Mark SCC as dead.
     FuncInfo->setIsStackRealigned(true);
   } else if ((HasFP = hasFP(MF))) {
@@ -1900,7 +1901,18 @@ void SIFrameLowering::determinePrologEpilogSGPRSaves(
       // If found any unused scratch SGPR, reserve the register itself for Exec
       // copy and there is no need for any spills in that case.
       MFI->setSGPRForEXECCopy(UnusedScratchReg);
-      MRI.replaceRegWith(ReservedRegForExecCopy, UnusedScratchReg);
+      // Only rewrite EXEC saves and restores. Other uses, such as inline
+      // assembly operands and their callee saves, name fixed registers.
+      const AMDGPU::LaneMaskConstants &LMC = AMDGPU::LaneMaskConstants::get(ST);
+      for (MachineOperand &Op :
+           make_early_inc_range(MRI.reg_operands(ReservedRegForExecCopy))) {
+        MachineInstr &MI = *Op.getParent();
+        if (MI.getOpcode() == LMC.OrSaveExecOpc ||
+            (MI.getOpcode() == LMC.MovOpc &&
+             (MI.readsRegister(LMC.ExecReg, TRI) ||
+              MI.modifiesRegister(LMC.ExecReg, TRI))))
+          Op.setReg(UnusedScratchReg);
+      }
       LiveUnits.addReg(UnusedScratchReg);
     } else {
       // Needs spill.
@@ -1974,19 +1986,23 @@ void SIFrameLowering::determineCalleeSaves(MachineFunction &MF,
   const SIRegisterInfo *TRI = ST.getRegisterInfo();
   const SIInstrInfo *TII = ST.getInstrInfo();
   bool NeedExecCopyReservedReg = false;
+  bool NeedExecCopyForAsyncBarrier = false;
 
   MachineInstr *ReturnMI = nullptr;
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : MBB) {
       // TODO: Walking through all MBBs here would be a bad heuristic. Better
       // handle them elsewhere.
-      if (TII->isWWMRegSpillOpcode(MI.getOpcode()))
+      if (TII->isWWMRegSpillOpcode(MI.getOpcode())) {
         NeedExecCopyReservedReg = true;
-      else if (MI.getOpcode() == AMDGPU::SI_RETURN ||
-               MI.getOpcode() == AMDGPU::SI_RETURN_TO_EPILOG ||
-               MI.getOpcode() == AMDGPU::SI_WHOLE_WAVE_FUNC_RETURN ||
-               (MFI->isChainFunction() &&
-                TII->isChainCallOpcode(MI.getOpcode()))) {
+      } else if (MI.getOpcode() == AMDGPU::DS_ATOMIC_ASYNC_BARRIER_ARRIVE_B64 &&
+                 ST.needsAsyncBarrierArriveReplayWorkaround()) {
+        NeedExecCopyForAsyncBarrier = true;
+      } else if (MI.getOpcode() == AMDGPU::SI_RETURN ||
+                 MI.getOpcode() == AMDGPU::SI_RETURN_TO_EPILOG ||
+                 MI.getOpcode() == AMDGPU::SI_WHOLE_WAVE_FUNC_RETURN ||
+                 (MFI->isChainFunction() &&
+                  TII->isChainCallOpcode(MI.getOpcode()))) {
         // We expect all return to be the same size.
         assert(!ReturnMI ||
                (count_if(MI.operands(), [](auto Op) { return Op.isReg(); }) ==
@@ -2054,7 +2070,8 @@ void SIFrameLowering::determineCalleeSaves(MachineFunction &MF,
   if (!ST.hasGFX90AInsts())
     SavedVGPRs.clearBitsInMask(TRI->getAllAGPRRegMask());
 
-  determinePrologEpilogSGPRSaves(MF, SavedVGPRs, NeedExecCopyReservedReg);
+  determinePrologEpilogSGPRSaves(
+      MF, SavedVGPRs, NeedExecCopyReservedReg || NeedExecCopyForAsyncBarrier);
 
   // The Whole-Wave VGPRs need to be specially inserted in the prolog, so don't
   // allow the default insertion to handle them.
@@ -2305,8 +2322,7 @@ static bool isAnyRootLiveIn(const SparseBitVector<> &LiveInRoots,
 void SIFrameLowering::spillCalleeSavedRegisterWithoutBlockOps(
     MachineBasicBlock &MBB, MachineBasicBlock::iterator MI,
     const CalleeSavedInfo &CS, const SIInstrInfo *TII,
-    const SIRegisterInfo &TRI,
-    const std::optional<SparseBitVector<>> &LiveInRoots) const {
+    const SIRegisterInfo &TRI, const SparseBitVector<> &LiveInRoots) const {
   MCRegister Reg = CS.getReg();
 
   // We assume a sortUniqueLiveIns later
@@ -2317,13 +2333,11 @@ void SIFrameLowering::spillCalleeSavedRegisterWithoutBlockOps(
         .addReg(Reg, getKillRegState(true));
   } else {
     const TargetRegisterClass *RC = TRI.getMinimalPhysRegClass(Reg);
-    bool IsKill = true;
     // If this value was already livein, we probably have a direct use of
     // the incoming register value, so don't kill at the spill point. This
     // happens since we pass some special inputs (workgroup IDs) in the
     // callee saved range.
-    if (LiveInRoots)
-      IsKill = !isAnyRootLiveIn(*LiveInRoots, TRI, Reg);
+    bool IsKill = !isAnyRootLiveIn(LiveInRoots, TRI, Reg);
     TII->storeRegToStackSlotCFI(MBB, MI, Reg, IsKill, CS.getFrameIdx(), RC);
   }
 }
@@ -2336,16 +2350,13 @@ bool SIFrameLowering::spillCalleeSavedRegisters(
   const GCNSubtarget &ST = MF->getSubtarget<GCNSubtarget>();
   const SIInstrInfo *TII = ST.getInstrInfo();
 
-  std::optional<SparseBitVector<>> LiveInRoots;
-  if (MBB.getParent()->getRegInfo().tracksLiveness())
-    LiveInRoots = buildLiveInRoots(MBB, TRI);
+  SparseBitVector<> LiveInRoots = buildLiveInRoots(MBB, TRI);
 
   if (!ST.useVGPRBlockOpsForCSR()) {
     for (const CalleeSavedInfo &CS : CSI)
       spillCalleeSavedRegisterWithoutBlockOps(MBB, MI, CS, TII, TRI,
                                               LiveInRoots);
-    if (LiveInRoots)
-      MBB.sortUniqueLiveIns();
+    MBB.sortUniqueLiveIns();
     return true;
   }
 
@@ -2387,11 +2398,9 @@ bool SIFrameLowering::spillCalleeSavedRegisters(
     // VGPRs in the register block is reserved (e.g. if it's a WWM register),
     // then the whole block will be marked as reserved and `updateLiveness` will
     // skip it.
-    if (LiveInRoots)
-      MBB.addLiveIn(Reg);
+    MBB.addLiveIn(Reg);
   }
-  if (LiveInRoots)
-    MBB.sortUniqueLiveIns();
+  MBB.sortUniqueLiveIns();
 
   return true;
 }

@@ -1957,11 +1957,6 @@ Status GDBRemoteCommunicationClient::LoadQXferMemoryMap() {
     // Already loaded, return success
     return error;
 
-  if (!XMLDocument::XMLEnabled()) {
-    error = Status::FromErrorString("XML is not supported");
-    return error;
-  }
-
   if (!GetQXferMemoryMapReadSupported()) {
     error = Status::FromErrorString("Memory map is not supported");
     return error;
@@ -4373,7 +4368,7 @@ void GDBRemoteCommunicationClient::ServeSymbolLookups(
               addr_t symbol_load_addr = LLDB_INVALID_ADDRESS;
               lldb_private::SymbolContextList sc_list;
               process->GetTarget().GetImages().FindSymbolsWithNameAndType(
-                  ConstString(symbol_name), eSymbolTypeAny, sc_list);
+                  symbol_name, eSymbolTypeAny, sc_list);
               for (const SymbolContext &sc : sc_list) {
                 if (symbol_load_addr != LLDB_INVALID_ADDRESS)
                   break;
