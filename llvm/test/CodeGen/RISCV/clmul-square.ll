@@ -53,23 +53,20 @@ define i32 @clmul_square_i32(i32 %x) nounwind {
 ; CHECK-NEXT:    addi a2, a2, 546
 ; CHECK-NEXT:    and a1, a0, a1
 ; CHECK-NEXT:    and a2, a0, a2
-; CHECK-NEXT:    mul a3, a2, a1
-; CHECK-NEXT:    lui a4, 69905
-; CHECK-NEXT:    lui a5, 279620
-; CHECK-NEXT:    addi a4, a4, 273
-; CHECK-NEXT:    addi a5, a5, 1092
-; CHECK-NEXT:    and a6, a0, a4
-; CHECK-NEXT:    and a0, a0, a5
-; CHECK-NEXT:    mul a6, a6, a6
-; CHECK-NEXT:    mul a0, a0, a0
 ; CHECK-NEXT:    mul a1, a1, a1
 ; CHECK-NEXT:    mul a2, a2, a2
-; CHECK-NEXT:    xor a6, a6, a3
-; CHECK-NEXT:    xor a0, a0, a3
-; CHECK-NEXT:    xor a0, a6, a0
-; CHECK-NEXT:    xor a1, a2, a1
+; CHECK-NEXT:    lui a3, 279620
+; CHECK-NEXT:    lui a4, 69905
+; CHECK-NEXT:    addi a3, a3, 1092
+; CHECK-NEXT:    addi a4, a4, 273
+; CHECK-NEXT:    and a5, a0, a3
 ; CHECK-NEXT:    and a0, a0, a4
-; CHECK-NEXT:    and a1, a1, a5
+; CHECK-NEXT:    mul a5, a5, a5
+; CHECK-NEXT:    mul a0, a0, a0
+; CHECK-NEXT:    xor a1, a2, a1
+; CHECK-NEXT:    xor a0, a0, a5
+; CHECK-NEXT:    and a1, a1, a3
+; CHECK-NEXT:    and a0, a0, a4
 ; CHECK-NEXT:    or a0, a0, a1
 ; CHECK-NEXT:    ret
   %r = call i32 @llvm.clmul.i32(i32 %x, i32 %x)
@@ -117,62 +114,56 @@ define i64 @clmul_square_i64(i64 %x) nounwind {
 ; RV32-NEXT:    addi a3, a3, 546
 ; RV32-NEXT:    and a4, a1, a2
 ; RV32-NEXT:    and a5, a1, a3
-; RV32-NEXT:    mul a6, a5, a4
-; RV32-NEXT:    lui a7, 69905
-; RV32-NEXT:    lui t0, 279620
-; RV32-NEXT:    addi a7, a7, 273
-; RV32-NEXT:    addi t0, t0, 1092
-; RV32-NEXT:    and t1, a1, a7
-; RV32-NEXT:    and a1, a1, t0
-; RV32-NEXT:    mul t1, t1, t1
-; RV32-NEXT:    mul a1, a1, a1
 ; RV32-NEXT:    mul a4, a4, a4
 ; RV32-NEXT:    mul a5, a5, a5
-; RV32-NEXT:    xor t1, t1, a6
-; RV32-NEXT:    xor a1, a1, a6
-; RV32-NEXT:    xor a1, t1, a1
-; RV32-NEXT:    xor a4, a5, a4
+; RV32-NEXT:    lui a6, 279620
+; RV32-NEXT:    lui a7, 69905
+; RV32-NEXT:    addi a6, a6, 1092
+; RV32-NEXT:    addi a7, a7, 273
+; RV32-NEXT:    and t0, a1, a6
 ; RV32-NEXT:    and a1, a1, a7
-; RV32-NEXT:    and a4, a4, t0
+; RV32-NEXT:    mul t0, t0, t0
+; RV32-NEXT:    mul a1, a1, a1
+; RV32-NEXT:    xor a4, a5, a4
+; RV32-NEXT:    xor a1, a1, t0
+; RV32-NEXT:    and a4, a4, a6
+; RV32-NEXT:    and a1, a1, a7
 ; RV32-NEXT:    or a1, a1, a4
 ; RV32-NEXT:    lui a4, 5
 ; RV32-NEXT:    srli a5, a1, 8
 ; RV32-NEXT:    addi a4, a4, 1280
 ; RV32-NEXT:    and a5, a5, a4
-; RV32-NEXT:    srli a6, a1, 24
+; RV32-NEXT:    srli t0, a1, 24
+; RV32-NEXT:    or a5, a5, t0
 ; RV32-NEXT:    and a4, a1, a4
 ; RV32-NEXT:    slli a1, a1, 24
 ; RV32-NEXT:    slli a4, a4, 8
-; RV32-NEXT:    or a5, a5, a6
 ; RV32-NEXT:    or a1, a1, a4
-; RV32-NEXT:    or a1, a1, a5
 ; RV32-NEXT:    lui a4, 20560
-; RV32-NEXT:    srli a5, a1, 4
+; RV32-NEXT:    or a1, a1, a5
 ; RV32-NEXT:    addi a4, a4, 1285
-; RV32-NEXT:    and a5, a5, a4
+; RV32-NEXT:    srli a5, a1, 4
 ; RV32-NEXT:    and a1, a1, a4
 ; RV32-NEXT:    and a2, a0, a2
-; RV32-NEXT:    and a4, a0, a3
-; RV32-NEXT:    slli a1, a1, 4
-; RV32-NEXT:    mul a6, a4, a2
-; RV32-NEXT:    and t1, a0, a7
-; RV32-NEXT:    and a0, a0, t0
+; RV32-NEXT:    and t0, a0, a3
+; RV32-NEXT:    mul a2, a2, a2
+; RV32-NEXT:    mul t0, t0, t0
+; RV32-NEXT:    and t1, a0, a6
+; RV32-NEXT:    and a0, a0, a7
 ; RV32-NEXT:    mul t1, t1, t1
 ; RV32-NEXT:    mul a0, a0, a0
-; RV32-NEXT:    mul a2, a2, a2
-; RV32-NEXT:    mul a4, a4, a4
-; RV32-NEXT:    or a1, a5, a1
-; RV32-NEXT:    srli a5, a1, 1
+; RV32-NEXT:    and a4, a5, a4
+; RV32-NEXT:    slli a1, a1, 4
+; RV32-NEXT:    or a1, a4, a1
+; RV32-NEXT:    srli a4, a1, 1
 ; RV32-NEXT:    and a1, a1, a7
-; RV32-NEXT:    and a3, a5, a3
+; RV32-NEXT:    and a3, a4, a3
 ; RV32-NEXT:    slli a1, a1, 3
 ; RV32-NEXT:    or a1, a1, a3
-; RV32-NEXT:    xor a3, t1, a6
-; RV32-NEXT:    xor a0, a0, a6
-; RV32-NEXT:    xor a0, a3, a0
-; RV32-NEXT:    xor a2, a4, a2
+; RV32-NEXT:    xor a2, t0, a2
+; RV32-NEXT:    xor a0, a0, t1
+; RV32-NEXT:    and a2, a2, a6
 ; RV32-NEXT:    and a0, a0, a7
-; RV32-NEXT:    and a2, a2, t0
 ; RV32-NEXT:    srli a1, a1, 1
 ; RV32-NEXT:    or a0, a0, a2
 ; RV32-NEXT:    ret
@@ -184,30 +175,27 @@ define i64 @clmul_square_i64(i64 %x) nounwind {
 ; RV64-NEXT:    ld a1, %lo(.LCPI3_0)(a1)
 ; RV64-NEXT:    addi a2, a2, 546
 ; RV64-NEXT:    slli a3, a2, 32
-; RV64-NEXT:    lui a4, 69905
-; RV64-NEXT:    add a2, a2, a3
-; RV64-NEXT:    addi a3, a4, 273
-; RV64-NEXT:    and a2, a0, a2
 ; RV64-NEXT:    lui a4, 279620
+; RV64-NEXT:    add a2, a2, a3
+; RV64-NEXT:    addi a3, a4, 1092
+; RV64-NEXT:    and a2, a0, a2
+; RV64-NEXT:    slli a4, a3, 32
 ; RV64-NEXT:    and a1, a0, a1
-; RV64-NEXT:    addi a4, a4, 1092
-; RV64-NEXT:    slli a5, a3, 32
-; RV64-NEXT:    slli a6, a4, 32
-; RV64-NEXT:    add a3, a3, a5
-; RV64-NEXT:    add a4, a4, a6
+; RV64-NEXT:    lui a5, 69905
+; RV64-NEXT:    mul a1, a1, a1
+; RV64-NEXT:    addi a5, a5, 273
+; RV64-NEXT:    add a3, a3, a4
+; RV64-NEXT:    slli a4, a5, 32
+; RV64-NEXT:    mul a2, a2, a2
+; RV64-NEXT:    add a4, a5, a4
 ; RV64-NEXT:    and a5, a0, a3
 ; RV64-NEXT:    and a0, a0, a4
 ; RV64-NEXT:    mul a5, a5, a5
 ; RV64-NEXT:    mul a0, a0, a0
-; RV64-NEXT:    mul a6, a2, a1
-; RV64-NEXT:    mul a1, a1, a1
-; RV64-NEXT:    mul a2, a2, a2
-; RV64-NEXT:    xor a0, a5, a0
-; RV64-NEXT:    xor a0, a0, a6
-; RV64-NEXT:    xor a0, a0, a6
 ; RV64-NEXT:    xor a1, a2, a1
-; RV64-NEXT:    and a0, a0, a3
-; RV64-NEXT:    and a1, a1, a4
+; RV64-NEXT:    xor a0, a0, a5
+; RV64-NEXT:    and a1, a1, a3
+; RV64-NEXT:    and a0, a0, a4
 ; RV64-NEXT:    or a0, a0, a1
 ; RV64-NEXT:    ret
   %r = call i64 @llvm.clmul.i64(i64 %x, i64 %x)
@@ -217,48 +205,28 @@ define i64 @clmul_square_i64(i64 %x) nounwind {
 define <8 x i32> @clmul_square_v8i32(<8 x i32> %x) nounwind {
 ; CHECK-LABEL: clmul_square_v8i32:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    lui a0, 69905
-; CHECK-NEXT:    addi a0, a0, 273
+; CHECK-NEXT:    lui a0, 559241
+; CHECK-NEXT:    addi a0, a0, -1912
 ; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
 ; CHECK-NEXT:    vand.vx v10, v8, a0
-; CHECK-NEXT:    lui a1, 139810
-; CHECK-NEXT:    addi a1, a1, 546
-; CHECK-NEXT:    vand.vx v12, v8, a1
-; CHECK-NEXT:    lui a2, 559241
-; CHECK-NEXT:    addi a2, a2, -1912
-; CHECK-NEXT:    vand.vx v14, v8, a2
-; CHECK-NEXT:    vmul.vv v16, v12, v10
-; CHECK-NEXT:    lui a3, 279620
-; CHECK-NEXT:    addi a3, a3, 1092
-; CHECK-NEXT:    vand.vx v8, v8, a3
-; CHECK-NEXT:    vmul.vv v18, v8, v14
-; CHECK-NEXT:    vxor.vv v16, v16, v16
-; CHECK-NEXT:    vxor.vv v16, v16, v18
-; CHECK-NEXT:    vxor.vv v16, v16, v18
-; CHECK-NEXT:    vand.vx v16, v16, a1
-; CHECK-NEXT:    vmul.vv v18, v14, v12
-; CHECK-NEXT:    vmul.vv v20, v10, v10
-; CHECK-NEXT:    vmul.vv v22, v8, v8
-; CHECK-NEXT:    vxor.vv v20, v20, v18
-; CHECK-NEXT:    vxor.vv v20, v20, v22
-; CHECK-NEXT:    vxor.vv v18, v20, v18
-; CHECK-NEXT:    vand.vx v18, v18, a0
-; CHECK-NEXT:    vmul.vv v20, v8, v10
-; CHECK-NEXT:    vmul.vv v22, v12, v12
-; CHECK-NEXT:    vor.vv v16, v18, v16
-; CHECK-NEXT:    vxor.vv v18, v20, v22
-; CHECK-NEXT:    vmul.vv v22, v14, v14
-; CHECK-NEXT:    vxor.vv v18, v18, v20
-; CHECK-NEXT:    vxor.vv v18, v18, v22
-; CHECK-NEXT:    vand.vx v18, v18, a3
-; CHECK-NEXT:    vmul.vv v8, v12, v8
-; CHECK-NEXT:    vmul.vv v10, v10, v14
-; CHECK-NEXT:    vor.vv v12, v16, v18
-; CHECK-NEXT:    vxor.vv v14, v10, v8
-; CHECK-NEXT:    vxor.vv v8, v14, v8
-; CHECK-NEXT:    vxor.vv v8, v8, v10
-; CHECK-NEXT:    vand.vx v8, v8, a2
-; CHECK-NEXT:    vor.vv v8, v12, v8
+; CHECK-NEXT:    lui a0, 139810
+; CHECK-NEXT:    addi a0, a0, 546
+; CHECK-NEXT:    vand.vx v12, v8, a0
+; CHECK-NEXT:    vmul.vv v10, v10, v10
+; CHECK-NEXT:    vmul.vv v12, v12, v12
+; CHECK-NEXT:    vxor.vv v10, v12, v10
+; CHECK-NEXT:    lui a0, 279620
+; CHECK-NEXT:    addi a0, a0, 1092
+; CHECK-NEXT:    vand.vx v12, v8, a0
+; CHECK-NEXT:    lui a1, 69905
+; CHECK-NEXT:    addi a1, a1, 273
+; CHECK-NEXT:    vand.vx v8, v8, a1
+; CHECK-NEXT:    vmul.vv v12, v12, v12
+; CHECK-NEXT:    vmul.vv v8, v8, v8
+; CHECK-NEXT:    vand.vx v10, v10, a0
+; CHECK-NEXT:    vxor.vv v8, v8, v12
+; CHECK-NEXT:    vand.vx v8, v8, a1
+; CHECK-NEXT:    vor.vv v8, v8, v10
 ; CHECK-NEXT:    ret
   %r = call <8 x i32> @llvm.clmul.v8i32(<8 x i32> %x, <8 x i32> %x)
   ret <8 x i32> %r
@@ -274,23 +242,20 @@ define <vscale x 4 x i32> @clmul_square_nxv4i32(<vscale x 4 x i32> %x) nounwind 
 ; CHECK-NEXT:    lui a0, 139810
 ; CHECK-NEXT:    addi a0, a0, 546
 ; CHECK-NEXT:    vand.vx v12, v8, a0
-; CHECK-NEXT:    lui a0, 69905
-; CHECK-NEXT:    addi a0, a0, 273
-; CHECK-NEXT:    vand.vx v14, v8, a0
-; CHECK-NEXT:    vmul.vv v16, v12, v10
-; CHECK-NEXT:    vmul.vv v14, v14, v14
-; CHECK-NEXT:    lui a1, 279620
-; CHECK-NEXT:    addi a1, a1, 1092
-; CHECK-NEXT:    vand.vx v8, v8, a1
-; CHECK-NEXT:    vmul.vv v8, v8, v8
-; CHECK-NEXT:    vxor.vv v14, v14, v16
-; CHECK-NEXT:    vxor.vv v8, v14, v8
-; CHECK-NEXT:    vxor.vv v8, v8, v16
 ; CHECK-NEXT:    vmul.vv v10, v10, v10
 ; CHECK-NEXT:    vmul.vv v12, v12, v12
-; CHECK-NEXT:    vand.vx v8, v8, a0
 ; CHECK-NEXT:    vxor.vv v10, v12, v10
-; CHECK-NEXT:    vand.vx v10, v10, a1
+; CHECK-NEXT:    lui a0, 279620
+; CHECK-NEXT:    addi a0, a0, 1092
+; CHECK-NEXT:    vand.vx v12, v8, a0
+; CHECK-NEXT:    lui a1, 69905
+; CHECK-NEXT:    addi a1, a1, 273
+; CHECK-NEXT:    vand.vx v8, v8, a1
+; CHECK-NEXT:    vmul.vv v12, v12, v12
+; CHECK-NEXT:    vmul.vv v8, v8, v8
+; CHECK-NEXT:    vand.vx v10, v10, a0
+; CHECK-NEXT:    vxor.vv v8, v8, v12
+; CHECK-NEXT:    vand.vx v8, v8, a1
 ; CHECK-NEXT:    vor.vv v8, v8, v10
 ; CHECK-NEXT:    ret
   %r = call <vscale x 4 x i32> @llvm.clmul.nxv4i32(<vscale x 4 x i32> %x, <vscale x 4 x i32> %x)
