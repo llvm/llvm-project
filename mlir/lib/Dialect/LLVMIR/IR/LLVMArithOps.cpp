@@ -167,8 +167,8 @@ Speculation::Speculatability UDivOp::getSpeculatability() {
 //===----------------------------------------------------------------------===//
 /// Shared by signed division and remainder. Both are undefined for a zero
 /// divisor and for INT_MIN / -1.
-static Speculation::Speculatability
-getSignedDivSpeculatability(Value dividend, Value divisor) {
+static Speculation::Speculatability getSignedDivSpeculatability(Value dividend,
+                                                                Value divisor) {
   // X / 0 => UB
   if (!matchPattern(divisor, m_IntRangeWithoutZeroS()))
     return Speculation::NotSpeculatable;
