@@ -21,6 +21,10 @@ from the [LLVM releases web site](https://llvm.org/releases/).
 - `LIBOMPTARGET_INFO` and offloading error messages now report the full path to
   the source file instead of only the base filename
 
+- Fixed last-level cache detection on AMD processors. `OMP_PLACES=ll_caches`
+  now yields one place per L3 cache instead of one per socket, and
+  `KMP_AFFINITY=scatter` spreads threads across L3 caches.
+
 ### Device Runtime
 
 - Changed the OpenMP DeviceRTL to use 'generic' IR. The
