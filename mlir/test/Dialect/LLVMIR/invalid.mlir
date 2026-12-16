@@ -2685,9 +2685,17 @@ llvm.func @rocdl_cluster_load_float_result(%ptr : !llvm.ptr<1>, %mask : i32) {
 // -----
 
 llvm.func @rocdl_cluster_load_scalable_vector(%ptr : !llvm.ptr<1>, %mask : i32) {
-  // expected-error@+1 {{'rocdl.cluster.load.b128' op result #0 must be fixed-length vector of 32-bit signless integer values of length 4, but got 'vector<[4]xi32>'}}
+  // expected-error@+1 {{'rocdl.cluster.load.b128' op result #0 must be fixed-length vector of 32-bit signless integer values of length 4 of ranks 1, but got 'vector<[4]xi32>'}}
   %0 = rocdl.cluster.load.b128 %ptr, 0, %mask : !llvm.ptr<1> -> vector<[4]xi32>
   llvm.return
+}
+
+// -----
+
+func.func @rocdl_cluster_load_multidim_vector(%ptr : !llvm.ptr<1>, %mask : i32) {
+  // expected-error@+1 {{'rocdl.cluster.load.b64' op result #0 must be fixed-length vector of 32-bit signless integer values of length 2 of ranks 1, but got 'vector<1x2xi32>'}}
+  %0 = rocdl.cluster.load.b64 %ptr, 0, %mask : !llvm.ptr<1> -> vector<1x2xi32>
+  return
 }
 
 // -----
@@ -2701,9 +2709,25 @@ llvm.func @rocdl_raw_ptr_buffer_atomic_fmin_int(%rsrc : !llvm.ptr<8>, %offset : 
 // -----
 
 llvm.func @rocdl_raw_ptr_buffer_atomic_fadd_int_vector(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : vector<2xi16>) {
-  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.fadd' op operand #0 must be 32-bit float or 64-bit float or fixed-length vector of 16-bit float values of length 2 or fixed-length vector of bfloat16 type values of length 2, but got 'vector<2xi16>'}}
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.fadd' op operand #0 must be 32-bit float or 64-bit float or fixed-length vector of 16-bit float values of length 2 of ranks 1 or fixed-length vector of bfloat16 type values of length 2 of ranks 1, but got 'vector<2xi16>'}}
   %0 = rocdl.raw.ptr.buffer.atomic.fadd %vdata, %rsrc, %offset, %offset, 0 : vector<2xi16>
   llvm.return
+}
+
+// -----
+
+func.func @rocdl_raw_ptr_buffer_atomic_fadd_multidim_vector(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : vector<1x2xf16>) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.fadd' op operand #0 must be 32-bit float or 64-bit float or fixed-length vector of 16-bit float values of length 2 of ranks 1 or fixed-length vector of bfloat16 type values of length 2 of ranks 1, but got 'vector<1x2xf16>'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.fadd %vdata, %rsrc, %offset, %offset, 0 : vector<1x2xf16>
+  return
+}
+
+// -----
+
+func.func @rocdl_raw_ptr_buffer_atomic_fadd_multidim_bf16_vector(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : vector<2x1xbf16>) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.fadd' op operand #0 must be 32-bit float or 64-bit float or fixed-length vector of 16-bit float values of length 2 of ranks 1 or fixed-length vector of bfloat16 type values of length 2 of ranks 1, but got 'vector<2x1xbf16>'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.fadd %vdata, %rsrc, %offset, %offset, 0 : vector<2x1xbf16>
+  return
 }
 
 // -----
@@ -2773,7 +2797,7 @@ llvm.func @rocdl_raw_ptr_buffer_atomic_swap_f64(%rsrc : !llvm.ptr<8>, %offset : 
 // -----
 
 llvm.func @rocdl_raw_ptr_buffer_atomic_fadd_f16(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : f16) {
-  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.fadd' op operand #0 must be 32-bit float or 64-bit float or fixed-length vector of 16-bit float values of length 2 or fixed-length vector of bfloat16 type values of length 2, but got 'f16'}}
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.fadd' op operand #0 must be 32-bit float or 64-bit float or fixed-length vector of 16-bit float values of length 2 of ranks 1 or fixed-length vector of bfloat16 type values of length 2 of ranks 1, but got 'f16'}}
   %0 = rocdl.raw.ptr.buffer.atomic.fadd %vdata, %rsrc, %offset, %offset, 0 : f16
   llvm.return
 }
@@ -2783,6 +2807,22 @@ llvm.func @rocdl_raw_ptr_buffer_atomic_fadd_f16(%rsrc : !llvm.ptr<8>, %offset : 
 llvm.func @rocdl_raw_ptr_buffer_atomic_fmax_vector(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : vector<2xf16>) {
   // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.fmax' op operand #0 must be 32-bit float or 64-bit float, but got 'vector<2xf16>'}}
   %0 = rocdl.raw.ptr.buffer.atomic.fmax %vdata, %rsrc, %offset, %offset, 0 : vector<2xf16>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_tied_ab_mismatch(%a : vector<16xf16>, %b : vector<8xf16>) {
+  // expected-error@+1 {{'rocdl.wmma.f16.16x16x16.f16.tied' op failed to verify that all of {a, b} have same type}}
+  %0 = rocdl.wmma.f16.16x16x16.f16.tied %a, %b, %a : (vector<16xf16>, vector<8xf16>, vector<16xf16>) -> vector<16xf16>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_tied_c_res_mismatch(%a : vector<16xi16>, %c : vector<8xi16>) {
+  // expected-error@+1 {{'rocdl.wmma.bf16.16x16x16.bf16.tied' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.wmma.bf16.16x16x16.bf16.tied %a, %a, %c : (vector<16xi16>, vector<16xi16>, vector<8xi16>) -> vector<16xi16>
   llvm.return
 }
 

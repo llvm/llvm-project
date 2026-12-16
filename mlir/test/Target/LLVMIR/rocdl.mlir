@@ -443,6 +443,8 @@ llvm.func @rocdl.s.hwreg.sendmsg(%value : i32) -> i64 {
   %1 = rocdl.s.sendmsg.rtn 131 : i64
   // CHECK: call i32 @llvm.amdgcn.s.sendmsg.rtn.i32(i32 135)
   %2 = rocdl.s.sendmsg.rtn 135 : i32
+  // CHECK: call i64 @llvm.amdgcn.s.memrealtime()
+  %3 = rocdl.s.memrealtime : i64
   llvm.return %1 : i64
 }
 
@@ -1053,6 +1055,12 @@ llvm.func @rocdl.wmma(%arg0 : vector<8xf32>, %arg1 : vector<16 x f16>, %arg2 : v
   // bf16 -> bf16 (OPSEL = {0,1})
   // CHECK: call <16 x i16> @llvm.amdgcn.wmma.bf16.16x16x16.bf16.v16i16.v16i16(<16 x i16> %{{.*}} <16 x i16> %{{.*}} <16 x i16> %{{.*}} i1 false)
   %r4 = rocdl.wmma.bf16.16x16x16.bf16 %arg2, %arg2, %arg2 : (vector<16xi16>, vector<16xi16>, vector<16xi16>) -> vector<16xi16>
+
+  // Tied variants, which preserve the unselected half of the accumulator.
+  // CHECK: call <16 x half> @llvm.amdgcn.wmma.f16.16x16x16.f16.tied.v16f16.v16f16(<16 x half> %{{.*}} <16 x half> %{{.*}} <16 x half> %{{.*}} i1 true)
+  %r2t = rocdl.wmma.f16.16x16x16.f16.tied %arg1, %arg1, %arg1 <{opsel = true}> : (vector<16xf16>, vector<16xf16>, vector<16xf16>) -> vector<16xf16>
+  // CHECK: call <16 x i16> @llvm.amdgcn.wmma.bf16.16x16x16.bf16.tied.v16i16.v16i16(<16 x i16> %{{.*}} <16 x i16> %{{.*}} <16 x i16> %{{.*}} i1 false)
+  %r4t = rocdl.wmma.bf16.16x16x16.bf16.tied %arg2, %arg2, %arg2 : (vector<16xi16>, vector<16xi16>, vector<16xi16>) -> vector<16xi16>
 
   // int8 -> int32 (signA = {0,1}, signB = {0,1}, clamp = {0,1})
   // CHECK: call <8 x i32> @llvm.amdgcn.wmma.i32.16x16x16.iu8.v8i32.v4i32(i1 false, <4 x i32> %{{.*}} i1 false, <4 x i32> %{{.*}} <8 x i32> %{{.*}} i1 false)

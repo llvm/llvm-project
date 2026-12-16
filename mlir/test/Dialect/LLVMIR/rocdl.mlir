@@ -196,6 +196,17 @@ llvm.func @rocdl.s.hwreg.sendmsg(%value : i32) {
   %1 = rocdl.s.sendmsg.rtn 131 : i64
   // CHECK: rocdl.s.sendmsg.rtn 135 : i32
   %2 = rocdl.s.sendmsg.rtn 135 : i32
+  // CHECK: rocdl.s.memrealtime : i64
+  %3 = rocdl.s.memrealtime : i64
+  llvm.return
+}
+
+llvm.func @rocdl.wmma.tied(%f16 : vector<16xf16>, %bf16 : vector<16xi16>) {
+  // CHECK-LABEL: @rocdl.wmma.tied(
+  // CHECK: rocdl.wmma.f16.16x16x16.f16.tied %{{.*}}, %{{.*}}, %{{.*}} : (vector<16xf16>, vector<16xf16>, vector<16xf16>) -> vector<16xf16>
+  %0 = rocdl.wmma.f16.16x16x16.f16.tied %f16, %f16, %f16 : (vector<16xf16>, vector<16xf16>, vector<16xf16>) -> vector<16xf16>
+  // CHECK: rocdl.wmma.bf16.16x16x16.bf16.tied %{{.*}}, %{{.*}}, %{{.*}} <opsel = true> : (vector<16xi16>, vector<16xi16>, vector<16xi16>) -> vector<16xi16>
+  %1 = rocdl.wmma.bf16.16x16x16.bf16.tied %bf16, %bf16, %bf16 <{opsel = true}> : (vector<16xi16>, vector<16xi16>, vector<16xi16>) -> vector<16xi16>
   llvm.return
 }
 

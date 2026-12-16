@@ -378,7 +378,8 @@ def ROCDLBarrier : LLVM_PointerInAddressSpace<15>;
 def ROCDL_BufferAtomicIntType : AnyTypeOf<[I32, I64]>;
 def ROCDL_BufferAtomicSwapType : AnyTypeOf<[I32, I64, F32]>;
 def ROCDL_BufferAtomicFaddType : AnyTypeOf<[F32, F64,
-  FixedVectorOfLengthAndType<[2], [F16]>, FixedVectorOfLengthAndType<[2], [BF16]>]>;
+  FixedVectorOfRankAndLengthAndType<[1], [2], [F16]>,
+  FixedVectorOfRankAndLengthAndType<[1], [2], [BF16]>]>;
 def ROCDL_BufferAtomicFMinMaxType : AnyTypeOf<[F32, F64]>;
 
 // Immediates of the s_getreg/s_setreg (16-bit) and s_sendmsg_rtn (8-bit)
@@ -962,6 +963,22 @@ def ROCDL_SSendmsgRtnOp : ROCDL_IntrOp<"s.sendmsg.rtn", [0], [], [], 1, 0, 0, 0,
     ```
   }];
 }
+
+def ROCDL_SMemrealtimeOp : ROCDL_ConcreteNonMemIntrOp<"s.memrealtime", [], 1> {
+  let results = (outs I64:$res);
+  let assemblyFormat = "attr-dict `:` type($res)";
+  let description = [{
+    Read the 64-bit real-time counter using `s_memrealtime`. The counter runs
+    at a constant frequency, independent of the shader clock. `s_memrealtime`
+    is only available up to gfx10; later targets read the counter with
+    `rocdl.s.sendmsg.rtn` and the `MSG_RTN_GET_REALTIME` message.
+
+    Example:
+    ```mlir
+    %0 = rocdl.s.memrealtime : i64
+    ```
+  }];
+}
 } // let partition = ROCDL_SchedPartition
 
 //===---------------------------------------------------------------------===//
@@ -1209,8 +1226,9 @@ class ROCDL_WMMA_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<mnemon
   }];
 }
 
-class ROCDL_WMMA_Opsel_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<mnemonic,
-    [0], [1], [], 1, 0, 0, 0, [3], ["opsel"]>,
+class ROCDL_WMMA_Opsel_IntrOp<string mnemonic, Type AB, Type CD,
+                              list<Trait> traits = []> : ROCDL_IntrOp<mnemonic,
+    [0], [1], traits, 1, 0, 0, 0, [3], ["opsel"]>,
   Arguments<(ins
              LLVM_ScalarOrVectorOf<AB>:$a,
              LLVM_ScalarOrVectorOf<AB>:$b,
@@ -1228,6 +1246,27 @@ class ROCDL_WMMA_Opsel_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<
     // WMMA f16 with opsel control.
     %r = rocdl.wmma.f16.16x16x16.f16 %a, %b, %c :
       (vector<16xf16>, vector<16xf16>, vector<16xf16>) -> vector<16xf16>
+    ```
+  }];
+}
+
+// The tied variants (gfx11 only) of the opsel WMMAs. As in the LLVM intrinsic,
+// `b` has the type of `a` and the result has the type of `c`. `exampleType` is
+// the element type used in the documentation example.
+class ROCDL_WMMA_Opsel_Tied_IntrOp<string mnemonic, Type ABCD, string exampleType> :
+    ROCDL_WMMA_Opsel_IntrOp<mnemonic, ABCD, ABCD,
+                            [AllTypesMatch<["a", "b"]>, AllTypesMatch<["c", "res"]>]> {
+  defvar vecType = "vector<16x" # exampleType # ">";
+  let description = [{
+    Wave Matrix Multiply-Accumulate (WMMA) with output operand selection, with
+    the result tied to the accumulator `c`. The product is written to the
+    16-bit halves of the result registers selected by `opsel`, and the other
+    halves are preserved from `c`. In the untied op, they are undefined.
+
+    Example:
+    ```mlir
+    %r = rocdl.}] # mnemonic # [{ %a, %b, %c <{opsel = true}> :
+      (}] # vecType # [{, }] # vecType # [{, }] # vecType # [{) -> }] # vecType # [{
     ```
   }];
 }
@@ -1475,6 +1514,8 @@ def ROCDL_wmma_f32_16x16x16_f16 : ROCDL_WMMA_IntrOp<"wmma.f32.16x16x16.f16", /*T
 def ROCDL_wmma_f32_16x16x16_bf16 : ROCDL_WMMA_IntrOp<"wmma.f32.16x16x16.bf16", AnyInteger, F32>;
 def ROCDL_wmma_f16_16x16x16_f16 : ROCDL_WMMA_Opsel_IntrOp<"wmma.f16.16x16x16.f16", F16, F16>;
 def ROCDL_wmma_bf16_16x16x16_bf16 : ROCDL_WMMA_Opsel_IntrOp<"wmma.bf16.16x16x16.bf16", AnyInteger, AnyInteger>;
+def ROCDL_wmma_f16_16x16x16_f16_tied : ROCDL_WMMA_Opsel_Tied_IntrOp<"wmma.f16.16x16x16.f16.tied", F16, "f16">;
+def ROCDL_wmma_bf16_16x16x16_bf16_tied : ROCDL_WMMA_Opsel_Tied_IntrOp<"wmma.bf16.16x16x16.bf16.tied", AnyInteger, "i16">;
 def ROCDL_wmma_i32_16x16x16_iu8 : ROCDL_WMMA_IU_IntrOp<"wmma.i32.16x16x16.iu8", AnyInteger, AnyInteger>;
 def ROCDL_wmma_i32_16x16x16_iu4 : ROCDL_WMMA_IU_IntrOp<"wmma.i32.16x16x16.iu4", AnyInteger, AnyInteger>;
 // Available from gfx12
@@ -2540,7 +2581,7 @@ foreach bitsVal = [32, 64, 128] in {
     // The backend only selects i32 and vectors of i32.
     defvar numI32 = !div(bitsVal, 32);
     let results = (outs !if(!eq(numI32, 1), I32,
-                            FixedVectorOfLengthAndType<[numI32], [I32]>):$res);
+                            FixedVectorOfRankAndLengthAndType<[1], [numI32], [I32]>):$res);
     defvar exampleType = !if(!eq(numI32, 1), "i32",
                              "vector<" # !cast<string>(numI32) # "xi32>");
     let assemblyFormat = [{
