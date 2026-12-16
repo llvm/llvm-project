@@ -944,9 +944,24 @@ VarDecl *Sema::createLambdaInitCaptureVarDecl(
 
 void Sema::addInitCapture(LambdaScopeInfo *LSI, VarDecl *Var, bool ByRef) {
   assert(Var->isInitCapture() && "init capture flag should be set");
+  bool Invalid = checkLambdaCaptureLimit(LSI, Var->getLocation());
   LSI->addCapture(Var, /*isBlock=*/false, ByRef,
                   /*isNested=*/false, Var->getLocation(), SourceLocation(),
-                  Var->getType(), /*Invalid=*/false);
+                  Var->getType(), Invalid);
+}
+
+bool Sema::checkLambdaCaptureLimit(LambdaScopeInfo *LSI, SourceLocation Loc) {
+  if (LSI->Captures.size() < CXXRecordDecl::MaxLambdaCaptures)
+    return false;
+  // Diagnose only the first capture past the limit; it is added as an invalid
+  // capture, so later ones can tell the lambda has already been diagnosed.
+  if (!LSI->Captures.back().isInvalid()) {
+    Diag(Loc, diag::err_lambda_too_many_captures)
+        << CXXRecordDecl::MaxLambdaCaptures;
+    if (LSI->Lambda)
+      Diag(LSI->Lambda->getBeginLoc(), diag::note_lambda_decl);
+  }
+  return true;
 }
 
 // Unlike getCurLambda, getCurrentLambdaScopeUnsafe doesn't
@@ -2316,14 +2331,6 @@ ExprResult Sema::BuildLambdaExpr(SourceLocation StartLoc,
 
   Class->setCaptures(Context, Captures);
 
-  // The closure type stores the number of captures in a bit-field.
-  bool TooManyCaptures = Class->capture_size() != Captures.size();
-  if (TooManyCaptures) {
-    Diag(IntroducerRange.getBegin(), diag::err_lambda_too_many_captures)
-        << static_cast<unsigned>(Captures.size());
-    Class->setInvalidDecl();
-  }
-
   // C++11 [expr.prim.lambda]p6:
   //   The closure type for a lambda-expression with no lambda-capture
   //   has a public non-virtual non-explicit const conversion function
@@ -2346,9 +2353,6 @@ ExprResult Sema::BuildLambdaExpr(SourceLocation StartLoc,
   ActOnFields(nullptr, Class->getLocation(), Class, Fields, SourceLocation(),
               SourceLocation(), ParsedAttributesView());
   CheckCompletedCXXClass(nullptr, Class);
-
-  if (TooManyCaptures)
-    return ExprError();
 
   Cleanup.mergeFrom(LambdaCleanup);
 
