@@ -1,4 +1,5 @@
 ; RUN: llc < %s
+; RUN: llc -enable-new-pm < %s
 
 ; NVPTX does not support 'alias' yet
 ; XFAIL: target=nvptx{{.*}}
