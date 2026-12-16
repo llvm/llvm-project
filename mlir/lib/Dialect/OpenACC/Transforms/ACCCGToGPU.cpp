@@ -90,6 +90,8 @@
 #include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h"
 
+#include "mlir/Analysis/CallGraph.h"
+
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Arith/Utils/Utils.h"
 #include "mlir/Dialect/Complex/IR/Complex.h"
@@ -127,6 +129,7 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/PostOrderIterator.h"
+#include "llvm/ADT/SCCIterator.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/StringExtras.h"
@@ -137,6 +140,7 @@
 #include <utility>
 
 #define GEN_PASS_DEF_ACCCGTOGPU
+#define GEN_PASS_DEF_ACCROUTINESLOTANALYSIS
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
 
 #define DEBUG_TYPE "acc-cg-to-gpu"
@@ -367,15 +371,51 @@ struct SharedStorage {
   }
 };
 
+/// What ACCCGToGPU needs to know about the routines of a module. ACCCGToGPU
+/// lowers one function at a time, while the others may be lowered on other
+/// threads, so it may not look into them itself.
+class RoutineSlotInfo {
+public:
+  RoutineSlotInfo(Operation *op, AnalysisManager &am);
+
+  /// True if a call made by \p routine may lead back into it, or if the
+  /// routine was not analyzed.
+  bool mayBeCalledBack(gpu::GPUFuncOp routine) const {
+    return !cannotBeCalledBack.contains(routine);
+  }
+
+  /// Slot bytes of the distinct routines that calls in \p region reach;
+  /// nullopt if one of the calls was not analyzed.
+  std::optional<int64_t> getSlotBytes(acc::ComputeRegionOp region) const;
+
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(RoutineSlotInfo)
+
+private:
+  /// A callee, by the symbol table its call is in and its name.
+  using CallKey = std::pair<Operation *, SymbolRefAttr>;
+  struct Callee {
+    int64_t slotBytes = 0;
+    /// Null for a function defined in another file. Only a key of `calls`:
+    /// the function may be lowered while this is read.
+    Operation *definition = nullptr;
+  };
+  DenseMap<CallKey, Callee> callees;
+  /// The callees of each function.
+  DenseMap<Operation *, SmallVector<CallKey>> calls;
+  DenseSet<Operation *> cannotBeCalledBack;
+};
+
 /// Lowers a single `acc.compute_region` to GPU dialect IR.
 class ACCCGToGPULowering {
 public:
   explicit ACCCGToGPULowering(acc::ComputeRegionOp computeRegion,
                               RewriterBase &rewriter,
                               acc::OpenACCSupport &accSupport,
-                              const ACCCGToGPUOptions &options)
+                              const ACCCGToGPUOptions &options,
+                              const RoutineSlotInfo *routineSlotInfo)
       : rewriter(rewriter), computeRegion(computeRegion),
         accSupport(accSupport), options(options),
+        routineSlotInfo(routineSlotInfo),
         sharedMemBudget(
             options.maxWorkgroupSharedMemory,
             sumExistingSharedMemoryBytes(computeRegion.getRegion())) {
@@ -386,6 +426,28 @@ public:
   LogicalResult rewrite();
 
   gpu::LaunchOp getLaunch() const { return launch; }
+
+  /// Slot size and alignment of a routine private, if it can have a slot.
+  static std::optional<std::pair<int64_t, int64_t>>
+  getRoutineSlotSizeAndAlignment(MemRefType baseTy,
+                                 GPUParallelDimAttr routineDim,
+                                 acc::OpenACCSupport &accSupport,
+                                 ModuleOp module);
+  /// Bytes of a routine's workgroup attributions, pointer slots aside.
+  static std::optional<int64_t>
+  getWorkgroupAttributionBytes(gpu::GPUFuncOp gpuFuncOp,
+                               acc::OpenACCSupport &accSupport,
+                               ModuleOp module);
+  /// The most slot bytes a routine of this parallelism may take.
+  static int64_t getRoutineSlotCapBytes(GPUParallelDimAttr routineDim) {
+    if (!routineDim)
+      return 0;
+    if (routineDim.isThreadX())
+      return kMaxRoutineRowSlotBytes * kMaxThreadYRows;
+    if (routineDim.isAnyBlock() || routineDim.isThreadY())
+      return kMaxRoutineSharedSlotBytes;
+    return 0;
+  }
 
   bool hasFailed = false;
   bool insideAccumulateGridStride = false;
@@ -416,15 +478,6 @@ private:
                                      ValueRange mappedDynamicSizes);
   /// Reserve the slot bytes of every distinct routine the region calls.
   void reserveRoutineSlots();
-  /// Slot bytes of a called routine: what its device copy uses when that is
-  /// in this module, the cap otherwise.
-  int64_t getRoutineSlotBytes(StringAttr callee, GPUParallelDimAttr routineDim);
-  /// Slot size and alignment of a routine private, if it can have a slot.
-  std::optional<std::pair<int64_t, int64_t>>
-  getRoutineSlotSizeAndAlignment(MemRefType baseTy,
-                                 GPUParallelDimAttr routineDim);
-  /// Bytes of a routine's workgroup attributions, pointer slots aside.
-  std::optional<int64_t> getWorkgroupAttributionBytes(gpu::GPUFuncOp gpuFuncOp);
 
   /// Place static privatize storage of a routine in a workgroup attribution
   /// of its own, one copy per ThreadY row for a ThreadX routine; returns null
@@ -672,6 +725,8 @@ private:
 
   acc::OpenACCSupport &accSupport;
   const ACCCGToGPUOptions &options;
+  // Null when the module was not analyzed.
+  const RoutineSlotInfo *routineSlotInfo;
   gpu::LaunchOp launch;
   IRMapping mapping;
   llvm::SmallVector<scf::ParallelOp> loopReductions;
@@ -704,15 +759,6 @@ private:
   // A launch that reaches a vector routine has rows of a whole number of
   // 32-thread subgroups, so a block of at most 1024 threads has 32 rows.
   static constexpr int64_t kMaxThreadYRows = 32;
-  static int64_t getRoutineSlotCapBytes(GPUParallelDimAttr routineDim) {
-    if (!routineDim)
-      return 0;
-    if (routineDim.isThreadX())
-      return kMaxRoutineRowSlotBytes * kMaxThreadYRows;
-    if (routineDim.isAnyBlock() || routineDim.isThreadY())
-      return kMaxRoutineSharedSlotBytes;
-    return 0;
-  }
   std::optional<bool> routineCallsItself;
   Block *routineSlotBarrierBlock = nullptr;
 
@@ -3138,44 +3184,37 @@ Value ACCCGToGPULowering::allocatePrivatizeHeapStorage(
 }
 
 void ACCCGToGPULowering::reserveRoutineSlots() {
-  DenseSet<StringAttr> seen;
-  int64_t slotBytes = 0;
-  SmallVector<Operation *> worklist = {computeRegion};
-  while (!worklist.empty()) {
-    worklist.pop_back_val()->walk([&](CallOpInterface call) {
-      auto callee =
-          dyn_cast_if_present<SymbolRefAttr>(call.getCallableForCallee());
-      if (!callee || !seen.insert(callee.getLeafReference()).second)
-        return;
-      slotBytes +=
-          getRoutineSlotBytes(callee.getLeafReference(),
-                              getAccRoutineCallParDim(call, defaultPolicy));
-      // Count the slots of routines the callee calls when it is defined here.
-      auto calleeFunc =
-          SymbolTable::lookupNearestSymbolFrom<FunctionOpInterface>(call,
-                                                                    callee);
-      if (calleeFunc && !calleeFunc.isExternal())
-        worklist.push_back(calleeFunc);
-    });
-  }
-  if (slotBytes == 0)
+  std::optional<int64_t> slotBytes;
+  if (routineSlotInfo) {
+    slotBytes = routineSlotInfo->getSlotBytes(computeRegion);
+  } else if (!computeRegion
+                  ->walk([](CallOpInterface call) {
+                    return dyn_cast_if_present<SymbolRefAttr>(
+                               call.getCallableForCallee())
+                               ? WalkResult::interrupt()
+                               : WalkResult::advance();
+                  })
+                  .wasInterrupted()) {
     return;
-  // Over budget: leave no room for shared memory privates of this region.
-  if (!sharedMemBudget.tryAllocate(slotBytes))
+  }
+  // Over budget, or a call that was not analyzed and may reach any number of
+  // routines: leave no room for shared memory privates of this region.
+  if (!slotBytes ||
+      (*slotBytes != 0 && !sharedMemBudget.tryAllocate(*slotBytes)))
     sharedMemBudget.setMaxTotalBytes(sharedMemBudget.bytesUsed());
 }
 
 std::optional<std::pair<int64_t, int64_t>>
 ACCCGToGPULowering::getRoutineSlotSizeAndAlignment(
-    MemRefType baseTy, GPUParallelDimAttr routineDim) {
+    MemRefType baseTy, GPUParallelDimAttr routineDim,
+    acc::OpenACCSupport &accSupport, ModuleOp module) {
   Type elemTy = baseTy.getElementType();
   if (!baseTy.hasStaticShape() || !baseTy.getLayout().isIdentity() ||
       baseTy.getMemorySpace() || isa<BaseMemRefType>(elemTy))
     return std::nullopt;
   // Query without a diagnostic: an unsized type keeps the heap path.
   std::optional<acc::TypeSizeAndAlignment> sizeAndAlignment =
-      accSupport.getTypeSizeAndAlignment(
-          elemTy, computeRegion->getParentOfType<ModuleOp>());
+      accSupport.getTypeSizeAndAlignment(elemTy, module);
   if (!sizeAndAlignment)
     return std::nullopt;
   int64_t bytes =
@@ -3191,9 +3230,9 @@ ACCCGToGPULowering::getRoutineSlotSizeAndAlignment(
   return std::pair(bytes, alignment);
 }
 
-std::optional<int64_t>
-ACCCGToGPULowering::getWorkgroupAttributionBytes(gpu::GPUFuncOp gpuFuncOp) {
-  ModuleOp module = computeRegion->getParentOfType<ModuleOp>();
+std::optional<int64_t> ACCCGToGPULowering::getWorkgroupAttributionBytes(
+    gpu::GPUFuncOp gpuFuncOp, acc::OpenACCSupport &accSupport,
+    ModuleOp module) {
   SharedMemoryBudget used(std::numeric_limits<int64_t>::max());
   for (BlockArgument attribution : gpuFuncOp.getWorkgroupAttributionBBArgs()) {
     auto attributionTy = cast<MemRefType>(attribution.getType());
@@ -3213,11 +3252,16 @@ ACCCGToGPULowering::getWorkgroupAttributionBytes(gpu::GPUFuncOp gpuFuncOp) {
   return used.bytesUsed();
 }
 
-int64_t ACCCGToGPULowering::getRoutineSlotBytes(StringAttr callee,
-                                                GPUParallelDimAttr routineDim) {
-  if (getRoutineSlotCapBytes(routineDim) == 0)
+/// Slot bytes of a called routine: what its device copy uses when that is in
+/// this module, the cap otherwise.
+static int64_t getRoutineSlotBytes(StringAttr callee,
+                                   GPUParallelDimAttr routineDim,
+                                   ModuleOp module,
+                                   acc::OpenACCSupport &accSupport,
+                                   const ACCToGPUMappingPolicy &policy) {
+  int64_t cap = ACCCGToGPULowering::getRoutineSlotCapBytes(routineDim);
+  if (cap == 0)
     return 0;
-  ModuleOp module = computeRegion->getParentOfType<ModuleOp>();
   gpu::GPUFuncOp routine;
   for (gpu::GPUModuleOp gpuModule : module.getOps<gpu::GPUModuleOp>())
     if ((routine = dyn_cast_if_present<gpu::GPUFuncOp>(
@@ -3225,11 +3269,13 @@ int64_t ACCCGToGPULowering::getRoutineSlotBytes(StringAttr callee,
       break;
   std::optional<int64_t> used;
   if (!routine || !isSpecializedAccRoutine(routine) ||
-      !(used = getWorkgroupAttributionBytes(routine)))
-    return getRoutineSlotCapBytes(routineDim);
+      !(used = ACCCGToGPULowering::getWorkgroupAttributionBytes(
+            routine, accSupport, module)))
+    return cap;
   // Slots it has, and those its privates not lowered yet can take.
-  routineDim = getSpecializedRoutineDim(routine, defaultPolicy);
-  SharedMemoryBudget slots(getRoutineSlotCapBytes(routineDim), *used);
+  routineDim = getSpecializedRoutineDim(routine, policy);
+  SharedMemoryBudget slots(
+      ACCCGToGPULowering::getRoutineSlotCapBytes(routineDim), *used);
   routine.walk([&](acc::PrivatizeOp privatize) {
     // A ThreadX private lives on the stack.
     if (GPUParallelDimsAttr parDims = privatize.getParDimsAttr())
@@ -3239,17 +3285,113 @@ int64_t ACCCGToGPULowering::getRoutineSlotBytes(StringAttr callee,
     MemRefType baseTy = getPrivateBaseMemRefType(
         cast<acc::PrivateType>(privatize.getType()).getBaseTy(), module);
     if (auto sizeAndAlignment =
-            getRoutineSlotSizeAndAlignment(baseTy, routineDim))
+            ACCCGToGPULowering::getRoutineSlotSizeAndAlignment(
+                baseTy, routineDim, accSupport, module))
       slots.tryAllocate(sizeAndAlignment->first, sizeAndAlignment->second);
   });
   return slots.bytesUsed();
+}
+
+RoutineSlotInfo::RoutineSlotInfo(Operation *op, AnalysisManager &am) {
+  auto module = cast<ModuleOp>(op);
+  auto &accSupport = am.getAnalysis<acc::OpenACCSupport>();
+  acc::DefaultACCToGPUMappingPolicy policy;
+  // Functions that call a parallel routine defined in another file.
+  DenseSet<Operation *> callsUnknownRoutine;
+  module->walk([&](CallOpInterface call) {
+    auto func = call->getParentOfType<FunctionOpInterface>();
+    auto callee =
+        dyn_cast_if_present<SymbolRefAttr>(call.getCallableForCallee());
+    if (!func || !callee)
+      return;
+    StringAttr name = callee.getLeafReference();
+    CallKey key{SymbolTable::getNearestSymbolTable(call), callee};
+    calls[func].push_back(key);
+    auto calleeFunc =
+        SymbolTable::lookupNearestSymbolFrom<FunctionOpInterface>(call, callee);
+    if (calleeFunc && calleeFunc.isExternal())
+      calleeFunc = nullptr;
+    GPUParallelDimAttr calleeDim = getAccRoutineCallParDim(call, policy);
+    // A seq routine can only call seq routines.
+    if (!calleeFunc && calleeDim && !calleeDim.isSeq())
+      callsUnknownRoutine.insert(func);
+    auto [it, inserted] = callees.try_emplace(key);
+    if (inserted)
+      it->second = {
+          getRoutineSlotBytes(name, calleeDim, module, accSupport, policy),
+          calleeFunc ? calleeFunc.getOperation() : nullptr};
+  });
+
+  // Callees come first: a routine may be called back when it is in a cycle
+  // or reaches a parallel routine defined in another file.
+  const CallGraph callGraph(module);
+  DenseSet<const CallGraphNode *> reachesUnknownRoutine;
+  for (auto scc = llvm::scc_begin(&callGraph); !scc.isAtEnd(); ++scc) {
+    bool reaches = false;
+    for (const CallGraphNode *node : *scc) {
+      if (node->isExternal())
+        continue;
+      reaches |= callsUnknownRoutine.contains(
+          node->getCallableRegion()->getParentOp());
+      for (const CallGraphNode::Edge &edge : *node)
+        reaches |= reachesUnknownRoutine.contains(edge.getTarget());
+    }
+    bool mayBeCalledBack = reaches || scc.hasCycle();
+    for (const CallGraphNode *node : *scc) {
+      if (node->isExternal())
+        continue;
+      if (reaches)
+        reachesUnknownRoutine.insert(node);
+      if (!mayBeCalledBack)
+        cannotBeCalledBack.insert(node->getCallableRegion()->getParentOp());
+    }
+  }
+}
+
+std::optional<int64_t>
+RoutineSlotInfo::getSlotBytes(acc::ComputeRegionOp region) const {
+  DenseSet<StringAttr> seen;
+  SmallVector<Operation *> worklist;
+  int64_t bytes = 0;
+  auto visit = [&](const CallKey &key) {
+    if (!seen.insert(key.second.getLeafReference()).second)
+      return true;
+    auto it = callees.find(key);
+    if (it == callees.end())
+      return false;
+    bytes += it->second.slotBytes;
+    // Count the slots of routines the callee calls when it is defined here.
+    if (it->second.definition)
+      worklist.push_back(it->second.definition);
+    return true;
+  };
+  WalkResult result = region->walk([&](CallOpInterface call) {
+    auto callee =
+        dyn_cast_if_present<SymbolRefAttr>(call.getCallableForCallee());
+    if (callee && !visit({SymbolTable::getNearestSymbolTable(call), callee}))
+      return WalkResult::interrupt();
+    return WalkResult::advance();
+  });
+  if (result.wasInterrupted())
+    return std::nullopt;
+  while (!worklist.empty()) {
+    auto it = calls.find(worklist.pop_back_val());
+    if (it == calls.end())
+      continue;
+    for (const CallKey &key : it->second)
+      if (!visit(key))
+        return std::nullopt;
+  }
+  return bytes;
 }
 
 Value ACCCGToGPULowering::allocateRoutineSharedSlot(
     acc::PrivatizeOp privatize, MemRefType baseTy, gpu::GPUFuncOp gpuFuncOp,
     GPUParallelDimAttr routineDim) {
   Location loc = privatize.getLoc();
-  auto sizeAndAlignment = getRoutineSlotSizeAndAlignment(baseTy, routineDim);
+  ModuleOp module = computeRegion->getParentOfType<ModuleOp>();
+  auto sizeAndAlignment =
+      getRoutineSlotSizeAndAlignment(baseTy, routineDim, accSupport, module);
   if (!sizeAndAlignment)
     return {};
   int64_t bytes = sizeAndAlignment->first;
@@ -3265,42 +3407,26 @@ Value ACCCGToGPULowering::allocateRoutineSharedSlot(
     return {};
   // Activations of a recursive routine would share the slot.
   if (!routineCallsItself) {
-    StringRef funcName = gpuFuncOp.getName();
-    // Follow the routines it calls: they may call it back.
-    DenseSet<StringAttr> seen;
-    SmallVector<Operation *> worklist = {gpuFuncOp};
-    routineCallsItself = false;
-    while (!*routineCallsItself && !worklist.empty())
-      routineCallsItself =
-          worklist.pop_back_val()
-              ->walk([&](CallOpInterface call) {
-                auto callee = dyn_cast_if_present<SymbolRefAttr>(
-                    call.getCallableForCallee());
-                if (!callee)
-                  return WalkResult::advance();
-                if (callee.getLeafReference() == funcName)
-                  return WalkResult::interrupt();
-                auto calleeFunc =
-                    SymbolTable::lookupNearestSymbolFrom<FunctionOpInterface>(
-                        call, callee);
-                if (calleeFunc && !calleeFunc.isExternal()) {
-                  if (seen.insert(callee.getLeafReference()).second)
-                    worklist.push_back(calleeFunc);
-                  return WalkResult::advance();
-                }
-                // A parallel routine defined in another file may call back;
-                // a seq one can only call seq routines.
-                GPUParallelDimAttr calleeDim =
-                    getAccRoutineCallParDim(call, defaultPolicy);
-                return calleeDim && !calleeDim.isSeq() ? WalkResult::interrupt()
-                                                       : WalkResult::advance();
-              })
-              .wasInterrupted();
+    if (routineSlotInfo) {
+      routineCallsItself = routineSlotInfo->mayBeCalledBack(gpuFuncOp);
+    } else {
+      // Not analyzed: other routines may be lowered concurrently, so any
+      // function it calls is taken to call back.
+      routineCallsItself = gpuFuncOp
+                               .walk([](CallOpInterface call) {
+                                 return dyn_cast_if_present<SymbolRefAttr>(
+                                            call.getCallableForCallee())
+                                            ? WalkResult::interrupt()
+                                            : WalkResult::advance();
+                               })
+                               .wasInterrupted();
+    }
   }
   if (*routineCallsItself)
     return {};
   // Count the slots of earlier compute regions of this routine as well.
-  std::optional<int64_t> used = getWorkgroupAttributionBytes(gpuFuncOp);
+  std::optional<int64_t> used =
+      getWorkgroupAttributionBytes(gpuFuncOp, accSupport, module);
   if (!used)
     return {};
   SharedMemoryBudget slotBudget(getRoutineSlotCapBytes(routineDim), *used);
@@ -5073,19 +5199,22 @@ class ACCComputeRegionToGPUPattern
 public:
   ACCComputeRegionToGPUPattern(MLIRContext *context,
                                acc::OpenACCSupport &accSupport,
-                               const ACCCGToGPUOptions &options)
+                               const ACCCGToGPUOptions &options,
+                               const RoutineSlotInfo *routineSlotInfo)
       : OpRewritePattern<acc::ComputeRegionOp>(context), accSupport(accSupport),
-        options(options) {}
+        options(options), routineSlotInfo(routineSlotInfo) {}
 
   LogicalResult matchAndRewrite(acc::ComputeRegionOp op,
                                 PatternRewriter &rewriter) const override {
-    ACCCGToGPULowering kernelOpRewriter(op, rewriter, accSupport, options);
+    ACCCGToGPULowering kernelOpRewriter(op, rewriter, accSupport, options,
+                                        routineSlotInfo);
     return kernelOpRewriter.rewrite();
   }
 
 private:
   acc::OpenACCSupport &accSupport;
   const ACCCGToGPUOptions &options;
+  const RoutineSlotInfo *routineSlotInfo;
 };
 
 class ACCCGToGPU : public acc::impl::ACCCGToGPUBase<ACCCGToGPU> {
@@ -5133,7 +5262,13 @@ public:
                                           : getAnalysis<acc::OpenACCSupport>();
 
     RewritePatternSet patterns(context);
-    patterns.insert<ACCComputeRegionToGPUPattern>(context, accSupport, options);
+    // Computed by acc-routine-slot-analysis, if that ran on the module.
+    std::optional<std::reference_wrapper<RoutineSlotInfo>> routineSlotInfo =
+        getCachedParentAnalysis<RoutineSlotInfo>(
+            funcOp->getParentOfType<ModuleOp>());
+    patterns.insert<ACCComputeRegionToGPUPattern>(
+        context, accSupport, options,
+        routineSlotInfo ? &routineSlotInfo->get() : nullptr);
     patterns.insert<RemoveParWidth>(context);
     ConversionTarget target(getContext());
     target.markUnknownOpDynamicallyLegal([](Operation *) { return true; });
@@ -5142,6 +5277,15 @@ public:
                                       std::move(patterns)))) {
       signalPassFailure();
     }
+  }
+};
+
+class ACCRoutineSlotAnalysis
+    : public acc::impl::ACCRoutineSlotAnalysisBase<ACCRoutineSlotAnalysis> {
+public:
+  void runOnOperation() override {
+    getAnalysis<RoutineSlotInfo>();
+    markAllAnalysesPreserved();
   }
 };
 } // namespace

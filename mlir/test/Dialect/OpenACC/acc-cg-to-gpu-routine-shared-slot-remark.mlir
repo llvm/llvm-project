@@ -1,4 +1,4 @@
-// RUN: mlir-opt %s --pass-pipeline="builtin.module(gpu.module(gpu.func(acc-cg-to-gpu{device-type=nvidia})))" \
+// RUN: mlir-opt %s --pass-pipeline="builtin.module(acc-routine-slot-analysis,gpu.module(gpu.func(acc-cg-to-gpu{device-type=nvidia})))" \
 // RUN:   --remarks-filter="(open)?acc.*" 2>&1 | FileCheck %s
 
 // A routine private placed in a workgroup slot is reported as shared memory.

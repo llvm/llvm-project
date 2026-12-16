@@ -1,7 +1,8 @@
-// RUN: mlir-opt %s --pass-pipeline="builtin.module(func.func(acc-cg-to-gpu{max-workgroup-shared-memory=300}))" | FileCheck %s
-// RUN: mlir-opt %s --pass-pipeline="builtin.module(func.func(acc-cg-to-gpu{max-workgroup-shared-memory=2100}))" | FileCheck %s --check-prefix=WIDE
-// RUN: mlir-opt %s --pass-pipeline="builtin.module(gpu.module(gpu.func(acc-cg-to-gpu{device-type=nvidia})),func.func(acc-cg-to-gpu{max-workgroup-shared-memory=300}))" | FileCheck %s
-// RUN: mlir-opt %s --pass-pipeline="builtin.module(gpu.module(gpu.func(acc-cg-to-gpu{device-type=nvidia})),func.func(acc-cg-to-gpu{max-workgroup-shared-memory=2100}))" | FileCheck %s --check-prefix=WIDE
+// RUN: mlir-opt %s --pass-pipeline="builtin.module(acc-routine-slot-analysis,func.func(acc-cg-to-gpu{max-workgroup-shared-memory=300}))" | FileCheck %s
+// RUN: mlir-opt %s --pass-pipeline="builtin.module(acc-routine-slot-analysis,func.func(acc-cg-to-gpu{max-workgroup-shared-memory=2100}))" | FileCheck %s --check-prefix=WIDE
+// RUN: mlir-opt %s --pass-pipeline="builtin.module(acc-routine-slot-analysis,gpu.module(gpu.func(acc-cg-to-gpu{device-type=nvidia})),func.func(acc-cg-to-gpu{max-workgroup-shared-memory=300}))" | FileCheck %s
+// RUN: mlir-opt %s --pass-pipeline="builtin.module(acc-routine-slot-analysis,gpu.module(gpu.func(acc-cg-to-gpu{device-type=nvidia})),func.func(acc-cg-to-gpu{max-workgroup-shared-memory=2100}))" | FileCheck %s --check-prefix=WIDE
+// RUN: mlir-opt %s --pass-pipeline="builtin.module(gpu.module(gpu.func(acc-cg-to-gpu{device-type=nvidia})),func.func(acc-cg-to-gpu{max-workgroup-shared-memory=2100}))" | FileCheck %s --check-prefix=NOINFO
 
 // A gang routine may place up to 256 bytes of its privates in workgroup slots
 // of its own, and a vector routine 64 bytes for each of 32 ThreadY rows, so a
@@ -10,9 +11,12 @@
 // bytes, it fits next to the gang routine only. The slots of routines called
 // by a routine defined in this module are reserved as well.
 //
-// A routine whose device copy is in this module reserves what that copy uses,
-// whether the copy is lowered before its callers or not: nothing without slot
-// privates, and 16 bytes for each of 32 rows for one f64 of a vector routine.
+// A routine whose device copy is in this module reserves what that copy uses:
+// nothing without slot privates, and 16 bytes for each of 32 rows for one f64
+// of a vector routine. acc-routine-slot-analysis finds that out before the
+// functions are lowered, which may happen at the same time. Without it
+// (NOINFO), what a call reaches is not known, so a region with a call places
+// no private in shared memory.
 
 func.func private @gang_routine() attributes {acc.routine_info = #acc.routine_info<[@acc_routine_gang]>}
 acc.routine @acc_routine_gang func(@gang_routine) gang
@@ -194,6 +198,15 @@ func.func @gang_private_with_vector_routine_call(%arg0: memref<32xi32>) {
 // WIDE-NOT:       acc.gpu_shared_memory
 // WIDE:         return
 
+// NOINFO-LABEL: func.func @gang_private_without_call
+// NOINFO:         gpu.launch
+// NOINFO:           acc.gpu_shared_memory
+
+// NOINFO-LABEL: func.func @gang_private_with_worker_routine_call
+// NOINFO:         gpu.launch
+// NOINFO-NOT:       acc.gpu_shared_memory
+// NOINFO:         return
+
 func.func @gang_private_with_worker_routine_call(%arg0: memref<32xi32>) {
   %c32_pw = arith.constant 32 : index
   %c1_pw = arith.constant 1 : index
@@ -253,6 +266,11 @@ acc.routine @acc_routine_vector_f64 func(@vector_f64) vector
 // WIDE:         gpu.launch
 // WIDE:           acc.gpu_shared_memory
 
+// NOINFO-LABEL: func.func @gang_private_with_slotless_routine_call
+// NOINFO:         gpu.launch
+// NOINFO-NOT:       acc.gpu_shared_memory
+// NOINFO:         return
+
 func.func @gang_private_with_slotless_routine_call(%arg0: memref<32xi32>) {
   %c32_pw = arith.constant 32 : index
   %c1_pw = arith.constant 1 : index
@@ -306,6 +324,11 @@ func.func @gang_private_with_slotless_routine_call(%arg0: memref<32xi32>) {
 // WIDE-LABEL: func.func @gang_private_with_f64_routine_call
 // WIDE:         gpu.launch
 // WIDE:           acc.gpu_shared_memory
+
+// NOINFO-LABEL: func.func @gang_private_with_f64_routine_call
+// NOINFO:         gpu.launch
+// NOINFO-NOT:       acc.gpu_shared_memory
+// NOINFO:         return
 
 func.func @gang_private_with_f64_routine_call(%arg0: memref<32xi32>) {
   %c32_pw = arith.constant 32 : index
