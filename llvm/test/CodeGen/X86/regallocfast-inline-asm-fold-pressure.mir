@@ -11,7 +11,6 @@
 # register operands, and its six "r" inputs take all of them. The "=&rm"
 # output can't share a register with an input, so it's folded to a stack slot.
 name:            test_rm_output_pressure
-tracksRegLiveness: true
 registers:
   - { id: 0, class: gr64 }
   - { id: 1, class: gr64 }
@@ -56,7 +55,6 @@ body:             |
 # One value passed to two "rm" operands: spilling it means folding both
 # operands into its stack slot at once.
 name:            test_rm_same_value_twice_pressure
-tracksRegLiveness: true
 registers:
   - { id: 0, class: gr64 }
   - { id: 1, class: gr64 }
@@ -107,7 +105,6 @@ body:             |
 # Folding the "rm" input moves the operands after it, including the input
 # tied to the "=r" output, whose tie must survive.
 name:            test_rm_before_tied_pressure
-tracksRegLiveness: true
 registers:
   - { id: 0, class: gr64 }
   - { id: 1, class: gr64 }
@@ -165,7 +162,6 @@ body:             |
 # Two read-write "+rm" operands: folding one tied pair must keep the other
 # pair tied.
 name:            test_two_tied_rm_pressure
-tracksRegLiveness: true
 registers:
   - { id: 0, class: gr64 }
   - { id: 1, class: gr64 }
@@ -227,7 +223,6 @@ body:             |
 # Like test_rm_output_pressure, but the output isn't early-clobber, so it can
 # share a register with an input and nothing needs to be folded.
 name:            test_rm_output_shares_input_register
-tracksRegLiveness: true
 registers:
   - { id: 0, class: gr64 }
   - { id: 1, class: gr64 }
@@ -274,7 +269,6 @@ body:             |
 # to be folded even though the 32-bit inputs alone would fit, because each
 # 64-bit input takes a 32-bit register too.
 name:            test_rm_mixed_widths_pressure
-tracksRegLiveness: true
 registers:
   - { id: 0, class: gr32 }
   - { id: 1, class: gr32 }
@@ -348,7 +342,6 @@ body:             |
 # Seven values for six GPRs. Folding the "rm" operand of %6 wouldn't free a
 # register, since the "r" operand needs %6 in one anyway, so fold %8's.
 name:            test_rm_and_r_same_value_pressure
-tracksRegLiveness: true
 registers:
   - { id: 0, class: gr64 }
   - { id: 1, class: gr64 }
@@ -401,7 +394,6 @@ body:             |
 # from the slot the asm wrote, which has to be %7's own spill slot, so that
 # the indirect block's ordinary reload of %7 finds it.
 name:            test_callbr_rm_indirect_use
-tracksRegLiveness: true
 registers:
   - { id: 0, class: gr64 }
   - { id: 1, class: gr64_nosp }
@@ -479,7 +471,6 @@ body:             |
 # before the asm, where no register is left to store it from, so the copied
 # value (%8) is folded instead, and stored where it's defined.
 name:            fixed_register_inputs
-tracksRegLiveness: true
 fixedStack:
   - { id: 0, size: 8, alignment: 16, isImmutable: true }
 body:             |
@@ -527,7 +518,6 @@ body:             |
 # leave (rax and rcx), but the "rm" input comes first and would take rax, so
 # it's folded although GR64_NOREX2 has enough registers for all three.
 name:            narrow_class
-tracksRegLiveness: true
 body:             |
   bb.0:
     liveins: $rdi, $rsi, $rdx
@@ -556,7 +546,6 @@ body:             |
 # needs no store before the asm, which would follow the indirect target's
 # spill of the INLINEASM_BR's output and could be taken for one.
 name:            asm_br_target_live_in
-tracksRegLiveness: true
 body:             |
   ; CHECK-LABEL: name: asm_br_target_live_in
   ; CHECK: bb.0:
@@ -621,7 +610,6 @@ body:             |
 # operand before it gets to bb.2, and the asm then reads %0's stack slot. bb.2
 # must still spill %0 there, although the asm no longer refers to %0.
 name:            test_rm_def_block_after
-tracksRegLiveness: true
 body:             |
   ; CHECK-LABEL: name: test_rm_def_block_after
   ; CHECK: bb.0:
@@ -678,7 +666,6 @@ body:             |
 # The same, but the asm's input %7 copies %0. The fold uses %0 itself, which
 # erases the copy, so again bb.2 must spill %0 for the asm.
 name:            test_rm_copy_source_def_block_after
-tracksRegLiveness: true
 body:             |
   ; CHECK-LABEL: name: test_rm_copy_source_def_block_after
   ; CHECK: bb.0:
@@ -738,7 +725,6 @@ body:             |
 # %7, and folds %7. (There is no C source: instruction selection doesn't emit
 # undef inline asm operands.)
 name:            test_rm_copy_source_undef_use
-tracksRegLiveness: true
 fixedStack:
   - { id: 0, size: 8, alignment: 16, isImmutable: true }
 body:             |
