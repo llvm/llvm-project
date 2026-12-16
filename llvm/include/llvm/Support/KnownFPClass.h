@@ -510,7 +510,7 @@ public:
   /// addend)
   LLVM_ABI static KnownFPClass
   fmuladd_neg_square(const KnownFPClass &Squared, const KnownFPClass &Addend,
-                     DenormalMode = DenormalMode::getDynamic(),
+                     DenormalMode Mode = DenormalMode::getDynamic(),
                      bool MayBeNSZ = true);
 
   /// Propagate known class for sqrt
