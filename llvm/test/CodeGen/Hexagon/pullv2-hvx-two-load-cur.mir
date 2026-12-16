@@ -1,9 +1,9 @@
-# RUN: llc -enable-global-sched=true -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 \
-# RUN:   -disable-hvx-sched-superblock=false -enable-hvx-two-load-cur-bypass \
-# RUN:   -enable-lcgp-for-load-bypass-only=true %s -o - | FileCheck %s
-# RUN: llc -enable-global-sched=true -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 \
-# RUN:   -disable-hvx-sched-superblock=false -enable-hvx-two-load-cur-bypass \
-# RUN:   -enable-lcgp-for-load-bypass-only=false %s -o - | FileCheck %s
+# RUN: llc -hexagon-enable-global-sched=true -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 \
+# RUN:   -hexagon-enable-hvx-sched-superblock=true -hexagon-enable-hvx-two-load-cur-bypass \
+# RUN:   -hexagon-enable-lcgp-for-load-bypass-only=true %s -o - | FileCheck %s
+# RUN: llc -hexagon-enable-global-sched=true -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 \
+# RUN:   -hexagon-enable-hvx-sched-superblock=true -hexagon-enable-hvx-two-load-cur-bypass \
+# RUN:   -hexagon-enable-lcgp-for-load-bypass-only=false %s -o - | FileCheck %s
 #
 # Two-load .cur load-bypass case: the consumer has two RAW producers sharing the
 # destination packet -- a .cur-able HVX load (rewritten to .cur and forwarded
@@ -11,7 +11,7 @@
 # to the loop predecessor via lastChanceGlobalPullup so the consumer fits.
 #
 # lastChanceGlobalPullup always receives LoadBypassCand == Other (non-null) for
-# this path, so its early-return on -enable-lcgp-for-load-bypass-only never
+# this path, so its early-return on -hexagon-enable-lcgp-for-load-bypass-only never
 # fires and the flag value is irrelevant. Both RUN lines must produce the same
 # result.
 #

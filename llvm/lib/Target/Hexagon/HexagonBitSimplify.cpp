@@ -34,22 +34,20 @@
 
 using namespace llvm;
 
-static cl::opt<bool> PreserveTiedOps("hexbit-keep-tied", cl::Hidden,
-  cl::init(true), cl::desc("Preserve subregisters in tied operands"));
-static cl::opt<bool> GenExtract("hexbit-extract", cl::Hidden,
-  cl::init(true), cl::desc("Generate extract instructions"));
-static cl::opt<bool> GenBitSplit("hexbit-bitsplit", cl::Hidden,
-  cl::init(true), cl::desc("Generate bitsplit instructions"));
-
-static cl::opt<unsigned> MaxExtract("hexbit-max-extract", cl::Hidden,
-  cl::init(std::numeric_limits<unsigned>::max()));
+static cl::opt<bool>
+    PreserveTiedOps("hexagon-hexbit-keep-tied", cl::Hidden, cl::init(true),
+                    cl::desc("Preserve subregisters in tied operands"));
+// TODO: Remove the old spelling after 2027-06.
+static cl::alias PreserveTiedOpsOld("hexbit-keep-tied",
+                                    cl::aliasopt(PreserveTiedOps));
 static unsigned CountExtract = 0;
-static cl::opt<unsigned> MaxBitSplit("hexbit-max-bitsplit", cl::Hidden,
-  cl::init(std::numeric_limits<unsigned>::max()));
 static unsigned CountBitSplit = 0;
 
-static cl::opt<unsigned> RegisterSetLimit("hexbit-registerset-limit",
-  cl::Hidden, cl::init(1000));
+static cl::opt<unsigned> RegisterSetLimit("hexagon-hexbit-registerset-limit",
+                                          cl::Hidden, cl::init(1000));
+// TODO: Remove the old spelling after 2027-06.
+static cl::alias RegisterSetLimitOld("hexbit-registerset-limit",
+                                     cl::aliasopt(RegisterSetLimit));
 
 namespace {
 
@@ -1802,8 +1800,8 @@ namespace {
                       const HexagonInstrInfo &hii,
                       const HexagonRegisterInfo &hri, MachineRegisterInfo &mri,
                       MachineFunction &mf)
-        : Transformation(true), MDT(mdt), HII(hii), HRI(hri), MRI(mri), BT(bt) {
-    }
+        : Transformation(true), MDT(mdt), HII(hii), HRI(hri), MRI(mri), BT(bt),
+          CLOpts(mf.getSubtarget<HexagonSubtarget>().getCLOpts()) {}
 
     bool processBlock(MachineBasicBlock &B, const RegisterSet &AVs) override;
 
@@ -1847,6 +1845,7 @@ namespace {
     [[maybe_unused]] const HexagonRegisterInfo &HRI;
     MachineRegisterInfo &MRI;
     BitTracker &BT;
+    const HexagonOptions &CLOpts;
   };
 
 } // end anonymous namespace
@@ -2233,10 +2232,10 @@ bool BitSimplification::genExtractLow(MachineInstr *MI,
 bool BitSimplification::genBitSplit(MachineInstr *MI,
       BitTracker::RegisterRef RD, const BitTracker::RegisterCell &RC,
       const RegisterSet &AVs) {
-  if (!GenBitSplit)
+  if (!CLOpts.hexbit_bitsplit)
     return false;
-  if (MaxBitSplit.getNumOccurrences()) {
-    if (CountBitSplit >= MaxBitSplit)
+  if (CLOpts.hexbit_max_bitsplit) {
+    if (CountBitSplit >= *CLOpts.hexbit_max_bitsplit)
       return false;
   }
 
@@ -2321,7 +2320,7 @@ bool BitSimplification::genBitSplit(MachineInstr *MI,
       continue;
 
     // Generate bitsplit where S is defined.
-    if (MaxBitSplit.getNumOccurrences())
+    if (CLOpts.hexbit_max_bitsplit)
       CountBitSplit++;
     MachineInstr *DefS = MRI.getVRegDef(S);
     assert(DefS != nullptr);
@@ -2446,10 +2445,10 @@ bool BitSimplification::simplifyTstbit(MachineInstr *MI,
 bool BitSimplification::simplifyExtractLow(MachineInstr *MI,
       BitTracker::RegisterRef RD, const BitTracker::RegisterCell &RC,
       const RegisterSet &AVs) {
-  if (!GenExtract)
+  if (!CLOpts.hexbit_extract)
     return false;
-  if (MaxExtract.getNumOccurrences()) {
-    if (CountExtract >= MaxExtract)
+  if (CLOpts.hexbit_max_extract) {
+    if (CountExtract >= *CLOpts.hexbit_max_extract)
       return false;
     CountExtract++;
   }

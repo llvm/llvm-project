@@ -1,5 +1,5 @@
-# RUN: llc -enable-global-sched=true -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 \
-# RUN:   -disable-hvx-sched-superblock=false %s -o - \
+# RUN: llc -hexagon-enable-global-sched=true -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 \
+# RUN:   -hexagon-enable-hvx-sched-superblock=true %s -o - \
 # RUN:   | FileCheck %s --implicit-check-not=V6_vL32b_cur_pi
 #
 # A post-increment HVX load defines TWO registers -- the loaded

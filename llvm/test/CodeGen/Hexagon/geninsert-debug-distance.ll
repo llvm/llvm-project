@@ -1,7 +1,7 @@
-; RUN: llc -mtriple=hexagon -insert-dist-cutoff=20 -verify-machineinstrs \
+; RUN: llc -mtriple=hexagon -hexagon-insert-dist-cutoff=20 -verify-machineinstrs \
 ; RUN:   < %s | FileCheck %s
 ; RUN: opt -strip-debug < %s | \
-; RUN:   llc -mtriple=hexagon -insert-dist-cutoff=20 -verify-machineinstrs | \
+; RUN:   llc -mtriple=hexagon -hexagon-insert-dist-cutoff=20 -verify-machineinstrs | \
 ; RUN:   FileCheck %s
 
 define i32 @geninsert_ignores_debug_instrs_across_blocks(

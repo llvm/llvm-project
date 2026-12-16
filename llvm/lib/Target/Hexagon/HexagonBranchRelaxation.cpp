@@ -31,12 +31,6 @@
 
 using namespace llvm;
 
-// Since we have no exact knowledge of code layout, allow some safety buffer
-// for jump target. This is measured in bytes.
-static cl::opt<uint32_t>
-    BranchRelaxSafetyBuffer("branch-relax-safety-buffer", cl::init(200),
-                            cl::Hidden, cl::desc("safety buffer size"));
-
 namespace {
 
   struct HexagonBranchRelaxation : public MachineFunctionPass {
@@ -58,6 +52,9 @@ namespace {
 
   private:
     const HexagonInstrInfo *HII;
+    // Since we have no exact knowledge of code layout, allow some safety buffer
+    // for jump target. This is measured in bytes.
+    const HexagonOptions *CLOpts = nullptr;
 
     bool relaxBranches(MachineFunction &MF);
     void computeOffset(MachineFunction &MF,
@@ -84,6 +81,7 @@ bool HexagonBranchRelaxation::runOnMachineFunction(MachineFunction &MF) {
 
   auto &HST = MF.getSubtarget<HexagonSubtarget>();
   HII = HST.getInstrInfo();
+  CLOpts = &HST.getCLOpts();
 
   bool Changed = false;
   Changed = relaxBranches(MF);
@@ -160,8 +158,8 @@ bool HexagonBranchRelaxation::isJumpOutOfRange(MachineInstr &MI,
       TBB = FirstTerm->getOperand(HII->getCExtOpNum(*FirstTerm)).getMBB();
   }
   if (TBB && &MI == &*FirstTerm) {
-    Distance = std::abs((long long)InstOffset - BlockToInstOffset[TBB])
-                + BranchRelaxSafetyBuffer;
+    Distance = std::abs((long long)InstOffset - BlockToInstOffset[TBB]) +
+               CLOpts->branch_relax_safety_buffer;
     return !HII->isJumpWithinBranchRange(*FirstTerm, Distance);
   }
   if (FBB) {
@@ -173,8 +171,8 @@ bool HexagonBranchRelaxation::isJumpOutOfRange(MachineInstr &MI,
     if (&MI != &*SecondTerm)
       return false;
     // Analyze the second branch in the BB.
-    Distance = std::abs((long long)InstOffset - BlockToInstOffset[FBB])
-                + BranchRelaxSafetyBuffer;
+    Distance = std::abs((long long)InstOffset - BlockToInstOffset[FBB]) +
+               CLOpts->branch_relax_safety_buffer;
     return !HII->isJumpWithinBranchRange(*SecondTerm, Distance);
   }
   return false;

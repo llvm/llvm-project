@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "Hexagon.h"
+#include "HexagonTargetMachine.h"
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/FoldingSet.h"
@@ -17,6 +18,7 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/PostDominators.h"
+#include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Constant.h"
 #include "llvm/IR/Constants.h"
@@ -51,14 +53,6 @@
 #define DEBUG_TYPE "commgep"
 
 using namespace llvm;
-
-static cl::opt<bool> OptSpeculate("commgep-speculate", cl::init(true),
-                                  cl::Hidden);
-
-static cl::opt<bool> OptEnableInv("commgep-inv", cl::init(true), cl::Hidden);
-
-static cl::opt<bool> OptEnableConst("commgep-const", cl::init(true),
-                                    cl::Hidden);
 
 namespace {
 
@@ -96,6 +90,7 @@ namespace {
     HexagonCommonGEP() : FunctionPass(ID) {}
 
     bool runOnFunction(Function &F) override;
+    const HexagonOptions *CLOpts = nullptr;
     StringRef getPassName() const override { return "Hexagon Common GEP"; }
 
     void getAnalysisUsage(AnalysisUsage &AU) const override {
@@ -105,6 +100,7 @@ namespace {
       AU.addPreserved<PostDominatorTreeWrapperPass>();
       AU.addRequired<LoopInfoWrapperPass>();
       AU.addPreserved<LoopInfoWrapperPass>();
+      AU.addRequired<TargetPassConfig>();
       FunctionPass::getAnalysisUsage(AU);
     }
 
@@ -846,10 +842,10 @@ bool HexagonCommonGEP::isInMainPath(BasicBlock *B, Loop *L) {
   return false;
 }
 
-static BasicBlock *preheader(DominatorTree *DT, Loop *L) {
+static BasicBlock *preheader(DominatorTree *DT, Loop *L, bool Speculate) {
   if (BasicBlock *PH = L->getLoopPreheader())
     return PH;
-  if (!OptSpeculate)
+  if (!Speculate)
     return nullptr;
   DomTreeNode *DN = DT->getNode(L->getHeader());
   if (!DN)
@@ -887,7 +883,7 @@ BasicBlock *HexagonCommonGEP::adjustForInvariance(GepNode *Node,
     while (Lp) {
       if (!isInvariantIn(Node, Lp) || !isInMainPath(LocB, Lp))
         break;
-      BasicBlock *NewLoc = preheader(DT, Lp);
+      BasicBlock *NewLoc = preheader(DT, Lp, CLOpts->commgep_speculate);
       if (!NewLoc || !DT->dominates(TopB, NewLoc))
         break;
       Lp = Lp->getParentLoop();
@@ -1048,14 +1044,14 @@ void HexagonCommonGEP::computeNodePlacement(NodeToValueMap &Loc) {
 
   LLVM_DEBUG(dbgs() << "Initial node placement:\n" << LocationAsBlock(Loc));
 
-  if (OptEnableInv) {
+  if (CLOpts->commgep_inv) {
     for (GepNode *Root : Roots)
       adjustForInvariance(Root, NCM, Loc);
 
     LLVM_DEBUG(dbgs() << "Node placement after adjustment for invariance:\n"
                       << LocationAsBlock(Loc));
   }
-  if (OptEnableConst) {
+  if (CLOpts->commgep_const) {
     for (GepNode *Root : Roots)
       separateConstantChains(Root, NCM, Loc);
   }
@@ -1244,6 +1240,10 @@ void HexagonCommonGEP::removeDeadCode() {
 bool HexagonCommonGEP::runOnFunction(Function &F) {
   if (skipFunction(F))
     return false;
+
+  CLOpts = &getAnalysis<TargetPassConfig>()
+                .getTM<HexagonTargetMachine>()
+                .getCLOpts();
 
   // For now bail out on C++ exception handling.
   for (const BasicBlock &BB : F)

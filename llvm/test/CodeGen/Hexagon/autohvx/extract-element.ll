@@ -1,4 +1,4 @@
-; RUN: llc -enable-global-sched=true -mtriple=hexagon < %s | FileCheck %s
+; RUN: llc -hexagon-enable-global-sched=true -mtriple=hexagon < %s | FileCheck %s
 ; Check that extract-element is handled.
 
 ; CHECK-LABEL: ext_00:

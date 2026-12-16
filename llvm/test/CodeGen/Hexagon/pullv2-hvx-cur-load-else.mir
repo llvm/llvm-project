@@ -1,9 +1,9 @@
-# RUN: llc -enable-global-sched=true -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 \
-# RUN:   -disable-hvx-sched-superblock=false -enable-hvx-two-load-cur-bypass \
+# RUN: llc -hexagon-enable-global-sched=true -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 \
+# RUN:   -hexagon-enable-hvx-sched-superblock=true -hexagon-enable-hvx-two-load-cur-bypass \
 # RUN:   %s -o - | FileCheck %s
 #
 # Single-load .cur bypass reached through tryTwoLoadCurBypass: with
-# -enable-hvx-two-load-cur-bypass the two-load helper runs first for size-1
+# -hexagon-enable-hvx-two-load-cur-bypass the two-load helper runs first for size-1
 # clusters. Here the consumer has a single RAW producer that is a .cur-able HVX
 # load, so GenCur is set and PotentialGenCur stays false. The load packet has
 # room, so canReserveResources succeeds and the helper takes the else branch

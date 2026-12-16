@@ -1,4 +1,4 @@
-# RUN: llc -enable-global-sched=true -mtriple=hexagon -mcpu=hexagonv73 \
+# RUN: llc -hexagon-enable-global-sched=true -mtriple=hexagon -mcpu=hexagonv73 \
 # RUN:   -run-pass=global-schedV2 -verify-machineinstrs %s -o - | FileCheck %s
 #
 # The load of r1 in bb.2 is speculated into the loop header bb.1. Because the

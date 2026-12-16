@@ -3,7 +3,7 @@
 ; RUN: llc -march=hexagon -mcpu=hexagonv69 -mattr=+hvxv69,+hvx-length128b \
 ; RUN: < %s -o -| FileCheck %s --check-prefix=ENABLED
 ; RUN: llc -march=hexagon -mcpu=hexagonv69 -mattr=+hvxv69,+hvx-length128b \
-; RUN: -disable-qfp-opt < %s -o -| FileCheck %s --check-prefix=DISABLED
+; RUN: -hexagon-enable-qfp-opt=false < %s -o -| FileCheck %s --check-prefix=DISABLED
 
 define dso_local <32 x i32> @conv1_qf32(<32 x i32> noundef %input1, <32 x i32> noundef %input2) local_unnamed_addr {
 entry:
