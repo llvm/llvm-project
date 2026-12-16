@@ -29,6 +29,7 @@ add_clang_unittest(ASTTests
   FunctionFeatureMapTest.cpp
   LambdaDependencyTest.cpp
   NamedDeclPrinterTest.cpp
+  ODRHashTest.cpp
   ProfilingTest.cpp
   QualTypeNamesTest.cpp
   RandstructTest.cpp

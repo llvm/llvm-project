@@ -605,6 +605,13 @@ void ScalarBitSetTraits<ELFYAML::ELF_SHF>::bitset(IO &IO,
     BCase(SHF_GNU_RETAIN);
     break;
   }
+  if (Object->CurrentSection &&
+      Object->CurrentSection->Type == ELF::SHT_LLVM_ODRTAB) {
+    BCase(SHF_LLVM_ODR_CHECK);
+    BCase(SHF_LLVM_ODR_EMBED);
+    BCase(SHF_LLVM_ODR_MODE);
+    return;
+  }
   switch (Object->getMachine()) {
   case ELF::EM_AARCH64:
     BCase(SHF_AARCH64_PURECODE);
@@ -1199,7 +1206,10 @@ std::string MappingTraits<ELFYAML::Symbol>::validate(IO &IO,
 static void commonSectionMapping(IO &IO, ELFYAML::Section &Section) {
   IO.mapOptional("Name", Section.Name, StringRef());
   IO.mapRequired("Type", Section.Type);
+  auto *Object = static_cast<ELFYAML::Object *>(IO.getContext());
+  Object->CurrentSection = &Section;
   IO.mapOptional("Flags", Section.Flags);
+  Object->CurrentSection = nullptr;
   IO.mapOptional("Address", Section.Address);
   IO.mapOptional("Link", Section.Link);
   IO.mapOptional("AddressAlign", Section.AddressAlign, Hex64(0));

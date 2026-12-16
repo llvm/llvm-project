@@ -221,6 +221,10 @@ namespace {
       }
     }
     void VisitDecl(const Decl *D) override {
+      // TypeLayout excludes static data members while walking a record's
+      // sub-declarations. Apply the same rule to expression references.
+      if (Hash.shouldIgnoreDeclReference(D))
+        return;
       ID.AddBoolean(D);
       if (D) {
         Hash.AddDecl(D);
