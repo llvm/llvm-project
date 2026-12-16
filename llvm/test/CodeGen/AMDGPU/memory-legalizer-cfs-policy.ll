@@ -905,7 +905,7 @@ define amdgpu_kernel void @global_volatile_load_cfs_64B(ptr addrspace(1) %in, pt
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
 ; GFX13-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
-; GFX13-NEXT:    global_load_b32 v1, v0, s[0:1] scope:SCOPE_SYS
+; GFX13-NEXT:    global_load_b32 v1, v0, s[0:1] scope:SCOPE_SYS cfs:CFS_64B
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
 ; GFX13-NEXT:    global_store_b32 v0, v1, s[2:3]
 ; GFX13-NEXT:    s_endpgm
@@ -921,7 +921,7 @@ define amdgpu_kernel void @global_volatile_store_cfs_64B(ptr addrspace(1) %out, 
 ; GFX13-NEXT:    s_load_b96 s[0:2], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s2
-; GFX13-NEXT:    global_store_b32 v0, v1, s[0:1] scope:SCOPE_SYS
+; GFX13-NEXT:    global_store_b32 v0, v1, s[0:1] scope:SCOPE_SYS cfs:CFS_64B
 ; GFX13-NEXT:    s_wait_storecnt 0x0
 ; GFX13-NEXT:    s_endpgm
 entry:
@@ -948,7 +948,7 @@ define amdgpu_kernel void @global_atomicrmw_acquire_cfs_64B(ptr addrspace(1) %ou
 ; GFX13-NEXT:    s_mul_i32 s6, s4, s6
 ; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v2, s6
-; GFX13-NEXT:    global_atomic_add_u32 v1, v1, v2, s[2:3] th:TH_ATOMIC_RETURN scope:SCOPE_DEV
+; GFX13-NEXT:    global_atomic_add_u32 v1, v1, v2, s[2:3] th:TH_ATOMIC_RETURN scope:SCOPE_DEV cfs:CFS_64B
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
 ; GFX13-NEXT:    global_inv scope:SCOPE_DEV
 ; GFX13-NEXT:    s_wait_loadcnt 0x0

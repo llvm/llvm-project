@@ -2318,6 +2318,9 @@ bool SIMemoryLegalizer::expandLoad(const SIMemOpInfo &MOI,
     return Changed;
   }
 
+  // enableVolatileAndOrNonTemporal can move MI to an inserted wait.
+  Changed |= CC->setCFS(MI, MOI.getCFS());
+
   // Atomic instructions already bypass caches to the scope specified by the
   // SyncScope operand. Only non-atomic volatile and nontemporal/last-use
   // instructions need additional treatment.
@@ -2326,7 +2329,6 @@ bool SIMemoryLegalizer::expandLoad(const SIMemOpInfo &MOI,
       MOI.isNonTemporal(), MOI.isLastUse());
 
   Changed |= CC->finalizeLoad(MI);
-  Changed |= CC->setCFS(MI, MOI.getCFS());
 
   return Changed;
 }
@@ -2387,7 +2389,7 @@ bool SIMemoryLegalizer::expandStore(const SIMemOpInfo &MOI,
   // instruction field, do not confuse it with atomic scope.
   Changed |= CC->finalizeStore(StoreMI, /*Atomic=*/false);
 
-  Changed |= CC->setCFS(MI, MOI.getCFS());
+  Changed |= CC->setCFS(StoreMI.getIterator(), MOI.getCFS());
   return Changed;
 }
 
@@ -2502,7 +2504,7 @@ bool SIMemoryLegalizer::expandAtomicCmpxchgOrRmw(const SIMemOpInfo &MOI,
     }
 
     Changed |= CC->finalizeStore(RMWMI, /*Atomic=*/true);
-    Changed |= CC->setCFS(MI, MOI.getCFS());
+    Changed |= CC->setCFS(RMWMI.getIterator(), MOI.getCFS());
     return Changed;
   }
 
@@ -2521,13 +2523,14 @@ bool SIMemoryLegalizer::expandLDSDMA(const SIMemOpInfo &MOI,
   SIMemOp OpKind =
       SIInstrInfo::mayWriteLDSThroughDMA(*MI) ? SIMemOp::LOAD : SIMemOp::STORE;
 
+  // enableVolatileAndOrNonTemporal can move MI to an inserted wait.
+  bool Changed = CC->setCFS(MI, MOI.getCFS());
   // Handle volatile and/or nontemporal markers on direct-to-LDS loads and
   // stores. The operation is treated as a volatile/nontemporal store
   // to its second argument.
-  bool Changed = CC->enableVolatileAndOrNonTemporal(
+  Changed |= CC->enableVolatileAndOrNonTemporal(
       MI, MOI.getInstrAddrSpace(), OpKind, MOI.isVolatile(),
       MOI.isNonTemporal(), MOI.isLastUse());
-  Changed |= CC->setCFS(MI, MOI.getCFS());
   return Changed;
 }
 
