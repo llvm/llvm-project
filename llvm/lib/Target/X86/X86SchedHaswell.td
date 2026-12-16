@@ -463,8 +463,6 @@ defm : HWWriteResPair<WritePackY,  [HWPort5], 1, [1], 1, 7>;
 defm : HWWriteResPair<WritePackZ,  [HWPort5], 1, [1], 1, 7>; // Unsupported = 1
 defm : HWWriteResPair<WritePBLENDDX,   [HWPort015], 1, [1], 1, 6>;
 defm : HWWriteResPair<WritePBLENDDY,   [HWPort015], 1, [1], 1, 7>;
-defm : HWWriteResPair<WritePBLENDWX,   [HWPort5], 1, [1], 1, 6>;
-defm : HWWriteResPair<WritePBLENDWY,   [HWPort5], 1, [1], 1, 7>;
 defm : HWWriteResPair<WriteShuffle256, [HWPort5], 3, [1], 1, 7>;
 defm : HWWriteResPair<WriteVPMOV256, [HWPort5], 3, [1], 1, 7>;
 defm : HWWriteResPair<WriteVarShuffle256, [HWPort5], 3, [1], 1, 7>;

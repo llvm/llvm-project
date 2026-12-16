@@ -2220,6 +2220,15 @@ public:
     Put("\n");
     EndOpenACC();
   }
+  void Unparse(const OpenACCPrefetchConstruct &x) {
+    BeginOpenACC();
+    Word("!$ACC ");
+    Word("PREFETCH(");
+    Walk(std::get<AccObjectList>(x.t));
+    Put(")");
+    Put("\n");
+    EndOpenACC();
+  }
   void Unparse(const AccWaitArgument &x) {
     Walk("DEVNUM:", std::get<std::optional<ScalarIntExpr>>(x.t), ":");
     Walk(std::get<std::list<ScalarIntExpr>>(x.t), ",");

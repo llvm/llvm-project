@@ -4421,8 +4421,25 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerLoad(GAnyLoad &LoadMI) {
     // Assume we're being asked to decompose an unaligned load.
     // TODO: If this requires multiple splits, handle them all at once.
     auto &Ctx = MF.getFunction().getContext();
-    if (TLI.allowsMemoryAccess(Ctx, MIRBuilder.getDataLayout(), MemTy, MMO))
+    if (TLI.allowsMemoryAccess(Ctx, MIRBuilder.getDataLayout(), MemTy, MMO)) {
+      // If the load is unsupported (too larger) split it into a separate load +
+      // extend and let the load legalize.
+      if (!DstTy.isVector() && MemSizeInBits < DstTy.getSizeInBits()) {
+        auto NewLoad = MIRBuilder.buildLoad(MemTy, PtrReg, MMO);
+        if (LoadMI.getOpcode() == TargetOpcode::G_LOAD)
+          MIRBuilder.buildAnyExt(DstReg, NewLoad);
+        else if (LoadMI.getOpcode() == TargetOpcode::G_ZEXTLOAD)
+          MIRBuilder.buildZExt(DstReg, NewLoad);
+        else if (LoadMI.getOpcode() == TargetOpcode::G_SEXTLOAD)
+          MIRBuilder.buildSExt(DstReg, NewLoad);
+        else
+          llvm_unreachable("Unexpected load op");
+        LoadMI.eraseFromParent();
+        return Legalized;
+      }
+
       return UnableToLegalize;
+    }
 
     SmallSplitSize = LargeSplitSize = MemSizeInBits / 2;
   }
@@ -4992,6 +5009,8 @@ LegalizerHelper::lower(MachineInstr &MI, unsigned TypeIdx, LLT LowerHintTy) {
     return lowerFPOWI(MI);
   case G_FMODF:
     return lowerFMODF(MI);
+  case G_FSINCOS:
+    return lowerFSINCOS(MI);
   case G_SMIN:
   case G_SMAX:
   case G_UMIN:
@@ -5891,6 +5910,7 @@ LegalizerHelper::fewerElementsVector(MachineInstr &MI, unsigned TypeIdx,
   case G_LLROUND:
   case G_INTRINSIC_TRUNC:
   case G_FMODF:
+  case G_FSINCOS:
   case G_FCOS:
   case G_FSIN:
   case G_FTAN:
@@ -9390,6 +9410,18 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerFMODF(MachineInstr &MI) {
 
   MIRBuilder.buildFCopysign(DstFrac, FracToUse, Src, Flags);
   MIRBuilder.buildCopy(DstInt, IntPart.getReg(0));
+
+  MI.eraseFromParent();
+  return Legalized;
+}
+
+LegalizerHelper::LegalizeResult
+LegalizerHelper::lowerFSINCOS(MachineInstr &MI) {
+  auto [DstSin, DstCos, Src] = MI.getFirst3Regs();
+  auto Flags = MI.getFlags();
+
+  MIRBuilder.buildInstr(TargetOpcode::G_FSIN, {DstSin}, {Src}, Flags);
+  MIRBuilder.buildInstr(TargetOpcode::G_FCOS, {DstCos}, {Src}, Flags);
 
   MI.eraseFromParent();
   return Legalized;

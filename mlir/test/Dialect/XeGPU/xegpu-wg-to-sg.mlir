@@ -1755,6 +1755,19 @@ gpu.module @test_distribution_fastmath {
         }> : f32
     gpu.return
   }
+
+  // Both layouts have effective sg_layout [4, 1] and sg_data [8, 64], but rows
+  // are owned by `sg_id / 2` in the input and by `sg_id % 4` in the target.
+  // CHECK-LABEL: convert_layout_slices_on_different_dims
+  // CHECK: xegpu.store_matrix
+  // CHECK: gpu.barrier
+  // CHECK: xegpu.load_matrix
+  gpu.func @convert_layout_slices_on_different_dims(%arg0: vector<32x64xf32>) {
+    %0 = xegpu.convert_layout %arg0 <{
+      input_layout = #xegpu.slice<#xegpu.layout<sg_layout = [4, 2, 1], sg_data = [8, 1, 64]>, dims = [1]>,
+      target_layout = #xegpu.slice<#xegpu.layout<sg_layout = [2, 4, 1], sg_data = [1, 8, 64]>, dims = [0]>}> : vector<32x64xf32>
+    gpu.return
+  }
 }
 
 // -----

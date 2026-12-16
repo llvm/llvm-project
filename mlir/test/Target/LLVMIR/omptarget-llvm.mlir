@@ -23,11 +23,11 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK:         %[[VAL_3:.*]] = alloca i32, i64 1, align 4
 // CHECK:         br label %[[VAL_4:.*]]
 // CHECK:       entry:                                            ; preds = %[[VAL_5:.*]]
-// CHECK:         %[[VAL_6:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_0]], i32 0, i32 0
+// CHECK:         %[[VAL_6:.*]] = getelementptr inbounds i8, ptr %[[VAL_0]], i64 0
 // CHECK:         store ptr %[[VAL_3]], ptr %[[VAL_6]], align 8
-// CHECK:         %[[VAL_7:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_1]], i32 0, i32 0
+// CHECK:         %[[VAL_7:.*]] = getelementptr inbounds i8, ptr %[[VAL_1]], i64 0
 // CHECK:         store ptr %[[VAL_3]], ptr %[[VAL_7]], align 8
-// CHECK:         %[[VAL_8:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_2]], i64 0, i64 0
+// CHECK:         %[[VAL_8:.*]] = getelementptr inbounds i8, ptr %[[VAL_2]], i64 0
 // CHECK:         store ptr null, ptr %[[VAL_8]], align 8
 // CHECK:         call void @__tgt_target_data_begin_mapper(ptr @2, i64 -1, i32 1, ptr %[[VAL_0]], ptr %[[VAL_1]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr @.offload_mapnames, ptr null)
 // CHECK:         store i32 99, ptr %[[VAL_3]], align 4
@@ -67,11 +67,11 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK:         br label %[[VAL_3:.*]]
 // CHECK:       entry:                                            ; preds = %[[VAL_4:.*]]
 // CHECK:         %[[ARR_OFFSET:.*]] = getelementptr inbounds i8, ptr %[[ARR_DATA:.*]], i64 0
-// CHECK:         %[[VAL_5:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_0]], i32 0, i32 0
+// CHECK:         %[[VAL_5:.*]] = getelementptr inbounds i8, ptr %[[VAL_0]], i64 0
 // CHECK:         store ptr %[[ARR_DATA]], ptr %[[VAL_5]], align 8
-// CHECK:         %[[VAL_6:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_1]], i32 0, i32 0
+// CHECK:         %[[VAL_6:.*]] = getelementptr inbounds i8, ptr %[[VAL_1]], i64 0
 // CHECK:         store ptr %[[ARR_OFFSET]], ptr %[[VAL_6]], align 8
-// CHECK:         %[[VAL_7:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_2]], i64 0, i64 0
+// CHECK:         %[[VAL_7:.*]] = getelementptr inbounds i8, ptr %[[VAL_2]], i64 0
 // CHECK:         store ptr null, ptr %[[VAL_7]], align 8
 // CHECK:         call void @__tgt_target_data_begin_mapper(ptr @2, i64 -1, i32 1, ptr %[[VAL_0]], ptr %[[VAL_1]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr @.offload_mapnames, ptr null)
 // CHECK:         %[[VAL_10:.*]] = getelementptr i8, ptr %[[ARR_DATA]], i64 0
@@ -155,17 +155,17 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK:       omp_if.then:                                      ; preds = %[[VAL_11]]
 // CHECK:         %[[ARR_OFFSET1:.*]] = getelementptr inbounds i8, ptr %[[VAL_16:.*]], i64 0
 // CHECK:         %[[ARR_OFFSET2:.*]] = getelementptr inbounds i8, ptr %[[VAL_20:.*]], i64 0
-// CHECK:         %[[VAL_15:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_3]], i32 0, i32 0
+// CHECK:         %[[VAL_15:.*]] = getelementptr inbounds i8, ptr %[[VAL_3]], i64 0
 // CHECK:         store ptr %[[VAL_16]], ptr %[[VAL_15]], align 8
-// CHECK:         %[[VAL_17:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_4]], i32 0, i32 0
+// CHECK:         %[[VAL_17:.*]] = getelementptr inbounds i8, ptr %[[VAL_4]], i64 0
 // CHECK:         store ptr %[[ARR_OFFSET1]], ptr %[[VAL_17]], align 8
-// CHECK:         %[[VAL_18:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_5]], i64 0, i64 0
+// CHECK:         %[[VAL_18:.*]] = getelementptr inbounds i8, ptr %[[VAL_5]], i64 0
 // CHECK:         store ptr null, ptr %[[VAL_18]], align 8
-// CHECK:         %[[VAL_19:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_3]], i32 0, i32 1
+// CHECK:         %[[VAL_19:.*]] = getelementptr inbounds i8, ptr %[[VAL_3]], i64 8
 // CHECK:         store ptr %[[VAL_20]], ptr %[[VAL_19]], align 8
-// CHECK:         %[[VAL_21:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_4]], i32 0, i32 1
+// CHECK:         %[[VAL_21:.*]] = getelementptr inbounds i8, ptr %[[VAL_4]], i64 8
 // CHECK:         store ptr %[[ARR_OFFSET2]], ptr %[[VAL_21]], align 8
-// CHECK:         %[[VAL_22:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_5]], i64 0, i64 1
+// CHECK:         %[[VAL_22:.*]] = getelementptr inbounds i8, ptr %[[VAL_5]], i64 8
 // CHECK:         store ptr null, ptr %[[VAL_22]], align 8
 // CHECK:         call void @__tgt_target_data_begin_mapper(ptr @3, i64 %[[DEV_I64_BEGIN]], i32 2, ptr %[[VAL_3]], ptr %[[VAL_4]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr @.offload_mapnames, ptr null)
 // CHECK:         br label %[[VAL_25:.*]]
@@ -180,17 +180,17 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK:       omp_if.then2:                                     ; preds = %[[VAL_25]]
 // CHECK:         %[[ARR_OFFSET3:.*]] = getelementptr inbounds i8, ptr %[[VAL_16]], i64 0
 // CHECK:         %[[ARR_OFFSET4:.*]] = getelementptr inbounds i8, ptr %[[VAL_20]], i64 0
-// CHECK:         %[[VAL_31:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_0]], i32 0, i32 0
+// CHECK:         %[[VAL_31:.*]] = getelementptr inbounds i8, ptr %[[VAL_0]], i64 0
 // CHECK:         store ptr %[[VAL_16]], ptr %[[VAL_31]], align 8
-// CHECK:         %[[VAL_32:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_1]], i32 0, i32 0
+// CHECK:         %[[VAL_32:.*]] = getelementptr inbounds i8, ptr %[[VAL_1]], i64 0
 // CHECK:         store ptr %[[ARR_OFFSET3]], ptr %[[VAL_32]], align 8
-// CHECK:         %[[VAL_33:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_2]], i64 0, i64 0
+// CHECK:         %[[VAL_33:.*]] = getelementptr inbounds i8, ptr %[[VAL_2]], i64 0
 // CHECK:         store ptr null, ptr %[[VAL_33]], align 8
-// CHECK:         %[[VAL_34:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_0]], i32 0, i32 1
+// CHECK:         %[[VAL_34:.*]] = getelementptr inbounds i8, ptr %[[VAL_0]], i64 8
 // CHECK:         store ptr %[[VAL_20]], ptr %[[VAL_34]], align 8
-// CHECK:         %[[VAL_35:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_1]], i32 0, i32 1
+// CHECK:         %[[VAL_35:.*]] = getelementptr inbounds i8, ptr %[[VAL_1]], i64 8
 // CHECK:         store ptr %[[ARR_OFFSET4]], ptr %[[VAL_35]], align 8
-// CHECK:         %[[VAL_36:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_2]], i64 0, i64 1
+// CHECK:         %[[VAL_36:.*]] = getelementptr inbounds i8, ptr %[[VAL_2]], i64 8
 // CHECK:         store ptr null, ptr %[[VAL_36]], align 8
 // CHECK:         call void @__tgt_target_data_end_mapper(ptr @7, i64 %[[DEV_I64_END]], i32 2, ptr %[[VAL_0]], ptr %[[VAL_1]], ptr @.offload_sizes.1, ptr @.offload_maptypes.2, ptr @.offload_mapnames.3, ptr null)
 // CHECK:         br label %[[VAL_39:.*]]
@@ -227,11 +227,11 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK:         %[[VAL_4:.*]] = alloca ptr, i64 1, align 8
 // CHECK:         br label %[[VAL_5:.*]]
 // CHECK:       entry:                                            ; preds = %[[VAL_6:.*]]
-// CHECK:         %[[VAL_7:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_0]], i32 0, i32 0
+// CHECK:         %[[VAL_7:.*]] = getelementptr inbounds i8, ptr %[[VAL_0]], i64 0
 // CHECK:         store ptr %[[VAL_4]], ptr %[[VAL_7]], align 8
-// CHECK:         %[[VAL_8:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_1]], i32 0, i32 0
+// CHECK:         %[[VAL_8:.*]] = getelementptr inbounds i8, ptr %[[VAL_1]], i64 0
 // CHECK:         store ptr %[[VAL_4]], ptr %[[VAL_8]], align 8
-// CHECK:         %[[VAL_9:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_2]], i64 0, i64 0
+// CHECK:         %[[VAL_9:.*]] = getelementptr inbounds i8, ptr %[[VAL_2]], i64 0
 // CHECK:         store ptr null, ptr %[[VAL_9]], align 8
 // CHECK:         call void @__tgt_target_data_begin_mapper(ptr @{{.*}}, i64 -1, i32 1, ptr %[[VAL_0]], ptr %[[VAL_1]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr @.offload_mapnames, ptr null)
 // CHECK:         %[[VAL_12:.*]] = load ptr, ptr %[[VAL_7]], align 8
@@ -268,11 +268,11 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK:         %[[VAL_3:.*]] = alloca ptr, i64 1, align 8
 // CHECK:         br label %[[VAL_4:.*]]
 // CHECK:       entry:                                            ; preds = %[[VAL_5:.*]]
-// CHECK:         %[[VAL_6:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_0]], i32 0, i32 0
+// CHECK:         %[[VAL_6:.*]] = getelementptr inbounds i8, ptr %[[VAL_0]], i64 0
 // CHECK:         store ptr %[[VAL_3]], ptr %[[VAL_6]], align 8
-// CHECK:         %[[VAL_7:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_1]], i32 0, i32 0
+// CHECK:         %[[VAL_7:.*]] = getelementptr inbounds i8, ptr %[[VAL_1]], i64 0
 // CHECK:         store ptr %[[VAL_3]], ptr %[[VAL_7]], align 8
-// CHECK:         %[[VAL_8:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_2]], i64 0, i64 0
+// CHECK:         %[[VAL_8:.*]] = getelementptr inbounds i8, ptr %[[VAL_2]], i64 0
 // CHECK:         store ptr null, ptr %[[VAL_8]], align 8
 // CHECK:         call void @__tgt_target_data_begin_mapper(ptr @{{.*}}, i64 -1, i32 1, ptr %[[VAL_0]], ptr %[[VAL_1]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr @.offload_mapnames, ptr null)
 // CHECK:         %[[VAL_11:.*]] = load ptr, ptr %[[VAL_6]], align 8
@@ -307,11 +307,11 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK:         %[[VAL_3:.*]] = alloca i32, i64 1, align 4
 // CHECK:         br label %[[VAL_4:.*]]
 // CHECK:       entry:                                            ; preds = %[[VAL_5:.*]]
-// CHECK:         %[[VAL_6:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_0]], i32 0, i32 0
+// CHECK:         %[[VAL_6:.*]] = getelementptr inbounds i8, ptr %[[VAL_0]], i64 0
 // CHECK:         store ptr %[[VAL_3]], ptr %[[VAL_6]], align 8
-// CHECK:         %[[VAL_7:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_1]], i32 0, i32 0
+// CHECK:         %[[VAL_7:.*]] = getelementptr inbounds i8, ptr %[[VAL_1]], i64 0
 // CHECK:         store ptr %[[VAL_3]], ptr %[[VAL_7]], align 8
-// CHECK:         %[[VAL_8:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_2]], i64 0, i64 0
+// CHECK:         %[[VAL_8:.*]] = getelementptr inbounds i8, ptr %[[VAL_2]], i64 0
 // CHECK:         store ptr null, ptr %[[VAL_8]], align 8
 // CHECK:         call void @__tgt_target_data_begin_mapper(ptr @{{.*}}, i64 -1, i32 1, ptr %[[VAL_0]], ptr %[[VAL_1]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr @.offload_mapnames, ptr null)
 // CHECK:         %[[VAL_11:.*]] = load ptr, ptr %[[VAL_6]], align 8
@@ -352,17 +352,17 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK:         %[[VAL_4:.*]] = alloca ptr, i64 1, align 8
 // CHECK:         br label %[[VAL_5:.*]]
 // CHECK:       entry:                                            ; preds = %[[VAL_6:.*]]
-// CHECK:         %[[VAL_7:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_0]], i32 0, i32 0
+// CHECK:         %[[VAL_7:.*]] = getelementptr inbounds i8, ptr %[[VAL_0]], i64 0
 // CHECK:         store ptr %[[VAL_4]], ptr %[[VAL_7]], align 8
-// CHECK:         %[[VAL_8:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_1]], i32 0, i32 0
+// CHECK:         %[[VAL_8:.*]] = getelementptr inbounds i8, ptr %[[VAL_1]], i64 0
 // CHECK:         store ptr %[[VAL_4]], ptr %[[VAL_8]], align 8
-// CHECK:         %[[VAL_9:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_2]], i64 0, i64 0
+// CHECK:         %[[VAL_9:.*]] = getelementptr inbounds i8, ptr %[[VAL_2]], i64 0
 // CHECK:         store ptr null, ptr %[[VAL_9]], align 8
-// CHECK:         %[[VAL_10:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_0]], i32 0, i32 1
+// CHECK:         %[[VAL_10:.*]] = getelementptr inbounds i8, ptr %[[VAL_0]], i64 8
 // CHECK:         store ptr %[[VAL_3]], ptr %[[VAL_10]], align 8
-// CHECK:         %[[VAL_11:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_1]], i32 0, i32 1
+// CHECK:         %[[VAL_11:.*]] = getelementptr inbounds i8, ptr %[[VAL_1]], i64 8
 // CHECK:         store ptr %[[VAL_3]], ptr %[[VAL_11]], align 8
-// CHECK:         %[[VAL_12:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_2]], i64 0, i64 1
+// CHECK:         %[[VAL_12:.*]] = getelementptr inbounds i8, ptr %[[VAL_2]], i64 8
 // CHECK:         store ptr null, ptr %[[VAL_12]], align 8
 // CHECK:         call void @__tgt_target_data_begin_mapper(ptr @3, i64 -1, i32 2, ptr %[[VAL_0]], ptr %[[VAL_1]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr @.offload_mapnames, ptr null)
 // CHECK:         %[[VAL_15:.*]] = load ptr, ptr %[[VAL_10]], align 8
@@ -409,17 +409,17 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK:         %[[VAL_5:.*]] = alloca ptr, i64 1, align 8
 // CHECK:         br label %[[VAL_6:.*]]
 // CHECK:       entry:                                            ; preds = %[[VAL_7:.*]]
-// CHECK:         %[[VAL_8:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_0]], i32 0, i32 0
+// CHECK:         %[[VAL_8:.*]] = getelementptr inbounds i8, ptr %[[VAL_0]], i64 0
 // CHECK:         store ptr %[[VAL_4]], ptr %[[VAL_8]], align 8
-// CHECK:         %[[VAL_9:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_1]], i32 0, i32 0
+// CHECK:         %[[VAL_9:.*]] = getelementptr inbounds i8, ptr %[[VAL_1]], i64 0
 // CHECK:         store ptr %[[VAL_4]], ptr %[[VAL_9]], align 8
-// CHECK:         %[[VAL_10:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_2]], i64 0, i64 0
+// CHECK:         %[[VAL_10:.*]] = getelementptr inbounds i8, ptr %[[VAL_2]], i64 0
 // CHECK:         store ptr null, ptr %[[VAL_10]], align 8
-// CHECK:         %[[VAL_11:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_0]], i32 0, i32 1
+// CHECK:         %[[VAL_11:.*]] = getelementptr inbounds i8, ptr %[[VAL_0]], i64 8
 // CHECK:         store ptr %[[VAL_5]], ptr %[[VAL_11]], align 8
-// CHECK:         %[[VAL_12:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_1]], i32 0, i32 1
+// CHECK:         %[[VAL_12:.*]] = getelementptr inbounds i8, ptr %[[VAL_1]], i64 8
 // CHECK:         store ptr %[[VAL_5]], ptr %[[VAL_12]], align 8
-// CHECK:         %[[VAL_13:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_2]], i64 0, i64 1
+// CHECK:         %[[VAL_13:.*]] = getelementptr inbounds i8, ptr %[[VAL_2]], i64 8
 // CHECK:         store ptr null, ptr %[[VAL_13]], align 8
 // CHECK:         call void @__tgt_target_data_begin_mapper(ptr @{{.*}}, i64 -1, i32 2, ptr %[[VAL_0]], ptr %[[VAL_1]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr @.offload_mapnames, ptr null)
 // CHECK:         %[[VAL_16:.*]] = load ptr, ptr %[[VAL_8]], align 8
@@ -462,11 +462,11 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK:         store i32 99, ptr %[[INT_ALLOCA]], align 4
 // CHECK:         call void @__tgt_target_data_end_mapper
 
-// CHECK:         %[[BASEPTRS_VAL:.*]] = getelementptr inbounds [1 x ptr], ptr %[[OFFLOAD_BASEPTRS]], i32 0, i32 0
+// CHECK:         %[[BASEPTRS_VAL:.*]] = getelementptr inbounds i8, ptr %[[OFFLOAD_BASEPTRS]], i64 0
 // CHECK:         store ptr %[[INT_ALLOCA]], ptr %[[BASEPTRS_VAL]], align 8
-// CHECK:         %[[PTRS_VAL:.*]] = getelementptr inbounds [1 x ptr], ptr %[[OFFLOAD_PTRS]], i32 0, i32 0
+// CHECK:         %[[PTRS_VAL:.*]] = getelementptr inbounds i8, ptr %[[OFFLOAD_PTRS]], i64 0
 // CHECK:         store ptr %[[INT_ALLOCA]], ptr %[[PTRS_VAL]], align 8
-// CHECK:         %[[MAPPERS_VAL:.*]] = getelementptr inbounds [1 x ptr], ptr %[[OFFLOAD_MAPPERS]], i64 0, i64 0
+// CHECK:         %[[MAPPERS_VAL:.*]] = getelementptr inbounds i8, ptr %[[OFFLOAD_MAPPERS]], i64 0
 // CHECK:         store ptr null, ptr %[[MAPPERS_VAL]], align 8
 // CHECK:         call void @__tgt_target_data_update_mapper(ptr @4, i64 -1, i32 1, ptr %[[OFFLOAD_BASEPTRS]], ptr %[[OFFLOAD_PTRS]], ptr @{{.*}}, ptr @{{.*}}, ptr @{{.*}}, ptr null)
 
@@ -507,11 +507,11 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK:         %[[VAL_3:.*]] = alloca %[[VAL_4:.*]], i64 1, align 8
 // CHECK:         br label %[[VAL_5:.*]]
 // CHECK:       entry:                                            ; preds = %[[VAL_6:.*]]
-// CHECK:         %[[VAL_7:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_0]], i32 0, i32 0
+// CHECK:         %[[VAL_7:.*]] = getelementptr inbounds i8, ptr %[[VAL_0]], i64 0
 // CHECK:         store ptr %[[VAL_3]], ptr %[[VAL_7]], align 8
-// CHECK:         %[[VAL_8:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_1]], i32 0, i32 0
+// CHECK:         %[[VAL_8:.*]] = getelementptr inbounds i8, ptr %[[VAL_1]], i64 0
 // CHECK:         store ptr %[[VAL_3]], ptr %[[VAL_8]], align 8
-// CHECK:         %[[VAL_9:.*]] = getelementptr inbounds [1 x ptr], ptr %[[VAL_2]], i64 0, i64 0
+// CHECK:         %[[VAL_9:.*]] = getelementptr inbounds i8, ptr %[[VAL_2]], i64 0
 // CHECK:         store ptr @.omp_mapper._QQFmy_testmy_mapper, ptr %[[VAL_9]], align 8
 // CHECK:         call void @__tgt_target_data_begin_mapper(ptr @2, i64 -1, i32 1, ptr %[[VAL_0]], ptr %[[VAL_1]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr @.offload_mapnames, ptr %[[VAL_2]])
 // CHECK:         %[[VAL_12:.*]] = getelementptr i8, ptr %[[VAL_3]], i64 0
@@ -522,7 +522,7 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK-LABEL: define internal void @.omp_mapper._QQFmy_testmy_mapper
 // CHECK:       entry:
 // CHECK:         %[[VAL_15:.*]] = udiv exact i64 %[[VAL_16:.*]], 4
-// CHECK:         %[[VAL_17:.*]] = getelementptr %[[VAL_18:.*]], ptr %[[VAL_19:.*]], i64 %[[VAL_15]]
+// CHECK:         %[[VAL_17:.*]] = getelementptr [4 x i8], ptr %[[VAL_19:.*]], i64 %[[VAL_15]]
 // CHECK:         %[[VAL_20:.*]] = icmp sgt i64 %[[VAL_15]], 1
 // CHECK:         %[[VAL_21:.*]] = and i64 %[[VAL_22:.*]], 8
 // CHECK:         %[[VAL_23:.*]] = icmp ne ptr %[[VAL_24:.*]], %[[VAL_19]]
@@ -566,7 +566,7 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK:         %[[VAL_MODMASK:.*]] = and i64 %{{.*}}, 5132
 // CHECK:         %[[VAL_MTYPEMOD:.*]] = or i64 %[[VAL_61]], %[[VAL_MODMASK]]
 // CHECK:         call void @__tgt_push_mapper_component(ptr %[[VAL_37]], ptr %[[VAL_45]], ptr %[[VAL_45]], i64 4, i64 %[[VAL_MTYPEMOD]], ptr @4)
-// CHECK:         %[[VAL_44]] = getelementptr %[[VAL_18]], ptr %[[VAL_43]], i32 1
+// CHECK:         %[[VAL_44]] = getelementptr i8, ptr %[[VAL_43]], i64 4
 // CHECK:         %[[VAL_62:.*]] = icmp eq ptr %[[VAL_44]], %[[VAL_17]]
 // CHECK:         br i1 %[[VAL_62]], label %[[VAL_63:.*]], label %[[VAL_41]]
 // CHECK:       omp.arraymap.exit:                                ; preds = %[[VAL_42]]
