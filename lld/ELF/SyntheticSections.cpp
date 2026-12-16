@@ -3129,13 +3129,12 @@ DebugNamesSection<ELFT>::DebugNamesSection(Ctx &ctx)
 }
 
 template <class ELFT>
-template <class RelTy>
 void DebugNamesSection<ELFT>::getNameRelocs(
-    const InputFile &file, DenseMap<uint32_t, uint32_t> &relocs,
-    Relocs<RelTy> rels) {
-  for (const RelTy &rel : rels) {
-    Symbol &sym = file.getRelocTargetSym(rel);
-    relocs[rel.r_offset] = sym.getVA(ctx, getAddend<ELFT>(rel));
+    const InputSection &sec, DenseMap<uint32_t, uint32_t> &relocs) {
+  SmallVector<ELF64LE::Rela, 0> storage;
+  for (const ELF64LE::Rela &rel : sec.relas(storage)) {
+    Symbol &sym = sec.file->getRelocTargetSym(rel);
+    relocs[rel.r_offset] = sym.getVA(ctx, rel.r_addend);
   }
 }
 
@@ -3144,7 +3143,7 @@ template <class ELFT> void DebugNamesSection<ELFT>::finalizeContents() {
   auto relocs = std::make_unique<DenseMap<uint32_t, uint32_t>[]>(numChunks);
   parallelFor(0, numChunks, [&](size_t i) {
     InputSection *sec = inputSections[i];
-    invokeOnRelocs(*sec, getNameRelocs, *sec->file, relocs.get()[i]);
+    getNameRelocs(*sec, relocs.get()[i]);
 
     // Relocate CU offsets with .debug_info + X relocations.
     OutputChunk &chunk = chunks.get()[i];
