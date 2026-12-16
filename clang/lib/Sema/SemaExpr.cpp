@@ -20442,9 +20442,12 @@ static bool captureInLambda(LambdaScopeInfo *LSI, ValueDecl *Var,
   }
 
   // Add the capture.
-  if (BuildAndDiagnose)
+  if (BuildAndDiagnose) {
+    if (!Invalid && S.checkLambdaCaptureLimit(LSI, Loc))
+      Invalid = true;
     LSI->addCapture(Var, /*isBlock=*/false, ByRef, RefersToCapturedVariable,
                     Loc, EllipsisLoc, CaptureType, Invalid);
+  }
 
   return !Invalid;
 }
