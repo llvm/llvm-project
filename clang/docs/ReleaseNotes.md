@@ -1792,8 +1792,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   unannotated deleted overload is an exact match for the arguments.
 
 - On FreeBSD, `--hip-link` and links with HIP inputs now add the HIP runtime
-  library (`libamdhip64.so`), as on Linux, so `-lamdhip64` no longer has to be
-  passed by hand. `-fsycl` links likewise add the SYCL runtime library.
+  library (`libamdhip64.so`) as on Linux, so `-lamdhip64` no longer has to be
+  passed by hand. Similarly, `-fsycl` now adds the SYCL runtime library
+  (`libLLVMSYCL.so`).
 
 #### CUDA Support
 
