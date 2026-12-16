@@ -1011,7 +1011,9 @@ void SIFixSGPRCopies::analyzeVGPRToSGPRCopy(MachineInstr* MI) {
   DenseMap<MachineInstr *, Path> Visited;
   AnalysisWorklist.push_back({Info.Copy, WholeCopy});
   while (!AnalysisWorklist.empty()) {
-    auto [Inst, State] = AnalysisWorklist.pop_back_val();
+    MachineInstr *Inst;
+    Path State;
+    std::tie(Inst, State) = AnalysisWorklist.pop_back_val();
     auto [VisitedIt, IsFirstVisit] = Visited.try_emplace(Inst, State);
     if (!IsFirstVisit) {
       if (VisitedIt->second >= State)
