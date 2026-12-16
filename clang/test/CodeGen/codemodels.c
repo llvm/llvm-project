@@ -5,6 +5,13 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm -mcmodel=medium %s -o - | FileCheck %s -check-prefix=CHECK-MEDIUM
 // RUN: %clang_cc1 -emit-llvm -mcmodel=large %s -o - | FileCheck %s -check-prefix=CHECK-LARGE
 
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-llvm  %s -o - | FileCheck %s -check-prefix=CHECK-NOMODEL %}
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -triple aarch64 -emit-llvm -mcmodel=tiny %s -o - | FileCheck %s -check-prefix=CHECK-TINY %}
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-llvm -mcmodel=small %s -o - | FileCheck %s -check-prefix=CHECK-SMALL %}
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -triple x86_64-unknown-linux-gnu -emit-llvm -mcmodel=kernel %s -o - | FileCheck %s -check-prefix=CHECK-KERNEL %}
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -triple x86_64-unknown-linux-gnu -emit-llvm -mcmodel=medium %s -o - | FileCheck %s -check-prefix=CHECK-MEDIUM %}
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-llvm -mcmodel=large %s -o - | FileCheck %s -check-prefix=CHECK-LARGE %}
+
 // CHECK-TINY: !llvm.module.flags = !{{{.*}}}
 // CHECK-TINY: !{{[0-9]+}} = !{i32 1, !"Code Model", i32 0}
 // CHECK-SMALL: !llvm.module.flags = !{{{.*}}}

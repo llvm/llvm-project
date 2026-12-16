@@ -1668,6 +1668,7 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
 
   setMaxAtomicSizeInBitsSupported(64);
   setMinCmpXchgSizeInBits(32);
+  setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i32, {MVT::i8, MVT::i16}, Legal);
 
   if (ST.getCLOpts().sdnode_sched)
     setSchedulingPreference(Sched::VLIW);
@@ -1953,6 +1954,11 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   // expansion (a full CTPOP followed by an AND) away.
   setOperationAction(ISD::PARITY, MVT::i32, Legal);
   setOperationAction(ISD::PARITY, MVT::i64, Legal);
+
+  // S2_clb counts leading sign bits including the sign bit, i.e. CTLS + 1.
+  // Making CTLS Legal lets DAGCombiner recognize the generic
+  // ctlz(x ^ (x >> 31)) idiom (and its clrsb form) for i32.
+  setOperationAction(ISD::CTLS, MVT::i32, Legal);
 
   // Extending loads from (native) vectors of i8 into (native) vectors of i16
   // are legal.

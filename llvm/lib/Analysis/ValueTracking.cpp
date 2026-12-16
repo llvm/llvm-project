@@ -762,7 +762,7 @@ static bool hasNoFreeInRange(BasicBlock::const_iterator Begin,
                              BasicBlock::const_iterator End,
                              unsigned &NumChecked) {
   for (const Instruction &I : make_range(Begin, End)) {
-    if (NumChecked++ > MaxInstrsToCheckForFree)
+    if (++NumChecked > MaxInstrsToCheckForFree)
       return false;
     if (auto *CB = dyn_cast<CallBase>(&I)) {
       if (!CB->hasFnAttr(Attribute::NoFree))
