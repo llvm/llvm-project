@@ -410,6 +410,10 @@ def AArch64fsubr_m1 : PatFrags<(ops node:$pg, node:$op1, node:$op2), [
     (int_aarch64_sve_fsubr node:$pg, node:$op1, node:$op2),
     (vselect node:$pg, (AArch64fsub_p (SVEAllActive), node:$op2, node:$op1), node:$op1)
 ]>;
+def AArch64fscale_m1_or_p : PatFrags<(ops node:$pg, node:$op1, node:$op2), [
+    (int_aarch64_sve_fscale node:$pg, node:$op1, node:$op2),
+    (AArch64fscale_p  node:$pg, node:$op1, node:$op2)
+]>;
 
 def AArch64shadd : PatFrags<(ops node:$pg, node:$op1, node:$op2),
                             [(int_aarch64_sve_shadd node:$pg, node:$op1, node:$op2),
@@ -1053,7 +1057,7 @@ let Predicates = [HasSVE_or_SME] in {
   defm FMAX_ZPmZ   : sve_fp_2op_p_zds<0b0110, "fmax", AArch64fmax_m1, DestructiveBinaryComm>;
   defm FMIN_ZPmZ   : sve_fp_2op_p_zds<0b0111, "fmin", AArch64fmin_m1, DestructiveBinaryComm>;
   defm FABD_ZPmZ   : sve_fp_2op_p_zds<0b1000, "fabd", int_aarch64_sve_fabd, DestructiveBinaryComm>;
-  defm FSCALE_ZPmZ : sve_fp_2op_p_zds<0b1001, "fscale", int_aarch64_sve_fscale, DestructiveBinary>;
+  defm FSCALE_ZPmZ : sve_fp_2op_p_zds<0b1001, "fscale", AArch64fscale_m1_or_p, DestructiveBinary>;
   defm FMULX_ZPmZ  : sve_fp_2op_p_zds<0b1010, "fmulx", int_aarch64_sve_fmulx, DestructiveBinaryComm>;
   defm FDIVR_ZPmZ  : sve_fp_2op_p_zds<0b1100, "fdivr", int_aarch64_sve_fdivr, DestructiveBinaryCommWithRev, "FDIV_ZPmZ", /*isReverseInstr*/ 1>;
   defm FDIV_ZPmZ   : sve_fp_2op_p_zds<0b1101, "fdiv", int_aarch64_sve_fdiv, DestructiveBinaryCommWithRev, "FDIVR_ZPmZ">;
@@ -1068,12 +1072,6 @@ let Predicates = [HasSVE_or_SME] in {
   defm FABD_ZPZZ   : sve_fp_bin_pred_hfd<"FABD_ZPmZ", AArch64fabd_p>;
   defm FMULX_ZPZZ  : sve_fp_bin_pred_hfd<"FMULX_ZPmZ", int_aarch64_sve_fmulx_u>;
   defm FDIV_ZPZZ   : sve_fp_bin_pred_hfd<"FDIV_ZPmZ", AArch64fdiv_p>;
-
-  // TODO: Create FSCALE_ZPZZ when pseudo expansion is able to handle the case
-  // when a DestructiveBinary operation reuses its second data operand.
-  def : SVE_3_Op_Pat<nxv8f16, AArch64fscale_p, nxv8i1, nxv8f16, nxv8i16, FSCALE_ZPmZ_H>;
-  def : SVE_3_Op_Pat<nxv4f32, AArch64fscale_p, nxv4i1, nxv4f32, nxv4i32, FSCALE_ZPmZ_S>;
-  def : SVE_3_Op_Pat<nxv2f64, AArch64fscale_p, nxv2i1, nxv2f64, nxv2i64, FSCALE_ZPmZ_D>;
 } // End HasSVE_or_SME
 
 let Predicates = [HasSVE_or_SME, UseExperimentalZeroingPseudos] in {
