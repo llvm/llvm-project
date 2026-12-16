@@ -590,6 +590,10 @@ emitCommonNeonSISDBuiltinExpr(CIRGenFunction &cgf,
   case NEON::BI__builtin_neon_vqnegh_s16:
   case NEON::BI__builtin_neon_vqnegs_s32:
   case NEON::BI__builtin_neon_vqnegd_s64:
+  case NEON::BI__builtin_neon_vqdmulhh_s16:
+  case NEON::BI__builtin_neon_vqdmulhs_s32:
+  case NEON::BI__builtin_neon_vqrdmulhh_s16:
+  case NEON::BI__builtin_neon_vqrdmulhs_s32:
     break;
   }
 
@@ -1499,7 +1503,11 @@ static mlir::Value emitCommonNeonBuiltinExpr(
   case NEON::BI__builtin_neon_vqabs_v:
   case NEON::BI__builtin_neon_vqabsq_v:
   case NEON::BI__builtin_neon_vqneg_v:
-  case NEON::BI__builtin_neon_vqnegq_v: {
+  case NEON::BI__builtin_neon_vqnegq_v:
+  case NEON::BI__builtin_neon_vqdmulh_v:
+  case NEON::BI__builtin_neon_vqdmulhq_v:
+  case NEON::BI__builtin_neon_vqrdmulh_v:
+  case NEON::BI__builtin_neon_vqrdmulhq_v: {
     // Pick the signed/unsigned intrinsic when the builtin has both
     // (UnsignedAlts); otherwise there is a single intrinsic.
     unsigned intrinsic =
