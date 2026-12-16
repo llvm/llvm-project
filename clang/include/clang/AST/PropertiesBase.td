@@ -240,8 +240,10 @@ class Override {
 /// to be generated with a default implementation of how to read the
 /// type.
 ///
-/// Creator rules for the cases can additionally access a variable
-/// `kind` of the KindType.
+/// Creator rules for the cases can additionally access a variable `kind`.
+/// When `KindType` is an `EnumPropertyType`, `kind` is read as `uint32_t`
+/// (to avoid undefined behavior on out-of-range serialized values);
+/// otherwise it has type `KindType`.
 class PropertyTypeKind<PropertyType type,
                        PropertyType kindType,
                        string readCode> {

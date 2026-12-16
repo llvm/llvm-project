@@ -807,7 +807,16 @@ void ASTPropsEmitter::emitCasedReaderWriterMethodBody(PropertyType type,
   StringRef kindProperty = kindRule.getKindPropertyName();
   PropertyType kindType = kindRule.getKindType();
   if (info.IsReader) {
-    emitReadOfProperty(subvar, kindProperty, kindType);
+    if (kindType.isEnum()) {
+      // Read the raw serialized integer before matching against known enum
+      // values so that out-of-range values from corrupted AST files do not
+      // trigger undefined behavior when converting to an unscoped enum without
+      // a fixed underlying type.
+      Out << "    uint32_t " << kindProperty << " = " << subvar << ".find(\""
+          << kindProperty << "\").readUInt32();\n";
+    } else {
+      emitReadOfProperty(subvar, kindProperty, kindType);
+    }
   } else {
     // Write the property.  Note that this will implicitly read the
     // kind into a local variable with the right name.
@@ -823,8 +832,13 @@ void ASTPropsEmitter::emitCasedReaderWriterMethodBody(PropertyType type,
   // Switch on the kind.
   Out << "    switch (" << kindProperty << ") {\n";
   for (TypeCase typeCase : typeCases.Cases) {
-    Out << "    case " << type.getCXXTypeName() << "::"
-                       << typeCase.getCaseName() << ": {\n";
+    if (info.IsReader && kindType.isEnum()) {
+      Out << "    case static_cast<uint32_t>(" << type.getCXXTypeName()
+          << "::" << typeCase.getCaseName() << "): {\n";
+    } else {
+      Out << "    case " << type.getCXXTypeName()
+          << "::" << typeCase.getCaseName() << ": {\n";
+    }
     emitPropertiedReaderWriterBody(typeCase, subInfo);
     if (!info.IsReader)
       Out << "    return;\n";
