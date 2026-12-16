@@ -61,7 +61,7 @@ getMatchingBundle(ArrayRef<Value *> Bndl, const InstrMaps &IMaps, Value *Seed,
 }
 
 SmallVector<BundleTy>
-VecUtils::getNextUserBundles(ArrayRef<Value *> Bndl, const InstrMaps &IMaps,
+VecUtils::getNextUserBundles(BndlRef<Value *> Bndl, const InstrMaps &IMaps,
                              SmallPtrSet<Instruction *, 4> &Claimed) {
   SmallVector<BundleTy> Bundles;
   if (Bndl.empty())
@@ -171,32 +171,34 @@ template <typename T>
 void VecUtils::DeadInstructionMorgue::collectPotentiallyDeadInstrs(
     BndlRef<T *> Bndl) {
   for (T *V : Bndl) {
-    assert(isa<Instruction>(V) && "Only works with instructions");
-    DeadInstrCandidates.insert(cast<Instruction>(V));
+    if (isa<Instruction>(V))
+      DeadInstrCandidates.insert(cast<Instruction>(V));
   }
   // Also collect the GEPs of vectorized loads and stores.
-  auto Opcode = cast<Instruction>(Bndl[0])->getOpcode();
-  switch (Opcode) {
-  case Instruction::Opcode::Load: {
-    for (T *V : drop_begin(Bndl))
-      if (auto *Ptr =
-              dyn_cast<Instruction>(cast<LoadInst>(V)->getPointerOperand()))
-        DeadInstrCandidates.insert(Ptr);
-    break;
-  }
-  case Instruction::Opcode::Store: {
-    for (T *V : drop_begin(Bndl))
-      if (auto *Ptr =
-              dyn_cast<Instruction>(cast<StoreInst>(V)->getPointerOperand()))
-        DeadInstrCandidates.insert(Ptr);
-    break;
-  }
-  default:
-    break;
+  for (auto *BndlV : drop_begin(Bndl)) {
+    if (auto *BndlI = dyn_cast<Instruction>(BndlV)) {
+      auto Opcode = BndlI->getOpcode();
+      switch (Opcode) {
+      case Instruction::Opcode::Load: {
+        if (auto *Ptr = dyn_cast<Instruction>(
+                cast<LoadInst>(BndlI)->getPointerOperand()))
+          DeadInstrCandidates.insert(Ptr);
+        break;
+      }
+      case Instruction::Opcode::Store: {
+        if (auto *Ptr = dyn_cast<Instruction>(
+                cast<StoreInst>(BndlI)->getPointerOperand()))
+          DeadInstrCandidates.insert(Ptr);
+        break;
+      }
+      default:
+        break;
+      }
+    }
   }
 }
 
-template void
+template LLVM_EXPORT_TEMPLATE void
     VecUtils::DeadInstructionMorgue::collectPotentiallyDeadInstrs<Value>(
         BndlRef<Value *>);
 template LLVM_EXPORT_TEMPLATE void

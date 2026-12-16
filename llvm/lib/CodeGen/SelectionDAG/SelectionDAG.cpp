@@ -2282,7 +2282,7 @@ SDValue SelectionDAG::getVectorShuffle(EVT VT, const SDLoc &dl, SDValue N1,
   }
   if (AllLHS && AllRHS)
     return getPOISON(VT);
-  if (AllLHS && !N2Undef)
+  if (AllLHS && N2.getOpcode() != ISD::POISON)
     N2 = getPOISON(VT);
   if (AllRHS) {
     N1 = getPOISON(VT);
@@ -5768,21 +5768,25 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
   unsigned Opcode = Op.getOpcode();
   unsigned NumElts = DemandedElts.getBitWidth();
 
-  // Early out for FREEZE / constant.
-  if (Opcode == ISD::FREEZE || isIntOrFPConstant(Op))
-    return true;
-
-  if (Depth >= MaxRecursionDepth)
-    return false; // Limit search depth.
-
+  // Early out for always never undef/poison opcodes + constants.
   switch (Opcode) {
+  case ISD::FREEZE:
   case ISD::CONDCODE:
   case ISD::VALUETYPE:
   case ISD::FrameIndex:
   case ISD::TargetFrameIndex:
   case ISD::CopyFromReg:
     return true;
+  default:
+    if (isIntOrFPConstant(Op))
+      return true;
+    break;
+  }
 
+  if (Depth >= MaxRecursionDepth)
+    return false; // Limit search depth.
+
+  switch (Opcode) {
   case ISD::POISON:
     return !includesPoison(Kind);
 
@@ -5989,6 +5993,8 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
   case ISD::ADD:
   case ISD::SUB:
   case ISD::MUL:
+  case ISD::MULHS:
+  case ISD::MULHU:
   case ISD::SADDSAT:
   case ISD::UADDSAT:
   case ISD::SSUBSAT:
@@ -6431,7 +6437,7 @@ KnownFPClass SelectionDAG::computeKnownFPClass(SDValue Op,
                                 InterestedClasses, Depth + 1);
     FPClassTest AssertedClasses =
         static_cast<FPClassTest>(Op->getConstantOperandVal(1));
-    Known.setKnownFPClasses(Known.getKnownFPClasses() & ~AssertedClasses);
+    Known.knownNot(AssertedClasses);
     break;
   }
   case ISD::EXTRACT_SUBVECTOR: {

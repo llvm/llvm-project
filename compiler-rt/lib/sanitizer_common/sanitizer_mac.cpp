@@ -89,6 +89,23 @@ extern char ***_NSGetArgv(void);
 #  include <unistd.h>
 #  include <util.h>
 
+// struct mach_vm_range is available in the macOS 13, iOS 16, tvOS 16,
+// watchOS 9 and visionOS 1 SDKs and later. Provide the definition for older
+// SDKs.
+#  if !defined(__MAC_13_0) && !defined(__IPHONE_16_0) &&  \
+      !defined(__TVOS_16_0) && !defined(__WATCHOS_9_0) && \
+      !defined(__VISIONOS_1_0)
+typedef struct mach_vm_range {
+  mach_vm_offset_t min_address;
+  mach_vm_offset_t max_address;
+}* mach_vm_range_t;
+#  endif
+
+// KERN_DENIED is not declared by older SDKs (e.g. macOS 10.13).
+#  ifndef KERN_DENIED
+#    define KERN_DENIED 53
+#  endif
+
 // From <crt_externs.h>, but we don't have that file on iOS.
 extern "C" {
   extern char ***_NSGetArgv(void);
@@ -137,7 +154,7 @@ extern "C" int __munmap(void *, size_t) SANITIZER_WEAK_ATTRIBUTE;
 #define kXnuFastMmapFd 0x4
 static size_t kXnuFastMmapThreshold = 2 << 30; // 2 GB
 static bool use_xnu_fast_mmap = false;
-bool debug_region_activated = false;
+static bool debug_region_activated = false;
 
 uptr internal_mmap(void* addr_hint, size_t length, int prot, int flags, int fd,
                    u64 offset) {
@@ -1353,7 +1370,7 @@ bool ActivateDebugMemory() {
   if (cur_max > DARWIN_DEBUG_MEMORY_START) {
     Report(
         "FATAL: Unexpected VM layout. max addr = %p, expected <= %p. Is "
-        "another tool using debug memory?",
+        "another tool using debug memory?\n",
         (void*)cur_max, DARWIN_DEBUG_MEMORY_START);
     Die();
   }
@@ -1467,6 +1484,8 @@ uptr MapDynamicShadow(uptr shadow_size_bytes, uptr shadow_scale,
 // This list may be empty on macOS < 27.0, which implies no additional
 // restriction on the placement of shadow.
 void GetAppRanges(InternalMmapVector<ReservedRange>& ranges) {
+  ranges.clear();
+
   if (GetMacosAlignedVersion() < DARWIN_DEBUG_MEMORY_VERSION_FLOOR)
     return;
 
