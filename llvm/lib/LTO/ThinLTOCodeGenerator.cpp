@@ -1007,23 +1007,24 @@ void ThinLTOCodeGenerator::run() {
     DefaultThreadPool Pool;
     int count = 0;
     for (auto &Mod : Modules) {
-      Pool.async([&](int count) {
-        LLVMContext Context;
-        Context.getLibraryOptions().assign(LibraryOptions);
-        Context.setDiscardValueNames(LTODiscardValueNames);
+      Pool.async(
+          [&](int count) {
+            LLVMContext Context(&LibraryOptions);
+            Context.setDiscardValueNames(LTODiscardValueNames);
 
-        // Parse module now
-        auto TheModule = loadModuleFromInput(Mod.get(), Context, false,
-                                             /*IsImporting*/ false);
+            // Parse module now
+            auto TheModule = loadModuleFromInput(Mod.get(), Context, false,
+                                                 /*IsImporting*/ false);
 
-        // CodeGen
-        auto OutputBuffer = codegenModule(*TheModule, *TMBuilder.create());
-        if (SavedObjectsDirectoryPath.empty())
-          ProducedBinaries[count] = std::move(OutputBuffer);
-        else
-          ProducedBinaryFiles[count] =
-              writeGeneratedObject(count, "", *OutputBuffer);
-      }, count++);
+            // CodeGen
+            auto OutputBuffer = codegenModule(*TheModule, *TMBuilder.create());
+            if (SavedObjectsDirectoryPath.empty())
+              ProducedBinaries[count] = std::move(OutputBuffer);
+            else
+              ProducedBinaryFiles[count] =
+                  writeGeneratedObject(count, "", *OutputBuffer);
+          },
+          count++);
     }
 
     return;
@@ -1184,8 +1185,7 @@ void ThinLTOCodeGenerator::run() {
           }
         }
 
-        LLVMContext Context;
-        Context.getLibraryOptions().assign(LibraryOptions);
+        LLVMContext Context(&LibraryOptions);
         Context.setDiscardValueNames(LTODiscardValueNames);
         Context.enableDebugTypeODRUniquing();
         auto DiagFileOrErr = lto::setupLLVMOptimizationRemarks(

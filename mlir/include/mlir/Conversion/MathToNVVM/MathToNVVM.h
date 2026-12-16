@@ -13,10 +13,12 @@
 
 namespace mlir {
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTMATHTONVVM
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Populate the given list with patterns that convert from Math to NVVM
 /// libdevice calls.
 void populateLibDeviceConversionPatterns(const LLVMTypeConverter &converter,
