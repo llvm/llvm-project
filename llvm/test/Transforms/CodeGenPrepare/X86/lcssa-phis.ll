@@ -17,18 +17,16 @@ define i32 @eliminate_lcssa_phi_loop_exit(i32 %sel, i32 %n) {
 ; CHECK-NEXT:      i32 2, label %[[EXIT2:.*]]
 ; CHECK-NEXT:      i32 3, label %[[EXIT3:.*]]
 ; CHECK-NEXT:    ]
-; CHECK:       [[EXIT0]]:
-; CHECK-NEXT:    br label %[[JOIN:.*]]
 ; CHECK:       [[EXIT1]]:
 ; CHECK-NEXT:    call void @side_effect(i32 1)
-; CHECK-NEXT:    br label %[[JOIN]]
+; CHECK-NEXT:    br label %[[EXIT0]]
 ; CHECK:       [[EXIT2]]:
 ; CHECK-NEXT:    call void @side_effect(i32 2)
 ; CHECK-NEXT:    ret i32 2
 ; CHECK:       [[EXIT3]]:
 ; CHECK-NEXT:    call void @side_effect(i32 3)
 ; CHECK-NEXT:    ret i32 3
-; CHECK:       [[JOIN]]:
+; CHECK:       [[EXIT0]]:
 ; CHECK-NEXT:    call void @side_effect(i32 [[IV_NEXT]])
 ; CHECK-NEXT:    ret i32 [[IV_NEXT]]
 ;
