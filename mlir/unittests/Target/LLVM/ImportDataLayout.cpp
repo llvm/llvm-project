@@ -36,17 +36,17 @@ TEST(ImportDataLayout, UnsupportedProperties) {
     ++warnings;
   });
 
-  // Without a location, omit the unsupported width and name silently.
+  // Without a location, omit the pointer name silently.
   DataLayoutSpecInterface expected =
-      importDataLayout(llvm::DataLayout("p1:32:32:64:16"), &context);
+      importDataLayout(llvm::DataLayout("f24:32-p1:32:32:64:16"), &context);
   ASSERT_TRUE(expected);
   EXPECT_EQ(importDataLayout(llvmModule->getDataLayout(), &context), expected);
   EXPECT_EQ(warnings, 0u);
 
-  // Module import supplies a location and warns about both omissions.
+  // Module import supplies a location and warns about the omitted pointer name.
   OwningOpRef<ModuleOp> module =
       translateLLVMIRToModule(std::move(llvmModule), &context);
   ASSERT_TRUE(module);
   EXPECT_EQ(module->getDataLayoutSpec(), expected);
-  EXPECT_EQ(warnings, 2u);
+  EXPECT_EQ(warnings, 1u);
 }

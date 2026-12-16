@@ -18,6 +18,7 @@
 #include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMInterfaces.h"
 #include "mlir/IR/DialectImplementation.h"
+#include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 #include "mlir/Transforms/InliningUtils.h"
 #include "llvm/IR/DataLayout.h"
@@ -40,10 +41,42 @@ struct LLVMSCFToControlFlowInterface : SCFToControlFlowDialectInterface {
     return isa<LoopAnnotationAttr>(attr.getValue());
   }
 };
+
+struct LLVMDataLayoutInterface : DataLayoutDialectInterface {
+  using DataLayoutDialectInterface::DataLayoutDialectInterface;
+
+  LogicalResult verifyEntry(DataLayoutEntryInterface entry,
+                            Location loc) const override {
+    StringRef key = cast<StringAttr>(entry.getKey()).getValue();
+    if (key == LLVMDialect::kVectorElementAlignment) {
+      if (isa<UnitAttr>(entry.getValue()))
+        return success();
+      return emitError(loc) << entry << " requires a unit attribute";
+    }
+    if (key.consume_front(LLVMDialect::kVectorAlignmentPrefix) ||
+        key.consume_front(LLVMDialect::kFloatAlignmentPrefix)) {
+      unsigned width = 0;
+      auto alignments = dyn_cast<DenseI64ArrayAttr>(entry.getValue());
+      if (!key.getAsInteger(10, width) && width != 0 &&
+          llvm::isUInt<24>(width) && alignments && alignments.size() == 2) {
+        auto [abi, preferred] = std::pair(alignments[0], alignments[1]);
+        auto validAlignment = [](int64_t bits) {
+          return bits >= 8 && llvm::isUInt<16>(bits) &&
+                 llvm::isPowerOf2_64(bits);
+        };
+        if (validAlignment(abi) && validAlignment(preferred) &&
+            abi <= preferred)
+          return success();
+      }
+      return emitError(loc) << "invalid data layout alignment entry " << entry;
+    }
+    return emitError(loc) << "unknown LLVM data layout entry " << entry;
+  }
+};
 } // namespace
 
 void LLVMDialect::initialize() {
-  addInterfaces<LLVMSCFToControlFlowInterface>();
+  addInterfaces<LLVMSCFToControlFlowInterface, LLVMDataLayoutInterface>();
 
   // clang-format off
   addTypes<LLVMVoidType,

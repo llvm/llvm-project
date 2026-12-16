@@ -8,6 +8,7 @@
 
 #include "mlir/Target/LLVMIR/DataLayoutImporter.h"
 #include "mlir/Dialect/DLTI/DLTI.h"
+#include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinAttributes.h"
@@ -52,18 +53,29 @@ DataLayoutSpecInterface mlir::importDataLayout(const llvm::DataLayout &layout,
         type, DenseIntElementsAttr::get(shape, values)));
   };
 
+  auto addEntry = [&](StringRef key, Attribute value) {
+    entries.push_back(
+        DataLayoutEntryAttr::get(builder.getStringAttr(key), value));
+  };
+  auto addAlignment = [&](StringRef prefix,
+                          const llvm::DataLayout::PrimitiveSpec &spec) {
+    auto key = StringAttr::get(context, Twine(prefix) + Twine(spec.BitWidth));
+    auto value = builder.getDenseI64ArrayAttr(
+        {static_cast<int64_t>(inBits(spec.ABIAlign)),
+         static_cast<int64_t>(inBits(spec.PrefAlign))});
+    entries.push_back(DataLayoutEntryAttr::get(key, value));
+  };
+
   // Use LLVM's effective specifications. In particular, an implicit i1
   // alignment must continue to follow the next larger integer width.
   for (const llvm::DataLayout::PrimitiveSpec &spec : layout.getIntegerSpecs())
     addType(builder.getIntegerType(spec.BitWidth),
             {inBits(spec.ABIAlign), inBits(spec.PrefAlign)});
   for (const llvm::DataLayout::PrimitiveSpec &spec : layout.getFloatSpecs()) {
-    if (FloatType type = LLVM::detail::getFloatType(context, spec.BitWidth)) {
+    if (FloatType type = LLVM::detail::getFloatType(context, spec.BitWidth))
       addType(type, {inBits(spec.ABIAlign), inBits(spec.PrefAlign)});
-    } else if (loc) {
-      emitWarning(*loc, "ignoring alignment for unsupported float width: ")
-          << spec.BitWidth;
-    }
+    else
+      addAlignment(LLVMDialect::kFloatAlignmentPrefix, spec);
   }
   for (const llvm::DataLayout::PointerSpec &spec : layout.getPointerSpecs()) {
     if (loc && !spec.AddrSpaceName.empty())
@@ -77,23 +89,16 @@ DataLayoutSpecInterface mlir::importDataLayout(const llvm::DataLayout &layout,
             {spec.BitWidth, inBits(spec.ABIAlign), inBits(spec.PrefAlign),
              spec.IndexBitWidth});
   }
-  if (loc) {
-    for (const llvm::DataLayout::PrimitiveSpec &spec : layout.getVectorSpecs())
-      emitWarning(*loc, "unhandled vector alignment for bit width ")
-          << spec.BitWidth;
-    if (layout.vectorsAreElementAligned())
-      emitWarning(*loc, "unhandled element-aligned vector layout");
-  }
+  for (const llvm::DataLayout::PrimitiveSpec &spec : layout.getVectorSpecs())
+    addAlignment(LLVMDialect::kVectorAlignmentPrefix, spec);
+  if (layout.vectorsAreElementAligned())
+    addEntry(LLVMDialect::kVectorElementAlignment, builder.getUnitAttr());
 
   // The empty literal struct is the layout key for all LLVM structs.
   addType(LLVMStructType::getLiteral(context, {}),
           {inBits(layout.getAggregateABIAlignment()),
            inBits(layout.getAggregatePrefAlignment())});
 
-  auto addEntry = [&](StringRef key, Attribute value) {
-    entries.push_back(
-        DataLayoutEntryAttr::get(builder.getStringAttr(key), value));
-  };
   addEntry(DLTIDialect::kDataLayoutEndiannessKey,
            builder.getStringAttr(layout.isLittleEndian()
                                      ? DLTIDialect::kDataLayoutEndiannessLittle
