@@ -176,6 +176,10 @@ struct IncompleteField {
   Incomplete i; // expected-error {{field has incomplete type 'Incomplete'}}
                 // expected-note@#incomplete-type {{forward declaration of 'Incomplete'}}
 };
+struct IncompleteArrayField {
+  Incomplete a[2]; // expected-error {{field has incomplete type 'Incomplete'}}
+                   // expected-note@#incomplete-type {{forward declaration of 'Incomplete'}}
+};
 struct NestedIncompleteField {
   IncompleteField f;
 };
@@ -187,13 +191,14 @@ template <class T> struct TemplateField {
        // expected-note@#incomplete-type {{forward declaration of 'Incomplete'}}
 };
 
-void invalid_records(IncompleteField *a, NestedIncompleteField *b,
-                     RecursiveField *c, TemplateField<Incomplete> *d,
-                     ConstexprString cs) {
+void invalid_records(IncompleteField *a, IncompleteArrayField *b,
+                     NestedIncompleteField *c, RecursiveField *d,
+                     TemplateField<Incomplete> *e, ConstexprString cs) {
   __builtin_dump_struct(a, Format, cs);
   __builtin_dump_struct(b, Format, cs);
   __builtin_dump_struct(c, Format, cs);
-  __builtin_dump_struct(d, Format, cs); // expected-note {{in instantiation of template class 'TemplateField<Incomplete>' requested here}}
+  __builtin_dump_struct(d, Format, cs);
+  __builtin_dump_struct(e, Format, cs); // expected-note {{in instantiation of template class 'TemplateField<Incomplete>' requested here}}
 }
 #endif
 
