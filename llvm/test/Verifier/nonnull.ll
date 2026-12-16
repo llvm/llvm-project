@@ -1,6 +1,6 @@
 ; RUN: split-file %s %t
 ; RUN: llvm-as -disable-output %t/valid.ll
-; RUN: not llvm-as %t/invalid.ll -o /dev/null 2>&1 | FileCheck %s
+; RUN: not llvm-as -disable-output %t/invalid.ll 2>&1 | FileCheck %s
 
 ;--- valid.ll
 declare nonnull ptr @ret_scalar(ptr nonnull)
