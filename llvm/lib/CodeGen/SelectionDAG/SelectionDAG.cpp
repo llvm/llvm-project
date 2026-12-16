@@ -2282,7 +2282,7 @@ SDValue SelectionDAG::getVectorShuffle(EVT VT, const SDLoc &dl, SDValue N1,
   }
   if (AllLHS && AllRHS)
     return getPOISON(VT);
-  if (AllLHS && !N2Undef)
+  if (AllLHS && N2.getOpcode() != ISD::POISON)
     N2 = getPOISON(VT);
   if (AllRHS) {
     N1 = getPOISON(VT);
