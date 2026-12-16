@@ -225,7 +225,6 @@ protected:
 
   ScheduleDAGMI *DAG;
   const SIInstrInfo *SII;
-  const SIRegisterInfo *SRI;
   const TargetSchedModel *SchedModel;
   const MachineLoopInfo *MLI;
   SmallVector<HardwareUnitInfo, 8> HWUInfo;
@@ -259,7 +258,7 @@ public:
   CandidateHeuristics() = default;
 
   void initialize(ScheduleDAGMI *DAG, const TargetSchedModel *SchedModel,
-                  const TargetRegisterInfo *TRI, const MachineLoopInfo *MLI);
+                  const MachineLoopInfo *MLI);
 
   /// Update the state to reflect that \p SU is going to be scheduled.
   void updateForScheduling(SUnit *SU);

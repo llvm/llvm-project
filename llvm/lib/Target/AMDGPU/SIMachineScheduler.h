@@ -316,7 +316,6 @@ class SIScheduleBlockScheduler {
 
   // Currently is only approximation.
   unsigned maxVregUsage;
-  unsigned maxSregUsage;
 
   std::vector<unsigned> BlockNumPredsLeft;
   std::vector<unsigned> BlockNumSuccsLeft;
@@ -330,7 +329,6 @@ public:
   std::vector<SIScheduleBlock*> getBlocks() { return BlocksScheduled; }
 
   unsigned getVGPRUsage() { return maxVregUsage; }
-  unsigned getSGPRUsage() { return maxSregUsage; }
 
 private:
   struct SIBlockSchedCandidate : SISchedulerCandidate {
@@ -381,7 +379,6 @@ private:
 
 struct SIScheduleBlockResult {
   std::vector<unsigned> SUs;
-  unsigned MaxSGPRUsage;
   unsigned MaxVGPRUsage;
 };
 

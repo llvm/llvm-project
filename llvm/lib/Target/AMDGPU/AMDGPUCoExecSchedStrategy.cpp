@@ -389,14 +389,12 @@ void CandidateHeuristics::updateForScheduling(SUnit *SU) {
 
 void CandidateHeuristics::initialize(ScheduleDAGMI *SchedDAG,
                                      const TargetSchedModel *TargetSchedModel,
-                                     const TargetRegisterInfo *TRI,
                                      const MachineLoopInfo *LoopInfo) {
   DAG = SchedDAG;
   SchedModel = TargetSchedModel;
   MLI = LoopInfo;
   assert(SchedModel && SchedModel->hasInstrSchedModel());
 
-  SRI = static_cast<const SIRegisterInfo *>(TRI);
   SII = static_cast<const SIInstrInfo *>(DAG->TII);
 
   HWUInfo.resize(static_cast<int>(InstructionFlavor::NUM_FLAVORS));
@@ -943,7 +941,7 @@ void AMDGPUCoExecSchedStrategy::initialize(ScheduleDAGMI *DAG) {
   RegionPolicy.OnlyBottomUp = false;
 
   GCNSchedStrategy::initialize(DAG);
-  Heurs.initialize(DAG, SchedModel, TRI, Context->MLI);
+  Heurs.initialize(DAG, SchedModel, Context->MLI);
 
   // Replace the default hazard recognizer with our PreRA one so that pre-RA
   // scheduling accounts for WMMA co-execution slot constraints. This must
