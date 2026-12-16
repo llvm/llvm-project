@@ -53,32 +53,29 @@ mlir::LLVM::detail::importDataLayout(const llvm::DataLayout &layout,
   // LLVM alignments are in bytes. DLTI records them in bits.
   auto inBits = [](llvm::Align alignment) { return alignment.value() * 8; };
   auto addType = [&](Type type, ArrayRef<uint64_t> values) {
-    auto shape = VectorType::get({static_cast<int64_t>(values.size())},
-                                 builder.getI64Type());
+    VectorType shape = VectorType::get({static_cast<int64_t>(values.size())},
+                                       builder.getI64Type());
     entries.push_back(DataLayoutEntryAttr::get(
         type, DenseIntElementsAttr::get(shape, values)));
   };
 
   // Use LLVM's effective specifications. In particular, an implicit i1
   // alignment must continue to follow the next larger integer width.
-  for (const auto &spec : layout.getIntegerSpecs())
+  for (const llvm::DataLayout::PrimitiveSpec &spec : layout.getIntegerSpecs())
     addType(builder.getIntegerType(spec.BitWidth),
             {inBits(spec.ABIAlign), inBits(spec.PrefAlign)});
-  for (const auto &spec : layout.getFloatSpecs()) {
-    if (auto type = getFloatType(context, spec.BitWidth)) {
+  for (const llvm::DataLayout::PrimitiveSpec &spec : layout.getFloatSpecs()) {
+    if (FloatType type = getFloatType(context, spec.BitWidth)) {
       addType(type, {inBits(spec.ABIAlign), inBits(spec.PrefAlign)});
     } else if (loc) {
-      emitError(*loc, "unsupported floating-point data layout width: ")
+      emitWarning(*loc, "ignoring alignment for unsupported float width: ")
           << spec.BitWidth;
-      return {};
     }
   }
-  for (const auto &spec : layout.getPointerSpecs()) {
-    if (loc && !spec.AddrSpaceName.empty()) {
-      emitError(*loc, "unsupported named address space: ")
-          << spec.AddrSpaceName;
-      return {};
-    }
+  for (const llvm::DataLayout::PointerSpec &spec : layout.getPointerSpecs()) {
+    if (loc && !spec.AddrSpaceName.empty())
+      emitWarning(*loc, "ignoring name '")
+          << spec.AddrSpaceName << "' for address space " << spec.AddrSpace;
     if (loc && (spec.HasExternalState || spec.HasUnstableRepresentation ||
                 !spec.NullPtrValue.isZero()))
       emitWarning(*loc, "unhandled pointer properties for address space ")
@@ -88,7 +85,7 @@ mlir::LLVM::detail::importDataLayout(const llvm::DataLayout &layout,
              spec.IndexBitWidth});
   }
   if (loc) {
-    for (const auto &spec : layout.getVectorSpecs())
+    for (const llvm::DataLayout::PrimitiveSpec &spec : layout.getVectorSpecs())
       emitWarning(*loc, "unhandled vector alignment for bit width ")
           << spec.BitWidth;
     if (layout.vectorsAreElementAligned())
@@ -124,10 +121,10 @@ mlir::LLVM::detail::importDataLayout(const llvm::DataLayout &layout,
   addAddressSpace(DLTIDialect::kDataLayoutAllocaMemorySpaceKey,
                   layout.getAllocaAddrSpace());
 
-  if (auto alignment = layout.getStackAlignment())
+  if (llvm::MaybeAlign alignment = layout.getStackAlignment())
     addEntry(DLTIDialect::kDataLayoutStackAlignmentKey,
              builder.getI64IntegerAttr(inBits(*alignment)));
-  if (auto alignment = layout.getFunctionPtrAlign()) {
+  if (llvm::MaybeAlign alignment = layout.getFunctionPtrAlign()) {
     bool dependent =
         layout.getFunctionPtrAlignType() ==
         llvm::DataLayout::FunctionPtrAlignType::MultipleOfFunctionAlign;
@@ -135,7 +132,7 @@ mlir::LLVM::detail::importDataLayout(const llvm::DataLayout &layout,
              FunctionPointerAlignmentAttr::get(context, inBits(*alignment),
                                                dependent));
   }
-  if (auto widths = layout.getLegalIntWidths(); !widths.empty()) {
+  if (ArrayRef<unsigned> widths = layout.getLegalIntWidths(); !widths.empty()) {
     SmallVector<int32_t> values(widths.begin(), widths.end());
     addEntry(DLTIDialect::kDataLayoutLegalIntWidthsKey,
              builder.getDenseI32ArrayAttr(values));

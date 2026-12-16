@@ -317,13 +317,13 @@ target datalayout = "e-m-i64:64"
 ; // -----
 
 ; CHECK:      import-failure.ll
-; CHECK-SAME: error: unsupported floating-point data layout width: 24
+; CHECK-SAME: warning: ignoring alignment for unsupported float width: 24
 target datalayout = "f24:32"
 
 ; // -----
 
 ; CHECK:      import-failure.ll
-; CHECK-SAME: error: unsupported named address space: custom
+; CHECK-SAME: warning: ignoring name 'custom' for address space 1
 target datalayout = "p1(custom):32:32"
 
 ; // -----

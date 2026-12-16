@@ -76,7 +76,7 @@ TEST(DataLayoutTest, EffectiveSpecifications) {
   EXPECT_EQ(DL.getManglingMode(), "o");
   EXPECT_TRUE(DataLayout("").getManglingMode().empty());
 
-  auto Ints = DL.getIntegerSpecs();
+  ArrayRef<DataLayout::PrimitiveSpec> Ints = DL.getIntegerSpecs();
   ASSERT_EQ(Ints.size(), 4u);
   EXPECT_EQ(Ints[0].BitWidth, 8u);
   EXPECT_EQ(Ints[2].BitWidth, 32u);
@@ -87,7 +87,7 @@ TEST(DataLayoutTest, EffectiveSpecifications) {
               testing::ElementsAre(
                   DataLayout::PrimitiveSpec{128, Align(8), Align(16)}));
 
-  auto Pointers = DL.getPointerSpecs();
+  ArrayRef<DataLayout::PointerSpec> Pointers = DL.getPointerSpecs();
   ASSERT_EQ(Pointers.size(), 3u);
   EXPECT_EQ(Pointers[0].AddrSpace, 0u);
   EXPECT_EQ(Pointers[1].AddrSpace, 1u);

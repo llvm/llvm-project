@@ -31,9 +31,8 @@ namespace LLVM::detail {
 /// null if the bit width is not supported.
 FloatType getFloatType(MLIRContext *context, unsigned width);
 
-/// Translate the properties representable in DLTI. When importing a module,
-/// pass its location to diagnose unsupported properties and return a null
-/// attribute on error.
+/// Translate the same properties as mlir::translateDataLayout. If provided,
+/// use `loc` to warn about omitted properties.
 DataLayoutSpecInterface importDataLayout(const llvm::DataLayout &layout,
                                          MLIRContext *context,
                                          std::optional<Location> loc);
