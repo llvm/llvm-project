@@ -139,3 +139,13 @@
         jmpl 8+%fp, %g0
         ! CHECK: :[[#@LINE+1]]:14: error: unknown token in expression
         ta 3+%sp
+        !! A call to an absolute address from -16384 to -8193 or from 8192 to
+        !! 16383 is out of range.
+        ! CHECK: :[[#@LINE+1]]:14: error: call target out of range
+        call 8192
+        ! CHECK: :[[#@LINE+1]]:14: error: call target out of range
+        call 16383
+        ! CHECK: :[[#@LINE+1]]:14: error: call target out of range
+        call -8193
+        ! CHECK: :[[#@LINE+1]]:14: error: call target out of range
+        call -16384
