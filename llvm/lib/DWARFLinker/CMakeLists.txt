@@ -19,3 +19,4 @@ add_llvm_component_library(LLVMDWARFLinker
 
 add_subdirectory(Classic)
 add_subdirectory(Parallel)
+add_subdirectory(Parallel2)

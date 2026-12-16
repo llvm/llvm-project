@@ -30,6 +30,7 @@
 #include "llvm/DWARFLinker/Classic/DWARFLinker.h"
 #include "llvm/DWARFLinker/Classic/DWARFStreamer.h"
 #include "llvm/DWARFLinker/Parallel/DWARFLinker.h"
+#include "llvm/DWARFLinker/Parallel2/DWARFLinker.h"
 #include "llvm/DebugInfo/DIContext.h"
 #include "llvm/DebugInfo/DWARF/DWARFAbbreviationDeclaration.h"
 #include "llvm/DebugInfo/DWARF/DWARFContext.h"
@@ -243,23 +244,30 @@ ErrorOr<std::unique_ptr<DWARFFile>> DwarfLinkerForBinary::loadObject(
   std::unique_ptr<DWARFFile> Res;
 
   if (ErrorOrObj) {
-    auto Context = DWARFContext::create(
-        *ErrorOrObj, DWARFContext::ProcessDebugRelocations::Process, nullptr,
-        "",
-        [&](Error Err) {
-          handleAllErrors(std::move(Err), [&](ErrorInfoBase &Info) {
-            Diagnostics.error(Info.message());
+    std::unique_ptr<DWARFContext> Context;
+    std::unique_ptr<AddressManager> Addresses;
+    // The parallel2 linker reads the debug sections itself. Creating these for
+    // every object file takes longer than it is meant to take in total.
+    if (Options.DWARFLinkerType != DsymutilDWARFLinkerType::Parallel2) {
+      Context = DWARFContext::create(
+          *ErrorOrObj, DWARFContext::ProcessDebugRelocations::Process, nullptr,
+          "",
+          [&](Error Err) {
+            handleAllErrors(std::move(Err), [&](ErrorInfoBase &Info) {
+              Diagnostics.error(Info.message());
+            });
+          },
+          [&](Error Warning) {
+            handleAllErrors(std::move(Warning), [&](ErrorInfoBase &Info) {
+              reportWarning(Info.message());
+            });
           });
-        },
-        [&](Error Warning) {
-          handleAllErrors(std::move(Warning), [&](ErrorInfoBase &Info) {
-            reportWarning(Info.message());
-          });
-        });
-    DLBRM->init(*Context);
+      DLBRM->init(*Context);
+      Addresses =
+          std::make_unique<AddressManager>(*this, *ErrorOrObj, Obj, DLBRM);
+    }
     Res = std::make_unique<DWARFFile>(
-        Obj.getObjectFilename(), std::move(Context),
-        std::make_unique<AddressManager>(*this, *ErrorOrObj, Obj, DLBRM),
+        Obj.getObjectFilename(), std::move(Context), std::move(Addresses),
         [&](StringRef FileName) { BinHolder.eraseObjectEntry(FileName); });
     Res->UnitOffsetsFunc = [DLBRM](uint64_t UnitOffset,
                                    uint64_t DebugInfoOffset,
@@ -680,10 +688,15 @@ void DwarfLinkerForBinary::copySwiftReflectionMetadata(
 }
 
 bool DwarfLinkerForBinary::link(const DebugMap &Map) {
-  if (Options.DWARFLinkerType == DsymutilDWARFLinkerType::Parallel)
+  switch (Options.DWARFLinkerType) {
+  case DsymutilDWARFLinkerType::Classic:
+    return linkImpl<classic::DWARFLinker>(Map, Options.FileType);
+  case DsymutilDWARFLinkerType::Parallel:
     return linkImpl<parallel::DWARFLinker>(Map, Options.FileType);
-
-  return linkImpl<classic::DWARFLinker>(Map, Options.FileType);
+  case DsymutilDWARFLinkerType::Parallel2:
+    return linkImpl<parallel2::DWARFLinker>(Map, Options.FileType);
+  }
+  llvm_unreachable("All cases handled above!");
 }
 
 template <typename Linker>
@@ -746,8 +759,9 @@ bool DwarfLinkerForBinary::linkImpl(
             Streamer->emitSectionContents(Section->getContents(),
                                           Section->getKind());
           });
-    } else
+    } else if constexpr (std::is_same<Linker, classic::DWARFLinker>::value) {
       GeneralLinker->setOutputDWARFEmitter(Streamer.get());
+    }
   }
 
   PseudoProbeLinker PL(Options);

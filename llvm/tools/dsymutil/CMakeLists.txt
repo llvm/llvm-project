@@ -14,6 +14,7 @@ set(LLVM_LINK_COMPONENTS
   DWARFLinker
   DWARFLinkerClassic
   DWARFLinkerParallel
+  DWARFLinkerParallel2
   DebugInfoDWARF
   DebugInfoDWARFLowLevel
   MC
@@ -33,7 +34,6 @@ add_llvm_tool(dsymutil
   DwarfLinkerForBinary.cpp
   MachODebugMapParser.cpp
   MachOUtils.cpp
-  Parallel2/Driver.cpp
   PseudoProbeLinker.cpp
   Reproducer.cpp
   RelocationMap.cpp
