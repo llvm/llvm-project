@@ -28,6 +28,14 @@ class StructuralHashImpl {
 
   bool DetailedHash;
 
+  StructuralTypeHashCache *ExternalTypeCache;
+  StructuralTypeHashCache LocalTypeCache;
+  StructuralTypeHashCache &getTypeCache() {
+    if (ExternalTypeCache)
+      return *ExternalTypeCache;
+    return LocalTypeCache;
+  }
+
   // This random value acts as a block header, as otherwise the partition of
   // opcodes into BBs wouldn't affect the hash, only the order of the opcodes.
   static constexpr stable_hash BlockHeaderHash = 45798;
@@ -54,14 +62,7 @@ class StructuralHashImpl {
   /// Assign a unique ID to each Value in the order they are first seen.
   DenseMap<const Value *, int> ValueToId;
 
-  StructuralTypeHashCache LocalTypeCache;
-  StructuralTypeHashCache *ExternalTypeCache;
 
-  StructuralTypeHashCache &getTypeCache() {
-    if (ExternalTypeCache)
-      return *ExternalTypeCache;
-    return LocalTypeCache;
-  }
 
   stable_hash hashType(Type *ValueType) {
     auto &TypeCache = getTypeCache();
