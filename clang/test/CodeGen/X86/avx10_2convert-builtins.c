@@ -7,7 +7,6 @@
 
 #include <immintrin.h>
 
-
 __m256h test_mm256_cvtbf8_ph(__m128i A) {
   // CHECK-LABEL: @test_mm256_cvtbf8_ph
   // CHECK: sext <16 x i8> %{{.*}} to <16 x i16>
@@ -15,7 +14,6 @@ __m256h test_mm256_cvtbf8_ph(__m128i A) {
   // CHECK: ret <16 x half> %{{.*}}
   return _mm256_cvtbf8_ph(A);
 }
-
 
 __m256h test_mm256_mask_cvtbf8_ph(__m256h S, __mmask16 M, __m128i A) {
   // CHECK-LABEL: @test_mm256_mask_cvtbf8_ph
@@ -26,7 +24,6 @@ __m256h test_mm256_mask_cvtbf8_ph(__m256h S, __mmask16 M, __m128i A) {
   return _mm256_mask_cvtbf8_ph(S, M, A);
 }
 
-
 __m256h test_mm256_maskz_cvtbf8_ph(__mmask16 M, __m128i A) {
   // CHECK-LABEL: @test_mm256_maskz_cvtbf8_ph
   // CHECK: sext <16 x i8> %{{.*}} to <16 x i16>
@@ -36,7 +33,6 @@ __m256h test_mm256_maskz_cvtbf8_ph(__mmask16 M, __m128i A) {
   return _mm256_maskz_cvtbf8_ph(M, A);
 }
 
-
 __m128h test_mm_cvtbf8_ph(__m128i A) {
   // CHECK-LABEL: @test_mm_cvtbf8_ph
   // CHECK: sext <8 x i8> %{{.*}} to <8 x i16>
@@ -44,7 +40,6 @@ __m128h test_mm_cvtbf8_ph(__m128i A) {
   // CHECK: ret <8 x half> %{{.*}}
   return _mm_cvtbf8_ph(A);
 }
-
 
 __m128h test_mm_mask_cvtbf8_ph(__m128h S, __mmask8 M, __m128i A) {
   // CHECK-LABEL: @test_mm_mask_cvtbf8_ph
@@ -54,7 +49,6 @@ __m128h test_mm_mask_cvtbf8_ph(__m128h S, __mmask8 M, __m128i A) {
   // CHECK: ret <8 x half> %{{.*}}
   return _mm_mask_cvtbf8_ph(S, M, A);
 }
-
 
 __m128h test_mm_maskz_cvtbf8_ph(__mmask8 M, __m128i A) {
   // CHECK-LABEL: @test_mm_maskz_cvtbf8_ph

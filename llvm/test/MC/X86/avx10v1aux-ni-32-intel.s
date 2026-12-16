@@ -1299,4 +1299,3 @@
 // CHECK: vpdpwuuds zmm2 {k7} {z}, zmm3, dword ptr [edx - 512]{1to16}
 // CHECK: encoding: [0x62,0xf2,0x64,0xdf,0xd3,0x52,0x80]
           vpdpwuuds zmm2 {k7} {z}, zmm3, dword ptr [edx - 512]{1to16}
-

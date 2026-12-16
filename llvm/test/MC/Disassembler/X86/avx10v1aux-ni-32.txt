@@ -1300,4 +1300,3 @@
 # ATT:   vpdpwuuds  -512(%edx){1to16}, %zmm3, %zmm2 {%k7} {z}
 # INTEL: vpdpwuuds zmm2 {k7} {z}, zmm3, dword ptr [edx - 512]{1to16}
 0x62,0xf2,0x64,0xdf,0xd3,0x52,0x80
-

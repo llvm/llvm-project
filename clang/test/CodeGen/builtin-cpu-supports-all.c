@@ -550,7 +550,7 @@ TEST_CPU_SUPPORTS(avx10v2aux, "avx10v2aux")
 
 // CHECK-LABEL: define{{.*}} void @test_avx10v1aux(
 // CHECK: [[LOAD:%[^ ]+]] = load i32, ptr getelementptr inbounds nuw (i8, ptr @__cpu_features2, i64 8)
-// CHECK: = and i32 [[LOAD]], 536870912
+// CHECK: = and i32 [[LOAD]], 1073741824
 TEST_CPU_SUPPORTS(avx10v1aux, "avx10v1aux")
 
 // CHECK-LABEL: define{{.*}} void @test_avx10_3(

@@ -863,7 +863,7 @@ void X86TargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("__AVX10_2_512__");
   }
   if (HasAVX10_V1_AUX)
-    Builder.defineMacro("__AVX10_V1_AUX__");
+    Builder.defineMacro("__AVX10V1AUX__");
   if (HasAVX10_3)
     Builder.defineMacro("__AVX10_3__");
   if (HasAVX10_V2_AUX)

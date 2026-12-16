@@ -7,7 +7,6 @@
 
 #include <immintrin.h>
 
-
 __m512h test_mm512_cvtbf8_ph(__m256i A) {
   // CHECK-LABEL: @test_mm512_cvtbf8_ph
   // CHECK: sext <32 x i8> %{{.*}} to <32 x i16>
@@ -15,7 +14,6 @@ __m512h test_mm512_cvtbf8_ph(__m256i A) {
   // CHECK: ret <32 x half> %{{.*}}
   return _mm512_cvtbf8_ph(A);
 }
-
 
 __m512h test_mm512_mask_cvtbf8_ph(__m512h S, __mmask32 M, __m256i A) {
   // CHECK-LABEL: @test_mm512_mask_cvtbf8_ph
@@ -25,7 +23,6 @@ __m512h test_mm512_mask_cvtbf8_ph(__m512h S, __mmask32 M, __m256i A) {
   // CHECK: ret <32 x half> %{{.*}}
   return _mm512_mask_cvtbf8_ph(S, M, A);
 }
-
 
 __m512h test_mm512_maskz_cvtbf8_ph(__mmask32 M, __m256i A) {
   // CHECK-LABEL: @test_mm512_maskz_cvtbf8_ph

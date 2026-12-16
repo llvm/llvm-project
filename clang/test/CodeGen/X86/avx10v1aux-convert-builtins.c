@@ -9,7 +9,7 @@
 
 __m128h test_mm_cvtx2ps_ph(__m128 __A, __m128 __B) {
   // CHECK-LABEL: @test_mm_cvtx2ps_ph(
-  // CHECK: call <8 x half> @llvm.x86.avx10.mask.vcvt2ps2phx.128
+  // CHECK: call <8 x half> @llvm.x86.avx10.mask.vcvt2ps2phx.128(<4 x float> %{{.*}}, <4 x float> %{{.*}}, <8 x half> %{{.*}}, i8 -1)
   return _mm_cvtx2ps_ph(__A, __B);
 }
 
@@ -21,13 +21,14 @@ __m128h test_mm_mask_cvtx2ps_ph(__m128h __W, __mmask8 __U, __m128 __A, __m128 __
 
 __m128h test_mm_maskz_cvtx2ps_ph(__mmask8 __U, __m128 __A, __m128 __B) {
   // CHECK-LABEL: @test_mm_maskz_cvtx2ps_ph(
+  // CHECK: zeroinitializer
   // CHECK: call <8 x half> @llvm.x86.avx10.mask.vcvt2ps2phx.128
   return _mm_maskz_cvtx2ps_ph(__U, __A, __B);
 }
 
 __m256h test_mm256_cvtx2ps_ph(__m256 __A, __m256 __B) {
   // CHECK-LABEL: @test_mm256_cvtx2ps_ph(
-  // CHECK: call <16 x half> @llvm.x86.avx10.mask.vcvt2ps2phx.256
+  // CHECK: call <16 x half> @llvm.x86.avx10.mask.vcvt2ps2phx.256(<8 x float> %{{.*}}, <8 x float> %{{.*}}, <16 x half> %{{.*}}, i16 -1)
   return _mm256_cvtx2ps_ph(__A, __B);
 }
 
@@ -39,13 +40,14 @@ __m256h test_mm256_mask_cvtx2ps_ph(__m256h __W, __mmask16 __U, __m256 __A, __m25
 
 __m256h test_mm256_maskz_cvtx2ps_ph(__mmask16 __U, __m256 __A, __m256 __B) {
   // CHECK-LABEL: @test_mm256_maskz_cvtx2ps_ph(
+  // CHECK: zeroinitializer
   // CHECK: call <16 x half> @llvm.x86.avx10.mask.vcvt2ps2phx.256
   return _mm256_maskz_cvtx2ps_ph(__U, __A, __B);
 }
 
 __m128i test_mm_cvtbiasph_bf8(__m128i __A, __m128h __B) {
   // CHECK-LABEL: @test_mm_cvtbiasph_bf8(
-  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2bf8128(
+  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2bf8128(<16 x i8> %{{.*}}, <8 x half> %{{.*}}, <16 x i8> %{{.*}}, i8 -1)
   return _mm_cvtbiasph_bf8(__A, __B);
 }
 
@@ -57,13 +59,14 @@ __m128i test_mm_mask_cvtbiasph_bf8(__m128i __W, __mmask8 __U, __m128i __A, __m12
 
 __m128i test_mm_maskz_cvtbiasph_bf8(__mmask8 __U, __m128i __A, __m128h __B) {
   // CHECK-LABEL: @test_mm_maskz_cvtbiasph_bf8(
+  // CHECK: zeroinitializer
   // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2bf8128(
   return _mm_maskz_cvtbiasph_bf8(__U, __A, __B);
 }
 
 __m128i test_mm256_cvtbiasph_bf8(__m256i __A, __m256h __B) {
   // CHECK-LABEL: @test_mm256_cvtbiasph_bf8(
-  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2bf8256(
+  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2bf8256(<32 x i8> %{{.*}}, <16 x half> %{{.*}}, <16 x i8> %{{.*}}, i16 -1)
   return _mm256_cvtbiasph_bf8(__A, __B);
 }
 
@@ -75,13 +78,14 @@ __m128i test_mm256_mask_cvtbiasph_bf8(__m128i __W, __mmask16 __U, __m256i __A, _
 
 __m128i test_mm256_maskz_cvtbiasph_bf8(__mmask16 __U, __m256i __A, __m256h __B) {
   // CHECK-LABEL: @test_mm256_maskz_cvtbiasph_bf8(
+  // CHECK: zeroinitializer
   // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2bf8256(
   return _mm256_maskz_cvtbiasph_bf8(__U, __A, __B);
 }
 
 __m128i test_mm_cvts_biasph_bf8(__m128i __A, __m128h __B) {
   // CHECK-LABEL: @test_mm_cvts_biasph_bf8(
-  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2bf8s128(
+  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2bf8s128(<16 x i8> %{{.*}}, <8 x half> %{{.*}}, <16 x i8> %{{.*}}, i8 -1)
   return _mm_cvts_biasph_bf8(__A, __B);
 }
 
@@ -93,13 +97,14 @@ __m128i test_mm_mask_cvts_biasph_bf8(__m128i __W, __mmask8 __U, __m128i __A, __m
 
 __m128i test_mm_maskz_cvts_biasph_bf8(__mmask8 __U, __m128i __A, __m128h __B) {
   // CHECK-LABEL: @test_mm_maskz_cvts_biasph_bf8(
+  // CHECK: zeroinitializer
   // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2bf8s128(
   return _mm_maskz_cvts_biasph_bf8(__U, __A, __B);
 }
 
 __m128i test_mm256_cvts_biasph_bf8(__m256i __A, __m256h __B) {
   // CHECK-LABEL: @test_mm256_cvts_biasph_bf8(
-  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2bf8s256(
+  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2bf8s256(<32 x i8> %{{.*}}, <16 x half> %{{.*}}, <16 x i8> %{{.*}}, i16 -1)
   return _mm256_cvts_biasph_bf8(__A, __B);
 }
 
@@ -111,13 +116,14 @@ __m128i test_mm256_mask_cvts_biasph_bf8(__m128i __W, __mmask16 __U, __m256i __A,
 
 __m128i test_mm256_maskz_cvts_biasph_bf8(__mmask16 __U, __m256i __A, __m256h __B) {
   // CHECK-LABEL: @test_mm256_maskz_cvts_biasph_bf8(
+  // CHECK: zeroinitializer
   // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2bf8s256(
   return _mm256_maskz_cvts_biasph_bf8(__U, __A, __B);
 }
 
 __m128i test_mm_cvtbiasph_hf8(__m128i __A, __m128h __B) {
   // CHECK-LABEL: @test_mm_cvtbiasph_hf8(
-  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2hf8128(
+  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2hf8128(<16 x i8> %{{.*}}, <8 x half> %{{.*}}, <16 x i8> %{{.*}}, i8 -1)
   return _mm_cvtbiasph_hf8(__A, __B);
 }
 
@@ -129,13 +135,14 @@ __m128i test_mm_mask_cvtbiasph_hf8(__m128i __W, __mmask8 __U, __m128i __A, __m12
 
 __m128i test_mm_maskz_cvtbiasph_hf8(__mmask8 __U, __m128i __A, __m128h __B) {
   // CHECK-LABEL: @test_mm_maskz_cvtbiasph_hf8(
+  // CHECK: zeroinitializer
   // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2hf8128(
   return _mm_maskz_cvtbiasph_hf8(__U, __A, __B);
 }
 
 __m128i test_mm256_cvtbiasph_hf8(__m256i __A, __m256h __B) {
   // CHECK-LABEL: @test_mm256_cvtbiasph_hf8(
-  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2hf8256(
+  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2hf8256(<32 x i8> %{{.*}}, <16 x half> %{{.*}}, <16 x i8> %{{.*}}, i16 -1)
   return _mm256_cvtbiasph_hf8(__A, __B);
 }
 
@@ -147,13 +154,14 @@ __m128i test_mm256_mask_cvtbiasph_hf8(__m128i __W, __mmask16 __U, __m256i __A, _
 
 __m128i test_mm256_maskz_cvtbiasph_hf8(__mmask16 __U, __m256i __A, __m256h __B) {
   // CHECK-LABEL: @test_mm256_maskz_cvtbiasph_hf8(
+  // CHECK: zeroinitializer
   // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2hf8256(
   return _mm256_maskz_cvtbiasph_hf8(__U, __A, __B);
 }
 
 __m128i test_mm_cvts_biasph_hf8(__m128i __A, __m128h __B) {
   // CHECK-LABEL: @test_mm_cvts_biasph_hf8(
-  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2hf8s128(
+  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2hf8s128(<16 x i8> %{{.*}}, <8 x half> %{{.*}}, <16 x i8> %{{.*}}, i8 -1)
   return _mm_cvts_biasph_hf8(__A, __B);
 }
 
@@ -165,13 +173,14 @@ __m128i test_mm_mask_cvts_biasph_hf8(__m128i __W, __mmask8 __U, __m128i __A, __m
 
 __m128i test_mm_maskz_cvts_biasph_hf8(__mmask8 __U, __m128i __A, __m128h __B) {
   // CHECK-LABEL: @test_mm_maskz_cvts_biasph_hf8(
+  // CHECK: zeroinitializer
   // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2hf8s128(
   return _mm_maskz_cvts_biasph_hf8(__U, __A, __B);
 }
 
 __m128i test_mm256_cvts_biasph_hf8(__m256i __A, __m256h __B) {
   // CHECK-LABEL: @test_mm256_cvts_biasph_hf8(
-  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2hf8s256(
+  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2hf8s256(<32 x i8> %{{.*}}, <16 x half> %{{.*}}, <16 x i8> %{{.*}}, i16 -1)
   return _mm256_cvts_biasph_hf8(__A, __B);
 }
 
@@ -183,6 +192,7 @@ __m128i test_mm256_mask_cvts_biasph_hf8(__m128i __W, __mmask16 __U, __m256i __A,
 
 __m128i test_mm256_maskz_cvts_biasph_hf8(__mmask16 __U, __m256i __A, __m256h __B) {
   // CHECK-LABEL: @test_mm256_maskz_cvts_biasph_hf8(
+  // CHECK: zeroinitializer
   // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasph2hf8s256(
   return _mm256_maskz_cvts_biasph_hf8(__U, __A, __B);
 }
@@ -365,7 +375,7 @@ __m256i test_mm256_maskz_cvts_2ph_hf8(__mmask32 __U, __m256h __A, __m256h __B) {
 
 __m128h test_mm_cvthf8_ph(__m128i __A) {
   // CHECK-LABEL: @test_mm_cvthf8_ph(
-  // CHECK: call <8 x half> @llvm.x86.avx10.mask.vcvthf82ph128(
+  // CHECK: call <8 x half> @llvm.x86.avx10.mask.vcvthf82ph128(<16 x i8> %{{.*}}, <8 x half> zeroinitializer, i8 -1)
   return _mm_cvthf8_ph(__A);
 }
 
@@ -377,13 +387,14 @@ __m128h test_mm_mask_cvthf8_ph(__m128h __A, __mmask8 __B, __m128i __C) {
 
 __m128h test_mm_maskz_cvthf8_ph(__mmask8 __A, __m128i __B) {
   // CHECK-LABEL: @test_mm_maskz_cvthf8_ph(
+  // CHECK: zeroinitializer
   // CHECK: call <8 x half> @llvm.x86.avx10.mask.vcvthf82ph128(
   return _mm_maskz_cvthf8_ph(__A, __B);
 }
 
 __m256h test_mm256_cvthf8_ph(__m128i __A) {
   // CHECK-LABEL: @test_mm256_cvthf8_ph(
-  // CHECK: call <16 x half> @llvm.x86.avx10.mask.vcvthf82ph256(
+  // CHECK: call <16 x half> @llvm.x86.avx10.mask.vcvthf82ph256(<16 x i8> %{{.*}}, <16 x half> zeroinitializer, i16 -1)
   return _mm256_cvthf8_ph(__A);
 }
 
@@ -395,13 +406,14 @@ __m256h test_mm256_mask_cvthf8_ph(__m256h __A, __mmask16 __B, __m128i __C) {
 
 __m256h test_mm256_maskz_cvthf8_ph(__mmask16 __A, __m128i __B) {
   // CHECK-LABEL: @test_mm256_maskz_cvthf8_ph(
+  // CHECK: zeroinitializer
   // CHECK: call <16 x half> @llvm.x86.avx10.mask.vcvthf82ph256(
   return _mm256_maskz_cvthf8_ph(__A, __B);
 }
 
 __m128i test_mm_cvtph_bf8(__m128h __A) {
   // CHECK-LABEL: @test_mm_cvtph_bf8(
-  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2bf8128(
+  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2bf8128(<8 x half> %{{.*}}, <16 x i8> %{{.*}}, i8 -1)
   return _mm_cvtph_bf8(__A);
 }
 
@@ -413,13 +425,14 @@ __m128i test_mm_mask_cvtph_bf8(__m128i __A, __mmask8 __B, __m128h __C) {
 
 __m128i test_mm_maskz_cvtph_bf8(__mmask8 __A, __m128h __B) {
   // CHECK-LABEL: @test_mm_maskz_cvtph_bf8(
+  // CHECK: zeroinitializer
   // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2bf8128(
   return _mm_maskz_cvtph_bf8(__A, __B);
 }
 
 __m128i test_mm256_cvtph_bf8(__m256h __A) {
   // CHECK-LABEL: @test_mm256_cvtph_bf8(
-  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2bf8256(
+  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2bf8256(<16 x half> %{{.*}}, <16 x i8> %{{.*}}, i16 -1)
   return _mm256_cvtph_bf8(__A);
 }
 
@@ -431,13 +444,14 @@ __m128i test_mm256_mask_cvtph_bf8(__m128i __A, __mmask16 __B, __m256h __C) {
 
 __m128i test_mm256_maskz_cvtph_bf8(__mmask16 __A, __m256h __B) {
   // CHECK-LABEL: @test_mm256_maskz_cvtph_bf8(
+  // CHECK: zeroinitializer
   // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2bf8256(
   return _mm256_maskz_cvtph_bf8(__A, __B);
 }
 
 __m128i test_mm_cvts_ph_bf8(__m128h __A) {
   // CHECK-LABEL: @test_mm_cvts_ph_bf8(
-  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2bf8s128(
+  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2bf8s128(<8 x half> %{{.*}}, <16 x i8> %{{.*}}, i8 -1)
   return _mm_cvts_ph_bf8(__A);
 }
 
@@ -449,13 +463,14 @@ __m128i test_mm_mask_cvts_ph_bf8(__m128i __A, __mmask8 __B, __m128h __C) {
 
 __m128i test_mm_maskz_cvts_ph_bf8(__mmask8 __A, __m128h __B) {
   // CHECK-LABEL: @test_mm_maskz_cvts_ph_bf8(
+  // CHECK: zeroinitializer
   // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2bf8s128(
   return _mm_maskz_cvts_ph_bf8(__A, __B);
 }
 
 __m128i test_mm256_cvts_ph_bf8(__m256h __A) {
   // CHECK-LABEL: @test_mm256_cvts_ph_bf8(
-  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2bf8s256(
+  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2bf8s256(<16 x half> %{{.*}}, <16 x i8> %{{.*}}, i16 -1)
   return _mm256_cvts_ph_bf8(__A);
 }
 
@@ -467,13 +482,14 @@ __m128i test_mm256_mask_cvts_ph_bf8(__m128i __A, __mmask16 __B, __m256h __C) {
 
 __m128i test_mm256_maskz_cvts_ph_bf8(__mmask16 __A, __m256h __B) {
   // CHECK-LABEL: @test_mm256_maskz_cvts_ph_bf8(
+  // CHECK: zeroinitializer
   // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2bf8s256(
   return _mm256_maskz_cvts_ph_bf8(__A, __B);
 }
 
 __m128i test_mm_cvtph_hf8(__m128h __A) {
   // CHECK-LABEL: @test_mm_cvtph_hf8(
-  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2hf8128(
+  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2hf8128(<8 x half> %{{.*}}, <16 x i8> %{{.*}}, i8 -1)
   return _mm_cvtph_hf8(__A);
 }
 
@@ -485,13 +501,14 @@ __m128i test_mm_mask_cvtph_hf8(__m128i __A, __mmask8 __B, __m128h __C) {
 
 __m128i test_mm_maskz_cvtph_hf8(__mmask8 __A, __m128h __B) {
   // CHECK-LABEL: @test_mm_maskz_cvtph_hf8(
+  // CHECK: zeroinitializer
   // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2hf8128(
   return _mm_maskz_cvtph_hf8(__A, __B);
 }
 
 __m128i test_mm256_cvtph_hf8(__m256h __A) {
   // CHECK-LABEL: @test_mm256_cvtph_hf8(
-  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2hf8256(
+  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2hf8256(<16 x half> %{{.*}}, <16 x i8> %{{.*}}, i16 -1)
   return _mm256_cvtph_hf8(__A);
 }
 
@@ -503,13 +520,14 @@ __m128i test_mm256_mask_cvtph_hf8(__m128i __A, __mmask16 __B, __m256h __C) {
 
 __m128i test_mm256_maskz_cvtph_hf8(__mmask16 __A, __m256h __B) {
   // CHECK-LABEL: @test_mm256_maskz_cvtph_hf8(
+  // CHECK: zeroinitializer
   // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2hf8256(
   return _mm256_maskz_cvtph_hf8(__A, __B);
 }
 
 __m128i test_mm_cvts_ph_hf8(__m128h __A) {
   // CHECK-LABEL: @test_mm_cvts_ph_hf8(
-  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2hf8s128(
+  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2hf8s128(<8 x half> %{{.*}}, <16 x i8> %{{.*}}, i8 -1)
   return _mm_cvts_ph_hf8(__A);
 }
 
@@ -521,13 +539,14 @@ __m128i test_mm_mask_cvts_ph_hf8(__m128i __A, __mmask8 __B, __m128h __C) {
 
 __m128i test_mm_maskz_cvts_ph_hf8(__mmask8 __A, __m128h __B) {
   // CHECK-LABEL: @test_mm_maskz_cvts_ph_hf8(
+  // CHECK: zeroinitializer
   // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2hf8s128(
   return _mm_maskz_cvts_ph_hf8(__A, __B);
 }
 
 __m128i test_mm256_cvts_ph_hf8(__m256h __A) {
   // CHECK-LABEL: @test_mm256_cvts_ph_hf8(
-  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2hf8s256(
+  // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2hf8s256(<16 x half> %{{.*}}, <16 x i8> %{{.*}}, i16 -1)
   return _mm256_cvts_ph_hf8(__A);
 }
 
@@ -539,6 +558,7 @@ __m128i test_mm256_mask_cvts_ph_hf8(__m128i __A, __mmask16 __B, __m256h __C) {
 
 __m128i test_mm256_maskz_cvts_ph_hf8(__mmask16 __A, __m256h __B) {
   // CHECK-LABEL: @test_mm256_maskz_cvts_ph_hf8(
+  // CHECK: zeroinitializer
   // CHECK: call <16 x i8> @llvm.x86.avx10.mask.vcvtph2hf8s256(
   return _mm256_maskz_cvts_ph_hf8(__A, __B);
 }

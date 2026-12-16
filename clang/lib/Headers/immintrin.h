@@ -490,6 +490,7 @@ _storebe_i64(void * __P, long long __D) {
 #include <avx512vlvp2intersectintrin.h>
 
 #include <avx10_2bf16intrin.h>
+#include <avx10_2convertintrin.h>
 #include <avx10_2copyintrin.h>
 #include <avx10_2minmaxintrin.h>
 #include <avx10_2niintrin.h>
@@ -497,13 +498,12 @@ _storebe_i64(void * __P, long long __D) {
 #include <avx10_2satcvtintrin.h>
 
 #include <avx10_2_512bf16intrin.h>
+#include <avx10_2_512convertintrin.h>
 #include <avx10_2_512minmaxintrin.h>
 #include <avx10_2_512niintrin.h>
 #include <avx10_2_512satcvtdsintrin.h>
 #include <avx10_2_512satcvtintrin.h>
 
-#include <avx10_2_512convertintrin.h>
-#include <avx10_2convertintrin.h>
 #include <avx10v1aux_512intrin.h>
 #include <avx10v1auxintrin.h>
 #include <avx10v2aux_512intrin.h>

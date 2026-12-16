@@ -1299,4 +1299,3 @@
 // CHECK: vpdpwuuds  -512(%rdx){1to16}, %zmm23, %zmm22 {%k7} {z}
 // CHECK: encoding: [0x62,0xe2,0x44,0xd7,0xd3,0x72,0x80]
           vpdpwuuds  -512(%rdx){1to16}, %zmm23, %zmm22 {%k7} {z}
-
