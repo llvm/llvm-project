@@ -38,14 +38,14 @@ define void @test_fmul_lane0_lane1_loop(ptr %p, ptr %q, ptr %r, i64 %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P_4:%.*]] = getelementptr i8, ptr [[P]], i64 4
-; CHECK-NEXT:    [[VAL0:%.*]] = load float, ptr [[P]], align 4
-; CHECK-NEXT:    [[VAL1:%.*]] = load float, ptr [[P_4]], align 4
-; CHECK-NEXT:    [[ADD0:%.*]] = fadd float [[VAL0]], 5.000000e+00
-; CHECK-NEXT:    [[ADD1:%.*]] = fadd float [[VAL1]], 5.000000e+00
-; CHECK-NEXT:    store float [[ADD0]], ptr [[P]], align 4
-; CHECK-NEXT:    store float [[ADD1]], ptr [[P_4]], align 4
+; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[P]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd <2 x float> [[TMP0]], splat (float 5.000000e+00)
+; CHECK-NEXT:    store <2 x float> [[TMP1]], ptr [[P]], align 4
+; CHECK-NEXT:    [[ADD1:%.*]] = extractelement <2 x float> [[TMP1]], i64 1
+; CHECK-NEXT:    [[VAL0:%.*]] = extractelement <2 x float> [[TMP0]], i64 0
 ; CHECK-NEXT:    [[MUL0:%.*]] = fmul float [[VAL0]], [[ADD1]]
+; CHECK-NEXT:    [[ADD0:%.*]] = extractelement <2 x float> [[TMP1]], i64 0
+; CHECK-NEXT:    [[VAL1:%.*]] = extractelement <2 x float> [[TMP0]], i64 1
 ; CHECK-NEXT:    [[MUL1:%.*]] = fmul float [[ADD0]], [[VAL1]]
 ; CHECK-NEXT:    store float [[MUL0]], ptr [[Q]], align 4
 ; CHECK-NEXT:    store float [[MUL1]], ptr [[R]], align 4
@@ -120,9 +120,9 @@ define void @test_fmul_lane1_lane1(ptr %p, ptr %q) {
 ; CHECK-NEXT:    [[P_4:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[VAL1:%.*]] = load float, ptr [[P_4]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[P]], align 4
-; CHECK-NEXT:    [[ADD1:%.*]] = fadd float [[VAL1]], 5.000000e+00
 ; CHECK-NEXT:    [[TMP1:%.*]] = fadd <2 x float> [[TMP0]], splat (float 5.000000e+00)
 ; CHECK-NEXT:    store <2 x float> [[TMP1]], ptr [[P]], align 4
+; CHECK-NEXT:    [[ADD1:%.*]] = extractelement <2 x float> [[TMP1]], i64 1
 ; CHECK-NEXT:    [[MUL:%.*]] = fmul float [[VAL1]], [[ADD1]]
 ; CHECK-NEXT:    store float [[MUL]], ptr [[Q]], align 4
 ; CHECK-NEXT:    ret void
