@@ -810,3 +810,16 @@ let Predicates = [HasOSA2011] in {
   def : InstAlias<"pause $rs2", (WRASRrr ASR27, G0, IntRegs:$rs2), 1>;
   def : InstAlias<"pause $simm13", (WRASRri ASR27, G0, simm13Op:$simm13), 1>;
 } // Predicates = [HasOSA2011]
+
+// As in GNU as, the SPARClet multiply and accumulate instructions also take
+// the immediate first.
+let Predicates = [HasSPARClet] in {
+  def : InstAlias<"umacd $simm13, $rs1, $rd",
+                  (UMACDri IntRegs:$rd, IntRegs:$rs1, simm13Op:$simm13), 0>;
+  def : InstAlias<"smacd $simm13, $rs1, $rd",
+                  (SMACDri IntRegs:$rd, IntRegs:$rs1, simm13Op:$simm13), 0>;
+  def : InstAlias<"umuld $simm13, $rs1, $rd",
+                  (UMULDri IntRegs:$rd, IntRegs:$rs1, simm13Op:$simm13), 0>;
+  def : InstAlias<"smuld $simm13, $rs1, $rd",
+                  (SMULDri IntRegs:$rd, IntRegs:$rs1, simm13Op:$simm13), 0>;
+}
