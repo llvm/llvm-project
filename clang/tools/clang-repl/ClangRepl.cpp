@@ -374,7 +374,7 @@ int main(int argc, const char **argv) {
   }
 
   if (OptInputs.empty()) {
-    llvm::LineEditor LE("clang-repl");
+    llvm::LineEditor LE("clang-repl", Opts.history_file);
     std::string Input;
     LE.setListCompleter(ReplListCompleter(CB, *Interp));
     while (std::optional<std::string> Line = LE.readLine()) {

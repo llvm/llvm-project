@@ -8,6 +8,7 @@ def : AliasOf<"hip", "cuda=hip">, HelpText<"Enable HIP">, Flags<[HelpHidden]>;
 defm : ValueField<"cuda-path", "StringRef", "", "CUDA installation path">, MetaVarName<"<path>">, Flags<[HelpHidden]>;
 defm : BoolField<"help", "false", "Display available options">;
 defm : BoolField<"help-hidden", "false", "Display all available options">, Flags<[HelpHidden]>;
+defm : ValueField<"history-file", "StringRef", "", "Path to the file where command history is stored (default: ~/.clang-repl-history)">, MetaVarName<"<path>">;
 defm : BoolField<"host-jit-triple", "false", "Print the host JIT triple">, Flags<[HelpHidden]>;
 defm : BoolField<"host-supports-jit", "false", "Print whether the host supports JIT">, Flags<[HelpHidden]>;
 defm : RepeatedField<"mllvm", "StringRef", "Additional arguments to forward to LLVM's option processing">, MetaVarName<"<arg>">;
