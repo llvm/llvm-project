@@ -46,6 +46,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/ADT/iterator.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Bitstream/BitstreamReader.h"
@@ -548,6 +549,19 @@ private:
   /// A map of reversed (SourceManager::MaxLoadedOffset - SLocOffset)
   /// SourceLocation offsets to the modules containing them.
   GlobalSLocOffsetMapType GlobalSLocOffsetMap;
+
+  /// Results of recent getSLocEntryID() queries: the loaded source location
+  /// entry \c ID covers the offsets in [Start, End). Queries cluster on a few
+  /// entries at a time (a header and the macros expanded in it), and the
+  /// search this saves is comparatively expensive.
+  struct SLocEntryIDCacheEntry {
+    SourceLocation::UIntTy Start = 0;
+    SourceLocation::UIntTy End = 0;
+    int ID = 0;
+  };
+  static constexpr unsigned NumSLocEntryIDCacheEntries = 8;
+  SLocEntryIDCacheEntry SLocEntryIDCache[NumSLocEntryIDCacheEntries];
+  unsigned NextSLocEntryIDCacheEntry = 0;
 
   /// Types that have already been loaded from the chain.
   ///
@@ -1203,6 +1217,30 @@ private:
   /// The generation number of each identifier, which keeps track of
   /// the last time we loaded information about this identifier.
   llvm::DenseMap<const IdentifierInfo *, unsigned> IdentifierGeneration;
+
+  /// Module files with a non-empty HeaderFileInfoTable, in the order their AST
+  /// blocks were read.
+  SmallVector<ModuleFile *, 16> HeaderFileInfoModules;
+
+  /// Total number of entries across all tables in HeaderFileInfoModules.
+  uint64_t TotalHeaderFileInfoEntries = 0;
+
+  /// Cumulative number of module visits performed by GetHeaderFileInfo before
+  /// building HeaderFileInfoBySize.
+  uint64_t HeaderFileInfoScanProbes = 0;
+
+  /// Number of entries in HeaderFileInfoModules already indexed into
+  /// HeaderFileInfoBySize (0 when the index has not been built yet).
+  unsigned NumIndexedHeaderFileInfoModules = 0;
+
+  /// Lazily built map from header file size (in bytes) to the module files
+  /// whose HeaderFileInfoTable contains at least one entry with that size.
+  llvm::DenseMap<uint64_t, llvm::TinyPtrVector<ModuleFile *>>
+      HeaderFileInfoBySize;
+
+  /// File entries known not to be present in any currently loaded
+  /// HeaderFileInfoTable. Cleared whenever a new non-empty table is loaded.
+  llvm::DenseSet<const FileEntry *> MissingHeaderFileInfos;
 
   /// Contains declarations and definitions that could be
   /// "interesting" to the ASTConsumer, when we get that AST consumer.

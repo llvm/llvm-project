@@ -71,8 +71,27 @@ private:
   };
 
   struct MergedTable {
+    /// A lookup key for \c Data carrying a precomputed hash, so that neither
+    /// the repeated lookups made while merging tables nor \c find() have to
+    /// recompute it. The hash must be the one \c llvm::DenseMapInfo computes
+    /// for the key (see \c Info::MergedTableHash), which keeps the iteration
+    /// order of \c Data unchanged.
+    struct HashedKeyRef {
+      const internal_key_type &Key;
+      hash_value_type Hash;
+    };
+
+    struct KeyInfo : llvm::DenseMapInfo<internal_key_type> {
+      using llvm::DenseMapInfo<internal_key_type>::getHashValue;
+      using llvm::DenseMapInfo<internal_key_type>::isEqual;
+      static unsigned getHashValue(const HashedKeyRef &K) { return K.Hash; }
+      static bool isEqual(const HashedKeyRef &A, const internal_key_type &B) {
+        return llvm::DenseMapInfo<internal_key_type>::isEqual(A.Key, B);
+      }
+    };
+
     std::vector<file_type> Files;
-    llvm::DenseMap<internal_key_type, data_type> Data;
+    llvm::DenseMap<internal_key_type, data_type, KeyInfo> Data;
   };
 
   using Table = llvm::PointerUnion<OnDiskTable *, MergedTable *>;
@@ -146,6 +165,26 @@ private:
     if (!Merged)
       Merged = new MergedTable;
 
+    // For each merged entry that receives data from more than one source in
+    // this call (its previous data or several on-disk tables), the set of
+    // elements it already holds. Keeping the set for the whole call avoids
+    // data_type_builder rebuilding it from scratch for every table. Entries of
+    // \c Merged->Data may move while new keys are inserted, so the sets are
+    // found through a map of their own instead of being attached to entries.
+    struct SeenKey {
+      internal_key_type Key;
+      hash_value_type Hash;
+    };
+    struct SeenKeyInfo {
+      static unsigned getHashValue(const SeenKey &K) { return K.Hash; }
+      static bool isEqual(const SeenKey &A, const SeenKey &B) {
+        return llvm::DenseMapInfo<internal_key_type>::isEqual(A.Key, B.Key);
+      }
+    };
+    using SeenSet = llvm::SmallDenseSet<typename data_type::value_type, 16>;
+    llvm::SmallVector<SeenSet, 16> SeenSets;
+    llvm::DenseMap<SeenKey, unsigned, SeenKeyInfo> SeenSetIdx;
+
     // Read in all the tables and merge them together.
     // FIXME: Be smarter about which tables we merge.
     for (auto *ODT : tables()) {
@@ -158,9 +197,40 @@ private:
         // FIXME: Don't rely on the OnDiskHashTable format here.
         auto L = InfoObj.ReadKeyDataLength(LocalPtr);
         const internal_key_type &Key = InfoObj.ReadKey(LocalPtr, L.first);
-        data_type_builder ValueBuilder(Merged->Data[Key]);
-        InfoObj.ReadDataInto(Key, LocalPtr + L.first, L.second,
-                             ValueBuilder);
+        hash_value_type Hash = Info::MergedTableHash(Key, I.getHash());
+        data_type &Data =
+            Merged->Data
+                .insert_as(std::make_pair(Key, data_type()),
+                           typename MergedTable::HashedKeyRef{Key, Hash})
+                .first->second;
+        if (Data.empty()) {
+          data_type_builder ValueBuilder(Data);
+          InfoObj.ReadDataInto(Key, LocalPtr + L.first, L.second, ValueBuilder);
+          continue;
+        }
+
+        // Append the table's elements, skipping those already present, which
+        // is what data_type_builder would do with the existing data: a linear
+        // scan for a few elements, a set beyond that.
+        data_type Entries;
+        data_type_builder ValueBuilder(Entries);
+        InfoObj.ReadDataInto(Key, LocalPtr + L.first, L.second, ValueBuilder);
+        auto [SeenIt, NoSetYet] =
+            SeenSetIdx.try_emplace(SeenKey{Key, Hash}, SeenSets.size());
+        if (NoSetYet) {
+          if (Data.size() <= 4) {
+            SeenSetIdx.erase(SeenIt);
+            for (const auto &Entry : Entries)
+              if (!llvm::is_contained(Data, Entry))
+                Data.push_back(Entry);
+            continue;
+          }
+          SeenSets.emplace_back().insert_range(Data);
+        }
+        SeenSet &Seen = SeenSets[SeenIt->second];
+        for (const auto &Entry : Entries)
+          if (Seen.insert(Entry).second)
+            Data.push_back(Entry);
       }
 
       Merged->Files.push_back(ODT->File);
@@ -238,7 +308,8 @@ public:
     auto KeyHash = Info::ComputeHash(Key);
 
     if (MergedTable *M = getMergedTable()) {
-      auto It = M->Data.find(Key);
+      auto It = M->Data.find_as(typename MergedTable::HashedKeyRef{
+          Key, Info::MergedTableHash(Key, KeyHash)});
       if (It != M->Data.end())
         Result = It->second;
     }

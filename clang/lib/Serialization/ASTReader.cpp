@@ -1873,6 +1873,10 @@ ASTReader::readSLocOffset(ModuleFile *F, unsigned Index) {
 }
 
 int ASTReader::getSLocEntryID(SourceLocation::UIntTy SLocOffset) {
+  for (const SLocEntryIDCacheEntry &C : SLocEntryIDCache)
+    if (SLocOffset >= C.Start && SLocOffset < C.End)
+      return C.ID;
+
   auto SLocMapI =
       GlobalSLocOffsetMap.find(SourceManager::MaxLoadedOffset - SLocOffset - 1);
   assert(SLocMapI != GlobalSLocOffsetMap.end() &&
@@ -1906,7 +1910,22 @@ int ASTReader::getSLocEntryID(SourceLocation::UIntTy SLocOffset) {
 
   // The iterator points to the first entry with start offset greater than the
   // offset of interest. The previous entry must contain the offset of interest.
-  return F->SLocEntryBaseID + *std::prev(It);
+  int ID = F->SLocEntryBaseID + *std::prev(It);
+
+  // Remember the range of offsets this entry covers: from its own offset up to
+  // the offset of the following entry (already loaded by the search above), or
+  // to the end of the module file's source location space for its last entry.
+  // The entry offsets of a module file never change once it is loaded.
+  SLocEntryIDCacheEntry &C = SLocEntryIDCache[NextSLocEntryIDCacheEntry];
+  NextSLocEntryIDCacheEntry =
+      (NextSLocEntryIDCacheEntry + 1) % NumSLocEntryIDCacheEntries;
+  C.ID = ID;
+  C.Start = SourceMgr.LoadedSLocEntryTable[-ID - 2].getOffset();
+  C.End = It == llvm::index_range(0, F->LocalNumSLocEntries).end()
+              ? SourceManager::MaxLoadedOffset - SLocMapI->first
+              : SourceMgr.LoadedSLocEntryTable[-(F->SLocEntryBaseID + *It) - 2]
+                    .getOffset();
+  return ID;
 }
 
 std::pair<SourceLocation::UIntTy, SourceLocationEncoding::Chain>
@@ -4513,10 +4532,17 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
       F.HeaderFileInfoTableData = Blob.data();
       F.LocalNumHeaderFileInfos = Record[1];
       if (Record[0]) {
-        F.HeaderFileInfoTable = HeaderFileInfoLookupTable::Create(
+        auto *Table = HeaderFileInfoLookupTable::Create(
             (const unsigned char *)F.HeaderFileInfoTableData + Record[0],
+            (const unsigned char *)F.HeaderFileInfoTableData + sizeof(uint32_t),
             (const unsigned char *)F.HeaderFileInfoTableData,
             HeaderFileInfoTrait(*this, F));
+        F.HeaderFileInfoTable = Table;
+        if (!Table->isEmpty()) {
+          HeaderFileInfoModules.push_back(&F);
+          TotalHeaderFileInfoEntries += Table->getNumEntries();
+          MissingHeaderFileInfos.clear();
+        }
 
         PP.getHeaderSearchInfo().SetExternalSource(this);
         if (!PP.getHeaderSearchInfo().getExternalLookup())
@@ -5639,6 +5665,10 @@ ASTReader::ASTReadResult ASTReader::readUnhashedControlBlockImpl(
   // Read all of the records in the options block.
   RecordData Record;
   ASTReadResult Result = Success;
+  bool ReadHeaderSearchPaths =
+      Listener && !AllowCompatibleConfigurationMismatch;
+  bool ReadDiagnosticOptions =
+      ReadHeaderSearchPaths && ValidateDiagnosticOptions;
   while (true) {
     Expected<llvm::BitstreamEntry> MaybeEntry = Stream.advance();
     if (!MaybeEntry) {
@@ -5659,6 +5689,37 @@ ASTReader::ASTReadResult ASTReader::readUnhashedControlBlockImpl(
     case llvm::BitstreamEntry::Record:
       // The interesting case.
       break;
+    }
+
+    // DIAGNOSTIC_OPTIONS and HEADER_SEARCH_PATHS are by far the largest
+    // records of this block (every character of every path and warning flag
+    // is a separate unabbreviated field), and they are only needed to
+    // validate the configuration. Skip them without decoding when they will
+    // not be looked at, which is the case for every explicit module.
+    if (Entry.ID == llvm::bitc::UNABBREV_RECORD) {
+      uint64_t RecordStart = Stream.GetCurrentBitNo();
+      Expected<uint32_t> MaybeCode = Stream.ReadVBR(6);
+      if (!MaybeCode) {
+        // FIXME this drops the error.
+        consumeError(MaybeCode.takeError());
+        return Failure;
+      }
+      unsigned Code = MaybeCode.get();
+      if (llvm::Error Err = Stream.JumpToBit(RecordStart)) {
+        consumeError(std::move(Err));
+        return Failure;
+      }
+      if ((Code == DIAGNOSTIC_OPTIONS && !ReadDiagnosticOptions) ||
+          (Code == HEADER_SEARCH_PATHS && !ReadHeaderSearchPaths)) {
+        if (Expected<unsigned> Skipped = Stream.skipRecord(Entry.ID)) {
+          assert(*Skipped == Code && "skipped a different record?");
+          continue;
+        } else {
+          // FIXME this drops the error.
+          consumeError(Skipped.takeError());
+          return Failure;
+        }
+      }
     }
 
     // Read and process a record.
@@ -5687,15 +5748,14 @@ ASTReader::ASTReadResult ASTReader::readUnhashedControlBlockImpl(
       break;
     case DIAGNOSTIC_OPTIONS: {
       bool Complain = (ClientLoadCapabilities & ARR_OutOfDate) == 0;
-      if (Listener && ValidateDiagnosticOptions &&
-          !AllowCompatibleConfigurationMismatch &&
+      if (ReadDiagnosticOptions &&
           ParseDiagnosticOptions(Record, Filename, Complain, *Listener))
         Result = OutOfDate; // Don't return early.  Read the signature.
       break;
     }
     case HEADER_SEARCH_PATHS: {
       bool Complain = (ClientLoadCapabilities & ARR_ConfigurationMismatch) == 0;
-      if (Listener && !AllowCompatibleConfigurationMismatch &&
+      if (ReadHeaderSearchPaths &&
           ParseHeaderSearchPaths(Record, Complain, *Listener))
         Result = ConfigurationMismatch;
       break;
@@ -7335,20 +7395,40 @@ namespace {
 
   /// Visitor used to search for information about a header file.
   class HeaderFileInfoVisitor {
-  FileEntryRef FE;
+    FileEntryRef FE;
+    HeaderFileInfoTrait::internal_key_type KeyNoTS;
+    unsigned HashNoTS;
+    std::optional<unsigned> HashWithTS;
+    const llvm::SmallPtrSetImpl<ModuleFile *> *Candidates;
     std::optional<HeaderFileInfo> HFI;
 
   public:
-    explicit HeaderFileInfoVisitor(FileEntryRef FE) : FE(FE) {}
+    explicit HeaderFileInfoVisitor(
+        FileEntryRef FE,
+        const llvm::SmallPtrSetImpl<ModuleFile *> *Candidates = nullptr)
+        : FE(FE), KeyNoTS{FE.getSize(), 0, FE.getName(), /*Imported=*/false},
+          HashNoTS(HeaderFileInfoTrait::ComputeHash(KeyNoTS)),
+          Candidates(Candidates) {}
 
     bool operator()(ModuleFile &M) {
-      HeaderFileInfoLookupTable *Table
-        = static_cast<HeaderFileInfoLookupTable *>(M.HeaderFileInfoTable);
-      if (!Table)
+      if (Candidates && !Candidates->contains(&M))
+        return false;
+
+      HeaderFileInfoLookupTable *Table =
+          static_cast<HeaderFileInfoLookupTable *>(M.HeaderFileInfoTable);
+      if (!Table || Table->isEmpty())
         return false;
 
       // Look in the on-disk hash table for an entry for this file name.
-      HeaderFileInfoLookupTable::iterator Pos = Table->find(FE);
+      HeaderFileInfoLookupTable::iterator Pos = [&]() {
+        if (!M.HasTimestamps)
+          return Table->find_hashed(KeyNoTS, HashNoTS);
+        HeaderFileInfoTrait::internal_key_type Key = KeyNoTS;
+        Key.ModTime = FE.getModificationTime();
+        if (!HashWithTS)
+          HashWithTS = HeaderFileInfoTrait::ComputeHash(Key);
+        return Table->find_hashed(Key, *HashWithTS);
+      }();
       if (Pos == Table->end())
         return false;
 
@@ -7362,17 +7442,131 @@ namespace {
 } // namespace
 
 HeaderFileInfo ASTReader::GetHeaderFileInfo(FileEntryRef FE) {
+  if (HeaderFileInfoModules.empty())
+    return HeaderFileInfo();
+
+  const FileEntry *Entry = &FE.getFileEntry();
+  if (MissingHeaderFileInfos.contains(Entry))
+    return HeaderFileInfo();
+
+  if (HeaderFileInfoModules.size() == 1) {
+    HeaderFileInfoVisitor Visitor(FE);
+    if (Visitor(*HeaderFileInfoModules[0]))
+      return *Visitor.getHeaderFileInfo();
+    MissingHeaderFileInfos.insert(Entry);
+    return HeaderFileInfo();
+  }
+
+  // Lazily build a file-size -> ModuleFile* index once repeated scans over the
+  // module graph outweigh a single sequential pass over the table payloads.
+  // Each module probe incurs multiple random cache misses while indexing reads
+  // each table sequentially, so weight each probe as 4 indexed entries.
+  bool UseIndex = NumIndexedHeaderFileInfoModules > 0;
+  if (!UseIndex && ModuleMgr.size() > 8 &&
+      HeaderFileInfoScanProbes * 4 >= TotalHeaderFileInfoEntries)
+    UseIndex = true;
+
+  if (UseIndex) {
+    if (NumIndexedHeaderFileInfoModules < HeaderFileInfoModules.size()) {
+      if (NumIndexedHeaderFileInfoModules == 0)
+        HeaderFileInfoBySize.reserve(TotalHeaderFileInfoEntries);
+      for (unsigned I = NumIndexedHeaderFileInfoModules,
+                    E = HeaderFileInfoModules.size();
+           I != E; ++I) {
+        ModuleFile *M = HeaderFileInfoModules[I];
+        auto *Table =
+            static_cast<HeaderFileInfoLookupTable *>(M->HeaderFileInfoTable);
+        for (auto KI = Table->key_begin(), KE = Table->key_end(); KI != KE;
+             ++KI) {
+          const unsigned char *Ptr = KI.getItem();
+          (void)HeaderFileInfoTrait::ReadKeyDataLength(Ptr);
+          uint64_t Size = llvm::support::endian::read<
+              uint64_t, llvm::endianness::little>(Ptr);
+          auto &Mods = HeaderFileInfoBySize[Size];
+          if (Mods.empty() || Mods.back() != M)
+            Mods.push_back(M);
+        }
+      }
+      NumIndexedHeaderFileInfoModules = HeaderFileInfoModules.size();
+    }
+
+    auto It = HeaderFileInfoBySize.find(static_cast<uint64_t>(FE.getSize()));
+    if (It == HeaderFileInfoBySize.end()) {
+      MissingHeaderFileInfos.insert(Entry);
+      return HeaderFileInfo();
+    }
+
+    // Copy candidates before invoking the visitor, since ReadData may trigger
+    // callbacks or re-entrant lookups.
+    if (It->second.size() == 1) {
+      ModuleFile *Only = It->second.front();
+      HeaderFileInfoVisitor Visitor(FE);
+      if (Visitor(*Only))
+        return *Visitor.getHeaderFileInfo();
+      MissingHeaderFileInfos.insert(Entry);
+      return HeaderFileInfo();
+    }
+
+    // Preserve exact ModuleManager::visit ordering and import pruning when
+    // multiple module files contain a header of the same size.
+    llvm::SmallPtrSet<ModuleFile *, 8> CandidateSet(It->second.begin(),
+                                                    It->second.end());
+    HeaderFileInfoVisitor Visitor(FE, &CandidateSet);
+    ModuleMgr.visit(Visitor);
+    if (std::optional<HeaderFileInfo> HFI = Visitor.getHeaderFileInfo())
+      return *HFI;
+    MissingHeaderFileInfos.insert(Entry);
+    return HeaderFileInfo();
+  }
+
+  HeaderFileInfoScanProbes += ModuleMgr.size();
   HeaderFileInfoVisitor Visitor(FE);
   ModuleMgr.visit(Visitor);
   if (std::optional<HeaderFileInfo> HFI = Visitor.getHeaderFileInfo())
-      return *HFI;
+    return *HFI;
 
+  MissingHeaderFileInfos.insert(Entry);
   return HeaderFileInfo();
 }
 
 void ASTReader::ReadPragmaDiagnosticMappings(DiagnosticsEngine &Diag) {
   using DiagState = DiagnosticsEngine::DiagState;
   SmallVector<DiagState *, 32> DiagStates;
+
+  // Module files built with the same flags serialize identical diagnostic
+  // states, and a build typically imports hundreds of them. Share one
+  // DiagState between all module files whose state is derived from the same
+  // state (the same flags for the initial state, the same initial state for
+  // transitions) with the same serialized mappings. Module states are never
+  // modified afterwards, since only the translation unit's current state is
+  // ever mutated.
+  struct ModuleStateKey {
+    const DiagState *BasedOn;
+    unsigned Flags;
+    std::vector<uint64_t> Mappings;
+  };
+  struct ModuleStateKeyRef {
+    const DiagState *BasedOn;
+    unsigned Flags;
+    ArrayRef<uint64_t> Mappings;
+  };
+  struct ModuleStateKeyInfo {
+    static unsigned getHashValue(const ModuleStateKeyRef &K) {
+      return llvm::hash_combine(K.BasedOn, K.Flags,
+                                llvm::hash_combine_range(K.Mappings));
+    }
+    static unsigned getHashValue(const ModuleStateKey &K) {
+      return getHashValue(ModuleStateKeyRef{K.BasedOn, K.Flags, K.Mappings});
+    }
+    static bool isEqual(const ModuleStateKeyRef &A, const ModuleStateKey &B) {
+      return A.BasedOn == B.BasedOn && A.Flags == B.Flags &&
+             A.Mappings == ArrayRef(B.Mappings);
+    }
+    static bool isEqual(const ModuleStateKey &A, const ModuleStateKey &B) {
+      return isEqual(ModuleStateKeyRef{A.BasedOn, A.Flags, A.Mappings}, B);
+    }
+  };
+  llvm::DenseMap<ModuleStateKey, DiagState *, ModuleStateKeyInfo> ModuleStates;
 
   for (ModuleFile &F : ModuleMgr) {
     unsigned Idx = 0;
@@ -7382,19 +7576,39 @@ void ASTReader::ReadPragmaDiagnosticMappings(DiagnosticsEngine &Diag) {
 
     DiagStates.clear();
 
+    // Returns the state for the serialized mappings at Idx, consuming them.
+    // When ShareWithFlags is set, the state belongs to a module file and may
+    // be shared with the identical state of another module file; the flags
+    // identify BasedOn when it is a temporary (the initial state of a module).
     auto ReadDiagState = [&](const DiagState &BasedOn,
-                             bool IncludeNonPragmaStates) {
+                             bool IncludeNonPragmaStates,
+                             std::optional<unsigned> ShareWithFlags) {
       unsigned BackrefID = Record[Idx++];
       if (BackrefID != 0)
         return DiagStates[BackrefID - 1];
+
+      unsigned Size = Record[Idx++];
+      assert(Idx + Size * 2 <= Record.size() &&
+             "Invalid data, not enough diag/map pairs");
+      ArrayRef<uint64_t> Mappings = ArrayRef(Record).slice(Idx, Size * 2);
+      if (ShareWithFlags) {
+        auto It = ModuleStates.find_as(
+            ModuleStateKeyRef{&BasedOn, *ShareWithFlags, Mappings});
+        if (It != ModuleStates.end()) {
+          Idx += Size * 2;
+          DiagStates.push_back(It->second);
+          return It->second;
+        }
+      }
 
       // A new DiagState was created here.
       Diag.DiagStates.push_back(BasedOn);
       DiagState *NewState = &Diag.DiagStates.back();
       DiagStates.push_back(NewState);
-      unsigned Size = Record[Idx++];
-      assert(Idx + Size * 2 <= Record.size() &&
-             "Invalid data, not enough diag/map pairs");
+      if (ShareWithFlags)
+        ModuleStates.try_emplace(
+            ModuleStateKey{&BasedOn, *ShareWithFlags, Mappings.vec()},
+            NewState);
       while (Size--) {
         unsigned DiagID = Record[Idx++];
         DiagnosticMapping NewMapping =
@@ -7437,6 +7651,7 @@ void ASTReader::ReadPragmaDiagnosticMappings(DiagnosticsEngine &Diag) {
       // command line (-w, -Weverything, -Werror, ...) along with any explicit
       // -Wblah flags.
       unsigned Flags = Record[Idx++];
+      unsigned InitialFlags = Flags;
       DiagState Initial(*Diag.getDiagnosticIDs());
       Initial.SuppressSystemWarnings = Flags & 1; Flags >>= 1;
       Initial.ErrorsAsFatal = Flags & 1; Flags >>= 1;
@@ -7444,7 +7659,7 @@ void ASTReader::ReadPragmaDiagnosticMappings(DiagnosticsEngine &Diag) {
       Initial.EnableAllWarnings = Flags & 1; Flags >>= 1;
       Initial.IgnoreAllWarnings = Flags & 1; Flags >>= 1;
       Initial.ExtBehavior = (diag::Severity)Flags;
-      FirstState = ReadDiagState(Initial, true);
+      FirstState = ReadDiagState(Initial, true, InitialFlags);
 
       assert(F.OriginalSourceFileID.isValid());
 
@@ -7457,7 +7672,8 @@ void ASTReader::ReadPragmaDiagnosticMappings(DiagnosticsEngine &Diag) {
       // For prefix ASTs, start with whatever the user configured on the
       // command line.
       Idx++; // Skip flags.
-      FirstState = ReadDiagState(*Diag.DiagStatesByLoc.CurDiagState, false);
+      FirstState = ReadDiagState(*Diag.DiagStatesByLoc.CurDiagState, false,
+                                 std::nullopt);
     }
 
     // Read the state transitions.
@@ -7473,22 +7689,28 @@ void ASTReader::ReadPragmaDiagnosticMappings(DiagnosticsEngine &Diag) {
       // we won't be changing the diagnostic state within imported FileIDs
       // (other than perhaps appending to the main source file, which has no
       // parent).
-      auto &F = *Diag.DiagStatesByLoc.getOrInsertFile(FID).first;
-      F.StateTransitions.reserve(F.StateTransitions.size() + Transitions);
+      auto &File = *Diag.DiagStatesByLoc.getOrInsertFile(FID).first;
+      File.StateTransitions.reserve(File.StateTransitions.size() +
+                                    Transitions);
       for (unsigned I = 0; I != Transitions; ++I) {
         unsigned Offset = Record[Idx++];
-        auto *State = ReadDiagState(*FirstState, false);
-        F.StateTransitions.push_back({State, Offset});
+        auto *State = ReadDiagState(*FirstState, false,
+                                    F.isModule() ? std::optional<unsigned>(0)
+                                                 : std::nullopt);
+        File.StateTransitions.push_back({State, Offset});
       }
     }
 
-    // Read the final state.
-    assert(Idx < Record.size() &&
-           "Invalid data, missing final pragma diagnostic state");
-    SourceLocation CurStateLoc = ReadSourceLocation(F, Record[Idx++]);
-    auto *CurState = ReadDiagState(*FirstState, false);
-
+    // The final state and the push stack only matter for a prefix AST (a
+    // precompiled header or preamble), which the main file continues; the
+    // diagnostic state of a module ends with the module.
     if (!F.isModule()) {
+      // Read the final state.
+      assert(Idx < Record.size() &&
+             "Invalid data, missing final pragma diagnostic state");
+      SourceLocation CurStateLoc = ReadSourceLocation(F, Record[Idx++]);
+      auto *CurState = ReadDiagState(*FirstState, false, std::nullopt);
+
       Diag.DiagStatesByLoc.CurDiagState = CurState;
       Diag.DiagStatesByLoc.CurDiagStateLoc = CurStateLoc;
 
@@ -7501,18 +7723,16 @@ void ASTReader::ReadPragmaDiagnosticMappings(DiagnosticsEngine &Diag) {
         T.push_back({CurState, 0});
       else
         T[0].State = CurState;
-    }
 
-    // Restore the push stack so that unmatched pushes from a preamble are
-    // visible when the main file is parsed, allowing the corresponding
-    // `#pragma diagnostic pop` to succeed.
-    assert(Idx < Record.size() &&
-           "Invalid data, missing diagnostic push stack");
-    unsigned NumPushes = Record[Idx++];
-    for (unsigned I = 0; I != NumPushes; ++I) {
-      auto *State = ReadDiagState(*FirstState, false);
-      if (!F.isModule())
-        Diag.DiagStateOnPushStack.push_back(State);
+      // Restore the push stack so that unmatched pushes from a preamble are
+      // visible when the main file is parsed, allowing the corresponding
+      // `#pragma diagnostic pop` to succeed.
+      assert(Idx < Record.size() &&
+             "Invalid data, missing diagnostic push stack");
+      unsigned NumPushes = Record[Idx++];
+      for (unsigned I = 0; I != NumPushes; ++I)
+        Diag.DiagStateOnPushStack.push_back(
+            ReadDiagState(*FirstState, false, std::nullopt));
     }
 
     // Don't try to read these mappings again.
