@@ -25,7 +25,7 @@ uint32_t ThreadId;
 
 // Simplified parallel launch mock: execute the region once per simulated
 // thread.
-template <typename Fn> void __kmpc_parallel_60(const Fn &Region) {
+template <typename Fn> void mock_kmpc_parallel_60(const Fn &Region) {
   uint32_t InitialBlockId = BlockId;
   uint32_t InitialThreadId = ThreadId;
   for (BlockId = 0; BlockId < NumTeams; ++BlockId)
@@ -64,7 +64,7 @@ TYPED_TEST(WorkshareTest, DistributeForNoLoopNumThreads) {
 
   // The requested thread count exceeds the actual team size. The no-loop
   // schedule must use the actual size when calculating each team's offset.
-  __kmpc_parallel_60([&] {
+  mock_kmpc_parallel_60([&] {
     auto Body = [](TypeParam I, void *Arg) {
       ASSERT_GE(I, TypeParam{0});
       ASSERT_LT(I, NumIters);
