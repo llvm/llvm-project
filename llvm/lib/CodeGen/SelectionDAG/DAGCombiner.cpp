@@ -5838,11 +5838,13 @@ SDValue DAGCombiner::visitMULHU(SDNode *N) {
   if (N0.isUndef() || N1.isUndef())
     return DAG.getConstant(0, DL, VT);
 
-  // fold (mulhu x, (1 << c)) -> x >> (bitwidth - c)
+  // fold (mulhu x, (1 << c)) -> x >> (bitwidth - c), for c > 0.
+  // Exclude c == 0 (i.e. lane == 1) since shifting by bitwidth is poison.
   if (isConstantOrConstantVector(N1, /*NoOpaques=*/true,
                                  /*AllowTruncation=*/true) &&
       (!LegalOperations || hasOperation(ISD::SRL, VT))) {
-    if (SDValue LogBase2 = BuildLogBase2(N1, DL)) {
+    if (SDValue LogBase2 = BuildLogBase2(N1, DL);
+        LogBase2 && DAG.isKnownNeverZero(LogBase2)) {
       unsigned NumEltBits = VT.getScalarSizeInBits();
       SDValue SRLAmt = DAG.getNode(
           ISD::SUB, DL, VT, DAG.getConstant(NumEltBits, DL, VT), LogBase2);
