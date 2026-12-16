@@ -377,3 +377,23 @@ TEST(COFFObjectFileTest, HybridSectionPastEndOfFile) {
   ASSERT_TRUE(Native);
   EXPECT_EQ(Native->getBufferSize(), FileSize - sizeof(Payload));
 }
+
+TEST(COFFObjectFileTest, RelocationsOutOfBounds) {
+  // The only section claims one relocation in a table that starts at the end
+  // of the file.
+  constexpr uint32_t FileSize = sizeof(coff_file_header) + sizeof(coff_section);
+  std::vector<uint8_t> Buf(FileSize);
+  coff_file_header FH = {};
+  FH.Machine = COFF::IMAGE_FILE_MACHINE_AMD64;
+  FH.NumberOfSections = 1;
+  writeAt(Buf, 0, FH);
+  coff_section Sec = makeSection(".data", 0, 0, 0, 0);
+  Sec.PointerToRelocations = FileSize;
+  Sec.NumberOfRelocations = 1;
+  writeAt(Buf, sizeof(coff_file_header), Sec);
+  Expected<std::unique_ptr<COFFObjectFile>> ObjOrErr = createObject(Buf);
+  ASSERT_THAT_EXPECTED(ObjOrErr, Succeeded());
+  Expected<const coff_section *> SecOrErr = (*ObjOrErr)->getSection(1);
+  ASSERT_THAT_EXPECTED(SecOrErr, Succeeded());
+  EXPECT_TRUE((*ObjOrErr)->getRelocations(*SecOrErr).empty());
+}
