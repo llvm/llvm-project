@@ -38,7 +38,7 @@ int HiddenFromLocal::f() { return 3; }
 
 void *use() { return new Local; }
 
-// CIR: cir.global {{.*}} @_ZTV6Public = {{.*}} type_metadata([{{[^)]*}}]) loc(
+// CIR: cir.global {{.*}} @_ZTV6Public = {{.*}} vcall_visibility<public>
 // CIR: cir.global {{.*}} @_ZTV6Hidden = {{.*}} vcall_visibility<linkage_unit>
 // CIR: cir.global {{.*}} @_ZTV15HiddenFromLocal = {{.*}} vcall_visibility<linkage_unit>
 // CIR: cir.global {{.*}} @_ZTVN12_GLOBAL__N_15LocalE = {{.*}} vcall_visibility<translation_unit>

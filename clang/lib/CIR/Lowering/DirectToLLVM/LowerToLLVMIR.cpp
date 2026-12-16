@@ -203,8 +203,9 @@ private:
         moduleTranslation.lookupGlobal(op));
     if (!vis || !gv)
       return op->emitError() << "unexpected " << attribute.getName();
-    gv->setVCallVisibilityMetadata(
-        static_cast<llvm::GlobalObject::VCallVisibility>(vis.getValue()));
+    if (vis.getValue() != cir::VCallVisibility::Public)
+      gv->setVCallVisibilityMetadata(
+          static_cast<llvm::GlobalObject::VCallVisibility>(vis.getValue()));
     return mlir::success();
   }
 

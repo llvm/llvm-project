@@ -1233,9 +1233,8 @@ void CIRGenModule::emitVTableTypeMetadata(const CXXRecordDecl *rd,
     llvm::GlobalObject::VCallVisibility typeVis =
         CodeGenUtils::getVCallVisibilityLevel(rd, codeGenOpts, getTriple(),
                                               visited);
-    if (typeVis != llvm::GlobalObject::VCallVisibilityPublic)
-      vtable.setVcallVisibilityAttr(cir::VCallVisibilityAttr::get(
-          &getMLIRContext(), static_cast<cir::VCallVisibility>(typeVis)));
+    vtable.setVcallVisibilityAttr(cir::VCallVisibilityAttr::get(
+        &getMLIRContext(), static_cast<cir::VCallVisibility>(typeVis)));
   }
 }
 
