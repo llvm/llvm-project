@@ -26,6 +26,41 @@ module m
   type(child(4, 8)) :: x
 end module
 
+! A structure constructor without a type parameter list is parsed as a
+! function reference; its type must also be instantiated in the instance.
+module m2
+  type leaf(k)
+    integer, kind :: k
+    integer(kind=k) :: v
+  end type
+  type mid(j)
+    integer, kind :: j = 1
+    type(leaf(2)) :: w = leaf(2)(7)
+  end type
+  type top(k)
+    integer, kind :: k
+    type(leaf(2)) :: q
+    integer :: s = storage_size(mid())
+  end type
+  type(top(4)) :: y
+end module
+
+! An enclosing instantiation that is reached again through a POINTER
+! component has been laid out and can be used.
+module m3
+  type a(k)
+    integer, kind :: k
+    integer(kind=k) :: v = 3
+    type(b(k)), pointer :: p => null()
+  end type
+  type b(k)
+    integer, kind :: k
+    type(a(k)) :: q = a(k)(7)
+    integer :: n = storage_size(a(k)(8))
+  end type
+  type(a(4)) :: z
+end module
+
 !CHECK: DerivedType scope: size=32 alignment=8 instantiation of child(j=8_4,k=4_4)
 !CHECK: g size=8 offset=16: ObjectEntity type: TYPE(inner(k=8_4)) init:inner(k=8_4)(n=70_8)
 !CHECK: h size=2 offset=24: ObjectEntity type: TYPE(inner(k=2_4)) init:inner(k=2_4)(n=80_2)
@@ -34,3 +69,11 @@ end module
 !CHECK: d size=4 offset=4: ObjectEntity type: TYPE(inner(k=4_4)) init:inner(k=4_4)(n=30_4)
 !CHECK: e size=2 offset=8: ObjectEntity type: TYPE(wrap) init:wrap(w=inner(k=2_4)(n=40_2))
 !CHECK: f size=4 offset=10: ObjectEntity type: TYPE(inner(k=2_4)) shape: 1_8:2_8 init:[inner(k=2_4)::inner(k=2_4)(n=50_2),inner(k=2_4)(n=60_2)]
+!CHECK: .di.mid.1.w, SAVE, TARGET (CompilerCreated, ReadOnly): ObjectEntity type: TYPE(leaf(k=2_4)) init:leaf(k=2_4)(v=7_2)
+!CHECK: instantiation of top(k=4_4)
+!CHECK: s size=4 offset=4: ObjectEntity type: INTEGER(4) init:16_4
+!CHECK: instantiation of mid(j=1_4)
+!CHECK: w size=2 offset=0: ObjectEntity type: TYPE(leaf(k=2_4)) init:leaf(k=2_4)(v=7_2)
+!CHECK: instantiation of b(k=4_4)
+!CHECK: n size=4 offset={{[0-9]+}}: ObjectEntity type: INTEGER(4) init:{{[1-9][0-9]*}}_4
+!CHECK: q size={{[0-9]+}} offset=0: ObjectEntity type: TYPE(a(k=4_4)) init:a(k=4_4)(v=7_4,p=NULL())

@@ -9,3 +9,13 @@ program main
   end type
   type(outer(2)) :: x
 end
+
+subroutine s
+  type t(k)
+    integer, kind :: k = 2
+    !ERROR: Cannot construct value for derived type 't' before it is defined
+    integer :: n = storage_size(t(n=1))
+    integer :: m = 5
+  end type
+  type(t) :: x
+end

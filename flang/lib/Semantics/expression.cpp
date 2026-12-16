@@ -2174,7 +2174,8 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::ArrayConstructor &array) {
     const semantics::DerivedTypeSpec &derived{acType->GetDerivedTypeSpec()};
     if (const semantics::DerivedTypeSpec &instantiated{
             InstantiateInPDTInstance(derived)};
-        &instantiated != &derived) {
+        &instantiated != &derived &&
+        !IsPDTInstantiationInProgress(instantiated)) {
       acType = DynamicTypeWithLength{DynamicType{instantiated}};
     }
   }
@@ -2315,43 +2316,75 @@ static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
 }
 
 // When an expression is analyzed in the context of a derived type
-// instantiation (e.g., a component's default initializer) and it names a
-// derived type that might be parameterized, evaluate that type's parameters
-// in the context of the instantiation in progress so that its components have
-// the correct types. Look up or instantiate the type in the scope of that
-// instantiation, where the components' types were instantiated. The scope
-// that contains the expression is the parameterized type's definition, which
-// may hold an uninstantiated spec with the same parameter values, e.g.
-// TYPE(T(2)). Returns the original spec when there is nothing to do.
+// instantiation (e.g., a component's default initializer), returns the scope
+// of that instantiation; otherwise, null.
+semantics::Scope *ExpressionAnalyzer::GetPDTInstanceScope() {
+  if (const semantics::DerivedTypeSpec *pdtInstance{
+          GetFoldingContext().pdtInstance()}) {
+    return const_cast<semantics::Scope *>(&DEREF(pdtInstance->scope()));
+  }
+  return nullptr;
+}
+
+// Whether a derived type spec is an instantiation that is still in progress:
+// the one being instantiated, or one that encloses it and whose layout is not
+// yet complete (e.g., its size is not yet known). An enclosing instantiation
+// that has been laid out, e.g. one that is reached again through a POINTER
+// component, is complete.
+bool ExpressionAnalyzer::IsPDTInstantiationInProgress(
+    const semantics::DerivedTypeSpec &spec) {
+  const semantics::Scope *specScope{spec.scope()};
+  if (!specScope || specScope->alignment().value_or(0) > 0) {
+    return false; // laid out
+  }
+  if (const semantics::Scope *instanceScope{GetPDTInstanceScope()}) {
+    for (const semantics::Scope *s{instanceScope}; s;
+        s = s->IsGlobal() ? nullptr : &s->parent()) {
+      if (s == specScope) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// Whether messages are being discarded, e.g. while a component's KIND is
+// analyzed again for a derived type instantiation.
+bool ExpressionAnalyzer::AreMessagesDiscarded() {
+  return GetContextualMessages().messages() == nullptr;
+}
+
+// When an expression is analyzed in the context of a derived type
+// instantiation and it names a derived type that might be parameterized,
+// evaluate that type's parameters in the context of the instantiation in
+// progress so that its components have the correct types. Look up or
+// instantiate the type in the scope of that instantiation, where the
+// components' types were instantiated. The scope that contains the expression
+// is the parameterized type's definition, which may hold an uninstantiated
+// spec with the same parameter values, e.g. TYPE(T(2)). Returns the original
+// spec when there is nothing to do.
 const semantics::DerivedTypeSpec &ExpressionAnalyzer::InstantiateInPDTInstance(
-    const semantics::DerivedTypeSpec &spec, semantics::Scope *fallbackScope) {
-  const semantics::DerivedTypeSpec *pdtInstance{
-      GetFoldingContext().pdtInstance()};
-  if (!pdtInstance || !spec.MightBeParameterized()) {
-    return spec;
-  }
-  semantics::Scope *scope{const_cast<semantics::Scope *>(pdtInstance->scope())};
-  if (!scope) {
-    scope = fallbackScope;
-  }
-  if (!scope) {
+    const semantics::DerivedTypeSpec &spec) {
+  semantics::Scope *instanceScope{GetPDTInstanceScope()};
+  if (!instanceScope || !spec.MightBeParameterized()) {
     return spec;
   }
   semantics::DerivedTypeSpec newSpec{spec};
   newSpec.ReevaluateParameters(context());
-  const semantics::DerivedTypeSpec &instantiated{
-      semantics::FindOrInstantiateDerivedType(
-          *scope, std::move(newSpec), semantics::DeclTypeSpec::TypeDerived)
-          .derivedTypeSpec()};
-  // An instantiation that is still in progress (this one or one that
-  // encloses it) is incomplete, e.g. its size is not yet known; don't use it.
-  for (const semantics::Scope *s{pdtInstance->scope()}; s;
-      s = s->IsGlobal() ? nullptr : &s->parent()) {
-    if (s == instantiated.scope()) {
-      return spec;
+  if (AreMessagesDiscarded()) {
+    // Don't create an instantiation here: its messages would be lost, and a
+    // later declaration of the type would reuse it without them.
+    newSpec.EvaluateParameters(context());
+    if (const semantics::DeclTypeSpec *type{
+            instanceScope->FindInstantiatedDerivedType(
+                newSpec, semantics::DeclTypeSpec::TypeDerived)}) {
+      return type->derivedTypeSpec();
     }
+    return spec;
   }
-  return instantiated;
+  return semantics::FindOrInstantiateDerivedType(
+      *instanceScope, std::move(newSpec), semantics::DeclTypeSpec::TypeDerived)
+      .derivedTypeSpec();
 }
 
 MaybeExpr ExpressionAnalyzer::CheckStructureConstructor(
@@ -2359,8 +2392,15 @@ MaybeExpr ExpressionAnalyzer::CheckStructureConstructor(
     std::list<ComponentSpec> &&componentSpecs) {
   semantics::Scope &scope{context_.FindScope(typeName)};
   FoldingContext &foldingContext{GetFoldingContext()};
-  const semantics::DerivedTypeSpec &spec{
-      InstantiateInPDTInstance(spec0, &scope)};
+  const semantics::DerivedTypeSpec &spec{InstantiateInPDTInstance(spec0)};
+  if (IsPDTInstantiationInProgress(spec)) {
+    // A component's default initializer constructs a value of the type
+    // whose instantiation is in progress.
+    Say(typeName,
+        "Cannot construct value for derived type '%s' before it is defined"_err_en_US,
+        typeName);
+    return std::nullopt;
+  }
   const Symbol &typeSymbol{spec.typeSymbol()};
   if (!spec.scope() || !typeSymbol.has<semantics::DerivedTypeDetails>()) {
     return std::nullopt; // error recovery
@@ -4174,8 +4214,15 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::FunctionReference &funcRef,
                 semantics::DerivedTypeSpec::Category::EnumerationType);
           }
         }
+        // When analyzing for a derived type instantiation, instantiate the
+        // type in the scope of that instantiation, not in the type's
+        // definition, whose uninstantiated specs its components would use.
+        // (See InstantiateInPDTInstance() about discarded messages.)
+        semantics::Scope *instanceScope{
+            AreMessagesDiscarded() ? nullptr : GetPDTInstanceScope()};
         const semantics::DeclTypeSpec &type{
-            semantics::FindOrInstantiateDerivedType(scope, std::move(dtSpec))};
+            semantics::FindOrInstantiateDerivedType(
+                instanceScope ? *instanceScope : scope, std::move(dtSpec))};
         auto &mutableRef{const_cast<parser::FunctionReference &>(funcRef)};
         *structureConstructor =
             mutableRef.ConvertToStructureConstructor(type.derivedTypeSpec());

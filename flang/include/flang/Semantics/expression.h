@@ -431,9 +431,11 @@ private:
   };
   MaybeExpr CheckStructureConstructor(parser::CharBlock typeName,
       const semantics::DerivedTypeSpec &, std::list<ComponentSpec> &&);
+  semantics::Scope *GetPDTInstanceScope();
+  bool IsPDTInstantiationInProgress(const semantics::DerivedTypeSpec &);
+  bool AreMessagesDiscarded();
   const semantics::DerivedTypeSpec &InstantiateInPDTInstance(
-      const semantics::DerivedTypeSpec &,
-      semantics::Scope *fallbackScope = nullptr);
+      const semantics::DerivedTypeSpec &);
   MaybeExpr AnalyzeEnumerationConstructor(parser::CharBlock typeName,
       const semantics::DerivedTypeSpec &,
       const std::list<parser::ComponentSpec> &);
