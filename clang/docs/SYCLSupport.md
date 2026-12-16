@@ -107,6 +107,21 @@ space attributes for pointers:
 //TODO: add support for __attribute__((opencl_global_host)) and __attribute__((opencl_global_device)).
 ```
 
+## Choosing the device
+
+SYCL has no default device, so compiling a source file with `-fsycl` needs
+`--offload-arch` or `--offload-targets`. Upstream supports only Intel GPUs for
+SYCL, and those need `--offload-arch`: an IGCA target, e.g.
+`--offload-arch=igca_30r`, which is compiled to native code when the program
+runs, or an Intel GPU name, e.g. `--offload-arch=xe-mtl-u`, which is compiled
+ahead of time. An IGCA target less than 100 is compiled only for
+`spirv64-unknown-unknown`, so `--offload-targets` with any other target triple
+is an error.
+
+```console
+clang++ -fsycl --offload-arch=igca_30r -c a.cpp
+```
+
 ## Non-relocatable device code
 
 By default, as for CUDA and HIP, the SYCL device code of each translation unit
@@ -117,7 +132,7 @@ With `-foffload-via-llvm`, as for HIP, the device code is instead linked when
 the program is linked.
 
 ```console
-clang++ -fsycl -c a.cpp b.cpp
+clang++ -fsycl --offload-arch=igca_30r -c a.cpp b.cpp
 clang++ -fsycl a.o b.o -o app
 ```
 
@@ -145,7 +160,7 @@ file also contains the code that registers the device code with the SYCL
 runtime, so any host linker can link it later, also from a static library.
 
 ```console
-clang++ -fsycl -fgpu-rdc -c a.cpp b.cpp
+clang++ -fsycl --offload-arch=igca_30r -fgpu-rdc -c a.cpp b.cpp
 clang++ -fsycl -r a.o b.o -o ab.o
 clang++ -c main.cpp
 clang++ main.o ab.o -L<libsycl dir> -lLLVMSYCL -o app
