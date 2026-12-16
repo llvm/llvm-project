@@ -9,6 +9,7 @@
 #ifndef _LIBCPP__ALGORITHM_RANGES_IS_SORTED_H
 #define _LIBCPP__ALGORITHM_RANGES_IS_SORTED_H
 
+#include <__algorithm/is_sorted_until.h>
 #include <__algorithm/ranges_is_sorted_until.h>
 #include <__config>
 #include <__functional/identity.h>
