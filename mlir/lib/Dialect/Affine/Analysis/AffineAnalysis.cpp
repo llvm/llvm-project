@@ -302,6 +302,19 @@ static LogicalResult getOpIndexSet(Operation *op,
                                    FlatAffineValueConstraints *indexSet) {
   SmallVector<Operation *, 4> ops;
   getEnclosingAffineOps(*op, &ops);
+
+  // getIndexSet(ops, indexSet) will add constraints only for for the then
+  // block, so if op is part of the else block, then the indexSet ends up being
+  // wrong. So instead, any AffineIfOp where op is in the else block is removed.
+  //
+  // TODO: make memory dependence check able to handle the complement of the
+  //       AffineIfOp integer set.
+  llvm::erase_if(ops, [&](Operation *affineOp) {
+    auto ifOp = dyn_cast<AffineIfOp>(affineOp);
+    return ifOp && ifOp.hasElse() &&
+           ifOp.getElseRegion().isAncestor(op->getParentRegion());
+  });
+
   return getIndexSet(ops, indexSet);
 }
 
@@ -483,7 +496,7 @@ mlir::affine::getAccessRelation(const AffineValueMap &accessValueMap,
 
   // Merge and align domain ids of `rel` with ids of `domain`. Since the domain
   // of the access map is a subset of the domain of access, the domain ids of
-  // `rel` are guranteed to be a subset of ids of `domain`.
+  // Merge and align domain ids of `rel` with ids of `domain.`
   unsigned inserts = 0;
   for (unsigned i = 0, e = domain.getNumDimVars(); i < e; ++i) {
     const Identifier domainIdi = Identifier(domain.getValue(i));
@@ -499,6 +512,12 @@ mlir::affine::getAccessRelation(const AffineValueMap &accessValueMap,
     }
   }
 
+  // Ensure `rel`'s domain dimensions align with `domain`. Bail out if the
+  // access map still references dimensions outside `domain` (e.g., an
+  // uncomposed `affine.linearize_index` or `affine.delinearize_index` result).
+  if (accessValueMap.getNumDims() + inserts != domain.getNumDimVars())
+    return failure();
+
   // Append domain constraints to `rel`.
   IntegerRelation domainRel = domain;
   // For 0-d spaces, there will be no IDs. Enable if that's the case.
@@ -511,7 +530,7 @@ mlir::affine::getAccessRelation(const AffineValueMap &accessValueMap,
   domainRel.mergeLocalVars(rel);
   rel.append(domainRel);
 
-  rel.convertVarKind(VarKind::SetDim, 0, accessValueMap.getNumDims() + inserts,
+  rel.convertVarKind(VarKind::SetDim, 0, domain.getNumDimVars(),
                      VarKind::Domain);
 
   return success();

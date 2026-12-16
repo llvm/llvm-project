@@ -15,6 +15,7 @@
 #include "clang/AST/DeclCXX.h"
 #include "clang/Analysis/Analyses/LiveVariables.h"
 #include "clang/Analysis/ConstructionContext.h"
+#include "clang/Basic/SourceManager.h"
 #include "clang/StaticAnalyzer/Core/CheckerManager.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallEvent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicExtent.h"
@@ -55,7 +56,7 @@ void ExprEngine::processCallEnter(CallEnter CE, ExplodedNode *Pred) {
 
   // Construct a new node, notify checkers that analysis of the function has
   // begun, and add the resultant nodes to the worklist.
-  ExplodedNode *Node = Engine.makeNode(Loc, Pred->getState().get(), Pred);
+  ExplodedNode *Node = Engine.makeNode(Loc, Pred->getState(), Pred);
   if (Node) {
     // FIXME: In the `processBeginOfFunction` callback
     // `ExprEngine::getCurrStackFrame()` can be different from the
@@ -353,7 +354,7 @@ void ExprEngine::processCallExit(ExplodedNode *CEBNode) {
                    : ProgramPoint{EpsilonPoint(CalleeSF, /*Data1=*/nullptr,
                                                /*Data2=*/nullptr, &RetValBind)};
 
-    ExplodedNode *BoundRetNode = Engine.makeNode(Loc, State.get(), CEBNode);
+    ExplodedNode *BoundRetNode = Engine.makeNode(Loc, State, CEBNode);
     if (!BoundRetNode)
       return;
 
@@ -370,7 +371,8 @@ void ExprEngine::processCallExit(ExplodedNode *CEBNode) {
   // stay the same within a single call to dispatchWorkItem.
   resetCurrStackFrameAndBlock();
   setCurrStackFrameAndBlock(CallerSF, CalleeSF->getCallSiteBlock());
-  SaveAndRestore CBISave(currStmtIdx, CalleeSF->getIndex());
+  SaveAndRestore CalleeStmtIDSave{CurrStmtIdx,
+                                  std::optional(CalleeSF->getIndex())};
 
   for (ExplodedNode *N : CleanedNodes) {
     // Step 4: Generate the CallExitEnd node.
@@ -378,7 +380,7 @@ void ExprEngine::processCallExit(ExplodedNode *CEBNode) {
     CallExitEnd Loc(CalleeSF, CallerSF);
     ProgramStateRef CEEState = (N == CEBNode) ? State : N->getState();
 
-    ExplodedNode *CEENode = Engine.makeNode(Loc, CEEState.get(), N);
+    ExplodedNode *CEENode = Engine.makeNode(Loc, CEEState, N);
     if (!CEENode)
       continue;
 
@@ -533,7 +535,7 @@ void ExprEngine::inlineCall(WorkList *WList, const CallEvent &Call,
   AnalysisDeclContext *CalleeADC = AMgr.getAnalysisDeclContext(D);
   const StackFrame *CalleeSF = CalleeADC->getStackFrame(
       CallerSF, BlockInvocationData, CallE, getCurrBlock(),
-      getNumVisitedCurrent(), currStmtIdx);
+      getNumVisitedCurrent(), *CurrStmtIdx);
 
   CallEnter Loc(CallE, CalleeSF, CallerSF);
 
@@ -541,7 +543,7 @@ void ExprEngine::inlineCall(WorkList *WList, const CallEvent &Call,
   // formal arguments.
   State = State->enterStackFrame(Call, CalleeSF);
 
-  if (ExplodedNode *N = Engine.makeNode(Loc, State.get(), Pred))
+  if (ExplodedNode *N = Engine.makeNode(Loc, State, Pred))
     WList->enqueue(N);
 
   NumInlinedCalls++;
@@ -587,7 +589,7 @@ void ExprEngine::VisitCallExpr(const CallExpr *CE, ExplodedNode *Pred,
             createTemporaryRegionIfNeeded(State, SF, OCE->getArg(0));
         if (NewState != State) {
           PreStmt PS(OCE, SF, /*tag=*/nullptr);
-          Pred = Engine.makeNode(PS, NewState.get(), Pred);
+          Pred = Engine.makeNode(PS, NewState, Pred);
           if (!Pred)
             return; // Cached out.
         }
@@ -661,7 +663,7 @@ void ExprEngine::finishArgumentConstruction(ExplodedNodeSet &Dst,
   const StackFrame *SF = Call.getStackFrame();
   static SimpleProgramPointTag Tag("ExprEngine",
                                    "Finish argument construction");
-  Dst.insert(Engine.makeNode(PreStmt(E, SF, &Tag), CleanedState.get(), Pred));
+  Dst.insert(Engine.makeNode(PreStmt(E, SF, &Tag), CleanedState, Pred));
 }
 
 void ExprEngine::evalCall(ExplodedNodeSet &Dst, ExplodedNode *Pred,
@@ -724,7 +726,7 @@ void ExprEngine::evalCall(ExplodedNodeSet &Dst, ExplodedNode *Pred,
                                         PSK_EscapeOutParameters, &*Call);
 
     if (State != I->getState())
-      I = Engine.makeNode(I->getLocation(), State.get(), I);
+      I = Engine.makeNode(I->getLocation(), State, I);
 
     Dst.insert(I);
   }
@@ -829,7 +831,7 @@ ExplodedNode *ExprEngine::conservativeEvalCall(const CallEvent &Call,
 
   // And make the result node.
   static SimpleProgramPointTag PT("ExprEngine", "Conservative eval call");
-  return Engine.makeNode(Call.getProgramPoint(false, &PT), State.get(), Pred);
+  return Engine.makeNode(Call.getProgramPoint(false, &PT), State, Pred);
 }
 
 ExprEngine::CallInlinePolicy
@@ -1297,7 +1299,7 @@ void ExprEngine::dynDispatchBifurcate(const MemRegion *BifurReg,
 void ExprEngine::VisitReturnStmt(const ReturnStmt *RS, ExplodedNode *Pred,
                                  ExplodedNodeSet &Dst) {
   if (RS->getRetValue()) {
-    Dst.insert(Engine.makePostStmtNode(RS, Pred->getState().get(), Pred));
+    Dst.insert(Engine.makePostStmtNode(RS, Pred->getState(), Pred));
   } else {
     Dst.insert(Pred);
   }

@@ -28,7 +28,7 @@ static unsigned getUnconditionalBranch(const MipsSubtarget &STI) {
 }
 
 MipsSEInstrInfo::MipsSEInstrInfo(const MipsSubtarget &STI)
-    : MipsInstrInfo(STI, RI, getUnconditionalBranch(STI)), RI(STI) {}
+    : MipsInstrInfo(STI, RI, getUnconditionalBranch(STI)) {}
 
 /// isLoadFromStackSlot - If the specified machine instruction is a direct
 /// load from a stack slot, return the virtual or physical register number of
@@ -94,7 +94,7 @@ void MipsSEInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
       else
         Opc = Mips::OR, ZeroReg = Mips::R0;
     } else if (Mips::CCRRegClass.contains(SrcReg))
-      Opc = Mips::CFC1;
+      Opc = isMicroMips ? Mips::CFC1_MM : Mips::CFC1;
     else if (Mips::FGR32RegClass.contains(SrcReg))
       Opc = Mips::MFC1;
     else if (Mips::HI32RegClass.contains(SrcReg)) {
@@ -117,7 +117,7 @@ void MipsSEInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
   }
   else if (Mips::GPR32RegClass.contains(SrcReg)) { // Copy from CPU Reg.
     if (Mips::CCRRegClass.contains(DestReg))
-      Opc = Mips::CTC1;
+      Opc = isMicroMips ? Mips::CTC1_MM : Mips::CTC1;
     else if (Mips::FGR32RegClass.contains(DestReg))
       Opc = Mips::MTC1;
     else if (Mips::HI32RegClass.contains(DestReg))
@@ -349,9 +349,13 @@ void MipsSEInstrInfo::loadRegFromStack(MachineBasicBlock &MBB,
   unsigned Opc = 0;
 
   const Function &Func = MBB.getParent()->getFunction();
-  bool ReqIndirectLoad = Func.hasFnAttribute("interrupt") &&
-                         (DestReg == Mips::LO0 || DestReg == Mips::LO0_64 ||
-                          DestReg == Mips::HI0 || DestReg == Mips::HI0_64);
+  bool IsDSPAccHalf = DestReg != Mips::LO0 && DestReg != Mips::HI0 &&
+                      (Mips::HI32DSPRegClass.contains(DestReg) ||
+                       Mips::LO32DSPRegClass.contains(DestReg));
+  bool ReqIndirectLoad =
+      Func.hasFnAttribute("interrupt") &&
+      (DestReg == Mips::LO0 || DestReg == Mips::LO0_64 ||
+       DestReg == Mips::HI0 || DestReg == Mips::HI0_64 || IsDSPAccHalf);
 
   if (Mips::GPR32RegClass.hasSubClassEq(RC))
     Opc = Subtarget.hasNanoMips() ? Mips::LW_NM : Mips::LW;
@@ -396,6 +400,9 @@ void MipsSEInstrInfo::loadRegFromStack(MachineBasicBlock &MBB,
     Opc = Mips::LW;
   else if (Mips::LO64RegClass.hasSubClassEq(RC))
     Opc = Mips::LD;
+  else if (Mips::HI32DSPRegClass.hasSubClassEq(RC) ||
+           Mips::LO32DSPRegClass.hasSubClassEq(RC))
+    Opc = Mips::LW;
   else if (Mips::DSPRRegClass.hasSubClassEq(RC))
     Opc = Mips::LWDSP;
 
@@ -426,7 +433,14 @@ void MipsSEInstrInfo::loadRegFromStack(MachineBasicBlock &MBB,
         .addFrameIndex(FI)
         .addImm(Offset)
         .addMemOperand(MMO);
-    BuildMI(MBB, I, DL, get(LdOp)).addReg(Reg);
+    if (IsDSPAccHalf)
+      BuildMI(MBB, I, DL,
+              get(Mips::HI32DSPRegClass.contains(DestReg) ? Mips::MTHI_DSP
+                                                          : Mips::MTLO_DSP),
+              DestReg)
+          .addReg(Reg);
+    else
+      BuildMI(MBB, I, DL, get(LdOp)).addReg(Reg);
   }
 }
 

@@ -257,6 +257,7 @@ protected:
   llvm::PointerIntPair<Decl *, 3, ModuleOwnershipKind> NextInContextAndBits;
 
 private:
+  friend class ASTDeclUnmerger;
   friend class DeclContext;
 
   struct MultipleDC {
@@ -1467,6 +1468,8 @@ enum class LinkageSpecLanguageIDs;
 class DeclContext {
   /// For makeDeclVisibleInContextImpl
   friend class ASTDeclReader;
+  /// For Clang-Repl's error-recovery
+  friend class ASTDeclUnmerger;
   /// For checking the new bits in the Serialization part.
   friend class ASTDeclWriter;
   /// For reconcileExternalVisibleStorage, CreateStoredDeclsMap,
@@ -2080,6 +2083,10 @@ protected:
   /// outside of the DeclContext, to reduce the size of DeclContext by
   /// another pointer.
   mutable Decl *LastDecl = nullptr;
+
+  /// Caches DeclContext's ASTContext. Used by Decl::getASTContext().
+  mutable ASTContext *CachedASTContext = nullptr;
+  friend class Decl;
 
   /// Build up a chain of declarations.
   ///

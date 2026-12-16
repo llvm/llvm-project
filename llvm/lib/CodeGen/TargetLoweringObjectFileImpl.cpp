@@ -420,9 +420,14 @@ void TargetLoweringObjectFileELF::emitPersonalityValue(
       static_cast<MCSymbolELF *>(getContext().getOrCreateSymbol(NameData));
   Streamer.emitSymbolAttribute(Label, MCSA_Hidden);
   Streamer.emitSymbolAttribute(Label, MCSA_Weak);
-  unsigned Flags = ELF::SHF_ALLOC | ELF::SHF_WRITE | ELF::SHF_GROUP;
-  MCSection *Sec = getContext().getELFNamedSection(".data", Label->getName(),
-                                                   ELF::SHT_PROGBITS, Flags, 0);
+  // The stub is only ever written by the dynamic linker's relocation of the
+  // personality address, so it can be read-only after relocation.
+  const auto *RelRO = static_cast<const MCSectionELF *>(DataRelROSection);
+  MCSection *Sec = getContext().getELFSection(
+      TM->getUniqueSectionNames() ? RelRO->getName() + "." + Label->getName()
+                                  : RelRO->getName(),
+      RelRO->getType(), RelRO->getFlags() | ELF::SHF_GROUP, /*EntrySize=*/0,
+      Label->getName(), /*IsComdat=*/true);
   unsigned Size = DL.getPointerSize();
   Streamer.switchSection(Sec);
   Streamer.emitValueToAlignment(DL.getPointerABIAlignment(0));
@@ -2900,18 +2905,21 @@ void TargetLoweringObjectFileGOFF::initialize(MCContext &Ctx,
                                               const Module &M) {
   TargetLoweringObjectFile::initialize(Ctx, TM, M);
 
-  // Construct the default names for the root SD and the ADA PR symbol.
+  // Construct the default names for the root SD, the ADA PR, and the PPA2 PR.
   StringRef FileName = sys::path::stem(M.getSourceFileName());
   if (FileName.size() > 1 && FileName.starts_with('<') &&
       FileName.ends_with('>'))
     FileName = FileName.substr(1, FileName.size() - 2);
   DefaultRootSDName = Twine(FileName).concat("#C").str();
   DefaultADAPRName = Twine(FileName).concat("#S").str();
+  DefaultPPA2PRName = Twine(FileName).concat("@@PPA2").str();
   MCSectionGOFF *RootSD =
       static_cast<MCSectionGOFF *>(TextSection)->getParent();
   MCSectionGOFF *ADAPR = static_cast<MCSectionGOFF *>(ADASection);
+  MCSectionGOFF *PPA2PR = static_cast<MCSectionGOFF *>(PPA2ListSection);
   RootSD->setName(DefaultRootSDName);
   ADAPR->setName(DefaultADAPRName);
+  PPA2PR->setName(DefaultPPA2PRName);
   // Initialize the label for the text section.
   MCSymbolGOFF *TextLD = static_cast<MCSymbolGOFF *>(
       getContext().getOrCreateSymbol(RootSD->getName()));
@@ -2952,7 +2960,7 @@ MCSection *TargetLoweringObjectFileGOFF::getSectionForLSDA(
       GOFF::SDAttr{GOFF::ESD_TA_Unspecified, GOFF::ESD_BSC_Section});
   MCSectionGOFF *WSA = getContext().getGOFFSection(
       SectionKind::getMetadata(), GOFF::CLASS_WSA,
-      GOFF::EDAttr{false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
+      GOFF::EDAttr{false, false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
                    GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Merge,
                    GOFF::ESD_LB_Deferred, GOFF::ESD_RQ_0, 0},
       SD);
@@ -2973,7 +2981,8 @@ MCSection *TargetLoweringObjectFileGOFF::SelectSectionForGlobal(
   if (Kind.isBSS() || Kind.isData() || Kind.isReadOnlyWithRel() ||
       (Kind.isReadOnly() && !GO->hasLocalLinkage())) {
     GOFF::ESDBindingScope PRBindingScope =
-        GO->hasExternalLinkage()
+        (GO->hasExternalLinkage() || GO->hasWeakLinkage() ||
+         GO->hasLinkOnceLinkage())
             ? (GO->hasDefaultVisibility() ? GOFF::ESD_BSC_ImportExport
                                           : GOFF::ESD_BSC_Library)
             : GOFF::ESD_BSC_Section;
@@ -2990,7 +2999,7 @@ MCSection *TargetLoweringObjectFileGOFF::SelectSectionForGlobal(
         GOFF::SDAttr{GOFF::ESD_TA_Unspecified, SDBindingScope});
     MCSectionGOFF *ED = getContext().getGOFFSection(
         SectionKind::getMetadata(), GOFF::CLASS_WSA,
-        GOFF::EDAttr{false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
+        GOFF::EDAttr{false, false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
                      GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Merge,
                      GOFF::ESD_LB_Deferred, GOFF::ESD_RQ_0, 0},
         SD);
@@ -3026,7 +3035,7 @@ TargetLoweringObjectFileGOFF::getStaticXtorSection(unsigned Priority) const {
   MCContext &Ctx = getContext();
   MCSectionGOFF *SInit = Ctx.getGOFFSection(
       SectionKind::getMetadata(), GOFF::CLASS_SINIT,
-      GOFF::EDAttr{false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
+      GOFF::EDAttr{false, false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
                    GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Merge,
                    GOFF::ESD_LB_Initial, GOFF::ESD_RQ_0,
                    GOFF::ESD_ALIGN_Doubleword},

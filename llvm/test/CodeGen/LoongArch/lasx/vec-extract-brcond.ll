@@ -58,7 +58,7 @@ define void @extract_8xi32_br_eq_0(ptr %src, ptr %dst) nounwind {
 ; CHECK-LABEL: extract_8xi32_br_eq_0:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    xvld $xr0, $a0, 0
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr0, 0
+; CHECK-NEXT:    movfr2gr.s $a0, $fa0
 ; CHECK-NEXT:    beqz $a0, .LBB2_2
 ; CHECK-NEXT:  # %bb.1: # %bb2
 ; CHECK-NEXT:    ori $a0, $zero, 1
@@ -84,8 +84,8 @@ define void @extract_4xi64_br_ne_0(ptr %src, ptr %dst) nounwind {
 ; LA32-LABEL: extract_4xi64_br_ne_0:
 ; LA32:       # %bb.0: # %entry
 ; LA32-NEXT:    xvld $xr0, $a0, 0
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 1
-; LA32-NEXT:    xvpickve2gr.w $a2, $xr0, 0
+; LA32-NEXT:    movfrh2gr.s $a0, $fa0
+; LA32-NEXT:    movfr2gr.s $a2, $fa0
 ; LA32-NEXT:    or $a0, $a2, $a0
 ; LA32-NEXT:    beqz $a0, .LBB3_2
 ; LA32-NEXT:  # %bb.1: # %bb1
@@ -99,7 +99,7 @@ define void @extract_4xi64_br_ne_0(ptr %src, ptr %dst) nounwind {
 ; LA64-LABEL: extract_4xi64_br_ne_0:
 ; LA64:       # %bb.0: # %entry
 ; LA64-NEXT:    xvld $xr0, $a0, 0
-; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 0
+; LA64-NEXT:    movfr2gr.d $a0, $fa0
 ; LA64-NEXT:    beqz $a0, .LBB3_2
 ; LA64-NEXT:  # %bb.1: # %bb1
 ; LA64-NEXT:    st.b $zero, $a1, 0

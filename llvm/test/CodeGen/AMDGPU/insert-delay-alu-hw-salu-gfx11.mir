@@ -1,0 +1,17 @@
+# RUN: llc -mtriple=amdgpu11.00 -start-before=amdgpu-insert-delay-alu %s -o - | FileCheck %s
+
+# The SOPK s_waitcnt_*cnt instructions are executed by the scalar ALU, so they
+# wait for the SGPR written by an earlier SALU instruction.
+
+---
+name: salu_to_waitcnt_vscnt
+body: |
+  bb.0:
+    ; CHECK-LABEL: {{^}}salu_to_waitcnt_vscnt:
+    ; CHECK: %bb.0:
+    ; CHECK-NEXT: s_mov_b32 s0, 1
+    ; CHECK-NEXT: s_delay_alu instid0(SALU_CYCLE_1)
+    ; CHECK-NEXT: s_waitcnt_vscnt s0, 0x0
+    $sgpr0 = S_MOV_B32 1
+    S_WAITCNT_VSCNT $sgpr0, 0
+...

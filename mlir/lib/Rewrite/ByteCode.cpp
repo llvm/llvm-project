@@ -1326,8 +1326,12 @@ private:
     switch (read<PDLValue::Kind>()) {
     case PDLValue::Kind::Attribute:
       return read<Attribute>();
+    case PDLValue::Kind::Block:
+      return read<Block *>();
     case PDLValue::Kind::Operation:
       return read<Operation *>();
+    case PDLValue::Kind::Region:
+      return read<Region *>();
     case PDLValue::Kind::Type:
       return read<Type>();
     case PDLValue::Kind::Value:
@@ -1644,14 +1648,9 @@ void ByteCodeExecutor::executeCreateOperation(PatternRewriter &rewriter,
   // indicates that the result types should be inferred.
   unsigned numResults = read();
   if (numResults == kInferTypesMarker) {
-    InferTypeOpInterface::Concept *inferInterface =
-        state.name.getInterface<InferTypeOpInterface>();
-    assert(inferInterface &&
-           "expected operation to provide InferTypeOpInterface");
-
     // TODO: Handle failure.
-    if (failed(inferInterface->inferReturnTypes(
-            state.getContext(), state.location, state.operands,
+    if (failed(InferTypeOpInterface::inferReturnTypes(
+            state.name, state.getContext(), state.location, state.operands,
             state.attributes.getDictionary(state.getContext()),
             state.getRawProperties(), state.regions, state.types)))
       return;
