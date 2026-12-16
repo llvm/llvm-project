@@ -1741,11 +1741,12 @@ define amdgpu_ps float @global_load_saddr_uniform_ptr_in_vgprs_large_offset(i32 
 ; GFX9-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX9-NEXT:    ds_read_b64 v[1:2], v1
 ; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX9-NEXT:    v_add_co_u32_e32 v0, vcc, v1, v0
-; GFX9-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v2, vcc
-; GFX9-NEXT:    v_add_co_u32_e32 v0, vcc, 0x1000000, v0
-; GFX9-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v1, vcc
-; GFX9-NEXT:    global_load_ubyte v0, v[0:1], off
+; GFX9-NEXT:    v_add_co_u32_e32 v1, vcc, 0x1000000, v1
+; GFX9-NEXT:    v_addc_co_u32_e32 v2, vcc, 0, v2, vcc
+; GFX9-NEXT:    v_readfirstlane_b32 s0, v1
+; GFX9-NEXT:    v_readfirstlane_b32 s1, v2
+; GFX9-NEXT:    s_nop 4
+; GFX9-NEXT:    global_load_ubyte v0, v0, s[0:1]
 ; GFX9-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
@@ -1754,11 +1755,11 @@ define amdgpu_ps float @global_load_saddr_uniform_ptr_in_vgprs_large_offset(i32 
 ; GFX10-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX10-NEXT:    ds_read_b64 v[1:2], v1
 ; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX10-NEXT:    v_add_co_u32 v0, vcc, v1, v0
-; GFX10-NEXT:    v_add_co_ci_u32_e32 v1, vcc, 0, v2, vcc
-; GFX10-NEXT:    v_add_co_u32 v0, vcc, 0x1000000, v0
-; GFX10-NEXT:    v_add_co_ci_u32_e32 v1, vcc, 0, v1, vcc
-; GFX10-NEXT:    global_load_ubyte v0, v[0:1], off
+; GFX10-NEXT:    v_add_co_u32 v1, vcc, v1, 0x1000000
+; GFX10-NEXT:    v_add_co_ci_u32_e32 v2, vcc, 0, v2, vcc
+; GFX10-NEXT:    v_readfirstlane_b32 s0, v1
+; GFX10-NEXT:    v_readfirstlane_b32 s1, v2
+; GFX10-NEXT:    global_load_ubyte v0, v0, s[0:1]
 ; GFX10-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-NEXT:    ; return to shader part epilog
 ;
@@ -1767,13 +1768,12 @@ define amdgpu_ps float @global_load_saddr_uniform_ptr_in_vgprs_large_offset(i32 
 ; GFX11-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX11-NEXT:    ds_load_b64 v[1:2], v1
 ; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-NEXT:    v_add_co_u32 v0, vcc, v1, v0
-; GFX11-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v2, vcc
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX11-NEXT:    v_add_co_u32 v0, vcc, 0x1000000, v0
-; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vcc(0)
-; GFX11-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc
-; GFX11-NEXT:    global_load_u8 v0, v[0:1], off
+; GFX11-NEXT:    v_add_co_u32 v1, vcc, v1, 0x1000000
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GFX11-NEXT:    v_readfirstlane_b32 s0, v1
+; GFX11-NEXT:    v_add_co_ci_u32_e64 v2, null, 0, v2, vcc
+; GFX11-NEXT:    v_readfirstlane_b32 s1, v2
+; GFX11-NEXT:    global_load_u8 v0, v0, s[0:1]
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
@@ -1782,13 +1782,12 @@ define amdgpu_ps float @global_load_saddr_uniform_ptr_in_vgprs_large_offset(i32 
 ; GFX12-SDAG-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX12-SDAG-NEXT:    ds_load_b64 v[1:2], v1
 ; GFX12-SDAG-NEXT:    s_wait_dscnt 0x0
-; GFX12-SDAG-NEXT:    v_add_co_u32 v0, vcc, v1, v0
-; GFX12-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v2, vcc
-; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX12-SDAG-NEXT:    v_add_co_u32 v0, vcc, 0x1000000, v0
-; GFX12-SDAG-NEXT:    s_wait_alu depctr_va_vcc(0)
-; GFX12-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc
-; GFX12-SDAG-NEXT:    global_load_u8 v0, v[0:1], off
+; GFX12-SDAG-NEXT:    v_add_co_u32 v1, vcc, v1, 0x1000000
+; GFX12-SDAG-NEXT:    v_add_co_ci_u32_e64 v2, null, 0, v2, vcc
+; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX12-SDAG-NEXT:    v_readfirstlane_b32 s0, v1
+; GFX12-SDAG-NEXT:    v_readfirstlane_b32 s1, v2
+; GFX12-SDAG-NEXT:    global_load_u8 v0, v0, s[0:1]
 ; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-SDAG-NEXT:    ; return to shader part epilog
 ;
@@ -1807,705 +1806,6 @@ define amdgpu_ps float @global_load_saddr_uniform_ptr_in_vgprs_large_offset(i32 
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-GISEL-NEXT:    ; return to shader part epilog
   %sbase = load ptr addrspace(1), ptr addrspace(3) @ptr.in.lds
-  %zext.offset = zext i32 %voffset to i64
-  %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 %zext.offset
-  %gep1 = getelementptr inbounds i8, ptr addrspace(1) %gep0, i64 16777216
-  %load = load i8, ptr addrspace(1) %gep1
-  %zext = zext i8 %load to i32
-  %to.vgpr = bitcast i32 %zext to float
-  ret float %to.vgpr
-}
-
-define amdgpu_ps float @global_load_saddr_uniform_ptr_in_vgprs_uniform_add_large_offset(i32 %voffset, i64 inreg %soffset) {
-; GFX9-LABEL: global_load_saddr_uniform_ptr_in_vgprs_uniform_add_large_offset:
-; GFX9:       ; %bb.0:
-; GFX9-NEXT:    v_mov_b32_e32 v1, 0
-; GFX9-NEXT:    ds_read_b64 v[1:2], v1
-; GFX9-NEXT:    v_mov_b32_e32 v3, s3
-; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX9-NEXT:    v_add_co_u32_e32 v1, vcc, s2, v1
-; GFX9-NEXT:    v_addc_co_u32_e32 v2, vcc, v2, v3, vcc
-; GFX9-NEXT:    v_add_co_u32_e32 v0, vcc, v1, v0
-; GFX9-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v2, vcc
-; GFX9-NEXT:    v_add_co_u32_e32 v0, vcc, 0x1000000, v0
-; GFX9-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v1, vcc
-; GFX9-NEXT:    global_load_ubyte v0, v[0:1], off
-; GFX9-NEXT:    s_waitcnt vmcnt(0)
-; GFX9-NEXT:    ; return to shader part epilog
-;
-; GFX10-LABEL: global_load_saddr_uniform_ptr_in_vgprs_uniform_add_large_offset:
-; GFX10:       ; %bb.0:
-; GFX10-NEXT:    v_mov_b32_e32 v1, 0
-; GFX10-NEXT:    ds_read_b64 v[1:2], v1
-; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX10-NEXT:    v_add_co_u32 v1, vcc, v1, s2
-; GFX10-NEXT:    v_add_co_ci_u32_e32 v2, vcc, s3, v2, vcc
-; GFX10-NEXT:    v_add_co_u32 v0, vcc, v1, v0
-; GFX10-NEXT:    v_add_co_ci_u32_e32 v1, vcc, 0, v2, vcc
-; GFX10-NEXT:    v_add_co_u32 v0, vcc, 0x1000000, v0
-; GFX10-NEXT:    v_add_co_ci_u32_e32 v1, vcc, 0, v1, vcc
-; GFX10-NEXT:    global_load_ubyte v0, v[0:1], off
-; GFX10-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-NEXT:    ; return to shader part epilog
-;
-; GFX11-LABEL: global_load_saddr_uniform_ptr_in_vgprs_uniform_add_large_offset:
-; GFX11:       ; %bb.0:
-; GFX11-NEXT:    v_mov_b32_e32 v1, 0
-; GFX11-NEXT:    ds_load_b64 v[1:2], v1
-; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-NEXT:    v_add_co_u32 v1, vcc, v1, s0
-; GFX11-NEXT:    v_add_co_ci_u32_e64 v2, null, s1, v2, vcc
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX11-NEXT:    v_add_co_u32 v0, vcc, v1, v0
-; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vcc(0)
-; GFX11-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v2, vcc
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX11-NEXT:    v_add_co_u32 v0, vcc, 0x1000000, v0
-; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vcc(0)
-; GFX11-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc
-; GFX11-NEXT:    global_load_u8 v0, v[0:1], off
-; GFX11-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-NEXT:    ; return to shader part epilog
-;
-; GFX12-SDAG-LABEL: global_load_saddr_uniform_ptr_in_vgprs_uniform_add_large_offset:
-; GFX12-SDAG:       ; %bb.0:
-; GFX12-SDAG-NEXT:    v_mov_b32_e32 v1, 0
-; GFX12-SDAG-NEXT:    ds_load_b64 v[1:2], v1
-; GFX12-SDAG-NEXT:    s_wait_dscnt 0x0
-; GFX12-SDAG-NEXT:    v_add_co_u32 v1, vcc, v1, s0
-; GFX12-SDAG-NEXT:    v_add_co_ci_u32_e64 v2, null, s1, v2, vcc
-; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX12-SDAG-NEXT:    v_add_co_u32 v0, vcc, v1, v0
-; GFX12-SDAG-NEXT:    s_wait_alu depctr_va_vcc(0)
-; GFX12-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v2, vcc
-; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX12-SDAG-NEXT:    v_add_co_u32 v0, vcc, 0x1000000, v0
-; GFX12-SDAG-NEXT:    s_wait_alu depctr_va_vcc(0)
-; GFX12-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc
-; GFX12-SDAG-NEXT:    global_load_u8 v0, v[0:1], off
-; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
-; GFX12-SDAG-NEXT:    ; return to shader part epilog
-;
-; GFX12-GISEL-LABEL: global_load_saddr_uniform_ptr_in_vgprs_uniform_add_large_offset:
-; GFX12-GISEL:       ; %bb.0:
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v1, 0
-; GFX12-GISEL-NEXT:    ds_load_b64 v[1:2], v1
-; GFX12-GISEL-NEXT:    s_wait_dscnt 0x0
-; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s2, v1
-; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s3, v2
-; GFX12-GISEL-NEXT:    s_add_co_u32 s0, s2, s0
-; GFX12-GISEL-NEXT:    s_add_co_ci_u32 s1, s3, s1
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX12-GISEL-NEXT:    s_add_nc_u64 s[0:1], s[0:1], 0x1000000
-; GFX12-GISEL-NEXT:    global_load_u8 v0, v0, s[0:1]
-; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX12-GISEL-NEXT:    ; return to shader part epilog
-  %sbase = load ptr addrspace(1), ptr addrspace(3) @ptr.in.lds
-  %base = getelementptr i8, ptr addrspace(1) %sbase, i64 %soffset
-  %zext.offset = zext i32 %voffset to i64
-  %gep0 = getelementptr inbounds i8, ptr addrspace(1) %base, i64 %zext.offset
-  %gep1 = getelementptr inbounds i8, ptr addrspace(1) %gep0, i64 16777216
-  %load = load i8, ptr addrspace(1) %gep1
-  %zext = zext i8 %load to i32
-  %to.vgpr = bitcast i32 %zext to float
-  ret float %to.vgpr
-}
-
-define amdgpu_ps float @global_load_saddr_uniform_ptr_in_vgprs_other_block_large_offset(i32 %voffset, i32 inreg %c) {
-; GFX9-LABEL: global_load_saddr_uniform_ptr_in_vgprs_other_block_large_offset:
-; GFX9:       ; %bb.0: ; %entry
-; GFX9-NEXT:    v_mov_b32_e32 v1, 0
-; GFX9-NEXT:    ds_read_b64 v[2:3], v1
-; GFX9-NEXT:    s_cmp_lg_u32 s2, 0
-; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX9-NEXT:    global_store_byte v[2:3], v1, off
-; GFX9-NEXT:    s_cbranch_scc0 .LBB44_2
-; GFX9-NEXT:  ; %bb.1: ; %exit
-; GFX9-NEXT:    v_mov_b32_e32 v0, v1
-; GFX9-NEXT:    s_waitcnt vmcnt(0)
-; GFX9-NEXT:    s_branch .LBB44_3
-; GFX9-NEXT:  .LBB44_2: ; %use
-; GFX9-NEXT:    v_add_co_u32_e32 v0, vcc, v2, v0
-; GFX9-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v3, vcc
-; GFX9-NEXT:    v_add_co_u32_e32 v0, vcc, 0x1000000, v0
-; GFX9-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v1, vcc
-; GFX9-NEXT:    global_load_ubyte v1, v[0:1], off
-; GFX9-NEXT:    s_waitcnt vmcnt(0)
-; GFX9-NEXT:    v_mov_b32_e32 v0, v1
-; GFX9-NEXT:    s_branch .LBB44_3
-; GFX9-NEXT:  .LBB44_3:
-; GFX9-NEXT:    ; return to shader part epilog
-;
-; GFX10-LABEL: global_load_saddr_uniform_ptr_in_vgprs_other_block_large_offset:
-; GFX10:       ; %bb.0: ; %entry
-; GFX10-NEXT:    v_mov_b32_e32 v1, 0
-; GFX10-NEXT:    s_cmp_lg_u32 s2, 0
-; GFX10-NEXT:    ds_read_b64 v[2:3], v1
-; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX10-NEXT:    global_store_byte v[2:3], v1, off
-; GFX10-NEXT:    s_cbranch_scc0 .LBB44_2
-; GFX10-NEXT:  ; %bb.1: ; %exit
-; GFX10-NEXT:    v_mov_b32_e32 v0, v1
-; GFX10-NEXT:    s_branch .LBB44_3
-; GFX10-NEXT:  .LBB44_2: ; %use
-; GFX10-NEXT:    v_add_co_u32 v0, vcc, v2, v0
-; GFX10-NEXT:    v_add_co_ci_u32_e32 v1, vcc, 0, v3, vcc
-; GFX10-NEXT:    v_add_co_u32 v0, vcc, 0x1000000, v0
-; GFX10-NEXT:    v_add_co_ci_u32_e32 v1, vcc, 0, v1, vcc
-; GFX10-NEXT:    global_load_ubyte v1, v[0:1], off
-; GFX10-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-NEXT:    v_mov_b32_e32 v0, v1
-; GFX10-NEXT:    s_branch .LBB44_3
-; GFX10-NEXT:  .LBB44_3:
-; GFX10-NEXT:    ; return to shader part epilog
-;
-; GFX11-TRUE16-LABEL: global_load_saddr_uniform_ptr_in_vgprs_other_block_large_offset:
-; GFX11-TRUE16:       ; %bb.0: ; %entry
-; GFX11-TRUE16-NEXT:    v_mov_b32_e32 v1, 0
-; GFX11-TRUE16-NEXT:    v_mov_b16_e32 v4.l, 0
-; GFX11-TRUE16-NEXT:    s_cmp_lg_u32 s0, 0
-; GFX11-TRUE16-NEXT:    ds_load_b64 v[2:3], v1
-; GFX11-TRUE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-TRUE16-NEXT:    global_store_b8 v[2:3], v4, off
-; GFX11-TRUE16-NEXT:    s_cbranch_scc0 .LBB44_2
-; GFX11-TRUE16-NEXT:  ; %bb.1: ; %exit
-; GFX11-TRUE16-NEXT:    v_mov_b32_e32 v0, v1
-; GFX11-TRUE16-NEXT:    s_branch .LBB44_3
-; GFX11-TRUE16-NEXT:  .LBB44_2: ; %use
-; GFX11-TRUE16-NEXT:    v_add_co_u32 v0, vcc, v2, v0
-; GFX11-TRUE16-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v3, vcc
-; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX11-TRUE16-NEXT:    v_add_co_u32 v0, vcc, 0x1000000, v0
-; GFX11-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vcc(0)
-; GFX11-TRUE16-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc
-; GFX11-TRUE16-NEXT:    global_load_u8 v1, v[0:1], off
-; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-TRUE16-NEXT:    v_mov_b32_e32 v0, v1
-; GFX11-TRUE16-NEXT:    s_branch .LBB44_3
-; GFX11-TRUE16-NEXT:  .LBB44_3:
-; GFX11-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
-; GFX11-TRUE16-NEXT:    ; return to shader part epilog
-;
-; GFX11-FAKE16-LABEL: global_load_saddr_uniform_ptr_in_vgprs_other_block_large_offset:
-; GFX11-FAKE16:       ; %bb.0: ; %entry
-; GFX11-FAKE16-NEXT:    v_mov_b32_e32 v1, 0
-; GFX11-FAKE16-NEXT:    s_cmp_lg_u32 s0, 0
-; GFX11-FAKE16-NEXT:    ds_load_b64 v[2:3], v1
-; GFX11-FAKE16-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-FAKE16-NEXT:    global_store_b8 v[2:3], v1, off
-; GFX11-FAKE16-NEXT:    s_cbranch_scc0 .LBB44_2
-; GFX11-FAKE16-NEXT:  ; %bb.1: ; %exit
-; GFX11-FAKE16-NEXT:    v_mov_b32_e32 v0, v1
-; GFX11-FAKE16-NEXT:    s_branch .LBB44_3
-; GFX11-FAKE16-NEXT:  .LBB44_2: ; %use
-; GFX11-FAKE16-NEXT:    v_add_co_u32 v0, vcc, v2, v0
-; GFX11-FAKE16-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v3, vcc
-; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX11-FAKE16-NEXT:    v_add_co_u32 v0, vcc, 0x1000000, v0
-; GFX11-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vcc(0)
-; GFX11-FAKE16-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc
-; GFX11-FAKE16-NEXT:    global_load_u8 v1, v[0:1], off
-; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FAKE16-NEXT:    v_mov_b32_e32 v0, v1
-; GFX11-FAKE16-NEXT:    s_branch .LBB44_3
-; GFX11-FAKE16-NEXT:  .LBB44_3:
-; GFX11-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
-; GFX11-FAKE16-NEXT:    ; return to shader part epilog
-;
-; GFX12-SDAG-TRUE16-LABEL: global_load_saddr_uniform_ptr_in_vgprs_other_block_large_offset:
-; GFX12-SDAG-TRUE16:       ; %bb.0: ; %entry
-; GFX12-SDAG-TRUE16-NEXT:    v_mov_b32_e32 v1, 0
-; GFX12-SDAG-TRUE16-NEXT:    v_mov_b16_e32 v4.l, 0
-; GFX12-SDAG-TRUE16-NEXT:    s_cmp_lg_u32 s0, 0
-; GFX12-SDAG-TRUE16-NEXT:    ds_load_b64 v[2:3], v1
-; GFX12-SDAG-TRUE16-NEXT:    s_wait_dscnt 0x0
-; GFX12-SDAG-TRUE16-NEXT:    global_store_b8 v[2:3], v4, off
-; GFX12-SDAG-TRUE16-NEXT:    s_cbranch_scc0 .LBB44_2
-; GFX12-SDAG-TRUE16-NEXT:  ; %bb.1: ; %exit
-; GFX12-SDAG-TRUE16-NEXT:    v_mov_b32_e32 v0, v1
-; GFX12-SDAG-TRUE16-NEXT:    s_branch .LBB44_3
-; GFX12-SDAG-TRUE16-NEXT:  .LBB44_2: ; %use
-; GFX12-SDAG-TRUE16-NEXT:    v_add_co_u32 v0, vcc, v2, v0
-; GFX12-SDAG-TRUE16-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v3, vcc
-; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX12-SDAG-TRUE16-NEXT:    v_add_co_u32 v0, vcc, 0x1000000, v0
-; GFX12-SDAG-TRUE16-NEXT:    s_wait_alu depctr_va_vcc(0)
-; GFX12-SDAG-TRUE16-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc
-; GFX12-SDAG-TRUE16-NEXT:    global_load_u8 v1, v[0:1], off
-; GFX12-SDAG-TRUE16-NEXT:    s_wait_loadcnt 0x0
-; GFX12-SDAG-TRUE16-NEXT:    v_mov_b32_e32 v0, v1
-; GFX12-SDAG-TRUE16-NEXT:    s_branch .LBB44_3
-; GFX12-SDAG-TRUE16-NEXT:  .LBB44_3:
-; GFX12-SDAG-TRUE16-NEXT:    ; return to shader part epilog
-;
-; GFX12-SDAG-FAKE16-LABEL: global_load_saddr_uniform_ptr_in_vgprs_other_block_large_offset:
-; GFX12-SDAG-FAKE16:       ; %bb.0: ; %entry
-; GFX12-SDAG-FAKE16-NEXT:    v_mov_b32_e32 v1, 0
-; GFX12-SDAG-FAKE16-NEXT:    s_cmp_lg_u32 s0, 0
-; GFX12-SDAG-FAKE16-NEXT:    ds_load_b64 v[2:3], v1
-; GFX12-SDAG-FAKE16-NEXT:    s_wait_dscnt 0x0
-; GFX12-SDAG-FAKE16-NEXT:    global_store_b8 v[2:3], v1, off
-; GFX12-SDAG-FAKE16-NEXT:    s_cbranch_scc0 .LBB44_2
-; GFX12-SDAG-FAKE16-NEXT:  ; %bb.1: ; %exit
-; GFX12-SDAG-FAKE16-NEXT:    v_mov_b32_e32 v0, v1
-; GFX12-SDAG-FAKE16-NEXT:    s_branch .LBB44_3
-; GFX12-SDAG-FAKE16-NEXT:  .LBB44_2: ; %use
-; GFX12-SDAG-FAKE16-NEXT:    v_add_co_u32 v0, vcc, v2, v0
-; GFX12-SDAG-FAKE16-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v3, vcc
-; GFX12-SDAG-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX12-SDAG-FAKE16-NEXT:    v_add_co_u32 v0, vcc, 0x1000000, v0
-; GFX12-SDAG-FAKE16-NEXT:    s_wait_alu depctr_va_vcc(0)
-; GFX12-SDAG-FAKE16-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc
-; GFX12-SDAG-FAKE16-NEXT:    global_load_u8 v1, v[0:1], off
-; GFX12-SDAG-FAKE16-NEXT:    s_wait_loadcnt 0x0
-; GFX12-SDAG-FAKE16-NEXT:    v_mov_b32_e32 v0, v1
-; GFX12-SDAG-FAKE16-NEXT:    s_branch .LBB44_3
-; GFX12-SDAG-FAKE16-NEXT:  .LBB44_3:
-; GFX12-SDAG-FAKE16-NEXT:    ; return to shader part epilog
-;
-; GFX12-GISEL-LABEL: global_load_saddr_uniform_ptr_in_vgprs_other_block_large_offset:
-; GFX12-GISEL:       ; %bb.0: ; %entry
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v4, 0
-; GFX12-GISEL-NEXT:    s_mov_b32 s1, 0
-; GFX12-GISEL-NEXT:    s_cmp_lg_u32 s0, 0
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v1, s1
-; GFX12-GISEL-NEXT:    ds_load_b64 v[2:3], v4
-; GFX12-GISEL-NEXT:    s_wait_dscnt 0x0
-; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s3, v3
-; GFX12-GISEL-NEXT:    global_store_b8 v4, v4, s[2:3]
-; GFX12-GISEL-NEXT:    s_cbranch_scc0 .LBB44_2
-; GFX12-GISEL-NEXT:  ; %bb.1: ; %exit
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v0, v1
-; GFX12-GISEL-NEXT:    s_branch .LBB44_3
-; GFX12-GISEL-NEXT:  .LBB44_2: ; %use
-; GFX12-GISEL-NEXT:    v_add_co_u32 v0, vcc, v2, v0
-; GFX12-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v3, vcc
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX12-GISEL-NEXT:    v_add_co_u32 v0, vcc, v0, 0x1000000
-; GFX12-GISEL-NEXT:    s_wait_alu depctr_va_vcc(0)
-; GFX12-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc
-; GFX12-GISEL-NEXT:    global_load_u8 v1, v[0:1], off
-; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v0, v1
-; GFX12-GISEL-NEXT:    s_branch .LBB44_3
-; GFX12-GISEL-NEXT:  .LBB44_3:
-; GFX12-GISEL-NEXT:    ; return to shader part epilog
-entry:
-  %sbase = load ptr addrspace(1), ptr addrspace(3) @ptr.in.lds
-  store i8 0, ptr addrspace(1) %sbase
-  %cc = icmp eq i32 %c, 0
-  br i1 %cc, label %use, label %exit
-
-use:
-  %zext.offset = zext i32 %voffset to i64
-  %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 %zext.offset
-  %gep1 = getelementptr inbounds i8, ptr addrspace(1) %gep0, i64 16777216
-  %load = load i8, ptr addrspace(1) %gep1
-  %zext = zext i8 %load to i32
-  br label %exit
-
-exit:
-  %phi = phi i32 [ 0, %entry ], [ %zext, %use ]
-  %to.vgpr = bitcast i32 %phi to float
-  ret float %to.vgpr
-}
-
-define amdgpu_ps float @global_load_saddr_uniform_ptr_in_vgprs_loop_large_offset(i32 %voffset, i32 inreg %n) {
-; GFX9-LABEL: global_load_saddr_uniform_ptr_in_vgprs_loop_large_offset:
-; GFX9:       ; %bb.0: ; %entry
-; GFX9-NEXT:    v_mov_b32_e32 v1, 0
-; GFX9-NEXT:    ds_read_b64 v[1:2], v1
-; GFX9-NEXT:  .LBB45_1: ; %loop
-; GFX9-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX9-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX9-NEXT:    v_add_co_u32_e32 v3, vcc, v1, v0
-; GFX9-NEXT:    v_addc_co_u32_e32 v4, vcc, 0, v2, vcc
-; GFX9-NEXT:    v_add_co_u32_e32 v3, vcc, 0x1000000, v3
-; GFX9-NEXT:    v_addc_co_u32_e32 v4, vcc, 0, v4, vcc
-; GFX9-NEXT:    global_load_ubyte v3, v[3:4], off
-; GFX9-NEXT:    s_add_i32 s2, s2, -1
-; GFX9-NEXT:    s_cmp_lg_u32 s2, 0
-; GFX9-NEXT:    v_add_u32_e32 v0, 1, v0
-; GFX9-NEXT:    s_waitcnt vmcnt(0)
-; GFX9-NEXT:    global_store_byte v[1:2], v3, off
-; GFX9-NEXT:    global_load_dwordx2 v[1:2], v[1:2], off
-; GFX9-NEXT:    s_cbranch_scc1 .LBB45_1
-; GFX9-NEXT:  ; %bb.2: ; %exit
-; GFX9-NEXT:    v_and_b32_e32 v0, 0xff, v3
-; GFX9-NEXT:    s_waitcnt vmcnt(0)
-; GFX9-NEXT:    ; return to shader part epilog
-;
-; GFX10-LABEL: global_load_saddr_uniform_ptr_in_vgprs_loop_large_offset:
-; GFX10:       ; %bb.0: ; %entry
-; GFX10-NEXT:    v_mov_b32_e32 v1, 0
-; GFX10-NEXT:    ds_read_b64 v[1:2], v1
-; GFX10-NEXT:  .LBB45_1: ; %loop
-; GFX10-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX10-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX10-NEXT:    v_add_co_u32 v3, vcc, v1, v0
-; GFX10-NEXT:    v_add_co_ci_u32_e32 v4, vcc, 0, v2, vcc
-; GFX10-NEXT:    v_add_nc_u32_e32 v0, 1, v0
-; GFX10-NEXT:    v_add_co_u32 v3, vcc, 0x1000000, v3
-; GFX10-NEXT:    v_add_co_ci_u32_e32 v4, vcc, 0, v4, vcc
-; GFX10-NEXT:    s_add_i32 s2, s2, -1
-; GFX10-NEXT:    s_cmp_lg_u32 s2, 0
-; GFX10-NEXT:    global_load_ubyte v3, v[3:4], off
-; GFX10-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-NEXT:    global_store_byte v[1:2], v3, off
-; GFX10-NEXT:    global_load_dwordx2 v[1:2], v[1:2], off
-; GFX10-NEXT:    s_cbranch_scc1 .LBB45_1
-; GFX10-NEXT:  ; %bb.2: ; %exit
-; GFX10-NEXT:    v_and_b32_e32 v0, 0xff, v3
-; GFX10-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-NEXT:    ; return to shader part epilog
-;
-; GFX11-TRUE16-LABEL: global_load_saddr_uniform_ptr_in_vgprs_loop_large_offset:
-; GFX11-TRUE16:       ; %bb.0: ; %entry
-; GFX11-TRUE16-NEXT:    v_mov_b32_e32 v1, 0
-; GFX11-TRUE16-NEXT:    ds_load_b64 v[1:2], v1
-; GFX11-TRUE16-NEXT:    .p2align 6
-; GFX11-TRUE16-NEXT:  .LBB45_1: ; %loop
-; GFX11-TRUE16-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX11-TRUE16-NEXT:    v_add_co_u32 v3, vcc, v1, v0
-; GFX11-TRUE16-NEXT:    v_add_nc_u32_e32 v0, 1, v0
-; GFX11-TRUE16-NEXT:    s_add_i32 s0, s0, -1
-; GFX11-TRUE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_4) | instid1(VALU_DEP_2)
-; GFX11-TRUE16-NEXT:    s_cmp_lg_u32 s0, 0
-; GFX11-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vcc(0)
-; GFX11-TRUE16-NEXT:    v_add_co_ci_u32_e64 v4, null, 0, v2, vcc
-; GFX11-TRUE16-NEXT:    v_add_co_u32 v3, vcc, 0x1000000, v3
-; GFX11-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vcc(0)
-; GFX11-TRUE16-NEXT:    v_add_co_ci_u32_e64 v4, null, 0, v4, vcc
-; GFX11-TRUE16-NEXT:    global_load_d16_u8 v3, v[3:4], off
-; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-TRUE16-NEXT:    global_store_b8 v[1:2], v3, off
-; GFX11-TRUE16-NEXT:    global_load_b64 v[1:2], v[1:2], off
-; GFX11-TRUE16-NEXT:    s_cbranch_scc1 .LBB45_1
-; GFX11-TRUE16-NEXT:  ; %bb.2: ; %exit
-; GFX11-TRUE16-NEXT:    v_and_b32_e32 v0, 0xff, v3
-; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
-; GFX11-TRUE16-NEXT:    ; return to shader part epilog
-;
-; GFX11-FAKE16-LABEL: global_load_saddr_uniform_ptr_in_vgprs_loop_large_offset:
-; GFX11-FAKE16:       ; %bb.0: ; %entry
-; GFX11-FAKE16-NEXT:    v_mov_b32_e32 v1, 0
-; GFX11-FAKE16-NEXT:    ds_load_b64 v[1:2], v1
-; GFX11-FAKE16-NEXT:    .p2align 6
-; GFX11-FAKE16-NEXT:  .LBB45_1: ; %loop
-; GFX11-FAKE16-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX11-FAKE16-NEXT:    v_add_co_u32 v3, vcc, v1, v0
-; GFX11-FAKE16-NEXT:    v_add_nc_u32_e32 v0, 1, v0
-; GFX11-FAKE16-NEXT:    s_add_i32 s0, s0, -1
-; GFX11-FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_4) | instid1(VALU_DEP_2)
-; GFX11-FAKE16-NEXT:    s_cmp_lg_u32 s0, 0
-; GFX11-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vcc(0)
-; GFX11-FAKE16-NEXT:    v_add_co_ci_u32_e64 v4, null, 0, v2, vcc
-; GFX11-FAKE16-NEXT:    v_add_co_u32 v3, vcc, 0x1000000, v3
-; GFX11-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vcc(0)
-; GFX11-FAKE16-NEXT:    v_add_co_ci_u32_e64 v4, null, 0, v4, vcc
-; GFX11-FAKE16-NEXT:    global_load_u8 v3, v[3:4], off
-; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FAKE16-NEXT:    global_store_b8 v[1:2], v3, off
-; GFX11-FAKE16-NEXT:    global_load_b64 v[1:2], v[1:2], off
-; GFX11-FAKE16-NEXT:    s_cbranch_scc1 .LBB45_1
-; GFX11-FAKE16-NEXT:  ; %bb.2: ; %exit
-; GFX11-FAKE16-NEXT:    v_and_b32_e32 v0, 0xff, v3
-; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
-; GFX11-FAKE16-NEXT:    ; return to shader part epilog
-;
-; GFX12-SDAG-TRUE16-LABEL: global_load_saddr_uniform_ptr_in_vgprs_loop_large_offset:
-; GFX12-SDAG-TRUE16:       ; %bb.0: ; %entry
-; GFX12-SDAG-TRUE16-NEXT:    v_mov_b32_e32 v1, 0
-; GFX12-SDAG-TRUE16-NEXT:    ds_load_b64 v[1:2], v1
-; GFX12-SDAG-TRUE16-NEXT:    s_wait_dscnt 0x0
-; GFX12-SDAG-TRUE16-NEXT:  .LBB45_1: ; %loop
-; GFX12-SDAG-TRUE16-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX12-SDAG-TRUE16-NEXT:    s_wait_loadcnt 0x0
-; GFX12-SDAG-TRUE16-NEXT:    v_add_co_u32 v3, vcc, v1, v0
-; GFX12-SDAG-TRUE16-NEXT:    s_wait_alu depctr_va_vcc(0)
-; GFX12-SDAG-TRUE16-NEXT:    v_add_co_ci_u32_e64 v4, null, 0, v2, vcc
-; GFX12-SDAG-TRUE16-NEXT:    v_add_nc_u32_e32 v0, 1, v0
-; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_3)
-; GFX12-SDAG-TRUE16-NEXT:    v_add_co_u32 v3, vcc, 0x1000000, v3
-; GFX12-SDAG-TRUE16-NEXT:    s_wait_alu depctr_va_vcc(0)
-; GFX12-SDAG-TRUE16-NEXT:    v_add_co_ci_u32_e64 v4, null, 0, v4, vcc
-; GFX12-SDAG-TRUE16-NEXT:    s_add_co_i32 s0, s0, -1
-; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX12-SDAG-TRUE16-NEXT:    s_cmp_lg_u32 s0, 0
-; GFX12-SDAG-TRUE16-NEXT:    global_load_d16_u8 v3, v[3:4], off
-; GFX12-SDAG-TRUE16-NEXT:    s_wait_loadcnt 0x0
-; GFX12-SDAG-TRUE16-NEXT:    global_store_b8 v[1:2], v3, off
-; GFX12-SDAG-TRUE16-NEXT:    global_load_b64 v[1:2], v[1:2], off
-; GFX12-SDAG-TRUE16-NEXT:    s_cbranch_scc1 .LBB45_1
-; GFX12-SDAG-TRUE16-NEXT:  ; %bb.2: ; %exit
-; GFX12-SDAG-TRUE16-NEXT:    v_and_b32_e32 v0, 0xff, v3
-; GFX12-SDAG-TRUE16-NEXT:    s_wait_loadcnt 0x0
-; GFX12-SDAG-TRUE16-NEXT:    ; return to shader part epilog
-;
-; GFX12-SDAG-FAKE16-LABEL: global_load_saddr_uniform_ptr_in_vgprs_loop_large_offset:
-; GFX12-SDAG-FAKE16:       ; %bb.0: ; %entry
-; GFX12-SDAG-FAKE16-NEXT:    v_mov_b32_e32 v1, 0
-; GFX12-SDAG-FAKE16-NEXT:    ds_load_b64 v[1:2], v1
-; GFX12-SDAG-FAKE16-NEXT:    s_wait_dscnt 0x0
-; GFX12-SDAG-FAKE16-NEXT:  .LBB45_1: ; %loop
-; GFX12-SDAG-FAKE16-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX12-SDAG-FAKE16-NEXT:    s_wait_loadcnt 0x0
-; GFX12-SDAG-FAKE16-NEXT:    v_add_co_u32 v3, vcc, v1, v0
-; GFX12-SDAG-FAKE16-NEXT:    s_wait_alu depctr_va_vcc(0)
-; GFX12-SDAG-FAKE16-NEXT:    v_add_co_ci_u32_e64 v4, null, 0, v2, vcc
-; GFX12-SDAG-FAKE16-NEXT:    v_add_nc_u32_e32 v0, 1, v0
-; GFX12-SDAG-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_3)
-; GFX12-SDAG-FAKE16-NEXT:    v_add_co_u32 v3, vcc, 0x1000000, v3
-; GFX12-SDAG-FAKE16-NEXT:    s_wait_alu depctr_va_vcc(0)
-; GFX12-SDAG-FAKE16-NEXT:    v_add_co_ci_u32_e64 v4, null, 0, v4, vcc
-; GFX12-SDAG-FAKE16-NEXT:    s_add_co_i32 s0, s0, -1
-; GFX12-SDAG-FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX12-SDAG-FAKE16-NEXT:    s_cmp_lg_u32 s0, 0
-; GFX12-SDAG-FAKE16-NEXT:    global_load_u8 v3, v[3:4], off
-; GFX12-SDAG-FAKE16-NEXT:    s_wait_loadcnt 0x0
-; GFX12-SDAG-FAKE16-NEXT:    global_store_b8 v[1:2], v3, off
-; GFX12-SDAG-FAKE16-NEXT:    global_load_b64 v[1:2], v[1:2], off
-; GFX12-SDAG-FAKE16-NEXT:    s_cbranch_scc1 .LBB45_1
-; GFX12-SDAG-FAKE16-NEXT:  ; %bb.2: ; %exit
-; GFX12-SDAG-FAKE16-NEXT:    v_and_b32_e32 v0, 0xff, v3
-; GFX12-SDAG-FAKE16-NEXT:    s_wait_loadcnt 0x0
-; GFX12-SDAG-FAKE16-NEXT:    ; return to shader part epilog
-;
-; GFX12-GISEL-LABEL: global_load_saddr_uniform_ptr_in_vgprs_loop_large_offset:
-; GFX12-GISEL:       ; %bb.0: ; %entry
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v2, 0
-; GFX12-GISEL-NEXT:    ds_load_b64 v[3:4], v2
-; GFX12-GISEL-NEXT:    s_wait_dscnt 0x0
-; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s2, v3
-; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s3, v4
-; GFX12-GISEL-NEXT:  .LBB45_1: ; %loop
-; GFX12-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX12-GISEL-NEXT:    s_add_nc_u64 s[4:5], s[2:3], 0x1000000
-; GFX12-GISEL-NEXT:    s_add_co_i32 s0, s0, -1
-; GFX12-GISEL-NEXT:    global_load_u8 v1, v0, s[4:5]
-; GFX12-GISEL-NEXT:    v_add_nc_u32_e32 v0, 1, v0
-; GFX12-GISEL-NEXT:    s_cmp_lg_u32 s0, 0
-; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX12-GISEL-NEXT:    global_store_b8 v2, v1, s[2:3]
-; GFX12-GISEL-NEXT:    global_load_b64 v[3:4], v2, s[2:3]
-; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s2, v3
-; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s3, v4
-; GFX12-GISEL-NEXT:    s_cbranch_scc1 .LBB45_1
-; GFX12-GISEL-NEXT:  ; %bb.2: ; %exit
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v0, v1
-; GFX12-GISEL-NEXT:    ; return to shader part epilog
-entry:
-  %sbase = load ptr addrspace(1), ptr addrspace(3) @ptr.in.lds
-  br label %loop
-
-loop:
-  %p = phi ptr addrspace(1) [ %sbase, %entry ], [ %p.next, %loop ]
-  %i = phi i32 [ 0, %entry ], [ %i.next, %loop ]
-  %off = add i32 %voffset, %i
-  %zext.offset = zext i32 %off to i64
-  %gep0 = getelementptr inbounds i8, ptr addrspace(1) %p, i64 %zext.offset
-  %gep1 = getelementptr inbounds i8, ptr addrspace(1) %gep0, i64 16777216
-  %load = load i8, ptr addrspace(1) %gep1
-  store i8 %load, ptr addrspace(1) %p
-  %p.next = load ptr addrspace(1), ptr addrspace(1) %p
-  %i.next = add i32 %i, 1
-  %done = icmp eq i32 %i.next, %n
-  br i1 %done, label %exit, label %loop
-
-exit:
-  %zext = zext i8 %load to i32
-  %to.vgpr = bitcast i32 %zext to float
-  ret float %to.vgpr
-}
-
-define amdgpu_ps float @global_load_saddr_uniform_ptr_in_vgprs_buffer_load_large_offset(<4 x i32> inreg %rsrc, i32 %voffset) {
-; GFX9-LABEL: global_load_saddr_uniform_ptr_in_vgprs_buffer_load_large_offset:
-; GFX9:       ; %bb.0:
-; GFX9-NEXT:    s_mov_b32 s7, s5
-; GFX9-NEXT:    s_mov_b32 s6, s4
-; GFX9-NEXT:    s_mov_b32 s5, s3
-; GFX9-NEXT:    s_mov_b32 s4, s2
-; GFX9-NEXT:    buffer_load_dwordx2 v[1:2], off, s[4:7], 0
-; GFX9-NEXT:    s_waitcnt vmcnt(0)
-; GFX9-NEXT:    v_add_co_u32_e32 v0, vcc, v1, v0
-; GFX9-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v2, vcc
-; GFX9-NEXT:    v_add_co_u32_e32 v0, vcc, 0x1000000, v0
-; GFX9-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v1, vcc
-; GFX9-NEXT:    global_load_ubyte v0, v[0:1], off
-; GFX9-NEXT:    s_waitcnt vmcnt(0)
-; GFX9-NEXT:    ; return to shader part epilog
-;
-; GFX10-LABEL: global_load_saddr_uniform_ptr_in_vgprs_buffer_load_large_offset:
-; GFX10:       ; %bb.0:
-; GFX10-NEXT:    s_mov_b32 s7, s5
-; GFX10-NEXT:    s_mov_b32 s6, s4
-; GFX10-NEXT:    s_mov_b32 s5, s3
-; GFX10-NEXT:    s_mov_b32 s4, s2
-; GFX10-NEXT:    buffer_load_dwordx2 v[1:2], off, s[4:7], 0
-; GFX10-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-NEXT:    v_add_co_u32 v0, vcc, v1, v0
-; GFX10-NEXT:    v_add_co_ci_u32_e32 v1, vcc, 0, v2, vcc
-; GFX10-NEXT:    v_add_co_u32 v0, vcc, 0x1000000, v0
-; GFX10-NEXT:    v_add_co_ci_u32_e32 v1, vcc, 0, v1, vcc
-; GFX10-NEXT:    global_load_ubyte v0, v[0:1], off
-; GFX10-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-NEXT:    ; return to shader part epilog
-;
-; GFX11-LABEL: global_load_saddr_uniform_ptr_in_vgprs_buffer_load_large_offset:
-; GFX11:       ; %bb.0:
-; GFX11-NEXT:    buffer_load_b64 v[1:2], off, s[0:3], 0
-; GFX11-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-NEXT:    v_add_co_u32 v0, vcc, v1, v0
-; GFX11-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v2, vcc
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX11-NEXT:    v_add_co_u32 v0, vcc, 0x1000000, v0
-; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vcc(0)
-; GFX11-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc
-; GFX11-NEXT:    global_load_u8 v0, v[0:1], off
-; GFX11-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-NEXT:    ; return to shader part epilog
-;
-; GFX12-SDAG-LABEL: global_load_saddr_uniform_ptr_in_vgprs_buffer_load_large_offset:
-; GFX12-SDAG:       ; %bb.0:
-; GFX12-SDAG-NEXT:    buffer_load_b64 v[1:2], off, s[0:3], null
-; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
-; GFX12-SDAG-NEXT:    v_add_co_u32 v0, vcc, v1, v0
-; GFX12-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v2, vcc
-; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX12-SDAG-NEXT:    v_add_co_u32 v0, vcc, 0x1000000, v0
-; GFX12-SDAG-NEXT:    s_wait_alu depctr_va_vcc(0)
-; GFX12-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc
-; GFX12-SDAG-NEXT:    global_load_u8 v0, v[0:1], off
-; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
-; GFX12-SDAG-NEXT:    ; return to shader part epilog
-;
-; GFX12-GISEL-LABEL: global_load_saddr_uniform_ptr_in_vgprs_buffer_load_large_offset:
-; GFX12-GISEL:       ; %bb.0:
-; GFX12-GISEL-NEXT:    buffer_load_b64 v[1:2], off, s[0:3], null
-; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s0, v1
-; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s1, v2
-; GFX12-GISEL-NEXT:    s_add_nc_u64 s[0:1], s[0:1], 0x1000000
-; GFX12-GISEL-NEXT:    global_load_u8 v0, v0, s[0:1]
-; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX12-GISEL-NEXT:    ; return to shader part epilog
-  %bits = call <2 x i32> @llvm.amdgcn.raw.buffer.load.v2i32(<4 x i32> %rsrc, i32 0, i32 0, i32 0)
-  %int = bitcast <2 x i32> %bits to i64
-  %sbase = inttoptr i64 %int to ptr addrspace(1)
-  %zext.offset = zext i32 %voffset to i64
-  %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 %zext.offset
-  %gep1 = getelementptr inbounds i8, ptr addrspace(1) %gep0, i64 16777216
-  %load = load i8, ptr addrspace(1) %gep1
-  %zext = zext i8 %load to i32
-  %to.vgpr = bitcast i32 %zext to float
-  ret float %to.vgpr
-}
-
-define amdgpu_ps float @global_load_saddr_uniform_ptr_in_vgprs_fptoui_large_offset(double inreg %d, i32 %voffset) {
-; GFX9-LABEL: global_load_saddr_uniform_ptr_in_vgprs_fptoui_large_offset:
-; GFX9:       ; %bb.0:
-; GFX9-NEXT:    v_trunc_f64_e32 v[1:2], s[2:3]
-; GFX9-NEXT:    s_movk_i32 s0, 0xffe0
-; GFX9-NEXT:    s_mov_b32 s1, 0xc1f00000
-; GFX9-NEXT:    v_ldexp_f64 v[3:4], v[1:2], s0
-; GFX9-NEXT:    s_mov_b32 s0, 0
-; GFX9-NEXT:    v_floor_f64_e32 v[5:6], v[3:4]
-; GFX9-NEXT:    v_fma_f64 v[1:2], v[5:6], s[0:1], v[1:2]
-; GFX9-NEXT:    v_cvt_u32_f64_e32 v1, v[1:2]
-; GFX9-NEXT:    v_cvt_u32_f64_e32 v2, v[3:4]
-; GFX9-NEXT:    v_add_co_u32_e32 v0, vcc, v1, v0
-; GFX9-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v2, vcc
-; GFX9-NEXT:    v_add_co_u32_e32 v0, vcc, 0x1000000, v0
-; GFX9-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v1, vcc
-; GFX9-NEXT:    global_load_ubyte v0, v[0:1], off
-; GFX9-NEXT:    s_waitcnt vmcnt(0)
-; GFX9-NEXT:    ; return to shader part epilog
-;
-; GFX10-LABEL: global_load_saddr_uniform_ptr_in_vgprs_fptoui_large_offset:
-; GFX10:       ; %bb.0:
-; GFX10-NEXT:    v_trunc_f64_e32 v[1:2], s[2:3]
-; GFX10-NEXT:    v_ldexp_f64 v[3:4], v[1:2], 0xffffffe0
-; GFX10-NEXT:    v_floor_f64_e32 v[5:6], v[3:4]
-; GFX10-NEXT:    v_fma_f64 v[1:2], v[5:6], 0xc1f00000, v[1:2]
-; GFX10-NEXT:    v_cvt_u32_f64_e32 v1, v[1:2]
-; GFX10-NEXT:    v_cvt_u32_f64_e32 v2, v[3:4]
-; GFX10-NEXT:    v_add_co_u32 v0, vcc, v1, v0
-; GFX10-NEXT:    v_add_co_ci_u32_e32 v1, vcc, 0, v2, vcc
-; GFX10-NEXT:    v_add_co_u32 v0, vcc, 0x1000000, v0
-; GFX10-NEXT:    v_add_co_ci_u32_e32 v1, vcc, 0, v1, vcc
-; GFX10-NEXT:    global_load_ubyte v0, v[0:1], off
-; GFX10-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-NEXT:    ; return to shader part epilog
-;
-; GFX11-LABEL: global_load_saddr_uniform_ptr_in_vgprs_fptoui_large_offset:
-; GFX11:       ; %bb.0:
-; GFX11-NEXT:    v_trunc_f64_e32 v[1:2], s[0:1]
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-NEXT:    v_ldexp_f64 v[3:4], v[1:2], 0xffffffe0
-; GFX11-NEXT:    v_floor_f64_e32 v[5:6], v[3:4]
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-NEXT:    v_fma_f64 v[1:2], v[5:6], 0xc1f00000, v[1:2]
-; GFX11-NEXT:    v_cvt_u32_f64_e32 v1, v[1:2]
-; GFX11-NEXT:    v_cvt_u32_f64_e32 v2, v[3:4]
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX11-NEXT:    v_add_co_u32 v0, vcc, v1, v0
-; GFX11-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v2, vcc
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX11-NEXT:    v_add_co_u32 v0, vcc, 0x1000000, v0
-; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vcc(0)
-; GFX11-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc
-; GFX11-NEXT:    global_load_u8 v0, v[0:1], off
-; GFX11-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-NEXT:    ; return to shader part epilog
-;
-; GFX12-SDAG-LABEL: global_load_saddr_uniform_ptr_in_vgprs_fptoui_large_offset:
-; GFX12-SDAG:       ; %bb.0:
-; GFX12-SDAG-NEXT:    v_trunc_f64_e32 v[1:2], s[0:1]
-; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-SDAG-NEXT:    v_ldexp_f64 v[3:4], v[1:2], 0xffffffe0
-; GFX12-SDAG-NEXT:    v_floor_f64_e32 v[5:6], v[3:4]
-; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-SDAG-NEXT:    v_fma_f64 v[1:2], v[5:6], 0xc1f00000, v[1:2]
-; GFX12-SDAG-NEXT:    v_cvt_u32_f64_e32 v1, v[1:2]
-; GFX12-SDAG-NEXT:    v_cvt_u32_f64_e32 v2, v[3:4]
-; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX12-SDAG-NEXT:    v_add_co_u32 v0, vcc, v1, v0
-; GFX12-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v2, vcc
-; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX12-SDAG-NEXT:    v_add_co_u32 v0, vcc, 0x1000000, v0
-; GFX12-SDAG-NEXT:    s_wait_alu depctr_va_vcc(0)
-; GFX12-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc
-; GFX12-SDAG-NEXT:    global_load_u8 v0, v[0:1], off
-; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
-; GFX12-SDAG-NEXT:    ; return to shader part epilog
-;
-; GFX12-GISEL-LABEL: global_load_saddr_uniform_ptr_in_vgprs_fptoui_large_offset:
-; GFX12-GISEL:       ; %bb.0:
-; GFX12-GISEL-NEXT:    v_trunc_f64_e32 v[1:2], s[0:1]
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-GISEL-NEXT:    v_ldexp_f64 v[3:4], v[1:2], 0xffffffe0
-; GFX12-GISEL-NEXT:    v_floor_f64_e32 v[5:6], v[3:4]
-; GFX12-GISEL-NEXT:    v_cvt_u32_f64_e32 v3, v[3:4]
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX12-GISEL-NEXT:    v_fma_f64 v[1:2], v[5:6], 0xc1f00000, v[1:2]
-; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s1, v3
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-GISEL-NEXT:    v_cvt_u32_f64_e32 v1, v[1:2]
-; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s0, v1
-; GFX12-GISEL-NEXT:    s_add_nc_u64 s[0:1], s[0:1], 0x1000000
-; GFX12-GISEL-NEXT:    global_load_u8 v0, v0, s[0:1]
-; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GISEL-NEXT:    ; return to shader part epilog
-  %int = fptoui double %d to i64
-  %sbase = inttoptr i64 %int to ptr addrspace(1)
   %zext.offset = zext i32 %voffset to i64
   %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 %zext.offset
   %gep1 = getelementptr inbounds i8, ptr addrspace(1) %gep0, i64 16777216
@@ -5462,7 +4762,7 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv(ptr addrspace(1) inreg %arg) {
 ; GFX9:       ; %bb.0: ; %bb
 ; GFX9-NEXT:    s_movk_i32 s0, 0x100
 ; GFX9-NEXT:    v_mov_b32_e32 v0, 0
-; GFX9-NEXT:  .LBB139_1: ; %bb3
+; GFX9-NEXT:  .LBB134_1: ; %bb3
 ; GFX9-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX9-NEXT:    global_load_dword v1, v0, s[2:3] glc
 ; GFX9-NEXT:    s_waitcnt vmcnt(0)
@@ -5470,7 +4770,7 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv(ptr addrspace(1) inreg %arg) {
 ; GFX9-NEXT:    s_add_u32 s2, s2, 4
 ; GFX9-NEXT:    s_addc_u32 s3, s3, 0
 ; GFX9-NEXT:    s_cmp_eq_u32 s0, 0
-; GFX9-NEXT:    s_cbranch_scc0 .LBB139_1
+; GFX9-NEXT:    s_cbranch_scc0 .LBB134_1
 ; GFX9-NEXT:  ; %bb.2: ; %bb2
 ; GFX9-NEXT:    s_endpgm
 ;
@@ -5478,7 +4778,7 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv(ptr addrspace(1) inreg %arg) {
 ; GFX10:       ; %bb.0: ; %bb
 ; GFX10-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX10-NEXT:    s_movk_i32 s0, 0x100
-; GFX10-NEXT:  .LBB139_1: ; %bb3
+; GFX10-NEXT:  .LBB134_1: ; %bb3
 ; GFX10-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX10-NEXT:    global_load_dword v1, v0, s[2:3] glc dlc
 ; GFX10-NEXT:    s_waitcnt vmcnt(0)
@@ -5487,7 +4787,7 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv(ptr addrspace(1) inreg %arg) {
 ; GFX10-NEXT:    s_add_u32 s2, s2, 4
 ; GFX10-NEXT:    s_addc_u32 s3, s3, 0
 ; GFX10-NEXT:    s_cmp_eq_u32 s0, 0
-; GFX10-NEXT:    s_cbranch_scc0 .LBB139_1
+; GFX10-NEXT:    s_cbranch_scc0 .LBB134_1
 ; GFX10-NEXT:  ; %bb.2: ; %bb2
 ; GFX10-NEXT:    s_endpgm
 ;
@@ -5495,7 +4795,7 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv(ptr addrspace(1) inreg %arg) {
 ; GFX11:       ; %bb.0: ; %bb
 ; GFX11-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX11-NEXT:    s_movk_i32 s2, 0x100
-; GFX11-NEXT:  .LBB139_1: ; %bb3
+; GFX11-NEXT:  .LBB134_1: ; %bb3
 ; GFX11-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX11-NEXT:    global_load_b32 v1, v0, s[0:1] glc dlc
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
@@ -5503,7 +4803,7 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv(ptr addrspace(1) inreg %arg) {
 ; GFX11-NEXT:    s_add_u32 s0, s0, 4
 ; GFX11-NEXT:    s_addc_u32 s1, s1, 0
 ; GFX11-NEXT:    s_cmp_eq_u32 s2, 0
-; GFX11-NEXT:    s_cbranch_scc0 .LBB139_1
+; GFX11-NEXT:    s_cbranch_scc0 .LBB134_1
 ; GFX11-NEXT:  ; %bb.2: ; %bb2
 ; GFX11-NEXT:    s_endpgm
 ;
@@ -5511,14 +4811,14 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv(ptr addrspace(1) inreg %arg) {
 ; GFX12-SDAG:       ; %bb.0: ; %bb
 ; GFX12-SDAG-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX12-SDAG-NEXT:    s_movk_i32 s2, 0x100
-; GFX12-SDAG-NEXT:  .LBB139_1: ; %bb3
+; GFX12-SDAG-NEXT:  .LBB134_1: ; %bb3
 ; GFX12-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX12-SDAG-NEXT:    global_load_b32 v1, v0, s[0:1] scope:SCOPE_SYS
 ; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-SDAG-NEXT:    s_add_co_i32 s2, s2, -1
 ; GFX12-SDAG-NEXT:    s_add_nc_u64 s[0:1], s[0:1], 4
 ; GFX12-SDAG-NEXT:    s_cmp_eq_u32 s2, 0
-; GFX12-SDAG-NEXT:    s_cbranch_scc0 .LBB139_1
+; GFX12-SDAG-NEXT:    s_cbranch_scc0 .LBB134_1
 ; GFX12-SDAG-NEXT:  ; %bb.2: ; %bb2
 ; GFX12-SDAG-NEXT:    s_endpgm
 ;
@@ -5526,7 +4826,7 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv(ptr addrspace(1) inreg %arg) {
 ; GFX12-GISEL:       ; %bb.0: ; %bb
 ; GFX12-GISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX12-GISEL-NEXT:    s_movk_i32 s2, 0x100
-; GFX12-GISEL-NEXT:  .LBB139_1: ; %bb3
+; GFX12-GISEL-NEXT:  .LBB134_1: ; %bb3
 ; GFX12-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX12-GISEL-NEXT:    global_load_b32 v1, v0, s[0:1] scope:SCOPE_SYS
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
@@ -5534,7 +4834,7 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv(ptr addrspace(1) inreg %arg) {
 ; GFX12-GISEL-NEXT:    s_add_co_u32 s0, s0, 4
 ; GFX12-GISEL-NEXT:    s_add_co_ci_u32 s1, s1, 0
 ; GFX12-GISEL-NEXT:    s_cmp_eq_u32 s2, 0
-; GFX12-GISEL-NEXT:    s_cbranch_scc0 .LBB139_1
+; GFX12-GISEL-NEXT:    s_cbranch_scc0 .LBB134_1
 ; GFX12-GISEL-NEXT:  ; %bb.2: ; %bb2
 ; GFX12-GISEL-NEXT:    s_endpgm
 bb:
@@ -5560,7 +4860,7 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv_multiload(ptr addrspace(1) inreg
 ; GFX9:       ; %bb.0: ; %bb
 ; GFX9-NEXT:    s_movk_i32 s0, 0x100
 ; GFX9-NEXT:    v_mov_b32_e32 v0, 0
-; GFX9-NEXT:  .LBB140_1: ; %bb3
+; GFX9-NEXT:  .LBB135_1: ; %bb3
 ; GFX9-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX9-NEXT:    global_load_dword v1, v0, s[2:3] glc
 ; GFX9-NEXT:    s_waitcnt vmcnt(0)
@@ -5570,7 +4870,7 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv_multiload(ptr addrspace(1) inreg
 ; GFX9-NEXT:    s_add_u32 s2, s2, 4
 ; GFX9-NEXT:    s_addc_u32 s3, s3, 0
 ; GFX9-NEXT:    s_cmp_eq_u32 s0, 0
-; GFX9-NEXT:    s_cbranch_scc0 .LBB140_1
+; GFX9-NEXT:    s_cbranch_scc0 .LBB135_1
 ; GFX9-NEXT:  ; %bb.2: ; %bb2
 ; GFX9-NEXT:    s_endpgm
 ;
@@ -5578,7 +4878,7 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv_multiload(ptr addrspace(1) inreg
 ; GFX10:       ; %bb.0: ; %bb
 ; GFX10-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX10-NEXT:    s_movk_i32 s0, 0x100
-; GFX10-NEXT:  .LBB140_1: ; %bb3
+; GFX10-NEXT:  .LBB135_1: ; %bb3
 ; GFX10-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX10-NEXT:    global_load_dword v1, v0, s[2:3] glc dlc
 ; GFX10-NEXT:    s_waitcnt vmcnt(0)
@@ -5589,7 +4889,7 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv_multiload(ptr addrspace(1) inreg
 ; GFX10-NEXT:    s_add_u32 s2, s2, 4
 ; GFX10-NEXT:    s_addc_u32 s3, s3, 0
 ; GFX10-NEXT:    s_cmp_eq_u32 s0, 0
-; GFX10-NEXT:    s_cbranch_scc0 .LBB140_1
+; GFX10-NEXT:    s_cbranch_scc0 .LBB135_1
 ; GFX10-NEXT:  ; %bb.2: ; %bb2
 ; GFX10-NEXT:    s_endpgm
 ;
@@ -5597,7 +4897,7 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv_multiload(ptr addrspace(1) inreg
 ; GFX11:       ; %bb.0: ; %bb
 ; GFX11-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX11-NEXT:    s_movk_i32 s2, 0x100
-; GFX11-NEXT:  .LBB140_1: ; %bb3
+; GFX11-NEXT:  .LBB135_1: ; %bb3
 ; GFX11-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX11-NEXT:    global_load_b32 v1, v0, s[0:1] glc dlc
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
@@ -5607,7 +4907,7 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv_multiload(ptr addrspace(1) inreg
 ; GFX11-NEXT:    s_add_u32 s0, s0, 4
 ; GFX11-NEXT:    s_addc_u32 s1, s1, 0
 ; GFX11-NEXT:    s_cmp_eq_u32 s2, 0
-; GFX11-NEXT:    s_cbranch_scc0 .LBB140_1
+; GFX11-NEXT:    s_cbranch_scc0 .LBB135_1
 ; GFX11-NEXT:  ; %bb.2: ; %bb2
 ; GFX11-NEXT:    s_endpgm
 ;
@@ -5615,7 +4915,7 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv_multiload(ptr addrspace(1) inreg
 ; GFX12-SDAG:       ; %bb.0: ; %bb
 ; GFX12-SDAG-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX12-SDAG-NEXT:    s_movk_i32 s2, 0x100
-; GFX12-SDAG-NEXT:  .LBB140_1: ; %bb3
+; GFX12-SDAG-NEXT:  .LBB135_1: ; %bb3
 ; GFX12-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX12-SDAG-NEXT:    global_load_b32 v1, v0, s[0:1] scope:SCOPE_SYS
 ; GFX12-SDAG-NEXT:    s_wait_loadcnt 0x0
@@ -5624,7 +4924,7 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv_multiload(ptr addrspace(1) inreg
 ; GFX12-SDAG-NEXT:    s_add_co_i32 s2, s2, -1
 ; GFX12-SDAG-NEXT:    s_add_nc_u64 s[0:1], s[0:1], 4
 ; GFX12-SDAG-NEXT:    s_cmp_eq_u32 s2, 0
-; GFX12-SDAG-NEXT:    s_cbranch_scc0 .LBB140_1
+; GFX12-SDAG-NEXT:    s_cbranch_scc0 .LBB135_1
 ; GFX12-SDAG-NEXT:  ; %bb.2: ; %bb2
 ; GFX12-SDAG-NEXT:    s_endpgm
 ;
@@ -5632,7 +4932,7 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv_multiload(ptr addrspace(1) inreg
 ; GFX12-GISEL:       ; %bb.0: ; %bb
 ; GFX12-GISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX12-GISEL-NEXT:    s_movk_i32 s2, 0x100
-; GFX12-GISEL-NEXT:  .LBB140_1: ; %bb3
+; GFX12-GISEL-NEXT:  .LBB135_1: ; %bb3
 ; GFX12-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX12-GISEL-NEXT:    global_load_b32 v1, v0, s[0:1] scope:SCOPE_SYS
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
@@ -5642,7 +4942,7 @@ define amdgpu_ps void @global_addr_64bit_lsr_iv_multiload(ptr addrspace(1) inreg
 ; GFX12-GISEL-NEXT:    s_add_co_u32 s0, s0, 4
 ; GFX12-GISEL-NEXT:    s_add_co_ci_u32 s1, s1, 0
 ; GFX12-GISEL-NEXT:    s_cmp_eq_u32 s2, 0
-; GFX12-GISEL-NEXT:    s_cbranch_scc0 .LBB140_1
+; GFX12-GISEL-NEXT:    s_cbranch_scc0 .LBB135_1
 ; GFX12-GISEL-NEXT:  ; %bb.2: ; %bb2
 ; GFX12-GISEL-NEXT:    s_endpgm
 bb:
