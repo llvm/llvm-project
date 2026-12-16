@@ -1359,6 +1359,12 @@ defm TransF16ToPartialVGPRWriteHazard : AMDGPUSubtargetFeature<"trans-f16-to-par
   /*GenPredicate=*/0
 >;
 
+defm NeedsLDSFlushForAsyncLDSAccess : AMDGPUSubtargetFeature<"needs-lds-flush-for-async-lds-access",
+  "Atomic OR sequence is required between ds_store/flat_store to LDS and "
+  "async access to LDS",
+  /*GenPredicate=*/0
+>;
+
 defm SALUFloatInsts : AMDGPUSubtargetFeature<"salu-float",
   "Has SALU floating point instructions"
 >;
@@ -1382,6 +1388,18 @@ defm RequiredExportPriority : AMDGPUGenericAnySubtargetFeature<"required-export-
 
 defm VmemWriteVgprInOrder : AMDGPUSubtargetFeature<"vmem-write-vgpr-in-order",
   "VMEM instructions of the same type write VGPR results in order",
+  /*GenPredicate=*/0
+>;
+
+defm OutOfOrderImageAndFormatLoads : AMDGPUSubtargetFeature<"out-of-order-image-and-format-loads",
+  "Image loads and formatted buffer loads are separate LOADcnt ordering groups "
+  "that can complete out of order with respect to other loads",
+  /*GenPredicate=*/0
+>;
+
+defm OutOfOrderImageStores : AMDGPUSubtargetFeature<"out-of-order-image-stores",
+  "Image stores are a separate STOREcnt ordering group that can complete out "
+  "of order with respect to other stores",
   /*GenPredicate=*/0
 >;
 
@@ -2550,6 +2568,7 @@ def FeatureISAVersion12_50_Common : FeatureSet<
   [FeatureGFX12,
    FeatureAsyncBarrierArriveReplayBug,
    FeatureGFX1250Insts,
+   FeatureWMMAN16Insts,
    FeatureBackOffBarrier,
    FeatureRequiresAlignedVGPRs,
    FeatureCuMode,
@@ -2652,7 +2671,6 @@ def FeatureISAVersion12_50_STRICT : FeatureSet<
    FeatureLDSAllocGranularity2048,
    FeatureLDSEncodingGranularity2048,
    FeatureLDSBankCount64,
-   FeatureWMMAN16Insts,
    FeatureVOP3PX2IncrementsVaVdstTwice,
    FeatureSetregVGPRMSBFixup,
    FeatureCubeInsts,
@@ -2682,6 +2700,7 @@ def FeatureISAVersion12_50_STRICT : FeatureSet<
    FeatureSupportsXNACK,
    FeatureUnusableSAddPCI64,
    FeatureTransF16ToPartialVGPRWriteHazard,
+   FeatureNeedsLDSFlushForAsyncLDSAccess,
    ])>;
 
 def FeatureISAVersion12_50 : FeatureSet<
@@ -2692,7 +2711,6 @@ def FeatureISAVersion12_50 : FeatureSet<
    FeatureLDSAllocGranularity2048,
    FeatureLDSEncodingGranularity2048,
    FeatureLDSBankCount64,
-   FeatureWMMAN16Insts,
    FeatureWMMAF4Insts,
    FeatureWMMA16x16x128FP8Insts,
    FeatureVOP3PX2IncrementsVaVdstTwice,
@@ -2726,6 +2744,7 @@ def FeatureISAVersion12_50 : FeatureSet<
    FeatureSupportsXNACK,
    FeatureUnusableSAddPCI64,
    FeatureTransF16ToPartialVGPRWriteHazard,
+   FeatureNeedsLDSFlushForAsyncLDSAccess,
    ])>;
 
 def FeatureISAVersion12_51 : FeatureSet<
@@ -2736,7 +2755,6 @@ def FeatureISAVersion12_51 : FeatureSet<
    FeatureLDSAllocGranularity2048,
    FeatureLDSEncodingGranularity2048,
    FeatureLDSBankCount64,
-   FeatureWMMAN16Insts,
    FeatureWMMAF4Insts,
    FeatureWMMA16x16x128FP8Insts,
    FeatureFullRate64Ops,
@@ -2770,6 +2788,7 @@ def FeatureISAVersion12_51 : FeatureSet<
    FeatureXNACKOnOffModes,
    FeatureSupportsXNACK,
    FeatureTransF16ToPartialVGPRWriteHazard,
+   FeatureNeedsLDSFlushForAsyncLDSAccess,
    ])>;
 
 def FeatureISAVersion12_Generic: FeatureSet<
@@ -2800,6 +2819,9 @@ def FeatureISAVersion12_5_Generic: FeatureSet<
    FeatureUnusableSAddPCI64,
    FeatureMcastFullMaskBug,
    FeatureTransF16ToPartialVGPRWriteHazard,
+   FeatureNeedsLDSFlushForAsyncLDSAccess,
+   FeatureWMMAF4Insts,
+   FeatureWMMA16x16x128FP8Insts,
    ])>;
 
 def FeatureISAVersion13 : FeatureSet<
@@ -2881,6 +2903,8 @@ def FeatureISAVersion13 : FeatureSet<
    FeatureIndexedResources,
    FeatureSAddPCI64Inst,
    FeatureUnusableSAddPCI64,
+   FeatureOutOfOrderImageAndFormatLoads,
+   FeatureOutOfOrderImageStores,
 ]>;
 
 def FeatureISAVersion13_Generic: FeatureSet<

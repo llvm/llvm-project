@@ -66,6 +66,7 @@
 #include "SymbolTable.h"
 #include "Symbols.h"
 #include "SyntheticSections.h"
+#include "Target.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/Support/Parallel.h"
 #include "llvm/Support/TimeProfiler.h"
@@ -298,11 +299,11 @@ bool ICF<ELFT>::constantEq(const InputSection *secA, Relocs<RelTy> ra,
     if (!x)
       return false;
     auto *y = cast<MergeInputSection>(db->section);
-    if (x->getParent() != y->getParent())
+    if (x->mergedSec != y->mergedSec)
       return false;
 
-    auto offA = getMergeOffset(*da, addA);
-    if (!offA || offA != getMergeOffset(*db, addB))
+    auto offA = getMergeOffset(*da, getAddend(ctx, *secA, *rai));
+    if (!offA || offA != getMergeOffset(*db, getAddend(ctx, *secB, *rbi)))
       return false;
   }
 
@@ -328,7 +329,7 @@ void ICF<ELFT>::hashRelocs(const InputSection &sec, uint64_t &h,
       continue;
     }
     if (isa_and_nonnull<MergeInputSection>(d->section)) {
-      h = mix(h, getMergeOffset(*d, addend).value_or(-1));
+      h = mix(h, getMergeOffset(*d, getAddend(ctx, sec, rel)).value_or(-1));
       continue;
     }
     h = mix(h, d->value + addend);

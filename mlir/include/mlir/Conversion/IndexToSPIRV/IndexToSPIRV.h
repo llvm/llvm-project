@@ -25,7 +25,6 @@ namespace mlir {
 namespace index {
 void populateIndexToSPIRVPatterns(const SPIRVTypeConverter &converter,
                                   RewritePatternSet &patterns);
-std::unique_ptr<OperationPass<>> createConvertIndexToSPIRVPass();
 } // namespace index
 } // namespace mlir
 
