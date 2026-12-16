@@ -1590,6 +1590,9 @@ bool CIRGenFunction::shouldEmitVTableTypeCheckedLoad(const CXXRecordDecl *rd) {
   if (!cgm.getCodeGenOpts().WholeProgramVTables)
     return false;
 
+  // With -fsanitize=cfi-vcall, classic codegen checks the visibility of the
+  // least derived class with the same layout as rd, unless
+  // -fsanitize=cfi-cast-strict is also given.
   assert(!cir::MissingFeatures::sanitizers());
   if (!cgm.hasHiddenLTOVisibility(rd))
     return false;
