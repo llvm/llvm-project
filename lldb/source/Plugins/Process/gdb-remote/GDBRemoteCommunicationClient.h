@@ -315,7 +315,9 @@ public:
       bool insert,           // Insert or remove?
       lldb::addr_t addr,     // Address of breakpoint or watchpoint
       uint32_t length,       // Byte Size of breakpoint or watchpoint
-      std::chrono::seconds interrupt_timeout); // Time to wait for an interrupt
+      std::chrono::seconds interrupt_timeout, // Time to wait for an interrupt
+      llvm::StringRef address_space_suffix =
+          {}); // Names the address space of addr, if not the default one
 
   void TestPacketSpeed(const uint32_t num_packets, uint32_t max_send,
                        uint32_t max_recv, uint64_t recv_amount, bool json,
