@@ -583,6 +583,7 @@ void ProfileGenerator::generateProbeBasedProfile() {
   populateBodySamplesWithProbesForAllFunctions(SC.RangeCounter);
   // Fill in boundary sample counts as well as call site samples for calls
   populateBoundarySamplesWithProbesForAllFunctions(SC.BranchCounter);
+  Binary->clearInlineContextCache();
 
   updateFunctionSamples();
 }
@@ -1330,6 +1331,7 @@ void CSProfileGenerator::generateProbeBasedProfile() {
     // Fill in boundary samples for a call probe
     populateBoundarySamplesWithProbes(CI.second.BranchCounter, CtxKey);
   }
+  Binary->clearInlineContextCache();
 }
 
 void CSProfileGenerator::populateBodySamplesWithProbes(
@@ -1453,7 +1455,7 @@ ContextTrieNode *CSProfileGenerator::getContextNodeForLeafProbe(
   CSProfileGenerator::trimContext(NewContextStack);
   NewContextStack.push_back(LeafFrame);
 
-  const auto *FuncDesc = Binary->getFuncDescForGUID(LeafProbe->getGuid());
+  const auto *FuncDesc = Binary->getFuncDescForProbe(LeafProbe);
   bool WasLeafInlined = LeafProbe->getInlineTreeNode()->hasInlineSite();
   ContextTrieNode *ContextNode =
       getOrCreateContextNode(NewContextStack, WasLeafInlined);
