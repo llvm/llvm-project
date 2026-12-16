@@ -428,6 +428,28 @@ TEST_F(TestTargetParseTest, RejectsUnknownKind) {
   parseError(attr, "unknown kind='invalid_kind'");
 }
 
+TEST_F(TestTargetParseTest, ParsesDirectInReg) {
+  auto directInReg = makeArg({
+      builder.getNamedAttr("kind", builder.getStringAttr("direct")),
+      builder.getNamedAttr("inreg", builder.getBoolAttr(true)),
+  });
+  auto direct =
+      makeArg({builder.getNamedAttr("kind", builder.getStringAttr("direct"))});
+  auto attr = builder.getDictionaryAttr({
+      builder.getNamedAttr("return", direct),
+      builder.getNamedAttr("args", builder.getArrayAttr({directInReg})),
+  });
+
+  auto fc = parseOk(attr);
+  EXPECT_FALSE(fc.returnInfo.inReg);
+  EXPECT_FALSE(fc.returnInfo.sretAfterThis);
+  ASSERT_EQ(fc.argInfos.size(), 1u);
+  EXPECT_EQ(fc.argInfos[0].kind, ArgKind::Direct);
+  EXPECT_TRUE(fc.argInfos[0].inReg);
+  EXPECT_FALSE(fc.argInfos[0].sretAfterThis);
+  EXPECT_FALSE(fc.argInfos[0].isPassThrough());
+}
+
 TEST_F(TestTargetParseTest, RejectsMissingKind) {
   auto bad = makeArg({});
   auto direct =
