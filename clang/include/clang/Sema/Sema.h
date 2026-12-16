@@ -1902,6 +1902,11 @@ public:
     Token Alignment;
   };
 
+  struct PragmaEnumInfo {
+    PragmaMsStackAction Action;
+    bool Small;
+  };
+
   // #pragma pack and align.
   class AlignPackInfo {
   public:
@@ -2108,6 +2113,11 @@ public:
   PragmaStack<StringLiteral *> BSSSegStack;
   PragmaStack<StringLiteral *> ConstSegStack;
   PragmaStack<StringLiteral *> CodeSegStack;
+
+  // #pragma enum(small|pop)
+  // FIXME: We should serialize / deserialize this if it occurs in a PCH (but
+  // we shouldn't do so if it's in a module).
+  PragmaStack<bool> EnumStack;
 
   // #pragma strict_gs_check.
   PragmaStack<bool> StrictGuardStackCheckStack;
@@ -2406,6 +2416,10 @@ public:
   /// ActonPragmaExport - called on well-formed '\#pragma export'.
   void ActOnPragmaExport(IdentifierInfo *IdentId, SourceLocation ExportNameLoc,
                          Scope *curScope);
+
+  /// ActOnPragmaEnum - called on well-formed '\#pragma enum(small|pop)'.
+  void ActOnPragmaEnum(SourceLocation PragmaLocation,
+                       PragmaMsStackAction Action, bool Value);
 
   /// Only called on function definitions; if there is a pragma in scope
   /// with the effect of a range-based optnone, consider marking the function

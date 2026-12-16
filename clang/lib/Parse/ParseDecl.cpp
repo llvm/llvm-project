@@ -4656,6 +4656,10 @@ void Parser::ParseDeclarationSpecifiers(
       HandlePragmaExport();
       continue;
 
+    case tok::annot_pragma_enum:
+      HandlePragmaEnum();
+      continue;
+
 #define TRANSFORM_TYPE_TRAIT_DEF(_, Trait) case tok::kw___##Trait:
 #include "clang/Basic/BuiltinTraits.inc"
       // HACK: libstdc++ already uses '__remove_cv' as an alias template so we
@@ -5055,6 +5059,11 @@ void Parser::ParseStructUnionBody(SourceLocation RecordLoc,
 
     if (Tok.is(tok::annot_pragma_align)) {
       HandlePragmaAlign();
+      continue;
+    }
+
+    if (Tok.is(tok::annot_pragma_enum)) {
+      HandlePragmaEnum();
       continue;
     }
 
