@@ -744,15 +744,15 @@ define <3 x i32> @test_signed_v3f128_v3i32(<3 x fp128> %f) {
 ; CHECK-SD-NEXT:    str q1, [sp] // 16-byte Spill
 ; CHECK-SD-NEXT:    bl __gttf2
 ; CHECK-SD-NEXT:    ldr q0, [sp, #32] // 16-byte Reload
-; CHECK-SD-NEXT:    mov w22, #2147483647 // =0x7fffffff
+; CHECK-SD-NEXT:    mov w21, #2147483647 // =0x7fffffff
 ; CHECK-SD-NEXT:    cmp w0, #0
-; CHECK-SD-NEXT:    csel w19, w22, w19, gt
+; CHECK-SD-NEXT:    csel w19, w21, w19, gt
 ; CHECK-SD-NEXT:    mov v1.16b, v0.16b
 ; CHECK-SD-NEXT:    bl __unordtf2
 ; CHECK-SD-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
 ; CHECK-SD-NEXT:    ldr q1, [sp, #16] // 16-byte Reload
 ; CHECK-SD-NEXT:    cmp w0, #0
-; CHECK-SD-NEXT:    csel w21, wzr, w19, ne
+; CHECK-SD-NEXT:    csel w22, wzr, w19, ne
 ; CHECK-SD-NEXT:    bl __getf2
 ; CHECK-SD-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
 ; CHECK-SD-NEXT:    mov w19, w0
@@ -764,7 +764,7 @@ define <3 x i32> @test_signed_v3f128_v3i32(<3 x fp128> %f) {
 ; CHECK-SD-NEXT:    bl __gttf2
 ; CHECK-SD-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
 ; CHECK-SD-NEXT:    cmp w0, #0
-; CHECK-SD-NEXT:    csel w19, w22, w19, gt
+; CHECK-SD-NEXT:    csel w19, w21, w19, gt
 ; CHECK-SD-NEXT:    mov v1.16b, v0.16b
 ; CHECK-SD-NEXT:    bl __unordtf2
 ; CHECK-SD-NEXT:    ldr q0, [sp, #64] // 16-byte Reload
@@ -782,7 +782,7 @@ define <3 x i32> @test_signed_v3f128_v3i32(<3 x fp128> %f) {
 ; CHECK-SD-NEXT:    bl __gttf2
 ; CHECK-SD-NEXT:    ldr q0, [sp, #64] // 16-byte Reload
 ; CHECK-SD-NEXT:    cmp w0, #0
-; CHECK-SD-NEXT:    csel w19, w22, w19, gt
+; CHECK-SD-NEXT:    csel w19, w21, w19, gt
 ; CHECK-SD-NEXT:    mov v1.16b, v0.16b
 ; CHECK-SD-NEXT:    bl __unordtf2
 ; CHECK-SD-NEXT:    cmp w0, #0
@@ -791,7 +791,7 @@ define <3 x i32> @test_signed_v3f128_v3i32(<3 x fp128> %f) {
 ; CHECK-SD-NEXT:    fmov s0, w8
 ; CHECK-SD-NEXT:    mov v0.s[1], w23
 ; CHECK-SD-NEXT:    ldp x30, x23, [sp, #80] // 16-byte Folded Reload
-; CHECK-SD-NEXT:    mov v0.s[2], w21
+; CHECK-SD-NEXT:    mov v0.s[2], w22
 ; CHECK-SD-NEXT:    ldp x22, x21, [sp, #96] // 16-byte Folded Reload
 ; CHECK-SD-NEXT:    add sp, sp, #128
 ; CHECK-SD-NEXT:    ret
@@ -822,18 +822,18 @@ define <3 x i32> @test_signed_v3f128_v3i32(<3 x fp128> %f) {
 ; CHECK-GI-NEXT:    csel x19, x8, xzr, gt
 ; CHECK-GI-NEXT:    mov x8, v0.d[1]
 ; CHECK-GI-NEXT:    mov v0.d[0], x19
-; CHECK-GI-NEXT:    csel x21, x8, x20, gt
+; CHECK-GI-NEXT:    csel x22, x8, x20, gt
 ; CHECK-GI-NEXT:    adrp x8, .LCPI16_0
-; CHECK-GI-NEXT:    mov v0.d[1], x21
+; CHECK-GI-NEXT:    mov v0.d[1], x22
 ; CHECK-GI-NEXT:    ldr q1, [x8, :lo12:.LCPI16_0]
 ; CHECK-GI-NEXT:    str q1, [sp, #16] // 16-byte Spill
 ; CHECK-GI-NEXT:    bl __lttf2
 ; CHECK-GI-NEXT:    cmp w0, #0
-; CHECK-GI-NEXT:    mov x22, #281474976448512 // =0xfffffffc0000
+; CHECK-GI-NEXT:    mov x21, #281474976448512 // =0xfffffffc0000
 ; CHECK-GI-NEXT:    csel x8, x19, xzr, mi
-; CHECK-GI-NEXT:    movk x22, #16413, lsl #48
+; CHECK-GI-NEXT:    movk x21, #16413, lsl #48
 ; CHECK-GI-NEXT:    mov v0.d[0], x8
-; CHECK-GI-NEXT:    csel x8, x21, x22, mi
+; CHECK-GI-NEXT:    csel x8, x22, x21, mi
 ; CHECK-GI-NEXT:    mov v0.d[1], x8
 ; CHECK-GI-NEXT:    bl __fixtfsi
 ; CHECK-GI-NEXT:    ldr q0, [sp] // 16-byte Reload
@@ -842,7 +842,7 @@ define <3 x i32> @test_signed_v3f128_v3i32(<3 x fp128> %f) {
 ; CHECK-GI-NEXT:    bl __unordtf2
 ; CHECK-GI-NEXT:    ldp q1, q0, [sp, #32] // 32-byte Folded Reload
 ; CHECK-GI-NEXT:    cmp w0, #0
-; CHECK-GI-NEXT:    csel w21, wzr, w19, ne
+; CHECK-GI-NEXT:    csel w22, wzr, w19, ne
 ; CHECK-GI-NEXT:    bl __gttf2
 ; CHECK-GI-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
 ; CHECK-GI-NEXT:    cmp w0, #0
@@ -857,7 +857,7 @@ define <3 x i32> @test_signed_v3f128_v3i32(<3 x fp128> %f) {
 ; CHECK-GI-NEXT:    cmp w0, #0
 ; CHECK-GI-NEXT:    csel x8, x19, xzr, mi
 ; CHECK-GI-NEXT:    mov v0.d[0], x8
-; CHECK-GI-NEXT:    csel x8, x23, x22, mi
+; CHECK-GI-NEXT:    csel x8, x23, x21, mi
 ; CHECK-GI-NEXT:    mov v0.d[1], x8
 ; CHECK-GI-NEXT:    bl __fixtfsi
 ; CHECK-GI-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
@@ -882,14 +882,14 @@ define <3 x i32> @test_signed_v3f128_v3i32(<3 x fp128> %f) {
 ; CHECK-GI-NEXT:    cmp w0, #0
 ; CHECK-GI-NEXT:    csel x8, x19, xzr, mi
 ; CHECK-GI-NEXT:    mov v0.d[0], x8
-; CHECK-GI-NEXT:    csel x8, x20, x22, mi
+; CHECK-GI-NEXT:    csel x8, x20, x21, mi
 ; CHECK-GI-NEXT:    mov v0.d[1], x8
 ; CHECK-GI-NEXT:    bl __fixtfsi
 ; CHECK-GI-NEXT:    ldr q0, [sp, #64] // 16-byte Reload
 ; CHECK-GI-NEXT:    mov w19, w0
 ; CHECK-GI-NEXT:    mov v1.16b, v0.16b
 ; CHECK-GI-NEXT:    bl __unordtf2
-; CHECK-GI-NEXT:    fmov s0, w21
+; CHECK-GI-NEXT:    fmov s0, w22
 ; CHECK-GI-NEXT:    cmp w0, #0
 ; CHECK-GI-NEXT:    csel w8, wzr, w19, ne
 ; CHECK-GI-NEXT:    ldp x20, x19, [sp, #112] // 16-byte Folded Reload
@@ -1037,18 +1037,18 @@ define <4 x i32> @test_signed_v4f128_v4i32(<4 x fp128> %f) {
 ; CHECK-GI-NEXT:    csel x19, x8, xzr, gt
 ; CHECK-GI-NEXT:    mov x8, v0.d[1]
 ; CHECK-GI-NEXT:    mov v0.d[0], x19
-; CHECK-GI-NEXT:    csel x21, x8, x20, gt
+; CHECK-GI-NEXT:    csel x22, x8, x20, gt
 ; CHECK-GI-NEXT:    adrp x8, .LCPI17_0
-; CHECK-GI-NEXT:    mov v0.d[1], x21
+; CHECK-GI-NEXT:    mov v0.d[1], x22
 ; CHECK-GI-NEXT:    ldr q1, [x8, :lo12:.LCPI17_0]
 ; CHECK-GI-NEXT:    str q1, [sp, #48] // 16-byte Spill
 ; CHECK-GI-NEXT:    bl __lttf2
 ; CHECK-GI-NEXT:    cmp w0, #0
-; CHECK-GI-NEXT:    mov x22, #281474976448512 // =0xfffffffc0000
+; CHECK-GI-NEXT:    mov x21, #281474976448512 // =0xfffffffc0000
 ; CHECK-GI-NEXT:    csel x8, x19, xzr, mi
-; CHECK-GI-NEXT:    movk x22, #16413, lsl #48
+; CHECK-GI-NEXT:    movk x21, #16413, lsl #48
 ; CHECK-GI-NEXT:    mov v0.d[0], x8
-; CHECK-GI-NEXT:    csel x8, x21, x22, mi
+; CHECK-GI-NEXT:    csel x8, x22, x21, mi
 ; CHECK-GI-NEXT:    mov v0.d[1], x8
 ; CHECK-GI-NEXT:    bl __fixtfsi
 ; CHECK-GI-NEXT:    ldr q0, [sp] // 16-byte Reload
@@ -1058,7 +1058,7 @@ define <4 x i32> @test_signed_v4f128_v4i32(<4 x fp128> %f) {
 ; CHECK-GI-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
 ; CHECK-GI-NEXT:    ldr q1, [sp, #64] // 16-byte Reload
 ; CHECK-GI-NEXT:    cmp w0, #0
-; CHECK-GI-NEXT:    csel w21, wzr, w19, ne
+; CHECK-GI-NEXT:    csel w22, wzr, w19, ne
 ; CHECK-GI-NEXT:    bl __gttf2
 ; CHECK-GI-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
 ; CHECK-GI-NEXT:    cmp w0, #0
@@ -1073,7 +1073,7 @@ define <4 x i32> @test_signed_v4f128_v4i32(<4 x fp128> %f) {
 ; CHECK-GI-NEXT:    cmp w0, #0
 ; CHECK-GI-NEXT:    csel x8, x19, xzr, mi
 ; CHECK-GI-NEXT:    mov v0.d[0], x8
-; CHECK-GI-NEXT:    csel x8, x23, x22, mi
+; CHECK-GI-NEXT:    csel x8, x23, x21, mi
 ; CHECK-GI-NEXT:    mov v0.d[1], x8
 ; CHECK-GI-NEXT:    bl __fixtfsi
 ; CHECK-GI-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
@@ -1097,7 +1097,7 @@ define <4 x i32> @test_signed_v4f128_v4i32(<4 x fp128> %f) {
 ; CHECK-GI-NEXT:    cmp w0, #0
 ; CHECK-GI-NEXT:    csel x8, x19, xzr, mi
 ; CHECK-GI-NEXT:    mov v0.d[0], x8
-; CHECK-GI-NEXT:    csel x8, x24, x22, mi
+; CHECK-GI-NEXT:    csel x8, x24, x21, mi
 ; CHECK-GI-NEXT:    mov v0.d[1], x8
 ; CHECK-GI-NEXT:    bl __fixtfsi
 ; CHECK-GI-NEXT:    ldr q0, [sp, #32] // 16-byte Reload
@@ -1121,14 +1121,14 @@ define <4 x i32> @test_signed_v4f128_v4i32(<4 x fp128> %f) {
 ; CHECK-GI-NEXT:    cmp w0, #0
 ; CHECK-GI-NEXT:    csel x8, x19, xzr, mi
 ; CHECK-GI-NEXT:    mov v0.d[0], x8
-; CHECK-GI-NEXT:    csel x8, x20, x22, mi
+; CHECK-GI-NEXT:    csel x8, x20, x21, mi
 ; CHECK-GI-NEXT:    mov v0.d[1], x8
 ; CHECK-GI-NEXT:    bl __fixtfsi
 ; CHECK-GI-NEXT:    ldr q0, [sp, #80] // 16-byte Reload
 ; CHECK-GI-NEXT:    mov w19, w0
 ; CHECK-GI-NEXT:    mov v1.16b, v0.16b
 ; CHECK-GI-NEXT:    bl __unordtf2
-; CHECK-GI-NEXT:    fmov s0, w21
+; CHECK-GI-NEXT:    fmov s0, w22
 ; CHECK-GI-NEXT:    cmp w0, #0
 ; CHECK-GI-NEXT:    ldr x30, [sp, #96] // 8-byte Reload
 ; CHECK-GI-NEXT:    csel w8, wzr, w19, ne
@@ -2057,9 +2057,9 @@ define <4 x i100> @test_signed_v4f32_v4i100(<4 x float> %f) {
 ; CHECK-GI-NEXT:    .cfi_offset b11, -104
 ; CHECK-GI-NEXT:    .cfi_offset b12, -112
 ; CHECK-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-GI-NEXT:    mov s9, v0.s[1]
-; CHECK-GI-NEXT:    mov s10, v0.s[2]
-; CHECK-GI-NEXT:    mov s8, v0.s[3]
+; CHECK-GI-NEXT:    mov s8, v0.s[1]
+; CHECK-GI-NEXT:    mov s9, v0.s[2]
+; CHECK-GI-NEXT:    mov s10, v0.s[3]
 ; CHECK-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-GI-NEXT:    bl __fixsfti
 ; CHECK-GI-NEXT:    movi v11.2s, #241, lsl #24
@@ -2074,9 +2074,20 @@ define <4 x i100> @test_signed_v4f32_v4i100(<4 x float> %f) {
 ; CHECK-GI-NEXT:    csinv x8, x8, xzr, le
 ; CHECK-GI-NEXT:    csel x9, x26, x9, gt
 ; CHECK-GI-NEXT:    fcmp s0, s0
-; CHECK-GI-NEXT:    fmov s0, s9
+; CHECK-GI-NEXT:    fmov s0, s8
 ; CHECK-GI-NEXT:    csel x19, xzr, x8, vs
 ; CHECK-GI-NEXT:    csel x20, xzr, x9, vs
+; CHECK-GI-NEXT:    bl __fixsfti
+; CHECK-GI-NEXT:    fcmp s8, s11
+; CHECK-GI-NEXT:    fmov s0, s9
+; CHECK-GI-NEXT:    csel x8, xzr, x0, lt
+; CHECK-GI-NEXT:    csel x9, x25, x1, lt
+; CHECK-GI-NEXT:    fcmp s8, s12
+; CHECK-GI-NEXT:    csinv x8, x8, xzr, le
+; CHECK-GI-NEXT:    csel x9, x26, x9, gt
+; CHECK-GI-NEXT:    fcmp s8, s8
+; CHECK-GI-NEXT:    csel x21, xzr, x8, vs
+; CHECK-GI-NEXT:    csel x22, xzr, x9, vs
 ; CHECK-GI-NEXT:    bl __fixsfti
 ; CHECK-GI-NEXT:    fcmp s9, s11
 ; CHECK-GI-NEXT:    fmov s0, s10
@@ -2086,21 +2097,10 @@ define <4 x i100> @test_signed_v4f32_v4i100(<4 x float> %f) {
 ; CHECK-GI-NEXT:    csinv x8, x8, xzr, le
 ; CHECK-GI-NEXT:    csel x9, x26, x9, gt
 ; CHECK-GI-NEXT:    fcmp s9, s9
-; CHECK-GI-NEXT:    csel x21, xzr, x8, vs
-; CHECK-GI-NEXT:    csel x22, xzr, x9, vs
-; CHECK-GI-NEXT:    bl __fixsfti
-; CHECK-GI-NEXT:    fcmp s10, s11
-; CHECK-GI-NEXT:    fmov s0, s8
-; CHECK-GI-NEXT:    csel x8, xzr, x0, lt
-; CHECK-GI-NEXT:    csel x9, x25, x1, lt
-; CHECK-GI-NEXT:    fcmp s10, s12
-; CHECK-GI-NEXT:    csinv x8, x8, xzr, le
-; CHECK-GI-NEXT:    csel x9, x26, x9, gt
-; CHECK-GI-NEXT:    fcmp s10, s10
 ; CHECK-GI-NEXT:    csel x23, xzr, x8, vs
 ; CHECK-GI-NEXT:    csel x24, xzr, x9, vs
 ; CHECK-GI-NEXT:    bl __fixsfti
-; CHECK-GI-NEXT:    fcmp s8, s11
+; CHECK-GI-NEXT:    fcmp s10, s11
 ; CHECK-GI-NEXT:    mov x2, x21
 ; CHECK-GI-NEXT:    mov x3, x22
 ; CHECK-GI-NEXT:    mov x4, x23
@@ -2109,14 +2109,14 @@ define <4 x i100> @test_signed_v4f32_v4i100(<4 x float> %f) {
 ; CHECK-GI-NEXT:    ldp x22, x21, [sp, #96] // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    csel x8, xzr, x0, lt
 ; CHECK-GI-NEXT:    csel x9, x25, x1, lt
-; CHECK-GI-NEXT:    fcmp s8, s12
+; CHECK-GI-NEXT:    fcmp s10, s12
 ; CHECK-GI-NEXT:    mov x0, x19
 ; CHECK-GI-NEXT:    mov x1, x20
 ; CHECK-GI-NEXT:    ldr d12, [sp, #16] // 8-byte Reload
 ; CHECK-GI-NEXT:    ldp x20, x19, [sp, #112] // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    csinv x8, x8, xzr, le
 ; CHECK-GI-NEXT:    csel x9, x26, x9, gt
-; CHECK-GI-NEXT:    fcmp s8, s8
+; CHECK-GI-NEXT:    fcmp s10, s10
 ; CHECK-GI-NEXT:    ldp x24, x23, [sp, #80] // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    ldp x26, x25, [sp, #64] // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    ldp d9, d8, [sp, #40] // 16-byte Folded Reload
@@ -2253,9 +2253,9 @@ define <4 x i128> @test_signed_v4f32_v4i128(<4 x float> %f) {
 ; CHECK-GI-NEXT:    .cfi_offset b11, -104
 ; CHECK-GI-NEXT:    .cfi_offset b12, -112
 ; CHECK-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-GI-NEXT:    mov s9, v0.s[1]
-; CHECK-GI-NEXT:    mov s10, v0.s[2]
-; CHECK-GI-NEXT:    mov s8, v0.s[3]
+; CHECK-GI-NEXT:    mov s8, v0.s[1]
+; CHECK-GI-NEXT:    mov s9, v0.s[2]
+; CHECK-GI-NEXT:    mov s10, v0.s[3]
 ; CHECK-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-GI-NEXT:    bl __fixsfti
 ; CHECK-GI-NEXT:    movi d11, #0xff000000ff000000
@@ -2270,9 +2270,20 @@ define <4 x i128> @test_signed_v4f32_v4i128(<4 x float> %f) {
 ; CHECK-GI-NEXT:    csinv x8, x8, xzr, le
 ; CHECK-GI-NEXT:    csel x9, x26, x9, gt
 ; CHECK-GI-NEXT:    fcmp s0, s0
-; CHECK-GI-NEXT:    fmov s0, s9
+; CHECK-GI-NEXT:    fmov s0, s8
 ; CHECK-GI-NEXT:    csel x19, xzr, x8, vs
 ; CHECK-GI-NEXT:    csel x20, xzr, x9, vs
+; CHECK-GI-NEXT:    bl __fixsfti
+; CHECK-GI-NEXT:    fcmp s8, s11
+; CHECK-GI-NEXT:    fmov s0, s9
+; CHECK-GI-NEXT:    csel x8, xzr, x0, lt
+; CHECK-GI-NEXT:    csel x9, x25, x1, lt
+; CHECK-GI-NEXT:    fcmp s8, s12
+; CHECK-GI-NEXT:    csinv x8, x8, xzr, le
+; CHECK-GI-NEXT:    csel x9, x26, x9, gt
+; CHECK-GI-NEXT:    fcmp s8, s8
+; CHECK-GI-NEXT:    csel x21, xzr, x8, vs
+; CHECK-GI-NEXT:    csel x22, xzr, x9, vs
 ; CHECK-GI-NEXT:    bl __fixsfti
 ; CHECK-GI-NEXT:    fcmp s9, s11
 ; CHECK-GI-NEXT:    fmov s0, s10
@@ -2282,21 +2293,10 @@ define <4 x i128> @test_signed_v4f32_v4i128(<4 x float> %f) {
 ; CHECK-GI-NEXT:    csinv x8, x8, xzr, le
 ; CHECK-GI-NEXT:    csel x9, x26, x9, gt
 ; CHECK-GI-NEXT:    fcmp s9, s9
-; CHECK-GI-NEXT:    csel x21, xzr, x8, vs
-; CHECK-GI-NEXT:    csel x22, xzr, x9, vs
-; CHECK-GI-NEXT:    bl __fixsfti
-; CHECK-GI-NEXT:    fcmp s10, s11
-; CHECK-GI-NEXT:    fmov s0, s8
-; CHECK-GI-NEXT:    csel x8, xzr, x0, lt
-; CHECK-GI-NEXT:    csel x9, x25, x1, lt
-; CHECK-GI-NEXT:    fcmp s10, s12
-; CHECK-GI-NEXT:    csinv x8, x8, xzr, le
-; CHECK-GI-NEXT:    csel x9, x26, x9, gt
-; CHECK-GI-NEXT:    fcmp s10, s10
 ; CHECK-GI-NEXT:    csel x23, xzr, x8, vs
 ; CHECK-GI-NEXT:    csel x24, xzr, x9, vs
 ; CHECK-GI-NEXT:    bl __fixsfti
-; CHECK-GI-NEXT:    fcmp s8, s11
+; CHECK-GI-NEXT:    fcmp s10, s11
 ; CHECK-GI-NEXT:    mov x2, x21
 ; CHECK-GI-NEXT:    mov x3, x22
 ; CHECK-GI-NEXT:    mov x4, x23
@@ -2305,14 +2305,14 @@ define <4 x i128> @test_signed_v4f32_v4i128(<4 x float> %f) {
 ; CHECK-GI-NEXT:    ldp x22, x21, [sp, #96] // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    csel x8, xzr, x0, lt
 ; CHECK-GI-NEXT:    csel x9, x25, x1, lt
-; CHECK-GI-NEXT:    fcmp s8, s12
+; CHECK-GI-NEXT:    fcmp s10, s12
 ; CHECK-GI-NEXT:    mov x0, x19
 ; CHECK-GI-NEXT:    mov x1, x20
 ; CHECK-GI-NEXT:    ldr d12, [sp, #16] // 8-byte Reload
 ; CHECK-GI-NEXT:    ldp x20, x19, [sp, #112] // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    csinv x8, x8, xzr, le
 ; CHECK-GI-NEXT:    csel x9, x26, x9, gt
-; CHECK-GI-NEXT:    fcmp s8, s8
+; CHECK-GI-NEXT:    fcmp s10, s10
 ; CHECK-GI-NEXT:    ldp x24, x23, [sp, #80] // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    ldp x26, x25, [sp, #64] // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    ldp d9, d8, [sp, #40] // 16-byte Folded Reload
@@ -3230,56 +3230,56 @@ define <4 x i100> @test_signed_v4f16_v4i100(<4 x half> %f) {
 ; CHECK-GI-CVT-LABEL: test_signed_v4f16_v4i100:
 ; CHECK-GI-CVT:       // %bb.0:
 ; CHECK-GI-CVT-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-GI-CVT-NEXT:    fcvt s2, h0
+; CHECK-GI-CVT-NEXT:    fcvt s1, h0
 ; CHECK-GI-CVT-NEXT:    mov w9, #57344 // =0xe000
-; CHECK-GI-CVT-NEXT:    mov h3, v0.h[1]
+; CHECK-GI-CVT-NEXT:    mov h2, v0.h[1]
 ; CHECK-GI-CVT-NEXT:    movk w9, #51071, lsl #16
 ; CHECK-GI-CVT-NEXT:    mov x11, #34359738368 // =0x800000000
 ; CHECK-GI-CVT-NEXT:    mov h5, v0.h[2]
-; CHECK-GI-CVT-NEXT:    fmov s1, w9
+; CHECK-GI-CVT-NEXT:    fmov s3, w9
 ; CHECK-GI-CVT-NEXT:    mov w9, #57344 // =0xe000
 ; CHECK-GI-CVT-NEXT:    mov h0, v0.h[3]
 ; CHECK-GI-CVT-NEXT:    movk w9, #18303, lsl #16
-; CHECK-GI-CVT-NEXT:    fcvtzs x8, s2
+; CHECK-GI-CVT-NEXT:    fcvtzs x8, s1
 ; CHECK-GI-CVT-NEXT:    fmov s4, w9
-; CHECK-GI-CVT-NEXT:    fcvt s3, h3
-; CHECK-GI-CVT-NEXT:    fcmp s2, s1
+; CHECK-GI-CVT-NEXT:    fcvt s2, h2
+; CHECK-GI-CVT-NEXT:    fcmp s1, s3
 ; CHECK-GI-CVT-NEXT:    fcvt s0, h0
 ; CHECK-GI-CVT-NEXT:    asr x10, x8, #63
 ; CHECK-GI-CVT-NEXT:    csel x8, xzr, x8, lt
-; CHECK-GI-CVT-NEXT:    fcvtzs x12, s3
+; CHECK-GI-CVT-NEXT:    fcvtzs x12, s2
 ; CHECK-GI-CVT-NEXT:    csel x9, x11, x10, lt
-; CHECK-GI-CVT-NEXT:    fcmp s2, s4
+; CHECK-GI-CVT-NEXT:    fcmp s1, s4
 ; CHECK-GI-CVT-NEXT:    mov x10, #34359738367 // =0x7ffffffff
 ; CHECK-GI-CVT-NEXT:    csinv x8, x8, xzr, le
 ; CHECK-GI-CVT-NEXT:    csel x9, x10, x9, gt
-; CHECK-GI-CVT-NEXT:    fcmp s2, s2
-; CHECK-GI-CVT-NEXT:    fcvt s2, h5
+; CHECK-GI-CVT-NEXT:    fcmp s1, s1
+; CHECK-GI-CVT-NEXT:    fcvt s1, h5
 ; CHECK-GI-CVT-NEXT:    csel x0, xzr, x8, vs
 ; CHECK-GI-CVT-NEXT:    csel x1, xzr, x9, vs
-; CHECK-GI-CVT-NEXT:    fcmp s3, s1
-; CHECK-GI-CVT-NEXT:    asr x8, x12, #63
-; CHECK-GI-CVT-NEXT:    csel x9, xzr, x12, lt
-; CHECK-GI-CVT-NEXT:    csel x8, x11, x8, lt
-; CHECK-GI-CVT-NEXT:    fcmp s3, s4
-; CHECK-GI-CVT-NEXT:    fcvtzs x12, s2
-; CHECK-GI-CVT-NEXT:    csinv x9, x9, xzr, le
-; CHECK-GI-CVT-NEXT:    csel x8, x10, x8, gt
-; CHECK-GI-CVT-NEXT:    fcmp s3, s3
-; CHECK-GI-CVT-NEXT:    csel x2, xzr, x9, vs
-; CHECK-GI-CVT-NEXT:    csel x3, xzr, x8, vs
-; CHECK-GI-CVT-NEXT:    fcmp s2, s1
+; CHECK-GI-CVT-NEXT:    fcmp s2, s3
 ; CHECK-GI-CVT-NEXT:    asr x8, x12, #63
 ; CHECK-GI-CVT-NEXT:    csel x9, xzr, x12, lt
 ; CHECK-GI-CVT-NEXT:    csel x8, x11, x8, lt
 ; CHECK-GI-CVT-NEXT:    fcmp s2, s4
-; CHECK-GI-CVT-NEXT:    fcvtzs x12, s0
+; CHECK-GI-CVT-NEXT:    fcvtzs x12, s1
 ; CHECK-GI-CVT-NEXT:    csinv x9, x9, xzr, le
 ; CHECK-GI-CVT-NEXT:    csel x8, x10, x8, gt
 ; CHECK-GI-CVT-NEXT:    fcmp s2, s2
+; CHECK-GI-CVT-NEXT:    csel x2, xzr, x9, vs
+; CHECK-GI-CVT-NEXT:    csel x3, xzr, x8, vs
+; CHECK-GI-CVT-NEXT:    fcmp s1, s3
+; CHECK-GI-CVT-NEXT:    asr x8, x12, #63
+; CHECK-GI-CVT-NEXT:    csel x9, xzr, x12, lt
+; CHECK-GI-CVT-NEXT:    csel x8, x11, x8, lt
+; CHECK-GI-CVT-NEXT:    fcmp s1, s4
+; CHECK-GI-CVT-NEXT:    fcvtzs x12, s0
+; CHECK-GI-CVT-NEXT:    csinv x9, x9, xzr, le
+; CHECK-GI-CVT-NEXT:    csel x8, x10, x8, gt
+; CHECK-GI-CVT-NEXT:    fcmp s1, s1
 ; CHECK-GI-CVT-NEXT:    csel x4, xzr, x9, vs
 ; CHECK-GI-CVT-NEXT:    csel x5, xzr, x8, vs
-; CHECK-GI-CVT-NEXT:    fcmp s0, s1
+; CHECK-GI-CVT-NEXT:    fcmp s0, s3
 ; CHECK-GI-CVT-NEXT:    asr x8, x12, #63
 ; CHECK-GI-CVT-NEXT:    csel x9, xzr, x12, lt
 ; CHECK-GI-CVT-NEXT:    csel x8, x11, x8, lt
@@ -3454,56 +3454,56 @@ define <4 x i128> @test_signed_v4f16_v4i128(<4 x half> %f) {
 ; CHECK-GI-CVT-LABEL: test_signed_v4f16_v4i128:
 ; CHECK-GI-CVT:       // %bb.0:
 ; CHECK-GI-CVT-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-GI-CVT-NEXT:    fcvt s2, h0
+; CHECK-GI-CVT-NEXT:    fcvt s1, h0
 ; CHECK-GI-CVT-NEXT:    mov w9, #57344 // =0xe000
-; CHECK-GI-CVT-NEXT:    mov h3, v0.h[1]
+; CHECK-GI-CVT-NEXT:    mov h2, v0.h[1]
 ; CHECK-GI-CVT-NEXT:    movk w9, #51071, lsl #16
 ; CHECK-GI-CVT-NEXT:    mov x11, #-9223372036854775808 // =0x8000000000000000
 ; CHECK-GI-CVT-NEXT:    mov h5, v0.h[2]
-; CHECK-GI-CVT-NEXT:    fmov s1, w9
+; CHECK-GI-CVT-NEXT:    fmov s3, w9
 ; CHECK-GI-CVT-NEXT:    mov w9, #57344 // =0xe000
 ; CHECK-GI-CVT-NEXT:    mov h0, v0.h[3]
 ; CHECK-GI-CVT-NEXT:    movk w9, #18303, lsl #16
-; CHECK-GI-CVT-NEXT:    fcvtzs x8, s2
+; CHECK-GI-CVT-NEXT:    fcvtzs x8, s1
 ; CHECK-GI-CVT-NEXT:    fmov s4, w9
-; CHECK-GI-CVT-NEXT:    fcvt s3, h3
-; CHECK-GI-CVT-NEXT:    fcmp s2, s1
+; CHECK-GI-CVT-NEXT:    fcvt s2, h2
+; CHECK-GI-CVT-NEXT:    fcmp s1, s3
 ; CHECK-GI-CVT-NEXT:    fcvt s0, h0
 ; CHECK-GI-CVT-NEXT:    asr x10, x8, #63
 ; CHECK-GI-CVT-NEXT:    csel x8, xzr, x8, lt
-; CHECK-GI-CVT-NEXT:    fcvtzs x12, s3
+; CHECK-GI-CVT-NEXT:    fcvtzs x12, s2
 ; CHECK-GI-CVT-NEXT:    csel x9, x11, x10, lt
-; CHECK-GI-CVT-NEXT:    fcmp s2, s4
+; CHECK-GI-CVT-NEXT:    fcmp s1, s4
 ; CHECK-GI-CVT-NEXT:    mov x10, #9223372036854775807 // =0x7fffffffffffffff
 ; CHECK-GI-CVT-NEXT:    csinv x8, x8, xzr, le
 ; CHECK-GI-CVT-NEXT:    csel x9, x10, x9, gt
-; CHECK-GI-CVT-NEXT:    fcmp s2, s2
-; CHECK-GI-CVT-NEXT:    fcvt s2, h5
+; CHECK-GI-CVT-NEXT:    fcmp s1, s1
+; CHECK-GI-CVT-NEXT:    fcvt s1, h5
 ; CHECK-GI-CVT-NEXT:    csel x0, xzr, x8, vs
 ; CHECK-GI-CVT-NEXT:    csel x1, xzr, x9, vs
-; CHECK-GI-CVT-NEXT:    fcmp s3, s1
-; CHECK-GI-CVT-NEXT:    asr x8, x12, #63
-; CHECK-GI-CVT-NEXT:    csel x9, xzr, x12, lt
-; CHECK-GI-CVT-NEXT:    csel x8, x11, x8, lt
-; CHECK-GI-CVT-NEXT:    fcmp s3, s4
-; CHECK-GI-CVT-NEXT:    fcvtzs x12, s2
-; CHECK-GI-CVT-NEXT:    csinv x9, x9, xzr, le
-; CHECK-GI-CVT-NEXT:    csel x8, x10, x8, gt
-; CHECK-GI-CVT-NEXT:    fcmp s3, s3
-; CHECK-GI-CVT-NEXT:    csel x2, xzr, x9, vs
-; CHECK-GI-CVT-NEXT:    csel x3, xzr, x8, vs
-; CHECK-GI-CVT-NEXT:    fcmp s2, s1
+; CHECK-GI-CVT-NEXT:    fcmp s2, s3
 ; CHECK-GI-CVT-NEXT:    asr x8, x12, #63
 ; CHECK-GI-CVT-NEXT:    csel x9, xzr, x12, lt
 ; CHECK-GI-CVT-NEXT:    csel x8, x11, x8, lt
 ; CHECK-GI-CVT-NEXT:    fcmp s2, s4
-; CHECK-GI-CVT-NEXT:    fcvtzs x12, s0
+; CHECK-GI-CVT-NEXT:    fcvtzs x12, s1
 ; CHECK-GI-CVT-NEXT:    csinv x9, x9, xzr, le
 ; CHECK-GI-CVT-NEXT:    csel x8, x10, x8, gt
 ; CHECK-GI-CVT-NEXT:    fcmp s2, s2
+; CHECK-GI-CVT-NEXT:    csel x2, xzr, x9, vs
+; CHECK-GI-CVT-NEXT:    csel x3, xzr, x8, vs
+; CHECK-GI-CVT-NEXT:    fcmp s1, s3
+; CHECK-GI-CVT-NEXT:    asr x8, x12, #63
+; CHECK-GI-CVT-NEXT:    csel x9, xzr, x12, lt
+; CHECK-GI-CVT-NEXT:    csel x8, x11, x8, lt
+; CHECK-GI-CVT-NEXT:    fcmp s1, s4
+; CHECK-GI-CVT-NEXT:    fcvtzs x12, s0
+; CHECK-GI-CVT-NEXT:    csinv x9, x9, xzr, le
+; CHECK-GI-CVT-NEXT:    csel x8, x10, x8, gt
+; CHECK-GI-CVT-NEXT:    fcmp s1, s1
 ; CHECK-GI-CVT-NEXT:    csel x4, xzr, x9, vs
 ; CHECK-GI-CVT-NEXT:    csel x5, xzr, x8, vs
-; CHECK-GI-CVT-NEXT:    fcmp s0, s1
+; CHECK-GI-CVT-NEXT:    fcmp s0, s3
 ; CHECK-GI-CVT-NEXT:    asr x8, x12, #63
 ; CHECK-GI-CVT-NEXT:    csel x9, xzr, x12, lt
 ; CHECK-GI-CVT-NEXT:    csel x8, x11, x8, lt
@@ -3799,114 +3799,114 @@ define <8 x i50> @test_signed_v8f16_v8i50(<8 x half> %f) {
 ; CHECK-CVT:       // %bb.0:
 ; CHECK-CVT-NEXT:    mov d1, v0.d[1]
 ; CHECK-CVT-NEXT:    mov x8, #562949953421311 // =0x1ffffffffffff
-; CHECK-CVT-NEXT:    mov x9, #-562949953421312 // =0xfffe000000000000
+; CHECK-CVT-NEXT:    mov x11, #-562949953421312 // =0xfffe000000000000
 ; CHECK-CVT-NEXT:    mov h2, v1.h[1]
 ; CHECK-CVT-NEXT:    fcvt s3, h1
 ; CHECK-CVT-NEXT:    mov h4, v1.h[2]
 ; CHECK-CVT-NEXT:    mov h1, v1.h[3]
 ; CHECK-CVT-NEXT:    fcvt s2, h2
-; CHECK-CVT-NEXT:    fcvtzs x10, s3
+; CHECK-CVT-NEXT:    fcvtzs x9, s3
 ; CHECK-CVT-NEXT:    fcvt s3, h4
 ; CHECK-CVT-NEXT:    fcvt s1, h1
-; CHECK-CVT-NEXT:    fcvtzs x11, s2
-; CHECK-CVT-NEXT:    cmp x10, x8
+; CHECK-CVT-NEXT:    fcvtzs x10, s2
+; CHECK-CVT-NEXT:    cmp x9, x8
 ; CHECK-CVT-NEXT:    fcvtzs x12, s3
-; CHECK-CVT-NEXT:    csel x10, x10, x8, lt
+; CHECK-CVT-NEXT:    csel x9, x9, x8, lt
 ; CHECK-CVT-NEXT:    mov h2, v0.h[1]
 ; CHECK-CVT-NEXT:    fcvt s3, h0
-; CHECK-CVT-NEXT:    cmp x10, x9
-; CHECK-CVT-NEXT:    csel x4, x10, x9, gt
-; CHECK-CVT-NEXT:    cmp x11, x8
-; CHECK-CVT-NEXT:    csel x10, x11, x8, lt
-; CHECK-CVT-NEXT:    fcvtzs x11, s1
+; CHECK-CVT-NEXT:    cmp x9, x11
+; CHECK-CVT-NEXT:    csel x4, x9, x11, gt
+; CHECK-CVT-NEXT:    cmp x10, x8
+; CHECK-CVT-NEXT:    csel x9, x10, x8, lt
+; CHECK-CVT-NEXT:    fcvtzs x10, s1
 ; CHECK-CVT-NEXT:    mov h1, v0.h[2]
-; CHECK-CVT-NEXT:    cmp x10, x9
+; CHECK-CVT-NEXT:    cmp x9, x11
 ; CHECK-CVT-NEXT:    fcvt s2, h2
 ; CHECK-CVT-NEXT:    mov h0, v0.h[3]
-; CHECK-CVT-NEXT:    csel x5, x10, x9, gt
+; CHECK-CVT-NEXT:    csel x5, x9, x11, gt
 ; CHECK-CVT-NEXT:    cmp x12, x8
-; CHECK-CVT-NEXT:    csel x10, x12, x8, lt
+; CHECK-CVT-NEXT:    csel x9, x12, x8, lt
 ; CHECK-CVT-NEXT:    fcvtzs x12, s3
-; CHECK-CVT-NEXT:    cmp x10, x9
+; CHECK-CVT-NEXT:    cmp x9, x11
 ; CHECK-CVT-NEXT:    fcvt s1, h1
-; CHECK-CVT-NEXT:    csel x6, x10, x9, gt
-; CHECK-CVT-NEXT:    cmp x11, x8
+; CHECK-CVT-NEXT:    csel x6, x9, x11, gt
+; CHECK-CVT-NEXT:    cmp x10, x8
 ; CHECK-CVT-NEXT:    fcvt s0, h0
-; CHECK-CVT-NEXT:    csel x10, x11, x8, lt
-; CHECK-CVT-NEXT:    fcvtzs x11, s2
-; CHECK-CVT-NEXT:    cmp x10, x9
-; CHECK-CVT-NEXT:    csel x7, x10, x9, gt
+; CHECK-CVT-NEXT:    csel x9, x10, x8, lt
+; CHECK-CVT-NEXT:    fcvtzs x10, s2
+; CHECK-CVT-NEXT:    cmp x9, x11
+; CHECK-CVT-NEXT:    csel x7, x9, x11, gt
 ; CHECK-CVT-NEXT:    cmp x12, x8
-; CHECK-CVT-NEXT:    csel x10, x12, x8, lt
+; CHECK-CVT-NEXT:    csel x9, x12, x8, lt
 ; CHECK-CVT-NEXT:    fcvtzs x12, s1
-; CHECK-CVT-NEXT:    cmp x10, x9
-; CHECK-CVT-NEXT:    csel x0, x10, x9, gt
-; CHECK-CVT-NEXT:    cmp x11, x8
-; CHECK-CVT-NEXT:    csel x10, x11, x8, lt
-; CHECK-CVT-NEXT:    fcvtzs x11, s0
-; CHECK-CVT-NEXT:    cmp x10, x9
-; CHECK-CVT-NEXT:    csel x1, x10, x9, gt
+; CHECK-CVT-NEXT:    cmp x9, x11
+; CHECK-CVT-NEXT:    csel x0, x9, x11, gt
+; CHECK-CVT-NEXT:    cmp x10, x8
+; CHECK-CVT-NEXT:    csel x9, x10, x8, lt
+; CHECK-CVT-NEXT:    fcvtzs x10, s0
+; CHECK-CVT-NEXT:    cmp x9, x11
+; CHECK-CVT-NEXT:    csel x1, x9, x11, gt
 ; CHECK-CVT-NEXT:    cmp x12, x8
-; CHECK-CVT-NEXT:    csel x10, x12, x8, lt
-; CHECK-CVT-NEXT:    cmp x10, x9
-; CHECK-CVT-NEXT:    csel x2, x10, x9, gt
-; CHECK-CVT-NEXT:    cmp x11, x8
-; CHECK-CVT-NEXT:    csel x8, x11, x8, lt
-; CHECK-CVT-NEXT:    cmp x8, x9
-; CHECK-CVT-NEXT:    csel x3, x8, x9, gt
+; CHECK-CVT-NEXT:    csel x9, x12, x8, lt
+; CHECK-CVT-NEXT:    cmp x9, x11
+; CHECK-CVT-NEXT:    csel x2, x9, x11, gt
+; CHECK-CVT-NEXT:    cmp x10, x8
+; CHECK-CVT-NEXT:    csel x8, x10, x8, lt
+; CHECK-CVT-NEXT:    cmp x8, x11
+; CHECK-CVT-NEXT:    csel x3, x8, x11, gt
 ; CHECK-CVT-NEXT:    ret
 ;
 ; CHECK-FP16-LABEL: test_signed_v8f16_v8i50:
 ; CHECK-FP16:       // %bb.0:
 ; CHECK-FP16-NEXT:    mov d1, v0.d[1]
 ; CHECK-FP16-NEXT:    mov x8, #562949953421311 // =0x1ffffffffffff
-; CHECK-FP16-NEXT:    mov x9, #-562949953421312 // =0xfffe000000000000
+; CHECK-FP16-NEXT:    mov x11, #-562949953421312 // =0xfffe000000000000
 ; CHECK-FP16-NEXT:    mov h2, v1.h[1]
-; CHECK-FP16-NEXT:    fcvtzs x10, h1
+; CHECK-FP16-NEXT:    fcvtzs x9, h1
 ; CHECK-FP16-NEXT:    mov h3, v1.h[2]
 ; CHECK-FP16-NEXT:    mov h1, v1.h[3]
-; CHECK-FP16-NEXT:    fcvtzs x11, h2
-; CHECK-FP16-NEXT:    cmp x10, x8
+; CHECK-FP16-NEXT:    fcvtzs x10, h2
+; CHECK-FP16-NEXT:    cmp x9, x8
 ; CHECK-FP16-NEXT:    fcvtzs x12, h3
-; CHECK-FP16-NEXT:    csel x10, x10, x8, lt
+; CHECK-FP16-NEXT:    csel x9, x9, x8, lt
 ; CHECK-FP16-NEXT:    mov h2, v0.h[2]
-; CHECK-FP16-NEXT:    cmp x10, x9
-; CHECK-FP16-NEXT:    csel x4, x10, x9, gt
-; CHECK-FP16-NEXT:    cmp x11, x8
-; CHECK-FP16-NEXT:    csel x10, x11, x8, lt
-; CHECK-FP16-NEXT:    fcvtzs x11, h1
+; CHECK-FP16-NEXT:    cmp x9, x11
+; CHECK-FP16-NEXT:    csel x4, x9, x11, gt
+; CHECK-FP16-NEXT:    cmp x10, x8
+; CHECK-FP16-NEXT:    csel x9, x10, x8, lt
+; CHECK-FP16-NEXT:    fcvtzs x10, h1
 ; CHECK-FP16-NEXT:    mov h1, v0.h[1]
-; CHECK-FP16-NEXT:    cmp x10, x9
-; CHECK-FP16-NEXT:    csel x5, x10, x9, gt
+; CHECK-FP16-NEXT:    cmp x9, x11
+; CHECK-FP16-NEXT:    csel x5, x9, x11, gt
 ; CHECK-FP16-NEXT:    cmp x12, x8
-; CHECK-FP16-NEXT:    csel x10, x12, x8, lt
+; CHECK-FP16-NEXT:    csel x9, x12, x8, lt
 ; CHECK-FP16-NEXT:    fcvtzs x12, h0
 ; CHECK-FP16-NEXT:    mov h0, v0.h[3]
-; CHECK-FP16-NEXT:    cmp x10, x9
-; CHECK-FP16-NEXT:    csel x6, x10, x9, gt
-; CHECK-FP16-NEXT:    cmp x11, x8
-; CHECK-FP16-NEXT:    csel x10, x11, x8, lt
-; CHECK-FP16-NEXT:    fcvtzs x11, h1
-; CHECK-FP16-NEXT:    cmp x10, x9
-; CHECK-FP16-NEXT:    csel x7, x10, x9, gt
+; CHECK-FP16-NEXT:    cmp x9, x11
+; CHECK-FP16-NEXT:    csel x6, x9, x11, gt
+; CHECK-FP16-NEXT:    cmp x10, x8
+; CHECK-FP16-NEXT:    csel x9, x10, x8, lt
+; CHECK-FP16-NEXT:    fcvtzs x10, h1
+; CHECK-FP16-NEXT:    cmp x9, x11
+; CHECK-FP16-NEXT:    csel x7, x9, x11, gt
 ; CHECK-FP16-NEXT:    cmp x12, x8
-; CHECK-FP16-NEXT:    csel x10, x12, x8, lt
+; CHECK-FP16-NEXT:    csel x9, x12, x8, lt
 ; CHECK-FP16-NEXT:    fcvtzs x12, h2
-; CHECK-FP16-NEXT:    cmp x10, x9
-; CHECK-FP16-NEXT:    csel x0, x10, x9, gt
-; CHECK-FP16-NEXT:    cmp x11, x8
-; CHECK-FP16-NEXT:    csel x10, x11, x8, lt
-; CHECK-FP16-NEXT:    fcvtzs x11, h0
-; CHECK-FP16-NEXT:    cmp x10, x9
-; CHECK-FP16-NEXT:    csel x1, x10, x9, gt
+; CHECK-FP16-NEXT:    cmp x9, x11
+; CHECK-FP16-NEXT:    csel x0, x9, x11, gt
+; CHECK-FP16-NEXT:    cmp x10, x8
+; CHECK-FP16-NEXT:    csel x9, x10, x8, lt
+; CHECK-FP16-NEXT:    fcvtzs x10, h0
+; CHECK-FP16-NEXT:    cmp x9, x11
+; CHECK-FP16-NEXT:    csel x1, x9, x11, gt
 ; CHECK-FP16-NEXT:    cmp x12, x8
-; CHECK-FP16-NEXT:    csel x10, x12, x8, lt
-; CHECK-FP16-NEXT:    cmp x10, x9
-; CHECK-FP16-NEXT:    csel x2, x10, x9, gt
-; CHECK-FP16-NEXT:    cmp x11, x8
-; CHECK-FP16-NEXT:    csel x8, x11, x8, lt
-; CHECK-FP16-NEXT:    cmp x8, x9
-; CHECK-FP16-NEXT:    csel x3, x8, x9, gt
+; CHECK-FP16-NEXT:    csel x9, x12, x8, lt
+; CHECK-FP16-NEXT:    cmp x9, x11
+; CHECK-FP16-NEXT:    csel x2, x9, x11, gt
+; CHECK-FP16-NEXT:    cmp x10, x8
+; CHECK-FP16-NEXT:    csel x8, x10, x8, lt
+; CHECK-FP16-NEXT:    cmp x8, x11
+; CHECK-FP16-NEXT:    csel x3, x8, x11, gt
 ; CHECK-FP16-NEXT:    ret
     %x = call <8 x i50> @llvm.fptosi.sat.v8f16.v8i50(<8 x half> %f)
     ret <8 x i50> %x
@@ -4032,15 +4032,15 @@ define <8 x i100> @test_signed_v8f16_v8i100(<8 x half> %f) {
 ; CHECK-NEXT:    mov w8, #1895825407 // =0x70ffffff
 ; CHECK-NEXT:    ldr q0, [sp, #32] // 16-byte Reload
 ; CHECK-NEXT:    fmov s9, w8
-; CHECK-NEXT:    mov x22, #-34359738368 // =0xfffffff800000000
-; CHECK-NEXT:    mov x23, #34359738367 // =0x7ffffffff
+; CHECK-NEXT:    mov x23, #-34359738368 // =0xfffffff800000000
+; CHECK-NEXT:    mov x22, #34359738367 // =0x7ffffffff
 ; CHECK-NEXT:    mov h0, v0.h[3]
 ; CHECK-NEXT:    fcmp s8, s10
-; CHECK-NEXT:    csel x8, x22, x1, lt
+; CHECK-NEXT:    csel x8, x23, x1, lt
 ; CHECK-NEXT:    csel x9, xzr, x0, lt
 ; CHECK-NEXT:    fcmp s8, s9
 ; CHECK-NEXT:    csinv x9, x9, xzr, le
-; CHECK-NEXT:    csel x8, x23, x8, gt
+; CHECK-NEXT:    csel x8, x22, x8, gt
 ; CHECK-NEXT:    fcmp s8, s8
 ; CHECK-NEXT:    fcvt s8, h0
 ; CHECK-NEXT:    csel x8, xzr, x8, vs
@@ -4052,9 +4052,9 @@ define <8 x i100> @test_signed_v8f16_v8i100(<8 x half> %f) {
 ; CHECK-NEXT:    fcmp s8, s10
 ; CHECK-NEXT:    ldr q0, [sp, #32] // 16-byte Reload
 ; CHECK-NEXT:    csel x8, xzr, x0, lt
-; CHECK-NEXT:    csel x9, x22, x1, lt
+; CHECK-NEXT:    csel x9, x23, x1, lt
 ; CHECK-NEXT:    fcmp s8, s9
-; CHECK-NEXT:    csel x9, x23, x9, gt
+; CHECK-NEXT:    csel x9, x22, x9, gt
 ; CHECK-NEXT:    csinv x8, x8, xzr, le
 ; CHECK-NEXT:    fcmp s8, s8
 ; CHECK-NEXT:    fcvt s8, h0
@@ -4066,11 +4066,11 @@ define <8 x i100> @test_signed_v8f16_v8i100(<8 x half> %f) {
 ; CHECK-NEXT:    fcmp s8, s10
 ; CHECK-NEXT:    ldr q0, [sp, #32] // 16-byte Reload
 ; CHECK-NEXT:    mov h0, v0.h[2]
-; CHECK-NEXT:    csel x8, x22, x1, lt
+; CHECK-NEXT:    csel x8, x23, x1, lt
 ; CHECK-NEXT:    csel x9, xzr, x0, lt
 ; CHECK-NEXT:    fcmp s8, s9
 ; CHECK-NEXT:    csinv x9, x9, xzr, le
-; CHECK-NEXT:    csel x8, x23, x8, gt
+; CHECK-NEXT:    csel x8, x22, x8, gt
 ; CHECK-NEXT:    fcmp s8, s8
 ; CHECK-NEXT:    fcvt s8, h0
 ; CHECK-NEXT:    csel x26, xzr, x8, vs
@@ -4081,14 +4081,14 @@ define <8 x i100> @test_signed_v8f16_v8i100(<8 x half> %f) {
 ; CHECK-NEXT:    fcmp s8, s10
 ; CHECK-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
 ; CHECK-NEXT:    mov h0, v0.h[1]
-; CHECK-NEXT:    csel x8, x22, x1, lt
+; CHECK-NEXT:    csel x8, x23, x1, lt
 ; CHECK-NEXT:    csel x9, xzr, x0, lt
 ; CHECK-NEXT:    fcmp s8, s9
 ; CHECK-NEXT:    csinv x9, x9, xzr, le
-; CHECK-NEXT:    csel x8, x23, x8, gt
+; CHECK-NEXT:    csel x8, x22, x8, gt
 ; CHECK-NEXT:    fcmp s8, s8
 ; CHECK-NEXT:    fcvt s8, h0
-; CHECK-NEXT:    csel x27, xzr, x8, vs
+; CHECK-NEXT:    csel x28, xzr, x8, vs
 ; CHECK-NEXT:    csel x8, xzr, x9, vs
 ; CHECK-NEXT:    str x8, [sp] // 8-byte Spill
 ; CHECK-NEXT:    fmov s0, s8
@@ -4096,38 +4096,38 @@ define <8 x i100> @test_signed_v8f16_v8i100(<8 x half> %f) {
 ; CHECK-NEXT:    fcmp s8, s10
 ; CHECK-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
 ; CHECK-NEXT:    mov h0, v0.h[3]
-; CHECK-NEXT:    csel x8, x22, x1, lt
+; CHECK-NEXT:    csel x8, x23, x1, lt
 ; CHECK-NEXT:    csel x9, xzr, x0, lt
 ; CHECK-NEXT:    fcmp s8, s9
 ; CHECK-NEXT:    csinv x9, x9, xzr, le
-; CHECK-NEXT:    csel x8, x23, x8, gt
+; CHECK-NEXT:    csel x8, x22, x8, gt
 ; CHECK-NEXT:    fcmp s8, s8
 ; CHECK-NEXT:    fcvt s8, h0
-; CHECK-NEXT:    csel x21, xzr, x8, vs
-; CHECK-NEXT:    csel x28, xzr, x9, vs
+; CHECK-NEXT:    csel x20, xzr, x8, vs
+; CHECK-NEXT:    csel x27, xzr, x9, vs
 ; CHECK-NEXT:    fmov s0, s8
 ; CHECK-NEXT:    bl __fixsfti
 ; CHECK-NEXT:    fcmp s8, s10
 ; CHECK-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
 ; CHECK-NEXT:    csel x8, xzr, x0, lt
-; CHECK-NEXT:    csel x9, x22, x1, lt
+; CHECK-NEXT:    csel x9, x23, x1, lt
 ; CHECK-NEXT:    fcmp s8, s9
-; CHECK-NEXT:    csel x9, x23, x9, gt
+; CHECK-NEXT:    csel x9, x22, x9, gt
 ; CHECK-NEXT:    csinv x8, x8, xzr, le
 ; CHECK-NEXT:    fcmp s8, s8
 ; CHECK-NEXT:    fcvt s8, h0
-; CHECK-NEXT:    csel x20, xzr, x8, vs
+; CHECK-NEXT:    csel x21, xzr, x8, vs
 ; CHECK-NEXT:    csel x24, xzr, x9, vs
 ; CHECK-NEXT:    fmov s0, s8
 ; CHECK-NEXT:    bl __fixsfti
 ; CHECK-NEXT:    fcmp s8, s10
 ; CHECK-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
 ; CHECK-NEXT:    mov h0, v0.h[2]
-; CHECK-NEXT:    csel x8, x22, x1, lt
+; CHECK-NEXT:    csel x8, x23, x1, lt
 ; CHECK-NEXT:    csel x9, xzr, x0, lt
 ; CHECK-NEXT:    fcmp s8, s9
 ; CHECK-NEXT:    csinv x9, x9, xzr, le
-; CHECK-NEXT:    csel x8, x23, x8, gt
+; CHECK-NEXT:    csel x8, x22, x8, gt
 ; CHECK-NEXT:    fcmp s8, s8
 ; CHECK-NEXT:    fcvt s8, h0
 ; CHECK-NEXT:    csel x25, xzr, x8, vs
@@ -4135,14 +4135,14 @@ define <8 x i100> @test_signed_v8f16_v8i100(<8 x half> %f) {
 ; CHECK-NEXT:    fmov s0, s8
 ; CHECK-NEXT:    bl __fixsfti
 ; CHECK-NEXT:    ldr x9, [sp] // 8-byte Reload
-; CHECK-NEXT:    extr x8, x24, x20, #28
+; CHECK-NEXT:    extr x8, x24, x21, #28
 ; CHECK-NEXT:    fcmp s8, s10
-; CHECK-NEXT:    bfi x25, x28, #36, #28
-; CHECK-NEXT:    lsr x11, x21, #28
+; CHECK-NEXT:    bfi x25, x27, #36, #28
+; CHECK-NEXT:    lsr x11, x20, #28
 ; CHECK-NEXT:    stur x9, [x19, #75]
-; CHECK-NEXT:    extr x9, x21, x28, #28
+; CHECK-NEXT:    extr x9, x20, x27, #28
 ; CHECK-NEXT:    stur x8, [x19, #41]
-; CHECK-NEXT:    csel x8, x22, x1, lt
+; CHECK-NEXT:    csel x8, x23, x1, lt
 ; CHECK-NEXT:    str x9, [x19, #16]
 ; CHECK-NEXT:    csel x9, xzr, x0, lt
 ; CHECK-NEXT:    fcmp s8, s9
@@ -4151,7 +4151,7 @@ define <8 x i100> @test_signed_v8f16_v8i100(<8 x half> %f) {
 ; CHECK-NEXT:    stur x10, [x19, #50]
 ; CHECK-NEXT:    lsr x10, x24, #28
 ; CHECK-NEXT:    csinv x9, x9, xzr, le
-; CHECK-NEXT:    csel x8, x23, x8, gt
+; CHECK-NEXT:    csel x8, x22, x8, gt
 ; CHECK-NEXT:    fcmp s8, s8
 ; CHECK-NEXT:    strb w10, [x19, #49]
 ; CHECK-NEXT:    ldp x14, x12, [sp, #8] // 16-byte Folded Reload
@@ -4159,9 +4159,9 @@ define <8 x i100> @test_signed_v8f16_v8i100(<8 x half> %f) {
 ; CHECK-NEXT:    csel x8, xzr, x8, vs
 ; CHECK-NEXT:    ldr x13, [sp, #24] // 8-byte Reload
 ; CHECK-NEXT:    csel x9, xzr, x9, vs
-; CHECK-NEXT:    bfi x8, x20, #36, #28
+; CHECK-NEXT:    bfi x8, x21, #36, #28
 ; CHECK-NEXT:    extr x10, x14, x12, #28
-; CHECK-NEXT:    bfi x27, x12, #36, #28
+; CHECK-NEXT:    bfi x28, x12, #36, #28
 ; CHECK-NEXT:    ldr x12, [sp, #72] // 8-byte Reload
 ; CHECK-NEXT:    bfi x26, x13, #36, #28
 ; CHECK-NEXT:    stur x9, [x19, #25]
@@ -4170,7 +4170,7 @@ define <8 x i100> @test_signed_v8f16_v8i100(<8 x half> %f) {
 ; CHECK-NEXT:    stur x8, [x19, #33]
 ; CHECK-NEXT:    lsr x8, x12, #28
 ; CHECK-NEXT:    stur x10, [x19, #91]
-; CHECK-NEXT:    stur x27, [x19, #83]
+; CHECK-NEXT:    stur x28, [x19, #83]
 ; CHECK-NEXT:    stur x11, [x19, #66]
 ; CHECK-NEXT:    stur x26, [x19, #58]
 ; CHECK-NEXT:    strb w9, [x19, #99]
@@ -4416,57 +4416,57 @@ define <8 x i128> @test_signed_v8f16_v8i128(<8 x half> %f) {
 ; CHECK-GI-CVT-NEXT:    csel x16, x10, x16, lt
 ; CHECK-GI-CVT-NEXT:    fcmp s3, s2
 ; CHECK-GI-CVT-NEXT:    csinv x15, x15, xzr, le
-; CHECK-GI-CVT-NEXT:    csel x18, x9, x16, gt
+; CHECK-GI-CVT-NEXT:    csel x16, x9, x16, gt
 ; CHECK-GI-CVT-NEXT:    fcmp s3, s3
 ; CHECK-GI-CVT-NEXT:    fcvt s3, h5
 ; CHECK-GI-CVT-NEXT:    mov h5, v0.h[5]
-; CHECK-GI-CVT-NEXT:    csel x16, xzr, x15, vs
-; CHECK-GI-CVT-NEXT:    csel x15, xzr, x18, vs
+; CHECK-GI-CVT-NEXT:    csel x18, xzr, x15, vs
+; CHECK-GI-CVT-NEXT:    csel x15, xzr, x16, vs
 ; CHECK-GI-CVT-NEXT:    fcmp s4, s1
-; CHECK-GI-CVT-NEXT:    asr x18, x17, #63
+; CHECK-GI-CVT-NEXT:    asr x16, x17, #63
 ; CHECK-GI-CVT-NEXT:    fcvtzs x0, s3
 ; CHECK-GI-CVT-NEXT:    csel x17, xzr, x17, lt
-; CHECK-GI-CVT-NEXT:    csel x18, x10, x18, lt
+; CHECK-GI-CVT-NEXT:    csel x16, x10, x16, lt
 ; CHECK-GI-CVT-NEXT:    fcmp s4, s2
 ; CHECK-GI-CVT-NEXT:    csinv x17, x17, xzr, le
-; CHECK-GI-CVT-NEXT:    csel x1, x9, x18, gt
+; CHECK-GI-CVT-NEXT:    csel x16, x9, x16, gt
 ; CHECK-GI-CVT-NEXT:    fcmp s4, s4
+; CHECK-GI-CVT-NEXT:    asr x1, x0, #63
 ; CHECK-GI-CVT-NEXT:    fcvt s4, h5
 ; CHECK-GI-CVT-NEXT:    mov h5, v0.h[6]
 ; CHECK-GI-CVT-NEXT:    mov h0, v0.h[7]
-; CHECK-GI-CVT-NEXT:    csel x18, xzr, x17, vs
-; CHECK-GI-CVT-NEXT:    csel x17, xzr, x1, vs
+; CHECK-GI-CVT-NEXT:    csel x17, xzr, x17, vs
+; CHECK-GI-CVT-NEXT:    csel x16, xzr, x16, vs
 ; CHECK-GI-CVT-NEXT:    fcmp s3, s1
-; CHECK-GI-CVT-NEXT:    asr x1, x0, #63
 ; CHECK-GI-CVT-NEXT:    fcvtzs x2, s4
-; CHECK-GI-CVT-NEXT:    fcvt s0, h0
 ; CHECK-GI-CVT-NEXT:    csel x0, xzr, x0, lt
 ; CHECK-GI-CVT-NEXT:    csel x1, x10, x1, lt
 ; CHECK-GI-CVT-NEXT:    fcmp s3, s2
+; CHECK-GI-CVT-NEXT:    fcvt s0, h0
 ; CHECK-GI-CVT-NEXT:    csinv x0, x0, xzr, le
-; CHECK-GI-CVT-NEXT:    csel x3, x9, x1, gt
+; CHECK-GI-CVT-NEXT:    csel x1, x9, x1, gt
 ; CHECK-GI-CVT-NEXT:    fcmp s3, s3
+; CHECK-GI-CVT-NEXT:    asr x3, x2, #63
 ; CHECK-GI-CVT-NEXT:    fcvt s3, h5
 ; CHECK-GI-CVT-NEXT:    fcvtzs x6, s0
-; CHECK-GI-CVT-NEXT:    csel x1, xzr, x0, vs
-; CHECK-GI-CVT-NEXT:    csel x0, xzr, x3, vs
+; CHECK-GI-CVT-NEXT:    csel x0, xzr, x0, vs
+; CHECK-GI-CVT-NEXT:    csel x1, xzr, x1, vs
 ; CHECK-GI-CVT-NEXT:    fcmp s4, s1
-; CHECK-GI-CVT-NEXT:    asr x3, x2, #63
 ; CHECK-GI-CVT-NEXT:    fcvtzs x4, s3
-; CHECK-GI-CVT-NEXT:    asr x7, x6, #63
 ; CHECK-GI-CVT-NEXT:    csel x2, xzr, x2, lt
 ; CHECK-GI-CVT-NEXT:    csel x3, x10, x3, lt
 ; CHECK-GI-CVT-NEXT:    fcmp s4, s2
+; CHECK-GI-CVT-NEXT:    asr x7, x6, #63
 ; CHECK-GI-CVT-NEXT:    csinv x2, x2, xzr, le
 ; CHECK-GI-CVT-NEXT:    csel x3, x9, x3, gt
 ; CHECK-GI-CVT-NEXT:    fcmp s4, s4
 ; CHECK-GI-CVT-NEXT:    asr x5, x4, #63
-; CHECK-GI-CVT-NEXT:    mov v4.d[0], x18
+; CHECK-GI-CVT-NEXT:    mov v4.d[0], x17
 ; CHECK-GI-CVT-NEXT:    csel x2, xzr, x2, vs
 ; CHECK-GI-CVT-NEXT:    csel x3, xzr, x3, vs
 ; CHECK-GI-CVT-NEXT:    fcmp s3, s1
 ; CHECK-GI-CVT-NEXT:    mov v5.d[0], x2
-; CHECK-GI-CVT-NEXT:    mov v4.d[1], x17
+; CHECK-GI-CVT-NEXT:    mov v4.d[1], x16
 ; CHECK-GI-CVT-NEXT:    csel x4, xzr, x4, lt
 ; CHECK-GI-CVT-NEXT:    csel x5, x10, x5, lt
 ; CHECK-GI-CVT-NEXT:    fcmp s3, s2
@@ -4474,7 +4474,7 @@ define <8 x i128> @test_signed_v8f16_v8i128(<8 x half> %f) {
 ; CHECK-GI-CVT-NEXT:    csinv x4, x4, xzr, le
 ; CHECK-GI-CVT-NEXT:    csel x5, x9, x5, gt
 ; CHECK-GI-CVT-NEXT:    fcmp s3, s3
-; CHECK-GI-CVT-NEXT:    mov v3.d[0], x16
+; CHECK-GI-CVT-NEXT:    mov v3.d[0], x18
 ; CHECK-GI-CVT-NEXT:    csel x4, xzr, x4, vs
 ; CHECK-GI-CVT-NEXT:    csel x5, xzr, x5, vs
 ; CHECK-GI-CVT-NEXT:    fcmp s0, s1
@@ -4490,13 +4490,13 @@ define <8 x i128> @test_signed_v8f16_v8i128(<8 x half> %f) {
 ; CHECK-GI-CVT-NEXT:    csel x9, x9, x10, gt
 ; CHECK-GI-CVT-NEXT:    csinv x10, x12, xzr, le
 ; CHECK-GI-CVT-NEXT:    fcmp s0, s0
-; CHECK-GI-CVT-NEXT:    mov v0.d[0], x1
+; CHECK-GI-CVT-NEXT:    mov v0.d[0], x0
 ; CHECK-GI-CVT-NEXT:    stp q3, q4, [x8, #32]
 ; CHECK-GI-CVT-NEXT:    mov v2.d[1], x13
 ; CHECK-GI-CVT-NEXT:    csel x10, xzr, x10, vs
 ; CHECK-GI-CVT-NEXT:    csel x9, xzr, x9, vs
 ; CHECK-GI-CVT-NEXT:    mov v7.d[0], x10
-; CHECK-GI-CVT-NEXT:    mov v0.d[1], x0
+; CHECK-GI-CVT-NEXT:    mov v0.d[1], x1
 ; CHECK-GI-CVT-NEXT:    stp q1, q2, [x8]
 ; CHECK-GI-CVT-NEXT:    mov v7.d[1], x9
 ; CHECK-GI-CVT-NEXT:    stp q0, q5, [x8, #64]
@@ -4505,19 +4505,19 @@ define <8 x i128> @test_signed_v8f16_v8i128(<8 x half> %f) {
 ;
 ; CHECK-GI-FP16-LABEL: test_signed_v8f16_v8i128:
 ; CHECK-GI-FP16:       // %bb.0:
-; CHECK-GI-FP16-NEXT:    mvni v1.4h, #4, lsl #8
+; CHECK-GI-FP16-NEXT:    mvni v2.4h, #4, lsl #8
 ; CHECK-GI-FP16-NEXT:    fcvtzs x9, h0
 ; CHECK-GI-FP16-NEXT:    mov x10, #-9223372036854775808 // =0x8000000000000000
-; CHECK-GI-FP16-NEXT:    mvni v2.4h, #132, lsl #8
+; CHECK-GI-FP16-NEXT:    mvni v1.4h, #132, lsl #8
 ; CHECK-GI-FP16-NEXT:    mov h3, v0.h[1]
 ; CHECK-GI-FP16-NEXT:    mov h4, v0.h[2]
-; CHECK-GI-FP16-NEXT:    fcmp h0, h1
+; CHECK-GI-FP16-NEXT:    fcmp h0, h2
 ; CHECK-GI-FP16-NEXT:    asr x11, x9, #63
 ; CHECK-GI-FP16-NEXT:    fcvtzs x13, h3
 ; CHECK-GI-FP16-NEXT:    fcvtzs x15, h4
 ; CHECK-GI-FP16-NEXT:    csel x12, xzr, x9, lt
 ; CHECK-GI-FP16-NEXT:    csel x11, x10, x11, lt
-; CHECK-GI-FP16-NEXT:    fcmp h0, h2
+; CHECK-GI-FP16-NEXT:    fcmp h0, h1
 ; CHECK-GI-FP16-NEXT:    mov x9, #9223372036854775807 // =0x7fffffffffffffff
 ; CHECK-GI-FP16-NEXT:    csinv x12, x12, xzr, le
 ; CHECK-GI-FP16-NEXT:    csel x11, x9, x11, gt
@@ -4525,102 +4525,102 @@ define <8 x i128> @test_signed_v8f16_v8i128(<8 x half> %f) {
 ; CHECK-GI-FP16-NEXT:    asr x14, x13, #63
 ; CHECK-GI-FP16-NEXT:    csel x12, xzr, x12, vs
 ; CHECK-GI-FP16-NEXT:    csel x11, xzr, x11, vs
-; CHECK-GI-FP16-NEXT:    fcmp h3, h1
+; CHECK-GI-FP16-NEXT:    fcmp h3, h2
 ; CHECK-GI-FP16-NEXT:    csel x13, xzr, x13, lt
 ; CHECK-GI-FP16-NEXT:    csel x14, x10, x14, lt
-; CHECK-GI-FP16-NEXT:    fcmp h3, h2
+; CHECK-GI-FP16-NEXT:    fcmp h3, h1
 ; CHECK-GI-FP16-NEXT:    csinv x13, x13, xzr, le
 ; CHECK-GI-FP16-NEXT:    csel x16, x9, x14, gt
 ; CHECK-GI-FP16-NEXT:    fcmp h3, h3
 ; CHECK-GI-FP16-NEXT:    mov h3, v0.h[3]
 ; CHECK-GI-FP16-NEXT:    csel x14, xzr, x13, vs
 ; CHECK-GI-FP16-NEXT:    csel x13, xzr, x16, vs
-; CHECK-GI-FP16-NEXT:    fcmp h4, h1
+; CHECK-GI-FP16-NEXT:    fcmp h4, h2
 ; CHECK-GI-FP16-NEXT:    asr x16, x15, #63
 ; CHECK-GI-FP16-NEXT:    fcvtzs x17, h3
 ; CHECK-GI-FP16-NEXT:    csel x15, xzr, x15, lt
 ; CHECK-GI-FP16-NEXT:    csel x16, x10, x16, lt
-; CHECK-GI-FP16-NEXT:    fcmp h4, h2
+; CHECK-GI-FP16-NEXT:    fcmp h4, h1
 ; CHECK-GI-FP16-NEXT:    csinv x15, x15, xzr, le
-; CHECK-GI-FP16-NEXT:    csel x18, x9, x16, gt
+; CHECK-GI-FP16-NEXT:    csel x16, x9, x16, gt
 ; CHECK-GI-FP16-NEXT:    fcmp h4, h4
 ; CHECK-GI-FP16-NEXT:    mov h4, v0.h[4]
-; CHECK-GI-FP16-NEXT:    csel x16, xzr, x15, vs
-; CHECK-GI-FP16-NEXT:    csel x15, xzr, x18, vs
-; CHECK-GI-FP16-NEXT:    fcmp h3, h1
-; CHECK-GI-FP16-NEXT:    asr x18, x17, #63
+; CHECK-GI-FP16-NEXT:    csel x18, xzr, x15, vs
+; CHECK-GI-FP16-NEXT:    csel x15, xzr, x16, vs
+; CHECK-GI-FP16-NEXT:    fcmp h3, h2
+; CHECK-GI-FP16-NEXT:    asr x16, x17, #63
 ; CHECK-GI-FP16-NEXT:    fcvtzs x0, h4
 ; CHECK-GI-FP16-NEXT:    csel x17, xzr, x17, lt
-; CHECK-GI-FP16-NEXT:    csel x18, x10, x18, lt
-; CHECK-GI-FP16-NEXT:    fcmp h3, h2
+; CHECK-GI-FP16-NEXT:    csel x16, x10, x16, lt
+; CHECK-GI-FP16-NEXT:    fcmp h3, h1
 ; CHECK-GI-FP16-NEXT:    csinv x17, x17, xzr, le
-; CHECK-GI-FP16-NEXT:    csel x1, x9, x18, gt
+; CHECK-GI-FP16-NEXT:    csel x16, x9, x16, gt
 ; CHECK-GI-FP16-NEXT:    fcmp h3, h3
-; CHECK-GI-FP16-NEXT:    mov h3, v0.h[5]
-; CHECK-GI-FP16-NEXT:    csel x18, xzr, x17, vs
-; CHECK-GI-FP16-NEXT:    csel x17, xzr, x1, vs
-; CHECK-GI-FP16-NEXT:    fcmp h4, h1
 ; CHECK-GI-FP16-NEXT:    asr x1, x0, #63
+; CHECK-GI-FP16-NEXT:    mov h3, v0.h[5]
+; CHECK-GI-FP16-NEXT:    csel x17, xzr, x17, vs
+; CHECK-GI-FP16-NEXT:    csel x16, xzr, x16, vs
+; CHECK-GI-FP16-NEXT:    fcmp h4, h2
 ; CHECK-GI-FP16-NEXT:    fcvtzs x2, h3
 ; CHECK-GI-FP16-NEXT:    csel x0, xzr, x0, lt
 ; CHECK-GI-FP16-NEXT:    csel x1, x10, x1, lt
-; CHECK-GI-FP16-NEXT:    fcmp h4, h2
+; CHECK-GI-FP16-NEXT:    fcmp h4, h1
 ; CHECK-GI-FP16-NEXT:    csinv x0, x0, xzr, le
 ; CHECK-GI-FP16-NEXT:    csel x1, x9, x1, gt
 ; CHECK-GI-FP16-NEXT:    fcmp h4, h4
+; CHECK-GI-FP16-NEXT:    asr x3, x2, #63
 ; CHECK-GI-FP16-NEXT:    mov h4, v0.h[6]
 ; CHECK-GI-FP16-NEXT:    mov h0, v0.h[7]
-; CHECK-GI-FP16-NEXT:    csel x3, xzr, x0, vs
-; CHECK-GI-FP16-NEXT:    csel x0, xzr, x1, vs
-; CHECK-GI-FP16-NEXT:    fcmp h3, h1
-; CHECK-GI-FP16-NEXT:    asr x1, x2, #63
+; CHECK-GI-FP16-NEXT:    csel x0, xzr, x0, vs
+; CHECK-GI-FP16-NEXT:    csel x1, xzr, x1, vs
+; CHECK-GI-FP16-NEXT:    fcmp h3, h2
 ; CHECK-GI-FP16-NEXT:    fcvtzs x4, h4
 ; CHECK-GI-FP16-NEXT:    fcvtzs x6, h0
 ; CHECK-GI-FP16-NEXT:    csel x2, xzr, x2, lt
-; CHECK-GI-FP16-NEXT:    csel x1, x10, x1, lt
-; CHECK-GI-FP16-NEXT:    fcmp h3, h2
+; CHECK-GI-FP16-NEXT:    csel x3, x10, x3, lt
+; CHECK-GI-FP16-NEXT:    fcmp h3, h1
 ; CHECK-GI-FP16-NEXT:    csinv x2, x2, xzr, le
-; CHECK-GI-FP16-NEXT:    csel x1, x9, x1, gt
+; CHECK-GI-FP16-NEXT:    csel x3, x9, x3, gt
 ; CHECK-GI-FP16-NEXT:    fcmp h3, h3
 ; CHECK-GI-FP16-NEXT:    asr x5, x4, #63
 ; CHECK-GI-FP16-NEXT:    asr x7, x6, #63
-; CHECK-GI-FP16-NEXT:    mov v3.d[0], x16
+; CHECK-GI-FP16-NEXT:    mov v3.d[0], x18
 ; CHECK-GI-FP16-NEXT:    csel x2, xzr, x2, vs
-; CHECK-GI-FP16-NEXT:    csel x1, xzr, x1, vs
-; CHECK-GI-FP16-NEXT:    fcmp h4, h1
+; CHECK-GI-FP16-NEXT:    csel x3, xzr, x3, vs
+; CHECK-GI-FP16-NEXT:    fcmp h4, h2
 ; CHECK-GI-FP16-NEXT:    mov v5.d[0], x2
 ; CHECK-GI-FP16-NEXT:    mov v3.d[1], x15
 ; CHECK-GI-FP16-NEXT:    csel x4, xzr, x4, lt
 ; CHECK-GI-FP16-NEXT:    csel x5, x10, x5, lt
-; CHECK-GI-FP16-NEXT:    fcmp h4, h2
-; CHECK-GI-FP16-NEXT:    mov v5.d[1], x1
+; CHECK-GI-FP16-NEXT:    fcmp h4, h1
+; CHECK-GI-FP16-NEXT:    mov v5.d[1], x3
 ; CHECK-GI-FP16-NEXT:    csinv x4, x4, xzr, le
 ; CHECK-GI-FP16-NEXT:    csel x5, x9, x5, gt
 ; CHECK-GI-FP16-NEXT:    fcmp h4, h4
-; CHECK-GI-FP16-NEXT:    mov v4.d[0], x18
+; CHECK-GI-FP16-NEXT:    mov v4.d[0], x17
 ; CHECK-GI-FP16-NEXT:    csel x4, xzr, x4, vs
 ; CHECK-GI-FP16-NEXT:    csel x5, xzr, x5, vs
-; CHECK-GI-FP16-NEXT:    fcmp h0, h1
-; CHECK-GI-FP16-NEXT:    mov v1.d[0], x12
+; CHECK-GI-FP16-NEXT:    fcmp h0, h2
+; CHECK-GI-FP16-NEXT:    mov v2.d[0], x12
 ; CHECK-GI-FP16-NEXT:    mov v6.d[0], x4
-; CHECK-GI-FP16-NEXT:    mov v4.d[1], x17
+; CHECK-GI-FP16-NEXT:    mov v4.d[1], x16
 ; CHECK-GI-FP16-NEXT:    csel x10, x10, x7, lt
 ; CHECK-GI-FP16-NEXT:    csel x12, xzr, x6, lt
-; CHECK-GI-FP16-NEXT:    fcmp h0, h2
-; CHECK-GI-FP16-NEXT:    mov v2.d[0], x14
-; CHECK-GI-FP16-NEXT:    mov v1.d[1], x11
+; CHECK-GI-FP16-NEXT:    fcmp h0, h1
+; CHECK-GI-FP16-NEXT:    mov v1.d[0], x14
+; CHECK-GI-FP16-NEXT:    mov v2.d[1], x11
 ; CHECK-GI-FP16-NEXT:    mov v6.d[1], x5
 ; CHECK-GI-FP16-NEXT:    csel x9, x9, x10, gt
 ; CHECK-GI-FP16-NEXT:    csinv x10, x12, xzr, le
 ; CHECK-GI-FP16-NEXT:    fcmp h0, h0
-; CHECK-GI-FP16-NEXT:    mov v0.d[0], x3
+; CHECK-GI-FP16-NEXT:    mov v0.d[0], x0
 ; CHECK-GI-FP16-NEXT:    stp q3, q4, [x8, #32]
-; CHECK-GI-FP16-NEXT:    mov v2.d[1], x13
+; CHECK-GI-FP16-NEXT:    mov v1.d[1], x13
 ; CHECK-GI-FP16-NEXT:    csel x10, xzr, x10, vs
 ; CHECK-GI-FP16-NEXT:    csel x9, xzr, x9, vs
 ; CHECK-GI-FP16-NEXT:    mov v7.d[0], x10
-; CHECK-GI-FP16-NEXT:    mov v0.d[1], x0
-; CHECK-GI-FP16-NEXT:    stp q1, q2, [x8]
+; CHECK-GI-FP16-NEXT:    mov v0.d[1], x1
+; CHECK-GI-FP16-NEXT:    stp q2, q1, [x8]
 ; CHECK-GI-FP16-NEXT:    mov v7.d[1], x9
 ; CHECK-GI-FP16-NEXT:    stp q0, q5, [x8, #64]
 ; CHECK-GI-FP16-NEXT:    stp q6, q7, [x8, #96]
@@ -4873,56 +4873,56 @@ define <8 x i8> @test_signed_v8f64_v8i8(<8 x double> %f) {
 ; CHECK-SD-NEXT:    mov d4, v0.d[1]
 ; CHECK-SD-NEXT:    fcvtzs w10, d0
 ; CHECK-SD-NEXT:    mov w8, #127 // =0x7f
+; CHECK-SD-NEXT:    mov w11, #-128 // =0xffffff80
 ; CHECK-SD-NEXT:    fcvtzs w12, d1
 ; CHECK-SD-NEXT:    mov d1, v1.d[1]
 ; CHECK-SD-NEXT:    fcvtzs w9, d4
 ; CHECK-SD-NEXT:    cmp w9, #127
-; CHECK-SD-NEXT:    csel w11, w9, w8, lt
-; CHECK-SD-NEXT:    mov w9, #-128 // =0xffffff80
-; CHECK-SD-NEXT:    cmn w11, #128
-; CHECK-SD-NEXT:    csel w11, w11, w9, gt
+; CHECK-SD-NEXT:    csel w9, w9, w8, lt
+; CHECK-SD-NEXT:    cmn w9, #128
+; CHECK-SD-NEXT:    csel w9, w9, w11, gt
 ; CHECK-SD-NEXT:    cmp w10, #127
 ; CHECK-SD-NEXT:    csel w10, w10, w8, lt
 ; CHECK-SD-NEXT:    cmn w10, #128
-; CHECK-SD-NEXT:    csel w10, w10, w9, gt
+; CHECK-SD-NEXT:    csel w10, w10, w11, gt
 ; CHECK-SD-NEXT:    cmp w12, #127
 ; CHECK-SD-NEXT:    fmov s0, w10
-; CHECK-SD-NEXT:    fcvtzs w10, d1
+; CHECK-SD-NEXT:    csel w10, w12, w8, lt
+; CHECK-SD-NEXT:    cmn w10, #128
+; CHECK-SD-NEXT:    csel w10, w10, w11, gt
+; CHECK-SD-NEXT:    mov v0.b[1], w9
+; CHECK-SD-NEXT:    fcvtzs w9, d1
 ; CHECK-SD-NEXT:    mov d1, v2.d[1]
-; CHECK-SD-NEXT:    mov v0.b[1], w11
-; CHECK-SD-NEXT:    csel w11, w12, w8, lt
-; CHECK-SD-NEXT:    cmn w11, #128
-; CHECK-SD-NEXT:    csel w11, w11, w9, gt
+; CHECK-SD-NEXT:    mov v0.b[2], w10
+; CHECK-SD-NEXT:    fcvtzs w10, d2
+; CHECK-SD-NEXT:    cmp w9, #127
+; CHECK-SD-NEXT:    csel w9, w9, w8, lt
+; CHECK-SD-NEXT:    cmn w9, #128
+; CHECK-SD-NEXT:    csel w9, w9, w11, gt
 ; CHECK-SD-NEXT:    cmp w10, #127
+; CHECK-SD-NEXT:    mov v0.b[3], w9
+; CHECK-SD-NEXT:    fcvtzs w9, d1
 ; CHECK-SD-NEXT:    csel w10, w10, w8, lt
-; CHECK-SD-NEXT:    mov v0.b[2], w11
-; CHECK-SD-NEXT:    fcvtzs w11, d2
-; CHECK-SD-NEXT:    cmn w10, #128
-; CHECK-SD-NEXT:    csel w10, w10, w9, gt
-; CHECK-SD-NEXT:    cmp w11, #127
-; CHECK-SD-NEXT:    mov v0.b[3], w10
-; CHECK-SD-NEXT:    fcvtzs w10, d1
-; CHECK-SD-NEXT:    csel w11, w11, w8, lt
 ; CHECK-SD-NEXT:    mov d1, v3.d[1]
-; CHECK-SD-NEXT:    cmn w11, #128
-; CHECK-SD-NEXT:    csel w11, w11, w9, gt
-; CHECK-SD-NEXT:    mov v0.b[4], w11
+; CHECK-SD-NEXT:    cmn w10, #128
+; CHECK-SD-NEXT:    csel w10, w10, w11, gt
+; CHECK-SD-NEXT:    mov v0.b[4], w10
+; CHECK-SD-NEXT:    cmp w9, #127
+; CHECK-SD-NEXT:    fcvtzs w10, d3
+; CHECK-SD-NEXT:    csel w9, w9, w8, lt
+; CHECK-SD-NEXT:    cmn w9, #128
+; CHECK-SD-NEXT:    csel w9, w9, w11, gt
+; CHECK-SD-NEXT:    mov v0.b[5], w9
 ; CHECK-SD-NEXT:    cmp w10, #127
-; CHECK-SD-NEXT:    fcvtzs w11, d3
+; CHECK-SD-NEXT:    fcvtzs w9, d1
 ; CHECK-SD-NEXT:    csel w10, w10, w8, lt
 ; CHECK-SD-NEXT:    cmn w10, #128
-; CHECK-SD-NEXT:    csel w10, w10, w9, gt
-; CHECK-SD-NEXT:    mov v0.b[5], w10
-; CHECK-SD-NEXT:    cmp w11, #127
-; CHECK-SD-NEXT:    fcvtzs w10, d1
-; CHECK-SD-NEXT:    csel w11, w11, w8, lt
-; CHECK-SD-NEXT:    cmn w11, #128
-; CHECK-SD-NEXT:    csel w11, w11, w9, gt
-; CHECK-SD-NEXT:    mov v0.b[6], w11
-; CHECK-SD-NEXT:    cmp w10, #127
-; CHECK-SD-NEXT:    csel w8, w10, w8, lt
+; CHECK-SD-NEXT:    csel w10, w10, w11, gt
+; CHECK-SD-NEXT:    mov v0.b[6], w10
+; CHECK-SD-NEXT:    cmp w9, #127
+; CHECK-SD-NEXT:    csel w8, w9, w8, lt
 ; CHECK-SD-NEXT:    cmn w8, #128
-; CHECK-SD-NEXT:    csel w8, w8, w9, gt
+; CHECK-SD-NEXT:    csel w8, w8, w11, gt
 ; CHECK-SD-NEXT:    mov v0.b[7], w8
 ; CHECK-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
 ; CHECK-SD-NEXT:    ret
@@ -5137,56 +5137,56 @@ define <8 x i16> @test_signed_v8f64_v8i16(<8 x double> %f) {
 ; CHECK-SD-NEXT:    mov d4, v0.d[1]
 ; CHECK-SD-NEXT:    mov w8, #32767 // =0x7fff
 ; CHECK-SD-NEXT:    fcvtzs w10, d0
+; CHECK-SD-NEXT:    mov w11, #-32768 // =0xffff8000
 ; CHECK-SD-NEXT:    fcvtzs w12, d1
 ; CHECK-SD-NEXT:    mov d1, v1.d[1]
 ; CHECK-SD-NEXT:    fcvtzs w9, d4
 ; CHECK-SD-NEXT:    cmp w9, w8
-; CHECK-SD-NEXT:    csel w11, w9, w8, lt
-; CHECK-SD-NEXT:    mov w9, #-32768 // =0xffff8000
-; CHECK-SD-NEXT:    cmn w11, #8, lsl #12 // =32768
-; CHECK-SD-NEXT:    csel w11, w11, w9, gt
+; CHECK-SD-NEXT:    csel w9, w9, w8, lt
+; CHECK-SD-NEXT:    cmn w9, #8, lsl #12 // =32768
+; CHECK-SD-NEXT:    csel w9, w9, w11, gt
 ; CHECK-SD-NEXT:    cmp w10, w8
 ; CHECK-SD-NEXT:    csel w10, w10, w8, lt
 ; CHECK-SD-NEXT:    cmn w10, #8, lsl #12 // =32768
-; CHECK-SD-NEXT:    csel w10, w10, w9, gt
+; CHECK-SD-NEXT:    csel w10, w10, w11, gt
 ; CHECK-SD-NEXT:    cmp w12, w8
 ; CHECK-SD-NEXT:    fmov s0, w10
-; CHECK-SD-NEXT:    fcvtzs w10, d1
+; CHECK-SD-NEXT:    csel w10, w12, w8, lt
+; CHECK-SD-NEXT:    cmn w10, #8, lsl #12 // =32768
+; CHECK-SD-NEXT:    csel w10, w10, w11, gt
+; CHECK-SD-NEXT:    mov v0.h[1], w9
+; CHECK-SD-NEXT:    fcvtzs w9, d1
 ; CHECK-SD-NEXT:    mov d1, v2.d[1]
-; CHECK-SD-NEXT:    mov v0.h[1], w11
-; CHECK-SD-NEXT:    csel w11, w12, w8, lt
-; CHECK-SD-NEXT:    cmn w11, #8, lsl #12 // =32768
-; CHECK-SD-NEXT:    csel w11, w11, w9, gt
+; CHECK-SD-NEXT:    mov v0.h[2], w10
+; CHECK-SD-NEXT:    fcvtzs w10, d2
+; CHECK-SD-NEXT:    cmp w9, w8
+; CHECK-SD-NEXT:    csel w9, w9, w8, lt
+; CHECK-SD-NEXT:    cmn w9, #8, lsl #12 // =32768
+; CHECK-SD-NEXT:    csel w9, w9, w11, gt
 ; CHECK-SD-NEXT:    cmp w10, w8
+; CHECK-SD-NEXT:    mov v0.h[3], w9
+; CHECK-SD-NEXT:    fcvtzs w9, d1
 ; CHECK-SD-NEXT:    csel w10, w10, w8, lt
-; CHECK-SD-NEXT:    mov v0.h[2], w11
-; CHECK-SD-NEXT:    fcvtzs w11, d2
-; CHECK-SD-NEXT:    cmn w10, #8, lsl #12 // =32768
-; CHECK-SD-NEXT:    csel w10, w10, w9, gt
-; CHECK-SD-NEXT:    cmp w11, w8
-; CHECK-SD-NEXT:    mov v0.h[3], w10
-; CHECK-SD-NEXT:    fcvtzs w10, d1
-; CHECK-SD-NEXT:    csel w11, w11, w8, lt
 ; CHECK-SD-NEXT:    mov d1, v3.d[1]
-; CHECK-SD-NEXT:    cmn w11, #8, lsl #12 // =32768
-; CHECK-SD-NEXT:    csel w11, w11, w9, gt
-; CHECK-SD-NEXT:    mov v0.h[4], w11
+; CHECK-SD-NEXT:    cmn w10, #8, lsl #12 // =32768
+; CHECK-SD-NEXT:    csel w10, w10, w11, gt
+; CHECK-SD-NEXT:    mov v0.h[4], w10
+; CHECK-SD-NEXT:    cmp w9, w8
+; CHECK-SD-NEXT:    fcvtzs w10, d3
+; CHECK-SD-NEXT:    csel w9, w9, w8, lt
+; CHECK-SD-NEXT:    cmn w9, #8, lsl #12 // =32768
+; CHECK-SD-NEXT:    csel w9, w9, w11, gt
+; CHECK-SD-NEXT:    mov v0.h[5], w9
 ; CHECK-SD-NEXT:    cmp w10, w8
-; CHECK-SD-NEXT:    fcvtzs w11, d3
+; CHECK-SD-NEXT:    fcvtzs w9, d1
 ; CHECK-SD-NEXT:    csel w10, w10, w8, lt
 ; CHECK-SD-NEXT:    cmn w10, #8, lsl #12 // =32768
-; CHECK-SD-NEXT:    csel w10, w10, w9, gt
-; CHECK-SD-NEXT:    mov v0.h[5], w10
-; CHECK-SD-NEXT:    cmp w11, w8
-; CHECK-SD-NEXT:    fcvtzs w10, d1
-; CHECK-SD-NEXT:    csel w11, w11, w8, lt
-; CHECK-SD-NEXT:    cmn w11, #8, lsl #12 // =32768
-; CHECK-SD-NEXT:    csel w11, w11, w9, gt
-; CHECK-SD-NEXT:    mov v0.h[6], w11
-; CHECK-SD-NEXT:    cmp w10, w8
-; CHECK-SD-NEXT:    csel w8, w10, w8, lt
+; CHECK-SD-NEXT:    csel w10, w10, w11, gt
+; CHECK-SD-NEXT:    mov v0.h[6], w10
+; CHECK-SD-NEXT:    cmp w9, w8
+; CHECK-SD-NEXT:    csel w8, w9, w8, lt
 ; CHECK-SD-NEXT:    cmn w8, #8, lsl #12 // =32768
-; CHECK-SD-NEXT:    csel w8, w8, w9, gt
+; CHECK-SD-NEXT:    csel w8, w8, w11, gt
 ; CHECK-SD-NEXT:    mov v0.h[7], w8
 ; CHECK-SD-NEXT:    ret
 ;
@@ -5229,89 +5229,89 @@ define <16 x i16> @test_signed_v16f64_v16i16(<16 x double> %f) {
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    mov d16, v0.d[1]
 ; CHECK-SD-NEXT:    mov w8, #32767 // =0x7fff
-; CHECK-SD-NEXT:    fcvtzs w11, d0
+; CHECK-SD-NEXT:    fcvtzs w10, d0
 ; CHECK-SD-NEXT:    mov d0, v1.d[1]
 ; CHECK-SD-NEXT:    fcvtzs w12, d1
-; CHECK-SD-NEXT:    fcvtzs w15, d3
+; CHECK-SD-NEXT:    fcvtzs w14, d2
+; CHECK-SD-NEXT:    fcvtzs w16, d3
 ; CHECK-SD-NEXT:    mov d1, v4.d[1]
+; CHECK-SD-NEXT:    fcvtzs w0, d4
 ; CHECK-SD-NEXT:    fcvtzs w1, d5
 ; CHECK-SD-NEXT:    fcvtzs w9, d16
-; CHECK-SD-NEXT:    fcvtzs w14, d0
+; CHECK-SD-NEXT:    fcvtzs w13, d0
 ; CHECK-SD-NEXT:    mov d0, v2.d[1]
-; CHECK-SD-NEXT:    fcvtzs w0, d1
-; CHECK-SD-NEXT:    cmp w9, w8
-; CHECK-SD-NEXT:    csel w10, w9, w8, lt
-; CHECK-SD-NEXT:    mov w9, #-32768 // =0xffff8000
-; CHECK-SD-NEXT:    cmn w10, #8, lsl #12 // =32768
-; CHECK-SD-NEXT:    csel w10, w10, w9, gt
-; CHECK-SD-NEXT:    cmp w11, w8
-; CHECK-SD-NEXT:    csel w11, w11, w8, lt
-; CHECK-SD-NEXT:    cmn w11, #8, lsl #12 // =32768
-; CHECK-SD-NEXT:    csel w13, w11, w9, gt
-; CHECK-SD-NEXT:    cmp w12, w8
-; CHECK-SD-NEXT:    csel w11, w12, w8, lt
-; CHECK-SD-NEXT:    fcvtzs w12, d2
 ; CHECK-SD-NEXT:    mov d2, v5.d[1]
+; CHECK-SD-NEXT:    fcvtzs w18, d1
+; CHECK-SD-NEXT:    cmp w9, w8
+; CHECK-SD-NEXT:    csel w11, w9, w8, lt
+; CHECK-SD-NEXT:    mov w9, #-32768 // =0xffff8000
+; CHECK-SD-NEXT:    fcvtzs w15, d0
 ; CHECK-SD-NEXT:    cmn w11, #8, lsl #12 // =32768
-; CHECK-SD-NEXT:    csel w17, w11, w9, gt
-; CHECK-SD-NEXT:    cmp w14, w8
-; CHECK-SD-NEXT:    csel w11, w14, w8, lt
-; CHECK-SD-NEXT:    fcvtzs w14, d0
 ; CHECK-SD-NEXT:    mov d0, v3.d[1]
-; CHECK-SD-NEXT:    cmn w11, #8, lsl #12 // =32768
 ; CHECK-SD-NEXT:    csel w11, w11, w9, gt
-; CHECK-SD-NEXT:    cmp w12, w8
-; CHECK-SD-NEXT:    csel w12, w12, w8, lt
-; CHECK-SD-NEXT:    cmn w12, #8, lsl #12 // =32768
-; CHECK-SD-NEXT:    fcvtzs w18, d0
-; CHECK-SD-NEXT:    fmov s0, w13
-; CHECK-SD-NEXT:    csel w16, w12, w9, gt
-; CHECK-SD-NEXT:    cmp w14, w8
-; CHECK-SD-NEXT:    csel w12, w14, w8, lt
-; CHECK-SD-NEXT:    cmn w12, #8, lsl #12 // =32768
-; CHECK-SD-NEXT:    mov v0.h[1], w10
-; CHECK-SD-NEXT:    fcvtzs w10, d2
-; CHECK-SD-NEXT:    csel w14, w12, w9, gt
-; CHECK-SD-NEXT:    cmp w15, w8
-; CHECK-SD-NEXT:    mov d2, v6.d[1]
-; CHECK-SD-NEXT:    csel w12, w15, w8, lt
-; CHECK-SD-NEXT:    cmn w12, #8, lsl #12 // =32768
-; CHECK-SD-NEXT:    csel w12, w12, w9, gt
-; CHECK-SD-NEXT:    cmp w18, w8
-; CHECK-SD-NEXT:    mov v0.h[2], w17
-; CHECK-SD-NEXT:    csel w15, w18, w8, lt
-; CHECK-SD-NEXT:    fcvtzs w18, d4
-; CHECK-SD-NEXT:    cmn w15, #8, lsl #12 // =32768
-; CHECK-SD-NEXT:    csel w15, w15, w9, gt
-; CHECK-SD-NEXT:    cmp w0, w8
-; CHECK-SD-NEXT:    csel w0, w0, w8, lt
-; CHECK-SD-NEXT:    mov v0.h[3], w11
-; CHECK-SD-NEXT:    cmn w0, #8, lsl #12 // =32768
-; CHECK-SD-NEXT:    csel w0, w0, w9, gt
-; CHECK-SD-NEXT:    cmp w18, w8
-; CHECK-SD-NEXT:    csel w18, w18, w8, lt
-; CHECK-SD-NEXT:    cmn w18, #8, lsl #12 // =32768
-; CHECK-SD-NEXT:    mov v0.h[4], w16
-; CHECK-SD-NEXT:    csel w13, w18, w9, gt
-; CHECK-SD-NEXT:    cmp w1, w8
-; CHECK-SD-NEXT:    fmov s1, w13
-; CHECK-SD-NEXT:    csel w13, w1, w8, lt
-; CHECK-SD-NEXT:    cmn w13, #8, lsl #12 // =32768
-; CHECK-SD-NEXT:    csel w13, w13, w9, gt
 ; CHECK-SD-NEXT:    cmp w10, w8
-; CHECK-SD-NEXT:    mov v0.h[5], w14
-; CHECK-SD-NEXT:    mov v1.h[1], w0
 ; CHECK-SD-NEXT:    csel w10, w10, w8, lt
 ; CHECK-SD-NEXT:    cmn w10, #8, lsl #12 // =32768
 ; CHECK-SD-NEXT:    csel w10, w10, w9, gt
-; CHECK-SD-NEXT:    mov v0.h[6], w12
-; CHECK-SD-NEXT:    mov v1.h[2], w13
-; CHECK-SD-NEXT:    fcvtzs w13, d6
-; CHECK-SD-NEXT:    mov v0.h[7], w15
+; CHECK-SD-NEXT:    cmp w12, w8
+; CHECK-SD-NEXT:    fcvtzs w17, d0
+; CHECK-SD-NEXT:    csel w12, w12, w8, lt
+; CHECK-SD-NEXT:    fmov s0, w10
+; CHECK-SD-NEXT:    cmn w12, #8, lsl #12 // =32768
+; CHECK-SD-NEXT:    csel w12, w12, w9, gt
 ; CHECK-SD-NEXT:    cmp w13, w8
+; CHECK-SD-NEXT:    csel w13, w13, w8, lt
+; CHECK-SD-NEXT:    mov v0.h[1], w11
+; CHECK-SD-NEXT:    cmn w13, #8, lsl #12 // =32768
+; CHECK-SD-NEXT:    csel w13, w13, w9, gt
+; CHECK-SD-NEXT:    cmp w14, w8
+; CHECK-SD-NEXT:    csel w14, w14, w8, lt
+; CHECK-SD-NEXT:    cmn w14, #8, lsl #12 // =32768
+; CHECK-SD-NEXT:    mov v0.h[2], w12
+; CHECK-SD-NEXT:    csel w14, w14, w9, gt
+; CHECK-SD-NEXT:    cmp w15, w8
+; CHECK-SD-NEXT:    csel w15, w15, w8, lt
+; CHECK-SD-NEXT:    cmn w15, #8, lsl #12 // =32768
+; CHECK-SD-NEXT:    csel w15, w15, w9, gt
+; CHECK-SD-NEXT:    cmp w16, w8
+; CHECK-SD-NEXT:    mov v0.h[3], w13
+; CHECK-SD-NEXT:    csel w16, w16, w8, lt
+; CHECK-SD-NEXT:    cmn w16, #8, lsl #12 // =32768
+; CHECK-SD-NEXT:    csel w16, w16, w9, gt
+; CHECK-SD-NEXT:    cmp w17, w8
+; CHECK-SD-NEXT:    csel w17, w17, w8, lt
+; CHECK-SD-NEXT:    mov v0.h[4], w14
+; CHECK-SD-NEXT:    cmn w17, #8, lsl #12 // =32768
+; CHECK-SD-NEXT:    csel w17, w17, w9, gt
+; CHECK-SD-NEXT:    cmp w18, w8
+; CHECK-SD-NEXT:    csel w18, w18, w8, lt
+; CHECK-SD-NEXT:    cmn w18, #8, lsl #12 // =32768
+; CHECK-SD-NEXT:    mov v0.h[5], w15
+; CHECK-SD-NEXT:    csel w18, w18, w9, gt
+; CHECK-SD-NEXT:    cmp w0, w8
+; CHECK-SD-NEXT:    csel w0, w0, w8, lt
+; CHECK-SD-NEXT:    cmn w0, #8, lsl #12 // =32768
+; CHECK-SD-NEXT:    csel w10, w0, w9, gt
+; CHECK-SD-NEXT:    cmp w1, w8
+; CHECK-SD-NEXT:    mov v0.h[6], w16
+; CHECK-SD-NEXT:    fmov s1, w10
+; CHECK-SD-NEXT:    fcvtzs w10, d2
+; CHECK-SD-NEXT:    csel w11, w1, w8, lt
+; CHECK-SD-NEXT:    cmn w11, #8, lsl #12 // =32768
+; CHECK-SD-NEXT:    mov d2, v6.d[1]
+; CHECK-SD-NEXT:    csel w11, w11, w9, gt
+; CHECK-SD-NEXT:    mov v1.h[1], w18
+; CHECK-SD-NEXT:    mov v0.h[7], w17
+; CHECK-SD-NEXT:    cmp w10, w8
+; CHECK-SD-NEXT:    csel w10, w10, w8, lt
+; CHECK-SD-NEXT:    cmn w10, #8, lsl #12 // =32768
+; CHECK-SD-NEXT:    mov v1.h[2], w11
+; CHECK-SD-NEXT:    fcvtzs w11, d6
+; CHECK-SD-NEXT:    csel w10, w10, w9, gt
+; CHECK-SD-NEXT:    cmp w11, w8
 ; CHECK-SD-NEXT:    mov v1.h[3], w10
 ; CHECK-SD-NEXT:    fcvtzs w10, d2
-; CHECK-SD-NEXT:    csel w11, w13, w8, lt
+; CHECK-SD-NEXT:    csel w11, w11, w8, lt
 ; CHECK-SD-NEXT:    mov d2, v7.d[1]
 ; CHECK-SD-NEXT:    cmn w11, #8, lsl #12 // =32768
 ; CHECK-SD-NEXT:    csel w11, w11, w9, gt

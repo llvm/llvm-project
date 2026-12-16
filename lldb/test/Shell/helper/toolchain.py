@@ -148,6 +148,10 @@ def use_lldb_substitutions(config):
         )
     if config.cmake_sysroot:
         build_script_args.append("--sysroot={0}".format(config.cmake_sysroot))
+    if config.test_triple:
+        build_script_args.append(
+            '--test-target-triple="{0}"'.format(config.test_triple)
+        )
 
     _write_lldb_init_files(config)
     lldb_init = _get_lldb_init_path(config)

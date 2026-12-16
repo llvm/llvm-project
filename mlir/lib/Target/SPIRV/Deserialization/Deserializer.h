@@ -325,8 +325,6 @@ private:
 
   LogicalResult processCooperativeMatrixTypeKHR(ArrayRef<uint32_t> operands);
 
-  LogicalResult processCooperativeMatrixTypeNV(ArrayRef<uint32_t> operands);
-
   LogicalResult processFunctionType(ArrayRef<uint32_t> operands);
 
   LogicalResult processImageType(ArrayRef<uint32_t> operands);

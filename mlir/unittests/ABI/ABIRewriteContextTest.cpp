@@ -40,6 +40,56 @@ TEST(ABIRewriteContextTest, ArgClassificationDirect) {
   EXPECT_EQ(c.kind, ArgKind::Direct);
   EXPECT_EQ(c.coercedType, nullptr);
   EXPECT_TRUE(c.canFlatten);
+  EXPECT_FALSE(c.inReg);
+  EXPECT_FALSE(c.sretAfterThis);
+  EXPECT_TRUE(c.isPassThrough());
+}
+
+TEST(ABIRewriteContextTest, ArgClassificationInRegNotPassThroughAndEquality) {
+  auto plain = ArgClassification::getDirect();
+  auto inReg = ArgClassification::getDirect();
+  inReg.inReg = true;
+
+  EXPECT_TRUE(plain.isPassThrough());
+  EXPECT_FALSE(inReg.isPassThrough());
+  EXPECT_FALSE(plain == inReg);
+
+  auto inRegCopy = ArgClassification::getDirect();
+  inRegCopy.inReg = true;
+  EXPECT_TRUE(inReg == inRegCopy);
+
+  FunctionClassification fc;
+  fc.returnInfo = ArgClassification::getDirect();
+  fc.argInfos.push_back(inReg);
+  EXPECT_TRUE(fc.needsRewrite());
+
+  auto indirectPlain = ArgClassification::getIndirect(llvm::Align(8), false, 0);
+  auto indirectInReg = indirectPlain;
+  indirectInReg.inReg = true;
+  EXPECT_FALSE(indirectPlain == indirectInReg);
+  EXPECT_FALSE(indirectInReg.isPassThrough());
+}
+
+TEST(ABIRewriteContextTest,
+     ArgClassificationSretAfterThisNotPassThroughAndEquality) {
+  auto directSret = ArgClassification::getDirect();
+  directSret.sretAfterThis = true;
+  EXPECT_FALSE(directSret.isPassThrough());
+  EXPECT_FALSE(directSret == ArgClassification::getDirect());
+
+  auto indirectPlain = ArgClassification::getIndirect(llvm::Align(8), false, 0);
+  auto indirectSret = indirectPlain;
+  indirectSret.sretAfterThis = true;
+  EXPECT_FALSE(indirectSret.isPassThrough());
+  EXPECT_FALSE(indirectPlain == indirectSret);
+
+  auto indirectSretCopy = indirectPlain;
+  indirectSretCopy.sretAfterThis = true;
+  EXPECT_TRUE(indirectSret == indirectSretCopy);
+
+  auto indirectBoth = indirectSret;
+  indirectBoth.inReg = true;
+  EXPECT_FALSE(indirectBoth == indirectSret);
 }
 
 TEST(ABIRewriteContextTest, ArgClassificationDirectWithType) {
