@@ -1063,6 +1063,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Bug Fixes in This Version
 
+- Fixed a bug in `#pragma include_alias` where filenames containing escaped
+  newlines or trigraphs could be corrupted. (#GH196478)
 - Fixed a bug where `-E -dM` stopped dumping macro definitions early in
   `-traditional-cpp` and `assembler-with-cpp` modes. (#GH200085)
 - Fixed an assertion failure when a token followed an `#embed` parameter whose
