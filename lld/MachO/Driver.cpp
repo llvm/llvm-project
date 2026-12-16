@@ -266,13 +266,14 @@ struct ArchiveFileInfo {
 static DenseMap<StringRef, ArchiveFileInfo> loadedArchives;
 
 static void saveThinArchiveToRepro(ArchiveFile const *file) {
-  assert(tar && file->getArchive().isThin());
+  assert(macho::tar && file->getArchive().isThin());
 
   Error e = Error::success();
   for (const object::Archive::Child &c : file->getArchive().children(e)) {
     MemoryBufferRef mb = CHECK(c.getMemoryBufferRef(),
                                toString(file) + ": failed to get buffer");
-    tar->append(relativeToRoot(CHECK(c.getFullName(), file)), mb.getBuffer());
+    macho::tar->append(relativeToRoot(CHECK(c.getFullName(), file)),
+                       mb.getBuffer());
   }
   if (e)
     error(toString(file) +
@@ -436,7 +437,7 @@ static InputFile *processFile(std::optional<MemoryBufferRef> buffer,
 
       file = make<ArchiveFile>(std::move(archive), isForceHidden);
 
-      if (tar && file->getArchive().isThin())
+      if (macho::tar && file->getArchive().isThin())
         saveThinArchiveToRepro(file);
     } else {
       file = entry->second.file;
@@ -1855,7 +1856,7 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     ObjCSelRefsHelper::cleanup();
 
     firstTLVDataSection = nullptr;
-    tar = nullptr;
+    macho::tar = nullptr;
     in = InStruct();
 
     resetLoadedDylibs();
@@ -1971,9 +1972,9 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     Expected<std::unique_ptr<TarWriter>> errOrWriter =
         TarWriter::create(path, path::stem(path));
     if (errOrWriter) {
-      tar = std::move(*errOrWriter);
-      tar->append("response.txt", createResponseFile(args));
-      tar->append("version.txt", getLLDVersion() + "\n");
+      macho::tar = std::move(*errOrWriter);
+      macho::tar->append("response.txt", createResponseFile(args));
+      macho::tar->append("version.txt", getLLDVersion() + "\n");
     } else {
       error("--reproduce: " + toString(errOrWriter.takeError()));
     }
