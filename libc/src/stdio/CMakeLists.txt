@@ -18,6 +18,18 @@ function(add_stdio_entrypoint_object name)
   endif()
 endfunction()
 
+add_header_library(
+  perror_internal
+  HDRS
+    perror_internal.h
+  DEPENDS
+    libc.src.__support.CPP.string_view
+    libc.src.__support.File.file_io_result
+    libc.src.__support.StringUtil.error_to_string
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+)
+
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${LIBC_TARGET_OS})
   add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/${LIBC_TARGET_OS})
 endif()

@@ -467,6 +467,47 @@ add_libc_test(
 )
 
 add_libc_test(
+  perror_internal_test
+  SUITE
+    libc-stdio-tests
+  SRCS
+    perror_internal_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.algorithm
+    libc.src.__support.CPP.optional
+    libc.src.__support.CPP.string_view
+    libc.src.__support.CPP.stringstream
+    libc.src.__support.File.file_io_result
+    libc.src.stdio.perror_internal
+)
+
+set(perror_test_deps)
+set(perror_test_copts)
+if(LLVM_LIBC_FULL_BUILD AND
+   TARGET libc.src.stdio.generic.perror AND
+   TARGET libc.src.__support.File.platform_file_hdr)
+  list(APPEND perror_test_deps
+    libc.hdr.errno_macros
+    libc.hdr.stdio_macros
+    libc.hdr.types.FILE
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.algorithm
+    libc.src.__support.CPP.optional
+    libc.src.__support.CPP.string_view
+    libc.src.__support.CPP.stringstream
+    libc.src.__support.File.file
+    libc.src.__support.File.file_io_result
+    libc.src.__support.File.platform_file
+    libc.src.__support.File.platform_file_hdr
+    libc.src.stdio.stderr
+    libc.test.UnitTest.ErrnoCheckingTest
+  )
+  libc_add_definition(perror_test_copts "LIBC_COPT_STDIO_GENERIC_PERROR_TEST")
+endif()
+
+add_libc_test(
   perror_test
   SUITE
     libc-stdio-tests
@@ -474,6 +515,9 @@ add_libc_test(
     perror_test.cpp
   DEPENDS
     libc.src.stdio.perror
+    ${perror_test_deps}
+  COMPILE_OPTIONS
+    ${perror_test_copts}
 )
 
 add_libc_test(

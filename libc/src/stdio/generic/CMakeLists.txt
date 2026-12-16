@@ -297,11 +297,14 @@ add_generic_entrypoint_object(
   HDRS
     ../perror.h
   DEPENDS
-    libc.src.errno.errno
-    libc.src.__support.StringUtil.error_to_string
-    libc.src.__support.CPP.string_view
+    libc.hdr.types.size_t
     libc.src.__support.File.file
     libc.src.__support.File.platform_file
+    libc.src.__support.common
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
+    libc.src.errno.errno
+    libc.src.stdio.perror_internal
     libc.src.stdio.stderr
 )
 
