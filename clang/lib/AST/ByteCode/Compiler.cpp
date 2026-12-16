@@ -3914,9 +3914,9 @@ bool Compiler<Emitter>::VisitCXXConstructExpr(const CXXConstructExpr *E) {
   QualType T = E->getType();
   assert(!canClassify(T));
 
-  if (T->isRecordType()) {
-    const CXXConstructorDecl *Ctor = E->getConstructor();
+  const CXXConstructorDecl *Ctor = E->getConstructor();
 
+  if (T->isRecordType()) {
     // If we're discarding a construct expression, we still need
     // to allocate a variable and call the constructor and destructor.
     if (DiscardResult) {
@@ -4022,6 +4022,16 @@ bool Compiler<Emitter>::VisitCXXConstructExpr(const CXXConstructExpr *E) {
   }
 
   if (T->isArrayType()) {
+    bool ZeroInit = E->requiresZeroInitialization();
+    if (ZeroInit) {
+      if (!this->visitZeroArrayInitializer(T, E))
+        return false;
+
+      // If the constructor is trivial anyway, we're done.
+      if (Ctor->isTrivial())
+        return true;
+    }
+
     const Function *Func = getFunction(E->getConstructor());
     if (!Func)
       return false;
