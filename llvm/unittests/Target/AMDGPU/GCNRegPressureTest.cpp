@@ -27,6 +27,24 @@ public:
   void SetUp() override { setUpImpl("amdgpu9.08--", "", ""); }
 };
 
+TEST_F(GCNRegPressureTest, SGPRPressureTargetMatchesAllocationLimit) {
+  // A device function does not need the kernel's flat scratch initialization
+  // or its full set of preloaded SGPRs.
+  ASSERT_TRUE(parseMIR(R"(
+--- |
+  define void @waves() "amdgpu-waves-per-eu"="10" { ret void }
+  define void @limit() "amdgpu-num-sgpr"="16" { ret void }
+...
+)"));
+
+  for (StringRef Name : {"waves", "limit"}) {
+    MachineFunction &MF = getMF(Name);
+    const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
+    GCNRPTarget Target(MF, GCNRegPressure());
+    EXPECT_EQ(ST.getMaxNumSGPRs(MF), Target.getMaxSGPRs()) << Name;
+  }
+}
+
 TEST_F(GCNRegPressureTest, DownwardTrackerEndOnDbgVal) {
   StringRef MIR = R"(
 name:            DownwardTrackerEndOnDbgVal

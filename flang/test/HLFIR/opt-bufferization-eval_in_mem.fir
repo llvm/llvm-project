@@ -120,3 +120,166 @@ func.func private @_QFcapturedPg() -> !fir.array<3xi32> attributes {fir.host_sym
 // CHECK: %[[EXPR:[^ ]+]] = hlfir.as_expr %[[T]]#0
 // CHECK: hlfir.assign %[[EXPR]] to %[[A]]#0
 // CHECK: return
+
+// Derived type function results: the LHS can be used to evaluate the result
+// only if its assignment is a plain copy of the storage.
+fir.type_info @_QMmTplain nodestroy nofinal : !fir.type<_QMmTplain{v:i64}>
+fir.type_info @_QMmTfinal : !fir.type<_QMmTfinal{v:i64}>
+// _QMmTasg has a type-bound defined assignment, but no final procedure.
+fir.type_info @_QMmTasg nodestroy nofinal : !fir.type<_QMmTasg{v:i64}>
+fir.type_info @_QMmTholder nodestroy nofinal : !fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>
+func.func private @_QMmPmk_plain() -> !fir.array<2x!fir.type<_QMmTplain{v:i64}>>
+func.func private @_QMmPmk_final() -> !fir.array<2x!fir.type<_QMmTfinal{v:i64}>>
+func.func private @_QMmPmk_holder() -> !fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>
+
+func.func @_QPtest_record_plain(%arg0: !fir.ref<!fir.array<2x!fir.type<_QMmTplain{v:i64}>>>) {
+  %c2 = arith.constant 2 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.shape %c2 : (index) -> !fir.shape<1>
+  %2:2 = hlfir.declare %arg0(%1) dummy_scope %0 arg 1 uniq_name("_QFtest_record_plainEx") : (!fir.ref<!fir.array<2x!fir.type<_QMmTplain{v:i64}>>>, !fir.shape<1>, !fir.dscope) -> (!fir.ref<!fir.array<2x!fir.type<_QMmTplain{v:i64}>>>, !fir.ref<!fir.array<2x!fir.type<_QMmTplain{v:i64}>>>)
+  %3 = hlfir.eval_in_mem shape %1 : (!fir.shape<1>) -> !hlfir.expr<2x!fir.type<_QMmTplain{v:i64}>> {
+  ^bb0(%arg1: !fir.ref<!fir.array<2x!fir.type<_QMmTplain{v:i64}>>>):
+    %4 = fir.call @_QMmPmk_plain() : () -> !fir.array<2x!fir.type<_QMmTplain{v:i64}>>
+    fir.save_result %4 to %arg1(%1) : !fir.array<2x!fir.type<_QMmTplain{v:i64}>>, !fir.ref<!fir.array<2x!fir.type<_QMmTplain{v:i64}>>>, !fir.shape<1>
+  }
+  hlfir.assign %3 to %2#0 : !hlfir.expr<2x!fir.type<_QMmTplain{v:i64}>>, !fir.ref<!fir.array<2x!fir.type<_QMmTplain{v:i64}>>>
+  hlfir.destroy %3 : !hlfir.expr<2x!fir.type<_QMmTplain{v:i64}>>
+  return
+}
+// CHECK-LABEL: func.func @_QPtest_record_plain(
+// CHECK:         %[[X:.*]]:2 = hlfir.declare {{.*}}uniq_name("_QFtest_record_plainEx")
+// CHECK:         %[[RES:.*]] = fir.call @_QMmPmk_plain()
+// CHECK:         fir.save_result %[[RES]] to %[[X]]#0
+// CHECK-NOT:     hlfir.assign
+// CHECK:         return
+
+// The type of the LHS may need finalization.
+func.func @_QPtest_record_final(%arg0: !fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>) {
+  %c2 = arith.constant 2 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.shape %c2 : (index) -> !fir.shape<1>
+  %2:2 = hlfir.declare %arg0(%1) dummy_scope %0 arg 1 uniq_name("_QFtest_record_finalEx") : (!fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>, !fir.shape<1>, !fir.dscope) -> (!fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>, !fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>)
+  %3 = hlfir.eval_in_mem shape %1 : (!fir.shape<1>) -> !hlfir.expr<2x!fir.type<_QMmTfinal{v:i64}>> {
+  ^bb0(%arg1: !fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>):
+    %4 = fir.call @_QMmPmk_final() : () -> !fir.array<2x!fir.type<_QMmTfinal{v:i64}>>
+    fir.save_result %4 to %arg1(%1) : !fir.array<2x!fir.type<_QMmTfinal{v:i64}>>, !fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>, !fir.shape<1>
+  }
+  hlfir.assign %3 to %2#0 : !hlfir.expr<2x!fir.type<_QMmTfinal{v:i64}>>, !fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>
+  hlfir.destroy %3 : !hlfir.expr<2x!fir.type<_QMmTfinal{v:i64}>>
+  return
+}
+// CHECK-LABEL: func.func @_QPtest_record_final(
+// CHECK-DAG:     %[[TMP:.*]] = fir.alloca !fir.array<2x!fir.type<_QMmTfinal{v:i64}>>
+// CHECK-DAG:     %[[X:.*]]:2 = hlfir.declare {{.*}}uniq_name("_QFtest_record_finalEx")
+// CHECK:         %[[T:.*]]:2 = hlfir.declare %[[TMP]]
+// CHECK:         %[[RES:.*]] = fir.call @_QMmPmk_final()
+// CHECK:         fir.save_result %[[RES]] to %[[T]]#1
+// CHECK:         %[[EXPR:.*]] = hlfir.as_expr %[[T]]#0
+// CHECK:         hlfir.assign %[[EXPR]] to %[[X]]#0
+
+// The LHS of a temporary_lhs assignment is not finalized.
+func.func @_QPtest_record_final_temporary_lhs(%arg0: !fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>) {
+  %c2 = arith.constant 2 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.shape %c2 : (index) -> !fir.shape<1>
+  %2:2 = hlfir.declare %arg0(%1) dummy_scope %0 arg 1 uniq_name("_QFtest_record_final_temporary_lhsEx") : (!fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>, !fir.shape<1>, !fir.dscope) -> (!fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>, !fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>)
+  %3 = hlfir.eval_in_mem shape %1 : (!fir.shape<1>) -> !hlfir.expr<2x!fir.type<_QMmTfinal{v:i64}>> {
+  ^bb0(%arg1: !fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>):
+    %4 = fir.call @_QMmPmk_final() : () -> !fir.array<2x!fir.type<_QMmTfinal{v:i64}>>
+    fir.save_result %4 to %arg1(%1) : !fir.array<2x!fir.type<_QMmTfinal{v:i64}>>, !fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>, !fir.shape<1>
+  }
+  hlfir.assign %3 to %2#0 temporary_lhs : !hlfir.expr<2x!fir.type<_QMmTfinal{v:i64}>>, !fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>
+  hlfir.destroy %3 : !hlfir.expr<2x!fir.type<_QMmTfinal{v:i64}>>
+  return
+}
+// CHECK-LABEL: func.func @_QPtest_record_final_temporary_lhs(
+// CHECK:         %[[X:.*]]:2 = hlfir.declare {{.*}}uniq_name("_QFtest_record_final_temporary_lhsEx")
+// CHECK:         %[[RES:.*]] = fir.call @_QMmPmk_final()
+// CHECK:         fir.save_result %[[RES]] to %[[X]]#0
+// CHECK-NOT:     hlfir.assign
+// CHECK:         return
+
+// A derived type component may have a type-bound defined assignment.
+func.func @_QPtest_record_component(%arg0: !fir.ref<!fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>>) {
+  %c2 = arith.constant 2 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.shape %c2 : (index) -> !fir.shape<1>
+  %2:2 = hlfir.declare %arg0(%1) dummy_scope %0 arg 1 uniq_name("_QFtest_record_componentEx") : (!fir.ref<!fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>>, !fir.shape<1>, !fir.dscope) -> (!fir.ref<!fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>>, !fir.ref<!fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>>)
+  %3 = hlfir.eval_in_mem shape %1 : (!fir.shape<1>) -> !hlfir.expr<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>> {
+  ^bb0(%arg1: !fir.ref<!fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>>):
+    %4 = fir.call @_QMmPmk_holder() : () -> !fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>
+    fir.save_result %4 to %arg1(%1) : !fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>, !fir.ref<!fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>>, !fir.shape<1>
+  }
+  hlfir.assign %3 to %2#0 : !hlfir.expr<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>, !fir.ref<!fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>>
+  hlfir.destroy %3 : !hlfir.expr<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>
+  return
+}
+// CHECK-LABEL: func.func @_QPtest_record_component(
+// CHECK-DAG:     %[[TMP:.*]] = fir.alloca !fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>
+// CHECK-DAG:     %[[X:.*]]:2 = hlfir.declare {{.*}}uniq_name("_QFtest_record_componentEx")
+// CHECK:         %[[T:.*]]:2 = hlfir.declare %[[TMP]]
+// CHECK:         %[[RES:.*]] = fir.call @_QMmPmk_holder()
+// CHECK:         fir.save_result %[[RES]] to %[[T]]#1
+// CHECK:         %[[EXPR:.*]] = hlfir.as_expr %[[T]]#0
+// CHECK:         hlfir.assign %[[EXPR]] to %[[X]]#0
+
+// x = foo() with volatile x: evaluating foo() into x would store the result
+// with non-volatile accesses (the conversion of x to the type of the region
+// argument drops volatile), so the temporary is kept.
+func.func @_QPnegative_test_volatile(%arg0: !fir.ref<!fir.array<10xf32>> {fir.bindc_name = "x"}) {
+  %c10 = arith.constant 10 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.shape %c10 : (index) -> !fir.shape<1>
+  %2 = fir.volatile_cast %arg0 : (!fir.ref<!fir.array<10xf32>>) -> !fir.ref<!fir.array<10xf32>, volatile>
+  %3:2 = hlfir.declare %2(%1) dummy_scope %0 uniq_name("_QFnegative_test_volatileEx") fortran_attrs<volatile> : (!fir.ref<!fir.array<10xf32>, volatile>, !fir.shape<1>, !fir.dscope) -> (!fir.ref<!fir.array<10xf32>, volatile>, !fir.ref<!fir.array<10xf32>, volatile>)
+  %4 = hlfir.eval_in_mem shape %1 : (!fir.shape<1>) -> !hlfir.expr<10xf32> {
+  ^bb0(%arg1: !fir.ref<!fir.array<10xf32>>):
+    %5 = fir.call @_QPfoo() fastmath<contract> : () -> !fir.array<10xf32>
+    fir.save_result %5 to %arg1(%1) : !fir.array<10xf32>, !fir.ref<!fir.array<10xf32>>, !fir.shape<1>
+  }
+  hlfir.assign %4 to %3#0 : !hlfir.expr<10xf32>, !fir.ref<!fir.array<10xf32>, volatile>
+  hlfir.destroy %4 : !hlfir.expr<10xf32>
+  return
+}
+
+// CHECK-LABEL: func.func @_QPnegative_test_volatile(
+// CHECK:         %[[TMP:.*]] = fir.alloca !fir.array<10xf32> <{bindc_name = ".tmp.expr_result"}>
+// CHECK:         %[[X:.*]]:2 = hlfir.declare {{.*}}uniq_name("_QFnegative_test_volatileEx")
+// CHECK:         %[[T:.*]]:2 = hlfir.declare %[[TMP]]
+// CHECK:         fir.call @_QPfoo()
+// CHECK:         fir.save_result {{.*}} to %[[T]]#1
+// CHECK:         %[[EXPR:.*]] = hlfir.as_expr %[[T]]#0
+// CHECK:         hlfir.assign %[[EXPR]] to %[[X]]#0 : !hlfir.expr<10xf32>, !fir.ref<!fir.array<10xf32>, volatile>
+
+// Same as above, with a contiguous assumed-shape volatile x, so the LHS of
+// the assign is a !fir.box with volatile. Without volatile, the temporary would
+// be removed (the _QF uniq_name lets alias analysis prove _QPfoo cannot access x).
+func.func @_QPnegative_test_volatile_box(%arg0: !fir.box<!fir.array<?xf32>> {fir.bindc_name = "x", fir.contiguous}) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %c10 = arith.constant 10 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.box_addr %arg0 : (!fir.box<!fir.array<?xf32>>) -> !fir.ref<!fir.array<?xf32>>
+  %2:3 = fir.box_dims %arg0, %c0 : (!fir.box<!fir.array<?xf32>>, index) -> (index, index, index)
+  %3 = fir.shape_shift %c1, %2#1 : (index, index) -> !fir.shapeshift<1>
+  %4 = fir.volatile_cast %1 : (!fir.ref<!fir.array<?xf32>>) -> !fir.ref<!fir.array<?xf32>, volatile>
+  %5:2 = hlfir.declare %4(%3) dummy_scope %0 arg 1 uniq_name("_QFnegative_test_volatile_boxEx") fortran_attrs<contiguous, volatile> : (!fir.ref<!fir.array<?xf32>, volatile>, !fir.shapeshift<1>, !fir.dscope) -> (!fir.box<!fir.array<?xf32>, volatile>, !fir.ref<!fir.array<?xf32>, volatile>)
+  %6 = fir.shape %c10 : (index) -> !fir.shape<1>
+  %7 = hlfir.eval_in_mem shape %6 : (!fir.shape<1>) -> !hlfir.expr<10xf32> {
+  ^bb0(%arg1: !fir.ref<!fir.array<10xf32>>):
+    %8 = fir.call @_QPfoo() fastmath<contract> : () -> !fir.array<10xf32>
+    fir.save_result %8 to %arg1(%6) : !fir.array<10xf32>, !fir.ref<!fir.array<10xf32>>, !fir.shape<1>
+  }
+  hlfir.assign %7 to %5#0 : !hlfir.expr<10xf32>, !fir.box<!fir.array<?xf32>, volatile>
+  hlfir.destroy %7 : !hlfir.expr<10xf32>
+  return
+}
+
+// CHECK-LABEL: func.func @_QPnegative_test_volatile_box(
+// CHECK:         %[[TMP:.*]] = fir.alloca !fir.array<10xf32> <{bindc_name = ".tmp.expr_result"}>
+// CHECK:         %[[X:.*]]:2 = hlfir.declare {{.*}}uniq_name("_QFnegative_test_volatile_boxEx")
+// CHECK:         %[[T:.*]]:2 = hlfir.declare %[[TMP]]
+// CHECK:         fir.call @_QPfoo()
+// CHECK:         fir.save_result {{.*}} to %[[T]]#1
+// CHECK:         %[[EXPR:.*]] = hlfir.as_expr %[[T]]#0
+// CHECK:         hlfir.assign %[[EXPR]] to %[[X]]#0 : !hlfir.expr<10xf32>, !fir.box<!fir.array<?xf32>, volatile>
