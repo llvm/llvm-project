@@ -1,0 +1,51 @@
+set(LLVM_LINK_COMPONENTS
+  FrontendOpenMP
+  Support
+  )
+
+if(CLANG_BUILT_STANDALONE)
+  # LLVMTestingSupport library is needed for clang-tidy tests.
+  if (EXISTS ${LLVM_MAIN_SRC_DIR}/lib/Testing/Support
+      AND NOT TARGET LLVMTestingSupport)
+    add_subdirectory(${LLVM_MAIN_SRC_DIR}/lib/Testing/Support
+      lib/Testing/Support)
+  endif()
+endif()
+
+get_filename_component(CLANG_LINT_SOURCE_DIR
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../clang-tidy/tool REALPATH)
+include_directories(${CLANG_LINT_SOURCE_DIR})
+include_directories(BEFORE "${CMAKE_CURRENT_SOURCE_DIR}/../../include-cleaner/include")
+
+add_extra_unittest(ClangTidyMainTests
+  ClangTidyMainTest.cpp
+  )
+
+clang_target_link_libraries(ClangTidyMainTests
+  PRIVATE
+  clangAST
+  clangASTMatchers
+  clangBasic
+  clangFrontend
+  clangLex
+  clangSerialization
+  clangTooling
+  clangToolingCore
+  clangTransformer
+  clangIncludeCleaner
+  )
+target_link_libraries(ClangTidyMainTests
+  PRIVATE
+  clangTidy
+  clangTidyAndroidModule
+  clangTidyGoogleModule
+  clangTidyMiscModule
+  clangTidyLLVMModule
+  clangTidyMain
+  clangTidyModernizeModule
+  clangTidyObjCModule
+  clangTidyReadabilityModule
+  clangTidyUtils
+  LLVMTestingAnnotations
+  LLVMTestingSupport
+  )

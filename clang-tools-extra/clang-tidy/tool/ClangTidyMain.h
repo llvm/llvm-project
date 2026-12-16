@@ -19,7 +19,14 @@
 
 namespace clang::tidy {
 
+/// Entry point for the clang-tidy executable. Sets up llvm::InitLLVM.
 int clangTidyMain(int argc, const char **argv);
+
+/// Same as clangTidyMain, but assumes the caller has already constructed an
+/// llvm::InitLLVM that outlives this call. Use this to inject or rewrite
+/// arguments: on Windows, InitLLVM re-reads the process command line and
+/// would discard them.
+int clangTidyMainNoInit(int argc, const char **argv);
 
 } // namespace clang::tidy
 
