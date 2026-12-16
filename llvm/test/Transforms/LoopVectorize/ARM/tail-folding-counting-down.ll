@@ -384,32 +384,144 @@ while.end:
 }
 
 define void @sgt_step_not_constant(ptr noalias nocapture readonly %a, ptr noalias nocapture readonly %b, ptr noalias nocapture %c, i32 %N, i32 %S) #0 {
-; COMMON-LABEL: define void @sgt_step_not_constant(
-; COMMON-SAME: ptr noalias readonly captures(none) [[A:%.*]], ptr noalias readonly captures(none) [[B:%.*]], ptr noalias captures(none) [[C:%.*]], i32 [[N:%.*]], i32 [[S:%.*]]) #[[ATTR0]] {
-; COMMON-NEXT:  [[ENTRY:.*:]]
-; COMMON-NEXT:    [[CMP5:%.*]] = icmp sgt i32 [[N]], 0
-; COMMON-NEXT:    br i1 [[CMP5]], label %[[WHILE_BODY_PREHEADER:.*]], label %[[WHILE_END:.*]]
-; COMMON:       [[WHILE_BODY_PREHEADER]]:
-; COMMON-NEXT:    br label %[[WHILE_BODY:.*]]
-; COMMON:       [[WHILE_BODY]]:
-; COMMON-NEXT:    [[N_ADDR_09:%.*]] = phi i32 [ [[DEC:%.*]], %[[WHILE_BODY]] ], [ [[N]], %[[WHILE_BODY_PREHEADER]] ]
-; COMMON-NEXT:    [[C_ADDR_08:%.*]] = phi ptr [ [[INCDEC_PTR4:%.*]], %[[WHILE_BODY]] ], [ [[C]], %[[WHILE_BODY_PREHEADER]] ]
-; COMMON-NEXT:    [[B_ADDR_07:%.*]] = phi ptr [ [[INCDEC_PTR1:%.*]], %[[WHILE_BODY]] ], [ [[B]], %[[WHILE_BODY_PREHEADER]] ]
-; COMMON-NEXT:    [[A_ADDR_06:%.*]] = phi ptr [ [[INCDEC_PTR:%.*]], %[[WHILE_BODY]] ], [ [[A]], %[[WHILE_BODY_PREHEADER]] ]
-; COMMON-NEXT:    [[DEC]] = add nsw i32 [[N_ADDR_09]], [[S]]
-; COMMON-NEXT:    [[INCDEC_PTR]] = getelementptr inbounds i8, ptr [[A_ADDR_06]], i32 1
-; COMMON-NEXT:    [[TMP0:%.*]] = load i8, ptr [[A_ADDR_06]], align 1
-; COMMON-NEXT:    [[INCDEC_PTR1]] = getelementptr inbounds i8, ptr [[B_ADDR_07]], i32 1
-; COMMON-NEXT:    [[TMP1:%.*]] = load i8, ptr [[B_ADDR_07]], align 1
-; COMMON-NEXT:    [[ADD:%.*]] = add i8 [[TMP1]], [[TMP0]]
-; COMMON-NEXT:    [[INCDEC_PTR4]] = getelementptr inbounds i8, ptr [[C_ADDR_08]], i32 1
-; COMMON-NEXT:    store i8 [[ADD]], ptr [[C_ADDR_08]], align 1
-; COMMON-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[N_ADDR_09]], 1
-; COMMON-NEXT:    br i1 [[CMP]], label %[[WHILE_BODY]], label %[[WHILE_END_LOOPEXIT:.*]]
-; COMMON:       [[WHILE_END_LOOPEXIT]]:
-; COMMON-NEXT:    br label %[[WHILE_END]]
-; COMMON:       [[WHILE_END]]:
-; COMMON-NEXT:    ret void
+; DEFAULT-LABEL: define void @sgt_step_not_constant(
+; DEFAULT-SAME: ptr noalias readonly captures(none) [[A:%.*]], ptr noalias readonly captures(none) [[B:%.*]], ptr noalias captures(none) [[C:%.*]], i32 [[N:%.*]], i32 [[S:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:  [[ENTRY:.*:]]
+; DEFAULT-NEXT:    [[CMP5:%.*]] = icmp sgt i32 [[N]], 0
+; DEFAULT-NEXT:    br i1 [[CMP5]], label %[[WHILE_BODY_PREHEADER:.*]], [[WHILE_END:label %.*]]
+; DEFAULT:       [[WHILE_BODY_PREHEADER]]:
+; DEFAULT-NEXT:    [[TMP0:%.*]] = add i32 [[N]], -1
+; DEFAULT-NEXT:    [[TMP1:%.*]] = call i32 @llvm.umin.i32(i32 [[TMP0]], i32 1)
+; DEFAULT-NEXT:    [[TMP2:%.*]] = sub i32 [[TMP0]], [[TMP1]]
+; DEFAULT-NEXT:    [[TMP3:%.*]] = sub i32 0, [[S]]
+; DEFAULT-NEXT:    [[TMP4:%.*]] = call i32 @llvm.umax.i32(i32 [[TMP3]], i32 1)
+; DEFAULT-NEXT:    [[TMP5:%.*]] = freeze i32 [[TMP4]]
+; DEFAULT-NEXT:    [[TMP6:%.*]] = call i32 @llvm.umax.i32(i32 [[TMP5]], i32 1)
+; DEFAULT-NEXT:    [[TMP7:%.*]] = udiv i32 [[TMP2]], [[TMP6]]
+; DEFAULT-NEXT:    [[TMP8:%.*]] = add i32 [[TMP1]], [[TMP7]]
+; DEFAULT-NEXT:    [[TMP9:%.*]] = add i32 [[TMP8]], 1
+; DEFAULT-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i32 [[TMP9]], 16
+; DEFAULT-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_SCEVCHECK:.*]]
+; DEFAULT:       [[VECTOR_SCEVCHECK]]:
+; DEFAULT-NEXT:    [[TMP10:%.*]] = sub i32 0, [[S]]
+; DEFAULT-NEXT:    [[IDENT_CHECK:%.*]] = icmp sle i32 [[TMP10]], 0
+; DEFAULT-NEXT:    br i1 [[IDENT_CHECK]], label %[[SCALAR_PH]], label %[[VECTOR_PH:.*]]
+; DEFAULT:       [[VECTOR_PH]]:
+; DEFAULT-NEXT:    [[TMP11:%.*]] = and i32 [[TMP9]], 15
+; DEFAULT-NEXT:    [[N_VEC:%.*]] = sub i32 [[TMP9]], [[TMP11]]
+; DEFAULT-NEXT:    [[TMP12:%.*]] = mul i32 [[N_VEC]], [[S]]
+; DEFAULT-NEXT:    [[TMP13:%.*]] = add i32 [[N]], [[TMP12]]
+; DEFAULT-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[C]], i32 [[N_VEC]]
+; DEFAULT-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[B]], i32 [[N_VEC]]
+; DEFAULT-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[A]], i32 [[N_VEC]]
+; DEFAULT-NEXT:    br label %[[VECTOR_BODY:.*]]
+; DEFAULT:       [[VECTOR_BODY]]:
+; DEFAULT-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; DEFAULT-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[C]], i32 [[INDEX]]
+; DEFAULT-NEXT:    [[NEXT_GEP1:%.*]] = getelementptr i8, ptr [[B]], i32 [[INDEX]]
+; DEFAULT-NEXT:    [[NEXT_GEP2:%.*]] = getelementptr i8, ptr [[A]], i32 [[INDEX]]
+; DEFAULT-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i8>, ptr [[NEXT_GEP2]], align 1
+; DEFAULT-NEXT:    [[WIDE_LOAD3:%.*]] = load <16 x i8>, ptr [[NEXT_GEP1]], align 1
+; DEFAULT-NEXT:    [[TMP17:%.*]] = add <16 x i8> [[WIDE_LOAD3]], [[WIDE_LOAD]]
+; DEFAULT-NEXT:    store <16 x i8> [[TMP17]], ptr [[NEXT_GEP]], align 1
+; DEFAULT-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 16
+; DEFAULT-NEXT:    [[TMP18:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
+; DEFAULT-NEXT:    br i1 [[TMP18]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP7:![0-9]+]]
+; DEFAULT:       [[MIDDLE_BLOCK]]:
+; DEFAULT-NEXT:    [[CMP_N:%.*]] = icmp eq i32 [[TMP9]], [[N_VEC]]
+; DEFAULT-NEXT:    br i1 [[CMP_N]], [[WHILE_END_LOOPEXIT:label %.*]], label %[[SCALAR_PH]]
+; DEFAULT:       [[SCALAR_PH]]:
+;
+; CHECK-PREFER-LABEL: define void @sgt_step_not_constant(
+; CHECK-PREFER-SAME: ptr noalias readonly captures(none) [[A:%.*]], ptr noalias readonly captures(none) [[B:%.*]], ptr noalias captures(none) [[C:%.*]], i32 [[N:%.*]], i32 [[S:%.*]]) #[[ATTR0]] {
+; CHECK-PREFER-NEXT:  [[ENTRY:.*:]]
+; CHECK-PREFER-NEXT:    [[CMP5:%.*]] = icmp sgt i32 [[N]], 0
+; CHECK-PREFER-NEXT:    br i1 [[CMP5]], label %[[WHILE_BODY_PREHEADER:.*]], [[WHILE_END:label %.*]]
+; CHECK-PREFER:       [[WHILE_BODY_PREHEADER]]:
+; CHECK-PREFER-NEXT:    [[TMP0:%.*]] = add i32 [[N]], -1
+; CHECK-PREFER-NEXT:    [[TMP1:%.*]] = call i32 @llvm.umin.i32(i32 [[TMP0]], i32 1)
+; CHECK-PREFER-NEXT:    [[TMP2:%.*]] = sub i32 [[TMP0]], [[TMP1]]
+; CHECK-PREFER-NEXT:    [[TMP3:%.*]] = sub i32 0, [[S]]
+; CHECK-PREFER-NEXT:    [[TMP4:%.*]] = call i32 @llvm.umax.i32(i32 [[TMP3]], i32 1)
+; CHECK-PREFER-NEXT:    [[TMP5:%.*]] = freeze i32 [[TMP4]]
+; CHECK-PREFER-NEXT:    [[TMP6:%.*]] = call i32 @llvm.umax.i32(i32 [[TMP5]], i32 1)
+; CHECK-PREFER-NEXT:    [[TMP7:%.*]] = udiv i32 [[TMP2]], [[TMP6]]
+; CHECK-PREFER-NEXT:    [[TMP8:%.*]] = add i32 [[TMP1]], [[TMP7]]
+; CHECK-PREFER-NEXT:    [[TMP9:%.*]] = add i32 [[TMP8]], 1
+; CHECK-PREFER-NEXT:    br label %[[VECTOR_SCEVCHECK:.*]]
+; CHECK-PREFER:       [[VECTOR_SCEVCHECK]]:
+; CHECK-PREFER-NEXT:    [[TMP10:%.*]] = sub i32 0, [[S]]
+; CHECK-PREFER-NEXT:    [[IDENT_CHECK:%.*]] = icmp sle i32 [[TMP10]], 0
+; CHECK-PREFER-NEXT:    br i1 [[IDENT_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; CHECK-PREFER:       [[VECTOR_PH]]:
+; CHECK-PREFER-NEXT:    [[N_RND_UP:%.*]] = add i32 [[TMP9]], 15
+; CHECK-PREFER-NEXT:    [[TMP11:%.*]] = and i32 [[N_RND_UP]], 15
+; CHECK-PREFER-NEXT:    [[N_VEC:%.*]] = sub i32 [[N_RND_UP]], [[TMP11]]
+; CHECK-PREFER-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK-PREFER:       [[VECTOR_BODY]]:
+; CHECK-PREFER-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-PREFER-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = call <16 x i1> @llvm.get.active.lane.mask.v16i1.i32(i32 [[INDEX]], i32 [[TMP9]])
+; CHECK-PREFER-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[C]], i32 [[INDEX]]
+; CHECK-PREFER-NEXT:    [[NEXT_GEP1:%.*]] = getelementptr i8, ptr [[B]], i32 [[INDEX]]
+; CHECK-PREFER-NEXT:    [[NEXT_GEP2:%.*]] = getelementptr i8, ptr [[A]], i32 [[INDEX]]
+; CHECK-PREFER-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <16 x i8> @llvm.masked.load.v16i8.p0(ptr align 1 [[NEXT_GEP2]], <16 x i1> [[ACTIVE_LANE_MASK]], <16 x i8> poison)
+; CHECK-PREFER-NEXT:    [[WIDE_MASKED_LOAD3:%.*]] = call <16 x i8> @llvm.masked.load.v16i8.p0(ptr align 1 [[NEXT_GEP1]], <16 x i1> [[ACTIVE_LANE_MASK]], <16 x i8> poison)
+; CHECK-PREFER-NEXT:    [[TMP12:%.*]] = add <16 x i8> [[WIDE_MASKED_LOAD3]], [[WIDE_MASKED_LOAD]]
+; CHECK-PREFER-NEXT:    call void @llvm.masked.store.v16i8.p0(<16 x i8> [[TMP12]], ptr align 1 [[NEXT_GEP]], <16 x i1> [[ACTIVE_LANE_MASK]])
+; CHECK-PREFER-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 16
+; CHECK-PREFER-NEXT:    [[TMP13:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-PREFER-NEXT:    br i1 [[TMP13]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP7:![0-9]+]]
+; CHECK-PREFER:       [[MIDDLE_BLOCK]]:
+; CHECK-PREFER-NEXT:    br [[WHILE_END_LOOPEXIT:label %.*]]
+; CHECK-PREFER:       [[SCALAR_PH]]:
+;
+; CHECK-ENABLE-TP-LABEL: define void @sgt_step_not_constant(
+; CHECK-ENABLE-TP-SAME: ptr noalias readonly captures(none) [[A:%.*]], ptr noalias readonly captures(none) [[B:%.*]], ptr noalias captures(none) [[C:%.*]], i32 [[N:%.*]], i32 [[S:%.*]]) #[[ATTR0]] {
+; CHECK-ENABLE-TP-NEXT:  [[ENTRY:.*:]]
+; CHECK-ENABLE-TP-NEXT:    [[CMP5:%.*]] = icmp sgt i32 [[N]], 0
+; CHECK-ENABLE-TP-NEXT:    br i1 [[CMP5]], label %[[WHILE_BODY_PREHEADER:.*]], [[WHILE_END:label %.*]]
+; CHECK-ENABLE-TP:       [[WHILE_BODY_PREHEADER]]:
+; CHECK-ENABLE-TP-NEXT:    [[TMP0:%.*]] = add i32 [[N]], -1
+; CHECK-ENABLE-TP-NEXT:    [[TMP1:%.*]] = call i32 @llvm.umin.i32(i32 [[TMP0]], i32 1)
+; CHECK-ENABLE-TP-NEXT:    [[TMP2:%.*]] = sub i32 [[TMP0]], [[TMP1]]
+; CHECK-ENABLE-TP-NEXT:    [[TMP3:%.*]] = sub i32 0, [[S]]
+; CHECK-ENABLE-TP-NEXT:    [[TMP4:%.*]] = call i32 @llvm.umax.i32(i32 [[TMP3]], i32 1)
+; CHECK-ENABLE-TP-NEXT:    [[TMP5:%.*]] = freeze i32 [[TMP4]]
+; CHECK-ENABLE-TP-NEXT:    [[TMP6:%.*]] = call i32 @llvm.umax.i32(i32 [[TMP5]], i32 1)
+; CHECK-ENABLE-TP-NEXT:    [[TMP7:%.*]] = udiv i32 [[TMP2]], [[TMP6]]
+; CHECK-ENABLE-TP-NEXT:    [[TMP8:%.*]] = add i32 [[TMP1]], [[TMP7]]
+; CHECK-ENABLE-TP-NEXT:    [[TMP9:%.*]] = add i32 [[TMP8]], 1
+; CHECK-ENABLE-TP-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i32 [[TMP9]], 16
+; CHECK-ENABLE-TP-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_SCEVCHECK:.*]]
+; CHECK-ENABLE-TP:       [[VECTOR_SCEVCHECK]]:
+; CHECK-ENABLE-TP-NEXT:    [[TMP10:%.*]] = sub i32 0, [[S]]
+; CHECK-ENABLE-TP-NEXT:    [[IDENT_CHECK:%.*]] = icmp sle i32 [[TMP10]], 0
+; CHECK-ENABLE-TP-NEXT:    br i1 [[IDENT_CHECK]], label %[[SCALAR_PH]], label %[[VECTOR_PH:.*]]
+; CHECK-ENABLE-TP:       [[VECTOR_PH]]:
+; CHECK-ENABLE-TP-NEXT:    [[TMP11:%.*]] = and i32 [[TMP9]], 15
+; CHECK-ENABLE-TP-NEXT:    [[N_VEC:%.*]] = sub i32 [[TMP9]], [[TMP11]]
+; CHECK-ENABLE-TP-NEXT:    [[TMP12:%.*]] = mul i32 [[N_VEC]], [[S]]
+; CHECK-ENABLE-TP-NEXT:    [[TMP13:%.*]] = add i32 [[N]], [[TMP12]]
+; CHECK-ENABLE-TP-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[C]], i32 [[N_VEC]]
+; CHECK-ENABLE-TP-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[B]], i32 [[N_VEC]]
+; CHECK-ENABLE-TP-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[A]], i32 [[N_VEC]]
+; CHECK-ENABLE-TP-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK-ENABLE-TP:       [[VECTOR_BODY]]:
+; CHECK-ENABLE-TP-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-ENABLE-TP-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[C]], i32 [[INDEX]]
+; CHECK-ENABLE-TP-NEXT:    [[NEXT_GEP1:%.*]] = getelementptr i8, ptr [[B]], i32 [[INDEX]]
+; CHECK-ENABLE-TP-NEXT:    [[NEXT_GEP2:%.*]] = getelementptr i8, ptr [[A]], i32 [[INDEX]]
+; CHECK-ENABLE-TP-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i8>, ptr [[NEXT_GEP2]], align 1
+; CHECK-ENABLE-TP-NEXT:    [[WIDE_LOAD3:%.*]] = load <16 x i8>, ptr [[NEXT_GEP1]], align 1
+; CHECK-ENABLE-TP-NEXT:    [[TMP17:%.*]] = add <16 x i8> [[WIDE_LOAD3]], [[WIDE_LOAD]]
+; CHECK-ENABLE-TP-NEXT:    store <16 x i8> [[TMP17]], ptr [[NEXT_GEP]], align 1
+; CHECK-ENABLE-TP-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 16
+; CHECK-ENABLE-TP-NEXT:    [[TMP18:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-ENABLE-TP-NEXT:    br i1 [[TMP18]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP7:![0-9]+]]
+; CHECK-ENABLE-TP:       [[MIDDLE_BLOCK]]:
+; CHECK-ENABLE-TP-NEXT:    [[CMP_N:%.*]] = icmp eq i32 [[TMP9]], [[N_VEC]]
+; CHECK-ENABLE-TP-NEXT:    br i1 [[CMP_N]], [[WHILE_END_LOOPEXIT:label %.*]], label %[[SCALAR_PH]]
+; CHECK-ENABLE-TP:       [[SCALAR_PH]]:
 ;
 entry:
   %cmp5 = icmp sgt i32 %N, 0
@@ -466,7 +578,7 @@ define void @icmp_eq(ptr noalias nocapture readonly %A, ptr noalias nocapture re
 ; COMMON-NEXT:    call void @llvm.masked.store.v16i8.p0(<16 x i8> [[TMP0]], ptr align 1 [[NEXT_GEP]], <16 x i1> [[ACTIVE_LANE_MASK]])
 ; COMMON-NEXT:    [[INDEX_NEXT]] = add i32 [[INDEX]], 16
 ; COMMON-NEXT:    [[TMP1:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
-; COMMON-NEXT:    br i1 [[TMP1]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP7:![0-9]+]]
+; COMMON-NEXT:    br i1 [[TMP1]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP9:![0-9]+]]
 ; COMMON:       [[MIDDLE_BLOCK]]:
 ; COMMON-NEXT:    br label %[[WHILE_END_LOOPEXIT:.*]]
 ; COMMON:       [[WHILE_END_LOOPEXIT]]:
@@ -544,7 +656,7 @@ define void @sgt_for_loop(ptr noalias nocapture readonly %a, ptr noalias nocaptu
 ; DEFAULT-NEXT:    store <16 x i8> [[REVERSE3]], ptr [[TMP8]], align 1
 ; DEFAULT-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 16
 ; DEFAULT-NEXT:    [[TMP9:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
-; DEFAULT-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP8:![0-9]+]]
+; DEFAULT-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP10:![0-9]+]]
 ; DEFAULT:       [[MIDDLE_BLOCK]]:
 ; DEFAULT-NEXT:    [[CMP_N:%.*]] = icmp eq i32 [[N]], [[N_VEC]]
 ; DEFAULT-NEXT:    br i1 [[CMP_N]], [[FOR_END_LOOPEXIT:label %.*]], label %[[SCALAR_PH]]
@@ -579,7 +691,7 @@ define void @sgt_for_loop(ptr noalias nocapture readonly %a, ptr noalias nocaptu
 ; CHECK-PREFER-NEXT:    call void @llvm.masked.store.v16i8.p0(<16 x i8> [[REVERSE4]], ptr align 1 [[TMP7]], <16 x i1> [[REVERSE]])
 ; CHECK-PREFER-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 16
 ; CHECK-PREFER-NEXT:    [[TMP8:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-PREFER-NEXT:    br i1 [[TMP8]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP8:![0-9]+]]
+; CHECK-PREFER-NEXT:    br i1 [[TMP8]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP10:![0-9]+]]
 ; CHECK-PREFER:       [[MIDDLE_BLOCK]]:
 ; CHECK-PREFER-NEXT:    br label %[[FOR_END_LOOPEXIT:.*]]
 ; CHECK-PREFER:       [[FOR_END_LOOPEXIT]]:
@@ -615,7 +727,7 @@ define void @sgt_for_loop(ptr noalias nocapture readonly %a, ptr noalias nocaptu
 ; CHECK-ENABLE-TP-NEXT:    store <16 x i8> [[REVERSE3]], ptr [[TMP8]], align 1
 ; CHECK-ENABLE-TP-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 16
 ; CHECK-ENABLE-TP-NEXT:    [[TMP9:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-ENABLE-TP-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP8:![0-9]+]]
+; CHECK-ENABLE-TP-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP10:![0-9]+]]
 ; CHECK-ENABLE-TP:       [[MIDDLE_BLOCK]]:
 ; CHECK-ENABLE-TP-NEXT:    [[CMP_N:%.*]] = icmp eq i32 [[N]], [[N_VEC]]
 ; CHECK-ENABLE-TP-NEXT:    br i1 [[CMP_N]], [[FOR_END_LOOPEXIT:label %.*]], label %[[SCALAR_PH]]
@@ -676,7 +788,7 @@ define void @sgt_for_loop_i64(ptr noalias nocapture readonly %a, ptr noalias noc
 ; DEFAULT-NEXT:    store <16 x i8> [[REVERSE3]], ptr [[TMP9]], align 1
 ; DEFAULT-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 16
 ; DEFAULT-NEXT:    [[TMP10:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; DEFAULT-NEXT:    br i1 [[TMP10]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP10:![0-9]+]]
+; DEFAULT-NEXT:    br i1 [[TMP10]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP12:![0-9]+]]
 ; DEFAULT:       [[MIDDLE_BLOCK]]:
 ; DEFAULT-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[CONV16]], [[N_VEC]]
 ; DEFAULT-NEXT:    br i1 [[CMP_N]], [[FOR_COND_CLEANUP_LOOPEXIT:label %.*]], label %[[SCALAR_PH]]
@@ -713,7 +825,7 @@ define void @sgt_for_loop_i64(ptr noalias nocapture readonly %a, ptr noalias noc
 ; CHECK-PREFER-NEXT:    call void @llvm.masked.store.v16i8.p0(<16 x i8> [[REVERSE4]], ptr align 1 [[TMP8]], <16 x i1> [[REVERSE]])
 ; CHECK-PREFER-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 16
 ; CHECK-PREFER-NEXT:    [[TMP9:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-PREFER-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP9:![0-9]+]]
+; CHECK-PREFER-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP11:![0-9]+]]
 ; CHECK-PREFER:       [[MIDDLE_BLOCK]]:
 ; CHECK-PREFER-NEXT:    br label %[[FOR_COND_CLEANUP_LOOPEXIT:.*]]
 ; CHECK-PREFER:       [[FOR_COND_CLEANUP_LOOPEXIT]]:
@@ -751,7 +863,7 @@ define void @sgt_for_loop_i64(ptr noalias nocapture readonly %a, ptr noalias noc
 ; CHECK-ENABLE-TP-NEXT:    store <16 x i8> [[REVERSE3]], ptr [[TMP9]], align 1
 ; CHECK-ENABLE-TP-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 16
 ; CHECK-ENABLE-TP-NEXT:    [[TMP10:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-ENABLE-TP-NEXT:    br i1 [[TMP10]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP10:![0-9]+]]
+; CHECK-ENABLE-TP-NEXT:    br i1 [[TMP10]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP12:![0-9]+]]
 ; CHECK-ENABLE-TP:       [[MIDDLE_BLOCK]]:
 ; CHECK-ENABLE-TP-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[CONV16]], [[N_VEC]]
 ; CHECK-ENABLE-TP-NEXT:    br i1 [[CMP_N]], [[FOR_COND_CLEANUP_LOOPEXIT:label %.*]], label %[[SCALAR_PH]]
@@ -839,7 +951,7 @@ define void @sgt_nested_loop(ptr noalias nocapture readonly %a, ptr noalias noca
 ; DEFAULT-NEXT:    store <16 x i8> [[TMP6]], ptr [[TMP8]], align 1
 ; DEFAULT-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 16
 ; DEFAULT-NEXT:    [[TMP9:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
-; DEFAULT-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP12:![0-9]+]]
+; DEFAULT-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP14:![0-9]+]]
 ; DEFAULT:       [[MIDDLE_BLOCK]]:
 ; DEFAULT-NEXT:    [[CMP_N:%.*]] = icmp eq i32 [[ADD]], [[N_VEC]]
 ; DEFAULT-NEXT:    br i1 [[CMP_N]], label %[[FOR_COND_LOOPEXIT]], label %[[SCALAR_PH]]
@@ -885,7 +997,7 @@ define void @sgt_nested_loop(ptr noalias nocapture readonly %a, ptr noalias noca
 ; CHECK-PREFER-NEXT:    call void @llvm.masked.store.v16i8.p0(<16 x i8> [[TMP5]], ptr align 1 [[TMP7]], <16 x i1> [[REVERSE]])
 ; CHECK-PREFER-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 16
 ; CHECK-PREFER-NEXT:    [[TMP8:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-PREFER-NEXT:    br i1 [[TMP8]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP10:![0-9]+]]
+; CHECK-PREFER-NEXT:    br i1 [[TMP8]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP12:![0-9]+]]
 ; CHECK-PREFER:       [[MIDDLE_BLOCK]]:
 ; CHECK-PREFER-NEXT:    br label %[[FOR_COND_LOOPEXIT]]
 ;
@@ -928,7 +1040,7 @@ define void @sgt_nested_loop(ptr noalias nocapture readonly %a, ptr noalias noca
 ; CHECK-ENABLE-TP-NEXT:    store <16 x i8> [[TMP6]], ptr [[TMP8]], align 1
 ; CHECK-ENABLE-TP-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 16
 ; CHECK-ENABLE-TP-NEXT:    [[TMP9:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-ENABLE-TP-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP12:![0-9]+]]
+; CHECK-ENABLE-TP-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP14:![0-9]+]]
 ; CHECK-ENABLE-TP:       [[MIDDLE_BLOCK]]:
 ; CHECK-ENABLE-TP-NEXT:    [[CMP_N:%.*]] = icmp eq i32 [[ADD]], [[N_VEC]]
 ; CHECK-ENABLE-TP-NEXT:    br i1 [[CMP_N]], label %[[FOR_COND_LOOPEXIT]], label %[[SCALAR_PH]]
