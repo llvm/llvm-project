@@ -935,16 +935,23 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
     LLT EltTy = Query.Types[1];
     return VecTy.getElementType() == EltTy;
   };
-  // Integer elements that fit in a GPR are inserted with vmv.s.x and vslideup.
-  LegalityPredicate InsertIntVectorEltPred = [=](const LegalityQuery &Query) {
-    LLT EltTy = Query.Types[1];
-    return Query.Types[0].isScalableVector() && EltTy.isInteger() &&
-           EltTy.getSizeInBits() <= XLen;
-  };
+  // Elements that fit in a GPR or an FPR are inserted with vmv.s.x or vfmv.s.f
+  // and vslideup. A 64-bit FP element on RV32 is inserted from an FPR. 64-bit
+  // integer elements on RV32 are not handled yet.
+  LegalityPredicate InsertVectorEltScalarPred =
+      [=, &ST](const LegalityQuery &Query) {
+        LLT EltTy = Query.Types[1];
+        if (!Query.Types[0].isScalableVector() ||
+            !(EltTy.isInteger() || EltTy.isFloat()))
+          return false;
+        if (EltTy.getSizeInBits() <= XLen)
+          return true;
+        return EltTy.isFloat() && ST.hasStdExtD() && ST.hasVInstructionsF64();
+      };
 
   getActionDefinitionsBuilder(G_INSERT_VECTOR_ELT)
       .customIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
-                    InsertVectorEltPred, InsertIntVectorEltPred,
+                    InsertVectorEltPred, InsertVectorEltScalarPred,
                     typeIs(2, sXLen)))
       .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
                    InsertVectorEltPred, typeIs(2, sXLen)))
@@ -1754,9 +1761,9 @@ bool RISCVLegalizerInfo::legalizeInsertVectorElt(MachineInstr &MI,
   }
   Register Res = SmallerTy ? MRI.createGenericVirtualRegister(VecTy) : Dst;
 
-  // vmv.s.x writes element 0. It is only selected for types that fit in one
-  // vector register, so for a register group it is done on the low LMUL=1
-  // part. Narrow scalars are any extended to XLen in RegBankSelect.
+  // vmv.s.x and vfmv.s.f write element 0. They are only selected for types
+  // that fit in one vector register, so for a register group it is done on the
+  // low LMUL=1 part. RegBankSelect picks GPR or FPR for the scalar.
   Register Elt = IVE.getElementReg();
   LLT LMUL1Ty = getLMUL1Ty(VecTy);
   bool IsLMUL1 =

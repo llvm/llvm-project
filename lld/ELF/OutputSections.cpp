@@ -179,7 +179,7 @@ void OutputSection::commitSection(InputSection *isec) {
   if (nonAlloc)
     flags &= ~(uint64_t)SHF_ALLOC;
 
-  addralign = std::max(addralign, isec->addralign);
+  addralign = std::max(addralign, isec->addralign());
 
   // If this section contains a table of fixed-size entries, sh_entsize
   // holds the element size. If it contains elements of different size we
@@ -236,11 +236,11 @@ void OutputSection::finalizeInputSections() {
         //
         // SHF_STRINGS section with different alignments should not be merged.
         return sec->flags == ms->flags && sec->entsize == ms->entsize &&
-               (sec->addralign == ms->addralign || !(sec->flags & SHF_STRINGS));
+               (sec->p2align == ms->p2align || !(sec->flags & SHF_STRINGS));
       });
       if (i == mergeSections.end()) {
         MergeSyntheticSection *syn = createMergeSynthetic(
-            ctx, s->name, ms->type, ms->flags, ms->addralign);
+            ctx, s->name, ms->type, ms->flags, ms->addralign());
         mergeSections.push_back(syn);
         i = std::prev(mergeSections.end());
         syn->entsize = ms->entsize;
@@ -269,8 +269,8 @@ void OutputSection::finalizeInputSections() {
     if (auto it = script->potentialSpillLists.find(ms);
         it != script->potentialSpillLists.end()) {
       for (PotentialSpillSection *s = it->second.head; s; s = s->next) {
-        s->addralign = std::max(s->addralign, ms->addralign);
-        s->parent->addralign = std::max(s->parent->addralign, s->addralign);
+        s->p2align = std::max(s->p2align, ms->p2align);
+        s->parent->addralign = std::max(s->parent->addralign, s->addralign());
       }
     }
   }
