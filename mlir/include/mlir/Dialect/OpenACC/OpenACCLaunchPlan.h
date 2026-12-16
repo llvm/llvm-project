@@ -54,6 +54,11 @@ struct LaunchTargetLimits {
       {std::numeric_limits<int32_t>::max(), 65535, 65535}};
   /// Cap on each thread width (blockDim).
   GPUDimWidths maxThreadWidths = {{1024, 1024, 64}};
+  /// Shared memory budget per thread block in bytes.
+  int64_t maxSharedMemoryBytes = 48 * 1024;
+  /// Maximum per-thread local/stack allocation size in bytes before static
+  /// private allocations fall back to global memory.
+  int64_t maxPrivateLocalBytes = 16 * 1024;
 };
 
 /// Options for the default launch planner.
@@ -91,11 +96,18 @@ struct LaunchPlanOptions {
   /// does not apply, and for a gang routine call.
   int64_t defaultBlockWidth = 1000;
 
-  /// Largest gridDim.x the planner sizes from a trip count. The hardware
-  /// allows far more, but blocks past this number are only queued and each
-  /// pays block scheduling, so the grid-stride loop covers the rest instead.
-  /// Zero or less leaves the hardware limit.
+  /// Largest gridDim.x the planner sizes from a trip count for lightweight
+  /// loops, block reductions, and regions with potentially grid-scaled private
+  /// allocations. The hardware allows far more, but blocks past this number
+  /// are only queued and each pays block scheduling, so the grid-stride loop
+  /// covers the rest instead. Heavy non-reduction loops without potentially
+  /// grid-scaled private allocations bypass this cap and use the hardware
+  /// gridDim.x limit. Zero or less leaves the hardware limit for all loops.
   int64_t preferredMaxBlocksX = 65535;
+
+  /// Minimum unique-array streaming bytes per block in one pass for a flat
+  /// loop without inner sequential loops or calls to be classified as heavy.
+  static constexpr uint64_t heavyLoopMinBytesPerBlock = 8192;
 
   /// Properties of the target the launch runs on.
   LaunchTargetLimits targetLimits;
