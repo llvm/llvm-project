@@ -9588,6 +9588,50 @@ void llvm::findValuesAffectedByCondition(
   }
 }
 
+void llvm::findValuesAffectedByOperandBundle(
+    OperandBundleUse OBU, function_ref<void(Value *)> InsertAffected) {
+  auto AddAffectedVal = [&](Value *V) {
+    if (isa<Argument, GlobalValue, Instruction>(V))
+      InsertAffected(V);
+  };
+
+  switch (auto BA = getBundleAttrFromOBU(OBU); BA) {
+  case BundleAttr::None:
+    llvm_unreachable("Unexpected Attribute");
+
+  // These assumes don't have any affected values
+  case BundleAttr::Ignore:
+  case BundleAttr::Cold:
+    break;
+
+  case BundleAttr::SeparateStorage: {
+    auto [A, B] = getAssumeSeparateStorageInfo(OBU);
+    AddAffectedVal(getUnderlyingObject(A));
+    AddAffectedVal(getUnderlyingObject(B));
+  } break;
+
+  case BundleAttr::Range: {
+    auto [Val, Range] = getAssumeRangeInfo(OBU);
+    auto *SE = Range.getSingleElement();
+    Value *LHS, *RHS;
+    if (SE && SE->isZero() &&
+        match(Val.get(), m_IRem(m_Value(LHS), m_Value(RHS)))) {
+      AddAffectedVal(LHS);
+      AddAffectedVal(RHS);
+    } else {
+      AddAffectedVal(Val);
+    }
+  } break;
+
+  default:
+    assert(isSingleValueBundleAttr(BA) &&
+           "Affected values are only handled for SingleValue attributes by "
+           "default");
+    AddAffectedVal(OBU.Inputs[0]);
+    break;
+  }
+}
+
 const Value *llvm::stripNullTest(const Value *V) {
   // (X >> C) or/add (X & mask(C) != 0)
   if (const auto *BO = dyn_cast<BinaryOperator>(V)) {

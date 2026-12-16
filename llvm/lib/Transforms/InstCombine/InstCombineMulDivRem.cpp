@@ -1379,8 +1379,24 @@ static bool isKnownExactFromRem(const BinaryOperator &Div,
       if (!AssumeValueHandle)
         continue;
       auto *Assume = cast<AssumeInst>(AssumeValueHandle);
-      if (IsKnownZeroRemainder(Assume->getArgOperand(0)))
+
+      if (AssumeValueHandle.Index == AssumptionCache::ExprResultIdx) {
+        if (IsKnownZeroRemainder(Assume->getArgOperand(0)))
+          return true;
+      } else {
+        auto OBU = Assume->getOperandBundleAt(AssumeValueHandle.Index);
+        if (getBundleAttrFromOBU(OBU) != BundleAttr::Range)
+          continue;
+        auto [Val, Range] = getAssumeRangeInfo(OBU);
+        if (!match(Val.get(),
+                   m_BinOp(RemOpcode, m_Specific(Op0), m_Specific(Op1))))
+          continue;
+        if (auto *SE = Range.getSingleElement(); !SE || !SE->isZero())
+          continue;
+        if (!isValidAssumeForContext(Assume, Q.getWithInstruction(&Div)))
+          continue;
         return true;
+      }
     }
   }
 
