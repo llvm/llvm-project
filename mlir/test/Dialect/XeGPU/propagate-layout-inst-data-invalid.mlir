@@ -57,3 +57,16 @@ gpu.module @test {
     return
   }
 }
+
+// -----
+
+gpu.module @test {
+  gpu.func @dpas_cd_inst_data_unsupported_n() kernel {
+    %a = arith.constant dense<1.0> : vector<16x32xf16>
+    %b = arith.constant dense<2.0> : vector<32x32xf16>
+    // expected-error@+1 {{Failed to derive DPAS A and B layouts from the specified C/D layout.}}
+    %d = xegpu.dpas %a, %b <{layout_cd = #xegpu.layout<inst_data = [4, 32]>}>
+      : vector<16x32xf16>, vector<32x32xf16> -> vector<16x32xf32>
+    gpu.return
+  }
+}

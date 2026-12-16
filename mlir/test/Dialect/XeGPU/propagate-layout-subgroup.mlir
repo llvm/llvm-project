@@ -898,3 +898,61 @@ gpu.module @test {
     gpu.return
   }
 }
+
+// -----
+
+// A dpas that specifies only layout_cd gets A / B layouts sharing its sg_layout
+// and M / N sg_data, with K broadcast.
+gpu.module @test {
+  // CHECK-LABEL: gpu.func @dpas_ab_from_cd
+  // CHECK: xegpu.dpas
+  // CHECK-SAME: layout_a = #xegpu.layout<sg_layout = [4, 4], sg_data = [32, 32], order = [0, 1]>
+  // CHECK-SAME: layout_b = #xegpu.layout<sg_layout = [4, 4], sg_data = [32, 32], order = [0, 1]>
+  // CHECK-SAME: layout_cd = #xegpu.layout<sg_layout = [4, 4], sg_data = [32, 32], order = [0, 1]>
+  gpu.func @dpas_ab_from_cd() kernel {
+    %a = arith.constant dense<1.0> : vector<128x32xf16>
+    %b = arith.constant dense<2.0> : vector<32x128xf16>
+    %d = xegpu.dpas %a, %b <{layout_cd = #xegpu.layout<sg_layout = [4, 4], sg_data = [32, 32], order = [0, 1]>}>
+      : vector<128x32xf16>, vector<32x128xf16> -> vector<128x128xf32>
+    gpu.return
+  }
+
+  // CHECK-LABEL: gpu.func @dpas_ab_from_cd_batch
+  // CHECK: xegpu.dpas
+  // CHECK-SAME: layout_a = #xegpu.layout<sg_layout = [2, 2, 2], sg_data = [1, 32, 32]>
+  // CHECK-SAME: layout_b = #xegpu.layout<sg_layout = [2, 2, 2], sg_data = [1, 32, 32]>
+  gpu.func @dpas_ab_from_cd_batch() kernel {
+    %a = arith.constant dense<1.0> : vector<2x64x32xf16>
+    %b = arith.constant dense<2.0> : vector<2x32x64xf16>
+    %d = xegpu.dpas %a, %b <{layout_cd = #xegpu.layout<sg_layout = [2, 2, 2], sg_data = [1, 32, 32]>}>
+      : vector<2x64x32xf16>, vector<2x32x64xf16> -> vector<2x64x64xf32>
+    gpu.return
+  }
+}
+
+// -----
+
+// A load_nd that specifies only inst_data keeps it on the consumer's subgroup
+// layout, or on the default block load layout if there is no consumer.
+gpu.module @test {
+  // CHECK-LABEL: gpu.func @load_inst_data_reuses_consumer_grid
+  // CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [8, 1], sg_data = [8, 64], inst_data = [8, 32], lane_layout = [1, 16], lane_data = [1, 2]>}>
+  gpu.func @load_inst_data_reuses_consumer_grid(%src: memref<64x64xf16>, %dst: memref<64x64xf16>) kernel {
+    %srcd = xegpu.create_nd_tdesc %src : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    %dstd = xegpu.create_nd_tdesc %dst : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    %v = xegpu.load_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [8, 32], lane_layout = [1, 16], lane_data = [1, 2]>}>
+      : !xegpu.tensor_desc<64x64xf16> -> vector<64x64xf16>
+    xegpu.store_nd %v, %dstd[0, 0] <{layout = #xegpu.layout<sg_layout = [8, 1], sg_data = [8, 64]>}>
+      : vector<64x64xf16>, !xegpu.tensor_desc<64x64xf16>
+    gpu.return
+  }
+
+  // CHECK-LABEL: gpu.func @load_inst_data_no_consumer
+  // CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [2, 4], sg_data = [32, 16], inst_data = [16, 16]>}>
+  gpu.func @load_inst_data_no_consumer(%src: memref<64x64xf16>) kernel attributes {known_block_size = array<i32: 128, 1, 1>} {
+    %srcd = xegpu.create_nd_tdesc %src : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    %v = xegpu.load_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [16, 16]>}>
+      : !xegpu.tensor_desc<64x64xf16> -> vector<64x64xf16>
+    gpu.return
+  }
+}

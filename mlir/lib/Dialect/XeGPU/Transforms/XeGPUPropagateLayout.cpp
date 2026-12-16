@@ -585,10 +585,25 @@ void LayoutPropagation::visitDpasOp(xegpu::DpasOp dpas, LayoutsMutRef operands,
   if (hasParamsOfLayoutKind(anchorLayoutCD)) {
     xegpu::DistributeLayoutAttr anchorLayoutA = dpas.getLayoutAAttr();
     xegpu::DistributeLayoutAttr anchorLayoutB = dpas.getLayoutBAttr();
-    assert(hasParamsOfLayoutKind(anchorLayoutA) &&
-           "Expected anchor layout for DPAS A operand.");
-    assert(hasParamsOfLayoutKind(anchorLayoutB) &&
-           "Expected anchor layout for DPAS B operand.");
+    // Only layout_cd is specified: derive the A and B layouts from it.
+    if (!anchorLayoutA && !anchorLayoutB) {
+      auto inferred = xegpu::inferDpasABLayoutsFromCD(
+          layoutKind, anchorLayoutCD, aTy, bTy, cdTy, uArch);
+      if (!inferred) {
+        markFailure(dpas, "Failed to derive DPAS A and B layouts from the "
+                          "specified C/D layout.");
+        return;
+      }
+      std::tie(anchorLayoutA, anchorLayoutB) = *inferred;
+      anchorLayouts.emplace_back(dpas.getLayoutAAttrName(), anchorLayoutA);
+      anchorLayouts.emplace_back(dpas.getLayoutBAttrName(), anchorLayoutB);
+    }
+    if (!hasParamsOfLayoutKind(anchorLayoutA) ||
+        !hasParamsOfLayoutKind(anchorLayoutB)) {
+      markFailure(dpas, "Expected the layouts of both DPAS A and B operands "
+                        "to be specified, or neither.");
+      return;
+    }
     dpasALayout = anchorLayoutA;
     dpasBLayout = anchorLayoutB;
     dpasCDLayout = anchorLayoutCD;
@@ -890,15 +905,21 @@ void LayoutPropagation::visitLoadNdOp(xegpu::LoadNdOp load,
         getNumSgOrFail(load, uArch->getSubgroupSize(), consumerLayoutAttr);
     if (failed(numSgOrErr))
       return;
-    auto layoutAttr = xegpu::setupLoadNdAnchorLayout(
+    loadLayout = xegpu::setupLoadNdAnchorLayout(
         layoutKind, load.getType(), consumerLayoutAttr, numSgOrErr.value_or(0),
-        uArch);
-    if (!layoutAttr) {
-      markWarning(load, "Failed to determine required layout for load_nd.");
+        uArch, anchorLayout);
+    if (!loadLayout) {
+      // A user-specified instruction tile must be honored, so a mismatch with
+      // the subgroup layout is an error rather than a warning.
+      if (layoutKind == xegpu::LayoutKind::Subgroup && anchorLayout &&
+          !anchorLayout.getEffectiveInstDataAsInt().empty())
+        markFailure(load, "The specified inst_data does not evenly divide the "
+                          "subgroup data of the load_nd layout.");
+      else
+        markWarning(load, "Failed to determine required layout for load_nd.");
       return;
     }
-    loadLayout = layoutAttr;
-    anchorLayouts.emplace_back(load.getLayoutAttrName(), layoutAttr);
+    anchorLayouts.emplace_back(load.getLayoutAttrName(), loadLayout);
   }
   // Propagate the new layout to the tensor descriptor operand.
   operands[0] = loadLayout;

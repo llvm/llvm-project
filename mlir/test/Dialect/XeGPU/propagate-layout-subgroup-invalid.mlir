@@ -105,3 +105,45 @@ gpu.module @test {
     return
   }
 }
+
+// -----
+
+gpu.module @test {
+  gpu.func @dpas_cd_batch_round_robin() kernel {
+    %a = arith.constant dense<1.0> : vector<4x64x32xf16>
+    %b = arith.constant dense<2.0> : vector<4x32x64xf16>
+    // expected-error@+1 {{Failed to derive DPAS A and B layouts from the specified C/D layout.}}
+    %d = xegpu.dpas %a, %b <{layout_cd = #xegpu.layout<sg_layout = [2, 2, 2], sg_data = [1, 32, 32]>}>
+      : vector<4x64x32xf16>, vector<4x32x64xf16> -> vector<4x64x64xf32>
+    gpu.return
+  }
+}
+
+// -----
+
+gpu.module @test {
+  gpu.func @dpas_only_a_specified() kernel {
+    %a = arith.constant dense<1.0> : vector<128x32xf16>
+    %b = arith.constant dense<2.0> : vector<32x128xf16>
+    // expected-error@+1 {{Expected the layouts of both DPAS A and B operands to be specified, or neither.}}
+    %d = xegpu.dpas %a, %b <{layout_a = #xegpu.layout<sg_layout = [4, 4], sg_data = [32, 32]>, layout_cd = #xegpu.layout<sg_layout = [4, 4], sg_data = [32, 32]>}>
+      : vector<128x32xf16>, vector<32x128xf16> -> vector<128x128xf32>
+    gpu.return
+  }
+}
+
+// -----
+
+gpu.module @test {
+  // The consumer's sg_data [32, 16] is not a multiple of inst_data [32, 32].
+  gpu.func @load_inst_data_does_not_fit(%src: memref<64x64xf32>, %dst: memref<64x64xf32>) kernel {
+    %srcd = xegpu.create_nd_tdesc %src : memref<64x64xf32> -> !xegpu.tensor_desc<64x64xf32>
+    %dstd = xegpu.create_nd_tdesc %dst : memref<64x64xf32> -> !xegpu.tensor_desc<64x64xf32>
+    // expected-error@+1 {{The specified inst_data does not evenly divide the subgroup data of the load_nd layout.}}
+    %v = xegpu.load_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [32, 32]>}>
+      : !xegpu.tensor_desc<64x64xf32> -> vector<64x64xf32>
+    xegpu.store_nd %v, %dstd[0, 0] <{layout = #xegpu.layout<sg_layout = [2, 4], sg_data = [32, 16]>}>
+      : vector<64x64xf32>, !xegpu.tensor_desc<64x64xf32>
+    gpu.return
+  }
+}

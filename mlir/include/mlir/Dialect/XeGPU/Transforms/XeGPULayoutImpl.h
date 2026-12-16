@@ -468,10 +468,16 @@ DistributeLayoutAttr setupPrefetchNdAnchorLayout(LayoutKind layoutKind,
 /// Otherwise defaults derived from uArch block parameters are used.
 /// Use the block load's default when `consumerLayout` is absent.
 /// `numSg` is needed only for that default in Subgroup mode.
+/// `lowLevelAnchorLayout` carries only levels below `layoutKind` (e.g.
+/// inst_data for LayoutKind::Subgroup); an anchor that already has the
+/// `layoutKind` level is used as is by propagation and never reaches here.
+/// For LayoutKind::Subgroup, the user's inst_data is kept on the chosen
+/// sg_data; returns null if sg_data is not a multiple of it.
 DistributeLayoutAttr
 setupLoadNdAnchorLayout(LayoutKind layoutKind, VectorType vectorTy,
                         DistributeLayoutAttr consumerLayout, int numSg,
-                        const uArch::uArch *uArch);
+                        const uArch::uArch *uArch,
+                        DistributeLayoutAttr lowLevelAnchorLayout = nullptr);
 
 /// Sets up the anchor layouts for a dpas operands (A, B, and C/D).
 /// The numSg and consumerLayout (optional) are only used by sg layout creation.
@@ -480,6 +486,19 @@ std::optional<std::tuple<DistributeLayoutAttr, DistributeLayoutAttr,
 setupDpasLayout(LayoutKind layoutKind, VectorType aTy, VectorType bTy,
                 VectorType cdTy, DistributeLayoutAttr consumerLayout, int numSg,
                 const uArch::uArch *uArch);
+
+/// Infers the DPAS A and B anchor layouts from a user-provided C/D anchor, for
+/// dpas ops that specify only layout_cd. For `layoutKind`:
+///   - Subgroup: A / B reuse the C/D sg_layout and the M / N sg_data, with the
+///     K dim broadcast (each subgroup holds the full K extent).
+///   - InstData: A / B take the C/D M / N inst_data and the uArch K; the
+///     result carries only inst_data (see completeDpasLaneLayoutFromInstData).
+///   - Lane: A / B use the default DPAS lane layouts.
+/// Returns nullopt if the C/D layout cannot be realized by DPAS.
+std::optional<std::pair<DistributeLayoutAttr, DistributeLayoutAttr>>
+inferDpasABLayoutsFromCD(LayoutKind layoutKind, DistributeLayoutAttr cdLayout,
+                         VectorType aTy, VectorType bTy, VectorType cdTy,
+                         const uArch::uArch *uArch);
 
 /// Sets up the anchor layouts for dpas_mx operands (A, B, C/D, A_scale, and
 /// B_scale). The numSg and consumerLayout (optional) are only used by sg layout
