@@ -92,6 +92,9 @@ TEST_F(GDBRemoteCommunicationTest, ReadPacket) {
       {{"$x*%#c7"}, {"xxxxxxxxx"}}, // RLE
       {{"+$#00"}, {""}},            // Spurious ACK
       {{"-$#00"}, {""}},            // Spurious NAK
+      {{"$+#2b"}, {"+"}},           // Payload that looks like an ACK
+      {{"$-#2d"}, {"-"}},           // Payload that looks like a NAK
+      {{"+$+#2b"}, {"+"}},
   };
   for (const auto &Test : Tests) {
     SCOPED_TRACE(Test.Packet + " -> " + Test.Payload);
@@ -117,6 +120,10 @@ TEST_F(GDBRemoteCommunicationTest, CheckForPacket) {
       {{"$*#00"}, PacketType::Invalid},   // '*' without a preceding character
       {{"$xx}#00"}, PacketType::Invalid}, // bare escape character '}'
       {{"%#00"}, PacketType::Notify},     // a correct packet after an invalid
+      {{"+"}, PacketType::Ack},
+      {{"-"}, PacketType::Ack},
+      {{"$+#2b"}, PacketType::Standard},
+      {{"$-#2d"}, PacketType::Standard},
   };
   for (const auto &Test : Tests) {
     SCOPED_TRACE(Test.Packet);

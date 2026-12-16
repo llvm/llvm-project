@@ -75,7 +75,8 @@ class ProcessGDBRemote;
 
 class GDBRemoteCommunication : public Communication {
 public:
-  enum class PacketType { Invalid = 0, Standard, Notify };
+  /// Ack is a bare '+' or '-' byte, not a packet whose payload is "+" or "-".
+  enum class PacketType { Invalid = 0, Standard, Notify, Ack };
 
   enum class PacketResult {
     Success = 0,        // Success
@@ -127,9 +128,10 @@ public:
   PacketType CheckForPacket(const uint8_t *src, size_t src_len,
                             StringExtractorGDBRemote &packet);
 
-  PacketType
-  CheckForPacketIgnoreNotifications(const uint8_t *src, size_t src_len,
-                                    StringExtractorGDBRemote &packet);
+  PacketType CheckForPacketIgnoreNotifications(const uint8_t *src,
+                                               size_t src_len,
+                                               StringExtractorGDBRemote &packet,
+                                               bool ignore_acks);
 
   bool GetSendAcks() { return m_send_acks; }
 
@@ -190,7 +192,7 @@ protected:
 
   PacketResult WaitForPacketNoLock(StringExtractorGDBRemote &response,
                                    Timeout<std::micro> timeout,
-                                   bool sync_on_timeout);
+                                   bool sync_on_timeout, bool ignore_acks);
 
   bool CompressionIsEnabled() {
     return m_compression_type != CompressionType::None;
