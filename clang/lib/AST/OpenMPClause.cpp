@@ -2289,8 +2289,13 @@ void OMPClausePrinter::VisitOMPUntiedClause(OMPUntiedClause *) {
   OS << "untied";
 }
 
-void OMPClausePrinter::VisitOMPNogroupClause(OMPNogroupClause *) {
+void OMPClausePrinter::VisitOMPNogroupClause(OMPNogroupClause *Node) {
   OS << "nogroup";
+  if (auto *Cond = Node->getCondition()) {
+    OS << "(";
+    Cond->printPretty(OS, nullptr, Policy, 0);
+    OS << ")";
+  }
 }
 
 void OMPClausePrinter::VisitOMPMergeableClause(OMPMergeableClause *) {

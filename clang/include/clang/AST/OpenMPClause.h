@@ -7687,41 +7687,51 @@ public:
 /// This represents 'nogroup' clause in the '#pragma omp ...' directive.
 ///
 /// \code
-/// #pragma omp taskloop nogroup
+/// #pragma omp taskloop nogroup (cond)
 /// \endcode
-/// In this example directive '#pragma omp taskloop' has 'nogroup' clause.
-class OMPNogroupClause : public OMPClause {
+/// In this example directive '#pragma omp taskloop' has 'nogroup' clause with
+/// condition 'cond'.
+class OMPNogroupClause final
+    : public OMPOneStmtClause<llvm::omp::OMPC_nogroup, OMPClause> {
+  friend class OMPClauseReader;
+
+  /// Set condition.
+  void setCondition(Expr *Cond) { setStmt(Cond); }
+
+  /// Sets the location of '('.
+  void setLParenLoc(SourceLocation Loc) { OMPOneStmtClause::setLParenLoc(Loc); }
+
 public:
-  /// Build 'nogroup' clause.
+  /// Build 'nogroup' clause with condition \a Cond.
   ///
+  /// \param Cond Condition of the clause.
   /// \param StartLoc Starting location of the clause.
+  /// \param LParenLoc Location of '('.
   /// \param EndLoc Ending location of the clause.
-  OMPNogroupClause(SourceLocation StartLoc, SourceLocation EndLoc)
-      : OMPClause(llvm::omp::OMPC_nogroup, StartLoc, EndLoc) {}
+  OMPNogroupClause(Expr *Cond, SourceLocation StartLoc,
+                   SourceLocation LParenLoc, SourceLocation EndLoc)
+      : OMPOneStmtClause(Cond, StartLoc, LParenLoc, EndLoc) {}
 
   /// Build an empty clause.
-  OMPNogroupClause()
-      : OMPClause(llvm::omp::OMPC_nogroup, SourceLocation(), SourceLocation()) {
-  }
+  OMPNogroupClause() : OMPOneStmtClause() {}
+
+  /// Returns condition.
+  Expr *getCondition() const { return getStmtAs<Expr>(); }
 
   child_range children() {
+    if (getCondition())
+      return OMPOneStmtClause::children();
     return child_range(child_iterator(), child_iterator());
   }
 
   const_child_range children() const {
+    if (getCondition())
+      return OMPOneStmtClause::children();
     return const_child_range(const_child_iterator(), const_child_iterator());
   }
 
-  child_range used_children() {
-    return child_range(child_iterator(), child_iterator());
-  }
-  const_child_range used_children() const {
-    return const_child_range(const_child_iterator(), const_child_iterator());
-  }
-
-  static bool classof(const OMPClause *T) {
-    return T->getClauseKind() == llvm::omp::OMPC_nogroup;
-  }
+  child_range used_children() { return children(); }
+  const_child_range used_children() const { return children(); }
 };
 
 /// This represents 'num_tasks' clause in the '#pragma omp ...'

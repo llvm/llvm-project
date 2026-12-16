@@ -7321,6 +7321,7 @@ StmtResult SemaOpenMP::ActOnOpenMPExecutableDirective(
       case OMPC_grainsize:
       case OMPC_num_tasks:
       case OMPC_final:
+      case OMPC_nogroup:
       case OMPC_priority:
       case OMPC_novariants:
       case OMPC_nocontext:
@@ -7369,7 +7370,6 @@ StmtResult SemaOpenMP::ActOnOpenMPExecutableDirective(
       case OMPC_threads:
       case OMPC_simd:
       case OMPC_map:
-      case OMPC_nogroup:
       case OMPC_defaultmap:
       case OMPC_to:
       case OMPC_from:
@@ -18766,6 +18766,9 @@ OMPClause *SemaOpenMP::ActOnOpenMPSingleExprClause(OpenMPClauseKind Kind,
   case OMPC_nowait:
     Res = ActOnOpenMPNowaitClause(StartLoc, EndLoc, LParenLoc, Expr);
     break;
+  case OMPC_nogroup:
+    Res = ActOnOpenMPNogroupClause(StartLoc, EndLoc, LParenLoc, Expr);
+    break;
   case OMPC_priority:
     Res = ActOnOpenMPPriorityClause(Expr, StartLoc, LParenLoc, EndLoc);
     break;
@@ -18849,7 +18852,6 @@ OMPClause *SemaOpenMP::ActOnOpenMPSingleExprClause(OpenMPClauseKind Kind,
   case OMPC_threads:
   case OMPC_simd:
   case OMPC_map:
-  case OMPC_nogroup:
   case OMPC_dist_schedule:
   case OMPC_defaultmap:
   case OMPC_unknown:
@@ -20608,7 +20610,9 @@ OMPClause *SemaOpenMP::ActOnOpenMPClause(OpenMPClauseKind Kind,
     Res = ActOnOpenMPSIMDClause(StartLoc, EndLoc);
     break;
   case OMPC_nogroup:
-    Res = ActOnOpenMPNogroupClause(StartLoc, EndLoc);
+    Res = ActOnOpenMPNogroupClause(StartLoc, EndLoc,
+                                   /*LParenLoc=*/SourceLocation(),
+                                   /*Condition=*/nullptr);
     break;
   case OMPC_unified_address:
     Res = ActOnOpenMPUnifiedAddressClause(StartLoc, EndLoc);
@@ -20828,8 +20832,23 @@ OMPClause *SemaOpenMP::ActOnOpenMPSIMDClause(SourceLocation StartLoc,
 }
 
 OMPClause *SemaOpenMP::ActOnOpenMPNogroupClause(SourceLocation StartLoc,
-                                                SourceLocation EndLoc) {
-  return new (getASTContext()) OMPNogroupClause(StartLoc, EndLoc);
+                                                SourceLocation EndLoc,
+                                                SourceLocation LParenLoc,
+                                                Expr *Condition) {
+  Expr *ValExpr = Condition;
+  if (Condition && LParenLoc.isValid()) {
+    if (!Condition->isValueDependent() && !Condition->isTypeDependent() &&
+        !Condition->isInstantiationDependent() &&
+        !Condition->containsUnexpandedParameterPack()) {
+      ExprResult Val = SemaRef.CheckBooleanCondition(StartLoc, Condition);
+      if (Val.isInvalid())
+        return nullptr;
+
+      ValExpr = SemaRef.MakeFullExpr(Val.get()).get();
+    }
+  }
+  return new (getASTContext())
+      OMPNogroupClause(ValExpr, StartLoc, LParenLoc, EndLoc);
 }
 
 OMPClause *SemaOpenMP::ActOnOpenMPUnifiedAddressClause(SourceLocation StartLoc,
