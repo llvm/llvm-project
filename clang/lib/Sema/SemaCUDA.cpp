@@ -236,16 +236,11 @@ CUDAFunctionTarget SemaCUDA::IdentifyTarget(const FunctionDecl *D,
     return CUDAFunctionTarget::Device;
   } else if (hasAttr<CUDAHostAttr>(D, IgnoreImplicitHDAttr)) {
     return CUDAFunctionTarget::Host;
-  } else if (!IgnoreImplicitHDAttr) {
+  } else if ((D->isImplicit() || !D->isUserProvided()) &&
+             !IgnoreImplicitHDAttr) {
     // Some implicit declarations (like intrinsic functions) are not marked.
     // Set the most lenient target on them for maximal flexibility.
-    if (D->isImplicit())
-      return CUDAFunctionTarget::HostDevice;
-
-    // A defaulted function can reach target lookup before target inference.
-    const FunctionDecl *Pattern = D->getTemplateInstantiationPattern();
-    if ((Pattern ? Pattern : D)->getCanonicalDecl()->isDefaulted())
-      return CUDAFunctionTarget::HostDevice;
+    return CUDAFunctionTarget::HostDevice;
   }
 
   return CUDAFunctionTarget::Host;

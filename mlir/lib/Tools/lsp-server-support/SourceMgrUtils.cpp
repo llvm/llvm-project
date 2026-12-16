@@ -8,6 +8,7 @@
 
 #include "mlir/Tools/lsp-server-support/SourceMgrUtils.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/Support/Error.h"
 #include "llvm/Support/Path.h"
 #include <optional>
 
@@ -149,8 +150,10 @@ void lsp::gatherIncludeFiles(llvm::SourceMgr &sourceMgr,
     llvm::sys::path::remove_dots(path, /*remove_dot_dot=*/true);
 
     llvm::Expected<URIForFile> includedFileURI = URIForFile::fromFile(path);
-    if (!includedFileURI)
+    if (!includedFileURI) {
+      llvm::consumeError(includedFileURI.takeError());
       continue;
+    }
 
     // Find the end of the include token.
     const char *includeStart = includeLoc.getPointer() - 2;

@@ -49,6 +49,11 @@ public:
     return ProcessAddress(m_value + offset, m_addr_space, m_tid);
   }
 
+  /// The address \a offset bytes back in the same address space.
+  ProcessAddress operator-(lldb::addr_t offset) const {
+    return ProcessAddress(m_value - offset, m_addr_space, m_tid);
+  }
+
   /// The address space and the address, without the thread. As a key, it keeps
   /// the addresses of one address space adjacent and sorted by address.
   std::pair<lldb::addr_space_t, lldb::addr_t> GetSpaceAndValue() const {
