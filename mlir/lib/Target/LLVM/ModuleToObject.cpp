@@ -147,8 +147,6 @@ LogicalResult ModuleToObject::loadBitcodeFilesFromList(
 
 std::unique_ptr<llvm::Module>
 ModuleToObject::translateToLLVMIR(llvm::LLVMContext &llvmContext) {
-  if (libraryOptions)
-    llvmContext.getLibraryOptions().assign(*libraryOptions);
   return translateModuleToLLVMIR(&getOperation(), llvmContext);
 }
 
@@ -257,7 +255,7 @@ void ModuleToObject::setupLLVMContext(llvm::LLVMContext &llvmContext) {
 
 std::optional<SmallVector<char, 0>> ModuleToObject::run() {
   // Translate the module to LLVM IR.
-  llvm::LLVMContext llvmContext;
+  llvm::LLVMContext llvmContext(libraryOptions);
   setupLLVMContext(llvmContext);
   std::unique_ptr<llvm::Module> llvmModule = translateToLLVMIR(llvmContext);
   if (!llvmModule) {

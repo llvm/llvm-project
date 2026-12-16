@@ -463,6 +463,13 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  setdomainname
+  ALIAS
+  DEPENDS
+    .${LIBC_TARGET_OS}.setdomainname
+)
+
+add_entrypoint_object(
   setegid
   ALIAS
   DEPENDS

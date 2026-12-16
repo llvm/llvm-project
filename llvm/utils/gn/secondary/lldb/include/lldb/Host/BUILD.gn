@@ -11,6 +11,7 @@ write_cmake_config("Config") {
   output = "$target_gen_dir/Config.h"
   values = [
     # FIXME: Actual values for everything.
+    "LLDB_CONFIGURATION_DEBUG=",
     "LLDB_EDITLINE_USE_WCHAR=",
     "LLDB_HAVE_EL_RFUNC_T=",
     "HAVE_PTSNAME_R=",

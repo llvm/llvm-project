@@ -76,7 +76,7 @@ enum {
 class LLVMContext {
 public:
   LLVMContextImpl *const pImpl;
-  LLVM_ABI LLVMContext();
+  LLVM_ABI LLVMContext(const cl::LibraryOptionsContext *Options = nullptr);
   LLVMContext(const LLVMContext &) = delete;
   LLVMContext &operator=(const LLVMContext &) = delete;
   LLVM_ABI ~LLVMContext();
@@ -343,9 +343,14 @@ public:
   /// LLVMContext is used by compilation.
   LLVM_ABI void setOptPassGate(OptPassGate &);
 
+  /// Update the library options used by this context. Deprecated, only for
+  /// migration purposes where it is still necessary to update options during
+  /// the lifetime of the context.
+  LLVM_ABI void setLibraryOptions(const cl::LibraryOptionsContext &);
+
   /// The library options this context reads in place of their process-wide
   /// values.
-  LLVM_ABI cl::LibraryOptionsContext &getLibraryOptions() const;
+  LLVM_ABI const cl::LibraryOptionsContext &getLibraryOptions() const;
 
   /// Get or set the current "default" target CPU (target-cpu function
   /// attribute). The intent is that compiler frontends will set this to a value

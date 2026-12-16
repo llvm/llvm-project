@@ -28,7 +28,8 @@ class TestGdbRemote_qSupported(gdbremote_testcase.GdbRemoteTestCaseBase):
     def test_qSupported_auvx(self):
         expected = (
             "+"
-            if lldbplatformutil.getPlatform() in ["freebsd", "linux", "netbsd"]
+            if lldbplatformutil.getPlatform()
+            in ["freebsd", "linux", "netbsd", "openbsd"]
             else "-"
         )
         supported_dict = self.get_qSupported_dict()
@@ -37,7 +38,8 @@ class TestGdbRemote_qSupported(gdbremote_testcase.GdbRemoteTestCaseBase):
     def test_qSupported_libraries_svr4(self):
         expected = (
             "+"
-            if lldbplatformutil.getPlatform() in ["freebsd", "linux", "netbsd"]
+            if lldbplatformutil.getPlatform()
+            in ["freebsd", "linux", "netbsd", "openbsd"]
             else "-"
         )
         supported_dict = self.get_qSupported_dict()
@@ -53,7 +55,8 @@ class TestGdbRemote_qSupported(gdbremote_testcase.GdbRemoteTestCaseBase):
     def test_qSupported_QPassSignals(self):
         expected = (
             "+"
-            if lldbplatformutil.getPlatform() in ["freebsd", "linux", "netbsd"]
+            if lldbplatformutil.getPlatform()
+            in ["freebsd", "linux", "netbsd", "openbsd"]
             else "-"
         )
         supported_dict = self.get_qSupported_dict()

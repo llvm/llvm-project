@@ -2142,6 +2142,77 @@ static MCRegister getRVVBaseRegister(const RISCVRegisterInfo &TRI,
   return BaseReg;
 }
 
+// Express the frame base as "CFA + constant" rather than as the frame register
+// itself, so DW_OP_fbreg locals stay readable in the epilogue after s0/sp has
+// been restored.
+TargetFrameLowering::DwarfFrameBase
+RISCVFrameLowering::getDwarfFrameBase(const MachineFunction &MF) const {
+  const RISCVRegisterInfo *RI = STI.getRegisterInfo();
+  Register FrameReg = RI->getFrameRegister(MF);
+  const auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
+
+  // Naked functions have no prologue and no CFI to recover the CFA from.
+  if (MF.getFunction().hasFnAttribute(Attribute::Naked))
+    return DwarfFrameBase{DwarfFrameBase::Register, {FrameReg}};
+
+  DwarfFrameBase FrameBase;
+  FrameBase.Kind = DwarfFrameBase::CFA;
+
+  if (hasFP(MF)) {
+    // emitPrologue emits ".cfi_def_cfa fp, VarArgsSaveSize", i.e.
+    // CFA = fp + VarArgsSaveSize, so fp = CFA - VarArgsSaveSize.
+    FrameBase.Location.Offset = -(int64_t)RVFI->getVarArgsSaveSize();
+    return FrameBase;
+  }
+
+  // Without a frame pointer the frame register is sp. If there is a scalable
+  // vector stack area the CFA is "sp + StackSize + vlenb * N", which cannot
+  // be expressed as a constant offset from the CFA, so keep the register.
+  if (RVFI->getRVVStackSize() != 0)
+    return DwarfFrameBase{DwarfFrameBase::Register, {FrameReg}};
+
+  // After the prologue the CFI says CFA = sp + StackSizeWithRVVPadding, so
+  // sp = CFA - StackSizeWithRVVPadding.
+  FrameBase.Location.Offset = -(int64_t)getStackSizeWithRVVPadding(MF);
+  return FrameBase;
+}
+
+// Return true if an interrupt handler needs a scratch GPR saved because SP
+// adjustments should not spill via the register scavenger.
+static bool interruptNeedsScratchGPR(const MachineFunction &MF,
+                                     const BitVector &SavedRegs) {
+  if (!MF.getFunction().hasFnAttribute("interrupt"))
+    return false;
+
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  bool SavesVectorReg = false;
+  for (MCRegister Reg : SavedRegs.set_bits()) {
+    // Skip if an unreserved GPR is already saved.
+    if (RISCV::GPRRegClass.contains(Reg) && !MRI.isReserved(Reg))
+      return false;
+    if (RISCV::VRRegClass.contains(Reg))
+      SavesVectorReg = true;
+  }
+
+  // Saving a vector register requires a vlenb-based SP adjustment.
+  if (SavesVectorReg)
+    return true;
+
+  // A large frame may need a scratch GPR for SP adjustments. Use the same
+  // 11-bit estimate as processFunctionBeforeFrameFinalized.
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+  if (!isInt<11>(MFI.estimateStackSize(MF)))
+    return true;
+
+  // Scalable vector objects on the stack also need a vlenb-based SP adjustment.
+  for (int FI = 0, E = MFI.getObjectIndexEnd(); FI != E; ++FI)
+    if (!MFI.isDeadObjectIndex(FI) &&
+        MFI.getStackID(FI) == TargetStackID::ScalableVector)
+      return true;
+
+  return false;
+}
+
 void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
                                               BitVector &SavedRegs,
                                               RegScavenger *RS) const {
@@ -2185,10 +2256,12 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
   if (hasBP(MF))
     SavedRegs.set(RISCVABI::getBPReg());
 
+  // Account for SP adjustments before deciding whether X5 can hold a CSR.
+  if (interruptNeedsScratchGPR(MF, SavedRegs))
+    SavedRegs.set(RISCV::X5);
+
   auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
-  // X5 is used as a temporary for saving and restoring interrupt CSRs. If the
-  // handler body does not use X5, keep the second saved CSR in X5 across the
-  // body instead of spilling and reloading it.
+  // Keep the second saved CSR in X5 unless the handler needs X5 elsewhere.
   if (RVFI->isSiFivePreemptibleInterrupt(MF) ||
       RVFI->isACLICPreemptibleInterrupt(MF)) {
     RVFI->setSpillSecondInterruptCSR(SavedRegs.test(RISCV::X5) ||

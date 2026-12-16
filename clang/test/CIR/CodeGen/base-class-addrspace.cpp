@@ -19,7 +19,7 @@ int base_member(AS1 D *d) { return d->a; }
 // CIR: cir.base_class_addr nonnull %{{.*}} [0] : !cir.ptr<!rec_D, target_address_space(1)> -> !cir.ptr<!rec_A, target_address_space(1)>
 
 // LLVM-LABEL: define {{.*}}@_Z11base_memberPU3AS11D
-// LLVM: %[[A:.*]] = getelementptr inbounds nuw %struct.A, ptr addrspace(1) %{{.*}}, i32 0, i32 0
+// LLVM: %[[A:.*]] = getelementptr inbounds nuw i8, ptr addrspace(1) %{{.*}}, i64 0
 // LLVM: load i32, ptr addrspace(1) %[[A]]
 
 int nonzero_base_member(AS1 D *d) { return d->b; }
@@ -28,13 +28,13 @@ int nonzero_base_member(AS1 D *d) { return d->b; }
 // CIR: cir.base_class_addr nonnull %{{.*}} [4] : !cir.ptr<!rec_D, target_address_space(1)> -> !cir.ptr<!rec_B, target_address_space(1)>
 
 // LLVMCIR-LABEL: define {{.*}}@_Z19nonzero_base_memberPU3AS11D
-// LLVMCIR: %[[BASE:.*]] = getelementptr i8, ptr addrspace(1) %{{.*}}, i32 4
-// LLVMCIR: %[[B:.*]] = getelementptr inbounds nuw %struct.B, ptr addrspace(1) %[[BASE]], i32 0, i32 0
+// LLVMCIR: %[[BASE:.*]] = getelementptr i8, ptr addrspace(1) %{{.*}}, i64 4
+// LLVMCIR: %[[B:.*]] = getelementptr inbounds nuw i8, ptr addrspace(1) %[[BASE]], i64 0
 // LLVMCIR: load i32, ptr addrspace(1) %[[B]]
 
 // OGCG-LABEL: define {{.*}}@_Z19nonzero_base_memberPU3AS11D
 // OGCG: %[[BASE:.*]] = getelementptr inbounds i8, ptr addrspace(1) %{{.*}}, i64 4
-// OGCG: %[[B:.*]] = getelementptr inbounds nuw %struct.B, ptr addrspace(1) %[[BASE]], i32 0, i32 0
+// OGCG: %[[B:.*]] = getelementptr inbounds nuw i8, ptr addrspace(1) %[[BASE]], i64 0
 // OGCG: load i32, ptr addrspace(1) %[[B]]
 
 AS1 B *to_base(AS1 D *d) { return d; }
@@ -44,7 +44,7 @@ AS1 B *to_base(AS1 D *d) { return d; }
 
 // LLVMCIR-LABEL: define {{.*}}@_Z7to_basePU3AS11D
 // LLVMCIR: %[[ISNULL:.*]] = icmp eq ptr addrspace(1) %[[D:.*]], null
-// LLVMCIR: %[[BASE:.*]] = getelementptr i8, ptr addrspace(1) %[[D]], i32 4
+// LLVMCIR: %[[BASE:.*]] = getelementptr i8, ptr addrspace(1) %[[D]], i64 4
 // LLVMCIR: select i1 %[[ISNULL]], ptr addrspace(1) %[[D]], ptr addrspace(1) %[[BASE]]
 
 // OGCG-LABEL: define {{.*}}@_Z7to_basePU3AS11D
@@ -58,7 +58,7 @@ AS1 D *to_derived(AS1 B *b) { return static_cast<AS1 D *>(b); }
 
 // LLVMCIR-LABEL: define {{.*}}@_Z10to_derivedPU3AS11B
 // LLVMCIR: %[[ISNULL:.*]] = icmp eq ptr addrspace(1) %[[B:.*]], null
-// LLVMCIR: %[[DERIVED:.*]] = getelementptr inbounds i8, ptr addrspace(1) %[[B]], i32 -4
+// LLVMCIR: %[[DERIVED:.*]] = getelementptr inbounds i8, ptr addrspace(1) %[[B]], i64 -4
 // LLVMCIR: select i1 %[[ISNULL]], ptr addrspace(1) %[[B]], ptr addrspace(1) %[[DERIVED]]
 
 // OGCG-LABEL: define {{.*}}@_Z10to_derivedPU3AS11B
@@ -74,7 +74,7 @@ AS3 B *to_base_as3(AS3 D *d) { return d; }
 
 // LLVMCIR-LABEL: define {{.*}}@_Z11to_base_as3PU3AS31D
 // LLVMCIR: %[[ISNULL:.*]] = icmp eq ptr addrspace(3) %[[D:.*]], null
-// LLVMCIR: %[[BASE:.*]] = getelementptr i8, ptr addrspace(3) %[[D]], i32 4
+// LLVMCIR: %[[BASE:.*]] = getelementptr i8, ptr addrspace(3) %[[D]], i64 4
 // LLVMCIR: select i1 %[[ISNULL]], ptr addrspace(3) %[[D]], ptr addrspace(3) %[[BASE]]
 
 // OGCG-LABEL: define {{.*}}@_Z11to_base_as3PU3AS31D
@@ -88,7 +88,7 @@ AS3 D *to_derived_as3(AS3 B *b) { return static_cast<AS3 D *>(b); }
 
 // LLVMCIR-LABEL: define {{.*}}@_Z14to_derived_as3PU3AS31B
 // LLVMCIR: %[[ISNULL:.*]] = icmp eq ptr addrspace(3) %[[B:.*]], null
-// LLVMCIR: %[[DERIVED:.*]] = getelementptr inbounds i8, ptr addrspace(3) %[[B]], i32 -4
+// LLVMCIR: %[[DERIVED:.*]] = getelementptr inbounds i8, ptr addrspace(3) %[[B]], i64 -4
 // LLVMCIR: select i1 %[[ISNULL]], ptr addrspace(3) %[[B]], ptr addrspace(3) %[[DERIVED]]
 
 // OGCG-LABEL: define {{.*}}@_Z14to_derived_as3PU3AS31B

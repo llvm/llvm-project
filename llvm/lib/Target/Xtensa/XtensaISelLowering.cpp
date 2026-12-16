@@ -999,8 +999,9 @@ SDValue XtensaTargetLowering::LowerImmediate(SDValue Op,
     Type *Ty = Type::getInt32Ty(*DAG.getContext());
     Constant *CV = ConstantInt::getSigned(Ty, Value);
     SDValue CP = DAG.getConstantPool(CV, MVT::i32);
-    SDValue Res =
-        DAG.getLoad(MVT::i32, DL, DAG.getEntryNode(), CP, MachinePointerInfo());
+    SDValue Res = DAG.getLoad(
+        MVT::i32, DL, DAG.getEntryNode(), CP,
+        MachinePointerInfo::getConstantPool(DAG.getMachineFunction()));
     return Res;
   }
   return Op;

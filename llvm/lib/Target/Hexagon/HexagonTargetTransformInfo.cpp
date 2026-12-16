@@ -106,6 +106,30 @@ HexagonTTIImpl::getPreferredAddressingMode(const Loop *L,
   return TTI::AMK_PostIndexed;
 }
 
+bool HexagonTTIImpl::isLegalAddressingMode(Type *Ty, GlobalValue *BaseGV,
+                                           int64_t BaseOffset, bool HasBaseReg,
+                                           int64_t Scale, unsigned AddrSpace,
+                                           Instruction *I,
+                                           int64_t ScalableOffset) const {
+  if (I && BaseOffset != 0) {
+    Align Alignment;
+    if (auto *LI = dyn_cast<LoadInst>(I))
+      Alignment = LI->getAlign();
+    else if (auto *SI = dyn_cast<StoreInst>(I))
+      Alignment = SI->getAlign();
+
+    // Ensure the offset in (Base+Offset) is aligned to load/store alignment.
+    // On Hexagon, we can not generate a "memd" instruction with offset 4.
+    if (Alignment > 1 && BaseOffset % (int64_t)Alignment.value() != 0)
+      return false;
+  }
+
+  return BaseT::isLegalAddressingMode(Ty, BaseGV, BaseOffset, HasBaseReg, Scale,
+                                      AddrSpace, I, ScalableOffset);
+}
+
+bool HexagonTTIImpl::LSRWithInstrQueries() const { return true; }
+
 /// --- Vector TTI begin ---
 
 unsigned HexagonTTIImpl::getNumberOfRegisters(unsigned ClassID) const {

@@ -100,6 +100,8 @@ struct MIRContext {
   std::unique_ptr<Module> M;
   std::unique_ptr<MachineModuleInfo> MMI;
   std::unique_ptr<TargetMachine> TM;
+
+  MIRContext(const cl::LibraryOptionsContext &Options) : Context(&Options) {}
 };
 
 } // namespace mir2vec

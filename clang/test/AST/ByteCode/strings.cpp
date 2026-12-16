@@ -43,4 +43,14 @@ constexpr int checkMemcpy() {
 static_assert(checkMemcpy());
 
 
+constexpr const char *getStr() {
+  return "abc"; // both-note {{repeated evaluation of the same literal expression can produce different objects}}
+}
+constexpr int strMinus() {
+  (void)(getStr() - getStr()); // both-note {{arithmetic on addresses of potentially overlapping literals has unspecified value}}
+  return 0;
+}
+static_assert(strMinus() == 0, ""); // both-error {{not an integral constant expression}} \
+                                    // both-note {{in call to}}
+
 

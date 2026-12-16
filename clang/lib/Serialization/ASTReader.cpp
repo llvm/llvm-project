@@ -3363,6 +3363,21 @@ ASTReader::ReadControlBlock(ModuleFile &F,
                   : InputFilesValidation::SkippedInBuildSession;
         }
 
+        // Unlike a changed input, different keys don't prove that the module is
+        // out of date, so they are ignored when it can't be rebuilt.
+        if (!WasValidated && !Complain && F.Kind == MK_ImplicitModule &&
+            F.ImplicitModulesValidationKeys !=
+                HSOpts.ImplicitModulesValidationKeys) {
+          auto Quote = [](ArrayRef<std::string> Keys) {
+            return Keys.empty() ? std::string("none")
+                                : "'" + llvm::join(Keys, "', '") + "'";
+          };
+          Diag(diag::remark_module_validation_keys_changed)
+              << F.ModuleName << Quote(F.ImplicitModulesValidationKeys)
+              << Quote(HSOpts.ImplicitModulesValidationKeys);
+          return OutOfDate;
+        }
+
         if (N != 0)
           Diag(diag::remark_module_validation)
               << N << F.ModuleName << F.FileName;
@@ -4525,6 +4540,19 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
     case OMP_REQUIRES_DECLS:
       for (unsigned I = 0, N = Record.size(); I != N; /*in loop*/)
         OpenMPRequiresDecls.push_back(ReadDeclID(F, Record, I));
+      break;
+
+    case OMP_DEFERRED_OFFLOAD_VTABLES:
+      if (Record.size() % 2 != 0)
+        return llvm::createStringError(
+            std::errc::illegal_byte_sequence,
+            "Invalid OMP_DEFERRED_OFFLOAD_VTABLES record");
+      for (unsigned I = 0, N = Record.size(); I != N; /*in loop*/) {
+        GlobalDeclID ID = ReadDeclID(F, Record, I);
+        SourceLocation::UIntTy RawLoc =
+            ReadSourceLocation(F, Record, I).getRawEncoding();
+        OpenMPDeferredOffloadVTables.emplace_back(ID, RawLoc);
+      }
       break;
 
     case OPENCL_EXTENSIONS:
@@ -5692,6 +5720,13 @@ ASTReader::ASTReadResult ASTReader::readUnhashedControlBlockImpl(
     case VFS_USAGE:
       if (F)
         F->VFSUsage = ReadBitVector(Record, Blob);
+      break;
+    case IMPLICIT_MODULES_VALIDATION_KEYS:
+      if (F) {
+        F->ImplicitModulesValidationKeys.clear();
+        for (unsigned Idx = 0; Idx < Record.size();)
+          F->ImplicitModulesValidationKeys.push_back(ReadString(Record, Idx));
+      }
       break;
     }
   }
@@ -9440,6 +9475,12 @@ void ASTReader::UpdateSema() {
     SemaObj->OpenMP().addRequiresDecl(cast<OMPRequiresDecl>(GetDecl(ID)));
   OpenMPRequiresDecls.clear();
 
+  for (auto [ID, RawLoc] : OpenMPDeferredOffloadVTables)
+    if (auto *RD = dyn_cast_or_null<CXXRecordDecl>(GetDecl(ID)))
+      SemaObj->OpenMP().addDeferredOffloadVTable(
+          RD, SourceLocation::getFromRawEncoding(RawLoc));
+  OpenMPDeferredOffloadVTables.clear();
+
   // Load the offsets of the declarations that Sema references.
   // They will be lazily deserialized when needed.
   if (!SemaDeclRefs.empty()) {
@@ -11854,6 +11895,9 @@ OMPClause *OMPClauseReader::readClause() {
   case llvm::omp::OMPC_severity:
     C = new (Context) OMPSeverityClause();
     break;
+  case llvm::omp::OMPC_memscope:
+    C = new (Context) OMPMemscopeClause();
+    break;
   case llvm::omp::OMPC_message:
     C = new (Context) OMPMessageClause();
     break;
@@ -12419,6 +12463,12 @@ void OMPClauseReader::VisitOMPSeverityClause(OMPSeverityClause *C) {
   C->setSeverityKind(static_cast<OpenMPSeverityClauseKind>(Record.readInt()));
   C->setLParenLoc(Record.readSourceLocation());
   C->setSeverityKindKwLoc(Record.readSourceLocation());
+}
+
+void OMPClauseReader::VisitOMPMemscopeClause(OMPMemscopeClause *C) {
+  C->setMemscopeKind(static_cast<OpenMPMemscopeClauseKind>(Record.readInt()));
+  C->setLParenLoc(Record.readSourceLocation());
+  C->setMemscopeKindKwLoc(Record.readSourceLocation());
 }
 
 void OMPClauseReader::VisitOMPMessageClause(OMPMessageClause *C) {

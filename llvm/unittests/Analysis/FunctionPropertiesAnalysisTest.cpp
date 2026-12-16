@@ -19,6 +19,7 @@
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Passes/StandardInstrumentations.h"
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Transforms/Utils/Cloning.h"
 #include "gmock/gmock.h"
@@ -33,6 +34,10 @@ namespace {
 class FunctionPropertiesAnalysisTest : public testing::Test {
 public:
   FunctionPropertiesAnalysisTest() {
+    const char *Args[] = {"", "-enable-detailed-function-properties"};
+    cl::parseCommandLineOptions(EnableDetailedPropertiesOptions, Args, "",
+                                &nulls());
+
     auto VocabVector = ir2vec::Vocabulary::createDummyVocabForTest(1);
     MAM.registerPass([VocabVector = std::move(VocabVector)]() mutable {
       return IR2VecVocabAnalysis(std::move(VocabVector));
@@ -47,6 +52,7 @@ public:
   }
 
 protected:
+  cl::LibraryOptionsContext EnableDetailedPropertiesOptions;
   std::unique_ptr<DominatorTree> DT;
   std::unique_ptr<LoopInfo> LI;
   FunctionAnalysisManager FAM;
@@ -59,12 +65,6 @@ protected:
     auto &VocabResult = MAM.getResult<IR2VecVocabAnalysis>(*F.getParent());
     (void)VocabResult;
     return FunctionPropertiesInfo::getFunctionPropertiesInfo(F, FAM);
-  }
-
-  void enableDetailedProperties(LLVMContext &C) {
-    const char *Args[] = {"", "-enable-detailed-function-properties"};
-    ASSERT_TRUE(
-        cl::parseCommandLineOptions(C.getLibraryOptions(), Args, "", &nulls()));
   }
 
   void invalidate(Function &F) {
@@ -152,7 +152,7 @@ define internal i32 @top() {
   EXPECT_EQ(BranchesFeatures.MaxLoopDepth, 0);
   EXPECT_EQ(BranchesFeatures.TopLevelLoopCount, 0);
 
-  enableDetailedProperties(C);
+  C.setLibraryOptions(EnableDetailedPropertiesOptions);
   FunctionPropertiesInfo DetailedBranchesFeatures = buildFPI(*BranchesFunction);
   EXPECT_EQ(DetailedBranchesFeatures.BasicBlocksWithSingleSuccessor, 2);
   EXPECT_EQ(DetailedBranchesFeatures.BasicBlocksWithTwoSuccessors, 1);
@@ -192,7 +192,7 @@ define internal i32 @top() {
 }
 
 TEST_F(FunctionPropertiesAnalysisTest, DifferentPredecessorSuccessorCounts) {
-  LLVMContext C;
+  LLVMContext C(&EnableDetailedPropertiesOptions);
   std::unique_ptr<Module> M = makeLLVMModule(C,
                                              R"IR(
 define i64 @f1() {
@@ -205,7 +205,6 @@ finally:
 )IR");
 
   Function *F1 = M->getFunction("f1");
-  enableDetailedProperties(C);
   FunctionPropertiesInfo DetailedF1Properties = buildFPI(*F1);
   EXPECT_EQ(DetailedF1Properties.BasicBlocksWithSingleSuccessor, 0);
   EXPECT_EQ(DetailedF1Properties.BasicBlocksWithTwoSuccessors, 1);
@@ -904,7 +903,7 @@ declare void @f3()
 }
 
 TEST_F(FunctionPropertiesAnalysisTest, DetailedOperandCount) {
-  LLVMContext C;
+  LLVMContext C(&EnableDetailedPropertiesOptions);
   std::unique_ptr<Module> M = makeLLVMModule(C,
                                              R"IR(
 @a = global i64 1
@@ -919,7 +918,6 @@ define i64 @f1(i64 %e) {
 )IR");
 
   Function *F1 = M->getFunction("f1");
-  enableDetailedProperties(C);
   FunctionPropertiesInfo DetailedF1Properties = buildFPI(*F1);
   EXPECT_EQ(DetailedF1Properties.BasicBlocksWithSingleSuccessor, 0);
   EXPECT_EQ(DetailedF1Properties.BasicBlocksWithTwoSuccessors, 0);
@@ -958,7 +956,7 @@ define i64 @f1(i64 %e) {
 }
 
 TEST_F(FunctionPropertiesAnalysisTest, IntrinsicCount) {
-  LLVMContext C;
+  LLVMContext C(&EnableDetailedPropertiesOptions);
   std::unique_ptr<Module> M = makeLLVMModule(C,
                                              R"IR(
 define float @f1(float %a) {
@@ -969,7 +967,6 @@ declare float @llvm.cos.f32(float)
 )IR");
 
   Function *F1 = M->getFunction("f1");
-  enableDetailedProperties(C);
   FunctionPropertiesInfo DetailedF1Properties = buildFPI(*F1);
   EXPECT_EQ(DetailedF1Properties.IntrinsicCount, 1);
   EXPECT_EQ(DetailedF1Properties.DirectCallCount, 1);
@@ -984,7 +981,7 @@ declare float @llvm.cos.f32(float)
 }
 
 TEST_F(FunctionPropertiesAnalysisTest, FunctionCallMetrics) {
-  LLVMContext C;
+  LLVMContext C(&EnableDetailedPropertiesOptions);
   std::unique_ptr<Module> M = makeLLVMModule(C,
                                              R"IR(
 define i64 @f1(i64 %a) {
@@ -1003,7 +1000,6 @@ declare float @f5()
 )IR");
 
   Function *F1 = M->getFunction("f1");
-  enableDetailedProperties(C);
   FunctionPropertiesInfo DetailedF1Properties = buildFPI(*F1);
   EXPECT_EQ(DetailedF1Properties.IntrinsicCount, 0);
   EXPECT_EQ(DetailedF1Properties.DirectCallCount, 4);
@@ -1018,7 +1014,7 @@ declare float @f5()
 }
 
 TEST_F(FunctionPropertiesAnalysisTest, CriticalEdge) {
-  LLVMContext C;
+  LLVMContext C(&EnableDetailedPropertiesOptions);
   std::unique_ptr<Module> M = makeLLVMModule(C,
                                              R"IR(
 define i64 @f1(i64 %a) {
@@ -1040,7 +1036,6 @@ BottomBlock2:
 )IR");
 
   Function *F1 = M->getFunction("f1");
-  enableDetailedProperties(C);
   FunctionPropertiesInfo DetailedF1Properties = buildFPI(*F1);
   EXPECT_EQ(DetailedF1Properties.CriticalEdgeCount, 1);
   EXPECT_TRUE(DetailedF1Properties.getFunctionEmbedding().approximatelyEquals(
@@ -1048,7 +1043,7 @@ BottomBlock2:
 }
 
 TEST_F(FunctionPropertiesAnalysisTest, FunctionReturnVectors) {
-  LLVMContext C;
+  LLVMContext C(&EnableDetailedPropertiesOptions);
   std::unique_ptr<Module> M = makeLLVMModule(C,
                                              R"IR(
 define <4 x i64> @f1(<4 x i64> %a) {
@@ -1064,7 +1059,6 @@ declare <4 x ptr> @f4()
 )IR");
 
   Function *F1 = M->getFunction("f1");
-  enableDetailedProperties(C);
   FunctionPropertiesInfo DetailedF1Properties = buildFPI(*F1);
   EXPECT_EQ(DetailedF1Properties.CallReturnsVectorIntCount, 1);
   EXPECT_EQ(DetailedF1Properties.CallReturnsVectorFloatCount, 1);

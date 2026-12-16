@@ -297,12 +297,33 @@ FileSpecList TestingProperties::GetSafeAutoLoadPaths() const {
 
 LoadPluginCallbackType Debugger::g_load_plugin_callback = nullptr;
 
+/// Whether changing target.load-script-from-symbol-file from \p old_value to
+/// the value \p target has now can let more modules run their scripts. We
+/// don't need to check here whether those scripts already ran: the target
+/// records each module whose scripts it loaded, and skips them.
+static bool LoadsMoreScripts(LoadScriptFromSymFile old_value,
+                             const Target &target) {
+  switch (target.TargetProperties::GetLoadScriptFromSymbolFile()) {
+  case eLoadScriptFromSymFileTrue:
+    return old_value != eLoadScriptFromSymFileTrue;
+  case eLoadScriptFromSymFileTrusted:
+    return old_value == eLoadScriptFromSymFileFalse ||
+           old_value == eLoadScriptFromSymFileWarn;
+  case eLoadScriptFromSymFileFalse:
+  case eLoadScriptFromSymFileWarn:
+    return false;
+  }
+  llvm_unreachable("unhandled LoadScriptFromSymFile");
+}
+
 Status Debugger::SetPropertyValue(const ExecutionContext *exe_ctx,
                                   VarSetOperationType op,
                                   llvm::StringRef property_path,
                                   llvm::StringRef value) {
-  bool is_load_script =
-      (property_path == "target.load-script-from-symbol-file");
+  // Changing either setting can let more modules auto-load their scripts.
+  bool affects_script_loading =
+      (property_path == "target.load-script-from-symbol-file" ||
+       property_path == "target.auto-load-scripts-for-modules");
   // These properties might change how we visualize data.
   bool invalidate_data_vis = (property_path == "escape-non-printables");
   invalidate_data_vis |=
@@ -313,7 +334,7 @@ Status Debugger::SetPropertyValue(const ExecutionContext *exe_ctx,
 
   TargetSP target_sp;
   LoadScriptFromSymFile load_script_old_value = eLoadScriptFromSymFileFalse;
-  if (is_load_script && exe_ctx && exe_ctx->GetTargetSP()) {
+  if (affects_script_loading && exe_ctx && exe_ctx->GetTargetSP()) {
     target_sp = exe_ctx->GetTargetSP();
     load_script_old_value =
         target_sp->TargetProperties::GetLoadScriptFromSymbolFile();
@@ -368,16 +389,21 @@ Status Debugger::SetPropertyValue(const ExecutionContext *exe_ctx,
       if (!GetUseSourceCache()) {
         m_source_file_cache.Clear();
       }
-    } else if (is_load_script && target_sp &&
-               load_script_old_value == eLoadScriptFromSymFileWarn) {
-      if (target_sp->TargetProperties::GetLoadScriptFromSymbolFile() ==
-          eLoadScriptFromSymFileTrue) {
-        std::list<Status> errors;
-        if (!target_sp->LoadScriptingResources(errors)) {
-          lldb::StreamUP s = GetAsyncErrorStream();
-          for (auto &error : errors)
-            s->Printf("%s\n", error.AsCString());
-        }
+    } else if (target_sp &&
+               (property_path == "target.auto-load-scripts-for-modules" ||
+                LoadsMoreScripts(load_script_old_value, *target_sp))) {
+      // LoadsMoreScripts only checks target.load-script-from-symbol-file, but
+      // we also need to handle target.auto-load-scripts-for-modules, which
+      // sets the allowed modules as elements of a dictionary. We could read
+      // the dictionary as a filter here, but LoadScriptingResources does that
+      // check for us, so it's simpler to always call it for that setting. It
+      // loads the scripts the same way LLDB does when it adds a module, so
+      // __lldb_module_added_to_target gets the target too.
+      std::list<Status> errors;
+      if (!target_sp->LoadScriptingResources(errors)) {
+        lldb::StreamUP s = GetAsyncErrorStream();
+        for (auto &error : errors)
+          s->Printf("%s\n", error.AsCString());
       }
     }
   }

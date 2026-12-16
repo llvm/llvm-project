@@ -4421,8 +4421,25 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerLoad(GAnyLoad &LoadMI) {
     // Assume we're being asked to decompose an unaligned load.
     // TODO: If this requires multiple splits, handle them all at once.
     auto &Ctx = MF.getFunction().getContext();
-    if (TLI.allowsMemoryAccess(Ctx, MIRBuilder.getDataLayout(), MemTy, MMO))
+    if (TLI.allowsMemoryAccess(Ctx, MIRBuilder.getDataLayout(), MemTy, MMO)) {
+      // If the load is unsupported (too larger) split it into a separate load +
+      // extend and let the load legalize.
+      if (!DstTy.isVector() && MemSizeInBits < DstTy.getSizeInBits()) {
+        auto NewLoad = MIRBuilder.buildLoad(MemTy, PtrReg, MMO);
+        if (LoadMI.getOpcode() == TargetOpcode::G_LOAD)
+          MIRBuilder.buildAnyExt(DstReg, NewLoad);
+        else if (LoadMI.getOpcode() == TargetOpcode::G_ZEXTLOAD)
+          MIRBuilder.buildZExt(DstReg, NewLoad);
+        else if (LoadMI.getOpcode() == TargetOpcode::G_SEXTLOAD)
+          MIRBuilder.buildSExt(DstReg, NewLoad);
+        else
+          llvm_unreachable("Unexpected load op");
+        LoadMI.eraseFromParent();
+        return Legalized;
+      }
+
       return UnableToLegalize;
+    }
 
     SmallSplitSize = LargeSplitSize = MemSizeInBits / 2;
   }
@@ -5218,6 +5235,11 @@ LegalizerHelper::lower(MachineInstr &MI, unsigned TypeIdx, LLT LowerHintTy) {
   case G_SMULFIXSAT:
   case G_UMULFIXSAT:
     return lowerMulfix(MI);
+  case G_DEBUGTRAP:
+  case G_UBSANTRAP:
+    MIRBuilder.buildTrap().setMIFlags(MI.getFlags());
+    MI.eraseFromParent();
+    return Legalized;
   }
 }
 
@@ -9878,7 +9900,6 @@ LegalizerHelper::LegalizeResult
 LegalizerHelper::lowerShuffleVector(MachineInstr &MI) {
   auto [DstReg, DstTy, Src0Reg, Src0Ty, Src1Reg, Src1Ty] =
       MI.getFirst3RegLLTs();
-  LLT IdxTy = LLT::scalar(32);
 
   ArrayRef<int> Mask = MI.getOperand(3).getShuffleMask();
   Register Undef;
@@ -9902,9 +9923,10 @@ LegalizerHelper::lowerShuffleVector(MachineInstr &MI) {
     int ExtractIdx = Idx < NumElts ? Idx : Idx - NumElts;
     auto [It, Inserted] = CachedExtract.try_emplace(Idx);
     if (Inserted) {
-      auto IdxK = MIRBuilder.buildConstant(IdxTy, ExtractIdx);
       It->second =
-          MIRBuilder.buildExtractVectorElement(EltTy, SrcVec, IdxK).getReg(0);
+          MIRBuilder
+              .buildExtractVectorElementConstant(EltTy, SrcVec, ExtractIdx)
+              .getReg(0);
     }
     BuildVec.push_back(It->second);
   }

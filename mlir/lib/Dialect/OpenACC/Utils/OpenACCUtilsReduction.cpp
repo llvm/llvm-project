@@ -51,14 +51,18 @@ ReductionOperator translateAtomicRMWKind(arith::AtomicRMWKind kind) {
     return ReductionOperator::AccMul;
   case arith::AtomicRMWKind::maxs:
   case arith::AtomicRMWKind::maxu:
-  case arith::AtomicRMWKind::maximumf:
-  case arith::AtomicRMWKind::maxnumf:
     return ReductionOperator::AccMax;
+  case arith::AtomicRMWKind::maximumf:
+    return ReductionOperator::AccMaximumf;
+  case arith::AtomicRMWKind::maxnumf:
+    return ReductionOperator::AccMaxnumf;
   case arith::AtomicRMWKind::minu:
   case arith::AtomicRMWKind::mins:
-  case arith::AtomicRMWKind::minimumf:
-  case arith::AtomicRMWKind::minnumf:
     return ReductionOperator::AccMin;
+  case arith::AtomicRMWKind::minimumf:
+    return ReductionOperator::AccMinimumf;
+  case arith::AtomicRMWKind::minnumf:
+    return ReductionOperator::AccMinnumf;
   case arith::AtomicRMWKind::andi:
     return ReductionOperator::AccIand;
   case arith::AtomicRMWKind::ori:
@@ -185,6 +189,12 @@ static TypedAttr getReductionIdentityValueAttr(arith::AtomicRMWKind kind,
 
 Value createIdentityValue(OpBuilder &b, Location loc, Type type,
                           arith::AtomicRMWKind kind, bool useOnlyFiniteValue) {
+  if (auto reducible = dyn_cast<ReducibleType>(type)) {
+    Value id =
+        reducible.createIdentityValue(b, loc, translateAtomicRMWKind(kind));
+    assert(id && "expected identity value from ReducibleType");
+    return id;
+  }
   TypedAttr typedAttr =
       getReductionIdentityValueAttr(kind, type, b, loc, useOnlyFiniteValue);
   assert(typedAttr && "expected identity attribute");
@@ -200,10 +210,29 @@ Value createIdentityValue(OpBuilder &b, Location loc, Type type,
   return arith::ConstantOp::create(b, loc, typedAttr);
 }
 
+Value createIdentityValue(OpBuilder &b, Location loc, Type type,
+                          ReductionOperator redOp, bool useOnlyFiniteValue) {
+  if (auto reducible = dyn_cast<ReducibleType>(type)) {
+    Value id = reducible.createIdentityValue(b, loc, redOp);
+    assert(id && "expected identity value from ReducibleType");
+    return id;
+  }
+  std::optional<arith::AtomicRMWKind> kind =
+      translateACCReductionOperator(redOp, type);
+  assert(kind && "expected AtomicRMWKind for reduction operator");
+  return createIdentityValue(b, loc, type, *kind, useOnlyFiniteValue);
+}
+
 Value generateReductionOp(OpBuilder &b, Location loc, Value lhs, Value rhs,
                           arith::AtomicRMWKind kind) {
   assert(lhs.getType() == rhs.getType() &&
          "expected same type for lhs and rhs");
+  if (auto reducible = dyn_cast<ReducibleType>(lhs.getType())) {
+    Value combined = reducible.createReductionCombiner(
+        b, loc, lhs, rhs, translateAtomicRMWKind(kind));
+    assert(combined && "expected reduction combiner from ReducibleType");
+    return combined;
+  }
   if (isa<ComplexType>(lhs.getType())) {
     switch (kind) {
     case arith::AtomicRMWKind::addf:
@@ -217,5 +246,19 @@ Value generateReductionOp(OpBuilder &b, Location loc, Value lhs, Value rhs,
   return arith::getReductionOp(kind, b, loc, lhs, rhs);
 }
 
+Value generateReductionOp(OpBuilder &b, Location loc, Value lhs, Value rhs,
+                          ReductionOperator redOp) {
+  assert(lhs.getType() == rhs.getType() &&
+         "expected same type for lhs and rhs");
+  if (auto reducible = dyn_cast<ReducibleType>(lhs.getType())) {
+    Value combined = reducible.createReductionCombiner(b, loc, lhs, rhs, redOp);
+    assert(combined && "expected reduction combiner from ReducibleType");
+    return combined;
+  }
+  std::optional<arith::AtomicRMWKind> kind =
+      translateACCReductionOperator(redOp, lhs.getType());
+  assert(kind && "expected AtomicRMWKind for reduction operator");
+  return generateReductionOp(b, loc, lhs, rhs, *kind);
+}
 } // namespace acc
 } // namespace mlir

@@ -28,9 +28,6 @@ def Is32Bit : Predicate<"!Subtarget->is64Bit()">,
 def Is64Bit : Predicate<"Subtarget->is64Bit()">,
               AssemblerPredicate<(all_of Feature64Bit)>;
 
-def UseSoftMulDiv : Predicate<"Subtarget->useSoftMulDiv()">,
-              AssemblerPredicate<(all_of FeatureSoftMulDiv)>;
-
 // HasV9 - This predicate is true when the target processor supports V9
 // instructions.  Note that the machine may be running in 32-bit mode.
 def HasV9   : Predicate<"Subtarget->isV9()">,
@@ -47,6 +44,11 @@ def HasNoV9 : Predicate<"!Subtarget->isV9()">;
 def HasV8 : Predicate<"Subtarget->isV8()">,
             AssemblerPredicate<(all_of FeatureV8)>;
 def HasNoV8 : Predicate<"!Subtarget->isV8()">;
+
+// HasMul - This predicate is true when the target processor has the integer
+// multiply instructions: V8, and the V7 based SPARClite and SPARClet.
+def HasMul : Predicate<"Subtarget->hasMul()">,
+             AssemblerPredicate<(all_of FeatureMul)>;
 
 // HasVIS - This is true when the target processor has VIS extensions.
 def HasVIS : Predicate<"Subtarget->isVIS()">,
@@ -97,7 +99,9 @@ def HasLeonStbarOptions : Predicate<"Subtarget->hasLeonStbarOptions()">,
 def HasUMAC_SMAC : Predicate<"Subtarget->hasUmacSmac()">;
 
 def HasFMULS : Predicate<"!Subtarget->hasNoFMULS()">;
-def HasFSMULD : Predicate<"!Subtarget->hasNoFSMULD()">;
+// fsmuld is new in V8.
+def HasFSMULD : Predicate<"Subtarget->isV8() && !Subtarget->hasNoFSMULD()">,
+                AssemblerPredicate<(all_of FeatureV8)>;
 
 // UseDeprecatedInsts - This predicate is true when the target processor is a
 // V8, or when it is V9 but the V8 deprecated instructions are efficient enough
@@ -123,6 +127,14 @@ def sparc_ptr_rc : RegClassByHwMode<
 // Both cases can use the same decoder method, so avoid the dispatch
 // by hwmode by setting an explicit DecoderMethod
 def ptr_op : RegisterOperand<sparc_ptr_rc> {
+  let DecoderMethod = "DecodeIntRegsRegisterClass";
+}
+
+def sparc_tailcall_ptr_rc : RegClassByHwMode<
+  [SPARC32, SPARC64],
+  [TailCallRegs, TailCallI64Regs]>;
+
+def tailcall_ptr_op : RegisterOperand<sparc_tailcall_ptr_rc> {
   let DecoderMethod = "DecodeIntRegsRegisterClass";
 }
 
@@ -237,6 +249,11 @@ def MEMrr : Operand<iPTR> {
 def MEMri : Operand<iPTR> {
   let PrintMethod = "printMemOperand";
   let MIOperandInfo = (ops ptr_op, simm13Op);
+  let ParserMatchClass = SparcMEMriAsmOperand;
+}
+def TailCallMEMri : Operand<iPTR> {
+  let PrintMethod = "printMemOperand";
+  let MIOperandInfo = (ops tailcall_ptr_op, simm13Op);
   let ParserMatchClass = SparcMEMriAsmOperand;
 }
 
@@ -852,6 +869,8 @@ let mayLoad = 1, isAsmParserOnly = 1 in {
 
 def : Pat<(i32 (load_gdop ADDRrr:$addr, tconstpool:$sym)),
           (GDOP_LDrr ADDRrr:$addr, tconstpool:$sym)>;
+def : Pat<(i32 (load_gdop ADDRrr:$addr, tjumptable:$sym)),
+          (GDOP_LDrr ADDRrr:$addr, tjumptable:$sym)>;
 def : Pat<(i32 (load_gdop ADDRrr:$addr, tblockaddress:$sym)),
           (GDOP_LDrr ADDRrr:$addr, tblockaddress:$sym)>;
 
@@ -1045,7 +1064,7 @@ def : Pat<(SPcmpicc i32:$lhs, i32:$rhs), (SUBCCrr $lhs, $rhs)>;
 def : Pat<(SPcmpicc i32:$lhs, (i32 simm13:$rhs)), (SUBCCri $lhs, imm:$rhs)>;
 
 // Section B.18 - Multiply Instructions, p. 113
-let Predicates = [HasV8] in {
+let Predicates = [HasMul] in {
 let Defs = [Y] in {
   defm UMUL : F3_12<"umul", 0b001010, umullohi, IntRegs, i32, simm13Op, IIC_iu_umul>;
   defm SMUL : F3_12<"smul", 0b001011, smullohi, IntRegs, i32, simm13Op, IIC_iu_smul>;
@@ -1055,7 +1074,7 @@ let Defs = [Y, ICC] in {
   defm UMULCC : F3_12np<"umulcc", 0b011010, IIC_iu_umul>;
   defm SMULCC : F3_12np<"smulcc", 0b011011, IIC_iu_smul>;
 }
-} // Predicates = [HasV8]
+} // Predicates = [HasMul]
 
 let Defs = [Y, ICC], Uses = [Y, ICC] in {
   defm MULSCC : F3_12np<"mulscc", 0b100100>;
@@ -1634,7 +1653,7 @@ def FSMULD : F3_3<2, 0b110100, 0b001101001,
                   [(set f64:$rd, (fmul (fpextend f32:$rs1),
                                         (fpextend f32:$rs2)))],
                   IIC_fpu_muld>,
-		  Requires<[HasFSMULD, HasV8]>;
+		  Requires<[HasFSMULD]>;
 def FDMULQ : F3_3<2, 0b110100, 0b001101110,
                   (outs QFPRegs:$rd), (ins DFPRegs:$rs1, DFPRegs:$rs2),
                   "fdmulq $rs1, $rs2, $rd",
@@ -1800,7 +1819,8 @@ def : Pat<(tailcall (iPTR texternalsym:$dst)),
 let isCodeGenOnly = 1, isReturn = 1, hasDelaySlot = 1, isTerminator = 1,
     isBarrier = 1, isCall = 1, rd = 0 in {
   def TAIL_CALLri : F3_2<2, 0b111000,
-                         (outs), (ins (MEMri $rs1, $simm13):$addr, variable_ops),
+                         (outs),
+                         (ins (TailCallMEMri $rs1, $simm13):$addr, variable_ops),
                          "jmp $addr",
                          [(tailcall ADDRri:$addr)],
                          IIC_jmp>;
@@ -2143,12 +2163,16 @@ def : Pat<(SPhi tglobaladdr:$in), (SETHIi tglobaladdr:$in)>;
 def : Pat<(SPlo tglobaladdr:$in), (ORri (i32 G0), tglobaladdr:$in)>;
 def : Pat<(SPhi tconstpool:$in), (SETHIi tconstpool:$in)>;
 def : Pat<(SPlo tconstpool:$in), (ORri (i32 G0), tconstpool:$in)>;
+def : Pat<(SPhi tjumptable:$in), (SETHIi tjumptable:$in)>;
+def : Pat<(SPlo tjumptable:$in), (ORri (i32 G0), tjumptable:$in)>;
 
 // GOTDATA_OP hix22/lox10 pairs.
 def : Pat<(xor (SPhi tglobaladdr:$in1), (SPlo tglobaladdr:$in2)),
           (XORri (SETHIi tglobaladdr:$in1), (tglobaladdr:$in2))>;
 def : Pat<(xor (SPhi tconstpool:$in1), (SPlo tconstpool:$in2)),
           (XORri (SETHIi tconstpool:$in1), (tconstpool:$in2))>;
+def : Pat<(xor (SPhi tjumptable:$in1), (SPlo tjumptable:$in2)),
+          (XORri (SETHIi tjumptable:$in1), (tjumptable:$in2))>;
 def : Pat<(xor (SPhi tblockaddress:$in1), (SPlo tblockaddress:$in2)),
           (XORri (SETHIi tblockaddress:$in1), (tblockaddress:$in2))>;
 
@@ -2167,6 +2191,7 @@ def : Pat<(SPlo tblockaddress:$in), (ORri (i32 G0), tblockaddress:$in)>;
 // Add reg, lo.  This is used when taking the addr of a global/constpool entry.
 def : Pat<(add iPTR:$r, (SPlo tglobaladdr:$in)), (ADDri $r, tglobaladdr:$in)>;
 def : Pat<(add iPTR:$r, (SPlo tconstpool:$in)),  (ADDri $r, tconstpool:$in)>;
+def : Pat<(add iPTR:$r, (SPlo tjumptable:$in)),  (ADDri $r, tjumptable:$in)>;
 def : Pat<(add iPTR:$r, (SPlo tblockaddress:$in)),
                         (ADDri $r, tblockaddress:$in)>;
 }
