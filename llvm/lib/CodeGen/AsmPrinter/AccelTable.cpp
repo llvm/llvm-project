@@ -878,11 +878,10 @@ template <typename OutT> void Dwarf5AccelTableWriter<OutT>::emit() {
 }
 
 void llvm::emitAppleAccelTableImpl(AsmPrinter *Asm, AccelTableBase &Contents,
-                                   StringRef Prefix, const MCSymbol *SecBegin,
                                    ArrayRef<AppleAccelTableData::Atom> Atoms) {
   Contents.finalize();
   // The offsets of the hash data are computed relative to the start of the
-  // table, which SecBegin labels.
+  // table, which is the start of the section.
   AsmPrinterOutput Out(Asm);
   AppleAccelTableWriter<AsmPrinterOutput>(Out, Contents, Atoms).emit();
 }

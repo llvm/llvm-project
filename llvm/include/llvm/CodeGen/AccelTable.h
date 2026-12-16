@@ -441,18 +441,16 @@ public:
 
 LLVM_ABI void
 emitAppleAccelTableImpl(AsmPrinter *Asm, AccelTableBase &Contents,
-                        StringRef Prefix, const MCSymbol *SecBegin,
                         ArrayRef<AppleAccelTableData::Atom> Atoms);
 
 /// Emit an Apple Accelerator Table consisting of entries in the specified
 /// AccelTable. The DataT template parameter should be derived from
-/// AppleAccelTableData. \p SecBegin must label the start of the table: the
-/// offsets of the hash data are relative to it.
+/// AppleAccelTableData. The table must start at the beginning of the current
+/// section: the offsets of the hash data are relative to it.
 template <typename DataT>
-void emitAppleAccelTable(AsmPrinter *Asm, AccelTable<DataT> &Contents,
-                         StringRef Prefix, const MCSymbol *SecBegin) {
+void emitAppleAccelTable(AsmPrinter *Asm, AccelTable<DataT> &Contents) {
   static_assert(std::is_convertible<DataT *, AppleAccelTableData *>::value);
-  emitAppleAccelTableImpl(Asm, Contents, Prefix, SecBegin, DataT::Atoms);
+  emitAppleAccelTableImpl(Asm, Contents, DataT::Atoms);
 }
 
 LLVM_ABI void
