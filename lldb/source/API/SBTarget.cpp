@@ -2572,9 +2572,8 @@ lldb::SBValue SBTarget::GetValueForVariablePathWithMode(
     Status error;
     ValueObjectSP value_sp(target_sp->GetValueForVariableExpressionPath(
         var_path, eNoDynamicValues,
-        StackFrame::eExpressionPathOptionCheckPtrVsMember |
-            StackFrame::eExpressionPathOptionsAllowDirectIVarAccess,
-        var_sp, error, mode));
+        StackFrame::eExpressionPathOptionCheckPtrVsMember, var_sp, error,
+        mode));
     sb_value.SetSP(value_sp, use_dynamic);
   }
   return sb_value;

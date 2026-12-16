@@ -1610,7 +1610,7 @@ public:
   /// \param[out] var_sp
   ///     A VariableSP that will be set to the variable described in the
   ///     var_expr path. Set to nullptr if the result is an evaluated
-  ///     const value.
+  ///     value.
   ///
   /// \param[out] error
   ///     Record any errors encountered while evaluating var_expr.

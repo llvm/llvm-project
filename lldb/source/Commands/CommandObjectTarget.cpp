@@ -970,6 +970,8 @@ protected:
     }
   }
 
+  // Form a SymbolContextList specified by options `--shlib` and `--file`.
+  // Returns an empty list if the options are not provided.
   SymbolContextList GetSymbolContextList(Target &target,
                                          CommandReturnObject &result) {
     const FileSpecList &compile_units =
@@ -1047,9 +1049,7 @@ protected:
               return;
             Status dil_error;
             uint32_t expr_path_options =
-                StackFrame::eExpressionPathOptionCheckPtrVsMember |
-                StackFrame::eExpressionPathOptionsAllowDirectIVarAccess |
-                StackFrame::eExpressionPathOptionsInspectAnonymousUnions;
+                StackFrame::eExpressionPathOptionCheckPtrVsMember;
             lldb::VariableSP var_sp;
             ValueObjectSP valobj_sp = target->GetValueForVariableExpressionPath(
                 arg.ref(), m_varobj_options.use_dynamic, expr_path_options,
