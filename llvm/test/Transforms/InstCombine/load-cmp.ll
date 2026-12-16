@@ -409,6 +409,24 @@ define i1 @pr93017(i64 %idx) {
 
 @g_i32_lo = internal constant [4 x i32] [i32 1, i32 2, i32 3, i32 4]
 
+; The constant offset is the size of the global, so there are no entries to scan.
+define <4 x i1> @load_cmp_vec_offset_at_end(i32 %idx) {
+; CHECK-LABEL: @load_cmp_vec_offset_at_end(
+; CHECK-NEXT:    [[ROW:%.*]] = shl nuw nsw i32 [[IDX:%.*]], 7
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw i8, ptr @g_i32_lo, i32 [[ROW]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i32 16
+; CHECK-NEXT:    [[V:%.*]] = load <4 x i32>, ptr [[P]], align 4
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq <4 x i32> [[V]], zeroinitializer
+; CHECK-NEXT:    ret <4 x i1> [[CMP]]
+;
+  %row = shl nuw nsw i32 %idx, 7
+  %base = getelementptr inbounds i8, ptr @g_i32_lo, i32 %row
+  %p = getelementptr inbounds i8, ptr %base, i32 16
+  %v = load <4 x i32>, ptr %p, align 4
+  %cmp = icmp eq <4 x i32> %v, zeroinitializer
+  ret <4 x i1> %cmp
+}
+
 ; Mask is 0b10101010
 define i1 @load_vs_array_type_mismatch1(i32 %idx) {
 ; CHECK-LABEL: @load_vs_array_type_mismatch1(

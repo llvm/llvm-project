@@ -2509,13 +2509,10 @@ The AMDGPU backend implements the following LLVM IR intrinsics.
   - Sets the floating point environment to the specified state.
 * - {ref}`llvm.is.debugging.enabled <llvm.is.debugging.enabled>`
   - Supported when the `debugging-enabled-query`
-    feature is enabled, by default on GFX11.5, GFX12,
-    and GFX13 targets. This feature controls both CDBG
-    branch fusion and register-based value materialization.
-    Other subtargets, including supported targets with
-    this feature disabled, lower the result to `false`
-    without reading debugging state. The feature does not
-    control CDBG instruction availability in the assembler.
+    feature is enabled, which is the default on GFX11.5,
+    GFX12, GFX12.5, and GFX13 targets. On all other
+    subtargets, or when the feature is explicitly
+    disabled, the result is `false`.
 
     The target-defined execution context is the current wave.
     The result is uniform across the active lanes of that
@@ -2533,30 +2530,6 @@ The AMDGPU backend implements the following LLVM IR intrinsics.
     bits, and provides an interface allowing the user
     mode runtime or an external debugger to control
     the setting.
-
-    The intrinsic lowers in one of two forms.
-    When the query feeds a single conditional branch in the
-    same basic block, with no intervening observable
-    operations, it may fuse into a single
-    `s_cbranch_cdbgsys_or_user`. Branch-hint and
-    negated-condition forms are supported; other uses of
-    the query value prevent fusion.
-
-    Any other use materializes an `i1` by reading the
-    adjacent `COND_DBG_USER` and `COND_DBG_SYS` bits
-    and testing them against zero. The register holding
-    them differs by generation:
-
-    ```none
-    ; GFX11.5
-    s_getreg_b32 s0, hwreg(HW_REG_STATUS, 20, 2)
-    ; GFX12
-    s_getreg_b32 s0, hwreg(HW_REG_WAVE_STATE_PRIV, 16, 2)
-    ; GFX13
-    s_getreg_b32 s0, hwreg(HW_REG_WAVE_STATUS, 20, 2)
-    ; all generations
-    s_cmp_lg_u32 s0, 0
-    ```
 * - llvm.amdgcn.readfirstlane
   - Provides direct access to v_readfirstlane_b32.
     Returns the value in the lowest active lane of the input operand.

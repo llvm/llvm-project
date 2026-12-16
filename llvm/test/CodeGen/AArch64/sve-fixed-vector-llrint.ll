@@ -461,9 +461,9 @@ define <32 x i64> @llrint_v32f64(<32 x double> %x) nounwind {
 ; CHECK-LABEL: llrint_v32f64:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ldp q17, q16, [sp, #96]
-; CHECK-NEXT:    ptrue p0.d, vl2
+; CHECK-NEXT:    ptrue p1.d, vl2
 ; CHECK-NEXT:    ldp q19, q18, [sp, #64]
-; CHECK-NEXT:    ptrue p1.d, vl4
+; CHECK-NEXT:    ptrue p0.d, vl4
 ; CHECK-NEXT:    // kill: def $q6 killed $q6 def $z6
 ; CHECK-NEXT:    // kill: def $q7 killed $q7 def $z7
 ; CHECK-NEXT:    // kill: def $q4 killed $q4 def $z4
@@ -473,46 +473,46 @@ define <32 x i64> @llrint_v32f64(<32 x double> %x) nounwind {
 ; CHECK-NEXT:    // kill: def $q3 killed $q3 def $z3
 ; CHECK-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; CHECK-NEXT:    mov x9, #28 // =0x1c
-; CHECK-NEXT:    splice z17.d, p0, z17.d, z16.d
+; CHECK-NEXT:    splice z17.d, p1, z17.d, z16.d
 ; CHECK-NEXT:    ldp q20, q16, [sp, #32]
-; CHECK-NEXT:    splice z19.d, p0, z19.d, z18.d
+; CHECK-NEXT:    splice z19.d, p1, z19.d, z18.d
 ; CHECK-NEXT:    ldp q21, q18, [sp]
-; CHECK-NEXT:    splice z6.d, p0, z6.d, z7.d
-; CHECK-NEXT:    splice z4.d, p0, z4.d, z5.d
-; CHECK-NEXT:    splice z2.d, p0, z2.d, z3.d
-; CHECK-NEXT:    splice z20.d, p0, z20.d, z16.d
-; CHECK-NEXT:    splice z0.d, p0, z0.d, z1.d
-; CHECK-NEXT:    splice z21.d, p0, z21.d, z18.d
-; CHECK-NEXT:    frintx z17.d, p1/m, z17.d
-; CHECK-NEXT:    frintx z19.d, p1/m, z19.d
-; CHECK-NEXT:    frintx z6.d, p1/m, z6.d
-; CHECK-NEXT:    frintx z4.d, p1/m, z4.d
-; CHECK-NEXT:    frintx z2.d, p1/m, z2.d
-; CHECK-NEXT:    frintx z20.d, p1/m, z20.d
-; CHECK-NEXT:    frintx z0.d, p1/m, z0.d
-; CHECK-NEXT:    frintx z21.d, p1/m, z21.d
-; CHECK-NEXT:    fcvtzs z17.d, p1/m, z17.d
-; CHECK-NEXT:    fcvtzs z19.d, p1/m, z19.d
-; CHECK-NEXT:    fcvtzs z6.d, p1/m, z6.d
-; CHECK-NEXT:    fcvtzs z4.d, p1/m, z4.d
-; CHECK-NEXT:    fcvtzs z2.d, p1/m, z2.d
-; CHECK-NEXT:    fcvtzs z20.d, p1/m, z20.d
-; CHECK-NEXT:    fcvtzs z0.d, p1/m, z0.d
-; CHECK-NEXT:    fcvtzs z21.d, p1/m, z21.d
-; CHECK-NEXT:    st1d { z17.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    splice z6.d, p1, z6.d, z7.d
+; CHECK-NEXT:    splice z4.d, p1, z4.d, z5.d
+; CHECK-NEXT:    splice z2.d, p1, z2.d, z3.d
+; CHECK-NEXT:    splice z20.d, p1, z20.d, z16.d
+; CHECK-NEXT:    splice z0.d, p1, z0.d, z1.d
+; CHECK-NEXT:    splice z21.d, p1, z21.d, z18.d
+; CHECK-NEXT:    frintx z17.d, p0/m, z17.d
+; CHECK-NEXT:    frintx z19.d, p0/m, z19.d
+; CHECK-NEXT:    frintx z6.d, p0/m, z6.d
+; CHECK-NEXT:    frintx z4.d, p0/m, z4.d
+; CHECK-NEXT:    frintx z2.d, p0/m, z2.d
+; CHECK-NEXT:    frintx z20.d, p0/m, z20.d
+; CHECK-NEXT:    frintx z0.d, p0/m, z0.d
+; CHECK-NEXT:    frintx z21.d, p0/m, z21.d
+; CHECK-NEXT:    fcvtzs z17.d, p0/m, z17.d
+; CHECK-NEXT:    fcvtzs z19.d, p0/m, z19.d
+; CHECK-NEXT:    fcvtzs z6.d, p0/m, z6.d
+; CHECK-NEXT:    fcvtzs z4.d, p0/m, z4.d
+; CHECK-NEXT:    fcvtzs z2.d, p0/m, z2.d
+; CHECK-NEXT:    fcvtzs z20.d, p0/m, z20.d
+; CHECK-NEXT:    fcvtzs z0.d, p0/m, z0.d
+; CHECK-NEXT:    fcvtzs z21.d, p0/m, z21.d
+; CHECK-NEXT:    st1d { z17.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #24 // =0x18
-; CHECK-NEXT:    st1d { z19.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z19.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #20 // =0x14
-; CHECK-NEXT:    st1d { z20.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z20.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #16 // =0x10
-; CHECK-NEXT:    st1d { z21.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z21.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #12 // =0xc
-; CHECK-NEXT:    st1d { z6.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z6.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #8 // =0x8
-; CHECK-NEXT:    st1d { z4.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z4.d }, p0, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #4 // =0x4
-; CHECK-NEXT:    st1d { z2.d }, p1, [x8, x9, lsl #3]
-; CHECK-NEXT:    st1d { z0.d }, p1, [x8]
+; CHECK-NEXT:    st1d { z2.d }, p0, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z0.d }, p0, [x8]
 ; CHECK-NEXT:    ret
   %a = call <32 x i64> @llvm.llrint.v32i64.v16f64(<32 x double> %x)
   ret <32 x i64> %a
@@ -536,16 +536,16 @@ define <2 x i64> @llrint_v2i64_v2fp128(<2 x fp128> %x) nounwind {
 ; CHECK-LABEL: llrint_v2i64_v2fp128:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    sub sp, sp, #48
-; CHECK-NEXT:    str q0, [sp] // 16-byte Spill
+; CHECK-NEXT:    str q0, [sp, #16] // 16-byte Spill
 ; CHECK-NEXT:    mov v0.16b, v1.16b
 ; CHECK-NEXT:    str x30, [sp, #32] // 8-byte Spill
 ; CHECK-NEXT:    bl llrintl
 ; CHECK-NEXT:    fmov d0, x0
-; CHECK-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-NEXT:    ldr q0, [sp] // 16-byte Reload
+; CHECK-NEXT:    str q0, [sp] // 16-byte Spill
+; CHECK-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
 ; CHECK-NEXT:    bl llrintl
 ; CHECK-NEXT:    fmov d0, x0
-; CHECK-NEXT:    ldr q1, [sp, #16] // 16-byte Reload
+; CHECK-NEXT:    ldr q1, [sp] // 16-byte Reload
 ; CHECK-NEXT:    ldr x30, [sp, #32] // 8-byte Reload
 ; CHECK-NEXT:    mov v0.d[1], v1.d[0]
 ; CHECK-NEXT:    add sp, sp, #48
@@ -631,21 +631,22 @@ define <8 x i64> @llrint_v8i64_v8fp128(<8 x fp128> %x) nounwind {
 ; CHECK-NEXT:    fmov d0, x21
 ; CHECK-NEXT:    str q0, [sp, #48] // 16-byte Spill
 ; CHECK-NEXT:    fmov d0, x19
-; CHECK-NEXT:    str q0, [sp] // 16-byte Spill
+; CHECK-NEXT:    str q0, [sp, #32] // 16-byte Spill
 ; CHECK-NEXT:    ldr q0, [sp, #96] // 16-byte Reload
 ; CHECK-NEXT:    str q1, [sp, #96] // 16-byte Spill
 ; CHECK-NEXT:    fmov d1, x22
-; CHECK-NEXT:    str q1, [sp, #32] // 16-byte Spill
-; CHECK-NEXT:    fmov d1, x20
 ; CHECK-NEXT:    str q1, [sp, #16] // 16-byte Spill
+; CHECK-NEXT:    fmov d1, x20
+; CHECK-NEXT:    str q1, [sp] // 16-byte Spill
 ; CHECK-NEXT:    bl llrintl
 ; CHECK-NEXT:    fmov d1, x0
-; CHECK-NEXT:    ldp q0, q2, [sp] // 32-byte Folded Reload
+; CHECK-NEXT:    ldp q3, q0, [sp, #16] // 32-byte Folded Reload
+; CHECK-NEXT:    ldr q2, [sp] // 16-byte Reload
 ; CHECK-NEXT:    ldp x20, x19, [sp, #160] // 16-byte Folded Reload
-; CHECK-NEXT:    ldr x30, [sp, #112] // 8-byte Reload
 ; CHECK-NEXT:    ldp x22, x21, [sp, #144] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr x30, [sp, #112] // 8-byte Reload
 ; CHECK-NEXT:    mov v0.d[1], v1.d[0]
-; CHECK-NEXT:    ldp q3, q1, [sp, #32] // 32-byte Folded Reload
+; CHECK-NEXT:    ldr q1, [sp, #48] // 16-byte Reload
 ; CHECK-NEXT:    ldp x24, x23, [sp, #128] // 16-byte Folded Reload
 ; CHECK-NEXT:    mov v1.d[1], v2.d[0]
 ; CHECK-NEXT:    ldr q2, [sp, #64] // 16-byte Reload
@@ -666,11 +667,11 @@ define <16 x i64> @llrint_v16fp128(<16 x fp128> %x) nounwind {
 ; CHECK-NEXT:    stp q3, q1, [sp, #240] // 32-byte Folded Spill
 ; CHECK-NEXT:    ldr q1, [sp, #464]
 ; CHECK-NEXT:    stp x29, x30, [sp, #272] // 16-byte Folded Spill
-; CHECK-NEXT:    stp q2, q4, [sp, #16] // 32-byte Folded Spill
-; CHECK-NEXT:    stp q1, q5, [sp, #192] // 32-byte Folded Spill
+; CHECK-NEXT:    str q1, [sp, #208] // 16-byte Spill
 ; CHECK-NEXT:    ldr q1, [sp, #480]
 ; CHECK-NEXT:    stp x28, x27, [sp, #288] // 16-byte Folded Spill
-; CHECK-NEXT:    str q1, [sp, #176] // 16-byte Spill
+; CHECK-NEXT:    stp q2, q4, [sp, #16] // 32-byte Folded Spill
+; CHECK-NEXT:    stp q5, q1, [sp, #176] // 32-byte Folded Spill
 ; CHECK-NEXT:    ldr q1, [sp, #432]
 ; CHECK-NEXT:    stp x26, x25, [sp, #304] // 16-byte Folded Spill
 ; CHECK-NEXT:    str q1, [sp, #160] // 16-byte Spill
@@ -694,17 +695,17 @@ define <16 x i64> @llrint_v16fp128(<16 x fp128> %x) nounwind {
 ; CHECK-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
 ; CHECK-NEXT:    str x0, [sp, #240] // 8-byte Spill
 ; CHECK-NEXT:    bl llrintl
-; CHECK-NEXT:    ldr q0, [sp, #208] // 16-byte Reload
+; CHECK-NEXT:    ldr q0, [sp, #176] // 16-byte Reload
 ; CHECK-NEXT:    mov x22, x0
 ; CHECK-NEXT:    bl llrintl
 ; CHECK-NEXT:    ldr q0, [sp, #32] // 16-byte Reload
-; CHECK-NEXT:    str x0, [sp, #208] // 8-byte Spill
+; CHECK-NEXT:    str x0, [sp, #176] // 8-byte Spill
 ; CHECK-NEXT:    bl llrintl
 ; CHECK-NEXT:    ldr q0, [sp, #64] // 16-byte Reload
-; CHECK-NEXT:    mov x24, x0
+; CHECK-NEXT:    mov x23, x0
 ; CHECK-NEXT:    bl llrintl
 ; CHECK-NEXT:    ldr q0, [sp, #96] // 16-byte Reload
-; CHECK-NEXT:    mov x23, x0
+; CHECK-NEXT:    mov x24, x0
 ; CHECK-NEXT:    bl llrintl
 ; CHECK-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
 ; CHECK-NEXT:    mov x25, x0
@@ -724,18 +725,18 @@ define <16 x i64> @llrint_v16fp128(<16 x fp128> %x) nounwind {
 ; CHECK-NEXT:    ldr q0, [sp, #160] // 16-byte Reload
 ; CHECK-NEXT:    mov x19, x0
 ; CHECK-NEXT:    bl llrintl
-; CHECK-NEXT:    ldr q0, [sp, #176] // 16-byte Reload
+; CHECK-NEXT:    ldr q0, [sp, #192] // 16-byte Reload
 ; CHECK-NEXT:    mov x20, x0
 ; CHECK-NEXT:    bl llrintl
-; CHECK-NEXT:    ldr q0, [sp, #192] // 16-byte Reload
+; CHECK-NEXT:    ldr q0, [sp, #208] // 16-byte Reload
 ; CHECK-NEXT:    mov x21, x0
 ; CHECK-NEXT:    bl llrintl
 ; CHECK-NEXT:    fmov d0, x0
 ; CHECK-NEXT:    ldr x8, [sp, #224] // 8-byte Reload
-; CHECK-NEXT:    fmov d1, x23
-; CHECK-NEXT:    str q0, [sp, #192] // 16-byte Spill
+; CHECK-NEXT:    fmov d1, x24
+; CHECK-NEXT:    str q0, [sp, #208] // 16-byte Spill
 ; CHECK-NEXT:    fmov d0, x21
-; CHECK-NEXT:    str q0, [sp, #176] // 16-byte Spill
+; CHECK-NEXT:    str q0, [sp, #192] // 16-byte Spill
 ; CHECK-NEXT:    fmov d0, x20
 ; CHECK-NEXT:    str q0, [sp, #160] // 16-byte Spill
 ; CHECK-NEXT:    fmov d0, x19
@@ -746,8 +747,8 @@ define <16 x i64> @llrint_v16fp128(<16 x fp128> %x) nounwind {
 ; CHECK-NEXT:    str q0, [sp, #112] // 16-byte Spill
 ; CHECK-NEXT:    fmov d0, x25
 ; CHECK-NEXT:    str q0, [sp, #96] // 16-byte Spill
-; CHECK-NEXT:    fmov d0, x24
-; CHECK-NEXT:    str q0, [sp, #48] // 16-byte Spill
+; CHECK-NEXT:    fmov d0, x23
+; CHECK-NEXT:    str q0, [sp, #64] // 16-byte Spill
 ; CHECK-NEXT:    fmov d0, x22
 ; CHECK-NEXT:    str q0, [sp, #32] // 16-byte Spill
 ; CHECK-NEXT:    fmov d0, x8
@@ -755,21 +756,21 @@ define <16 x i64> @llrint_v16fp128(<16 x fp128> %x) nounwind {
 ; CHECK-NEXT:    fmov d0, x28
 ; CHECK-NEXT:    str q0, [sp, #224] // 16-byte Spill
 ; CHECK-NEXT:    fmov d0, x26
-; CHECK-NEXT:    str q0, [sp, #64] // 16-byte Spill
+; CHECK-NEXT:    str q0, [sp, #48] // 16-byte Spill
 ; CHECK-NEXT:    ldr q0, [sp, #256] // 16-byte Reload
 ; CHECK-NEXT:    str q1, [sp, #256] // 16-byte Spill
-; CHECK-NEXT:    ldr d1, [sp, #208] // 8-byte Reload
-; CHECK-NEXT:    str q1, [sp, #208] // 16-byte Spill
+; CHECK-NEXT:    ldr d1, [sp, #176] // 8-byte Reload
+; CHECK-NEXT:    str q1, [sp, #176] // 16-byte Spill
 ; CHECK-NEXT:    ldr d1, [sp, #240] // 8-byte Reload
 ; CHECK-NEXT:    str q1, [sp, #240] // 16-byte Spill
 ; CHECK-NEXT:    bl llrintl
-; CHECK-NEXT:    ldp q1, q2, [sp, #32] // 32-byte Folded Reload
-; CHECK-NEXT:    ldr q5, [sp, #64] // 16-byte Reload
+; CHECK-NEXT:    ldp q1, q5, [sp, #32] // 32-byte Folded Reload
+; CHECK-NEXT:    ldr q3, [sp, #96] // 16-byte Reload
 ; CHECK-NEXT:    ldp q0, q4, [sp, #240] // 32-byte Folded Reload
-; CHECK-NEXT:    ldp q16, q3, [sp, #80] // 32-byte Folded Reload
+; CHECK-NEXT:    ldp q2, q16, [sp, #64] // 32-byte Folded Reload
 ; CHECK-NEXT:    ldp x20, x19, [sp, #352] // 16-byte Folded Reload
 ; CHECK-NEXT:    mov v1.d[1], v0.d[0]
-; CHECK-NEXT:    ldp q7, q0, [sp, #192] // 32-byte Folded Reload
+; CHECK-NEXT:    ldp q6, q0, [sp, #160] // 32-byte Folded Reload
 ; CHECK-NEXT:    mov v3.d[1], v4.d[0]
 ; CHECK-NEXT:    ldr q4, [sp, #112] // 16-byte Reload
 ; CHECK-NEXT:    ldp x22, x21, [sp, #336] // 16-byte Folded Reload
@@ -780,13 +781,13 @@ define <16 x i64> @llrint_v16fp128(<16 x fp128> %x) nounwind {
 ; CHECK-NEXT:    ldp x24, x23, [sp, #320] // 16-byte Folded Reload
 ; CHECK-NEXT:    ldp x26, x25, [sp, #304] // 16-byte Folded Reload
 ; CHECK-NEXT:    mov v16.d[1], v0.d[0]
-; CHECK-NEXT:    ldr q0, [sp, #224] // 16-byte Reload
+; CHECK-NEXT:    ldp q7, q0, [sp, #208] // 32-byte Folded Reload
 ; CHECK-NEXT:    ldp x28, x27, [sp, #288] // 16-byte Folded Reload
-; CHECK-NEXT:    mov v5.d[1], v0.d[0]
-; CHECK-NEXT:    ldp q0, q6, [sp, #144] // 32-byte Folded Reload
 ; CHECK-NEXT:    ldp x29, x30, [sp, #272] // 16-byte Folded Reload
+; CHECK-NEXT:    mov v5.d[1], v0.d[0]
+; CHECK-NEXT:    ldr q0, [sp, #144] // 16-byte Reload
 ; CHECK-NEXT:    mov v6.d[1], v0.d[0]
-; CHECK-NEXT:    ldr q0, [sp, #176] // 16-byte Reload
+; CHECK-NEXT:    ldr q0, [sp, #192] // 16-byte Reload
 ; CHECK-NEXT:    mov v7.d[1], v0.d[0]
 ; CHECK-NEXT:    mov v0.16b, v16.16b
 ; CHECK-NEXT:    add sp, sp, #368

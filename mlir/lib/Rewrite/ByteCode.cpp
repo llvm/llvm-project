@@ -1326,8 +1326,12 @@ private:
     switch (read<PDLValue::Kind>()) {
     case PDLValue::Kind::Attribute:
       return read<Attribute>();
+    case PDLValue::Kind::Block:
+      return read<Block *>();
     case PDLValue::Kind::Operation:
       return read<Operation *>();
+    case PDLValue::Kind::Region:
+      return read<Region *>();
     case PDLValue::Kind::Type:
       return read<Type>();
     case PDLValue::Kind::Value:

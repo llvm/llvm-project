@@ -38,8 +38,6 @@ public:
   bool legalizeCustom(LegalizerHelper &Helper, MachineInstr &MI,
                       LostDebugLocObserver &LocObserver) const override;
 
-  bool legalizeIsDebuggingEnabled(MachineInstr &MI, MachineIRBuilder &B) const;
-
   Register getSegmentAperture(unsigned AddrSpace,
                               MachineRegisterInfo &MRI,
                               MachineIRBuilder &B) const;
@@ -233,7 +231,9 @@ public:
                       Intrinsic::ID IID) const;
 
   bool legalizeStackSave(MachineInstr &MI, MachineIRBuilder &B) const;
-  bool legalizeWaveID(MachineInstr &MI, MachineIRBuilder &B) const;
+  bool legalizeArchitectedSGPRRead(MachineInstr &MI, MachineIRBuilder &B,
+                                   Register Reg, unsigned LowBit,
+                                   unsigned Width) const;
   bool legalizeConstHwRegRead(MachineInstr &MI, MachineIRBuilder &B,
                               AMDGPU::Hwreg::Id HwReg, unsigned LowBit,
                               unsigned Width) const;

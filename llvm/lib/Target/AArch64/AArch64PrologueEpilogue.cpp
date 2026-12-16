@@ -1114,6 +1114,7 @@ void AArch64PrologueEmitter::emitWindowsStackProbe(
                                                            LiveIn.PhysReg);
                    })) {
     X15Scratch = AFL.findScratchNonCalleeSaveRegister(&MBB, /*HasCall=*/true);
+    // FIXME: Handle the case where no scratch register is available.
     assert(X15Scratch.isValid() &&
            (X15Scratch < AArch64::X15 || X15Scratch > AArch64::X17));
 #ifndef NDEBUG

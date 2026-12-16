@@ -56,7 +56,6 @@
 #include "llvm/CodeGen/TargetOpcodes.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/MC/MCRegisterInfo.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
@@ -69,7 +68,6 @@ using namespace llvm;
 using namespace rdf;
 
 #ifndef NDEBUG
-extern cl::opt<unsigned> RDFCpLimit;
 static unsigned RDFCpCount = 0;
 #endif
 
@@ -293,7 +291,8 @@ bool AggressiveCopyPropagation::run() {
 
   bool Changed = false;
 #ifndef NDEBUG
-  bool HasLimit = RDFCpLimit.getNumOccurrences() > 0;
+  std::optional<unsigned> Limit =
+      DFG.getMF().getSubtarget<HexagonSubtarget>().getCLOpts().rdf_cp_limit;
 #endif
 
   auto MinPhysReg = [this](RegisterRef RR) -> unsigned {
@@ -311,7 +310,7 @@ bool AggressiveCopyPropagation::run() {
   // copy
   for (auto P : ReplacableUses) {
 #ifndef NDEBUG
-    if (HasLimit && RDFCpCount >= RDFCpLimit)
+    if (Limit && RDFCpCount >= *Limit)
       break;
 #endif
     NodeAddr<UseNode *> UA = P.first;
@@ -360,7 +359,7 @@ bool AggressiveCopyPropagation::run() {
 
     Changed = true;
 #ifndef NDEBUG
-    if (HasLimit && RDFCpCount >= RDFCpLimit)
+    if (Limit && RDFCpCount >= *Limit)
       break;
     RDFCpCount++;
 #endif

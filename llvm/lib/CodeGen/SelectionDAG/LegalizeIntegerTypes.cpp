@@ -198,9 +198,9 @@ void DAGTypeLegalizer::PromoteIntegerResult(SDNode *N, unsigned ResNo) {
   case ISD::STRICT_FP_TO_FP16:
     Res = PromoteIntRes_STRICT_FP_TO_FP16_BF16(N);
     break;
-  case ISD::GET_ROUNDING:
+  case ISD::GET_ROUNDING: Res = PromoteIntRes_GET_ROUNDING(N); break;
   case ISD::IS_DEBUGGING_ENABLED:
-    Res = PromoteIntRes_GET_ROUNDING(N);
+    Res = PromoteIntRes_IS_DEBUGGING_ENABLED(N);
     break;
 
   case ISD::AND:
@@ -946,6 +946,19 @@ SDValue DAGTypeLegalizer::PromoteIntRes_GET_ROUNDING(SDNode *N) {
   return Res;
 }
 
+SDValue DAGTypeLegalizer::PromoteIntRes_IS_DEBUGGING_ENABLED(SDNode *N) {
+  EVT NVT = TLI.getTypeToTransformTo(*DAG.getContext(), N->getValueType(0));
+  SDLoc dl(N);
+
+  SDValue Res =
+      DAG.getNode(N->getOpcode(), dl, {NVT, MVT::Other}, N->getOperand(0));
+
+  // Legalize the chain result - switch anything that used the old chain to
+  // use the new one.
+  ReplaceValueWith(SDValue(N, 1), Res.getValue(1));
+  return Res;
+}
+
 SDValue DAGTypeLegalizer::PromoteIntRes_INT_EXTEND(SDNode *N) {
   EVT NVT = TLI.getTypeToTransformTo(*DAG.getContext(), N->getValueType(0));
   SDLoc dl(N);
@@ -1556,7 +1569,6 @@ SDValue DAGTypeLegalizer::PromoteIntRes_Rotate(SDNode *N) {
   EVT OldVT = N->getValueType(0);
   EVT VT = TLI.getTypeToTransformTo(*DAG.getContext(), OldVT);
   SDValue Amt = N->getOperand(1);
-  unsigned Opcode = N->getOpcode();
   unsigned OldBits = OldVT.getScalarSizeInBits();
   unsigned NewBits = VT.getScalarSizeInBits();
 
@@ -1566,8 +1578,11 @@ SDValue DAGTypeLegalizer::PromoteIntRes_Rotate(SDNode *N) {
   // type are custom lowered.
   // rotl(x,amt) -> (((aext(x) << bw) | zext(x)) << (amt % bw)) >> bw.
   // rotr(x,amt) -> (((aext(x) << bw) | zext(x)) >> (amt % bw)).
+  // If rotate of the promoted type is legal, we can do better. For rotl, we
+  // can put a second copy of x in the MSBs and use a rotl by amt % bw. For
+  // rotr, if the promoted type is exactly twice the size, we can use rotr on
+  // the concatenated value without masking the rotate amount.
   if (NewBits >= (2 * OldBits) && !isa<ConstantSDNode>(Amt) &&
-      !TLI.isOperationLegalOrCustom(Opcode, VT) &&
       TLI.getOperationAction(ISD::SHL, OldVT) != TargetLowering::Custom &&
       TLI.getOperationAction(ISD::SRL, OldVT) != TargetLowering::Custom) {
     SDValue Op0 = GetPromotedInteger(N->getOperand(0));
@@ -1576,18 +1591,28 @@ SDValue DAGTypeLegalizer::PromoteIntRes_Rotate(SDNode *N) {
     EVT AmtVT = Amt.getValueType();
 
     SDLoc DL(N);
-    // Amount has to be interpreted modulo the old bit width.
-    Amt = DAG.getNode(ISD::UREM, DL, AmtVT, Amt,
-                      DAG.getConstant(OldBits, DL, AmtVT));
-    SDValue HiShift = DAG.getShiftAmountConstant(OldBits, VT, DL);
+    bool IsROTR = N->getOpcode() == ISD::ROTR;
+    bool IsExact2x = NewBits == 2 * OldBits;
+    // If rotate is legal in the promoted type, use it for rotl or when the
+    // promoted type is exactly twice the size.
+    bool UseRotate =
+        TLI.isOperationLegal(N->getOpcode(), VT) && (IsExact2x || !IsROTR);
+
+    // If we're using rotate and the size is doubled, we don't need the modulo.
+    if (!UseRotate || !IsExact2x)
+      Amt = DAG.getNode(ISD::UREM, DL, AmtVT, Amt,
+                        DAG.getConstant(OldBits, DL, AmtVT));
+
+    // For ROTL with a wider type, put a copy of x in the top and bottom OldBits
+    // of the promoted value.
+    unsigned HiShiftAmt = UseRotate ? NewBits - OldBits : OldBits;
+    SDValue HiShift = DAG.getShiftAmountConstant(HiShiftAmt, VT, DL);
     SDValue Hi = DAG.getNode(ISD::SHL, DL, VT, Op0, HiShift);
     SDValue Lo = DAG.getZeroExtendInReg(Op0, DL, OldVT);
     SDValue Res = DAG.getNode(ISD::OR, DL, VT, Hi, Lo);
-    bool IsROTR = N->getOpcode() == ISD::ROTR;
-    Res = DAG.getNode(IsROTR ? ISD::SRL : ISD::SHL, DL, VT, Res, Amt);
-    // FIXME: We can avoid this by using ROTL when the promoted type is exactly
-    // twice the size.
-    if (!IsROTR)
+    unsigned RotOpc = UseRotate ? N->getOpcode() : IsROTR ? ISD::SRL : ISD::SHL;
+    Res = DAG.getNode(RotOpc, DL, VT, Res, Amt);
+    if (!UseRotate && !IsROTR)
       Res = DAG.getNode(ISD::SRL, DL, VT, Res, HiShift);
     return Res;
   }

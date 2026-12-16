@@ -266,6 +266,7 @@ bool ExternalFileUnit::SetVariableFormattedRecordLength() {
 }
 
 bool ExternalFileUnit::BeginReadingRecord(IoErrorHandler &handler) {
+#if !defined(RT_DEVICE_AVOID_RECURSION)
   RUNTIME_CHECK(handler, direction_ == Direction::Input);
   if (!beganReadingRecord_) {
     beganReadingRecord_ = true;
@@ -322,6 +323,11 @@ bool ExternalFileUnit::BeginReadingRecord(IoErrorHandler &handler) {
   RUNTIME_CHECK(handler,
       recordLength.has_value() || !IsRecordFile() || handler.InError());
   return !handler.InError();
+#else
+  // The device pseudo unit is output-only, and the code above recurses
+  // into AdvanceRecord() through Endfile().
+  handler.Crash("%s: unsupported", RT_PRETTY_FUNCTION);
+#endif
 }
 
 void ExternalFileUnit::FinishReadingRecord(IoErrorHandler &handler) {
