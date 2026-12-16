@@ -1763,17 +1763,9 @@ bool ComplexDeinterleavingGraph::collectPotentialReductions(BasicBlock *B) {
       FinalReduction = U;
     }
 
-    if (NumUsers != 2 || !FinalReduction || FinalReduction->getParent() == B)
+    if (NumUsers != 2 || !FinalReduction || FinalReduction->getParent() == B ||
+        isa<PHINode>(FinalReduction))
       continue;
-
-    if (auto *LCSSAPHI = dyn_cast<PHINode>(FinalReduction)) {
-      if (LCSSAPHI->getNumIncomingValues() != 1 || !LCSSAPHI->hasOneUse())
-        continue;
-      FinalReduction = dyn_cast<Instruction>(*LCSSAPHI->user_begin());
-      if (!FinalReduction || FinalReduction->getParent() == B ||
-          isa<PHINode>(FinalReduction))
-        continue;
-    }
 
     ReductionInfo[ReductionOp] = {&PHI, FinalReduction};
     BackEdge = B;
@@ -2482,27 +2474,12 @@ void ComplexDeinterleavingGraph::processReductionOperation(
                                                OperationReplacement->getType(),
                                                OperationReplacement);
 
-  auto ReplaceReductionUse = [](Instruction *FinalReduction, Instruction *Op,
-                                Value *NewVal, PHINode *LoopPHI) {
-    for (User *U : llvm::make_early_inc_range(Op->users())) {
-      if (U == LoopPHI)
-        continue;
-      if (auto *LCSSAPHI = dyn_cast<PHINode>(U)) {
-        LCSSAPHI->replaceAllUsesWith(NewVal);
-        LCSSAPHI->eraseFromParent();
-      } else {
-        assert(U == FinalReduction);
-        FinalReduction->replaceUsesOfWith(Op, NewVal);
-      }
-    }
-  };
-
   auto *NewReal = Builder.CreateExtractValue(Deinterleave, (uint64_t)0);
-  ReplaceReductionUse(FinalReductionReal, Real, NewReal, OldPHIReal);
+  FinalReductionReal->replaceUsesOfWith(Real, NewReal);
 
   Builder.SetInsertPoint(FinalReductionImag);
   auto *NewImag = Builder.CreateExtractValue(Deinterleave, 1);
-  ReplaceReductionUse(FinalReductionImag, Imag, NewImag, OldPHIImag);
+  FinalReductionImag->replaceUsesOfWith(Imag, NewImag);
 }
 
 void ComplexDeinterleavingGraph::replaceNodes() {

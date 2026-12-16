@@ -67,12 +67,6 @@ TEST_CONSTEXPR_CXX14 void for_each_in_cartesian_product(type_list<Ts...>, type_l
   ForEachInCartesianProductImpl<Ts...>()(us, f);
 }
 
-// Calls f.template operator()<T, U>() for all pairs (T, U) in the cartesian product of Ts with itself.
-template <class... Ts, class Functor>
-TEST_CONSTEXPR_CXX14 void for_each_in_cartesian_square(type_list<Ts...> ts, Functor f) {
-  for_each_in_cartesian_product(ts, ts, f);
-}
-
 template <class T>
 struct type_identity {
   using type = T;

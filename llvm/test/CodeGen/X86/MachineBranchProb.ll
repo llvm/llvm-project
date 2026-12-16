@@ -28,7 +28,6 @@ for.inc:                                          ; preds = %for.cond2
   br label %for.cond2
 
 for.inc20:                                        ; preds = %for.cond2
-  store i32 %i.1, ptr %old, align 4
   ret void
 }
 
