@@ -317,10 +317,10 @@ void ErrorRssLimitExceeded::Print(ScopedSanitizerReport& srep) {
 
 void ErrorOutOfMemory::Print(ScopedSanitizerReport& srep) {
   Decorator d;
-  srep.PrintTitleF(
-      d.Error(),
-      "ERROR: %s: out of memory: allocator is trying to allocate 0x%zx bytes",
-      SanitizerToolName, requested_size);
+  srep.PrintTitleF(d.Error(),
+                   ERROR_OOM_PREFIX_FMT
+                   "allocator is trying to allocate 0x%zx bytes",
+                   SanitizerToolName, requested_size);
   PrintFaultStack(srep, *stack);
   PrintHintAllocatorCannotReturnNull();
   ReportErrorSummary(scariness.GetDescription(), stack);

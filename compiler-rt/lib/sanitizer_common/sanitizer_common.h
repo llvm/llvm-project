@@ -348,8 +348,9 @@ bool ErrorIsOOM(error_t err);
 //
 // Downstream tools that read sanitizer output will know that errors starting
 // in this format are specifically OOM errors.
+#define ERROR_OOM_PREFIX_FMT "ERROR: %s: out of memory: "
 #define ERROR_OOM(err_msg, ...) \
-  Report("ERROR: %s: out of memory: " err_msg, SanitizerToolName, __VA_ARGS__)
+  Report(ERROR_OOM_PREFIX_FMT err_msg, SanitizerToolName, __VA_ARGS__)
 
 // Specific tools may override behavior of "Die" function to do tool-specific
 // job.

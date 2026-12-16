@@ -46,9 +46,10 @@ enum ReportAddressKind {
   kReportAddressAllocation = 2,
 };
 
-// Observer of a report. Callbacks run in order between OnStart and OnFinish;
-// pointers are valid only during the call. Strings are NUL-terminated and
-// `desc` may be null.
+// Observer of a report. Callbacks run in report-order between OnStart and
+// OnFinish. Every pointer or reference argument (strings, the StackTrace and
+// its frame array) is only valid for the duration of the call. Strings are
+// NUL-terminated and `desc` may be null.
 class ReportReceiver {
  public:
   // `type` is the short error name, e.g. "heap-use-after-free".
