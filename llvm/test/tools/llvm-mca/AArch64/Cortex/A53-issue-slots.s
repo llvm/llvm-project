@@ -21,11 +21,16 @@
 #   addv + addv                         1
 #   fadd + addv                         0.5
 #   dup (Q-form element) + fadd         0.5
+#   fmov to gpr + dup (Q-form element) + Q-form eor  1
+#   dup (Q-form element) + fmov to gpr + Q-form eor  0.67
 #   shrn + shrn                         0.5
 #   saba (64-bit) + saba                2
 #   saba (64-bit) + fadd                1
 #   saba (Q-form) + saba                2
 #   saba (Q-form) + fadd                1.5
+#
+# The Q-form eor takes both lanes: it keeps the last instruction of an iteration
+# from pairing with the first one of the next, so that the two orders differ.
 #
 # The by-element multiplies, the across-vector reductions, FCSEL and the other
 # restricted operations above only issue as the older instruction of a pair.
@@ -155,6 +160,18 @@ saba v17.16b, v1.16b, v2.16b
 # LLVM-MCA-BEGIN sabaq-fadd
 saba v16.16b, v1.16b, v2.16b
 fadd s17, s1, s2
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN fmov-dup-eor
+fmov x5, d26
+dup v16.2d, v24.d[1]
+eor v28.16b, v24.16b, v25.16b
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN dup-fmov-eor
+dup v16.2d, v24.d[1]
+fmov x5, d26
+eor v28.16b, v24.16b, v25.16b
 # LLVM-MCA-END
 
 # CHECK:      [0] Code Region - fadd-fadd
@@ -432,3 +449,27 @@ fadd s17, s1, s2
 # CHECK-NEXT: uOps Per Cycle:    0.66
 # CHECK-NEXT: IPC:               0.66
 # CHECK-NEXT: Block RThroughput: 2.0
+
+# CHECK:      [23] Code Region - fmov-dup-eor
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      300
+# CHECK-NEXT: Total Cycles:      302
+# CHECK-NEXT: Total uOps:        300
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.99
+# CHECK-NEXT: IPC:               0.99
+# CHECK-NEXT: Block RThroughput: 1.5
+
+# CHECK:      [24] Code Region - dup-fmov-eor
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      300
+# CHECK-NEXT: Total Cycles:      203
+# CHECK-NEXT: Total uOps:        300
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    1.48
+# CHECK-NEXT: IPC:               1.48
+# CHECK-NEXT: Block RThroughput: 1.5
