@@ -1143,10 +1143,10 @@ ext v16.16b, v20.16b, v20.16b, #4
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
 # CHECK-NEXT: Total Cycles:      1001
-# CHECK-NEXT: Total uOps:        200
+# CHECK-NEXT: Total uOps:        400
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.20
+# CHECK-NEXT: uOps Per Cycle:    0.40
 # CHECK-NEXT: IPC:               0.20
 # CHECK-NEXT: Block RThroughput: 2.0
 
@@ -1159,7 +1159,7 @@ ext v16.16b, v20.16b, v20.16b, #4
 # CHECK-NEXT: [6]: HasSideEffects (U)
 
 # CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
-# CHECK-NEXT:  1      4     2.00                        saba	v20.2s, v16.2s, v0.2s
+# CHECK-NEXT:  3      4     2.00                        saba	v20.2s, v16.2s, v0.2s
 # CHECK-NEXT:  1      8     0.50                        fmadd	s16, s1, s2, s20
 
 # CHECK:      [36] Code Region - fmadd-fmadd-addend

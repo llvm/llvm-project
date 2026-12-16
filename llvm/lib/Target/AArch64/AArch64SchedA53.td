@@ -72,8 +72,6 @@ def A53UnitFPDS   : ProcResource<2> { let BufferSize = 0; } // FP Div/Sqrt
 // pair (BeginGroup): they share A53UnitFPRestricted, which the accumulating
 // operations hold for two cycles (see A53WriteAccD).
 def A53UnitFPRestricted : ProcResource<1> { let BufferSize = 0; }
-// FP compares issue at most one per cycle.
-def A53UnitFPCmp : ProcResource<1> { let BufferSize = 0; }
 
 
 //===----------------------------------------------------------------------===//
@@ -205,14 +203,12 @@ def : WriteRes<WriteF, [A53UnitFPALU]> {
   let Latency = 4;
   let RetireOOO = 1;
 }
-// A compare pairs with an independent FP/ASIMD or integer operation, but not
-// with another compare (A53UnitFPCmp).
-// A dependent FCSEL, FCCMP or CSEL reads the NZCV result in the same cycle, so
-// WriteFCmp has no latency. The compare reads its register operands one cycle
-// earlier than the other FP operations (A53ReadFCmpOp).
-def A53ReadFCmpOp : SchedReadAdvance<-1>;
-def : WriteRes<WriteFCmp, [A53UnitFPALU, A53UnitFPCmp]> {
-  let Latency = 0;
+// A compare only issues as the younger instruction of a pair, or alone: no
+// instruction issues after it in the same cycle, another compare or a reader
+// of its NZCV result included.
+def : WriteRes<WriteFCmp, [A53UnitFPALU]> {
+  let Latency = 1;
+  let EndGroup = 1;
   let RetireOOO = 1;
 }
 def : WriteRes<WriteFCvt, [A53UnitFPALU]> {
@@ -432,17 +428,22 @@ def A53WriteVecRst_3 : SchedWriteRes<[A53UnitFPALU, A53UnitFPRestricted]> {
   let RetireOOO = 1;  let BeginGroup = 1;
 }
 // The accumulating operations (absolute-difference and pairwise accumulate, the
-// rounding shift-accumulates) and the rounding add/subtract-narrow hold
-// A53UnitFPRestricted for two cycles, so they issue one every two cycles. The
-// 64-bit forms leave the other lane free for an unrestricted operation.
+// rounding shift-accumulates) and the rounding add/subtract-narrow issue one
+// every two cycles. Nothing but one more instruction issues in those two cycles
+// (three micro-ops), and the 64-bit forms hold their lane for both, so that a
+// Q-form waits for the third cycle.
 def A53WriteAccD : SchedWriteRes<[A53UnitFPALU, A53UnitFPRestricted]> {
   let Latency = 4;
-  let ReleaseAtCycles = [1, 2];
-  let RetireOOO = 1;  let BeginGroup = 1;
+  let ReleaseAtCycles = [2, 2];
+  let NumMicroOps = 3;
+  let BeginGroup = 1;
+  let RetireOOO = 1;
 }
 def A53WriteAccQ : SchedWriteRes<[A53UnitFP0, A53UnitFP1]> {
   let Latency = 4;
   let ReleaseAtCycles = [2, 2];
+  let NumMicroOps = 3;
+  let BeginGroup = 1;
   let RetireOOO = 1;
 }
 // Integer Advanced SIMD ALU, not the flat 6 of WriteVd. Q-form takes both
@@ -1406,8 +1407,8 @@ def : InstRW<[A53WriteVecQ_6, A53ReadLate, A53ReadEarly, A53ReadEarly],
               SHA256SU1rrr)>;
 
 // FP compares and conditional compares (see WriteFCmp).
-def : InstRW<[WriteFCmp, A53ReadFCmpOp, A53ReadFCmpOp],
+def : InstRW<[WriteFCmp],
       (instregex "^FCMPE?[HSD]rr$", "^FCCMPE?[HSD]rr$")>;
-def : InstRW<[WriteFCmp, A53ReadFCmpOp], (instregex "^FCMPE?[HSD]ri$")>;
+def : InstRW<[WriteFCmp], (instregex "^FCMPE?[HSD]ri$")>;
 
 }

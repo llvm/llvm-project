@@ -23,9 +23,14 @@
 #   dup (Q-form element) + fadd         0.5
 #   fmov to gpr + dup (Q-form element) + Q-form eor  1
 #   dup (Q-form element) + fmov to gpr + Q-form eor  0.67
+#   fcmp + fadd + Q-form eor            1
+#   fadd + fcmp + Q-form eor            0.67
+#   fcmp + fcsel reading fcmp and feeding the next   1.5
 #   shrn + shrn                         0.5
 #   saba (64-bit) + saba                2
 #   saba (64-bit) + fadd                1
+#   saba (64-bit) + 3 fadd              0.75
+#   saba (64-bit) + Q-form eor          1.5
 #   saba (Q-form) + saba                2
 #   saba (Q-form) + fadd                1.5
 #
@@ -34,9 +39,7 @@
 #
 # The by-element multiplies, the across-vector reductions, FCSEL and the other
 # restricted operations above only issue as the older instruction of a pair.
-# An FP compare can be the younger instruction of a pair, and the older one
-# with an integer ALU or a restricted operation, but never pairs with another
-# compare.
+# An FP compare only issues as the younger instruction of a pair.
 
 # LLVM-MCA-BEGIN fadd-fadd
 fadd s16, s1, s2
@@ -174,6 +177,35 @@ fmov x5, d26
 eor v28.16b, v24.16b, v25.16b
 # LLVM-MCA-END
 
+# LLVM-MCA-BEGIN fcmp-fadd-eor
+fcmp s1, s2
+fadd s16, s1, s2
+eor v28.16b, v24.16b, v25.16b
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN fadd-fcmp-eor
+fadd s16, s1, s2
+fcmp s1, s2
+eor v28.16b, v24.16b, v25.16b
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN fcmp-fcsel-chain
+fcmp s16, s1
+fcsel s16, s16, s2, eq
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN sabad-3-fadd
+saba v16.8b, v1.8b, v2.8b
+fadd s17, s1, s2
+fadd s18, s1, s2
+fadd s19, s1, s2
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN sabad-eor
+saba v16.8b, v1.8b, v2.8b
+eor v28.16b, v24.16b, v25.16b
+# LLVM-MCA-END
+
 # CHECK:      [0] Code Region - fadd-fadd
 
 # CHECK:      Iterations:        100
@@ -190,24 +222,24 @@ eor v28.16b, v24.16b, v25.16b
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
-# CHECK-NEXT: Total Cycles:      200
+# CHECK-NEXT: Total Cycles:      201
 # CHECK-NEXT: Total uOps:        200
 
 # CHECK:      Dispatch Width:    2
 # CHECK-NEXT: uOps Per Cycle:    1.00
 # CHECK-NEXT: IPC:               1.00
-# CHECK-NEXT: Block RThroughput: 2.0
+# CHECK-NEXT: Block RThroughput: 1.0
 
 # CHECK:      [2] Code Region - fcmp-fadd
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
-# CHECK-NEXT: Total Cycles:      104
+# CHECK-NEXT: Total Cycles:      105
 # CHECK-NEXT: Total uOps:        200
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    1.92
-# CHECK-NEXT: IPC:               1.92
+# CHECK-NEXT: uOps Per Cycle:    1.90
+# CHECK-NEXT: IPC:               1.90
 # CHECK-NEXT: Block RThroughput: 1.0
 
 # CHECK:      [3] Code Region - fmulidx-fmulidx
@@ -250,12 +282,12 @@ eor v28.16b, v24.16b, v25.16b
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      300
-# CHECK-NEXT: Total Cycles:      154
+# CHECK-NEXT: Total Cycles:      204
 # CHECK-NEXT: Total uOps:        300
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    1.95
-# CHECK-NEXT: IPC:               1.95
+# CHECK-NEXT: uOps Per Cycle:    1.47
+# CHECK-NEXT: IPC:               1.47
 # CHECK-NEXT: Block RThroughput: 1.5
 
 # CHECK:      [7] Code Region - fmulidx-fadd-fadd
@@ -407,10 +439,10 @@ eor v28.16b, v24.16b, v25.16b
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
 # CHECK-NEXT: Total Cycles:      403
-# CHECK-NEXT: Total uOps:        200
+# CHECK-NEXT: Total uOps:        600
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.50
+# CHECK-NEXT: uOps Per Cycle:    1.49
 # CHECK-NEXT: IPC:               0.50
 # CHECK-NEXT: Block RThroughput: 4.0
 
@@ -418,12 +450,12 @@ eor v28.16b, v24.16b, v25.16b
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
-# CHECK-NEXT: Total Cycles:      203
-# CHECK-NEXT: Total uOps:        200
+# CHECK-NEXT: Total Cycles:      204
+# CHECK-NEXT: Total uOps:        400
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.99
-# CHECK-NEXT: IPC:               0.99
+# CHECK-NEXT: uOps Per Cycle:    1.96
+# CHECK-NEXT: IPC:               0.98
 # CHECK-NEXT: Block RThroughput: 2.0
 
 # CHECK:      [21] Code Region - sabaq-sabaq
@@ -431,10 +463,10 @@ eor v28.16b, v24.16b, v25.16b
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
 # CHECK-NEXT: Total Cycles:      403
-# CHECK-NEXT: Total uOps:        200
+# CHECK-NEXT: Total uOps:        600
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.50
+# CHECK-NEXT: uOps Per Cycle:    1.49
 # CHECK-NEXT: IPC:               0.50
 # CHECK-NEXT: Block RThroughput: 4.0
 
@@ -443,10 +475,10 @@ eor v28.16b, v24.16b, v25.16b
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
 # CHECK-NEXT: Total Cycles:      304
-# CHECK-NEXT: Total uOps:        200
+# CHECK-NEXT: Total uOps:        400
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.66
+# CHECK-NEXT: uOps Per Cycle:    1.32
 # CHECK-NEXT: IPC:               0.66
 # CHECK-NEXT: Block RThroughput: 2.0
 
@@ -473,3 +505,63 @@ eor v28.16b, v24.16b, v25.16b
 # CHECK-NEXT: uOps Per Cycle:    1.48
 # CHECK-NEXT: IPC:               1.48
 # CHECK-NEXT: Block RThroughput: 1.5
+
+# CHECK:      [25] Code Region - fcmp-fadd-eor
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      300
+# CHECK-NEXT: Total Cycles:      303
+# CHECK-NEXT: Total uOps:        300
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.99
+# CHECK-NEXT: IPC:               0.99
+# CHECK-NEXT: Block RThroughput: 1.5
+
+# CHECK:      [26] Code Region - fadd-fcmp-eor
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      300
+# CHECK-NEXT: Total Cycles:      203
+# CHECK-NEXT: Total uOps:        300
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    1.48
+# CHECK-NEXT: IPC:               1.48
+# CHECK-NEXT: Block RThroughput: 1.5
+
+# CHECK:      [27] Code Region - fcmp-fcsel-chain
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      301
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.66
+# CHECK-NEXT: IPC:               0.66
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      [28] Code Region - sabad-3-fadd
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      400
+# CHECK-NEXT: Total Cycles:      304
+# CHECK-NEXT: Total uOps:        600
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    1.97
+# CHECK-NEXT: IPC:               1.32
+# CHECK-NEXT: Block RThroughput: 3.0
+
+# CHECK:      [29] Code Region - sabad-eor
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      302
+# CHECK-NEXT: Total uOps:        400
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    1.32
+# CHECK-NEXT: IPC:               0.66
+# CHECK-NEXT: Block RThroughput: 2.0
