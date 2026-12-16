@@ -440,9 +440,10 @@ defm : SPRWriteResPair<WriteVarShuffle, [SPRPort00, SPRPort05], 3, [1, 1], 2, 8>
 defm : X86WriteRes<WriteVarShuffle256, [SPRPort05], 6, [2], 2>;
 defm : X86WriteRes<WriteVarShuffle256Ld, [SPRPort02_03_10, SPRPort05], 11, [1, 1], 2>;
 
-foreach W = [WriteVecCompressX, WriteVecCompressY, WriteVecCompressZ,
-             WriteVecExpand] in
-  defm : X86WriteRes<W, [SPRPort05], 3, [2], 2>;
+defm : X86WriteRes<WriteVecCompressX, [SPRPort05], 3, [2], 2>;
+defm : X86WriteRes<WriteVecCompressY, [SPRPort05], 3, [2], 2>;
+defm : X86WriteRes<WriteVecCompressZ, [SPRPort05], 3, [2], 2>;
+defm : X86WriteRes<WriteVecExpand, [SPRPort05], 3, [2], 2>;
 
 foreach W = [WriteVecCompressMaskedX, WriteVecCompressMaskedY,
              WriteVecCompressMaskedZ, WriteVecExpandMasked] in
