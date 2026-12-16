@@ -1288,7 +1288,13 @@ OverloadKind Sema::CheckOverload(Scope *S, FunctionDecl *New,
       !New->getFriendObjectKind();
 
     if (FunctionDecl *OldF = OldD->getAsFunction()) {
-      if (!IsOverload(New, OldF, UseMemberUsingDeclRules)) {
+      // A bare deletion also hides a matching host/device base member.
+      bool HideHD =
+          getLangOpts().CUDA && UseMemberUsingDeclRules &&
+          SemaCUDA::isUntargetedDeletedFunction(NewIsUsingDecl ? OldF : New) &&
+          CUDA().IdentifyTarget(NewIsUsingDecl ? New : OldF) ==
+              CUDAFunctionTarget::HostDevice;
+      if (!IsOverload(New, OldF, UseMemberUsingDeclRules, !HideHD)) {
         if (UseMemberUsingDeclRules && OldIsUsingDecl) {
           HideUsingShadowDecl(S, cast<UsingShadowDecl>(*I));
           continue;
@@ -1664,8 +1670,8 @@ static bool IsOverloadOrOverrideImpl(Sema &SemaRef, FunctionDecl *New,
     // Don't allow overloading of destructors.  (In theory we could, but it
     // would be a giant change to clang.)
     if (!isa<CXXDestructorDecl>(New)) {
-      CUDAFunctionTarget NewTarget = SemaRef.CUDA().IdentifyTarget(New),
-                         OldTarget = SemaRef.CUDA().IdentifyTarget(Old);
+      auto NewTarget = SemaRef.CUDA().IdentifyTargetForMatching(New);
+      auto OldTarget = SemaRef.CUDA().IdentifyTargetForMatching(Old);
       if (NewTarget != CUDAFunctionTarget::InvalidTarget) {
         assert((OldTarget != CUDAFunctionTarget::InvalidTarget) &&
                "Unexpected invalid target.");
@@ -10891,8 +10897,10 @@ bool clang::isBetterOverloadCandidate(
           SemaCUDA::isImplicitHostDeviceFunction(Cand1.Function);
       bool IsCand2ImplicitHD =
           SemaCUDA::isImplicitHostDeviceFunction(Cand2.Function);
-      auto P1 = S.CUDA().IdentifyPreference(Caller, Cand1.Function);
-      auto P2 = S.CUDA().IdentifyPreference(Caller, Cand2.Function);
+      auto P1 = S.CUDA().IdentifyPreference(Caller, Cand1.Function,
+                                            /*ForOverloadResolution=*/true);
+      auto P2 = S.CUDA().IdentifyPreference(Caller, Cand2.Function,
+                                            /*ForOverloadResolution=*/true);
       assert(P1 != SemaCUDA::CFP_Never && P2 != SemaCUDA::CFP_Never);
       // The implicit HD function may be a function in a system header which
       // is forced by pragma. In device compilation, if we prefer HD candidates
@@ -11179,8 +11187,29 @@ bool clang::isBetterOverloadCandidate(
   // to determine which is better.
   if (S.getLangOpts().CUDA && Cand1.Function && Cand2.Function) {
     FunctionDecl *Caller = S.getCurFunctionDecl(/*AllowLambda=*/true);
-    return S.CUDA().IdentifyPreference(Caller, Cand1.Function) >
-           S.CUDA().IdentifyPreference(Caller, Cand2.Function);
+    auto P1 = S.CUDA().IdentifyPreference(Caller, Cand1.Function,
+                                          /*ForOverloadResolution=*/true);
+    auto P2 = S.CUDA().IdentifyPreference(Caller, Cand2.Function,
+                                          /*ForOverloadResolution=*/true);
+
+    // A deleted overload can make a call ambiguous even when a live
+    // overload is native to the caller. Preserve the usual target preference
+    // for separate host and device versions of the same signature.
+    if (P1 > SemaCUDA::CFP_WrongSide && P2 > SemaCUDA::CFP_WrongSide &&
+        (Cand1.Function->getCanonicalDecl()->isDeletedAsWritten() ||
+         Cand2.Function->getCanonicalDecl()->isDeletedAsWritten())) {
+      const NamedDecl *Found1 = Cand1.FoundDecl.getDecl();
+      const NamedDecl *Found2 = Cand2.FoundDecl.getDecl();
+      if (!Found1 || !Found2 ||
+          Found1->getDeclContext() != Found2->getDeclContext() ||
+          S.IsOverload(Cand1.Function, Cand2.Function,
+                       /*UseMemberUsingDeclRules=*/false,
+                       /*ConsiderCudaAttrs=*/false))
+        return false;
+      return S.CUDA().IdentifyPreference(Caller, Cand1.Function) >
+             S.CUDA().IdentifyPreference(Caller, Cand2.Function);
+    }
+    return P1 > P2;
   }
 
   // General member function overloading is handled above, so this only handles
@@ -11438,7 +11467,8 @@ void OverloadCandidateSet::CudaExcludeWrongSideCandidates(
       llvm::any_of(Candidates, [&](const OverloadCandidate *Cand) {
         // Check viable function only.
         return Cand->Viable && Cand->Function &&
-               S.CUDA().IdentifyPreference(Caller, Cand->Function) ==
+               S.CUDA().IdentifyPreference(Caller, Cand->Function,
+                                           /*ForOverloadResolution=*/true) ==
                    SemaCUDA::CFP_SameSide;
       });
 
@@ -11448,7 +11478,8 @@ void OverloadCandidateSet::CudaExcludeWrongSideCandidates(
   auto IsWrongSideCandidate = [&](const OverloadCandidate *Cand) {
     // Check viable function only to avoid unnecessary data copying/moving.
     return Cand->Viable && Cand->Function &&
-           S.CUDA().IdentifyPreference(Caller, Cand->Function) ==
+           S.CUDA().IdentifyPreference(Caller, Cand->Function,
+                                       /*ForOverloadResolution=*/true) ==
                SemaCUDA::CFP_WrongSide;
   };
   llvm::erase_if(Candidates, IsWrongSideCandidate);
