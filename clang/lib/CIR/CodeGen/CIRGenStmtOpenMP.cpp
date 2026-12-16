@@ -1404,8 +1404,8 @@ CIRGenFunction::emitOMPAtomicDirective(const OMPAtomicDirective &s) {
 
   OpenMPClauseEmitter ce(*this, getCIRGenModule(), builder, begin,
                          item->clauses);
-  // 'read' and 'write' are routed to their own not-yet-implemented emitters
-  // below, so they are listed as supported here.
+  // Read and write are handled by separate emitters below, so their clauses
+  // are listed as supported here.
   if (mlir::failed(ce.emitNYI</*supported=*/OMPUpdateClause, OMPReadClause,
                               OMPWriteClause, OMPHintClause>(
           /*nyi=*/OpenMPNYIClauseList<
