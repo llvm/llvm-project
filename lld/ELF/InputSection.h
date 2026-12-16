@@ -139,6 +139,11 @@ public:
   LLVM_PREFERRED_TYPE(bool)
   uint8_t nopFiller : 1;
 
+  // Whether the relocation section is SHT_REL, whose addends are in the
+  // section contents.
+  LLVM_PREFERRED_TYPE(bool)
+  uint8_t implicitAddends : 1;
+
   mutable bool compressed = false;
 
   // The output section this section is assigned to, or the placeholder of a
@@ -206,6 +211,12 @@ public:
 
   template <class ELFT>
   RelsOrRelas<ELFT> relsOrRelas(bool supportsCrel = true) const;
+
+  // Return the relocations of this section in the ELF64LE RELA layout: in
+  // place for an ELF64LE SHT_RELA section, otherwise decoded into `storage`.
+  // r_addend is 0 for SHT_REL relocations.
+  ArrayRef<llvm::object::ELF64LE::Rela>
+  relas(llvm::SmallVectorImpl<llvm::object::ELF64LE::Rela> &storage) const;
 
   // InputSections that are dependent on us (reverse dependency for GC)
   llvm::TinyPtrVector<InputSection *> dependentSections;

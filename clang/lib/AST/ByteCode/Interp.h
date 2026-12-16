@@ -3661,7 +3661,7 @@ inline bool GetIntPtr(InterpState &S, CodePtr OpPC, const Type *Ty) {
 }
 
 inline bool GetStringPtr(InterpState &S, const Expr *Base) {
-  S.Stk.push<Pointer>(Base, S.newStringID());
+  S.Stk.push<Pointer>(Base, S.getContext().newStringID());
   return true;
 }
 
