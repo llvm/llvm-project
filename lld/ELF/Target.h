@@ -350,16 +350,6 @@ inline void write64(Ctx &ctx, void *p, uint64_t v) {
 
 // Read the relocation addend, including implicit (in-place) addends for REL
 // relocations.
-template <class RelTy>
-inline int64_t getAddend(Ctx &ctx, const InputSectionBase &sec,
-                         const RelTy &rel) {
-  if constexpr (RelTy::HasAddend)
-    return rel.r_addend;
-  return ctx.target->getImplicitAddend(sec.content().data() + rel.r_offset,
-                                       rel.getType(ctx.arg.isMips64EL));
-}
-
-// The addend of a relocation returned by InputSectionBase::relas.
 inline int64_t getAddend(Ctx &ctx, const InputSectionBase &sec,
                          const Rela &rel) {
   if (sec.implicitAddends)
