@@ -1701,7 +1701,7 @@ public:
   /// This function has the same semantics of ReadMemory except that it
   /// bypasses caching.
   ///
-  /// \param[in] vm_addr
+  /// \param[in] process_addr
   ///     A virtual load address that indicates where to start reading
   ///     memory from.
   ///
@@ -1722,10 +1722,10 @@ public:
   ///     The number of bytes that were actually read into \a buf. If
   ///     the returned number is greater than zero, yet less than \a
   ///     size, then this function will get called again with \a
-  ///     vm_addr, \a buf, and \a size updated appropriately. Zero is
+  ///     process_addr, \a buf, and \a size updated appropriately. Zero is
   ///     returned in the case of an error.
-  size_t ReadMemoryFromInferior(lldb::addr_t vm_addr, void *buf, size_t size,
-                                Status &error);
+  size_t ReadMemoryFromInferior(const ProcessAddress &process_addr, void *buf,
+                                size_t size, Status &error);
 
   /// Read a null-terminated C string from memory
   ///
@@ -2066,6 +2066,23 @@ public:
 
   llvm::Expected<AddressSpaceInfo>
   GetAddressSpaceInfo(lldb::addr_space_t address_space_id);
+
+  /// Map target pointer \p pointer in \p address_space to the load address
+  /// used to access its pointee. If the process has no address spaces or
+  /// defines a flat aperture for \p address_space, the result is in the
+  /// default address space; otherwise \p pointer is returned unchanged in
+  /// \p address_space.
+  llvm::Expected<ProcessAddress> PointerToLoadAddress(
+      lldb::addr_t pointer,
+      lldb::addr_space_t address_space = LLDB_DEFAULT_ADDRESS_SPACE_ID);
+
+  /// Map load address \p address back to a target pointer in \p address_space
+  /// (the inverse of PointerToLoadAddress). If \p address_space defines a flat
+  /// aperture, \p address must lie at an aligned offset within it; otherwise
+  /// \p address is returned unchanged in \p address_space.
+  llvm::Expected<ProcessAddress> LoadAddressToPointer(
+      lldb::addr_t address,
+      lldb::addr_space_t address_space = LLDB_DEFAULT_ADDRESS_SPACE_ID);
 
   /// Get the number of watchpoints supported by this target.
   ///

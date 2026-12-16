@@ -12,6 +12,7 @@
 
 #include "mlir/Conversion/OpenACCToLLVM/ACCDataRuntime.h"
 #include "mlir/Conversion/OpenACCToLLVM/ACCToLLVMUtils.h"
+#include "mlir/IR/Matchers.h"
 
 #include "mlir/Dialect/LLVMIR/LLVMAggregateOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMArithOps.h"
@@ -226,8 +227,15 @@ static Value getElementSize(Operation *mapOp, OpenACCSupport &accSupport,
     return constantI64(loc, *size, rewriter);
 
   Type type = acc::getVarType(mapOp);
-  if (auto shaped = dyn_cast<ShapedType>(type))
+  if (auto shaped = dyn_cast<ShapedType>(type)) {
     type = shaped.getElementType();
+  } else if (auto pointerLike = dyn_cast_if_present<PointerLikeType>(
+                 acc::getVar(mapOp).getType())) {
+    // The bounds select elements of an array held by the variable, so the size
+    // of an element is the one of the array element, not of the whole array.
+    if (MemRefType memrefTy = pointerLike.getAsMemRefType(module))
+      type = memrefTy.getElementType();
+  }
   if (!type)
     return constantI64(loc, 0, rewriter);
   if (auto sizeAndAlignment =
@@ -246,7 +254,8 @@ static Value getBoundValue(Value value, Location loc,
 Value mlir::createACCDataDescriptor(Location loc, Value baseDescriptor,
                                     Type baseDescriptorType, uint32_t version,
                                     ValueRange bounds, Value elementSize,
-                                    ConversionPatternRewriter &rewriter) {
+                                    ConversionPatternRewriter &rewriter,
+                                    ArrayRef<int64_t> sourceShape) {
   MLIRContext *context = rewriter.getContext();
   Type i8Ty = rewriter.getI8Type();
   Type i32Ty = rewriter.getI32Type();
@@ -271,15 +280,31 @@ Value mlir::createACCDataDescriptor(Location loc, Value baseDescriptor,
   SmallVector<Value> extents;
   SmallVector<Value> strides;
   SmallVector<Value> starts;
-  for (Value boundValue : bounds) {
+  bool hasShape = sourceShape.size() == bounds.size();
+  for (auto [dim, boundValue] : llvm::enumerate(bounds)) {
     auto bound = cast<DataBoundsOp>(boundValue.getDefiningOp());
     lowerBounds.push_back(
         getBoundValue(bound.getLowerbound(), bound.getLoc(), rewriter));
-    upperBounds.push_back(
-        getBoundValue(bound.getUpperbound(), bound.getLoc(), rewriter));
-    Value sourceExtent =
-        bound.getSourceExtent() ? bound.getSourceExtent() : bound.getExtent();
-    extents.push_back(getBoundValue(sourceExtent, bound.getLoc(), rewriter));
+    Value upperBound =
+        getBoundValue(bound.getUpperbound(), bound.getLoc(), rewriter);
+    // A bound that states an extent does not state an upper bound, which is
+    // the last element of the section.
+    if (!bound.getUpperbound() && bound.getExtent()) {
+      Value one = constantI64(bound.getLoc(), 1, rewriter);
+      Value count = getBoundValue(bound.getExtent(), bound.getLoc(), rewriter);
+      Value last = LLVM::AddOp::create(rewriter, bound.getLoc(),
+                                       lowerBounds.back(), count);
+      upperBound = LLVM::SubOp::create(rewriter, bound.getLoc(), last, one);
+    }
+    upperBounds.push_back(upperBound);
+    int64_t shapeExtent = hasShape ? sourceShape[dim] : ShapedType::kDynamic;
+    if (!bound.getSourceExtent() && shapeExtent != ShapedType::kDynamic) {
+      extents.push_back(constantI64(bound.getLoc(), shapeExtent, rewriter));
+    } else {
+      Value sourceExtent =
+          bound.getSourceExtent() ? bound.getSourceExtent() : bound.getExtent();
+      extents.push_back(getBoundValue(sourceExtent, bound.getLoc(), rewriter));
+    }
     Value stride = getBoundValue(bound.getStride(), bound.getLoc(), rewriter);
     if (!bound.getStrideInBytes())
       stride =
@@ -415,8 +440,18 @@ Value mlir::createACCArgumentDescriptor(Operation *mapOp,
     auto version = static_cast<uint32_t>(
         getDataDescriptorKind(DataDescriptor::AccDataDescGeneric));
     Value descriptor = LLVM::ZeroOp::create(rewriter, loc, descriptorType);
+    // The bounds start with the innermost dimension and the shape of the array
+    // with the outermost one.
+    SmallVector<int64_t> sourceShape;
+    if (auto pointerLike = dyn_cast_if_present<PointerLikeType>(var.getType()))
+      if (MemRefType memrefTy =
+              pointerLike.getAsMemRefType(mapOp->getParentOfType<ModuleOp>()))
+        if (memrefTy.getRank() == static_cast<int64_t>(bounds.size()))
+          sourceShape.assign(memrefTy.getShape().rbegin(),
+                             memrefTy.getShape().rend());
     return createACCDataDescriptor(loc, descriptor, descriptorType, version,
-                                   bounds, elementSize(), rewriter);
+                                   bounds, elementSize(), rewriter,
+                                   sourceShape);
   }
   return LLVM::ZeroOp::create(rewriter, loc, ptrTy);
 }
