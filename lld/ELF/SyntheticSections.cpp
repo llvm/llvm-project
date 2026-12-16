@@ -263,7 +263,7 @@ void EhFrameSection::iterateFDEWithLSDA(
 
       // The CIE has a LSDA argument. Call fn with d's section.
       if (Defined *d = isFdeLive(fde, sec->rels))
-        if (d->section && d->section->isDirect())
+        if (d->section && d->section->isDirectToOS())
           fn(*cast<InputSection>(d->section));
     }
   }
@@ -3050,7 +3050,7 @@ void DebugNamesBaseSection::init(
   // to relocate string offsets in `writeTo`.
   SetVector<InputFile *> files;
   for (InputSectionBase *s : ctx.inputSections) {
-    if (!s->isDirect())
+    if (!s->isDirectToOS())
       continue;
     if (!(s->flags & SHF_ALLOC) && s->name == ".debug_names") {
       s->markDead();
@@ -3421,7 +3421,7 @@ std::unique_ptr<GdbIndexSection> GdbIndexSection::create(Ctx &ctx) {
   // parallelized.
   SetVector<InputFile *> files;
   for (InputSectionBase *s : ctx.inputSections) {
-    if (!s->isDirect())
+    if (!s->isDirectToOS())
       continue;
     // .debug_gnu_pub{names,types} are useless in executables.
     // They are present in input object files solely for creating
@@ -3995,7 +3995,7 @@ bool ARMExidxSyntheticSection::addSection(InputSection *isec) {
   // analyzer could derive the relocations we choose to erase the relocations.
   if (ctx.arg.emitRelocs && isec->type == SHT_REL)
     if (InputSectionBase *ex = isec->getRelocatedSection())
-      if (ex->isDirect() && ex->type == SHT_ARM_EXIDX)
+      if (ex->isDirectToOS() && ex->type == SHT_ARM_EXIDX)
         return true;
 
   return false;

@@ -39,7 +39,7 @@ bool elf::isAArch64BTILandingPad(Ctx &ctx, Symbol &s, int64_t a) {
     return true;
   Defined *d = dyn_cast<Defined>(&s);
   InputSectionBase *isec = d->section;
-  if (!isec || !isec->isDirect())
+  if (!isec || !isec->isDirectToOS())
     // All places that we cannot disassemble are responsible for making
     // the target a BTI landing pad.
     return true;

@@ -1129,7 +1129,7 @@ void LinkerScript::addOrphanSections() {
   size_t n = 0;
   for (auto [i, isec] : llvm::enumerate(ctx.inputSections)) {
     // Process InputSection and MergeInputSection.
-    if (LLVM_LIKELY(isec->isDirect()))
+    if (LLVM_LIKELY(isec->isDirectToOS()))
       ctx.inputSections[n++] = isec;
 
     if (LLVM_UNLIKELY(copyRelocs)) {

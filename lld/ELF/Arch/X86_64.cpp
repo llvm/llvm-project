@@ -342,7 +342,7 @@ void X86_64::relaxCFIJumpTables() const {
         if (!sym || sym->isPreemptible || sym->isGnuIFunc() ||
             sym->value + r.addend != -4ull) // Usual addend for branch targets.
           return nullptr;
-        if (!sym->section || !sym->section->isDirect())
+        if (!sym->section || !sym->section->isDirectToOS())
           return nullptr;
         auto *target = cast<InputSection>(sym->section);
         return sectionReplacements.count(target) ? nullptr : target;
