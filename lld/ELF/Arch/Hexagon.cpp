@@ -87,7 +87,7 @@ uint32_t Hexagon::calcEFlags() const {
   // greatest revision in the list of inputs.
   std::optional<uint32_t> ret;
   for (InputFile *f : ctx.objectFiles) {
-    uint32_t eflags = cast<ObjFile<ELF32LE>>(f)->getObj().getHeader().e_flags;
+    uint32_t eflags = f->eflags;
     if (!ret || eflags > *ret)
       ret = eflags;
   }

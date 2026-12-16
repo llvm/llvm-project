@@ -3235,12 +3235,13 @@ rnb_err_t RNBRemote::HandlePacket_M(const char *p) {
     return HandlePacket_ILLFORMED(__FILE__, __LINE__, p,
                                   "Uneven # of hex chars for data in M packet");
   }
-  if (datalen == 0) {
-    return SendPacket("OK");
+  if (datalen / 2 != length) {
+    return HandlePacket_ILLFORMED(
+        __FILE__, __LINE__, p, "Data bytes in M packet does not match length");
   }
 
-  uint8_t *buf = (uint8_t *)alloca(datalen / 2);
-  uint8_t *i = buf;
+  std::vector<uint8_t> buf(datalen / 2);
+  uint8_t *i = buf.data();
 
   while (*p != '\0' && *(p + 1) != '\0') {
     char hexbuf[3];
@@ -3258,7 +3259,7 @@ rnb_err_t RNBRemote::HandlePacket_M(const char *p) {
   }
 
   nub_size_t wrote =
-      DNBProcessMemoryWrite(m_ctx.ProcessID(), addr, length, buf);
+      DNBProcessMemoryWrite(m_ctx.ProcessID(), addr, length, buf.data());
   if (wrote != length)
     return SendErrorPacket("E09");
   else
