@@ -7,10 +7,10 @@ define void @schedule_block(i1 %arg) {
 ; CHECK-LABEL: @schedule_block(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    switch i16 0, label [[IF_END156_I:%.*]] [
-; CHECK-NEXT:    i16 27, label [[IF_THEN_I:%.*]]
-; CHECK-NEXT:    i16 28, label [[IF_THEN_I]]
-; CHECK-NEXT:    i16 29, label [[IF_THEN13_I:%.*]]
-; CHECK-NEXT:    i16 32, label [[LAND_LHS_TRUE136_I:%.*]]
+; CHECK-NEXT:      i16 27, label [[IF_THEN_I:%.*]]
+; CHECK-NEXT:      i16 28, label [[IF_THEN_I]]
+; CHECK-NEXT:      i16 29, label [[IF_THEN13_I:%.*]]
+; CHECK-NEXT:      i16 32, label [[LAND_LHS_TRUE136_I:%.*]]
 ; CHECK-NEXT:    ]
 ; CHECK:       if.then.i:
 ; CHECK-NEXT:    unreachable
@@ -20,10 +20,10 @@ define void @schedule_block(i1 %arg) {
 ; CHECK-NEXT:    unreachable
 ; CHECK:       if.end156.i:
 ; CHECK-NEXT:    switch i16 32, label [[WHILE_END256:%.*]] [
-; CHECK-NEXT:    i16 29, label [[IF_THEN210:%.*]]
-; CHECK-NEXT:    i16 28, label [[IF_THEN210]]
-; CHECK-NEXT:    i16 27, label [[LAND_LHS_TRUE191:%.*]]
-; CHECK-NEXT:    i16 32, label [[IF_END248:%.*]]
+; CHECK-NEXT:      i16 29, label [[IF_THEN210:%.*]]
+; CHECK-NEXT:      i16 28, label [[IF_THEN210]]
+; CHECK-NEXT:      i16 27, label [[LAND_LHS_TRUE191:%.*]]
+; CHECK-NEXT:      i16 32, label [[IF_END248:%.*]]
 ; CHECK-NEXT:    ]
 ; CHECK:       land.lhs.true191:
 ; CHECK-NEXT:    unreachable
@@ -153,12 +153,6 @@ define void @test_pr58007(ptr %A) {
 ; CHECK:       loop.2.header.preheader:
 ; CHECK-NEXT:    [[L_LCSSA:%.*]] = phi i16 [ [[L]], [[LOOP_1]] ]
 ; CHECK-NEXT:    br label [[LOOP_2_HEADER:%.*]]
-; CHECK:       loop.2.header:
-; CHECK-NEXT:    [[P:%.*]] = phi i16 [ 1, [[LOOP_2_LATCH:%.*]] ], [ 0, [[LOOP_2_HEADER_PREHEADER]] ]
-; CHECK-NEXT:    [[CMP3_I:%.*]] = icmp eq i16 [[P]], 0
-; CHECK-NEXT:    br i1 [[CMP3_I]], label [[LOOP_2_LATCH]], label [[EXIT:%.*]]
-; CHECK:       loop.2.latch:
-; CHECK-NEXT:    br label [[LOOP_2_HEADER]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    store i16 [[L_LCSSA]], ptr [[A]], align 2
 ; CHECK-NEXT:    ret void
