@@ -161,10 +161,7 @@ public:
                              const Value *StrideVal = nullptr)
 
       : I(I), Ptr(Ptr), DataTy(DataTy), IID(Id), VariableMask(VariableMask),
-        AddressSpace(
-            Ptr && Ptr->getType()->isPtrOrPtrVectorTy()
-                ? Ptr->getType()->getScalarType()->getPointerAddressSpace()
-                : 0),
+        AddressSpace(Ptr ? Ptr->getType()->getPointerAddressSpace() : 0),
         Alignment(Alignment), StrideVal(StrideVal) {}
 
   MemIntrinsicCostAttributes(Intrinsic::ID Id, Type *DataTy, Align Alignment,

@@ -244,13 +244,12 @@ private:
     //
     // First, compute the cost of the individual memory operations.
     InstructionCost AddrExtractCost =
-        IsGatherScatter ? getScalarizationOverhead(
-                              FixedVectorType::get(
-                                  PointerType::get(VT->getContext(),
-                                                   AddressSpace),
-                                  VF),
-                              /*Insert=*/false, /*Extract=*/true, CostKind)
-                        : 0;
+        IsGatherScatter
+            ? getScalarizationOverhead(
+                  FixedVectorType::get(
+                      PointerType::get(VT->getContext(), AddressSpace), VF),
+                  /*Insert=*/false, /*Extract=*/true, CostKind)
+            : 0;
 
     // The cost of the scalar loads/stores.
     InstructionCost MemoryOpCost =
@@ -2544,18 +2543,14 @@ public:
     case Intrinsic::masked_store: {
       Type *Ty = Tys[0];
       Align TyAlign = thisT()->DL.getABITypeAlign(Ty);
-      unsigned AS = Tys.size() > 1 && Tys[1]->isPointerTy()
-                        ? Tys[1]->getPointerAddressSpace()
-                        : 0;
+      unsigned AS = Tys[1]->getPointerAddressSpace();
       return thisT()->getMemIntrinsicInstrCost(
           MemIntrinsicCostAttributes(IID, Ty, TyAlign, AS), CostKind);
     }
     case Intrinsic::masked_load: {
       Type *Ty = RetTy;
       Align TyAlign = thisT()->DL.getABITypeAlign(Ty);
-      unsigned AS = !Tys.empty() && Tys[0]->isPointerTy()
-                        ? Tys[0]->getPointerAddressSpace()
-                        : 0;
+      unsigned AS = Tys[0]->getPointerAddressSpace();
       return thisT()->getMemIntrinsicInstrCost(
           MemIntrinsicCostAttributes(IID, Ty, TyAlign, AS), CostKind);
     }
@@ -3577,10 +3572,9 @@ public:
                             : Instruction::Store;
       // Treat expand load/compress store as gather/scatter operation.
       // TODO: implement more precise cost estimation for these intrinsics.
-      return getCommonMaskedMemoryOpCost(Opcode, DataTy, Alignment,
-                                         VariableMask,
-                                         /*IsGatherScatter*/ true, CostKind,
-                                         AddressSpace);
+      return getCommonMaskedMemoryOpCost(
+          Opcode, DataTy, Alignment, VariableMask,
+          /*IsGatherScatter*/ true, CostKind, AddressSpace);
     }
     case Intrinsic::vp_load_ff:
       return InstructionCost::getInvalid();
