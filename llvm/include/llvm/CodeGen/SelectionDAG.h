@@ -2566,7 +2566,7 @@ public:
 
   // Checks that both load/store instructions \p LS and \p Base are nonvolatile
   // and returns the distance between them.
-  std::optional<StackOffset>
+  LLVM_ABI std::optional<StackOffset>
   getNonVolatileLoadOrStoreDistance(LSBaseSDNode *LS, LSBaseSDNode *Base,
                                     TypeSize Bytes) const;
 
