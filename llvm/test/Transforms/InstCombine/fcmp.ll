@@ -2974,8 +2974,8 @@ define i1 @fabs_uitofp_sub_ult_neg_half(i16 %x, i16 %y) {
 
 define i1 @fcmp_oeq_fsub_self_zero(float %x) {
 ; CHECK-LABEL: @fcmp_oeq_fsub_self_zero(
-; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[X:%.*]], [[X]]
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq float [[SUB]], 0.000000e+00
+; CHECK-NEXT:    [[TMP1:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp one float [[TMP1]], +inf
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %sub = fsub float %x, %x
@@ -2985,8 +2985,8 @@ define i1 @fcmp_oeq_fsub_self_zero(float %x) {
 
 define i1 @fcmp_une_fsub_self_zero(float %x) {
 ; CHECK-LABEL: @fcmp_une_fsub_self_zero(
-; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[X:%.*]], [[X]]
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp une float [[SUB]], 0.000000e+00
+; CHECK-NEXT:    [[TMP1:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ueq float [[TMP1]], +inf
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %sub = fsub float %x, %x
@@ -3014,9 +3014,7 @@ define i1 @fcmp_ogt_fsub_self_zero(float %x) {
 
 define i1 @fcmp_nnan_oeq_fsub_self_zero(float %x) {
 ; CHECK-LABEL: @fcmp_nnan_oeq_fsub_self_zero(
-; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[X:%.*]], [[X]]
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp nnan oeq float [[SUB]], 0.000000e+00
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %sub = fsub float %x, %x
   %cmp = fcmp nnan oeq float %sub, 0.0
@@ -3025,8 +3023,8 @@ define i1 @fcmp_nnan_oeq_fsub_self_zero(float %x) {
 
 define i1 @fcmp_ninf_oeq_fsub_self_zero(float %x) {
 ; CHECK-LABEL: @fcmp_ninf_oeq_fsub_self_zero(
-; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[X:%.*]], [[X]]
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp ninf oeq float [[SUB]], 0.000000e+00
+; CHECK-NEXT:    [[TMP1:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp one float [[TMP1]], +inf
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %sub = fsub float %x, %x
@@ -3036,9 +3034,8 @@ define i1 @fcmp_ninf_oeq_fsub_self_zero(float %x) {
 
 define i1 @fcmp_ole_fadd_fsub_self(float %x) {
 ; CHECK-LABEL: @fcmp_ole_fadd_fsub_self(
-; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[X:%.*]], [[X]]
-; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[SUB]], 1.000000e+00
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp ole float [[ADD]], 2.000000e+00
+; CHECK-NEXT:    [[TMP1:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp one float [[TMP1]], +inf
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %sub = fsub float %x, %x
@@ -3049,10 +3046,7 @@ define i1 @fcmp_ole_fadd_fsub_self(float %x) {
 
 define i1 @fcmp_olt_fadd_fsub_self_const_false(float %x) {
 ; CHECK-LABEL: @fcmp_olt_fadd_fsub_self_const_false(
-; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[X:%.*]], [[X]]
-; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[SUB]], 2.000000e+00
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp olt float [[ADD]], 1.000000e+00
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 false
 ;
   %sub = fsub float %x, %x
   %add = fadd float %sub, 2.0
@@ -3062,8 +3056,8 @@ define i1 @fcmp_olt_fadd_fsub_self_const_false(float %x) {
 
 define <2 x i1> @fcmp_oeq_fsub_self_vec(<2 x float> %x) {
 ; CHECK-LABEL: @fcmp_oeq_fsub_self_vec(
-; CHECK-NEXT:    [[SUB:%.*]] = fsub <2 x float> [[X:%.*]], [[X]]
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq <2 x float> [[SUB]], zeroinitializer
+; CHECK-NEXT:    [[TMP1:%.*]] = call <2 x float> @llvm.fabs.v2f32(<2 x float> [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp one <2 x float> [[TMP1]], splat (float +inf)
 ; CHECK-NEXT:    ret <2 x i1> [[CMP]]
 ;
   %sub = fsub <2 x float> %x, %x
@@ -3090,8 +3084,7 @@ define i1 @fcmp_ueq_fsub_self_extra_use(float %x) {
 ; CHECK-LABEL: @fcmp_ueq_fsub_self_extra_use(
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[X:%.*]], [[X]]
 ; CHECK-NEXT:    call void @use(float [[SUB]])
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp ueq float [[SUB]], 0.000000e+00
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %sub = fsub float %x, %x
   call void @use(float %sub)
