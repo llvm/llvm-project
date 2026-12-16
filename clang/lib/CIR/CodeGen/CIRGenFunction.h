@@ -435,6 +435,11 @@ public:
   const TargetInfo &getTarget() const { return cgm.getTarget(); }
   mlir::MLIRContext &getMLIRContext() { return cgm.getMLIRContext(); }
 
+  /// The CIR label attribute that names `label`.
+  cir::LabelAttr getLabelAttr(const clang::LabelDecl *label) const {
+    return cir::LabelAttr::get(&cgm.getMLIRContext(), label->getName());
+  }
+
   const TargetCIRGenInfo &getTargetHooks() const {
     return cgm.getTargetCIRGenInfo();
   }

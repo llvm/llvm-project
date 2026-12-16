@@ -784,7 +784,7 @@ mlir::LogicalResult CIRGenFunction::emitGotoStmt(const clang::GotoStmt &s) {
   assert(!cir::MissingFeatures::generateDebugInfo());
 
   cir::GotoOp::create(builder, getLoc(s.getSourceRange()),
-                      s.getLabel()->getName());
+                      getLabelAttr(s.getLabel()));
 
   // A goto marks the end of a block, create a new one for codegen after
   // emitGotoStmt can resume building in that block.
@@ -840,7 +840,7 @@ mlir::LogicalResult CIRGenFunction::emitLabel(const clang::LabelDecl &d) {
   }
 
   builder.setInsertionPointToEnd(labelBlock);
-  cir::LabelOp::create(builder, getLoc(d.getSourceRange()), d.getName());
+  cir::LabelOp::create(builder, getLoc(d.getSourceRange()), getLabelAttr(&d));
   // In a coroutine, the label makes the end of the body reachable again even
   // after a co_return, so the implicit `co_return;` must not be left out.
   if (curLexScope)
