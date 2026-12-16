@@ -282,6 +282,7 @@ MCOperand SparcAsmPrinter::lowerOperand(const MachineOperand &MO) const {
   case MachineOperand::MO_GlobalAddress:
   case MachineOperand::MO_BlockAddress:
   case MachineOperand::MO_ExternalSymbol:
+  case MachineOperand::MO_JumpTableIndex:
   case MachineOperand::MO_ConstantPoolIndex: {
     auto RelType = MO.getTargetFlags();
     const MCSymbol *Symbol = nullptr;
@@ -299,6 +300,9 @@ MCOperand SparcAsmPrinter::lowerOperand(const MachineOperand &MO) const {
       break;
     case MachineOperand::MO_ExternalSymbol:
       Symbol = GetExternalSymbolSymbol(MO.getSymbolName());
+      break;
+    case MachineOperand::MO_JumpTableIndex:
+      Symbol = GetJTISymbol(MO.getIndex());
       break;
     case MachineOperand::MO_ConstantPoolIndex:
       Symbol = GetCPISymbol(MO.getIndex());
