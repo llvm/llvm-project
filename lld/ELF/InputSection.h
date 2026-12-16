@@ -41,17 +41,6 @@ template <class ELFT> struct RelsOrRelas {
   bool areRelocsCrel() const { return crels.size(); }
 };
 
-#define invokeOnRelocs(sec, f, ...)                                            \
-  {                                                                            \
-    const RelsOrRelas<ELFT> rs = (sec).template relsOrRelas<ELFT>();           \
-    if (rs.areRelocsCrel())                                                    \
-      f(__VA_ARGS__, rs.crels);                                                \
-    else if (rs.areRelocsRel())                                                \
-      f(__VA_ARGS__, rs.rels);                                                 \
-    else                                                                       \
-      f(__VA_ARGS__, rs.relas);                                                \
-  }
-
 struct SymbolAnchor {
   uint64_t offset;
   Defined *d;
@@ -378,7 +367,7 @@ public:
     return s->kind() == EHFrame;
   }
   template <class ELFT> void split();
-  template <class ELFT, class RelTy> void preprocessRelocs(Relocs<RelTy> rels);
+  void preprocessRelocs();
 
   // Splittable sections are handled as a sequence of data
   // rather than a single large blob of data.
@@ -428,8 +417,7 @@ public:
   // Each section knows how to relocate itself. These functions apply
   // relocations, assuming that `buf` points to this section's copy in
   // the mmap'ed output buffer.
-  template <class ELFT, class RelTy>
-  void relocateNonAlloc(Ctx &, uint8_t *buf, Relocs<RelTy> rels);
+  template <unsigned bits> void relocateNonAlloc(Ctx &, uint8_t *buf);
   template <class ELFT> void relocate(Ctx &, uint8_t *buf, uint8_t *bufEnd);
 
   // Points to the canonical section. If ICF folds two sections, repl pointer of
