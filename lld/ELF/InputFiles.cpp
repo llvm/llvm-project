@@ -824,6 +824,10 @@ bool ObjFile<ELFT>::shouldMerge(const Elf_Shdr &sec, StringRef name) {
   if (sec.sh_size == 0)
     return false;
 
+  // Merging would lose the order required by sh_link.
+  if (sec.sh_flags & SHF_LINK_ORDER)
+    return false;
+
   // Check for sh_entsize. The ELF spec is not clear about the zero
   // sh_entsize. It says that "the member [sh_entsize] contains 0 if
   // the section does not hold a table of fixed-size entries". We know
