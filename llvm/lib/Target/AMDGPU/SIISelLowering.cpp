@@ -626,6 +626,8 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
                         ISD::CTPOP},
                        MVT::i16, Promote);
 
+    setOperationAction({ISD::SDIVREM, ISD::UDIVREM}, MVT::i16, Expand);
+
     setOperationAction(ISD::LOAD, MVT::i16, Custom);
 
     setTruncStoreAction(MVT::i64, MVT::i16, Expand);
@@ -664,6 +666,11 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
         setOperationAction(ISD::ATOMIC_LOAD, VT, Promote);
         AddPromotedToType(ISD::ATOMIC_LOAD, VT, MVT::i32);
       }
+      setAtomicLoadExtAction({ISD::EXTLOAD, ISD::ZEXTLOAD, ISD::SEXTLOAD},
+                             MVT::i16, MVT::i8, Promote);
+    } else {
+      setAtomicLoadExtAction({ISD::EXTLOAD, ISD::ZEXTLOAD}, MVT::i16, MVT::i8,
+                             Legal);
     }
 
     if (!Subtarget->useRealTrue16Insts()) {
@@ -13123,9 +13130,12 @@ bool SITargetLowering::canTransformPtrArithOutOfBounds(const Function &F,
 // The raw.(t)buffer and struct.(t)buffer intrinsics have two offset args:
 // offset (the offset that is included in bounds checking and swizzling, to be
 // split between the instruction's voffset and immoffset fields) and soffset
-// (the offset that is excluded from bounds checking and swizzling, to go in
-// the instruction's soffset field).  This function takes the first kind of
-// offset and figures out how to split it between voffset and immoffset.
+// (the offset that goes in the instruction's soffset field). In GFX9 raw mode,
+// the address is out of bounds if:
+//   zext(voffset) + immoffset >= usub_sat(num_records, soffset)
+// The addition is 33-bit and the comparison is unsigned; usub_sat is unsigned
+// subtraction clamped at zero. This function splits the first kind of offset
+// between voffset and immoffset.
 std::pair<SDValue, SDValue>
 SITargetLowering::splitBufferOffsets(SDValue Offset, SelectionDAG &DAG) const {
   SDLoc DL(Offset);
@@ -18519,7 +18529,7 @@ SDValue SITargetLowering::performFAddCombine(SDNode *N,
       unsigned FusedOp = getFusedOpcode(DAG, N, LHS.getNode());
       if (FusedOp != 0) {
         const SDValue Two = DAG.getConstantFP(2.0, SL, VT);
-        return DAG.getNode(FusedOp, SL, VT, A, Two, RHS);
+        return DAG.getNode(FusedOp, SL, VT, A, Two, RHS, N->getFlags());
       }
     }
   }
@@ -18531,7 +18541,7 @@ SDValue SITargetLowering::performFAddCombine(SDNode *N,
       unsigned FusedOp = getFusedOpcode(DAG, N, RHS.getNode());
       if (FusedOp != 0) {
         const SDValue Two = DAG.getConstantFP(2.0, SL, VT);
-        return DAG.getNode(FusedOp, SL, VT, A, Two, LHS);
+        return DAG.getNode(FusedOp, SL, VT, A, Two, LHS, N->getFlags());
       }
     }
   }
@@ -18565,7 +18575,7 @@ SDValue SITargetLowering::performFSubCombine(SDNode *N,
         const SDValue Two = DAG.getConstantFP(2.0, SL, VT);
         SDValue NegRHS = DAG.getNode(ISD::FNEG, SL, VT, RHS);
 
-        return DAG.getNode(FusedOp, SL, VT, A, Two, NegRHS);
+        return DAG.getNode(FusedOp, SL, VT, A, Two, NegRHS, N->getFlags());
       }
     }
   }
@@ -18578,7 +18588,7 @@ SDValue SITargetLowering::performFSubCombine(SDNode *N,
       unsigned FusedOp = getFusedOpcode(DAG, N, RHS.getNode());
       if (FusedOp != 0) {
         const SDValue NegTwo = DAG.getConstantFP(-2.0, SL, VT);
-        return DAG.getNode(FusedOp, SL, VT, A, NegTwo, LHS);
+        return DAG.getNode(FusedOp, SL, VT, A, NegTwo, LHS, N->getFlags());
       }
     }
   }
@@ -19406,11 +19416,12 @@ SITargetLowering::performCvtF32UByteNCombine(SDNode *N,
   SDValue Src = N->getOperand(0);
   SDValue Shift = N->getOperand(0);
 
-  // TODO: Extend type shouldn't matter (assuming legal types).
-  if (Shift.getOpcode() == ISD::ZERO_EXTEND)
+  if (Shift.getOpcode() == ISD::ZERO_EXTEND ||
+      Shift.getOpcode() == ISD::ANY_EXTEND)
     Shift = Shift.getOperand(0);
 
-  if (Shift.getOpcode() == ISD::SRL || Shift.getOpcode() == ISD::SHL) {
+  if ((Shift.getOpcode() == ISD::SRL || Shift.getOpcode() == ISD::SHL) &&
+      8 * Offset + 8 <= Shift.getValueSizeInBits()) {
     // cvt_f32_ubyte1 (shl x,  8) -> cvt_f32_ubyte0 x
     // cvt_f32_ubyte3 (shl x, 16) -> cvt_f32_ubyte1 x
     // cvt_f32_ubyte0 (srl x, 16) -> cvt_f32_ubyte2 x
@@ -21025,9 +21036,11 @@ void SITargetLowering::computeKnownBitsForTargetInstr(
     break;
   }
   case AMDGPU::G_AMDGPU_BUFFER_LOAD_UBYTE:
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_UBYTE:
     Known.Zero.setHighBits(24);
     break;
   case AMDGPU::G_AMDGPU_BUFFER_LOAD_USHORT:
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_USHORT:
     Known.Zero.setHighBits(16);
     break;
   case AMDGPU::G_AMDGPU_COPY_SCC_VCC:

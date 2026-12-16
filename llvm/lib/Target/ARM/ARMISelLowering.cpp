@@ -759,8 +759,12 @@ ARMTargetLowering::ARMTargetLowering(const TargetMachine &TM_,
       setOperationAction(ISD::FP_TO_SINT_SAT, VT, Custom);
       setOperationAction(ISD::FP_TO_UINT_SAT, VT, Custom);
     }
+    // A saturation width half the source width converts at the source width,
+    // then narrows with VQMOVN.
+    setOperationAction(ISD::FP_TO_SINT_SAT, MVT::v4i16, Custom);
+    setOperationAction(ISD::FP_TO_UINT_SAT, MVT::v4i16, Custom);
     if (Subtarget->hasFullFP16()) {
-      for (MVT VT : {MVT::v4i16, MVT::v8i16}) {
+      for (MVT VT : {MVT::v8i8, MVT::v8i16}) {
         setOperationAction(ISD::FP_TO_SINT_SAT, VT, Custom);
         setOperationAction(ISD::FP_TO_UINT_SAT, VT, Custom);
       }
@@ -1160,6 +1164,8 @@ ARMTargetLowering::ARMTargetLowering(const TargetMachine &TM_,
     setOperationAction({ISD::ATOMIC_LOAD, ISD::ATOMIC_STORE}, MVT::i64,
                        LibCall);
   }
+
+  setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i32, {MVT::i8, MVT::i16}, Legal);
 
   // Compute supported atomic widths.
   if (TT.isOSLinux() || (!Subtarget->isMClass() && Subtarget->hasV6Ops())) {
@@ -5903,6 +5909,21 @@ static SDValue LowerFP_TO_INT_SAT(SDValue Op, SelectionDAG &DAG,
         ((VT == MVT::v4i16 && FromVT == MVT::v4f16) ||
          (VT == MVT::v8i16 && FromVT == MVT::v8f16)))
       return Op;
+  }
+
+  // A source twice as wide as the result, saturating at the result width:
+  // convert at the source width, then narrow with VQMOVN.
+  if (Subtarget->hasNEON() && VT.getScalarType() == ToVT &&
+      ((VT == MVT::v4i16 && FromVT == MVT::v4f32) ||
+       (VT == MVT::v8i8 && FromVT == MVT::v8f16 && Subtarget->hasFullFP16()))) {
+    SDLoc DL(Op);
+    EVT WideVT = VT.widenIntegerVectorElementType(*DAG.getContext());
+    SDValue CVT = DAG.getNode(Op.getOpcode(), DL, WideVT, Op.getOperand(0),
+                              DAG.getValueType(WideVT.getScalarType()));
+    return DAG.getNode(Op.getOpcode() == ISD::FP_TO_SINT_SAT
+                           ? ISD::TRUNCATE_SSAT_S
+                           : ISD::TRUNCATE_USAT_U,
+                       DL, VT, CVT);
   }
 
   // Otherwise convert at the full element width and clamp. That needs a

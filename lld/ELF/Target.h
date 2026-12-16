@@ -93,8 +93,7 @@ public:
   // require special type or addend adjustment. `shard` selects the `relocsVec`
   // shard that discovered dynamic relocations are appended to.
   virtual void scanSection(InputSectionBase &, unsigned shard);
-  template <class RelTy>
-  void scanSectionImpl(InputSectionBase &, Relocs<RelTy>, unsigned shard);
+  void scanSectionImpl(InputSectionBase &, ArrayRef<Rela>, unsigned shard);
 
   // Called after parallel relocation scanning is complete but before
   // postScanRelocations processes symbol flags. Targets may override this to
@@ -351,13 +350,12 @@ inline void write64(Ctx &ctx, void *p, uint64_t v) {
 
 // Read the relocation addend, including implicit (in-place) addends for REL
 // relocations.
-template <class RelTy>
 inline int64_t getAddend(Ctx &ctx, const InputSectionBase &sec,
-                         const RelTy &rel) {
-  if constexpr (RelTy::HasAddend)
-    return rel.r_addend;
-  return ctx.target->getImplicitAddend(sec.content().data() + rel.r_offset,
-                                       rel.getType(ctx.arg.isMips64EL));
+                         const Rela &rel) {
+  if (sec.implicitAddends)
+    return ctx.target->getImplicitAddend(sec.content().data() + rel.r_offset,
+                                         rel.getType(ctx.arg.isMips64EL));
+  return rel.r_addend;
 }
 } // namespace elf
 } // namespace lld
