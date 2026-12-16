@@ -4229,13 +4229,10 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
   if (offloadHostOnly() || !types::isSrcFile(Input.first))
     return HostAction;
 
-  bool HIPNoRDC =
-      C.isOffloadingHostKind(Action::OFK_HIP) &&
+  bool NoRDC =
       !Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc, false);
-
-  bool SYCLNoRDC =
-      C.isOffloadingHostKind(Action::OFK_SYCL) &&
-      !Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc, false);
+  bool HIPNoRDC = NoRDC && C.isOffloadingHostKind(Action::OFK_HIP);
+  bool SYCLNoRDC = NoRDC && C.isOffloadingHostKind(Action::OFK_SYCL);
 
   bool HIPRelocatableObj =
       C.isOffloadingHostKind(Action::OFK_HIP) &&
@@ -4414,8 +4411,7 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
 
   OffloadAction::DeviceDependences DDep;
   if (!UsesLLVMOffloading && C.isOffloadingHostKind(Action::OFK_Cuda) &&
-      (!Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc, false) ||
-       Args.hasArg(options::OPT_cuda_emit_nvcc_abi))) {
+      (NoRDC || Args.hasArg(options::OPT_cuda_emit_nvcc_abi))) {
     // If we are not in RDC-mode or are targeting the NVCC ABI we just emit the
     // final CUDA fatbinary for each translation unit without any linking.
     Action *FatbinAction =

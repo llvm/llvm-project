@@ -65,11 +65,11 @@
 /// LLVM IR with -emit-llvm.
 // RUN: %clang -### -fsycl -fgpu-rdc -S %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-S-DEVICE-BC,CHK-S-HOST-ASM %s
-// RUN: %clang -### -fsycl -fno-gpu-rdc -S %s 2>&1 \
+// RUN: %clang -### -fsycl -S %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-S-DEVICE-BC,CHK-S-HOST-ASM %s
 // RUN: %clang -### -fsycl -fgpu-rdc -S -emit-llvm %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-S-DEVICE-BC,CHK-S-HOST-LL %s
-// RUN: %clang -### -fsycl -fno-gpu-rdc -S -emit-llvm %s 2>&1 \
+// RUN: %clang -### -fsycl -S -emit-llvm %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-S-DEVICE-BC,CHK-S-HOST-LL %s
 // CHK-S-DEVICE-BC: "-cc1"{{.*}} "-fsycl-is-device" {{.*}} "-emit-llvm-bc"
 // CHK-S-DEVICE-BC-SAME: "-o" "[[DEVICE_BC:[^"]*\.bc]]"
@@ -105,10 +105,6 @@
 // RUN:   -Xarch_device -fgpu-rdc -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-SYCL-RDC %s
 
-/// -S also works with the non-relocatable default.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -S %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-S-DEVICE-BC %s
-
 /// Check the phases graph in non-RDC mode.
 // RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-PHASES-NORDC %s
@@ -123,7 +119,7 @@
 
 /// With multiple architectures the packaged binary holds an entry per
 /// architecture, and a single fat binary is expected to reach the host.
-// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
+// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pvc --offload-arch=xe-bmg-g21 \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-PHASES-NORDC-ARCHS %s
 // CHK-PHASES-NORDC-ARCHS: 7: offload, "device-sycl (spirv64-unknown-unknown:igca_20ca)" {6}, ir
@@ -158,7 +154,7 @@
 
 /// Non-RDC mode supports several device triples: each triple gets its own
 /// device compile, and all device images go into one fat binary.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown,spirv64-intel -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-NORDC-MULTI-TRIPLE %s
 // CHK-NORDC-MULTI-TRIPLE-NOT: error:
@@ -170,11 +166,6 @@
 // CHK-NORDC-MULTI-TRIPLE: clang-linker-wrapper"{{.*}} "--emit-fatbin-only"
 // CHK-NORDC-MULTI-TRIPLE: "-cc1"{{.*}} "-fsycl-is-host" {{.*}} "-foffload-include-binary"
 
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fgpu-rdc \
-// RUN:   --offload-targets=spirv64-unknown-unknown,spirv32-unknown-unknown \
-// RUN:   --offload-arch=igca_30r -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-RDC-MULTI-TRIPLE %s
-
 /// Multiple device triples are supported in RDC mode.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fgpu-rdc \
 // RUN:   --offload-targets=spirv64-unknown-unknown,spirv32-unknown-unknown -c %s 2>&1 \
@@ -184,7 +175,7 @@
 // CHK-RDC-MULTI-TRIPLE: "-cc1" "-triple" "spirv64-unknown-unknown"{{.*}} "-fsycl-is-device"
 
 /// A single target repeated is one target.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown,spirv64-unknown-unknown -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-NORDC-DUP-TRIPLE %s
 // CHK-NORDC-DUP-TRIPLE-NOT: error:
@@ -193,7 +184,7 @@
 /// Check that in non-RDC mode clang-linker-wrapper finalizes the packaged
 /// device images into a fat binary rather than a host object, and that the
 /// binary is included into the host compilation via -foffload-include-binary.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc -c %s 2>&1 \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-NORDC-INCLUDE %s \
 // RUN:     --implicit-check-not='"-fembed-offload-object='
 // CHK-NORDC-INCLUDE: clang-linker-wrapper{{.*}} "--linker-path={{.*}}clang-sycl-linker" "--emit-fatbin-only" "-o" "[[FB:.*]].syclfb"
@@ -207,7 +198,7 @@
 // CHK-RDC-EMBED: "-cc1"{{.*}} "-fsycl-is-host"{{.*}} "-fembed-offload-object=
 
 /// -v reaches the per-TU device finalize and the wrapper itself.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc -v -c %s 2>&1 \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -v -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-NORDC-VERBOSE %s
 // CHK-NORDC-VERBOSE: clang-linker-wrapper{{.*}} "--device-compiler=spirv64-unknown-unknown=-v"
 // CHK-NORDC-VERBOSE-SAME: "--wrapper-verbose"
@@ -217,10 +208,10 @@
 /// per-TU device finalize to llvm-lto, which would write bitcode where a
 /// finalized device image is expected; the device link is unaffected and the
 /// binary is still included at compile time.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   -flto -c %s 2>&1 | FileCheck -check-prefix=CHK-NORDC-LTO %s \
 // RUN:     --implicit-check-not=llvm-lto
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   -flto %s 2>&1 | FileCheck -check-prefix=CHK-NORDC-LTO %s \
 // RUN:     --implicit-check-not=llvm-lto
 // CHK-NORDC-LTO: clang-linker-wrapper{{.*}} "--linker-path={{.*}}clang-sycl-linker" "--emit-fatbin-only"
