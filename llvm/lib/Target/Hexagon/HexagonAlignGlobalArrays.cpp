@@ -22,25 +22,14 @@
 //===----------------------------------------------------------------------===//
 
 #include "Hexagon.h"
+#include "HexagonSubtarget.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Pass.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 
 using namespace llvm;
 
 #define DEBUG_TYPE "hexagon-global-array-alignment"
-
-static cl::opt<bool> DisableGlobalArrayAlignment(
-    "hexagon-disable-global-array-align",
-    cl::desc("Disable aligning global integer arrays to an 8-byte boundary"),
-    cl::init(false), cl::Hidden);
-
-static cl::opt<bool> DisableHexAlignOptByteHalf(
-    "hexagon-disable-align-opt-byte-half",
-    cl::desc("Disable keeping byte and half-word arrays at their natural "
-             "alignment when reducing .rodata size"),
-    cl::Hidden);
 
 namespace {
 
@@ -82,7 +71,10 @@ static Type *getUnderlyingArrayElmTy(Type *Ty) {
 }
 
 bool HexagonAlignGlobalArrays::runOnModule(Module &M) {
-  if (DisableGlobalArrayAlignment)
+  const HexagonOptions &CLOpts =
+      M.getContext().getLibraryOptions().get<HexagonOptions>();
+
+  if (!CLOpts.enable_global_array_align)
     return false;
 
   bool Changed = false;
@@ -111,7 +103,7 @@ bool HexagonAlignGlobalArrays::runOnModule(Module &M) {
     // leave byte and half-word arrays that are already at an alignment of two
     // bytes or less at their natural alignment; word arrays are still promoted.
     if (!ReduceRodataSize || !GVAlign || *GVAlign > Align(2) ||
-        DisableHexAlignOptByteHalf) {
+        !CLOpts.enable_align_opt_byte_half) {
       MaybeAlign NewAlign = std::max(GVAlign.valueOrOne(), Align(8));
       if (NewAlign != GVAlign) {
         GV.setAlignment(NewAlign);

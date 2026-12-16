@@ -415,10 +415,6 @@ public:
            (EnableFlatScratch && hasFlatScratchInsts());
   }
 
-  bool hasExportInsts() const {
-    return !hasGFX940Insts() && (!hasGFX1250Insts() || hasGFX13Insts());
-  }
-
   bool hasVINTERPEncoding() const {
     return HasGFX11Insts && (!hasGFX1250Insts() || hasGFX13Insts());
   }
@@ -663,6 +659,12 @@ public:
   // is uniquely sensitive to this: the delay triggers further performance
   // degradation beyond the fetch latency itself.
   bool hasLoopHeadInstSplitSensitivity() const { return HasGFX950Insts; }
+
+  // GFX9 fetches instructions in 32-byte windows, and an 8-byte instruction
+  // that crosses a window boundary delays issue.
+  bool hasFetchWindowSplitPenalty() const {
+    return getGeneration() == AMDGPUSubtarget::GFX9;
+  }
 
   bool requiresCodeObjectV6() const { return RequiresCOV6; }
 
