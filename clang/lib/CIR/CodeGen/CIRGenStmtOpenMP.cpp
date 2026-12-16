@@ -1294,9 +1294,7 @@ emitAtomicLValue(CIRGenFunction &cgf, const Expr *e, llvm::StringRef kind) {
 static mlir::LogicalResult emitAtomicRead(CIRGenFunction &cgf,
                                           const OMPAtomicDirective &s,
                                           mlir::Location begin,
-                                          mlir::Location end,
                                           mlir::IntegerAttr hintAttr) {
-
   CIRGenBuilderTy &builder = cgf.getBuilder();
 
   mlir::FailureOr<LValue> xLValue = emitAtomicLValue(cgf, s.getX(), "read");
@@ -1314,20 +1312,6 @@ static mlir::LogicalResult emitAtomicRead(CIRGenFunction &cgf,
   mlir::omp::AtomicReadOp::create(builder, begin, x, v, elemTypeAttr, hintAttr,
                                   mlir::omp::ClauseMemoryOrderKindAttr{});
 
-  // mlir::Type
-  //
-  // auto atomicOp = mlir::omp::AtomicReadOp::create(
-  //     builder, begin, s.getX() , s.getV() ,
-  //     cgf.convertType(s.getX()->Type()), hintAttr,
-  //     mlir::omp::ClauseMemoryOrderKindAttr{});
-  //
-  // mlir::Block &block = atomicOp.getRegion().emplaceBlock();
-  // mlir::Value oldValue =
-  // block.addArgument(cgf.convertType(s.getX()->getType()), begin);
-  // mlir::OpBuilder::InsertionGuard guard(builder);
-  // builder.setInsertionPointToEnd(&block);
-
-  // cgf.getCIRGenModule().errorNYI(s.getSourceRange(), "OpenMP atomic read");
   return mlir::success();
 }
 
@@ -1422,7 +1406,7 @@ CIRGenFunction::emitOMPAtomicDirective(const OMPAtomicDirective &s) {
     return mlir::failure();
 
   if (s.hasClausesOfKind<OMPReadClause>())
-    return emitAtomicRead(*this, s, begin, end, hintAttr);
+    return emitAtomicRead(*this, s, begin, hintAttr);
   if (s.hasClausesOfKind<OMPWriteClause>())
     return emitAtomicWrite(*this, s);
   return emitAtomicUpdate(*this, s, begin, end, hintAttr);
