@@ -11,6 +11,9 @@ from lldbsuite.test import lldbutil
 class TestTypeLookup(TestBase):
     # PDB doesn't support `using` directives.
     @skipIf(debug_info=["pdb"])
+    # dsymutil's parallel linker moves function-local
+    # DW_TAG_imported_module out of the subprogram.
+    @expectedFailureAll(debug_info=["dsym"])
     def test_typelookup(self):
         self.build()
         (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
