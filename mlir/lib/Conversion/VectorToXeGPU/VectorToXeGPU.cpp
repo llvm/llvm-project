@@ -136,18 +136,12 @@ static bool isSupportedBlockShape(const xegpu::uArch::uArch *uArch,
 }
 
 // Checks the properties every transfer lowering relies on. A transfer with a
-// mask operand is rejected. So is a transfer wrapped in a `vector.mask` op,
-// unless `allowMaskingOp` is set, in which case the caller checks that it can
-// lower the mask (see getDroppableMask).
+// mask operand is rejected. A transfer wrapped in a `vector.mask` op is left to
+// the caller, which checks that it can lower the mask (see getDroppableMask).
 static LogicalResult transferPreconditions(PatternRewriter &rewriter,
-                                           VectorTransferOpInterface xferOp,
-                                           bool allowMaskingOp = false) {
+                                           VectorTransferOpInterface xferOp) {
   if (xferOp.getMask())
     return rewriter.notifyMatchFailure(xferOp, "Mask operand is not supported");
-  if (!allowMaskingOp &&
-      cast<vector::MaskableOpInterface>(xferOp.getOperation()).isMasked())
-    return rewriter.notifyMatchFailure(xferOp,
-                                       "Masked transfer is not supported");
 
   auto srcTy = dyn_cast<MemRefType>(xferOp.getShapedType());
   if (!srcTy)
@@ -227,10 +221,16 @@ static TransferMask getTransferMask(VectorTransferOpInterface xferOp) {
   // Broadcast results (constant 0) read no memref dimension and have no mask
   // dimension. The mask lists the remaining dimensions in memref order, hence
   // the sort.
-  for (AffineExpr expr : xferOp.getPermutationMap().getResults())
+  AffineMap map = xferOp.getPermutationMap();
+  for (AffineExpr expr : map.getResults())
     if (auto dim = dyn_cast<AffineDimExpr>(expr))
       result.maskDimToMemrefDim.push_back(dim.getPosition());
   llvm::sort(result.maskDimToMemrefDim);
+  // An all-broadcast map reads one element and has a single-element mask.
+  // Take it to cover the innermost memref dimension, the one
+  // lowerBroadcastRead reads that element along.
+  if (result.maskDimToMemrefDim.empty() && map.getNumInputs() > 0)
+    result.maskDimToMemrefDim.push_back(map.getNumInputs() - 1);
   return result;
 }
 
@@ -835,6 +835,16 @@ static LogicalResult lowerToScatteredLoadOp(vector::TransferReadOp readOp,
 //     : memref<32x64xf32>, vector<1x8xf32>
 //   %v = vector.shape_cast %b : vector<1x8xf32> to vector<8xf32>
 //
+// A masked transfer gets a masked block read, its mask enabling the first
+// `size` lanes as a `1 x size` box:
+//
+//   %m = vector.create_mask %n : vector<8xi1>
+//   %v = vector.mask %m { vector.transfer_read ... vector<8xf32> }
+// becomes
+//   %m2 = vector.create_mask %c1, %n : vector<1x8xi1>
+//   %b = vector.mask %m2 { vector.transfer_read ... vector<1x8xf32> }
+//   %v = vector.shape_cast %b : vector<1x8xf32> to vector<8xf32>
+//
 // Only a transfer running along the innermost source dimension qualifies. That
 // dimension is contiguous, which transferPreconditions has already checked, so
 // the <1xN> block it asks for is one the hardware can fetch. A transfer along
@@ -842,6 +852,7 @@ static LogicalResult lowerToScatteredLoadOp(vector::TransferReadOp readOp,
 // <Nx1> block is not a shape the layouts downstream can distribute - the
 // scattered path is the one that fits it.
 static LogicalResult lowerToUnitDimRead(vector::TransferReadOp readOp,
+                                        TransferMask &xferMask,
                                         PatternRewriter &rewriter) {
   VectorType vecTy = readOp.getVectorType();
   AffineMap map = readOp.getPermutationMap();
@@ -851,16 +862,43 @@ static LogicalResult lowerToUnitDimRead(vector::TransferReadOp readOp,
     return rewriter.notifyMatchFailure(
         readOp, "1D transfer does not run along the innermost dimension");
 
-  Value block = vector::TransferReadOp::create(
-      rewriter, readOp.getLoc(),
-      VectorType::get({1, vecTy.getDimSize(0)}, vecTy.getElementType()),
+  // The caller has checked the mask with getDroppableMask, which recognizes
+  // only masks getMaskEnabledSizes can read.
+  Value mask = xferMask.getMask();
+  FailureOr<SmallVector<OpFoldResult>> enabledSizes;
+  if (mask) {
+    enabledSizes = getMaskEnabledSizes(mask);
+    if (failed(enabledSizes))
+      return rewriter.notifyMatchFailure(readOp, "Unrecognized mask");
+  }
+
+  Location loc = readOp.getLoc();
+  Operation *opToReplace = xferMask.getOpToReplace(readOp);
+  rewriter.setInsertionPoint(opToReplace);
+  int64_t numElems = vecTy.getDimSize(0);
+  Operation *block = vector::TransferReadOp::create(
+      rewriter, loc, VectorType::get({1, numElems}, vecTy.getElementType()),
       readOp.getBase(), readOp.getIndices(),
       AffineMapAttr::get(
           AffineMap::getMinorIdentityMap(numInputs, 2, map.getContext())),
       readOp.getPadding(), /*mask=*/Value(),
       rewriter.getBoolArrayAttr({true, readOp.isDimInBounds(0)}));
+  if (mask) {
+    OpFoldResult numEnabled = (*enabledSizes)[0];
+    Value numEnabledValue =
+        isa<Value>(numEnabled)
+            ? cast<Value>(numEnabled)
+            : arith::ConstantIndexOp::create(rewriter, loc,
+                                             *getConstantIntValue(numEnabled))
+                  .getResult();
+    Value blockMask = vector::CreateMaskOp::create(
+        rewriter, loc, VectorType::get({1, numElems}, rewriter.getI1Type()),
+        {arith::ConstantIndexOp::create(rewriter, loc, 1), numEnabledValue});
+    block = vector::maskOperation(rewriter, block, blockMask);
+  }
 
-  rewriter.replaceOpWithNewOp<vector::ShapeCastOp>(readOp, vecTy, block);
+  rewriter.replaceOpWithNewOp<vector::ShapeCastOp>(opToReplace, vecTy,
+                                                   block->getResult(0));
   return success();
 }
 
@@ -884,9 +922,18 @@ static LogicalResult lowerToUnitDimRead(vector::TransferReadOp readOp,
 // the extents and bounds checks those dimensions had. The dropped results come
 // back as unit dimensions, which the transpose moves to the positions those
 // results held, and vector.broadcast stretches to their final extents.
+//
+// A masked transfer keeps its mask on the smaller read. The mask has no
+// dimension for a broadcast result and lists the others in memref order (see
+// vector::inferTransferOpMaskType), so it already has the type the smaller
+// read needs. An all-broadcast map has a single-element mask, which fits the
+// one-element read too.
 static LogicalResult lowerBroadcastRead(vector::TransferReadOp readOp,
+                                        TransferMask &xferMask,
                                         PatternRewriter &rewriter) {
   Location loc = readOp.getLoc();
+  Operation *opToReplace = xferMask.getOpToReplace(readOp);
+  rewriter.setInsertionPoint(opToReplace);
   VectorType vecTy = readOp.getVectorType();
   ArrayRef<int64_t> vecShape = vecTy.getShape();
   AffineMap map = readOp.getPermutationMap();
@@ -918,12 +965,18 @@ static LogicalResult lowerBroadcastRead(vector::TransferReadOp readOp,
   }
 
   auto readTy = VectorType::get(readShape, vecTy.getElementType());
-  Value read = vector::TransferReadOp::create(
+  AffineMap readMap =
+      AffineMap::get(map.getNumInputs(), 0, readExprs, map.getContext());
+  Value mask = xferMask.getMask();
+  if (mask &&
+      mask.getType() != vector::inferTransferOpMaskType(readTy, readMap))
+    return rewriter.notifyMatchFailure(readOp, "Mask does not fit the read");
+  Operation *readOrMask = vector::TransferReadOp::create(
       rewriter, loc, readTy, readOp.getBase(), readOp.getIndices(),
-      AffineMapAttr::get(
-          AffineMap::get(map.getNumInputs(), 0, readExprs, map.getContext())),
-      readOp.getPadding(), /*mask=*/Value(),
+      AffineMapAttr::get(readMap), readOp.getPadding(), /*mask=*/Value(),
       rewriter.getBoolArrayAttr(readInBounds));
+  readOrMask = vector::maskOperation(rewriter, readOrMask, mask);
+  Value read = readOrMask->getResult(0);
 
   // Grow the transfer back to the requested rank, one unit dimension per
   // dropped result. The shape_cast adds them innermost, where they leave the
@@ -948,9 +1001,9 @@ static LogicalResult lowerBroadcastRead(vector::TransferReadOp readOp,
   }
 
   if (cast.getType() == vecTy)
-    rewriter.replaceOp(readOp, cast);
+    rewriter.replaceOp(opToReplace, cast);
   else
-    rewriter.replaceOpWithNewOp<vector::BroadcastOp>(readOp, vecTy, cast);
+    rewriter.replaceOpWithNewOp<vector::BroadcastOp>(opToReplace, vecTy, cast);
   return success();
 }
 
@@ -998,7 +1051,11 @@ struct LegalizeBroadcastTransferRead
       return rewriter.notifyMatchFailure(readOp, "No broadcast dimension");
     if (failed(transferPreconditions(rewriter, readOp)))
       return failure();
-    return lowerBroadcastRead(readOp, rewriter);
+    // Masked reads end up as nd block loads, so only take a mask they can drop.
+    FailureOr<TransferMask> xferMask = getDroppableMask(rewriter, readOp);
+    if (failed(xferMask))
+      return failure();
+    return lowerBroadcastRead(readOp, *xferMask, rewriter);
   }
 };
 
@@ -1050,12 +1107,17 @@ struct PromoteTransferReadToUnitDim
     // A single element only extracted to a scalar becomes a scalar load.
     if (vecTy.getNumElements() == 1 && isUsedAsScalar(readOp.getResult()))
       return rewriter.notifyMatchFailure(readOp, "Used as a scalar");
+    // Masked reads end up as nd block loads, so only take a mask they can drop.
+    FailureOr<TransferMask> xferMask = getDroppableMask(rewriter, readOp);
+    if (failed(xferMask))
+      return failure();
+    bool needsBoundaryCheck = readOp.hasOutOfBoundsDim() || xferMask->maskingOp;
     if (!is2DBlockLoadable(readOp, {1, vecTy.getDimSize(0)},
-                           /*needsBoundaryCheck=*/readOp.hasOutOfBoundsDim()))
+                           needsBoundaryCheck))
       return rewriter.notifyMatchFailure(
           readOp, "<1xN> tile is not accessible by a 2D block load");
 
-    return lowerToUnitDimRead(readOp, rewriter);
+    return lowerToUnitDimRead(readOp, *xferMask, rewriter);
   }
 };
 
@@ -1066,8 +1128,7 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
                                 PatternRewriter &rewriter) const override {
     Location loc = readOp.getLoc();
 
-    if (failed(
-            transferPreconditions(rewriter, readOp, /*allowMaskingOp=*/true)))
+    if (failed(transferPreconditions(rewriter, readOp)))
       return failure();
 
     // Broadcast maps are rewritten away by the transfer_read legalization that
@@ -1227,8 +1288,7 @@ struct TransferWriteLowering
                                 PatternRewriter &rewriter) const override {
     Location loc = writeOp.getLoc();
 
-    if (failed(
-            transferPreconditions(rewriter, writeOp, /*allowMaskingOp=*/true)))
+    if (failed(transferPreconditions(rewriter, writeOp)))
       return failure();
 
     // A masked write is only lowered to an nd block store, whose boundary
