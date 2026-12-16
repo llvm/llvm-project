@@ -39,12 +39,17 @@ define dso_local i32 @test1() local_unnamed_addr {
 ; NEWPM:       cond.true.i:
 ; NEWPM-NEXT:    br label [[DO_BODY_I_I_DO_BODY_I_I_CRIT_EDGE:%.*]]
 ; NEWPM:       do.body.i.i.rdrand_int.exit.i_crit_edge:
-; NEWPM-NEXT:    [[TMP0:%.*]] = add i64 1, undef
-; NEWPM-NEXT:    br i1 true, label [[FOR_END]], label [[FOR_INC:%.*]]
+; NEWPM-NEXT:    br i1 true, label [[DO_BODY_I_I_RDRAND_INT_EXIT_I_CRIT_EDGE_FOR_END_CRIT_EDGE:%.*]], label [[FOR_INC:%.*]]
+; NEWPM:       do.body.i.i.rdrand_int.exit.i_crit_edge.for.end_crit_edge:
+; NEWPM-NEXT:    [[LSR_IV_NEXT_LCSSA_LCSSA:%.*]] = phi i64 [ undef, [[DO_BODY_I_I_DO_BODY_I_I_CRIT_EDGE]] ]
+; NEWPM-NEXT:    br label [[FOR_END1:%.*]]
 ; NEWPM:       for.inc:
 ; NEWPM-NEXT:    br label [[FOR_COND]]
+; NEWPM:       for.endsplit:
+; NEWPM-NEXT:    [[PGOCOUNT_PROMOTED24_PH:%.*]] = phi i64 [ undef, [[FOR_COND]] ]
+; NEWPM-NEXT:    br label [[FOR_END1]]
 ; NEWPM:       for.end:
-; NEWPM-NEXT:    [[PGOCOUNT_PROMOTED24:%.*]] = phi i64 [ undef, [[FOR_COND]] ], [ [[TMP0]], [[DO_BODY_I_I_DO_BODY_I_I_CRIT_EDGE]] ]
+; NEWPM-NEXT:    [[PGOCOUNT_PROMOTED24:%.*]] = phi i64 [ [[LSR_IV_NEXT_LCSSA_LCSSA]], [[DO_BODY_I_I_RDRAND_INT_EXIT_I_CRIT_EDGE_FOR_END_CRIT_EDGE]] ], [ [[PGOCOUNT_PROMOTED24_PH]], [[FOR_END]] ]
 ; NEWPM-NEXT:    ret i32 undef
 ;
 entry:
