@@ -5247,10 +5247,20 @@ LegalizerHelper::lower(MachineInstr &MI, unsigned TypeIdx, LLT LowerHintTy) {
 
 Align LegalizerHelper::getStackTemporaryAlignment(LLT Ty,
                                                   Align MinAlign) const {
+  // FIXME: There should be a target hook for this to allow targets to reduce
+  // the alignment and ignore the datalayout. e.g. AMDGPU should always use a
+  // 4-byte alignment, regardless of the type.
+  const MachineFunction &MF = MIRBuilder.getMF();
   const DataLayout &DL = MIRBuilder.getDataLayout();
-  LLVMContext &Ctx = MIRBuilder.getMF().getFunction().getContext();
+  LLVMContext &Ctx = MF.getFunction().getContext();
 
-  Align TyAlign = TLI.getStackTemporaryAlignment(getTypeForLLT(Ty, Ctx), DL);
+  Align TyAlign = DL.getPrefTypeAlign(getTypeForLLT(Ty, Ctx));
+
+  // Large vectors will likely be split, so don't realign the stack for them.
+  if (Ty.isVector())
+    TyAlign = std::min(TyAlign,
+                       MF.getSubtarget().getFrameLowering()->getStackAlign());
+
   return std::max(TyAlign, MinAlign);
 }
 
