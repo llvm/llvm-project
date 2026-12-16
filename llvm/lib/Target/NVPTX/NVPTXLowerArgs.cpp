@@ -350,17 +350,33 @@ struct ArgUseChecker : PtrUseVisitor<ArgUseChecker> {
     PI.setAborted(&II);
   }
 
-  // A PHI or select can be converted to param AS only if every pointer it
-  // merges is converted too. Otherwise it keeps its type, and the pointers it
-  // takes from \p A need a generic pointer. Solved as a fixpoint, since a PHI
-  // can merge another PHI's result, possibly around a loop.
+  // Decides which PHIs and selects (merges) in Conditionals can be converted
+  // to param AS. A merge is mixed if a pointer it merges can't be converted,
+  // and then keeps its generic type. A merge can take another merge's result,
+  // possibly around a loop, so this is solved as a fixpoint of
+  //
+  //   CanConvert(V) = V is A, or
+  //                   V is a GEP, bitcast or cast to param AS of a pointer P
+  //                   with CanConvert(P), or
+  //                   V is a merge that is not mixed
+  //   Mixed(M)      = Mixed(M) or !CanConvert(P) for a pointer P merged by M
+  //
+  // starting with no merge mixed. Mixed only grows, so this terminates, and the
+  // result doesn't depend on the order the merges are visited in. Starting
+  // optimistic keeps a loop PHI convertible when it only merges A and its own
+  // increment. Each convertible pointer merged by a mixed merge then needs a
+  // generic pointer.
   void classifyConditionals(Argument &A) {
+    // Those selects/phis that have atleast one operand that is not in param
+    // address space
     SmallPtrSet<Instruction *, 4> Mixed;
-    // Returns true if \p V is converted: it is \p A, or an address computed
-    // from it by GEPs, bitcasts, casts to param AS and converted merges. Each
-    // step back must be one the traversal above took from \p A, which also
-    // stops the walk at a cycle of GEPs in unreachable code.
-    const auto IsConverted = [&](Value *V) {
+    // Returns true if \p V can be converted to param AS, i.e. convertToParamAS
+    // would rewrite it into a param AS pointer: \p V is \p A, or an address
+    // computed from it by GEPs, bitcasts, casts to param AS and PHIs or selects
+    // that are not mixed. Each step back must be one the traversal above took
+    // from \p A, which also stops the walk at a cycle of GEPs in unreachable
+    // code.
+    const auto CanConvert = [&](Value *V) {
       while (V != &A) {
         auto *I = dyn_cast<Instruction>(V);
         if (I && Conditionals.contains(I))
@@ -377,7 +393,7 @@ struct ArgUseChecker : PtrUseVisitor<ArgUseChecker> {
     };
     const auto MergesOtherPointer = [&](Instruction *I) {
       return any_of(I->operands(), [&](Value *Op) {
-        return Op->getType()->isPtrOrPtrVectorTy() && !IsConverted(Op);
+        return Op->getType()->isPtrOrPtrVectorTy() && !CanConvert(Op);
       });
     };
     for (bool Changed = true; Changed;) {
@@ -388,7 +404,7 @@ struct ArgUseChecker : PtrUseVisitor<ArgUseChecker> {
     }
     for (Instruction *I : Mixed)
       for (Use &Op : I->operands())
-        if (Op->getType()->isPtrOrPtrVectorTy() && IsConverted(Op))
+        if (Op->getType()->isPtrOrPtrVectorTy() && CanConvert(Op))
           GenericUses.insert(&Op);
   }
 }; // struct ArgUseChecker
