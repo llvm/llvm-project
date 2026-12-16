@@ -84,6 +84,7 @@ for.body:                                         ; preds = %for.body, %entry
   %phi = phi i32 [ %dec, %for.body ], [ %inp, %entry ]
   %load = ptrtoint ptr @tls_var to i32
   %val = add i32 %load, %phi
+  call void asm sideeffect "", "r"(i32 %val)
   %dec = add i32 %phi, -1
   %cmp = icmp sgt i32 %phi, 1
   br i1 %cmp, label %for.body, label %return
@@ -91,7 +92,7 @@ for.body:                                         ; preds = %for.body, %entry
 return:                                           ; preds = %for.body
   ret i32 %val
 ; CHECK-LABEL: @test4
+; CHECK: __tls_get_addr
 ; CHECK: mtctr
 ; CHECK: bdnz
-; CHECK: __tls_get_addr
 }

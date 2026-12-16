@@ -60,6 +60,8 @@ public:
   /// to replace.
   void setOperandValToReplace(Value *Op) {
     OperandValToReplace = Op;
+    CachedRawExpr = nullptr;
+    CachedNormExpr = nullptr;
   }
 
   /// getPostIncLoops - Return the set of loops for which the expression has
@@ -83,6 +85,9 @@ private:
   /// PostIncLoops - The set of loops for which Expr has been adjusted to
   /// use post-inc mode. This corresponds with SCEVExpander's post-inc concept.
   PostIncLoopSet PostIncLoops;
+
+  mutable const SCEV *CachedRawExpr = nullptr;
+  mutable const SCEV *CachedNormExpr = nullptr;
 
   /// Deleted - Implementation of CallbackVH virtual function to
   /// receive notification when the User is deleted.

@@ -31,6 +31,7 @@ bb.nph:
 bb:                                               ; preds = %bb, %bb.nph
   %i.03 = phi i32 [ 0, %bb.nph ], [ %indvar.next, %bb ], !dbg !19
   call void @llvm.dbg.value(metadata i32 %i.03, metadata !13, metadata !DIExpression()), !dbg !19
+  call void @sideeffect(), !dbg !19
   %indvar.next = add nuw nsw i32 %i.03, 1, !dbg !20
   call void @llvm.dbg.value(metadata i32 %indvar.next, metadata !14, metadata !DIExpression()), !dbg !20
   %exitcond = icmp eq i32 %indvar.next, %umax, !dbg !21
@@ -41,6 +42,7 @@ return:                                           ; preds = %bb
   ret void, !dbg !23
 }
 
+declare void @sideeffect()
 declare void @llvm.dbg.value(metadata, metadata, metadata)
 
 !llvm.dbg.cu = !{!0}

@@ -130,6 +130,17 @@ static bool IVUseShouldUsePostIncValue(Instruction *User, Value *Operand,
   return true;
 }
 
+static bool isLCSSAPhi(const PHINode *PN, const LoopInfo *LI,
+                       const Instruction *Op) {
+  if (!PN || PN->hasConstantValue() != Op)
+    return false;
+  const Loop *DefLoop = LI->getLoopFor(Op->getParent());
+  return DefLoop && !DefLoop->contains(PN) &&
+         all_of(PN->blocks(),
+                [&](const BasicBlock *BB) { return DefLoop->contains(BB); }) &&
+         none_of(PN->users(), [](const User *U) { return isa<PHINode>(U); });
+}
+
 /// Inspect the specified instruction.  If it is a reducible SCEV, recursively
 /// add its users to the IVUsesByStride set and return true.  Otherwise, return
 /// false.
@@ -170,6 +181,8 @@ bool IVUsers::AddUsersIfInteresting(Instruction *I) {
   if (!isInteresting(ISE, I, L, SE, LI))
     return false;
 
+  const SCEV *const InitialISE = ISE;
+
   SmallPtrSet<Instruction *, 4> UniqueUsers;
   for (Instruction *User : I->users()) {
     if (!UniqueUsers.insert(User).second)
@@ -179,16 +192,17 @@ bool IVUsers::AddUsersIfInteresting(Instruction *I) {
     if (isa<PHINode>(User) && Processed.count(User))
       continue;
 
-    // Descend recursively, but not into PHI nodes outside the current loop.
-    // It's important to see the entire expression outside the loop to get
-    // choices that depend on addressing mode use right, although we won't
-    // consider references outside the loop in all cases.
+    // Descend recursively, but not into non-LCSSA PHI nodes outside the
+    // current loop. It's important to see the entire expression outside the
+    // loop to get choices that depend on addressing mode use right, although we
+    // won't consider references outside the loop in all cases.
     // If User is already in Processed, we don't want to recurse into it again,
     // but do want to record a second reference in the same instruction.
     bool AddUserToIVUsers = false;
     if (LI->getLoopFor(User->getParent()) != L) {
-      if (isa<PHINode>(User) || Processed.count(User) ||
-          !AddUsersIfInteresting(User)) {
+      auto *PN = dyn_cast<PHINode>(User);
+      if ((PN && !isLCSSAPhi(PN, LI, I)) || Processed.count(User) ||
+           !AddUsersIfInteresting(User)) {
         LLVM_DEBUG(dbgs() << "FOUND USER in other loop: " << *User << '\n'
                           << "   OF SCEV: " << *ISE << '\n');
         AddUserToIVUsers = true;
@@ -235,7 +249,11 @@ bool IVUsers::AddUsersIfInteresting(Instruction *I) {
           return false;
         }
       }
-      LLVM_DEBUG(if (SE->getSCEV(I) != ISE) dbgs()
+      if (OriginalISE == InitialISE) {
+        NewUse.CachedRawExpr = InitialISE;
+        NewUse.CachedNormExpr = ISE;
+      }
+      LLVM_DEBUG(if (InitialISE != ISE) dbgs()
                  << "   NORMALIZED TO: " << *ISE << '\n');
     }
   }
@@ -332,7 +350,13 @@ const SCEV *IVUsers::getReplacementExpr(const IVStrideUse &IU) const {
 /// getExpr - Return the expression for the use.
 const SCEV *IVUsers::getExpr(const IVStrideUse &IU) const {
   const SCEV *Replacement = getReplacementExpr(IU);
-  return normalizeForPostIncUse(Replacement, IU.getPostIncLoops(), *SE);
+  if (IU.CachedRawExpr == Replacement && Replacement)
+    return IU.CachedNormExpr;
+  const SCEV *Norm =
+      normalizeForPostIncUse(Replacement, IU.getPostIncLoops(), *SE);
+  IU.CachedRawExpr = Replacement;
+  IU.CachedNormExpr = Norm;
+  return Norm;
 }
 
 static const SCEVAddRecExpr *findAddRecForLoop(const SCEV *S, const Loop *L) {
@@ -363,6 +387,8 @@ const SCEV *IVUsers::getStride(const IVStrideUse &IU, const Loop *L) const {
 
 void IVStrideUse::transformToPostInc(const Loop *L) {
   PostIncLoops.insert(L);
+  CachedRawExpr = nullptr;
+  CachedNormExpr = nullptr;
 }
 
 void IVStrideUse::deleted() {

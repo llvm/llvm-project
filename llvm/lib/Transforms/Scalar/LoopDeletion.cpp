@@ -53,63 +53,6 @@ static LoopDeletionResult merge(LoopDeletionResult A, LoopDeletionResult B) {
   return LoopDeletionResult::Unmodified;
 }
 
-/// Determines if a loop is dead.
-///
-/// This assumes that we've already checked for unique exit and exiting blocks,
-/// and that the code is in LCSSA form.
-static bool isLoopDead(Loop *L, ScalarEvolution &SE,
-                       SmallVectorImpl<BasicBlock *> &ExitingBlocks,
-                       BasicBlock *ExitBlock, bool &Changed,
-                       BasicBlock *Preheader, LoopInfo &LI) {
-  // Make sure that all PHI entries coming from the loop are loop invariant.
-  // Because the code is in LCSSA form, any values used outside of the loop
-  // must pass through a PHI in the exit block, meaning that this check is
-  // sufficient to guarantee that no loop-variant values are used outside
-  // of the loop.
-  bool AllEntriesInvariant = true;
-  bool AllOutgoingValuesSame = true;
-  if (ExitBlock) {
-    for (PHINode &P : ExitBlock->phis()) {
-      Value *incoming = P.getIncomingValueForBlock(ExitingBlocks[0]);
-
-      // Make sure all exiting blocks produce the same incoming value for the
-      // block. If there are different incoming values for different exiting
-      // blocks, then it is impossible to statically determine which value
-      // should be used.
-      AllOutgoingValuesSame =
-          all_of(ArrayRef(ExitingBlocks).slice(1), [&](BasicBlock *BB) {
-            return incoming == P.getIncomingValueForBlock(BB);
-          });
-
-      if (!AllOutgoingValuesSame)
-        break;
-
-      if (Instruction *I = dyn_cast<Instruction>(incoming)) {
-        if (!L->makeLoopInvariant(I, Changed, Preheader->getTerminator(),
-                                  /*MSSAU=*/nullptr, &SE)) {
-          AllEntriesInvariant = false;
-          break;
-        }
-      }
-    }
-  }
-
-  if (!AllEntriesInvariant || !AllOutgoingValuesSame)
-    return false;
-
-  // Make sure that no instructions in the block have potential side-effects.
-  // This includes instructions that could write to memory, and loads that are
-  // marked volatile.
-  for (const auto &I : L->blocks())
-    if (any_of(*I, [](Instruction &I) {
-          return I.mayHaveSideEffects() && !I.isDroppable();
-        }))
-      return false;
-
-  // Calls that may not return were rejected above.
-  return isLoopNestFinite(L, SE, LI);
-}
-
 /// This function returns true if there is no viable path from the
 /// entry block to the header of \p L. Right now, it only does
 /// a local search to save compile time.
@@ -364,10 +307,10 @@ static bool canProveExitOnFirstIteration(Loop *L, DominatorTree &DT,
 /// If we can prove the backedge is untaken, remove it.  This destroys the
 /// loop, but leaves the (now trivially loop invariant) control flow and
 /// side effects (if any) in place.
-static LoopDeletionResult
-breakBackedgeIfNotTaken(Loop *L, DominatorTree &DT, ScalarEvolution &SE,
-                        LoopInfo &LI, MemorySSA *MSSA,
-                        OptimizationRemarkEmitter &ORE) {
+static LoopDeletionResult breakBackedgeIfNotTaken(Loop *L, DominatorTree &DT,
+                                                  ScalarEvolution &SE,
+                                                  LoopInfo &LI,
+                                                  MemorySSA *MSSA) {
   assert(L->isLCSSAForm(DT) && "Expected LCSSA!");
 
   if (!L->getLoopLatch())
@@ -404,62 +347,75 @@ breakBackedgeIfNotTaken(Loop *L, DominatorTree &DT, ScalarEvolution &SE,
 /// instructions out of the loop.
 static LoopDeletionResult deleteLoopIfDead(Loop *L, DominatorTree &DT,
                                            ScalarEvolution &SE, LoopInfo &LI,
-                                           MemorySSA *MSSA,
-                                           OptimizationRemarkEmitter &ORE) {
+                                           MemorySSA *MSSA) {
   assert(L->isLCSSAForm(DT) && "Expected LCSSA!");
 
   // We can only remove the loop if there is a preheader that we can branch from
-  // after removing it. Also, if LoopSimplify form is not available, stay out
-  // of trouble.
+  // after removing it.
   BasicBlock *Preheader = L->getLoopPreheader();
-  if (!Preheader || !L->hasDedicatedExits()) {
+  if (!Preheader) {
     LLVM_DEBUG(
         dbgs()
         << "Deletion requires Loop with preheader and dedicated exits.\n");
     return LoopDeletionResult::Unmodified;
   }
 
-  BasicBlock *ExitBlock = L->getUniqueExitBlock();
-
-  // We can't directly branch to an EH pad. Don't bother handling this edge
-  // case.
-  if (ExitBlock && ExitBlock->isEHPad()) {
-    LLVM_DEBUG(dbgs() << "Cannot delete loop exiting to EH pad.\n");
-    return LoopDeletionResult::Unmodified;
-  }
-
-  if (ExitBlock && isLoopNeverExecuted(L)) {
-    LLVM_DEBUG(dbgs() << "Loop is proven to never execute, delete it!\n");
-    // We need to forget the loop before setting the incoming values of the exit
-    // phis to poison, so we properly invalidate the SCEV expressions for those
-    // phis.
-    SE.forgetLoop(L);
-    // Set incoming value to poison for phi nodes in the exit block.
-    for (PHINode &P : ExitBlock->phis()) {
-      llvm::fill(P.incoming_values(), PoisonValue::get(P.getType()));
-    }
-    ORE.emit([&]() {
-      return OptimizationRemark(DEBUG_TYPE, "NeverExecutes", L->getStartLoc(),
-                                L->getHeader())
-             << "Loop deleted because it never executes";
-    });
-    deleteDeadLoop(L, &DT, &SE, &LI, MSSA);
-    ++NumDeleted;
-    return LoopDeletionResult::Deleted;
-  }
-
-  // The remaining checks below are for a loop being dead because all statements
-  // in the loop are invariant.
+  BasicBlock *ExitBlock = nullptr;
   SmallVector<BasicBlock *, 4> ExitingBlocks;
-  L->getExitingBlocks(ExitingBlocks);
+  for (BasicBlock *BB : L->blocks()) {
+    bool IsExiting = false;
+    for (BasicBlock *Succ : successors(BB)) {
+      if (!L->contains(Succ)) {
+        if (!ExitBlock) {
+          ExitBlock = Succ;
+        } else if (ExitBlock != Succ) {
+          LLVM_DEBUG(dbgs() << "Deletion requires at most one exit block.\n");
+          return LoopDeletionResult::Unmodified;
+        }
+        IsExiting = true;
+      }
+    }
+    if (IsExiting)
+      ExitingBlocks.push_back(BB);
+  }
 
-  // We require that the loop has at most one exit block. Otherwise, we'd be in
-  // the situation of needing to be able to solve statically which exit block
-  // will be branched to, or trying to preserve the branching logic in a loop
-  // invariant manner.
-  if (!ExitBlock && !LI.hasNoExitBlocks(*L)) {
-    LLVM_DEBUG(dbgs() << "Deletion requires at most one exit block.\n");
-    return LoopDeletionResult::Unmodified;
+  if (ExitBlock) {
+    for (BasicBlock *Pred : predecessors(ExitBlock)) {
+      if (!L->contains(Pred)) {
+        LLVM_DEBUG(
+            dbgs()
+            << "Deletion requires Loop with preheader and dedicated exits.\n");
+        return LoopDeletionResult::Unmodified;
+      }
+    }
+
+    // We can't directly branch to an EH pad. Don't bother handling this edge
+    // case.
+    if (ExitBlock->isEHPad()) {
+      LLVM_DEBUG(dbgs() << "Cannot delete loop exiting to EH pad.\n");
+      return LoopDeletionResult::Unmodified;
+    }
+
+    if (isLoopNeverExecuted(L)) {
+      LLVM_DEBUG(dbgs() << "Loop is proven to never execute, delete it!\n");
+      // We need to forget the loop before setting the incoming values of the
+      // exit phis to poison, so we properly invalidate the SCEV expressions for
+      // those phis.
+      SE.forgetLoop(L);
+      // Set incoming value to poison for phi nodes in the exit block.
+      for (PHINode &P : ExitBlock->phis()) {
+        llvm::fill(P.incoming_values(), PoisonValue::get(P.getType()));
+      }
+      OptimizationRemarkEmitter ORE(L->getHeader()->getParent());
+      ORE.emit([&]() {
+        return OptimizationRemark(DEBUG_TYPE, "NeverExecutes", L->getStartLoc(),
+                                  L->getHeader())
+               << "Loop deleted because it never executes";
+      });
+      deleteDeadLoop(L, &DT, &SE, &LI, MSSA);
+      ++NumDeleted;
+      return LoopDeletionResult::Deleted;
+    }
   }
 
   // Finally, we have to check that the loop really is dead.
@@ -471,6 +427,7 @@ static LoopDeletionResult deleteLoopIfDead(Loop *L, DominatorTree &DT,
   }
 
   LLVM_DEBUG(dbgs() << "Loop is invariant, delete it!\n");
+  OptimizationRemarkEmitter ORE(L->getHeader()->getParent());
   ORE.emit([&]() {
     return OptimizationRemark(DEBUG_TYPE, "Invariant", L->getStartLoc(),
                               L->getHeader())
@@ -489,18 +446,14 @@ PreservedAnalyses LoopDeletionPass::run(Loop &L, LoopAnalysisManager &AM,
   LLVM_DEBUG(dbgs() << "Analyzing Loop for deletion: ");
   LLVM_DEBUG(L.dump());
   std::string LoopName = std::string(L.getName());
-  // For the new PM, we can't use OptimizationRemarkEmitter as an analysis
-  // pass. Function analyses need to be preserved across loop transformations
-  // but ORE cannot be preserved (see comment before the pass definition).
-  OptimizationRemarkEmitter ORE(L.getHeader()->getParent());
-  auto Result = deleteLoopIfDead(&L, AR.DT, AR.SE, AR.LI, AR.MSSA, ORE);
+  auto Result = deleteLoopIfDead(&L, AR.DT, AR.SE, AR.LI, AR.MSSA);
 
   // If we can prove the backedge isn't taken, just break it and be done.  This
   // leaves the loop structure in place which means it can handle dispatching
   // to the right exit based on whatever loop invariant structure remains.
   if (Result != LoopDeletionResult::Deleted)
-    Result = merge(Result, breakBackedgeIfNotTaken(&L, AR.DT, AR.SE, AR.LI,
-                                                   AR.MSSA, ORE));
+    Result = merge(Result,
+                   breakBackedgeIfNotTaken(&L, AR.DT, AR.SE, AR.LI, AR.MSSA));
 
   if (Result == LoopDeletionResult::Unmodified)
     return PreservedAnalyses::all();

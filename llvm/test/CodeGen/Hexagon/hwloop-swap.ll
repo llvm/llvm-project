@@ -16,6 +16,7 @@ b1:                                               ; preds = %b1, %b0
 
 b2:                                               ; preds = %b2, %b1
   %v0 = phi i32 [ %v3, %b2 ], [ undef, %b1 ]
+  call void asm sideeffect "", ""()
   %v1 = trunc i32 %v0 to i8
   %v2 = icmp ugt i8 %v1, 44
   %v3 = add i32 %v0, -30
