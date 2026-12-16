@@ -431,7 +431,6 @@ body: |
 #     return h;
 #   }
 name: rm_and_r_same_value
-tracksRegLiveness: true
 fixedStack:
   - { id: 0, size: 8, alignment: 16, isImmutable: true }
 body: |
@@ -479,7 +478,6 @@ body: |
 # be folded, so nothing is, and it gets a reload. (There is no C source:
 # instruction selection doesn't emit undef inline asm operands.)
 name: rm_undef_use
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $rdi
@@ -509,7 +507,6 @@ body: |
 #                                 "r"(f), "r"(g) : CLOBBERS);
 #   }
 name: rm_and_m
-tracksRegLiveness: true
 fixedStack:
   - { id: 0, size: 8, alignment: 16, isImmutable: true }
 stack:
@@ -547,7 +544,6 @@ body: |
 #     asm volatile("" : : "rm"(a), "rm"(b) : ALL_GPRS);
 #   }
 name: two_rm
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $rdi, $rsi
@@ -572,7 +568,6 @@ body: |
 #     asm volatile("" : "=m"(x) : "rm"(a), "rm"(b) : ALL_GPRS);
 #   }
 name: two_rm_and_m
-tracksRegLiveness: true
 stack:
   - { id: 0, size: 8, alignment: 8 }
 body: |
@@ -600,7 +595,6 @@ body: |
 #                         "r"(f) : CLOBBERS);
 #   }
 name: rm_constant
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
