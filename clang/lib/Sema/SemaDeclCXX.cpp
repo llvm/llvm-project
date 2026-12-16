@@ -10684,17 +10684,21 @@ bool Sema::ShouldDeleteSpecialMember(CXXMethodDecl *MD,
   if (getLangOpts().CUDA) {
     // We should delete the special member in CUDA mode if target inference
     // failed.
-    // For inherited constructors (non-null ICI), CSM may be passed so that MD
-    // is treated as certain special member, which may not reflect what special
-    // member MD really is. However inferTargetForImplicitSpecialMember
-    // expects CSM to match MD, therefore recalculate CSM.
-    assert(ICI || CSM == MD->getSpecialMemberKind());
-    auto RealCSM = CSM;
-    if (ICI)
-      RealCSM = MD->getSpecialMemberKind();
+    // For an inherited constructor, the base selected by the using
+    // declaration is initialized by the inherited constructor. Other
+    // subobjects are initialized as in a defaulted default constructor.
+    if (ICI) {
+      assert(CSM == CXXSpecialMemberKind::DefaultConstructor);
+      return CUDA().inferTargetForImplicitSpecialMember(
+          RD, CSM, MD, /*ConstRHS=*/false, Diagnose,
+          [&SMI](CXXRecordDecl *Base) {
+            return SMI.lookupInheritedCtor(Base).getMethod();
+          });
+    }
 
-    return CUDA().inferTargetForImplicitSpecialMember(RD, RealCSM, MD,
-                                                      SMI.ConstArg, Diagnose);
+    assert(CSM == MD->getSpecialMemberKind());
+    return CUDA().inferTargetForImplicitSpecialMember(RD, CSM, MD, SMI.ConstArg,
+                                                      Diagnose);
   }
 
   return false;
