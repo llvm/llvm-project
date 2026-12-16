@@ -581,19 +581,19 @@ fadd v23.4s, v1.4s, v2.4s
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
-# CHECK-NEXT: Total Cycles:      602
+# CHECK-NEXT: Total Cycles:      802
 # CHECK-NEXT: Total uOps:        600
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    1.00
-# CHECK-NEXT: IPC:               0.33
+# CHECK-NEXT: uOps Per Cycle:    0.75
+# CHECK-NEXT: IPC:               0.25
 # CHECK-NEXT: Block RThroughput: 4.0
 
 # CHECK:      [30] Code Region - str-q-post
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
-# CHECK-NEXT: Total Cycles:      401
+# CHECK-NEXT: Total Cycles:      402
 # CHECK-NEXT: Total uOps:        200
 
 # CHECK:      Dispatch Width:    2
@@ -605,48 +605,48 @@ fadd v23.4s, v1.4s, v2.4s
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
-# CHECK-NEXT: Total Cycles:      803
+# CHECK-NEXT: Total Cycles:      1202
 # CHECK-NEXT: Total uOps:        1400
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    1.74
-# CHECK-NEXT: IPC:               0.25
+# CHECK-NEXT: uOps Per Cycle:    1.16
+# CHECK-NEXT: IPC:               0.17
 # CHECK-NEXT: Block RThroughput: 8.0
 
 # CHECK:      [32] Code Region - ld4-post
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
-# CHECK-NEXT: Total Cycles:      1603
+# CHECK-NEXT: Total Cycles:      2002
 # CHECK-NEXT: Total uOps:        3000
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    1.87
-# CHECK-NEXT: IPC:               0.12
+# CHECK-NEXT: uOps Per Cycle:    1.50
+# CHECK-NEXT: IPC:               0.10
 # CHECK-NEXT: Block RThroughput: 16.0
 
 # CHECK:      [33] Code Region - st1-2q-post
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
-# CHECK-NEXT: Total Cycles:      601
+# CHECK-NEXT: Total Cycles:      802
 # CHECK-NEXT: Total uOps:        600
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    1.00
-# CHECK-NEXT: IPC:               0.33
+# CHECK-NEXT: uOps Per Cycle:    0.75
+# CHECK-NEXT: IPC:               0.25
 # CHECK-NEXT: Block RThroughput: 4.0
 
 # CHECK:      [34] Code Region - ldr-q-post-sub
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
-# CHECK-NEXT: Total Cycles:      502
+# CHECK-NEXT: Total Cycles:      402
 # CHECK-NEXT: Total uOps:        400
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.80
-# CHECK-NEXT: IPC:               0.40
+# CHECK-NEXT: uOps Per Cycle:    1.00
+# CHECK-NEXT: IPC:               0.50
 # CHECK-NEXT: Block RThroughput: 2.0
 
 # CHECK:      [35] Code Region - ld1-q-post-sub

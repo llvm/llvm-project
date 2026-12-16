@@ -474,18 +474,18 @@
 # CHECK-NEXT:  15     10    8.00    *                   ld1	{ v13.16b, v14.16b, v15.16b, v16.16b }, [x9]
 # CHECK-NEXT:  3      4     2.00    *                   ld1	{ v24.8h }, [x27]
 # CHECK-NEXT:  7      6     4.00    *                   ld1	{ v1.8h, v2.8h }, [x27]
-# CHECK-NEXT:  7      6     4.00    *                   ld1	{ v0.8h, v1.8h }, [sp], #32
+# CHECK-NEXT:  7      7     4.00    *                   ld1	{ v0.8h, v1.8h }, [sp], #32
 # CHECK-NEXT:  11     8     6.00    *                   ld1	{ v21.8h, v22.8h, v23.8h }, [x22]
 # CHECK-NEXT:  15     10    8.00    *                   ld1	{ v0.8h, v1.8h, v2.8h, v3.8h }, [x21]
 # CHECK-NEXT:  3      4     2.00    *                   ld1	{ v3.4s }, [x4]
 # CHECK-NEXT:  7      6     4.00    *                   ld1	{ v11.4s, v12.4s }, [x30]
 # CHECK-NEXT:  11     8     6.00    *                   ld1	{ v0.4s, v1.4s, v2.4s }, [x24]
 # CHECK-NEXT:  15     10    8.00    *                   ld1	{ v15.4s, v16.4s, v17.4s, v18.4s }, [x28]
-# CHECK-NEXT:  11     8     6.00    *                   ld1	{ v0.4s, v1.4s, v2.4s }, [x0], #48
+# CHECK-NEXT:  11     9     6.00    *                   ld1	{ v0.4s, v1.4s, v2.4s }, [x0], #48
 # CHECK-NEXT:  3      4     2.00    *                   ld1	{ v3.2d }, [x28]
 # CHECK-NEXT:  7      6     4.00    *                   ld1	{ v13.2d, v14.2d }, [x13]
 # CHECK-NEXT:  11     8     6.00    *                   ld1	{ v12.2d, v13.2d, v14.2d }, [x15]
-# CHECK-NEXT:  11     8     6.00    *                   ld1	{ v0.2d, v1.2d, v2.2d }, [x0], #48
+# CHECK-NEXT:  11     9     6.00    *                   ld1	{ v0.2d, v1.2d, v2.2d }, [x0], #48
 # CHECK-NEXT:  15     10    8.00    *                   ld1	{ v0.2d, v1.2d, v2.2d, v3.2d }, [x0]
 # CHECK-NEXT:  1      3     1.00    *                   ld1	{ v0.1d }, [x15], x2
 # CHECK-NEXT:  3      4     2.00    *                   ld1	{ v27.1d, v28.1d }, [x7]
@@ -500,16 +500,16 @@
 # CHECK-NEXT:  3      4     2.00    *                   ld1	{ v24.8b, v25.8b }, [x6]
 # CHECK-NEXT:  5      5     3.00    *                   ld1	{ v7.8b, v8.8b, v9.8b }, [x12]
 # CHECK-NEXT:  7      6     4.00    *                   ld1	{ v4.8b, v5.8b, v6.8b, v7.8b }, [x13]
-# CHECK-NEXT:  7      6     4.00    *                   ld1	{ v0.4s, v1.4s }, [sp], #32
+# CHECK-NEXT:  7      7     4.00    *                   ld1	{ v0.4s, v1.4s }, [sp], #32
 # CHECK-NEXT:  11     8     6.00    *                   ld1	{ v0.4s, v1.4s, v2.4s }, [sp]
-# CHECK-NEXT:  7      6     4.00    *                   ld1	{ v0.8b, v1.8b, v2.8b, v3.8b }, [x0], x3
+# CHECK-NEXT:  7      7     4.00    *                   ld1	{ v0.8b, v1.8b, v2.8b, v3.8b }, [x0], x3
 # CHECK-NEXT:  1      4     1.00    *                   ld1	{ v0.b }[7], [x0]
 # CHECK-NEXT:  1      4     1.00    *                   ld1	{ v0.h }[3], [x0], #2
 # CHECK-NEXT:  1      4     1.00    *                   ld1	{ v18.h }[3], [x1]
 # CHECK-NEXT:  1      3     1.00    *                   ld1	{ v0.s }[1], [x15]
 # CHECK-NEXT:  1      3     1.00    *                   ld1	{ v0.d }[0], [x15], #8
 # CHECK-NEXT:  1      3     1.00    *                   ld1	{ v11.d }[0], [x13]
-# CHECK-NEXT:  3      4     2.00    *                   ld1	{ v0.8h }, [x15], x2
+# CHECK-NEXT:  3      5     2.00    *                   ld1	{ v0.8h }, [x15], x2
 # CHECK-NEXT:  7      6     4.00    *                   ld1	{ v0.8h, v1.8h }, [x15]
 # CHECK-NEXT:  1      4     1.00    *                   ld1	{ v0.b }[9], [x0]
 # CHECK-NEXT:  1      4     1.00    *                   ld1	{ v0.b }[9], [x0], #1
@@ -533,11 +533,11 @@
 # CHECK-NEXT:  3      3     2.00    *                   ld2	{ v1.d, v2.d }[0], [x10]
 # CHECK-NEXT:  7      6     4.00    *                   ld2	{ v0.16b, v1.16b }, [x0]
 # CHECK-NEXT:  3      4     2.00    *                   ld2	{ v13.8b, v14.8b }, [x4]
-# CHECK-NEXT:  3      4     2.00    *                   ld2	{ v0.8b, v1.8b }, [x0], #16
+# CHECK-NEXT:  3      5     2.00    *                   ld2	{ v0.8b, v1.8b }, [x0], #16
 # CHECK-NEXT:  1      3     1.00    *                   ld1r	{ v0.16b }, [x0], #1
 # CHECK-NEXT:  1      3     1.00    *                   ld1r	{ v0.8h }, [x15]
 # CHECK-NEXT:  1      3     1.00    *                   ld1r	{ v0.8h }, [x15], #2
-# CHECK-NEXT:  7      6     4.00    *                   ld2	{ v0.16b, v1.16b }, [x0], x1
+# CHECK-NEXT:  7      7     4.00    *                   ld2	{ v0.16b, v1.16b }, [x0], x1
 # CHECK-NEXT:  3      4     2.00    *                   ld2	{ v0.8b, v1.8b }, [x0]
 # CHECK-NEXT:  1      4     1.00    *                   ld2	{ v0.h, v1.h }[7], [x15]
 # CHECK-NEXT:  1      4     1.00    *                   ld2	{ v0.h, v1.h }[7], [x15], x8
@@ -549,26 +549,26 @@
 # CHECK-NEXT:  1      3     1.00    *                   ld2r	{ v23.8h, v24.8h }, [x10]
 # CHECK-NEXT:  1      3     1.00    *                   ld2r	{ v0.2s, v1.2s }, [sp]
 # CHECK-NEXT:  1      3     1.00    *                   ld2r	{ v8.4s, v9.4s }, [x17]
-# CHECK-NEXT:  3      4     2.00    *                   ld2r	{ v0.1d, v1.1d }, [sp], x8
+# CHECK-NEXT:  3      5     2.00    *                   ld2r	{ v0.1d, v1.1d }, [sp], x8
 # CHECK-NEXT:  3      4     2.00    *                   ld2r	{ v9.1d, v10.1d }, [x25]
 # CHECK-NEXT:  3      4     2.00    *                   ld2r	{ v26.2d, v27.2d }, [x8]
 # CHECK-NEXT:  7      6     4.00    *                   ld3	{ v8.8b, v9.8b, v10.8b }, [x0]
 # CHECK-NEXT:  13     9     7.00    *                   ld3	{ v15.16b, v16.16b, v17.16b }, [x5]
 # CHECK-NEXT:  3      4     2.00    *                   ld2r	{ v0.2d, v1.2d }, [x0]
-# CHECK-NEXT:  3      4     2.00    *                   ld2r	{ v0.2d, v1.2d }, [x0], #16
+# CHECK-NEXT:  3      5     2.00    *                   ld2r	{ v0.2d, v1.2d }, [x0], #16
 # CHECK-NEXT:  1      3     1.00    *                   ld2r	{ v0.4s, v1.4s }, [sp]
 # CHECK-NEXT:  1      3     1.00    *                   ld2r	{ v0.4s, v1.4s }, [sp], #8
 # CHECK-NEXT:  7      6     4.00    *                   ld3	{ v0.4h, v1.4h, v2.4h }, [x15]
-# CHECK-NEXT:  13     9     7.00    *                   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], #48
+# CHECK-NEXT:  13     10    7.00    *                   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], #48
 # CHECK-NEXT:  13     9     7.00    *                   ld3	{ v7.8h, v8.8h, v9.8h }, [x21]
 # CHECK-NEXT:  5      5     3.00    *                   ld3	{ v16.2s, v17.2s, v18.2s }, [x0]
 # CHECK-NEXT:  11     8     6.00    *                   ld3	{ v12.4s, v13.4s, v14.4s }, [x25]
 # CHECK-NEXT:  3      4     2.00    *                   ld3	{ v17.b, v18.b, v19.b }[2], [x27]
 # CHECK-NEXT:  3      4     2.00    *                   ld3	{ v18.h, v19.h, v20.h }[5], [x16]
 # CHECK-NEXT:  11     8     6.00    *                   ld3	{ v10.2d, v11.2d, v12.2d }, [x18]
-# CHECK-NEXT:  13     9     7.00    *                   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], x2
+# CHECK-NEXT:  13     10    7.00    *                   ld3	{ v0.8h, v1.8h, v2.8h }, [x15], x2
 # CHECK-NEXT:  3      3     2.00    *                   ld3	{ v0.s, v1.s, v2.s }[3], [sp]
-# CHECK-NEXT:  3      3     2.00    *                   ld3	{ v0.s, v1.s, v2.s }[3], [sp], x3
+# CHECK-NEXT:  3      5     2.00    *                   ld3	{ v0.s, v1.s, v2.s }[3], [sp], x3
 # CHECK-NEXT:  5      4     3.00    *                   ld3	{ v5.d, v6.d, v7.d }[1], [x14]
 # CHECK-NEXT:  1      3     1.00    *                   ld3r	{ v0.8b, v1.8b, v2.8b }, [x15]
 # CHECK-NEXT:  1      3     1.00    *                   ld3r	{ v17.16b, v18.16b, v19.16b }, [x3]
@@ -578,7 +578,7 @@
 # CHECK-NEXT:  1      3     1.00    *                   ld3r	{ v6.8h, v7.8h, v8.8h }, [x28]
 # CHECK-NEXT:  3      4     2.00    *                   ld3r	{ v0.2s, v1.2s, v2.2s }, [x0]
 # CHECK-NEXT:  3      4     2.00    *                   ld3r	{ v28.4s, v29.4s, v30.4s }, [x2]
-# CHECK-NEXT:  5      5     3.00    *                   ld3r	{ v0.1d, v1.1d, v2.1d }, [x0], x0
+# CHECK-NEXT:  5      6     3.00    *                   ld3r	{ v0.1d, v1.1d, v2.1d }, [x0], x0
 # CHECK-NEXT:  5      5     3.00    *                   ld3r	{ v1.1d, v2.1d, v3.1d }, [x28]
 # CHECK-NEXT:  5      5     3.00    *                   ld3r	{ v8.2d, v9.2d, v10.2d }, [x3]
 # CHECK-NEXT:  9      7     5.00    *                   ld4	{ v6.8b, v7.8b, v8.8b, v9.8b }, [x27]
@@ -589,13 +589,13 @@
 # CHECK-NEXT:  1      3     1.00    *                   ld3r	{ v0.8b, v1.8b, v2.8b }, [x0]
 # CHECK-NEXT:  1      3     1.00    *                   ld3r	{ v0.8b, v1.8b, v2.8b }, [x0], #3
 # CHECK-NEXT:  7      6     4.00    *                   ld4	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp]
-# CHECK-NEXT:  15     10    8.00    *                   ld4	{ v0.4s, v1.4s, v2.4s, v3.4s }, [sp], #64
+# CHECK-NEXT:  15     11    8.00    *                   ld4	{ v0.4s, v1.4s, v2.4s, v3.4s }, [sp], #64
 # CHECK-NEXT:  7      5     4.00    *                   ld4	{ v0.d, v1.d, v2.d, v3.d }[1], [x0]
 # CHECK-NEXT:  15     10    8.00    *                   ld4	{ v2.2d, v3.2d, v4.2d, v5.2d }, [x24]
 # CHECK-NEXT:  3      4     2.00    *                   ld4	{ v4.b, v5.b, v6.b, v7.b }[12], [x27]
 # CHECK-NEXT:  3      4     2.00    *                   ld4	{ v5.h, v6.h, v7.h, v8.h }[0], [x4]
-# CHECK-NEXT:  7      5     4.00    *                   ld4	{ v0.d, v1.d, v2.d, v3.d }[1], [x0], #32
-# CHECK-NEXT:  3      4     2.00    *                   ld4	{ v0.h, v1.h, v2.h, v3.h }[7], [x0], x0
+# CHECK-NEXT:  7      7     4.00    *                   ld4	{ v0.d, v1.d, v2.d, v3.d }[1], [x0], #32
+# CHECK-NEXT:  3      5     2.00    *                   ld4	{ v0.h, v1.h, v2.h, v3.h }[7], [x0], x0
 # CHECK-NEXT:  3      3     2.00    *                   ld4	{ v0.s, v1.s, v2.s, v3.s }[0], [x26]
 # CHECK-NEXT:  1      3     1.00    *                   ld4r	{ v20.8b, v21.8b, v22.8b, v23.8b }, [x23]
 # CHECK-NEXT:  1      3     1.00    *                   ld4r	{ v1.16b, v2.16b, v3.16b, v4.16b }, [x25]
@@ -604,12 +604,12 @@
 # CHECK-NEXT:  7      6     4.00    *                   ld4r	{ v0.2d, v1.2d, v2.2d, v3.2d }, [sp]
 # CHECK-NEXT:  1      3     1.00    *                   ld4r	{ v4.8h, v5.8h, v6.8h, v7.8h }, [x23]
 # CHECK-NEXT:  3      4     2.00    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [x30]
-# CHECK-NEXT:  3      4     2.00    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], #16
+# CHECK-NEXT:  3      5     2.00    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], #16
 # CHECK-NEXT:  3      4     2.00    *                   ld4r	{ v7.4s, v8.4s, v9.4s, v10.4s }, [x23]
-# CHECK-NEXT:  3      4     2.00    *                   ld4r	{ v0.4s, v1.4s, v2.4s, v3.4s }, [sp], x8
-# CHECK-NEXT:  7      6     4.00    *                   ld4r	{ v0.1d, v1.1d, v2.1d, v3.1d }, [sp], x7
+# CHECK-NEXT:  3      5     2.00    *                   ld4r	{ v0.4s, v1.4s, v2.4s, v3.4s }, [sp], x8
+# CHECK-NEXT:  7      7     4.00    *                   ld4r	{ v0.1d, v1.1d, v2.1d, v3.1d }, [sp], x7
 # CHECK-NEXT:  3      4     2.00    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp]
-# CHECK-NEXT:  3      4     2.00    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], x30
+# CHECK-NEXT:  3      5     2.00    *                   ld4r	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp], x30
 # CHECK-NEXT:  1      4     0.50                        mla	v0.8b, v0.8b, v0.8b
 # CHECK-NEXT:  1      4     1.00                        mla	v15.8h, v22.8h, v4.h[3]
 # CHECK-NEXT:  1      4     1.00                        mla	v28.2s, v10.2s, v2.s[0]
@@ -1144,7 +1144,7 @@
 # CHECK-NEXT:  1      1     1.00           *            st1	{ v13.2s, v14.2s }, [x9]
 # CHECK-NEXT:  3      1     2.00           *            st1	{ v12.2s, v13.2s, v14.2s }, [x3]
 # CHECK-NEXT:  3      1     2.00           *            st1	{ v6.2s, v7.2s, v8.2s, v9.2s }, [x13]
-# CHECK-NEXT:  3      3     2.00           *            st1	{ v0.4s, v1.4s }, [sp], #32
+# CHECK-NEXT:  3      5     2.00           *            st1	{ v0.4s, v1.4s }, [sp], #32
 # CHECK-NEXT:  1      1     1.00           *            st1	{ v22.4s }, [x19]
 # CHECK-NEXT:  3      1     2.00           *            st1	{ v15.4s, v16.4s }, [x12]
 # CHECK-NEXT:  7      1     4.00           *            st1	{ v26.4s, v27.4s, v28.4s, v29.4s }, [x12]
@@ -1153,23 +1153,23 @@
 # CHECK-NEXT:  3      1     2.00           *            st1	{ v5.1d, v6.1d, v7.1d }, [x3]
 # CHECK-NEXT:  3      1     2.00           *            st1	{ v0.1d, v1.1d, v2.1d, v3.1d }, [x10]
 # CHECK-NEXT:  3      1     2.00           *            st1	{ v26.2d, v27.2d }, [x28]
-# CHECK-NEXT:  5      4     3.00           *            st1	{ v0.2d, v1.2d, v2.2d }, [x0], #48
+# CHECK-NEXT:  5      6     3.00           *            st1	{ v0.2d, v1.2d, v2.2d }, [x0], #48
 # CHECK-NEXT:  5      1     3.00           *            st1	{ v13.2d, v14.2d, v15.2d }, [x27]
 # CHECK-NEXT:  7      1     4.00           *            st1	{ v0.2d, v1.2d, v2.2d, v3.2d }, [x0]
 # CHECK-NEXT:  1      1     1.00           *            st1	{ v8.2d }, [x15]
-# CHECK-NEXT:  1      2     1.00           *            st1	{ v0.8h }, [x15], x2
+# CHECK-NEXT:  1      3     1.00           *            st1	{ v0.8h }, [x15], x2
 # CHECK-NEXT:  3      1     2.00           *            st1	{ v0.8h, v1.8h }, [x15]
-# CHECK-NEXT:  3      3     2.00           *            st1	{ v0.4s, v1.4s }, [sp], #32
+# CHECK-NEXT:  3      5     2.00           *            st1	{ v0.4s, v1.4s }, [sp], #32
 # CHECK-NEXT:  5      1     3.00           *            st1	{ v0.4s, v1.4s, v2.4s }, [sp]
-# CHECK-NEXT:  3      3     2.00           *            st1	{ v0.8b, v1.8b, v2.8b, v3.8b }, [x0], x3
+# CHECK-NEXT:  3      5     2.00           *            st1	{ v0.8b, v1.8b, v2.8b, v3.8b }, [x0], x3
 # CHECK-NEXT:  1      1     1.00           *            st1	{ v1.b }[5], [x1]
 # CHECK-NEXT:  1      1     1.00           *            st1	{ v0.h }[2], [x1]
 # CHECK-NEXT:  1      1     1.00           *            st1	{ v31.s }[1], [x16]
-# CHECK-NEXT:  1      2     1.00           *            st1	{ v0.8h }, [x15], x2
+# CHECK-NEXT:  1      3     1.00           *            st1	{ v0.8h }, [x15], x2
 # CHECK-NEXT:  3      1     2.00           *            st1	{ v0.8h, v1.8h }, [x15]
 # CHECK-NEXT:  1      1     1.00           *            st1	{ v0.d }[1], [x0]
-# CHECK-NEXT:  1      2     1.00           *            st1	{ v0.d }[1], [x0], #8
-# CHECK-NEXT:  3      3     2.00           *            st2	{ v0.16b, v1.16b }, [x0], x1
+# CHECK-NEXT:  1      3     1.00           *            st1	{ v0.d }[1], [x0], #8
+# CHECK-NEXT:  3      5     2.00           *            st2	{ v0.16b, v1.16b }, [x0], x1
 # CHECK-NEXT:  1      1     1.00           *            st2	{ v0.8b, v1.8b }, [x0]
 # CHECK-NEXT:  3      1     2.00           *            st2	{ v6.16b, v7.16b }, [x23]
 # CHECK-NEXT:  1      1     1.00           *            st2	{ v10.4h, v11.4h }, [x18]
@@ -1180,19 +1180,19 @@
 # CHECK-NEXT:  1      1     1.00           *            st2	{ v21.b, v22.b }[15], [x15]
 # CHECK-NEXT:  1      1     1.00           *            st2	{ v28.h, v29.h }[2], [x6]
 # CHECK-NEXT:  1      1     1.00           *            st2	{ v0.s, v1.s }[3], [sp]
-# CHECK-NEXT:  1      2     1.00           *            st2	{ v0.s, v1.s }[3], [sp], #8
+# CHECK-NEXT:  1      3     1.00           *            st2	{ v0.s, v1.s }[3], [sp], #8
 # CHECK-NEXT:  1      1     1.00           *            st2	{ v17.d, v18.d }[1], [x1]
 # CHECK-NEXT:  5      1     3.00           *            st3	{ v10.8b, v11.8b, v12.8b }, [x18]
 # CHECK-NEXT:  7      1     4.00           *            st3	{ v26.16b, v27.16b, v28.16b }, [x4]
 # CHECK-NEXT:  5      1     3.00           *            st3	{ v0.4h, v1.4h, v2.4h }, [x15]
-# CHECK-NEXT:  7      4     4.00           *            st3	{ v0.8h, v1.8h, v2.8h }, [x15], x2
+# CHECK-NEXT:  7      6     4.00           *            st3	{ v0.8h, v1.8h, v2.8h }, [x15], x2
 # CHECK-NEXT:  7      1     4.00           *            st3	{ v0.8h, v1.8h, v2.8h }, [x0]
 # CHECK-NEXT:  5      1     3.00           *            st3	{ v19.2s, v20.2s, v21.2s }, [x30]
 # CHECK-NEXT:  7      1     4.00           *            st3	{ v24.4s, v25.4s, v26.4s }, [x8]
 # CHECK-NEXT:  7      1     4.00           *            st3	{ v24.2d, v25.2d, v26.2d }, [x25]
 # CHECK-NEXT:  3      1     2.00           *            st3	{ v8.b, v9.b, v10.b }[4], [x18]
 # CHECK-NEXT:  3      1     2.00           *            st3	{ v0.h, v1.h, v2.h }[7], [x15]
-# CHECK-NEXT:  3      3     2.00           *            st3	{ v0.h, v1.h, v2.h }[7], [x15], #6
+# CHECK-NEXT:  3      5     2.00           *            st3	{ v0.h, v1.h, v2.h }[7], [x15], #6
 # CHECK-NEXT:  3      1     2.00           *            st3	{ v9.s, v10.s, v11.s }[2], [x20]
 # CHECK-NEXT:  5      1     3.00           *            st3	{ v16.d, v17.d, v18.d }[0], [x13]
 # CHECK-NEXT:  5      1     3.00           *            st4	{ v17.8b, v18.8b, v19.8b, v20.8b }, [x8]
@@ -1200,7 +1200,7 @@
 # CHECK-NEXT:  5      1     3.00           *            st4	{ v5.4h, v6.4h, v7.4h, v8.4h }, [x13]
 # CHECK-NEXT:  9      1     5.00           *            st4	{ v11.8h, v12.8h, v13.8h, v14.8h }, [x1]
 # CHECK-NEXT:  5      1     3.00           *            st4	{ v0.2s, v1.2s, v2.2s, v3.2s }, [sp]
-# CHECK-NEXT:  9      4     5.00           *            st4	{ v0.4s, v1.4s, v2.4s, v3.4s }, [sp], #64
+# CHECK-NEXT:  9      7     5.00           *            st4	{ v0.4s, v1.4s, v2.4s, v3.4s }, [sp], #64
 # CHECK-NEXT:  9      1     5.00           *            st4	{ v21.4s, v22.4s, v23.4s, v24.4s }, [x6]
 # CHECK-NEXT:  9      1     5.00           *            st4	{ v25.2d, v26.2d, v27.2d, v28.2d }, [x16]
 # CHECK-NEXT:  3      1     2.00           *            st4	{ v0.b, v1.b, v2.b, v3.b }[15], [x0]
@@ -1208,8 +1208,8 @@
 # CHECK-NEXT:  3      1     2.00           *            st4	{ v22.s, v23.s, v24.s, v25.s }[0], [x7]
 # CHECK-NEXT:  5      1     3.00           *            st4	{ v23.d, v24.d, v25.d, v26.d }[1], [x5]
 # CHECK-NEXT:  3      1     2.00           *            st4	{ v0.b, v1.b, v2.b, v3.b }[9], [x0]
-# CHECK-NEXT:  3      3     2.00           *            st4	{ v0.b, v1.b, v2.b, v3.b }[9], [x0], x5
-# CHECK-NEXT:  5      4     3.00           *            st4	{ v0.d, v1.d, v2.d, v3.d }[1], [x0], x5
+# CHECK-NEXT:  3      5     2.00           *            st4	{ v0.b, v1.b, v2.b, v3.b }[9], [x0], x5
+# CHECK-NEXT:  5      5     3.00           *            st4	{ v0.d, v1.d, v2.d, v3.d }[1], [x0], x5
 # CHECK-NEXT:  1      3     0.50                        sub	d15, d5, d16
 # CHECK-NEXT:  1      3     1.00                        sub	v0.2d, v0.2d, v0.2d
 # CHECK-NEXT:  1      3     0.50                        sub	v15.2s, v14.2s, v11.2s
