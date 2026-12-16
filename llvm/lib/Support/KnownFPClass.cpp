@@ -1,4 +1,4 @@
-//===- llvm/Support/KnownFPClass.h - Stores known fplcass -------*- C++ -*-===//
+//===- llvm/Support/KnownFPClass.cpp - Stores known fpclass ---------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -186,7 +186,7 @@ KnownFPClass KnownFPClass::canonicalize(const KnownFPClass &KnownSrc,
   Known = KnownSrc | fcZero | fcQNan;
 
   // Stronger version of propagateNaN
-  // Canonicalize is guaranteed to quiet signaling nans.
+  // Canonicalize is guaranteed to quiet signaling NaNs.
   if (KnownSrc.isKnownNeverNaN())
     Known.knownNot(fcNan);
   else
@@ -1213,7 +1213,7 @@ KnownFPClass KnownFPClass::sqrt(const KnownFPClass &KnownSrc_,
 
   Known.propagateNonSNaN(KnownSrc);
 
-  // Any negative value besides -0.0 returns a nan.
+  // Any negative value besides -0.0 returns a NaN.
   if (KnownSrc.isKnownNeverNaN() && KnownSrc.cannotBeOrderedLessThanZero())
     Known.knownNot(fcNan);
 
@@ -1355,7 +1355,7 @@ KnownFPClass KnownFPClass::cosh(const KnownFPClass &KnownSrc) {
 KnownFPClass KnownFPClass::tanh(const KnownFPClass &KnownSrc) {
   KnownFPClass Known;
 
-  // tanh is bounded to (-1, 1), never Inf.
+  // tanh is bounded to [-1, 1], never Inf.
   Known.knownNot(fcInf);
 
   // tanh is sign-preserving: tanh(x) < 0 iff x < 0.
@@ -1422,7 +1422,7 @@ KnownFPClass KnownFPClass::acos(const KnownFPClass &KnownSrc) {
 KnownFPClass KnownFPClass::atan(const KnownFPClass &KnownSrc) {
   KnownFPClass Known;
 
-  // atan is bounded to (-pi/2, pi/2), never Inf. atan(+-Inf) = +-pi/2 (finite).
+  // atan is bounded to [-pi/2, pi/2], never Inf. atan(+-Inf) = +-pi/2 (finite).
   Known.knownNot(fcInf);
 
   // Ruling out Subnormal/Normal from the result requires the

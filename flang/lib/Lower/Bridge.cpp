@@ -1863,7 +1863,9 @@ private:
         getEval().getOwningProcedure()->labelEvaluationMap;
     const auto iter = labelEvaluationMap.find(label);
     assert(iter != labelEvaluationMap.end() && "label missing from map");
-    return *iter->second;
+    // The label of an OpenACC loop's DO statement is the loop's label for
+    // branches from outside the loop; see resolveBranchTarget.
+    return Fortran::lower::pft::resolveBranchTarget(*iter->second, getEval());
   }
 
   void genBranch(mlir::Block *targetBlock) {
@@ -2465,11 +2467,8 @@ private:
     llvm::SmallVector<Fortran::parser::Label> labelList;
     labelList.push_back(std::get<1>(stmt.t));
     labelList.push_back(std::get<3>(stmt.t));
-    const Fortran::lower::pft::LabelEvalMap &labelEvaluationMap =
-        getEval().getOwningProcedure()->labelEvaluationMap;
-    const auto iter = labelEvaluationMap.find(std::get<2>(stmt.t));
-    assert(iter != labelEvaluationMap.end() && "label missing from map");
-    genMultiwayBranch(expr, valueList, labelList, *iter->second);
+    genMultiwayBranch(expr, valueList, labelList,
+                      evalOfLabel(std::get<2>(stmt.t)));
   }
 
   void genFIR(const Fortran::parser::AssignedGotoStmt &stmt) {
