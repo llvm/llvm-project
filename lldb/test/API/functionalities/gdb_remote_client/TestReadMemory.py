@@ -55,9 +55,7 @@ class TestReadMemory(GDBRemoteTestBase):
 
         for addr, data in memory.items():
             error = lldb.SBError()
-            self.assertEqual(
-                data.encode(), process.ReadMemory(addr, len(data), error)
-            )
+            self.assertEqual(data.encode(), process.ReadMemory(addr, len(data), error))
             self.assertSuccess(error)
 
     def test_m_fallback(self):
