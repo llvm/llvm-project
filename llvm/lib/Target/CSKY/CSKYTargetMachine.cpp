@@ -120,7 +120,7 @@ void CSKYPassConfig::addIRPasses() {
 }
 
 bool CSKYPassConfig::addInstSelector() {
-  addPass(createCSKYISelDag(getCSKYTargetMachine(), getOptLevel()));
+  addPass(createCSKYISelDagLegacyPass(getCSKYTargetMachine(), getOptLevel()));
 
   return false;
 }
