@@ -365,8 +365,14 @@ void FuzzWithFork(Random &Rand, const FuzzingOptions &Options,
     int ExitCode = 0;
     bool Failure = false;
     auto OnFailure = [&](int Code) {
-      Printf("INFO: -fork=%d: seed input failed with exit code %d\n", NumJobs,
-             Code);
+      if (Code != Options.InterruptExitCode) {
+        Merger M;
+        std::ifstream IF(CFPath);
+        M.Parse(IF, /*ParseCoverage=*/false);
+        Printf("INFO: -fork=%d: seed input %s failed with exit code %d\n",
+               NumJobs, M.LastFailure.c_str(), Code);
+      }
+
       if (Options.IgnoreTimeouts && Code == Options.TimeoutExitCode)
         Env.NumTimeouts++;
       else if (Options.IgnoreOOMs && Code == Options.OOMExitCode)
