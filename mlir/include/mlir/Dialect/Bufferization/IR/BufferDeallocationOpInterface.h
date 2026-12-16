@@ -99,7 +99,8 @@ struct DeallocationOptions {
   // The name of the allocation operation whose results are owned, which must
   // implement `AllocationOpInterface`; its `buildClone` builds the clones of
   // buffers. The result of any other operation that allocates is not owned and
-  // thus not deallocated.
+  // thus not deallocated. A value is a buffer if the operation's
+  // `supportsBufferType` returns true for its type.
   std::string allocationOp = "memref.alloc";
 };
 
@@ -197,6 +198,10 @@ public:
                                       Block *block,
                                       SmallVectorImpl<Value> &memrefs,
                                       SmallVectorImpl<Value> &conditions) const;
+
+  /// Returns true if `value` is a buffer, i.e., the `supportsBufferType` of the
+  /// allocation operation returns true for its type.
+  bool isSupportedBuffer(Value value) const;
 
   /// Returns the symbol cache to lookup functions from call operations to check
   /// attributes on the function operation.

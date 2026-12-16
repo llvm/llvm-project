@@ -70,6 +70,13 @@ def AllocationOpInterface : OpInterface<"AllocationOpInterface"> {
       "::std::optional<::mlir::Operation*>", "buildPromotedAlloc",
       (ins "::mlir::OpBuilder&":$builder, "::mlir::Value":$alloc), [{}],
       /*defaultImplementation=*/[{ return std::nullopt; }]
+    >,
+    StaticInterfaceMethod<[{
+        Returns true if a value of the given type is to be treated as a buffer
+        that this operation allocates or as a view of such a buffer. An
+        implementation returns true only for a `BufferLikeType`.
+      }],
+      "bool", "supportsBufferType", (ins "::mlir::Type":$type)
     >
   ];
 }

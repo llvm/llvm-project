@@ -17,8 +17,6 @@
 using namespace mlir;
 using namespace mlir::bufferization;
 
-static bool isMemref(Value v) { return isa<BaseMemRefType>(v.getType()); }
-
 namespace {
 /// While CondBranchOp also implement the BranchOpInterface, we add a
 /// special-case implementation here because the BranchOpInterface does not
@@ -98,7 +96,7 @@ struct CondBranchOpInterface
       SmallVector<Value> replacements, ownerships;
       for (OpOperand &operand : destOperands) {
         replacements.push_back(operand.get());
-        if (isMemref(operand.get())) {
+        if (state.isSupportedBuffer(operand.get())) {
           assert(mapping.contains(operand.get()) &&
                  "Should be contained at this point");
           ownerships.push_back(mapping[operand.get()]);

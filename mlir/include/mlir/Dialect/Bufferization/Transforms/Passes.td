@@ -39,7 +39,8 @@ def OwnershipBasedBufferDeallocationPass
     deallocation operations for all buffers allocated by the operation named by
     the `allocation-op` option (by default `memref.alloc`) and all buffers
     returned by calls. A buffer allocated by any other operation is not
-    deallocated.
+    deallocated. A value is a buffer if the `supportsBufferType` of the named
+    operation's `AllocationOpInterface` returns true for its type.
 
     The Buffer Deallocation pass operates on the level of operations
     implementing the FunctionOpInterface. Such operations can take MemRefs as

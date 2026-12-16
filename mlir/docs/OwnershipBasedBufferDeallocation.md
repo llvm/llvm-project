@@ -393,11 +393,13 @@ operation implementing `AllocationOpInterface`, by default `memref.alloc`. A
 buffer that operation allocates is owned, a buffer any other operation
 allocates is not owned and thus not deallocated, each clone that the ownership
 pass inserts is built by the named operation's `buildClone`, and each
-deallocation is built by the named operation's `buildDealloc`. The allocation
-ids the lowering compares are built by the `getAllocationIdentity` of each
-buffer's type. Applying the ownership pass to the same function more than once,
-e.g., once for each of several allocation operations, is not supported. Each
-application assumes that it owns the buffers that calls return.
+deallocation is built by the named operation's `buildDealloc`. The ownership
+pass treats a value as a buffer if the named operation's `supportsBufferType`
+returns true for its type. The allocation ids the lowering compares are built
+by the `getAllocationIdentity` of each buffer's type. Applying the ownership
+pass to the same function more than once, e.g., once for each of several
+allocation operations, is not supported. Each application assumes that it owns
+the buffers that calls return.
 
 TODO: Revisit the function boundary ABI to support mixed deallocation
 operations across function boundaries.

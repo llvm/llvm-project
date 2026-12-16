@@ -38,8 +38,6 @@ static Value buildBoolValue(OpBuilder &builder, Location loc, bool value) {
   return arith::ConstantOp::create(builder, loc, builder.getBoolAttr(value));
 }
 
-static bool isMemref(Value v) { return isa<BaseMemRefType>(v.getType()); }
-
 //===----------------------------------------------------------------------===//
 // Ownership
 //===----------------------------------------------------------------------===//
@@ -101,6 +99,11 @@ DeallocationState::DeallocationState(Operation *op,
          "expected an allocation operation implementing AllocationOpInterface");
 }
 
+bool DeallocationState::isSupportedBuffer(Value value) const {
+  return allocationOp.getInterface<AllocationOpInterface>()->supportsBufferType(
+      value.getType());
+}
+
 void DeallocationState::updateOwnership(Value memref, Ownership ownership,
                                         Block *block) {
   // In most cases we care about the block where the value is defined.
@@ -140,7 +143,7 @@ void DeallocationState::getLiveMemrefsIn(Block *block,
     // current equivalent before checking whether it is a MemRef.
     if (Value mapped = valueMapping.lookup(val))
       val = mapped;
-    if (isMemref(val))
+    if (isSupportedBuffer(val))
       liveMemrefs.push_back(val);
   }
   llvm::sort(liveMemrefs, ValueComparator());
@@ -192,7 +195,7 @@ void DeallocationState::getMemrefsToRetain(
     Block *fromBlock, Block *toBlock, ValueRange destOperands,
     SmallVectorImpl<Value> &toRetain) const {
   for (Value operand : destOperands) {
-    if (!isMemref(operand))
+    if (!isSupportedBuffer(operand))
       continue;
     toRetain.push_back(operand);
   }
@@ -210,7 +213,7 @@ void DeallocationState::getMemrefsToRetain(
   SmallPtrSet<Value, 16> liveOut;
   for (auto val : liveness.getLiveOut(fromBlock)) {
     val = translateValue(val);
-    if (isMemref(val))
+    if (isSupportedBuffer(val))
       liveOut.insert(val);
   }
 
@@ -218,7 +221,7 @@ void DeallocationState::getMemrefsToRetain(
     SmallPtrSet<Value, 16> liveIn;
     for (auto val : liveness.getLiveIn(toBlock)) {
       val = translateValue(val);
-      if (isMemref(val))
+      if (isSupportedBuffer(val))
         liveIn.insert(val);
     }
     llvm::set_intersect(liveOut, liveIn);
@@ -239,8 +242,15 @@ LogicalResult DeallocationState::getMemrefsAndConditionsToDeallocate(
        llvm::enumerate(memrefsToDeallocatePerBlock.lookup(block))) {
     Ownership ownership = ownershipMap.lookup({memref, block});
     if (!ownership.isUnique())
-      return emitError(memref.getLoc(),
-                       "MemRef value does not have valid ownership");
+      return emitError(memref.getLoc(), "buffer does not have valid ownership");
+
+    // The base buffer of a buffer that is not a memref cannot be extracted: it
+    // is deallocated as it is, even if it is a view.
+    if (!isa<BaseMemRefType>(memref.getType())) {
+      memrefs.push_back(memref);
+      conditions.push_back(ownership.getIndicator());
+      continue;
+    }
 
     // Simply cast unranked MemRefs to ranked memrefs with 0 dimensions such
     // that we can call extract_strided_metadata on it.
@@ -366,7 +376,9 @@ FailureOr<Operation *> deallocation_impl::insertDeallocOpForReturnLike(
        llvm::zip(deallocOp.getRetained(), deallocOp.getUpdatedConditions()))
     state.updateOwnership(retained, ownership, block);
 
-  unsigned numMemrefOperands = llvm::count_if(operands, isMemref);
+  unsigned numMemrefOperands = llvm::count_if(operands, [&](Value operand) {
+    return state.isSupportedBuffer(operand);
+  });
   auto newOperandOwnerships =
       deallocOp.getUpdatedConditions().take_front(numMemrefOperands);
   updatedOperandOwnerships.append(newOperandOwnerships.begin(),
