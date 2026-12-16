@@ -29,8 +29,6 @@ shift_mask(cpp::simd_mask<char> mask, size_t shift) {
 
 LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE size_t string_length(const char *src) {
   constexpr cpp::simd<char> null_byte = cpp::splat('\0');
-  if (*src == '\0')
-    return 0;
 
   // The first load must stay in the aligned block of the vector size. The
   // alignment of the vector type can be smaller than its size.
