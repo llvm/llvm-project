@@ -1402,12 +1402,16 @@ void DWARFLinkerImpl::emitAppleAcceleratorSections() {
   });
 
   // The offsets of the strings and of the units are known: write the tables
-  // directly, without going through the MC layer.
+  // directly, without going through the MC layer. The tables are independent
+  // and each is written to its own section: write them in parallel.
+  llvm::parallel::TaskGroup TG;
   auto EmitTable = [&](DebugSectionKind SectionKind, auto &Table) {
-    SectionDescriptor &OutSection =
-        CommonSections.getSectionDescriptor(SectionKind);
-    emitAppleAccelTable(OutSection.OS.buffer(), OutSection.getEndianess(),
-                        Table);
+    TG.spawn([&, SectionKind]() {
+      SectionDescriptor &OutSection =
+          CommonSections.getSectionDescriptor(SectionKind);
+      emitAppleAccelTable(OutSection.OS.buffer(), OutSection.getEndianess(),
+                          Table);
+    });
   };
   EmitTable(DebugSectionKind::AppleNamespaces, AppleNamespaces);
   EmitTable(DebugSectionKind::AppleNames, AppleNames);
