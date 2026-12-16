@@ -2180,8 +2180,10 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 - SYCL device code is now non-relocatable by default, as for CUDA and HIP. The
   device code of each translation unit is finalized at compile time and
   embedded into the host object file, so no device code linking is done when
-  the object file is linked. Device code can only call functions defined in the
-  same translation unit in this mode. Several SYCL offload targets are
+  the object file is linked. Device code can then only call functions defined
+  in the same translation unit. With `--offload-arch` for an Intel GPU, e.g.
+  `--offload-arch=xe-mtl-u`, `ocloc` is now needed when the file is compiled,
+  not only when the program is linked. Several SYCL offload targets are
   supported, e.g. `--offload-targets=spirv64-unknown-unknown,spirv64-intel`.
   Pass `-fgpu-rdc` for relocatable device code.
 

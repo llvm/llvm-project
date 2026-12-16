@@ -127,6 +127,10 @@ provide SYCL header paths and the SYCL runtime library for linking.
 In this mode, device code can only call `SYCL_EXTERNAL` functions that are
 defined in the same translation unit, and `__CLANG_RDC__` is not defined.
 
+With `--offload-arch` for an Intel GPU, e.g. `--offload-arch=xe-mtl-u`, the
+device code is compiled ahead of time when the file is compiled, so `ocloc`
+must be in `PATH` then.
+
 With `-fgpu-rdc`, the object file keeps the SYCL device code as LLVM IR, and the
 device code of all translation units is linked when the program is linked.
 LLVM IR is not guaranteed to be compatible between compiler releases, so such
