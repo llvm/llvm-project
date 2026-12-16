@@ -108,7 +108,8 @@ void PPCCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   }
 
   if (getTM().getTargetTriple().isOSAIX()) {
-    // TODO(XFabian): Add PPCPrepareIFuncsOnAIXPass
+    flushFPMsToMPM(PMW);
+    addModulePass(PPCPrepareIFuncsOnAIXPass(), PMW);
   }
 
   Base::addIRPasses(PMW);
