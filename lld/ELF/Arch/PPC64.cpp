@@ -391,7 +391,7 @@ static bool tryRelaxPPC64TocIndirection(Ctx &ctx, const Relocation &rel,
 
   Defined *d;
   int64_t addend;
-  auto *tocISB = cast<InputSectionBase>(defSym->section);
+  auto *tocISB = defSym->section;
   std::tie(d, addend) =
       ctx.arg.isLE ? getRelaTocSymAndAddend<ELF64LE>(tocISB, rel.addend)
                    : getRelaTocSymAndAddend<ELF64BE>(tocISB, rel.addend);
@@ -617,17 +617,11 @@ PPC64::PPC64(Ctx &ctx) : TargetInfo(ctx) {
   write32(ctx, trapInstr.data(), 0x7fe00008);
 }
 
-static uint32_t getEFlags(InputFile *file) {
-  if (file->ekind == ELF64BEKind)
-    return cast<ObjFile<ELF64BE>>(file)->getObj().getHeader().e_flags;
-  return cast<ObjFile<ELF64LE>>(file)->getObj().getHeader().e_flags;
-}
-
 // This file implements v2 ABI. This function makes sure that all
 // object files have v2 or an unspecified version as an ABI version.
 uint32_t PPC64::calcEFlags() const {
   for (InputFile *f : ctx.objectFiles) {
-    uint32_t flag = getEFlags(f);
+    uint32_t flag = f->eflags;
     if (flag == 1)
       ErrAlways(ctx) << f << ": ABI version 1 is not supported";
     else if (flag > 2)

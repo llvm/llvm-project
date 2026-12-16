@@ -1454,6 +1454,12 @@ struct CallObjectDelete final : EHScopeStack::Cleanup {
 };
 } // namespace
 
+void CIRGenFunction::pushCallObjectDeleteCleanup(
+    const FunctionDecl *operatorDelete, mlir::Value ptr, QualType elementType) {
+  ehStack.pushCleanup<CallObjectDelete>(NormalAndEHCleanup, ptr, operatorDelete,
+                                        elementType);
+}
+
 /// Emit the code for deleting a single object via a destroying operator
 /// delete. If the element type has a non-virtual destructor, Ptr has already
 /// been converted to the type of the parameter of 'operator delete'. Otherwise
@@ -1504,8 +1510,8 @@ static void emitObjectDelete(CIRGenFunction &cgf, const CXXDeleteExpr *de,
   // Make sure that we call delete even if the dtor throws.
   // This doesn't have to a conditional cleanup because we're going
   // to pop it off in a second.
-  cgf.ehStack.pushCleanup<CallObjectDelete>(
-      NormalAndEHCleanup, ptr.getPointer(), operatorDelete, elementType);
+  cgf.pushCallObjectDeleteCleanup(operatorDelete, ptr.getPointer(),
+                                  elementType);
 
   if (dtor) {
     cgf.emitCXXDestructorCall(dtor, Dtor_Complete,
