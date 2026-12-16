@@ -5580,14 +5580,14 @@ bool AMDGPUTargetLowering::isInt64ImmLegal(SDNode *N, SelectionDAG &DAG) const {
 
 SDValue AMDGPUTargetLowering::expandABS(SDNode *N, SelectionDAG &DAG,
                                         bool IsNegative) const {
-  if (N->isDivergent() ||
+  if (!Subtarget->isGCN() || N->isDivergent() ||
       (N->getValueType(0) != MVT::i8 && N->getValueType(0) != MVT::i16))
     return TargetLowering::expandABS(N, DAG, IsNegative);
 
   //(abs i8/i16 (i8/i16 op1)) -> (trunc i8/i16 (abs i32 (sext i32 (i8/i16
   // op1))))
   SDValue Src = N->getOperand(0);
-  SDLoc DL(Src);
+  SDLoc DL(N);
   SDValue SExtSrc = DAG.getSExtOrTrunc(Src, DL, MVT::i32);
   SDValue ExtAbs = DAG.getNode(ISD::ABS, DL, MVT::i32, SExtSrc);
   SDValue TruncResult =

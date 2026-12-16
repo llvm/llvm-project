@@ -1147,7 +1147,7 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
                        Custom);
   }
 
-  setTargetDAGCombine({ISD::ABS,
+  setTargetDAGCombine({ISD::ABS_MIN_POISON,
                        ISD::ADD,
                        ISD::PTRADD,
                        ISD::SUB,
