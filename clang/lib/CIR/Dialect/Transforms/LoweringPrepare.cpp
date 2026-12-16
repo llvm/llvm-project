@@ -410,6 +410,7 @@ struct LoweringPreparePass
     case clang::TargetCXXABI::GenericARM:
     case clang::TargetCXXABI::iOS:
     case clang::TargetCXXABI::WatchOS:
+    case clang::TargetCXXABI::AppleARM64:
     case clang::TargetCXXABI::GenericAArch64:
     case clang::TargetCXXABI::WebAssembly:
       return true;

@@ -1865,69 +1865,33 @@ void CGOpenMPRuntime::registerVTableOffloadEntry(llvm::GlobalVariable *VTable,
 void CGOpenMPRuntime::emitAndRegisterVTable(CodeGenModule &CGM,
                                             CXXRecordDecl *CXXRecord,
                                             const VarDecl *VD) {
+  assert(CXXRecord && CXXRecord->isCompleteDefinition() &&
+         CXXRecord->isDynamicClass() && "expected a dynamic class");
   // Register C++ VTable to OpenMP Offload Entry if it's a new
   // CXXRecordDecl.
-  if (CXXRecord && CXXRecord->hasDefinition() && CXXRecord->isDynamicClass() &&
-      !CGM.getOpenMPRuntime().VTableDeclMap.contains(CXXRecord)) {
-    auto Res = CGM.getOpenMPRuntime().VTableDeclMap.try_emplace(CXXRecord, VD);
-    if (Res.second) {
-      CGM.EmitVTable(CXXRecord);
-      CodeGenVTables VTables = CGM.getVTables();
-      llvm::GlobalVariable *VTablesAddr = VTables.GetAddrOfVTable(CXXRecord);
-      assert(VTablesAddr && "Expected non-null VTable address");
-      // Must set VTables to weak since we're emitting them in multiple TUs now
-      if (VTablesAddr->hasExternalLinkage())
-        VTablesAddr->setLinkage(llvm::GlobalValue::WeakODRLinkage);
-      CGM.getOpenMPRuntime().registerVTableOffloadEntry(VTablesAddr, VD);
-      // Emit VTable for all the fields containing dynamic CXXRecord
-      for (const FieldDecl *Field : CXXRecord->fields()) {
-        if (CXXRecordDecl *RecordDecl = Field->getType()->getAsCXXRecordDecl())
-          emitAndRegisterVTable(CGM, RecordDecl, VD);
-      }
-      // Emit VTable for all dynamic parent class
-      for (CXXBaseSpecifier &Base : CXXRecord->bases()) {
-        if (CXXRecordDecl *BaseDecl = Base.getType()->getAsCXXRecordDecl())
-          emitAndRegisterVTable(CGM, BaseDecl, VD);
-      }
-    }
-  }
+  if (!CGM.getOpenMPRuntime().VTableDeclMap.try_emplace(CXXRecord, VD).second)
+    return;
+  CGM.EmitVTable(CXXRecord);
+  CodeGenVTables VTables = CGM.getVTables();
+  llvm::GlobalVariable *VTablesAddr = VTables.GetAddrOfVTable(CXXRecord);
+  assert(VTablesAddr && "Expected non-null VTable address");
+  // Must set VTables to weak since we're emitting them in multiple TUs now
+  if (VTablesAddr->hasExternalLinkage())
+    VTablesAddr->setLinkage(llvm::GlobalValue::WeakODRLinkage);
+  CGM.getOpenMPRuntime().registerVTableOffloadEntry(VTablesAddr, VD);
 }
 
 void CGOpenMPRuntime::registerVTable(const OMPExecutableDirective &D) {
   // Register VTable by scanning through the map clause of OpenMP target region.
-  // Get CXXRecordDecl and VarDecl from Expr.
-  auto GetVTableDecl = [](const Expr *E) {
-    QualType VDTy = E->getType();
-    CXXRecordDecl *CXXRecord = nullptr;
-    if (const auto *RefType = VDTy->getAs<LValueReferenceType>())
-      VDTy = RefType->getPointeeType();
-    if (VDTy->isPointerType())
-      CXXRecord = VDTy->getPointeeType()->getAsCXXRecordDecl();
-    else
-      CXXRecord = VDTy->getAsCXXRecordDecl();
-
-    const VarDecl *VD = nullptr;
-    if (auto *DRE = dyn_cast<DeclRefExpr>(E)) {
-      // Handle BindingDecls by redirecting to their DecompositionDecl.
-      if (auto *BD = dyn_cast<BindingDecl>(DRE->getDecl()))
-        VD = cast<VarDecl>(BD->getDecomposedDecl());
-      else
-        VD = cast<VarDecl>(DRE->getDecl());
-    } else if (auto *MRE = dyn_cast<MemberExpr>(E)) {
-      if (auto *BaseDRE = dyn_cast<DeclRefExpr>(MRE->getBase())) {
-        if (auto *BaseVD = dyn_cast<VarDecl>(BaseDRE->getDecl()))
-          VD = BaseVD;
-      }
-    }
-    return std::pair<CXXRecordDecl *, const VarDecl *>(CXXRecord, VD);
-  };
-  // Collect VTable from OpenMP map clause.
   for (const auto *C : D.getClausesOfKind<OMPMapClause>()) {
     for (const auto *E : C->varlist()) {
-      auto DeclPair = GetVTableDecl(E);
-      // Ensure VD is not null
-      if (DeclPair.second)
-        emitAndRegisterVTable(CGM, DeclPair.first, DeclPair.second);
+      const auto Decls = OMPMapClause::getVTableDecl(E);
+      const VarDecl *VD = Decls.second;
+      if (!VD)
+        continue;
+      OMPMapClause::forEachOffloadVTable(Decls.first, [&](CXXRecordDecl *RD) {
+        emitAndRegisterVTable(CGM, RD, VD);
+      });
     }
   }
 }
@@ -2921,8 +2885,7 @@ void CGOpenMPRuntime::emitNumThreadsClause(
   if (!CGF.HaveInsertPoint())
     return;
   llvm::SmallVector<llvm::Value *, 4> Args(
-      {emitUpdateLocation(CGF, Loc), getThreadID(CGF, Loc),
-       CGF.Builder.CreateIntCast(NumThreads, CGF.Int32Ty, /*isSigned*/ true)});
+      {emitUpdateLocation(CGF, Loc), getThreadID(CGF, Loc), NumThreads});
   // Build call __kmpc_push_num_threads(&loc, global_tid, num_threads)
   // or __kmpc_push_num_threads_strict(&loc, global_tid, num_threads, severity,
   // messsage) if strict modifier is used.
@@ -6887,7 +6850,6 @@ llvm::Value *CGOpenMPRuntime::emitNumTeamsForTargetDirective(
   assert(!CGF.getLangOpts().OpenMPIsTargetDevice &&
          "Clauses associated with the teams directive expected to be emitted "
          "only for the host!");
-  CGBuilderTy &Bld = CGF.Builder;
   int32_t MinNT = -1, MaxNT = -1;
   const Expr *NumTeams =
       getNumTeamsExprForTargetDirective(CGF, D, MinNT, MaxNT);
@@ -6899,10 +6861,7 @@ llvm::Value *CGOpenMPRuntime::emitNumTeamsForTargetDirective(
       const auto *CS = D.getInnermostCapturedStmt();
       CGOpenMPInnerExprInfo CGInfo(CGF, *CS);
       CodeGenFunction::CGCapturedStmtRAII CapInfoRAII(CGF, &CGInfo);
-      llvm::Value *NumTeamsVal = CGF.EmitScalarExpr(NumTeams,
-                                                  /*IgnoreResultAssign*/ true);
-      return Bld.CreateIntCast(NumTeamsVal, CGF.Int32Ty,
-                             /*isSigned=*/true);
+      return CGF.EmitScalarExpr(NumTeams, /*IgnoreResultAssign=*/true);
     }
     case OMPD_target_teams:
     case OMPD_target_teams_distribute:
@@ -6910,10 +6869,7 @@ llvm::Value *CGOpenMPRuntime::emitNumTeamsForTargetDirective(
     case OMPD_target_teams_distribute_parallel_for:
     case OMPD_target_teams_distribute_parallel_for_simd: {
       CodeGenFunction::RunCleanupsScope NumTeamsScope(CGF);
-      llvm::Value *NumTeamsVal = CGF.EmitScalarExpr(NumTeams,
-                                                  /*IgnoreResultAssign*/ true);
-      return Bld.CreateIntCast(NumTeamsVal, CGF.Int32Ty,
-                             /*isSigned=*/true);
+      return CGF.EmitScalarExpr(NumTeams, /*IgnoreResultAssign=*/true);
     }
     default:
       break;
@@ -7222,8 +7178,6 @@ llvm::Value *CGOpenMPRuntime::emitNumThreadsForTargetDirective(
   if (ThreadLimitExpr) {
     ThreadLimitVal =
         CGF.EmitScalarExpr(ThreadLimitExpr, /*IgnoreResultAssign=*/true);
-    ThreadLimitVal = CGF.Builder.CreateIntCast(ThreadLimitVal, CGF.Int32Ty,
-                                               /*isSigned=*/false);
   }
 
   // Generate the num teams expression.
@@ -7231,8 +7185,6 @@ llvm::Value *CGOpenMPRuntime::emitNumThreadsForTargetDirective(
     NumThreadsVal = CGF.Builder.getInt32(UpperBound);
   } else if (NT) {
     NumThreadsVal = CGF.EmitScalarExpr(NT, /*IgnoreResultAssign=*/true);
-    NumThreadsVal = CGF.Builder.CreateIntCast(NumThreadsVal, CGF.Int32Ty,
-                                              /*isSigned=*/false);
   } else if (ThreadLimitVal) {
     // If we do not have a num threads value but a thread limit, replace the
     // former with the latter. We know handled the thread limit expression.
@@ -11300,11 +11252,8 @@ emitClauseForBareTargetDirective(CodeGenFunction &CGF,
   assert(!C->varlist_empty() &&
          "ompx_bare requires explicit num_teams and thread_limit");
   CodeGenFunction::RunCleanupsScope Scope(CGF);
-  for (auto *E : C->varlist()) {
-    llvm::Value *V = CGF.EmitScalarExpr(E);
-    Values.push_back(
-        CGF.Builder.CreateIntCast(V, CGF.Int32Ty, /*isSigned=*/true));
-  }
+  for (auto *E : C->varlist())
+    Values.push_back(CGF.EmitScalarExpr(E));
 }
 
 static void emitTargetCallKernelLaunch(
@@ -11684,6 +11633,8 @@ void CGOpenMPRuntime::scanForTargetRegionsFunctions(const Stmt *S,
   if (const auto *MD = dyn_cast<OMPMetaDirective>(S)) {
     for (const Stmt *V : MD->variants())
       scanForTargetRegionsFunctions(V, ParentName);
+    if (const Stmt *Shared = MD->getSharedStmt())
+      scanForTargetRegionsFunctions(Shared, ParentName);
     return;
   }
 
@@ -12037,16 +11988,10 @@ void CGOpenMPRuntime::emitNumTeamsClause(CodeGenFunction &CGF,
   llvm::Value *RTLoc = emitUpdateLocation(CGF, Loc);
 
   llvm::Value *NumTeamsVal =
-      NumTeams
-          ? CGF.Builder.CreateIntCast(CGF.EmitScalarExpr(NumTeams),
-                                      CGF.CGM.Int32Ty, /* isSigned = */ true)
-          : CGF.Builder.getInt32(0);
+      NumTeams ? CGF.EmitScalarExpr(NumTeams) : CGF.Builder.getInt32(0);
 
   llvm::Value *ThreadLimitVal =
-      ThreadLimit
-          ? CGF.Builder.CreateIntCast(CGF.EmitScalarExpr(ThreadLimit),
-                                      CGF.CGM.Int32Ty, /* isSigned = */ true)
-          : CGF.Builder.getInt32(0);
+      ThreadLimit ? CGF.EmitScalarExpr(ThreadLimit) : CGF.Builder.getInt32(0);
 
   // Build call __kmpc_push_num_teamss(&loc, global_tid, num_teams, thread_limit)
   llvm::Value *PushNumTeamsArgs[] = {RTLoc, getThreadID(CGF, Loc), NumTeamsVal,
@@ -12061,10 +12006,7 @@ void CGOpenMPRuntime::emitThreadLimitClause(CodeGenFunction &CGF,
                                             SourceLocation Loc) {
   llvm::Value *RTLoc = emitUpdateLocation(CGF, Loc);
   llvm::Value *ThreadLimitVal =
-      ThreadLimit
-          ? CGF.Builder.CreateIntCast(CGF.EmitScalarExpr(ThreadLimit),
-                                      CGF.CGM.Int32Ty, /* isSigned = */ true)
-          : CGF.Builder.getInt32(0);
+      ThreadLimit ? CGF.EmitScalarExpr(ThreadLimit) : CGF.Builder.getInt32(0);
 
   // Build call __kmpc_set_thread_limit(&loc, global_tid, thread_limit)
   llvm::Value *ThreadLimitArgs[] = {RTLoc, getThreadID(CGF, Loc),

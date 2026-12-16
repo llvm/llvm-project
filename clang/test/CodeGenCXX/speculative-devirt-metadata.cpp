@@ -45,19 +45,19 @@ void af(A *a) {
 }
 
 void dg1(D *d) {
-  // CHECK: [[P:%[^ ]*]] = call i1 @llvm.public.type.test(ptr [[VT:%[^ ]*]], metadata !"_ZTS1B")
+  // CHECK: [[P:%[^ ]*]] = call i1 @llvm.type.test(ptr [[VT:%[^ ]*]], metadata ![[DTYPE:[0-9]+]])
   // CHECK-NEXT: call void @llvm.assume(i1 [[P]])
   d->g();
 }
 
 void df1(D *d) {
-  // CHECK: [[P:%[^ ]*]] = call i1 @llvm.type.test(ptr [[VT:%[^ ]*]], metadata !11)
+  // CHECK: [[P:%[^ ]*]] = call i1 @llvm.type.test(ptr [[VT:%[^ ]*]], metadata ![[DTYPE]])
   // CHECK-NEXT: call void @llvm.assume(i1 [[P]])
   d->f();
 }
 
 void dh1(D *d) {
-  // CHECK: [[P:%[^ ]*]] = call i1 @llvm.type.test(ptr [[VT:%[^ ]*]], metadata !11)
+  // CHECK: [[P:%[^ ]*]] = call i1 @llvm.type.test(ptr [[VT:%[^ ]*]], metadata ![[DTYPE]])
   // CHECK-NEXT: call void @llvm.assume(i1 [[P]])
   d->h();
 }

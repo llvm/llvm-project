@@ -563,8 +563,10 @@ size_t ProcessElfCore::DoReadMemory(const ProcessAddress &process_addr,
   lldb::addr_t addr = process_addr.GetValue();
   ObjectFile *core_objfile = m_core_module_sp->GetObjectFile();
 
-  if (core_objfile == nullptr)
+  if (core_objfile == nullptr) {
+    error = Status::FromErrorString("core file is not loaded");
     return 0;
+  }
 
   // Get the address range
   const VMRangeToFileOffset::Entry *address_range =
@@ -584,11 +586,6 @@ size_t ProcessElfCore::DoReadMemory(const ProcessAddress &process_addr,
   lldb::addr_t bytes_left =
       0; // Number of bytes available in the core file from the given address
 
-  // Don't proceed if core file doesn't contain the actual data for this
-  // address range.
-  if (file_start == file_end)
-    return 0;
-
   // Figure out how many on-disk bytes remain in this segment starting at the
   // given offset
   if (file_end > file_start + offset)
@@ -601,6 +598,17 @@ size_t ProcessElfCore::DoReadMemory(const ProcessAddress &process_addr,
   if (bytes_to_read)
     bytes_copied =
         core_objfile->CopyData(offset + file_start, bytes_to_read, buf);
+
+  // A segment can have less data in the core file than it covers in memory,
+  // for example when the kernel leaves out pages that were never touched.
+  if (bytes_copied == 0) {
+    const lldb::addr_t end =
+        addr +
+        std::min<lldb::addr_t>(size, address_range->GetRangeEnd() - addr);
+    error = Status::FromErrorStringWithFormat(
+        "core file does not contain data for [0x%" PRIx64 ", 0x%" PRIx64 ")",
+        addr, end);
+  }
 
   return bytes_copied;
 }

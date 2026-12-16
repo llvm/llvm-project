@@ -341,33 +341,17 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Value *> Stores, Region &Rgn) {
     Operands.push_back(Op);
   }
   BasicBlock *BB = cast<StoreInst>(Stores[0])->getParent();
-  // TODO: For now we only support load operands.
-  // TODO: For now we don't cross BBs.
-  bool AllLoadsInSameBB = all_of(Operands, [BB](Value *V) {
-    auto *LI = dyn_cast<LoadInst>(V);
-    return LI && LI->getParent() == BB;
-  });
-  bool AllConstants =
-      all_of(Operands, [](Value *V) { return isa<Constant>(V); });
-  if (!AllLoadsInSameBB && !AllConstants)
-    return false;
 
   // Vectorizing mixed floats and integers with external uses may not be
   // profitable on some targets, so save state here.
   saveIR(Rgn);
   Value *VecOp = nullptr;
-  SmallVector<Instruction *, 8> Loads;
-  SmallVector<Type *, 8> TypeVec;
-  if (AllLoadsInSameBB) {
-    Loads.reserve(Operands.size());
-    TypeVec.reserve(Operands.size());
-    for (Value *Op : Operands) {
-      Loads.push_back(cast<Instruction>(Op));
-      TypeVec.push_back(Op->getType());
-    }
-
+  if (isa<LoadInst>(Operands[0])) {
     if (std::optional<Type *> LoadsVecTy = canVectorize(Operands)) {
       // TODO: This is a legality check that should be moved to Legality.
+      SmallVector<Type *, 8> TypeVec;
+      for (Value *Op : Operands)
+        TypeVec.push_back(Op->getType());
       if (!canUnpack(cast<FixedVectorType>(*LoadsVecTy), TypeVec)) {
         Ctx->accept();
         return false;
@@ -378,7 +362,7 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Value *> Stores, Region &Rgn) {
       VecOp = VecUtils::createPack(Operands, BB, *IMaps);
     }
 
-  } else if (AllConstants) {
+  } else if (all_of(Operands, [](Value *Op) { return isa<Constant>(Op); })) {
     SmallVector<Constant *, 8> Constants;
     Constants.reserve(Operands.size());
     for (Value *Op : Operands)
@@ -392,6 +376,9 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Value *> Stores, Region &Rgn) {
       Ctx->accept();
       return false;
     }
+  } else {
+    // Mixed bag of operands.
+    VecOp = VecUtils::createPack(Operands, BB, *IMaps);
   }
 
   // Generate vector store.
@@ -401,13 +388,13 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Value *> Stores, Region &Rgn) {
   auto *VecS = StoreInst::create(VecOp, StPtr, StAlign, StWhereIt, *Ctx);
   VecUtils::propagateMetadataForVectorization(VecS, Stores);
 
-  if (AllLoadsInSameBB) {
+  if (VecOp) {
     // The scalar stores are about to be erased, so only unpack the loads for
     // their other users. If the loads are packed then VecOp won't be a
     // LoadInst, in which case we don't need to unpack.
     if (isa<LoadInst>(VecOp))
       unpackIfNeeded(cast<LoadInst>(VecOp), Operands, Stores);
-    DeadInstrMorgue.collectPotentiallyDeadInstrs<Instruction>(Loads);
+    DeadInstrMorgue.collectPotentiallyDeadInstrs<Value>(Operands);
   }
   DeadInstrMorgue.collectPotentiallyDeadInstrs(Stores);
   DeadInstrMorgue.tryEraseDeadInstrs();
