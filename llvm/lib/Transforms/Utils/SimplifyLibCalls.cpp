@@ -2309,6 +2309,12 @@ Value *LibCallSimplifier::replacePowWithExp(CallInst *Pow, IRBuilderBase &B) {
   // TODO: Loosen the requirement for fully relaxed math semantics.
   // TODO: Handle exp10() when more targets have it available.
   CallInst *BaseFn = dyn_cast<CallInst>(Base);
+  // A mapped pow can be folded if the remaining exp or exp2 has its own
+  // mapping. The constant-base folds below would lose the mapping.
+  if (Pow->hasFnAttr(VFABI::MappingsAttrName) &&
+      (!BaseFn || !BaseFn->hasFnAttr(VFABI::MappingsAttrName)))
+    return nullptr;
+
   if (BaseFn && BaseFn->hasOneUse() && BaseFn->isFast() && Pow->isFast()) {
     LibFunc LibFn = TLI->getLibFunc(*BaseFn);
     if (isLibFuncEmittable(M, TLI, LibFn)) {
@@ -2570,9 +2576,8 @@ Value *LibCallSimplifier::optimizePow(CallInst *Pow, IRBuilderBase &B) {
   if (match(Base, m_FPOne()))
     return Base;
 
-  if (!Pow->hasFnAttr(VFABI::MappingsAttrName))
-    if (Value *Exp = replacePowWithExp(Pow, B))
-      return Exp;
+  if (Value *Exp = replacePowWithExp(Pow, B))
+    return Exp;
 
   // Evaluate special cases related to the exponent.
 

@@ -4996,7 +4996,8 @@ void CodeGenModule::EmitGlobal(GlobalDecl GD) {
         FD->hasAttr<OMPDeclareSimdDeclAttr>())
       if (auto *F = dyn_cast_or_null<llvm::Function>(
               GetGlobalValue(getMangledName(GD))))
-        getOpenMPRuntime().emitDeclareSimdFunction(FD, F);
+        getOpenMPRuntime().emitDeclareSimdFunction(FD, F,
+                                                   /*EmitAllDecls=*/false);
 
     // Forward declarations are emitted lazily on first use.
     if (!FD->doesThisDeclarationHaveABody()) {

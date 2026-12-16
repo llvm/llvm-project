@@ -1574,8 +1574,11 @@ public:
   /// \param FD Function marked as 'declare simd'.
   /// \param Fn LLVM function that must be marked with 'declare simd'
   /// attributes.
+  /// \param EmitAllDecls Emit all redeclarations on first use, or just \p FD
+  /// if the function has already been emitted.
   virtual void emitDeclareSimdFunction(const FunctionDecl *FD,
-                                       llvm::Function *Fn);
+                                       llvm::Function *Fn,
+                                       bool EmitAllDecls = true);
 
   /// Returns true if the vector variants named by the declare simd directives
   /// of \p FD are provided by the C library and can be used in the code
