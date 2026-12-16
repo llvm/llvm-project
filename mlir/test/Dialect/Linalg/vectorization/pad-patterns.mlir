@@ -13,13 +13,15 @@
 ///----------------------------------------------------------------------------------------
 /// [Pattern: PadOpVectorizationWithTransferReadPattern]
 ///----------------------------------------------------------------------------------------
-// CHECK-LABEL: func @pad_and_transfer_read
-//  CHECK-SAME:     %[[ARG0:.*]]: tensor<5x6xf32>
-//   CHECK-NOT:   tensor.pad
-//   CHECK-DAG:   %[[C0:.*]] = arith.constant 0 : index
-//   CHECK-DAG:   %[[C5:.*]] = arith.constant 5.0
-//       CHECK:   %[[RESULT:.*]] = vector.transfer_read %[[ARG0]][%[[C0]], %[[C0]]], %[[C5]] : tensor<5x6xf32>, vector<7x9xf32>
-//       CHECK:   return %[[RESULT]]
+// CHECK-LABEL:   func.func @pad_and_transfer_read(
+// CHECK-SAME:      %[[ARG0:.*]]: tensor<5x6xf32>) -> vector<7x9xf32> {
+// CHECK:           %[[C_0:.*]] = arith.constant 5.000000e+00 : f32
+// CHECK:           %[[C_1:.*]] = arith.constant 0 : index
+// CHECK:           %[[C_2:.*]] = arith.constant 5 : index
+// CHECK:           %[[C_3:.*]] = arith.constant 6 : index
+// CHECK:           %[[MASK_0:.*]] = vector.create_mask %[[C_2]], %[[C_3]] : vector<7x9xi1>
+// CHECK:           %[[RES:.*]] = vector.mask %[[MASK_0]] { vector.transfer_read %[[ARG0]]{{\[}}%[[C_1]], %[[C_1]]], %[[C_0]] {in_bounds = [true, true]} : tensor<5x6xf32>, vector<7x9xf32> } : vector<7x9xi1> -> vector<7x9xf32>
+// CHECK:           return %[[RES]] : vector<7x9xf32>
 func.func @pad_and_transfer_read(%arg0: tensor<5x6xf32>) -> vector<7x9xf32> {
   %c0 = arith.constant 0 : index
   %c5 = arith.constant 5.0 : f32
