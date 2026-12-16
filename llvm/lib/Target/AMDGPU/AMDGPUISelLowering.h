@@ -55,6 +55,13 @@ public:
                                             bool SelfMultiply);
 
 protected:
+  /// Compute known bits for the high \p BitWidth bits of a product of two
+  /// 24-bit values computed at twice that width.
+  static KnownBits computeKnownBitsForMulHi24(const KnownBits &LHSKnown,
+                                              const KnownBits &RHSKnown,
+                                              unsigned BitWidth, bool IsSigned,
+                                              bool SelfMultiply);
+
   SDValue LowerEXTRACT_SUBVECTOR(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerCONCAT_VECTORS(SDValue Op, SelectionDAG &DAG) const;
   /// Split a vector store into multiple scalar stores.
