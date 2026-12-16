@@ -134,3 +134,44 @@ while.body:
 while.end:
   ret void
 }
+
+; %l = 0, 84, 168, 252. nuw holds.
+; %r = 1, -42, -85, -128 (signed) or 1, 214, 171, 128 (unsigned). nsw holds.
+; FIXME: %l u< %r first fails in iteration 3, and the correct BTC is 3.
+define i8 @var_rhs_nuw_nsw() {
+; CHECK-LABEL: 'var_rhs_nuw_nsw'
+; CHECK-NEXT:  Classifying expressions for: @var_rhs_nuw_nsw
+; CHECK-NEXT:    %l = phi i8 [ 0, %entry ], [ %l.next, %loop ]
+; CHECK-NEXT:    --> {0,+,84}<nuw><nsw><%loop> U: [0,85) S: [0,85) Exits: 84 LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %r = phi i8 [ 1, %entry ], [ %r.next, %loop ]
+; CHECK-NEXT:    --> {1,+,-43}<nuw><nsw><%loop> U: [-42,2) S: [-42,2) Exits: -42 LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %j = phi i8 [ 0, %entry ], [ %j.next, %loop ]
+; CHECK-NEXT:    --> {0,+,1}<nuw><nsw><%loop> U: [0,2) S: [0,2) Exits: 1 LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %l.next = add nuw i8 %l, 84
+; CHECK-NEXT:    --> {84,+,84}<nuw><%loop> U: [84,-87) S: [-128,125) Exits: -88 LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %r.next = add nsw i8 %r, -43
+; CHECK-NEXT:    --> {-42,+,-43}<nsw><%loop> U: [-85,-41) S: [-85,-41) Exits: -85 LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %j.next = add nuw i8 %j, 1
+; CHECK-NEXT:    --> {1,+,1}<nuw><nsw><%loop> U: [1,3) S: [1,3) Exits: 2 LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:  Determining loop execution counts for: @var_rhs_nuw_nsw
+; CHECK-NEXT:  Loop %loop: backedge-taken count is i8 1
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i8 1
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is i8 1
+; CHECK-NEXT:  Loop %loop: Trip multiple is 2
+;
+entry:
+  br label %loop
+
+loop:
+  %l = phi i8 [ 0, %entry ], [ %l.next, %loop ]
+  %r = phi i8 [ 1, %entry ], [ %r.next, %loop ]
+  %j = phi i8 [ 0, %entry ], [ %j.next, %loop ]
+  %l.next = add nuw i8 %l, 84
+  %r.next = add nsw i8 %r, -43
+  %j.next = add nuw i8 %j, 1
+  %ec = icmp ult i8 %l, %r
+  br i1 %ec, label %loop, label %exit
+
+exit:
+  ret i8 %j
+}
