@@ -1784,8 +1784,7 @@ static void diagnoseUnsatisfiedConstraintExpr(
     bool First, concepts::NestedRequirement *Req = nullptr);
 
 /// Return true if SFINAE_Suppress notes emitted right now will be discarded by
-/// Sema::EmitDiagnostic / TemplateDeductionInfo::addSuppressedDiagnostic (and
-/// not deferred to CUDA/HIP DeviceDeferredDiags).
+/// Sema::EmitDiagnostic / TemplateDeductionInfo::addSuppressedDiagnostic.
 static bool areSFINAENotesDiscarded(const Sema &S) {
   if (!S.IsLastErrorImmediate)
     return false;
