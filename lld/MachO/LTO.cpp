@@ -46,6 +46,8 @@ static lto::Config createConfig() {
     c.MllvmArgs.emplace_back(C.str());
   for (StringRef pluginFn : config->passPlugins)
     c.PassPluginFilenames.push_back(std::string(pluginFn));
+  for (StringRef arg : config->passPluginArgs)
+    c.PassPluginArgs.push_back(std::string(arg));
   c.OptPipeline = std::string(config->ltoNewPmPasses);
   c.CodeModel = getCodeModelFromCMModel(config->libraryOptions);
   c.CPU = getCPUStr(config->libraryOptions);
@@ -325,6 +327,9 @@ std::vector<ObjFile *> BitcodeCompiler::compile() {
                                 /*archiveName=*/"", /*lazy=*/false,
                                 /*forceHidden=*/false, /*compatArch=*/true,
                                 /*builtFromBitcode=*/true));
+    // Load and parse before the next LTO object so SymbolTable::addDefined()
+    // catches late bitcode loads.
+    loadInputs();
   }
 
   return ret;

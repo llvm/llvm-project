@@ -151,6 +151,7 @@ protected:
 
   friend class User;  // For runSetUseCallbacks().
   friend class Value; // For runSetUseCallbacks().
+  friend class Use;   // For runSetUseCallbacks().
 
   // Friends for getOrCreateConstant().
 #define DEF_CONST(ID, CLASS) friend class CLASS;
@@ -244,7 +245,7 @@ public:
   /// Clears function-level state.
   void clear();
 
-  cl::LibraryOptionsContext &getLibraryOptions() const {
+  const cl::LibraryOptionsContext &getLibraryOptions() const {
     return LLVMCtx.getLibraryOptions();
   }
   Tracker &getTracker() { return IRTracker; }

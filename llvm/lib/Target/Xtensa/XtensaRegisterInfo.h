@@ -22,7 +22,6 @@
 namespace llvm {
 class MCRegisterClass;
 using TargetRegisterClass = MCRegisterClass;
-class XtensaInstrInfo;
 class XtensaSubtarget;
 
 class XtensaRegisterInfo : public XtensaGenRegisterInfo {
@@ -40,6 +39,10 @@ public:
   }
 
   bool trackLivenessAfterRegAlloc(const MachineFunction &) const override {
+    return true;
+  }
+
+  bool shouldCompactSlotIndexes(const MachineFunction &MF) const override {
     return true;
   }
 
