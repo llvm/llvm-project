@@ -658,4 +658,25 @@ TEST_F(ReexportsGeneratorTest, GeneratesFilteredReexports) {
       << "Incorrect reexported symbol address";
 }
 
+TEST_F(ReexportsGeneratorTest, SkipsMissingSymbols) {
+  // Test that a ReexportsGenerator does not fail lookups of symbols that are
+  // missing from its source JITDylib, so that those symbols can be found later
+  // in the search order.
+  auto &JD2 = ES.createBareJITDylib("JD2");
+  cantFail(JD2.define(absoluteSymbols({{Foo, FooSym}})));
+  JD.addGenerator(std::make_unique<ReexportsGenerator>(
+      JD2, JITDylibLookupFlags::MatchExportedSymbolsOnly));
+
+  auto &JD3 = ES.createBareJITDylib("JD3");
+  cantFail(JD3.define(absoluteSymbols({{Bar, BarSym}})));
+
+  auto Result = ES.lookup(makeJITDylibSearchOrder({&JD, &JD3}),
+                          SymbolLookupSet({Foo, Bar}));
+  ASSERT_THAT_EXPECTED(Result, Succeeded());
+  EXPECT_EQ((*Result)[Foo].getAddress(), FooAddr)
+      << "Foo should have been re-exported from JD2";
+  EXPECT_EQ((*Result)[Bar].getAddress(), BarAddr)
+      << "Bar should have been found in JD3";
+}
+
 } // namespace
