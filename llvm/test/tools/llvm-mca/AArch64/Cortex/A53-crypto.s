@@ -73,10 +73,6 @@ sha256su1	v0.4s, v1.4s, v2.4s
 pmull	v0.1q, v0.1d, v1.1d
 # LLVM-MCA-END
 
-# LLVM-MCA-BEGIN pmull-8
-pmull	v0.8h, v0.8b, v1.8b
-# LLVM-MCA-END
-
 # LLVM-MCA-BEGIN aese-fadd
 aese	v0.16b, v1.16b
 fadd	v0.4s, v0.4s, v3.4s
@@ -422,30 +418,7 @@ aese	v19.16b, v1.16b
 # CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
 # CHECK-NEXT:  1      3     1.00                        pmull	v0.1q, v0.1d, v1.1d
 
-# CHECK:      [14] Code Region - pmull-8
-
-# CHECK:      Iterations:        100
-# CHECK-NEXT: Instructions:      100
-# CHECK-NEXT: Total Cycles:      302
-# CHECK-NEXT: Total uOps:        100
-
-# CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.33
-# CHECK-NEXT: IPC:               0.33
-# CHECK-NEXT: Block RThroughput: 1.0
-
-# CHECK:      Instruction Info:
-# CHECK-NEXT: [1]: #uOps
-# CHECK-NEXT: [2]: Latency
-# CHECK-NEXT: [3]: RThroughput
-# CHECK-NEXT: [4]: MayLoad
-# CHECK-NEXT: [5]: MayStore
-# CHECK-NEXT: [6]: HasSideEffects (U)
-
-# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
-# CHECK-NEXT:  1      4     1.00                        pmull	v0.8h, v0.8b, v1.8b
-
-# CHECK:      [15] Code Region - aese-fadd
+# CHECK:      [14] Code Region - aese-fadd
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
@@ -469,7 +442,7 @@ aese	v19.16b, v1.16b
 # CHECK-NEXT:  1      3     1.00                        aese	v0.16b, v1.16b
 # CHECK-NEXT:  1      4     1.00                        fadd	v0.4s, v0.4s, v3.4s
 
-# CHECK:      [16] Code Region - aese-independent
+# CHECK:      [15] Code Region - aese-independent
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      400

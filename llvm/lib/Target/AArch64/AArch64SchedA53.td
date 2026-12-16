@@ -421,13 +421,14 @@ def A53ReadEarly : SchedReadAdvance<0>;
 // chain through the accumulator alone recurs every 2 cycles.
 def A53ReadAcc2  : SchedReadAdvance<2>;
 
-// Cryptography. The crypto unit is 128 bits wide: every AES/SHA/PMULL op takes
-// both FP/ASIMD datapath lanes for one cycle, so they issue one per cycle and
-// never alongside another FP/ASIMD op. They read their operands late (see
-// A53ReadLate), except the two non-tied sources of SHA1C/M/P, SHA256H/H2 and
-// SHA256SU1, which are read early. Latencies to an early reader: AES, SHA1H,
-// SHA1SU0/1 and the 64-bit PMULL 3; the 8-bit PMULL and SHA256SU0 4;
-// SHA1C/M/P, SHA256H/H2 and SHA256SU1 6.
+// Cryptography and polynomial multiply long. AES, SHA, PMULL and PMULL2 each
+// take both FP/ASIMD datapath lanes for one cycle: they issue one per cycle
+// and never alongside another FP/ASIMD op. The 64-bit PMULL/PMULL2 need
+// FEAT_PMULL; the byte forms need only Advanced SIMD. They read their operands
+// late (see A53ReadLate), except the two non-tied sources of SHA1C/M/P,
+// SHA256H/H2 and SHA256SU1, which are read early. Latencies to an early
+// reader: AES, SHA1H, SHA1SU0/1 and the 64-bit PMULL/PMULL2 3; the byte
+// PMULL/PMULL2 and SHA256SU0 4; SHA1C/M/P, SHA256H/H2 and SHA256SU1 6.
 // AESMC/AESIMC fuse with the AESE/AESD that feeds them (FeatureFuseAES keeps
 // the pair together): a chain of fused pairs recurs every 2 cycles, no more
 // than AESE alone, so AESMC/AESIMC read an AESE/AESD result with no delay.
@@ -998,7 +999,7 @@ def : InstRW<[A53WriteVecQ_4],
       (instregex "^SQR?DMULHv(4i32|8i16)(_indexed)?$",
                  "^SQABSv(16i8|2i64|4i32|8i16)$")>;
 
-// Cryptography.
+// Cryptography and polynomial multiply long.
 def : InstRW<[A53WriteAES, A53ReadLate, A53ReadLate], (instrs AESErr, AESDrr)>;
 def : InstRW<[A53WriteAESMC, A53ReadAESMC],
       (instrs AESMCrr, AESIMCrr, AESMCrrTied, AESIMCrrTied)>;
