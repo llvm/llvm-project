@@ -74,6 +74,32 @@ LegalityAnalysis::notVectorizableBasedOnOpcodesAndTypes(BndlRef<Value *> Bndl) {
     }
   }
 
+  // The vector instruction copies the flags of the first instruction, so Pack
+  // if the exact or disjoint flags differ, like the wrap flags above.
+  switch (Opcode) {
+  case Instruction::Opcode::UDiv:
+  case Instruction::Opcode::SDiv:
+  case Instruction::Opcode::LShr:
+  case Instruction::Opcode::AShr: {
+    bool Exact0 = I0->isExact();
+    if (any_of(drop_begin(Bndl), [Exact0](auto *V) {
+          return cast<Instruction>(V)->isExact() != Exact0;
+        }))
+      return ResultReason::DiffWrapFlags;
+    break;
+  }
+  case Instruction::Opcode::Or: {
+    bool Disjoint0 = cast<PossiblyDisjointInst>(I0)->isDisjoint();
+    if (any_of(drop_begin(Bndl), [Disjoint0](auto *V) {
+          return cast<PossiblyDisjointInst>(V)->isDisjoint() != Disjoint0;
+        }))
+      return ResultReason::DiffWrapFlags;
+    break;
+  }
+  default:
+    break;
+  }
+
   // Now we need to do further checks for specific opcodes.
   switch (Opcode) {
   case Instruction::Opcode::ZExt:
