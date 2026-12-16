@@ -2170,10 +2170,12 @@ static Value *simplifySVEBinOp(unsigned Opcode, Value *LHS, Value *RHS,
     break;
   case Instruction::AShr: {
     // X shift y is poison if y is greater than or equal to the element width.
+    // However, within an SVE context all shift amounts are supported with those
+    // greater than or equal to the element width duplicating the sign bit of
+    // LHS across the whole element.
     const APInt *ShiftAmount;
     if (!match(RHS, m_APInt(ShiftAmount)))
       return nullptr;
-    // SVE shift amounts effectively saturate to the data element's bitwidth.
     unsigned BitWidth = LHS->getType()->getScalarType()->getIntegerBitWidth();
     if (ShiftAmount->uge(BitWidth))
       RHS = ConstantInt::get(LHS->getType(), BitWidth - 1);
@@ -2185,10 +2187,11 @@ static Value *simplifySVEBinOp(unsigned Opcode, Value *LHS, Value *RHS,
     [[fallthrough]];
   case Instruction::Shl: {
     // X shift y is poison if y is greater than or equal to the element width.
+    // However, within an SVE context all shift amounts are supported with those
+    // greater than or equal to the element width generating zero.
     const APInt *ShiftAmount;
     if (!match(RHS, m_APInt(ShiftAmount)))
       return nullptr;
-    // SVE shift amounts effectively saturate to the data element's bitwidth.
     if (ShiftAmount->uge(LHS->getType()->getScalarType()->getIntegerBitWidth()))
       return ConstantInt::get(LHS->getType(), 0);
     break;
