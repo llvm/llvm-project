@@ -15,7 +15,6 @@
 #include <__algorithm/find_if.h>
 #include <__algorithm/iterator_operations.h>
 #include <__algorithm/mismatch.h>
-#include <__algorithm/unwrap_iter.h>
 #include <__config>
 #include <__functional/identity.h>
 #include <__iterator/concepts.h>
@@ -83,21 +82,21 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 bool __is_permutation_impl(
     _Proj1&& __proj1,
     _Proj2&& __proj2) {
   using _D1   = __iterator_difference_type<_Iter1>;
-  using _Ref1 = typename iterator_traits<_Iter1>::reference;
-  using _Ref2 = typename iterator_traits<_Iter2>::reference;
+  using _Ref1 = __iterator_reference<_Iter1>;
+  using _Ref2 = __iterator_reference<_Iter2>;
   __identity __ident;
 
   for (auto __i = __first1; __i != __last1; ++__i) {
-    _Ref1 __va = *__i;
+    _Ref1 __value = *__i;
 
     //  Have we already counted the number of *__i in [f1, l1)?
     auto __match_pred = [&](_Ref1 __x) -> bool {
-      return std::__invoke(__pred, std::__invoke(__proj1, __x), std::__invoke(__proj1, __va));
+      return std::__invoke(__pred, std::__invoke(__proj1, __x), std::__invoke(__proj1, __value));
     };
     if (std::__find_if(__first1, __i, __match_pred, __ident) == __i) {
       // Count number of *__i in [f2, l2)
       auto __predicate2 = [&](_Ref2 __x) -> bool {
-        return std::__invoke(__pred, std::__invoke(__proj1, __va), std::__invoke(__proj2, __x));
+        return std::__invoke(__pred, std::__invoke(__proj1, __value), std::__invoke(__proj2, __x));
       };
       _D1 __c2 = std::__count_if<_AlgPolicy>(__first2, __last2, __predicate2, __ident);
       if (__c2 == 0)
@@ -105,7 +104,7 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 bool __is_permutation_impl(
 
       // Count number of *__i in [__i, l1) (we can start with 1)
       auto __predicate1 = [&](_Ref1 __x) -> bool {
-        return std::__invoke(__pred, std::__invoke(__proj1, __va), std::__invoke(__proj1, __x));
+        return std::__invoke(__pred, std::__invoke(__proj1, __value), std::__invoke(__proj1, __x));
       };
       _D1 __c1 = 1 + std::__count_if<_AlgPolicy>(_IterOps<_AlgPolicy>::next(__i), __last1, __predicate1, __ident);
       if (__c1 != __c2)
@@ -120,12 +119,11 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 bool __is_permutation_impl(
 template <class _AlgPolicy, class _ForwardIterator1, class _Sentinel1, class _ForwardIterator2, class _BinaryPredicate>
 [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX20 bool __is_permutation(
     _ForwardIterator1 __first1, _Sentinel1 __last1, _ForwardIterator2 __first2, _BinaryPredicate&& __pred) {
-  // Shorten sequences as much as possible by lopping off any equal prefix (vectorized through std::__mismatch).
+  // Shorten sequences as much as possible by lopping off any equal prefix.
   __identity __proj;
-  auto __result = std::__mismatch(
-      std::__unwrap_iter(__first1), std::__unwrap_iter(__last1), std::__unwrap_iter(__first2), __pred, __proj, __proj);
-  __first1 = std::__rewrap_iter(__first1, __result.first);
-  __first2 = std::__rewrap_iter(__first2, __result.second);
+  auto __result = std::__mismatch3(__first1, __last1, __first2, __pred, __proj, __proj);
+  __first1      = std::move(__result.first);
+  __first2      = std::move(__result.second);
 
   if (__first1 == __last1)
     return true;
@@ -166,7 +164,7 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 bool __is_permutation(
     _Proj2&& __proj2,
     /*_ConstTimeDistance=*/false_type) {
   // Shorten sequences as much as possible by lopping off any equal prefix.
-  auto __result = std::__mismatch(__first1, __last1, __first2, __last2, __pred, __proj1, __proj2);
+  auto __result = std::__mismatch4(__first1, __last1, __first2, __last2, __pred, __proj1, __proj2);
   __first1      = std::move(__result.first);
   __first2      = std::move(__result.second);
 
@@ -207,15 +205,17 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 bool __is_permutation(
     /*_ConstTimeDistance=*/true_type) {
   if (_IterOps<_AlgPolicy>::distance(__first1, __last1) != _IterOps<_AlgPolicy>::distance(__first2, __last2))
     return false;
-  return std::__is_permutation<_AlgPolicy>(
-      std::move(__first1),
-      std::move(__last1),
-      std::move(__first2),
-      std::move(__last2),
-      __pred,
-      __proj1,
-      __proj2,
-      /*_ConstTimeDistance=*/false_type());
+
+  // Shorten sequences as much as possible by lopping off any equal prefix.
+  auto __result = std::__mismatch3(__first1, __last1, __first2, __pred, __proj1, __proj2);
+  __first1      = std::move(__result.first);
+  __first2      = std::move(__result.second);
+
+  if (__first1 == __last1)
+    return true;
+
+  return std::__is_permutation_impl<_AlgPolicy>(
+      std::move(__first1), std::move(__last1), std::move(__first2), std::move(__last2), __pred, __proj1, __proj2);
 }
 
 // 2+2 iterators, predicate
