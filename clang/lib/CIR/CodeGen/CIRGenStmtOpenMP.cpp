@@ -1316,9 +1316,23 @@ static mlir::LogicalResult emitAtomicRead(CIRGenFunction &cgf,
 }
 
 static mlir::LogicalResult emitAtomicWrite(CIRGenFunction &cgf,
-                                           const OMPAtomicDirective &s) {
-  cgf.getCIRGenModule().errorNYI(s.getSourceRange(), "OpenMP atomic write");
-  return mlir::failure();
+                                           const OMPAtomicDirective &s,
+                                           mlir::Location begin,
+                                           mlir::IntegerAttr hintAttr) {
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+
+  mlir::FailureOr<LValue> xLValue = emitAtomicLValue(cgf, s.getX(), "write");
+  if (mlir::failed(xLValue))
+    return mlir::failure();
+
+  RValue exprRValue = cgf.emitAnyExpr(s.getExpr());
+
+  mlir::Value x = xLValue->getAddress().getPointer();
+  mlir::Value expr = exprRValue.getValue();
+  mlir::omp::AtomicWriteOp::create(builder, begin, x, expr, hintAttr,
+                                   mlir::omp::ClauseMemoryOrderKindAttr{});
+
+  return mlir::success();
 }
 
 /// Emit 'atomic update', which is also the default clause when none are passed.
@@ -1408,7 +1422,7 @@ CIRGenFunction::emitOMPAtomicDirective(const OMPAtomicDirective &s) {
   if (s.hasClausesOfKind<OMPReadClause>())
     return emitAtomicRead(*this, s, begin, hintAttr);
   if (s.hasClausesOfKind<OMPWriteClause>())
-    return emitAtomicWrite(*this, s);
+    return emitAtomicWrite(*this, s, begin, hintAttr);
   return emitAtomicUpdate(*this, s, begin, end, hintAttr);
 }
 
