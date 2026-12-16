@@ -1378,6 +1378,8 @@ def LLVM_MatrixMultiplyOp
     "`rhs_columns` `=` $rhs_columns attr-dict "
     "`:` `(` type($lhs) `,` type($rhs) `)` `->` type($res)";
 
+  let hasVerifier = 1;
+
   string llvmBuilder = [{
     llvm::MatrixBuilder mb(builder);
     $res = mb.CreateMatrixMultiply(

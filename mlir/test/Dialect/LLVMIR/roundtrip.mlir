@@ -1418,3 +1418,12 @@ llvm.func @switch_i8_distinct_signs(%arg0: i8) {
 ^bb1:
   llvm.return
 }
+
+// CHECK-LABEL: @matrix_multiply
+llvm.func @matrix_multiply(%lhs: vector<6xi32>, %rhs: vector<12xi32>) -> vector<8xi32> {
+  // CHECK: llvm.intr.matrix.multiply %{{.*}}, %{{.*}}, lhs_rows = 2, lhs_columns = 3, rhs_columns = 4 : (vector<6xi32>, vector<12xi32>) -> vector<8xi32>
+  %0 = llvm.intr.matrix.multiply %lhs, %rhs,
+    lhs_rows = 2, lhs_columns = 3, rhs_columns = 4 :
+    (vector<6xi32>, vector<12xi32>) -> vector<8xi32>
+  llvm.return %0 : vector<8xi32>
+}
