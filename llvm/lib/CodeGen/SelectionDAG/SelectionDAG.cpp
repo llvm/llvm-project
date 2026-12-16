@@ -14809,7 +14809,7 @@ std::pair<SDValue, SDValue> SelectionDAG::UnrollVectorOverflowOp(
                         getBuildVector(NewOvVT, dl, OvScalars));
 }
 
-std::optional<StackOffset> SelectionDAG::getNonVolatileLoadOrStoreDistance(
+std::optional<int64_t> SelectionDAG::getNonVolatileLoadOrStoreDistance(
     LSBaseSDNode *LS, LSBaseSDNode *Base, TypeSize Bytes) const {
   if (LS->isVolatile() || Base->isVolatile())
     return std::nullopt;
@@ -14829,39 +14829,31 @@ std::optional<StackOffset> SelectionDAG::getNonVolatileLoadOrStoreDistance(
   auto BaseLocDecomp = BaseIndexOffset::match(Base, *this);
   auto LocDecomp = BaseIndexOffset::match(LS, *this);
   StackOffset Offset;
-  if (!BaseLocDecomp.equalBaseIndex(LocDecomp, *this, Offset))
+  if (!BaseLocDecomp.equalBaseIndex(LocDecomp, *this, Offset) ||
+      (Bytes.isFixed() && Offset.getScalable() != 0) ||
+      (Bytes.isScalable() && Offset.getFixed() != 0))
     return std::nullopt;
 
-  return Offset;
-}
+  int64_t MinVal = Bytes.getKnownMinValue();
+  int64_t Dist = Bytes.isFixed() ? Offset.getFixed() : Offset.getScalable();
+  if (Dist % MinVal != 0)
+    return std::nullopt;
 
-static bool areNonVolatileConsecutiveLoadsOrStores(LSBaseSDNode *LS,
-                                                   LSBaseSDNode *Base,
-                                                   TypeSize Bytes, int Dist,
-                                                   const SelectionDAG &DAG) {
-  std::optional<StackOffset> Offset =
-      DAG.getNonVolatileLoadOrStoreDistance(LS, Base, Bytes);
-  if (Offset == std::nullopt)
-    return false;
-
-  int64_t ExpectedOffset = Dist * (int64_t)Bytes.getKnownMinValue();
-  if (Bytes.isFixed())
-    return Offset == StackOffset::getFixed(ExpectedOffset);
-  return Offset == StackOffset::getScalable(ExpectedOffset);
+  return Dist / MinVal;
 }
 
 bool SelectionDAG::areNonVolatileConsecutiveLoads(LoadSDNode *LD,
                                                   LoadSDNode *Base,
                                                   TypeSize Bytes,
                                                   int Dist) const {
-  return areNonVolatileConsecutiveLoadsOrStores(LD, Base, Bytes, Dist, *this);
+  return getNonVolatileLoadOrStoreDistance(LD, Base, Bytes) == Dist;
 }
 
 bool SelectionDAG::areNonVolatileConsecutiveStores(StoreSDNode *ST,
                                                    StoreSDNode *Base,
                                                    TypeSize Bytes,
                                                    int Dist) const {
-  return areNonVolatileConsecutiveLoadsOrStores(ST, Base, Bytes, Dist, *this);
+  return getNonVolatileLoadOrStoreDistance(ST, Base, Bytes) == Dist;
 }
 
 /// InferPtrAlignment - Infer alignment of a load / store address. Return

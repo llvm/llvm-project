@@ -2565,8 +2565,9 @@ public:
   UnrollVectorOverflowOp(SDNode *N, unsigned ResNE = 0);
 
   // Checks that both load/store instructions \p LS and \p Base are nonvolatile
-  // and returns the distance between them.
-  LLVM_ABI std::optional<StackOffset>
+  // and returns the distance between them. Returns nullopt if the offset
+  // cannot be determined or is not an exact multiple of \p Bytes.
+  LLVM_ABI std::optional<int64_t>
   getNonVolatileLoadOrStoreDistance(LSBaseSDNode *LS, LSBaseSDNode *Base,
                                     TypeSize Bytes) const;
 
