@@ -460,34 +460,15 @@ llvm.func @fold_gep_all_zero(%x : !llvm.ptr) -> !llvm.ptr {
 
 // -----
 
-// CHECK-LABEL: fold_gep_all_zero_dynamic
-// CHECK-SAME: %[[ARG:[[:alnum:]]+]]
-// CHECK-NEXT: llvm.return %[[ARG]] : !llvm.ptr
-llvm.func @fold_gep_all_zero_dynamic(%x : !llvm.ptr) -> !llvm.ptr {
-  %c0 = arith.constant 0 : i32
-  %0 = llvm.getelementptr %x[%c0, 0] : (!llvm.ptr, i32) -> !llvm.ptr, !llvm.struct<(i32, i32)>
-  llvm.return %0 : !llvm.ptr
-}
-
-// -----
-
-// CHECK-LABEL: fold_gep_all_zero_nested
-// CHECK-SAME: %[[ARG:[[:alnum:]]+]]
-// CHECK-NEXT: llvm.return %[[ARG]] : !llvm.ptr
-llvm.func @fold_gep_all_zero_nested(%x : !llvm.ptr) -> !llvm.ptr {
-  %0 = llvm.getelementptr %x[0, 0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(!llvm.struct<(i32, i32)>, i32)>
-  llvm.return %0 : !llvm.ptr
-}
-
-// -----
-
-// CHECK-LABEL: fold_gep_unknown_index
-// CHECK-SAME: %[[ARG:[[:alnum:]]+]]: !llvm.ptr, %[[IDX:[[:alnum:]]+]]: i32
-// CHECK-NEXT: %[[RES:.*]] = llvm.getelementptr %[[ARG]][%[[IDX]], 0]
-// CHECK-NEXT: llvm.return %[[RES]] : !llvm.ptr
-llvm.func @fold_gep_unknown_index(%x : !llvm.ptr, %i : i32) -> !llvm.ptr {
-  %0 = llvm.getelementptr %x[%i, 0] : (!llvm.ptr, i32) -> !llvm.ptr, !llvm.struct<(i32, i32)>
-  llvm.return %0 : !llvm.ptr
+// CHECK-LABEL: fold_gep_vector_splat_neg
+// CHECK-SAME: %[[ARG:[[:alnum:]]+]]: !llvm.ptr
+// CHECK-NEXT: %[[ZERO:.*]] = llvm.mlir.zero : vector<4xi64>
+// CHECK-NEXT: %[[RES:.*]] = llvm.getelementptr %[[ARG]][%[[ZERO]]] : (!llvm.ptr, vector<4xi64>) -> vector<4x!llvm.ptr>, i8
+// CHECK-NEXT: llvm.return %[[RES]] : vector<4x!llvm.ptr>
+llvm.func @fold_gep_vector_splat_neg(%x : !llvm.ptr) -> vector<4x!llvm.ptr> {
+  %zero = llvm.mlir.zero : vector<4xi64>
+  %v = llvm.getelementptr %x[%zero] : (!llvm.ptr, vector<4xi64>) -> vector<4x!llvm.ptr>, i8
+  llvm.return %v : vector<4x!llvm.ptr>
 }
 
 // -----

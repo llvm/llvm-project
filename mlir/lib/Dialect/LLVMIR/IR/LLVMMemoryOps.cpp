@@ -598,8 +598,7 @@ OpFoldResult LLVM::GEPOp::fold(FoldAdaptor adaptor) {
   // All-zero GEP is a no-op, unless it performs a vector splat.
   if (getBase().getType() == getType() &&
       llvm::all_of(indices, [](Attribute index) {
-        auto integer = llvm::dyn_cast_if_present<IntegerAttr>(index);
-        return integer && integer.getValue().isZero();
+        return matchPattern(index, m_Zero());
       }))
     return getBase();
 
