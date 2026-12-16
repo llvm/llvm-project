@@ -9012,6 +9012,9 @@ let CategoryName = "Lambda Issue" in {
     "cannot deduce lambda return type from initializer list">;
   def err_lambda_capture_default_arg : Error<
     "lambda expression in default argument cannot capture any entity">;
+  def err_lambda_too_many_captures : Error<
+    "lambda expression with %0 captures exceeds the maximum supported number "
+    "of captures">;
   def err_lambda_incomplete_result : Error<
     "incomplete result type %0 in lambda expression">;
   def err_access_lambda_capture : Error<

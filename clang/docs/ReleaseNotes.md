@@ -1583,6 +1583,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   parameter of pointer or reference type is substituted with a pointer or
   reference to a subobject.
 
+- Fixed a crash when a lambda has more captures than Clang supports. An error
+  is now emitted instead. (#GH252773)
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
