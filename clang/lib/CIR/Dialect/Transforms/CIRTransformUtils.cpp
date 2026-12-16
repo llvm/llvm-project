@@ -51,9 +51,9 @@ bool cir::isLifetimeMarkerOnly(mlir::Region &region) {
 
   bool hasLifetimeEnd = false;
   for (mlir::Operation &op : region.front()) {
-    if (isa<cir::LifetimeEndOp>(op))
+    if (mlir::isa<cir::LifetimeEndOp>(op))
       hasLifetimeEnd = true;
-    else if (!isa<cir::YieldOp>(op))
+    else if (!mlir::isa<cir::YieldOp>(op))
       return false;
   }
   return hasLifetimeEnd;
@@ -63,21 +63,21 @@ mlir::Operation *cir::getEnclosingEHScope(mlir::Operation *op) {
   for (mlir::Region *region = op->getParentRegion(); region;
        region = region->getParentRegion()) {
     mlir::Operation *parent = region->getParentOp();
-    if (!parent || isa<cir::FuncOp>(parent))
+    if (!parent || mlir::isa<cir::FuncOp>(parent))
       break;
-    if (auto tryOp = dyn_cast<cir::TryOp>(parent)) {
+    if (auto tryOp = mlir::dyn_cast<cir::TryOp>(parent)) {
       mlir::ArrayAttr handlers = tryOp.getHandlerTypesAttr();
       if (region == &tryOp.getTryRegion() && handlers &&
           llvm::any_of(handlers, [](mlir::Attribute handler) {
-            return !isa<cir::UnwindAttr>(handler);
+            return !mlir::isa<cir::UnwindAttr>(handler);
           }))
         return tryOp;
-    } else if (auto cleanupOp = dyn_cast<cir::CleanupScopeOp>(parent)) {
+    } else if (auto cleanupOp = mlir::dyn_cast<cir::CleanupScopeOp>(parent)) {
       if (region == &cleanupOp.getBodyRegion() &&
           cleanupOp.getCleanupKindAttr().isEH() &&
           !isLifetimeMarkerOnly(cleanupOp.getCleanupRegion()))
         return cleanupOp;
-    } else if (auto loopOp = dyn_cast<cir::LoopOpInterface>(parent)) {
+    } else if (auto loopOp = mlir::dyn_cast<cir::LoopOpInterface>(parent)) {
       mlir::Region *cleanup = loopOp.maybeGetCleanup();
       if (cleanup && region != cleanup && loopOp.maybeGetCleanupKind().isEH() &&
           !isLifetimeMarkerOnly(*cleanup))
@@ -89,11 +89,12 @@ mlir::Operation *cir::getEnclosingEHScope(mlir::Operation *op) {
 
 bool cir::isTerminateScope(cir::TryOp tryOp) {
   mlir::ArrayAttr handlers = tryOp.getHandlerTypesAttr();
-  if (!handlers || handlers.size() != 1 || !isa<cir::CatchAllAttr>(handlers[0]))
+  if (!handlers || handlers.size() != 1 ||
+      !mlir::isa<cir::CatchAllAttr>(handlers[0]))
     return false;
   mlir::Region &handler = tryOp.getHandlerRegions().front();
   return !handler.empty() && !handler.front().empty() &&
-         isa<cir::EhTerminateOp>(handler.front().front());
+         mlir::isa<cir::EhTerminateOp>(handler.front().front());
 }
 
 mlir::Block *cir::replaceCallWithTryCall(cir::CallOp callOp,
