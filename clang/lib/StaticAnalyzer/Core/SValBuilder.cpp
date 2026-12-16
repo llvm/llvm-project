@@ -172,14 +172,14 @@ DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const void *SymbolTag,
 }
 
 DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(QualType T,
-                                                   const void *symbolTag) {
+                                                   const void *Tag) {
   if (T->isNullPtrType())
     return makeZeroVal(T);
 
   if (!SymbolManager::canSymbolicate(T))
     return UnknownVal();
 
-  SymbolRef Sym = SymMgr.conjureSymbol(T, symbolTag);
+  SymbolRef Sym = SymMgr.conjureSymbol(T, Tag);
 
   if (Loc::isLocType(T))
     return loc::MemRegionVal(MemMgr.getSymbolicRegion(Sym));
@@ -187,17 +187,17 @@ DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(QualType T,
   return nonloc::SymbolVal(Sym);
 }
 
-DefinedSVal SValBuilder::getConjuredHeapSymbolVal(QualType type) {
-  assert(Loc::isLocType(type));
-  assert(SymbolManager::canSymbolicate(type));
-  if (type->isNullPtrType()) {
+DefinedSVal SValBuilder::getConjuredHeapSymbolVal(QualType T) {
+  assert(Loc::isLocType(T));
+  assert(SymbolManager::canSymbolicate(T));
+  if (T->isNullPtrType()) {
     // makeZeroVal() returns UnknownVal only in case of FP number, which
     // is not the case.
-    return makeZeroVal(type).castAs<DefinedSVal>();
+    return makeZeroVal(T).castAs<DefinedSVal>();
   }
 
-  SymbolRef sym = SymMgr.conjureSymbol(type);
-  return loc::MemRegionVal(MemMgr.getSymbolicHeapRegion(sym));
+  SymbolRef Sym = SymMgr.conjureSymbol(T);
+  return loc::MemRegionVal(MemMgr.getSymbolicHeapRegion(Sym));
 }
 
 loc::MemRegionVal SValBuilder::getAllocaRegionVal(const Expr *E,

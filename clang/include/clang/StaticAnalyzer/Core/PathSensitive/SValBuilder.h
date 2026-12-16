@@ -194,7 +194,7 @@ public:
                                         ConstCFGElementRef elem,
                                         const StackFrame *SF, unsigned count);
   DefinedOrUnknownSVal conjureSymbolVal(QualType T,
-                                        const void *symbolTag = nullptr);
+                                        const void *Tag = nullptr);
 
   /// Conjure a symbol representing heap allocated memory region.
   DefinedSVal getConjuredHeapSymbolVal(QualType type);
