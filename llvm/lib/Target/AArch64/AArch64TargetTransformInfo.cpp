@@ -7809,6 +7809,23 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
   }
 
   Kind = improveShuffleKindFromMask(Kind, Mask, SrcTy, Index, SubTp);
+
+  // SK_InsertSubvector mask with insert-index = 0 can be lowered with
+  // ptrue vl<N>+sel for fixed-length SVE.
+  int NumSubElts = 0;
+  int InsertIndex = 0;
+  bool IsPrefixInsertSubvector =
+      Kind == TTI::SK_InsertSubvector && SrcTy == DstTy &&
+      ShuffleVectorInst::isInsertSubvectorMask(
+          Mask, SrcTy->getElementCount().getKnownMinValue(), NumSubElts,
+          InsertIndex) &&
+      InsertIndex == 0;
+  if (IsPrefixInsertSubvector && isa<FixedVectorType>(SrcTy) &&
+      !SrcTy->getScalarType()->isIntegerTy(1) &&
+      LT.second.isFixedLengthVector() &&
+      ST->useSVEForFixedLengthVectors(LT.second))
+    return LT.first * 2; // ptrue + sel
+
   bool IsExtractSubvector = Kind == TTI::SK_ExtractSubvector;
   // A subvector extract can be implemented with a NEON/SVE ext (or trivial
   // extract, if from lane 0) for 128-bit NEON vectors or legal SVE vectors.
