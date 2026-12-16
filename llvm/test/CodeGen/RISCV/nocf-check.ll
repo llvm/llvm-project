@@ -48,10 +48,9 @@ define void @unchecked_call(ptr %callee, ptr %argument) nounwind {
 ; RV32-NEXT:    lpad 42
 ; RV32-NEXT:    addi sp, sp, -16
 ; RV32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32-NEXT:    mv a2, a0
-; RV32-NEXT:    lui t2, 42
+; RV32-NEXT:    mv t2, a0
 ; RV32-NEXT:    mv a0, a1
-; RV32-NEXT:    jalr a2
+; RV32-NEXT:    jalr t2
 ; RV32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    addi sp, sp, 16
 ; RV32-NEXT:    ret
@@ -61,10 +60,9 @@ define void @unchecked_call(ptr %callee, ptr %argument) nounwind {
 ; RV64-NEXT:    lpad 42
 ; RV64-NEXT:    addi sp, sp, -16
 ; RV64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64-NEXT:    mv a2, a0
-; RV64-NEXT:    lui t2, 42
+; RV64-NEXT:    mv t2, a0
 ; RV64-NEXT:    mv a0, a1
-; RV64-NEXT:    jalr a2
+; RV64-NEXT:    jalr t2
 ; RV64-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
 ; RV64-NEXT:    addi sp, sp, 16
 ; RV64-NEXT:    ret
@@ -90,10 +88,9 @@ define void @unchecked_tail(ptr %callee, ptr %argument) nounwind {
 ; CHECK-LABEL: unchecked_tail:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    lpad 42
-; CHECK-NEXT:    mv t1, a0
-; CHECK-NEXT:    lui t2, 42
+; CHECK-NEXT:    mv t2, a0
 ; CHECK-NEXT:    mv a0, a1
-; CHECK-NEXT:    jr t1
+; CHECK-NEXT:    jr t2
 entry:
   tail call void %callee(ptr %argument) #0
   ret void
@@ -102,7 +99,6 @@ entry:
 define void @unchecked_entry_with_checked_call(
 ; RV32-LABEL: unchecked_entry_with_checked_call:
 ; RV32:       # %bb.0: # %entry
-; RV32-NEXT:    lpad 42
 ; RV32-NEXT:    addi sp, sp, -16
 ; RV32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    mv a2, a0
@@ -115,7 +111,6 @@ define void @unchecked_entry_with_checked_call(
 ;
 ; RV64-LABEL: unchecked_entry_with_checked_call:
 ; RV64:       # %bb.0: # %entry
-; RV64-NEXT:    lpad 42
 ; RV64-NEXT:    addi sp, sp, -16
 ; RV64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
 ; RV64-NEXT:    mv a2, a0
@@ -134,7 +129,6 @@ entry:
 define i32 @unchecked_entry_with_blocks(ptr %destination) #0 nounwind {
 ; CHECK-LABEL: unchecked_entry_with_blocks:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    lpad 42
 ; CHECK-NEXT:    lui t2, 42
 ; CHECK-NEXT:    jr a0
 ; CHECK-NEXT:    .p2align 2
