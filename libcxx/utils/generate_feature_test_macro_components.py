@@ -941,11 +941,7 @@ feature_test_macros = [
             "name": "__cpp_lib_hardened_counted_iterator",
             "values": {"c++26": 202506},
             "headers": ["iterator"],
-            "test_suite_guard": "!defined(_LIBCPP_VERSION) || "
-            "(_LIBCPP_HARDENING_MODE != _LIBCPP_HARDENING_MODE_NONE && "
-            "_LIBCPP_ASSERTION_SEMANTIC != _LIBCPP_ASSERTION_SEMANTIC_IGNORE)",
-            "libcxx_guard": "_LIBCPP_HARDENING_MODE != _LIBCPP_HARDENING_MODE_NONE && "
-            "_LIBCPP_ASSERTION_SEMANTIC != _LIBCPP_ASSERTION_SEMANTIC_IGNORE",
+            "unimplemented": True,
         },
         {
             "name": "__cpp_lib_hardened_deque",
