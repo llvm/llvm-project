@@ -2271,7 +2271,7 @@ private:
   ///
   /// \p ControlsOnlyExit is true when the LHS < RHS condition directly controls
   /// the branch (loops exits only if condition is true). In this case, we can
-  /// use no-wrap flags to skip overflow checks.
+  /// infer no-wrap flags to use.
   ///
   /// If \p AllowPredicates is set, this call will try to use a minimal set of
   /// SCEV predicates in order to return an exact answer.

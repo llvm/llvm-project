@@ -13433,8 +13433,8 @@ ScalarEvolution::ExitLimit ScalarEvolution::howManyLessThans(
   // the nowrap specification if there is another exit (either explicit or
   // implicit/exceptional) which causes the loop to execute before the
   // exiting instruction we're analyzing would trigger UB.
-  auto WrapType = IsSigned ? SCEV::FlagNSW : SCEV::FlagNUW;
-  bool NoWrap = ControlsOnlyExit && any(IV->getNoWrapFlags(WrapType));
+  bool NoWrap =
+      hasFlags(IV->getNoWrapFlags(), IsSigned ? SCEV::FlagNSW : SCEV::FlagNUW);
   // Reverse the ordering for greater-than comparisons.
   ICmpInst::Predicate Cond = IsSigned ? ICmpInst::ICMP_SLT : ICmpInst::ICMP_ULT;
   if (Invert)

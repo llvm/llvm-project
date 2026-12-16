@@ -36,24 +36,27 @@ define void @sle_rhs_ne_smax_iv_may_wrap(i64 %n, i64 %m) {
 ; CHECK-LABEL: 'sle_rhs_ne_smax_iv_may_wrap'
 ; CHECK-NEXT:  Determining loop execution counts for: @sle_rhs_ne_smax_iv_may_wrap
 ; CHECK-NEXT:  Loop %loop: <multiple exits> Unpredictable backedge-taken count.
-; CHECK-NEXT:    exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    exit count for loop: ((3 + %n) /u 4)
 ; CHECK-NEXT:    exit count for latch: ***COULDNOTCOMPUTE***
 ; CHECK-NEXT:    predicated exit count for latch: ((-1 + (4 smax (1 + (sext i64 %m to i128))<nsw>))<nsw> /u 4)
 ; CHECK-NEXT:     Predicates:
 ; CHECK-NEXT:      {4,+,4}<nuw><%loop> Added Flags: <nssw>
 ; CHECK-EMPTY:
-; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
-; CHECK-NEXT:    symbolic max exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 4611686018427387903
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is ((3 + %n) /u 4)
+; CHECK-NEXT:    symbolic max exit count for loop: ((3 + %n) /u 4)
 ; CHECK-NEXT:    symbolic max exit count for latch: ***COULDNOTCOMPUTE***
 ; CHECK-NEXT:    predicated symbolic max exit count for latch: ((-1 + (4 smax (1 + (sext i64 %m to i128))<nsw>))<nsw> /u 4)
 ; CHECK-NEXT:     Predicates:
 ; CHECK-NEXT:      {4,+,4}<nuw><%loop> Added Flags: <nssw>
 ; CHECK-EMPTY:
+; CHECK-NEXT:  Loop %loop: Predicated backedge-taken count is (((zext i64 (3 + %n) to i128) /u 4) umin ((-1 + (4 smax (1 + (sext i64 %m to i128))<nsw>))<nsw> /u 4))
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      {4,+,4}<nuw><%loop> Added Flags: <nssw>
 ; CHECK-NEXT:  Loop %loop: Predicated constant max backedge-taken count is i128 2305843009213693951
 ; CHECK-NEXT:   Predicates:
 ; CHECK-NEXT:      {4,+,4}<nuw><%loop> Added Flags: <nssw>
-; CHECK-NEXT:  Loop %loop: Predicated symbolic max backedge-taken count is ((-1 + (4 smax (1 + (sext i64 %m to i128))<nsw>))<nsw> /u 4)
+; CHECK-NEXT:  Loop %loop: Predicated symbolic max backedge-taken count is (((zext i64 (3 + %n) to i128) /u 4) umin ((-1 + (4 smax (1 + (sext i64 %m to i128))<nsw>))<nsw> /u 4))
 ; CHECK-NEXT:   Predicates:
 ; CHECK-NEXT:      {4,+,4}<nuw><%loop> Added Flags: <nssw>
 ;
@@ -112,24 +115,27 @@ define void @sle_rhs_may_be_smax(i64 %n, i64 %m) {
 ; CHECK-LABEL: 'sle_rhs_may_be_smax'
 ; CHECK-NEXT:  Determining loop execution counts for: @sle_rhs_may_be_smax
 ; CHECK-NEXT:  Loop %loop: <multiple exits> Unpredictable backedge-taken count.
-; CHECK-NEXT:    exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    exit count for loop: ((3 + %n) /u 4)
 ; CHECK-NEXT:    exit count for latch: ***COULDNOTCOMPUTE***
 ; CHECK-NEXT:    predicated exit count for latch: ((-1 + (4 smax (1 + (sext i64 %m to i128))<nsw>))<nsw> /u 4)
 ; CHECK-NEXT:     Predicates:
 ; CHECK-NEXT:      {4,+,4}<nuw><%loop> Added Flags: <nssw>
 ; CHECK-EMPTY:
-; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
-; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
-; CHECK-NEXT:    symbolic max exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 4611686018427387903
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is ((3 + %n) /u 4)
+; CHECK-NEXT:    symbolic max exit count for loop: ((3 + %n) /u 4)
 ; CHECK-NEXT:    symbolic max exit count for latch: ***COULDNOTCOMPUTE***
 ; CHECK-NEXT:    predicated symbolic max exit count for latch: ((-1 + (4 smax (1 + (sext i64 %m to i128))<nsw>))<nsw> /u 4)
 ; CHECK-NEXT:     Predicates:
 ; CHECK-NEXT:      {4,+,4}<nuw><%loop> Added Flags: <nssw>
 ; CHECK-EMPTY:
+; CHECK-NEXT:  Loop %loop: Predicated backedge-taken count is (((zext i64 (3 + %n) to i128) /u 4) umin_seq ((-1 + (4 smax (1 + (sext i64 %m to i128))<nsw>))<nsw> /u 4))
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      {4,+,4}<nuw><%loop> Added Flags: <nssw>
 ; CHECK-NEXT:  Loop %loop: Predicated constant max backedge-taken count is i128 2305843009213693951
 ; CHECK-NEXT:   Predicates:
 ; CHECK-NEXT:      {4,+,4}<nuw><%loop> Added Flags: <nssw>
-; CHECK-NEXT:  Loop %loop: Predicated symbolic max backedge-taken count is ((-1 + (4 smax (1 + (sext i64 %m to i128))<nsw>))<nsw> /u 4)
+; CHECK-NEXT:  Loop %loop: Predicated symbolic max backedge-taken count is (((zext i64 (3 + %n) to i128) /u 4) umin_seq ((-1 + (4 smax (1 + (sext i64 %m to i128))<nsw>))<nsw> /u 4))
 ; CHECK-NEXT:   Predicates:
 ; CHECK-NEXT:      {4,+,4}<nuw><%loop> Added Flags: <nssw>
 ;
