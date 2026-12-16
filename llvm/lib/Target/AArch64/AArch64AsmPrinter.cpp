@@ -3307,7 +3307,13 @@ void AArch64AsmPrinter::emitAtomicHintPseudoExpansion(const MachineInstr *MI) {
   unsigned StOpc;
   unsigned Relaxed = MI->getOperand(2).getImm();
   assert(Relaxed < 2 && "Atomic hint relaxed immediate out-of-bounds");
-  bool EmitZeroImm = Relaxed;
+  // Keep track of whether zero immediate constant needs to be emitted for
+  // offset argument.
+  bool EmitZeroImm = false;
+  // Each instruction generated for relaxed atomic store needs zero immediate
+  // constant to be emitted.
+  if (Relaxed)
+    EmitZeroImm = true;
   switch (MI->getOpcode()) {
   case AArch64::ATOMIC_STORE_HINT_B:
     StOpc = Relaxed ? AArch64::STRBBui : AArch64::STLRB;
