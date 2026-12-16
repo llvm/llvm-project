@@ -21,47 +21,47 @@
 ; CHECK-DAG: OpCapability Int64
 ; CHECK-DAG: OpCapability Float16
 ; CHECK-DAG: OpCapability Float64
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I8:%[0-9]+]] = OpTypeInt 8 0
-; CHECK-DAG: [[I16:%[0-9]+]] = OpTypeInt 16 0
-; CHECK-DAG: [[I64:%[0-9]+]] = OpTypeInt 64 0
-; CHECK-DAG: [[F16:%[0-9]+]] = OpTypeFloat 16
-; CHECK-DAG: [[F64:%[0-9]+]] = OpTypeFloat 64
-; CHECK-DAG: [[I8C:%[0-9]+]] = OpConstant [[I8]] 3{{ *$}}
-; CHECK-DAG: [[I16C:%[0-9]+]] = OpConstant [[I16]] 7{{ *$}}
-; CHECK-DAG: [[I64C:%[0-9]+]] = OpConstant [[I64]] 1234605616436508552{{ *$}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I8:]] = OpTypeInt 8 0
+; CHECK-DAG: %[[#I16:]] = OpTypeInt 16 0
+; CHECK-DAG: %[[#I64:]] = OpTypeInt 64 0
+; CHECK-DAG: %[[#F16:]] = OpTypeFloat 16
+; CHECK-DAG: %[[#F64:]] = OpTypeFloat 64
+; CHECK-DAG: %[[#I8C:]] = OpConstant %[[#I8]] 3{{ *$}}
+; CHECK-DAG: %[[#I16C:]] = OpConstant %[[#I16]] 7{{ *$}}
+; CHECK-DAG: %[[#I64C:]] = OpConstant %[[#I64]] 1234605616436508552{{ *$}}
 ; A half prints as its raw bit pattern and a double prints as a value, so
 ; pinning both covers the width the printer is told and the two-word
 ; reconstruction that 1.0 needs.
-; CHECK-DAG: [[F16C:%[0-9]+]] = OpConstant [[F16]] 15360{{ *$}}
-; CHECK-DAG: [[F64C:%[0-9]+]] = OpConstant [[F64]] 1{{ *$}}
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[I32C:%[0-9]+]] = OpConstant [[I32]] 987654321{{ *$}}
-; CHECK-DAG: [[I8NAME:%[0-9]+]] = OpString "i8_constant"
-; CHECK-DAG: [[I16NAME:%[0-9]+]] = OpString "i16_constant"
-; CHECK-DAG: [[I64NAME:%[0-9]+]] = OpString "i64_constant"
-; CHECK-DAG: [[F16NAME:%[0-9]+]] = OpString "half_constant"
-; CHECK-DAG: [[F64NAME:%[0-9]+]] = OpString "double_constant"
-; CHECK-DAG: [[I32NAME:%[0-9]+]] = OpString "i32_constant"
-; CHECK-DAG: [[I8VAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[I8NAME]]
-; CHECK-DAG: [[I16VAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[I16NAME]]
-; CHECK-DAG: [[I64VAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[I64NAME]]
-; CHECK-DAG: [[F16VAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[F16NAME]]
-; CHECK-DAG: [[F64VAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[F64NAME]]
-; CHECK-DAG: [[I32VAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[I32NAME]]
+; CHECK-DAG: %[[#F16C:]] = OpConstant %[[#F16]] 15360{{ *$}}
+; CHECK-DAG: %[[#F64C:]] = OpConstant %[[#F64]] 1{{ *$}}
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#I32C:]] = OpConstant %[[#I32]] 987654321{{ *$}}
+; CHECK-DAG: %[[#I8NAME:]] = OpString "i8_constant"
+; CHECK-DAG: %[[#I16NAME:]] = OpString "i16_constant"
+; CHECK-DAG: %[[#I64NAME:]] = OpString "i64_constant"
+; CHECK-DAG: %[[#F16NAME:]] = OpString "half_constant"
+; CHECK-DAG: %[[#F64NAME:]] = OpString "double_constant"
+; CHECK-DAG: %[[#I32NAME:]] = OpString "i32_constant"
+; CHECK-DAG: %[[#I8VAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#I8NAME]]
+; CHECK-DAG: %[[#I16VAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#I16NAME]]
+; CHECK-DAG: %[[#I64VAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#I64NAME]]
+; CHECK-DAG: %[[#F16VAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#F16NAME]]
+; CHECK-DAG: %[[#F64VAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#F64NAME]]
+; CHECK-DAG: %[[#I32VAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#I32NAME]]
 
 ; CHECK: OpFunction
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugValue [[I8VAR]] [[I8C]]
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugValue [[I16VAR]] [[I16C]]
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugValue [[I64VAR]] [[I64C]]
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugValue [[F16VAR]] [[F16C]]
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugValue [[F64VAR]] [[F64C]]
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugValue [[I32VAR]] [[I32C]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#I8VAR]] %[[#I8C]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#I16VAR]] %[[#I16C]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#I64VAR]] %[[#I64C]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#F16VAR]] %[[#F16C]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#F64VAR]] %[[#F64C]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#I32VAR]] %[[#I32C]]
 ; Returning the i64 literal makes semantic code create it too. DebugValue and
 ; OpReturnValue naming one id exercises module-constant reuse and the two-word
 ; comparison of a 64-bit value.
-; CHECK: OpReturnValue [[I64C]]
+; CHECK: OpReturnValue %[[#I64C]]
 
 ; The handler must reuse each existing type rather than declare a second copy.
 ; This needs its own FileCheck pass: a bare CHECK-NOT would close the CHECK-DAG

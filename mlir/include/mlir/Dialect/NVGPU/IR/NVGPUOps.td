@@ -764,4 +764,73 @@ def NVGPU_ExtfOp : NVGPU_Op<"extf", [Pure]> {
   let hasVerifier = 1;
 }
 
+//===----------------------------------------------------------------------===//
+// NVGPU Arithmetic Ops
+//===----------------------------------------------------------------------===//
+
+def NVGPU_FloatArithType : AnyTypeOf<[F16, BF16, F32, F64,
+    FixedVectorOfNonZeroRankOf<[F16, BF16, F32, F64]>]>;
+
+class NVGPU_FloatBinaryOp<string mnemonic, list<Trait> traits = []> :
+    NVGPU_Op<mnemonic, traits # [Pure, SameOperandsAndResultType]> {
+  let arguments = (ins NVGPU_FloatArithType:$lhs,
+                       NVGPU_FloatArithType:$rhs,
+                       DefaultValuedAttr<FPArithRoundingMode,
+                         "NVVM::FPRoundingMode::NONE">:$rnd,
+                       DefaultValuedAttr<SaturationModeSatOrNone,
+                         "NVVM::SaturationMode::NONE">:$sat,
+                       DefaultValuedAttr<BoolAttr, "false">:$ftz);
+  let results = (outs NVGPU_FloatArithType:$res);
+  let assemblyFormat = [{
+    $lhs `,` $rhs prop-dict attr-dict `:` type($res)
+  }];
+  let hasVerifier = 1;
+}
+
+def NVGPU_AddFOp : NVGPU_FloatBinaryOp<"addf", [Commutative]> {
+  let summary = "Floating-point addition of scalars or vectors";
+  let description = [{
+    The `nvgpu.addf` op performs an element-wise floating-point addition of
+    `lhs` and `rhs`, which are either scalars or vectors of any non-zero rank
+    of the same type.
+
+    The op lowers to `nvvm.addf`. Vectors are split into chunks that map to
+    the native PTX instructions: f16, bf16 and f32 vectors are processed two
+    elements at a time using the packed `add.f16x2`, `add.bf16x2` and
+    `add.f32x2` instructions, and f64 vectors one element at a time. An odd
+    trailing element is processed with the scalar instruction.
+
+    The `rnd`, `sat` and `ftz` attributes specify the rounding mode,
+    saturation mode and flush-to-zero behavior respectively, with the same
+    semantics and restrictions as `nvvm.addf`.
+
+    Example:
+    ```mlir
+    %r = nvgpu.addf %a, %b : f32
+    %r = nvgpu.addf %a, %b : vector<8xf16>
+    %r = nvgpu.addf %a, %b <{rnd = #nvvm.fp_rnd_mode<rz>, ftz = true}>
+        : vector<2x3xf32>
+    ```
+  }];
+}
+
+def NVGPU_SubFOp : NVGPU_FloatBinaryOp<"subf"> {
+  let summary = "Floating-point subtraction of scalars or vectors";
+  let description = [{
+    The `nvgpu.subf` op performs an element-wise floating-point subtraction of
+    `rhs` from `lhs`, which are either scalars or vectors of any non-zero rank
+    of the same type.
+
+    The op lowers to `nvvm.subf`, and vectors are split in the same way as for
+    `nvgpu.addf`. It supports the same types and attributes as `nvgpu.addf`.
+
+    Example:
+    ```mlir
+    %r = nvgpu.subf %a, %b : bf16
+    %r = nvgpu.subf %a, %b : vector<4xf32>
+    %r = nvgpu.subf %a, %b <{sat = #nvvm.sat_mode<sat>}> : vector<2x4xf16>
+    ```
+  }];
+}
+
 #endif // MLIR_DIALECT_NVGPU_IR_NVGPUOPS_TD

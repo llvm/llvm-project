@@ -424,12 +424,14 @@ define void @func_stacksave_nonentry_block(i1 %cond) #0 {
 ; WAVE32-O0-NEXT:    s_and_b32 s4, s4, s5
 ; WAVE32-O0-NEXT:    s_mov_b32 exec_lo, s4
 ; WAVE32-O0-NEXT:    s_cbranch_execz .LBB4_2
-; WAVE32-O0-NEXT:  ; %bb.1: ; %bb1
+; WAVE32-O0-NEXT:    s_branch .LBB4_1
+; WAVE32-O0-NEXT:  .LBB4_1: ; %bb1
 ; WAVE32-O0-NEXT:    s_mov_b32 s4, s32
 ; WAVE32-O0-NEXT:    s_lshr_b32 s4, s4, 5
 ; WAVE32-O0-NEXT:    ;;#ASMSTART
 ; WAVE32-O0-NEXT:    ; use s4
 ; WAVE32-O0-NEXT:    ;;#ASMEND
+; WAVE32-O0-NEXT:    s_branch .LBB4_2
 ; WAVE32-O0-NEXT:  .LBB4_2: ; %bb2
 ; WAVE32-O0-NEXT:    s_or_saveexec_b32 s7, -1
 ; WAVE32-O0-NEXT:    buffer_load_dword v1, off, s[0:3], s32 ; 4-byte Folded Reload
@@ -461,12 +463,14 @@ define void @func_stacksave_nonentry_block(i1 %cond) #0 {
 ; WAVE64-O0-NEXT:    s_and_b64 s[4:5], s[4:5], s[6:7]
 ; WAVE64-O0-NEXT:    s_mov_b64 exec, s[4:5]
 ; WAVE64-O0-NEXT:    s_cbranch_execz .LBB4_2
-; WAVE64-O0-NEXT:  ; %bb.1: ; %bb1
+; WAVE64-O0-NEXT:    s_branch .LBB4_1
+; WAVE64-O0-NEXT:  .LBB4_1: ; %bb1
 ; WAVE64-O0-NEXT:    s_mov_b32 s4, s32
 ; WAVE64-O0-NEXT:    s_lshr_b32 s4, s4, 6
 ; WAVE64-O0-NEXT:    ;;#ASMSTART
 ; WAVE64-O0-NEXT:    ; use s4
 ; WAVE64-O0-NEXT:    ;;#ASMEND
+; WAVE64-O0-NEXT:    s_branch .LBB4_2
 ; WAVE64-O0-NEXT:  .LBB4_2: ; %bb2
 ; WAVE64-O0-NEXT:    s_or_saveexec_b64 s[10:11], -1
 ; WAVE64-O0-NEXT:    buffer_load_dword v1, off, s[0:3], s32 ; 4-byte Folded Reload
@@ -495,12 +499,14 @@ define void @func_stacksave_nonentry_block(i1 %cond) #0 {
 ; WAVE32-WWM-PREALLOC-NEXT:    s_and_b32 s4, s4, s5
 ; WAVE32-WWM-PREALLOC-NEXT:    s_mov_b32 exec_lo, s4
 ; WAVE32-WWM-PREALLOC-NEXT:    s_cbranch_execz .LBB4_2
-; WAVE32-WWM-PREALLOC-NEXT:  ; %bb.1: ; %bb1
+; WAVE32-WWM-PREALLOC-NEXT:    s_branch .LBB4_1
+; WAVE32-WWM-PREALLOC-NEXT:  .LBB4_1: ; %bb1
 ; WAVE32-WWM-PREALLOC-NEXT:    s_mov_b32 s4, s32
 ; WAVE32-WWM-PREALLOC-NEXT:    s_lshr_b32 s4, s4, 5
 ; WAVE32-WWM-PREALLOC-NEXT:    ;;#ASMSTART
 ; WAVE32-WWM-PREALLOC-NEXT:    ; use s4
 ; WAVE32-WWM-PREALLOC-NEXT:    ;;#ASMEND
+; WAVE32-WWM-PREALLOC-NEXT:    s_branch .LBB4_2
 ; WAVE32-WWM-PREALLOC-NEXT:  .LBB4_2: ; %bb2
 ; WAVE32-WWM-PREALLOC-NEXT:    v_readlane_b32 s4, v1, 0
 ; WAVE32-WWM-PREALLOC-NEXT:    s_or_b32 exec_lo, exec_lo, s4
@@ -561,11 +567,13 @@ define void @func_stacksave_nonentry_block(i1 %cond) #0 {
 ; GISEL-WAVE32-O0-NEXT:    s_and_b32 s4, s4, s5
 ; GISEL-WAVE32-O0-NEXT:    s_mov_b32 exec_lo, s4
 ; GISEL-WAVE32-O0-NEXT:    s_cbranch_execz .LBB4_2
-; GISEL-WAVE32-O0-NEXT:  ; %bb.1: ; %bb1
+; GISEL-WAVE32-O0-NEXT:    s_branch .LBB4_1
+; GISEL-WAVE32-O0-NEXT:  .LBB4_1: ; %bb1
 ; GISEL-WAVE32-O0-NEXT:    s_lshr_b32 s4, s32, 5
 ; GISEL-WAVE32-O0-NEXT:    ;;#ASMSTART
 ; GISEL-WAVE32-O0-NEXT:    ; use s4
 ; GISEL-WAVE32-O0-NEXT:    ;;#ASMEND
+; GISEL-WAVE32-O0-NEXT:    s_branch .LBB4_2
 ; GISEL-WAVE32-O0-NEXT:  .LBB4_2: ; %bb2
 ; GISEL-WAVE32-O0-NEXT:    s_or_saveexec_b32 s7, -1
 ; GISEL-WAVE32-O0-NEXT:    buffer_load_dword v2, off, s[0:3], s32 ; 4-byte Folded Reload
@@ -599,11 +607,13 @@ define void @func_stacksave_nonentry_block(i1 %cond) #0 {
 ; GISEL-WAVE64-O0-NEXT:    s_and_b64 s[4:5], s[4:5], s[6:7]
 ; GISEL-WAVE64-O0-NEXT:    s_mov_b64 exec, s[4:5]
 ; GISEL-WAVE64-O0-NEXT:    s_cbranch_execz .LBB4_2
-; GISEL-WAVE64-O0-NEXT:  ; %bb.1: ; %bb1
+; GISEL-WAVE64-O0-NEXT:    s_branch .LBB4_1
+; GISEL-WAVE64-O0-NEXT:  .LBB4_1: ; %bb1
 ; GISEL-WAVE64-O0-NEXT:    s_lshr_b32 s4, s32, 6
 ; GISEL-WAVE64-O0-NEXT:    ;;#ASMSTART
 ; GISEL-WAVE64-O0-NEXT:    ; use s4
 ; GISEL-WAVE64-O0-NEXT:    ;;#ASMEND
+; GISEL-WAVE64-O0-NEXT:    s_branch .LBB4_2
 ; GISEL-WAVE64-O0-NEXT:  .LBB4_2: ; %bb2
 ; GISEL-WAVE64-O0-NEXT:    s_or_saveexec_b64 s[10:11], -1
 ; GISEL-WAVE64-O0-NEXT:    buffer_load_dword v2, off, s[0:3], s32 ; 4-byte Folded Reload

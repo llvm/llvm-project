@@ -667,14 +667,23 @@ private:
   /// 3. From all preceding unanalyzable stores to (a subset of) the same base
   ///    objects, independent of AA results;
   /// 4. From all preceding analyzable stores, independent of AA results.
+  /// As a special case, the first store seen (when the frontier is not over
+  /// size) records its underlying objects without becoming a sequencing store,
+  /// so disjoint stores in the initial group remain freely reorderable via AA.
   struct UnanalyzableMemopFrontier {
     /// The underlying memop frontier.
     MemopFrontier Frontier;
-    /// The underlying objects of the current sequencing store.
+    /// The underlying objects of the current sequencing store, or of the first
+    /// store in the frontier before any sequencing store is promoted.
     UnderlyingObjectsVector BaseObjects;
     /// `true` if the frontier contains a load whose underlying objects escape
     /// #BaseObjects.
     bool SeenSequencingLoad = false;
+
+    /// Returns true if the frontier has seen at least one store.
+    bool hasStores() const {
+      return Frontier.SequencingStore || !Frontier.Stores.empty();
+    }
 
     /// Returns true if any of \p Objs does not belong to #BaseObjects.
     bool escapesBaseObjects(const UnderlyingObjectsVector &Objs) const;
@@ -735,6 +744,13 @@ private:
   bool shouldUpdate(const UnanalyzableMemopFrontier &UF,
                     const UnderlyingObjectsVector &Objs) const;
 
+  /// Sequence and prune the frontier \p F against the store \p SU.
+  /// If \p PreserveNoAliasStores or \p PreserveNoAliasLoads is true, the
+  /// corresponding memory operations in the frontier that do not alias with
+  /// \p SU will be retained.
+  void pruneFrontier(MemopFrontier &F, SUnit *SU, bool PreserveNoAliasStores,
+                     bool PreserveNoAliasLoads);
+
   /// Promote the store \p SU to be a new sequencing store in the frontier \p F.
   /// If \p PreserveNoAliasLoads is true, loads in the frontier that do not
   /// alias with \p SU will be retained after promotion.
@@ -772,8 +788,11 @@ bool ScheduleDAGDependencyBuilder::shouldUpdate(
     const UnderlyingObjectsVector &Objs) const {
   if (!Opts.store_sequencing)
     return false;
-  return shouldUpdate(UF.Frontier) || !UF.Frontier.SequencingStore ||
-         UF.SeenSequencingLoad || UF.escapesBaseObjects(Objs);
+  if (shouldUpdate(UF.Frontier))
+    return true;
+  if (!UF.hasStores())
+    return false;
+  return UF.SeenSequencingLoad || UF.escapesBaseObjects(Objs);
 }
 
 bool ScheduleDAGDependencyBuilder::UnanalyzableMemopFrontier::
@@ -854,59 +873,61 @@ void ScheduleDAGDependencyBuilder::addBarrierMemoryDeps() {
   MemopsInFlight = 0;
 }
 
+void ScheduleDAGDependencyBuilder::pruneFrontier(MemopFrontier &F, SUnit *SU,
+                                                 bool PreserveNoAliasStores,
+                                                 bool PreserveNoAliasLoads) {
+  // Discount the memops we plan to clear.
+  MemopsInFlight -= F.size();
+
+  if (F.SequencingStore) {
+    F.SequencingStore->addPredBarrier(SU);
+    F.SequencingStore = nullptr;
+    --MemopsInFlight;
+  }
+
+  auto Prune = [&](SUList &SUs, unsigned Latency, bool PreserveNoAlias) {
+    if (PreserveNoAlias) {
+      // If asked, rather than naively adding pred barriers and clearing the
+      // list, we check whether each memop genuinely needs to sequence against
+      // the new sequencing store. Wherever an edge is not required, we retain
+      // the memop and avoid the spurious control dependency.
+      SUs.remove_if(
+          [&](SUnit *Entry) { return addChainDependency(SU, Entry, Latency); });
+    } else {
+      for (SUnit *Entry : SUs)
+        Entry->addPredBarrier(SU);
+      SUs.clear();
+    }
+  };
+
+  Prune(F.Stores, /*Latency=*/0, PreserveNoAliasStores);
+  Prune(F.Loads, /*Latency=*/1, PreserveNoAliasLoads);
+
+  // Re-account for the potentially remaining memops.
+  MemopsInFlight += F.size();
+}
+
 void ScheduleDAGDependencyBuilder::updateSequencingStore(
     MemopFrontier &F, SUnit *SU, bool PreserveNoAliasLoads) {
   assert(SU->getInstr()->mayStore() &&
          "Only store instructions should be used as sequencing stores");
   LLVM_DEBUG(dbgs() << "Promoting " << *SU << " to sequencing store\n");
 
-  // Discount the memops we plan to clear.
-  MemopsInFlight -= F.size();
-
-  if (F.SequencingStore) {
-    F.SequencingStore->addPredBarrier(SU);
-  } else {
-    // Account for the new sequencing store.
-    ++MemopsInFlight;
-  }
-
-  // Sequence all stores against the sequencing store and clear the map.
-  for (SUnit *S : F.Stores)
-    S->addPredBarrier(SU);
-
-  F.Stores.clear();
-
-  if (PreserveNoAliasLoads) {
-    // If asked, for loads, we can do slightly better. Rather than naively
-    // adding pred barriers and clearing the map, we check whether each load
-    // genuinely needs to sequence against the new sequencing store. Wherever an
-    // edge is not required, we retain the load and avoid the spurious control
-    // dependency.
-    for (auto It = F.Loads.begin(); It != F.Loads.end();) {
-      if (addChainDependency(SU, *It, /*TrueMemOrderLatency=*/1)) {
-        It = F.Loads.erase(It);
-      } else {
-        ++It;
-      }
-    }
-
-    // Re-account for the potentially remaining loads.
-    MemopsInFlight += F.Loads.size();
-  } else {
-    // Sequence all loads against the sequencing store and clear the map.
-    for (SUnit *S : F.Loads)
-      S->addPredBarrier(SU);
-
-    F.Loads.clear();
-  }
+  pruneFrontier(F, SU, /*PreserveNoAliasStores=*/false, PreserveNoAliasLoads);
 
   F.SequencingStore = SU;
+  ++MemopsInFlight;
 }
 
 void ScheduleDAGDependencyBuilder::updateSequencingStore(
     UnanalyzableMemopFrontier &UF, SUnit *SU, UnderlyingObjectsVector &&Objs) {
   assert(SU->getInstr()->mayStore() &&
          "Only store instructions should be used as sequencing stores");
+  AnalyzableFrontiers.remove_if([&](auto &Item) {
+    pruneFrontier(Item.second, SU, /*PreserveNoAliasStores=*/true,
+                  /*PreserveNoAliasLoads=*/true);
+    return Item.second.size() == 0;
+  });
   // If the underlying MemopFrontier wants updating, we're over size and
   // therefore shouldn't try to preserve no alias loads.
   bool ShouldPreserveNoAliasLoads = !shouldUpdate(UF.Frontier);
@@ -1105,19 +1126,24 @@ void ScheduleDAGDependencyBuilder::buildDeps() {
     bool IsStore = MI.mayStore();
 
     if (!ObjsIdentified) {
-      // An unanalyzable memory operation depends on all analyzable frontiers.
-      for (auto &[_, AF] : AnalyzableFrontiers)
-        addChainDependencies(SU, AF, IsStore);
-
       if (IsStore && shouldUpdate(UnanalyzableFrontier, Objs)) {
         updateSequencingStore(UnanalyzableFrontier, SU, std::move(Objs));
       } else {
-        if (!IsStore && UnanalyzableFrontier.escapesBaseObjects(Objs))
-          UnanalyzableFrontier.SeenSequencingLoad = true;
+        // An unanalyzable memory operation depends on all analyzable frontiers.
+        for (auto &[_, AF] : AnalyzableFrontiers)
+          addChainDependencies(SU, AF, IsStore);
+
         addChainDependencies(SU, UnanalyzableFrontier.Frontier, IsStore);
-        (IsStore ? UnanalyzableFrontier.Frontier.Stores
-                 : UnanalyzableFrontier.Frontier.Loads)
-            .push_back(SU);
+        if (IsStore) {
+          if (!UnanalyzableFrontier.hasStores())
+            UnanalyzableFrontier.BaseObjects = std::move(Objs);
+          UnanalyzableFrontier.Frontier.Stores.push_back(SU);
+        } else {
+          if (UnanalyzableFrontier.hasStores() &&
+              UnanalyzableFrontier.escapesBaseObjects(Objs))
+            UnanalyzableFrontier.SeenSequencingLoad = true;
+          UnanalyzableFrontier.Frontier.Loads.push_back(SU);
+        }
         ++MemopsInFlight;
       }
     } else {
