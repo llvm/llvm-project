@@ -1,5 +1,5 @@
 ; REQUIRES: asserts
-; RUN: llc -mtriple=amdgpu9.00 -global-isel=0 -debug-only=legalizedag -o /dev/null < %s 2>&1 | FileCheck %s
+; RUN: llc -mtriple=amdgpu9.00 -debug-only=legalizedag -o /dev/null < %s 2>&1 | FileCheck %s
 
 ; Plain operands let the intrinsics reach operation legalization.
 
