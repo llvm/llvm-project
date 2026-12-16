@@ -988,6 +988,15 @@ static bool canReplaceGEPIdxWithZero(InstCombinerImpl &IC,
   if (Idx+1 != GEPI->getNumOperands() && !GEPI->isInBounds())
     return false;
 
+  // Without nusw or nuw, the offset of the replaced index is computed modulo
+  // 2^IndexWidth, so a non-zero index can wrap back into the object. This is
+  // only harmless if the element size is a power of two: the offset is then
+  // a multiple of an element size that covers the whole object, so it can
+  // only land inside the object if it is zero.
+  if (!GEPI->hasNoUnsignedSignedWrap() && !GEPI->hasNoUnsignedWrap() &&
+      !isPowerOf2_64(TyAllocSize))
+    return false;
+
   // Note that isObjectSizeLessThanOrEq will return true only if the pointer is
   // also known to be dereferenceable.
   return isObjectSizeLessThanOrEq(GEPI->getOperand(0), TyAllocSize, DL) &&
