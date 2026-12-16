@@ -5,12 +5,16 @@ import itertools
 import os
 from collections.abc import Iterable
 from json import JSONEncoder
-from typing import Dict, List, Union
+from typing import TYPE_CHECKING, Dict, List, Union
 
-import lit.LitConfig
-import lit.TestingConfig
 from lit.BooleanExpression import BooleanExpression
 from lit.TestTimes import read_test_times
+
+if TYPE_CHECKING:
+    # Only needed for annotations. Importing them at runtime would create a
+    # circular import.
+    import lit.LitConfig
+    import lit.TestingConfig
 
 # Values that can be written to the JSON output.
 JSONScalar = Union[None, bool, int, float, str]
