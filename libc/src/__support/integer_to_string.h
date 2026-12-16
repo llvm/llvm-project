@@ -69,6 +69,7 @@
 #include "src/__support/big_int.h" // make_integral_or_big_int_unsigned_t
 #include "src/__support/common.h"
 #include "src/__support/ctype_utils.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/wctype_basics.h"
 
@@ -108,7 +109,7 @@ template <typename CharT> class BackwardStringBufferWriter {
   bool out_of_range = false;
 
 public:
-  BackwardStringBufferWriter(cpp::span<CharT> buffer)
+  BackwardStringBufferWriter(cpp::span<CharT> buffer LIBC_LIFETIMEBOUND)
       : buffer(buffer), remaining(buffer.size()) {}
 
   LIBC_INLINE size_t size() const { return buffer.size() - remaining; }
@@ -470,7 +471,7 @@ public:
   }
 
   [[nodiscard]] LIBC_INLINE static cpp::optional<cpp::basic_string_view<CharT>>
-  format_to(cpp::span<CharT> buffer, T value) {
+  format_to(cpp::span<CharT> buffer LIBC_LIFETIMEBOUND, T value) {
     details::BackwardStringBufferWriter<CharT> writer(buffer);
     IntegerWriter::write(value, writer);
     if (writer.ok())
@@ -483,7 +484,7 @@ public:
 
   LIBC_INLINE size_t size() const { return written; }
   LIBC_INLINE cpp::basic_string_view<CharT> view() && = delete;
-  LIBC_INLINE cpp::basic_string_view<CharT> view() const & {
+  LIBC_INLINE cpp::basic_string_view<CharT> view() const &LIBC_LIFETIMEBOUND {
     return cpp::basic_string_view<CharT>(array.data() + array.size() - size(),
                                          size());
   }

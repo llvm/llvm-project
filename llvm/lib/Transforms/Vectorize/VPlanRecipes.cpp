@@ -766,7 +766,10 @@ unsigned VPInstruction::getNumOperandsForOpcode() const {
 
 bool VPInstruction::doesGeneratePerAllLanes() const {
   return Opcode == VPInstruction::Unpack ||
-         (Opcode == VPInstruction::PtrAdd && !vputils::onlyFirstLaneUsed(this));
+         (Opcode == VPInstruction::PtrAdd &&
+          !vputils::onlyFirstLaneUsed(this)) ||
+         (Opcode == Instruction::ExtractValue &&
+          vputils::doesGeneratePerAllLanes(getOperand(0)));
 }
 
 bool VPInstruction::inferGeneratesSingleScalar() const {
@@ -811,7 +814,7 @@ Value *VPInstruction::generate(VPTransformState &State,
     return Res;
   }
   if (Instruction::isCast(getOpcode())) {
-    Value *Op = State.get(getOperand(0), VPLane(0));
+    Value *Op = State.get(getOperand(0), /*NeedsSingleScalar=*/true);
     Value *Res = State.Builder.CreateCast(Instruction::CastOps(getOpcode()), Op,
                                           getScalarType());
     if (auto *CastOp = dyn_cast<Instruction>(Res)) {
@@ -842,8 +845,6 @@ Value *VPInstruction::generate(VPTransformState &State,
     assert(GenerateSingleScalar &&
            "Can only generate first lane for ExtractElement");
     assert(State.VF.isVector() && "Only extract elements from vectors");
-    if (auto *Idx = dyn_cast<VPConstantInt>(getOperand(1)))
-      return State.get(getOperand(0), VPLane(Idx->getZExtValue()));
     Value *Vec = State.get(getOperand(0));
     Value *Idx = State.get(getOperand(1), /*NeedsSingleScalar=*/true);
     return Builder.CreateExtractElement(Vec, Idx, Name);
@@ -887,9 +888,9 @@ Value *VPInstruction::generate(VPTransformState &State,
     // Can produce either a scalar value as a icmp of a phi, or a vector value,
     // as a get.active.lane.mask intrinsic.
     // Get first lane of vector induction variable.
-    Value *VIVElem0 = State.get(getOperand(0), VPLane(0));
+    Value *VIVElem0 = State.get(getOperand(0), /*NeedsSingleScalar=*/true);
     // Get the original loop tripcount.
-    Value *ScalarTC = State.get(getOperand(1), VPLane(0));
+    Value *ScalarTC = State.get(getOperand(1), /*NeedsSingleScalar=*/true);
 
     uint64_t Multiplier =
         getOpcode() == VPInstruction::WideActiveLaneMask
@@ -962,7 +963,7 @@ Value *VPInstruction::generate(VPTransformState &State,
   case VPInstruction::BranchOnCond: {
     assert(GenerateSingleScalar &&
            "Can only generate first lane for BranchOnCond");
-    Value *Cond = State.get(getOperand(0), VPLane(0));
+    Value *Cond = State.get(getOperand(0), /*NeedsSingleScalar=*/true);
     // Replace the temporary unreachable terminator with a new conditional
     // branch, hooking it up to backward destination for latch blocks now, and
     // to forward destination(s) later when they are created.
@@ -1079,14 +1080,17 @@ Value *VPInstruction::generate(VPTransformState &State,
     // Extracts from scalar operands are folded in VPlan.
     assert(State.VF.isVector() && Offset <= State.VF.getKnownMinValue() &&
            "invalid offset to extract from");
-    Value *Idx = VPLane::getLaneFromEnd(State.VF, Offset)
-                     .getAsRuntimeExpr(Builder, State.VF);
+    // TODO: Use a single index type; the type only differs for scalable and
+    // fixed VFs to preserve the existing output.
+    Type *IdxTy = Builder.getIntNTy(State.VF.isScalable() ? 32 : 64);
+    Value *Idx = Builder.CreateSub(Builder.CreateElementCount(IdxTy, State.VF),
+                                   ConstantInt::get(IdxTy, Offset));
     return Builder.CreateExtractElement(State.get(getOperand(0)), Idx, Name);
   }
   case VPInstruction::PtrAdd: {
     assert(GenerateSingleScalar && "Can only generate first lane for PtrAdd");
-    Value *Ptr = State.get(getOperand(0), VPLane(0));
-    Value *Addend = State.get(getOperand(1), VPLane(0));
+    Value *Ptr = State.get(getOperand(0), /*NeedsSingleScalar=*/true);
+    Value *Addend = State.get(getOperand(1), /*NeedsSingleScalar=*/true);
     // TODO: Require that offset matches index type in VPlan.
     Addend = Builder.CreateSExtOrTrunc(
         Addend, Builder.getDataLayout().getIndexType(Ptr->getType()));
@@ -1848,6 +1852,8 @@ bool VPInstruction::usesFirstLaneOnly(const VPValue *Op) const {
     return false;
   case Instruction::ExtractElement:
     return Op == getOperand(1);
+  case Instruction::ExtractValue:
+    return Op != getOperand(0);
   case Instruction::InsertElement:
     return Op == getOperand(1) || Op == getOperand(2);
   case VPInstruction::ExtractLastActive:
@@ -2126,16 +2132,14 @@ void VPIRPhi::execute(VPTransformState &State) {
   PHINode *Phi = &getIRPhi();
   for (const auto &[Idx, Op] : enumerate(operands())) {
     VPValue *ExitValue = Op;
-    auto Lane = vputils::isSingleScalar(ExitValue)
-                    ? VPLane::getFirstLane()
-                    : VPLane::getLastLaneForVF(State.VF);
+    assert((State.VF.isScalar() || vputils::isSingleScalar(ExitValue)) &&
+           "exit values must be extracted explicitly");
     VPBlockBase *Pred = getParent()->getPredecessors()[Idx];
     auto *PredVPBB = Pred->getExitingBasicBlock();
     BasicBlock *PredBB = State.CFG.VPBB2IRBB[PredVPBB];
     // Set insertion point in PredBB in case an extract needs to be generated.
-    // TODO: Model extracts explicitly.
     State.Builder.SetInsertPoint(PredBB->getTerminator());
-    Value *V = State.get(ExitValue, VPLane(Lane));
+    Value *V = State.get(ExitValue, /*NeedsSingleScalar=*/true);
     // If there is no existing block for PredBB in the phi, add a new incoming
     // value. Otherwise update the existing incoming value for PredBB.
     if (Phi->getBasicBlockIndex(PredBB) == -1)
@@ -2384,7 +2388,7 @@ void VPWidenCallRecipe::execute(VPTransformState &State) {
     // e.g. linear parameters for pointers. This needs to be the scalar value
     // from the start of the respective part when interleaving.
     if (!VFTy->getParamType(I.index())->isVectorTy())
-      Arg = State.get(I.value(), VPLane(0));
+      Arg = State.get(I.value(), /*NeedsSingleScalar=*/true);
     else
       Arg = State.get(I.value(), usesFirstLaneOnly(I.value()));
     Args.push_back(Arg);
@@ -2480,7 +2484,7 @@ CallInst *VPWidenIntrinsicRecipe::createVectorCall(VPTransformState &State) {
     Value *Arg;
     if (isVectorIntrinsicWithScalarOpAtArg(VectorIntrinsicID, I.index(),
                                            State.TTI))
-      Arg = State.get(I.value(), VPLane(0));
+      Arg = State.get(I.value(), /*NeedsSingleScalar=*/true);
     else
       Arg = State.get(I.value(), usesFirstLaneOnly(I.value()));
     if (isVectorIntrinsicWithOverloadTypeAtArg(VectorIntrinsicID, I.index(),
@@ -3465,8 +3469,8 @@ void VPScalarIVStepsRecipe::execute(VPTransformState &State) {
   /// Compute scalar induction steps. \p ScalarIV is the scalar induction
   /// variable on which to base the steps, \p Step is the size of the step.
 
-  Value *BaseIV = State.get(getOperand(0), VPLane(0));
-  Value *Step = State.get(getStepValue(), VPLane(0));
+  Value *BaseIV = State.get(getOperand(0), /*NeedsSingleScalar=*/true);
+  Value *Step = State.get(getStepValue(), /*NeedsSingleScalar=*/true);
   IRBuilderBase &Builder = State.Builder;
 
   // Ensure step has the same type as that of scalar IV.
@@ -3493,7 +3497,7 @@ void VPScalarIVStepsRecipe::execute(VPTransformState &State) {
                                     : Constant::getNullValue(BaseIVTy);
   auto *Mul = Builder.CreateBinOp(MulOp, StartIdx, Step);
   auto *Add = Builder.CreateBinOp(AddOp, BaseIV, Mul);
-  State.set(this, Add, VPLane(0));
+  State.set(this, Add, /*IsScalar=*/true);
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
@@ -3589,7 +3593,7 @@ void VPVectorPointerRecipe::execute(VPTransformState &State) {
          "Expected prior simplification of recipe without VFxPart");
 
   auto &Builder = State.Builder;
-  Value *Ptr = State.get(getOperand(0), VPLane(0));
+  Value *Ptr = State.get(getOperand(0), /*NeedsSingleScalar=*/true);
   Value *Offset = State.get(getVFxPart(), true);
   // TODO: Expand to VPInstruction to support constant folding.
   if (!match(getStride(), m_One())) {
@@ -3736,7 +3740,7 @@ void VPReductionEVLRecipe::execute(VPTransformState &State) {
   Value *Prev =
       State.get(getChainOp(), /*NeedsSingleScalar=*/!isPartialReduction());
   Value *VecOp = State.get(getVecOp());
-  Value *EVL = State.get(getEVL(), VPLane(0));
+  Value *EVL = State.get(getEVL(), /*NeedsSingleScalar=*/true);
 
   Value *Mask;
   if (VPValue *CondOp = getCondOp())
@@ -4429,7 +4433,7 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
           !(!IsLoad && EfficientVectorLoadStore))
         append_range(OpsToScalarize, operands());
 
-      if (!EfficientVectorLoadStore)
+      if (!EfficientVectorLoadStore && !vputils::onlyScalarValuesUsed(this))
         ResultTy = this->getScalarType();
     }
 
@@ -4674,7 +4678,7 @@ void VPWidenLoadEVLRecipe::execute(VPTransformState &State) {
 
   auto &Builder = State.Builder;
   CallInst *NewLI;
-  Value *EVL = State.get(getEVL(), VPLane(0));
+  Value *EVL = State.get(getEVL(), /*NeedsSingleScalar=*/true);
   Value *Addr = State.get(getAddr(), !CreateGather);
   Value *Mask = nullptr;
   if (VPValue *VPMask = getMask())
@@ -4764,7 +4768,7 @@ void VPWidenStoreEVLRecipe::execute(VPTransformState &State) {
 
   CallInst *NewSI = nullptr;
   Value *StoredVal = State.get(StoredValue);
-  Value *EVL = State.get(getEVL(), VPLane(0));
+  Value *EVL = State.get(getEVL(), /*NeedsSingleScalar=*/true);
   Value *Mask = nullptr;
   if (VPValue *VPMask = getMask())
     Mask = State.get(VPMask);
@@ -4914,7 +4918,7 @@ void VPInterleaveRecipe::execute(VPTransformState &State) {
 
   VPValue *BlockInMask = getMask();
   VPValue *Addr = getAddr();
-  Value *ResAddr = State.get(Addr, VPLane(0));
+  Value *ResAddr = State.get(Addr, /*NeedsSingleScalar=*/true);
 
   auto CreateGroupMask = [&BlockInMask, &State,
                           &InterleaveFactor](Value *MaskForGaps) -> Value * {
@@ -5117,8 +5121,8 @@ void VPInterleaveEVLRecipe::execute(VPTransformState &State) {
   auto *VecTy = VectorType::get(ScalarTy, WideVF);
 
   VPValue *Addr = getAddr();
-  Value *ResAddr = State.get(Addr, VPLane(0));
-  Value *EVL = State.get(getEVL(), VPLane(0));
+  Value *ResAddr = State.get(Addr, /*NeedsSingleScalar=*/true);
+  Value *EVL = State.get(getEVL(), /*NeedsSingleScalar=*/true);
   Value *InterleaveEVL = State.Builder.CreateMul(
       EVL, ConstantInt::get(EVL->getType(), InterleaveFactor), "interleave.evl",
       /* NUW= */ true, /* NSW= */ true);

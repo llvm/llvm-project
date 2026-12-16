@@ -260,11 +260,6 @@ public:
   }
 
 private:
-  using EquivalenceClassRangeType =
-      llvm::iterator_range<llvm::EquivalenceClasses<Value>::member_iterator>;
-  /// Check that aliasInfo for `v` exists and return a reference to it.
-  EquivalenceClassRangeType getAliases(Value v) const;
-
   /// Cache definitions of tensor values.
   DenseMap<Value, SetVector<Value>> cachedDefinitions;
 
@@ -323,6 +318,16 @@ private:
 LogicalResult checkPreBufferizationAssumptions(Operation *op,
                                                const DominanceInfo &domInfo,
                                                OneShotAnalysisState &state);
+
+/// Analyze equivalence of tied OpResult/OpOperand pairs of the given ops.
+/// `ops` should be in post-order since an op's equivalence may depend on
+/// already-analyzed nested or producer ops.
+void equivalenceAnalysis(llvm::ArrayRef<Operation *> ops,
+                         OneShotAnalysisState &state);
+
+/// Analyze equivalence of tied OpResult/OpOperand pairs of all ops contained
+/// in `op`.
+void equivalenceAnalysis(Operation *op, OneShotAnalysisState &state);
 
 /// Analyze `op` and its nested ops. Bufferization decisions are stored in
 /// `state`.

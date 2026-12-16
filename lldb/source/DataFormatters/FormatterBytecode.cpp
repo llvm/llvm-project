@@ -891,7 +891,8 @@ llvm::Error Interpret(ControlStack &control, DataStack &data, Signatures sig,
         auto offset = data.Pop<llvm::APSInt>().getLimitedValue(UINT32_MAX);
         auto name = data.Pop<std::string>();
         POP_VALOBJ(valobj);
-        data.Push(valobj->GetSyntheticChildAtOffset(offset, type, true, name));
+        data.Push(valobj->GetSyntheticChildAtOffset(offset, type, true,
+                                                    std::move(name)));
         break;
       }
       case sel_create_value_from_address: {

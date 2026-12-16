@@ -1296,8 +1296,24 @@ void X86DAGToDAGISel::PreprocessISelDAG() {
     case ISD::ANY_EXTEND_VECTOR_INREG: {
       // Replace vector any extend with the zero extend equivalents so we don't
       // need 2 sets of patterns. Ignore vXi1 extensions.
-      if (!N->getValueType(0).isVector())
-        break;
+      if (!N->getValueType(0).isVector()) {
+        // Reuse an existing zext of a mask bitcast so that only one mask to
+        // GPR move is emitted.
+        SDValue N0 = N->getOperand(0);
+        if (N->getOpcode() != ISD::ANY_EXTEND ||
+            N0.getOpcode() != ISD::BITCAST ||
+            N0.getOperand(0).getValueType().getScalarType() != MVT::i1)
+          break;
+        SDNode *ZExt =
+            CurDAG->getNodeIfExists(ISD::ZERO_EXTEND, N->getVTList(), N0);
+        if (!ZExt)
+          break;
+        --I;
+        CurDAG->ReplaceAllUsesWith(N, ZExt);
+        ++I;
+        MadeChange = true;
+        continue;
+      }
 
       unsigned NewOpc;
       if (N->getOperand(0).getScalarValueSizeInBits() == 1) {
@@ -2784,9 +2800,12 @@ bool X86DAGToDAGISel::matchAddressRecursively(SDValue N, X86ISelAddressMode &AM,
     break;
 
   case ISD::FrameIndex:
+    // Frame index elimination adds the frame offset to the displacement, so a
+    // displacement near the limit must not share an address with a frame
+    // index on any target; 32-bit targets report the overflow as an error.
     if (AM.BaseType == X86ISelAddressMode::RegBase &&
         AM.Base_Reg.getNode() == nullptr &&
-        (!Subtarget->is64Bit() || isDispSafeForFrameIndexOrRegBase(AM.Disp))) {
+        isDispSafeForFrameIndexOrRegBase(AM.Disp)) {
       AM.BaseType = X86ISelAddressMode::FrameIndexBase;
       AM.Base_FrameIndex = cast<FrameIndexSDNode>(N)->getIndex();
       return false;

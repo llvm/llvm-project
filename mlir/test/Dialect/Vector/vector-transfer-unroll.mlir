@@ -588,6 +588,94 @@ func.func @vector_gather_unroll(%mem : memref<?x?x?xf32>,
 
 // -----
 
+// Only a scalable trailing dim is supported. The target shape keeps it whole,
+// so only the leading dim is unrolled and the tiles stay scalable.
+
+// TargetShape is [2x2]
+// ALL-LABEL:   func @vector_gather_unroll_scalable
+// ALL-SAME:      %[[MEM:.*]]: memref<?x?x?xf32>
+// ALL-SAME:      %[[INDICES:.*]]: vector<6x[2]xindex>
+// ALL-SAME:      %[[MASK:.*]]: vector<6x[2]xi1>
+// ALL-SAME:      %[[PT:.*]]: vector<6x[2]xf32>
+//       ALL:     %[[C0:.*]] = arith.constant 0 : index
+//       ALL:     %[[IDX0:.*]] = vector.extract_strided_slice %[[INDICES]] offsets = [0, 0], sizes = [2, 2], strides = [1, 1] : vector<6x[2]xindex> to vector<2x[2]xindex>
+//  ALL-NEXT:     %[[MASK0:.*]] = vector.extract_strided_slice %[[MASK]] offsets = [0, 0], sizes = [2, 2], strides = [1, 1] : vector<6x[2]xi1> to vector<2x[2]xi1>
+//  ALL-NEXT:     %[[PASS0:.*]] = vector.extract_strided_slice %[[PT]] offsets = [0, 0], sizes = [2, 2], strides = [1, 1] : vector<6x[2]xf32> to vector<2x[2]xf32>
+//  ALL-NEXT:     %[[VGT0:.*]] = vector.gather %[[MEM]][%[[C0]], %[[C0]], %[[C0]]] [%[[IDX0]]], %[[MASK0]], %[[PASS0]] : memref<?x?x?xf32>, vector<2x[2]xindex>, vector<2x[2]xi1>, vector<2x[2]xf32> into vector<2x[2]xf32>
+//  ALL-NEXT:     %[[VEC0:.*]] = vector.insert_strided_slice %[[VGT0]], %{{.*}} offsets = [0, 0], strides = [1, 1] : vector<2x[2]xf32> into vector<6x[2]xf32>
+//  ALL-NEXT:     %[[IDX1:.*]] = vector.extract_strided_slice %[[INDICES]] offsets = [2, 0], sizes = [2, 2], strides = [1, 1] : vector<6x[2]xindex> to vector<2x[2]xindex>
+//  ALL-NEXT:     %[[MASK1:.*]] = vector.extract_strided_slice %[[MASK]] offsets = [2, 0], sizes = [2, 2], strides = [1, 1] : vector<6x[2]xi1> to vector<2x[2]xi1>
+//  ALL-NEXT:     %[[PASS1:.*]] = vector.extract_strided_slice %[[PT]] offsets = [2, 0], sizes = [2, 2], strides = [1, 1] : vector<6x[2]xf32> to vector<2x[2]xf32>
+//  ALL-NEXT:     %[[VGT1:.*]] = vector.gather %[[MEM]][%[[C0]], %[[C0]], %[[C0]]] [%[[IDX1]]], %[[MASK1]], %[[PASS1]] : memref<?x?x?xf32>, vector<2x[2]xindex>, vector<2x[2]xi1>, vector<2x[2]xf32> into vector<2x[2]xf32>
+//  ALL-NEXT:     %[[VEC1:.*]] = vector.insert_strided_slice %[[VGT1]], %[[VEC0]] offsets = [2, 0], strides = [1, 1] : vector<2x[2]xf32> into vector<6x[2]xf32>
+//  ALL-NEXT:     %[[IDX2:.*]] = vector.extract_strided_slice %[[INDICES]] offsets = [4, 0], sizes = [2, 2], strides = [1, 1] : vector<6x[2]xindex> to vector<2x[2]xindex>
+//  ALL-NEXT:     %[[MASK2:.*]] = vector.extract_strided_slice %[[MASK]] offsets = [4, 0], sizes = [2, 2], strides = [1, 1] : vector<6x[2]xi1> to vector<2x[2]xi1>
+//  ALL-NEXT:     %[[PASS2:.*]] = vector.extract_strided_slice %[[PT]] offsets = [4, 0], sizes = [2, 2], strides = [1, 1] : vector<6x[2]xf32> to vector<2x[2]xf32>
+//  ALL-NEXT:     %[[VGT2:.*]] = vector.gather %[[MEM]][%[[C0]], %[[C0]], %[[C0]]] [%[[IDX2]]], %[[MASK2]], %[[PASS2]] : memref<?x?x?xf32>, vector<2x[2]xindex>, vector<2x[2]xi1>, vector<2x[2]xf32> into vector<2x[2]xf32>
+//  ALL-NEXT:     %[[VEC2:.*]] = vector.insert_strided_slice %[[VGT2]], %[[VEC1]] offsets = [4, 0], strides = [1, 1] : vector<2x[2]xf32> into vector<6x[2]xf32>
+//  ALL-NEXT:     return %[[VEC2]] : vector<6x[2]xf32>
+func.func @vector_gather_unroll_scalable(%mem : memref<?x?x?xf32>,
+                                         %indices : vector<6x[2]xindex>,
+                                         %mask : vector<6x[2]xi1>,
+                                         %pass_thru : vector<6x[2]xf32>) -> vector<6x[2]xf32> {
+  %c0 = arith.constant 0 : index
+  %res = vector.gather %mem[%c0, %c0, %c0] [%indices], %mask, %pass_thru : memref<?x?x?xf32>, vector<6x[2]xindex>, vector<6x[2]xi1>, vector<6x[2]xf32> into vector<6x[2]xf32>
+  return %res : vector<6x[2]xf32>
+}
+
+// -----
+
+// Not supported: the target shape would split the scalable dim.
+
+// TargetShape is [2x2]
+// ALL-LABEL:   func @negative_vector_gather_unroll_scalable_split
+//       ALL:     %[[RES:.*]] = vector.gather {{.*}} : memref<?x?x?xf32>, vector<6x[4]xindex>, vector<6x[4]xi1>, vector<6x[4]xf32> into vector<6x[4]xf32>
+//  ALL-NEXT:     return %[[RES]]
+func.func @negative_vector_gather_unroll_scalable_split(%mem : memref<?x?x?xf32>,
+                                                        %indices : vector<6x[4]xindex>,
+                                                        %mask : vector<6x[4]xi1>,
+                                                        %pass_thru : vector<6x[4]xf32>) -> vector<6x[4]xf32> {
+  %c0 = arith.constant 0 : index
+  %res = vector.gather %mem[%c0, %c0, %c0] [%indices], %mask, %pass_thru : memref<?x?x?xf32>, vector<6x[4]xindex>, vector<6x[4]xi1>, vector<6x[4]xf32> into vector<6x[4]xf32>
+  return %res : vector<6x[4]xf32>
+}
+
+// -----
+
+// Not supported: only a scalable trailing dim is.
+
+// TargetShape is [2x2]
+// ALL-LABEL:   func @negative_vector_gather_unroll_scalable_leading
+//       ALL:     %[[RES:.*]] = vector.gather {{.*}} : memref<?x?x?xf32>, vector<[2]x4xindex>, vector<[2]x4xi1>, vector<[2]x4xf32> into vector<[2]x4xf32>
+//  ALL-NEXT:     return %[[RES]]
+func.func @negative_vector_gather_unroll_scalable_leading(%mem : memref<?x?x?xf32>,
+                                                          %indices : vector<[2]x4xindex>,
+                                                          %mask : vector<[2]x4xi1>,
+                                                          %pass_thru : vector<[2]x4xf32>) -> vector<[2]x4xf32> {
+  %c0 = arith.constant 0 : index
+  %res = vector.gather %mem[%c0, %c0, %c0] [%indices], %mask, %pass_thru : memref<?x?x?xf32>, vector<[2]x4xindex>, vector<[2]x4xi1>, vector<[2]x4xf32> into vector<[2]x4xf32>
+  return %res : vector<[2]x4xf32>
+}
+
+// -----
+
+// Not supported: the target shape has a lower rank than the vector.
+
+// TargetShape is [2x2]
+// ALL-LABEL:   func @negative_vector_gather_unroll_rank_mismatch
+//       ALL:     %[[RES:.*]] = vector.gather {{.*}} : memref<?x?x?xf32>, vector<4x4x4xindex>, vector<4x4x4xi1>, vector<4x4x4xf32> into vector<4x4x4xf32>
+//  ALL-NEXT:     return %[[RES]]
+func.func @negative_vector_gather_unroll_rank_mismatch(%mem : memref<?x?x?xf32>,
+                                                       %indices : vector<4x4x4xindex>,
+                                                       %mask : vector<4x4x4xi1>,
+                                                       %pass_thru : vector<4x4x4xf32>) -> vector<4x4x4xf32> {
+  %c0 = arith.constant 0 : index
+  %res = vector.gather %mem[%c0, %c0, %c0] [%indices], %mask, %pass_thru : memref<?x?x?xf32>, vector<4x4x4xindex>, vector<4x4x4xi1>, vector<4x4x4xf32> into vector<4x4x4xf32>
+  return %res : vector<4x4x4xf32>
+}
+
+// -----
+
 // Verify that no redundant affine.apply ops are generated for zero offsets
 // when the base indices are dynamic.
 
