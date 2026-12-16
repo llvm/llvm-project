@@ -182,8 +182,16 @@ bool RegisterContextELFCore_arm64::WriteFPR() {
   return false;
 }
 
-const uint8_t *RegisterContextELFCore_arm64::GetSVEBuffer(uint64_t offset) {
-  return m_sve_data.GetDataStart() + offset;
+// A core file can declare more register data than its notes hold.
+static bool ReadFromNote(const DataExtractor &note, lldb::offset_t offset,
+                         uint32_t size, const RegisterInfo &reg_info,
+                         RegisterValue &value) {
+  const uint8_t *src = note.PeekData(offset, size);
+  if (!src)
+    return false;
+  Status error;
+  value.SetFromMemoryData(reg_info, src, size, lldb::eByteOrderLittle, error);
+  return error.Success();
 }
 
 void RegisterContextELFCore_arm64::ConfigureRegisterContext() {
@@ -255,11 +263,9 @@ bool RegisterContextELFCore_arm64::ReadRegister(const RegisterInfo *reg_info,
   lldb::offset_t offset;
 
   offset = reg_info->byte_offset;
-  if (offset + reg_info->byte_size <= GetGPRSize()) {
-    value.SetFromMemoryData(*reg_info, m_gpr_data.GetDataStart() + offset,
-                            reg_info->byte_size, lldb::eByteOrderLittle, error);
-    return error.Success();
-  }
+  if (offset + reg_info->byte_size <= GetGPRSize())
+    return ReadFromNote(m_gpr_data, offset, reg_info->byte_size, *reg_info,
+                        value);
 
   const uint32_t reg = reg_info->kinds[lldb::eRegisterKindLLDB];
   if (reg == LLDB_INVALID_REGNUM)
@@ -269,12 +275,8 @@ bool RegisterContextELFCore_arm64::ReadRegister(const RegisterInfo *reg_info,
     if (m_sve_state == SVEState::Disabled) {
       // SVE is disabled take legacy route for FPU register access
       offset -= GetGPRSize();
-      if (offset < m_fpr_data.GetByteSize()) {
-        value.SetFromMemoryData(*reg_info, m_fpr_data.GetDataStart() + offset,
-                                reg_info->byte_size, lldb::eByteOrderLittle,
-                                error);
-        return error.Success();
-      }
+      return ReadFromNote(m_fpr_data, offset, reg_info->byte_size, *reg_info,
+                          value);
     } else {
       // FPSR and FPCR will be located right after Z registers in
       // SVEState::FPSIMD while in SVEState::Full/SVEState::Streaming they will
@@ -302,10 +304,8 @@ bool RegisterContextELFCore_arm64::ReadRegister(const RegisterInfo *reg_info,
       }
 
       assert(sve_reg_num != LLDB_INVALID_REGNUM);
-      assert(offset < m_sve_data.GetByteSize());
-      value.SetFromMemoryData(*reg_info, GetSVEBuffer(offset),
-                              reg_info->byte_size, lldb::eByteOrderLittle,
-                              error);
+      return ReadFromNote(m_sve_data, offset, reg_info->byte_size, *reg_info,
+                          value);
     }
   } else if (IsSVE(reg)) {
     if (IsSVEVG(reg)) {
@@ -318,50 +318,37 @@ bool RegisterContextELFCore_arm64::ReadRegister(const RegisterInfo *reg_info,
       // In FPSIMD state SVE payload mirrors legacy fpsimd struct and so just
       // copy 16 bytes of v register to the start of z register. All other
       // SVE register will be set to zero.
-      uint64_t byte_size = 1;
+      if (IsSVEZ(reg))
+        return ReadFromNote(m_sve_data, CalculateSVEOffset(reg_info), 16,
+                            *reg_info, value);
       uint8_t zeros = 0;
-      const uint8_t *src = &zeros;
-      if (IsSVEZ(reg)) {
-        byte_size = 16;
-        offset = CalculateSVEOffset(reg_info);
-        assert(offset < m_sve_data.GetByteSize());
-        src = GetSVEBuffer(offset);
-      }
-      value.SetFromMemoryData(*reg_info, src, byte_size, lldb::eByteOrderLittle,
+      value.SetFromMemoryData(*reg_info, &zeros, 1, lldb::eByteOrderLittle,
                               error);
     } break;
     case SVEState::Full:
     case SVEState::Streaming:
-      offset = CalculateSVEOffset(reg_info);
-      assert(offset < m_sve_data.GetByteSize());
-      value.SetFromMemoryData(*reg_info, GetSVEBuffer(offset),
-                              reg_info->byte_size, lldb::eByteOrderLittle,
-                              error);
-      break;
+      return ReadFromNote(m_sve_data, CalculateSVEOffset(reg_info),
+                          reg_info->byte_size, *reg_info, value);
     case SVEState::Disabled:
     default:
       return false;
     }
   } else if (IsPAuth(reg)) {
     offset = reg_info->byte_offset - m_register_info_up->GetPAuthOffset();
-    assert(offset < m_pac_data.GetByteSize());
-    value.SetFromMemoryData(*reg_info, m_pac_data.GetDataStart() + offset,
-                            reg_info->byte_size, lldb::eByteOrderLittle, error);
+    return ReadFromNote(m_pac_data, offset, reg_info->byte_size, *reg_info,
+                        value);
   } else if (IsTLS(reg)) {
     offset = reg_info->byte_offset - m_register_info_up->GetTLSOffset();
-    assert(offset < m_tls_data.GetByteSize());
-    value.SetFromMemoryData(*reg_info, m_tls_data.GetDataStart() + offset,
-                            reg_info->byte_size, lldb::eByteOrderLittle, error);
+    return ReadFromNote(m_tls_data, offset, reg_info->byte_size, *reg_info,
+                        value);
   } else if (IsMTE(reg)) {
     offset = reg_info->byte_offset - m_register_info_up->GetMTEOffset();
-    assert(offset < m_mte_data.GetByteSize());
-    value.SetFromMemoryData(*reg_info, m_mte_data.GetDataStart() + offset,
-                            reg_info->byte_size, lldb::eByteOrderLittle, error);
+    return ReadFromNote(m_mte_data, offset, reg_info->byte_size, *reg_info,
+                        value);
   } else if (IsGCS(reg)) {
     offset = reg_info->byte_offset - m_register_info_up->GetGCSOffset();
-    assert(offset < m_gcs_data.GetByteSize());
-    value.SetFromMemoryData(*reg_info, m_gcs_data.GetDataStart() + offset,
-                            reg_info->byte_size, lldb::eByteOrderLittle, error);
+    return ReadFromNote(m_gcs_data, offset, reg_info->byte_size, *reg_info,
+                        value);
   } else if (IsSME(reg)) {
     // If you had SME in the process, active or otherwise, there will at least
     // be a ZA header. No header, no SME at all.
@@ -375,32 +362,17 @@ bool RegisterContextELFCore_arm64::ReadRegister(const RegisterInfo *reg_info,
       lldb::offset_t size_offset = 0;
       uint32_t size = m_za_data.GetU32(&size_offset);
       bool za_enabled = size > sizeof(sve::user_za_header);
-
-      size_t za_note_size = m_za_data.GetByteSize();
-      // For a disabled ZA we fake a value of all 0s.
-      if (!za_enabled) {
-        uint64_t svl = m_sme_pseudo_regs.svg_reg * 8;
-        za_note_size = sizeof(sve::user_za_header) + (svl * svl);
-      }
-
-      const uint8_t *src = nullptr;
-      std::vector<uint8_t> disabled_za_data;
-
       if (za_enabled)
-        src = m_za_data.GetDataStart();
-      else {
-        disabled_za_data.resize(za_note_size);
-        std::fill(disabled_za_data.begin(), disabled_za_data.end(), 0);
-        src = disabled_za_data.data();
-      }
+        return ReadFromNote(m_za_data, sizeof(sve::user_za_header),
+                            reg_info->byte_size, *reg_info, value);
 
-      value.SetFromMemoryData(*reg_info, src + sizeof(sve::user_za_header),
+      // For a disabled ZA we fake a value of all 0s.
+      std::vector<uint8_t> disabled_za_data(reg_info->byte_size);
+      value.SetFromMemoryData(*reg_info, disabled_za_data.data(),
                               reg_info->byte_size, lldb::eByteOrderLittle,
                               error);
     } else if (m_register_info_up->IsSMERegZT(reg)) {
-      value.SetFromMemoryData(*reg_info, m_zt_data.GetDataStart(),
-                              reg_info->byte_size, lldb::eByteOrderLittle,
-                              error);
+      return ReadFromNote(m_zt_data, 0, reg_info->byte_size, *reg_info, value);
     } else {
       offset = reg_info->byte_offset - m_register_info_up->GetSMEOffset();
       assert(offset < sizeof(m_sme_pseudo_regs));
@@ -412,14 +384,12 @@ bool RegisterContextELFCore_arm64::ReadRegister(const RegisterInfo *reg_info,
     }
   } else if (IsFPMR(reg)) {
     offset = reg_info->byte_offset - m_register_info_up->GetFPMROffset();
-    assert(offset < m_fpmr_data.GetByteSize());
-    value.SetFromMemoryData(*reg_info, m_fpmr_data.GetDataStart() + offset,
-                            reg_info->byte_size, lldb::eByteOrderLittle, error);
+    return ReadFromNote(m_fpmr_data, offset, reg_info->byte_size, *reg_info,
+                        value);
   } else if (IsPOE(reg)) {
     offset = reg_info->byte_offset - m_register_info_up->GetPOEOffset();
-    assert(offset < m_poe_data.GetByteSize());
-    value.SetFromMemoryData(*reg_info, m_poe_data.GetDataStart() + offset,
-                            reg_info->byte_size, lldb::eByteOrderLittle, error);
+    return ReadFromNote(m_poe_data, offset, reg_info->byte_size, *reg_info,
+                        value);
   } else
     return false;
 
