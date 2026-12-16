@@ -35,6 +35,7 @@
 #include <__memory/destroy.h>
 #include <__memory/uninitialized_algorithms.h>
 #include <__memory/unique_ptr.h>
+#include <__new/exceptions.h>
 #include <__new/global_new_delete.h>
 #include <__new/nothrow_t.h>
 #include <__numeric/reduce.h>
@@ -575,13 +576,20 @@ __stable_sort(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp
 #  endif
 
   // Allocate a temporary buffer to merge to and from.
-  // TODO: use __uninitialized_buffer
-  // TODO: check for allocation failure
   auto __destroy = [__size](_Value* __ptr) {
     std::destroy_n(__ptr, __size);
     std::allocator<_Value>().deallocate(__ptr, __size);
   };
-  unique_ptr<_Value[], decltype(__destroy)> __buffer(std::allocator<_Value>().allocate(__size), __destroy);
+  unique_ptr<_Value[], decltype(__destroy)> __buffer(nullptr, __destroy);
+#  if _LIBCPP_HAS_EXCEPTIONS
+  try {
+#  endif // _LIBCPP_HAS_EXCEPTIONS
+    __buffer.reset(std::allocator<_Value>().allocate(__size));
+#  if _LIBCPP_HAS_EXCEPTIONS
+  } catch (bad_alloc&) {
+    return nullopt; // Unable to allocate the temporary buffer, propagate the error.
+  }
+#  endif // _LIBCPP_HAS_EXCEPTIONS
 
   __statpart::__for_each_index(__partitions_count, [&](size_t __initial_partition_index) {
     // 1st - sort the initial partition in the original range
