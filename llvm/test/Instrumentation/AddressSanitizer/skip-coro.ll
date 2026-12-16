@@ -5,6 +5,8 @@
 ; CHECK: @NoopCoro.Frame.Const = private constant %NoopCoro.Frame { ptr @__NoopCoro_ResumeDestroy, ptr @__NoopCoro_ResumeDestroy }
 ; CHECK-NOT: @0 = private alias { %NoopCoro.Frame,
 
+target triple = "x86_64-unknown-linux-gnu"
+
 %struct.Promise = type { %"struct.std::__n4861::coroutine_handle" }
 %"struct.std::__n4861::coroutine_handle" = type { ptr }
 

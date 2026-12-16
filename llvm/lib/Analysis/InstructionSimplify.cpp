@@ -6821,42 +6821,43 @@ static Value *simplifyUnaryIntrinsic(Intrinsic::ID IID, Value *Op0,
   case Intrinsic::exp:
     // exp(log(x)) -> x
     if (FMF.allowReassoc() &&
-        match(Op0, m_Intrinsic<Intrinsic::log>(m_Value(X))))
+        match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::log>(m_Value(X)))))
       return X;
     break;
   case Intrinsic::exp2:
     // exp2(log2(x)) -> x
     if (FMF.allowReassoc() &&
-        match(Op0, m_Intrinsic<Intrinsic::log2>(m_Value(X))))
+        match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::log2>(m_Value(X)))))
       return X;
     break;
   case Intrinsic::exp10:
     // exp10(log10(x)) -> x
     if (FMF.allowReassoc() &&
-        match(Op0, m_Intrinsic<Intrinsic::log10>(m_Value(X))))
+        match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::log10>(m_Value(X)))))
       return X;
     break;
   case Intrinsic::log:
     // log(exp(x)) -> x
     if (FMF.allowReassoc() &&
-        match(Op0, m_Intrinsic<Intrinsic::exp>(m_Value(X))))
+        match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::exp>(m_Value(X)))))
       return X;
     break;
   case Intrinsic::log2:
     // log2(exp2(x)) -> x
     if (FMF.allowReassoc() &&
-        (match(Op0, m_Intrinsic<Intrinsic::exp2>(m_Value(X))) ||
-         match(Op0,
-               m_Intrinsic<Intrinsic::pow>(m_SpecificFP(2.0), m_Value(X)))))
+        (match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::exp2>(m_Value(X)))) ||
+         match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::pow>(
+                        m_SpecificFP(2.0), m_Value(X))))))
       return X;
     break;
   case Intrinsic::log10:
     // log10(pow(10.0, x)) -> x
     // log10(exp10(x)) -> x
     if (FMF.allowReassoc() &&
-        (match(Op0, m_Intrinsic<Intrinsic::exp10>(m_Value(X))) ||
-         match(Op0,
-               m_Intrinsic<Intrinsic::pow>(m_SpecificFP(10.0), m_Value(X)))))
+        (match(Op0,
+               m_AllowReassoc(m_Intrinsic<Intrinsic::exp10>(m_Value(X)))) ||
+         match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::pow>(
+                        m_SpecificFP(10.0), m_Value(X))))))
       return X;
     break;
   case Intrinsic::vector_reverse:
@@ -8196,40 +8197,11 @@ bool llvm::replaceAndRecursivelySimplify(
                                            UnsimplifiedUsers);
 }
 
-namespace llvm {
-const SimplifyQuery getBestSimplifyQuery(Pass &P, Function &F) {
-  auto *DTWP = P.getAnalysisIfAvailable<DominatorTreeWrapperPass>();
-  auto *DT = DTWP ? &DTWP->getDomTree() : nullptr;
-  auto *TLIWP = P.getAnalysisIfAvailable<TargetLibraryInfoWrapperPass>();
-  auto *TLI = TLIWP ? &TLIWP->getTLI(F) : nullptr;
-  auto *ACWP = P.getAnalysisIfAvailable<AssumptionCacheTracker>();
-  auto *AC = ACWP ? &ACWP->getAssumptionCache(F) : nullptr;
-  return {F.getDataLayout(), TLI, DT, AC};
-}
-
-const SimplifyQuery getBestSimplifyQuery(LoopStandardAnalysisResults &AR,
-                                         const DataLayout &DL) {
-  return {DL, &AR.TLI, &AR.DT, &AR.AC};
-}
-
-template <class T, class... TArgs>
-const SimplifyQuery getBestSimplifyQuery(AnalysisManager<T, TArgs...> &AM,
-                                         Function &F) {
-  auto *DT = AM.template getCachedResult<DominatorTreeAnalysis>(F);
-  auto *TLI = AM.template getCachedResult<TargetLibraryAnalysis>(F);
-  auto *AC = AM.template getCachedResult<AssumptionAnalysis>(F);
-  return {F.getDataLayout(), TLI, DT, AC};
-}
-template const SimplifyQuery getBestSimplifyQuery(AnalysisManager<Function> &,
-                                                  Function &);
-
 bool SimplifyQuery::isUndefValue(Value *V) const {
   if (!CanUseUndef)
     return false;
 
   return match(V, m_Undef());
 }
-
-} // namespace llvm
 
 void InstSimplifyFolder::anchor() {}

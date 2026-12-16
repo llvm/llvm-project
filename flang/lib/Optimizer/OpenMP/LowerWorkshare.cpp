@@ -42,10 +42,8 @@
 
 #include <variant>
 
-namespace flangomp {
 #define GEN_PASS_DEF_LOWERWORKSHARE
 #include "flang/Optimizer/OpenMP/Passes.h.inc"
-} // namespace flangomp
 
 #define DEBUG_TYPE "lower-workshare"
 

@@ -32,10 +32,8 @@
 #include <algorithm>
 #include <optional>
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTVECTORTOXEGPU
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

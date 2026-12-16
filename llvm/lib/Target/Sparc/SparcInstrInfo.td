@@ -28,9 +28,6 @@ def Is32Bit : Predicate<"!Subtarget->is64Bit()">,
 def Is64Bit : Predicate<"Subtarget->is64Bit()">,
               AssemblerPredicate<(all_of Feature64Bit)>;
 
-def UseSoftMulDiv : Predicate<"Subtarget->useSoftMulDiv()">,
-              AssemblerPredicate<(all_of FeatureSoftMulDiv)>;
-
 // HasV9 - This predicate is true when the target processor supports V9
 // instructions.  Note that the machine may be running in 32-bit mode.
 def HasV9   : Predicate<"Subtarget->isV9()">,
@@ -47,6 +44,20 @@ def HasNoV9 : Predicate<"!Subtarget->isV9()">;
 def HasV8 : Predicate<"Subtarget->isV8()">,
             AssemblerPredicate<(all_of FeatureV8)>;
 def HasNoV8 : Predicate<"!Subtarget->isV8()">;
+
+// HasMul - This predicate is true when the target processor has the integer
+// multiply instructions: V8, and the V7 based SPARClite and SPARClet.
+def HasMul : Predicate<"Subtarget->hasMul()">,
+             AssemblerPredicate<(all_of FeatureMul)>;
+
+// HasSPARClite, HasSPARClet - These are true when the target processor has
+// the instructions of SPARClite or SPARClet. Both have scan.
+def HasSPARClite : Predicate<"Subtarget->isSPARClite()">,
+                   AssemblerPredicate<(all_of FeatureSPARClite)>;
+def HasSPARClet : Predicate<"Subtarget->isSPARClet()">,
+                  AssemblerPredicate<(all_of FeatureSPARClet)>;
+def HasScan : Predicate<"Subtarget->isSPARClite() || Subtarget->isSPARClet()">,
+              AssemblerPredicate<(any_of FeatureSPARClite, FeatureSPARClet)>;
 
 // HasVIS - This is true when the target processor has VIS extensions.
 def HasVIS : Predicate<"Subtarget->isVIS()">,
@@ -97,7 +108,9 @@ def HasLeonStbarOptions : Predicate<"Subtarget->hasLeonStbarOptions()">,
 def HasUMAC_SMAC : Predicate<"Subtarget->hasUmacSmac()">;
 
 def HasFMULS : Predicate<"!Subtarget->hasNoFMULS()">;
-def HasFSMULD : Predicate<"!Subtarget->hasNoFSMULD()">;
+// fsmuld is new in V8.
+def HasFSMULD : Predicate<"Subtarget->isV8() && !Subtarget->hasNoFSMULD()">,
+                AssemblerPredicate<(all_of FeatureV8)>;
 
 // UseDeprecatedInsts - This predicate is true when the target processor is a
 // V8, or when it is V9 but the V8 deprecated instructions are efficient enough
@@ -1060,7 +1073,7 @@ def : Pat<(SPcmpicc i32:$lhs, i32:$rhs), (SUBCCrr $lhs, $rhs)>;
 def : Pat<(SPcmpicc i32:$lhs, (i32 simm13:$rhs)), (SUBCCri $lhs, imm:$rhs)>;
 
 // Section B.18 - Multiply Instructions, p. 113
-let Predicates = [HasV8] in {
+let Predicates = [HasMul] in {
 let Defs = [Y] in {
   defm UMUL : F3_12<"umul", 0b001010, umullohi, IntRegs, i32, simm13Op, IIC_iu_umul>;
   defm SMUL : F3_12<"smul", 0b001011, smullohi, IntRegs, i32, simm13Op, IIC_iu_smul>;
@@ -1070,7 +1083,7 @@ let Defs = [Y, ICC] in {
   defm UMULCC : F3_12np<"umulcc", 0b011010, IIC_iu_umul>;
   defm SMULCC : F3_12np<"smulcc", 0b011011, IIC_iu_smul>;
 }
-} // Predicates = [HasV8]
+} // Predicates = [HasMul]
 
 let Defs = [Y, ICC], Uses = [Y, ICC] in {
   defm MULSCC : F3_12np<"mulscc", 0b100100>;
@@ -1649,7 +1662,7 @@ def FSMULD : F3_3<2, 0b110100, 0b001101001,
                   [(set f64:$rd, (fmul (fpextend f32:$rs1),
                                         (fpextend f32:$rs2)))],
                   IIC_fpu_muld>,
-		  Requires<[HasFSMULD, HasV8]>;
+		  Requires<[HasFSMULD]>;
 def FDMULQ : F3_3<2, 0b110100, 0b001101110,
                   (outs QFPRegs:$rd), (ins DFPRegs:$rs1, DFPRegs:$rs2),
                   "fdmulq $rs1, $rs2, $rd",
@@ -2027,6 +2040,28 @@ let Predicates = [HasV9], mayLoad = 1, mayStore = 1, hasSideEffects = 0,
                (ins IntRegs:$rs1, IntRegs:$cmp_hi, IntRegs:$cmp_lo,
                     IntRegs:$new_hi, IntRegs:$new_lo),
                "!CASX_V8PLUS", []>;
+
+// SPARClite and SPARClet instructions, for the assembler only. Some of them
+// reuse opcodes of V9 instructions, so they are only decoded for V8.
+let DecoderNamespace = "SparcV8" in {
+let Predicates = [HasSPARClite], Uses = [Y, ICC], Defs = [Y, ICC] in
+  defm DIVSCC : F3_12np<"divscc", 0b011101>;
+
+let Predicates = [HasScan] in
+  defm SCAN : F3_12np<"scan", 0b101100>;
+
+let Predicates = [HasSPARClet] in {
+  let Uses = [Y], Defs = [Y] in {
+    defm UMACD : F3_12np<"umacd", 0b101110>;
+    defm SMACD : F3_12np<"smacd", 0b101111>;
+  }
+  let Defs = [Y] in {
+    defm UMULD : F3_12np<"umuld", 0b001001>;
+    defm SMULD : F3_12np<"smuld", 0b001101>;
+  }
+  defm SHUFFLE : F3_12np<"shuffle", 0b101101>;
+}
+} // DecoderNamespace = "SparcV8"
 
 // TODO: Add DAG sequence to lower these instructions. Currently, only provided
 // as inline assembler-supported instructions.

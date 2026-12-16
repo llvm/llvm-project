@@ -440,8 +440,8 @@ define i64 @pdep_i64(i64 %val, i64 %mask) nounwind {
 }
 
 
-define void @v2i8(ptr %p1, ptr %p2) {
-; CHECK-LABEL: v2i8:
+define void @pdep_v2i8(ptr %p1, ptr %p2) nounwind {
+; CHECK-LABEL: pdep_v2i8:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    ldr h0, [x1]
 ; CHECK-NEXT:    movi d1, #0x0000ff000000ff
@@ -517,7 +517,7 @@ define void @v2i8(ptr %p1, ptr %p2) {
 ; CHECK-NEXT:    stur b1, [x0, #1]
 ; CHECK-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v2i8:
+; CHECK-BITPERM-LABEL: pdep_v2i8:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    ptrue p0.s, vl2
 ; CHECK-BITPERM-NEXT:    movi v2.2s, #85
@@ -597,16 +597,15 @@ define void @v2i8(ptr %p1, ptr %p2) {
 entry:
   %d = load <2 x i8>, ptr %p1
   %e = load <2 x i8>, ptr %p2
-  %s = call <2 x i8> @llvm.pdep(<2 x i8> %d, <2 x i8> %e)
+  %s = call <2 x i8> @llvm.pdep.v2i8(<2 x i8> %d, <2 x i8> %e)
   store <2 x i8> %s, ptr %p1
   ret void
 }
 
-define void @v3i8(ptr %p1, ptr %p2) {
-; CHECK-LABEL: v3i8:
+define void @pdep_v3i8(ptr %p1, ptr %p2) nounwind {
+; CHECK-LABEL: pdep_v3i8:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    sub sp, sp, #16
-; CHECK-NEXT:    .cfi_def_cfa_offset 16
 ; CHECK-NEXT:    movi d0, #0xff00ff00ff00ff
 ; CHECK-NEXT:    ldr s1, [x1]
 ; CHECK-NEXT:    zip1 v1.8b, v1.8b, v0.8b
@@ -665,10 +664,9 @@ define void @v3i8(ptr %p1, ptr %p2) {
 ; CHECK-NEXT:    add sp, sp, #16
 ; CHECK-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v3i8:
+; CHECK-BITPERM-LABEL: pdep_v3i8:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    sub sp, sp, #16
-; CHECK-BITPERM-NEXT:    .cfi_def_cfa_offset 16
 ; CHECK-BITPERM-NEXT:    movi d0, #0xff00ff00ff00ff
 ; CHECK-BITPERM-NEXT:    ldr s1, [x1]
 ; CHECK-BITPERM-NEXT:    zip1 v1.8b, v1.8b, v0.8b
@@ -735,13 +733,13 @@ define void @v3i8(ptr %p1, ptr %p2) {
 entry:
   %d = load <3 x i8>, ptr %p1
   %e = load <3 x i8>, ptr %p2
-  %s = call <3 x i8> @llvm.pdep(<3 x i8> %d, <3 x i8> %e)
+  %s = call <3 x i8> @llvm.pdep.v3i8(<3 x i8> %d, <3 x i8> %e)
   store <3 x i8> %s, ptr %p1
   ret void
 }
 
-define void @v4i8(ptr %p1, ptr %p2) {
-; CHECK-LABEL: v4i8:
+define void @pdep_v4i8(ptr %p1, ptr %p2) nounwind {
+; CHECK-LABEL: pdep_v4i8:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    ldr s1, [x1]
 ; CHECK-NEXT:    movi d0, #0xff00ff00ff00ff
@@ -795,7 +793,7 @@ define void @v4i8(ptr %p1, ptr %p2) {
 ; CHECK-NEXT:    str s0, [x0]
 ; CHECK-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v4i8:
+; CHECK-BITPERM-LABEL: pdep_v4i8:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    ldr s1, [x1]
 ; CHECK-BITPERM-NEXT:    movi d0, #0xff00ff00ff00ff
@@ -857,13 +855,13 @@ define void @v4i8(ptr %p1, ptr %p2) {
 entry:
   %d = load <4 x i8>, ptr %p1
   %e = load <4 x i8>, ptr %p2
-  %s = call <4 x i8> @llvm.pdep(<4 x i8> %d, <4 x i8> %e)
+  %s = call <4 x i8> @llvm.pdep.v4i8(<4 x i8> %d, <4 x i8> %e)
   store <4 x i8> %s, ptr %p1
   ret void
 }
 
-define <8 x i8> @v8i8(<8 x i8> %d, <8 x i8> %e) {
-; CHECK-LABEL: v8i8:
+define <8 x i8> @pdep_v8i8(<8 x i8> %d, <8 x i8> %e) nounwind {
+; CHECK-LABEL: pdep_v8i8:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    mvn v3.8b, v1.8b
 ; CHECK-NEXT:    movi v2.2d, #0xffffffffffffffff
@@ -889,7 +887,7 @@ define <8 x i8> @v8i8(<8 x i8> %d, <8 x i8> %e) {
 ; CHECK-NEXT:    and v0.8b, v0.8b, v1.8b
 ; CHECK-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v8i8:
+; CHECK-BITPERM-LABEL: pdep_v8i8:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    mvn v3.8b, v1.8b
 ; CHECK-BITPERM-NEXT:    movi v2.2d, #0xffffffffffffffff
@@ -915,12 +913,12 @@ define <8 x i8> @v8i8(<8 x i8> %d, <8 x i8> %e) {
 ; CHECK-BITPERM-NEXT:    and v0.8b, v0.8b, v1.8b
 ; CHECK-BITPERM-NEXT:    ret
 entry:
-  %s = call <8 x i8> @llvm.pdep(<8 x i8> %d, <8 x i8> %e)
+  %s = call <8 x i8> @llvm.pdep.v8i8(<8 x i8> %d, <8 x i8> %e)
   ret <8 x i8> %s
 }
 
-define <16 x i8> @v16i8(<16 x i8> %d, <16 x i8> %e) {
-; CHECK-LABEL: v16i8:
+define <16 x i8> @pdep_v16i8(<16 x i8> %d, <16 x i8> %e) nounwind {
+; CHECK-LABEL: pdep_v16i8:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    mvn v3.16b, v1.16b
 ; CHECK-NEXT:    movi v2.2d, #0xffffffffffffffff
@@ -946,7 +944,7 @@ define <16 x i8> @v16i8(<16 x i8> %d, <16 x i8> %e) {
 ; CHECK-NEXT:    and v0.16b, v0.16b, v1.16b
 ; CHECK-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v16i8:
+; CHECK-BITPERM-LABEL: pdep_v16i8:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    mvn v3.16b, v1.16b
 ; CHECK-BITPERM-NEXT:    movi v2.2d, #0xffffffffffffffff
@@ -972,12 +970,12 @@ define <16 x i8> @v16i8(<16 x i8> %d, <16 x i8> %e) {
 ; CHECK-BITPERM-NEXT:    and v0.16b, v0.16b, v1.16b
 ; CHECK-BITPERM-NEXT:    ret
 entry:
-  %s = call <16 x i8> @llvm.pdep(<16 x i8> %d, <16 x i8> %e)
+  %s = call <16 x i8> @llvm.pdep.v16i8(<16 x i8> %d, <16 x i8> %e)
   ret <16 x i8> %s
 }
 
-define <32 x i8> @v32i8(<32 x i8> %d, <32 x i8> %e) {
-; CHECK-LABEL: v32i8:
+define <32 x i8> @pdep_v32i8(<32 x i8> %d, <32 x i8> %e) nounwind {
+; CHECK-LABEL: pdep_v32i8:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    mvn v4.16b, v2.16b
 ; CHECK-NEXT:    mvn v5.16b, v3.16b
@@ -1024,7 +1022,7 @@ define <32 x i8> @v32i8(<32 x i8> %d, <32 x i8> %e) {
 ; CHECK-NEXT:    and v1.16b, v1.16b, v3.16b
 ; CHECK-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v32i8:
+; CHECK-BITPERM-LABEL: pdep_v32i8:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    mvn v4.16b, v2.16b
 ; CHECK-BITPERM-NEXT:    mvn v5.16b, v3.16b
@@ -1071,12 +1069,12 @@ define <32 x i8> @v32i8(<32 x i8> %d, <32 x i8> %e) {
 ; CHECK-BITPERM-NEXT:    and v1.16b, v1.16b, v3.16b
 ; CHECK-BITPERM-NEXT:    ret
 entry:
-  %s = call <32 x i8> @llvm.pdep(<32 x i8> %d, <32 x i8> %e)
+  %s = call <32 x i8> @llvm.pdep.v32i8(<32 x i8> %d, <32 x i8> %e)
   ret <32 x i8> %s
 }
 
-define void @v2i16(ptr %p1, ptr %p2) {
-; CHECK-BASE-LABEL: v2i16:
+define void @pdep_v2i16(ptr %p1, ptr %p2) nounwind {
+; CHECK-BASE-LABEL: pdep_v2i16:
 ; CHECK-BASE:       // %bb.0: // %entry
 ; CHECK-BASE-NEXT:    ldr s0, [x1]
 ; CHECK-BASE-NEXT:    movi d1, #0x00ffff0000ffff
@@ -1191,7 +1189,7 @@ define void @v2i16(ptr %p1, ptr %p2) {
 ; CHECK-BASE-NEXT:    str s0, [x0]
 ; CHECK-BASE-NEXT:    ret
 ;
-; CHECK-PMUL-LABEL: v2i16:
+; CHECK-PMUL-LABEL: pdep_v2i16:
 ; CHECK-PMUL:       // %bb.0: // %entry
 ; CHECK-PMUL-NEXT:    ldr s0, [x1]
 ; CHECK-PMUL-NEXT:    movi d1, #0x00ffff0000ffff
@@ -1259,7 +1257,7 @@ define void @v2i16(ptr %p1, ptr %p2) {
 ; CHECK-PMUL-NEXT:    str s0, [x0]
 ; CHECK-PMUL-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v2i16:
+; CHECK-BITPERM-LABEL: pdep_v2i16:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    ldr s0, [x1]
 ; CHECK-BITPERM-NEXT:    movi d1, #0x00ffff0000ffff
@@ -1378,13 +1376,13 @@ define void @v2i16(ptr %p1, ptr %p2) {
 entry:
   %d = load <2 x i16>, ptr %p1
   %e = load <2 x i16>, ptr %p2
-  %s = call <2 x i16> @llvm.pdep(<2 x i16> %d, <2 x i16> %e)
+  %s = call <2 x i16> @llvm.pdep.v2i16(<2 x i16> %d, <2 x i16> %e)
   store <2 x i16> %s, ptr %p1
   ret void
 }
 
-define void @v3i16(ptr %p1, ptr %p2) {
-; CHECK-BASE-LABEL: v3i16:
+define void @pdep_v3i16(ptr %p1, ptr %p2) nounwind {
+; CHECK-BASE-LABEL: pdep_v3i16:
 ; CHECK-BASE:       // %bb.0: // %entry
 ; CHECK-BASE-NEXT:    ldr d0, [x1]
 ; CHECK-BASE-NEXT:    movi v1.2d, #0xffffffffffffffff
@@ -1477,7 +1475,7 @@ define void @v3i16(ptr %p1, ptr %p2) {
 ; CHECK-BASE-NEXT:    str h1, [x0, #4]
 ; CHECK-BASE-NEXT:    ret
 ;
-; CHECK-PMUL-LABEL: v3i16:
+; CHECK-PMUL-LABEL: pdep_v3i16:
 ; CHECK-PMUL:       // %bb.0: // %entry
 ; CHECK-PMUL-NEXT:    ldr d0, [x1]
 ; CHECK-PMUL-NEXT:    movi v1.2d, #0x00ffff0000ffff
@@ -1557,7 +1555,7 @@ define void @v3i16(ptr %p1, ptr %p2) {
 ; CHECK-PMUL-NEXT:    str h1, [x0, #4]
 ; CHECK-PMUL-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v3i16:
+; CHECK-BITPERM-LABEL: pdep_v3i16:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    ldr d0, [x1]
 ; CHECK-BITPERM-NEXT:    movi v1.2d, #0xffffffffffffffff
@@ -1648,13 +1646,13 @@ define void @v3i16(ptr %p1, ptr %p2) {
 entry:
   %d = load <3 x i16>, ptr %p1
   %e = load <3 x i16>, ptr %p2
-  %s = call <3 x i16> @llvm.pdep(<3 x i16> %d, <3 x i16> %e)
+  %s = call <3 x i16> @llvm.pdep.v3i16(<3 x i16> %d, <3 x i16> %e)
   store <3 x i16> %s, ptr %p1
   ret void
 }
 
-define <4 x i16> @v4i16(<4 x i16> %d, <4 x i16> %e) {
-; CHECK-BASE-LABEL: v4i16:
+define <4 x i16> @pdep_v4i16(<4 x i16> %d, <4 x i16> %e) nounwind {
+; CHECK-BASE-LABEL: pdep_v4i16:
 ; CHECK-BASE:       // %bb.0: // %entry
 ; CHECK-BASE-NEXT:    mvn v3.8b, v1.8b
 ; CHECK-BASE-NEXT:    movi v2.2d, #0xffffffffffffffff
@@ -1742,7 +1740,7 @@ define <4 x i16> @v4i16(<4 x i16> %d, <4 x i16> %e) {
 ; CHECK-BASE-NEXT:    and v0.8b, v0.8b, v1.8b
 ; CHECK-BASE-NEXT:    ret
 ;
-; CHECK-PMUL-LABEL: v4i16:
+; CHECK-PMUL-LABEL: pdep_v4i16:
 ; CHECK-PMUL:       // %bb.0: // %entry
 ; CHECK-PMUL-NEXT:    mvn v3.8b, v1.8b
 ; CHECK-PMUL-NEXT:    movi v2.2d, #0x00ffff0000ffff
@@ -1817,7 +1815,7 @@ define <4 x i16> @v4i16(<4 x i16> %d, <4 x i16> %e) {
 ; CHECK-PMUL-NEXT:    and v0.8b, v0.8b, v1.8b
 ; CHECK-PMUL-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v4i16:
+; CHECK-BITPERM-LABEL: pdep_v4i16:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    mvn v3.8b, v1.8b
 ; CHECK-BITPERM-NEXT:    movi v2.2d, #0xffffffffffffffff
@@ -1901,12 +1899,12 @@ define <4 x i16> @v4i16(<4 x i16> %d, <4 x i16> %e) {
 ; CHECK-BITPERM-NEXT:    and v0.8b, v0.8b, v1.8b
 ; CHECK-BITPERM-NEXT:    ret
 entry:
-  %s = call <4 x i16> @llvm.pdep(<4 x i16> %d, <4 x i16> %e)
+  %s = call <4 x i16> @llvm.pdep.v4i16(<4 x i16> %d, <4 x i16> %e)
   ret <4 x i16> %s
 }
 
-define <8 x i16> @v8i16(<8 x i16> %d, <8 x i16> %e) {
-; CHECK-LABEL: v8i16:
+define <8 x i16> @pdep_v8i16(<8 x i16> %d, <8 x i16> %e) nounwind {
+; CHECK-LABEL: pdep_v8i16:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    mvn v3.16b, v1.16b
 ; CHECK-NEXT:    movi v2.2d, #0xffffffffffffffff
@@ -1987,7 +1985,7 @@ define <8 x i16> @v8i16(<8 x i16> %d, <8 x i16> %e) {
 ; CHECK-NEXT:    and v0.16b, v0.16b, v1.16b
 ; CHECK-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v8i16:
+; CHECK-BITPERM-LABEL: pdep_v8i16:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    mvn v3.16b, v1.16b
 ; CHECK-BITPERM-NEXT:    movi v2.2d, #0xffffffffffffffff
@@ -2064,12 +2062,12 @@ define <8 x i16> @v8i16(<8 x i16> %d, <8 x i16> %e) {
 ; CHECK-BITPERM-NEXT:    and v0.16b, v0.16b, v1.16b
 ; CHECK-BITPERM-NEXT:    ret
 entry:
-  %s = call <8 x i16> @llvm.pdep(<8 x i16> %d, <8 x i16> %e)
+  %s = call <8 x i16> @llvm.pdep.v8i16(<8 x i16> %d, <8 x i16> %e)
   ret <8 x i16> %s
 }
 
-define <16 x i16> @v16i16(<16 x i16> %d, <16 x i16> %e) {
-; CHECK-LABEL: v16i16:
+define <16 x i16> @pdep_v16i16(<16 x i16> %d, <16 x i16> %e) nounwind {
+; CHECK-LABEL: pdep_v16i16:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    mvn v4.16b, v2.16b
 ; CHECK-NEXT:    movi v5.2d, #0xffffffffffffffff
@@ -2236,7 +2234,7 @@ define <16 x i16> @v16i16(<16 x i16> %d, <16 x i16> %e) {
 ; CHECK-NEXT:    and v0.16b, v0.16b, v2.16b
 ; CHECK-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v16i16:
+; CHECK-BITPERM-LABEL: pdep_v16i16:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    mvn v4.16b, v2.16b
 ; CHECK-BITPERM-NEXT:    movi v6.2d, #0000000000000000
@@ -2396,37 +2394,28 @@ define <16 x i16> @v16i16(<16 x i16> %d, <16 x i16> %e) {
 ; CHECK-BITPERM-NEXT:    and v0.16b, v0.16b, v2.16b
 ; CHECK-BITPERM-NEXT:    ret
 entry:
-  %s = call <16 x i16> @llvm.pdep(<16 x i16> %d, <16 x i16> %e)
+  %s = call <16 x i16> @llvm.pdep.v16i16(<16 x i16> %d, <16 x i16> %e)
   ret <16 x i16> %s
 }
 
-define <2 x i32> @v2i32(<2 x i32> %d, <2 x i32> %e) {
-; CHECK-BASE-LABEL: v2i32:
+define <2 x i32> @pdep_v2i32(<2 x i32> %d, <2 x i32> %e) nounwind {
+; CHECK-BASE-LABEL: pdep_v2i32:
 ; CHECK-BASE:       // %bb.0: // %entry
 ; CHECK-BASE-NEXT:    sub sp, sp, #80
-; CHECK-BASE-NEXT:    stp d15, d14, [sp, #16] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    stp d13, d12, [sp, #32] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    stp d11, d10, [sp, #48] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    stp d9, d8, [sp, #64] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    .cfi_def_cfa_offset 80
-; CHECK-BASE-NEXT:    .cfi_offset b8, -8
-; CHECK-BASE-NEXT:    .cfi_offset b9, -16
-; CHECK-BASE-NEXT:    .cfi_offset b10, -24
-; CHECK-BASE-NEXT:    .cfi_offset b11, -32
-; CHECK-BASE-NEXT:    .cfi_offset b12, -40
-; CHECK-BASE-NEXT:    .cfi_offset b13, -48
-; CHECK-BASE-NEXT:    .cfi_offset b14, -56
-; CHECK-BASE-NEXT:    .cfi_offset b15, -64
 ; CHECK-BASE-NEXT:    mvn v2.8b, v1.8b
 ; CHECK-BASE-NEXT:    movi v5.2d, #0xffffffffffffffff
 ; CHECK-BASE-NEXT:    stp d1, d0, [sp] // 16-byte Folded Spill
 ; CHECK-BASE-NEXT:    movi v4.8b, #15
 ; CHECK-BASE-NEXT:    movi v25.4h, #1
+; CHECK-BASE-NEXT:    stp d9, d8, [sp, #64] // 16-byte Folded Spill
 ; CHECK-BASE-NEXT:    movi v19.8b, #85
 ; CHECK-BASE-NEXT:    movi v0.8h, #8
-; CHECK-BASE-NEXT:    movi v1.8h, #8
+; CHECK-BASE-NEXT:    stp d11, d10, [sp, #48] // 16-byte Folded Spill
 ; CHECK-BASE-NEXT:    add v28.2s, v2.2s, v2.2s
+; CHECK-BASE-NEXT:    stp d13, d12, [sp, #32] // 16-byte Folded Spill
+; CHECK-BASE-NEXT:    movi v1.8h, #8
 ; CHECK-BASE-NEXT:    xtn v16.4h, v5.4s
+; CHECK-BASE-NEXT:    stp d15, d14, [sp, #16] // 16-byte Folded Spill
 ; CHECK-BASE-NEXT:    neg v26.4h, v25.4h
 ; CHECK-BASE-NEXT:    xtn v27.4h, v28.4s
 ; CHECK-BASE-NEXT:    neg v20.8h, v0.8h
@@ -2973,7 +2962,7 @@ define <2 x i32> @v2i32(<2 x i32> %d, <2 x i32> %e) {
 ; CHECK-BASE-NEXT:    add sp, sp, #80
 ; CHECK-BASE-NEXT:    ret
 ;
-; CHECK-PMUL-LABEL: v2i32:
+; CHECK-PMUL-LABEL: pdep_v2i32:
 ; CHECK-PMUL:       // %bb.0: // %entry
 ; CHECK-PMUL-NEXT:    mvn v3.8b, v1.8b
 ; CHECK-PMUL-NEXT:    movi v2.2d, #0x000000ffffffff
@@ -3033,22 +3022,15 @@ define <2 x i32> @v2i32(<2 x i32> %d, <2 x i32> %e) {
 ; CHECK-PMUL-NEXT:    and v0.8b, v0.8b, v1.8b
 ; CHECK-PMUL-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v2i32:
+; CHECK-BITPERM-LABEL: pdep_v2i32:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    stp d13, d12, [sp, #-48]! // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    stp d9, d8, [sp, #32] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    .cfi_def_cfa_offset 48
-; CHECK-BITPERM-NEXT:    .cfi_offset b8, -8
-; CHECK-BITPERM-NEXT:    .cfi_offset b9, -16
-; CHECK-BITPERM-NEXT:    .cfi_offset b10, -24
-; CHECK-BITPERM-NEXT:    .cfi_offset b11, -32
-; CHECK-BITPERM-NEXT:    .cfi_offset b12, -40
-; CHECK-BITPERM-NEXT:    .cfi_offset b13, -48
 ; CHECK-BITPERM-NEXT:    mvn v3.8b, v1.8b
 ; CHECK-BITPERM-NEXT:    movi v2.2d, #0xffffffffffffffff
+; CHECK-BITPERM-NEXT:    stp d9, d8, [sp, #32] // 16-byte Folded Spill
 ; CHECK-BITPERM-NEXT:    ptrue p0.h, vl4
 ; CHECK-BITPERM-NEXT:    movi v28.2d, #0000000000000000
+; CHECK-BITPERM-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
 ; CHECK-BITPERM-NEXT:    add v23.2s, v3.2s, v3.2s
 ; CHECK-BITPERM-NEXT:    movi v3.2d, #0000000000000000
 ; CHECK-BITPERM-NEXT:    xtn v5.4h, v2.4s
@@ -3402,21 +3384,17 @@ define <2 x i32> @v2i32(<2 x i32> %d, <2 x i32> %e) {
 ; CHECK-BITPERM-NEXT:    ldp d13, d12, [sp], #48 // 16-byte Folded Reload
 ; CHECK-BITPERM-NEXT:    ret
 entry:
-  %s = call <2 x i32> @llvm.pdep(<2 x i32> %d, <2 x i32> %e)
+  %s = call <2 x i32> @llvm.pdep.v2i32(<2 x i32> %d, <2 x i32> %e)
   ret <2 x i32> %s
 }
 
-define <3 x i32> @v3i32(<3 x i32> %d, <3 x i32> %e) {
-; CHECK-BASE-LABEL: v3i32:
+define <3 x i32> @pdep_v3i32(<3 x i32> %d, <3 x i32> %e) nounwind {
+; CHECK-BASE-LABEL: pdep_v3i32:
 ; CHECK-BASE:       // %bb.0: // %entry
 ; CHECK-BASE-NEXT:    str d10, [sp, #-32]! // 8-byte Folded Spill
-; CHECK-BASE-NEXT:    stp d9, d8, [sp, #16] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    .cfi_def_cfa_offset 32
-; CHECK-BASE-NEXT:    .cfi_offset b8, -8
-; CHECK-BASE-NEXT:    .cfi_offset b9, -16
-; CHECK-BASE-NEXT:    .cfi_offset b10, -32
 ; CHECK-BASE-NEXT:    mvn v2.16b, v1.16b
 ; CHECK-BASE-NEXT:    movi v5.8b, #15
+; CHECK-BASE-NEXT:    stp d9, d8, [sp, #16] // 16-byte Folded Spill
 ; CHECK-BASE-NEXT:    movi v18.2d, #0xffffffffffffffff
 ; CHECK-BASE-NEXT:    movi v16.8h, #8
 ; CHECK-BASE-NEXT:    movi v24.8b, #1
@@ -3882,7 +3860,7 @@ define <3 x i32> @v3i32(<3 x i32> %d, <3 x i32> %e) {
 ; CHECK-BASE-NEXT:    ldr d10, [sp], #32 // 8-byte Folded Reload
 ; CHECK-BASE-NEXT:    ret
 ;
-; CHECK-PMUL-LABEL: v3i32:
+; CHECK-PMUL-LABEL: pdep_v3i32:
 ; CHECK-PMUL:       // %bb.0: // %entry
 ; CHECK-PMUL-NEXT:    mvn v3.16b, v1.16b
 ; CHECK-PMUL-NEXT:    movi v2.2d, #0xffffffffffffffff
@@ -3964,7 +3942,7 @@ define <3 x i32> @v3i32(<3 x i32> %d, <3 x i32> %e) {
 ; CHECK-PMUL-NEXT:    and v0.16b, v0.16b, v1.16b
 ; CHECK-PMUL-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v3i32:
+; CHECK-BITPERM-LABEL: pdep_v3i32:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    mvn v2.16b, v1.16b
 ; CHECK-BITPERM-NEXT:    ptrue p0.h, vl4
@@ -4259,21 +4237,17 @@ define <3 x i32> @v3i32(<3 x i32> %d, <3 x i32> %e) {
 ; CHECK-BITPERM-NEXT:    and v0.16b, v0.16b, v1.16b
 ; CHECK-BITPERM-NEXT:    ret
 entry:
-  %s = call <3 x i32> @llvm.pdep(<3 x i32> %d, <3 x i32> %e)
+  %s = call <3 x i32> @llvm.pdep.v3i32(<3 x i32> %d, <3 x i32> %e)
   ret <3 x i32> %s
 }
 
-define <4 x i32> @v4i32(<4 x i32> %d, <4 x i32> %e) {
-; CHECK-BASE-LABEL: v4i32:
+define <4 x i32> @pdep_v4i32(<4 x i32> %d, <4 x i32> %e) nounwind {
+; CHECK-BASE-LABEL: pdep_v4i32:
 ; CHECK-BASE:       // %bb.0: // %entry
 ; CHECK-BASE-NEXT:    str d10, [sp, #-32]! // 8-byte Folded Spill
-; CHECK-BASE-NEXT:    stp d9, d8, [sp, #16] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    .cfi_def_cfa_offset 32
-; CHECK-BASE-NEXT:    .cfi_offset b8, -8
-; CHECK-BASE-NEXT:    .cfi_offset b9, -16
-; CHECK-BASE-NEXT:    .cfi_offset b10, -32
 ; CHECK-BASE-NEXT:    mvn v2.16b, v1.16b
 ; CHECK-BASE-NEXT:    movi v5.8b, #15
+; CHECK-BASE-NEXT:    stp d9, d8, [sp, #16] // 16-byte Folded Spill
 ; CHECK-BASE-NEXT:    movi v18.2d, #0xffffffffffffffff
 ; CHECK-BASE-NEXT:    movi v16.8h, #8
 ; CHECK-BASE-NEXT:    movi v24.8b, #1
@@ -4739,7 +4713,7 @@ define <4 x i32> @v4i32(<4 x i32> %d, <4 x i32> %e) {
 ; CHECK-BASE-NEXT:    ldr d10, [sp], #32 // 8-byte Folded Reload
 ; CHECK-BASE-NEXT:    ret
 ;
-; CHECK-PMUL-LABEL: v4i32:
+; CHECK-PMUL-LABEL: pdep_v4i32:
 ; CHECK-PMUL:       // %bb.0: // %entry
 ; CHECK-PMUL-NEXT:    mvn v3.16b, v1.16b
 ; CHECK-PMUL-NEXT:    movi v2.2d, #0xffffffffffffffff
@@ -4821,7 +4795,7 @@ define <4 x i32> @v4i32(<4 x i32> %d, <4 x i32> %e) {
 ; CHECK-PMUL-NEXT:    and v0.16b, v0.16b, v1.16b
 ; CHECK-PMUL-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v4i32:
+; CHECK-BITPERM-LABEL: pdep_v4i32:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    mvn v2.16b, v1.16b
 ; CHECK-BITPERM-NEXT:    ptrue p0.h, vl4
@@ -5116,45 +5090,35 @@ define <4 x i32> @v4i32(<4 x i32> %d, <4 x i32> %e) {
 ; CHECK-BITPERM-NEXT:    and v0.16b, v0.16b, v1.16b
 ; CHECK-BITPERM-NEXT:    ret
 entry:
-  %s = call <4 x i32> @llvm.pdep(<4 x i32> %d, <4 x i32> %e)
+  %s = call <4 x i32> @llvm.pdep.v4i32(<4 x i32> %d, <4 x i32> %e)
   ret <4 x i32> %s
 }
 
-define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
-; CHECK-BASE-LABEL: v8i32:
+define <8 x i32> @pdep_v8i32(<8 x i32> %d, <8 x i32> %e) nounwind {
+; CHECK-BASE-LABEL: pdep_v8i32:
 ; CHECK-BASE:       // %bb.0: // %entry
 ; CHECK-BASE-NEXT:    sub sp, sp, #256
-; CHECK-BASE-NEXT:    stp d15, d14, [sp, #176] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    stp d13, d12, [sp, #192] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    stp d11, d10, [sp, #208] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    stp d9, d8, [sp, #224] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    str x29, [sp, #240] // 8-byte Spill
-; CHECK-BASE-NEXT:    .cfi_def_cfa_offset 256
-; CHECK-BASE-NEXT:    .cfi_offset w29, -16
-; CHECK-BASE-NEXT:    .cfi_offset b8, -24
-; CHECK-BASE-NEXT:    .cfi_offset b9, -32
-; CHECK-BASE-NEXT:    .cfi_offset b10, -40
-; CHECK-BASE-NEXT:    .cfi_offset b11, -48
-; CHECK-BASE-NEXT:    .cfi_offset b12, -56
-; CHECK-BASE-NEXT:    .cfi_offset b13, -64
-; CHECK-BASE-NEXT:    .cfi_offset b14, -72
-; CHECK-BASE-NEXT:    .cfi_offset b15, -80
 ; CHECK-BASE-NEXT:    mvn v4.16b, v3.16b
 ; CHECK-BASE-NEXT:    mvn v5.16b, v2.16b
-; CHECK-BASE-NEXT:    stp q3, q2, [sp, #112] // 32-byte Folded Spill
+; CHECK-BASE-NEXT:    stp q1, q0, [sp, #144] // 32-byte Folded Spill
 ; CHECK-BASE-NEXT:    movi v23.8b, #15
 ; CHECK-BASE-NEXT:    movi v17.8b, #51
-; CHECK-BASE-NEXT:    stp q1, q0, [sp, #144] // 32-byte Folded Spill
+; CHECK-BASE-NEXT:    stp d9, d8, [sp, #224] // 16-byte Folded Spill
 ; CHECK-BASE-NEXT:    movi v0.4h, #1
 ; CHECK-BASE-NEXT:    movi v18.8b, #85
-; CHECK-BASE-NEXT:    ldr x29, [sp, #240] // 8-byte Reload
+; CHECK-BASE-NEXT:    stp d11, d10, [sp, #208] // 16-byte Folded Spill
 ; CHECK-BASE-NEXT:    add v27.4s, v4.4s, v4.4s
 ; CHECK-BASE-NEXT:    add v28.4s, v5.4s, v5.4s
+; CHECK-BASE-NEXT:    stp d15, d14, [sp, #176] // 16-byte Folded Spill
 ; CHECK-BASE-NEXT:    movi v22.2d, #0xffffffffffffffff
 ; CHECK-BASE-NEXT:    movi v1.8h, #8
+; CHECK-BASE-NEXT:    stp d13, d12, [sp, #192] // 16-byte Folded Spill
 ; CHECK-BASE-NEXT:    movi v9.8b, #1
+; CHECK-BASE-NEXT:    stp q3, q2, [sp, #112] // 32-byte Folded Spill
 ; CHECK-BASE-NEXT:    xtn v25.4h, v27.4s
 ; CHECK-BASE-NEXT:    xtn v26.4h, v28.4s
+; CHECK-BASE-NEXT:    str x29, [sp, #240] // 8-byte Spill
+; CHECK-BASE-NEXT:    ldr x29, [sp, #240] // 8-byte Reload
 ; CHECK-BASE-NEXT:    rev16 v4.8b, v25.8b
 ; CHECK-BASE-NEXT:    rev16 v5.8b, v26.8b
 ; CHECK-BASE-NEXT:    xtn v12.8b, v25.8h
@@ -6118,7 +6082,7 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    add sp, sp, #256
 ; CHECK-BASE-NEXT:    ret
 ;
-; CHECK-PMUL-LABEL: v8i32:
+; CHECK-PMUL-LABEL: pdep_v8i32:
 ; CHECK-PMUL:       // %bb.0: // %entry
 ; CHECK-PMUL-NEXT:    mvn v4.16b, v2.16b
 ; CHECK-PMUL-NEXT:    mvn v6.16b, v3.16b
@@ -6275,34 +6239,25 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-PMUL-NEXT:    and v1.16b, v1.16b, v3.16b
 ; CHECK-PMUL-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v8i32:
+; CHECK-BITPERM-LABEL: pdep_v8i32:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    sub sp, sp, #208
-; CHECK-BITPERM-NEXT:    stp d15, d14, [sp, #144] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    stp d13, d12, [sp, #160] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    stp d11, d10, [sp, #176] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    stp d9, d8, [sp, #192] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    .cfi_def_cfa_offset 208
-; CHECK-BITPERM-NEXT:    .cfi_offset b8, -8
-; CHECK-BITPERM-NEXT:    .cfi_offset b9, -16
-; CHECK-BITPERM-NEXT:    .cfi_offset b10, -24
-; CHECK-BITPERM-NEXT:    .cfi_offset b11, -32
-; CHECK-BITPERM-NEXT:    .cfi_offset b12, -40
-; CHECK-BITPERM-NEXT:    .cfi_offset b13, -48
-; CHECK-BITPERM-NEXT:    .cfi_offset b14, -56
-; CHECK-BITPERM-NEXT:    .cfi_offset b15, -64
 ; CHECK-BITPERM-NEXT:    mvn v4.16b, v2.16b
 ; CHECK-BITPERM-NEXT:    ptrue p0.h, vl4
-; CHECK-BITPERM-NEXT:    stp q3, q2, [sp, #80] // 32-byte Folded Spill
+; CHECK-BITPERM-NEXT:    stp q1, q0, [sp, #112] // 32-byte Folded Spill
 ; CHECK-BITPERM-NEXT:    movi v5.2d, #0xffffffffffffffff
 ; CHECK-BITPERM-NEXT:    movi v16.2d, #0000000000000000
-; CHECK-BITPERM-NEXT:    stp q1, q0, [sp, #112] // 32-byte Folded Spill
+; CHECK-BITPERM-NEXT:    stp d9, d8, [sp, #192] // 16-byte Folded Spill
 ; CHECK-BITPERM-NEXT:    movi v18.2d, #0000000000000000
+; CHECK-BITPERM-NEXT:    stp d11, d10, [sp, #176] // 16-byte Folded Spill
 ; CHECK-BITPERM-NEXT:    add v22.4s, v4.4s, v4.4s
 ; CHECK-BITPERM-NEXT:    mvn v4.16b, v3.16b
+; CHECK-BITPERM-NEXT:    stp d15, d14, [sp, #144] // 16-byte Folded Spill
+; CHECK-BITPERM-NEXT:    stp d13, d12, [sp, #160] // 16-byte Folded Spill
 ; CHECK-BITPERM-NEXT:    movprfx z0, z16
 ; CHECK-BITPERM-NEXT:    sub z0.s, z0.s, #16 // =0x10
 ; CHECK-BITPERM-NEXT:    sub z16.b, z16.b, #1 // =0x1
+; CHECK-BITPERM-NEXT:    stp q3, q2, [sp, #80] // 32-byte Folded Spill
 ; CHECK-BITPERM-NEXT:    xtn v17.4h, v22.4s
 ; CHECK-BITPERM-NEXT:    add v23.4s, v4.4s, v4.4s
 ; CHECK-BITPERM-NEXT:    xtn v4.8b, v5.8h
@@ -6906,12 +6861,12 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BITPERM-NEXT:    add sp, sp, #208
 ; CHECK-BITPERM-NEXT:    ret
 entry:
-  %s = call <8 x i32> @llvm.pdep(<8 x i32> %d, <8 x i32> %e)
+  %s = call <8 x i32> @llvm.pdep.v8i32(<8 x i32> %d, <8 x i32> %e)
   ret <8 x i32> %s
 }
 
-define <2 x i64> @v2i64(<2 x i64> %d, <2 x i64> %e) {
-; CHECK-BASE-LABEL: v2i64:
+define <2 x i64> @pdep_v2i64(<2 x i64> %d, <2 x i64> %e) nounwind {
+; CHECK-BASE-LABEL: pdep_v2i64:
 ; CHECK-BASE:       // %bb.0: // %entry
 ; CHECK-BASE-NEXT:    mvn v3.16b, v1.16b
 ; CHECK-BASE-NEXT:    mov w8, #1 // =0x1
@@ -7033,7 +6988,7 @@ define <2 x i64> @v2i64(<2 x i64> %d, <2 x i64> %e) {
 ; CHECK-BASE-NEXT:    and v0.16b, v0.16b, v1.16b
 ; CHECK-BASE-NEXT:    ret
 ;
-; CHECK-PMUL-LABEL: v2i64:
+; CHECK-PMUL-LABEL: pdep_v2i64:
 ; CHECK-PMUL:       // %bb.0: // %entry
 ; CHECK-PMUL-NEXT:    mvn v3.16b, v1.16b
 ; CHECK-PMUL-NEXT:    movi v2.2d, #0xffffffffffffffff
@@ -7092,7 +7047,7 @@ define <2 x i64> @v2i64(<2 x i64> %d, <2 x i64> %e) {
 ; CHECK-PMUL-NEXT:    and v0.16b, v0.16b, v1.16b
 ; CHECK-PMUL-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v2i64:
+; CHECK-BITPERM-LABEL: pdep_v2i64:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    mvn v3.16b, v1.16b
 ; CHECK-BITPERM-NEXT:    mov z2.d, #1 // =0x1
@@ -7219,33 +7174,28 @@ define <2 x i64> @v2i64(<2 x i64> %d, <2 x i64> %e) {
 ; CHECK-BITPERM-NEXT:    and v0.16b, v0.16b, v1.16b
 ; CHECK-BITPERM-NEXT:    ret
 entry:
-  %s = call <2 x i64> @llvm.pdep(<2 x i64> %d, <2 x i64> %e)
+  %s = call <2 x i64> @llvm.pdep.v2i64(<2 x i64> %d, <2 x i64> %e)
   ret <2 x i64> %s
 }
 
-define <3 x i64> @v3i64(<3 x i64> %d, <3 x i64> %e) {
-; CHECK-BASE-LABEL: v3i64:
+define <3 x i64> @pdep_v3i64(<3 x i64> %d, <3 x i64> %e) nounwind {
+; CHECK-BASE-LABEL: pdep_v3i64:
 ; CHECK-BASE:       // %bb.0: // %entry
 ; CHECK-BASE-NEXT:    stp d11, d10, [sp, #-32]! // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    stp d9, d8, [sp, #16] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    .cfi_def_cfa_offset 32
-; CHECK-BASE-NEXT:    .cfi_offset b8, -8
-; CHECK-BASE-NEXT:    .cfi_offset b9, -16
-; CHECK-BASE-NEXT:    .cfi_offset b10, -24
-; CHECK-BASE-NEXT:    .cfi_offset b11, -32
 ; CHECK-BASE-NEXT:    // kill: def $d3 killed $d3 def $q3
 ; CHECK-BASE-NEXT:    mov v20.16b, v3.16b
 ; CHECK-BASE-NEXT:    // kill: def $d4 killed $d4 def $q4
 ; CHECK-BASE-NEXT:    mov w8, #1 // =0x1
 ; CHECK-BASE-NEXT:    // kill: def $d5 killed $d5 def $q5
+; CHECK-BASE-NEXT:    stp d9, d8, [sp, #16] // 16-byte Folded Spill
+; CHECK-BASE-NEXT:    dup v19.2d, x8
+; CHECK-BASE-NEXT:    mov w8, #2 // =0x2
 ; CHECK-BASE-NEXT:    // kill: def $d0 killed $d0 def $q0
 ; CHECK-BASE-NEXT:    // kill: def $d1 killed $d1 def $q1
 ; CHECK-BASE-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-BASE-NEXT:    dup v19.2d, x8
-; CHECK-BASE-NEXT:    mov w8, #2 // =0x2
-; CHECK-BASE-NEXT:    mov v0.d[1], v1.d[0]
 ; CHECK-BASE-NEXT:    dup v18.2d, x8
 ; CHECK-BASE-NEXT:    mov w8, #4 // =0x4
+; CHECK-BASE-NEXT:    mov v0.d[1], v1.d[0]
 ; CHECK-BASE-NEXT:    mov v20.d[1], v4.d[0]
 ; CHECK-BASE-NEXT:    mvn v6.16b, v20.16b
 ; CHECK-BASE-NEXT:    add v21.2d, v6.2d, v6.2d
@@ -7476,7 +7426,7 @@ define <3 x i64> @v3i64(<3 x i64> %d, <3 x i64> %e) {
 ; CHECK-BASE-NEXT:    ldp d11, d10, [sp], #32 // 16-byte Folded Reload
 ; CHECK-BASE-NEXT:    ret
 ;
-; CHECK-PMUL-LABEL: v3i64:
+; CHECK-PMUL-LABEL: pdep_v3i64:
 ; CHECK-PMUL:       // %bb.0: // %entry
 ; CHECK-PMUL-NEXT:    // kill: def $d3 killed $d3 def $q3
 ; CHECK-PMUL-NEXT:    mov v17.16b, v3.16b
@@ -7600,30 +7550,23 @@ define <3 x i64> @v3i64(<3 x i64> %d, <3 x i64> %e) {
 ; CHECK-PMUL-NEXT:    and v2.8b, v2.8b, v5.8b
 ; CHECK-PMUL-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v3i64:
+; CHECK-BITPERM-LABEL: pdep_v3i64:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    stp d13, d12, [sp, #-48]! // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    stp d9, d8, [sp, #32] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    .cfi_def_cfa_offset 48
-; CHECK-BITPERM-NEXT:    .cfi_offset b8, -8
-; CHECK-BITPERM-NEXT:    .cfi_offset b9, -16
-; CHECK-BITPERM-NEXT:    .cfi_offset b10, -24
-; CHECK-BITPERM-NEXT:    .cfi_offset b11, -32
-; CHECK-BITPERM-NEXT:    .cfi_offset b12, -40
-; CHECK-BITPERM-NEXT:    .cfi_offset b13, -48
 ; CHECK-BITPERM-NEXT:    // kill: def $d3 killed $d3 def $q3
 ; CHECK-BITPERM-NEXT:    mov v20.16b, v3.16b
 ; CHECK-BITPERM-NEXT:    // kill: def $d4 killed $d4 def $q4
 ; CHECK-BITPERM-NEXT:    mov z19.d, #1 // =0x1
 ; CHECK-BITPERM-NEXT:    // kill: def $d5 killed $d5 def $q5
+; CHECK-BITPERM-NEXT:    stp d9, d8, [sp, #32] // 16-byte Folded Spill
+; CHECK-BITPERM-NEXT:    mov z18.d, #2 // =0x2
+; CHECK-BITPERM-NEXT:    mov z17.d, #4 // =0x4
+; CHECK-BITPERM-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
 ; CHECK-BITPERM-NEXT:    // kill: def $d0 killed $d0 def $q0
 ; CHECK-BITPERM-NEXT:    // kill: def $d1 killed $d1 def $q1
 ; CHECK-BITPERM-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-BITPERM-NEXT:    mov z18.d, #2 // =0x2
-; CHECK-BITPERM-NEXT:    mov z17.d, #4 // =0x4
-; CHECK-BITPERM-NEXT:    mov v0.d[1], v1.d[0]
 ; CHECK-BITPERM-NEXT:    mov v20.d[1], v4.d[0]
+; CHECK-BITPERM-NEXT:    mov v0.d[1], v1.d[0]
 ; CHECK-BITPERM-NEXT:    mvn v6.16b, v20.16b
 ; CHECK-BITPERM-NEXT:    add v23.2d, v6.2d, v6.2d
 ; CHECK-BITPERM-NEXT:    mvn v6.16b, v5.16b
@@ -7870,16 +7813,14 @@ define <3 x i64> @v3i64(<3 x i64> %d, <3 x i64> %e) {
 ; CHECK-BITPERM-NEXT:    ldp d13, d12, [sp], #48 // 16-byte Folded Reload
 ; CHECK-BITPERM-NEXT:    ret
 entry:
-  %s = call <3 x i64> @llvm.pdep(<3 x i64> %d, <3 x i64> %e)
+  %s = call <3 x i64> @llvm.pdep.v3i64(<3 x i64> %d, <3 x i64> %e)
   ret <3 x i64> %s
 }
 
-define <4 x i64> @v4i64(<4 x i64> %d, <4 x i64> %e) {
-; CHECK-BASE-LABEL: v4i64:
+define <4 x i64> @pdep_v4i64(<4 x i64> %d, <4 x i64> %e) nounwind {
+; CHECK-BASE-LABEL: pdep_v4i64:
 ; CHECK-BASE:       // %bb.0: // %entry
 ; CHECK-BASE-NEXT:    str d8, [sp, #-16]! // 8-byte Folded Spill
-; CHECK-BASE-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-BASE-NEXT:    .cfi_offset b8, -16
 ; CHECK-BASE-NEXT:    mvn v4.16b, v2.16b
 ; CHECK-BASE-NEXT:    mvn v5.16b, v3.16b
 ; CHECK-BASE-NEXT:    mov w8, #1 // =0x1
@@ -8111,7 +8052,7 @@ define <4 x i64> @v4i64(<4 x i64> %d, <4 x i64> %e) {
 ; CHECK-BASE-NEXT:    ldr d8, [sp], #16 // 8-byte Folded Reload
 ; CHECK-BASE-NEXT:    ret
 ;
-; CHECK-PMUL-LABEL: v4i64:
+; CHECK-PMUL-LABEL: pdep_v4i64:
 ; CHECK-PMUL:       // %bb.0: // %entry
 ; CHECK-PMUL-NEXT:    mvn v4.16b, v2.16b
 ; CHECK-PMUL-NEXT:    mvn v5.16b, v3.16b
@@ -8224,17 +8165,12 @@ define <4 x i64> @v4i64(<4 x i64> %d, <4 x i64> %e) {
 ; CHECK-PMUL-NEXT:    and v1.16b, v1.16b, v3.16b
 ; CHECK-PMUL-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v4i64:
+; CHECK-BITPERM-LABEL: pdep_v4i64:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    stp d11, d10, [sp, #-32]! // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    stp d9, d8, [sp, #16] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    .cfi_def_cfa_offset 32
-; CHECK-BITPERM-NEXT:    .cfi_offset b8, -8
-; CHECK-BITPERM-NEXT:    .cfi_offset b9, -16
-; CHECK-BITPERM-NEXT:    .cfi_offset b10, -24
-; CHECK-BITPERM-NEXT:    .cfi_offset b11, -32
 ; CHECK-BITPERM-NEXT:    mvn v4.16b, v2.16b
 ; CHECK-BITPERM-NEXT:    mvn v5.16b, v3.16b
+; CHECK-BITPERM-NEXT:    stp d9, d8, [sp, #16] // 16-byte Folded Spill
 ; CHECK-BITPERM-NEXT:    mov z17.d, #1 // =0x1
 ; CHECK-BITPERM-NEXT:    mov z16.d, #2 // =0x2
 ; CHECK-BITPERM-NEXT:    mov z7.d, #4 // =0x4
@@ -8479,33 +8415,14 @@ define <4 x i64> @v4i64(<4 x i64> %d, <4 x i64> %e) {
 ; CHECK-BITPERM-NEXT:    ldp d11, d10, [sp], #32 // 16-byte Folded Reload
 ; CHECK-BITPERM-NEXT:    ret
 entry:
-  %s = call <4 x i64> @llvm.pdep(<4 x i64> %d, <4 x i64> %e)
+  %s = call <4 x i64> @llvm.pdep.v4i64(<4 x i64> %d, <4 x i64> %e)
   ret <4 x i64> %s
 }
 
-define <2 x i128> @v2i128(<2 x i128> %d, <2 x i128> %e) {
-; CHECK-BASE-LABEL: v2i128:
+define <2 x i128> @pdep_v2i128(<2 x i128> %d, <2 x i128> %e) nounwind {
+; CHECK-BASE-LABEL: pdep_v2i128:
 ; CHECK-BASE:       // %bb.0: // %entry
 ; CHECK-BASE-NEXT:    sub sp, sp, #208
-; CHECK-BASE-NEXT:    stp x29, x30, [sp, #112] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    stp x28, x27, [sp, #128] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    stp x26, x25, [sp, #144] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    stp x24, x23, [sp, #160] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    stp x22, x21, [sp, #176] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    stp x20, x19, [sp, #192] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    .cfi_def_cfa_offset 208
-; CHECK-BASE-NEXT:    .cfi_offset w19, -8
-; CHECK-BASE-NEXT:    .cfi_offset w20, -16
-; CHECK-BASE-NEXT:    .cfi_offset w21, -24
-; CHECK-BASE-NEXT:    .cfi_offset w22, -32
-; CHECK-BASE-NEXT:    .cfi_offset w23, -40
-; CHECK-BASE-NEXT:    .cfi_offset w24, -48
-; CHECK-BASE-NEXT:    .cfi_offset w25, -56
-; CHECK-BASE-NEXT:    .cfi_offset w26, -64
-; CHECK-BASE-NEXT:    .cfi_offset w27, -72
-; CHECK-BASE-NEXT:    .cfi_offset w28, -80
-; CHECK-BASE-NEXT:    .cfi_offset w30, -88
-; CHECK-BASE-NEXT:    .cfi_offset w29, -96
 ; CHECK-BASE-NEXT:    mvn x8, x4
 ; CHECK-BASE-NEXT:    mvn x10, x5
 ; CHECK-BASE-NEXT:    mvn x14, x6
@@ -8523,36 +8440,42 @@ define <2 x i128> @v2i128(<2 x i128> %d, <2 x i128> %e) {
 ; CHECK-BASE-NEXT:    eor x11, x13, x13, lsl #1
 ; CHECK-BASE-NEXT:    eor x8, x8, x8, lsl #2
 ; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #2
-; CHECK-BASE-NEXT:    str x7, [sp, #104] // 8-byte Spill
+; CHECK-BASE-NEXT:    stp x24, x23, [sp, #160] // 16-byte Folded Spill
 ; CHECK-BASE-NEXT:    eor x10, x10, x10, lsl #2
 ; CHECK-BASE-NEXT:    eor x11, x11, x11, lsl #2
 ; CHECK-BASE-NEXT:    eor x8, x8, x8, lsl #4
 ; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #4
-; CHECK-BASE-NEXT:    stp x6, x4, [sp, #72] // 16-byte Folded Spill
+; CHECK-BASE-NEXT:    stp x22, x21, [sp, #176] // 16-byte Folded Spill
 ; CHECK-BASE-NEXT:    eor x10, x10, x10, lsl #4
 ; CHECK-BASE-NEXT:    eor x11, x11, x11, lsl #4
 ; CHECK-BASE-NEXT:    eor x8, x8, x8, lsl #8
 ; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #8
-; CHECK-BASE-NEXT:    str x5, [sp, #56] // 8-byte Spill
+; CHECK-BASE-NEXT:    stp x26, x25, [sp, #144] // 16-byte Folded Spill
 ; CHECK-BASE-NEXT:    eor x10, x10, x10, lsl #8
 ; CHECK-BASE-NEXT:    eor x11, x11, x11, lsl #8
 ; CHECK-BASE-NEXT:    eor x8, x8, x8, lsl #16
 ; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #16
+; CHECK-BASE-NEXT:    stp x20, x19, [sp, #192] // 16-byte Folded Spill
 ; CHECK-BASE-NEXT:    eor x10, x10, x10, lsl #16
 ; CHECK-BASE-NEXT:    eor x11, x11, x11, lsl #16
 ; CHECK-BASE-NEXT:    eor x8, x8, x8, lsl #32
+; CHECK-BASE-NEXT:    str x7, [sp, #104] // 8-byte Spill
 ; CHECK-BASE-NEXT:    eor x10, x10, x10, lsl #32
 ; CHECK-BASE-NEXT:    eor x11, x11, x11, lsl #32
 ; CHECK-BASE-NEXT:    bic x9, x9, x8
 ; CHECK-BASE-NEXT:    rbit x15, x9
 ; CHECK-BASE-NEXT:    and x2, x8, x4
+; CHECK-BASE-NEXT:    stp x6, x4, [sp, #72] // 16-byte Folded Spill
 ; CHECK-BASE-NEXT:    rbit x10, x10
 ; CHECK-BASE-NEXT:    eor x11, x8, x11
 ; CHECK-BASE-NEXT:    eor x19, x4, x2
 ; CHECK-BASE-NEXT:    eor x15, x15, x15, lsl #1
+; CHECK-BASE-NEXT:    stp x28, x27, [sp, #128] // 16-byte Folded Spill
 ; CHECK-BASE-NEXT:    eor x10, x11, x10, lsr #1
 ; CHECK-BASE-NEXT:    lsl x11, x14, #1
+; CHECK-BASE-NEXT:    stp x29, x30, [sp, #112] // 16-byte Folded Spill
 ; CHECK-BASE-NEXT:    eor x15, x15, x15, lsl #2
+; CHECK-BASE-NEXT:    str x5, [sp, #56] // 8-byte Spill
 ; CHECK-BASE-NEXT:    bic x16, x13, x10
 ; CHECK-BASE-NEXT:    eor x13, x9, x9, lsl #1
 ; CHECK-BASE-NEXT:    eor x14, x11, x14, lsl #2
@@ -9063,28 +8986,9 @@ define <2 x i128> @v2i128(<2 x i128> %d, <2 x i128> %e) {
 ; CHECK-BASE-NEXT:    add sp, sp, #208
 ; CHECK-BASE-NEXT:    ret
 ;
-; CHECK-PMUL-LABEL: v2i128:
+; CHECK-PMUL-LABEL: pdep_v2i128:
 ; CHECK-PMUL:       // %bb.0: // %entry
 ; CHECK-PMUL-NEXT:    sub sp, sp, #176
-; CHECK-PMUL-NEXT:    stp x29, x30, [sp, #80] // 16-byte Folded Spill
-; CHECK-PMUL-NEXT:    stp x28, x27, [sp, #96] // 16-byte Folded Spill
-; CHECK-PMUL-NEXT:    stp x26, x25, [sp, #112] // 16-byte Folded Spill
-; CHECK-PMUL-NEXT:    stp x24, x23, [sp, #128] // 16-byte Folded Spill
-; CHECK-PMUL-NEXT:    stp x22, x21, [sp, #144] // 16-byte Folded Spill
-; CHECK-PMUL-NEXT:    stp x20, x19, [sp, #160] // 16-byte Folded Spill
-; CHECK-PMUL-NEXT:    .cfi_def_cfa_offset 176
-; CHECK-PMUL-NEXT:    .cfi_offset w19, -8
-; CHECK-PMUL-NEXT:    .cfi_offset w20, -16
-; CHECK-PMUL-NEXT:    .cfi_offset w21, -24
-; CHECK-PMUL-NEXT:    .cfi_offset w22, -32
-; CHECK-PMUL-NEXT:    .cfi_offset w23, -40
-; CHECK-PMUL-NEXT:    .cfi_offset w24, -48
-; CHECK-PMUL-NEXT:    .cfi_offset w25, -56
-; CHECK-PMUL-NEXT:    .cfi_offset w26, -64
-; CHECK-PMUL-NEXT:    .cfi_offset w27, -72
-; CHECK-PMUL-NEXT:    .cfi_offset w28, -80
-; CHECK-PMUL-NEXT:    .cfi_offset w30, -88
-; CHECK-PMUL-NEXT:    .cfi_offset w29, -96
 ; CHECK-PMUL-NEXT:    mvn x8, x4
 ; CHECK-PMUL-NEXT:    mvn x9, x5
 ; CHECK-PMUL-NEXT:    movi d0, #0xffffffffffffffff
@@ -9104,19 +9008,21 @@ define <2 x i128> @v2i128(<2 x i128> %d, <2 x i128> %e) {
 ; CHECK-PMUL-NEXT:    fmov d4, x12
 ; CHECK-PMUL-NEXT:    mov x0, x7
 ; CHECK-PMUL-NEXT:    pmull v3.1q, v2.1d, v0.1d
+; CHECK-PMUL-NEXT:    stp x20, x19, [sp, #160] // 16-byte Folded Spill
+; CHECK-PMUL-NEXT:    pmull v1.1q, v1.1d, v0.1d
+; CHECK-PMUL-NEXT:    stp x24, x23, [sp, #128] // 16-byte Folded Spill
+; CHECK-PMUL-NEXT:    pmull v6.1q, v6.1d, v0.1d
+; CHECK-PMUL-NEXT:    stp x22, x21, [sp, #144] // 16-byte Folded Spill
+; CHECK-PMUL-NEXT:    pmull v4.1q, v4.1d, v0.1d
 ; CHECK-PMUL-NEXT:    stp x2, x3, [sp, #40] // 16-byte Folded Spill
 ; CHECK-PMUL-NEXT:    mov x2, x6
-; CHECK-PMUL-NEXT:    pmull v1.1q, v1.1d, v0.1d
-; CHECK-PMUL-NEXT:    stp x5, x4, [sp, #64] // 16-byte Folded Spill
-; CHECK-PMUL-NEXT:    pmull v6.1q, v6.1d, v0.1d
-; CHECK-PMUL-NEXT:    str x2, [sp, #8] // 8-byte Spill
-; CHECK-PMUL-NEXT:    pmull v4.1q, v4.1d, v0.1d
-; CHECK-PMUL-NEXT:    str x0, [sp] // 8-byte Spill
 ; CHECK-PMUL-NEXT:    fmov x15, d3
 ; CHECK-PMUL-NEXT:    bic v2.8b, v2.8b, v3.8b
 ; CHECK-PMUL-NEXT:    fmov d3, x11
 ; CHECK-PMUL-NEXT:    fmov x9, d1
+; CHECK-PMUL-NEXT:    stp x28, x27, [sp, #96] // 16-byte Folded Spill
 ; CHECK-PMUL-NEXT:    pmull v1.1q, v5.1d, v0.1d
+; CHECK-PMUL-NEXT:    stp x26, x25, [sp, #112] // 16-byte Folded Spill
 ; CHECK-PMUL-NEXT:    bic x16, x8, x15
 ; CHECK-PMUL-NEXT:    fmov x8, d6
 ; CHECK-PMUL-NEXT:    fmov x18, d4
@@ -9124,6 +9030,7 @@ define <2 x i128> @v2i128(<2 x i128> %d, <2 x i128> %e) {
 ; CHECK-PMUL-NEXT:    eor x9, x15, x9
 ; CHECK-PMUL-NEXT:    rbit x11, x16
 ; CHECK-PMUL-NEXT:    pmull v4.1q, v2.1d, v0.1d
+; CHECK-PMUL-NEXT:    stp x29, x30, [sp, #80] // 16-byte Folded Spill
 ; CHECK-PMUL-NEXT:    rbit x17, x8
 ; CHECK-PMUL-NEXT:    and x8, x15, x4
 ; CHECK-PMUL-NEXT:    fmov x13, d1
@@ -9155,13 +9062,16 @@ define <2 x i128> @v2i128(<2 x i128> %d, <2 x i128> %e) {
 ; CHECK-PMUL-NEXT:    and x6, x15, x0
 ; CHECK-PMUL-NEXT:    fmov x18, d3
 ; CHECK-PMUL-NEXT:    eor x19, x19, x8
-; CHECK-PMUL-NEXT:    str x8, [sp, #32] // 8-byte Spill
+; CHECK-PMUL-NEXT:    stp x5, x4, [sp, #64] // 16-byte Folded Spill
 ; CHECK-PMUL-NEXT:    pmull v3.1q, v2.1d, v0.1d
+; CHECK-PMUL-NEXT:    str x8, [sp, #32] // 8-byte Spill
 ; CHECK-PMUL-NEXT:    and x5, x13, x2
-; CHECK-PMUL-NEXT:    mov x10, x0
 ; CHECK-PMUL-NEXT:    fmov x23, d6
+; CHECK-PMUL-NEXT:    str x2, [sp, #8] // 8-byte Spill
+; CHECK-PMUL-NEXT:    mov x10, x0
 ; CHECK-PMUL-NEXT:    rbit x18, x18
 ; CHECK-PMUL-NEXT:    bic v4.8b, v4.8b, v1.8b
+; CHECK-PMUL-NEXT:    str x0, [sp] // 8-byte Spill
 ; CHECK-PMUL-NEXT:    pmull v5.1q, v5.1d, v0.1d
 ; CHECK-PMUL-NEXT:    eor x20, x20, x23
 ; CHECK-PMUL-NEXT:    bic v2.8b, v2.8b, v3.8b
@@ -9511,28 +9421,9 @@ define <2 x i128> @v2i128(<2 x i128> %d, <2 x i128> %e) {
 ; CHECK-PMUL-NEXT:    add sp, sp, #176
 ; CHECK-PMUL-NEXT:    ret
 ;
-; CHECK-BITPERM-LABEL: v2i128:
+; CHECK-BITPERM-LABEL: pdep_v2i128:
 ; CHECK-BITPERM:       // %bb.0: // %entry
 ; CHECK-BITPERM-NEXT:    sub sp, sp, #208
-; CHECK-BITPERM-NEXT:    stp x29, x30, [sp, #112] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    stp x28, x27, [sp, #128] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    stp x26, x25, [sp, #144] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    stp x24, x23, [sp, #160] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    stp x22, x21, [sp, #176] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    stp x20, x19, [sp, #192] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    .cfi_def_cfa_offset 208
-; CHECK-BITPERM-NEXT:    .cfi_offset w19, -8
-; CHECK-BITPERM-NEXT:    .cfi_offset w20, -16
-; CHECK-BITPERM-NEXT:    .cfi_offset w21, -24
-; CHECK-BITPERM-NEXT:    .cfi_offset w22, -32
-; CHECK-BITPERM-NEXT:    .cfi_offset w23, -40
-; CHECK-BITPERM-NEXT:    .cfi_offset w24, -48
-; CHECK-BITPERM-NEXT:    .cfi_offset w25, -56
-; CHECK-BITPERM-NEXT:    .cfi_offset w26, -64
-; CHECK-BITPERM-NEXT:    .cfi_offset w27, -72
-; CHECK-BITPERM-NEXT:    .cfi_offset w28, -80
-; CHECK-BITPERM-NEXT:    .cfi_offset w30, -88
-; CHECK-BITPERM-NEXT:    .cfi_offset w29, -96
 ; CHECK-BITPERM-NEXT:    mvn x8, x4
 ; CHECK-BITPERM-NEXT:    mvn x10, x5
 ; CHECK-BITPERM-NEXT:    mvn x14, x6
@@ -9550,36 +9441,42 @@ define <2 x i128> @v2i128(<2 x i128> %d, <2 x i128> %e) {
 ; CHECK-BITPERM-NEXT:    eor x11, x13, x13, lsl #1
 ; CHECK-BITPERM-NEXT:    eor x8, x8, x8, lsl #2
 ; CHECK-BITPERM-NEXT:    eor x18, x18, x18, lsl #2
-; CHECK-BITPERM-NEXT:    str x7, [sp, #104] // 8-byte Spill
+; CHECK-BITPERM-NEXT:    stp x24, x23, [sp, #160] // 16-byte Folded Spill
 ; CHECK-BITPERM-NEXT:    eor x10, x10, x10, lsl #2
 ; CHECK-BITPERM-NEXT:    eor x11, x11, x11, lsl #2
 ; CHECK-BITPERM-NEXT:    eor x8, x8, x8, lsl #4
 ; CHECK-BITPERM-NEXT:    eor x18, x18, x18, lsl #4
-; CHECK-BITPERM-NEXT:    stp x6, x4, [sp, #72] // 16-byte Folded Spill
+; CHECK-BITPERM-NEXT:    stp x22, x21, [sp, #176] // 16-byte Folded Spill
 ; CHECK-BITPERM-NEXT:    eor x10, x10, x10, lsl #4
 ; CHECK-BITPERM-NEXT:    eor x11, x11, x11, lsl #4
 ; CHECK-BITPERM-NEXT:    eor x8, x8, x8, lsl #8
 ; CHECK-BITPERM-NEXT:    eor x18, x18, x18, lsl #8
-; CHECK-BITPERM-NEXT:    str x5, [sp, #56] // 8-byte Spill
+; CHECK-BITPERM-NEXT:    stp x26, x25, [sp, #144] // 16-byte Folded Spill
 ; CHECK-BITPERM-NEXT:    eor x10, x10, x10, lsl #8
 ; CHECK-BITPERM-NEXT:    eor x11, x11, x11, lsl #8
 ; CHECK-BITPERM-NEXT:    eor x8, x8, x8, lsl #16
 ; CHECK-BITPERM-NEXT:    eor x18, x18, x18, lsl #16
+; CHECK-BITPERM-NEXT:    stp x20, x19, [sp, #192] // 16-byte Folded Spill
 ; CHECK-BITPERM-NEXT:    eor x10, x10, x10, lsl #16
 ; CHECK-BITPERM-NEXT:    eor x11, x11, x11, lsl #16
 ; CHECK-BITPERM-NEXT:    eor x8, x8, x8, lsl #32
+; CHECK-BITPERM-NEXT:    str x7, [sp, #104] // 8-byte Spill
 ; CHECK-BITPERM-NEXT:    eor x10, x10, x10, lsl #32
 ; CHECK-BITPERM-NEXT:    eor x11, x11, x11, lsl #32
 ; CHECK-BITPERM-NEXT:    bic x9, x9, x8
 ; CHECK-BITPERM-NEXT:    rbit x15, x9
 ; CHECK-BITPERM-NEXT:    and x2, x8, x4
+; CHECK-BITPERM-NEXT:    stp x6, x4, [sp, #72] // 16-byte Folded Spill
 ; CHECK-BITPERM-NEXT:    rbit x10, x10
 ; CHECK-BITPERM-NEXT:    eor x11, x8, x11
 ; CHECK-BITPERM-NEXT:    eor x19, x4, x2
 ; CHECK-BITPERM-NEXT:    eor x15, x15, x15, lsl #1
+; CHECK-BITPERM-NEXT:    stp x28, x27, [sp, #128] // 16-byte Folded Spill
 ; CHECK-BITPERM-NEXT:    eor x10, x11, x10, lsr #1
 ; CHECK-BITPERM-NEXT:    lsl x11, x14, #1
+; CHECK-BITPERM-NEXT:    stp x29, x30, [sp, #112] // 16-byte Folded Spill
 ; CHECK-BITPERM-NEXT:    eor x15, x15, x15, lsl #2
+; CHECK-BITPERM-NEXT:    str x5, [sp, #56] // 8-byte Spill
 ; CHECK-BITPERM-NEXT:    bic x16, x13, x10
 ; CHECK-BITPERM-NEXT:    eor x13, x9, x9, lsl #1
 ; CHECK-BITPERM-NEXT:    eor x14, x11, x14, lsl #2
@@ -10090,6 +9987,6 @@ define <2 x i128> @v2i128(<2 x i128> %d, <2 x i128> %e) {
 ; CHECK-BITPERM-NEXT:    add sp, sp, #208
 ; CHECK-BITPERM-NEXT:    ret
 entry:
-  %s = call <2 x i128> @llvm.pdep(<2 x i128> %d, <2 x i128> %e)
+  %s = call <2 x i128> @llvm.pdep.v2i128(<2 x i128> %d, <2 x i128> %e)
   ret <2 x i128> %s
 }
