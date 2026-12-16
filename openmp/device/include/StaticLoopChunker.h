@@ -22,9 +22,9 @@
 
 namespace ompx {
 
-/// Static loop scheduling with queries supplied by Runtime.
+/// Static loop scheduling with queries supplied by a runtime object.
 /// The adapter provides thread and block IDs and team dimensions.
-template <typename Ty, typename Runtime> class StaticLoopChunker {
+template <typename Ty> class StaticLoopChunker {
 
   /// Generic loop nest that handles block and/or thread distribution in the
   /// absence of user specified chunk sizes. This implicitly picks a block chunk
@@ -103,6 +103,7 @@ template <typename Ty, typename Runtime> class StaticLoopChunker {
 
 public:
   /// Worksharing `for`-loop.
+  /// \param[in] Runtime Runtime queries for the current execution context
   /// \param[in] LoopBody Function which corresponds to loop body
   /// \param[in] Arg Pointer to struct which contains loop body args
   /// \param[in] NumIters Number of loop iterations
@@ -111,8 +112,9 @@ public:
   /// \param[in] OneIterationPerThread If true/nonzero, each thread executes
   /// only one loop iteration or one thread chunk. This avoids an outer loop
   /// over all loop iterations/chunks.
-  static void For(void (*LoopBody)(Ty, void *), void *Arg, Ty NumIters,
-                  Ty NumThreads, Ty ThreadChunk,
+  template <typename RuntimeTy>
+  static void For(const RuntimeTy &Runtime, void (*LoopBody)(Ty, void *),
+                  void *Arg, Ty NumIters, Ty NumThreads, Ty ThreadChunk,
                   uint8_t OneIterationPerThread) {
     ASSERT(NumIters >= 0, "Bad iteration count");
     ASSERT(ThreadChunk >= 0, "Bad thread count");
@@ -122,7 +124,7 @@ public:
     // on the parallel and reduced the number compared to the block size.
     // Since nested parallels are possible too we need to get the thread id
     // from the `omp` getter and not the mapping directly.
-    Ty TId = Runtime::getThreadNum();
+    Ty TId = Runtime.getThreadNum();
 
     // There are no blocks involved here.
     Ty BlockChunk = 0;
@@ -148,6 +150,7 @@ public:
   }
 
   /// Worksharing `distribute`-loop.
+  /// \param[in] Runtime Runtime queries for the current execution context
   /// \param[in] LoopBody Function which corresponds to loop body
   /// \param[in] Arg Pointer to struct which contains loop body args
   /// \param[in] NumIters Number of loop iterations
@@ -155,8 +158,10 @@ public:
   /// \param[in] OneIterationPerThread If true/nonzero, each thread executes
   /// only one loop iteration or one thread chunk. This avoids an outer loop
   /// over all loop iterations/chunks.
-  static void Distribute(void (*LoopBody)(Ty, void *), void *Arg, Ty NumIters,
-                         Ty BlockChunk, uint8_t OneIterationPerThread) {
+  template <typename RuntimeTy>
+  static void Distribute(const RuntimeTy &Runtime, void (*LoopBody)(Ty, void *),
+                         void *Arg, Ty NumIters, Ty BlockChunk,
+                         uint8_t OneIterationPerThread) {
     ASSERT(NumIters >= 0, "Bad iteration count");
     ASSERT(BlockChunk >= 0, "Bad block count");
 
@@ -166,8 +171,8 @@ public:
     Ty TId = 0;
 
     // All teams need to participate.
-    Ty NumBlocks = Runtime::getNumberOfBlocksInKernel();
-    Ty BId = Runtime::getBlockIdInKernel();
+    Ty NumBlocks = Runtime.getNumberOfBlocksInKernel();
+    Ty BId = Runtime.getBlockIdInKernel();
 
     // If the block chunk is not specified we pick a default now.
     if (BlockChunk == 0)
@@ -188,6 +193,7 @@ public:
   }
 
   /// Worksharing `distribute parallel for`-loop.
+  /// \param[in] Runtime Runtime queries for the current execution context
   /// \param[in] LoopBody Function which corresponds to loop body
   /// \param[in] Arg Pointer to struct which contains loop body args
   /// \param[in] NumIters Number of loop iterations
@@ -197,7 +203,9 @@ public:
   /// \param[in] OneIterationPerThread If true/nonzero, each thread executes
   /// only one loop iteration or one thread chunk. This avoids an outer loop
   /// over all loop iterations/chunks.
-  static void DistributeFor(void (*LoopBody)(Ty, void *), void *Arg,
+  template <typename RuntimeTy>
+  static void DistributeFor(const RuntimeTy &Runtime,
+                            void (*LoopBody)(Ty, void *), void *Arg,
                             Ty NumIters, Ty NumThreads, Ty BlockChunk,
                             Ty ThreadChunk, uint8_t OneIterationPerThread) {
     ASSERT(NumIters >= 0, "Bad iteration count");
@@ -207,16 +215,16 @@ public:
     // All threads need to participate but the user might have used a
     // `num_threads` clause on the parallel and reduced the number compared to
     // the block size.
-    Ty TId = Runtime::getThreadIdInBlock();
+    Ty TId = Runtime.getThreadIdInBlock();
 
     // All teams need to participate.
-    Ty NumBlocks = Runtime::getNumberOfBlocksInKernel();
-    Ty BId = Runtime::getBlockIdInKernel();
+    Ty NumBlocks = Runtime.getNumberOfBlocksInKernel();
+    Ty BId = Runtime.getBlockIdInKernel();
 
     // The index is BId * NumThreads + TId, so NumThreads must be the real
     // block size; a larger value strides past each block and drops iterations.
     if (OneIterationPerThread)
-      NumThreads = static_cast<Ty>(Runtime::getMaxTeamThreads());
+      NumThreads = static_cast<Ty>(Runtime.getMaxTeamThreads());
 
     // If the block chunk is not specified we pick a default now.
     if (BlockChunk == 0)
