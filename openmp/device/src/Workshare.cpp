@@ -708,9 +708,9 @@ struct WorkshareLoopRuntime {
     ASSERT(icv::Level == 1, "Bad distribute");                                 \
     ASSERT(icv::ActiveLevel == 1, "Bad distribute");                           \
     ASSERT(state::ParallelRegionFn == nullptr, "Bad distribute");              \
-    ompx::StaticLoopChunker<TY, ompx::WorkshareLoopRuntime>::DistributeFor(    \
-        fn, arg, num_iters, num_threads, block_chunk, thread_chunk,            \
-        one_iteration_per_thread);                                             \
+    ompx::StaticLoopChunker<TY>::DistributeFor(                                \
+        ompx::WorkshareLoopRuntime{}, fn, arg, num_iters, num_threads,         \
+        block_chunk, thread_chunk, one_iteration_per_thread);                  \
     ASSERT(icv::Level == 1, "Bad distribute");                                 \
     ASSERT(icv::ActiveLevel == 1, "Bad distribute");                           \
     ASSERT(state::ParallelRegionFn == nullptr, "Bad distribute");              \
@@ -723,8 +723,9 @@ struct WorkshareLoopRuntime {
     ASSERT(icv::ActiveLevel == 0, "Bad distribute");                           \
     ASSERT(state::ParallelRegionFn == nullptr, "Bad distribute");              \
     ASSERT(state::ParallelTeamSize == 1, "Bad distribute");                    \
-    ompx::StaticLoopChunker<TY, ompx::WorkshareLoopRuntime>::Distribute(       \
-        fn, arg, num_iters, block_chunk, one_iteration_per_thread);            \
+    ompx::StaticLoopChunker<TY>::Distribute(ompx::WorkshareLoopRuntime{}, fn,  \
+                                            arg, num_iters, block_chunk,       \
+                                            one_iteration_per_thread);         \
     ASSERT(icv::Level == 0, "Bad distribute");                                 \
     ASSERT(icv::ActiveLevel == 0, "Bad distribute");                           \
     ASSERT(state::ParallelRegionFn == nullptr, "Bad distribute");              \
@@ -733,9 +734,9 @@ struct WorkshareLoopRuntime {
   [[gnu::flatten, clang::always_inline]] void __kmpc_for_static_loop##BW(      \
       IdentTy *, void (*fn)(TY, void *), void *arg, TY num_iters,              \
       TY num_threads, TY thread_chunk, uint8_t one_iteration_per_thread) {     \
-    ompx::StaticLoopChunker<TY, ompx::WorkshareLoopRuntime>::For(              \
-        fn, arg, num_iters, num_threads, thread_chunk,                         \
-        one_iteration_per_thread);                                             \
+    ompx::StaticLoopChunker<TY>::For(ompx::WorkshareLoopRuntime{}, fn, arg,    \
+                                     num_iters, num_threads, thread_chunk,     \
+                                     one_iteration_per_thread);                \
   }
 
 extern "C" {
