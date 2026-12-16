@@ -5186,7 +5186,6 @@ defm BFCLAMP_ZZZ : sve_fp_clamp_bfloat<"bfclamp", AArch64fclamp>;
 
 let Predicates = [HasSVEB16B16, HasNonStreamingSVE_or_SME2, UseExperimentalZeroingPseudos] in {
 defm BFADD_ZPZZ   : sve_fp_2op_p_zds_zeroing_bfloat<BFADD_ZPmZ, int_aarch64_sve_fadd>;
-defm BFSUB_ZPZZ   : sve_fp_2op_p_zds_zeroing_bfloat<BFSUB_ZPmZ, int_aarch64_sve_fsub>;
 defm BFMUL_ZPZZ   : sve_fp_2op_p_zds_zeroing_bfloat<BFMUL_ZPmZ, int_aarch64_sve_fmul>;
 defm BFMAXNM_ZPZZ : sve_fp_2op_p_zds_zeroing_bfloat<BFMAXNM_ZPmZ, int_aarch64_sve_fmaxnm>;
 defm BFMINNM_ZPZZ : sve_fp_2op_p_zds_zeroing_bfloat<BFMINNM_ZPmZ, int_aarch64_sve_fminnm>;
