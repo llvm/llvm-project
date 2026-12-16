@@ -46,7 +46,6 @@ public:
   virtual ~PhiLoweringHelper() = default;
 
 protected:
-  bool IsWave32 = false;
   MachineFunction &MF;
   MachineDominatorTree &DT;
   MachinePostDominatorTree &PDT;
