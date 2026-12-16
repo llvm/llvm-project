@@ -14,6 +14,7 @@
 #include "llvm/CodeGen/GlobalISel/Utils.h"
 #include "llvm/CodeGen/TargetLowering.h"
 #include "llvm/IR/InstrTypes.h"
+#include "llvm/IR/IntrinsicsAArch64.h"
 
 using namespace llvm;
 using namespace MIPatternMatch;
