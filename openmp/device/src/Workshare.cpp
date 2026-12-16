@@ -709,25 +709,25 @@ struct WorkshareLoopRuntime {
 #define OMP_LOOP_ENTRY(BW, TY)                                                 \
   [[gnu::flatten, clang::always_inline]] void                                  \
   __kmpc_distribute_for_static_loop##BW(                                       \
-      IdentTy *loc, void (*fn)(TY, void *), void *arg, TY num_iters,           \
+      IdentTy *, void (*fn)(TY, void *), void *arg, TY num_iters,              \
       TY num_threads, TY block_chunk, TY thread_chunk,                         \
       uint8_t one_iteration_per_thread) {                                      \
     ompx::StaticLoopChunker<TY, ompx::WorkshareLoopRuntime>::DistributeFor(    \
-        loc, fn, arg, num_iters, num_threads, block_chunk, thread_chunk,       \
+        fn, arg, num_iters, num_threads, block_chunk, thread_chunk,            \
         one_iteration_per_thread);                                             \
   }                                                                            \
   [[gnu::flatten, clang::always_inline]] void                                  \
-  __kmpc_distribute_static_loop##BW(IdentTy *loc, void (*fn)(TY, void *),      \
+  __kmpc_distribute_static_loop##BW(IdentTy *, void (*fn)(TY, void *),         \
                                     void *arg, TY num_iters, TY block_chunk,   \
                                     uint8_t one_iteration_per_thread) {        \
     ompx::StaticLoopChunker<TY, ompx::WorkshareLoopRuntime>::Distribute(       \
-        loc, fn, arg, num_iters, block_chunk, one_iteration_per_thread);       \
+        fn, arg, num_iters, block_chunk, one_iteration_per_thread);            \
   }                                                                            \
   [[gnu::flatten, clang::always_inline]] void __kmpc_for_static_loop##BW(      \
-      IdentTy *loc, void (*fn)(TY, void *), void *arg, TY num_iters,           \
+      IdentTy *, void (*fn)(TY, void *), void *arg, TY num_iters,              \
       TY num_threads, TY thread_chunk, uint8_t one_iteration_per_thread) {     \
     ompx::StaticLoopChunker<TY, ompx::WorkshareLoopRuntime>::For(              \
-        loc, fn, arg, num_iters, num_threads, thread_chunk,                    \
+        fn, arg, num_iters, num_threads, thread_chunk,                         \
         one_iteration_per_thread);                                             \
   }
 

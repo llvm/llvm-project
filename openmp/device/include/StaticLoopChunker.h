@@ -20,8 +20,6 @@
 #error "Define ASSERT(Condition, Message) before including this header"
 #endif
 
-struct IdentTy;
-
 namespace ompx {
 
 /// Static loop scheduling with queries supplied by Runtime.
@@ -106,7 +104,6 @@ template <typename Ty, typename Runtime> class StaticLoopChunker {
 
 public:
   /// Worksharing `for`-loop.
-  /// \param[in] Loc Description of source location
   /// \param[in] LoopBody Function which corresponds to loop body
   /// \param[in] Arg Pointer to struct which contains loop body args
   /// \param[in] NumIters Number of loop iterations
@@ -115,8 +112,8 @@ public:
   /// \param[in] OneIterationPerThread If true/nonzero, each thread executes
   /// only one loop iteration or one thread chunk. This avoids an outer loop
   /// over all loop iterations/chunks.
-  static void For(IdentTy *Loc, void (*LoopBody)(Ty, void *), void *Arg,
-                  Ty NumIters, Ty NumThreads, Ty ThreadChunk,
+  static void For(void (*LoopBody)(Ty, void *), void *Arg, Ty NumIters,
+                  Ty NumThreads, Ty ThreadChunk,
                   uint8_t OneIterationPerThread) {
     ASSERT(NumIters >= 0, "Bad iteration count");
     ASSERT(ThreadChunk >= 0, "Bad thread count");
@@ -152,7 +149,6 @@ public:
   }
 
   /// Worksharing `distribute`-loop.
-  /// \param[in] Loc Description of source location
   /// \param[in] LoopBody Function which corresponds to loop body
   /// \param[in] Arg Pointer to struct which contains loop body args
   /// \param[in] NumIters Number of loop iterations
@@ -160,9 +156,8 @@ public:
   /// \param[in] OneIterationPerThread If true/nonzero, each thread executes
   /// only one loop iteration or one thread chunk. This avoids an outer loop
   /// over all loop iterations/chunks.
-  static void Distribute(IdentTy *Loc, void (*LoopBody)(Ty, void *), void *Arg,
-                         Ty NumIters, Ty BlockChunk,
-                         uint8_t OneIterationPerThread) {
+  static void Distribute(void (*LoopBody)(Ty, void *), void *Arg, Ty NumIters,
+                         Ty BlockChunk, uint8_t OneIterationPerThread) {
     ASSERT(Runtime::getLevel() == 0, "Bad distribute");
     ASSERT(Runtime::getActiveLevel() == 0, "Bad distribute");
     ASSERT(Runtime::getParallelRegionFn() == nullptr, "Bad distribute");
@@ -204,7 +199,6 @@ public:
   }
 
   /// Worksharing `distribute parallel for`-loop.
-  /// \param[in] Loc Description of source location
   /// \param[in] LoopBody Function which corresponds to loop body
   /// \param[in] Arg Pointer to struct which contains loop body args
   /// \param[in] NumIters Number of loop iterations
@@ -214,10 +208,9 @@ public:
   /// \param[in] OneIterationPerThread If true/nonzero, each thread executes
   /// only one loop iteration or one thread chunk. This avoids an outer loop
   /// over all loop iterations/chunks.
-  static void DistributeFor(IdentTy *Loc, void (*LoopBody)(Ty, void *),
-                            void *Arg, Ty NumIters, Ty NumThreads,
-                            Ty BlockChunk, Ty ThreadChunk,
-                            uint8_t OneIterationPerThread) {
+  static void DistributeFor(void (*LoopBody)(Ty, void *), void *Arg,
+                            Ty NumIters, Ty NumThreads, Ty BlockChunk,
+                            Ty ThreadChunk, uint8_t OneIterationPerThread) {
     ASSERT(Runtime::getLevel() == 1, "Bad distribute");
     ASSERT(Runtime::getActiveLevel() == 1, "Bad distribute");
     ASSERT(Runtime::getParallelRegionFn() == nullptr, "Bad distribute");
