@@ -195,35 +195,6 @@ SlotAcquisitionResult acquireSlot(std::mutex &CacheLock, Map &M, const Key &K) {
 }
 } // namespace
 
-const CachedRealPath *
-DependencyScanningFilesystemSharedCache::CacheShard::findRealPathByFilename(
-    StringRef Filename) const {
-  assert(llvm::sys::path::is_absolute_gnu(Filename));
-  std::lock_guard<std::mutex> LockGuard(CacheLock);
-  auto It = CacheByFilename.find(Filename);
-  return It == CacheByFilename.end() ? nullptr : It->getValue().RealPath;
-}
-
-const CachedRealPath &DependencyScanningFilesystemSharedCache::CacheShard::
-    getOrEmplaceRealPathForFilename(StringRef Filename,
-                                    llvm::ErrorOr<llvm::StringRef> RealPath) {
-  std::lock_guard<std::mutex> LockGuard(CacheLock);
-
-  const CachedRealPath *&StoredRealPath = CacheByFilename[Filename].RealPath;
-  if (!StoredRealPath) {
-    auto OwnedRealPath = [&]() -> CachedRealPath {
-      if (!RealPath)
-        return RealPath.getError();
-      return RealPath->str();
-    }();
-
-    StoredRealPath = new (RealPathStorage.Allocate())
-        CachedRealPath(std::move(OwnedRealPath));
-  }
-
-  return *StoredRealPath;
-}
-
 static IntrusiveRefCntPtr<llvm::vfs::FileSystem>
 combineGlobalAndLocalFS(IntrusiveRefCntPtr<llvm::vfs::FileSystem> GlobalFS,
                         IntrusiveRefCntPtr<llvm::vfs::FileSystem> LocalFS) {
@@ -504,24 +475,34 @@ DependencyScanningWorkerFilesystem::getRealPath(const Twine &Path,
   // If we have the result in the shared cache, cache it locally.
   auto &Shard =
       Service.getSharedCache().getShardForFilename(*FilenameForLookup);
-  if (const auto *ShardRealPath =
-          Shard.findRealPathByFilename(*FilenameForLookup)) {
-    Local.RealPath = ShardRealPath;
-    return HandleCachedRealPath(*Local.RealPath);
+  {
+    std::lock_guard<std::mutex> ShardLock(Shard.CacheLock);
+    auto It = Shard.CacheByFilename.find(*FilenameForLookup);
+    if (It != Shard.CacheByFilename.end())
+      Local.RealPath = It->getValue().RealPath;
   }
+  if (Local.RealPath)
+    return HandleCachedRealPath(*Local.RealPath);
 
   // If we don't know the real path, compute it...
   std::error_code EC = BaseFS->getRealPath(OriginalFilename, Output);
-  llvm::ErrorOr<llvm::StringRef> ComputedRealPath = EC;
-  if (!EC)
-    ComputedRealPath = StringRef{Output.data(), Output.size()};
 
   // ...and try to write it into the shared cache. In case some other thread won
   // this race and already wrote its own result there, just adopt it. Write
   // whatever is in the shared cache into the local one.
-  const auto &RealPath = Shard.getOrEmplaceRealPathForFilename(
-      *FilenameForLookup, ComputedRealPath);
-  Local.RealPath = &RealPath;
+  {
+    std::lock_guard<std::mutex> ShardLock(Shard.CacheLock);
+    const CachedRealPath *&SharedRealPath =
+        Shard.CacheByFilename[*FilenameForLookup].RealPath;
+    if (!SharedRealPath) {
+      CachedRealPath ComputedRealPath = EC;
+      if (!EC)
+        ComputedRealPath = std::string(Output.begin(), Output.end());
+      SharedRealPath = new (Shard.RealPathStorage.Allocate())
+          CachedRealPath(std::move(ComputedRealPath));
+    }
+    Local.RealPath = SharedRealPath;
+  }
   return HandleCachedRealPath(*Local.RealPath);
 }
 
