@@ -1356,6 +1356,18 @@ static bool hasChangeableCCImpl(Function *F) {
   return !F->hasAddressTaken();
 }
 
+/// Return true if \p F contains a musttail call or is the callee of one.
+static bool hasMustTailCallsOrCallers(Function &F) {
+  for (User *U : F.users())
+    if (auto *CI = dyn_cast<CallInst>(U))
+      if (CI->isMustTailCall())
+        return true;
+  for (BasicBlock &BB : F)
+    if (BB.getTerminatingMustTailCall())
+      return true;
+  return false;
+}
+
 using ChangeableCCCacheTy = SmallDenseMap<Function *, bool, 8>;
 static bool hasChangeableCC(Function *F,
                             ChangeableCCCacheTy &ChangeableCCCache) {
@@ -1706,9 +1718,12 @@ OptimizeFunctions(Module &M,
     }
 
     if (F.getAttributes().hasAttrSomewhere(Attribute::Nest) &&
-        !F.hasAddressTaken()) {
+        !F.hasAddressTaken() && !hasMustTailCallsOrCallers(F)) {
       // The function is not used by a trampoline intrinsic, so it is safe
-      // to remove the 'nest' attribute.
+      // to remove the 'nest' attribute. Keep it if a musttail call is
+      // involved, since that forwards the incoming registers as they are.
+      // For example, a WholeProgramDevirt branch funnel gets the vtable in
+      // the nest register and forwards the remaining arguments untouched.
       RemoveAttribute(&F, Attribute::Nest);
       ++NumNestRemoved;
       Changed = true;
