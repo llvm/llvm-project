@@ -485,7 +485,7 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         (isa<FPMathOperator>(I) &&
          Inner.getFastMathFlags() != I.getFastMathFlags()))
       return nullptr;
-    return SimplifySelectsFeedingBinaryOp(I, A, C);
+    return SimplifySelectsFeedingBinaryOp(Inner, A, C);
   };
 
   do {
