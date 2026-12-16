@@ -855,11 +855,10 @@ static Value *findBasePointer(Value *I, DefiningValueMapTy &Cache,
       F(IE->getOperand(0));
       F(IE->getOperand(1));
     } else if (auto *SV = dyn_cast<ShuffleVectorInst>(BDV)) {
-      // For a canonical broadcast, ignore the undef argument
-      // (without this, we insert a parallel base shuffle for every broadcast)
-      F(SV->getOperand(0));
-      if (!SV->isZeroEltSplat() || readsOperand(*SV, 1))
-        F(SV->getOperand(1));
+      // Visit only the operands that are accessed according to the mask.
+      for (unsigned OpIdx : {0, 1})
+        if (readsOperand(*SV, OpIdx))
+          F(SV->getOperand(OpIdx));
     } else {
       llvm_unreachable("unexpected BDV type");
     }
@@ -1222,13 +1221,14 @@ static Value *findBasePointer(Value *I, DefiningValueMapTy &Cache,
         Value *Base = getBaseForInput(InVal, BaseSV);
         BaseSV->setOperand(OperandIdx, Base);
       };
-      UpdateOperand(0); // vector operand
-      if (!BdvSV->isZeroEltSplat() || readsOperand(*BdvSV, 1))
-        UpdateOperand(1); // vector operand
-      else {
-        // Never read, so just use poison
-        Value *InVal = BdvSV->getOperand(1);
-        BaseSV->setOperand(1, PoisonValue::get(InVal->getType()));
+      for (unsigned OpIdx : {0, 1}) {
+        if (readsOperand(*BdvSV, OpIdx)) {
+          UpdateOperand(OpIdx); // vector operand
+        } else {
+          // Never read, so just use poison
+          Value *InVal = BdvSV->getOperand(OpIdx);
+          BaseSV->setOperand(OpIdx, PoisonValue::get(InVal->getType()));
+        }
       }
     }
   }

@@ -29,11 +29,9 @@ define <2 x ptr addrspace(1)> @reverse(ptr %p) gc "statepoint-example" {
 ; CHECK-SAME: ptr [[P:%.*]]) gc "statepoint-example" {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[V:%.*]] = load <2 x ptr addrspace(1)>, ptr [[P]], align 16
-; CHECK-NEXT:    [[S_BASE:%.*]] = shufflevector <2 x ptr addrspace(1)> [[V]], <2 x ptr addrspace(1)> zeroinitializer, <2 x i32> <i32 1, i32 0>, !is_base_value [[META0:![0-9]+]]
 ; CHECK-NEXT:    [[S:%.*]] = shufflevector <2 x ptr addrspace(1)> [[V]], <2 x ptr addrspace(1)> poison, <2 x i32> <i32 1, i32 0>
-; CHECK-NEXT:    [[STATEPOINT_TOKEN:%.*]] = call token (i64, i32, ptr, i32, i32, ...) @llvm.experimental.gc.statepoint.p0(i64 2882400000, i32 0, ptr elementtype(void ()) @foo, i32 0, i32 0, i32 0, i32 0) [ "deopt"(), "gc-live"(<2 x ptr addrspace(1)> [[S]], <2 x ptr addrspace(1)> [[S_BASE]]) ]
-; CHECK-NEXT:    [[S_RELOCATED:%.*]] = call coldcc <2 x ptr addrspace(1)> @llvm.experimental.gc.relocate.v2p1(token [[STATEPOINT_TOKEN]], i32 1, i32 0)
-; CHECK-NEXT:    [[S_BASE_RELOCATED:%.*]] = call coldcc <2 x ptr addrspace(1)> @llvm.experimental.gc.relocate.v2p1(token [[STATEPOINT_TOKEN]], i32 1, i32 1)
+; CHECK-NEXT:    [[STATEPOINT_TOKEN:%.*]] = call token (i64, i32, ptr, i32, i32, ...) @llvm.experimental.gc.statepoint.p0(i64 2882400000, i32 0, ptr elementtype(void ()) @foo, i32 0, i32 0, i32 0, i32 0) [ "deopt"(), "gc-live"(<2 x ptr addrspace(1)> [[S]]) ]
+; CHECK-NEXT:    [[S_RELOCATED:%.*]] = call coldcc <2 x ptr addrspace(1)> @llvm.experimental.gc.relocate.v2p1(token [[STATEPOINT_TOKEN]], i32 0, i32 0)
 ; CHECK-NEXT:    ret <2 x ptr addrspace(1)> [[S_RELOCATED]]
 ;
 entry:
@@ -71,7 +69,7 @@ define <2 x ptr addrspace(1)> @op0_splat_poison_operand(ptr %p) gc "statepoint-e
 ; CHECK-SAME: ptr [[P:%.*]]) gc "statepoint-example" {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[V:%.*]] = load <2 x ptr addrspace(1)>, ptr [[P]], align 16
-; CHECK-NEXT:    [[S_BASE:%.*]] = shufflevector <2 x ptr addrspace(1)> zeroinitializer, <2 x ptr addrspace(1)> poison, <2 x i32> zeroinitializer, !is_base_value [[META0]]
+; CHECK-NEXT:    [[S_BASE:%.*]] = shufflevector <2 x ptr addrspace(1)> zeroinitializer, <2 x ptr addrspace(1)> poison, <2 x i32> zeroinitializer, !is_base_value [[META0:![0-9]+]]
 ; CHECK-NEXT:    [[S:%.*]] = shufflevector <2 x ptr addrspace(1)> poison, <2 x ptr addrspace(1)> [[V]], <2 x i32> zeroinitializer
 ; CHECK-NEXT:    [[STATEPOINT_TOKEN:%.*]] = call token (i64, i32, ptr, i32, i32, ...) @llvm.experimental.gc.statepoint.p0(i64 2882400000, i32 0, ptr elementtype(void ()) @foo, i32 0, i32 0, i32 0, i32 0) [ "deopt"(), "gc-live"(<2 x ptr addrspace(1)> [[S]], <2 x ptr addrspace(1)> [[S_BASE]]) ]
 ; CHECK-NEXT:    [[S_RELOCATED:%.*]] = call coldcc <2 x ptr addrspace(1)> @llvm.experimental.gc.relocate.v2p1(token [[STATEPOINT_TOKEN]], i32 1, i32 0)
@@ -92,7 +90,7 @@ define <2 x ptr addrspace(1)> @op1_splat_poison_operand(ptr %p) gc "statepoint-e
 ; CHECK-SAME: ptr [[P:%.*]]) gc "statepoint-example" {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[V:%.*]] = load <2 x ptr addrspace(1)>, ptr [[P]], align 16
-; CHECK-NEXT:    [[S_BASE:%.*]] = shufflevector <2 x ptr addrspace(1)> [[V]], <2 x ptr addrspace(1)> zeroinitializer, <2 x i32> <i32 2, i32 2>, !is_base_value [[META0]]
+; CHECK-NEXT:    [[S_BASE:%.*]] = shufflevector <2 x ptr addrspace(1)> poison, <2 x ptr addrspace(1)> zeroinitializer, <2 x i32> <i32 2, i32 2>, !is_base_value [[META0]]
 ; CHECK-NEXT:    [[S:%.*]] = shufflevector <2 x ptr addrspace(1)> [[V]], <2 x ptr addrspace(1)> poison, <2 x i32> <i32 2, i32 2>
 ; CHECK-NEXT:    [[STATEPOINT_TOKEN:%.*]] = call token (i64, i32, ptr, i32, i32, ...) @llvm.experimental.gc.statepoint.p0(i64 2882400000, i32 0, ptr elementtype(void ()) @foo, i32 0, i32 0, i32 0, i32 0) [ "deopt"(), "gc-live"(<2 x ptr addrspace(1)> [[S]], <2 x ptr addrspace(1)> [[S_BASE]]) ]
 ; CHECK-NEXT:    [[S_RELOCATED:%.*]] = call coldcc <2 x ptr addrspace(1)> @llvm.experimental.gc.relocate.v2p1(token [[STATEPOINT_TOKEN]], i32 1, i32 0)
@@ -108,18 +106,17 @@ entry:
 
 ; Every mask element is poison.
 ; The base of %d should be null.
-; FIXME: Don't report %s.base as the base of %d: all elements are poison.
+; FIXME: Don't report %s as the base of %d: all elements are poison.
 define <2 x ptr addrspace(1)> @all_poison_derived(ptr %p) gc "statepoint-example" {
 ; CHECK-LABEL: define <2 x ptr addrspace(1)> @all_poison_derived(
 ; CHECK-SAME: ptr [[P:%.*]]) gc "statepoint-example" {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[V:%.*]] = load <2 x ptr addrspace(1)>, ptr [[P]], align 16
-; CHECK-NEXT:    [[S_BASE:%.*]] = shufflevector <2 x ptr addrspace(1)> [[V]], <2 x ptr addrspace(1)> zeroinitializer, <2 x i32> poison, !is_base_value [[META0]]
 ; CHECK-NEXT:    [[S:%.*]] = shufflevector <2 x ptr addrspace(1)> [[V]], <2 x ptr addrspace(1)> poison, <2 x i32> poison
 ; CHECK-NEXT:    [[D:%.*]] = getelementptr i8, <2 x ptr addrspace(1)> [[S]], i64 16
-; CHECK-NEXT:    [[STATEPOINT_TOKEN:%.*]] = call token (i64, i32, ptr, i32, i32, ...) @llvm.experimental.gc.statepoint.p0(i64 2882400000, i32 0, ptr elementtype(void ()) @foo, i32 0, i32 0, i32 0, i32 0) [ "deopt"(), "gc-live"(<2 x ptr addrspace(1)> [[D]], <2 x ptr addrspace(1)> [[S_BASE]]) ]
-; CHECK-NEXT:    [[D_RELOCATED:%.*]] = call coldcc <2 x ptr addrspace(1)> @llvm.experimental.gc.relocate.v2p1(token [[STATEPOINT_TOKEN]], i32 1, i32 0)
-; CHECK-NEXT:    [[S_BASE_RELOCATED:%.*]] = call coldcc <2 x ptr addrspace(1)> @llvm.experimental.gc.relocate.v2p1(token [[STATEPOINT_TOKEN]], i32 1, i32 1)
+; CHECK-NEXT:    [[STATEPOINT_TOKEN:%.*]] = call token (i64, i32, ptr, i32, i32, ...) @llvm.experimental.gc.statepoint.p0(i64 2882400000, i32 0, ptr elementtype(void ()) @foo, i32 0, i32 0, i32 0, i32 0) [ "deopt"(), "gc-live"(<2 x ptr addrspace(1)> [[S]]) ]
+; CHECK-NEXT:    [[S_RELOCATED:%.*]] = call coldcc <2 x ptr addrspace(1)> @llvm.experimental.gc.relocate.v2p1(token [[STATEPOINT_TOKEN]], i32 0, i32 0)
+; CHECK-NEXT:    [[D_RELOCATED:%.*]] = getelementptr i8, <2 x ptr addrspace(1)> [[S_RELOCATED]], i64 16
 ; CHECK-NEXT:    ret <2 x ptr addrspace(1)> [[D_RELOCATED]]
 ;
 entry:
@@ -187,14 +184,11 @@ define <2 x ptr addrspace(1)> @op1_splat_phi_op0(i1 %c, ptr %p, ptr %q, ptr %r) 
 ; CHECK-NEXT:    [[V1:%.*]] = getelementptr i8, <2 x ptr addrspace(1)> [[L]], i64 8
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[V_BASE:%.*]] = phi <2 x ptr addrspace(1)> [ [[V0]], %[[A]] ], [ [[L]], %[[B]] ], !is_base_value [[META0]]
 ; CHECK-NEXT:    [[V:%.*]] = phi <2 x ptr addrspace(1)> [ [[V0]], %[[A]] ], [ [[V1]], %[[B]] ]
 ; CHECK-NEXT:    [[W:%.*]] = load <2 x ptr addrspace(1)>, ptr [[R]], align 16
-; CHECK-NEXT:    [[S_BASE:%.*]] = shufflevector <2 x ptr addrspace(1)> [[V_BASE]], <2 x ptr addrspace(1)> [[W]], <2 x i32> <i32 2, i32 2>, !is_base_value [[META0]]
 ; CHECK-NEXT:    [[S:%.*]] = shufflevector <2 x ptr addrspace(1)> [[V]], <2 x ptr addrspace(1)> [[W]], <2 x i32> <i32 2, i32 2>
-; CHECK-NEXT:    [[STATEPOINT_TOKEN:%.*]] = call token (i64, i32, ptr, i32, i32, ...) @llvm.experimental.gc.statepoint.p0(i64 2882400000, i32 0, ptr elementtype(void ()) @foo, i32 0, i32 0, i32 0, i32 0) [ "deopt"(), "gc-live"(<2 x ptr addrspace(1)> [[S]], <2 x ptr addrspace(1)> [[S_BASE]]) ]
-; CHECK-NEXT:    [[S_RELOCATED:%.*]] = call coldcc <2 x ptr addrspace(1)> @llvm.experimental.gc.relocate.v2p1(token [[STATEPOINT_TOKEN]], i32 1, i32 0)
-; CHECK-NEXT:    [[S_BASE_RELOCATED:%.*]] = call coldcc <2 x ptr addrspace(1)> @llvm.experimental.gc.relocate.v2p1(token [[STATEPOINT_TOKEN]], i32 1, i32 1)
+; CHECK-NEXT:    [[STATEPOINT_TOKEN:%.*]] = call token (i64, i32, ptr, i32, i32, ...) @llvm.experimental.gc.statepoint.p0(i64 2882400000, i32 0, ptr elementtype(void ()) @foo, i32 0, i32 0, i32 0, i32 0) [ "deopt"(), "gc-live"(<2 x ptr addrspace(1)> [[S]]) ]
+; CHECK-NEXT:    [[S_RELOCATED:%.*]] = call coldcc <2 x ptr addrspace(1)> @llvm.experimental.gc.relocate.v2p1(token [[STATEPOINT_TOKEN]], i32 0, i32 0)
 ; CHECK-NEXT:    ret <2 x ptr addrspace(1)> [[S_RELOCATED]]
 ;
 entry:
@@ -282,7 +276,7 @@ define <2 x ptr addrspace(1)> @op1_splat_phi(i1 %c, ptr %p, ptr %q, ptr %r) gc "
 ; CHECK:       [[MERGE]]:
 ; CHECK-NEXT:    [[V_BASE:%.*]] = phi <2 x ptr addrspace(1)> [ [[V0]], %[[A]] ], [ [[L]], %[[B]] ], !is_base_value [[META0]]
 ; CHECK-NEXT:    [[V:%.*]] = phi <2 x ptr addrspace(1)> [ [[V0]], %[[A]] ], [ [[V1]], %[[B]] ]
-; CHECK-NEXT:    [[S_BASE:%.*]] = shufflevector <2 x ptr addrspace(1)> [[W]], <2 x ptr addrspace(1)> [[V_BASE]], <2 x i32> <i32 2, i32 2>, !is_base_value [[META0]]
+; CHECK-NEXT:    [[S_BASE:%.*]] = shufflevector <2 x ptr addrspace(1)> poison, <2 x ptr addrspace(1)> [[V_BASE]], <2 x i32> <i32 2, i32 2>, !is_base_value [[META0]]
 ; CHECK-NEXT:    [[S:%.*]] = shufflevector <2 x ptr addrspace(1)> [[W]], <2 x ptr addrspace(1)> [[V]], <2 x i32> <i32 2, i32 2>
 ; CHECK-NEXT:    [[STATEPOINT_TOKEN:%.*]] = call token (i64, i32, ptr, i32, i32, ...) @llvm.experimental.gc.statepoint.p0(i64 2882400000, i32 0, ptr elementtype(void ()) @foo, i32 0, i32 0, i32 0, i32 0) [ "deopt"(), "gc-live"(<2 x ptr addrspace(1)> [[S]], <2 x ptr addrspace(1)> [[S_BASE]]) ]
 ; CHECK-NEXT:    [[S_RELOCATED:%.*]] = call coldcc <2 x ptr addrspace(1)> @llvm.experimental.gc.relocate.v2p1(token [[STATEPOINT_TOKEN]], i32 1, i32 0)
