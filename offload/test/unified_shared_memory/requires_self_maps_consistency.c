@@ -1,6 +1,7 @@
 // clang-format off
 // RUN: %libomptarget-compile-generic -DREQ=0x48 && %libomptarget-run-generic 2>&1 | %fcheck-generic -check-prefix=GOOD
 // RUN: %libomptarget-compile-generic -DREQ=0x08 && %not --crash %libomptarget-run-generic 2>&1 | %fcheck-generic -check-prefix=BAD
+// RUN: %libomptarget-compile-generic -DREQ=0xc8 && %not --crash %libomptarget-run-generic 2>&1 | %fcheck-generic -check-prefix=BAD-UNTRACKED
 // clang-format on
 
 // requires self_maps must be used consistently by all images, like
@@ -51,6 +52,7 @@ int main() {
   __tgt_register_lib(&bin);
   // GOOD: SUCCESS
   // BAD: '#pragma omp requires self_maps' not used consistently!
+  // BAD-UNTRACKED: ompx_untracked_self_maps' not used consistently!
   printf("SUCCESS\n");
   return 0;
 }
