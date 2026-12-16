@@ -30,8 +30,7 @@ static std::mutex &getInitMutex() {
 }
 static int32_t InitRefCount = 0;
 
-void initAccRuntime() {
-  std::scoped_lock<std::mutex> Lock(getInitMutex());
+static void initLocked(bool InitAllDevices) {
   assert(InitRefCount >= 0 && "Ref count cannot be negative.");
 
   if (InitRefCount++ == 0) {
@@ -39,15 +38,26 @@ void initAccRuntime() {
     assert(!PM && "PM is present");
     PM = new PluginManager();
     PM->init();
-    PM->initializeAllDevices();
+    // Tear down before liboffload deinitializes the platforms at exit.
+    if (PM->isLibOffloadInitialized())
+      if (ol_result_t Res = olRegisterShutdownCallback(
+              [](void *) {
+                if (PM)
+                  PM->deinitDevices();
+              },
+              nullptr))
+        REPORT() << "Failed to register shutdown callback: " << Res->Details;
 
     DM = new DeviceManagerTy();
     DM->init();
   }
+  if (InitAllDevices) {
+    PM->initializeAllDevices();
+    DM->refreshDeviceMapping(/*UpdateDeviceType=*/true);
+  }
 }
 
-void deinitAccRuntime() {
-  std::scoped_lock<std::mutex> Lock(getInitMutex());
+static void deinitLocked() {
   assert(PM && "OpenACC runtime not initialized");
   assert(InitRefCount > 0 && "Ref count cannot be negative.");
 
@@ -62,3 +72,28 @@ void deinitAccRuntime() {
     PM = nullptr;
   }
 }
+
+namespace llvm::acc::target {
+void initRuntime(bool InitAllDevices) {
+  std::scoped_lock<std::mutex> Lock(getInitMutex());
+  initLocked(InitAllDevices);
+}
+
+void deinitRuntime() {
+  std::scoped_lock<std::mutex> Lock(getInitMutex());
+  deinitLocked();
+}
+
+void registerLib(__tgt_bin_desc *Desc) {
+  std::scoped_lock<std::mutex> Lock(getInitMutex());
+  initLocked(/*InitAllDevices=*/false);
+  PM->registerLib(Desc);
+  DM->refreshDeviceMapping(/*UpdateDeviceType=*/true);
+}
+
+void unregisterLib(__tgt_bin_desc *Desc) {
+  std::scoped_lock<std::mutex> Lock(getInitMutex());
+  PM->unregisterLib(Desc);
+  deinitLocked();
+}
+} // namespace llvm::acc::target
