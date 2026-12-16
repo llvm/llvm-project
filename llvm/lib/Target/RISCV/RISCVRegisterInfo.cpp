@@ -645,9 +645,9 @@ static std::optional<int64_t> getXqciloWideOffset(const RISCVSubtarget &ST,
   // Depending on how far the offset exceeds the simm26 range, the candidates
   // are: addi + 6-byte lw/sw [10-byte] -> c.addi4spn + 6-byte lw/sw [8-byte]
   // lui + c.add + 4-byte lw/sw [10-byte] -> lui + c.add + 2-byte lw/sw [8-byte]
-  // The combos on the rhs are preferred over the lhs combos since they
-  // are smaller in size. And, between the combos on either side, the one
-  // with fewer instructions is preferred.
+  // c.addi4spn + 6-byte lw/sw is always preferred. lui + c.add + 2-byte lw/sw
+  // (3 instructions, 8 bytes) is preferred over addi + 6-byte lw/sw
+  // (2 instructions, 10 bytes) only when optimizing for size.
   int64_t Imm26 = Val < 0 ? minIntN(26) : maxIntN(26);
   int64_t Adj = Val - Imm26;
 
@@ -663,7 +663,8 @@ static std::optional<int64_t> getXqciloWideOffset(const RISCVSubtarget &ST,
 
   if (IsAddiCompressible)
     return Val - Adj;
-  if (isMemoryAccessCompressible(ST, MI, SignExtend64<12>(Val)))
+  if (MI.getMF()->getFunction().hasOptSize() &&
+      isMemoryAccessCompressible(ST, MI, SignExtend64<12>(Val)))
     return std::nullopt;
   if (isInt<12>(Adj))
     return Val - Adj;

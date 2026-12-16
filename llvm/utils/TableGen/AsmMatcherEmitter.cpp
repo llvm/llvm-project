@@ -754,8 +754,7 @@ struct MatchableInfo {
   void dump() const;
 
 private:
-  void tokenizeAsmString(AsmMatcherInfo const &Info,
-                         AsmVariantInfo const &Variant);
+  void tokenizeAsmString(const AsmVariantInfo &Variant);
   void addAsmOperand(StringRef Token, bool IsIsolatedToken = false);
 };
 
@@ -974,7 +973,7 @@ void MatchableInfo::initialize(
   AsmString = CodeGenInstruction::FlattenAsmStringVariants(
       AsmString, Variant.AsmVariantNo);
 
-  tokenizeAsmString(Info, Variant);
+  tokenizeAsmString(Variant);
 
   // The first token of the instruction is the mnemonic, which must be a
   // simple string, not a $foo variable or a singleton register.
@@ -1021,8 +1020,7 @@ void MatchableInfo::addAsmOperand(StringRef Token, bool IsIsolatedToken) {
 }
 
 /// tokenizeAsmString - Tokenize a simplified assembly string.
-void MatchableInfo::tokenizeAsmString(const AsmMatcherInfo &Info,
-                                      AsmVariantInfo const &Variant) {
+void MatchableInfo::tokenizeAsmString(const AsmVariantInfo &Variant) {
   StringRef String = AsmString;
   size_t Prev = 0;
   bool InTok = false;

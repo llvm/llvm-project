@@ -327,10 +327,12 @@ bool VectorCombine::vectorizeLoadInsert(Instruction &I) {
   unsigned AS = Load->getPointerAddressSpace();
   InstructionCost OldCost =
       TTI.getMemoryOpCost(Instruction::Load, LoadTy, Alignment, AS, CostKind);
-  APInt DemandedElts = APInt::getOneBitSet(MinVecNumElts, 0);
-  OldCost +=
-      TTI.getScalarizationOverhead(MinVecTy, DemandedElts,
-                                   /* Insert */ true, HasExtract, CostKind);
+
+  auto *InsertEltTy = cast<FixedVectorType>(I.getType());
+  unsigned InsertEltNumEls = InsertEltTy->getNumElements();
+  APInt DemandedElts = APInt::getOneBitSet(InsertEltNumEls, 0);
+  OldCost += TTI.getScalarizationOverhead(
+      InsertEltTy, DemandedElts, /*Insert=*/true, HasExtract, CostKind);
 
   // New pattern: load VecPtr
   InstructionCost NewCost =
@@ -353,6 +355,8 @@ bool VectorCombine::vectorizeLoadInsert(Instruction &I) {
 
   // We can aggressively convert to the vector form because the backend can
   // invert this transform if it does not result in a performance win.
+  LLVM_DEBUG(dbgs() << "vectorizeLoadInsert: OldCost: " << OldCost
+                    << " vs NewCost: " << NewCost << '\n');
   if (OldCost < NewCost || !NewCost.isValid())
     return false;
 
@@ -535,6 +539,14 @@ bool VectorCombine::isExtractExtractCheap(ExtractElementInst *Ext0,
   unsigned BestInsIndex = Extract0Cost > Extract1Cost ? Ext1Index : Ext0Index;
   InstructionCost CheapExtractCost = std::min(Extract0Cost, Extract1Cost);
 
+  // The new extract reads from the result of the vector op. For compares, that
+  // is a vector of i1, which can be much more expensive to extract from.
+  InstructionCost NewExtractCost =
+      IsBinOp ? CheapExtractCost
+              : TTI.getVectorInstrCost(Instruction::ExtractElement,
+                                       CmpInst::makeCmpResultType(VecTy),
+                                       CostKind, BestInsIndex);
+
   // Extra uses of the extracts mean that we include those costs in the
   // vector total because those instructions will not be eliminated.
   InstructionCost OldCost, NewCost;
@@ -546,12 +558,12 @@ bool VectorCombine::isExtractExtractCheap(ExtractElementInst *Ext0,
     bool HasUseTax = Ext0 == Ext1 ? !Ext0->hasNUses(2)
                                   : !Ext0->hasOneUse() || !Ext1->hasOneUse();
     OldCost = CheapExtractCost + ScalarOpCost;
-    NewCost = VectorOpCost + CheapExtractCost + HasUseTax * CheapExtractCost;
+    NewCost = VectorOpCost + NewExtractCost + HasUseTax * CheapExtractCost;
   } else {
     // Handle the general case. Each extract is actually a different value:
     // opcode (extelt V0, C0), (extelt V1, C1) --> extelt (opcode V0, V1), C
     OldCost = Extract0Cost + Extract1Cost + ScalarOpCost;
-    NewCost = VectorOpCost + CheapExtractCost +
+    NewCost = VectorOpCost + NewExtractCost +
               !Ext0->hasOneUse() * Extract0Cost +
               !Ext1->hasOneUse() * Extract1Cost;
   }

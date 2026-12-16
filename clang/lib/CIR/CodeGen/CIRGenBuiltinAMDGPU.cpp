@@ -136,8 +136,7 @@ static mlir::Value emitAMDGPUAtomicRMW(CIRGenFunction &cgf,
   auto rmw = cir::AtomicFetchOp::create(
       builder, loc, ptr.emitRawPointer(), val, binOp, order, scope,
       /*alignment=*/nullptr, isVolatile, /*fetch_first=*/true);
-  rmw->setAttr(cir::CIRDialect::getAMDGPURawAtomicAttrName(),
-               builder.getUnitAttr());
+  cir::setUnitAttr(rmw, cir::UnitAttrKind::AMDGPURawAtomic);
   return builder.createBitcast(loc, rmw->getResult(0), origTy);
 }
 
@@ -795,6 +794,18 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
   case AMDGPU::BI__builtin_amdgcn_fmed3f:
   case AMDGPU::BI__builtin_amdgcn_fmed3h:
     return emitBuiltinWithOneOverloadedType<3>(expr, "amdgcn.fmed3").getValue();
+  case AMDGPU::BI__builtin_amdgcn_fdot2c_f32_bf16: {
+    // Same operation as fdot2_f32_bf16
+    mlir::Location loc = getLoc(expr->getExprLoc());
+    mlir::Value src0 = emitScalarExpr(expr->getArg(0));
+    mlir::Value src1 = emitScalarExpr(expr->getArg(1));
+    mlir::Value src2 = emitScalarExpr(expr->getArg(2));
+    bool clamp =
+        expr->getArg(3)->EvaluateKnownConstInt(getContext()).getBoolValue();
+    return builder.emitIntrinsicCallOp(
+        loc, "amdgcn.fdot2.f32.bf16", convertType(expr->getType()),
+        mlir::ValueRange{src0, src1, src2, builder.getBool(clamp, loc)});
+  }
   case AMDGPU::BI__builtin_amdgcn_ds_append:
   case AMDGPU::BI__builtin_amdgcn_ds_consume: {
     mlir::Location loc = getLoc(expr->getExprLoc());
