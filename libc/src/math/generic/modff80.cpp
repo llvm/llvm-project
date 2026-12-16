@@ -13,7 +13,6 @@
 
 #include "src/math/modff80.h"
 #include "src/__support/CPP/bit.h"
-#include "src/__support/FPUtil/float80.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/math/modff80.h"

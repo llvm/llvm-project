@@ -16,4 +16,6 @@
 #include "src/__support/FPUtil/float80.h"
 #include "src/math/modff80.h"
 
-LIST_MODF_TESTS(Modff80, float80, LIBC_NAMESPACE::modff80)
+using LIBC_NAMESPACE::fputil::Float80;
+
+LIST_MODF_TESTS(Modff80, Float80, LIBC_NAMESPACE::modff80)
