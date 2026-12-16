@@ -82,16 +82,19 @@ entry:
 
 for.body:                                         ; preds = %for.body, %entry
   %phi = phi i32 [ %dec, %for.body ], [ %inp, %entry ]
+  %acc = phi i32 [ %xor, %for.body ], [ 0, %entry ]
   %load = ptrtoint ptr @tls_var to i32
   %val = add i32 %load, %phi
+  %xor = xor i32 %acc, %phi
   %dec = add i32 %phi, -1
   %cmp = icmp sgt i32 %phi, 1
   br i1 %cmp, label %for.body, label %return
 
 return:                                           ; preds = %for.body
-  ret i32 %val
+  %res = add i32 %val, %xor
+  ret i32 %res
 ; CHECK-LABEL: @test4
+; CHECK: __tls_get_addr
 ; CHECK: mtctr
 ; CHECK: bdnz
-; CHECK: __tls_get_addr
 }
