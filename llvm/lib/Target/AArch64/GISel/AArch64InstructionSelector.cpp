@@ -2119,9 +2119,10 @@ bool AArch64InstructionSelector::preISelLower(MachineInstr &I) {
     MRI.setRegBank(FPRDst, RBI.getRegBank(AArch64::FPRRegBankID));
     I.getOperand(0).setReg(FPRDst);
 
-    BuildMI(MBB, std::next(I.getIterator()), MIMetadata(I),
-            TII.get(TargetOpcode::COPY), DstReg)
-        .addReg(FPRDst);
+    auto Copy = BuildMI(MBB, std::next(I.getIterator()), MIMetadata(I),
+                        TII.get(TargetOpcode::COPY), DstReg)
+                    .addReg(FPRDst);
+    selectCopy(*Copy, TII, MRI, TRI, RBI);
     return true;
   }
   case TargetOpcode::G_SPLAT_VECTOR: {

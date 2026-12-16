@@ -37,7 +37,6 @@
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
-#include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/IRBuilder.h"
@@ -61,7 +60,6 @@ class MVETailPredication : public LoopPass {
   SmallVector<IntrinsicInst*, 4> MaskedInsts;
   Loop *L = nullptr;
   ScalarEvolution *SE = nullptr;
-  TargetTransformInfo *TTI = nullptr;
   const ARMSubtarget *ST = nullptr;
 
 public:
@@ -72,7 +70,6 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.addRequired<ScalarEvolutionWrapperPass>();
     AU.addRequired<TargetPassConfig>();
-    AU.addRequired<TargetTransformInfoWrapperPass>();
     AU.setPreservesCFG();
   }
 
@@ -106,7 +103,6 @@ bool MVETailPredication::runOnLoop(Loop *L, LPPassManager&) {
   ST = &TM.getSubtarget<ARMSubtarget>(F);
   if (ST->getCLOpts().tail_predication == TailPredication::Disabled)
     return false;
-  TTI = &getAnalysis<TargetTransformInfoWrapperPass>().getTTI(F);
   SE = &getAnalysis<ScalarEvolutionWrapperPass>().getSE();
   this->L = L;
 
