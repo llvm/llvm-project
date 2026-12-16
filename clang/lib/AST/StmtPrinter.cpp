@@ -1884,14 +1884,14 @@ void StmtPrinter::VisitOMPIteratorExpr(OMPIteratorExpr *Node) {
 }
 
 void StmtPrinter::PrintCallArgs(CallExpr *Call, unsigned FirstArg) {
+  llvm::ListSeparator Sep;
   for (unsigned i = FirstArg, e = Call->getNumArgs(); i != e; ++i) {
     if (isa<CXXDefaultArgExpr>(Call->getArg(i))) {
       // Don't print any defaulted arguments
       break;
     }
 
-    if (i != FirstArg)
-      OS << ", ";
+    OS << Sep;
     PrintExpr(Call->getArg(i));
   }
 }
