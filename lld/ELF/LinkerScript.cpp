@@ -22,6 +22,7 @@
 #include "Writer.h"
 #include "lld/Common/CommonLinkerContext.h"
 #include "lld/Common/Strings.h"
+#include "llvm/ADT/RadixTree.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/BinaryFormat/ELF.h"
@@ -291,7 +292,7 @@ void LinkerScript::addSymbol(SymbolAssignment *cmd) {
 
   // Define a symbol.
   ExprValue value = cmd->expression();
-  SectionBase *sec = value.isAbsolute() ? nullptr : value.sec;
+  InputSectionBase *sec = value.isAbsolute() ? nullptr : value.sec;
   uint8_t visibility = cmd->hidden ? STV_HIDDEN : STV_DEFAULT;
 
   // When this function is called, section addresses have not been
@@ -344,7 +345,7 @@ void LinkerScript::declareSymbol(SymbolAssignment *cmd) {
 }
 
 using SymbolAssignmentMap =
-    DenseMap<const Defined *, std::pair<SectionBase *, uint64_t>>;
+    DenseMap<const Defined *, std::pair<InputSectionBase *, uint64_t>>;
 
 // Collect section/value pairs of linker-script-defined symbols. This is used to
 // check whether symbol values converge.
@@ -530,7 +531,7 @@ static void sortSections(MutableArrayRef<InputSectionBase *> vec,
     // ">" is not a mistake. Sections with larger alignments are placed
     // before sections with smaller alignments in order to reduce the
     // amount of padding necessary. This is compatible with GNU.
-    return a->addralign > b->addralign;
+    return a->p2align > b->p2align;
   };
   auto nameComparator = [](InputSectionBase *a, InputSectionBase *b) {
     return a->name < b->name;
@@ -582,7 +583,7 @@ static void sortInputSections(Ctx &ctx, MutableArrayRef<InputSectionBase *> vec,
 SmallVector<InputSectionBase *, 0>
 LinkerScript::computeInputSections(const InputSectionDescription *cmd,
                                    ArrayRef<InputSectionBase *> sections,
-                                   const SectionBase &outCmd) {
+                                   const OutputSection &outCmd) {
   SmallVector<InputSectionBase *, 0> ret;
   DenseSet<InputSectionBase *> spills;
 
@@ -612,7 +613,13 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
     for (const SectionPattern &pat : cmd->sectionPatterns) {
       size_t sizeBeforeCurrPat = ret.size();
 
-      for (size_t i = 0, e = sections.size(); i != e; ++i) {
+      std::optional<ArrayRef<uint32_t>> cands;
+      if (sections.data() == ctx.inputSections.data())
+        if (auto it = candidates.find(&pat); it != candidates.end())
+          cands = it->second;
+      for (size_t j = 0, e = cands ? cands->size() : sections.size(); j != e;
+           ++j) {
+        size_t i = cands ? (*cands)[j] : j;
         // Skip if the section is dead, has been matched by a previous input
         // section description with non-contiguous regions disabled, or has been
         // matched by a previous pattern in this input section description.
@@ -631,7 +638,7 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
           continue;
 
         // Check the name early to improve performance in the common case.
-        if (!pat.sectionPat.match(sec->name))
+        if (!cands && !pat.sectionPat.match(sec->name))
           continue;
 
         if (!cmd->matchesFile(*sec->file) || pat.excludesFile(*sec->file) ||
@@ -649,7 +656,7 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
           // Class definitions cannot contain spills, nor can a class definition
           // generate a spill in a subsequent match. Those behaviors belong to
           // class references and additional matches.
-          if (!isa<SectionClass>(outCmd) && !isa<SectionClass>(sec->parent))
+          if (!outCmd.isClass && !sec->parent->isClass)
             spills.insert(sec);
         }
 
@@ -688,17 +695,17 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
       Err(ctx) << "undefined section class '" << cmd->classRef << "'";
       return ret;
     }
-    if (!scd->sc.assigned) {
+    if (!scd->assigned) {
       Err(ctx) << "section class '" << cmd->classRef << "' referenced by '"
                << outCmd.name << "' before class definition";
       return ret;
     }
 
-    for (InputSectionDescription *isd : scd->sc.commands) {
+    for (InputSectionDescription *isd : scd->commands) {
       for (InputSectionBase *sec : isd->sectionBases) {
         if (!flagsMatch(sec))
           continue;
-        bool isSpill = sec->parent && isa<OutputSection>(sec->parent);
+        bool isSpill = sec->parent && !sec->parent->isClass;
         if (!sec->parent || (isSpill && outCmd.name == "/DISCARD/")) {
           Err(ctx) << "section '" << sec->name
                    << "' cannot spill from/to /DISCARD/";
@@ -774,6 +781,40 @@ LinkerScript::createInputSectionList(OutputSection &outCmd) {
   return ret;
 }
 
+// Collect the candidates of section patterns in output section descriptions. A
+// glob with no literal prefix would be tried on every section, so skip it.
+void LinkerScript::collectSectionCandidates() {
+  // Keyed by the literal prefix, which is the whole name for an exact pattern.
+  RadixTree<
+      StringRef,
+      SmallVector<
+          std::pair<const SectionPattern *, const SingleStringMatcher *>, 0>>
+      matchers;
+  for (SectionCommand *cmd : sectionCommands)
+    if (auto *osd = dyn_cast<OutputDesc>(cmd))
+      for (SectionCommand *subCmd : osd->osec.commands)
+        if (auto *isd = dyn_cast<InputSectionDescription>(subCmd))
+          for (const SectionPattern &pat : isd->sectionPatterns) {
+            ArrayRef<SingleStringMatcher> pats = pat.sectionPat.getPatterns();
+            if (llvm::any_of(pats, [](auto &p) { return p.prefix().empty(); }))
+              continue;
+            candidates[&pat];
+            for (const SingleStringMatcher &p : pats)
+              matchers.emplace(p.prefix()).first->second.emplace_back(&pat, &p);
+          }
+  if (candidates.empty())
+    return;
+
+  for (auto [i, sec] : llvm::enumerate(ctx.inputSections)) {
+    if (!sec->isLive())
+      continue;
+    for (auto &[prefix, pats] : matchers.find_prefixes(sec->name))
+      for (auto [pat, p] : pats)
+        if (p->match(sec->name))
+          candidates[pat].push_back(i);
+  }
+}
+
 // Create output sections described by SECTIONS commands.
 void LinkerScript::processSectionCommands() {
   auto process = [this](OutputSection *osec) {
@@ -809,13 +850,13 @@ void LinkerScript::processSectionCommands() {
     if (osec->subalignExpr) {
       uint32_t subalign = osec->subalignExpr().getValue();
       for (InputSectionBase *s : v)
-        s->addralign = subalign;
+        s->setAddralign(subalign);
     }
 
-    // Mark the output section live, like OutputSection::recordSection().
-    osec->partition = 1;
     return true;
   };
+
+  collectSectionCandidates();
 
   // Process OVERWRITE_SECTIONS first so that it can overwrite the main script
   // or orphans.
@@ -841,20 +882,22 @@ void LinkerScript::processSectionCommands() {
         osec->sectionIndex = i++;
       }
     } else if (auto *sc = dyn_cast<SectionClassDesc>(base)) {
-      for (InputSectionDescription *isd : sc->sc.commands) {
+      for (InputSectionDescription *isd : sc->commands) {
         isd->sectionBases =
-            computeInputSections(isd, ctx.inputSections, sc->sc);
+            computeInputSections(isd, ctx.inputSections, sc->placeholder);
         for (InputSectionBase *s : isd->sectionBases) {
           // A section class containing a section with different parent isn't
           // necessarily an error due to --enable-non-contiguous-regions. Such
           // sections all become potential spills when the class is referenced.
           if (!s->parent)
-            s->parent = &sc->sc;
+            s->parent = &sc->placeholder;
         }
       }
-      sc->sc.assigned = true;
+      sc->assigned = true;
     }
   }
+
+  candidates.clear();
 
   // Check that input sections cannot spill into or out of INSERT,
   // since the semantics are nebulous. This is also true for OVERWRITE_SECTIONS,
@@ -889,15 +932,15 @@ void LinkerScript::processSectionCommands() {
   // sectionCommands, append it to the end. The section will be inserted by
   // orphan placement.
   for (OutputDesc *osd : overwriteSections)
-    if (osd->osec.partition == 1 && osd->osec.sectionIndex == UINT32_MAX)
+    if (osd->osec.sectionIndex == UINT32_MAX)
       sectionCommands.push_back(osd);
 
   // Input sections cannot have a section class parent past this point; they
   // must have been assigned to an output section.
   for (const auto &[_, sc] : sectionClasses) {
-    for (InputSectionDescription *isd : sc->sc.commands) {
+    for (InputSectionDescription *isd : sc->commands) {
       for (InputSectionBase *sec : isd->sectionBases) {
-        if (sec->parent && isa<SectionClass>(sec->parent)) {
+        if (sec->parent && sec->parent->isClass) {
           Err(ctx) << "section class '" << sec->parent->name
                    << "' is unreferenced";
           goto nextClass;
@@ -1028,9 +1071,6 @@ static OutputDesc *addInputSec(Ctx &ctx,
   // incompatible types and flags.
   TinyPtrVector<OutputSection *> &v = map[outsecName];
   for (OutputSection *sec : v) {
-    if (sec->partition != isec->partition)
-      continue;
-
     if (ctx.arg.relocatable && (isec->flags & SHF_LINK_ORDER)) {
       // Merging two SHF_LINK_ORDER sections with different sh_link fields will
       // change their semantics, so we only merge them in -r links if they will
@@ -1073,8 +1113,7 @@ void LinkerScript::addOrphanSections() {
       } else {
         if (OutputDesc *osd = addInputSec(ctx, map, s, name))
           v.push_back(osd);
-        assert(isa<MergeInputSection>(s) ||
-               s->getOutputSection()->sectionIndex == UINT32_MAX);
+        assert(s->parent->sectionIndex == UINT32_MAX);
       }
     }
   };
@@ -1109,12 +1148,11 @@ void LinkerScript::addOrphanSections() {
         if (InputSectionBase *relocated = sec->getRelocatedSection()) {
           // For --emit-relocs and -r, ensure the output section for .text.foo
           // is created before the output section for .rela.text.foo.
+          // .eh_frame input sections are placed through the synthetic
+          // EhFrameSection.
+          if (isa<EhInputSection>(relocated))
+            relocated = ctx.in.ehFrame.get();
           add(relocated);
-          // EhInputSection sections are not added to ctx.inputSections. If we
-          // see .rela.eh_frame, ensure the output section for the synthetic
-          // EhFrameSection is created first.
-          if (auto *p = dyn_cast_or_null<InputSectionBase>(relocated->parent))
-            add(p);
         }
     }
 
@@ -1346,7 +1384,7 @@ bool LinkerScript::assignOffsets(OutputSection *sec) {
       // If synthesized ALIGN may be needed, call maybeSynthesizeAlign and
       // disable the default handling if the return value is true.
       if (!(synthesizeAlign && ctx.target->synthesizeAlign(dot, isec)))
-        dot = alignToPowerOf2(dot, isec->addralign);
+        dot = alignToPowerOf2(dot, isec->addralign());
       isec->outSecOff = dot - sec->addr;
       dot += isec->getSize();
 
@@ -1493,7 +1531,7 @@ void LinkerScript::adjustOutputSections() {
         !seenRelro)
       discardable = true;
     if (discardable) {
-      sec->markDead();
+      sec->anchor.markDead();
       cmd = nullptr;
     } else {
       seenRelro |=
@@ -1727,7 +1765,7 @@ bool LinkerScript::spillSections() {
         spilledInputSections.insert(isec);
         *llvm::find(spill->isd->sections, spill) = isec;
         isec->parent = spill->parent;
-        isec->addralign = spill->addralign;
+        isec->p2align = spill->p2align;
 
         // Record the (potential) reduction in the region's end position.
         osec->memRegion->curPos -= isec->getSize();
@@ -1835,7 +1873,7 @@ bool LinkerScript::needsInterpSection() {
 ExprValue LinkerScript::getSymbolValue(StringRef name, const Twine &loc) {
   if (name == ".") {
     if (state)
-      return {state->outSec, false, dot - state->outSec->addr, loc};
+      return {&state->outSec->anchor, false, dot - state->outSec->addr, loc};
     ErrAlways(ctx) << loc << ": unable to get location counter value";
     return 0;
   }

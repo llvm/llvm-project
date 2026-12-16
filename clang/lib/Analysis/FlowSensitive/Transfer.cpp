@@ -704,10 +704,11 @@ public:
   }
 
   void VisitCallExpr(const CallExpr *S) {
-    // Of clang's builtins, only `__builtin_expect` is handled explicitly, since
-    // others (like trap, debugtrap, and unreachable) are handled by CFG
-    // construction.
-    if (S->isCallToStdMove()) {
+    // Of clang's builtins, only `std::move`, `std::forward` and
+    // `__builtin_expect` are handled explicitly, since others (like trap,
+    // debugtrap, and unreachable) are handled by CFG construction.
+    if (const unsigned BuiltinID = S->getBuiltinCallee();
+        BuiltinID == Builtin::BImove || BuiltinID == Builtin::BIforward) {
       assert(S->getNumArgs() == 1);
 
       const Expr *Arg = S->getArg(0);
@@ -718,9 +719,7 @@ public:
         return;
 
       Env.setStorageLocation(*S, *ArgLoc);
-    } else if (S->getDirectCallee() != nullptr &&
-               S->getDirectCallee()->getBuiltinID() ==
-                   Builtin::BI__builtin_expect) {
+    } else if (BuiltinID == Builtin::BI__builtin_expect) {
       assert(S->getNumArgs() > 0);
       assert(S->getArg(0) != nullptr);
       auto *ArgVal = Env.getValue(*S->getArg(0));
