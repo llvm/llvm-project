@@ -53,6 +53,29 @@ struct LLVMDataLayoutInterface : DataLayoutDialectInterface {
         return success();
       return emitError(loc) << entry << " requires a unit attribute";
     }
+    if (key.consume_front(LLVMDialect::kPointerPropertiesPrefix)) {
+      unsigned addressSpace;
+      auto properties = dyn_cast<DictionaryAttr>(entry.getValue());
+      if (!properties || key.getAsInteger(10, addressSpace) ||
+          !llvm::isUInt<24>(addressSpace))
+        return emitError(loc) << "invalid pointer properties entry " << entry;
+      for (NamedAttribute property : properties) {
+        StringRef name = property.getName().getValue();
+        if (name == "name") {
+          auto value = dyn_cast<StringAttr>(property.getValue());
+          if (value && !value.getValue().empty() &&
+              value.getValue().find_first_of(":-") == StringRef::npos)
+            continue;
+        } else if (name == "all_ones_null" ||
+                   (addressSpace != 0 &&
+                    (name == "external_state" || name == "unstable"))) {
+          if (isa<UnitAttr>(property.getValue()))
+            continue;
+        }
+        return emitError(loc) << "invalid pointer property " << name;
+      }
+      return success();
+    }
     if (key.consume_front(LLVMDialect::kVectorAlignmentPrefix) ||
         key.consume_front(LLVMDialect::kFloatAlignmentPrefix)) {
       unsigned width = 0;

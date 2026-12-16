@@ -96,6 +96,9 @@ mlir::translateDataLayout(DataLayoutSpecInterface attribute,
           [&](int32_t val) { layoutStream << val; }, ":");
       continue;
     }
+    // Pointer properties are emitted together with the size and alignment.
+    if (key.getValue().starts_with(LLVMDialect::kPointerPropertiesPrefix))
+      continue;
     if (key.getValue() == LLVMDialect::kVectorElementAlignment) {
       layoutStream << "-ve";
       continue;
@@ -161,7 +164,27 @@ mlir::translateDataLayout(DataLayoutSpecInterface attribute,
               return success();
             })
             .Case([&](LLVMPointerType type) {
-              layoutStream << "p" << type.getAddressSpace() << ":";
+              layoutStream << "p";
+              auto key =
+                  StringAttr::get(type.getContext(),
+                                  Twine(LLVMDialect::kPointerPropertiesPrefix) +
+                                      Twine(type.getAddressSpace()));
+              auto entry = attribute.getSpecForIdentifier(key);
+              DictionaryAttr properties;
+              if (entry) {
+                properties = cast<DictionaryAttr>(entry.getValue());
+                if (properties.contains("external_state"))
+                  layoutStream << "e";
+                if (properties.contains("unstable"))
+                  layoutStream << "u";
+                if (properties.contains("all_ones_null"))
+                  layoutStream << "o";
+              }
+              layoutStream << type.getAddressSpace();
+              if (properties)
+                if (auto name = properties.getAs<StringAttr>("name"))
+                  layoutStream << "(" << name.getValue() << ")";
+              layoutStream << ":";
               uint64_t size = dataLayout.getTypeSizeInBits(type);
               uint64_t abi = dataLayout.getTypeABIAlignment(type) * 8u;
               uint64_t preferred =

@@ -305,20 +305,8 @@ define void @deref(i64 %0) {
 ; // -----
 
 ; CHECK:      import-failure.ll
-; CHECK-SAME: warning: unhandled pointer properties for address space 42
-target datalayout = "e-ni:42-i64:64"
-
-; // -----
-
-; CHECK:      import-failure.ll
 ; CHECK-SAME: malformed specification, must be of the form "m:<mangling>"
 target datalayout = "e-m-i64:64"
-
-; // -----
-
-; CHECK:      import-failure.ll
-; CHECK-SAME: warning: ignoring name 'custom' for address space 1
-target datalayout = "p1(custom):32:32"
 
 ; // -----
 

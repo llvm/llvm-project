@@ -57,12 +57,7 @@ OwningOpRef<ModuleOp> translateLLVMIRToModule(
     bool loadAllDialects = true, bool preferUnregisteredIntrinsics = false,
     bool importStructsAsLiterals = false);
 
-/// Import the LLVM data layout as a DLTI specification. Emit warnings for
-/// omitted properties only when a diagnostic location is provided.
-///
-/// Pointer entries retain the address space number, size, ABI and preferred
-/// alignments and index width, but omit address space names, nonzero null
-/// pointer values, external state and unstable representations.
+/// Import the LLVM data layout as a DLTI specification.
 DataLayoutSpecInterface
 importDataLayout(const llvm::DataLayout &layout, MLIRContext *context,
                  std::optional<Location> loc = std::nullopt);

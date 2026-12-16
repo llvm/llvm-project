@@ -36,6 +36,7 @@ def LLVM_Dialect : Dialect {
     /// Name of the data layout attributes.
     static StringRef getDataLayoutAttrName() { return "llvm.data_layout"; }
     // Identifiers used in DLTI data layout specifications.
+    static constexpr StringLiteral kPointerPropertiesPrefix = "llvm.pointer_properties.";
     static constexpr StringLiteral kVectorAlignmentPrefix = "llvm.vector_alignment.";
     static constexpr StringLiteral kFloatAlignmentPrefix = "llvm.float_alignment.";
     static constexpr StringLiteral kVectorElementAlignment = "llvm.vector_element_alignment";

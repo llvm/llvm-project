@@ -9,7 +9,6 @@
 #include "mlir/Dialect/DLTI/DLTI.h"
 #include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "mlir/IR/BuiltinOps.h"
-#include "mlir/IR/Diagnostics.h"
 #include "mlir/IR/DialectRegistry.h"
 #include "mlir/IR/MLIRContext.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
@@ -21,7 +20,7 @@
 
 using namespace mlir;
 
-TEST(ImportDataLayout, UnsupportedProperties) {
+TEST(ImportDataLayout, PreservedProperties) {
   DialectRegistry registry;
   registry.insert<LLVM::LLVMDialect, DLTIDialect>();
   MLIRContext context(registry);
@@ -30,23 +29,20 @@ TEST(ImportDataLayout, UnsupportedProperties) {
   auto llvmModule = std::make_unique<llvm::Module>("test", llvmContext);
   llvmModule->setDataLayout(llvm::DataLayout("f24:32-p1(custom):32:32:64:16"));
 
-  unsigned warnings = 0;
-  ScopedDiagnosticHandler handler(&context, [&](Diagnostic &diag) {
-    EXPECT_EQ(diag.getSeverity(), DiagnosticSeverity::Warning);
-    ++warnings;
-  });
-
-  // Without a location, omit the pointer name silently.
   DataLayoutSpecInterface expected =
-      importDataLayout(llvm::DataLayout("f24:32-p1:32:32:64:16"), &context);
+      importDataLayout(llvmModule->getDataLayout(), &context);
   ASSERT_TRUE(expected);
-  EXPECT_EQ(importDataLayout(llvmModule->getDataLayout(), &context), expected);
-  EXPECT_EQ(warnings, 0u);
+  EXPECT_TRUE(expected.getSpecForIdentifier(
+      StringAttr::get(&context, "llvm.float_alignment.24")));
+  DataLayoutEntryInterface pointerProperties = expected.getSpecForIdentifier(
+      StringAttr::get(&context, "llvm.pointer_properties.1"));
+  ASSERT_TRUE(pointerProperties);
+  auto properties = cast<DictionaryAttr>(pointerProperties.getValue());
+  EXPECT_EQ(properties.getAs<StringAttr>("name"),
+            StringAttr::get(&context, "custom"));
 
-  // Module import supplies a location and warns about the omitted pointer name.
   OwningOpRef<ModuleOp> module =
       translateLLVMIRToModule(std::move(llvmModule), &context);
   ASSERT_TRUE(module);
   EXPECT_EQ(module->getDataLayoutSpec(), expected);
-  EXPECT_EQ(warnings, 1u);
 }
