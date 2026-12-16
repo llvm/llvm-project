@@ -26,3 +26,11 @@ func.func @check_multiple(%first: f32 {first.arg = true}, %second: i64 {second.a
 func.func @captures(%ptr: !llvm.ptr {llvm.captures = #llvm.captures<none>, llvm.readonly}) attributes {llvm.emit_c_interface} {
   return
 }
+
+// CHECK-LABEL: llvm.func @legacy_nocapture(
+// CHECK-SAME: !llvm.ptr {llvm.nocapture, llvm.readonly}
+// CHECK-LABEL: llvm.func @_mlir_ciface_legacy_nocapture(
+// CHECK-SAME: !llvm.ptr {llvm.nocapture, llvm.readonly}
+func.func @legacy_nocapture(%ptr: !llvm.ptr {llvm.nocapture, llvm.readonly}) attributes {llvm.emit_c_interface} {
+  return
+}

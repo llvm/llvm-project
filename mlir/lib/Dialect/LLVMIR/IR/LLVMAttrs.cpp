@@ -319,24 +319,6 @@ bool MemoryEffectsAttr::isReadWrite() {
 // CapturesAttr
 //===----------------------------------------------------------------------===//
 
-LogicalResult CapturesAttr::verifyArgument(Operation *op, Attribute attr,
-                                           TypeRange resultTypes) {
-  auto captures = llvm::dyn_cast<CapturesAttr>(attr);
-  if (!captures)
-    return op->emitError("\"llvm.captures\" should be a captures attribute");
-  if (llvm::capturesNothing(captures.getRet() & ~captures.getOther()))
-    return success();
-
-  // Only components unique to the return location require a pointer result.
-  // A higher-level function's result types may still need conversion.
-  if (resultTypes.empty() || (resultTypes.size() == 1 &&
-                              LLVMDialect::isCompatibleType(resultTypes[0]) &&
-                              !llvm::isa<LLVMPointerType>(resultTypes[0])))
-    return op->emitOpError(
-        "return-only capture components require a pointer result");
-  return success();
-}
-
 Attribute CapturesAttr::parse(AsmParser &parser, Type odsType) {
   using llvm::CaptureComponents;
   CaptureComponents other = CaptureComponents::None;

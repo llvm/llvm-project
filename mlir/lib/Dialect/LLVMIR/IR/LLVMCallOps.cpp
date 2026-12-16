@@ -430,23 +430,7 @@ static LogicalResult verifyCallOpVarCalleeType(OpTy callOp) {
   return success();
 }
 
-static LogicalResult verifyCallCaptureAttrs(ArgAndResultAttrsOpInterface op) {
-  if (ArrayAttr attrs = op.getArgAttrsAttr()) {
-    for (auto dict : attrs.getAsRange<DictionaryAttr>()) {
-      Attribute attr = dict.get(LLVMDialect::getCapturesAttrName());
-      if (attr &&
-          failed(CapturesAttr::verifyArgument(op, attr, op->getResultTypes())))
-        return failure();
-    }
-  }
-  return success();
-}
-
-LogicalResult CallOp::verify() {
-  if (failed(verifyOperandBundles(*this)))
-    return failure();
-  return verifyCallCaptureAttrs(*this);
-}
+LogicalResult CallOp::verify() { return verifyOperandBundles(*this); }
 
 template <typename OpTy>
 static LogicalResult
@@ -877,7 +861,7 @@ LogicalResult InvokeOp::verify() {
   if (failed(verifyOperandBundles(*this)))
     return failure();
 
-  return verifyCallCaptureAttrs(*this);
+  return success();
 }
 
 void InvokeOp::print(OpAsmPrinter &p) {
@@ -1134,7 +1118,7 @@ LogicalResult CallIntrinsicOp::verify() {
     return emitOpError() << "intrinsic name must start with 'llvm.'";
   if (failed(verifyOperandBundles(*this)))
     return failure();
-  return verifyCallCaptureAttrs(*this);
+  return success();
 }
 
 void CallIntrinsicOp::build(OpBuilder &builder, OperationState &state,

@@ -60,6 +60,8 @@ def LLVM_Dialect : Dialect {
     static StringRef getInRegAttrName() { return "llvm.inreg"; }
     static StringRef getNestAttrName() { return "llvm.nest"; }
     static StringRef getNoAliasAttrName() { return "llvm.noalias"; }
+    [[deprecated("use getCapturesAttrName() with CapturesAttr instead")]]
+    static StringRef getNoCaptureAttrName() { return LLVM::detail::kNoCaptureAttrName; }
     static StringRef getNoExtAttrName() { return "llvm.noext"; }
     static StringRef getNoFreeAttrName() { return "llvm.nofree"; }
     static StringRef getNoFreeObjAttrName() { return "llvm.nofreeobj"; }

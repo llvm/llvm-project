@@ -1123,7 +1123,8 @@ def LLVM_CapturesAttr : LLVM_Attr<"Captures", "captures"> {
     require a pointer result.
 
     Use `llvm.captures = #llvm.captures<none>` for a pointer that cannot be
-    captured.
+    captured. LLVM IR export also accepts the deprecated unit attribute
+    `llvm.nocapture` for this case. An argument cannot have both attributes.
 
     Example:
 
@@ -1141,10 +1142,6 @@ def LLVM_CapturesAttr : LLVM_Attr<"Captures", "captures"> {
     }]>
   ];
   let extraClassDeclaration = [{
-    /// Verify the capture restrictions on a function or call argument.
-    static LogicalResult verifyArgument(Operation *op, Attribute attr,
-                                        TypeRange resultTypes);
-
     ::llvm::CaptureInfo getCaptureInfo() const {
       return ::llvm::CaptureInfo(getOther(), getRet());
     }

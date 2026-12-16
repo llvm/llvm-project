@@ -1274,6 +1274,16 @@ llvm.func @dereferenceableornullattr_decl(!llvm.ptr {llvm.dereferenceable_or_nul
 // CHECK-LABEL: declare void @inregattr_decl(ptr inreg)
 llvm.func @inregattr_decl(!llvm.ptr {llvm.inreg})
 
+// CHECK-LABEL: declare void @legacy_nocapture(ptr captures(none))
+llvm.func @legacy_nocapture(!llvm.ptr {llvm.nocapture})
+
+// CHECK-LABEL: define void @call_legacy_nocapture(ptr captures(none)
+// CHECK: call void @legacy_nocapture(ptr captures(none)
+llvm.func @call_legacy_nocapture(%ptr: !llvm.ptr {llvm.nocapture}) {
+  llvm.call @legacy_nocapture(%ptr) : (!llvm.ptr {llvm.nocapture}) -> ()
+  llvm.return
+}
+
 // CHECK-LABEL: declare ptr @capturesattr_decl(ptr captures(none), ptr captures(address), ptr captures(address_is_null, read_provenance), ptr captures(ret: address, provenance), ptr captures(address_is_null, ret: address))
 llvm.func @capturesattr_decl(
     !llvm.ptr {llvm.captures = #llvm.captures<none>},

@@ -2017,7 +2017,10 @@ static LogicalResult convertParameterAttr(llvm::AttrBuilder &attrBuilder,
         return success();
       })
       .Case([&](UnitAttr) {
-        attrBuilder.addAttribute(llvmKind);
+        if (llvmKind == llvm::Attribute::Captures)
+          attrBuilder.addCapturesAttr(llvm::CaptureInfo::none());
+        else
+          attrBuilder.addAttribute(llvmKind);
         return success();
       })
       .Case([&](LLVM::CapturesAttr captures) {

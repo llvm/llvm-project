@@ -12,6 +12,14 @@ gpu.module @capture_attrs {
     gpu.return
   }
 
+  // CHECK-LABEL: llvm.func @legacy(
+  // CHECK-SAME: !llvm.ptr {llvm.nocapture}, %{{.*}}: !llvm.ptr {llvm.nocapture}, %{{.*}}: i64, %{{.*}}: i64, %{{.*}}: i64)
+  // BARE-LABEL: llvm.func @legacy(
+  // BARE-SAME: !llvm.ptr {llvm.nocapture})
+  gpu.func @legacy(%arg0: memref<8xf32> {llvm.nocapture}) kernel {
+    gpu.return
+  }
+
   // CHECK-LABEL: llvm.func @captures(
   // CHECK-SAME: !llvm.ptr {llvm.captures = #llvm.captures<address>}, %{{.*}}: !llvm.ptr {llvm.captures = #llvm.captures<address>}, %{{.*}}: i64, %{{.*}}: i64, %{{.*}}: i64)
   // BARE-LABEL: llvm.func @captures(

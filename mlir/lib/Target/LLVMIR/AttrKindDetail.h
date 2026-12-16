@@ -81,6 +81,8 @@ getAttrNameToKindMapping() {
     for (auto kindNamePair : getAttrKindToNameMapping()) {
       nameKindMap.insert({kindNamePair.second, kindNamePair.first});
     }
+    // Accept the deprecated spelling on export only.
+    nameKindMap.insert({kNoCaptureAttrName, llvm::Attribute::Captures});
     return nameKindMap;
   }();
   return attrNameToKindMapping;

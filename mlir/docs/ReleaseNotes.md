@@ -146,8 +146,9 @@ default rules, `attr-dict` contains only discardable attributes. See
 ### LLVM Dialect Pointer Captures
 
 The LLVM dialect now supports the full LLVM IR `captures(...)` parameter
-attribute. Replace the `llvm.nocapture` unit attribute with
-`llvm.captures = #llvm.captures<none>`. C++ callers should replace
+attribute. LLVM IR export still accepts the deprecated `llvm.nocapture` unit
+attribute. Replace it with `llvm.captures = #llvm.captures<none>`. C++ callers
+should replace the deprecated
 `LLVMDialect::getNoCaptureAttrName()` with `LLVMDialect::getCapturesAttrName()`
 and use `CapturesAttr::get(ctx, llvm::CaptureInfo::none())` as the value.
 

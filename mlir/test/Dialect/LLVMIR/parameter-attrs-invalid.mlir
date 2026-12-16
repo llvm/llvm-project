@@ -122,6 +122,16 @@ llvm.func @invalid_inreg_attr_type(%0 : i32 {llvm.inreg = !llvm.ptr})
 
 // -----
 
+// expected-error@below {{"llvm.nocapture" attribute attached to non-pointer LLVM type}}
+llvm.func @invalid_nocapture_arg_type(%0 : f32 {llvm.nocapture})
+
+// -----
+
+// expected-error@below {{"llvm.nocapture" should be a unit attribute}}
+llvm.func @invalid_nocapture_attr_type(%0 : !llvm.ptr {llvm.nocapture = f32})
+
+// -----
+
 // expected-error@below {{"llvm.captures" attribute attached to non-pointer LLVM type}}
 llvm.func @invalid_captures_arg_type(%0 : f32 {llvm.captures = #llvm.captures<address>})
 
@@ -272,6 +282,11 @@ llvm.func @inalloca_ret() -> (!llvm.ptr {llvm.inalloca = i64})
 
 // expected-error @below{{"llvm.nest" is not a valid result attribute}}
 llvm.func @nest_ret() -> (!llvm.ptr {llvm.nest})
+
+// -----
+
+// expected-error @below{{"llvm.nocapture" is not a valid result attribute}}
+llvm.func @nocapture_ret() -> (!llvm.ptr {llvm.nocapture})
 
 // -----
 
