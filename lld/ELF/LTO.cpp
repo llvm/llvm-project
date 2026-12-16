@@ -64,9 +64,12 @@ static lto::Config createConfig(Ctx &ctx) {
   for (StringRef C : ctx.arg.mllvmOpts)
     c.MllvmArgs.emplace_back(C.str());
 
-  // Always emit a section per function/datum with LTO.
-  c.Options.FunctionSections = true;
-  c.Options.DataSections = true;
+  // Always emit a section per function/datum with LTO, except for BPF.
+  // libbpf requires subprograms to be in .text and treats .data.*/.rodata.*
+  // sections as separate maps. Since .BTF.ext refers to sections by name,
+  // these sections cannot be merged by the linker either.
+  c.Options.FunctionSections = ctx.arg.emachine != EM_BPF;
+  c.Options.DataSections = ctx.arg.emachine != EM_BPF;
 
   // Check if basic block sections must be used.
   // Allowed values for --lto-basic-block-sections are "all",

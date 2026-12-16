@@ -181,6 +181,7 @@ static std::tuple<ELFKind, uint16_t, uint8_t> parseEmulation(Ctx &ctx,
           .Case("elf64_sparc", {ELF64BEKind, EM_SPARCV9})
           .Case("msp430elf", {ELF32LEKind, EM_MSP430})
           .Case("elf64_amdgpu", {ELF64LEKind, EM_AMDGPU})
+          .Case("elf64bpf", {ELF64LEKind, EM_BPF})
           .Case("elf64loongarch", {ELF64LEKind, EM_LOONGARCH})
           .Case("elf64_s390", {ELF64BEKind, EM_S390})
           .Case("hexagonelf", {ELF32LEKind, EM_HEXAGON})
@@ -410,6 +411,10 @@ static void checkOptions(Ctx &ctx) {
   if (ctx.arg.emachine == EM_CUDA && !ctx.arg.ltoEmitAsm && !ctx.arg.emitLLVM)
     ErrAlways(ctx) << "CUDA input is only supported with --lto-emit-asm or "
                       "--lto-emit-llvm";
+
+  // libbpf only loads relocatable objects.
+  if (ctx.arg.emachine == EM_BPF && !ctx.arg.relocatable)
+    ErrAlways(ctx) << "BPF output is only supported with -r";
 
   if (ctx.arg.pie && ctx.arg.shared)
     ErrAlways(ctx) << "-shared and -pie may not be used together";
