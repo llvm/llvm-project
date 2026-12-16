@@ -19416,8 +19416,8 @@ SITargetLowering::performCvtF32UByteNCombine(SDNode *N,
   SDValue Src = N->getOperand(0);
   SDValue Shift = N->getOperand(0);
 
-  // TODO: Extend type shouldn't matter (assuming legal types).
-  if (Shift.getOpcode() == ISD::ZERO_EXTEND)
+  if (Shift.getOpcode() == ISD::ZERO_EXTEND ||
+      Shift.getOpcode() == ISD::ANY_EXTEND)
     Shift = Shift.getOperand(0);
 
   if ((Shift.getOpcode() == ISD::SRL || Shift.getOpcode() == ISD::SHL) &&

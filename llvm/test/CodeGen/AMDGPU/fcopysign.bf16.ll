@@ -4468,33 +4468,31 @@ define amdgpu_ps i32 @s_copysign_out_v2bf16_mag_v2f64_sign_v2bf16(<2 x double> i
 ; GFX8:       ; %bb.0:
 ; GFX8-NEXT:    v_cvt_f32_f64_e32 v2, s[0:1]
 ; GFX8-NEXT:    v_cvt_f32_f64_e32 v3, s[2:3]
-; GFX8-NEXT:    v_cmp_u_f64_e64 s[6:7], s[0:1], s[0:1]
+; GFX8-NEXT:    v_cmp_u_f64_e64 s[8:9], s[0:1], s[0:1]
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[0:1], v2
 ; GFX8-NEXT:    v_readfirstlane_b32 s5, v2
 ; GFX8-NEXT:    s_bitcmp1_b32 s5, 0
-; GFX8-NEXT:    s_cselect_b64 s[10:11], -1, 0
 ; GFX8-NEXT:    v_cmp_nlg_f64_e32 vcc, s[0:1], v[0:1]
-; GFX8-NEXT:    v_cmp_gt_f64_e64 s[8:9], |s[0:1]|, |v[0:1]|
+; GFX8-NEXT:    v_cmp_gt_f64_e64 s[6:7], |s[0:1]|, |v[0:1]|
 ; GFX8-NEXT:    v_cvt_f64_f32_e32 v[0:1], v3
 ; GFX8-NEXT:    v_cmp_nlg_f64_e64 s[0:1], s[2:3], v[0:1]
-; GFX8-NEXT:    v_cmp_gt_f64_e64 s[12:13], |s[2:3]|, |v[0:1]|
-; GFX8-NEXT:    s_or_b64 s[10:11], vcc, s[10:11]
-; GFX8-NEXT:    s_cmp_lg_u64 s[8:9], 0
-; GFX8-NEXT:    s_cselect_b32 s8, 1, -1
-; GFX8-NEXT:    s_add_i32 s14, s5, s8
-; GFX8-NEXT:    s_and_b64 s[8:9], s[10:11], exec
-; GFX8-NEXT:    s_cselect_b32 s5, s5, s14
-; GFX8-NEXT:    s_bfe_u32 s8, s5, 0x10010
-; GFX8-NEXT:    s_add_i32 s8, s8, s5
-; GFX8-NEXT:    s_addk_i32 s8, 0x7fff
-; GFX8-NEXT:    s_bitset1_b32 s5, 22
+; GFX8-NEXT:    v_cmp_gt_f64_e64 s[10:11], |s[2:3]|, |v[0:1]|
+; GFX8-NEXT:    s_cselect_b64 s[12:13], -1, vcc
 ; GFX8-NEXT:    s_cmp_lg_u64 s[6:7], 0
-; GFX8-NEXT:    s_cselect_b32 s6, s5, s8
+; GFX8-NEXT:    s_cselect_b32 s6, 1, -1
+; GFX8-NEXT:    s_add_i32 s14, s5, s6
+; GFX8-NEXT:    s_and_b64 s[6:7], s[12:13], exec
+; GFX8-NEXT:    s_cselect_b32 s5, s5, s14
+; GFX8-NEXT:    s_bfe_u32 s6, s5, 0x10010
+; GFX8-NEXT:    s_add_i32 s6, s6, s5
+; GFX8-NEXT:    s_addk_i32 s6, 0x7fff
+; GFX8-NEXT:    s_bitset1_b32 s5, 22
+; GFX8-NEXT:    s_cmp_lg_u64 s[8:9], 0
+; GFX8-NEXT:    s_cselect_b32 s6, s5, s6
 ; GFX8-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX8-NEXT:    s_bitcmp1_b32 s5, 0
-; GFX8-NEXT:    s_cselect_b64 s[8:9], -1, 0
-; GFX8-NEXT:    s_or_b64 s[0:1], s[0:1], s[8:9]
-; GFX8-NEXT:    s_cmp_lg_u64 s[12:13], 0
+; GFX8-NEXT:    s_cselect_b64 s[0:1], -1, s[0:1]
+; GFX8-NEXT:    s_cmp_lg_u64 s[10:11], 0
 ; GFX8-NEXT:    v_cmp_u_f64_e64 s[2:3], s[2:3], s[2:3]
 ; GFX8-NEXT:    s_cselect_b32 s7, 1, -1
 ; GFX8-NEXT:    s_add_i32 s7, s5, s7
@@ -4523,35 +4521,33 @@ define amdgpu_ps i32 @s_copysign_out_v2bf16_mag_v2f64_sign_v2bf16(<2 x double> i
 ; GFX9-NEXT:    v_cvt_f64_f32_e32 v[0:1], v2
 ; GFX9-NEXT:    v_readfirstlane_b32 s5, v2
 ; GFX9-NEXT:    s_bitcmp1_b32 s5, 0
-; GFX9-NEXT:    s_cselect_b64 s[10:11], -1, 0
 ; GFX9-NEXT:    v_cmp_nlg_f64_e32 vcc, s[2:3], v[0:1]
 ; GFX9-NEXT:    v_cmp_gt_f64_e64 s[6:7], |s[2:3]|, |v[0:1]|
 ; GFX9-NEXT:    v_cvt_f64_f32_e32 v[0:1], v3
 ; GFX9-NEXT:    v_cmp_nlg_f64_e64 s[2:3], s[0:1], v[0:1]
-; GFX9-NEXT:    s_or_b64 s[10:11], vcc, s[10:11]
+; GFX9-NEXT:    v_cmp_gt_f64_e64 s[10:11], |s[0:1]|, |v[0:1]|
+; GFX9-NEXT:    s_cselect_b64 s[12:13], -1, vcc
 ; GFX9-NEXT:    s_cmp_lg_u64 s[6:7], 0
 ; GFX9-NEXT:    s_cselect_b32 s6, 1, -1
-; GFX9-NEXT:    s_add_i32 s12, s5, s6
-; GFX9-NEXT:    s_and_b64 s[6:7], s[10:11], exec
-; GFX9-NEXT:    s_cselect_b32 s5, s5, s12
+; GFX9-NEXT:    s_add_i32 s14, s5, s6
+; GFX9-NEXT:    s_and_b64 s[6:7], s[12:13], exec
+; GFX9-NEXT:    s_cselect_b32 s5, s5, s14
 ; GFX9-NEXT:    s_bfe_u32 s6, s5, 0x10010
-; GFX9-NEXT:    s_or_b32 s10, s5, 0x400000
-; GFX9-NEXT:    s_add_i32 s5, s6, s5
-; GFX9-NEXT:    v_cmp_gt_f64_e64 s[6:7], |s[0:1]|, |v[0:1]|
-; GFX9-NEXT:    s_addk_i32 s5, 0x7fff
+; GFX9-NEXT:    s_add_i32 s6, s6, s5
+; GFX9-NEXT:    s_addk_i32 s6, 0x7fff
+; GFX9-NEXT:    s_bitset1_b32 s5, 22
 ; GFX9-NEXT:    s_cmp_lg_u64 s[8:9], 0
-; GFX9-NEXT:    s_cselect_b32 s5, s10, s5
+; GFX9-NEXT:    s_cselect_b32 s5, s5, s6
 ; GFX9-NEXT:    s_lshr_b32 s5, s5, 16
-; GFX9-NEXT:    v_readfirstlane_b32 s10, v3
-; GFX9-NEXT:    s_bitcmp1_b32 s10, 0
-; GFX9-NEXT:    s_cselect_b64 s[8:9], -1, 0
-; GFX9-NEXT:    s_or_b64 s[2:3], s[2:3], s[8:9]
-; GFX9-NEXT:    s_cmp_lg_u64 s[6:7], 0
+; GFX9-NEXT:    v_readfirstlane_b32 s6, v3
+; GFX9-NEXT:    s_bitcmp1_b32 s6, 0
+; GFX9-NEXT:    s_cselect_b64 s[2:3], -1, s[2:3]
+; GFX9-NEXT:    s_cmp_lg_u64 s[10:11], 0
 ; GFX9-NEXT:    v_cmp_u_f64_e64 s[0:1], s[0:1], s[0:1]
-; GFX9-NEXT:    s_cselect_b32 s6, 1, -1
-; GFX9-NEXT:    s_add_i32 s6, s10, s6
+; GFX9-NEXT:    s_cselect_b32 s7, 1, -1
+; GFX9-NEXT:    s_add_i32 s7, s6, s7
 ; GFX9-NEXT:    s_and_b64 s[2:3], s[2:3], exec
-; GFX9-NEXT:    s_cselect_b32 s2, s10, s6
+; GFX9-NEXT:    s_cselect_b32 s2, s6, s7
 ; GFX9-NEXT:    s_bfe_u32 s3, s2, 0x10010
 ; GFX9-NEXT:    s_add_i32 s3, s3, s2
 ; GFX9-NEXT:    s_addk_i32 s3, 0x7fff
@@ -4575,36 +4571,34 @@ define amdgpu_ps i32 @s_copysign_out_v2bf16_mag_v2f64_sign_v2bf16(<2 x double> i
 ; GFX10-NEXT:    v_cvt_f64_f32_e32 v[2:3], v5
 ; GFX10-NEXT:    v_readfirstlane_b32 s6, v4
 ; GFX10-NEXT:    s_bitcmp1_b32 s6, 0
-; GFX10-NEXT:    s_cselect_b32 s7, -1, 0
 ; GFX10-NEXT:    v_cmp_nlg_f64_e32 vcc_lo, s[2:3], v[0:1]
 ; GFX10-NEXT:    v_cmp_gt_f64_e64 s5, |s[2:3]|, |v[0:1]|
 ; GFX10-NEXT:    v_cmp_u_f64_e64 s3, s[2:3], s[2:3]
 ; GFX10-NEXT:    v_cmp_nlg_f64_e64 s2, s[0:1], v[2:3]
-; GFX10-NEXT:    v_mov_b32_e32 v0, s4
-; GFX10-NEXT:    s_or_b32 s7, vcc_lo, s7
-; GFX10-NEXT:    s_cmp_lg_u32 s5, 0
-; GFX10-NEXT:    v_cmp_gt_f64_e64 s5, |s[0:1]|, |v[2:3]|
-; GFX10-NEXT:    s_cselect_b32 s8, 1, -1
+; GFX10-NEXT:    v_cmp_gt_f64_e64 s7, |s[0:1]|, |v[2:3]|
 ; GFX10-NEXT:    v_cmp_u_f64_e64 s0, s[0:1], s[0:1]
-; GFX10-NEXT:    s_add_i32 s8, s6, s8
-; GFX10-NEXT:    s_and_b32 s7, s7, exec_lo
-; GFX10-NEXT:    s_cselect_b32 s6, s6, s8
-; GFX10-NEXT:    v_readfirstlane_b32 s8, v5
-; GFX10-NEXT:    s_bfe_u32 s7, s6, 0x10010
-; GFX10-NEXT:    s_add_i32 s7, s7, s6
-; GFX10-NEXT:    s_bitset1_b32 s6, 22
-; GFX10-NEXT:    s_addk_i32 s7, 0x7fff
-; GFX10-NEXT:    s_cmp_lg_u32 s3, 0
-; GFX10-NEXT:    s_cselect_b32 s1, s6, s7
-; GFX10-NEXT:    s_lshr_b32 s1, s1, 16
-; GFX10-NEXT:    s_bitcmp1_b32 s8, 0
-; GFX10-NEXT:    s_cselect_b32 s3, -1, 0
-; GFX10-NEXT:    s_or_b32 s2, s2, s3
+; GFX10-NEXT:    v_mov_b32_e32 v0, s4
+; GFX10-NEXT:    s_cselect_b32 s8, -1, vcc_lo
 ; GFX10-NEXT:    s_cmp_lg_u32 s5, 0
+; GFX10-NEXT:    s_cselect_b32 s5, 1, -1
+; GFX10-NEXT:    s_add_i32 s5, s6, s5
+; GFX10-NEXT:    s_and_b32 s8, s8, exec_lo
+; GFX10-NEXT:    s_cselect_b32 s5, s6, s5
+; GFX10-NEXT:    v_readfirstlane_b32 s6, v5
+; GFX10-NEXT:    s_bfe_u32 s1, s5, 0x10010
+; GFX10-NEXT:    s_add_i32 s1, s1, s5
+; GFX10-NEXT:    s_bitset1_b32 s5, 22
+; GFX10-NEXT:    s_addk_i32 s1, 0x7fff
+; GFX10-NEXT:    s_cmp_lg_u32 s3, 0
+; GFX10-NEXT:    s_cselect_b32 s1, s5, s1
+; GFX10-NEXT:    s_lshr_b32 s1, s1, 16
+; GFX10-NEXT:    s_bitcmp1_b32 s6, 0
+; GFX10-NEXT:    s_cselect_b32 s2, -1, s2
+; GFX10-NEXT:    s_cmp_lg_u32 s7, 0
 ; GFX10-NEXT:    s_cselect_b32 s3, 1, -1
-; GFX10-NEXT:    s_add_i32 s3, s8, s3
+; GFX10-NEXT:    s_add_i32 s3, s6, s3
 ; GFX10-NEXT:    s_and_b32 s2, s2, exec_lo
-; GFX10-NEXT:    s_cselect_b32 s2, s8, s3
+; GFX10-NEXT:    s_cselect_b32 s2, s6, s3
 ; GFX10-NEXT:    s_bfe_u32 s3, s2, 0x10010
 ; GFX10-NEXT:    s_add_i32 s3, s3, s2
 ; GFX10-NEXT:    s_bitset1_b32 s2, 22
@@ -4626,7 +4620,6 @@ define amdgpu_ps i32 @s_copysign_out_v2bf16_mag_v2f64_sign_v2bf16(<2 x double> i
 ; GFX11-NEXT:    v_cvt_f64_f32_e32 v[2:3], v5
 ; GFX11-NEXT:    v_readfirstlane_b32 s7, v4
 ; GFX11-NEXT:    s_bitcmp1_b32 s7, 0
-; GFX11-NEXT:    s_cselect_b32 s8, -1, 0
 ; GFX11-NEXT:    v_cmp_nlg_f64_e32 vcc_lo, s[2:3], v[0:1]
 ; GFX11-NEXT:    v_cmp_gt_f64_e64 s5, |s[2:3]|, |v[0:1]|
 ; GFX11-NEXT:    v_cmp_u_f64_e64 s3, s[2:3], s[2:3]
@@ -4634,7 +4627,7 @@ define amdgpu_ps i32 @s_copysign_out_v2bf16_mag_v2f64_sign_v2bf16(<2 x double> i
 ; GFX11-NEXT:    v_cmp_gt_f64_e64 s6, |s[0:1]|, |v[2:3]|
 ; GFX11-NEXT:    v_cmp_u_f64_e64 s0, s[0:1], s[0:1]
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s4
-; GFX11-NEXT:    s_or_b32 s1, vcc_lo, s8
+; GFX11-NEXT:    s_cselect_b32 s1, -1, vcc_lo
 ; GFX11-NEXT:    s_cmp_lg_u32 s5, 0
 ; GFX11-NEXT:    s_cselect_b32 s5, 1, -1
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_4) | instid1(SALU_CYCLE_1)
@@ -4648,29 +4641,27 @@ define amdgpu_ps i32 @s_copysign_out_v2bf16_mag_v2f64_sign_v2bf16(<2 x double> i
 ; GFX11-NEXT:    s_addk_i32 s5, 0x7fff
 ; GFX11-NEXT:    s_cmp_lg_u32 s3, 0
 ; GFX11-NEXT:    s_cselect_b32 s1, s1, s5
-; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_4) | instid1(SALU_CYCLE_1)
 ; GFX11-NEXT:    s_lshr_b32 s1, s1, 16
 ; GFX11-NEXT:    s_bitcmp1_b32 s7, 0
-; GFX11-NEXT:    s_cselect_b32 s3, -1, 0
-; GFX11-NEXT:    s_or_b32 s2, s2, s3
+; GFX11-NEXT:    s_cselect_b32 s2, -1, s2
 ; GFX11-NEXT:    s_cmp_lg_u32 s6, 0
 ; GFX11-NEXT:    s_cselect_b32 s3, 1, -1
-; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(SALU_CYCLE_1)
 ; GFX11-NEXT:    s_add_i32 s3, s7, s3
 ; GFX11-NEXT:    s_and_b32 s2, s2, exec_lo
 ; GFX11-NEXT:    s_cselect_b32 s2, s7, s3
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
 ; GFX11-NEXT:    s_bfe_u32 s3, s2, 0x10010
-; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_4) | instid1(SALU_CYCLE_1)
 ; GFX11-NEXT:    s_add_i32 s3, s3, s2
 ; GFX11-NEXT:    s_bitset1_b32 s2, 22
 ; GFX11-NEXT:    s_addk_i32 s3, 0x7fff
 ; GFX11-NEXT:    s_cmp_lg_u32 s0, 0
 ; GFX11-NEXT:    s_cselect_b32 s0, s2, s3
-; GFX11-NEXT:    s_lshr_b32 s0, s0, 16
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_lshr_b32 s0, s0, 16
 ; GFX11-NEXT:    s_pack_ll_b32_b16 s0, s0, s1
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-NEXT:    v_bfi_b32 v0, 0x7fff7fff, s0, v0
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
