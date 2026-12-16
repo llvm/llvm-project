@@ -3517,12 +3517,8 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
       llvm::erase_if(ctx.inputSections, [](InputSectionBase *s) {
         if (isDebugSection(*s))
           return true;
-        if (auto *isec = dyn_cast<InputSection>(s))
-          if (InputSectionBase *rel = isec->getRelocatedSection())
-            if (isDebugSection(*rel))
-              return true;
-
-        return false;
+        InputSectionBase *rel = s->getRelocatedSection();
+        return rel && isDebugSection(*rel);
       });
     }
   }
