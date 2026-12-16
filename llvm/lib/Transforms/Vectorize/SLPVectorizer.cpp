@@ -195,7 +195,6 @@ struct SLPGraphView;
 
 /// Bottom Up SLP Vectorizer.
 class slpvectorizer::BoUpSLP {
-  class CandidateState;
   class TreeEntry;
   class ScheduleEntity;
   class ScheduleData;
@@ -2342,11 +2341,7 @@ public:
   TargetTransformInfo::CastContextHint
   getCastContextHint(const TreeEntry &TE) const;
 
-  CandidateState &getCurrentCandidate() { return Candidate; }
-  const CandidateState &getCurrentCandidate() const { return Candidate; }
-
-  bool vectorizePackedAggregate(InsertValueInst *IVI,
-                                CandidateState &Candidate);
+  bool vectorizePackedAggregate(InsertValueInst *IVI);
 
   ~BoUpSLP();
 
@@ -35601,8 +35596,8 @@ public:
           SmallVector<Value *> RootTrackedToOrig(
               getNumElements(VectorizedRoot->getType()));
           for (auto [Idx, Val] : enumerate(CandSlice))
-            RootTrackedToOrig[V.getCurrentCandidate().findRootLaneForValue(
-                Val)] = TrackedToOrig[Pos + Idx];
+            RootTrackedToOrig[V.Candidate.findRootLaneForValue(Val)] =
+                TrackedToOrig[Pos + Idx];
           VectorizedRoot = emitReusedOps(VectorizedRoot, Builder, V,
                                          SameValuesCounter, RootTrackedToOrig);
         }
@@ -35631,7 +35626,7 @@ public:
           for (auto [Idx, Val] : enumerate(VL)) {
             const NarrowedLeafInfo &L =
                 NarrowedLeafShifts.at(TrackedToOrig[Pos + Idx]);
-            unsigned Lane = V.getCurrentCandidate().findRootLaneForValue(Val);
+            unsigned Lane = V.Candidate.findRootLaneForValue(Val);
             ShiftConsts[Lane] = ConstantInt::get(WideTy, L.Shift);
             AnyShift |= L.Shift != 0;
             if (!L.Mask.isAllOnes()) {
@@ -36292,7 +36287,7 @@ private:
     SmallVector<int> PermMask(VL.size(), PoisonMaskElem);
     for (auto [Idx, Val] : enumerate(VL))
       PermMask[NarrowedLeafShifts.at(TrackedToOrig[Pos + Idx]).Shift] =
-          R.getCurrentCandidate().findRootLaneForValue(Val);
+          R.Candidate.findRootLaneForValue(Val);
     return PermMask;
   }
 
@@ -37654,8 +37649,7 @@ bool SLPVectorizerPass::tryToVectorize(
 /// Vectorizes the aggregate \p IVI, built of the packs of the same layout, as
 /// the single vector of all the fields, bitcasted to the vector of the packs.
 /// The packs vectorized alone would leave the vectors narrower than possible.
-bool BoUpSLP::vectorizePackedAggregate(InsertValueInst *IVI,
-                                       CandidateState &Candidate) {
+bool BoUpSLP::vectorizePackedAggregate(InsertValueInst *IVI) {
   if (!Opts.slp_vectorize_hor || Opts.slp_revec || DL->isBigEndian() ||
       !canMapToVector(IVI->getType()))
     return false;
@@ -38367,7 +38361,7 @@ bool SLPVectorizerPass::vectorizeInserts(
        })) {
     // The packs of the aggregate are vectorized together, not each alone.
     if (auto *IVI = dyn_cast<InsertValueInst>(I);
-        IVI && R.vectorizePackedAggregate(IVI, R.getCurrentCandidate())) {
+        IVI && R.vectorizePackedAggregate(IVI)) {
       OpsChanged = true;
       continue;
     }
