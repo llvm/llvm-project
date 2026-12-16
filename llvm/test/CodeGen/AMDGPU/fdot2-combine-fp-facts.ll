@@ -10,8 +10,7 @@ define float @fdot2_combine_canonicalize(<2 x half> %a, <2 x half> %b, float %ac
 ; GFX906-LABEL: fdot2_combine_canonicalize:
 ; GFX906:       ; %bb.0:
 ; GFX906-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX906-NEXT:    v_dot2_f32_f16 v2, v0, v1, v2
-; GFX906-NEXT:    v_max_f32_e32 v0, v2, v2
+; GFX906-NEXT:    v_dot2_f32_f16 v0, v0, v1, v2
 ; GFX906-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX950-LABEL: fdot2_combine_canonicalize:
@@ -19,7 +18,7 @@ define float @fdot2_combine_canonicalize(<2 x half> %a, <2 x half> %b, float %ac
 ; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX950-NEXT:    v_dot2c_f32_f16_e32 v2, v0, v1
 ; GFX950-NEXT:    s_nop 2
-; GFX950-NEXT:    v_max_f32_e32 v0, v2, v2
+; GFX950-NEXT:    v_mov_b32_e32 v0, v2
 ; GFX950-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-LABEL: fdot2_combine_canonicalize:
@@ -27,7 +26,7 @@ define float @fdot2_combine_canonicalize(<2 x half> %a, <2 x half> %b, float %ac
 ; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX11-NEXT:    v_dot2acc_f32_f16 v2, v0, v1
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-NEXT:    v_max_f32_e32 v0, v2, v2
+; GFX11-NEXT:    v_mov_b32_e32 v0, v2
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
   %a0 = extractelement <2 x half> %a, i64 0
   %a1 = extractelement <2 x half> %a, i64 1
@@ -50,28 +49,26 @@ define float @fdot2_combine_minnum(<2 x half> %a, <2 x half> %b, float %acc, flo
 ; GFX906:       ; %bb.0:
 ; GFX906-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX906-NEXT:    v_dot2_f32_f16 v2, v0, v1, v2
-; GFX906-NEXT:    v_max_f32_e32 v0, v2, v2
-; GFX906-NEXT:    v_max_f32_e32 v1, v3, v3
-; GFX906-NEXT:    v_min_f32_e32 v0, v0, v1
+; GFX906-NEXT:    v_max_f32_e32 v0, v3, v3
+; GFX906-NEXT:    v_min_f32_e32 v0, v2, v0
 ; GFX906-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX950-LABEL: fdot2_combine_minnum:
 ; GFX950:       ; %bb.0:
 ; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX950-NEXT:    v_dot2c_f32_f16_e32 v2, v0, v1
-; GFX950-NEXT:    v_max_f32_e32 v1, v3, v3
+; GFX950-NEXT:    v_max_f32_e32 v0, v3, v3
 ; GFX950-NEXT:    s_nop 1
-; GFX950-NEXT:    v_max_f32_e32 v0, v2, v2
-; GFX950-NEXT:    v_min_f32_e32 v0, v0, v1
+; GFX950-NEXT:    v_min_f32_e32 v0, v2, v0
 ; GFX950-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-LABEL: fdot2_combine_minnum:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX11-NEXT:    v_dot2acc_f32_f16 v2, v0, v1
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-NEXT:    v_dual_max_f32 v1, v3, v3 :: v_dual_max_f32 v0, v2, v2
-; GFX11-NEXT:    v_min_f32_e32 v0, v0, v1
+; GFX11-NEXT:    v_max_f32_e32 v0, v3, v3
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-NEXT:    v_min_f32_e32 v0, v2, v0
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
   %a0 = extractelement <2 x half> %a, i64 0
   %a1 = extractelement <2 x half> %a, i64 1
