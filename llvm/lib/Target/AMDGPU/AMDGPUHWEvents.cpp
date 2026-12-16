@@ -27,12 +27,12 @@ static HWEvents getExpertSchedulingEventType(const MachineInstr &Inst,
   if (Inst.isInlineAsm()) {
     const SIRegisterInfo &TRI = TII.getRegisterInfo();
     const MachineRegisterInfo &MRI = Inst.getMF()->getRegInfo();
-    bool TouchesVGPR =
+    bool HasVGPROperand =
         llvm::any_of(Inst.operands(), [&](const MachineOperand &MO) {
           return MO.isReg() && MO.getReg().isValid() &&
                  TRI.isVectorRegister(MRI, MO.getReg());
         });
-    if (!TouchesVGPR)
+    if (!HasVGPROperand)
       return HWEvents::NONE;
 
     // The asm contents are unknown, so report any two VALU completion groups,
