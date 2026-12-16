@@ -122,8 +122,8 @@ canFoldTermCondOfLoop(Loop *L, ScalarEvolution &SE, DominatorTree &DT,
   const SCEV *BECount = SE.getBackedgeTakenCount(L);
   SCEVExpander Expander(SE, "lsr_fold_term_cond");
 
-  // If the loop is left once LHS equals RHS, ToFold has moved from its start
-  // value to RHS by then.
+  // If the loop exits once LHS equals RHS, ToFold has moved from its start
+  // value to RHS by then. ToFoldDist is the distance it has covered.
   bool ExitIfTrue = !L->contains(BI->getSuccessor(0));
   bool ExitsOnEq = TermCond->getPredicate() ==
                    (ExitIfTrue ? ICmpInst::ICMP_EQ : ICmpInst::ICMP_NE);
@@ -170,9 +170,10 @@ canFoldTermCondOfLoop(Loop *L, ScalarEvolution &SE, DominatorTree &DT,
         !SE.isKnownNonZero(AddRec->getStepRecurrence(SE)))
       continue;
 
-    // An IV with the step of ToFold has moved as far as ToFold, and one with
-    // the opposite step as far the other way. Unlike the value at the backedge
-    // taken count, this needs no division by the step.
+    // An IV with the same step as ToFold has moved the same distance from its
+    // start value, and an IV with the opposite step has moved that distance in
+    // the other direction. Unlike the backedge-taken count, the distance
+    // contains no division by the step.
     const SCEV *Start = AddRec->getStart();
     const SCEV *Step = AddRec->getStepRecurrence(SE);
     const SCEV *TermValueSLocal;
