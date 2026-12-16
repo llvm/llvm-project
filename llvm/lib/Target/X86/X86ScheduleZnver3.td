@@ -572,27 +572,20 @@ def Zn3Write3OpsLEA : SchedWriteRes<[Zn3ALU0123]> {
   let NumMicroOps = 2;
 }
 
-// On Znver3, a slow LEA is either a 3Ops LEA (base, index, offset),
-def Zn3SlowLEAPredicate : MCSchedPredicate<
-  CheckAny<[
-    // A 3-operand LEA (base, index, offset).
-    IsThreeOperandsLEAFn,
-  ]>
->;
+// On Znver3, a slow LEA is a 3Ops LEA (base, index, offset).
+def Zn3SlowLEAPredicate : MCSchedPredicate<IsThreeOperandsLEAFn>;
 
 def Zn3WriteLEA : SchedWriteVariant<[
     SchedVar<Zn3SlowLEAPredicate, [Zn3Write3OpsLEA]>,
     SchedVar<NoSchedPred,         [WriteLEA]>
 ]>;
 
-def Zn3ThreeOpsLEAPredicate : MCSchedPredicate<IsThreeOperandsLEAFn>;
-
 def Zn3ReadIndexAdv : SchedReadAdvance<1>;
 
 // A 3-operand LEA (base, index and offset) reads its index one cycle after
 // its base.
 def Zn3ReadLEAIndex : SchedReadVariant<[
-  SchedVar<Zn3ThreeOpsLEAPredicate, [Zn3ReadIndexAdv]>,
+  SchedVar<Zn3SlowLEAPredicate, [Zn3ReadIndexAdv]>,
   SchedVar<NoSchedPred, [ReadDefault]>]>;
 
 def : InstRW<[Zn3WriteLEA, ReadDefault, ReadDefault, Zn3ReadLEAIndex],
