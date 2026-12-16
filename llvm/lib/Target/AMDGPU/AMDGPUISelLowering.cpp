@@ -70,6 +70,23 @@ KnownBits AMDGPUTargetLowering::computeKnownBitsForMul24(
                         SelfMultiply);
 }
 
+static KnownBits computeKnownBitsForMulHi24(const KnownBits &LHSKnown,
+                                            const KnownBits &RHSKnown,
+                                            bool IsSigned, bool SelfMultiply) {
+  // The generic multiply-high helpers treat the operands as independent.
+  if (SelfMultiply) {
+    KnownBits Product = AMDGPUTargetLowering::computeKnownBitsForMul24(
+        LHSKnown, RHSKnown, 64, IsSigned, SelfMultiply);
+    return Product.extractBits(32, 32);
+  }
+
+  KnownBits LHS24 = LHSKnown.trunc(24);
+  KnownBits RHS24 = RHSKnown.trunc(24);
+  if (IsSigned)
+    return KnownBits::mulhs(LHS24.sext(32), RHS24.sext(32));
+  return KnownBits::mulhu(LHS24.zext(32), RHS24.zext(32));
+}
+
 AMDGPUTargetLowering::AMDGPUTargetLowering(const TargetMachine &TM,
                                            const TargetSubtargetInfo &STI,
                                            const AMDGPUSubtarget &AMDGPUSTI)
@@ -6216,6 +6233,8 @@ void AMDGPUTargetLowering::computeKnownBitsForTargetNode(
     Known.Zero = APInt::getHighBitsSet(BitWidth, BitWidth - 16);
     break;
   }
+  case AMDGPUISD::MULHI_U24:
+  case AMDGPUISD::MULHI_I24:
   case AMDGPUISD::MUL_U24:
   case AMDGPUISD::MUL_I24: {
     KnownBits RHSKnown = DAG.computeKnownBits(Op.getOperand(1), Depth + 1);
@@ -6234,9 +6253,15 @@ void AMDGPUTargetLowering::computeKnownBitsForTargetNode(
           Op.getOperand(0), DemandedElts, UndefPoisonKind::UndefOrPoison,
           Depth + 1);
 
+    bool IsSigned = Opc == AMDGPUISD::MUL_I24 || Opc == AMDGPUISD::MULHI_I24;
+    if (Opc == AMDGPUISD::MULHI_I24 || Opc == AMDGPUISD::MULHI_U24) {
+      Known = computeKnownBitsForMulHi24(LHSKnown, RHSKnown, IsSigned,
+                                         SelfMultiply);
+      break;
+    }
     Known = computeKnownBitsForMul24(LHSKnown, RHSKnown,
-                                     Op.getScalarValueSizeInBits(),
-                                     Opc == AMDGPUISD::MUL_I24, SelfMultiply);
+                                     Op.getScalarValueSizeInBits(), IsSigned,
+                                     SelfMultiply);
     break;
   }
   case AMDGPUISD::PERM: {
@@ -6368,6 +6393,10 @@ unsigned AMDGPUTargetLowering::ComputeNumSignBitsForTargetNode(
     return 24;
   case AMDGPUISD::BUFFER_LOAD_USHORT:
   case AMDGPUISD::SBUFFER_LOAD_USHORT:
+    return 16;
+  case AMDGPUISD::MULHI_I24:
+    return 17;
+  case AMDGPUISD::MULHI_U24:
     return 16;
   case AMDGPUISD::FP_TO_FP16:
     return 16;

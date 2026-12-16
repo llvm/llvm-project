@@ -165,7 +165,6 @@ define i32 @mulhi_u24_mask_upper_bits(i32 %x, i32 %y) {
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GCN-NEXT:    v_mul_hi_u32_u24_e32 v0, v0, v1
-; GCN-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %mul = call i32 @llvm.amdgcn.mulhi.u24(i32 %x, i32 %y)
   %and = and i32 %mul, 65535
@@ -177,7 +176,6 @@ define i32 @mulhi_i24_sext_inreg(i32 %x, i32 %y) {
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GCN-NEXT:    v_mul_hi_i32_i24_e32 v0, v0, v1
-; GCN-NEXT:    v_bfe_i32 v0, v0, 0, 16
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %mul = call i32 @llvm.amdgcn.mulhi.i24(i32 %x, i32 %y)
   %shl = shl i32 %mul, 16
@@ -190,8 +188,7 @@ define i32 @mulhi_u24_known_rhs(i32 %x) {
 ; GCN-LABEL: mulhi_u24_known_rhs:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_mul_hi_u32_u24_e32 v0, 0xff, v0
-; GCN-NEXT:    v_and_b32_e32 v0, 1, v0
+; GCN-NEXT:    v_mov_b32_e32 v0, 0
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %mul = call i32 @llvm.amdgcn.mulhi.u24(i32 %x, i32 255)
   %and = and i32 %mul, 1
@@ -203,9 +200,7 @@ define i32 @mulhi_i24_known_nonnegative_lhs(i32 %x) {
 ; GCN-LABEL: mulhi_i24_known_nonnegative_lhs:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_and_b32_e32 v0, 0x7fffff, v0
-; GCN-NEXT:    v_mul_hi_i32_i24_e32 v0, 0x1ff, v0
-; GCN-NEXT:    v_and_b32_e32 v0, 1, v0
+; GCN-NEXT:    v_mov_b32_e32 v0, 0
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %nonnegative = and i32 %x, 8388607
   %mul = call i32 @llvm.amdgcn.mulhi.i24(i32 %nonnegative, i32 511)
@@ -219,9 +214,7 @@ define i32 @mulhi_u24_self_square(i32 %x) {
 ; GCN-LABEL: mulhi_u24_self_square:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
-; GCN-NEXT:    v_mul_hi_u32_u24_e32 v0, v0, v0
-; GCN-NEXT:    v_and_b32_e32 v0, 2, v0
+; GCN-NEXT:    v_mov_b32_e32 v0, 0
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %f = freeze i32 %x
   %shifted = shl i32 %f, 16
