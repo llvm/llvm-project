@@ -2382,6 +2382,10 @@ public:
   void emitDeleteCall(const FunctionDecl *deleteFD, mlir::Value ptr,
                       QualType deleteTy);
 
+  /// Push a normal-and-EH cleanup that calls \p operatorDelete on \p ptr.
+  void pushCallObjectDeleteCleanup(const FunctionDecl *operatorDelete,
+                                   mlir::Value ptr, QualType elementType);
+
   mlir::LogicalResult emitDoStmt(const clang::DoStmt &s,
                                  llvm::ArrayRef<const Attr *> attrs = {});
 

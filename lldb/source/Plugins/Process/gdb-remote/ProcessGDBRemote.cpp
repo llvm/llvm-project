@@ -3622,11 +3622,24 @@ size_t ProcessGDBRemote::PutSTDIN(const char *src, size_t src_len,
   return 0;
 }
 
+llvm::Expected<lldb::addr_t>
+ProcessGDBRemote::GetWireAddress(const ProcessAddress &process_addr) {
+  if (!process_addr.IsInDefaultAddressSpace())
+    return llvm::createStringErrorV(
+        "address {0:x} is in address space {1}, which the packet cannot name",
+        process_addr.GetValue(), process_addr.GetAddressSpace());
+  return process_addr.GetValue();
+}
+
 /// Enable a single breakpoint site by trying Z0 (software), then Z1
 /// (hardware), then manual memory write as a last resort.
 llvm::Error ProcessGDBRemote::DoEnableBreakpointSite(BreakpointSite &bp_site) {
   Log *log = GetLog(GDBRLog::Breakpoints);
-  const addr_t addr = bp_site.GetLoadAddress();
+  llvm::Expected<addr_t> wire_addr =
+      GetWireAddress(bp_site.GetProcessAddress());
+  if (!wire_addr)
+    return wire_addr.takeError();
+  const addr_t addr = *wire_addr;
   const size_t bp_op_size = GetSoftwareBreakpointTrapOpcode(&bp_site);
   auto &gdb_comm = GetGDBRemote();
 
@@ -3682,7 +3695,11 @@ llvm::Error ProcessGDBRemote::DoEnableBreakpointSite(BreakpointSite &bp_site) {
 /// Disable a single breakpoint site directly by sending the appropriate
 /// z packet or restoring the original instruction.
 llvm::Error ProcessGDBRemote::DoDisableBreakpointSite(BreakpointSite &bp_site) {
-  const addr_t addr = bp_site.GetLoadAddress();
+  llvm::Expected<addr_t> wire_addr =
+      GetWireAddress(bp_site.GetProcessAddress());
+  if (!wire_addr)
+    return wire_addr.takeError();
+  const addr_t addr = *wire_addr;
   const size_t bp_op_size = GetSoftwareBreakpointTrapOpcode(&bp_site);
   auto &gdb_comm = GetGDBRemote();
 
@@ -7109,8 +7126,15 @@ void ProcessGDBRemote::DidForkSwitchSoftwareBreakpoints(
                  bp_site->GetLoadAddress());
         return;
       }
+      llvm::Expected<addr_t> wire_addr =
+          GetWireAddress(bp_site->GetProcessAddress());
+      if (!wire_addr) {
+        LLDB_LOG_ERROR(log, wire_addr.takeError(),
+                       "DidForkSwitchSoftwareBreakpoints: {0}");
+        return;
+      }
       m_gdb_comm.SendGDBStoppointTypePacket(
-          eBreakpointSoftware, enable, bp_site->GetLoadAddress(),
+          eBreakpointSoftware, enable, *wire_addr,
           GetSoftwareBreakpointTrapOpcode(bp_site), GetInterruptTimeout());
     }
   });
@@ -7121,8 +7145,15 @@ void ProcessGDBRemote::DidForkSwitchHardwareTraps(bool enable) {
     GetBreakpointSiteList().ForEach([this, enable](BreakpointSite *bp_site) {
       if (IsBreakpointSitePhysicallyEnabled(*bp_site) &&
           bp_site->GetType() == BreakpointSite::eHardware) {
+        llvm::Expected<addr_t> wire_addr =
+            GetWireAddress(bp_site->GetProcessAddress());
+        if (!wire_addr) {
+          LLDB_LOG_ERROR(GetLog(GDBRLog::Process), wire_addr.takeError(),
+                         "DidForkSwitchHardwareTraps: {0}");
+          return;
+        }
         m_gdb_comm.SendGDBStoppointTypePacket(
-            eBreakpointHardware, enable, bp_site->GetLoadAddress(),
+            eBreakpointHardware, enable, *wire_addr,
             GetSoftwareBreakpointTrapOpcode(bp_site), GetInterruptTimeout());
       }
     });
@@ -7455,6 +7486,7 @@ GetStoppointType(BreakpointSite &site, bool insert,
 namespace {
 struct BreakpointPacketInfo {
   BreakpointSite &site;
+  lldb::addr_t wire_addr;
   size_t trap_opcode_size;
   GDBStoppointType type;
   bool is_enable;
@@ -7463,7 +7495,7 @@ struct BreakpointPacketInfo {
 std::string to_string(const BreakpointPacketInfo &info) {
   char packet = info.is_enable ? 'Z' : 'z';
   return llvm::formatv("{0}{1},{2:x-},{3:x-}", packet,
-                       static_cast<int>(info.type), info.site.GetLoadAddress(),
+                       static_cast<int>(info.type), info.wire_addr,
                        info.trap_opcode_size)
       .str();
 }
@@ -7490,8 +7522,16 @@ llvm::Error ProcessGDBRemote::UpdateBreakpointSites(
       return UpdateBreakpointSitesNotBatched(site_to_action);
     }
 
-    breakpoint_infos.push_back(
-        {*site, trap_opcode_size, *type, action == BreakpointAction::Enable});
+    llvm::Expected<addr_t> wire_addr =
+        GetWireAddress(site->GetProcessAddress());
+    if (!wire_addr) {
+      // Without batching, only this site fails, with this error.
+      llvm::consumeError(wire_addr.takeError());
+      return UpdateBreakpointSitesNotBatched(site_to_action);
+    }
+
+    breakpoint_infos.push_back({*site, *wire_addr, trap_opcode_size, *type,
+                                action == BreakpointAction::Enable});
   }
 
   StreamString stream;

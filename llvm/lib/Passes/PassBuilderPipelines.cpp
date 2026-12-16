@@ -861,7 +861,8 @@ PassBuilder::buildInlinerPipeline(OptimizationLevel Level,
   if (isLTOPreLink(Phase) && PGOOpt && PGOOpt->Action == PGOOptions::SampleUse)
     IP.HotCallSiteThreshold = 0;
 
-  if (PGOOpt)
+  if (PGOOpt && (PGOOpt->Action != PGOOptions::NoAction ||
+                 PGOOpt->CSAction != PGOOptions::NoCSAction))
     IP.EnableDeferral = Opts.enable_npm_pgo_inline_deferral;
 
   ModuleInlinerWrapperPass MIWP(IP, Opts.mandatory_inlining_first,
@@ -966,9 +967,6 @@ PassBuilder::buildModuleInlinerPipeline(OptimizationLevel Level,
   // prologue / epilogue.
   if (isLTOPreLink(Phase) && PGOOpt && PGOOpt->Action == PGOOptions::SampleUse)
     IP.HotCallSiteThreshold = 0;
-
-  if (PGOOpt)
-    IP.EnableDeferral = Opts.enable_npm_pgo_inline_deferral;
 
   // The inline deferral logic is used to avoid losing some
   // inlining chance in future. It is helpful in SCC inliner, in which
