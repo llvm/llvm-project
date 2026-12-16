@@ -93,8 +93,6 @@ public:
     };
   };
 
-  static const HashNodeCursor InvalidCursor;
-
   /// Construct a tree read in place from a mapped blob: its block region
   /// begins at \p BlockBase (the root block at its offset 0) and spans
   /// \p BlockSize bytes inside \p Buffer, which is kept alive for the
@@ -186,11 +184,9 @@ public:
   LLVM_ABI size_t depth() const;
 };
 
-inline const OutlinedHashTree::HashNodeCursor OutlinedHashTree::InvalidCursor;
-
 template <> struct DenseMapInfo<OutlinedHashTree::HashNodeCursor> {
   using Cursor = OutlinedHashTree::HashNodeCursor;
-  static Cursor getEmptyKey() { return OutlinedHashTree::InvalidCursor; }
+  static Cursor getEmptyKey() { return Cursor(); }
   static unsigned getHashValue(const Cursor &C) {
     return llvm::DenseMapInfo<uint64_t>::getHashValue(C.BlockOffset);
   }
