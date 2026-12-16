@@ -201,6 +201,11 @@ Status RegisterValue::SetValueFromData(const RegisterInfo &reg_info,
     return error;
   }
 
+  if (reg_info.byte_size > kMaxRegisterByteSize)
+    return Status::FromErrorStringWithFormatv(
+        "register size of {0} bytes exceeds the maximum of {1} bytes",
+        reg_info.byte_size, static_cast<uint32_t>(kMaxRegisterByteSize));
+
   uint32_t src_len = src.GetByteSize() - src_offset;
 
   if (!partial_data_ok && (src_len < reg_info.byte_size)) {
@@ -246,7 +251,6 @@ Status RegisterValue::SetValueFromData(const RegisterInfo &reg_info,
     break;
   case eEncodingVector: {
     m_type = eTypeBytes;
-    assert(reg_info.byte_size <= kMaxRegisterByteSize);
     buffer.bytes.resize(reg_info.byte_size);
     buffer.byte_order = src.GetByteOrder();
     if (src.CopyByteOrderedData(

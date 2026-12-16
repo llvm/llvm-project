@@ -1,6 +1,6 @@
-include "llvm/Option/OptParser.td"
+include "llvm/Option/LibraryOptions.td"
 
-def help : Flag<["-", "--"], "help">, HelpText<"Display available options">;
-def o : Separate<["-", "--"], "o">, MetaVarName<"<filename>">,
-  HelpText<"Output filename">;
-def : Joined<["-", "--"], "o=">, Alias<o>;
+def APINotesTestOptions : OptionsStruct<"">;
+
+defm : BoolField<"help", "false", "Display available options">;
+defm : ValueField<"o", "StringRef", "\"-\"", "Output filename">, MetaVarName<"<filename>">;

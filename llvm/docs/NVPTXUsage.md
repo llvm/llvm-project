@@ -182,6 +182,69 @@ Example: 32-bit PTX for CUDA Driver API: `nvptx-nvidia-cuda`
 
 Example: 64-bit PTX for CUDA Driver API: `nvptx64-nvidia-cuda`
 
+### Multi-Level Line Tables
+
+Many programs are lowered through one or more intermediate IRs before reaching
+LLVM IR, and a tool may want to map an address back to a position in each of
+them, not just to the original source. A `DILocation` can carry those
+extra positions in its `irlayers:` field, which points at a `DILayerLocList` of
+`DILayerLoc` entries — see
+[LangRef](LangRef.md#dilayerloc). NVPTX is currently the only
+consumer; other targets ignore the field.
+
+For each layer on an instruction's location, the backend emits a secondary
+directive immediately after the primary `.loc`:
+
+```text
+.loc 1 2 5                  // primary source position
+.loc_intermediate 2 100 10  // position in the intermediate IR
+```
+
+A `.loc_intermediate` stays in effect until the next one or the end of the
+function, independently of `.loc`. The backend may therefore emit a `.loc`
+without repeating an unchanged `.loc_intermediate`, and emits a
+`.loc_intermediate` on its own when only the layers change.
+
+The layer's `DIFile` becomes an ordinary `.file` entry, so `.loc_intermediate`
+refers to it by file number exactly as `.loc` does.
+
+The layer's intermediate IR text travels with it, in a
+`.nv_intermediate_source_section`, so a consumer can show that IR without needing
+the file on disk:
+
+```text
+.nv_intermediate_source_section {
+  .code_block {
+    .ir_name: "intermediate ir"
+    .sourceFileName: 2
+    .source_begin
+...intermediate IR text...
+.source_end
+  }
+}
+```
+
+`.ir_name` comes from `DILayerLoc`'s `kind:` and `.sourceFileName` is the file
+number the `.code_block` describes. The NVIDIA PTX assembler (`ptxas`) stores
+that text keyed by the secondary file's *name*, so the name must be unique per
+file rather than human-readable: the backend uses the `DIFile`'s checksum digest
+when it has one and a hash of the file's path otherwise.
+
+The text comes from the layer `DIFile`'s `source:` field, and a layer is only
+emitted when that field is present. A `.loc_intermediate` pointing at a file with
+no `.code_block` is not accepted, so rather than emit a reference that cannot be
+resolved, a layer whose `DIFile` has no `source:` is dropped entirely — it
+contributes no `.loc_intermediate`, no `.file` entry, and no `.code_block`. A
+producer that wants intermediate positions in the output must therefore also
+carry the intermediate text.
+
+Layer positions are preserved across inlining. Merging two locations keeps only
+the layers common to both, so the merged location may carry fewer layers or
+none. A layer attaches to the inline frame it originated from, and emission
+resolves an instruction to the nearest enclosing frame that carries one, so code
+inlined into a layered region is attributed to the enclosing layer position
+rather than losing its intermediate attribution.
+
 (nvptx-arch-hierarchy)=
 
 ## NVPTX Architecture Hierarchy and Ordering
@@ -336,6 +399,37 @@ The '`reserved_smem_offset_0`' and '`reserved_smem_offset_1`' intrinsics
 read additional offsets in the reserved shared memory region.
 
 For more information, refer [PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#special-registers-reserved-smem).
+
+#### '`llvm.nvvm.read.ptx.sreg.locality_domain_*`'
+
+##### Syntax:
+
+```llvm
+declare i32 @llvm.nvvm.read.ptx.sreg.locality_domain_id()
+declare i32 @llvm.nvvm.read.ptx.sreg.locality_domain_supplemental_sm()
+```
+
+##### Overview:
+
+The '`@llvm.nvvm.read.ptx.sreg.locality_domain_*`' intrinsics provide access
+to PTX special registers that hold information about the locality domain on
+which the calling thread is running.
+
+The '`locality_domain_id`' intrinsic reads the ID of the locality domain on
+which the calling thread's cluster was launched. All threads within a cluster
+read the same value, which is in the range `[0, N)`, where `N` is the number
+of locality domains on the device.
+
+The '`locality_domain_supplemental_sm`' intrinsic returns 0 if the SM on which
+the calling thread's CTA was launched belongs to the per-locality-domain
+guaranteed minimum set of SMs, and 1 if it is a supplemental SM outside that
+set. All threads within a CTA read the same value, but different CTAs of a
+cluster may read different values.
+
+For more information, refer PTX ISA
+[locality_domain_id](https://docs.nvidia.com/cuda/parallel-thread-execution/#special-registers-locality-domain-id)
+and
+[locality_domain_supplemental_sm](https://docs.nvidia.com/cuda/parallel-thread-execution/#special-registers-locality-domain-supplemental-sm).
 
 ### Barriers
 
@@ -1940,6 +2034,53 @@ supported combinations are:
      - None
 ```
 
+### Comparison and Selection Intrinsics
+
+#### '`llvm.nvvm.compare.and.set.*`' Intrinsics
+
+##### Syntax:
+
+```llvm
+declare <4 x i8>  @llvm.nvvm.compare.and.set.v4i8(<4 x i8> %a, <4 x i8> %b, i32 immarg %cmp_flag)
+declare <2 x i16> @llvm.nvvm.compare.and.set.v2i16(<2 x i16> %a, <2 x i16> %b, i32 immarg %cmp_flag)
+```
+
+##### Overview:
+
+The '`llvm.nvvm.compare.and.set.*`' intrinsics compare the packed integer
+elements of `%a` and `%b` using the comparison operator selected by `%cmp_flag`.
+Each element of the result is set to all ones if the comparison is true for the
+corresponding elements of `%a` and `%b`, and to zero otherwise. These intrinsics
+require `sm_107f` and PTX 9.4 or later.
+
+The last argument to these intrinsics is an `i32` flag indicating the
+comparison operator. This flag argument must be a compile-time constant. The
+supported values are:
+
+| Value | Name  | Comparison                     |
+| ----- | ----- | ------------------------------ |
+| `0`   | `ueq` | unsigned equal                 |
+| `1`   | `une` | unsigned not equal             |
+| `2`   | `ugt` | unsigned greater than          |
+| `3`   | `uge` | unsigned greater than or equal |
+| `4`   | `ult` | unsigned less than             |
+| `5`   | `ule` | unsigned less than or equal    |
+| `6`   | `seq` | signed equal                   |
+| `7`   | `sne` | signed not equal               |
+| `8`   | `sgt` | signed greater than            |
+| `9`   | `sge` | signed greater than or equal   |
+| `10`  | `slt` | signed less than               |
+| `11`  | `sle` | signed less than or equal      |
+
+##### Semantics:
+
+These are overloaded intrinsics. The overloaded type is the packed integer
+vector type of the operands and the result, and only the 32-bit vector types
+`<4 x i8>` and `<2 x i16>` are supported.
+
+For more information, refer to the
+[PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#comparison-and-selection-instructions-set).
+
 ### Bit Manipulation Intrinsics
 
 #### '`llvm.nvvm.fshl.clamp.*`' Intrinsic
@@ -2445,6 +2586,57 @@ chunk of source data is copied to the destination.
   support for cache_hint. This flag argument must be a compile-time constant.
   When set, it indicates a valid cache_hint (`i64 %ch`) and generates the
   `.L2::cache_hint` variant of the PTX instruction.
+
+For more information, refer [PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-cp-async-bulk).
+
+#### '`llvm.nvvm.cp.async.bulk.shared.cta.to.global.relaxed`'
+
+##### Syntax:
+
+```llvm
+declare void @llvm.nvvm.cp.async.bulk.shared.cta.to.global.relaxed(ptr addrspace(1) %dst, ptr addrspace(3) %src, i32 %size, i64 %ch, i1 %flag_ch, i32 %flag_scope)
+declare void @llvm.nvvm.cp.async.bulk.shared.cta.to.global.bytemask.relaxed(ptr addrspace(1) %dst, ptr addrspace(3) %src, i32 %size, i64 %ch, i1 %flag_ch, i16 %mask, i32 %flag_scope)
+```
+
+##### Overview:
+
+The '`@llvm.nvvm.cp.async.bulk.shared.cta.to.global.relaxed`' intrinsic
+corresponds to the
+`cp.async.bulk.relaxed.<scope>.global.shared::cta.bulk_group{.L2::cache_hint}{.cp_mask}.b128`
+family of PTX instructions. These instructions initiate an asynchronous copy of
+bulk data from shared::cta to global memory, like the weak variant above.
+Unlike the weak variant, the copy accesses memory with naturally-aligned strong
+memory operations with element-wise atomic size specified by the `.b128` type
+(implicit) and thread scope specified by `%flag_scope`; this does not make the
+whole transfer atomic, nor is the copy complete when the instruction is
+issued. The `.relaxed` variants require PTX ISA 9.3 or later and `sm_90a`,
+`sm_100f`, or `sm_110f` or later in the same family; the `.cp_mask` modifier of
+the `.bytemask` variant additionally requires `sm_100` or higher.
+
+- The trailing `%flag_ch` and `%flag_scope` arguments control the cache-hint
+  modifier and the scope of the relaxed memory ordering semantics. They must be
+  compile-time constants.
+- The argument denoted by `i1 %flag_ch`, when set, indicates a valid cache_hint
+  (`i64 %ch`) and generates the `.L2::cache_hint` variant of the PTX
+  instruction. `%ch` is used only when the hint is enabled; the cache policy is
+  a performance hint and not a memory-ordering control.
+- The `i32 %flag_scope` argument takes values within the range \[0, 4) and selects
+  the `.scope` qualifier of the PTX instruction:
+
+| Value | `flag_scope` |
+|-------|--------------|
+|   0   | `.cta`       |
+|   1   | `.cluster`   |
+|   2   | `.gpu`       |
+|   3   | `.sys`       |
+
+- For the `.bytemask.relaxed` variant, the 16-bit wide `%mask` operand is a
+  runtime value; each bit controls whether the corresponding byte within each
+  16-byte wide chunk of source data is copied to the destination.
+- The 32-bit operand `%size` specifies the amount of memory to be copied
+  (in bytes) and it must be a multiple of 16. Both `%dst` and `%src` must be
+  16-byte aligned and neither range may overflow its state space. These are PTX
+  preconditions, not checks performed by the IR verifier.
 
 For more information, refer [PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-cp-async-bulk).
 

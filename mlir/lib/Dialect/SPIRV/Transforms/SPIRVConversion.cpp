@@ -175,8 +175,8 @@ static spirv::ScalarType getIndexType(MLIRContext *ctx,
 // SPIR-V dialect. Keeping it local till the use case arises.
 static std::optional<int64_t>
 getTypeNumBytes(const SPIRVConversionOptions &options, Type type) {
-  if (isa<spirv::ScalarType>(type)) {
-    auto bitWidth = type.getIntOrFloatBitWidth();
+  if (auto scalarType = dyn_cast<spirv::ScalarType>(type)) {
+    auto bitWidth = scalarType.getBitWidth();
     // According to the SPIR-V spec:
     // "There is no physical size or bit pattern defined for values with boolean
     // type. If they are stored (in conjunction with OpVariable), they can only
@@ -286,7 +286,7 @@ convertScalarType(const spirv::TargetEnv &targetEnv,
 
   // These formats need explicit encoding or packing to emulate. Widening them
   // to a 32-bit scalar would change their representation.
-  if (isa<Float4E2M1FNType, Float6E2M3FNType, Float6E3M2FNType>(type))
+  if (isa<Float4E2M1FNType, Float6E2M3FNType, Float6E3M2FNType, MXI8Type>(type))
     return nullptr;
 
   // Otherwise we need to adjust the type, which really means adjusting the
@@ -1758,6 +1758,11 @@ SPIRVTypeConverter::SPIRVTypeConverter(spirv::TargetEnvAttr targetAttr,
     return Type();
   });
 
+  addConversion([this](MXI8Type type) {
+    return convertScalarType(this->targetEnv, this->options,
+                             cast<spirv::ScalarType>(type));
+  });
+
   addConversion([this](ComplexType complexType) {
     return convertComplexType(this->targetEnv, this->options, complexType);
   });
@@ -1868,8 +1873,24 @@ bool SPIRVConversionTarget::isLegalOp(Operation *op) {
 
   // Special treatment for global variables, whose type requirements are
   // conveyed by type attributes.
-  if (auto globalVar = dyn_cast<spirv::GlobalVariableOp>(op))
+  if (auto globalVar = dyn_cast<spirv::GlobalVariableOp>(op)) {
     valueTypes.push_back(globalVar.getType());
+
+    // Data type requirements depend on the variable storage class.
+    if (std::optional<Type> dataType = globalVar.getDataType()) {
+      auto spirvDataType = cast<spirv::SPIRVType>(*dataType);
+      SmallVector<ArrayRef<spirv::Extension>, 4> exts;
+      spirvDataType.getExtensions(exts, globalVar.storageClass());
+      if (failed(
+              checkExtensionRequirements(op->getName(), this->targetEnv, exts)))
+        return false;
+      SmallVector<ArrayRef<spirv::Capability>, 8> caps;
+      spirvDataType.getCapabilities(caps, globalVar.storageClass());
+      if (failed(checkCapabilityRequirements(op->getName(), this->targetEnv,
+                                             caps)))
+        return false;
+    }
+  }
 
   // Make sure the op's operands/results use types that are allowed by the
   // target environment.

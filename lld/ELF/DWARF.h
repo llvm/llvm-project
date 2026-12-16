@@ -23,6 +23,9 @@ class InputSection;
 
 struct LLDDWARFSection final : public llvm::DWARFSection {
   InputSectionBase *sec = nullptr;
+  // The relocations of sec, decoded once because find looks up each value.
+  llvm::SmallVector<llvm::object::ELF64LE::Rela, 0> relaStorage;
+  ArrayRef<llvm::object::ELF64LE::Rela> relas;
 };
 
 template <class ELFT> class LLDDwarfObj final : public llvm::DWARFObject {
@@ -80,11 +83,6 @@ public:
                                            uint64_t pos) const override;
 
 private:
-  template <class RelTy>
-  std::optional<llvm::RelocAddrEntry> findAux(const InputSectionBase &sec,
-                                              uint64_t pos,
-                                              ArrayRef<RelTy> rels) const;
-
   LLDDWARFSection addrSection;
   LLDDWARFSection gnuPubnamesSection;
   LLDDWARFSection gnuPubtypesSection;

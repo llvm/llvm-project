@@ -580,20 +580,18 @@ public:
 
 struct ICallBranchFunnel final
     : TrailingObjects<ICallBranchFunnel, GlobalTypeMember *> {
-  static ICallBranchFunnel *create(BumpPtrAllocator &Alloc, CallInst *CI,
+  static ICallBranchFunnel *create(BumpPtrAllocator &Alloc,
                                    ArrayRef<GlobalTypeMember *> Targets,
                                    unsigned UniqueId) {
     auto *Call = static_cast<ICallBranchFunnel *>(
         Alloc.Allocate(totalSizeToAlloc<GlobalTypeMember *>(Targets.size()),
                        alignof(ICallBranchFunnel)));
-    Call->CI = CI;
     Call->UniqueId = UniqueId;
     Call->NTargets = Targets.size();
     llvm::copy(Targets, Call->getTrailingObjects());
     return Call;
   }
 
-  CallInst *CI;
   ArrayRef<GlobalTypeMember *> targets() const {
     return getTrailingObjects(NTargets);
   }
@@ -1071,8 +1069,10 @@ Value *LowerTypeTestsModule::lowerTypeTestCall(Metadata *TypeId, CallInst *CI,
       }
 
   MDBuilder MDB(M.getContext());
-  IRBuilder<> ThenB(SplitBlockAndInsertIfThen(OffsetInRange, CI, false,
-                                              MDB.createLikelyBranchWeights()));
+  IRBuilder<> ThenB(SplitBlockAndInsertIfThen(
+      OffsetInRange, CI, false,
+      ProfcheckDisableMetadataFixes ? nullptr
+                                    : MDB.createLikelyBranchWeights()));
 
   // Now that we know that the offset is in range and aligned, load the
   // appropriate bit from the bitset.
@@ -2877,8 +2877,8 @@ bool LowerTypeTestsModule::lower() {
       // unnecessarily. These will be removed by a subsequent LTT invocation
       // with the DropTypeTests flag set.
       bool OnlyAssumeUses = !CI->use_empty();
-      for (const Use &CIU : CI->uses()) {
-        if (isa<AssumeInst>(CIU.getUser()))
+      for (Instruction *CIU : CI->users()) {
+        if (isa<AssumeInst>(CIU))
           continue;
         OnlyAssumeUses = false;
         break;
@@ -2930,9 +2930,9 @@ bool LowerTypeTestsModule::lower() {
       }
 
       GlobalClasses.unionSets(
-          CurSet, GlobalClasses.findLeader(
-                      GlobalClasses.insert(ICallBranchFunnel::create(
-                          Alloc, CI, Targets, ++CurUniqueId))));
+          CurSet,
+          GlobalClasses.findLeader(GlobalClasses.insert(
+              ICallBranchFunnel::create(Alloc, Targets, ++CurUniqueId))));
     }
   }
 

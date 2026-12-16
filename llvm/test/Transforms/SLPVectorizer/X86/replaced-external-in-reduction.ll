@@ -11,7 +11,7 @@ define void @test(i32 %0, ptr %p) {
 ; CHECK-NEXT:    [[OP_RDX:%.*]] = xor i32 [[TMP0]], 0
 ; CHECK-NEXT:    br i1 false, label [[EXIT:%.*]], label [[PH:%.*]]
 ; CHECK:       ph:
-; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <12 x i32> <i32 0, i32 0, i32 0, i32 0, i32 poison, i32 0, i32 0, i32 0, i32 0, i32 0, i32 0, i32 0>, i32 [[TMP0]], i64 4
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <12 x i32> [[TMP1]], <12 x i32> <i32 0, i32 0, i32 0, i32 0, i32 poison, i32 0, i32 0, i32 0, i32 0, i32 0, i32 0, i32 0>, <12 x i32> <i32 12, i32 13, i32 14, i32 15, i32 3, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23>
 ; CHECK-NEXT:    br label [[EXIT]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    [[TMP5:%.*]] = phi <12 x i32> [ [[TMP3]], [[ENTRY:%.*]] ], [ [[TMP4]], [[PH]] ]

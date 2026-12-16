@@ -41,6 +41,10 @@ add_libc_test(
 
 add_libc_test(
   matcher_limits_test
+  # Deep derivative walks and alternation normalization exceed the default
+  # 3 KiB NVPTX device stack on some GPUs.
+  ENV
+    LIBOMPTARGET_STACK_SIZE=16384
   SUITE
     libc-support-tests
   HDRS
@@ -56,4 +60,26 @@ add_libc_test(
     libc.src.__support.regex.regex_expr_pool
     libc.src.__support.regex.regex_matcher
     libc.src.__support.regex.regex_parser
+)
+
+add_libc_test(
+  matcher_exhaustion_test
+  # Deep derivative walks and AST reversals can exceed the default 3 KiB NVPTX
+  # device stack on some GPUs, matching matcher_limits_test.
+  ENV
+    LIBOMPTARGET_STACK_SIZE=16384
+  SUITE
+    libc-support-tests
+  HDRS
+    expr_builder.h
+  SRCS
+    matcher_exhaustion_test.cpp
+  DEPENDS
+    libc.hdr.regex_macros
+    libc.hdr.stdint_proxy
+    libc.hdr.types.size_t
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+    libc.src.__support.regex.regex_expr_pool
+    libc.src.__support.regex.regex_matcher
 )

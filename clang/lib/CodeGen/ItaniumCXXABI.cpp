@@ -331,7 +331,8 @@ public:
 
   CGCallee getVirtualFunctionPointer(CodeGenFunction &CGF, GlobalDecl GD,
                                      Address This, llvm::Type *Ty,
-                                     SourceLocation Loc) override;
+                                     SourceLocation Loc,
+                                     const CallExpr *CE) override;
 
   llvm::Value *
   EmitVirtualDestructorCall(CodeGenFunction &CGF, const CXXDestructorDecl *Dtor,
@@ -1987,8 +1988,9 @@ void ItaniumCXXABI::EmitDestructorCall(CodeGenFunction &CGF,
   else
     Callee = CGCallee::forDirect(CGM.getAddrOfCXXStructor(GD), GD);
 
+  // FIXME: Plumb a SourceLocation from EmitDestructorCall callers.
   CGF.EmitCXXDestructorCall(GD, Callee, CGF.getAsNaturalPointerTo(This, ThisTy),
-                            ThisTy, VTT, VTTTy, nullptr);
+                            ThisTy, VTT, VTTTy, nullptr, SourceLocation{});
 }
 
 // Check if any non-inline method has the specified attribute.
@@ -2217,11 +2219,85 @@ llvm::GlobalVariable *ItaniumCXXABI::getAddrOfVTable(const CXXRecordDecl *RD,
   return VTable;
 }
 
+// Returns true if Base is known to be a direct base class of Derived at offset
+// 0 for any access made through Derived*. This may conservatively return false
+// in some cases even if Base will be at offset 0.
+static bool isZeroOffsetBaseClass(const CodeGenFunction &CGF,
+                                  const CXXRecordDecl *Base,
+                                  const CXXRecordDecl *Derived) {
+  const ASTRecordLayout &Layout = CGF.getContext().getASTRecordLayout(Derived);
+  return !Layout.isPrimaryBaseVirtual() &&
+         declaresSameEntity(Base, Layout.getPrimaryBase());
+}
+
+// Returns true if a CFI check would be emitted for Base, but not for Derived.
+// This can happen when Base and Derived have different LTO visibilities.
+static bool mayLoseCFICheckForDerived(const CodeGenFunction &CGF,
+                                      const CXXRecordDecl *Base,
+                                      const CXXRecordDecl *Derived) {
+  return CGF.SanOpts.has(SanitizerKind::CFIVCall) &&
+         !CGF.CGM.getCodeGenOpts().SanitizeCfiCrossDso &&
+         CGF.CGM.HasHiddenLTOVisibility(Base) &&
+         !CGF.CGM.HasHiddenLTOVisibility(Derived);
+}
+
+static const CXXRecordDecl *
+getVCallTypeTestClass(CodeGenFunction &CGF, const CXXMethodDecl *MethodDecl,
+                      const CallExpr *CE) {
+  const CXXRecordDecl *DeclClass = MethodDecl->getParent();
+  if (!CE)
+    return DeclClass;
+
+  const Expr *ObjectExpr = nullptr;
+  if (const auto *MemberCall = dyn_cast<CXXMemberCallExpr>(CE))
+    ObjectExpr = MemberCall->getImplicitObjectArgument();
+  else if (const auto *OperatorCall = dyn_cast<CXXOperatorCallExpr>(CE))
+    ObjectExpr = OperatorCall->getArg(0);
+
+  if (!ObjectExpr)
+    return DeclClass;
+
+  // Virtual calls are emitted with a derived-to-base cast for the object
+  // argument to the class type that declares the function. If we want to
+  // use a type that is not just the declaring class, we have to look through
+  // this cast.
+  const auto *CastExpr = dyn_cast<ImplicitCastExpr>(ObjectExpr->IgnoreParens());
+  if (!CastExpr ||
+      CastExpr->getCastKind() != CastKind::CK_UncheckedDerivedToBase)
+    return DeclClass;
+
+  QualType CallerTy = CastExpr->getSubExpr()->getType();
+  if (CallerTy->isPointerType())
+    CallerTy = CallerTy->getPointeeType();
+
+  const auto *CallerClass = CallerTy->getAsCXXRecordDecl();
+  if (!CallerClass)
+    return DeclClass;
+
+  // Find the most derived type of the declaring class in the cast path that
+  // still shares its vptrs. The last entry in the path will always be the
+  // class declaring the virtual function.
+  const CXXRecordDecl *TypeTestClass = DeclClass;
+  for (const CXXBaseSpecifier *Base : drop_begin(reverse(CastExpr->path()))) {
+    const CXXRecordDecl *RD = Base->getType()->getAsCXXRecordDecl();
+    if (!isZeroOffsetBaseClass(CGF, TypeTestClass, RD) ||
+        mayLoseCFICheckForDerived(CGF, TypeTestClass, RD))
+      return TypeTestClass;
+    TypeTestClass = RD;
+  }
+
+  if (isZeroOffsetBaseClass(CGF, TypeTestClass, CallerClass) &&
+      !mayLoseCFICheckForDerived(CGF, TypeTestClass, CallerClass))
+    TypeTestClass = CallerClass;
+
+  return TypeTestClass;
+}
+
 CGCallee ItaniumCXXABI::getVirtualFunctionPointer(CodeGenFunction &CGF,
-                                                  GlobalDecl GD,
-                                                  Address This,
+                                                  GlobalDecl GD, Address This,
                                                   llvm::Type *Ty,
-                                                  SourceLocation Loc) {
+                                                  SourceLocation Loc,
+                                                  const CallExpr *CE) {
   llvm::Type *PtrTy = CGM.GlobalsInt8PtrTy;
   auto *MethodDecl = cast<CXXMethodDecl>(GD.getDecl());
   llvm::Value *VTable = CGF.GetVTablePtr(This, PtrTy, MethodDecl->getParent());
@@ -2252,11 +2328,14 @@ CGCallee ItaniumCXXABI::getVirtualFunctionPointer(CodeGenFunction &CGF,
   uint64_t ByteOffset =
       VTableIndex * CGM.getDataLayout().getTypeSizeInBits(ComponentTy) / 8;
 
-  if (!Schema && CGF.ShouldEmitVTableTypeCheckedLoad(MethodDecl->getParent())) {
-    VFunc = CGF.EmitVTableTypeCheckedLoad(MethodDecl->getParent(), VTable,
-                                          PtrTy, ByteOffset, Loc);
+  const CXXRecordDecl *TypeTestClassDecl =
+      getVCallTypeTestClass(CGF, MethodDecl, CE);
+
+  if (!Schema && CGF.ShouldEmitVTableTypeCheckedLoad(TypeTestClassDecl)) {
+    VFunc = CGF.EmitVTableTypeCheckedLoad(TypeTestClassDecl, VTable, PtrTy,
+                                          ByteOffset, Loc);
   } else {
-    CGF.EmitTypeMetadataCodeForVCall(MethodDecl->getParent(), VTable, Loc);
+    CGF.EmitTypeMetadataCodeForVCall(TypeTestClassDecl, VTable, Loc);
 
     llvm::Value *VFuncLoad;
     if (CGM.getLangOpts().RelativeCXXABIVTables) {
@@ -2290,6 +2369,7 @@ CGCallee ItaniumCXXABI::getVirtualFunctionPointer(CodeGenFunction &CGF,
 
   CGPointerAuthInfo PointerAuth;
   if (Schema) {
+    assert(!CGM.getLangOpts().RelativeCXXABIVTables);
     assert(VTableSlotPtr && "virtual function pointer not set");
     GD = CGM.getItaniumVTableContext().findOriginalMethod(GD.getCanonicalDecl());
     PointerAuth = CGF.EmitPointerAuthInfo(Schema, VTableSlotPtr, GD, QualType());
@@ -2320,8 +2400,9 @@ llvm::Value *ItaniumCXXABI::EmitVirtualDestructorCall(
     ThisTy = D->getDestroyedType();
   }
 
-  CGF.EmitCXXDestructorCall(GD, Callee, This.emitRawPointer(CGF), ThisTy,
-                            nullptr, QualType(), nullptr, CallOrInvoke);
+  CGF.EmitCXXDestructorCall(
+      GD, Callee, This.emitRawPointer(CGF), ThisTy, nullptr, QualType(),
+      nullptr, CE ? CE->getExprLoc() : D->getBeginLoc(), CallOrInvoke);
   return nullptr;
 }
 
@@ -3248,7 +3329,7 @@ void ItaniumCXXABI::EmitThreadLocalInitFuncs(
         Wrapper->setLinkage(llvm::Function::LinkOnceODRLinkage);
     }
 
-    CGM.SetLLVMFunctionAttributesForDefinition(nullptr, Wrapper);
+    CGM.SetLLVMFunctionAttributesForDefinition(GlobalDecl(), Wrapper);
 
     // Mangle the name for the thread_local initialization function.
     SmallString<256> InitFnName;
@@ -3475,7 +3556,7 @@ ItaniumCXXABI::getOrCreateVirtualFunctionPointerThunk(const CXXMethodDecl *MD) {
                                          getThisAddress(CGF), ThunkTy);
   llvm::CallBase *CallOrInvoke;
   CGF.EmitCall(CallInfo, Callee, ReturnValueSlot(), CallArgs, &CallOrInvoke,
-               /*IsMustTail=*/true, SourceLocation(), true);
+               /*IsMustTail=*/true, MD->getLocation(), true);
   auto *Call = cast<llvm::CallInst>(CallOrInvoke);
   Call->setTailCallKind(llvm::CallInst::TCK_MustTail);
   if (Call->getType()->isVoidTy())
@@ -3556,19 +3637,26 @@ llvm::GlobalVariable *ItaniumRTTIBuilder::GetAddrOfTypeName(
   llvm::raw_svector_ostream Out(Name);
   CGM.getCXXABI().getMangleContext().mangleCXXRTTIName(Ty, Out);
 
-  // We know that the mangled name of the type starts at index 4 of the
-  // mangled name of the typename, so we can just index into it in order to
-  // get the mangled name of the type.
+  // RTTI type-name symbol has form "_ZTS<mangled-string>". The string stored in
+  // type_info object excludes the "_ZTS" prefix. So we skip past the first 4
+  // characters. For types that do not have externally visible Clang/C++
+  // linkage, '*' is prepended to the type-name string so that within libstdc++
+  // RTTI names compare correctly via strcmp across translation units. Linkage
+  // of the type name is used, not the LLVM linkage of the typeinfo.
+  SmallString<256> TypeName;
+  if (!isExternallyVisible(Ty->getLinkage()))
+    TypeName += '*';
+  TypeName += StringRef(Name).substr(4);
   llvm::Constant *Init;
   if (CGM.getTriple().isOSzOS()) {
     // On z/OS, typename is stored as 2 encodings: EBCDIC followed by ASCII.
     SmallString<256> DualEncodedName;
-    llvm::ConverterEBCDIC::convertToEBCDIC(Name.substr(4), DualEncodedName);
+    llvm::ConverterEBCDIC::convertToEBCDIC(TypeName, DualEncodedName);
     DualEncodedName += '\0';
-    DualEncodedName += Name.substr(4);
+    DualEncodedName += TypeName;
     Init = llvm::ConstantDataArray::getString(VMContext, DualEncodedName);
   } else
-    Init = llvm::ConstantDataArray::getString(VMContext, Name.substr(4));
+    Init = llvm::ConstantDataArray::getString(VMContext, TypeName);
 
   auto Align = CGM.getContext().getTypeAlignInChars(CGM.getContext().CharTy);
 
@@ -3703,6 +3791,7 @@ void ItaniumRTTIBuilder::BuildVTablePointer(const Type *Ty,
   case Type::Vector:
   case Type::ExtVector:
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
   case Type::Complex:
   case Type::Atomic:
   // FIXME: GCC treats block pointers as fundamental types?!
@@ -4006,6 +4095,7 @@ llvm::Constant *ItaniumRTTIBuilder::BuildTypeInfo(
   case Type::Vector:
   case Type::ExtVector:
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
   case Type::Complex:
   case Type::BlockPointer:
     // Itanium C++ ABI 2.9.5p4:
@@ -4837,7 +4927,7 @@ static llvm::FunctionCallee getClangCallTerminateFn(CodeGenModule &CGM) {
       cast<llvm::Function>(fnRef.getCallee()->stripPointerCasts());
   if (fn->empty()) {
     CGM.SetLLVMFunctionAttributes(GlobalDecl(), FI, fn, /*IsThunk=*/false);
-    CGM.SetLLVMFunctionAttributesForDefinition(nullptr, fn);
+    CGM.SetLLVMFunctionAttributesForDefinition(GlobalDecl(), fn);
     fn->setDoesNotThrow();
     fn->setDoesNotReturn();
 

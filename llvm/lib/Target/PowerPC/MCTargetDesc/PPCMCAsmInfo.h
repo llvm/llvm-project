@@ -22,21 +22,15 @@ namespace llvm {
 class Triple;
 
 class PPCELFMCAsmInfo : public MCAsmInfoELF {
-  void anchor() override;
-
 public:
   explicit PPCELFMCAsmInfo(bool is64Bit, const Triple &,
                            const MCTargetOptions &Options);
-  bool evaluateAsRelocatableImpl(const MCSpecifierExpr &Expr, MCValue &Res,
-                                 const MCAssembler *Asm) const override;
 };
 
 class PPCXCOFFMCAsmInfo : public MCAsmInfoXCOFF {
 public:
   explicit PPCXCOFFMCAsmInfo(bool is64Bit, const Triple &,
                              const MCTargetOptions &Options);
-  bool evaluateAsRelocatableImpl(const MCSpecifierExpr &Expr, MCValue &Res,
-                                 const MCAssembler *Asm) const override;
 };
 
 namespace PPC {

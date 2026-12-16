@@ -27,15 +27,15 @@ body:             |
     BEQ undef $r4, undef $r2, %bb.4, implicit-def $r1
 
   ; MIPS2: bb.2:
-  ; MIPS2: $r4 = MFLO implicit $ac0
+  ; MIPS2: $r4 = MFLO implicit $lo0
   ; MIPS2-NEXT: $r0 = SLL $r0, 0
   ; MIPS2-NEXT: $r0 = SLL $r0, 0
   bb.2:
     successors: %bb.3, %bb.4
     liveins: $r4, $r3, $ac0
-    $r4 = MFLO implicit $ac0
+    $r4 = MFLO implicit $lo0
     renamable $ac0 = PseudoMULT $r4, $r3
-    $r4 = MFLO implicit $ac0
+    $r4 = MFLO implicit $lo0
     BEQ killed $r4, killed $r3, %bb.4, implicit-def $r1
 
   bb.3:

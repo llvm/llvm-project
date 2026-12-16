@@ -556,6 +556,9 @@ TEST(FortranFeaturesTest, CamelCaseToLowerCaseHyphenated) {
   EXPECT_EQ(CamelCaseToLowerCaseHyphenated(
                 EnumToString(UsageWarning::UndelimitedNamelistCharacter)),
       "undelimited-namelist-character");
+  EXPECT_EQ(CamelCaseToLowerCaseHyphenated(
+                EnumToString(UsageWarning::DefaultInitNullPointer)),
+      "default-init-null-pointer");
 }
 
 TEST(FortranFeaturesTest, HintLanguageControlFlag) {
