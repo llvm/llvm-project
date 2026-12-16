@@ -1254,17 +1254,26 @@ expand_template(
     template = "tools/lldb-mcp/lldb-mcp-Info.plist.in",
 )
 
+# Shared by lldb-mcp and LLDBMCPTests, which CMake builds from the same source.
+cc_library(
+    name = "lldbMCPMultiplexer",
+    srcs = ["tools/lldb-mcp/Multiplexer.cpp"],
+    hdrs = ["tools/lldb-mcp/Multiplexer.h"],
+    includes = ["tools/lldb-mcp"],
+    deps = [
+        ":Headers",
+        ":ProtocolMCP",
+        "//llvm:Support",
+    ],
+)
+
 cc_binary(
     name = "lldb-mcp",
-    srcs = glob([
-        "tools/lldb-mcp/**/*.cpp",
-        "tools/lldb-mcp/**/*.h",
-    ]),
+    srcs = ["tools/lldb-mcp/lldb-mcp.cpp"],
     additional_linker_inputs = [
         ":lldb-mcp-plist",
     ],
     dynamic_deps = liblldb_dynamic_deps() + llvm_dylib_deps(),
-    includes = ["tools/lldb-mcp"],
     linkopts = select({
         "@platforms//os:macos": [
             "-Wl,-sectcreate,__TEXT,__info_plist,$(location :lldb-mcp-plist)",
@@ -1276,6 +1285,7 @@ cc_binary(
         ":Host",
         ":ProtocolMCP",
         ":Utility",
+        ":lldbMCPMultiplexer",
         "//llvm:Option",
         "//llvm:Support",
         "//llvm:config",

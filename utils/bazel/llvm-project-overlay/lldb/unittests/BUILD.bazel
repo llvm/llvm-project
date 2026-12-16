@@ -608,6 +608,25 @@ cc_test(
 )
 
 cc_test(
+    name = "LLDBMCPTests",
+    srcs = ["tools/lldb-mcp/MultiplexerTest.cpp"],
+    deps = [
+        ":lldbHostHelpers",
+        ":lldbUtilityHelpers",
+        "//lldb:Headers",
+        "//lldb:Host",
+        "//lldb:ProtocolMCP",
+        "//lldb:Utility",
+        "//lldb:lldbMCPMultiplexer",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
     name = "LLDBMinidumpTests",
     srcs = glob(["Process/minidump/*.cpp"]),
     data = ["Inputs/" + src.rsplit("/", 1)[1] for src in _TEST_INPUTS["LLDBMinidumpTests"]],
