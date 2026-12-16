@@ -90,7 +90,7 @@ struct __remove_if<__statpart_backend_tag, _ExecutionPolicy> {
       auto __not_pred = std::not_fn(std::move(__pred));
 
       // Perform a parallel copy_if, moving the "surviving" elements into the temporary buffer.
-      auto __ret = __statpart::__parallel_flagged_copy<__statpart::__transfer_kind::__move_construction>(
+      auto __ret = __statpart::__parallel_flagged_copy<__statpart::__output_kind::__move_construction>(
           __first,
           __last,
           __tmp_first,
