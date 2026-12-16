@@ -2,8 +2,7 @@
 // RUN: clang-doc --extra-arg -std=c++20 --output=%t --doxygen --format=html --executor=standalone %S/../Inputs/compound-constraints.cpp
 // RUN: FileCheck %s < %t/html/GlobalNamespace/index.html -check-prefix=CHECK-HTML
 
-// CHECK-HTML:          <a class="sidebar-item" href="#Concepts">Concepts</a>
-// CHECK-HTML-NEXT: </summary>
+// CHECK-HTML:      <summary class="sidebar-section">Concepts</summary>
 // CHECK-HTML-NEXT: <ul>
 // CHECK-HTML-NEXT:     <li class="sidebar-item-container">
 // CHECK-HTML-NEXT:         <a class="sidebar-item" href="#{{([0-9A-F]{40})}}">Incrementable</a>
@@ -33,7 +32,7 @@
 // CHECK-HTML-NEXT:                 <b>T</b>   A value that can be incremented.
 // CHECK-HTML-NEXT:             </div>
 // CHECK-HTML-NEXT:         </div>
-// CHECK-HTML-NEXT:         <p>Defined at line 4 of file {{.*}}compound-constraints.cpp</p>
+// CHECK-HTML-NEXT:         <p class="sig-location">Defined at line 4 of file <code>{{.*}}compound-constraints.cpp</code></p>
 // CHECK-HTML-NEXT:     </div>
 // CHECK-HTML-NEXT:     <div id="{{([0-9A-F]{40})}}" class="delimiter-container">
 // CHECK-HTML-NEXT:         <div>
@@ -48,7 +47,7 @@
 // CHECK-HTML-NEXT:                 <b>T</b>   A value that can be decremented
 // CHECK-HTML-NEXT:             </div>
 // CHECK-HTML-NEXT:         </div>
-// CHECK-HTML-NEXT:         <p>Defined at line 10 of file {{.*}}compound-constraints.cpp</p>
+// CHECK-HTML-NEXT:         <p class="sig-location">Defined at line 10 of file <code>{{.*}}compound-constraints.cpp</code></p>
 // CHECK-HTML-NEXT:     </div>
 // CHECK-HTML-NEXT:     <div id="{{([0-9A-F]{40})}}" class="delimiter-container">
 // CHECK-HTML-NEXT:         <div>
@@ -63,7 +62,7 @@
 // CHECK-HTML-NEXT:                 <b>T</b>   A value that can be pre-incremented
 // CHECK-HTML-NEXT:             </div>
 // CHECK-HTML-NEXT:         </div>
-// CHECK-HTML-NEXT:         <p>Defined at line 16 of file {{.*}}compound-constraints.cpp</p>
+// CHECK-HTML-NEXT:         <p class="sig-location">Defined at line 16 of file <code>{{.*}}compound-constraints.cpp</code></p>
 // CHECK-HTML-NEXT:     </div>
 // CHECK-HTML-NEXT:     <div id="{{([0-9A-F]{40})}}" class="delimiter-container">
 // CHECK-HTML-NEXT:         <div>
@@ -78,6 +77,6 @@
 // CHECK-HTML-NEXT:                 <b>T</b>   A value that can be pre-decremented
 // CHECK-HTML-NEXT:             </div>
 // CHECK-HTML-NEXT:         </div>
-// CHECK-HTML-NEXT:         <p>Defined at line 22 of file {{.*}}compound-constraints.cpp</p>
+// CHECK-HTML-NEXT:         <p class="sig-location">Defined at line 22 of file <code>{{.*}}compound-constraints.cpp</code></p>
 // CHECK-HTML-NEXT:     </div>
 // CHECK-HTML-NEXT: </section>

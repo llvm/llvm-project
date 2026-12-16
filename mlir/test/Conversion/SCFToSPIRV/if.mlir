@@ -1,4 +1,4 @@
-// RUN: mlir-opt -convert-scf-to-spirv %s -o - | FileCheck %s
+// RUN: mlir-opt --convert-scf-to-spirv %s -o - | FileCheck %s
 
 module attributes {
   spirv.target_env = #spirv.target_env<

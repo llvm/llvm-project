@@ -9,9 +9,9 @@
 #include "CFBundle.h"
 
 #ifdef __APPLE__
+#include "LinkDiagnostics.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
-#include "llvm/Support/raw_ostream.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <assert.h>
 #include <glob.h>
@@ -144,16 +144,17 @@ void CFBundle::SetFromPath(StringRef Path) {
 
 /// On Darwin, try and find the original executable's Info.plist to extract
 /// information about the bundle. Return default values on other platforms.
-CFBundleInfo getBundleInfo(StringRef ExePath) {
+CFBundleInfo getBundleInfo(StringRef ExePath, LinkDiagnostics &Diagnostics) {
   CFBundleInfo BundleInfo;
 
 #ifdef __APPLE__
   auto PrintError = [&](CFTypeID TypeID) {
     CFString TypeIDCFStr(::CFCopyTypeIDDescription(TypeID));
     std::string TypeIDStr;
-    errs() << "The Info.plist key \"CFBundleShortVersionString\" is"
-           << "a " << TypeIDCFStr.UTF8(TypeIDStr)
-           << ", but it should be a string in: " << ExePath << ".\n";
+    Diagnostics.log(
+        Twine("The Info.plist key \"CFBundleShortVersionString\" is a ") +
+        TypeIDCFStr.UTF8(TypeIDStr) +
+        ", but it should be a string in: " + ExePath + ".");
   };
 
   CFBundle Bundle(ExePath);
