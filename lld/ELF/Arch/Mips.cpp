@@ -33,8 +33,8 @@ public:
   void writePltHeader(uint8_t *buf) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
-  template <class RelTy>
-  void scanSectionImpl(InputSectionBase &, Relocs<RelTy>, unsigned shard);
+  void scanSectionImpl(InputSectionBase &, ArrayRef<ELF64LE::Rela>,
+                       unsigned shard);
   void scanSection(InputSectionBase &, unsigned shard) override;
   bool needsThunk(RelExpr expr, RelType type, const InputFile *file,
                   uint64_t branchAddr, const Symbol &s,
@@ -438,7 +438,7 @@ bool MIPS<ELFT>::needsThunk(RelExpr expr, RelType type, const InputFile *file,
   if (!f)
     return false;
   // If current file has PIC code, LA25 stub is not required.
-  if (f->getObj().getHeader().e_flags & EF_MIPS_PIC)
+  if (f->eflags & EF_MIPS_PIC)
     return false;
   auto *d = dyn_cast<Defined>(&s);
   // LA25 is required if target file has PIC code
@@ -670,14 +670,13 @@ static RelType getMipsPairType(RelType type, bool isLocal) {
 }
 
 template <class ELFT>
-template <class RelTy>
-void MIPS<ELFT>::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
-                                 unsigned shard) {
+void MIPS<ELFT>::scanSectionImpl(InputSectionBase &sec,
+                                 ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
   RelType type;
   for (auto it = rels.begin(); it != rels.end();) {
-    const RelTy &rel = *it;
+    const ELF64LE::Rela &rel = *it;
     uint64_t offset = rel.r_offset;
     if constexpr (ELFT::Is64Bits) {
       type = it->getType(ctx.arg.isMips64EL);
@@ -700,10 +699,10 @@ void MIPS<ELFT>::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
         rs.maybeReportUndefined(cast<Undefined>(sym), offset))
       continue;
 
-    auto addend = rs.getAddend(rel, type);
+    int64_t addend = rel.r_addend;
     if (expr == RE_MIPS_GOTREL && sym.isLocal()) {
       addend += sec.getFile<ELFT>()->mipsGp0;
-    } else if (!RelTy::HasAddend) {
+    } else if (sec.implicitAddends) {
       // MIPS has an odd notion of "paired" relocations to calculate addends.
       // For example, if a relocation is of R_MIPS_HI16, there must be a
       // R_MIPS_LO16 relocation after that, and an addend is calculated using
@@ -745,11 +744,7 @@ void MIPS<ELFT>::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
 
 template <class ELFT>
 void MIPS<ELFT>::scanSection(InputSectionBase &sec, unsigned shard) {
-  auto relocs = sec.template relsOrRelas<ELFT>();
-  if (relocs.areRelocsRel())
-    scanSectionImpl(sec, relocs.rels, shard);
-  else
-    scanSectionImpl(sec, relocs.relas, shard);
+  elf::scanSection1(*this, sec, shard);
 }
 
 template <class ELFT>
@@ -965,11 +960,11 @@ template <class ELFT> bool elf::isMipsPIC(const Defined *sym) {
   if (!sym->section)
     return false;
 
-  InputFile *file = cast<InputSectionBase>(sym->section)->file;
+  InputFile *file = sym->section->file;
   if (!file || file->isInternal())
     return false;
 
-  return cast<ObjFile<ELFT>>(file)->getObj().getHeader().e_flags & EF_MIPS_PIC;
+  return file->eflags & EF_MIPS_PIC;
 }
 
 template <class ELFT>
