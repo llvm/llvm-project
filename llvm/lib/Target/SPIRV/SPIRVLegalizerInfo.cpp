@@ -324,6 +324,10 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
   // potential machine verifier failures.
   getActionDefinitionsBuilder(G_BITCAST)
       .customIf(typeOfLongVectors(0, IsLongVecs))
+      .customIf([&ST](const LegalityQuery &Query) {
+        return !needsVectorLegalization(Query.Types[0], ST) &&
+               !needsVectorLegalization(Query.Types[1], ST);
+      })
       .moreElementsToNextPow2(0)
       .moreElementsToNextPow2(1)
       .fewerElementsIf(vectorElementCountIsGreaterThan(0, MaxVectorSize),
@@ -372,10 +376,6 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
       .unsupportedIf(LegalityPredicates::any(typeIs(0, p9), typeIs(1, p9)))
       .legalIf(all(typeInSet(0, allPtrs), typeInSet(1, allPtrs)));
 
-  getActionDefinitionsBuilder({G_MEMSET, G_MEMSET_INLINE})
-      .unsupportedIf(typeIs(0, p9))
-      .legalIf(all(typeInSet(0, allPtrs), typeInSet(1, allIntScalars)));
-
   getActionDefinitionsBuilder(G_ADDRSPACE_CAST)
       .legalForCartesianProduct(allPtrs, allPtrs);
 
@@ -391,7 +391,7 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
 
   getActionDefinitionsBuilder({G_SMIN, G_SMAX, G_UMIN, G_UMAX, G_ABS,
                                G_BITREVERSE, G_SADDSAT, G_UADDSAT, G_SSUBSAT,
-                               G_USUBSAT, G_SCMP, G_UCMP})
+                               G_USUBSAT})
       .legalFor(allIntScalars)
       .legalFor(allowedIntVectorTypes)
       .legalIf(ExtendedIntScalarsAndVectors)
@@ -402,6 +402,11 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
                        LegalizeMutations::changeElementCountTo(
                            0, ElementCount::getFixed(MaxVectorSize)))
       .moreElementsToNextPow2(0);
+
+  // Lowering emits relational compares, which SPIR-V lacks for bool operands.
+  getActionDefinitionsBuilder({G_SCMP, G_UCMP})
+      .customIf(scalarOrEltNarrowerThan(1, 2))
+      .lower();
 
   getActionDefinitionsBuilder({G_SSHLSAT, G_USHLSAT}).lower();
 
@@ -667,7 +672,7 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
     getActionDefinitionsBuilder({G_SMULH, G_UMULH}).alwaysLegal();
   }
 
-  getActionDefinitionsBuilder(G_IS_FPCLASS).custom();
+  getActionDefinitionsBuilder(G_IS_FPCLASS).lower();
 
   getActionDefinitionsBuilder({G_INTRINSIC, G_INTRINSIC_CONVERGENT,
                                G_INTRINSIC_CONVERGENT_W_SIDE_EFFECTS})
@@ -706,6 +711,18 @@ static bool legalizeInsertVectorElt(LegalizerHelper &Helper, MachineInstr &MI) {
       .addUse(ValReg)
       .addUse(IdxReg);
   MI.eraseFromParent();
+  return true;
+}
+
+static bool legalizeBoolThreewayCompare(LegalizerHelper &Helper,
+                                        MachineInstr &MI) {
+  LLT DstTy = Helper.MIRBuilder.getMRI()->getType(MI.getOperand(0).getReg());
+  unsigned ExtOpc =
+      cast<GSUCmp>(MI).isSigned() ? TargetOpcode::G_SEXT : TargetOpcode::G_ZEXT;
+  Helper.Observer.changingInstr(MI);
+  Helper.widenScalarSrc(MI, DstTy, 1, ExtOpc);
+  Helper.widenScalarSrc(MI, DstTy, 2, ExtOpc);
+  Helper.Observer.changedInstr(MI);
   return true;
 }
 
@@ -838,8 +855,9 @@ bool SPIRVLegalizerInfo::legalizeCustom(
   case TargetOpcode::G_INTRINSIC:
   case TargetOpcode::G_INTRINSIC_W_SIDE_EFFECTS:
     return legalizeIntrinsic(Helper, MI);
-  case TargetOpcode::G_IS_FPCLASS:
-    return legalizeIsFPClass(Helper, MI, LocObserver);
+  case TargetOpcode::G_SCMP:
+  case TargetOpcode::G_UCMP:
+    return legalizeBoolThreewayCompare(Helper, MI);
   case TargetOpcode::G_ICMP: {
     auto &Op0 = MI.getOperand(2);
     auto &Op1 = MI.getOperand(3);
@@ -1205,242 +1223,6 @@ bool SPIRVLegalizerInfo::legalizeBitcast(LegalizerHelper &Helper,
   Register SrcReg = MI.getOperand(1).getReg();
   SmallVector<Register, 1> DstRegs = {DstReg};
   MIRBuilder.buildIntrinsic(Intrinsic::spv_bitcast, DstRegs).addUse(SrcReg);
-  MI.eraseFromParent();
-  return true;
-}
-
-// Note this code was copied from LegalizerHelper::lowerISFPCLASS and adjusted
-// to ensure that all instructions created during the lowering have SPIR-V types
-// assigned to them.
-bool SPIRVLegalizerInfo::legalizeIsFPClass(
-    LegalizerHelper &Helper, MachineInstr &MI,
-    LostDebugLocObserver &LocObserver) const {
-  auto [DstReg, DstTy, SrcReg, SrcTy] = MI.getFirst2RegLLTs();
-  FPClassTest Mask = static_cast<FPClassTest>(MI.getOperand(2).getImm());
-
-  auto &MIRBuilder = Helper.MIRBuilder;
-  auto &MF = MIRBuilder.getMF();
-  MachineRegisterInfo &MRI = MF.getRegInfo();
-
-  Type *LLVMDstTy =
-      IntegerType::get(MIRBuilder.getContext(), DstTy.getScalarSizeInBits());
-  if (DstTy.isVector())
-    LLVMDstTy = VectorType::get(LLVMDstTy, DstTy.getElementCount());
-  SPIRVTypeInst SPIRVDstTy = GR->getOrCreateSPIRVType(
-      LLVMDstTy, MIRBuilder, SPIRV::AccessQualifier::ReadWrite,
-      /*EmitIR*/ true);
-
-  unsigned BitSize = SrcTy.getScalarSizeInBits();
-  const fltSemantics &Semantics = getFltSemanticForLLT(SrcTy.getScalarType());
-
-  LLT IntTy = LLT::scalar(BitSize);
-  Type *LLVMIntTy = IntegerType::get(MIRBuilder.getContext(), BitSize);
-  if (SrcTy.isVector()) {
-    IntTy = LLT::vector(SrcTy.getElementCount(), IntTy);
-    LLVMIntTy = VectorType::get(LLVMIntTy, SrcTy.getElementCount());
-  }
-  SPIRVTypeInst SPIRVIntTy = GR->getOrCreateSPIRVType(
-      LLVMIntTy, MIRBuilder, SPIRV::AccessQualifier::ReadWrite,
-      /*EmitIR*/ true);
-
-  // Clang doesn't support capture of structured bindings:
-  LLT DstTyCopy = DstTy;
-  const auto assignSPIRVTy = [&](MachineInstrBuilder &&MI) {
-    // Assign this MI's (assumed only) destination to one of the two types we
-    // expect: either the G_IS_FPCLASS's destination type, or the integer type
-    // bitcast from the source type.
-    LLT MITy = MRI.getType(MI.getReg(0));
-    assert((MITy == IntTy || MITy == DstTyCopy) &&
-           "Unexpected LLT type while lowering G_IS_FPCLASS");
-    SPIRVTypeInst SPVTy = MITy == IntTy ? SPIRVIntTy : SPIRVDstTy;
-    GR->assignSPIRVTypeToVReg(SPVTy, MI.getReg(0), MF);
-    return MI;
-  };
-
-  // Helper to build and assign a constant in one go
-  const auto buildSPIRVConstant = [&](LLT Ty, auto &&C) -> MachineInstrBuilder {
-    if (!Ty.isFixedVector())
-      return assignSPIRVTy(MIRBuilder.buildConstant(Ty, C));
-    auto ScalarC = MIRBuilder.buildConstant(Ty.getScalarType(), C);
-    assert((Ty == IntTy || Ty == DstTyCopy) &&
-           "Unexpected LLT type while lowering constant for G_IS_FPCLASS");
-    SPIRVTypeInst VecEltTy = GR->getOrCreateSPIRVType(
-        (Ty == IntTy ? LLVMIntTy : LLVMDstTy)->getScalarType(), MIRBuilder,
-        SPIRV::AccessQualifier::ReadWrite,
-        /*EmitIR*/ true);
-    GR->assignSPIRVTypeToVReg(VecEltTy, ScalarC.getReg(0), MF);
-    return assignSPIRVTy(MIRBuilder.buildSplatBuildVector(Ty, ScalarC));
-  };
-
-  if (Mask == fcNone) {
-    MIRBuilder.buildCopy(DstReg, buildSPIRVConstant(DstTy, 0));
-    MI.eraseFromParent();
-    return true;
-  }
-  if (Mask == fcAllFlags) {
-    MIRBuilder.buildCopy(DstReg, buildSPIRVConstant(DstTy, 1));
-    MI.eraseFromParent();
-    return true;
-  }
-
-  // Note that rather than creating a COPY here (between a floating-point and
-  // integer type of the same size) we create a SPIR-V bitcast immediately. We
-  // can't create a G_BITCAST because the LLTs are the same, and we can't seem
-  // to correctly lower COPYs to SPIR-V bitcasts at this moment.
-  Register ResVReg = MRI.createGenericVirtualRegister(IntTy);
-  MRI.setRegClass(ResVReg, GR->getRegClass(SPIRVIntTy));
-  GR->assignSPIRVTypeToVReg(SPIRVIntTy, ResVReg, Helper.MIRBuilder.getMF());
-  auto AsInt = MIRBuilder.buildInstr(SPIRV::OpBitcast)
-                   .addDef(ResVReg)
-                   .addUse(GR->getSPIRVTypeID(SPIRVIntTy))
-                   .addUse(SrcReg);
-  AsInt = assignSPIRVTy(std::move(AsInt));
-
-  // Various masks.
-  APInt SignBit = APInt::getSignMask(BitSize);
-  APInt ValueMask = APInt::getSignedMaxValue(BitSize);     // All bits but sign.
-  APInt Inf = APFloat::getInf(Semantics).bitcastToAPInt(); // Exp and int bit.
-  APInt ExpMask = Inf;
-  APInt AllOneMantissa = APFloat::getLargest(Semantics).bitcastToAPInt() & ~Inf;
-  APInt QNaNBitMask =
-      APInt::getOneBitSet(BitSize, AllOneMantissa.getActiveBits() - 1);
-  APInt InversionMask = APInt::getAllOnes(DstTy.getScalarSizeInBits());
-
-  auto SignBitC = buildSPIRVConstant(IntTy, SignBit);
-  auto ValueMaskC = buildSPIRVConstant(IntTy, ValueMask);
-  auto InfC = buildSPIRVConstant(IntTy, Inf);
-  auto ExpMaskC = buildSPIRVConstant(IntTy, ExpMask);
-  auto ZeroC = buildSPIRVConstant(IntTy, 0);
-
-  auto Abs = assignSPIRVTy(MIRBuilder.buildAnd(IntTy, AsInt, ValueMaskC));
-  auto Sign = assignSPIRVTy(
-      MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_NE, DstTy, AsInt, Abs));
-
-  MachineInstrBuilder Res;
-
-  const auto appendToRes = [&](MachineInstrBuilder &&ToAppend) {
-    auto Appended = assignSPIRVTy(std::move(ToAppend));
-    Res = Res.getInstr()
-              ? assignSPIRVTy(MIRBuilder.buildOr(DstTyCopy, Res, Appended))
-              : Appended;
-  };
-
-  // Tests that involve more than one class should be processed first.
-  if ((Mask & fcFinite) == fcFinite) {
-    // finite(V) ==> abs(V) u< exp_mask
-    appendToRes(MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_ULT, DstTy, Abs,
-                                     ExpMaskC));
-    Mask &= ~fcFinite;
-  } else if ((Mask & fcFinite) == fcPosFinite) {
-    // finite(V) && V > 0 ==> V u< exp_mask
-    appendToRes(MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_ULT, DstTy, AsInt,
-                                     ExpMaskC));
-    Mask &= ~fcPosFinite;
-  } else if ((Mask & fcFinite) == fcNegFinite) {
-    // finite(V) && V < 0 ==> abs(V) u< exp_mask && signbit == 1
-    auto Cmp = assignSPIRVTy(MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_ULT,
-                                                  DstTy, Abs, ExpMaskC));
-    appendToRes(MIRBuilder.buildAnd(DstTy, Cmp, Sign));
-    Mask &= ~fcNegFinite;
-  }
-
-  if (FPClassTest PartialCheck = Mask & (fcZero | fcSubnormal)) {
-    // fcZero | fcSubnormal => test all exponent bits are 0
-    // TODO: Handle sign bit specific cases
-    // TODO: Handle inverted case
-    if (PartialCheck == (fcZero | fcSubnormal)) {
-      auto ExpBits = assignSPIRVTy(MIRBuilder.buildAnd(IntTy, AsInt, ExpMaskC));
-      appendToRes(MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_EQ, DstTy,
-                                       ExpBits, ZeroC));
-      Mask &= ~PartialCheck;
-    }
-  }
-
-  // Check for individual classes.
-  if (FPClassTest PartialCheck = Mask & fcZero) {
-    if (PartialCheck == fcPosZero)
-      appendToRes(MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_EQ, DstTy,
-                                       AsInt, ZeroC));
-    else if (PartialCheck == fcZero)
-      appendToRes(
-          MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_EQ, DstTy, Abs, ZeroC));
-    else // fcNegZero
-      appendToRes(MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_EQ, DstTy,
-                                       AsInt, SignBitC));
-  }
-
-  if (FPClassTest PartialCheck = Mask & fcSubnormal) {
-    // issubnormal(V) ==> unsigned(abs(V) - 1) u< (all mantissa bits set)
-    // issubnormal(V) && V>0 ==> unsigned(V - 1) u< (all mantissa bits set)
-    auto V = (PartialCheck == fcPosSubnormal) ? AsInt : Abs;
-    auto OneC = buildSPIRVConstant(IntTy, 1);
-    auto VMinusOne = MIRBuilder.buildSub(IntTy, V, OneC);
-    auto SubnormalRes = assignSPIRVTy(
-        MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_ULT, DstTy, VMinusOne,
-                             buildSPIRVConstant(IntTy, AllOneMantissa)));
-    if (PartialCheck == fcNegSubnormal)
-      SubnormalRes = MIRBuilder.buildAnd(DstTy, SubnormalRes, Sign);
-    appendToRes(std::move(SubnormalRes));
-  }
-
-  if (FPClassTest PartialCheck = Mask & fcInf) {
-    if (PartialCheck == fcPosInf)
-      appendToRes(MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_EQ, DstTy,
-                                       AsInt, InfC));
-    else if (PartialCheck == fcInf)
-      appendToRes(
-          MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_EQ, DstTy, Abs, InfC));
-    else { // fcNegInf
-      APInt NegInf = APFloat::getInf(Semantics, true).bitcastToAPInt();
-      auto NegInfC = buildSPIRVConstant(IntTy, NegInf);
-      appendToRes(MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_EQ, DstTy,
-                                       AsInt, NegInfC));
-    }
-  }
-
-  if (FPClassTest PartialCheck = Mask & fcNan) {
-    auto InfWithQnanBitC =
-        buildSPIRVConstant(IntTy, std::move(Inf) | QNaNBitMask);
-    if (PartialCheck == fcNan) {
-      // isnan(V) ==> abs(V) u> int(inf)
-      appendToRes(
-          MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_UGT, DstTy, Abs, InfC));
-    } else if (PartialCheck == fcQNan) {
-      // isquiet(V) ==> abs(V) u>= (unsigned(Inf) | quiet_bit)
-      appendToRes(MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_UGE, DstTy, Abs,
-                                       InfWithQnanBitC));
-    } else { // fcSNan
-      // issignaling(V) ==> abs(V) u> unsigned(Inf) &&
-      //                    abs(V) u< (unsigned(Inf) | quiet_bit)
-      auto IsNan = assignSPIRVTy(
-          MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_UGT, DstTy, Abs, InfC));
-      auto IsNotQnan = assignSPIRVTy(MIRBuilder.buildICmp(
-          CmpInst::Predicate::ICMP_ULT, DstTy, Abs, InfWithQnanBitC));
-      appendToRes(MIRBuilder.buildAnd(DstTy, IsNan, IsNotQnan));
-    }
-  }
-
-  if (FPClassTest PartialCheck = Mask & fcNormal) {
-    // isnormal(V) ==> (0 u< exp u< max_exp) ==> (unsigned(exp-1) u<
-    // (max_exp-1))
-    APInt ExpLSB = ExpMask & ~(ExpMask.shl(1));
-    auto ExpMinusOne = assignSPIRVTy(
-        MIRBuilder.buildSub(IntTy, Abs, buildSPIRVConstant(IntTy, ExpLSB)));
-    APInt MaxExpMinusOne = std::move(ExpMask) - ExpLSB;
-    auto NormalRes = assignSPIRVTy(
-        MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_ULT, DstTy, ExpMinusOne,
-                             buildSPIRVConstant(IntTy, MaxExpMinusOne)));
-    if (PartialCheck == fcNegNormal)
-      NormalRes = MIRBuilder.buildAnd(DstTy, NormalRes, Sign);
-    else if (PartialCheck == fcPosNormal) {
-      auto PosSign = assignSPIRVTy(MIRBuilder.buildXor(
-          DstTy, Sign, buildSPIRVConstant(DstTy, InversionMask)));
-      NormalRes = MIRBuilder.buildAnd(DstTy, NormalRes, PosSign);
-    }
-    appendToRes(std::move(NormalRes));
-  }
-
-  MIRBuilder.buildCopy(DstReg, Res);
   MI.eraseFromParent();
   return true;
 }

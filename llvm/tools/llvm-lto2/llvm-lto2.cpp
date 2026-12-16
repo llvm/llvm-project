@@ -58,6 +58,15 @@ static cl::opt<std::string> OutputFilename("o", cl::Required,
 static cl::opt<std::string> CacheDir("cache-dir", cl::desc("Cache Directory"),
                                      cl::value_desc("directory"));
 
+static cl::opt<unsigned> LTOPartitions(
+    "lto-partitions", cl::init(1),
+    cl::desc("Number of regular LTO parallel codegen partitions"));
+
+static cl::opt<bool> CacheLTOPartitions(
+    "cache-lto-partitions",
+    cl::desc("Also use the cache directory (-cache-dir) to cache the regular "
+             "LTO parallel codegen partitions"));
+
 static cl::opt<std::string> OptPipeline("opt-pipeline",
                                         cl::desc("Optimizer Pipeline"),
                                         cl::value_desc("pipeline"));
@@ -485,8 +494,8 @@ static int run(int argc, char **argv) {
         DTLTODistributorArgsSV, DTLTOCompiler, DTLTOCompilerPrependArgsSV,
         DTLTOCompilerArgsSV, AddBuffer, SaveTemps);
   } else {
-    Lto =
-        std::make_unique<LTO>(std::move(Conf), std::move(Backend), 1, LTOMode);
+    Lto = std::make_unique<LTO>(std::move(Conf), std::move(Backend),
+                                LTOPartitions, LTOMode);
   }
 
   for (std::string F : InputFilenames) {
@@ -549,7 +558,7 @@ static int run(int argc, char **argv) {
                              !DTLTODistributor.empty()),
                   "failed to create cache");
 
-  check(Lto->run(AddStream, Cache), "LTO::run failed");
+  check(Lto->run(AddStream, Cache, CacheLTOPartitions), "LTO::run failed");
   Lto->waitForCleanup();
   return static_cast<int>(HasErrors);
 }

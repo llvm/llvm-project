@@ -125,8 +125,8 @@ define ptr @sext_add_nonzerooffset_outofrange(i8 %i, i64 %size) {
 ; CHECK-NEXT:    [[ARR:%.*]] = alloca float, i64 [[SIZE]], align 4
 ; CHECK-NEXT:    [[ADD:%.*]] = add i8 [[I]], 1
 ; CHECK-NEXT:    [[SEXT:%.*]] = sext i8 [[ADD]] to i64
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr float, ptr [[ARR]], i64 [[SEXT]]
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr float, ptr [[TMP0]], i64 128
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr [4 x i8], ptr [[ARR]], i64 [[SEXT]]
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 512
 ; CHECK-NEXT:    ret ptr [[TMP1]]
 ;
 entry:

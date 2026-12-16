@@ -191,6 +191,47 @@ define i64 @pmovus_qb_512_mask_upper_freeze(<8 x i64> %x, <16 x i8> %pt, i8 %m) 
   ret i64 %e
 }
 
+define <8 x i16> @ssat_trunc_qw_128_upper_zero(<2 x i64> %a) #0 {
+; KNL-LABEL: ssat_trunc_qw_128_upper_zero:
+; KNL:       ## %bb.0:
+; KNL-NEXT:    ## kill: def $xmm0 killed $xmm0 def $zmm0
+; KNL-NEXT:    vpmovsqw %zmm0, %xmm0
+; KNL-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; KNL-NEXT:    vpblendd {{.*#+}} xmm0 = xmm0[0],xmm1[1,2,3]
+; KNL-NEXT:    vzeroupper
+; KNL-NEXT:    retq
+;
+; SKX-LABEL: ssat_trunc_qw_128_upper_zero:
+; SKX:       ## %bb.0:
+; SKX-NEXT:    vpmovsqw %xmm0, %xmm0
+; SKX-NEXT:    retq
+  %lo = tail call <2 x i64> @llvm.smax.v2i64(<2 x i64> %a, <2 x i64> splat (i64 -32768))
+  %hi = tail call <2 x i64> @llvm.smin.v2i64(<2 x i64> %lo, <2 x i64> splat (i64 32767))
+  %t = trunc nsw <2 x i64> %hi to <2 x i16>
+  %w = shufflevector <2 x i16> %t, <2 x i16> <i16 0, i16 poison>, <8 x i32> <i32 0, i32 1, i32 2, i32 2, i32 2, i32 2, i32 2, i32 2>
+  ret <8 x i16> %w
+}
+
+define <8 x i16> @usat_trunc_qw_128_upper_zero(<2 x i64> %a) #0 {
+; KNL-LABEL: usat_trunc_qw_128_upper_zero:
+; KNL:       ## %bb.0:
+; KNL-NEXT:    ## kill: def $xmm0 killed $xmm0 def $zmm0
+; KNL-NEXT:    vpmovusqw %zmm0, %xmm0
+; KNL-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; KNL-NEXT:    vpblendd {{.*#+}} xmm0 = xmm0[0],xmm1[1,2,3]
+; KNL-NEXT:    vzeroupper
+; KNL-NEXT:    retq
+;
+; SKX-LABEL: usat_trunc_qw_128_upper_zero:
+; SKX:       ## %bb.0:
+; SKX-NEXT:    vpmovusqw %xmm0, %xmm0
+; SKX-NEXT:    retq
+  %m = tail call <2 x i64> @llvm.umin.v2i64(<2 x i64> %a, <2 x i64> splat (i64 65535))
+  %t = trunc nuw <2 x i64> %m to <2 x i16>
+  %w = shufflevector <2 x i16> %t, <2 x i16> <i16 0, i16 poison>, <8 x i32> <i32 0, i32 1, i32 2, i32 2, i32 2, i32 2, i32 2, i32 2>
+  ret <8 x i16> %w
+}
+
 define <16 x i8> @trunc_qb_512_maskz_upper_zero(<8 x i64> %x, i8 %m) #0 {
 ; KNL-LABEL: trunc_qb_512_maskz_upper_zero:
 ; KNL:       ## %bb.0:

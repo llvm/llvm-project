@@ -280,6 +280,29 @@ TEST(HLSLSemanticStagesTest, CoverageSignaturePoints) {
   expectOnlySignaturePoints(SemanticKind::Coverage, Valid);
 }
 
+// SV_CullDistance is written by the stages before the rasterizer and read by
+// the pixel shader, with the clip/cull packing rules. A vertex input or patch
+// constant with this name is an arbitrary semantic.
+TEST(HLSLSemanticStagesTest, CullDistanceSignaturePoints) {
+  constexpr SemanticInterpretation ClipCull = SemanticInterpretation::ClipCull;
+  constexpr SemanticInterpretation Arb = SemanticInterpretation::Arbitrary;
+  const SignaturePoint Valid[] = {
+      {Triple::Vertex, IOType::In, Arb},
+      {Triple::Vertex, IOType::Out, ClipCull},
+      {Triple::Hull, IOType::In, ClipCull},
+      {Triple::Hull, IOType::Out, ClipCull},
+      {Triple::Hull, IOType::PatchConstantOrPrimitive, Arb},
+      {Triple::Domain, IOType::In, ClipCull},
+      {Triple::Domain, IOType::Out, ClipCull},
+      {Triple::Domain, IOType::PatchConstantOrPrimitive, Arb},
+      {Triple::Geometry, IOType::In, ClipCull},
+      {Triple::Geometry, IOType::Out, ClipCull},
+      {Triple::Pixel, IOType::In, ClipCull},
+      {Triple::Mesh, IOType::Out, ClipCull},
+  };
+  expectOnlySignaturePoints(SemanticKind::CullDistance, Valid);
+}
+
 // SV_RenderTargetArrayIndex is written by the vertex shader and read by the
 // pixel shader. A vertex input with this name is an arbitrary semantic.
 TEST(HLSLSemanticStagesTest, RenderTargetArrayIndexSignaturePoints) {

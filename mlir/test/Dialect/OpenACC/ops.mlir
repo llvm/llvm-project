@@ -2601,3 +2601,70 @@ acc.reduction.recipe @reduction_minnum_memref_f32 : memref<f32> reduction_operat
 }
 
 // CHECK-LABEL: acc.reduction.recipe @reduction_minnum_memref_f32 : memref<f32> reduction_operator <minnumf>
+
+acc.reduction.recipe @reduction_maxs_memref_i32 : memref<i32> reduction_operator <maxs> init {
+^bb0(%arg0: memref<i32>):
+  %alloca = memref.alloca() : memref<i32>
+  acc.yield %alloca : memref<i32>
+} combiner {
+^bb0(%arg0: memref<i32>, %arg1: memref<i32>):
+  acc.yield %arg0 : memref<i32>
+}
+
+// CHECK-LABEL: acc.reduction.recipe @reduction_maxs_memref_i32 : memref<i32> reduction_operator <maxs>
+
+acc.reduction.recipe @reduction_maxu_memref_i32 : memref<i32> reduction_operator <maxu> init {
+^bb0(%arg0: memref<i32>):
+  %alloca = memref.alloca() : memref<i32>
+  acc.yield %alloca : memref<i32>
+} combiner {
+^bb0(%arg0: memref<i32>, %arg1: memref<i32>):
+  acc.yield %arg0 : memref<i32>
+}
+
+// CHECK-LABEL: acc.reduction.recipe @reduction_maxu_memref_i32 : memref<i32> reduction_operator <maxu>
+
+acc.reduction.recipe @reduction_mins_memref_i32 : memref<i32> reduction_operator <mins> init {
+^bb0(%arg0: memref<i32>):
+  %alloca = memref.alloca() : memref<i32>
+  acc.yield %alloca : memref<i32>
+} combiner {
+^bb0(%arg0: memref<i32>, %arg1: memref<i32>):
+  acc.yield %arg0 : memref<i32>
+}
+
+// CHECK-LABEL: acc.reduction.recipe @reduction_mins_memref_i32 : memref<i32> reduction_operator <mins>
+
+acc.reduction.recipe @reduction_minu_memref_i32 : memref<i32> reduction_operator <minu> init {
+^bb0(%arg0: memref<i32>):
+  %alloca = memref.alloca() : memref<i32>
+  acc.yield %alloca : memref<i32>
+} combiner {
+^bb0(%arg0: memref<i32>, %arg1: memref<i32>):
+  acc.yield %arg0 : memref<i32>
+}
+
+// CHECK-LABEL: acc.reduction.recipe @reduction_minu_memref_i32 : memref<i32> reduction_operator <minu>
+
+// -----
+
+func.func @testloopstaticunroll(%lb : index, %ub : index, %st : index) -> () {
+  acc.loop vector control(%iv : index) = (%lb : index) to (%ub : index) step (%st : index) {
+    acc.yield
+  } independent vectorStatic([2]) vectorStaticDeviceType([#acc.device_type<none>])
+  acc.loop vector([#acc.device_type<none>, #acc.device_type<nvidia>]) control(%iv : index) = (%lb : index) to (%ub : index) step (%st : index) {
+    acc.yield
+  } independent vectorUnroll([-1, 4]) vectorUnrollDeviceType([#acc.device_type<none>, #acc.device_type<nvidia>])
+  acc.loop control(%iv : index) = (%lb : index) to (%ub : index) step (%st : index) {
+    acc.yield
+  } seq seqUnroll([4]) seqUnrollDeviceType([#acc.device_type<none>])
+  return
+}
+
+// CHECK-LABEL: func @testloopstaticunroll(
+// CHECK:      acc.loop vector control(
+// CHECK:      } independent {{ *}}vectorStatic([2]) vectorStaticDeviceType([#acc.device_type<none>])
+// CHECK:      acc.loop vector([#acc.device_type<none>, #acc.device_type<nvidia>]) control(
+// CHECK:      } independent {{ *}}vectorUnroll([-1, 4]) vectorUnrollDeviceType([#acc.device_type<none>, #acc.device_type<nvidia>])
+// CHECK:      acc.loop control(
+// CHECK:      } seq {{ *}}seqUnroll([4]) seqUnrollDeviceType([#acc.device_type<none>])

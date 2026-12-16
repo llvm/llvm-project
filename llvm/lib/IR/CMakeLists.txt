@@ -70,6 +70,7 @@ add_llvm_component_library(LLVMCore
   PassManager.cpp
   PassRegistry.cpp
   PassTimingInfo.cpp
+  PISAIntrinsicUtils.cpp
   PrintPasses.cpp
   ProfDataUtils.cpp
   SafepointIRVerifier.cpp

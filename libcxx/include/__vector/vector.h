@@ -91,6 +91,9 @@ _LIBCPP_PUSH_MACROS
 
 _LIBCPP_BEGIN_NAMESPACE_STD
 
+inline const struct __end_iterator_tag {
+} __end_iterator;
+
 template <class _Tp, class _Allocator /* = allocator<_Tp> */>
 class _LIBCPP_WARN_UNUSED vector {
   using __base_type _LIBCPP_NODEBUG  = __vector_layout<_Tp, _Allocator>;
@@ -504,7 +507,7 @@ public:
 
   _LIBCPP_CONSTEXPR_SINCE_CXX20 void pop_back() {
     _LIBCPP_ASSERT_VALID_ELEMENT_ACCESS(!empty(), "vector::pop_back called on an empty vector");
-    this->__destruct_at_end(__layout_.__end_ptr() - 1);
+    erase(end() - 1, __end_iterator);
   }
 
   _LIBCPP_CONSTEXPR_SINCE_CXX20 iterator insert(const_iterator __position, const_reference __x) {
@@ -563,6 +566,16 @@ public:
     return erase(__position, __position + 1);
   }
 
+  template <class _TagT, __enable_if_t<is_same<_TagT, __end_iterator_tag>::value, int> = 0>
+  _LIBCPP_CONSTEXPR_SINCE_CXX20 iterator erase(const_iterator __first, _TagT) {
+    pointer __pos        = __layout_.__begin_ptr() + (__first - begin());
+    size_type __old_size = size();
+    std::__allocator_destroy_backward(__layout_.__alloc(), __pos, __layout_.__end_ptr());
+    __layout_.__set_bound_using_pointer(__pos);
+    __annotate_shrink(__old_size);
+    return __make_iter(__pos);
+  }
+
   _LIBCPP_CONSTEXPR_SINCE_CXX20 iterator erase(const_iterator __first, const_iterator __last) {
     _LIBCPP_ASSERT_VALID_INPUT_RANGE(__first <= __last, "vector::erase(first, last) called with invalid range");
     pointer __pos    = this->__layout_.__begin_ptr() + (__first - begin());
@@ -586,12 +599,13 @@ public:
         return __make_iter(__pos);
       }
 #endif
-      this->__destruct_at_end(std::move(__pos + __hole_size, __layout_.__end_ptr(), __pos));
+      pointer __new_end = std::move(__pos + __hole_size, __layout_.__end_ptr(), __pos);
+      erase(__make_iter(__new_end), __end_iterator);
     }
     return __make_iter(__pos);
   }
 
-  _LIBCPP_CONSTEXPR_SINCE_CXX20 void clear() _NOEXCEPT { __destruct_at_end(__layout_.__begin_ptr()); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX20 void clear() _NOEXCEPT { erase(begin(), __end_iterator); }
 
   _LIBCPP_CONSTEXPR_SINCE_CXX20 void resize(size_type __sz);
   _LIBCPP_CONSTEXPR_SINCE_CXX20 void resize(size_type __sz, const_reference __x);
@@ -732,13 +746,6 @@ private:
   }
 
   _LIBCPP_CONSTEXPR_SINCE_CXX20 void __move_range(pointer __from_s, pointer __from_e, pointer __to);
-
-  _LIBCPP_CONSTEXPR_SINCE_CXX20 void __destruct_at_end(pointer __new_last) _NOEXCEPT {
-    size_type __old_size = size();
-    std::__allocator_destroy_backward(__layout_.__alloc(), __new_last, __layout_.__end_ptr());
-    __layout_.__set_bound_using_pointer(__new_last);
-    __annotate_shrink(__old_size);
-  }
 
   // The following functions are no-ops outside of AddressSanitizer mode.
   // We call annotations for every allocator, unless explicitly disabled.
@@ -908,12 +915,12 @@ template <class _Tp, class _Allocator>
 template <class _Iterator, class _Sentinel>
 _LIBCPP_CONSTEXPR_SINCE_CXX20 void
 vector<_Tp, _Allocator>::__assign_with_sentinel(_Iterator __first, _Sentinel __last) {
-  pointer __cur = __layout_.__begin_ptr();
-  pointer __end = __layout_.__end_ptr();
+  iterator __cur = begin();
+  iterator __end = end();
   for (; __first != __last && __cur != __end; ++__first, (void)++__cur)
     *__cur = *__first;
   if (__cur != __end) {
-    __destruct_at_end(__cur);
+    erase(__cur, __end_iterator);
   } else {
     for (; __first != __last; ++__first)
       emplace_back(*__first);
@@ -951,8 +958,8 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 void vector<_Tp, _Allocator>::__assign_with_size(_
       auto __mid = std::__copy_n<_AlgPolicy>(std::move(__first), __size, this->__layout_.__begin_ptr()).__in_;
       __construct_at_end(std::move(__mid), __new_size - __size);
     } else {
-      pointer __m = std::__copy_n<_AlgPolicy>(std::move(__first), __n, this->__layout_.__begin_ptr()).__out_;
-      this->__destruct_at_end(__m);
+      iterator __m = std::__copy_n<_AlgPolicy>(std::move(__first), __n, begin()).__out_;
+      erase(__m, __end_iterator);
     }
   } else {
     __vdeallocate();
@@ -969,7 +976,7 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 void vector<_Tp, _Allocator>::assign(size_type __n
     if (__n > __s)
       __construct_at_end(__n - __s, __u);
     else
-      this->__destruct_at_end(this->__layout_.__begin_ptr() + __n);
+      erase(begin() + __n, __end_iterator);
   } else {
     __vdeallocate();
     __vallocate(__recommend(static_cast<size_type>(__n)));
@@ -1050,7 +1057,7 @@ vector<_Tp, _Alloc>::emplace_back(_Args&&... __args) {
         auto __old_begin   = __self.__layout_.__begin_ptr();
         __alloc_traits::construct(__alloc, __ptr + __size, std::forward<_Args>(__largs)...);
         auto __guard = std::__make_exception_guard([&] { __alloc_traits::destroy(__alloc, __ptr + __size); });
-        std::__uninitialized_allocator_relocate(
+        std::__uninitialized_allocator_relocate_strong(
             __alloc, std::__to_address(__old_begin), std::__to_address(__self.__layout_.__end_ptr()), __ptr);
         __guard.__complete();
         auto __old_cap = __self.capacity();
@@ -1152,7 +1159,7 @@ vector<_Tp, _Allocator>::__insert_with_sentinel(const_iterator __position, _Inpu
     __v.__construct_at_end_with_sentinel(std::move(__first), std::move(__last));
     _SplitBuffer __merged(
         __recommend(size() + __v.size()), __off, __layout_.__alloc()); // has `__off` positions available at the front
-    std::__uninitialized_allocator_relocate(
+    std::__uninitialized_allocator_relocate_strong(
         __layout_.__alloc(),
         std::__to_address(__old_last),
         std::__to_address(__layout_.__end_ptr()),
@@ -1161,7 +1168,7 @@ vector<_Tp, _Allocator>::__insert_with_sentinel(const_iterator __position, _Inpu
                           // successfully relocated.
     __merged.__set_sentinel(__merged.end() + (__layout_.__end_ptr() - __old_last));
     __layout_.__set_bound_using_pointer(__old_last);
-    std::__uninitialized_allocator_relocate(
+    std::__uninitialized_allocator_relocate_strong(
         __layout_.__alloc(),
         std::__to_address(__v.begin()),
         std::__to_address(__v.end()),
@@ -1187,7 +1194,7 @@ vector<_Tp, _Allocator>::__insert_with_size(const_iterator __position, _Iterator
 #if _LIBCPP_STD_VER >= 23
         if constexpr (!forward_iterator<_Iterator>) {
           __construct_at_end(std::move(__first), __n);
-          std::rotate(__p, __old_last, __end);
+          std::rotate(__p, __old_last, __layout_.__end_ptr());
         } else
 #endif
         {
@@ -1223,7 +1230,7 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 void vector<_Tp, _Allocator>::resize(size_type __n
       __layout_.__relocate(__v);
     }
   } else if (__current_size > __new_size) {
-    this->__destruct_at_end(this->__layout_.__begin_ptr() + __new_size);
+    erase(begin() + __new_size, __end_iterator);
   }
 }
 
@@ -1239,7 +1246,7 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 void vector<_Tp, _Allocator>::resize(size_type __n
       __layout_.__relocate(__v);
     }
   } else if (__current_size > __new_size) {
-    this->__destruct_at_end(this->__layout_.__begin_ptr() + __new_size);
+    erase(begin() + __new_size, __end_iterator);
   }
 }
 

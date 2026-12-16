@@ -11,7 +11,7 @@ define void @scalarize_v2i64(ptr %p, <2 x i1> %mask, <2 x i64> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP2]], label [[COND_STORE:%.*]], label [[ELSE:%.*]]
 ; CHECK-LE:       cond.store:
 ; CHECK-LE-NEXT:    [[TMP3:%.*]] = extractelement <2 x i64> [[DATA:%.*]], i64 0
-; CHECK-LE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i64, ptr [[P:%.*]], i32 0
+; CHECK-LE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-LE-NEXT:    store i64 [[TMP3]], ptr [[TMP4]], align 8
 ; CHECK-LE-NEXT:    br label [[ELSE]]
 ; CHECK-LE:       else:
@@ -20,7 +20,7 @@ define void @scalarize_v2i64(ptr %p, <2 x i1> %mask, <2 x i64> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP6]], label [[COND_STORE1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-LE:       cond.store1:
 ; CHECK-LE-NEXT:    [[TMP7:%.*]] = extractelement <2 x i64> [[DATA]], i64 1
-; CHECK-LE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i64, ptr [[P]], i32 1
+; CHECK-LE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-LE-NEXT:    store i64 [[TMP7]], ptr [[TMP8]], align 8
 ; CHECK-LE-NEXT:    br label [[ELSE2]]
 ; CHECK-LE:       else2:
@@ -37,7 +37,7 @@ define void @scalarize_v2i64(ptr %p, <2 x i1> %mask, <2 x i64> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP2]], label [[COND_STORE:%.*]], label [[ELSE:%.*]]
 ; CHECK-BE:       cond.store:
 ; CHECK-BE-NEXT:    [[TMP3:%.*]] = extractelement <2 x i64> [[DATA:%.*]], i64 0
-; CHECK-BE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i64, ptr [[P:%.*]], i32 0
+; CHECK-BE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-BE-NEXT:    store i64 [[TMP3]], ptr [[TMP4]], align 8
 ; CHECK-BE-NEXT:    br label [[ELSE]]
 ; CHECK-BE:       else:
@@ -46,7 +46,7 @@ define void @scalarize_v2i64(ptr %p, <2 x i1> %mask, <2 x i64> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP6]], label [[COND_STORE1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-BE:       cond.store1:
 ; CHECK-BE-NEXT:    [[TMP7:%.*]] = extractelement <2 x i64> [[DATA]], i64 1
-; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i64, ptr [[P]], i32 1
+; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-BE-NEXT:    store i64 [[TMP7]], ptr [[TMP8]], align 8
 ; CHECK-BE-NEXT:    br label [[ELSE2]]
 ; CHECK-BE:       else2:
@@ -91,7 +91,7 @@ define void @scalarize_v2i64_zero_mask(ptr %p, <2 x i64> %data) {
 define void @scalarize_v2i64_const_mask(ptr %p, <2 x i64> %data) {
 ; CHECK-LE-LABEL: @scalarize_v2i64_const_mask(
 ; CHECK-LE-NEXT:    [[TMP1:%.*]] = extractelement <2 x i64> [[DATA:%.*]], i64 1
-; CHECK-LE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i64, ptr [[P:%.*]], i32 1
+; CHECK-LE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 8
 ; CHECK-LE-NEXT:    store i64 [[TMP1]], ptr [[TMP2]], align 8
 ; CHECK-LE-NEXT:    ret void
 ;
@@ -101,7 +101,7 @@ define void @scalarize_v2i64_const_mask(ptr %p, <2 x i64> %data) {
 ;
 ; CHECK-BE-LABEL: @scalarize_v2i64_const_mask(
 ; CHECK-BE-NEXT:    [[TMP1:%.*]] = extractelement <2 x i64> [[DATA:%.*]], i64 1
-; CHECK-BE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i64, ptr [[P:%.*]], i32 1
+; CHECK-BE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 8
 ; CHECK-BE-NEXT:    store i64 [[TMP1]], ptr [[TMP2]], align 8
 ; CHECK-BE-NEXT:    ret void
 ;
@@ -115,7 +115,7 @@ define void @scalarize_v1f16(ptr %p, <1 x i1> %mask, <1 x half> %data) vscale_ra
 ; CHECK-LE-NEXT:    br i1 [[TMP1]], label [[COND_STORE:%.*]], label [[ELSE:%.*]]
 ; CHECK-LE:       cond.store:
 ; CHECK-LE-NEXT:    [[TMP2:%.*]] = extractelement <1 x half> [[DATA:%.*]], i64 0
-; CHECK-LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds half, ptr [[P:%.*]], i32 0
+; CHECK-LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-LE-NEXT:    store half [[TMP2]], ptr [[TMP3]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE]]
 ; CHECK-LE:       else:
@@ -126,7 +126,7 @@ define void @scalarize_v1f16(ptr %p, <1 x i1> %mask, <1 x half> %data) vscale_ra
 ; CHECK-SVE-LE-NEXT:    br i1 [[TMP1]], label [[COND_STORE:%.*]], label [[ELSE:%.*]]
 ; CHECK-SVE-LE:       cond.store:
 ; CHECK-SVE-LE-NEXT:    [[TMP2:%.*]] = extractelement <1 x half> [[DATA:%.*]], i64 0
-; CHECK-SVE-LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds half, ptr [[P:%.*]], i32 0
+; CHECK-SVE-LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-SVE-LE-NEXT:    store half [[TMP2]], ptr [[TMP3]], align 2
 ; CHECK-SVE-LE-NEXT:    br label [[ELSE]]
 ; CHECK-SVE-LE:       else:
@@ -137,7 +137,7 @@ define void @scalarize_v1f16(ptr %p, <1 x i1> %mask, <1 x half> %data) vscale_ra
 ; CHECK-BE-NEXT:    br i1 [[TMP1]], label [[COND_STORE:%.*]], label [[ELSE:%.*]]
 ; CHECK-BE:       cond.store:
 ; CHECK-BE-NEXT:    [[TMP2:%.*]] = extractelement <1 x half> [[DATA:%.*]], i64 0
-; CHECK-BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds half, ptr [[P:%.*]], i32 0
+; CHECK-BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-BE-NEXT:    store half [[TMP2]], ptr [[TMP3]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE]]
 ; CHECK-BE:       else:
@@ -153,7 +153,7 @@ define void @scalarize_v1bf16(ptr %p, <1 x i1> %mask, <1 x bfloat> %data) vscale
 ; CHECK-LE-NEXT:    br i1 [[TMP1]], label [[COND_STORE:%.*]], label [[ELSE:%.*]]
 ; CHECK-LE:       cond.store:
 ; CHECK-LE-NEXT:    [[TMP2:%.*]] = extractelement <1 x bfloat> [[DATA:%.*]], i64 0
-; CHECK-LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds bfloat, ptr [[P:%.*]], i32 0
+; CHECK-LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-LE-NEXT:    store bfloat [[TMP2]], ptr [[TMP3]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE]]
 ; CHECK-LE:       else:
@@ -164,7 +164,7 @@ define void @scalarize_v1bf16(ptr %p, <1 x i1> %mask, <1 x bfloat> %data) vscale
 ; CHECK-SVE-LE-NEXT:    br i1 [[TMP1]], label [[COND_STORE:%.*]], label [[ELSE:%.*]]
 ; CHECK-SVE-LE:       cond.store:
 ; CHECK-SVE-LE-NEXT:    [[TMP2:%.*]] = extractelement <1 x bfloat> [[DATA:%.*]], i64 0
-; CHECK-SVE-LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds bfloat, ptr [[P:%.*]], i32 0
+; CHECK-SVE-LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-SVE-LE-NEXT:    store bfloat [[TMP2]], ptr [[TMP3]], align 2
 ; CHECK-SVE-LE-NEXT:    br label [[ELSE]]
 ; CHECK-SVE-LE:       else:
@@ -175,7 +175,7 @@ define void @scalarize_v1bf16(ptr %p, <1 x i1> %mask, <1 x bfloat> %data) vscale
 ; CHECK-BE-NEXT:    br i1 [[TMP1]], label [[COND_STORE:%.*]], label [[ELSE:%.*]]
 ; CHECK-BE:       cond.store:
 ; CHECK-BE-NEXT:    [[TMP2:%.*]] = extractelement <1 x bfloat> [[DATA:%.*]], i64 0
-; CHECK-BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds bfloat, ptr [[P:%.*]], i32 0
+; CHECK-BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-BE-NEXT:    store bfloat [[TMP2]], ptr [[TMP3]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE]]
 ; CHECK-BE:       else:
@@ -191,7 +191,7 @@ define void @scalarize_v1i1(ptr %p, <1 x i1> %mask, <1 x i1> %data) vscale_range
 ; CHECK-LE-NEXT:    br i1 [[TMP1]], label [[COND_STORE:%.*]], label [[ELSE:%.*]]
 ; CHECK-LE:       cond.store:
 ; CHECK-LE-NEXT:    [[TMP2:%.*]] = extractelement <1 x i1> [[DATA:%.*]], i64 0
-; CHECK-LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i1, ptr [[P:%.*]], i32 0
+; CHECK-LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-LE-NEXT:    store i1 [[TMP2]], ptr [[TMP3]], align 1
 ; CHECK-LE-NEXT:    br label [[ELSE]]
 ; CHECK-LE:       else:
@@ -202,7 +202,7 @@ define void @scalarize_v1i1(ptr %p, <1 x i1> %mask, <1 x i1> %data) vscale_range
 ; CHECK-SVE-LE-NEXT:    br i1 [[TMP1]], label [[COND_STORE:%.*]], label [[ELSE:%.*]]
 ; CHECK-SVE-LE:       cond.store:
 ; CHECK-SVE-LE-NEXT:    [[TMP2:%.*]] = extractelement <1 x i1> [[DATA:%.*]], i64 0
-; CHECK-SVE-LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i1, ptr [[P:%.*]], i32 0
+; CHECK-SVE-LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-SVE-LE-NEXT:    store i1 [[TMP2]], ptr [[TMP3]], align 1
 ; CHECK-SVE-LE-NEXT:    br label [[ELSE]]
 ; CHECK-SVE-LE:       else:
@@ -213,7 +213,7 @@ define void @scalarize_v1i1(ptr %p, <1 x i1> %mask, <1 x i1> %data) vscale_range
 ; CHECK-BE-NEXT:    br i1 [[TMP1]], label [[COND_STORE:%.*]], label [[ELSE:%.*]]
 ; CHECK-BE:       cond.store:
 ; CHECK-BE-NEXT:    [[TMP2:%.*]] = extractelement <1 x i1> [[DATA:%.*]], i64 0
-; CHECK-BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i1, ptr [[P:%.*]], i32 0
+; CHECK-BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-BE-NEXT:    store i1 [[TMP2]], ptr [[TMP3]], align 1
 ; CHECK-BE-NEXT:    br label [[ELSE]]
 ; CHECK-BE:       else:
@@ -231,7 +231,7 @@ define void @scalarize_v2i16(ptr %p, <2 x i1> %mask, <2 x i16> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP2]], label [[COND_STORE:%.*]], label [[ELSE:%.*]]
 ; CHECK-LE:       cond.store:
 ; CHECK-LE-NEXT:    [[TMP3:%.*]] = extractelement <2 x i16> [[DATA:%.*]], i64 0
-; CHECK-LE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i16, ptr [[P:%.*]], i32 0
+; CHECK-LE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-LE-NEXT:    store i16 [[TMP3]], ptr [[TMP4]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE]]
 ; CHECK-LE:       else:
@@ -240,7 +240,7 @@ define void @scalarize_v2i16(ptr %p, <2 x i1> %mask, <2 x i16> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP6]], label [[COND_STORE1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-LE:       cond.store1:
 ; CHECK-LE-NEXT:    [[TMP7:%.*]] = extractelement <2 x i16> [[DATA]], i64 1
-; CHECK-LE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 1
+; CHECK-LE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 2
 ; CHECK-LE-NEXT:    store i16 [[TMP7]], ptr [[TMP8]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE2]]
 ; CHECK-LE:       else2:
@@ -257,7 +257,7 @@ define void @scalarize_v2i16(ptr %p, <2 x i1> %mask, <2 x i16> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP2]], label [[COND_STORE:%.*]], label [[ELSE:%.*]]
 ; CHECK-BE:       cond.store:
 ; CHECK-BE-NEXT:    [[TMP3:%.*]] = extractelement <2 x i16> [[DATA:%.*]], i64 0
-; CHECK-BE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i16, ptr [[P:%.*]], i32 0
+; CHECK-BE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-BE-NEXT:    store i16 [[TMP3]], ptr [[TMP4]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE]]
 ; CHECK-BE:       else:
@@ -266,7 +266,7 @@ define void @scalarize_v2i16(ptr %p, <2 x i1> %mask, <2 x i16> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP6]], label [[COND_STORE1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-BE:       cond.store1:
 ; CHECK-BE-NEXT:    [[TMP7:%.*]] = extractelement <2 x i16> [[DATA]], i64 1
-; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 1
+; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 2
 ; CHECK-BE-NEXT:    store i16 [[TMP7]], ptr [[TMP8]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE2]]
 ; CHECK-BE:       else2:
@@ -284,7 +284,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP2]], label [[COND_STORE:%.*]], label [[ELSE:%.*]]
 ; CHECK-LE:       cond.store:
 ; CHECK-LE-NEXT:    [[TMP3:%.*]] = extractelement <16 x i16> [[DATA:%.*]], i64 0
-; CHECK-LE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i16, ptr [[P:%.*]], i32 0
+; CHECK-LE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-LE-NEXT:    store i16 [[TMP3]], ptr [[TMP4]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE]]
 ; CHECK-LE:       else:
@@ -293,7 +293,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP6]], label [[COND_STORE1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-LE:       cond.store1:
 ; CHECK-LE-NEXT:    [[TMP7:%.*]] = extractelement <16 x i16> [[DATA]], i64 1
-; CHECK-LE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 1
+; CHECK-LE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 2
 ; CHECK-LE-NEXT:    store i16 [[TMP7]], ptr [[TMP8]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE2]]
 ; CHECK-LE:       else2:
@@ -302,7 +302,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP10]], label [[COND_STORE3:%.*]], label [[ELSE4:%.*]]
 ; CHECK-LE:       cond.store3:
 ; CHECK-LE-NEXT:    [[TMP11:%.*]] = extractelement <16 x i16> [[DATA]], i64 2
-; CHECK-LE-NEXT:    [[TMP12:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 2
+; CHECK-LE-NEXT:    [[TMP12:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-LE-NEXT:    store i16 [[TMP11]], ptr [[TMP12]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE4]]
 ; CHECK-LE:       else4:
@@ -311,7 +311,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP14]], label [[COND_STORE5:%.*]], label [[ELSE6:%.*]]
 ; CHECK-LE:       cond.store5:
 ; CHECK-LE-NEXT:    [[TMP15:%.*]] = extractelement <16 x i16> [[DATA]], i64 3
-; CHECK-LE-NEXT:    [[TMP16:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 3
+; CHECK-LE-NEXT:    [[TMP16:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 6
 ; CHECK-LE-NEXT:    store i16 [[TMP15]], ptr [[TMP16]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE6]]
 ; CHECK-LE:       else6:
@@ -320,7 +320,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP18]], label [[COND_STORE7:%.*]], label [[ELSE8:%.*]]
 ; CHECK-LE:       cond.store7:
 ; CHECK-LE-NEXT:    [[TMP19:%.*]] = extractelement <16 x i16> [[DATA]], i64 4
-; CHECK-LE-NEXT:    [[TMP20:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 4
+; CHECK-LE-NEXT:    [[TMP20:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-LE-NEXT:    store i16 [[TMP19]], ptr [[TMP20]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE8]]
 ; CHECK-LE:       else8:
@@ -329,7 +329,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP22]], label [[COND_STORE9:%.*]], label [[ELSE10:%.*]]
 ; CHECK-LE:       cond.store9:
 ; CHECK-LE-NEXT:    [[TMP23:%.*]] = extractelement <16 x i16> [[DATA]], i64 5
-; CHECK-LE-NEXT:    [[TMP24:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 5
+; CHECK-LE-NEXT:    [[TMP24:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 10
 ; CHECK-LE-NEXT:    store i16 [[TMP23]], ptr [[TMP24]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE10]]
 ; CHECK-LE:       else10:
@@ -338,7 +338,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP26]], label [[COND_STORE11:%.*]], label [[ELSE12:%.*]]
 ; CHECK-LE:       cond.store11:
 ; CHECK-LE-NEXT:    [[TMP27:%.*]] = extractelement <16 x i16> [[DATA]], i64 6
-; CHECK-LE-NEXT:    [[TMP28:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 6
+; CHECK-LE-NEXT:    [[TMP28:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 12
 ; CHECK-LE-NEXT:    store i16 [[TMP27]], ptr [[TMP28]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE12]]
 ; CHECK-LE:       else12:
@@ -347,7 +347,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP30]], label [[COND_STORE13:%.*]], label [[ELSE14:%.*]]
 ; CHECK-LE:       cond.store13:
 ; CHECK-LE-NEXT:    [[TMP31:%.*]] = extractelement <16 x i16> [[DATA]], i64 7
-; CHECK-LE-NEXT:    [[TMP32:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 7
+; CHECK-LE-NEXT:    [[TMP32:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 14
 ; CHECK-LE-NEXT:    store i16 [[TMP31]], ptr [[TMP32]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE14]]
 ; CHECK-LE:       else14:
@@ -356,7 +356,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP34]], label [[COND_STORE15:%.*]], label [[ELSE16:%.*]]
 ; CHECK-LE:       cond.store15:
 ; CHECK-LE-NEXT:    [[TMP35:%.*]] = extractelement <16 x i16> [[DATA]], i64 8
-; CHECK-LE-NEXT:    [[TMP36:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 8
+; CHECK-LE-NEXT:    [[TMP36:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
 ; CHECK-LE-NEXT:    store i16 [[TMP35]], ptr [[TMP36]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE16]]
 ; CHECK-LE:       else16:
@@ -365,7 +365,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP38]], label [[COND_STORE17:%.*]], label [[ELSE18:%.*]]
 ; CHECK-LE:       cond.store17:
 ; CHECK-LE-NEXT:    [[TMP39:%.*]] = extractelement <16 x i16> [[DATA]], i64 9
-; CHECK-LE-NEXT:    [[TMP40:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 9
+; CHECK-LE-NEXT:    [[TMP40:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 18
 ; CHECK-LE-NEXT:    store i16 [[TMP39]], ptr [[TMP40]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE18]]
 ; CHECK-LE:       else18:
@@ -374,7 +374,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP42]], label [[COND_STORE19:%.*]], label [[ELSE20:%.*]]
 ; CHECK-LE:       cond.store19:
 ; CHECK-LE-NEXT:    [[TMP43:%.*]] = extractelement <16 x i16> [[DATA]], i64 10
-; CHECK-LE-NEXT:    [[TMP44:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 10
+; CHECK-LE-NEXT:    [[TMP44:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 20
 ; CHECK-LE-NEXT:    store i16 [[TMP43]], ptr [[TMP44]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE20]]
 ; CHECK-LE:       else20:
@@ -383,7 +383,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP46]], label [[COND_STORE21:%.*]], label [[ELSE22:%.*]]
 ; CHECK-LE:       cond.store21:
 ; CHECK-LE-NEXT:    [[TMP47:%.*]] = extractelement <16 x i16> [[DATA]], i64 11
-; CHECK-LE-NEXT:    [[TMP48:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 11
+; CHECK-LE-NEXT:    [[TMP48:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 22
 ; CHECK-LE-NEXT:    store i16 [[TMP47]], ptr [[TMP48]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE22]]
 ; CHECK-LE:       else22:
@@ -392,7 +392,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP50]], label [[COND_STORE23:%.*]], label [[ELSE24:%.*]]
 ; CHECK-LE:       cond.store23:
 ; CHECK-LE-NEXT:    [[TMP51:%.*]] = extractelement <16 x i16> [[DATA]], i64 12
-; CHECK-LE-NEXT:    [[TMP52:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 12
+; CHECK-LE-NEXT:    [[TMP52:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 24
 ; CHECK-LE-NEXT:    store i16 [[TMP51]], ptr [[TMP52]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE24]]
 ; CHECK-LE:       else24:
@@ -401,7 +401,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP54]], label [[COND_STORE25:%.*]], label [[ELSE26:%.*]]
 ; CHECK-LE:       cond.store25:
 ; CHECK-LE-NEXT:    [[TMP55:%.*]] = extractelement <16 x i16> [[DATA]], i64 13
-; CHECK-LE-NEXT:    [[TMP56:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 13
+; CHECK-LE-NEXT:    [[TMP56:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 26
 ; CHECK-LE-NEXT:    store i16 [[TMP55]], ptr [[TMP56]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE26]]
 ; CHECK-LE:       else26:
@@ -410,7 +410,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP58]], label [[COND_STORE27:%.*]], label [[ELSE28:%.*]]
 ; CHECK-LE:       cond.store27:
 ; CHECK-LE-NEXT:    [[TMP59:%.*]] = extractelement <16 x i16> [[DATA]], i64 14
-; CHECK-LE-NEXT:    [[TMP60:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 14
+; CHECK-LE-NEXT:    [[TMP60:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 28
 ; CHECK-LE-NEXT:    store i16 [[TMP59]], ptr [[TMP60]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE28]]
 ; CHECK-LE:       else28:
@@ -419,7 +419,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-LE-NEXT:    br i1 [[TMP62]], label [[COND_STORE29:%.*]], label [[ELSE30:%.*]]
 ; CHECK-LE:       cond.store29:
 ; CHECK-LE-NEXT:    [[TMP63:%.*]] = extractelement <16 x i16> [[DATA]], i64 15
-; CHECK-LE-NEXT:    [[TMP64:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 15
+; CHECK-LE-NEXT:    [[TMP64:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 30
 ; CHECK-LE-NEXT:    store i16 [[TMP63]], ptr [[TMP64]], align 2
 ; CHECK-LE-NEXT:    br label [[ELSE30]]
 ; CHECK-LE:       else30:
@@ -436,7 +436,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP2]], label [[COND_STORE:%.*]], label [[ELSE:%.*]]
 ; CHECK-BE:       cond.store:
 ; CHECK-BE-NEXT:    [[TMP3:%.*]] = extractelement <16 x i16> [[DATA:%.*]], i64 0
-; CHECK-BE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i16, ptr [[P:%.*]], i32 0
+; CHECK-BE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-BE-NEXT:    store i16 [[TMP3]], ptr [[TMP4]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE]]
 ; CHECK-BE:       else:
@@ -445,7 +445,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP6]], label [[COND_STORE1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-BE:       cond.store1:
 ; CHECK-BE-NEXT:    [[TMP7:%.*]] = extractelement <16 x i16> [[DATA]], i64 1
-; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 1
+; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 2
 ; CHECK-BE-NEXT:    store i16 [[TMP7]], ptr [[TMP8]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE2]]
 ; CHECK-BE:       else2:
@@ -454,7 +454,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP10]], label [[COND_STORE3:%.*]], label [[ELSE4:%.*]]
 ; CHECK-BE:       cond.store3:
 ; CHECK-BE-NEXT:    [[TMP11:%.*]] = extractelement <16 x i16> [[DATA]], i64 2
-; CHECK-BE-NEXT:    [[TMP12:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 2
+; CHECK-BE-NEXT:    [[TMP12:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-BE-NEXT:    store i16 [[TMP11]], ptr [[TMP12]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE4]]
 ; CHECK-BE:       else4:
@@ -463,7 +463,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP14]], label [[COND_STORE5:%.*]], label [[ELSE6:%.*]]
 ; CHECK-BE:       cond.store5:
 ; CHECK-BE-NEXT:    [[TMP15:%.*]] = extractelement <16 x i16> [[DATA]], i64 3
-; CHECK-BE-NEXT:    [[TMP16:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 3
+; CHECK-BE-NEXT:    [[TMP16:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 6
 ; CHECK-BE-NEXT:    store i16 [[TMP15]], ptr [[TMP16]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE6]]
 ; CHECK-BE:       else6:
@@ -472,7 +472,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP18]], label [[COND_STORE7:%.*]], label [[ELSE8:%.*]]
 ; CHECK-BE:       cond.store7:
 ; CHECK-BE-NEXT:    [[TMP19:%.*]] = extractelement <16 x i16> [[DATA]], i64 4
-; CHECK-BE-NEXT:    [[TMP20:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 4
+; CHECK-BE-NEXT:    [[TMP20:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-BE-NEXT:    store i16 [[TMP19]], ptr [[TMP20]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE8]]
 ; CHECK-BE:       else8:
@@ -481,7 +481,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP22]], label [[COND_STORE9:%.*]], label [[ELSE10:%.*]]
 ; CHECK-BE:       cond.store9:
 ; CHECK-BE-NEXT:    [[TMP23:%.*]] = extractelement <16 x i16> [[DATA]], i64 5
-; CHECK-BE-NEXT:    [[TMP24:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 5
+; CHECK-BE-NEXT:    [[TMP24:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 10
 ; CHECK-BE-NEXT:    store i16 [[TMP23]], ptr [[TMP24]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE10]]
 ; CHECK-BE:       else10:
@@ -490,7 +490,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP26]], label [[COND_STORE11:%.*]], label [[ELSE12:%.*]]
 ; CHECK-BE:       cond.store11:
 ; CHECK-BE-NEXT:    [[TMP27:%.*]] = extractelement <16 x i16> [[DATA]], i64 6
-; CHECK-BE-NEXT:    [[TMP28:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 6
+; CHECK-BE-NEXT:    [[TMP28:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 12
 ; CHECK-BE-NEXT:    store i16 [[TMP27]], ptr [[TMP28]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE12]]
 ; CHECK-BE:       else12:
@@ -499,7 +499,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP30]], label [[COND_STORE13:%.*]], label [[ELSE14:%.*]]
 ; CHECK-BE:       cond.store13:
 ; CHECK-BE-NEXT:    [[TMP31:%.*]] = extractelement <16 x i16> [[DATA]], i64 7
-; CHECK-BE-NEXT:    [[TMP32:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 7
+; CHECK-BE-NEXT:    [[TMP32:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 14
 ; CHECK-BE-NEXT:    store i16 [[TMP31]], ptr [[TMP32]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE14]]
 ; CHECK-BE:       else14:
@@ -508,7 +508,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP34]], label [[COND_STORE15:%.*]], label [[ELSE16:%.*]]
 ; CHECK-BE:       cond.store15:
 ; CHECK-BE-NEXT:    [[TMP35:%.*]] = extractelement <16 x i16> [[DATA]], i64 8
-; CHECK-BE-NEXT:    [[TMP36:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 8
+; CHECK-BE-NEXT:    [[TMP36:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
 ; CHECK-BE-NEXT:    store i16 [[TMP35]], ptr [[TMP36]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE16]]
 ; CHECK-BE:       else16:
@@ -517,7 +517,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP38]], label [[COND_STORE17:%.*]], label [[ELSE18:%.*]]
 ; CHECK-BE:       cond.store17:
 ; CHECK-BE-NEXT:    [[TMP39:%.*]] = extractelement <16 x i16> [[DATA]], i64 9
-; CHECK-BE-NEXT:    [[TMP40:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 9
+; CHECK-BE-NEXT:    [[TMP40:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 18
 ; CHECK-BE-NEXT:    store i16 [[TMP39]], ptr [[TMP40]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE18]]
 ; CHECK-BE:       else18:
@@ -526,7 +526,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP42]], label [[COND_STORE19:%.*]], label [[ELSE20:%.*]]
 ; CHECK-BE:       cond.store19:
 ; CHECK-BE-NEXT:    [[TMP43:%.*]] = extractelement <16 x i16> [[DATA]], i64 10
-; CHECK-BE-NEXT:    [[TMP44:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 10
+; CHECK-BE-NEXT:    [[TMP44:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 20
 ; CHECK-BE-NEXT:    store i16 [[TMP43]], ptr [[TMP44]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE20]]
 ; CHECK-BE:       else20:
@@ -535,7 +535,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP46]], label [[COND_STORE21:%.*]], label [[ELSE22:%.*]]
 ; CHECK-BE:       cond.store21:
 ; CHECK-BE-NEXT:    [[TMP47:%.*]] = extractelement <16 x i16> [[DATA]], i64 11
-; CHECK-BE-NEXT:    [[TMP48:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 11
+; CHECK-BE-NEXT:    [[TMP48:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 22
 ; CHECK-BE-NEXT:    store i16 [[TMP47]], ptr [[TMP48]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE22]]
 ; CHECK-BE:       else22:
@@ -544,7 +544,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP50]], label [[COND_STORE23:%.*]], label [[ELSE24:%.*]]
 ; CHECK-BE:       cond.store23:
 ; CHECK-BE-NEXT:    [[TMP51:%.*]] = extractelement <16 x i16> [[DATA]], i64 12
-; CHECK-BE-NEXT:    [[TMP52:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 12
+; CHECK-BE-NEXT:    [[TMP52:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 24
 ; CHECK-BE-NEXT:    store i16 [[TMP51]], ptr [[TMP52]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE24]]
 ; CHECK-BE:       else24:
@@ -553,7 +553,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP54]], label [[COND_STORE25:%.*]], label [[ELSE26:%.*]]
 ; CHECK-BE:       cond.store25:
 ; CHECK-BE-NEXT:    [[TMP55:%.*]] = extractelement <16 x i16> [[DATA]], i64 13
-; CHECK-BE-NEXT:    [[TMP56:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 13
+; CHECK-BE-NEXT:    [[TMP56:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 26
 ; CHECK-BE-NEXT:    store i16 [[TMP55]], ptr [[TMP56]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE26]]
 ; CHECK-BE:       else26:
@@ -562,7 +562,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP58]], label [[COND_STORE27:%.*]], label [[ELSE28:%.*]]
 ; CHECK-BE:       cond.store27:
 ; CHECK-BE-NEXT:    [[TMP59:%.*]] = extractelement <16 x i16> [[DATA]], i64 14
-; CHECK-BE-NEXT:    [[TMP60:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 14
+; CHECK-BE-NEXT:    [[TMP60:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 28
 ; CHECK-BE-NEXT:    store i16 [[TMP59]], ptr [[TMP60]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE28]]
 ; CHECK-BE:       else28:
@@ -571,7 +571,7 @@ define void @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %data) {
 ; CHECK-BE-NEXT:    br i1 [[TMP62]], label [[COND_STORE29:%.*]], label [[ELSE30:%.*]]
 ; CHECK-BE:       cond.store29:
 ; CHECK-BE-NEXT:    [[TMP63:%.*]] = extractelement <16 x i16> [[DATA]], i64 15
-; CHECK-BE-NEXT:    [[TMP64:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 15
+; CHECK-BE-NEXT:    [[TMP64:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 30
 ; CHECK-BE-NEXT:    store i16 [[TMP63]], ptr [[TMP64]], align 2
 ; CHECK-BE-NEXT:    br label [[ELSE30]]
 ; CHECK-BE:       else30:
