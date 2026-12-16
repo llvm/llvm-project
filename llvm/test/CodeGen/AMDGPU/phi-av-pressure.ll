@@ -56,7 +56,6 @@ define amdgpu_kernel void @main(i1 %arg, ptr %ptr, ptr addrspace(1) %ptr1, ptr a
 ; GFX950-NEXT:    v_lshl_add_u64 v[18:19], v[40:41], 3, s[38:39]
 ; GFX950-NEXT:    s_addc_u32 s3, s39, s3
 ; GFX950-NEXT:    global_load_dwordx4 v[18:21], v[18:19], off
-; GFX950-NEXT:    s_waitcnt vmcnt(1)
 ; GFX950-NEXT:    v_or_b32_e32 v26, v42, v4
 ; GFX950-NEXT:    global_load_dwordx4 v[22:25], v41, s[2:3]
 ; GFX950-NEXT:    v_or_b32_e32 v27, v43, v5

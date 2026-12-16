@@ -3650,27 +3650,7 @@ bool AMDGPUInstructionSelector::selectBufferLoadLds(
           : 0); // swz
   MIB.addImm(Info.IsAsync);
 
-  MachineMemOperand *LoadMMO = *MI.memoperands_begin();
-  // Don't set the offset value here because the pointer points to the base of
-  // the buffer.
-  MachinePointerInfo LoadPtrI = LoadMMO->getPointerInfo();
-
-  MachinePointerInfo StorePtrI = LoadPtrI;
-  LoadPtrI.V = PoisonValue::get(PointerType::get(MF->getFunction().getContext(),
-                                                 AMDGPUAS::BUFFER_RESOURCE));
-  LoadPtrI.AddrSpace = AMDGPUAS::BUFFER_RESOURCE;
-  StorePtrI.AddrSpace = AMDGPUAS::LOCAL_ADDRESS;
-
-  auto F = LoadMMO->getFlags() &
-           ~(MachineMemOperand::MOStore | MachineMemOperand::MOLoad);
-  LoadMMO = MF->getMachineMemOperand(LoadPtrI, F | MachineMemOperand::MOLoad,
-                                     Size, LoadMMO->getBaseAlign());
-
-  MachineMemOperand *StoreMMO =
-      MF->getMachineMemOperand(StorePtrI, F | MachineMemOperand::MOStore,
-                               sizeof(int32_t), LoadMMO->getBaseAlign());
-
-  MIB.setMemRefs({LoadMMO, StoreMMO});
+  MIB.cloneMemRefs(MI);
 
   MI.eraseFromParent();
   constrainSelectedInstRegOperands(*MIB, TII, TRI, RBI);
@@ -3845,23 +3825,7 @@ bool AMDGPUInstructionSelector::selectGlobalLoadLds(MachineInstr &MI) const{
   MIB.addImm(Aux & ~AMDGPU::CPol::VIRTUAL_BITS); // cpol
   MIB.addImm(isAsyncLDSDMA(IntrinsicID));
 
-  MachineMemOperand *LoadMMO = *MI.memoperands_begin();
-  MachinePointerInfo LoadPtrI = LoadMMO->getPointerInfo();
-  LoadPtrI.Offset = MI.getOperand(4).getImm();
-  MachinePointerInfo StorePtrI = LoadPtrI;
-  LoadPtrI.V = PoisonValue::get(PointerType::get(MF->getFunction().getContext(),
-                                                 AMDGPUAS::GLOBAL_ADDRESS));
-  LoadPtrI.AddrSpace = AMDGPUAS::GLOBAL_ADDRESS;
-  StorePtrI.AddrSpace = AMDGPUAS::LOCAL_ADDRESS;
-  auto F = LoadMMO->getFlags() &
-           ~(MachineMemOperand::MOStore | MachineMemOperand::MOLoad);
-  LoadMMO = MF->getMachineMemOperand(LoadPtrI, F | MachineMemOperand::MOLoad,
-                                     Size, LoadMMO->getBaseAlign());
-  MachineMemOperand *StoreMMO =
-      MF->getMachineMemOperand(StorePtrI, F | MachineMemOperand::MOStore,
-                               sizeof(int32_t), Align(4));
-
-  MIB.setMemRefs({LoadMMO, StoreMMO});
+  MIB.cloneMemRefs(MI);
 
   MI.eraseFromParent();
   constrainSelectedInstRegOperands(*MIB, TII, TRI, RBI);

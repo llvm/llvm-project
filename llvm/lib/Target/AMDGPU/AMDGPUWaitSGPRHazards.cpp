@@ -136,8 +136,6 @@ public:
 
   DenseMap<const MachineBasicBlock *, BlockHazardState> BlockState;
 
-  static constexpr unsigned WAVE32_NOPS = 4;
-  static constexpr unsigned WAVE64_NOPS = 8;
 
   void insertHazardCull(MachineBasicBlock &MBB,
                         MachineBasicBlock::instr_iterator &MI) {
@@ -559,7 +557,7 @@ public:
     TII = ST->getInstrInfo();
     TRI = ST->getRegisterInfo();
     MRI = &MF.getRegInfo();
-    DsNopCount = ST->isWave64() ? WAVE64_NOPS : WAVE32_NOPS;
+    DsNopCount = getSGPRHazardCullCount(ST->isWave64());
 
     // VALU mask write hazards have already been handled, but this pass
     // performs a forward scan to optimize them.

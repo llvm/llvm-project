@@ -177,6 +177,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "AMDGPU.h"
+#include "AMDGPUInstrInfo.h"
 #include "AMDGPUMemoryUtils.h"
 #include "AMDGPUTargetMachine.h"
 #include "Utils/AMDGPUBaseInfo.h"
@@ -192,6 +193,7 @@
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InlineAsm.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/ReplaceConstant.h"
@@ -661,39 +663,21 @@ public:
     // historic
     removeLocalVarsFromUsedLists(M, ModuleScopeVariables);
 
-    // Replace all uses of module scope variable from non-kernel functions
+    // Use a single field domain for the allocation. Repeating the
+    // replacement per kernel would refine already-replaced uses again.
     replaceLDSVariablesWithStruct(
         M, ModuleScopeVariables, ModuleScopeReplacement, [&](Use &U) {
-          Instruction *I = dyn_cast<Instruction>(U.getUser());
-          if (!I) {
+          auto *I = dyn_cast<Instruction>(U.getUser());
+          if (!I)
             return false;
-          }
           Function *F = I->getFunction();
-          return !isKernel(*F);
+          return !isKernel(*F) || KernelsThatAllocateModuleLDS.contains(F);
         });
 
-    // Replace uses of module scope variable from kernel functions that
-    // allocate the module scope variable, otherwise leave them unchanged
-    // Record on each kernel whether the module scope global is used by it
-
-    for (Function &Func : M.functions()) {
-      if (Func.isDeclaration() || !isKernel(Func))
-        continue;
-
-      if (KernelsThatAllocateModuleLDS.contains(&Func)) {
-        replaceLDSVariablesWithStruct(
-            M, ModuleScopeVariables, ModuleScopeReplacement, [&](Use &U) {
-              Instruction *I = dyn_cast<Instruction>(U.getUser());
-              if (!I) {
-                return false;
-              }
-              Function *F = I->getFunction();
-              return F == &Func;
-            });
-
+    for (Function &Func : M.functions())
+      if (!Func.isDeclaration() && isKernel(Func) &&
+          KernelsThatAllocateModuleLDS.contains(&Func))
         markUsedByKernel(&Func, ModuleScopeReplacement.SGV);
-      }
-    }
 
     return ModuleScopeReplacement.SGV;
   }
@@ -1383,6 +1367,12 @@ private:
     return {SGV, std::move(Map)};
   }
 
+  struct FieldScope {
+    MDNode *Scope;
+    MDNode *NoAlias;
+  };
+  using TransferScopes = SmallDenseMap<const Value *, FieldScope, 4>;
+
   template <typename PredicateTy>
   static void replaceLDSVariablesWithStruct(
       Module &M, DenseSet<GlobalVariable *> const &LDSVarsToTransformArg,
@@ -1412,6 +1402,7 @@ private:
       NoAliasList.append(&AliasScopes[1], AliasScopes.end());
     }
 
+    TransferScopes TransferOperands;
     // Replace uses of ith variable with a constantexpr to the corresponding
     // field of the instance that will be allocated by AMDGPUMachineFunctionInfo
     for (size_t I = 0; I < NumberVars; I++) {
@@ -1434,52 +1425,105 @@ private:
       MDNode *AliasScope =
           AliasScopes.empty() ? nullptr : MDNode::get(Ctx, {AliasScopes[I]});
 
-      refineUsesAlignmentAndAA(GEP, A, DL, AliasScope, NoAlias);
+      refineUsesAlignmentAndAA(GEP, A, DL, AliasScope, NoAlias,
+                               TransferOperands);
     }
+  }
+
+  // Alias tags cover the whole instruction. A pointer used as data
+  // (in a store, for example) says nothing about the memory accessed.
+  static bool canTagLDSAccess(Instruction &I, Value *Ptr) {
+    if (Value *Addr = getLoadStorePointerOperand(&I))
+      return Addr == Ptr;
+    if (auto *RMW = dyn_cast<AtomicRMWInst>(&I))
+      return RMW->getPointerOperand() == Ptr;
+    if (auto *CX = dyn_cast<AtomicCmpXchgInst>(&I))
+      return CX->getPointerOperand() == Ptr;
+    if (auto *Set = dyn_cast<AnyMemSetInst>(&I))
+      return Set->getRawDest() == Ptr;
+
+    auto *II = dyn_cast<IntrinsicInst>(&I);
+    if (!II)
+      return false;
+    unsigned ID = II->getIntrinsicID();
+    switch (ID) {
+    case Intrinsic::masked_load:
+    case Intrinsic::masked_gather:
+    case Intrinsic::amdgcn_ds_append:
+    case Intrinsic::amdgcn_ds_consume:
+    case Intrinsic::masked_expandload:
+    case Intrinsic::amdgcn_ds_load_tr4_b64:
+    case Intrinsic::amdgcn_ds_load_tr6_b96:
+    case Intrinsic::amdgcn_ds_load_tr8_b64:
+    case Intrinsic::amdgcn_ds_load_tr16_b128:
+    case Intrinsic::amdgcn_ds_read_tr4_b64:
+    case Intrinsic::amdgcn_ds_read_tr6_b96:
+    case Intrinsic::amdgcn_ds_read_tr8_b64:
+    case Intrinsic::amdgcn_ds_read_tr16_b64:
+      return II->getArgOperand(0) == Ptr;
+    case Intrinsic::masked_store:
+    case Intrinsic::masked_scatter:
+    case Intrinsic::masked_compressstore:
+    // For a DMA into LDS, the only other access is a global read.
+    case Intrinsic::amdgcn_load_to_lds:
+    case Intrinsic::amdgcn_load_async_to_lds:
+    case Intrinsic::amdgcn_global_load_lds:
+    case Intrinsic::amdgcn_global_load_async_lds:
+      return II->getArgOperand(1) == Ptr;
+    }
+    const auto *Buf = AMDGPU::lookupBufferIntrinsic(ID);
+    return Buf && Buf->Kind == AMDGPU::BufferKindLoadToLDS &&
+           II->getArgOperand(*Buf->getLDSPtrArg()) == Ptr;
   }
 
   static void refineUsesAlignmentAndAA(Value *Ptr, Align A,
                                        const DataLayout &DL, MDNode *AliasScope,
-                                       MDNode *NoAlias, unsigned MaxDepth = 5) {
+                                       MDNode *NoAlias,
+                                       TransferScopes &TransferOperands,
+                                       unsigned MaxDepth = 5) {
     if (!MaxDepth || (A == 1 && !AliasScope))
       return;
 
     for (User *U : Ptr->users()) {
       if (auto *I = dyn_cast<Instruction>(U)) {
         if (AliasScope && I->mayReadOrWriteMemory()) {
+          FieldScope Tags{AliasScope, NoAlias};
+          if (auto *Transfer = dyn_cast<AnyMemTransferInst>(I)) {
+            // A PHI, select or long chain of pointer operations can
+            // escape this walk. Apply tags only when it has reached
+            // both endpoints in this LDS allocation.
+            Value *Src = Transfer->getRawSource();
+            Value *Dst = Transfer->getRawDest();
+            if (Ptr != Src && Ptr != Dst)
+              continue;
+            TransferOperands[Ptr] = Tags;
+            auto It = TransferOperands.find(Ptr == Src ? Dst : Src);
+            if (It == TransferOperands.end())
+              continue;
+            Tags.Scope =
+                MDNode::getMostGenericAliasScope(It->second.Scope, Tags.Scope);
+            Tags.NoAlias = MDNode::intersect(It->second.NoAlias, Tags.NoAlias);
+          } else if (!canTagLDSAccess(*I, Ptr)) {
+            continue;
+          }
           MDNode *AS = I->getMetadata(LLVMContext::MD_alias_scope);
-          AS = (AS ? MDNode::getMostGenericAliasScope(AS, AliasScope)
-                   : AliasScope);
+          // The field has a fresh domain. Both the original access
+          // scopes and the field scope describe this instruction.
+          AS = MDNode::concatenate(AS, Tags.Scope);
           I->setMetadata(LLVMContext::MD_alias_scope, AS);
 
           MDNode *NA = I->getMetadata(LLVMContext::MD_noalias);
 
-          // Scoped aliases can originate from two different domains.
-          // First domain would be from LDS domain (created by this pass).
-          // All entries (LDS vars) into LDS struct will have same domain.
-
-          // Second domain could be existing scoped aliases that are the
-          // results of noalias params and subsequent optimizations that
-          // may alter thesse sets.
-
-          // We need to be careful how we create new alias sets, and
-          // have right scopes and domains for loads/stores of these new
-          // LDS variables. We intersect NoAlias set if alias sets belong
-          // to the same domain. This is the case if we have memcpy using
-          // LDS variables. Both src and dst of memcpy would belong to
-          // LDS struct, they donot alias.
-          // On the other hand, if one of the domains is LDS and other is
-          // existing domain prior to LDS, we need to have a union of all
-          // these aliases set to preserve existing aliasing information.
-
+          // Keep independent domains from earlier passes. For a
+          // shared domain keep only the common noalias entries.
           SmallPtrSet<const MDNode *, 16> ExistingDomains, LDSDomains;
           ScopedNoAliasAAResult::collectScopedDomains(NA, ExistingDomains);
-          ScopedNoAliasAAResult::collectScopedDomains(NoAlias, LDSDomains);
+          ScopedNoAliasAAResult::collectScopedDomains(Tags.NoAlias, LDSDomains);
           auto Intersection = set_intersection(ExistingDomains, LDSDomains);
           if (Intersection.empty()) {
-            NA = NA ? MDNode::concatenate(NA, NoAlias) : NoAlias;
+            NA = NA ? MDNode::concatenate(NA, Tags.NoAlias) : Tags.NoAlias;
           } else {
-            NA = NA ? MDNode::intersect(NA, NoAlias) : NoAlias;
+            NA = NA ? MDNode::intersect(NA, Tags.NoAlias) : Tags.NoAlias;
           }
           I->setMetadata(LLVMContext::MD_noalias, NA);
         }
@@ -1514,14 +1558,15 @@ private:
           if (GEP->accumulateConstantOffset(DL, Off))
             GA = commonAlignment(A, Off.getLimitedValue());
           refineUsesAlignmentAndAA(GEP, GA, DL, AliasScope, NoAlias,
-                                   MaxDepth - 1);
+                                   TransferOperands, MaxDepth - 1);
         }
         continue;
       }
       if (auto *I = dyn_cast<Instruction>(U)) {
         if (I->getOpcode() == Instruction::BitCast ||
             I->getOpcode() == Instruction::AddrSpaceCast)
-          refineUsesAlignmentAndAA(I, A, DL, AliasScope, NoAlias, MaxDepth - 1);
+          refineUsesAlignmentAndAA(I, A, DL, AliasScope, NoAlias,
+                                   TransferOperands, MaxDepth - 1);
       }
     }
   }

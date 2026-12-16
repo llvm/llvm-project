@@ -1,0 +1,30 @@
+# RUN: llc -mtriple=amdgpu11.00-amd-amdhsa -verify-machineinstrs -amdgpu-s-branch-bits=5 -run-pass=si-insert-waitcnts,branch-relaxation %s -o - | FileCheck --check-prefixes=GFX11,COMMON %s
+# RUN: llc -mtriple=amdgpu12.00-amd-amdhsa -verify-machineinstrs -amdgpu-s-branch-bits=5 -run-pass=si-insert-waitcnts,branch-relaxation %s -o - | FileCheck --check-prefixes=GFX12,COMMON %s
+
+# The message result is only live on the short edge.
+# COMMON-LABEL: name: returning_message
+# COMMON: $sgpr1 = S_SENDMSG_RTN_B32
+# GFX11: S_WAITCNT .Lgkmcnt_0
+# GFX12: S_WAIT_KMCNT 0
+# COMMON-NEXT: $sgpr0_sgpr1 = S_GETPC_B64
+
+---
+name: returning_message
+tracksRegLiveness: true
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  bb.0:
+    liveins: $sgpr4
+    $sgpr1 = S_SENDMSG_RTN_B32 128
+
+    S_CMP_EQ_U32 $sgpr4, 0, implicit-def $scc
+    S_CBRANCH_SCC0 %bb.2, implicit $scc
+
+  bb.1:
+    liveins: $sgpr1
+    $sgpr0 = S_MOV_B32 $sgpr1
+
+  bb.2 (align 128):
+    S_ENDPGM 0
+...

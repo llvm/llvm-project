@@ -1,0 +1,206 @@
+# RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -verify-machineinstrs -run-pass=si-insert-waitcnts %s -o - | FileCheck %s
+
+# The first visit can match the workgroup signal. On the backedge
+# S_BARRIER_LEAVE writes SCC at the same score on a different barrier.
+# CHECK-LABEL: name: leave_then_compare
+# CHECK: bb.2:
+# CHECK: S_BARRIER_WAIT -1
+# CHECK-NEXT: S_WAIT_KMCNT 0
+# CHECK-NEXT: S_CMP_EQ_U32
+---
+name: leave_then_compare
+body: |
+  bb.0:
+    $sgpr0 = S_MOV_B32 1
+    $m0 = S_MOV_B32 131073
+    S_BARRIER_INIT_M0 implicit $m0
+    S_BARRIER_SIGNAL_IMM -1
+    S_BARRIER_WAIT -1
+    S_BARRIER_JOIN_IMM 1
+    S_CMP_EQ_U32 0, 0, implicit-def $scc
+    S_BARRIER_SIGNAL_ISFIRST_IMM -1, implicit-def $scc, implicit $scc
+
+  bb.1:
+    liveins: $sgpr0
+
+  bb.2:
+    liveins: $sgpr0
+    S_BARRIER_WAIT -1
+    S_CMP_EQ_U32 $sgpr0, 0, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.4, implicit $scc
+
+  bb.3:
+    S_BARRIER_SIGNAL_IMM -1
+    $sgpr0 = S_MOV_B32 0
+    S_BARRIER_LEAVE implicit-def $scc
+    S_BRANCH %bb.1
+
+  bb.4:
+    S_ENDPGM 0
+...
+
+# Distinct signals for the same fixed barrier need no extra wait.
+# CHECK-LABEL: name: same_workgroup
+# CHECK: bb.1:
+# CHECK: S_BARRIER_WAIT -1
+# CHECK-NEXT: S_CMP_EQ_U32
+---
+name: same_workgroup
+body: |
+  bb.0:
+    $sgpr0 = S_MOV_B32 1
+    S_CMP_EQ_U32 0, 0, implicit-def $scc
+    S_BARRIER_SIGNAL_ISFIRST_IMM -1, implicit-def $scc, implicit $scc
+
+  bb.1:
+    liveins: $sgpr0
+    S_BARRIER_WAIT -1
+    S_CMP_EQ_U32 $sgpr0, 0, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.3, implicit $scc
+
+  bb.2:
+    $sgpr0 = S_MOV_B32 0
+    S_CMP_EQ_U32 0, 0, implicit-def $scc
+    S_BARRIER_SIGNAL_ISFIRST_IMM -1, implicit-def $scc, implicit $scc
+    S_BRANCH %bb.1
+
+  bb.3:
+    S_ENDPGM 0
+...
+
+# Waiting on a named barrier targets the last one joined (2 here).
+# CHECK-LABEL: name: named_barrier
+# CHECK: S_BARRIER_WAIT 1
+# CHECK-NEXT: S_WAIT_KMCNT 0
+# CHECK-NEXT: S_CMP_EQ_U32
+---
+name: named_barrier
+body: |
+  bb.0:
+    S_BARRIER_JOIN_IMM 2
+    S_BARRIER_SIGNAL_IMM 2
+    S_CMP_EQ_U32 0, 0, implicit-def $scc
+    S_BARRIER_SIGNAL_ISFIRST_IMM 1, implicit-def $scc, implicit $scc
+    S_BARRIER_WAIT 1
+    S_CMP_EQ_U32 0, 0, implicit-def $scc
+    S_ENDPGM 0
+...
+
+# Matching signals allow the SCC read, but the asynchronous timer
+# reply can still be outstanding when only one event remains.
+# CHECK-LABEL: name: message_and_workgroup_signals
+# CHECK: bb.3:
+# CHECK: S_BARRIER_WAIT -1
+# CHECK-NEXT: S_CBRANCH_VCCZ
+# CHECK-LABEL: bb.4:
+# CHECK: S_WAIT_KMCNT 0
+# CHECK-NEXT: $sgpr4_sgpr5 = S_MOV_B64 $sgpr2_sgpr3
+# CHECK-LABEL: bb.5:
+# CHECK-NOT: S_WAIT_KMCNT
+# CHECK: S_CSELECT_B32
+---
+name: message_and_workgroup_signals
+body: |
+  bb.0:
+    liveins: $sgpr0, $vcc
+    $sgpr2_sgpr3 = S_SENDMSG_RTN_B64 131
+    S_CMP_EQ_U32 $sgpr0, 0, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.2, implicit $scc
+
+  bb.1:
+    liveins: $sgpr2_sgpr3, $vcc
+    S_CMP_EQ_U32 0, 0, implicit-def $scc
+    S_BARRIER_SIGNAL_ISFIRST_IMM -1, implicit-def $scc, implicit $scc
+    S_BRANCH %bb.3
+
+  bb.2:
+    liveins: $sgpr2_sgpr3, $vcc
+    S_CMP_EQ_U32 0, 0, implicit-def $scc
+    S_BARRIER_SIGNAL_ISFIRST_IMM -1, implicit-def $scc, implicit $scc
+
+  bb.3:
+    liveins: $sgpr2_sgpr3, $vcc, $scc
+    S_BARRIER_WAIT -1
+    S_CBRANCH_VCCZ %bb.5, implicit $vcc
+
+  bb.4:
+    liveins: $sgpr2_sgpr3
+    $sgpr4_sgpr5 = S_MOV_B64 $sgpr2_sgpr3
+    S_ENDPGM 0
+
+  bb.5:
+    liveins: $scc
+    $sgpr1 = S_CSELECT_B32 10, 20, implicit $scc
+    S_ENDPGM 0
+...
+
+# ID zero is a null signal. It leaves no asynchronous SCC write.
+# CHECK-LABEL: name: null_barrier
+# CHECK: S_BARRIER_SIGNAL_ISFIRST_IMM 0
+# CHECK-NEXT: S_BARRIER_WAIT 0
+# CHECK-NEXT: S_CMP_EQ_U32
+---
+name: null_barrier
+body: |
+  bb.0:
+    S_CMP_EQ_U32 0, 0, implicit-def $scc
+    S_BARRIER_SIGNAL_ISFIRST_IMM 0, implicit-def $scc, implicit $scc
+    S_BARRIER_WAIT 0
+    S_CMP_EQ_U32 0, 0, implicit-def $scc
+    S_ENDPGM 0
+...
+
+# CHECK-LABEL: name: notify_after_join
+# CHECK: bb.3:
+# CHECK: S_BARRIER_WAIT -1
+# CHECK-NEXT: $sgpr2_sgpr3 = S_SENDMSG_RTN_B64 131
+# CHECK: S_SENDMSG 1
+# CHECK-NEXT: S_WAIT_KMCNT 0
+# CHECK-NEXT: $m0 = S_MOV_B32 $sgpr2
+---
+name: notify_after_join
+body: |
+  bb.0:
+    liveins: $sgpr0
+    S_CMP_EQ_U32 $sgpr0, 0, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.2, implicit $scc
+
+  bb.1:
+    S_CMP_EQ_U32 0, 0, implicit-def $scc
+    S_BARRIER_SIGNAL_ISFIRST_IMM -1, implicit-def $scc, implicit $scc
+    S_BRANCH %bb.3
+
+  bb.2:
+    S_CMP_EQ_U32 0, 0, implicit-def $scc
+    S_BARRIER_SIGNAL_ISFIRST_IMM -1, implicit-def $scc, implicit $scc
+
+  bb.3:
+    S_BARRIER_WAIT -1
+    $sgpr2_sgpr3 = S_SENDMSG_RTN_B64 131
+    $m0 = S_MOV_B32 0
+    S_SENDMSG 1, implicit $exec, implicit $m0
+    $m0 = S_MOV_B32 $sgpr2
+    S_SENDMSG 1, implicit $exec, implicit $m0
+    S_ENDPGM 0
+...
+
+# A null signal must also leave an outstanding timer reply live.
+# CHECK-LABEL: name: notify
+# CHECK: S_SENDMSG_RTN_B64
+# CHECK: S_BARRIER_SIGNAL_ISFIRST_IMM 0
+# CHECK: S_SENDMSG 1
+# CHECK-NEXT: S_WAIT_KMCNT 0
+# CHECK-NEXT: $m0 = S_MOV_B32 $sgpr0
+---
+name: notify
+body: |
+  bb.0:
+    S_CMP_EQ_U32 0, 0, implicit-def $scc
+    $sgpr0_sgpr1 = S_SENDMSG_RTN_B64 131
+    $m0 = S_MOV_B32 0
+    S_BARRIER_SIGNAL_ISFIRST_IMM 0, implicit-def $scc, implicit $scc
+    S_SENDMSG 1, implicit $m0, implicit $exec
+    $m0 = S_MOV_B32 $sgpr0
+    S_SENDMSG 1, implicit $m0, implicit $exec
+    S_ENDPGM 0
+...

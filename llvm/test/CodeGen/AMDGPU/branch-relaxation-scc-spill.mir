@@ -1,0 +1,68 @@
+# RUN: llc -mtriple=amdgpu10.10-amd-amdhsa -mattr=+wavefrontsize64 -start-before=si-insert-waitcnts -amdgpu-stress-sgpr=6 -amdgpu-s-branch-bits=6 -verify-machineinstrs %s -o - | FileCheck %s --check-prefixes=GCN,SCALAR
+# RUN: llc -mtriple=amdgpu10.10-amd-amdhsa -mattr=+wavefrontsize64 -start-before=si-insert-waitcnts -amdgpu-stress-sgpr=5 -amdgpu-s-branch-bits=6 -verify-machineinstrs %s -o - | FileCheck %s --check-prefixes=GCN,M0
+
+# Inverting EXEC would destroy the SCC needed at the branch destination.
+# SCALAR: s_mov_b32 s5, exec_lo
+# M0: s_mov_b32 m0, exec_lo
+# GCN: s_mov_b32 exec_lo, 3
+# GCN: s_addc_u32 s0, s0
+# GCN: s_bitcmp1_b32 s0, 0
+# GCN: s_setpc_b64 s[0:1]
+# SCALAR: s_mov_b32 exec_lo, s5
+# M0: s_mov_b32 exec_lo, m0
+# GCN: s_cselect_b32
+
+---
+name: live
+tracksRegLiveness: true
+frameInfo:
+  stackSize: 16
+machineFunctionInfo:
+  isEntryFunction: true
+  scratchRSrcReg: '$sgpr8_sgpr9_sgpr10_sgpr11'
+body: |
+  bb.0:
+    liveins: $sgpr0, $sgpr1, $sgpr2, $sgpr3, $sgpr4, $vcc, $vgpr1, $vgpr2
+    $m0 = S_MOV_B32 42
+    S_SENDMSG 1, implicit $exec, implicit $m0
+    S_CMP_EQ_U32 $sgpr4, 0, implicit-def $scc
+    S_CBRANCH_VCCZ %bb.2, implicit $vcc
+  bb.1:
+    liveins: $sgpr0_sgpr1, $vgpr1, $vgpr2, $vcc
+    GLOBAL_STORE_DWORD_SADDR $vgpr1, $vgpr2, $sgpr0_sgpr1, 0, 0, implicit $exec
+    $sgpr2_sgpr3 = S_AND_SAVEEXEC_B64 $vcc, implicit-def $exec, implicit-def $scc, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    $vgpr1 = V_ADD_U32_e32 1, $vgpr1, implicit $exec
+    GLOBAL_STORE_DWORD_SADDR $vgpr1, $vgpr2, $sgpr0_sgpr1, 4, 0, implicit $exec
+    S_ENDPGM 0
+  bb.2:
+    liveins: $sgpr0, $sgpr1, $sgpr2, $sgpr3, $sgpr4, $vcc, $scc, $vgpr1, $vgpr2
+    $sgpr2 = S_CSELECT_B32 $sgpr2, $sgpr3, implicit $scc
+    $vgpr2 = V_ADD_U32_e32 $sgpr2, $vgpr2, implicit $exec
+    $vgpr2 = V_ADD_U32_e32 $sgpr4, $vgpr2, implicit $exec
+    $vgpr2 = V_ADD_U32_e32 $vcc_lo, $vgpr2, implicit $exec
+    GLOBAL_STORE_DWORD_SADDR $vgpr1, $vgpr2, $sgpr0_sgpr1, 8, 0, implicit $exec
+    S_ENDPGM 0
+...
