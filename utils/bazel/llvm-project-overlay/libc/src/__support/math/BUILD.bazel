@@ -5357,19 +5357,23 @@ libc_support_library(
 )
 
 libc_support_library(
-    name = "pow_fast",
-    hdrs = ["pow_fast.h"],
+    name = "pow_double_eval_fast",
+    hdrs = ["pow_double_eval_fast.h"],
     deps = [
         ":common_constants",
-        ":exp_constants",
+        ":exp_double_utils",
+        ":exp_utils",
         ":pow_utils",
-        "//libc/src/__support:common",
+        "//libc/hdr:errno_macros",
         "//libc/src/__support:sign",
+        "//libc/src/__support/CPP:bit",
         "//libc/src/__support/FPUtil:double_double",
         "//libc/src/__support/FPUtil:except_value_utils",
+        "//libc/src/__support/FPUtil:fenv_impl",
         "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:fp_bitwise",
         "//libc/src/__support/FPUtil:multiply_add",
-        "//libc/src/__support/FPUtil:nearest_integer",
+        "//libc/src/__support/FPUtil:polyeval",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
@@ -5382,7 +5386,7 @@ libc_support_library(
     hdrs = ["pow.h"],
     deps = [
         ":pow_double_eval",
-        ":pow_fast",
+        ":pow_double_eval_fast",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
     ],

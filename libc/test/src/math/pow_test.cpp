@@ -16,6 +16,7 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/pow_double_eval.h"
+#include "src/__support/math/pow_double_eval_fast.h"
 #include "src/math/pow.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/Test.h"
@@ -40,6 +41,10 @@ using LIBC_NAMESPACE::testing::tlog;
 
 LIBC_NOINLINE double pow_double_eval(double x, double y) {
   return LIBC_NAMESPACE::math::double_eval::pow(x, y);
+}
+
+LIBC_NOINLINE double pow_double_eval_fast(double x, double y) {
+  return LIBC_NAMESPACE::math::double_eval_fast::pow(x, y);
 }
 
 class PowTest : public LIBC_NAMESPACE::testing::FPTest<double> {
@@ -199,3 +204,5 @@ LIST_POW_TESTS(Default, LIBC_NAMESPACE::pow, /*ulp_tolerance=*/TOLERANCE + 0.5,
                /*all_rounding=*/ALL_ROUNDING);
 LIST_POW_TESTS(DoubleEval, pow_double_eval, /*ulp_tolerance=*/TOLERANCE + 0.5,
                /*all_rounding=*/ALL_ROUNDING);
+LIST_POW_TESTS(DoubleEvalFast, pow_double_eval_fast, /*ulp_tolerance=*/1.5,
+               /*all_rounding=*/false);

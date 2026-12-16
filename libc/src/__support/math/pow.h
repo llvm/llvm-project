@@ -17,16 +17,20 @@
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
 
+// clang-format off
 #ifndef LIBC_MATH_POW_IMPL
-#define LIBC_MATH_POW_IMPL double_eval
+#  ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+#    define LIBC_MATH_POW_IMPL double_eval_fast
+#  else
+#    define LIBC_MATH_POW_IMPL double_eval
+#  endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 #endif // !LIBC_MATH_POW_IMPL
+// clang-format on
 
-#if LIBC_MATH_IMPL_IS(LIBC_MATH_POW_IMPL, double_eval)
-#ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-#include "src/__support/math/pow_fast.h"
-#else
+#if LIBC_MATH_IMPL_IS(LIBC_MATH_POW_IMPL, double_eval_fast)
+#include "src/__support/math/pow_double_eval_fast.h"
+#elif LIBC_MATH_IMPL_IS(LIBC_MATH_POW_IMPL, double_eval)
 #include "src/__support/math/pow_double_eval.h"
-#endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 #else
 #error "Unsupported LIBC_MATH_POW_IMPL"
 #endif // LIBC_MATH_IMPL_IS

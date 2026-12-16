@@ -1081,6 +1081,7 @@ math_mpfr_test(
     deps = [
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/math:pow_double_eval",
+        "//libc/src/__support/math:pow_double_eval_fast",
     ],
 )
 
