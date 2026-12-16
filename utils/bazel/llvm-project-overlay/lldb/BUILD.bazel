@@ -1139,6 +1139,21 @@ cc_binary(
     ],
 )
 
+# Generates Mach-O corefiles from YAML descriptions for the API tests.
+cc_binary(
+    name = "yaml2macho-core",
+    testonly = True,
+    srcs = glob([
+        "tools/yaml2macho-core/*.cpp",
+        "tools/yaml2macho-core/*.h",
+    ]),
+    deps = [
+        ":Utility",
+        "//llvm:BinaryFormat",
+        "//llvm:Support",
+    ],
+)
+
 expand_template(
     name = "lldb-dap-plist",
     out = "lldb-dap-Info.plist",

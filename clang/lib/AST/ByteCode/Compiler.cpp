@@ -8628,7 +8628,8 @@ bool Compiler<Emitter>::visitDeclRef(const ValueDecl *D, const Expr *E) {
       return this->emitGetPtrParam(It->second.Index, E);
     }
 
-    if (!Ctx.getLangOpts().CPlusPlus23 && IsReference && !Locals.contains(D))
+    if (!Ctx.getLangOpts().CPlusPlus23 && IsReference && !Locals.contains(D) &&
+        !this->hasLambdaCapture(D))
       return this->emitInvalidDeclRef(cast<DeclRefExpr>(E),
                                       /*InitializerFailed=*/false, E);
   }
