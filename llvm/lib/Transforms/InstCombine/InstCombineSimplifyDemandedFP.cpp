@@ -480,7 +480,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
       // nsz can flip the sign of an input zero, so a demanded zero of either
       // sign demands both source zeros.
-      if ((DemandedMask & fcZero) && HasNSZ) {
+      if (HasNSZ && (DemandedMask & fcZero)) {
         SrcDemandedMask |= fcZero;
         // Any subnormal that can flush to either zero is also demanded.
         if (Mode.inputsMayBeZero())

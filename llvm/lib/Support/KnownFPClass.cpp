@@ -659,9 +659,9 @@ static KnownFPClass fadd_constant(const APFloat &CLHS, const KnownFPClass &RHS_,
   KnownFPClass LHS =
       KnownFPClass::applyInputDenormalMode(KnownFPClass(CLHS), Mode);
 
-  if (!LHS.isKnownNever(fcZero) && MayBeNSZ)
+  if (MayBeNSZ && !LHS.isKnownNever(fcZero))
     LHS |= fcZero;
-  if (!RHS.isKnownNever(fcZero) && MayBeNSZ)
+  if (MayBeNSZ && !RHS.isKnownNever(fcZero))
     RHS |= fcZero;
 
   if (NegateRHS)
@@ -693,9 +693,9 @@ KnownFPClass KnownFPClass::fadd(const KnownFPClass &KnownLHS_,
   KnownFPClass KnownLHS = applyInputDenormalMode(KnownLHS_, Mode);
   KnownFPClass KnownRHS = applyInputDenormalMode(KnownRHS_, Mode);
 
-  if (!KnownLHS.isKnownNever(fcZero) && MayBeNSZ)
+  if (MayBeNSZ && !KnownLHS.isKnownNever(fcZero))
     KnownLHS |= fcZero;
-  if (!KnownRHS.isKnownNever(fcZero) && MayBeNSZ)
+  if (MayBeNSZ && !KnownRHS.isKnownNever(fcZero))
     KnownRHS |= fcZero;
 
   KnownFPClass Known = fadd_impl(KnownLHS, KnownRHS, RM);
@@ -716,7 +716,7 @@ KnownFPClass KnownFPClass::fadd_self(const KnownFPClass &KnownSrc_,
                                      bool MayBeNSZ) {
   KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
 
-  if (!KnownSrc.isKnownNever(fcZero) && MayBeNSZ)
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
     KnownSrc |= fcZero;
 
   KnownFPClass Known;
@@ -773,9 +773,9 @@ KnownFPClass KnownFPClass::fsub(const KnownFPClass &KnownLHS_,
   KnownFPClass KnownLHS = applyInputDenormalMode(KnownLHS_, Mode);
   KnownFPClass KnownRHS = applyInputDenormalMode(KnownRHS_, Mode);
 
-  if (!KnownLHS.isKnownNever(fcZero) && MayBeNSZ)
+  if (MayBeNSZ && !KnownLHS.isKnownNever(fcZero))
     KnownLHS |= fcZero;
-  if (!KnownRHS.isKnownNever(fcZero) && MayBeNSZ)
+  if (MayBeNSZ && !KnownRHS.isKnownNever(fcZero))
     KnownRHS |= fcZero;
 
   // fsub(x, y) == fadd(x, -y) as long as we negate after subnormals are
