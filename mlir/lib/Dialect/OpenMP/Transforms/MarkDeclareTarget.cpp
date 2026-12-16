@@ -20,14 +20,8 @@
 #include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/TypeSwitch.h"
 
-namespace mlir {
-namespace omp {
-
 #define GEN_PASS_DEF_MARKDECLARETARGETPASS
 #include "mlir/Dialect/OpenMP/Transforms/Passes.h.inc"
-
-} // namespace omp
-} // namespace mlir
 
 using namespace mlir;
 

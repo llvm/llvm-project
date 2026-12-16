@@ -10,12 +10,14 @@
 /// common to flang and the test tools.
 
 #include "flang/Optimizer/Passes/Pipelines.h"
+#include "flang/Lower/Support/Verifier.h"
 #include "flang/Optimizer/Builder/MIFCommon.h"
 #include "flang/Optimizer/Dialect/FIROps.h"
 #include "flang/Optimizer/OpenACC/Passes.h"
 #include "mlir/Conversion/ComplexToStandard/ComplexToStandard.h"
 #include "mlir/Conversion/MathToFuncs/MathToFuncs.h"
 #include "mlir/Conversion/MathToLLVM/MathToLLVM.h"
+#include "mlir/Conversion/OpenACCToLLVM/ACCToLLVM.h"
 #include "mlir/Dialect/LLVMIR/Transforms/Passes.h"
 #include "mlir/Dialect/OpenMP/Transforms/Passes.h"
 #include "llvm/Support/CommandLine.h"
@@ -175,6 +177,11 @@ void addCompilerGeneratedNamesConversionPass(mlir::PassManager &pm) {
 void registerDefaultInlinerPass(MLIRToLLVMPassPipelineConfig &config) {
   config.registerFIRInlinerCallback(
       [](mlir::PassManager &pm, llvm::OptimizationLevel level) {
+        // Make the ownership of the declarations by the runtime instance of
+        // their procedure explicit before the inliner may combine several
+        // procedures in one function. A callback that registers another
+        // inliner must add this pass before it.
+        pm.addNestedPass<mlir::func::FuncOp>(fir::createAttachDeclareScope());
         llvm::StringMap<mlir::OpPassManager> pipelines;
         // The default inliner pass adds the canonicalizer pass with the default
         // configuration.
@@ -587,6 +594,8 @@ void createMLIRToLLVMPassPipeline(mlir::PassManager &pm,
 /// that function creates the PassNameCLParser which snapshots the pass
 /// registry during initialization.
 void registerFlangPipelinePasses() {
+  mlir::PassRegistration<Fortran::lower::VerifierPass>();
+
   // MLIR core passes used in the pipeline.
   mlir::registerCSEPass();
   mlir::registerCanonicalizerPass();
@@ -597,6 +606,7 @@ void registerFlangPipelinePasses() {
   mlir::registerPass([] { return mlir::createConvertMathToFuncs(); });
   mlir::registerPass([] { return mlir::createConvertComplexToStandardPass(); });
   mlir::registerPass([] { return mlir::createConvertMathToLLVMPass(); });
+  mlir::registerPass([] { return mlir::createConvertACCToLLVMPass(); });
   mlir::LLVM::registerLLVMAddComdats();
   mlir::registerPass([] { return mlir::createReconcileUnrealizedCastsPass(); });
 

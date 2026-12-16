@@ -52,9 +52,14 @@ LIBC_INLINE ErrorOr<int> ppoll(struct pollfd *fds, nfds_t nfds,
                                 SIGSETSIZE);
 #endif
 #if defined(SYS_ppoll)
-  if constexpr (sizeof(time_t) == sizeof(long))
-    return syscall_checked<int>(SYS_ppoll, fds, nfds, tmo_p, sigmask,
-                                SIGSETSIZE);
+  if constexpr (sizeof(time_t) == sizeof(long)) {
+    LIBC_SANITIZER_SYSCALL_PRE(ppoll, fds, nfds, tmo_p, sigmask, SIGSETSIZE);
+    auto syscall_ret =
+        syscall_checked<int>(SYS_ppoll, fds, nfds, tmo_p, sigmask, SIGSETSIZE);
+    LIBC_SANITIZER_SYSCALL_POST(ppoll, syscall_result_to_long(syscall_ret), fds,
+                                nfds, tmo_p, sigmask, SIGSETSIZE);
+    return syscall_ret;
+  }
 #endif
   // No syscall matches our timespec.
   return Error(ENOSYS);

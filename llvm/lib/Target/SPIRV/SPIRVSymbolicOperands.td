@@ -1205,10 +1205,11 @@ class ImageOperand<string name, bits<32> value> {
   bits<32> Value = value;
 }
 
-multiclass ImageOperandOperand<bits<32> value, list<Capability> reqCapabilities> {
+multiclass ImageOperandOperand<bits<32> value, list<Capability> reqCapabilities, bits<32> minVersion = 0> {
   def : ImageOperand<NAME, value>;
-  defm : SymbolicOperandWithRequirements<ImageOperandOperand, value, NAME, 0,
-                                         0, [], reqCapabilities, []>;
+  defm : SymbolicOperandWithRequirements<ImageOperandOperand, value, NAME,
+                                         minVersion, 0, [], reqCapabilities,
+                                         []>;
 }
 
 defm None : ImageOperandOperand<0x0, []>;
@@ -1224,8 +1225,8 @@ defm MakeTexelAvailableKHR : ImageOperandOperand<0x100, [VulkanMemoryModelKHR]>;
 defm MakeTexelVisibleKHR : ImageOperandOperand<0x200, [VulkanMemoryModelKHR]>;
 defm NonPrivateTexelKHR : ImageOperandOperand<0x400, [VulkanMemoryModelKHR]>;
 defm VolatileTexelKHR : ImageOperandOperand<0x800, [VulkanMemoryModelKHR]>;
-defm SignExtend : ImageOperandOperand<0x1000, []>;
-defm ZeroExtend : ImageOperandOperand<0x2000, []>;
+defm SignExtend : ImageOperandOperand<0x1000, [], 0x10400>;
+defm ZeroExtend : ImageOperandOperand<0x2000, [], 0x10400>;
 
 //===----------------------------------------------------------------------===//
 // Multiclass used to define FPFastMathMode enum values and at the same time
