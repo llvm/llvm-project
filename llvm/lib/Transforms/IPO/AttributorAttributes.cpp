@@ -3665,9 +3665,10 @@ struct AAIntraFnReachabilityFunction final
         llvm::any_of(ExclusionBlocks, [&](const BasicBlock *BB) {
           return BB != ToBB && DT->dominates(BB, ToBB) &&
                  !DT->dominates(BB, FromBB);
-        }))
+        })) {
       return rememberResult(A, RQITy::Reachable::No, RQI,
                             /*UsedExclusionSet=*/true, IsTemporaryRQI);
+    }
 
     SmallPtrSet<const BasicBlock *, 16> Visited;
     SmallVector<const BasicBlock *, 16> Worklist;
