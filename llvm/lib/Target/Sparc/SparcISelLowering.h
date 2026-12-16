@@ -184,6 +184,11 @@ namespace llvm {
 
     bool isFNegFree(EVT VT) const override;
 
+    // SPARC has no vector shuffle instructions.
+    bool isShuffleMaskLegal(ArrayRef<int> Mask, EVT VT) const override {
+      return false;
+    }
+
     FPImmAction getFPImmAction(const APFloat &Imm, EVT VT,
                                bool ForCodeSize) const override;
 

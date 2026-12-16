@@ -1531,6 +1531,10 @@ public:
     currScope().AddSourceRange(x.source);
     return true;
   }
+  bool Pre(const parser::OpenACCPrefetchConstruct &x) {
+    currScope().AddSourceRange(x.source);
+    return true;
+  }
   bool Pre(const parser::OpenACCWaitConstruct &x) {
     currScope().AddSourceRange(x.source);
     return true;
@@ -4063,20 +4067,12 @@ void ModuleVisitor::Post(const parser::UseStmt &x) {
 void ModuleVisitor::AddUseForPublicSymbols(
     SourceName location, const std::set<SourceName> &useNames) {
   for (const auto &[name, symbol] : *useModuleScope_) {
-    // Default USE imports public names, excluding intrinsic-only and most
-    // miscellaneous details. Allow OpenMP mapper identifiers represented
-    // as MapperDetails, and also legacy MiscDetails::ConstructName.
-    bool isMapper{symbol->has<MapperDetails>()};
-    if (!isMapper) {
-      if (const auto *misc{symbol->detailsIf<MiscDetails>()}) {
-        isMapper = misc->kind() == MiscDetails::Kind::ConstructName;
-      }
-    }
+    // Default USE imports public names, excluding intrinsic-only and
+    // miscellaneous details.
     if (symbol->attrs().test(Attr::PUBLIC) && !IsUseRenamed(symbol->name()) &&
         (!symbol->implicitAttrs().test(Attr::INTRINSIC) ||
             symbol->has<UseDetails>()) &&
-        (!symbol->has<MiscDetails>() || isMapper) &&
-        useNames.count(name) == 0) {
+        !symbol->has<MiscDetails>() && useNames.count(name) == 0) {
       if (auto *localSymbol{FindInScope(name)}) {
         DoAddUse(location, localSymbol->name(), *localSymbol, *symbol);
       } else {
