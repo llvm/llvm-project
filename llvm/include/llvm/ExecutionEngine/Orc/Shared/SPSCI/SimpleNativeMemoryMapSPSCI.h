@@ -32,8 +32,8 @@
 namespace llvm::orc::rt::sps_ci {
 
 /// Create a new executor-side memory-manager instance; returns its address.
-/// The instance is owned by the executor, and lives until the executor shuts
-/// down.
+/// The instance is owned by the ORC runtime Session, and lives until the
+/// Session shuts down.
 struct MemMgrCreate {
   static constexpr SymbolNameSpec Name =
       SymbolNameSpec::c("orc_rt_ci_sps_SimpleNativeMemoryMap_create");

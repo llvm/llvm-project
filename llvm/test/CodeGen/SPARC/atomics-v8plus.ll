@@ -118,17 +118,17 @@ define void @store_zero(ptr %p) nounwind {
 define i64 @cmpxchg_monotonic(ptr %p, i64 %cmp, i64 %new) nounwind {
 ; V8PLUS-LABEL: cmpxchg_monotonic:
 ; V8PLUS:       ! %bb.0:
-; V8PLUS-NEXT:    srl %o4, 0, %g3
-; V8PLUS-NEXT:    sllx %o3, 32, %g4
-; V8PLUS-NEXT:    or %g3, %g4, %g3
-; V8PLUS-NEXT:    srl %o2, 0, %g4
-; V8PLUS-NEXT:    sllx %o1, 32, %g2
-; V8PLUS-NEXT:    or %g4, %g2, %g4
-; V8PLUS-NEXT:    casx [%o0], %g4, %g3
-; V8PLUS-NEXT:    srlx %g3, 32, %g2
-; V8PLUS-NEXT:    mov %g2, %o0
+; V8PLUS-NEXT:    srl %o4, 0, %g2
+; V8PLUS-NEXT:    sllx %o3, 32, %g3
+; V8PLUS-NEXT:    or %g2, %g3, %g2
+; V8PLUS-NEXT:    srl %o2, 0, %g3
+; V8PLUS-NEXT:    sllx %o1, 32, %g1
+; V8PLUS-NEXT:    or %g3, %g1, %g3
+; V8PLUS-NEXT:    casx [%o0], %g3, %g2
+; V8PLUS-NEXT:    srlx %g2, 32, %g1
+; V8PLUS-NEXT:    mov %g1, %o0
 ; V8PLUS-NEXT:    retl
-; V8PLUS-NEXT:    mov %g3, %o1
+; V8PLUS-NEXT:    mov %g2, %o1
 ;
 ; V9-LABEL: cmpxchg_monotonic:
 ; V9:       ! %bb.0:
@@ -155,17 +155,17 @@ define i1 @cmpxchg_seq_cst_success(ptr %p, i64 %cmp, i64 %new) nounwind {
 ; V8PLUS-LABEL: cmpxchg_seq_cst_success:
 ; V8PLUS:       ! %bb.0:
 ; V8PLUS-NEXT:    membar #LoadStore | #StoreStore
-; V8PLUS-NEXT:    srl %o4, 0, %g3
-; V8PLUS-NEXT:    sllx %o3, 32, %g4
-; V8PLUS-NEXT:    or %g3, %g4, %g3
-; V8PLUS-NEXT:    srl %o2, 0, %g4
-; V8PLUS-NEXT:    sllx %o1, 32, %g2
-; V8PLUS-NEXT:    or %g4, %g2, %g4
-; V8PLUS-NEXT:    casx [%o0], %g4, %g3
-; V8PLUS-NEXT:    srlx %g3, 32, %g2
+; V8PLUS-NEXT:    srl %o4, 0, %g2
+; V8PLUS-NEXT:    sllx %o3, 32, %g3
+; V8PLUS-NEXT:    or %g2, %g3, %g2
+; V8PLUS-NEXT:    srl %o2, 0, %g3
+; V8PLUS-NEXT:    sllx %o1, 32, %g1
+; V8PLUS-NEXT:    or %g3, %g1, %g3
+; V8PLUS-NEXT:    casx [%o0], %g3, %g2
+; V8PLUS-NEXT:    srlx %g2, 32, %g1
 ; V8PLUS-NEXT:    mov %g0, %o0
-; V8PLUS-NEXT:    xor %g2, %o1, %o1
-; V8PLUS-NEXT:    xor %g3, %o2, %o2
+; V8PLUS-NEXT:    xor %g1, %o1, %o1
+; V8PLUS-NEXT:    xor %g2, %o2, %o2
 ; V8PLUS-NEXT:    orcc %o2, %o1, %g0
 ; V8PLUS-NEXT:    move %icc, 1, %o0
 ; V8PLUS-NEXT:    membar #LoadLoad | #LoadStore
@@ -196,17 +196,17 @@ define i64 @cmpxchg_const(ptr %p, i64 %cmp) nounwind {
 ; V8PLUS-LABEL: cmpxchg_const:
 ; V8PLUS:       ! %bb.0:
 ; V8PLUS-NEXT:    mov 123, %o3
-; V8PLUS-NEXT:    srl %o3, 0, %g3
-; V8PLUS-NEXT:    sllx %g0, 32, %g4
-; V8PLUS-NEXT:    or %g3, %g4, %g3
-; V8PLUS-NEXT:    srl %o2, 0, %g4
-; V8PLUS-NEXT:    sllx %o1, 32, %g2
-; V8PLUS-NEXT:    or %g4, %g2, %g4
-; V8PLUS-NEXT:    casx [%o0], %g4, %g3
-; V8PLUS-NEXT:    srlx %g3, 32, %g2
-; V8PLUS-NEXT:    mov %g2, %o0
+; V8PLUS-NEXT:    srl %o3, 0, %g2
+; V8PLUS-NEXT:    sllx %g0, 32, %g3
+; V8PLUS-NEXT:    or %g2, %g3, %g2
+; V8PLUS-NEXT:    srl %o2, 0, %g3
+; V8PLUS-NEXT:    sllx %o1, 32, %g1
+; V8PLUS-NEXT:    or %g3, %g1, %g3
+; V8PLUS-NEXT:    casx [%o0], %g3, %g2
+; V8PLUS-NEXT:    srlx %g2, 32, %g1
+; V8PLUS-NEXT:    mov %g1, %o0
 ; V8PLUS-NEXT:    retl
-; V8PLUS-NEXT:    mov %g3, %o1
+; V8PLUS-NEXT:    mov %g2, %o1
 ;
 ; V9-LABEL: cmpxchg_const:
 ; V9:       ! %bb.0:
@@ -233,17 +233,17 @@ define i64 @cmpxchg_const(ptr %p, i64 %cmp) nounwind {
 define i64 @cmpxchg_same(ptr %p, i64 %v) nounwind {
 ; V8PLUS-LABEL: cmpxchg_same:
 ; V8PLUS:       ! %bb.0:
+; V8PLUS-NEXT:    srl %o2, 0, %g2
+; V8PLUS-NEXT:    sllx %o1, 32, %g3
+; V8PLUS-NEXT:    or %g2, %g3, %g2
 ; V8PLUS-NEXT:    srl %o2, 0, %g3
-; V8PLUS-NEXT:    sllx %o1, 32, %g4
-; V8PLUS-NEXT:    or %g3, %g4, %g3
-; V8PLUS-NEXT:    srl %o2, 0, %g4
-; V8PLUS-NEXT:    sllx %o1, 32, %g2
-; V8PLUS-NEXT:    or %g4, %g2, %g4
-; V8PLUS-NEXT:    casx [%o0], %g4, %g3
-; V8PLUS-NEXT:    srlx %g3, 32, %g2
-; V8PLUS-NEXT:    mov %g2, %o0
+; V8PLUS-NEXT:    sllx %o1, 32, %g1
+; V8PLUS-NEXT:    or %g3, %g1, %g3
+; V8PLUS-NEXT:    casx [%o0], %g3, %g2
+; V8PLUS-NEXT:    srlx %g2, 32, %g1
+; V8PLUS-NEXT:    mov %g1, %o0
 ; V8PLUS-NEXT:    retl
-; V8PLUS-NEXT:    mov %g3, %o1
+; V8PLUS-NEXT:    mov %g2, %o1
 ;
 ; V9-LABEL: cmpxchg_same:
 ; V9:       ! %bb.0:
@@ -270,20 +270,20 @@ define i64 @atomicrmw_xchg(ptr %p, i64 %v) nounwind {
 ; V8PLUS-NEXT:    ldd [%o0], %o4
 ; V8PLUS-NEXT:  .LBB9_1: ! %atomicrmw.start
 ; V8PLUS-NEXT:    ! =>This Inner Loop Header: Depth=1
-; V8PLUS-NEXT:    srl %o2, 0, %g3
-; V8PLUS-NEXT:    sllx %o1, 32, %g4
-; V8PLUS-NEXT:    or %g3, %g4, %g3
-; V8PLUS-NEXT:    srl %o5, 0, %g4
-; V8PLUS-NEXT:    sllx %o4, 32, %g2
-; V8PLUS-NEXT:    or %g4, %g2, %g4
-; V8PLUS-NEXT:    casx [%o0], %g4, %g3
-; V8PLUS-NEXT:    srlx %g3, 32, %g2
-; V8PLUS-NEXT:    xor %g2, %o4, %o3
-; V8PLUS-NEXT:    xor %g3, %o5, %o4
+; V8PLUS-NEXT:    srl %o2, 0, %g2
+; V8PLUS-NEXT:    sllx %o1, 32, %g3
+; V8PLUS-NEXT:    or %g2, %g3, %g2
+; V8PLUS-NEXT:    srl %o5, 0, %g3
+; V8PLUS-NEXT:    sllx %o4, 32, %g1
+; V8PLUS-NEXT:    or %g3, %g1, %g3
+; V8PLUS-NEXT:    casx [%o0], %g3, %g2
+; V8PLUS-NEXT:    srlx %g2, 32, %g1
+; V8PLUS-NEXT:    xor %g1, %o4, %o3
+; V8PLUS-NEXT:    xor %g2, %o5, %o4
 ; V8PLUS-NEXT:    orcc %o4, %o3, %g0
-; V8PLUS-NEXT:    mov %g3, %o5
+; V8PLUS-NEXT:    mov %g2, %o5
 ; V8PLUS-NEXT:    bne %icc, .LBB9_1
-; V8PLUS-NEXT:    mov %g2, %o4
+; V8PLUS-NEXT:    mov %g1, %o4
 ; V8PLUS-NEXT:  ! %bb.2: ! %atomicrmw.end
 ; V8PLUS-NEXT:    mov %o4, %o0
 ; V8PLUS-NEXT:    retl
@@ -307,32 +307,31 @@ define i64 @atomicrmw_xchg(ptr %p, i64 %v) nounwind {
 define i64 @atomicrmw_add(ptr %p, i64 %v) nounwind {
 ; V8PLUS-LABEL: atomicrmw_add:
 ; V8PLUS:       ! %bb.0:
-; V8PLUS-NEXT:    save %sp, -96, %sp
 ; V8PLUS-NEXT:    membar #LoadStore | #StoreStore
-; V8PLUS-NEXT:    ldd [%i0], %i4
+; V8PLUS-NEXT:    ldd [%o0], %o4
 ; V8PLUS-NEXT:  .LBB10_1: ! %atomicrmw.start
 ; V8PLUS-NEXT:    ! =>This Inner Loop Header: Depth=1
-; V8PLUS-NEXT:    addcc %i5, %i2, %i3
-; V8PLUS-NEXT:    addxcc %i4, %i1, %g2
-; V8PLUS-NEXT:    srl %i3, 0, %g4
-; V8PLUS-NEXT:    sllx %g2, 32, %o0
-; V8PLUS-NEXT:    or %g4, %o0, %g4
-; V8PLUS-NEXT:    srl %i5, 0, %o0
-; V8PLUS-NEXT:    sllx %i4, 32, %g3
-; V8PLUS-NEXT:    or %o0, %g3, %o0
-; V8PLUS-NEXT:    casx [%i0], %o0, %g4
-; V8PLUS-NEXT:    srlx %g4, 32, %g3
-; V8PLUS-NEXT:    xor %g3, %i4, %i3
-; V8PLUS-NEXT:    xor %g4, %i5, %i4
-; V8PLUS-NEXT:    orcc %i4, %i3, %g0
-; V8PLUS-NEXT:    mov %g4, %i5
+; V8PLUS-NEXT:    addcc %o5, %o2, %o3
+; V8PLUS-NEXT:    addxcc %o4, %o1, %g1
+; V8PLUS-NEXT:    srl %o3, 0, %g3
+; V8PLUS-NEXT:    sllx %g1, 32, %g4
+; V8PLUS-NEXT:    or %g3, %g4, %g3
+; V8PLUS-NEXT:    srl %o5, 0, %g4
+; V8PLUS-NEXT:    sllx %o4, 32, %g2
+; V8PLUS-NEXT:    or %g4, %g2, %g4
+; V8PLUS-NEXT:    casx [%o0], %g4, %g3
+; V8PLUS-NEXT:    srlx %g3, 32, %g2
+; V8PLUS-NEXT:    xor %g2, %o4, %o3
+; V8PLUS-NEXT:    xor %g3, %o5, %o4
+; V8PLUS-NEXT:    orcc %o4, %o3, %g0
+; V8PLUS-NEXT:    mov %g3, %o5
 ; V8PLUS-NEXT:    bne %icc, .LBB10_1
-; V8PLUS-NEXT:    mov %g3, %i4
+; V8PLUS-NEXT:    mov %g2, %o4
 ; V8PLUS-NEXT:  ! %bb.2: ! %atomicrmw.end
 ; V8PLUS-NEXT:    membar #LoadLoad | #LoadStore
-; V8PLUS-NEXT:    mov %i4, %i0
-; V8PLUS-NEXT:    ret
-; V8PLUS-NEXT:    restore %g0, %i5, %o1
+; V8PLUS-NEXT:    mov %o4, %o0
+; V8PLUS-NEXT:    retl
+; V8PLUS-NEXT:    mov %o5, %o1
 ;
 ; V9-LABEL: atomicrmw_add:
 ; V9:       ! %bb.0:
@@ -352,43 +351,42 @@ define i64 @atomicrmw_add(ptr %p, i64 %v) nounwind {
 define i64 @atomicrmw_max(ptr %p, i64 %v) nounwind {
 ; V8PLUS-LABEL: atomicrmw_max:
 ; V8PLUS:       ! %bb.0:
-; V8PLUS-NEXT:    save %sp, -96, %sp
 ; V8PLUS-NEXT:    membar #LoadStore | #StoreStore
-; V8PLUS-NEXT:    ldd [%i0], %i4
+; V8PLUS-NEXT:    ldd [%o0], %o4
 ; V8PLUS-NEXT:  .LBB11_1: ! %atomicrmw.start
 ; V8PLUS-NEXT:    ! =>This Inner Loop Header: Depth=1
-; V8PLUS-NEXT:    mov %g0, %i3
-; V8PLUS-NEXT:    mov %g0, %g2
-; V8PLUS-NEXT:    cmp %i4, %i1
-; V8PLUS-NEXT:    movg %icc, 1, %i3
-; V8PLUS-NEXT:    cmp %i5, %i2
-; V8PLUS-NEXT:    movgu %icc, 1, %g2
-; V8PLUS-NEXT:    cmp %i4, %i1
-; V8PLUS-NEXT:    move %icc, %g2, %i3
-; V8PLUS-NEXT:    cmp %i3, 0
-; V8PLUS-NEXT:    mov %i2, %i3
-; V8PLUS-NEXT:    movne %icc, %i5, %i3
-; V8PLUS-NEXT:    mov %i1, %g2
-; V8PLUS-NEXT:    movne %icc, %i4, %g2
-; V8PLUS-NEXT:    srl %i3, 0, %g4
-; V8PLUS-NEXT:    sllx %g2, 32, %o0
-; V8PLUS-NEXT:    or %g4, %o0, %g4
-; V8PLUS-NEXT:    srl %i5, 0, %o0
-; V8PLUS-NEXT:    sllx %i4, 32, %g3
-; V8PLUS-NEXT:    or %o0, %g3, %o0
-; V8PLUS-NEXT:    casx [%i0], %o0, %g4
-; V8PLUS-NEXT:    srlx %g4, 32, %g3
-; V8PLUS-NEXT:    xor %g3, %i4, %i3
-; V8PLUS-NEXT:    xor %g4, %i5, %i4
-; V8PLUS-NEXT:    orcc %i4, %i3, %g0
-; V8PLUS-NEXT:    mov %g4, %i5
+; V8PLUS-NEXT:    mov %g0, %o3
+; V8PLUS-NEXT:    mov %g0, %g1
+; V8PLUS-NEXT:    cmp %o4, %o1
+; V8PLUS-NEXT:    movg %icc, 1, %o3
+; V8PLUS-NEXT:    cmp %o5, %o2
+; V8PLUS-NEXT:    movgu %icc, 1, %g1
+; V8PLUS-NEXT:    cmp %o4, %o1
+; V8PLUS-NEXT:    move %icc, %g1, %o3
+; V8PLUS-NEXT:    cmp %o3, 0
+; V8PLUS-NEXT:    mov %o2, %o3
+; V8PLUS-NEXT:    movne %icc, %o5, %o3
+; V8PLUS-NEXT:    mov %o1, %g1
+; V8PLUS-NEXT:    movne %icc, %o4, %g1
+; V8PLUS-NEXT:    srl %o3, 0, %g3
+; V8PLUS-NEXT:    sllx %g1, 32, %g4
+; V8PLUS-NEXT:    or %g3, %g4, %g3
+; V8PLUS-NEXT:    srl %o5, 0, %g4
+; V8PLUS-NEXT:    sllx %o4, 32, %g2
+; V8PLUS-NEXT:    or %g4, %g2, %g4
+; V8PLUS-NEXT:    casx [%o0], %g4, %g3
+; V8PLUS-NEXT:    srlx %g3, 32, %g2
+; V8PLUS-NEXT:    xor %g2, %o4, %o3
+; V8PLUS-NEXT:    xor %g3, %o5, %o4
+; V8PLUS-NEXT:    orcc %o4, %o3, %g0
+; V8PLUS-NEXT:    mov %g3, %o5
 ; V8PLUS-NEXT:    bne %icc, .LBB11_1
-; V8PLUS-NEXT:    mov %g3, %i4
+; V8PLUS-NEXT:    mov %g2, %o4
 ; V8PLUS-NEXT:  ! %bb.2: ! %atomicrmw.end
 ; V8PLUS-NEXT:    membar #LoadLoad | #LoadStore
-; V8PLUS-NEXT:    mov %i4, %i0
-; V8PLUS-NEXT:    ret
-; V8PLUS-NEXT:    restore %g0, %i5, %o1
+; V8PLUS-NEXT:    mov %o4, %o0
+; V8PLUS-NEXT:    retl
+; V8PLUS-NEXT:    mov %o5, %o1
 ;
 ; V9-LABEL: atomicrmw_max:
 ; V9:       ! %bb.0:
@@ -403,13 +401,13 @@ define i64 @atomicrmw_max(ptr %p, i64 %v) nounwind {
 ; V9-NEXT:  .LBB11_1: ! %atomicrmw.start
 ; V9-NEXT:    ! =>This Inner Loop Header: Depth=1
 ; V9-NEXT:    mov %g0, %i5
-; V9-NEXT:    mov %g0, %g4
+; V9-NEXT:    mov %g0, %g1
 ; V9-NEXT:    cmp %g2, %i1
 ; V9-NEXT:    movg %icc, 1, %i5
 ; V9-NEXT:    cmp %g3, %i2
-; V9-NEXT:    movgu %icc, 1, %g4
+; V9-NEXT:    movgu %icc, 1, %g1
 ; V9-NEXT:    cmp %g2, %i1
-; V9-NEXT:    move %icc, %g4, %i5
+; V9-NEXT:    move %icc, %g1, %i5
 ; V9-NEXT:    cmp %i5, 0
 ; V9-NEXT:    mov %i1, %o2
 ; V9-NEXT:    movne %icc, %g2, %o2
@@ -440,16 +438,16 @@ define i64 @cmpxchg_live_across(ptr %p, i64 %cmp, i64 %new, i64 %x) nounwind {
 ; V8PLUS:       ! %bb.0:
 ; V8PLUS-NEXT:    save %sp, -104, %sp
 ; V8PLUS-NEXT:    ld [%fp+92], %o1
-; V8PLUS-NEXT:    srl %i4, 0, %g3
-; V8PLUS-NEXT:    sllx %i3, 32, %g2
-; V8PLUS-NEXT:    or %g3, %g2, %g3
-; V8PLUS-NEXT:    srl %i2, 0, %g2
-; V8PLUS-NEXT:    sllx %i1, 32, %g4
-; V8PLUS-NEXT:    or %g2, %g4, %g2
-; V8PLUS-NEXT:    casx [%i0], %g2, %g3
-; V8PLUS-NEXT:    srlx %g3, 32, %g4
-; V8PLUS-NEXT:    st %g4, [%fp+-8] ! 4-byte Folded Spill
-; V8PLUS-NEXT:    st %g3, [%fp+-4] ! 4-byte Folded Spill
+; V8PLUS-NEXT:    srl %i4, 0, %g2
+; V8PLUS-NEXT:    sllx %i3, 32, %g1
+; V8PLUS-NEXT:    or %g2, %g1, %g2
+; V8PLUS-NEXT:    srl %i2, 0, %g1
+; V8PLUS-NEXT:    sllx %i1, 32, %g3
+; V8PLUS-NEXT:    or %g1, %g3, %g1
+; V8PLUS-NEXT:    casx [%i0], %g1, %g2
+; V8PLUS-NEXT:    srlx %g2, 32, %g3
+; V8PLUS-NEXT:    st %g3, [%fp+-8] ! 4-byte Folded Spill
+; V8PLUS-NEXT:    st %g2, [%fp+-4] ! 4-byte Folded Spill
 ; V8PLUS-NEXT:    call use
 ; V8PLUS-NEXT:    mov %i5, %o0
 ; V8PLUS-NEXT:    mov %i1, %o0
@@ -503,15 +501,15 @@ define void @cmpxchg_spill_pair(ptr %p, ptr %q, i64 %cmp, i64 %new) nounwind {
 ; V8PLUS-LABEL: cmpxchg_spill_pair:
 ; V8PLUS:       ! %bb.0:
 ; V8PLUS-NEXT:    save %sp, -104, %sp
-; V8PLUS-NEXT:    srl %i5, 0, %o1
-; V8PLUS-NEXT:    sllx %i4, 32, %g2
-; V8PLUS-NEXT:    or %o1, %g2, %o1
-; V8PLUS-NEXT:    srl %i3, 0, %g2
-; V8PLUS-NEXT:    sllx %i2, 32, %o0
-; V8PLUS-NEXT:    or %g2, %o0, %g2
-; V8PLUS-NEXT:    casx [%i0], %g2, %o1
-; V8PLUS-NEXT:    srlx %o1, 32, %o0
-; V8PLUS-NEXT:    std %o0, [%fp+-8] ! 8-byte Folded Spill
+; V8PLUS-NEXT:    srl %i5, 0, %g3
+; V8PLUS-NEXT:    sllx %i4, 32, %g1
+; V8PLUS-NEXT:    or %g3, %g1, %g3
+; V8PLUS-NEXT:    srl %i3, 0, %g1
+; V8PLUS-NEXT:    sllx %i2, 32, %g2
+; V8PLUS-NEXT:    or %g1, %g2, %g1
+; V8PLUS-NEXT:    casx [%i0], %g1, %g3
+; V8PLUS-NEXT:    srlx %g3, 32, %g2
+; V8PLUS-NEXT:    std %g2, [%fp+-8] ! 8-byte Folded Spill
 ; V8PLUS-NEXT:    mov %g0, %o0
 ; V8PLUS-NEXT:    call use
 ; V8PLUS-NEXT:    mov %g0, %o1

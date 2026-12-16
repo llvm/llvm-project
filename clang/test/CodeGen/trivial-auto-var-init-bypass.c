@@ -820,7 +820,7 @@ SKIP:
 // ZERO-NEXT:    [[C_ADDR:%.*]] = alloca i32, align 4
 // ZERO-NEXT:    [[AGG_CAPTURED:%.*]] = alloca [[STRUCT_ANON:%.*]], align 8
 // ZERO-NEXT:    store i32 [[C]], ptr [[C_ADDR]], align 4
-// ZERO-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw [[STRUCT_ANON]], ptr [[AGG_CAPTURED]], i32 0, i32 0
+// ZERO-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_CAPTURED]], i64 0
 // ZERO-NEXT:    store ptr [[C_ADDR]], ptr [[TMP0]], align 8
 // ZERO-NEXT:    call void @__captured_stmt(ptr [[AGG_CAPTURED]])
 // ZERO-NEXT:    ret void
@@ -831,7 +831,7 @@ SKIP:
 // PATTERN-NEXT:    [[C_ADDR:%.*]] = alloca i32, align 4
 // PATTERN-NEXT:    [[AGG_CAPTURED:%.*]] = alloca [[STRUCT_ANON:%.*]], align 8
 // PATTERN-NEXT:    store i32 [[C]], ptr [[C_ADDR]], align 4
-// PATTERN-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw [[STRUCT_ANON]], ptr [[AGG_CAPTURED]], i32 0, i32 0
+// PATTERN-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_CAPTURED]], i64 0
 // PATTERN-NEXT:    store ptr [[C_ADDR]], ptr [[TMP0]], align 8
 // PATTERN-NEXT:    call void @__captured_stmt(ptr [[AGG_CAPTURED]])
 // PATTERN-NEXT:    ret void

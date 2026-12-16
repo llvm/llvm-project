@@ -51,6 +51,7 @@
 #include <algorithm>
 #include <cassert>
 #include <iterator>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -227,9 +228,7 @@ struct AllocaInfo {
     // As we scan the uses of the alloca instruction, keep track of stores,
     // and decide whether all of the loads and stores to the alloca are within
     // the same basic block.
-    for (User *U : AI->users()) {
-      Instruction *User = cast<Instruction>(U);
-
+    for (Instruction *User : AI->users()) {
       if (StoreInst *SI = dyn_cast<StoreInst>(User)) {
         // Remember the basic blocks which define new values for the alloca
         DefiningBlocks.push_back(SI->getParent());
@@ -457,7 +456,8 @@ private:
 
   void ComputeLiveInBlocks(AllocaInst *AI, AllocaInfo &Info,
                            const SmallPtrSetImpl<BasicBlock *> &DefBlocks,
-                           SmallPtrSetImpl<BasicBlock *> &LiveInBlocks);
+                           SmallPtrSetImpl<BasicBlock *> &LiveInBlocks,
+                           LargeBlockInfo &LBI);
   void collectDVRIndirectValuesAtStores();
   void RenamePass(BasicBlock *BB, BasicBlock *Pred);
   bool QueuePhiNode(BasicBlock *BB, unsigned AllocaIdx, unsigned &Version);
@@ -591,8 +591,7 @@ static bool rewriteSingleStoreAlloca(
   // Clear out UsingBlocks.  We will reconstruct it here if needed.
   Info.UsingBlocks.clear();
 
-  for (User *U : make_early_inc_range(AI->users())) {
-    Instruction *UserInst = cast<Instruction>(U);
+  for (Instruction *UserInst : make_early_inc_range(AI->users())) {
     if (UserInst == OnlyStore)
       continue;
     LoadInst *LI = cast<LoadInst>(UserInst);
@@ -976,7 +975,7 @@ void PromoteMem2Reg::run() {
     // Determine which blocks the value is live in.  These are blocks which lead
     // to uses.
     SmallPtrSet<BasicBlock *, 32> LiveInBlocks;
-    ComputeLiveInBlocks(AI, Info, DefBlocks, LiveInBlocks);
+    ComputeLiveInBlocks(AI, Info, DefBlocks, LiveInBlocks, LBI);
 
     // At this point, we're committed to promoting the alloca using IDF's, and
     // the standard SSA construction algorithm.  Determine which blocks need phi
@@ -1139,42 +1138,41 @@ void PromoteMem2Reg::run() {
 void PromoteMem2Reg::ComputeLiveInBlocks(
     AllocaInst *AI, AllocaInfo &Info,
     const SmallPtrSetImpl<BasicBlock *> &DefBlocks,
-    SmallPtrSetImpl<BasicBlock *> &LiveInBlocks) {
+    SmallPtrSetImpl<BasicBlock *> &LiveInBlocks, LargeBlockInfo &LBI) {
   // To determine liveness, we must iterate through the predecessors of blocks
   // where the def is live.  Blocks are added to the worklist if we need to
-  // check their predecessors.  Start with all the using blocks.
-  SmallVector<BasicBlock *, 64> LiveInBlockWorklist(Info.UsingBlocks.begin(),
-                                                    Info.UsingBlocks.end());
+  // check their predecessors.
+  SmallVector<BasicBlock *, 64> LiveInBlockWorklist;
 
   // If any of the using blocks is also a definition block, check to see if the
   // definition occurs before or after the use.  If it happens before the use,
   // the value isn't really live-in.
-  for (unsigned i = 0, e = LiveInBlockWorklist.size(); i != e; ++i) {
-    BasicBlock *BB = LiveInBlockWorklist[i];
-    if (!DefBlocks.count(BB))
-      continue;
+  struct FirstAccess {
+    unsigned Index = std::numeric_limits<unsigned>::max();
+    bool IsLoad = false;
+  };
+  SmallDenseMap<BasicBlock *, FirstAccess, 8> DefUseFirstAccess;
+  for (BasicBlock *BB : Info.UsingBlocks) {
+    if (!DefBlocks.contains(BB))
+      LiveInBlockWorklist.push_back(BB);
+    else
+      DefUseFirstAccess.try_emplace(BB);
+  }
 
-    // Okay, this is a block that both uses and defines the value.  If the first
-    // reference to the alloca is a def (store), then we know it isn't live-in.
-    for (BasicBlock::iterator I = BB->begin();; ++I) {
-      if (StoreInst *SI = dyn_cast<StoreInst>(I)) {
-        if (SI->getOperand(1) != AI)
-          continue;
-
-        // We found a store to the alloca before a load.  The alloca is not
-        // actually live-in here.
-        LiveInBlockWorklist[i] = LiveInBlockWorklist.back();
-        LiveInBlockWorklist.pop_back();
-        --i;
-        --e;
-        break;
-      }
-
-      if (LoadInst *LI = dyn_cast<LoadInst>(I))
-        // Okay, we found a load before a store to the alloca.  It is actually
-        // live into this block.
-        if (LI->getOperand(0) == AI)
-          break;
+  if (!DefUseFirstAccess.empty()) {
+    for (Instruction *User : AI->users()) {
+      auto It = DefUseFirstAccess.find(User->getParent());
+      if (It == DefUseFirstAccess.end())
+        continue;
+      unsigned Idx = LBI.getInstructionIndex(User);
+      if (Idx < It->second.Index)
+        It->second = {Idx, isa<LoadInst>(User)};
+    }
+    for (const auto &[BB, Access] : DefUseFirstAccess) {
+      assert(Access.Index != std::numeric_limits<unsigned>::max() &&
+             "Def-use block must have an access to AI");
+      if (Access.IsLoad)
+        LiveInBlockWorklist.push_back(BB);
     }
   }
 
