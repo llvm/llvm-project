@@ -7,9 +7,33 @@
 target datalayout = "e-p:64:64:64-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:64:64-f32:32:32-f64:64:64-v64:64:64-v128:128:128-a0:0:64-s0:64:64-f80:128:128-n8:16:32:64"
 target triple = "x86_64-apple-macosx10.7.2"
 
-define void @CMSColorWorldCreateParametricData(
+define i64 @CMSColorWorldCreateParametricData(
 ; CHECK-LABEL: CMSColorWorldCreateParametricData:
 ; CHECK:       ## %bb.0: ## %entry
+; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    movb (%rdi), %dil
+; CHECK-NEXT:  LBB0_1: ## %for.body.i
+; CHECK-NEXT:    ## =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    testb %dil, %dil
+; CHECK-NEXT:    je LBB0_5
+; CHECK-NEXT:  ## %bb.2: ## %if.then26.i
+; CHECK-NEXT:    ## in Loop: Header=BB0_1 Depth=1
+; CHECK-NEXT:    cmpb $1, (%rsi)
+; CHECK-NEXT:    jne LBB0_4
+; CHECK-NEXT:  ## %bb.3: ## %if.else.i.i
+; CHECK-NEXT:    ## in Loop: Header=BB0_1 Depth=1
+; CHECK-NEXT:    cmpb $2, (%rdx)
+; CHECK-NEXT:    jne LBB0_5
+; CHECK-NEXT:  LBB0_4: ## %lor.lhs.false.i.i
+; CHECK-NEXT:    ## in Loop: Header=BB0_1 Depth=1
+; CHECK-NEXT:    cmpb $3, (%rcx)
+; CHECK-NEXT:    jne LBB0_6
+; CHECK-NEXT:  LBB0_5: ## %for.inc.i
+; CHECK-NEXT:    ## in Loop: Header=BB0_1 Depth=1
+; CHECK-NEXT:    incq %rax
+; CHECK-NEXT:    cmpq %r8, %rax
+; CHECK-NEXT:    jb LBB0_1
+; CHECK-NEXT:  LBB0_6: ## %if.end28.i
 ; CHECK-NEXT:    retq
   ptr dereferenceable(1) %a0,
   ptr dereferenceable(1) %a1,
@@ -46,7 +70,8 @@ for.inc.i:
   br i1 %cmp17.i, label %for.body.i, label %if.end28.i
 
 if.end28.i:
-  ret void
+  %res = phi i64 [ %i, %lor.lhs.false.i.i ], [ %i.inc, %for.inc.i ]
+  ret i64 %res
 }
 
 !0 = !{}

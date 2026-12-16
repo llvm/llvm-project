@@ -40,6 +40,6 @@ bb4:                                              ; preds = %bb4, %bb
 
 bb21:                                             ; preds = %bb4
   %sum = fadd <2 x float> %fadd, %fadd19
-  store <2 x float> %sum, ptr addrspace(1) %out
+  store <2 x float> %sum, ptr addrspace(1) %out, align 8
   ret void
 }

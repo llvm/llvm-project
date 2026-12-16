@@ -2,11 +2,22 @@
 ; RUN: opt -S -mtriple=x86_64-unknown-linux-gnu -passes=loop-reduce %s | FileCheck %s
 
 ; TODO: LSR shouldn't introduce a redundant phi instead of reusing an existing one.
-define void @reuse_existing_phi() {
-; CHECK-LABEL: define void @reuse_existing_phi() {
-; CHECK-NEXT:  [[ENTRY:.*:]]
+define void @reuse_existing_phi(ptr %out) {
+; CHECK-LABEL: define void @reuse_existing_phi(
+; CHECK-SAME: ptr [[OUT:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[LSR_IV:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[LOOP]] ], [ 8, %[[ENTRY]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 8
+; CHECK-NEXT:    [[IV_INC:%.*]] = add i64 [[IV]], 1
+; CHECK-NEXT:    [[USE:%.*]] = add i64 [[LSR_IV]], [[IV_INC]]
+; CHECK-NEXT:    store i64 0, ptr [[OUT]], align 8
+; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nuw nsw i64 [[LSR_IV]], 8
+; CHECK-NEXT:    [[CHECK:%.*]] = icmp eq i64 [[LSR_IV_NEXT]], 112
+; CHECK-NEXT:    br i1 [[CHECK]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -17,6 +28,7 @@ loop:
   %iv.next = add i64 %iv, 8
   %iv.inc = add i64 %iv, 1
   %use = add i64 %iv.next, %iv.inc
+  store i64 0, ptr %out
   %check = icmp eq i64 %iv.next, 104
   br i1 %check, label %exit, label %loop
 

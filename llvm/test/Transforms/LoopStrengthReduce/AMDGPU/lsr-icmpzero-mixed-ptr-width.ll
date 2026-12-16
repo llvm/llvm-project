@@ -7,12 +7,39 @@
 
 target triple = "amdgpu9.42-amd-amdhsa"
 
-define amdgpu_kernel void @icmpzero_mixed_ptr_width(ptr addrspace(5) %scratch) {
+define amdgpu_kernel void @icmpzero_mixed_ptr_width(ptr addrspace(5) %scratch, ptr addrspace(1) %out) {
 ; CHECK-LABEL: define amdgpu_kernel void @icmpzero_mixed_ptr_width(
-; CHECK-SAME: ptr addrspace(5) [[SCRATCH:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-SAME: ptr addrspace(5) [[SCRATCH:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[LSR_IV:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[LOOP]] ], [ 0, %[[ENTRY]] ]
+; CHECK-NEXT:    [[DST:%.*]] = phi ptr addrspace(5) [ [[SCRATCH]], %[[ENTRY]] ], [ [[DST_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[SCEVGEP4:%.*]] = getelementptr i8, ptr null, i64 [[LSR_IV]]
+; CHECK-NEXT:    [[D0:%.*]] = load double, ptr addrspace(5) [[DST]], align 8
+; CHECK-NEXT:    [[S0:%.*]] = load double, ptr [[SCEVGEP4]], align 8
+; CHECK-NEXT:    [[DST_1:%.*]] = getelementptr i8, ptr addrspace(5) [[DST]], i32 8
+; CHECK-NEXT:    [[D1:%.*]] = load double, ptr addrspace(5) [[DST_1]], align 8
+; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr null, i64 [[LSR_IV]]
+; CHECK-NEXT:    [[SCEVGEP3:%.*]] = getelementptr i8, ptr [[SCEVGEP2]], i64 8
+; CHECK-NEXT:    [[S1:%.*]] = load double, ptr [[SCEVGEP3]], align 8
+; CHECK-NEXT:    [[DST_2:%.*]] = getelementptr i8, ptr addrspace(5) [[DST]], i32 16
+; CHECK-NEXT:    [[D2:%.*]] = load double, ptr addrspace(5) [[DST_2]], align 8
+; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr null, i64 [[LSR_IV]]
+; CHECK-NEXT:    [[SCEVGEP1:%.*]] = getelementptr i8, ptr [[SCEVGEP]], i64 16
+; CHECK-NEXT:    [[S2:%.*]] = load double, ptr [[SCEVGEP1]], align 8
+; CHECK-NEXT:    [[SUM0:%.*]] = fadd double [[D0]], [[S0]]
+; CHECK-NEXT:    [[SUM1:%.*]] = fadd double [[D1]], [[S1]]
+; CHECK-NEXT:    [[SUM2:%.*]] = fadd double [[D2]], [[S2]]
+; CHECK-NEXT:    [[SUM01:%.*]] = fadd double [[SUM0]], [[SUM1]]
+; CHECK-NEXT:    [[SUM:%.*]] = fadd double [[SUM01]], [[SUM2]]
+; CHECK-NEXT:    [[DST_NEXT]] = getelementptr i8, ptr addrspace(5) [[DST]], i32 96
+; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nuw nsw i64 [[LSR_IV]], 96
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[LSR_IV_NEXT]], 96
+; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[SUM_LCSSA:%.*]] = phi double [ [[SUM]], %[[LOOP]] ]
+; CHECK-NEXT:    store double [[SUM_LCSSA]], ptr addrspace(1) [[OUT]], align 8
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -31,11 +58,18 @@ loop:
   %d2 = load double, ptr addrspace(5) %dst.2, align 8
   %src.2 = getelementptr i8, ptr %src, i64 16
   %s2 = load double, ptr %src.2, align 8
+  %sum0 = fadd double %d0, %s0
+  %sum1 = fadd double %d1, %s1
+  %sum2 = fadd double %d2, %s2
+  %sum01 = fadd double %sum0, %sum1
+  %sum = fadd double %sum01, %sum2
   %dst.next = getelementptr i8, ptr addrspace(5) %dst, i32 96
   %src.next = getelementptr i8, ptr %src, i64 96
   %done = icmp eq ptr addrspace(5) %dst, %scratch
   br i1 %done, label %exit, label %loop
 
 exit:
+  %sum.lcssa = phi double [ %sum, %loop ]
+  store double %sum.lcssa, ptr addrspace(1) %out, align 8
   ret void
 }

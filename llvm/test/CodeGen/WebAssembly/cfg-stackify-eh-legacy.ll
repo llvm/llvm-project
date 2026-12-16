@@ -1193,7 +1193,7 @@ while.end:                                        ; preds = %while.body, %while.
 ; NOSORT: catch_all
 ; NOSORT: end_try
 ; NOSORT-NEXT: end_function
-define i32 @fix_function_end_return_type_with_try_catch(i32 %n) personality ptr @__gxx_wasm_personality_v0 {
+define i32 @fix_function_end_return_type_with_try_catch(i32 %n, ptr %out) personality ptr @__gxx_wasm_personality_v0 {
 entry:
   %t = alloca %class.Object, align 1
   br label %for.cond
@@ -1217,7 +1217,7 @@ invoke.cont:                                      ; preds = %if.then
   ret i32 %call
 
 for.inc:                                          ; preds = %for.body
-  call void asm sideeffect "", ""()
+  store i32 %i.0, ptr %out
   %inc = add nsw i32 %i.0, 1
   br label %for.cond
 

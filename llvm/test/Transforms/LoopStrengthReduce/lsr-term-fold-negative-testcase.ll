@@ -372,9 +372,21 @@ define i64 @alac_seek(ptr %0) {
 ; CHECK-NEXT:    [[DIV:%.*]] = udiv i64 1, 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = add nuw nsw i64 [[DIV]], 1
 ; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
-; CHECK-NEXT:    br label [[ALAC_PAKT_BLOCK_OFFSET_EXIT:%.*]]
+; CHECK-NEXT:    br label [[FOR_BODY_I:%.*]]
+; CHECK:       for.body.i:
+; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi ptr [ [[SCEVGEP2:%.*]], [[FOR_BODY_I]] ], [ [[SCEVGEP]], [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[LSR_IV:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], [[FOR_BODY_I]] ], [ [[TMP1]], [[ENTRY]] ]
+; CHECK-NEXT:    [[SUM_I:%.*]] = phi i64 [ 0, [[ENTRY]] ], [ [[SUM_NEXT_I:%.*]], [[FOR_BODY_I]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = load i32, ptr [[LSR_IV1]], align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = zext i32 [[TMP2]] to i64
+; CHECK-NEXT:    [[SUM_NEXT_I]] = add i64 [[SUM_I]], [[TMP3]]
+; CHECK-NEXT:    [[LSR_IV_NEXT]] = add i64 [[LSR_IV]], -1
+; CHECK-NEXT:    [[SCEVGEP2]] = getelementptr i8, ptr [[LSR_IV1]], i64 4
+; CHECK-NEXT:    [[EXITCOND_NOT_I:%.*]] = icmp eq i64 [[LSR_IV_NEXT]], 0
+; CHECK-NEXT:    br i1 [[EXITCOND_NOT_I]], label [[ALAC_PAKT_BLOCK_OFFSET_EXIT:%.*]], label [[FOR_BODY_I]]
 ; CHECK:       alac_pakt_block_offset.exit:
-; CHECK-NEXT:    ret i64 0
+; CHECK-NEXT:    [[SUM_NEXT_I_LCSSA:%.*]] = phi i64 [ [[SUM_NEXT_I]], [[FOR_BODY_I]] ]
+; CHECK-NEXT:    ret i64 [[SUM_NEXT_I_LCSSA]]
 ;
 entry:
   %div = udiv i64 1, 0
@@ -382,12 +394,15 @@ entry:
 
 for.body.i:                                       ; preds = %for.body.i, %entry
   %indvars.iv.i = phi i64 [ 0, %entry ], [ %indvars.iv.next.i, %for.body.i ]
+  %sum.i = phi i64 [ 0, %entry ], [ %sum.next.i, %for.body.i ]
   %arrayidx.i = getelementptr %struct.PAKT_INFO, ptr %0, i64 0, i32 3, i64 %indvars.iv.i
   %1 = load i32, ptr %arrayidx.i, align 4
+  %2 = zext i32 %1 to i64
+  %sum.next.i = add i64 %sum.i, %2
   %indvars.iv.next.i = add i64 %indvars.iv.i, 1
   %exitcond.not.i = icmp eq i64 %indvars.iv.i, %div
   br i1 %exitcond.not.i, label %alac_pakt_block_offset.exit, label %for.body.i
 
 alac_pakt_block_offset.exit:                      ; preds = %for.body.i
-  ret i64 0
+  ret i64 %sum.next.i
 }

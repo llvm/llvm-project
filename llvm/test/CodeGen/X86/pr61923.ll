@@ -5,10 +5,36 @@ target datalayout = "e-m:e-i64:64-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
 
 ; Regressed test from https://github.com/llvm/llvm-project/issues/61923
-define void @test_loop(ptr align 1 %src, ptr align 1 %dest, i32 %len) {
+define i1 @test_loop(ptr align 1 %src, ptr align 1 %dest, i32 %len) {
 ; CHECK-LABEL: test_loop:
 ; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    movb $1, %al
 ; CHECK-NEXT:    cmpl $32, %edx
+; CHECK-NEXT:    jb .LBB0_5
+; CHECK-NEXT:  # %bb.1: # %memcmp.loop.preheader
+; CHECK-NEXT:    movl %edx, %ecx
+; CHECK-NEXT:    andl $-32, %ecx
+; CHECK-NEXT:    xorl %edx, %edx
+; CHECK-NEXT:    .p2align 4
+; CHECK-NEXT:  .LBB0_2: # %memcmp.loop
+; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    vmovups (%rsi,%rdx), %ymm0
+; CHECK-NEXT:    vxorps (%rdi,%rdx), %ymm0, %ymm0
+; CHECK-NEXT:    vptest %ymm0, %ymm0
+; CHECK-NEXT:    jne .LBB0_3
+; CHECK-NEXT:  # %bb.4: # %memcmp.loop.latch
+; CHECK-NEXT:    # in Loop: Header=BB0_2 Depth=1
+; CHECK-NEXT:    addq $32, %rdx
+; CHECK-NEXT:    cmpq %rcx, %rdx
+; CHECK-NEXT:    jb .LBB0_2
+; CHECK-NEXT:  .LBB0_5: # %done
+; CHECK-NEXT:    # kill: def $al killed $al killed $eax
+; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    retq
+; CHECK-NEXT:  .LBB0_3:
+; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    # kill: def $al killed $al killed $eax
+; CHECK-NEXT:    vzeroupper
 ; CHECK-NEXT:    retq
 entry:
   %len.wide = zext i32 %len to i64
@@ -38,7 +64,8 @@ memcmp.loop.latch:                                ; preds = %memcmp.loop
   br i1 %loop.continue, label %memcmp.loop, label %done
 
 done:
-  ret void
+  %res = phi i1 [ true, %entry ], [ false, %memcmp.loop ], [ true, %memcmp.loop.latch ]
+  ret i1 %res
 }
 
 ; Function Attrs: nocallback nofree nosync nounwind speculatable willreturn memory(none)
