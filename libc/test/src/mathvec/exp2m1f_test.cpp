@@ -43,6 +43,33 @@ TEST_F(LlvmLibcVecExp2m1fTest, SpecialNumbers) {
   EXPECT_SIMD_EQ(splat(-0.0f), wrap_vector<Exp2m1fOp>(-0.0f));
 }
 
+TEST_F(LlvmLibcVecExp2m1fTest, OverflowBoundary) {
+  EXPECT_SIMD_EQ(splat(inf), wrap_vector<Exp2m1fOp>(128.0f, 0x1.000002p7f));
+  EXPECT_SIMD_EQ(wrap_ref<Exp2m1fOp>(128.0f, 0x1.fffffep6f),
+                 wrap_vector<Exp2m1fOp>(128.0f, 0x1.fffffep6f));
+  EXPECT_SIMD_EQ(wrap_ref<Exp2m1fOp>(128.0f, -1.0f),
+                 wrap_vector<Exp2m1fOp>(128.0f, -1.0f));
+}
+
+TEST_F(LlvmLibcVecExp2m1fTest, MixedReduction) {
+  constexpr uint32_t SMALL[] = {1U,          0x007fffffU, 0x00800000U,
+                                0x2d9b6e47U, 0xacce1f0fU, 0xbcf3a937U,
+                                0x3d000000U};
+  for (uint32_t bits : SMALL) {
+    float x = FPBits(bits).get_val();
+    auto ref = wrap_ref<Exp2m1fOp>(x, -x);
+    auto got = wrap_vector<Exp2m1fOp>(x, -x);
+    for (size_t i = 0; i < sizeof(got) / sizeof(float); ++i)
+      EXPECT_EQ(FPBits(ref[i]).uintval(), FPBits(got[i]).uintval());
+  }
+  constexpr float inputs[] = {0x1.08p0f, -0x1.08p0f, -25.0f, 0x1p-5f,
+                              -0x1.de7b9cp-5f};
+  for (float x : inputs) {
+    EXPECT_SIMD_EQ(wrap_ref<Exp2m1fOp>(x, 0x1.8p-5f),
+                   wrap_vector<Exp2m1fOp>(x, 0x1.8p-5f));
+  }
+}
+
 TEST_F(LlvmLibcVecExp2m1fTest, TrickyInputs) {
   constexpr LIBC_NAMESPACE::cpp::array<float, 10> INPUTS = {
       // EXP2M1F_EXCEPTS_LO
