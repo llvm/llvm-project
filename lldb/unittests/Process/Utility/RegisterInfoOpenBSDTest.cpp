@@ -9,7 +9,7 @@
 // Check that the register infos used by NativeProcessOpenBSD match the layout
 // of the structures that OpenBSD's ptrace(2) returns, since the register
 // contexts access registers by their byte_offset into those structures, or
-// on powerpc64, by their number and name.
+// on powerpc and powerpc64, by their number and name.
 
 // clang-format off
 #include <sys/types.h>
@@ -296,6 +296,49 @@ TEST(RegisterInfoOpenBSDTest, arm) {
 }
 
 #endif // defined(__arm__)
+
+#if defined(__powerpc__) && !defined(__powerpc64__)
+
+TEST(RegisterInfoOpenBSDTest, powerpc) {
+  ArchSpec arch{"powerpc-unknown-openbsd"};
+  RegisterInfo_ppc64 reg_ctx{arch};
+  const RegisterInfo *infos = reg_ctx.GetRegisterInfo();
+  auto name = [&](uint32_t r) { return llvm::StringRef(infos[r].name); };
+
+  // struct reg has r0 to r31 in gpr, then the pc, the msr in ps, cr in cnd,
+  // lr, ctr in cnt and xer.
+  EXPECT_EQ(std::size(reg{}.gpr), 32u);
+  for (uint32_t i = 0; i < 32; ++i)
+    EXPECT_EQ(name(gpr_r0_ppc64 + i), "r" + std::to_string(i));
+
+  EXPECT_EQ(name(gpr_cr_ppc64), "cr");
+  EXPECT_EQ(name(gpr_msr_ppc64), "msr");
+  EXPECT_EQ(name(gpr_xer_ppc64), "xer");
+  EXPECT_EQ(name(gpr_lr_ppc64), "lr");
+  EXPECT_EQ(name(gpr_ctr_ppc64), "ctr");
+  EXPECT_EQ(name(gpr_pc_ppc64), "pc");
+  for (uint32_t r = k_first_gpr_ppc64; r <= k_last_gpr_ppc64; ++r)
+    EXPECT_EQ(infos[r].byte_size, sizeof(reg::gpr[0])) << name(r).str();
+
+  // struct fpreg has f0 to f31 in fpr, then fpscr, which is 32 bits rather
+  // than the 64 bits of the register info.
+  EXPECT_EQ(std::size(fpreg{}.fpr), 32u);
+  for (uint32_t i = 0; i < 32; ++i) {
+    EXPECT_EQ(name(fpr_f0_ppc64 + i), "f" + std::to_string(i));
+    EXPECT_EQ(infos[fpr_f0_ppc64 + i].byte_size, sizeof(fpreg::fpr[0]));
+  }
+
+  EXPECT_EQ(name(fpr_fpscr_ppc64), "fpscr");
+  EXPECT_EQ(infos[fpr_fpscr_ppc64].byte_size, 8u);
+  EXPECT_EQ(sizeof(fpreg::fpscr), 4u);
+
+  // The AltiVec and VSX registers, which are not provided, come after the
+  // GPRs and FP registers.
+  EXPECT_EQ(k_first_fpr_ppc64, k_last_gpr_ppc64 + 1);
+  EXPECT_GT(k_first_vmx_ppc64, k_last_fpr_ppc64);
+}
+
+#endif // defined(__powerpc__) && !defined(__powerpc64__)
 
 #if defined(__powerpc64__)
 

@@ -262,14 +262,14 @@ ValueObjectConstResult::CalculateNumChildren(uint32_t max) {
   return *children_count <= max ? *children_count : max;
 }
 
-ConstString ValueObjectConstResult::GetTypeName() {
-  if (m_type_name.IsEmpty())
-    m_type_name = ConstString(GetCompilerType().GetTypeName());
+std::string ValueObjectConstResult::GetTypeName() {
+  if (m_type_name.empty())
+    m_type_name = GetCompilerType().GetTypeName();
   return m_type_name;
 }
 
-ConstString ValueObjectConstResult::GetDisplayTypeName() {
-  return ConstString(GetCompilerType().GetDisplayTypeName());
+std::string ValueObjectConstResult::GetDisplayTypeName() {
+  return GetCompilerType().GetDisplayTypeName();
 }
 
 bool ValueObjectConstResult::UpdateValue() {
