@@ -645,7 +645,9 @@ bool isLegalVectorType(VectorType vType) {
 ///
 ///  AFTER:
 ///  ```mlir
-///  %readSubview = memref.subview %memref[%a, %b] [%c8_vscale, %c4] [%c1, %c1]
+///  %rows = index.mins %dim0_minus_a, %c8_vscale
+///  %cols = index.mins %dim1_minus_b, %c4
+///  %readSubview = memref.subview %memref[%a, %b] [%rows, %cols] [%c1, %c1]
 ///                  : memref<?x?xf32> to memref<?x?xf32>
 ///  %transpose = memref.transpose %readSubview (d0, d1) -> (d1, d0)
 ///                  : memref<?x?xf32> to memref<?x?xf32>
@@ -693,17 +695,27 @@ struct LiftIllegalVectorTransposeToMemory
     auto zero = arith::ConstantIndexOp::create(rewriter, loc, 0);
     auto one = arith::ConstantIndexOp::create(rewriter, loc, 1);
 
-    // Create a subview that matches the size of the illegal read vector type.
+    // Create a subview that matches the size of the illegal read vector type,
+    // clamped to the memref in the dims that may be out-of-bounds.
     auto readType = illegalRead.getVectorType();
     auto readSizes = llvm::map_to_vector(
-        llvm::zip_equal(readType.getShape(), readType.getScalableDims()),
+        llvm::enumerate(readType.getShape(), readType.getScalableDims()),
         [&](auto dim) -> Value {
-          auto [size, isScalable] = dim;
-          auto dimSize = arith::ConstantIndexOp::create(rewriter, loc, size);
-          if (!isScalable)
+          auto [dimIdx, size, isScalable] = dim;
+          Value dimSize = arith::ConstantIndexOp::create(rewriter, loc, size);
+          if (isScalable) {
+            auto vscale = vector::VectorScaleOp::create(rewriter, loc);
+            dimSize = arith::MulIOp::create(rewriter, loc, vscale, dimSize);
+          }
+          if (illegalRead.isDimInBounds(dimIdx))
             return dimSize;
-          auto vscale = vector::VectorScaleOp::create(rewriter, loc);
-          return arith::MulIOp::create(rewriter, loc, vscale, dimSize);
+          // The new read checks its bounds against the subview, so without
+          // the clamp it would read past the memref instead of padding.
+          Value memrefSize = memref::DimOp::create(
+              rewriter, loc, illegalRead.getBase(), dimIdx);
+          Value sizeLeft = arith::SubIOp::create(
+              rewriter, loc, memrefSize, illegalRead.getIndices()[dimIdx]);
+          return index::MinSOp::create(rewriter, loc, sizeLeft, dimSize);
         });
     SmallVector<Value> strides(readType.getRank(), Value(one));
     auto readSubview =
