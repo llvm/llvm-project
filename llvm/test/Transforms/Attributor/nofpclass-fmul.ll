@@ -1480,6 +1480,54 @@ define float @ret_fmul_neg_square_f32__mode_preservesign_preservesign(float noun
   ret float %fmul
 }
 
+define float @ret_fmul_neg_square__psub__ieee_dapz(float noundef nofpclass(nan inf zero nsub norm) %arg) denormal_fpenv(ieee|positivezero) {
+; CHECK-LABEL: define noundef nofpclass(nan pinf psub pnorm) float @ret_fmul_neg_square__psub__ieee_dapz(
+; CHECK-SAME: float noundef nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
+; CHECK-NEXT:    [[MUL:%.*]] = fmul float [[NEG]], [[ARG]]
+; CHECK-NEXT:    ret float [[MUL]]
+;
+  %neg = fneg float %arg
+  %mul = fmul float %neg, %arg
+  ret float %mul
+}
+
+define float @ret_fmul_neg_square__psub__ieee_dynamic(float noundef nofpclass(nan inf zero nsub norm) %arg) denormal_fpenv(ieee|dynamic) {
+; CHECK-LABEL: define noundef nofpclass(nan pinf psub pnorm) float @ret_fmul_neg_square__psub__ieee_dynamic(
+; CHECK-SAME: float noundef nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR4]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
+; CHECK-NEXT:    [[MUL:%.*]] = fmul float [[NEG]], [[ARG]]
+; CHECK-NEXT:    ret float [[MUL]]
+;
+  %neg = fneg float %arg
+  %mul = fmul float %neg, %arg
+  ret float %mul
+}
+
+define float @ret_fmul_neg_square__nsub__ieee_dapz(float noundef nofpclass(nan inf zero psub norm) %arg) denormal_fpenv(ieee|positivezero) {
+; CHECK-LABEL: define noundef nofpclass(nan pinf psub pnorm) float @ret_fmul_neg_square__nsub__ieee_dapz(
+; CHECK-SAME: float noundef nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
+; CHECK-NEXT:    [[MUL:%.*]] = fmul float [[NEG]], [[ARG]]
+; CHECK-NEXT:    ret float [[MUL]]
+;
+  %neg = fneg float %arg
+  %mul = fmul float %neg, %arg
+  ret float %mul
+}
+
+define float @ret_fmul_neg_square__nsub__ieee_dynamic(float noundef nofpclass(nan inf zero psub norm) %arg) denormal_fpenv(ieee|dynamic) {
+; CHECK-LABEL: define noundef nofpclass(nan pinf psub pnorm) float @ret_fmul_neg_square__nsub__ieee_dynamic(
+; CHECK-SAME: float noundef nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR4]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
+; CHECK-NEXT:    [[MUL:%.*]] = fmul float [[NEG]], [[ARG]]
+; CHECK-NEXT:    ret float [[MUL]]
+;
+  %neg = fneg float %arg
+  %mul = fmul float %neg, %arg
+  ret float %mul
+}
+
 ;-------------------------------------------------------------------------------
 ; Test fmul NSZ.
 ;-------------------------------------------------------------------------------
@@ -1745,7 +1793,7 @@ define float @fmul_neg_square_nsz__no_zero__ftz_ieee(float noundef nofpclass(zer
 }
 
 define float @fmul_neg_square_nsz__no_zero_sub__ieee_dynamic(float noundef nofpclass(zero sub) %arg) denormal_fpenv(ieee|dynamic) {
-; CHECK-LABEL: define noundef nofpclass(pinf psub pnorm) float @fmul_neg_square_nsz__no_zero_sub__ieee_dynamic(
+; CHECK-LABEL: define noundef nofpclass(pinf pzero psub pnorm) float @fmul_neg_square_nsz__no_zero_sub__ieee_dynamic(
 ; CHECK-SAME: float noundef nofpclass(zero sub) [[ARG:%.*]]) #[[ATTR4]] {
 ; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
 ; CHECK-NEXT:    [[MUL:%.*]] = fmul nsz float [[NEG]], [[ARG]]

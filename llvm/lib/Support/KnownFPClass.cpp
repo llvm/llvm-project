@@ -857,23 +857,32 @@ KnownFPClass KnownFPClass::fmul(const KnownFPClass &KnownLHS_,
   return applyOutputDenormalMode(Known, Mode);
 }
 
-KnownFPClass KnownFPClass::neg_square(const KnownFPClass &Src,
+KnownFPClass KnownFPClass::neg_square(const KnownFPClass &KnownSrc_,
                                       DenormalMode Mode, bool MayBeNSZ) {
   // neg_square matches (-x) * x or x * (-x), not -(x * x). The latter differs
-  // when denormals are flushed to +0.0 (DAPZ/FTPZ) since fneg does not flush.
-  KnownFPClass Known = fmul(fneg(Src), Src, Mode, MayBeNSZ);
+  // when denormals are flushed to +0.0 (DAPZ) since fneg does not flush.
+  const KnownFPClass KnownNeg_ = fneg(KnownSrc_);
+  const bool InputMayFlush = !KnownSrc_.isKnownNever(fcSubnormal);
+
+  KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+  KnownFPClass KnownNeg = applyInputDenormalMode(KnownNeg_, Mode);
+
+  KnownFPClass Known =
+      fmul(KnownSrc, KnownNeg, DenormalMode::getIEEE(), MayBeNSZ);
 
   // -X * X is always negative, zero, or a NaN.
   Known.knownNot(fcPosSubnormal | fcPosNormal | fcPosInf);
 
-  // Zero results are -0.0 unless a denormal is flushed to +0.0, or nsz flips
-  // the sign of either zero operand.
-  if (!Mode.inputsMayBePositiveZero() && !Mode.outputsMayBePositiveZero() &&
-      (applyInputDenormalMode(Src, Mode).isKnownNever(fcZero) || !MayBeNSZ))
+  // Zero results are -0.0 unless a denormal input is flushed to +0.0, or nsz
+  // flips the sign of either zero operand.
+  if ((!InputMayFlush || !Mode.inputsMayBePositiveZero()) &&
+      (KnownSrc.isKnownNever(fcZero) || !MayBeNSZ))
     Known.knownNot(fcPosZero);
 
-  Known.propagateNonNaN(Src);
-  return Known;
+  Known.propagateNonNaN(KnownSrc);
+
+  // Flushing a negative subnormal result may still produce +0.0.
+  return applyOutputDenormalMode(Known, Mode);
 }
 
 // TODO: This generalizes to known ranges
