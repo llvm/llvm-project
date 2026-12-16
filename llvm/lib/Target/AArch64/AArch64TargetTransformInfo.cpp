@@ -2142,6 +2142,41 @@ static Value *stripInactiveLanes(Value *V, const Value *Pg) {
   return V;
 }
 
+// A variant of simplifyBinOp that limits simplification to only those that
+// exactly match SVE behaviour or simplify to poison.
+static Value *simplifySVEBinOp(unsigned Opcode, Value *LHS, Value *RHS,
+                               const SimplifyQuery &Q) {
+  switch (Opcode) {
+  default:
+    break;
+  case Instruction::UDiv:
+    // x / y is undefined if y == 0.
+    if (!isKnownNonZero(RHS, Q))
+      return nullptr;
+    break;
+  case Instruction::SDiv:
+    // x / y is undefined if y == 0.
+    // x / y is undefined if x == INT_MIN and y == -1.
+    // This is harder to reason about so just bail on non-constant operands.
+    if (!match(LHS, m_AnyIntegralConstant()) ||
+        !match(RHS, m_AnyIntegralConstant()))
+      return nullptr;
+    break;
+  case Instruction::AShr:
+  case Instruction::LShr:
+  case Instruction::Shl: {
+    // X shift y is poison if y is greater than or equal to the element width.
+    const APInt *ShiftAmount;
+    if (!match(RHS, m_APInt(ShiftAmount)) ||
+        ShiftAmount->uge(LHS->getType()->getScalarType()->getIntegerBitWidth()))
+      return nullptr;
+    break;
+  }
+  }
+
+  return simplifyBinOp(Opcode, LHS, RHS, Q);
+}
+
 static std::optional<Instruction *>
 simplifySVEIntrinsicBinOp(InstCombiner &IC, IntrinsicInst &II,
                           const SVEIntrinsicInfo &IInfo) {
@@ -2169,7 +2204,7 @@ simplifySVEIntrinsicBinOp(InstCombiner &IC, IntrinsicInst &II,
   if (auto FII = dyn_cast<FPMathOperator>(&II))
     SimpleII = simplifyBinOp(Opc, Op1, Op2, FII->getFastMathFlags(), DL);
   else
-    SimpleII = simplifyBinOp(Opc, Op1, Op2, DL);
+    SimpleII = simplifySVEBinOp(Opc, Op1, Op2, DL);
 
   // If both operands are convert.to.svbool from the same narrower predicate
   // type, try to simplify the operation at that narrower type. This is valid
@@ -8015,15 +8050,15 @@ AArch64TTIImpl::getScalingFactorCost(Type *Ty, GlobalValue *BaseGV,
   return InstructionCost::getInvalid();
 }
 
-bool AArch64TTIImpl::shouldTreatInstructionLikeSelect(
-    const Instruction *I) const {
+bool AArch64TTIImpl::shouldTreatInstructionLikeSelect(const Instruction *I,
+                                                      bool IsLeader) const {
   if (ST->getCLOpts().enable_aarch64_or_like_select) {
     // For the binary operators (e.g. or) we need to be more careful than
     // selects, here we only transform them if they are already at a natural
     // break point in the code - the end of a block with an unconditional
-    // terminator.
+    // terminator - or join a group that is converted anyway.
     if (I->getOpcode() == Instruction::Or &&
-        isa<UncondBrInst>(I->getNextNode()))
+        (!IsLeader || isa<UncondBrInst>(I->getNextNode())))
       return true;
 
     if (I->getOpcode() == Instruction::Add ||
@@ -8031,7 +8066,7 @@ bool AArch64TTIImpl::shouldTreatInstructionLikeSelect(
         I->getOpcode() == Instruction::GetElementPtr)
       return true;
   }
-  return BaseT::shouldTreatInstructionLikeSelect(I);
+  return BaseT::shouldTreatInstructionLikeSelect(I, IsLeader);
 }
 
 bool AArch64TTIImpl::isLSRCostLess(
