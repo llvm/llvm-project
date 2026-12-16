@@ -100,6 +100,9 @@ public:
   // Moving this scalar chain to VALU would require a waterfall for a
   // buffer resource or scalar offset.
   bool FeedsSGPROnlyBufOperand = false;
+  // Count the widest tensor descriptor once, even across multiple uses.
+  unsigned TensorLaneReads = 0;
+  bool HasVALUUse = false;
   // Unique ID. Used as a key for mapping to keep permanent order.
   unsigned ID;
 
@@ -128,8 +131,13 @@ class SIFixSGPRCopies {
   unsigned NextVGPRToSGPRCopyID = 0;
   MapVector<unsigned, V2SCopyInfo> V2SCopies;
   DenseMap<MachineInstr *, SetVector<unsigned>> SiblingPenalty;
-  // For each buffer operand definition, the copies that reach it via SALU.
-  DenseMap<MachineInstr *, SmallVector<unsigned, 2>> BufferOperandCopies;
+  // Group copies by the operand they can keep scalar.
+  struct ScalarOperand {
+    SmallVector<unsigned, 2> Copies;
+    bool NeedsWaterfall = false;
+    unsigned TensorLaneReads = 0;
+  };
+  DenseMap<MachineInstr *, ScalarOperand> ScalarOperands;
   DenseSet<MachineInstr *> PHISources;
 
 public:
@@ -995,6 +1003,18 @@ static bool needsBufferWaterfall(const MachineOperand &Use,
   return !TII.getSubtarget().hasAddr64();
 }
 
+// SIInstrInfo::legalizeOperands reads a vector tensor descriptor back
+// into SGPRs one dword at a time.
+static unsigned getTensorLaneReads(const MachineOperand &Use,
+                                   const SIInstrInfo &TII,
+                                   const SIRegisterInfo &TRI) {
+  const MachineInstr &MI = *Use.getParent();
+  if (!TII.usesTENSOR_CNT(MI) || Use.isImplicit())
+    return 0;
+  const auto *RC = TII.getRegClass(MI.getDesc(), Use.getOperandNo());
+  return RC && TRI.isSGPRClass(RC) ? TRI.getRegSizeInBits(*RC) / 32 : 0;
+}
+
 void SIFixSGPRCopies::analyzeVGPRToSGPRCopy(MachineInstr* MI) {
   if (PHISources.contains(MI))
     return;
@@ -1065,17 +1085,27 @@ void SIFixSGPRCopies::analyzeVGPRToSGPRCopy(MachineInstr* MI) {
           AddUser(&*I, false);
       }
     } else if (Inst->getNumExplicitDefs() != 0) {
+      if (TII->isVALU(*Inst, /*AllowLDSDMA=*/false)) {
+        Info.HasVALUUse = true;
+        continue;
+      }
       Register Reg = Inst->getOperand(0).getReg();
-      if (Reg.isVirtual() && TRI->isSGPRReg(*MRI, Reg) &&
-          !TII->isVALU(*Inst, /*AllowLDSDMA=*/false)) {
+      if (Reg.isVirtual() && TRI->isSGPRReg(*MRI, Reg)) {
         bool FeedsBuffer = false;
+        unsigned Reads = 0;
         for (MachineOperand &Use : MRI->use_operands(Reg)) {
-          if (State == ViaSALU && needsBufferWaterfall(Use, *TII))
-            FeedsBuffer = true;
+          if (State == ViaSALU) {
+            FeedsBuffer |= needsBufferWaterfall(Use, *TII);
+            Reads = std::max(Reads, getTensorLaneReads(Use, *TII, *TRI));
+          }
           AddUser(Use.getParent(), !Use.getSubReg());
         }
-        if (FeedsBuffer)
-          BufferOperandCopies[Inst].push_back(Info.ID);
+        if (FeedsBuffer || Reads) {
+          auto &Op = ScalarOperands[Inst];
+          Op.Copies.push_back(Info.ID);
+          Op.NeedsWaterfall = FeedsBuffer;
+          Op.TensorLaneReads = Reads;
+        }
       }
     }
   }
@@ -1126,6 +1156,10 @@ bool SIFixSGPRCopies::needToBeConvertedToVALU(V2SCopyInfo *Info) {
   unsigned Penalty =
       Info->NumSVCopies + Info->SiblingPenalty + Info->NumReadfirstlanes;
   unsigned Profit = Info->SChain.size();
+  // Other vector consumers can keep the scalar result live well beyond
+  // the tensor operation. Avoid extending its lifetime just for lane reads.
+  if (!Info->HasVALUUse)
+    Profit += Info->TensorLaneReads;
   Info->Score = Penalty > Profit ? 0 : Profit - Penalty;
   // Prefer a readfirstlane to a waterfall even for a short scalar chain.
   Info->NeedToBeConvertedToVALU = !KeepScalar && Info->Score < 3;
@@ -1134,17 +1168,20 @@ bool SIFixSGPRCopies::needToBeConvertedToVALU(V2SCopyInfo *Info) {
 
 void SIFixSGPRCopies::lowerVGPR2SGPRCopies(MachineFunction &MF) {
   // Copies with no SALU users always move to VALU. If one feeds the same
-  // descriptor, keeping another input scalar cannot avoid the waterfall.
+  // descriptor, keeping another input scalar cannot avoid legalization.
   // Check each operand definition separately after analyzing all copies.
-  for (auto &[Def, IDs] : BufferOperandCopies) {
+  for (auto &[Def, Op] : ScalarOperands) {
     if (llvm::any_of(SiblingPenalty[Def], [&](unsigned ID) {
           return V2SCopies.at(ID).SChain.empty();
         }))
       continue;
-    for (unsigned ID : IDs)
-      V2SCopies.at(ID).FeedsSGPROnlyBufOperand = true;
+    for (unsigned ID : Op.Copies) {
+      auto &Info = V2SCopies.at(ID);
+      Info.FeedsSGPROnlyBufOperand |= Op.NeedsWaterfall;
+      Info.TensorLaneReads = std::max(Info.TensorLaneReads, Op.TensorLaneReads);
+    }
   }
-  BufferOperandCopies.clear();
+  ScalarOperands.clear();
 
   SmallVector<unsigned, 8> LoweringWorklist;
   for (auto &C : V2SCopies) {
