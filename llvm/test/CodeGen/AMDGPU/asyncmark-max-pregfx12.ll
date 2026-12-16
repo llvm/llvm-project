@@ -151,7 +151,7 @@ exit:
 
 ; CHECK-LABEL: max_when_merged:
 ; CHECK: ; wait_asyncmark(17, stages=all)
-; CHECK-NEXT: s_waitcnt vmcnt(15)
+; CHECK-NEXT: s_waitcnt vmcnt(16)
 
 define void @max_when_merged(ptr addrspace(1) %in, ptr addrspace(3) %lds, i32 %n, ptr addrspace(1) %out) {
 entry:

@@ -13,9 +13,12 @@
 
 #include "SIRegisterInfo.h"
 #include "AMDGPURegisterBankInfo.h"
+#include "AMDGPUWaitSGPRHazards.h"
+#include "AMDGPUWaitcntUtils.h"
 #include "GCNSubtarget.h"
 #include "MCTargetDesc/AMDGPUInstPrinter.h"
 #include "SIMachineFunctionInfo.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/LiveRegUnits.h"
 #include "llvm/CodeGen/MachineDominators.h"
@@ -48,6 +51,37 @@ static void emitUnsupportedError(const Function &Fn, const MachineInstr &MI,
 }
 
 namespace llvm {
+
+// M0 is reserved and the scavenger cannot tell whether it is live.
+// Check the long branch destination, including uses of the reserved
+// register that may be missing from the live-in list.
+static bool canBorrowM0(const MachineBasicBlock &Branch,
+                        const SIRegisterInfo &TRI) {
+  assert(Branch.succ_size() == 1);
+  SmallVector<const MachineBasicBlock *, 4> Worklist{*Branch.succ_begin()};
+  SmallPtrSet<const MachineBasicBlock *, 4> Visited;
+  while (!Worklist.empty()) {
+    const MachineBasicBlock *BB = Worklist.pop_back_val();
+    if (!Visited.insert(BB).second)
+      continue;
+    if (BB->isLiveIn(AMDGPU::M0))
+      return false;
+    bool Defined = false;
+    for (const MachineInstr &MI : BB->instrs()) {
+      if (MI.isDebugInstr())
+        continue;
+      if (MI.readsRegister(AMDGPU::M0, &TRI))
+        return false;
+      if (MI.modifiesRegister(AMDGPU::M0, &TRI)) {
+        Defined = true;
+        break;
+      }
+    }
+    if (!Defined)
+      llvm::append_range(Worklist, BB->successors());
+  }
+  return true;
+}
 
 // A temporary struct to spill SGPRs.
 // This is mostly to spill SGPRs to memory. Spilling SGPRs into VGPR lanes emits
@@ -164,7 +198,7 @@ struct SGPRSpillBuilder {
   // buffer_store_dword v0    ; Save inactive lanes
   //                          ; exec stays inverted, it is flipped back in
   //                          ; restore.
-  void prepare() {
+  void prepare(bool Emergency = false) {
     // Scavenged temporary VGPR to use. It must be scavenged once for any number
     // of spilled subregs.
     // FIXME: The liveness analysis is limited and does not tell if a register
@@ -203,6 +237,22 @@ struct SGPRSpillBuilder {
         IsWave32 ? AMDGPU::SGPR_32RegClass : AMDGPU::SGPR_64RegClass;
     RS->setRegUsed(SuperReg);
     SavedExecReg = RS->scavengeRegisterBackwards(RC, MI, false, 0, false);
+
+    if (Emergency && !SavedExecReg && RS->isRegUsed(AMDGPU::SCC)) {
+      // WRITELANE only changes the lanes holding the branch pair.
+      // Keep EXEC_HI unchanged and borrow one register for EXEC_LO
+      // to avoid an inversion that would destroy the predicate.
+      assert(NumSubRegs == 2);
+      if (!IsWave32)
+        SavedExecReg = RS->scavengeRegisterBackwards(AMDGPU::SGPR_32RegClass,
+                                                     MI, false, 0, false);
+      if (!SavedExecReg && canBorrowM0(*MBB, TRI))
+        SavedExecReg = AMDGPU::M0;
+      if (SavedExecReg) {
+        ExecReg = AMDGPU::EXEC_LO;
+        MovOpc = AMDGPU::S_MOV_B32;
+      }
+    }
 
     int64_t VGPRLanes = getPerVGPRData().VGPRLanes;
 
@@ -2383,7 +2433,45 @@ bool SIRegisterInfo::spillEmergencySGPR(MachineBasicBlock::iterator MI,
                                         Register SGPR, RegScavenger *RS) const {
   SGPRSpillBuilder SB(*this, *ST.getInstrInfo(), isWave32, MI, SGPR, false, 0,
                       RS);
-  SB.prepare();
+  // These instructions are introduced by branch relaxation, after the
+  // wait and hazard passes. Protect the scratch and lane transfers here.
+  const bool Expert = AMDGPU::isExpertSchedulingMode(ST, SB.MF.getFunction());
+  const bool SGPRHazard = ST.hasVALUReadSGPRHazard();
+  const auto IV = AMDGPU::getIsaVersion(ST.getCPU());
+  auto WaitDepCtr = [&](MachineBasicBlock &BB, MachineBasicBlock::iterator At,
+                        unsigned Enc) {
+    BuildMI(BB, At, SB.DL, SB.TII.get(AMDGPU::S_WAITCNT_DEPCTR)).addImm(Enc);
+  };
+  if (Expert || SGPRHazard) {
+    // Cover writes to the temporary VGPR, outstanding source reads,
+    // and writes to the borrowed scalar registers.
+    unsigned Enc = AMDGPU::DepCtr::getDefaultDepCtrEncoding(ST);
+    if (Expert) {
+      Enc = AMDGPU::DepCtr::encodeFieldVaVdst(Enc, 0);
+      Enc = AMDGPU::DepCtr::encodeFieldVmVsrc(Enc, 0);
+    }
+    if (SGPRHazard) {
+      Enc = AMDGPU::DepCtr::encodeFieldSaSdst(Enc, 0);
+      Enc = AMDGPU::DepCtr::encodeFieldVaSdst(Enc, 0);
+    }
+    WaitDepCtr(*SB.MBB, MI, Enc);
+  }
+  SB.prepare(/*Emergency=*/true);
+  // Without a free register for EXEC, prepare() can store twice,
+  // inverting EXEC between the stores. Cover each before changing
+  // EXEC or overwriting the store data with WRITELANE.
+  for (auto I = SB.MBB->begin(); I != MI;) {
+    MachineInstr &Inst = *I++;
+    if (!Inst.mayStore())
+      continue;
+    if (Expert || ST.hasVMEMtoScalarWriteHazard()) {
+      WaitDepCtr(*SB.MBB, I, AMDGPU::DepCtr::encodeFieldVmVsrc(0, ST));
+    } else if (ST.vmemWriteNeedsExpWaitcnt()) {
+      unsigned Enc = AMDGPU::encodeWaitcnt(IV, AMDGPU::getVmcntBitMask(IV), 0,
+                                           AMDGPU::getLgkmcntBitMask(IV));
+      BuildMI(*SB.MBB, I, SB.DL, SB.TII.get(AMDGPU::S_WAITCNT)).addImm(Enc);
+    }
+  }
   // Generate the spill of SGPR to SB.TmpVGPR.
   RegState SubKillState = getKillRegState((SB.NumSubRegs == 1) && SB.IsKill);
   auto PVD = SB.getPerVGPRData();
@@ -2443,7 +2531,41 @@ bool SIRegisterInfo::spillEmergencySGPR(MachineBasicBlock::iterator MI,
         MIB.addReg(SB.SuperReg, RegState::ImplicitDefine);
     }
   }
+  if (Expert || SGPRHazard) {
+    // READLANE must finish before its VGPR input is overwritten and
+    // before the branch target can use the restored SGPRs.
+    unsigned Enc = AMDGPU::DepCtr::getDefaultDepCtrEncoding(ST);
+    if (Expert)
+      Enc = AMDGPU::DepCtr::encodeFieldVaVdst(Enc, 0);
+    if (SGPRHazard)
+      Enc = AMDGPU::DepCtr::encodeFieldVaSdst(Enc, 0);
+    WaitDepCtr(RestoreMBB, MI, Enc);
+  }
+  // The scratch descriptor or the first VMEM at the destination
+  // may use the SGPR pair written by READLANE.
+  if (ST.hasVMEMReadSGPRVALUDefHazard() && !ST.hasNoDataDepHazard())
+    BuildMI(RestoreMBB, MI, SB.DL, SB.TII.get(AMDGPU::S_NOP)).addImm(4);
   SB.restore();
+  // Complete each scratch reload before restoring or inverting EXEC.
+  for (auto I = RestoreMBB.begin(); I != RestoreMBB.end();) {
+    MachineInstr &Inst = *I++;
+    if (!Inst.mayLoad())
+      continue;
+    if (ST.hasExtendedWaitCounts()) {
+      BuildMI(RestoreMBB, I, SB.DL, SB.TII.get(AMDGPU::S_WAIT_LOADCNT))
+          .addImm(0);
+    } else {
+      unsigned Enc = AMDGPU::encodeWaitcnt(IV, 0, AMDGPU::getExpcntBitMask(IV),
+                                           AMDGPU::getLgkmcntBitMask(IV));
+      BuildMI(RestoreMBB, I, SB.DL, SB.TII.get(AMDGPU::S_WAITCNT)).addImm(Enc);
+    }
+  }
+
+  // WRITELANE can start tracking a bank which the SGPR hazard pass
+  // considered untouched. Restore that assumption at the destination.
+  if (SGPRHazard)
+    for (unsigned I = 0; I < getSGPRHazardCullCount(ST.isWave64()); ++I)
+      BuildMI(RestoreMBB, MI, SB.DL, SB.TII.get(AMDGPU::DS_NOP));
 
   SB.MFI.addToSpilledSGPRs(SB.NumSubRegs);
   return false;
@@ -4120,21 +4242,34 @@ bool SIRegisterInfo::opCanUseLiteralConstant(unsigned OpType) const {
 ///        If all registers are used, then this function will return
 ///         AMDGPU::NoRegister. If \p ReserveHighestRegister = true, then return
 ///         highest unused register.
-MCRegister SIRegisterInfo::findUnusedRegister(
-    const MachineRegisterInfo &MRI, const TargetRegisterClass *RC,
-    const MachineFunction &MF, bool ReserveHighestRegister) const {
-  // Never offer VCC as an unused register.
-  auto isVCC = [](MCRegister Reg) {
-    return Reg == AMDGPU::VCC || Reg == AMDGPU::VCC_LO || Reg == AMDGPU::VCC_HI;
+MCRegister SIRegisterInfo::findUnusedRegister(const MachineRegisterInfo &MRI,
+                                              const TargetRegisterClass *RC,
+                                              const MachineFunction &MF,
+                                              bool ReserveHighestRegister,
+                                              bool AvoidCalleeSaved) const {
+  auto Available = [&](MCRegister Reg) {
+    // When relocating the branch pair after RA, its value is only live
+    // from GETPC to SETPC. A call regmask clobber elsewhere is harmless.
+    bool Relocate = AvoidCalleeSaved && !ReserveHighestRegister;
+    if (!MRI.isAllocatable(Reg) ||
+        MRI.isPhysRegUsed(Reg, /*SkipRegMaskTest=*/Relocate) ||
+        regsOverlap(Reg, AMDGPU::VCC))
+      return false;
+    // A branch-relaxation scratch register can be written after frame
+    // lowering has determined which registers the function must save.
+    return !AvoidCalleeSaved ||
+           llvm::none_of(subregs_inclusive(Reg), [&](MCPhysReg Part) {
+             return isCalleeSavedPhysReg(Part, MF);
+           });
   };
 
   if (ReserveHighestRegister) {
     for (MCRegister Reg : reverse(*RC))
-      if (MRI.isAllocatable(Reg) && !MRI.isPhysRegUsed(Reg) && !isVCC(Reg))
+      if (Available(Reg))
         return Reg;
   } else {
     for (MCRegister Reg : *RC)
-      if (MRI.isAllocatable(Reg) && !MRI.isPhysRegUsed(Reg) && !isVCC(Reg))
+      if (Available(Reg))
         return Reg;
   }
   return MCRegister();

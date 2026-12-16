@@ -5039,66 +5039,35 @@ define amdgpu_ps void @large_offset() {
 ; GFX942-NEXT:    ;;#ASMEND
 ; GFX942-NEXT:    s_endpgm
 ;
-; GFX1010-PAL-LABEL: large_offset:
-; GFX1010-PAL:       ; %bb.0: ; %bb
-; GFX1010-PAL-NEXT:    s_getpc_b64 s[2:3]
-; GFX1010-PAL-NEXT:    s_mov_b32 s2, s0
-; GFX1010-PAL-NEXT:    s_load_dwordx2 s[2:3], s[2:3], 0x0
-; GFX1010-PAL-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX1010-PAL-NEXT:    s_and_b32 s3, s3, 0xffff
-; GFX1010-PAL-NEXT:    s_add_u32 s2, s2, s0
-; GFX1010-PAL-NEXT:    s_addc_u32 s3, s3, 0
-; GFX1010-PAL-NEXT:    s_setreg_b32 hwreg(HW_REG_FLAT_SCR_LO), s2
-; GFX1010-PAL-NEXT:    s_setreg_b32 hwreg(HW_REG_FLAT_SCR_HI), s3
-; GFX1010-PAL-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1010-PAL-NEXT:    s_movk_i32 s0, 0x810
-; GFX1010-PAL-NEXT:    s_add_i32 s1, s0, 0x3c0
-; GFX1010-PAL-NEXT:    v_mov_b32_e32 v1, v0
-; GFX1010-PAL-NEXT:    v_mov_b32_e32 v2, v0
-; GFX1010-PAL-NEXT:    v_mov_b32_e32 v3, v0
-; GFX1010-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], s1
-; GFX1010-PAL-NEXT:    s_waitcnt_vscnt null, 0x0
-; GFX1010-PAL-NEXT:    scratch_load_dwordx4 v[0:3], off, s1 glc dlc
-; GFX1010-PAL-NEXT:    s_waitcnt vmcnt(0)
-; GFX1010-PAL-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
-; GFX1010-PAL-NEXT:    s_mov_b32 s1, 16
-; GFX1010-PAL-NEXT:    ;;#ASMSTART
-; GFX1010-PAL-NEXT:    ; use s1
-; GFX1010-PAL-NEXT:    ;;#ASMEND
-; GFX1010-PAL-NEXT:    ;;#ASMSTART
-; GFX1010-PAL-NEXT:    ; use s0
-; GFX1010-PAL-NEXT:    ;;#ASMEND
-; GFX1010-PAL-NEXT:    s_endpgm
-;
-; GFX1030-PAL-LABEL: large_offset:
-; GFX1030-PAL:       ; %bb.0: ; %bb
-; GFX1030-PAL-NEXT:    s_getpc_b64 s[2:3]
-; GFX1030-PAL-NEXT:    s_mov_b32 s2, s0
-; GFX1030-PAL-NEXT:    s_load_dwordx2 s[2:3], s[2:3], 0x0
-; GFX1030-PAL-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX1030-PAL-NEXT:    s_and_b32 s3, s3, 0xffff
-; GFX1030-PAL-NEXT:    s_add_u32 s2, s2, s0
-; GFX1030-PAL-NEXT:    s_addc_u32 s3, s3, 0
-; GFX1030-PAL-NEXT:    s_setreg_b32 hwreg(HW_REG_FLAT_SCR_LO), s2
-; GFX1030-PAL-NEXT:    s_setreg_b32 hwreg(HW_REG_FLAT_SCR_HI), s3
-; GFX1030-PAL-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1030-PAL-NEXT:    s_movk_i32 s0, 0x810
-; GFX1030-PAL-NEXT:    s_add_i32 s1, s0, 0x3c0
-; GFX1030-PAL-NEXT:    v_mov_b32_e32 v1, v0
-; GFX1030-PAL-NEXT:    v_mov_b32_e32 v2, v0
-; GFX1030-PAL-NEXT:    v_mov_b32_e32 v3, v0
-; GFX1030-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], s1
-; GFX1030-PAL-NEXT:    s_waitcnt_vscnt null, 0x0
-; GFX1030-PAL-NEXT:    scratch_load_dwordx4 v[0:3], off, s1 glc dlc
-; GFX1030-PAL-NEXT:    s_waitcnt vmcnt(0)
-; GFX1030-PAL-NEXT:    s_mov_b32 s1, 16
-; GFX1030-PAL-NEXT:    ;;#ASMSTART
-; GFX1030-PAL-NEXT:    ; use s1
-; GFX1030-PAL-NEXT:    ;;#ASMEND
-; GFX1030-PAL-NEXT:    ;;#ASMSTART
-; GFX1030-PAL-NEXT:    ; use s0
-; GFX1030-PAL-NEXT:    ;;#ASMEND
-; GFX1030-PAL-NEXT:    s_endpgm
+; GFX10-PAL-LABEL: large_offset:
+; GFX10-PAL:       ; %bb.0: ; %bb
+; GFX10-PAL-NEXT:    s_getpc_b64 s[2:3]
+; GFX10-PAL-NEXT:    s_mov_b32 s2, s0
+; GFX10-PAL-NEXT:    s_load_dwordx2 s[2:3], s[2:3], 0x0
+; GFX10-PAL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-PAL-NEXT:    s_and_b32 s3, s3, 0xffff
+; GFX10-PAL-NEXT:    s_add_u32 s2, s2, s0
+; GFX10-PAL-NEXT:    s_addc_u32 s3, s3, 0
+; GFX10-PAL-NEXT:    s_setreg_b32 hwreg(HW_REG_FLAT_SCR_LO), s2
+; GFX10-PAL-NEXT:    s_setreg_b32 hwreg(HW_REG_FLAT_SCR_HI), s3
+; GFX10-PAL-NEXT:    v_mov_b32_e32 v0, 0
+; GFX10-PAL-NEXT:    s_movk_i32 s0, 0x810
+; GFX10-PAL-NEXT:    s_add_i32 s1, s0, 0x3c0
+; GFX10-PAL-NEXT:    v_mov_b32_e32 v1, v0
+; GFX10-PAL-NEXT:    v_mov_b32_e32 v2, v0
+; GFX10-PAL-NEXT:    v_mov_b32_e32 v3, v0
+; GFX10-PAL-NEXT:    scratch_store_dwordx4 off, v[0:3], s1
+; GFX10-PAL-NEXT:    s_waitcnt_vscnt null, 0x0
+; GFX10-PAL-NEXT:    scratch_load_dwordx4 v[0:3], off, s1 glc dlc
+; GFX10-PAL-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-PAL-NEXT:    s_mov_b32 s1, 16
+; GFX10-PAL-NEXT:    ;;#ASMSTART
+; GFX10-PAL-NEXT:    ; use s1
+; GFX10-PAL-NEXT:    ;;#ASMEND
+; GFX10-PAL-NEXT:    ;;#ASMSTART
+; GFX10-PAL-NEXT:    ; use s0
+; GFX10-PAL-NEXT:    ;;#ASMEND
+; GFX10-PAL-NEXT:    s_endpgm
 ;
 ; GFX11-PAL-LABEL: large_offset:
 ; GFX11-PAL:       ; %bb.0: ; %bb

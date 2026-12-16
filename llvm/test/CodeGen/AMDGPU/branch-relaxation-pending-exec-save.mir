@@ -1,0 +1,97 @@
+# RUN: llc -mtriple=amdgpu10.30-amd-amdhsa -verify-machineinstrs -amdgpu-stress-sgpr=6 -amdgpu-s-branch-bits=5 -run-pass=si-insert-waitcnts,branch-relaxation %s -o - | FileCheck --check-prefixes=GFX10,COMMON %s
+# RUN: llc -mtriple=amdgpu12.00-amd-amdhsa -verify-machineinstrs -amdgpu-stress-sgpr=6 -amdgpu-s-branch-bits=5 -run-pass=si-insert-waitcnts,branch-relaxation %s -o - | FileCheck --check-prefixes=GFX12,COMMON %s
+
+# No SGPR pair is available. The load can clobber the saved EXEC in s3.
+# COMMON-LABEL: name: saved_exec
+# COMMON: $sgpr3 = S_LOAD_DWORD_IMM
+# GFX10: S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
+# GFX12: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
+# GFX12: S_WAIT_KMCNT 0
+# GFX12-NEXT: S_WAITCNT_DEPCTR
+# COMMON-NEXT: $sgpr3 = S_MOV_B32 $exec_lo
+# COMMON: $sgpr0_sgpr1 = S_GETPC_B64
+# COMMON: V_READLANE_B32
+# COMMON: LOAD_DWORD
+# GFX12: S_WAIT_LOADCNT 0
+# GFX10: S_WAITCNT .Vmcnt_0
+
+---
+name: saved_exec
+tracksRegLiveness: true
+machineFunctionInfo:
+  isEntryFunction: true
+  scratchRSrcReg: '$sgpr8_sgpr9_sgpr10_sgpr11'
+body: |
+  bb.0:
+    liveins: $sgpr0, $sgpr1, $sgpr2, $sgpr3, $sgpr4, $sgpr5, $vcc
+    $sgpr3 = S_LOAD_DWORD_IMM $sgpr4_sgpr5, 0, 0
+    S_CMP_EQ_U32 $sgpr2, 0, implicit-def $scc
+    S_CBRANCH_SCC0 %bb.2, implicit $scc
+  bb.1:
+    liveins: $sgpr3
+    $sgpr0 = S_MOV_B32 $sgpr3
+    $sgpr0 = S_MOV_B32 1000
+    $sgpr0 = S_MOV_B32 1001
+    $sgpr0 = S_MOV_B32 1002
+    $sgpr0 = S_MOV_B32 1003
+    $sgpr0 = S_MOV_B32 1004
+    $sgpr0 = S_MOV_B32 1005
+    $sgpr0 = S_MOV_B32 1006
+    $sgpr0 = S_MOV_B32 1007
+    S_ENDPGM 0
+  bb.2:
+    liveins: $sgpr0, $sgpr1, $sgpr2, $sgpr4, $sgpr5, $vcc
+    $vgpr0 = V_MOV_B32_e32 $sgpr0, implicit $exec
+    $vgpr1 = V_MOV_B32_e32 $sgpr1, implicit $exec
+    $vgpr2 = V_MOV_B32_e32 $sgpr2, implicit $exec
+    $vgpr4 = V_MOV_B32_e32 $sgpr4, implicit $exec
+    $vgpr5 = V_MOV_B32_e32 $sgpr5, implicit $exec
+    $sgpr5 = S_MOV_B32 $vcc_lo
+    S_ENDPGM 0
+...
+
+# Cache maintenance has no scalar destination.
+# COMMON-LABEL: name: no_pending_write
+# COMMON: S_DCACHE_INV
+# COMMON-NOT: S_WAITCNT .Lgkmcnt_0
+# COMMON-NOT: S_WAIT_KMCNT
+# COMMON: $sgpr3 = S_MOV_B32 $exec_lo
+# COMMON: $sgpr0_sgpr1 = S_GETPC_B64
+# COMMON: V_READLANE_B32
+# COMMON: LOAD_DWORD
+# GFX12: S_WAIT_LOADCNT 0
+# GFX10: S_WAITCNT .Vmcnt_0
+---
+name: no_pending_write
+tracksRegLiveness: true
+machineFunctionInfo:
+  isEntryFunction: true
+  scratchRSrcReg: '$sgpr8_sgpr9_sgpr10_sgpr11'
+body: |
+  bb.0:
+    liveins: $sgpr0, $sgpr1, $sgpr2, $sgpr3, $sgpr4, $sgpr5, $vcc
+    S_DCACHE_INV
+    S_CMP_EQ_U32 $sgpr2, 0, implicit-def $scc
+    S_CBRANCH_SCC0 %bb.2, implicit $scc
+  bb.1:
+    liveins: $sgpr3
+    $sgpr0 = S_MOV_B32 $sgpr3
+    $sgpr0 = S_MOV_B32 1000
+    $sgpr0 = S_MOV_B32 1001
+    $sgpr0 = S_MOV_B32 1002
+    $sgpr0 = S_MOV_B32 1003
+    $sgpr0 = S_MOV_B32 1004
+    $sgpr0 = S_MOV_B32 1005
+    $sgpr0 = S_MOV_B32 1006
+    $sgpr0 = S_MOV_B32 1007
+    S_ENDPGM 0
+  bb.2:
+    liveins: $sgpr0, $sgpr1, $sgpr2, $sgpr4, $sgpr5, $vcc
+    $vgpr0 = V_MOV_B32_e32 $sgpr0, implicit $exec
+    $vgpr1 = V_MOV_B32_e32 $sgpr1, implicit $exec
+    $vgpr2 = V_MOV_B32_e32 $sgpr2, implicit $exec
+    $vgpr4 = V_MOV_B32_e32 $sgpr4, implicit $exec
+    $vgpr5 = V_MOV_B32_e32 $sgpr5, implicit $exec
+    $sgpr5 = S_MOV_B32 $vcc_lo
+    S_ENDPGM 0
+...

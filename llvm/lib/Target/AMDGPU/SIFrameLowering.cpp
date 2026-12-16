@@ -1860,7 +1860,9 @@ void SIFrameLowering::processFunctionBeforeFrameIndicesReplaced(
   // now, after RA, we shift down to a lower unused one if one exists
   Register LongBranchReservedReg = FuncInfo->getLongBranchReservedReg();
   Register UnusedLowSGPR =
-      TRI->findUnusedRegister(MRI, &AMDGPU::SGPR_64RegClass, MF);
+      TRI->findUnusedRegister(MRI, &AMDGPU::SGPR_64RegClass, MF,
+                              /*ReserveHighestRegister=*/false,
+                              /*AvoidCalleeSaved=*/true);
   // If LongBranchReservedReg is null then we didn't find a long branch
   // and never reserved a register to begin with so there is nothing to
   // shift down. Then if UnusedLowSGPR is null, there isn't available lower
