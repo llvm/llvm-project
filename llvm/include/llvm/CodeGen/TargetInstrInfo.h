@@ -2275,6 +2275,19 @@ public:
         "Target didn't implement TargetInstrInfo::getOutliningCandidateInfo!");
   }
 
+  /// Split the places where one sequence repeats into groups. Each group
+  /// gets its own outlined function. A target uses this when some places
+  /// need an outlined function built differently from the others. A place
+  /// must not be in more than one group. By default there is one group.
+  virtual SmallVector<std::vector<outliner::Candidate>>
+  partitionOutliningCandidates(
+      std::vector<outliner::Candidate> &RepeatedSequenceLocs,
+      unsigned MinRepeats) const {
+    SmallVector<std::vector<outliner::Candidate>> Groups;
+    Groups.push_back(std::move(RepeatedSequenceLocs));
+    return Groups;
+  }
+
   /// Optional target hook to create the LLVM IR attributes for the outlined
   /// function. If overridden, the overriding function must call the default
   /// implementation.
