@@ -44,10 +44,10 @@ main_body:
 define amdgpu_ps <4 x float> @load_2darraymsaa(i32 inreg %rsrc, i32 %s, i32 %t, i32 %slice, i32 %fragid) {
 ; GCN-LABEL: load_2darraymsaa:
 ; GCN:       ; %bb.0: ; %main_body
-; GCN-NEXT:    v_dual_mov_b32 v4, v3 :: v_dual_mov_b32 v5, v2 ; encoding: [0x03,0x01,0x10,0xca,0x02,0x01,0x04,0x04]
-; GCN-NEXT:    v_dual_mov_b32 v6, v1 :: v_dual_mov_b32 v7, v0 ; encoding: [0x01,0x01,0x10,0xca,0x00,0x01,0x06,0x06]
-; GCN-NEXT:    image_msaa_load v[0:3], [v7, v6, v5, v4], rsrcidx(s0) dmask:0x4 dim:SQ_RSRC_IMG_2D_MSAA_ARRAY unorm ; encoding: [0x07,0x20,0x20,0xe5,0x00,0x00,0x01,0x00,0x07,0x06,0x05,0x04]
+; GCN-NEXT:    image_msaa_load v[4:7], [v0, v1, v2, v3], rsrcidx(s0) dmask:0x4 dim:SQ_RSRC_IMG_2D_MSAA_ARRAY unorm ; encoding: [0x07,0x20,0x20,0xe5,0x04,0x00,0x01,0x00,0x00,0x01,0x02,0x03]
 ; GCN-NEXT:    s_wait_samplecnt 0x0 ; encoding: [0x00,0x00,0xc2,0xbf]
+; GCN-NEXT:    v_dual_mov_b32 v0, v4 :: v_dual_mov_b32 v1, v5 ; encoding: [0x04,0x01,0x10,0xca,0x05,0x01,0x00,0x00]
+; GCN-NEXT:    v_dual_mov_b32 v2, v6 :: v_dual_mov_b32 v3, v7 ; encoding: [0x06,0x01,0x10,0xca,0x07,0x01,0x02,0x02]
 ; GCN-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.msaa.load.2darraymsaa.v4f32.i32(i32 4, i32 %s, i32 %t, i32 %slice, i32 %fragid, i32 %rsrc, i32 0, i32 0)
