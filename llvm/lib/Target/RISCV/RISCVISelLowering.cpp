@@ -332,10 +332,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
   setOperationAction({ISD::SDIVREM, ISD::UDIVREM}, XLenVT, Expand);
 
   // On RV32, the P extension has a WMUL(U) instruction we can use for
-  // (S/U)MUL_LOHI.
-  // FIXME: Does P imply Zmmul?
-  if (!Subtarget.hasStdExtP() || !Subtarget.hasStdExtZmmul() ||
-      Subtarget.is64Bit())
+  // (S/U)MUL_LOHI. P implies Zmmul.
+  if (!Subtarget.hasStdExtP() || Subtarget.is64Bit())
     setOperationAction({ISD::SMUL_LOHI, ISD::UMUL_LOHI}, XLenVT, Expand);
 
   setOperationAction({ISD::SHL_PARTS, ISD::SRL_PARTS, ISD::SRA_PARTS}, XLenVT,
@@ -896,6 +894,17 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::PREFETCH, MVT::Other, Custom);
   else
     setOperationAction(ISD::PREFETCH, MVT::Other, Legal);
+
+  setAtomicLoadExtAction(ISD::SEXTLOAD, XLenVT, {MVT::i8, MVT::i16}, Legal);
+  // TODO: Zero extending atomic loads are only legal for monotonic and weaker
+  // orderings. Custom only stops the generic combine from forming them. Make
+  // the atomic extload legality query ordering aware, teach the generic AND
+  // load folds to handle ATOMIC_LOAD, and remove reduceANDOfAtomicLoad.
+  setAtomicLoadExtAction(ISD::ZEXTLOAD, XLenVT, {MVT::i8, MVT::i16}, Custom);
+  if (Subtarget.is64Bit()) {
+    setAtomicLoadExtAction(ISD::SEXTLOAD, MVT::i64, MVT::i32, Legal);
+    setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i64, MVT::i32, Custom);
+  }
 
   if (Subtarget.hasStdExtZalrsc()) {
     setMaxAtomicSizeInBitsSupported(Subtarget.getXLen());
@@ -2729,6 +2738,15 @@ bool RISCVTargetLowering::shouldFoldSelectWithIdentityConstant(
     return false;
 
   return true;
+}
+
+TargetLowering::AndOrSETCCFoldKind
+RISCVTargetLowering::isDesirableToCombineLogicOpOfSETCC(
+    const SDNode *LogicOp, const SDNode *SETCC0, const SDNode *SETCC1) const {
+  // MINU replaces one of two comparisons with zero.
+  if (SETCC0->getOperand(0).getValueType().isScalarInteger())
+    return AndOrSETCCFoldKind::UMin;
+  return AndOrSETCCFoldKind::None;
 }
 
 bool RISCVTargetLowering::shouldConvertConstantLoadToIntImm(const APInt &Imm,
@@ -8592,6 +8610,11 @@ SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
     return LowerPREFETCH(Op, Subtarget, DAG);
   case ISD::ATOMIC_FENCE:
     return LowerATOMIC_FENCE(Op, DAG, Subtarget);
+  case ISD::ATOMIC_LOAD:
+    assert(!isStrongerThanMonotonic(
+               cast<AtomicSDNode>(Op)->getSuccessOrdering()) &&
+           "only relaxed zero extending atomic loads are formed");
+    return Op;
   case ISD::GlobalAddress:
     return lowerGlobalAddress(Op, DAG);
   case ISD::BlockAddress:
@@ -20584,6 +20607,23 @@ static SDValue combinePExtWideningSubAcc(SDNode *N, SelectionDAG &DAG,
   return DAG.getNode(RISCVISD::PM2SUBA, DL, VT, Acc, Zip, Ones);
 }
 
+// Match (X != Y) - 1, the form combineSubOfBoolean produces for -(X == Y).
+static SDValue combinePExtMSEQ(SDNode *N, TargetLowering::DAGCombinerInfo &DCI,
+                               const RISCVSubtarget &Subtarget) {
+  using namespace SDPatternMatch;
+  if (!DCI.isAfterLegalizeDAG() || !Subtarget.hasStdExtP() ||
+      Subtarget.is64Bit() || N->getValueType(0) != MVT::i32)
+    return SDValue();
+
+  SDValue X, Y;
+  auto NE = m_SpecificSetCC(ISD::SETNE, m_Value(X), m_Value(Y));
+  if (!sd_match(N, m_Add(m_OneUse(NE), m_AllOnes())) ||
+      X.getValueType() != MVT::i32)
+    return SDValue();
+
+  return DCI.DAG.getNode(RISCVISD::MSEQ, SDLoc(N), MVT::i32, X, Y);
+}
+
 static SDValue performADDCombine(SDNode *N,
                                  TargetLowering::DAGCombinerInfo &DCI,
                                  const RISCVSubtarget &Subtarget) {
@@ -20605,6 +20645,8 @@ static SDValue performADDCombine(SDNode *N,
   if (SDValue V = combinePExtWideningAddAcc(N, DAG, Subtarget))
     return V;
   if (SDValue V = combinePExtWideningAddSub(N, DAG, Subtarget))
+    return V;
+  if (SDValue V = combinePExtMSEQ(N, DCI, Subtarget))
     return V;
   if (SDValue V = combineBinOpOfExt(N, DAG))
     return V;
@@ -20745,8 +20787,10 @@ static SDValue combineNegOfSelectCCSubs(SDNode *N, SelectionDAG &DAG) {
                      FalseV, TrueV);
 }
 
-static SDValue performSUBCombine(SDNode *N, SelectionDAG &DAG,
+static SDValue performSUBCombine(SDNode *N,
+                                 TargetLowering::DAGCombinerInfo &DCI,
                                  const RISCVSubtarget &Subtarget) {
+  SelectionDAG &DAG = DCI.DAG;
   if (SDValue V = combineSubOfBoolean(N, DAG))
     return V;
 
@@ -20756,16 +20800,23 @@ static SDValue performSUBCombine(SDNode *N, SelectionDAG &DAG,
   EVT VT = N->getValueType(0);
   SDValue N0 = N->getOperand(0);
   SDValue N1 = N->getOperand(1);
-  // fold (sub 0, (setcc x, 0, setlt)) -> (sra x, xlen - 1)
   if (isNullConstant(N0) && N1.getOpcode() == ISD::SETCC && N1.hasOneUse() &&
-      isNullConstant(N1.getOperand(1)) &&
       N1.getValueType() == N1.getOperand(0).getValueType()) {
     ISD::CondCode CCVal = N1.getOperandCondCode(2);
-    if (CCVal == ISD::SETLT) {
+    // fold (sub 0, (setcc x, 0, setlt)) -> (sra x, xlen - 1)
+    if (CCVal == ISD::SETLT && isNullConstant(N1.getOperand(1))) {
       SDLoc DL(N);
       unsigned ShAmt = N0.getValueSizeInBits() - 1;
       return DAG.getNode(ISD::SRA, DL, VT, N1.getOperand(0),
                          DAG.getConstant(ShAmt, DL, VT));
+    }
+
+    // fold (sub 0, (setcc x, y, setlt/setult)) -> (mslt/msltu x, y)
+    if (DCI.isAfterLegalizeDAG() && Subtarget.hasStdExtP() &&
+        !Subtarget.is64Bit() && VT == MVT::i32 &&
+        (CCVal == ISD::SETLT || CCVal == ISD::SETULT)) {
+      unsigned Opc = CCVal == ISD::SETLT ? RISCVISD::MSLT : RISCVISD::MSLTU;
+      return DAG.getNode(Opc, SDLoc(N), VT, N1.getOperand(0), N1.getOperand(1));
     }
   }
 
@@ -26566,7 +26617,7 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
   case ISD::SUB: {
     if (SDValue V = combineOp_VLToVWOp_VL(N, DCI, Subtarget))
       return V;
-    return performSUBCombine(N, DAG, Subtarget);
+    return performSUBCombine(N, DCI, Subtarget);
   }
   case ISD::AND:
     return performANDCombine(N, DCI, Subtarget);

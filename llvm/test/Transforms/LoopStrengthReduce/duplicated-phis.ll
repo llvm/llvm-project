@@ -5,9 +5,9 @@
 target datalayout = "e-m:e-i64:64-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
 
-define i64 @test_duplicated_phis(i64 noundef %N, ptr %out) {
+define i64 @test_duplicated_phis(i64 noundef %N) {
 ; CHECK-LABEL: define i64 @test_duplicated_phis(
-; CHECK-SAME: i64 noundef [[N:%.*]], ptr [[OUT:%.*]]) {
+; CHECK-SAME: i64 noundef [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[MUL:%.*]] = shl i64 [[N]], 1
 ; CHECK-NEXT:    [[CMP6_NOT:%.*]] = icmp eq i64 [[MUL]], 0
@@ -23,7 +23,6 @@ define i64 @test_duplicated_phis(i64 noundef %N, ptr %out) {
 ; CHECK-NEXT:    br label %[[FOR_BODY:.*]]
 ; CHECK:       [[FOR_BODY]]:
 ; CHECK-NEXT:    [[I_07:%.*]] = phi i64 [ 0, %[[FOR_BODY_PREHEADER_NEW]] ], [ [[INC_3:%.*]], %[[FOR_BODY]] ]
-; CHECK-NEXT:    store i64 [[I_07]], ptr [[OUT]], align 8
 ; CHECK-NEXT:    [[INC_3]] = add i64 [[I_07]], 4
 ; CHECK-NEXT:    [[NITER_NCMP_3_NOT:%.*]] = icmp eq i64 [[UNROLL_ITER]], [[INC_3]]
 ; CHECK-NEXT:    br i1 [[NITER_NCMP_3_NOT]], label %[[FOR_END_LOOPEXIT_UNR_LCSSA_LOOPEXIT:.*]], label %[[FOR_BODY]]
@@ -58,7 +57,6 @@ for.body:
   %res.09 = phi i64 [ 0, %for.body.preheader.new ], [ %res.1.3, %for.body ]
   %i.07 = phi i64 [ 0, %for.body.preheader.new ], [ %inc.3, %for.body ]
   %niter = phi i64 [ 0, %for.body.preheader.new ], [ %niter.next.3, %for.body ]
-  store i64 %i.07, ptr %out
   %res.1.1 = add i64 %res.09, -1
   %inc.1 = or disjoint i64 %i.07, 2
   %res.1.2 = add i64 %inc.1, %res.1.1

@@ -597,54 +597,22 @@ void llvm::RecursivelyDeleteTriviallyDeadInstructions(
   }
 }
 
-/// Return the unique non-ignored user of \p I, or nullptr if there are none.
-/// Returns std::nullopt if there are multiple distinct non-ignored users or
-/// a non-Instruction user.
-static std::optional<Instruction *>
-getSingleUser(Instruction *I, function_ref<bool(const User *)> IgnoreUser) {
-  Instruction *SingleUser = nullptr;
-  for (User *U : I->users()) {
-    if (IgnoreUser && IgnoreUser(U))
-      continue;
-    auto *UI = dyn_cast<Instruction>(U);
-    if (!UI || (SingleUser && SingleUser != UI))
-      return std::nullopt;
-    SingleUser = UI;
+/// areAllUsesEqual - Check whether the uses of a value are all the same.
+/// This is similar to Instruction::hasOneUse() except this will also return
+/// true when there are no uses or multiple uses that all refer to the same
+/// value.
+static bool areAllUsesEqual(Instruction *I) {
+  Instruction::user_iterator UI = I->user_begin();
+  Instruction::user_iterator UE = I->user_end();
+  if (UI == UE)
+    return true;
+
+  User *TheUse = *UI;
+  for (++UI; UI != UE; ++UI) {
+    if (*UI != TheUse)
+      return false;
   }
-  return SingleUser;
-}
-
-Instruction *
-llvm::findDeadPHICycleOrEnd(PHINode *PN,
-                            function_ref<bool(const User *)> IgnoreUser,
-                            SmallPtrSetImpl<PHINode *> *KnownNonDeadPHIs) {
-  SmallPtrSet<Instruction *, 4> Visited;
-  SmallVector<PHINode *, 8> VisitedPHIs;
-
-  for (Instruction *I = PN; !I->mayHaveSideEffects();) {
-    auto Next = getSingleUser(I, IgnoreUser);
-    if (!Next)
-      break;
-    if (!*Next)
-      return I;
-
-    // If we find an instruction more than once, we're on a cycle that
-    // won't prove fruitful.
-    if (!Visited.insert(I).second)
-      return I;
-
-    if (PHINode *CurPN = dyn_cast<PHINode>(I)) {
-      if (KnownNonDeadPHIs && KnownNonDeadPHIs->contains(CurPN))
-        break;
-      VisitedPHIs.push_back(CurPN);
-    }
-    I = *Next;
-  }
-
-  if (KnownNonDeadPHIs)
-    KnownNonDeadPHIs->insert_range(VisitedPHIs);
-
-  return nullptr;
+  return true;
 }
 
 /// RecursivelyDeleteDeadPHINode - If the specified value is an effectively
@@ -655,17 +623,35 @@ llvm::findDeadPHICycleOrEnd(PHINode *PN,
 bool llvm::RecursivelyDeleteDeadPHINode(
     PHINode *PN, const TargetLibraryInfo *TLI, llvm::MemorySSAUpdater *MSSAU,
     SmallPtrSetImpl<PHINode *> *KnownNonDeadPHIs) {
-  Instruction *Dead =
-      findDeadPHICycleOrEnd(PN, /*IgnoreUser=*/nullptr, KnownNonDeadPHIs);
-  if (!Dead)
-    return false;
-  if (Dead->use_empty())
-    return RecursivelyDeleteTriviallyDeadInstructions(Dead, TLI, MSSAU);
+  SmallPtrSet<Instruction*, 4> Visited;
+  SmallVector<PHINode *, 8> VisitedPHIs;
 
-  // Break the cycle and delete the instruction and its operands.
-  Dead->replaceAllUsesWith(PoisonValue::get(Dead->getType()));
-  (void)RecursivelyDeleteTriviallyDeadInstructions(Dead, TLI, MSSAU);
-  return true;
+  for (Instruction *I = PN; areAllUsesEqual(I) && !I->mayHaveSideEffects();
+       I = *I->user_begin()) {
+    if (I->use_empty())
+      return RecursivelyDeleteTriviallyDeadInstructions(I, TLI, MSSAU);
+
+    // If we find an instruction more than once, we're on a cycle that
+    // won't prove fruitful.
+    if (!Visited.insert(I).second) {
+      // Break the cycle and delete the instruction and its operands.
+      I->replaceAllUsesWith(PoisonValue::get(I->getType()));
+      (void)RecursivelyDeleteTriviallyDeadInstructions(I, TLI, MSSAU);
+      return true;
+    }
+
+    if (PHINode *CurPN = dyn_cast<PHINode>(I)) {
+      if (KnownNonDeadPHIs && KnownNonDeadPHIs->contains(CurPN))
+        break;
+      VisitedPHIs.push_back(CurPN);
+    }
+  }
+
+  if (KnownNonDeadPHIs)
+    for (PHINode *VisitedPN : VisitedPHIs)
+      KnownNonDeadPHIs->insert(VisitedPN);
+
+  return false;
 }
 
 static bool

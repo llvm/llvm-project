@@ -17,7 +17,7 @@
 
 using namespace llvm;
 
-template class LLVM_EXPORT_TEMPLATE
+template class LLVM_ABI_FOR_TEST
     llvm::GenericCycleInfo<llvm::MachineSSAContext>;
 
 char MachineCycleInfoWrapperPass::ID = 0;

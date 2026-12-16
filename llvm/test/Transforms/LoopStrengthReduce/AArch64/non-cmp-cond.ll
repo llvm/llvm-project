@@ -160,8 +160,8 @@ exit:
 ; termination condition.
 ; FIXME: We could potentially handle this by examining the operands of the 'and'
 ; instruction.
-define i64 @cmp_and(ptr %dst, i64 %n) {
-; CHECK-LABEL: define i64 @cmp_and(
+define void @cmp_and(ptr %dst, i64 %n) {
+; CHECK-LABEL: define void @cmp_and(
 ; CHECK-SAME: ptr [[DST:%.*]], i64 [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = add i64 [[N]], -1
@@ -177,7 +177,7 @@ define i64 @cmp_and(ptr %dst, i64 %n) {
 ; CHECK-NEXT:    [[SCEVGEP]] = getelementptr i8, ptr [[LSR_IV1]], i64 4
 ; CHECK-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    ret i64 [[VAL]]
+; CHECK-NEXT:    ret void
 ;
 entry:
   br label %loop
@@ -193,7 +193,7 @@ loop:
   br i1 %cond, label %loop, label %exit
 
 exit:
-  ret i64 %val
+  ret void
 }
 
 

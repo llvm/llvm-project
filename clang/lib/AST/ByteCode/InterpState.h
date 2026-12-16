@@ -210,8 +210,6 @@ public:
     return EvalKind == EvaluationKind::Dtor && VD == EvaluatingDecl;
   }
 
-  unsigned newStringID() { return StringID++; }
-
   /// Allocate memory and create a new InterpFrame for the given function.
   template <typename... Ts>
   InterpFrame *allocFrame(const Function *F, Ts &&...Args) {
@@ -285,8 +283,6 @@ public:
   /// ID identifying this evaluation.
   const unsigned EvalID;
   unsigned FrameDepth = 0;
-
-  unsigned StringID = 0;
 
   EvaluationKind EvalKind = EvaluationKind::None;
 

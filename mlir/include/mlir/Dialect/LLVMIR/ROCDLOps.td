@@ -208,6 +208,28 @@ def ROCDL_DsSwizzleOp : ROCDL_ConcreteNonMemIntrOp<"ds_swizzle", [], 1>,
   }];
 }
 
+def ROCDL_DsPermuteOp : ROCDL_ConcreteNonMemIntrOp<"ds_permute", [], 1>,
+  Arguments<(ins I32:$index,
+                 I32:$src)> {
+  let results = (outs I32:$res);
+  let assemblyFormat = [{
+    $index `,` $src  attr-dict `:` `(` type($index) `,` type($src) `)` `->` type($res)
+   }];
+  let description = [{
+    Perform a forward permute (scatter) across lanes.
+
+    Each active lane sends its `src` value to the destination lane
+    selected by `index`, which is expressed in bytes (4 bytes per lane).
+    In contrast, `rocdl.ds_bpermute` reads from the selected lane.
+
+    Example:
+    ```mlir
+    // Scatter each lane's value to the lane selected by %index.
+    %0 = rocdl.ds_permute %index, %src : (i32, i32) -> i32
+    ```
+  }];
+}
+
 def ROCDL_DsBpermuteOp : ROCDL_ConcreteNonMemIntrOp<"ds_bpermute", [], 1>,
   Arguments<(ins I32:$index,
                  I32:$src)> {

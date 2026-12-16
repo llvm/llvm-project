@@ -15,28 +15,22 @@ define i32 @sink_succ(i32 %argc, ptr nocapture %argv) nounwind uwtable ssp {
 ; CHECK-NEXT:    ## Child Loop BB0_2 Depth 2
 ; CHECK-NEXT:    ## Child Loop BB0_3 Depth 3
 ; CHECK-NEXT:    movl $1, %ecx
-; CHECK-NEXT:    xorl %edx, %edx
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  LBB0_2: ## %for.body1.lr
 ; CHECK-NEXT:    ## Parent Loop BB0_1 Depth=1
 ; CHECK-NEXT:    ## => This Loop Header: Depth=2
 ; CHECK-NEXT:    ## Child Loop BB0_3 Depth 3
-; CHECK-NEXT:    movl $1, %edi
+; CHECK-NEXT:    movl %ecx, %edx
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  LBB0_3: ## %for.body1
 ; CHECK-NEXT:    ## Parent Loop BB0_1 Depth=1
 ; CHECK-NEXT:    ## Parent Loop BB0_2 Depth=2
 ; CHECK-NEXT:    ## => This Inner Loop Header: Depth=3
-; CHECK-NEXT:    movl %edi, (%rsi)
-; CHECK-NEXT:    movl %edi, %r8d
-; CHECK-NEXT:    incl %edi
-; CHECK-NEXT:    leal 1(%rdx,%r8), %r8d
-; CHECK-NEXT:    cmpl $2, %r8d
+; CHECK-NEXT:    decl %edx
 ; CHECK-NEXT:    jne LBB0_3
 ; CHECK-NEXT:  ## %bb.4: ## %for.inc40.i
 ; CHECK-NEXT:    ## in Loop: Header=BB0_2 Depth=2
 ; CHECK-NEXT:    incl %ecx
-; CHECK-NEXT:    decl %edx
 ; CHECK-NEXT:    cmpl $32, %ecx
 ; CHECK-NEXT:    jne LBB0_2
 ; CHECK-NEXT:  ## %bb.5: ## %exit
@@ -45,13 +39,11 @@ define i32 @sink_succ(i32 %argc, ptr nocapture %argv) nounwind uwtable ssp {
 ; CHECK-NEXT:    cmpl $10, %eax
 ; CHECK-NEXT:    jne LBB0_1
 ; CHECK-NEXT:  ## %bb.6: ## %for.body2.preheader
-; CHECK-NEXT:    movl $1, %eax
+; CHECK-NEXT:    movl $2048, %eax ## imm = 0x800
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  LBB0_7: ## %for.body2
 ; CHECK-NEXT:    ## =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    movl %eax, (%rsi)
-; CHECK-NEXT:    incl %eax
-; CHECK-NEXT:    cmpl $2049, %eax ## imm = 0x801
+; CHECK-NEXT:    decl %eax
 ; CHECK-NEXT:    jne LBB0_7
 ; CHECK-NEXT:  ## %bb.8: ## %for.end20
 ; CHECK-NEXT:    xorl %eax, %eax
@@ -71,7 +63,6 @@ for.body1:
   %iv.i = phi i64 [ 0, %for.body1.lr ], [ %iv.next.i, %for.body1 ]
   %iv.next.i = add i64 %iv.i, 1
   %lftr.wideiv32 = trunc i64 %iv.next.i to i32
-  store i32 %lftr.wideiv32, ptr %argv
   %exitcond33 = icmp eq i32 %lftr.wideiv32, %iv30
   br i1 %exitcond33, label %for.inc40.i, label %for.body1
 
@@ -89,7 +80,6 @@ for.body2:
   %iv = phi i64 [ %iv.next, %for.body2 ], [ 0, %exit ]
   %iv.next = add i64 %iv, 1
   %lftr.wideiv = trunc i64 %iv.next to i32
-  store i32 %lftr.wideiv, ptr %argv
   %exitcond = icmp eq i32 %lftr.wideiv, 2048
   br i1 %exitcond, label %for.end20, label %for.body2
 
