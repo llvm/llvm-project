@@ -961,6 +961,9 @@ CXCursor cxcursor::MakeCXCursor(const Stmt *S, const Decl *Parent,
   case Stmt::OMPTargetGenericLoopDirectiveClass:
     K = CXCursor_OMPTargetGenericLoopDirective;
     break;
+  case Stmt::BuiltinElementwiseCastExprClass:
+    K = CXCursor_UnexposedExpr;
+    break;
   case Stmt::BuiltinBitCastExprClass:
     K = CXCursor_BuiltinBitCastExpr;
     break;

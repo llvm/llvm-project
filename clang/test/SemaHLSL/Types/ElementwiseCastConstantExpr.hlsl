@@ -1,5 +1,5 @@
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.6-library -finclude-default-header -fnative-half-type -fnative-int16-type -std=hlsl202x -verify %s
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.6-library -finclude-default-header -fnative-half-type -fnative-int16-type -std=hlsl202x -fexperimental-new-constant-interpreter -verify %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.6-library -finclude-default-header -fnative-half-type -fnative-int16-type -std=hlsl202x -Wno-deprecated-hlsl-elementwise-cast -verify %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.6-library -finclude-default-header -fnative-half-type -fnative-int16-type -std=hlsl202x -Wno-deprecated-hlsl-elementwise-cast -fexperimental-new-constant-interpreter -verify %s
 
 using namespace hlsl;
 
@@ -28,6 +28,15 @@ struct B2 : B1 {
   int D;
   bool BB;
 };
+
+export void builtin_elementwise_cast() {
+  constexpr int Values[2] = {3, 5};
+  constexpr float2 Vector = __builtin_elementwise_cast(float2, Values);
+  _Static_assert(Vector[0] == 3.0 && Vector[1] == 5.0, "");
+
+  constexpr B1 Record = __builtin_elementwise_cast(B1, Vector);
+  _Static_assert(Record.A == 3.0 && Record.B == 5.0, "");
+}
 
 export void fn() {
   _Static_assert(((float4)(int[6]){1,2,3,4,5,6}).x == 1.0, "Woo!");
