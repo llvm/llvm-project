@@ -4,16 +4,11 @@
 define i32 @delete_dead_loop_after_exit_rewrite(i32 %n, i32 %step) {
 ; CHECK-LABEL: define i32 @delete_dead_loop_after_exit_rewrite(
 ; CHECK-SAME: i32 [[N:%.*]], i32 [[STEP:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[SMAX:%.*]] = call i32 @llvm.smax.i32(i32 [[N]], i32 1)
 ; CHECK-NEXT:    [[MUL:%.*]] = mul i32 [[STEP]], [[SMAX]]
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[IV_NEXT]] = add i32 [[IV]], 1
-; CHECK-NEXT:    [[COND:%.*]] = icmp slt i32 [[IV_NEXT]], [[N]]
-; CHECK-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
-; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret i32 [[MUL]]
 ;
 entry:

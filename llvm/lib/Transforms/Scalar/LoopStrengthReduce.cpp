@@ -110,6 +110,7 @@
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Scalar.h"
+#include "llvm/Transforms/Scalar/LoopPassManager.h"
 #include "llvm/Transforms/Utils.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/Local.h"
@@ -7219,7 +7220,8 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
                                DominatorTree &DT, LoopInfo &LI,
                                const TargetTransformInfo &TTI,
                                AssumptionCache &AC, TargetLibraryInfo &TLI,
-                               MemorySSA *MSSA, bool PreserveLCSSA) {
+                               MemorySSA *MSSA, bool PreserveLCSSA,
+                               bool &ShouldDelete) {
   const ScalarOptions &Opts = getScalarOptions(*L);
 
   // Debug preservation - before we start removing anything identify which DVI
@@ -7268,7 +7270,8 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
   // When this is the case, if the exit value of the IV can be calculated using
   // SCEV, we can replace the exit block PHI with the final value of the IV and
   // skip the updates in each loop iteration.
-  if (L->isRecursivelyLCSSAForm(DT, LI) && L->getExitBlock()) {
+  bool IsLCSSA = L->isRecursivelyLCSSAForm(DT, LI);
+  if (IsLCSSA && L->getExitBlock()) {
     SmallVector<WeakTrackingVH, 16> DeadInsts;
     SCEVExpander Rewriter(SE, "lsr", true);
     int Rewrites = rewriteLoopExitValues(L, &LI, &TLI, &SE, &TTI, Rewriter, &DT,
@@ -7281,6 +7284,18 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
       DeleteDeadPHIs(L->getHeader(), &TLI, MSSAU.get());
     }
   }
+
+  ShouldDelete = false;
+  if (Changed && IsLCSSA && hasDeletableLoopExits(L, LI)) {
+    SmallVector<BasicBlock *, 4> ExitingBlocks;
+    L->getExitingBlocks(ExitingBlocks);
+    BasicBlock *Preheader = L->getLoopPreheader();
+    BasicBlock *ExitBlock = L->getUniqueExitBlock();
+    ShouldDelete = isLoopDead(L, SE, ExitingBlocks, ExitBlock, Changed,
+                              Preheader, LI, MSSAU.get());
+  }
+  if (ShouldDelete)
+    return true;
 
   if (!Changed || SalvageableDVIRecords.empty() ||
       llvm::none_of(SalvageableDVIRecords, [](const auto &Rec) {
@@ -7306,7 +7321,7 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
   return Changed;
 }
 
-bool LoopStrengthReduce::runOnLoop(Loop *L, LPPassManager & /*LPM*/) {
+bool LoopStrengthReduce::runOnLoop(Loop *L, LPPassManager &LPM) {
   if (skipLoop(L))
     return false;
 
@@ -7324,17 +7339,32 @@ bool LoopStrengthReduce::runOnLoop(Loop *L, LPPassManager & /*LPM*/) {
   MemorySSA *MSSA = nullptr;
   if (MSSAAnalysis)
     MSSA = &MSSAAnalysis->getMSSA();
-  return ReduceLoopStrength(L, IU, SE, DT, LI, TTI, AC, TLI, MSSA,
-                            /*PreserveLCSSA=*/false);
+  bool ShouldDelete = false;
+  if (!ReduceLoopStrength(L, IU, SE, DT, LI, TTI, AC, TLI, MSSA,
+                          /*PreserveLCSSA=*/false, ShouldDelete))
+    return false;
+
+  if (ShouldDelete) {
+    deleteDeadLoop(L, &DT, &SE, &LI, MSSA);
+    LPM.markLoopAsDeleted(*L);
+  }
+  return true;
 }
 
 PreservedAnalyses LoopStrengthReducePass::run(Loop &L, LoopAnalysisManager &AM,
                                               LoopStandardAnalysisResults &AR,
-                                              LPMUpdater &) {
+                                              LPMUpdater &Updater) {
+  bool ShouldDelete = false;
   if (!ReduceLoopStrength(&L, AM.getResult<IVUsersAnalysis>(L, AR), AR.SE,
                           AR.DT, AR.LI, AR.TTI, AR.AC, AR.TLI, AR.MSSA,
-                          /*PreserveLCSSA=*/true))
+                          /*PreserveLCSSA=*/true, ShouldDelete))
     return PreservedAnalyses::all();
+
+  if (ShouldDelete) {
+    std::string LoopName = std::string(L.getName());
+    deleteDeadLoop(&L, &AR.DT, &AR.SE, &AR.LI, AR.MSSA);
+    Updater.markLoopAsDeleted(L, LoopName);
+  }
 
   auto PA = getLoopPassPreservedAnalyses();
   if (AR.MSSA)
