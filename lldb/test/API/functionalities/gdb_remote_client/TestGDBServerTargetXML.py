@@ -1172,6 +1172,6 @@ class TestGDBServerTargetXML(GDBRemoteTestBase):
             self, self.dbg.GetListener(), process, [lldb.eStateStopped]
         )
 
-        self.expect("register read big", substrs=["4141"], matching=False)
+        self.expect("register read big", substrs=["big", "error: unavailable"])
         self.match("register read x0", ["x0 = 0x0807060504030201"])
         self.match("register read pc", ["pc = 0x1817161514131211"])
