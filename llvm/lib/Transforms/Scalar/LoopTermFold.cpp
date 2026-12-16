@@ -122,17 +122,22 @@ canFoldTermCondOfLoop(Loop *L, ScalarEvolution &SE, DominatorTree &DT,
   const SCEV *BECount = SE.getBackedgeTakenCount(L);
   SCEVExpander Expander(SE, "lsr_fold_term_cond");
 
-  // If the loop exits once LHS equals RHS, ToFold has moved from its start
-  // value to RHS by then. ToFoldDist is the distance it has covered.
+  // LHS is the post-increment value of ToFold. If the loop exits once LHS
+  // equals RHS, ToFoldDist is the distance from the start value of ToFold to
+  // its post-increment value on the exiting iteration.
   bool ExitIfTrue = !L->contains(BI->getSuccessor(0));
   bool ExitsOnEq = TermCond->getPredicate() ==
                    (ExitIfTrue ? ICmpInst::ICMP_EQ : ICmpInst::ICMP_NE);
-  const SCEV *ToFoldStartS, *ToFoldStepS, *ToFoldDist = nullptr;
+  const SCEV *ToFoldStartS = nullptr;
+  const SCEV *ToFoldStepS = nullptr;
+  const SCEV *ToFoldDist = nullptr;
   if (ExitsOnEq &&
       match(SE.getSCEV(ToFold),
             m_scev_AffineAddRec(m_SCEV(ToFoldStartS), m_SCEV(ToFoldStepS),
                                 m_SpecificLoop(L))))
     ToFoldDist = SE.getMinusSCEV(SE.getSCEV(RHS), ToFoldStartS);
+  const SCEV *NegToFoldStepS =
+      ToFoldDist ? SE.getNegativeSCEV(ToFoldStepS) : nullptr;
 
   PHINode *ToHelpFold = nullptr;
   const SCEV *TermValueS = nullptr;
@@ -170,16 +175,16 @@ canFoldTermCondOfLoop(Loop *L, ScalarEvolution &SE, DominatorTree &DT,
         !SE.isKnownNonZero(AddRec->getStepRecurrence(SE)))
       continue;
 
-    // An IV with the same step as ToFold has moved the same distance from its
-    // start value, and an IV with the opposite step has moved that distance in
-    // the other direction. Unlike the backedge-taken count, the distance
-    // contains no division by the step.
+    // The post-increment value of an IV with the same step as ToFold is the
+    // same distance from its start value, and that of an IV with the opposite
+    // step is that distance in the other direction. Unlike the backedge-taken
+    // count, the distance contains no division by the step.
     const SCEV *Start = AddRec->getStart();
     const SCEV *Step = AddRec->getStepRecurrence(SE);
     const SCEV *TermValueSLocal;
     if (ToFoldDist && Step == ToFoldStepS)
       TermValueSLocal = SE.getAddExpr(Start, ToFoldDist);
-    else if (ToFoldDist && Step == SE.getNegativeSCEV(ToFoldStepS))
+    else if (ToFoldDist && Step == NegToFoldStepS)
       TermValueSLocal = SE.getMinusSCEV(Start, ToFoldDist);
     else
       TermValueSLocal =
