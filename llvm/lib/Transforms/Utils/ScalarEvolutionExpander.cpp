@@ -1205,6 +1205,14 @@ SCEVExpander::expandAddRecExprLiterally(SCEVUseT<const SCEVAddRecExpr *> S) {
         I->setHasNoUnsignedWrap(false);
       if (!S->hasNoSignedWrap())
         I->setHasNoSignedWrap(false);
+    } else if (auto *GEP = dyn_cast<GetElementPtrInst>(Result)) {
+      GEPNoWrapFlags NW = S->hasNoUnsignedWrap()
+                              ? GEPNoWrapFlags::noUnsignedWrap()
+                              : GEPNoWrapFlags::none();
+      if (GEP->getNoWrapFlags() != (GEP->getNoWrapFlags() & NW)) {
+        rememberFlags(GEP);
+        GEP->setNoWrapFlags(GEP->getNoWrapFlags() & NW);
+      }
     }
 
     // For an expansion to use the postinc form, the client must call
