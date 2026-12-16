@@ -2740,6 +2740,15 @@ bool RISCVTargetLowering::shouldFoldSelectWithIdentityConstant(
   return true;
 }
 
+TargetLowering::AndOrSETCCFoldKind
+RISCVTargetLowering::isDesirableToCombineLogicOpOfSETCC(
+    const SDNode *LogicOp, const SDNode *SETCC0, const SDNode *SETCC1) const {
+  // MINU replaces one of two comparisons with zero.
+  if (SETCC0->getOperand(0).getValueType().isScalarInteger())
+    return AndOrSETCCFoldKind::UMin;
+  return AndOrSETCCFoldKind::None;
+}
+
 bool RISCVTargetLowering::shouldConvertConstantLoadToIntImm(const APInt &Imm,
                                                             Type *Ty) const {
   assert(Ty->isIntegerTy());

@@ -7298,6 +7298,18 @@ static SDValue foldAndOrOfSETCC(SDNode *LogicOp, SelectionDAG &DAG) {
   if (TargetPreference == AndOrSETCCFoldKind::None)
     return SDValue();
 
+  // The smaller of two unsigned values is zero if either of them is.
+  // (icmp eq A, 0) | (icmp eq B, 0) -> (icmp eq umin(A, B), 0)
+  // (icmp ne A, 0) & (icmp ne B, 0) -> (icmp ne umin(A, B), 0)
+  if ((TargetPreference & AndOrSETCCFoldKind::UMin) &&
+      TLI.isOperationLegal(ISD::UMIN, OpVT) && CCL == CCR &&
+      CCL == (LogicOp->getOpcode() == ISD::AND ? ISD::SETNE : ISD::SETEQ) &&
+      isNullOrNullSplat(LHS1) && isNullOrNullSplat(RHS1) &&
+      OpVT == RHS0.getValueType()) {
+    SDValue Min = DAG.getNode(ISD::UMIN, DL, OpVT, LHS0, RHS0);
+    return DAG.getSetCC(DL, VT, Min, LHS1, CCL);
+  }
+
   if (CCL == CCR &&
       CCL == (LogicOp->getOpcode() == ISD::AND ? ISD::SETNE : ISD::SETEQ) &&
       LHS0 == RHS0 && LHS1C && RHS1C && OpVT.isInteger()) {
