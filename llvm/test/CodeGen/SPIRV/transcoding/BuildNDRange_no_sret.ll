@@ -25,8 +25,8 @@ define spir_func void @test_ndrange_2D3D() local_unnamed_addr #0 {
 ; CHECK-SAME: %[[#r12]]
 
 ; CHECK: %[[#GS:]] = OpLoad %[[#Array3x64]] %[[#GSName]]
-; CHECK: %[[#LS:]] = OpLoad %8 %[[#LSName]]
-; CHECK: %[[#GO:]] = OpLoad %8 %[[#GOName]]
+; CHECK: %[[#LS:]] = OpLoad %[[#Array3x64]] %[[#LSName]]
+; CHECK: %[[#GO:]] = OpLoad %[[#Array3x64]] %[[#GOName]]
 ; CHECK: %[[#res2:]] = OpBuildNDRange %[[#TypeNDRangeStruct]] %[[#GS]] %[[#LS]] %[[#GO]]
 
 ; CHECK-NOT:    OpStore %[[#ret1:]] %[[#res1]]

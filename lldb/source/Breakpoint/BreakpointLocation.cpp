@@ -743,7 +743,8 @@ void BreakpointLocation::GetDescription(Stream *s,
 
     if (IsIndirect() && m_bp_site_sp) {
       Address resolved_address;
-      resolved_address.SetLoadAddress(m_bp_site_sp->GetLoadAddress(), target);
+      resolved_address.SetLoadAddress(m_bp_site_sp->GetProcessAddress(),
+                                      target);
       const Symbol *resolved_symbol =
           resolved_address.CalculateSymbolContextSymbol();
       if (resolved_symbol) {

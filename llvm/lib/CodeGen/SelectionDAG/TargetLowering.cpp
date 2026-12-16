@@ -3762,9 +3762,26 @@ bool TargetLowering::SimplifyDemandedVectorElts(
   }
   case ISD::FREEZE: {
     SDValue N0 = Op.getOperand(0);
+
+    APInt SrcUndef, SrcZero;
+    if (SimplifyDemandedVectorElts(N0, DemandedElts, SrcUndef, SrcZero, TLO,
+                                   Depth + 1))
+      return true;
+
     if (TLO.DAG.isGuaranteedNotToBeUndefOrPoison(
             N0, DemandedElts, UndefPoisonKind::UndefOrPoison, Depth + 1))
       return TLO.CombineTo(Op, N0);
+
+    if (!N0.isUndef() && DemandedElts.isSubsetOf(SrcUndef | SrcZero)) {
+      if (!DemandedElts.intersects(SrcZero))
+        return TLO.CombineTo(Op, TLO.DAG.getFreeze(TLO.DAG.getPOISON(VT)));
+
+      if (VT.isInteger())
+        return TLO.CombineTo(Op, TLO.DAG.getConstant(0, DL, VT));
+
+      if (!TLO.LegalTypes() || isTypeLegal(VT.getScalarType()))
+        return TLO.CombineTo(Op, TLO.DAG.getConstantFP(0.0, DL, VT));
+    }
 
     // TODO: Replace this with the general fold from DAGCombiner::visitFREEZE
     // freeze(op(x, ...)) -> op(freeze(x), ...).
@@ -14049,6 +14066,21 @@ SDValue TargetLowering::expandRoundInexactToOdd(EVT ResultVT, SDValue Op,
   return DAG.getNode(ISD::BITCAST, dl, ResultVT, Op);
 }
 
+SDValue TargetLowering::expandXRINT(SDNode *Node, SelectionDAG &DAG) const {
+  SDValue Arg = Node->getOperand(0);
+  EVT ArgVT = Arg.getValueType();
+  EVT ResVT = Node->getValueType(0);
+  if (ResVT.isVector() && (!isOperationLegalOrCustom(ISD::FRINT, ArgVT) ||
+                           !isOperationLegalOrCustom(ISD::FP_TO_SINT, ResVT)))
+    return SDValue();
+
+  SDLoc DL(Node);
+  SDValue RoundNode = DAG.getNode(ISD::FRINT, DL, ArgVT, Arg);
+  SDValue ConvertNode = DAG.getNode(ISD::FP_TO_SINT, DL, ResVT, RoundNode);
+  // Non-deterministic results are equivalent to freeze poison.
+  return DAG.getFreeze(ConvertNode);
+}
+
 SDValue TargetLowering::expandFP_ROUND(SDNode *Node, SelectionDAG &DAG) const {
   assert(Node->getOpcode() == ISD::FP_ROUND && "Unexpected opcode!");
   SDValue Op = Node->getOperand(0);
@@ -15105,7 +15137,7 @@ SDValue TargetLowering::scalarizeExtractedVectorLoad(EVT ResultVT,
     // extending load instead.
     ISD::LoadExtType ExtType =
         isLoadLegal(ResultVT, VecEltVT, Alignment,
-                    OriginalLoad->getAddressSpace(), ISD::ZEXTLOAD, false)
+                    OriginalLoad->getAddressSpace(), ISD::ZEXTLOAD)
             ? ISD::ZEXTLOAD
             : ISD::EXTLOAD;
     Load = DAG.getExtLoad(ExtType, DL, ResultVT, OriginalLoad->getChain(),

@@ -1313,17 +1313,14 @@ getConstantPowerOfTwoAlignment(mlir::Value alignArg) {
   return alignInt.getValue().getLimitedValue(llvm::Value::MaximumAlignment);
 }
 
-RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
-                                const CIRGenCallee &callee,
-                                ReturnValueSlot returnValue,
-                                const CallArgList &args,
-                                cir::CIRCallOpInterface *callOp,
-                                bool isMustTail, SourceRange clangLoc) {
-  QualType retTy = funcInfo.getReturnType();
-  cir::FuncType cirFuncTy = getTypes().getFunctionType(funcInfo);
+CIRGenFunction::CallGenInfo CIRGenFunction::getCallGenInfo(
+    SourceRange clangLoc, const CIRGenFunctionInfo &funcInfo,
+    const CIRGenCallee &callee, const CallArgList &args) {
   mlir::Location loc = getLoc(clangLoc);
 
-  SmallVector<mlir::Value, 16> cirCallArgs(args.size());
+  CIRGenFunction::CallGenInfo info;
+  info.operands.resize(args.size());
+  info.argAttrs.resize(funcInfo.arguments().size());
 
   const Decl *targetDecl = callee.getAbstractInfo().getCalleeDecl().getDecl();
 
@@ -1342,9 +1339,6 @@ RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
           targetDecl->hasAttr<TargetAttr>())))
       checkTargetFeatures(clangLoc.getBegin(), fd);
   }
-
-  const FunctionDecl *callerDecl = dyn_cast_or_null<FunctionDecl>(curCodeDecl);
-  const FunctionDecl *calleeDecl = dyn_cast_or_null<FunctionDecl>(targetDecl);
 
   assert(!cir::MissingFeatures::emitLifetimeMarkers());
 
@@ -1384,7 +1378,7 @@ RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
       // TODO(cir): When getFunctionType is added, assert that this isn't
       // needed.
       assert(!cir::MissingFeatures::opCallBitcastArg());
-      cirCallArgs[argNo] = v;
+      info.operands[argNo] = v;
     } else {
       Address src = Address::invalid();
       if (!arg.isAggregate()) {
@@ -1429,31 +1423,28 @@ RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
       // which shall be broken later by some lowering step into multiple
       // loads.
       assert(!cir::MissingFeatures::lowerAggregateLoadStore());
-      cirCallArgs[argNo] = builder.createLoad(argLoc, src);
+      info.operands[argNo] = builder.createLoad(argLoc, src);
     }
 
     if (CodeGenUtils::isArgumentMaybeUndef(
             targetDecl, funcInfo.getNumRequiredArgs(), argNo))
-      cirCallArgs[argNo] =
-          cir::FreezeOp::create(builder, loc, cirCallArgs[argNo]);
+      info.operands[argNo] =
+          cir::FreezeOp::create(builder, loc, info.operands[argNo]);
   }
 
   const CIRGenCallee &concreteCallee = callee.prepareConcreteCallee(*this);
-  mlir::Operation *calleePtr = concreteCallee.getFunctionPointer();
+  info.calleePtr = concreteCallee.getFunctionPointer();
 
   assert(!cir::MissingFeatures::opCallInAlloca());
 
-  mlir::NamedAttrList attrs;
-  std::vector<mlir::NamedAttrList> argAttrs(funcInfo.arguments().size());
-  mlir::NamedAttrList retAttrs;
   StringRef funcName;
-  if (auto calleeFuncOp = dyn_cast<cir::FuncOp>(calleePtr))
+  if (auto calleeFuncOp = dyn_cast<cir::FuncOp>(info.calleePtr))
     funcName = calleeFuncOp.getName();
 
   assert(!cir::MissingFeatures::opCallAttrs());
-  cir::CallingConv callingConv;
   cgm.constructAttributeList(funcName, funcInfo, callee.getAbstractInfo(),
-                             attrs, argAttrs, retAttrs, callingConv,
+                             info.attrs, info.argAttrs, info.retAttrs,
+                             info.callingConv,
                              /*attrOnCallSite=*/true, /*isThunk=*/false);
 
   if (targetDecl) {
@@ -1461,9 +1452,11 @@ RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
     // constant power of two also raise the `align` of the returned pointer.
     if (const auto *allocAlign = targetDecl->getAttr<AllocAlignAttr>()) {
       unsigned alignIdx = allocAlign->getParamIndex().getLLVMIndex();
-      assert(alignIdx < cirCallArgs.size() && "alloc_align index out of range");
-      argAttrs[alignIdx].set(mlir::LLVM::LLVMDialect::getAllocAlignAttrName(),
-                             mlir::UnitAttr::get(&getMLIRContext()));
+      assert(alignIdx < info.operands.size() &&
+             "alloc_align index out of range");
+      info.argAttrs[alignIdx].set(
+          mlir::LLVM::LLVMDialect::getAllocAlignAttrName(),
+          mlir::UnitAttr::get(&getMLIRContext()));
 
       // Classic skips raising the return alignment when sanitizing for
       // alignment, using the calling function's sanitizer set (the module-wide
@@ -1475,20 +1468,64 @@ RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
       assert(!cir::MissingFeatures::sanitizers());
       if (!sanOpts.has(SanitizerKind::Alignment)) {
         if (std::optional<uint64_t> align =
-                getConstantPowerOfTwoAlignment(cirCallArgs[alignIdx])) {
+                getConstantPowerOfTwoAlignment(info.operands[alignIdx])) {
           mlir::StringRef alignName =
               mlir::LLVM::LLVMDialect::getAlignAttrName();
-          if (auto oldAlign = retAttrs.getNamed(alignName))
+          if (auto oldAlign = info.retAttrs.getNamed(alignName))
             align = std::max<uint64_t>(
                 *align,
                 mlir::cast<mlir::IntegerAttr>(oldAlign->getValue()).getInt());
 
           if (*align > 1)
-            retAttrs.set(alignName, builder.getI64IntegerAttr(*align));
+            info.retAttrs.set(alignName, builder.getI64IntegerAttr(*align));
         }
       }
     }
   }
+
+  const FunctionDecl *callerDecl = dyn_cast_or_null<FunctionDecl>(curCodeDecl);
+  const FunctionDecl *calleeDecl = dyn_cast_or_null<FunctionDecl>(targetDecl);
+
+  // Add srcloc if we have [[gnu::error/warning]] or ShowInliningChain.
+  if (calleeDecl) {
+    bool needSrcLoc = calleeDecl->hasAttr<ErrorAttr>();
+    if (!needSrcLoc && cgm.getCodeGenOpts().ShowInliningChain)
+      needSrcLoc = calleeDecl->isInlined() ||
+                   calleeDecl->hasAttr<AlwaysInlineAttr>() ||
+                   calleeDecl->getStorageClass() == SC_Static ||
+                   calleeDecl->isInAnonymousNamespace();
+    if (needSrcLoc)
+      info.attrs.set(
+          cir::CIRDialect::getSrcLocAttrName(),
+          builder.getI64IntegerAttr(clangLoc.getBegin().getRawEncoding()));
+  }
+
+  // Sema/emitAttributedStmt (see
+  // https://github.com/llvm/llvm-project/issues/214764) should one-day enforce
+  // that only one of these is valid at a time. For now, we have the same 'bug'
+  // as classic codegen where we can end up having BOTH of these.
+  if (inNoInlineAttributedStmt)
+    info.inlineKind = cir::InlineKind::NoInline;
+  if (inAlwaysInlineAttributedStmt &&
+      !cgm.getTargetCIRGenInfo().wouldInliningViolateFunctionCallABI(
+          callerDecl, calleeDecl))
+    info.inlineKind = cir::InlineKind::AlwaysInline;
+
+  return info;
+}
+
+RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
+                                const CIRGenCallee &callee,
+                                ReturnValueSlot returnValue,
+                                const CallArgList &args,
+                                cir::CIRCallOpInterface *callOp,
+                                bool isMustTail, SourceRange clangLoc) {
+  QualType retTy = funcInfo.getReturnType();
+  cir::FuncType cirFuncTy = getTypes().getFunctionType(funcInfo);
+  mlir::Location loc = getLoc(clangLoc);
+
+  auto [cirCallArgs, attrs, argAttrs, retAttrs, callingConv, calleePtr,
+        inlineKind] = getCallGenInfo(clangLoc, funcInfo, callee, args);
 
   // TODO(cir): Classic CodeGen redirects calls to OpenCL kernels to a
   // non-kernel stub (__clang_ocl_kern_imp_*), since kernel calling conventions
@@ -1562,30 +1599,8 @@ RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
   if (callOp)
     *callOp = theCall;
 
-  // Add srcloc if we have [[gnu::error/warning]] or ShowInliningChain.
-  if (calleeDecl) {
-    bool needSrcLoc = calleeDecl->hasAttr<ErrorAttr>();
-    if (!needSrcLoc && cgm.getCodeGenOpts().ShowInliningChain)
-      needSrcLoc = calleeDecl->isInlined() ||
-                   calleeDecl->hasAttr<AlwaysInlineAttr>() ||
-                   calleeDecl->getStorageClass() == SC_Static ||
-                   calleeDecl->isInAnonymousNamespace();
-    if (needSrcLoc)
-      theCall->setAttr(
-          cir::CIRDialect::getSrcLocAttrName(),
-          builder.getI64IntegerAttr(clangLoc.getBegin().getRawEncoding()));
-  }
-
-  // Sema/emitAttributedStmt (see
-  // https://github.com/llvm/llvm-project/issues/214764) should one-day enforce
-  // that only one of these is valid at a time. For now, we have the same 'bug'
-  // as classic codegen where we can end up having BOTH of these.
-  if (inNoInlineAttributedStmt)
-    theCall.setInlineKind(cir::InlineKind::NoInline);
-  if (inAlwaysInlineAttributedStmt &&
-      !cgm.getTargetCIRGenInfo().wouldInliningViolateFunctionCallABI(
-          callerDecl, calleeDecl))
-    theCall.setInlineKind(cir::InlineKind::AlwaysInline);
+  if (inlineKind)
+    theCall.setInlineKind(*inlineKind);
 
   if (isMustTail) {
     // PPC/MIPS have some diagnostics for classic-codegen, but we don't support

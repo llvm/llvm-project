@@ -124,7 +124,7 @@ removeEmptyPTLoad(Ctx &ctx, SmallVector<std::unique_ptr<PhdrEntry>, 0> &phdrs) {
   phdrs.erase(it, phdrs.end());
 }
 
-static Defined *addOptionalRegular(Ctx &ctx, StringRef name, SectionBase *sec,
+static Defined *addOptionalRegular(Ctx &ctx, StringRef name, OutputSection *sec,
                                    uint64_t val, uint8_t stOther = STV_HIDDEN) {
   Symbol *s = ctx.symtab->find(name);
   if (!s || s->isDefined() || s->isCommon())
@@ -133,7 +133,7 @@ static Defined *addOptionalRegular(Ctx &ctx, StringRef name, SectionBase *sec,
   ctx.synthesizedSymbols.push_back(s);
   s->resolve(ctx, Defined{ctx.internalFile, StringRef(), STB_GLOBAL, stOther,
                           STT_NOTYPE, val,
-                          /*size=*/0, sec});
+                          /*size=*/0, sec ? &sec->anchor : nullptr});
   s->isUsedInRegularObj = true;
   return cast<Defined>(s);
 }
@@ -199,7 +199,7 @@ void elf::addReservedSymbols(Ctx &ctx) {
 
     s->resolve(ctx, Defined{ctx.internalFile, StringRef(), STB_GLOBAL,
                             STV_HIDDEN, STT_NOTYPE, gotOff, /*size=*/0,
-                            ctx.out.elfHeader.get()});
+                            &ctx.out.elfHeader->anchor});
     ctx.sym.globalOffsetTable = cast<Defined>(s);
   }
 
@@ -239,7 +239,8 @@ void elf::addReservedSymbols(Ctx &ctx) {
   ctx.sym.edata2 = add("_edata", -1);
 }
 
-static void demoteDefined(Defined &sym, DenseMap<SectionBase *, size_t> &map) {
+static void demoteDefined(Defined &sym,
+                          DenseMap<InputSectionBase *, size_t> &map) {
   if (map.empty())
     for (auto [i, sec] : llvm::enumerate(sym.file->getSections()))
       map.try_emplace(sec, i);
@@ -266,7 +267,7 @@ static void demoteSymbolsAndComputeIsPreemptible(Ctx &ctx) {
   ArrayRef<Symbol *> syms = ctx.symtab->getSymbols();
   constexpr size_t chunkSize = 4096;
   parallelFor(0, (syms.size() + chunkSize - 1) / chunkSize, [&](size_t c) {
-    DenseMap<InputFile *, DenseMap<SectionBase *, size_t>> sectionIndexMap;
+    DenseMap<InputFile *, DenseMap<InputSectionBase *, size_t>> sectionIndexMap;
     size_t begin = c * chunkSize;
     for (Symbol *sym :
          syms.slice(begin, std::min(chunkSize, syms.size() - begin))) {
@@ -436,7 +437,7 @@ static bool shouldKeepInSymtab(Ctx &ctx, const Defined &sym) {
 bool elf::includeInSymtab(Ctx &ctx, const Symbol &b) {
   if (auto *d = dyn_cast<Defined>(&b)) {
     // Always include absolute symbols.
-    SectionBase *sec = d->section;
+    InputSectionBase *sec = d->section;
     if (!sec)
       return true;
     assert(sec->isLive());
@@ -458,7 +459,7 @@ static void demoteAndCopyLocalSymbols(Ctx &ctx) {
   auto symsVec =
       std::make_unique<SmallVector<Symbol *, 0>[]>(ctx.objectFiles.size());
   parallelForFineGrained(ctx.objectFiles.size(), [&](size_t i) {
-    DenseMap<SectionBase *, size_t> sectionIndexMap;
+    DenseMap<InputSectionBase *, size_t> sectionIndexMap;
     for (Symbol *b : ctx.objectFiles[i]->getLocalSymbols()) {
       assert(b->isLocal() && "should have been caught in initializeSymbols()");
       auto *dr = dyn_cast<Defined>(b);
@@ -532,7 +533,8 @@ template <class ELFT> void Writer<ELFT>::addSectionSymbols() {
     // start of the output section and isec.
     ctx.in.symTab->addSymbol(makeDefined(isec->file, "", STB_LOCAL,
                                          /*stOther=*/0, STT_SECTION,
-                                         /*value=*/0, /*size=*/0, &osec));
+                                         /*value=*/0, /*size=*/0,
+                                         &osec.anchor));
   }
 }
 
@@ -825,7 +827,7 @@ static bool updateRelIpltSymbols(Ctx &ctx) {
   if (ctx.sym.relaIpltStart) {
     auto &dyn = getIRelativeSection(ctx);
     if (dyn.isNeeded()) {
-      SectionBase *oldSec = ctx.sym.relaIpltEnd->section;
+      InputSectionBase *oldSec = ctx.sym.relaIpltEnd->section;
       uint64_t oldVal = ctx.sym.relaIpltEnd->value;
       ctx.sym.relaIpltStart->section = &dyn;
       ctx.sym.relaIpltEnd->section = &dyn;
@@ -873,18 +875,18 @@ template <class ELFT> void Writer<ELFT>::setReservedSymbolSections() {
     // _etext is the first location after the last non-large section in a
     // read-only loadable segment. .text and .ltext may share a segment.
     if (ctx.sym.etext1)
-      ctx.sym.etext1->section = lastRO;
+      ctx.sym.etext1->section = &lastRO->anchor;
     if (ctx.sym.etext2)
-      ctx.sym.etext2->section = lastRO;
+      ctx.sym.etext2->section = &lastRO->anchor;
   }
 
   if (last) {
     // _edata points to the end of the last non-large mapped initialized
     // section.
-    OutputSection *edata = nullptr;
+    InputSectionBase *edata = nullptr;
     for (OutputSection *os : ctx.outputSections) {
       if (os->type != SHT_NOBITS && !isLarge(os))
-        edata = os;
+        edata = &os->anchor;
       if (os == last->lastSec)
         break;
     }
@@ -896,16 +898,17 @@ template <class ELFT> void Writer<ELFT>::setReservedSymbolSections() {
 
     // _end is the first location after the uninitialized data region.
     if (ctx.sym.end1)
-      ctx.sym.end1->section = last->lastSec;
+      ctx.sym.end1->section = &last->lastSec->anchor;
     if (ctx.sym.end2)
-      ctx.sym.end2->section = last->lastSec;
+      ctx.sym.end2->section = &last->lastSec->anchor;
   }
 
   if (ctx.sym.bss) {
     // On RISC-V, set __bss_start to the start of .sbss if present.
     OutputSection *sbss =
         ctx.arg.emachine == EM_RISCV ? findSection(ctx, ".sbss") : nullptr;
-    ctx.sym.bss->section = sbss ? sbss : findSection(ctx, ".bss");
+    OutputSection *bss = sbss ? sbss : findSection(ctx, ".bss");
+    ctx.sym.bss->section = bss ? &bss->anchor : nullptr;
   }
 
   // Setup MIPS _gp_disp/__gnu_local_gp symbols which should
@@ -915,7 +918,7 @@ template <class ELFT> void Writer<ELFT>::setReservedSymbolSections() {
     // and use this address to calculate default _gp value.
     for (OutputSection *os : ctx.outputSections) {
       if (os->flags & SHF_MIPS_GPREL) {
-        ctx.sym.mipsGp->section = os;
+        ctx.sym.mipsGp->section = &os->anchor;
         ctx.sym.mipsGp->value = 0x7ff0;
         break;
       }
@@ -1153,8 +1156,8 @@ static DenseMap<const InputSectionBase *, int> buildSectionOrder(Ctx &ctx) {
       maybeWarnUnorderableSymbol(ctx, sym);
 
       if (auto *d = dyn_cast<Defined>(sym)) {
-        if (auto *sec = dyn_cast_or_null<InputSectionBase>(d->section)) {
-          int &priority = sectionOrder[cast<InputSectionBase>(sec)];
+        if (auto *sec = d->section) {
+          int &priority = sectionOrder[sec];
           priority = std::min(priority, ent->priority);
         }
       }
@@ -1504,7 +1507,7 @@ static void randomizeSectionPadding(Ctx &ctx) {
         for (InputSection *isec : isd->sections) {
           // Probability of inserting padding is 1 in 16.
           if (g() % 16 == 0)
-            tmp.push_back(make<PaddingSection>(ctx, isec->addralign, os));
+            tmp.push_back(make<PaddingSection>(ctx, isec->addralign(), os));
           tmp.push_back(isec);
         }
         isd->sections = std::move(tmp);
@@ -1694,11 +1697,7 @@ static void fixSymbolsAfterShrinking(Ctx &ctx) {
       if (!def)
         return;
 
-      const SectionBase *sec = def->section;
-      if (!sec)
-        return;
-
-      const InputSectionBase *inputSec = dyn_cast<InputSectionBase>(sec);
+      const InputSectionBase *inputSec = def->section;
       if (!inputSec || !inputSec->bytesDropped)
         return;
 
@@ -2122,7 +2121,7 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
 
   if (ctx.script->noCrossRefs.size()) {
     llvm::TimeTraceScope timeScope("Check NOCROSSREFS");
-    checkNoCrossRefs<ELFT>(ctx);
+    checkNoCrossRefs(ctx);
   }
 
   {
@@ -2735,7 +2734,7 @@ template <class ELFT> void Writer<ELFT>::setPhdrs() {
       p->p_memsz = p->p_filesz;
       p->p_offset = first->offset + ctx.in.armExidx->outSecOff;
       p->p_vaddr = first->addr + ctx.in.armExidx->outSecOff;
-      p->p_align = ctx.in.armExidx->addralign;
+      p->p_align = ctx.in.armExidx->addralign();
       if (!p->hasLMA)
         p->p_paddr = first->getLMA() + ctx.in.armExidx->outSecOff;
       return;

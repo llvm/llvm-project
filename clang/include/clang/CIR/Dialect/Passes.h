@@ -55,6 +55,9 @@ void registerCIRDialectTranslation(mlir::MLIRContext &context);
 
 } // namespace mlir
 
+#define GEN_PASS_DECL_ACCCIRPOINTERSECTIONREWRITE
+#include "clang/CIR/Dialect/Passes.h.inc"
+
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "clang/CIR/Dialect/Passes.h.inc"
