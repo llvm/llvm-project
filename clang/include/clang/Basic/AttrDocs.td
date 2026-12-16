@@ -6657,7 +6657,7 @@ void f () {
   }];
 }
 
-def AnyX86NoCfCheckDocs : Documentation {
+def NoCfCheckDocs : Documentation {
   let Category = DocCatFunction;
   let Content = [{
 Jump Oriented Programming attacks rely on tampering with addresses used by
