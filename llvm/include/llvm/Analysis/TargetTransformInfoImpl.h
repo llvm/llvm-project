@@ -556,17 +556,19 @@ public:
 
   virtual bool enableSelectOptimize() const { return true; }
 
-  virtual bool shouldTreatInstructionLikeSelect(const Instruction *I) const {
+  virtual bool shouldTreatInstructionLikeSelect(const Instruction *I,
+                                                bool IsLeader) const {
     // A select with two constant operands will usually be better left as a
     // select.
     using namespace llvm::PatternMatch;
     if (match(I, m_Select(m_Value(), m_Constant(), m_Constant())))
       return false;
     // If the select is a logical-and/logical-or then it is better treated as a
-    // and/or by the backend.
+    // and/or by the backend, unless it joins a group that is converted anyway.
     return isa<SelectInst>(I) &&
-           !match(I, m_CombineOr(m_LogicalAnd(m_Value(), m_Value()),
-                                 m_LogicalOr(m_Value(), m_Value())));
+           (!IsLeader ||
+            !match(I, m_CombineOr(m_LogicalAnd(m_Value(), m_Value()),
+                                  m_LogicalOr(m_Value(), m_Value()))));
   }
 
   virtual bool enableInterleavedAccessVectorization() const { return false; }
@@ -1469,11 +1471,8 @@ public:
     // any their index is a non-const.
     // If no known dependecies between the pointers cost is calculated as a sum
     // of costs of GEP instructions.
-    for (const Value *V : Ptrs) {
-      const auto *GEP = dyn_cast<GetElementPtrInst>(V);
-      if (!GEP)
-        continue;
-      if (Info.isSameBase() && V != Base) {
+    for (const auto *GEP : make_isa_range<GetElementPtrInst>(Ptrs)) {
+      if (Info.isSameBase() && GEP != Base) {
         if (GEP->hasAllConstantIndices())
           continue;
         Cost += static_cast<const T *>(this)->getArithmeticInstrCost(

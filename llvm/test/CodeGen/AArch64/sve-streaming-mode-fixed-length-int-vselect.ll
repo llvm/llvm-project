@@ -310,8 +310,8 @@ define void @select_v32i8(ptr %a, ptr %b) {
 ; NONEON-NOSVE-NEXT:    ldrb w9, [sp, #163]
 ; NONEON-NOSVE-NEXT:    str w8, [sp, #8] // 4-byte Spill
 ; NONEON-NOSVE-NEXT:    ldrb w8, [sp, #147]
-; NONEON-NOSVE-NEXT:    ldrb w11, [sp, #204]
-; NONEON-NOSVE-NEXT:    ldrb w10, [sp, #188]
+; NONEON-NOSVE-NEXT:    ldrb w11, [sp, #205]
+; NONEON-NOSVE-NEXT:    ldrb w10, [sp, #204]
 ; NONEON-NOSVE-NEXT:    ldrb w17, [sp, #201]
 ; NONEON-NOSVE-NEXT:    ldrb w16, [sp, #185]
 ; NONEON-NOSVE-NEXT:    stp w8, w9, [sp, #104] // 8-byte Folded Spill
@@ -368,19 +368,18 @@ define void @select_v32i8(ptr %a, ptr %b) {
 ; NONEON-NOSVE-NEXT:    ldrb w8, [sp, #157]
 ; NONEON-NOSVE-NEXT:    stp w8, w9, [sp, #24] // 8-byte Folded Spill
 ; NONEON-NOSVE-NEXT:    ldrb w8, [sp, #174]
-; NONEON-NOSVE-NEXT:    ldrb w9, [sp, #205]
+; NONEON-NOSVE-NEXT:    ldrb w9, [sp, #188]
 ; NONEON-NOSVE-NEXT:    str w8, [sp, #20] // 4-byte Spill
 ; NONEON-NOSVE-NEXT:    ldrb w8, [sp, #158]
 ; NONEON-NOSVE-NEXT:    str w8, [sp, #12] // 4-byte Spill
 ; NONEON-NOSVE-NEXT:    ldrb w8, [sp, #189]
-; NONEON-NOSVE-NEXT:    cmp w8, w9
-; NONEON-NOSVE-NEXT:    csel w8, w8, w9, eq
-; NONEON-NOSVE-NEXT:    cmp w10, w11
-; NONEON-NOSVE-NEXT:    ldr w9, [sp, #8] // 4-byte Reload
-; NONEON-NOSVE-NEXT:    strb w8, [sp, #237]
-; NONEON-NOSVE-NEXT:    strb w9, [sp, #238]
-; NONEON-NOSVE-NEXT:    csel w9, w10, w11, eq
+; NONEON-NOSVE-NEXT:    cmp w8, w11
+; NONEON-NOSVE-NEXT:    csel w8, w8, w11, eq
+; NONEON-NOSVE-NEXT:    cmp w9, w10
+; NONEON-NOSVE-NEXT:    ldr w11, [sp, #8] // 4-byte Reload
+; NONEON-NOSVE-NEXT:    csel w9, w9, w10, eq
 ; NONEON-NOSVE-NEXT:    cmp w12, w13
+; NONEON-NOSVE-NEXT:    strb w8, [sp, #237]
 ; NONEON-NOSVE-NEXT:    csel w8, w12, w13, eq
 ; NONEON-NOSVE-NEXT:    cmp w14, w15
 ; NONEON-NOSVE-NEXT:    strb w9, [sp, #236]
@@ -415,25 +414,26 @@ define void @select_v32i8(ptr %a, ptr %b) {
 ; NONEON-NOSVE-NEXT:    cmp w26, w27
 ; NONEON-NOSVE-NEXT:    strb w9, [sp, #226]
 ; NONEON-NOSVE-NEXT:    csel w9, w26, w27, eq
-; NONEON-NOSVE-NEXT:    strb w8, [sp, #225]
+; NONEON-NOSVE-NEXT:    strb w11, [sp, #238]
 ; NONEON-NOSVE-NEXT:    ldr w10, [sp, #12] // 4-byte Reload
+; NONEON-NOSVE-NEXT:    strb w8, [sp, #225]
+; NONEON-NOSVE-NEXT:    cmp w28, w29
 ; NONEON-NOSVE-NEXT:    strb w9, [sp, #224]
 ; NONEON-NOSVE-NEXT:    ldr w9, [sp, #20] // 4-byte Reload
-; NONEON-NOSVE-NEXT:    cmp w28, w29
 ; NONEON-NOSVE-NEXT:    csel w8, w28, w29, eq
+; NONEON-NOSVE-NEXT:    strb w8, [sp, #223]
 ; NONEON-NOSVE-NEXT:    ldp x20, x19, [sp, #320] // 16-byte Folded Reload
 ; NONEON-NOSVE-NEXT:    cmp w10, w9
-; NONEON-NOSVE-NEXT:    strb w8, [sp, #223]
-; NONEON-NOSVE-NEXT:    csel w9, w10, w9, eq
 ; NONEON-NOSVE-NEXT:    ldp x22, x21, [sp, #304] // 16-byte Folded Reload
+; NONEON-NOSVE-NEXT:    csel w9, w10, w9, eq
+; NONEON-NOSVE-NEXT:    ldp x24, x23, [sp, #288] // 16-byte Folded Reload
 ; NONEON-NOSVE-NEXT:    ldp w10, w8, [sp, #24] // 8-byte Folded Reload
 ; NONEON-NOSVE-NEXT:    strb w9, [sp, #222]
-; NONEON-NOSVE-NEXT:    ldp x24, x23, [sp, #288] // 16-byte Folded Reload
 ; NONEON-NOSVE-NEXT:    ldp x26, x25, [sp, #272] // 16-byte Folded Reload
-; NONEON-NOSVE-NEXT:    cmp w10, w8
 ; NONEON-NOSVE-NEXT:    ldp x28, x27, [sp, #256] // 16-byte Folded Reload
-; NONEON-NOSVE-NEXT:    csel w8, w10, w8, eq
+; NONEON-NOSVE-NEXT:    cmp w10, w8
 ; NONEON-NOSVE-NEXT:    ldp x29, x30, [sp, #240] // 16-byte Folded Reload
+; NONEON-NOSVE-NEXT:    csel w8, w10, w8, eq
 ; NONEON-NOSVE-NEXT:    ldp w10, w9, [sp, #32] // 8-byte Folded Reload
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #221]
 ; NONEON-NOSVE-NEXT:    cmp w10, w9
@@ -706,69 +706,69 @@ define void @select_v16i16(ptr %a, ptr %b) {
 ; NONEON-NOSVE-NEXT:    cmp w13, w12
 ; NONEON-NOSVE-NEXT:    ldrh w28, [sp, #56]
 ; NONEON-NOSVE-NEXT:    ldrh w29, [sp, #40]
-; NONEON-NOSVE-NEXT:    csel w16, w13, w12, eq
+; NONEON-NOSVE-NEXT:    csel w12, w13, w12, eq
 ; NONEON-NOSVE-NEXT:    cmp w15, w14
 ; NONEON-NOSVE-NEXT:    ldrh w27, [sp, #54]
-; NONEON-NOSVE-NEXT:    csel w17, w15, w14, eq
+; NONEON-NOSVE-NEXT:    csel w14, w15, w14, eq
 ; NONEON-NOSVE-NEXT:    ldrh w30, [sp, #38]
 ; NONEON-NOSVE-NEXT:    cmp w26, w25
 ; NONEON-NOSVE-NEXT:    ldrh w23, [sp, #52]
 ; NONEON-NOSVE-NEXT:    ldrh w24, [sp, #36]
-; NONEON-NOSVE-NEXT:    strh w16, [sp, #94]
-; NONEON-NOSVE-NEXT:    csel w16, w26, w25, eq
+; NONEON-NOSVE-NEXT:    strh w12, [sp, #94]
+; NONEON-NOSVE-NEXT:    csel w12, w26, w25, eq
 ; NONEON-NOSVE-NEXT:    cmp w29, w28
 ; NONEON-NOSVE-NEXT:    ldrh w21, [sp, #50]
 ; NONEON-NOSVE-NEXT:    ldrh w22, [sp, #34]
-; NONEON-NOSVE-NEXT:    strh w17, [sp, #92]
-; NONEON-NOSVE-NEXT:    csel w17, w29, w28, eq
+; NONEON-NOSVE-NEXT:    strh w14, [sp, #92]
+; NONEON-NOSVE-NEXT:    csel w14, w29, w28, eq
 ; NONEON-NOSVE-NEXT:    cmp w30, w27
 ; NONEON-NOSVE-NEXT:    ldrh w19, [sp, #48]
 ; NONEON-NOSVE-NEXT:    ldrh w20, [sp, #32]
-; NONEON-NOSVE-NEXT:    strh w16, [sp, #90]
-; NONEON-NOSVE-NEXT:    csel w16, w30, w27, eq
+; NONEON-NOSVE-NEXT:    strh w12, [sp, #90]
+; NONEON-NOSVE-NEXT:    csel w12, w30, w27, eq
 ; NONEON-NOSVE-NEXT:    cmp w24, w23
-; NONEON-NOSVE-NEXT:    strh w17, [sp, #88]
-; NONEON-NOSVE-NEXT:    csel w17, w24, w23, eq
+; NONEON-NOSVE-NEXT:    strh w14, [sp, #88]
+; NONEON-NOSVE-NEXT:    csel w14, w24, w23, eq
 ; NONEON-NOSVE-NEXT:    cmp w22, w21
 ; NONEON-NOSVE-NEXT:    ldrh w4, [sp, #28]
 ; NONEON-NOSVE-NEXT:    ldrh w5, [sp, #12]
-; NONEON-NOSVE-NEXT:    strh w16, [sp, #86]
-; NONEON-NOSVE-NEXT:    csel w16, w22, w21, eq
+; NONEON-NOSVE-NEXT:    strh w12, [sp, #86]
+; NONEON-NOSVE-NEXT:    csel w12, w22, w21, eq
 ; NONEON-NOSVE-NEXT:    cmp w20, w19
 ; NONEON-NOSVE-NEXT:    ldrh w2, [sp, #26]
 ; NONEON-NOSVE-NEXT:    ldrh w3, [sp, #10]
-; NONEON-NOSVE-NEXT:    strh w17, [sp, #84]
-; NONEON-NOSVE-NEXT:    csel w17, w20, w19, eq
+; NONEON-NOSVE-NEXT:    strh w14, [sp, #84]
+; NONEON-NOSVE-NEXT:    csel w14, w20, w19, eq
 ; NONEON-NOSVE-NEXT:    cmp w7, w6
 ; NONEON-NOSVE-NEXT:    ldrh w18, [sp, #24]
 ; NONEON-NOSVE-NEXT:    ldrh w1, [sp, #8]
-; NONEON-NOSVE-NEXT:    strh w16, [sp, #82]
-; NONEON-NOSVE-NEXT:    csel w16, w7, w6, eq
+; NONEON-NOSVE-NEXT:    strh w12, [sp, #82]
+; NONEON-NOSVE-NEXT:    csel w12, w7, w6, eq
 ; NONEON-NOSVE-NEXT:    cmp w5, w4
 ; NONEON-NOSVE-NEXT:    ldrh w8, [sp, #16]
 ; NONEON-NOSVE-NEXT:    ldrh w9, [sp]
 ; NONEON-NOSVE-NEXT:    ldrh w10, [sp, #18]
 ; NONEON-NOSVE-NEXT:    ldrh w11, [sp, #2]
-; NONEON-NOSVE-NEXT:    ldrh w12, [sp, #20]
-; NONEON-NOSVE-NEXT:    ldrh w13, [sp, #4]
-; NONEON-NOSVE-NEXT:    ldrh w14, [sp, #22]
-; NONEON-NOSVE-NEXT:    ldrh w15, [sp, #6]
-; NONEON-NOSVE-NEXT:    strh w17, [sp, #80]
-; NONEON-NOSVE-NEXT:    csel w17, w5, w4, eq
+; NONEON-NOSVE-NEXT:    ldrh w13, [sp, #20]
+; NONEON-NOSVE-NEXT:    ldrh w16, [sp, #4]
+; NONEON-NOSVE-NEXT:    ldrh w15, [sp, #22]
+; NONEON-NOSVE-NEXT:    ldrh w17, [sp, #6]
+; NONEON-NOSVE-NEXT:    strh w14, [sp, #80]
+; NONEON-NOSVE-NEXT:    csel w14, w5, w4, eq
 ; NONEON-NOSVE-NEXT:    cmp w3, w2
-; NONEON-NOSVE-NEXT:    strh w16, [sp, #78]
-; NONEON-NOSVE-NEXT:    csel w16, w3, w2, eq
+; NONEON-NOSVE-NEXT:    strh w12, [sp, #78]
+; NONEON-NOSVE-NEXT:    csel w12, w3, w2, eq
 ; NONEON-NOSVE-NEXT:    cmp w1, w18
-; NONEON-NOSVE-NEXT:    strh w17, [sp, #76]
-; NONEON-NOSVE-NEXT:    strh w16, [sp, #74]
-; NONEON-NOSVE-NEXT:    csel w16, w1, w18, eq
-; NONEON-NOSVE-NEXT:    cmp w15, w14
-; NONEON-NOSVE-NEXT:    csel w14, w15, w14, eq
-; NONEON-NOSVE-NEXT:    cmp w13, w12
-; NONEON-NOSVE-NEXT:    strh w16, [sp, #72]
-; NONEON-NOSVE-NEXT:    csel w12, w13, w12, eq
+; NONEON-NOSVE-NEXT:    strh w14, [sp, #76]
+; NONEON-NOSVE-NEXT:    strh w12, [sp, #74]
+; NONEON-NOSVE-NEXT:    csel w12, w1, w18, eq
+; NONEON-NOSVE-NEXT:    cmp w17, w15
+; NONEON-NOSVE-NEXT:    strh w12, [sp, #72]
+; NONEON-NOSVE-NEXT:    csel w12, w17, w15, eq
+; NONEON-NOSVE-NEXT:    cmp w16, w13
+; NONEON-NOSVE-NEXT:    strh w12, [sp, #70]
+; NONEON-NOSVE-NEXT:    csel w12, w16, w13, eq
 ; NONEON-NOSVE-NEXT:    cmp w11, w10
-; NONEON-NOSVE-NEXT:    strh w14, [sp, #70]
 ; NONEON-NOSVE-NEXT:    csel w10, w11, w10, eq
 ; NONEON-NOSVE-NEXT:    cmp w9, w8
 ; NONEON-NOSVE-NEXT:    strh w12, [sp, #68]
