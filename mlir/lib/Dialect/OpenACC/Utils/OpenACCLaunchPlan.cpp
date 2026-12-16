@@ -318,7 +318,7 @@ void parDimConfigForRoutine(PlanningContext &ctx, Location loc,
     return;
   // If not sequential, set threadX to the default two-dimension width when
   // overriding is enabled (default), or when no usable existing width is set.
-  if (options.overrideRoutineThreadX || !threadWidths[0] ||
+  if (options.overrideRoutineThread || !threadWidths[0] ||
       dimSizeIsZero(threadWidths[0])) {
     Value replacedThreadX;
     if (threadWidths[0] && !dimSizeIsZero(threadWidths[0]))
@@ -331,8 +331,9 @@ void parDimConfigForRoutine(PlanningContext &ctx, Location loc,
                               replacedThreadX);
   }
 
-  if (dim.isThreadY()) {
-    // If it is threadY, also set threadY dim to 4.
+  if (dim.isThreadY() && (options.overrideRoutineThread || !threadWidths[1] ||
+                          dimSizeIsZero(threadWidths[1]))) {
+    // If it is threadY, set threadY to the default two-dimension width.
     Value replacedThreadY;
     if (threadWidths[1] && !dimSizeIsZero(threadWidths[1]))
       replacedThreadY = threadWidths[1];
