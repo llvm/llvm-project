@@ -19,7 +19,6 @@
 #include "clang/AST/ASTContext.h"
 #include "clang/Basic/CodeGenOptions.h"
 #include "llvm/ADT/DenseSet.h"
-#include "llvm/IR/GlobalObject.h"
 #include "llvm/TargetParser/Triple.h"
 
 namespace clang::CodeGenUtils {
@@ -55,8 +54,11 @@ bool hasHiddenLTOVisibility(const CXXRecordDecl *RD,
                             const CodeGenOptions &CGOpts,
                             const llvm::Triple &Triple);
 
+/// Vcall visibility of a vtable, ordered from most to least visible.
+enum class VCallVisibility { Public, LinkageUnit, TranslationUnit };
+
 /// The vcall visibility of \p RD's vtables. Callers pass an empty \p Visited.
-llvm::GlobalObject::VCallVisibility
+VCallVisibility
 getVCallVisibilityLevel(const CXXRecordDecl *RD, const CodeGenOptions &CGOpts,
                         const llvm::Triple &Triple,
                         llvm::DenseSet<const CXXRecordDecl *> &Visited);

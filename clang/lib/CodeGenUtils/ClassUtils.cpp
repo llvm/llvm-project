@@ -153,21 +153,21 @@ bool hasHiddenLTOVisibility(const CXXRecordDecl *RD,
   return !alwaysHasLTOVisibilityPublic(RD, CGOpts);
 }
 
-llvm::GlobalObject::VCallVisibility
+VCallVisibility
 getVCallVisibilityLevel(const CXXRecordDecl *RD, const CodeGenOptions &CGOpts,
                         const llvm::Triple &Triple,
                         llvm::DenseSet<const CXXRecordDecl *> &Visited) {
   if (!Visited.insert(RD).second)
-    return llvm::GlobalObject::VCallVisibilityTranslationUnit;
+    return VCallVisibility::TranslationUnit;
 
   LinkageInfo LV = RD->getLinkageAndVisibility();
-  llvm::GlobalObject::VCallVisibility TypeVis;
+  VCallVisibility TypeVis;
   if (!isExternallyVisible(LV.getLinkage()))
-    TypeVis = llvm::GlobalObject::VCallVisibilityTranslationUnit;
+    TypeVis = VCallVisibility::TranslationUnit;
   else if (hasHiddenLTOVisibility(RD, CGOpts, Triple))
-    TypeVis = llvm::GlobalObject::VCallVisibilityLinkageUnit;
+    TypeVis = VCallVisibility::LinkageUnit;
   else
-    TypeVis = llvm::GlobalObject::VCallVisibilityPublic;
+    TypeVis = VCallVisibility::Public;
 
   for (const auto &B : RD->bases())
     if (B.getType()->getAsCXXRecordDecl()->isDynamicClass())

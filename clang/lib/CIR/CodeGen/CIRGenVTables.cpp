@@ -1230,11 +1230,21 @@ void CIRGenModule::emitVTableTypeMetadata(const CXXRecordDecl *rd,
   if (codeGenOpts.VirtualFunctionElimination ||
       codeGenOpts.WholeProgramVTables) {
     llvm::DenseSet<const CXXRecordDecl *> visited;
-    llvm::GlobalObject::VCallVisibility typeVis =
-        CodeGenUtils::getVCallVisibilityLevel(rd, codeGenOpts, getTriple(),
-                                              visited);
-    vtable.setVcallVisibilityAttr(cir::VCallVisibilityAttr::get(
-        &getMLIRContext(), static_cast<cir::VCallVisibility>(typeVis)));
+    cir::VCallVisibility typeVis;
+    switch (CodeGenUtils::getVCallVisibilityLevel(rd, codeGenOpts, getTriple(),
+                                                  visited)) {
+    case CodeGenUtils::VCallVisibility::Public:
+      typeVis = cir::VCallVisibility::Public;
+      break;
+    case CodeGenUtils::VCallVisibility::LinkageUnit:
+      typeVis = cir::VCallVisibility::LinkageUnit;
+      break;
+    case CodeGenUtils::VCallVisibility::TranslationUnit:
+      typeVis = cir::VCallVisibility::TranslationUnit;
+      break;
+    }
+    vtable.setVcallVisibilityAttr(
+        cir::VCallVisibilityAttr::get(&getMLIRContext(), typeVis));
   }
 }
 

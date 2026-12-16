@@ -1358,8 +1358,16 @@ bool CodeGenModule::HasHiddenLTOVisibility(const CXXRecordDecl *RD) {
 
 llvm::GlobalObject::VCallVisibility CodeGenModule::GetVCallVisibilityLevel(
     const CXXRecordDecl *RD, llvm::DenseSet<const CXXRecordDecl *> &Visited) {
-  return CodeGenUtils::getVCallVisibilityLevel(RD, getCodeGenOpts(),
-                                               getTriple(), Visited);
+  switch (CodeGenUtils::getVCallVisibilityLevel(RD, getCodeGenOpts(),
+                                                getTriple(), Visited)) {
+  case CodeGenUtils::VCallVisibility::Public:
+    return llvm::GlobalObject::VCallVisibilityPublic;
+  case CodeGenUtils::VCallVisibility::LinkageUnit:
+    return llvm::GlobalObject::VCallVisibilityLinkageUnit;
+  case CodeGenUtils::VCallVisibility::TranslationUnit:
+    return llvm::GlobalObject::VCallVisibilityTranslationUnit;
+  }
+  llvm_unreachable("unknown vcall visibility");
 }
 
 void CodeGenModule::EmitVTableTypeMetadata(const CXXRecordDecl *RD,
