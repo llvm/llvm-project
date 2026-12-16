@@ -2155,8 +2155,9 @@ public:
   ///
   /// \return
   ///     Returns true if it was able to determine the attributes of the
-  ///     memory region.  False if not.
-  virtual bool GetLoadAddressPermissions(lldb::addr_t load_addr,
+  ///     memory region.  False if not, which is always the case outside the
+  ///     default address space.
+  virtual bool GetLoadAddressPermissions(const ProcessAddress &load_addr,
                                          uint32_t &permissions);
 
   /// Determines whether executing JIT-compiled code in this process is

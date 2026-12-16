@@ -346,7 +346,7 @@ bool SILateBranchLowering::run(MachineFunction &MF) {
       MadeChange = true;
     }
 
-    if (EndMBB && MF.getRegInfo().tracksLiveness()) {
+    if (EndMBB) {
       for (const MachineOperand &MO : EndMBB->front().all_uses())
         EndMBB->addLiveIn(MO.getReg());
 
