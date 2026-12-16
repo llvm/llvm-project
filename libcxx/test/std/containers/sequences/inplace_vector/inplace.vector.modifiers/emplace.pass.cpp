@@ -140,7 +140,7 @@ constexpr bool test_sad() {
     } catch (int) { // should throw on the 1th element, so only [0, 1) is untouched
       ThrowingValue::reset();
       assert(c[0] == ThrowingValue(1));
-      assert(c.size() >= sz);
+      assert(c.size() >= static_cast<C::size_type>(sz));
     }
   }
 

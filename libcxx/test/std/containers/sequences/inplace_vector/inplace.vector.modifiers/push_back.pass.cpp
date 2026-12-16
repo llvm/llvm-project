@@ -21,6 +21,7 @@
 #include "MoveOnly.h"
 #include "test_macros.h"
 
+#ifndef TEST_HAS_NO_EXCEPTIONS
 struct ThrowingCopy {
   int value_;
   static inline bool throw_now = false;
@@ -50,6 +51,7 @@ struct ThrowingMove {
 
   bool operator==(const ThrowingMove&) const = default;
 };
+#endif
 
 constexpr bool test() {
   int x = 1;
