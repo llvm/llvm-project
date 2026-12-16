@@ -3061,29 +3061,8 @@ static void diagnoseInvalidStringification(Preprocessor &PP, const Token &Hash,
                                            const Token &Tok) {
   PP.Diag(Tok, diag::err_pp_stringize_not_parameter) << Hash.is(tok::hashat);
 
-  const IdentifierInfo *II = Tok.getIdentifierInfo();
-  if (Hash.isNot(tok::hash) || !II)
+  if (Hash.isNot(tok::hash))
     return;
-
-  // Only suggest directives that can appear after '#' in user code.
-  switch (II->getPPKeywordID()) {
-  case tok::pp_not_keyword:
-  case tok::pp_defined:
-  case tok::pp___include_macros:
-  case tok::pp_module:
-  case tok::pp___preprocessed_module:
-  case tok::pp___preprocessed_import:
-  case tok::pp_assert:
-  case tok::pp_unassert:
-    return;
-  case tok::pp___public_macro:
-  case tok::pp___private_macro:
-    if (!PP.getLangOpts().Modules && !PP.getLangOpts().ModulesLocalVisibility)
-      return;
-    break;
-  default:
-    break;
-  }
 
   // A leading escaped newline can be part of the '#' token itself.
   SourceLocation HashLoc = PP.AdvanceToTokenCharacter(Hash.getLocation(), 0);

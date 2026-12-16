@@ -48,14 +48,13 @@ M(a COMMA b, (a, b))
 #define Y() \
   #define Z 0 // expected-error {{'#' is not followed by a macro parameter}}
 
+// expected-note@+1 {{macro definition continues here}}
+#define LINEMARKER() \
+# 1 // expected-error {{'#' is not followed by a macro parameter}}
+
 #define SAME_LINE() #include // expected-error {{'#' is not followed by a macro parameter}}
+// expected-note@+1 {{macro definition continues here}}
 #define TYPO(x) \
   #y // expected-error {{'#' is not followed by a macro parameter}}
-
-// A preprocessor keyword need not name a directive introduced by '#'.
-#define MODULE(mod) \
-  #module // expected-error {{'#' is not followed by a macro parameter}}
-#define ASSERT(expr) \
-  #assert // expected-error {{'#' is not followed by a macro parameter}}
 
 #endif
