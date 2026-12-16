@@ -458,6 +458,10 @@ TEST(DataLayoutTest, WideNativeIntegerWidths) {
   EXPECT_FALSE(DL.isLegalInteger(0));
   EXPECT_FALSE(DL.isLegalInteger(1));
   EXPECT_EQ(DL.getLargestLegalIntTypeSizeInBits(), 257u);
+
+  DataLayout MaxDL("n16777215");
+  EXPECT_TRUE(MaxDL.isLegalInteger(16777215));
+  EXPECT_EQ(MaxDL.getLargestLegalIntTypeSizeInBits(), 16777215u);
 }
 
 TEST(DataLayout, ParseNonIntegralAddrSpace) {

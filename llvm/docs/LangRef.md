@@ -3699,7 +3699,8 @@ as follows:
 
 `n<size1>:<size2>:<size3>...`
 :   This specifies a set of native integer widths for the target CPU in
-    bits. For example, it might contain `n32` for 32-bit PowerPC,
+    bits. Each width must be in the range 1 to 16777215 (inclusive).
+    For example, it might contain `n32` for 32-bit PowerPC,
     `n32:64` for PowerPC 64, or `n8:16:32:64` for X86-64. Elements of
     this set are considered to support most general arithmetic operations
     efficiently.
