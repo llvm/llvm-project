@@ -100,7 +100,7 @@ constexpr bool test_sad() {
     ThrowingValue::reset();
     try { // full, so
       c.emplace(c.begin() + 1, 4);
-    } catch (std::bad_alloc) {
+    } catch (const std::bad_alloc&) {
       assert_inplace_vector_equal(c, list);
     } catch (int) { // full, so the throwing constructor should not be called
       assert(false);
