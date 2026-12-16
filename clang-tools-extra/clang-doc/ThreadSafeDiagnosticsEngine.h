@@ -16,7 +16,6 @@
 
 #include "clang/Basic/Diagnostic.h"
 #include "llvm/Support/Mutex.h"
-#include <memory>
 #include <mutex>
 #include <utility>
 
@@ -38,25 +37,28 @@ public:
     }
   };
 
-  explicit ThreadSafeDiagnosticsEngine(DiagnosticsEngine &Diags)
-      : Diags(Diags), Mutex(std::make_shared<llvm::sys::Mutex>()) {}
+  explicit ThreadSafeDiagnosticsEngine(IntrusiveRefCntPtr<DiagnosticIDs> Diags,
+                                       DiagnosticOptions &DiagOpts,
+                                       DiagnosticConsumer *Client = nullptr,
+                                       bool ShouldOwnClient = true)
+      : Diags(std::move(Diags), DiagOpts, Client, ShouldOwnClient) {}
 
   template <unsigned N>
   unsigned getCustomDiagID(DiagnosticsEngine::Level Level,
                            const char (&FormatStr)[N]) const {
-    std::lock_guard<llvm::sys::Mutex> Guard(*Mutex);
+    std::lock_guard<llvm::sys::Mutex> Guard(Mutex);
     return Diags.getCustomDiagID(Level, FormatStr);
   }
 
   ScopedBuilder Report(unsigned ID) const {
-    return ScopedBuilder(*Mutex, Diags, ID);
+    return ScopedBuilder(Mutex, Diags, ID);
   }
 
   operator DiagnosticsEngine &() const { return Diags; }
 
 private:
-  DiagnosticsEngine &Diags;
-  std::shared_ptr<llvm::sys::Mutex> Mutex;
+  mutable DiagnosticsEngine Diags;
+  mutable llvm::sys::Mutex Mutex;
 };
 
 } // namespace clang::doc

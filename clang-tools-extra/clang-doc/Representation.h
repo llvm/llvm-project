@@ -845,7 +845,7 @@ struct ClangDocContext {
                   bool PublicOnly, StringRef OutDirectory, StringRef SourceRoot,
                   StringRef RepositoryUrl, StringRef RepositoryCodeLinePrefix,
                   StringRef Base, std::vector<std::string> UserStylesheets,
-                  clang::DiagnosticsEngine &Diags, OutputFormatTy Format,
+                  ThreadSafeDiagnosticsEngine &Diags, OutputFormatTy Format,
                   bool FTimeTrace = false, bool Pretty = false);
   tooling::ExecutionContext *ECtx;
   std::string ProjectName;  // Name of project clang-doc is documenting.
@@ -868,7 +868,7 @@ struct ClangDocContext {
   // Ex.    comment-template -> /path/to/comment-template.mustache
   llvm::StringMap<std::string> MustacheTemplates;
   // A thread-safe wrapper around DiagnosticsEngine for error reporting.
-  ThreadSafeDiagnosticsEngine Diags;
+  ThreadSafeDiagnosticsEngine &Diags;
   Index Idx;
   OutputFormatTy Format;
   int Granularity; // Granularity of ftime trace
