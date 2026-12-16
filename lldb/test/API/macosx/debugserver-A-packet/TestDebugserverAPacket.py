@@ -26,6 +26,7 @@ class TestCase(TestBase):
         # "arglen,argnum,hex-encoded arg", with arglen in decimal counting
         # the hex characters.
         self.assertEqual(self.send_packet("A4,0,6162"), "OK")
+        self.assertEqual(self.send_packet("A4,0,6162,0,1,"), "OK")
         self.assertEqual(self.send_packet("A6,0,6162"), "E03")
         self.assertEqual(self.send_packet("A4,0,6162,100,1,6364"), "E03")
 
