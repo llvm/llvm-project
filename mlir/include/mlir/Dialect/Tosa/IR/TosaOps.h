@@ -42,6 +42,11 @@ void printVariableOpTypeOrInitialValue(OpAsmPrinter &p, Operation *op,
                                        DenseElementsAttr varShapeAttr,
                                        TypeAttr typeAttr,
                                        Attribute initialValueAttr);
+
+LogicalResult verifyPoolingOpImpl(Operation *op, ArrayRef<int64_t> kernel,
+                                  ArrayRef<int64_t> strides,
+                                  ArrayRef<int64_t> padding, Value input,
+                                  Value output);
 } // namespace tosa
 } // namespace mlir
 

@@ -1638,13 +1638,43 @@ LogicalResult checkErrorIfScatter(Operation *op) {
   return success();
 }
 
+template <typename T>
+LogicalResult checkErrorIfAdaptivePool(Operation *op) {
+  auto poolOp = dyn_cast<T>(op);
+  if (!poolOp)
+    return success();
+
+  // Non-constant operands leave these empty, and the helper skips them.
+  SmallVector<int64_t> kernel, stride, pad;
+  tosa::getConstShapeValues(poolOp.getKernel().getDefiningOp(), kernel);
+  tosa::getConstShapeValues(poolOp.getStride().getDefiningOp(), stride);
+  tosa::getConstShapeValues(poolOp.getPad().getDefiningOp(), pad);
+
+  if (failed(tosa::verifyPoolingOpImpl(op, kernel, stride, pad,
+                                       poolOp.getInput(), poolOp.getOutput())))
+    return failure();
+
+  if constexpr (std::is_same_v<T, tosa::AvgPool2dAdaptiveOp>) {
+    if (FailureOr<int64_t> maybeIZp = poolOp.getInputZeroPoint();
+        succeeded(maybeIZp) && poolOp.verifyInputZeroPoint(*maybeIZp).failed())
+      return failure();
+
+    if (FailureOr<int64_t> maybeOZp = poolOp.getOutputZeroPoint();
+        succeeded(maybeOZp) && poolOp.verifyOutputZeroPoint(*maybeOZp).failed())
+      return failure();
+  }
+  return success();
+}
+
 LogicalResult TosaValidation::applyErrorIfCheck(Operation *op) {
   if (failed(checkErrorIfResize(op, strictOpSpecAlignment)) ||
       failed(checkErrorIfMul(op)) || failed(checkErrorIfTable(op)) ||
       failed(checkErrorIfRescale(op)) || failed(checkErrorIfPad(op)) ||
       failed(checkErrorIfTile(op)) || failed(checkErrorIfReshape(op)) ||
       failed(checkErrorIfSlice(op)) || failed(checkErrorIfCondIf(op)) ||
-      failed(checkErrorIfWhileLoop(op)) || failed(checkErrorIfScatter(op)))
+      failed(checkErrorIfWhileLoop(op)) || failed(checkErrorIfScatter(op)) ||
+      failed(checkErrorIfAdaptivePool<tosa::AvgPool2dAdaptiveOp>(op)) ||
+      failed(checkErrorIfAdaptivePool<tosa::MaxPool2dAdaptiveOp>(op)))
     return failure();
   return success();
 }

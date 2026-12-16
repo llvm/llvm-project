@@ -248,6 +248,42 @@ void DepthwiseConv2DOp::getCanonicalizationPatterns(RewritePatternSet &results,
       context);
 }
 
+static bool isValidPoolingShapeParams(ArrayRef<int64_t> kernel,
+                                      ArrayRef<int64_t> stride,
+                                      ArrayRef<int64_t> pad, Type inputTy,
+                                      Type outputTy) {
+  if (kernel.size() != 2 || stride.size() != 2 || pad.size() != 4)
+    return false;
+  if (llvm::any_of(kernel, [](int64_t k) { return k < 1; }) ||
+      llvm::any_of(stride, [](int64_t s) { return s < 1; }) ||
+      llvm::any_of(pad, [](int64_t p) { return p < 0; }))
+    return false;
+  if (pad[0] >= kernel[0] || pad[1] >= kernel[0] || pad[2] >= kernel[1] ||
+      pad[3] >= kernel[1])
+    return false;
+
+  auto inputType = dyn_cast<RankedTensorType>(inputTy);
+  auto outputType = dyn_cast<RankedTensorType>(outputTy);
+  if (!inputType || !outputType)
+    return true;
+
+  auto isValidDim = [](int64_t inDim, int64_t outDim, int64_t k, int64_t s,
+                       int64_t padBefore, int64_t padAfter) -> bool {
+    if (ShapedType::isDynamic(inDim))
+      return true;
+    int64_t padded = inDim + padBefore + padAfter - k;
+    if (padded < 0 || padded % s != 0)
+      return false;
+    int64_t calcOut = padded / s + 1;
+    return !ShapedType::isStatic(outDim) || calcOut == outDim;
+  };
+
+  return isValidDim(inputType.getDimSize(1), outputType.getDimSize(1),
+                    kernel[0], stride[0], pad[0], pad[1]) &&
+         isValidDim(inputType.getDimSize(2), outputType.getDimSize(2),
+                    kernel[1], stride[1], pad[2], pad[3]);
+}
+
 struct AvgPool2dAdaptiveToAvgPool2d
     : public OpRewritePattern<tosa::AvgPool2dAdaptiveOp> {
   using Base::Base;
@@ -262,6 +298,21 @@ struct AvgPool2dAdaptiveToAvgPool2d
         !tosa::getConstShapeValues(op.getPad().getDefiningOp(), pad))
       return rewriter.notifyMatchFailure(
           op, "expected constant kernel, stride, and pad operands");
+
+    if (!isValidPoolingShapeParams(kernel, stride, pad, op.getInput().getType(),
+                                   op.getOutput().getType()))
+      return rewriter.notifyMatchFailure(
+          op, "expected valid kernel, stride, and pad values");
+
+    auto isValidZeroPoint = [](FailureOr<int64_t> maybeZp, Value zpVal) {
+      if (failed(maybeZp))
+        return true;
+      return getElementTypeOrSelf(zpVal).isInteger(8) || *maybeZp == 0;
+    };
+    if (!isValidZeroPoint(op.getInputZeroPoint(), op.getInputZp()) ||
+        !isValidZeroPoint(op.getOutputZeroPoint(), op.getOutputZp()))
+      return rewriter.notifyMatchFailure(
+          op, "expected valid input and output zero points");
 
     auto replacement = tosa::AvgPool2dOp::create(
         rewriter, op.getLoc(), op.getType(), op.getInput(), op.getInputZp(),
@@ -381,6 +432,11 @@ struct MaxPool2dAdaptiveToMaxPool2d
         !tosa::getConstShapeValues(op.getPad().getDefiningOp(), pad))
       return rewriter.notifyMatchFailure(
           op, "expected constant kernel, stride, and pad operands");
+
+    if (!isValidPoolingShapeParams(kernel, stride, pad, op.getInput().getType(),
+                                   op.getOutput().getType()))
+      return rewriter.notifyMatchFailure(
+          op, "expected valid kernel, stride, and pad values");
 
     auto replacement = tosa::MaxPool2dOp::create(
         rewriter, op.getLoc(), op.getType(), op.getInput(),
