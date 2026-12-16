@@ -27,6 +27,7 @@
 #include "llvm/Support/MathExtras.h"
 #include <cassert>
 #include <optional>
+#include <queue>
 
 using namespace llvm;
 
@@ -126,11 +127,12 @@ bool LoongArchFoldMemOffsetImpl::foldOffset(
   // Insert root offset into the map.
   RegToOffsetMap[OrigReg] = InitialOffset;
 
-  SmallVector<Register> Worklist;
-  Worklist.emplace_back(OrigReg);
+  std::queue<Register> Worklist;
+  Worklist.emplace(OrigReg);
 
   while (!Worklist.empty()) {
-    Register Reg = Worklist.pop_back_val();
+    Register Reg = Worklist.front();
+    Worklist.pop();
 
     if (!Reg.isVirtual())
       return false;
@@ -233,10 +235,10 @@ bool LoongArchFoldMemOffsetImpl::foldOffset(
       auto P =
           RegToOffsetMap.try_emplace(User.getOperand(0).getReg(), OffsetVal);
       if (P.second) {
-        Worklist.emplace_back(User.getOperand(0).getReg());
+        Worklist.emplace(User.getOperand(0).getReg());
       } else if (P.first->second != OffsetVal) {
         P.first->second = OffsetVal;
-        Worklist.emplace_back(User.getOperand(0).getReg());
+        Worklist.emplace(User.getOperand(0).getReg());
       }
     }
   }
