@@ -246,6 +246,25 @@ CUDAFunctionTarget SemaCUDA::IdentifyTarget(const FunctionDecl *D,
   return CUDAFunctionTarget::Host;
 }
 
+bool SemaCUDA::isUntargetedDeletedFunction(const FunctionDecl *D) {
+  if (D->hasAttr<CUDAHostAttr>() || D->hasAttr<CUDADeviceAttr>() ||
+      D->hasAttr<CUDAGlobalAttr>() || D->hasAttr<CUDAInvalidTargetAttr>() ||
+      D->isConsteval())
+    return false;
+
+  const FunctionDecl *Pattern = D->getTemplateInstantiationPattern();
+  return (Pattern ? Pattern : D)->getCanonicalDecl()->isDeletedAsWritten();
+}
+
+CUDAFunctionTarget SemaCUDA::IdentifyTargetForMatching(const FunctionDecl *D) {
+  // An unannotated deletion has the ordinary host signature. Keep this
+  // local to declaration matching so it does not affect target inference
+  // for implicit special members.
+  if (isUntargetedDeletedFunction(D))
+    return CUDAFunctionTarget::Host;
+  return IdentifyTarget(D);
+}
+
 /// IdentifyTarget - Determine the CUDA compilation target for this variable.
 SemaCUDA::CUDAVariableTarget SemaCUDA::IdentifyTarget(const VarDecl *Var) {
   if (Var->hasAttr<HIPManagedAttr>())
@@ -310,7 +329,8 @@ SemaCUDA::CUDAVariableTarget SemaCUDA::IdentifyTarget(const VarDecl *Var) {
 
 SemaCUDA::CUDAFunctionPreference
 SemaCUDA::IdentifyPreference(const FunctionDecl *Caller,
-                             const FunctionDecl *Callee) {
+                             const FunctionDecl *Callee,
+                             bool ForOverloadResolution) {
   assert(Callee && "Callee must be valid.");
 
   // Treat ctor/dtor as host device function in device var initializer to allow
@@ -337,8 +357,11 @@ SemaCUDA::IdentifyPreference(const FunctionDecl *Caller,
        CallerTarget == CUDAFunctionTarget::Device))
     return CFP_Native;
 
-  // (b) Calling HostDevice is OK for everyone.
-  if (CalleeTarget == CUDAFunctionTarget::HostDevice)
+  // (b) An explicitly deleted overload can block a call on either side,
+  // even when its declared target would otherwise exclude it.
+  if (CalleeTarget == CUDAFunctionTarget::HostDevice ||
+      (ForOverloadResolution && CalleeTarget != CUDAFunctionTarget::Global &&
+       Callee->getCanonicalDecl()->isDeletedAsWritten()))
     return CFP_HostDevice;
 
   // (c) Best case scenarios
@@ -1111,6 +1134,11 @@ bool SemaCUDA::CheckCall(SourceLocation Loc, FunctionDecl *Callee) {
       ExprEvalCtx.isDiscardedStatementContext())
     return true;
 
+  // Overload resolution already diagnoses a selected deleted function.
+  // There is no call to check or record for code generation.
+  if (Callee->getCanonicalDecl()->isDeletedAsWritten())
+    return true;
+
   // C++ deduction guides participate in overload resolution but are not
   // callable functions and are never codegen'ed.  Treat them as always
   // allowed for CUDA/HIP compatibility checking.
@@ -1249,13 +1277,13 @@ void SemaCUDA::SetLambdaAttrs(CXXMethodDecl *Method) {
 void SemaCUDA::checkTargetOverload(FunctionDecl *NewFD,
                                    const LookupResult &Previous) {
   assert(getLangOpts().CUDA && "Should only be called during CUDA compilation");
-  CUDAFunctionTarget NewTarget = IdentifyTarget(NewFD);
+  CUDAFunctionTarget NewTarget = IdentifyTargetForMatching(NewFD);
   for (NamedDecl *OldND : Previous) {
     FunctionDecl *OldFD = OldND->getAsFunction();
     if (!OldFD)
       continue;
 
-    CUDAFunctionTarget OldTarget = IdentifyTarget(OldFD);
+    CUDAFunctionTarget OldTarget = IdentifyTargetForMatching(OldFD);
     // Don't allow HD and global functions to overload other functions with the
     // same signature.  We allow overloading based on CUDA attributes so that
     // functions can have different implementations on the host and device, but
