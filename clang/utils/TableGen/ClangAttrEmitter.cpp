@@ -3444,6 +3444,8 @@ static void emitAttributes(const RecordKeeper &Records, raw_ostream &OS,
       OS << R.getValueAsString("AdditionalMembers");
       OS << "\n\n";
 
+      OS << "  static constexpr attr::Kind StaticKind = attr::" << R.getName()
+         << ";\n";
       OS << "  static bool classof(const Attr *A) { return A->getKind() == "
          << "attr::" << R.getName() << "; }\n";
 

@@ -20,6 +20,7 @@
 #include "llvm/Support/Casting.h"
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <iterator>
 #include <type_traits>
 
@@ -29,6 +30,26 @@ class Attr;
 
 /// AttrVec - A vector of Attr, which is how they are stored on the AST.
 using AttrVec = SmallVector<Attr *, 4>;
+
+/// Storage for a Decl's attributes alongside a 64-bit bloom filter of present
+/// attr::Kind values so negative hasAttr<T>() / getAttr<T>() checks avoid
+/// chasing Attr * pointers.
+struct DeclAttrStorage {
+  uint64_t KindMask = 0;
+  AttrVec Attrs;
+
+  static constexpr uint64_t kindBit(unsigned Kind) {
+    return uint64_t{1} << (Kind & 63);
+  }
+};
+
+namespace detail {
+template <typename T, typename = void>
+struct HasStaticAttrKind : std::false_type {};
+template <typename T>
+struct HasStaticAttrKind<T, std::void_t<decltype(T::StaticKind)>>
+    : std::true_type {};
+} // namespace detail
 
 /// specific_attr_iterator - Iterates over a subrange of an AttrVec, only
 /// providing attributes that are of a specific type.
@@ -111,9 +132,11 @@ inline specific_attr_iterator<SpecificAttr, Container>
 }
 
 template <typename SpecificAttr, typename Container>
-inline bool hasSpecificAttr(const Container& container) {
-  return specific_attr_begin<SpecificAttr>(container) !=
-          specific_attr_end<SpecificAttr>(container);
+inline bool hasSpecificAttr(const Container &container) {
+  for (const auto *A : container)
+    if (isa<SpecificAttr>(A))
+      return true;
+  return false;
 }
 template <typename SpecificAttr, typename Container>
 inline auto *getSpecificAttr(const Container &container) {
@@ -121,8 +144,10 @@ inline auto *getSpecificAttr(const Container &container) {
   using ValuePointeeTy = std::remove_pointer_t<ValueTy>;
   using IterTy = std::conditional_t<std::is_const_v<ValuePointeeTy>,
                                     const SpecificAttr, SpecificAttr>;
-  auto It = specific_attr_begin<IterTy>(container);
-  return It != specific_attr_end<IterTy>(container) ? *It : nullptr;
+  for (auto *A : container)
+    if (auto *SA = dyn_cast<IterTy>(A))
+      return SA;
+  return static_cast<IterTy *>(nullptr);
 }
 
 template <typename SpecificAttr, typename Container>
