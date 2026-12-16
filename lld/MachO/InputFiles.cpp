@@ -2781,7 +2781,7 @@ ArchiveFile::getCachedMemberBuffer(const object::Archive::Child &c) {
     return c.getMemoryBufferRef();
 
   // Thin archives have an actual file backing each member.
-  // Cache the getCachedMemberBuffer() result so that multiple scans over an
+  // Cache the getMemoryBufferRef() result so that multiple scans over an
   // archive don't re-open the same files.
   auto it = memberBuffers.find(c.getChildOffset());
   if (it != memberBuffers.end())
