@@ -480,14 +480,12 @@ template <class ELFT> void ICF<ELFT>::run() {
   // Two text sections may have identical content and relocations but different
   // LSDA, e.g. the two functions may have catch blocks of different types. If a
   // text section is referenced by a .eh_frame FDE with LSDA, it is not
-  // eligible. This is implemented by iterating over CIE/FDE and setting
-  // eqClass[0] to the referenced text section from a live FDE.
+  // eligible.
   //
   // If two .gcc_except_table have identical semantics (usually identical
   // content with PC-relative encoding), we will lose folding opportunity.
-  uint32_t uniqueId = 1;
   ctx.in.ehFrame->iterateFDEWithLSDA(
-      [&](InputSection &s) { s.eqClass[0] = s.eqClass[1] = uniqueId++; });
+      [](InputSection &s) { s.keepUnique = true; });
 
   // Assign a temporary class ID (eqClassBase) to eligible sections and assign
   // unique IDs to ineligible sections. Use eqClassBase as the base for class
@@ -499,20 +497,20 @@ template <class ELFT> void ICF<ELFT>::run() {
     auto begin = c * chunkSize;
     return std::make_pair(begin, std::min(begin + chunkSize, total));
   };
-  uint32_t eqClassBase = uniqueId + inputs.size();
+  uint32_t eqClassBase = inputs.size() + 1;
   SmallVector<uint32_t, 0> firstIdx(numInputChunks);
   parallelFor(0, numInputChunks, [&](size_t c) {
     auto [begin, end] = chunkRange(c, inputs.size());
     uint32_t n = 0;
     for (size_t i = begin; i != end; ++i) {
       auto *s = dyn_cast<InputSection>(inputs[i]);
-      if (s && s->eqClass[0] == 0) {
-        if (isEligible(s)) {
-          s->eqClass[0] = eqClassBase;
-          ++n;
-        } else {
-          s->eqClass[0] = s->eqClass[1] = uniqueId + i;
-        }
+      if (!s)
+        continue;
+      if (isEligible(s)) {
+        s->eqClass[0] = eqClassBase;
+        ++n;
+      } else {
+        s->eqClass[0] = s->eqClass[1] = i + 1;
       }
     }
     // Temporarily store the number of sections per chunk.
