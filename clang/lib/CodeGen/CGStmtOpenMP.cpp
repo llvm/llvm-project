@@ -4385,10 +4385,10 @@ emitInnerParallelForWhenCombined(CodeGenFunction &CGF,
       bool NeedsLastprivateFinalCopy = hasLoopLastprivateVariable(
           S, [&S](const Expr *E) { return !isLoopCounter(S, E); });
 
+      // The end of the parallel region already makes the team wait.
       cantFail(OMPBuilder.applyWorkshareLoop(
           CGF.Builder.getCurrentDebugLocation(), CLI, AllocaIP,
-          /*NeedsBarrier=*/!S.getSingleClause<OMPNowaitClause>(),
-          llvm::omp::OMP_SCHEDULE_Default,
+          /*NeedsBarrier=*/false, llvm::omp::OMP_SCHEDULE_Default,
           /*ChunkSize=*/nullptr, /*HasSimdModifier=*/false,
           /*HasMonotonicModifier=*/false, /*HasNonmonotonicModifier=*/false,
           /*HasOrderedClause=*/false,

@@ -404,7 +404,7 @@ void promotable_after_reduction(int *array) {
 // CHECK-NEXT: ret void
 // NOLOOP: @__kmpc_distribute_for_static_loop_4u({{.*}}_l99_{{.*}}, i32 0, i32 0, i8 1)
 // GRIDSTRIDE: @__kmpc_distribute_for_static_loop_4u({{.*}}_l99_{{.*}}, i32 0, i32 0, i8 0)
-// CHECK: @__kmpc_barrier
+// CHECK-NOT: @__kmpc_barrier
 // CHECK: omp_loop.after:
 // CHECK-NEXT: ret void
 
@@ -415,7 +415,7 @@ void promotable_after_reduction(int *array) {
 // CHECK-NEXT: ret void
 // NOLOOP: @__kmpc_distribute_for_static_loop_4u({{.*}}_l106_{{.*}}, i32 0, i32 0, i8 1)
 // GRIDSTRIDE: @__kmpc_distribute_for_static_loop_4u({{.*}}_l106_{{.*}}, i32 0, i32 0, i8 0)
-// CHECK: @__kmpc_barrier
+// CHECK-NOT: @__kmpc_barrier
 // CHECK: store {{.*}}, ptr %last.
 // CHECK-NEXT: %.omp.lastprivate.done
 
@@ -482,7 +482,7 @@ void promotable_after_reduction(int *array) {
 // NOLOOP-NEXT: store i32 1024, ptr %i
 // NOLOOP-NEXT: ret void
 // NOLOOP: @__kmpc_distribute_for_static_loop_4u({{.*}}_l179_{{.*}}, i32 0, i32 0, i8 1)
-// NOLOOP: @__kmpc_barrier
+// NOLOOP-NOT: @__kmpc_barrier
 // NOLOOP: omp_loop.after:
 // NOLOOP-NEXT: ret void
 
@@ -492,7 +492,7 @@ void promotable_after_reduction(int *array) {
 // NOLOOP-NEXT: store i32 1024, ptr %{{[0-9]+}}
 // NOLOOP-NEXT: ret void
 // NOLOOP: @__kmpc_distribute_for_static_loop_4u({{.*}}_l186_{{.*}}, i32 0, i32 0, i8 1)
-// NOLOOP: @__kmpc_barrier
+// NOLOOP-NOT: @__kmpc_barrier
 // NOLOOP: omp_loop.after:
 // NOLOOP-NEXT: ret void
 

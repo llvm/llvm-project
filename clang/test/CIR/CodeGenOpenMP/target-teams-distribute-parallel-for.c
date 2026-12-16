@@ -724,7 +724,7 @@ void target_split_teams_distribute_parallel_for() {
 // LLVM-DEVICE-OGCG:         call void @__kmpc_parallel_60(ptr {{.*}}, i32 {{.*}}, i32 1, i32 -1, i32 -1, ptr @[[DEV_PAR:[^,]+]], ptr null,
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_PAR]](
 // LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_for_static_loop_4u(ptr {{.*}}, ptr @[[DEV_BODY:[^,]+]], ptr {{.*}}, i32 10, i32 %{{.*}}, i32 0, i32 0, i8 0)
-// LLVM-DEVICE-OGCG:         call void @__kmpc_barrier(
+// LLVM-DEVICE-OGCG-NOT:     call void @__kmpc_barrier(
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_BODY]](
 // LLVM-DEVICE-OGCG:         call void @during(i32
 
@@ -750,7 +750,7 @@ void target_split_teams_distribute_parallel_for() {
 // LLVM-DEVICE-OGCG:         call void @__kmpc_parallel_60(ptr {{.*}}, i32 {{.*}}, i32 1, i32 -1, i32 -1, ptr @[[DEV_PAR2:[^,]+]], ptr null,
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_PAR2]](
 // LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_for_static_loop_4u(ptr {{.*}}, ptr @[[DEV_BODY2:[^,]+]], ptr {{.*}}, i32 10, i32 %{{.*}}, i32 0, i32 0, i8 0)
-// LLVM-DEVICE-OGCG:         call void @__kmpc_barrier(
+// LLVM-DEVICE-OGCG-NOT:     call void @__kmpc_barrier(
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_BODY2]](
 // LLVM-DEVICE-OGCG:         call void @during(i32
 
@@ -776,7 +776,7 @@ void target_split_teams_distribute_parallel_for() {
 // LLVM-DEVICE-OGCG:         call void @__kmpc_parallel_60(ptr {{.*}}, i32 {{.*}}, i32 1, i32 -1, i32 -1, ptr @[[DEV_PAR3:[^,]+]], ptr null,
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_PAR3]](
 // LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_for_static_loop_4u(ptr {{.*}}, ptr @[[DEV_BODY3:[^,]+]], ptr {{.*}}, i32 10, i32 %{{.*}}, i32 0, i32 0, i8 0)
-// LLVM-DEVICE-OGCG:         call void @__kmpc_barrier(
+// LLVM-DEVICE-OGCG-NOT:     call void @__kmpc_barrier(
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_BODY3]](
 // LLVM-DEVICE-OGCG:         call void @during(i32
 
@@ -802,6 +802,6 @@ void target_split_teams_distribute_parallel_for() {
 // LLVM-DEVICE-OGCG:         call void @__kmpc_parallel_60(ptr {{.*}}, i32 {{.*}}, i32 1, i32 -1, i32 -1, ptr @[[DEV_PAR4:[^,]+]], ptr null,
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_PAR4]](
 // LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_for_static_loop_4u(ptr {{.*}}, ptr @[[DEV_BODY4:[^,]+]], ptr {{.*}}, i32 10, i32 %{{.*}}, i32 0, i32 0, i8 0)
-// LLVM-DEVICE-OGCG:         call void @__kmpc_barrier(
+// LLVM-DEVICE-OGCG-NOT:     call void @__kmpc_barrier(
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_BODY4]](
 // LLVM-DEVICE-OGCG:         call void @during(i32

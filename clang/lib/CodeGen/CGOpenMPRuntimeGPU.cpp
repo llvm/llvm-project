@@ -734,9 +734,6 @@ static bool isPromotableLoopSchedule(ASTContext &Ctx,
 
 void CGOpenMPRuntimeGPU::checkAndSetPromotableLoopDirective(
     const OMPExecutableDirective &D) {
-  NoLoopDirective = nullptr;
-  GridStrideLoopDirective = nullptr;
-
   ASTContext &Ctx = CGM.getContext();
   const LangOptions &LangOpts = Ctx.getLangOpts();
   bool OneIterationPerThread =
@@ -866,6 +863,9 @@ void CGOpenMPRuntimeGPU::emitBareKernelEnvironment(
 void CGOpenMPRuntimeGPU::emitKernelInit(const OMPExecutableDirective &D,
                                         CodeGenFunction &CGF,
                                         EntryFunctionState &EST, bool IsSPMD) {
+  NoLoopDirective = nullptr;
+  GridStrideLoopDirective = nullptr;
+
   llvm::OpenMPIRBuilder::TargetKernelDefaultAttrs Attrs;
   Attrs.ExecFlags =
       IsSPMD ? llvm::omp::OMPTgtExecModeFlags::OMP_TGT_EXEC_MODE_SPMD
