@@ -27132,10 +27132,10 @@ None.
 
 ##### Semantics:
 
-Each call observes the current debugging-enabled state. Calls are distinct
-observations: LLVM must not assume separate calls return the same value, and a
-call may not be removed when its result is unused, commoned with another call,
-or reordered with respect to one.
+Each call observes the current debugging-enabled state. LLVM must not assume
+that separate calls return the same value. The optimizer must preserve the
+number of observations and their relative order, even if their results are
+unused.
 
 On targets that do not support querying debugging-enabled state, the intrinsic
 returns `false` and performs no observation.
