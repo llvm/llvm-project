@@ -5069,13 +5069,16 @@ InstructionCost AArch64TTIImpl::getVectorInstrCostHelper(
                  "U should have Scalar as operand if U is user of Scalar");
           continue;
         }
-        if (S == Scalar)
-          HasScalarUser = true;
-        // If there's a different value used in an FMul that Scalar is used
-        // in, then if that also has nonzero lane then we need an extract.
-        if (S != Scalar &&
-            !IsExtractLaneEquivalentToZero(L, Ty->getScalarSizeInBits()))
-          return false;
+        if (S != Scalar) {
+          // An Fmul that Scalar is used in also has S as an operand. The second
+          // operand of FMul can extract from a lane, so we need an extract if
+          // both Scalar is the first operand and S is also in a nonzero lane.
+          if (Op0 == Scalar &&
+              !IsExtractLaneEquivalentToZero(L, Ty->getScalarSizeInBits()))
+            return false;
+          continue;
+        }
+        HasScalarUser = true;
         // We need an extract if both operands are the Scalar
         if (Op0 == Scalar && Op1 == Scalar)
           return false;
