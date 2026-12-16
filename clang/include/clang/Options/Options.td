@@ -769,9 +769,13 @@ def E : Flag<["-"], "E">, Flags<[NoXarchOption]>,
   Visibility<[ClangOption, CC1Option, FlangOption, FC1Option]>,
   Group<Action_Group>,
     HelpText<"Only run the preprocessor">;
+// Flang does not have any framework headers, so -F is never passed to fc1 and
+// does not need to be visible there.
 def F : JoinedOrSeparate<["-"], "F">, Flags<[RenderJoined]>,
-  Visibility<[ClangOption, CC1Option]>,
-    HelpText<"Add directory to framework include search path">;
+  Visibility<[ClangOption, CC1Option, FlangOption]>,
+    HelpText<"Add directory to framework include search path">,
+    HelpTextForVariants<[FlangOption],
+      "Add directory to framework search path when linking on Darwin">;
 def G : JoinedOrSeparate<["-"], "G">, Flags<[NoXarchOption, TargetSpecific]>,
   Group<m_Group>,
     MetaVarName<"<size>">, HelpText<"Put objects of at most <size> bytes "
@@ -1284,6 +1288,14 @@ def no_offload_arch_EQ : CommaJoined<["--"], "no-offload-arch=">,
   HelpText<"Remove CUDA/HIP offloading device architecture (e.g. sm_35, gfx906) from the list of devices to compile for. "
            "'all' resets the list to its default value.">;
 
+defm offload_embed_virtual_arch : BoolOptionWithoutMarshalling<"",
+  "offload-embed-virtual-arch",
+  PosFlag<SetTrue, [], [ClangOption], "Embed the virtual architecture code "
+    "alongside native code compiled for a real architecture (default on for "
+    "SYCL, off for CUDA). For CUDA, it works like --cuda-include-ptx=all">,
+  NegFlag<SetFalse, [], [ClangOption], "Do not embed the virtual architecture "
+    "code alongside native code compiled for a real architecture">,
+  BothFlags<[]>, ["--"]>;
 def offload_new_driver : Flag<["--"], "offload-new-driver">,
   Visibility<[ClangOption, CC1Option]>, Group<f_Group>,
   HelpText<"Deprecated; the new driver is always used for offloading compilation.">;
@@ -1814,17 +1826,6 @@ defm auto_import : BoolFOption<"auto-import",
 def offload_EQ : CommaJoined<["--"], "offload=">, Flags<[NoXarchOption]>, Alias<offload_targets_EQ>,
   HelpText<"Specify comma-separated list of offloading target triples (CUDA and HIP only)">;
 
-// This flag is only here so we can test the named loops implementation
-// in C++ mode and C language modes before C2y to make sure it actually
-// works; it should be removed once the syntax of the feature is stable
-// enough to backport it to earlier language modes (and to C++ if it ever
-// gets standardised as a C++ feature).
-defm named_loops
-    : BoolFOption<
-          "named-loops", LangOpts<"NamedLoops">, DefaultFalse,
-          PosFlag<SetTrue, [], [CC1Option], "Enable support for named loops">,
-          NegFlag<SetFalse>>;
-
 // C '_Defer' TS
 defm defer_ts : BoolFOption<"defer-ts",
   LangOpts<"DeferTS">, DefaultFalse,
@@ -1972,6 +1973,9 @@ def fprofile_remapping_file_EQ : Joined<["-"], "fprofile-remapping-file=">,
     MetaVarName<"<file>">,
     HelpText<"Use the remappings described in <file> to match the profile data against names in the program">,
     MarshallingInfoString<CodeGenOpts<"ProfileRemappingFile">>;
+def fzos_le_char_mode_EQ : Joined<["-"], "fzos-le-char-mode=">,
+    Group<f_Group>, Visibility<[ClangOption, CC1Option]>, MetaVarName<"<mode>">,
+    HelpText<"Set the default runtime character encoding mode on z/OS: 'ascii' or 'ebcdic'">;
 defm coverage_mapping : BoolFOption<"coverage-mapping",
   CodeGenOpts<"CoverageMapping">, DefaultFalse,
   PosFlag<SetTrue, [], [ClangOption, CC1Option],
@@ -3569,6 +3573,28 @@ def clangir_lib_opt : Flag<["-"], "clangir-lib-opt">,
   Alias<clangir_lib_opt_EQ>, AliasArgs<["all"]>,
   HelpText<"Enable C/C++ library based optimizations">;
 
+// The analysis-based warnings ClangIR can issue, as values of
+// -fclangir-analysis-warnings= and enumerators of clang::ClangIRAnalysisWarning.
+defvar clangir_analysis_warnings = ["return-type"];
+def fclangir_analysis_warnings_EQ : CommaJoined<["-"], "fclangir-analysis-warnings=">,
+  Visibility<[ClangOption, CC1Option]>, Group<f_Group>,
+  Values<!interleave(clangir_analysis_warnings, ",")>,
+  NormalizedValues<["ClangIRAnalysisWarning::ReturnType"]>,
+  HelpText<"With -fclangir, issue the listed analysis-based warnings from "
+           "ClangIR instead of from Clang's CFG">,
+  MarshallingInfo<FrontendOpts<"ClangIRAnalysisWarnings">,
+                  "ClangIRAnalysisWarningSet()">,
+  Normalizer<"normalizeClangIRAnalysisWarnings">,
+  Denormalizer<"denormalizeClangIRAnalysisWarnings">;
+def fclangir_analysis_warnings : Flag<["-"], "fclangir-analysis-warnings">,
+  Visibility<[ClangOption, CC1Option]>, Group<f_Group>,
+  Alias<fclangir_analysis_warnings_EQ>, AliasArgs<clangir_analysis_warnings>,
+  HelpText<"With -fclangir, issue all the analysis-based warnings ClangIR "
+           "supports from ClangIR instead of from Clang's CFG">;
+def fno_clangir_analysis_warnings : Flag<["-"], "fno-clangir-analysis-warnings">,
+  Visibility<[ClangOption, CC1Option]>, Group<f_Group>,
+  HelpText<"Disable ClangIR analysis-based warnings">;
+
 defm clangir : BoolFOption<"clangir",
   FrontendOpts<"UseClangIRPipeline">, DefaultFalse,
   PosFlag<SetTrue, [], [ClangOption, CC1Option], "Use the ClangIR pipeline to compile">,
@@ -3777,6 +3803,12 @@ def fimplicit_modules_lock_timeout_EQ : Joined<["-"], "fimplicit-modules-lock-ti
   MetaVarName<"<seconds>">,
   HelpText<"Time to wait on an implicit module lock before timing out">,
   MarshallingInfoInt<FrontendOpts<"ImplicitModulesLockTimeoutSeconds">, "90">;
+def fimplicit_modules_validation_key_EQ : Joined<["-"], "fimplicit-modules-validation-key=">,
+  Flags<[NoXarchOption]>, Visibility<[ClangOption, CLOption, CC1Option]>,
+  MetaVarName<"<key>">,
+  HelpText<"Treat an implicitly built module as out of date when it is validated "
+           "with different keys than it was built with">,
+  MarshallingInfoStringVector<HeaderSearchOpts<"ImplicitModulesValidationKeys">>;
 
 defm skip_odr_check_in_gmf : BoolOption<"f", "skip-odr-check-in-gmf",
   LangOpts<"SkipODRCheckInGMF">, DefaultFalse,
@@ -4574,7 +4606,7 @@ def fpass_plugin_EQ : Joined<["-"], "fpass-plugin=">,
   HelpText<"Load pass plugin from a dynamic shared object file (only with new pass manager).">,
   MarshallingInfoStringVector<CodeGenOpts<"PassPlugins">>;
 def fpass_plugin_arg_EQ : Joined<["-"], "fpass-plugin-arg=">,
-  Group<f_Group>, Visibility<[ClangOption, CC1Option]>,
+  Group<f_Group>, Visibility<[ClangOption, CC1Option, FlangOption, FC1Option]>,
   MetaVarName<"<plugin>,<arg>">, Flags<[NoArgumentUnused]>,
   HelpText<"Pass <arg> to the pass plugin named <plugin>">,
   MarshallingInfoStringVector<CodeGenOpts<"PassPluginArgs">>;
@@ -4604,7 +4636,8 @@ defm preserve_as_comments : BoolFOption<"preserve-as-comments",
   NegFlag<SetFalse, [], [ClangOption, CC1Option],
           "Do not preserve comments in inline assembly">,
   PosFlag<SetTrue>>;
-def framework : Separate<["-"], "framework">, Flags<[LinkerInput]>;
+def framework : Separate<["-"], "framework">, Flags<[LinkerInput]>,
+  Visibility<[ClangOption, FlangOption]>;
 def reexport_framework : Separate<["-"], "reexport_framework">, Flags<[LinkerInput]>;
 def reexport_l : Joined<["-"], "reexport-l">, Flags<[LinkerInput]>;
 def reexport_library : JoinedOrSeparate<["-"], "reexport_library">, Flags<[LinkerInput]>;
@@ -6726,7 +6759,8 @@ def modd_spreg : Flag<["-"], "modd-spreg">, Group<m_mips_Features_Group>,
   HelpText<"Enable odd single-precision floating point registers">,
   Flags<[HelpHidden]>;
 def mno_odd_spreg : Flag<["-"], "mno-odd-spreg">, Group<m_mips_Features_Group>,
-  HelpText<"Disable odd single-precision floating point registers">,
+  HelpText<"Disable odd single-precision floating point registers, except in "
+           "loads, stores and GPR moves with 32-bit FPRs">,
   Flags<[HelpHidden]>;
 def mrelax_pic_calls : Flag<["-"], "mrelax-pic-calls">,
   Group<m_mips_Features_Group>,
@@ -7466,6 +7500,12 @@ def mnvs : Flag<["-"], "mnvs">, Group<m_hexagon_Features_Group>,
 def mno_nvs : Flag<["-"], "mno-nvs">, Group<m_hexagon_Features_Group>,
   Visibility<[ClangOption, CC1Option]>,
   HelpText<"Disable generation of new-value stores">;
+def maudio : Flag<["-"], "maudio">, Group<m_hexagon_Features_Group>,
+  Visibility<[ClangOption, CC1Option]>,
+  HelpText<"Enable generation of audio instructions">;
+def mno_audio : Flag<["-"], "mno-audio">, Group<m_hexagon_Features_Group>,
+  Visibility<[ClangOption, CC1Option]>,
+  HelpText<"Disable generation of audio instructions">;
 def mcabac: Flag<["-"], "mcabac">, Group<m_hexagon_Features_Group>,
   HelpText<"Enable CABAC instructions">;
 def mhexagon_hlx : Flag<["-"], "mhlx">, Group<m_hexagon_Features_Group>,
@@ -7596,6 +7636,8 @@ def mavx10_1 : Flag<["-"], "mavx10.1">, Group<m_x86_Features_Group>;
 def mno_avx10_1 : Flag<["-"], "mno-avx10.1">, Group<m_x86_Features_Group>;
 def mavx10_2 : Flag<["-"], "mavx10.2">, Group<m_x86_Features_Group>;
 def mno_avx10_2 : Flag<["-"], "mno-avx10.2">, Group<m_x86_Features_Group>;
+def mavx10_3 : Flag<["-"], "mavx10.3">, Group<m_x86_Features_Group>;
+def mno_avx10_3 : Flag<["-"], "mno-avx10.3">, Group<m_x86_Features_Group>;
 def mavx10v2aux : Flag<["-"], "mavx10v2aux">, Group<m_x86_Features_Group>;
 def mno_avx10v2aux : Flag<["-"], "mno-avx10v2aux">, Group<m_x86_Features_Group>;
 def mavx2 : Flag<["-"], "mavx2">, Group<m_x86_Features_Group>;

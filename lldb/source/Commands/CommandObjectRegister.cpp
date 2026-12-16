@@ -324,8 +324,8 @@ protected:
           if (argument.error.Success()) {
             ValueObject *root = argument.value_sp->GetRoot();
             if (root && root->GetValueType() == eValueTypeRegister)
-              argument.reg_info = reg_ctx->GetRegisterInfoByName(
-                  root->GetName().GetStringRef());
+              argument.reg_info =
+                  reg_ctx->GetRegisterInfoByName(root->GetName());
           }
 
           if (argument.error.Success() && !argument.reg_info)

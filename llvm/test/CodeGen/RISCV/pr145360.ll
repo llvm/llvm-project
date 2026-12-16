@@ -4,8 +4,8 @@
 define i32 @signed(i32 %0, ptr %1) {
 ; CHECK-LABEL: signed:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    sraiw a2, a0, 31
-; CHECK-NEXT:    srliw a2, a2, 24
+; CHECK-NEXT:    sext.w a2, a0
+; CHECK-NEXT:    srli a2, a2, 56
 ; CHECK-NEXT:    add a2, a0, a2
 ; CHECK-NEXT:    andi a3, a2, -256
 ; CHECK-NEXT:    sraiw a2, a0, 8
@@ -46,8 +46,8 @@ define i32 @unsigned(i32 %0, ptr %1) {
 define i32 @signed_div_first(i32 %0, ptr %1) {
 ; CHECK-LABEL: signed_div_first:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    sraiw a2, a0, 31
-; CHECK-NEXT:    srliw a2, a2, 24
+; CHECK-NEXT:    sext.w a2, a0
+; CHECK-NEXT:    srli a2, a2, 56
 ; CHECK-NEXT:    add a3, a0, a2
 ; CHECK-NEXT:    sraiw a2, a3, 8
 ; CHECK-NEXT:    andi a3, a3, -256

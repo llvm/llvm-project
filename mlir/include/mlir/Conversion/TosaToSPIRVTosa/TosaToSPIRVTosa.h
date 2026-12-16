@@ -21,12 +21,11 @@
 
 #include <cstdint>
 
-namespace mlir {
-
 #define GEN_PASS_DECL_TOSATOSPIRVTOSAMARKGRAPHCONSTANTS
 #define GEN_PASS_DECL_TOSATOSPIRVTOSA
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 namespace tosa {
 
 // Allows users to specify descriptor sets and binding ids on the source

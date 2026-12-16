@@ -61,6 +61,7 @@
 #include "llvm/Support/MemoryBuffer.h"
 
 #include "DWARFLocationExpression.h"
+#include "PdbAstBuilderClang.h"
 #include "PdbSymUid.h"
 #include "PdbUtil.h"
 #include "UdtRecordCompleter.h"
@@ -348,6 +349,7 @@ GetNestedTagDefinition(const NestedTypeRecord &Record,
 }
 
 void SymbolFileNativePDB::Initialize() {
+  PdbAstBuilder::RegisterPlugin(PdbAstBuilderClang::CreateInstance);
   PluginManager::RegisterPlugin(GetPluginNameStatic(),
                                 GetPluginDescriptionStatic(), CreateInstance,
                                 DebuggerInitialize);
@@ -355,6 +357,7 @@ void SymbolFileNativePDB::Initialize() {
 
 void SymbolFileNativePDB::Terminate() {
   PluginManager::UnregisterPlugin(CreateInstance);
+  PdbAstBuilder::UnregisterPlugin(PdbAstBuilderClang::CreateInstance);
 }
 
 void SymbolFileNativePDB::DebuggerInitialize(Debugger &debugger) {}
@@ -463,7 +466,7 @@ Block *SymbolFileNativePDB::CreateBlock(PdbCompilandSymId block_id) {
   auto ts = *ts_or_err;
   if (!ts)
     return nullptr;
-  PdbAstBuilder* ast_builder = ts->GetNativePDBParser();
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts);
 
   switch (sym.kind()) {
   case S_GPROC32:
@@ -613,7 +616,7 @@ lldb::FunctionSP SymbolFileNativePDB::CreateFunction(PdbCompilandSymId func_id,
     return func_sp;
   auto ts = *ts_or_err;
   if (ts) {
-    if (PdbAstBuilder *ast_builder = ts->GetNativePDBParser())
+    if (PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts))
       ast_builder->EnsureFunction(func_id);
   }
 
@@ -669,7 +672,7 @@ lldb::TypeSP SymbolFileNativePDB::CreateModifierType(PdbTypeSymId type_id,
   Declaration decl;
   lldb::TypeSP modified_type = GetOrCreateType(mr.ModifiedType);
 
-  return MakeType(toOpaqueUid(type_id), ConstString(name),
+  return MakeType(toOpaqueUid(type_id), std::move(name),
                   llvm::expectedToOptional(modified_type->GetByteSize(nullptr)),
                   nullptr, LLDB_INVALID_UID, Type::eEncodingIsUID, decl, ct,
                   Type::ResolveState::Full);
@@ -689,7 +692,7 @@ SymbolFileNativePDB::CreatePointerType(PdbTypeSymId type_id,
   }
 
   Declaration decl;
-  return MakeType(toOpaqueUid(type_id), ConstString(), pr.getSize(), nullptr,
+  return MakeType(toOpaqueUid(type_id), {}, pr.getSize(), nullptr,
                   LLDB_INVALID_UID, Type::eEncodingIsUID, decl, ct,
                   Type::ResolveState::Full);
 }
@@ -699,8 +702,8 @@ lldb::TypeSP SymbolFileNativePDB::CreateSimpleType(TypeIndex ti,
   uint64_t uid = toOpaqueUid(PdbTypeSymId(ti, false));
   if (ti == TypeIndex::NullptrT()) {
     Declaration decl;
-    return MakeType(uid, ConstString("decltype(nullptr)"), std::nullopt,
-                    nullptr, LLDB_INVALID_UID, Type::eEncodingIsUID, decl, ct,
+    return MakeType(uid, "decltype(nullptr)", std::nullopt, nullptr,
+                    LLDB_INVALID_UID, Type::eEncodingIsUID, decl, ct,
                     Type::ResolveState::Full);
   }
 
@@ -720,7 +723,7 @@ lldb::TypeSP SymbolFileNativePDB::CreateSimpleType(TypeIndex ti,
       return nullptr;
     }
     Declaration decl;
-    return MakeType(uid, ConstString(), pointer_size, nullptr, LLDB_INVALID_UID,
+    return MakeType(uid, {}, pointer_size, nullptr, LLDB_INVALID_UID,
                     Type::eEncodingIsUID, decl, ct, Type::ResolveState::Full);
   }
 
@@ -731,7 +734,7 @@ lldb::TypeSP SymbolFileNativePDB::CreateSimpleType(TypeIndex ti,
   llvm::StringRef type_name = GetSimpleTypeName(ti.getSimpleKind());
 
   Declaration decl;
-  return MakeType(uid, ConstString(type_name), size, nullptr, LLDB_INVALID_UID,
+  return MakeType(uid, type_name.str(), size, nullptr, LLDB_INVALID_UID,
                   Type::eEncodingIsUID, decl, ct, Type::ResolveState::Full);
 }
 
@@ -765,7 +768,7 @@ SymbolFileNativePDB::CreateClassStructUnion(PdbTypeSymId type_id,
     LLDB_LOG_ERROR(GetLog(LLDBLog::Symbols), maybeDecl.takeError(),
                    "Failed to resolve declaration for '{1}': {0}", uname);
 
-  return MakeType(toOpaqueUid(type_id), ConstString(uname), size, nullptr,
+  return MakeType(toOpaqueUid(type_id), std::move(uname), size, nullptr,
                   LLDB_INVALID_UID, Type::eEncodingIsUID, decl, ct,
                   Type::ResolveState::Forward);
 }
@@ -798,7 +801,7 @@ lldb::TypeSP SymbolFileNativePDB::CreateTagType(PdbTypeSymId type_id,
   TypeSP underlying_type = GetOrCreateType(er.UnderlyingType);
 
   return MakeType(
-      toOpaqueUid(type_id), ConstString(uname),
+      toOpaqueUid(type_id), std::move(uname),
       llvm::expectedToOptional(underlying_type->GetByteSize(nullptr)), nullptr,
       LLDB_INVALID_UID, lldb_private::Type::eEncodingIsUID, decl, ct,
       lldb_private::Type::ResolveState::Forward);
@@ -811,8 +814,8 @@ TypeSP SymbolFileNativePDB::CreateArrayType(PdbTypeSymId type_id,
 
   Declaration decl;
   TypeSP array_sp =
-      MakeType(toOpaqueUid(type_id), ConstString(), ar.Size, nullptr,
-               LLDB_INVALID_UID, lldb_private::Type::eEncodingIsUID, decl, ct,
+      MakeType(toOpaqueUid(type_id), {}, ar.Size, nullptr, LLDB_INVALID_UID,
+               lldb_private::Type::eEncodingIsUID, decl, ct,
                lldb_private::Type::ResolveState::Full);
   array_sp->SetEncodingType(element_type.get());
   return array_sp;
@@ -826,9 +829,9 @@ TypeSP SymbolFileNativePDB::CreateFunctionType(PdbTypeSymId type_id,
   CreateSimpleArgumentListTypes(mfr.ArgumentList);
 
   Declaration decl;
-  return MakeType(toOpaqueUid(type_id), ConstString(), 0, nullptr,
-                  LLDB_INVALID_UID, lldb_private::Type::eEncodingIsUID, decl,
-                  ct, lldb_private::Type::ResolveState::Full);
+  return MakeType(toOpaqueUid(type_id), {}, 0, nullptr, LLDB_INVALID_UID,
+                  lldb_private::Type::eEncodingIsUID, decl, ct,
+                  lldb_private::Type::ResolveState::Full);
 }
 
 TypeSP SymbolFileNativePDB::CreateProcedureType(PdbTypeSymId type_id,
@@ -839,9 +842,23 @@ TypeSP SymbolFileNativePDB::CreateProcedureType(PdbTypeSymId type_id,
   CreateSimpleArgumentListTypes(pr.ArgumentList);
 
   Declaration decl;
-  return MakeType(toOpaqueUid(type_id), ConstString(), 0, nullptr,
-                  LLDB_INVALID_UID, lldb_private::Type::eEncodingIsUID, decl,
-                  ct, lldb_private::Type::ResolveState::Full);
+  return MakeType(toOpaqueUid(type_id), {}, 0, nullptr, LLDB_INVALID_UID,
+                  lldb_private::Type::eEncodingIsUID, decl, ct,
+                  lldb_private::Type::ResolveState::Full);
+}
+
+lldb::TypeSP
+SymbolFileNativePDB::CreateAliasType(PdbTypeSymId type_id,
+                                     const llvm::codeview::AliasRecord &record,
+                                     CompilerType ct) {
+  lldb::TypeSP underlying_type = GetOrCreateType(record.UnderlyingType);
+  if (!underlying_type)
+    return nullptr;
+
+  return MakeType(
+      toOpaqueUid(type_id), record.Name.str(),
+      llvm::expectedToOptional(underlying_type->GetByteSize(nullptr)), nullptr,
+      LLDB_INVALID_UID, Type::eEncodingIsUID, {}, ct, Type::ResolveState::Full);
 }
 
 void SymbolFileNativePDB::CreateSimpleArgumentListTypes(
@@ -941,6 +958,17 @@ TypeSP SymbolFileNativePDB::CreateType(PdbTypeSymId type_id, CompilerType ct) {
     return CreateArrayType(type_id, ar, ct);
   }
 
+  if (cvt.kind() == LF_ALIAS) {
+    AliasRecord ar;
+    if (auto err = TypeDeserializer::deserializeAs<AliasRecord>(cvt, ar)) {
+      LLDB_LOG_ERROR(GetLog(LLDBLog::Symbols), std::move(err),
+                     "Failed to deserialize AliasRecord record ({1}): {0}",
+                     type_id.index);
+      return nullptr;
+    }
+    return CreateAliasType(type_id, ar, ct);
+  }
+
   if (cvt.kind() == LF_PROCEDURE) {
     ProcedureRecord pr;
     if (auto err = TypeDeserializer::deserializeAs<ProcedureRecord>(cvt, pr)) {
@@ -1001,7 +1029,7 @@ TypeSP SymbolFileNativePDB::CreateAndCacheType(PdbTypeSymId type_id) {
   auto ts = *ts_or_err;
   if (!ts)
     return nullptr;
-  PdbAstBuilder *ast_builder = ts->GetNativePDBParser();
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts);
   if (!ast_builder)
     return nullptr;
   CompilerType ct = ast_builder->GetOrCreateType(best_decl_id);
@@ -1118,7 +1146,7 @@ VariableSP SymbolFileNativePDB::CreateGlobalVariable(PdbGlobalSymId var_id) {
   auto ts = *ts_or_err;
   std::string var_name = name.str();
   if (ts) {
-    if (PdbAstBuilder *ast_builder = ts->GetNativePDBParser()) {
+    if (PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts)) {
       ast_builder->EnsureVariable(var_id);
       var_name = ast_builder->GetQualifiedName(name);
     }
@@ -1133,9 +1161,9 @@ VariableSP SymbolFileNativePDB::CreateGlobalVariable(PdbGlobalSymId var_id) {
   bool location_is_constant_data = false;
   bool static_member = false;
   VariableSP var_sp = std::make_shared<Variable>(
-      toOpaqueUid(var_id), var_name.c_str(), mangled_name.str().c_str(),
-      type_sp, scope, comp_unit.get(), ranges, &decl, location, is_external,
-      artificial, location_is_constant_data, static_member);
+      toOpaqueUid(var_id), var_name, mangled_name, type_sp, scope,
+      comp_unit.get(), ranges, &decl, location, is_external, artificial,
+      location_is_constant_data, static_member);
 
   return var_sp;
 }
@@ -1178,7 +1206,7 @@ SymbolFileNativePDB::CreateConstantSymbol(PdbGlobalSymId var_id,
     LLDB_LOG_ERROR(GetLog(LLDBLog::Symbols), std::move(err),
                    "Failed to get type system for {1}: {0}", constant.Name);
   } else if (auto ts = *ts_or_err) {
-    if (PdbAstBuilder *ast_builder = ts->GetNativePDBParser())
+    if (PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts))
       var_name = ast_builder->GetQualifiedName(constant.Name);
   }
 
@@ -1187,10 +1215,10 @@ SymbolFileNativePDB::CreateConstantSymbol(PdbGlobalSymId var_id,
   bool location_is_constant_data = true;
   bool static_member = false;
   VariableSP var_sp = std::make_shared<Variable>(
-      toOpaqueUid(var_id), var_name.c_str(),
-      /*mangled=*/nullptr, type_sp, eValueTypeVariableGlobal, module.get(),
-      ranges, &decl, location, external, artificial, location_is_constant_data,
-      static_member);
+      toOpaqueUid(var_id), var_name,
+      /*mangled=*/llvm::StringRef(), type_sp, eValueTypeVariableGlobal,
+      module.get(), ranges, &decl, location, external, artificial,
+      location_is_constant_data, static_member);
   return var_sp;
 }
 
@@ -1247,7 +1275,7 @@ void SymbolFileNativePDB::ParseDeclsForContext(
   TypeSystem *ts = decl_ctx.GetTypeSystem();
   if (!ts)
     return;
-  PdbAstBuilder *ast_builder = ts->GetNativePDBParser();
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts);
   if (!ast_builder)
     return;
   ast_builder->ParseDeclsForContext(decl_ctx);
@@ -1547,7 +1575,8 @@ uint32_t SymbolFileNativePDB::ResolveSymbolContext(
 /// is 0 if the producer didn't provide it.
 void SymbolFileNativePDB::MarkPrologueAndEpilogue(LineSet &line_set,
                                                   lldb::addr_t func_addr,
-                                                  const ProcSym &proc) {
+                                                  const ProcSym &proc,
+                                                  bool is_arm64) {
   auto entry_containing = [&](lldb::addr_t addr) {
     auto it = line_set.upper_bound(
         LineTable::Entry(addr, 0, 0, 0, false, false, false, false, false));
@@ -1563,12 +1592,42 @@ void SymbolFileNativePDB::MarkPrologueAndEpilogue(LineSet &line_set,
     lldb::addr_t addr = func_addr + proc.DbgStart;
     auto it = entry_containing(addr);
     if (it != line_set.end()) {
-      LineTable::Entry entry = *it;
-      if (entry.file_addr == addr)
-        line_set.erase(it);
-      entry.file_addr = addr;
-      entry.is_prologue_end = true;
-      line_set.insert(entry);
+      // On x64, MSVC spills the register parameters to their home slots
+      // before DbgStart. On ARM64, DbgStart is right after the stack
+      // allocation and the parameter stores follow it, still attributed to
+      // the function's first line:
+      //
+      //   sub  sp, sp, #0x10    ; DbgStart points after this
+      //   str  w0, [sp]
+      //   str  w1, [sp, #4]
+      //   ldr  w8, [sp]         ; first line of the body
+      auto first = entry_containing(func_addr);
+      auto body = line_set.end();
+      if (is_arm64 && first != line_set.end() && it->line == first->line &&
+          it->file_idx == first->file_idx) {
+        lldb::addr_t func_end = func_addr + proc.CodeSize;
+        for (auto next = std::next(it); next != line_set.end(); ++next) {
+          if (next->is_terminal_entry || next->file_addr >= func_end)
+            break;
+          if (next->line != it->line || next->file_idx != it->file_idx) {
+            body = next;
+            break;
+          }
+        }
+      }
+      if (body != line_set.end()) {
+        LineTable::Entry entry = *body;
+        line_set.erase(body);
+        entry.is_prologue_end = true;
+        line_set.insert(entry);
+      } else {
+        LineTable::Entry entry = *it;
+        if (entry.file_addr == addr)
+          line_set.erase(it);
+        entry.file_addr = addr;
+        entry.is_prologue_end = true;
+        line_set.insert(entry);
+      }
     }
   }
 
@@ -1737,7 +1796,9 @@ bool SymbolFileNativePDB::ParseLineTable(CompileUnit &comp_unit) {
     };
     ParseSymbolArrayInScope(func_id, parse_inline_sites);
 
-    MarkPrologueAndEpilogue(line_set, file_vm_addr, proc);
+    MarkPrologueAndEpilogue(line_set, file_vm_addr, proc,
+                            m_index->dbi().getMachineType() ==
+                                PDB_Machine::Arm64);
 
     // Jump to the end of the function record.
     iter = syms.at(getScopeEndOffset(func_record));
@@ -2111,7 +2172,7 @@ void SymbolFileNativePDB::DumpClangAST(Stream &s, llvm::StringRef filter,
   TypeSystemClang *clang = llvm::dyn_cast_or_null<TypeSystemClang>(ts.get());
   if (!clang)
     return;
-  PdbAstBuilder *ast_builder = clang->GetNativePDBParser();
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*clang);
   if (!ast_builder)
     return;
   ast_builder->Dump(s, filter, show_color);
@@ -2312,7 +2373,7 @@ void SymbolFileNativePDB::FindGlobalVariables(
     if (!var)
       continue;
     if (is_rooted || !context.empty()) {
-      llvm::StringRef var_name = var->GetName().GetStringRef();
+      llvm::StringRef var_name = var->GetName();
       if (var_name != lookup_name &&
           (is_rooted || !var_name.ends_with(scoped_suffix)))
         continue;
@@ -2329,10 +2390,10 @@ void SymbolFileNativePDB::FindFunctions(
     const CompilerDeclContext &parent_decl_ctx, bool include_inlines,
     SymbolContextList &sc_list) {
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
-  ConstString name = lookup_info.GetLookupName();
   FunctionNameType name_type_mask = lookup_info.GetNameTypeMask();
-  if (name_type_mask & eFunctionNameTypeFull)
-    name = lookup_info.GetName();
+  ConstString name(name_type_mask & eFunctionNameTypeFull
+                       ? lookup_info.GetName()
+                       : lookup_info.GetLookupName());
 
   if (!(name_type_mask & eFunctionNameTypeFull ||
         name_type_mask & eFunctionNameTypeBase ||
@@ -2659,16 +2720,16 @@ VariableSP SymbolFileNativePDB::CreateLocalVariable(PdbCompilandSymId scope_id,
   bool static_member = false;
   Variable::RangeList scope_ranges;
   VariableSP var_sp = std::make_shared<Variable>(
-      toOpaqueUid(var_id), name.c_str(), name.c_str(), sftype, var_scope, block,
-      scope_ranges, &decl, var_info.location, external, artificial,
-      location_is_constant_data, static_member);
+      toOpaqueUid(var_id), name, name, sftype, var_scope, block, scope_ranges,
+      &decl, var_info.location, external, artificial, location_is_constant_data,
+      static_member);
   if (!is_param) {
     auto ts_or_err = GetTypeSystemForLanguage(comp_unit_sp->GetLanguage());
     if (auto err = ts_or_err.takeError())
       return nullptr;
     auto ts = *ts_or_err;
     if (ts) {
-      if (PdbAstBuilder *ast_builder = ts->GetNativePDBParser())
+      if (PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts))
         ast_builder->EnsureVariable(scope_id, var_id);
     }
   }
@@ -2746,7 +2807,7 @@ SymbolFileNativePDB::GetOrCreateLocalStaticVariable(PdbCompilandSymId scope_id,
   DWARFExpressionList location(module_sp, location_expr, nullptr);
   Declaration decl;
   VariableSP var_sp = std::make_shared<Variable>(
-      toOpaqueUid(var_id), name.str().c_str(), /*mangled=*/nullptr, sftype,
+      toOpaqueUid(var_id), name.str(), /*mangled=*/llvm::StringRef(), sftype,
       scope, block, Variable::RangeList(), &decl, location, /*external=*/false,
       /*artificial=*/false, /*location_is_constant_data=*/false,
       /*static_member=*/false);
@@ -2758,7 +2819,7 @@ SymbolFileNativePDB::GetOrCreateLocalStaticVariable(PdbCompilandSymId scope_id,
     if (auto err = ts_or_err.takeError())
       llvm::consumeError(std::move(err));
     else if (auto ts = *ts_or_err)
-      if (PdbAstBuilder *ast_builder = ts->GetNativePDBParser())
+      if (PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts))
         ast_builder->EnsureVariable(scope_id, var_id);
   }
 
@@ -2789,7 +2850,7 @@ TypeSP SymbolFileNativePDB::CreateTypedef(PdbGlobalSymId id) {
   auto ts = *ts_or_err;
   if (!ts)
     return nullptr;
-  PdbAstBuilder *ast_builder = ts->GetNativePDBParser();
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts);
   if (!ast_builder)
     return nullptr;
   CompilerType ct = ast_builder->GetOrCreateTypedefType(id);
@@ -2797,7 +2858,7 @@ TypeSP SymbolFileNativePDB::CreateTypedef(PdbGlobalSymId id) {
     ct = target_type->GetForwardCompilerType();
 
   Declaration decl;
-  return MakeType(toOpaqueUid(id), ConstString(udt.Name),
+  return MakeType(toOpaqueUid(id), udt.Name.str(),
                   llvm::expectedToOptional(target_type->GetByteSize(nullptr)),
                   nullptr, target_type->GetID(),
                   lldb_private::Type::eEncodingIsTypedefUID, decl, ct,
@@ -2982,7 +3043,7 @@ CompilerDecl SymbolFileNativePDB::GetDeclForUID(lldb::user_id_t uid) {
   auto ts = *ts_or_err;
   if (!ts)
     return {};
-  PdbAstBuilder *ast_builder = ts->GetNativePDBParser();
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts);
   if (!ast_builder)
     return {};
   return ast_builder->GetOrCreateDeclForUid(uid);
@@ -2996,7 +3057,7 @@ SymbolFileNativePDB::GetDeclContextForUID(lldb::user_id_t uid) {
   auto ts = *ts_or_err;
   if (!ts)
     return {};
-  PdbAstBuilder *ast_builder = ts->GetNativePDBParser();
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts);
   if (!ast_builder)
     return {};
   return ast_builder->GetOrCreateDeclContextForUid(PdbSymUid(uid));
@@ -3010,7 +3071,7 @@ SymbolFileNativePDB::GetDeclContextContainingUID(lldb::user_id_t uid) {
   auto ts = *ts_or_err;
   if (!ts)
     return {};
-  PdbAstBuilder *ast_builder = ts->GetNativePDBParser();
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts);
   if (!ast_builder)
     return {};
   return ast_builder->GetParentDeclContext(PdbSymUid(uid));
@@ -3057,7 +3118,8 @@ bool SymbolFileNativePDB::CompleteType(CompilerType &compiler_type) {
   if (!ts)
     return false;
 
-  PdbAstBuilder *ast_builder = ts->GetNativePDBParser();
+  PdbAstBuilder *ast_builder =
+      PdbAstBuilder::GetBuilder(*ts.GetSharedPointer());
   if (!ast_builder)
     return false;
   return ast_builder->CompleteType(compiler_type);
@@ -3082,7 +3144,7 @@ SymbolFileNativePDB::FindNamespace(ConstString name,
   if (!clang)
     return {};
 
-  PdbAstBuilder *ast_builder = clang->GetNativePDBParser();
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*clang);
   if (!ast_builder)
     return {};
 
@@ -3094,7 +3156,7 @@ SymbolFileNativePDB::FindNamespace(ConstString name,
   BuildParentMap();
   std::string qualified_name;
   if (parent_decl_ctx.IsValid())
-    qualified_name = parent_decl_ctx.GetScopeQualifiedName().GetString() + "::";
+    qualified_name = parent_decl_ctx.GetScopeQualifiedName() + "::";
   qualified_name += name.GetStringRef();
   auto it = m_typedef_scopes.find(qualified_name);
   if (it == m_typedef_scopes.end())
@@ -3123,7 +3185,8 @@ void SymbolFileNativePDB::BuildParentMap() {
     return;
   m_parent_map_built = true;
 
-  LazyRandomTypeCollection &types = m_index->tpi().typeCollection();
+  TpiStream &tpi = m_index->tpi();
+  LazyRandomTypeCollection &types = tpi.typeCollection();
 
   llvm::DenseMap<TypeIndex, TypeIndex> forward_to_full;
   llvm::DenseMap<TypeIndex, TypeIndex> full_to_forward;
@@ -3137,6 +3200,17 @@ void SymbolFileNativePDB::BuildParentMap() {
 
   for (auto ti = types.getFirst(); ti; ti = types.getNext(*ti)) {
     CVType type = types.getType(*ti);
+
+    if (type.kind() == LF_ALIAS) {
+      AliasRecord ar;
+      llvm::Error err = TypeDeserializer::deserializeAs(type, ar);
+      if (err)
+        continue;
+      llvm::StringRef basename = MSVCUndecoratedNameParser::DropScope(ar.Name);
+      m_type_base_names.Append(ConstString(basename), ti->getIndex());
+      continue;
+    }
+
     if (!IsTagRecord(type))
       continue;
 
@@ -3330,49 +3404,77 @@ SymbolFileNativePDB::GetParentType(llvm::codeview::TypeIndex ti) {
 
 std::vector<CompilerContext>
 SymbolFileNativePDB::GetContextForType(TypeIndex ti) {
-  CVType type = m_index->tpi().getType(ti);
-  if (!IsTagRecord(type))
-    return {};
-
-  CVTagRecord tag = CVTagRecord::create(type);
-
-  std::optional<Type::ParsedName> parsed_name =
-      Type::GetTypeScopeAndBasename(tag.name());
-  if (!parsed_name)
-    return {{tag.contextKind(), ConstString(tag.name())}};
+  TpiStream &tpi = m_index->tpi();
+  CVType type = tpi.getType(ti);
 
   std::vector<CompilerContext> ctx;
-  // assume everything is a namespace at first
-  for (llvm::StringRef scope : parsed_name->scope) {
-    ctx.emplace_back(CompilerContextKind::Namespace, ConstString(scope));
+  std::optional<TypeIndex> parent;
+
+  if (type.kind() == LF_ALIAS) {
+    AliasRecord ar;
+    llvm::Error ec = TypeDeserializer::deserializeAs<AliasRecord>(type, ar);
+    if (ec)
+      return {};
+
+    const MSVCUndecoratedNameParser parser(ar.Name);
+    const size_t n_specs = parser.GetSpecifiers().size();
+    if (n_specs < 2)
+      return {{CompilerContextKind::Typedef, ConstString(ar.Name)}};
+
+    for (auto scope : parser.GetSpecifiers().drop_back()) {
+      ctx.emplace_back(CompilerContextKind::Namespace,
+                       ConstString(scope.GetBaseName()));
+    }
+    ctx.emplace_back(CompilerContextKind::Typedef,
+                     ConstString(parser.GetSpecifiers().back().GetBaseName()));
+
+    std::vector<TypeIndex> possible_parents = tpi.findRecordsByName(
+        parser.GetSpecifiers()[n_specs - 2].GetFullName());
+    if (!possible_parents.empty())
+      parent = possible_parents.front();
+  } else if (IsTagRecord(type)) {
+    CVTagRecord tag = CVTagRecord::create(type);
+
+    std::optional<Type::ParsedName> parsed_name =
+        Type::GetTypeScopeAndBasename(tag.name());
+    if (!parsed_name)
+      return {{tag.contextKind(), ConstString(tag.name())}};
+
+    // assume everything is a namespace at first
+    for (llvm::StringRef scope : parsed_name->scope) {
+      ctx.emplace_back(CompilerContextKind::Namespace, ConstString(scope));
+    }
+    // we know the kind of our own type
+    ctx.emplace_back(tag.contextKind(), ConstString(parsed_name->basename));
+
+    parent = GetParentType(ti);
+  } else {
+    return {};
   }
-  // we know the kind of our own type
-  ctx.emplace_back(tag.contextKind(), ConstString(parsed_name->basename));
 
   // try to find the kind of parents
   for (auto &el : llvm::reverse(llvm::drop_end(ctx))) {
-    std::optional<TypeIndex> parent = GetParentType(ti);
     if (!parent)
       break;
 
     ti = *parent;
-    type = m_index->tpi().getType(ti);
+    type = tpi.getType(ti);
     switch (type.kind()) {
     case LF_CLASS:
     case LF_STRUCTURE:
     case LF_INTERFACE:
       el.kind = CompilerContextKind::ClassOrStruct;
-      continue;
+      break;
     case LF_UNION:
       el.kind = CompilerContextKind::Union;
-      continue;
+      break;
     case LF_ENUM:
       el.kind = CompilerContextKind::Enum;
-      continue;
-    default:
       break;
+    default:
+      return ctx;
     }
-    break;
+    parent = GetParentType(ti);
   }
   return ctx;
 }
