@@ -415,10 +415,6 @@ public:
            (EnableFlatScratch && hasFlatScratchInsts());
   }
 
-  bool hasExportInsts() const {
-    return !hasGFX940Insts() && !hasGFX1250Insts();
-  }
-
   bool hasVINTERPEncoding() const {
     return HasGFX11Insts && !hasGFX1250Insts();
   }
