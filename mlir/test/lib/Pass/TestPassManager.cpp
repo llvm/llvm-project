@@ -25,6 +25,13 @@ struct TestModulePass
     return "Test a module pass in the pass manager";
   }
 };
+
+struct TestUnregisteredPass
+    : public PassWrapper<TestUnregisteredPass, OperationPass<ModuleOp>> {
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(TestUnregisteredPass)
+  void runOnOperation() final {}
+};
+
 struct TestFunctionPass
     : public PassWrapper<TestFunctionPass, OperationPass<func::FuncOp>> {
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(TestFunctionPass)
@@ -336,6 +343,12 @@ void registerPassManagerTestPass() {
   PassPipelineRegistration<>("test-textual-pm-nested-pipeline",
                              "Test a nested pipeline in the pass manager",
                              testNestedPipelineTextual);
+
+  PassPipelineRegistration<>(
+      "test-pm-unregistered-pass", "Nest an unregistered pass",
+      [](OpPassManager &pm) {
+        pm.addNestedPass<ModuleOp>(std::make_unique<TestUnregisteredPass>());
+      });
 
   PassPipelineRegistration<TestOptionsPass::Options>
       registerOptionsPassPipeline(

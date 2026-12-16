@@ -44,8 +44,8 @@ lldb::ValueObjectSP LookupGlobalIdentifier(llvm::StringRef name_ref,
 
 /// Given the name of an identifier, attempt to find an enumeration value.
 /// If found, return a ValueObject with a const scalar value of the enum.
-lldb::ValueObjectSP LookupEnumValue(llvm::StringRef name_ref,
-                                    ExecutionContext &exe_ctx);
+llvm::Expected<lldb::ValueObjectSP> LookupEnumValue(llvm::StringRef name_ref,
+                                                    ExecutionContext &exe_ctx);
 
 class Interpreter : Visitor {
 public:

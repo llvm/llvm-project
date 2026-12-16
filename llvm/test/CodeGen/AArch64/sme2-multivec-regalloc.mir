@@ -25,31 +25,28 @@ body:             |
     ; CHECK-NEXT: lsl x9, x1, #1
     ; CHECK-NEXT: ptrue pn8.b
     ; CHECK-NEXT: mov w8, wzr
-    ; CHECK-NEXT: ld1b { z19.b, z23.b, z27.b, z31.b }, pn8/z, [x0]
-    ; CHECK-NEXT: ld1b { z4.b - z7.b }, pn8/z, [x0, x1]
+    ; CHECK-NEXT: ld1b { z16.b, z20.b, z24.b, z28.b }, pn8/z, [x0]
+    ; CHECK-NEXT: ld1b { z18.b, z22.b, z26.b, z30.b }, pn8/z, [x0, x1]
     ; CHECK-NEXT: ptrue p0.b
     ; CHECK-NEXT: add x10, x9, x1
-    ; CHECK-NEXT: ld1b { z18.b, z22.b, z26.b, z30.b }, pn8/z, [x0, x9]
-    ; CHECK-NEXT: ld1b { z16.b, z20.b, z24.b, z28.b }, pn8/z, [x0, x10]
-    ; CHECK-NEXT: mov z8.d, z19.d
-    ; CHECK-NEXT: mov z9.d, z4.d
-    ; CHECK-NEXT: mov z21.d, z6.d
-    ; CHECK-NEXT: mov z10.d, z18.d
-    ; CHECK-NEXT: mov z4.d, z31.d
-    ; CHECK-NEXT: mov z6.d, z30.d
-    ; CHECK-NEXT: mov z11.d, z16.d
-    ; CHECK-NEXT: udot za.s[w8, 0, vgx4], { z8.b - z11.b }, z0.b[0]
-    ; CHECK-NEXT: mov z8.d, z23.d
-    ; CHECK-NEXT: mov z9.d, z5.d
-    ; CHECK-NEXT: mov z10.d, z22.d
-    ; CHECK-NEXT: mov z11.d, z20.d
-    ; CHECK-NEXT: mov z20.d, z27.d
-    ; CHECK-NEXT: mov z22.d, z26.d
-    ; CHECK-NEXT: mov z23.d, z24.d
-    ; CHECK-NEXT: mov z5.d, z7.d
-    ; CHECK-NEXT: mov z7.d, z28.d
+    ; CHECK-NEXT: ld1b { z19.b, z23.b, z27.b, z31.b }, pn8/z, [x0, x9]
+    ; CHECK-NEXT: ld1b { z4.b - z7.b }, pn8/z, [x0, x10]
+    ; CHECK-NEXT: mov z8.d, z16.d
+    ; CHECK-NEXT: mov z9.d, z18.d
+    ; CHECK-NEXT: mov z21.d, z22.d
+    ; CHECK-NEXT: mov z10.d, z19.d
+    ; CHECK-NEXT: mov z22.d, z23.d
+    ; CHECK-NEXT: mov z25.d, z26.d
+    ; CHECK-NEXT: mov z11.d, z4.d
+    ; CHECK-NEXT: mov z23.d, z5.d
+    ; CHECK-NEXT: mov z26.d, z27.d
+    ; CHECK-NEXT: mov z27.d, z6.d
+    ; CHECK-NEXT: mov z4.d, z28.d
+    ; CHECK-NEXT: mov z5.d, z30.d
+    ; CHECK-NEXT: mov z6.d, z31.d
     ; CHECK-NEXT: udot za.s[w8, 0, vgx4], { z8.b - z11.b }, z0.b[0]
     ; CHECK-NEXT: udot za.s[w8, 0, vgx4], { z20.b - z23.b }, z0.b[0]
+    ; CHECK-NEXT: udot za.s[w8, 0, vgx4], { z24.b - z27.b }, z0.b[0]
     ; CHECK-NEXT: udot za.s[w8, 0, vgx4], { z4.b - z7.b }, z0.b[0]
     ; CHECK-NEXT: st1b { z0.b }, p0, [x0]
     ; CHECK-NEXT: st1b { z17.b }, p0, [x0]

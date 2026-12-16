@@ -41,10 +41,19 @@ from the [LLVM releases web site](https://llvm.org/releases/).
 
 ### COFF Improvements
 
+* Non-standard section names prefixed with `.llvm.` or `llvm_` are no longer
+  truncated to the 8-character COFF limit. These sections hold LLVM-specific
+  metadata (such as GPU bitcode and offloading information) that are read from
+  disk by LLVM tools and libraries using the COFF reader, not from the runtime
+  image. Preserving their full names in the string table allows these tools to 
+  reliably locate and access them.
 * `lld-link` now emits the PDB FIXUP stream when linking with
   `/debug /debugtype:cv,fixup` or `/debug /profile`. The stream is present even
   when there are no fixup records, and can be inspected with
   `llvm-pdbutil dump --fixups`.
+  The stream includes linker-generated import, delay-import, and export
+  tables on both 32-bit and 64-bit targets, 64-bit delay-load thunks and
+  dispatchers, and x64 delay-dispatcher unwind table references.
 
 ### MinGW Improvements
 
