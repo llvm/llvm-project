@@ -584,6 +584,27 @@ bool AMDGPUCombinerHelper::matchBinopWith32BitMask(Register X,
   return matchConstantIs32BitMask(X) || matchConstantIs32BitMask(Y);
 }
 
+bool AMDGPUCombinerHelper::matchBFEConstantOffset(MachineOperand &Offset,
+                                                  BuildFnTy &MatchInfo) const {
+  Register OffsetReg = Offset.getReg();
+  auto Cst = getIConstantVRegValWithLookThrough(OffsetReg, MRI);
+  // The value is 32 or more exactly when it needs more than 5 bits.
+  if (!Cst || Cst->Value.getActiveBits() <= 5)
+    return false;
+
+  LLT OffsetTy = MRI.getType(OffsetReg);
+  uint64_t NewOffset = Cst->Value.getZExtValue() & 31;
+  MatchInfo = [this, &Offset, OffsetTy, NewOffset](MachineIRBuilder &B) {
+    MachineInstr &MI = *Offset.getParent();
+    B.setInstrAndDebugLoc(MI);
+    auto NewCst = B.buildConstant(OffsetTy, NewOffset);
+    Observer.changingInstr(MI);
+    Offset.setReg(NewCst.getReg(0));
+    Observer.changedInstr(MI);
+  };
+  return true;
+}
+
 bool AMDGPUCombinerHelper::isCarryLikeBool(Register Reg, unsigned Depth) const {
   constexpr unsigned MaxDepth = 6;
   const MachineInstr *Def = MRI.getVRegDef(Reg);
