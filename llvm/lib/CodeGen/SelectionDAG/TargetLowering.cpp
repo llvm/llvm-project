@@ -14049,6 +14049,21 @@ SDValue TargetLowering::expandRoundInexactToOdd(EVT ResultVT, SDValue Op,
   return DAG.getNode(ISD::BITCAST, dl, ResultVT, Op);
 }
 
+SDValue TargetLowering::expandXRINT(SDNode *Node, SelectionDAG &DAG) const {
+  SDValue Arg = Node->getOperand(0);
+  EVT ArgVT = Arg.getValueType();
+  EVT ResVT = Node->getValueType(0);
+  if (ResVT.isVector() && (!isOperationLegalOrCustom(ISD::FRINT, ArgVT) ||
+                           !isOperationLegalOrCustom(ISD::FP_TO_SINT, ResVT)))
+    return SDValue();
+
+  SDLoc DL(Node);
+  SDValue RoundNode = DAG.getNode(ISD::FRINT, DL, ArgVT, Arg);
+  SDValue ConvertNode = DAG.getNode(ISD::FP_TO_SINT, DL, ResVT, RoundNode);
+  // Non-deterministic results are equivalent to freeze poison.
+  return DAG.getFreeze(ConvertNode);
+}
+
 SDValue TargetLowering::expandFP_ROUND(SDNode *Node, SelectionDAG &DAG) const {
   assert(Node->getOpcode() == ISD::FP_ROUND && "Unexpected opcode!");
   SDValue Op = Node->getOperand(0);

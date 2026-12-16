@@ -5218,6 +5218,58 @@ def CIR_LLVMIntrinsicCallOp : CIR_Op<"call_llvm_intrinsic"> {
 }
 
 //===----------------------------------------------------------------------===//
+// NewArrayOp
+//===----------------------------------------------------------------------===//
+
+def CIR_NewArrayOp : CIR_Op<"new_array", [
+  DeclareOpInterfaceMethods<SymbolUserOpInterface>
+]> {
+  let summary = "Allocate memory for an array";
+  let description = [{
+    The `cir.new_array` operation allocates memory for an array. This represents
+    a `new T[n]` expression.
+
+    The `callee` attribute specifies the operator `new` function to call. The
+    `args` are passed onto this function to perform the allocation.
+
+    The result of this operation is a pointer to the allocation.
+
+    The other attributes of this are passed directly onto the call to the
+    callee function.
+
+    Example:
+
+    ```
+    %0 = cir.new_array @_Znam(%size) : (!u64i) -> !cir.ptr<!void>
+    ```
+  }];
+
+  let arguments = (ins
+    FlatSymbolRefAttr:$callee,
+    Variadic<CIR_AnyType>:$args,
+    UnitAttr:$nothrow,
+    UnitAttr:$nounwind,
+    UnitAttr:$willreturn,
+    OptionalAttr<CIR_InlineKindAttr>:$inline_kind,
+    OptionalAttr<CIR_MemoryEffectsAttr>:$memory_effects,
+    OptionalAttr<DictArrayAttr>:$arg_attrs,
+    OptionalAttr<DictArrayAttr>:$res_attrs,
+    DefaultValuedAttr<CIR_CallingConvAttr, "cir::CallingConv::C">
+      :$calling_conv
+  );
+
+  let results = (outs CIR_PointerType:$allocation);
+
+  let assemblyFormat = [{
+    $callee `(` $args `)` `:` functional-type($args, $allocation)
+    prop-dict attr-dict
+  }];
+
+  let hasLLVMLowering = false;
+  let hasCXXABILowering = true;
+}
+
+//===----------------------------------------------------------------------===//
 // DeleteArrayOp
 //===----------------------------------------------------------------------===//
 
