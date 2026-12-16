@@ -494,17 +494,25 @@ static TypedValue<ShapedType> reshard(ImplicitLocOpBuilder &builder,
       &unsplitLastAxesPattern};
   TypedValue<ShapedType> currentShard = shardedSrc;
   Sharding currentSharding = srcSharding;
-  for (int64_t dim = 0;
-       dim < tgtShardType.getRank() && currentSharding != tgtSharding; ++dim) {
-    for (auto &pattern : patterns) {
-      if (auto tryRes = pattern->tryApply(builder, grid, dim, currentSharding,
-                                          tgtSharding, unshardedSrc.getType(),
-                                          currentShard)) {
-        std::tie(currentShard, currentSharding) = tryRes.value();
-        break;
+  // Revisit dimensions whose target axes were still in use before a gather.
+  // Each successful pattern brings at least one dimension to its target split.
+  bool madeProgress;
+  do {
+    madeProgress = false;
+    for (int64_t dim = 0;
+         dim < tgtShardType.getRank() && currentSharding != tgtSharding;
+         ++dim) {
+      for (ReshardingPattern *pattern : patterns) {
+        if (auto result = pattern->tryApply(builder, grid, dim, currentSharding,
+                                            tgtSharding, unshardedSrc.getType(),
+                                            currentShard)) {
+          std::tie(currentShard, currentSharding) = *result;
+          madeProgress = true;
+          break;
+        }
       }
     }
-  }
+  } while (madeProgress && currentSharding != tgtSharding);
 
   if (currentSharding != tgtSharding ||
       currentShard.getType() != tgtShardType) {
