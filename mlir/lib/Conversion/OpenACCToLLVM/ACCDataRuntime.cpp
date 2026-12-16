@@ -469,7 +469,9 @@ LogicalResult mlir::emitACCDataRuntimeArgs(
     SymbolTable *symbolTable) {
   if (mappingOperands.size() != convertedOperands.size() ||
       options.returnValueOperands.size() != options.returnValueBuffers.size() ||
-      options.operandsWithMapFlags.size() != options.operandMapFlags.size())
+      options.operandsWithMapFlags.size() != options.operandMapFlags.size() ||
+      options.operandsWithRuntimeMapTypes.size() !=
+          options.operandRuntimeMapTypes.size())
     return failure();
 
   runtimeArgs.ident =
@@ -580,6 +582,12 @@ LogicalResult mlir::emitACCDataRuntimeArgs(
       return failure();
     args.size = *size;
     args.type = constantI64(mapLoc, mapType, rewriter);
+    for (auto [withMapType, runtimeMapType] :
+         llvm::zip_equal(options.operandsWithRuntimeMapTypes,
+                         options.operandRuntimeMapTypes))
+      if (withMapType == operand)
+        args.type =
+            LLVM::OrOp::create(rewriter, mapLoc, args.type, runtimeMapType);
     args.name = createACCMappedObjectName(
         mapLoc, operand, accSupport, globalSymbolRegion, symbolTable, rewriter);
     args.descriptor =

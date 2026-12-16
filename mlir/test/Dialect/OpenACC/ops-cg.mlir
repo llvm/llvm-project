@@ -614,3 +614,29 @@ func.func @mapped_value_of_enclosing_clause(%d: !llvm.ptr) {
 // CHECK: acc.kernel_environment {
 // CHECK: %[[BUFFER:.*]] = acc.mapped_value %[[COPY]] : !llvm.ptr
 // CHECK: llvm.load %[[BUFFER]] : !llvm.ptr -> !llvm.struct<(ptr, i64)>
+
+// -----
+
+// The value of a variable that an enclosing data construct with an if clause
+// maps, looked up where that construct's clause acted.
+// CHECK-LABEL: func @mapped_value_lookup_only
+func.func @mapped_value_lookup_only(%d: !llvm.ptr, %cond: i1) {
+  %copy = acc.copyin varPtr(%d : !llvm.ptr)
+      varType(!llvm.struct<(ptr, i64)>) dataClause(acc_copy) -> !llvm.ptr
+  acc.data if(%cond) dataOperands(%copy : !llvm.ptr) {
+    acc.kernel_environment {
+      %buffer = acc.mapped_value %copy lookup_only(%cond) : !llvm.ptr
+      %value = llvm.load %buffer : !llvm.ptr -> !llvm.struct<(ptr, i64)>
+    }
+    acc.terminator
+  }
+  acc.copyout accPtr(%copy : !llvm.ptr) to varPtr(%d : !llvm.ptr)
+      varType(!llvm.struct<(ptr, i64)>) dataClause(acc_copy)
+  return
+}
+// CHECK-SAME: %{{.*}}: !llvm.ptr, %[[COND:.*]]: i1)
+// CHECK: %[[COPY:.*]] = acc.copyin
+// CHECK: acc.data if(%[[COND]]) dataOperands(%[[COPY]] : !llvm.ptr) {
+// CHECK: acc.kernel_environment {
+// CHECK: %[[BUFFER:.*]] = acc.mapped_value %[[COPY]] lookup_only(%[[COND]]) : !llvm.ptr
+// CHECK: llvm.load %[[BUFFER]] : !llvm.ptr -> !llvm.struct<(ptr, i64)>

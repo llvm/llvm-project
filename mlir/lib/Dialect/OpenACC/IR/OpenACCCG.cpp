@@ -532,6 +532,14 @@ LogicalResult MappedValueOp::verify() {
   if (isa<DevicePtrOp>(mapOp) ||
       (mapInfo && bitEnumContainsAny(mapInfo.getMapFlags(), MapFlags::devptr)))
     return emitError("var must not be a deviceptr operand");
+  if (Value lookupOnly = getLookupOnly()) {
+    if (llvm::is_contained(environment.getDataClauseOperands(), getVar()))
+      return emitError("lookup_only requires a var that is not a data operand "
+                       "of the enclosing acc.kernel_environment");
+    if (environment->isAncestor(lookupOnly.getParentRegion()->getParentOp()))
+      return emitError("lookup_only must be defined outside the enclosing "
+                       "acc.kernel_environment");
+  }
   return success();
 }
 

@@ -407,9 +407,16 @@ struct KernelEnvironmentLowering
     environment.walk([&](MappedValueOp op) { mappedValues.push_back(op); });
     SmallVector<ValueBuffer> valueBuffers;
     llvm::DenseMap<Value, unsigned> valueBufferIndex;
+    llvm::DenseMap<Value, Value> lookupOnlyConditions;
     auto module = environment->getParentOfType<ModuleOp>();
     for (MappedValueOp mappedValue : mappedValues) {
       Value operand = mappedValue.getVar();
+      auto condition =
+          lookupOnlyConditions.try_emplace(operand, mappedValue.getLookupOnly())
+              .first;
+      if (condition->second != mappedValue.getLookupOnly())
+        return rewriter.notifyMatchFailure(
+            mappedValue, "values of one variable with different lookup_only");
       if (!valueBufferIndex.try_emplace(operand, valueBuffers.size()).second)
         continue;
       if (isDevicePtrMapping(operand))
@@ -431,12 +438,16 @@ struct KernelEnvironmentLowering
     // instead of one of the environment's data operands. The environment's
     // calls then map that variable too, with the flags that a kernel argument
     // for it gets, so that the entry call returns its value and the kernels
-    // take it as mapped.
+    // take it as mapped. Where its acc.mapped_value operations give a
+    // lookup_only condition, both calls add the lookup_only flag to its map
+    // type when the condition holds.
     SmallVector<Value> mappingOperands(dataOperands);
     SmallVector<Value> convertedMappingOperands(
         adaptor.getDataClauseOperands());
     SmallVector<Value> operandsWithMapFlags;
     SmallVector<MapFlags> operandMapFlags;
+    SmallVector<Value> operandsWithRuntimeMapTypes;
+    SmallVector<Value> operandRuntimeMapTypes;
     for (const ValueBuffer &valueBuffer : valueBuffers) {
       Value operand = valueBuffer.operand;
       if (llvm::is_contained(dataOperands, operand))
@@ -450,6 +461,20 @@ struct KernelEnvironmentLowering
       operandsWithMapFlags.push_back(operand);
       operandMapFlags.push_back(
           getKernelArgMapFlags(operand, /*alreadyMapped=*/false, config));
+      Value condition = lookupOnlyConditions.lookup(operand);
+      if (!condition)
+        continue;
+      Value convertedCondition = rewriter.getRemappedValue(condition);
+      if (!convertedCondition)
+        return rewriter.notifyMatchFailure(environment,
+                                           "unconverted lookup_only condition");
+      Location loc = operand.getLoc();
+      Value lookupOnly = constantI64(
+          loc, config.getMapFlagsRuntimeValue(MapFlags::lookup_only), rewriter);
+      Value none = constantI64(loc, 0, rewriter);
+      operandsWithRuntimeMapTypes.push_back(operand);
+      operandRuntimeMapTypes.push_back(LLVM::SelectOp::create(
+          rewriter, loc, convertedCondition, lookupOnly, none));
     }
 
     Value asyncQueue =
@@ -485,6 +510,8 @@ struct KernelEnvironmentLowering
     beginOptions.returnValueBuffers = buffers;
     beginOptions.operandsWithMapFlags = operandsWithMapFlags;
     beginOptions.operandMapFlags = operandMapFlags;
+    beginOptions.operandsWithRuntimeMapTypes = operandsWithRuntimeMapTypes;
+    beginOptions.operandRuntimeMapTypes = operandRuntimeMapTypes;
     RuntimeFunction begin =
         valueOperands.empty()
             ? RuntimeFunction::ACCRTL_tgt_acc_data_begin
@@ -549,6 +576,8 @@ struct KernelEnvironmentLowering
     endOptions.flags = static_cast<int64_t>(ACCDataRegionFlags::Implicit);
     endOptions.operandsWithMapFlags = operandsWithMapFlags;
     endOptions.operandMapFlags = operandMapFlags;
+    endOptions.operandsWithRuntimeMapTypes = operandsWithRuntimeMapTypes;
+    endOptions.operandRuntimeMapTypes = operandRuntimeMapTypes;
     if (failed(emitACCDataRuntimeCall(
             endLoc, RuntimeFunction::ACCRTL_tgt_acc_data_end, mappingOperands,
             convertedMappingOperands, rewriter, accSupport, globalSymbolRegion,

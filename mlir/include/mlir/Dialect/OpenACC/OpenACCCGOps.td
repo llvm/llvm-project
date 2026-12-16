@@ -364,6 +364,15 @@ def OpenACC_MappedValueOp
     points to the buffer, which lives until the enclosing automatic allocation
     scope ends.
 
+    For such a variable of an enclosing construct, `lookup_only` gives a
+    condition, defined outside the environment, under which the environment's
+    data region only looks the variable up: the runtime translates its address
+    and returns its value, with no attach and no reference counting, as the
+    `lookup_only` map flag says. Where the condition does not hold, the
+    variable is mapped with the flags of a kernel argument, as without the
+    operand. A construct whose clause has already mapped the variable passes
+    the condition that its clause acted.
+
     Example:
 
     ```mlir
@@ -381,14 +390,17 @@ def OpenACC_MappedValueOp
     ```
   }];
 
-  let arguments = (ins OpenACC_PointerLikeType:$var);
+  let arguments = (ins OpenACC_PointerLikeType:$var, Optional<I1>:$lookupOnly);
   let results = (outs Res<OpenACC_PointerLikeType, "",
                           [MemAlloc<AutomaticAllocationScopeResource, 0,
                                     FullEffect>,
                            MemWrite<DefaultResource, 0, FullEffect>]>:$result);
   let assemblyFormat = [{
-    $var attr-dict `:` type($var)
+    $var (`lookup_only` `(` $lookupOnly^ `)`)? attr-dict `:` type($var)
   }];
+  let builders = [OpBuilder<(ins "Value":$var), [{
+    build($_builder, $_state, var.getType(), var, /*lookupOnly=*/Value());
+  }]>];
   let hasVerifier = 1;
 }
 

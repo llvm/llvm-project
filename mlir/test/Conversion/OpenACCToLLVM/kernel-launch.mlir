@@ -578,3 +578,64 @@ module attributes {gpu.container_module} {
     return
   }
 }
+
+// -----
+
+// The descriptor of an enclosing data construct with an if clause, looked up
+// where that construct's clause acted. Both calls of the environment add the
+// lookup_only flag, 0x8000000, to the descriptor's map type when the condition
+// holds, and pass the map type of a kernel argument otherwise.
+
+// CHECK-LABEL: llvm.func @data_mapped_value_lookup_only
+// CHECK-SAME: %{{[^:]*}}: !llvm.ptr, %[[COND:[^:]*]]: i1)
+// CHECK: llvm.call @__tgt_acc_data_begin(
+// CHECK: %[[LOOKUP_ONLY:.*]] = llvm.mlir.constant(134217728 : i64) : i64
+// CHECK-NEXT: %[[NONE:.*]] = llvm.mlir.constant(0 : i64) : i64
+// CHECK-NEXT: %[[BITS:.*]] = llvm.select %[[COND]], %[[LOOKUP_ONLY]], %[[NONE]] : i1, i64
+// CHECK: %[[BEGIN_TYPE:.*]] = llvm.mlir.constant(67 : i64) : i64
+// CHECK-NEXT: %[[BEGIN_OR:.*]] = llvm.or %[[BEGIN_TYPE]], %[[BITS]] : i64
+// CHECK: llvm.store %[[BEGIN_OR]], %{{.*}} : i64, !llvm.ptr
+// CHECK: llvm.call @__tgt_acc_data_begin_values(
+// CHECK: llvm.call @__tgt_acc_kernel
+// CHECK: %[[END_TYPE:.*]] = llvm.mlir.constant(3 : i64) : i64
+// CHECK-NEXT: %[[END_OR:.*]] = llvm.or %[[END_TYPE]], %[[BITS]] : i64
+// CHECK: llvm.store %[[END_OR]], %{{.*}} : i64, !llvm.ptr
+// CHECK: llvm.call @__tgt_acc_data_end(
+// CHECK-NOT: llvm.or
+// CHECK: llvm.call @__tgt_acc_data_end(
+
+module attributes {gpu.container_module} {
+  gpu.module @device_module {
+    gpu.func @region_0(%base: !llvm.ptr) kernel {
+      gpu.return
+    }
+  }
+
+  func.func @data_mapped_value_lookup_only(%d: !llvm.ptr, %cond: i1) {
+    %c1 = arith.constant 1 : index
+    %copy = acc.copyin varPtr(%d : !llvm.ptr)
+        varType(!llvm.struct<(ptr, i64, i32, i8, i8, i8, i8,
+                              array<1 x array<3 x i64>>)>)
+        dataClause(acc_copy) name("d") -> !llvm.ptr
+    acc.data if(%cond) dataOperands(%copy : !llvm.ptr) {
+      acc.kernel_environment {
+        %buffer = acc.mapped_value %copy lookup_only(%cond) : !llvm.ptr
+        %value = llvm.load %buffer : !llvm.ptr
+            -> !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8,
+                             array<1 x array<3 x i64>>)>
+        %base = llvm.extractvalue %value[0]
+            : !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8,
+                            array<1 x array<3 x i64>>)>
+        gpu.launch_func @device_module::@region_0
+            blocks in (%c1, %c1, %c1) threads in (%c1, %c1, %c1)
+            args(%base : !llvm.ptr)
+      }
+      acc.terminator
+    }
+    acc.copyout accPtr(%copy : !llvm.ptr) to varPtr(%d : !llvm.ptr)
+        varType(!llvm.struct<(ptr, i64, i32, i8, i8, i8, i8,
+                              array<1 x array<3 x i64>>)>)
+        dataClause(acc_copy) name("d")
+    return
+  }
+}

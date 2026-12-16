@@ -306,3 +306,29 @@ func.func @mapped_value_of_deviceptr(%d: !llvm.ptr) {
   }
   return
 }
+
+// -----
+
+func.func @mapped_value_lookup_only_of_data_operand(%d: !llvm.ptr, %cond: i1) {
+  %present = acc.present varPtr(%d : !llvm.ptr) varType(i64) -> !llvm.ptr
+  acc.kernel_environment dataOperands(%present : !llvm.ptr) {
+    // expected-error@+1 {{lookup_only requires a var that is not a data operand of the enclosing acc.kernel_environment}}
+    %buffer = acc.mapped_value %present lookup_only(%cond) : !llvm.ptr
+  }
+  return
+}
+
+// -----
+
+func.func @mapped_value_lookup_only_inside_kernel_environment(%d: !llvm.ptr) {
+  %copy = acc.copyin varPtr(%d : !llvm.ptr) varType(i64) -> !llvm.ptr
+  acc.data dataOperands(%copy : !llvm.ptr) {
+    acc.kernel_environment {
+      %true = arith.constant true
+      // expected-error@+1 {{lookup_only must be defined outside the enclosing acc.kernel_environment}}
+      %buffer = acc.mapped_value %copy lookup_only(%true) : !llvm.ptr
+    }
+    acc.terminator
+  }
+  return
+}

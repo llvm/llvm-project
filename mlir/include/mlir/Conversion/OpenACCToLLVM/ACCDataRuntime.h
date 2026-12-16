@@ -116,6 +116,11 @@ struct ACCDataCallOptions {
   /// Those flags are passed as they are, without post-processing.
   ValueRange operandsWithMapFlags;
   ArrayRef<acc::MapFlags> operandMapFlags;
+  /// Mapping operands whose map type is combined, when the call runs, with the
+  /// i64 at the same position of `operandRuntimeMapTypes`, in the runtime
+  /// encoding of `acc::MapFlags`, by a bitwise or.
+  ValueRange operandsWithRuntimeMapTypes;
+  ValueRange operandRuntimeMapTypes;
 };
 
 /// The values that describe one object to the runtime, one for each argument
