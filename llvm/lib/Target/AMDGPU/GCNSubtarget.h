@@ -415,10 +415,6 @@ public:
            (EnableFlatScratch && hasFlatScratchInsts());
   }
 
-  bool hasExportInsts() const {
-    return !hasGFX940Insts() && !hasGFX1250Insts();
-  }
-
   bool hasVINTERPEncoding() const {
     return HasGFX11Insts && !hasGFX1250Insts();
   }
@@ -846,26 +842,8 @@ public:
     return AMDGPU::IsaInfo::getMaxNumSGPRs(*this, WavesPerEU, Addressable);
   }
 
-  /// \returns Reserved number of SGPRs. This is common
-  /// utility function called by MachineFunction and
-  /// Function variants of getReservedNumSGPRs.
-  unsigned getBaseReservedNumSGPRs(const bool HasFlatScratch) const;
   /// \returns Reserved number of SGPRs for given machine function \p MF.
   unsigned getReservedNumSGPRs(const MachineFunction &MF) const;
-
-  /// \returns Reserved number of SGPRs for given function \p F.
-  unsigned getReservedNumSGPRs(const Function &F) const;
-
-  /// \returns Maximum number of preloaded SGPRs for the subtarget.
-  unsigned getMaxNumPreloadedSGPRs() const;
-
-  /// \returns max num SGPRs. This is the common utility
-  /// function called by MachineFunction and Function
-  /// variants of getMaxNumSGPRs.
-  unsigned getBaseMaxNumSGPRs(const Function &F,
-                              std::pair<unsigned, unsigned> WavesPerEU,
-                              unsigned PreloadedSGPRs,
-                              unsigned ReservedNumSGPRs) const;
 
   /// \returns Maximum number of SGPRs that meets number of waves per execution
   /// unit requirement for function \p MF, or number of SGPRs explicitly
@@ -876,16 +854,6 @@ public:
   /// subtarget's specifications, or does not meet number of waves per execution
   /// unit requirement.
   unsigned getMaxNumSGPRs(const MachineFunction &MF) const;
-
-  /// \returns Maximum number of SGPRs that meets number of waves per execution
-  /// unit requirement for function \p F, or number of SGPRs explicitly
-  /// requested using "amdgpu-num-sgpr" attribute attached to function \p F.
-  ///
-  /// \returns Value that meets number of waves per execution unit requirement
-  /// if explicitly requested value cannot be converted to integer, violates
-  /// subtarget's specifications, or does not meet number of waves per execution
-  /// unit requirement.
-  unsigned getMaxNumSGPRs(const Function &F) const;
 
   /// \returns VGPR allocation granularity supported by the subtarget.
   unsigned getVGPRAllocGranule(unsigned DynamicVGPRBlockSize) const {

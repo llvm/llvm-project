@@ -37,6 +37,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializeSystemZTarget() {
   // Register the target.
   RegisterTargetMachine<SystemZTargetMachine> X(getTheSystemZTarget());
+  RegisterTargetMachine<SystemZTargetMachine> Y(getTheSystemZ32Target());
   static opt::RegisterLibraryOptions<SystemZOptions> O;
   auto &PR = *PassRegistry::getPassRegistry();
   initializeSystemZAlignGlobalsLegacyPass(PR);

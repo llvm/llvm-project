@@ -25,7 +25,7 @@ using namespace lldb;
 using namespace lldb_private;
 
 BreakpointResolverName::BreakpointResolverName(
-    const BreakpointSP &bkpt, const char *name_cstr,
+    const BreakpointSP &bkpt, llvm::StringRef name,
     FunctionNameType name_type_mask, LanguageType language,
     Breakpoint::MatchType type, lldb::addr_t offset, bool offset_is_insn_count,
     bool skip_prologue)
@@ -33,15 +33,15 @@ BreakpointResolverName::BreakpointResolverName(
                          offset_is_insn_count),
       m_match_type(type), m_language(language), m_skip_prologue(skip_prologue) {
   if (m_match_type == Breakpoint::Regexp) {
-    m_regex = RegularExpression(name_cstr);
+    m_regex = RegularExpression(name);
     if (!m_regex.IsValid()) {
       Log *log = GetLog(LLDBLog::Breakpoints);
 
-      LLDB_LOGF(log, "warning: function name regexp: \"%s\" did not compile.",
-                name_cstr);
+      LLDB_LOG(log, "warning: function name regexp: \"{0}\" did not compile.",
+               name);
     }
   } else {
-    AddNameLookup(name_cstr, name_type_mask);
+    AddNameLookup(name, name_type_mask);
   }
 }
 

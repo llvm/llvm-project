@@ -47,7 +47,7 @@
 # DISASM: add x0, x0, #0x[[#%x,LEAF_A]]
 # DISASM-LABEL: _address_b:
 # DISASM: add x0, x0, #0x[[#%x,LEAF_B:]]
-## A saved function pointer reaches the unique thunk; a direct call bypasses it.
+## Direct and indirect calls to a thunk preserve the same entrypoint.
 # DISASM-LABEL: _call_direct_and_indirect_b:
 # DISASM: add x8, x8, #0x[[#%x,LEAF_B]]
 # DISASM: {{.*}} bl _leaf_a

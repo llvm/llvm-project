@@ -1510,7 +1510,8 @@ bool Module::IsLoadedInTarget(Target *target) {
       size_t num_sections = sections->GetSize();
       for (size_t sect_idx = 0; sect_idx < num_sections; sect_idx++) {
         SectionSP section_sp = sections->GetSectionAtIndex(sect_idx);
-        if (section_sp->GetLoadBaseAddress(target) != LLDB_INVALID_ADDRESS) {
+        if (section_sp->GetLoadBaseProcessAddress(target).GetValue() !=
+            LLDB_INVALID_ADDRESS) {
           return true;
         }
       }

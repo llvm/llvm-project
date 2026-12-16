@@ -41,8 +41,9 @@ define void @isr_noreturn() "interrupt"="sw0" nounwind {
 ; CHECK-NEXT:    mflo $26
 ; CHECK-NEXT:    sw $26, 32($sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    mfhi $26
+; CHECK-NEXT:    sw $26, 28($sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    jal bar
-; CHECK-NEXT:    sw $26, 28($sp)
+; CHECK-NEXT:    nop
 entry:
   call void @bar()
   unreachable
