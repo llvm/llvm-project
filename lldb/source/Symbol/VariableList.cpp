@@ -69,7 +69,7 @@ uint32_t VariableList::FindVariableIndex(const VariableSP &var_sp) {
   return UINT32_MAX;
 }
 
-VariableSP VariableList::FindVariable(ConstString name,
+VariableSP VariableList::FindVariable(llvm::StringRef name,
                                       bool include_static_members) const {
   for (const auto &var_sp : m_variables)
     if (var_sp->NameMatches(name))
@@ -78,7 +78,7 @@ VariableSP VariableList::FindVariable(ConstString name,
   return {};
 }
 
-VariableSP VariableList::FindVariable(ConstString name,
+VariableSP VariableList::FindVariable(llvm::StringRef name,
                                       lldb::ValueType value_type,
                                       bool include_static_members) const {
   for (const auto &var_sp : m_variables)
