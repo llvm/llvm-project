@@ -1478,11 +1478,11 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     KnownFPClass Known2;
     computeKnownFPClass(LHS, DemandedElts, InterestedClasses & FilterLHS, Known,
                         Depth + 1);
-    Known.setKnownFPClasses(Known.getKnownFPClasses() & FilterLHS);
+    Known.knownNot(~FilterLHS);
 
     computeKnownFPClass(RHS, DemandedElts, InterestedClasses & FilterRHS,
                         Known2, Depth + 1);
-    Known2.setKnownFPClasses(Known2.getKnownFPClasses() & FilterRHS);
+    Known2.knownNot(~FilterRHS);
 
     Known |= Known2;
     break;
@@ -1706,7 +1706,8 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     KnownFPClass KnownSrc;
     computeKnownFPClass(Val, DemandedElts, InterestedClasses, KnownSrc,
                         Depth + 1);
-    Known = KnownFPClass::tan(KnownSrc);
+    LLT Ty = MRI.getType(Val).getScalarType();
+    Known = KnownFPClass::tan(KnownSrc, getFltSemanticForLLT(Ty));
     break;
   }
   case TargetOpcode::G_FSIN:
@@ -2111,21 +2112,6 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     DenormalMode Mode =
         MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
 
-    if (LHS == RHS && isGuaranteedNotToBeUndef(LHS, MRI, Depth + 1)) {
-      // X / X is always exactly 1.0 or a NaN.
-      Known.setKnownFPClasses(fcPosNormal | fcNan);
-
-      if (!WantNan)
-        break;
-
-      KnownFPClass KnownSrc;
-      computeKnownFPClass(LHS, DemandedElts,
-                          fcNan | fcInf | fcZero | fcSubnormal, KnownSrc,
-                          Depth + 1);
-      Known = KnownFPClass::fdiv_self(KnownSrc, Mode);
-      break;
-    }
-
     const bool WantNegative = (InterestedClasses & fcNegative) != fcNone;
     const bool WantPositive = (InterestedClasses & fcPositive) != fcNone;
     if (!WantNan && !WantNegative && !WantPositive)
@@ -2176,17 +2162,6 @@ void GISelValueTracking::computeKnownFPClass(Register R,
 
     DenormalMode Mode =
         MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
-
-    if (LHS == RHS && isGuaranteedNotToBeUndef(LHS, MRI, Depth + 1)) {
-      // X % X is always exactly [+-]0.0 or a NaN.
-      FPClassTest InterestedSrcs = InterestedLHS | InterestedRHS;
-      KnownFPClass KnownSrc;
-      if (InterestedSrcs != fcNone)
-        computeKnownFPClass(LHS, DemandedElts, InterestedSrcs, KnownSrc,
-                            Depth + 1);
-      Known = KnownFPClass::frem_self(KnownSrc, Mode);
-      break;
-    }
 
     KnownFPClass KnownLHS;
     if (InterestedLHS != fcNone)
@@ -2522,9 +2497,9 @@ KnownFPClass GISelValueTracking::computeKnownFPClass(
       computeKnownFPClass(R, DemandedElts, InterestedClasses, Depth);
 
   if (Flags & MachineInstr::MIFlag::FmNoNans)
-    Result.setKnownFPClasses(Result.getKnownFPClasses() & ~fcNan);
+    Result.knownNot(fcNan);
   if (Flags & MachineInstr::MIFlag::FmNoInfs)
-    Result.setKnownFPClasses(Result.getKnownFPClasses() & ~fcInf);
+    Result.knownNot(fcInf);
   return Result;
 }
 

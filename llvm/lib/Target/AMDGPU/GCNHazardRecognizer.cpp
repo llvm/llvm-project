@@ -2631,7 +2631,7 @@ bool GCNHazardRecognizer::fixReturnToEpilogVALUHazards(MachineInstr *MI) {
   // Instructions which cause va_vdst==0 expire the hazard.
   auto IsExpiredFn = [](const MachineInstr &I, int) {
     return SIInstrInfo::isVMEM(I) || SIInstrInfo::isDS(I) ||
-           SIInstrInfo::isEXP(I) ||
+           SIInstrInfo::isEXP(I) || I.getOpcode() == AMDGPU::S_WAIT_IDLE ||
            (I.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
             AMDGPU::DepCtr::decodeFieldVaVdst(
                 static_cast<unsigned>(I.getOperand(0).getImm())) == 0);

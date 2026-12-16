@@ -462,8 +462,6 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
 
   MaxStoresPerMemcpy = 16;
 
-  isMicroMips = Subtarget.inMicroMipsMode();
-
   // Constrained FP operations are lowered explicitly instead of being mutated
   // to the non-strict ones.
   IsStrictFPEnabled = true;

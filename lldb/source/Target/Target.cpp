@@ -583,12 +583,13 @@ BreakpointSP Target::CreateBreakpoint(const FileSpecList *containingModules,
   return CreateBreakpoint(filter_sp, resolver_sp, internal, hardware, true);
 }
 
-BreakpointSP Target::CreateBreakpoint(lldb::addr_t addr, bool internal,
-                                      bool hardware) {
+BreakpointSP Target::CreateBreakpoint(const ProcessAddress &load_addr,
+                                      bool internal, bool hardware) {
   Address so_addr;
 
   // Check for any reason we want to move this breakpoint to other address.
-  addr = GetBreakableLoadAddress(addr);
+  const ProcessAddress addr(GetBreakableLoadAddress(load_addr.GetValue()),
+                            load_addr.GetAddressSpace());
 
   // Attempt to resolve our load address if possible, though it is ok if it
   // doesn't resolve to section/offset.
@@ -596,8 +597,11 @@ BreakpointSP Target::CreateBreakpoint(lldb::addr_t addr, bool internal,
   // Try and resolve as a load address if possible
   GetSectionLoadList().ResolveLoadAddress(addr, so_addr);
   if (!so_addr.IsValid()) {
+    // An address without a section cannot say which address space it is in.
+    if (!addr.IsInDefaultAddressSpace())
+      return BreakpointSP();
     // The address didn't resolve, so just set this as an absolute address
-    so_addr.SetOffset(addr);
+    so_addr.SetOffset(addr.GetValue());
   }
   BreakpointSP bp_sp(CreateBreakpoint(so_addr, internal, hardware));
   return bp_sp;
@@ -2381,7 +2385,7 @@ size_t Target::ReadCStringFromMemory(const Address &addr, char *dst,
 }
 
 addr_t Target::GetReasonableReadSize(const Address &addr) {
-  addr_t load_addr = addr.GetLoadAddress(this);
+  addr_t load_addr = addr.GetProcessAddress(this).GetValue();
   if (load_addr != LLDB_INVALID_ADDRESS && m_process_sp) {
     // Avoid crossing cache line boundaries.
     addr_t cache_line_size = m_process_sp->GetMemoryCacheLineSize();

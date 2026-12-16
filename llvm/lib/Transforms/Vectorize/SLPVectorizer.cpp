@@ -21824,31 +21824,6 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
   // lane 0 and is priced as a free extract by the extract-fusion cost model.
   for (ExternalUser &EU : Shared.ExternalUses)
     ScalarUserAndIdx.emplace_back(EU.Scalar, EU.User, EU.Lane);
-  // Detect external uses that drive address computations: the scalar (through
-  // an optional single-use index-promotion cast) is used as a GEP index.
-  bool AllUsersGEPSWithStoresLoads = true;
-  SmallVector<const Value *> Pointers;
-  Type *UserScalarTy = nullptr;
-  for (ExternalUser &EU : Shared.ExternalUses) {
-    Value *Usr = EU.User;
-    if (Usr && match(Usr, m_OneUse(m_ZExtOrSExt(m_Value()))))
-      Usr = cast<Instruction>(Usr)->user_back();
-    auto *User = dyn_cast_if_present<GetElementPtrInst>(Usr);
-    // Only a GEP that feeds a single load/store of a fixed access type drives
-    // a real memory address computation.
-    Type *AccessTy = nullptr;
-    if (User && User->hasOneUse() &&
-        isa<LoadInst, StoreInst>(User->user_back()))
-      AccessTy = getValueType(User->user_back(), Opts.slp_revec);
-    if (AccessTy && !isa<ScalableVectorType>(AccessTy) &&
-        (!UserScalarTy || UserScalarTy == AccessTy)) {
-      UserScalarTy = AccessTy;
-      Pointers.push_back(User);
-    } else {
-      AllUsersGEPSWithStoresLoads = false;
-      break;
-    }
-  }
 
   // Pre-pass: for each externally-used scalar, find the basic block at which
   // the extractelement will be placed by codegen. This mirrors what
@@ -22226,26 +22201,54 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
 
     ExtractCost += ExtraCost;
   }
-  // Charge the pointer-chain cost difference once when every escaped scalar
-  // is used only to drive an address computation (see the detection loop
-  // above). Vectorizing the tree in this pattern forces lane extracts (or a
-  // vector GEP with unknown stride) to drive the address computation, which is
-  // typically more expensive than keeping the indices scalar in a unit-stride
-  // address chain. Add the delta once rather than per external use.
-  if (AllUsersGEPSWithStoresLoads && !Pointers.empty()) {
-    const TreeEntry &RootEntry = Candidate.getRootNode();
-    const Value *CommonBase = getUnderlyingObject(Pointers.front());
-    if (all_of(Pointers, [CommonBase](const Value *P) {
-          return getUnderlyingObject(P) == CommonBase;
-        })) {
-      auto *VecTy = getWidenedType(UserScalarTy, RootEntry.Scalars.size());
-      InstructionCost ScalarGEPCost = TTI->getPointersChainCost(
-          Pointers, CommonBase, TTI::PointersChainInfo::getUnitStride(),
-          UserScalarTy, CostKind);
-      InstructionCost VectorGEPCost = TTI->getPointersChainCost(
-          Pointers, CommonBase, TTI::PointersChainInfo::getUnknownStride(),
-          VecTy, CostKind);
-      ExtractCost += ScaleCost(VectorGEPCost - ScalarGEPCost, RootEntry);
+  // Charge the pointer-chain cost delta per tree entry whose extracted scalars
+  // only drive loads/stores off a common base.
+  if (Shared.ExternalUses.size() > 1) {
+    struct EntryGEPInfo {
+      bool AllGEPs = true;
+      Type *AccessTy = nullptr;
+      SmallVector<const Value *> Pointers;
+    };
+    SmallMapVector<const TreeEntry *, EntryGEPInfo, 4> EntryGEPs;
+    for (const ExternalUser &EU : Shared.ExternalUses) {
+      if (EphValues.count(EU.User) ||
+          Shared.ExternalUsesAsOriginalScalar.contains(EU.Scalar))
+        continue;
+      EntryGEPInfo &Info = EntryGEPs[&EU.E];
+      if (!Info.AllGEPs)
+        continue;
+      Value *User = EU.User;
+      if (User && match(User, m_OneUse(m_ZExtOrSExt(m_Value()))))
+        User = cast<Instruction>(User)->user_back();
+      auto *GEP = dyn_cast_if_present<GetElementPtrInst>(User);
+      Type *AccessTy = nullptr;
+      if (GEP && GEP->hasOneUse() && isa<LoadInst, StoreInst>(GEP->user_back()))
+        AccessTy = getValueType(GEP->user_back(), Opts.slp_revec);
+      if (AccessTy && !isa<ScalableVectorType>(AccessTy) &&
+          (!Info.AccessTy || Info.AccessTy == AccessTy)) {
+        Info.AccessTy = AccessTy;
+        if (!is_contained(Info.Pointers, GEP))
+          Info.Pointers.push_back(GEP);
+      } else {
+        Info.AllGEPs = false;
+      }
+    }
+    for (const auto &[TE, Info] : EntryGEPs) {
+      if (!Info.AllGEPs || Info.Pointers.size() < 2)
+        continue;
+      const Value *CommonBase = getUnderlyingObject(Info.Pointers.front());
+      if (all_of(drop_begin(Info.Pointers), [CommonBase](const Value *P) {
+            return getUnderlyingObject(P) == CommonBase;
+          })) {
+        Type *VecTy = getWidenedType(Info.AccessTy, TE->Scalars.size());
+        InstructionCost ScalarGEPCost = TTI->getPointersChainCost(
+            Info.Pointers, CommonBase, TTI::PointersChainInfo::getUnitStride(),
+            Info.AccessTy, CostKind);
+        InstructionCost VectorGEPCost = TTI->getPointersChainCost(
+            Info.Pointers, CommonBase,
+            TTI::PointersChainInfo::getUnknownStride(), VecTy, CostKind);
+        ExtractCost += ScaleCost(VectorGEPCost - ScalarGEPCost, *TE);
+      }
     }
   }
   // Insert externals for extract of operands of casts to be emitted as scalars
@@ -31883,7 +31886,7 @@ bool SLPVectorizerPass::runImpl(Function &F, ScalarEvolution *SE_,
                                 AssumptionCache *AC_, DemandedBits *DB_,
                                 OptimizationRemarkEmitter *ORE_) {
   Opts = &getVectorizeOptions(F);
-  if (!Opts->vectorize_slp)
+  if (!Opts->vectorize_slp || F.hasMetadata("llvm.slp.disable"))
     return false;
   SE = SE_;
   TTI = TTI_;

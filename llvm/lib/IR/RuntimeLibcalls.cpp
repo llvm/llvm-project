@@ -614,9 +614,10 @@ RuntimeLibcallsInfo::getFunctionTy(LLVMContext &Ctx, const Triple &TT,
                                    const DataLayout &DL,
                                    RTLIB::RuntimeSymbol LibcallImpl) const {
   switch (LibcallImpl) {
-  // FIXME: Should also include __sincospi[f]_stret
   case RTLIB::impl___sincos_stret:
-  case RTLIB::impl___sincosf_stret: {
+  case RTLIB::impl___sincosf_stret:
+  case RTLIB::sym___sincospi_stret:
+  case RTLIB::sym___sincospif_stret: {
     auto [FuncTy, Attrs] = getDefaultFunctionTy(Ctx, TT, DL, LibcallImpl);
     bool UseSRet = FuncTy->getNumParams() != 0 &&
                    Attrs.hasParamAttr(0, Attribute::StructRet);

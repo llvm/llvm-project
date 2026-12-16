@@ -128,10 +128,6 @@ public:
     return 27;
   }
 
-  bool shouldCompactSlotIndexes(const MachineFunction &MF) const override {
-    return true;
-  }
-
   // When building a block VGPR load, we only really transfer a subset of the
   // registers in the block, based on a mask. Liveness analysis is not aware of
   // the mask, so it might consider that any register in the block is available
@@ -493,8 +489,11 @@ public:
                               bool IncludeCalls = true) const;
 
   std::optional<uint8_t> getVRegFlagValue(StringRef Name) const override {
-    return Name == "WWM_REG" ? AMDGPU::VirtRegFlag::WWM_REG
-                             : std::optional<uint8_t>{};
+    if (Name == "WWM_REG")
+      return AMDGPU::VirtRegFlag::WWM_REG;
+    if (Name == "LDS_FLUSH_SCRATCH")
+      return AMDGPU::VirtRegFlag::LDS_FLUSH_SCRATCH;
+    return std::nullopt;
   }
 
   SmallVector<StringLiteral>

@@ -322,6 +322,10 @@ bool mlir::acc::isDeviceAccessibleValue(
   if (!defOp)
     return false;
 
+  if (mlir::isa<acc::AllocOp, acc::GetDevicePtrOp, acc::UseDeviceOp,
+                acc::DevicePtrOp>(defOp))
+    return true;
+
   // `acc.declare` with deviceptr marks data that is already associated with
   // the device.
   if (auto declareAttr =
@@ -365,6 +369,15 @@ bool mlir::acc::isInDeviceMemoryValue(
   mlir::Operation *defOp = val.getDefiningOp();
   if (!defOp)
     return false;
+
+  if (mlir::isa<acc::AllocOp, acc::GetDevicePtrOp, acc::UseDeviceOp>(defOp))
+    return true;
+
+  if (auto devPtr = mlir::dyn_cast<acc::DevicePtrOp>(defOp)) {
+    mlir::Value var = devPtr.getVar();
+    return !var || !isDeviceAccessibleValue(var, symbolTables) ||
+           isInDeviceMemoryValue(var, symbolTables);
+  }
 
   // `acc.declare` with deviceptr marks data whose storage is already in device
   // memory.

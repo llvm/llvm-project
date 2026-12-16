@@ -330,6 +330,7 @@ public:
     AddAnd = 1, // Fold with `Add` op and `And` op is preferable.
     NotAnd = 2, // Fold with `Not` op and `And` op is preferable.
     ABS = 4,    // Fold with `llvm.abs` op is preferable.
+    UMin = 8,   // Fold with `llvm.umin` op is preferable.
   };
 
   class ArgListEntry {
@@ -4875,7 +4876,7 @@ public:
     return true;
   }
 
-  // Return AndOrSETCCFoldKind::{AddAnd, ABS} if its desirable to try and
+  // Return AndOrSETCCFoldKind::{AddAnd, ABS, UMin} if its desirable to try and
   // optimize LogicOp(SETCC0, SETCC1). An example (what is implemented as of
   // writing this) is:
   //    With C as a power of 2 and C != 0 and C != INT_MIN:
@@ -4889,6 +4890,11 @@ public:
   //            -> (icmp eq Abs(A), C)
   //     (icmp ne A, C) & (icmp ne A, -C)w
   //            -> (icmp ne Abs(A), C)
+  //    UMin:
+  //     (icmp eq A, 0) | (icmp eq B, 0)
+  //            -> (icmp eq umin(A, B), 0)
+  //     (icmp ne A, 0) & (icmp ne B, 0)
+  //            -> (icmp ne umin(A, B), 0)
   //
   // @param LogicOp the logic op
   // @param SETCC0 the first of the SETCC nodes
@@ -5891,6 +5897,10 @@ public:
   /// \returns The expansion result
   SDValue expandRoundInexactToOdd(EVT ResultVT, SDValue Op, const SDLoc &DL,
                                   SelectionDAG &DAG) const;
+
+  /// Expand LRINT/LLRINT with freeze(fp_to_sint(frint)). Vector nodes are only
+  /// expanded if FRINT and FP_TO_SINT are legal or custom.
+  SDValue expandXRINT(SDNode *Node, SelectionDAG &DAG) const;
 
   /// Expand round(fp) to fp conversion
   /// \param N Node to expand

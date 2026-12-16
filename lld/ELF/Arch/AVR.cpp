@@ -268,18 +268,14 @@ void AVR::relocate(uint8_t *loc, const Relocation &rel, uint64_t val) const {
 
 void elf::setAVRTargetInfo(Ctx &ctx) { ctx.target.reset(new AVR(ctx)); }
 
-static uint32_t getEFlags(InputFile *file) {
-  return cast<ObjFile<ELF32LE>>(file)->getObj().getHeader().e_flags;
-}
-
 uint32_t AVR::calcEFlags() const {
   assert(!ctx.objectFiles.empty());
 
-  uint32_t flags = getEFlags(ctx.objectFiles[0]);
+  uint32_t flags = ctx.objectFiles[0]->eflags;
   bool hasLinkRelaxFlag = flags & EF_AVR_LINKRELAX_PREPARED;
 
   for (InputFile *f : ArrayRef(ctx.objectFiles).slice(1)) {
-    uint32_t objFlags = getEFlags(f);
+    uint32_t objFlags = f->eflags;
     if ((objFlags & EF_AVR_ARCH_MASK) != (flags & EF_AVR_ARCH_MASK))
       ErrAlways(ctx)
           << f << ": cannot link object files with incompatible target ISA";

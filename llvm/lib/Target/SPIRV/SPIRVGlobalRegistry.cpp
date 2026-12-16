@@ -602,6 +602,21 @@ struct LLVMTypeRestorer {
 };
 } // namespace
 
+// As keyed by createConstInt and createConstFP.
+static const Constant *getScalarConstant(const MachineInstr &MI, Type *Ty) {
+  unsigned Opc = MI.getOpcode();
+  if (Opc == SPIRV::OpConstantNull &&
+      (Ty->isIntegerTy() || Ty->isFloatingPointTy()))
+    return Constant::getNullValue(Ty);
+  unsigned Bits = Ty->getScalarSizeInBits();
+  if (Opc == SPIRV::OpConstantI && Ty->isIntegerTy())
+    return ConstantInt::get(Ty, decodeNumImm(MI).zextOrTrunc(Bits));
+  if (Opc == SPIRV::OpConstantF && Ty->isFloatingPointTy())
+    return ConstantFP::get(
+        Ty, APFloat(Ty->getFltSemantics(), decodeNumImm(MI).zextOrTrunc(Bits)));
+  return nullptr;
+}
+
 void SPIRVGlobalRegistry::restoreFromMIR(const MachineFunction &MF) {
   LLVMTypeRestorer Restorer(MF);
   for (const MachineInstr *MI : getTypeDecls(MF)) {
@@ -732,6 +747,19 @@ void SPIRVGlobalRegistry::restoreFromMIR(const MachineFunction &MF) {
       }
       }
     }
+  }
+
+  if (MF.empty())
+    return;
+  // Only entry block constants dominate all uses, keep the earliest.
+  const SPIRVInstrInfo &TII = *MF.getSubtarget<SPIRVSubtarget>().getInstrInfo();
+  for (const MachineInstr &MI : MF.front()) {
+    if (!MI.getNumDefs() || !TII.isConstantInstr(MI))
+      continue;
+    Type *Ty = Restorer.getOperandType(MI.getOperand(1));
+    const Constant *C = Ty ? getScalarConstant(MI, Ty) : nullptr;
+    if (C && !find(C, &MF).isValid())
+      add(C, &MI);
   }
 }
 
@@ -2555,6 +2583,37 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVFloatType(
   return getOrCreateSPIRVType(BitWidth, I, TII, SPIRV::OpTypeFloat, LLVMTy);
 }
 
+SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVEncodedFloatType(
+    SPIRVTypeInst IntType, SPIRV::FPEncoding::FPEncoding Encoding,
+    MachineInstr &I, const SPIRVInstrInfo &TII) {
+  SPIRVTypeInst IntScalarType = getScalarOrVectorComponentType(IntType);
+  assert(IntScalarType && IntScalarType->getOpcode() == SPIRV::OpTypeInt &&
+         "Expected an integer scalar or vector type");
+  unsigned BitWidth = IntScalarType->getOperand(1).getImm();
+  MachineBasicBlock &DepMBB = I.getMF()->front();
+  MachineIRBuilder MIRBuilder(DepMBB, DepMBB.getFirstNonPHI());
+
+  auto ScalarKey = SPIRV::irhandle_encoded_float(BitWidth, Encoding);
+  const MachineInstr *ScalarMI = findMI(ScalarKey, CurMF);
+  if (!ScalarMI) {
+    ScalarMI = getOpTypeFloat(BitWidth, MIRBuilder, Encoding);
+    add(ScalarKey, ScalarMI);
+    finishCreatingSPIRVType(getTypeForSPIRVType(IntScalarType), ScalarMI);
+  }
+  if (IntType == IntScalarType)
+    return ScalarMI;
+
+  unsigned NumElements = getScalarOrVectorComponentCount(IntType);
+  auto VectorKey = SPIRV::irhandle_encoded_float_vector(ScalarMI, NumElements);
+  if (const MachineInstr *MI = findMI(VectorKey, CurMF))
+    return MI;
+  SPIRVTypeInst VectorType =
+      getOpTypeVectorImpl(NumElements, ScalarMI, MIRBuilder,
+                          IntType->getOpcode() == SPIRV::OpTypeVectorIdEXT);
+  add(VectorKey, VectorType);
+  return finishCreatingSPIRVType(getTypeForSPIRVType(IntType), VectorType);
+}
+
 SPIRVTypeInst
 SPIRVGlobalRegistry::getOrCreateSPIRVBoolType(MachineIRBuilder &MIRBuilder,
                                               bool EmitIR) {
@@ -2781,9 +2840,16 @@ SPIRVGlobalRegistry::getRegClass(SPIRVTypeInst SpvType) const {
 }
 
 static LLT getFloatRegType(SPIRVTypeInst FloatType) {
-  if (FloatType->getNumOperands() == 3 &&
-      FloatType->getOperand(2).getImm() == SPIRV::FPEncoding::BFloat16KHR)
-    return LLT::bfloat16();
+  if (FloatType->getNumOperands() == 3) {
+    switch (FloatType->getOperand(2).getImm()) {
+    case SPIRV::FPEncoding::BFloat16KHR:
+      return LLT::bfloat16();
+    case SPIRV::FPEncoding::Float8E4M3EXT:
+      return LLT::floatingPoint(APFloat::S_Float8E4M3FN);
+    case SPIRV::FPEncoding::Float8E5M2EXT:
+      return LLT::floatingPoint(APFloat::S_Float8E5M2);
+    }
+  }
   return LLT::floatIEEE(FloatType->getOperand(1).getImm());
 }
 

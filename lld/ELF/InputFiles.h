@@ -85,7 +85,6 @@ public:
     assert(fileKind == ObjKind || fileKind == BinaryKind);
     return sections;
   }
-  void cacheDecodedCrel(size_t i, InputSectionBase *s) { sections[i] = s; }
 
   // Returns object file symbols. It is a runtime error to call this
   // function on files of other types.
@@ -136,6 +135,7 @@ public:
   ELFKind ekind = ELFNoneKind;
   uint8_t osabi = 0;
   uint8_t abiVersion = 0;
+  uint32_t eflags = 0;
 
   // True if this is a relocatable object file/bitcode file in an ar archive
   // or between --start-lib and --end-lib.
@@ -195,16 +195,31 @@ public:
                                      numSymbols - firstGlobal);
   }
 
-  template <typename ELFT> typename ELFT::ShdrRange getELFShdrs() const {
-    return typename ELFT::ShdrRange(
-        reinterpret_cast<const typename ELFT::Shdr *>(elfShdrs), numELFShdrs);
+  // Section headers and symbols in the ELF64LE layout. For a file of another
+  // kind, they are copies converted when the file is loaded.
+  ArrayRef<llvm::object::ELF64LE::Shdr> getELFShdrs() const {
+    return {elfShdrs, numELFShdrs};
   }
-  template <typename ELFT> typename ELFT::SymRange getELFSyms() const {
-    return typename ELFT::SymRange(
-        reinterpret_cast<const typename ELFT::Sym *>(elfSyms), numSymbols);
+  ArrayRef<llvm::object::ELF64LE::Sym> getELFSyms() const {
+    return {elfSyms, numSymbols};
   }
-  template <typename ELFT> typename ELFT::SymRange getGlobalELFSyms() const {
-    return getELFSyms<ELFT>().slice(firstGlobal);
+  ArrayRef<llvm::object::ELF64LE::Sym> getGlobalELFSyms() const {
+    return getELFSyms().slice(firstGlobal);
+  }
+
+  // The section headers and symbols in the file's own layout, for
+  // llvm::object::ELFFile<ELFT> calls, which validate in that layout.
+  template <typename ELFT> ArrayRef<typename ELFT::Shdr> getRawShdrs() const {
+    return {reinterpret_cast<const typename ELFT::Shdr *>(rawShdrs),
+            numELFShdrs};
+  }
+  template <typename ELFT>
+  const typename ELFT::Shdr &
+  getRawShdr(const llvm::object::ELF64LE::Shdr &sec) const {
+    return getRawShdrs<ELFT>()[&sec - elfShdrs];
+  }
+  template <typename ELFT> ArrayRef<typename ELFT::Sym> getRawSyms() const {
+    return {reinterpret_cast<const typename ELFT::Sym *>(rawSyms), numSymbols};
   }
 
   // Get cached DWARF information.
@@ -215,8 +230,10 @@ protected:
   template <typename ELFT> void init(InputFile::Kind k);
 
   StringRef stringTable;
-  const void *elfShdrs = nullptr;
-  const void *elfSyms = nullptr;
+  const llvm::object::ELF64LE::Shdr *elfShdrs = nullptr;
+  const llvm::object::ELF64LE::Sym *elfSyms = nullptr;
+  const void *rawShdrs = nullptr;
+  const void *rawSyms = nullptr;
   uint32_t numELFShdrs = 0;
   uint32_t firstGlobal = 0;
 
@@ -239,7 +256,13 @@ public:
 
 // .o file.
 template <class ELFT> class ObjFile : public ELFFileBase {
-  LLVM_ELF_IMPORT_TYPES_ELFT(ELFT)
+  using Elf_Shdr = llvm::object::ELF64LE::Shdr;
+  using Elf_Sym = llvm::object::ELF64LE::Sym;
+  using Elf_Word = typename ELFT::Word;
+
+  const typename ELFT::Shdr &raw(const Elf_Shdr &sec) const {
+    return getRawShdr<ELFT>(sec);
+  }
 
 public:
   static bool classof(const InputFile *f) { return f->kind() == ObjKind; }

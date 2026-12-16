@@ -1598,6 +1598,10 @@ void Flang::ConstructJob(Compilation &C, const JobAction &JA,
     A->render(Args, CmdArgs);
   }
 
+  // Fortran has no framework headers, so -F only matters to the MachO linker.
+  if (getToolChain().getTriple().isOSBinFormatMachO())
+    Args.ClaimAllArgs(options::OPT_F);
+
   // Remove any unsupported gfortran diagnostic options
   for (const Arg *A : Args.filtered(options::OPT_flang_ignored_w_Group)) {
     A->claim();

@@ -1159,6 +1159,24 @@ void Clang::AddPreprocessingOptions(Compilation &C, const JobAction &JA,
 
   // Add C++ include arguments, if needed.
   if (types::isCXX(Inputs[0].getType())) {
+
+    // We provide our own <meta> header since its contents are very
+    // compiler-specific: libstdc++'s version relies heavily on how
+    // GCC has chosen to implement most meta functions, i.e. GCC simply
+    // treats them as builtins, which we don't want to do.
+    //
+    // To make sure we always use our <meta> header irrespective of what
+    // STL we're using, we place it in a separate directory that is added
+    // first to the header search paths.
+    //
+    // Skip this if if either -nostdinc or -nobuiltininc is passed.
+    if (!Args.hasArg(options::OPT_nostdinc, options::OPT_nobuiltininc)) {
+      SmallString<128> ResourceDirInclude(D.ResourceDir);
+      llvm::sys::path::append(ResourceDirInclude, "include", "cxx");
+      CmdArgs.push_back("-internal-isystem");
+      CmdArgs.push_back(Args.MakeArgString(ResourceDirInclude));
+    }
+
     bool HasStdlibxxIsystem = Args.hasArg(options::OPT_stdlibxx_isystem);
     forAllAssociatedToolChains(
         C, JA, getToolChain(),
@@ -2836,8 +2854,9 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
                 .Case("-Aleon", {"-v8plus", "-v9", "+v8", "+leon",
                                  "+hasleoncasa", "+leonpwrpsr"})
                 // As in GNU as, these have all of the V8 instructions.
-                .Cases({"-Asparclite", "-Asparclet", "-Asparc86x"},
-                       {"-v8plus", "-v9", "+v8"})
+                .Cases({"-Asparclite", "-Asparc86x"},
+                       {"-v8plus", "-v9", "+v8", "+sparclite"})
+                .Case("-Asparclet", {"-v8plus", "-v9", "+v8", "+sparclet"})
                 .Case("-Av8plus", {"+v8plus", "+v9"})
                 .Case("-Av8plusa", {"+v8plus", "+v9", "+vis"})
                 .Case("-Av8plusb", {"+v8plus", "+v9", "+vis", "+vis2"})

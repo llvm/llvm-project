@@ -455,6 +455,7 @@ cc_library(
     hdrs = glob(["ObjectContainer/Mach-O-Fileset/*.h"]),
     includes = [".."],
     deps = [
+        ":PluginObjectFileMachO",
         "//lldb:Core",
         "//lldb:Headers",
         "//lldb:Host",

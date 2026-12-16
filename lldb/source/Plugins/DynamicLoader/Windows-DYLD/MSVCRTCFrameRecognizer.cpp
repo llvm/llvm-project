@@ -23,8 +23,8 @@ namespace lldb_private {
 
 void RegisterMSVCRTCFrameRecognizer(Target &target) {
   target.GetFrameRecognizerManager().AddRecognizer(
-      std::make_shared<MSVCRTCFrameRecognizer>(), "",
-      {ConstString("failwithmessage")}, Mangled::ePreferDemangled,
+      std::make_shared<MSVCRTCFrameRecognizer>(), "", {"failwithmessage"},
+      Mangled::ePreferDemangled,
       /*first_instruction_only=*/false);
 }
 

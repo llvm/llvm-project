@@ -44,9 +44,9 @@ define amdgpu_ps void @load_store_load(<4 x i32> inreg %D0, <8 x i32> inreg %D1,
 ; GFX1250-NEXT:    s_wait_tensorcnt 0xa
 ; GFX1250-NEXT:    tensor_load_to_lds s[12:15], s[4:11]
 ; GFX1250-NEXT:    v_nop
-; GFX1250-NEXT:    v_mov_b32_e32 v1, s24
+; GFX1250-NEXT:    v_mov_b32_e32 v2, s24
 ; GFX1250-NEXT:    s_wait_tensorcnt 0x0
-; GFX1250-NEXT:    ds_store_b32 v1, v0
+; GFX1250-NEXT:    ds_store_b32 v2, v0
 ; GFX1250-NEXT:    s_endpgm
 ;
 ; GFX1251-LABEL: load_store_load:
@@ -81,9 +81,9 @@ define amdgpu_ps void @load_store_load(<4 x i32> inreg %D0, <8 x i32> inreg %D1,
 ; GFX1251-NEXT:    s_wait_tensorcnt 0xa
 ; GFX1251-NEXT:    tensor_load_to_lds s[12:15], s[4:11]
 ; GFX1251-NEXT:    v_nop
-; GFX1251-NEXT:    v_mov_b32_e32 v1, s24
+; GFX1251-NEXT:    v_mov_b32_e32 v2, s24
 ; GFX1251-NEXT:    s_wait_tensorcnt 0x0
-; GFX1251-NEXT:    ds_store_b32 v1, v0
+; GFX1251-NEXT:    ds_store_b32 v2, v0
 ; GFX1251-NEXT:    s_endpgm
   call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> %D0, <8 x i32> %D1, <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
   call void @llvm.amdgcn.tensor.store.from.lds(<4 x i32> %E0, <8 x i32> %E1, <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)

@@ -473,6 +473,8 @@ defm : BoolField<"enable-scoped-noalias", "true", "">;
 defm : ValueField<"stack-safety-max-iterations", "int", "20", "">;
 defm : BoolField<"stack-safety-print", "false", "">;
 defm : BoolField<"stack-safety-run", "false", "">;
+defm : BoolField<"stack-safety-use-exact-definition", "false",
+  "Use GlobalValue::hasExactDefinition() to check callee eligibility">;
 
 // StaticDataProfileInfo.cpp
 // FIXME: This option is added for incremental rollout purposes.

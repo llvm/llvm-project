@@ -1012,7 +1012,7 @@ static void readCallGraph(Ctx &ctx, MemoryBufferRef mb) {
     maybeWarnUnorderableSymbol(ctx, sym);
 
     if (Defined *dr = dyn_cast_or_null<Defined>(sym))
-      return dyn_cast_or_null<InputSectionBase>(dr->section);
+      return dr->section;
     return nullptr;
   };
 
@@ -1043,7 +1043,7 @@ processCallGraphRelocations(Ctx &ctx, SmallVector<uint32_t, 32> &symbolIndices,
     return false;
 
   ArrayRef<Elf_Shdr_Impl<ELFT>> objSections =
-      inputObj->template getELFShdrs<ELFT>();
+      inputObj->template getRawShdrs<ELFT>();
   symbolIndices.clear();
   const ELFFile<ELFT> &obj = inputObj->getObj();
   cgProfile =
@@ -1104,15 +1104,14 @@ template <class ELFT> static void readCallGraphsFromObjectFiles(Ctx &ctx) {
       if (!fromSym || !toSym)
         continue;
 
-      auto *from = dyn_cast_or_null<InputSectionBase>(fromSym->section);
-      auto *to = dyn_cast_or_null<InputSectionBase>(toSym->section);
+      auto *from = fromSym->section;
+      auto *to = toSym->section;
       if (from && to)
         ctx.arg.callGraphProfile[{from, to}] += cgpe.cgp_weight;
     }
   }
 }
 
-template <class ELFT>
 static void ltoValidateAllVtablesHaveTypeInfos(Ctx &ctx,
                                                opt::InputArgList &args) {
   DenseSet<StringRef> typeInfoSymbols;
@@ -1126,8 +1125,7 @@ static void ltoValidateAllVtablesHaveTypeInfos(Ctx &ctx,
 
   // Examine all native symbol tables.
   for (ELFFileBase *f : ctx.objectFiles) {
-    using Elf_Sym = typename ELFT::Sym;
-    for (const Elf_Sym &s : f->template getGlobalELFSyms<ELFT>()) {
+    for (const auto &s : f->getGlobalELFSyms()) {
       if (s.st_shndx != SHN_UNDEF) {
         StringRef name = check(s.getName(f->getStringTable()));
         processVtableAndTypeInfoSymbols(name);
@@ -1136,8 +1134,7 @@ static void ltoValidateAllVtablesHaveTypeInfos(Ctx &ctx,
   }
 
   for (SharedFile *f : ctx.sharedFiles) {
-    using Elf_Sym = typename ELFT::Sym;
-    for (const Elf_Sym &s : f->template getELFSyms<ELFT>()) {
+    for (const auto &s : f->getELFSyms()) {
       if (s.st_shndx != SHN_UNDEF) {
         StringRef name = check(s.getName(f->getStringTable()));
         processVtableAndTypeInfoSymbols(name);
@@ -1529,8 +1526,14 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
   ctx.arg.mipsGotSize = args::getInteger(args, OPT_mips_got_size, 0xfff0);
   ctx.arg.mergeArmExidx =
       args.hasFlag(OPT_merge_exidx_entries, OPT_no_merge_exidx_entries, true);
-  ctx.arg.mmapOutputFile =
-      args.hasFlag(OPT_mmap_output_file, OPT_no_mmap_output_file, true);
+  // mmap output is slower on macOS (high system time) than write(2).
+#ifdef __APPLE__
+  bool mmapOutputDefault = false;
+#else
+  bool mmapOutputDefault = true;
+#endif
+  ctx.arg.mmapOutputFile = args.hasFlag(
+      OPT_mmap_output_file, OPT_no_mmap_output_file, mmapOutputDefault);
   ctx.arg.nmagic = args.hasFlag(OPT_nmagic, OPT_no_nmagic, false);
   ctx.arg.nostdlib = args.hasArg(OPT_nostdlib);
   ctx.arg.oFormatBinary = isOutputFormatBinary(ctx, args);
@@ -2695,7 +2698,7 @@ static void markAddrsig(bool icfSafe, Symbol *s) {
   // We don't need to keep text sections unique under --icf=all even if they
   // are address-significant.
   if (auto *d = dyn_cast_or_null<Defined>(s))
-    if (auto *sec = dyn_cast_or_null<InputSectionBase>(d->section))
+    if (auto *sec = d->section)
       if (icfSafe || !(sec->flags & SHF_EXECINSTR))
         sec->keepUnique = true;
 }
@@ -2712,8 +2715,7 @@ static void findKeepUniqueSections(Ctx &ctx, opt::InputArgList &args) {
       Warn(ctx) << "could not find symbol " << name << " to keep unique";
       continue;
     }
-    if (auto *sec = dyn_cast<InputSectionBase>(d->section))
-      sec->keepUnique = true;
+    d->section->keepUnique = true;
   }
 
   // --icf=all --ignore-data-address-equality means that we can ignore
@@ -2734,8 +2736,8 @@ static void findKeepUniqueSections(Ctx &ctx, opt::InputArgList &args) {
     auto *obj = cast<ObjFile<ELFT>>(f);
     ArrayRef<Symbol *> syms = obj->getSymbols();
     if (obj->addrsigSec) {
-      ArrayRef<uint8_t> contents =
-          check(obj->getObj().getSectionContents(*obj->addrsigSec));
+      ArrayRef<uint8_t> contents = check(obj->getObj().getSectionContents(
+          obj->template getRawShdr<ELFT>(*obj->addrsigSec)));
       const uint8_t *cur = contents.begin();
       while (cur != contents.end()) {
         unsigned size;
@@ -2841,7 +2843,7 @@ void LinkerDriver::compileBitcodeFiles(bool skipLinkedOutput) {
     // entry based on symbol type (STT_FUNC or not).
     // TODO: check if PAuth is actually used.
     if (ctx.arg.emachine == EM_AARCH64) {
-      for (typename ELFT::Sym elfSym : obj->template getGlobalELFSyms<ELFT>()) {
+      for (const auto &elfSym : obj->getGlobalELFSyms()) {
         StringRef elfSymName = check(elfSym.getName(obj->getStringTable()));
         if (Symbol *sym = ctx.symtab->find(elfSymName))
           if (sym->type == STT_NOTYPE)
@@ -3424,7 +3426,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
 
   // Handle --lto-validate-all-vtables-have-type-infos.
   if (ctx.arg.ltoValidateAllVtablesHaveTypeInfos)
-    ltoValidateAllVtablesHaveTypeInfos<ELFT>(ctx, args);
+    ltoValidateAllVtablesHaveTypeInfos(ctx, args);
 
   // Do link-time optimization if given files are LLVM bitcode files.
   // This compiles bitcode files into real object files.
@@ -3562,7 +3564,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
   splitSections<ELFT>(ctx);
 
   // Garbage collection and removal of shared symbols from unused shared objects.
-  markLive<ELFT>(ctx);
+  markLive(ctx);
 
   if (canHaveMemtagGlobals(ctx)) {
     llvm::TimeTraceScope timeScope("Process memory tagged symbols");

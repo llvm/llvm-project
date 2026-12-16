@@ -19,6 +19,7 @@
 #include "flang/Optimizer/Dialect/FIRType.h"
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
 #include "mlir/IR/IRMapping.h"
+#include "mlir/IR/Matchers.h"
 #include "mlir/Support/LLVM.h"
 #include "mlir/Transforms/RegionUtils.h"
 #include "llvm/ADT/TypeSwitch.h"
@@ -197,12 +198,24 @@ mlir::Value hlfir::Entity::getFirBase() const {
   return getBase();
 }
 
+/// Return true if \p shape may describe lower bounds other than 1. A
+/// fir.shift or fir.shape_shift whose origins are all the constant 1 (as for an
+/// assumed-shape dummy argument) describes the default lower bounds.
 static bool isShapeWithLowerBounds(mlir::Value shape) {
   if (!shape)
     return false;
   auto shapeTy = shape.getType();
-  return mlir::isa<fir::ShiftType>(shapeTy) ||
-         mlir::isa<fir::ShapeShiftType>(shapeTy);
+  if (!mlir::isa<fir::ShiftType>(shapeTy) &&
+      !mlir::isa<fir::ShapeShiftType>(shapeTy))
+    return false;
+  auto isOne = [](mlir::Value origin) {
+    return mlir::matchPattern(origin, mlir::m_One());
+  };
+  if (auto shapeShift = shape.getDefiningOp<fir::ShapeShiftOp>())
+    return !llvm::all_of(shapeShift.getOrigins(), isOne);
+  if (auto shift = shape.getDefiningOp<fir::ShiftOp>())
+    return !llvm::all_of(shift.getOrigins(), isOne);
+  return true;
 }
 
 bool hlfir::Entity::mayHaveNonDefaultLowerBounds() const {
@@ -653,7 +666,13 @@ mlir::Value hlfir::genExtent(mlir::Location loc, fir::FirOpBuilder &builder,
         hlfir::getFortranElementOrSequenceType(entity.getType()));
     return computeVariableExtent(loc, builder, entity, seqTy, dim);
   }
-  TODO(loc, "get extent from HLFIR expr without producer holding the shape");
+  auto exprType = mlir::cast<hlfir::ExprType>(entity.getType());
+  assert(dim < exprType.getRank() && "bad inquiry");
+  int64_t extent = exprType.getShape()[dim];
+  if (extent != hlfir::ExprType::getUnknownExtent())
+    return builder.createIntegerConstant(loc, builder.getIndexType(), extent);
+  mlir::Value shape = hlfir::ShapeOfOp::create(builder, loc, entity.getBase());
+  return hlfir::GetExtentOp::create(builder, loc, shape, dim);
 }
 
 mlir::Value hlfir::genLBound(mlir::Location loc, fir::FirOpBuilder &builder,

@@ -30,9 +30,9 @@ static cl::alias OutputA("o", cl::desc("Alias for --output"),
 
 static cl::opt<SampleProfileFormat> OutputFormat(
     "format", cl::desc("Format of output profile"), cl::init(SPF_Ext_Binary),
-    cl::values(clEnumValN(SPF_Binary, "binary", "Binary encoding (default)"),
+    cl::values(clEnumValN(SPF_Binary, "binary", "Binary encoding"),
                clEnumValN(SPF_Ext_Binary, "extbinary",
-                          "Extensible binary encoding"),
+                          "Extensible binary encoding (default)"),
                clEnumValN(SPF_Text, "text", "Text encoding"),
                clEnumValN(SPF_GCC, "gcc",
                           "GCC encoding (only meaningful for -sample)")),
