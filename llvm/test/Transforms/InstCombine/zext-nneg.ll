@@ -265,8 +265,7 @@ define i32 @zext_of_trunc_nsw(i64 %arg) {
 define i64 @zext_nneg_of_trunc_nsw_same_size(i64 %arg) {
 ; CHECK-LABEL: define i64 @zext_nneg_of_trunc_nsw_same_size(
 ; CHECK-SAME: i64 [[ARG:%.*]]) {
-; CHECK-NEXT:    [[ZEXT:%.*]] = and i64 [[ARG]], 4294967295
-; CHECK-NEXT:    ret i64 [[ZEXT]]
+; CHECK-NEXT:    ret i64 [[ARG]]
 ;
   %trunc = trunc nsw i64 %arg to i32
   %zext = zext nneg i32 %trunc to i64
@@ -276,8 +275,7 @@ define i64 @zext_nneg_of_trunc_nsw_same_size(i64 %arg) {
 define <2 x i64> @zext_nneg_of_trunc_nsw_same_size_vec(<2 x i64> %arg) {
 ; CHECK-LABEL: define <2 x i64> @zext_nneg_of_trunc_nsw_same_size_vec(
 ; CHECK-SAME: <2 x i64> [[ARG:%.*]]) {
-; CHECK-NEXT:    [[ZEXT:%.*]] = and <2 x i64> [[ARG]], splat (i64 4294967295)
-; CHECK-NEXT:    ret <2 x i64> [[ZEXT]]
+; CHECK-NEXT:    ret <2 x i64> [[ARG]]
 ;
   %trunc = trunc nsw <2 x i64> %arg to <2 x i32>
   %zext = zext nneg <2 x i32> %trunc to <2 x i64>
@@ -288,14 +286,13 @@ define void @zext_nneg_of_phi_of_trunc_nsw(ptr %p, i32 %start, i64 %iv.start, i6
 ; CHECK-LABEL: define void @zext_nneg_of_phi_of_trunc_nsw(
 ; CHECK-SAME: ptr [[P:%.*]], i32 [[START:%.*]], i64 [[IV_START:%.*]], i64 [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = zext nneg i32 [[START]] to i64
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IV_START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[PREV:%.*]] = phi i32 [ [[START]], %[[ENTRY]] ], [ [[TRUNC:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[ZEXT:%.*]] = zext nneg i32 [[PREV]] to i64
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[P]], i64 [[ZEXT]]
+; CHECK-NEXT:    [[PREV:%.*]] = phi i64 [ [[TMP0]], %[[ENTRY]] ], [ [[IV]], %[[LOOP]] ]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[PREV]]
 ; CHECK-NEXT:    store i32 0, ptr [[GEP]], align 4
-; CHECK-NEXT:    [[TRUNC]] = trunc nsw i64 [[IV]] to i32
 ; CHECK-NEXT:    [[IV_NEXT]] = add nsw i64 [[IV]], 1
 ; CHECK-NEXT:    [[CMP_NOT:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[CMP_NOT]], label %[[EXIT:.*]], label %[[LOOP]]

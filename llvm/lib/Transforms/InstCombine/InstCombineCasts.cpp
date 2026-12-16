@@ -228,7 +228,8 @@ Instruction *InstCombinerImpl::commonCastTransforms(CastInst &CI) {
   Type *Ty = CI.getType();
 
   if (Value *Res =
-          simplifyCastInst(CI.getOpcode(), Src, Ty, SQ.getWithInstruction(&CI)))
+          simplifyCastInst(CI.getOpcode(), Src, Ty, SQ.getWithInstruction(&CI),
+                           isa<PossiblyNonNegInst>(CI) && CI.hasNonNeg()))
     return replaceInstUsesWith(CI, Res);
 
   // Try to eliminate a cast of a cast.
