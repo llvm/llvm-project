@@ -5920,7 +5920,7 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
     auto *SVN = cast<ShuffleVectorSDNode>(Op);
     if (!getShuffleDemandedElts(NumElts, SVN->getMask(), DemandedElts,
                                 DemandedLHS, DemandedRHS,
-                                /*AllowUndefElts=*/false))
+                                /*AllowUndefElts=*/!includesUndef(Kind)))
       return false;
     if (!DemandedLHS.isZero() &&
         !isGuaranteedNotToBeUndefOrPoison(Op.getOperand(0), DemandedLHS, Kind,
