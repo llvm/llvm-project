@@ -460,6 +460,17 @@ llvm.func @fold_gep_all_zero(%x : !llvm.ptr) -> !llvm.ptr {
 
 // -----
 
+// CHECK-LABEL: fold_gep_vector_zero
+// CHECK-SAME: %[[ARG:[[:alnum:]]+]]: vector<4x!llvm.ptr>
+// CHECK-NEXT: llvm.return %[[ARG]] : vector<4x!llvm.ptr>
+llvm.func @fold_gep_vector_zero(%p : vector<4x!llvm.ptr>) -> vector<4x!llvm.ptr> {
+  %zero = llvm.mlir.zero : vector<4xi64>
+  %v = llvm.getelementptr %p[%zero] : (vector<4x!llvm.ptr>, vector<4xi64>) -> vector<4x!llvm.ptr>, i8
+  llvm.return %v : vector<4x!llvm.ptr>
+}
+
+// -----
+
 // CHECK-LABEL: fold_gep_vector_splat_neg
 // CHECK-SAME: %[[ARG:[[:alnum:]]+]]: !llvm.ptr
 // CHECK-NEXT: %[[ZERO:.*]] = llvm.mlir.zero : vector<4xi64>
