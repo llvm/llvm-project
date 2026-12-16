@@ -118,6 +118,14 @@ def : WriteRes<WriteLDIdx, [A53UnitLdSt]> { let Latency = 3; }
 def : WriteRes<WriteLDHi, [A53UnitLdSt]> { let Latency = 4;
                                            let NumMicroOps = 2;
                                            let BeginGroup = 1; }
+// LDP X and LDNP X also hold one FP/ASIMD datapath lane for both cycles: a
+// 64-bit FP/ASIMD operation can pair with them, a Q-form cannot.
+def A53WriteLDHiX : SchedWriteRes<[A53UnitLdSt, A53UnitFPALU]> {
+  let Latency = 4;
+  let ReleaseAtCycles = [1, 2];
+  let NumMicroOps = 2;
+  let BeginGroup = 1;
+}
 def A53WriteLDHiW : SchedWriteRes<[]> { let Latency = 3;
                                         let NumMicroOps = 0;
                                         let BeginGroup = 1;
@@ -131,9 +139,16 @@ def : WriteRes<WriteVLD, [A53UnitLdSt]> { let Latency = 6;
 // Pre/Post Indexing. The base updated by a post-indexed integer load or store
 // is available like an ALU result (one cycle to an ALU reader, two to the
 // address of the next access, see the ReadAdvances below); the one updated by
-// a pre-indexed access reaches the next address in one cycle.
-def : WriteRes<WriteAdr, []> { let Latency = 3; }
-def A53WriteAdrPre : SchedWriteRes<[]> { let Latency = 1; let RetireOOO = 1; }
+// a pre-indexed access reaches the next address in one cycle. The base updated
+// by an LDP or STP is one cycle later (A53WriteAdr3 below), but the next
+// address still gets the pre-indexed one in one cycle, except from an LDP X.
+// Writing the base takes no issue slot.
+def : WriteRes<WriteAdr, []> { let Latency = 3; let NumMicroOps = 0; }
+def A53WriteAdrPre : SchedWriteRes<[]> {
+  let Latency = 1;
+  let NumMicroOps = 0;
+  let RetireOOO = 1;
+}
 // The base updated by a pre/post-indexed FP/ASIMD access reaches the address of
 // the next access N cycles after the access issues (see the FP/ASIMD loads and
 // stores) and an ALU reader one cycle earlier, as WriteAdr does: the latency is
@@ -145,6 +160,12 @@ class A53WriteAdrN<int n> : SchedWriteRes<[]> {
 }
 foreach n = 2...11 in
 def A53WriteAdr#n : A53WriteAdrN<n>;
+// Pre-indexed LDP W, LDPSW and STP: one cycle to an address, two to an ALU.
+def A53WriteAdrPreP : SchedWriteRes<[]> {
+  let Latency = 2;
+  let NumMicroOps = 0;
+  let RetireOOO = 1;
+}
 
 // Store
 // Stores write no register: they are RetireOOO, so that llvm-mca does not hold
@@ -545,10 +566,10 @@ def : ReadAdvance<ReadExtrHi, 0>;
 def A53ReadAdr : SchedReadAdvance<1, [WriteImm, WriteI, WriteAdr, A53WriteF2R,
                                       A53WriteAdr2, A53WriteAdr3, A53WriteAdr4, A53WriteAdr5,
                                       A53WriteAdr6, A53WriteAdr7, A53WriteAdr8, A53WriteAdr9,
-                                      A53WriteAdr10, A53WriteAdr11,
+                                      A53WriteAdr10, A53WriteAdr11, A53WriteAdrPreP,
                                       A53WriteISRegSh, WriteIEReg, A53WriteLDN,
                                       A53WriteLDHiW],
-                                     [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, -2, -2]>;
+                                     [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, -2, -2]>;
 def : SchedAlias<ReadAdrBase, A53ReadAdr>;
 
 // Stored data is read late: no integer result delays the store that writes it
@@ -556,7 +577,7 @@ def : SchedAlias<ReadAdrBase, A53ReadAdr>;
 defvar A53IntWrites = [WriteImm, WriteI, WriteAdr, A53WriteISRegSh, WriteIEReg,
                        A53WriteAdr2, A53WriteAdr3, A53WriteAdr4, A53WriteAdr5,
                        A53WriteAdr6, A53WriteAdr7, A53WriteAdr8, A53WriteAdr9,
-                       A53WriteAdr10, A53WriteAdr11,
+                       A53WriteAdr10, A53WriteAdr11, A53WriteLDHiX,
                        WriteIS, WriteExtr, WriteLD, WriteLDIdx, WriteLDHi, A53WriteLDHiW,
                        A53WriteLDN, WriteIM32, WriteIM64, WriteID32, WriteID64,
                        A53WriteF2R];
@@ -652,19 +673,19 @@ def : InstRW<[A53WriteAdrPre, WriteLD, A53ReadAdr], (instregex "^LDR"#A53LdX#"pr
 def : InstRW<[A53WriteAdrPre, A53WriteLDN, A53ReadAdr], (instregex "^LDR"#A53LdN#"pre$")>;
 def : InstRW<[WriteAdr, WriteLD, A53ReadAdr], (instregex "^LDR"#A53LdX#"post$")>;
 def : InstRW<[WriteAdr, A53WriteLDN, A53ReadAdr], (instregex "^LDR"#A53LdN#"post$")>;
-def : InstRW<[WriteLD, WriteLDHi, A53ReadAdr], (instregex "^LDPXi$", "^LDNPXi$")>;
+def : InstRW<[WriteLD, A53WriteLDHiX, A53ReadAdr], (instregex "^LDPXi$", "^LDNPXi$")>;
 def : InstRW<[A53WriteLDN, A53WriteLDHiW, A53ReadAdr], (instregex "^LDP(W|SW)i$", "^LDNPWi$")>;
-def : InstRW<[A53WriteAdrPre, WriteLD, WriteLDHi, A53ReadAdr], (instregex "^LDPXpre$")>;
-def : InstRW<[A53WriteAdrPre, A53WriteLDN, A53WriteLDHiW, A53ReadAdr], (instregex "^LDP(W|SW)pre$")>;
-def : InstRW<[WriteAdr, WriteLD, WriteLDHi, A53ReadAdr], (instregex "^LDPXpost$")>;
-def : InstRW<[WriteAdr, A53WriteLDN, A53WriteLDHiW, A53ReadAdr], (instregex "^LDP(W|SW)post$")>;
+def : InstRW<[A53WriteAdr3, WriteLD, A53WriteLDHiX, A53ReadAdr], (instregex "^LDPXpre$")>;
+def : InstRW<[A53WriteAdrPreP, A53WriteLDN, A53WriteLDHiW, A53ReadAdr], (instregex "^LDP(W|SW)pre$")>;
+def : InstRW<[A53WriteAdr3, WriteLD, A53WriteLDHiX, A53ReadAdr], (instregex "^LDPXpost$")>;
+def : InstRW<[A53WriteAdr3, A53WriteLDN, A53WriteLDHiW, A53ReadAdr], (instregex "^LDP(W|SW)post$")>;
 def : InstRW<[WriteST, A53ReadSTData, A53ReadAdr], (instregex "^STR"#A53St#"ui$", "^STUR"#A53St#"i$")>;
 def : InstRW<[WriteSTIdx, A53ReadSTData, A53ReadAdr, A53ReadAdr], (instregex "^STR"#A53St#"ro(W|X)$")>;
 def : InstRW<[A53WriteAdrPre, WriteST, A53ReadSTData, A53ReadAdr], (instregex "^STR"#A53St#"pre$")>;
 def : InstRW<[WriteAdr, WriteST, A53ReadSTData, A53ReadAdr], (instregex "^STR"#A53St#"post$")>;
 def : InstRW<[WriteSTP, A53ReadSTData, A53ReadSTData, A53ReadAdr], (instregex "^STP(X|W)i$", "^STNP(X|W)i$")>;
-def : InstRW<[A53WriteAdrPre, WriteSTP, A53ReadSTData, A53ReadSTData, A53ReadAdr], (instregex "^STP(X|W)pre$")>;
-def : InstRW<[WriteAdr, WriteSTP, A53ReadSTData, A53ReadSTData, A53ReadAdr], (instregex "^STP(X|W)post$")>;
+def : InstRW<[A53WriteAdrPreP, WriteSTP, A53ReadSTData, A53ReadSTData, A53ReadAdr], (instregex "^STP(X|W)pre$")>;
+def : InstRW<[A53WriteAdr3, WriteSTP, A53ReadSTData, A53ReadSTData, A53ReadAdr], (instregex "^STP(X|W)post$")>;
 
 //---
 // FP/ASIMD loads and stores

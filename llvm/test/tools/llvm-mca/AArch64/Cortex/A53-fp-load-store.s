@@ -37,6 +37,8 @@
 #   2 ld1 q post-indexed, chained base   8
 #   2 str q post-indexed, chained base   4
 #   2 ld1 2q post-indexed, chained base  12
+#   2 ld1 4q post-indexed, chained base  20
+#   2 ld2 2q post-indexed, chained base  12
 #   2 ld4 .4s post-indexed, chained base 20
 #   2 st1 2q post-indexed, chained base   8
 #   ldr q post-indexed, sub of the base  4
@@ -196,6 +198,16 @@ str q17, [x0], #-16
 # LLVM-MCA-BEGIN ld1-2q-post
 ld1 {v16.2d, v17.2d}, [x0], #32
 ld1 {v18.2d, v19.2d}, [x0], #32
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ld1-4q-post
+ld1 {v16.2d, v17.2d, v18.2d, v19.2d}, [x0], #64
+ld1 {v20.2d, v21.2d, v22.2d, v23.2d}, [x0], #64
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ld2-2q-post
+ld2 {v16.2d, v17.2d}, [x0], #32
+ld2 {v18.2d, v19.2d}, [x0], #32
 # LLVM-MCA-END
 
 # LLVM-MCA-BEGIN ld4-post
@@ -613,7 +625,7 @@ fadd v23.4s, v1.4s, v2.4s
 # CHECK-NEXT: IPC:               0.17
 # CHECK-NEXT: Block RThroughput: 8.0
 
-# CHECK:      [32] Code Region - ld4-post
+# CHECK:      [32] Code Region - ld1-4q-post
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
@@ -625,7 +637,31 @@ fadd v23.4s, v1.4s, v2.4s
 # CHECK-NEXT: IPC:               0.10
 # CHECK-NEXT: Block RThroughput: 16.0
 
-# CHECK:      [33] Code Region - st1-2q-post
+# CHECK:      [33] Code Region - ld2-2q-post
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      1202
+# CHECK-NEXT: Total uOps:        1400
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    1.16
+# CHECK-NEXT: IPC:               0.17
+# CHECK-NEXT: Block RThroughput: 8.0
+
+# CHECK:      [34] Code Region - ld4-post
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      2002
+# CHECK-NEXT: Total uOps:        3000
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    1.50
+# CHECK-NEXT: IPC:               0.10
+# CHECK-NEXT: Block RThroughput: 16.0
+
+# CHECK:      [35] Code Region - st1-2q-post
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
@@ -637,7 +673,7 @@ fadd v23.4s, v1.4s, v2.4s
 # CHECK-NEXT: IPC:               0.25
 # CHECK-NEXT: Block RThroughput: 4.0
 
-# CHECK:      [34] Code Region - ldr-q-post-sub
+# CHECK:      [36] Code Region - ldr-q-post-sub
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
@@ -649,7 +685,7 @@ fadd v23.4s, v1.4s, v2.4s
 # CHECK-NEXT: IPC:               0.50
 # CHECK-NEXT: Block RThroughput: 2.0
 
-# CHECK:      [35] Code Region - ld1-q-post-sub
+# CHECK:      [37] Code Region - ld1-q-post-sub
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
@@ -661,7 +697,7 @@ fadd v23.4s, v1.4s, v2.4s
 # CHECK-NEXT: IPC:               0.40
 # CHECK-NEXT: Block RThroughput: 2.0
 
-# CHECK:      [36] Code Region - fmla-fadd
+# CHECK:      [38] Code Region - fmla-fadd
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      800
