@@ -18601,10 +18601,11 @@ SDValue SITargetLowering::fuseFMulLegacyToFMALegacy(SDNode *N, SDValue Mul,
   if (NegAcc)
     Add = DAG.getNode(ISD::FNEG, SL, VT, Add);
 
+  SDNodeFlags Flags = N->getFlags() & Mul->getFlags();
   return DAG.getNode(
       ISD::INTRINSIC_WO_CHAIN, SL, VT,
       DAG.getTargetConstant(Intrinsic::amdgcn_fma_legacy, SL, MVT::i32), X, Y,
-      Add);
+      Add, Flags);
 }
 
 SDValue SITargetLowering::performFAddCombine(SDNode *N,
