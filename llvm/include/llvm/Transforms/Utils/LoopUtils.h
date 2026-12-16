@@ -200,6 +200,21 @@ LLVM_ABI bool hoistRegion(DomTreeNode *, const LICMDependencies &, Loop *,
 /// Conservatively returns false if analysis is insufficient.
 LLVM_ABI bool isAlmostDeadIV(PHINode *IV, BasicBlock *LatchBlock, Value *Cond);
 
+/// Check whether \p L has the CFG structure required by deleteDeadLoop:
+/// a preheader, dedicated exits, and at most one unique exit block (which
+/// must not be an EH pad).
+LLVM_ABI bool hasDeletableLoopExits(const Loop *L, const LoopInfo &LI);
+
+/// Determines if a loop is dead.
+///
+/// This assumes that we've already checked hasDeletableLoopExits(L, LI)
+/// and that the code is in LCSSA form.
+LLVM_ABI bool isLoopDead(Loop *L, ScalarEvolution &SE,
+                         SmallVectorImpl<BasicBlock *> &ExitingBlocks,
+                         BasicBlock *ExitBlock, bool &Changed,
+                         BasicBlock *Preheader, LoopInfo &LI,
+                         MemorySSAUpdater *MSSAU = nullptr);
+
 /// This function deletes dead loops. The caller of this function needs to
 /// guarantee that the loop is infact dead.
 /// The function requires a bunch or prerequisites to be present:
