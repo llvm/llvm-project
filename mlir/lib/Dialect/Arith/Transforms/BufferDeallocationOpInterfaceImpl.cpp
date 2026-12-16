@@ -21,7 +21,7 @@ namespace {
 /// result value of 'arith.select'. Instead of cloning or runtime alias
 /// checking, this implementation inserts another `arith.select` to choose the
 /// ownership indicator of the operand in the same way the original
-/// `arith.select` chooses the MemRef operand. If at least one of the operand's
+/// `arith.select` chooses the buffer operand. If at least one of the operand's
 /// ownerships is 'Unknown', fall back to the default implementation.
 ///
 /// Example:
@@ -54,7 +54,7 @@ struct SelectOpInterface
   }
 
   FailureOr<std::pair<Value, Value>>
-  materializeUniqueOwnershipForMemref(Operation *op, DeallocationState &state,
+  materializeUniqueOwnershipForBuffer(Operation *op, DeallocationState &state,
                                       const DeallocationOptions &options,
                                       OpBuilder &builder, Value value) const {
     auto selectOp = cast<arith::SelectOp>(op);
@@ -64,7 +64,7 @@ struct SelectOpInterface
     Block *block = value.getParentBlock();
     if (!state.getOwnership(selectOp.getTrueValue(), block).isUnique() ||
         !state.getOwnership(selectOp.getFalseValue(), block).isUnique())
-      return state.getMemrefWithUniqueOwnership(builder, value,
+      return state.getBufferWithUniqueOwnership(builder, value,
                                                 value.getParentBlock());
 
     Value ownership = arith::SelectOp::create(

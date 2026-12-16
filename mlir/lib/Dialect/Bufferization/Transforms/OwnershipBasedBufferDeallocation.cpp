@@ -8,7 +8,7 @@
 //
 // This file implements logic for computing correct `bufferization.dealloc`
 // positions. Furthermore, buffer deallocation also adds required new clone
-// operations to ensure that memrefs returned by functions never alias an
+// operations to ensure that buffers returned by functions never alias an
 // argument.
 //
 // TODO:
@@ -50,7 +50,8 @@ static bool hasNeitherAllocateNorFreeSideEffect(Operation *op) {
          !mightHaveEffect<MemoryEffects::Free>(op);
 }
 
-/// Return a predicate that is "true" for the buffers of the given state.
+/// Return a predicate that is "true" for the supported buffers of the given
+/// state.
 static auto isSupportedBuffer(const DeallocationState &state) {
   return [&state](Value v) { return state.isSupportedBuffer(v); };
 }
@@ -185,14 +186,14 @@ private:
   /// applied and the return value is propagated to the caller of 'handleOp'.
   ///
   /// The interface handlers job is to update the deallocation state, most
-  /// importantly the ownership map and list of memrefs to potentially be
+  /// importantly the ownership map and list of buffers to potentially be
   /// deallocated per block, but also to insert `bufferization.dealloc`
-  /// operations where needed. Obviously, no MemRefs that may be used at a later
+  /// operations where needed. Obviously, no buffers that may be used at a later
   /// point in the control-flow may be deallocated and the ownership map has to
   /// be updated to reflect potential ownership changes caused by the dealloc
   /// operation (e.g., if two interfaces on the same op insert a dealloc
   /// operation each, the second one should query the ownership map and use them
-  /// as deallocation condition such that MemRefs already deallocated in the
+  /// as deallocation condition such that buffers already deallocated in the
   /// first dealloc operation are not deallocated a second time (double-free)).
   /// Note that currently only the interfaces on terminators may insert dealloc
   /// operations and it is verified as a precondition that a terminator op must
@@ -231,9 +232,9 @@ private:
                     RegionBranchTerminatorOpInterface>(op);
   }
 
-  /// Make sure that for each forwarded MemRef value, an ownership indicator
+  /// Make sure that for each forwarded buffer value, an ownership indicator
   /// `i1` value is forwarded as well such that the successor block knows
-  /// whether the MemRef has to be deallocated.
+  /// whether the buffer has to be deallocated.
   ///
   /// Example:
   /// ```
@@ -243,8 +244,8 @@ private:
   /// ```
   /// becomes
   /// ```
-  /// // let (m, c) = getMemrefsAndConditionsToDeallocate(bb1)
-  /// // let r = getMemrefsToRetain(bb1, bb2, <forward-to-bb2>)
+  /// // let (m, c) = getBuffersAndConditionsToDeallocate(bb1)
+  /// // let r = getBuffersToRetain(bb1, bb2, <forward-to-bb2>)
   /// ^bb1:
   ///   <more ops...>
   ///   o = bufferization.dealloc m if c retain r
@@ -253,8 +254,8 @@ private:
   /// ```
   FailureOr<Operation *> handleInterface(BranchOpInterface op);
 
-  /// Add an ownership indicator for every forwarding MemRef operand and result.
-  /// Nested regions never take ownership of MemRefs owned by a parent region
+  /// Add an ownership indicator for every forwarding buffer operand and result.
+  /// Nested regions never take ownership of buffers owned by a parent region
   /// (neither via forwarding operand nor when captured implicitly when the
   /// region is not isolated from above). Ownerships will only be passed to peer
   /// regions (when an operation has multiple regions, such as scf.while), or to
@@ -279,17 +280,17 @@ private:
   ///   <more ops...>
   ///   // Note that the scf.yield is handled by the
   ///   // RegionBranchTerminatorOpInterface (not this handler)
-  ///   // let o = getMemrefWithUniqueOwnership(%own)
+  ///   // let o = getBufferWithUniqueOwnership(%own)
   ///   scf.yield %m, o : memref<2xi32>, i1
   /// }
   /// ```
   FailureOr<Operation *> handleInterface(RegionBranchOpInterface op);
 
   /// If the private-function-dynamic-ownership pass option is enabled and the
-  /// called function is private, additional results are added for each MemRef
+  /// called function is private, additional results are added for each buffer
   /// result to pass the dynamic ownership indicator along. Otherwise, updates
-  /// the ownership map and list of memrefs to be deallocated according to the
-  /// function boundary ABI, i.e., assume ownership of all returned MemRefs.
+  /// the ownership map and list of buffers to be deallocated according to the
+  /// function boundary ABI, i.e., assume ownership of all returned buffers.
   ///
   /// Example (assume `private-function-dynamic-ownership` is enabled):
   /// ```
@@ -315,7 +316,7 @@ private:
   FailureOr<Operation *> handleInterface(CallOpInterface op);
 
   /// Takes care of allocation and free side-effects. It collects allocated
-  /// MemRefs that we have to add to manually deallocate, but also removes
+  /// buffers that we have to add to manually deallocate, but also removes
   /// values again that are already deallocated before the end of the block. It
   /// also updates the ownership map accordingly.
   ///
@@ -347,8 +348,8 @@ private:
   /// ```
   /// becomes
   /// ```
-  /// // let (m, c) = getMemrefsAndConditionsToDeallocate(bb1)
-  /// // let r = getMemrefsToRetain(bb1, nullptr, <return-vals>)
+  /// // let (m, c) = getBuffersAndConditionsToDeallocate(bb1)
+  /// // let r = getBuffersToRetain(bb1, nullptr, <return-vals>)
   /// ^bb1:
   ///   <more ops...>
   ///   o = bufferization.dealloc m if c retain r
@@ -382,7 +383,7 @@ private:
   /// 'handleInterface' functions, this function sets the ownership of operation
   /// results that have not been set yet by the 'handleInterface' functions. It
   /// generally assumes that each result can alias with every operand of the
-  /// operation, if there are MemRef typed results but no MemRef operands it
+  /// operation, if there are supported buffer results but no buffer operands it
   /// assigns 'false' as ownership. This happens, e.g., for the
   /// memref.get_global operation. It would also be possible to query some alias
   /// analysis to get more precise ownerships, however, the analysis would have
@@ -391,11 +392,11 @@ private:
   /// operations, etc.).
   void populateRemainingOwnerships(Operation *op);
 
-  /// Given an SSA value of MemRef type, returns the same of a new SSA value
+  /// Given a supported buffer, returns the same or a new SSA value
   /// which has 'Unique' ownership where the ownership indicator is guaranteed
   /// to be always 'true'. Fails if a clone is needed and cannot be built.
-  FailureOr<Value> materializeMemrefWithGuaranteedOwnership(OpBuilder &builder,
-                                                            Value memref,
+  FailureOr<Value> materializeBufferWithGuaranteedOwnership(OpBuilder &builder,
+                                                            Value buffer,
                                                             Block *block);
 
   /// Returns whether the given operation implements FunctionOpInterface, has
@@ -403,15 +404,15 @@ private:
   /// is enabled.
   bool isFunctionWithoutDynamicOwnership(Operation *op);
 
-  /// Given an SSA value of MemRef type, this function queries the
-  /// BufferDeallocationOpInterface of the defining operation of 'memref' for a
-  /// materialized ownership indicator for 'memref'.  If the op does not
+  /// Given a supported buffer, this function queries the
+  /// BufferDeallocationOpInterface of the defining operation of 'buffer' for a
+  /// materialized ownership indicator for 'buffer'.  If the op does not
   /// implement the interface or if the block for which the materialized value
-  /// is requested does not match the block in which 'memref' is defined, the
+  /// is requested does not match the block in which 'buffer' is defined, the
   /// default implementation in
-  /// `DeallocationState::getMemrefWithUniqueOwnership` is queried instead.
+  /// `DeallocationState::getBufferWithUniqueOwnership` is queried instead.
   FailureOr<std::pair<Value, Value>>
-  materializeUniqueOwnership(OpBuilder &builder, Value memref, Block *block);
+  materializeUniqueOwnership(OpBuilder &builder, Value buffer, Block *block);
 
   /// Checks all the preconditions for operations implementing the
   /// FunctionOpInterface that have to hold for the deallocation to be
@@ -428,7 +429,7 @@ private:
   /// results.
   /// (2) Checks that no deallocations already exist. Especially deallocations
   /// in nested regions are not properly supported yet since this requires
-  /// ownership of the memref to be transferred to the nested region, which does
+  /// ownership of the buffer to be transferred to the nested region, which does
   /// not happen by default.  This constrained can be lifted in the future.
   /// (3) Checks that terminators with more than one successor except
   /// `cf.cond_br` are not present and that either BranchOpInterface or
@@ -436,7 +437,7 @@ private:
   LogicalResult verifyOperationPreconditions(Operation *op);
 
   /// When the 'private-function-dynamic-ownership' pass option is enabled,
-  /// additional `i1` return values are added for each MemRef result in the
+  /// additional `i1` return values are added for each buffer result in the
   /// function signature. This function takes care of updating the
   /// `function_type` attribute of the function according to the actually
   /// returned values from the terminators.
@@ -444,7 +445,7 @@ private:
 
 private:
   ///  Collects all analysis state and including liveness, caches, ownerships of
-  ///  already processed values and operations, and the MemRefs that have to be
+  ///  already processed values and operations, and the buffers that have to be
   ///  deallocated at the end of each block.
   DeallocationState state;
 
@@ -459,25 +460,25 @@ private:
 //===----------------------------------------------------------------------===//
 
 FailureOr<std::pair<Value, Value>>
-BufferDeallocation::materializeUniqueOwnership(OpBuilder &builder, Value memref,
+BufferDeallocation::materializeUniqueOwnership(OpBuilder &builder, Value buffer,
                                                Block *block) {
   // The interface can only materialize ownership indicators in the same block
   // as the defining op.
-  if (memref.getParentBlock() != block)
-    return state.getMemrefWithUniqueOwnership(builder, memref, block);
+  if (buffer.getParentBlock() != block)
+    return state.getBufferWithUniqueOwnership(builder, buffer, block);
 
-  Operation *owner = memref.getDefiningOp();
+  Operation *owner = buffer.getDefiningOp();
   if (!owner)
-    owner = memref.getParentBlock()->getParentOp();
+    owner = buffer.getParentBlock()->getParentOp();
 
   // If the op implements the interface, query it for a materialized ownership
   // value.
   if (auto deallocOpInterface = dyn_cast<BufferDeallocationOpInterface>(owner))
-    return deallocOpInterface.materializeUniqueOwnershipForMemref(
-        state, options, builder, memref);
+    return deallocOpInterface.materializeUniqueOwnershipForBuffer(
+        state, options, builder, buffer);
 
   // Otherwise use the default implementation.
-  return state.getMemrefWithUniqueOwnership(builder, memref, block);
+  return state.getBufferWithUniqueOwnership(builder, buffer, block);
 }
 
 LogicalResult
@@ -603,7 +604,7 @@ LogicalResult BufferDeallocation::deallocate(FunctionOpInterface op) {
     return failure();
 
   // Update the function signature if the function is private, dynamic ownership
-  // is enabled, and the function has memrefs as arguments or results.
+  // is enabled, and the function has buffers as arguments or results.
   return updateFunctionSignature(op);
 }
 
@@ -611,21 +612,21 @@ LogicalResult BufferDeallocation::deallocate(Block *block) {
   OpBuilder builder = OpBuilder::atBlockBegin(block);
 
   // Compute liveness transfers of ownership to this block.
-  SmallVector<Value> liveMemrefs;
-  state.getLiveMemrefsIn(block, liveMemrefs);
-  for (auto li : liveMemrefs) {
-    // Ownership of implicitly captured memrefs from other regions is never
-    // taken, but ownership of memrefs in the same region (but different block)
+  SmallVector<Value> liveBuffers;
+  state.getLiveBuffersIn(block, liveBuffers);
+  for (auto li : liveBuffers) {
+    // Ownership of implicitly captured buffers from other regions is never
+    // taken, but ownership of buffers in the same region (but different block)
     // is taken.
     if (li.getParentRegion() == block->getParent()) {
       state.updateOwnership(li, state.getOwnership(li, li.getParentBlock()),
                             block);
-      state.addMemrefToDeallocate(li, block);
+      state.addBufferToDeallocate(li, block);
       continue;
     }
 
     if (li.getParentRegion()->isProperAncestor(block->getParent())) {
-      // Create the constant in the block that defines the memref: the regions
+      // Create the constant in the block that defines the buffer: the regions
       // in between may not allow other ops (e.g., the region of `vector.mask`).
       OpBuilder defBuilder = OpBuilder::atBlockBegin(li.getParentBlock());
       Value falseVal = buildBoolValue(defBuilder, li.getLoc(), false);
@@ -639,23 +640,23 @@ LogicalResult BufferDeallocation::deallocate(Block *block) {
       continue;
 
     // Adhere to function boundary ABI: no ownership of function argument
-    // MemRefs is taken.
+    // buffers is taken.
     if (isa<FunctionOpInterface>(block->getParentOp()) &&
         block->isEntryBlock()) {
       Value newArg = buildBoolValue(builder, arg.getLoc(), false);
       state.updateOwnership(arg, newArg);
-      state.addMemrefToDeallocate(arg, block);
+      state.addBufferToDeallocate(arg, block);
       continue;
     }
 
-    // Pass MemRef ownerships along via `i1` values.
+    // Pass buffer ownerships along via `i1` values.
     Value newArg = block->addArgument(builder.getI1Type(), arg.getLoc());
     state.updateOwnership(arg, newArg);
-    state.addMemrefToDeallocate(arg, block);
+    state.addBufferToDeallocate(arg, block);
   }
 
   // For each operation in the block, handle the interfaces that affect aliasing
-  // and ownership of memrefs.
+  // and ownership of buffers.
   for (Operation &op : llvm::make_early_inc_range(*block)) {
     FailureOr<Operation *> result = handleAllInterfaces(&op);
     if (failed(result))
@@ -722,63 +723,63 @@ BufferDeallocation::handleInterface(RegionBranchOpInterface op) {
   assert(!regions.empty() && "Must have at least one successor region");
   SmallVector<Value> entryOperands(
       op.getEntrySuccessorOperands(regions.front()));
-  unsigned numMemrefOperands =
+  unsigned numBufferOperands =
       llvm::count_if(entryOperands, isSupportedBuffer(state));
 
-  // No ownership is acquired for any MemRefs that are passed to the region from
+  // No ownership is acquired for any buffers that are passed to the region from
   // the outside.
   Value falseVal = buildBoolValue(builder, op.getLoc(), false);
   op->insertOperands(op->getNumOperands(),
-                     Repeated<Value>(numMemrefOperands, falseVal));
+                     Repeated<Value>(numBufferOperands, falseVal));
 
   int counter = op->getNumResults();
-  unsigned numMemrefResults =
+  unsigned numBufferResults =
       llvm::count_if(op->getResults(), isSupportedBuffer(state));
-  SmallVector<Type> ownershipResults(numMemrefResults, builder.getI1Type());
+  SmallVector<Type> ownershipResults(numBufferResults, builder.getI1Type());
   RegionBranchOpInterface newOp = appendOpResults(op, ownershipResults);
 
   for (auto result :
        llvm::make_filter_range(newOp->getResults(), isSupportedBuffer(state))) {
     state.updateOwnership(result, newOp->getResult(counter++));
-    state.addMemrefToDeallocate(result, newOp->getBlock());
+    state.addBufferToDeallocate(result, newOp->getBlock());
   }
 
   return newOp.getOperation();
 }
 
-FailureOr<Value> BufferDeallocation::materializeMemrefWithGuaranteedOwnership(
-    OpBuilder &builder, Value memref, Block *block) {
+FailureOr<Value> BufferDeallocation::materializeBufferWithGuaranteedOwnership(
+    OpBuilder &builder, Value buffer, Block *block) {
   // First, make sure we at least have 'Unique' ownership already.
-  FailureOr<std::pair<Value, Value>> newMemrefAndOnwership =
-      materializeUniqueOwnership(builder, memref, block);
-  if (failed(newMemrefAndOnwership))
+  FailureOr<std::pair<Value, Value>> newBufferAndOwnership =
+      materializeUniqueOwnership(builder, buffer, block);
+  if (failed(newBufferAndOwnership))
     return failure();
-  auto [newMemref, condition] = *newMemrefAndOnwership;
+  auto [newBuffer, condition] = *newBufferAndOwnership;
 
   // Avoid inserting additional IR if ownership is already guaranteed. In
   // particular, this is already the case when we had 'Unknown' ownership
   // initially and a clone was inserted to get to 'Unique' ownership.
   if (matchPattern(condition, m_One()))
-    return newMemref;
+    return newBuffer;
 
   // Insert a runtime check and only clone if we still don't have ownership at
   // runtime. The `scf.if` is built before the clone in its else block, so that
   // `buildClone` can reach the enclosing operations from its insertion point.
-  auto ifOp = scf::IfOp::create(builder, memref.getLoc(), newMemref.getType(),
+  auto ifOp = scf::IfOp::create(builder, buffer.getLoc(), newBuffer.getType(),
                                 condition, /*withElseRegion=*/true);
   OpBuilder branchBuilder = ifOp.getThenBodyBuilder();
-  scf::YieldOp::create(branchBuilder, memref.getLoc(), newMemref);
+  scf::YieldOp::create(branchBuilder, buffer.getLoc(), newBuffer);
   branchBuilder = ifOp.getElseBodyBuilder();
-  FailureOr<Value> clone = state.buildClone(branchBuilder, newMemref);
+  FailureOr<Value> clone = state.buildClone(branchBuilder, newBuffer);
   if (failed(clone)) {
     ifOp.erase();
     return failure();
   }
-  scf::YieldOp::create(branchBuilder, memref.getLoc(), *clone);
+  scf::YieldOp::create(branchBuilder, buffer.getLoc(), *clone);
   Value maybeClone = ifOp.getResult(0);
-  Value trueVal = buildBoolValue(builder, memref.getLoc(), true);
+  Value trueVal = buildBoolValue(builder, buffer.getLoc(), true);
   state.updateOwnership(maybeClone, trueVal);
-  state.addMemrefToDeallocate(maybeClone, maybeClone.getParentBlock());
+  state.addBufferToDeallocate(maybeClone, maybeClone.getParentBlock());
   return maybeClone;
 }
 
@@ -800,18 +801,18 @@ BufferDeallocation::handleInterface(BranchOpInterface op) {
   // dealloc operation.
   Block *block = op->getBlock();
   OpBuilder builder(op);
-  SmallVector<Value> memrefs, conditions, toRetain;
-  if (failed(state.getMemrefsAndConditionsToDeallocate(
-          builder, op.getLoc(), block, memrefs, conditions)))
+  SmallVector<Value> buffers, conditions, toRetain;
+  if (failed(state.getBuffersAndConditionsToDeallocate(
+          builder, op.getLoc(), block, buffers, conditions)))
     return failure();
 
   OperandRange forwardedOperands =
       op.getSuccessorOperands(0).getForwardedOperands();
-  state.getMemrefsToRetain(block, op->getSuccessor(0), forwardedOperands,
+  state.getBuffersToRetain(block, op->getSuccessor(0), forwardedOperands,
                            toRetain);
 
   auto deallocOp = bufferization::DeallocOp::create(
-      builder, op.getLoc(), memrefs, conditions, toRetain);
+      builder, op.getLoc(), buffers, conditions, toRetain);
 
   // We want to replace the current ownership of the retained values with the
   // result values of the dealloc operation as they are always unique.
@@ -846,32 +847,32 @@ FailureOr<Operation *> BufferDeallocation::handleInterface(CallOpInterface op) {
 
   // If the private-function-dynamic-ownership option is enabled and we are
   // calling a private function, we need to add an additional `i1` result for
-  // each MemRef result to dynamically pass the current ownership indicator
+  // each buffer result to dynamically pass the current ownership indicator
   // rather than adhering to the function boundary ABI.
   if (options.privateFuncDynamicOwnership && isPrivate) {
-    unsigned numMemrefs =
+    unsigned numBuffers =
         llvm::count_if(op->getResults(), isSupportedBuffer(state));
-    SmallVector<Type> ownershipTypesToAppend(numMemrefs, builder.getI1Type());
+    SmallVector<Type> ownershipTypesToAppend(numBuffers, builder.getI1Type());
     unsigned ownershipCounter = op->getNumResults();
     op = appendOpResults(op, ownershipTypesToAppend);
 
     for (auto result :
          llvm::make_filter_range(op->getResults(), isSupportedBuffer(state))) {
       state.updateOwnership(result, op->getResult(ownershipCounter++));
-      state.addMemrefToDeallocate(result, result.getParentBlock());
+      state.addBufferToDeallocate(result, result.getParentBlock());
     }
 
     return op.getOperation();
   }
 
   // According to the function boundary ABI we are guaranteed to get ownership
-  // of all MemRefs returned by the function. Thus we set ownership to constant
+  // of all buffers returned by the function. Thus we set ownership to constant
   // 'true' and remember to deallocate it.
   Value trueVal = buildBoolValue(builder, op.getLoc(), true);
   for (auto result :
        llvm::make_filter_range(op->getResults(), isSupportedBuffer(state))) {
     state.updateOwnership(result, trueVal);
-    state.addMemrefToDeallocate(result, result.getParentBlock());
+    state.addBufferToDeallocate(result, result.getParentBlock());
   }
 
   return op.getOperation();
@@ -919,12 +920,12 @@ BufferDeallocation::handleInterface(MemoryEffectOpInterface op) {
       if (isa<SideEffects::AutomaticAllocationScopeResource>(
               allocEffect->getResource())) {
         // Make sure that the ownership of auto-managed allocations is set to
-        // false. This is important for operations that have at least one memref
-        // typed operand. E.g., consider an operation that copies its operand
+        // false. This is important for operations that have at least one buffer
+        // operand. E.g., consider an operation that copies its operand
         // and lowers to a `memref.alloca + memref.copy` instead of a
         // `memref.alloc`. If we wouldn't set the ownership of the result here,
         // the default ownership population in `populateRemainingOwnerships`
-        // would assume aliasing with the MemRef operand.
+        // would assume aliasing with the buffer operand.
         state.resetOwnerships(res, block);
         state.updateOwnership(res, buildBoolValue(builder, op.getLoc(), false));
         continue;
@@ -941,7 +942,7 @@ BufferDeallocation::handleInterface(MemoryEffectOpInterface op) {
       }
 
       state.updateOwnership(res, buildBoolValue(builder, op.getLoc(), true));
-      state.addMemrefToDeallocate(res, block);
+      state.addBufferToDeallocate(res, block);
     }
   }
 
@@ -953,7 +954,7 @@ BufferDeallocation::handleInterface(RegionBranchTerminatorOpInterface op) {
   OpBuilder builder(op);
 
   // If this is a return operation of a function that is not private or the
-  // dynamic function boundary ownership is disabled, we need to return memref
+  // dynamic function boundary ownership is disabled, we need to return buffer
   // values for which we have guaranteed ownership to pass on to adhere to the
   // function boundary ABI.
   bool funcWithoutDynamicOwnership =
@@ -963,11 +964,11 @@ BufferDeallocation::handleInterface(RegionBranchTerminatorOpInterface op) {
       if (!state.isSupportedBuffer(val.get()))
         continue;
 
-      FailureOr<Value> ownedMemref = materializeMemrefWithGuaranteedOwnership(
+      FailureOr<Value> ownedBuffer = materializeBufferWithGuaranteedOwnership(
           builder, val.get(), op->getBlock());
-      if (failed(ownedMemref))
+      if (failed(ownedBuffer))
         return failure();
-      val.set(*ownedMemref);
+      val.set(*ownedBuffer);
     }
   }
 
@@ -984,7 +985,7 @@ BufferDeallocation::handleInterface(RegionBranchTerminatorOpInterface op) {
   if (failed(result) || !*result)
     return result;
 
-  // Add an additional operand for every MemRef for the ownership indicator.
+  // Add an additional operand for every buffer for the ownership indicator.
   if (!funcWithoutDynamicOwnership) {
     SmallVector<Value> newOperands{operands.getAsOperandRange()};
     newOperands.append(updatedOwnerships.begin(), updatedOwnerships.end());
@@ -1009,7 +1010,7 @@ void BufferDeallocation::populateRemainingOwnerships(Operation *op) {
 
     // The op does not allocate memory, otherwise, it would have been assigned
     // an ownership during `handleInterface`. Assume the result may alias with
-    // any memref operand and thus combine all their ownerships.
+    // any buffer operand and thus combine all their ownerships.
     for (auto operand : op->getOperands()) {
       if (!state.isSupportedBuffer(operand))
         continue;
@@ -1020,7 +1021,7 @@ void BufferDeallocation::populateRemainingOwnerships(Operation *op) {
     }
 
     // If the ownership value is still uninitialized (e.g., because the op has
-    // no memref operands), assume that no ownership is taken. E.g., this is the
+    // no buffer operands), assume that no ownership is taken. E.g., this is the
     // case for "memref.get_global".
     //
     // Note: This can lead to memory leaks if memory side effects are not

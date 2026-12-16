@@ -26,7 +26,7 @@ struct BufferDeallocationPipelineOptions
       *this, "private-function-dynamic-ownership",
       llvm::cl::desc(
           "Allows to add additional results to private functions to return "
-          "ownership of returned memrefs to callers. This can avoid spurious "
+          "ownership of returned buffers to callers. This can avoid spurious "
           "buffer clones in the callee."),
       llvm::cl::init(false)};
   PassOptions::Option<std::string> allocationOp{
