@@ -20,14 +20,19 @@
 // clang-format off
 #ifndef LIBC_MATH_POW_IMPL
 #  ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-#    define LIBC_MATH_POW_IMPL double_eval_fast
+#    ifdef LIBC_MATH_HAS_SMALL_TABLES
+#      define LIBC_MATH_POW_IMPL double_eval_small
+#    else
+#      define LIBC_MATH_POW_IMPL double_eval_fast
+#    endif // LIBC_MATH_HAS_SMALL_TABLES
 #  else
 #    define LIBC_MATH_POW_IMPL double_eval
 #  endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 #endif // !LIBC_MATH_POW_IMPL
 // clang-format on
 
-#if LIBC_MATH_IMPL_IS(LIBC_MATH_POW_IMPL, double_eval_fast)
+#if LIBC_MATH_IMPL_IS(LIBC_MATH_POW_IMPL, double_eval_small) ||                \
+    LIBC_MATH_IMPL_IS(LIBC_MATH_POW_IMPL, double_eval_fast)
 #include "src/__support/math/pow_double_eval_fast.h"
 #elif LIBC_MATH_IMPL_IS(LIBC_MATH_POW_IMPL, double_eval)
 #include "src/__support/math/pow_double_eval.h"
