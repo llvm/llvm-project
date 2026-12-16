@@ -1064,8 +1064,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 ### Bug Fixes in This Version
 
 - Fixed a bug where token pasting (`##`) producing an invalid universal
-  character name (such as `\u0000`) or other unknown token was not diagnosed as
-  an invalid preprocessing token. (#GH97741)
+  character name (such as `\u0000`), invalid raw string literal, or other
+  unknown token was not diagnosed as an invalid preprocessing token.
+  (#GH97741), (#GH132535)
 - Fixed an assertion failure when a token followed an `#embed` parameter whose
   expression evaluated `defined`, such as `#embed <f> limit(defined(x)),`.
   (#GH212075)
