@@ -506,10 +506,20 @@ int llvm::omp::getBestVariantMatchForContext(
   }
 
   // A strict subset of another tied variant is never best; otherwise the first
-  // one wins. A variant with a runtime condition can only be a subset of one
-  // with the same condition, so only those are scanned. Tied variants often
-  // share a few supersets, so try the ones found so far for the same condition
-  // first.
+  // one wins. The first tied variant usually wins, so test it before grouping
+  // the others.
+  if (BestVMIIdxs.empty())
+    return -1;
+  unsigned FirstIdx = BestVMIIdxs.front();
+  auto *FirstSuperset = llvm::find_if(BestVMIIdxs, [&](unsigned OtherIdx) {
+    return isStrictSubset(VMIs[FirstIdx], VMIs[OtherIdx]);
+  });
+  if (FirstSuperset == BestVMIIdxs.end())
+    return FirstIdx;
+
+  // A variant with a runtime condition can only be a subset of one with the
+  // same condition, so only those are scanned. Tied variants often share a few
+  // supersets, so try the ones found so far for the same condition first.
   struct TiedGroup {
     SmallVector<unsigned, 4> Idxs;
     SmallVector<unsigned, 1> Supersets;
@@ -517,7 +527,8 @@ int llvm::omp::getBestVariantMatchForContext(
   DenseMap<StringRef, TiedGroup> Groups;
   for (unsigned Idx : BestVMIIdxs)
     Groups[VMIs[Idx].UserCondition].Idxs.push_back(Idx);
-  for (unsigned Idx : BestVMIIdxs) {
+  Groups[VMIs[FirstIdx].UserCondition].Supersets.push_back(*FirstSuperset);
+  for (unsigned Idx : llvm::drop_begin(BestVMIIdxs)) {
     const VariantMatchInfo &VMI = VMIs[Idx];
     auto IsStrictSubsetOf = [&](unsigned OtherIdx) {
       return isStrictSubset(VMI, VMIs[OtherIdx]);
