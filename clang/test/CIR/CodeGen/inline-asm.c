@@ -935,14 +935,13 @@ void t38(_Complex double *p) {
   __asm__ volatile("" :: "rm"(*p));
 }
 
-// A tied input narrower than a _Complex output is widened to the output's
-// integer type. As for a scalar output, CIR sign-extends it and classic
-// codegen zero-extends it; the asm doesn't define the top bits either way.
+// A tied input narrower than a _Complex output is zero-extended to the
+// output's integer type, as for a scalar output. The asm doesn't define the
+// top bits.
 //      CIR: cir.func{{.*}}@t39
 //      CIR: {"" "=r,0,~{dirflag},~{fpsr},~{flags}"})
 // LLVM: define{{.*}}@t39
-// CIRLLVMONLY: sext i32 %{{.*}} to i64
-// LLVMONLY: zext i32 %{{.*}} to i64
+// LLVM: zext i32 %{{.*}} to i64
 // LLVM: call i64 asm "", "=r,0,~{dirflag},~{fpsr},~{flags}"(i64
 void t39(_Complex float *p, int x) {
   __asm__("" : "=r"(*p) : "0"(x));
