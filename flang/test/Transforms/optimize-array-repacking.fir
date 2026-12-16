@@ -18,7 +18,28 @@
 //   type t
 //     integer :: i
 //   end type t
+//   type pdt(k)
+//     integer, kind :: k
+//     real(k) :: a
+//   end type pdt
 // end module types
+//
+// module inner_ignore_tkr
+//   use types
+// contains
+//   subroutine repack_pdt(x)
+//     !dir$ ignore_tkr(k) x
+//     type(pdt(4)) :: x(:)
+//   end subroutine repack_pdt
+//   subroutine repack_real(x)
+//     !dir$ ignore_tkr(k) x
+//     real :: x(:)
+//   end subroutine repack_real
+//   subroutine repack_t(x)
+//     !dir$ ignore_tkr(t) x
+//     type(t) :: x(:)
+//   end subroutine repack_t
+// end module inner_ignore_tkr
 
 // subroutine test_explicit_shape_cst(x)
 //   real :: x(100)
@@ -1015,6 +1036,63 @@ func.func @_QPtest_monomorphic_actual(%arg0: !fir.ref<!fir.box<!fir.heap<!fir.ar
   return
 }
 
+// The element size of the CLASS(*) dummy argument comes from
+// the box, so the conversion keeps the actual argument contiguous.
+// subroutine test_unlimited_polymorphic_dummy(x)
+//   use types
+//   class(t), contiguous :: x(:)
+//   call repack(x)
+// contains
+//   subroutine repack(x)
+//     class(*) :: x(:)
+//   end subroutine repack
+// end subroutine test_unlimited_polymorphic_dummy
+//
+// CHECK-LABEL:   func.func @_QPtest_unlimited_polymorphic_dummy(
+// CHECK-NOT: fir.{{.*}}pack_array
+func.func @_QPtest_unlimited_polymorphic_dummy(%arg0: !fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>> {fir.bindc_name = "x", fir.contiguous}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFtest_unlimited_polymorphic_dummyEx") fortran_attrs<contiguous> : (!fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>, !fir.dscope) -> !fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
+  %2 = fir.rebox %1 : (!fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>) -> !fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
+  %3 = fir.convert %2 : (!fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>) -> !fir.class<!fir.array<?xnone>>
+  %4 = fir.dummy_scope : !fir.dscope
+  %5 = fir.pack_array %3 heap whole : (!fir.class<!fir.array<?xnone>>) -> !fir.class<!fir.array<?xnone>>
+  %6 = fir.declare %5 dummy_scope %4 arg 1 uniq_name("_QFtest_unlimited_polymorphic_dummyFrepackEx") : (!fir.class<!fir.array<?xnone>>, !fir.dscope) -> !fir.class<!fir.array<?xnone>>
+  fir.unpack_array %5 to %3 heap : !fir.class<!fir.array<?xnone>>
+  return
+}
+
+// The element size of the CHARACTER(*) dummy argument comes from
+// the box, so the conversion keeps the actual argument contiguous.
+// subroutine test_assumed_length_dummy(x)
+//   character(10), contiguous :: x(:)
+//   call repack(x)
+// contains
+//   subroutine repack(x)
+//     character(*) :: x(:)
+//   end subroutine repack
+// end subroutine test_assumed_length_dummy
+//
+// CHECK-LABEL:   func.func @_QPtest_assumed_length_dummy(
+// CHECK-NOT: fir.{{.*}}pack_array
+func.func @_QPtest_assumed_length_dummy(%arg0: !fir.box<!fir.array<?x!fir.char<1,10>>> {fir.bindc_name = "x", fir.contiguous}) {
+  %c1 = arith.constant 1 : index
+  %c0 = arith.constant 0 : index
+  %c10 = arith.constant 10 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.box_addr %arg0 : (!fir.box<!fir.array<?x!fir.char<1,10>>>) -> !fir.ref<!fir.array<?x!fir.char<1,10>>>
+  %2:3 = fir.box_dims %arg0, %c0 : (!fir.box<!fir.array<?x!fir.char<1,10>>>, index) -> (index, index, index)
+  %3 = fir.shape_shift %c1, %2#1 : (index, index) -> !fir.shapeshift<1>
+  %4 = fir.declare %1(%3) typeparams %c10 dummy_scope %0 arg 1 uniq_name("_QFtest_assumed_length_dummyEx") fortran_attrs<contiguous> : (!fir.ref<!fir.array<?x!fir.char<1,10>>>, !fir.shapeshift<1>, index, !fir.dscope) -> !fir.ref<!fir.array<?x!fir.char<1,10>>>
+  %5 = fir.embox %4(%3) : (!fir.ref<!fir.array<?x!fir.char<1,10>>>, !fir.shapeshift<1>) -> !fir.box<!fir.array<?x!fir.char<1,10>>>
+  %6 = fir.convert %5 : (!fir.box<!fir.array<?x!fir.char<1,10>>>) -> !fir.box<!fir.array<?x!fir.char<1,?>>>
+  %7 = fir.dummy_scope : !fir.dscope
+  %8 = fir.pack_array %6 heap whole : (!fir.box<!fir.array<?x!fir.char<1,?>>>) -> !fir.box<!fir.array<?x!fir.char<1,?>>>
+  %9 = fir.declare %8 dummy_scope %7 arg 1 uniq_name("_QFtest_assumed_length_dummyFrepackEx") : (!fir.box<!fir.array<?x!fir.char<1,?>>>, !fir.dscope) -> !fir.box<!fir.array<?x!fir.char<1,?>>>
+  fir.unpack_array %8 to %6 heap : !fir.box<!fir.array<?x!fir.char<1,?>>>
+  return
+}
+
 // TODO: if both fir.pack_array have the same property,
 // then the second one is redundant, because the first
 // repack makes 'x' contiguous.
@@ -1444,6 +1522,80 @@ func.func @_QPneg_test_polymorphic_actual(%arg0: !fir.ref<!fir.class<!fir.heap<!
   %5 = fir.pack_array %3 heap whole : (!fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>) -> !fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
   %6 = fir.declare %5 dummy_scope %4 arg 1 uniq_name("_QFneg_test_polymorphic_actualFrepackEx") : (!fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>, !fir.dscope) -> !fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
   fir.unpack_array %5 to %3 heap : !fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
+  return
+}
+
+// The same as neg_test_polymorphic_actual, but lowering passes
+// the actual argument with fir.convert, because of !dir$ ignore_tkr(t).
+// subroutine neg_test_ignore_tkr_polymorphic_actual(x)
+//   use inner_ignore_tkr
+//   class(t), contiguous :: x(:)
+//   call repack_t(x)
+// end subroutine neg_test_ignore_tkr_polymorphic_actual
+//
+// CHECK-LABEL:   func.func @_QPneg_test_ignore_tkr_polymorphic_actual(
+// CHECK: fir.pack_array
+// CHECK: fir.unpack_array
+func.func @_QPneg_test_ignore_tkr_polymorphic_actual(%arg0: !fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>> {fir.bindc_name = "x", fir.contiguous}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFneg_test_ignore_tkr_polymorphic_actualEx") fortran_attrs<contiguous> : (!fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>, !fir.dscope) -> !fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
+  %2 = fir.rebox %1 : (!fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>) -> !fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
+  %3 = fir.convert %2 : (!fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>) -> !fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
+  %4 = fir.dummy_scope : !fir.dscope
+  %5 = fir.pack_array %3 heap whole : (!fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>) -> !fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
+  %6 = fir.declare %5 dummy_scope %4 arg 1 uniq_name("_QMinner_ignore_tkrFrepack_tEx") : (!fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>, !fir.dscope) -> !fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
+  fir.unpack_array %5 to %3 heap : !fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
+  return
+}
+
+// The elements of the dummy argument are apart by the size of
+// pdt(8), not pdt(4).
+// subroutine neg_test_kind_mismatch_actual(x)
+//   use inner_ignore_tkr
+//   type(pdt(8)), allocatable :: x(:)
+//   call repack_pdt(x)
+// end subroutine neg_test_kind_mismatch_actual
+//
+// CHECK-LABEL:   func.func @_QPneg_test_kind_mismatch_actual(
+// CHECK: fir.pack_array
+// CHECK: fir.unpack_array
+func.func @_QPneg_test_kind_mismatch_actual(%arg0: !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.type<_QMtypesTpdtK8{a:f64}>>>>> {fir.bindc_name = "x"}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFneg_test_kind_mismatch_actualEx") fortran_attrs<allocatable> : (!fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.type<_QMtypesTpdtK8{a:f64}>>>>>, !fir.dscope) -> !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.type<_QMtypesTpdtK8{a:f64}>>>>>
+  %2 = fir.load %1 : !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.type<_QMtypesTpdtK8{a:f64}>>>>>
+  %3 = fir.rebox %2 : (!fir.box<!fir.heap<!fir.array<?x!fir.type<_QMtypesTpdtK8{a:f64}>>>>) -> !fir.box<!fir.array<?x!fir.type<_QMtypesTpdtK4{a:f32}>>>
+  %4 = fir.dummy_scope : !fir.dscope
+  %5 = fir.pack_array %3 heap whole : (!fir.box<!fir.array<?x!fir.type<_QMtypesTpdtK4{a:f32}>>>) -> !fir.box<!fir.array<?x!fir.type<_QMtypesTpdtK4{a:f32}>>>
+  %6 = fir.declare %5 dummy_scope %4 arg 1 uniq_name("_QMinner_ignore_tkrFrepack_pdtEx") : (!fir.box<!fir.array<?x!fir.type<_QMtypesTpdtK4{a:f32}>>>, !fir.dscope) -> !fir.box<!fir.array<?x!fir.type<_QMtypesTpdtK4{a:f32}>>>
+  fir.unpack_array %5 to %3 heap : !fir.box<!fir.array<?x!fir.type<_QMtypesTpdtK4{a:f32}>>>
+  return
+}
+
+// The elements of the dummy argument are apart by the size of
+// real(8), not real(4).
+// subroutine neg_test_ignore_tkr_actual(x)
+//   use inner_ignore_tkr
+//   real(8), contiguous :: x(:)
+//   call repack_real(x)
+// end subroutine neg_test_ignore_tkr_actual
+//
+// CHECK-LABEL:   func.func @_QPneg_test_ignore_tkr_actual(
+// CHECK: fir.pack_array
+// CHECK: fir.unpack_array
+func.func @_QPneg_test_ignore_tkr_actual(%arg0: !fir.box<!fir.array<?xf64>> {fir.bindc_name = "x", fir.contiguous}) {
+  %c1 = arith.constant 1 : index
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.box_addr %arg0 : (!fir.box<!fir.array<?xf64>>) -> !fir.ref<!fir.array<?xf64>>
+  %2:3 = fir.box_dims %arg0, %c0 : (!fir.box<!fir.array<?xf64>>, index) -> (index, index, index)
+  %3 = fir.shape_shift %c1, %2#1 : (index, index) -> !fir.shapeshift<1>
+  %4 = fir.declare %1(%3) dummy_scope %0 arg 1 uniq_name("_QFneg_test_ignore_tkr_actualEx") fortran_attrs<contiguous> : (!fir.ref<!fir.array<?xf64>>, !fir.shapeshift<1>, !fir.dscope) -> !fir.ref<!fir.array<?xf64>>
+  %5 = fir.embox %4(%3) : (!fir.ref<!fir.array<?xf64>>, !fir.shapeshift<1>) -> !fir.box<!fir.array<?xf64>>
+  %6 = fir.convert %5 : (!fir.box<!fir.array<?xf64>>) -> !fir.box<!fir.array<?xf32>>
+  %7 = fir.dummy_scope : !fir.dscope
+  %8 = fir.pack_array %6 heap whole : (!fir.box<!fir.array<?xf32>>) -> !fir.box<!fir.array<?xf32>>
+  %9 = fir.declare %8 dummy_scope %7 arg 1 uniq_name("_QMinner_ignore_tkrFrepack_realEx") : (!fir.box<!fir.array<?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?xf32>>
+  fir.unpack_array %8 to %6 heap : !fir.box<!fir.array<?xf32>>
   return
 }
 

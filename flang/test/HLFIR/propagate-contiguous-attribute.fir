@@ -273,3 +273,68 @@ func.func @_QPtest7() {
 }
 // CHECK-LABEL:   func.func @_QPtest7(
 // CHECK-NOT: contiguous
+
+// -----
+
+// The CONTIGUOUS attribute is propagated to the associate name in
+// the CLASS IS block. The elements of an array converted from
+// a polymorphic box to a non-polymorphic box may be apart by more
+// than the size of the declared type, so the attribute is not
+// propagated to the associate name in the TYPE IS block.
+// TODO: the dynamic type is t in the TYPE IS block, so the attribute
+// may be propagated there too.
+//module types
+//  type t
+//    integer :: i
+//  end type t
+//  type, extends(t) :: t2
+//    integer :: j
+//  end type t2
+//end module types
+//subroutine test8(x)
+//  use types
+//  class(t), contiguous :: x(:)
+//  select type (x)
+//  class is (t2)
+//    x(2:3)%j = 1
+//  type is (t)
+//    x(2:3)%i = 2
+//  end select
+//end subroutine test8
+
+// CHECK-LABEL:   func.func @_QPtest8(
+func.func @_QPtest8(%arg0: !fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>> {fir.bindc_name = "x", fir.contiguous}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1:2 = hlfir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFtest8Ex") fortran_attrs<contiguous> : (!fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>, !fir.dscope) -> (!fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>, !fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>)
+  fir.select_type %1#1 : !fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>> [#fir.class_is<!fir.type<_QMtypesTt2{t:!fir.type<_QMtypesTt{i:i32}>,j:i32}>>, ^bb1, #fir.type_is<!fir.type<_QMtypesTt{i:i32}>>, ^bb2, unit, ^bb3]
+^bb1:  // pred: ^bb0
+  %2 = fir.convert %1#1 : (!fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>) -> !fir.class<!fir.array<?x!fir.type<_QMtypesTt2{t:!fir.type<_QMtypesTt{i:i32}>,j:i32}>>>
+// CHECK: hlfir.declare{{.*}}uniq_name("_QFtest8Ex") fortran_attrs<contiguous> : (!fir.class<!fir.array<?x!fir.type<_QMtypesTt2{t:!fir.type<_QMtypesTt{i:i32}>,j:i32}>>>) -> (!fir.class<!fir.array<?x!fir.type<_QMtypesTt2{t:!fir.type<_QMtypesTt{i:i32}>,j:i32}>>>, !fir.class<!fir.array<?x!fir.type<_QMtypesTt2{t:!fir.type<_QMtypesTt{i:i32}>,j:i32}>>>)
+  %3:2 = hlfir.declare %2 uniq_name("_QFtest8Ex") : (!fir.class<!fir.array<?x!fir.type<_QMtypesTt2{t:!fir.type<_QMtypesTt{i:i32}>,j:i32}>>>) -> (!fir.class<!fir.array<?x!fir.type<_QMtypesTt2{t:!fir.type<_QMtypesTt{i:i32}>,j:i32}>>>, !fir.class<!fir.array<?x!fir.type<_QMtypesTt2{t:!fir.type<_QMtypesTt{i:i32}>,j:i32}>>>)
+  %c1_i32 = arith.constant 1 : i32
+  %c2 = arith.constant 2 : index
+  %c3 = arith.constant 3 : index
+  %c1 = arith.constant 1 : index
+  %c2_0 = arith.constant 2 : index
+  %4 = fir.shape %c2_0 : (index) -> !fir.shape<1>
+  %5 = hlfir.designate %3#0 (%c2:%c3:%c1)  shape %4 : (!fir.class<!fir.array<?x!fir.type<_QMtypesTt2{t:!fir.type<_QMtypesTt{i:i32}>,j:i32}>>>, index, index, index, !fir.shape<1>) -> !fir.class<!fir.array<2x!fir.type<_QMtypesTt2{t:!fir.type<_QMtypesTt{i:i32}>,j:i32}>>>
+  %6 = hlfir.designate %5{"j"}   shape %4 : (!fir.class<!fir.array<2x!fir.type<_QMtypesTt2{t:!fir.type<_QMtypesTt{i:i32}>,j:i32}>>>, !fir.shape<1>) -> !fir.box<!fir.array<2xi32>>
+  hlfir.assign %c1_i32 to %6 : i32, !fir.box<!fir.array<2xi32>>
+  cf.br ^bb3
+^bb2:  // pred: ^bb0
+  %7 = fir.convert %1#1 : (!fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>) -> !fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>
+// CHECK: hlfir.declare{{.*}}uniq_name("_QFtest8Ex") : (!fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>) -> (!fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>, !fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>)
+  %8:2 = hlfir.declare %7 uniq_name("_QFtest8Ex") : (!fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>) -> (!fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>, !fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>)
+  %c2_i32 = arith.constant 2 : i32
+  %c2_1 = arith.constant 2 : index
+  %c3_2 = arith.constant 3 : index
+  %c1_3 = arith.constant 1 : index
+  %c2_4 = arith.constant 2 : index
+  %9 = fir.shape %c2_4 : (index) -> !fir.shape<1>
+  %10 = hlfir.designate %8#0 (%c2_1:%c3_2:%c1_3)  shape %9 : (!fir.box<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>>, index, index, index, !fir.shape<1>) -> !fir.ref<!fir.array<2x!fir.type<_QMtypesTt{i:i32}>>>
+  %11 = hlfir.designate %10{"i"}   shape %9 : (!fir.ref<!fir.array<2x!fir.type<_QMtypesTt{i:i32}>>>, !fir.shape<1>) -> !fir.ref<!fir.array<2xi32>>
+  hlfir.assign %c2_i32 to %11 : i32, !fir.ref<!fir.array<2xi32>>
+  cf.br ^bb3
+^bb3:  // 3 preds: ^bb0, ^bb1, ^bb2
+  return
+}

@@ -6471,9 +6471,30 @@ mlir::Type fir::applyPathToType(mlir::Type eleTy, mlir::ValueRange path) {
   return eleTy;
 }
 
+/// Return true if a box of type \p to, made from a box of type \p from by
+/// fir.rebox or fir.convert, has the element size of the input box, so that
+/// a contiguous array stays contiguous. The element size is taken from the
+/// input box if the result is polymorphic or its element type has a dynamic
+/// size, like CHARACTER(*). Otherwise, it is the size of the element type of
+/// the result, which is the element size of the input box only if the input
+/// is not polymorphic and has the same element type: the elements of
+/// a polymorphic array are apart by the size of their dynamic type, and
+/// lowering changes the element type when it passes an actual argument to
+/// a dummy argument of another type or kind with !dir$ ignore_tkr.
+static bool preservesElementSize(mlir::Type from, mlir::Type to) {
+  mlir::Type toEleTy = fir::getFortranElementType(to);
+  if (fir::isPolymorphicType(to) || fir::hasDynamicSize(toEleTy))
+    return true;
+  return !fir::isPolymorphicType(from) &&
+         fir::getFortranElementType(from) == toEleTy;
+}
+
 bool fir::reboxPreservesContinuity(fir::ReboxOp rebox,
                                    bool mayHaveNonDefaultLowerBounds,
                                    bool checkWhole) {
+  if (!preservesElementSize(rebox.getBox().getType(), rebox.getType()))
+    return false;
+
   // If slicing is not involved, then the rebox does not affect
   // the continuity of the array.
   auto sliceArg = rebox.getSlice();
@@ -6490,6 +6511,14 @@ bool fir::reboxPreservesContinuity(fir::ReboxOp rebox,
            isBoxUb(box, dim, ub, mayHaveNonDefaultLowerBounds);
   };
   return isContiguousArraySlice(sliceOp, checkWhole, isFullDimension);
+}
+
+bool fir::convertPreservesContinuity(fir::ConvertOp convert) {
+  // Arrays that are not described by a box are always contiguous.
+  mlir::Type to = convert.getType();
+  if (!fir::isBoxAddressOrValue(to))
+    return true;
+  return preservesElementSize(convert.getValue().getType(), to);
 }
 
 std::optional<int64_t> fir::getAllocaByteSize(fir::AllocaOp alloca,
