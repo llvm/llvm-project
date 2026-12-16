@@ -95,11 +95,11 @@ define internal void @sink_ptr_to_int(ptr %this.64.val, ptr %val1, i64 %val2, i3
 ; CHECK-NEXT:    [[TMP3:%.*]] = bitcast i64 [[VAL2]] to b64
 ; CHECK-NEXT:    br label [[IF_END]]
 ; CHECK:       if.end:
-; CHECK-NEXT:    [[DOTSINK1:%.*]] = phi b64 [ [[TMP0]], [[IF_THEN]] ], [ [[TMP3]], [[IF_ELSE]] ]
-; CHECK-NEXT:    [[DOTSINK:%.*]] = phi b64 [ [[TMP1]], [[IF_THEN]] ], [ [[TMP2]], [[IF_ELSE]] ]
-; CHECK-NEXT:    store b64 [[DOTSINK1]], ptr [[THIS_64_VAL]], align 2
+; CHECK-NEXT:    [[VAL2_SINK:%.*]] = phi b64 [ [[TMP0]], [[IF_THEN]] ], [ [[TMP3]], [[IF_ELSE]] ]
+; CHECK-NEXT:    [[VAL1_SINK:%.*]] = phi b64 [ [[TMP1]], [[IF_THEN]] ], [ [[TMP2]], [[IF_ELSE]] ]
+; CHECK-NEXT:    store b64 [[VAL2_SINK]], ptr [[THIS_64_VAL]], align 2
 ; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[THIS_64_VAL]], i64 16
-; CHECK-NEXT:    store b64 [[DOTSINK]], ptr [[TMP4]], align 2
+; CHECK-NEXT:    store b64 [[VAL1_SINK]], ptr [[TMP4]], align 2
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -293,8 +293,8 @@ define void @sink_byte_ptr(i1 %c, ptr %p, b64 %b, ptr %q) {
 ; CHECK-NEXT:    [[TMP0:%.*]] = bitcast ptr [[Q]] to b64
 ; CHECK-NEXT:    br label [[IF_END]]
 ; CHECK:       if.end:
-; CHECK-NEXT:    [[DOTSINK:%.*]] = phi b64 [ [[B]], [[IF_THEN]] ], [ [[TMP0]], [[IF_ELSE]] ]
-; CHECK-NEXT:    store b64 [[DOTSINK]], ptr [[P]], align 8
+; CHECK-NEXT:    [[Q_SINK:%.*]] = phi b64 [ [[B]], [[IF_THEN]] ], [ [[TMP0]], [[IF_ELSE]] ]
+; CHECK-NEXT:    store b64 [[Q_SINK]], ptr [[P]], align 8
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -383,8 +383,8 @@ define void @sink_vec_finer_lanes_swapped(i1 %c, ptr %p, <2 x i32> %v, i64 %a) {
 ; CHECK-NEXT:    [[TMP0:%.*]] = bitcast i64 [[A]] to <2 x i32>
 ; CHECK-NEXT:    br label [[IF_END]]
 ; CHECK:       if.end:
-; CHECK-NEXT:    [[DOTSINK:%.*]] = phi <2 x i32> [ [[V]], [[IF_THEN]] ], [ [[TMP0]], [[IF_ELSE]] ]
-; CHECK-NEXT:    store <2 x i32> [[DOTSINK]], ptr [[P]], align 8
+; CHECK-NEXT:    [[A_SINK:%.*]] = phi <2 x i32> [ [[V]], [[IF_THEN]] ], [ [[TMP0]], [[IF_ELSE]] ]
+; CHECK-NEXT:    store <2 x i32> [[A_SINK]], ptr [[P]], align 8
 ; CHECK-NEXT:    ret void
 ;
 entry:

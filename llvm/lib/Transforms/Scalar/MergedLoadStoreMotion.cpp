@@ -114,7 +114,8 @@ private:
   bool isDiamondHead(BasicBlock *BB);
   // Routines for sinking stores
   StoreInst *canSinkFromBlock(BasicBlock *BB, StoreInst *SI);
-  PHINode *getPHIOperand(BasicBlock *BB, StoreInst *S0, StoreInst *S1);
+  PHINode *getPHIOperand(BasicBlock *BB, StoreInst *S0, StoreInst *S1,
+                         StringRef Name);
   bool isStoreSinkBarrierInRange(const Instruction &Start,
                                  const Instruction &End, MemoryLocation Loc);
   bool canSinkStoresAndGEPs(StoreInst *S0, StoreInst *S1) const;
@@ -208,17 +209,17 @@ StoreInst *MergedLoadStoreMotion::canSinkFromBlock(BasicBlock *BB1,
 }
 
 ///
-/// Create a PHI node in BB for the operands of S0 and S1
+/// Create a PHI node in BB for the operands of S0 and S1, named after \p Name
 ///
 PHINode *MergedLoadStoreMotion::getPHIOperand(BasicBlock *BB, StoreInst *S0,
-                                              StoreInst *S1) {
+                                              StoreInst *S1, StringRef Name) {
   // Create a phi if the values mismatch.
   Value *Opd1 = S0->getValueOperand();
   Value *Opd2 = S1->getValueOperand();
   if (Opd1 == Opd2)
     return nullptr;
 
-  auto *NewPN = PHINode::Create(Opd1->getType(), 2, Opd2->getName() + ".sink");
+  auto *NewPN = PHINode::Create(Opd1->getType(), 2, Name + ".sink");
   NewPN->insertBefore(BB->begin());
   NewPN->applyMergedLocation(S0->getDebugLoc(), S1->getDebugLoc());
   NewPN->addIncoming(Opd1, S0->getParent());
@@ -267,6 +268,8 @@ void MergedLoadStoreMotion::sinkStoresAndGEPs(BasicBlock *BB, StoreInst *S0,
   Type *Ty = getLosslessMergedType(S1->getValueOperand()->getType(),
                                    S0->getValueOperand()->getType(),
                                    S0->getDataLayout());
+  // Name the PHI after the original value as the operand may become a cast.
+  StringRef Name = S1->getValueOperand()->getName();
   IRBuilder<> Builder(S0);
   S0->setOperand(0, Builder.CreateBitOrPointerCast(S0->getValueOperand(), Ty));
   Builder.SetInsertPoint(S1);
@@ -276,7 +279,7 @@ void MergedLoadStoreMotion::sinkStoresAndGEPs(BasicBlock *BB, StoreInst *S0,
   StoreInst *SNew = cast<StoreInst>(S0->clone());
   SNew->insertBefore(InsertPt);
   // New PHI operand? Use it.
-  if (PHINode *NewPN = getPHIOperand(BB, S0, S1))
+  if (PHINode *NewPN = getPHIOperand(BB, S0, S1, Name))
     SNew->setOperand(0, NewPN);
   S0->eraseFromParent();
   S1->eraseFromParent();
