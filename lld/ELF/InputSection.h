@@ -170,11 +170,6 @@ public:
   LLVM_PREFERRED_TYPE(bool)
   uint8_t bss : 1;
 
-  // Whether this section is SHT_CREL and has been decoded to RELA by
-  // relsOrRelas.
-  LLVM_PREFERRED_TYPE(bool)
-  uint8_t decodedCrel : 1;
-
   // Set for sections that should not be folded by ICF.
   LLVM_PREFERRED_TYPE(bool)
   uint8_t keepUnique : 1;
@@ -238,8 +233,7 @@ public:
   // used by --gc-sections.
   InputSectionBase *nextInSectionGroup = nullptr;
 
-  template <class ELFT>
-  RelsOrRelas<ELFT> relsOrRelas(bool supportsCrel = true) const;
+  template <class ELFT> RelsOrRelas<ELFT> relsOrRelas() const;
 
   // Return the relocations of this section in the ELF64LE RELA layout: in
   // place for an ELF64LE SHT_RELA section, otherwise decoded into `storage`.
