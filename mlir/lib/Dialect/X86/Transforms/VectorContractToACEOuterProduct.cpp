@@ -6,9 +6,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "mlir/Dialect/Arith/IR/Arith.h"
-#include "mlir/Dialect/Arith/Utils/Utils.h"
-#include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
@@ -101,15 +98,16 @@ static LogicalResult validateContractOp(vector::ContractionOp contractOp,
 // selects it into `currentVec` where `cmp` is set.
 static Value loadShuffleSelect(OpBuilder &rewriter, Location loc,
                                Value currentVec, Value cmp, Value memref,
-                               SmallVector<Value> &loadOffsets, Value c1,
+                               SmallVector<Value> &loadOffsets,
                                VectorType vecTy, VectorType vecTy4,
-                               VectorType vecTy4_t) {
+                               VectorType vecIpType) {
+  Value c1 = arith::ConstantIndexOp::create(rewriter, loc, 1);
   int rowIdx = loadOffsets.size() - 2;
   loadOffsets[rowIdx] =
       arith::AddIOp::create(rewriter, loc, loadOffsets[rowIdx], c1);
 
   Value vec =
-      vector::LoadOp::create(rewriter, loc, vecTy4_t, memref, loadOffsets);
+      vector::LoadOp::create(rewriter, loc, vecIpType, memref, loadOffsets);
   Value v = vector::BitCastOp::create(rewriter, loc, vecTy4, vec);
 
   Value shuffled = vector::ShuffleOp::create(
@@ -126,8 +124,9 @@ static Value loadShuffleSelect(OpBuilder &rewriter, Location loc,
 // ```
 //   // Rows 0..3: 8 x bf16 (8  bf16 K values) each.
 //   %e0 = vector.load %A32[%b, %m, %k] : memref<32x128x128xbf16>,
-//   vector<8xbf16> %r0 = vector.bitcast + vector.broadcast: vector<8xbf16> ->
-//   vector<16xi32>
+//         vector<8xbf16>
+//   %r0 = vector.bitcast + vector.broadcast: vector<8xbf16> ->
+//         vector<16xi32>
 //   ...
 //   // Rows 4..15: 4 x i32, broadcast to all lanes and selected into lanes
 //   // [4j, 4j+3] of vector r for row 4j + r, using mask_1..mask_3.
@@ -153,15 +152,15 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
                                            int64_t blockingFactor) {
   SmallVector<Value> transposedValue;
   Value c0 = arith::ConstantIndexOp::create(rewriter, loc, 0);
-  Value c1 = arith::ConstantIndexOp::create(rewriter, loc, 1);
   auto matrixTy = cast<MemRefType>(matrix.getType());
   SmallVector<Value> loadOffsets(matrixTy.getRank(), c0);
-  const int64_t shuffle1[] = {0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3};
+  const int64_t bcstShuffle[] = {0, 1, 2, 3, 0, 1, 2, 3,
+                                 0, 1, 2, 3, 0, 1, 2, 3};
   size_t rowDim = loadOffsets.size() - 2;
 
   auto vecTy = VectorType::get({16}, rewriter.getI32Type());
   auto vecTy4 = VectorType::get({4}, rewriter.getI32Type());
-  auto vecTy4_ip = VectorType::get({4 * blockingFactor}, ipType);
+  auto vecIpType = VectorType::get({4 * blockingFactor}, ipType);
   Value cstOne = arith::ConstantOp::create(rewriter, loc, vecTy,
                                            DenseIntElementsAttr::get(vecTy, 1));
   int64_t elemNumber = ipType.isBF16() ? 32 : 64;
@@ -189,11 +188,11 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
       loadOffsets[rowDim] =
           arith::ConstantIndexOp::create(rewriter, loc, i + r);
       Value vec =
-          vector::LoadOp::create(rewriter, loc, vecTy4_ip, matrix, loadOffsets);
+          vector::LoadOp::create(rewriter, loc, vecIpType, matrix, loadOffsets);
       Value veci32 = vector::BitCastOp::create(rewriter, loc, vecTy4, vec);
-      Value vec_16_i32 = vector::ShuffleOp::create(rewriter, loc, vecTy, veci32,
-                                                   veci32, shuffle1);
-      vecs.push_back(vec_16_i32);
+      Value vecShu16i32 = vector::ShuffleOp::create(
+          rewriter, loc, vecTy, veci32, veci32, bcstShuffle);
+      vecs.push_back(vecShu16i32);
     }
 
     // Lanes [4m, 4m+3] of vecs[r] take row 4m + r of the 16-row block.
@@ -202,7 +201,7 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
                                         mask, cstOne);
       for (Value &vec : vecs)
         vec = loadShuffleSelect(rewriter, loc, vec, cmp, matrix, loadOffsets,
-                                c1, vecTy, vecTy4, vecTy4_ip);
+                                vecTy, vecTy4, vecIpType);
     }
 
     for (Value &vec : vecs)
@@ -893,35 +892,6 @@ struct VectorContractToACEOuterProduct : public AddContractionOpRewritePattern {
       return rewriter.notifyMatchFailure(contractOp,
                                          "The RHS src is not a MemRef type.");
 
-    // transposeShuffle reads the subview's source directly, viewed as i32.
-    bool transposeA = layout == OperandLayout::AFlat_BFlat ||
-                      layout == OperandLayout::AFlat_BFlatTrans;
-    bool transposeB = layout == OperandLayout::AFlat_BFlatTrans ||
-                      layout == OperandLayout::AFlatTrans_BFlatTrans;
-    for (auto [transpose, srcBuff] : {std::pair(transposeA, srcBuffLhs),
-                                      std::pair(transposeB, srcBuffRhs)}) {
-      if (!transpose)
-        continue;
-      auto subview = srcBuff.getDefiningOp<memref::SubViewOp>();
-      if (!subview)
-        return rewriter.notifyMatchFailure(
-            contractOp, "The flat A/B src should be a memref.subview.");
-      MemRefType sourceTy = subview.getSourceType();
-      if (!sourceTy.hasStaticShape())
-        return rewriter.notifyMatchFailure(contractOp,
-                                           "Dynamic shapes are not supported.");
-      if (!llvm::all_of(subview.getMixedStrides(), isOneInteger))
-        return rewriter.notifyMatchFailure(
-            contractOp, "The A/B subview should have unit strides.");
-      // transposeShuffle steps rows and K on the two innermost source dims.
-      llvm::SmallBitVector droppedDims = subview.getDroppedDims();
-      int64_t rank = sourceTy.getRank();
-      if (rank < 2 || droppedDims.test(rank - 1) || droppedDims.test(rank - 2))
-        return rewriter.notifyMatchFailure(
-            contractOp,
-            "The A/B subview should keep the two innermost source dims.");
-    }
-
     // loadData reads the VNNI rows of a tile with one 1-D load across the two
     // innermost dims, so they must be contiguous.
     if (layout == OperandLayout::AVnniTrans_BVnni) {
@@ -1140,8 +1110,6 @@ struct VectorContractToACEOuterProduct : public AddContractionOpRewritePattern {
              effects.hasEffect<MemoryEffects::Free>();
     };
     for (Operation &op : innerLoop.getBody()->without_terminator()) {
-      if (&op == ops.back().getOperation())
-        break;
       if (mayWriteMemory(&op))
         return rewriter.notifyMatchFailure(
             contractOp, "The reduction loop body should not write memory "
