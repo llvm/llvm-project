@@ -77,34 +77,28 @@ unsigned TypeLoc::getLocalAlignmentForType(QualType Ty) {
   return TypeAligner().Visit(TypeLoc(Ty, nullptr));
 }
 
-namespace {
-
-class TypeSizer : public TypeLocVisitor<TypeSizer, unsigned> {
-public:
-#define ABSTRACT_TYPELOC(CLASS, PARENT)
-#define TYPELOC(CLASS, PARENT) \
-  unsigned Visit##CLASS##TypeLoc(CLASS##TypeLoc TyLoc) { \
-    return TyLoc.getLocalDataSize(); \
-  }
-#include "clang/AST/TypeLocNodes.def"
-};
-
-} // namespace
-
 /// Returns the size of the type source info data block.
 unsigned TypeLoc::getFullDataSizeForType(QualType Ty) {
   unsigned Total = 0;
   TypeLoc TyLoc(Ty, nullptr);
   unsigned MaxAlign = 1;
   while (!TyLoc.isNull()) {
-    unsigned Align = getLocalAlignmentForType(TyLoc.getType());
-    MaxAlign = std::max(Align, MaxAlign);
-    Total = llvm::alignTo(Total, Align);
-    Total += TypeSizer().Visit(TyLoc);
-    TyLoc = TyLoc.getNextTypeLoc();
+    switch (TyLoc.getTypeLocClass()) {
+#define ABSTRACT_TYPELOC(CLASS, PARENT)
+#define TYPELOC(CLASS, PARENT)                                                 \
+    case CLASS: {                                                              \
+      CLASS##TypeLoc TLCasted = TyLoc.castAs<CLASS##TypeLoc>();                \
+      unsigned Align = TLCasted.getLocalDataAlignment();                       \
+      MaxAlign = std::max(Align, MaxAlign);                                    \
+      Total = llvm::alignToPowerOf2(Total, Align);                             \
+      Total += TLCasted.getLocalDataSize();                                    \
+      TyLoc = TLCasted.getNextTypeLoc();                                       \
+      break;                                                                   \
+    }
+#include "clang/AST/TypeLocNodes.def"
   }
-  Total = llvm::alignTo(Total, MaxAlign);
-  return Total;
+  }
+  return llvm::alignToPowerOf2(Total, MaxAlign);
 }
 
 namespace {
@@ -148,24 +142,6 @@ void TypeLoc::initializeImpl(ASTContext &Context, TypeLoc TL,
   }
 }
 
-namespace {
-
-class TypeLocCopier : public TypeLocVisitor<TypeLocCopier> {
-  TypeLoc Source;
-
-public:
-  TypeLocCopier(TypeLoc source) : Source(source) {}
-
-#define ABSTRACT_TYPELOC(CLASS, PARENT)
-#define TYPELOC(CLASS, PARENT)                          \
-  void Visit##CLASS##TypeLoc(CLASS##TypeLoc dest) {   \
-    dest.copyLocal(Source.castAs<CLASS##TypeLoc>());  \
-  }
-#include "clang/AST/TypeLocNodes.def"
-};
-
-} // namespace
-
 void TypeLoc::copy(TypeLoc other) {
   assert(getFullDataSize() == other.getFullDataSize());
 
@@ -173,10 +149,10 @@ void TypeLoc::copy(TypeLoc other) {
   // can memcpy because getFullDataSize() accurately reflects the
   // layout of the data.
   if (reinterpret_cast<uintptr_t>(Data) ==
-          llvm::alignTo(reinterpret_cast<uintptr_t>(Data),
+          llvm::alignToPowerOf2(reinterpret_cast<uintptr_t>(Data),
                         TypeLocMaxDataAlign) &&
       reinterpret_cast<uintptr_t>(other.Data) ==
-          llvm::alignTo(reinterpret_cast<uintptr_t>(other.Data),
+          llvm::alignToPowerOf2(reinterpret_cast<uintptr_t>(other.Data),
                         TypeLocMaxDataAlign)) {
     memcpy(Data, other.Data, getFullDataSize());
     return;
@@ -184,44 +160,64 @@ void TypeLoc::copy(TypeLoc other) {
 
   // Copy each of the pieces.
   TypeLoc TL(getType(), Data);
-  do {
-    TypeLocCopier(other).Visit(TL);
-    other = other.getNextTypeLoc();
-  } while ((TL = TL.getNextTypeLoc()));
+  while (true) {
+    switch (TL.getTypeLocClass()) {
+#define ABSTRACT_TYPELOC(CLASS, PARENT)
+#define TYPELOC(CLASS, PARENT)                                                 \
+    case CLASS: {                                                              \
+      CLASS##TypeLoc Dest = TL.castAs<CLASS##TypeLoc>();                       \
+      CLASS##TypeLoc Src = other.castAs<CLASS##TypeLoc>();                     \
+      Dest.copyLocal(Src);                                                     \
+      TL = Dest.getNextTypeLoc();                                              \
+      if (!TL)                                                                 \
+        return;                                                                \
+      other = Src.getNextTypeLoc();                                            \
+      continue;                                                                \
+    }
+#include "clang/AST/TypeLocNodes.def"
+    }
+  }
 }
 
 SourceLocation TypeLoc::getBeginLoc() const {
   TypeLoc Cur = *this;
-  TypeLoc LeftMost = Cur;
+  SourceLocation LeftMostLoc;
   while (true) {
     switch (Cur.getTypeLocClass()) {
-    case FunctionProto:
-      if (Cur.castAs<FunctionProtoTypeLoc>().getTypePtr()
-              ->hasTrailingReturn()) {
-        LeftMost = Cur;
-        break;
+#define ABSTRACT_TYPELOC(CLASS, PARENT)
+#define TYPELOC(CLASS, PARENT)                                                 \
+    case CLASS: {                                                              \
+      CLASS##TypeLoc TLCasted = Cur.castAs<CLASS##TypeLoc>();                  \
+      if constexpr (CLASS == FunctionProto) {                                  \
+        if (Cur.castAs<FunctionProtoTypeLoc>()                                 \
+                .getTypePtr()                                                  \
+                ->hasTrailingReturn())                                         \
+          return TLCasted.getLocalSourceRange().getBegin();                    \
+        Cur = TLCasted.getNextTypeLoc();                                       \
+        continue;                                                              \
+      } else if constexpr (CLASS == FunctionNoProto ||                         \
+                           CLASS == ConstantArray ||                           \
+                           CLASS == DependentSizedArray ||                     \
+                           CLASS == IncompleteArray ||                         \
+                           CLASS == VariableArray || CLASS == Qualified) {     \
+        Cur = TLCasted.getNextTypeLoc();                                       \
+        continue;                                                              \
+      } else {                                                                 \
+        SourceLocation Loc = TLCasted.getLocalSourceRange().getBegin();        \
+        if (Loc.isValid())                                                     \
+          LeftMostLoc = Loc;                                                   \
+        Cur = TLCasted.getNextTypeLoc();                                       \
+        if (Cur.isNull())                                                      \
+          break;                                                               \
+        continue;                                                              \
+      }                                                                        \
+    }
+#include "clang/AST/TypeLocNodes.def"
       }
-      [[fallthrough]];
-    case FunctionNoProto:
-    case ConstantArray:
-    case DependentSizedArray:
-    case IncompleteArray:
-    case VariableArray:
-      // FIXME: Currently QualifiedTypeLoc does not have a source range
-    case Qualified:
-      Cur = Cur.getNextTypeLoc();
-      continue;
-    default:
-      if (Cur.getLocalSourceRange().getBegin().isValid())
-        LeftMost = Cur;
-      Cur = Cur.getNextTypeLoc();
-      if (Cur.isNull())
-        break;
-      continue;
-    } // switch
     break;
-  } // while
-  return LeftMost.getLocalSourceRange().getBegin();
+  }
+  return LeftMostLoc.isValid() ? LeftMostLoc
+                               : getLocalSourceRange().getBegin();
 }
 
 SourceLocation TypeLoc::getEndLoc() const {
@@ -231,44 +227,83 @@ SourceLocation TypeLoc::getEndLoc() const {
     switch (Cur.getTypeLocClass()) {
     default:
       if (!Last)
-        Last = Cur;
+        return Cur.getLocalSourceRange().getEnd();
       return Last.getLocalSourceRange().getEnd();
     case Paren:
-    case ConstantArray:
-    case DependentSizedArray:
-    case IncompleteArray:
-    case VariableArray:
-    case FunctionNoProto:
-      // The innermost type with suffix syntax always determines the end of the
-      // type.
       Last = Cur;
-      break;
-    case FunctionProto:
-      if (Cur.castAs<FunctionProtoTypeLoc>().getTypePtr()->hasTrailingReturn())
+      Cur = Cur.castAs<ParenTypeLoc>().getNextTypeLoc();
+      continue;
+    case ConstantArray:
+      Last = Cur;
+      Cur = Cur.castAs<ConstantArrayTypeLoc>().getNextTypeLoc();
+      continue;
+    case DependentSizedArray:
+      Last = Cur;
+      Cur = Cur.castAs<DependentSizedArrayTypeLoc>().getNextTypeLoc();
+      continue;
+    case IncompleteArray:
+      Last = Cur;
+      Cur = Cur.castAs<IncompleteArrayTypeLoc>().getNextTypeLoc();
+      continue;
+    case VariableArray:
+      Last = Cur;
+      Cur = Cur.castAs<VariableArrayTypeLoc>().getNextTypeLoc();
+      continue;
+    case FunctionNoProto:
+      Last = Cur;
+      Cur = Cur.castAs<FunctionNoProtoTypeLoc>().getNextTypeLoc();
+      continue;
+    case FunctionProto: {
+      auto FPTL = Cur.castAs<FunctionProtoTypeLoc>();
+      if (FPTL.getTypePtr()->hasTrailingReturn())
         Last = TypeLoc();
       else
         Last = Cur;
-      break;
-    case ObjCObjectPointer:
+      Cur = FPTL.getNextTypeLoc();
+      continue;
+    }
+    case ObjCObjectPointer: {
+      auto OTL = Cur.castAs<ObjCObjectPointerTypeLoc>();
       // `id` and `id<...>` have no star location.
-      if (Cur.castAs<ObjCObjectPointerTypeLoc>().getStarLoc().isInvalid())
-        break;
-      [[fallthrough]];
+      if (!OTL.getStarLoc().isInvalid() && !Last)
+        Last = Cur;
+      Cur = OTL.getNextTypeLoc();
+      continue;
+    }
     case Pointer:
-    case BlockPointer:
-    case MemberPointer:
-    case LValueReference:
-    case RValueReference:
-    case PackExpansion:
-      // Types with prefix syntax only determine the end of the type if there
-      // is no suffix type.
       if (!Last)
         Last = Cur;
-      break;
+      Cur = Cur.castAs<PointerTypeLoc>().getNextTypeLoc();
+      continue;
+    case BlockPointer:
+      if (!Last)
+        Last = Cur;
+      Cur = Cur.castAs<BlockPointerTypeLoc>().getNextTypeLoc();
+      continue;
+    case MemberPointer:
+      if (!Last)
+        Last = Cur;
+      Cur = Cur.castAs<MemberPointerTypeLoc>().getNextTypeLoc();
+      continue;
+    case LValueReference:
+      if (!Last)
+        Last = Cur;
+      Cur = Cur.castAs<LValueReferenceTypeLoc>().getNextTypeLoc();
+      continue;
+    case RValueReference:
+      if (!Last)
+        Last = Cur;
+      Cur = Cur.castAs<RValueReferenceTypeLoc>().getNextTypeLoc();
+      continue;
+    case PackExpansion:
+      if (!Last)
+        Last = Cur;
+      Cur = Cur.castAs<PackExpansionTypeLoc>().getNextTypeLoc();
+      continue;
     case Qualified:
-      break;
+      Cur = Cur.castAs<QualifiedTypeLoc>().getNextTypeLoc();
+      continue;
     }
-    Cur = Cur.getNextTypeLoc();
   }
 }
 
