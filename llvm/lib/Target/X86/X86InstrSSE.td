@@ -7623,7 +7623,7 @@ multiclass f16c_ph2ps<RegisterClass RC, X86MemOperand x86memop,
 }
 
 multiclass f16c_ps2ph<RegisterClass RC, X86MemOperand x86memop,
-                      X86FoldableSchedWrite sched> {
+                      X86FoldableSchedWriteStore sched> {
   def rr : Ii8<0x1D, MRMDestReg, (outs VR128:$dst),
                (ins RC:$src1, i32u8imm:$src2),
                "vcvtps2ph\t{$src2, $src1, $dst|$dst, $src1, $src2}",

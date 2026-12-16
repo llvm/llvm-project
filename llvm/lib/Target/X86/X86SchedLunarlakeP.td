@@ -800,9 +800,6 @@ defm : LNLPWriteResPair<WriteVarShuffle, [LNLPVPort02_03, LNLPVPort00_01], 3, [1
 def : WriteRes<WriteVarShuffle256, [LNLPVPort02_03]> {
   let Latency = 3;  
 }
-defm : X86SchedWritePairAlias<WriteVecExpand, WriteVarShuffle256>;
-defm : X86SchedWritePairAlias<WriteVecCompress, WriteVarShuffle256>;
-defm : X86SchedWriteVecTruncateAliases;
 def : WriteRes<WriteVarShuffle256Ld, [LNLPVPort02_03, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [3, 7];
   let Latency = 10;

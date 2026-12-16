@@ -41,9 +41,9 @@ multiclass X86WriteRes<SchedWrite SchedRW,
 // Most instructions can fold loads, so almost every SchedWrite comes in two
 // variants: With and without a folded load.
 // An X86FoldableSchedWrite holds a reference to the corresponding SchedWrite
-// with a folded memory operand.
+// with a folded load.
 class X86FoldableSchedWrite : SchedWrite {
-  // The SchedWrite to use when memory is folded into the instruction.
+  // The SchedWrite to use when a load is folded into the instruction.
   SchedWrite Folded;
   // The SchedRead to tag register operands that don't need to be ready
   // until the folded load has completed.
@@ -61,20 +61,23 @@ multiclass X86SchedWritePair<SchedRead ReadAfter = ReadAfterLd> {
   }
 }
 
-// Multiclass for register operations with a folded store variant.
+// Register operations with a folded store variant.
+class X86FoldableSchedWriteStore : SchedWrite {
+  SchedWrite Folded;
+}
+
 multiclass X86SchedWriteStorePair {
   def St : SchedWrite;
-  def NAME : X86FoldableSchedWrite {
+  def NAME : X86FoldableSchedWriteStore {
     let Folded = !cast<SchedWrite>(NAME#"St");
-    let ReadAfterFold = ReadDefault;
   }
 }
 
-// Keep both forms of a scheduling pair mapped to an existing pair.
-multiclass X86SchedWritePairAlias<X86FoldableSchedWrite Pair,
-                                  X86FoldableSchedWrite Existing> {
-  def : SchedAlias<Pair, Existing>;
-  def : SchedAlias<Pair.Folded, Existing.Folded>;
+multiclass X86SchedWriteStorePairFallback<X86FoldableSchedWrite Fallback> {
+  def St : SchedWriteFallback<Fallback.Folded>;
+  def NAME : X86FoldableSchedWriteStore, SchedWriteFallback<Fallback> {
+    let Folded = !cast<SchedWrite>(NAME#"St");
+  }
 }
 
 // Multiclass that produces a linked pair of SchedWrites, each falling back to
@@ -113,6 +116,14 @@ class X86SchedWriteWidths<X86FoldableSchedWrite sScl,
   X86FoldableSchedWrite XMM = s128; // XMM operations.
   X86FoldableSchedWrite YMM = s256; // YMM operations.
   X86FoldableSchedWrite ZMM = s512; // ZMM operations.
+}
+
+class X86SchedWriteStoreWidths<X86FoldableSchedWriteStore s128,
+                               X86FoldableSchedWriteStore s256,
+                               X86FoldableSchedWriteStore s512> {
+  X86FoldableSchedWriteStore XMM = s128;
+  X86FoldableSchedWriteStore YMM = s256;
+  X86FoldableSchedWriteStore ZMM = s512;
 }
 
 // Multiclass that wraps X86SchedWriteWidths for each fp vector type.
@@ -532,18 +543,11 @@ defm WriteShuffle256 : X86SchedWritePair<ReadAfterVecYLd>; // 256-bit width vect
 defm WriteVPMOV256 : X86SchedWritePair<ReadAfterVecYLd>; // 256-bit width packed vector width-changing move.
 defm WriteVarShuffle256 : X86SchedWritePair<ReadAfterVecYLd>; // 256-bit width vector variable shuffles.
 // AVX-512 vector operations with expanding loads or folded stores.
-defm WriteVecExpand : X86SchedWritePair<ReadAfterVecYLd>;
-defm WriteVecCompress : X86SchedWriteStorePair;
-defm WriteVecTruncateX : X86SchedWriteStorePair;
-defm WriteVecTruncateY : X86SchedWriteStorePair;
-defm WriteVecTruncateZ : X86SchedWriteStorePair;
-
-// Preserve the packed-move costs in models without a truncate-specific model.
-multiclass X86SchedWriteVecTruncateAliases {
-  defm : X86SchedWritePairAlias<WriteVecTruncateX, WriteVPMOV256>;
-  defm : X86SchedWritePairAlias<WriteVecTruncateY, WriteVPMOV256>;
-  defm : X86SchedWritePairAlias<WriteVecTruncateZ, WriteVPMOV256>;
-}
+defm WriteVecExpand : X86SchedWritePairFallback<WriteVarShuffle256, ReadAfterVecYLd>;
+defm WriteVecCompress : X86SchedWriteStorePairFallback<WriteVarShuffle256>;
+defm WriteVecTruncateX : X86SchedWriteStorePairFallback<WriteVPMOV256>;
+defm WriteVecTruncateY : X86SchedWriteStorePairFallback<WriteVPMOV256>;
+defm WriteVecTruncateZ : X86SchedWriteStorePairFallback<WriteVPMOV256>;
 
 defm WriteVarVecShift  : X86SchedWritePair<ReadAfterVecXLd>; // Variable vector shifts.
 defm WriteVarVecShiftY : X86SchedWritePair<ReadAfterVecYLd>; // Variable vector shifts (YMM).
@@ -730,8 +734,8 @@ def SchedWriteVecExtend
  : X86SchedWriteWidths<WriteShuffle, WriteShuffleX,
                        WriteVPMOV256, WriteVPMOV256>;
 def SchedWriteVecTruncate
- : X86SchedWriteWidths<WriteVecTruncateX, WriteVecTruncateX,
-                       WriteVecTruncateY, WriteVecTruncateZ>;
+ : X86SchedWriteStoreWidths<WriteVecTruncateX, WriteVecTruncateY,
+                            WriteVecTruncateZ>;
 def SchedWriteShuffle
  : X86SchedWriteWidths<WriteShuffle, WriteShuffleX,
                        WriteShuffleY, WriteShuffleZ>;
