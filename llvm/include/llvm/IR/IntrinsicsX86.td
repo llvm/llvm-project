@@ -5943,7 +5943,7 @@ let TargetPrefix = "x86" in {
   def int_x86_acev2_top2phps : ClangBuiltin<"__builtin_ia32_top2phps">,
               Intrinsic<[], [llvm_i8_ty, llvm_v32f16_ty, llvm_v32f16_ty],
                         [ImmArg<ArgIndex<0>>]>;
-  def int_x86_acev2_top1ps : ClangBuiltin<"__builtin_ia32_top1ps">,
+  def int_x86_acev2_top1ps : ClangBuiltin<"__builtin_ia32_top1ps_round">,
               Intrinsic<[], [llvm_i8_ty, llvm_v16f32_ty, llvm_v16f32_ty,
                              llvm_i32_ty],
                         [ImmArg<ArgIndex<0>>, ImmArg<ArgIndex<3>>]>;

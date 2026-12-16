@@ -35,8 +35,8 @@
 /// \param src2
 ///    The B input: ZMM vector (__m512) of 16 FP32 values.
 #define _tile_op1ps(dst, src1, src2)                                           \
-  __builtin_ia32_top1ps((dst), (__v16sf)(src1), (__v16sf)(src2),               \
-                        _MM_FROUND_CUR_DIRECTION)
+  __builtin_ia32_top1ps_round((dst), (__v16sf)(src1), (__v16sf)(src2),         \
+                              _MM_FROUND_CUR_DIRECTION)
 
 /// Rank-1 FP32 outer product with FP32 accumulation into the destination tile,
 /// with explicit rounding mode and exception suppression.
@@ -55,7 +55,7 @@
 ///    Rounding control combined with \c _MM_FROUND_NO_EXC, or
 ///    \c _MM_FROUND_CUR_DIRECTION.
 #define _tile_op1_round_ps(dst, src1, src2, r)                                 \
-  __builtin_ia32_top1ps((dst), (__v16sf)(src1), (__v16sf)(src2), (int)(r))
+  __builtin_ia32_top1ps_round((dst), (__v16sf)(src1), (__v16sf)(src2), (int)(r))
 
 /// Rank-1 FP32 outer product with FP32 accumulation into the destination
 /// __acetile, using the current MXCSR rounding mode.

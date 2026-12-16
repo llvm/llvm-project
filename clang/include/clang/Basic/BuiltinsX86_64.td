@@ -492,6 +492,6 @@ let Features = "aceopfp16", Attributes = [NoThrow, RequiredVectorWidth<512>] in 
 }
 
 let Features = "aceopfp32", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
-  def top1ps : X86Builtin<"void(_Constant unsigned char, _Vector<16, float>, _Vector<16, float>, _Constant int)">;
+  def top1ps_round : X86Builtin<"void(_Constant unsigned char, _Vector<16, float>, _Vector<16, float>, _Constant int)">;
   def top1ps_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Vector<256, int>, _Vector<16, float>, _Vector<16, float>, _Constant int)">;
 }

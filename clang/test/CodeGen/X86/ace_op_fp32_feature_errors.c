@@ -11,7 +11,7 @@
 #include <immintrin.h>
 
 void test_needs_ace_op_fp32(__acetile *t, __m512 f, __m512i i) {
-  _tile_op1ps(0, f, f); // missing-error {{'__builtin_ia32_top1ps' needs target feature aceopfp32}}
+  _tile_op1ps(0, f, f); // missing-error {{'__builtin_ia32_top1ps_round' needs target feature aceopfp32}}
   __tile_ace_top1ps(t, f, f); // missing-error {{always_inline function '__tile_ace_top1ps' requires target feature 'aceopfp32'}}
 
   // aceopfp32 implies acev1.
