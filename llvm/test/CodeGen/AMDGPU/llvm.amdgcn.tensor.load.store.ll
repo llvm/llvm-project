@@ -52,18 +52,18 @@ define amdgpu_ps void @tensor_load_to_lds_d4_vector(<4 x i32> %D0, <8 x i32> %D1
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s1, v5
 ; GFX1250-SDAG-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s2, v6
-; GFX1250-SDAG-NEXT:    v_and_b32_e32 v21, s0, v4
-; GFX1250-SDAG-NEXT:    v_and_b32_e32 v20, 0xffff, v4
+; GFX1250-SDAG-NEXT:    v_and_b32_e32 v22, s0, v4
+; GFX1250-SDAG-NEXT:    v_and_b32_e32 v21, 0xffff, v4
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s3, v7
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s4, v8
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s8, v0
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s9, v1
-; GFX1250-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v20
+; GFX1250-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v21
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s10, v2
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s11, v3
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s5, v9
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s6, v10
-; GFX1250-SDAG-NEXT:    v_cndmask_b32_e32 v4, v4, v21, vcc_lo
+; GFX1250-SDAG-NEXT:    v_cndmask_b32_e32 v4, v4, v22, vcc_lo
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s7, v11
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s12, v12
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s13, v13
@@ -75,8 +75,8 @@ define amdgpu_ps void @tensor_load_to_lds_d4_vector(<4 x i32> %D0, <8 x i32> %D1
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s18, v18
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s19, v19
 ; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
-; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1250-SDAG-NEXT:    ds_or_b32 v0, v0
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v20, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v20, v20
 ; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s20
 ; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    tensor_load_to_lds s[8:11], s[0:7], s[12:15], s[16:19]
@@ -96,18 +96,18 @@ define amdgpu_ps void @tensor_load_to_lds_d4_vector(<4 x i32> %D0, <8 x i32> %D1
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s8, v0
 ; GFX1250-GISEL-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s9, v1
-; GFX1250-GISEL-NEXT:    v_and_b32_e32 v21, s0, v4
-; GFX1250-GISEL-NEXT:    v_and_b32_e32 v20, 0xffff, v4
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v22, s0, v4
+; GFX1250-GISEL-NEXT:    v_and_b32_e32 v21, 0xffff, v4
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s10, v2
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s11, v3
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s1, v5
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s2, v6
-; GFX1250-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v20
+; GFX1250-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v21
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s3, v7
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s4, v8
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s5, v9
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s6, v10
-; GFX1250-GISEL-NEXT:    v_cndmask_b32_e32 v4, v4, v21, vcc_lo
+; GFX1250-GISEL-NEXT:    v_cndmask_b32_e32 v4, v4, v22, vcc_lo
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s7, v11
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s12, v12
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s13, v13
@@ -119,8 +119,8 @@ define amdgpu_ps void @tensor_load_to_lds_d4_vector(<4 x i32> %D0, <8 x i32> %D1
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s18, v18
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s19, v19
 ; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
-; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1250-GISEL-NEXT:    ds_or_b32 v0, v0
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v20, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v20, v20
 ; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s20
 ; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    tensor_load_to_lds s[8:11], s[0:7], s[12:15], s[16:19]
@@ -173,24 +173,24 @@ define amdgpu_ps void @tensor_load_to_lds_d2_vector(<4 x i32> %D0, <8 x i32> %D1
 ; GFX1250-NEXT:    v_readfirstlane_b32 s8, v0
 ; GFX1250-NEXT:    s_cselect_b32 s0, s0, 0xffff7fff
 ; GFX1250-NEXT:    v_readfirstlane_b32 s9, v1
-; GFX1250-NEXT:    v_and_b32_e32 v13, s0, v4
-; GFX1250-NEXT:    v_and_b32_e32 v12, 0xffff, v4
+; GFX1250-NEXT:    v_and_b32_e32 v14, s0, v4
+; GFX1250-NEXT:    v_and_b32_e32 v13, 0xffff, v4
 ; GFX1250-NEXT:    v_readfirstlane_b32 s10, v2
 ; GFX1250-NEXT:    v_readfirstlane_b32 s11, v3
 ; GFX1250-NEXT:    v_readfirstlane_b32 s1, v5
 ; GFX1250-NEXT:    v_readfirstlane_b32 s2, v6
-; GFX1250-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v12
+; GFX1250-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0xffff, v13
 ; GFX1250-NEXT:    v_readfirstlane_b32 s3, v7
 ; GFX1250-NEXT:    v_readfirstlane_b32 s4, v8
 ; GFX1250-NEXT:    v_readfirstlane_b32 s5, v9
 ; GFX1250-NEXT:    v_readfirstlane_b32 s6, v10
-; GFX1250-NEXT:    v_cndmask_b32_e32 v4, v4, v13, vcc_lo
+; GFX1250-NEXT:    v_cndmask_b32_e32 v4, v4, v14, vcc_lo
 ; GFX1250-NEXT:    v_readfirstlane_b32 s7, v11
 ; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX1250-NEXT:    v_readfirstlane_b32 s0, v4
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, 63
-; GFX1250-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1250-NEXT:    ds_or_b32 v0, v0
+; GFX1250-NEXT:    v_mov_b32_e32 v12, 0
+; GFX1250-NEXT:    ds_or_b32 v12, v12
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, s12
 ; GFX1250-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-NEXT:    tensor_load_to_lds s[8:11], s[0:7] th:TH_LOAD_BYPASS scope:SCOPE_SYS
@@ -249,8 +249,8 @@ define amdgpu_ps void @tensor_store_from_lds_d4_vector(<4 x i32> %D0, <8 x i32> 
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s18, v18
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s19, v19
 ; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
-; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1250-SDAG-NEXT:    ds_or_b32 v0, v0
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v20, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v20, v20
 ; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s20
 ; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    tensor_store_from_lds s[8:11], s[0:7], s[12:15], s[16:19] th:TH_STORE_NT_HT scope:SCOPE_DEV
@@ -285,8 +285,8 @@ define amdgpu_ps void @tensor_store_from_lds_d4_vector(<4 x i32> %D0, <8 x i32> 
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s18, v18
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s19, v19
 ; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
-; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1250-GISEL-NEXT:    ds_or_b32 v0, v0
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v20, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v20, v20
 ; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s20
 ; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    tensor_store_from_lds s[8:11], s[0:7], s[12:15], s[16:19] th:TH_STORE_NT_HT scope:SCOPE_DEV
@@ -337,8 +337,8 @@ define amdgpu_ps void @tensor_store_from_lds_d2_vector(<4 x i32> %D0, <8 x i32> 
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s6, v10
 ; GFX1250-SDAG-NEXT:    v_readfirstlane_b32 s7, v11
 ; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
-; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1250-SDAG-NEXT:    ds_or_b32 v0, v0
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v12, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v12, v12
 ; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s12
 ; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    tensor_store_from_lds s[8:11], s[0:7]
@@ -365,8 +365,8 @@ define amdgpu_ps void @tensor_store_from_lds_d2_vector(<4 x i32> %D0, <8 x i32> 
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s6, v10
 ; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s7, v11
 ; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
-; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1250-GISEL-NEXT:    ds_or_b32 v0, v0
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v12, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v12, v12
 ; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s12
 ; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    tensor_store_from_lds s[8:11], s[0:7]
@@ -540,13 +540,13 @@ define amdgpu_ps void @tensor_load_to_lds_two_asyncmarks(<4 x i32> inreg %D0a, <
 ; GFX1250-NEXT:    ; wait_asyncmark(1, stages=all)
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    s_wait_tensorcnt 0x1
-; GFX1250-NEXT:    ds_load_b32 v1, v0
+; GFX1250-NEXT:    ds_load_b32 v2, v0
 ; GFX1250-NEXT:    ; wait_asyncmark(0, stages=all)
 ; GFX1250-NEXT:    s_wait_tensorcnt 0x0
-; GFX1250-NEXT:    ds_load_b32 v2, v0 offset:4
+; GFX1250-NEXT:    ds_load_b32 v3, v0 offset:4
 ; GFX1250-NEXT:    s_wait_dscnt 0x0
-; GFX1250-NEXT:    v_add_nc_u32_e32 v1, v1, v2
-; GFX1250-NEXT:    ds_store_b32 v0, v1
+; GFX1250-NEXT:    v_add_nc_u32_e32 v2, v2, v3
+; GFX1250-NEXT:    ds_store_b32 v0, v2
 ; GFX1250-NEXT:    s_endpgm
   call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> %D0a, <8 x i32> %D1a, <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
   call void @llvm.amdgcn.asyncmark(i32 0)
@@ -577,6 +577,10 @@ define void @tensor_and_async_lds_with_asyncmark(<4 x i32> inreg %D0, <8 x i32> 
 ; GFX1250:       ; %bb.0:
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    s_xor_saveexec_b32 s4, -1
+; GFX1250-NEXT:    scratch_store_b32 off, v3, s32 nv ; 4-byte Folded Spill
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    s_mov_b32 exec_lo, s4
 ; GFX1250-NEXT:    s_getreg_b32 s4, hwreg(HW_REG_IB_STS2, 21, 4)
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
 ; GFX1250-NEXT:    s_cmp_eq_u32 s4, 15
@@ -596,8 +600,8 @@ define void @tensor_and_async_lds_with_asyncmark(<4 x i32> inreg %D0, <8 x i32> 
 ; GFX1250-NEXT:    s_mov_b32 s4, exec_lo
 ; GFX1250-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, 63
-; GFX1250-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1250-NEXT:    ds_or_b32 v0, v0
+; GFX1250-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250-NEXT:    ds_or_b32 v3, v3
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, s4
 ; GFX1250-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-NEXT:    tensor_load_to_lds s[0:3], s[16:23]
@@ -606,6 +610,11 @@ define void @tensor_and_async_lds_with_asyncmark(<4 x i32> inreg %D0, <8 x i32> 
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    s_wait_asynccnt 0x0
 ; GFX1250-NEXT:    s_wait_tensorcnt 0x0
+; GFX1250-NEXT:    s_xor_saveexec_b32 s0, -1
+; GFX1250-NEXT:    scratch_load_b32 v3, off, s32 nv ; 4-byte Folded Reload
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
   call void @llvm.amdgcn.global.load.async.to.lds.b32(ptr addrspace(1) %src, ptr addrspace(3) %dst, i32 0, i32 0)
   call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> %D0, <8 x i32> %D1, <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
@@ -624,6 +633,10 @@ define void @tensor_or_async_lds_diamonds(i32 inreg %cond1, i32 inreg %cond2, <4
 ; GFX1250-SDAG:       ; %bb.0: ; %entry
 ; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SDAG-NEXT:    s_xor_saveexec_b32 s4, -1
+; GFX1250-SDAG-NEXT:    scratch_store_b32 off, v3, s32 nv ; 4-byte Folded Spill
+; GFX1250-SDAG-NEXT:    s_wait_xcnt 0x0
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s4
 ; GFX1250-SDAG-NEXT:    s_mov_b32 s11, s25
 ; GFX1250-SDAG-NEXT:    s_mov_b32 s10, s24
 ; GFX1250-SDAG-NEXT:    s_mov_b32 s9, s23
@@ -669,18 +682,14 @@ define void @tensor_or_async_lds_diamonds(i32 inreg %cond1, i32 inreg %cond2, <4
 ; GFX1250-SDAG-NEXT:    s_cselect_b32 s4, s0, s18
 ; GFX1250-SDAG-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
-; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1250-SDAG-NEXT:    ds_or_b32 v0, v0
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v3, v3
 ; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s0
 ; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    s_wait_tensorcnt 0xa
 ; GFX1250-SDAG-NEXT:    tensor_load_to_lds s[12:15], s[4:11]
-; GFX1250-SDAG-NEXT:    ; asyncmark(stages=all)
-; GFX1250-SDAG-NEXT:    ; wait_asyncmark(1, stages=all)
 ; GFX1250-SDAG-NEXT:    v_nop
-; GFX1250-SDAG-NEXT:    s_wait_asynccnt 0x0
-; GFX1250-SDAG-NEXT:    s_wait_tensorcnt 0x1
-; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+; GFX1250-SDAG-NEXT:    s_branch .LBB14_5
 ; GFX1250-SDAG-NEXT:  .LBB14_3: ; %g1
 ; GFX1250-SDAG-NEXT:    s_mov_b32 s2, exec_lo
 ; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
@@ -700,16 +709,27 @@ define void @tensor_or_async_lds_diamonds(i32 inreg %cond1, i32 inreg %cond2, <4
 ; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s0
 ; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off
+; GFX1250-SDAG-NEXT:  .LBB14_5: ; %merge2
 ; GFX1250-SDAG-NEXT:    ; asyncmark(stages=all)
 ; GFX1250-SDAG-NEXT:    ; wait_asyncmark(1, stages=all)
-; GFX1250-SDAG-NEXT:    s_wait_asynccnt 0x1
+; GFX1250-SDAG-NEXT:    s_wait_xcnt 0x0
+; GFX1250-SDAG-NEXT:    s_wait_asynccnt 0x0
 ; GFX1250-SDAG-NEXT:    s_wait_tensorcnt 0x0
+; GFX1250-SDAG-NEXT:    s_xor_saveexec_b32 s0, -1
+; GFX1250-SDAG-NEXT:    scratch_load_b32 v3, off, s32 nv ; 4-byte Folded Reload
+; GFX1250-SDAG-NEXT:    s_wait_xcnt 0x0
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-LABEL: tensor_or_async_lds_diamonds:
 ; GFX1250-GISEL:       ; %bb.0: ; %entry
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    s_xor_saveexec_b32 s4, -1
+; GFX1250-GISEL-NEXT:    scratch_store_b32 off, v3, s32 nv ; 4-byte Folded Spill
+; GFX1250-GISEL-NEXT:    s_wait_xcnt 0x0
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s4
 ; GFX1250-GISEL-NEXT:    s_mov_b32 s12, s2
 ; GFX1250-GISEL-NEXT:    s_mov_b32 s13, s3
 ; GFX1250-GISEL-NEXT:    s_mov_b32 s14, s16
@@ -755,18 +775,14 @@ define void @tensor_or_async_lds_diamonds(i32 inreg %cond1, i32 inreg %cond2, <4
 ; GFX1250-GISEL-NEXT:    s_cselect_b32 s4, s0, s18
 ; GFX1250-GISEL-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
-; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1250-GISEL-NEXT:    ds_or_b32 v0, v0
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v3, v3
 ; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s0
 ; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    s_wait_tensorcnt 0xa
 ; GFX1250-GISEL-NEXT:    tensor_load_to_lds s[12:15], s[4:11]
-; GFX1250-GISEL-NEXT:    ; asyncmark(stages=all)
-; GFX1250-GISEL-NEXT:    ; wait_asyncmark(1, stages=all)
 ; GFX1250-GISEL-NEXT:    v_nop
-; GFX1250-GISEL-NEXT:    s_wait_asynccnt 0x0
-; GFX1250-GISEL-NEXT:    s_wait_tensorcnt 0x1
-; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+; GFX1250-GISEL-NEXT:    s_branch .LBB14_5
 ; GFX1250-GISEL-NEXT:  .LBB14_3: ; %g1
 ; GFX1250-GISEL-NEXT:    s_mov_b32 s2, exec_lo
 ; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
@@ -786,10 +802,17 @@ define void @tensor_or_async_lds_diamonds(i32 inreg %cond1, i32 inreg %cond2, <4
 ; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s0
 ; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off
+; GFX1250-GISEL-NEXT:  .LBB14_5: ; %merge2
 ; GFX1250-GISEL-NEXT:    ; asyncmark(stages=all)
 ; GFX1250-GISEL-NEXT:    ; wait_asyncmark(1, stages=all)
-; GFX1250-GISEL-NEXT:    s_wait_asynccnt 0x1
+; GFX1250-GISEL-NEXT:    s_wait_xcnt 0x0
+; GFX1250-GISEL-NEXT:    s_wait_asynccnt 0x0
 ; GFX1250-GISEL-NEXT:    s_wait_tensorcnt 0x0
+; GFX1250-GISEL-NEXT:    s_xor_saveexec_b32 s0, -1
+; GFX1250-GISEL-NEXT:    scratch_load_b32 v3, off, s32 nv ; 4-byte Folded Reload
+; GFX1250-GISEL-NEXT:    s_wait_xcnt 0x0
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
 entry:
   %c1 = icmp ne i32 %cond1, 0
