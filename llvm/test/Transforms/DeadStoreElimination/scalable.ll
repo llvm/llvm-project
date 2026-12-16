@@ -7,7 +7,6 @@ define void @full_size_before_full_size(<vscale x 4 x i32> %v, <vscale x 4 x i32
 ; CHECK-LABEL: define void @full_size_before_full_size(
 ; CHECK-SAME: <vscale x 4 x i32> [[V:%.*]], <vscale x 4 x i32> [[W:%.*]]) {
 ; CHECK-NEXT:    [[A:%.*]] = alloca <vscale x 4 x i32>, align 16
-; CHECK-NEXT:    store <vscale x 4 x i32> [[W]], ptr [[A]], align 16
 ; CHECK-NEXT:    store <vscale x 4 x i32> [[V]], ptr [[A]], align 16
 ; CHECK-NEXT:    call void @use(ptr [[A]])
 ; CHECK-NEXT:    ret void
@@ -23,7 +22,6 @@ define void @scalable_part_before_full_size(<vscale x 4 x i32> %v, <vscale x 2 x
 ; CHECK-LABEL: define void @scalable_part_before_full_size(
 ; CHECK-SAME: <vscale x 4 x i32> [[V:%.*]], <vscale x 2 x i32> [[W:%.*]]) {
 ; CHECK-NEXT:    [[A:%.*]] = alloca <vscale x 4 x i32>, align 16
-; CHECK-NEXT:    store <vscale x 2 x i32> [[W]], ptr [[A]], align 8
 ; CHECK-NEXT:    store <vscale x 4 x i32> [[V]], ptr [[A]], align 16
 ; CHECK-NEXT:    call void @use(ptr [[A]])
 ; CHECK-NEXT:    ret void
@@ -39,7 +37,6 @@ define void @fixed_part_before_full_size(<vscale x 4 x i32> %v, i32 %w) {
 ; CHECK-LABEL: define void @fixed_part_before_full_size(
 ; CHECK-SAME: <vscale x 4 x i32> [[V:%.*]], i32 [[W:%.*]]) {
 ; CHECK-NEXT:    [[A:%.*]] = alloca <vscale x 4 x i32>, align 16
-; CHECK-NEXT:    store i32 [[W]], ptr [[A]], align 4
 ; CHECK-NEXT:    store <vscale x 4 x i32> [[V]], ptr [[A]], align 16
 ; CHECK-NEXT:    call void @use(ptr [[A]])
 ; CHECK-NEXT:    ret void
@@ -67,6 +64,7 @@ define void @full_size_before_scalable_part(<vscale x 2 x i32> %v, <vscale x 4 x
   ret void
 }
 
+; This could be optimized but currently isn't.
 define void @scalable_part_before_scalable_part(<vscale x 2 x i32> %v, <vscale x 2 x i32> %w) {
 ; CHECK-LABEL: define void @scalable_part_before_scalable_part(
 ; CHECK-SAME: <vscale x 2 x i32> [[V:%.*]], <vscale x 2 x i32> [[W:%.*]]) {
