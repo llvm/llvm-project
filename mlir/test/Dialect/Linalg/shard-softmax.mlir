@@ -57,6 +57,24 @@ func.func @only_normalization_axis(%input: tensor<16xf32>,
 
 shard.grid @line(shape = 2)
 
+// Release the grid axis from the column split before using it to split rows.
+// CHECK-LABEL: func.func @columns_to_rows(
+// CHECK-SAME: %[[COLS:[^ ]+]]: tensor<2x1xf32>, %[[INIT:[^ ]+]]: tensor<1x2xf32>
+// CHECK-NEXT: %[[ROWS_FULL:.*]] = shard.all_gather %[[COLS]] on @line grid_axes = [0] gather_axis = 1 : tensor<2x1xf32> -> tensor<2x2xf32>
+// CHECK-NEXT: %[[ROW:.*]] = shard.all_slice %[[ROWS_FULL]] on @line grid_axes = [0] slice_axis = 0 : tensor<2x2xf32> -> tensor<1x2xf32>
+// CHECK-NEXT: %[[RESULT:.*]] = linalg.softmax dimension(1) ins(%[[ROW]] : tensor<1x2xf32>) outs(%[[INIT]] : tensor<1x2xf32>)
+// CHECK-NEXT: return %[[RESULT]] : tensor<1x2xf32>
+func.func @columns_to_rows(%input: tensor<2x2xf32>,
+                           %init: tensor<2x2xf32>) -> tensor<2x2xf32> {
+  %columns = shard.sharding @line split_axes = [[], [0]] : !shard.sharding
+  %rows = shard.sharding @line split_axes = [[0]] : !shard.sharding
+  %sharded_input = shard.shard %input to %columns : tensor<2x2xf32>
+  %result = linalg.softmax dimension(1) ins(%sharded_input : tensor<2x2xf32>)
+      outs(%init : tensor<2x2xf32>) -> tensor<2x2xf32>
+  %out = shard.shard %result to %rows annotate_for_users : tensor<2x2xf32>
+  return %out : tensor<2x2xf32>
+}
+
 // Matching uneven row splits can feed Softmax directly.
 // CHECK-LABEL: func.func @uneven_rows(
 // CHECK-SAME: %[[INPUT:[^ ]+]]: tensor<?x16xf32>, %[[INIT:[^ ]+]]: tensor<?x16xf32>
