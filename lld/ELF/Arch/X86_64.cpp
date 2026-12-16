@@ -356,7 +356,7 @@ void X86_64::relaxCFIJumpTables() const {
         // this because there's no guarantee that we'll be able to emit a
         // padding section that places the last entry at a correctly aligned
         // address.
-        if (sec->addralign > sec->entsize)
+        if (sec->addralign() > sec->entsize)
           return nullptr;
 
         auto rels = sec->relocs();
@@ -372,16 +372,16 @@ void X86_64::relaxCFIJumpTables() const {
         // If the last section is more aligned than the jump table, we need
         // to emit a padding section before the jump table to ensure that the
         // last section ends up at the correct alignment.
-        if (lastSec->addralign > sec->addralign) {
+        if (lastSec->addralign() > sec->addralign()) {
           // We need to add enough padding to make this equal to zero.
-          size_t mod = (sec->size - sec->entsize) % lastSec->addralign;
+          size_t mod = (sec->size - sec->entsize) % lastSec->addralign();
           if (mod != 0) {
-            auto *pad = make<PaddingSection>(ctx, lastSec->addralign - mod,
+            auto *pad = make<PaddingSection>(ctx, lastSec->addralign() - mod,
                                              lastSec->getParent());
-            pad->addralign = lastSec->addralign;
+            pad->p2align = lastSec->p2align;
             replacements.push_back(pad);
           } else {
-            sec->addralign = lastSec->addralign;
+            sec->p2align = lastSec->p2align;
           }
         }
 
@@ -428,7 +428,7 @@ void X86_64::relaxCFIJumpTables() const {
         if (rcur + 1 == rnext) {
           if (InputSection *target = getMovableSection(*rcur);
               target && target->size != 0 && target->size <= sec->entsize &&
-              target->addralign <= sec->entsize &&
+              target->addralign() <= sec->entsize &&
               target->getParent() == targetOutputSec) {
             // Okay, we found a small enough section. Move it into the jump
             // table. First add a slice for the unmodified jump table entries
