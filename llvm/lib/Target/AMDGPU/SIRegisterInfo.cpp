@@ -455,6 +455,20 @@ bool SIRegisterInfo::isChainScratchRegister(Register VGPR) {
   return VGPR >= AMDGPU::VGPR0 && VGPR < AMDGPU::VGPR8;
 }
 
+bool SIRegisterInfo::hasMoreAllocatableRegs(const TargetRegisterClass *SuperRC,
+                                            const TargetRegisterClass *RC,
+                                            const MachineFunction &MF) const {
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  if (!MRI.reservedRegsFrozen())
+    return true;
+
+  auto CountAllocatable = [&](const TargetRegisterClass *Class) {
+    return count_if(getRawAllocationOrder(*Class, MF),
+                    [&](MCPhysReg Reg) { return !MRI.isReserved(Reg); });
+  };
+  return CountAllocatable(SuperRC) > CountAllocatable(RC);
+}
+
 const TargetRegisterClass *
 SIRegisterInfo::getLargestLegalSuperClass(const TargetRegisterClass *RC,
                                           const MachineFunction &MF) const {
@@ -471,7 +485,9 @@ SIRegisterInfo::getLargestLegalSuperClass(const TargetRegisterClass *RC,
           SuperRC->hasSubClass(Widest))
         Widest = SuperRC;
     }
-    RC = Widest;
+
+    if (Widest != RC && hasMoreAllocatableRegs(Widest, RC, MF))
+      RC = Widest;
   }
 
   if (!ST.hasMAIInsts())
@@ -494,7 +510,7 @@ SIRegisterInfo::getLargestLegalSuperClass(const TargetRegisterClass *RC,
       return RC;
   }
 
-  return AVRC;
+  return hasMoreAllocatableRegs(AVRC, RC, MF) ? AVRC : RC;
 }
 
 Register SIRegisterInfo::getFrameRegister(const MachineFunction &MF) const {

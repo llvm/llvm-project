@@ -68,6 +68,12 @@ private:
                                   unsigned NumAGPRs,
                                   unsigned MaxVGPRsForCurrentOccupancy) const;
 
+  /// True if \p SuperRC has more registers than \p RC that are not reserved
+  /// in \p MF. Before the reserved registers are known, assume it does.
+  bool hasMoreAllocatableRegs(const TargetRegisterClass *SuperRC,
+                              const TargetRegisterClass *RC,
+                              const MachineFunction &MF) const;
+
 public:
   SIRegisterInfo(const GCNSubtarget &ST);
 
