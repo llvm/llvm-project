@@ -1132,7 +1132,9 @@ InstructionCost PPCTTIImpl::getPartialReductionCost(
     return Invalid;
 
   EVT AccVT = TLI->getValueType(DL, AccumType, true);
-  if (AccVT != MVT::i32)
+  // RF debug
+  // if (AccVT != MVT::i32)
+  if (AccVT != MVT::i32 && AccVT != MVT::i64)
     return Invalid;
 
   Type *ATy = VectorType::get(InputTypeA, VF);
@@ -1141,12 +1143,18 @@ InstructionCost PPCTTIImpl::getPartialReductionCost(
   if (OpAExtend != TTI::PR_SignExtend && OpAExtend != TTI::PR_ZeroExtend)
     return Invalid;
 
+  // RF debug
+  InstructionCost CostMult = AccVT == MVT::i32 ? 1 : 5;
+
   if (!BinOp) {
     // It's just an add, so only the LHS type matters. RHS is just 1s.
     if (AVT != MVT::v16i8 && AVT != MVT::v8i16)
       return Invalid;
     // We can do either (sext/-) or (zext/-) for v16i8 and v8i16
-    return vectorCostAdjustmentFactor(Instruction::Add, ATy, nullptr);
+    // RF debug
+    // return vectorCostAdjustmentFactor(Instruction::Add, ATy, nullptr);
+    return CostMult *
+        vectorCostAdjustmentFactor(Instruction::Add, ATy, nullptr);
   }
 
   if (BinOp.value() != Instruction::Mul)
@@ -1164,7 +1172,9 @@ InstructionCost PPCTTIImpl::getPartialReductionCost(
     // The (sext/sext) case will be custom lowered using multiply even/odd and
     // v8i16 reductions.
     if (OpBExtend == TTI::PR_SignExtend)
-      return 4 * vectorCostAdjustmentFactor(Instruction::Add, ATy, nullptr);
+      // RF debug
+      // return 4 * vectorCostAdjustmentFactor(Instruction::Add, ATy, nullptr);
+      CostMult += 3;
   } else if (AVT == MVT::v8i16) {
     // For v8i16 PPC supports vmsumuhm (zext/zext) and vmsumshm (sext/sext)
     if (OpAExtend != OpBExtend)
@@ -1173,5 +1183,7 @@ InstructionCost PPCTTIImpl::getPartialReductionCost(
     return Invalid;
   }
 
-  return vectorCostAdjustmentFactor(Instruction::Add, ATy, nullptr);
+  // RF debug
+  // return vectorCostAdjustmentFactor(Instruction::Add, ATy, nullptr);
+  return CostMult * vectorCostAdjustmentFactor(Instruction::Add, ATy, nullptr);
 }
