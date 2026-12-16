@@ -1,4 +1,4 @@
-; REQUIRES asserts
+; REQUIRES: asserts
 ; RUN: llc -mtriple=hexagon -mcpu=hexagonv81 -mattr=+hvxv81,hvx-length128b < %s
 
 ; Regression test for a crash in HexagonTargetLowering::combineConcatVectorsBeforeLegal.
