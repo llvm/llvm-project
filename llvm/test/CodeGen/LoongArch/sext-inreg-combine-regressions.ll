@@ -472,3 +472,33 @@ define i32 @select_eq_const(i8 %x) {
   %a = add i32 %r, %z
   ret i32 %a
 }
+
+; SETULT with an out-of-range RHS should fold to C - 1 on the LHS.
+define i64 @setcc_fold_ult_out_of_range(i64 %x) {
+; CHECK-LABEL: setcc_fold_ult_out_of_range:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ori $a1, $zero, 4094
+; CHECK-NEXT:    sltu $a0, $a1, $a0
+; CHECK-NEXT:    sub.d $a0, $zero, $a0
+; CHECK-NEXT:    ret
+  %c = icmp ult i64 %x, 4095
+  %z = zext i1 %c to i64
+  %n = add i64 %z, 1
+  %s = shl i64 %n, 63
+  %m = ashr i64 %s, 63
+  ret i64 %m
+}
+
+; SETULT with C == 0 is always false, so flipping it is always true.
+define i64 @setcc_fold_ult_zero(i64 %x) {
+; CHECK-LABEL: setcc_fold_ult_zero:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    addi.w $a0, $zero, -1
+; CHECK-NEXT:    ret
+  %c = icmp ult i64 %x, 0
+  %z = zext i1 %c to i64
+  %n = add i64 %z, 1
+  %s = shl i64 %n, 63
+  %m = ashr i64 %s, 63
+  ret i64 %m
+}
