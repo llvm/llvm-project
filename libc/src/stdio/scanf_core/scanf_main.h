@@ -35,9 +35,9 @@ int scanf_main(Reader<T> *reader, const char *__restrict str,
     if (cur_section.has_conv) {
       ret_val = convert(reader, cur_section);
       if (ret_val == READ_OK) {
-        // A conversion with an output (including %n) completes the first
-        // conversion; suppressed conversions and %% do not.
-        if ((cur_section.flags & FormatFlags::NO_WRITE) == 0)
+        // Suppressed conversions still count as completing the first
+        // conversion; %n and %% are not conversions.
+        if (cur_section.conv_name != 'n' && cur_section.conv_name != '%')
           first_conversion_completed = true;
         // %n, %% and suppressed assignments do not count toward the result.
         if (cur_section.conv_name != 'n' &&

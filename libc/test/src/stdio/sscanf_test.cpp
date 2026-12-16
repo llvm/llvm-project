@@ -722,19 +722,18 @@ TEST(LlvmLibcSScanfTest, EofBeforeFirstConversion) {
   ret_val = LIBC_NAMESPACE::sscanf("a", "a%d", &result);
   EXPECT_EQ(ret_val, EOF);
 
-  // A suppressed conversion does not complete the first conversion, so a
-  // later input failure is still reported as EOF.
+  // A suppressed conversion still completes the first conversion, so a later
+  // input failure returns the assignment count.
   ret_val = LIBC_NAMESPACE::sscanf("1 ", "%*d%d", &result);
-  EXPECT_EQ(ret_val, EOF);
+  EXPECT_EQ(ret_val, 0);
   EXPECT_EQ(result, -1);
   ret_val = LIBC_NAMESPACE::sscanf("1", "%*d");
   EXPECT_EQ(ret_val, 0);
 
-  // %n completes the first conversion even though it does not count as an
-  // assignment, so a later input failure returns the assignment count.
+  // %n is not a conversion, so a later input failure is still reported as EOF.
   int count = -1;
   ret_val = LIBC_NAMESPACE::sscanf("", "%n%d", &count, &result);
-  EXPECT_EQ(ret_val, 0);
+  EXPECT_EQ(ret_val, EOF);
   EXPECT_EQ(count, 0);
   EXPECT_EQ(result, -1);
 
