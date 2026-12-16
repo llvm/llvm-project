@@ -23,8 +23,7 @@ using namespace llvm;
 
 namespace {
 
-/// A helper class that counts the total number of constructor and
-/// destructor calls.
+/// A helper class that counts constructor, destructor, and assignment calls.
 class Constructable {
 private:
   static int numConstructorCalls;

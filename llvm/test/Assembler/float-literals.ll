@@ -1,5 +1,7 @@
 ; RUN: llvm-as < %s | llvm-dis | FileCheck %s
 
+; Check that decimal and hexadecimal floating-point literals round-trip.
+
 ; CHECK: @a = global float -0.000000e+00
 @a = global float -0.0
 ; CHECK: @b = global float 0.000000e+00
