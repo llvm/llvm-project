@@ -1,6 +1,8 @@
 ; RUN: opt -passes=asan -disable-output -S %s
 ; Check not crash.
 
+target triple = "x86_64-unknown-linux-gnu"
+
 define void @test() #0 {
 entry:
   %t0 = alloca { <vscale x 2 x i32>, <vscale x 2 x i32> }, align 4

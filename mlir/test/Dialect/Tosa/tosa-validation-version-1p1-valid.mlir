@@ -346,6 +346,14 @@ func.func @test_scatter_const_indices_int64(%arg0: tensor<2x52x3xf32>, %arg2: te
 
 // -----
 
+// CHECK-LABEL: test_gather_i64_i32_indices
+func.func @test_gather_i64_i32_indices(%values: tensor<1x4x3xi64>, %indices: tensor<1x2xi32>) -> tensor<1x2x3xi64> {
+  %0 = tosa.gather %values, %indices : (tensor<1x4x3xi64>, tensor<1x2xi32>) -> tensor<1x2x3xi64>
+  return %0 : tensor<1x2x3xi64>
+}
+
+// -----
+
 // CHECK-LABEL: test_gather_bool_i64
 func.func @test_gather_bool_i64(%arg0: tensor<13x21x3xi1>, %arg1: tensor<13x26xi64>) -> tensor<13x26x3xi1> {
   %0 = tosa.gather %arg0, %arg1 : (tensor<13x21x3xi1>, tensor<13x26xi64>) -> tensor<13x26x3xi1>
@@ -358,6 +366,14 @@ func.func @test_gather_bool_i64(%arg0: tensor<13x21x3xi1>, %arg1: tensor<13x26xi
 func.func @test_gather_bool_i32(%arg0: tensor<13x21x3xi1>, %arg1: tensor<13x26xi32>) -> tensor<13x26x3xi1> {
   %0 = tosa.gather %arg0, %arg1 : (tensor<13x21x3xi1>, tensor<13x26xi32>) -> tensor<13x26x3xi1>
   return %0 : tensor<13x26x3xi1>
+}
+
+// -----
+
+// CHECK-LABEL: test_scatter_i64_i32_indices
+func.func @test_scatter_i64_i32_indices(%values: tensor<1x4x3xi64>, %indices: tensor<1x2xi32>, %updates: tensor<1x2x3xi64>) -> tensor<1x4x3xi64> {
+  %0 = tosa.scatter %values, %indices, %updates : (tensor<1x4x3xi64>, tensor<1x2xi32>, tensor<1x2x3xi64>) -> tensor<1x4x3xi64>
+  return %0 : tensor<1x4x3xi64>
 }
 
 // -----
