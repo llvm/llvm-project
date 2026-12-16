@@ -153,7 +153,7 @@ inline RT_API_ATTRS CppTypeFor<TypeCategory::Integer, 4> SelectedRealKind(
 
   int error{0};
   int kind{0};
-  // F'2018 16.9.170: when more than one kind satisfies the request, the kind
+  // F'2023 16.9.183: when more than one kind satisfies the request, the kind
   // with the smallest decimal precision is returned. bfloat16 (kind 3) has
   // precision 2 and IEEE half precision (kind 2) has precision 3, so kind 3
   // must be considered before kind 2. A request for precision 3 cannot be

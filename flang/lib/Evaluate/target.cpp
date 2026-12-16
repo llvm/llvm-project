@@ -243,7 +243,7 @@ int TargetCharacteristics::SelectedRealKind(
   if (radix != 2) {
     return -5;
   }
-  // F'2018 16.9.170: "If more than one kind type parameter value meets the
+  // F'2023 16.9.183: "If more than one kind type parameter value meets the
   // criteria, the value returned is the one with the smallest decimal
   // precision, unless there are several such values, in which case the
   // smallest of these kind values is returned."

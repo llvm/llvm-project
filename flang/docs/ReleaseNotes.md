@@ -86,7 +86,7 @@ page](https://llvm.org/releases/).
 
 - Fixed `selected_real_kind` and `ieee_selected_real_kind` to return the kind
   with the smallest decimal precision when more than one enabled REAL kind
-  satisfies the request, as required by F'2018 16.9.170. Flang previously
+  satisfies the request, as required by F'2023 16.9.183. Flang previously
   returned the first qualifying kind in kind-number order. For example, with
   both IEEE half precision (kind 2, precision 3) and bfloat16 (kind 3,
   precision 2) enabled, `selected_real_kind(1)` now returns 3 instead of 2.
