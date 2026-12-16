@@ -68,7 +68,7 @@ on_scope_exit(Func) -> on_scope_exit<Func>;
 int main(int, char**) {
   test_execution_policies([&](auto&& policy) {
     int a[] = {1, 2, 3, 4};
-    int b[] = {1, 2, 3};
+    int b[] = {1, 2, 3, 4};
     int n   = 2;
     int storage[999];
     int val  = 99;
