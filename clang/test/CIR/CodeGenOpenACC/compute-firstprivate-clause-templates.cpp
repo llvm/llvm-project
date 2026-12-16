@@ -18,8 +18,8 @@ struct HasDtor {
 
 // CHECK: acc.firstprivate.recipe @firstprivatization__ZTS13CopyConstruct : !cir.ptr<!rec_CopyConstruct> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!rec_CopyConstruct> {{.*}}):
-// CHECK-NEXT: cir.alloca "openacc.firstprivate.init" {{.*}} : !cir.ptr<!rec_CopyConstruct>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: %[[INIT_ALLOCA:.*]] = cir.alloca "openacc.firstprivate.init" {{.*}} : !cir.ptr<!rec_CopyConstruct>
+// CHECK-NEXT: acc.yield %[[INIT_ALLOCA]]
 // CHECK-NEXT: } copy {
 // CHECK-NEXT: ^bb0(%[[ARG_FROM:.*]]: !cir.ptr<!rec_CopyConstruct> {{.*}}, %[[ARG_TO:.*]]: !cir.ptr<!rec_CopyConstruct> {{.*}}):
 // CHECK-NEXT:  cir.call @_ZN13CopyConstructC1ERKS_(%[[ARG_TO]], %[[ARG_FROM]]) : (!cir.ptr<!rec_CopyConstruct>{{.*}}, !cir.ptr<!rec_CopyConstruct>{{.*}}) -> ()
@@ -29,7 +29,7 @@ struct HasDtor {
 // CHECK-NEXT: acc.firstprivate.recipe @firstprivatization__ZTS14NonDefaultCtor : !cir.ptr<!rec_NonDefaultCtor> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!rec_NonDefaultCtor> {{.*}}):
 // CHECK-NEXT: %[[ALLOCA:.*]] = cir.alloca "openacc.firstprivate.init" {{.*}} : !cir.ptr<!rec_NonDefaultCtor>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[ALLOCA]]
 // CHECK-NEXT: } copy {
 // CHECK-NEXT: ^bb0(%[[ARG_FROM:.*]]: !cir.ptr<!rec_NonDefaultCtor> {{.*}}, %[[ARG_TO:.*]]: !cir.ptr<!rec_NonDefaultCtor> {{.*}}):
 // CHECK-NEXT: cir.copy %[[ARG_FROM]] align(4) to %[[ARG_TO]] align(4) : !cir.ptr<!rec_NonDefaultCtor>
@@ -38,8 +38,8 @@ struct HasDtor {
 //
 // CHECK-NEXT: acc.firstprivate.recipe @firstprivatization__ZTS7HasDtor : !cir.ptr<!rec_HasDtor> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!rec_HasDtor> {{.*}}):
-// CHECK-NEXT: cir.alloca "openacc.firstprivate.init" {{.*}} : !cir.ptr<!rec_HasDtor>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: %[[INIT_ALLOCA:.*]] = cir.alloca "openacc.firstprivate.init" {{.*}} : !cir.ptr<!rec_HasDtor>
+// CHECK-NEXT: acc.yield %[[INIT_ALLOCA]]
 // CHECK-NEXT: } copy {
 // CHECK-NEXT: ^bb0(%[[ARG_FROM:.*]]: !cir.ptr<!rec_HasDtor> {{.*}}, %[[ARG_TO:.*]]: !cir.ptr<!rec_HasDtor> {{.*}}):
 // CHECK-NEXT: cir.copy %[[ARG_FROM]] align(4) to %[[ARG_TO]] align(4) : !cir.ptr<!rec_HasDtor>
@@ -52,8 +52,8 @@ struct HasDtor {
 //
 // CHECK-NEXT: acc.firstprivate.recipe @firstprivatization__ZTSi : !cir.ptr<!s32i> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!s32i> {{.*}}):
-// CHECK-NEXT: cir.alloca "openacc.firstprivate.init" {{.*}} : !cir.ptr<!s32i>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: %[[INIT_ALLOCA:.*]] = cir.alloca "openacc.firstprivate.init" {{.*}} : !cir.ptr<!s32i>
+// CHECK-NEXT: acc.yield %[[INIT_ALLOCA]]
 // CHECK-NEXT: } copy {
 // CHECK-NEXT: ^bb0(%[[ARG_FROM:.*]]: !cir.ptr<!s32i> {{.*}}, %[[ARG_TO:.*]]: !cir.ptr<!s32i> {{.*}}):
 // CHECK-NEXT: %[[LOAD:.*]] = cir.load {{.*}} %[[ARG_FROM]] : !cir.ptr<!s32i>, !s32i

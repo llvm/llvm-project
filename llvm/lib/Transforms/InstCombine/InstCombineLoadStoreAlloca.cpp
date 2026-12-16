@@ -25,6 +25,7 @@
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/MetadataUtils.h"
+#include <numeric>
 using namespace llvm;
 using namespace PatternMatch;
 
@@ -1318,6 +1319,15 @@ static Value *likeBitCastFromVector(InstCombinerImpl &IC, Value *V) {
   if (DL.getTypeStoreSizeInBits(UT) != DL.getTypeStoreSizeInBits(VT)) {
     return nullptr;
   }
+  // The lanes of the vector are bit-packed, while the elements of the
+  // aggregate are laid out with their alloc size. If the element type has
+  // padding (For example, i31 has 31 bits of data but a 32-bit alloc size), the
+  // lane stride and the element stride differ, so the layouts are not
+  // isomorphic.
+  Type *EltTy = UT->getElementType();
+  if (DL.getTypeSizeInBits(EltTy) != DL.getTypeAllocSizeInBits(EltTy) &&
+      cast<FixedVectorType>(UT)->getNumElements() != 1)
+    return nullptr;
   if (auto *AT = dyn_cast<ArrayType>(VT)) {
     if (AT->getNumElements() != cast<FixedVectorType>(UT)->getNumElements())
       return nullptr;
@@ -1687,6 +1697,35 @@ Instruction *InstCombinerImpl::visitStoreInst(StoreInst &SI) {
   return nullptr;
 }
 
+/// Return true only if casting from one type to the other does not imply
+/// a provenance drop or poison to be spread across lanes.
+static bool isLosslessCast(Type *From, Type *To) {
+  if (From == To || To->isByteOrByteVectorTy())
+    return true;
+  if (From->isByteOrByteVectorTy() || From->isPtrOrPtrVectorTy() ||
+      To->isPtrOrPtrVectorTy())
+    return false;
+  // Casting from a smaller type to a larger one, would make poison spread.
+  return From->getScalarSizeInBits() % To->getScalarSizeInBits() == 0;
+}
+
+static Type *getMergedStoreType(Type *A, Type *B, const DataLayout &DL) {
+  if (isLosslessCast(B, A))
+    return A;
+  if (isLosslessCast(A, B))
+    return B;
+
+  // If no cast is lossless, fall back to a byte of the same size.
+  LLVMContext &Ctx = A->getContext();
+  TypeSize Bits = DL.getTypeSizeInBits(A);
+  if (!Bits.isScalable())
+    return ByteType::get(Ctx, Bits.getFixedValue());
+  unsigned EltBits =
+      std::lcm(A->getScalarSizeInBits(), B->getScalarSizeInBits());
+  return ScalableVectorType::get(ByteType::get(Ctx, EltBits),
+                                 Bits.getKnownMinValue() / EltBits);
+}
+
 /// Try to transform:
 ///   if () { *P = v1; } else { *P = v2 }
 /// or:
@@ -1760,6 +1799,13 @@ bool InstCombinerImpl::mergeStoreIntoSuccessor(StoreInst &SI) {
         OtherBr->getSuccessor(1) != StoreBB)
       return false;
 
+    // If StoreBB has the pointer definition, then the pointer's definition runs
+    // again between the two stores, so SI may write a different location than
+    // OtherStore.
+    if (auto *PtrI = dyn_cast<Instruction>(SI.getPointerOperand());
+        PtrI && PtrI->getParent() == StoreBB)
+      return false;
+
     // Okay, we know that OtherBr now goes to Dest and StoreBB, so this is an
     // if/then triangle. See if there is a store to the same ptr as SI that
     // lives in OtherBB.
@@ -1792,12 +1838,14 @@ bool InstCombinerImpl::mergeStoreIntoSuccessor(StoreInst &SI) {
   DebugLoc MergedLoc =
       DebugLoc::getMergedLocation(SI.getDebugLoc(), OtherStore->getDebugLoc());
   if (MergedVal != SI.getValueOperand()) {
-    PHINode *PN =
-        PHINode::Create(SI.getValueOperand()->getType(), 2, "storemerge");
-    PN->addIncoming(SI.getValueOperand(), SI.getParent());
+    Type *PhiTy = getMergedStoreType(SI.getValueOperand()->getType(),
+                                     MergedVal->getType(), DL);
+    PHINode *PN = PHINode::Create(PhiTy, 2, "storemerge");
+    Builder.SetInsertPoint(&SI);
+    PN->addIncoming(Builder.CreateBitOrPointerCast(SI.getValueOperand(), PhiTy),
+                    SI.getParent());
     Builder.SetInsertPoint(OtherStore);
-    PN->addIncoming(Builder.CreateBitOrPointerCast(MergedVal, PN->getType()),
-                    OtherBB);
+    PN->addIncoming(Builder.CreateBitOrPointerCast(MergedVal, PhiTy), OtherBB);
     MergedVal = InsertNewInstBefore(PN, DestBB->begin());
     PN->setDebugLoc(MergedLoc);
   }

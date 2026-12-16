@@ -283,6 +283,12 @@ endfunction ()
 # libflang_rt.runtime{.a/.so}. If they also provide an importable .mod, add them
 # to flang_module_target(... PUBLIC).
 if (FLANG_RT_FORTRAN_MODULES)
+  set_property(SOURCE iso_c_binding.f90
+    APPEND PROPERTY COMPILE_DEFINITIONS
+      FLANG_RT_SIZEOF_INT_FAST16_T=${FLANG_RT_SIZEOF_INT_FAST16_T}
+      FLANG_RT_SIZEOF_INT_FAST32_T=${FLANG_RT_SIZEOF_INT_FAST32_T}
+  )
+
   add_flangrt_library(flang-rt-mod OBJECT
     ${module_sources}
   )

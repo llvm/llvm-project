@@ -14,15 +14,16 @@
 namespace mlir {
 template <typename T>
 class OperationPass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTCOMPLEXTOLIBM
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Populate the given list with patterns that convert from Complex to Libm
 /// calls.
 void populateComplexToLibmConversionPatterns(RewritePatternSet &patterns,
                                              PatternBenefit benefit);
-
 } // namespace mlir
 
 #endif // MLIR_CONVERSION_COMPLEXTOLIBM_COMPLEXTOLIBM_H_

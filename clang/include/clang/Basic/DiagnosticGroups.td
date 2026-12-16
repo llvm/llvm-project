@@ -19,6 +19,7 @@ def Implicit : DiagGroup<"implicit", [
 def ODR : DiagGroup<"odr">;
 def : DiagGroup<"abi">;
 def : DiagGroup<"gnu-empty-initializer">; // Now a C extension, not GNU.
+def : DiagGroup<"gcc-install-dir-libstdcxx">;
 def AbsoluteValue : DiagGroup<"absolute-value">;
 def MisspelledAssumption : DiagGroup<"misspelled-assumption">;
 def UnknownAssumption : DiagGroup<"unknown-assumption">;

@@ -42,7 +42,7 @@
 
 module @gemm attributes {gpu.container_module} {
   gpu.module @kernel {
-    gpu.func @gemm_mxfp(%arg0: memref<256x4096xf8E5M2>, %arg1: memref<4096x256xf8E5M2>, %arg2: memref<256x128xf8E8M0FNU>, %arg3: memref<128x256xf8E8M0FNU>, %arg4: memref<256x256xf32>) kernel {
+    gpu.func @gemm_mxfp(%arg0: memref<256x4096xf8E5M2>, %arg1: memref<4096x256xf8E5M2>, %arg2: memref<256x128xf8E8M0FNU>, %arg3: memref<128x256xf8E8M0FNU>, %arg4: memref<256x256xf32>) kernel attributes {known_block_size = array<i32: 64, 1, 1>} {
       %c0 = arith.constant 0 : index
       %mstep = arith.constant 32 : index
       %nstep = arith.constant 32 : index
@@ -63,6 +63,9 @@ module @gemm attributes {gpu.container_module} {
       %cd_tdesc = xegpu.create_nd_tdesc %arg4 : memref<256x256xf32> -> !xegpu.tensor_desc<32x32xf32, #c>
       %c_init = xegpu.load_nd %cd_tdesc[%m, %n] <{layout = #c}>: !xegpu.tensor_desc<32x32xf32, #c> -> vector<32x32xf32>
 
+      // xegpu.prefetch_distance on the loop asks xegpu-insert-prefetch to
+      // prefetch each loaded tile 2 iterations ahead. The prefetches get their
+      // own layouts, splitting each tile across all subgroups.
       %res:2 = scf.for %k = %c0 to %kbound step %kstep
         iter_args(%c_partial = %c_init, %kscale = %c0) -> (vector<32x32xf32>, index) {
         // A and B are already in mx-fp8, so both are loaded directly. B is
@@ -90,7 +93,7 @@ module @gemm attributes {gpu.container_module} {
         // The scale tiles take a different step compared to a and b.
         %new_kscale = arith.addi %kscale, %kscalestep : index
         scf.yield %new_c_partial, %new_kscale : vector<32x32xf32>, index
-      }
+      } {xegpu.prefetch_distance = 2 : i64}
 
       // store_nd with offset
       xegpu.store_nd %res#0, %cd_tdesc[%m, %n] <{layout = #c}> : vector<32x32xf32>, !xegpu.tensor_desc<32x32xf32, #c>

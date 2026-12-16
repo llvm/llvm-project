@@ -1532,38 +1532,41 @@ TargetLibraryInfo::getScalarizedMappingInfo(const CallBase &CB) const {
     return nullptr;
   const Function *Callee = CB.getCalledFunction();
   if (!Callee || Callee->isIntrinsic() || Callee->hasLocalLinkage() ||
-      CB.isNoBuiltin())
+      CB.isNoBuiltin() || CB.getCallingConv() != Callee->getCallingConv())
     return nullptr;
   StringRef F = sanitizeFunctionName(Callee->getName());
   if (F.empty())
     return nullptr;
   std::vector<VecDesc>::const_iterator I =
       llvm::lower_bound(ScalarDescs, F, compareWithVectorFnName);
-  if (I == ScalarDescs.end() || I->getVectorFnName() != F || I->isMasked() ||
-      I->getVectorizationFactor() != VecTy->getElementCount())
-    return nullptr;
-  CallingConv::ID CC = I->getCallingConv().value_or(CallingConv::C);
-  if (CB.getCallingConv() != CC || Callee->getCallingConv() != CC)
+  if (I == ScalarDescs.end() || I->getVectorFnName() != F)
     return nullptr;
   // The result is void, the vector or the structure of vectors, the remaining
   // arguments are the vectors or the scalars.
   Type *RetTy = FTy->getReturnType();
-  if ((!RetTy->isVoidTy() &&
-       (!isVectorizedTy(RetTy) ||
-        getVectorizedTypeVF(RetTy) != VecTy->getElementCount())) ||
-      any_of(drop_begin(FTy->params()), [](Type *Ty) {
-        return !isa<FixedVectorType>(Ty) && !VectorType::isValidElementType(Ty);
-      }))
+  bool ValidReturnTy = RetTy->isVoidTy() ||
+                       (isVectorizedTy(RetTy) &&
+                        getVectorizedTypeVF(RetTy) == VecTy->getElementCount());
+  bool ValidParamTys = all_of(drop_begin(FTy->params()), [](Type *Ty) {
+    return isa<FixedVectorType>(Ty) || VectorType::isValidElementType(Ty);
+  });
+  if (!ValidReturnTy || !ValidParamTys)
     return nullptr;
   // The scalarized call must match the prototypes of all the library functions,
   // mapped to the vector function. Only they validate the types of the call.
   // None of them may be disabled for the caller and one must be available.
-  FunctionType *ScalarFTy = toScalarizedFunctionTy(FTy);
+  FunctionType *ScalarFTy = nullptr;
   const VecDesc *VD = nullptr;
   for (; I != ScalarDescs.end() && I->getVectorFnName() == F; ++I) {
+    if (I->isMasked() ||
+        I->getVectorizationFactor() != VecTy->getElementCount() ||
+        I->getCallingConv().value_or(CallingConv::C) != CB.getCallingConv())
+      return nullptr;
     LibFunc LF = getLibFunc(I->getScalarFnName());
     if (LF == NotLibFunc)
       continue;
+    if (!ScalarFTy)
+      ScalarFTy = toScalarizedFunctionTy(FTy);
     if (OverrideAsUnavailable[LF] ||
         !isValidProtoForLibFunc(*ScalarFTy, LF, *Callee->getParent()))
       return nullptr;

@@ -856,8 +856,7 @@ void NonLocalizedStringChecker::checkPreObjCMessage(const ObjCMethodCall &msg,
           dyn_cast_or_null<ObjCStringRegion>(svTitle.getAsRegion())) {
     StringRef stringValue =
         SR->getObjCStringLiteral()->getString()->getString();
-    if ((stringValue.trim().size() == 0 && stringValue.size() > 0) ||
-        stringValue.empty())
+    if (stringValue.trim().empty())
       return;
     if (!IsAggressive && llvm::sys::unicode::columnWidthUTF8(stringValue) < 2)
       return;
@@ -1164,8 +1163,7 @@ void EmptyLocalizationContextChecker::MethodCrawler::VisitObjCMessageExpr(
   StringRef Comment =
       StringRef(Result.getLiteralData(), Result.getLength()).trim('"');
 
-  if ((Comment.trim().size() == 0 && Comment.size() > 0) || // Is Whitespace
-      Comment.empty()) {
+  if (Comment.trim().empty()) {
     reportEmptyContextError(ME);
   }
 }

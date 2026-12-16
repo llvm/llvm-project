@@ -114,8 +114,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *Data, size_t Size) {
   // Parse module
   //
 
-  LLVMContext Context;
-  Context.getLibraryOptions().assign(LibraryOptions);
+  LLVMContext Context(&LibraryOptions);
   auto M = parseAndVerify(Data, Size, Context);
   if (!M) {
     errs() << "error: input module is broken!\n";
@@ -212,8 +211,7 @@ extern "C" LLVM_ATTRIBUTE_USED int LLVMFuzzerInitialize(int *argc,
     exit(1);
   }
 
-  LLVMContext Context;
-  Context.getLibraryOptions().assign(LibraryOptions);
+  LLVMContext Context(&LibraryOptions);
   PassBuilder PB(Context, TM.get());
   ModulePassManager MPM;
   if (auto Err = PB.parsePassPipeline(MPM, PassPipeline)) {
