@@ -1,4 +1,4 @@
-library 'swift-ci-library'
+library 'swift-ci'
 
 pipeline {
     options {
