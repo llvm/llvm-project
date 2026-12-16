@@ -331,12 +331,6 @@ auto isStdSwapCall() {
                   hasArgument(1, hasOptionalOrDerivedType()));
 }
 
-auto isStdForwardCall() {
-  return callExpr(callee(functionDecl(hasName("std::forward"))),
-                  argumentCountIs(1),
-                  hasArgument(0, hasOptionalOrDerivedType()));
-}
-
 auto isAssertionResultOperatorBoolCall() {
   return cxxMemberCallExpr(
       on(expr(unless(cxxThisExpr()))),
@@ -898,14 +892,6 @@ void transferStdSwapCall(const CallExpr *E, const MatchFinder::MatchResult &,
   transferSwap(Arg0Loc, Arg1Loc, State.Env);
 }
 
-void transferStdForwardCall(const CallExpr *E, const MatchFinder::MatchResult &,
-                            LatticeTransferState &State) {
-  assert(E->getNumArgs() == 1);
-
-  if (auto *Loc = State.Env.getStorageLocation(*E->getArg(0)))
-    State.Env.setStorageLocation(*E, *Loc);
-}
-
 const Formula &evaluateEquality(Arena &A, const Formula &EqVal,
                                 const Formula &LHS, const Formula &RHS) {
   // Logically, an optional<T> object is composed of two values - a `has_value`
@@ -1161,9 +1147,6 @@ auto buildTransferMatchSwitch() {
 
       // std::swap
       .CaseOfCFGStmt<CallExpr>(isStdSwapCall(), transferStdSwapCall)
-
-      // std::forward
-      .CaseOfCFGStmt<CallExpr>(isStdForwardCall(), transferStdForwardCall)
 
       // opt.value_or("").empty()
       .CaseOfCFGStmt<Expr>(isValueOrStringEmptyCall(),

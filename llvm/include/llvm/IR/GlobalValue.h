@@ -395,6 +395,9 @@ public:
     return ODR ? WeakODRLinkage : WeakAnyLinkage;
   }
 
+  /// Return the LLVM assembly spelling of a linkage.
+  LLVM_ABI static StringRef getLinkageName(LinkageTypes Linkage);
+
   static bool isExternalLinkage(LinkageTypes Linkage) {
     return Linkage == ExternalLinkage;
   }

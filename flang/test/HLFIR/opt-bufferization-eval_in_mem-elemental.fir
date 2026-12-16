@@ -444,6 +444,55 @@ func.func @_QPtest_equal_shapes(%arg0: !fir.ref<!fir.array<10xf32>> {fir.bindc_n
 // CHECK-NOT:     {{hlfir.eval_in_mem|hlfir.elemental|fir.alloca}}
 // CHECK:         return
 
+// x = s * foo() with a CONTIGUOUS assumed-shape x. Its declare has a
+// fir.shape_shift whose lower bounds are the constant 1, i.e. the default lower
+// bounds, so the temporary is avoided.
+func.func @_QPtest_contiguous_assumed_shape(%arg0: !fir.box<!fir.array<?xf32>> {fir.bindc_name = "x", fir.contiguous}, %arg1: !fir.ref<f32> {fir.bindc_name = "s"}) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.box_addr %arg0 : (!fir.box<!fir.array<?xf32>>) -> !fir.ref<!fir.array<?xf32>>
+  %2:3 = fir.box_dims %arg0, %c0 : (!fir.box<!fir.array<?xf32>>, index) -> (index, index, index)
+  %3 = fir.shape_shift %c1, %2#1 : (index, index) -> !fir.shapeshift<1>
+  %4:2 = hlfir.declare %1(%3) dummy_scope %0 arg 1 uniq_name("_QFtest_contiguous_assumed_shapeEx") fortran_attrs<contiguous> : (!fir.ref<!fir.array<?xf32>>, !fir.shapeshift<1>, !fir.dscope) -> (!fir.box<!fir.array<?xf32>>, !fir.ref<!fir.array<?xf32>>)
+  %5:2 = hlfir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFtest_contiguous_assumed_shapeEs") : (!fir.ref<f32>, !fir.dscope) -> (!fir.ref<f32>, !fir.ref<f32>)
+  %6 = fir.load %5#0 : !fir.ref<f32>
+  %7 = fir.shape %2#1 : (index) -> !fir.shape<1>
+  %8 = hlfir.eval_in_mem shape %7 : (!fir.shape<1>) -> !hlfir.expr<?xf32> {
+  ^bb0(%arg2: !fir.ref<!fir.array<?xf32>>):
+    %11 = fir.call @_QPfoo_dynamic() fastmath<contract> : () -> !fir.array<?xf32>
+    fir.save_result %11 to %arg2(%7) : !fir.array<?xf32>, !fir.ref<!fir.array<?xf32>>, !fir.shape<1>
+  }
+  %9 = hlfir.elemental %7 unordered : (!fir.shape<1>) -> !hlfir.expr<?xf32> {
+  ^bb0(%arg2: index):
+    %11 = hlfir.apply %8, %arg2 : (!hlfir.expr<?xf32>, index) -> f32
+    %12 = arith.mulf %6, %11 fastmath<contract> : f32
+    hlfir.yield_element %12 : f32
+  }
+  hlfir.assign %9 to %4#0 : !hlfir.expr<?xf32>, !fir.box<!fir.array<?xf32>>
+  hlfir.destroy %9 : !hlfir.expr<?xf32>
+  hlfir.destroy %8 : !hlfir.expr<?xf32>
+  return
+}
+func.func private @_QPfoo_dynamic() -> !fir.array<?xf32>
+
+// CHECK-LABEL: func.func @_QPtest_contiguous_assumed_shape(
+// CHECK:         %[[X:.*]]:2 = hlfir.declare %{{.*}}(%{{.*}}) dummy_scope %{{.*}} arg 1 uniq_name("_QFtest_contiguous_assumed_shapeEx")
+// CHECK-NOT:     {{hlfir.eval_in_mem|hlfir.elemental|fir.alloca|fir.allocmem}}
+// CHECK:         %[[CALL:.*]] = fir.call @_QPfoo_dynamic() fastmath<contract> : () -> !fir.array<?xf32>
+// CHECK-NOT:     {{hlfir.eval_in_mem|hlfir.elemental|fir.alloca|fir.allocmem}}
+// CHECK:         fir.save_result %[[CALL]] to %[[X]]#1(%{{.*}}) : !fir.array<?xf32>, !fir.ref<!fir.array<?xf32>>, !fir.shape<1>
+// CHECK-NOT:     {{hlfir.eval_in_mem|hlfir.elemental|fir.alloca|fir.allocmem}}
+// CHECK:         fir.do_loop %[[I:.*]] = %{{.*}} to %{{.*}} step %{{.*}} unordered {
+// CHECK:           %[[ELT:.*]] = hlfir.designate %[[X]]#0 (%[[I]])
+// CHECK:           %[[VAL:.*]] = fir.load %[[ELT]] : !fir.ref<f32>
+// CHECK:           %[[RES:.*]] = arith.mulf %{{.*}}, %[[VAL]] fastmath<contract> : f32
+// CHECK:           %[[DST:.*]] = hlfir.designate %[[X]]#0 (%[[I]])
+// CHECK:           hlfir.assign %[[RES]] to %[[DST]] : f32, !fir.ref<f32>
+// CHECK:         }
+// CHECK-NOT:     {{hlfir.eval_in_mem|hlfir.elemental|fir.alloca|fir.allocmem}}
+// CHECK:         return
+
 // x = s * foo() with x(0:9): the loads from x would be indexed with the lower
 // bound added, which prevents turning the elemental into an in-place update of
 // x, so the temporary is kept.
