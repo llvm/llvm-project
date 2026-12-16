@@ -1325,10 +1325,8 @@ LogicalResult ModuleImport::convertIFuncs() {
 }
 
 LogicalResult ModuleImport::convertDataLayout() {
-  DataLayoutSpecInterface spec = LLVM::detail::importDataLayout(
-      llvmModule->getDataLayout(), context, mlirModule.getLoc());
-  if (!spec)
-    return failure();
+  DataLayoutSpecInterface spec =
+      translateDataLayout(llvmModule->getDataLayout(), context);
   mlirModule->setDiscardableAttr(DLTIDialect::kDataLayoutAttrName, spec);
   return success();
 }

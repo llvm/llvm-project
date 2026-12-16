@@ -41,13 +41,6 @@ FloatType mlir::LLVM::detail::getFloatType(MLIRContext *context,
 DataLayoutSpecInterface
 mlir::translateDataLayout(const llvm::DataLayout &layout,
                           MLIRContext *context) {
-  return LLVM::detail::importDataLayout(layout, context, std::nullopt);
-}
-
-DataLayoutSpecInterface
-mlir::LLVM::detail::importDataLayout(const llvm::DataLayout &layout,
-                                     MLIRContext *context,
-                                     std::optional<Location> loc) {
   Builder builder(context);
   SmallVector<DataLayoutEntryInterface> entries;
 
@@ -79,22 +72,35 @@ mlir::LLVM::detail::importDataLayout(const llvm::DataLayout &layout,
     addType(builder.getIntegerType(spec.BitWidth),
             {inBits(spec.ABIAlign), inBits(spec.PrefAlign)});
   for (const llvm::DataLayout::PrimitiveSpec &spec : layout.getFloatSpecs()) {
-    if (FloatType type = getFloatType(context, spec.BitWidth))
+    if (FloatType type = LLVM::detail::getFloatType(context, spec.BitWidth))
       addType(type, {inBits(spec.ABIAlign), inBits(spec.PrefAlign)});
     else
       addAlignment(LLVMDialect::kFloatAlignmentPrefix, spec);
   }
   for (const llvm::DataLayout::PointerSpec &spec : layout.getPointerSpecs()) {
-    if (loc && !spec.AddrSpaceName.empty())
-      emitWarning(*loc, "ignoring name '")
-          << spec.AddrSpaceName << "' for address space " << spec.AddrSpace;
-    if (loc && (spec.HasExternalState || spec.HasUnstableRepresentation ||
-                !spec.NullPtrValue.isZero()))
-      emitWarning(*loc, "unhandled pointer properties for address space ")
-          << spec.AddrSpace;
     addType(LLVMPointerType::get(context, spec.AddrSpace),
             {spec.BitWidth, inBits(spec.ABIAlign), inBits(spec.PrefAlign),
              spec.IndexBitWidth});
+    SmallVector<NamedAttribute, 4> properties;
+    if (spec.HasUnstableRepresentation)
+      properties.push_back(
+          builder.getNamedAttr("unstable", builder.getUnitAttr()));
+    if (spec.HasExternalState)
+      properties.push_back(
+          builder.getNamedAttr("external_state", builder.getUnitAttr()));
+    if (!spec.NullPtrValue.isZero())
+      properties.push_back(
+          builder.getNamedAttr("all_ones_null", builder.getUnitAttr()));
+    if (!spec.AddrSpaceName.empty())
+      properties.push_back(builder.getNamedAttr(
+          "name", builder.getStringAttr(spec.AddrSpaceName)));
+    if (!properties.empty()) {
+      auto key = StringAttr::get(context,
+                                 Twine(LLVMDialect::kPointerPropertiesPrefix) +
+                                     Twine(spec.AddrSpace));
+      entries.push_back(
+          DataLayoutEntryAttr::get(key, builder.getDictionaryAttr(properties)));
+    }
   }
   for (const llvm::DataLayout::PrimitiveSpec &spec : layout.getVectorSpecs())
     addAlignment(LLVMDialect::kVectorAlignmentPrefix, spec);

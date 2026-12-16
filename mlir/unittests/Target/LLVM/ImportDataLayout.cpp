@@ -20,7 +20,7 @@
 
 using namespace mlir;
 
-TEST(ImportDataLayout, UnsupportedProperties) {
+TEST(ImportDataLayout, PreservedProperties) {
   DialectRegistry registry;
   registry.insert<LLVM::LLVMDialect, DLTIDialect>();
   MLIRContext context(registry);
@@ -29,12 +29,17 @@ TEST(ImportDataLayout, UnsupportedProperties) {
   auto llvmModule = std::make_unique<llvm::Module>("test", llvmContext);
   llvmModule->setDataLayout(llvm::DataLayout("f24:32-p1(custom):32:32:64:16"));
 
-  // Both entry points preserve the float alignment and omit the pointer name.
   DataLayoutSpecInterface expected =
-      translateDataLayout(llvm::DataLayout("f24:32-p1:32:32:64:16"), &context);
+      translateDataLayout(llvmModule->getDataLayout(), &context);
   ASSERT_TRUE(expected);
-  EXPECT_EQ(translateDataLayout(llvmModule->getDataLayout(), &context),
-            expected);
+  EXPECT_TRUE(expected.getSpecForIdentifier(
+      StringAttr::get(&context, "llvm.float_alignment.24")));
+  DataLayoutEntryInterface pointerProperties = expected.getSpecForIdentifier(
+      StringAttr::get(&context, "llvm.pointer_properties.1"));
+  ASSERT_TRUE(pointerProperties);
+  auto properties = cast<DictionaryAttr>(pointerProperties.getValue());
+  EXPECT_EQ(properties.getAs<StringAttr>("name"),
+            StringAttr::get(&context, "custom"));
 
   OwningOpRef<ModuleOp> module =
       translateLLVMIRToModule(std::move(llvmModule), &context);

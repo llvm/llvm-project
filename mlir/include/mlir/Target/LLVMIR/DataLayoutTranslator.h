@@ -25,11 +25,7 @@ FailureOr<llvm::DataLayout> translateDataLayout(DataLayoutSpecInterface spec,
                                                 const DataLayout &dataLayout,
                                                 Location loc);
 
-/// Translate the LLVM data layout to a DLTI specification without emitting
-/// diagnostics.
-/// Pointer entries retain the address space number, size, ABI and preferred
-/// alignments and index width, but omit address space names, nonzero null
-/// pointer values, external state and unstable representations.
+/// Translate an LLVM data layout into a structured MLIR layout specification.
 DataLayoutSpecInterface translateDataLayout(const llvm::DataLayout &dataLayout,
                                             MLIRContext *context);
 } // namespace mlir
