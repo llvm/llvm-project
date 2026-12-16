@@ -4901,7 +4901,9 @@ bool AMDGPUDAGToDAGISel::SelectBITOP3(SDValue In, SDValue &Src0, SDValue &Src1,
     // Avoid using BITOP3 for OR3, XOR3, AND_OR. This is not faster but makes
     // asm more readable. This cannot be modeled with AddedComplexity because
     // selector does not know how many operations did we match.
-    if ((In.getOpcode() == ISD::XOR || In.getOpcode() == ISD::OR) &&
+    if ((In.getOpcode() == ISD::OR ||
+         (In.getOpcode() == ISD::XOR &&
+          (Subtarget->hasXor3Insts() || Src.size() < 3))) &&
         (In.getOperand(0).getOpcode() == In.getOpcode() ||
          In.getOperand(1).getOpcode() == In.getOpcode()))
       return false;
