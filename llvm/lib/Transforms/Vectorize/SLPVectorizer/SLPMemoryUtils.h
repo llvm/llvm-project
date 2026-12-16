@@ -32,6 +32,7 @@ class DataLayout;
 class DominatorTree;
 class FixedVectorType;
 class IRBuilderBase;
+class Loop;
 class SCEV;
 class ScalarEvolution;
 class TargetLibraryInfo;
@@ -147,6 +148,12 @@ bool isMaskedStoreCompress(ArrayRef<Value *> VL, ArrayRef<Value *> PointerOps,
                            SmallVectorImpl<int> &ReuseShuffleIndices,
                            FixedVectorType *&StoreVecTy,
                            SLPAnalysisCache &Cache);
+
+/// Returns the constant byte step of \p Ptr over \p L, 0 if it is
+/// loop-invariant, or std::nullopt if it is neither or the step does not fit in
+/// int64_t.
+std::optional<int64_t> getConstantLoopStrideInBytes(Value *Ptr, const Loop *L,
+                                                    ScalarEvolution &SE);
 
 /// Clusters \p VL pointers by (basic block, underlying object) pair and sorts
 /// each cluster by offset. Returns false and leaves \p SortedIndices empty if

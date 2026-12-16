@@ -53,7 +53,6 @@
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
-#include "llvm/Analysis/ScalarEvolutionPatternMatch.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
@@ -275,8 +274,8 @@ public:
   InstructionCost getSpillCost();
 
   /// \returns true if \p LoadTE loses store-to-load forwarding against the
-  /// store anchored at \p BaseStore (widened by \p StoreE when non-null) in
-  /// \p L.
+  /// store anchored at \p BaseStore in \p L. \p StoreE is the vector store
+  /// entry of this tree, or null for any other store.
   bool storeConflictsWithLoad(StoreInst *BaseStore, const TreeEntry *StoreE,
                               const TreeEntry &LoadTE, const Loop *L);
 
@@ -285,17 +284,6 @@ public:
   /// checked once, at its full width. Stores widened by an earlier tree are
   /// part of the same per-loop store list. The load width comes from \p LoadTE.
   bool findStoreLoadForwardingHazardForLoad(const TreeEntry &LoadTE);
-
-  /// Returns the constant loop-carried byte stride of \p Ptr in \p L, i.e. the
-  /// step of its affine SCEV recurrence, 0 when \p Ptr is loop-invariant (it
-  /// never moves, so its "stride" is trivially constant), or std::nullopt when
-  /// \p Ptr is neither a simple affine recurrence in \p L with a constant step
-  /// nor loop-invariant. This is the same notion as LoopAccessAnalysis's
-  /// CommonStride; it is computed here directly from ScalarEvolution rather
-  /// than via getPtrStride, whose no-wrap versioning and
-  /// PredicatedScalarEvolution machinery is meant for legality, not costing.
-  std::optional<int64_t> getConstantLoopStrideInBytes(Value *Ptr,
-                                                      const Loop *L) const;
 
   TargetTransformInfo::TargetCostKind getCostKind() const { return CostKind; }
 
@@ -2249,6 +2237,7 @@ public:
     // The code emitted in place of the erased scalars may invalidate the cached
     // analyses results.
     Cache.clear();
+    LoopSimpleStores.clear();
   }
 
   /// Checks if the instruction was already analyzed for being possible
@@ -4063,7 +4052,7 @@ private:
   SmallPtrSet<BasicBlock *, 4> ScalarFallbackBlocks;
 
   /// Simple stores of each loop with their underlying objects, collected on
-  /// first use. Lives for the whole BoUpSLP, not one candidate.
+  /// first use. Cleared when vectorized scalars are erased.
   SmallDenseMap<const Loop *,
                 SmallVector<std::pair<const Value *, StoreInst *>>>
       LoopSimpleStores;
@@ -26627,12 +26616,6 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         ST = Inst;
       }
 
-      if (E->State == TreeEntry::Vectorize)
-        if (auto It = LoopSimpleStores.find(LI->getLoopFor(ST->getParent()));
-            It != LoopSimpleStores.end())
-          It->second.emplace_back(getUnderlyingObject(Ptr),
-                                  cast<StoreInst>(ST));
-
       Value *V = PropagateIRFlags(ST);
 
       E->VectorizedValue = V;
@@ -31362,19 +31345,6 @@ bool SLPVectorizerPass::runImpl(Function &F, ScalarEvolution *SE_,
   return Changed;
 }
 
-std::optional<int64_t>
-BoUpSLP::getConstantLoopStrideInBytes(Value *Ptr, const Loop *L) const {
-  using namespace SCEVPatternMatch;
-  const SCEV *PtrSCEV = SE->getSCEV(Ptr);
-  if (SE->isLoopInvariant(PtrSCEV, L))
-    return 0;
-  const APInt *Step;
-  if (!match(PtrSCEV, m_scev_AffineAddRec(m_SCEV(), m_scev_APInt(Step),
-                                          m_SpecificLoop(L))) ||
-      Step->getSignificantBits() > 63)
-    return std::nullopt;
-  return Step->getSExtValue();
-}
 bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
                                      const TreeEntry *StoreE,
                                      const TreeEntry &LoadTE, const Loop *L) {
@@ -31531,7 +31501,7 @@ bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
   // stored bytes. A loop-invariant address overlaps on every iteration, so the
   // same overlap test applies when the store does not dominate the load.
   std::optional<int64_t> StoreStride =
-      getConstantLoopStrideInBytes(BaseStore->getPointerOperand(), L);
+      getConstantLoopStrideInBytes(BaseStore->getPointerOperand(), L, *SE);
   if (!StoreStride)
     return false;
   if (*StoreStride == 0)
@@ -31544,7 +31514,7 @@ bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
     return false;
   // A later iteration re-reads the stored bytes only if some k >= 1 gives
   //   -(Offset + LoadBytes) < k * |S| < StoreBytes - Offset.
-  uint64_t Stride = static_cast<uint64_t>(std::abs(*StoreStride));
+  uint64_t Stride = AbsoluteValue(*StoreStride);
   uint64_t Hi =
       static_cast<uint64_t>(StoreBytes) - static_cast<uint64_t>(Offset);
   uint64_t K = 1;
@@ -31582,6 +31552,7 @@ bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
 }
 
 bool BoUpSLP::findStoreLoadForwardingHazardForLoad(const TreeEntry &LoadTE) {
+  assert(LoadTE.hasState() && "Expected a load entry with a valid state");
   // The wide load is emitted in the main op's block. A copyable first load
   // may sit in a predecessor, so only the address comes from that load.
   const Loop *LoadL = LI->getLoopFor(LoadTE.getMainOp()->getParent());
