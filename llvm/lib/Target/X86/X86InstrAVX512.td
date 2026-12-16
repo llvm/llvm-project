@@ -29,15 +29,18 @@ multiclass AVX512_maskable_custom<bits<8> O, Format F,
                                   bit IsKCommutable = 0,
                                   bit IsKZCommutable = IsCommutable,
                                   string ClobberConstraint = "",
-                                  string Suffix = ""> {
-  let isCommutable = IsCommutable, Constraints = ClobberConstraint in
+                                  string Suffix = "",
+                                  list<SchedReadWrite> UnmaskedSched = [],
+                                  list<SchedReadWrite> MaskedSched = []> {
+  let isCommutable = IsCommutable, Constraints = ClobberConstraint,
+      SchedRW = UnmaskedSched in
     def Suffix: AVX512<O, F, Outs, Ins,
                             OpcodeStr#"\t{"#AttSrcAsm#", $dst|"#
                                           "$dst, "#IntelSrcAsm#"}",
                             Pattern>;
 
   // Prefer over VMOV*rrk Pat<>
-  let isCommutable = IsKCommutable in
+  let isCommutable = IsKCommutable, SchedRW = MaskedSched in
     def k#Suffix: AVX512<O, F, Outs, MaskingIns,
                               OpcodeStr#"\t{"#AttSrcAsm#", $dst {${mask}}|"#
                                             "$dst {${mask}}, "#IntelSrcAsm#"}",
@@ -52,7 +55,7 @@ multiclass AVX512_maskable_custom<bits<8> O, Format F,
   // Zero mask does not add any restrictions to commute operands transformation.
   // So, it is Ok to use IsCommutable instead of IsKCommutable.
   let isCommutable = IsKZCommutable, // Prefer over VMOV*rrkz Pat<>
-      Constraints = ClobberConstraint in
+      Constraints = ClobberConstraint, SchedRW = MaskedSched in
     def kz#Suffix: AVX512<O, F, Outs, ZeroMaskingIns,
                                OpcodeStr#"\t{"#AttSrcAsm#", $dst {${mask}} {z}|"#
                                              "$dst {${mask}} {z}, "#IntelSrcAsm#"}",
@@ -74,7 +77,9 @@ multiclass AVX512_maskable_common<bits<8> O, Format F, X86VectorVTInfo _,
                                   bit IsKCommutable = 0,
                                   bit IsKZCommutable = IsCommutable,
                                   string ClobberConstraint = "",
-                                  string Suffix = ""> :
+                                  string Suffix = "",
+                                  list<SchedReadWrite> UnmaskedSched = [],
+                                  list<SchedReadWrite> MaskedSched = []> :
   AVX512_maskable_custom<O, F, Outs, Ins, MaskingIns, ZeroMaskingIns, OpcodeStr,
                          AttSrcAsm, IntelSrcAsm,
                          [(set _.RC:$dst, RHS)],
@@ -83,7 +88,7 @@ multiclass AVX512_maskable_common<bits<8> O, Format F, X86VectorVTInfo _,
                                (Select _.KRCWM:$mask, RHS, _.ImmAllZerosV))],
                          MaskingConstraint, IsCommutable,
                          IsKCommutable, IsKZCommutable, ClobberConstraint,
-                         Suffix>;
+                         Suffix, UnmaskedSched, MaskedSched>;
 
 // This multiclass generates the unconditional/non-masking, the masking and
 // the zero-masking variant of the vector instruction.  In the masking case, the
@@ -119,14 +124,17 @@ multiclass AVX512_maskable<bits<8> O, Format F, X86VectorVTInfo _,
                            bit IsKZCommutable = IsCommutable,
                            SDPatternOperator Select = vselect_mask,
                            string ClobberConstraint = "",
-                           string Suffix = ""> :
+                           string Suffix = "",
+                           list<SchedReadWrite> UnmaskedSched = [],
+                           list<SchedReadWrite> MaskedSched = []> :
    AVX512_maskable_common<O, F, _, Outs, Ins,
                           !con((ins _.RC:$src0, _.KRCWM:$mask), Ins),
                           !con((ins _.KRCWM:$mask), Ins),
                           OpcodeStr, AttSrcAsm, IntelSrcAsm, RHS,
                           (Select _.KRCWM:$mask, RHS, _.RC:$src0),
                           Select, "$src0 = $dst", IsCommutable, IsKCommutable,
-                          IsKZCommutable, ClobberConstraint, Suffix>;
+                          IsKZCommutable, ClobberConstraint, Suffix,
+                          UnmaskedSched, MaskedSched>;
 
 // This multiclass generates the unconditional/non-masking, the masking and
 // the zero-masking variant of the scalar instruction.
@@ -10643,11 +10651,12 @@ let Predicates = [HasDQI, NoBWI, HasVLX] in {
 //
 
 multiclass compress_by_vec_width_common<bits<8> opc, X86VectorVTInfo _,
-                                 string OpcodeStr, X86FoldableSchedWriteStore sched> {
+                                 string OpcodeStr, X86FoldableSchedWriteStore sched,
+                                 SchedWrite maskedSched> {
   defm rr : AVX512_maskable<opc, MRMDestReg, _, (outs _.RC:$dst),
               (ins _.RC:$src1), OpcodeStr, "$src1", "$src1",
-              (null_frag)>, AVX5128IBase,
-              Sched<[sched]>;
+              (null_frag), UnmaskedSched = [sched],
+              MaskedSched = [maskedSched]>, AVX5128IBase;
 
   let mayStore = 1, hasSideEffects = 0 in
   def mr : AVX5128I<opc, MRMDestMem, (outs),
@@ -10687,28 +10696,31 @@ multiclass compress_by_vec_width_lowering<X86VectorVTInfo _, string Name> {
 }
 
 multiclass compress_by_elt_width<bits<8> opc, string OpcodeStr,
-                                 X86FoldableSchedWriteStore sched,
+                                 X86SchedWriteStoreWidths sched,
                                  AVX512VLVectorVTInfo VTInfo,
                                  Predicate Pred = HasAVX512> {
   let Predicates = [Pred] in
-  defm Z : compress_by_vec_width_common<opc, VTInfo.info512, OpcodeStr, sched>,
+  defm Z : compress_by_vec_width_common<opc, VTInfo.info512, OpcodeStr,
+                                            sched.ZMM, WriteVecCompressMaskedZ>,
            compress_by_vec_width_lowering<VTInfo.info512, NAME>, EVEX_V512;
 
   let Predicates = [Pred, HasVLX] in {
-    defm Z256 : compress_by_vec_width_common<opc, VTInfo.info256, OpcodeStr, sched>,
+    defm Z256 : compress_by_vec_width_common<opc, VTInfo.info256, OpcodeStr,
+                                            sched.YMM, WriteVecCompressMaskedY>,
                 compress_by_vec_width_lowering<VTInfo.info256, NAME>, EVEX_V256;
-    defm Z128 : compress_by_vec_width_common<opc, VTInfo.info128, OpcodeStr, sched>,
+    defm Z128 : compress_by_vec_width_common<opc, VTInfo.info128, OpcodeStr,
+                                            sched.XMM, WriteVecCompressMaskedX>,
                 compress_by_vec_width_lowering<VTInfo.info128, NAME>, EVEX_V128;
   }
 }
 
-defm VPCOMPRESSD : compress_by_elt_width <0x8B, "vpcompressd", WriteVecCompress,
+defm VPCOMPRESSD : compress_by_elt_width <0x8B, "vpcompressd", SchedWriteVecCompress,
                                           avx512vl_i32_info>, EVEX;
-defm VPCOMPRESSQ : compress_by_elt_width <0x8B, "vpcompressq", WriteVecCompress,
+defm VPCOMPRESSQ : compress_by_elt_width <0x8B, "vpcompressq", SchedWriteVecCompress,
                                           avx512vl_i64_info>, EVEX, REX_W;
-defm VCOMPRESSPS : compress_by_elt_width <0x8A, "vcompressps", WriteVecCompress,
+defm VCOMPRESSPS : compress_by_elt_width <0x8A, "vcompressps", SchedWriteVecCompress,
                                           avx512vl_f32_info>, EVEX;
-defm VCOMPRESSPD : compress_by_elt_width <0x8A, "vcompresspd", WriteVecCompress,
+defm VCOMPRESSPD : compress_by_elt_width <0x8A, "vcompresspd", SchedWriteVecCompress,
                                           avx512vl_f64_info>, EVEX, REX_W;
 
 // expand
@@ -10716,8 +10728,8 @@ multiclass expand_by_vec_width<bits<8> opc, X86VectorVTInfo _,
                                  string OpcodeStr, X86FoldableSchedWrite sched> {
   defm rr : AVX512_maskable<opc, MRMSrcReg, _, (outs _.RC:$dst),
               (ins _.RC:$src1), OpcodeStr, "$src1", "$src1",
-              (null_frag)>, AVX5128IBase,
-              Sched<[sched]>;
+              (null_frag), UnmaskedSched = [sched],
+              MaskedSched = [WriteVecExpandMasked]>, AVX5128IBase;
 
   let mayLoad = 1 in
   defm rm : AVX512_maskable<opc, MRMSrcMem, _, (outs _.RC:$dst),
@@ -12550,9 +12562,9 @@ defm VPSHLD  : VBMI2_shift_imm<0x70, 0x71, "vpshld", X86VShld, SchedWriteVecIMul
 defm VPSHRD  : VBMI2_shift_imm<0x72, 0x73, "vpshrd", X86VShrd, SchedWriteVecIMul>;
 
 // Compress
-defm VPCOMPRESSB : compress_by_elt_width<0x63, "vpcompressb", WriteVecCompress,
+defm VPCOMPRESSB : compress_by_elt_width<0x63, "vpcompressb", SchedWriteVecCompress,
                                          avx512vl_i8_info, HasVBMI2>, EVEX;
-defm VPCOMPRESSW : compress_by_elt_width <0x63, "vpcompressw", WriteVecCompress,
+defm VPCOMPRESSW : compress_by_elt_width <0x63, "vpcompressw", SchedWriteVecCompress,
                                           avx512vl_i16_info, HasVBMI2>, EVEX, REX_W;
 
 let Predicates = [HasVBMI2] in {

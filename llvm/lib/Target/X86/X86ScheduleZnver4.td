@@ -1743,13 +1743,16 @@ def : InstRW<[Zn4PERMIT2_128], (instregex
 	"VPERM(I2|T2)(B|D|Q)Z128(rr|rrk|rrkz)"
 	)>;
 
+defm : X86WriteRes<WriteVecCompressX, [Zn4FPFMisc12], 2, [2], 1>;
+defm : X86WriteRes<WriteVecCompressY, [Zn4FPFMisc12], 4, [2], 1>;
+defm : X86WriteRes<WriteVecCompressZ, [Zn4FPFMisc12], 5, [2], 1>;
+
 def Zn4PERMIT2_128rr:SchedWriteRes<[Zn4FPFMisc12]> {
   let Latency = 2;
   let ReleaseAtCycles = [2];
   let NumMicroOps = 1;
 }
 def : InstRW<[Zn4PERMIT2_128rr], (instregex
-	"V(P?)COMPRESS(B|W|D|Q|PD|PS|SD|SQ)Z128(rr|rrk|rrkz)",
 	"VPERM(B|D|Q|W)(Z128?)(rr|rrk|rrkz)"
 	)>;
 
@@ -1761,7 +1764,6 @@ def Zn4PERMIT2_256: SchedWriteRes<[Zn4FPFMisc12]> {
 def : InstRW<[Zn4PERMIT2_256], (instregex
 	"VPERM(I2|T2)(PS|PD|W)Z256(rr|rrk|rrkz)",
 	"VPERMP(S|D)Z256(rr|rrk|rrkz)",
-	"V(P?)COMPRESS(B|W|D|Q|PD|PS|SD|SQ)Z256(rr|rrk|rrkz)",
 	"VPERM(B|D|Q|W)Z256(rr|rrk|rrkz)",
 	"VPERM(I2|Q|T2)(B|D|Q)Z256(rr|rrk|rrkz)",
 	"VPEXPAND(B|W)Z256(rr|rrk|rrkz)"
@@ -1776,7 +1778,6 @@ def : InstRW<[Zn4PERMIT2Z], (instregex
 	"VPERM(I2|T2)(PS|PD|W)Z(rr|rrk|rrkz)",
 	"VPERM(B|D|W)Z(rr|rrk|rrkz)",
 	"VPERM(I2|Q|T2)(B|D|Q)Z(rr|rrk|rrkz)",
-	"V(P?)COMPRESS(B|W|D|Q|PD|PS|SD|SQ)Z(rr|rrk|rrkz)",
 	"VPEXPAND(B|W)Z(rr|rrk|rrkz)",
 	"VPERMP(S|D)Z(rr|rrk|rrkz)"
 	)>;

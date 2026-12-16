@@ -544,7 +544,13 @@ defm WriteVPMOV256 : X86SchedWritePair<ReadAfterVecYLd>; // 256-bit width packed
 defm WriteVarShuffle256 : X86SchedWritePair<ReadAfterVecYLd>; // 256-bit width vector variable shuffles.
 // AVX-512 vector operations with expanding loads or folded stores.
 defm WriteVecExpand : X86SchedWritePairFallback<WriteVarShuffle256, ReadAfterVecYLd>;
-defm WriteVecCompress : X86SchedWriteStorePairFallback<WriteVarShuffle256>;
+defm WriteVecCompressX : X86SchedWriteStorePairFallback<WriteVarShuffle256>;
+defm WriteVecCompressY : X86SchedWriteStorePairFallback<WriteVarShuffle256>;
+defm WriteVecCompressZ : X86SchedWriteStorePairFallback<WriteVarShuffle256>;
+def WriteVecCompressMaskedX : SchedWriteFallback<WriteVecCompressX>;
+def WriteVecCompressMaskedY : SchedWriteFallback<WriteVecCompressY>;
+def WriteVecCompressMaskedZ : SchedWriteFallback<WriteVecCompressZ>;
+def WriteVecExpandMasked : SchedWriteFallback<WriteVecExpand>;
 defm WriteVecTruncateX : X86SchedWriteStorePairFallback<WriteVPMOV256>;
 defm WriteVecTruncateY : X86SchedWriteStorePairFallback<WriteVPMOV256>;
 defm WriteVecTruncateZ : X86SchedWriteStorePairFallback<WriteVPMOV256>;
@@ -733,6 +739,9 @@ def SchedWritePSADBW
 def SchedWriteVecExtend
  : X86SchedWriteWidths<WriteShuffle, WriteShuffleX,
                        WriteVPMOV256, WriteVPMOV256>;
+def SchedWriteVecCompress
+ : X86SchedWriteStoreWidths<WriteVecCompressX, WriteVecCompressY,
+                            WriteVecCompressZ>;
 def SchedWriteVecTruncate
  : X86SchedWriteStoreWidths<WriteVecTruncateX, WriteVecTruncateY,
                             WriteVecTruncateZ>;
