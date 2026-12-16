@@ -437,7 +437,7 @@ public:
   RelType type;
   uint32_t r_sym;
   // Initially input addend, then the output addend after
-  // RelocationSection<ELFT>::writeTo.
+  // RelocationSection::writeTo.
   int64_t addend;
 
 private:
@@ -548,22 +548,17 @@ protected:
   bool combreloc;
 };
 
-template <class ELFT>
 class RelocationSection final : public RelocationBaseSection {
-  using Elf_Rel = typename ELFT::Rel;
-  using Elf_Rela = typename ELFT::Rela;
-
 public:
   RelocationSection(Ctx &, StringRef name, bool combreloc,
                     unsigned concurrency);
   void writeTo(uint8_t *buf) override;
+
+private:
+  template <class ELFT> void writeToImpl(uint8_t *buf);
 };
 
-template <class ELFT>
 class AndroidPackedRelocationSection final : public RelocationBaseSection {
-  using Elf_Rel = typename ELFT::Rel;
-  using Elf_Rela = typename ELFT::Rela;
-
 public:
   AndroidPackedRelocationSection(Ctx &, StringRef name, unsigned concurrency);
 
