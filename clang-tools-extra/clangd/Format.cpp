@@ -205,12 +205,15 @@ getIncrementalChangesAfterNewline(llvm::StringRef Code, unsigned Cursor,
     cantFail(Result.Changes.add(
         replacement(Code, StringRef(Trailing.begin(), TrailWS), "")));
 
-  // Inside a block comment, continue a "*" prefix if there is one. Don't
-  // reformat: the leading line is comment text, so clang-format could only
-  // re-indent the comment.
+  // Inside a block comment, continue a "*" prefix if there is one. In that case
+  // don't reformat: the leading line is (mostly) comment text, and reformatting
+  // code before a "/**" could misalign the star we insert.
   if (std::optional<unsigned> Start = blockCommentStart(Code, Cursor, Style)) {
     unsigned LeadingOffset = Leading.data() - Code.data();
     StringRef LeadingTrim = Leading.ltrim();
+    StringRef LeadingIndent = Leading.drop_back(LeadingTrim.size());
+    unsigned LeadingIndentWidth =
+        columnWidthWithTabs(LeadingIndent, Style.TabWidth);
     std::optional<unsigned> StarColumn;
     if (*Start >= LeadingOffset) {
       // The comment opens on the leading line: only "/**" starts continuation.
@@ -220,19 +223,13 @@ getIncrementalChangesAfterNewline(llvm::StringRef Code, unsigned Cursor,
                                 Style.TabWidth) +
             1;
     } else if (LeadingTrim.starts_with("*")) {
-      StarColumn = columnWidthWithTabs(Leading.drop_back(LeadingTrim.size()),
-                                       Style.TabWidth);
+      StarColumn = LeadingIndentWidth;
     }
     if (StarColumn) {
       Result.Reformat = false;
       // Reuse the leading line's indentation, so tabs are kept, and pad it
-      // with spaces up to the star column.
-      StringRef LeadingIndent = Leading.drop_back(LeadingTrim.size());
-      // If there is code before the "/**", use spaces only.
-      if (*Start >= LeadingOffset && LeadingTrim.data() != Code.data() + *Start)
-        LeadingIndent = "";
-      unsigned Pad =
-          *StarColumn - columnWidthWithTabs(LeadingIndent, Style.TabWidth);
+      // with spaces up to the star column (e.g. past any code before "/**").
+      unsigned Pad = *StarColumn - LeadingIndentWidth;
       cantFail(Result.Changes.add(
           replacement(Code, Indentation,
                       LeadingIndent.str() + std::string(Pad, ' ') + "* ")));

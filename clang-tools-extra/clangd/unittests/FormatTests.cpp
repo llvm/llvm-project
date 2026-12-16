@@ -326,10 +326,10 @@ const char* s = "/*";
                      "\t/*\n\t * a\n\t * ^\n\t */\n", TabStyle);
   // After "/**", copy the indentation before it and align the star.
   expectAfterNewline("\t/**\n^\n\t */\n", "\t/**\n\t * ^\n\t */\n", TabStyle);
-  // With code before "/**", fall back to spaces.
-  expectAfterNewline("\tint x; /**\n^\n            */\n",
-                     "\tint x; /**\n            * ^\n            */\n",
-                     TabStyle);
+  // With code before "/**", keep the indentation and pad past the code with
+  // spaces.
+  expectAfterNewline("\tint x; /**\n^\n\t        */\n",
+                     "\tint x; /**\n\t        * ^\n\t        */\n", TabStyle);
 }
 
 TEST(FormatIncremental, Indentation) {
