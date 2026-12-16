@@ -99,8 +99,10 @@ __device__ inline void *operator new[](__SIZE_TYPE__, void *__ptr) CUDA_NOEXCEPT
   return __ptr;
 }
 #endif
+#if !(_LIBCPP_VERSION >= 230000 && _LIBCPP_STD_VER >= 26)
 __device__ inline void operator delete(void *, void *) CUDA_NOEXCEPT {}
 __device__ inline void operator delete[](void *, void *) CUDA_NOEXCEPT {}
+#endif
 
 #pragma pop_macro("CUDA_NOEXCEPT")
 
