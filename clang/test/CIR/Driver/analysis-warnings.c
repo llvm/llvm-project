@@ -24,19 +24,19 @@
 // RUN: %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings=return-type -Wunused-variable -emit-cir -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CIR
 // RUN: %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings=return-type -Wunused-variable -emit-llvm -S %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CIR
 // RUN: %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings=return-type -Wunused-variable -emit-llvm -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CIR
-// RUN: %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings=return-type -Wunused-variable -S %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CIR
-// RUN: %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings=return-type -Wunused-variable -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CIR
+// RUN: %if x86-registered-target %{ %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings=return-type -Wunused-variable -S %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CIR %}
+// RUN: %if x86-registered-target %{ %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings=return-type -Wunused-variable -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CIR %}
 // The same, end to end.
-// RUN: %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings -Wunused-variable -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CIR
-// RUN: %clang --target=x86_64-unknown-linux-gnu -fclangir -fno-clangir-analysis-warnings -fclangir-analysis-warnings=return-type -Wunused-variable -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CIR
-// RUN: %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings -fno-clangir-analysis-warnings -Wunused-variable -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CFG
-// RUN: %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings=return-type -fno-clangir-analysis-warnings -Wunused-variable -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CFG
+// RUN: %if x86-registered-target %{ %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings -Wunused-variable -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CIR %}
+// RUN: %if x86-registered-target %{ %clang --target=x86_64-unknown-linux-gnu -fclangir -fno-clangir-analysis-warnings -fclangir-analysis-warnings=return-type -Wunused-variable -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CIR %}
+// RUN: %if x86-registered-target %{ %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings -fno-clangir-analysis-warnings -Wunused-variable -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CFG %}
+// RUN: %if x86-registered-target %{ %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings=return-type -fno-clangir-analysis-warnings -Wunused-variable -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CFG %}
 // CIR: warning: unused variable 'u'
 // CIR: warning: non-void function does not return a value in all control paths
 // CIR-NOT: warning:
 
 // Without -fclangir, the CFG check issues them.
-// RUN: %clang --target=x86_64-unknown-linux-gnu -fclangir-analysis-warnings=return-type -Wunused-variable -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CFG
+// RUN: %if x86-registered-target %{ %clang --target=x86_64-unknown-linux-gnu -fclangir-analysis-warnings=return-type -Wunused-variable -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CFG %}
 // CFG: warning: non-void function does not return a value in all control paths
 // CFG: warning: unused variable 'u'
 // CFG-NOT: warning:
