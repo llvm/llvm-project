@@ -781,6 +781,25 @@ func.func @orOfOrConstantMultiUse(%arg0: i32) -> (i32, i32) {
 
 // -----
 
+// The i64 attributes do not match the i32 results of the constants.
+// CHECK-LABEL: @nested_add_sub_mismatched_types
+// CHECK: %[[ADD:.*]] = arith.addi %arg0,
+// CHECK: %[[SUM:.*]] = arith.addi %[[ADD]],
+// CHECK: %[[SUB:.*]] = arith.subi %arg0,
+// CHECK: %[[DIFF:.*]] = arith.subi %[[SUB]],
+// CHECK: return %[[SUM]], %[[DIFF]]
+func.func @nested_add_sub_mismatched_types(%arg0: i32) -> (i32, i32) {
+  %c0 = "test.constant"() {value = 3 : i64} : () -> i32
+  %c1 = "test.constant"() {value = 5 : i64} : () -> i32
+  %a = arith.addi %arg0, %c0 : i32
+  %b = arith.addi %a, %c1 : i32
+  %c = arith.subi %arg0, %c0 : i32
+  %d = arith.subi %c, %c1 : i32
+  return %b, %d : i32, i32
+}
+
+// -----
+
 // Negative test case to ensure no further folding is performed when there's a type mismatch between the values and the result.
 // CHECK-LABEL:   func.func @nested_andi() -> i32 {
 // CHECK:           %[[VAL_0:.*]] = "test.constant"() <{value = 2147483647 : i64}> : () -> i32
