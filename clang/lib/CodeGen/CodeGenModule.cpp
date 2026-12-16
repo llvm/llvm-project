@@ -104,6 +104,52 @@ unsigned computeOdrTabHash(const Decl *D) {
   }
   return Hash.CalculateHash();
 }
+
+std::optional<unsigned> computeOdrFunctionHash(const FunctionDecl *FD) {
+  // Preserve FunctionDecl::getODRHash's handling of class-template members.
+  while (const FunctionDecl *Pattern = FD->getInstantiatedFromMemberFunction())
+    FD = Pattern;
+  if (const FunctionDecl *Definition = FD->getDefinition())
+    FD = Definition;
+
+  // Match the specialization coverage of ODRHash::AddFunctionDecl.
+  const FunctionDecl *DefinitionToHash = FD;
+  for (const DeclContext *DC = FD; DC; DC = DC->getParent()) {
+    if (isa<ClassTemplateSpecializationDecl>(DC))
+      return std::nullopt;
+    if (const auto *F = dyn_cast<FunctionDecl>(DC)) {
+      if (!F->isFunctionTemplateSpecialization())
+        continue;
+      if (!isa<CXXMethodDecl>(F) ||
+          F->getLexicalDeclContext()->isFileContext() ||
+          F->getDependentSpecializationInfo())
+        return std::nullopt;
+
+      // An early instantiation can inherit the in-class declaration's lexical
+      // context even when the template body is defined out of line.
+      if (const FunctionDecl *Pattern = F->getTemplateInstantiationPattern()) {
+        if (const FunctionDecl *Definition = Pattern->getDefinition())
+          Pattern = Definition;
+        if (Pattern->getLexicalDeclContext()->isFileContext())
+          return std::nullopt;
+        // Native class ODR comparison hashes the function template definition,
+        // not default arguments lazily instantiated by individual call sites.
+        if (F == FD)
+          DefinitionToHash = Pattern;
+      }
+    }
+  }
+  FD = DefinitionToHash;
+  if (FD->isLateTemplateParsed() ||
+      (!FD->isDefaulted() && !FD->isDeleted() && !FD->getBody()))
+    return std::nullopt;
+
+  // PCH serialization can cache a function hash before its body exists.
+  // Hash the completed definition without changing the native ODR cache.
+  ODRHash Hash;
+  Hash.AddFunctionDecl(FD);
+  return Hash.CalculateHash();
+}
 } // namespace
 
 static const char AnnotationSection[] = "llvm.metadata";
@@ -8172,10 +8218,12 @@ void CodeGenModule::EmitTopLevelDecl(Decl *D) {
         break;
       PresumedLoc PLoc =
           Context.getSourceManager().getPresumedLoc(FD->getLocation());
-      if (PLoc.isValid())
-        OdrTab[NameStr] = std::make_tuple(PLoc.getFilename(), PLoc.getLine(),
-                                          FD->getODRHash(),
-                                          getMangledName(GlobalDecl(FD)));
+      if (PLoc.isValid()) {
+        if (auto Hash = computeOdrFunctionHash(FD))
+          OdrTab[NameStr] =
+              std::make_tuple(PLoc.getFilename(), PLoc.getLine(), *Hash,
+                              getMangledName(GlobalDecl(FD)));
+      }
     }
     break;
   }

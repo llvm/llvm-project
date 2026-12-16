@@ -108,7 +108,15 @@ by existing module/PCH consumers.
 
 ## Full comparison and mixed modes
 
-Full mode reuses `FunctionDecl`, `CXXRecordDecl` and `EnumDecl` native ODR caches.
+Full mode reuses `CXXRecordDecl` and `EnumDecl` native ODR caches. Function
+fingerprints preserve the native template-origin selection but are recomputed
+from completed definitions, avoiding hashes cached before a function body was
+available. Unsupported function specializations are excluded. For member
+function templates, the template definition's lexical context is also checked
+so an early instantiation does not make an out-of-line definition look inline.
+Supported inline member function-template instantiations use the template
+definition, matching native class comparison and avoiding call-site-dependent
+default argument state.
 It compares the AST information selected by the existing full policy,
 including method bodies, static members and enumerators. The name does not imply
 complete coverage of all C++ ODR rules or all AST declaration kinds.
@@ -118,8 +126,8 @@ CodeGen's final IR-name selection. A C-linkage function's checker identity may
 therefore differ from its IR symbol name. Multiversion definitions sharing one
 checker identity retain the first visited definition's record; changes confined
 to later variants can go undetected. Rebuild full-check inputs and regenerate
-affected whitelist baselines when switching from the earlier CodeGen-name
-prototype.
+affected whitelist baselines when the function fingerprint policy changes or
+when switching from the earlier CodeGen-name prototype.
 
 FullDefinition and TypeLayout fingerprints are stored and compared separately. A link
 containing accepted records in both modes emits one coverage warning, even if
@@ -160,6 +168,8 @@ the original module remains responsible for emitting that table.
 
 ## Coverage and compatibility limits
 
+- Inline member function-template instantiations use their template definitions;
+  differences arising only in instantiated bodies are outside this comparison.
 - Class template specializations can have table entries even when their
   structural hash inputs were skipped. Such entries do not establish structural
   equivalence.
